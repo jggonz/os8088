@@ -259938,6 +259938,47 @@ row that runs it over every shipped file.
 The built-ins ship in `SYSTEM\WALLPAPR\` on every system disk of the three
 kernels (§136.10 has the 360KB disk's numbers).
 
+#### 136.3.1 The converter's rules
+
+`python3 tools/os88wall.py [-o build/wall] [--fmt lz4|lzb] [NAME ...]` and
+`python3 tools/os88wall.py --check FILE...`.
+
+- **Inputs.** `kernel/wallart/<stem>-c.png` is 512x512 and
+  `<stem>-m.png` 512x256 (§136.3's 8x enlargement), so the tiles are 64x64
+  and 64x32 logical pixels (`cw` = `ch` x 1 = 64, `mw` = 64, `mh` = 32). Any
+  other size is refused. The stem-to-name table lives in the tool: Bricks
+  (`bricks`, BRICKS.WAL), Weave (`weave`, WEAVE.WAL), Circuit (`circuit`,
+  CIRCUIT.WAL), Floppies (`floppy`, FLOPPIES.WAL), Waves (`waves`,
+  WAVES.WAL), Stone (`stone`, STONE.WAL); the display name is space padded to
+  eight characters.
+- **Sampling and refusal.** Each 8x8 block is read at its centre pixel (4,4)
+  and every other pixel of the block must equal it, else the converter fails
+  naming the file, the logical (x, y) and the two colours. A colour that is
+  not EXACTLY one of the sixteen palette values of `kernel/wallart/PROMPT.md`
+  (black 000000, blue 0000AA, green 00AA00, cyan 00AAAA, red AA0000, magenta
+  AA00AA, brown AA5500, light grey AAAAAA, dark grey 555555, light blue
+  5555FF, light green 55FF55, light cyan 55FFFF, light red FF5555, light
+  magenta FF55FF, yellow FFFF55, white FFFFFF; the index is the position in
+  that list) is refused the same way: no nearest-colour quantising. A mono
+  source accepts exactly 000000 (bit 0) and FFFFFF (bit 1).
+- **Mono derivation** (only when `<stem>-m.png` is absent, and announced on
+  stderr with the word `derived`): the luminance of each colour pixel
+  (299 R + 587 G + 114 B)/1000 in 0..255, two rows averaged to one (height
+  halved), thresholded against the 4x4 Bayer matrix
+  `0 8 2 10 / 12 4 14 6 / 3 11 1 9 / 15 7 13 5` at the logical position,
+  `lit = lum > (m x 16 + 8)`.
+- **Output** is exactly §136.2, version 1, flags 0, reserved 0. It is
+  deterministic: same inputs, same bytes. `--fmt` (the build passes `$(PKGZ)`)
+  wraps the file as a `CZ` file (§20.13.5) when that makes it smaller, the
+  way `tools/cpwdat.py` does CPWIDE.DAT, so the kernel's transparent read
+  expands it.
+- **`--check`** accepts a packed or an unpacked file, expands it, and verifies
+  every field of §136.2: magic, version 1, flags 0, `cw` in {8,16,32,64},
+  `ch` and `mh` in 1..64, `mw` in {8,16,32,64}, name bytes 20h..7Eh, the two
+  reserved bytes 0, the length equal to the header's sum exactly, and every
+  colour nibble a palette index (always true of a nibble, stated because a
+  reader may not assume it).
+
 ### 136.4 Turning it on, remembering it, and boot
 
 - **The active wallpaper is one file**, `SYSTEM\APPDATA\DESKWALL.WAL`, and

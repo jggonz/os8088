@@ -101,3 +101,4 @@ fast  pdssarg                # main #354, owner-merged 2026-11-11: a stack argum
 fast  pd360                  # main #354, owner-merged 2026-11-11: PageDesk's 360KB program disk still fits
 fast  brautosave             # main #358, owner-merged 2026-11-11: which link opens as a page and which downloads
 fast  brbookmarks            # main #358, owner-merged 2026-11-11: the bookmark records in the URL store
+fast  wall                  # PENDING OWNER CONFIRMATION: asked for by the wallpaper fan-out lead (docs/plans/WALLPAPER-PLAN.md W1, 2026-11-24); valid reasons: host-only, commonly forgotten (a bad .WAL makes the wallpaper silently never appear). Delete this line to move the row to soak
