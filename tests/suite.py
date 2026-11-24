@@ -1799,6 +1799,24 @@ FAST = [
                           "kernel/cpwart/cp-icons-16.png",
                           "kernel/cpwart/cp-icons-32.png",
                           "tests/unit/t_cpwdat.py", "tests/unit/harness.py")),
+    Row("wall", "fast", py("tests/unit/t_wall.py"), 0.6,
+        "SPEC.md 136.2/136.3: every build/wall/*.WAL passes tools/os88wall.py "
+        "--check (packed or plain), is what the converter writes NOW, and is "
+        "read back by a second reader written from 136.2's table against its "
+        "PNGs - colour nibbles by position in the palette, mono 1 = white - "
+        "and a corrupted header (magic, version, flags, width, reserved, name "
+        "byte, length either way) is refused. FAST as THE BOUNDARY: the art "
+        "is edited by one person and the kernel's reader refuses a wrong "
+        "length by showing nothing, so a bad file costs a wallpaper that "
+        "silently never appears",
+        needs=(), inputs=("tools/os88wall.py", "tools/os88lz.py",
+                          "kernel/wallart/bricks-c.png", "kernel/wallart/bricks-m.png",
+                          "kernel/wallart/weave-c.png", "kernel/wallart/weave-m.png",
+                          "kernel/wallart/circuit-c.png", "kernel/wallart/circuit-m.png",
+                          "kernel/wallart/floppy-c.png", "kernel/wallart/floppy-m.png",
+                          "kernel/wallart/waves-c.png", "kernel/wallart/waves-m.png",
+                          "kernel/wallart/stone-c.png", "kernel/wallart/stone-m.png",
+                          "tests/unit/t_wall.py", "tests/unit/harness.py")),
     Row("installabi", "fast", py("tests/unit/t_install.py"), 0.2,
         "SPEC.md 117: INSTALL.O88 in the ROOT of every kern_big system disk "
         "and on no kern_small one; HD_ABI_VER the same in hddabi.inc and the "
