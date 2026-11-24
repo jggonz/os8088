@@ -260134,8 +260134,11 @@ with none blank: indices are unchanged. `CPWIDE.DAT` grows 14,642 ->
 
 #### 136.7.7 Measured
 
-Filled in at the end of the story (CPWIDE.DRV bytes per kernel, the claim,
-the looks on VGA 640x480 and VESA 1024x768).
+`CPWIDE.DRV` unpacked 13,763 -> 16,713 bytes (+2,950; MOD_MAX_KB 17 = 17,408,
+so 695 spare), no resident byte. Looked at on QEMU VGA 640x480 (2 rows, 8
+cards) and a VESA 1024x768 desktop (3 rows, 9 cards), a card selected and the
+preview/information/Apply following. Not measured: the XT's read and draw
+times (136.7.4 gives the arithmetic).
 
 ### 136.8 The compact Control Panel's Wallpaper page (`kernel/ctrl.inc`)
 
