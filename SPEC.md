@@ -260020,12 +260020,82 @@ this subsection's detail and its measured cost.
 
 Pinned by `docs/wallpaper/wall-compact-ega-640x350.png` and
 `wall-compact-cga-640x200.png`: a Wallpaper row in §31's list, radio rows
-for None and each built-in (the list scrolls, §31.1.5), a framed preview of
-the selected tile at the display's depth, and **Browse...** in the pane's
-bottom-right corner. A radio acts on the press, as the Theme page's do
-(§76.4, §13.8.3): it redraws the two glyphs and the preview, then commits
-through `CPG_WALL`; a press on the live row draws nothing. The page's story
-owns this subsection's detail.
+for None and each built-in, a framed preview of the ground at the display's
+depth, and **Browse...** in the pane's bottom-right corner. A radio acts on
+the press, as the Theme page's do (§76.4, §13.8.3): it commits through
+`CPG_WALL` (§136.4), whose repost repaints the pane; a press on the live row
+draws nothing and touches no disk. This subsection is the page's own detail;
+`kern_big`, `kern_emu` and `kern_mega` only - `kern_small` has no theme
+(§76.13), no row, and `CTRL.DRV` byte-identical.
+
+#### 136.8.1 The list row
+
+The row is `CPITEM cp_s_wal, cp_wal_paint, cp_wal_click, cp_wal_ctls` in
+`cp_items`, **between Theme and Dock** (the mockups' order: Theme, Wallpaper,
+Dock). Its record is `CP_IWAL` = 6, so Dock becomes 7, Floppy 8 and Keyboard
+9: every consumer names them by equate (`CP_IDOCK`, `CP_IFDD`, `CP_IKEY`),
+and the host tests that hold the numbers (`tests/dispcp.py`,
+`tests/cpwide.py`) move with them. The list name is `Wallpaper`, nine
+characters, the §31.1 limit exactly. The wide face's sidebar (§135) places
+its own row by `CP_IWAL` and `CPG_NAME`, and is `cpw`'s (§136.7).
+
+#### 136.8.2 Layout, pane-relative (the pane is 221 x 132)
+
+| thing | where |
+|---|---|
+| heading `Wallpaper` | drawn by `cp_item_paint` at `CP_PMX`, `CP_PHY` like every page |
+| radio row `i` (0 = None, 1..6 = the built-ins) | glyph at x `CP_PGX` (4), top `18 + 16 i`; label at x `CP_PLX` (22), `CP_PLDY` below the top. The Theme page's 16px pitch: seven rows end at 126, inside `CP_CH` |
+| hit band of row `i` | y `14 + 16 i` .. `29 + 16 i`, contiguous, the whole pane width (x ignored, as §76.4); control id `i + 1` |
+| preview frame | outer rect x 138..213, y 18..69 (76 x 52); the ground is laid in the interior, 74 x 50 |
+| Browse... | not on this face; see 136.8.5 |
+
+#### 136.8.3 The rows: a fixed table, not a directory listing
+
+The six rows are the six built-ins of §136.3, named in the image
+(`Bricks`, `Weave`, `Circuit`, `Floppies`, `Waves`, `Stone`), and a row's file
+is `SYSTEM\WALLPAPR\<NAME>.WAL` with the name upper-cased as the path is
+built. **The page reads no directory**: a listing would cost the walk to
+`SYSTEM\WALLPAPR\` (a root mount, two folder stats, two chdirs), the
+filtering and a scroller, about 350 bytes of `CTRL.DRV`, which on `kern_big`
+has 673 bytes of its `MOD_MAX_KB` bound left. Seven rows always fit, so the
+list never scrolls and §31.1.5 does not apply; a `.WAL` that is not a
+built-in is reached through the wide face's Browse (§136.7). The page costs
+**no disk call at open, at paint or at a press on the live row**; a press on
+another row costs `CPG_WALL`'s one read and one write (§136.4) and nothing
+else of ours.
+
+#### 136.8.4 The live row, the preview and the acting rule
+
+- The live row is found, on every paint and press, by asking the gate
+  (`CPG_WALL` AL = 0): shown = 0 is row 0; shown = 1 compares the answered
+  display name with the table's names (a name ends at a NUL or a space, the
+  header's padding), and a name in no row - a file Browse chose - leaves every
+  radio clear. The gate answers from RAM, so this is no I/O.
+- **The preview is the ground itself**, laid in the frame with `thm_desk`
+  (§76.2, `OSAPI_GFX_DESK`): the live wallpaper tile - or the theme's dither
+  or colour under None - phased on the virtual desktop, at the display's
+  depth, by the same renderer the desktop uses. It needs no file read, no
+  buffer and no second picture format, and a paint cannot show a stale one.
+  The price is that the preview follows the COMMIT rather than leading it,
+  which is the acting rule anyway.
+- A press on row `i`: refused (nothing drawn) when the control is not armed
+  (§13.8.3) or when `i` is the live row; otherwise `CPG_WALL` AL = 2 for row 0
+  or AL = 1 with the path for rows 1..6. A refusal (CF = 1: a missing file or
+  `WALL.DRV`, no heap) toasts `Wallpaper Unavailable` and changes nothing; a
+  success leaves the redraw to the gate's `cp_repost`, as the Dock page
+  leaves its own.
+
+#### 136.8.5 Browse...
+
+Browse needs a completion callback, and a Standard File dialog's is a
+resident kernel-window callback (`drv_dlg_done_x`, §51.10): a resident byte
+the compact face may not spend (§136.1). It is therefore **left to the wide
+face** unless the lead rules a resident callback for it; the design
+reference's compact Browse button is the one element of the mockup not built.
+
+#### 136.8.6 Cost
+
+Measured and filled in by the story (the plan's W4 row).
 
 ### 136.9 Packages
 

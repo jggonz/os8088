@@ -505,10 +505,17 @@ CP_ISND   equ 4                 ; ...and Sound, the tone tier's route (34.8)
 %ifdef OS88_THEME
 CP_ITHM   equ 5                 ; ...and Theme (SPEC.md 76.4)
 %endif
+%ifdef KERN_BIG
+CP_IWAL   equ 6                 ; ...and Wallpaper (SPEC.md 136.8.1): between
+CP_IDOCK  equ 7                 ; Theme and Dock, as the mockups have it, so
+CP_IFDD   equ 8                 ; Dock and Floppy are one later on this build
+%else
 %ifdef DOCK_OPT
 CP_IDOCK  equ 6                 ; ...and Dock (SPEC.md 31.13)
 %endif
-CP_IFDD   equ 7                 ; ...and Floppy (SPEC.md 31.14) - the
+CP_IFDD   equ 7
+%endif
+                                ; ...and Floppy (SPEC.md 31.14) - the
                                 ; table is in the image, so a host tool that
                                 ; wants the record reads this equate rather
                                 ; than the table (tests/fddpage.py)
@@ -3934,6 +3941,217 @@ cp_dock_click:
 
 TOASTSTR cp_dock_fail, 'Dock Module Unavailable'
 
+%endif
+
+%ifdef KERN_BIG
+; =============================================================================
+; Wallpaper page (SPEC.md 136.8), PANE-relative. kern_big, kern_emu, kern_mega.
+; Seven radios of the Theme page's 16px pitch - None, then the six built-ins -
+; and a framed swatch of the ground. The swatch is thm_desk over the frame:
+; the LIVE wallpaper at this display's depth, laid by the desktop's own
+; renderer, so the page reads no file and a paint cannot show a stale picture.
+; =============================================================================
+CPW_R0Y   equ 18                ; None's glyph top (the Theme page's)
+CPW_ROWH  equ 16
+CPW_NROW  equ 7
+CPW_B0Y1  equ CPW_R0Y - 4       ; 14: row 0's band top; bands run on, 16 each
+CPW_PX1   equ 138               ; the preview frame, outer: 76 x 52
+CPW_PY1   equ CPW_R0Y
+CPW_PX2   equ CPW_PX1 + 75
+CPW_PY2   equ CPW_PY1 + 51
+%if CPW_R0Y + (CPW_NROW - 1) * CPW_ROWH + CP_GW > CP_CH
+%error "ctrl: the Wallpaper page's rows run past the pane (SPEC.md 136.8.2)"
+%endif
+%if CPW_PX2 > CP_PRGT
+%error "ctrl: the Wallpaper page's preview runs past the pane's right edge"
+%endif
+
+; cp_wall_gate - CPG_WALL's body (SPEC.md 136.4), `core`'s: AL = 0 query (out
+; AL = 0/1, SI = the live display name), 1 choose (SI = a NUL name or path in
+; the kernel segment), 2 none; CF = 1 refused.
+; ---- THIS STUB IS cpc's AND IS DELETED WHEN core's cp_wall_gate LANDS ------
+cp_wall_gate:
+    stc
+    ret
+; ----------------------------------------------------------------------------
+
+cp_wal_paint:
+    call kentm_si
+    xor si, si                  ; SI = the row's offset in cp_wal_nm
+    mov dx, CPW_R0Y + CP_PLDY
+.row:
+    push si
+    push dx
+    CPSTAGEX cp_wal_nm
+    mov cx, CP_PLX
+    call cp_runp
+    pop dx
+    pop si
+    add dx, CPW_ROWH
+    add si, 2
+    cmp si, CPW_NROW * 2
+    jb .row
+    call cp_wal_ctls
+    lea ax, [di+CPW_PX1]
+    lea bx, [bp+CPW_PY1]
+    lea cx, [di+CPW_PX2]
+    lea dx, [bp+CPW_PY2]
+    call cp_penlive             ; a run clipped whole leaves the pen at its
+    call KERNEL_SEG:cw_gfx_frame    ; GROUND, so set it outright
+    lea ax, [di+CPW_PX1+1]
+    lea bx, [bp+CPW_PY1+1]
+    lea cx, [di+CPW_PX2-1]
+    lea dx, [bp+CPW_PY2-1]
+    call KERNEL_SEG:cw_thm_desk ; the ground, clipped by the window's region
+    call cp_black               ; ...which leaves its own pen in [gfx_color]
+    jmp kretm_si
+
+; cp_wal_ctls - the seven radios, the live row's dot on
+; in:  DI = pane left, BP = pane top; gfx lock held
+; out: nothing (all registers preserved)
+cp_wal_ctls:
+    call kentm_si
+    call cp_wal_live            ; BL = the live row (0FFh: none of them)
+    lea dx, [bp+CPW_R0Y]
+    xor al, al
+.row:
+    push ax
+    push bx
+    push dx
+    lea cx, [di+CP_PGX]
+    mov bh, al
+    inc bh                      ; control id 1..7
+    cmp al, bl
+    call cp_rad
+    pop dx
+    pop bx
+    pop ax
+    add dx, CPW_ROWH
+    inc al
+    cmp al, CPW_NROW
+    jb .row
+    jmp kretm_si
+
+; cp_wal_live - which radio is the live wallpaper? (SPEC.md 136.8.4)
+; out: BL = 0 for None, 1..6 for a built-in, 0FFh for a file that is no row
+;      (the gate's name is the .WAL header's, ended by a NUL or its padding);
+;      every other register preserved
+cp_wal_live:
+    push ax
+    push si
+    push di
+    push bp
+    xor ax, ax
+    call cp_wall_gate           ; AL = shown, SI = its name; CF = no gate
+    mov bx, 0                   ; (a `mov` keeps CF)
+    jc .out
+    or al, al
+    jz .out
+    mov bx, 2                   ; row 1's offset
+.row:
+    mov di, [cs:bx + cp_wal_nm]
+    push si
+.c:
+    mov al, [cs:di]
+    inc di
+    or al, al
+    jz .end
+    cmp al, [si]
+    jne .no
+    inc si
+    jmp short .c
+.end:
+    test byte [si], 0DFh        ; ZF = a NUL or a space: the name ended too
+.no:
+    pop si
+    je .found
+    add bx, 2
+    cmp bx, CPW_NROW * 2
+    jb .row
+    mov bl, 0FFh
+    jmp short .out
+.found:
+    shr bx, 1
+.out:
+    pop bp
+    pop di
+    pop si
+    pop ax
+    ret
+
+; cp_wal_click - a click inside the Wallpaper page (SPEC.md 136.8.4)
+; in:  DI = pane left, BP = pane top, CX = pane-relative x (ignored),
+;      DX = pane-relative y; gfx lock held by the caller
+; out: nothing (flags only)
+cp_wal_click:
+    push ax
+    mov ax, dx
+    sub ax, CPW_B0Y1
+    jl .done                    ; SIGNED, as every page (cp_onclick_x)
+    mov cl, 4
+    shr ax, cl                  ; the row: the bands are 16 tall
+    cmp al, CPW_NROW
+    jae .done
+    inc al                      ; control id 1..7
+    call cp_ctl
+    jc .done
+    dec al
+    push ax
+    call cp_wal_live            ; BL = the live row
+    pop ax
+    cmp al, bl
+    je .done                    ; already live: draw nothing, read nothing
+    or al, al
+    jz .none
+    call cp_wal_path            ; SI = 'NAME.WAL', staged
+    mov al, 1
+    jmp short .go
+.none:
+    mov al, 2
+.go:
+    call cp_wall_gate           ; the read, the write and the repost are its
+    jnc .done
+    push si
+    CPSTAGE cp_wal_fail
+    call cp_toast
+    pop si
+.done:
+    pop ax
+    ret
+
+; cp_wal_path - row AL (1..6)'s file, as the gate takes it: its name upper-cased
+; with '.WAL' after it (SPEC.md 136.4 - a name with no '\' is in SYSTEM\WALLPAPR\)
+; out: SI = cp_sbuf; clobbers AX, BX
+cp_wal_path:
+    mov ah, 0
+    mov si, ax
+    shl si, 1
+    CPSTAGEX cp_wal_nm
+    mov bx, si
+.u:
+    mov al, [bx]
+    or al, al
+    jz .e
+    and al, 0DFh
+    mov [bx], al
+    inc bx
+    jmp short .u
+.e:
+    mov byte [bx], '.'
+    mov word [bx+1], 'WA'
+    mov word [bx+3], 'L'        ; 'L', then the NUL
+    ret
+
+TOASTSTR cp_wal_fail, 'Wallpaper Unavailable'
+CPS cp_s_wal, 'Wallpaper'
+CPS cp_wn0, 'None'
+CPS cp_wn1, 'Bricks'
+CPS cp_wn2, 'Weave'
+CPS cp_wn3, 'Circuit'
+CPS cp_wn4, 'Floppies'
+CPS cp_wn5, 'Waves'
+CPS cp_wn6, 'Stone'
+cp_wal_nm: dw cp_wn0, cp_wn1, cp_wn2, cp_wn3, cp_wn4, cp_wn5, cp_wn6
 %endif
 
 ; =============================================================================
@@ -8098,6 +8316,9 @@ cp_items:
     CPITEM cp_s_snd,   cp_snd_paint,   cp_snd_click,   cp_snd_ctls
 %ifdef OS88_THEME
     CPITEM cp_s_thm,   cp_thm_paint,   cp_thm_click,   cp_thm_ctls
+%endif
+%ifdef KERN_BIG                 ; SPEC.md 136.8: no wallpaper on kern_small
+    CPITEM cp_s_wal,   cp_wal_paint,   cp_wal_click,   cp_wal_ctls
 %endif
 %ifdef DOCK_OPT
     CPITEM cp_s_dock,  cp_dock_paint,  cp_dock_click,  cp_dock_ctls ; 31.13

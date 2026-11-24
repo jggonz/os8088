@@ -547,7 +547,7 @@ cpw_lbuild:
 cpw_lay:
     db 0x80, 0, CP_ITIME, CP_IKEY, CP_IFDD
     db 0x81, CP_IDRV, CP_IVID, CP_ISND, 0xFE
-    db 0x82, CP_ITHM, CP_IDOCK, 0xFF
+    db 0x82, CP_ITHM, CP_IWAL, CP_IDOCK, 0xFF ; ...CP_IWAL: cpc's placeholder, cpw's to place
 cpw_heads:  dw cpw_s_h0, cpw_s_h1, cpw_s_h2
 
 ; -----------------------------------------------------------------------------
@@ -777,6 +777,7 @@ cpw_rtab:
     CPWREC CP_IVID,   CWI16_DISP,   CWI32_DISP,   cpw_s_dvid
     CPWREC CP_ISND,   CWI16_SOUND,  CWI32_SOUND,  cpw_s_dsnd
     CPWREC CP_ITHM,   CWI16_THEME,  CWI32_THEME,  cpw_s_dthm
+    CPWREC CP_IWAL,   CWI16_THEME,  CWI32_THEME,  cpw_s_dthm ; cpc's PLACEHOLDER: cpw's row replaces it (SPEC.md 136.7)
     CPWREC CP_IDOCK,  CWI16_DOCK,   CWI32_DOCK,   cpw_s_ddck
     CPWREC CP_IFDD,   CWI16_FLOPPY, CWI32_FLOPPY, cpw_s_dfdd
     CPWREC CP_IKEY,   CWI16_KEYB,   CWI32_KEYB,   cpw_s_dkey

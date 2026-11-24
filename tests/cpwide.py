@@ -49,11 +49,11 @@ from os88geom import (KERNEL_SEG, MAX_WIN,                       # noqa: E402
 
 # kernel/ctrl.inc's page records
 CP_ISCH, CP_ITIME, CP_IDRV, CP_IVID, CP_ISND = 0, 1, 2, 3, 4
-CP_ITHM, CP_IDOCK, CP_IFDD, CP_IKEY = 5, 6, 7, 8
+CP_ITHM, CP_IWAL, CP_IDOCK, CP_IFDD, CP_IKEY = 5, 6, 7, 8, 9   # 136.8.1: Wallpaper is 6
 # kernel/cpwide.inc's list: cpw_lay, and the pitches cpw_lbuild lays it at
 LAY = [("head",), CP_ISCH, CP_ITIME, CP_IKEY, CP_IFDD,
        ("head",), CP_IDRV, CP_IVID, CP_ISND,
-       ("head",), CP_ITHM, CP_IDOCK]
+       ("head",), CP_ITHM, CP_IWAL, CP_IDOCK]
 CPW_LT0, CPW_HH, CPW_HG, CPW_RH, CPW_GG = 4, 13, 3, 20, 6
 CPW_LW, CPW_PX = 120, 121                   # kernel/cpwlay.inc
 WIDE = (618, 408)                           # the frame on 640x480 (135.2)
