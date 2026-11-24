@@ -78,7 +78,7 @@ def main():
         data = os88wall.unwrap(raw)
         eq(len(data), 20 + 64 * 32 + 32 * 8, "%s is 2324 bytes unpacked" % fn,
            "SPEC.md 136.2: 20 + ch*cw/2 + mh*mw/8")
-        if len(data) != 2324:
+        if len(data) != 2324 or not good:
             continue
         nm, crows, mrows = second_reader(data)
         eq(nm, name, "%s display name" % fn)
