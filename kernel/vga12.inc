@@ -4993,7 +4993,9 @@ thm_ret:                        ; (thm_desk's `jnc` lands here, SPEC.md 136.5)
 ; thm_desk - lay the desktop's ground over AX,BX..CX,DX (SPEC.md 76.2)
 ; Bright is SPEC.md 26's 50% dither; Dark is solid black. gfx_fill_gray is a
 ; CLIPPED primitive and so is gfx_fill, so wm_dmg_gray's region arithmetic is
-; unchanged either way.
+; unchanged either way. A wallpaper (SPEC.md 136.5) is laid in front of both.
+; out (kern_big's builds): CF = 1 a wallpaper was laid, CF = 0 the theme's
+;      ground - OSAPI_GFX_DESK's answer (SPEC.md 136.5.1); every register kept
 %ifndef OS88_THEME             ; SPEC.md 26's dither is the only ground this
 %define thm_desk gfx_fill_gray  ; build has, so thm_desk IS gfx_fill_gray and
 %define cw_thm_desk cw_gfx_fill_gray    ; its far shim is that one's: no jmp
@@ -5003,12 +5005,14 @@ thm_desk:
     stc                         ; the whole of its resident drawing code:
 wl_near:                        ; WALL.DRV's one slot, CF = 1 "lay the ground".
     call far [WLFP]             ; Unloaded it is mod_gone, CF = 1, and the
-    jnc thm_ret                 ; theme's ground follows. Loaded, the module
-                                ; runs the kernel's own clip and display walks
+    cmc                         ; theme's ground follows. Loaded, the module
+    jc thm_ret                  ; runs the kernel's own clip and display walks
                                 ; with [gfx_cl_fn] / [gfx_dfn] = wl_near, so
                                 ; each fragment re-enters it through the call
-                                ; above and leaves through the `jnc` with CF =
-                                ; 0 - no second door, no flag byte
+                                ; above and leaves through the `jc` - no second
+                                ; door, no flag byte. The `cmc` is
+                                ; OSAPI_GFX_DESK's answer (the lead's D4): CF =
+                                ; 1 a wallpaper was laid, 0 the theme's ground
 %endif
     push ax
     mov al, [thm_deskc]
@@ -5016,10 +5020,21 @@ wl_near:                        ; WALL.DRV's one slot, CF = 1 "lay the ground".
     je .dither
     mov [gfx_color], al
     pop ax
+%ifdef OS88_WALL
+    call gfx_fill               ; (neither body promises a carry, and D4's
+.clc:                           ; contract is CF = 0 here)
+    clc
+    ret
+.dither:
+    pop ax
+    call gfx_fill_gray
+    jmp short .clc
+%else
     jmp gfx_fill
 .dither:
     pop ax
     jmp gfx_fill_gray
+%endif
 %endif
 
 %ifdef OS88_THEME
@@ -5029,10 +5044,7 @@ wl_near:                        ; WALL.DRV's one slot, CF = 1 "lay the ground".
 ; cell at 0x046D jumps straight to the cold body (kernel size pass 13), and
 ; THMPAL.DRV's file name is staged by CTRL.DRV, the one code that loads it
 ; (kernel/ctrl.inc, cp_thmv_open)
-%ifndef OS88_WALL               ; (SPEC.md 136.5's door is 7 bytes above: it
-    db 0x90                     ; takes this byte's place, so the shift it
-%endif                          ; keeps stays even)
-                                ; NEVER EXECUTED - nothing falls or jumps here:
+    db 0x90                     ; NEVER EXECUTED - nothing falls or jumps here:
                                 ; one byte that keeps every .text routine after
                                 ; it (font_run, the blits, both mouse ISRs,
                                 ; sch_switch) and the four pen routines above

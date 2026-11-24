@@ -1353,6 +1353,11 @@ gb_prims:
     mov si, gb_r_gy
     xor al, al
     call bl_run
+    mov word [bl_body], gb_b_desk   ; THE DESKTOP'S GROUND, the shape of the
+    mov si, gb_r_dk                 ; gray row above: thm_desk over the same
+    xor al, al                      ; 64x64, so with a wallpaper shown (SPEC.md
+    call bl_run                     ; 136.6) the two rows are its price against
+                                    ; the dither's, like for like
     mov word [bl_body], gb_b_pat
     mov si, gb_r_pt
     xor al, al
@@ -2525,6 +2530,14 @@ gb_b_gray:
     call OSAPI_GFX_FILL_GRAY
     ret
 
+gb_b_desk:
+    mov ax, [gb_x]
+    mov bx, [gb_y]
+    mov cx, [gb_x2]
+    mov dx, [gb_y2]
+    call OSAPI_GFX_DESK
+    ret
+
 gb_b_pat:
     mov ax, [gb_x]
     mov bx, [gb_y]
@@ -3159,6 +3172,7 @@ gb_r_pts3: db 'GFX_POINTS 24 pts', 0
 gb_r_frow: db 'GFX_FILL 256x1', 0
 gb_r_fr:   db 'GFX_FRAME 64x64', 0
 gb_r_gy:   db 'GFX_FILL_GRAY 64x64', 0
+gb_r_dk:   db 'GFX_DESK 64x64', 0
 gb_r_pt:   db 'GFX_FILL_PAT 64x64', 0
 gb_r_xf:   db 'GFX_XOR_FILL 64x64', 0
 gb_r_xr:   db 'GFX_XOR_RECT 64x64', 0

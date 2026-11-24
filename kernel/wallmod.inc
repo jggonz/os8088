@@ -135,7 +135,8 @@ section .modg
 ;   phase 1 or 2      a re-entry through wl_near (vga12.inc, the instruction
 ;                     in thm_desk that made the first call) from the kernel's
 ;                     own gfx_clip_run / gfx_disp_run: one fragment or one
-;                     piece. out CF = 0, so thm_desk's `jnc` is its `ret`
+;                     piece. out CF = 0, so thm_desk's `cmc / jc` is its
+;                     `ret` (CF = 1 back to a walk that reads no carry)
 ;
 ; THE CLIP REGION AND THE DISPLAY CUT ARE THE KERNEL'S OWN WALKS (SPEC.md
 ; 11.3, 39.14), not copies: this image arms [gfx_cl_fn] / [gfx_dfn] with
@@ -880,9 +881,12 @@ wl_save:
 
 ; -----------------------------------------------------------------------------
 ; wl_walk - stand in the folder a path names; SI = its last component
-; in:  SI = the path; AL = 1: SI is relative to the BOOT volume's root.
-;      AL = 0: `X:\...` from volume X's root, `\...` from the boot root,
-;      anything else from where the machine stands now
+; in:  SI = the path (kernel segment, writable); AL = 1: SI is relative to the
+;      BOOT volume's root (the active file's own path). AL = 0, CPG_WALL's
+;      forms (SPEC.md 136.4.1): `X:\...` from volume X's root, `\...` from
+;      the boot root, and a BARE 8.3 name is a built-in - the boot volume's
+;      SYSTEM\WALLPAPR\ (the lead's D3: a full built-in path is 30 bytes and
+;      cp_sbuf is 28)
 ; out: CF = 0, SI -> the file's name; CF = 1 a folder or the volume refused
 ; clobbers: AX, BX, CX, DX, DI
 ;
@@ -898,15 +902,34 @@ wl_walk:
     je .drive
     cmp byte [si], '\'
     je .root
-    mov al, [disk_drive]        ; relative: from here, on this volume
-    jmp short .vol
+    mov di, si                  ; BARE: no `\` anywhere, and an 8.3's length
+.scan:
+    mov al, [di]
+    cmp al, '\'
+    je .bad
+    inc di
+    or al, al
+    jnz .scan
+    sub di, si
+    cmp di, 13
+    ja .bad                     ; (12 characters and the NUL)
+    call .home                  ; the boot volume's root...
+    jc .r
+    push si                     ; ...then SYSTEM\, then WALLPAPR\, each staged
+    mov si, wl_s_sys            ; into cp_sbuf's tail - a dskw_* name is read
+    call wl_cd                  ; through DS, and the caller's bare name sits
+    jc .pop                     ; in the head (13 bytes at most)
+    mov si, wl_s_wp
+    call wl_cd
+.pop:
+    pop si
+    ret
 .root:
     inc si
 .boot:
-    WLC drv_mounted             ; the boot volume's root, quietly
+    call .home
     jc .r
-    mov al, [dsk_bootvol]
-    jmp short .vol
+    jmp short .comp
 .drive:
     mov al, [si]
     and al, 0xDF                ; upper case
@@ -916,14 +939,11 @@ wl_walk:
     cmp byte [si+2], '\'
     jne .bad
     add si, 3
-    push ax
+    CSDO mov [CSEG wl_vol], al
     xor bx, bx                  ; its root
     CLU_HI0
     call COLD_SEG:dskf_dsk_goto
-    pop ax
     jc .r
-.vol:
-    CSDO mov [CSEG wl_vol], al
 .comp:
     mov di, si
 .f:
@@ -936,20 +956,8 @@ wl_walk:
     jmp short .f
 .dir:
     mov byte [di], 0
-    call COLD_SEG:dwf_dskw_stat ; AL = attribute, BX = its first cluster
-    mov byte [di], '\'          ; (a `mov`: the stat's CF stands)
-    jc .r
-    test al, 0x10
-    jz .bad                     ; a FILE of that name is not the folder
-%ifdef OS88_FAT32
-    mov ax, bx                  ; BX:[dsk_ch], the stat's cluster (19.12.3)
-    CLU_TAX
-%else
-    or bx, bx
-%endif
-    jz .bad
-    mov al, [cs:wl_vol]
-    call COLD_SEG:dskf_dsk_goto
+    call wl_cd0                 ; this component, in place
+    mov byte [di], '\'          ; (a `mov`: wl_cd0's CF stands)
     jc .r
     lea si, [di+1]
     jmp short .comp
@@ -962,6 +970,57 @@ wl_walk:
 .bad:
     stc
     ret
+; .home - the boot volume's root, quietly; wl_vol = it. CF = 1 no disk
+.home:
+    WLC drv_mounted
+    jc .hr
+    mov al, [dsk_bootvol]
+    CSDO mov [CSEG wl_vol], al
+.hr:
+    ret
+
+; wl_cd - CS:SI = a folder's NUL name in this image: staged at cp_sbuf+15
+; (kernel DS, clear of a bare name in cp_sbuf's head) and entered as wl_cd0.
+; wl_cd0 - DS:SI = a folder's NUL name: stand in it, on volume [wl_vol].
+; out: CF = 1 no such folder (or a file of that name), or the move refused.
+; clobbers: AX, BX, CX, DX (wl_cd: SI too)
+wl_cd:
+    push di
+    mov di, cp_sbuf + 15
+.c:
+    mov al, [cs:si]
+    mov [di], al
+    inc si
+    inc di
+    or al, al
+    jnz .c
+    pop di
+    mov si, cp_sbuf + 15
+wl_cd0:
+    call COLD_SEG:dwf_dskw_stat ; AL = attribute, BX = its first cluster
+    jc .r
+    test al, 0x10
+    jz .no                      ; a FILE of that name is not the folder
+%ifdef OS88_FAT32
+    mov ax, bx                  ; BX:[dsk_ch], the stat's cluster (19.12.3)
+    CLU_TAX
+%else
+    or bx, bx
+%endif
+    jz .no                      ; ...nor is the root, by any name
+    mov al, [cs:wl_vol]
+    call COLD_SEG:dskf_dsk_goto
+.r:
+    ret
+.no:
+    stc
+    ret
+
+wl_s_sys:   db 'SYSTEM', 0      ; the built-ins' folder (SPEC.md 136.3)
+wl_s_wp:    db 'WALLPAPR', 0
+%if CP_SBUF < 15 + 9
+  %error "wallmod: wl_cd stages a folder name in cp_sbuf's tail"
+%endif
 
 ; -----------------------------------------------------------------------------
 ; wl_check - is wl_scr a SPEC.md 136.2 file? Every field, and its length.

@@ -5164,7 +5164,7 @@ kmain_o:
 %ifdef OS88_WALL
     cmp byte [drv_cfg+CFG_WP], 0 ; ...and the WALLPAPER over that ground
     je .nowall                  ; (SPEC.md 136.4): 'WP' asks for WALL.DRV,
-    mov al, MOD_WALL            ; whose boot verb reads SYSTEM\APPDATA\
+    mov al, MOD_WALL            ; whose boot verb reads the active copy,
     call b3_cgo                 ; DESKWALL.WAL. ANY refusal - no module, no
     dw mod_need                 ; heap, no file, a bad one - drops it again
     jc .nowall                  ; and boots on the theme's ground without a
