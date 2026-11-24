@@ -18896,7 +18896,8 @@ first answer here (`kern_big` only, `kern_small` filtered out) was not far
 enough. `kern_small` was never the machine that mattered: the 4.77 MHz 8088
 this project is calibrated against runs `kern_big`, and it can no more speak a
 32-bit backdoor protocol than a 128KB machine can. So the row, the gate byte,
-`vmm_dsp`, `vmm_poll`, `vmm_boot_x`, `mou_apply_abs` and every poll site are
+`vmm_poll` (whose READ dispatch was `vmm_dsp` until §136.10's size pass put
+it in line), `vmm_boot_x`, `mou_apply_abs` and every poll site are
 inside `%ifdef KERN_EMU`, `VMMOUSE.DRV` is off `$(DRIVERS)` and on the
 `make emu` disk alone, and both shipped kernels pay **nothing** — not a byte
 of image, not a cluster of floppy.
@@ -19230,8 +19231,8 @@ MartyPC has no backdoor of any kind, so nothing there changes.
 else**.
 
 **Why it is a build and not a default.** §9.11 moved the protocol into
-`VMMOUSE.DRV` and left a resident half behind — a gate byte, `vmm_dsp`,
-`vmm_poll`, `vmm_boot_x`, `mou_apply_abs` and two poll sites — on the
+`VMMOUSE.DRV` and left a resident half behind — a gate byte, `vmm_dsp` (now in
+line in `vmm_poll`, §136.10), `vmm_poll`, `vmm_boot_x`, `mou_apply_abs` and two poll sites — on the
 argument that `kern_small` is the 128-256KB product and every machine it runs
 on is an 8086. That argument was true and it stopped one machine short. **The
 IBM PC/XT runs `kern_big`**, and it is the machine this entire project is
@@ -260231,6 +260232,27 @@ Filled in by the final pass: resident bytes per kernel, `WALL.DRV`'s size and
 claim, the system disks' cluster counts, `gfxbench`'s wallpaper row against
 `GFX_FILL_GRAY` on the emulated XT, and PERFORMANCE.md Part 5's rows
 1225-1229 and 1370 re-measured with a wallpaper shown.
+
+#### 136.10.1 kern_emu's size pass (the owner's choice, D6)
+
+The wallpaper's 41 resident bytes crossed kern_emu's rung, which had 16
+left. The owner chose a size pass over the extra 512, and it is all in
+kern_emu's own VMware pointer code (`vmmouse.inc`, the scheduler's poll
+site), each cut behaviour-equivalent:
+
+| cut, in the three steps it was measured in | `.text` |
+|---|---|
+| `vmm_poll`'s two arms share ONE `pushf / cli / MOUPRIV_ENTER / call / MOUPRIV_LEAVE / popf`, the arm's address in DX (neither apply takes DX); `cmp ch, 0` -> `or ch, ch` | -30 |
+| `vmm_dsp` (one caller) in line - its `call`/`ret`, and two `es:` overrides on reads made while DS is still the kernel's; the guard's `mov byte [vmm_busy], 0` -> `dec` (it is 1 there); the scheduler site's `KDATAR ax / mov ds, ax` -> `push cs / pop ds` (`.text`, and kern_emu is never kern_mega) | -10 |
+| the absolute arm's dead `push cx / pop cx` round two `mul`s and two `mov`s -> `xchg`; the scheduler site's AX bank moved into `vmm_poll`, which now keeps AX on its busy arm too | -6 |
+
+kern_emu: `.text` 39,784 -> 39,738 (-46 against the wallpaper's build), KERN_SIZE
+95,232, no rung crossed. **The margin is thin and kernsize does not show
+it**: the ladder ends exactly on the rung (`.text` + `.bss` = 44,715 rounds
+to 2,795 paragraphs), so five more bytes of `.text` + `.bss`, or any
+paragraph anywhere else, crosses it - kernsize's "21 left" counts bytes and
+not the paragraph padding between the rungs' sections. Covering rows:
+`vmmouse`, `vblkemu`, `pxsmove`, `autostart`.
 
 ### 136.11 Testing
 

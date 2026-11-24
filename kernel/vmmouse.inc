@@ -105,37 +105,6 @@ vmm_drn     db 0                ; ...and its drain counter. A byte and not a
                                 ; Live only inside one poll
 
 ; -----------------------------------------------------------------------------
-; vmm_dsp - dispatch one of the image's verbs (xm_dsp's shape, SPEC.md 41.12)
-; in:  AL = the verb, every other register = that verb's own arguments
-; out: whatever it returns
-; clobbers: BP; DS and ES restored
-;
-; **BX IS NOT BANKED, AND THAT IS THE CONTRACT RATHER THAN AN OMISSION**:
-; VMMV_READ ANSWERS IN IT. The first draft staged the row pointer in BX and
-; pushed it round the far call, which restored the row address over the y
-; coordinate the image had just returned - and the symptom was a pointer whose
-; x tracked perfectly and whose y never moved off whatever it happened to be,
-; which reads as a scaling bug and is not one. xm_dsp's header records the same
-; class of defect twice in the sound ABI and answers it the same way: name the
-; row directly. It is a link-time constant, so that costs nothing and spends no
-; register at all.
-; -----------------------------------------------------------------------------
-vmm_dsp:
-    push ds
-    push es
-    KES
-                                ; ES = KERNEL_SEG: what the image reads the
-                                ; things it was handed through
-    mov  bp, [es:vmm_row+DRVR_ENT]
-    mov  ds, [es:vmm_row+DRVR_SEG]
-    call COLD_SEG:wm_nest_pushd_x   ; SPEC.md 66.6.3 - this site is .text
-    call far [es:vmm_row+DRVR_DISP]
-    pop  es
-    pop  ds                     ; ...and DS names the kernel again, which is
-    call COLD_SEG:wm_nest_pop_x ; the segment the pop reads
-    ret
-
-; -----------------------------------------------------------------------------
 ; vmm_poll - drain the image's queue and apply each report (SPEC.md 9.11.3)
 ;
 ; in:  [vmm_on] set - the VMM_POLL macro is the gate and every caller uses it
@@ -170,10 +139,13 @@ vmm_dsp:
 ; back.
 ; -----------------------------------------------------------------------------
 vmm_poll:
-    mov al, 1                   ; RE-ENTRANCY GUARD (xchg is atomic on 8086):
+    push ax                     ; (banked first: the busy arm spends AL, and
+    mov al, 1                   ; the scheduler's site need not bank it)
+                                ; RE-ENTRANCY GUARD (xchg is atomic on 8086):
     xchg al, [vmm_busy]         ; task_yield is a caller, so an IF=1 window in
     or  al, al                  ; the drain can be preempted into another task
     jz  .go                     ; that yields and also polls. The IMAGE has
+    pop ax
     ret                         ; no scratch to race any more - each read is
                                 ; atomic under vmm_atom's cli - but a report
                                 ; is READ and APPLIED under two separate
@@ -185,7 +157,6 @@ vmm_poll:
                                 ; header says "all registers preserved" only
                                 ; below
 .go:
-    push ax
     push bx
     push cx
     push dx
@@ -200,11 +171,33 @@ vmm_poll:
     mov byte [vmm_drn], VMM_DRAIN   ; a MEMORY counter, not a register: the
                                     ; apply path below spends SI
 .pass:
+    ; --- the image's READ verb, dispatched in line (xm_dsp's shape, SPEC.md
+    ; 41.12). It was vmm_dsp, a routine with this one caller (D6's size pass,
+    ; SPEC.md 136.10: the call, its ret and two ES overrides, -6). **BX IS
+    ; NOT BANKED, AND THAT IS THE CONTRACT RATHER THAN AN OMISSION**:
+    ; VMMV_READ ANSWERS IN IT. A first draft staged the row pointer in BX and
+    ; pushed it round the far call, which restored the row address over the y
+    ; coordinate the image had just returned - a pointer whose x tracked and
+    ; whose y never moved, which reads as a scaling bug and is not one. Name
+    ; the row directly: a link-time constant spends no register. DS is the
+    ; kernel's here (both callers hold it), so the two reads before DS moves
+    ; need no override; the far call's does, and ES is the kernel's for it.
     mov al, VMMV_READ
-    call vmm_dsp                ; out: CF=1 nothing queued; else AX/BX raw,
-    jc  .out                    ; CL buttons, CH 1 = a relative delta
-    cmp ch, 0
-    jne .rel
+    push ds
+    push es
+    KES                         ; ES = KERNEL_SEG: what the image reads the
+                                ; things it was handed through
+    mov  bp, [vmm_row+DRVR_ENT]
+    mov  ds, [vmm_row+DRVR_SEG]
+    call COLD_SEG:wm_nest_pushd_x   ; SPEC.md 66.6.3 - this site is .text
+    call far [es:vmm_row+DRVR_DISP]
+    pop  es
+    pop  ds                     ; ...and DS names the kernel again, which is
+    call COLD_SEG:wm_nest_pop_x ; the segment the pop reads
+    jc  .out                    ; CF=1 nothing queued; else AX/BX raw, CL
+                                ; buttons, CH 1 = a relative delta
+    or  ch, ch
+    jnz .rel
 
     ; --- absolute: scale 0..0xFFFF onto the LIVE screen ----------------------
     ; [vid_w]/[vid_h] and never SCREEN_W/SCREEN_H (CLAUDE.md): the reference
@@ -212,37 +205,32 @@ vmm_poll:
     ; geometries. DX = (x * vid_w) >> 16, so 0 -> 0 and 0xFFFF -> vid_w - 1 for
     ; every width - the top of the range can never address one past the edge,
     ; which is what leaves mou_clamp nothing to catch on a single display.
-    push cx
-    mov  si, ax                 ; x, banked - mul spends AX and DX
-    mov  ax, [vid_h]
-    mul  bx
-    mov  bx, dx                 ; BX = y, scaled
-    mov  ax, [vid_w]
-    mul  si
-    mov  ax, dx                 ; AX = x, scaled
-    pop  cx
-    pushf
-    cli                         ; ...and the swap inside it (see the header)
-    MOUPRIV_ENTER
-    call mou_apply_abs
-    MOUPRIV_LEAVE
-    popf
-    jmp short .more
-.rel:
+    xchg si, ax                 ; x, banked - mul spends AX and DX and
+    mov  ax, [vid_h]            ; nothing else, so CL's buttons stand (D6's
+    mul  bx                     ; size pass: the push/pop of CX round these
+    mov  bx, dx                 ; two was dead, and the two `xchg`s are a
+    mov  ax, [vid_w]            ; byte each under the `mov`s, -4)
+    mul  si                     ; BX = y, scaled
+    xchg ax, dx                 ; AX = x, scaled (DX is the arm's, below)
+    mov  dx, mou_apply_abs      ; DX = the arm: neither apply takes it (both
+    jmp short .apply            ; are AX/BX/CL), and every register is owed
+.rel:                           ; back by the ladder below anyway
     neg bx                      ; positive is UP on this wire, like the PS/2
                                 ; one, so the screen's dy is its negation
                                 ; (SPEC.md 9.9.3)
-    pushf
-    cli
-    MOUPRIV_ENTER
-    call mou_apply_w            ; (CL bits 2-7 are the wheel, vmmabi.inc)
+    mov  dx, mou_apply_w        ; (CL bits 2-7 are the wheel, vmmabi.inc)
+.apply:                         ; ONE stack swap for both arms (D6's size pass,
+    pushf                       ; SPEC.md 136.10): MOUPRIV_ENTER/LEAVE are 28
+    cli                         ; bytes, and they were written out twice
+    MOUPRIV_ENTER               ; ...and the swap inside it (see the header)
+    call dx
     MOUPRIV_LEAVE
     popf
-.more:
     dec byte [vmm_drn]
     jnz .pass
 .out:
-    mov byte [vmm_busy], 0
+    dec byte [vmm_busy]         ; 1 -> 0: the guard above set it (D6: a
+                                ; byte under the `mov byte` it replaced)
     jmp kret_es                 ; the eight-register ladder (SPEC.md 15.1.2):
                                 ; kern_emu runs on a 386, where the jump is
                                 ; nothing against the backdoor's own `in`

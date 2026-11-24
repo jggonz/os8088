@@ -1853,14 +1853,12 @@ task_yield:
     ; its own cli, and its own STACK, around the apply.
     cmp byte [cs:vmm_on], 0
     jz .noyvmm
-    push ds
-    push ax
-    KDATAR ax
-    mov ds, ax
-    call vmm_poll
-    pop ax
-    pop ds
-.noyvmm:
+    push ds                     ; (vmm_poll keeps AX on both of its arms)
+    push cs                     ; DS = the kernel's: this is `.text`, and on
+    pop ds                      ; kern_emu - never kern_mega, kernel.asm
+    call vmm_poll               ; refuses the pair - CS IS KERNEL_SEG (D6's
+    pop ds                      ; size pass: KDATAR's `mov ax, imm`, the
+.noyvmm:                        ; `mov ds, ax` and AX's bank, -5)
 %endif
     ; STKBALANCE-OK: fabricates the int 08h frame (pushf / push cs /
     ; call .save), so the ret below is reached by the scheduler's iret and not
