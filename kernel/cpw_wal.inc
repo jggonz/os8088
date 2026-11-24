@@ -167,6 +167,7 @@ cpw_wal_paint:
     mov byte [es:CPL_N], 0      ; the None card goes up at once and the files
     mov al, [es:CPL_LIVE]       ; are read - each drawn as it arrives
     mov [es:CPL_SEL], al
+    call cpl_claim              ; (the staging buffer the cards are built in)
     xor al, al
     mov ah, 1
     call cpl_card
@@ -447,6 +448,8 @@ cpl_card:
     mov [es:CPL_CY], ax
     cmp byte [es:CPL_FULL], 0
     je .ring
+    cmp word [es:CPW_W_WSEG], 0 ; no claim, no pictures
+    je .ring
     mov bx, 32                  ; the picture, one blit
     mov dx, 64
     call cpl_stg
@@ -639,6 +642,8 @@ cpl_preview:
     jne .g
     xor al, al
 .g:
+    cmp word [es:CPW_W_WSEG], 0
+    je .z
     call cpl_getent
     mov bx, CPL_SW
     mov dx, CPL_SH
@@ -680,6 +685,8 @@ cpl_preview:
     mov dx, CPL_SH
     mov bp, CPL_SW
     jmp cpl_put
+.z:
+    ret
 
 ; -----------------------------------------------------------------------------
 ; cpl_info - the file information's two lines
@@ -1018,7 +1025,7 @@ cpl_toast:
 ; A refusal anywhere ends the walk with what was taken (a gallery of None
 ; alone when the claim is refused) - the page stays usable
 ; -----------------------------------------------------------------------------
-cpl_load:
+cpl_claim:
     mov al, [es:CPL_ROWS]
     xor ah, ah
     shl ax, 1
@@ -1033,6 +1040,12 @@ cpl_load:
     mov es, [cs:cpw_dseg]
     jc .r
     mov [es:CPW_W_WSEG], dx
+.r:
+    ret
+
+cpl_load:
+    cmp word [es:CPW_W_WSEG], 0
+    je .r
     CPWC drv_vol_bank
     CPWC drv_mounted
     jc .back
