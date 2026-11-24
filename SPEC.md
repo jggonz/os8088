@@ -260050,7 +260050,25 @@ away, so the rebuilt corners are a dither where the picture should be, and the
 face cache (which holds that ground and is rebuilt only when the sampled
 parity changes) would also keep it across a move.
 
-**Status: BLOCKED on an owner decision (no ABI change was made).** Nothing in
+**Decision D4 (owner, 2026-11-24): `OSAPI_GFX_DESK` returns CF = 1 when it
+laid a wallpaper, CF = 0 otherwise.** Desk Clock's `dk_probe` makes one
+1-pixel `OSAPI_GFX_DESK` call on the include's left ground column (a pixel
+the include laid this very paint, so it shows nothing new; the right column
+at the screen's edge), about one `gfx_*` fixed part (~0.8 ms on the XT)
+against a paint of 100 ms or more. **Shipped (W5): on CF = 1 the corners are
+composed plain white** (`ck_gwhite`) instead of a wrong dither - cache-safe
+(the cache's ground key is the table, so it rebuilds exactly when the
+probe's answer changes), no extra draw, no slower. The wallpaper itself
+under the corners is NOT shown: that needs the per-slab `OSAPI_GFX_DESK` +
+`OSAPI_GFX_SAVE` of option A below, which does not fit the 256-byte budget
+(band stride and plane step must match SAVE's layout, the face cache holds the
+ground at its corners and so cannot be used under a wallpaper - a paint
+composes the whole program, ~3x a hand's box - the card's side margins lie
+outside the cache, and the glass shows bare wallpaper over the damage for the
+whole of a composition, a flash every second). Estimated ~450 B and an owner
+call on that flash.
+
+Before D4 the status was: nothing in
 the OS tells a package that the ground is a wallpaper (`docs/INDEX.md` has no
 theme or ground query; `OSAPI_GFX_DESK` is write-only). The options:
 
