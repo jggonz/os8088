@@ -232878,6 +232878,9 @@ in their 1bpp renderings. Nothing is written to the glass twice.
   ground is a solid colour or §26's 50% dither, so two pixels a row apart say
   both its colours and its phase: the dither runs on through the clock with
   no seam, on every theme. No pixel readable this paint: the last sample.
+  **Under a desktop wallpaper (§136) this assumption fails**: the ground is a
+  picture, not a two-colour pattern, so the sample cannot say what is under a
+  corner. Why it is sampled rather than drawn, and what is open, is §136.9.
 - **THE FACE CACHE.** Everything a program draws before `OP_DYN` - the ground
   at its corners, the panel under a dial, the bezel, the dial, its ticks and
   numerals - is composed ONCE into a heap claim the face's size
@@ -260071,7 +260074,53 @@ owns this subsection's detail.
 ### 136.9 Packages
 
 Desk Clock (§110.14) - see §136.5 item 4. Every other package lays the
-ground through `OSAPI_GFX_DESK` or not at all.
+ground through `OSAPI_GFX_DESK` or not at all: the Desk Calendar
+(`apps/deskcal/`) and the Sticky Note (`apps/stiknote/`) never read the
+ground back, and the shared include (`os88stik.inc`) lays its gaps with
+`OSAPI_GFX_DESK` only. Desk Clock alone samples.
+
+**Why Desk Clock samples (found 2026-11-23).** It does not call
+`OSAPI_GFX_DESK` under its corners because the card is composed in RAM and put
+down with ONE blit a slab (§110.14.4, PERFORMANCE rule 2: nothing is written
+twice). The corners of a round dial, the sides of a narrow face and the gap
+over a digital face's panel are INSIDE that band, so the band must already
+hold the ground there, and `dk_gsample` rebuilds it from two pixels of a ground
+column on the glass (the colours and phase of a solid or §26 dither). A
+wallpaper is a picture: two pixels say nothing about the pixels fifty columns
+away, so the rebuilt corners are a dither where the picture should be, and the
+face cache (which holds that ground and is rebuilt only when the sampled
+parity changes) would also keep it across a move.
+
+**Decision D4 (owner, 2026-11-24): `OSAPI_GFX_DESK` returns CF = 1 when it
+laid a wallpaper, CF = 0 otherwise.** Desk Clock's `dk_probe` makes one
+1-pixel `OSAPI_GFX_DESK` call on the include's left ground column (a pixel
+the include laid this very paint, so it shows nothing new; the right column
+at the screen's edge), about one `gfx_*` fixed part (~0.8 ms on the XT)
+against a paint of 100 ms or more. **Shipped (W5): on CF = 1 the corners are
+composed plain white** (`ck_gwhite`) instead of a wrong dither - cache-safe
+(the cache's ground key is the table, so it rebuilds exactly when the
+probe's answer changes), no extra draw, no slower. The wallpaper itself
+under the corners is NOT shown: that needs the per-slab `OSAPI_GFX_DESK` +
+`OSAPI_GFX_SAVE` of option A below, which does not fit the 256-byte budget
+(band stride and plane step must match SAVE's layout, the face cache holds the
+ground at its corners and so cannot be used under a wallpaper - a paint
+composes the whole program, ~3x a hand's box - the card's side margins lie
+outside the cache, and the glass shows bare wallpaper over the damage for the
+whole of a composition, a flash every second). Estimated ~450 B and an owner
+call on that flash.
+
+Before D4 the status was: nothing in
+the OS tells a package that the ground is a wallpaper (`docs/INDEX.md` has no
+theme or ground query; `OSAPI_GFX_DESK` is write-only). The options:
+
+| option | what | cost |
+|---|---|---|
+| A. a query | a kernel word or `OSAPI_THM_*` verb answering "ground is a wallpaper" (and the tile's period), after which the composer lays corners by row: one `OSAPI_GFX_DESK` per corner row, then one `GFX_SAVE` per slab into the band | a new slot or a cell added at the END of the API table (an ABI decision, §20.2.0.1) plus a resident byte or two for `core`; Desk Clock ~200 B. On the XT a 140-px dial's four corners are ~24 rows each: ~100 `GFX_DESK` calls = ~76 ms, only on a cache rebuild, and a one-frame double draw of the corners |
+| B. detect by sampling | read a wider strip (e.g. 8 px of the ground column) and take the wallpaper path when it is not one of the two sampled colours in checker phase | no ABI change, ~120 B, but a heuristic: a tile whose strip happens to look like a checker (and so is rebuilt wrongly) cannot be told from a dither; every shipped tile would have to be checked against it by `art` |
+| C. the corners as sprite ground | compose the band with a MASK for the ground (as `OSAPI_GFX_BLIT1_PEN`'s masked sprite does for 1bpp) so the corners are never written, with `OSAPI_GFX_DESK` laying them once | needs a masked `OSAPI_GFX_BLITP`, which does not exist: a kernel feature, not a Desk Clock one |
+
+Recommended: **A**, as part of `core`'s story (it already owns the state that
+the answer is read from), with Desk Clock's half left until it lands.
 
 ### 136.10 Cost, measured
 
