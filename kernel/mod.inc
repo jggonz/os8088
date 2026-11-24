@@ -54,9 +54,12 @@ MOD_KEYBOARD equ 10
 MOD_CPW     equ 11              ; ...and the wide Control Panel's face (SPEC.md
                                 ; 135.2), after every id that was already
                                 ; numbered, so none of them moved
-MOD_NIMG    equ 12              ; BIG: hibernate, resident file operations,
+MOD_WALL    equ 12              ; ...and the desktop wallpaper (SPEC.md 136),
+                                ; after every id that was already numbered
+MOD_NIMG    equ 13              ; BIG: hibernate, resident file operations,
                                 ; the optional Dock, EXTD.DRV, WIN95.DRV,
-                                ; DESK.DRV, STIKMENU.DRV and CPWIDE.DRV
+                                ; DESK.DRV, STIKMENU.DRV, CPWIDE.DRV and
+                                ; WALL.DRV
 %endif
 ; FSCHECK.DRV (SPEC.md 118.14.1) is an image os88mod.py cuts and NO row: the
 ; package that uses it loads it, so it takes the id after every image's.
@@ -223,6 +226,7 @@ mod_f_win:  db 'WIN95.DRV', 0
 mod_f_desk: db 'DESK.DRV', 0    ; SPEC.md 11.103.10: QUERY loads it
 mod_f_stikm: db 'STIKMENU.DRV', 0 ; SPEC.md 110.12: the Sticky Apps drop loads it
 mod_f_cpw:  db 'CPWIDE.DRV', 0  ; SPEC.md 135.2: CTRL.DRV's open loads it
+mod_f_wall: db 'WALL.DRV', 0    ; SPEC.md 136: the boot and CPG_WALL load it
 %endif
 mod_f_ctrl: db 'CTRL.DRV', 0    ; .DRV for the attributes and nothing else
 mod_f_fmt:  db 'FORMAT.DRV', 0  ; (SPEC.md 19.6): os88disk.py stamps anything
@@ -300,6 +304,7 @@ mod_r_keyboard:
     dw 0, mod_f_keyboard        ; MOD_KEYBOARD, SPEC.md 9.16
 %ifdef KERN_BIG
     dw 0, mod_f_cpw             ; MOD_CPW, kern_big's alone (SPEC.md 135.2)
+    dw 0, mod_f_wall            ; MOD_WALL, kern_big's alone (SPEC.md 136)
 %endif
 %ifdef OS88_SHORTCUTS
     dw 0, mod_f_ctrl            ; MOD_SETS: the SAME file, cut short (2.8.7)
@@ -953,7 +958,7 @@ MOD_HIOK_SETS equ 1 << MOD_SETS ; CTRL.DRV's settings core, the same file
 MOD_HIOK_SETS equ 0
 %endif
 %ifdef KERN_BIG
-MOD_HIOK equ (1 << MOD_CTRL) | (1 << MOD_FMT) | (1 << MOD_DISKOPS) | (1 << MOD_HIBER) | (1 << MOD_DOCK) | (1 << MOD_EXT) | (1 << MOD_WIN) | (1 << MOD_DESK) | (1 << MOD_STIKM) | (1 << MOD_CPW) | MOD_HIOK_SETS | (1 << MOD_KBM)
+MOD_HIOK equ (1 << MOD_CTRL) | (1 << MOD_FMT) | (1 << MOD_DISKOPS) | (1 << MOD_HIBER) | (1 << MOD_DOCK) | (1 << MOD_EXT) | (1 << MOD_WIN) | (1 << MOD_DESK) | (1 << MOD_STIKM) | (1 << MOD_CPW) | (1 << MOD_WALL) | MOD_HIOK_SETS | (1 << MOD_KBM)
 ; (MOD_KBM, the keyboard mouse's adopted image, SPEC.md 2.8.8: armed at the
 ; boot in real mode like any boot-loaded module, so mod_hiboot moves it; its
 ; code half is readable, access byte 9Ah, so its table reads through CS hold)

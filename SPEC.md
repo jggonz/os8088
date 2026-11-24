@@ -24875,7 +24875,9 @@ Bright's dither) - and per display through `GFXDISP` (§39.14). **It leaves
 the theme's colour in `[gfx_color]`** on every solid ground - Dark, Color and
 Windows (`thm_desk` writes it) - so a caller sets its own pen after. kern_small has no themes (§76.13), and there it IS
 `gfx_fill_gray`. Until this cell a package could reach only
-`OSAPI_GFX_FILL_GRAY`, which is right on Bright alone.
+`OSAPI_GFX_FILL_GRAY`, which is right on Bright alone. **Out, on kern_big's
+builds: CF = 1 it laid the WALLPAPER (§136.5.1), CF = 0 the theme's ground**;
+kern_small has no wallpaper and leaves CF undefined.
 
 **The header flag, `OS88_F_DESK`** (flags bit 6, §20.2): a package that will
 make a desk window says so in its header, so that the loader can take its
@@ -259984,49 +259986,131 @@ kernels (§136.10 has the 360KB disk's numbers).
 
 ### 136.4 Turning it on, remembering it, and boot
 
-- **The active wallpaper is one file**, `SYSTEM\APPDATA\DESKWALL.WAL`, and
-  one byte, `SYSTEM.CFG`'s `'WP'` record (0 = none, 1 = shown), mapped like
-  `'TP'` (§76.14.14) so its reader and writer live in the boot overlay and
-  `CTRL.DRV` and cost no resident byte beyond the one `drv_cfg` byte.
-- **Choosing one** in the Control Panel loads the chosen `.WAL` through
-  `WALL.DRV`, writes it to `DESKWALL.WAL` (one file, written when chosen, so
-  boot never needs to know which file it came from), sets `'WP'` = 1 (owed at
-  the panel's close, §31.8), and asks `cp_repost` for the one full repaint a
-  ground change is (the theme change's, PERFORMANCE.md Part 5 row 1229's
-  path). **None** unhooks, drops the module, sets `'WP'` = 0 and repaints.
-- **Boot**: after `SYSTEM.CFG` is read and the theme applied, `'WP'` = 1
-  loads `WALL.DRV` and `DESKWALL.WAL`; any refusal leaves the theme's ground
-  and the boot continues without a word.
-- **A video switch** (`vid_switch`, §39) re-applies it as it re-applies the
-  theme: the module picks the renderer for each display's depth again.
-- The Control Panel reaches all of this through ONE gate, **`CPG_WALL` (30)**
-  in `CTRL.DRV`'s table (§135.4): AL = 0 shown-state query (out AL = 0/1,
-  SI = the live display name, staged), AL = 1 choose (SI = a NUL path in the
-  kernel segment, staged), AL = 2 none. `CPG_N` becomes 31.
+- **The active wallpaper is one file**, `SYSTEM\APPDATA\DESKWALL.WAL` on the
+  BOOT volume, and one byte, `SYSTEM.CFG`'s `'WP'` record (version 1, one
+  byte: 0 = none, 1 = shown), mapped like `'TP'` (§76.14.14): `CFG_WP`, the
+  last byte of `drv_cfg`, NOT in `_map` - no kernel byte holds it - so its
+  reader and writer live in the boot overlay and `CTRL.DRV` and the resident
+  cost is the one `drv_cfg` byte. kern_big, kern_emu and kern_mega; kern_small
+  carries no `'WP'` key (it reads no `SYSTEM.CFG`, §51.0).
+- **Choosing one** in the Control Panel loads `WALL.DRV`, reads and checks
+  the chosen `.WAL` (§136.2), writes it UNPACKED to `DESKWALL.WAL` (one file,
+  written when chosen, so boot never needs to know which file it came from),
+  and only then shows it; sets `'WP'` = 1 (owed at the panel's close, §31.8 -
+  `cp_repost`'s `[cp_wdirty]`), and posts the one full repaint a ground change
+  is (`cp_repost`, the theme change's, PERFORMANCE.md Part 5 row 1229's
+  path). **None** unhooks, drops the module, sets `'WP'` = 0 and posts the
+  repaint - only when one was shown; None with none shown changes nothing.
+- **Boot**: in `.boot3`, straight after the boot's `thm_set` (the theme is
+  resolved first, so `[gfx_color]` and `[thm_deskc]` are the theme's), `'WP'`
+  = 1 asks `mod_need` for `WALL.DRV` and its boot verb reads `DESKWALL.WAL`;
+  any refusal drops the module, leaves the theme's ground and the boot
+  continues without a word. `'WP'` is left as it was: a missing file is a
+  floppy swapped, not a choice the user made.
+- **A video switch** (`vid_switch`, §39) needs nothing: the renderer is
+  chosen per piece from the depth of the display being drawn (`[vid_planes]`,
+  §136.6), which `vid_ctx_act` and `vid_depth_set` have already published, so
+  a switch of adapter, a second display and a VESA attach are all followed by
+  the next piece drawn. No resident byte is spent on a re-apply.
+
+#### 136.4.1 The gate, `CPG_WALL` (30), in `CTRL.DRV` (binding)
+
+The Control Panel's pages (§136.7, §136.8) reach all of this through ONE
+gate, `CPG_WALL` in `CTRL.DRV`'s `cpg_tab` (§135.4); `CPG_N` becomes 31. AH =
+`CPG_WALL`, through `CPE_GATE` as every other op; the gate's body is
+`cp_wall_gate`, which forwards to `WALL.DRV`'s command entry and owns the
+module's need/drop bracket and the `'WP'` byte.
+
+| AL | in | out |
+|---|---|---|
+| 0 query | - | CF = 0. AL = 0 none shown; AL = 1 shown, and SI = `cp_sbuf` holding the live wallpaper's display name (§136.2's 8 bytes, trailing spaces cut, NUL). Loads nothing: with `WALL.DRV` not held the answer is AL = 0 |
+| 1 choose | SI = a NUL path in the kernel segment (staged - `cp_sbuf` is CP_SBUF = 28 bytes): a BARE 8.3 name (no `\`, no `:`) is a BUILT-IN, the boot volume's `SYSTEM\WALLPAPR\NAME.WAL` (the lead's D3: that full path is 30 bytes and `cp_sbuf` holds 28); `\DIR\...\NAME.WAL` is from the BOOT volume's root and `X:\DIR\...\NAME.WAL` from volume X (a Browse... result). `WALL.DRV` supplies the built-ins' folder, so no page and no resident byte carries it | CF = 0, AL = 1: shown, `DESKWALL.WAL` written, `'WP'` = 1 owed, the repaint posted. CF = 1, AL = a `WLR_*` reason below, and NOTHING changed: the wallpaper shown before (or none) is still shown and `'WP'` is as it was |
+| 2 none | - | CF = 0, AL = 0. `'WP'` = 0 owed always (None is a choice); unhooked, `WALL.DRV` dropped and the repaint posted only when one was shown |
+| 3+ | - | CF = 1, AL = `WLR_OP` |
+
+Every register but AX is kept, SI's query answer aside; `cp_sbuf` is
+clobbered by every op (the boot path and the module stage their names in it).
+A path component longer than 8.3, a bare name longer than 12 or a path with
+no file name is `WLR_FILE`. On a refused CHOOSE the module's AH says whether
+a wallpaper is still shown, which is how the gate knows to drop it again.
+
+| `WLR_*` | AL | the page toasts |
+|---|---|---|
+| `WLR_MOD` | 1 | `WALL.DRV` missing, refused, or no heap for it (§136.1's refusal) |
+| `WLR_FILE` | 2 | the file or a folder on its path not found, or not read |
+| `WLR_BAD` | 3 | the file is not a §136.2 `.WAL` (any field, or its length) |
+| `WLR_SAVE` | 4 | `SYSTEM\APPDATA\` missing on the boot volume, or `DESKWALL.WAL` could not be written (a write-protected disk) |
+| `WLR_OP` | 5 | an AL past 2 |
+
+The `WLR_*` equates are `kernel/wallmod.inc`'s, so a page names them
+symbolically (one assembly). The text of each toast is the page's.
 
 ### 136.5 The kernel side - the door and the clipped primitive
 
-`thm_desk` (§76.2) gains a third arm: while a wallpaper is hooked it lays the
-rect with `gfx_wall`, a CLIPPED primitive built from the same frame as
-`gfx_fill_gray` - `GFXCLIP_ARM` / `GFXCLIP` / `GFXDISP` (§5, `vga12.inc`) - so
-the clip region of §11.3 and the per-display cut of §39.14 are honoured by
-the code that already honours them. Its raw body is a far call through a
-door into `WALL.DRV` (WIN95.DRV's `thv` shape, §76.14.2), handed each visible
-piece in DISPLAY-LOCAL inclusive coordinates; the module adds the display's
-`VID_CTX_VX` / `VID_CTX_VY` back to phase the tile on the VIRTUAL desktop, so
-two displays show one continuous wallpaper. `OSAPI_GFX_DESK` (slot 0x021C) is
-`thm_desk` and needs no change: the Sticky Apps' ground follows for free.
+`thm_desk` (§76.2) gains a third arm, IN FRONT of the other two: it offers
+the rect to `WALL.DRV`, and lays the theme's ground only when the module
+answers CF = 1. The module lays it through the same clipped frame as
+`gfx_fill_gray` - CLIPQ / `gfx_clip_run` / `gfx_disp_run` (§5, `vga12.inc`),
+the kernel's own walks re-entering the module per piece - so the clip region
+of §11.3 and the per-display cut of §39.14 are honoured by the code that
+already honours them, and there is no second clipped primitive in `.text`.
+
+**The door is the module's own slot.** `thm_desk`'s arm is `call far
+[WLFP]` - `WLFP` being `WALL.DRV`'s `mod_fp` block (§2.8.1). This is
+WIN95.DRV's `thv` shape (§76.14.2) without the table: a module's slot block
+is ALREADY a far-pointer table that `mod_check` arms, `mod_disarm` points at
+`mod_gone` (which answers CF = 1 and draws nothing - exactly "no wallpaper")
+and kern_mega converts on every path (`mega_mods_fix` at the switch,
+`mod_hi` for a load in protected mode, `mod_hiboot` for a module the boot
+loaded) - so `thv`'s separate conversion in `mega_mods_fix` /
+`mega_modvfixf` is not needed and `mega.inc` is not touched. `WALL.DRV`
+writes nothing of its own segment into the kernel.
+
+The module adds the display's origin back - `[vid_ox]` / `[vid_oy]`, which
+`vid_ctx_act` publishes for the display being drawn (§39.14) - to phase the
+tile on the VIRTUAL desktop, so two displays show one continuous wallpaper
+(zero on a one-display machine). `OSAPI_GFX_DESK` (slot 0x021C) is `thm_desk`,
+so the Sticky Apps' ground follows for free.
 
 `[gfx_color]` keeps §11.103.9's promise (the theme's ground colour is left
-there) whichever arm ran.
+there) whichever arm ran: `WALL.DRV` stores it before it lays a tile.
+
+**`WALL.DRV`'s ONE entry** (`WL_NENT` = 1, `MOD_WALL` = 12, section `.modg`;
+one slot where two would be four more bytes of resident `.bss` - WIN95.DRV's
+`wnx_set` precedent of a bit riding the carry):
+
+| how it is entered | in | out |
+|---|---|---|
+| `thm_desk`: phase 0, CF = 1 | AX = x1, BX = y1, CX = x2, DX = y2, VIRTUAL, the gfx lock held | CF = 0 laid (every register kept; `thm_desk` answers CF = 1, §136.5.1); CF = 1 no tile is loaded, and `thm_desk` lays the theme's ground |
+| a verb: phase 0, CF = 0 | AL = `WLV_QUERY` (0), `WLV_CHOOSE` (1, SI = the path), `WLV_NONE` (2) or `WLV_BOOT` (3: read `DESKWALL.WAL`); the caller holds the gfx lock or is the boot | CF and AL as §136.4.1's table (QUERY's SI, CHOOSE's AH); every other register kept |
+| a re-entry: phase 1 or 2 | one fragment (VIRTUAL) of `gfx_clip_run`'s walk, or one display-local piece of `gfx_disp_run`'s, through `wl_near` | CF = 0, every register kept |
+
+The phase is the module's own byte, set around the kernel walk it is inside,
+so a re-entry can arrive with any carry.
+
+**So the resident drawing code is eight bytes**: `stc` / `wl_near: call far
+[WLFP]` / `cmc` / `jc thm_ret` at the head of `thm_desk` (the `cmc` is
+§136.5.1's answer). The module runs the
+GFXCLIP frame's logic itself (CLIPQ through `gfx_clip_query`, the cursor's
+`cur_unlazy`, `[vid_ndisp]`) and hands the kernel's own `gfx_clip_run` and
+`gfx_disp_run` `wl_near` as the body - the label is the `call far` that made
+the first call, and its `jc` is each re-entry's `ret`. No flag byte: "a
+wallpaper is shown" is "the slot is armed", which `desk_bpat` reads as
+`[WLFP] != mod_gone` (an offset compare, true on every kernel because
+kern_mega converts only a slot's segment), and the module's own tile height
+inside. A machine with no wallpaper pays a far call to `mod_gone` and its
+`retf` per ground rect - about 80 clocks against a `gfx_fill_gray` of
+thousands.
 
 **The sites that assumed the ground was a dither or a colour**, all four
 found by the scouting pass and each owned by a story:
 
 1. `desk_bpat` (`desk.inc`) composes the icon column's ground into
-   `ico_band`; under a wallpaper it answers CF = 1, so icons take Color's
-   path (ground, then the masked picture) and `desk_zones_r_x` stops cutting
-   the zones out of the damage region.
+   `ico_band`; under a wallpaper it answers CF = 1 (one compare of `[WLFP]`
+   against `mod_gone`),
+   so icons take Color's path (ground through `thm_desk`, then the masked
+   picture) and `desk_zones_r_x` stops cutting the zones out of the damage
+   region.
 2. `desk_zones_r_x` uses that CF as its gate - covered by 1.
 3. The Theme page's cards (`cpt_rect`, §135.11) draw a THEME's ground in
    miniature; they are not the desktop and keep the theme's.
@@ -260034,19 +260118,38 @@ found by the scouting pass and each owned by a story:
    transparent corners from two screen samples; under a wallpaper it lays
    them with `OSAPI_GFX_DESK` instead.
 
-kern_mega: the door is converted by `mega_mods_fix` with `thv` (§76.14.1's
-treatment), and the module's selectors are the mechanism's own.
+#### 136.5.1 `OSAPI_GFX_DESK`'s carry (the owner's choice, D4)
+
+A wallpaper is a picture, and a widget that rebuilds the ground under its
+transparent corners from two screen samples (Desk Clock's `dk_gsample`,
+§110.14) rebuilds a dither or a colour and not a picture. So the cell says
+which it laid: **out CF = 1 the wallpaper, CF = 0 the theme's ground**, every
+register as before. It is a clarification of a cell that promised no carry,
+so `PKG_FMT` does not move (§20.2.0.1; the ABI lock's fingerprint was
+recorded without a bump). The cost is in `thm_desk`: a `cmc` after the door
+(the module's CF = 0 "laid" becomes the answer) and a `clc` behind each theme
+arm, whose bodies promise no carry - five resident bytes. A re-entry from
+the clip or display walk leaves with CF = 1, which neither walk reads.
 
 ### 136.6 The renderers (`WALL.DRV`)
 
-One per depth, chosen per display by its kind, each writing only inside the
-piece it is handed:
+One per depth, chosen PER PIECE from `[vid_planes]` (1, 4, or the VESA depth
+8/16 - §120.3's one compare), so a second display of another depth, an
+adapter switch and a VESA attach need no state of their own. Each writes only
+inside the piece it is handed and reads its tile through CS (kern_mega's code
+alias is readable):
 
 | depth | display | how |
 |---|---|---|
-| planar 4bpp | VGA 640x480, EGA 640x350 | the colour tile converted at load to four bit planes; each piece written plane by plane under the Map Mask, the two ragged edge bytes under the Bit Mask with the latches loaded, the column phase an AND because `cw` is a power of two. **The cost per byte does not depend on the picture**: a busy tile costs what a plain one does, unlike `OSAPI_GFX_BLIT4`'s cost per run (§5.4.1.3) |
-| 1bpp | CGA 640x200, Hercules 720x348 | the mono tile, through §32's row addressing; one store per byte, as `sw_fill_gray` |
-| packed | VESA (§120), 8 and 16 bpp | the colour tile expanded through the display's palette into one row, laid through the VESA driver's existing row path - no `VX_ABI_VER` change unless §136.10 records why one was unavoidable |
+| planar 4bpp | VGA 640x480, EGA 640x350 | the colour tile converted at load to four bit planes, each row replicated to 64 pixels (8 bytes a plane, 32 a row). Per piece, the rows are first ROTATED IN PLACE to the piece's bit phase (`(x1 + ox) mod 8`'s byte phase is a start offset; the bit phase is a rotation kept in `wl_rot`, so the next piece at the same phase pays none). Then plane by plane under the Map Mask, with the Read Map on the same plane: each edge byte one read-modify-write `dest ^= (pat ^ dest) & mask` in write mode 0 (the Bit Mask stays FFh, so no latch trick and no GC state beyond Map Mask and Read Map to restore), the interior 8 bytes a turn from four registers. **The cost per byte does not depend on the picture**: a busy tile costs what a plain one does, unlike `OSAPI_GFX_BLIT4`'s cost per run (§5.4.1.3). Four writes a byte where `gfx_fill_gray` makes one - the price of 16 colours |
+| 1bpp | CGA 640x200, Hercules 720x348 | the mono tile, through §32's row addressing (`gfx_rect_setup`'s first byte, then `[vid_rowadd]` / `[vid_wrapbit]` / `[vid_wrapfix]` a row - `gfx_nextrow`'s step); one store per interior byte, one `dest ^= (pat ^ dest) & mask` per edge byte (§39.25.1), as `sw_fill_gray` |
+| packed | VESA (§120), 8 and 16 bpp | per row, the colour tile row expanded at the piece's phase into a packed 4bpp row in the module (`cw` a power of two: a copy of whole bytes, one nibble shift when the phase is odd) and laid with the existing `VX_BLIT4` selector - the driver maps each index through its own palette at either depth. **No `VX_ABI_VER` change** |
+
+The tile data lives in the module's bss (§2.8.3's tail): the file as read
+(header, colour tile, mono tile: at most 2,580 bytes), the four planes (at
+most 2,048) and one scratch area of 2,580 bytes that a CHOOSE reads the new
+file into - so a refused file leaves the shown one intact - and that the
+VESA renderer's row (at most 513 bytes) reuses while drawing.
 
 ### 136.7 The wide Control Panel's Wallpaper page (`kernel/cpw_wal.inc`)
 

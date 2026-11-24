@@ -1329,6 +1329,7 @@ cpg_tab:
     dw cpg_glyph                ; CPG_GLYPH    CX/DX screen, AL, BL = greyed
     dw cpg_none, cpg_none       ; 27-28: reserved for S8, unused - refused
     dw cp_thm_pre               ; CPG_THMPRE   nothing
+    dw cp_wall_gate             ; CPG_WALL     AL = 0/1/2, SI (SPEC.md 136.4.1)
 %if ($ - cpg_tab) / 2 != CPG_N
   %error "ctrl: cpg_tab and the CPG_* opcodes (cpwlay.inc) disagree"
 %endif
@@ -1336,6 +1337,70 @@ cpg_tab:
 ;cpg_none: an opcode this build has no body for
 cpg_none:
     stc
+    ret
+
+; -----------------------------------------------------------------------------
+; cp_wall_gate - CPG_WALL (SPEC.md 136.4.1): the wallpaper, for both faces
+; in:  AL = 0 query, 1 choose (SI = a NUL path in the kernel segment), 2 none
+; out: CF = 0, AL = 0/1 (query: SI = the name, staged); CF = 1, AL = WLR_*
+;
+; The gate owns what WALL.DRV cannot: the module's need/drop bracket - held
+; exactly while a wallpaper is shown, so a refused CHOOSE with none shown
+; drops it again - and the 'WP' byte, owed at the close (SPEC.md 31.8).
+; QUERY loads nothing: unloaded, the slot is mod_gone (CF = 1) and AL is
+; still the 0 it came in as.
+; -----------------------------------------------------------------------------
+cp_wall_gate:
+    cmp al, WLV_NONE
+    ja .op
+    je .none
+    or al, al                   ; (CF = 0: a verb)
+    jz .verb                    ; QUERY: the module's answer, or mod_gone's
+    push ax
+    mov al, MOD_WALL
+    CPXC mod_need               ; CHOOSE: the module first
+    pop ax
+    jc .nomod
+    clc
+    call far [WLFP]             ; CF = 0: a verb, AL = WLV_CHOOSE
+    jc .fail
+    mov byte [drv_cfg+CFG_WP], 1
+    jmp cp_repost               ; ...remembered on close and every window
+                                ; repainted (CF = 0 kept: `mov`, `inc`)
+.fail:
+    or ah, ah                   ; AH = 0: nothing is shown (a fresh load, or
+    jnz .keep                   ; none before) - so the module goes again
+    push ax
+    mov al, MOD_WALL
+    CPXC mod_drop
+    pop ax
+.keep:
+    stc
+    ret
+.none:
+    mov byte [drv_cfg+CFG_WP], 0
+    call cp_wdset               ; None is a choice: remembered, shown or not
+    clc
+    call far [WLFP]             ; AL = WLV_NONE: unhooked (mod_gone: CF = 1,
+    jc .zero                    ; nothing was loaded)
+    push ax
+    mov al, MOD_WALL
+    CPXC mod_drop
+    pop ax
+    call cp_repost
+.zero:
+    xor al, al
+    ret
+.nomod:
+    mov al, WLR_MOD
+    ret
+.op:
+    mov al, WLR_OP
+    stc
+    ret
+.verb:
+    call far [WLFP]
+    clc
     ret
 
 cpg_hkey:

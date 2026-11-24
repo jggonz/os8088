@@ -497,7 +497,11 @@ ICON_SOLID  equ 0                ; the record's first byte for a picture whose
                                  ; the desktop with no seam. [gfx_color] is
                                  ; the THEME'S afterwards on Dark, Color and
                                  ; Windows: set your own pen again. Both
-                                 ; kernels
+                                 ; kernels. Out on kern_big's builds: CF = 1
+                                 ; it laid the WALLPAPER (SPEC.md 136.5.1), a
+                                 ; picture no two-pixel sample can rebuild;
+                                 ; CF = 0 the theme's ground. kern_small has
+                                 ; no wallpaper and leaves CF undefined
 
 ; --- is this key DOWN right now? (SPEC.md 9.7) -------------------------------
 ; int 16h answers what was TYPED. There is no key-up in it, and a typematic
