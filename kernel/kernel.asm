@@ -9351,8 +9351,9 @@ section .modgb
 modgb_end:
 MODG_BSS equ modgb_end - $$
 section .modg
-    MODB_TAIL MODG_IMG, MODG_BSS
-modg_end:
+    align 16, db 0              ; the bss on a PARAGRAPH: a packed file (every
+    MODB_TAIL MODG_IMG, MODG_BSS ; built-in .WAL) expands only to one (lz
+modg_end:                       ; wants DI = 0, diskw.inc; cpwide.inc's rule)
 MODG_SIZE equ modg_end - $$
 %if MODG_SIZE > 8192
 %error "WALL.DRV is over its 8KB budget, image and bss (SPEC.md 136.10)"

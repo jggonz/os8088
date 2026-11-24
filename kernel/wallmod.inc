@@ -90,6 +90,9 @@ wl_mo:      resb 64 * 8         ; ...and the mono tile, 8 bytes a row, the same
 wl_scr:     resb WL_FMAX        ; a file as READ: a choice lands here and is
                                 ; checked before anything shown is touched; the
                                 ; VESA renderer's row while drawing (wl_vesa)
+%if (wl_scr - wl_pl) & 15
+  %error "wallmod: wl_scr must sit on a paragraph - a packed .WAL expands only there"
+%endif
 wl_name:    resb 8              ; the shown tile's display name (SPEC.md 136.2)
 wl_ch:      resw 1              ; rows in wl_pl (1..64; 0 = nothing loaded)
 wl_mh:      resw 1              ; ...and in wl_mo
