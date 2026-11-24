@@ -4986,6 +4986,7 @@ thm_pair:
     ret
 thm_rpair:
     mov ax, [thm_bgc]
+thm_ret:                        ; (thm_desk's `jnc` lands here, SPEC.md 136.5)
     ret
 %endif
 
@@ -4998,6 +4999,17 @@ thm_rpair:
 %define cw_thm_desk cw_gfx_fill_gray    ; its far shim is that one's: no jmp
 %else                           ; to reach it and no second shim (kernel.asm)
 thm_desk:
+%ifdef OS88_WALL                ; THE WALLPAPER'S DOOR (SPEC.md 136.5), and
+    stc                         ; the whole of its resident drawing code:
+wl_near:                        ; WALL.DRV's one slot, CF = 1 "lay the ground".
+    call far [WLFP]             ; Unloaded it is mod_gone, CF = 1, and the
+    jnc thm_ret                 ; theme's ground follows. Loaded, the module
+                                ; runs the kernel's own clip and display walks
+                                ; with [gfx_cl_fn] / [gfx_dfn] = wl_near, so
+                                ; each fragment re-enters it through the call
+                                ; above and leaves through the `jnc` with CF =
+                                ; 0 - no second door, no flag byte
+%endif
     push ax
     mov al, [thm_deskc]
     cmp al, THM_DITHER
@@ -5017,7 +5029,10 @@ thm_desk:
 ; cell at 0x046D jumps straight to the cold body (kernel size pass 13), and
 ; THMPAL.DRV's file name is staged by CTRL.DRV, the one code that loads it
 ; (kernel/ctrl.inc, cp_thmv_open)
-    db 0x90                     ; NEVER EXECUTED - nothing falls or jumps here:
+%ifndef OS88_WALL               ; (SPEC.md 136.5's door is 7 bytes above: it
+    db 0x90                     ; takes this byte's place, so the shift it
+%endif                          ; keeps stays even)
+                                ; NEVER EXECUTED - nothing falls or jumps here:
                                 ; one byte that keeps every .text routine after
                                 ; it (font_run, the blits, both mouse ISRs,
                                 ; sch_switch) and the four pen routines above

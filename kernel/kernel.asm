@@ -933,7 +933,9 @@ ksg_%1_%2:
 ; (SPEC.md 76.13), so the ~40 sites that call them need no %ifdef at all.
 %ifdef KERN_BIG
   %define OS88_THEME 1
-%endif
+  %define OS88_WALL 1           ; ...and the desktop WALLPAPER on its terms
+%endif                          ; (SPEC.md 136): it is a third ground for
+                                ; thm_desk, so it has no meaning without one
 
 ; SPEC.md 54's file ASSOCIATIONS are kern_big's, on OS88_THEME's terms one
 ; block up. This takes assoc.inc
@@ -2447,6 +2449,8 @@ section .modqb   nobits vstart=MODQ_IMG
 section .modv    start=MODV_START vstart=0   ; CPWIDE.DRV (SPEC.md 135.2)
 section .modvb   nobits vstart=MODV_IMG ; ...its scratch: the asset claim's
                                 ; one name (cpwide.inc)
+section .modg    start=MODG_START vstart=0   ; WALL.DRV (SPEC.md 136)
+section .modgb   nobits vstart=MODG_IMG ; ...its tile, planes and file buffer
 %endif
 %ifdef OS88_FSCKIMG
 section .modfs   start=MODFS_START vstart=0 ; FSCHECK.DRV (SPEC.md 118.14)
@@ -5157,6 +5161,22 @@ kmain_o:
                                 ; from a VGA machine to this one, [vid_kind]
                                 ; being long since probed
 %endif
+%ifdef OS88_WALL
+    cmp byte [drv_cfg+CFG_WP], 0 ; ...and the WALLPAPER over that ground
+    je .nowall                  ; (SPEC.md 136.4): 'WP' asks for WALL.DRV,
+    mov al, MOD_WALL            ; whose boot verb reads SYSTEM\APPDATA\
+    call b3_cgo                 ; DESKWALL.WAL. ANY refusal - no module, no
+    dw mod_need                 ; heap, no file, a bad one - drops it again
+    jc .nowall                  ; and boots on the theme's ground without a
+    mov al, WLV_BOOT            ; word; 'WP' stays as it was (a floppy
+    clc                         ; swapped is not a choice the user made)
+    call far [WLFP]
+    jnc .nowall
+    mov al, MOD_WALL
+    call b3_cgo
+    dw mod_drop
+.nowall:
+%endif
     MARKW 31
 
     B2CALL   spl_finish         ; the bar to 100% and the screen handed back:
@@ -6512,6 +6532,8 @@ EXT_DEAD    equ 14              ; ui_drag_dead, UNGATED: registers kept (12 and
 %include "cpwide.inc"           ; CPWIDE.DRV, the wide Control Panel's face
                                 ; (SPEC.md 135) - after ctrl.inc, whose
                                 ; numbers it reads; kern_big only
+%include "wallmod.inc"          ; WALL.DRV, the desktop wallpaper (SPEC.md
+                                ; 136) - kern_big only
 
 ; --- the modules' far-pointer slots (SPEC.md 2.8.1): ONE BLOCK PER MODULE,
 ; --- EXACTLY AS LONG AS THAT MODULE'S OWN X_NENT. Here, below every module's
@@ -6562,7 +6584,8 @@ mod_fpt:
     MODFP KLFP, MOD_KEYBOARD, KL_NENT
 %ifdef KERN_BIG
     MODFP CPWFP, MOD_CPW, CPW_NENT ; the wide panel's one entry (SPEC.md 135.4)
-%endif
+    MODFP WLFP, MOD_WALL, WL_NENT ; the wallpaper's one: thm_desk's door
+%endif                          ; (SPEC.md 136.5)
 %ifdef OS88_SHORTCUTS
     MODFP SETFP, MOD_SETS, 1    ; the settings core's ONE slot, CPE_SC (2.8.7)
 %endif
@@ -9140,7 +9163,8 @@ MODSER_START equ MODN_START + MODN_SIZE   ; serial follows the big desktop modul
 MODQ_START   equ MODSER_START + SER_IMAGE_SIZE
 %ifdef KERN_BIG
 MODV_START   equ MODQ_START + MODQ_SIZE ; CPWIDE.DRV (SPEC.md 135.2), MOD_CPW
-MODQ_NEXT    equ MODV_START + MODV_SIZE ; ...and what follows it
+MODG_START   equ MODV_START + MODV_SIZE ; WALL.DRV (SPEC.md 136), MOD_WALL
+MODQ_NEXT    equ MODG_START + MODG_SIZE ; ...and what follows them
 %else
 MODQ_NEXT    equ MODQ_START + MODQ_SIZE
 %endif
@@ -9323,6 +9347,16 @@ MODV_SIZE equ modv_end - $$
 %if CPD_ROWS + DRV_MAX > CPW_W_PAGE + CPW_W_PAGEN
   %error "cpwide: the Drivers page's rows outgrew the page's working bytes"
 %endif
+section .modgb
+modgb_end:
+MODG_BSS equ modgb_end - $$
+section .modg
+    MODB_TAIL MODG_IMG, MODG_BSS
+modg_end:
+MODG_SIZE equ modg_end - $$
+%if MODG_SIZE > 8192
+%error "WALL.DRV is over its 8KB budget, image and bss (SPEC.md 136.10)"
+%endif
 %endif
 
 ; ...and each of them has to fit the claim mod_need makes for it. MOD_MAX_KB
@@ -9412,6 +9446,8 @@ mod_map:
 %ifdef KERN_BIG
     dd MODV_START, MODV_SIZE    ; the wide Control Panel (SPEC.md 135.2)
     dw CPW_NENT
+    dd MODG_START, MODG_SIZE    ; the desktop wallpaper (SPEC.md 136)
+    dw WL_NENT
 %endif
 %ifdef OS88_FSCKIMG
     dd MODFS_START, MODFS_SIZE  ; FSCHECK.DRV, LAST: the package loads it, so

@@ -184,6 +184,12 @@ kind = "system"
 summary = "The Windows theme's look: close, maximize and minimize buttons on the right, a size grip and click-open menus."
 short = "Windows-style window look"
 
+["WALL.DRV"]
+title = "Desktop wallpaper"
+kind = "system"
+summary = "Draws the wallpaper chosen in the Control Panel: a small picture repeated across the desktop behind every window, in colour on VGA, EGA and VESA screens and in black and white on CGA and Hercules. It is loaded while a wallpaper is shown."
+short = "Desktop wallpaper"
+
 ["THMPAL.DRV"]
 title = "Color theme presets"
 kind = "system"

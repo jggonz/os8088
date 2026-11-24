@@ -2420,7 +2420,7 @@ $(shell mkdir -p $(BUILD); \
                                       $(BUILD)/dock.drv $(BUILD)/extd.drv \
                                       $(BUILD)/win95.drv $(BUILD)/desk.drv \
                                       $(BUILD)/stikmenu.drv $(BUILD)/serial.drv \
-                                      $(BUILD)/cpwide.drv \
+                                      $(BUILD)/cpwide.drv $(BUILD)/wall.drv \
                                       $(BUILD)/boot.bin $(BUILD)/boot360.bin \
                                       $(BUILD)/boot120.bin \
                                       $(BUILD)/hdd.bin $(BUILD)/hdd.drv \
@@ -2842,7 +2842,7 @@ BIGMODS =
 else
 BIGMODS = $(KMODDIR)/hiber.drv $(KMODDIR)/dock.drv $(KMODDIR)/extd.drv \
           $(KMODDIR)/win95.drv $(KMODDIR)/desk.drv $(KMODDIR)/stikmenu.drv \
-          $(KMODDIR)/cpwide.drv
+          $(KMODDIR)/cpwide.drv $(KMODDIR)/wall.drv
 endif
 # FSCHECK.DRV (SPEC.md 118.14.1) is cut beside them and is NOT in $(DRIVERS):
 # it is no mod_tab row and the kernel never loads it - System Check does, from
@@ -2881,7 +2881,7 @@ KMODARGS += -m 3=$(BUILD)/hiber.drv -m 4=$(BUILD)/dock.drv -m 5=$(BUILD)/extd.dr
             -m 6=$(BUILD)/win95.drv -m 7=$(BUILD)/desk.drv \
             -m 8=$(BUILD)/stikmenu.drv -m 9=$(BUILD)/serial.drv \
             -m 10=$(BUILD)/keyboard.drv -m 11=$(BUILD)/cpwide.drv \
-            -m 12=$(BUILD)/fscheck.drv
+            -m 12=$(BUILD)/wall.drv -m 13=$(BUILD)/fscheck.drv
 endif
 # ...AND THE MODULES ARE 'CZ' FILES ON THE DISK (SPEC.md 2.8, 20.13.5), by
 # the route a driver took: mod_need sizes its claim from the directory hint

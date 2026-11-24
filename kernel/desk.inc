@@ -1644,11 +1644,18 @@ desk_gfill:                     ; ...and AX,BX..CX,DX alone, if not empty
 desk_bpat:
     mov bx, 0AAFFh              ; SPEC.md 26's dither...
 %ifdef OS88_THEME
+%ifdef OS88_WALL
+    cmp word [WLFP], mod_gone   ; ...unless a WALLPAPER is the ground (SPEC.md
+    jne .col                    ; 136.5 item 1): WALL.DRV's slot is armed only
+%endif                          ; while it is held, and a band cannot say a
+                                ; tile - so Color's path, thm_desk under each
+                                ; icon, and no zone cut out of the damage
     cmp byte [thm_deskc], THM_DITHER
     je .ok                      ; (equal: CF = 0)
     xor bx, bx                  ; ...or Dark's black
     cmp byte [thm_deskc], CBLACK
     je .ok
+.col:
     stc
 .ok:
 %endif
