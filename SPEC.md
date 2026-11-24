@@ -260010,11 +260010,132 @@ Pinned by the mockups `docs/wallpaper/wall-wide-vga-640x480.png` and
 `wall-wide-vesa-1024x768.png`: a Wallpaper row in the sidebar's APPEARANCE
 group, a gallery of thumbnail cards (None first, then every `.WAL` in
 `SYSTEM\WALLPAPR\`), a preview, the selected file's line, **Browse...** (the
-Standard File dialog, `*.WAL`) and **Apply**. A card acts on the press but
-only SELECTS: it moves the ring and redraws the preview and the file line.
+Standard File dialog) and **Apply**. A card acts on the press but only
+SELECTS: it moves the ring and redraws the preview and the file line.
 **Apply** commits it through `CPG_WALL` - the one disk write and the one full
-repaint a ground change costs, never one per click. The page's story owns
-this subsection's detail and its measured cost.
+repaint a ground change costs, never one per click. Assembled into
+`CPWIDE.DRV` after the Theme page (prefix `cpl_`), kern_big, kern_emu and
+kern_mega, behind `%define WAL_PAGE` (set in `ctrl.inc` beside the
+`CP_IWAL` record, which is the compact page's story, 136.8).
+
+#### 136.7.1 The sidebar row, the header and the record
+
+`cpw_lay`'s APPEARANCE group becomes Theme, **Wallpaper**, Dock. Its 16x16
+icon is `CWI16_WALL` (32) and its header icon `CWI32_WALL` (12), a framed
+landscape in the sheets' style; the description line is "Cover the desktop with
+a repeating picture." The record (`CP_IWAL`) is a `cp_items` row of
+`ctrl.inc`; the wide face names it only through `cpw_lay` and `cpw_rtab`. At
+616x408 the list holds the 14 static rows and the first five driver pages; a
+sixth driver page's row is not laid out, as 135.3 already says of any row
+that would cross the status line.
+
+#### 136.7.2 Layout
+
+Page-relative to the content box; L = `CPW_PX` + 8 = 129, R = content width - 9
+(605 at 616x408, 749 at 760x520), STY = `cpw_sty` (375 / 487, the status
+rule). Everything is derived from those two numbers, so one layout serves
+both window sizes.
+
+| element | where | what |
+|---|---|---|
+| Gallery group | x L .. L + 285, y 52 (`CPL_GY`) .. GB, GB = STY - 85 (290 / 402) | `cpk_group` titled "Gallery" |
+| a card | column c = k mod 4 at x = L + 4 + 70 c; row r = k / 4 at y = 68 + 82 r; 68 x 80 | k = 0 is **None**, k = 1.. are the files in directory order. The picture is 64 x 64 at (+2, +2); under it a 12-row label band (y + 66 .. + 77) with the 8-character name centred in one `font_run` (64 px, exactly the picture's width) between a 2-row pad above and below; the ring is the outer 2 px. A **selected** card has a 2 px blue ring and white on blue; the **live** one (the wallpaper in force, `CPG_WALL` AL = 0) a 2 px black ring; any other a 1 px black ring over 1 px white. Rows: (GB - 72) / 82 but at most 3, so 2 at 616x408 and 3 at 760x520: the gallery holds `4 rows - 1` = **7 / 11 files** and a directory with more shows the first 7 / 11 |
+| None's picture | the card's 64 x 64 | the THEME'S OWN ground in miniature: `thm_tab`'s desktop colour for `[thm_kind]` (Color and Windows wear the live Color row, as the Theme cards do, 135.11), `gfx_fill_gray` when it is the dither |
+| a file's picture | the card's 64 x 64 | the file's COLOUR tile tiled 1:1 into a 64 x 64 buffer (the tile repeats when `cw` < 64 or `ch` < 64) and put down in ONE `OSAPI_GFX_BLIT4` |
+| Preview group | x L + 294 .. R, y 52 .. GB | `cpk_group` titled "Preview" |
+| the monitor | 112 x 106, centred in the group's body | a bezel (light grey in a black outline: 8 fills), the 96 x 72 screen, a neck and a base (3 fills). The screen is ONE `OSAPI_GFX_BLIT4` of the selected tile tiled to 96 x 72 with a miniature menu bar and window (7 rects) composed into the same buffer, so no pixel is drawn under another. A monitor shows the wallpaper at 1:1 of a 640x480 desktop's detail, as the mockup does |
+| File information group | x L .. R, y IT = STY - 77, 42 tall | "File information"; two lines at (L + 8, IT + 16) and (L + 8, IT + 28), each a 56-cell opaque run. File: `BRICKS.WAL - 64 x 64, 16 colours,` / `mono version included - 2.5K`; the size is the file's, in K to one decimal. None: `None` / `The desktop keeps its theme's ground.` |
+| **Browse...** | x R - 182 .. R - 88, y BT = STY - 28, 18 tall | `cpk_button` |
+| **Apply** | x R - 79 .. R, y BT | `cpk_button`, the default look (`OS88UI_DEF`); greyed (`OS88UI_DIS`, a fact: nothing to commit) while the selected card is the live one |
+
+#### 136.7.3 What a click does
+
+A card acts on the PRESS and draws only what changed: the card losing the
+ring and the card gaining it (ring and label, never the picture - 8 + 4 fills
+and two runs), the preview's screen (one blit), the file information's two
+runs and, only if the live/selected equality flipped, the Apply button. A
+press on the selected card draws nothing. **Browse...** and **Apply** are
+armed with `CPW_ID0` + 1 and + 2, drawn pressed, and fire on the release if it
+lands inside the same rect (135.11's rule). **Apply** with None selected is
+`CPG_WALL` AL = 2; with a file, AL = 1 and SI = the staged path
+`\SYSTEM\WALLPAPR\NAME.WAL` in the kernel segment (`cp_sbuf`, 28 bytes: the
+26 characters of a built-in's path fit; a longer path from Browse... does
+not, and is refused). The gate repaints every window (`cp_repost`); the page
+draws nothing itself, and the repaint finds the claim it built and reuses it
+(no disk). A refusal (CF = 1, a toast of 23 characters: "Wallpaper unavailable")
+leaves the page as it was.
+
+**Browse...** opens the Standard File dialog in its Open form
+(`fdlg_open_x`, 38.6) over the panel's window. The dialog has no filter: the
+page refuses a name that is not `*.WAL` and a file that is not a valid 136.2
+file (toast "Not a wallpaper"), and a valid one becomes one more card (the
+last card's place when the grid is full) that is selected, so that **Apply**
+commits it. The completion proc a kernel window's dialog calls back is a
+near proc in `KERNEL_SEG`, which an image cannot be (the precedent is
+`fm_img_done_x`, 18.99.8): Browse... needs ONE resident thunk,
+`cpw_dlg_done_x`, owned by `core`'s 128-byte budget (`far call [CPWFP]` with
+BP = `CWV_DLG`, 9). **Until it lands the button is drawn greyed** and
+`%define CPW_DLG_THUNK` turns it on.
+
+#### 136.7.4 What is read, and what it costs on the XT
+
+On the page's FIRST paint after a panel open (`CPW_W_WON` = 0) the page claims
+one heap block (`MEM_K_MOD`, sized from the row count: 3,792 bytes of entry
+table and staging, 2,080 a file slot, 512 spare - **18.9 KB at 616x408,
+26.5 KB at 760x520**) and fills it once: the boot volume's `SYSTEM` then
+`WALLPAPR` folder (`dskw_stat` + `dsk_goto`, two folder reads), one
+`dsk_find_x` token walk (linear, 136.2's files are all in one directory), and
+**one `OSAPI_FILE_READ`-equivalent (`dskw_read_x`) per file, each straight into
+its own slot**, so the cost is the directory walk plus N reads and the claim
+never copies a tile. At 400 ms per `int 13h` (CLAUDE.md) that is about
+**2 calls for the folders, 1 for the walk and 1 per file**: 10 calls = ~4 s
+for the six built-ins on a floppy XT, of which the read-ahead cache (18.95)
+is expected to serve the neighbours - a disk the user is standing over, once
+per panel open, and a gallery that arrives card by card: the page's frame
+is drawn FIRST and each card is drawn as its file is read. Leaving the page
+or closing the panel frees the claim; a repaint (Apply's, a `vid_switch`'s)
+while the page stays reuses it and reads nothing. **Not measured** in this
+session (no MartyPC floppy timing was taken): the figures are the table's
+arithmetic and the final pass owns the measurement.
+
+Drawing: a full paint is the page ground (1 fill), two groups (about 20
+calls), 8 (7) cards x (8 ring fills + 3 label calls + 1 picture blit) = ~100
+calls, the monitor (11 fills + 1 blit), two info runs and two buttons: about
+**140 calls = 140 x 756 us = ~110 ms of fixed cost** plus the blits (flat in
+run density on VGA, 5.4.1.3). A card press is 12 fills, 2 runs, 1 blit and 2
+runs: about **20 calls, 15 ms**. A press that changes nothing draws nothing.
+
+#### 136.7.5 The page's bytes
+
+`CPW_W_WON` (`CPW_W_KEEP` + 3) is 1 while a claim is held and
+`CPW_W_WSEG` (+ 4) its segment, both KEPT bytes (135.5.1) because leaving the
+page frees the claim: `cpw_page` for any other record, and `cpw_close`, call
+`cpl_free`. The page block (80 bytes) is the page's while it shows:
+`CPL_N` (files), `CPL_SEL`, `CPL_LIVE` (0 None, 1.. a file, 0FEh a wallpaper
+that is no card), `CPL_ROWS`, and the geometry words `cpt_geo`-style.
+
+The claim: entries at +0 (28 bytes each: `cw`, `ch`, the slot's segment, the
+file's size, the 8-character name, the 8.3 file name), 3,456 bytes of
+staging at +336 (the preview's 96 x 72, the thumbnail's 64 x 64), the slots
+from +3,792. A slot holds the WHOLE file, so a tile is read in place and
+never copied; slots are paragraph-aligned because a packed `.WAL` expands at
+a paragraph (20.13.5). A file is taken only if it is `*.WAL`, its length
+(the directory's, unpacked) is 28 to 2,580 and its header passes 136.2
+exactly (magic, version, flags, `cw` in {8, 16, 32, 64}, `ch` 1..64, `mw`,
+`mh` likewise, length = 20 + `ch` x `cw` / 2 + `mh` x `mw` / 8).
+
+#### 136.7.6 Icons
+
+Cell 32 of `cp-icons-16.png` and cell 12 of `cp-icons-32.png`, drawn by
+`kernel/cpwart/addwall.py` (pixel art in the sheets' palette; no generation
+service). The 16x16 sheet went from 16 x 2 to 11 x 3 so that 33 cells fill it
+with none blank: indices are unchanged. `CPWIDE.DAT` grows 14,642 ->
+15,442 bytes (ceiling 16,384).
+
+#### 136.7.7 Measured
+
+Filled in at the end of the story (CPWIDE.DRV bytes per kernel, the claim,
+the looks on VGA 640x480 and VESA 1024x768).
 
 ### 136.8 The compact Control Panel's Wallpaper page (`kernel/ctrl.inc`)
 
