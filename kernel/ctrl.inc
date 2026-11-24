@@ -1327,7 +1327,8 @@ cpg_tab:
     dw cp_thm_saver             ; CPG_SAVER    nothing
     dw cp_wdset                 ; CPG_WDSET    nothing
     dw cp_repost                ; CPG_REPOST   nothing
-    dw cpg_none, cpg_none, cpg_none ; 22-24: reserved for S7, unused - refused
+    dw cpg_line                 ; CPG_LINE     -> AX:SI the page's line, CF = 1 none
+    dw cpg_none, cpg_none       ; 23-24: reserved for S7, unused - refused
     dw cpg_vidarr               ; CPG_VIDARR   AL = 0/1/2 (SPEC.md 135.9.5)
     dw cpg_glyph                ; CPG_GLYPH    CX/DX screen, AL, BL = greyed
     dw cpg_none, cpg_none       ; 27-28: reserved for S8, unused - refused
@@ -2321,6 +2322,57 @@ cp_item_name:
     ret
 
 %ifdef OS88_DRIVERS
+; -----------------------------------------------------------------------------
+; cpg_line - CPG_LINE: the selected WIDE driver page's own header line
+; out: CF = 0, AX:SI = the NUL string after its page name, in the driver's
+;      segment; CF = 1 none. Every other register kept (SPEC.md 31.9.4)
+; -----------------------------------------------------------------------------
+cpg_line:
+    call cp_dwide               ; CF = 1: wide face, a driver page with the bit
+    jnc .none
+    push bx
+    push cx
+    push di
+    push es
+    mov al, [cp_sel]
+    call cp_drv_item
+    jc .no
+    call cp_clssvc              ; ES:DI = the published table
+    jc .no
+    mov si, [es:di+DSV_CPNAME]
+    or si, si
+    jz .no
+    cbw                         ; AL = the class, 1..DRVC_MAX
+    xchg di, ax
+    shl di, 1
+    shl di, 1
+    mov es, [di + drv_fseg - 4] ; the driver's own segment
+    mov ax, es
+    or ax, ax
+    jz .no
+    mov cx, DRV_CPNSZ + 1       ; skip the name: bounded, it is the driver's
+.n:
+    mov al, [es:si]
+    inc si
+    or al, al
+    loopnz .n
+    jnz .no                     ; no NUL inside the bound: no line
+    cmp byte [es:si], 1         ; empty: CF = 1 (a 0 byte)
+    jc .no
+    clc
+    jmp short .out
+.no:
+    stc
+.out:
+    pop es
+    pop di
+    pop cx
+    pop bx
+    ret
+.none:
+    stc
+    ret
+
 ; -----------------------------------------------------------------------------
 ; cp_drv_name - a driver class's page name, staged (SPEC.md 31.9)
 ; in:  AL = class
