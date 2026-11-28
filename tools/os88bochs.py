@@ -1484,7 +1484,21 @@ class Box(object):
                     first[0] = (time.time(), tk)
                 return False
             return tk != first[0][1]
-        self.until(done, what, secs, poll=0.05)
+        try:
+            self.until(done, what, secs, poll=0.05)
+        except RuntimeError as e:
+            # SAY WHICH HALF OF "IDLE" HELD, or a once-in-a-soak timeout is
+            # undiagnosable: rdgaotmega's embed leg sat 67 guest s after a
+            # double-click that takes 7 everywhere it was re-run (2026-11-28)
+            try:
+                _, _, _, tk, st, eq, wk, gl, kb = self.reads(self._ui_spans())
+                why = ("UI task state %02Xh, %d event(s) queued, wake %d, "
+                       "gfx lock %d, BIOS key buffer head %04X tail %04X"
+                       % (st[0], eq[0], wk[0], gl[0], kb[0] | kb[1] << 8,
+                          kb[2] | kb[3] << 8))
+            except Exception as e2:     # the machine may be the reason
+                why = "the state could not be read (%s)" % e2
+            raise RuntimeError("%s - %s" % (e, why)) from None
         return time.time() - t0
 
     def up(self, secs=240.0):
