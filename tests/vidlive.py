@@ -60,6 +60,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -355,18 +356,38 @@ def main():
                         bad.append("uncovered, %d BLITP and %d BLIT4" % (nb, n4))
                 # --- 4: the rest unheld, Repeat off, on time
                 m.write(base + syms["vp_rep"], b"\0")
-                c0 = int(m.status().get("cycles", 0))
-                d0 = rw("vp_done")
-                # (polled finely: a coarse poll overshoots the end by as
-                # much as a guest second, which is the whole tolerance)
-                os88marty.until(m, lambda mm: rb("vp_lsess") == 0,
-                                "the play's end", poll=0.02, limit=600.0,
-                                guest=60.0)
-                c1 = int(m.status().get("cycles", 0))
-                secs = (c1 - c0) / HZ
-                want = (NF - d0) / FPS
+
+                # EACH SAMPLE IS ONE STOP: the frame counter and the guest
+                # clock read with the guest paused, so the pair is exact
+                # whatever the host does. This used to read the clock AFTER
+                # a host-paced poll saw the end, and a guest running at up
+                # to 4x real time (Bochs's ROW_RATE) ran on past the end
+                # for every host ms the poll was late: alone 2.00-2.12 s
+                # for 1.93, in the whole-tier soak 2.99 (2026-11-28). A
+                # late poll now only means fewer samples, never a wrong one.
+                def sample():
+                    m.pause()
+                    try:
+                        return (rw("vp_done"), rb("vp_lsess"),
+                                int(m.status().get("cycles", 0)))
+                    finally:
+                        m.run()
+                d0, _, c0 = sample()
+                last = (d0, c0)
+                while True:
+                    d, live, c = sample()
+                    if not live:
+                        break
+                    if d > last[0]:
+                        last = (d, c)
+                    if c - c0 > 60.0 * HZ:
+                        raise RuntimeError("the play did not end in 60 "
+                                           "guest s (frame %d)" % d)
+                    time.sleep(0.02)
+                secs = (last[1] - c0) / HZ
+                want = (last[0] - d0) / FPS
                 print("   frames %d to %d unheld: %.2f guest s (want %.2f)"
-                      % (d0, NF, secs, want))
+                      % (d0, last[0], secs, want))
                 if abs(secs - want) > want * 0.1 + 0.2:
                     bad.append("the live play took %.2f s for %.2f"
                                % (secs, want))
