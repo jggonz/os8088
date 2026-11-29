@@ -83,7 +83,12 @@ def main(argv):
         gx, gy = w.x + w.w - 8, w.y + w.h - 8
         ui._grab(w, gx, gy)
         ui.mo.to(gx, vh - 2, l=True)
-        os88marty.settle(m)
+        # A SLICE OF GUEST TIME, not a pixel settle: `to` has confirmed the
+        # pointer at the bottom row, and the drag's outline only has to catch
+        # up with it before the release. settle() wanted the whole screen
+        # quiet with the button held, and in the whole-tier soak it was still
+        # changing after 360 guest s (2026-11-28) - passing alone
+        os88marty.guest_sleep(m, 0.5)
         ui.mo._edge(False)
         os88marty.ui_done(m)
         w = ui._refresh(w)
