@@ -260938,7 +260938,7 @@ Shipped by story S1. The pieces, and who owns each:
 | `.modv` / `.modvb` | `kernel/kernel.asm` | the image's sections, between `.modq` (KEYBOARD.DRV) and FSCHECK's; the Makefile cuts it as `-m 11=cpwide.drv` (`BIGMODS`), `os88ovlchk`, `os88modcost` and `kernsize` know the section |
 | `[cp_wide]` | `CTRL.DRV`'s bss (`.modcb`) | 0 compact, 1 wide. Written by `cpg_open` and `cp_wclose` alone, zero in the file tail - a re-adopted image starts compact |
 | `CPG_OPEN` | `CTRL.DRV`, through `CPE_GATE` | the choice AND the launch: the resident `cp_open_x` calls it once `CTRL.DRV` is in (`mov ah, CPG_OPEN` / `call far [CPFP + CPE_GATE*4]` / `jmp short`), in place of the `app_launch` and its beep that were there - so `.cold` is 2 bytes SMALLER, which is what kept kern_emu inside its rung (§135.12) |
-| `cpw_open` / `cpw_close` | `CPWIDE.DRV` (`CWV_OPEN` / `CWV_CLOSE`) | the window's size, the image's data view named (`cpw_dseg`) and the working area zeroed; a Test... reverted and the compact template put back |
+| `cpw_open` / `cpw_close` | `CPWIDE.DRV` (`CWV_OPEN` / `CWV_CLOSE`) | the window's size, the open flagged (`cpw_dseg`) and the working area zeroed; a Test... reverted and the compact template put back |
 
 **The open**, in order (`cpg_open`):
 
@@ -261109,8 +261109,12 @@ Shipped by S3. Two entries, one each way:
 - **`CTRL.DRV` → `CPWIDE.DRV`: `cpw_ev`** (`CPWFP` slot 0). Entered FAR with
   BP = a `CWV_*` event; it preserves every register but BP (the forwarder
   owns it) and answers CF for `CWV_OPEN` alone. An event other than
-  `CWV_OPEN` before the open has named the image's data view (`cpw_dseg`
-  0) is dropped.
+  `CWV_OPEN` before the open (`cpw_dseg` 0) is dropped. Each event makes
+  the image's data view afresh (`PUSH_CSDATA`) rather than loading one the
+  open stored: on kern_mega the stored view was found holding a real-mode
+  paragraph (9500h) at the first event after an open, which loaded it as a
+  selector - #GP, and the machine rebooted. CS is always current, so a view
+  made from it cannot go stale. `cpw_dseg` is only the open's flag.
 
 | `CWV_*` | | in |
 |---|---|---|

@@ -694,6 +694,25 @@ class MegaBochs(MegaMixin, om.Marty):
                         got = "%d" % (self._gt - g0)
                     except om.MartyError:
                         pass
+                    # A BREAKPOINT THAT NEVER FIRED, ON A GUEST THAT RAN: the
+                    # wait asked for AT LEAST `secs` and the guest has run
+                    # them, so it is answered as an overshoot - stopped here,
+                    # the sentinel re-armed before the next `sb` - rather
+                    # than failing the row. Seen on mega-netcoexist's pinned
+                    # arm (2026-11-28): os88mouse's packet pace armed sb
+                    # 216000 and 20.6M instructions ran with no stop, alone
+                    # and every run, though the same pace after a reset or a
+                    # guest reboot fires. Why Bochs drops it is not known; a
+                    # guest that did NOT run still raises below
+                    if got != "?" and int(got) >= n and \
+                            self._state == "paused":
+                        sys.stderr.write(
+                            "os88megabochs: sb %d never fired - the guest "
+                            "ran %s; answered as an overshoot\n" % (n, got))
+                        self._tb_pid = None
+                        self._stops -= 1    # _halt's stop: the exit counts it
+                        t = self._e9(mark)
+                        break
                     raise om.MartyError(
                         "os88megabochs: %.3f guest seconds (sb %d) had not "
                         "run after %.0f host seconds - %s instructions had "

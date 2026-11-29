@@ -155,7 +155,15 @@ cpw_ev:
     je .go
     cmp word [cs:cpw_dseg], 0
     je .out                     ; no face: nothing to do (CF = 0 from the cmp)
-    mov es, [cs:cpw_dseg]
+    PUSH_CSDATA                 ; ES = this image as DATA, MADE AT EVERY EVENT
+    pop es                      ; and not the open's stored view, which on
+                                ; kern_mega was found holding 9500h, a
+                                ; PARAGRAPH, at the first event after an open:
+                                ; loaded as a selector, #GP 9500 at 1024:0026
+                                ; and the machine rebooted (mega-netcoexist,
+                                ; 2026-11-28). CS is always current, so a view
+                                ; made from it cannot be stale whatever moved;
+                                ; cpw_dseg is the open's flag
     push word [ss:di+12]
     pop word [es:CPW_W_ES0]
     cmp bp, CWV_WIN
