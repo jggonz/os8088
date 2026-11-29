@@ -194,6 +194,16 @@ def main():
         # and a header claiming 5,500 over a 22,050 stream is the app lying
         # about its own state - so the cell is stamped, and delta-drawn from
         # inside the bracket because Play opens the stream after ttx_name ran.
+        # ...WAITED FOR, not read at the quiesce: the stamp is the bracket's
+        # delta draw after the stream opens, and a second of stillness could
+        # end before it (b'    5500 Hz' in the whole-tier soak, 2026-11-28).
+        # A nameplate that never follows Play still fails, at 10 guest s
+        try:
+            os88marty.until(m, lambda _: rate_cell() == b"   22050 Hz",
+                            "the nameplate's rate to follow Play", poll=0.1,
+                            limit=120, guest=10.0)
+        except os88marty.MartyError as e:
+            print("  (%s)" % e)
         check("the nameplate rate followed Play", rate_cell(), b"   22050 Hz")
         press("Space", "mp_playing", 0)
         press("Escape", "trk_fs", 0)
