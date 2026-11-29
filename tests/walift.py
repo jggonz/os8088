@@ -406,11 +406,34 @@ def main():
         # 9. onto it from the tower as it comes DOWN: it stops under the
         # rider and, a third of a second later, carries them back up. It
         # never carries anyone down (3.2: it holds while occupied).
+        # THE RACE STARTS WITH THE RIDER ALREADY WALKING. The lift was set
+        # coming down first and S held after, so the race included the key's
+        # delivery: none on MartyPC (it landed with the lift at 30, home 16),
+        # a few ticks through Bochs's X queue - and there the lift was home
+        # first every time (mega-walift, 2026-11-28). S is held until the
+        # rider MOVES, and only then is the lift sent down, guest paused
         g.pose(cx, LY0 - 40)
-        g.m.pause()
-        g.put("wa_bxh", 150, g.lift)    # on its way down, past its hold
-        g.put("wa_loff", 60)
-        s = g.hold_until(["KeyS"], lambda s: s["wa_py"] >= LY0 + 24, 40)
+        y0 = g.state()["wa_py"]
+        g.m.key("KeyS", up=False)
+        s = None
+        for _ in range(40):
+            s = g.tick()
+            if s["wa_py"] != y0:
+                break
+        else:
+            s = None
+        if s is not None:
+            g.m.pause()
+            g.put("wa_bxh", 150, g.lift)    # on its way down, past its hold
+            g.put("wa_loff", 60)
+            s = None
+            for _ in range(40):
+                s = g.tick()
+                if s["wa_py"] >= LY0 + 24:
+                    break
+            else:
+                s = None
+        g.m.key("KeyS", down=False)
         s = s and g.hold_until([], g.on_lift, 40)   # (a drop: a fall)
         if s is None:
             fails.append("onto it coming down: never stood on it")
