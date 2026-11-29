@@ -200,7 +200,7 @@ def main():
         # A nameplate that never follows Play still fails, at 10 guest s
         try:
             os88marty.until(m, lambda _: rate_cell() == b"   22050 Hz",
-                            "the nameplate's rate to follow Play", poll=0.1,
+                            "the nameplate's rate to follow Play", poll=0.05,
                             limit=120, guest=10.0)
         except os88marty.MartyError as e:
             print("  (%s)" % e)
