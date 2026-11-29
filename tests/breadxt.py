@@ -138,7 +138,11 @@ class App:
 
     def step(self):
         before=self.state();self.ui.menu_pick('Simulate','Step')
-        q=self.wait(lambda q:not q['op'] and not q['bu_step_once'] and (q['t']!=before['t'] or not before['valid'] and q['valid'] or q['diag']),
+        # COMPLETED means valid (or diagnosed), as the assert below demands:
+        # an edit leaves the old t with valid 0, and Step resets t to 0 before
+        # it computes - so "t moved" alone took that reset for the step, with
+        # valid 0 (breadxteditor, the whole-tier soak and its final pass)
+        q=self.wait(lambda q:not q['op'] and not q['bu_step_once'] and (q['diag'] or q['valid'] and (q['t']!=before['t'] or not before['valid'])),
                     'one completed numeric timestep',300)
         assert q['valid'] and not q['diag'],q
         return q
