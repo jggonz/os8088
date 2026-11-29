@@ -262,7 +262,12 @@ def editor(ui,symbols,folder,kind):
     led(app)
     app.edit_value(2,'680',68);app.step();assert app.currents()[2:4]==(4348,4348)
     for item,value,current in (('Undo',33,8824),('Redo',68,4348),('Undo',33,8824)):
-        ui.menu_pick('Edit',item);app.wait(lambda q:not q['op'] and app.part(2)[5]==value,item+' changed resistor',60)
+        # ...and STALE, as edit_value asserts of its own path: `op` and the
+        # part are two reads, so `op` 0 from before the Undo ran and the
+        # value from mid-op (ovl_bb_undo copies the doc, THEN invalidates)
+        # passed this, and Step's 'before' took the old valid t - its wait
+        # then read the invalidation as the step (breadxteditor, 2026-11-28)
+        ui.menu_pick('Edit',item);app.wait(lambda q:not q['op'] and not q['valid'] and app.part(2)[5]==value,item+' changed resistor',60)
         app.step();assert app.currents()[2:4]==(current,current)
     # Bind two real component pins; these stable bindings are persisted too.
     ui.type('p');app.click(*app.hole_xy(app.part(3)[2]))
