@@ -10,7 +10,8 @@
 ;
 ; WHAT IS DRAWN. A gallery of cards (None, then each *.WAL of SYSTEM\WALLPAPR\
 ; - up to 7 at 616x408, 11 at 760x520), a monitor previewing the selected
-; one, two lines of file information, Browse... and Apply. A card is a 64x64
+; one, two lines of file information and Apply (Browse... is deferred and not
+; drawn, SPEC.md 136.7.3). A card is a 64x64
 ; picture, a 2px ring and an 8-character label; the picture and the monitor's
 ; screen are each ONE OSAPI_GFX_BLIT4 of a tile composed in a buffer, so no
 ; pixel is drawn under another.
@@ -19,7 +20,10 @@
 ; open and freed when the page is left (cpl_free): an entry table, a staging
 ; buffer and one SLOT per file holding the WHOLE file as dskw_read_x delivered
 ; it (a tile is read in place, never copied). A repaint finds it and reads
-; nothing. cpw_page's top and cpw_close call cpl_free.
+; nothing. cpw_page's top and cpw_close call cpl_free. EVERY byte of the claim
+; is CPW_W_WSEG:offset - a slot is an OFFSET, never the claim's segment plus
+; paragraphs: on kern_mega the claim is an LDT selector and that sum is an
+; unrelated one (#GP, QA-6; SPEC.md 136.7.5).
 ;
 ; THE GATE. Only CPL_OP (= CPG_WALL, 30, SPEC.md 136.4): AL = 0 query,
 ; AL = 1 choose (SI = cp_sbuf, a NUL name), AL = 2 none. Until CTRL.DRV carries
@@ -46,7 +50,7 @@ CPL_SH      equ 72
 CPL_UNK     equ 0FEh            ; CPL_LIVE / CPL_SEL: a wallpaper that is no card
 
 ; --- the wallpaper claim (SPEC.md 136.7.5) ------------------------------------
-CPL_ESZ     equ 28              ; an entry: cw, ch, seg, size, name8, file13
+CPL_ESZ     equ 28              ; an entry: cw, ch, slot offset, size, name8, file13
 CPL_FB      equ 308             ; dsk_find_x's 24-byte answer (after 11 entries)
 CPL_STG     equ 336             ; the staging buffer, 3,456 bytes
 CPL_SLOT0   equ 3792            ; the first slot (a paragraph: 237)
@@ -83,8 +87,7 @@ CPL_LN      equ CPW_W_PAGE + 52 ; 9 bytes: the live wallpaper's name
   %error "cpw_wal: the Wallpaper page outgrew the page's working bytes"
 %endif
 
-CPL_ID_BRW  equ CPW_ID0 + 1     ; the armed ids
-CPL_ID_APL  equ CPW_ID0 + 2
+CPL_ID_APL  equ CPW_ID0 + 1     ; Apply's armed id
 
 TOASTSTR cpl_t_nowal, 'Wallpaper unavailable'
 TOASTSTR cpl_t_bad,   'Not a wallpaper'
@@ -188,7 +191,8 @@ cpw_wal_paint:
 .lit:
     call cpl_preview
     call cpl_info
-    jmp cpl_btns
+    call cpl_btn
+    jmp cpk_button
 
 ; -----------------------------------------------------------------------------
 ; cpl_query - what is on the desktop now (CPG_WALL AL = 0)
@@ -323,9 +327,11 @@ cpl_stg:
     mov bp, ax                  ; BP = tw
     mov al, [es:CPL_E + 1]
     xor ah, ah                  ; AX = ch
-    mov cx, [es:CPL_E + 2]
+    mov si, [es:CPL_E + 2]      ; the slot's offset in the claim
+    add si, 20
     mov es, [es:CPW_W_WSEG]
-    mov ds, cx                  ; DS:SI = the file's tile
+    push es
+    pop ds                      ; DS:SI = the file's tile
     mov di, CPL_STG
     cmp ax, dx
     jbe .n
@@ -334,7 +340,6 @@ cpl_stg:
     push dx                     ; rows
     push ax                     ; rows composed
     mov dx, ax
-    mov si, 20
 .r:
     mov cx, bp
     rep movsb                   ; the tile row
@@ -790,8 +795,8 @@ cpl_line:
     jmp cpw_run
 
 ; -----------------------------------------------------------------------------
-; the buttons: cpl_btn AL = 0 Browse... / 1 Apply -> AX/BX/CX/DX = the rect,
-; SI = the label, DI = its look (greyed when there is nothing to do)
+; cpl_btn - Apply: AX/BX/CX/DX = its rect, SI = the label, DI = its look
+; (greyed when there is nothing to commit). Browse... is deferred (136.7.3)
 ; -----------------------------------------------------------------------------
 cpl_btn:
     mov bx, [es:CPL_BT]
@@ -799,18 +804,6 @@ cpl_btn:
     add dx, 17
     mov cx, [es:CPW_W_CW]
     sub cx, 9
-    or al, al
-    jnz .apl
-    sub cx, 88
-    mov ax, cx
-    sub ax, 94
-    mov si, cpl_s_brw
-    mov di, OS88UI_DIS          ; Browse... waits for core's thunk (136.7.3)
-%ifdef CPW_DLG_THUNK
-    xor di, di
-%endif
-    ret
-.apl:
     mov ax, cx
     sub ax, 79
     mov si, cpl_s_apl
@@ -825,14 +818,6 @@ cpl_btn:
 .r:
     pop ax
     ret
-
-cpl_btns:
-    xor al, al
-    call cpl_btn
-    call cpk_button
-    mov al, 1
-    call cpl_btn
-    jmp cpk_button
 
 ; cpl_hit - is the press ([CPL_PX/PY]) inside AX/BX/CX/DX? CF = 0 inside
 cpl_hit:
@@ -859,25 +844,17 @@ cpw_wal_click:
     mov [es:CPL_PX], ax
     mov [es:CPL_PY], bx
     call cpl_geo
-    mov al, 1                   ; --- Apply, then Browse...
-.b:
-    push ax
-    call cpl_btn
+    call cpl_btn                ; --- Apply
     test di, OS88UI_DIS
     jnz .nb
     call cpl_hit
     jc .nb
     mov di, OS88UI_DOWN
     call cpk_button
-    pop ax
-    mov ah, 0
-    add ax, CPL_ID_BRW
+    mov ax, CPL_ID_APL
     CPWC os88ui_arm
     ret
 .nb:
-    pop ax
-    dec al
-    jns .b
     mov ax, [es:CPL_PX]         ; --- a card
     sub ax, CPL_CX0
     jl .r
@@ -928,7 +905,6 @@ cpl_select:
     call cpl_card               ; ...and the one gaining it
     call cpl_preview
     call cpl_info
-    mov al, 1
     call cpl_btn
     jmp cpk_button
 .r:
@@ -939,20 +915,14 @@ cpl_select:
 ; in:  AX = what was armed, CX/DX = the SCREEN point
 ; -----------------------------------------------------------------------------
 cpw_wal_up:
-    mov bx, ax
-    sub bx, CPL_ID_BRW
-    cmp bx, 1
-    ja .r
+    cmp ax, CPL_ID_APL
+    jne .r
     call cpw_org
     sub cx, [es:CPW_W_OX]
     sub dx, [es:CPW_W_OY]
     mov [es:CPL_PX], cx
     mov [es:CPL_PY], dx
-    push bx
     call cpl_geo
-    pop bx
-    push bx
-    mov al, bl
     call cpl_btn
     push ax
     push bx
@@ -964,11 +934,8 @@ cpw_wal_up:
     pop bx
     pop ax
     call cpl_hit
-    pop bx
-    jc .r                       ; slid off: nothing
-    or bl, bl
-    jnz cpl_apply
-.r:                             ; (Browse...: 136.7.3, the thunk's story)
+    jnc cpl_apply               ; slid off: nothing
+.r:
     ret
 ; cpl_apply - the selection through the gate: a bare 8.3 name (a built-in, in
 ; SYSTEM\WALLPAPR\) staged in cp_sbuf, or None
@@ -1103,15 +1070,14 @@ cpl_load:
     inc bx
     or al, al
     jnz .sn
-    mov es, [cs:cpw_dseg]       ; the slot: claim + 237 + 130 n paragraphs
-    mov al, [es:CPL_N]
-    xor ah, ah
-    mov cx, CPL_SLOTSZ / 16
+    mov es, [cs:cpw_dseg]       ; the slot: claim:3792 + 2080 n - an OFFSET,
+    mov al, [es:CPL_N]          ; never paragraphs added to the claim (on
+    xor ah, ah                  ; kern_mega that is a selector, QA-6)
+    mov cx, CPL_SLOTSZ
     mul cx
-    add ax, [es:CPW_W_WSEG]
-    add ax, CPL_SLOT0 / 16
-    mov es, ax
-    xor bx, bx
+    add ax, CPL_SLOT0
+    mov bx, ax                  ; ES:BX = the slot
+    mov es, [es:CPW_W_WSEG]
     mov cx, CPL_SLOTSZ + CPL_SLACK
     xor dx, dx
     mov si, cp_sbuf
@@ -1120,7 +1086,7 @@ cpl_load:
     jc .next
     cmp ax, cx
     jne .next
-    call cpl_chk                ; ES:0 = the file
+    call cpl_chk                ; ES:BX = the file
     jc .next
     call cpl_take
     mov es, [cs:cpw_dseg]
@@ -1161,39 +1127,39 @@ cpl_cd:
     stc
     ret
 
-; cpl_chk - ES:0 = a file of AX bytes: CF = 0 when it is a SPEC.md 136.2 file
-; exactly (magic, version 1, flags 0, widths 8..64 a power of two, heights
-; 1..64, and the length the header adds up to)
+; cpl_chk - ES:BX = a file of AX bytes: CF = 0 when it is a SPEC.md 136.2
+; file exactly (magic, version 1, flags 0, widths 8..64 a power of two,
+; heights 1..64, and the length the header adds up to). Keeps BX
 cpl_chk:
     mov dx, ax
-    cmp word [es:0], 'WA'
+    cmp word [es:bx], 'WA'
     jne .bad
-    cmp word [es:2], 'LP'
+    cmp word [es:bx + 2], 'LP'
     jne .bad
-    cmp word [es:4], 1
+    cmp word [es:bx + 4], 1
     jne .bad
-    mov al, [es:6]
+    mov al, [es:bx + 6]
     call .w
     jc .r
-    mov al, [es:8]
+    mov al, [es:bx + 8]
     call .w
     jc .r
-    mov al, [es:7]
+    mov al, [es:bx + 7]
     call .h
     jc .r
-    mov al, [es:9]
+    mov al, [es:bx + 9]
     call .h
     jc .r
-    mov al, [es:7]
-    mul byte [es:6]
+    mov al, [es:bx + 7]
+    mul byte [es:bx + 6]
     shr ax, 1
     add ax, 20
-    mov bx, ax
-    mov al, [es:9]
-    mul byte [es:8]
+    mov si, ax
+    mov al, [es:bx + 9]
+    mul byte [es:bx + 8]
     mov cl, 3
     shr ax, cl
-    add ax, bx
+    add ax, si
     cmp ax, dx
     je .r
 .bad:
@@ -1221,11 +1187,11 @@ cpl_chk:
     stc
     ret
 
-; cpl_take - ES = the slot (a valid file of AX bytes), cp_sbuf its staged
+; cpl_take - ES:BX = the slot (a valid file of AX bytes), cp_sbuf its staged
 ; name: entry [CPL_N] of the claim, and [CPL_N] + 1
 cpl_take:
-    mov bx, ax
-    mov dx, es
+    mov dx, bx                  ; DX = the slot's offset
+    mov bx, ax                  ; BX = the file's size
     mov es, [cs:cpw_dseg]
     mov al, [es:CPL_N]
     mov ah, CPL_ESZ
@@ -1241,18 +1207,19 @@ cpl_take:
     rep movsb                   ; the 8.3 name
     pop di
     push ds
-    mov ds, dx
-    mov al, [6]                 ; cw, ch
-    mov ah, [7]
+    push es
+    pop ds                      ; DS = the claim
+    mov si, dx
+    mov ax, [si + 6]            ; cw, ch
     stosw
-    mov ax, dx                  ; the slot's segment
+    mov ax, dx                  ; the slot's offset
     stosw
     mov ax, bx                  ; the file's size
     stosw
-    mov si, 10                  ; the display name: printable ASCII or '.'
+    add si, 10                  ; the display name: printable ASCII or '.'
     mov cx, 8
 .nm:
-    mov al, [si]                ; (DS is the slot's: not lodsb, os88ovlchk)
+    mov al, [si]                ; (DS is the claim's: not lodsb, os88ovlchk)
     inc si
     cmp al, 0x20
     jb .b
@@ -1314,7 +1281,6 @@ cpl_wtab:
 cpl_s_gal:  db 'Gallery', 0
 cpl_s_pre:  db 'Preview', 0
 cpl_s_inf:  db 'File information', 0
-cpl_s_brw:  db 'Browse...', 0
 cpl_s_apl:  db 'Apply', 0
 cpl_s_sys:  db 'SYSTEM', 0
 cpl_s_dir:  db 'WALLPAPR', 0

@@ -260159,8 +260159,9 @@ VESA renderer's row (at most 513 bytes) reuses while drawing.
 Pinned by the mockups `docs/wallpaper/wall-wide-vga-640x480.png` and
 `wall-wide-vesa-1024x768.png`: a Wallpaper row in the sidebar's APPEARANCE
 group, a gallery of thumbnail cards (None first, then every `.WAL` in
-`SYSTEM\WALLPAPR\`), a preview, the selected file's line, **Browse...** (the
-Standard File dialog) and **Apply**. A card acts on the press but only
+`SYSTEM\WALLPAPR\`), a preview, the selected file's line and **Apply**. The
+mockups' **Browse...** is DEFERRED (136.7.3) and is not on the page. A card
+acts on the press but only
 SELECTS: it moves the ring and redraws the preview and the file line.
 **Apply** commits it through `CPG_WALL` - the one disk write and the one full
 repaint a ground change costs, never one per click. Assembled into
@@ -260195,8 +260196,7 @@ both window sizes.
 | Preview group | x L + 294 .. R, y 52 .. GB | `cpk_group` titled "Preview" |
 | the monitor | 112 x 106, centred in the group's body | a bezel (light grey in a black outline: 8 fills), the 96 x 72 screen, a neck and a base (3 fills). The screen is ONE `OSAPI_GFX_BLIT4` of the selected tile tiled to 96 x 72 with a miniature menu bar and window (7 rects) composed into the same buffer, so no pixel is drawn under another. A monitor shows the wallpaper at 1:1 of a 640x480 desktop's detail, as the mockup does |
 | File information group | x L .. R, y IT = STY - 77, 42 tall | "File information"; two lines at (L + 8, IT + 16) and (L + 8, IT + 28), each a 56-cell opaque run. File: `BRICKS.WAL - 64 x 64, 16 colours,` / `mono version included - 2.5K`; the size is the file's, in K to one decimal. None: `None` / `The desktop keeps its theme's ground.` |
-| **Browse...** | x R - 182 .. R - 88, y BT = STY - 28, 18 tall | `cpk_button` |
-| **Apply** | x R - 79 .. R, y BT | `cpk_button`, the default look (`OS88UI_DEF`); greyed (`OS88UI_DIS`, a fact: nothing to commit) while the selected card is the live one |
+| **Apply** | x R - 79 .. R, y BT = STY - 28, 18 tall | `cpk_button`, the default look (`OS88UI_DEF`); greyed (`OS88UI_DIS`, a fact: nothing to commit) while the selected card is the live one |
 
 #### 136.7.3 What a click does
 
@@ -260204,28 +260204,27 @@ A card acts on the PRESS and draws only what changed: the card losing the
 ring and the card gaining it (ring and label, never the picture - 8 + 4 fills
 and two runs), the preview's screen (one blit), the file information's two
 runs and, only if the live/selected equality flipped, the Apply button. A
-press on the selected card draws nothing. **Browse...** and **Apply** are
-armed with `CPW_ID0` + 1 and + 2, drawn pressed, and fire on the release if it
-lands inside the same rect (135.11's rule). **Apply** with None selected is
-`CPG_WALL` AL = 2; with a file, AL = 1 and SI = the staged path
-`\SYSTEM\WALLPAPR\NAME.WAL` in the kernel segment (`cp_sbuf`, 28 bytes: the
-26 characters of a built-in's path fit; a longer path from Browse... does
-not, and is refused). The gate repaints every window (`cp_repost`); the page
-draws nothing itself, and the repaint finds the claim it built and reuses it
-(no disk). A refusal (CF = 1, a toast of 23 characters: "Wallpaper unavailable")
+press on the selected card draws nothing. **Apply** is armed with
+`CPW_ID0` + 1, drawn pressed, and fires on the release if it lands inside the
+same rect (135.11's rule). **Apply** with None selected is `CPG_WALL` AL = 2;
+with a file, AL = 1 and SI = the file's BARE 8.3 name (`BRICKS.WAL`) staged in
+the kernel segment (`cp_sbuf`), which the gate takes as
+`\SYSTEM\WALLPAPR\<name>` on the boot volume (136.4.1, D3). The gate
+repaints every window (`cp_repost`); the page draws nothing itself, and the
+repaint finds the claim it built and reuses it (no disk). A refusal (CF = 1)
+toasts "Not a wallpaper" for `WLR_BAD` and "Wallpaper unavailable" (21
+characters, the compact face's toast too, 136.8.4) for any other reason, and
 leaves the page as it was.
 
-**Browse...** opens the Standard File dialog in its Open form
-(`fdlg_open_x`, 38.6) over the panel's window. The dialog has no filter: the
-page refuses a name that is not `*.WAL` and a file that is not a valid 136.2
-file (toast "Not a wallpaper"), and a valid one becomes one more card (the
-last card's place when the grid is full) that is selected, so that **Apply**
-commits it. The completion proc a kernel window's dialog calls back is a
-near proc in `KERNEL_SEG`, which an image cannot be (the precedent is
-`fm_img_done_x`, 18.99.8): Browse... needs ONE resident thunk,
-`cpw_dlg_done_x`, owned by `core`'s 128-byte budget (`far call [CPWFP]` with
-BP = `CWV_DLG`, 9). **Until it lands the button is drawn greyed** and
-`%define CPW_DLG_THUNK` turns it on.
+**Browse... is DEFERRED to a later PR** (docs/plans/WALLPAPER-PLAN.md,
+Deferred; the lead's D8). The Standard File dialog's completion proc for a
+kernel window is a near proc in `KERNEL_SEG`, which an image cannot be (the
+precedent is `fm_img_done_x`, 18.99.8), so Browse... needs one resident
+thunk, and kern_emu kept about 5 bytes of margin after 136.10.1's size pass.
+The button is therefore NOT drawn - not even greyed, because nothing on the
+screen may promise what does not work - and neither its layout space, its
+string nor its arm id is assembled. The gallery is what is in
+`SYSTEM\WALLPAPR\`: a `.WAL` copied there appears as a card.
 
 #### 136.7.4 What is read, and what it costs on the XT
 
@@ -260264,12 +260263,21 @@ page frees the claim: `cpw_page` for any other record, and `cpw_close`, call
 `CPL_N` (files), `CPL_SEL`, `CPL_LIVE` (0 None, 1.. a file, 0FEh a wallpaper
 that is no card), `CPL_ROWS`, and the geometry words `cpt_geo`-style.
 
-The claim: entries at +0 (28 bytes each: `cw`, `ch`, the slot's segment, the
-file's size, the 8-character name, the 8.3 file name), 3,456 bytes of
-staging at +336 (the preview's 96 x 72, the thumbnail's 64 x 64), the slots
-from +3,792. A slot holds the WHOLE file, so a tile is read in place and
-never copied; slots are paragraph-aligned because a packed `.WAL` expands at
-a paragraph (20.13.5). A file is taken only if it is `*.WAL`, its length
+The claim: entries at +0 (28 bytes each: `cw`, `ch`, the slot's OFFSET in
+the claim, the file's size, the 8-character name, the 8.3 file name), 3,456
+bytes of staging at +336 (the preview's 96 x 72, the thumbnail's 64 x 64),
+the slots from +3,792. A slot holds the WHOLE file, so a tile is read in place
+and never copied; slots are paragraph-aligned because a packed `.WAL` expands
+at a paragraph (20.13.5).
+
+**Every byte of the claim is addressed as `CPW_W_WSEG`:offset, never by
+adding paragraphs to `CPW_W_WSEG`.** On kern_mega a claim's value is an LDT
+selector (KERN-MEGA-MEMORY-PLAN MC7.4), so "claim + n paragraphs" names an
+unrelated descriptor and the `mov es` takes a #GP (QA-6, 2026-11-30: `FAULT
+0D` at the first slot). The claim is at most 27,184 bytes, so one selector
+reaches all of it; `dskw_read_x` takes the slot as ES:BX on every kernel, and
+on kern_mega a packed file read at a paragraph offset goes through the disk
+layer's own `SEG_SUB` (`dskw_subsrc`). A file is taken only if it is `*.WAL`, its length
 (the directory's, unpacked) is 28 to 2,580 and its header passes 136.2
 exactly (magic, version, flags, `cw` in {8, 16, 32, 64}, `ch` 1..64, `mw`,
 `mh` likewise, length = 20 + `ch` x `cw` / 2 + `mh` x `mw` / 8).
@@ -260285,10 +260293,15 @@ with none blank: indices are unchanged. `CPWIDE.DAT` grows 14,642 ->
 #### 136.7.7 Measured
 
 `CPWIDE.DRV` unpacked 13,763 -> 16,713 bytes (+2,950; MOD_MAX_KB 17 = 17,408,
-so 695 spare), no resident byte. Looked at on QEMU VGA 640x480 (2 rows, 8
+so 695 spare), no resident byte. After the fix round (2026-11-30: slots
+addressed as offsets, 136.7.5; Browse... taken out, 136.7.3) it is **16,632
+bytes on kern_big and 16,676 on kern_mega** (image + bss; 1,800 and 1,756
+left of `MOD_MAX_KB` 18 = 18,432), 81 fewer than before on each. Looked at on QEMU VGA 640x480 (2 rows, 8
 cards) and a VESA 1024x768 desktop (3 rows, 9 cards), a card selected and the
-preview/information/Apply following. Not measured: the XT's read and draw
-times (136.7.4 gives the arithmetic).
+preview/information/Apply following; after the fix round also on kern_mega
+(QEMU VGA, `make BUILD=... mega`): None and the six cards, Bricks applied,
+the page left and re-entered and the panel closed, with no fault. Not
+measured: the XT's read and draw times (136.7.4 gives the arithmetic).
 
 ### 136.8 The compact Control Panel's Wallpaper page (`kernel/ctrl.inc`)
 
@@ -260333,7 +260346,8 @@ built. **The page reads no directory**: a listing would cost the walk to
 filtering and a scroller, about 350 bytes of `CTRL.DRV`, which on `kern_big`
 has 673 bytes of its `MOD_MAX_KB` bound left. Seven rows always fit, so the
 list never scrolls and §31.1.5 does not apply; a `.WAL` that is not a
-built-in is reached through the wide face's Browse (§136.7). The page costs
+built-in is reached through the wide face's gallery, which lists
+`SYSTEM\WALLPAPR\` (§136.7; Browse... is deferred on both faces). The page costs
 **no disk call at open, at paint or at a press on the live row**; a press on
 another row costs `CPG_WALL`'s one read and one write (§136.4) and nothing
 else of ours.
@@ -260343,8 +260357,8 @@ else of ours.
 - The live row is found, on every paint and press, by asking the gate
   (`CPG_WALL` AL = 0): shown = 0 is row 0; shown = 1 compares the answered
   display name with the table's names (a name ends at a NUL or a space, the
-  header's padding), and a name in no row - a file Browse chose - leaves every
-  radio clear. The gate answers from RAM, so this is no I/O.
+  header's padding), and a name in no row - a file the wide gallery chose -
+  leaves every radio clear. The gate answers from RAM, so this is no I/O.
 - **The preview is the ground itself**, laid in the frame with `thm_desk`
   (§76.2, `OSAPI_GFX_DESK`): the live wallpaper tile - or the theme's dither
   or colour under None - phased on the virtual desktop, at the display's
@@ -260354,8 +260368,9 @@ else of ours.
   which is the acting rule anyway.
 - A press on row `i`: refused (nothing drawn) when the control is not armed
   (§13.8.3) or when `i` is the live row; otherwise `CPG_WALL` AL = 2 for row 0
-  or AL = 1 with the path for rows 1..6. A refusal (CF = 1: a missing file or
-  `WALL.DRV`, no heap) toasts `Wallpaper Unavailable` and changes nothing; a
+  or AL = 1 with the bare name for rows 1..6 (D3). A refusal (CF = 1: a missing file or
+  `WALL.DRV`, no heap) toasts `Wallpaper unavailable` (21 characters, the wide
+  face's wording, 136.7.3) and changes nothing; a
   success leaves the redraw to the gate's `cp_repost`, as the Dock page
   leaves its own.
 
@@ -260363,16 +260378,17 @@ else of ours.
 
 Browse needs a completion callback, and a Standard File dialog's is a
 resident kernel-window callback (`drv_dlg_done_x`, §51.10): a resident byte
-the compact face may not spend (§136.1). It is therefore **left to the wide
-face** unless the lead rules a resident callback for it; the design
-reference's compact Browse button is the one element of the mockup not built.
+the compact face may not spend (§136.1). It is **deferred to a later PR on
+both faces** (136.7.3, the lead's D8), which will rule the resident callback
+for it; the design reference's Browse button is not built on either face.
 
 #### 136.8.6 Cost
 
 Measured 2026-11-30 (wallpaper/cpc): the page costs **406 bytes** of `CTRL.DRV`
 (image + bss) on kern_big and kern_mega alike. With core's gate and
 `MOD_MAX_KB` 18: `CTRL.DRV` 17,245 on kern_big (1,187 left of 18,432) and
-17,484 on kern_mega (948 left); `CPWIDE.DRV` 16,713 / 16,757 unpacked.
+17,484 on kern_mega (948 left); `CPWIDE.DRV` 16,713 / 16,757 unpacked (16,632 / 16,676 after the fix
+round, 136.7.7; `CTRL.DRV` unchanged by it).
 kern_small's `CTRL.DRV` is 5,896 bytes, unchanged, one header byte differing
 from the pre-wallpaper build. The page makes no disk call of its own.
 
