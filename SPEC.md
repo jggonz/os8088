@@ -171,6 +171,14 @@ its own pre-empted instance and updating live while the user types or drags.
    as well for anything drawn only as text — because `font_ink` rounds
    `CDGRAY` to black and a greyed *string* is invisible as such on two
    adapters out of three (§39.4).
+9. **A NASM comment never ends in a backslash.** NASM reads a trailing `\` as a
+   line continuation inside a comment too, so `; ... SYSTEM\` joins the NEXT
+   source line into the comment and that line silently vanishes - `desk.inc`'s
+   `.svc` lost its `ret` this way and fell through into `desk_draw_zone`.
+   Reword the comment. `tests/unit/t_backslash.py` (fast tier, row
+   `backslash`) fails the build on a comment ending in `\` whose next line is
+   code; `tests/backslash.txt` is its allowlist. A code line ending in `\` is
+   a deliberate macro continuation and is not the gate's concern.
 
 ## 2. Memory map
 

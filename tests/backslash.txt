@@ -1,0 +1,9 @@
+# tests/backslash.txt - deliberate NASM line continuations (t_backslash.py)
+#
+# A source line ending in a backslash joins the next line into itself, comment
+# or not. The gate refuses one whose next line is code. A macro that really
+# continues is registered here, one per line:
+#
+#   <file>:<line>  # <reason>
+#
+# Reword a comment instead of listing it. This list only shrinks.

@@ -289,6 +289,13 @@ def _kernel_sources():
 # fast - host-side, no emulator, no build. Runs on every `make`.
 # --------------------------------------------------------------------------
 FAST = [
+    Row("backslash", "fast", py("tests/unit/t_backslash.py"), 1.0,
+        "NO NASM COMMENT ENDS IN A BACKSLASH THAT SWALLOWS CODE. NASM joins "
+        "the next line into a line ending in `\\`, comment or not, and the "
+        "joined line silently vanishes: desk.inc's `.svc` lost its `ret` and "
+        "fell through into desk_draw_zone (SPEC.md 1, rule on NASM "
+        "continuations). Reword the comment; tests/backslash.txt is the "
+        "allowlist."),
     Row("nulldev", "fast", py("tests/unit/t_nulldev.py"), 1.0,
         "NOTHING HANDS /dev/null TO NASM AS -o OR -l. NASM unlinks a failed "
         "-o target and replaces a -l target even on success, so as root "
