@@ -7,6 +7,7 @@ games changed only in WireBall's read timing (Q3), which draws nothing different
 
 | file | adapter / machine | what it shows |
 |---|---|---|
+| `vgaxt-wide-stick.png` | VGA on an XT, MartyPC `os8088_xt_vga_joy`, booting `os8088-720.img` | **the final head** (after main's #415 and size pass 22): the WIDE page with a real stick - right 60 %, down 40 %, button 1 - X +73, Y +47 uncalibrated, 2.1 ms a read; the list row's icon is the deduplicated sheet's slot 26 |
 | `vga-wide-640x480.png` | VGA 640x480, QEMU (no game port) | the wide page, its own header line (Q4), "Not connected" |
 | `vga-wide-flightstick.png` | same | the Flight stick type: throttle and rudder bars on stick B's side |
 | `vga-wide-drivers-row.png` | same | JOYSTICK.DRV on the Drivers page, Input tab, with its own icon (Q7) |
