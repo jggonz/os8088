@@ -44,7 +44,7 @@ CWD_I32_SZ   equ 640           ; + 32 rows x 2 mask words (left word first)
 ; them move up. The `; cell N` after each name is its cell on the sheet, and
 ; tools/cpwdat.py refuses a file where a name's slot does not hold that cell -
 ; so a sheet edited into a new duplicate, or out of one, is a build error
-CWD_S16_N    equ 32            ; cells on the sheet
+CWD_S16_N    equ 33            ; cells on the sheet
 CWI16_SCHED  equ 0             ; cell 0
 CWI16_TIME   equ 1             ; cell 1
 CWI16_KEYB   equ 2             ; cell 2
@@ -77,7 +77,8 @@ CWI16_C_UNK  equ 22            ; cell 28
 CWI16_OK     equ 23            ; cell 29 (OK, ERR, WARN in this order: the
 CWI16_ERR    equ 24            ; cell 30  badge adds CPK_OK..CPK_WARN)
 CWI16_WARN   equ 25            ; cell 31
-CWI16_N      equ 26            ; slots: the sheet's distinct cells
+CWI16_JOY    equ 26            ; cell 32 - the joystick (row 2, col 0; SPEC.md 135.6)
+CWI16_N      equ 27            ; slots: the sheet's distinct cells
 
 ; 32x32 indices = cells of kernel/cpwart/cp-icons-32.png
 CWI32_SCHED  equ 0
@@ -92,7 +93,8 @@ CWI32_DOCK   equ 8
 CWI32_HDD    equ 9
 CWI32_NET    equ 10
 CWI32_GEAR   equ 11
-CWI32_N      equ 12
+CWI32_JOY    equ 12            ; the joystick (cell 12 of the single row)
+CWI32_N      equ 13
 
 ; ---- the blocks' offsets, fixed by the counts --------------------------------
 ; The header carries them too (tools/cpwdat.py refuses a file where the two

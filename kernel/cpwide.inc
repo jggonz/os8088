@@ -73,6 +73,7 @@ CPW_W_DSEL  equ CPW_W_KEEP + 1  ; db  ...its selected drv_tab row, 0FFh none
 CPW_W_DON   equ CPW_W_KEEP + 2  ; db  1 = the page block is the Drivers page's
                                 ;     (cpw_page clears it for any other page)
 CPW_W_KEEPN equ 16              ; (13 spare)
+CPW_LINEMAX equ 48              ; a driver's header line, with its NUL (SPEC.md 31.9.4)
 CPW_W_ICON  equ CPW_W_KEEP + CPW_W_KEEPN    ; +336: the icon staging buffer,
 CPW_WAN     equ 32 + CPW_LMAX * 4 + 96 + CPW_W_PAGEN + CPW_W_KEEPN + CWD_I32_PIX
                                 ; ...one 32x32: 848 bytes in all, the bss tail
@@ -704,8 +705,12 @@ cpw_recicon:
     mov bx, (CWI32_HDD << 8) | CWI16_HDD
 .nd:
     cmp al, DRVC_NET
-    jne .have
+    jne .nn
     mov bx, (CWI32_NET << 8) | CWI16_NET
+.nn:
+    cmp al, 11                  ; DRVC_JOY (SPEC.md 137; the literal until os88api.inc has it)
+    jne .have
+    mov bx, (CWI32_JOY << 8) | CWI16_JOY
 .have:
     xchg ax, bx
     pop bx
@@ -773,6 +778,7 @@ cpw_hdr:
     call cpw_icon
     mov di, si                  ; the line, for after the title
     pop ax
+    push ax                     ; the record, for the line below
     mov ah, CPG_NAME
     call cpw_gate               ; SI = the title, staged
     mov cx, CPW_PX + CPW_HTX
@@ -780,10 +786,36 @@ cpw_hdr:
     mov ax, (CWHITE << 8) | CBLACK
     mov bl, 1
     call cpw_runp
+    pop ax
+    cmp al, CP_ITEMS
+    jb .ln                      ; a static page: its own row's line
+    mov ah, CPG_LINE            ; a driver page may bring its own (SPEC.md
+    call cpw_gate               ; 31.9.4): AX:SI in its segment, CF = 1 none
+    jc .ln
+    push ds                     ; ...copied into the icon buffer (free now
+    push cx                     ; the icon is down) because the font reads
+    mov ds, ax                  ; through DS and cp_sbuf holds 27 characters
+    mov di, CPW_W_ICON          ; (DI: the generic line is not wanted)
+    mov cx, CPW_LINEMAX
+.cl:
+    mov al, [si]
+    inc si
+    stosb
+    or al, al
+    loopnz .cl
+    mov byte [es:di-1], 0       ; bound hit: terminate (a no-op on the NUL)
+    pop cx
+    pop ds
+    mov si, CPW_W_ICON
+    mov bl, 2                   ; BL = 2: the line is the window's (ES)
+    jmp short .lr
+.ln:
+    xor bl, bl                  ; BL = 0: the line is the image's (CS)
     mov si, di
+.lr:
     mov cx, CPW_PX + CPW_HTX
     mov dx, CPW_HDY
-    xor bl, bl                  ; (AX: cpw_runp keeps it)
+    mov ax, (CWHITE << 8) | CBLACK
     jmp cpw_runp
 
 ; -----------------------------------------------------------------------------
@@ -805,6 +837,10 @@ cpw_page:
     mov byte [es:CPW_D_ON], 0   ; entry (135.5.1): any other page clears it
     cmp byte [cp_sel], CP_ITHM
     je cpw_thm_paint            ; the Theme page is drawn natively (135.11)
+    mov bx, [es:CPW_W_WIN]
+    mov ah, CPG_HPAINT          ; the page FIRST: CF = 1 says it was a WIDE
+    call cpw_gate               ; driver page, which lays its own ground over
+    jc .r                       ; the whole page area (SPEC.md 135.3.1)
     mov byte [gfx_color], CWHITE
     mov ax, CPW_PX + CPW_HW     ; right of the hosted rect
     mov bx, CPW_BY
@@ -813,13 +849,12 @@ cpw_page:
     mov dx, CPW_HB - 1
     call cpw_fill
     mov bx, CPW_HB              ; ...and the ground under it: the pages'
-    call cpd_groundb            ; ground from the hosted rect's foot
-    mov bx, [es:CPW_W_WIN]
-    mov ah, CPG_HPAINT
-    jmp cpw_gate
+    jmp cpd_groundb             ; ground from the hosted rect's foot
 .vid:
     mov byte [es:CPW_D_ON], 0
     jmp cpv_page
+.r:
+    ret
 
 ; -----------------------------------------------------------------------------
 ; cpw_dsync - after a hosted page acted: the Drivers page comes back when its
@@ -1123,12 +1158,17 @@ cpw_key:
     mov ah, CPG_HKEY
     jmp cpw_gate
 
-; cpw_tick - CWV_TICK: the hosted Date/Time page's clock, when it is showing
+; cpw_tick - CWV_TICK: the hosted Date/Time page's clock, when it is showing,
+; or a driver page's DSV_CPTICK (SPEC.md 31.9.4) - CTRL.DRV's cp_tick_x asks
+; that page again, hosted or wide alike
 cpw_tick:
     cmp byte [cp_sel], CP_IVID  ; a Test... counting down (SPEC.md 135.9.4)
     je cpv_tick
     cmp byte [cp_sel], CP_ITIME
-    jne .r
+    je .host
+    cmp byte [cp_sel], CP_ITEMS ; a driver's page (31.9.4)
+    jb .r
+.host:
     call cpw_org                ; (the last window event's window)
     call cpw_big                ; the small state: no clock drawn over it
     jb .r

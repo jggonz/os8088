@@ -61239,6 +61239,19 @@ not carry them either**, because the installer copies the system disk it is on
 | `os8088-360.img` before | 696 of 706, 10 free |
 | the three off (11 + 7 + 4) | 674 of 706, **32 free** (measured) |
 
+**`JOYSTICK.DRV` (§137) is the seventh to come off**, by the owner's decision of
+2026-11-30, after `PCIETHER.DRV` (§125.6) and the wide Control Panel's two
+files (§135.2). The joystick branch met §138's `ZIP.DRV` on this disk, and the
+two together took it to 706 of 706 clusters: closing the Control Panel could
+not write `SYSTEM.CFG`. The owner chose the game port's 17 clusters to leave
+rather than the Zip drive's or a program's; the 720KB, 1.44MB and 1.2MB system
+disks keep it, and the MartyPC joystick machines boot the 720KB disk (§137.7).
+
+| | 512-byte clusters |
+|---|---|
+| `os8088-360.img`, joystick and Zip both on | 706 of 706, **0 free** |
+| `JOYSTICK.DRV` off | **689 of 706, 17 free** (measured) |
+
 #### 24.3.1.7 System Check and the DOS tools move to the utilities disk
 
 **`build/util360.img` is a fifth category disk (§24.6)**, by the owner's
@@ -74964,9 +74977,11 @@ Three things hold it up:
 - **The Drivers page redraws the item LIST, not just its own pane**, after a
   load or an unload: the row it just added or removed is in the other pane.
 
-The pane is 221 × 121 px — 27 characters by 13 rows — and the panel is not
+The pane is 222 × 132 px from DI — 27 characters by 16 rows — and the panel is not
 resizable, so a driver whose interface needs more room opens a window of its
-own (§38.1's unowned-window species, and §52.2/§52.3 are the worked examples).
+own (§38.1's unowned-window species, and §52.2/§52.3 are the worked examples),
+or, on the wide face, says `OS88_DRV_CPWIDE` (§31.9.4, §135.3.1). Since
+§31.9.4 every page call also carries the pane's size and the panel's window.
 
 **The list holds eight rows and no more.** Row *i*'s bar runs
 `CP_I0Y + i*CP_IROWH` to `+ CP_IBH - 1`, so row 7 ends at 116 inside a
@@ -75081,6 +75096,126 @@ today, and a loop in the module would be a dozen bytes cheaper — but a second
 opinion about how wide a string is, is a second opinion that can drift, and
 `font_width` has been **far-entered since §2.6.1**, so using it costs no kernel
 byte at all.
+
+#### 31.9.4 A driver page that is live, and one that is wide
+
+**Shipped by `docs/plans/JOYSTICK-PLAN.md` story J2.** Two things a driver
+page could not do before §137's Joystick page needed both: redraw itself
+while nobody clicks (a live test view), and use the wide face's whole page
+area (§135.3 hosts every driver page in the compact pane's 222×132).
+
+**The pane travels with every page call** (kern_big, kern_emu, kern_mega;
+kern_small has no driver layer and is unchanged):
+
+```
+paint, tick           DI = pane left, DX = pane top, CX = width, BX = height, SI = window
+click, release, drag  DI = pane left, DX = pane top, CX = rel x, BX = rel y, SI = window
+key                   DI = pane left, DX = pane top, BL = ASCII, BH = scan,  SI = window
+```
+
+SI is the Control Panel's window (`cp_drv_win`: the panel's instance record's
+`I_WIN`), on both faces. The size is the compact pane's on the compact face
+and for a hosted page on the wide one - **222 × 132** (`CP_CW - CP_RX` ×
+`CP_CH`: from DI to the content's right edge, the whole content height) -
+and the wide page area for a wide page (below). A click's CX and BX stay the
+relative point (§31.9), so a page remembers its size from the paint. The key
+gained DI/DX here: `cp_onkey_x` computes the origin before it forwards. AX
+still carries the CLASS into `drv_cp_call` (§31.9.2's trap), and every
+argument above avoids it. A page built before this ignores CX, BX and SI on
+paint and DI/DX on a key, so nothing it does changes - the RAM disk, hard
+disk, network, HTTP and CD-ROM pages run unmodified.
+
+**`DSV_CPTICK` (36) - "your page is showing".** The one service cell past
+`DSV_FLOOR`, so it is **length-tested**: a driver publishes it by declaring a
+`DSV_MAX` (38) table - `OS88_DRIVER 'Name', class, entry, DSV_MAX`, which
+`OS88_DRV_END` accepts beside `DSV_FLOOR` - and `CTRL.DRV`'s `cp_dtick` reads
+the header's +15 length (through the class's dispatch pointer less
+`PKG_DISP`, so an HMA image is found too) before it reads the cell. A driver
+built before it has a 36-byte table and is never asked. `DSV_SIZE` stays 36:
+the kernel's one copy, the sound class's, is not grown, so a sound driver's
+page (none has one) cannot tick (`cp_dtick` refuses `DRVC_SOUND`).
+
+While that driver's page is the SELECTED page of a live, visible panel that is
+not covered by a fullscreen program (`wm_fs_vis`) or a saver session, it is
+called on the UI task on every second system tick - **about 9.1 Hz** - with
+the gfx lock HELD and **the panel's clip region armed** (`wm_clip_set`, which
+also refuses a hidden window and a saver), and the paint's registers. It
+draws only what changed since its last paint or tick - the page's own rule 1
+- and answers nothing. A page that overlaps another window keeps moving under
+it, clipped; that is the difference from the Date/Time clock, which refuses
+when obscured (§31.5). It is never called during a click, release, drag or
+key - the tick is a step of `ui_task`'s clock pass, after every event of that
+pass has been dispatched - so those may assume the page is still.
+
+How it is delivered, and what each piece costs:
+
+- **`[cp_tickp]`** (§135.9.4's byte) names the page the resident gate ticks.
+  `cp_item_paint` sets it (`cp_tickset`) on every page paint, compact or
+  hosted: a driver page with a tick writes its own record there; any other
+  page puts `CP_ITIME` back unless a Display Test holds `CP_IVID`. The wide
+  face's own pages (Drivers, Display, Theme) do not paint through
+  `cp_item_paint`, and a stale driver record there is harmless: it is a
+  record nothing else is, so `cp_tick_due_x` matches no page and the next
+  Date/Time paint resets it. `modc_e_flush` resets it at the close.
+- **The resident gate is 7 bytes of `ui_task`** (+8 `.text`, alignment, on
+  kern_big, kern_emu and kern_mega; kern_small byte-identical). Where a clock
+  pass with no second and no bar change went straight to idle, it now goes
+  on while `[cp_tickp]` is at least `CP_ITEMS` - a driver record - into the
+  existing path: `wm_fs_vis`, the saver test, `cpf_cp_tick_due` (the
+  unchanged `[cp_sel] == [cp_tickp]`, live and visible test), the lock,
+  `cpf_cp_tick`. On every desktop without such a page that is one compare a
+  tick and the lock is never taken. The 9 Hz halving is NOT resident: a
+  14-byte gate with the parity test crossed kern_emu's rung (it had 16 bytes
+  left), so the gate passes all 18.2 ticks and **`CTRL.DRV`'s `cp_tick_x`
+  drops the odd ones** (`[ui_lastt]` bit 0) before it looks at the driver -
+  an odd tick costs the lock, a far call and a compare, and draws nothing.
+- **`cp_tick_x`** (compact, and the wide face's `CPG_HTICK`): a driver page
+  (`[cp_sel]` ≥ `CP_ITEMS`) on an even tick asks `cp_dtick` again under the
+  lock - the page may have changed, the driver may have gone - then
+  `cp_live`, `wm_clip_set` on the panel's window, the origin, and
+  `cp_drv_ev` with `DSV_CPTICK`. `cpw_tick` forwards a driver page's tick
+  through `CPG_HTICK` exactly as it forwards Date/Time's, after `cpw_big`.
+- **A driver detaching** while its page is up: `cp_drv_gone_x` clamps
+  `[cp_sel]` to the Scheduler, so the next gate pass matches nothing; and
+  `cp_dtick` finds no table if a tick was already due. **The panel closing**:
+  `cp_tick_due_x`'s live test refuses, and the close resets `[cp_tickp]`.
+  **The page changing**: the new page's paint rewrites `[cp_tickp]`.
+
+**`OS88_DRV_CPWIDE` - bit 14 of header word +10** (§51.1: written, and until
+now only bit 15 read). Set, it says: my page lays itself out from the CX and
+BX it is painted with. The wide face then hosts it over the whole page area
+instead of the 222×132 pane, and lays no ground of its own there (§135.3.1);
+the compact face is unchanged. Clear, the page is hosted as before. A driver
+says it with `%define OS88_DRV_CPWIDE` before `OS88_DRIVER`, as it does
+`OS88_DRV_WAKES`; undefined, the header is byte for byte what it was.
+`CTRL.DRV` reads it (`cp_dwide`, through `cp_dhdr`) and nothing else does.
+
+**The page's own line** (2026-11-24). The wide face's header strip letters
+two lines under the page's icon: its title and a one-line description. A
+driver's page used to get the generic `Settings this driver publishes.`
+(`cpw_s_ddrv`). A driver that sets `OS88_DRV_CPWIDE` may follow the name
+`DSV_CPNAME` points at with a **second NUL-terminated string in the same
+segment - its line** (`db 'Joystick', 0, 'Calibrate and test the game port
+joystick.', 0`). No cell, no header bit and no resident byte: the bit it
+already sets says the string is there, and a driver without the bit is never
+read past its name. The line is at most 47 characters (the strip is far
+wider); an empty one, or none, keeps the generic line. The wide face asks
+`CTRL.DRV` through `CPG_LINE` (opcode 22, a slot that was a refusal; `CPG_N`
+is unchanged): AL is ignored, `[cp_sel]` decides, CF = 0 and AX:SI the line
+in the driver's own segment, CF = 1 none. `cpw_hdr` copies it into the
+window's icon buffer (free once the icon is down) and letters it from there,
+because the font reads through DS and `cp_sbuf` holds 27 characters. The
+compact face has no such strip and never asks.
+
+**Cost, measured** (2026-11-24, against the J2 base). Resident: +8 `.text`
+on kern_big (262 → 254 left in its rung), kern_emu (16 → 8 left) and
+kern_mega (image rung 210 → 202 left); no rung crossed; kern_small
+byte-identical. `CTRL.DRV` +266 bytes (16,735 → 17,001; kern_emu 16,753 →
+17,019; kern_mega 16,974 → 17,240, 168 under `MOD_MAX_KB`). `CPWIDE.DRV`
++9 (13,763 → 13,772 unpacked; kern_mega 13,793 → 13,802). No `DRV_VER` bump:
+an appended, length-tested cell and a reserved header bit run every driver
+built before them unchanged (§20.2.0.1) - `tools/abilock.py --update`
+without a bump.
 
 ### 31.10 Display page — which adapter the machine is driven as
 
@@ -96628,6 +96763,32 @@ pass leaves binding:
   `call ark_beep` or `call ark_fire` and then its own `ret`, it jumps
   instead, and `ark_fire` saves nothing either. The worker's static stack
   chain is 50 bytes, from 64; it keeps `OS88_STACK_192`.
+### 44.14 The analog paddle (JOYSTICK.DRV, §137)
+
+A joystick ADDS a control (§137.8). `ark_entry` asks `joy_find` once and keeps
+the answer in `[ark_joy]`; with no driver (every kern_small, an unticked row)
+the game is exactly what it was. With one, `ark_do_paddle` makes ONE
+`joy_read` of stick A a frame, in the worker, where it already asks
+`OSAPI_KEY_DOWN` - a read costs 1.5-2.9 ms on the XT (§137.12, the `joystick`
+row: 2.9 for a 100 kΩ stick) against a frame of ~55 ms at 18 fps, 3-5%.
+
+- **Stick A's X is an ABSOLUTE position**: -127..+127 maps linearly over the
+  paddle's travel (rail to rail less the paddle's width, so an Expand
+  changes the scale and not the reach). It does not push the key state
+  machine of §44.2; it stands that machine down (`[ark_pspd]`, `[ark_pkeep]`
+  and `[ark_pdn]` zero) so the arrows are free again.
+- **Last one moved wins.** Only a change of X of 2 or more counts as the stick
+  moving; a stick resting off centre leaves the paddle to the arrows, and an
+  arrow held after the stick moved takes the paddle back on the next frame.
+- **`[ark_pvel]` is the pixels the paddle really moved**, so the sideways kick
+  of §44.4 (clamped to -2..+2 pixels) is the stick's own motion, however far
+  it jumped.
+- **Button 1 is Space**: a press since the last frame sets `[ark_launch]`, so
+  it serves the parked ball and fires the laser; a serve with no key latched
+  goes straight up.
+- Cost: +211 bytes of image (5,659 to 5,870) and 3 of bss (§44.12's pass is
+  otherwise untouched).
+
 
 ### 44.13 A still board is promised to the raise cache
 
@@ -195787,9 +195948,15 @@ the number of drivers that went — the bitmap of classes the first body also
 answered in `AX` is withdrawn, its one reader having stored it in a word
 nothing read back. `DQ_MAXREC` is published in `os88api.inc` so a
 caller can size that buffer without mirroring the kernel's own `DRV_MAX`.
-It is 13, the maximum `kern_emu` table size with the optional VESA and §125
-`PCIETHER.DRV` rows and the appended PC1 mouse row; `kern_big` and `kern_mega`
-can have 12 rows, and `kern_small` has four. The PC1 row does not implement
+It is 14, the maximum table size: `kern_big` and `kern_mega` with the
+optional VESA and §125 `PCIETHER.DRV` rows, the PC1 mouse row and the appended
+§137 `JOYSTICK.DRV` and §138 `ZIP.DRV` rows; `kern_emu` has 13 (it has the
+absolute mouse and neither of the last two), and `kern_small` has four. It went
+from 13 to 14 when the joystick and the Zip drive met on one table, with no
+`PKG_FMT`/`DRV_VER` bump: a caller built against 13 still cannot be overrun,
+because the Zip drive and VESA are KEPT by the suspend sweep (§87, `HB_KEEPSET`)
+and `DRVC_NET`'s two rows are never suspended, so neither new row adds a record
+- not even the staged `DQ_CLASS` byte - to an older caller's buffer. The PC1 row does not implement
 `DRVV_HWINFO` today, but the public buffer bound follows the table maximum so
 a later driver implementation cannot overrun a caller's buffer. VESA is kept
 by the suspend sweep (§120.4) and `DRVC_NET` is never suspended (§96.23.6), so
@@ -221691,6 +221858,19 @@ has no reason to. The 1.44MB disk carried the banks raw, so there the
 compression is most of the 250. On the everything set the game
 leaves its own `1942\` folder for `GAMES\`: one file needs no folder.
 
+### 101.7 The stick (§137.8)
+
+A joystick ADDS a control to the keys. `n_joyfind` asks `joy_find` once as
+the flight starts (no driver: CF = 1, `n_jok` 0, and every read below is 0 -
+the keys alone, as before). `n_joyread` takes ONE `joy_read` of stick A per
+frame, at the head of the player's input in `game.inc` (1.5-2.9 ms on the XT
+with interrupts off, §137.12: 1.7 for a fast stick. Stick A's direction
+(`JOYD_*`, 8-way as four bits) moves the plane exactly as the arrow keys do,
+including the banking art; **button 1 fires** (as Space/Z, with the same
+5-frame repeat) and **button 2 rolls** (as X, edge triggered through the same
+`n_xheld`). Measured: `1942.bin` 37,634 -> 37,814 bytes (+180). The front's
+menus keep their keys.
+
 ## 102. Excitebike — native motocross racer (`apps/excitebike/excitebike.asm`)
 
 A standalone native game in the shape of DrMarco (§100) and 1942 (§101): a
@@ -231500,6 +231680,48 @@ variable keeps its parity too.
   and **27 bytes** of net image + bss over the pass's start (the routine
   and two 16-byte tables, after the bss the cache sharing above returned).
   Both were put to the owner and approved. -740 file bytes.
+### 109.7 The analog paddle (JOYSTICK.DRV, §137)
+
+`wb_launch` asks `joy_find` ONCE, before `OSAPI_FSX_RUN` (a driver verb that
+reads no disk is legal inside the bracket, §53.7, but the question is asked
+outside it). With no driver the game is what it was.
+
+- **One read per OS TICK (18.2 Hz), in the foreground loop** (`wb_joy`, before
+  `wb_keys`, armed by `wb_tick` through `wb_joytick`), never in the rate hook
+  (§53.2.2: no kernel calls there) and not once per presented frame. A read is
+  1.5-2.9 ms on the XT with interrupts off (§137.12, the `joystick` row; 1.7
+  for a fast stick, 2.9 for a 100 kΩ one), so once a tick it spends 3-5% of a
+  second, against 8-13% of the 17-22 ms frame had it been one a frame.
+  **Why the tick, and not the frame (Q3):** `fsx_rtick` COUNTS IRQ0 entries
+  (`sch_rpend`, kernel/fsx.inc) and hands the hook that count, and
+  `wb_ratehook` adds it to `wv_clock` (`add [wv_clock], ax`); it never
+  consults the PIT, because `pit_now` is forbidden in a RATE bracket. The 8259
+  latches ONE pending IRQ0, so a window with interrupts off that spans two
+  1.72 ms arrivals (any read over one period, so a slow stick) loses one - and
+  `sch_racc` loses its share of a tick with it. Derived from that code, not
+  measured: a 2.9 ms window spans two arrivals about two times in three, so a
+  read per frame (46-59 a second) would have run motion ~6% slow with a slow
+  stick; a read per tick loses at most 18 periods of 582 a second (3.1% worst
+  case, ~2% for a 100 kΩ stick, ~0 for a fast one) and none without a stick.
+  Crediting the loss from a clock was rejected: there is no clock inside the
+  bracket that does not count the same IRQs.
+  **The 8250 (§53.2.2) loses nothing:** a byte lands every 4.17 ms at 2400
+  baud and the hook polls every 1.72 ms; a byte arriving just after a poll and
+  just before a window waits for the window's end, at most ~2.9 ms plus the
+  hook's latency, under the next byte's arrival. On a kern_small-style text
+  fallback with no presented frame it reads on the same tick.
+- **Stick A's Y is an absolute position** over 0..`WB_PMAX` quarter rows, kept
+  as a TARGET (`wb_jtgt`). The physics step moves the existing paddle byte
+  toward it by at most `WB_JSLEW` (4) quarter rows, in `wb_controls` beside
+  the keys: the same state, extents and fractional ball as the keys use, so
+  collisions and the serial link (§109.2) learn nothing new. The paddle's
+  `spin` is that step, clamped to +-2 (a key gives +-1).
+- **Last one moved wins.** A stick change of 2 or more arms the target
+  (`wb_jact`); any paddle key clears it. A resting stick never fights the keys.
+- Only the local paddle is the stick's: the second paddle is the peer or the
+  AI.
+- Cost: +240 bytes of image (37,417 to 37,657), 5 of bss.
+
 
 ## 110. Sticky Apps (`STIKAPPS\`, `apps/os88stik.inc`)
 
@@ -261246,7 +261468,7 @@ laid out.
 Icons: each static record has a 16×16 and a 32×32 out of `CPWIDE.DAT`
 (`cpw_rtab`, in record order, checked at assembly against `CP_ITEMS`); a
 driver page's is its class's - `DRVC_DISK` the disk, `DRVC_NET` the
-network, any other the gear.
+network, `DRVC_JOY` the joystick (§135.6), any other the gear.
 
 **Redraw only what changed** (PERFORMANCE.md rule 1). A click on a list row
 redraws the row losing the bar, the row gaining it (each one fill, one blit,
@@ -261271,6 +261493,38 @@ compact face's own far bodies, unchanged. A release or drag whose arm is a
 wide control's (`CPW_ID0` and up, §135.5) is the wide face's own.
 
 The Drivers list itself is the wide face's own page (§135.8).
+
+#### 135.3.1 A WIDE driver page - the whole page area (§31.9.4)
+
+A driver whose header says `OS88_DRV_CPWIDE` (bit 14 of +10) is hosted over
+**the whole page area** instead of the compact pane: from `CPW_PX` to the
+content's right edge, and from `CPW_BY` to the row above the status line's
+rule - `W_W - 2 - CPW_PX` by `W_H - TITLE_H - 1 - CPW_STH - 1 - CPW_BY`
+(`cp_drv_sz`), which is 493×330 in the 616×408 window and 637×442 in the
+760×520 one. One routine decides it, `cp_dwide` in `CTRL.DRV`: the wide face
+is up, `[cp_sel]` is a driver's record, and that driver's header has the bit.
+Everything else follows the origin, as the hosted pages already do:
+
+- **`cp_origin`** answers the content origin plus (`CPW_PX` − `CP_RX`,
+  `CPW_BY`) for such a page, so every compact path's `add di, CP_RX` lands on
+  `CPW_PX` - the paint, the press (`CPG_HCLICK`), the release and drag
+  (`CPG_HUP`/`CPG_HDRAG`), the key (`CPG_HKEY`) and the tick (`CPG_HTICK`)
+  all deliver page-area-relative points with no code of their own.
+  `cpw_click` already hands the whole page area to the hosted page.
+- **No ground**: `cp_page` skips its pane erase for a wide page (its rect
+  would reach back into the list), and `cpg_hpaint` answers **CF = 1** for
+  one. `cpw_page` now calls `CPG_HPAINT` FIRST and lays the white ground
+  right of and under the hosted rect only on CF = 0 - for a hosted page the
+  two regions are disjoint, so the order costs nothing. The wide page's
+  paint lays every pixel of its area itself.
+- **The small state** (§135.2) is unchanged: `cpw_big` stops the paint,
+  edges and tick before they reach `CTRL.DRV`.
+- The compact face never asks the bit: there the page is the 222×132 pane
+  whatever its header says, so a wide page lays itself out from CX/BX on
+  both faces.
+- **The header's line** is the driver's own when it supplies one: the string
+  after its page name, fetched by `CPG_LINE` (opcode 22, §31.9.4). Every
+  other driver page keeps `Settings this driver publishes.`
 
 ### 135.4 The gate - how the two images call each other
 
@@ -261300,7 +261554,7 @@ Shipped by S3. Two entries, one each way:
 | 2 `CWV_UP` | W_ONMOUSEUP | the same |
 | 3 `CWV_DRAG` | W_ONDRAG | the same |
 | 4 `CWV_KEY` | W_ONKEY | AX = the key word, SI = the window |
-| 5 `CWV_TICK` | CPE_TICK | nothing (the resident tick gate still asks `[cp_sel]` = Date/Time) |
+| 5 `CWV_TICK` | CPE_TICK | nothing (the resident tick gate asks `[cp_sel]` = `[cp_tickp]`: Date/Time, a Display Test, or a driver page with a tick, §31.9.4) |
 | 6 `CWV_LIST` | `cp_list` | nothing: the list's membership changed |
 | 7 `CWV_CLOSE` | the close | nothing |
 | 8 `CWV_OPEN` | the open | nothing; out CF = 1 refused |
@@ -261310,10 +261564,10 @@ Shipped by S3. Two entries, one each way:
 | 0 `CPG_HCLICK` | the hosted page's press (`cp_onclick_x`) | CX/DX screen, SI = the window | - |
 | 1 `CPG_HUP` | ...its release (`cp_onup_x`) | the same | - |
 | 2 `CPG_HDRAG` | ...its drag (`cp_ondrag_x`) | the same | - |
-| 3 `CPG_HTICK` | ...the Date/Time clock (`cp_tick_x`) | - | - |
+| 3 `CPG_HTICK` | ...the Date/Time clock, or a driver page's `DSV_CPTICK` (`cp_tick_x`, §31.9.4) | - | - |
 | 4 `CPG_HKEY` | ...a key (`cp_onkey_x`) | BX = the key word, SI = the window | - |
 | 5 `CPG_OPEN` | choose the face and launch the panel (§135.2) - the resident `cp_open_x`'s | - | CF = 1 app_launch refused (beeped); every register kept |
-| 6 `CPG_HPAINT` | the selected page at the hosted origin, its erase and all (`cp_page`) | BX = the window | - |
+| 6 `CPG_HPAINT` | the selected page at the hosted origin, its erase and all (`cp_page`) | BX = the window | CF = 1 a wide driver page (§135.3.1): it laid its own ground |
 | 7 `CPG_NAME` | a record's list name, staged (`cp_item_name`) | AL = a record | SI = `cp_sbuf` |
 | 8 `CPG_DRVON` | load `drv_tab` row AL if it is down: want = 1, `cdl_load`, answered, owed (`cp_drv_on`) | AL = a row | - |
 | 9 `CPG_DRVOFF` | unload it - VESA.DRV puts the desktop on the VGA first (§120.4) - not wanted, error cleared, answered, owed (`cp_drv_off`) | AL = a row | - |
@@ -261466,8 +261720,8 @@ and every offset the format holds is from there. Little-endian:
 ```
 
 **Exact layout.** The header is 16 bytes (`CWD_HDR`); then, back to back, the
-26 16×16 slots at `off16` (= 16; 4,160 bytes), the 12 32×32 icons at `off32`
-(= 4,176; 7,680 bytes), the catalog at `offcat` (= 11,856; `ncat` × 44 bytes)
+27 16×16 slots at `off16` (= 16; 4,320 bytes), the 13 32×32 icons at `off32`
+(= 4,336; 8,320 bytes), the catalog at `offcat` (= 12,656; `ncat` × 44 bytes)
 and the description strings at `offstr` (NUL-terminated, in catalog order, line
 1 before line 2). Every offset in the file is from the file's start, and the
 three block offsets are fixed by the counts: `kernel/cpwfmt.inc` carries them
@@ -261494,6 +261748,9 @@ was a file of its own. **Driver size pass 2: 13,422 bytes** - icons 11,840
 20 reserved bytes gone, -260). Each new driver adds 44 bytes and its
 description strings; the image's bound is `MOD_MAX_KB` (`kernel/mod.inc`), which
 `kernel.asm` checks at assembly.
+**With the joystick (§137, 2026-11-30, 15 catalog entries with §138's Zip
+drive): 14,466 bytes** - icons 12,640 (the joystick's 16×16 cell, distinct, is
+slot 26; its 32×32 is the thirteenth, +800), catalog 660, strings 1,150.
 
 **One file, one read (the owner, driver size pass 2).** *"We have a policy
 against required sidecars, so if that is true then as part of this work
@@ -261532,6 +261789,16 @@ disk, Network, generic driver). `kernel/cpwfmt.inc` carries the offsets,
 sizes and index `equ`s (`CWD_*`, `CWI16_*`, `CWI32_*`, `CWC_*`) that the
 module assembles with; `tools/cpwdat.py` refuses to write a file that
 disagrees with it.
+
+**The joystick icons (J3, 2026-11-23).** The joystick's 16×16 icon is cell 32,
+cell 0 of a third row of `cp-icons-16.png` (256×48; cells 33-47 are the key
+colour and unused), and `CWI32_JOY` = 12 is the thirteenth cell of
+`cp-icons-32.png` (416×32), both drawn by Codex from
+`docs/joystick/MOCKUP-PROMPT.md` and converted like the rest. The cell is
+distinct, so under driver size pass 2's one-slot-a-distinct-cell rule it is
+slot `CWI16_JOY` = 26: `CWD_S16_N` is 33 cells, `CWI16_N` 27 slots and
+`CWI32_N` 13. The wide face's class-to-icon pick (§135.3) maps `DRVC_JOY` (11)
+to them.
 
 ### 135.7 The driver catalog - what a driver IS, outside the kernel
 
@@ -261844,6 +262111,12 @@ Display page is up, and the lock's cursor promise is the very flicker the
 "seconds in menu bar" setting exists to avoid (ui.inc's step 4).
 kern_small is unchanged (`KERN_BIG` only).
 
+Since §31.9.4 the byte names a third kind of page: a driver's record, while
+that driver's page publishes `DSV_CPTICK`; `cp_tickset` writes it on every
+page paint and leaves a Display Test's `CP_IVID` alone (the test is modal, so
+no other page is painted while it runs). A driver record is also what
+`ui_task`'s 7-byte gate reads as "every tick, not only on the second".
+
 #### 135.9.5 Its gate ops and its doors
 
 | `CPG_*` | | in | out |
@@ -262118,6 +262391,613 @@ behaves as before; a VGA system disk without `CPWIDE.DRV` opens compact
 silently. Not looked at: Hercules and EGA (compact by the predicate), the
 two VESA sizes between, and any real-hardware or MartyPC timing.
 
+## 137. JOYSTICK.DRV - the game port, one driver for every game (`drivers/joy/`, `apps/os88joy.inc`)
+
+**Status: the plan is `docs/plans/JOYSTICK-PLAN.md`; each story there says
+whether a subsection below is pinned only or shipped.** Until a story is
+ticked, what its subsection describes is a design, not a fact about the
+kernel.
+
+**Premise.** The owner's brief (2026-11-23):
+
+> Add a joystick driver (Linux's joystick driver, Windows 3.1's joystick
+> driver, OS/2's game port driver). There is no joystick slot in
+> os88api.inc, so each game reads port 201h itself or doesn't support one.
+> One shared driver, set up once in the Control Panel, would fix that. Use
+> codex image cli to generate the UI for the control panel vga/vesa big
+> control panel, and also for the regular control panel.
+
+Until this section no package read port 201h at all: the C64 and Apple II
+emulators answer their joystick and paddles from the keyboard, ARCADE maps
+the cabinet's stick to keys, and the native games are keyboard-only. The
+three references each contribute one idea and nothing is copied from any of
+them:
+
+| reference | what it gives this design |
+|---|---|
+| Linux `drivers/input/joystick/analog.c` + `joydev` | the axes a stick has are the ones whose one-shot FALLS within a timeout, so a read stops as soon as the expected axes have fallen; the read is TIMED (a clock latch, not a loop count) with interrupts off for a bounded window; calibration is a correction applied per axis with a dead zone ("flat") |
+| Windows 3.1 `IBMJOY.DRV` and the Joystick applet | the user calibrates ONCE, in the system's control panel, by moving the stick to its corners and centre and pressing a button, and a live Test view shows the result; programs ask a driver for positions (`joyGetPos`) and capabilities (`joyGetDevCaps`) instead of touching the port |
+| OS/2 `GAMEDD.SYS` | the driver owns the calibration and dead zone and keeps them across boots; a reader gets button PRESSES since its last read, not only button levels, so a short tap between two reads is not lost |
+
+### 137.1 What it is, in one table
+
+| | |
+|---|---|
+| what | `JOYSTICK.DRV`, a driver of a NEW class `DRVC_JOY` = 11, appended (a class number is ABI, §51.2) - `DRVC_MAX` 10 → 11 on the driver kernels. A `drv_tab` row appended after `PC1MOUSE.DRV`, `SYSTEM.CFG` bit 13, title `Joystick`, catalog category Input (§135.7) |
+| where | **`kern_big` and `kern_mega`**. kern_mega runs the same driver (port I/O and PIT channel 0 are the same there). `kern_small` has no driver layer (§51.0), and **`kern_emu` has no joystick, deliberately** - the owner's decision (2026-11-24): it is the virtual-machine kernel (QEMU, VMware, VirtualBox, the web demo), none of which emulates a game port, and its rung had 16 bytes left, so the row, the class slot (`DRVC_MAX` stays 10 there), the blob and the sniff are `%ifdef DRV_JOY` (= not `KERN_EMU`) and `JOYSTICK.DRV` is not on its disks. On both, `DRVC_JOY` is still a number a package may pass: `OSAPI_DRV_CALL` refuses it by range, `joy_find` answers CF = 1, and every adopter falls back to its keys. kern_emu drops a `SYSTEM.CFG`'s `'JS'` record as an unknown key (§51.5 rule 1), so a big machine's stick settings do not survive a save made there; its bit 13 stays reserved for the game port |
+| the hardware | the IBM Game Control Adapter at port 201h and every clone of it: four one-shots (X1, Y1, X2, Y2 - bits 0-3, 1 while timing) fired by any write, four buttons (bits 4-7, 0 = pressed) |
+| what a package gets | `OSAPI_DRV_CALL` verbs (§137.4), found through `apps/os88joy.inc` (`joy_find`), and the C binding in `apps/cc/os88.h` - **no kernel slot**: a package reaches the joystick through a DRIVER, exactly as it reaches the network (§72) |
+| set up | ONCE, on the driver's own Control Panel page (§31.9), compact and wide (§137.6): controller type, calibration, dead zone, invert, swap, and a live test view. Kept in `SYSTEM.CFG` as the driver's settings blob (§51.9, §137.5) |
+| cost | resident: the class's slot, the row, its file name, the 20-byte settings blob and one row test - **no rung crossed on any kernel** (§137.12; per wave in the plan, §137.9). The driver image is a heap claim only while it is ticked, and claims nothing else |
+
+### 137.2 Loading, and what "no hardware" means here
+
+**A missing game port and a game port with nothing plugged in read the same**:
+port 201h floats to FFh on a machine with no adapter, and an adapter with no
+stick answers 1 on every axis bit forever (an open potentiometer never
+charges). So the attach does NOT refuse for want of a stick. It reads its
+blob (§137.5), probes once (one sample of all four axes, §137.3) and records
+which axes answered in `joy_live`; the page says `No joystick connected` and
+offers to look again, because a stick is plugged in while the machine runs
+far more often than a card is - and a reader finds one by itself within a
+second (§137.10). The attach refuses (`DRVE_HW`) only where port I/O to 201h
+is not the game port's to make - none on the two kernels that carry it, so
+`JOYSTICK.DRV` never refuses at all. Nothing is hooked: no vector, no worker,
+no tick and no claim, so `DRVV_DETACH` has nothing to undo and `DRVV_READY`
+answers CF = 0 even with nothing plugged in (a READY refusal is banked as the
+row's reason, and "no stick yet" is not one). `DRVV_TIER`, `DRVV_HWINFO`,
+`DRVV_SLEEP` and `DRVV_WAKE` are refused (§51.2.2), so a hibernate or a DOS
+trip unloads it and the next boot - or wake - reads it again.
+
+**Wanted by default: no - unless a stick answers at boot.** The row follows
+§51.3.1/§51.3.2: `drv_sniff` (the boot overlay, zero resident) asks the
+hardware once and ticks the row as the MACHINE's default (`DRVR_ANS` stays 0,
+so the user's answer in `SYSTEM.CFG` wins either way). The BIOS is asked
+first: the IBM POST sets the equipment word's bit 12 when 201h's one-shots
+read idle (0) before any fire, and a floating bus reads FFh, so a machine with
+no game port - QEMU's among them - pays one `int 11h` and nothing else. With
+the bit set the port is fired and stick A's X or Y must FALL within 4,000
+reads (~1.1 ms for a 100 kΩ stick; at least 2 ms on any ISA bus; ~32 ms on
+the XT with nothing plugged in). A BIOS that does not set bit 12 never
+auto-ticks, and the user ticks the row on the Drivers page; a default never
+nags.
+
+### 137.3 One sample
+
+A SAMPLE is one firing of the one-shots and the timing of their fall
+(`joy_sample`):
+
+1. Only the axes the controller type uses AND that answer (`joy_live`) are
+   waited for - the "expected" mask, Linux `analog`'s mask. An axis outside
+   it is never waited on, so a missing stick B costs nothing. A type's axes
+   are the port's, Swap applied (§137.4).
+2. With interrupts OFF (`pushf`/`cli` ... `popf`), PIT channel 0 is latched
+   (838 ns units) and 201h is written on the next instruction, so the clock's
+   zero is the fire, and 201h is read in BLOCKS of `JOY_NRD` (12) unrolled
+   reads (`in`/`and`/`cmp`/`jne`, 7 bytes, ~6 µs each on the XT). The channel
+   is latched again after every block and the moment a fall is seen, and the
+   running difference is the raw count. The loop ends when every expected bit
+   has fallen or at `JOY_TMO` = 2,700 PIT units (~2.26 ms; a 100 kΩ stick is
+   ~1.1 ms). An axis that did not fall reads `JOY_NONE` (0FFFFh) and is
+   dropped from `joy_live` until the next probe.
+
+   **Time the port is not looked at is blind, and a fall inside it is seen
+   late - so it is kept to the clock and nothing else.** A block's latch is
+   ~40 µs on the XT (three port accesses and the sum, fetch-bound), a
+   resolution of one read (~6 µs) the rest of the time. A fall is therefore
+   only RECORDED in the loop (the count, and which axes are still timing);
+   sorting the counts to their axes is done after the window closes
+   (`.done`), because work between two looks is time ANOTHER axis may fall in
+   and be seen late - the cause of the corner-reading defect (JOYSTICK-PLAN
+   QA Q5: X's count depended on when Y fell, by up to 90 counts, when the
+   handler sorted the fall at once). Two corrections follow from the same
+   fact: a fall first seen at the first read after the clock was read
+   (`.fell0`) is placed in the middle of that time (`JOY_GAPHALF` = 23 counts
+   less), and an axis found fallen by the second look taken at once after a
+   latch is placed half the clock's time after it (`JOY_TICKHALF` = 16).
+   Measured on MartyPC's 5150, a count is the model's time plus a fixed ~34
+   counts (the read loop and the latch), with a spread of ±12 (σ 12, over 101
+   resistances, both axes moving independently; §137.7), against a travel of
+   ~1,340: 1% of the span, whichever way the other axis stands. The
+   pre-correction figures were σ 21 with a tail to +141.
+3. The buttons are the inverted top nibble of the last read.
+
+The window is bounded by `JOY_TMO`, below the 4.17 ms a byte takes at
+2400 baud on an 8250 (CLAUDE.md, *Retrace waits still owe the hardware
+service*), and the reading is CPU-speed independent because it is timed by
+the PIT and not by a loop count - a turbo switch does not move a
+calibration. **A sample is taken when a reader asks for one, and never
+otherwise**: there is no worker and no tick hook, so a machine with the
+driver ticked and no game running pays nothing but the image. Every verb's
+sample AND the cooking that follows it run with interrupts off (EMS's
+discipline, §107.1), so a package's worker and its UI task asking at once
+cannot tear the state record. MEASURED on the XT (§137.12, the `joystick`
+row): a verb is 1.45 ms with nothing answering, 1.7 ms for a fast stick and
+2.9 ms for a 100 kΩ one (STATE 2.84 ms) - the sample, the package door, the
+cooking (four `mul`/`div` pairs) and two `pit_now` latches, not the ~0.4 ms
+the cooking alone was first estimated at - so the longest window is ~2.9 ms,
+still under the 4.17 ms byte.
+
+**Calibration** maps each PORT axis's raw count through three points -
+minimum, centre, maximum, captured on the page (§137.6) - to a signed
+position -127..+127, piecewise linear on each side of the centre, with a
+dead zone of `dz` percent of each half (default 8, at most 30) answering 0,
+clamped at the ends (`joy_calpos`; the dead zone in counts is derived once
+per axis, `joy_prep`). Before any calibration the driver uses the first
+sample that answers as the centre, and assumes the stick is the 100 kΩ pot
+every game port expects, so its span is SYMMETRIC about that centre and starts
+at the count a 0 Ω stick gives, `JOY_RAW0` = 64 (the 558's own ~25 µs, 30
+counts, plus the ~34 the read loop adds - §137.7): MIN = `JOY_RAW0`, MAX =
+2 × centre - `JOY_RAW0` (a centre at or below `JOY_RAW0` is not a stick: the
+span is then 0 to twice it). So an uncalibrated stick reaches ±127 (±120 and
+better, and the dead zone's share, at the stops) instead of the -108..+92 it
+did when the minimum was taken as 0 and the maximum as twice the centre -
+both ends sat `JOY_RAW0` too far out. Swap and Invert are applied
+AFTER the calibration, to the logical sticks: the calibration belongs to the
+port.
+
+**Directions** are the calibrated position against half of full travel
+(|position| ≥ 64): 8-way as four bits (`JOYD_LEFT` 1, `JOYD_RIGHT` 2,
+`JOYD_UP` 4, `JOYD_DOWN` 8). + is right and down: a smaller resistance is a
+shorter count and a stick pushed left or forward.
+
+**Presses** are kept per button: a button whose level went 0 → 1 between two
+samples counts one press; a READ (§137.4) answers that stick's presses since
+the previous read and clears them, a STATE answers and clears all four. One
+count is shared by every reader - the GAMEDD shape, and enough for the one
+game in front. A button held when the driver attaches is not a press.
+
+### 137.4 The package ABI (`apps/os88api.inc`, `apps/os88joy.inc`)
+
+`OSAPI_DRV_CALL` with BH = `DRVC_JOY`, BL = a verb. ES is the CALLER'S
+segment (§20.11), so a buffer is in the package's own image (§77.10). Every
+verb is callable from a worker (no file, no lock); each takes at most one
+sample. **The class, the verbs, the record and every constant a package
+names live in `apps/os88api.inc` beside the class number** - EMS's precedent
+(§107.1) - so an adopter includes `os88joy.inc` and needs no driver header
+and no extra `-I` on its three Makefile rules; `drivers/joy/joypkg.inc` is
+the driver's own header: the blob layout, the timing constants and the state
+its page shares (§137.11). A verb this driver does not have answers CF = 1,
+AX = 0. DI is never written; every register a verb does not answer in is
+kept.
+
+| verb | in | out |
+|---|---|---|
+| `JOYV_INFO` 0 | - | CF = 0; AL = the axes answering (`JOYA_*`: bit 0 X1, 1 Y1, 2 X2, 3 Y2, port order), AH = the controller type (`JOYT_*`), CL = buttons the type has, CH = sticks the type has, DX = the driver's version (`JOY_VER`, 0100h). No sample |
+| `JOYV_READ` 1 | AL = stick (0 A, 1 B) | one sample. CF = 1 that stick is not answering: not one the type has (B on a one-stick type), or NEITHER of its axes answers. CF = 0 when either does (a paddle is one): AL = X, AH = Y (signed, calibrated; 0 for an axis not answering), BL = buttons held (bit 0 = the stick's first), BH = presses since the last read (bits, cleared), CL = `JOYD_*` direction. CH, DX, SI kept |
+| `JOYV_STATE` 2 | ES:DI = a `JOYS_SIZE` (20) record | one sample, the whole port: `JOYS_X1`/`Y1`/`X2`/`Y2` (+0..+3, signed bytes, calibrated, AFTER Swap and Invert - stick A, then stick B or the rudder and throttle; 0 for an axis not answering), `JOYS_RAW` (+4, four words, PORT order, `JOY_NONE` for one that timed out or was not waited for), `JOYS_BTN` (+12, held, bits 0-3, after Swap and the CH decode), `JOYS_PRESS` (+13, presses since the last read, cleared), `JOYS_DIRA`/`JOYS_DIRB` (+14/+15), `JOYS_HAT` (+16, `JOYD_*`, or 0 - CH/ThrustMaster types), `JOYS_THR`/`JOYS_RUD` (+17/+18, throttle and rudder, unsigned 1..255, 0 not answering - `JOYT_FLIGHT` and `JOYT_CHFS`), `JOYS_AXES` (+19, the answering mask, port order). Every register kept |
+| `JOYV_RAW` 3 | - | one UNcalibrated sample: AX, BX, CX, DX = X1, Y1, X2, Y2 raw (`JOY_NONE` for none), SI = buttons held (bits 0-3, the port's own). It is cooked internally all the same, so a press between two RAW reads still counts |
+| `JOYV_PROBE` 4 | - | sample ALL four axes with the full timeout and rebuild the expected mask; out AL = the axes answering (as `JOYV_INFO`) |
+
+**Controller types** (`JOYT_*`, the page's radio group; Linux `analog`'s and
+86Box's set), with the port axes each waits for: 0 `JOYT_2B` one stick, two
+buttons (X1 Y1); 1 `JOYT_2X2B` two sticks, two buttons each (stick B on
+X2/Y2, buttons 3-4; all four); 2 `JOYT_4B` one stick, four buttons (X1 Y1);
+3 `JOYT_FLIGHT` one stick, four buttons, throttle on Y2 and rudder on X2 (all
+four); 4 `JOYT_CHFS` CH FlightStick Pro - as `JOYT_FLIGHT`, the hat decoded
+from the button combinations CH uses (buttons 1 and 2 together are the hat,
+3 and 4 then say which way: 0011 left, 0111 down, 1011 right, 1111 up, and no
+button is reported); 5 `JOYT_TMFCS` ThrustMaster FCS - one stick, four
+buttons, the hat as the level of Y2 (X1 Y1 Y2: up lowest, then right, down,
+left, centred at the top, quantised against Y2's centre as
+`(4·raw + c/2) / c`). **Swap** trades X1/Y1 and buttons 1-2 with X2/Y2 and
+buttons 3-4 for every type - it is for two sticks and for paddles; Invert
+negates stick A's Y, and stick B's on `JOYT_2X2B`.
+
+**`apps/os88joy.inc`** (the `os88sock.inc` of this class, code only, no
+state): `joy_find` (CF = 1 when no `DRVC_JOY` driver is attached - every
+caller's fallback test; CF = 0 answers `JOYV_INFO`, so AL = 0 is "a driver,
+nothing plugged in yet - read anyway"; clobbers AX CX DX), `joy_read`
+(`JOYV_READ` for stick AL; clobbers AX BX CL), `joy_state` (`JOYV_STATE` into
+the record at DI in your image), and `joy_dirkeys`, which ORs the arrow keys'
+`OSAPI_KEY_DOWN` state into the `JOYD_*` byte in AL so a game that wants
+"stick or arrows" asks one thing (the first ask arms the key map and reports
+every arrow up, §9.7). **`apps/cc/os88.h`**: `os88_joy_find()` (-1, or
+`type << 8 | axes`), `os88_joy_read(stick, rec)` (0, or -1 with `rec`
+untouched) and `os88_joy_state(rec)`, with `rec` a `static struct os88_joyrd`
+/ `struct os88_joystate` (§73: never the address of an automatic); the
+`OS88_JOY*` constants are held to the assembly ones by `t_mirror`.
+
+### 137.5 The settings (`SYSTEM.CFG`, the driver's blob)
+
+The driver's own settings blob (§51.9), a THIRD blob and a key of its own,
+`'JS'` (§51.9.1: a second claimant is a second key, not a bigger blob):
+`CFG_JBLOB`, `DRV_JBLOB_SZ` = **20 bytes** of `drv_cfg` on kern_big and
+kern_mega (not kern_emu, §137.1), routed to the game port's row by `drv_blob_of` - which names the row
+(`joy_row`) rather than indexing `drv_blob_map`, the row being the table's
+last and the map covering the first four (10 bytes of `.text` against 27 for
+a map grown to reach it). Versioned by its first byte, so a blob never
+written (zeros) is the defaults:
+
+| offset | | |
+|---|---|---|
+| 0 `JOYB_VER` | db | `JOYB_V` = 1; anything else, or a short read, and the defaults stand |
+| 1 `JOYB_TYPE` | db | `JOYT_*` (default 0) |
+| 2 `JOYB_FLAGS` | db | `JOYF_INVY` 1 invert Y, `JOYF_SWAP` 2 swap the sticks |
+| 3 `JOYB_DZ` | db | the dead zone, percent (default 8, at most 30) |
+| 4 `JOYB_CAL` | 4 × 4 | per port axis X1 Y1 X2 Y2: `JOYC_MIN` db = minimum / 16 (rounded down), `JOYC_MAX` db = maximum / 16 (rounded up), `JOYC_CEN` dw = the centre whole, 0 = not calibrated |
+
+**The reduced precision is the ends only**: they scale the span, and 16
+counts is 13 µs of a ~1,300-count travel, so the stored span is at most ~1%
+wide and the ends clamp at ±127; the centre - which the dead zone sits on -
+is kept whole. A blob that fails validation (version, type ≤ 5, dz ≤ 30, no
+unknown flag) is replaced by the defaults in RAM and nothing is written.
+Written only through `OSAPI_DRV_CFG` (`joy_save`), so it reaches the disk at
+the Control Panel's close like every setting (§31.8); the kernel carries it
+untouched on a machine whose row is unticked.
+
+### 137.6 The Joystick page (compact and wide)
+
+**Shipped by `docs/plans/JOYSTICK-PLAN.md` story J5**, in
+`drivers/joy/joyui.inc`, assembled into `JOYSTICK.DRV` (`%define JOY_UI` in
+`joy.asm`, §137.11). The driver publishes a Control Panel page (§31.9) named
+`Joystick`, declares `OS88_DRV_CPWIDE` and a `DSV_MAX` service table so the
+page is both WIDE and LIVE (§31.9.4). Its design reference is the Codex
+mockups in `docs/joystick/` with their prompt, kept as source (CLAUDE.md,
+*Treat artwork as source*): the wide face at 640×480 and 800×600, a
+calibration step, and the compact face on EGA and CGA. Where the built page
+departs from them, §137.6.2 and §137.6.3 say so and why.
+
+What the page does, on both faces: shows stick A (and B, or the throttle,
+rudder and hat for the flight types) live; chooses the controller type;
+CALIBRATES in three steps drawn inside the page (upper left + a button, lower
+right + a button, centre + a button - Windows 3.1's order), with Cancel and
+Back; sets the dead zone (0-30 %); Invert Y and Swap A/B; Reset calibration;
+and says on a status line whether each stick is answering, whether it is
+calibrated, and how long a read takes, MEASURED.
+
+The cells: `DSV_CPNAME` `joyui_name`, `DSV_CPPAINT` `joyui_paint`,
+`DSV_CPCLICK` `joyui_click` (the press: arm and draw held), `DSV_CPUP`
+`joyui_up` (the release: act), `DSV_CPDRAG` `joyui_drag` (the held look
+follows the pointer), `DSV_CPKEY` `joyui_key` (Enter, Space and Esc while
+calibrating, §137.6.5), `DSV_CPCLOSE` `joyui_close` and `DSV_CPTICK`
+`joyui_tick`. The buttons are §13.8.4's release-fired gesture through
+`os88ui_arm`/`os88ui_fire`/`os88ui_armed`, drawn by `os88ui_btn` from one
+staged record (`tests/btnsites.txt`).
+
+#### 137.6.1 One engine, four layouts
+
+The page is a list of WIDGETS - a 12-byte record each: a type, an argument,
+a pane-relative rect, and the word the glass is SHOWING. A layout is a table
+of 10-byte descriptors (compact or wide, test view or calibrating) whose x,
+y, width and height may be ANCHORED: the top four bits of a coordinate name
+one of sixteen numbers derived once per paint from the pane's size (CX/BX,
+§31.9.4) - its width and height, their half, the stick box's side, the lower
+groups' top, the three-fifths split - and the low twelve a signed offset from
+it. Anchor 0 is zero, so a plain small number is itself. Nothing assumes 640
+pixels: the 493×330 page area at 640×480 and the larger one of the VESA
+panel (looked at in 1024×768) come out of the same table, and the compact face is the 222×132 pane on every
+adapter. `jui_layout` picks the table from the width (300 px or more is the
+wide face) and the calibration step.
+
+Every widget type has a STATE proc (the state as one word) and a DRAW proc.
+A paint lays the whole pane's ground once (a wide page owns every pixel of
+its area, §135.3.1) and draws every widget; anything later - a tick, a
+click, a key - asks every widget its state and draws only the widgets whose
+word moved. A control held down is part of its state, so the press, the
+drag off and on, and the release draw through the same pass.
+
+The widgets that depend on the controller type - the wide face's stick B
+group, the compact face's B line - are the list's TAIL. A type change
+re-emits only the tail, lays the white ground of its rect once and draws it
+whole; the radios and lamps it changes redraw themselves through their state.
+
+#### 137.6.2 The wide face
+
+From the mockup: a `STICK A` group with the box, `X`/`Y` calibrated and raw
+and lamps 1-2; a `STICK B` group (stick B's box on the two-stick type; the
+throttle and rudder bars and their raw counts on the flight types; the hat
+on the CH and ThrustMaster types; otherwise "Not used by this controller
+type", or on the four-button type "Buttons 3 and 4 belong to stick A") with
+lamps 3-4; a `CONTROLLER` group of six radios; a `SETTINGS` group (dead zone
+`-` `8%` `+`, Invert Y axis, Swap sticks A and B); `Calibrate...` and `Reset`
+at the bottom right; and the status line. Groups are a black frame with a
+light grey caption strip.
+
+**Where it departs from the mockup, and why.** (1) The header strip's line
+under the title is the wide face's generic driver line ("Settings this driver
+publishes."): the header is CPWIDE.DRV's (§135.3) and a per-driver
+description is not part of the driver page ABI. (2) The status line is the
+last row of the PAGE AREA, not the window's status bar, which is CPWIDE.DRV's
+own (free memory and drivers loaded) - the page draws only inside its area.
+(3) The hat is a 3×3 grid of lamps, not the mockup's octagon, and the bars
+carry no tick marks: each is one masked record or one fill. (4) A stick that
+is not answering shows "Not connected" in its box (where the box is at least
+112 px) with no crosshair, as the mockup's stick B does.
+
+#### 137.6.3 The compact face
+
+The 222×132 pane, 27 cells by 16 rows, every label inside 27 cells:
+
+```
+Joystick
+[box]  X  +34 raw  412
+       Y  -12 raw  291
+       B  +12  -34          (the type's line: B, T/R, Hat)
+       (1 (2 (3 (4         lamps
+Type: 2-button stick   [>]
+Dead zone [-]  8% [+]
+[ ] Invert Y   [ ] Swap A/B
+[Calibrate...] [Reset]
+Stick A found        1.5ms
+```
+
+Departures from the EGA/CGA mockups: Invert Y and Swap are check boxes (the
+mockup's single `A/B` button could not say which of two flags it sets), and
+there is a `Reset` button; the type is a cycle button `>` as drawn. The box is
+48 px, too small for "Not connected" - a stick not answering leaves it empty
+and the status line says so.
+
+#### 137.6.4 The live view - what a tick draws
+
+`joyui_tick` runs about nine times a second (§31.9.4) with the panel's clip
+armed. It takes ONE timed sample (§137.6.6) and draws only what moved:
+
+- **the dot** (4×4, blue; black on 1bpp). The old dot is erased by drawing
+  what was UNDER it: the crosshair and the dashed dead-zone square are
+  composed for the old dot's four rows into one 16-wide `OSAPI_ICON_DRAW`
+  record (pen: white ground, line colour), whose MASK leaves out the new
+  dot's pixels; then the new dot is one fill. No pixel is written twice
+  (CLAUDE.md performance rule 2). The dashes are lit where
+  `((x + y) & 2) == 0` in box coordinates, one rule for the full draw
+  (`jui_dash`) and for the composer (`jui_lines`), so a dash the dot passed
+  over comes back exactly.
+- **a number** - one opaque `font_run` of its fixed field, right-aligned and
+  space-padded, only when its value changed.
+- **a lamp** - one masked 8×8 record, disc and ring in one pass (green lit,
+  grey out, outline only when the type has no such button).
+- **a bar** - one fill of only the rows between the old level and the new.
+- **the hat** - the lamp that went out and the one that lit.
+
+On the XT this is two calls and ~2 ms for a moved dot, ~4 ms for a changed
+number (four or five cells at ~0.9 ms) and one call per lamp - against the
+~70 calls of a whole repaint. A box redraws whole only when its stick starts
+or stops answering, or the dead zone or a reset moved its square.
+
+#### 137.6.5 Calibration
+
+`Calibrate...` (greyed while no axis of the type answers - a fact, §47)
+replaces the page with the calibration layout: a banner (white on blue) saying
+the step, the stick A box showing the RAW position of the port axes behind
+stick A (2,048 counts full scale), a table with one row per port axis the
+type uses - `X1` `Y1` `X2` `Y2`: the raw count now, the least and the most
+seen since the calibration began - the progress row (`1 Upper left`,
+`2 Lower right`, `3 Centre`: ticked once done, highlighted while current,
+greyed while to come; the compact face says the step in its banner only),
+`Cancel` and `Back` (greyed on step 1).
+
+A step is CONFIRMED by a stick button going down, edge-detected in the tick
+against the previous sample's buttons (a button already held when the
+calibration starts is not a confirm), or by Enter or Space; Esc cancels.
+Every sample of the calibration widens the captured range of every port axis
+that answered. Confirming step 3 finishes:
+
+1. `joy_apply` first - `joy_cal` back to the blob's, so a runtime centre an
+   uncalibrated axis took from its first sample is not saved as if calibrated;
+2. for each port axis of the type that answered: the centre is the sample at
+   the confirm - except the flight types' THROTTLE (Y2, Y1 under Swap), which
+   has no rest position and takes the middle of its travel; a side moved less
+   than 16 counts (`JUI_CALMIN`) keeps the driver's own default (MIN 0, MAX
+   twice the centre, §137.3); `JCAL_MIN`/`CEN`/`MAX` written and `joy_prep`;
+3. `joy_save` (the calibration into the blob, `OSAPI_DRV_CFG`).
+
+`Cancel` (and the panel's close, `joyui_close`) drops the calibration: nothing
+of it reached `joy_cal`. `Reset` (greyed while no axis of the type is
+calibrated) is `joy_reset` and the blob written.
+
+#### 137.6.6 The status line, and the measured read time
+
+The words, first match wins: no axis of the type answering - "No joystick
+connected - looking once a second" (the driver's own re-probe, §137.10); an
+axis of the type missing - "Stick A found, stick B not connected" (and the
+mirror), "Stick A found, no throttle or rudder", "Stick A found, no hat"; an
+axis of the type without a calibration in the blob - "Not calibrated - press
+Calibrate..." (D5: an uncalibrated stick reaches only ~85% of its travel,
+`tests/joystick.py`); otherwise "Stick A found", "Sticks A and B found",
+"Stick, throttle and rudder found", "Stick A and hat found". The compact face
+has a shorter word for each (at most 21 cells).
+
+Right of it, "1.5 ms a read" (compact "1.5ms"): the cost of the page's own
+`joy_take` - the sample and the cooking - MEASURED by latching PIT channel 0
+(`joy_pit`) before and after it with interrupts off throughout, so the
+difference is exact under 55 ms, converted at 1,193.18 counts a ms and shown
+to a tenth. It is republished at most once a second (every ninth tick), so
+the field does not flicker with the stick's position, and it is blank while
+nothing answers. It does not include the package door (a game's `joy_read`
+costs more, §137.12).
+
+#### 137.6.7 The settings and the blob
+
+The type, the flags and the dead zone are edited in `joy_blob` in place,
+`joy_apply` re-derives the driver's facts, and the blob goes to the kernel
+through `OSAPI_DRV_CFG` AS IT STANDS (`jui_cfgw`) - not through `joy_save`,
+which would also copy the runtime centres of an uncalibrated stick into the
+blob as a calibration. SYSTEM.CFG gets it at the panel's close (§31.8). A
+type change and a Swap call `joy_probe`, so axes the old type never waited for
+are looked at again. The dead zone steps by 1 % between 0 and 30.
+
+The page reads, besides §137.11's list, `joy_tax` (the type's port axes),
+`joy_tnb` (its buttons), `joy_llive` (the answering axes after Swap) and
+calls `joy_pit` to time the read; it changes no line of the sample or verb
+code.
+
+#### 137.6.8 Three adapters
+
+Colour or 1bpp is asked of the display the panel is on (`OSAPI_WM_DISPLAY`,
+DH below 4 is 1bpp). On 1bpp the lines, dot and bars are black, a caption
+strip and the calibration banner are white on black, a lamp is black when
+lit and an outlined disc when not, and a greyed label is the pen's
+checkerboard (§47, §39.4). Every layout is laid out from the pane's size, so
+EGA, CGA and Hercules get the compact face and VGA/VESA the wide one.
+
+#### 137.6.9 Cost, measured (J5)
+
+Measured on this build (J5), not estimated:
+
+| what | cost |
+|---|---|
+| `JOYSTICK.DRV` on the floppy (lz4, §20.13.5) | 8,256 bytes (J1's driver without the page: under 2KB) |
+| the image, so the heap claim while the driver is up | 10,760 bytes = 22 sectors (`DRVM_IMG_JOY` 22, was 4); the Drivers page says ~11K. Nothing resident: the kernel's only change is that constant |
+| the page's state (the widget list, 48 widgets of 12 bytes; the calibration's ranges; the dot's erase record) | ~800 bytes, zero-filled inside the image (a driver ships its bss, §51) |
+| one live read (the page's `joy_take`, PIT-timed) | 1.1-2.3 ms on MartyPC's 4.77 MHz XT, a 2-button stick centred to full travel (`jui_sample`'s own measurement, shown on the page) |
+| a tick that moved the dot | 2 calls (one masked record, one fill) plus ~0.9 ms per changed digit cell |
+| a tick that changed nothing | no drawing call |
+
+**The 9KB budget** of the plan (J5) is met by the FILE and not by the image.
+If the image is what binds, the calibration layout and its strings (about
+3KB) are the part to move to an overlay the way HDDTOOL does (§2.8's test:
+the page is only ever opened from the panel, off the system disk) - not done,
+because the claim is only paid while the joystick driver is ticked.
+
+### 137.7 Testing it without a joystick
+
+**QEMU has no game port**; port 201h reads FFh there, which is exactly the
+"nothing plugged in" case of §137.2 - enough to look at the page on every
+adapter QEMU drives. **MartyPC has one** (`devices/game_port.rs`), and
+`tools/martypc/patches/19-game-port-debug.patch` makes it the instrument:
+
+* **Machines.** `os8088_5150_cga_gla_joy` and `os8088_xt_vga_joy` are the CGA
+  5150 twin and the VGA XT with the `game_port` overlay and 720KB drives:
+  they boot `os8088-720.img`, because the 360KB system disk does not carry
+  `JOYSTICK.DRV` (§137.9). The 720KB disk carries the wide Control Panel too,
+  so the VGA XT shows the wide page. The standard machines keep NO game port: it is an option card,
+  the BIOS equipment word (bit 12) and REDLINE's inspector report it, and no
+  older row was written against one.
+* **The verb.** The debug server's `joy` (`Marty.joy(a=, b=, ohms_a=,
+  ohms_b=, buttons=)`) sets stick A and B as `(x, y)` in -1..1 (left and up
+  are the low resistances, the fast one-shots) or as a raw resistance, and
+  the four buttons as a 4-bit mask, effective at once; with no argument it
+  is the read-back (positions, ohms, the model's charge time, the buttons
+  and what `in al,201h` returns). A pressed button reads 0 on bits 4-7; the
+  axis bit is 1 from the `out 201h` and FALLS after `25.2us + 0.011us * R`.
+* **The layout is not a constraint.** The machine's controller layout
+  (two sticks x two buttons, the default, or one stick x four) only chooses
+  what MartyPC's own GUI draws; the verb drives all four pots and switches,
+  as the real card has them wired. A row wanting "one stick, four buttons"
+  uses stick A and mask 0xF.
+* **Resolution.** Timing an axis needs guest code (a clock that runs only
+  while the guest executes); one polling loop is 41 cycles (8.6us), the
+  instrument's resolution. Measured: 0, 25K, 50K, 75K, 100K ohm on A.x fell
+  after 242, 1,554, 2,866, 4,178 and 5,490 cycles, and the 0-to-100K span
+  was 1,099.6us against the model's 1,100us.
+* **The model is exact; a count's spread is the driver's blind time.**
+  `game_port.rs` advances every one-shot by the time each instruction took
+  (`Bus::run_devices` runs the game port per instruction, a fall is the
+  first look after `25.2us + 0.011us * R`), so one axis's count cannot depend
+  on another's in the model (QA Q5 looked like crosstalk and was not). It
+  depended on WHEN the driver looked: see §137.3 for the blind time and its
+  fix. The recipe that showed it, and the figures to hold a change to:
+  hold X at 100K and 60K ohms and step Y over 0..100K ohms, read `JOYV_RAW`
+  at each. Before the fix X read 1,429-1,475 (60K: 905-996); after it
+  1,349-1,397 (60K: 830-869) and, with Y at each of 12 resistances, mostly
+  within ±5 of one value. A count at 0 ohm is 62-64 (`JOY_RAW0`).
+
+86Box emulates the period sticks too but cannot be driven headless
+(docs/86BOX.md). docs/MARTYPC-DEBUG.md has the recipe.
+
+### 137.8 Who reads it
+
+Each adopter asks `joy_find` once, reads the stick where it reads its keys,
+and keeps its keys working - a joystick ADDS a control, it never replaces one:
+
+| package | what the stick becomes |
+|---|---|
+| C64 (C64-SPEC §8) | control port 2 (stick A) and port 1 (stick B), fire = button 1, ORed with the keyset |
+| Apple II (APPLE2-SPEC) | paddles PDL0/PDL1 from stick A's X/Y as 0..255 (PDL2/3 from B), PB0/PB1 from buttons 1-2 |
+| ARCADE (ARCADE-SPEC) | the cabinet's 4-way stick, 45° turned where MAME says so |
+| WireBall, Arkanoid | the paddle, ANALOG: the stick's X as a position |
+| 1942 | 8-way flight and fire |
+
+### 137.9 Cost, measured, and the disks it is on
+
+The per-part figures are §137.12's (J1) and §31.9.4's (the live and wide page);
+`docs/plans/JOYSTICK-PLAN.md` carries every wave's. Integrated, with the page:
+`JOYSTICK.DRV` is 8,420 bytes on disk (lz4) and a 10,993-byte image, which is
+its heap claim while ticked - 22 half-KB (`DRVM_IMG_JOY`); nothing is claimed
+beyond it, and the resident cost is §137.12's.
+
+**It is on the 720KB, 1.44MB and 1.2MB system disks, and NOT on the 360KB one**
+(§24.3.1.6), by the owner's decision of 2026-11-30: with §138's `ZIP.DRV` on
+that disk as well, the two took it to 706 of 706 clusters and a 360KB machine
+could not write `SYSTEM.CFG`. A 360KB XT with a game port boots a 720KB copy, or
+copies `JOYSTICK.DRV` into its own `SYSTEM\`. kern_emu's disks never carried it
+(§137.1), and kern_small has no driver layer.
+
+**kern_mega's rung, after main's size pass 21 (#415).** That pass left kern_mega's
+image at 50,137 of the 50,176 rung, and the joystick's resident 55 bytes there
+(the row 16, `JOYSTICK.DRV` 13, the `'JS'` key 5 and bit 1, the 20-byte blob in
+`.bss`) would have taken it to 50,192 - one rung up, 61,440 -> 61,952 resident.
+The owner chose to win the bytes back rather than accept the step (2026-11-30):
+kernel size pass 22 (ten `KES`/`KSEGR` loads made `push ds`/`pop es` or
+`mov r, ds` where DS is provably the kernel's data, and `vid_ctx_act` keeping
+its caller's DS) takes 38 off kern_mega and 6 off kern_big and kern_emu, so
+kern_mega reads 50,154 (22 left) and 61,440 resident, main's figure.
+
+### 137.10 When channel 0 is not the scheduler's, and when nothing answers
+
+**A raw count is a difference of two PIT latches, and channel 0 is not always
+the scheduler's 65536.** A package inside an `FSXF_RATE` bracket (§53.2.2 -
+WireBall's 2048) or `FSXF_FASTTICK`, and the speaker's PCM tier (§34.11), run
+the channel at a divisor of their own, so the count can RELOAD inside a
+sample's window and a plain difference would be garbage. `joy_tick` therefore
+treats any one difference past `JOY_TSTEP` (512 counts - no block of
+`JOY_NRD` reads can take that long on any machine) as a reload and counts the
+previous block's length (`joy_tlast`, seeded with `JOY_TBLK` = 120) in its
+place. At the scheduler's divisor the 16-bit difference is exact across its
+own reload and the substitution never fires; at any other divisor a sample
+that straddles a reload is off by at most one block, ~110 µs on the XT - the
+reason a game should read the stick from its frame loop rather than its rate
+hook, which may make no kernel call at all anyway (§53.2.2).
+
+**While none of the type's axes answers, a reader finds a stick by itself.**
+Every sample is of the expected axes, so an unplugged stick costs a read
+nothing - but `joy_live` would then stay empty until somebody probed. So
+`joy_take` (the sample every verb takes) probes all four axes, at most once
+per `JOY_PROBEGAP` = 18 ticks (~1 s, `OSAPI_GET_TICKS`), whenever the
+expected mask is empty, and between probes fires the port for the buttons
+alone (no axis waited for). A game started with nothing plugged in therefore
+pays one ~2.3 ms probe a second, and picks the stick up within a second of
+its being plugged in; once any of the type's axes answers, no probe is ever
+taken behind the reader's back. An axis that answers and then times out
+(unplugged mid-game) is dropped, and the probes begin again only when the
+whole expected mask is empty.
+
+### 137.11 What the page shares with the driver (`drivers/joy/joypkg.inc`)
+
+The Control Panel page (§137.6, `drivers/joy/joyui.inc`) is assembled INTO
+the driver's image - `%define JOY_UI` in `joy.asm` publishes its seven
+cells (`joyui_name`, `_paint`, `_click`, `_close`, `_key`, `_up`, `_drag`;
+an `equ 0` for a cell it does not want) - so it reads the driver's state as
+near data and calls its routines as near procs. The names are the contract,
+listed in `joypkg.inc`'s second half: `joy_blob` (the settings; edit
+`JOYB_TYPE`/`FLAGS`/`DZ` in place, then `joy_apply`), `joy_cal` (per port
+axis `JCAL_MIN`/`CEN`/`MAX` and the derived `JCAL_DZL`/`DZH`), `joy_raw`,
+`joy_btn`, `joy_live`, `joy_st` (the last cooked record), `joy_press`; and
+`joy_take`, `joy_probe`, `joy_sample`, `joy_apply`, `joy_prep` (after writing
+an axis's three points), `joy_save` (calibration into the blob, then
+`OSAPI_DRV_CFG`) and `joy_reset` (every centre forgotten; the next sample
+re-centres). A calibration step is: `joy_sample` with the type's axes, the
+raw counts into `JCAL_MIN`/`MAX`/`CEN`, `joy_prep` per axis, `joy_save`.
+
+### 137.12 Cost, measured (J1)
+
+Measured on J1's branch against its base:
+
+| | |
+|---|---|
+| `JOYSTICK.DRV` | 1,571-byte image, 1,408 bytes on disk (lz4); a 2 KB claim while ticked, nothing else claimed. The 360KB system disk 680 → 683 of 706 clusters at J1 (it left that disk at integration, §137.9) |
+| kern_big | **+67 resident** (`.text` +33, `.bss` +24, `.cold` +10), plus `.ovl` +28 (the sniff) and `.boot2` +9 (the title); the rung 262 → 195 left - **no rung crossed** |
+| kern_emu | **0** - no joystick there (§137.1, the owner's decision): its resident image is unchanged by J1: `.text` 39,756, `.bss` 4,972, `.cold` 37,456, `.boot2` 3,231, `.ovl` 2,050 - the base's to the byte, 16 left in the rung; `emu.img` carries no `JOYSTICK.DRV` |
+| kern_mega | `.text` +33, `.bss` +24, `.cold` +10 (above 1MB): image rung 210 → 153 left, `.cold` 54 → 44 - **no rung crossed**, resident footprint unchanged at 61,952 |
+| kern_small | unchanged - byte-identical but the build number: no driver layer, no row, no blob |
+
+The resident bytes are the class's publication slot (`drv_fptr11`/`drv_fseg11`,
+4 of `.text`; `drv_owner` and `drv_svct`, 4 of `.bss`), the row (16), the
+file name (13), the blob (20 of `.bss`) and `drv_blob_of`'s row test (10).
+The title, the `SYSTEM.CFG` bit, the key-table entry and the `drv_memk` word
+ride the boot overlay and `CTRL.DRV`, not the resident kernel (§51.3.3,
+§51.5.3); the sniff is the window half of the boot overlay (§51.3.1).
+
 ## 138. ZIP.DRV — an Iomega Zip drive on the parallel port (`drivers/zip/`)
 
 The owner's brief (2026-11-23): *"Add Iomega Zip drive Parallel port driver so
@@ -262214,7 +263094,7 @@ unknown key is dropped (§51.5 rule 1). `kern_small` has no driver layer
   to a printer port. `DRVM_IMG_ZIP` = 13 half-KB, which is §138.9's
   6,656-byte ceiling and is re-set to the built image at integration
   (`t_drvmem`). `DRVM_ZIP` is the image alone: ZIP.DRV claims nothing.
-  `DQ_MAXREC` stays 13: kern_big has 13 rows now, and kern_emu still 13.
+  `DQ_MAXREC` is 14 once §137's joystick row is in the table too (§51.11.2).
 - **A port pin, key `ZP`** (`CFG_ZPIN`, appended after `CFG_KL`;
   `DRV_PBLOB_SZ`, §51.9.2's encoding). Its blob-map entry is the one AFTER
   the four leading rows' entries, not in row order. `drv_blob_of`

@@ -519,8 +519,11 @@ menu_relayout:
                                 ; and the entry value is the frame's to put
                                 ; back at kret_di (kernel size pass 10: 2)
     mov ax, es
-    KSEGR cx                    ; the kernel's DATA segment: wm_strseg's ES
-    cmp ax, cx                  ; for a kernel window (kern_mega's alias)
+    mov cx, ds                  ; the kernel's DATA segment: wm_strseg's ES
+    cmp ax, cx                  ; for a kernel window (kern_mega's alias) -
+                                ; which is DS, the one wm_strseg read the
+                                ; record through and copies itself (kernel
+                                ; size pass 22: KSEGR, -3 on kern_mega)
     jne .pkgset
     xor ax, ax
 .pkgset:
@@ -547,10 +550,14 @@ menu_relayout:
     mov si, menu_loc_name
 .kseg:                          ; ...the ONE place the three kernel-data
     and word [menu_seg], 0      ; names set the segment (kernel size pass 9:
-    KES                         ; it was written out three times). `and`, -1:
-                                ; no flag survives to a reader - the cell
+    push ds                     ; it was written out three times). `and`, -1:
+    pop es                      ; no flag survives to a reader - the cell
                                 ; copy's `inc cx` below is the next to write
-                                ; them (kernel size pass 18)
+                                ; them (kernel size pass 18). ES = DS, which
+                                ; the `and` just stored through, so it IS
+                                ; the kernel's data: KES's value on every
+                                ; kernel, and kern_mega's KES was a 5-byte
+                                ; [cs:k_dsel] load (kernel size pass 22, -3)
 .have_name:
     mov [menu_namep], si
 
@@ -687,7 +694,10 @@ menu_relayout:
 
     push di                     ; --- 'About ' + the name, into menu_abstr ---
     mov di, menu_abstr
-    KES
+    push ds                     ; ES = DS, the kernel's: [menu_win] was read
+    pop es                      ; through it above. KES's value, and 3 bytes
+                                ; under kern_mega's [cs:k_dsel] load (kernel
+                                ; size pass 22)
                                 ; the prefix is ours, and it is the FIRST
     mov si, menu_s_about        ; SIX BYTES of the System menu's 'About
     mov cl, MENU_ABPFX_LEN      ; os8088...' (the %if at the string): a
@@ -727,8 +737,11 @@ menu_relayout:
     add bx, bx                  ; ...to a word offset
     mov word [menu_abitems + bx], menu_s_appclose
 
-    KES                         ; --- the cell, over the label's own rect ---
-                                ; the copy is kernel data now, so measure it
+    push ds                     ; --- the cell, over the label's own rect ---
+    pop es                      ; the copy is kernel data now, so measure it:
+                                ; ES = DS, which the two stores above went
+                                ; through (kernel size pass 22, -3 on
+                                ; kern_mega, as at menu_ab_cell's KES above)
     mov si, menu_abstr + MENU_ABPFX_LEN
     call font_width_x           ; AX = the label's pixel width
     push ss                     ; ...and the record is the bar's: six STOSW
@@ -803,8 +816,9 @@ menu_es:
 .seg:                           ; ...menu_des joins here with its own word
     or ax, ax
     jnz .set
-    KSEGR ax                    ; 0 = the kernel's own (.text: CS is it)
-.set:
+    mov ax, ds                  ; 0 = the kernel's own: DS, which both words
+.set:                           ; were just read through (kernel size pass
+                                ; 22: KSEGR, -2 on kern_mega)
     mov es, ax
     pop ax
     ret
@@ -1475,8 +1489,11 @@ menu_bent:
     call menu_bpad              ; spaces up to this cell's pen (BP it keeps)
     mov cx, [bp + MB_SEG]
     mov si, [bp + MB_TITLE]     ; read last, into the register it is used
-    KES                         ; from: no AX bank (pass 14: 2 bytes)
-                                ; this cell's own segment (SPEC.md 12.2)
+    push ds                     ; from: no AX bank (pass 14: 2 bytes)
+    pop es                      ; this cell's own segment (SPEC.md 12.2).
+                                ; ES = DS, the kernel's - menu_bstr below
+                                ; reads [menu_blim] through it (kernel size
+                                ; pass 22: KES, -3 on kern_mega)
     or cx, cx
     jz .seg
     mov es, cx
