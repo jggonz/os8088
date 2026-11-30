@@ -4352,8 +4352,12 @@ COREAPPS360 := $(CORE_TOOLS360) $(CORE_GAMES360)
 # where the wide face's drawing and ~20KB of heap fit worse than on a 286+.
 # Without them the panel opens compact, silently - 135.2's refusal path - so
 # a 360KB boot is the compact face, as it was before 134 existed.
+# JOYSTICK.DRV (SPEC.md 137.9) is the SEVENTH, the owner's decision of
+# 2026-11-30: with ZIP.DRV (SPEC.md 138) on the disk too, the two drivers took
+# it to 706 of 706 clusters and a 360KB machine could not write SYSTEM.CFG.
+# The game port's 17 clusters came off; 720KB and larger system disks keep it.
 SYS360OMITDRV = $(BUILD)/cdrom.drv $(HMAIMG) $(BUILD)/xmem.drv $(BUILD)/pciether.drv \
-                $(KMODDIR)/cpwide.drv $(BUILD)/cpwide.dat
+                $(KMODDIR)/cpwide.drv $(BUILD)/cpwide.dat $(BUILD)/joystick.drv
 DRIVERS360 = $(if $(filter $(BUILD)/cdrom.drv,$(DRIVERS)),,$(error \
     DRIVERS360 filters $(BUILD)/cdrom.drv out of DRIVERS and it is not \
     there - SPEC.md 119.6.7's omission now matches nothing))$(filter-out \
@@ -6962,11 +6966,12 @@ $(BUILD)/drvcall360.img: $(BUILD)/drvcall.o88 tools/os88disk.py
 # JOYGATE: the gate for JOYSTICK.DRV's package door (SPEC.md 137.4, J9). One click
 # runs joy_find/joy_read/joy_state/JOYV_RAW through apps/os88joy.inc and leaves
 # every answer in the package's own image; tests/joystick.py sets the sticks
-# with Marty.joy() on a *_joy machine and reads them back. 360KB as well as
-# 1.44MB: the machine is a 5150.
+# with Marty.joy() on a *_joy machine and reads them back. 720KB as well as
+# 1.44MB: the *_joy machines have 720KB drives, because the 360KB system disk
+# does not carry JOYSTICK.DRV (SPEC.md 137.9).
 #   make joygatetest && python3 tests/joystick.py
 .PHONY: joygatetest
-joygatetest: $(BUILD)/joygate.img $(BUILD)/joygate360.img
+joygatetest: $(BUILD)/joygate.img $(BUILD)/joygate720.img
 
 $(BUILD)/joygate.bin: tests/joygate/joygate.asm apps/os88api.inc apps/os88joy.inc \
                       apps/os88pit.inc | $(BUILD)
@@ -6979,8 +6984,8 @@ $(BUILD)/joygate.o88: $(BUILD)/joygate.bin tools/os88pkg.py
 $(BUILD)/joygate.img: $(BUILD)/joygate.o88 tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 1440 $(BUILD)/joygate.o88
 
-$(BUILD)/joygate360.img: $(BUILD)/joygate.o88 tools/os88disk.py
-	python3 tools/os88disk.py -o $@ --size 360 $(BUILD)/joygate.o88
+$(BUILD)/joygate720.img: $(BUILD)/joygate.o88 tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size 720 $(BUILD)/joygate.o88
 
 # SOCKTEST: the gate for the SOCKET verbs (SPEC.md 62.11). It fetches a page over the parallel cable
 # through NET.DRV's package door and reports what came back. Its far end is

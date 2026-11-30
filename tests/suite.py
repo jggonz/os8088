@@ -13711,7 +13711,7 @@ SOAK = [
         "stick after. tests/joygate/ is the package; --break pokes the "
         "driver's left/up sign and the row must go red",
         needs=("marty", "nasm"), serial=True,
-        wants=("build/joygate360.img", "build/os8088-360.img")),
+        wants=("build/joygate720.img", "build/os8088-720.img")),
     Row("joycal", "soak", py("tests/unit/t_joycal.py"), 0.5,
         "SPEC.md 137.3's calibration arithmetic: the driver's own joy_prep, "
         "joy_calpos and joy_dir assembled and run under unicorn on 1,190 "

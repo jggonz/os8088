@@ -35,7 +35,8 @@ LEG 1, a machine WITH a game port and a stick centred:
     physics (it IS timed), and every verb, door and cooking and all, stays
     under the 4.17 ms byte time of an 8250 at 2400 baud.
 
-LEG 2, a machine with NO game port (the standard 5150), which is
+LEG 2, a machine with NO game port (the CGA 5150 twin with 720KB drives,
+`os8088_5150_cga_gla_720`), which is
 "nothing plugged in" and the refusal control for leg 1:
  10. Nothing ticked: joy_find answers CF=1 BEFORE the attach.
  11. After OSAPI_DRV_USE the driver is up and says no stick (INFO's axes 0),
@@ -122,7 +123,7 @@ def main():
                     help="the red arm: poke the loaded driver so left/up no "
                     "longer negate; the row must FAIL")
     a = ap.parse_args()
-    need("build/joygate360.img", "build/os8088-360.img")
+    need("build/joygate720.img", "build/os8088-720.img")
     jtmo = joyasm.equ("drivers/joy/joypkg.inc", "JOY_TMO")
     JCAL = {k: joyasm.equ("drivers/joy/joypkg.inc", "JCAL_" + k)
             for k in ("MIN", "CEN", "MAX", "DZL", "DZH", "SZ")}
@@ -141,7 +142,7 @@ def main():
     byte_units = int(4170 / UNIT_US)
 
     def session(machine):
-        ui = os88ui.boot("build/os8088-360.img", apps="build/joygate360.img",
+        ui = os88ui.boot("build/os8088-720.img", apps="build/joygate720.img",
                          machine=machine, quick=True)
         return ui
 
@@ -329,7 +330,7 @@ def main():
             os88marty.write_png(a.shot, sw, sh, srows)
 
     # ====================== LEG 2: no game port at all =======================
-    with session(os88marty.machine("os8088_5150_cga")) as ui:
+    with session("os8088_5150_cga_gla_720") as ui:   # 720KB drives, no port
         m = ui.m
         ui.still(0)
         gate = Gate(ui, img)

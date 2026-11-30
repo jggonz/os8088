@@ -60835,6 +60835,19 @@ not carry them either**, because the installer copies the system disk it is on
 | `os8088-360.img` before | 696 of 706, 10 free |
 | the three off (11 + 7 + 4) | 674 of 706, **32 free** (measured) |
 
+**`JOYSTICK.DRV` (§137) is the seventh to come off**, by the owner's decision of
+2026-11-30, after `PCIETHER.DRV` (§125.6) and the wide Control Panel's two
+files (§135.2). The joystick branch met §138's `ZIP.DRV` on this disk, and the
+two together took it to 706 of 706 clusters: closing the Control Panel could
+not write `SYSTEM.CFG`. The owner chose the game port's 17 clusters to leave
+rather than the Zip drive's or a program's; the 720KB, 1.44MB and 1.2MB system
+disks keep it, and the MartyPC joystick machines boot the 720KB disk (§137.7).
+
+| | 512-byte clusters |
+|---|---|
+| `os8088-360.img`, joystick and Zip both on | 706 of 706, **0 free** |
+| `JOYSTICK.DRV` off | **689 of 706, 17 free** (measured) |
+
 #### 24.3.1.7 System Check and the DOS tools move to the utilities disk
 
 **`build/util360.img` is a fifth category disk (§24.6)**, by the owner's
@@ -260716,11 +260729,13 @@ because the claim is only paid while the joystick driver is ticked.
 **QEMU has no game port**; port 201h reads FFh there, which is exactly the
 "nothing plugged in" case of §137.2 - enough to look at the page on every
 adapter QEMU drives. **MartyPC has one** (`devices/game_port.rs`), and
-`tools/martypc/patches/18-game-port-debug.patch` makes it the instrument:
+`tools/martypc/patches/19-game-port-debug.patch` makes it the instrument:
 
 * **Machines.** `os8088_5150_cga_gla_joy` and `os8088_xt_vga_joy` are the CGA
-  5150 twin and the VGA XT with the `game_port` overlay and nothing else
-  changed. The standard machines keep NO game port: it is an option card,
+  5150 twin and the VGA XT with the `game_port` overlay and 720KB drives:
+  they boot `os8088-720.img`, because the 360KB system disk does not carry
+  `JOYSTICK.DRV` (§137.9). The 720KB disk carries the wide Control Panel too,
+  so the VGA XT shows the wide page. The standard machines keep NO game port: it is an option card,
   the BIOS equipment word (bit 12) and REDLINE's inspector report it, and no
   older row was written against one.
 * **The verb.** The debug server's `joy` (`Marty.joy(a=, b=, ohms_a=,
@@ -260768,10 +260783,20 @@ and keeps its keys working - a joystick ADDS a control, it never replaces one:
 | WireBall, Arkanoid | the paddle, ANALOG: the stick's X as a position |
 | 1942 | 8-way flight and fire |
 
-### 137.9 Cost, measured
+### 137.9 Cost, measured, and the disks it is on
 
-Measured per wave and written into the plan; the table here is filled when
-the last wave lands.
+The per-part figures are §137.12's (J1) and §31.9.4's (the live and wide page);
+`docs/plans/JOYSTICK-PLAN.md` carries every wave's. Integrated, with the page:
+`JOYSTICK.DRV` is 8,420 bytes on disk (lz4) and a 10,993-byte image, which is
+its heap claim while ticked - 22 half-KB (`DRVM_IMG_JOY`); nothing is claimed
+beyond it, and the resident cost is §137.12's.
+
+**It is on the 720KB, 1.44MB and 1.2MB system disks, and NOT on the 360KB one**
+(§24.3.1.6), by the owner's decision of 2026-11-30: with §138's `ZIP.DRV` on
+that disk as well, the two took it to 706 of 706 clusters and a 360KB machine
+could not write `SYSTEM.CFG`. A 360KB XT with a game port boots a 720KB copy, or
+copies `JOYSTICK.DRV` into its own `SYSTEM\`. kern_emu's disks never carried it
+(§137.1), and kern_small has no driver layer.
 
 ### 137.10 When channel 0 is not the scheduler's, and when nothing answers
 
@@ -260825,7 +260850,7 @@ Measured on J1's branch against its base:
 
 | | |
 |---|---|
-| `JOYSTICK.DRV` | 1,571-byte image, 1,408 bytes on disk (lz4); a 2 KB claim while ticked, nothing else claimed. The 360KB system disk 680 → 683 of 706 clusters |
+| `JOYSTICK.DRV` | 1,571-byte image, 1,408 bytes on disk (lz4); a 2 KB claim while ticked, nothing else claimed. The 360KB system disk 680 → 683 of 706 clusters at J1 (it left that disk at integration, §137.9) |
 | kern_big | **+67 resident** (`.text` +33, `.bss` +24, `.cold` +10), plus `.ovl` +28 (the sniff) and `.boot2` +9 (the title); the rung 262 → 195 left - **no rung crossed** |
 | kern_emu | **0** - no joystick there (§137.1, the owner's decision): its resident image is unchanged by J1: `.text` 39,756, `.bss` 4,972, `.cold` 37,456, `.boot2` 3,231, `.ovl` 2,050 - the base's to the byte, 16 left in the rung; `emu.img` carries no `JOYSTICK.DRV` |
 | kern_mega | `.text` +33, `.bss` +24, `.cold` +10 (above 1MB): image rung 210 → 153 left, `.cold` 54 → 44 - **no rung crossed**, resident footprint unchanged at 61,952 |

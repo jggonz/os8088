@@ -398,3 +398,23 @@ into the window's free icon buffer and letters it from there, since the font
 reads through DS and `cp_sbuf` holds only 27 characters. No resident byte
 and no ABI change. Joystick supplies `Calibrate and test the game port
 joystick.`; other driver pages keep the generic line.
+
+## 2026-11-30 - main's Zip drive, and what left the 360KB disk (lead)
+
+While the final soak ran, main gained ZIP.DRV (#412, SPEC 138). Its author had
+held class 11, SYSTEM.CFG bit 13 and the 'JS' key for this branch, so the two
+tables meet without renumbering: DRVC_JOY 11, DRVC_ZIP 12, the joystick row
+before the Zip row (which must stay last), the joystick's blob before the Zip
+pin. Two things did collide. Fourteen rows passed `DQ_MAXREC`, widened 13 -> 14
+without an ABI bump on the precedent of every widening before it (the Zip and
+VESA rows are kept by a suspend, the network rows never suspended). And both
+branches had a MartyPC patch numbered 18; ours became 19, and `make marty`
+proved the two apply in order.
+
+The soak then found the real cost: with both drivers, the 360KB system disk
+was 706 of 706 clusters and a 360KB machine could not save a setting. The
+owner chose the joystick's 17 clusters to come off that disk. That moved the
+instrument as well: the `_joy` machines now have 720KB drives and boot
+`os8088-720.img`, which also puts the WIDE page within a row's reach, and the
+"no game port" leg runs on a new twin with the same drives and no port.
+
