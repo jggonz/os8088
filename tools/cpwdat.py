@@ -3,8 +3,8 @@
 
     python3 tools/cpwdat.py [-o build/cpwide.dat] [--fmt lz4|lzb] [--check]
 
-Reads kernel/cpwart/cp-icons-16.png (256x32: thirty-two 16x16 cells, row-major,
-16 across and 2 down) and cp-icons-32.png (384x32: twelve 32x32 cells), drivers/catalog.toml, and writes
+Reads kernel/cpwart/cp-icons-16.png (176x48: thirty-three 16x16 cells, row-major,
+11 across and 3 down) and cp-icons-32.png (416x32: thirteen 32x32 cells), drivers/catalog.toml, and writes
 the file SPEC.md 135.6 / 135.7 describe. Deterministic: same inputs, same
 bytes. Every number it uses - offsets, sizes, counts, record layout, category
 and icon indices - is PARSED out of kernel/cpwfmt.inc, the file the wide

@@ -31,7 +31,8 @@ CWD_I32_PIX  equ 512           ; 32 rows x 16 bytes
 CWD_I32_STR  equ 16
 CWD_I32_SZ   equ 640           ; + 32 rows x 2 mask words (left word first)
 
-; 16x16 indices = cells of kernel/cpwart/cp-icons-16.png, row-major
+; 16x16 indices = cells of kernel/cpwart/cp-icons-16.png, row-major, 11 across
+; (the sheet is 176x48: 33 cells; kernel/cpwart/addwall.py re-laid it)
 CWI16_SCHED  equ 0
 CWI16_TIME   equ 1
 CWI16_KEYB   equ 2
@@ -64,7 +65,8 @@ CWI16_C_UNK  equ 28
 CWI16_OK     equ 29
 CWI16_ERR    equ 30
 CWI16_WARN   equ 31
-CWI16_N      equ 32
+CWI16_WALL   equ 32            ; the Wallpaper page (SPEC.md 136.7)
+CWI16_N      equ 33
 
 ; 32x32 indices = cells of kernel/cpwart/cp-icons-32.png
 CWI32_SCHED  equ 0
@@ -79,7 +81,8 @@ CWI32_DOCK   equ 8
 CWI32_HDD    equ 9
 CWI32_NET    equ 10
 CWI32_GEAR   equ 11
-CWI32_N      equ 12
+CWI32_WALL   equ 12            ; the Wallpaper page's header (SPEC.md 136.7)
+CWI32_N      equ 13
 
 ; ---- the driver catalog (SPEC.md 135.7) -------------------------------------
 CWD_CAT_SZ   equ 64            ; one fixed record per driver FILE
