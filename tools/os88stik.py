@@ -58,7 +58,7 @@ V2MAX = 63                      # ...which holds a cell below this, or 0xFF
 CFG_SIG = b"O88CFG\0\0"
 CFG_GEN_V = 3
 CFG_REC0 = 10
-CFG_FBUF = 164                  # SPEC.md 2.8.7: a file this size or less
+CFG_FBUF = 174                  # SPEC.md 2.8.7: a file this size or less
                                 # carries no trailer the boot will read.
                                 # kern_big's - the only kernel that reads a
                                 # trailer - and DERIVED there (driver.inc), so
@@ -71,7 +71,11 @@ CFG_FBUF = 164                  # SPEC.md 2.8.7: a file this size or less
                                 # later size passes, until #396's 'KL'
                                 # keyboard layout key: every Sticky App
                                 # fixture was then one byte too short to
-                                # carry a trailer, and five rows failed
+                                # carry a trailer, and five rows failed -
+                                # and 164 until #412's 'ZP' Zip port pin and
+                                # SPEC.md 136.4's 'WP' wallpaper key, five
+                                # bytes each (a CFR_HDR and one byte), which
+                                # did it again to nine rows
 CFG_MAXFILE = 4096              # ...and one this size or more is refused
 
 # --- SPEC.md 110.5 ------------------------------------------------------------
