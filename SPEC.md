@@ -262923,6 +262923,16 @@ could not write `SYSTEM.CFG`. A 360KB XT with a game port boots a 720KB copy, or
 copies `JOYSTICK.DRV` into its own `SYSTEM\`. kern_emu's disks never carried it
 (§137.1), and kern_small has no driver layer.
 
+**kern_mega's rung, after main's size pass 21 (#415).** That pass left kern_mega's
+image at 50,137 of the 50,176 rung, and the joystick's resident 55 bytes there
+(the row 16, `JOYSTICK.DRV` 13, the `'JS'` key 5 and bit 1, the 20-byte blob in
+`.bss`) would have taken it to 50,192 - one rung up, 61,440 -> 61,952 resident.
+The owner chose to win the bytes back rather than accept the step (2026-11-30):
+kernel size pass 22 (ten `KES`/`KSEGR` loads made `push ds`/`pop es` or
+`mov r, ds` where DS is provably the kernel's data, and `vid_ctx_act` keeping
+its caller's DS) takes 38 off kern_mega and 6 off kern_big and kern_emu, so
+kern_mega reads 50,154 (22 left) and 61,440 resident, main's figure.
+
 ### 137.10 When channel 0 is not the scheduler's, and when nothing answers
 
 **A raw count is a difference of two PIT latches, and channel 0 is not always

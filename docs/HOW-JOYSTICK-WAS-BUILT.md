@@ -418,3 +418,21 @@ instrument as well: the `_joy` machines now have 720KB drives and boot
 `os8088-720.img`, which also puts the WIDE page within a row's reach, and the
 "no game port" leg runs on a new twin with the same drives and no port.
 
+## 2026-11-30 - main's size pass 21, and the 16 bytes that bought back a rung (lead)
+
+Main moved again before the PR was merged: #415, Elendilon's size pass 21 and
+Input Check. It folded `CPWIDE.DAT` into the wide panel's module and stored each
+distinct 16x16 icon cell once, so the joystick's icon - a third row of the sheet
+- became slot 26 for cell 32, and the independent asset check learned that a
+sheet's spare cells must be the key colour. Main also took SPEC 44.13 for
+Arkanoid's raise cache; our analog paddle became 44.14.
+
+The real cost was a rung. The size pass had left kern_mega's image 39 bytes under
+its 512-byte step; the joystick's resident part there is 55. Asked, the owner
+chose to find the bytes rather than spend the step. A focused agent found 38 in
+shared kernel code: ten places that reloaded the kernel's data segment from
+`[cs:k_dsel]` (five bytes on kern_mega) where DS already held it, so a two-byte
+copy does, and a display-switch routine that saved and reloaded a DS its every
+caller had already proven. kern_mega went back to 61,440 bytes resident - main's
+figure to the byte, with the joystick in it.
+
