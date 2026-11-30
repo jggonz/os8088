@@ -1912,8 +1912,10 @@ in the tree.
   of those zeros, and `MOD_H_IMG`, the module map and the directory size are
   all image + bss. `mod_need` claims the FILE through the paragraph door, to
   the granule (§50.2.1; the `MOD_MAX_KB` bound is taken on the bytes, before
-  the round-up - 17KB since kern_mega's `CTRL.DRV` passed 16KB with
-  §26.8.6.1's `SX` writer, which moved the refusal and no claim), so the claim holds the bss with no figure of it in the
+  the round-up - 18KB since 2026-11-24, when §136.8's compact Wallpaper page
+  and §136.4's `CPG_WALL` gate took kern_mega's `CTRL.DRV` past 17KB
+  (§136.10.2); 17KB before that, since kern_mega's `CTRL.DRV` passed 16KB with
+  §26.8.6.1's `SX` writer - each move shifted the refusal and no claim), so the claim holds the bss with no figure of it in the
   kernel, and the read - or the ROM's copy (§2.10.5) - delivers it zeroed on
   every load. A packed module pays a handful of disk bytes for the zeros; a
   plain one (`kern_big`'s `CTRL.DRV`, §2.8.7) pays them in full. It replaced
@@ -74899,7 +74901,7 @@ An extended sample byte (80h and up) first HOLDs the keyboard module, which
 may load it; a refused HOLD drops the byte and shows the same `Keyboard not
 loaded` toast. Nothing latches the refusal, since on `kern_mega` CTRL.DRV
 was a few bytes short of the `MOD_MAX_KB` claim kernel.asm asserts when this
-was written (the bound is 17KB since §26.8.6.1), so each later extended byte
+was written (the bound was 17KB then, §26.8.6.1; 18KB since §136.10.2), so each later extended byte
 asks, and is answered, again.
 Only the previous and new selected glyphs are redrawn after activation.
 
@@ -259805,7 +259807,7 @@ module) and one data file; the XT open time is the QA pass's to measure.
 
 The page is 4,707 bytes of `CPWIDE.DRV` against the fan-out's 3,300
 allocation; the lead accepted it (the Drivers and Theme pages came in near
-1,600 each, and the module's cap, `MOD_MAX_KB` 17,408, holds with room). The heap while the
+1,600 each, and the module's cap, `MOD_MAX_KB` - 17,408 then, 18,432 since §136.10.2 - holds with room). The heap while the
 wide panel is open grows by the module's claim, 5,120 → 10,240 bytes.
 
 ### 135.13 Testing
@@ -260377,6 +260379,19 @@ to 2,795 paragraphs), so five more bytes of `.text` + `.bss`, or any
 paragraph anywhere else, crosses it - kernsize's "21 left" counts bytes and
 not the paragraph padding between the rungs' sections. Covering rows:
 `vmmouse`, `vblkemu`, `pxsmove`, `autostart`.
+
+#### 136.10.2 `MOD_MAX_KB` 17 -> 18 (the owner's choice, D7, 2026-11-24)
+
+kern_mega's `CTRL.DRV` was 17,080 bytes of the 17,408 bound with §136.4's
+`CPG_WALL` gate in it, which left §136.8's compact Wallpaper page about 260
+bytes against the ~450 it needs. The owner chose to raise the bound rather
+than cut the page: `MOD_MAX_KB` is 18 (`kernel/mod.inc`), so every on-demand
+module may be up to 18,432 bytes of image + bss while it is loaded. It is a
+BOUND and not a claim - `mod_need` still claims each image's own granules -
+so **no resident byte moves and no machine's heap shrinks**; what moves is
+how big a module the build lets through (kernel.asm's per-module `%error`s)
+and the run-time refusal in `mod_need`, both off the one equate. `mod_hi`'s
+one-descriptor copy (`MOD_MAX_KB` <= 63) is untouched.
 
 ### 136.11 Testing
 
