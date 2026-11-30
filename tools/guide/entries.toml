@@ -107,14 +107,8 @@ short = "Display, sound and settings"
 ["CPWIDE.DRV"]
 title = "Wide Control Panel"
 kind = "system"
-summary = "The Control Panel's large layout for VGA and VESA screens, loaded beside it when there is room: grouped pages with icons, a driver library with categories, a display mode changer with Test, and a theme gallery. Without it the Control Panel opens in its compact layout."
+summary = "The Control Panel's large layout for VGA and VESA screens, loaded beside it when there is room: grouped pages with icons, a driver library with categories and descriptions, a display mode changer with Test, and a theme gallery. Its icons and driver catalog are inside it. Without it the Control Panel opens in its compact layout."
 short = "Large Control Panel layout"
-
-["CPWIDE.DAT"]
-title = "Wide Control Panel data"
-kind = "system"
-summary = "The icons and the driver catalog the wide Control Panel shows: each driver's category, icon and description. Without it the Control Panel opens in its compact layout."
-short = "Icons and driver catalog"
 
 ["DESK.DRV"]
 title = "Desktop widgets"
@@ -529,10 +523,16 @@ kind = "program"
 summary = "Checks the disk the machine starts from for parts left over or broken by an upgrade, and cleans up what is safe to remove. Also checks, repairs and defragments any disk, with FSCHECK.DRV."
 short = "Installed system checker"
 
+["INPUTCHK.O88"]
+title = "Input Check"
+kind = "program"
+summary = "Shows what the system found of the keyboard and the mouse, checks the keyboard controller, and asks for key presses before and after. On the input debug disk; saves its report as text files to send to the project."
+short = "Keyboard and mouse report"
+
 ["SNDDIAG.O88"]
 title = "Sound Debug"
 kind = "program"
-summary = "Shows what the sound driver found on this machine - where each card answered, its version, its interrupt, its mixer - and plays a ten-second tone, a line a second, to show whether the card keeps playing. On the sound debug disk, for photographing and sending to the project."
+summary = "Shows what the sound driver found on this machine - where each card answered, its version, its interrupt, its mixer - plays a ten-second tone to show whether the card keeps playing, and drives the card and its DMA channel sixteen ways in a DMA lab. On the sound debug disk; saves its report as text files to send to the project."
 short = "Sound card report"
 
 ["TASKMGR.O88"]
@@ -823,10 +823,22 @@ kind = "document"
 summary = "Notes on what is on this disk and how to use it. On the system disk it is the whole os8088 manual. Double-click to read it in Note Pad."
 short = "Read this first"
 
+["INPDEBUG.TXT"]
+title = "Input debug notes"
+kind = "document"
+summary = "What the input debug disk is for, what Input Check does when it boots, and the report files to send when the keyboard or mouse does not work. Opens in Note Pad."
+short = "How to use the input debug disk"
+
+["INPUTCHK.LNK"]
+title = "Input Check startup link"
+kind = "data"
+summary = "The link in the input debug disk's startup folder that opens Input Check, running its automatic script, as soon as the machine has started."
+short = "Opens Input Check at startup"
+
 ["SNDDEBUG.TXT"]
 title = "Sound debug notes"
 kind = "document"
-summary = "What the sound debug disk is for, what its three pages show, and the photographs to send when sound does not work. Opens in Note Pad."
+summary = "What the sound debug disk is for, what its five pages show, and the report files to send when sound does not work. Opens in Note Pad."
 short = "How to use the sound debug disk"
 
 ["SNDDIAG.LNK"]
@@ -1179,10 +1191,10 @@ summary = "The Borat Teaches Typing program. Double-click BORATYPE.O88 to start 
 short = "Borat Teaches Typing"
 
 ["HELP.TXT"]
-title = "Borat Teaches Typing help"
+title = "Help"
 kind = "document"
-summary = "Borat Teaches Typing's help: lessons, practice, challenges, the keys, sound, display modes and saving. Double-click to read it in Note Pad."
-short = "Help for the typing tutor"
+summary = "A program's help, to read in Note Pad. On the Borat Teaches Typing disk it covers lessons, practice, challenges, the keys, sound, display modes and saving; on the Breadboard XT disk it is a first-steps guide to the board, the parts, running and measuring, the examples and the limits."
+short = "Help for the program beside it"
 
 ["CWORD.O88"]
 title = "Word, C edition"
@@ -1640,3 +1652,63 @@ title = "About these videos"
 kind = "document"
 summary = "What each demo video is, what it needs, and how to play it."
 short = "Guide to the demo videos"
+
+["BREADXT.O88"]
+title = "Breadboard XT"
+kind = "program"
+summary = "A breadboard on the screen: plug in resistors, LEDs, switches, capacitors, logic chips and a 555 timer, wire them up, then run the circuit and read its voltages, currents and logic levels with a probe and a two-channel oscilloscope. Opens .BBX projects."
+short = "Circuit breadboard simulator"
+
+["LEDTEST.BBX"]
+title = "LED test example"
+kind = "document"
+summary = "A Breadboard XT example: a 5 V supply lighting a red LED through a 330-ohm resistor, about 8.8 mA. Double-click to open it in Breadboard XT."
+short = "Example: an LED and its resistor"
+
+["DIVIDER.BBX"]
+title = "Voltage divider example"
+kind = "document"
+summary = "A Breadboard XT example: two 10k resistors halve 5 V to 2.5 V at the midpoint, with 250 uA flowing. Double-click to open it in Breadboard XT."
+short = "Example: a voltage divider"
+
+["POT.BBX"]
+title = "Potentiometer example"
+kind = "document"
+summary = "A Breadboard XT example: a 10k potentiometer set halfway, giving 2.5 V on its wiper. Select it and press T to move the wiper, and the reading follows. Double-click to open it in Breadboard XT."
+short = "Example: a potentiometer"
+
+["SWITCH.BBX"]
+title = "Switch example"
+kind = "document"
+summary = "A Breadboard XT example: a switch that lights an LED through its resistor. Select the switch and press Space to open and close it. Double-click to open it in Breadboard XT."
+short = "Example: a switch and an LED"
+
+["LOGIC.BBX"]
+title = "Logic gate example"
+kind = "document"
+summary = "A Breadboard XT example: a powered 74HC00 NAND chip with two HIGH inputs, so its output is LOW. Set an input LOW and the output goes HIGH. Double-click to open it in Breadboard XT."
+short = "Example: a NAND gate"
+
+["BROKEN.BBX"]
+title = "Broken circuit example"
+kind = "document"
+summary = "A Breadboard XT example with a mistake in it: an LED wired straight across 5 V. Run it to see the warning, then add a 330-ohm resistor in series and run it again. Double-click to open it in Breadboard XT."
+short = "Example: a mistake to fix"
+
+["RC.BBX"]
+title = "RC charging example"
+kind = "document"
+summary = "A Breadboard XT example: a 10uF capacitor charging through a 10k resistor, reaching about 3.15 V after 0.1 s. Watch it on the oscilloscope. Double-click to open it in Breadboard XT."
+short = "Example: a capacitor charging"
+
+["FLASHER.BBX"]
+title = "555 flasher example"
+kind = "document"
+summary = "A Breadboard XT example: a 555 timer flashing an LED about once a second, with the oscilloscope showing its output and its timing capacitor. Double-click to open it in Breadboard XT."
+short = "Example: a 555 LED flasher"
+
+["BYTEOPLY.O88"]
+title = "Byteopoly"
+kind = "program"
+summary = "A property-trading board game about collecting vintage computers, for 2 to 4 players on one PC or on two PCs joined by a null-modem cable. Buy, auction, trade and upgrade computers from the Commodore PET to the 486DX2, and outlast the others."
+short = "Vintage-computer trading game"

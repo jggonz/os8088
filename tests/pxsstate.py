@@ -632,9 +632,24 @@ def main():
             g.leave_fsx()
             check(g.byte("px_inbr") == 0, "Esc left the bracket")
             # --- (j2) T with no full-screen mode ------------------------------------
+            # NO MODE IS MADE WHERE IT IS DECIDED: px_go_fsx re-asks
+            # px_adapter at its top since the full-screen target follows the
+            # window (d8feda693, SPEC.md 97.14.1), so a poke of px_mode was
+            # re-derived from the kernel's caps before the test - a real
+            # bracket started and this read its pending timedemo
+            # (2026-11-28). The mask px_adapter hands fsxw_pick - `mov dx,
+            # imm16` after `mov bx, [px_win]` - is zeroed instead: no display
+            # offers any of the three modes, through the real path
             mode0 = g.byte("px_mode")
+            code = bytes(g.bytes_("px_adapter", 32))
+            at = code.find(b"\x8b\x1e")
+            assert at >= 0 and code[at + 4] == 0xBA, \
+                "px_adapter no longer opens with mov bx,[px_win] / mov dx,imm16"
+            mask_at = g.addr("px_adapter") + at + 5
+            mask0 = m.read(mask_at, 2)
             ticks(g, 12)
             m.pause()
+            m.write(mask_at, b"\0\0")
             g.poke_byte("px_mode", 0)
             m.run()
             m.type_text("t")
@@ -644,6 +659,7 @@ def main():
                   "(j2) T with no mode: no bracket, and no timedemo request left for the "
                   "next F (px_demoreq %d)" % g.byte("px_demoreq"))
             m.pause()
+            m.write(mask_at, mask0)
             g.poke_byte("px_mode", mode0)
             m.run()
             f.save(1, saved)

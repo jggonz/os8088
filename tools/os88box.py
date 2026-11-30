@@ -792,6 +792,27 @@ def launch(vm, name=None, a=None, b=None, c=None, d=None, mem=None, sets=(),
         if time.time() - t0 > 30:
             raise SystemExit("os88box: no automation socket after 30s; see %s/86box.log" % run)
         time.sleep(0.02)
+    # ...AND LISTENING, which is not the same moment: the file appears at
+    # bind(), before 86Box's listen(), and a connect between the two is
+    # REFUSED - box-dtwrite's priming boot died on it in 0.4 s in the
+    # whole-tier soak (2026-11-28), 86Box having logged "listening" just
+    # after. So the connect is retried inside the same 30 s, while it lives
+    while True:
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            s.connect(sock)
+            break
+        except ConnectionRefusedError:
+            if p.poll() is not None:
+                raise SystemExit("os88box: 86Box exited at once (%d); see "
+                                 "%s/stderr.log and 86box.log"
+                                 % (p.returncode, run))
+            if time.time() - t0 > 30:
+                raise SystemExit("os88box: the automation socket refused "
+                                 "connections for 30s; see %s/86box.log" % run)
+            time.sleep(0.02)
+        finally:
+            s.close()
     box = Box(name)
     box.cmd("status")
     return box

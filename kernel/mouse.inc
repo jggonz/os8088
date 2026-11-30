@@ -212,15 +212,30 @@ MOU_P2KOFF  equ 0x10            ; the command byte's bit 4: THE KEYBOARD
                                 ; the 8042's command byte and the other the
                                 ; slave 8259's mask, so they are named apart
 
-MOU_P2TMO   equ 2               ; ticks one handshake step may take (~110ms).
+MOU_P2TMO   equ 5               ; ticks one handshake step may take (~275ms).
                                 ; TICKS AND NOT A SPIN COUNT: a count sized on
                                 ; a 286 is some fifty times too short on a 486
                                 ; and one sized on a 486 is minutes on a 286,
-                                ; while [ticks] is the same quantity on both
-MOU_P2BAT   equ 5               ; ...and the reset's self-test, which the part
+                                ; while [ticks] is the same quantity on both.
+                                ; It was 2 (55-110 ms, by where in a tick the
+                                ; wait began) until an STPC board's controller
+                                ; answered an unanswered D4 FF with its own FE
+                                ; just PAST it (SPEC.md 9.9.1.1): the reply
+                                ; was then nobody's, and the keyboard with it.
+                                ; It bounds a wait and is spent only when a
+                                ; step FAILS - a mouse that answers is not
+                                ; slowed by a tick
+MOU_P2BAT   equ 2               ; ...and the reset's self-test, which the part
                                 ; is allowed half a second for, is that short
                                 ; wait RETRIED this many times rather than a
-                                ; second timeout to size
+                                ; second timeout to size: 2 x 5 ticks, the
+                                ; ~550 ms 5 x 2 gave before
+MOU_P2QUIET equ 3               ; ticks the output buffer must stay EMPTY
+                                ; before a failed probe hands the keyboard
+                                ; back (mou_p2drain, SPEC.md 9.9.1.1)...
+MOU_P2DMAX  equ 18              ; ...and the most that drain may take, ~1 s:
+                                ; a controller that never goes quiet must not
+                                ; hold the boot
 
 ; The arrow (SPEC.md 7.1) is 8 pixels wide and 12 rows tall. The tables used
 ; to be 16 rows of 16 bits because that is the classic cell, and for years
@@ -1270,13 +1285,16 @@ mou_lockon:
     jb .port
 %ifdef KERN_BIG
     cmp byte [mou_port], MOU_P2ROW  ; ...and the same question asked of the
-    je .keep                        ; OTHER SOCKET: a serial port winning makes
-    call mou_p2_off                 ; the PS/2 mouse the loser, and a loser is
-.keep:                              ; silenced (SPEC.md 9.9.4). Row 4 is no
+    je mou_newround.ret             ; OTHER SOCKET: a serial port winning makes
+    jmp mou_p2_off                  ; the PS/2 mouse the loser, and a loser is
+                                    ; silenced (SPEC.md 9.9.4). Row 4 is no
                                     ; port, so when IT won the loop above has
-                                    ; just retired both UARTs on its behalf
-%endif
+                                    ; just retired both UARTs on its behalf.
+                                    ; A TAIL jump, and the keep's `ret` is
+                                    ; mou_newround's just above (pass 21, -1)
+%else
     ret
+%endif
 
 ; -----------------------------------------------------------------------------
 ; mou_hotplug - keep offering a hot-plugged mouse its reset (SPEC.md 9.4)
@@ -1435,13 +1453,12 @@ mouse_unhook:
     mov ax, 0x0100              ; IER = 0: no more UART interrupts
     call mou_pall
 
-%ifdef KERN_MEGA
-    MEGA_SEG0 es                  ; segment 0 is the NULL selector (and no
-%else                           ; zero: AX is written before it is read)
-    xor ax, ax
-    mov es, ax
-%endif
     xor bx, bx
+%ifdef KERN_MEGA
+    MEGA_SEG0 es                  ; segment 0 is the NULL selector
+%else
+    mov es, bx                  ; ES = 0 out of BX's zero: AX is written before
+%endif                          ; it is read (kernel size pass 21: -2)
 .port:
     cmp word [bx+mou_bases], 0
     je .next
@@ -1593,6 +1610,9 @@ osapi_mouse:
     jae .done                       ; a UART and index no serial table
     xor bh, bh                      ; BX = the PORT's row, for mou_pout
     xor di, di                      ; DI = the LINE's row: IRQ4 is row 0's
+%ifndef KERN_MEGA
+    mov es, di                      ; ES = 0, the IVT, while DI is still 0
+%endif                              ; (kernel size pass 21: -2)
     cmp byte [mou_line], MOU_L4     ; int 0Ch and mou_isr, IRQ3 row 2's -
     je .row                         ; whichever base the card answered at
     inc di                          ; (two `inc`s, not `mov di, 2`: a byte
@@ -1604,11 +1624,8 @@ osapi_mouse:
                                     ; a bank and SI's push and pop went (kernel
                                     ; size pass 20, -2 and ~10 clocks a pass)
 %ifdef KERN_MEGA
-    MEGA_SEG0 es                  ; segment 0 is the NULL selector (and no
-%else                           ; zero: AX is popped or reloaded below)
-    xor ax, ax
-    mov es, ax
-%endif
+    MEGA_SEG0 es                  ; segment 0 is the NULL selector (AX is
+%endif                          ; popped or reloaded below: no zero kept)
     mov cx, cs
     cmp [es:di+2], cx               ; still ours? ONE compare, which is what
     je .done                        ; every pass but a theft pays
@@ -1653,10 +1670,17 @@ osapi_mouse:
 ; mickeys since the last call, each taken and zeroed by one xchg; AL =
 ; mouse_btn. Flags and every other register kept (popf restores the caller's).
 ; NO cli: a report landing between the two xchgs has its dy answered by the
-; next call instead of this one - delayed a frame, never lost - and the 22
-; bytes stay EVEN, which every hot routine assembled after this one needs
+; next call instead of this one - delayed a frame, never lost.
+;
+; THROUGH CS, not a DS bank, on the real-mode kernels (kernel size pass 21):
+; CS is KERNEL_SEG in .text, so three `cs:` prefixes replace `push ds` /
+; KDS / `pop ds` - 21 bytes for 22, and ~35 clocks a call faster on an 8088
+; (three 2-clock prefixes against two pushes, two pops). kern_mega's CS is a
+; read-only code selector in protected mode, so it keeps the bank. The odd
+; byte pairs with the PARITY nop after mou_p2_off, which goes
 ; (tests/unit/t_hotpar.py)
 osapi_mouse_rel:
+%ifdef KERN_MEGA
     push ds
     KDS
     pushf
@@ -1667,6 +1691,15 @@ osapi_mouse_rel:
     mov al, [mouse_btn]
     popf
     pop ds
+%else
+    pushf
+    xor cx, cx
+    xchg cx, [cs:mou_rx]
+    xor dx, dx
+    xchg dx, [cs:mou_ry]
+    mov al, [cs:mouse_btn]
+    popf
+%endif
     retf
 %else
 ; kern_small: OSAPI_MOUSE_REL AND OSAPI_KEY_MAP REFUSE (SPEC.md 9.14, 9.7.3) -
@@ -1836,8 +1869,8 @@ B3SECT                          ; ...SPLIT WITH mou_uart's BLOCK ABOVE: the
                                 ; mou_p2_init, so the two blocks land in ONE
                                 ; section on every build
 %endif
-                                ; ...and the overlay's last three: mou_p2dev,
-                                ; mou_p2flush and mou_p2_init, all of which only
+                                ; ...and the overlay's last four: mou_p2dev,
+                                ; mou_p2flush, mou_p2drain and mou_p2_init, all of which only
                                 ; mouse_init's probe reaches
 ; -----------------------------------------------------------------------------
 ; mou_p2dev - send AL to the AUXILIARY DEVICE and collect its acknowledgement
@@ -1877,6 +1910,48 @@ mou_p2flush:
     in  al, MOU_P2DAT
     loop .f
 .out:
+    pop cx
+    pop ax
+    ret
+
+; -----------------------------------------------------------------------------
+; mou_p2drain - empty the 8042's output buffer UNTIL IT STAYS EMPTY
+; ins:  none
+; outs: none (all registers preserved)
+;
+; mou_p2flush empties what is there NOW. That is not enough after a step that
+; timed out: the controller may still answer it, and on the STPC board of
+; SPEC.md 9.9.1.1 it did - its own FE to an unanswered D4 FF arrived just past
+; MOU_P2TMO, as an AUX byte. With IRQ12 masked (as .fail leaves it) nobody
+; ever reads that byte, the 8042's one output buffer stays full, and the
+; KEYBOARD can deliver nothing for the session: no key, no LED ACK. So the
+; failure path waits for MOU_P2QUIET ticks with nothing arriving, taking
+; whatever does arrive, at most MOU_P2DMAX ticks in all. Runs with the
+; keyboard interface still disabled, so nothing it takes is a keystroke.
+; -----------------------------------------------------------------------------
+mou_p2drain:
+    push ax
+    push cx
+    push dx
+    mov dx, [ticks]             ; DX = when the drain began
+    mov cx, dx                  ; CX = when it was last busy
+.w:
+    in  al, MOU_P2CMD
+    test al, 0x01
+    jz .idle
+    in  al, MOU_P2DAT           ; a late byte: taken, and the quiet restarts
+    mov cx, [ticks]
+.idle:
+    mov ax, [ticks]
+    sub ax, dx                  ; wrap-safe, as mou_p2wr
+    cmp ax, MOU_P2DMAX
+    jae .out                    ; the cap: never hold the boot
+    mov ax, [ticks]
+    sub ax, cx
+    cmp ax, MOU_P2QUIET
+    jb .w
+.out:
+    pop dx
     pop cx
     pop ax
     ret
@@ -2154,6 +2229,11 @@ mou_p2_init:
                                 ; can supply (SPEC.md 9.9.6)
     mov al, 0xA7                ; the auxiliary port off again...
     call mou_ov_p2cw
+    call mou_p2drain            ; ...THE LATE ANSWER TAKEN, before anything
+                                ; hands the keyboard back (SPEC.md 9.9.1.1):
+                                ; a reply that lands after its step's wait is
+                                ; an aux byte nobody reads with IRQ12 masked,
+                                ; and the keyboard waits behind it for ever
     mov al, [mou_p2cmdr]        ; ...and its command byte EXACTLY as the BIOS
     call mou_ov_p2wcmd          ; had it, bit 4 aside - which is what this
                                 ; line SAID it did and did not (SPEC.md 9.9.7).
@@ -2276,8 +2356,11 @@ mou_p2_off:
     ret
 
 
+%if %isdef(KERN_MEGA) || %isdef(KERN_SMALL)
     nop                         ; PARITY, never executed: follows mou_p2_off's
-                                ; return, before the IRQ12/keyboard ISR run
+                                ; return, before the IRQ12/keyboard ISR run.
+%endif                          ; (kern_big and kern_emu: osapi_mouse_rel's
+                                ; CS form is the odd byte instead - pass 21)
 
 ; -----------------------------------------------------------------------------
 ; mou_p2_isr - IRQ12, int 74h (SPEC.md 9.9.3)
@@ -2714,13 +2797,14 @@ KBM_PC1_R   equ 0x79            ; but none of the three may reach the BIOS
     ; still reaches this same expansion.
     cmp word [pc1_row+DRVR_SEG], 0
     je %%not_pc1
-    cmp al, KBM_PC1_L
-    je .pc1eat
-    cmp al, KBM_PC1_M
-    je .pc1eat
-    cmp al, KBM_PC1_R
-    je .pc1eat
-%%not_pc1:
+%if KBM_PC1_M - KBM_PC1_L != 1 || KBM_PC1_R - KBM_PC1_M != 1
+  %error "the PC1 button scans are one range test: KBM_PC1_L, _M, _R must be consecutive"
+%endif
+    mov ah, al                  ; ONE unsigned range test for the three
+    sub ah, KBM_PC1_L           ; codes (kernel size pass 21: -2, and fewer
+    cmp ah, KBM_PC1_R - KBM_PC1_L ; clocks on the PC1 than three compares).
+    jbe .pc1eat                 ; AH is free: this is the `mem` form's
+%%not_pc1:                      ; expansion, whose AH nothing below reads
 %endif
     cmp byte [mou_ptr], 0
     jne %1                      ; a real mouse has spoken: never intercept
@@ -2735,6 +2819,45 @@ KBM_PC1_R   equ 0x79            ; but none of the three may reach the BIOS
                                 ; (10h), the hatch
     mov byte [kbm_p5], 1        ; ...otherwise it is a press, spent in task
                                 ; context by kbm_p5spend
+%endmacro
+
+; KBM_EAT - THE TAIL OF A BYTE THE BIOS NEVER SEES, and .selfchain's: the
+; module (or the PC1 filter) consumed the scan. On int 15h (9.7.2) the ROM is
+; told in the frame's CF; on int 09h the 8255's byte is acknowledged and IRQ1
+; ended here. The EOI and the three-instruction exit ARE .selfchain's, so the
+; refused self-chain lands inside this tail rather than carrying a copy
+; (kernel size pass 21, -7): every path into it is the jump it always was.
+; Expanded ONCE per kernel, where that kernel's fall-through wants it: before
+; .chain on the OS88_DRIVERS kernels, after the whole chain on kern_small.
+%macro KBM_EAT 0
+.kleat:
+%ifdef KBD_I15
+    cmp byte [kbm_ivec], 0x54   ; AT AH=4Fh: refuse in the saved FLAGS frame
+    jne .klxt
+    push bp
+    mov bp, sp
+    and word [ss:bp+10], 0xfffe ; BP, DS, AX, IP, CS, FLAGS
+    pop bp
+    pop ds
+    pop ax
+    iret
+.klxt:
+%endif
+    ; On the PC1 XT, port 60h is the 8255 latch and reading it does not
+    ; acknowledge the byte. Pulse bit 7 of port 61h as the ROM handler does,
+    ; preserving the speaker/timer bits, then send IRQ1's EOI ourselves.
+    in  al, 0x61
+    mov ah, al
+    or  al, 0x80
+    out 0x61, al
+    mov al, ah
+    out 0x61, al
+.selfchain:
+    mov al, 0x20                ; the EOI is the BIOS's job and there is no
+    out 0x20, al                ; BIOS below us: without it IRQ1 stays in
+    pop ds                      ; service and takes the mouse's IRQ3/IRQ4 down
+    pop ax                      ; with it
+    iret
 %endmacro
 
 kbm_isr:
@@ -2816,47 +2939,6 @@ kbm_isr:
 %else
     KBM_SCAN .chain
 %endif
-%ifndef OS88_DRIVERS
-    jmp .chain                 ; small keeps its original keypad-5 chain
-%endif
-%ifdef OS88_DRIVERS
-.pc1eat:
-%ifdef KBD_DIAG
-    ; Mark diagnostic rows that actually reached this filter. KBG_X bit 5
-    ; distinguishes a matched byte from one merely observed at port 60h.
-    push bx
-    mov bx, [kbg_cur]
-    or byte [bx+KR_X], 0x20
-    pop bx
-%endif
-%endif
-.kleat:
-%ifdef KBD_I15
-    cmp byte [kbm_ivec], 0x54   ; AT AH=4Fh: refuse in the saved FLAGS frame
-    jne .klxt
-    push bp
-    mov bp, sp
-    and word [ss:bp+10], 0xfffe ; BP, DS, AX, IP, CS, FLAGS
-    pop bp
-    pop ds
-    pop ax
-    iret
-.klxt:
-%endif
-    ; On the PC1 XT, port 60h is the 8255 latch and reading it does not
-    ; acknowledge the byte. Pulse bit 7 of port 61h as the ROM handler does,
-    ; preserving the speaker/timer bits, then send IRQ1's EOI ourselves.
-    in  al, 0x61
-    mov ah, al
-    or  al, 0x80
-    out 0x61, al
-    mov al, ah
-    out 0x61, al
-    mov al, 0x20
-    out 0x20, al
-    pop ds
-    pop ax
-    iret
 .chain:
     ; A CHAIN TO OURSELVES IS A DEAD MACHINE, so it is refused rather than
     ; taken (SPEC.md 9.6.5). mouse_unhook puts int 09h back now and that is
@@ -2944,12 +3026,26 @@ kbm_isr:
     jmp far [cs:kbm_old9]       ; CS, not DS: DS is the interrupted code's again
 %endif
 %endif
-.selfchain:
-    mov al, 0x20                ; the EOI is the BIOS's job and there is no
-    out 0x20, al                ; BIOS below us: without it IRQ1 stays in
-    pop ds                      ; service and takes the mouse's IRQ3/IRQ4 down
-    pop ax                      ; with it
-    iret
+    ; THE EAT TAIL IS AFTER THE CHAIN ON EVERY KERNEL, so nothing FALLS into
+    ; it: KBM_SCAN's keypad-5 arm ends by falling through, and what it falls
+    ; into must be .chain - the BIOS gets keypad 5 as it gets every key it
+    ; does not own (SPEC.md 9.6.4, 9.15). From #371 to kernel size pass 21
+    ; the PC1 filter's .pc1eat sat between KBM_SCAN and .chain on the
+    ; OS88_DRIVERS kernels, and the keypad-5 press fell into it: acknowledged
+    ; and EOI'd on an XT, refused in int 15h's frame on an AT, and never
+    ; stored. kern_small had this layout all along. Every way in is a jump.
+%ifdef OS88_DRIVERS
+.pc1eat:
+%ifdef KBD_DIAG
+    ; Mark diagnostic rows that actually reached this filter. KBG_X bit 5
+    ; distinguishes a matched byte from one merely observed at port 60h.
+    push bx
+    mov bx, [kbg_cur]
+    or byte [bx+KR_X], 0x20
+    pop bx
+%endif
+%endif
+    KBM_EAT
 
 %ifdef KBD_I15
 ; -----------------------------------------------------------------------------
@@ -3161,8 +3257,9 @@ kbd_down:
     mov bx, KBD_MAPSZ
 .z:
     dec bx
-    mov byte [kbd_dnmap+bx], 0  ; a store leaves the flags alone, so the jnz
-    jnz .z                      ; below is still testing the dec
+    mov [kbd_dnmap+bx], bh      ; a store leaves the flags alone, so the jnz
+    jnz .z                      ; below is still testing the dec. BH is 0 (BX
+                                ; is 15..0): a byte under the immediate (pass 21)
     mov byte [kbd_armed], 1     ; ...and only NOW may the ISR write here
     jmp short .go
 
@@ -3340,7 +3437,8 @@ kbd_ovflow:
 ; -----------------------------------------------------------------------------
 kbd_ovspend:
     push ax
-    xor al, al
+.banked:                        ; kbm_poll0's tail, its own AX bank already
+    xor al, al                  ; on the stack: one pop/push pair the fewer
     xchg al, [kbd_ovb]          ; read-and-clear in one, kbm_p5spend's idiom
     or al, al                   ; and for its reason
     jz .out
@@ -3412,12 +3510,12 @@ kbm_poll0:                      ; and kbm_pollm's own bank is the same push
                                 ; BIOS that delivers keypad 5 the call above
                                 ; has already claimed it and cleared the flag
                                 ; (SPEC.md 9.6.4), and this finds nothing
-    dec byte [kbm_in]           ; ...and out of it
-    pop ax                      ; ...and a modal loop is exactly where the
-    jmp kbd_ovspend             ; buffer overruns unheard otherwise: ui_task's
-                                ; ladder is not running (SPEC.md 9.8). A TAIL
-                                ; JUMP: kbd_ovspend keeps every register and
-                                ; ends in the ret this needs (size pass 10)
+    dec byte [kbm_in]           ; ...and out of it - and a modal loop is
+    jmp kbd_ovspend.banked      ; exactly where the buffer overruns unheard
+                                ; otherwise: ui_task's ladder is not running
+                                ; (SPEC.md 9.8). A TAIL JUMP (size pass 10)
+                                ; past kbd_ovspend's `push ax`, whose `pop ax`
+                                ; is this bank's (kernel size pass 21, -1)
 
 
 ; mou_evfill - stamp an event record at DS:SI and queue it
@@ -3997,9 +4095,10 @@ kbd_ovn     db 0                ; SPEC.md 9.8: beeps this overrun burst has
                                 ; .text with a real initialiser for
                                 ; kbd_armed's reason - the ISR reads it on
                                 ; the machine's first keystroke
-
-    nop                         ; PARITY, never executed: the preceding key
-                                ; state bytes are data, not a fall-through path
+                                ; (The PARITY nop that sat here went with
+                                ; kbm_isr's shared EOI tail, kernel size pass
+                                ; 21: -7 there and -9 on kern_small, so the
+                                ; hot ISRs below are back at their parity.)
 
 ; -----------------------------------------------------------------------------
 
@@ -4172,7 +4271,10 @@ mou_byte:
     mov [mou_dstamp], cx        ; still arriving: push the window's close out
     ret                         ; to MOU_DRAINQ past THIS byte, and drop it
 .drainover:
-    mov byte [mou_drain], 0     ; window over: this byte is live
+    dec byte [mou_drain]        ; window over: this byte is live. The flag is
+                                ; 1 here - .drain read it non-zero and every
+                                ; writer stores 1 - so DEC is the clear, a
+                                ; byte under the immediate store (pass 21)
 .live:
     mov ah, [bx+mou_phase]      ; the phase ONCE, into the free half of AX: the
                                 ; five compares below are register ones (4
@@ -4717,10 +4819,9 @@ mou_apply:
 .out:
     ret
 
-%ifndef NO_MOUPRIV
-    nop                         ; PARITY PAD, never executed: mou_eoi used to
-%endif                          ; stand here (kernel size pass 14 moved it
-                                ; under mou_isr_body, which now falls into it)
+                                ; (The PARITY pad that stood here for mou_eoi's
+                                ; move went with mou_byte's odd -1, kernel
+                                ; size pass 21.)
 
 %ifdef GFXAUDIT
 ; cur_logput - one log entry: the tag, the refcount, and where the pixels are

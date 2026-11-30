@@ -491,13 +491,17 @@ wm_pkgcall:
                                 ; unaffected
 %endif
     push ax                     ; ...and it is this window's claim now. AX is
-    mov al, [es:si+W_FLAGS+1]   ; the callback's, so it is banked around three
+    mov al, [si+W_FLAGS+1]      ; the callback's, so it is banked around three
     and al, WF_1BPP >> 8        ; instructions rather than spent - and the
     mov [gfx_mono1], al         ; LOW BYTE alone is written, which is what
     pop ax                      ; keeps the word above safe to push and pop
-    cmp word [es:si+W_SEG], 0   ; (the cmp sets the flags the branch reads, so
+    cmp word [si+W_SEG], 0      ; (the cmp sets the flags the branch reads, so
     je .near                    ; the `and` above cannot reach it)
-    mov ds, [es:si+W_SEG]       ; DS = the package's own segment...
+    mov ds, [si+W_SEG]          ; DS = the package's own segment... (these
+                                ; three read the record through DS, which is
+                                ; still the KERNEL's until this load - the
+                                ; `mov [gfx_mono1], al` between says so - and
+                                ; carry no `es:` byte: kernel size pass 21, -3)
 %ifdef KERN_MEGA
     call COLD_SEG:mega_pcin_x   ; ...and the bracket below, plus kern_mega's
 %elifdef OS88_COMPACT           ; CATCH for a fault in it (KERN-MEGA-PLAN 14.42)
@@ -609,6 +613,34 @@ wm_init:
 section .text
 
 ; -----------------------------------------------------------------------------
+; wm_box - THE BOX A FRAME MUST FIT IN, for the display window BX's ORIGIN is on
+; in:       BX = the window
+; out:      AX/CX = x0 and xe, SI/DI = y0 and ye (the dock row on the
+;           primary), DX = the display's own bottom (the hard floor)
+; clobbers: AX, CX, DX, SI, DI, flags
+;
+; wm_fit's five loads, said once because wm_resize_nb asks the same question
+; (SPEC.md 39.17.2.1): a zoom on a secondary display commits through it, and
+; it used to read the PRIMARY's dock row, height and menu bar - which pulled a
+; window zoomed on a Below layout's display 1 up onto display 0.
+; -----------------------------------------------------------------------------
+wm_box:
+%ifdef DOCK_OPT
+    mov ax, [vid_band_x0]       ; x0 - off a left-hand strip (SPEC.md 30.5)
+    mov cx, [vid_band_xe]       ; xe - ...and a right-hand one
+%else
+    xor ax, ax                  ; x0
+    mov cx, [vid_pw]            ; xe
+%endif
+    mov si, MBAR_H              ; y0
+    mov di, [vid_dock_y0]       ; ye
+    mov dx, [vid_ph]            ; ...and the hard floor under it
+%ifdef KERN_BIG
+    EXTCALL EXT_FITBOX          ; ...unless the window is on another display
+%endif
+    ret
+
+; -----------------------------------------------------------------------------
 ; wm_fit - clamp a just-created window's frame onto the live screen
 ;
 ; Every window template in the tree - built-in, dialog and package alike -
@@ -637,19 +669,7 @@ section .text
 ; that will not fit the desktop band at all (SPEC.md 11.93).
 wm_fit:
     call kent_di                ; AX..DI: BX is the record, kept anyway
-%ifdef DOCK_OPT
-    mov ax, [vid_band_x0]       ; x0 - off a left-hand strip (SPEC.md 30.5)
-    mov cx, [vid_band_xe]       ; xe - ...and a right-hand one
-%else
-    xor ax, ax                  ; x0
-    mov cx, [vid_pw]            ; xe
-%endif
-    mov si, MBAR_H              ; y0
-    mov di, [vid_dock_y0]       ; ye
-    mov dx, [vid_ph]            ; ...and the hard floor under it
-%ifdef KERN_BIG
-    EXTCALL EXT_FITBOX          ; ...unless the window is on another display
-%endif
+    call wm_box                 ; the five, for the display its origin is on
     sub cx, ax                  ; w = min(w, xe - x0) - and CX STAYS the band's
     cmp [bx+W_W], cx            ; WIDTH from here on: nothing below reads xe,
     jle .wok                    ; and wm_min_floor wants the width anyway
@@ -1025,68 +1045,42 @@ wm_dmg_bands:
     mov [wm_db_r+4], cx
     mov [wm_db_r+6], dx
 wm_dmg_rebands:                         ; ...the SAME damage again: nothing
-                                        ; below reads AX..DX before .disp
-                                        ; reloads them, and wm_db_r is written
+                                        ; below reads AX..DX before they are
+                                        ; reloaded, and wm_db_r is written
                                         ; by nothing else, so a second build
                                         ; from it needs no registers at all
                                         ; (wm_dmg_gray's two re-seeds)
-    mov si, wm_db_b                     ; the bounding box, EMPTY. AX is dead
-    call wm_rect_empty                  ; here - it was stored above and is
-                                        ; reloaded inside .disp
-    xor si, si                          ; SI = the display being asked...
-    mov [wm_clip_n], si                 ; ...and the list, disarmed with it
-.disp:
-%ifdef KERN_BIG
-    mov al, [vid_ndisp]
-    cbw                                 ; (at most VID_NDISP_MAX, 2: a byte and
-    cmp si, ax                          ; a clock under `xor ah, ah` - kernel
-                                        ; size pass 20)
-    jae .done
-    mov ax, si
-    call vid_ctx_rect                   ; AX/BX/CX/DX = its inclusive virtual
-                                        ; rect - vidsel.inc's, and inside the
-                                        ; same %ifdef KERN_BIG as this arm
-%else
-    or si, si
-    jnz .done
-    xor ax, ax                          ; one display, and it IS the screen
+    ; ONE DISPLAY, so ONE PASS: this arm is DOCK_OPT's %else, and DOCK_OPT is
+    ; KERN_BIG (kernel.asm), so it was kern_big's display walk with the walk
+    ; taken out - a loop that ran once, its index tested on the way in and
+    ; again for "display 0", and banked round both calls. Written straight
+    ; (kernel size pass 21, -19); the rect, the band and the seed are as before.
+    mov si, wm_db_b                     ; the bounding box, EMPTY (wm_rect_empty
+    call wm_rect_empty                  ; spends AX)
+    xor ax, ax                          ; the display IS the screen...
+    mov [wm_clip_n], ax                 ; ...and the list, disarmed with it
     xor bx, bx
     mov cx, [vid_wm1]
     mov dx, [vid_hm1]
-%endif
-    push si                             ; ...intersected with the damage
-    mov si, wm_db_r
+    mov si, wm_db_r                     ; ...intersected with the damage
     call gfx_rect_isect
-    pop si
-    or si, si                           ; ...and the CHROME is display 0's
-    jnz .band                           ; alone (SPEC.md 39.16.2)
-    cmp bx, MBAR_H
-    jge .top
+    cmp bx, MBAR_H                      ; ...and the CHROME, display 0's
+    jge .top                            ; (SPEC.md 39.16.2)
     mov bx, MBAR_H
 .top:
-    push ax
-    mov ax, [vid_dock_y0]               ; stopping above the strip, which
-    dec ax                              ; dock_force_r restores: damage that
-    cmp dx, ax                          ; reaches it already forces the span,
+    mov si, [vid_dock_y0]               ; stopping above the strip, which
+    dec si                              ; dock_force_x restores: damage that
+    cmp dx, si                          ; reaches it already forces the span,
     jle .bot                            ; so dithering those rows is drawn only
-    mov dx, ax                          ; to be painted over (SPEC.md 30.3.2)
-.bot:
-    pop ax
-.band:
-    cmp ax, cx                          ; nothing of this display is desktop
-    jg .next                            ; here - and an empty seed must not
+    mov dx, si                          ; to be painted over (SPEC.md 30.3.2).
+.bot:                                   ; (SI is this routine's to clobber)
+    cmp ax, cx                          ; nothing of the screen is desktop
+    jg .done                            ; here - and an empty seed must not
     cmp bx, dx                          ; grow the bounding box either
-    jg .next
-    call wm_clip_add                    ; WM_CLIP_MAX is 16 and this appends at
-                                        ; most VID_NDISP_MAX, so the full case
-                                        ; is unreachable rather than handled
-    push si
-    mov si, wm_db_b
+    jg .done
+    call wm_clip_add                    ; the first seed: the list cannot be
+    mov si, wm_db_b                     ; full
     call wm_runion
-    pop si
-.next:
-    inc si
-    jmp .disp                   ; NEAR: the body outgrew a short jump
 .done:
     cmp word [wm_clip_n], 0
     je .none
@@ -1179,11 +1173,16 @@ NR_SIZE equ 8
 ; that reads it (ui_drag's "did it move", wm_create's CF), and a bank is
 ; bookkeeping that no caller should have to make room for.
 ; -----------------------------------------------------------------------------
+wm_rz_bank:                     ; the resize bank (its header is wm_resize's
+    push di                     ; neighbour, below): wm_rz_ox..oh = the
+    mov di, wm_rz_ox            ; record's X..H, every register and the flags
+    jmp short wm_nat_bank.go    ; preserved - wm_nat_bank's own tail
 wm_nat_bank:
     push di
     lea di, [bx+W_NATR]
-    call wm_bank4               ; flags and all preserved (wm_bank4's header)
-    pop di
+.go:                            ; (wm_rz_bank's tail too: DI banked, DI = the
+    call wm_bank4               ; destination) flags and all preserved
+    pop di                      ; (wm_bank4's header)
     ret
 
 ; -----------------------------------------------------------------------------
@@ -1917,6 +1916,35 @@ wm_display:
     ret
 
 ; -----------------------------------------------------------------------------
+; osapi_wm_dorigin - OSAPI_WM_DORIGIN: WHERE is the display this window is on?
+;                 (public; API 0x0244, a JCELL - SPEC.md 39.16.4.3)
+; in:  BX = the window
+; out: AX = that display's x origin, DX = its y origin, in the VIRTUAL
+;      coordinates W_X/W_Y and every drawing slot take; every other register
+;      preserved. FAR, and DS is the caller's on entry.
+;
+; OSAPI_WM_DISPLAY's companion: the same display (wm_disp_now), its ORIGIN
+; where that cell answers its size. A package comparing a desktop position -
+; its own W_X/W_Y - with a display's extent needs both, and that cell has no
+; register left to carry two more words (39.16.4.3 is the decision). One
+; display: (0, 0), the answer every kernel had before 39.16.
+; -----------------------------------------------------------------------------
+osapi_wm_dorigin:
+    xor ax, ax
+    cwd
+%ifdef KERN_BIG
+    push ds
+    KDS
+    cmp byte [vid_ndisp], 1     ; GATED, as wm_display is: EXT_DISPLAY with
+    jbe .one                    ; CF = 1 is its ORIGIN form
+    stc
+    EXTCALL EXT_DISPLAY
+.one:
+    pop ds
+%endif
+    retf
+
+; -----------------------------------------------------------------------------
 ; wm_prefer - "this is how big I want to be on each adapter" (public; API
 ;             0x0478, SPEC.md 11.100.1)
 ; in:  BX = window ptr, SI = the offset of a PREF_SIZE table in the window's own
@@ -1944,9 +1972,12 @@ wm_prefer:
 ; -----------------------------------------------------------------------------
 wm_minsize:
     mov [bx+W_MINW], cx
-    mov [bx+W_MINH], dx
-    jmp wm_apply_wh             ; SPEC.md 11.100.9: a floor is a size and says
-                                ; nothing about where the window is
+    mov [bx+W_MINH], dx         ; ...and FALLS INTO wm_apply_wh, the routine
+                                ; below (SPEC.md 11.100.9: a floor is a size
+                                ; and says nothing about where the window is).
+                                ; It was a `jmp` to it, assembled as EB 00 - a
+                                ; jump to the next byte (kernel size pass 21,
+                                ; -2): keep the two adjacent
 
 ; (wm_apply_size is written out in WM_REFIT, its one caller - kernel size
 ; pass 14)
@@ -1974,12 +2005,16 @@ wm_apply_wh:
     pushf
     push ax
 %ifdef KERN_BIG
-    EXTCALL EXT_APPLY           ; **AND wm_fit IS SINGLE-DISPLAY** (SPEC.md
-    jc .one                     ; 11.100.9.1): it confines a frame to the box
+    stc                         ; CF = 1 IN: the straddle test AND the fit
+    EXTCALL EXT_STRADS          ; **AND wm_fit IS SINGLE-DISPLAY** (SPEC.md
+    jnc wm_apply_out            ; 11.100.9.1): it confines a frame to the box
                                 ; the ORIGIN is in, so run on a straddling
-    jmp short wm_apply_out      ; window it cuts the width to the columns the
+                                ; window it cuts the width to the columns the
 %endif                          ; near card has left. wm_strad_fit IS this
-.one:                           ; same sequence with the right clamp on the end
+                                ; same sequence with the right clamp on the end
+                                ; (`jnc` where `jc .one` / `jmp short` stood:
+                                ; kernel size pass 21, -2, and the one-display
+                                ; answer, CF = 1, now falls through)
     call wm_nat_take_wh         ; the SIZE it asked for and not the position
                                 ; ...and from here the three are one routine
     call wm_pref_now            ; its own answer for the adapter it is on
@@ -2174,14 +2209,16 @@ wm_ask_close:
 ; -----------------------------------------------------------------------------
 wm_close_req:
     push ax
-    push cx
-    call wm_ptr2idx             ; AL = its slot, AH = 0
-    xchg ax, cx
-    mov ax, 1                   ; ONE BIT A SLOT, so any number of closes can
-    shl ax, cl                  ; wait (SPEC.md 75.2.1): a pointer here kept
-    or [wm_clreq], ax           ; the last of a burst and lost the rest. One
-    pop cx                      ; `or` into memory, which no interrupt splits
-    pop ax
+    push si
+    mov si, bx
+    call wm_dmg_bit             ; AX = its slot's bit (BX and CX kept): the
+                                ; damage masks' bit and this word's are one
+                                ; arithmetic, written once (kernel size pass
+                                ; 21, -4; a request to close is not a hot path)
+    or [wm_clreq], ax           ; ONE BIT A SLOT, so any number of closes can
+    pop si                      ; wait (SPEC.md 75.2.1): a pointer here kept
+    pop ax                      ; the last of a burst and lost the rest. One
+                                ; `or` into memory, which no interrupt splits
     inc byte [ui_post]          ; ...and SAY SO once (SPEC.md 13.13). `inc`
                                 ; and not `mov byte ..., 1`, a byte less: the
                                 ; flag is only ever tested for nonzero, and a
@@ -2416,9 +2453,7 @@ wm_resize:
 wm_resize_nb:                   ; ...and the entry for a caller that has
                                 ; banked it already, because it is about to
                                 ; move the ORIGIN too (wm_zoom's .go)
-    push ax
-    push cx
-    push dx
+    call kent_di                ; AX..DI: wm_box below spends SI and DI too
     cmp cx, WMIN_W
     jae .wok
     mov cx, WMIN_W
@@ -2432,27 +2467,34 @@ wm_resize_nb:                   ; ...and the entry for a caller that has
     jae .hok
     mov dx, WMIN_H
 .hok:
-    mov ax, [vid_dock_y0]       ; ...nor taller than the desktop band
+    mov [bx+W_W], cx            ; (wm_box reads the ORIGIN, never the size)
+    push dx                     ; (the height)
+    call wm_box                 ; SI = the top of the band, DI = the dock row,
+                                ; DX = the display's bottom - OF THE DISPLAY
+                                ; ITS ORIGIN IS ON, and not the primary's
+                                ; (SPEC.md 39.17.2.1: a zoom on display 1
+                                ; commits through here). The x bound stays
+                                ; the union's [vid_w], below
 %ifndef NOKEEPH
     test byte [bx+W_FLAGS], WF_KEEPH
     jz .band                    ; ...or, for a FIXED layout, than the display:
-    mov ax, [vid_ph]            ; it hangs over the dock rather than be cut,
+    mov di, dx                  ; it hangs over the dock rather than be cut,
 .band:                          ; wm_fit's own rule (SPEC.md 11.93.1)
 %endif
-    push ax                     ; ...the same bottom the y clamp below reads
-    sub ax, MBAR_H
-    cmp dx, ax
+    sub dx, si                  ; DX = the floor's height cap, below
+    mov ax, di                  ; ...nor taller than the desktop band
+    sub ax, si
+    pop cx                      ; (the height, in CX until it is stored)
+    cmp cx, ax
     jbe .hok2
-    mov dx, ax
+    mov cx, ax
 .hok2:
-    mov [bx+W_W], cx
-    mov [bx+W_H], dx
+    mov [bx+W_H], cx
                                 ; ...AND THE FLOOR LAST, SO IT WINS (SPEC.md
                                 ; 11.100.2). Below both ceilings, or the band
     mov cx, [vid_w]             ; clamp above would cut a declared minimum
-    mov dx, [vid_ph]            ; straight back off again. (CX/DX are not
-    sub dx, MBAR_H              ; banked round it: both are reloaded from the
-    call wm_min_floor           ; record on the next two lines)
+    call wm_min_floor           ; straight back off again. (CX/DX are reloaded
+                                ; from the record on the next two lines)
     mov ax, cx                  ; x + w <= screen width: CX is still [vid_w],
                                 ; wm_min_floor keeping it (kernel size pass
                                 ; 18, -1 against a reload)
@@ -2468,11 +2510,11 @@ wm_resize_nb:                   ; ...and the entry for a caller that has
 .xs:
     call wm_snap_win            ; the width changed, so the right-edge clamp
                                 ; may have moved x (SPEC.md 11.94)
-    pop ax                      ; y + h <= the row the dock owns (the
-    sub ax, dx                  ; display's bottom, for WF_KEEPH), pushed above
-    cmp ax, MBAR_H
+    mov ax, di                  ; y + h <= the row the dock owns (the
+    sub ax, dx                  ; display's bottom, for WF_KEEPH), from wm_box
+    cmp ax, si
     jge .yc2
-    mov ax, MBAR_H
+    mov ax, si
 .yc2:
     cmp [bx+W_Y], ax
     jle .paint
@@ -2511,7 +2553,7 @@ wm_resize_nb:                   ; ...and the entry for a caller that has
     call wm_rz_paint            ; ...and only what the move disturbed (11.95.1)
     xor ax, ax
     mov [wm_dmg_rzwin], ax      ; a one-shot, exactly as ui_grow's is
-    jmp wm_dock_snap.out        ; the same pops, in the same order
+    jmp kret_di                 ; kent_di's six
 
 ; -----------------------------------------------------------------------------
 ; wm_rz_swap - exchange BX's rect with the one wm_rz_bank put aside
@@ -2639,12 +2681,8 @@ wm_rz_precover:
 ; still an enormous improvement on the whole screen. The union is computed one
 ; pixel wide at the far edges, which is exactly the drop shadow.
 ; -----------------------------------------------------------------------------
-wm_rz_bank:
-    push di
-    mov di, wm_rz_ox
-    call wm_bank4
-    pop di
-    ret
+; (wm_rz_bank's body is beside wm_nat_bank, whose tail - wm_bank4, the pop
+; and the ret - it shares by a short jump: kernel size pass 21, -3)
 
 ; -----------------------------------------------------------------------------
 ; wm_bank4 - copy the record's X..H (BX -> window) to DS:DI
@@ -2823,6 +2861,10 @@ wm_zoom:
     mov dx, [vid_dock_y0]       ; one pixel short of the dock - wm_fit's
     sub dx, MBAR_H + 1          ; clamp, for wm_fit's reason
 %ifdef KERN_BIG
+    stc                         ; CF = 1: a ZOOM, so EXTD.DRV also latches the
+                                ; target display for OSAPI_WM_DISPLAY and tells
+                                ; the window if its kind changes, BEFORE the
+                                ; ask below (SPEC.md 39.17.2.1)
     EXTCALL EXT_SPAN            ; ...ALL FOUR of the DISPLAY this window is on
                                 ; (SPEC.md 39.17.2), or a zoom would move it
                                 ; to the other monitor - which the x half
@@ -2941,6 +2983,11 @@ wm_zoom:
                                 ; is not covered by wm_resize_nb's bank the way
                                 ; .go below is (SPEC.md 39.11.2.1)
     call wm_usr_mark            ; ...and a zoom is a USER sizing it (11.100.5)
+%ifdef KERN_BIG
+    call .zoff                  ; the latch spent BEFORE the paint: the user
+                                ; state may straddle again, and the window is
+                                ; told its kind before it is drawn (39.17.2.1)
+%endif
     call wm_rz_paint            ; the band it is vacating is most of the
     jmp short .out              ; screen - but only that band, not the whole
                                 ; of it, and not the chrome (SPEC.md 11.95.1)
@@ -2964,7 +3011,19 @@ wm_zoom:
     call wm_resize_nb           ; ...and this is the half it can (the bank is
                                 ; ours, above)
 .out:
+%ifdef KERN_BIG
+    call .zoff                  ; every way out spends the zoom's latch
+%endif
     jmp kret_di
+%ifdef KERN_BIG
+.zoff:                          ; EXT_SPAN with BX = 0 and CF = 1: spend the
+    push bx                     ; latch, and if the window's kind has changed
+    xor bx, bx                  ; since the arm, bank it and tell the window
+    stc                         ; (SPEC.md 39.17.2.1). mod_gone: nothing armed
+    EXTCALL EXT_SPAN
+    pop bx
+    ret
+%endif
 
 ; -----------------------------------------------------------------------------
 ; wm_zoom_slot - SI -> this window's entry in the zoom bank
@@ -3012,12 +3071,17 @@ wm_destroy:
                                 ; wm_ptr2idx next (kernel size pass 17)
     mov [bx+W_FLAGS], ax        ; free the record slot
     mov [bx+W_WKQ], al          ; wm_wake_redo walks DEAD slots too
+    call wm_dmg_bit             ; AX = the slot's bit (SI is the record still:
+    not ax                      ; wm_fs_drop keeps it) - and a deferred close
+    and [wm_clreq], ax          ; naming this slot (SPEC.md 75.2) goes with
+                                ; it, or the slot's next tenant is closed in
+                                ; its place. One `and` into memory, which no
+                                ; interrupt splits (wm_close_req's own bit,
+                                ; where a `rol` of 0FFFEh stood: kernel size
+                                ; pass 21, -2 for a second wm_ptr2idx on a
+                                ; window's destruction)
     call wm_ptr2idx             ; AL = window index, AH = 0
-    xchg ax, cx                 ; ...and a deferred close naming this slot
-    mov dx, 0xFFFE              ; (SPEC.md 75.2) goes with it, or the slot's
-    rol dx, cl                  ; next tenant is closed in its place. One
-    and [wm_clreq], dx          ; `and` into memory, which no interrupt splits
-    mov si, cx                  ; orphan the slot's owner entry so a future
+    xchg ax, si                 ; orphan the slot's owner entry so a future
     mov byte [wm_owner+si], 0xFF; wm_create reuse starts unowned (SPEC.md 11)
                                 ; The per-slot handlers below are zeroed by
                                 ; wm_create's run now, when the slot is TAKEN;
@@ -3287,8 +3351,11 @@ wm_show_b:
     or word [bx+W_FLAGS], 2     ; can be banked (SPEC.md 11.96.16). A window
 %ifdef WM_ANIM                  ; ALREADY on the glass is skipped: what it
     call wm_an_open             ; covers is covered by IT, so a bank there
-%endif                          ; would store this window's own pixels as
-    jmp short .raise            ; somebody else's content
+    jmp short .raise            ; would store this window's own pixels as
+%endif                          ; somebody else's content. (WM_ANIM's alone:
+                                ; without it .onglass below is empty and IS
+                                ; .raise, so the jump was EB 00 - kernel size
+                                ; pass 21, -2 on kern_small)
                                 ;
                                 ; SPEC.md 11.99: the zoom, BEFORE the window is
                                 ; drawn - it is an outline over what is on the
@@ -3555,8 +3622,9 @@ wm_dock_clear:
     push cx
     push si
     mov si, wm_zord
-    mov cl, [wm_zn]
-    xor ch, ch
+    mov al, [wm_zn]             ; CX = the count, AX banked and spent by the
+    cbw                         ; walk (wm_top's form - kernel size pass 21,
+    xchg ax, cx                 ; -1: `.clear` sets CF itself)
     jcxz .clear
 .scan:
     call wm_znext
@@ -3657,7 +3725,12 @@ wm_fs_drop:
     pop di
     pop si
     and word [bx+W_FLAGS], 0xFFF7
-    and word [wm_fs], 0
+    and word [wm_fs], 0         ; (AND clears CF: EXT_STRADS's plain form)
+%ifdef KERN_BIG
+    EXTCALL EXT_STRADS          ; ...UNLESS IT STRADDLES (SPEC.md 39.17.1.1):
+    jnc .out                    ; wm_fit is single-display and would clamp a
+%endif                          ; legal straddle onto its origin's display.
+                                ; CF = 1 - one display, mod_gone - fits
     call wm_fit                 ; the saved rect was fitted to the screen this
                                 ; window went fullscreen ON, and the adapter
                                 ; can have changed under it since - wm_refit
@@ -3940,6 +4013,14 @@ wm_snap_ax:
     mov cx, ax
     inc cx
     and cx, 0xFFF8              ; content left, rounded DOWN to a multiple of 8
+%ifdef KERN_BIG
+    cmp byte [vid_ndisp], 1     ; DISPLAY 1's LEFT EDGE IS x = 0 AGAIN (SPEC.md
+    jbe .dec                    ; 11.94): VX is a multiple of 8, so VX..VX+6
+    cmp cx, [vid_ctx + VID_CTX_SZ + VID_CTX_VX] ; rounds to VX-1, one column
+    jne .dec                    ; onto the display beside it - a 1px straddle
+    add cx, 8                   ; (K4/K5). Right to VX+7 instead, re-tested
+.dec:                           ; below like the 0..6 arm; a window spanning
+%endif                          ; display 1 is refused it and stays flush at VX
     dec cx                      ; ...and back to a frame x
     jns .fits
     add cx, 8                   ; x was 0..6: the next one up is the only one
@@ -4063,6 +4144,7 @@ wm_snap_w:
                                 ; column: wm_snap_far, written at its one call
                                 ; and answering in CX (kernel size pass 16, -6)
 %ifdef KERN_BIG
+    clc                         ; CF = 0 IN: the straddle test alone
     EXTCALL EXT_STRADS          ; CF = 0 is "it straddles"...
     mov cx, [vid_w]             ; ...and then it is the whole desktop (39.2.1)
     jnc .far
@@ -4132,10 +4214,10 @@ wm_fullscreen:
     or al, al
     jz .ok                      ; put down with nothing fullscreen: no-op
     mov [wm_fs], bx
-    push di
-    mov di, wm_fs_save
-    call wm_bank4
-    pop di
+    push bp                     ; (banked HERE for the raise below, so the
+    push di                     ; save's DI needs no pair of its own: nothing
+    mov di, wm_fs_save          ; between reads DI, and wm_top_dbp writes it
+    call wm_bank4               ; first - kernel size pass 21, -2)
     call wm_fs_setrect          ; the display this window is primarily ON
                                 ; (SPEC.md 39.17.1), which is the primary on a
                                 ; machine with one
@@ -4153,8 +4235,6 @@ wm_fullscreen:
                                 ; to wm_paint_all; nothing else in the tree
                                 ; changes a window's geometry and then raises
                                 ; it, which is why wm_front never had to know.
-    push bp
-    push di
     call wm_top_dbp             ; BP = the outgoing front (may be us)
     mov al, 1                   ; a new frame has no pixels on screen
     call wm_raise
@@ -4414,9 +4494,10 @@ wm_top:
     push ax
     push cx
     push si
-    mov ch, 0
-    mov cl, [wm_zn]
-    mov si, wm_zord
+    mov al, [wm_zn]             ; CX = the count: [wm_zn] <= MAX_WIN, so `cbw`
+    cbw                         ; zero-extends it, and AX is banked and spent
+    xchg ax, cx                 ; below (kernel size pass 21: -1, and the short
+    mov si, wm_zord             ; A0 load is faster than `mov cl, [mem]`)
     add si, cx
     jcxz .none
 .next:
@@ -4510,19 +4591,23 @@ wm_hit:
     add ax, WM_BOX_X0 + WM_BOX_W
     sub ax, cx
     cmp ax, WM_BOX_W
-    ja .minbox
-    mov al, 2
-    jmp .out
-.minbox:                        ; minimize box: W_X+W_W-19 .. W_X+W_W-9 (the
+    jbe .close
+                                ; minimize box: W_X+W_W-19 .. W_X+W_W-9 (the
     add ax, [bx+W_W]            ; close box mirrored, SPEC.md 11) - and AX is
     sub ax, (WM_BOX_X0 + WM_BOX_W) + (WM_BOX_X0 + 1)    ; still the close
     cmp ax, WM_BOX_W            ; box's W_X+18-x, so W_W less 27 moves it there
     ja .title                   ; (kernel size pass 15, -5)
     mov al, 3
-    jmp .out
-.title:
-    mov al, 1
-    jmp .out
+    db 0xA9                     ; test ax, imm16: swallows `mov al, 2`...
+.close:
+    mov al, 2
+    db 0xA9                     ; ...and this one `mov al, 1`, so the three
+.title:                         ; answers share ONE `jmp .out` (kernel size
+    mov al, 1                   ; pass 21, -2). No caller reads a flag, and
+    jmp .out                    ; .out writes none
+%if (.title - .close) != 3
+  %error "wm_hit: each `test ax, imm16` must swallow exactly the two-byte `mov al` after it"
+%endif
 %endif
 .content:
     test bp, bp                 ; grow box: frontmost + WF_SIZABLE only
@@ -5130,13 +5215,20 @@ wm_paint_dmg:
                                 ; test now, so a strip on a SIDE is asked in x
                                 ; (SPEC.md 30.5)
 %else
-    mov ax, [wm_dmg_y2]         ; reached the strip? then the dither above
-    cmp ax, [vid_dock_y0]       ; just ran over it, and whatever WAS covering
-    jl .dock                    ; it has moved - the one case that owes the
-    mov ax, [wm_dmg_x1]         ; strip a restore rather than a tile. Only the
-    mov cx, [wm_dmg_x2]         ; DAMAGED span of it, though: this used to
-    call dock_force_x           ; force all 640px and rebuild every tile for a
-                                ; window that closed in one corner (SPEC 30.3)
+    cmp dx, [vid_dock_y0]       ; reached the strip? then the dither above
+    jl .dock                    ; just ran over it, and whatever WAS covering
+                                ; it has moved - the one case that owes the
+                                ; strip a restore rather than a tile. Only the
+    call dock_force_x           ; DAMAGED span of it, though: this used to
+                                ; force all 640px and rebuild every tile for a
+                                ; window that closed in one corner (SPEC 30.3).
+                                ; THE RECT IS STILL IN AX..DX, as on kern_big
+                                ; (above): AX = x1 off the reload at .fill, and
+                                ; desk_dmg_zones_x, wm_dmg_gray and
+                                ; desk_paint_mask_x keep BX..DX - so DX is
+                                ; [wm_dmg_y2] and AX/CX are the span
+                                ; dock_force_x takes, where this reloaded all
+                                ; three (kernel size pass 21, -10)
 %endif
 .dock:
     call dock_paint             ; CF = 1 if it actually put pixels on the strip
@@ -5339,9 +5431,10 @@ wm_dmg_wins:
     call wm_idx2ptr             ; (SPEC.md 11.91.4). IN THIS LOOP rather than
     test byte [bx+W_FLAGS], 2   ; in a pass of its own, so it lands at this
     jz .dnext                   ; window's own place in the z-order
-    push si
-    mov di, bx
-    call wm_chrome_clip         ; confined exactly as wm_draw_win confines its
+    mov di, bx                  ; (SI, the walk's index, is not banked: the
+                                ; four calls here keep it - kernel size pass
+                                ; 21, -2.) Confined exactly as wm_draw_win
+    call wm_chrome_clip         ; confines its
     jc .dshx                    ; own chrome (SPEC.md 11.97) - a window above
     call thm_ink                ; may be sitting on this shadow, and an
     call wm_draw_shadow         ; unmarked one will not redraw over us.
@@ -5352,7 +5445,6 @@ wm_dmg_wins:
                                 ; it exists to put back two lines, where a
                                 ; region pass of its own would cost more than
                                 ; it saves. It already had the answer.
-    pop si
     jmp short .dnext
 .dfull:
     call wm_idx2ptr
@@ -6156,8 +6248,9 @@ wm_occl_w:                      ; what is occupied - the shadow's two corners
     push bx
     push cx
     push si
-    mov ch, 0
-    mov cl, [wm_zn]
+    mov al, [wm_zn]             ; CX = the count, AX banked and spent by the
+    cbw                         ; walk's wm_znext (wm_top's form - kernel size
+    xchg ax, cx                 ; pass 21, -1)
     mov si, wm_zord
 wm_occl_go:                     ; SI -> the first entry, CX = how many
     jcxz .done
@@ -6199,9 +6292,8 @@ wm_ttl_rect:
     add cx, [di+W_W]
     dec cx
     mov bx, [di+W_Y]
-    mov dx, bx
-    add dx, TITLE_H-1
-    ret
+    lea dx, [bx+TITLE_H-1]      ; (`lea` for `mov` + `add`, and no caller reads
+    ret                         ; a flag here: kernel size pass 21, -2)
 
 ; wm_seed_frame - BX = window: seed the list with its FRAME, drop shadow
 ; included - x .. x+w and y .. y+h, one short each way on a fullscreen
@@ -6322,8 +6414,11 @@ wm_zone_r:
     call wm_clip_seed
     call wm_dmg_occl            ; ...minus every frame (and an open dock)
     jc wm_clip_clear            ; overflowed: disarmed, CF still 1
-    cmp word [wm_clip_n], 0     ; ZF = 1: wholly covered
-    jmp short wm_clip_clear     ; ...and only ever a question
+    cmp word [wm_clip_n], 0     ; ZF = 1: wholly covered - and only ever a
+                                ; question, so it FALLS INTO wm_clip_clear
+                                ; below (this arm is the last thing before it;
+                                ; the `jmp short` that stood here was EB 00 -
+                                ; kernel size pass 21, -2)
 %else
 ; wm_clip_subl - subtract window BX's frame moved (1,1) - its frame and its
 ; DROP-SHADOW L, leaving the two corners no window draws - for wm_occl_l
@@ -7053,10 +7148,11 @@ wm_ptr2idx:
 ; wm_ptr2idx applies and the open-coded copies did not (SPEC.md 11.96.11.4).
 ; -----------------------------------------------------------------------------
 wm_zabove:
-    call wm_ptr2idx             ; AL = our index; CX and SI are preserved, so
-    mov ch, 0                   ; the two loads below are the whole setup
-    mov cl, [wm_zn]
-    mov si, wm_zord
+    mov al, [wm_zn]             ; CX = the count, taken FIRST: wm_ptr2idx
+    cbw                         ; preserves CX and SI, so this and the load
+    xchg ax, cx                 ; below are the whole setup ([wm_zn] <=
+    call wm_ptr2idx             ; MAX_WIN, so `cbw` zero-extends; kernel size
+    mov si, wm_zord             ; pass 21, -1). AL = our index
     jcxz .no
 .l:
     cmp [si], al
@@ -7085,7 +7181,9 @@ wm_znext:
     lodsb
     call wm_idx2ptr
     test byte [bx+W_FLAGS], 2
-    ret
+.ret:                           ; (kern_small's wm_draw_title leaves by this
+    ret                         ; `ret`: the nearest one its early-out reaches
+                                ; short - kernel size pass 21, -3)
 
 ; -----------------------------------------------------------------------------
 ; wm_idx2ptr - window index to record pointer (module internal)
@@ -7443,7 +7541,15 @@ wm_draw_title:                  ; Windows, and this body otherwise
     pop ax
 %endif
     WM_CHROMELESS di
-    jnz .none                   ; a fullscreen window HAS no title bar
+%ifdef KERN_SMALL
+ %ifndef SNAPAUDIT
+  %define WM_DT_NONE wm_znext.ret ; kern_small: `.none` is a bare `ret` 160
+ %endif                         ; bytes on, out of short reach, so it leaves
+%endif                          ; by wm_znext's, ~80 back (kernel size pass
+%ifndef WM_DT_NONE              ; 21, -3). SNAPAUDIT's `.none` restores
+  %define WM_DT_NONE .none      ; snap_cur, and kern_big's is the relit tail
+%endif
+    jnz WM_DT_NONE              ; a fullscreen window HAS no title bar
                                 ; (SPEC.md 11.2), and drawing one anyway put
                                 ; a full-width white strip with a centred
                                 ; caption across the top of its content. It
@@ -7489,11 +7595,10 @@ wm_draw_title:                  ; Windows, and this body otherwise
 %endif                          ; recolour. Only Color sets it, so only
                                 ; kern_big can ever take the branch
     lea dx, [bx+2]              ; 6 stripes, rows y+3,5,7,9,11,13
-    mov ax, [di+W_X]            ; inset 3px from each side - once, outside the
-    mov bx, ax                  ; loop: gfx_hline preserves every register
-    add ax, 3
-    add bx, [di+W_W]
-    sub bx, 4
+    mov bx, [di+W_X]            ; inset 3px from each side - once, outside the
+    lea ax, [bx+3]              ; loop: gfx_hline preserves every register
+    add bx, [di+W_W]            ; (`lea` off BX for `mov` + `add`: kernel size
+    sub bx, 4                   ; pass 21, -2)
     mov cx, 6
 .stripe:
     call gfx_hline
@@ -7879,9 +7984,8 @@ wmt_barrect:
 ; -----------------------------------------------------------------------------
 wm_chrome_rect_x:
     mov bx, [si+W_Y]
-    mov dx, bx
-    add bx, 5                   ; rows W_Y+5 .. W_Y+13 for both boxes
-    add dx, 13
+    lea dx, [bx+13]             ; rows W_Y+5 .. W_Y+13 for both boxes (`lea`
+    add bx, 5                   ; for `mov` + `add`: kernel size pass 21, -2)
     cmp ah, 3
     mov ax, [si+W_X]            ; (writes no flags: the cmp above still stands)
     jne .close
@@ -8040,16 +8144,18 @@ wm_title_set:
                                 ; reads an empty list as "disarmed, draw
                                 ; freely", which is why the covered case had
                                 ; to be answered above it and not here
-    call wm_clip_test
-    jc .dmg
-    call wm_clip_clear          ; nothing is over it: the clip has no work to
-    call wm_top_bpd             ; do, and wm_draw_title stays inside the strip.
-                                ; BP = the frontmost visible window (or 0):
-                                ; the pinstripes and the two boxes are its
-    call wm_draw_title          ; alone (SPEC.md 11.90)
+    call wm_clip_test           ; CF = 1: not one fragment...
+.dmg:                           ; ...or (the `jc` above) the list overflowed.
+    call wm_clip_clear          ; Disarmed on EVERY path, by ONE call: the
+    jc .paint                   ; body writes no flag (its header), so CF is
+                                ; still the answer (kernel size pass 21, -3)
+                                ; - and with nothing over the strip the clip
+                                ; has no work to do, and wm_draw_title stays
+    call wm_top_bpd             ; inside it. BP = the frontmost visible window
+                                ; (or 0): the pinstripes and the two boxes are
+    call wm_draw_title          ; its alone (SPEC.md 11.90)
     jmp short .out
-.dmg:
-    call wm_clip_clear
+.paint:
     call wm_ttl_rect
     call wm_paint_dmg
 .out:
@@ -8126,7 +8232,8 @@ wm_band:
                                 ; rather than a rule for a reader to keep
 .idx:
     lea si, [bx+W_SUEXT]        ; SI = this window's four extents
-    xor ah, ah                  ; AX = the edge, so SI names its byte
+    cbw                         ; AX = the edge, so SI names its byte (AL <= 3,
+                                ; the `ja` above: kernel size pass 21, -1)
     add si, ax
     cmp cl, [si]
     je .ok                      ; unchanged: do NOT drop a live cache for it
@@ -8441,9 +8548,11 @@ WSU_HDRW equ WSU_PW / 2         ; ...stopping short of the depth word
 ; --- WHICH DISPLAY A LANDING DECIDED ON (SPEC.md 39.16.4.2): wm_lf_win and
 ; wm_lf_disp are EXTD.DRV's own bytes since kernel size pass 13 (extmod.inc,
 ; beside wm_disp_now) - every reader and writer was in that image already.
-wm_lf_pad:  db 0                ; ...less ONE byte, kept for PARITY: three would
-                                ; put ui_task and everything after it at an odd
-                                ; shift against the base (PERFORMANCE.md Part 7)
+; (wm_lf_pad, the one byte kept here for PARITY when they left, went in kernel
+; size pass 21: that pass's own savings in this file came out ODD on kern_big
+; alone - wm_dock_clear's zero-extend is its kern_small arm's - so the pad is
+; their pair, and ui_task keeps its measured parity on both kernels.
+; PERFORMANCE.md Part 7)
 %endif
 
 wm_dw_part: db 0                ; the draw in hand is PARTIAL (SPEC.md 11.96.9).
@@ -9016,10 +9125,13 @@ wm_su_rect:
     call wm_bar_span
     mov bx, [di+W_Y]
     add bx, TITLE_H
-    mov dx, [di+W_Y]
-    add dx, [di+W_H]
-    sub dx, 2
+    mov dx, bx                  ; y2 = W_Y + W_H - 2, off y1 rather than a
+    add dx, [di+W_H]            ; second load of W_Y (kernel size pass 21:
+    sub dx, TITLE_H + 2         ; -1, and a register move under a load)
     ret
+%if TITLE_H + 2 > 127
+  %error "wm_su_rect subtracts TITLE_H + 2 as an imm8"
+%endif
 
 ; --- SPEC.md 11.96.11.1: the cached region as up to FOUR FRAGMENTS ----------
 ;
@@ -9179,8 +9291,8 @@ wm_su_flay:
     mov al, [wm_su_kex+3]
     xor ah, ah
     sub bp, ax                  ; BP = mid2 = y2 - b
-    mov al, [wm_su_kex+2]
-    xor ah, ah
+    mov al, [wm_su_kex+2]       ; (AH is still 0: the `sub` wrote BP alone -
+                                ; kernel size pass 21, -2)
     mov bx, [wm_su_y1]
     add bx, ax
     dec bx                      ; BX + 1 = mid1 = y1 + t
@@ -10397,23 +10509,20 @@ wm_su_try:
 ; window that is NOT being redrawn owes: two drawing calls against a repaint.
 ; -----------------------------------------------------------------------------
 wm_draw_shadow:
-    mov ax, [di+W_X]            ; right edge: x+w, y+1..y+h
-    add ax, [di+W_W]
-    mov bx, [di+W_Y]
+    mov dx, [di+W_Y]            ; right edge: x+w, y+1..y+h
+    mov bx, dx
     inc bx
-    mov dx, [di+W_Y]
     add dx, [di+W_H]
-    call gfx_vline
+    mov ax, [di+W_X]
+    add ax, [di+W_W]
+    call gfx_vline              ; (clobbers flags alone: AX, DX survive)
     mov bx, di                  ; bottom edge: y+h, x+1..x+w - and x..x+w with
     call wm_flush               ; no left border to sit under, or the corner
-    mov ax, [di+W_X]            ; pixel is left unpainted (SPEC.md 11.95.2)
-    jc .bot
-    inc ax
-.bot:
-    mov bx, [di+W_X]
-    add bx, [di+W_W]
-    mov dx, [di+W_Y]
-    add dx, [di+W_H]
+    xchg ax, bx                 ; pixel is left unpainted (SPEC.md 11.95.2).
+    mov ax, [di+W_X]            ; BX = x+w and DX = y+h are the vertical's AX
+    jc .bot                     ; and DX, which gfx_vline and wm_flush keep -
+    inc ax                      ; the bottom edge's end and row were loaded a
+.bot:                           ; second time (kernel size pass 21, -12)
     jmp gfx_hline               ; tail call, both ends `.text`
 
 wm_draw_win:
@@ -10507,23 +10616,21 @@ wm_draw_win:
     ; be drawn and then covered by the fills below: every pixel of that column
     ; would be written twice, which is Part 1's double-draw flash and is
     ; plainly visible on the target machine.
-    push si
-    push di
-    mov si, bx                  ; SI = y1, DI = y2 (gfx_frame's own idiom)
-    mov di, dx
-    mov bx, cx                  ; gfx_hline wants BX = x2, DX = y
-    mov dx, si
-    call gfx_hline              ; top, the full frame width
-    mov dx, di
-    call gfx_hline              ; bottom
-%ifdef NOFLUSHR
-    mov ax, cx                  ; ...and the RIGHT vline, which 11.95.3 drops
-    mov bx, si                  ; along with the left one. This is its A/B, and
-    mov dx, di                  ; the only place the two halves are drawn
-    call gfx_vline              ; rather than measured
+    mov si, dx                  ; SI = y2, and no bank: SI is dead from here
+    mov dx, bx                  ; to .paint, which loads it (the partial-raise
+    mov bx, cx                  ; arm above spends it too), and DI stays the
+    call gfx_hline              ; window. gfx_hline wants BX = x2, DX = y, and
+%ifdef NOFLUSHR                 ; keeps them: top, the full frame width...
+    push dx                     ; (the knob's y1, for its vline below)
 %endif
-    pop di
-    pop si
+    mov dx, si
+    call gfx_hline              ; ...and bottom (kernel size pass 21, -6: the
+%ifdef NOFLUSHR                 ; y1/y2 pair was banked in SI and DI)
+    mov ax, cx                  ; ...and the RIGHT vline, which 11.95.3 drops
+    pop bx                      ; along with the left one. This is its A/B, and
+                                ; the only place the two halves are drawn
+    call gfx_vline              ; rather than measured (DX is y2 still)
+%endif
 .shadow:
     call wm_draw_shadow         ; the L, and it is a routine of its own because
                                 ; a window can owe its SHADOW and nothing else
@@ -10805,8 +10912,9 @@ wm_su_precover:
     call wm_top                 ; BP = the frontmost visible window, or 0
     mov bp, bx
     mov si, wm_zord
-    mov cl, [wm_zn]
-    xor ch, ch
+    mov al, [wm_zn]             ; CX = the count (wm_top's form, kernel size
+    cbw                         ; pass 21, -1): AX is banked, and the walk's
+    xchg ax, cx                 ; `lodsb` spends it. No caller reads a flag
     jcxz .out
 .scan:                          ; (CX and SI are the walk's, and no call in
     lodsb                       ; it touches either: wm_idx2ptr, wm_win_over,
@@ -11349,10 +11457,10 @@ wm_nest_pushd_x:
 wm_nest_pop_x:
     call wm_nest_pop
     retf
-%else
-    nop                         ; PARITY PAD, never executed: the nest's 47
-%endif                          ; bytes leave kern_small's hot .cold routines
-                                ; at an EVEN shift (t_hotpar.py)
+%endif                          ; (kern_small's PARITY pad here, for the nest's
+                                ; odd 47, went in kernel size pass 21 with
+                                ; blank.inc's, the byte before it: the two
+                                ; cancelled)
 ; ...and wm_pkgcall's dispatch into a KERNEL window's callback (SPEC.md 2.6.3):
 ; every one is a `.cold` near proc, named by its offset in BP. The same entry
 ; serves anything else in the kernel that wants a cold near proc called from

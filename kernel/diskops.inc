@@ -5,7 +5,9 @@
 ; first thing it did, and it is a collection now: the disk cloner and Write Img
 ; (SPEC.md 18.99, prefix `clo_`), and the compressor and Uncompress To...
 ; that ride in the same image (compress.inc, prefix `cmz_`, SPEC.md 20.15.3),
-; plus directory mutations (diskmut.inc, prefix `dmo_`, SPEC.md 18.5.3).
+; plus the recursive folder removal - and on kern_small (DSKW_DIRMOD) New
+; Folder, Rename and the empty folder too (diskmut.inc, prefix `dmo_`, SPEC.md
+; 18.5.3).
 ;
 ; The disk cloner (SPEC.md 18.99), prefix `clo_`. It copies LBA 0 to
 ; LBA N-1 from one floppy to another - or from one floppy to a second disk in
@@ -106,13 +108,21 @@ CLV_UNMNTW   equ 9              ; Disk > Unmount Image: the image the acting
                                 ; window is SHOWING, off [fm_vp]
 
 %ifdef OS88_IMG
-CLV_MKDIR    equ 10             ; private mutation block follows image verbs
+CLV_DIRV     equ 10             ; private mutation block follows image verbs
 %else
-CLV_MKDIR    equ 6              ; ...or the six common clone verbs
+CLV_DIRV     equ 6              ; ...or the six common clone verbs
 %endif
-CLV_RENAME   equ CLV_MKDIR + 1
-CLV_RMDIR    equ CLV_MKDIR + 2
-CLV_RMTREE   equ CLV_MKDIR + 3
+%ifdef DSKW_DIRMOD              ; kern_small: all four (SPEC.md 18.5.3)
+CLV_MKDIR    equ CLV_DIRV
+CLV_RENAME   equ CLV_DIRV + 1
+CLV_RMDIR    equ CLV_DIRV + 2
+CLV_RMTREE   equ CLV_DIRV + 3
+%if CLV_RENAME != CLV_MKDIR + 1 || CLV_RMDIR != CLV_MKDIR + 2 || CLV_RMTREE != CLV_MKDIR + 3
+  %error "diskw.inc's dskw_dirb is entered at the verb's own byte: CLV_MKDIR .. CLV_RMTREE must be consecutive, in this order"
+%endif
+%else                           ; ...elsewhere the tree alone
+CLV_RMTREE   equ CLV_DIRV
+%endif
 
 ; --- the job block, at offset 0 of the claim (SPEC.md 18.99.1) ---------------
 CL_SRC       equ 0              ; db: the source volume index
@@ -279,8 +289,10 @@ modl_e_cmz:     call cmz_verb   ; CF and AX are the answer, and `retf` leaves
 ; property that has to be checked when another one is added, not assumed.
 ; -----------------------------------------------------------------------------
 clo_disp_x:
-    cmp dl, CLV_MKDIR
-    jae dmo_dispatch             ; these verbs own no clone/join state
+%ifndef DSKW_DIRMOD             ; (kern_small's four are clo_vtab's words)
+    cmp dl, CLV_DIRV
+    jae dmo_rtbody              ; the tree owns no clone/join state
+%endif
 %ifdef KERN_BIG
     cmp word [clo_seg], 0       ; Uncompress To... (SPEC.md 22.23.6) rides the
     jne .claimed                ; cloner's claim word and its mode 7. With NO
@@ -328,6 +340,12 @@ clo_vtab:                       ; one word per CLV_*, in CLV_* order
     dw clo_start, clo_key, clo_line, clo_free, clo_saved, clo_wimg
 %ifdef OS88_IMG
     dw clo_mount, clo_mntdlg, clo_unmnt, clo_unmntw
+%endif
+%ifdef DSKW_DIRMOD              ; kern_small's directory mutations (diskmut.inc):
+    dw dmo_mkbody, dmo_nbody, dmo_rmbody, dmo_rtbody ; they own no clone/join
+  %if CLV_MKDIR != 6            ; state, and its clo_disp_x has no other arm
+    %error "clo_vtab is indexed by CLV_*: kern_small's CLV_MKDIR follows CLV_WIMG"
+  %endif                        ; (driver size pass 2: dmo_dispatch went)
 %endif
 %if CLV_START != 0 || CLV_KEY != 1 || CLV_LINE != 2 || CLV_FREE != 3 || CLV_SAVED != 4 || CLV_WIMG != 5
   %error "clo_vtab is indexed by CLV_*: its words are in that order"
@@ -2214,9 +2232,9 @@ clo_move:
     jc .done
     mov ax, si
     call clo_boot0
-    jmp short .done
+%ifdef CLO_XMS                  ; (without the store .done is the next byte:
+    jmp short .done             ; kernel size pass 21, -2 on kern_small)
 
-%ifdef CLO_XMS
     ; --- through the store: CL_STAGE sectors at a time, each load copied up
     ;     or down. A staging copy is a memcpy and not a TRIP, so the swap
     ;     count is unchanged at one (SPEC.md 18.99.4).
@@ -2497,8 +2515,7 @@ clo_boot0:
     or bl, bl
     jnz .out                    ; a write: the keep is a READ's business
     or ax, ax
-    jnz .out
-    jmp clo_keepboot
+    jz clo_keepboot             ; (one jcc: kernel size pass 21, -2)
 .out:
     ret
 

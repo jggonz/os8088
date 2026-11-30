@@ -138,7 +138,11 @@ class App:
 
     def step(self):
         before=self.state();self.ui.menu_pick('Simulate','Step')
-        q=self.wait(lambda q:not q['op'] and not q['bu_step_once'] and (q['t']!=before['t'] or not before['valid'] and q['valid'] or q['diag']),
+        # COMPLETED means valid (or diagnosed), as the assert below demands:
+        # an edit leaves the old t with valid 0, and Step resets t to 0 before
+        # it computes - so "t moved" alone took that reset for the step, with
+        # valid 0 (breadxteditor, the whole-tier soak and its final pass)
+        q=self.wait(lambda q:not q['op'] and not q['bu_step_once'] and (q['diag'] or q['valid'] and (q['t']!=before['t'] or not before['valid'])),
                     'one completed numeric timestep',300)
         assert q['valid'] and not q['diag'],q
         return q
@@ -262,7 +266,12 @@ def editor(ui,symbols,folder,kind):
     led(app)
     app.edit_value(2,'680',68);app.step();assert app.currents()[2:4]==(4348,4348)
     for item,value,current in (('Undo',33,8824),('Redo',68,4348),('Undo',33,8824)):
-        ui.menu_pick('Edit',item);app.wait(lambda q:not q['op'] and app.part(2)[5]==value,item+' changed resistor',60)
+        # ...and STALE, as edit_value asserts of its own path: `op` and the
+        # part are two reads, so `op` 0 from before the Undo ran and the
+        # value from mid-op (ovl_bb_undo copies the doc, THEN invalidates)
+        # passed this, and Step's 'before' took the old valid t - its wait
+        # then read the invalidation as the step (breadxteditor, 2026-11-28)
+        ui.menu_pick('Edit',item);app.wait(lambda q:not q['op'] and not q['valid'] and app.part(2)[5]==value,item+' changed resistor',60)
         app.step();assert app.currents()[2:4]==(current,current)
     # Bind two real component pins; these stable bindings are persisted too.
     ui.type('p');app.click(*app.hole_xy(app.part(3)[2]))

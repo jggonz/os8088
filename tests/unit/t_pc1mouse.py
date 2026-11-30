@@ -65,14 +65,63 @@ def main():
           "PC1 attach arms the kernel scancode map before mouse button input",
           why="the PC1's first button press must be visible to the worker")
     scan = re.search(r"(?ms)^%macro KBM_SCAN 1-2\s*(.*?)^%endmacro", ksrc)
+    # The filter is three compares, or (kernel size pass 21) ONE unsigned
+    # range test over the three consecutive codes: AH = AL - KBM_PC1_L, then
+    # `cmp ah, KBM_PC1_R - KBM_PC1_L / jbe .pc1eat` - which is only right
+    # while the codes stay consecutive, so the macro must assert that.
+    body = scan.group(1) if scan is not None else ""
+    first = body.find("cmp al, KBM_PC1_L")
+    ranged = (first < 0 and "mov ah, al" in body
+              and re.search(r"sub ah, KBM_PC1_L\s.*\n\s*cmp ah, KBM_PC1_R - KBM_PC1_L\b.*\n"
+                            r"\s*jbe \.pc1eat", body) is not None
+              and re.search(r"%if KBM_PC1_M - KBM_PC1_L != 1 \|\| KBM_PC1_R - KBM_PC1_M != 1\s*"
+                            r"\n\s*%error", body) is not None)
+    if ranged:
+        first = body.find("sub ah, KBM_PC1_L")
     check(scan is not None
-          and scan.group(1).find("call kbd_track") < scan.group(1).find("cmp al, KBM_PC1_L")
-          < scan.group(1).find("cmp byte [mou_ptr], 0")
-          and "%ifnidn %2, mem" not in scan.group(1)
-          and "je .pc1eat" in scan.group(1),
+          and body.find("call kbd_track") < first < body.find("cmp byte [mou_ptr], 0")
+          and "%ifnidn %2, mem" not in body
+          and ("je .pc1eat" in body or ranged),
           "PC1 filtering runs before KBM_SCAN's chain exits in both scan forms",
           why="the XT uses the shared `mem` expansion in kern_big; neither scan form may bypass the filter")
-    kfilter = re.search(r"(?ms)^%ifdef OS88_DRIVERS\s*(.*?)^\.chain:", ksrc)
+    # The eat path from .pc1eat to .chain. A KBD_I15 kernel shares its tail
+    # (.kleat) with the AT's INT 15h AH=4Fh hook, which tests kbm_ivec ONLY
+    # to pick that frame (0x54) and otherwise falls through to the XT
+    # acknowledge below; that arm is checked for its guard and then
+    # removed, so what remains is exactly what the XT's INT 09h runs.
+    # Since kernel size pass 21 the eat path is the KBM_EAT macro, expanded
+    # AFTER the chain on every kernel (.pc1eat's KBD_DIAG mark just above it
+    # on the OS88_DRIVERS kernels) so that .selfchain shares its EOI tail and
+    # nothing falls into it: read the expansion in its place.
+    kfilter = re.search(r"(?ms)^\.pc1eat:\s*(.*?^\s+KBM_EAT\b[^\n]*$)", ksrc)
+    eat = re.search(r"(?ms)^%macro KBM_EAT 0\s*(.*?)^%endmacro", ksrc)
+    if kfilter is not None and eat is not None and re.search(
+            r"(?m)^\s+KBM_EAT\b", kfilter.group(1)):
+        kfilter = re.search(r"(?ms)(.*)", re.sub(
+            r"(?m)^\s+KBM_EAT\b.*$", lambda _: eat.group(1), kfilter.group(1)))
+    if kfilter is not None:
+        i15 = re.search(r"(?ms)^%ifdef KBD_I15\s*(.*?)^%endif",
+                        kfilter.group(1).split(".kleat:", 1)[-1])
+        check(i15 is None or ("cmp byte [kbm_ivec], 0x54" in i15.group(1)
+                              and "jne .klxt" in i15.group(1)),
+              "the AT INT 15h arm of .kleat is taken only for vector 54h",
+              why="an XT INT 09h scan must reach the 8255 acknowledge, never the AT frame")
+        kfilter = re.search(r"(?ms)(.*)", re.sub(
+            r"(?ms)^%ifdef KBD_I15\s*.*?^%endif", "", kfilter.group(1)))
+    # KBM_SCAN's keypad-5 arm ENDS BY FALLING THROUGH, and the BIOS must get
+    # the key (SPEC.md 9.6.4, 9.15), so what follows the expansion in kbm_isr
+    # is .chain and nothing else. From #371 until the owner's fix in kernel
+    # size pass 21 the PC1 eat tail sat there on the OS88_DRIVERS kernels and
+    # swallowed keypad 5 - on kern_big, kern_emu and kern_mega, not kern_small.
+    isr = re.search(r"(?ms)^kbm_isr:(.*?)^kbm_i15:", ksrc)
+    fall = isr and isr.group(1).rsplit("KBM_SCAN .chain", 1)[-1].split(
+        "\n.chain:", 1)[0]
+    check(fall is not None and "\n.chain:" in isr.group(1)
+          and not re.search(r"KBM_EAT|\.pc1eat|\biret\b|\bout\b",
+                            re.sub(r"(?m);.*$", "", fall)),
+          "keypad 5 falls from KBM_SCAN straight into .chain",
+          why="the keyboard mouse's button press is the BIOS's key too; an eat "
+              "tail between KBM_SCAN and .chain acknowledges it and drops it")
     check(kfilter is not None
           and "in  al, 0x61" in kfilter.group(1)
           and "or  al, 0x80" in kfilter.group(1)

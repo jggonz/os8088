@@ -152,6 +152,14 @@
   "strings": "945242275f9dc221",
   "why": "About card gained a credit line (ec45f031, and Desk Calendar's 'by jggonz'); the page's About description now says it shows who made it"
  },
+ "BREADXT_O88": {
+  "sources": [
+   "apps/breadxt"
+  ],
+  "stamped": "f7a9719fc",
+  "strings": "b6ae43b5917b6bff",
+  "why": "first page: menus, keys, layouts, examples and limits read from apps/breadxt (ui.c, face.c, model.c, HELP.TXT, art/help.txt) and SPEC.md 130"
+ },
  "BROWSER_HTM": {
   "sources": [],
   "stamped": "e4576a70",
@@ -165,6 +173,14 @@
   "stamped": "60b0d6f0c",
   "strings": "511e2c056170a587",
   "why": "restamp at #389's squash; the branch stamp 80235ef47 is not in main's history. Strings unchanged."
+ },
+ "BYTEOPLY_O88": {
+  "sources": [
+   "apps/byteopoly"
+  ],
+  "stamped": "f7a9719fc",
+  "strings": "ad32fa0d2ff4185c",
+  "why": "first page: menus, keys, panels, cable play and saves read from apps/byteopoly (bp_app.c, bp_panels.c, art/tx-*.txt, art/help.txt) and SPEC.md 131"
  },
  "C64": {
   "sources": [],
@@ -276,12 +292,6 @@
   "strings": null,
   "why": "first stamp: every page written and reviewed for the project guide, 2026-10-17"
  },
- "CPWIDE_DAT": {
-  "sources": [],
-  "stamped": "242d42709",
-  "strings": null,
-  "why": "first page: written from SPEC.md 135.6-135.7 and drivers/catalog.toml"
- },
  "CPWIDE_DRV": {
   "sources": [
    "kernel/cpwide.inc",
@@ -289,9 +299,9 @@
    "kernel/cpw_vid.inc",
    "kernel/cpw_thm.inc"
   ],
-  "stamped": "242d42709",
-  "strings": "f88cbb8a26ef502d",
-  "why": "first page: written from SPEC.md 135 and the cpw* sources' strings (page list, Drivers, Display with Test..., Theme)"
+  "stamped": "58530cfd1",
+  "strings": "895d0c9c3edfb9e6",
+  "why": "driver size pass 2: the Drivers, Theme and Display pages draw the same pixels with fewer calls, and the Display page's redraws are narrower - below this page's detail; the memory figure follows the merged module (26,624 bytes in one claim)"
  },
  "CTRL_DRV": {
   "sources": [
@@ -648,6 +658,14 @@
   "strings": null,
   "why": "first stamp: every page written and reviewed for the project guide, 2026-10-17"
  },
+ "INPUTCHK_O88": {
+  "sources": [
+   "apps/inputchk"
+  ],
+  "stamped": "c9d9cad59",
+  "strings": "941c30ba198a3e7a",
+  "why": "step 3 gains the automatic run's hands-off countdown before the controller check (auto.inc AU_TH); kb_rd's aux-byte filter and the SPEC 139 renumber change nothing a reader sees"
+ },
  "INSTALL_O88": {
   "sources": [
    "apps/install"
@@ -706,9 +724,9 @@
   "sources": [
    "apps/lemmings"
   ],
-  "stamped": "24c3d243",
-  "strings": "ad653e4f5adb1ad8",
-  "why": "only an About-card credit line changed (ec45f031 / 'by jggonz'); the page already says the card shows who made it, its credits, or a line about it, so nothing quoted is wrong"
+  "stamped": "0664412ac",
+  "strings": "bf55221b1990d241",
+  "why": "48ddb98ca only makes the Mode row and Play follow the display a two-display desktop will play on (SPEC.md 116.8.1); the page's level of detail names no display choice, and what it says about the Mode row and the adapters is still true"
  },
  "LICENSE": {
   "sources": [],
@@ -1038,9 +1056,9 @@
   "sources": [
    "apps/runcpm"
   ],
-  "stamped": "87c45da6",
-  "strings": "c7f6d06375d430a5",
-  "why": "files past 64KB open as one huge claim (SPEC 74.3.3): the limits bullet rewritten to the memory rule, the 8MB ceiling and the RAM? message"
+  "stamped": "35b8a2a59",
+  "strings": "e01101ca9b8aaf81",
+  "why": "Internal only: the raise-cache promise (SPEC 74.7) and its host test. No menu, message or behaviour a user reads changed"
  },
  "SALES_SLK": {
   "sources": [],
@@ -1128,9 +1146,9 @@
   "sources": [
    "apps/snddiag"
   ],
-  "stamped": "7e798409c",
-  "strings": "5a86ccfd83267560",
-  "why": "written from apps/snddiag/snddiag.asm and sdtext.inc: pages, keys, rates, the D8h column's na/--, the autostart and the debug driver"
+  "stamped": "c6b759433",
+  "strings": "424549985b575a3d",
+  "why": "checked against apps/snddiag since d697605: Detect now prints the card's selected DMA channel (1 or 3) where it printed a fixed 1, and adds a rare-case verdict for an ESS chip with an unusable DMA route; the page describes page 1 at a level that already covers both (it never named a channel). The other changes are SPEC cross-reference fixes and the debug disks' new README.TXT, which is not this program's"
  },
  "SOLITAIR_O88": {
   "sources": [
