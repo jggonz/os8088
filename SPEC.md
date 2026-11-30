@@ -260369,7 +260369,12 @@ reference's compact Browse button is the one element of the mockup not built.
 
 #### 136.8.6 Cost
 
-Measured and filled in by the story (the plan's W4 row).
+Measured 2026-11-30 (wallpaper/cpc): the page costs **406 bytes** of `CTRL.DRV`
+(image + bss) on kern_big and kern_mega alike. With core's gate and
+`MOD_MAX_KB` 18: `CTRL.DRV` 17,245 on kern_big (1,187 left of 18,432) and
+17,484 on kern_mega (948 left); `CPWIDE.DRV` 16,713 / 16,757 unpacked.
+kern_small's `CTRL.DRV` is 5,896 bytes, unchanged, one header byte differing
+from the pre-wallpaper build. The page makes no disk call of its own.
 
 ### 136.9 Packages
 
