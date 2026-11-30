@@ -339,3 +339,16 @@ joystick indicators drawn after stick A was held right with button 1; Apple II
 at its prompt, taking typed keys slowly at 61% cpu). The paddle VALUE was not
 read back in the guest; the host harnesses a2uitest/c64uitest cover the maps.
 The earlier "window did not open" was host load, not a regression.
+
+**2026-11-24 - the page's own header line (Q4).** The wide Control Panel's
+header strip letters a title and a one-line description under the page's icon;
+a driver's page always got the generic `Settings this driver publishes.`
+Rather than a new cell or header bit, the rule is that a driver which already
+sets `OS88_DRV_CPWIDE` may follow its `DSV_CPNAME` string with a second
+NUL-terminated string, its line (SPEC.md 31.9.4, 135.3.1). CTRL.DRV answers it
+through opcode 22 of the gate (`CPG_LINE`, a slot that had been a refusal, so
+`CPG_N` is unchanged) as a segment:offset in the driver; `cpw_hdr` copies it
+into the window's free icon buffer and letters it from there, since the font
+reads through DS and `cp_sbuf` holds only 27 characters. No resident byte
+and no ABI change. Joystick supplies `Calibrate and test the game port
+joystick.`; other driver pages keep the generic line.
