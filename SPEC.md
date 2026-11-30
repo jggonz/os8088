@@ -263043,7 +263043,15 @@ It keeps the kernel's own discipline (§9.9.1), step for step:
 
 Every wait is `KB_TMO` (2) ticks, the echo `KB_ETMO` (4); a write the
 controller never takes marks the check **wedged**, sends a bare `0xAE` and
-ends. The whole check is about a third of a second on a controller that
+ends. **The answers to steps 5-7 are read off the keyboard side only**
+(`kb_rd`): `0xAD` stops the keyboard alone, so a moving mouse's packet byte
+can land after step 4's flush, and one taken for `0x20`'s answer would go back
+at step 8 as the command byte - IRQ 1, IRQ 12 and translation off until a
+reboot. A byte with 64h bit 5 set is read away and the wait goes on, as
+`hbm_kbak` does (§96.45.2.3); on an AT 8042, where bit 5 is the transmit
+time-out, a reply under that flag is dropped the same way, and the row says
+no answer rather than writing back a guess. Step 9's wait is not filtered: an echo on
+the aux side is what it is there to show. The whole check is about a third of a second on a controller that
 answers, with the keyboard off for that long. The rows it adds are the
 status before and after, the waiting byte, the command byte and its
 comparison, the output port, the interface test and the echo.
@@ -263063,7 +263071,7 @@ the entry proc's FIRST call, because `OSAPI_ARG_TEXT` is valid there only.
 |---|---|---|
 | 1 | `AU_T1` ticks (about 20 s) of sampling | *PRESS SOME KEYS NOW*, and a countdown |
 | 2 | the report written to **`INPUTnnA.TXT`**, the first `nn` (01-99) with no A file of that name in the instance's folder - the root of the disk it was started from; existence is asked with a zero-capacity `OSAPI_FILE_READ`, which answers from the directory entry alone. All 99 taken, the 99th is rewritten | *First report INPUTnnA.TXT* |
-| 3 | on the next tick: the controller check (§136.11.2) and, where `p2_canprobe` allows (the kernel found no PS/2 mouse), Probe PS/2 (§136.8) | *Controller check done* |
+| 3 | `AU_TH` ticks (about 3 s) after the write, with the keyboard asked to be left alone - the check masks IRQ 1, so a key typed into it never reaches int 09h and may be read as the echo (a false WARN) - then the controller check (§136.11.2) and, where `p2_canprobe` allows (the kernel found no PS/2 mouse), Probe PS/2 (§136.8) | *HANDS OFF THE KEYBOARD* and a countdown, then *Controller check done* |
 | 4 | `AU_T2` ticks (about 10 s) more | *PRESS SOME KEYS AGAIN: did the keyboard survive it?* |
 | 5 | the report written to **`INPUTnnB.TXT`**, complete; a toast | *Final report*, and what to send |
 

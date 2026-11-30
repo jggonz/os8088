@@ -12,8 +12,10 @@
 ;   2  write the report, INPUTnnA.TXT, the first free nn: a machine that hangs
 ;      in step 3 still leaves this one on the disk, and it is the boot as the
 ;      machine left it, before anything here touched the controller.
-;   3  the controller check (kbd.inc) and, where the kernel's own probe left
-;      the port alone, Probe PS/2 (probe.inc).
+;   3  AU_TH ticks (~3 s) of HANDS OFF THE KEYBOARD - the check masks IRQ1,
+;      and a key typed into it is lost or read as the echo - then the
+;      controller check (kbd.inc) and, where the kernel's own probe left the
+;      port alone, Probe PS/2 (probe.inc).
 ;   4  AU_T2 ticks (~10 s) more for keys: did the keyboard survive the check?
 ;   5  write INPUTnnB.TXT, complete. Done; the window stays up. The B file is
 ;      a file of its own and not the A file rewritten: the 2026-11-17 field
@@ -26,6 +28,7 @@
 ; =============================================================================
 
 AU_T1       equ 364             ; ticks: ~20 s of keys before the first write
+AU_TH       equ 55              ; ~3 s hands off before the check
 AU_T2       equ 182             ; ~10 s after the controller check
 AU_NMAX     equ 99              ; INPUT01 .. INPUT99
 
@@ -80,12 +83,18 @@ au_tick:
     jnc .r
     call au_pick                    ; the first free INPUTnnA.TXT
     inc byte [au_ph]                ; 2 BEFORE the write, so the report shows
-    mov si, au_name                 ; this stage. The check runs on the NEXT
-    call au_write
-    mov [au_e1], ax                 ; tick, so the screen says "saved" first
+    call OSAPI_GET_TICKS            ; this stage, its countdown included. The
+    mov [au_t0], ax                 ; check waits AU_TH ticks AFTER the write,
+    mov si, au_name                 ; saying hands off, so the keys just asked
+    call au_write                   ; for have stopped
+    mov [au_e1], ax
+    call OSAPI_GET_TICKS
+    mov [au_t0], ax
 .r:
     ret
 .p2:
+    call au_left
+    jnc .r
     call kb_check
     call mc_kes
     call p2_canprobe
@@ -118,6 +127,9 @@ au_left:
     sub ax, [au_t0]
     mov dx, AU_T1
     cmp byte [au_ph], 1
+    je .t
+    mov dx, AU_TH
+    cmp byte [au_ph], 2
     je .t
     mov dx, AU_T2
 .t:
@@ -242,7 +254,16 @@ au_rows:
     mov di, au_name
     call au_res
     cmp byte [au_ph], 3
-    jb .x
+    jae .chk
+    mov si, au_l_hands
+    call mc_line
+    mov si, au_rv_ckin
+    call mc_row
+    call au_left
+    jc .z
+    call mc_dec
+    jmp short .z
+.chk:
     mov si, au_rv_chk
     call mc_row
     mov si, au_s_ran
@@ -271,8 +292,6 @@ au_rows:
     call mc_line
     mov si, au_l_fin2
     jmp mc_line
-.x:
-    ret
 
 ; au_res - SI = a label, DI = the name, AX = 0 or an error: the name, or
 ;          the name and "FAILED, nn"
@@ -302,6 +321,8 @@ au_l_keys:  db 'PRESS SOME KEYS NOW: letters, Num Lock, Caps Lock.', 0
 au_l_keys2: db 'Q and Esc do nothing while this runs.', 0
 au_rv_save: db 'Saving in', 0
 au_rv_r1:   db 'First report', 0
+au_l_hands: db 'HANDS OFF THE KEYBOARD: the controller check is next.', 0
+au_rv_ckin: db 'Checking in', 0
 au_rv_chk:  db 'Controller check', 0
 au_s_ran:   db 'done', 0
 au_s_prb:   db ', and Probe PS/2', 0

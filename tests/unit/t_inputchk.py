@@ -8,7 +8,10 @@ kernel/mouse.inc publishes (SPEC.md 9.4.2-9.4.4), and nothing in NASM notices
 when the two drift: a kernel change that moves `mou_hpst` would republish it in
 INPUTCHK as some other quantity, on a disk in the field, on a machine with no
 debugger. So this reads the kernel's own map and the kernel image the build
-just made and fails `make` until INPUTCHK is changed in the same commit.
+just made and fails until INPUTCHK is changed in the same commit. It is a SOAK
+row (tests/suite.py), so `make` does not run it: `os88test.py soak -k
+inputchk`, or this script, after any change to the block. Promoting it to the
+fast tier is the owner's line in tests/tierlock.txt (WRITING-TESTS 2.0).
 
 What it holds, all against build/kernel.map (and, when `make mega` has built
 it, build/megak/kernel.map - the same mouse.inc, a different kernel):

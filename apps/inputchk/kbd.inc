@@ -334,7 +334,10 @@ kb_wr:
     pop ax
     ret
 
-; kb_rd - the next byte, KB_TMO ticks. out AL, CF = 1 none. Keeps the rest
+; kb_rd - the next KEYBOARD-side byte, KB_TMO ticks. out AL, CF = 1 none.
+;         An AUX byte (64h bit 5) is read away, never the answer: 0xAD stops
+;         the keyboard alone, so a moving mouse's packet byte can land first,
+;         and 0x20's would go back as the command byte. Keeps the rest
 kb_rd:
     push dx
     call OSAPI_GET_TICKS
@@ -343,6 +346,7 @@ kb_rd:
     in  al, 0x64
     test al, 0x01
     jnz .g
+.n:
     call OSAPI_GET_TICKS
     sub ax, dx
     cmp ax, KB_TMO
@@ -350,7 +354,9 @@ kb_rd:
     stc
     jmp short .o
 .g:
+    test al, 0x20                   ; whose: AUXB (in leaves the flags)
     in  al, 0x60
+    jnz .n                          ; the mouse's - wait on for the reply
     clc
 .o:
     pop dx
