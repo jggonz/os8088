@@ -272,9 +272,13 @@ THEMES = (
     # `.cold` - so it is not IMAGE_ONLY in tests/unit/t_kernmods.py either.
     # stikmenu.inc (SPEC.md 110.12) is the Sticky Apps menu: STIKMENU.DRV's
     # image is cut out, and its two `.cold` thunks are what stays - a MENU,
-    # so it goes beside menu.inc.
+    # so it goes beside menu.inc. wallmod.inc (SPEC.md 136) is WALL.DRV, the
+    # desktop's wallpaper - the DESK's ground, so it goes beside desk.inc. Its
+    # image is cut out too; what its row measures is kernel.asm's `mod_fpt`
+    # words and MODFP slot blocks, which follow it and so are charged to it
+    # (cpwide.inc's row carried them until wallmod.inc's %include came last).
     ("the window system and its furniture",
-     ("wm.inc", "ui.inc", "menu.inc", "stikmenu.inc", "instance.inc", "desk.inc", "desksc.inc", "dock.inc", "dockmod.inc",
+     ("wm.inc", "ui.inc", "menu.inc", "stikmenu.inc", "instance.inc", "desk.inc", "wallmod.inc", "desksc.inc", "dock.inc", "dockmod.inc",
       "extmod.inc", "winmod.inc", "deskmod.inc", "fsx.inc", "clip.inc",
       "fprog.inc", "toast.inc")),
     # moudiag.inc (SPEC.md 9.4.4) goes with the mouse and NOT with
