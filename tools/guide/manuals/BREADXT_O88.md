@@ -14,6 +14,8 @@ damage or the inside of a transistor, and on a 4.77 MHz XT it calculates
 much slower than real time. Eight example circuits come with it, ready to
 open, change and run.
 
+![Breadboard XT running the 555 flasher example, on VGA.](shot:breadxt-window)
+
 ## Starting Breadboard XT
 
 Breadboard XT has a disk of its own. Double-click **BREADXT.O88** to start

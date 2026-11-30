@@ -7,6 +7,8 @@ computers. Two to four players roll the dice and move round a board of
 their way to the top. Everyone can play at one PC, taking turns at the
 keyboard, or on two PCs joined by a null-modem cable.
 
+![The board at the start of a three-player game, on VGA.](shot:byteopoly-board)
+
 ## Starting Byteopoly
 
 Byteopoly has a disk of its own. Double-click **BYTEOPLY.O88** to start. It
