@@ -3,6 +3,7 @@
 
     python3 .claude/skills/release-os8088/docsync.py --web "$WEB_REPO"          # report
     python3 .claude/skills/release-os8088/docsync.py --web "$WEB_REPO" --write  # apply
+    ... --write --take CTRL_DRV,WIN16_O88   # carry these even though the web edited them
 
 Run from the OS repo, after step 2's builds and `make budget-check` (which
 leaves build/smallk/). The Docs section carries three kinds of content, and
@@ -24,6 +25,18 @@ this treats each the way it can honestly be treated:
     commit X". Its caption is bumped ONLY when no commit since X touched a
     file the article links to; otherwise it is left alone and listed, because
     moving it would claim a review nobody did.
+
+  CARRIED -- the guide's manuals and one-line file entries are written in
+    THIS repo (tools/guide/manuals/*.md, tools/guide/entries.toml) and
+    published as rendered copies inside disk-guide.json. Each is compared
+    with its web copy: one missing on the web is added, one whose web copy
+    is a render of an OLDER version of the OS file is replaced, and one
+    whose web copy matches no OS version at all was edited on the web side
+    and is never overwritten -- it is listed, as DRIFT (carry the web edit
+    back into the OS file) or, when the OS file also changed since the
+    guide's snapshot, as a CONFLICT to merge by hand. A manual or entry for
+    a file on no listed disk is skipped. A manual naming a screenshot the
+    web does not have is listed with the shot ids to capture.
 
   PROSE -- every other article. Listed with the commits since the snapshot
     that touched the source files it links to (each article's GitHub links
@@ -109,13 +122,137 @@ def pin_review(manuals, old, new, apply):
     return review
 
 
+def guide_shots(web):
+    """{shot id: (url, w, h)} for the screenshots the web guide already has."""
+    import struct
+    out = {}
+    d = web / 'public/guide/shots'
+    for p in sorted(d.glob('*.png')) if d.is_dir() else []:
+        with open(p, 'rb') as f:
+            w, h = struct.unpack('>II', f.read(24)[16:24])
+        out[p.stem] = ('/guide/shots/' + p.name, w, h)
+    return out
+
+
+def carry_text(guide, web, old, apply, take=()):
+    """Bring the OS-authored manuals and entries into `guide` (see CARRIED in
+    the docstring). Returns (added, updated, drift, conflict, skipped, pending,
+    webonly), each a sorted list of keys (pending: (key, [shot ids]))."""
+    import tomllib
+    sys.path.insert(0, str(OS_REPO / 'tools'))
+    import os88guide
+    sys.path.pop(0)
+    shots = guide_shots(web)
+    on_disk, bare = set(), set()     # bare: shown with no description of its own
+    for disk in guide['disks']:
+        for row in disk.get('tree', []):
+            name = row[0].rstrip('/').split('/')[-1] + ('/' if row[0].endswith('/') else '')
+            on_disk.add(name)
+            # row[3] describes a file by WHERE it is, and so does a CP/M user
+            # area (A/0/...), which tools/os88guide.py describes from its own table
+            if len(row) <= 3 and not re.search(r'(^|/)[A-P]/\d+/', row[0]):
+                bare.add(name)
+    manual_keys = {n.rstrip('/').replace('.', '_') for n in on_disk} | \
+                  {n.rstrip('/') for n in on_disk}
+
+    def render(text):
+        title = re.search(r'^#\s+(.*)$', text, re.M)
+        return {'title': title.group(1) if title else None,
+                'html': os88guide.md(re.sub(r'^#\s+.*\n', '', text, count=1), shots)}
+
+    def history(rel):
+        """Every committed version of an OS file, newest first."""
+        out = []
+        for h in git('log', '--format=%h', '--', rel).split():
+            try:
+                out.append(git('show', f'{h}:{rel}'))
+            except subprocess.CalledProcessError:
+                pass
+        return out
+
+    def changed_since(rel):
+        return bool(git('log', '--format=%h', f'{old}..HEAD', '--', rel))
+
+    added, updated, drift, conflict, skipped, pending = [], [], [], [], [], []
+
+    def decide(key, cur, web_val, older_vals, os_moved, store):
+        if web_val == cur:
+            return
+        if web_val is None:
+            added.append(key)
+        elif key in take or any(v == web_val for v in older_vals()):
+            updated.append(key)
+        else:
+            (conflict if os_moved() else drift).append(key)
+            return
+        if apply:
+            store(cur)
+
+    mdir = OS_REPO / 'tools/guide/manuals'
+    for p in sorted(mdir.glob('*.md')):
+        key = p.stem.upper()
+        if key not in manual_keys:
+            skipped.append(key)
+            continue
+        rel = str(p.relative_to(OS_REPO))
+        cur = render(p.read_text(encoding='utf-8'))
+        if cur['title'] is None:
+            cur['title'] = key
+        web_val = guide['manuals'].get(key)
+        if web_val is not None:
+            web_val = {'title': web_val.get('title'), 'html': web_val.get('html')}
+
+        def older(rel=rel):
+            for text in history(rel):
+                v = render(text)
+                yield {'title': v['title'] or key, 'html': v['html']}
+        decide(key, cur, web_val, older, lambda rel=rel: changed_since(rel),
+               lambda v, key=key: guide['manuals'].__setitem__(key, v))
+        if 'shot pending' in cur['html'] and (key in added or key in updated):
+            pending.append((key, sorted(set(re.findall(
+                r'shot pending.*?<code>([^<]+)</code>', cur['html'], re.S)))))
+
+    rel = 'tools/guide/entries.toml'
+    entries = tomllib.loads((OS_REPO / rel).read_text(encoding='utf-8'))
+    try:                    # one file holds every entry: judge each by its own value
+        at_old = tomllib.loads(git('show', f'{old}:{rel}'))
+    except subprocess.CalledProcessError:
+        at_old = {}
+    old_tables = None
+    for name, cur in entries.items():
+        if name not in on_disk:
+            skipped.append(name)
+            continue
+
+        def older():
+            nonlocal old_tables
+            if old_tables is None:
+                old_tables = [tomllib.loads(t) for t in history(rel)]
+            return (t.get(name) for t in old_tables)
+        decide(name, cur, guide['entries'].get(name), older,
+               lambda name=name, cur=cur: at_old.get(name) != cur,
+               lambda v, name=name: guide['entries'].__setitem__(name, v))
+    # The other direction: text the web guide has for a file on a listed disk
+    # that tools/guide/ has none for. guidelock counts each as owed.
+    os_manuals = {p.stem.upper() for p in mdir.glob('*.md')}
+    bare_keys = {n.rstrip('/').replace('.', '_') for n in bare} | {n.rstrip('/') for n in bare}
+    webonly = sorted([k for k in guide['manuals'] if k in bare_keys and k not in os_manuals] +
+                     [k for k in guide['entries'] if k in bare and k not in entries])
+    return (sorted(added), sorted(updated), sorted(drift), sorted(conflict),
+            sorted(skipped), pending, webonly)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--web', type=Path, required=True, help='the os8088-web checkout')
     ap.add_argument('--write', action='store_true', help='apply; the default only reports')
+    ap.add_argument('--take', default='', metavar='KEY,...',
+                    help='carry these manuals/entries even though the web copy was edited '
+                         '(after the web edit has been merged into the OS file by hand)')
     args = ap.parse_args()
     web = args.web.resolve()
+    take = {k for k in args.take.split(',') if k}
     guide_path = web / 'public/guide/disk-guide.json'
     docs_path = web / 'site/docs.html'
     mem_path = web / 'public/js/memory-map.js'
@@ -162,7 +299,11 @@ def main():
         print(f'\nDisk guide: {len(report)} images read, {len(changed)} with changes')
         for r in changed:
             print(f'  {r["image"]}: +{len(r["added"])} -{len(r["removed"])} ~{r["changed"]}')
-        manuals, entries = result['manuals'], result['entries']
+        import tomllib       # what tools/guide/ is about to carry counts as described
+        manuals = set(result['manuals']) | {p.stem.upper() for p in
+                                            (OS_REPO / 'tools/guide/manuals').glob('*.md')}
+        entries = set(result['entries']) | set(tomllib.loads(
+            (OS_REPO / 'tools/guide/entries.toml').read_text(encoding='utf-8')))
         undescribed = set()
         for disk in result['disks']:
             rows = {row[0]: row for row in disk['tree']}
@@ -194,6 +335,31 @@ def main():
         attention.append('Release images the guide does not list at all (add a `disks` '
                          'entry, and a `sets` / `diskpages` entry if it is a new set): '
                          + ', '.join(unlisted))
+
+    # --- CARRIED: the manuals and entries this repo writes -----------------
+    added, updated, drift, conflict, skipped, pending, webonly = carry_text(
+        json.loads(json.dumps(result if inventory_ok else guide)), web, old, apply=False,
+        take=take)
+    print(f'\nGuide text from tools/guide/: {len(added)} to add, {len(updated)} to update')
+    for label, keys in (('add', added), ('update', updated)):
+        if keys:
+            print(f'  {label}: ' + ', '.join(keys))
+    if conflict:
+        attention.append('Guide text changed on BOTH sides since ' + old + ' (merge the web '
+                         'edit into the OS file, then run again with --take KEY,...): '
+                         + ', '.join(conflict))
+    if drift:
+        attention.append('Guide text edited on the web and not in tools/guide/ (left as the '
+                         'web has it; carry the edit back into the OS file): ' + ', '.join(drift))
+    if webonly:
+        attention.append('Guide text only the web has (copy it into tools/guide/ -- a manual '
+                         'as Markdown, an entry as a table in entries.toml -- and stamp it with '
+                         'tools/guidelock.py): ' + ', '.join(webonly))
+    for key, ids in pending:
+        attention.append(f'Manual {key} names screenshots the web guide lacks (capture with '
+                         'tools/guide/capture/run.py into public/guide/shots/): ' + ', '.join(ids))
+    if skipped:
+        print('  skipped, on no listed disk: ' + ', '.join(skipped))
 
     # --- CHECKED PROSE 1: the guide's manuals pin their source links --------
     pinned = pin_review(guide['manuals'], old, new, apply=False)
@@ -272,6 +438,7 @@ def main():
         subprocess.run(sync + ['--write'], cwd=web, check=True)
         synced = json.loads(guide_path.read_text())
         pin_review(synced['manuals'], old, new, apply=True)
+        carry_text(synced, web, old, apply=True, take=take)
         guide_path.write_text(json.dumps(synced, ensure_ascii=False, separators=(',', ':')) + '\n')
         subprocess.run(sync + ['--check'], cwd=web, check=True)
     mem_path.write_text(mem)

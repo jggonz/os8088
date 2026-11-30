@@ -27,9 +27,9 @@ right. The panel is worked with the mouse.
 
 A change takes effect as soon as you click it. The panel writes all your
 settings to the system disk in one go when you **close** the window, and the
-menu bar says **Settings Saved**. If the system disk is not in drive A: then,
-it says **Not Saved: No Sys in A:** and the settings last only until you
-restart. Minimizing the panel does not save.
+menu bar says **Settings Saved**. If the system volume is not there then, it
+says **Not Saved: No Sys in** followed by that volume's drive letter, and the
+settings last only until you restart. Minimizing the panel does not save.
 
 ## Scheduler
 
@@ -157,8 +157,8 @@ If saving fails, the working layout stays active and closing again retries.
 
 ## Good to know
 
-- The system disk must be in drive A: to open the Control Panel. Without it
-  the menu bar says **Needs Sys Disk A:**.
+- The system volume must be there to open the Control Panel. Without it the
+  menu bar says **Needs Sys Disk** followed by that volume's drive letter.
 - On the small system disks for 128KB machines the Control Panel has five
   pages: Scheduler, Date/Time, Display, Sound and Keyboard.
 - When the list of pages is longer than the panel, it scrolls.
