@@ -263046,6 +263046,34 @@ is main's byte for byte, and the rows that covered the cuts (`vmmouse`,
 `vblkemu`, `pxsmove`, `autostart`) now cover main's code, unchanged by this
 feature.
 
+**kern_mega's size pass at the merge with main's joystick (the owner's
+choice, D10, 2026-11-30).** Main at `492027cb4` (#410, §137) left kern_mega's
+image rung 22 bytes (`.text` + `.bss` 50,154 of 50,176), and the wallpaper's
+33 resident bytes there (`thm_desk`'s door and its CF arms, `desk_gfill`'s
+slot test, the module row and name, `WLFP`) took it to 50,187: 11 over. The
+owner chose a size pass over the 512-byte rung, in kern_mega's own code
+(`kernel/mega.inc`, assembled only under `KERN_MEGA`), each cut
+behaviour-equivalent with the stack depth unchanged - **-16 bytes of
+`.text`, 50,171 with 5 left**:
+
+- `mega_dsimg` (-6): the kernel's-own-CS arm loads `MEGA_SEL_KDATA - 12` and
+  falls into the image arm's `add ax, 8 | 4`, so the two share one
+  `mov ds, ax / pop ax / popf / pop bp / retf` (the add's flags die in the
+  `popf`).
+- `mega_csdata` (-4): the same shape on `[ss:bp+6]` (-3), and its tail is a
+  `jmp short` into `mega_dsimg`'s `popf / pop bp / retf` (-1).
+- `mega_capon` (-4): the two capture-stub segment stores write `DS` rather
+  than the immediate `KERNEL_SEG` - its header's precondition, and the one
+  caller loads `DS` = `KERNEL_SEG` the instruction before it arms `k_dsel`
+  (-2 each).
+- `mega_capoff` (-1): its `pop es / popa / ret` is a `jmp short` to
+  `mega_capon`'s.
+
+The rows that cover them: `megasheet`, `officetrap-sheet`, `megamod` and
+`megapkg` (the PUSH_CSDATA / CSDO stores a package and its modules make on
+kern_mega), and `megapmmouse`, `pmbox` and `megasbgap` (the IRQ capture -
+`int 33h` included - around a real-mode reflection, on 86Box's 286).
+
 #### 136.10.2 `MOD_MAX_KB` 17 -> 18 (the owner's choice, D7, 2026-11-24)
 
 kern_mega's `CTRL.DRV` was 17,080 bytes of the 17,408 bound with §136.4's
