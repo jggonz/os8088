@@ -1,6 +1,6 @@
 {
  "DRV_VER": {
-  "fingerprint": "5f8fb217bf674816dda1c36e43255338953f7832112a5cd94b795e72f789ec5d",
+  "fingerprint": "1ea5a8522c7bad2f036ff03d5191deb477a60248070dacb803046924413ee983",
   "version": 14
  },
  "HD_ABI_VER": {
@@ -8,7 +8,7 @@
   "version": 7
  },
  "PKG_FMT": {
-  "fingerprint": "cca70995d99dd61577fa315c24097292d14402d2fc10b1a89aaf2aafa2a934e1",
+  "fingerprint": "4664550a72b5f7bf8e736e5b51010f552d4af326169b9331b53a07be6babad8f",
   "version": 13
  },
  "VX_ABI_VER": {
@@ -2553,6 +2553,20 @@
    "from": 14,
    "guard": "DRV_VER",
    "reason": "Merge of main (ZIP.DRV, #412) into the joystick branch: DRVC_JOY 11 (SPEC 137) and DRVC_ZIP 12 (SPEC 138) both appended; DSV_CPTICK/OS88_DRV_CPWIDE and the joystick constants appended - nothing built before moves",
+   "to": 14
+  },
+  {
+   "fingerprint": "4664550a72b5f7bf8e736e5b51010f552d4af326169b9331b53a07be6babad8f",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "DQ_MAXREC 13 -> 14 in the kernel and both SDKs: kern_big/kern_mega carry both JOYSTICK.DRV (SPEC 137) and ZIP.DRV (SPEC 138) rows, 14 in all. No bump: the Zip and VESA rows are kept by the suspend sweep and the NET rows are never suspended, so a caller sized for 13 is never overrun (SPEC 51.11.2)",
+   "to": 13
+  },
+  {
+   "fingerprint": "1ea5a8522c7bad2f036ff03d5191deb477a60248070dacb803046924413ee983",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "DQ_MAXREC 13 -> 14 in the kernel and both SDKs: kern_big/kern_mega carry both JOYSTICK.DRV (SPEC 137) and ZIP.DRV (SPEC 138) rows, 14 in all. No bump: the Zip and VESA rows are kept by the suspend sweep and the NET rows are never suspended, so a caller sized for 13 is never overrun (SPEC 51.11.2)",
    "to": 14
   }
  ]

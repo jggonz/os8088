@@ -194352,9 +194352,15 @@ the number of drivers that went — the bitmap of classes the first body also
 answered in `AX` is withdrawn, its one reader having stored it in a word
 nothing read back. `DQ_MAXREC` is published in `os88api.inc` so a
 caller can size that buffer without mirroring the kernel's own `DRV_MAX`.
-It is 13, the maximum `kern_emu` table size with the optional VESA and §125
-`PCIETHER.DRV` rows and the appended PC1 mouse row; `kern_big` and `kern_mega`
-can have 12 rows, and `kern_small` has four. The PC1 row does not implement
+It is 14, the maximum table size: `kern_big` and `kern_mega` with the
+optional VESA and §125 `PCIETHER.DRV` rows, the PC1 mouse row and the appended
+§137 `JOYSTICK.DRV` and §138 `ZIP.DRV` rows; `kern_emu` has 13 (it has the
+absolute mouse and neither of the last two), and `kern_small` has four. It went
+from 13 to 14 when the joystick and the Zip drive met on one table, with no
+`PKG_FMT`/`DRV_VER` bump: a caller built against 13 still cannot be overrun,
+because the Zip drive and VESA are KEPT by the suspend sweep (§87, `HB_KEEPSET`)
+and `DRVC_NET`'s two rows are never suspended, so neither new row adds a record
+- not even the staged `DQ_CLASS` byte - to an older caller's buffer. The PC1 row does not implement
 `DRVV_HWINFO` today, but the public buffer bound follows the table maximum so
 a later driver implementation cannot overrun a caller's buffer. VESA is kept
 by the suspend sweep (§120.4) and `DRVC_NET` is never suspended (§96.23.6), so
@@ -260928,7 +260934,7 @@ unknown key is dropped (§51.5 rule 1). `kern_small` has no driver layer
   to a printer port. `DRVM_IMG_ZIP` = 13 half-KB, which is §138.9's
   6,656-byte ceiling and is re-set to the built image at integration
   (`t_drvmem`). `DRVM_ZIP` is the image alone: ZIP.DRV claims nothing.
-  `DQ_MAXREC` stays 13: kern_big has 13 rows now, and kern_emu still 13.
+  `DQ_MAXREC` is 14 once §137's joystick row is in the table too (§51.11.2).
 - **A port pin, key `ZP`** (`CFG_ZPIN`, appended after `CFG_KL`;
   `DRV_PBLOB_SZ`, §51.9.2's encoding). Its blob-map entry is the one AFTER
   the four leading rows' entries, not in row order. `drv_blob_of`
