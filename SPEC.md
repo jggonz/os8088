@@ -39518,12 +39518,33 @@ the floppy's motor is stopped NOW, or when **`[dsk_mvok]`** says a transfer
 ran with it stopped since the last mount. That byte is what the motor test
 alone misses: `dsk_xfer`'s warm test (§12.8.3.1) already asks `dsk_media_ok`
 on every transfer, and clears it whenever the answer is "stopped"; a full or
-quiet mount sets it with `[dsk_mntok]`, in one word. A DIFFERENT signature
+quiet mount sets it with `[dsk_mntok]`, in one word. **kern_dos asks the warm
+test too**, for this store alone - its `fpg_busy` is a stub, so there is no
+`FPG_WARM` to arm, but its DOS writes through `dskw_wck` like every other
+kernel, and a DOS handle read after a swap spins the motor exactly as step 1
+above does (13 bytes; MEASURED with the bank below, kern_dos 34,619 -> 34,654
+of 34,816, kern_mega's HMA image 39,328 of 39,936 and its low one 37,373 of
+37,888). A DIFFERENT signature
 REFUSES the write with `FERR_NODISK` and writes nothing, leaving the new disk
 mounted: the name and the folder this operation was handed are the old
 disk's, so the next operation resolves afresh. A fixed disk, a driver volume
 and a redirected one answer the motor test with no I/O and never clear the
 byte.
+
+**A held stream's dirt is BANKED before the re-read**, not flushed by it. The
+quiet mount PARKS the volume onto itself first, and a park flushes the live
+dirty FAT range unless `dws_hpark` banks it - which it refuses inside a
+`WRITE_SEQ` call (`[dws_flg]` raised), the very call a held stream's next
+chunk is. Flushed there, the held stream's FAT would reach whatever disk is
+in the drive before LBA 0 was read, and with nothing banked a different
+signature would leave the hold pending and UNPOISONED, for the next close,
+checkpoint or unlock to link the old chain onto the new disk - a DOS program
+(§96.53) holding a handle across "swap disks, press a key" reaches it. So
+`dskw_wck` banks it itself, through §18.8.5's own exchange: a pending hold on
+this volume with a live range calls `dws_hswap` before the mount. The same
+signature's window reuse gives it back (`dws_hret`); another disk's load
+POISONS the hold (`dws_hload`), and the commit that meets it answers
+`FERR_IO` and seals nothing (+22 bytes of `.cold` on kern_big and kern_mega).
 
 **What it costs, per write**: when the motor is turning and nothing ran with
 it stopped, a near call and `dsk_media_ok`'s compares - no I/O. Otherwise one
@@ -39531,7 +39552,8 @@ quiet mount, which is ONE `int 13h` (LBA 0; the FAT window is kept) and a
 seek to cylinder 0 - which a create, replace, delete, rename or mkdir on a
 floppy pays anyway for its FAT and directory, so the extra is a revolution;
 a write-at inside a file or a `WRITE_SEQ` chunk after a pause pays the seek
-as well. It bumps `[dsk_mgen]`, so a `READ_SEQ` cursor re-walks once.
+as well - and only the seek: a held stream's FAT is banked, not
+written, so the same disk costs it no FAT flush. It bumps `[dsk_mgen]`, so a `READ_SEQ` cursor re-walks once.
 
 **Not inside a batch** (§18.9.3): there the caller has said the disk is the
 same disk, and §18.9.3 rejects a motor gate for exactly that bracket, so
@@ -39544,8 +39566,9 @@ writes for 20 blocks, 131.8 guest s; with the batch test 7 and 108.2 s,
 §18.8.5's table being 6). `[dsk_mvok]` is left as it was, so the first write
 after the batch ends re-checks.
 
-**Bytes**: `kern_big` `.cold` +87 (+80 as first built, +7 the batch test)
-and `.bss` +1 (`[dsk_mvok]`), `.text` unchanged, resident; `kern_mega` the same (its `.cold` above 1MB). The warm
+**Bytes**: `kern_big` `.cold` +109 (+80 as first built, +7 the batch test,
++22 the held stream's bank) and `.bss` +1 (`[dsk_mvok]`), `.text` unchanged,
+resident; `kern_mega` the same (its `.cold` above 1MB). The warm
 test's store is `mov [dsk_mvok], ch` (CH is 0 there, four bytes) and
 `.publish` carries a one-byte pad after its word store, so `dsk_runcap` and
 `dsk_next_clus_x` keep their measured parity (`hotpar`).

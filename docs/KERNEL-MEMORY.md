@@ -341,39 +341,39 @@ had added.
   "big": {
     "b2res": 3584,
     "b3m": 448,
-    "b3ram": 5971,
-    "b3res": 960,
+    "b3ram": 5979,
+    "b3res": 816,
     "blift": 544,
     "blobseg": 6560,
-    "boot2": 3210,
-    "boot3": 7952,
+    "boot2": 3220,
+    "boot3": 7968,
     "bootmax": 114688,
-    "bss": 4921,
+    "bss": 4930,
     "budget": 100864,
     "codemax": 65536,
-    "cold": 37194,
-    "coldpara": 2325,
-    "colds": 3646,
+    "cold": 37273,
+    "coldpara": 2330,
+    "colds": 3649,
     "fatpara": 288,
-    "fats": 2853,
+    "fats": 2856,
     "grace": 2048,
-    "imgpara": 2757,
+    "imgpara": 2760,
     "kend": 6016,
     "kseg": 96,
     "ksize": 94720,
     "lowbss": 5358,
     "lowpara": 367,
-    "lows": 3141,
+    "lows": 3144,
     "minramkb": 128,
     "ovl": 2050,
     "stk0": 512,
-    "text": 39180,
-    "toppara": 2875,
+    "text": 39215,
+    "toppara": 2872,
     "vga": 2197,
     "vgabuf": 336,
     "vgabufpara": 21,
-    "vgars": 3508,
-    "vgas": 5971
+    "vgars": 3511,
+    "vgas": 5979
   },
   "emu": {
     "b2res": 3584,
@@ -925,15 +925,15 @@ there and nowhere else.
 <!-- kernsize:themes -->
 | theme | bytes | share |
 |---|---:|---:|
-| the file system, end to end | 29,249 | 38.3% |
-| the window system and its furniture | 22,139 | 29.0% |
+| the file system, end to end | 29,323 | 38.3% |
+| the window system and its furniture | 22,139 | 28.9% |
 | drawing: adapters, primitives, glyphs, icons | 10,460 | 13.7% |
-| hardware: drivers, clock, mouse, sound, CPU, XMS | 7,599 | 9.9% |
+| hardware: drivers, clock, mouse, sound, CPU, XMS | 7,639 | 10.0% |
 | the kernel proper: API table, heap, scheduler, events | 6,270 | 8.2% |
 | the About box, the one built-in kind left in apps.inc | 345 | 0.5% |
 | the Control Panel | 312 | 0.4% |
 | kern_mega: protected mode, the pool, the DOS park | 0 | 0.0% |
-| **total** | **76,374** | |
+| **total** | **76,488** | |
 <!-- /kernsize:themes -->
 
 <!-- BEGIN generated table -->
@@ -941,8 +941,8 @@ there and nowhere else.
 |---|---:|---:|---:|---:|---:|---:|
 | `files.inc` — the Disk window (§22) | 1,170 | 7,601 | **8,771** | 507 | — | — |
 | `wm.inc` — the window manager (§11) | 8,430 | 152 | **8,582** | 856 | — | — |
-| `disk.inc` — volumes, mount, the FAT read path (§18–19) | 408 | 7,014 | **7,422** | 423 | — | — |
-| `diskw.inc` — the FAT write path (§18.4–18.6) | 24 | 4,832 | **4,856** | 168 | — | — |
+| `disk.inc` — volumes, mount, the FAT read path (§18–19) | 408 | 7,066 | **7,474** | 423 | — | — |
+| `diskw.inc` — the FAT write path (§18.4–18.6) | 24 | 4,854 | **4,878** | 168 | — | — |
 | `vga12.inc` — the VGA planar primitives (§5) | 3,438 | 1,412 | **4,850** | 38 | 526 | — |
 | `mouse.inc` — serial mouse and the cursor (§9) | 3,438 | 6 | **3,444** | 115 | 824 | — |
 | `memory.inc` — the claim heap (§50) | 283 | 2,586 | **2,869** | 28 | 324 | — |
@@ -950,7 +950,7 @@ there and nowhere else.
 | `assoc.inc` — file type associations (§54) | 504 | 1,931 | **2,435** | 31 | — | — |
 | `menu.inc` — the menu bar and pull-downs (§12) | 2,233 | 149 | **2,382** | 205 | 84 | — |
 | `fdlg.inc` — the Standard File dialog (§38) | 55 | 2,039 | **2,094** | 64 | — | — |
-| `driver.inc` — loadable drivers + `SYSTEM.CFG` (§51) | 503 | 1,493 | **1,996** | 190 | — | 108 |
+| `driver.inc` — loadable drivers + `SYSTEM.CFG` (§51) | 538 | 1,498 | **2,036** | 199 | — | 118 |
 | `font.inc` — the 8×8 glyph renderer (§6) | 1,971 | — | **1,971** | 19 | 16 | — |
 | `desk.inc` — the desktop and volume zones (§14/§26.1) | 23 | 1,726 | **1,749** | 163 | — | — |
 | `instance.inc` — instances and the built-in kinds (§29) | 1,578 | 121 | **1,699** | 703 | — | — |
@@ -1003,7 +1003,7 @@ there and nowhere else.
 | `dockmod.inc` — `DOCK.DRV`, the Advanced Dock runtime (§30.5), an on-demand module on `kern_big` | — | — | **0** | — | — | — |
 | `extmod.inc` — `EXTD.DRV`, the extended desktop's placement policy (§39.19.6), an on-demand module on `kern_big` | — | — | **0** | — | — | — |
 | `kernel.asm` — API table, entry points, `kmain`, the shims | — | — | **0** | — | — | 3 |
-| **total** | **39,180** | **37,194** | **76,374** | **4,921** | **5,358** | **3,210** |
+| **total** | **39,215** | **37,273** | **76,488** | **4,930** | **5,358** | **3,220** |
 <!-- END generated table -->
 
 ### Reading it

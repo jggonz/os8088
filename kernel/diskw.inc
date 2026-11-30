@@ -611,6 +611,16 @@ dskw_wck:
     test dh, dh                 ; ...or a transfer ran with it stopped since
     jnz .ok                     ; the last mount: check
 .chk:
+%ifdef DSKW_WSEQ
+    cmp byte [dws_hold], 1      ; A HELD STREAM ON THIS VOLUME BANKS ITS DIRT
+    jne .mnt                    ; FIRST (SPEC.md 18.8.5): the mount's park
+    call dws_ours.vol           ; would flush it onto a disk not yet read -
+    jne .mnt                    ; its own WRITE_SEQ chunk is the call
+    cmp word [dsk_fatd0], 0xFFFF ; dws_hpark refuses, [dws_flg] raised. The
+    je .mnt                     ; same disk takes it back (dws_hret), another
+    call dws_hswap              ; poisons the hold (dws_hload), and the close
+.mnt:                           ; that meets it answers FERR_IO
+%endif
     push word [dsk_sigcur]      ; which disk the caller's view came off
     mov ax, [dsk_cwd]
     call dsk_chdir_q_x.go       ; a QUIET mount where we stand (disk.inc's

@@ -1493,7 +1493,6 @@ dsk_xfer:
                                 ; the warm test below may spend CX, and DX is
                                 ; dead until .sector's CHS arithmetic (kentc_bp
                                 ; banked both for the exit)
-%ifndef KD_BUILD                ; (kern_dos's fpg_busy is a stub: nothing to arm)
     mov dl, [disk_drive]        ; **A STOPPED FLOPPY MOTOR IS WARM ALREADY**
     call dsk_media_ok           ; (SPEC.md 12.8.3.1). The first transfer of a
     jnc .warm                   ; mount is the one-sector boot read, and it is
@@ -1502,9 +1501,13 @@ dsk_xfer:
                                 ; SPEC.md 18.9.1.3: this transfer may spin
                                 ; the motor up on a disk nobody has signed.
                                 ; CH is 0 here - below - so the store is 4
-                                ; bytes, and dsk_runcap keeps its parity)
+                                ; bytes, and dsk_runcap keeps its parity.
+                                ; kern_dos asks for this store alone: its
+                                ; DOS writes through dskw_wck as well)
 %endif
+%ifndef KD_BUILD                ; (kern_dos's fpg_busy is a stub: nothing to arm)
     mov cl, FPG_WARM            ; the one that carries the SPIN-UP - an AT
+%endif
 .warm:                          ; BIOS waits DPT byte 10 for it, one second on
                                 ; a 286 - so FPG_WARM's sector count put the
                                 ; widget and the busy pointer up only AFTER the
@@ -1515,7 +1518,6 @@ dsk_xfer:
                                 ; asked for the media question. CL and not CX:
                                 ; a transfer is at most 128 sectors (ES:BX is
                                 ; one segment), so CH is already 0
-%endif
     call KERNEL_SEG:fpg_busy    ; **EVERY SECTOR IN THE MACHINE PASSES HERE,
                                 ; SO THIS IS WHERE THE PROGRESS WIDGET IS PUT
                                 ; UP** (SPEC.md 12.8.3). CX is what this call
