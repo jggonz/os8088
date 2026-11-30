@@ -271,4 +271,10 @@
 #             both vid_ctx records' [vid_seg] as well, two more words of
 #             .text. They are read and written in protected mode only, but
 #             they sit beside the two the real-mode side already shares
-3795
+# 2026-11-30: -32, to 3,763, kernel size pass 22 (the joystick's 16 bytes
+#             over the image rung): ten KES/KSEGR sites where DS is
+#             provably the kernel's data become `push ds / pop es` or
+#             `mov reg, ds` (-3 or -2 each on kern_mega, the same size
+#             elsewhere), and vid_ctx_act no longer reloads or banks the DS
+#             every caller already has (-9 on kern_mega, -6 on kern_big)
+3763
