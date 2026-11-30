@@ -251,7 +251,9 @@ section .modw
 ; buttons on every window, which is the owner's decision (SPEC.md 76.14.5).
 ; -----------------------------------------------------------------------------
 wn_title.none:                  ; ...and nothing banked yet, so the near return
-    ret                         ; under the `jmp far` is all that is owed
+    jmp KERNEL_SEG:kret_ret     ; under the `jmp far` is all that is owed -
+                                ; and it is a KERNEL offset: a bare `ret`
+                                ; here pops it into this image's segment
 wn_title:
     WM_CHROMELESS di            ; A FULLSCREEN WINDOW HAS NO TITLE BAR, and
     jnz .none                   ; nor has a DESK one (SPEC.md 11.103.5): this

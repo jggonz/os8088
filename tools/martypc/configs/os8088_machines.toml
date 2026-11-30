@@ -2807,6 +2807,25 @@ overlays = [
     type = "Mpu401"
     io_base = 0x330
 
+# THE ZIP DRIVE MACHINES (SPEC.md 138.8, patches/18-zip-lpt.patch): an Iomega
+# Zip drive on the LPT card at 378h, over a HOST image file. The image is
+# $OS88_ZIPIMG, which os88marty.launch(zip=...) sets per instance; with none
+# the drive is empty (NOT READY, medium not present) until the debug server's
+# `zip_insert` puts one in. Every register answer is given in the same I/O
+# cycle - there is no timing model, so a number measured here is a guest
+# CYCLE count and nothing about the drive's own speed.
+#
+#   os8088_5150_cga_zip0       VPI0 (Zip 100, PPA3), an XT's OUTPUT-ONLY card:
+#                              nibble reads are the only way in
+#   os8088_5150_cga_zip2       VPI2 (Zip Plus, MatchMaker), output-only card
+#   os8088_5150_cga_zip250     VPI2, INQUIRY says ZIP 250 (489,532 sectors)
+#   os8088_5150_cga_zip0_bidir VPI0 on a BIDIRECTIONAL card: control bit 5
+#                              tri-states the data latch, so PS/2 byte reads work
+#   os8088_5150_cga_zip2_bidir VPI2 on a bidirectional card
+#
+# GLaBIOS, 360KB drives, CGA, the serial mouse - the cable machine's shape
+# (os8088_5150_cga_lpt), so the same disks boot it.
+
 # os8088_xt_vga_zip0 - SPEC.md 138's Zip drive (VPI0) on the VGA XT: the
 # colour face of the Zip page and the desktop zone (MartyPC models no EGA),
 # for the QA run's looks and the PR's pictures. Patch 18's drive, as on the
