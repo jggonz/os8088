@@ -91,8 +91,33 @@ def main():
           "vxabi.inc: VX_NSEL selectors, numbered 0..%s" % (nsel,),
           "the selectors index the driver's jump table")
     emitted = {s: 0 for s in sels}
+    # A MODULE IMAGE that issues a selector a kernel body already owns, with
+    # that body's register contract unchanged, is a second CALLER of the one
+    # driver body, not a second body - so it is listed here with its reason
+    # and held to exactly that: the selector must still have its one kernel
+    # hook, and the image may issue nothing else.
+    REUSE = {"wallmod.inc": ("VX_BLIT4",)}  # WALL.DRV lays a VESA row with
+    #   gfx_blit4's own selector and block (SPEC.md 136.6): no VX_ABI_VER move
+    reused = {}
     for f in sorted(os.listdir(os.path.join(ROOT, "kernel"))):
         if not f.endswith(".inc"):
+            continue
+        if f in REUSE:
+            with open(os.path.join(ROOT, "kernel", f), errors="replace") as fh:
+                for line in fh:
+                    m = re.match(r"^\s*(?:\w+\s+)?db\s+(VX_[A-Z0-9]+)"
+                                 r"(?:\s*\|\s*VX_CONT)?\s*$", code(line))
+                    if m or HOOK.match(code(line)):
+                        sel = m.group(1) if m else \
+                            HOOK.match(code(line)).group(2).rstrip(",")
+                        reused.setdefault(f, []).append(sel)
+            for sel in reused.get(f, []):
+                check(sel in REUSE[f],
+                      "%s issues only the selectors it is listed for (%s)"
+                      % (f, sel),
+                      "a module may reuse a kernel body's selector and "
+                      "contract; a NEW selector is an ABI change "
+                      "(vxabi.inc's VX_ABI_VER)")
             continue
         with open(os.path.join(ROOT, "kernel", f), errors="replace") as fh:
             for line in fh:

@@ -1,6 +1,6 @@
 {
  "DRV_VER": {
-  "fingerprint": "a8f72a915b39c66209a9e4ebd7f3ff2809b98c8e3943c31058e8970f4af37b99",
+  "fingerprint": "a78b1333aa721651bd3c20ab85087433d1aa762a247fb56672ef26bf8ecfb8a1",
   "version": 14
  },
  "HD_ABI_VER": {
@@ -8,7 +8,7 @@
   "version": 7
  },
  "PKG_FMT": {
-  "fingerprint": "78d9a6aeaf42b14a7e9ff44e3a9493639ab52ecd4166769ac38ceda37300db9a",
+  "fingerprint": "3816720b2d14ba8c34071865a61da0f0d887856ee544ff0a530096dba310b147",
   "version": 13
  },
  "VX_ABI_VER": {
@@ -2491,6 +2491,20 @@
    "guard": "VX_ABI_VER",
    "reason": "VXV_INFO (0x44): additive verb for the wide Display page, like VXV_PM; an image or kernel from before it cannot be broken by it, so VX_ABI_VER stays 6",
    "to": 6
+  },
+  {
+   "fingerprint": "3816720b2d14ba8c34071865a61da0f0d887856ee544ff0a530096dba310b147",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "OSAPI_GFX_DESK reports CF=1 when it laid a wallpaper (SPEC 136.5)",
+   "to": 13
+  },
+  {
+   "fingerprint": "a78b1333aa721651bd3c20ab85087433d1aa762a247fb56672ef26bf8ecfb8a1",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "OSAPI_GFX_DESK reports CF=1 when it laid a wallpaper (SPEC 136.5)",
+   "to": 14
   }
  ]
 }

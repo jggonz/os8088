@@ -879,7 +879,11 @@ CFG_THMC    equ CFG_THMS + 1    ; 5 bytes: the Color row's colours a preset
                                 ; restores a preset with the loop that restores
                                 ; everything else and no table of presets
 CFG_KL      equ CFG_THMC + 5    ; staged keyboard ID, not a live-state copy
-CFG_NB      equ CFG_KL + 1      ; one new record byte (SPEC.md 31.16, 9.16.4)
+CFG_WP      equ CFG_KL + 1      ; db: the wallpaper, 0 none / 1 shown (SPEC.md
+                                ; 136.4) - 'TP''s shape: NOT in _map, no kernel
+                                ; byte holds it. The boot reads it once and
+                                ; CPG_WALL edits it here
+CFG_NB      equ CFG_WP + 1      ; one new record byte (SPEC.md 31.16, 9.16.4)
 %if DRV_PBLOB_SZ != 1
   %error "driver: ctrl.inc's cp_ppin finds the sound row's pin ONE byte under the Ethernet row's"
 %endif
@@ -1040,7 +1044,9 @@ DRV_CFG_MAPN equ 8
                                 ; 'DK' precedent, word for word)
     dw 'KL'                     ; Keyboard Layout: explicit map or BIOS default
     db 1, 1, CFG_KL
-CFG_NKEY    equ 16              ; ...and 'DK' (DOCK_OPT is kern_big's); 'VC'
+    dw 'WP'                     ; WallPaper shown (SPEC.md 136.4): its own key,
+    db 1, 1, CFG_WP             ; 'TP''s and 'DK''s reason - no record grows
+CFG_NKEY    equ 17              ; ...and 'DK' (DOCK_OPT is kern_big's); 'VC'
                                 ; went into 'VM' (CFG_VGCB)
 %else
     dw 'TP'                     ; same key, same reason, on kern_small too -

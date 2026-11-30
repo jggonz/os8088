@@ -151,7 +151,8 @@ SECTION_SEG = {".text": "KERNEL_SEG", ".bss": "KERNEL_SEG",
                # kernel size pass 13's two (FDLG.DRV's bss, WIN95.DRV's title
                # scratch) did it again
                ".modu": None, ".modcb": None, ".modhb": None, ".modpb": None,
-               ".moddb": None, ".modwb": None}
+               ".moddb": None, ".modwb": None,
+               ".modg": None, ".modgb": None}   # WALL.DRV (SPEC.md 136)
 # Every section either kernel emits, and the list is the UNION of both builds:
 # `.modh` is hibernate's (SPEC.md 87) and `.modp`/`.modd` are kern_small's
 # (SPEC.md 22.3.0, 38.0), so no kernel emits all six module sections and each

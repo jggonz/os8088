@@ -25,17 +25,31 @@ Status letters: `-` not started, `B` building, `I` integrated into
 | id | agent | status | story | done when |
 |---|---|---|---|---|
 | W0 | lead | I | The contract (SPEC 136), this plan, the mockups and tile art kept as source | committed on `feature/wallpaper` |
-| W1 | `art` | - | As a user, I find six built-in wallpapers on my system disk, each a 4bpp tile and a 1bpp tile, made from art kept as source | `tools/os88wall.py` builds `build/wall/*.WAL` from `kernel/wallart/`; `t_wall` (fast) checks every file against SPEC 136.2; the files are in `SYSTEM\WALLPAPR\` on the system disks (360KB measured, SPEC 136.10) |
-| W2 | `core` | - | As a user with a wallpaper chosen, I see it tiled behind every window on VGA, EGA, CGA, Hercules and VESA, on a second display too, and moving a window redraws only what it uncovered | `gfx_wall` + the `thm_desk` arm + `WALL.DRV` (three renderers) + boot and `vid_switch` apply + `'WP'` + `CPG_WALL` + `desk_bpat`; kern_big, kern_emu and kern_mega build; resident <= 128 bytes and no rung crossed on any kernel; one boot per adapter looked at; a gfxbench case exists |
-| W3 | `cpw` | - | As a VGA/VESA user, I pick a wallpaper from a gallery of thumbnails on the wide Control Panel's Wallpaper page, or Browse... for a `.WAL` of my own | the page per the mockups, through `CPG_WALL`; looked at on VGA 640x480 and VESA 1024x768 |
-| W4 | `cpc` | - | As an EGA, CGA or Hercules user, I pick a wallpaper on the compact Control Panel's Wallpaper page and see a preview at my screen's depth | the page per the mockups, through `CPG_WALL`; looked at on EGA and CGA; `CTRL.DRV` within its bound on every kernel |
-| W5 | `pkg` | - | As a Desk Clock user, its transparent corners show the wallpaper, not a dither | `dk_gsample`'s rebuild replaced by `OSAPI_GFX_DESK` under a wallpaper (SPEC 136.5 item 4); looked at |
+| W1 | `art` | I | As a user, I find six built-in wallpapers on my system disk, each a 4bpp tile and a 1bpp tile, made from art kept as source | `tools/os88wall.py` builds `build/wall/*.WAL` from `kernel/wallart/`; `t_wall` (fast) checks every file against SPEC 136.2; the files are in `SYSTEM\WALLPAPR\` on the system disks (360KB measured, SPEC 136.10) |
+| W2 | `core` | I | As a user with a wallpaper chosen, I see it tiled behind every window on VGA, EGA, CGA, Hercules and VESA, on a second display too, and moving a window redraws only what it uncovered | `gfx_wall` + the `thm_desk` arm + `WALL.DRV` (three renderers) + boot and `vid_switch` apply + `'WP'` + `CPG_WALL` + `desk_bpat`; kern_big, kern_emu and kern_mega build; resident <= 128 bytes and no rung crossed on any kernel; one boot per adapter looked at; a gfxbench case exists |
+| W3 | `cpw` | B | As a VGA/VESA user, I pick a wallpaper from a gallery of thumbnails on the wide Control Panel's Wallpaper page, or Browse... for a `.WAL` of my own | the page per the mockups, through `CPG_WALL`; looked at on VGA 640x480 and VESA 1024x768 |
+| W4 | `cpc` | B | As an EGA, CGA or Hercules user, I pick a wallpaper on the compact Control Panel's Wallpaper page and see a preview at my screen's depth | the page per the mockups, through `CPG_WALL`; looked at on EGA and CGA; `CTRL.DRV` within its bound on every kernel |
+| W5 | `pkg` | I | As a Desk Clock user, its transparent corners show the wallpaper, not a dither | `dk_gsample`'s rebuild replaced by `OSAPI_GFX_DESK` under a wallpaper (SPEC 136.5 item 4); looked at |
 | W6 | lead | - | QA in emulation over every story and adapter, the fix round, the final pass, the measurements of SPEC 136.10 | QA list below empty or deferred with reasons; soak union + `test-full` green; PR body with screenshots per adapter |
+
+W3 is integrated but assembled only once `ctrl.inc` defines `WAL_PAGE` (W4's merge turns it on, D8). W5 is integrated in its reduced form (below).
+
+## Owner decisions taken
+
+| # | date | decision |
+|---|---|---|
+| D4 | 2026-11-24 | `OSAPI_GFX_DESK` returns CF = 1 when it laid a wallpaper (a contract clarification, no PKG_FMT bump), so Desk Clock can tell |
+| D6 | 2026-11-24 | kern_emu crosses no rung: a size pass in its own VMware pointer code (-46 bytes, SPEC 136.10.1) rather than the +512 rung |
+| D7 | 2026-11-30 | `MOD_MAX_KB` 17 -> 18, because kern_mega's `CTRL.DRV` could not hold the compact page and the gate under 17 KB |
 
 ## QA list
 
 (The QA pass writes here: what was done, seen, expected, adapter, screenshot.)
 
+- QA-0 (from core's looks, to check): on Hercules, BRICKS' mono tile shows a dark vertical band every 64 px; the glass matches the file, so it is the art (`kernel/wallart/bricks-m.png`), not the renderer.
+
 ## Deferred
 
-(Nothing yet.)
+- **Browse... on the wide page** (and the compact one): the Standard File dialog's completion proc must be a near proc in the kernel segment, which a module cannot be, so it needs a resident thunk; kern_emu has 5 bytes of margin after D6. A later PR, with a resident budget of its own.
+- **The wallpaper under Desk Clock's corners** (W5's full form): over a wallpaper the dial's corners are composed WHITE (the probe of D4 tells it). Showing the picture there is ~450 B, makes the face cache unusable under a wallpaper (every paint composes the whole face, ~3x) and flashes bare wallpaper over the damage once a second. pkg-report.md has the analysis.
+- **A user's own `.WAL`** follows from Browse...: until then the gallery is what is in `SYSTEM\WALLPAPR\` (the wide face lists that folder, so a file copied there appears).
