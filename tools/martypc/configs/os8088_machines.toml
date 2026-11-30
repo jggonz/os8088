@@ -2742,3 +2742,312 @@ overlays = [
     type = "CGA"
     clock_mode = "Dynamic"
 
+
+# THE EXTENDED DESKTOP WITH ROOM ON IT (SPEC.md 39.19): the VGA + Hercules XT
+# above with a NEC V20, two 1.44MB drives, an XT-IDE disk, a Sound Blaster and
+# the recording MPU-401. The V20 is for WIN16, which refuses Microsoft's
+# programs on an 8088 (SPEC.md 124.4). Every other two-card machine here has 360KB drives, so a
+# package whose document does not fit beside it on 354 clusters (PageDesk and
+# XTGUIDE.PDF), a player that decodes to a hard disk first (XTMP3 on an 8088,
+# SPEC.md 121.10) and MIDI out (MIDIRack, SPEC.md 105.8.5) could not be put on
+# both displays at once. Boots the 1.44MB pair; mount a VHD (`--mount
+# hd:0:<vhd>`, tools/os88hdd.py --noboot) for the disk.
+[[machine]]
+name = "os8088_xt_vga_herc_v20_hdd_144"
+type = "Ibm5160"
+rom_set = "glabios_xt"
+speaker = true
+overlays = [
+    "pcxt_2_serial_ports",
+    "us_modelf_keyboard",
+    "microsoft_serial_mouse_com1",
+]
+
+    [machine.cpu]
+    upgrade_type = "NecV20"
+
+    [machine.memory]
+    conventional.size = 0xA0000
+    conventional.wait_states = 0
+
+    [machine.fdc]
+    bus_type = "ISA"
+    type = "IbmNec"
+        [[machine.fdc.drive]]
+        type = "1.44m"
+        [[machine.fdc.drive]]
+        type = "1.44m"
+
+    [machine.hdc]
+    bus_type = "ISA"
+    type = "XtIde"
+
+        [[machine.hdc.drive]]
+        format = "Mfm"
+        vhd = "default_xtide.vhd"
+
+    [[machine.video]]
+    bus_type = "ISA"
+    type = "VGA"
+    clock_mode = "Default"
+
+    [[machine.video]]
+    bus_type = "ISA"
+    type = "MDA"
+    subtype = "Hercules"
+    clock_mode = "Dynamic"
+
+    [[machine.sound]]
+    type = "SoundBlaster"
+    io_base = 0x220
+    irq = 7
+    dsp_version = [2, 1]
+
+    [[machine.sound]]
+    type = "Mpu401"
+    io_base = 0x330
+
+# THE ZIP DRIVE MACHINES (SPEC.md 138.8, patches/18-zip-lpt.patch): an Iomega
+# Zip drive on the LPT card at 378h, over a HOST image file. The image is
+# $OS88_ZIPIMG, which os88marty.launch(zip=...) sets per instance; with none
+# the drive is empty (NOT READY, medium not present) until the debug server's
+# `zip_insert` puts one in. Every register answer is given in the same I/O
+# cycle - there is no timing model, so a number measured here is a guest
+# CYCLE count and nothing about the drive's own speed.
+#
+#   os8088_5150_cga_zip0       VPI0 (Zip 100, PPA3), an XT's OUTPUT-ONLY card:
+#                              nibble reads are the only way in
+#   os8088_5150_cga_zip2       VPI2 (Zip Plus, MatchMaker), output-only card
+#   os8088_5150_cga_zip250     VPI2, INQUIRY says ZIP 250 (489,532 sectors)
+#   os8088_5150_cga_zip0_bidir VPI0 on a BIDIRECTIONAL card: control bit 5
+#                              tri-states the data latch, so PS/2 byte reads work
+#   os8088_5150_cga_zip2_bidir VPI2 on a bidirectional card
+#
+# GLaBIOS, 360KB drives, CGA, the serial mouse - the cable machine's shape
+# (os8088_5150_cga_lpt), so the same disks boot it.
+
+# os8088_xt_vga_zip0 - SPEC.md 138's Zip drive (VPI0) on the VGA XT: the
+# colour face of the Zip page and the desktop zone (MartyPC models no EGA),
+# for the QA run's looks and the PR's pictures. Patch 18's drive, as on the
+# CGA _zip machines; OS88_ZIPIMG / launch(zip=) names the image.
+[[machine]]
+name = "os8088_xt_vga_zip0"
+type = "Ibm5160"
+rom_set = "glabios_xt"
+speaker = true
+overlays = [
+    "pcxt_2_360k_floppies",
+    "pcxt_2_serial_ports",
+    "us_modelf_keyboard",
+    "microsoft_serial_mouse_com1",
+]
+
+    [machine.memory]
+    conventional.size = 0xA0000
+    conventional.wait_states = 0
+
+    [[machine.video]]
+    bus_type = "ISA"
+    type = "VGA"
+    clock_mode = "Default"
+
+    [[machine.parallel]]
+    bus_type = "ISA"
+    type = "Standard"
+        [[machine.parallel.port]]
+        io_base = 0x378
+        bidir = false
+
+    [machine.zip]
+    protocol = "vpi0"
+
+# os8088_5150_herc_zip0 - the same Zip drive (VPI0) on a Hercules 5150: the
+# 1bpp face of the Zip page and the zone at 720x348, for the QA run's looks
+# and the PR's pictures (os8088_5150_herc_covox_720_gla is the no-drive leg).
+[[machine]]
+name = "os8088_5150_herc_zip0"
+type = "Ibm5150v256K"
+rom_set = "glabios_pc"
+speaker = true
+overlays = [
+    "pcxt_2_360k_floppies",
+    "pcxt_2_serial_ports",
+    "us_modelf_keyboard",
+    "microsoft_serial_mouse_com1",
+]
+
+    [machine.memory]
+    conventional.size = 0xA0000
+    conventional.wait_states = 0
+
+    [[machine.video]]
+    bus_type = "ISA"
+    type = "MDA"
+    subtype = "Hercules"
+    clock_mode = "Dynamic"
+
+    [[machine.parallel]]
+    bus_type = "ISA"
+    type = "Standard"
+        [[machine.parallel.port]]
+        io_base = 0x378
+        bidir = false
+
+    [machine.zip]
+    protocol = "vpi0"
+
+[[machine]]
+name = "os8088_5150_cga_zip0"
+type = "Ibm5150v256K"
+rom_set = "glabios_pc"
+speaker = true
+overlays = [
+    "pcxt_2_360k_floppies",
+    "pcxt_2_serial_ports",
+    "us_modelf_keyboard",
+    "microsoft_serial_mouse_com1",
+]
+
+    [machine.memory]
+    conventional.size = 0xA0000
+    conventional.wait_states = 0
+
+    [[machine.video]]
+    bus_type = "ISA"
+    type = "CGA"
+    clock_mode = "Dynamic"
+
+    [[machine.parallel]]
+    bus_type = "ISA"
+    type = "Standard"
+        [[machine.parallel.port]]
+        io_base = 0x378
+        bidir = false
+
+    [machine.zip]
+    protocol = "vpi0"
+
+[[machine]]
+name = "os8088_5150_cga_zip2"
+type = "Ibm5150v256K"
+rom_set = "glabios_pc"
+speaker = true
+overlays = [
+    "pcxt_2_360k_floppies",
+    "pcxt_2_serial_ports",
+    "us_modelf_keyboard",
+    "microsoft_serial_mouse_com1",
+]
+
+    [machine.memory]
+    conventional.size = 0xA0000
+    conventional.wait_states = 0
+
+    [[machine.video]]
+    bus_type = "ISA"
+    type = "CGA"
+    clock_mode = "Dynamic"
+
+    [[machine.parallel]]
+    bus_type = "ISA"
+    type = "Standard"
+        [[machine.parallel.port]]
+        io_base = 0x378
+        bidir = false
+
+    [machine.zip]
+    protocol = "vpi2"
+
+[[machine]]
+name = "os8088_5150_cga_zip250"
+type = "Ibm5150v256K"
+rom_set = "glabios_pc"
+speaker = true
+overlays = [
+    "pcxt_2_360k_floppies",
+    "pcxt_2_serial_ports",
+    "us_modelf_keyboard",
+    "microsoft_serial_mouse_com1",
+]
+
+    [machine.memory]
+    conventional.size = 0xA0000
+    conventional.wait_states = 0
+
+    [[machine.video]]
+    bus_type = "ISA"
+    type = "CGA"
+    clock_mode = "Dynamic"
+
+    [[machine.parallel]]
+    bus_type = "ISA"
+    type = "Standard"
+        [[machine.parallel.port]]
+        io_base = 0x378
+        bidir = false
+
+    [machine.zip]
+    protocol = "vpi2"
+    model = "zip250"
+
+[[machine]]
+name = "os8088_5150_cga_zip0_bidir"
+type = "Ibm5150v256K"
+rom_set = "glabios_pc"
+speaker = true
+overlays = [
+    "pcxt_2_360k_floppies",
+    "pcxt_2_serial_ports",
+    "us_modelf_keyboard",
+    "microsoft_serial_mouse_com1",
+]
+
+    [machine.memory]
+    conventional.size = 0xA0000
+    conventional.wait_states = 0
+
+    [[machine.video]]
+    bus_type = "ISA"
+    type = "CGA"
+    clock_mode = "Dynamic"
+
+    [[machine.parallel]]
+    bus_type = "ISA"
+    type = "Standard"
+        [[machine.parallel.port]]
+        io_base = 0x378
+        bidir = true
+
+    [machine.zip]
+    protocol = "vpi0"
+
+[[machine]]
+name = "os8088_5150_cga_zip2_bidir"
+type = "Ibm5150v256K"
+rom_set = "glabios_pc"
+speaker = true
+overlays = [
+    "pcxt_2_360k_floppies",
+    "pcxt_2_serial_ports",
+    "us_modelf_keyboard",
+    "microsoft_serial_mouse_com1",
+]
+
+    [machine.memory]
+    conventional.size = 0xA0000
+    conventional.wait_states = 0
+
+    [[machine.video]]
+    bus_type = "ISA"
+    type = "CGA"
+    clock_mode = "Dynamic"
+
+    [[machine.parallel]]
+    bus_type = "ISA"
+    type = "Standard"
+        [[machine.parallel.port]]
+        io_base = 0x378
+        bidir = true
+
+    [machine.zip]
+    protocol = "vpi2"

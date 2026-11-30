@@ -43,6 +43,15 @@ and needs no maintenance merge in between.
 **Anything not in the PR is lost at the re-cut.** The fresh branch starts from
 `main`, which holds only what the squash carried.
 
+**That includes what the PR leaves out ON PURPOSE.** The fork-only files the
+PR lifts (CLAUDE.md's *Working in this fork* rule 9: `tools/session-sync.sh`
+and `tools/session-branch.sh`) are absent from `main`, so a re-cut that
+three-way merges from a base predating the lift reads their absence as
+`main` DELETING them, and takes it. 2026-11-26's re-cut (`f7a9719fc`) did
+exactly that while copying CLAUDE.md over whole, so the rule came back
+without its scripts. After a re-cut, `git diff --stat <old branch> HEAD`
+filtered to deletions is the check; restore what only the fork carries.
+
 ## Rule 0 — unshallow before believing anything about ancestry
 
 A fresh agent session gets a **shallow clone**, and on a shallow clone git does
@@ -320,6 +329,15 @@ squashed, and that shapes what to write:
     Makefile's comment, six `tests/suite.py` rows, five `apps/wireball/`
     comments, and #257/#258's §107.5 in `CLAUDE.md`, `AGENTS.md` (heading and
     Set 160 anchor), `PERFORMANCE.md` Set 160 and `docs/MARTYPC-DEBUG.md`.
+  - #415: the BRANCH's section 136, Input Check, met no section on `main`,
+    which had gone from §135 to §138 ZIP.DRV (#412) - but 136 and 137 were
+    already claimed by the owner's open Wallpaper (#411) and Joystick (#410)
+    work. The owner's decision (2026-11-30): the incoming section takes the
+    next free number, so Input Check became **§139** and moved after §138; 151
+    citations, all in lines the branch added (SPEC.md, the Makefile,
+    `apps/inputchk/`, the suite and its unit checks, the guide lock, one
+    comment in `apps/snddiag/`). A gap on `main` is not a free number: check
+    the open PRs before taking one.
 
 ## Quick reference
 

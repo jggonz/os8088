@@ -563,6 +563,9 @@ def sys_attr(name11: bytes, boot: bool, hdd: bool = False) -> int:
         return A_HIDDEN | A_SYS     # the kernel rewrites it, so not read-only
     if not boot:
         return A_ARCH
+    # (CPWIDE.DAT, the wide panel's assets, was stamped here beside
+    # SYSTEM.CFG until driver size pass 2 assembled it into CPWIDE.DRV's
+    # image, SPEC.md 135.6: one file, stamped as every .DRV is.)
     if name11 == CFG_NAME:
         return A_HIDDEN | A_SYS | A_ARCH    # dskw_write_sys's create + commit
     if not (name11.endswith(b"DRV") or name11 in (HDBOOT_NAME, HMA_NAME)):

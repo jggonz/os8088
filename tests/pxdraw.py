@@ -496,10 +496,19 @@ def main():
         ix, iy = [x - 65536 if x >= 32768 else x for x in (u16(v, 0),
                                                          u16(v, 2))]
         ui.mo.click(ix + u16(v, 12) // 2, iy + u16(v, 14) // 2)
+        # THE SETTLED STATE, read as one predicate: an edit makes the picture
+        # a still on the NEXT tick (av_tick's .still: av_halt, then av_free
+        # zeroes px_anon), so for up to a tick after the turn lands the true
+        # state is dirty 1, anon 1, anjob 0. Waiting for dirty and then
+        # reading anon separately read inside that tick whenever the host's
+        # poll was quick to see dirty - FAIL in the whole-tier soak
+        # (2026-11-28), PASS alone. A play that never stops still fails here
         try:
-            M.until(m, lambda _: B("px_dirty") == 1 and idle(),
-                    "the turn made", poll=0.05, limit=300)
-            good = B("px_anon") == 0 and B("px_anjob") == 0
+            M.until(m, lambda _: B("px_dirty") == 1 and B("px_anon") == 0
+                    and B("px_anjob") == 0 and idle(),
+                    "the turn made and the play stopped", poll=0.05,
+                    limit=300, guest=30.0)
+            good = True
         except Exception:
             good = False
         print("%s A2: the Rotate tool's click while a GIF plays turns it "

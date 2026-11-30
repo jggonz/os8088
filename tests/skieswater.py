@@ -179,10 +179,16 @@ def main(argv):
                     break
             if not Bb("cs_back") or Bb("cs_quit") or not Bb("cs_inited"):
                 sys.exit("skieswater: the fsx bracket never took a mode at %s" % loc)
-            one_frame()                         # the first frame drawn, so
+            one_frame(stay=True)                # the first frame drawn, so
                                                 # every word below is settled
+                                                # - and the guest LEFT PAUSED:
+            # the A5 is flying, and the spawn's position and heading were read
+            # off a running guest, so a host slow to look read an aeroplane
+            # 1.6 km on - THE SEINE 17 m down the nose where it starts 1665 m
+            # (the whole-tier soak, 2026-11-28). The reads and the frame
+            # after them are one instant now; one_frame resumes it
 
-        def one_frame():
+        def one_frame(stay=False):
             """The models cs_flatverts was entered with between one cs_render
             and the next: {model address: times}."""
             m.pause()
@@ -204,7 +210,8 @@ def main(argv):
                 md = W("cs_mdl")
                 drawn[md] = drawn.get(md, 0) + 1
             m.bp_exec()
-            m.run()
+            if not stay:
+                m.run()
             return drawn
 
         def water_stripes():

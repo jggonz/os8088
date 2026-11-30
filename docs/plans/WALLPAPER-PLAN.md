@@ -39,7 +39,7 @@ W5 is integrated in its reduced form (below).
 | # | date | decision |
 |---|---|---|
 | D4 | 2026-11-24 | `OSAPI_GFX_DESK` returns CF = 1 when it laid a wallpaper (a contract clarification, no PKG_FMT bump), so Desk Clock can tell |
-| D6 | 2026-11-24 | kern_emu crosses no rung: a size pass in its own VMware pointer code (-46 bytes, SPEC 136.10.1) rather than the +512 rung |
+| D6 | 2026-11-24 | kern_emu crosses no rung: a size pass in its own VMware pointer code (-46 bytes, SPEC 136.10.1) rather than the +512 rung. Dropped at the merge with main (2026-11-30): main's kernel size pass 21 leaves kern_emu 110 bytes in its rung with the wallpaper, so main's code stands unchanged |
 | D7 | 2026-11-30 | `MOD_MAX_KB` 17 -> 18, because kern_mega's `CTRL.DRV` could not hold the compact page and the gate under 17 KB |
 
 ## QA list
@@ -59,6 +59,6 @@ The QA pass (2026-11-30, feature/wallpaper 006ff20a1, `~/Repos/wallpaper-logs/qa
 
 ## Deferred
 
-- **Browse... on the wide page** (and the compact one): the Standard File dialog's completion proc must be a near proc in the kernel segment, which a module cannot be, so it needs a resident thunk; kern_emu has 5 bytes of margin after D6. A later PR, with a resident budget of its own.
+- **Browse... on the wide page** (and the compact one): the Standard File dialog's completion proc must be a near proc in the kernel segment, which a module cannot be, so it needs a resident thunk; kern_emu had 5 bytes of margin after D6 (110 since the merge with main, but kern_mega's image rung has 8). A later PR, with a resident budget of its own.
 - **The wallpaper under Desk Clock's corners** (W5's full form): over a wallpaper the dial's corners are composed WHITE (the probe of D4 tells it). Showing the picture there is ~450 B, makes the face cache unusable under a wallpaper (every paint composes the whole face, ~3x) and flashes bare wallpaper over the damage once a second. pkg-report.md has the analysis.
 - **A user's own `.WAL`** follows from Browse...: until then the gallery is what is in `SYSTEM\WALLPAPR\` (the wide face lists that folder, so a file copied there appears).

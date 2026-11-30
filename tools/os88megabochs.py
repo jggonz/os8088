@@ -581,8 +581,14 @@ class MegaBochs(MegaMixin, om.Marty):
 
     def _status(self):
         self._bp_hit()
+        # THE CLOCK FIRST, THEN THE STATE: a fresh reading of a RUNNING
+        # guest is a stop of its own (_cycles -> _stopped -> _halt), and a
+        # breakpoint met there is recorded by it - so a state read before
+        # it answered "running" for a guest already at that breakpoint,
+        # with the stop count and CS:IP of the stop before (see _c_advance)
+        cycles = self._cycles(fresh=True)
         cs, ip, flat = self._at
-        return {"state": self._state, "cycles": self._cycles(fresh=True),
+        return {"state": self._state, "cycles": cycles,
                 "stops": self._stops, "cs": cs, "ip": ip, "flat_ip": flat}
 
     def _c_ping(self, **_):
@@ -616,6 +622,7 @@ class MegaBochs(MegaMixin, om.Marty):
         return self._status()
 
     KICK = 0.05                # s: _halt's SIGINT again, until a prompt
+    ADVANCE_STALL = 60.0       # host s an advance's clock may stand still
     GLASS_GUEST = 0.12         # guest s a running look runs first (_fbuf)
     TB_SENTINEL = 10 ** 15     # ticks: eight years of guest at 4M
 
@@ -687,6 +694,25 @@ class MegaBochs(MegaMixin, om.Marty):
                         got = "%d" % (self._gt - g0)
                     except om.MartyError:
                         pass
+                    # A BREAKPOINT THAT NEVER FIRED, ON A GUEST THAT RAN: the
+                    # wait asked for AT LEAST `secs` and the guest has run
+                    # them, so it is answered as an overshoot - stopped here,
+                    # the sentinel re-armed before the next `sb` - rather
+                    # than failing the row. Seen on mega-netcoexist's pinned
+                    # arm (2026-11-28): os88mouse's packet pace armed sb
+                    # 216000 and 20.6M instructions ran with no stop, alone
+                    # and every run, though the same pace after a reset or a
+                    # guest reboot fires. Why Bochs drops it is not known; a
+                    # guest that did NOT run still raises below
+                    if got != "?" and int(got) >= n and \
+                            self._state == "paused":
+                        sys.stderr.write(
+                            "os88megabochs: sb %d never fired - the guest "
+                            "ran %s; answered as an overshoot\n" % (n, got))
+                        self._tb_pid = None
+                        self._stops -= 1    # _halt's stop: the exit counts it
+                        t = self._e9(mark)
+                        break
                     raise om.MartyError(
                         "os88megabochs: %.3f guest seconds (sb %d) had not "
                         "run after %.0f host seconds - %s instructions had "
@@ -716,7 +742,14 @@ class MegaBochs(MegaMixin, om.Marty):
     def _c_advance(self, frames=None, cycles=None, card=None, **_):
         secs = (cycles / GUEST_HZ if cycles is not None else
                 (frames or 1) / 60.0)
+        # A STOP THAT ARRIVED SINCE THE CALLER LAST LOOKED IS ANSWERED, NOT
+        # RUN PAST. A pump (tests/dispcells.py) asks `stopped()` and, told
+        # no, advances - and a breakpoint met between the two used to be
+        # resumed here unseen: one of the hits that "go missing"
+        was = self._state
         self._bp_hit()
+        if was == "running" and self._state != "running":
+            return self._status()
         if self._run_exact(secs, count=True):
             return self._status()
         if ob.SYNC == "realtime":
@@ -731,18 +764,46 @@ class MegaBochs(MegaMixin, om.Marty):
         # GUEST seconds, read off the guest (_cycles): a host that stalls
         # makes this take longer, never hand the guest less than it asked
         want = self._cycles(fresh=True) + int(secs * GUEST_HZ)
+        if was == "running" and self._state != "running":
+            return self._status()       # (that reading met one: as above)
         self._resume()
         t0 = time.time()
+        last, moved = self._cycles(), t0
+        look = secs * 0.9 / self.box.rate
         while True:
-            if self._bp_hit():
+            # `_state`, NOT `_bp_hit()` alone: the fresh reading below is a
+            # stop of its own, and a breakpoint it meets is recorded THERE -
+            # after which `_bp_hit` answers False for good (it reports only
+            # a running guest's stop), the clock never moves again and this
+            # loop polled a stopped guest for ever. mega-zoomsave sat 59
+            # minutes so at BANK's breakpoint, its last debugger command the
+            # `ptime` that reading takes, until the soak's wall limit
+            if self._state != "running" or self._bp_hit():
                 return self._status()
-            rem = (want - self._cycles()) / GUEST_HZ
+            now = self._cycles()
+            rem = (want - now) / GUEST_HZ
             if rem <= 0:
                 break
+            # ...AND A CLOCK THAT STOPS MOVING IS SAID. The bound above is
+            # guest time, which a guest that does not run never spends: a
+            # Bochs that stops answering (its stops time out inside
+            # _cycles, which keeps the last reading) is raised here, naming
+            # what was waited for, rather than polled until a wall limit
+            # - counted from the first moment the loop READS the clock (the
+            # look below), so a long advance is not charged its blind part
+            if now != last:
+                last, moved = now, time.time()
+            elif time.time() - max(moved, t0 + look) > self.ADVANCE_STALL:
+                raise om.MartyError(
+                    "os88megabochs: advance(%.3f guest s) - the guest clock "
+                    "stood at %d of the %d cycles wanted for %.0f host s with "
+                    "the machine %r: Bochs on %s is not running the guest"
+                    % (secs, now, want, time.time() - moved, self._state,
+                       self.box.display))
             # ...looking only once the host has had the time to run it: the
             # guest runs at real time at most, so an earlier look is a stop
             # spent on an answer known in advance
-            if time.time() - t0 >= secs * 0.9 / self.box.rate:
+            if time.time() - t0 >= look:
                 if self._cycles(fresh=True, stale=min(0.02, rem)) >= want:
                     break
             time.sleep(min(0.005, max(0.001, rem / 4)))
@@ -962,7 +1023,7 @@ class MegaBochs(MegaMixin, om.Marty):
             self._log.append({"cycles": self._cycles(), "kind": "queued",
                               "args": list(a)})
 
-    def paced_input(self, chains, gap):
+    def paced_input(self, chains, gap, stay=False):
         """Send each xdotool chain of CHAINS to a STOPPED guest and run it
         EXACTLY `gap` GUEST seconds before the next (_run_exact) - input
         whose spacing matters, on a device that cannot take a queue.
@@ -985,8 +1046,13 @@ class MegaBochs(MegaMixin, om.Marty):
         unread at the stop - it cannot be read stopped - is waited for on a
         running guest, as queued_input does, and said.
 
-        Leaves the guest RUNNING. Answers the GUEST seconds run after each
-        chain, read off the time breakpoint (so they are the spacing the
+        Leaves the guest RUNNING - or, with STAY, stopped where the last
+        chain's exact run ended, so a caller stepping a gesture on a paused
+        guest (tests/recorder.py's stepped_click) hands it no host-timed
+        run between the chains it sends: resumed here and paused by the
+        caller after, the guest ran 0.3-0.5 s of a host round trip on an
+        idle box against the 0.04 asked. Answers the GUEST seconds run after
+        each chain, read off the time breakpoint (so they are the spacing the
         guest saw, exactly, where ticks read around the call also count the
         host's gaps either side of it); [] when an exact run cannot be had
         here (a breakpoint of the row's own armed, a bp_trace pump,
@@ -1017,7 +1083,8 @@ class MegaBochs(MegaMixin, om.Marty):
                     self._resume()
                     inp.taken(stopped=self._bp_hit)
                     self._halt()
-            self._resume()
+            if not stay:
+                self._resume()
             self._log.append({"cycles": self._cycles(), "kind": "paced",
                               "args": [list(a) for a in chains]})
         return ran

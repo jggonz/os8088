@@ -19,5 +19,7 @@ Every pixel is one of the 16 EGA/VGA palette colours or the key #FF00FF
 sheet and cell 12 of the 32x32 one. They are drawn as pixel art by
 `addwall.py` in the sheets' own palette, not generated: the script also re-laid
 the 16x16 sheet from 16 x 2 to 11 x 3 so that 33 cells fill it with no blank
-one (a blank cell is 160 bytes of `CPWIDE.DAT`). Cells keep their index
-order, so no existing `CWI16_*` moved.
+one (a blank cell is 160 bytes of the asset block). Cells keep their index
+order, so no existing `CWI16_*` moved; in `kernel/cpwfmt.inc` the Wallpaper
+cell is `CWI16_WALL` (slot 26, `; cell 32`), because the block stores each
+distinct cell once (SPEC.md 135.6).
