@@ -784,10 +784,10 @@ cpw_rtab:
     CPWREC CP_IVID,   CWI16_DISP,   CWI32_DISP,   cpw_s_dvid
     CPWREC CP_ISND,   CWI16_SOUND,  CWI32_SOUND,  cpw_s_dsnd
     CPWREC CP_ITHM,   CWI16_THEME,  CWI32_THEME,  cpw_s_dthm
-    CPWREC CP_IDOCK,  CWI16_DOCK,   CWI32_DOCK,   cpw_s_ddck
-%ifdef WAL_PAGE                 ; the record's place is cp_items': after Dock
+%ifdef WAL_PAGE                 ; the record sits after Theme, as cp_items has it
     CPWREC CP_IWAL,   CWI16_WALL,   CWI32_WALL,   cpw_s_dwal
 %endif
+    CPWREC CP_IDOCK,  CWI16_DOCK,   CWI32_DOCK,   cpw_s_ddck
     CPWREC CP_IFDD,   CWI16_FLOPPY, CWI32_FLOPPY, cpw_s_dfdd
     CPWREC CP_IKEY,   CWI16_KEYB,   CWI32_KEYB,   cpw_s_dkey
 %if ($ - cpw_rtab) / 4 != CP_ITEMS

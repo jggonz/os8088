@@ -30,7 +30,7 @@
 %ifdef WAL_PAGE
 section .modv
 
-CPL_OP      equ 30              ; = CPG_WALL (cpwlay.inc, core's line)
+CPL_OP      equ CPG_WALL        ; SPEC.md 136.4 (cpwlay.inc)
 
 ; --- the layout, content-relative (SPEC.md 136.7.2) ---------------------------
 CPL_L       equ CPW_PX + 8      ; the groups' left: 129
