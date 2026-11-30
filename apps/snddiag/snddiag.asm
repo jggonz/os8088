@@ -66,7 +66,7 @@ SD_TONE     equ 256                 ; the staged tone block (every period
                                     ; divides it, and it divides SD_RL)
 SD_DSPGAP   equ 36                  ; ticks on page 1 before the play test
 SD_PLOGN    equ 190                 ; play-test ticks sampled (10.4 s)
-SD_PLW      equ 6                   ; dw IRQs, dw ch 1 count, db status, db -
+SD_PLW      equ 6                   ; dw IRQs, dw sd_dcnt, db status, db -
 SD_NPAGES   equ 5
 
 ; --- the window ------------------------------------------------------------------
@@ -731,7 +731,7 @@ sd_ptick:
     add di, sd_plog
     mov ax, [sd_dbuf+SDD_SIRQ]
     mov [di], ax
-    mov ax, [sd_dbuf+SDD_CH+6]      ; channel 1's count
+    call sd_dcnt                    ; the channel's count
     mov [di+2], ax
     mov al, [sd_dbuf+SDD_ST]
     mov [di+4], al
@@ -770,7 +770,7 @@ sd_ptick:
 .pp:
     mov [di+SR_STATE], al
     push ax
-    mov ax, [sd_dbuf+SDD_CH+6]      ; the 8237 at this row (read this tick)
+    call sd_dcnt                    ; the 8237 at this row (read this tick)
     mov [di+SR_CNT], ax
     pop ax
     mov ax, dx
@@ -903,7 +903,7 @@ SR_D8F      equ 6                   ; 0 not asked, 1 SR_D8 holds it, 2 refused
 SR_D8       equ 7
 SR_MIXF     equ 8
 SR_MIX      equ 9                   ; SD_NMX bytes
-SR_CNT      equ 14                  ; dw the 8237's channel 1 count
+SR_CNT      equ 14                  ; dw the 8237 count, sd_dma's channel
 SD_ROWSZ    equ 16
 %if SR_MIX + SD_NMX > SR_CNT
   %error "a play row's mixer bytes run into SR_CNT"

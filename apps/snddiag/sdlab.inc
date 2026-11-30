@@ -133,6 +133,10 @@ sl_begin:
     cmp byte [sd_rec+SDG_O_SBUP], 0
     mov al, 2
     je .no
+    call sd_dma                     ; the lab drives channel 1 only
+    cmp al, 1                       ; (SPEC.md 127.3.1): an ESS on DMA 3
+    mov al, 6                       ; is not run
+    jne .no
     test byte [sd_cpu+1], CPU_F_PM
     mov al, 3
     jnz .no
@@ -640,7 +644,12 @@ sd_page4:
     PUTS 'no memory for its two 16KB buffers.'
     jmp .tab
 .w5:
+    cmp al, 5
+    jne .w6
     PUTS 'the play test is still running.'
+    jmp .tab
+.w6:
+    PUTS 'the card plays DMA 3, not 1.'
 .tab:
     ROW 2
     call sl_colhdr
@@ -1278,7 +1287,7 @@ sl_raw:
     call sl_hex
     ; --- the play test, a tick at a time ---------------------------------------
     call sd_lnew
-    PUTS '== play test, every tick: 8237 ch1 count/IRQs (low byte), :status if TC'
+    PUTS '== play test, every tick: 8237 count/IRQs (low byte), :status if TC'
     call sl_emit
     mov si, sd_plog
     xor cx, cx

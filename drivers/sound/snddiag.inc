@@ -55,6 +55,7 @@ SDGE_NOSB    equ 1              ; refusals (CF=1, AX): no DSP found
 SDGE_BUSY    equ 2              ;   a stream is open / high-speed holds it
 SDGE_TIME    equ 3              ;   the DSP did not answer in SBL_POLLS
 SDGE_ARG     equ 4              ;   an AL this driver does not know
+SDGE_DMA     equ 5              ;   SDGF_LAB: the driver's DMA is not 1
 
 ; --- the 8237 snapshot, as SDGF_DMARD writes it (SPEC.md 127.3.1) -------------
 SDD_CH       equ 0              ; 4 x {dw current address, dw current count},
@@ -239,6 +240,14 @@ SDG_LEN      equ 175
 %macro SDG_LABHOOK 0            ; sbl_isr's unexpected path: a lab run's IRQ
     cmp byte [sdg_lab], 0       ; is the lab's (sdg_lisr ends at sbl_isr.eoi)
     je %%no
+    cmp byte [sbl_irq], 7       ; ...but not line 7's spurious one: no ISR
+    jne %%lab                   ; bit 7 falls on to the count and the no-EOI
+    mov al, 0x0B                ; exit below (SPEC.md 34.5, binding)
+    out 0x20, al
+    in al, 0x20
+    test al, 0x80
+    jz %%no
+%%lab:
     jmp sdg_lisr
 %%no:
 %endmacro
@@ -588,6 +597,10 @@ sdg_busy:
     mov ax, SDGE_BUSY
     stc
     ret
+sdg_nodma:
+    mov ax, SDGE_DMA
+    stc
+    ret
 sdg_time:
     mov ax, SDGE_TIME
     stc
@@ -717,6 +730,8 @@ sdg_lab_go:
     jne sdg_busy
     cmp byte [sbl_up], 0
     je sdg_nosb
+    cmp byte [sbl_dma], 1       ; the lab's ports are channel 1's: an ESS
+    jne sdg_nodma               ; on DMA 3 (SPEC.md 34.5.8) is refused
     push bx
     push cx
     mov ax, [es:si+LP_OFF]

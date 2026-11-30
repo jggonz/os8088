@@ -257,6 +257,17 @@ sd_dma:
     mov al, 0xFF
     ret
 
+; AX = sd_dbuf's count for that channel: the play log's, page 2's and
+; sd_frozen's 8237 is the one the driver plays on (D1 when refused)
+sd_dcnt:
+    call sd_dma
+    cmp al, 3
+    mov ax, [sd_dbuf+SDD_CH+6]
+    jne .r
+    mov ax, [sd_dbuf+SDD_CH+14]
+.r:
+    ret
+
 sd_dma_text:
     call sd_dma
     cmp al, 0xFF
@@ -1033,7 +1044,7 @@ sd_verdict2:
     pop bx
     ret
 
-; sd_frozen - the play log: three ticks in a row with channel 1's count
+; sd_frozen - the play log: three ticks in a row with the channel's count
 ; unchanged while the block IRQ count rose. CF = 1 found: AX = the count, BX
 ; = the tick it stood from; CF = 0 none (or no log: not the debug driver)
 sd_frozen:

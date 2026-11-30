@@ -257054,7 +257054,8 @@ extension changes no shipped-driver bytes or public sound API.
 | 3 | `SDGF_DSPCMD` | `AH` a DSP command | only with no stream open: up to two answer bytes in `AL, AH`, `CL` how many; **the DSP is reset afterwards** whatever it answered, so an operand it waits for cannot swallow the next command. The package asks `E7h` of a DSP 3.xx (an ESS answers `68h 8xh`) |
 
 Refusals are `CF=1` with `AX` = 1 no DSP, 2 busy, 3 no answer in
-`SBL_POLLS`, 4 an unknown `AL`. Nothing here is attach-only and every port
+`SBL_POLLS`, 4 an unknown `AL`, 5 (`SDGF_LAB`) a driver whose DMA is not
+channel 1. Nothing here is attach-only and every port
 touch is bounded. The hooks cost the diag build ~850 bytes; the shipped build
 nothing.
 
@@ -257070,7 +257071,7 @@ sub-functions follow:
 | AL | name | in | out |
 |---|---|---|---|
 | 4 | `SDGF_DMARD` | `ES:DI` | `SDD_LEN` (34) bytes: channels 0-3's current address and count, the status register `08h` (**read, so its TC bits clear** - a running lab's `SDL_ST` keeps what it saw), port `0Fh` read back, page registers `87h 83h 81h 82h`, the high pages `48xh`, the DSP's `2xCh`, the master PIC's mask, IRR and ISR, and the lab's and the stream's block-IRQ counts. Legal any time; one `cli` window |
-| 5 | `SDGF_LAB` | `ES:SI` an `LP_LEN` (11) block: offset, page, 8237 mode, cycle length - 1, DSP block - 1, time constant, start command (`1Ch`, `90h`, or `14h`), `LF_*` flags | a LAB RUN: the driver resets the DSP and drives it and channel 1 itself, outside the stream; `sbl_isr`'s unexpected path hands every IRQ to `sdg_lisr` while it runs. `AX` = DSP writes that timed out. Refused while a stream is open |
+| 5 | `SDGF_LAB` | `ES:SI` an `LP_LEN` (11) block: offset, page, 8237 mode, cycle length - 1, DSP block - 1, time constant, start command (`1Ch`, `90h`, or `14h`), `LF_*` flags | a LAB RUN: the driver resets the DSP and drives it and channel 1 itself, outside the stream; `sbl_isr`'s unexpected path hands every IRQ to `sdg_lisr` while it runs. `AX` = DSP writes that timed out. Refused while a stream is open, and (5) when `[sbl_dma]` is not 1 - an ESS §34.5.8 moved to DMA 3 |
 | 6 | `SDGF_LABSTOP` | - | the ESS registers first if `LF_ESSRD`, then channel 1 masked, the DSP reset, `D3h`, and the ISR is the driver's again |
 | 7 | `SDGF_LABREC` | `ES:DI` | `SDL_LEN` bytes: IRQs, the status bits seen, the last ACK, timeouts, the ESS registers at the stop, and the 8237's address, count and status **at each of the first 48 block IRQs** |
 | 8 | `SDGF_ESS` | `ES:DI`, `AH` bit 0 | an ESS chip's controller registers `A1 A2 A4 A5 A8 B1 B2 B4 B5 B6 B7 B8 B9` by `C0h` (16 bytes, `FFh` where none answered, `CL` how many did); bit 0 sends `C6h` first and resets after. Refused with a stream or a lab run open |
@@ -257082,7 +257083,8 @@ ISA reads after each 8237 write), `LF_QUIET` (the ISR reads nothing of the
 8237), `LF_DMA1ST` (the 8237 before `40h`/`D1h`), `LF_NOSPK`, `LF_NOACK` (no
 `2xEh` read: no SB-side ACK) and `LF_ESSRD`. The hook in `sbl_isr` is
 `SDG_LABHOOK`, nothing in the shipped build, so `SOUND.DRV` is byte for byte
-what it was.
+what it was. It keeps §34.5's line-7 test: on IRQ 7 an interrupt with no
+in-service bit is spurious, not the lab's - counted as spurious, no EOI.
 
 Record **v3** (2026-11-18) adds one byte at the end, `SDG_O_AIP`: what
 §34.5.9's auto-init probe answered (0 not run, 1 the 8237 wraps, 2 it does
@@ -257118,8 +257120,8 @@ page 2 says so.
 Since record v2 the window has **five pages** - `4 Lab` and `5 More` - and
 `A` runs the play test and then the lab, `L` the lab alone and `S` saves the
 report; nothing but `V` is taken while a test plays. The play test samples
-the 8237 every tick (`SDGF_DMARD`): page 2 shows channel 1's count on each
-row, and its verdict says **DMA FROZE** first when the count stood still for
+the 8237 every tick (`SDGF_DMARD`): page 2 shows the count of the channel the
+record names (DMA 1, or 3 for an ESS routed there) on each row, and its verdict says **DMA FROZE** first when the count stood still for
 three ticks while block IRQs rose.
 
 #### 127.4.1 The DMA lab (`apps/snddiag/sdlab.inc`)
@@ -257150,7 +257152,8 @@ A run a card cannot do (no auto-init, no high-speed, no ESS) is skipped and
 says so. Each run is judged from its samples: the bytes channel 1's address
 register moved, and the first sample from which three in a row stood still
 (`FROZE at <bytes into the cycle> @<seconds>`), with `TC` when a status read
-saw a terminal count. kern_mega is refused (its claims are selectors).
+saw a terminal count. kern_mega is refused (its claims are selectors), and
+so is a card on DMA 3: page 4 says `the card plays DMA 3, not 1`.
 
 #### 127.4.2 Pages 4 and 5
 
@@ -257171,7 +257174,7 @@ lab, `n` the first free; `S` writes `SOUNDSn.TXT` at any time. Each holds
 every page as text, then the record, the 8237 snapshots, the ESS registers,
 the play test's 8237 count a tick at a time, and per lab run its parameters,
 its address a tick at a time and the 8237 at its first eight block IRQs. The
-arena is `BL_ARENA_BYTES` 18,000 (a full report runs ~15.5KB); image plus bss is 64,688 of the 65,024 a
+arena is `BL_ARENA_BYTES` 18,000 (a full report runs ~15.5KB); image plus bss is 65,012 of the 65,024 a
 package may have, so the next addition takes something out.
 
 ### 127.5 The input debug disk (`debug-input*.img`; shipped)
