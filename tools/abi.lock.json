@@ -1,6 +1,6 @@
 {
  "DRV_VER": {
-  "fingerprint": "2cb1cbd348d3b371d6aad2ea6dea4aa0e62b2d170f3b56e9efc2813f6d16ca7a",
+  "fingerprint": "5f8fb217bf674816dda1c36e43255338953f7832112a5cd94b795e72f789ec5d",
   "version": 14
  },
  "HD_ABI_VER": {
@@ -8,7 +8,7 @@
   "version": 7
  },
  "PKG_FMT": {
-  "fingerprint": "02882ed769196da576f02a16d7d3a1f79b998df6c3e136ef78508a6de7f8957e",
+  "fingerprint": "cca70995d99dd61577fa315c24097292d14402d2fc10b1a89aaf2aafa2a934e1",
   "version": 13
  },
  "VX_ABI_VER": {
@@ -2493,6 +2493,20 @@
    "to": 6
   },
   {
+   "fingerprint": "d67e7b132e81ee18f8ab7015ec30dc4d2dc64944195d8cc63795f17e9d6aded6",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "DRVC_ZIP = 12 and the ZIPV_/ZIPS_/ZIPP_/ZIPM_ constants appended (SPEC.md 138): nothing built before stops running, no bump",
+   "to": 13
+  },
+  {
+   "fingerprint": "47b3c232a10a75acb01e2fdb830a508ce99ddfdc26e48165df827fdef2a93ece",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "DRVC_ZIP = 12 and the ZIPV_/ZIPS_/ZIPP_/ZIPM_ constants appended (SPEC.md 138): nothing built before stops running, no bump",
+   "to": 14
+  },
+  {
    "fingerprint": "e5e8ed93b7ecd9aa73db8fb11dd1fefae1fddd4edf333197911f02771350e81f",
    "from": 13,
    "guard": "PKG_FMT",
@@ -2525,6 +2539,20 @@
    "from": 14,
    "guard": "DRV_VER",
    "reason": "J2 merged onto J1 (SPEC 31.9.4): DSV_CPTICK appended past DSV_FLOOR, length-tested against +15 (DSV_MAX 38 accepted by OS88_DRV_END), and OS88_DRV_CPWIDE = bit 14 of +10, reserved until now; every driver and package built before runs unchanged, so no bump",
+   "to": 14
+  },
+  {
+   "fingerprint": "cca70995d99dd61577fa315c24097292d14402d2fc10b1a89aaf2aafa2a934e1",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "Merge of main (ZIP.DRV, #412) into the joystick branch: DRVC_JOY 11 (SPEC 137) and DRVC_ZIP 12 (SPEC 138) both appended; DSV_CPTICK/OS88_DRV_CPWIDE and the joystick constants appended - nothing built before moves",
+   "to": 13
+  },
+  {
+   "fingerprint": "5f8fb217bf674816dda1c36e43255338953f7832112a5cd94b795e72f789ec5d",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "Merge of main (ZIP.DRV, #412) into the joystick branch: DRVC_JOY 11 (SPEC 137) and DRVC_ZIP 12 (SPEC 138) both appended; DSV_CPTICK/OS88_DRV_CPWIDE and the joystick constants appended - nothing built before moves",
    "to": 14
   }
  ]

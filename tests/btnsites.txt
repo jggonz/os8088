@@ -119,6 +119,7 @@
                                    # record per button, arm on the press, fire on
                                    # the release (joyui_click / joyui_up)
 1 drivers/net/netui.inc
+1 drivers/zip/zipcp.inc
 1 drivers/ramdisk/page.inc
 1 drivers/saver/svcfg.inc
 1 drivers/thmpal/thmpal.asm        # the Color Theme window (SPEC.md 76.14.14) -
