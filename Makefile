@@ -3807,6 +3807,13 @@ SYSAPPSARGS := $(addprefix SYSTEM:,$(SYSAPPS))
 WALLDESIGNS := bricks:BRICKS weave:WEAVE circuit:CIRCUIT floppy:FLOPPIES waves:WAVES stone:STONE
 SYSWALL := $(foreach d,$(WALLDESIGNS),$(BUILD)/wall/$(word 2,$(subst :, ,$(d))).WAL)
 SYSWALLARGS := $(addprefix SYSTEM/WALLPAPR:,$(SYSWALL))
+# At 360KB (SPEC.md 136.10.3, the owner's D12 of 2026-11-30) the system disk
+# carries the two one-cluster built-ins only: all six left it 3 clusters free,
+# too few for DESKCAL.DAT and the rest of SYSTEM/APPDATA/. The other four ride
+# util360.img's WALLPAPR/, for copying into A:\SYSTEM\WALLPAPR\.
+SYSWALL360 := $(BUILD)/wall/BRICKS.WAL $(BUILD)/wall/WEAVE.WAL
+SYSWALL360ARGS := $(addprefix SYSTEM/WALLPAPR:,$(SYSWALL360))
+UTILWALL360 := $(filter-out $(SYSWALL360),$(SYSWALL))
 define WALLRULE
 $(BUILD)/wall/$(2).WAL: tools/os88wall.py tools/os88lz.py kernel/wallart/$(1)-c.png \
                         kernel/wallart/$(1)-m.png $(PKGZSTAMP) | $(BUILD)
@@ -6725,10 +6732,10 @@ $(BUILD)/ftpapps.img: $(FTPDFILES) tools/os88disk.py
 # is what fails if this flag is lost, and autostart360.img below takes it too
 # because it is this disk plus four files.
 SYS360SPC := --spc 1
-$(IMG360): $(BUILD)/boot360.bin $(KERNFILE) $(DRIVERS360) $(SYSAPPS) $(STIKAPPS) $(STIKNOTESTXT) $(SYSROOT360) $(SYSINST) $(COREAPPS360) $(SYSDOC) $(SYSLOGO) $(FACES360) $(FACELIC) $(SYSWALL) tools/os88disk.py
+$(IMG360): $(BUILD)/boot360.bin $(KERNFILE) $(DRIVERS360) $(SYSAPPS) $(STIKAPPS) $(STIKNOTESTXT) $(SYSROOT360) $(SYSINST) $(COREAPPS360) $(SYSDOC) $(SYSLOGO) $(FACES360) $(FACELIC) $(SYSWALL360) tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 360 $(SYS360SPC) \
 		--boot $(BUILD)/boot360.bin --kernel $(KERNFILE) \
-		$(DRIVERS360) $(SYSAPPSARGS) $(SYSWALLARGS) $(STIKARGS) $(STIKNOTESARG) $(SYSROOTARG360) $(SYSINST) $(COREAPPSARGS360) $(SYSDOC) $(SYSLOGOARG) $(FACESARG360) \
+		$(DRIVERS360) $(SYSAPPSARGS) $(SYSWALL360ARGS) $(STIKARGS) $(STIKNOTESARG) $(SYSROOTARG360) $(SYSINST) $(COREAPPSARGS360) $(SYSDOC) $(SYSLOGOARG) $(FACESARG360) \
 		$(APPDATAFOLDER) $(AUTOFOLDER) $(STIKNOTESOPT)
 
 # AUTOSTARTTEST - the LINKS and AUTOSTART gate's disk (SPEC.md 26.10): the
@@ -19084,9 +19091,10 @@ $(GAMES2IMG360): $(GAMES2360) tools/os88disk.py
 UTIL_PKGS := $(BUILD)/syscheck.o88 $(BUILD)/redline.o88 $(BUILD)/taskmgr.o88
 UTIL_FSCK := $(FSCKMOD)
 UTIL_DOS := $(APPS_DOS) $(APPS_DOSCZ)
-UTIL360 := $(UTIL_PKGS) $(UTIL_FSCK) $(UTIL_DOS)
+UTIL360 := $(UTIL_PKGS) $(UTIL_FSCK) $(UTIL_DOS) $(UTILWALL360)
 UTILARGS360 := $(UTIL_PKGS) $(UTIL_FSCK) \
                $(addprefix SYSTEM/DOS:,$(UTIL_DOS)) \
+               $(addprefix WALLPAPR:,$(UTILWALL360)) \
                $(MEDIAFOLDER) $(APPDATAFOLDER)
 
 $(UTILIMG360): $(UTIL360) tools/os88disk.py
