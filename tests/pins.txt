@@ -40,6 +40,16 @@
 M kernel/mod.inc MEM_K_MOD               # an on-demand module's image: its base
                                          # IS its CS, claimed top-down; dropped
                                          # when the feature is done (t_moddrop)
+M kernel/cpw_wal.inc MEM_K_MOD           # CPWIDE.DRV's Wallpaper page gallery
+                                         # (SPEC.md 136.7.5): claimed top-down
+                                         # beside the module's own image on the
+                                         # page's first paint, freed by cpl_free
+                                         # when the page is left or the panel
+                                         # closes - it never outlives MOD_CPW. A
+                                         # relocation proc must be resident
+                                         # (mem_compact calls it through the
+                                         # kernel's segment) and 136 spends no
+                                         # resident byte on the page
 C kernel/ascw.inc MEM_K_ASC              # FORMAT.DRV's ASSOC.DAT flush work
                                          # buffer, claimed and freed inside one
                                          # ascw_flush_x call; every offset into

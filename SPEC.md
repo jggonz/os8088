@@ -262557,6 +262557,12 @@ layer's own `SEG_SUB` (`dskw_subsrc`). A file is taken only if it is `*.WAL`, it
 exactly (magic, version, flags, `cw` in {8, 16, 32, 64}, `ch` 1..64, `mw`,
 `mh` likewise, length = 20 + `ch` x `cw` / 2 + `mh` x `mw` / 8).
 
+**The claim is PINNED** (§66.2), tagged `MEM_K_MOD` and registered `M` in
+`tests/pins.txt` (docs/HEAP-CLAIMS.md has its row): it is taken top-down
+beside `CPWIDE.DRV`'s own image and freed with the page, so it never outlives
+the module, and a relocation proc would have to be resident - `mem_compact`
+calls one through the kernel's segment - where 136 spends no byte.
+
 #### 136.7.6 Icons
 
 Cell 32 of `cp-icons-16.png` and cell 12 of `cp-icons-32.png`, drawn by
