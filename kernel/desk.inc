@@ -1480,7 +1480,7 @@ desk_open:
     jmp files_open_drive_x      ; AL = drive; locks internally (SPEC.md 22)
 %ifndef KERN_SMALL
 .svc:
-    call KERNEL_SEG:cw_ui_svc_open  ; front it, or run it out of SYSTEM\
+    call KERNEL_SEG:cw_ui_svc_open  ; front it, or run it out of SYSTEM/
     ret                             ; (SPEC.md 28.3.2)
 %endif
 

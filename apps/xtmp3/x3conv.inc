@@ -51,7 +51,7 @@ X3C_XTM     equ 36
 X3C_IDN     equ 44                  ; the identity's bytes
 X3C_JUNK    equ X3C_XTM + 8 + X3C_IDN   ; 88
 XI_VER      equ 0                   ; db 1
-XI_SIZE     equ 2                   ; dd the source's bytes  \
+XI_SIZE     equ 2                   ; dd the source's bytes  -
 XI_CRCH     equ 6                   ; dd CRC-32 of its first  > the
 XI_CRCT     equ 10                  ; dd ...and last 16 KB   /  fingerprint
 XI_DECV     equ 14                  ; dw X3_DECVER
