@@ -23,9 +23,10 @@ folder, to start by hand.
    says so.
 2. It saves a first report, `INPUT01A.TXT` (the next free number on a later
    boot), before anything touches the keyboard controller.
-3. It checks the keyboard controller - the keyboard switches off for about a
-   third of a second - and, when no PS/2 mouse was found at start-up, tries
-   the PS/2 mouse port again.
+3. It asks you to take your hands off the keyboard and counts down about
+   three seconds, then checks the keyboard controller - the keyboard
+   switches off for about a third of a second - and, when no PS/2 mouse was
+   found at start-up, tries the PS/2 mouse port again.
 4. It asks for keys again for about 10 seconds, then saves `INPUT01B.TXT`
    beside the first, and the window says **Done**.
 

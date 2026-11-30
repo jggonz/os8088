@@ -662,9 +662,9 @@
   "sources": [
    "apps/inputchk"
   ],
-  "stamped": "d697605cb",
-  "strings": "4b26d26ae7a729d8",
-  "why": "written from INPDEBUG.TXT and SPEC.md 139.12: the automatic run, the A and B reports, the keys after it"
+  "stamped": "c9d9cad59",
+  "strings": "941c30ba198a3e7a",
+  "why": "step 3 gains the automatic run's hands-off countdown before the controller check (auto.inc AU_TH); kb_rd's aux-byte filter and the SPEC 139 renumber change nothing a reader sees"
  },
  "INSTALL_O88": {
   "sources": [
