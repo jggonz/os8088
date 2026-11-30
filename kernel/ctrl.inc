@@ -2359,6 +2359,7 @@ cpg_line:
     jnz .no                     ; no NUL inside the bound: no line
     cmp byte [es:si], 1         ; empty: CF = 1 (a 0 byte)
     jc .no
+    mov ax, es                  ; AX = the segment again: the walk spent AL
     clc
     jmp short .out
 .no:
