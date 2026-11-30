@@ -229,4 +229,46 @@
 #             mega_r15's KEYBOARD.DRV intercept (+25 in mega.inc), the INT
 #             15h hook the real-mode BIOS calls (SPEC.md 9.16), so `.mega`
 #             cannot hold it; the rest is macros (+8) and keyboard.inc (+4)
-3778
+# 2026-11-27: +6, to 3,784, kernel size pass 21 (docs/plans/completed/ksp21/hw.md):
+#             three kern_big savings kern_mega cannot follow, so the
+#             difference grows with no kern_mega byte added -
+#             osapi_font_glyphs' `les` pair (7: an offset loaded into ES is
+#             no selector), drv_pkg_call_x's DSV_PKGCALL read without its
+#             `jc` (2: a refused class with a null ES would fault in
+#             protected mode) and vid_ctx_act's KSEGR (1: kern_mega's is the
+#             data-alias load either way). The 4 bytes of slack went first
+# 2026-11-27: +3 more, to 3,787, kernel size pass 21 (docs/plans/completed/ksp21/draw.md)
+#             - and kern_mega did NOT grow: its kernel segment is 84 bytes
+#             smaller and kern_big's 87. The three are the two things the VGA
+#             rung lets kern_big do that kern_mega's .text cannot: the
+#             pattern fill's early exits reach gfx_fill_gray's teardown in a
+#             rel8 only on the rung (-4 there; kern_mega keeps one stub, -3,
+#             and disk.inc's self-adjusting parity byte takes one of those
+#             back), and ico_core_v's tail `ret` (-1), which kern_mega's
+#             inline planar body already shared with ico_core.none
+# 2026-11-27: +2 more, to 3,789, kernel size pass 21 (docs/plans/completed/ksp21/input.md):
+#             kern_mega did not grow - kern_big shrank under it. kern_big's
+#             OSAPI_MOUSE_REL body reads its three cells through CS (-1) and
+#             the PARITY nop after mou_p2_off goes with that odd byte (-1);
+#             kern_mega's CS is a read-only selector in protected mode, so it
+#             keeps the DS bank and the pad that keeps its own hot ISRs where
+#             they were; and osapi_mouse's re-hook arm and mouse_unhook take
+#             ES = 0 out of a register already 0 (-2 each), where kern_mega
+#             loads its segment-0 selector (MEGA_SEG0) either way. +4 more,
+#             to 3,793
+# 2026-11-27: -6, to 3,787, kernel size pass 21's close (docs/plans/completed/ksp21/sweep.md): the
+#             three entries above were each taken on one agent's branch and
+#             summed at the merge; the merged tree plus the sweep reads 3,787,
+#             so the slack goes (the gate's own reading, os88megaseg)
+# 2026-11-27: +4, to 3,791, the extended-desktop fixes (SPEC.md 39.16.4.3):
+#             OSAPI_WM_DORIGIN's body banks DS with KDS, which on kern_mega is
+#             `mov ds, [cs:k_dsel]` (5 bytes) against kern_big's `push cs /
+#             pop ds` (2), +3 - the cell runs in real mode after the switch
+#             too, so it is low by rule. The fourth byte is layout, measured
+#             (os88megaseg's own reading, nothing else in kern_mega grew)
+# 2026-11-27: +4, to 3,795, kern_mega's pointer through a reflection on
+#             two displays (SPEC.md 7.4.6, the audit's D1): [mega_vsw] banks
+#             both vid_ctx records' [vid_seg] as well, two more words of
+#             .text. They are read and written in protected mode only, but
+#             they sit beside the two the real-mode side already shares
+3795

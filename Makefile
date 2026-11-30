@@ -94,7 +94,12 @@ DEBUGSND    := $(BUILD)/debug-sound.img
 DEBUGSND120 := $(BUILD)/debug-sound-120.img
 DEBUGSND720 := $(BUILD)/debug-sound-720.img
 DEBUGSND360 := $(BUILD)/debug-sound-360.img
-DEBUGIMGS := $(DEBUGSND) $(DEBUGSND120) $(DEBUGSND720) $(DEBUGSND360)
+DEBUGINP    := $(BUILD)/debug-input.img
+DEBUGINP120 := $(BUILD)/debug-input-120.img
+DEBUGINP720 := $(BUILD)/debug-input-720.img
+DEBUGINP360 := $(BUILD)/debug-input-360.img
+DEBUGIMGS := $(DEBUGSND) $(DEBUGSND120) $(DEBUGSND720) $(DEBUGSND360) \
+             $(DEBUGINP) $(DEBUGINP120) $(DEBUGINP720) $(DEBUGINP360)
 APPSIMG := $(BUILD)/apps.img
 APPSIMG120 := $(BUILD)/apps120.img
 APPSIMG720 := $(BUILD)/apps720.img
@@ -149,7 +154,7 @@ ARCRELIMG120  := $(BUILD)/arcrel120.img
 ARCRELIMG720  := $(BUILD)/arcrel720.img
 ARCRELIMG360  := $(BUILD)/arcrel360.img
 
-# ...and all twenty-five in one list, because it appeared in FOUR places (`all`
+# ...and every one of them in one list, because it appeared in FOUR places (`all`
 # and the three tiers) and each of those had to be edited by hand the first
 # time a disk was added. A shipped image that is in `all` and in none of the
 # tiers is one no gate ever reads, which is the failure this prevents rather
@@ -3029,8 +3034,11 @@ endif
 KERNNAME   := kernel.sys
 KERNFILE   := $(BUILD)/$(KERNNAME)
 
+# CPWIDE.DRV's assets, assembled into its image (SPEC.md 135.6; the rule is
+# $(BUILD)/cpwdat.bin's, below). kern_small assembles no byte of SPEC.md 135
+CPWDATBIN := $(if $(KERN_SMALL),,$(BUILD)/cpwdat.bin)
 $(BUILD)/kernel-full.bin: $(KERNEL_SRC) $(KERNEL_INC) $(ASSOCICO) $(FONTINC) $(BUILDINC) tools/os88ovlchk.py tools/os88cfx.py tools/os88ksig.py \
-                          $(BUILD)/stiklib.bin | $(BUILD)
+                          $(BUILD)/stiklib.bin $(CPWDATBIN) | $(BUILD)
 ifeq ($(NOOVLCHK),)
 	@python3 tools/os88ovlchk.py
 else
@@ -3686,12 +3694,6 @@ DRIVERS += $(BUILD)/pciether.drv
 # 360KB one included: the XT, nibble mode on its output-only port, is the
 # machine the drive was made for. kern_small's $(SMALLDRIVERS) never held it.
 DRIVERS += $(BUILD)/zip.drv
-# CPWIDE.DAT - the wide Control Panel's icons and driver catalog (SPEC.md
-# 135.6, 135.7): a DATA file beside CTRL.DRV, built by tools/cpwdat.py. It is
-# kern_big / kern_emu / kern_mega's alone - kern_small has no wide panel - and
-# $(SMALLDRIVERS) is a restatement that never held it. On a
-# boot disk: an ordinary file (SPEC.md 19.6), so it takes one root listing slot.
-DRIVERS += $(BUILD)/cpwide.dat
 # ...and SPEC.md 9.11's absolute pointer is NOT HERE, which is the one entry
 # in this list that is an absence. Its code is 386 instructions and the target
 # machine is an 8088, so it is the one file in the tree that MUST NOT BE
@@ -4152,15 +4154,18 @@ $(BUILD)/%.f88: faces/%.t88 tools/os88face.py | $(BUILD)
 $(BUILD)/faces:
 	mkdir -p $@
 
-# CPWIDE.DAT (SPEC.md 135.6) packs like a driver: a 'CZ' file the kernel's
-# transparent read expands into the claim the directory hint sizes. Every input
-# is a prerequisite - the two sheets, the catalog, the layout it is checked
-# against and the compressor - and PKGZSTAMP carries the PKGZ knob, so a
-# BUILD= tree (kern_emu's, kern_mega's, a knob's) rebuilds it for its own PKGZ.
-$(BUILD)/cpwide.dat: tools/cpwdat.py kernel/cpwfmt.inc drivers/catalog.toml \
-                     kernel/cpwart/cp-icons-16.png kernel/cpwart/cp-icons-32.png \
-                     tools/os88lz.py $(PKGZSTAMP) | $(BUILD)
-	python3 tools/cpwdat.py -o $@ $(if $(PKGZ),--fmt $(PKGZ))
+# CPWIDE.DAT (SPEC.md 135.6) - the wide Control Panel's icons and driver
+# catalog - is not a file on any disk: tools/cpwdat.py writes it UNPACKED here
+# and kernel/cpwide.inc `incbin`s it into CPWIDE.DRV's image (the owner's
+# no-required-sidecar rule, driver size pass 2), so the module file's own 'CZ'
+# packing covers it and one read brings both. A prerequisite of the KERNEL's
+# assembly, as stiklib.bin is, in every BUILD= tree but kern_small's, which
+# assembles no byte of SPEC.md 135 ($(CPWDATBIN), above the kernel's rule).
+# Every input is a prerequisite: the two sheets, the catalog and the layout it
+# is checked against.
+$(BUILD)/cpwdat.bin: tools/cpwdat.py kernel/cpwfmt.inc drivers/catalog.toml \
+                     kernel/cpwart/cp-icons-16.png kernel/cpwart/cp-icons-32.png | $(BUILD)
+	python3 tools/cpwdat.py -o $@
 
 $(BUILD)/faces/%.f88: $(BUILD)/%.f88 tools/os88lz.py $(PKGZSTAMP) | $(BUILD)/faces
 ifeq ($(PKGZ),)
@@ -4346,18 +4351,19 @@ COREAPPS360 := $(CORE_TOOLS360) $(CORE_GAMES360)
 # it would take two thirds of what the disk has left.
 # System Check's manifest marks them OPTIONAL (118.2.3), so a hard disk
 # installed from this disk is not reported as missing them.
-# The WIDE CONTROL PANEL's two files (SPEC.md 135.2) are the FIFTH and
-# SIXTH, the owner's decision of 2026-11-22: the wave-2 pages took the disk
-# past what it had left (708 clusters of 706), and a 360KB machine is an XT,
-# where the wide face's drawing and ~20KB of heap fit worse than on a 286+.
-# Without them the panel opens compact, silently - 135.2's refusal path - so
-# a 360KB boot is the compact face, as it was before 134 existed.
-# JOYSTICK.DRV (SPEC.md 137.9) is the SEVENTH, the owner's decision of
+# The WIDE CONTROL PANEL (SPEC.md 135.2) is the FIFTH, the owner's decision
+# of 2026-11-22: the wave-2 pages took the disk past what it had left (708
+# clusters of 706), and a 360KB machine is an XT, where the wide face's
+# drawing and its ~29KB of heap fit worse than on a 286+. Without it the
+# panel opens compact, silently - 135.2's refusal path - so a 360KB boot is
+# the compact face, as it was before 134 existed. (It was two files until
+# driver size pass 2 folded CPWIDE.DAT into the module's image.)
+# JOYSTICK.DRV (SPEC.md 137.9) is the SIXTH, the owner's decision of
 # 2026-11-30: with ZIP.DRV (SPEC.md 138) on the disk too, the two drivers took
 # it to 706 of 706 clusters and a 360KB machine could not write SYSTEM.CFG.
 # The game port's 17 clusters came off; 720KB and larger system disks keep it.
 SYS360OMITDRV = $(BUILD)/cdrom.drv $(HMAIMG) $(BUILD)/xmem.drv $(BUILD)/pciether.drv \
-                $(KMODDIR)/cpwide.drv $(BUILD)/cpwide.dat $(BUILD)/joystick.drv
+                $(KMODDIR)/cpwide.drv $(BUILD)/joystick.drv
 DRIVERS360 = $(if $(filter $(BUILD)/cdrom.drv,$(DRIVERS)),,$(error \
     DRIVERS360 filters $(BUILD)/cdrom.drv out of DRIVERS and it is not \
     there - SPEC.md 119.6.7's omission now matches nothing))$(filter-out \
@@ -4433,6 +4439,30 @@ $(BUILD)/syscheck.bin: apps/syscheck/syscheck.asm apps/syscheck/scan.inc \
 
 $(BUILD)/syscheck.o88: $(BUILD)/syscheck.bin tools/os88pkg.py $(PKGZSTAMP)
 	$(OS88PKG) $(BUILD)/syscheck.bin -o $@
+
+# --- INPUT CHECK (SPEC.md 139) -----------------------------------------------
+# The shell and its sections. EVERY file is a dependency: a section is an
+# %include, so a make that listed only inputchk.asm would ship the shell with
+# yesterday's keyboard section.
+INPUTCHK_SRC := apps/inputchk/inputchk.asm apps/inputchk/rows.inc \
+                apps/inputchk/ui.inc apps/inputchk/kread.inc \
+                apps/inputchk/moblk.inc apps/inputchk/summary.inc \
+                apps/inputchk/kbd.inc apps/inputchk/auto.inc \
+                apps/inputchk/serial.inc apps/inputchk/ps2.inc \
+                apps/inputchk/probe.inc apps/inputchk/other.inc \
+                apps/os88api.inc apps/os88ui.inc apps/os88dec.inc
+# THE KERNEL FINGERPRINT (SPEC.md 139.4): the 'ID' block's three words, read
+# from the kernel image this tree just built, so the package decodes the 'MO'
+# block only on the kernel it was made with.
+$(BUILD)/inputchk_kid.inc: $(BUILD)/kernel-full.bin tools/os88mousekid.py | $(BUILD)
+	python3 tools/os88mousekid.py $(BUILD)/kernel.map $(BUILD)/kernel-full.bin -o $@
+
+$(BUILD)/inputchk.bin: $(INPUTCHK_SRC) $(BUILD)/inputchk_kid.inc $(BUILDINC) | $(BUILD)
+	$(NASM) -f bin -w+error -I apps/ -I $(BUILD)/ -o $@ apps/inputchk/inputchk.asm
+	@echo "inputchk: $(call FILESIZE,$@) bytes"
+
+$(BUILD)/inputchk.o88: $(BUILD)/inputchk.bin tools/os88pkg.py $(PKGZSTAMP)
+	$(OS88PKG) $(BUILD)/inputchk.bin -o $@
 
 $(BUILD)/fontview.bin: apps/fontview/fontview.asm apps/os88api.inc \
                        apps/os88type.inc apps/os88ui.inc | $(BUILD)
@@ -6154,10 +6184,10 @@ covoxtest: $(BUILD)/covoxsys720.img $(BUILD)/covoxsys360.img
 # is silent, so the guard below refuses the build if sound.drv ever leaves
 # $(DRIVERS) under another name - and t_debugdisk reads SOUND.DRV back off
 # each built image and compares it with build/snddiag/sound.drv.
-$(BUILD)/snddiag.bin: apps/snddiag/snddiag.asm apps/snddiag/sdtext.inc \
-                      drivers/sound/snddiag.inc drivers/sound/sndpkg.inc \
+$(BUILD)/snddiag.bin: apps/snddiag/snddiag.asm apps/snddiag/sdtext.inc apps/snddiag/sdlab.inc \
+                      drivers/sound/snddiag.inc drivers/sound/sndpkg.inc tests/benchlib.inc \
                       apps/os88api.inc apps/os88ui.inc apps/os88dec.inc $(BUILDINC) | $(BUILD)
-	$(NASM) -f bin -w+error -I apps/ -I drivers/sound/ -I $(BUILD)/ -o $@ apps/snddiag/snddiag.asm
+	$(NASM) -f bin -w+error -I apps/ -I drivers/sound/ -I tests/ -I $(BUILD)/ -o $@ apps/snddiag/snddiag.asm
 	@echo "snddiag: $(call FILESIZE,$@) bytes"
 
 $(BUILD)/snddiag.o88: $(BUILD)/snddiag.bin tools/os88pkg.py $(PKGZSTAMP)
@@ -6166,12 +6196,40 @@ $(BUILD)/snddiag.o88: $(BUILD)/snddiag.bin tools/os88pkg.py $(PKGZSTAMP)
 SDDRV := $(BUILD)/snddiag/sound.drv
 SDDRIVERS = $(if $(filter $(BUILD)/sound.drv,$(DRIVERS)),,$(error \
     the sound debug disk swaps $(BUILD)/sound.drv out of DRIVERS and it is \
-    not there - SPEC.md 127.2))$(filter-out $(BUILD)/sound.drv,$(DRIVERS)) $(SDDRV)
-SDDRIVERS360 = $(filter-out $(BUILD)/sound.drv,$(DRIVERS360)) $(SDDRV)
+    not there - SPEC.md 127.2))$(call DIAGDRV,$(filter-out $(BUILD)/sound.drv,$(DRIVERS))) $(SDDRV)
+SDDRIVERS360 = $(call DIAGDRV,$(filter-out $(BUILD)/sound.drv,$(DRIVERS360))) $(SDDRV)
+IDDRIVERS = $(call DIAGDRV,$(DRIVERS))
+IDDRIVERS360 = $(call DIAGDRV,$(DRIVERS360))
 SDFILES := $(BUILD)/snddiag.o88 apps/snddiag/SNDDEBUG.TXT \
            $(BUILD)/sdcfg/system.cfg AUTOSTRT:$(BUILD)/sdcfg/SNDDIAG.LNK
-SDAPPS := APPS:$(BUILD)/notepad.o88
-SDDEPS := $(KERNFILE) $(DRIVERS) $(SDDRV) $(SYSAPPS) $(SYSDOC) $(SYSLOGO) $(BUILD)/notepad.o88 \
+# THE OTHER DIAGNOSTICS RIDE EVERY DEBUG DISK, BY HAND (SPEC.md 127.1 rule 6,
+# the owner's of 2026-11-17): each disk autostarts its own program and carries
+# every other user-facing diagnostic in APPS\ beside Note Pad - the other debug
+# disks' programs and REDLINE (its Inspect page, SPEC.md 103.7) - so whichever
+# disk a user holds runs all of them. No second AUTOSTRT link: two programs
+# opening at once would compete for the keys one of them is counting. Until
+# they stop fitting the 360KB disk, then re-assess.
+DIAGTOOLS := $(BUILD)/redline.o88 $(BUILD)/snddiag.o88 $(BUILD)/inputchk.o88
+# A DEBUG DISK IS A BOOT DISK, not a system disk (the owner's, 2026-11-26,
+# when the 360KB sound disk ran out: 15 clusters free, its two reports
+# need ~24 - SPEC.md 127.1 rule 6's re-assessment). It keeps the drivers
+# that drive hardware and every OS tool, and leaves out what serves a
+# desktop someone lives on: the screen saver (the kernel's blanker is the
+# fallback, SPEC.md 79.1), hibernation, the RAM disk and its page, the
+# logo picture, and the system README - DIAGDOC, a short one of its own,
+# goes in its place. The guard refuses a drop that matches nothing.
+DIAGDROPDRV := $(BUILD)/saver.drv $(BUILD)/hiber.drv $(BUILD)/ramdisk.drv \
+               $(BUILD)/rampage.drv
+# (in apps/snddiag/ only because a folder of its own under apps/ is a package
+# to the live-media gate; it is both families' and names both)
+DIAGDOC := apps/snddiag/README.TXT
+DIAGDRV = $(if $(filter-out $(filter $(DIAGDROPDRV),$(1)),$(DIAGDROPDRV)),$(error \
+    a debug disk drops $(filter-out $(filter $(DIAGDROPDRV),$(1)),$(DIAGDROPDRV)) \
+    and it is not in the driver list - SPEC.md 127.1),$(filter-out $(DIAGDROPDRV),$(1)))
+SDAPPS := APPS:$(BUILD)/notepad.o88 \
+          $(addprefix APPS:,$(filter-out $(BUILD)/snddiag.o88,$(DIAGTOOLS)))
+SDDEPS := $(KERNFILE) $(DRIVERS) $(SDDRV) $(SYSAPPS) $(DIAGDOC) $(BUILD)/notepad.o88 \
+          $(DIAGTOOLS) \
           $(BUILD)/snddiag.o88 apps/snddiag/SNDDEBUG.TXT $(BUILD)/sdcfg/system.cfg \
           $(BUILD)/sdcfg/SNDDIAG.LNK tools/os88disk.py
 
@@ -6183,37 +6241,83 @@ $(BUILD)/sdcfg/system.cfg: | $(BUILD)
 
 $(BUILD)/sdcfg/SNDDIAG.LNK: tools/os88lnk.py | $(BUILD)
 	@mkdir -p $(BUILD)/sdcfg
-	python3 tools/os88lnk.py $@ 'SNDDIAG.O88' --vol A
+	python3 tools/os88lnk.py $@ 'SNDDIAG.O88' --vol A --arg AUTO
 
 $(DEBUGSND): $(BUILD)/boot.bin $(SDDEPS)
 	python3 tools/os88disk.py -o $@ --size 1440 \
 		--boot $(BUILD)/boot.bin --kernel $(KERNFILE) \
-		$(SDDRIVERS) $(SYSAPPSARGS) $(SDAPPS) $(SYSDOC) $(SYSLOGOARG) \
+		$(SDDRIVERS) $(SYSAPPSARGS) $(SDAPPS) $(DIAGDOC) \
 		$(SDFILES) $(APPDATAFOLDER)
 
 $(DEBUGSND120): $(BUILD)/boot120.bin $(SDDEPS)
 	python3 tools/os88disk.py -o $@ --size 1200 \
 		--boot $(BUILD)/boot120.bin --kernel $(KERNFILE) \
-		$(SDDRIVERS) $(SYSAPPSARGS) $(SDAPPS) $(SYSDOC) $(SYSLOGOARG) \
+		$(SDDRIVERS) $(SYSAPPSARGS) $(SDAPPS) $(DIAGDOC) \
 		$(SDFILES) $(APPDATAFOLDER)
 
 $(DEBUGSND720): $(BUILD)/boot360.bin $(SDDEPS)
 	python3 tools/os88disk.py -o $@ --size 720 \
 		--boot $(BUILD)/boot360.bin --kernel $(KERNFILE) \
-		$(SDDRIVERS) $(SYSAPPSARGS) $(SDAPPS) $(SYSDOC) $(SYSLOGOARG) \
+		$(SDDRIVERS) $(SYSAPPSARGS) $(SDAPPS) $(DIAGDOC) \
 		$(SDFILES) $(APPDATAFOLDER)
 
 $(DEBUGSND360): $(BUILD)/boot360.bin $(SDDEPS)
 	python3 tools/os88disk.py -o $@ --size 360 \
 		--boot $(BUILD)/boot360.bin --kernel $(KERNFILE) \
-		$(SDDRIVERS360) $(SYSAPPSARGS) $(SDAPPS) $(SYSDOC) $(SYSLOGOARG) \
+		$(SDDRIVERS360) $(SYSAPPSARGS) $(SDAPPS) $(DIAGDOC) \
 		$(SDFILES) $(APPDATAFOLDER)
 
+# THE INPUT DEBUG DISK (SPEC.md 127.5): the SHIPPED kernel and drivers - no
+# driver swap, the keyboard and the mouse are the kernel's own - plus
+# INPUTCHK.O88 at the root and \AUTOSTRT\INPUTCHK.LNK carrying the parameter
+# AUTO (SPEC.md 26.10.7). Started that way, Input Check samples the keyboard
+# for its window, writes a numbered report to the disk it booted from, then
+# probes the controller and writes it again (SPEC.md 139.12). Started any other
+# way it is the interactive program and writes nothing by itself.
+IDFILES := $(BUILD)/inputchk.o88 apps/inputchk/INPDEBUG.TXT \
+           AUTOSTRT:$(BUILD)/idcfg/INPUTCHK.LNK
+IDAPPS := APPS:$(BUILD)/notepad.o88 \
+          $(addprefix APPS:,$(filter-out $(BUILD)/inputchk.o88,$(DIAGTOOLS)))
+IDDEPS := $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(DIAGDOC) $(BUILD)/notepad.o88 \
+          $(DIAGTOOLS) \
+          $(BUILD)/inputchk.o88 apps/inputchk/INPDEBUG.TXT \
+          $(BUILD)/idcfg/INPUTCHK.LNK tools/os88disk.py
+
+$(BUILD)/idcfg/INPUTCHK.LNK: tools/os88lnk.py | $(BUILD)
+	@mkdir -p $(BUILD)/idcfg
+	python3 tools/os88lnk.py $@ 'INPUTCHK.O88' --arg AUTO
+
+$(DEBUGINP): $(BUILD)/boot.bin $(IDDEPS)
+	python3 tools/os88disk.py -o $@ --size 1440 \
+		--boot $(BUILD)/boot.bin --kernel $(KERNFILE) \
+		$(IDDRIVERS) $(SYSAPPSARGS) $(IDAPPS) $(DIAGDOC) \
+		$(IDFILES) $(APPDATAFOLDER)
+
+$(DEBUGINP120): $(BUILD)/boot120.bin $(IDDEPS)
+	python3 tools/os88disk.py -o $@ --size 1200 \
+		--boot $(BUILD)/boot120.bin --kernel $(KERNFILE) \
+		$(IDDRIVERS) $(SYSAPPSARGS) $(IDAPPS) $(DIAGDOC) \
+		$(IDFILES) $(APPDATAFOLDER)
+
+$(DEBUGINP720): $(BUILD)/boot360.bin $(IDDEPS)
+	python3 tools/os88disk.py -o $@ --size 720 \
+		--boot $(BUILD)/boot360.bin --kernel $(KERNFILE) \
+		$(IDDRIVERS) $(SYSAPPSARGS) $(IDAPPS) $(DIAGDOC) \
+		$(IDFILES) $(APPDATAFOLDER)
+
+$(DEBUGINP360): $(BUILD)/boot360.bin $(IDDEPS)
+	python3 tools/os88disk.py -o $@ --size 360 \
+		--boot $(BUILD)/boot360.bin --kernel $(KERNFILE) \
+		$(IDDRIVERS360) $(SYSAPPSARGS) $(IDAPPS) $(DIAGDOC) \
+		$(IDFILES) $(APPDATAFOLDER)
+
 .PHONY: debugdisks
-#> [Test] debugdisks :: the sound debug disk in four geometries: boots into a report on what SOUND.DRV found (SPEC.md 127)
+#> [Test] debugdisks :: the debug disks (sound, input) in four geometries: each boots into a report (SPEC.md 127)
 debugdisks: $(DEBUGIMGS)
 	@echo "debugdisks: build/debug-sound{,-120,-720,-360}.img - boots into"
 	@echo "            SNDDIAG.O88 with the -DSNDDIAG SOUND.DRV (SPEC.md 127)"
+	@echo "            build/debug-input{,-120,-720,-360}.img - boots into"
+	@echo "            INPUTCHK.O88 AUTO: keyboard + mouse report (SPEC.md 127.5)"
 
 # PICOMEMTEST - the PicoMEM field disks (SPEC.md 34.10.1, 72.2, 9.12.7):
 # covoxtest's shape, with 'DW' = bit 0 (SOUND.DRV) | bit 4 (ETHER.DRV) |
@@ -7142,7 +7246,7 @@ REALDMG_SRC := apps/realdmg/realdmg.asm apps/realdmg/rdgdefs.inc \
                apps/realdmg/rdgsys.inc apps/realdmg/rdgppu.inc apps/realdmg/rwfsx.inc apps/realdmg/rwkeys.inc \
                $(BUILD)/rdgcore.inc \
                apps/os88api.inc apps/os88mega.inc apps/os88ui.inc apps/os88parts.inc \
-               apps/os88partsbody.inc apps/os88rseq.inc apps/os88alt.inc apps/os88pit.inc apps/realdmg/rwlog.inc apps/realdmg/rwbank.inc apps/realdmg/rwstate.inc apps/realdmg/rwreplay.inc \
+               apps/os88partsbody.inc apps/os88rseq.inc apps/os88alt.inc apps/os88fsxw.inc apps/os88pit.inc apps/realdmg/rwlog.inc apps/realdmg/rwbank.inc apps/realdmg/rwstate.inc apps/realdmg/rwreplay.inc \
                apps/realdmg/rwfm.inc apps/realdmg/rwmove.inc drivers/sound/sndpkg.inc \
                apps/os88data.inc
 $(BUILD)/realdmg.bin: $(REALDMG_SRC) | $(BUILD)
@@ -9629,7 +9733,7 @@ $(BUILD)/solitair.o88: $(BUILD)/solitair.bin tools/os88pkg.py $(PKGZSTAMP)
 $(BUILD)/tank.bin: apps/tank/tank.asm apps/tank/tkraster.inc apps/os88dec.inc \
                     apps/tank/tktmpl.inc \
                     apps/tank/tk3d.inc apps/tank/tkgame.inc \
-                    apps/tank/tkattr.inc apps/tank/tkhs.inc apps/os88data.inc \
+                    apps/tank/tkattr.inc apps/tank/tkhs.inc apps/os88data.inc apps/os88fsxw.inc \
                     apps/tank/tksin.inc apps/tank/tkridge.inc \
                     apps/tank/tktan.inc apps/tank/tknib.inc \
                     apps/tank/tkover.inc apps/tank/tklogo.inc \
@@ -9664,7 +9768,7 @@ SKIES_SRC := apps/skies/skies.asm apps/skies/csraster.inc \
              apps/skies/cspanel.inc apps/skies/cssin.inc \
              apps/skies/cswmac.inc apps/skies/csvocab.inc \
              apps/skies/csart.inc apps/skies/csdiag.inc \
-             apps/skies/csset.inc apps/os88data.inc $(CSWORLDS) \
+             apps/skies/csset.inc apps/os88data.inc apps/os88fsxw.inc $(CSWORLDS) \
              apps/skies/csload.asm apps/skies/csicon.inc \
              apps/os88api.inc apps/os88ui.inc \
              apps/os88parts.inc apps/os88partsbody.inc apps/os88rseq.inc \
@@ -9845,7 +9949,7 @@ PXGAME_SRC  := apps/pixelstein/pxgame.asm apps/pixelstein/pxicon.inc \
                apps/pixelstein/pxact.inc apps/pixelstein/pxhud.inc \
                apps/pixelstein/pxhs.inc \
                $(PXSTEIN_GEN) apps/os88api.inc apps/os88ui.inc \
-               apps/os88pit.inc
+               apps/os88pit.inc apps/os88fsxw.inc
 PXSLEVELS   := $(wildcard apps/pixelstein/levels/*.txt)
 PXSART      := $(wildcard apps/pixelstein/art/*.png)
 
@@ -9958,7 +10062,7 @@ $(BUILD)/arkanoid.o88: $(BUILD)/arkanoid.bin tools/os88pkg.py $(PKGZSTAMP)
 # colours that survive SPEC.md 39.4's reduction to three inks. No heap claim:
 # every array is sized by the arcade's object counts and fits the package bss.
 $(BUILD)/missile.bin: apps/missile/missile.asm apps/os88api.inc apps/os88gfx.inc \
-                      apps/os88alt.inc | $(BUILD)
+                      apps/os88alt.inc apps/os88fsxw.inc | $(BUILD)
 	$(NASM) -f bin -w+error $(STKLST) -I apps/ -o $@ apps/missile/missile.asm
 	@echo "missile: $(call FILESIZE,$@) bytes"
 
@@ -10210,7 +10314,7 @@ glyphbn: $(BUILD)/glyphbn360.img
 # here ships, and `all` must not pay for it.
 $(BUILD)/mcbench.bin: apps/missile/missile.asm apps/missile/mcbench.inc \
                       apps/os88api.inc apps/os88ui.inc apps/os88gfx.inc \
-                      apps/os88alt.inc | $(BUILD)
+                      apps/os88alt.inc apps/os88fsxw.inc | $(BUILD)
 	$(NASM) -f bin -w+error -I apps/ -I apps/missile/ -DMC_BENCH \
 		$(if $(MCBFIRE),-DMC_BFIRE=$(MCBFIRE)) \
 		$(if $(MCDRNBUD),-DMC_DRNBUD=$(MCDRNBUD)) -o $@ \
@@ -12733,7 +12837,7 @@ ARCADE_SRC := apps/arcade/arcade.asm apps/os88joy.inc apps/arcade/arcdefs.inc ap
               apps/arcade/arc6502.inc apps/arcade/arcqbs.inc \
               apps/arcade/arcsnd.inc apps/arcade/arcland.inc drivers/sound/sndpkg.inc \
               apps/os88api.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88rseq.inc apps/os88pit.inc \
-              apps/os88ui.inc apps/os88mega.inc
+              apps/os88ui.inc apps/os88mega.inc apps/os88fsxw.inc
 # WHAT SHIPS HAS NO ROM IN IT (docs/plans/ARCADE-RELEASE-PLAN.md 2.1): each
 # translated board's RECIPE (.rcp: its code with the ROM's bytes as holes,
 # and the fill list) and its PC table; Q*bert's N88 core. The ROMs are the
@@ -17308,7 +17412,7 @@ $(SMALLAPPDIR)/solitair.o88: $(SMALLAPPDIR)/solitair.bin tools/os88pkg.py $(PKGZ
 $(SMALLAPPDIR)/tank.bin: apps/tank/tank.asm apps/tank/tkraster.inc apps/os88dec.inc \
                          apps/tank/tktmpl.inc \
                          apps/tank/tk3d.inc apps/tank/tkgame.inc \
-                         apps/tank/tkattr.inc apps/tank/tkhs.inc apps/os88data.inc \
+                         apps/tank/tkattr.inc apps/tank/tkhs.inc apps/os88data.inc apps/os88fsxw.inc \
                          apps/tank/tksin.inc apps/tank/tkridge.inc \
                          apps/tank/tktan.inc apps/tank/tknib.inc \
                          apps/tank/tkover.inc apps/tank/tklogo.inc \
@@ -21715,7 +21819,7 @@ $(BUILD)/1942art.inc $(N1942BANKS): $(BUILD)/.1942assets
 	@test -f $@ || python3 tools/1942assets.py -o $(BUILD) $(if $(N1942_ROM),--rom "$(N1942_ROM)")
 $(BUILD)/1942front.inc: tools/1942front.py tools/os88lz.py apps/1942/art/splash.json apps/1942/art/sprites.json | $(BUILD)
 	python3 tools/1942front.py -o $(BUILD)
-$(BUILD)/1942.bin: apps/1942/1942.asm apps/1942/front.inc $(BUILD)/1942front.inc apps/1942/game.inc apps/1942/campaign.inc apps/1942/motion.inc apps/1942/audio.inc apps/1942/pcm.inc apps/1942/video.inc apps/1942/scroll.inc $(BUILD)/1942art.inc apps/os88api.inc apps/os88ui.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88rseq.inc apps/os88joy.inc
+$(BUILD)/1942.bin: apps/1942/1942.asm apps/1942/front.inc $(BUILD)/1942front.inc apps/1942/game.inc apps/1942/campaign.inc apps/1942/motion.inc apps/1942/audio.inc apps/1942/pcm.inc apps/1942/video.inc apps/1942/scroll.inc $(BUILD)/1942art.inc apps/os88api.inc apps/os88ui.inc apps/os88fsxw.inc apps/os88joy.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88rseq.inc
 	$(NASM) -f bin -w+error -I apps/ -I apps/1942/ -I $(BUILD)/ -l $(BUILD)/1942.lst -o $@ $<
 # EVERY PART IS OP_COMP | OP_LAZY, packed lz4 by os88pkg.py (SPEC.md 101.2),
 # so one file serves every geometry - and the 360KB disk no longer leaves the
@@ -21936,7 +22040,7 @@ excitebikeload: excitebikedisk $(BUILD)/os8088-360.img
 # SHIPS through APPS_GAMES; `isotrondisk` is its own floppy in all four
 # geometries, carrying the package and its README.
 .PHONY: isotron isotrondisk isotrontest
-$(BUILD)/isotron.bin: apps/isotron/isotron.asm apps/isotron/itrules.inc apps/isotron/itai.inc apps/isotron/itinput.inc apps/isotron/ittest.inc apps/isotron/itcanvas.inc apps/isotron/itwin.inc apps/isotron/itfs.inc apps/isotron/itsweep.inc apps/isotron/itsnd.inc apps/os88api.inc apps/os88ui.inc apps/os88alt.inc apps/os88pit.inc | $(BUILD)
+$(BUILD)/isotron.bin: apps/isotron/isotron.asm apps/isotron/itrules.inc apps/isotron/itai.inc apps/isotron/itinput.inc apps/isotron/ittest.inc apps/isotron/itcanvas.inc apps/isotron/itwin.inc apps/isotron/itfs.inc apps/isotron/itsweep.inc apps/isotron/itsnd.inc apps/os88api.inc apps/os88ui.inc apps/os88alt.inc apps/os88pit.inc apps/os88fsxw.inc | $(BUILD)
 	$(NASM) -f bin -w+error -I apps/ -I apps/isotron/ -l $(BUILD)/isotron.lst -o $@ $<
 
 $(BUILD)/isotron.o88: $(BUILD)/isotron.bin tools/os88pkg.py $(PKGZSTAMP)
@@ -22293,7 +22397,7 @@ $(BUILD)/wireflet360.img: $(BUILD)/wireflet.o88 apps/wirefleet/README.TXT tools/
 vbattle: $(BUILD)/vbattle.o88 $(BUILD)/BATTLE.VBT
 $(BUILD)/vbattle.bin: apps/vbattle/vbattle.asm apps/vbattle/vbrules.inc apps/vbattle/vbgame.inc \
                       apps/vbattle/vbloop.inc apps/vbattle/vbhold.inc apps/vbattle/vbcache.inc apps/vbattle/vbinp.inc apps/vbattle/vbbm.inc \
-                      apps/vbattle/vbband.inc apps/video/vdec.inc apps/os88la.inc apps/os88ub.inc apps/os88api.inc apps/os88ui.inc | $(BUILD)
+                      apps/vbattle/vbband.inc apps/video/vdec.inc apps/os88la.inc apps/os88ub.inc apps/os88api.inc apps/os88ui.inc apps/os88fsxw.inc | $(BUILD)
 	$(NASM) -f bin -w+error -I apps/ -l $(BUILD)/vbattle.lst -o $@ $<
 $(BUILD)/vbattle.o88: $(BUILD)/vbattle.bin tools/os88pkg.py $(PKGZSTAMP)
 	$(OS88PKG) $< -o $@
@@ -22303,7 +22407,7 @@ $(BUILD)/vbattle.o88: $(BUILD)/vbattle.bin tools/os88pkg.py $(PKGZSTAMP)
 $(BUILD)/vbattled.bin: apps/vbattle/vbattle.asm apps/vbattle/vbprof.inc apps/vbattle/vbrules.inc \
                        apps/vbattle/vbgame.inc apps/vbattle/vbloop.inc apps/vbattle/vbhold.inc apps/vbattle/vbcache.inc \
                        apps/vbattle/vbinp.inc apps/vbattle/vbbm.inc apps/vbattle/vbband.inc apps/video/vdec.inc \
-                       apps/os88la.inc apps/os88ub.inc apps/os88api.inc apps/os88real.inc apps/os88ui.inc | $(BUILD)
+                       apps/os88la.inc apps/os88ub.inc apps/os88api.inc apps/os88real.inc apps/os88ui.inc apps/os88fsxw.inc | $(BUILD)
 	$(NASM) -f bin -w+error -I apps/ -DVB_DIAG -o $@ apps/vbattle/vbattle.asm
 $(BUILD)/vbattled.o88: $(BUILD)/vbattled.bin tools/os88pkg.py $(PKGZSTAMP)
 	$(OS88PKG) $< -o $@
@@ -23162,7 +23266,7 @@ $(BUILD)/diskmut.o88: $(BUILD)/diskmut.bin tools/os88pkg.py
 $(BUILD)/diskmut.img: $(BUILD)/diskmut.o88 tests/diskmut/old.txt tests/diskmut/leaf.txt tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 360 --folder CASE/EMPTY \
 		CASE:$(BUILD)/diskmut.o88 CASE:tests/diskmut/old.txt CASE/TREE/CHILD:tests/diskmut/leaf.txt
-#> [Gate disks] diskmuttest :: directory mutations, target restoration and missing-module refusals
+#> [Gate disks] diskmuttest :: directory mutations, target restoration and the tree's missing-module refusal
 .PHONY: diskmuttest
 diskmuttest: $(BUILD)/diskmut.img
 

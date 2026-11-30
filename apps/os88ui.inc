@@ -115,9 +115,19 @@
 ; it as anything but the continuation it is.
 ; These are per-control routines (a button, a scroll bar), so the taken `jmp`
 ; is ~20 clocks on an operation that draws (kernel hot-paths pass 1, size).
+; ...AND THE BANK GOES IN BY THE LADDER'S OTHER HALF where the routine banks
+; all seven: `UI_KENT bp` is `call kentc_bp`, 3 bytes for 7 (kernel size pass
+; 21). It is ~+100 clocks a call - kernel.asm's kent_* rule, "per operation,
+; per window, per control, never per glyph" - on a control draw of four to
+; fifteen drawing calls (~3 to 11 ms on the 5150), so under 1% of each. The
+; name is BUILT for UI_KRET's reason: stkbalance reads neither half as a
+; branch, and walks the package arm's pushes and pops on both corpora.
 %ifdef OS88UI_KERNEL
   %macro UI_KRET 1                  ; OS88UI_KCOLD: leave by kretc_<%1>
     jmp kretc_%1
+  %endmacro
+  %macro UI_KENT 1                  ; OS88UI_KCOLD: bank by kentc_<%1>
+    call kentc_%1
   %endmacro
   ; OS88UI_KFAR: the block being assembled is NOT in `.cold` but in an
   ; on-demand image (OS88UI_KGLYPH below), so the three primitives it reaches
@@ -232,7 +242,16 @@
     push dx                         ; so bank them all. A pop writes no flags,
     push si                         ; which is what lets the answer survive
     push di
+  %ifdef OS88UI_BIMG                ; os88ui_bwin exists only with pictures:
+    mov bx, [os88ui_bwin]           ; ...and THE BUTTON'S WINDOW'S display,
+    or bx, bx                       ; not the primary (SPEC.md 13.8.9.1): a
+    jz %%prim                       ; window on a mono second monitor beside a
+    call OSAPI_WM_DISPLAY           ; VGA drew its cut picture inverted.
+    jmp short %%ask                 ; A record that never met os88ui_btninit
+%%prim:                             ; has no window: the primary, as before
+  %endif                            ; without them (glyphbn) it is the primary
     call OSAPI_VIDEO
+%%ask:
     cmp dh, 4                       ; 1 is mono, ZF = 0 as it always was; 4
     jb %%mono                       ; planes, and 8 or 16 bits on a packed
     cmp dh, dh                      ; display (SPEC.md 120.5), are COLOUR:
@@ -651,6 +670,9 @@ OS88UI_BT_SIZE   equ 18
 ; -----------------------------------------------------------------------------
 %macro OS88UI_BTN_BODY 1-2      ; %2: the kernel .cold copy's exit rung, kretc_<%2>
 %1:
+%if %0 > 1
+    call kentc_%2               ; ...and its BANK, kentc_<%2> (OS88UI_KCOLD)
+%else
     push ax
     push bx
     push cx
@@ -658,6 +680,13 @@ OS88UI_BT_SIZE   equ 18
     push si
     push di
     push bp
+%endif
+%ifdef OS88UI_BIMG
+%ifndef OS88UI_KERNEL
+    push word [bx+OS88UI_BT_WIN] ; the window UI_ISMONO asks about (13.8.9.1)
+    pop word [os88ui_bwin]
+%endif
+%endif
     xor ah, ah
     dec ax                      ; AX = the 0-based index
     cmp ax, [bx+OS88UI_BT_N]    ; past the live count: draw nothing - and AL =
@@ -1264,6 +1293,9 @@ OS88UI_BT_SIZE   equ 18
 os88ui_ir: dw 0, 0, 0, 0        ; the inner rect, and the pair - DATA, inline,
 os88ui_bk: dw 0                 ; for os88ui_armw's reason
 os88ui_band: times 48 db 0      ; a picture cut by the clip, as a band
+%ifndef OS88UI_KERNEL
+os88ui_bwin: dw 0               ; the button's window, for UI_ISMONO
+%endif
 %endif                          ; OS88UI_BIMG
 %endmacro
 %ifndef OS88UI_KBTNIMG
@@ -2238,6 +2270,9 @@ os88ui_sbthumb:
 ; out: nothing (all registers preserved); leaves the pen BLACK
 ; -----------------------------------------------------------------------------
 os88ui_sbar:
+%ifdef OS88UI_KERNEL
+    UI_KENT bp                  ; OS88UI_KCOLD (above)
+%else
     push ax
     push bx
     push cx
@@ -2245,6 +2280,7 @@ os88ui_sbar:
     push si
     push di
     push bp
+%endif
     mov di, bx                  ; DI = the block: BX is every primitive's y1
     clc                         ; the live pen: CBLACK, [gfx_dis] clear
     UI_PEN
@@ -2319,8 +2355,7 @@ os88ui_sbar:
 %endif                          ; gives DX back (the rule above, -2)
     mov ax, si
     sub ax, bp
-    mov bx, si
-    add bx, bp
+    lea bx, [bp+si]             ; (the line writes no flag it reads: -2)
     UI_HLINE
 %ifndef OS88UI_KERNEL
     pop dx
@@ -2481,6 +2516,9 @@ os88ui_sbhit:
 ; a blink. A step too small to move it draws nothing at all.
 ; -----------------------------------------------------------------------------
 os88ui_sbmove:
+%ifdef OS88UI_KERNEL
+    UI_KENT bp                  ; OS88UI_KCOLD (above)
+%else
     push ax
     push bx
     push cx
@@ -2488,6 +2526,7 @@ os88ui_sbmove:
     push si
     push di
     push bp
+%endif
     mov di, bx
     mov bp, ax                  ; BP = the old pos
     call os88ui_sbthumb         ; where it is going
@@ -3034,6 +3073,54 @@ os88ui_sbd_id:   dw 0, 0
 
 %ifndef OS88UI_KERNEL
 
+%ifdef OS88UI_DROP
+ %define OS88UI_BANKPL
+%endif
+%ifdef OS88UI_MENU
+ %define OS88UI_BANKPL
+%endif
+%ifdef OS88UI_BANKPL
+; -----------------------------------------------------------------------------
+; os88ui_bankpl - THE PLANES A SAVE-UNDER IS SIZED FOR (SPEC.md 5.3.1)
+; in:  BX = the window the panel belongs to
+; out: BX = OSAPI_WM_DISPLAY's DH, raised to 4 when any display on the machine
+;      is planar. Every other register preserved; any context
+;
+; A straddling window is answered with the MORE RESTRICTIVE display (SPEC.md
+; 39.16.4.1), and its panel can lie wholly on the other, deeper one - where
+; OSAPI_GFX_SAVE accepts it and writes four planes into a buffer sized for
+; one. OSAPI_FSX_CAPS with BX = n + 1 names display n's kind (CF = 1: none).
+; DH >= 4 is final: a packed VESA display is never one of two (SPEC.md 120.5)
+; -----------------------------------------------------------------------------
+os88ui_bankpl:
+    push ax
+    push cx
+    push dx
+    push si
+    call OSAPI_WM_DISPLAY       ; DH = the window's display's depth
+    mov bx, 1
+.walk:
+    cmp dh, 4
+    jae .done
+    call OSAPI_FSX_CAPS         ; DL = display BX-1's kind; AX, DL only
+    jc .done                    ; past the last display
+    inc bx
+    cmp dl, VID_EGA
+    je .four
+    cmp dl, VID_VGA
+    jne .walk
+.four:
+    mov dh, 4                   ; the deepest there is: no need to look on
+.done:
+    mov bl, dh
+    xor bh, bh
+    pop si
+    pop dx
+    pop cx
+    pop ax
+    ret
+%endif                          ; OS88UI_BANKPL
+
 %ifdef OS88UI_ALERT
 ; =============================================================================
 ; THE ALERT (SPEC.md 75.3) - one line of text over up to three buttons, in a
@@ -3243,17 +3330,13 @@ os88ui_ask:
                                 ; KERNEL_SEG on entry to every callback and
                                 ; the record lives there (SPEC.md 20.1); the
                                 ; OFFSET it holds is ours, so it needs no
-                                ; translating
-    call OSAPI_VIDEO            ; AX = width, BX = height: centre on the LIVE
-    sub ax, OS88UI_AW           ; screen (SPEC.md 39), not on 640x480
-    sar ax, 1
+                                ; translating - and a caller that has spent
+                                ; ES (a C package's thunks) loads it back
+                                ; first (SPEC.md 75.3.5)
+    mov ax, OS88UI_AW           ; centred on the LIVE screen (SPEC.md 39),
+    mov dx, OS88UI_AH           ; and on the asking window's DISPLAY when
+    call os88ui_centre          ; there are two (SPEC.md 75.3.4)
     mov [os88ui_atpl + WT_X], ax
-    sub bx, OS88UI_AH
-    sar bx, 1
-    cmp bx, MBAR_H + 8
-    jge .placed                 ; ...but never up under the menu bar on a
-    mov bx, MBAR_H + 8          ; short screen; wm_fit has the other end
-.placed:
     mov [os88ui_atpl + WT_Y], bx
     mov si, os88ui_atpl
     call OSAPI_WM_CREATE        ; BX = window ptr, CF = the table is full
@@ -3272,6 +3355,65 @@ os88ui_ask:
     pop cx
     pop bx
     pop ax
+    ret
+
+; -----------------------------------------------------------------------------
+; os88ui_centre - WHERE A DIALOG OPENS (SPEC.md 75.3.4)
+; in:  AX = the frame's width, DX = its height, BX = the window asking, or 0
+; out: AX = x, BX = y: centred on the DISPLAY the asking window is on, never
+;      left of it or up under the menu bar. Every other register kept
+;
+; OSAPI_WM_DISPLAY is that display's size and OSAPI_WM_DORIGIN where it is
+; (SPEC.md 39.16.4.3) - (0, 0) and the primary's size on one display, which
+; is the old arithmetic exactly. OSAPI_VIDEO is the PRIMARY's, so a dialog
+; centred on it opened on the other monitor from the window that asked.
+; -----------------------------------------------------------------------------
+os88ui_centre:
+    push cx
+    push dx
+    push si
+    push di
+    push dx                     ; the height
+    mov di, ax                  ; DI = the width
+    xor ax, ax
+    cwd                         ; no window: the primary, at (0, 0)
+    or bx, bx
+    jz .prim
+    call OSAPI_WM_DORIGIN       ; AX, DX = its display's origin (BX kept)
+    push ax
+    push dx
+    call OSAPI_WM_DISPLAY       ; AX = width, BX = height (CX DX SI)
+    jmp short .got
+.prim:
+    push ax
+    push dx
+    call OSAPI_VIDEO            ; AX = width, BX = height
+.got:
+    sub ax, di
+    sar ax, 1
+    pop dx                      ; DX = the display's top
+    pop cx                      ; CX = its left
+    add ax, cx
+    pop si                      ; SI = the frame's height
+    sub bx, si
+    sar bx, 1
+    add bx, dx
+    cmp dx, MBAR_H + 8          ; the top: never up under the menu bar on a
+    jge .t                      ; short primary (wm_fit has the other end),
+    mov dx, MBAR_H + 8          ; never above the display's own first row
+.t:
+    cmp bx, dx
+    jge .y
+    mov bx, dx
+.y:
+    cmp ax, cx
+    jge .x
+    mov ax, cx
+.x:
+    pop di
+    pop si
+    pop dx
+    pop cx
     ret
 
 ; -----------------------------------------------------------------------------
@@ -5002,15 +5144,13 @@ os88ui_drbank:
     mov bx, [ds:bp+OS88UI_DR_WIN]
     or bx, bx
     jz .none
-    push ax                     ; ...and the plane count is banked across the
-    call OSAPI_WM_DISPLAY       ; call: DH = the bpp OF THE DISPLAY WE ARE ON,
-    mov bl, dh                  ; which OSAPI_VIDEO cannot answer on a two-card
-    xor bh, bh                  ; machine (SPEC.md 39.16.4) - and CX comes back
-    pop ax                      ; as the dock's first row (a buffer sized for
-    cmp bl, 4                   ; the wrong one arrives as noise, 39.14.8)
-    jae .planes                 ; 4 planes - or 8 or 16 BYTES a column on
-    mov bx, 1                   ; a packed display, whose save is its
-.planes:                        ; pixels (SPEC.md 120.5): DH AS IT COMES
+    call os88ui_bankpl          ; BX = the planes: the DISPLAY's, never
+                                ; OSAPI_VIDEO's (39.16.4) - and the deepest
+                                ; display's, since a straddling window's list
+                                ; can sit on the other card (SPEC.md 5.3.1).
+                                ; 4 planes - or 8 or 16 BYTES a column on
+                                ; a packed display, whose save is its
+                                ; pixels (SPEC.md 120.5): DH AS IT COMES
     mul bx                      ; DX:AX - 16 x a list on a 1024-wide
     add ax, 15                  ; display passes 64KB, and a claim sized
     adc dx, 0                   ; off AX alone is what the kernel then
@@ -6246,15 +6386,10 @@ os88ui_mnbank:
     mov bx, [ds:bp+OS88UI_MN_WIN]
     or bx, bx
     jz .no
-    push ax
-    call OSAPI_WM_DISPLAY           ; DH = bpp OF THE DISPLAY WE ARE ON, which
-    mov bl, dh                      ; OSAPI_VIDEO cannot answer on a two-card
-    xor bh, bh                      ; machine (SPEC.md 39.16.4)
-    pop ax
-    cmp bl, 4
-    jae .planes                 ; 4 planes - or 8 or 16 BYTES a column on
-    mov bx, 1                   ; a packed display, whose save is its
-.planes:                        ; pixels (SPEC.md 120.5): DH AS IT COMES
+    call os88ui_bankpl              ; BX = the planes - the deepest
+                                    ; display's (SPEC.md 5.3.1): DH AS IT
+                                    ; COMES, 8 or 16 BYTES a column on a
+                                    ; packed display (SPEC.md 120.5)
     mul bx                      ; DX:AX - 16 x a list on a 1024-wide
     add ax, 15                  ; display passes 64KB, and a claim sized
     adc dx, 0                   ; off AX alone is what the kernel then
@@ -6563,18 +6698,31 @@ section .bss
 ; their own comment and had it right; this is what forgetting it costs.
 ; -----------------------------------------------------------------------------
 os88ui_krect: resw 4
-os88ui_krlbl: resw 1            ; ...and the one control's staging beside it
-os88ui_krflg: resw 1            ; (SPEC.md 20.5.1.3). The kernel cannot use
-os88ui_krec:  resw OS88UI_BT_PLACE / 2  ; up to the place proc, which is
-                                ; a package's (OS88UI_PLACE, 20.5.1.3.5)
-                                ; OS88UI_BTNREC - that macro is in
-                                ; apps/os88api.inc, which the kernel does not
-                                ; include - so this record is .bss and
-                                ; os88ui_kbtn aims it at the call. It is ONE
-                                ; record for os88ui_krect's own reason: every
-                                ; kernel user is the UI task under the gfx
-                                ; lock, and a gesture is one press and one
-                                ; release
+section .text                   ; ...and the one control's staging, which is
+os88ui_krlbl: dw 0              ; NOT .bss: it is DS-addressed as the rect is,
+os88ui_krflg: dw 0              ; but four of its words never change, so they
+os88ui_krec:                    ; are assembled in rather than stored by
+    dw 0                        ; os88ui_kbtn on every button (kernel size
+    dw os88ui_krlbl             ; pass 21: -24 a copy of that body, data
+    dw os88ui_krflg             ; bytes the same, only their section moved).
+    dw 1                        ; The kernel cannot use OS88UI_BTNREC - that
+    dw 0                        ; macro is in apps/os88api.inc, which the
+    dw 0                        ; kernel does not include - so this record is
+    dw 0                        ; laid out here up to the place proc, which is
+    dw 0                        ; a package's (OS88UI_PLACE, 20.5.1.3.5), and
+                                ; os88ui_kbtn aims its RECTS at the call. It
+                                ; is ONE record for os88ui_krect's own reason:
+                                ; every kernel user is the UI task under the
+                                ; gfx lock, and a gesture is one press and one
+                                ; release. Nothing in the kernel writes LABELS,
+                                ; FLAGS, N or DOWN: the record's writers
+                                ; (os88ui_btninit, _btnpress, _btndrag,
+                                ; _btnup) are packages' alone, %ifndef
+                                ; OS88UI_KERNEL
+%if ($ - os88ui_krec) != OS88UI_BT_PLACE || OS88UI_BT_RECTS != 0 || OS88UI_BT_LABELS != 2 || OS88UI_BT_FLAGS != 4 || OS88UI_BT_N != 6 || OS88UI_BT_DOWN != 10
+  %error "os88ui_krec's assembled words must be OS88UI_BT_RECTS .. the place proc, in order"
+%endif
+section .bss
 
 
 %ifdef OS88UI_SCROLL
@@ -6637,12 +6785,8 @@ section .cold
     push bx
     mov [os88ui_krlbl], si
     mov [os88ui_krflg], di
-    mov [os88ui_krec+OS88UI_BT_RECTS], bx
-    mov word [os88ui_krec+OS88UI_BT_LABELS], os88ui_krlbl
-    mov word [os88ui_krec+OS88UI_BT_FLAGS], os88ui_krflg
-    mov word [os88ui_krec+OS88UI_BT_N], 1
-    mov word [os88ui_krec+OS88UI_BT_DOWN], 0
-    mov bx, os88ui_krec
+    mov [os88ui_krec+OS88UI_BT_RECTS], bx ; (LABELS, FLAGS, N = 1 and DOWN = 0
+    mov bx, os88ui_krec                   ; are the record's assembled words)
     mov al, 1
     call %2
     pop bx

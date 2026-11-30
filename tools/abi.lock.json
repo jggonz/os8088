@@ -1,6 +1,6 @@
 {
  "DRV_VER": {
-  "fingerprint": "1ea5a8522c7bad2f036ff03d5191deb477a60248070dacb803046924413ee983",
+  "fingerprint": "f4752d0119b805e7b0a185df98bc0eaeae5ff3cd20104faacf2424e8174cd7f6",
   "version": 14
  },
  "HD_ABI_VER": {
@@ -8,7 +8,7 @@
   "version": 7
  },
  "PKG_FMT": {
-  "fingerprint": "4664550a72b5f7bf8e736e5b51010f552d4af326169b9331b53a07be6babad8f",
+  "fingerprint": "6d2b51ee43e290d66fb9ef2e2ad9b970d40e630f0083b47e5f3a3fe791791d8c",
   "version": 13
  },
  "VX_ABI_VER": {
@@ -2493,6 +2493,62 @@
    "to": 6
   },
   {
+   "fingerprint": "b3dee7e8aea9c5b4d52affdb03eaaf41f075bc84c2ec54e56dee4fa41579f2cc",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "PCIETHER.DRV sized by driver size pass 2 (17,432 -> 17,233): DRVM_CEIL_NET_PCI 40 -> 39, a caption ceiling DOS.O88 quotes. No cell moved, no DRV_VER bump (the driver size pass 1 precedent, SPEC.md 72.4.3)",
+   "to": 13
+  },
+  {
+   "fingerprint": "c2262cf856aa1c0756df812f36e8ec251ed44afbbe49b6f25b3995149710bd54",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "PCIETHER.DRV sized by driver size pass 2 (17,432 -> 17,233): DRVM_CEIL_NET_PCI 40 -> 39, a caption ceiling DOS.O88 quotes. No cell moved, no DRV_VER bump (the driver size pass 1 precedent, SPEC.md 72.4.3)",
+   "to": 14
+  },
+  {
+   "fingerprint": "f05e33001d0422b64390ee6c8a9519560337c18305f1800e091cba822f3a16c7",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "C SDK: os88_fsx_pick() added (SPEC.md 53.1.2.1) - a new thunk, nothing built before changes",
+   "to": 13
+  },
+  {
+   "fingerprint": "616ef99c437543006db3c45e693e2d6839e25b027250f9df7db39c505d3311cd",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "OSAPI_WM_DORIGIN (JCELL 0x0244, SPEC.md 39.16.4.3) appended at the end of the table and the C SDK's os88_wm_dorigin - an addition, every package built before still runs",
+   "to": 13
+  },
+  {
+   "fingerprint": "0ddc589f802cdd428e19350334ab6b5432a86ef2c42f33f0ba551d9ef047ef0c",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "OSAPI_WM_DORIGIN (JCELL 0x0244, SPEC.md 39.16.4.3) appended at the end of the table and the C SDK's os88_wm_dorigin - an addition, every package built before still runs",
+   "to": 14
+  },
+  {
+   "fingerprint": "01bfc8e9575cb11ab4e8dab9233939eebe3fb5f175902581d1209700b0d0c211",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "C SDK: os88_wm_prefer() added (SPEC.md 11.100.1) - a new thunk, nothing built before changes",
+   "to": 13
+  },
+  {
+   "fingerprint": "273f970900a6ef7f9d1d6dddc6835edf99557348c86c462b3d6995f4837a2432",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "merge of the extended-desktop work (OSAPI_WM_DORIGIN cell added at the end, C thunks os88_fsx_pick/os88_wm_prefer/os88_wm_dorigin) with elendilon's driver size pass 2; nothing built before changes, no bump",
+   "to": 13
+  },
+  {
+   "fingerprint": "04e84329fddd1237d2bb1e913393694dff9feb92db27a596f4144bb129a2bdab",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "merge of the extended-desktop work (OSAPI_WM_DORIGIN cell added at the end, C thunks os88_fsx_pick/os88_wm_prefer/os88_wm_dorigin) with elendilon's driver size pass 2; nothing built before changes, no bump",
+   "to": 14
+  },
+  {
    "fingerprint": "d67e7b132e81ee18f8ab7015ec30dc4d2dc64944195d8cc63795f17e9d6aded6",
    "from": 13,
    "guard": "PKG_FMT",
@@ -2567,6 +2623,34 @@
    "from": 14,
    "guard": "DRV_VER",
    "reason": "DQ_MAXREC 13 -> 14 in the kernel and both SDKs: kern_big/kern_mega carry both JOYSTICK.DRV (SPEC 137) and ZIP.DRV (SPEC 138) rows, 14 in all. No bump: the Zip and VESA rows are kept by the suspend sweep and the NET rows are never suspended, so a caller sized for 13 is never overrun (SPEC 51.11.2)",
+   "to": 14
+  },
+  {
+   "fingerprint": "0456a98b2cf0f1629ee410e6f558a1050fd93f92b2caaea2135d59cd6dc49736",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "merge of main's ZIP.DRV (#412: DRVC_ZIP = 12 and the ZIPV_/ZIPS_/ZIPP_/ZIPM_ constants) into elendilon's round (OSAPI_WM_DORIGIN at 0x0244 and the C thunks): both are additions, nothing built before changes, no bump",
+   "to": 13
+  },
+  {
+   "fingerprint": "fdaac7cfb62620a273c2901c696c627db44fbb03d9f248dfb3cab0e6bd58c6d4",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "merge of main's ZIP.DRV (#412: DRVC_ZIP = 12 and the ZIPV_/ZIPS_/ZIPP_/ZIPM_ constants) into elendilon's round (OSAPI_WM_DORIGIN at 0x0244 and the C thunks): both are additions, nothing built before changes, no bump",
+   "to": 14
+  },
+  {
+   "fingerprint": "6d2b51ee43e290d66fb9ef2e2ad9b970d40e630f0083b47e5f3a3fe791791d8c",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "Merge of main (#415, OSAPI_WM_DORIGIN at 0x0244) into the joystick branch (DRVC_JOY 11, DQ_MAXREC 14, the joystick constants): all additions on both sides, nothing built before moves, no bump",
+   "to": 13
+  },
+  {
+   "fingerprint": "f4752d0119b805e7b0a185df98bc0eaeae5ff3cd20104faacf2424e8174cd7f6",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "Merge of main (#415, OSAPI_WM_DORIGIN at 0x0244) into the joystick branch (DRVC_JOY 11, DQ_MAXREC 14, the joystick constants): all additions on both sides, nothing built before moves, no bump",
    "to": 14
   }
  ]

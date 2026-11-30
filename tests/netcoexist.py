@@ -71,6 +71,7 @@ import os88build                                            # noqa: E402
 import os88geom as geom                                     # noqa: E402
 import os88ui                                               # noqa: E402
 import xmcheck                                              # noqa: E402
+import cpface                                               # noqa: E402
 import os88qemu                                             # noqa: E402
 import ethernet                                             # noqa: E402
 import rdpreserve as rp                                     # noqa: E402
@@ -136,6 +137,22 @@ def pin_session(q, arm, row_seg, sysimg):
     check(arm, err == DRVE_HW, "...and its row says no hardware (DRVE %d)"
           % err)
     ui = os88ui.UI(q, mouse=object(), sym=S, verbose=False)
+    # THE COMPACT FACE (SPEC.md 135.13): every coordinate below is the 320x151
+    # panel's, and on a VGA desktop the panel opens wide - kern_mega's Bochs
+    # has one, so this row clicked the wide face's blank pane at the compact
+    # Ports button. The subject is the Ports view's logic, which both run
+    # ...and a refused boot driver has OPENED the panel already, on its
+    # Drivers page - wide on VGA - and an open face stays until the panel
+    # closes (cpface.compact): so it is closed first, then pinned, then opened
+    for w in ui.windows():
+        if w.visible and w.title == "Control Panel":
+            q.click(*geom.close_xy(w.x, w.y))
+            q.need(lambda: not any(v.visible and v.title == "Control Panel"
+                                   for v in ui.windows()),
+                   "the boot's Control Panel to close", 20)
+            q.done(4.0)
+            break
+    cpface.compact(q, S)
     menu_pick(q, ui, "Apple", "Control")
     box = {}
 

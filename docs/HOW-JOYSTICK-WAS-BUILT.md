@@ -344,7 +344,7 @@ The earlier "window did not open" was host load, not a regression.
 
 Q2: the `joystick` row measured a verb at 1.45 ms with nothing answering, 1.7
 ms for a fast stick and 2.9 ms for a 100 kOhm one (STATE 2.84 ms); the "~1.2 ms
-a read" and "cooking ~0.4 ms" in SPEC 137.3, 109.7, 44.13, 101.7, ARCADE-SPEC
+a read" and "cooking ~0.4 ms" in SPEC 137.3, 109.7, 44.14, 101.7, ARCADE-SPEC
 15, C64-SPEC 8.1, APPLE2-SPEC 6.x and the packages' comments were estimates from
 the spec and are now the measured 1.5-2.9 ms, with the row as the source. The
 adopters' frame sentences were rechecked: Arkanoid 3-5% of a 55 ms frame, ARCADE
