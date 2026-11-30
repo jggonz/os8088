@@ -321,6 +321,13 @@ summary = "Adds support for the built-in mouse on an Olivetti Prodest PC1."
 short = "Built-in mouse on an Olivetti PC1"
 needs = "An Olivetti Prodest PC1"
 
+["JOYSTICK.DRV"]
+title = "Joystick driver"
+kind = "driver"
+summary = "Reads joysticks and paddles on the PC game port, set up once on the Control Panel's Joystick page - type, dead zone, calibration - and shared by every game that supports a stick."
+short = "Game port joysticks for every game"
+needs = "A game port with a joystick"
+
 # --- programs: applications -------------------------------------------------
 
 ["CALC.O88"]

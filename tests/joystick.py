@@ -102,7 +102,7 @@ class Gate(object):
         w = self.ui.window("Joy Gate")
         self.mo.click(w.x + w.w // 2, w.y + w.h - 6)
         os88marty.until(self.m, lambda _: self.fields()["seq"] != s0,
-                        "the gate's probe", poll=0.1, guest=30.0)
+                        "the gate's probe", guest=30.0)
         return self.fields()
 
 
