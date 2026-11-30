@@ -104,7 +104,7 @@ description = [
 
 ["JOYSTICK.DRV"]
 category = "INPUT"
-icon = "C_INP"
+icon = "JOY"
 name = "Joystick"
 description = [
   "Game port joysticks and paddles, set up once",

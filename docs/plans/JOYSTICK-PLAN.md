@@ -66,6 +66,7 @@ The one QA run's defect list goes here. Found before it, by J9's rows
 | Q4 | the wide face's header strip under the Joystick page says `Settings this driver publishes.` (every driver page's generic line) | the page's own line, `Calibrate and test the game port joystick.` (the mockup) | wide face, page-shots/page.png | fixed (7e552e127) |
 | Q5 | after a full calibration, full right reads +119 and not +127: the X maximum was captured while Y sat at its stop (1,475), the same X stop with Y centred counts 1,440 - crosstalk between the axes in the sample or in MartyPC's model (page-report.md) | +127 at each stop whatever the other axis does | driver sample or instrument | fixed (fca2c4a2c) |
 | Q6 | JOYSTICK.DRV's claim while ticked is 10,760 bytes (8,256 on disk) against the brief's "9 KB with the page" | accepted by the lead: it is heap only while ticked, no resident byte; an overlay for the calibration view (~3 KB) is the remedy if the owner wants it | page | accepted |
+| Q7 | the Drivers page lists Joystick with the input category's mouse icon, though J3 drew a joystick (`CWI16_JOY`) and the panel's left list uses it | the joystick icon on its Drivers row | `drivers/catalog.toml` (the record's `icon`), wide face | fixed (lead): `icon = "JOY"`; the Details pane's 32px icon stays the category's, as for every input driver |
 
 **The QA run (2026-11-24, lead, merged head `0f47cadff`)**, on MartyPC with the
 game port moved by `m.joy()`, the 360KB system disk:
