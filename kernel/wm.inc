@@ -353,7 +353,11 @@ WMIN_H     equ 64               ; (SPEC.md 11.1; mirrored in apps/os88api.inc)
 ; the OWNER's segment. One place decides which that is.
 ; -----------------------------------------------------------------------------
 wm_strseg:
-    KES
+    push ds                     ; ES = DS: the record is read through DS on
+    pop es                      ; the next line, so DS is the kernel's data
+                                ; and this is KES's value on every kernel -
+                                ; 3 bytes under kern_mega's [cs:k_dsel] load
+                                ; (kernel size pass 22)
     cmp word [di+W_SEG], 0
     je .out
     mov es, [di+W_SEG]
@@ -475,9 +479,12 @@ wm_pkgcall:
 %endif
     push ds
     push es
-    KES
-                                ; ES = KERNEL_SEG: the record lives here and
-                                ; the callback may read it
+    push ds                     ; ES = KERNEL_SEG: the record lives here and
+    pop es                      ; the callback may read it. DS is still the
+                                ; kernel's (gfx_mono1 was pushed through it,
+                                ; and is stored through it below), so ES =
+                                ; DS is KES's value (kernel size pass 22,
+                                ; -3 on kern_mega: KES is a [cs:k_dsel] load)
 %ifdef SNAPAUDIT
     mov [snap_cur], si          ; SPEC.md 11.94.2: everything drawn from here
                                 ; down belongs to THIS WINDOW, and this is the

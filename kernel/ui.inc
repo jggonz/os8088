@@ -1140,7 +1140,14 @@ ui_task:
                                 ; is about
     call clk_tick               ; AL: bit0 = a second passed, bit1 = the bar
     mov bl, al                  ; text changed - and ZF = (AL = 0) already,
-    jz .idle                    ; clk_tick's last ALU op being on AL
+%ifdef KERN_BIG                 ; clk_tick's last ALU op being on AL
+    jnz .clk_sec                ; ...and EVERY tick while [cp_tickp] names a
+    cmp byte [cp_tickp], CP_ITEMS ; DRIVER's page record, which it does only
+    jb .idle                    ; while that page publishes DSV_CPTICK (SPEC.md
+.clk_sec:                       ; 31.9.4): CTRL.DRV halves it to ~9 Hz. Any
+%else                           ; other desktop pays this one compare. AL = 0
+    jz .idle                    ; here, so the bar is not touched
+%endif
     call wm_fs_vis              ; fullscreen (SPEC.md 11.2): the bar and any
     jc .idle                    ; Date/Time page are covered - time is kept,
                                 ; nothing is drawn. The predicate, 39.17.1
@@ -2548,14 +2555,17 @@ ui_dispatch:
     or bx, bx
     jz .ret                     ; a window with no menus cannot be here
     push es                     ; the set is the OWNER's data (SPEC.md 12.2):
-    KES                         ; Locator's lives in kernel .text, a
-                                ; package's in its own segment - so this
+    push ds                     ; Locator's lives in kernel .text, a
+    pop es                      ; package's in its own segment - so this
     mov di, [menu_win]          ; read must go through the owner's segment,
     or di, di                   ; like every other read of the set. Through
     jz .ownset                  ; DS it tested a random word of kernel .text
     call wm_strseg              ; at the package set's offset, and dispatched
 .ownset:                        ; app menus as Locator commands whenever that
-    cmp word [es:bx + AM_ONCMD], 0  ; word happened to be zero
+    cmp word [es:bx + AM_ONCMD], 0  ; word happened to be zero. (Locator's ES
+                                ; is DS, the kernel's - [menu_set] was just
+                                ; read through it - which is KES's value:
+                                ; kernel size pass 22, -3 on kern_mega)
     pop es
     jne .app
 .kernel:
@@ -3374,7 +3384,9 @@ ui_volume_service:                  ; (SOUND.DRV far-calls KERNEL_SEG:this - DI
                                 ; far pointer it was went, kernel size pass 19)
     push ds
     KDS
-    KES
+    push ds                     ; ES = the DS just loaded (KES re-read
+    pop es                      ; [cs:k_dsel] on kern_mega: kernel size pass
+                                ; 22, -3)
     cmp al, 2                   ; AL = 0..3, and nothing else reaches here:
     je .poll                    ; one compare splits the four (pass 14: 2)
     ja .drain

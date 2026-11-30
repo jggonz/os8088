@@ -694,6 +694,14 @@
   "strings": null,
   "why": "first stamp: every page written and reviewed for the project guide, 2026-10-17"
  },
+ "JOYSTICK_DRV": {
+  "sources": [
+   "drivers/joy"
+  ],
+  "stamped": "e05031191",
+  "strings": "66c1ea9985056ab4",
+  "why": "new page: written against SPEC 137 and the built Joystick page (labels from drivers/joy/joyui.inc), checked on MartyPC and QEMU looks"
+ },
  "KERNEL_SYS": {
   "sources": [],
   "stamped": "e4576a70",

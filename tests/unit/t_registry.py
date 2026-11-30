@@ -49,6 +49,7 @@ UNREGISTERED = {
     "cpface.py": "not a test: the shared pin that puts a row's Control "
                  "Panel on its compact face (SPEC.md 135.13) - imported by "
                  "dispcp and the rows that click compact coordinates",
+    "joyasm.py": "not a test: JOYSTICK.DRV assembled into a scratch directory with its NASM map (SPEC.md 137.7) - imported by the joystick row and t_joycal for the driver's symbols",
     "zipq.py": "not a test: the shared Zip drive helpers (SPEC.md 138.8) - a "
                "Python ppa/imm host over the debug server's inb/outb, the "
                "Drivers-page tick, the guest readers - imported by zipmodel, "

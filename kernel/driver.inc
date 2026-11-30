@@ -76,10 +76,13 @@ DRV_MAX     equ 11 + DRV_VX + DRV_PX ; rows in drv_tab. The FIFTH is SPEC.md 72'
                                 ; and the NINTH its eighth, CDROM.DRV (SPEC.md
                                 ; 119), the TENTH its ninth, HTTPFS.DRV
                                 ; (SPEC.md 122), and PC1MOUSE.DRV is appended
-                                ; after the optional VESA/PCI rows
+                                ; after the optional VESA/PCI rows. NO
+                                ; JOYSTICK.DRV here (SPEC.md 137.1, DRV_JOY)
 %elifdef KERN_BIG
-DRV_MAX     equ 11 + DRV_VX + DRV_PX ; ...and kern_big stops at ZIP.DRV (SPEC.md
-                                ; 138.1; kern_emu has none), after PC1MOUSE.DRV
+DRV_MAX     equ 12 + DRV_VX + DRV_PX ; ...and kern_big stops at ZIP.DRV (SPEC.md
+                                ; 138.1; kern_emu has none), after
+                                ; JOYSTICK.DRV (SPEC.md 137.1; nor has
+                                ; kern_emu), after PC1MOUSE.DRV
                                 ; and HTTPFS.DRV (SPEC.md
                                 ; 121), after CDROM.DRV (SPEC.md 119), after
                                 ; EMS.DRV (SPEC.md 107), after the
@@ -205,10 +208,13 @@ DRVC_HTTP   equ 10              ; the FOURTH file-redirector class (SPEC.md
                                 ; is one of the two transports it runs over,
                                 ; and a class is one publication slot. KEEPS
                                 ; A COPY of its table, like classes 8 and 9
-                                ; (11 is DRVC_JOY's, JOYSTICK.DRV's - the
-                                ; joystick PR #410 - and held: its slot below
-                                ; exists where DRVC_ZIP's does, and nothing
-                                ; publishes it yet)
+DRVC_JOY    equ 11              ; THE GAME PORT (SPEC.md 137.1): JOYSTICK.DRV's.
+                                ; A class of its own because a PACKAGE finds
+                                ; it by class (apps/os88joy.inc's joy_find),
+                                ; appended because a class number is ABI. Its
+                                ; table is read in place like every class's
+                                ; but SOUND's; its one live cell is
+                                ; DSV_PKGCALL (and the page's, J5)
 DRVC_ZIP    equ 12              ; the SECOND BLOCK class (SPEC.md 138.1):
                                 ; ZIP.DRV, an Iomega Zip drive on the parallel
                                 ; port - kern_big's and kern_mega's alone
@@ -231,13 +237,24 @@ NETV_GONE   equ 0x42            ; ...and the one NET verb it sends, for the
                                 ; lives (SPEC.md 72.13.4). Clear of every
                                 ; door's own verbs, WZV_PAINT and DRV_ICONV.
                                 ; Mirrored from drivers/net/netpkg.inc
+%ifdef OS88_DRIVERS
+%ifndef KERN_EMU
+%define DRV_JOY                 ; JOYSTICK.DRV's row, class slot and blob:
+%endif                          ; kern_big and kern_mega, NOT kern_emu - the
+                                ; owner's decision (SPEC.md 137.1): it is the
+                                ; virtual-machine kernel, no VM emulates a
+                                ; game port, and its rung had 16 bytes left
+%endif
 %ifdef OS88_ZIP
 DRVC_MAX    equ 12              ; classes, and so publication slots - 11
-                                ; (DRVC_JOY's, held) and 12 (DRVC_ZIP's)
-                                ; appended for SPEC.md 138.1...
+                                ; (DRVC_JOY's, SPEC.md 137.1) and 12
+                                ; (DRVC_ZIP's, SPEC.md 138.1) appended...
+%elifdef DRV_JOY
+DRVC_MAX    equ 11              ; ...(a build with the game port and no Zip)...
 %elifdef OS88_DRIVERS
-DRVC_MAX    equ 10              ; ...and TEN on kern_emu, which has no Zip
-                                ; drive (SPEC.md 138.1)
+DRVC_MAX    equ 10              ; ...and TEN on kern_emu, which has neither:
+                                ; DRVC_JOY is a number a package may still
+                                ; pass, and drv_cls_idx refuses it by range
 %else
 DRVC_MAX    equ 5               ; ...and FIVE where there is no driver layer at
                                 ; all (SPEC.md 51.0), because the only thing
@@ -465,7 +482,7 @@ DQ_A        equ 2               ; dw: the CLASS's own three words - for
 DQ_B        equ 4               ; dw: DRVC_SOUND, the DSP base port, then
 DQ_C        equ 6               ; dw: (IRQ | DMA<<8), then the DSP version
 DQ_SIZE     equ 8
-DQ_MAXREC   equ 13              ; the most records one call can write. It is
+DQ_MAXREC   equ 14              ; the most records one call can write. It is
 %if DRV_MAX > DQ_MAXREC         ; MIRRORED in apps/os88api.inc, so a caller can
 %error "DRV_MAX exceeds DQ_MAXREC - widen it here AND in apps/os88api.inc"
 %endif                          ; size a buffer without mirroring DRV_MAX - and
@@ -605,6 +622,16 @@ DSV_FLOOR   equ 36              ; ...and THE FLOOR every driver DRV_VER 14
 %if DSV_SIZE != DSV_FLOOR
   %error "driver: a DSV cell past the floor - drv_publish's copy and every in-place read below need DRV_H_DSV's length test back for it, or a DRV_VER bump raises DSV_FLOOR"
 %endif
+; ...and THE ONE CELL PAST IT, which is exactly that: DSV_CPTICK, a driver
+; page's live tick (SPEC.md 31.9.4). NOT in DSV_SIZE - class 1's copy stays
+; DSV_FLOOR long and the sound class's page (it has none) cannot tick - and
+; read ONLY by CTRL.DRV's cp_dtick, after the header's +15 length says the
+; table holds it. A driver built before it has a 36-byte table and is never
+; asked. Mirrored in drivers/os88drv.inc
+DSV_CPTICK  equ 36
+DRV_CPW_BIT equ 0x40            ; OS88_DRV_CPWIDE: bit 6 of DRV_H_WAKES, +10's
+                                ; bit 14 - "my page lays itself out from the
+                                ; CX/BX it is painted with" (31.9.4, 135.3.1)
 
 ; --- the FSV_* verbs behind DSV_FS (SPEC.md 62.9.1) --------------------------
 ; A DRVC_FILE volume has NO SECTORS - dsk_xfer refuses one outright - so what
@@ -771,6 +798,11 @@ CFR_KEY     equ 0               ; one record
 CFR_VER     equ 2
 CFR_LEN     equ 3
 CFR_DAT     equ 4
+DRV_JBLOB_SZ equ 20             ; ...and the GAME PORT's (SPEC.md 137.5): a
+                                ; third opaque blob, its own key ('JS') and
+                                ; its own bytes for DRV_RBLOB_SZ's reason.
+                                ; drivers/joy/joypkg.inc's JOYB_SZ, and
+                                ; tests/unit/t_mirror.py holds the two equal
 DRV_PBLOB_SZ equ 1              ; ...and the PORT PIN, the sound row's and the
                                 ; Ethernet row's (SPEC.md 51.9.2): one byte,
                                 ; (port - 200h) / 2, 0 = find it yourself and
@@ -909,20 +941,31 @@ CFG_THMC    equ CFG_THMS + 1    ; 5 bytes: the Color row's colours a preset
                                 ; restores a preset with the loop that restores
                                 ; everything else and no table of presets
 CFG_KL      equ CFG_THMC + 5    ; staged keyboard ID, not a live-state copy
+%ifdef DRV_JOY
+CFG_JBLOB   equ CFG_KL + 1      ; DRV_JBLOB_SZ bytes: JOYSTICK.DRV's blob -
+                                ; its type, flags, dead zone and calibration
+                                ; (SPEC.md 137.5). CFG_RBLOB's shape word for
+                                ; word: known, carried, never read here
+CFG_JEND    equ CFG_JBLOB + DRV_JBLOB_SZ
+%else
+CFG_JEND    equ CFG_KL + 1      ; kern_emu has no game port blob (137.1)
+%endif
 %ifdef OS88_ZIP
-CFG_ZPIN    equ CFG_KL + 1      ; DRV_PBLOB_SZ: the Zip drive row's blob -
+CFG_ZPIN    equ CFG_JEND        ; DRV_PBLOB_SZ: the Zip drive row's blob -
                                 ; WHICH PRINTER PORT (SPEC.md 138.5): the
                                 ; 51.9.2 pin, (port - 200h) / 2, so 378h, 278h
                                 ; and 3BCh are each a value and 0 is Auto. Read
                                 ; by ZIP.DRV at attach, written by its page
 CFG_WP      equ CFG_ZPIN + DRV_PBLOB_SZ     ; db: the wallpaper (below)
 %else
-CFG_WP      equ CFG_KL + 1      ; db: the wallpaper, 0 none / 1 shown (SPEC.md
+CFG_WP      equ CFG_JEND        ; db: the wallpaper, 0 none / 1 shown (SPEC.md
 %endif                          ; 136.4) - 'TP''s shape: NOT in _map, no kernel
                                 ; byte holds it. The boot reads it once and
-                                ; CPG_WALL edits it here
+                                ; CPG_WALL edits it here. After the stick's
+                                ; blob and the Zip pin (main's keys keep their
+                                ; place, the wallpaper's follows them)
 CFG_NB      equ CFG_WP + 1      ; one new record byte (SPEC.md 31.16, 9.16.4,
-                                ; 138.1, 136.4)
+                                ; 137.5, 138.1, 136.4)
 %if DRV_PBLOB_SZ != 1
   %error "driver: ctrl.inc's cp_ppin finds the sound row's pin ONE byte under the Ethernet row's"
 %endif
@@ -1083,14 +1126,25 @@ DRV_CFG_MAPN equ 8
                                 ; 'DK' precedent, word for word)
     dw 'KL'                     ; Keyboard Layout: explicit map or BIOS default
     db 1, 1, CFG_KL
-    dw 'WP'                     ; WallPaper shown (SPEC.md 136.4): its own key,
-    db 1, 1, CFG_WP             ; 'TP''s and 'DK''s reason - no record grows
+%ifdef DRV_JOY
+    dw 'JS'                     ; JoyStick - JOYSTICK.DRV's blob (SPEC.md
+    db 1, DRV_JBLOB_SZ, CFG_JBLOB   ; 137.5), a key of its own (51.9.1).
+%endif
 %ifdef OS88_ZIP
     dw 'ZP'                     ; Zip Port - the Zip drive's port pin (SPEC.md
     db 1, DRV_PBLOB_SZ, CFG_ZPIN    ; 138.5), 'SP'/'EP''s shape (51.9.2).
-CFG_NKEY    equ 18              ; Not on kern_emu: an unknown key is DROPPED
-%else                           ; there (51.5 rule 1), so a Zip pin saved on
-                                ; kern_big does not survive kern_emu's save
+%endif
+    dw 'WP'                     ; WallPaper shown (SPEC.md 136.4): its own key,
+    db 1, 1, CFG_WP             ; 'TP''s and 'DK''s reason - no record grows
+%ifdef OS88_ZIP
+ %ifdef DRV_JOY
+CFG_NKEY    equ 19              ; Neither 'JS' nor 'ZP' is kern_emu's, which
+ %else                          ; DROPS an unknown key (51.5 rule 1): a big
+CFG_NKEY    equ 18              ; disk's stick settings and Zip pin do not
+ %endif                         ; survive a save there
+%elifdef DRV_JOY
+CFG_NKEY    equ 18
+%else
 CFG_NKEY    equ 17              ; ...and 'DK' (DOCK_OPT is kern_big's); 'VC'
                                 ; went into 'VM' (CFG_VGCB)
 %endif
@@ -1169,10 +1223,12 @@ CFG_FBUF    equ CFG_REC0 + CFG_NKEY * CFR_HDR + CFG_NB + 2
     db 12                       ; PC1MOUSE.DRV (SPEC.md 9.15), after the fixed
                                  ; PCIETHER setting; bit 12 stays stable when
                                  ; optional VESA/PCI rows are absent
+%ifdef DRV_JOY
+    db 13                       ; JOYSTICK.DRV (SPEC.md 137.1), the same way;
+%endif                          ; bit 13 stays the game port's on kern_emu too
 %ifdef OS88_ZIP
-    db 14                       ; ZIP.DRV (SPEC.md 138.1): bit 13 is held for
-                                ; JOYSTICK.DRV (PR #410), so the Zip drive is
-                                ; 14 whichever of the two lands first
+    db 14                       ; ZIP.DRV (SPEC.md 138.1): bit 13 is the
+                                ; joystick's, so the Zip drive is 14
 %endif
 %if ($ - %1 %+ _bit) != DRV_MAX
   %error "drv_cfgbit has drifted from drv_tab: one byte per row, same order"
@@ -1294,6 +1350,9 @@ drv_f_usbm:  db 'USBMOUSE.DRV', 0 ; SPEC.md 9.12's CH375 mouse. kern_big's and
                                 ; is OS88_DRIVERS already, and a 128KB machine
                                 ; with a CH375 has no disk that carries the file
 drv_f_pc1:   db 'PC1MOUSE.DRV', 0 ; SPEC.md 9.15's Olivetti Prodest PC1 mouse
+%ifdef DRV_JOY
+drv_f_joy:   db 'JOYSTICK.DRV', 0 ; SPEC.md 137's game port (not kern_emu's)
+%endif
 %ifdef OS88_ZIP
 drv_f_zip:   db 'ZIP.DRV', 0     ; SPEC.md 138's parallel-port Zip drive
 %endif
@@ -1334,6 +1393,9 @@ drv_f_eth:   db 'ETHER.DRV', 0   ; ...and the card's, on BOTH builds: the store
 %1_http:    db 'HTTP Drive', 0
 %1_usbm:    db 'USB Mouse', 0
 %1_pc1:     db 'PC1 Mouse', 0
+%ifdef DRV_JOY
+%1_joy:     db 'Joystick', 0
+%endif
 %ifdef OS88_ZIP
 %1_zip:     db 'Zip Drive', 0
 %endif
@@ -1357,6 +1419,9 @@ DRVT_CD     equ drvt_cd - drvt_base
 DRVT_HTTP   equ drvt_http - drvt_base
 DRVT_USBM   equ drvt_usbm - drvt_base
 DRVT_PC1    equ drvt_pc1 - drvt_base
+%ifdef DRV_JOY
+DRVT_JOY    equ drvt_joy - drvt_base
+%endif
 %ifdef OS88_ZIP
 DRVT_ZIP    equ drvt_zip - drvt_base
 %endif
@@ -1418,10 +1483,13 @@ drv_fseg9:   dw 0
 drv_fptr10:  dw PKG_DISP        ; class 10 (DRVC_HTTP, SPEC.md 122.1)
 drv_fseg10:  dw 0
 %ifdef OS88_ZIP
-drv_fptr11:  dw PKG_DISP        ; class 11 (DRVC_JOY's, held for the joystick
-drv_fseg11:  dw 0               ; PR #410): never published until it lands
+drv_fptr11:  dw PKG_DISP        ; class 11 (DRVC_JOY, SPEC.md 137.1)
+drv_fseg11:  dw 0
 drv_fptr12:  dw PKG_DISP        ; class 12 (DRVC_ZIP, SPEC.md 138.1)
 drv_fseg12:  dw 0
+%elifdef DRV_JOY
+drv_fptr11:  dw PKG_DISP        ; class 11 (DRVC_JOY, SPEC.md 137.1) - not
+drv_fseg11:  dw 0               ; on kern_emu (DRV_JOY)
 %endif
 
 %endif
@@ -1699,6 +1767,19 @@ pc1_row:                         ; PC1MOUSE.DRV is a pointing-device alternative
     db 0                        ; wanted only when selected by the user
     db DRVE_OK
     db 0
+%ifdef DRV_JOY
+joy_row:                        ; ...a label for drv_sniff and drv_blob_of
+    dw PKG_DISP, 0              ; JOYSTICK.DRV, the game port (SPEC.md
+    dw drv_f_joy, DRVT_JOY      ; 137), SYSTEM.CFG bit 13, kern_big and mega
+    dw 0, 0
+    db DRVC_JOY
+    db 0                        ; NOT wanted by default (SPEC.md 137.2): the
+                                ; boot's sniff ticks it as the MACHINE's
+                                ; default when a stick answers, and the user
+                                ; otherwise
+    db DRVE_OK
+    db 0
+%endif
 %ifdef OS88_ZIP
 zip_row:                        ; ...and after it, LAST on kern_big and
     dw PKG_DISP, 0              ; kern_mega: ZIP.DRV, an Iomega Zip drive on a
@@ -1789,6 +1870,7 @@ DRVM_IMG_NET equ 9              ; ceil(build/net.drv / 512) - 4.5K
 DRVM_IMG_VMM equ 1              ; ceil(build/vmmouse.drv / 512)
 DRVM_IMG_USBM equ 3             ; ceil(build/usbmouse.drv / 512)
 DRVM_IMG_PC1 equ 1              ; ceil(build/pc1mouse.drv / 512)
+DRVM_IMG_JOY equ 22             ; ceil(build/joystick.drv / 512) - the page (J5) included
 DRVM_IMG_ZIP equ 10             ; ceil(build/zip.drv / 512), bss included:
                                 ; 4,628 bytes with both transports (SPEC.md
                                 ; 138.9; the budget's ceiling is 13)
@@ -1872,6 +1954,9 @@ DRVM_USBM    equ DRVM_IMG_USBM  ; the USB mouse claims nothing: its one
                                 ; buffer is the 64-byte descriptor, in the
                                 ; image. Its worker's stack is SCH_DRV_STK of
                                 ; the kernel's, not a claim
+DRVM_JOY     equ DRVM_IMG_JOY   ; the game port claims nothing: its state
+                                ; and calibration are in its image, and it
+                                ; has no worker (SPEC.md 137.1)
 DRVM_PC1     equ DRVM_IMG_PC1   ; PC1 counters and buttons are in its image;
                                  ; its worker uses SCH_DRV_STK
 DRVM_ZIP     equ DRVM_IMG_ZIP   ; ZIP.DRV claims nothing: a transfer goes
@@ -1908,6 +1993,9 @@ drv_memk:                       ; one word per drv_tab row, in the same order
     dw DRVM_PCIETH              ; ...and PCIETHER.DRV (SPEC.md 125)
 %endif
     dw DRVM_PC1                 ; PC1MOUSE.DRV follows the optional rows
+%ifdef DRV_JOY
+    dw DRVM_JOY                 ; ...and JOYSTICK.DRV (SPEC.md 137)
+%endif
 %ifdef OS88_ZIP
     dw DRVM_ZIP                 ; ...and ZIP.DRV, last (SPEC.md 138.1)
 %endif
@@ -3343,6 +3431,12 @@ drv_blob_of:
     push ax
     call drv_row_ix_of          ; AL = the row
     jc .out
+%ifdef DRV_JOY
+    mov di, drv_cfg + CFG_JBLOB ; ...THE GAME PORT'S ROW (SPEC.md 137.5): far
+    mov dx, DRV_JBLOB_SZ        ; past the map below, so named rather than
+    cmp al, (joy_row - drv_tab) / DRVR_SIZE ; indexed. `mov` writes no
+    je .out                     ; flag: CF = 0 off the equal compare
+%endif
 %ifdef OS88_ZIP
     cmp al, DRV_NBLOB           ; ...one of the rows that own a blob, which
     jb .idx                     ; are the first DRV_NBLOB (drv_blob_map)...
@@ -5723,6 +5817,32 @@ drv_sniff:
     pop si
 %endif
 .out:
+    ; --- ...AND IS A STICK PLUGGED IN? (SPEC.md 137.2) ------------------------
+    ; 51.3.1's trade for the game port: ask the hardware once, and on a
+    ; machine with a stick in it the row starts ticked as the MACHINE's
+    ; default (DRVR_ANS stays 0, so the user's answer in SYSTEM.CFG wins).
+    ; The BIOS asks first: POST sets the equipment word's bit 12 when 201h's
+    ; one-shots read idle (0) - a floating bus reads FFh - so a machine with
+    ; no game port, QEMU's among them, pays one int 11h and nothing else.
+    ; Then the port is fired and stick A's X or Y must FALL within the count:
+    ; ~1.1 ms for a 100 kOhm stick against 4000 reads (>= 2 ms on any ISA
+    ; bus, ~32 ms on the XT with nothing plugged in)
+%ifdef DRV_JOY
+    int 0x11
+    test ah, 0x10
+    jz .nojoy
+    mov dx, 0x201
+    out dx, al                  ; fire
+    mov cx, 4000
+.jw:
+    in al, dx
+    and al, 3
+    cmp al, 3
+    loope .jw                   ; while both of stick A's still time
+    je .nojoy                   ; ...to the end: nothing answered
+    mov byte [joy_row+DRVR_WANT], 1   ; through DS, KERNEL_SEG here
+.nojoy:
+%endif
     ; --- ...AND IS THERE A HARD DISK? (SPEC.md 51.3.2) ------------------------
     ; HDD.DRV's own rung 0 test, word for word (hd_at_bios): int 13h AH=08h on
     ; 80h answers CF clear, a non-zero COUNT of fixed disks in DL, a non-zero

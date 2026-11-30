@@ -4,11 +4,16 @@ the CPWIDE.DAT sheets (SPEC.md 136.7.6). Run once from the repo root; it is kept
 beside the sheets as the record of how the cells were made (no generation
 service: the art is drawn here, pixel by pixel, in the sheets' own palette).
 
-  cp-icons-16.png  256x32 (16 across, 2 down)  ->  176x48 (11 across, 3 down):
-                   the 32 cells are re-laid in index order, cell 32 = Wallpaper
-  cp-icons-32.png  384x32 (12 across)          ->  416x32: cell 12 = Wallpaper
+  cp-icons-16.png  256x48 (16 across, 3 down; cells 0-32 used, cell 32 the
+                   joystick) -> cell 33 (row 2, col 1) = Wallpaper, drawn over
+                   a spare key cell; the sheet keeps its size (tools/cpwdat.py's
+                   sheet_grid: at most 16 across, the last row part empty)
+  cp-icons-32.png  416x32 (13 across, cell 12 the joystick) -> 448x32:
+                   cell 13 = Wallpaper
 
-Idempotent: a sheet already in its new size is left alone.
+Idempotent: a sheet whose Wallpaper cell is already drawn is left alone.
+(The first version, before main's joystick took cell 32 / cell 12, re-laid
+the 16x16 sheet 11 x 3 with the Wallpaper at cell 32 and cell 12.)
 """
 import os
 from PIL import Image
@@ -63,20 +68,19 @@ def paste(im, col, cols, cell, n, c):
 def main():
     p16 = os.path.join(HERE, "cp-icons-16.png")
     p32 = os.path.join(HERE, "cp-icons-32.png")
-    old = Image.open(p16).convert("RGB")
-    if old.size == (256, 32):
-        new = Image.new("RGB", (176, 48), rgb(None))
-        for n in range(32):
-            cell = old.crop(((n % 16) * 16, (n // 16) * 16,
-                             (n % 16) * 16 + 16, (n // 16) * 16 + 16))
-            new.paste(cell, ((n % 11) * 16, (n // 11) * 16))
-        paste(new, 0, 11, 16, 32, picture(16))
-        new.save(p16)
+    im = Image.open(p16).convert("RGB")
+    if im.size != (256, 48):
+        raise SystemExit(f"{p16}: is {im.size}, expected 256x48")
+    cell = im.crop((33 % 16 * 16, 33 // 16 * 16,
+                    33 % 16 * 16 + 16, 33 // 16 * 16 + 16))
+    if cell.getcolors() == [(256, rgb(None))]:  # still a spare key cell
+        paste(im, 0, 16, 16, 33, picture(16))
+        im.save(p16)
     old = Image.open(p32).convert("RGB")
-    if old.size == (384, 32):
-        new = Image.new("RGB", (416, 32), rgb(None))
+    if old.size == (416, 32):
+        new = Image.new("RGB", (448, 32), rgb(None))
         new.paste(old, (0, 0))
-        paste(new, 0, 13, 32, 12, picture(32))
+        paste(new, 0, 14, 32, 13, picture(32))
         new.save(p32)
 
 

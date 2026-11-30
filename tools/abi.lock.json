@@ -1,6 +1,6 @@
 {
  "DRV_VER": {
-  "fingerprint": "6df18a264cef7d356a055501d1044d78a79a66b76f0e85aa62b4256bde28364d",
+  "fingerprint": "211b43b4b621567d7ea0e2f7e77d8366e545367f62a55c708b5cfd915609bfd9",
   "version": 14
  },
  "HD_ABI_VER": {
@@ -8,7 +8,7 @@
   "version": 7
  },
  "PKG_FMT": {
-  "fingerprint": "0bf1f41042a6fae3df5d013b83d7c0a6d5a5dad7ecf4ba347718378982f94ee8",
+  "fingerprint": "b48312a14d9834f26e5ee97f07387ebce2fd2db6082a8b36713366dc1c2fa551",
   "version": 13
  },
  "VX_ABI_VER": {
@@ -2563,6 +2563,69 @@
    "to": 14
   },
   {
+   "fingerprint": "e5e8ed93b7ecd9aa73db8fb11dd1fefae1fddd4edf333197911f02771350e81f",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "JOYSTICK (SPEC 136.4): DRVC_JOY = 11 appended with its JOYV/JOYA/JOYT/JOYD/JOYS constants and the os88_joy_* C binding; DQ_MAXREC 13 -> 14 in the kernel and both SDKs for kern_emu's fourteenth drv_tab row. All additions - no cell moved, no record grew, everything built before still runs; and no shipped build can have 14 rows loaded at once (USB/PC1 mice and ETHER/PCIETHER are one class each), so an older 13-record buffer is never overrun - no bump",
+   "to": 13
+  },
+  {
+   "fingerprint": "76250ecffafd7a22e76f5def499f996578c0752a6f1748ea928f5bd52bc62668",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "JOYSTICK (SPEC 136.4): DRVC_JOY = 11 appended with its JOYV/JOYA/JOYT/JOYD/JOYS constants and the os88_joy_* C binding; DQ_MAXREC 13 -> 14 in the kernel and both SDKs for kern_emu's fourteenth drv_tab row. All additions - no cell moved, no record grew, everything built before still runs; and no shipped build can have 14 rows loaded at once (USB/PC1 mice and ETHER/PCIETHER are one class each), so an older 13-record buffer is never overrun - no bump",
+   "to": 14
+  },
+  {
+   "fingerprint": "02882ed769196da576f02a16d7d3a1f79b998df6c3e136ef78508a6de7f8957e",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "JOYSTICK, owner decision D3: no joystick on kern_emu, so its DRV_MAX stays 13 and DQ_MAXREC goes back to 13 in the kernel and both SDKs (drivers/os88drv.inc is byte-identical to before J1). No cell moved; no bump",
+   "to": 13
+  },
+  {
+   "fingerprint": "3dcf874468ef1209c0e6d83a98be6c89350a4cb6a178fad569d18dbc3e380969",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "JOYSTICK, owner decision D3: no joystick on kern_emu, so its DRV_MAX stays 13 and DQ_MAXREC goes back to 13 in the kernel and both SDKs (drivers/os88drv.inc is byte-identical to before J1). No cell moved; no bump",
+   "to": 14
+  },
+  {
+   "fingerprint": "2cb1cbd348d3b371d6aad2ea6dea4aa0e62b2d170f3b56e9efc2813f6d16ca7a",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "J2 merged onto J1 (SPEC 31.9.4): DSV_CPTICK appended past DSV_FLOOR, length-tested against +15 (DSV_MAX 38 accepted by OS88_DRV_END), and OS88_DRV_CPWIDE = bit 14 of +10, reserved until now; every driver and package built before runs unchanged, so no bump",
+   "to": 14
+  },
+  {
+   "fingerprint": "cca70995d99dd61577fa315c24097292d14402d2fc10b1a89aaf2aafa2a934e1",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "Merge of main (ZIP.DRV, #412) into the joystick branch: DRVC_JOY 11 (SPEC 137) and DRVC_ZIP 12 (SPEC 138) both appended; DSV_CPTICK/OS88_DRV_CPWIDE and the joystick constants appended - nothing built before moves",
+   "to": 13
+  },
+  {
+   "fingerprint": "5f8fb217bf674816dda1c36e43255338953f7832112a5cd94b795e72f789ec5d",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "Merge of main (ZIP.DRV, #412) into the joystick branch: DRVC_JOY 11 (SPEC 137) and DRVC_ZIP 12 (SPEC 138) both appended; DSV_CPTICK/OS88_DRV_CPWIDE and the joystick constants appended - nothing built before moves",
+   "to": 14
+  },
+  {
+   "fingerprint": "4664550a72b5f7bf8e736e5b51010f552d4af326169b9331b53a07be6babad8f",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "DQ_MAXREC 13 -> 14 in the kernel and both SDKs: kern_big/kern_mega carry both JOYSTICK.DRV (SPEC 137) and ZIP.DRV (SPEC 138) rows, 14 in all. No bump: the Zip and VESA rows are kept by the suspend sweep and the NET rows are never suspended, so a caller sized for 13 is never overrun (SPEC 51.11.2)",
+   "to": 13
+  },
+  {
+   "fingerprint": "1ea5a8522c7bad2f036ff03d5191deb477a60248070dacb803046924413ee983",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "DQ_MAXREC 13 -> 14 in the kernel and both SDKs: kern_big/kern_mega carry both JOYSTICK.DRV (SPEC 137) and ZIP.DRV (SPEC 138) rows, 14 in all. No bump: the Zip and VESA rows are kept by the suspend sweep and the NET rows are never suspended, so a caller sized for 13 is never overrun (SPEC 51.11.2)",
+   "to": 14
+  },
+  {
    "fingerprint": "0456a98b2cf0f1629ee410e6f558a1050fd93f92b2caaea2135d59cd6dc49736",
    "from": 13,
    "guard": "PKG_FMT",
@@ -2574,6 +2637,20 @@
    "from": 14,
    "guard": "DRV_VER",
    "reason": "merge of main's ZIP.DRV (#412: DRVC_ZIP = 12 and the ZIPV_/ZIPS_/ZIPP_/ZIPM_ constants) into elendilon's round (OSAPI_WM_DORIGIN at 0x0244 and the C thunks): both are additions, nothing built before changes, no bump",
+   "to": 14
+  },
+  {
+   "fingerprint": "6d2b51ee43e290d66fb9ef2e2ad9b970d40e630f0083b47e5f3a3fe791791d8c",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "Merge of main (#415, OSAPI_WM_DORIGIN at 0x0244) into the joystick branch (DRVC_JOY 11, DQ_MAXREC 14, the joystick constants): all additions on both sides, nothing built before moves, no bump",
+   "to": 13
+  },
+  {
+   "fingerprint": "f4752d0119b805e7b0a185df98bc0eaeae5ff3cd20104faacf2424e8174cd7f6",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "Merge of main (#415, OSAPI_WM_DORIGIN at 0x0244) into the joystick branch (DRVC_JOY 11, DQ_MAXREC 14, the joystick constants): all additions on both sides, nothing built before moves, no bump",
    "to": 14
   },
   {
@@ -2602,6 +2679,20 @@
    "from": 14,
    "guard": "DRV_VER",
    "reason": "merge of main (#415 OSAPI_WM_DORIGIN and C thunks, #412 DRVC_ZIP) with the wallpaper's OSAPI_GFX_DESK CF clarification (SPEC 136.5.1): all additions or clarifications, nothing built before changes, no bump",
+   "to": 14
+  },
+  {
+   "fingerprint": "b48312a14d9834f26e5ee97f07387ebce2fd2db6082a8b36713366dc1c2fa551",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "merge of main's JOYSTICK.DRV (#410: DRVC_JOY 11, DQ_MAXREC 14, the JOYV_/JOYS_ constants, DSV_CPTICK) with the wallpaper's OSAPI_GFX_DESK CF clarification (SPEC 136.5.1): all additions or clarifications, nothing built before changes, no bump",
+   "to": 13
+  },
+  {
+   "fingerprint": "211b43b4b621567d7ea0e2f7e77d8366e545367f62a55c708b5cfd915609bfd9",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "merge of main's JOYSTICK.DRV (#410: DRVC_JOY 11, DQ_MAXREC 14, the JOYV_/JOYS_ constants, DSV_CPTICK) with the wallpaper's OSAPI_GFX_DESK CF clarification (SPEC 136.5.1): all additions or clarifications, nothing built before changes, no bump",
    "to": 14
   }
  ]

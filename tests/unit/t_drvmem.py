@@ -104,6 +104,8 @@ ROWS = [
     ("PCI Ethernet", "DRVM_PCIETH", "DRVM_IMG_PCIETH", "pciether.drv"),
     # SPEC.md 9.15's PC1 mouse: another DRVC_POINT row after all optional rows
     ("PC1 Mouse", "DRVM_PC1", "DRVM_IMG_PC1", "pc1mouse.drv"),
+    # SPEC.md 137's game port: DRVC_JOY, on every big build but kern_emu
+    ("Joystick", "DRVM_JOY", "DRVM_IMG_JOY", "joystick.drv"),
     # SPEC.md 138's ZIP.DRV: DRVC_ZIP, the last row on every big build
     ("Zip Drive", "DRVM_ZIP", "DRVM_IMG_ZIP", "zip.drv"),
 ]

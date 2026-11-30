@@ -36,16 +36,16 @@ CWD_I32_STR  equ 16
 CWD_I32_SZ   equ 640           ; + 32 rows x 2 mask words (left word first)
 
 ; 16x16 SLOTS of the 16x16 block. The sheet (kernel/cpwart/cp-icons-16.png,
-; row-major, 11 across since kernel/cpwart/addwall.py re-laid it for the
-; Wallpaper cell) has CWD_S16_N cells, and six of its category cells are pixel
-; for pixel a page icon - Display, Sound, Storage, Input, Memory and System are
+; row-major, at most 16 across; the joystick and the Wallpaper fill the third
+; row's first two cells, the rest of it is the key) has CWD_S16_N cells, and
+; six of its category cells are pixel for pixel a page icon - Display, Sound, Storage, Input, Memory and System are
 ; the Display, Sound, Hard disk, Mouse, Memory and gear pages' own - so the
 ; block stores each DISTINCT cell once, in sheet order (driver size pass 2,
 ; -960 bytes): those six names are the first cell's slot, and the cells after
 ; them move up. The `; cell N` after each name is its cell on the sheet, and
 ; tools/cpwdat.py refuses a file where a name's slot does not hold that cell -
 ; so a sheet edited into a new duplicate, or out of one, is a build error
-CWD_S16_N    equ 33            ; cells on the sheet
+CWD_S16_N    equ 34            ; cells on the sheet
 CWI16_SCHED  equ 0             ; cell 0
 CWI16_TIME   equ 1             ; cell 1
 CWI16_KEYB   equ 2             ; cell 2
@@ -78,8 +78,9 @@ CWI16_C_UNK  equ 22            ; cell 28
 CWI16_OK     equ 23            ; cell 29 (OK, ERR, WARN in this order: the
 CWI16_ERR    equ 24            ; cell 30  badge adds CPK_OK..CPK_WARN)
 CWI16_WARN   equ 25            ; cell 31
-CWI16_WALL   equ 26            ; cell 32 - the Wallpaper page (SPEC.md 136.7)
-CWI16_N      equ 27            ; slots: the sheet's distinct cells
+CWI16_JOY    equ 26            ; cell 32 - the joystick (row 2, col 0; SPEC.md 135.6)
+CWI16_WALL   equ 27            ; cell 33 - the Wallpaper page (row 2, col 1; SPEC.md 136.7)
+CWI16_N      equ 28            ; slots: the sheet's distinct cells
 
 ; 32x32 indices = cells of kernel/cpwart/cp-icons-32.png
 CWI32_SCHED  equ 0
@@ -94,8 +95,9 @@ CWI32_DOCK   equ 8
 CWI32_HDD    equ 9
 CWI32_NET    equ 10
 CWI32_GEAR   equ 11
-CWI32_WALL   equ 12            ; the Wallpaper page's header (SPEC.md 136.7)
-CWI32_N      equ 13
+CWI32_JOY    equ 12            ; the joystick (cell 12 of the single row)
+CWI32_WALL   equ 13            ; the Wallpaper page's header (SPEC.md 136.7)
+CWI32_N      equ 14
 
 ; ---- the blocks' offsets, fixed by the counts --------------------------------
 ; The header carries them too (tools/cpwdat.py refuses a file where the two

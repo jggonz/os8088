@@ -116,8 +116,10 @@ def main():
                           (cpwdat.SHEET32, 32, f["CWI32_N"])):
         (w, h), bad = sheet_problems(path, cell)
         rel = os.path.relpath(path, ROOT)
-        eq((w // cell) * (h // cell), n, "%s has %d cells of %dx%d"
-           % (rel, n, cell, cell), why_fmt)
+        gcols, grows = cpwdat.sheet_grid(n)
+        eq((w, h), (gcols * cell, grows * cell), "%s is the %d-cell grid of "
+           "%dx%d (%dx%d)" % (rel, n, cell, cell, gcols * cell, grows * cell),
+           why_fmt)
         check(not bad, "%s uses only palette colours and the key (%d bad)"
               % (rel, len(bad)),
               "the converter maps a pixel to a palette index by EXACT match; "
@@ -169,7 +171,17 @@ def main():
         im = Image.open(path).convert("RGB")
         px = im.load()
         cols = im.size[0] // cell
-        ncell = (im.size[0] // cell) * (im.size[1] // cell)
+        # the cells cpwfmt.inc says the sheet HAS (CWD_S16_N; the 32x32
+        # sheet stores every cell); the last row's spare cells past them are
+        # the key colour and nothing else (135.6, the joystick's third row)
+        ncell = f["CWD_S16_N"] if tag == "16x16" else n
+        allc = (im.size[0] // cell) * (im.size[1] // cell)
+        spare = [c for c in range(ncell, allc)
+                 if any(px[(c % cols) * cell + x, (c // cols) * cell + y]
+                        != (255, 0, 255)
+                        for y in range(cell) for x in range(cell))]
+        eq(spare, [], "%s: the sheet's spare cells are the key" % tag,
+           "a cell past CWD_S16_N is not read; drawn on, it is art lost")
         # the slots: the sheet's DISTINCT cells in sheet order (135.6)
         grid = [bytes(v for y in range(cell) for x in range(cell)
                       for v in px[(c % cols) * cell + x, (c // cols) * cell + y])
