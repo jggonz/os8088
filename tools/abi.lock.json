@@ -1,6 +1,6 @@
 {
  "DRV_VER": {
-  "fingerprint": "04e84329fddd1237d2bb1e913393694dff9feb92db27a596f4144bb129a2bdab",
+  "fingerprint": "fdaac7cfb62620a273c2901c696c627db44fbb03d9f248dfb3cab0e6bd58c6d4",
   "version": 14
  },
  "HD_ABI_VER": {
@@ -8,7 +8,7 @@
   "version": 7
  },
  "PKG_FMT": {
-  "fingerprint": "273f970900a6ef7f9d1d6dddc6835edf99557348c86c462b3d6995f4837a2432",
+  "fingerprint": "0456a98b2cf0f1629ee410e6f558a1050fd93f92b2caaea2135d59cd6dc49736",
   "version": 13
  },
  "VX_ABI_VER": {
@@ -2546,6 +2546,34 @@
    "from": 14,
    "guard": "DRV_VER",
    "reason": "merge of the extended-desktop work (OSAPI_WM_DORIGIN cell added at the end, C thunks os88_fsx_pick/os88_wm_prefer/os88_wm_dorigin) with elendilon's driver size pass 2; nothing built before changes, no bump",
+   "to": 14
+  },
+  {
+   "fingerprint": "d67e7b132e81ee18f8ab7015ec30dc4d2dc64944195d8cc63795f17e9d6aded6",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "DRVC_ZIP = 12 and the ZIPV_/ZIPS_/ZIPP_/ZIPM_ constants appended (SPEC.md 138): nothing built before stops running, no bump",
+   "to": 13
+  },
+  {
+   "fingerprint": "47b3c232a10a75acb01e2fdb830a508ce99ddfdc26e48165df827fdef2a93ece",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "DRVC_ZIP = 12 and the ZIPV_/ZIPS_/ZIPP_/ZIPM_ constants appended (SPEC.md 138): nothing built before stops running, no bump",
+   "to": 14
+  },
+  {
+   "fingerprint": "0456a98b2cf0f1629ee410e6f558a1050fd93f92b2caaea2135d59cd6dc49736",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "merge of main's ZIP.DRV (#412: DRVC_ZIP = 12 and the ZIPV_/ZIPS_/ZIPP_/ZIPM_ constants) into elendilon's round (OSAPI_WM_DORIGIN at 0x0244 and the C thunks): both are additions, nothing built before changes, no bump",
+   "to": 13
+  },
+  {
+   "fingerprint": "fdaac7cfb62620a273c2901c696c627db44fbb03d9f248dfb3cab0e6bd58c6d4",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "merge of main's ZIP.DRV (#412: DRVC_ZIP = 12 and the ZIPV_/ZIPS_/ZIPP_/ZIPM_ constants) into elendilon's round (OSAPI_WM_DORIGIN at 0x0244 and the C thunks): both are additions, nothing built before changes, no bump",
    "to": 14
   }
  ]
