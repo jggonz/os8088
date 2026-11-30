@@ -4199,7 +4199,7 @@ cp_wal_path:
     mov word [bx+3], 'L'        ; 'L', then the NUL
     ret
 
-TOASTSTR cp_wal_fail, 'Wallpaper Unavailable'
+TOASTSTR cp_wal_fail, 'Wallpaper unavailable'
 CPS cp_s_wal, 'Wallpaper'
 CPS cp_wn0, 'None'
 CPS cp_wn1, 'Bricks'
