@@ -407,6 +407,13 @@ extern unsigned a2_opbase;
  * model's last scan line is never on the glass. */
 #define A2_W_H     (OS88_TITLE_H + A2_CONT_H + 1)           /* 237 */
 
+/* the frame on each adapter kind (os88_wm_prefer, SPEC.md 11.100.1): KEPT by
+ * the kernel, so a static - the template's on all three, clamped by each
+ * display, so a drag onto a 200-row CGA refits it (the audit's K3) */
+static int a2_pref[6] = {
+    A2_W_W, A2_W_H, A2_W_W, A2_W_H, A2_W_W, A2_W_H
+};
+
 #define A2_ROWS  24                         /* character rows */
 #define A2_COLS  40                         /* ...and cells across */
 #define A2_GROUPS 5                         /* = A2_COLS / 8; 8 cells = 56
@@ -908,6 +915,7 @@ static int  a2_mode_of(void);
 static int  a2_row_mode(int r);
 static unsigned a2_row_base(int r);
 static void a2_kbd_poll(void);
+static int a2_jhw;                          /* a joystick driver is attached (6.7) */
 static void a2_fullscreen_toggle(void *win);
 static void a2_flash_force(void);
 static void a2_line_force(int line);
@@ -2706,6 +2714,9 @@ void *os88_main(void)
      * had already seen - the first key of the session, silently lost. The
      * answer is ignored on purpose. */
     os88_key_down(KSC_SPACE);
+    a2_jhw = (os88_joy_find() >= 0);        /* the joystick driver, ONCE (6.7):
+                                             * -1 = none, and the paddles
+                                             * stay at centre */
     a2_watch_page();                        /* ...which writes the core's WATCH
                                              * RANGE, so the write window is
                                              * taken over the display page
@@ -2744,6 +2755,7 @@ void *os88_main(void)
         return 0;
     }
     a2_win = win;
+    os88_wm_prefer(win, a2_pref);           /* ...and every other display's */
     os88_menu_set(win, (struct os88_menuset *)&a2_menus);
     /* ...and the document a double-click named (SPEC.md 54.5). BANKED, not
      * read: the wake is where the floppy is touched and where an ovl_ can be

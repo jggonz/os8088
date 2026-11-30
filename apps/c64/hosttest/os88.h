@@ -133,6 +133,7 @@ void os88_wm_destroy(void *win);
 void os88_wm_close(void *win);   /* SPEC.md 75.2 - close YOUR OWN window */
 int  os88_fullscreen(void *win, int enter);
 void os88_menu_set(void *win, struct os88_menuset *set);
+void os88_wm_prefer(void *win, const int *table);
 
 int  os88_task_spawn(void *win);
 int  os88_task_restartable(int on);   /* SPEC.md 66.6.2 - a stub here:
@@ -147,6 +148,21 @@ unsigned os88_ticks(void);
  * always answers 0 (C64-SPEC §7.2's rule 1: it is asked once, from
  * os88_main). Advice, not an oracle. The harness models both. */
 int  os88_key_down(int scan);
+
+/* the joystick (SPEC.md 137.4), mirrored from apps/cc/os88.h */
+struct os88_joyrd { char x, y; unsigned char btn, press, dir, pad; };
+int os88_joy_find(void);
+int os88_joy_read(int stick, struct os88_joyrd *rec);
+#define OS88_JOYA_X1   1
+#define OS88_JOYA_Y1   2
+#define OS88_JOYA_X2   4
+#define OS88_JOYA_Y2   8
+#define OS88_JOYD_LEFT  1
+#define OS88_JOYD_RIGHT 2
+#define OS88_JOYD_UP    4
+#define OS88_JOYD_DOWN  8
+#define OS88_JOYT_2B     0
+#define OS88_JOYT_2X2B   1
 
 /* SPEC.md 11.2.1.1's full-screen chord, mirrored from apps/cc/os88.h */
 #define OS88_SCAN_ENTER 0x1C

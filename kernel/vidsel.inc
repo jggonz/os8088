@@ -500,11 +500,13 @@ section .text
 ; -----------------------------------------------------------------------------
 vid_reboot:
 %ifndef GFX_VGA
-    jmp near vid_text           ; no VGA: vid_text is the whole of it. NEAR on
-                                ; purpose (it would reach short): the odd byte
-                                ; keeps kern_small's hot routines at their
+    jmp vid_text                ; no VGA: vid_text is the whole of it. SHORT
+                                ; again (kernel size pass 21): its NEAR byte
+                                ; held kern_small's hot routines at their
                                 ; measured parity against vid_bk's -1 above
-                                ; (kernel size pass 18), and this runs once
+                                ; (pass 18), and goes with api_file_path's
+                                ; never-executed `nop` (kernel.asm), the
+                                ; other odd pad ahead of them - an even pair
 %else
     call vid_text                ; (without a VGA in the build the tail could
                                 ; never run - [vid_avail]'s VGA bit is never
@@ -1582,11 +1584,19 @@ vid_ctx_act:
     push cx
     push si
     push di
-    push ds
     push es
-    KDATAR cx                   ; DS = ES = KERNEL_SEG: both ends are ours
-    mov ds, cx                  ; and the caller's ES is not (vid_ctx_pre,
-    mov es, cx                  ; written in: kernel size pass 15)
+    push ds                     ; ES = DS = KERNEL_SEG: both ends are ours
+    pop es                      ; and the caller's ES is not (vid_ctx_pre,
+                                ; written in: kernel size pass 15). DS IS
+                                ; ALREADY THE KERNEL'S - the `cmp al,
+                                ; [vid_cur]` above read through it, and every
+                                ; caller reads or writes kernel data through
+                                ; DS just before the call (the .pops note) -
+                                ; so DS is neither reloaded nor banked, and ES
+                                ; is DS's copy: KSEGR cx / mov ds, cx / mov
+                                ; es, cx and the push/pop ds were 9 bytes on
+                                ; kern_mega, 6 elsewhere (kernel size pass 22:
+                                ; -9 / -6)
     call vid_ctx_ptr            ; DI = the record (it reads no memory)
     mov cx, VID_CTX_W           ; (no `cld`: DF = 0 is SPEC.md 1's, and every
                                 ; ISR that draws clears it at its gate -
@@ -1644,11 +1654,11 @@ vid_ctx_act:
     mov [vid_rowmax], di
 .pops:
     pop es                      ; the pops are HERE, not above the origin
-    pop ds                      ; block: DS is KERNEL_SEG either way (every
-    pop di                      ; caller of this routine already has it, or
-    pop si                      ; the [vid_ox]/[vid_oy]/[vid_rowmax] stores
-    pop cx                      ; would never have worked), and vid_depth_set
-    pop ax                      ; uses no segment register and no SI
+    pop di                      ; block: DS is KERNEL_SEG either way (every
+    pop si                      ; caller of this routine already has it, or
+    pop cx                      ; the [vid_ox]/[vid_oy]/[vid_rowmax] stores
+    pop ax                      ; would never have worked), and vid_depth_set
+                                ; uses no segment register and no SI
 .out:
     ret
 %ifdef KERN_SMALL

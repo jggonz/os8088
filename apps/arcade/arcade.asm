@@ -200,6 +200,7 @@ ar_entry:
     mov [ar_homedrv], bl            ;   ARCADE.DAT, and to come back to
     mov [ar_homecl], dx             ;   after the chooser has moved us
     call ar_crcinit
+    call ar_joyinit                 ; the stick, once (ARCADE-SPEC 15)
     call ar_placesload
     call af_init                    ; the face: its theme, layout and size
     call af_look                    ;   (ARCADE-SPEC 11) - and no game read:
@@ -1060,9 +1061,22 @@ ar_play:
     mov byte [af_snapw], 0
     mov byte [af_dsdirty], 0
     call ar_ovinit                  ; (the font, for the box over the game)
-    mov ax, ar_fsx
+    ; THE DISPLAY THE GAME PLAYS ON (SPEC.md 53.1.2.1, ARCADE-SPEC 11.1.1):
+    ; the window's when it can set one of the board's modes, else the first
+    ; display that can - Q*bert from a window on the Hercules plays on the
+    ; VGA beside it. Asked here, on the desktop: the board's setup reads
+    ; [ar_fscaps] inside a bracket that has collapsed onto that display
+    mov bx, [ar_bd]
+    mov dx, 1 << FSXM_VGA12
+    cmp word [bx+BD_SETUP], inv_setup
+    jne .mask
+    mov dx, (1 << FSXM_VGA12) | (1 << FSXM_HERC) | (1 << FSXM_CGA640)
+.mask:
     mov bx, [ar_win]
-    xor cx, cx
+    call fsxw_pick                  ; AX = the target's modes (0: none, and
+    mov [ar_fscaps], ax             ; the setup refuses with its reason),
+    mov ax, ar_fsx                  ; CH = its display
+    mov cl, 0
     call OSAPI_FSX_RUN
     jnc .ran
     mov si, ar_s_nofsx
@@ -1096,8 +1110,7 @@ ar_fsx:
 
 ; inv_setup - Space Invaders' picture: VGA, Hercules or CGA. SI = the window
 inv_setup:
-    mov bx, si
-    call OSAPI_FSX_CAPS
+    mov ax, [ar_fscaps]             ; the target's modes (ar_play)
     mov dl, FSXM_VGA12
     test ax, 1 << FSXM_VGA12
     jnz .mode
@@ -2257,6 +2270,7 @@ ar_shift:
     ret
 
 %include "os88pit.inc"
+%include "os88fsxw.inc"                 ; fsxw_pick (SPEC.md 53.1.2.1)
 %include "sndpkg.inc"                   ; SOUND.DRV's FM door (arcsnd.inc)
 %include "arcsnd.inc"
 %include "arcland.inc"
@@ -2422,10 +2436,49 @@ TOASTSTR ar_s_nofsx, 'Arcade: no full screen'
 TOASTSTR ar_s_nomode, 'Arcade: no screen mode'
 TOASTSTR ar_s_miss, 'Arcade: no code at ????'
 
+; -----------------------------------------------------------------------------
+; THE STICK (ARCADE-SPEC 15; SPEC.md 137.8). A joystick ADDS the cabinet's
+; stick to the arrow keys and never replaces them.
+; ar_joyinit - ask once at the entry whether a DRVC_JOY driver is attached
+; ar_joyd    - out AL = stick A's JOYD_* (0: no driver, not answering, centred)
+;              ONE sample per call (1.5-2.9 ms on the XT, SPEC.md 137.12); the board's key
+;              routine calls it once a frame. Preserves every other register
+; -----------------------------------------------------------------------------
+ar_joyinit:
+    push ax
+    push cx
+    push dx
+    mov byte [ar_joy], 0
+    call joy_find
+    jc .r
+    mov byte [ar_joy], 1
+.r:
+    pop dx
+    pop cx
+    pop ax
+    ret
+
+ar_joyd:
+    cmp byte [ar_joy], 0
+    je .none
+    push bx
+    push cx
+    xor al, al
+    call joy_read
+    mov al, cl
+    pop cx
+    pop bx
+    jnc .r
+.none:
+    xor al, al
+.r:
+    ret
+
 %define OS88UI_ABOUT
 %define OS88UI_NOBTN
 %define OS88UI_ABDISMISS
 %include "os88ui.inc"
+%include "os88joy.inc"
 
 ; =============================================================================
 ; bss: the parts standard's first, then ours
@@ -2652,6 +2705,7 @@ AR_VAR ar_quit, 1
 AR_VAR ar_halted, 1
 AR_VAR ar_which, 1
 AR_VAR ar_err, 2
+AR_VAR ar_fscaps, 2                  ; the target display's modes (ar_play)
 AR_VAR ar_due, 4
 AR_VAR ar_t0, 4
 AR_VAR ar_band, 2
@@ -2667,6 +2721,7 @@ AR_VAR ar_cwait, 1
 AR_VAR ar_warb, 1
 AR_VAR ar_hz, 2                     ; the pitch sounding now
 AR_VAR ar_pbits, 1                  ; typed coin/start bits being held
+AR_VAR ar_joy, 1                    ; a JOYSTICK.DRV is attached (ARCADE-SPEC 15)
 AR_VAR ar_pleft, 1                  ;   ...and for how many more frames
 AR_VAR ar_fsi, FSI_SIZE
 AR_VAR ar_bx, 2                     ; the 8080 board's wiring (X_*)

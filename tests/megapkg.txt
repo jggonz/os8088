@@ -163,7 +163,7 @@ apps/redline/inspmod.inc 3       # THE SHIPPED BUILD STAYING CORRECT, not a
     # (SPEC.md 103.7.1). Three lines, no code that runs only there
 apps/snddiag/sdtext.inc 1        # A LABEL, not a kern_mega arm: Sound Debug's
     # Detect page prints ", kern_mega protected mode" after the CPU when
-    # OSAPI_CPU_INFO's CPU_F_PM is set (SPEC.md 127.4), so a photograph says
+    # OSAPI_CPU_INFO's CPU_F_PM is set (SPEC.md 127.4), so the report says
     # which kernel it came from. One test, nothing that runs only there
 apps/browser/brfont_body.inc 1   # THE FACE IN PART 8'S OWN MEMORY, real mode
     # only (SPEC.md 71.35, 6.5.5 OS88TY_FACEBUF): one test that sends a
@@ -172,3 +172,22 @@ apps/browser/brfont_body.inc 1   # THE FACE IN PART 8'S OWN MEMORY, real mode
 apps/browser/brcolor_body.inc 1  # THE THEME'S LINK COLOUR read off SYSTEM.CFG
     # into part 7's own memory (SPEC.md 71.34): real mode only, one test that
     # leaves kern_mega with blue links. No code that runs only there
+apps/snddiag/sdlab.inc 1         # THE SHIPPED BUILD REFUSING THE LAB: sl_begin
+    # tests CPU_F_PM and says "kern_mega (protected mode) is not a lab
+    # machine" on page 4 (SPEC.md 127.4.1) - the lab programs the 8237 with
+    # PHYSICAL addresses computed from its claims, which are selectors there.
+    # One test and a refusal, nothing that runs only there
+apps/inputchk/probe.inc 1        # THE SHIPPED BUILD REFUSING ONE LEG: the
+    # PS/2 probe's opt-in BIOS leg (SPEC.md 139.8.4) is not offered under
+    # kern_mega - p2x_again's `test byte [p2_cpuf], CPU_F_PM / jnz .no`. A
+    # BIOS int 15h there is reflected (on a 286 through a CPU reset) and so
+    # would the BIOS's IRQ12 handler be, so the answer would not be about the
+    # same machine. A fail-safe refusal of two instructions, not kern_mega work
+apps/inputchk/summary.inc 1     # INPUTCHK NAMING ITS KERNEL, display only
+    # (SPEC.md 139.5): sum_snap's `and ah, CPU_F_PM` banks the bit, and the
+    # Kernel row says kern_mega and the VMware section "not kern_emu" off it.
+    # No code runs only there and nothing is refused; two string picks
+apps/inputchk/kbd.inc 1         # THE KEYBOARD SECTION SKIPPING ONE ROW: the
+    # boot's master mask (mou_p2m1, SPEC.md 139.11.1) is kern_big's layout, so
+    # `test byte [p2_cpuf], CPU_F_PM / jnz .ck` leaves it off under kern_mega.
+    # Display only, two instructions

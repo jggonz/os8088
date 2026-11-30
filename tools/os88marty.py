@@ -538,6 +538,39 @@ class Marty:
         """
         return self.cmd(cmd="disk", reset=bool(reset))
 
+    # --- the Zip drive (SPEC.md 138.8, patches/18-zip-lpt.patch) ------------
+
+    def zip_stats(self, reset=False):
+        """What the Zip drive on the LPT card has been asked to do, from OUTSIDE.
+
+        `commands`, `by_opcode` ({'28': READ(10) count, ...}), `sectors_read`,
+        `sectors_written`, `bytes_to_host`/`bytes_from_host`, the protocol
+        events (`connects`, `selects`, `resets`), `nibble_bytes` (clocked in
+        through the status lines) against `ps2_bytes` (read off the data
+        lines) - which is how a row proves WHICH port mode ran - and
+        `violations`, the host doing something the hardware has no answer for
+        (must be 0). `cdbs` is the last sixteen commands in hex. `medium`,
+        `path`, `sectors` and `wp` are the drive's own state. `reset=True`
+        zeroes the counters so a region of a session can be bracketed.
+        """
+        return self.cmd(cmd="zip_stats", reset=bool(reset))
+
+    def zip_eject(self):
+        """Take the disk out: the guest's next command is NOT READY, medium not
+        present. The host file is left exactly as the guest wrote it."""
+        return self.cmd(cmd="zip_eject")
+
+    def zip_insert(self, path):
+        """Put the host image `path` in the drive. The guest's next command is
+        a UNIT ATTENTION - the medium may have changed - and then it reads THIS
+        disk. Returns `sectors`."""
+        return self.cmd(cmd="zip_insert", path=os.path.abspath(path))
+
+    def zip_wp(self, on=True):
+        """The write-protect switch. A protected disk reads, and a write
+        answers DATA PROTECT."""
+        return self.cmd(cmd="zip_wp", on=bool(on))
+
     def regs(self):
         return self.cmd(cmd="regs")
 
@@ -1194,6 +1227,8 @@ class Marty:
                 self.cmd(cmd="key", **e["args"])
             elif e["kind"] == "mouse":
                 self.cmd(cmd="mouse", **e["args"])
+            elif e["kind"] == "joy":
+                self.cmd(cmd="joy", **e["args"])
         if settle:
             self.advance(frames=settle)
         return self.status()
@@ -1390,6 +1425,56 @@ class Marty:
                               "args": {"wz": n, "l": l, "r": r}})
             left -= n
             pace(self, gap)
+
+    def joy(self, a=None, b=None, ohms_a=None, ohms_b=None, buttons=None):
+        """Set the IBM GAME PORT (201h) and return its state. THE INSTRUMENT
+        for SPEC.md 137's joystick driver: QEMU has no game port at all.
+
+        Needs a machine with one - `os8088_5150_cga_gla_joy` or
+        `os8088_xt_vga_joy` (`machine(...)`); on any other the debug server
+        answers an error naming that. Every argument is optional and takes
+        effect AT ONCE, in guest time, so `m.joy()` alone is the read-back.
+
+          a, b       (x, y) of stick A / stick B, each -1.0 .. 1.0. x: -1
+                     left, +1 right; y: -1 down, +1 up. LEFT and UP are the
+                     LOW resistances, the FAST one-shots - their axis bit,
+                     1 from the `out 201h`, FALLS to 0 soonest. None leaves
+                     an axis alone: a=(0.5, None) moves only X.
+          ohms_a/_b  (x, y) as a RAW resistance in ohms, 0 .. 100000, for a
+                     calibration test that wants an exact time; wins over
+                     a/b for the axis it names. 0 ohm = the fastest axis.
+          buttons    4-bit mask, bit 0 = button 1 (stick A) ... bit 3 =
+                     button 4 (stick B's second). A pressed button reads 0 on
+                     201h bits 4-7, as on the card. (The machine config's
+                     controller layout picks MartyPC's own GUI and gates
+                     none of this: "one stick, four buttons" is stick A and
+                     mask 0xF.)
+
+        Returns a dict: a, b (the same units), ohms_a/ohms_b,
+        charge_us_a/charge_us_b ([x, y] - the time from `out 201h` to that
+        axis bit FALLING to 0: MartyPC's 25.2us + 0.011us/ohm, so 25.2us at 0
+        ohm and 1,125us at 100K), buttons (mask), port (what `in al,201h`
+        would give right now, with no side effect) and layout.
+
+            m.joy(a=(-1, 0), buttons=0b0001)     # hard left, fire
+            m.outb(0x201, 0)                     # start the one-shots
+            m.joy()["charge_us_a"]               # when X should fall
+
+        Reading 201h with `m.inb(0x201)` does NOT retrigger the one-shots, and
+        the paused machine's clock does not run: to time an axis, `outb`, then
+        `advance(cycles=N)` and `inb`; or let the guest's own code do it.
+        """
+        kw = {"cmd": "joy"}
+        for k, v in (("a", a), ("b", b), ("ohms_a", ohms_a), ("ohms_b", ohms_b)):
+            if v is not None:
+                kw[k] = list(v)
+        if buttons is not None:
+            kw["buttons"] = int(buttons)
+        rr = self.cmd(**kw)
+        if len(kw) > 1:
+            self._log.append({"cycles": self.status()["cycles"], "kind": "joy",
+                              "args": {k: v for k, v in kw.items() if k != "cmd"}})
+        return rr
 
     def history(self):
         return self.cmd(cmd="history")["history"]
@@ -2882,20 +2967,34 @@ class _Progress:
     a host-clock number happened to allow on the box it was written on.
     """
 
-    __slots__ = ("m", "what", "guest", "c0", "last_c", "last_move", "t0")
+    __slots__ = ("m", "what", "guest", "c0", "last_c", "last_move", "t0",
+                 "host")
 
     def __init__(self, m, what, guest):
         self.m, self.what, self.guest = m, what, guest
+        # A MACHINE WITH NO GUEST CLOCK COUNTS HOST TIME. QEMU (the `Q` that
+        # tools/os88ui.py drives through the same verbs) has no `status` and
+        # no cycle counter, and since os88ui's menu reads began waiting in
+        # guest time on every emulator (4e2b007) every QEMU row that picked a
+        # menu died here on AttributeError - hmacold, hmahiber, hdhiber,
+        # p2hiber, hmadrv, cpwide, mixersb16, mixervesa (kernel size pass 21's
+        # union). QEMU runs its guest far faster than 4.77 MHz, so a host
+        # second is a generous guest second; the stall test cannot fire,
+        # since this clock always moves, and the budget still ends the wait.
+        self.host = not hasattr(m, "status")
+        self.last_move = self.t0 = time.time()
         # The FIRST read is not defended. A Marty that cannot answer `status`
         # at all is not a wait that should start: taking 0 as the baseline
         # would make `spent()` the guest's whole uptime on the next successful
         # read, and the wait would fail on its budget with a number that is
         # not about this wait at all.
         self.last_c = 0
-        self.c0 = self.last_c = int(m.status().get("cycles", 0))
-        self.last_move = self.t0 = time.time()
+        self.c0 = self.last_c = (self._cycles() if self.host
+                                 else int(m.status().get("cycles", 0)))
 
     def _cycles(self):
+        if self.host:
+            return int((time.time() - self.t0) * GUEST_HZ)
         try:
             return int(self.m.status().get("cycles", 0))
         except (MartyError, OSError):
@@ -5296,7 +5395,8 @@ def emulator():
 
 def launch(image, apps=None, machine="os8088_5150_cga", addr=None,
            run_dir=None, boot=True, timeout=DEFAULT_TIMEOUT, extra=(),
-           card=None, label=None, detach=False, rom=None, saver=False):
+           card=None, label=None, detach=False, rom=None, saver=False,
+           zip=None, zip_wp=False):
     """Start a FRESH martypc_headless on `image` and return a booted Marty.
 
     **THE SCREEN SAVER IS TURNED OFF** unless `saver=True` - the rows whose
@@ -5368,7 +5468,8 @@ def launch(image, apps=None, machine="os8088_5150_cga", addr=None,
         why = os88bootcache.eligible(machine, dict(
             label=label, timeout=timeout, **{k: v for k, v in (
                 ("addr", addr), ("run_dir", run_dir), ("rom", rom),
-                ("detach", detach or None), ("extra", list(extra) or None))
+                ("detach", detach or None), ("extra", list(extra) or None),
+                ("zip", zip), ("zip_wp", zip_wp or None))
                 if v is not None}))
         if why is None:
             m = os88bootcache.launch(image, apps=apps, machine=machine,
@@ -5377,7 +5478,7 @@ def launch(image, apps=None, machine="os8088_5150_cga", addr=None,
             m = launch(image, apps=apps, machine=machine, addr=addr,
                        run_dir=run_dir, boot=False, timeout=timeout,
                        extra=extra, card=card, label=label, detach=detach,
-                       rom=rom, saver=saver)
+                       rom=rom, saver=saver, zip=zip, zip_wp=zip_wp)
             try:
                 m.run()
             except BaseException:
@@ -5391,7 +5492,8 @@ def launch(image, apps=None, machine="os8088_5150_cga", addr=None,
         return m
     m = _launch(image, apps=apps, machine=machine, addr=addr,
                 run_dir=run_dir, boot=boot, timeout=timeout, extra=extra,
-                card=card, label=label, detach=detach, rom=rom)
+                card=card, label=label, detach=detach, rom=rom,
+                zip=zip, zip_wp=zip_wp)
     _saver_arm(m, not saver)
     if boot is True:                    # up and settled: no wait need come
         _saver_guard(m, force=True)     # first
@@ -5400,7 +5502,8 @@ def launch(image, apps=None, machine="os8088_5150_cga", addr=None,
 
 def _launch(image, apps=None, machine="os8088_5150_cga", addr=None,
             run_dir=None, boot=True, timeout=DEFAULT_TIMEOUT, extra=(),
-            card=None, label=None, detach=False, rom=None):
+            card=None, label=None, detach=False, rom=None, zip=None,
+            zip_wp=False):
     """`launch` less the saver: the backend chosen, the machine started."""
     import subprocess
     import time
@@ -5579,6 +5682,16 @@ def _launch(image, apps=None, machine="os8088_5150_cga", addr=None,
             ROOT, "build", "picomem", "sd.img")
         env["OS88_PMSD"] = os.path.join(run_dir, "picomem-sd.img")
         shutil.copyfile(sd, env["OS88_PMSD"])
+    # A ZIP DRIVE (`_zip*`, tools/martypc/patches/18-zip-lpt.patch): `zip` is
+    # the HOST image it reads and writes IN PLACE - it is not copied, because
+    # a Zip image is 100 MB of mostly nothing and the row wants to read what
+    # the guest wrote straight back off the file (tools/os88zip.py). So the
+    # row owns the path and builds it fresh. None leaves the drive empty (NOT
+    # READY) until `m.zip_insert(path)`. `zip_wp=True` starts it protected.
+    if zip is not None:
+        env["OS88_ZIPIMG"] = os.path.abspath(zip)
+    if zip_wp:
+        env["OS88_ZIPWP"] = "1"
     log = open(logpath, "wb")
     proc = subprocess.Popen(cmd, cwd=run_dir, env=env, stdout=log, stderr=log)
 
@@ -6135,6 +6248,13 @@ def main():
     p = sub.add_parser("write"); p.add_argument("where"); p.add_argument("hex")
     p = sub.add_parser("step"); p.add_argument("n", nargs="?", type=int, default=1)
     p = sub.add_parser("verify"); p.add_argument("--image", default="build/kernel.bin")
+    p = sub.add_parser("zip-stats", help="the Zip drive's counters (SPEC.md 138.8)")
+    p.add_argument("--reset", action="store_true")
+    sub.add_parser("zip-eject", help="take the Zip disk out")
+    p = sub.add_parser("zip-insert", help="put a host image in the Zip drive")
+    p.add_argument("path")
+    p = sub.add_parser("zip-wp", help="the Zip disk's write-protect switch")
+    p.add_argument("on", choices=("0", "1"))
 
     a = ap.parse_args()
 
@@ -6177,6 +6297,14 @@ def main():
                 print(m.write(parse_addr(a.where), bytes.fromhex(a.hex)), "bytes written")
             elif a.op == "step":
                 print(json.dumps(m.step(a.n)))
+            elif a.op == "zip-stats":
+                print(json.dumps(m.zip_stats(reset=a.reset), indent=1))
+            elif a.op == "zip-eject":
+                print(json.dumps(m.zip_eject()))
+            elif a.op == "zip-insert":
+                print(json.dumps(m.zip_insert(a.path)))
+            elif a.op == "zip-wp":
+                print(json.dumps(m.zip_wp(a.on == "1")))
             elif a.op == "key":
                 m.key(a.name); print("ok")
             elif a.op == "type":

@@ -1929,6 +1929,10 @@ MEMC_WHATIF_P equ 2              ; AH: MEMC_WHATIF in PARAGRAPHS - the same
 ;
 ;   bytes = planes * (y2-y1+1) * ((x2>>3) - (x1>>3) + 1)
 ;
+; A STRADDLING window is answered with its more restrictive display, and its
+; panel can lie wholly on the other, deeper one: size for the DEEPEST display
+; (SPEC.md 5.3.1) - apps/os88ui.inc's os88ui_bankpl is that rule, once.
+;
 ; ...with planes = DH AS IT COMES: 4 on VGA and EGA, 1 on a 1bpp card, and 8
 ; or 16 on a packed VESA display (SPEC.md 120.5), where the save is the pixels
 ; themselves and DH is the BYTES a column. Never fold it to 4-or-1: a package
@@ -3471,10 +3475,10 @@ DQ_A       equ 2                 ; dw: the class's own three words. For
 DQ_B       equ 4                 ; dw: DRVC_SOUND: the DSP base port, then
 DQ_C       equ 6                 ; dw: (IRQ | DMA<<8), then the DSP version -
 DQ_SIZE    equ 8                 ;     which is what a BLASTER= is made of
-DQ_MAXREC  equ 13                ; the most records one call can write, so
+DQ_MAXREC  equ 14                ; the most records one call can write, so
                                  ; a caller can size a buffer without
                                  ; mirroring the kernel's own DRV_MAX -
-                                 ; which is 13, 12, 11 or 4 depending on the
+                                 ; which is 13 or 4 depending on the
                                  ; build and is asserted against this at
                                  ; assembly time (SPEC.md 51.11.2)
 %define OSAPI_DRV_SUSPEND   OS88_DOOR           ; AL = 1 suspend / 0 resume /
@@ -3629,7 +3633,7 @@ PKGV_IDENT   equ 0              ; **VERB 0 OF EVERY PACKAGE DOOR IS IDENTIFY**
 DRVM_CEIL_DISK equ 5           ; DRVC_DISK's ceiling, in KB
 DRVM_CEIL_NET  equ 34          ; ...and DRVC_NET's on kern_small, which has
                                 ; no PCIETHER.DRV row
-DRVM_CEIL_NET_PCI equ 40       ; ...and DRVC_NET's on kern_big, kern_emu and
+DRVM_CEIL_NET_PCI equ 39       ; ...and DRVC_NET's on kern_big, kern_emu and
                                 ; kern_mega, whose PCIETHER.DRV (SPEC.md
                                 ; 125.5) is the class's larger row: DOS.O88
                                 ; quotes this one
@@ -3750,6 +3754,27 @@ DRVC_CD      equ 9              ; the THIRD file class: CDROM.DRV, an ATAPI
 DRVC_HTTP    equ 10             ; the FOURTH file class: HTTPFS.DRV, a
                                 ; read-only drive over HTTP (SPEC.md 122). Its
                                 ; package door is drivers/httpfs/hfpkg.inc
+DRVC_ZIP     equ 12             ; a SECOND BLOCK class: ZIP.DRV, an Iomega
+                                ; Zip drive on the parallel port (SPEC.md
+                                ; 138). Its volume is DVK_DRV like the hard
+                                ; disk's, but REMOVABLE. 11 is DRVC_JOY's,
+                                ; reserved for JOYSTICK.DRV (the joystick PR
+                                ; #410) - a class number is ABI, so neither
+                                ; branch takes the other's. Its package door
+                                ; is drivers/zip/zippkg.inc:
+ZIPV_INFO    equ 0              ; out AL = ZIPS_* state, AH = ZIPP_* protocol
+                                ; | ZIPM_* mode << 4, CX:BX = the medium's
+                                ; sectors (0 = none), DX = the port
+ZIPV_EJECT   equ 1              ; write back, unmount, eject. out CF=1 AL =
+                                ; an int 13h status when the drive refused
+ZIPS_NODRIVE equ 0              ; ...ZIPV_INFO's states
+ZIPS_NODISK  equ 1
+ZIPS_READY   equ 2
+ZIPS_WP      equ 3              ; ready, and write-protected
+ZIPP_VPI0    equ 1              ; ...the protocol: the Zip 100's PPA3 (Linux
+ZIPP_VPI2    equ 2              ; ppa.c) or the Zip Plus/250's (Linux imm.c)
+ZIPM_NIBBLE  equ 1              ; ...and the port mode: 4-bit reads on any
+ZIPM_PS2     equ 2              ; port, or 8-bit on a bidirectional one
 DRVC_EMS     equ 7              ; EXPANDED MEMORY - a LIM EMS board's page
                                 ; registers, EMS.DRV (SPEC.md 107). Pages are
                                 ; MAPPED into a 64 KB frame below 1 MB, never
@@ -3780,6 +3805,76 @@ EMSE_BAD     equ 3              ; ...not yours, or out of range
 EMSE_BUSY    equ 4              ; ...a quarter is another instance's
 EMS_NHND     equ 8              ; handles on the whole machine
 EMS_PAGE     equ 16384          ; bytes a page, and a quarter of the frame
+DRVC_JOY     equ 11             ; THE GAME PORT - JOYSTICK.DRV (SPEC.md 137):
+                                ; the IBM Game Control Adapter at 201h and its
+                                ; clones, set up ONCE on its Control Panel page.
+                                ; APPENDED after DRVC_HTTP: a class number is
+                                ; ABI. apps/os88joy.inc is the door (joy_find,
+                                ; joy_read, joy_state, joy_dirkeys); the verbs,
+                                ; by OSAPI_DRV_CALL with BH = DRVC_JOY - every
+                                ; one worker-safe, and each takes at most ONE
+                                ; sample of the port (SPEC.md 137.3, 137.4):
+JOYV_INFO    equ 0              ; no sample. out CF=0, AL = the axes answering
+                                ; (JOYA_* bits), AH = the controller type
+                                ; (JOYT_*), CL = buttons the type has, CH =
+                                ; sticks the type has, DX = the driver's
+                                ; version (JOY_VER, drivers/joy/joypkg.inc)
+JOYV_READ    equ 1              ; AL = stick (0 A, 1 B). One sample. CF=1 that
+                                ; stick is not answering. CF=0: AL = X, AH = Y
+                                ; (signed -127..+127, calibrated, + = right /
+                                ; down), BL = its buttons held (bit 0 = its
+                                ; first), BH = its presses since its last read
+                                ; (bits, cleared by this read), CL = JOYD_*
+JOYV_STATE   equ 2              ; ES:DI = a JOYS_SIZE record (in YOUR image:
+                                ; the X stub hands the driver your segment).
+                                ; One sample, the whole port, below. CF=0
+JOYV_RAW     equ 3              ; one UNCALIBRATED sample: AX, BX, CX, DX =
+                                ; X1, Y1, X2, Y2 in PIT counts (838 ns), or
+                                ; JOY_NONE; SI = buttons held (bits 0-3, the
+                                ; port's own, undecoded). CF=0
+JOYV_PROBE   equ 4              ; sample ALL FOUR axes with the full timeout
+                                ; and rebuild the expected mask: a stick
+                                ; plugged in since. out CF=0, AL = as INFO's
+JOY_NONE     equ 0FFFFh         ; a raw count for an axis that did not fall
+JOYA_X1      equ 1              ; the axis bits: INFO's AL, JOYS_AXES
+JOYA_Y1      equ 2
+JOYA_X2      equ 4
+JOYA_Y2      equ 8
+JOYT_2B      equ 0              ; THE CONTROLLER TYPES (SPEC.md 137.4): one
+                                ; stick, two buttons - the default
+JOYT_2X2B    equ 1              ; two sticks, two buttons each (B on X2/Y2,
+                                ; buttons 3-4)
+JOYT_4B      equ 2              ; one stick, four buttons
+JOYT_FLIGHT  equ 3              ; one stick, four buttons, throttle on Y2 and
+                                ; rudder on X2
+JOYT_CHFS    equ 4              ; CH FlightStick Pro: JOYT_FLIGHT, and its hat
+                                ; decoded from the button combinations
+JOYT_TMFCS   equ 5              ; ThrustMaster FCS: one stick, four buttons,
+                                ; its hat the level of Y2
+JOYT_MAX     equ 5
+JOYD_LEFT    equ 1              ; DIRECTIONS - CL of a READ, JOYS_DIRA/DIRB,
+JOYD_RIGHT   equ 2              ; JOYS_HAT: the calibrated position past half
+JOYD_UP      equ 4              ; of full travel, 8-way as four bits
+JOYD_DOWN    equ 8
+JOYS_X1      equ 0              ; THE STATE RECORD (JOYV_STATE). db, signed:
+JOYS_Y1      equ 1              ; stick A's X and Y, calibrated, after Invert
+JOYS_X2      equ 2              ; and Swap; ...stick B's (or, on the flight
+JOYS_Y2      equ 3              ; types, the rudder and throttle as -127..127).
+                                ; 0 for an axis not answering
+JOYS_RAW     equ 4              ; 4 dw: X1, Y1, X2, Y2 raw, PORT order (never
+                                ; swapped), JOY_NONE for one that timed out
+JOYS_BTN     equ 12             ; db: buttons held, bits 0-3 - stick A's
+                                ; first, after Swap and the CH decode
+JOYS_PRESS   equ 13             ; db: presses since the last read, same bits;
+                                ; this read clears them
+JOYS_DIRA    equ 14             ; db: stick A's JOYD_*
+JOYS_DIRB    equ 15             ; db: stick B's (0 on a one-stick type)
+JOYS_HAT     equ 16             ; db: the hat as JOYD_*, 0 centred or none
+                                ; (JOYT_CHFS, JOYT_TMFCS)
+JOYS_THR     equ 17             ; db: throttle 0..255 (flight types, else 0)
+JOYS_RUD     equ 18             ; db: rudder 0..255 (flight types, else 0)
+JOYS_AXES    equ 19             ; db: the axes answering, JOYA_* bits
+JOYS_SIZE    equ 20
 %define OSAPI_FILE_HERE     OS88_DOOR           ; out DX = YOUR instance's
                                  ; current directory (0 = the root), BL = its
                                  ; drive. No disk I/O.
@@ -7048,6 +7143,22 @@ KBDL_US equ 1
 KBDL_ES equ 2
 KBDL_LA equ 3
 KBDL_FR equ 4
+
+; The ORIGIN of the display a window is on (SPEC.md 39.16.4.3).
+%define OSAPI_WM_DORIGIN KERNEL_SEG:0x0244 ; BX = your window. Out AX = x, DX = y
+                                 ; of the display's top-left corner in the
+                                 ; VIRTUAL coordinates your W_X/W_Y and every
+                                 ; drawing slot use; every other register kept.
+                                 ; The same display OSAPI_WM_DISPLAY answers
+                                 ; the size of, so the display's own rect is
+                                 ; AX, DX, that cell's AX x BX - which is what
+                                 ; a widget comparing its position with "the
+                                 ; edge of my screen" needs (on display 1 of
+                                 ; an extended desktop it is NOT at 0,0). One
+                                 ; display: (0, 0). No lock, any context.
+                                 ; Appended past the released table (SPEC.md
+                                 ; 92.2's cell fence): needs a kernel from
+                                 ; this table on.
 
 
 ; ---- BEGIN CELL KINDS (SPEC.md 20.3.3) -----------------------------------------

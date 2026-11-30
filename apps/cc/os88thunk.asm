@@ -719,6 +719,23 @@ _os88_wm_display:
     ret
 %endif
 
+; void os88_wm_dorigin(void *win, struct os88_pt *o) - BX = win; out AX/DX =
+; the origin of the display os88_wm_display() describes, virtual coordinates
+; (SPEC.md 39.16.4.3). OSAPI_WM_CONTENT's point convention, so the same body.
+CC_GATE _os88_wm_dorigin
+%ifdef CC_U__os88_wm_dorigin
+_os88_wm_dorigin:
+    push bp
+    mov bp, sp
+    mov bx, [bp+4]
+    call OSAPI_WM_DORIGIN
+    mov bx, [bp+6]
+    mov [bx], ax
+    mov [bx+2], dx
+    pop bp
+    ret
+%endif
+
 ; int os88_wm_damage(void *win, struct os88_rect *r) - from inside your own
 ; os88_paint(). Returns 1 = draw the WHOLE content, 0 = draw exactly r, which
 ; may be EMPTY (x1 > x2) meaning draw nothing. Requires os88_wm_ownbg(win, 1);
@@ -804,6 +821,27 @@ _os88_wm_minsize:
     mov cx, [bp+6]
     mov dx, [bp+8]
     call OSAPI_WM_MINSIZE
+    pop bp
+    ret
+%endif
+
+; void os88_wm_prefer(void *win, const int *table) - BX = win, SI = the
+; offset of a 12-byte table, three (w, h) pairs in VGA, Hercules, CGA order
+; (SPEC.md 11.100.1); 0 withdraws it. THE KERNEL KEEPS THE OFFSET and reads
+; the table through the window's segment at every landing, so the table must
+; be a STATIC that outlives the window - never an automatic, which is a
+; stack offset read through the package segment (SPEC.md 73.5). It registers
+; AND applies, and preserves the flags (os88api.inc).
+CC_GATE _os88_wm_prefer
+%ifdef CC_U__os88_wm_prefer
+_os88_wm_prefer:
+    push bp
+    mov bp, sp
+    push si
+    mov bx, [bp+4]
+    mov si, [bp+6]
+    call OSAPI_WM_PREFER
+    pop si
     pop bp
     ret
 %endif
@@ -1128,6 +1166,30 @@ _os88_fsx_caps:
 ; predicate each: already in a bracket, the file dialog is up, the caller is
 ; not task 0, or the ownership fence (the window must be a live instance of
 ; ours and the entry inside our image+bss).
+; int os88_fsx_pick(void *win, int want, int *kd) - the FULL-SCREEN TARGET
+; (SPEC.md 53.1.2.1): apps/os88fsxw.inc's fsxw_pick. `want` = the FSXM_* bits
+; the content can use. Answers what the target can set of them, 0 when no
+; display on the machine can; *kd = the target's VID_* kind in the low byte
+; and, in the HIGH byte, the display to hand os88_fsx_run() - pass
+; `flags | (kd & 0xFF00)`, which is 0 whenever the window's own display
+; answers (so kern_small, which refuses any display, is never handed one).
+; `kd` is an out-parameter and must be a static (SPEC.md 73.5).
+CC_GATE _os88_fsx_pick
+%ifdef CC_U__os88_fsx_pick
+_os88_fsx_pick:
+    push bp
+    mov bp, sp
+    mov bx, [bp+4]
+    mov dx, [bp+6]
+    call fsxw_pick                  ; AX = the target's modes, DL = its kind,
+    mov dh, ch                      ; CH = its display; CF = 1, AX = 0: none
+    mov bx, [bp+8]
+    mov [bx], dx
+    pop bp
+    ret
+%include "os88fsxw.inc"
+%endif
+
 CC_GATE _os88_fsx_run
 %ifdef CC_U__os88_fsx_run
 _os88_fsx_run:
@@ -2790,6 +2852,63 @@ _os88_ferr_text:
     mov byte [di], 0
 .d:
     pop bp
+    ret
+%endif
+
+; =============================================================================
+; THE JOYSTICK (SPEC.md 137.4) - JOYSTICK.DRV's door, OSAPI_DRV_CALL with
+; BH = DRVC_JOY. The C half of apps/os88joy.inc. The records are the C's own
+; statics: OSAPI_DRV_CALL is an X stub and hands the driver OUR segment in
+; ES, so a DS-relative offset is exactly what the driver writes through
+; =============================================================================
+
+; int os88_joy_find(void) - JOYV_INFO, no sample. -1 = no joystick driver;
+; else AH = the type (JOYT_*), AL = the axes answering (JOYA_*)
+CC_GATE _os88_joy_find
+%ifdef CC_U__os88_joy_find
+_os88_joy_find:
+    mov bx, (DRVC_JOY << 8) | JOYV_INFO
+    call OSAPI_DRV_CALL
+    jnc .k
+    mov ax, -1
+.k:
+    ret
+%endif
+
+; int os88_joy_read(int stick, struct os88_joyrd *rec) - JOYV_READ: one
+; sample. 0 and rec filled; -1 = that stick is not answering, rec untouched
+CC_GATE _os88_joy_read
+%ifdef CC_U__os88_joy_read
+_os88_joy_read:
+    push bp
+    mov bp, sp
+    mov ax, [bp+4]                  ; AL = the stick
+    mov bx, (DRVC_JOY << 8) | JOYV_READ
+    call OSAPI_DRV_CALL
+    jc .no
+    mov di, [bp+6]
+    mov [di], ax                    ; x, y
+    mov [di+2], bx                  ; btn, press
+    mov [di+4], cl                  ; dir
+    xor ax, ax
+    pop bp
+    ret
+.no:
+    mov ax, -1
+    pop bp
+    ret
+%endif
+
+; int os88_joy_state(struct os88_joystate *rec) - JOYV_STATE: one sample of
+; the whole port into rec (JOYS_SIZE bytes). 0, or -1 with no driver
+CC_GATE _os88_joy_state
+%ifdef CC_U__os88_joy_state
+_os88_joy_state:
+    mov bx, sp
+    mov di, [ss:bx+2]               ; ES:DI = rec: the stub supplies ES
+    mov bx, (DRVC_JOY << 8) | JOYV_STATE
+    call OSAPI_DRV_CALL
+    sbb ax, ax                      ; CF -> 0 / -1
     ret
 %endif
 

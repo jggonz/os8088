@@ -137,6 +137,8 @@ int  os88_fullscreen(void *win, int enter);
  * 11.2.1's own exemption for an app that takes typed text, which is this one:
  * the II+ owns every letter and owns Esc (APPLE2-SPEC section 13.3). */
 int  os88_fsx_caps(void *win, int *kind);
+int  os88_fsx_pick(void *win, int want, int *kd);
+void os88_wm_prefer(void *win, const int *table);
 int  os88_fsx_run(void (*entry)(void), void *win, int flags);
 int  os88_fsx_mode(int id, void *fsi);
 int  os88_fsx_wait(int kind);
@@ -177,6 +179,15 @@ unsigned os88_ticks(void);
  * always answers 0 (APPLE2-SPEC section 6.4's rule: it is asked once, from
  * os88_main). Advice, not an oracle. The harness models both. */
 int  os88_key_down(int scan);
+
+/* the joystick (SPEC.md 137.4), mirrored from apps/cc/os88.h */
+struct os88_joystate {
+    char x1, y1, x2, y2;
+    unsigned raw[4];
+    unsigned char btn, press, dira, dirb, hat, thr, rud, axes;
+};
+int os88_joy_find(void);
+int os88_joy_state(struct os88_joystate *rec);
 
 /* SPEC.md 11.2.1.1's full-screen chord, mirrored from apps/cc/os88.h */
 #define OS88_SCAN_ENTER 0x1C

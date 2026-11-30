@@ -1865,6 +1865,37 @@ stub casts through `short` so the host's 32-bit `int` cannot hide it.
   fires port 2. Stated, not fixed: §7.3's CTRL+digit and CTRL+letter paths
   need it in the matrix.
 
+### 8.1 A hardware joystick (SPEC.md 137, `JOYSTICK.DRV`)
+
+With the joystick driver attached, a game-port stick drives the control
+ports, and the keyset stays exactly what it was:
+
+- **Stick A is port 2, stick B is port 1.** **Alt+J, Swap joysticks, still
+  swaps the PORTS**, so with the swap on stick A is port 1: the swap acts at
+  `$DC00`/`$DC01` and at the status row, never on which stick is read. (The
+  driver's own *Swap A/B* setting, SPEC.md 137.5, is a different, earlier swap
+  of the sticks themselves.)
+- **A direction is the driver's `JOYD_*`**: calibrated position past half of
+  full travel (SPEC.md 137.3), after the user's dead zone and Invert Y. **Fire
+  is the stick's first button**; button 2 is not fire.
+- **ORed with the keyset**, never replacing it: port 2's bits are the keyset's
+  OR stick A's. With no driver (`os88_joy_find()` = -1: kern_small, an
+  unticked row) nothing is read and §8 above is the whole story. A stick that
+  is not answering (`os88_joy_read` = -1) contributes nothing that wake.
+- **Asked once, read once per wake.** `os88_joy_find()` runs once from
+  `os88_main`, beside arming the key map (§7.2 rule 1); `os88_joy_read` runs in
+  the §7.2 once-per-wake rebuild, once for stick A and once for stick B. A
+  stick the driver says is not answering costs no sample (it refuses at once),
+  so a one-stick machine pays for one read, 1.5-2.9 ms on the XT with
+  interrupts off (SPEC.md 137.12, the `joystick` row), and a two-stick one
+  3-5.8 ms a wake -
+  none of it per emulated instruction. A stick plugged in later is picked up
+  by the driver's own re-probe and read from then on.
+- **The status row** shows the stick's bits too: its two indicators are drawn
+  from the same port masks (§10.1).
+- **§7.6's ScrollLock hint is about the keyset only.** It is computed from the
+  keys, so a hardware stick never raises `ScrollLock for joystick`.
+
 ---
 
 ## 9. The screen
@@ -2401,6 +2432,22 @@ of the magnified glass asserted uniform, the `k = 3` scroll's `dy` asserted
 refused `blit1` must come down to 1:1.
 
 ---
+
+#### 9.8.1 The frame on another display (2026-11-27)
+
+`os88_main` sizes the window from `os88_video()`, the primary's figures, so
+that it is not taller than the desktop it opens on. The extended-desktop
+audit (K3) dragged it onto a 200-row CGA beside a VGA. It kept 245 rows, and
+the status row went off the glass. The status row carries §1.4's permanent
+fact and every refusal.
+
+So the window also declares one frame for all three adapter kinds with
+`os88_wm_prefer()` (SPEC.md 11.100.1): 338 x 245, the template's own frame.
+The kernel applies the preference at every landing on another kind of
+display, clamped to that display, which on the CGA is its whole height.
+`c64_geom` reads the box it got at the next paint and anchors the status row
+to its live bottom, as it does on a CGA primary. No `os88_onresize` is
+needed, because nothing is derived from the box outside the paint.
 
 ### 9.9 The display latch — the frame registers once a frame, at line 51
 

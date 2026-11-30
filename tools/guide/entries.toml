@@ -107,14 +107,8 @@ short = "Display, sound and settings"
 ["CPWIDE.DRV"]
 title = "Wide Control Panel"
 kind = "system"
-summary = "The Control Panel's large layout for VGA and VESA screens, loaded beside it when there is room: grouped pages with icons, a driver library with categories, a display mode changer with Test, and a theme gallery. Without it the Control Panel opens in its compact layout."
+summary = "The Control Panel's large layout for VGA and VESA screens, loaded beside it when there is room: grouped pages with icons, a driver library with categories and descriptions, a display mode changer with Test, and a theme gallery. Its icons and driver catalog are inside it. Without it the Control Panel opens in its compact layout."
 short = "Large Control Panel layout"
-
-["CPWIDE.DAT"]
-title = "Wide Control Panel data"
-kind = "system"
-summary = "The icons and the driver catalog the wide Control Panel shows: each driver's category, icon and description. Without it the Control Panel opens in its compact layout."
-short = "Icons and driver catalog"
 
 ["DESK.DRV"]
 title = "Desktop widgets"
@@ -281,6 +275,13 @@ summary = "Reads CD-ROM discs in an IDE CD-ROM drive as a drive on the desktop, 
 short = "CD-ROM discs and audio CDs"
 needs = "A 286 or better with an IDE (ATAPI) CD-ROM drive"
 
+["ZIP.DRV"]
+title = "Zip drive"
+kind = "driver"
+summary = "Reads and writes Iomega Zip disks in a Zip 100, Zip Plus or Zip 250 drive on the printer port, as a drive on the desktop."
+short = "Iomega Zip disks on the printer port"
+needs = "A parallel-port Iomega Zip drive"
+
 ["HTTPFS.DRV"]
 title = "HTTP drive"
 kind = "driver"
@@ -313,6 +314,13 @@ kind = "driver"
 summary = "Adds support for the built-in mouse on an Olivetti Prodest PC1."
 short = "Built-in mouse on an Olivetti PC1"
 needs = "An Olivetti Prodest PC1"
+
+["JOYSTICK.DRV"]
+title = "Joystick driver"
+kind = "driver"
+summary = "Reads joysticks and paddles on the PC game port, set up once on the Control Panel's Joystick page - type, dead zone, calibration - and shared by every game that supports a stick."
+short = "Game port joysticks for every game"
+needs = "A game port with a joystick"
 
 # --- programs: applications -------------------------------------------------
 
@@ -522,10 +530,16 @@ kind = "program"
 summary = "Checks the disk the machine starts from for parts left over or broken by an upgrade, and cleans up what is safe to remove. Also checks, repairs and defragments any disk, with FSCHECK.DRV."
 short = "Installed system checker"
 
+["INPUTCHK.O88"]
+title = "Input Check"
+kind = "program"
+summary = "Shows what the system found of the keyboard and the mouse, checks the keyboard controller, and asks for key presses before and after. On the input debug disk; saves its report as text files to send to the project."
+short = "Keyboard and mouse report"
+
 ["SNDDIAG.O88"]
 title = "Sound Debug"
 kind = "program"
-summary = "Shows what the sound driver found on this machine - where each card answered, its version, its interrupt, its mixer - and plays a ten-second tone, a line a second, to show whether the card keeps playing. On the sound debug disk, for photographing and sending to the project."
+summary = "Shows what the sound driver found on this machine - where each card answered, its version, its interrupt, its mixer - plays a ten-second tone to show whether the card keeps playing, and drives the card and its DMA channel sixteen ways in a DMA lab. On the sound debug disk; saves its report as text files to send to the project."
 short = "Sound card report"
 
 ["TASKMGR.O88"]
@@ -816,10 +830,22 @@ kind = "document"
 summary = "Notes on what is on this disk and how to use it. On the system disk it is the whole os8088 manual. Double-click to read it in Note Pad."
 short = "Read this first"
 
+["INPDEBUG.TXT"]
+title = "Input debug notes"
+kind = "document"
+summary = "What the input debug disk is for, what Input Check does when it boots, and the report files to send when the keyboard or mouse does not work. Opens in Note Pad."
+short = "How to use the input debug disk"
+
+["INPUTCHK.LNK"]
+title = "Input Check startup link"
+kind = "data"
+summary = "The link in the input debug disk's startup folder that opens Input Check, running its automatic script, as soon as the machine has started."
+short = "Opens Input Check at startup"
+
 ["SNDDEBUG.TXT"]
 title = "Sound debug notes"
 kind = "document"
-summary = "What the sound debug disk is for, what its three pages show, and the photographs to send when sound does not work. Opens in Note Pad."
+summary = "What the sound debug disk is for, what its five pages show, and the report files to send when sound does not work. Opens in Note Pad."
 short = "How to use the sound debug disk"
 
 ["SNDDIAG.LNK"]
@@ -1120,7 +1146,7 @@ short = "Sample Applesoft program"
 ["WIN16.O88"]
 title = "WIN16"
 kind = "program"
-summary = "Runs Windows 3.0 programs in os8088 windows: their menus, dialogs, controls and icons, as Windows 3.0 drew them. Bring your own programs."
+summary = "Runs Windows 3.0 and 3.1 programs in os8088 windows: their menus, dialogs, controls and icons, as Windows drew them. Bring your own programs."
 short = "Runs Windows 3.x programs"
 
 ["WIN16/"]
@@ -1172,10 +1198,10 @@ summary = "The Borat Teaches Typing program. Double-click BORATYPE.O88 to start 
 short = "Borat Teaches Typing"
 
 ["HELP.TXT"]
-title = "Borat Teaches Typing help"
+title = "Help"
 kind = "document"
-summary = "Borat Teaches Typing's help: lessons, practice, challenges, the keys, sound, display modes and saving. Double-click to read it in Note Pad."
-short = "Help for the typing tutor"
+summary = "A program's help, to read in Note Pad. On the Borat Teaches Typing disk it covers lessons, practice, challenges, the keys, sound, display modes and saving; on the Breadboard XT disk it is a first-steps guide to the board, the parts, running and measuring, the examples and the limits."
+short = "Help for the program beside it"
 
 ["CWORD.O88"]
 title = "Word, C edition"
@@ -1633,3 +1659,437 @@ title = "About these videos"
 kind = "document"
 summary = "What each demo video is, what it needs, and how to play it."
 short = "Guide to the demo videos"
+
+["BREADXT.O88"]
+title = "Breadboard XT"
+kind = "program"
+summary = "A breadboard on the screen: plug in resistors, LEDs, switches, capacitors, logic chips and a 555 timer, wire them up, then run the circuit and read its voltages, currents and logic levels with a probe and a two-channel oscilloscope. Opens .BBX projects."
+short = "Circuit breadboard simulator"
+
+["LEDTEST.BBX"]
+title = "LED test example"
+kind = "document"
+summary = "A Breadboard XT example: a 5 V supply lighting a red LED through a 330-ohm resistor, about 8.8 mA. Double-click to open it in Breadboard XT."
+short = "Example: an LED and its resistor"
+
+["DIVIDER.BBX"]
+title = "Voltage divider example"
+kind = "document"
+summary = "A Breadboard XT example: two 10k resistors halve 5 V to 2.5 V at the midpoint, with 250 uA flowing. Double-click to open it in Breadboard XT."
+short = "Example: a voltage divider"
+
+["POT.BBX"]
+title = "Potentiometer example"
+kind = "document"
+summary = "A Breadboard XT example: a 10k potentiometer set halfway, giving 2.5 V on its wiper. Select it and press T to move the wiper, and the reading follows. Double-click to open it in Breadboard XT."
+short = "Example: a potentiometer"
+
+["SWITCH.BBX"]
+title = "Switch example"
+kind = "document"
+summary = "A Breadboard XT example: a switch that lights an LED through its resistor. Select the switch and press Space to open and close it. Double-click to open it in Breadboard XT."
+short = "Example: a switch and an LED"
+
+["LOGIC.BBX"]
+title = "Logic gate example"
+kind = "document"
+summary = "A Breadboard XT example: a powered 74HC00 NAND chip with two HIGH inputs, so its output is LOW. Set an input LOW and the output goes HIGH. Double-click to open it in Breadboard XT."
+short = "Example: a NAND gate"
+
+["BROKEN.BBX"]
+title = "Broken circuit example"
+kind = "document"
+summary = "A Breadboard XT example with a mistake in it: an LED wired straight across 5 V. Run it to see the warning, then add a 330-ohm resistor in series and run it again. Double-click to open it in Breadboard XT."
+short = "Example: a mistake to fix"
+
+["RC.BBX"]
+title = "RC charging example"
+kind = "document"
+summary = "A Breadboard XT example: a 10uF capacitor charging through a 10k resistor, reaching about 3.15 V after 0.1 s. Watch it on the oscilloscope. Double-click to open it in Breadboard XT."
+short = "Example: a capacitor charging"
+
+["FLASHER.BBX"]
+title = "555 flasher example"
+kind = "document"
+summary = "A Breadboard XT example: a 555 timer flashing an LED about once a second, with the oscilloscope showing its output and its timing capacitor. Double-click to open it in Breadboard XT."
+short = "Example: a 555 LED flasher"
+
+["BYTEOPLY.O88"]
+title = "Byteopoly"
+kind = "program"
+summary = "A property-trading board game about collecting vintage computers, for 2 to 4 players on one PC or on two PCs joined by a null-modem cable. Buy, auction, trade and upgrade computers from the Commodore PET to the 486DX2, and outlast the others."
+short = "Vintage-computer trading game"
+
+# --- carried back from the website's guide, where these were first written --
+
+["2B99.BAS"]
+title = "99 Things"
+kind = "document"
+summary = "The 99 Things game, a 2BASIC program. Run it from 2BASIC."
+short = "99 Things program"
+
+["2B99.MF"]
+title = "99 Things manifest"
+kind = "data"
+summary = "The list of pictures 2BRES built 99 Things' pack from."
+short = "Pack manifest"
+
+["2B99.RES"]
+title = "99 Things pictures"
+kind = "data"
+summary = "The sprite pack 99 Things loads: its 16-by-16 pictures."
+short = "99 Things sprites"
+
+["2B99/"]
+title = "99 Things"
+kind = "folder"
+summary = "99 Things, a 2BASIC game: click every picture that matches the target before time runs out. LOAD \"\\GAMES\\2B99\" in 2BASIC."
+short = "99 Things game"
+
+["2BASIC.O88"]
+title = "2BASIC"
+kind = "program"
+summary = "A BASIC interpreter: type numbered lines, LIST and RUN them. Programs draw, play sounds and show forms and dialogs."
+short = "BASIC interpreter"
+
+["2BASIC/"]
+title = "2BASIC"
+kind = "folder"
+summary = "2BASIC, its resource editor, its games, examples and tests."
+short = "2BASIC and its programs"
+
+["2BCHECK.BAS"]
+title = "Checkers"
+kind = "document"
+summary = "The checkers game, a 2BASIC program. Run it from 2BASIC."
+short = "Checkers program"
+
+["2BCHECK/"]
+title = "2BCHECK"
+kind = "folder"
+summary = "A checkers game written in 2BASIC. LOAD \"\\GAMES\\2BCHECK\" in 2BASIC."
+short = "Checkers game"
+
+["2BRES.O88"]
+title = "2BRES"
+kind = "program"
+summary = "The editor for 2BASIC's resource packs: banks of sprites, pictures, text and numbers."
+short = "2BASIC resource editor"
+
+["2BRES.TXT"]
+title = "Blackjack pack notes"
+kind = "document"
+summary = "How the Blackjack card pack was built in 2BRES. Double-click to read it in Note Pad."
+short = "Card pack notes"
+
+["2BRES/"]
+title = "2BRES samples"
+kind = "folder"
+summary = "Sample pictures, text and a finished pack for trying 2BRES."
+short = "2BRES samples"
+
+["AUTOFORM.BAS"]
+title = "Autoform test"
+kind = "document"
+summary = "One of 2BASIC's acceptance programs. LOAD it and RUN it; it reports what passed."
+short = "2BASIC test program"
+
+["AUTOGFX.BAS"]
+title = "Autogfx test"
+kind = "document"
+summary = "One of 2BASIC's acceptance programs. LOAD it and RUN it; it reports what passed."
+short = "2BASIC test program"
+
+["AUTOLANG.BAS"]
+title = "Autolang test"
+kind = "document"
+summary = "One of 2BASIC's acceptance programs. LOAD it and RUN it; it reports what passed."
+short = "2BASIC test program"
+
+["AUTOPRMT.BAS"]
+title = "Autoprmt test"
+kind = "document"
+summary = "One of 2BASIC's acceptance programs. LOAD it and RUN it; it reports what passed."
+short = "2BASIC test program"
+
+["AUTOR3.BAS"]
+title = "Autor3 test"
+kind = "document"
+summary = "One of 2BASIC's acceptance programs. LOAD it and RUN it; it reports what passed."
+short = "2BASIC test program"
+
+["BASICS.BAS"]
+title = "BASIC example"
+kind = "document"
+summary = "A 2BASIC example of the language itself: variables, loops, arrays and strings."
+short = "Language example"
+
+["BLACKJAK.BAS"]
+title = "Blackjack"
+kind = "document"
+summary = "The Blackjack game, a 2BASIC program. Run it from 2BASIC."
+short = "Blackjack program"
+
+["BLACKJAK/"]
+title = "Blackjack"
+kind = "folder"
+summary = "Blackjack written in 2BASIC, with its card pictures. LOAD \"\\GAMES\\BLACKJAK\" in 2BASIC."
+short = "Blackjack game"
+
+["BREADXT/"]
+title = "Breadboard XT"
+kind = "folder"
+summary = "Breadboard XT, its help and its eight example circuits."
+short = "Breadboard XT and its examples"
+
+["BYTEOPLY/"]
+title = "Byteopoly"
+kind = "folder"
+summary = "Byteopoly, the board game about trading vintage computers."
+short = "Byteopoly"
+
+["CARDS.MF"]
+title = "Cards manifest"
+kind = "data"
+summary = "The list of pictures 2BRES built the card pack from."
+short = "Pack manifest"
+
+["CARDS.RES"]
+title = "Card pictures"
+kind = "data"
+summary = "Blackjack's card pack: 53 sprites, one for each card and its back. Opens in 2BRES."
+short = "Blackjack card sprites"
+
+["CARDS0.BMP"]
+title = "Cards, sheet 1"
+kind = "picture"
+summary = "One of the four bitmaps the card pack was made from."
+short = "Card artwork"
+
+["CARDS1.BMP"]
+title = "Cards, sheet 2"
+kind = "picture"
+summary = "One of the four bitmaps the card pack was made from."
+short = "Card artwork"
+
+["CARDS2.BMP"]
+title = "Cards, sheet 3"
+kind = "picture"
+summary = "One of the four bitmaps the card pack was made from."
+short = "Card artwork"
+
+["CARDS3.BMP"]
+title = "Cards, sheet 4"
+kind = "picture"
+summary = "One of the four bitmaps the card pack was made from."
+short = "Card artwork"
+
+["COLOR4.BMP"]
+title = "Colour sample"
+kind = "picture"
+summary = "A 16-colour sample picture for trying 2BRES."
+short = "Sample picture"
+
+["DRAWING.BAS"]
+title = "Drawing example"
+kind = "document"
+summary = "A 2BASIC example that draws boxes, lines and circles."
+short = "Drawing example"
+
+["EVENTUI.BAS"]
+title = "Eventui test"
+kind = "document"
+summary = "One of 2BASIC's acceptance programs. LOAD it and RUN it; it reports what passed."
+short = "2BASIC test program"
+
+["EVTSCAN.BAS"]
+title = "Evtscan test"
+kind = "document"
+summary = "One of 2BASIC's acceptance programs. LOAD it and RUN it; it reports what passed."
+short = "2BASIC test program"
+
+["EXAMPLE.TXT"]
+title = "Example text"
+kind = "document"
+summary = "Sample text to add to a pack in 2BRES."
+short = "Sample text"
+
+["EXAMPLES/"]
+title = "Examples"
+kind = "folder"
+summary = "Five short 2BASIC programs, on the language, drawing, forms, sound and named resources. LOAD one and RUN it."
+short = "2BASIC examples"
+
+["FORMISO.BAS"]
+title = "Formiso test"
+kind = "document"
+summary = "One of 2BASIC's acceptance programs. LOAD it and RUN it; it reports what passed."
+short = "2BASIC test program"
+
+["FORMS.BAS"]
+title = "Forms example"
+kind = "document"
+summary = "A 2BASIC example that builds a form with a check box and a Done button and waits for clicks."
+short = "Forms example"
+
+["MAP.DAT"]
+title = "Map data"
+kind = "data"
+summary = "Sample binary data for a 2BRES pack."
+short = "Sample data"
+
+["MIXED.RES"]
+title = "Mixed pack"
+kind = "data"
+summary = "A finished pack holding one of each kind of resource. Open it in 2BRES."
+short = "Sample pack"
+
+["MULTIBAS/"]
+title = "Two programs"
+kind = "folder"
+summary = "A test folder holding two BASIC programs, to show that LOAD needs the full name when a folder has more than one."
+short = "LOAD test folder"
+
+["NOTES.TXT"]
+title = "Notes"
+kind = "document"
+summary = "Sample notes to add to a pack in 2BRES."
+short = "Sample text"
+
+["ONE.BAS"]
+title = "One test"
+kind = "document"
+summary = "One of 2BASIC's acceptance programs. LOAD it and RUN it; it reports what passed."
+short = "2BASIC test program"
+
+["RESDEMO.BAS"]
+title = "Resources example"
+kind = "document"
+summary = "A 2BASIC example that loads a resource pack and reads its named entries."
+short = "Resources example"
+
+["RESDEMO.RES"]
+title = "Resources example pack"
+kind = "data"
+summary = "The resource pack RESDEMO.BAS loads."
+short = "Example pack"
+
+["RESGUIDE.TXT"]
+title = "2BRES guide"
+kind = "document"
+summary = "How to use 2BRES and what each kind of resource holds. Double-click to read it in Note Pad."
+short = "Guide to 2BRES"
+
+["RESINFO.TXT"]
+title = "Resource test notes"
+kind = "document"
+summary = "Notes for the resource tests. Double-click to read it in Note Pad."
+short = "Test notes"
+
+["SOUND.BAS"]
+title = "Sound example"
+kind = "document"
+summary = "A 2BASIC example that plays notes on the PC speaker or an FM sound card."
+short = "Sound example"
+
+["TARGETS.TXT"]
+title = "Test targets"
+kind = "document"
+summary = "Expected results for one of 2BASIC's tests."
+short = "Test data"
+
+["TESTS/"]
+title = "Tests"
+kind = "folder"
+summary = "2BASIC's acceptance programs: the checks its author ran on the language, graphics, forms, sound and storage. LOAD one and RUN it."
+short = "2BASIC's test programs"
+
+["TOOLS/"]
+title = "Tools"
+kind = "folder"
+summary = "Sample files for 2BRES, the resource editor."
+short = "2BRES samples"
+
+["TWO.BAS"]
+title = "Two test"
+kind = "document"
+summary = "One of 2BASIC's acceptance programs. LOAD it and RUN it; it reports what passed."
+short = "2BASIC test program"
+
+["UAT.TXT"]
+title = "Test plan"
+kind = "document"
+summary = "The list of checks 2BASIC's tests make, and how to run them. Double-click to read it in Note Pad."
+short = "2BASIC test plan"
+
+["UTARRAY.BAS"]
+title = "Utarray test"
+kind = "document"
+summary = "One of 2BASIC's acceptance programs. LOAD it and RUN it; it reports what passed."
+short = "2BASIC test program"
+
+["UTBMP.BAS"]
+title = "Utbmp test"
+kind = "document"
+summary = "One of 2BASIC's acceptance programs. LOAD it and RUN it; it reports what passed."
+short = "2BASIC test program"
+
+["UTCORE.BAS"]
+title = "Utcore test"
+kind = "document"
+summary = "One of 2BASIC's acceptance programs. LOAD it and RUN it; it reports what passed."
+short = "2BASIC test program"
+
+["UTFORM.BAS"]
+title = "Utform test"
+kind = "document"
+summary = "One of 2BASIC's acceptance programs. LOAD it and RUN it; it reports what passed."
+short = "2BASIC test program"
+
+["UTGFX.BAS"]
+title = "Utgfx test"
+kind = "document"
+summary = "One of 2BASIC's acceptance programs. LOAD it and RUN it; it reports what passed."
+short = "2BASIC test program"
+
+["UTICON.BMP"]
+title = "Test icon"
+kind = "picture"
+summary = "A small picture one of 2BASIC's tests loads."
+short = "Test picture"
+
+["UTINPUT.BAS"]
+title = "Utinput test"
+kind = "document"
+summary = "One of 2BASIC's acceptance programs. LOAD it and RUN it; it reports what passed."
+short = "2BASIC test program"
+
+["UTSOUND.BAS"]
+title = "Utsound test"
+kind = "document"
+summary = "One of 2BASIC's acceptance programs. LOAD it and RUN it; it reports what passed."
+short = "2BASIC test program"
+
+["UTSTORE.BAS"]
+title = "Utstore test"
+kind = "document"
+summary = "One of 2BASIC's acceptance programs. LOAD it and RUN it; it reports what passed."
+short = "2BASIC test program"
+
+["UTSTR.BAS"]
+title = "Utstr test"
+kind = "document"
+summary = "One of 2BASIC's acceptance programs. LOAD it and RUN it; it reports what passed."
+short = "2BASIC test program"
+
+["UTVIS.BAS"]
+title = "Utvis test"
+kind = "document"
+summary = "One of 2BASIC's acceptance programs. LOAD it and RUN it; it reports what passed."
+short = "2BASIC test program"
+
+["VALUES.TXT"]
+title = "Values"
+kind = "document"
+summary = "A table of numbers to add to a pack in 2BRES."
+short = "Sample numbers"

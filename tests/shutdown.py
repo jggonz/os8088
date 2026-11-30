@@ -9,6 +9,7 @@ A screenshot alone cannot distinguish a shutdown from a frozen desktop.
 Ctrl-Alt-Del must still reach the ROM and warm-reset back into the kernel.
 """
 import os
+import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -194,11 +195,46 @@ def run(card, machine, image):
         bios = int.from_bytes(m.read(0x46C, 2), "little")
         io = m.disk()
         angles, pictures = set(), set()
+        # ONE SAMPLE A TICK, not one every quarter second: the spinner's 16
+        # steps give 9 distinct cosines, and a fixed interval ALIASES onto a
+        # few of them - on Bochs, whose guest_sleep ends on a clock read that
+        # may lag, the samples fell ~9 ticks apart and read 5 values in one
+        # run of 4 (mega-shutdown, the soak). Each sample waits for the BIOS
+        # tick to MOVE, so consecutive samples are consecutive ticks
+        #
+        # ...AND A STEP IS ADVANCED, NOT POLLED FOR. Waiting for 40:6C to
+        # move by a host-paced poll let the guest run past each look by
+        # however late the host was, and the samples aliased again
+        # (shutdown, the whole-tier soak, 2026-11-28) - while one tick apart
+        # the spinner, which steps once every 2^SPL_SPINSH ticks
+        # (kernel/splash.inc), shows only 5 steps in 20 samples and the bar
+        # could never be met. So each sample is ONE SPINNER STEP of guest
+        # time - 2^SPL_SPINSH BIOS ticks of 65536 PIT counts, 4 CPU cycles
+        # each - and `advance` stops the guest on its own clock: 20 samples
+        # are 20 consecutive steps, every one of the 16 positions and all 9
+        # cosines, on any host, read with the guest stopped
+        shift = int(re.search(r"^SPL_SPINSH\s+equ\s+(\d+)",
+                              open(os.path.join(ROOT, "kernel", "splash.inc"))
+                              .read(), re.M).group(1))
+        # The step is measured on the GUEST'S BIOS clock, a quarter tick of
+        # cycles at a time with the guest stopped at each look: cycles per
+        # tick are an 8088's 262,144 on MartyPC and not on Bochs's 386, so a
+        # fixed cycle count per step was right on one emulator only
+        tick = lambda: int.from_bytes(m.read(0x46C, 2), "little")  # noqa: E731
+        last = tick()
         for _ in range(20):
-            M.guest_sleep(m, .25)
+            for _q in range(64 << shift):
+                m.advance(cycles=65536)
+                if (tick() - last) & 0xFFFF >= 1 << shift:
+                    break
+            else:
+                raise AssertionError("the BIOS tick did not move %d in %d "
+                                     "quarter ticks" % (1 << shift, 64 << shift))
+            last = tick()
             angles.add(m.readseg(seg(), offsets["sd_cos"], 2))
             if card != "vga":
                 pictures.add(bytes(b for row in m.vram(card)[2] for b in row))
+        m.run()
         assert len(angles) >= 6, "Shutdown spinner froze"
         if card != "vga":
             assert len(pictures) >= 6, "Spinner state moved but pixels froze"

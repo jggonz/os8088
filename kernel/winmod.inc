@@ -250,7 +250,19 @@ section .modw
 ; background bar is dearer and the front one cheaper - and Windows draws its
 ; buttons on every window, which is the owner's decision (SPEC.md 76.14.5).
 ; -----------------------------------------------------------------------------
+wn_title.none:                  ; ...and nothing banked yet, so the near return
+    jmp KERNEL_SEG:kret_ret     ; under the `jmp far` is all that is owed -
+                                ; and it is a KERNEL offset: a bare `ret`
+                                ; here pops it into this image's segment
 wn_title:
+    WM_CHROMELESS di            ; A FULLSCREEN WINDOW HAS NO TITLE BAR, and
+    jnz .none                   ; nor has a DESK one (SPEC.md 11.103.5): this
+                                ; door stands in front of wm_draw_title_b's
+                                ; own test, so it asks the same question -
+                                ; FIRST, before the bank (driver size pass 2:
+                                ; its answer at .out was out of a short
+                                ; jump's reach, a `jz` over a near jmp taken
+                                ; on every bar painted)
     push ax                     ; kret_es's order, so the one exit is the
     push bx                     ; kernel's own ladder
     push cx
@@ -259,11 +271,6 @@ wn_title:
     push di
     push bp
     push es
-    WM_CHROMELESS di
-    jnz .out                    ; a fullscreen window HAS no title bar, and
-                                ; nor has a DESK one (SPEC.md 11.103.5): this
-                                ; door stands in front of wm_draw_title_b's
-                                ; own test, so it asks the same question
 
     ; --- the pens come from the selected Color preset -----------------------
     mov ax, [thm_tbgc]          ; AL = ground, AH = ink (adjacent, in order)
@@ -526,6 +533,7 @@ wn_maxart:
     mov dx, [vid_dock_y0]
     sub dx, MBAR_H + 1
     mov bx, di
+    clc                         ; CF = 0: a question, not a zoom (39.17.2.1)
     EXTCALL EXT_SPAN            ; ...on the window's OWN display (39.17.2).
                                 ; NOT wm_ask_size: that calls the package,
                                 ; and a title paint must not
@@ -535,7 +543,10 @@ wn_maxart:
     sub cx, 7                   ; width and height give or take 7px: a
     cmp [di+W_W], cx            ; WF_SNAP origin's, and a negotiator's small
     jl .std                     ; quantum
-    sub dx, 7
+    add dx, -7                  ; (not `sub dx, 7`: its 83 EA 07 39 55 08
+                                ; reads to mod_cfix's scan as a far jump
+                                ; naming 0855h, and .cold's home can be that.
+                                ; The same DX; the cmp writes the flags)
     cmp [di+W_H], dx
     jl .std
     mov bx, wnb_rest

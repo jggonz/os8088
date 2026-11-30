@@ -350,155 +350,155 @@ had added.
   "big": {
     "b2res": 3584,
     "b3m": 448,
-    "b3ram": 6012,
-    "b3res": 1008,
+    "b3ram": 5979,
+    "b3res": 816,
     "blift": 544,
-    "blobseg": 6592,
-    "boot2": 3216,
-    "boot3": 7760,
+    "blobseg": 6560,
+    "boot2": 3220,
+    "boot3": 7968,
     "bootmax": 114688,
-    "bss": 4882,
+    "bss": 4930,
     "budget": 100864,
     "codemax": 65536,
-    "cold": 37728,
-    "coldpara": 2358,
-    "colds": 3654,
+    "cold": 37273,
+    "coldpara": 2330,
+    "colds": 3649,
     "fatpara": 288,
-    "fats": 2860,
+    "fats": 2856,
     "grace": 2048,
-    "imgpara": 2764,
-    "kend": 6048,
+    "imgpara": 2760,
+    "kend": 6016,
     "kseg": 96,
-    "ksize": 95232,
+    "ksize": 94720,
     "lowbss": 5358,
     "lowpara": 367,
-    "lows": 3148,
+    "lows": 3144,
     "minramkb": 128,
     "ovl": 2050,
     "stk0": 512,
-    "text": 39342,
-    "toppara": 2900,
-    "vga": 2218,
+    "text": 39215,
+    "toppara": 2872,
+    "vga": 2197,
     "vgabuf": 336,
     "vgabufpara": 21,
-    "vgars": 3515,
-    "vgas": 6012
+    "vgars": 3511,
+    "vgas": 5979
   },
   "emu": {
     "b2res": 3584,
     "b3m": 448,
-    "b3ram": 6016,
-    "b3res": 864,
+    "b3ram": 5986,
+    "b3res": 608,
     "blift": 544,
-    "blobseg": 6592,
-    "boot2": 3221,
-    "boot3": 7840,
+    "blobseg": 6560,
+    "boot2": 3225,
+    "boot3": 8064,
     "bootmax": 114688,
-    "bss": 4878,
+    "bss": 4921,
     "budget": 100864,
     "codemax": 65536,
-    "cold": 37677,
-    "coldpara": 2355,
+    "cold": 37194,
+    "coldpara": 2325,
     "colds": 3661,
     "fatpara": 288,
-    "fats": 2867,
+    "fats": 2868,
     "grace": 2048,
-    "imgpara": 2771,
-    "kend": 6048,
+    "imgpara": 2772,
+    "kend": 6016,
     "kseg": 96,
-    "ksize": 95232,
+    "ksize": 94720,
     "lowbss": 5358,
     "lowpara": 367,
-    "lows": 3155,
+    "lows": 3156,
     "minramkb": 128,
     "ovl": 2050,
     "stk0": 512,
-    "text": 39445,
-    "toppara": 2893,
-    "vga": 2218,
+    "text": 39420,
+    "toppara": 2860,
+    "vga": 2197,
     "vgabuf": 336,
     "vgabufpara": 21,
-    "vgars": 3522,
-    "vgas": 6016
+    "vgars": 3523,
+    "vgas": 5986
   },
   "mega": {
     "b2res": 3584,
     "b3m": 449,
-    "b3ram": 8640,
-    "b3res": 959,
-    "blift": 704,
-    "blobseg": 9344,
-    "boot2": 3123,
-    "boot3": 6209,
-    "bootmax": 636416,
-    "bss": 4916,
+    "b3ram": 8896,
+    "b3res": 815,
+    "blift": 480,
+    "blobseg": 9376,
+    "boot2": 3127,
+    "boot3": 6353,
+    "bootmax": 640000,
+    "bss": 5148,
     "budget": 68096,
     "codemax": 65536,
-    "cold": 48576,
-    "coldpara": 3040,
+    "cold": 52405,
+    "coldpara": 3296,
     "colds": 3904,
     "fatpara": 288,
     "fats": 3232,
     "grace": 2048,
     "imgpara": 3136,
-    "kend": 8640,
+    "kend": 8896,
     "kseg": 96,
-    "ksize": 136704,
+    "ksize": 140800,
     "lowbss": 5600,
     "lowpara": 384,
     "lows": 3520,
-    "mega": 24752,
+    "mega": 24848,
     "megapara": 1664,
-    "megas": 6944,
+    "megas": 7200,
     "minramkb": 640,
     "mres": 61440,
     "mscr": 1510,
-    "ovl": 3168,
+    "ovl": 3219,
     "stk0": 512,
-    "text": 44792,
+    "text": 44945,
     "toppara": 0,
     "vga": 0,
     "vgabuf": 336,
     "vgabufpara": 32,
     "vgars": 0,
-    "vgas": 8608
+    "vgas": 8864
   },
   "small": {
     "b2res": 3584,
     "b3m": 448,
-    "b3ram": 3680,
+    "b3ram": 3621,
     "b3res": 0,
-    "blift": 416,
-    "blobseg": 4096,
-    "boot2": 3010,
+    "blift": 192,
+    "blobseg": 3840,
+    "boot2": 3004,
     "boot3": 2400,
-    "bootmax": 116736,
-    "bss": 2831,
+    "bootmax": 120320,
+    "bss": 2783,
     "budget": 64000,
     "codemax": 65536,
-    "cold": 21136,
-    "coldpara": 1321,
-    "colds": 2359,
+    "cold": 20473,
+    "coldpara": 1280,
+    "colds": 2341,
     "fatpara": 64,
-    "fats": 2083,
+    "fats": 2065,
     "grace": 2048,
-    "imgpara": 1987,
-    "kend": 3680,
+    "imgpara": 1969,
+    "kend": 3648,
     "kseg": 96,
-    "ksize": 57344,
+    "ksize": 56832,
     "lowbss": 2868,
     "lowpara": 212,
-    "lows": 2147,
+    "lows": 2129,
     "minramkb": 128,
     "ovl": 1472,
     "stk0": 512,
-    "text": 28961,
-    "toppara": 1533,
+    "text": 28721,
+    "toppara": 1519,
     "vga": 0,
     "vgabuf": 0,
     "vgabufpara": 0,
     "vgars": 0,
-    "vgas": 3680
+    "vgas": 3621
   }
 }
 ```
@@ -934,58 +934,59 @@ there and nowhere else.
 <!-- kernsize:themes -->
 | theme | bytes | share |
 |---|---:|---:|
-| the file system, end to end | 29,774 | 38.6% |
-| the window system and its furniture | 22,417 | 29.1% |
-| drawing: adapters, primitives, glyphs, icons | 10,545 | 13.7% |
-| hardware: drivers, clock, mouse, sound, CPU, XMS | 7,476 | 9.7% |
-| the kernel proper: API table, heap, scheduler, events | 6,270 | 8.1% |
-| the Control Panel | 301 | 0.4% |
-| the About box, the one built-in kind left in apps.inc | 287 | 0.4% |
+| the file system, end to end | 29,323 | 38.3% |
+| the window system and its furniture | 22,139 | 28.9% |
+| drawing: adapters, primitives, glyphs, icons | 10,460 | 13.7% |
+| hardware: drivers, clock, mouse, sound, CPU, XMS | 7,639 | 10.0% |
+| the kernel proper: API table, heap, scheduler, events | 6,270 | 8.2% |
+| the About box, the one built-in kind left in apps.inc | 345 | 0.5% |
+| the Control Panel | 312 | 0.4% |
 | kern_mega: protected mode, the pool, the DOS park | 0 | 0.0% |
-| **total** | **77,070** | |
+| **total** | **76,488** | |
 <!-- /kernsize:themes -->
 
 <!-- BEGIN generated table -->
 | module | `.text` | `.cold` | code | `.bss` | `.lowbss` | `.boot2` |
 |---|---:|---:|---:|---:|---:|---:|
-| `files.inc` — the Disk window (§22) | 1,190 | 7,680 | **8,870** | 527 | — | — |
-| `wm.inc` — the window manager (§11) | 8,424 | 154 | **8,578** | 856 | — | — |
-| `disk.inc` — volumes, mount, the FAT read path (§18–19) | 407 | 7,021 | **7,428** | 422 | — | — |
-| `diskw.inc` — the FAT write path (§18.4–18.6) | 24 | 5,110 | **5,134** | 180 | — | — |
-| `vga12.inc` — the VGA planar primitives (§5) | 3,480 | 1,408 | **4,888** | 38 | 526 | — |
-| `mouse.inc` — serial mouse and the cursor (§9) | 3,432 | 6 | **3,438** | 115 | 824 | — |
-| `memory.inc` — the claim heap (§50) | 290 | 2,621 | **2,911** | 27 | 324 | — |
-| `ui.inc` — the UI task and the event ladder (§13) | 2,866 | 9 | **2,875** | 54 | — | — |
-| `assoc.inc` — file type associations (§54) | 504 | 2,017 | **2,521** | 31 | — | — |
-| `menu.inc` — the menu bar and pull-downs (§12) | 2,278 | 149 | **2,427** | 207 | 84 | — |
-| `fdlg.inc` — the Standard File dialog (§38) | 35 | 2,075 | **2,110** | 84 | — | — |
-| `driver.inc` — loadable drivers + `SYSTEM.CFG` (§51) | 507 | 1,508 | **2,015** | 189 | — | 108 |
-| `font.inc` — the 8×8 glyph renderer (§6) | 1,997 | — | **1,997** | 20 | 16 | — |
-| `desk.inc` — the desktop and volume zones (§14/§26.1) | 23 | 1,850 | **1,873** | 91 | — | — |
-| `instance.inc` — instances and the built-in kinds (§29) | 1,613 | 123 | **1,736** | 705 | — | — |
-| `fsx.inc` — fullscreen exclusive (§53) | 1,522 | 147 | **1,669** | 9 | — | 413 |
-| `filecp.inc` — Cut/Copy/Paste (§22.3–22.5) | — | 1,664 | **1,664** | 152 | — | — |
-| `sched.inc` — pre-emptive scheduling (§7–8) | 1,312 | — | **1,312** | 207 | 2,944 | — |
-| `loader.inc` — the package loader (§21) | 4 | 1,288 | **1,292** | 47 | — | — |
-| `softgfx.inc` — the software renderer, §39.5's 1bpp driver (§32) | 1,257 | — | **1,257** | 20 | — | — |
-| `boot3.inc` — **(undescribed)** | 1,105 | 118 | **1,223** | — | — | — |
-| `fprog.inc` — the file-operation progress widget (§12.8) | 966 | — | **966** | — | — | — |
-| `icons.inc` — the icon renderer (§10) | 913 | — | **913** | 288 | — | — |
-| `dock.inc` — the dock strip (§30) | 874 | — | **874** | 59 | — | — |
-| `snd.inc` — the sound layer (§34) | 784 | — | **784** | 35 | — | — |
-| `lz.inc` — the LZ decoder for packages, drivers, files and the kernel itself (§20.13) | — | 666 | **666** | — | — | — |
-| `mod.inc` — on-demand kernel modules (§2.8) | 167 | 489 | **656** | — | — | — |
-| `desksc.inc` — desktop shortcuts: the record table, the open by name, the keys and the popup (§26.8), `kern_big` only | 85 | 561 | **646** | 3 | — | — |
-| `viddet.inc` — adapter detection and geometry (§39) | 553 | — | **553** | — | — | 488 |
-| `clock.inc` — the clock ladder (§37) | 470 | 30 | **500** | 59 | — | — |
-| `vidsel.inc` — which adapters the machine HAS, and switching between them (§39.11) | 474 | — | **474** | 74 | — | 415 |
-| `toast.inc` — the menu bar's transient message (§59) | 467 | — | **467** | 56 | — | — |
+| `files.inc` — the Disk window (§22) | 1,170 | 7,601 | **8,771** | 507 | — | — |
+| `wm.inc` — the window manager (§11) | 8,430 | 152 | **8,582** | 856 | — | — |
+| `disk.inc` — volumes, mount, the FAT read path (§18–19) | 408 | 7,066 | **7,474** | 423 | — | — |
+| `diskw.inc` — the FAT write path (§18.4–18.6) | 24 | 4,854 | **4,878** | 168 | — | — |
+| `vga12.inc` — the VGA planar primitives (§5) | 3,438 | 1,412 | **4,850** | 38 | 526 | — |
+| `mouse.inc` — serial mouse and the cursor (§9) | 3,438 | 6 | **3,444** | 115 | 824 | — |
+| `memory.inc` — the claim heap (§50) | 283 | 2,586 | **2,869** | 28 | 324 | — |
+| `ui.inc` — the UI task and the event ladder (§13) | 2,830 | 9 | **2,839** | 54 | — | — |
+| `assoc.inc` — file type associations (§54) | 504 | 1,931 | **2,435** | 31 | — | — |
+| `menu.inc` — the menu bar and pull-downs (§12) | 2,233 | 149 | **2,382** | 205 | 84 | — |
+| `fdlg.inc` — the Standard File dialog (§38) | 55 | 2,039 | **2,094** | 64 | — | — |
+| `driver.inc` — loadable drivers + `SYSTEM.CFG` (§51) | 538 | 1,498 | **2,036** | 199 | — | 118 |
+| `font.inc` — the 8×8 glyph renderer (§6) | 1,971 | — | **1,971** | 19 | 16 | — |
+| `desk.inc` — the desktop and volume zones (§14/§26.1) | 23 | 1,726 | **1,749** | 163 | — | — |
+| `instance.inc` — instances and the built-in kinds (§29) | 1,578 | 121 | **1,699** | 703 | — | — |
+| `fsx.inc` — fullscreen exclusive (§53) | 1,511 | 141 | **1,652** | 9 | — | 413 |
+| `filecp.inc` — Cut/Copy/Paste (§22.3–22.5) | — | 1,643 | **1,643** | 153 | — | — |
+| `sched.inc` — pre-emptive scheduling (§7–8) | 1,303 | — | **1,303** | 207 | 2,944 | — |
+| `loader.inc` — the package loader (§21) | 4 | 1,278 | **1,282** | 47 | — | — |
+| `softgfx.inc` — the software renderer, §39.5's 1bpp driver (§32) | 1,251 | — | **1,251** | 20 | — | — |
+| `boot3.inc` — **(undescribed)** | 1,122 | 118 | **1,240** | — | — | — |
+| `fprog.inc` — the file-operation progress widget (§12.8) | 959 | — | **959** | — | — | — |
+| `icons.inc` — the icon renderer (§10) | 901 | — | **901** | 288 | — | — |
+| `dock.inc` — the dock strip (§30) | 860 | — | **860** | 59 | — | — |
+| `snd.inc` — the sound layer (§34) | 783 | — | **783** | 35 | — | — |
+| `mod.inc` — on-demand kernel modules (§2.8) | 199 | 492 | **691** | — | — | — |
+| `lz.inc` — the LZ decoder for packages, drivers, files and the kernel itself (§20.13) | — | 657 | **657** | — | — | — |
+| `desksc.inc` — desktop shortcuts: the record table, the open by name, the keys and the popup (§26.8), `kern_big` only | 85 | 560 | **645** | 3 | — | — |
+| `viddet.inc` — adapter detection and geometry (§39) | 551 | — | **551** | — | — | 482 |
+| `clock.inc` — the clock ladder (§37) | 447 | 30 | **477** | 59 | — | — |
+| `vidsel.inc` — which adapters the machine HAS, and switching between them (§39.11) | 473 | — | **473** | 74 | — | 415 |
+| `toast.inc` — the menu bar's transient message (§59) | 466 | — | **466** | 56 | — | — |
 | `blank.inc` — the idle screen blanker (§64) | 197 | 229 | **426** | — | — | — |
-| `hiber.inc` — hibernate, the resident half of `HIBER.DRV` (§87) | 85 | 286 | **371** | 255 | — | — |
-| `ctrl.inc` — the Control Panel (§31) | 119 | 182 | **301** | 28 | — | — |
-| `apps.inc` — the three built-in kinds (§14) | 212 | 75 | **287** | — | — | — |
+| `apps.inc` — the three built-in kinds (§14) | 239 | 106 | **345** | — | — | — |
+| `hiber.inc` — hibernate, the resident half of `HIBER.DRV` (§87) | 59 | 286 | **345** | 31 | — | — |
+| `ctrl.inc` — the Control Panel (§31) | 107 | 175 | **282** | 28 | — | — |
 | `xmem.inc` — memory above 1MB (§41.4–41.5) | 273 | — | **273** | 24 | — | — |
-| `events.inc` — the event ring (§10) | 168 | — | **168** | 3 | 128 | — |
+| `keyboard.inc` — **(undescribed)** | 40 | 146 | **186** | — | — | — |
+| `events.inc` — the event ring (§10) | 167 | — | **167** | 3 | 128 | — |
 | `clip.inc` — the system clipboard (§55) | 157 | — | **157** | 3 | — | — |
 | `serial.inc` — **(undescribed)** | 30 | 63 | **93** | — | — | — |
 | `deskmod.inc` — `DESK.DRV`, the desk layer's code that runs only where a widget exists (§11.103.10) - `OSAPI_WM_DESK`'s make, drag and release, a desk window's show and the widget's key arm - an on-demand module on `kern_big`, dropped with the last widget; what is resident is its doors | — | 64 | **64** | — | — | — |
@@ -994,6 +995,7 @@ there and nowhere else.
 | `diskops.inc` — DISKOPS.DRV, the disk operations (§18.99) | 15 | 27 | **42** | — | — | — |
 | `vidext.inc` — **(undescribed)** | 37 | — | **37** | — | — | — |
 | `stikmenu.inc` — the Sticky Apps menu (§110.12): Locator's bar cell and its two cold thunks are resident, everything that reads a disk, draws or decides is `STIKMENU.DRV`, an on-demand module on `kern_big` | — | 37 | **37** | — | — | — |
+| `cpwide.inc` — **(undescribed)** | 30 | — | **30** | 244 | — | — |
 | `cpudet.inc` — CPU tiers and the A20 gate (§41.1–41.3) | 2 | — | **2** | — | — | — |
 | `splash.inc` — the boot splash (§15) | — | — | **0** | — | — | 1,789 |
 | `dskwin.inc` — the mount-owned window at the bottom of `.lowbss` (§2.1.2) | — | — | **0** | — | 512 | — |
@@ -1010,7 +1012,7 @@ there and nowhere else.
 | `dockmod.inc` — `DOCK.DRV`, the Advanced Dock runtime (§30.5), an on-demand module on `kern_big` | — | — | **0** | — | — | — |
 | `extmod.inc` — `EXTD.DRV`, the extended desktop's placement policy (§39.19.6), an on-demand module on `kern_big` | — | — | **0** | — | — | — |
 | `kernel.asm` — API table, entry points, `kmain`, the shims | — | — | **0** | — | — | 3 |
-| **total** | **39,342** | **37,728** | **77,070** | **4,882** | **5,358** | **3,216** |
+| **total** | **39,215** | **37,273** | **76,488** | **4,930** | **5,358** | **3,220** |
 <!-- END generated table -->
 
 ### Reading it
@@ -1552,6 +1554,15 @@ budget reset put the footprint back in front ("Which guard binds" above).
 the exact core and resident baseline for §9.16. `KEYBOARD.DRV` owns its
 translator, layout tables, mutable state and CP850 provider in an optional
 claim; no layout payload is part of the permanent kernel. Directory
-mutations move to the existing disk module (§18.5.3) to pay for the hooks.
+mutations moved to the existing disk module (§18.5.3) to pay for the hooks.
 Final integrated measurements, rather than allocation slack, decide the
 no-growth gate.
+
+**Three of them came back (2026-11-26, the owner's rule):** Rename, New
+Folder and empty-folder removal are resident again on `kern_big`, `kern_emu`
+and `kern_mega` - +282 bytes of `.cold` on big/emu, +306 on mega (above 1MB,
+so `MEGA_RESIDENT` +0) - because a module is for the File Manager's UI-sized
+jobs, not for a few bytes of file operation any package calls. The recursive
+removal stays in the module, and `kern_small` keeps all four there: its heap
+rung is locked and the three would be 250 bytes against 136 left (§18.5.3
+has the per-body table).

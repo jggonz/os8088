@@ -736,7 +736,7 @@ FAST = [
         "the window after the zoom equal to a forced full repaint",
         needs=("qemu", "nasm", "pil"), serial=True, timeout=600,
         wants=("build/os8088.img", "build/wrfix.img", "build/waverack.bin")),
-    Row("waverackplay", "soak", py("tests/waverackplay.py"), 50.0,
+    Row("waverackplay", "soak", py("tests/waverackplay.py"), 150.0,
         "WaveRack's transport (SPEC.md 123.6, 123.8, 123.9) on QEMU's SB16, "
         "its output captured by the wav audiodev at the rate the card plays "
         "and each play a slice held to tools/wrsim.py's convert(): "
@@ -753,7 +753,9 @@ FAST = [
         "a DSP 2.01 (no PCM_HI) TONE44.WAV at d = 2 with VOLUME 50% from the "
         "keys, every sample; and on an SB16 TONE44.WAV at d = 1 - 44,100 Hz, "
         "the card's 4 KB block against eleven 2 KB halves - ending IDLE with "
-        "no underrun and every sample captured",
+        "no underrun and every sample captured. Under -icount, and on "
+        "`qemuvt` where the box has it: a capture in host time is a different "
+        "stream on a loaded box. 150s is 152 measured beside a soak",
         needs=("qemu", "nasm", "numpy"), serial=True, timeout=900,
         wants=("build/os8088.img", "build/wrfix.img", "build/waverack.bin",
                "build/mixercfg/SYSTEM.CFG")),
@@ -1482,28 +1484,35 @@ FAST = [
         "mem_regrow taken out, and red at 7K on the SB leg with snd_keep "
         "written unconditionally",
         wants=("build/covoxsys720.img", "build/mixer360.img")),
-    Row("snddiag", "soak", py("tests/snddiag.py", "--evidence", "build/ess-sound/herc-dma3.png"), 8.0,
-        "THE SOUND DEBUG DISK, BOOTED (SPEC.md 127.2-127.4): "
+    Row("snddiag", "soak", py("tests/snddiag.py", "--evidence", "build/ess-sound/herc-dma3.png"), 25.0,
+        "THE SOUND DEBUG DISK, BOOTED (SPEC.md 127.2-127.4.3): "
         "debug-sound-720.img on the SB 5150 with nobody at it. \\AUTOSTRT "
-        "opens SNDDIAG.O88, the play test starts by itself and runs ten "
+        "opens SNDDIAG.O88 AUTO, the play test starts by itself and runs ten "
         "seconds - every second from 2 to 9 within 10% of 22,050 bytes and "
         "taking block IRQs, no watchdog stop, a verdict that names nothing - "
         "and pages 1 and 3 show the probe record: the -DSNDDIAG driver "
-        "answering SNDV_DIAG, the DSP at 220h, a BLASTER= line, E1h in the "
-        "DSP write log. Then, after the tone has stopped, inject reported DMA 3 "
-        "and FFh to check the DSP/BLASTER text and refusal without claiming "
-        "physical ESS playback. Read from the package's own text buffer",
+        "answering SNDV_DIAG, the DSP at 220h, a BLASTER= line. Then the DMA "
+        "lab runs to Done: every run the card can do plays on except NOAUTO, "
+        "the control, which must FREEZE at its terminal count (red if the "
+        "lab stops seeing a frozen 8237), and the benchlib reports "
+        "SOUNDA1.TXT and SOUNDB1.TXT are read back off the guest's floppy - "
+        "the A one with E1h in its DSP log, the B one complete. Read out of "
+        "the package's own text buffer, which is what its rows draw. "
+        "Then, after the tone has stopped, inject "
+        "reported DMA 3 and FFh to check the DSP/BLASTER text and refusal "
+        "without claiming physical ESS playback",
         needs=("marty", "nasm"),
         wants=("build/debug-sound-720.img", "build/apps720.img")),
     Row("snddiag-vga", "soak", py("tests/snddiag.py", "--image", "build/debug-sound-360.img",
         "--apps", "build/apps360.img", "--machine", "os8088_xt_vga_sb",
-        "--evidence", "build/ess-sound/vga-dma3.png"), 10.0,
+        "--evidence", "build/ess-sound/vga-dma3.png"), 25.0,
         "SPEC.md 127.4/34.5.8: Sound Debug on VGA, including the ten-second "
-        "tone and DMA-3/refused report injection; no physical ESS claim",
+        "tone, the DMA lab and DMA-3/refused report injection; no physical "
+        "ESS claim",
         needs=("marty", "nasm"), wants=("build/debug-sound-360.img", "build/apps360.img")),
     Row("snddiag-cga", "soak", py("tests/snddiag.py", "--image", "build/debug-sound-360.img",
         "--apps", "build/apps360.img", "--machine", "os8088_5150_sb_gla",
-        "--evidence", "build/ess-sound/cga-dma3.png"), 7.0,
+        "--evidence", "build/ess-sound/cga-dma3.png"), 28.0,
         "SPEC.md 127.4/34.5.8: Sound Debug fits the 640x200 CGA display, including "
         "the ten-second tone and DMA-3/refused report injection",
         needs=("marty", "nasm"), wants=("build/debug-sound-360.img", "build/apps360.img")),
@@ -1801,17 +1810,15 @@ FAST = [
         "in drivers/catalog.toml and every entry names a row; names <= 25 and "
         "description lines <= 46 characters; icon indices inside the sheet; "
         "every sheet pixel a palette colour or the #FF00FF key; and "
-        "build/cpwide.dat is what tools/cpwdat.py writes NOW, read back by a "
-        "second reader against the sheets and the catalog. FAST as THE "
+        "build/cpwdat.bin is what tools/cpwdat.py writes NOW - and what "
+        "CPWIDE.DRV's image carries, once (the assets ride inside the module) "
+        "- read back by a second reader against the sheets and the catalog. "
+        "FAST as THE "
         "BOUNDARY, drvmem's reason: a driver is added in kernel/driver.inc by "
         "one person and its words live in a TOML file nobody opens, so the "
         "wide Drivers page would show it as Unknown with no description and "
         "every other check stays green",
-        needs=(), inputs=("tools/cpwdat.py", "drivers/catalog.toml",
-                          "kernel/cpwfmt.inc", "kernel/driver.inc",
-                          "kernel/cpwart/cp-icons-16.png",
-                          "kernel/cpwart/cp-icons-32.png",
-                          "tests/unit/t_cpwdat.py", "tests/unit/harness.py")),
+        needs=()),
     Row("installabi", "fast", py("tests/unit/t_install.py"), 0.2,
         "SPEC.md 117: INSTALL.O88 in the ROOT of every kern_big system disk "
         "and on no kern_small one; HD_ABI_VER the same in hddabi.inc and the "
@@ -3459,6 +3466,21 @@ FULL = [
 # single-subject gates; several are worth reading before touching their area.
 # --------------------------------------------------------------------------
 SOAK = [
+    Row("inputchk", "soak", py("tests/unit/t_inputchk.py"), 0.1,
+        "SPEC.md 139.4: INPUTCHK reads the kernel's 'MO' debug block by "
+        "offset - the one shipped reader SPEC.md 57.3 names - so "
+        "apps/inputchk/moblk.inc must equal kernel/mouse.inc's real layout "
+        "(every MOS_*, MOP_*, MOC_* member, the descriptor's four words read "
+        "off the image), the two bytes the keyboard section reads past the "
+        "span (mou_p2cmdr, and kern_big's mou_p2m1 at KBO_P2M1, SPEC.md "
+        "139.11.1) must be where it reads them, and the three 'ID' words "
+        "build/inputchk_kid.inc carries must be what the map says they are. "
+        "Soak, so `make` does NOT run it: a kernel change that moves the "
+        "block passes `make` (mouse.inc's own %errors pin each member, so "
+        "only a deliberate relayout gets that far) and only this row, run "
+        "by soak, catches moblk.inc left behind. Promoting it to FAST is "
+        "the owner's line in tests/tierlock.txt (WRITING-TESTS 2.0). Reads "
+        "kernel.map and kernel-full.bin, assembles nothing"),
     Row("wirefleetlink", "soak", py("tests/wirefleetlink.py"), 140.0,
         "WireFleet two UART peers: turn rules, private fleets, lost result, save/load/reconnect, duplicate commands/chat, malformed frames, victory and cleanup (SPEC.md 114/115)",
         needs=("qemu", "nasm", "pil"), wants=("build/wireflet.img", "build/os8088.img"), timeout=300),
@@ -4188,17 +4210,29 @@ SOAK = [
         needs=("marty",), serial=True, wants=("build/apps360.img",)),
     Row("pkgmove-browser", "soak",
         py("tests/pkgmove.py", "--app", "browser", "--machine",
-           "os8088_xt_vga", "--first", "B:/APPS/NOTEPAD.O88", "--open",
+           "os8088_xt_vga", "--disk", "network360.img",
+           "--first", "B:/FTPD.O88", "--open",
            "B:/MEDIA/BROWSER.HTM", "--word", "br_srcseg", "--word",
-           "br_docseg", "--word", "br_lseg", "--word", "br_lnkseg"), 30.0,
-        "NO-PINNING A3 (SPEC.md 71.14.1): the Browser's four page claims - "
-        "source, document, line table, link arena - MOVE, each named by one "
-        "word. A file load (no NIC needed: the worker idles at BN_IDLE and "
+           "br_docseg", "--word", "br_urlseg", "--derived",
+           "br_lseg:br_docseg", "--derived", "br_lnkseg:br_urlseg"), 30.0,
+        "NO-PINNING A3 (SPEC.md 71.14.1): the Browser's page claims - "
+        "source, document, URL store - MOVE, each named by one word; in real "
+        "mode the line table lives in the document's claim (71.34.13) and "
+        "the link arena in the URL store's (71.34.8), so br_lseg and "
+        "br_lnkseg are DERIVED words that must keep their offset into the "
+        "moved claim (br_lsfix, br_lnkfix). A file load (no NIC needed: the "
+        "worker idles at BN_IDLE and "
         "parks at OSAPI_TASK_ALIVE). On a VGA XT because on CGA the Browser "
         "is allowed over the dock and Note Pad's tile cannot be reached. "
-        "Measured: 3760/3f60/4f20/5120 -> 2420/2c20/3be0/3de0; red with "
-        "br_reloc a bare ret (all four stale). 25s measured",
-        needs=("marty",), serial=True, wants=("build/apps360.img",)),
+        "Measured: src/doc/url 3480/3700/3600 -> 2220/2420/2320, lseg "
+        "3780 -> 24a0 (doc+80), lnkseg 36ad -> 23cd (url+ad = BR_URLSTORE/16); "
+        "red with br_reloc a bare ret (stale words), and red ONLY on the "
+        "derived check with br_reloc's br_lnkfix/br_lsfix calls nop'd "
+        "(3780, 36ad left behind). 20s measured. Off "
+        "network360.img, where the Browser and its page live at 360KB "
+        "(SPEC.md 71.30); FTPD is the package under it (it starts with no "
+        "card, and that disk has no Note Pad)",
+        needs=("marty",), serial=True, wants=("build/network360.img",)),
     Row("pkgmove-ftpd", "soak",
         py("tests/pkgmove.py", "--app", "ftpd", "--first",
            "B:/APPS/NOTEPAD.O88", "--open", "B:/APPS/FTPD.O88", "--word",
@@ -4344,6 +4378,20 @@ SOAK = [
         "cycles are printed (--pkg OLD.o88 is the A/B: 140.70M against "
         "141.84M for `go`). Red with zx_jrel's page step taken out: `go` "
         "never comes back to its prompt. 57s measured",
+        needs=("marty",), serial=True,
+        wants=("build/frotz.o88", "build/zt/ZBIG.Z5")),
+    Row("zecholock", "soak", py("tests/zecholock.py", "-q"), 8.0,
+        "SPEC.md 61.18: Frotz's line editor draws its echo, rub-out and the "
+        "Enter's newline UNDER THE GFX LOCK. @read's wait runs with the lock "
+        "parked, and the three were called bare, so the worker drew lock-free "
+        "beside the UI task - on an extended desktop (VGA primary + "
+        "Hercules) a drag at the Enter switched the display context under "
+        "the half-drawn row and took the machine down. Exec breakpoints on "
+        "zw_typec/zw_rubc/zw_newline in the live package; a key, Backspace, "
+        "a key and Enter at ZBIG.Z5's prompt; every stop must read "
+        "[gfx_lock_flag] = 1 owned by the running task, each routine must be "
+        "stopped in, and the prompt must come back. Red with the three bare "
+        "calls restored: every stop reads the lock free. 5-8s measured",
         needs=("marty",), serial=True,
         wants=("build/frotz.o88", "build/zt/ZBIG.Z5")),
     Row("megafrotz", "soak", py("tests/megafrotz.py"), 45.0,
@@ -8239,13 +8287,18 @@ SOAK = [
         "NO-PINNING P1b (SPEC.md 82.16.11): SHEET's chart module MOVES out from "
         "under its own call chain and the return lands in the new home. F5 is "
         "ch_ovcall -> SHM_IDOPEN -> SHK wm_show -> ch_xthunk -> OSAPI_WM_SHOW "
-        "-> wm_su_take's mem_claim, which the row inflates to one KB past the "
+        "-> wm_su_precover -> wm_su_take's mem_claim for the DISK window the "
+        "dialog lands on (SHEET withdraws its own promise before a dialog "
+        "shows, 81.120, so it is shrunk clear of the Disk window and that "
+        "window's purgeable cache is shed as mem_shed_one would), which the "
+        "row inflates to one KB past the "
         "largest run; a claim record OWNED BY NOTE PAD, placed between SHEET's "
         "data (whose staging buffer is a pinned wall) and its modules, is the "
         "hole. The module's frame is read off the stack and its IP watched at "
         "BOTH homes, and the old home is poisoned with HLT. Red with CHX put "
         "back to `call routine / retf`: the return lands at the OLD home "
-        "5c00:2559 and Esc never closes the dialog; 35s measured",
+        "5c00:2559 and Esc never closes the dialog (re-verified on the Disk "
+        "window arrangement: OLD home 5920:2543, 2, 5 and 6 red); 35s measured",
         needs=("marty",), serial=True,
         wants=("build/sheetovl360.img", "build/sheet.chart.bin",
                "build/sheet.macro.bin")),
@@ -8656,7 +8709,10 @@ SOAK = [
         "reboot from C:, and a scratch B: of ten shipped packages padded by "
         "16 bytes (another build of the same programs: same names, new "
         "sizes, so new keys), XTMP3 and a BACKUP.IMG. Every live entry of "
-        "every folder on both is asked whether it references ICO_R_NONE. "
+        "every folder on both that HAS a picture (a package, a *.IMG, a "
+        "document whose extension is claimed) is asked whether it references "
+        "ICO_R_NONE; a file nothing claims draws that icon by design (24.1, "
+        "54.4.3 - BROWSER.HTM on the 720KB pair, whose Browser is off it). "
         "The tree before the grow stops at 60 rows with MINES, SOLITAIR, "
         "TELNET and BACKUP.IMG generic; with it the store takes a sixth KB "
         "and nothing is, and the row also fails if the scenario stops "
@@ -9189,7 +9245,7 @@ SOAK = [
         needs=("marty", "nasm", "pil"), serial=True,
         wants=("build/os8088-360.img", "build/apps360.img", "build/notepad.bin")),
     Row("kbdlayouttext-cga", "soak",
-        py("tests/kbdlayouttext.py", "--machine", "os8088_5150_cga"), 37.0,
+        py("tests/kbdlayouttext.py", "--machine", "os8088_5150_cga_gla"), 37.0,
         "The complete CP850 text round trip and provider lifetime on CGA's "
         "1bpp renderer. Independent file bytes and exact accented glyph "
         "occupancy are checked, not inferred from VGA. 31.35s measured.",
@@ -9229,17 +9285,19 @@ SOAK = [
         wants=("build/mega.img", "build/kbdlayoutreal.img", "build/kbdreal.bin")),
     Row("diskmut", "soak", py("tests/diskmut.py"), 25.0,
         "SPEC.md 18.5.3: Rename/New Folder/empty removal/recursive removal "
-        "through actual public APIs on a B: subdirectory. Success, absent "
-        "and mismatched DISKOPS modules preserve registers, mount/CWD and "
-        "write gate; independent FAT fsck checks success, refusal must leave "
-        "both disk images byte-identical. 20.86s measured across twelve cases.",
+        "through actual public APIs on a B: subdirectory. Rename, New Folder "
+        "and empty removal are RESIDENT: they must succeed with DISKOPS.DRV "
+        "present, absent and mismatched; the recursive removal (the module's) "
+        "succeeds with it and refuses FERR_IO without, leaving both disk "
+        "images byte-identical. Registers, mount/CWD and write gate kept; "
+        "independent FAT fsck after each case. 20.86s measured across twelve cases.",
         needs=("marty",), serial=True,
         wants=("build/os8088-360.img", "build/diskmut.img", "build/diskmut.bin")),
     Row("keymap", "soak", py("tests/keymap.py"), 1.0,
         "OSAPI_KEY_MAP (0x0239) COPIES THE WHOLE KEY-STATE MAP (SPEC.md 9.7.3). "
         "Each built kernel's own bytes under Unicorn - the jump cell, kbd_track "
         "(the int 09h writer) and the kbd_down slot: the cell jumps to the body "
-        "and the table ends at 0x0244; with the map unarmed and poisoned one "
+        "and the table ends at the Wire's WIRE_TABLE_END; with the map unarmed and poisoned one "
         "call ARMS it and answers 16 zero bytes; scancodes fed through "
         "kbd_track (makes, breaks, E0-prefixed grey keys on the keypad bits) "
         "copy out as bit s&7 of byte s>>3 into an odd offset of a foreign DS, "
@@ -13057,7 +13115,12 @@ SOAK = [
         "GREEN as of 4a1dc3d5, on the run its whole shape was written for - "
         "launched on the VGA with Mode X live, dragged onto the Hercules and "
         "greyed, dragged back and live again, then launched from the other "
-        "display and corrected. What is below is what this row learned while "
+        "display and corrected. SINCE SPEC.md 48.27 (the owner's full-screen "
+        "rule, 53.1.2.1) Mode X is NOT greyed on the Hercules: its bracket "
+        "goes to the VGA beside it, so mc_caps is Mode X's bit wherever the "
+        "window stands and the row asserts that, with mc_mono (the window's "
+        "own depth) following the window and corrected after a launch from "
+        "the Hercules. What is below is what this row learned while "
         "it was red, and it stands either way. "
         "The rate was measured on the kernel's "
         "own [ticks] over GUEST seconds so contention is not in it. The row "
@@ -13073,8 +13136,12 @@ SOAK = [
         needs=("marty",), serial=True,
         wants=("build/apps360.img", "build/missile.o88")),
     Row("dispnp", "soak", py("tests/dispnp.py"), 30.0,
-        "Does a WIDE straddling Note Pad letter its whole row? (SPEC.md"
-        "27.2.1)",
+        "Does a WIDE straddling Note Pad letter its whole row? (SPEC.md "
+        "27.2.1) Since the owner's straddle cap (SPEC.md 39.16.3.6) no "
+        "straddler is wider than the smaller display, so the 90-column case "
+        "is gone by design: the row asserts the cap on a grow across the "
+        "Hercules/CGA seam and that the row is lettered to its band on both "
+        "cards",
         needs=("marty",), serial=True),
     Row("cfgtrip", "soak", py("tests/cfgtrip.py"), 20.0,
         "SPEC.md 51.5.3: does a setting still survive the panel and a reboot?"
@@ -13712,6 +13779,28 @@ SOAK = [
         "stage A)",
         needs=("marty",), serial=True,
         wants=("build/drvcall.img", "build/drvcall360.img")),
+    Row("joystick", "soak", py("tests/joystick.py"), 25.0,
+        "SPEC.md 137.2-137.4: JOYSTICK.DRV through a package's door, on "
+        "MartyPC's game port (Marty.joy(), SPEC.md 137.7). Leg 1, a machine "
+        "with a port: the boot sniff ticked it, INFO, centre 0 and the dead "
+        "zone, every deflection's sign and direction bit uncalibrated and "
+        "+-127 calibrated, raw counts against the 25.2us + 0.011us/ohm "
+        "model, a press counted once, stick B refused on a 2-button type, "
+        "a read timed by the fall and under one 2400-baud byte. Leg 2, a "
+        "5150 with NO port: refused before the attach, attaches and says no "
+        "stick after. tests/joygate/ is the package; --break pokes the "
+        "driver's left/up sign and the row must go red",
+        needs=("marty", "nasm"), serial=True,
+        wants=("build/joygate720.img", "build/os8088-720.img")),
+    Row("joycal", "soak", py("tests/unit/t_joycal.py"), 0.5,
+        "SPEC.md 137.3's calibration arithmetic: the driver's own joy_prep, "
+        "joy_calpos and joy_dir assembled and run under unicorn on 1,190 "
+        "calibrations x counts x dead zones against a Python statement of "
+        "the spec that shares no code with them, plus JOY_TMO against the "
+        "physics (covers a 100 kohm stick, under a 2400-baud byte). "
+        "Host-only; the `joystick` row is the same arithmetic on a clock. "
+        "--break takes the sign off the low half and the row must go red",
+        needs=("nasm",)),
     Row("drvscroll", "soak", py("tests/drvscroll.py"), 30.0,
         "SPEC.md 31.1.2: scrolling the Drivers list draws the LIST once, not"
         "thrice.",
@@ -20631,7 +20720,11 @@ SOAK = [
         "from before 14.44 (no OS88_HIGH), or PXSTEIN.O88 from before 14.48: "
         "its I_SPTR comes back a conventional segment. 60s is 41 measured",
         needs=("bochs",),
-        wants=("build/mega.img", "build/megarun.o88", "build/mbr.bin")),
+        # scribe.o88 is in `all` and on no shipped disk, so a snapshot that
+        # builds only the declared artefacts had none (kernel size pass 21's
+        # union: FileNotFoundError). The other four ride the shipped disks.
+        wants=("build/mega.img", "build/megarun.o88", "build/mbr.bin",
+               "build/scribe.o88")),
     Row("megamod", "soak", py("tests/megamod.py"), 265.0,
         "KERN-MEGA-MEMORY-PLAN MC7: a module and a wavetable bank over 64KB "
         "under kern_mega, where every claim is an LDT selector and the "
@@ -21087,16 +21180,19 @@ SOAK = [
         needs=("86box",),
         wants=("build/mega.img", "build/megarmbe.o88", "build/megarmbe.bin",
                "build/ems.bin")),
-    Row("vbtvgaflash", "soak", py("tests/vbtvgaflash.py"), 100.0,
+    Row("vbtvgaflash", "soak", py("tests/vbtvgaflash.py"), 110.0,
         "SPEC.md 126.3.2: VGA4's FLASHES - a pixel's planes are separate "
         "stores, and written mask by mask over the whole frame a changing "
         "pixel shows a colour of neither frame for the frame's whole decode "
         "(the owner's 'VGA tears constantly'). On 86Box's VGA XT, a title of "
-        "Conway's Life in 16-row bands: its colours' values in Gray order "
-        "over 60 flash pixels a sampled frame (98 to 142 measured), the CHOSEN "
-        "tearing (os88vbt.vga_order) two thirds or less, and the banded title the "
+        "Conway's Life in 16-row bands, sampled every 15.1 emulated ms through "
+        "one whole loop: its colours' values in Gray order over 60 flash "
+        "pixels a sample (97 to 112 measured), the CHOSEN "
+        "tearing (os88vbt.vga_order) two thirds or less (1.9x to 2.4x fewer), "
+        "and the banded title the "
         "same frames on the host as a whole-frame one. Gray order IS the "
-        "broken arm (vga_order answering its CODES0). 100s is 68 measured",
+        "broken arm (vga_order answering its CODES0). 110s is 100 measured "
+        "beside a soak",
         needs=("86box", "ffmpeg", "numpy"),
         wants=("build/vbattle.o88",)),
     Row("vbtmega", "soak", py("tests/vbtmega.py"), 240.0,
@@ -24260,6 +24356,183 @@ SOAK = [
         needs=("marty", "nasm", "cc"), serial=True, timeout=3600, cpus=3,
         wants=("build/os8088-360.img", "build/os8088-720.img",
                "build/pagedesk720.img", "build/pagedesk.bin")),
+    Row("zipimg", "soak", py("tests/unit/t_zipimg.py"), 5.0,
+        "SPEC.md 138.8: tools/os88zip.py, the Zip disk image builder and "
+        "reader the QA reads guest writes back through. Every kind (IBM "
+        "format with its ONE partition in ENTRY 4 at sector 32, superfloppy, "
+        "Zip 250, 250 superfloppy) has the right sector count, signature, "
+        "BPB (hidden sectors = the partition start) and a FAT16 cluster "
+        "count, and is SPARSE; files of every awkward size (0, 1, 511, 512, "
+        "513, a cluster +-1, 200,000, 1,000,003) and nested folders read back "
+        "byte for byte through the tool AND through a second reader written "
+        "in the test from the FAT spec; a 150-file folder grows its chain; "
+        "overwriting frees clusters; open_image takes the first FAT entry in "
+        "order and refuses type 07h; the fsck FINDS each injected defect (a "
+        "second FAT that differs, a cross-link, a lost cluster, a size past "
+        "its chain); the QA set is the same bytes every build. Soak, not "
+        "fast: tests/tierlock.txt closes fast to rows the owner approved "
+        "(DECISIONS D2). Measured 3.3s CPU",
+        needs=()),
+    Row("zipmodel", "soak", py("tests/zipmodel.py"), 60.0,
+        "SPEC.md 138.8 / 138.10: MartyPC's Zip drive (patch 18) with NO "
+        "guest - five paused machines (VPI0 and VPI2 on an output-only card, "
+        "a Zip 250, and VPI0 and VPI2 on a bidirectional card), a Python host "
+        "speaking Linux's ppa.c and imm.c register sequences through the "
+        "debug server's inb/outb: the config keys, the host image read and "
+        "WRITTEN in place, INQUIRY/READ CAPACITY/READ(10)/WRITE(10)/MODE "
+        "SENSE, UNIT ATTENTION after power-on and an insert, NOT READY when "
+        "empty, DATA PROTECT under zip_wp, the eject/insert verbs, which port "
+        "mode ran (nibble_bytes vs ps2_bytes), the guest clock the stats "
+        "keep, and the card's own bidirectional behaviour. THE INSTRUMENT'S "
+        "GATE: when it is red every other zip row is meaningless. Break the "
+        "nibble order in ppa_status() and every VPI0 nibble read goes red",
+        needs=("marty",), serial=True,
+        wants=("build/zip/zip100.img", "build/zip/zip100b.img", "build/zip/zip250.img",
+               "build/zip/zip100super.img")),
+    Row("zipdrive-vpi0", "soak", py("tests/zipdrive.py", "--arm", "vpi0"), 400.0,
+        "SPEC.md 138 / ZIP-PLAN claims 1-5 (and claim 9's path): ZIP.DRV end to end on "
+        "MartyPC - VPI0 nibble on an XT's output-only card, 200 KB off the Zip and 120 KB onto it. Ticked on the Drivers page (one new zone, the page "
+        "says the mode and the size), the root and a folder listed as "
+        "os88zip says the host wrote them, a file opened, files copied off "
+        "the Zip onto B: and onto the Zip from B: and compared on the host, "
+        "Eject from the page (START STOP UNIT, the zone stays, nothing left "
+        "open, the next disk mounts with ITS files), a disk pulled and put "
+        "back, a write-protected disk that still lists and refuses a write "
+        "with a toast naming protection, zip_stats violations 0 and the port "
+        "mode that ran. NOT YET PINNED: the Eject button's geometry "
+        "(tests/zipq.py PAGE_EJECT). UNMEASURED: written before ZIP.DRV existed, so the QA run (docs/plans/ZIP-PLAN.md Z6) is its first and the final pass measures `secs`",
+        needs=("marty",), serial=True,
+        wants=("build/zip/zip100.img", "build/zip/zip100b.img", "build/zip/zip250.img",
+               "build/zip/zip100super.img")),
+    Row("zipdrive-vpi2", "soak", py("tests/zipdrive.py", "--arm", "vpi2"), 240.0,
+        "SPEC.md 138 / ZIP-PLAN claims 1-5 (and claim 7): ZIP.DRV end to end on "
+        "MartyPC - VPI2 (Zip Plus) nibble. Ticked on the Drivers page (one new zone, the page "
+        "says the mode and the size), the root and a folder listed as "
+        "os88zip says the host wrote them, a file opened, files copied off "
+        "the Zip onto B: and onto the Zip from B: and compared on the host, "
+        "Eject from the page (START STOP UNIT, the zone stays, nothing left "
+        "open, the next disk mounts with ITS files), a disk pulled and put "
+        "back, a write-protected disk that still lists and refuses a write "
+        "with a toast naming protection, zip_stats violations 0 and the port "
+        "mode that ran. NOT YET PINNED: the Eject button's geometry "
+        "(tests/zipq.py PAGE_EJECT). UNMEASURED: written before ZIP.DRV existed, so the QA run (docs/plans/ZIP-PLAN.md Z6) is its first and the final pass measures `secs`",
+        needs=("marty",), serial=True,
+        wants=("build/zip/zip100.img", "build/zip/zip100b.img", "build/zip/zip250.img",
+               "build/zip/zip100super.img")),
+    Row("zipdrive-z250", "soak", py("tests/zipdrive.py", "--arm", "z250"), 240.0,
+        "SPEC.md 138 / ZIP-PLAN claims 1-5 (and claim 8): ZIP.DRV end to end on "
+        "MartyPC - a Zip 250 (489,532 sectors) on VPI2. Ticked on the Drivers page (one new zone, the page "
+        "says the mode and the size), the root and a folder listed as "
+        "os88zip says the host wrote them, a file opened, files copied off "
+        "the Zip onto B: and onto the Zip from B: and compared on the host, "
+        "Eject from the page (START STOP UNIT, the zone stays, nothing left "
+        "open, the next disk mounts with ITS files), a disk pulled and put "
+        "back, a write-protected disk that still lists and refuses a write "
+        "with a toast naming protection, zip_stats violations 0 and the port "
+        "mode that ran. NOT YET PINNED: the Eject button's geometry "
+        "(tests/zipq.py PAGE_EJECT). UNMEASURED: written before ZIP.DRV existed, so the QA run (docs/plans/ZIP-PLAN.md Z6) is its first and the final pass measures `secs`",
+        needs=("marty",), serial=True,
+        wants=("build/zip/zip100.img", "build/zip/zip100b.img", "build/zip/zip250.img",
+               "build/zip/zip100super.img")),
+    Row("zipdrive-ps2-0", "soak", py("tests/zipdrive.py", "--arm", "ps2-0"), 240.0,
+        "SPEC.md 138 / ZIP-PLAN claims 1-5 (and claim 7): ZIP.DRV end to end on "
+        "MartyPC - VPI0 on a BIDIRECTIONAL card, PS/2 byte reads. Ticked on the Drivers page (one new zone, the page "
+        "says the mode and the size), the root and a folder listed as "
+        "os88zip says the host wrote them, a file opened, files copied off "
+        "the Zip onto B: and onto the Zip from B: and compared on the host, "
+        "Eject from the page (START STOP UNIT, the zone stays, nothing left "
+        "open, the next disk mounts with ITS files), a disk pulled and put "
+        "back, a write-protected disk that still lists and refuses a write "
+        "with a toast naming protection, zip_stats violations 0 and the port "
+        "mode that ran. NOT YET PINNED: the Eject button's geometry "
+        "(tests/zipq.py PAGE_EJECT). UNMEASURED: written before ZIP.DRV existed, so the QA run (docs/plans/ZIP-PLAN.md Z6) is its first and the final pass measures `secs`",
+        needs=("marty",), serial=True,
+        wants=("build/zip/zip100.img", "build/zip/zip100b.img", "build/zip/zip250.img",
+               "build/zip/zip100super.img")),
+    Row("zipdrive-ps2-2", "soak", py("tests/zipdrive.py", "--arm", "ps2-2"), 400.0,
+        "SPEC.md 138 / ZIP-PLAN claims 1-5 (and claim 7): ZIP.DRV end to end on "
+        "MartyPC - VPI2 on a bidirectional card, PS/2 byte reads, 200 KB off the Zip. Ticked on the Drivers page (one new zone, the page "
+        "says the mode and the size), the root and a folder listed as "
+        "os88zip says the host wrote them, a file opened, files copied off "
+        "the Zip onto B: and onto the Zip from B: and compared on the host, "
+        "Eject from the page (START STOP UNIT, the zone stays, nothing left "
+        "open, the next disk mounts with ITS files), a disk pulled and put "
+        "back, a write-protected disk that still lists and refuses a write "
+        "with a toast naming protection, zip_stats violations 0 and the port "
+        "mode that ran. NOT YET PINNED: the Eject button's geometry "
+        "(tests/zipq.py PAGE_EJECT). UNMEASURED: written before ZIP.DRV existed, so the QA run (docs/plans/ZIP-PLAN.md Z6) is its first and the final pass measures `secs`",
+        needs=("marty",), serial=True,
+        wants=("build/zip/zip100.img", "build/zip/zip100b.img", "build/zip/zip250.img",
+               "build/zip/zip100super.img")),
+    Row("zipdrive-super", "soak", py("tests/zipdrive.py", "--arm", "super"), 240.0,
+        "SPEC.md 138 / ZIP-PLAN claims 1-5 (and claim 8): ZIP.DRV end to end on "
+        "MartyPC - a SUPERFLOPPY (BPB at sector 0, no partition table). Ticked on the Drivers page (one new zone, the page "
+        "says the mode and the size), the root and a folder listed as "
+        "os88zip says the host wrote them, a file opened, files copied off "
+        "the Zip onto B: and onto the Zip from B: and compared on the host, "
+        "Eject from the page (START STOP UNIT, the zone stays, nothing left "
+        "open, the next disk mounts with ITS files), a disk pulled and put "
+        "back, a write-protected disk that still lists and refuses a write "
+        "with a toast naming protection, zip_stats violations 0 and the port "
+        "mode that ran. NOT YET PINNED: the Eject button's geometry "
+        "(tests/zipq.py PAGE_EJECT). UNMEASURED: written before ZIP.DRV existed, so the QA run (docs/plans/ZIP-PLAN.md Z6) is its first and the final pass measures `secs`",
+        needs=("marty",), serial=True,
+        wants=("build/zip/zip100.img", "build/zip/zip100b.img", "build/zip/zip250.img",
+               "build/zip/zip100super.img")),
+    Row("zipnone-cga", "soak", py("tests/zipnone.py", "--arm", "cga"), 90.0,
+        "ZIP-PLAN claim 6 on the cable machine, CGA: the row ticked with NO drive on the port "
+        "refuses (segment 0, DRVE_HW, `No drive`), no zone appears, nothing "
+        "hangs (the guest clock runs, the Control Panel answers) and the LPT "
+        "control register is left at x0Ch - idle, so a printer still prints. "
+        "The VGA and EGA legs are QEMU's, by hand in Z6. UNMEASURED: written before ZIP.DRV existed, so the QA run (docs/plans/ZIP-PLAN.md Z6) is its first and the final pass measures `secs`",
+        needs=("marty",), serial=True),
+    Row("zipnone-herc", "soak", py("tests/zipnone.py", "--arm", "herc"), 90.0,
+        "ZIP-PLAN claim 6 on Hercules with a Covox on the data lines: the row ticked with NO drive on the port "
+        "refuses (segment 0, DRVE_HW, `No drive`), no zone appears, nothing "
+        "hangs (the guest clock runs, the Control Panel answers) and the LPT "
+        "control register is left at x0Ch - idle, so a printer still prints. "
+        "The VGA and EGA legs are QEMU's, by hand in Z6. UNMEASURED: written before ZIP.DRV existed, so the QA run (docs/plans/ZIP-PLAN.md Z6) is its first and the final pass measures `secs`",
+        needs=("marty",), serial=True),
+    Row("zipspeed-vpi0", "soak", py("tests/zipspeed.py", "--arm", "vpi0"), 300.0,
+        "SPEC.md 138.9 / ZIP-PLAN claim 9: what a sector costs on the "
+        "emulated 4.77 MHz XT (VPI0 nibble) - a 200,000-byte file copied off the Zip "
+        "and a 120,001-byte one onto it through the real copy path, the "
+        "drive's own guest clock summed per READ and WRITE command "
+        "(connect to message byte). It gates only 'not a hang' (> 1 KB/s) and "
+        "writes build/zipspeed-vpi0.txt for the final pass to copy into 138.9. UNMEASURED: written before ZIP.DRV existed, so the QA run (docs/plans/ZIP-PLAN.md Z6) is its first and the final pass measures `secs`",
+        needs=("marty",), serial=True,
+        wants=("build/zip/zip100.img", "build/zip/zip100b.img", "build/zip/zip250.img",
+               "build/zip/zip100super.img")),
+    Row("zipspeed-vpi2", "soak", py("tests/zipspeed.py", "--arm", "vpi2"), 300.0,
+        "SPEC.md 138.9 / ZIP-PLAN claim 9: what a sector costs on the "
+        "emulated 4.77 MHz XT (VPI2 nibble) - a 200,000-byte file copied off the Zip "
+        "and a 120,001-byte one onto it through the real copy path, the "
+        "drive's own guest clock summed per READ and WRITE command "
+        "(connect to message byte). It gates only 'not a hang' (> 1 KB/s) and "
+        "writes build/zipspeed-vpi2.txt for the final pass to copy into 138.9. UNMEASURED: written before ZIP.DRV existed, so the QA run (docs/plans/ZIP-PLAN.md Z6) is its first and the final pass measures `secs`",
+        needs=("marty",), serial=True,
+        wants=("build/zip/zip100.img", "build/zip/zip100b.img", "build/zip/zip250.img",
+               "build/zip/zip100super.img")),
+    Row("zipspeed-ps2-0", "soak", py("tests/zipspeed.py", "--arm", "ps2-0"), 300.0,
+        "SPEC.md 138.9 / ZIP-PLAN claim 9: what a sector costs on the "
+        "emulated 4.77 MHz XT (PS/2 byte) - a 200,000-byte file copied off the Zip "
+        "and a 120,001-byte one onto it through the real copy path, the "
+        "drive's own guest clock summed per READ and WRITE command "
+        "(connect to message byte). It gates only 'not a hang' (> 1 KB/s) and "
+        "writes build/zipspeed-ps2-0.txt for the final pass to copy into 138.9. UNMEASURED: written before ZIP.DRV existed, so the QA run (docs/plans/ZIP-PLAN.md Z6) is its first and the final pass measures `secs`",
+        needs=("marty",), serial=True,
+        wants=("build/zip/zip100.img", "build/zip/zip100b.img", "build/zip/zip250.img",
+               "build/zip/zip100super.img")),
+    Row("zipspeed-ps2-2", "soak", py("tests/zipspeed.py", "--arm", "ps2-2"), 300.0,
+        "SPEC.md 138.9 / ZIP-PLAN claim 9: what a sector costs on the "
+        "emulated 4.77 MHz XT (PS/2 byte) - a 200,000-byte file copied off the Zip "
+        "and a 120,001-byte one onto it through the real copy path, the "
+        "drive's own guest clock summed per READ and WRITE command "
+        "(connect to message byte). It gates only 'not a hang' (> 1 KB/s) and "
+        "writes build/zipspeed-ps2-2.txt for the final pass to copy into 138.9. UNMEASURED: written before ZIP.DRV existed, so the QA run (docs/plans/ZIP-PLAN.md Z6) is its first and the final pass measures `secs`",
+        needs=("marty",), serial=True,
+        wants=("build/zip/zip100.img", "build/zip/zip100b.img", "build/zip/zip250.img",
+               "build/zip/zip100super.img")),
 ]
 
 

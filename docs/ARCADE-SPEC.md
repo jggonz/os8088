@@ -1233,7 +1233,28 @@ game in the list gets one STATE:
 |---|---|---|
 | READY | its `.ROM` was found and this display runs it | `READY` |
 | ROM NEEDED | no `.ROM` found | `ROM NEEDED` |
-| NEEDS VGA | Pac-Man and Q\*bert, on a display without `FSXM_VGA12` (`OSAPI_FSX_CAPS`, a fact) | `NEEDS VGA` |
+| NEEDS VGA | Pac-Man and Q\*bert, on a machine with no display that has `FSXM_VGA12` (`OSAPI_FSX_CAPS`, a fact) | `NEEDS VGA` |
+
+NEEDS VGA is a fact about the MACHINE, not about the display the window
+happens to be on (SPEC.md 53.1.2.1, the owner's rule: full screen goes to a
+screen the content supports, if there is one). `af_vgamark` asks `fsxw_pick`
+(`apps/os88fsxw.inc`) for VGA12: the window's display first, then every
+other. It runs at every whole paint and at every Play. The tag is still a bit
+beside the look's answer (`AFS_NOVGA` ORed onto READY or ROM NEEDED). Only
+the launch moves the selection onto a READY game; a later ask leaves it where
+the user put it.
+
+#### 11.1.1 Play goes to the display that can (2026-11-27)
+
+`ar_play` picks the bracket's display before it opens. It asks `fsxw_pick`
+for the board's modes: VGA12 for Pac-Man and Q\*bert, and VGA12, Hercules or
+CGA 640 for the Invaders boards (`inv_setup`). The answer is the window's own
+display when that one can, else the first display that can. The bracket
+takes it as CH. The board's setup reads the banked `[ar_fscaps]` rather than
+asking `OSAPI_FSX_CAPS` again, because inside the bracket the machine has
+collapsed onto that display (SPEC.md 39.18.3). So Q\*bert opened from a
+window on the Hercules plays on the VGA beside it. Before, the audit had it
+saying NEEDS VGA, or READY and then a silent refusal.
 
 A game is LOADED (read, checked, built: 1.4, 2.4 of the plan) when it is
 played, and stays loaded until another one is. **Play** on a game that is
@@ -1265,7 +1286,9 @@ after it (`af_vgacheck`).
 ### 11.3 Drawing
 
 Two themes, as role tables (`af_tcol`, `af_tmono`): colour where
-`OSAPI_VIDEO` answers DH > 1, black and white otherwise - a dark cabinet,
+`OSAPI_WM_DISPLAY` - the WINDOW's display, asked at every whole paint
+(`af_disp`), so the cabinet follows a drag onto the other card (SPEC.md
+39.16.4) - answers DH > 1, black and white otherwise - a dark cabinet,
 white on black, the selected row the one inverted field (SPEC.md 39.4: no
 grey, no dither in a 1bpp face). MEASURED (rows `arcface`, `arcfaceherc`,
 `arcfacecga`): a move of the selection is 4 to 6 displayed frames with no
@@ -1625,3 +1648,28 @@ the claim as it was. `tests/arcmove.py` (soak) moves them on MartyPC's XT
 and plays on: 11 moves over Q\*bert and Pac-Man, each board at its rate
 after, red with `qb_gmv` a bare `ret`.
 
+
+## 15. The digital stick (SPEC.md 137.8, `ar_joyd`)
+
+A joystick ADDS the cabinet's stick to the keys and never replaces them.
+`ar_joyinit` asks `joy_find` once at ARCADE's entry (SPEC.md 137.4: no driver
+is CF = 1, and every path below then reads 0, exactly the keys-only
+behaviour); `ar_joyd` takes ONE `joy_read` of stick A per frame, at the head
+of `pm_keys` and `qb_keys`, the routines that read the arrows. A read costs
+1.5-2.9 ms on the XT with interrupts off (SPEC.md 137.12, the `joystick`
+row), against a frame that is 16.5 ms at the cabinet's rate - 9-18% of it, the
+measured cost of one read a frame. A driver ticked but no stick plugged
+reads CF = 1 and costs the call only.
+
+| board | the stick's `JOYD_*` becomes |
+|---|---|
+| Pac-Man (`pm_joymap`) | IN0 bits 0-3 (up, left, right, down; active low) - the very bits the arrows clear. A diagonal clears both its bits, as two held arrows do; the board's own 4-way logic chooses |
+| Q\*bert (`qb_joymap`) | IN4's four bits (active high), the stick turned 45 degrees as the arrows already are (MAME's Right is down-right, Left up-left, Up up-right, Down down-left). A single direction is its arrow's bit; a diagonal is ONE bit, the keypad corner it points at (right+down = 0x01, left+up = 0x02, right+up = 0x04, left+down = 0x08); opposite directions cancel |
+
+**Buttons: none.** Neither cabinet has an action button, so none is invented.
+Coin and start stay on the keys (5, 1, 2): no button is obviously the coin,
+and a stray press on a stick must not spend a credit. Space Invaders and the
+other 8080 boards are untouched (their fire/move keys are the board's, not
+this story's). kern_mega: the same source builds into the `PKG_MEGA` arm (the
+calls are `OSAPI_DRV_CALL`, which the arm already uses for the sound).
+Measured: `arcade.bin` 40,824 -> 41,013 bytes (+189).

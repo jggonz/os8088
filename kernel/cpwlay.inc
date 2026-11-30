@@ -48,9 +48,12 @@ CWV_KEY   equ 4                 ; W_ONKEY     AX = the key word
 CWV_WIN   equ 5                 ; (the first event that names no window)
 CWV_TICK  equ 5                 ; CPE_TICK: the clock text, or a second
 CWV_LIST  equ 6                 ; the page list's membership changed (cp_list)
-CWV_CLOSE equ 7                 ; the panel is closing: free the asset claim
-CWV_OPEN  equ 8                 ; the panel is opening: read CPWIDE.DAT, size
-CWV_N     equ 9                 ; the window. out CF = 1 refused (compact)
+CWV_CLOSE equ 7                 ; the panel is closing: a Test reverts, and
+                                ; the compact template goes back
+CWV_OPEN  equ 8                 ; the panel is opening: size the window, zero
+CWV_N     equ 9                 ; the working area. out CF = 1 refused
+                                ; (compact) - which CPWIDE.DRV, carrying its
+                                ; assets in its image, never answers
 
 ; --- CPE_GATE's opcodes (SPEC.md 135.4): AH = one of these -------------------
 ; The first CPG_NFAR are the compact face's own FAR bodies, entered past their
@@ -80,7 +83,9 @@ CPG_THMCUST equ 18              ; Customize... (THMPAL.DRV, SPEC.md 76.14.14)
 CPG_SAVER   equ 19              ; the screen saver's settings (SPEC.md 79.7)
 CPG_WDSET   equ 20              ; SYSTEM.CFG owed at the close (SPEC.md 31.8)
 CPG_REPOST  equ 21              ; ...and every window repainted (cp_repost)
-                                ; 22-24 were reserved for S7 (SPEC.md 135.8),
+CPG_LINE    equ 22              ; -> AX:SI = the selected driver page's own
+                                ; header line, CF = 1 none (SPEC.md 31.9.4)
+                                ; 23-24 were reserved for S7 (SPEC.md 135.8),
                                 ; which needed none: refused (cpg_none)
 CPG_VIDARR  equ 25              ; AL = 0 Single / 1 Right / 2 Below: the
                                 ; desktop arrangement, now (SPEC.md 135.9.5)

@@ -102,6 +102,15 @@ description = [
   "PC1. Needs that machine.",
 ]
 
+["JOYSTICK.DRV"]
+category = "INPUT"
+icon = "JOY"
+name = "Joystick"
+description = [
+  "Game port joysticks and paddles, set up once",
+  "here and shared by every game.",
+]
+
 ["EMS.DRV"]
 category = "MEM"
 icon = "C_MEM"
@@ -145,4 +154,13 @@ name = "PCI Ethernet (RTL8139)"
 description = [
   "Realtek RTL8139 PCI network cards with a",
   "TCP/IP stack. Needs a PCI bus and a 386.",
+]
+
+["ZIP.DRV"]
+category = "STOR"
+icon = "C_STOR"
+name = "Iomega Zip Drive"
+description = [
+  "Read and write Zip disks as a drive.",
+  "Needs a parallel Zip 100, Zip Plus or 250.",
 ]
