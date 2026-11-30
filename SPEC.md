@@ -104395,6 +104395,16 @@ Now each question asks the display it is about:
   Mode X, else the first display that does. `mc_cmd_modex` hands
   `OSAPI_FSX_RUN` that display as CH (`[mc_fsdisp]`). The item is offered on
   a Hercules with a VGA beside it, and greyed only on a machine with no VGA.
+- **A Mode X bracket plays a VGA's depth**, because Mode X is a VGA
+  whatever display the window is on. After `OSAPI_FSX_MODE`,
+  `mc_fsx_main` banks the window's three depth bytes, sets them with
+  `mc_depth` for `VID_VGA` (the CPU tier still decides the coarse ramp), and
+  reloads the wave's pens with `mc_pens`, so a Hercules or CGA window does
+  not play the 1bpp ramp, explosion life and white trails on the VGA. On
+  the way out it puts the banked bytes back and reloads the pens before the
+  worker thaws. It banks rather than re-running `mc_adapter`, because
+  `OSAPI_WM_DISPLAY` is not a slot a bracket may call (§53.7). The
+  same-mode bracket stays on the window's own display and changes nothing.
 
 `mc_dispck` already ran every frame for exactly this reason: no callback
 says the window moved. It now compares both answers and re-runs

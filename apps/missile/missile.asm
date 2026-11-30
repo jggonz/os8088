@@ -470,7 +470,23 @@ mc_adapter:
 .kind:
     mov [mc_wkind], dl
     pop si
+    call mc_depth
+    jmp mc_pop_4
 
+; -----------------------------------------------------------------------------
+; mc_depth - mc_mono, mc_ecoarse and mc_expfr for one display kind
+;
+; in:  DL = the kind (VID_*)
+; out: mc_mono, mc_ecoarse, mc_expfr (all registers preserved)
+;
+; mc_adapter's depth arm, apart so mc_fsx_main can ask it of VID_VGA: Mode X
+; is a VGA whatever display the window is on (SPEC.md 48.27).
+; -----------------------------------------------------------------------------
+mc_depth:
+    push ax
+    push bx
+    push cx
+    push dx
     xor bx, bx                      ; BL = mc_mono, CH = mc_ecoarse and
     mov cx, MC_EXPFR                ; CL = mc_expfr: bss is zeroed, and a life
                                     ; of zero kills every burst on the frame
@@ -1016,7 +1032,17 @@ mc_fsx_main:
     call OSAPI_FSX_MODE             ; mode: a game loop that wants zero
     jc .home                        ; jitter". [mc_fsx] stays 0 for it, which
     mov byte [mc_fsx], 1            ; is what leaves mc_track, mc_fillc and
-.same:                              ; mc_line on their ordinary paths
+                                    ; mc_line on their ordinary paths
+    mov al, [mc_mono]               ; MODE X IS A VGA, on whatever display the
+    mov [mc_bkdep], al              ; window was (SPEC.md 48.27): bank the
+    mov al, [mc_ecoarse]            ; window's depth, which .done puts back -
+    mov [mc_bkdep+1], al            ; OSAPI_WM_DISPLAY is not a slot a bracket
+    mov al, [mc_expfr]              ; may call (53.7), so mc_adapter cannot
+    mov [mc_bkdep+2], al            ; re-ask it there - and take a VGA's,
+    mov dl, VID_VGA                 ; where the CPU tier still decides coarse
+    call mc_depth
+    call mc_pens                    ; ...and the wave's own trail pens with it
+.same:
     mov si, [mc_win]
     call mc_track                   ; 0,0,320,240 and the layout from it
     mov byte [mc_full], 1           ; everything draws from scratch
@@ -1067,6 +1093,16 @@ mc_fsx_main:
     call OSAPI_FSX_WAIT             ; the frame clock's hlt (SPEC.md 53.5)
     jmp .loop
 .done:
+    cmp byte [mc_fsx], 0            ; the same-mode bracket banked nothing
+    je .nodep
+    mov al, [mc_bkdep]              ; the window's depth back before the
+    mov [mc_mono], al               ; worker thaws, and the pens it wants
+    mov al, [mc_bkdep+1]
+    mov [mc_ecoarse], al
+    mov al, [mc_bkdep+2]
+    mov [mc_expfr], al
+    call mc_pens
+.nodep:
     mov byte [mc_fsx], 0
     mov byte [mc_inbr], 0           ; the kernel's pointer comes back with the
                                     ; desktop, so ours stops being drawn
@@ -3074,6 +3110,41 @@ mc_nextwave:
     ret
 
 ; -----------------------------------------------------------------------------
+; mc_pens - the wave's four pens out of mc_pal (SETCOL)
+; in:  [mc_wave], [mc_mono]; preserves all registers
+;
+; Apart from mc_startwave because mc_fsx_main changes mc_mono mid-wave: a
+; Mode X bracket from a 1bpp window plays a VGA (SPEC.md 48.27).
+; -----------------------------------------------------------------------------
+mc_pens:
+    push ax
+    push bx
+    mov bl, [mc_wave]               ; the palette: one per two waves, cycled
+    mov bh, 0                       ; (SETCOL)
+    dec bx
+    shr bx, 1
+.pmod:
+    cmp bx, 10
+    jb .pok
+    sub bx, 10
+    jmp short .pmod
+.pok:
+    add bx, bx
+    add bx, bx
+    mov ax, [mc_pal + bx]           ; the four pens are adjacent in bss and
+    mov [mc_cgnd], ax               ; in mc_pal's row alike, so two words
+    mov ax, [mc_pal + bx + 2]
+    mov [mc_ccity], ax
+    cmp byte [mc_mono], 0           ; SPEC.md 48.21: a TRAIL is one pixel
+    je .palok                       ; wide, and a dither-class colour keeps
+    mov byte [mc_cicbm], CWHITE     ; every other pixel of it. mc_pal puts
+    mov byte [mc_cabm], CWHITE      ; exactly one of the two trails in that
+.palok:                             ; class in every palette, on purpose -
+    pop bx                          ; and on 1bpp that is not a second ink,
+    pop ax                          ; it is half a line
+    ret
+
+; -----------------------------------------------------------------------------
 ; mc_startwave - the wave itself (W3MAIN's NEWWV1 + SETICS)
 ; preserves all registers
 ; -----------------------------------------------------------------------------
@@ -3116,28 +3187,7 @@ mc_startwave:
     mul bx
     mov [mc_icbpts], ax
 
-    mov bx, si                      ; the palette: one per two waves, cycled
-    dec bx                          ; (SETCOL)
-    shr bx, 1
-.pmod:
-    cmp bx, 10
-    jb .pok
-    sub bx, 10
-    jmp short .pmod
-.pok:
-    add bx, bx
-    add bx, bx
-    mov ax, [mc_pal + bx]           ; the four pens are adjacent in bss and
-    mov [mc_cgnd], ax               ; in mc_pal's row alike, so two words
-    mov ax, [mc_pal + bx + 2]
-    mov [mc_ccity], ax
-    cmp byte [mc_mono], 0           ; SPEC.md 48.21: a TRAIL is one pixel
-    je .palok                       ; wide, and a dither-class colour keeps
-    mov byte [mc_cicbm], CWHITE     ; every other pixel of it. mc_pal puts
-    mov byte [mc_cabm], CWHITE      ; exactly one of the two trails in that
-.palok:                             ; class in every palette, on purpose -
-                                    ; and on 1bpp that is not a second ink,
-                                    ; it is half a line
+    call mc_pens                    ; the palette: one per two waves (SETCOL)
 
     ; ALL THREE BASES COME BACK, with ten missiles each. That is NEWWV1
     ; verbatim - it writes MAXMIS into every NMMISB and 0E0 into MBLEFT, "ALL
@@ -7789,6 +7839,9 @@ MC_ABMD     equ MC_MAXICBM
     MWORD mc_numptr
     MBUF  mc_numbuf, 12
     MBUF  mc_wbuf, 16
+    MBUF  mc_bkdep, 3               ; the window's mc_mono, mc_ecoarse and
+                                    ; mc_expfr while a Mode X bracket plays
+                                    ; a VGA's (mc_fsx_main)
 
 ; --- the embeddable graphics library (SPEC.md 5.12) ---------------------------
 ; SPEC.md 5.6.7's resumable walk, in our image: pure arithmetic over blocks we

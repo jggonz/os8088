@@ -1805,12 +1805,7 @@ FAST = [
         "one person and its words live in a TOML file nobody opens, so the "
         "wide Drivers page would show it as Unknown with no description and "
         "every other check stays green",
-        needs=(), inputs=("tools/cpwdat.py", "drivers/catalog.toml",
-                          "kernel/cpwfmt.inc", "kernel/driver.inc",
-                          "kernel/cpwide.inc",
-                          "kernel/cpwart/cp-icons-16.png",
-                          "kernel/cpwart/cp-icons-32.png",
-                          "tests/unit/t_cpwdat.py", "tests/unit/harness.py")),
+        needs=()),
     Row("installabi", "fast", py("tests/unit/t_install.py"), 0.2,
         "SPEC.md 117: INSTALL.O88 in the ROOT of every kern_big system disk "
         "and on no kern_small one; HD_ABI_VER the same in hddabi.inc and the "
