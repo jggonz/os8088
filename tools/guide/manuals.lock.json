@@ -299,17 +299,17 @@
    "kernel/cpw_vid.inc",
    "kernel/cpw_thm.inc"
   ],
-  "stamped": "58530cfd1",
-  "strings": "895d0c9c3edfb9e6",
-  "why": "driver size pass 2: the Drivers, Theme and Display pages draw the same pixels with fewer calls, and the Display page's redraws are narrower - below this page's detail; the memory figure follows the merged module (26,624 bytes in one claim)"
+  "stamped": "52a344c85",
+  "strings": "0c56c48b990e126e",
+  "why": "added the Wallpaper page (gallery, preview, file information, Apply, toasts); no Browse"
  },
  "CTRL_DRV": {
   "sources": [
    "kernel/ctrl.inc"
   ],
-  "stamped": "51ded3c12",
-  "strings": "9ad9501242322293",
-  "why": "Checked keyboard page, CP850 text and module disk/lifetime behavior against the implemented UI; VESA behavior is unchanged by the appended category"
+  "stamped": "52a344c85",
+  "strings": "b846855d2ee6d39a",
+  "why": "added the Wallpaper page (None and six pictures, sample, remembered, unavailable toast); no Browse"
  },
  "CWORD": {
   "sources": [],
@@ -1383,9 +1383,9 @@
    "kernel/vidext.inc",
    "kernel/ctrl.inc"
   ],
-  "stamped": "51ded3c12",
-  "strings": "f9650272015e5b0e",
-  "why": "Checked keyboard page, CP850 text and module disk/lifetime behavior against the implemented UI; VESA behavior is unchanged by the appended category"
+  "stamped": "52a344c85",
+  "strings": "494e00f30d96a231",
+  "why": "VESA.DRV internals only (a memory-info verb, a deeper-mode tie-break, the geometry limit now named by an equate still 1024x768) and the Control Panel's Wallpaper page; the page's words on modes and the Display page remain true"
  },
  "VIDEO_O88": {
   "sources": [
@@ -1402,6 +1402,12 @@
   "stamped": "6151b2e8",
   "strings": "4095e5c86a5e295a",
   "why": "the driver passes wheel notches to the kernel (SPEC.md 9.12.8), so the wheel scrolls the front window"
+ },
+ "WALL_DRV": {
+  "sources": [],
+  "stamped": "52a344c85",
+  "strings": null,
+  "why": "new system file page"
  },
  "WAVERACK_O88": {
   "sources": [

@@ -43,7 +43,7 @@ Control Panel.** Do that and it opens in the layout that fits.
 The list on the left has three groups. **SYSTEM** holds Scheduler, Date/Time,
 Keyboard and Floppy. **HARDWARE** holds Drivers, Display and Sound, and the
 page of each loaded driver that has one, such as Hard Drive or Ethernet.
-**APPEARANCE** holds Theme and Dock. Click a page to show it.
+**APPEARANCE** holds Theme, Wallpaper and Dock. Click a page to show it.
 
 The header above the page shows its icon, its name and one line about it. The
 status line at the bottom says how many K of memory are free, how many of the
@@ -121,6 +121,22 @@ Bright or Dark changes to Color, and Windows stays Windows in the preset's colou
 
 **Effects** turns **Window animations** **On** or **Off**. **Screen Saver**
 has **Settings...**, which opens the screen saver's settings window.
+
+## Wallpaper
+
+**Gallery** shows a card for **None** and one for each wallpaper file in the
+**SYSTEM\WALLPAPR** folder, with its name under a small picture. Click a card
+to select it: it gets a blue ring, and **Preview** shows a monitor with that
+picture on its desktop. The card of the wallpaper in use is marked.
+**File information** gives the file's name, its size in pixels, its colours,
+whether it has a black and white version, and its size in K. For None it says
+**The desktop keeps its theme's ground.**
+
+Nothing changes on the desktop until you press **Apply**, which is greyed
+while the selected card is the one in use. **None** returns the desktop to the
+ground of the theme. If the file cannot be used, the menu bar says **Not a
+wallpaper** or **Wallpaper unavailable** and the desktop stays as it was. The
+choice is kept when you close the panel. See [[WALL.DRV]].
 
 ## The other pages
 

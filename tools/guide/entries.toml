@@ -178,6 +178,48 @@ kind = "system"
 summary = "The Windows theme's look: close, maximize and minimize buttons on the right, a size grip and click-open menus."
 short = "Windows-style window look"
 
+["BRICKS.WAL"]
+title = "Bricks wallpaper"
+kind = "data"
+summary = "A wallpaper of a brick wall. Choose it on the Control Panel's Wallpaper page. It has a colour picture and a black and white one."
+short = "Brick wallpaper"
+
+["CIRCUIT.WAL"]
+title = "Circuit wallpaper"
+kind = "data"
+summary = "A wallpaper of a green circuit board. Choose it on the Control Panel's Wallpaper page. It has a colour picture and a black and white one."
+short = "Circuit board wallpaper"
+
+["FLOPPIES.WAL"]
+title = "Floppies wallpaper"
+kind = "data"
+summary = "A wallpaper of small floppy disks on a dark blue ground. Choose it on the Control Panel's Wallpaper page. It has a colour picture and a black and white one."
+short = "Floppy disk wallpaper"
+
+["STONE.WAL"]
+title = "Stone wallpaper"
+kind = "data"
+summary = "A wallpaper of grey flagstones. Choose it on the Control Panel's Wallpaper page. It has a colour picture and a black and white one."
+short = "Stone wallpaper"
+
+["WAVES.WAL"]
+title = "Waves wallpaper"
+kind = "data"
+summary = "A wallpaper of overlapping blue wave arcs. Choose it on the Control Panel's Wallpaper page. It has a colour picture and a black and white one."
+short = "Waves wallpaper"
+
+["WEAVE.WAL"]
+title = "Weave wallpaper"
+kind = "data"
+summary = "A wallpaper of an over-and-under weave of blue ribbons. Choose it on the Control Panel's Wallpaper page. It has a colour picture and a black and white one."
+short = "Woven wallpaper"
+
+["WALLPAPR/"]
+title = "Wallpapers"
+kind = "folder"
+summary = "The desktop wallpapers the Control Panel offers. A wallpaper file of your own goes here and appears in the Wallpaper page."
+short = "Desktop wallpapers"
+
 ["WALL.DRV"]
 title = "Desktop wallpaper"
 kind = "system"

@@ -2,7 +2,7 @@
 
 `CTRL.DRV` is the Control Panel: the window where you set how the machine
 schedules programs, the date and time, which drivers are loaded, which
-display it uses, the sound hardware, the look of the desktop, where the dock
+display it uses, the sound hardware, the look and ground of the desktop, where the dock
 stands, how the floppy drives are treated and which keyboard layout you use.
 
 ![The Control Panel open on its first page.](shot:ctrl-drv-scheduler)
@@ -118,6 +118,21 @@ opens, closes or is minimized. **Off** skips it and saves a moment each time.
 **Screen Saver** opens the screen saver's own settings window: see
 **Screen saver**.
 
+## Wallpaper
+
+The **Wallpaper** page covers the desktop with a small picture repeated edge
+to edge behind every window. The list has **None** and the six pictures that
+come with the system: **Bricks**, **Weave**, **Circuit**, **Floppies**,
+**Waves** and **Stone**. Click one and the desktop changes at once; the
+framed sample on the right shows the ground now in use. **None** gives the
+desktop the ground of the theme again.
+
+On CGA and Hercules the picture is drawn in black and white. If the picture
+cannot be loaded, the menu bar says **Wallpaper unavailable** and the desktop
+stays as it was. The choice is kept when you close the panel, like the other
+settings, and is used at every start. A wallpaper file of your own goes in the
+**SYSTEM\WALLPAPR** folder: see [[WALL.DRV]].
+
 ## Dock
 
 ![The Dock page.](shot:ctrl-drv-dock){left}
@@ -160,5 +175,5 @@ If saving fails, the working layout stays active and closing again retries.
 - The system disk must be in drive A: to open the Control Panel. Without it
   the menu bar says **Needs Sys Disk A:**.
 - On the small system disks for 128KB machines the Control Panel has five
-  pages: Scheduler, Date/Time, Display, Sound and Keyboard.
+  pages (no Wallpaper): Scheduler, Date/Time, Display, Sound and Keyboard.
 - When the list of pages is longer than the panel, it scrolls.
