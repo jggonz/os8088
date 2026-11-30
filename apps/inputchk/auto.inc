@@ -1,5 +1,5 @@
 ; =============================================================================
-; os8088 - apps/inputchk/auto.inc - the AUTOMATIC RUN (SPEC.md 136.12)
+; os8088 - apps/inputchk/auto.inc - the AUTOMATIC RUN (SPEC.md 139.12)
 ;
 ; Started from a link whose parameter is AUTO (SPEC.md 26.10.7) - the input
 ; debug disk's \AUTOSTRT\INPUTCHK.LNK, SPEC.md 127.5 - Input Check runs a fixed

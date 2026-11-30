@@ -1,6 +1,6 @@
 ; =============================================================================
 ; os8088 - apps/inputchk/rows.inc - the row model and its builder API
-;                                   (SPEC.md 136.2)
+;                                   (SPEC.md 139.2)
 ;
 ; A rebuild makes the WHOLE list again, from the sections' own xx_rows procs,
 ; into mc_buf: a packed run of records, one per row,
@@ -11,7 +11,7 @@
 ;
 ; and mc_roff[i] is record i's offset. Nothing here draws: ui.inc compares each
 ; visible row's HASH against the hash it last drew at that screen line and
-; draws only the lines that differ (SPEC.md 136.2.3). The sections never see a
+; draws only the lines that differ (SPEC.md 139.2.3). The sections never see a
 ; screen, a pixel or a segment: they call these procs with SI in their own
 ; segment and ES = KERNEL_SEG, and every proc keeps every register but its
 ; documented outputs.

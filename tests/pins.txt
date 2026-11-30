@@ -259,7 +259,7 @@ C apps/recorder/recorder.asm @rc_do_play # the speaker play buffer, held for one
 C apps/stiknote/stiknote.asm @sn_flip    # the note read whole for a checkbox flip
                                          # and written back, inside one callback
 C apps/inputchk/inputchk.asm mc_rseg   # Save Report's and Copy's text (SPEC.md
-                                         # 136.3), composed, written or put on
+                                         # 139.3), composed, written or put on
                                          # the clipboard and freed in one callback
 C apps/syscheck/out.inc sc_rseg          # Save Report's text, composed and written
                                          # inside one command

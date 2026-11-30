@@ -1,6 +1,6 @@
 # INPUTCHK — Input Check and the input debug disk
 
-**Status: built; awaiting the field report.** Contract: SPEC.md §136 (the
+**Status: built; awaiting the field report.** Contract: SPEC.md §139 (the
 package) and §127.5 (the disk). This file is the plan, the stories and the
 diary in one, because the work was one round.
 
@@ -30,7 +30,7 @@ Windows do not - is what differs.
 |---|---|---|
 | D1 | **Port upstream's MOUSECHK (jggonz/os8088 PR 340, unmerged) rather than write anew**, renamed INPUTCHK, labels kept (`mc_`, `p2_`, ...) | its PS/2 boot record and live probe are exactly the mouse half of the question, already reviewed upstream; the label prefixes stay so a later merge of upstream's package reads as a diff, not a rewrite |
 | D2 | **Ported to this tree's SDK** (the ABI flag day): handlers in `OS88_CLASS` (`ABOUT`, `ONTIMER`, `ONMOUSEUP`, `ONDRAG`), `os88ui_btninit`'s three-argument form, `OSAPI_MEM_P`/`MEMP_CLAIM` for the report's claim, the content-origin snap by default | upstream's PR predates the flag day; `OSAPI_ABOUT_SET`, `OSAPI_WM_ONTIMER`, `OSAPI_WM_SNAP` and `OSAPI_MEM_CLAIM` are gone here |
-| D3 | **The keyboard is a section of the same program** (`kbd.inc`, §136.11): passive every refresh, active only on K or in the automatic run | one controller, one report; the passive half never writes a keyboard port, the active half keeps §9.9.1's discipline step for step |
+| D3 | **The keyboard is a section of the same program** (`kbd.inc`, §139.11): passive every refresh, active only on K or in the automatic run | one controller, one report; the passive half never writes a keyboard port, the active half keeps §9.9.1's discipline step for step |
 | D4 | **A link parameter, `AUTO`, starts the script** (§26.10.7 `OSAPI_ARG_TEXT`); any other launch is the interactive program and writes nothing by itself | the owner's ask; INSTALL's `CHECK` and SYSCHECK's `REPORT` are the precedents |
 | D5 | **Two writes, a numbered file per boot** (`INPUTnn.TXT`) | the first write is before anything touches the controller, so a hang still leaves a report; per-boot files keep the good boot and the bad one side by side |
 | D6 | **The disk is the shipped system disk plus three files** - no driver swap, no `SYSTEM.CFG` (§127.5) | the keyboard and mouse are the kernel's own; the point is the SHIPPED boot path, unchanged |

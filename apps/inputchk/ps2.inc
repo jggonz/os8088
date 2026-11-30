@@ -1,5 +1,5 @@
 ; =============================================================================
-; os8088 - apps/inputchk/ps2.inc - PS/2: the boot record (SPEC.md 136.7)
+; os8088 - apps/inputchk/ps2.inc - PS/2: the boot record (SPEC.md 139.7)
 ;
 ; The section "PS/2 mouse". What the kernel's own probe (SPEC.md 9.9.1) left
 ; in the 'MO' block's PS/2 span (SPEC.md 9.4.4, moblk.inc's MOP_*), in words;
@@ -11,7 +11,7 @@
 ; NOTHING HERE WRITES A PORT. 64h status and the two 8259 mask registers are
 ; reads with no side effect, and none is read on CPU_8086, where there is no
 ; 8042 and 64h is not decoded (SPEC.md 9.9.2). The live probe, which does talk
-; to the 8042, is probe.inc's, behind p2_canprobe's refusals (SPEC.md 136.8).
+; to the 8042, is probe.inc's, behind p2_canprobe's refusals (SPEC.md 139.8).
 ;
 ;   p2_init      once at open: CPU tier, the span's address, two low windows
 ;   p2_rows      the section, every rebuild (ES = KERNEL_SEG, DS = package)
@@ -89,11 +89,11 @@ p2_win:
 
 ; -----------------------------------------------------------------------------
 ; p2_canprobe - may Probe PS/2 run? Cheap and side-effect free: the shell asks
-; on every button paint and every tick (SPEC.md 136.3).
+; on every button paint and every tick (SPEC.md 139.3).
 ; out: CF = 0 yes; CF = 1 no, SI = the reason (24 characters at most: it is
 ;      toasted). Every other register kept.
 ;
-; THE RULE (SPEC.md 136.8.1): the kernel's device is never touched.
+; THE RULE (SPEC.md 139.8.1): the kernel's device is never touched.
 ;   - CPU_8086: no 8042, and 64h is not decoded (SPEC.md 9.9.2)
 ;   - 64h reads FFh: no controller answers there either
 ;   - no 'MO' record: the kernel's claim on the port cannot be known
@@ -150,7 +150,7 @@ p2_canprobe:
     ret
 
 ; -----------------------------------------------------------------------------
-; p2_probe - the button (SPEC.md 136.8). The live probe; pressed again within
+; p2_probe - the button (SPEC.md 139.8). The live probe; pressed again within
 ; P2X_AGAIN ticks of one that finished, the opt-in BIOS leg instead
 ; -----------------------------------------------------------------------------
 p2_probe:
@@ -254,7 +254,7 @@ p2_rows:
     mov si, p2_rv_cmd
     call p2_rv
     mov al, [p2_rec+MOP_CMD0+1]     ; mou_p2cmdr, the RAW byte (SPEC.md
-    call mc_hex8                    ; 136.7.2): readable because this IS the
+    call mc_hex8                    ; 139.7.2): readable because this IS the
     call p2_cmdline                 ; build the package was made with
 .nocmd:
 
@@ -540,7 +540,7 @@ p2_w7:      db '?', 0
 p2_w8:      db 'enable failed', 0
 p2_w9:      db 'armed', 0
 
-; the verdicts (SPEC.md 136.7.3): db lamp, its lines, 0
+; the verdicts (SPEC.md 139.7.3): db lamp, its lines, 0
 p2_vtab:    dw p2_v0, p2_v1, p2_v2, p2_v3, p2_v4
             dw p2_v5, p2_v6, p2_v8, p2_v8
 p2_v0:      db LP_WARN, 'Probe not in this kernel, or 0xAD refused.', 0, 0

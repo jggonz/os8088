@@ -387,7 +387,7 @@ The tree's own worked examples. When a convention is unclear, the shortest packa
 | GORILLAS | `apps/gorillas/gorillas.asm` | §99 | yes |
 | HELLO | `apps/hello/hello.asm` | §27 | no |
 | IMGTEST | `apps/imgtest/imgtest.asm` |  | no |
-| Input Check | `apps/inputchk/inputchk.asm` | §136 | no |
+| Input Check | `apps/inputchk/inputchk.asm` | §139 | no |
 | Install | `apps/install/install.asm` | §117 | no |
 | LEMMINGS | `apps/lemmings/lemmings.asm` | §116 | no |
 | LOOM | `apps/loom/loom.asm` | `docs/WEAVE-SPEC.md` | yes |
@@ -580,8 +580,8 @@ The tree's own worked examples. When a convention is unclear, the shortest packa
 | 133 | The C game kit - 3D widgets, scenes and music for C packages (`apps/cc/gk.h`) |
 | 134 | Borat Teaches Typing (`apps/boratype/`) |
 | 135 | The wide Control Panel - a second face for VGA and VESA (`kernel/cpw*.inc`, `CPWIDE.DRV`) |
-| 136 | INPUTCHK — Input Check, a keyboard and mouse diagnostic (`apps/inputchk/`) |
 | 138 | ZIP.DRV — an Iomega Zip drive on the parallel port (`drivers/zip/`) |
+| 139 | INPUTCHK — Input Check, a keyboard and mouse diagnostic (`apps/inputchk/`) |
 
 ## docs/
 

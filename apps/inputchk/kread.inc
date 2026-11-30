@@ -1,6 +1,6 @@
 ; =============================================================================
 ; os8088 - apps/inputchk/kread.inc - reading the kernel's debug registry
-;                                    (SPEC.md 57.3's exception, 136.4)
+;                                    (SPEC.md 57.3's exception, 139.4)
 ;
 ; INPUTCHK is the ONE shipped package that reads the registry's 'MO', 'ID' and
 ; 'VD' blocks (owner decision O1, 2026-11-05). It pays for it by checking, once

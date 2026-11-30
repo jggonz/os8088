@@ -1,6 +1,6 @@
 ; =============================================================================
 ; os8088 - apps/inputchk/other.inc - VMware absolute, USB, the keyboard mouse
-;                                    (SPEC.md 136.9)
+;                                    (SPEC.md 139.9)
 ;
 ; The pointers the kernel does not drive from a UART or the 8042, and the one
 ; it falls back on. Everything here is READ-ONLY and does NO port I/O: whether

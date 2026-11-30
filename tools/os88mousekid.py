@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""os88mousekid - the kernel fingerprint MOUSECHK checks itself against.
+"""os88mousekid - the kernel fingerprint INPUTCHK checks itself against.
 
-    os88mousekid.py kernel.map kernel-full.bin -o build/mousechk_kid.inc
+    os88mousekid.py kernel.map kernel-full.bin -o build/inputchk_kid.inc
 
-SPEC.md 126.4. MOUSECHK reads the kernel's debug registry (the one shipped
+SPEC.md 139.4. INPUTCHK reads the kernel's debug registry (the one shipped
 reader SPEC.md 57.3 allows) and decodes it only when the kernel is the build
 the package was made with. "The build" is the 'ID' block (SPEC.md 57.6): three
 words, `kbld_text`, `kbld_cold`, `kbld_blob`, that the kernel keeps as plain

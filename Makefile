@@ -4428,7 +4428,7 @@ $(BUILD)/syscheck.bin: apps/syscheck/syscheck.asm apps/syscheck/scan.inc \
 $(BUILD)/syscheck.o88: $(BUILD)/syscheck.bin tools/os88pkg.py $(PKGZSTAMP)
 	$(OS88PKG) $(BUILD)/syscheck.bin -o $@
 
-# --- INPUT CHECK (SPEC.md 136) -----------------------------------------------
+# --- INPUT CHECK (SPEC.md 139) -----------------------------------------------
 # The shell and its sections. EVERY file is a dependency: a section is an
 # %include, so a make that listed only inputchk.asm would ship the shell with
 # yesterday's keyboard section.
@@ -4439,7 +4439,7 @@ INPUTCHK_SRC := apps/inputchk/inputchk.asm apps/inputchk/rows.inc \
                 apps/inputchk/serial.inc apps/inputchk/ps2.inc \
                 apps/inputchk/probe.inc apps/inputchk/other.inc \
                 apps/os88api.inc apps/os88ui.inc apps/os88dec.inc
-# THE KERNEL FINGERPRINT (SPEC.md 136.4): the 'ID' block's three words, read
+# THE KERNEL FINGERPRINT (SPEC.md 139.4): the 'ID' block's three words, read
 # from the kernel image this tree just built, so the package decodes the 'MO'
 # block only on the kernel it was made with.
 $(BUILD)/inputchk_kid.inc: $(BUILD)/kernel-full.bin tools/os88mousekid.py | $(BUILD)
@@ -6250,7 +6250,7 @@ $(DEBUGSND360): $(BUILD)/boot360.bin $(SDDEPS)
 # INPUTCHK.O88 at the root and \AUTOSTRT\INPUTCHK.LNK carrying the parameter
 # AUTO (SPEC.md 26.10.7). Started that way, Input Check samples the keyboard
 # for its window, writes a numbered report to the disk it booted from, then
-# probes the controller and writes it again (SPEC.md 136.12). Started any other
+# probes the controller and writes it again (SPEC.md 139.12). Started any other
 # way it is the interactive program and writes nothing by itself.
 IDFILES := $(BUILD)/inputchk.o88 apps/inputchk/INPDEBUG.TXT \
            AUTOSTRT:$(BUILD)/idcfg/INPUTCHK.LNK

@@ -1,5 +1,5 @@
 ; =============================================================================
-; os8088 - apps/inputchk/kbd.inc - the KEYBOARD section (SPEC.md 136.11)
+; os8088 - apps/inputchk/kbd.inc - the KEYBOARD section (SPEC.md 139.11)
 ;
 ; The other half of the 8042. A PS/2 keyboard and a PS/2 mouse share one
 ; controller, and the field case this section exists for - an STPC board whose
@@ -15,7 +15,7 @@
 ; refreshes is the signature of an IRQ1 nobody is servicing; it is counted
 ; rather than read, because reading 60h would take it.
 ;
-; ACTIVE, only on K or in the automatic run (kb_check, SPEC.md 136.11.2): with
+; ACTIVE, only on K or in the automatic run (kb_check, SPEC.md 139.11.2): with
 ; IRQ1 and IRQ12 masked, the keyboard interface off (0xAD) - mou_p2_init's own
 ; discipline - read the command byte NOW (0x20), the output port (0xD0), run
 ; the keyboard interface test (0xAB), turn the interface back on (0xAE) and
@@ -174,7 +174,7 @@ kb_onkey:
     ret
 
 ; =============================================================================
-; kb_check - the controller check (SPEC.md 136.11.2). UI task, synchronous,
+; kb_check - the controller check (SPEC.md 139.11.2). UI task, synchronous,
 ; about a quarter of a second on a controller that answers. Keeps nothing.
 ; =============================================================================
 kb_check:

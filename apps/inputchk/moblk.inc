@@ -1,15 +1,15 @@
 ; =============================================================================
-; os8088 - apps/inputchk/moblk.inc - the 'MO' block's layout (SPEC.md 136.4)
+; os8088 - apps/inputchk/moblk.inc - the 'MO' block's layout (SPEC.md 139.4)
 ;
 ; What kernel/mouse.inc publishes under the debug registry's 'MO' tag
 ; (SPEC.md 9.4.2-9.4.4), as offsets. A soak-tier host check
 ; (tests/unit/t_inputchk.py, the row inputchk) holds every number here to the
 ; kernel's own layout, so a kernel change to the block fails that row - NOT
 ; `make` - until this file, and INPUTCHK with it, are changed in the same
-; commit (SPEC.md 57.3, 136.4, 136.10). Run it after touching the block.
+; commit (SPEC.md 57.3, 139.4, 139.10). Run it after touching the block.
 ;
 ; Reading any of it is only meaningful while [mc_kok] says the kernel is the
-; build this package was made with (SPEC.md 136.4): otherwise show raw hex.
+; build this package was made with (SPEC.md 139.4): otherwise show raw hex.
 ; =============================================================================
 
 ; --- the descriptor: mou_dbg_blk, words at these offsets from the block ------

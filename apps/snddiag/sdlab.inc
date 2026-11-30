@@ -18,7 +18,7 @@
 ; REDLINE use: a TEXT FILE, numbered so no run overwrites another. Started
 ; from a link whose parameter is AUTO (the debug disk's \AUTOSTRT\SNDDIAG.LNK)
 ; the program saves SOUNDAn.TXT after the play test and SOUNDBn.TXT after
-; the lab - two files on the input debug disk's precedent (SPEC.md 136.12): a
+; the lab - two files on the input debug disk's precedent (SPEC.md 139.12): a
 ; machine that hangs in the lab still leaves the A file. S saves SOUNDSn.TXT
 ; at any time. Each holds every page as text and the raw samples behind them.
 ;

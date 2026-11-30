@@ -1,5 +1,5 @@
 ; =============================================================================
-; os8088 - apps/inputchk/probe.inc - PS/2: the live probe (SPEC.md 136.8)
+; os8088 - apps/inputchk/probe.inc - PS/2: the live probe (SPEC.md 139.8)
 ;
 ; Probe PS/2 runs the kernel's own handshake (SPEC.md 9.9.1) again, step by
 ; step, then the roads 9.9.1 did not take, recording each command, the 8042's
@@ -546,7 +546,7 @@ p2x_mset:                           ; AH = IRQ1's bit, AL = IRQ12's
     ret
 
 ; =============================================================================
-; p2x_run - the probe (SPEC.md 136.8.2). UI task, synchronous
+; p2x_run - the probe (SPEC.md 139.8.2). UI task, synchronous
 ; =============================================================================
 p2x_run:
     push es
@@ -637,7 +637,7 @@ p2x_run:
     ; --- leg 3: the same reset with the keyboard interface ON. The one thing
     ; that differs from the kernel is step 1's bracket. IRQ1 stays masked, so
     ; a keystroke queued or typed now is READ by the probe - on the trace, and
-    ; lost to the desktop (SPEC.md 136.8.2: do not type during a probe)
+    ; lost to the desktop (SPEC.md 139.8.2: do not type during a probe)
     mov al, 3
     call p2x_leg
     jc .l3
@@ -748,7 +748,7 @@ p2x_run:
 ; p2x_again - is the BIOS leg on offer? CF = 0 yes. Keeps every register.
 ; The leg runs ROM code this package cannot time out, so it is offered only
 ; where the probe has just shown the ROM's likeliest waits will END
-; (SPEC.md 136.8.4): a D4 FF answered from the AUX side (a ROM that polls
+; (SPEC.md 139.8.4): a D4 FF answered from the AUX side (a ROM that polls
 ; 64h for an aux byte gets one), the controller took every write and gave
 ; the command byte back as found, and int 74h is not the kernel's (a ROM
 ; that opens IRQ12 would hand its replies to mou_p2_isr, whose decoder
@@ -767,7 +767,7 @@ p2x_again:
     mov al, [p2x_c2]
     cmp al, [p2x_c1]
     jne .no
-    test byte [p2_cpuf], CPU_F_PM   ; kern_mega: not offered (SPEC.md 136.8.4)
+    test byte [p2_cpuf], CPU_F_PM   ; kern_mega: not offered (SPEC.md 139.8.4)
     jnz .no
     cmp byte [p2_lowok], 0
     je .no
@@ -787,7 +787,7 @@ p2x_again:
     ret
 
 ; =============================================================================
-; p2x_bios - the opt-in leg (SPEC.md 136.8.4): the BIOS's own int 15h AX=C2xx
+; p2x_bios - the opt-in leg (SPEC.md 139.8.4): the BIOS's own int 15h AX=C2xx
 ; interface, with the machine as the probe left it - which is as it found it -
 ; then the controller put back our way. Never C207 (no handler is ours to
 ; give it) and never C200 BH=1 (enable): initialise, reset, type, disable
@@ -883,7 +883,7 @@ p2x_rows:
     jmp short .e
 
 .verdict:
-    ; --- did the controller come back as it was? (SPEC.md 136.8.3) -------
+    ; --- did the controller come back as it was? (SPEC.md 139.8.3) -------
     mov si, p2x_s_cb
     call mc_line
     cmp byte [p2x_hb], 0

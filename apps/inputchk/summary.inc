@@ -1,5 +1,5 @@
 ; =============================================================================
-; os8088 - apps/inputchk/summary.inc - the Summary section (SPEC.md 136.5)
+; os8088 - apps/inputchk/summary.inc - the Summary section (SPEC.md 139.5)
 ;
 ; The top of the list: which pointer the kernel is using NOW, its live
 ; position and buttons, the kernel, the CPU and the display, and ONE verdict a
@@ -8,7 +8,7 @@
 ; the sum_* statics below, and other.inc reads the same statics (sum_rows runs
 ; first), so the two sections cannot disagree.
 ;
-; [mc_kok] = 0 (another kernel build, SPEC.md 136.4): nothing is DECODED. The
+; [mc_kok] = 0 (another kernel build, SPEC.md 139.4): nothing is DECODED. The
 ; pointer row shows the raw bytes and the verdict says so (SPEC.md 47: grey a
 ; fact, never a guess).
 ;
@@ -208,7 +208,7 @@ sum_rows:
     mov si, sum_s_kbig              ; the 'ID' words match and it is real mode:
     cmp byte [mc_kok], 0            ; the build this package was MADE against,
     jne .kp                         ; which the shipped recipe takes from
-    mov si, sum_s_kreal             ; kern_big's own map (SPEC.md 136.5)
+    mov si, sum_s_kreal             ; kern_big's own map (SPEC.md 139.5)
 .kp:
     call mc_put
     mov si, sum_s_id
@@ -395,7 +395,7 @@ sum_d4: db 'VESA', 0
 sum_d5: db 'display', 0
 sum_s_bpp:  db ', ', 0
 sum_s_bpp2: db ' bpp', 0
-; the verdict lines. The gate asserts on these EXACT strings (SPEC.md 136.5)
+; the verdict lines. The gate asserts on these EXACT strings (SPEC.md 139.5)
 sum_s_vok:   db 'Your mouse is working: ', 0
 sum_s_vwait: db 'A PS/2 mouse answered. Move it to confirm.', 0
 sum_s_vsw1:  db 'A serial mouse answered on COM', 0

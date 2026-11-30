@@ -1,5 +1,5 @@
 ; =============================================================================
-; os8088 - apps/inputchk/serial.inc - the serial mice section (SPEC.md 136.6)
+; os8088 - apps/inputchk/serial.inc - the serial mice section (SPEC.md 139.6)
 ;
 ; What the kernel's boot probe and identify window (SPEC.md 9.4, 9.5) made of
 ; COM1 and COM2, the contest's outcome, and what each UART says RIGHT NOW. All
@@ -352,7 +352,7 @@ ser_port:
     mov al, [es:di+MOS_NEED+bx]
     xor ah, ah
     call mc_dec
-    ; --- the UART now (SPEC.md 136.6.1): MCR and MSR, which hold nobody's
+    ; --- the UART now (SPEC.md 139.6.1): MCR and MSR, which hold nobody's
     ; evidence, and IIR where no SERIAL.DRV lease can be. NEVER LSR, whose
     ; read clears the error bits the ISR's 9.5.6 test and a lease's sticky
     ; byte are built from, and never RBR. Nothing is written ---

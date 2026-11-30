@@ -218,7 +218,7 @@ def main():
             ok = (vol == os88lnk.SELF and kind == 1 and
                   path == "INPUTCHK.O88" and arg == "AUTO")
         check(ok, "%s: \\AUTOSTRT\\INPUTCHK.LNK opens INPUTCHK.O88 on its "
-              "own volume with the parameter AUTO (SPEC.md 136.12)" % n,
+              "own volume with the parameter AUTO (SPEC.md 139.12)" % n,
               got=(os88lnk.parse(lnk) + (os88lnk.param(lnk),)) if lnk
               else None)
     # --- 4: the other diagnostics, by hand (SPEC.md 127.1 rule 6) ----------

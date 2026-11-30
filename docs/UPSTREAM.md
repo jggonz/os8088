@@ -329,6 +329,15 @@ squashed, and that shapes what to write:
     Makefile's comment, six `tests/suite.py` rows, five `apps/wireball/`
     comments, and #257/#258's §107.5 in `CLAUDE.md`, `AGENTS.md` (heading and
     Set 160 anchor), `PERFORMANCE.md` Set 160 and `docs/MARTYPC-DEBUG.md`.
+  - #415: the BRANCH's section 136, Input Check, met no section on `main`,
+    which had gone from §135 to §138 ZIP.DRV (#412) - but 136 and 137 were
+    already claimed by the owner's open Wallpaper (#411) and Joystick (#410)
+    work. The owner's decision (2026-11-30): the incoming section takes the
+    next free number, so Input Check became **§139** and moved after §138; 151
+    citations, all in lines the branch added (SPEC.md, the Makefile,
+    `apps/inputchk/`, the suite and its unit checks, the guide lock, one
+    comment in `apps/snddiag/`). A gap on `main` is not a free number: check
+    the open PRs before taking one.
 
 ## Quick reference
 

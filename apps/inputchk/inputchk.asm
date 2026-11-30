@@ -1,7 +1,7 @@
 ; =============================================================================
 ; os8088 - apps/inputchk/inputchk.asm
 ;
-; INPUT CHECK (SPEC.md 136): upstream's Mouse Check with the KEYBOARD added
+; INPUT CHECK (SPEC.md 139): upstream's Mouse Check with the KEYBOARD added
 ; (kbd.inc) and an automatic run for the input debug disk (auto.inc, SPEC.md
 ; 127.5). What the keyboard and every pointing device this system supports
 ; look like to this machine, in one window - the serial ports' identify bursts
@@ -11,13 +11,13 @@
 ; shipped disk cannot be sent a knob kernel (SPEC.md 9.4.6 MOUDIAG): the board
 ; that will not find its PS/2 mouse has the disk it has.
 ;
-; THE SHELL IS THIS FILE, ui.inc AND rows.inc (SPEC.md 136.2). The SECTIONS
+; THE SHELL IS THIS FILE, ui.inc AND rows.inc (SPEC.md 139.2). The SECTIONS
 ; (auto.inc, summary.inc, kbd.inc, serial.inc, ps2.inc + probe.inc, other.inc)
 ; know nothing about a
 ; window: each is an xx_rows proc that calls rows.inc's builder API, and the
 ; shell rebuilds the whole list from them about every half second and redraws
 ; only the screen lines whose row changed. kread.inc is the ONE shipped reader
-; of the kernel's debug registry that SPEC.md 57.3 allows (SPEC.md 136.4).
+; of the kernel's debug registry that SPEC.md 57.3 allows (SPEC.md 139.4).
 ;
 ; Label prefix mc_ for the shell; au_, sum_, kb_, ser_, p2_, oth_ for the
 ; sections.
@@ -91,7 +91,7 @@ mc_ret:
 ; mc_rebuild - the whole list again, from the sections, in their order
 ; in:  DS = package; out: ES = KERNEL_SEG; clobbers everything else
 ; A section proc may leave ES on the BIOS data area, DF set or any register
-; moved (SPEC.md 136.2.1 promises it ES = KERNEL_SEG and asks nothing back),
+; moved (SPEC.md 139.2.1 promises it ES = KERNEL_SEG and asks nothing back),
 ; so every one is entered through mc_kes and none is trusted on the way out.
 ; -----------------------------------------------------------------------------
 mc_rebuild:
@@ -136,7 +136,7 @@ mc_tick:
     jmp mc_after
 
 ; -----------------------------------------------------------------------------
-; the keyboard (SPEC.md 136.3): every control AND every scroll has a key a
+; the keyboard (SPEC.md 139.3): every control AND every scroll has a key a
 ; package still RECEIVES while the keyboard mouse is on (SPEC.md 9.6) - which
 ; is the machine this package is for, the one whose mouse is not found. There
 ; kbm_key takes Space, keypad 5 and every AL = 0 key of scan 47h-53h: the
@@ -264,9 +264,9 @@ mc_act_refresh:
     call mc_rebuild
     jmp mc_after
 
-; mc_act_probe - Probe PS/2 (SPEC.md 136.8). A greyed control explains itself
+; mc_act_probe - Probe PS/2 (SPEC.md 139.8). A greyed control explains itself
 mc_act_probe:
-    call mc_kes                     ; (a section call: SPEC.md 136.2.1)
+    call mc_kes                     ; (a section call: SPEC.md 139.2.1)
     call p2_canprobe                ; CF = 1: SI = the reason
     jc mc_toast
     call mc_kes
@@ -274,7 +274,7 @@ mc_act_probe:
     call mc_rebuild
     jmp mc_after
 
-; mc_act_kbd - K: the keyboard controller check (SPEC.md 136.11.2)
+; mc_act_kbd - K: the keyboard controller check (SPEC.md 139.11.2)
 mc_act_kbd:
     call mc_kes
     call kb_check
@@ -297,7 +297,7 @@ mc_toast:
     ret
 
 ; -----------------------------------------------------------------------------
-; the report (SPEC.md 136.3): the rows as CR LF text lines. Copy puts it on the
+; the report (SPEC.md 139.3): the rows as CR LF text lines. Copy puts it on the
 ; clipboard (SPEC.md 55); Save Report asks where with the standard Save dialog,
 ; INPUTCHK.TXT already in the box, and the dialog leaves the volume on the
 ; folder the user chose, which is where mc_ondlg writes.

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """INPUTCHK reads the kernel's 'MO' block by offset - hold those offsets to it.
 
-SPEC.md 136.4, owner decision O1 (2026-11-05): SPEC.md 57.3 forbids a shipped
+SPEC.md 139.4, owner decision O1 (2026-11-05): SPEC.md 57.3 forbids a shipped
 package to read the debug registry, and INPUTCHK is its one NAMED exception.
 The price is this row. `apps/inputchk/moblk.inc` is a copy of the layout that
 kernel/mouse.inc publishes (SPEC.md 9.4.2-9.4.4), and nothing in NASM notices
@@ -132,7 +132,7 @@ def check_layout(tag, syms, equs, image, mb):
             want(tag, const, mb[const], v[sym] - v["mou_p2"])
         want(tag, "MOP_SIZE", mb.get("MOP_SIZE"), mb["MOP_CMD0"] + 1)
         # PAST the published span, read only under the fingerprint
-        # (SPEC.md 136.11.1): the BIOS's raw command byte one past it, and on
+        # (SPEC.md 139.11.1): the BIOS's raw command byte one past it, and on
         # kern_big the master mask mou_p2_init found (kbd.inc's KBO_P2M1)
         if need("mou_p2cmdr"):
             want(tag, "mou_p2cmdr - mou_p2", v["mou_p2cmdr"] - v["mou_p2"],
@@ -231,10 +231,10 @@ def main():
     if FAILS:
         print("t_inputchk: kernel/mouse.inc and apps/inputchk/moblk.inc "
               "disagree. INPUTCHK reads the 'MO' block by offset on a disk "
-              "in the field (SPEC.md 57.3's named exception, 136.4), so a "
+              "in the field (SPEC.md 57.3's named exception, 139.4), so a "
               "kernel change to the block is a INPUTCHK change in the SAME "
               "commit: update moblk.inc, the sections that decode it, and "
-              "SPEC.md 136.")
+              "SPEC.md 139.")
         return 1
     return 0
 

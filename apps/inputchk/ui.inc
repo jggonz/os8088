@@ -1,8 +1,8 @@
 ; =============================================================================
-; os8088 - apps/inputchk/ui.inc - layout, drawing, controls (SPEC.md 136.2,
-;                                 136.3)
+; os8088 - apps/inputchk/ui.inc - layout, drawing, controls (SPEC.md 139.2,
+;                                 139.3)
 ;
-; The shell keeps two frames (SPEC.md 136.2.3): the rows being built, in
+; The shell keeps two frames (SPEC.md 139.2.3): the rows being built, in
 ; rows.inc's mc_buf, and the rows SHOWN - one hash per screen line, mc_shown[k],
 ; of what that line last drew. mc_drawdiff hashes each visible row and draws
 ; only the lines whose hash moved, every line ONE opaque OSAPI_FONT_RUN of a
@@ -206,7 +206,7 @@ mc_drawall:
     mov bx, mc_sb
     call os88ui_sbupdw              ; the whole bar, and what it drew
     call mc_buttons
-    ; --- the scroll keys, beside the buttons, once a paint (SPEC.md 136.3) --
+    ; --- the scroll keys, beside the buttons, once a paint (SPEC.md 139.3) --
     mov ax, [mc_cw]                 ; the cells from Quit's end + 8 to the
     sub ax, MC_HINTX + 8            ; content's right edge less 8
     jbe .nohint
@@ -449,7 +449,7 @@ MC_NB       equ 5
 ; in:  AL = index; out CF = 1 greyed; every register kept
 ; p2_canprobe is a SECTION's proc and promises only CF and SI, so everything
 ; mc_buttons' loop keeps live across it (BX, BP) is saved here, and ES is put
-; on the kernel for it as for every section call (SPEC.md 136.2.1)
+; on the kernel for it as for every section call (SPEC.md 139.2.1)
 mc_bok:
     cmp al, MB_PROBE
     jne .yes

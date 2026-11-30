@@ -3454,13 +3454,13 @@ FULL = [
 # --------------------------------------------------------------------------
 SOAK = [
     Row("inputchk", "soak", py("tests/unit/t_inputchk.py"), 0.1,
-        "SPEC.md 136.4: INPUTCHK reads the kernel's 'MO' debug block by "
+        "SPEC.md 139.4: INPUTCHK reads the kernel's 'MO' debug block by "
         "offset - the one shipped reader SPEC.md 57.3 names - so "
         "apps/inputchk/moblk.inc must equal kernel/mouse.inc's real layout "
         "(every MOS_*, MOP_*, MOC_* member, the descriptor's four words read "
         "off the image), the two bytes the keyboard section reads past the "
         "span (mou_p2cmdr, and kern_big's mou_p2m1 at KBO_P2M1, SPEC.md "
-        "136.11.1) must be where it reads them, and the three 'ID' words "
+        "139.11.1) must be where it reads them, and the three 'ID' words "
         "build/inputchk_kid.inc carries must be what the map says they are. "
         "Soak, so `make` does NOT run it: a kernel change that moves the "
         "block passes `make` (mouse.inc's own %errors pin each member, so "
