@@ -385,3 +385,16 @@ and an uncalibrated stick reads -127, +127, -127, +127 at its four stops
 (was -108..+92). JOYSTICK.DRV 10,792 -> 10,993 bytes. Tested: MartyPC
 `os8088_5150_cga_gla_joy`, three scratch runs of the gate package (the sweeps
 above); `tests/unit/t_joycal.py` (host). `tests/joystick.py` (soak) not run.
+
+**2026-11-24 - the page's own header line (Q4).** The wide Control Panel's
+header strip letters a title and a one-line description under the page's icon;
+a driver's page always got the generic `Settings this driver publishes.`
+Rather than a new cell or header bit, the rule is that a driver which already
+sets `OS88_DRV_CPWIDE` may follow its `DSV_CPNAME` string with a second
+NUL-terminated string, its line (SPEC.md 31.9.4, 135.3.1). CTRL.DRV answers it
+through opcode 22 of the gate (`CPG_LINE`, a slot that had been a refusal, so
+`CPG_N` is unchanged) as a segment:offset in the driver; `cpw_hdr` copies it
+into the window's free icon buffer and letters it from there, since the font
+reads through DS and `cp_sbuf` holds only 27 characters. No resident byte
+and no ABI change. Joystick supplies `Calibrate and test the game port
+joystick.`; other driver pages keep the generic line.

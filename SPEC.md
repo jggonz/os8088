@@ -74628,6 +74628,23 @@ says it with `%define OS88_DRV_CPWIDE` before `OS88_DRIVER`, as it does
 `OS88_DRV_WAKES`; undefined, the header is byte for byte what it was.
 `CTRL.DRV` reads it (`cp_dwide`, through `cp_dhdr`) and nothing else does.
 
+**The page's own line** (2026-11-24). The wide face's header strip letters
+two lines under the page's icon: its title and a one-line description. A
+driver's page used to get the generic `Settings this driver publishes.`
+(`cpw_s_ddrv`). A driver that sets `OS88_DRV_CPWIDE` may follow the name
+`DSV_CPNAME` points at with a **second NUL-terminated string in the same
+segment - its line** (`db 'Joystick', 0, 'Calibrate and test the game port
+joystick.', 0`). No cell, no header bit and no resident byte: the bit it
+already sets says the string is there, and a driver without the bit is never
+read past its name. The line is at most 47 characters (the strip is far
+wider); an empty one, or none, keeps the generic line. The wide face asks
+`CTRL.DRV` through `CPG_LINE` (opcode 22, a slot that was a refusal; `CPG_N`
+is unchanged): AL is ignored, `[cp_sel]` decides, CF = 0 and AX:SI the line
+in the driver's own segment, CF = 1 none. `cpw_hdr` copies it into the
+window's icon buffer (free once the icon is down) and letters it from there,
+because the font reads through DS and `cp_sbuf` holds 27 characters. The
+compact face has no such strip and never asks.
+
 **Cost, measured** (2026-11-24, against the J2 base). Resident: +8 `.text`
 on kern_big (262 → 254 left in its rung), kern_emu (16 → 8 left) and
 kern_mega (image rung 210 → 202 left); no rung crossed; kern_small
@@ -259330,6 +259347,9 @@ Everything else follows the origin, as the hosted pages already do:
 - The compact face never asks the bit: there the page is the 222×132 pane
   whatever its header says, so a wide page lays itself out from CX/BX on
   both faces.
+- **The header's line** is the driver's own when it supplies one: the string
+  after its page name, fetched by `CPG_LINE` (opcode 22, §31.9.4). Every
+  other driver page keeps `Settings this driver publishes.`
 
 ### 135.4 The gate - how the two images call each other
 

@@ -140,6 +140,7 @@ JC_BAN      equ CK(CWHITE, CBLUE)
 ; THE SEVEN CELLS (joy.asm's service table)
 ; =============================================================================
 joyui_name: db 'Joystick', 0
+            db 'Calibrate and test the game port joystick.', 0 ; the wide header's own line (SPEC.md 31.9.4)
 
 ; -----------------------------------------------------------------------------
 ; joyui_paint - DSV_CPPAINT: DI/DX = the pane's left/top, CX/BX = its size,
