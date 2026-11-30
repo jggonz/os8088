@@ -15,3 +15,15 @@ white). `tools/os88wall.py` turns each pair into a `.WAL` file (SPEC.md
 | Floppies | `floppy-c.png` | `floppy-m.png` |
 | Waves | `waves-c.png` | `waves-m.png` |
 | Stone | `stone-c.png` | `stone-m.png` |
+
+## One-time correction of the mono tiles (2026-11-30)
+
+`fixmono.py` edits `bricks-m.png` and `stone-m.png` at the logical-pixel level
+(QA-2 of the wallpaper fan-out). The generated BRICKS tile left the odd rows
+of the left bricks empty and checkered the right ones, so its left 16 logical
+columns were far darker and the 64-px repeat showed as a stripe on Hercules and
+CGA; STONE had two nearly empty column groups. White pixels per 8-column group
+(256 cells each): BRICKS 56 64 78 88 103 106 80 82 became 98 106 98 106 98 106
+98 106; STONE 76 105 79 88 98 81 48 29 became 85 105 91 99 98 92 75 72. The
+script is idempotent and is a record of the edit, not part of `make`; the
+art is not regenerated.
