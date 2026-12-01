@@ -77,8 +77,32 @@
    "master_sha256": "4ad6015b6a1f8ad0d5f88cb64315e261f4bdda841b8f20195ece42d5d814b1dc",
    "model": "gpt-6.2-astra",
    "mono": "rooms/R02-m.png",
-   "mono_sha256": "48c322452467de96bc8628372f10f9221481045e57ab9b9961fb95b2bf6914a8",
-   "overrides": {},
+   "mono_sha256": "656424ab06dcc15e69201ba3560c5bb2259ff8c083ee00e8f5f767558a0ac2c4",
+   "overrides": {
+    "relabel": [
+     {
+      "from": [
+       14
+      ],
+      "region": "wall",
+      "to": [
+       7,
+       9
+      ]
+     },
+     {
+      "from": [
+       7,
+       14
+      ],
+      "region": "wall",
+      "to": [
+       7,
+       9
+      ]
+     }
+    ]
+   },
    "prompt": "prompts/sent/R02.txt",
    "prompt_sha256": "078f1d67a9c5639453b08a9d615490e5115582cddd36f0ac371bec5b807e8aa2",
    "size": [
@@ -86,7 +110,7 @@
     336
    ],
    "source": "rooms/R02.png",
-   "source_sha256": "cce3369cf9d2dcdb2e4b7f088b7910b1d66e7af4a84d58d620ebde3c413da4d5"
+   "source_sha256": "0b9746e25461199d2befda79a89ecfc424c443ddabe3c8cea6a11ffdeadbbdcf"
   },
   "R03": {
    "crop": [
@@ -102,8 +126,32 @@
    "master_sha256": "23b7f3a7b091c0aeaf69ea77c17b4b932d4597283890b34034b791d1a72d94d7",
    "model": "gpt-6.2-astra",
    "mono": "rooms/R03-m.png",
-   "mono_sha256": "5342120c0d2e2cdf542f4082d12b930ebf5c7024a01d7480ffd8f8a3005cb391",
-   "overrides": {},
+   "mono_sha256": "8d346037422f99b0481b099445d708aa16db66b1620da76069a12cf82de72569",
+   "overrides": {
+    "relabel": [
+     {
+      "from": [
+       14,
+       15
+      ],
+      "region": "wall",
+      "to": [
+       7,
+       11
+      ]
+     },
+     {
+      "from": [
+       15
+      ],
+      "region": "wall",
+      "to": [
+       7,
+       11
+      ]
+     }
+    ]
+   },
    "prompt": "prompts/sent/R03.txt",
    "prompt_sha256": "7121458f1ccff016dea80090ac624aa335c5313fc13c81195921518760b87915",
    "size": [
@@ -111,7 +159,7 @@
     336
    ],
    "source": "rooms/R03.png",
-   "source_sha256": "844de0e206149a425a01e32741374adf2f47dd158d3344248b5908c8c5b34423"
+   "source_sha256": "b66d2153379220ea9586d8e75fba182a61950ad4812b034101a8ac9caff08e68"
   },
   "R04": {
    "crop": [
@@ -320,8 +368,21 @@
    "master_sha256": "366ba691bcf660d178683cc687d9a10993ed7194f77873c0223951fd5a4a7418",
    "model": "gpt-6.2-astra",
    "mono": "rooms/R07-m.png",
-   "mono_sha256": "48a1f19f66f6f764e4e346de295beec7be469667c0a9d5dae98dee586b9897df",
-   "overrides": {},
+   "mono_sha256": "16efb3c275ec42ef42e04342c4cf6c76c261b0b0886fff1eed4067ffcb3b9c5a",
+   "overrides": {
+    "relabel": [
+     {
+      "from": [
+       1
+      ],
+      "region": "wall",
+      "to": [
+       1,
+       8
+      ]
+     }
+    ]
+   },
    "prompt": "prompts/sent/R07.txt",
    "prompt_sha256": "23e6fc676d9639782a71de2d95f058f6dcf05e19355fe13a09fce1f00bdfddbc",
    "size": [
@@ -329,7 +390,7 @@
     336
    ],
    "source": "rooms/R07.png",
-   "source_sha256": "6abe3178de1328d6b177c1c2bb99ea3bf386ba0d7883ca5321405c49cc43ac39"
+   "source_sha256": "674f857cc3868ca1b435894f66d86cc6f930095a25fa3ec05975fce4e9f5ef31"
   },
   "R08": {
    "crop": [
@@ -395,7 +456,7 @@
    "master_sha256": "ae2a85994511ef62b87b457f4a4c316d63dcd3f8600483323dac4a3234dff580",
    "model": "gpt-6.2-astra",
    "mono": "rooms/R10-m.png",
-   "mono_sha256": "ba9f8ac9d7433f54c7652f4630723f02d7b984667218a1e3fbfc24a1007cbbf5",
+   "mono_sha256": "32b43bde008dcff65636a3a96b5aa1a6ebae7696b5d56dce9110cb0a164b9cd3",
    "overrides": {
     "bil_range": 24.0,
     "relabel": [
@@ -427,6 +488,17 @@
       "to": [
        15
       ]
+     },
+     {
+      "from": [
+       14,
+       15
+      ],
+      "region": "wall",
+      "to": [
+       11,
+       15
+      ]
      }
     ]
    },
@@ -437,7 +509,7 @@
     336
    ],
    "source": "rooms/R10.png",
-   "source_sha256": "6d7c55a6660f3568b93fdfdb71d6e4c7ee499722e97b8a4a13a39d251edebfa7"
+   "source_sha256": "135feee9982ef6f47aaaa2e94110ec88b41f12107ae8ca60eb837005a25ee688"
   },
   "R11": {
    "crop": [
@@ -592,7 +664,7 @@
    "master_sha256": "08640386138f45db61fca23c1afff23f87e4166724d88f5d11b1432546043181",
    "model": "gpt-6.2-astra",
    "mono": "rooms/R14-m.png",
-   "mono_sha256": "5de4c783d7386604a37744e03a7839e9a50b4e6e9501594131e98551da33f5c0",
+   "mono_sha256": "ddacfe79bf18bb6eafcf55cd7ae4ea4816157a8a37104aa3d26f4829dde389f2",
    "overrides": {
     "relabel": [
      {
@@ -624,6 +696,27 @@
        14,
        15
       ]
+     },
+     {
+      "from": [
+       14,
+       15
+      ],
+      "region": "wall",
+      "to": [
+       7,
+       14
+      ]
+     },
+     {
+      "from": [
+       14
+      ],
+      "region": "wall",
+      "to": [
+       7,
+       14
+      ]
      }
     ]
    },
@@ -634,7 +727,7 @@
     336
    ],
    "source": "rooms/R14.png",
-   "source_sha256": "0b0841a325a9d3987f51d35938546af9de30f990cbcd26f63b791b3ea565697a"
+   "source_sha256": "60190fc635ada77c22c6cc799a1b32a5d30ccde812b4b306d468ece99859c2f7"
   },
   "R15": {
    "crop": [
@@ -650,7 +743,7 @@
    "master_sha256": "4f1c10842f4878755c9b8a4eeef9feb648ea32b2218f90c5ca529ec2e7bc0d05",
    "model": "gpt-6.2-astra",
    "mono": "rooms/R15-m.png",
-   "mono_sha256": "1c54b1b306a4e81a2f97474b82822510ba274364127c87bd4d1553325fec8fc8",
+   "mono_sha256": "1fe21894f3d917b9cc9d976f056b1fe07539b57564652d1739d6db5e2fe994ff",
    "overrides": {
     "allow": [
      [
@@ -688,6 +781,17 @@
        12,
        14
       ]
+     },
+     {
+      "from": [
+       12,
+       14
+      ],
+      "region": "wall",
+      "to": [
+       6,
+       12
+      ]
      }
     ]
    },
@@ -698,7 +802,7 @@
     336
    ],
    "source": "rooms/R15.png",
-   "source_sha256": "a45413e97a1aa7be3364d6689c69daf14d441be4ab2fa1341c1ab10c14cacefc"
+   "source_sha256": "0330096ed564c853b8b55115481c4ac42b9914cab1ab35897da6ab89a5206f75"
   },
   "R16": {
    "crop": [
@@ -999,7 +1103,7 @@
    "master_sha256": "a0519b5caa94561d307572a36fac056b6d4d773cb5a9b4b8aa9125eabb4faa38",
    "model": "gpt-6.2-astra",
    "mono": "trees/T04-m.png",
-   "mono_sha256": "678b0b2d14f9d1c4bd9b4d766f50dd8f09cc3f4203cf5f3c5f123e458430507f",
+   "mono_sha256": "8583d11036a5d0e5d2facfb3cb289759e4c2f848a48c5b1a7e055b61c4fe86ae",
    "overrides": {
     "adjust": {
      "brightness": 0.9
@@ -1025,10 +1129,6 @@
      [
       0,
       6
-     ],
-     [
-      6,
-      12
      ]
     ]
    },
@@ -1040,7 +1140,7 @@
     256
    ],
    "source": "trees/T04.png",
-   "source_sha256": "09b38076a6ac38466b98f0b56c2609c38084aaf6ff4d9e614eb0ee955cddeaea"
+   "source_sha256": "4c5fccf4ced1042da1d66050f1297b85a7f9e35e06fbc0468121072ff53161f6"
   },
   "T05": {
    "boxes": [

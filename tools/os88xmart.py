@@ -574,6 +574,15 @@ def quantise(master_rgb, alpha, w, h, box, cfg):
             bm = np.zeros_like(m)
             bm[by0:by1, bx0:bx1] = True
             m &= bm
+        if r.get('region') == 'wall':
+            # the wall band: above the skirting, outside every glass opening
+            # (grown by 3 px so a window's own reveal keeps its colour)
+            rm = cfg['_meta']
+            bm = np.zeros_like(m)
+            bm[:rm['skirting_y'], :] = True
+            for gx, gy, gw, gh in rm.get('glass', []):
+                bm[max(0, gy - 3):gy + gh + 3, max(0, gx - 3):gx + gw + 3] = False
+            m &= bm
         labels = np.where(m, q.cands.index(to), labels)
     return labels, opaque, q
 
@@ -930,8 +939,9 @@ def draft_room(aid, cfg, master):
         x0 = (W - cw) // 2
         box = [x0, 0, x0 + cw, H]
     alpha = np.ones((H, W))
-    labels, opaque, q = quantise(rgb, alpha, ROOM_W, ROOM_H, box, cfg)
     meta = load_toml(os.path.join(ART, 'rooms.toml')).get(aid, {})
+    cfg = dict(cfg, _meta=meta)
+    labels, opaque, q = quantise(rgb, alpha, ROOM_W, ROOM_H, box, cfg)
     if meta.get('glass'):
         idx0 = render_labels(labels, opaque, q)
         gx, gy, gwb, gh, gm = glass_mask([bytes(r) for r in idx0], meta)
