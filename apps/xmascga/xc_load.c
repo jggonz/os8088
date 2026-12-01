@@ -22,19 +22,26 @@ static int xc_cga_h(int h) { return (h * 25 + 21) / 42; }
 
 int xc_room_load(int id)
 {
-    unsigned sc, gb, gh, gl, gp;
+    unsigned head, rec, gb, gh, gl, gp, sz;
     int r;
     xp_nb = 0;
     r = xp_locate(XP_KIND_ROOM, id, 2);
     if (r) return r;
-    sc = os88_mem_claim_p(((xp_ent_len + 511) & 0xFE00u) >> 4);
-    if (!sc) return XP_E_NOMEM;
-    r = xp_read_seg(xp_err_pack, xp_ent_sec, sc, 0, xp_ent_len);
-    if (!r) r = xp_record_check(sc, 0, xp_ent_len);
+    /* ONE claim, as the window's loads (XMASTREE-SPEC 2.1): the picture and
+     * the largest glass at its head, the record read into its tail (a
+     * sub-segment at a 512-byte boundary, so the int 13h runs stay
+     * page-safe), decoded head-ward, then shrunk to picture + glass */
+    head = (XC_PIC_PARAS + ((XT_GLASS_MAX + 15) >> 4) + 31) & ~31u;
+    xp_nb = os88_mem_claim_p(head + (((xp_ent_len + 511) & 0xFE00u) >> 4));
+    if (!xp_nb) return XP_E_NOMEM;
+    rec = os88_seg_sub(xp_nb, head, 0);
+    r = rec ? XP_OK : XP_E_NOMEM;
+    if (!r) r = xp_read_seg(xp_err_pack, xp_ent_sec, rec, 0, xp_ent_len);
+    if (!r) r = xp_record_check(rec, 0, xp_ent_len);
     if (!r && (xp_nck != 2 || xp_meta_len > XT_ROOMMETA_MAX || xp_ck[0][1] != XC_PIC_BYTES))
         r = XP_E_DAMAGED;
     if (!r) {
-        os88_seg_get(xp_rm, sc, xp_meta_off, xp_meta_len);
+        os88_seg_get(xp_rm, rec, xp_meta_off, xp_meta_len);
         xp_rm_len = xp_meta_len;
         if (xt_room_meta_check(xp_rm, xp_rm_len) != 0 || xp_rm[XT_RM_ID] != id) r = XP_E_DAMAGED;
     }
@@ -43,16 +50,13 @@ int xc_room_load(int id)
     gl = gb * gh;
     if (!r && (xp_ck[1][1] != gl || gl > XT_GLASS_MAX)) r = XP_E_DAMAGED;
     gp = (gl + 15) >> 4;
-    if (!r) {
-        xp_nb = os88_mem_claim_p(XC_PIC_PARAS + gp);
-        if (!xp_nb) r = XP_E_NOMEM;
-    }
-    if (!r && xt_decomp(sc, xp_cdata, xp_ck[0][0], xp_nb, XC_PIC_BYTES) != 0) r = XP_E_DAMAGED;
+    if (!r && xt_decomp(rec, xp_cdata, xp_ck[0][0], xp_nb, XC_PIC_BYTES) != 0) r = XP_E_DAMAGED;
     xt_music_tick();
-    if (!r && xt_decomp(sc, xp_cdata + xp_ck[0][0], xp_ck[1][0],
+    if (!r && xt_decomp(rec, xp_cdata + xp_ck[0][0], xp_ck[1][0],
                         os88_seg_sub(xp_nb, XC_PIC_PARAS, 0), gl) != 0) r = XP_E_DAMAGED;
-    os88_mem_free(sc);
-    if (r) { if (xp_nb) os88_mem_free(xp_nb); xp_nb = 0; return r; }
+    if (r) { os88_mem_free(xp_nb); xp_nb = 0; return r; }
+    sz = os88_mem_regrow_p(xp_nb, XC_PIC_PARAS + gp);
+    if (sz) xp_nb = sz;
     return XP_OK;
 }
 
@@ -110,13 +114,20 @@ void xc_preview_drop(void)
 static int ovl_xc_preview_read(int kind, int id);
 int xc_preview_load(int kind, int id)
 {
-    int r;
+    int r, paused;
     if (xc_pre_seg && xc_pre_kind == kind && xc_pre_id == id) return XP_OK;
     xc_preview_drop();
+    xc_band_fix();
     r = xp_locate(kind, id, 2);
     if (r) { xp_err = r; return r; }
-    xt_loading = 1;                     /* the music's gaps here are a load's */
+    /* as the window's loads (xp_op_begin): the music PAUSES across the
+     * read, so a disk call that outlasts a note is silence, not a stuck
+     * note; the gaps are counted as a load's */
+    xt_loading = 1;
+    paused = xa_state() == XA_ST_PLAY;
+    if (paused) xa_pause(1);
     r = ovl_xc_preview_read(kind, id);
+    if (paused) xa_pause(0);
     xt_loading = 0;
     xp_err = r;                         /* what the interface says (xc_perr) */
     return r;
@@ -124,22 +135,25 @@ int xc_preview_load(int kind, int id)
 
 static int ovl_xc_preview_read(int kind, int id)
 {
-    unsigned sc, raw;
+    unsigned head, rec, raw, sz;
     int r;
-    sc = os88_mem_claim_p(((xp_ent_len + 511) & 0xFE00u) >> 4);
-    if (!sc) return XP_E_NOMEM;
-    r = xp_read_seg(xp_err_pack, xp_ent_sec, sc, 0, xp_ent_len);
-    if (!r) r = xp_record_check(sc, 0, xp_ent_len);
+    /* one claim: the largest chunk 0 at its head (a room's picture), the
+     * record in its tail, then shrunk to what chunk 0 was */
+    head = (XC_PIC_PARAS + 31) & ~31u;
+    if ((XC_TREE_RAW_MAX + 15) >> 4 > head) head = (((XC_TREE_RAW_MAX + 15) >> 4) + 31) & ~31u;
+    xc_pre_seg = os88_mem_claim_p(head + (((xp_ent_len + 511) & 0xFE00u) >> 4));
+    if (!xc_pre_seg) return XP_E_NOMEM;
+    rec = os88_seg_sub(xc_pre_seg, head, 0);
+    r = rec ? XP_OK : XP_E_NOMEM;
+    if (!r) r = xp_read_seg(xp_err_pack, xp_ent_sec, rec, 0, xp_ent_len);
+    if (!r) r = xp_record_check(rec, 0, xp_ent_len);
     raw = xp_ck[0][1];
-    if (!r && (raw > XC_TREE_RAW_MAX && raw != XC_PIC_BYTES)) r = XP_E_DAMAGED;
-    if (!r) {
-        xc_pre_seg = os88_mem_claim_p((raw + 15) >> 4);
-        if (!xc_pre_seg) r = XP_E_NOMEM;
-    }
+    if (!r && raw > XC_TREE_RAW_MAX && raw != XC_PIC_BYTES) r = XP_E_DAMAGED;
     xt_music_tick();
-    if (!r && xt_decomp(sc, xp_cdata, xp_ck[0][0], xc_pre_seg, raw) != 0) r = XP_E_DAMAGED;
-    os88_mem_free(sc);
+    if (!r && xt_decomp(rec, xp_cdata, xp_ck[0][0], xc_pre_seg, raw) != 0) r = XP_E_DAMAGED;
     if (r) { xc_preview_drop(); return r; }
+    sz = os88_mem_regrow_p(xc_pre_seg, (raw + 15) >> 4);
+    if (sz) xc_pre_seg = sz;
     os88_mem_movable(xc_pre_seg, 1);
     xc_pre_kind = kind; xc_pre_id = id;
     return XP_OK;

@@ -55,6 +55,7 @@ static int xc_retry;                    /* what Retry repeats: XC_R_* */
 #define XC_R_PICK    1                  /* ovl_xc_use_pick */
 #define XC_R_SLOT    2                  /* the slot load in xc_ask_arg */
 #define XC_R_PREVIEW 3                  /* a picker's preview */
+#define XC_R_OWED    4                  /* the room a split load owes */
 static int xc_ask, xc_ask_sel, xc_ask_nb, xc_ask_ret, xc_ask_arg;
 static const char *xc_ask_l1, *xc_ask_l2, *xc_ask_b[3];
 
@@ -681,6 +682,15 @@ static void ovl_xc_pack_fail(int retry)
                 "Retry", "Cancel", 0);
 }
 
+/* The room a split load had to give back (xt_pack.c's xp_owed): read it
+ * again, or ask for its disk. */
+void ovl_xc_owed(void)
+{
+    xp_owed = 0;
+    if (xp_stale() && xp_reload() != 0) ovl_xc_pack_fail(XC_R_OWED);
+    xc_inval_all();
+}
+
 /* a scene is on screen: load its art and open the editor, or say why not */
 static void ovl_xc_loaded(int r)
 {
@@ -770,6 +780,7 @@ static void ovl_xc_ask_answer(int b)
         if (b == 0) {
             if (xc_retry == XC_R_PICK) ovl_xc_use_pick();
             else if (xc_retry == XC_R_SLOT) ovl_xc_loaded(xt_files_load_slot((XTWord)xc_ask_arg));
+            else if (xc_retry == XC_R_OWED) xt_kick();
             else xc_pk_shown = -1;          /* the tick asks for the preview again */
         }
     } else if (kind == XC_A_WELCOME) {

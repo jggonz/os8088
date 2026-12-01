@@ -18,6 +18,10 @@
 #define XC_STRIDE    80
 #define XC_PIC_BYTES 16000u     /* a 320 x 200 2bpp picture */
 #define XC_PIC_PARAS 1000
+/* the frame's claim also holds the pack reader's 512-byte BAND (xt_band:
+ * the header sector it reads), at a 512-byte boundary past the picture */
+#define XC_BAND_PARA   1024
+#define XC_FRAME_PARAS (XC_BAND_PARA + 32)
 /* palette 0, high intensity (XMASTREE-SPEC 14.1) */
 #define XC_BLACK     0
 #define XC_GREEN     1
@@ -121,6 +125,8 @@ extern unsigned char xc_kind;   /* the window's display, OS88_VID_* */
 extern int xc_swapped;          /* launched with the window's scene */
 extern int xc_swap_r;           /* xt_swap_take's answer, -1 none */
 void ovl_xc_palette_build(void);
+void ovl_xc_owed(void);
+void xc_band_fix(void);
 void ovl_xc_begin(void);
 void ovl_xc_end(void);
 

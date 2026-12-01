@@ -37,10 +37,16 @@ static const char *ovl_xc_to_window(void);
 /* ---- what the shared sources expect of their host --------------------------- */
 XTWord xt_rows = XC_H;                  /* the pack swap records it */
 int xt_depth_mono(void) { return 2; }   /* every art read is depth 2 */
-void xt_busy_hook(int on) { (void)on; }
+unsigned xt_band;                       /* the pack reader's sector: in the frame's claim */
+void xc_band_fix(void) { if (!xt_band && xc_fseg) xt_band = os88_seg_sub(xc_fseg, XC_BAND_PARA, 32); }
+void xt_busy_hook(int on) { if (on) xc_band_fix(); }
 void xt_base_decimate(unsigned base, int planes, int rows) { (void)base; (void)planes; (void)rows; }
 void xt_alertdone(int button) { (void)button; }
 void xt_pf_noop(void) { }
+/* the reader asks for a wake when a split load (MIDI route) had to undo its
+ * half-done room swap: the loop re-reads the owed room on its next pass */
+static int xc_kick;
+void xt_kick(void) { xc_kick = 1; }
 /* polled from the loop and between a load's rows; TICK is the longest gap
  * between two polls, which is what decides a stuck note (gkmus re-arms per
  * poll) */
@@ -94,6 +100,7 @@ void xc_entry(void)
         xc_poll_mouse();
         xt_music_tick();
         xc_fx_tick();
+        if (xc_kick) { xc_kick = 0; ovl_xc_owed(); }
         xc_ui_tick();
         if (xc_busy_q()) xc_drain();
         else os88_fsx_wait(OS88_FSXW_VSYNC);
@@ -169,7 +176,7 @@ int os88_onclose(void *win)
 /* inside a compaction: assignments only (SPEC.md 66) */
 void os88_onmove(unsigned was, unsigned now)
 {
-    if (xc_fseg == was) xc_fseg = now;
+    if (xc_fseg == was) { xc_fseg = now; xt_band = 0; }    /* xc_band_fix re-derives it */
     if (xt_base == was) xt_base = now;
     if (xt_tree_seg == was) xt_tree_seg = now;
     if (xc_pre_seg == was) xc_pre_seg = now;
@@ -214,9 +221,10 @@ static void *ovl_xc_main(void)
 static int ovl_xc_prepare(void)
 {
     if (os88_mem_total_kb() < XC_MIN_FREE_KB) { xc_refuse("Needs more free memory"); return -1; }
-    xc_fseg = os88_mem_claim_p(XC_PIC_PARAS);
+    xc_fseg = os88_mem_claim_p(XC_FRAME_PARAS);
     if (!xc_fseg) { xc_refuse("Not enough memory"); return -1; }
     os88_mem_movable(xc_fseg, 1);
+    xc_band_fix();
     if (xt_bank_open() != 0) { xc_refuse("Cannot read XTDEC4.BIN"); return -1; }
     ovl_xc_palette_build();
     if (xc_swapped) xc_swap_r = xt_swap_take();
