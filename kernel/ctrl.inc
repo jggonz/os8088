@@ -4222,11 +4222,19 @@ CPW_PY2   equ CPW_PY1 + 51
 
 cp_wal_paint:
     call kentm_si
+    cmp byte [cs:cp_wal_have], 0
+    jne .probed
+    call cp_wal_probe           ; once a panel: which built-ins are on the disk
+.probed:
     xor si, si                  ; SI = the row's offset in cp_wal_nm
     mov dx, CPW_R0Y + CP_PLDY
 .row:
     push si
     push dx
+    mov ax, si
+    shr al, 1                   ; AL = the row
+    call cp_wal_ok
+    call cp_pencf               ; GREYED when its file is not there (136.8.5)
     CPSTAGEX cp_wal_nm
     mov cx, CP_PLX
     call cp_runp
@@ -4236,6 +4244,7 @@ cp_wal_paint:
     add si, 2
     cmp si, CPW_NROW * 2
     jb .row
+    call cp_penlive
     call cp_wal_ctls
     lea ax, [di+CPW_PX1]
     lea bx, [bp+CPW_PY1]
@@ -4257,6 +4266,7 @@ cp_wal_paint:
 cp_wal_ctls:
     call kentm_si
     call cp_wal_live            ; BL = the live row (0FFh: none of them)
+    inc bl                      ; ...as a control id, 1..7 (0FFh -> 0: none)
     lea dx, [bp+CPW_R0Y]
     xor al, al
 .row:
@@ -4266,8 +4276,11 @@ cp_wal_ctls:
     lea cx, [di+CP_PGX]
     mov bh, al
     inc bh                      ; control id 1..7
-    cmp al, bl
-    call cp_rad
+    call cp_wal_ok              ; CF = greyed: the dot is drawn, dimmed
+    mov ax, OS88UI_GRADIO
+    adc ah, 0                   ; ...AH = OS88UI_DIS (1) or 0
+    cmp bh, bl
+    call cp_gz
     pop dx
     pop bx
     pop ax
@@ -4337,6 +4350,8 @@ cp_wal_click:
     shr ax, cl                  ; the row: the bands are 16 tall
     cmp al, CPW_NROW
     jae .done
+    call cp_wal_ok
+    jc .done                    ; greyed is inert, press and release (47 rule 2)
     inc al                      ; control id 1..7
     call cp_ctl
     jc .done
@@ -4387,7 +4402,94 @@ cp_wal_path:
     mov word [bx+3], 'L'        ; 'L', then the NUL
     ret
 
+; cp_wal_ok - may row AL (0 None, 1..6) be chosen? (SPEC.md 136.8.5)
+; out: CF = 1 its file is not in SYSTEM\WALLPAPR\ (greyed); all else kept
+cp_wal_ok:
+    push ax
+    push cx
+    mov cl, al
+    or al, al
+    jz .ok                      ; None needs no file (CF = 0)
+    mov al, [cs:cp_wal_have]    ; bit row-1 = present
+    shr al, cl                  ; CF = bit row-1
+    cmc
+.ok:
+    pop cx
+    pop ax
+    ret
+
+; cp_wal_probe - which of the six files are on the boot volume? ONCE per panel
+; (the module's scratch is zero at load). Bit 7 = probed, bit n-1 = row n there.
+; A disk that cannot be read proves nothing, so then every row stays live
+; (47 rule 3: grey a fact); a missing SYSTEM or WALLPAPR folder IS the fact.
+; The user's volume and folder are banked and put back (SPEC.md 51.5.2.1).
+cp_wal_probe:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    CSDO mov byte [CSEG cp_wal_have], 0FFh
+    CPXC drv_vol_bank
+    CPXC drv_mounted
+    jc .back                    ; unknown: all live
+    CSDO mov byte [CSEG cp_wal_have], 80h
+    CPSTAGE cp_wsys
+    call cp_wal_cd
+    jc .back
+    CPSTAGE cp_wwp
+    call cp_wal_cd
+    jc .back
+    mov di, 1
+.r:
+    mov ax, di
+    call cp_wal_path            ; SI = 'NAME.WAL', staged
+    call COLD_SEG:dwf_dskw_stat
+    jc .nx
+    mov cx, di
+    dec cx
+    mov al, 1
+    shl al, cl
+    CSDO or [CSEG cp_wal_have], al
+.nx:
+    inc di
+    cmp di, CPW_NROW
+    jb .r
+.back:
+    CPXC drv_vol_back
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+; cp_wal_cd - stand in the folder SI (staged) of the boot volume; CF = 1 not
+cp_wal_cd:
+    call COLD_SEG:dwf_dskw_stat
+    jc .r
+    test al, 10h
+    jz .no                      ; a FILE of that name
+%ifdef OS88_FAT32
+    mov ax, bx
+    CLU_TAX
+%else
+    or bx, bx
+%endif
+    jz .no
+    mov al, [dsk_bootvol]
+    call COLD_SEG:dskf_dsk_goto
+.r:
+    ret
+.no:
+    stc
+    ret
+
 TOASTSTR cp_wal_fail, 'Wallpaper unavailable'
+CPS cp_wsys, 'SYSTEM'
+CPS cp_wwp, 'WALLPAPR'
 CPS cp_s_wal, 'Wallpaper'
 CPS cp_wn0, 'None'
 CPS cp_wn1, 'Bricks'
@@ -4397,6 +4499,9 @@ CPS cp_wn4, 'Floppies'
 CPS cp_wn5, 'Waves'
 CPS cp_wn6, 'Stone'
 cp_wal_nm: dw cp_wn0, cp_wn1, cp_wn2, cp_wn3, cp_wn4, cp_wn5, cp_wn6
+section .modcb
+cp_wal_have: resb 1             ; cp_wal_probe's answer; 0 = not probed yet
+section .modu
 %endif
 
 ; =============================================================================

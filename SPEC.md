@@ -263004,7 +263004,8 @@ has 673 bytes of its `MOD_MAX_KB` bound left. Seven rows always fit, so the
 list never scrolls and §31.1.5 does not apply; a `.WAL` that is not a
 built-in is reached through the wide face's gallery, which lists
 `SYSTEM\WALLPAPR\` (§136.7; Browse... is deferred on both faces). The page costs
-**no disk call at open, at paint or at a press on the live row**; a press on
+**one probe of the boot volume when it first opens in a panel (§136.8.7), and
+no disk call at any later paint or at a press on the live row**; a press on
 another row costs `CPG_WALL`'s one read and one write (§136.4) and nothing
 else of ours.
 
@@ -263037,6 +263038,28 @@ resident kernel-window callback (`drv_dlg_done_x`, §51.10): a resident byte
 the compact face may not spend (§136.1). It is **deferred to a later PR on
 both faces** (136.7.3, the lead's D8), which will rule the resident callback
 for it; the design reference's Browse button is not built on either face.
+
+#### 136.8.7 A radio whose file is absent is greyed (D12, 2026-11-30)
+
+§47 rule 3: grey a fact. The fact is the file's absence from the boot volume's
+`SYSTEM\WALLPAPR\`, and since D12 (§136.10.3) the 360KB system disk really
+lacks four of the six. The first paint of the page in a panel runs
+`cp_wal_probe`: it banks the user's volume and folder (`drv_vol_bank`), makes
+the boot root current (`drv_mounted`), enters `SYSTEM` then `WALLPAPR`
+(`dskw_stat` + `dsk_goto`, the walk `wl_walk` makes) and stats the six names
+(`dskw_stat`, one `NAME.WAL` each), then puts the user's place back
+(`drv_vol_back`). The answer is one byte of the module's scratch (bit 7 =
+probed, bit n-1 = row n present), zero on every load, so a panel probes once
+and a file copied in while the panel is open shows at the next open. A row
+whose bit is clear (`cp_wal_ok`, CF = 1) is lettered in the grey pen
+(`cp_pencf`), its radio is drawn with `OS88UI_DIS`, and a press on it is not
+armed (§13.8.3) - the one predicate drives the label, the glyph and the
+refusal, so the three cannot disagree (§47 rule 1). On a 1bpp adapter grey is
+the checkerboard of §39.4, which is how it reads on CGA and Hercules. None is
+never greyed. A volume that cannot be read proves nothing, so then every row
+stays live and a press meets the gate's `Wallpaper unavailable` toast; a
+missing `SYSTEM` or `WALLPAPR` folder is a fact and greys all six. Cost: image
++ bss of `CTRL.DRV` only, no resident byte.
 
 #### 136.8.6 Cost
 
@@ -263212,6 +263235,20 @@ value, not size), and the open wide panel's one claim is its own image's
 granules, about 1KB more than before the joystick and the Wallpaper page.
 Measured after that merge, image + bss: `CPWIDE.DRV` 31,116 / 31,112 /
 31,146 of 31,744 (598 bytes spare on kern_mega).
+
+#### 136.10.3 The 360KB system disk carries two wallpapers (the owner's choice, D12, 2026-11-30)
+
+With all six `.WAL` files the 360KB system disk was 703 of 706 clusters full,
+three free, too few for `DESKCAL.DAT` and the RAMSEED build. The owner chose
+to keep `BRICKS.WAL` and `WEAVE.WAL` (one cluster each) in `SYSTEM\WALLPAPR\`
+there, so a 5150 still has wallpaper out of the box, and to put `CIRCUIT`,
+`FLOPPIES`, `WAVES` and `STONE` in `util360.img`'s `\WALLPAPR\` folder, to be
+copied into the system disk's folder to use. The system disk is now **696 of
+706 clusters (10 free)**, `util360.img` **99 of 354**; the 720KB, 1.2MB and
+1.44MB system disks keep all six. The compact page does not hide the four
+(§136.8.3's table is fixed): it greys a radio whose file is not on the boot
+volume (§136.8.7), so a 360KB machine shows Bricks and Weave live and the rest
+dimmed rather than offering presses that can only toast.
 
 ### 136.11 Testing
 

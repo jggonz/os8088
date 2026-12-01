@@ -35,3 +35,6 @@ to keep the choice. At the next start the wallpaper comes back by itself.
 The wallpapers are the `.WAL` files in the **SYSTEM\WALLPAPR** folder. A
 file you copy there appears as a card in the large Control Panel's gallery.
 On the compact page the list holds only the six that come with the system.
+On the 360KB system disk only **Bricks** and **Weave** are on the disk; the
+other four are in the **WALLPAPR** folder of the Utilities disk, and copying
+one into the system disk's **SYSTEM\WALLPAPR** folder makes it available.
