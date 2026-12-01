@@ -263312,7 +263312,7 @@ picture is chosen, and a cancelled dialog leaves it there.
 every adapter: the file's name in one `font_run` line, a progress bar (a
 frame drawn by the paint, and a fill that only GROWS - each update fills the
 new span and nothing else, so no pixel is written twice), and one `os88ui`
-button, Cancel while it works or Open... while it is idle. Esc is Cancel.
+button: Cancel while it works, Open... while it is idle, OK while its last word is up (step 9). Esc is Cancel.
 It has the standard About card (§12.2).
 
 **The steps.** Each UI-task step is a `W_ONWAKE` turn that re-posts itself, so
@@ -263360,10 +263360,15 @@ a Cancel or the close box is heard between any two of them:
    buffer in bss. The job byte is cleared LAST, and then a wake is posted.
 9. **The door** (`W_ONWAKE`, UI task, with the gfx lock taken for the call):
    `OSAPI_DRV_USE` with AH = `DRVU_UP`, AL = `DRVC_WALL` and ES:SI = the
-   `.WAL`, CX = its length (§136.12, the door). Then it toasts "Wallpaper set" or the
-   refusal's wording (§136.12.9), frees every claim, drops the part and
-   closes its window. The Control Panel, if it is open, is repainted by the
-   gate's `cp_repost`.
+   `.WAL`, CX = its length (§136.12, the door). Then it frees every claim,
+   drops the part, and toasts "Wallpaper set" or the refusal's wording
+   (§136.12.9) for `WI_TOASTT` = 55 ticks (~3 s, `TOAST_TICKS`). **The window
+   waits that toast out before it closes** - a closing package takes its own
+   toast with it (`toast_owner_gone`, §59.6) - with its button saying **OK**
+   (OK, Esc or the close box close it at once). The worker ticks the wait: in
+   that state its idle pass posts a wake, and the wake closes the window once
+   56 ticks have gone. A silent end (Cancel, the close box) closes at once. The
+   Control Panel, if it is open, is repainted by the gate's `cp_repost`.
 
 **The services**, far-called by the part through `[cs:PXP_PKG]`. Each sets its
 own DS (`[cs:wi_dsel]`), keeps every register but its outputs, calls
