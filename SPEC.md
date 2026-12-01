@@ -262798,7 +262798,7 @@ Pinned by the mockups `docs/wallpaper/wall-wide-vga-640x480.png` and
 `wall-wide-vesa-1024x768.png`: a Wallpaper row in the sidebar's APPEARANCE
 group, a gallery of thumbnail cards (None first, then every `.WAL` in
 `SYSTEM\WALLPAPR\`), a preview, the selected file's line and **Apply**. The
-mockups' **Browse...** is DEFERRED (136.7.3) and is not on the page. A card
+mockups' **Browse...** sits left of Apply (136.7.3). A card
 acts on the press but only
 SELECTS: it moves the ring and redraws the preview and the file line.
 **Apply** commits it through `CPG_WALL` - the one disk write and the one full
@@ -262854,16 +262854,19 @@ toasts "Not a wallpaper" for `WLR_BAD` and "Wallpaper unavailable" (21
 characters, the compact face's toast too, 136.8.4) for any other reason, and
 leaves the page as it was.
 
-**Browse... is DEFERRED to a later PR** (docs/plans/WALLPAPER-PLAN.md,
-Deferred; the lead's D8). The Standard File dialog's completion proc for a
-kernel window is a near proc in `KERNEL_SEG`, which an image cannot be (the
-precedent is `fm_img_done_x`, 18.99.8), so Browse... needs one resident
-thunk, and kern_emu had about 5 bytes of margin after 136.10.1's size pass
-when that was decided (110 since the merge with main, 136.10.1).
-The button is therefore NOT drawn - not even greyed, because nothing on the
-screen may promise what does not work - and neither its layout space, its
-string nor its arm id is assembled. The gallery is what is in
-`SYSTEM\WALLPAPR\`: a `.WAL` copied there appears as a card.
+**Browse...** (D13, D14; the compact face's twin is 136.8.5, the gate's verb is
+136.12) is a `cpk_button` in the normal look, x R - 163 .. R - 84 at y BT, 18
+tall, the 5 px left of Apply's default ring; it is never greyed, since a file
+can always be asked for. It is armed with `CPW_ID0` + 2, drawn pressed, and
+fires on the release inside the same rect, like Apply. The release is
+`CPG_WALL` AL = 5 (BROWSE), which opens the Standard File dialog on the panel
+and answers it in `CTRL.DRV` (136.12), so the page holds no completion proc
+and no resident byte is spent. **It applies at once** (the lead's Q5): the
+chosen `.WAL` or picture becomes the wallpaper and the gate repaints every
+window; no temporary card is added to the gallery and nothing is staged on the
+page. CF = 1 (a refusal, or a gate that has no BROWSE yet) toasts
+"Wallpaper unavailable" and leaves the page as it was. The button's label is
+`Browse...`, one 9-character string in the image.
 
 #### 136.7.4 What is read, and what it costs on the XT
 
