@@ -1,5 +1,5 @@
-20261123
-* Borat Teaches Typing, a typing tutor
-* Wide Control Panel on VGA and VESA
-* Display page lists every VESA mode
-* Drivers page with categories, details
+20261201
+* Desktop wallpaper from PNG or JPEG
+* Joystick: one driver for every game
+* Iomega Zip drives, parallel port
+* PC1 50/60 Hz, later SixPakPlus clock
