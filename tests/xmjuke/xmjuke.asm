@@ -6,10 +6,14 @@
 %define CC_HAS_ONKEY
 %define CC_HAS_ONCLOSE
 %define CC_HAS_ONTIMER
-%define CC_HAS_PARTS                ; one art part: the two banks
+%define CC_HAS_PARTS                ; the banks, then the ovl_* module
+%define CC_HAS_OVL                  ; xt_audio.c's cold half, as in the game
+%define CC_OVL_PART
+%assign CC_PARTS_AFTER_OVL 0
 %include "cc/crt0.asm"
-    CC_PARTS_BEGIN 1
-      OS88_PART OP_ASSET                           ; 0 XMJBANKS.BIN, the banks
+    CC_PARTS_BEGIN 2
+      OS88_PART OP_ASSET, OP_COMP                  ; 0 XMJBANKS.BIN, the banks
+      CC_OVL_ROW                                   ; 1 the ovl_* module
     CC_PARTS_END
 %include "xmjuke.gen.asm"
 %define BX_CORE_ONLY                ; the band core: its art lookup, bx_art_at

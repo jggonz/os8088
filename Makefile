@@ -11872,10 +11872,10 @@ gkmusdemo: $(BUILD)/gkmjuke.img $(BUILD)/gkmjuke360.img
 # instrument for hearing and capturing every route (tests/xmjuke).
 XMMUSSRC := $(wildcard apps/xmastree/music/*.xms) apps/xmastree/music/patches.txt \
             apps/xmastree/music/sfx.txt tools/os88xmmus.py tools/os88gkmus.py
-$(eval $(call CC_PACKAGE,xmjuke,../tests/xmjuke,,$(BUILD)/XMJBANKS.BIN))
+$(eval $(call CC_PACKAGE,xmjuke,../tests/xmjuke,XMJUKE.OVL,$(BUILD)/XMJBANKS.BIN,part))
 $(BUILD)/XMJBANKS.BIN: $(XMMUSSRC) | $(BUILD)
 	python3 tools/os88xmmus.py build -o $@ --header apps/xmastree/music/xt_tracks.h
-$(BUILD)/xmjuke.raw.asm: apps/cc/gk.h apps/xmastree/music/xt_tracks.h
+$(BUILD)/xmjuke.raw.asm: apps/cc/gk.h apps/xmastree/music/xt_tracks.h apps/xmastree/xt_audio.c apps/xmastree/xt_audio.h
 $(BUILD)/xmjuke.bin: apps/cc/gkmus.inc apps/breadxt/draw.inc
 $(BUILD)/xmjuke.img: $(BUILD)/xmjuke.o88 tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 1440 $(BUILD)/xmjuke.o88

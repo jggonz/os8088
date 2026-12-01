@@ -1654,6 +1654,10 @@ def header_text(songs, d):
     for i, f in enumerate(fx):
         out.append(f"#define XA_SFX_{f['name'].upper()} {i}")
     out.append(f"#define XA_NSFX {len(fx)}")
+    out.append("/* each effect's length in OS ticks (xt_audio.c's rate limit) */")
+    out.append("static const unsigned char xa_sfxlen[XA_NSFX] = {")
+    out.append("    " + ", ".join(str(sum(d for _, d in f["steps"])) for f in fx))
+    out.append("};")
     out.append("static const char *const xa_titles[XA_NTRACKS] = {")
     out += [f"    \"{s.title}\"," for s in songs]
     out.append("};")
@@ -1661,7 +1665,7 @@ def header_text(songs, d):
     out += [f"    \"{s.credit}\"," for s in songs]
     out.append("};")
     out.append("/* seconds, once through (the radio's progress) */")
-    out.append("static const unsigned char xa_secs[XA_NTRACKS] = {")
+    out.append("static const unsigned char xa_secs_t[XA_NTRACKS] = {")
     out.append("    " + ", ".join(str(int(round(s.comp['ticks'] / TICK_HZ))) for s in songs))
     out.append("};")
     out.append("#endif")

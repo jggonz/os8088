@@ -14,6 +14,10 @@
 #define XA_SFX_PAGE 6
 #define XA_SFX_CLICK 7
 #define XA_NSFX 8
+/* each effect's length in OS ticks (xt_audio.c's rate limit) */
+static const unsigned char xa_sfxlen[XA_NSFX] = {
+    2, 3, 3, 4, 5, 13, 2, 1
+};
 static const char *const xa_titles[XA_NTRACKS] = {
     "Deck the Halls",
     "Jingle Bells",
@@ -39,7 +43,7 @@ static const char *const xa_credits[XA_NTRACKS] = {
     "F. Mendelssohn. Setting: Rabanus Flavus (CC0). Arr. os8088 XMASTREE, CC0.",
 };
 /* seconds, once through (the radio's progress) */
-static const unsigned char xa_secs[XA_NTRACKS] = {
+static const unsigned char xa_secs_t[XA_NTRACKS] = {
     72, 90, 73, 55, 71, 55, 84, 55, 77, 77
 };
 #endif
