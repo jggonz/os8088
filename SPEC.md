@@ -262696,15 +262696,39 @@ alias is readable):
 
 | depth | display | how |
 |---|---|---|
-| planar 4bpp | VGA 640x480, EGA 640x350 | the colour tile converted at load to four bit planes, each row replicated to 64 pixels (8 bytes a plane, 32 a row). Per piece, the rows are first ROTATED IN PLACE to the piece's bit phase (`(x1 + ox) mod 8`'s byte phase is a start offset; the bit phase is a rotation kept in `wl_rot`, so the next piece at the same phase pays none). Then plane by plane under the Map Mask, with the Read Map on the same plane: each edge byte one read-modify-write `dest ^= (pat ^ dest) & mask` in write mode 0 (the Bit Mask stays FFh, so no latch trick and no GC state beyond Map Mask and Read Map to restore), the interior 8 bytes a turn from four registers. **The cost per byte does not depend on the picture**: a busy tile costs what a plain one does, unlike `OSAPI_GFX_BLIT4`'s cost per run (§5.4.1.3). Four writes a byte where `gfx_fill_gray` makes one - the price of 16 colours |
-| 1bpp | CGA 640x200, Hercules 720x348 | the mono tile, through §32's row addressing (`gfx_rect_setup`'s first byte, then `[vid_rowadd]` / `[vid_wrapbit]` / `[vid_wrapfix]` a row - `gfx_nextrow`'s step); one store per interior byte, one `dest ^= (pat ^ dest) & mask` per edge byte (§39.25.1), as `sw_fill_gray` |
+| planar 4bpp | VGA 640x480, EGA 640x350 | the colour tile converted at load to four bit planes, each row replicated to 64 pixels and stored as 9 bytes - its 8 and byte 0 again, so a WORD read at any byte phase is the row's next two bytes, the wrap included. The bit phase is a rotation kept in `wl_rot` (rows ROTATED IN PLACE, so the next piece at the same phase pays none; every single-display arrangement is phase 0). **Each piece's row is COMPILED once** (`wl_jit`, into `wl_code` in the module's bss): the masked edges that exist, the interior as straight-line code with no loop and no test - `movsw`s off the 9-byte row up to 17 bytes, past that the row's four words loaded into registers once and a `stosw` a word - then gfx_nextrow's step and the loop. So every decision a row used to make (which edges, how many bytes, the tile's wrap, the banks) is made once a piece, and a row is its moves and ~50 clocks. Then plane by plane under the Map Mask, with the Read Map on the same plane, in BANDS of rows between the tile's wraps: each edge byte one read-modify-write `dest ^= (pat ^ dest) & mask` in write mode 0 (the Bit Mask stays FFh, so no latch trick and no GC state beyond Map Mask and Read Map to restore). **The cost per byte does not depend on the picture**: a busy tile costs what a plain one does, unlike `OSAPI_GFX_BLIT4`'s cost per run (§5.4.1.3). Four writes a byte where `gfx_fill_gray` makes one - the price of 16 colours: 64x64 is 3.0x `GFX_FILL_GRAY` on the 5150 (§136.6.1) |
+| 1bpp | CGA 640x200, Hercules 720x348 | the mono tile in the same 9-byte rows and through the same compiled row, with §32's row addressing compiled into it (`gfx_rect_setup`'s first byte, then `[vid_rowadd]`, and `[vid_wrapbit]` / `[vid_wrapfix]`'s test only on a display with banks - `gfx_nextrow`'s step); one store per interior byte, one `dest ^= (pat ^ dest) & mask` per edge byte (§39.25.1), as `sw_fill_gray` |
 | packed | VESA (§120), 8 and 16 bpp | per row, the colour tile row expanded at the piece's phase into a packed 4bpp row in the module (`cw` a power of two: a copy of whole bytes, one nibble shift when the phase is odd) and laid with the existing `VX_BLIT4` selector - the driver maps each index through its own palette at either depth. **No `VX_ABI_VER` change** |
 
-The tile data lives in the module's bss (§2.8.3's tail): the file as read
-(header, colour tile, mono tile: at most 2,580 bytes), the four planes (at
-most 2,048) and one scratch area of 2,580 bytes that a CHOOSE reads the new
+The tile data lives in the module's bss (§2.8.3's tail): the four planes
+(2,304: 64 rows of 9 bytes a plane), the mono tile (576), the compiled row
+(`wl_code`, 160 - Hercules' 90-byte row at its worst compiles to 150) and
+one scratch area of 2,580 bytes that a CHOOSE reads the new
 file into - so a refused file leaves the shown one intact - and that the
 VESA renderer's row (at most 513 bytes) reuses while drawing.
+
+#### 136.6.1 What a piece costs (measured 2026-11-30)
+
+`tools/os88hot.py gfxbench`'s `GFX_DESK 64x64` row on MartyPC's 5150 with
+BRICKS (64x64) as the wallpaper, the sandbox byte-aligned:
+
+| display | the per-row renderer (first cut) | the compiled row | `GFX_FILL_GRAY 64x64` |
+|---|---|---|---|
+| VGA 640x480 (planar) | >= 64,080 us (lapped; tick-timed) | **11,145 us** | 3,707 us |
+| CGA 640x200 (1bpp) | 17,284 us | **4,838 us** | 6,315 us |
+| Hercules 720x348 (1bpp) | 17,247 us | **4,868 us** | 5,962 us |
+
+The first cut paid ~1,200 clocks a ROW on every adapter (two edge calls, a
+byte loop for an interior under 8 bytes, the tile row and its wrap walked
+through memory) - 256 plane-rows on VGA, 64 on the 1bpp ones. A compiled row
+of eight whole bytes is a `lea`, four `movsw` and the step: ~165 clocks.
+The floor at 64x64 is the 2,048 planar stores themselves: 1,024 `movsw` at
+26 clocks is 5.6 ms, and the row step (~50 clocks x 256) 2.7 ms more, so
+~3x the gray fill is where four planes put it, not a cost left to find. A
+wide piece (18 bytes and up) stores at ~20 clocks a word after four loads, so
+a whole 640x480 VGA expose (1,920 plane-rows of 80 bytes) is estimated at
+~0.4 s against `GFX_FILL_GRAY`'s ~0.21 s for the same screen; nothing on the
+desk repaints it whole (§11.90).
 
 ### 136.7 The wide Control Panel's Wallpaper page (`kernel/cpw_wal.inc`)
 
