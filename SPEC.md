@@ -266564,7 +266564,7 @@ ships on the four `debug-input` images only (§127.5).
 - **It does not fix anything.** Its job is the report that makes a kernel fix
   possible (upstream's docs/plans/INPUTCHK-PLAN.md (jggonz/os8088 PR 340), *Deferred*).
 
-## 140. XMASTREE — Christmas Tree Decorator (`apps/xmastree/`, `XMASTREE.O88`)
+## 140. XMASTREE — Christmas Tree Decorator (`apps/xmastree/`, `XMASTREE.O88`, `XMASCGA.O88`)
 
 Native C whole-room holiday decorating game. Its binding contract is
 docs/XMASTREE-SPEC.md; its story list is docs/plans/XMASTREE-PLAN.md. It
