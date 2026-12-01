@@ -1077,7 +1077,14 @@ wl_read:
     stc
     ret
 
-; wl_save - wl_scr's [wl_len] bytes as the file at SI, from the boot root
+; wl_save - wl_scr as the file at SI, from the boot root: ALWAYS WL_FMAX
+; bytes (the tile, then wl_check's zeros), and IN PLACE when the file is
+; there already (SPEC.md 136.4.1's save rule). dskw_write_at over a file
+; that owns the bytes walks its chain and allocates nothing, so a second
+; choice needs no free cluster - a replace allocates the new chain BEFORE it
+; frees the old (SPEC.md 18.4), and the 360KB system disk has no room for
+; two (136.10.3). Any refusal there - no file yet, or an older, shorter one
+; whose clusters do not cover WL_FMAX - takes the whole-file write
 ; out: CF = 1, AL = WLR_SAVE: no SYSTEM\APPDATA, or the write refused
 wl_save:
     WLC drv_vol_bank
@@ -1087,10 +1094,15 @@ wl_save:
     PUSH_CSDATA
     pop es
     mov bx, wl_scr
-    mov cx, [cs:wl_len]
+    mov cx, WL_FMAX
+    xor ax, ax                  ; DX:AX = offset 0
     xor dx, dx
-    call COLD_SEG:dwf_dskw_write    ; UNPACKED: the reader takes either
-    jc .no
+    call COLD_SEG:dwf_dskw_write_at ; IN PLACE: no cluster allocated
+    jnc .ok
+    xor dx, dx
+    call COLD_SEG:dwf_dskw_write    ; ...or created, UNPACKED: the reader
+    jc .no                          ; takes either
+.ok:
     WLC drv_vol_back
     ret
 .no:
@@ -1245,8 +1257,9 @@ wl_s_wp:    db 'WALLPAPR', 0
 
 ; -----------------------------------------------------------------------------
 ; wl_check - is wl_scr a SPEC.md 136.2 file? Every field, and its length.
-; in:  DX:AX = the bytes read. out: CF = 0 good ([wl_len] set); CF = 1,
-;      AL = WLR_BAD. clobbers: AX, BX, CX, DX
+; in:  DX:AX = the bytes read (WL_FMAX at most: every caller bounds it). out:
+;      CF = 0 good, wl_scr zero-padded to WL_FMAX past the tile; CF = 1,
+;      AL = WLR_BAD. clobbers: AX, BX, CX, DX, DI, ES
 ; -----------------------------------------------------------------------------
 wl_check:
     or dx, dx
@@ -1280,8 +1293,9 @@ wl_check:
     add ax, cx
     add ax, WL_HDR
     cmp ax, [cs:wl_len]
-    jne .bad                    ; not EXACTLY the header's sum
-    mov bx, 7
+    ja .bad                     ; SHORTER than the header's sum. Longer is
+    xchg di, ax                 ; padding (SPEC.md 136.2): DESKWALL.WAL is
+    mov bx, 7                   ; always WL_FMAX bytes (wl_save)
 .n:
     mov al, [cs:wl_scr+10+bx]   ; the name: printable ASCII
     cmp al, 0x20
@@ -1290,6 +1304,14 @@ wl_check:
     ja .bad
     dec bx
     jns .n
+    lea cx, [wl_scr + WL_FMAX]  ; ZEROED from the tile's end to WL_FMAX, so
+    add di, wl_scr              ; the fixed-size active copy wl_save writes
+    sub cx, di                  ; is the same bytes whatever was read before
+    PUSH_CSDATA
+    pop es
+    xor al, al
+    cld
+    rep stosb                   ; (CX = 0 for a full-size tile)
     clc
     ret
 .bad:
