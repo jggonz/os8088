@@ -1574,19 +1574,19 @@
  },
  "XMASCGA_O88": {
   "sources": [
-   "apps/xmastree"
+   "apps/xmascga"
   ],
-  "stamped": "3a9cb6e60",
-  "strings": "76301d486256af79",
-  "why": "re-read; unchanged, still awaiting the XMASCGA package"
+  "stamped": "f53953e9f",
+  "strings": "47812dd8c74d6cbe",
+  "why": "re-read against the real package: hand-off from the windowed game, pack in the same folder, Leave"
  },
  "XMASTREE_O88": {
   "sources": [
    "apps/xmastree"
   ],
-  "stamped": "3a9cb6e60",
-  "strings": "76301d486256af79",
-  "why": "re-read after HELP.TXT disk wording changed (360KB split) and the UI merge; page needs no change"
+  "stamped": "f53953e9f",
+  "strings": "5970905b2c4fcdbf",
+  "why": "re-read: Colour CGA hand-off and 360KB wording in HELP/guide; page still true"
  },
  "XMEM_DRV": {
   "sources": [
