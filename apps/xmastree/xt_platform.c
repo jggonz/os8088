@@ -81,9 +81,17 @@ static int xt_pf_geom(void)
 }
 
 /* ---- the queue's two doors ------------------------------------------------------ */
+/* One wake in flight at a time: every kick while one is queued is the same
+ * request, and a duplicate both costs a dispatch and reads as "an event is
+ * waiting" to the slice loop, ending its run early. The ring drops its
+ * oldest record when full, so a wake can be lost: the timer forgets a kick
+ * older than XT_KICK_TICKS and asks again. */
+static int xt_kicked;
 void xt_kick(void)
 {
-    if (xt_win && !xt_closing) os88_wm_wake(xt_win);
+    if (!xt_win || xt_closing || xt_kicked) return;
+    xt_kicked = 1;
+    os88_wm_wake(xt_win);
 }
 
 /* A slice NOW, from a callback that holds the lock (click, key, menu,
@@ -189,6 +197,7 @@ void os88_onresize(int w, int h, void *win)
  * queue cells and kick), then the UI's pulse. */
 void os88_ontimer(void *win)
 {
+    if (xt_kicked && ++xt_kicked > XT_KICK_TICKS + 1) { xt_kicked = 0; if (xt_queue_busy()) xt_kick(); }
     xt_music_tick();
     xt_fx_tick();
     xt_tick();
@@ -200,6 +209,7 @@ void os88_ontimer(void *win)
 void os88_onwake(void *win)
 {
     int more, n;
+    xt_kicked = 0;                      /* this is it: the next kick posts */
     if (xt_closing || win != xt_win) return;
     if (xt_start_owed) {
         xt_start_owed = 0;

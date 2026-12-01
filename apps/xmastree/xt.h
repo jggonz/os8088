@@ -141,6 +141,7 @@ int  xt_to_display_y(int ly);
  * (xt_dirty, the scene's hook) is room space.                              */
 #define XT_Q_MAX       48       /* queued display rects (40 snow cells fit) */
 #define XT_SLICE_PIT   47700u   /* a slice's time: 40 ms of pit_now (838 ns) */
+#define XT_KICK_TICKS  3        /* a wake not served in 3 ticks is posted again */
 #define XT_WAKE_SLICES 6        /* slices one wake may run while nothing is queued */
 #define XT_MIN_ROWS    8        /* a strip's floor: its fixed cost (the tree's
                                  * clip, the chrome's panel, bx_out's call) is
