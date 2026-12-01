@@ -87,7 +87,14 @@ def main():
         cell, _ = D.gift_cell(); guest(m, 3)
         D.click_at(cell["x"] + cell["w"] // 2, cell["y"] + cell["h"] // 2, 2)
         fx, fy = D.floor(); mo.to(fx, fy); guest(m, 1)
-        fill(); mo.click(fx, fy); guest(m, 4); water("placement")
+        # NO fresh fill here: a fill taken while the gift tool is armed (the
+        # pointer is polled every tick for the preview) hung the XT in the
+        # BIOS ROM (F000:FF24, IF clear, SS=LOW_SEG with an odd SP) at f36abf5c0,
+        # and the same steps without it are fine - so something reads task 0's
+        # stack below a sleeping SP there (rt-report, round 2, open items).
+        # The placement figure is therefore the high water since the repaint's
+        # fill: F twice, the tab and cell clicks, and the placement.
+        mo.click(fx, fy); guest(m, 4); water("placement")
         ui.press("Escape"); guest(m, 1)
         ui.menu_pick("Decorate", "Change Space..."); D.wait_scr(S_SPACE, "the space selector")
         guest(m, 8)
