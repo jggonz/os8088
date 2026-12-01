@@ -261505,6 +261505,104 @@ scratch build with the banks in BPART.BIN at 384/385, before BPART2
 existed). Not heard: a Sound Blaster (the OPL2 is the same chip), real
 hardware, and the timing on a 4.77 MHz XT (MartyPC has no audio path here).
 
+#### 133.8.6 The second player: voices, routes, pause and MIDI (`GKM_V2`)
+
+The same file assembles a second player when the package says
+`%define GKM_V2` (and optionally `%define GKM_NV n`, 1..8, default 3) before
+`%include "cc/gkmus.inc"`. **Without `GKM_V2` the file assembles to the player
+above byte for byte** - Byteopoly, Boratype and `tests/gkmusdemo` are built
+before and after every change to it and compared (`cmp`), because a shared
+source is only shared while its old users cannot tell. The second player
+plays only a **v2 bank** (below; a v1 bank is refused by its version byte),
+and adds, all behind the define:
+
+- **`GKM_NV` voices**, every one stepped every tick whatever the route, so a
+  voice's place in its stream never depends on which route was sounding it.
+- **A route per voice**: the song record's sixth byte, unused in v1, is a
+  mask - bit 0 FM, bit 1 speaker, bit 2 MIDI. At acquire time each voice is
+  marked as sounding on the current route or not; a voice that does not
+  sound still keeps time. The compiler (`tools/os88xmmus.py`) refuses a song
+  whose speaker voices are not exactly one at every tick, whose FM voices
+  exceed 6 (channel 8 is the tone tier's and two more stay free for another
+  package's tone keyboard), or whose MIDI voices exceed 8.
+- **Four routes**, `GKM_FM` 1, `GKM_SPK` 2, `GKM_MIDI` 3 (and `GKM_NONE` 0),
+  chosen from the package's CHOICE (`gkm_route`): `GKM_R_AUTO` 0 is v1's rule
+  (FM iff `SND_CAP_FM` and BL = 1, else the speaker - never MIDI, since an
+  MPU-401 cannot prove a synth listens); `GKM_R_FM` 1 is FM whenever the
+  driver has it, whatever BL says; `GKM_R_SPK` 2 the speaker; `GKM_R_MIDI` 3
+  MIDI when `SOUND.DRV` identifies itself and `SNDV_MIDINFO` answers a port,
+  else Auto's answer; `GKM_R_OFF` 4 nothing. `GKM_R_MT32` (8) ORed into
+  `GKM_R_MIDI` sends each voice's MT-32 program byte instead of its GM one
+  and no GM System On.
+- **Fallbacks, never silence**: FM channels are all-or-none as in v1, but a
+  refused claim falls back to the speaker; a refused `SNDV_MIDOPEN` (another
+  program's) or a refused pinned claim falls back to Auto's answer; a note-on
+  or key-off refused mid-song releases the chip and continues on the speaker,
+  and a refused `SNDV_MIDW` closes the interface and continues on Auto's
+  answer - each once, at the end of that tick's step, in place (the voices
+  keep their positions). `gkm_route_now()` is what is actually sounding.
+- **Pause and re-route in place.** `gkm_pause(1)` releases every resource the
+  route holds (below) and freezes the voices where they are; effects go on.
+  `gkm_pause(0)` acquires the route afresh (the CHOICE may have changed) and
+  continues from the same tick; a held note is not re-struck, the voice
+  sounds again at its next note. `gkm_route(r)` while a song plays is a
+  release and an acquire in one call, so switching route does not restart
+  the song. `gkm_stop` while paused stops.
+- **Hardware MIDI** through `SOUND.DRV`'s MPU-401 verbs (§34.13). The
+  interface is owned by the caller's segment (`mpu_own`), and a C package's
+  region is movable (§66.6.1.1), so the player never lets it be its own:
+  acquiring the MIDI route claims **32 paragraphs, pinned, conventional,
+  CPU-only** (`OSAPI_MEM_P`, `MEMP_CLAIM | MEMP_CPU | MEMP_CONV`, CX = 0 - so
+  on kern_mega it is never a selector above 1MB) and makes every
+  `SNDV_MIDOPEN`, `SNDV_MIDW` and `SNDV_MIDCLOSE` through
+  `OSAPI_DRV_CALL_AT` with ES = that claim (§20.11.2), which is also the
+  batch buffer `SNDV_MIDW` reads. Ownership is then a segment nothing moves.
+  Acquire sends (GM mode) `F0 7E 7F 09 01 F7`, then per sounding voice its
+  program (`Cn p`), volume (`Bn 07 v`) and pan (`Bn 0A p`). Every step's
+  bytes - a note-on with velocity 0 for the note a voice held, then the new
+  note-on at the voice's velocity - are batched with running status (reset at
+  every batch) into **one** `SNDV_MIDW` per step; within a step only a
+  voice's last note sounds, so a catch-up after a stall sends at most one
+  off and one on per voice, never the stall's notes. **Release** sends a
+  velocity-0 note-on for every held note, `Bn 40 00` (sustain off) and
+  `Bn 7B 00` (all notes off) on every channel a sounding voice used, then
+  `SNDV_MIDCLOSE` (which resets every channel's notes and controllers itself)
+  and frees the claim. Release happens at `gkm_stop`, `gkm_pause(1)`, a
+  re-route, a once-song's end, a refused write, and `gkm_done`; the MPU is
+  held only while a song sounds on it. A package killed while holding it
+  leaves it owned until `SOUND.DRV` is unloaded (`DSV_RELINST` frees the SB
+  and the OPL, not the MPU - a driver change, not this file's).
+- **Velocity**: in a v2 stream notes are `00..7A` and `7B v` sets the
+  voice's MIDI velocity (1..127) for the notes after it; FM and the speaker
+  ignore it. `7C` is reserved.
+- **A level meter that cannot lie**: `gkm_level()` answers in its low byte
+  the voices (bit k = voice k+1) that STRUCK a note on the sounding route
+  since the last call, and in its high byte the voices holding a note now.
+  Nothing sets either while stopped, paused, ducked or routed off, so a UI
+  equaliser drawn from it is still when nothing sounds.
+- `gkm_avail()`: bit 0 the driver has FM (`SND_CAP_FM`), bit 1 a tone can
+  sound (`SND_CAP_TONE`), bit 2 an MPU-401 answered `SNDV_MIDINFO`, bit 3
+  tones go to the card (BL = 1). For greying a Settings choice; it claims
+  nothing and probes no port (the driver probed at attach, §34.13).
+
+```
+v2 song bank  'G' 'M' 02 nsongs  hz_off:w  patch_off:w  note_off:w  nv  00
+              nsongs x (nv x (start:w loop:w patch:b route:b), midi_off:w)
+              ...streams, patterns...  hz:w[n]  note:b[n]  patch:11b[p]
+              midi block (per song, may be shared): nv x
+                (channel 0..15, GM program, MT-32 program, velocity, CC7, CC10)
+```
+
+`note:b[n]` is the MIDI note of pitch index n+1 (a drum voice on channel 9
+uses it as the GM key); the hz table is v1's. `nv` must equal the build's
+`GKM_NV` or the bank is refused. The effects bank is v1's (`'G' 'X' 01`);
+a `duck` effect keys off only the voices sounding on FM, and is ignored on
+the other routes.
+
+The timing contract is v1's: `gkm_tick` from the package's 18.2 Hz timer
+**and** between a long repaint's strips (a call in a tick that has not
+advanced costs a far call and a compare), at most `GKM_CATCHUP` ticks a step.
+
 ### 133.9 Sizes
 
 The drawing half's bytes, measured from the listing of the core and the kit
