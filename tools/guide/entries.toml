@@ -639,6 +639,12 @@ kind = "program"
 summary = "Runs MS-DOS .COM and .EXE programs. Double-click a DOS program and it starts here."
 short = "Runs MS-DOS programs"
 
+["WALLIMP.O88"]
+title = "Wallpaper"
+kind = "program"
+summary = "Makes a PNG or JPG picture into the desktop wallpaper: a small tile of it, in colour and in black and white, repeated across the screen. The Control Panel's Wallpaper page starts it when you choose a picture of your own."
+short = "Picture to wallpaper"
+
 ["THEWIRE.O88"]
 title = "The Wire"
 kind = "program"

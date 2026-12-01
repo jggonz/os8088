@@ -165,3 +165,4 @@
 2 apps/wirearena/wasetup.inc      # the match setup's Play/Ready and Keys (WIREARENA-NET-PLAN 2); SDK init installs press/drag/release, act on release; hidden (BT_N 0) while the key list fills the rows
 1 apps/inputchk/ui.inc          # Input Check's Refresh/Probe PS/2/Save Report/Copy/Quit through one record (SPEC.md 139.3); SDK init installs press/drag/release
 1 apps/syscheck/ui.inc          # System Check's Scan/Details/Save Report/Clean Up/Quit through one record (SPEC.md 118.6); SDK init installs press/drag/release
+1 apps/wallimp/wallimp.asm      # WALLIMP's Open.../Cancel, one button through one record (SPEC.md 136.12.6); SDK init installs press/drag/release, acts on release

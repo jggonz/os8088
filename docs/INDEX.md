@@ -435,6 +435,7 @@ The tree's own worked examples. When a convention is unclear, the shortest packa
 | WIREBALL | `apps/wireball/wireball.asm` | §109 | yes |
 | WORD | `apps/word/wdload.asm` | §68 | no |
 | WORD | `apps/word/word.asm` | §68 | yes |
+| Wallpaper | `apps/wallimp/wallimp.asm` | §136 | yes |
 | WaveRack | `apps/waverack/waverack.asm` | §123 | yes |
 | Wire Arena | `apps/wirearena/wirearena.asm` | §128 | no |
 | WireChat | `apps/wirechat/wirechat.asm` | §113 | yes |
