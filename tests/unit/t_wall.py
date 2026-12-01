@@ -58,6 +58,63 @@ def png_centres(path, w, h):
              for x in range(w)] for y in range(h)]
 
 
+def disks(build):
+    """SPEC.md 136.10.3 (D12, D15, D17): where the wallpaper's files ride, read
+    off the BUILT floppies by tools/os88flush.py's own volume reader (not the
+    kernel's, not the Makefile's lists). The 360KB system disk is the one that
+    runs out: it needs DESKWALL.WAL's six clusters AND SYSTEM.CFG's two, so
+    eight free after boot (wall360 is the row that proves they are enough),
+    README.TXT is on util360.img's root and not on it, and WALLIMP.O88 rides
+    util360.img's root and is on no 360KB system disk."""
+    import os88flush
+
+    def vol(name):
+        path = os.path.join(build, name)
+        if not os.path.exists(path):
+            return None
+        return os88flush.Volume(open(path, "rb").read(), name)
+
+    def free(v):
+        fat = v.fat
+
+        def ent(n):
+            o = n * 3 // 2
+            x = fat[o] | fat[o + 1] << 8
+            return x >> 4 if n & 1 else x & 0xFFF
+        return sum(1 for n in range(2, v.clusters + 2) if ent(n) == 0)
+
+    def names(v, path=""):
+        return [e.name.upper() for e in v.listdir(path)]
+
+    sysd, util = vol("os8088-360.img"), vol("util360.img")
+    if sysd is None or util is None:
+        check(False, "os8088-360.img and util360.img are built",
+              "make builds them; the row reads them")
+        return
+    check(free(sysd) >= 8, "the 360KB system disk has >= 8 free clusters "
+          "(%d): DESKWALL.WAL's 6 + SYSTEM.CFG's 2" % free(sysd),
+          "136.10.3 / D17: below 8 the panel cannot save 'WP' and the "
+          "wallpaper is forgotten at the next boot")
+    check("README.TXT" not in names(sysd),
+          "README.TXT is not on the 360KB system disk (D17)",
+          "its 16 clusters are what makes the wallpaper fit there")
+    check("README.TXT" in names(util), "util360.img carries README.TXT (D17)",
+          "the 360KB machine still gets its README, from the utilities disk")
+    check("WALLIMP.O88" in names(util),
+          "util360.img carries WALLIMP.O88 at its root (D15)",
+          "136.12.8: at 360KB the importer rides the utilities disk")
+    check("WALLIMP.O88" not in names(sysd, "SYSTEM"),
+          "the 360KB system disk carries no WALLIMP.O88 (D15)",
+          "136.12.8: 360KB gets nothing new")
+    for nm in ("BRICKS.WAL", "WEAVE.WAL"):
+        check(nm in names(sysd, "SYSTEM/WALLPAPR"),
+              "the 360KB system disk carries %s (D12)" % nm)
+    check(sorted(names(util, "WALLPAPR")) ==
+          ["CIRCUIT.WAL", "FLOPPIES.WAL", "STONE.WAL", "WAVES.WAL"],
+          "util360.img's WALLPAPR\\ holds the other four (D12)",
+          "136.10.3: the four tiles the system disk could not hold")
+
+
 def main():
     wd = os.path.join(BUILD, "wall")
     for stem, name, fn in os88wall.DESIGNS:
@@ -113,6 +170,7 @@ def main():
             check(refused, "%s with a corrupted %s is refused" % (fn, what),
                   "136.2: a reader refuses any file that is not exactly the "
                   "header's sum with its fields in range")
+    disks(BUILD)
     done("wall")
 
 
