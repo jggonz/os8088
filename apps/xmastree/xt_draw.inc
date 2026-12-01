@@ -346,6 +346,8 @@ _xr_spr:
     push bp
     mov bp,sp
     push es
+    push word [bx_psz]              ; [bp-4]: the unshifted path reads
+    push word [bx_np]               ; [bp-6]: these with DS = the sprite
     call xr_win
     jc .out
     mov es,[bp+4]
@@ -449,8 +451,6 @@ _xr_spr:
     mov [xr_rs],ax                  ; the row's mask byte 0
     mov es,[bx_bs]
     cld
-    push word [bx_psz]              ; [bp-4]
-    push word [bx_np]               ; [bp-6]
     mov ax,[xr_j2]
     sub ax,[xr_j1]
     mov [xr_n],ax
@@ -669,7 +669,7 @@ _xr_spr:
     call xr_nextrow
     jnc .srow
 .out:
-    lea sp,[bp-2]
+    add sp,4                        ; the two frame words
     pop es
     pop bp
     ret
