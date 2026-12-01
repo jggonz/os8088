@@ -102,6 +102,7 @@ void xc_pv_off(void);
 extern int xc_sel_slot, xc_pv_on;
 void xc_draw_icon(int def, int var, int x, int y, int w, int h);
 void xc_status(const char *s);
+void xc_pf_input(void);
 extern const char *xc_msg;
 extern unsigned xc_msg_t;
 

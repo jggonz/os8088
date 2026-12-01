@@ -974,6 +974,7 @@ static void xc_key_edit(int a, int sc, int sh)
         else xc_strip_set(!xc_strip);
         return;
     }
+    if (xc_dir(sc, &ddx, &ddy) || sc == XC_K_PGUP || sc == XC_K_PGDN) a = 0;   /* keypad keys under NumLock are not digits */
     if (sc == XC_K_PGUP || sc == XC_K_PGDN || (a >= '1' && a <= '6')) {
         if (!xc_strip) xc_strip_set(1);
         xc_tab = a >= '1' && a <= '6' ? a - '1' : (xc_tab + (sc == XC_K_PGUP ? XC_NTABS - 1 : 1)) % XC_NTABS;

@@ -107,14 +107,24 @@ void xc_preview_drop(void)
     xc_pre_seg = 0; xc_pre_kind = 0; xc_pre_id = 0;
 }
 
+static int ovl_xc_preview_read(int kind, int id);
 int xc_preview_load(int kind, int id)
 {
-    unsigned sc, raw;
     int r;
     if (xc_pre_seg && xc_pre_kind == kind && xc_pre_id == id) return XP_OK;
     xc_preview_drop();
     r = xp_locate(kind, id, 2);
     if (r) return r;
+    xt_loading = 1;                     /* the music's gaps here are a load's */
+    r = ovl_xc_preview_read(kind, id);
+    xt_loading = 0;
+    return r;
+}
+
+static int ovl_xc_preview_read(int kind, int id)
+{
+    unsigned sc, raw;
+    int r;
     sc = os88_mem_claim_p(((xp_ent_len + 511) & 0xFE00u) >> 4);
     if (!sc) return XP_E_NOMEM;
     r = xp_read_seg(xp_err_pack, xp_ent_sec, sc, 0, xp_ent_len);

@@ -26,7 +26,9 @@ static unsigned xc_snd;
 static unsigned char xc_fsi[OS88_FSI_SIZE];
 static struct os88_video xc_video;
 static struct os88_mouse xc_mouse;
-static int xc_mbtn = 1;                 /* held at entry: no click until released */
+static int xc_mbtn = 1;
+static int xc_mlx = -1, xc_mly = -1;    /* where the mouse was last seen */
+static int xc_tick_armed;                 /* held at entry: no click until released */
 
 static int ovl_xc_prepare(void);
 static void xc_refuse(const char *why);
@@ -39,7 +41,16 @@ void xt_busy_hook(int on) { (void)on; }
 void xt_base_decimate(unsigned base, int planes, int rows) { (void)base; (void)planes; (void)rows; }
 void xt_alertdone(int button) { (void)button; }
 void xt_pf_noop(void) { }
-void xt_music_tick(void) { gkm_tick(); xa_tick(); }
+/* polled from the loop and between a load's rows; TICK is the longest gap
+ * between two polls, which is what decides a stuck note (gkmus re-arms per
+ * poll) */
+void xt_music_tick(void)
+{
+    if (xc_tick_armed) xt_pf_span(xt_loading ? XT_PF_TICKLOAD : XT_PF_TICK, XT_PF_TICK);
+    xt_pf_mark(XT_PF_TICK);
+    xc_tick_armed = 1;
+    gkm_tick(); xa_tick();
+}
 
 /* ---- the loop ------------------------------------------------------------------ */
 /* the mouse in desktop pixels -> the 320 x 200 screen */
@@ -52,11 +63,15 @@ static void xc_poll_mouse(void)
     if (mx > XC_W - 1) mx = XC_W - 1;
     if (my > XC_H - 1) my = XC_H - 1;
     b = xc_mouse.btn & 3;
-    if (mx != xc_px || my != xc_py) {
+    /* only when the MOUSE moved: the arrow keys move the pointer too, and
+     * comparing with xc_px would put it back under the mouse every poll */
+    if (mx != xc_mlx || my != xc_mly) {
+        xc_mlx = mx; xc_mly = my;
         if (xc_screen == XC_S_CELEB && !xc_pon) { xc_px = mx; xc_py = my; }
         else { xc_ptr_move(mx, my); xc_ui_drag(mx, my); }
     }
     down = b & ~xc_mbtn;
+    if (down) xc_pf_input();
     if (down || (xc_mbtn & ~b)) xc_ui_click(mx, my, down, xc_mbtn & ~b);
     xc_mbtn = b;
 }
@@ -75,7 +90,7 @@ void xc_entry(void)
     ovl_xc_begin();
     while (!xc_quit) {
         k = os88_fsx_key(0);
-        if (k) xc_ui_key(k);
+        if (k) { xc_pf_input(); xc_ui_key(k); }
         xc_poll_mouse();
         xt_music_tick();
         xc_fx_tick();

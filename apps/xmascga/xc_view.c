@@ -62,7 +62,19 @@ void xc_inval(int x1, int y1, int x2, int y2)
     xc_qn++;
 }
 
-void xc_inval_all(void) { xc_qn = 0; xc_inval(0, 0, XC_W - 1, XC_H - 1); }
+/* The windowed app's stopwatch (xt_native.inc, XMASTREE-SPEC 7.3), with the
+ * same slots: INPUT marked by the interface, FIRST at the end of the first
+ * slice after it, DONE when the queue drains, SLICE each slice, FULL a
+ * whole-screen invalidate to drained. tests/xmascga4perf.py reads _xt_pf. */
+int xc_pf_first, xc_pf_done, xc_pf_full;
+void xc_pf_input(void) { xt_pf_mark(XT_PF_INPUT); xc_pf_first = 1; xc_pf_done = 1; }
+
+void xc_inval_all(void)
+{
+    xc_qn = 0;
+    xc_inval(0, 0, XC_W - 1, XC_H - 1);
+    xt_pf_mark(XT_PF_FULL); xc_pf_full = 1;
+}
 
 /* the scene's hook (xt_scene.h): a LOGICAL rect -> the screen pixels a
  * sprite there can reach (sprites are rounded up to whole bytes and rows) */
@@ -513,6 +525,10 @@ static void xc_compose(int bx1, int y1, int bx2, int y2)
     int pos, n, nb;
     xc_clip(bx1 * 4, y1, bx2 * 4 + 3, y2);
     if (!xc_room_drawn()) { xc_ui_compose(y1, y2); return; }
+    if (xc_strip && y1 >= XC_STRIP_Y && xc_screen == XC_S_EDIT) {
+        xc_ui_strip(y1, y2);            /* opaque: the room under it is not composed */
+        return;
+    }
     if (xt_base) xc_copy(xt_base, bx1, y1, bx2, y2);
     else xc_fill(bx1 * 4, y1, bx2 * 4 + 3, y2, XC_BLACK);
     if (xt_base && xt_tree_seg) {
@@ -528,6 +544,14 @@ static void xc_compose(int bx1, int y1, int bx2, int y2)
     xc_ui_strip(y1, y2);
 }
 
+static int xc_band_end(int y)
+{
+    if (y < XC_CELL_Y) return XC_CELL_Y - 1;
+    if (y < XC_CELL_Y + XC_CELL_H) return XC_CELL_Y + XC_CELL_H - 1;
+    if (y < XC_STAT_Y) return XC_STAT_Y - 1;
+    return XC_H - 1;
+}
+
 /* One strip of the queue: at most XC_SLICE frame bytes, composed, committed,
  * and the pointer put back over it when they meet. */
 void xc_drain(void)
@@ -539,8 +563,18 @@ void xc_drain(void)
     n = XC_SLICE / w;
     if (n < 1) n = 1;
     if (y1 + n - 1 < y2) y2 = y1 + n - 1;
+    /* the strip's bands are slices of their own - the tabs, each row of
+     * cells, the status line - so a band's icons and text are drawn once and
+     * the room is never composed under it */
+    if (xc_strip && xc_screen == XC_S_EDIT && xc_room_drawn()) {
+        if (y1 < XC_STRIP_Y) { if (y2 >= XC_STRIP_Y) y2 = XC_STRIP_Y - 1; }
+        else y2 = xc_q[0][3] < xc_band_end(y1) ? xc_q[0][3] : xc_band_end(y1);
+    }
+    xt_pf_mark(XT_PF_SLICE);
     xc_compose(bx1, y1, bx2, y2);
     xc_commit(bx1, y1, bx2, y2);
+    xt_pf_span(XT_PF_SLICE, XT_PF_SLICE);
+    if (xc_pf_first) { xc_pf_first = 0; xt_pf_span(XT_PF_FIRST, XT_PF_INPUT); }
     xc_q[0][1] = y2 + 1;
     if (xc_q[0][1] > xc_q[0][3]) {
         xc_qn--;
@@ -549,6 +583,10 @@ void xc_drain(void)
     }
     if (xc_pon && xc_pbx <= bx2 && xc_pbx + xc_pnb - 1 >= bx1
         && xc_pby <= y2 && xc_pby + xc_pnr - 1 >= y1) xc_ptr_draw();
+    if (!xc_qn) {
+        if (xc_pf_done) { xc_pf_done = 0; xt_pf_span(XT_PF_DONE, XT_PF_INPUT); }
+        if (xc_pf_full) { xc_pf_full = 0; xt_pf_span(XT_PF_FULL, XT_PF_FULL); }
+    }
 }
 
 /* the scene's per-pixel hit test (xt_scene.h): the slot's 2bpp mask under the
