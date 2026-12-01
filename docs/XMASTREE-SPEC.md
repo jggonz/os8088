@@ -76,12 +76,16 @@ zone, anchor and mask is in logical coordinates, origin top-left.
 EGA 245, Hercules 217, CGA 140 (`336 / pixel aspect`). Display row `d`
 (0..R-1) shows logical row `s(d)`:
 
-    t = (d * 672 + 336) / (2 * R)          ; integer, = round-half-down of d*336/R
+    t = ((2 * d + 1) * 168) / R            ; integer division: the logical row
+                                           ; under the centre of display row d
     s(d) = t            if t and d have the same parity
-           t + 1        otherwise, unless t + 1 > 335 or it would not exceed
-                        s(d-1); then t - 1
+           t + 1        otherwise (t - 1 when t = 335)
 
-`s` is strictly increasing and `s(d) == d (mod 2)`, so a 2x2 checker dither
+The product exceeds 16 bits (671 * 168): an implementation on the target
+steps it incrementally. `R` must be even, or odd and below 253 (for an odd
+R of 253 or more the last row would fold back from 335 to 334); the four
+values in use qualify, and a layout that would ask for any other odd R takes
+R - 1. For a legal R, `s` is strictly increasing and `s(d) == d (mod 2)`, so a 2x2 checker dither
 and the mono 2x2 patterns stay intact on every adapter. `xt_rowmap[]` (d ->
 s) and `xt_rowinv[]` (logical row -> the first d with s(d) >= row) are built
 once per layout. The same map serves room pictures, sprites, thumbnails
@@ -173,7 +177,7 @@ a failed load leaves the previous room/tree in place (section 11).
     +68 588 bytes: surface grid, 56 x 42 cells of 8 px, 2 bits a cell,
         row-major, cell 0 in bits 1..0 of byte 0: 0 none, 1 wall, 2 floor
 
-4.6 **Tree meta** (<= `XT_TREEMETA_MAX` 1,536 B, copied to a resident static):
+4.6 **Tree meta** (<= `XT_TREEMETA_MAX` 1,280 B, copied to a resident static):
 
     +0  db id, db flags      ; bit0: small toppers
     +2  dw w, dw h           ; sprite pixels, w a multiple of 8, w <= 240, h <= 272
@@ -284,8 +288,9 @@ items and the cat by `seq`. Front/back commands change `seq` within a layer.
 
 6.3 **Scene state**: room id, tree id, anchor index, effects (fire, snow,
 lights 0 off / 1 steady / 2 twinkle), the item array, the 16-byte scene name,
-a revision counter and the saved revision (dirty = they differ). Effects and
-animation never change the revision; only commands do.
+a revision counter and the saved revision (dirty = they differ). Animation
+never changes the revision; only commands do, and switching an effect on or
+off is a command (it is saved with the scene).
 
 6.4 **Commands** are the only way state changes; each is one undo step and
 reports the logical rectangles it dirtied through `xt_dirty()`:
@@ -300,8 +305,8 @@ tree's canopy grid, anchors and paths: wall items need a WALL cell under
 their pivot; shelf items snap their base to a shelf line within 12 px (or
 hang from it); floor items need a FLOOR cell under their base; tree ornaments
 need a canopy cell under their hook and lie above `stand_y`; a topper snaps
-to a free topper anchor; a garland or light string snaps to the nearest free
-path; the tree skirt snaps to the tree base; a unique item refuses a second
+to a free topper anchor and a garland or light string to the nearest free
+path from anywhere over the tree's bounding box; the tree skirt snaps to the tree base; a unique item refuses a second
 copy. Tree-attached items are stored tree-local.
 
 6.6 **Changing the tree** offers Remap / Remove tree decorations / Cancel.
