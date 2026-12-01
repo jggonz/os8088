@@ -52,9 +52,10 @@ audio C `xa_`; pack reader `xp_`; host tools `tools/os88xm*.py`.
 
 2.1 **Claims (editor, colour).** 1 eager carve (core art, music bank,
 overlay); 2 band, 16,384 B, movable; 3 room base (section 4.2); 4 tree sprite; 5
-decoration bank (lazy part); 6 effects/thumbnail part (lazy, only while
-needed); 7 pack scratch (transient, freed after a load); 8 MIDI pin, 512 B,
-only while the MIDI route is open. Every claim is movable with a relocation
+and 6 the decoration banks (lazy parts; colour needs two, mono one); 7 one
+transient claim at a time - a thumbnail part while a selector is open, or the
+pack scratch during a load (the thumbnail part is dropped first); 8 MIDI pin,
+512 B, only while the MIDI route is open. Every claim is movable with a relocation
 callback, or carries a `tests/pins.txt` line with its reason. A row for each
 goes in `docs/HEAP-CLAIMS.md`.
 
@@ -125,8 +126,12 @@ followed at offset `XT_BASE_GLASS` = 75,264 (colour) / 18,816 (mono) by the
 glass mask (section 4.5), <= 8,192 B, in LOGICAL rows. Claim size 83,456 B colour,
 27,008 B mono.
 
-4.3 **Sprite bank** (a lazy part; `XTDECC.BIN` colour, `XTDECM.BIN` mono;
-same layout, same indices):
+4.3 **Sprite bank** (a lazy part). Sprite indices are global and the same
+at both depths. Mono is one bank, `XTDECM.BIN`. Colour does not fit one
+65,024-byte part and is two: `XTDECC.BIN` holds the def table, the icons
+table and sprites 0 .. `XT_SPR_BANK2` - 1 (tree and lights tabs, effects,
+icons); `XTDECR.BIN` holds the sprites from `XT_SPR_BANK2` up (the room tab),
+with `ndefs` 0 and a `sprtab` indexed from `XT_SPR_BANK2`. Layout:
 
     +0  'X','B', db version (1), db ndefs
     +4  dw nsprites
