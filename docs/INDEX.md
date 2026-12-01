@@ -440,7 +440,7 @@ The tree's own worked examples. When a convention is unclear, the shortest packa
 | Wire Arena | `apps/wirearena/wirearena.asm` | §128 | no |
 | WireChat | `apps/wirechat/wirechat.asm` | §113 | yes |
 | WireFleet | `apps/wirefleet/wirefleet.asm` | §114 | yes |
-| XMASCGA | `apps/xmascga/xmascga.asm` |  | no |
+| XMASCGA | `apps/xmascga/xmascga.asm` | §140 | no |
 | XMASTREE | `apps/xmastree/xmastree.asm` | §140 | no |
 | XTMP3 | `apps/xtmp3/xtmp3.asm` | §121 | yes |
 | isoTron | `apps/isotron/isotron.asm` | §108 | yes |
@@ -588,7 +588,7 @@ The tree's own worked examples. When a convention is unclear, the shortest packa
 | 137 | JOYSTICK.DRV - the game port, one driver for every game (`drivers/joy/`, `apps/os88joy.inc`) |
 | 138 | ZIP.DRV — an Iomega Zip drive on the parallel port (`drivers/zip/`) |
 | 139 | INPUTCHK — Input Check, a keyboard and mouse diagnostic (`apps/inputchk/`) |
-| 140 | XMASTREE — Christmas Tree Decorator (`apps/xmastree/`, `XMASTREE.O88`) |
+| 140 | XMASTREE — Christmas Tree Decorator (`apps/xmastree/`, `XMASTREE.O88`, `XMASCGA.O88`) |
 
 ## docs/
 

@@ -122,6 +122,8 @@
 #define XU_WMAX   64
 #define XU_PALMAX 24            /* decorations on one tab */
 #define XU_GROW   3             /* a widget's dirty margin: drop shadow, focus ring */
+#define XU_MLEVELS 8            /* the radio meter's steps (xa_level: 0..8) */
+#define XU_MTICKS  6            /* ticks a meter step: 3 a second at most */
 
 /* the editor's toolbox tabs (the def table's `tab`) */
 #define XU_TAB_TREE   0
@@ -194,6 +196,12 @@ extern char xu_sb[64], xu_sq[2][64];
 #define xu_add ovl_xu_add
 #define xu_draw ovl_xu_draw
 #define xu_strip ovl_xu_strip
+#define xu_cut ovl_xu_cut
+#define xu_cutby ovl_xu_cutby
+#define xu_meter_to ovl_xu_meter_to
+#define xu_mend ovl_xu_mend
+#define xu_mg ovl_xu_mg
+#define xu_within ovl_xu_within
 #define xu_hit ovl_xu_hit
 #define xu_focus_fix ovl_xu_focus_fix
 #define xu_focus_move ovl_xu_focus_move
@@ -337,6 +345,13 @@ void xu_sync(void);
 int  xu_add(int kind, int act, int n, int x, int y, int w, int h, const char *label, int flags);
 void xu_draw(int i);
 void xu_strip(int x, int y, int w, int h);
+int  xu_cut(int x, int y, int w, int n, int max);
+void xu_meter_to(int lv);
+/* the band core's row dither (apps/breadxt/draw.inc): pat 1 = c1 on even
+ * rows, c2 on odd */
+void bx_dither(int x1, int y1, int x2, int y2, int c1, int c2, int pat);
+/* the runtime's chrome-strip cut seam (proposed to rt/lead for xt.h) */
+int  xt_ui_cut(int x, int y, int w, int n, int max);
 int  xu_hit(int x, int y);
 void xu_focus_fix(void);
 void xu_focus_move(int dx, int dy);

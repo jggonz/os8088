@@ -24,6 +24,11 @@ static int xu_quit_ok;
 
 void xu_quit(void);
 
+/* the pulse's pointer poll (xt_tick): the last position seen */
+static struct os88_mouse xu_mouse;
+static int xu_mx = -1, xu_my = -1, xu_mt;
+static int xu_lx, xu_ly;
+
 #include "xt_ui_w.c"
 #include "xt_ui_au.c"
 #include "xt_ui_ed.c"
@@ -260,25 +265,31 @@ void xt_ui_strip(int x, int y, int w, int h)
     if (xu_ready) xu_strip(x, y, w, h);
 }
 
+/* A chrome strip's height, cut on widget boundaries (xt_ui_cut, rt's seam):
+ * n proposed by the slice budget, max what the band and the rect allow. */
+int xt_ui_cut(int x, int y, int w, int n, int max)
+{
+    if (!xu_ready || xt_lay < 0) return n < max ? n : max;
+    return xu_cut(x, y, w, n, max);
+}
+
 /* The pulse: the meter falls or follows the music; while a decoration is
  * picked or an item dragged, the pointer is polled and the preview follows
  * it - only when it moved. Never draws: it queues and kicks. */
-static struct os88_mouse xu_mouse;
-static int xu_mx = -1, xu_my = -1, xu_mt;
-static int xu_lx, xu_ly;
 
 void xt_tick(void)
 {
     int ok, n, d;
     if (!xu_ready) return;
-    if (++xu_mt >= 2) {
+    /* the meter: at most three steps a second, each queueing only the span
+     * of the bar that changed (a fill or two on the XT) */
+    if (++xu_mt >= XU_MTICKS) {
         xu_mt = 0;
         n = xu_au_level();
-        if (n > 9) n = 9;
+        if (n > XU_MLEVELS) n = XU_MLEVELS;
         if (n < xu_mlevel) n = xu_mlevel - 1;
-        if (n != xu_mlevel && xu_mi >= 0 && xu_mi < xu_nw) {
-            xu_mlevel = n;
-            xt_invalidate(xu_wx[xu_mi], xu_wy[xu_mi], xu_wx[xu_mi] + xu_ww[xu_mi] - 1, xu_wy[xu_mi] + xu_wh[xu_mi] - 1);
+        if (n != xu_mlevel && xu_mi >= 0 && xu_mi < xu_nw && xu_wk[xu_mi] == K_METER) {
+            xu_meter_to(n);
             xt_kick();
         }
     }
