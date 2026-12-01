@@ -137448,6 +137448,10 @@ Nothing is copied: the source is PiXEL's, and PiXEL builds and runs as it did
 (its parts' bytes are unchanged; `PXP_BG` in `apps/pixel/pxpart.inc` became
 `%ifndef`, so the Browser's assembly composites a transparent pixel over
 white, 255, where PiXEL's is the canvas's grey, 85).
+WALLIMP.O88 (§136.12.6) is a third host: the same two parts, assembled
+with `-DPXP_BG=170` as its own lazy parts and linked against the package
+image by `tools/brpxlink.py --block`, which leaves this section's
+`brpx/pxlink.inc` byte-identical.
 
 **The host is part 1, not the resident Browser** - a departure from D4,
 which had the Browser's bss hold the decoders' variables (about 1.6 KB) and
@@ -263263,6 +263267,261 @@ PNG or a JPEG is turned into a tile by `WALLIMP.O88`, a package that hosts
 PiXEL's own decoder source as its lazy parts (the Browser's §71.30 pattern)
 and never runs PiXEL. Nothing resident is spent on any kernel. The
 subsections below are the contract, written before the code.
+
+#### 136.12.6 `WALLIMP.O88`, the host (`apps/wallimp/`, prefix `wi_`)
+
+A package, because a module cannot be one (one image of 31 KB or less, no
+PARTS, no worker, entered with DS = KERNEL_SEG) and a decode is 15-50 s on an
+XT that must not freeze the desktop. It is §71.30's pattern with the
+**package image as the host**, as PiXEL's resident is (§106.5): the block
+between `wi_pxhost` and `wi_pxhend` in its bss holds the words the decoders
+read through DS - `px_k`, `px_cur`, `px_spal`, `px_fname`, the in-memory
+file's and the head's words - and the names only PiXEL's PLANS vector reads
+(`px_pal`, `px_plan` and the rest) are labels on the block's last bytes,
+because PLANS is never called. `tools/brpxlink.py --block wi_pxhost
+wi_pxhend` writes `$(BUILD)/wimp/pxlink.inc` from `wallimp.map`, in a
+directory of its own for §71.30's reason; without `--block` the tool reads
+`bri_pxhost`/`bri_pxhend` as before, and the Browser's `brpx/pxlink.inc` is
+the same bytes.
+
+| part | source | row |
+|---|---|---|
+| 0 | `apps/pixel/pxpng.asm`, `-DPXP_BG=170` | `OP_SEG \| OP_COMP \| OP_LAZY` |
+| 1 | `apps/pixel/pxjpeg.asm`, `-DPXP_BG=170` | `OP_SEG \| OP_COMP \| OP_LAZY` |
+
+**No decoder source changes.** `PXP_BG` 170 composites a transparent pixel
+over light grey, AAAAAA, which is palette index 7 (the Browser's is 255, PiXEL's
+85). Only one part is fetched per import, and it is dropped at the end. A
+part is called with DS = the package, DI = `px_k`, and `PXP_PKG` = the
+package's CS, `PXP_PKGD` its DS and `PXP_SELF` the part's own data segment,
+stamped before every call (pxpart.inc rules 2 and 6). **kern_mega**: `make
+mega`'s `WALLIMP.O88` carries the two parts assembled `-DPKG_MEGA` (PXSW
+through ES, §106.8.1's reason) and the same package image; the host's layout
+does not depend on `PKG_MEGA`, so both builds link against one
+`pxlink.inc`. The package itself does no arithmetic on a claim's segment,
+which is a selector there.
+
+**Launch.** With a document (`OSAPI_ARG_FILE`: its name, folder and
+volume, which is how `CTRL.DRV`'s Browse starts it, §136.12, what a Browse answer does), the import
+starts when the window is first painted. Launched empty, WALLIMP opens the
+Standard File dialog itself (Open); its window offers **Open...** until a
+picture is chosen, and a cancelled dialog leaves it there.
+
+**The window**, titled "Wallpaper", is fixed at 200 x 72 and the same on
+every adapter: the file's name in one `font_run` line, a progress bar (a
+frame drawn by the paint, and a fill that only GROWS - each update fills the
+new span and nothing else, so no pixel is written twice), and one `os88ui`
+button, Cancel while it works or Open... while it is idle. Esc is Cancel.
+It has the standard About card (§12.2).
+
+**The steps.** Each UI-task step is a `W_ONWAKE` turn that re-posts itself, so
+a Cancel or the close box is heard between any two of them:
+
+1. **The size** (UI task, standing in the picture's folder with
+   `OSAPI_FILE_GOTO_QM`): `OSAPI_FILE_READ` with no room answers the KB the
+   file needs. More than 189 KB (193,536 bytes, three file claims of 64,512)
+   is refused before any other read.
+2. **The head**: a claim of `c + max(c, 2,048)` bytes, where `c` is the
+   volume's cluster (`OSAPI_FILE_DFREE`), and `OSAPI_FILE_READ_AT` of its
+   first `max(c, 2,048)` bytes at offset 0. The format is the SIGNATURE, not
+   the extension: PNG's eight bytes, or `FF D8 FF`. A file packed on the disk
+   (§20.14: a `CZ` header) is read whole, expanded, by `OSAPI_FILE_READ` into
+   one file claim - 63 KB at most, else "Picture too big" - and sniffed
+   there. Anything else is "Not a PNG or JPG".
+3. **The part** is fetched (`op_fetch`) in the folder WALLIMP was launched
+   from (`OSAPI_FILE_HERE` banked at entry), and the instance goes back to
+   the picture's folder.
+4. **HEAD** (`PXV_HEAD`, DI = `px_k`). For a file read in place, `px_rflat`
+   = 0 and the head is the head claim, with `px_fname`, `px_clsz` and
+   `px_hcap` set so that `ph_more` (`pxhmore.inc`) can read a JPEG's later
+   markers with `READ_AT` itself; `PXK_FSZ` is the probe's KB x 1,024, an
+   upper bound, and `ph_more`'s own short-read refusal stands. For a packed
+   file, `px_rflat` = 1 and the head is the whole file (§71.30 step 2).
+5. **The geometry and the claims.** The tile's geometry and the scale come
+   from HEAD's answer (§136.12.7). The head claim is freed, and then three
+   kinds of claim are made, each sized from HEAD's figures before the file
+   is read: the decoder's SCRATCH (`PXK_DPARA`, or `PXK_DSC` at the scale);
+   ONE WORK claim (the row buffer at offset 0, then the cell sums, then a
+   768-byte palette); and up to three FILE claims of 64,512 bytes or less. If
+   any is refused, the answer is "Not enough memory" and nothing large has
+   been read. At most six claims are held at once (the part, the scratch,
+   the work claim and three file claims), under `MEM_OWNER_MAX`'s eight
+   (§50).
+6. **The file** (UI task): `os88_rseq` (`OSAPI_FILE_READ_SEQ`, §18.4.8.1)
+   reads 16 KB a turn into the file claims. The bar's first quarter is this
+   read. Its total is the file's exact size, which is `PXK_FSZ` for DECODE.
+7. **DECODE** (the worker, §20.6): `PXV_DECODE` with the scale, the master's
+   size, the row buffer, the scratch, `px_spal` and the seven service
+   offsets below. The worker declares itself restartable only at the top of
+   its loop and withdraws before a job, as PiXEL's does (§106.9), and the
+   region declares itself movable (§66.6).
+8. **The tile** (the worker, §136.12.7) is written into a 2,580-byte `.WAL`
+   buffer in bss. The job byte is cleared LAST, and then a wake is posted.
+9. **The door** (`W_ONWAKE`, UI task, with the gfx lock taken for the call):
+   `OSAPI_DRV_USE` with AH = `DRVU_UP`, AL = `DRVC_WALL` and ES:SI = the
+   `.WAL`, CX = its length (§136.12, the door). Then it toasts "Wallpaper set" or the
+   refusal's wording (§136.12.9), frees every claim, drops the part and
+   closes its window. The Control Panel, if it is open, is repainted by the
+   gate's `cp_repost`.
+
+**The services**, far-called by the part through `[cs:PXP_PKG]`. Each sets its
+own DS (`[cs:wi_dsel]`), keeps every register but its outputs, calls
+`OSAPI_TASK_ALIVE` (so the close box is honoured within a row), and posts
+a progress wake at most once every three ticks:
+
+| service | WALLIMP's answer |
+|---|---|
+| `NEXT` | the next file claim, ES:SI and CX = its bytes; CF = 1 after the last |
+| `EMIT` | master row AX in the row buffer: every pixel of it on the sample lattice is added into its cell (§136.12.7) |
+| `SCAT` | an Adam7 pass's pixels, at columns `CL + k CH` of row AX in the row buffer: the same addition, for those columns only |
+| `COLS` | a JPEG's turned band (orientations 5-8): BX rows of DX pixels at ES:SI, whose top-left is master row AX and column CX. The same addition |
+| `TICK` | AX = the progress in the picture's rows: the bar |
+| `PAL` | an indexed picture's `px_spal`, copied into the work claim's palette |
+| `RING` | the end (CF = 1). Neither part calls it |
+
+Every service answers CF = 1 and AX = `PXD_ABORT` once Cancel has been
+pressed. The part unwinds, and the wake frees everything and closes the
+window, changing nothing.
+
+**Cancel and close.** Cancel (or Esc) during steps 1-6 frees everything and
+closes at once. During steps 7-8 it sets the abort byte, and the window
+closes when the worker answers. The close box during a decode is honoured at
+the worker's next `OSAPI_TASK_ALIVE`, and the instance's claims go with it
+(§50.4). Before step 9, nothing a Cancel can interrupt has changed anything.
+
+#### 136.12.7 Picture to tile (the owner's Q3 (a))
+
+Every figure here is in the MASTER's pixels: the picture as the part emits
+it, upright, at the scale. The part decodes it at that size; nothing ever
+holds the master whole.
+
+**The width and the scale.** `sw` x `sh` is HEAD's size, upright. `cw` = 64
+when `sw` is 64 or more; otherwise it is the member of {8, 16, 32, 64}
+nearest `sw`, ties going up (so 48 gives 64 and 24 gives 32). A PNG's scale
+`s` is 0. A JPEG's is the coarsest of 3, 2, 1 and 0 that HEAD offers
+(`PXK_DSC` not FFFFh) with `sw >> s` at least `cw`, and the finest offered
+when none is. The master is `Mw` x `Mh` = `(sw >> s)` x `(sh >> s)` (what
+`pj_fsizes` emits; a PNG's is the picture).
+
+**The height, and the crop.** If `Mh x cw` is `68 x Mw` or more, `ch` = 64
+and the picture is CENTRE-CROPPED: its `sr = Mw x 64 / cw` middle rows,
+from `y0 = (Mh - sr) / 2` (floor), are the ones used. Otherwise `ch` = `8 x
+floor((Mh x cw + 4 x Mw) / (8 x Mw))` - the aspect's height rounded to a
+multiple of 8 - and at least 8, with `sr` = `Mh` and `y0` = 0. Then `mw` =
+`cw` and `mh` = `ch / 2`. A 4:3 photo gives 64 x 48, a 3:4 portrait gives
+64 x 64 from its middle, and a 40 x 30 picture gives 32 x 24.
+
+**Sampling: an ADDITIVE box filter.** Each axis - X with length `L` = `Mw`
+and `n` = `cw` cells, Y with `L` = `sr` and `n` = `ch`, counted from `y0`
+- is cut into `n` cells:
+
+- **`L >= n`**: cell `k` is positions `floor(k L / n)` up to (not including)
+  `floor((k+1) L / n)`. Its SAMPLES are the positions in that range that are
+  multiples of `step = ceil(L / (16 n))` (at least 1). There are at most 16 of
+  them, and at least one.
+- **`L < n`** (an upscale): cell `k` samples the one position
+  `floor((2k + 1) L / (2n))`.
+
+A tile cell `(cx, cy)` keeps three WORD sums (R, G and B) in the work
+claim, at most 4,096 cells and 24 KB. A master pixel at a sample position on
+both axes adds its RGB to every cell that samples it: one cell on a
+downscale, possibly several on an upscale. With at most 16 x 16 samples a
+cell, the largest sum, 255 x 256, fits a word. **The order does not
+matter**, because addition does not care about order: EMIT's rows, SCAT's
+Adam7 passes and COLS's turned bands each add the same pixels exactly once,
+so no master and no kept row is needed. A pixel's RGB is the row's three
+bytes (`RF_RGB`), or the work claim's palette entry for its byte: `px_spal`
+for `RF_IDX`, copied by `PAL`, and the 256 greys for `RF_GREY`. The cell's
+COUNT is the product of its two axes' sample counts, recomputed from the
+geometry, so no counts are stored. Its colour is each sum rounded to the
+nearest integer, `(sum + n / 2) / n` with `n / 2` floored.
+
+**Colour: PiXEL's cube and its shipped plans.** A per-cell plan search
+(`pl_plan1`, ~42,600 cycles a colour, §106.17) over 4,096 cells is ~37 s on
+an XT, so a cell's colour goes through the cube instead. The cube is
+§106.8's 6 x 7 x 6 cube, the one whose plans `apps/pixel/pxplans.inc` ships
+as `px_plcube` (c1, c2, t a point). `d` is `BAYER8[cy & 7][cx & 7]`, which is
+TILE-local: `cw` and `ch` are multiples of 8, so the dither carries on
+seamlessly across the tile's edges on the desktop. Then:
+
+- red and blue: `q = floor(5v / 255)`, plus 1 when
+  `floor(64 ((5v) mod 255) / 255) > d`;
+- green: `q = floor(6v / 255)`, plus 1 when
+  `floor(64 ((6v) mod 255) / 255) > d`;
+- index `(qr x 7 + qg) x 6 + qb`. The pixel is `px_plcube`'s c2 when
+  `d < t`, else its c1.
+
+This is about 300 cycles a cell, 0.3 s for 4,096 cells. `pxbayer.inc` and
+`pxplans.inc` are `%include`d, shared as source.
+
+**Mono** is §136.3.1's rule applied to the cells' averaged colours.
+`lum(c)` = (299 R + 587 G + 114 B) / 1,000. The mono pixel `(x, y)`, for
+`y < mh`, is `l = (lum(x, 2y) + lum(x, 2y + 1)) / 2`, lit when `l > B4[y &
+3][x & 3] x 16 + 8`. B4 is §136.3.1's 4 x 4 matrix. `mw` and `mh` are
+multiples of 4, so this dither is seamless too.
+
+**The file** is §136.2 version 1, flags 0, unpacked. Its name is the
+picture's 8.3 STEM, upper case and space-padded to 8. **The reference** is
+`tools/os88wimp.py PICTURE -o X.WAL`. It decodes with `tools/pixelsim.py`
+(`BG` = 170) at the same scale and applies this subsection's rules, taking
+`CUBE_PLANS` from pixelsim and the mono function from `tools/os88wall.py`
+(`mono_tile`, which `derive_mono` now calls, so the shipped tiles are
+unchanged: `t_wall`). The guest's `DESKWALL.WAL` is held to it byte for byte
+(§136.12, testing).
+
+#### 136.12.8 Where it ships, what it holds, what it costs
+
+| disk | WALLIMP.O88 |
+|---|---|
+| `os8088.img`, `os8088-120.img`, `os8088-720.img` (kern_big system disks) | `SYSTEM\`, a `SYSAPPS` package (like `THEWIRE.O88`, §92) |
+| `mega.img`, `mega120.img`, `emu.img`, `emu360.img` | `SYSTEM\` (kern_mega's carries the `PKG_MEGA` parts) |
+| `os8088-360.img` | **none** - it has no room (§136.10.3) |
+| `util360.img` | the ROOT (D15), beside `WALLPAPR\`. CTRL.DRV finds it there (§136.12, what a Browse answer does) |
+| kern_small disks | none: kern_small has no wallpaper (§136.1) |
+
+**Memory, at the peak (DECODE):** the package (image + bss), one part (the
+PNG's 12 KB or the JPEG's 19 KB), the file (its size, 189 KB at most), the
+scratch (a PNG's `PXK_DPARA` is inflate's 32 KB window, its tables and two
+rows, about 47 KB plus two rows; a baseline JPEG's at 1/8 is a few KB, while
+a progressive JPEG's holds the whole coefficient store), and the work claim
+(the row, at most 24 KB, plus the cells, at most 24 KB, plus 768 bytes). An
+87 KB photo at 1/8 needs about 125 KB, and a 320 x 240 truecolour PNG about
+130 KB plus its file. Holding no master is what keeps it this small.
+
+**Time on the XT (4.77 MHz) - an ESTIMATE until the `wallimpxt` row's final
+pass measures it.** For an 87 KB JPEG at 1/8, about 30 s: ~2 s to load the
+package and its part, ~6 s to read the file, ~18 s to decode, under a second
+for the sums, the tile and the mono tile, and ~3.5 s to apply (`WALL.DRV`,
+`DESKWALL.WAL` and the repaint). A 320 x 240 PNG takes about 20 s (palette)
+or 50 s (truecolour). Only DECODE's share is the part's, and the rest is
+WALLIMP's.
+
+#### 136.12.9 Refusals
+
+Each refusal is a `TOASTSTR` (24 characters or fewer). On every one of them,
+nothing changes, every claim is freed and the window closes.
+
+| case | answer |
+|---|---|
+| neither a PNG nor a JPEG signature (packed or not) | "Not a PNG or JPG" |
+| the file needs more than 189 KB, a packed file more than 63 KB, a part's `PXD_BIG`, or a cluster of 32 KB or more | "Picture too big" |
+| a claim refused at step 2 or step 5, or a part's `PXD_MEM` | "Not enough memory" |
+| a file read failing (`FERR_*`) | "Can't read the picture" |
+| any other refusal a part answers (`PXD_HEAD`, `PXD_DIMS`, `PXD_DEPTH`, `PXD_PACK`, `PXD_TRUNC`, `PXD_DATA`, `PXD_READ`, `PXD_ORIENT`, `PXD_NOTYET`: an arithmetic-coded, lossless or 12-bit JPEG, CMYK, a damaged file) | "Picture not supported" |
+| the part could not be fetched | `op_fetch`'s own toast (§20.12.4) |
+| Cancel, Esc or the close box | nothing is said |
+| the door's `WLR_SAVE` | "Can't write system disk" |
+| any other door refusal, including `DRVE_DISK` and an older kernel's `DRVE_NOENT` | "Wallpaper unavailable" |
+
+What is **supported**, at a cost:
+
+- **Progressive JPEG** (`PK_JPEGP`): its finest scale is 1/4 (§106.19), and
+  its coefficient store can make step 5 refuse.
+- **Interlaced PNG** (Adam7, `SCAT`): no extra cost (§136.12.7).
+- **Alpha and `tRNS`**: composited over light grey (`PXP_BG` 170).
+- **16-bit PNG**: the part reduces it.
+- **EXIF orientation**: upright, through `COLS` and the part's own
+  row reversal.
 
 ## 137. JOYSTICK.DRV - the game port, one driver for every game (`drivers/joy/`, `apps/os88joy.inc`)
 
