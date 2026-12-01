@@ -13,6 +13,10 @@ Formats (XMASTREE-SPEC section 4, all little-endian):
   4.4 pack file       sector 0 header + directory, 512-aligned records
   4.5 room meta       656 bytes
   4.6 tree meta       <= 1,280 bytes
+  4.3 sprite bank     'XB' header, 16-byte defs, sprite table, icons table,
+                      then sprite records (XTDECC.BIN colour, XTDECM.BIN mono)
+
+    python3 tools/os88xmpack.py bank build/xmastree   # XTDECC/XTDECR/XTDECM together
 """
 
 import os
@@ -330,12 +334,185 @@ def check_entry(path, i, e):
                     raise PackError(where + ': row %d not pre-masked' % y)
 
 
+# ---------------------------------------------------------------- 4.3 banks
+
+BANK_MAX = 65024
+DEF_SIZE = 16
+BANK_HDR = 12
+
+
+def bank(defs, records, sprtab, icons, mono):
+    """4.3: defs = [16-byte def records sorted by id], records = [unique
+    sprite record bytes], sprtab = [record index per sprite], icons =
+    [sprite index or 0xFFFF per def].  Identical records are stored once
+    and shared through the sprite table.  XTDECR.BIN is a bank with no
+    defs (and so no icons) whose sprite table starts at XT_SPR_BANK2."""
+    ndefs = len(defs)
+    defs_off = BANK_HDR
+    sprtab_off = defs_off + DEF_SIZE * ndefs
+    icons_off = sprtab_off + 2 * len(sprtab)
+    p = icons_off + 2 * ndefs
+    offs = []
+    body = bytearray()
+    for r in records:
+        if (p + len(body)) & 1:
+            body.append(0)
+        offs.append(p + len(body))
+        body += r
+    if p + len(body) > 0xFFFF:
+        raise PackError('bank would be %d bytes' % (p + len(body)))
+    out = bytearray(b'XB' + bytes([1, ndefs]))
+    out += struct.pack('<HHHH', len(sprtab), defs_off, sprtab_off, icons_off)
+    for d in defs:
+        assert len(d) == DEF_SIZE
+        out += d
+    for i in sprtab:
+        out += struct.pack('<H', offs[i])
+    for i in icons:
+        out += struct.pack('<H', i)
+    out += body
+    return bytes(out)
+
+
+def read_bank(path, mono=None, first=0, total=None):
+    """Independent reader for 4.3: header, every def's fields against the
+    sprite table, every record pre-masked, every icon in a 48 x 40 cell.
+    `first` is the global index of the bank's sprite 0 (XT_SPR_BANK2 for
+    XTDECR.BIN) and `total` the count over every bank of this depth.
+    Returns (header dict, [def dicts], [sprite (wb, h, mono) per index])."""
+    with open(path, 'rb') as f:
+        b = f.read()
+    if len(b) > BANK_MAX:
+        raise PackError('%s: %d bytes, over %d' % (path, len(b), BANK_MAX))
+    if b[:2] != b'XB' or b[2] != 1:
+        raise PackError('%s: bad magic/version' % path)
+    ndefs = b[3]
+    nspr, doff, soff, ioff = struct.unpack_from('<HHHH', b, 4)
+    if doff != BANK_HDR or soff != doff + 16 * ndefs or ioff != soff + 2 * nspr:
+        raise PackError('%s: table offsets' % path)
+    total = first + nspr if total is None else total
+    if first and ndefs:
+        raise PackError('%s: a second colour bank carries no defs' % path)
+    if first + nspr > total:
+        raise PackError('%s: sprites %d+%d past the total %d' % (path, first, nspr, total))
+    end_tables = ioff + 2 * ndefs
+    sprites = []
+    for i in range(nspr):
+        o = struct.unpack_from('<H', b, soff + 2 * i)[0]
+        if o < end_tables or o + 4 > len(b):
+            raise PackError('%s: sprite %d offset %d' % (path, i, o))
+        wb, fl, h = struct.unpack_from('<BBH', b, o)
+        m = fl & 1
+        if mono is not None and m != mono:
+            raise PackError('%s: sprite %d depth flag %d' % (path, i, m))
+        per = wb * (2 if m else 5)
+        if not 1 <= wb <= 32 or not 1 <= h <= 255 or o + 4 + per * h > len(b):
+            raise PackError('%s: sprite %d %dx%d runs out' % (path, i, wb * 8, h))
+        for y in range(h):
+            r = b[o + 4 + y * per:o + 4 + (y + 1) * per]
+            mk = r[:wb]
+            for k in range(1, per // wb):
+                pl = r[k * wb:(k + 1) * wb]
+                if any(pl[j] & ~mk[j] & 0xFF for j in range(wb)):
+                    raise PackError('%s: sprite %d row %d not pre-masked' % (path, i, y))
+        if not any(b[o + 4 + y * per + j] for y in range(h) for j in range(wb)):
+            raise PackError('%s: sprite %d is empty' % (path, i))
+        sprites.append((wb, h, m))
+    defs = []
+    last = 0
+    for k in range(ndefs):
+        d = b[doff + 16 * k:doff + 16 * (k + 1)]
+        (did, cat, surf, fl, nvar, nfr, spr0, w, h, px, py, tab, slot,
+         tx) = struct.unpack('<BBBBBBHBBBBBBH', d)
+        where = '%s: def %d' % (path, did)
+        if did <= last:
+            raise PackError(where + ': ids not ascending')
+        last = did
+        if cat > 2 or not surf or fl & 0xF0 or nvar < 1 or nfr < 1:
+            raise PackError(where + ': category/surfaces/flags/counts')
+        top = spr0 + nvar * nfr * (2 if surf & 0x20 else 1)
+        if top > total:
+            raise PackError(where + ': sprites %d..%d past %d' % (spr0, top - 1, total))
+        for s_ in range(spr0, spr0 + nvar * nfr):
+            if not first <= s_ < first + nspr:
+                continue
+            s_ -= first
+            if sprites[s_][0] * 8 != w or sprites[s_][1] != h:
+                raise PackError(where + ': sprite %d is %dx%d, def says %dx%d' %
+                                (s_, sprites[s_][0] * 8, sprites[s_][1], w, h))
+        if px >= w or py >= h:
+            raise PackError(where + ': pivot %d,%d outside %dx%d' % (px, py, w, h))
+        if tab > 2:
+            raise PackError(where + ': tab %d' % tab)
+        ic = struct.unpack_from('<H', b, ioff + 2 * k)[0]
+        if ic == 0xFFFF:
+            if w > 48 or h > 40:
+                raise PackError(where + ': %dx%d needs a palette icon' % (w, h))
+        elif ic >= total or (first <= ic < first + nspr and (
+                sprites[ic - first][0] * 8 > 48 or sprites[ic - first][1] > 40)):
+            raise PackError(where + ': icon sprite %d' % ic)
+        defs.append({'id': did, 'category': cat, 'surfaces': surf, 'flags': fl,
+                     'nvar': nvar, 'nframes': nfr, 'spr0': spr0, 'w': w, 'h': h,
+                     'pivot': (px, py), 'tab': tab, 'slot': slot, 'name_tx': tx,
+                     'icon': ic})
+    cells = set()
+    for d in defs:
+        if (d['tab'], d['slot']) in cells:
+            raise PackError('%s: two defs in tab %d cell %d' % (path, d['tab'], d['slot']))
+        cells.add((d['tab'], d['slot']))
+    return {'ndefs': ndefs, 'nsprites': nspr, 'first': first, 'total': total,
+            'size': len(b)}, defs, sprites
+
+
+def read_bank_set(cpath, rpath, mpath):
+    """The three decoration banks together (SPEC 4.3): XTDECC's defs are
+    checked against the sprites of both colour parts, XTDECM's against its
+    own; both depths have the same sprite count and the same defs."""
+    with open(rpath, 'rb') as f:
+        nr = struct.unpack_from('<H', f.read(6), 4)[0]
+    with open(cpath, 'rb') as f:
+        nc = struct.unpack_from('<H', f.read(6), 4)[0]
+    total = nc + nr
+    hc, dc, sc = read_bank(cpath, 0, 0, total)
+    hr, dr, sr = read_bank(rpath, 0, nc, total)
+    hm, dm, sm = read_bank(mpath, 1, 0, None)
+    if hm['nsprites'] != total:
+        raise PackError('%s: %d sprites, the colour parts %d' % (mpath, hm['nsprites'], total))
+    if dc != dm:
+        raise PackError('%s and %s: the def tables differ' % (cpath, mpath))
+    allc = sc + sr
+    for d in dc:
+        for i in range(d['spr0'], d['spr0'] + d['nvar'] * d['nframes']):
+            if allc[i][:2] != (d['w'] // 8, d['h']):
+                raise PackError('def %d: colour sprite %d is %dx%d' % (
+                    d['id'], i, allc[i][0] * 8, allc[i][1]))
+    for i, (a, m) in enumerate(zip(allc, sm)):
+        if a[:2] != m[:2]:
+            raise PackError('sprite %d: colour %dx%d, mono %dx%d' % (
+                i, a[0] * 8, a[1], m[0] * 8, m[1]))
+    return hc, hr, hm
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
-    if len(argv) < 2 or argv[0] not in ('check', 'dump'):
+    if len(argv) < 2 or argv[0] not in ('check', 'dump', 'bank'):
         print(__doc__)
         return 2
     rc = 0
+    if argv[0] == 'bank':
+        # bank DIR: XTDECC.BIN, XTDECR.BIN and XTDECM.BIN in DIR, together
+        for dd in argv[1:]:
+            ps = [os.path.join(dd, n + '.BIN') for n in ('XTDECC', 'XTDECR', 'XTDECM')]
+            try:
+                hs = read_bank_set(*ps)
+            except (PackError, OSError) as e:
+                print('os88xmpack: %s' % e, file=sys.stderr)
+                rc = 1
+                continue
+            for p_, h_ in zip(ps, hs):
+                print('%s: ok (%d defs, %d sprites, %d bytes)' % (
+                    p_, h_['ndefs'], h_['nsprites'], h_['size']))
+        return rc
     for p in argv[1:]:
         try:
             hdr, ents = read_pack(p)

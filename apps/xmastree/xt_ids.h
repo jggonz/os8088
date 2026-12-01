@@ -53,4 +53,94 @@ static const unsigned char xt_room_pack[16][2] = {
 static const unsigned char xt_tree_pack[16][2] = {
     {1,4}, {1,4}, {1,4}, {1,4}, {1,4}, {1,4}, {1,4}, {1,4}, {1,4}, {1,4}, {1,4}, {1,4}, {1,4}, {1,4}, {1,4}, {1,4}};
 
+/* decoration defs (XMASTREE-SPEC 5.3) - the def records are in the
+ * bank; these name them for code and tests */
+#define XT_DEC_BAUBLE  1
+#define XT_DEC_CANDY_CANE  2
+#define XT_DEC_GINGERBREAD  3
+#define XT_DEC_SNOWFLAKE  4
+#define XT_DEC_BOW  5
+#define XT_DEC_BELL  6
+#define XT_DEC_ROCKING_HORSE  7
+#define XT_DEC_MINI_GIFT  8
+#define XT_DEC_ICICLE  9
+#define XT_DEC_STAR 10
+#define XT_DEC_ANGEL 11
+#define XT_DEC_BOW_TOPPER 12
+#define XT_DEC_TINSEL 13
+#define XT_DEC_BEAD_GARLAND 14
+#define XT_DEC_LIGHTS 15
+#define XT_DEC_GIFT_BOX 20
+#define XT_DEC_WIDE_GIFT 21
+#define XT_DEC_TALL_GIFT 22
+#define XT_DEC_GIFT_BAG 23
+#define XT_DEC_CAT 24
+#define XT_DEC_WREATH 25
+#define XT_DEC_STOCKING 26
+#define XT_DEC_MANTEL_GARLAND 27
+#define XT_DEC_PICTURE 28
+#define XT_DEC_CANDLES 29
+#define XT_DEC_SNOW_GLOBE 30
+#define XT_DEC_RUG 31
+#define XT_DEC_TREE_SKIRT 32
+#define XT_DEC_POINSETTIA 33
+#define XT_DEC_LANTERN 34
+#define XT_DEC_NUTCRACKER 35
+#define XT_DEC_TOY_TRAIN 36
+#define XT_DEC_TEDDY_BEAR 37
+#define XT_DEC_WINDOW_STAR 38
+
+/* sprite indices, global and the same at both depths (SPEC 4.3):
+ * colour sprites below XT_SPR_BANK2 are in XTDECC.BIN, the rest in
+ * XTDECR.BIN; mono all in XTDECM.BIN.  An effect's frames follow
+ * its first; a topper's _SMALL forms follow its variants. */
+#define XT_SPR_BAUBLE 0
+#define XT_SPR_CANDY_CANE 8
+#define XT_SPR_GINGERBREAD 10
+#define XT_SPR_SNOWFLAKE 12
+#define XT_SPR_BOW 14
+#define XT_SPR_BELL 18
+#define XT_SPR_ROCKING_HORSE 20
+#define XT_SPR_MINI_GIFT 21
+#define XT_SPR_ICICLE 25
+#define XT_SPR_STAR 27
+#define XT_SPR_STAR_SMALL 29
+#define XT_SPR_ANGEL 31
+#define XT_SPR_ANGEL_SMALL 32
+#define XT_SPR_BOW_TOPPER 33
+#define XT_SPR_BOW_TOPPER_SMALL 35
+#define XT_SPR_TINSEL 37
+#define XT_SPR_BEAD_GARLAND 40
+#define XT_SPR_LIGHTS 43
+#define XT_SPR_FLAME_S 51
+#define XT_SPR_FLAME_M 54
+#define XT_SPR_FLAME_L 57
+#define XT_SPR_SNOW 60
+#define XT_SPR_ICON_CAT 61
+#define XT_SPR_ICON_WREATH 62
+#define XT_SPR_ICON_MANTEL_GARLAND 63
+#define XT_SPR_ICON_RUG 64
+#define XT_SPR_ICON_TREE_SKIRT 65
+#define XT_SPR_BANK2 66
+#define XT_SPR_GIFT_BOX 66
+#define XT_SPR_WIDE_GIFT 72
+#define XT_SPR_TALL_GIFT 78
+#define XT_SPR_GIFT_BAG 84
+#define XT_SPR_CAT 88
+#define XT_SPR_WREATH 94
+#define XT_SPR_STOCKING 96
+#define XT_SPR_MANTEL_GARLAND 100
+#define XT_SPR_PICTURE 102
+#define XT_SPR_CANDLES 106
+#define XT_SPR_SNOW_GLOBE 112
+#define XT_SPR_RUG 114
+#define XT_SPR_TREE_SKIRT 117
+#define XT_SPR_POINSETTIA 120
+#define XT_SPR_LANTERN 122
+#define XT_SPR_NUTCRACKER 124
+#define XT_SPR_TOY_TRAIN 126
+#define XT_SPR_TEDDY_BEAR 127
+#define XT_SPR_WINDOW_STAR 128
+#define XT_SPR_COUNT 130
+
 #endif

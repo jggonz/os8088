@@ -1,6 +1,5 @@
 {
  "R01": {
-  "master": "R01-a",
   "crop": [
    128,
    0,
@@ -13,6 +12,7 @@
     14
    ]
   ],
+  "master": "R01-a",
   "no_colour": [
    1,
    2,
@@ -22,19 +22,19 @@
   ],
   "relabel": [
    {
-    "from": [
-     6
-    ],
-    "to": [
-     6,
-     14
-    ],
     "Lmin": 57,
     "box": [
      0,
      222,
      448,
      336
+    ],
+    "from": [
+     6
+    ],
+    "to": [
+     6,
+     14
     ]
    }
   ]
@@ -49,21 +49,27 @@
   "master": "R04-b",
   "relabel": [
    {
+    "box": [
+     0,
+     30,
+     448,
+     200
+    ],
     "from": [
      2
     ],
     "to": [
      2,
      7
-    ],
+    ]
+   },
+   {
     "box": [
      0,
      30,
      448,
      200
-    ]
-   },
-   {
+    ],
     "from": [
      2,
      10
@@ -71,51 +77,51 @@
     "to": [
      2,
      7
-    ],
+    ]
+   },
+   {
     "box": [
      0,
      30,
      448,
      200
-    ]
-   },
-   {
+    ],
     "from": [
      10
     ],
     "to": [
      2,
      7
-    ],
-    "box": [
-     0,
-     30,
-     448,
-     200
     ]
    }
   ]
  },
  "R05": {
-  "master": "R05-a",
   "bil_range": 24.0,
+  "master": "R05-a",
   "relabel": [
    {
+    "box": [
+     0,
+     20,
+     312,
+     238
+    ],
     "from": [
      7
     ],
     "to": [
      7,
      15
-    ],
-    "box": [
-     0,
-     20,
-     312,
-     238
     ]
    },
    {
+    "box": [
+     0,
+     240,
+     448,
+     336
+    ],
     "from": [
      7,
      14
@@ -123,41 +129,35 @@
     "to": [
      7,
      15
-    ],
+    ]
+   },
+   {
     "box": [
      0,
      240,
      448,
      336
-    ]
-   },
-   {
+    ],
     "from": [
      14
     ],
     "to": [
      15
-    ],
+    ]
+   },
+   {
     "box": [
      0,
      240,
      448,
      336
-    ]
-   },
-   {
+    ],
     "from": [
      14,
      15
     ],
     "to": [
      15
-    ],
-    "box": [
-     0,
-     240,
-     448,
-     336
     ]
    }
   ]
@@ -179,36 +179,36 @@
   "master": "R09-a"
  },
  "R10": {
-  "master": "R10-a",
   "bil_range": 24.0,
+  "master": "R10-a",
   "relabel": [
    {
+    "box": [
+     0,
+     232,
+     448,
+     336
+    ],
     "from": [
      14,
      15
     ],
     "to": [
      15
-    ],
+    ]
+   },
+   {
     "box": [
      0,
      232,
      448,
      336
-    ]
-   },
-   {
+    ],
     "from": [
      14
     ],
     "to": [
      15
-    ],
-    "box": [
-     0,
-     232,
-     448,
-     336
     ]
    }
   ]
@@ -217,18 +217,18 @@
   "master": "R11-a",
   "relabel": [
    {
+    "box": [
+     0,
+     36,
+     210,
+     195
+    ],
     "from": [
      12
     ],
     "to": [
      7,
      12
-    ],
-    "box": [
-     0,
-     36,
-     210,
-     195
     ]
    }
   ]
@@ -237,24 +237,23 @@
   "master": "R12-a",
   "relabel": [
    {
+    "box": [
+     201,
+     46,
+     220,
+     100
+    ],
     "from": [
      7
     ],
     "to": [
      7,
      11
-    ],
-    "box": [
-     201,
-     46,
-     220,
-     100
     ]
    }
   ]
  },
  "R13": {
-  "master": "R13-a",
   "allow": [
    [
     12,
@@ -265,20 +264,21 @@
     15
    ]
   ],
+  "master": "R13-a",
   "relabel": [
    {
+    "box": [
+     0,
+     30,
+     448,
+     192
+    ],
     "from": [
      6
     ],
     "to": [
      12,
      14
-    ],
-    "box": [
-     0,
-     30,
-     448,
-     192
     ]
    }
   ]
@@ -287,74 +287,74 @@
   "master": "R14-a",
   "relabel": [
    {
+    "box": [
+     0,
+     208,
+     448,
+     336
+    ],
     "from": [
      14
     ],
     "to": [
      6,
      14
-    ],
-    "box": [
-     0,
-     208,
-     448,
-     336
     ]
    },
    {
+    "box": [
+     128,
+     36,
+     190,
+     170
+    ],
     "from": [
      15
     ],
     "to": [
      14,
      15
-    ],
-    "box": [
-     128,
-     36,
-     190,
-     170
     ]
    }
   ]
  },
  "R15": {
-  "master": "R15-a",
   "allow": [
    [
     12,
     14
    ]
   ],
+  "master": "R15-a",
   "relabel": [
    {
+    "box": [
+     0,
+     234,
+     448,
+     336
+    ],
     "from": [
      4
     ],
     "to": [
      6,
      12
-    ],
-    "box": [
-     0,
-     234,
-     448,
-     336
     ]
    },
    {
+    "box": [
+     0,
+     240,
+     448,
+     336
+    ],
     "from": [
      6
     ],
     "to": [
      12,
      14
-    ],
-    "box": [
-     0,
-     240,
-     448,
-     336
     ]
    }
   ]
@@ -366,6 +366,12 @@
   ],
   "relabel": [
    {
+    "box": [
+     185,
+     40,
+     240,
+     120
+    ],
     "from": [
      7,
      11
@@ -373,49 +379,46 @@
     "to": [
      11,
      15
-    ],
+    ]
+   },
+   {
     "box": [
      185,
      40,
      240,
      120
-    ]
-   },
-   {
+    ],
     "from": [
      7
     ],
     "to": [
      11,
      15
-    ],
-    "box": [
-     185,
-     40,
-     240,
-     120
     ]
    },
    {
+    "box": [
+     0,
+     30,
+     448,
+     190
+    ],
     "from": [
      3,
      8
     ],
     "to": [
      3
-    ],
-    "box": [
-     0,
-     30,
-     448,
-     190
     ]
    }
   ]
  },
  "T01": {
-  "master": "T01-a",
+  "adjust": {
+   "brightness": 0.9
+  },
   "height": 256,
+  "master": "T01-a",
   "palette": [
    [
     0
@@ -440,14 +443,11 @@
    [
     4
    ]
-  ],
-  "adjust": {
-   "brightness": 0.9
-  }
+  ]
  },
  "T02": {
-  "master": "T02-a",
   "height": 264,
+  "master": "T02-a",
   "palette": [
    [
     0
@@ -490,8 +490,8 @@
   ]
  },
  "T03": {
-  "master": "T03-a",
   "height": 264,
+  "master": "T03-a",
   "palette": [
    [
     0
@@ -538,8 +538,11 @@
   ]
  },
  "T04": {
-  "master": "T04-a",
+  "adjust": {
+   "brightness": 0.9
+  },
   "height": 256,
+  "master": "T04-a",
   "palette": [
    [
     0
@@ -565,14 +568,14 @@
     6,
     12
    ]
-  ],
-  "adjust": {
-   "brightness": 0.9
-  }
+  ]
  },
  "T05": {
-  "master": "T05-a",
+  "adjust": {
+   "brightness": 0.9
+  },
   "height": 272,
+  "master": "T05-a",
   "palette": [
    [
     0
@@ -595,14 +598,11 @@
     6
    ]
   ],
-  "width": 118,
-  "adjust": {
-   "brightness": 0.9
-  }
+  "width": 118
  },
  "T06": {
-  "master": "T06-a",
   "height": 264,
+  "master": "T06-a",
   "palette": [
    [
     0
@@ -637,8 +637,8 @@
   ]
  },
  "T07": {
-  "master": "T07-a",
   "height": 264,
+  "master": "T07-a",
   "palette": [
    [
     0
@@ -667,44 +667,11 @@
   ]
  },
  "T08": {
-  "master": "T08-a",
-  "height": 120,
-  "palette": [
-   [
-    0
-   ],
-   [
-    2
-   ],
-   [
-    10
-   ],
-   [
-    0,
-    2
-   ],
-   [
-    6
-   ],
-   [
-    0,
-    6
-   ],
-   [
-    6,
-    14
-   ],
-   [
-    14
-   ]
-  ],
   "adjust": {
    "brightness": 0.9
-  }
- },
- "T09": {
-  "master": "T09-a",
-  "height": 256,
+  },
+  "height": 120,
+  "master": "T08-a",
   "palette": [
    [
     0
@@ -733,14 +700,50 @@
    [
     14
    ]
-  ],
+  ]
+ },
+ "T09": {
   "adjust": {
    "brightness": 0.75
-  }
+  },
+  "height": 256,
+  "master": "T09-a",
+  "palette": [
+   [
+    0
+   ],
+   [
+    2
+   ],
+   [
+    10
+   ],
+   [
+    0,
+    2
+   ],
+   [
+    6
+   ],
+   [
+    0,
+    6
+   ],
+   [
+    6,
+    14
+   ],
+   [
+    14
+   ]
+  ]
  },
  "T10": {
-  "master": "T10-a",
+  "adjust": {
+   "brightness": 0.9
+  },
   "height": 240,
+  "master": "T10-a",
   "palette": [
    [
     0
@@ -766,14 +769,14 @@
     2,
     10
    ]
-  ],
-  "adjust": {
-   "brightness": 0.9
-  }
+  ]
  },
  "T11": {
-  "master": "T11-a",
+  "adjust": {
+   "brightness": 0.9
+  },
   "height": 248,
+  "master": "T11-a",
   "palette": [
    [
     0
@@ -795,14 +798,14 @@
     0,
     6
    ]
-  ],
-  "adjust": {
-   "brightness": 0.9
-  }
+  ]
  },
  "T12": {
-  "master": "T12-a",
+  "adjust": {
+   "brightness": 0.9
+  },
   "height": 264,
+  "master": "T12-a",
   "palette": [
    [
     0
@@ -824,14 +827,14 @@
     0,
     6
    ]
-  ],
-  "adjust": {
-   "brightness": 0.9
-  }
+  ]
  },
  "T13": {
-  "master": "T13-a",
+  "adjust": {
+   "brightness": 0.9
+  },
   "height": 200,
+  "master": "T13-a",
   "palette": [
    [
     0
@@ -861,14 +864,14 @@
     0,
     4
    ]
-  ],
-  "adjust": {
-   "brightness": 0.9
-  }
+  ]
  },
  "T14": {
-  "master": "T14-a",
+  "adjust": {
+   "brightness": 0.9
+  },
   "height": 256,
+  "master": "T14-a",
   "palette": [
    [
     0
@@ -897,14 +900,14 @@
    [
     14
    ]
-  ],
-  "adjust": {
-   "brightness": 0.9
-  }
+  ]
  },
  "T15": {
-  "master": "T15-a",
+  "adjust": {
+   "brightness": 0.9
+  },
   "height": 240,
+  "master": "T15-a",
   "palette": [
    [
     0
@@ -926,14 +929,14 @@
     0,
     6
    ]
-  ],
-  "adjust": {
-   "brightness": 0.9
-  }
+  ]
  },
  "T16": {
-  "master": "T16-a",
+  "adjust": {
+   "brightness": 0.9
+  },
   "height": 80,
+  "master": "T16-a",
   "palette": [
    [
     0
@@ -975,26 +978,495 @@
     1,
     9
    ]
+  ]
+ },
+ "angel": {
+  "crop": [
+   524,
+   175,
+   1000,
+   859
   ],
-  "adjust": {
-   "brightness": 0.9
-  }
+  "height": 40,
+  "master": "sheet-top-a"
+ },
+ "angel-s": {
+  "crop": [
+   524,
+   175,
+   1000,
+   859
+  ],
+  "height": 26,
+  "master": "sheet-top-a"
+ },
+ "bauble": {
+  "crop": [
+   68,
+   6,
+   375,
+   402
+  ],
+  "height": 18,
+  "master": "sheet-orn-a"
+ },
+ "bell": {
+  "crop": [
+   888,
+   438,
+   1186,
+   794
+  ],
+  "height": 18,
+  "master": "sheet-orn-a"
+ },
+ "bow": {
+  "crop": [
+   446,
+   465,
+   808,
+   781
+  ],
+  "height": 14,
+  "master": "sheet-orn-a"
+ },
+ "bowtop": {
+  "crop": [
+   1024,
+   272,
+   1526,
+   872
+  ],
+  "height": 32,
+  "master": "sheet-top-a"
+ },
+ "bowtop-s": {
+  "crop": [
+   1024,
+   272,
+   1526,
+   872
+  ],
+  "height": 22,
+  "master": "sheet-top-a"
+ },
+ "candles": {
+  "crop": [
+   63,
+   10,
+   359,
+   401
+  ],
+  "flicker": {
+   "colours": [
+    14,
+    2,
+    6,
+    12
+   ],
+   "rows": 19
+  },
+  "height": 32,
+  "master": "sheet-room-a"
+ },
+ "candycane": {
+  "crop": [
+   518,
+   10,
+   740,
+   414
+  ],
+  "height": 22,
+  "master": "sheet-orn-a"
  },
  "cat": {
-  "master": "cat-a",
-  "height": 40
+  "frames": 3,
+  "height": 32,
+  "master": "cat-frames-a"
  },
- "fire": {
-  "master": "fire-a",
+ "flame-l": {
+  "frames": 3,
   "height": 40,
-  "frames": 3
+  "master": "fire-a"
  },
- "gift1": {
-  "master": "gift1-a",
-  "height": 40
+ "flame-m": {
+  "frames": 3,
+  "height": 28,
+  "master": "fire-a"
+ },
+ "flame-s": {
+  "frames": 3,
+  "height": 18,
+  "master": "fire-a"
+ },
+ "gift-bag": {
+  "crop": [
+   924,
+   531,
+   1319,
+   989
+  ],
+  "height": 30,
+  "master": "sheet-gift-a"
+ },
+ "gift-cube": {
+  "crop": [
+   198,
+   27,
+   592,
+   463
+  ],
+  "height": 28,
+  "master": "sheet-gift-a"
+ },
+ "gift-tall": {
+  "crop": [
+   248,
+   521,
+   542,
+   993
+  ],
+  "height": 34,
+  "master": "sheet-gift-a"
+ },
+ "gift-wide": {
+  "crop": [
+   806,
+   124,
+   1439,
+   430
+  ],
+  "height": 19,
+  "master": "sheet-gift-a"
+ },
+ "ginger": {
+  "crop": [
+   856,
+   10,
+   1212,
+   411
+  ],
+  "height": 20,
+  "master": "sheet-orn-a"
+ },
+ "globe": {
+  "crop": [
+   450,
+   9,
+   798,
+   399
+  ],
+  "height": 28,
+  "master": "sheet-room-a"
+ },
+ "horse": {
+  "crop": [
+   15,
+   840,
+   416,
+   1228
+  ],
+  "height": 20,
+  "master": "sheet-orn-a"
+ },
+ "icicle": {
+  "crop": [
+   980,
+   811,
+   1101,
+   1235
+  ],
+  "height": 24,
+  "master": "sheet-orn-a"
+ },
+ "icon-cat": {
+  "crop": [
+   27,
+   398,
+   485,
+   688
+  ],
+  "frames": 1,
+  "height": 22,
+  "master": "cat-frames-a"
+ },
+ "icon-mantel": {
+  "crop": [
+   30,
+   645,
+   1507,
+   976
+  ],
+  "height": 9,
+  "master": "sheet-wall-a",
+  "mono_edge_de": 45,
+  "mono_plan": [
+   [
+    22,
+    0
+   ],
+   [
+    75,
+    2
+   ],
+   [
+    101,
+    4
+   ]
+  ]
+ },
+ "icon-rug": {
+  "crop": [
+   44,
+   122,
+   1491,
+   532
+  ],
+  "height": 12,
+  "master": "sheet-floor-a"
+ },
+ "icon-skirt": {
+  "crop": [
+   44,
+   657,
+   1491,
+   954
+  ],
+  "height": 9,
+  "master": "sheet-floor-a"
+ },
+ "icon-wreath": {
+  "height": 38,
+  "master": "wreath-a",
+  "mono_edge_de": 45,
+  "mono_plan": [
+   [
+    22,
+    0
+   ],
+   [
+    75,
+    2
+   ],
+   [
+    101,
+    4
+   ]
+  ]
+ },
+ "lantern": {
+  "crop": [
+   84,
+   427,
+   334,
+   820
+  ],
+  "height": 30,
+  "master": "sheet-room-a"
+ },
+ "mantel": {
+  "crop": [
+   30,
+   645,
+   1507,
+   976
+  ],
+  "height": 26,
+  "master": "sheet-wall-a",
+  "mono_edge_de": 45,
+  "mono_plan": [
+   [
+    22,
+    0
+   ],
+   [
+    75,
+    2
+   ],
+   [
+    101,
+    4
+   ]
+  ]
+ },
+ "minigift": {
+  "crop": [
+   475,
+   817,
+   778,
+   1224
+  ],
+  "height": 18,
+  "master": "sheet-orn-a"
+ },
+ "nutcracker": {
+  "crop": [
+   517,
+   421,
+   733,
+   826
+  ],
+  "height": 40,
+  "master": "sheet-room-a"
+ },
+ "pic1": {
+  "crop": [
+   86,
+   50,
+   718,
+   486
+  ],
+  "height": 31,
+  "master": "sheet-pics-a"
+ },
+ "pic2": {
+  "crop": [
+   818,
+   50,
+   1452,
+   486
+  ],
+  "height": 31,
+  "master": "sheet-pics-a"
+ },
+ "pic3": {
+  "crop": [
+   86,
+   538,
+   717,
+   974
+  ],
+  "height": 31,
+  "master": "sheet-pics-a"
+ },
+ "pic4": {
+  "crop": [
+   818,
+   538,
+   1452,
+   974
+  ],
+  "height": 31,
+  "master": "sheet-pics-a"
+ },
+ "poinsettia": {
+  "crop": [
+   848,
+   10,
+   1225,
+   400
+  ],
+  "height": 28,
+  "master": "sheet-room-a"
+ },
+ "rug": {
+  "crop": [
+   44,
+   122,
+   1491,
+   532
+  ],
+  "height": 32,
+  "master": "sheet-floor-a",
+  "width": 126
+ },
+ "skirt": {
+  "crop": [
+   44,
+   657,
+   1491,
+   954
+  ],
+  "height": 28,
+  "master": "sheet-floor-a"
+ },
+ "snowflake": {
+  "crop": [
+   56,
+   430,
+   378,
+   794
+  ],
+  "height": 18,
+  "master": "sheet-orn-a"
+ },
+ "star": {
+  "crop": [
+   6,
+   239,
+   511,
+   818
+  ],
+  "height": 36,
+  "master": "sheet-top-a"
+ },
+ "star-s": {
+  "crop": [
+   6,
+   239,
+   511,
+   818
+  ],
+  "height": 24,
+  "master": "sheet-top-a"
+ },
+ "stocking": {
+  "crop": [
+   599,
+   17,
+   917,
+   572
+  ],
+  "height": 36,
+  "master": "sheet-wall-a"
+ },
+ "teddy": {
+  "crop": [
+   43,
+   862,
+   368,
+   1248
+  ],
+  "height": 28,
+  "master": "sheet-room-a"
+ },
+ "train": {
+  "crop": [
+   820,
+   536,
+   1250,
+   748
+  ],
+  "height": 20,
+  "master": "sheet-room-a"
+ },
+ "winstar": {
+  "crop": [
+   450,
+   842,
+   798,
+   1241
+  ],
+  "height": 36,
+  "master": "sheet-room-a"
  },
  "wreath": {
+  "height": 48,
   "master": "wreath-a",
-  "height": 64
+  "mono_edge_de": 45,
+  "mono_plan": [
+   [
+    22,
+    0
+   ],
+   [
+    75,
+    2
+   ],
+   [
+    101,
+    4
+   ]
+  ]
  }
 }

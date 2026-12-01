@@ -1,0 +1,9 @@
+kind: sprite
+canvas: landscape 3:2 (1536x1024)
+ref: editor-decorated-room.png | the owner's concept of a decorated room: match the look and colours of its ornaments, gifts and room decorations
+---
+A sprite SHEET of 4 separate pixel-art objects for a Christmas decorating game, arranged in a grid of 2 rows by 2 columns. Each object is centred in its own grid cell, seen straight-on from the front, and drawn LARGE so it fills most of its cell; between objects and around the image edge there are wide gaps of plain flat magenta background - no object touches another object or the edge. Every object is a single clean item with a strong dark outline and simple bold shapes that stay readable when shrunk to about 16-50 pixels. The objects, in reading order (left to right, top to bottom):
+1. a cube-shaped wrapped Christmas gift box, seen from the front and slightly above (lid top visible), red paper with a gold ribbon cross and a gold bow;
+2. a WIDE, flat rectangular wrapped gift box (about twice as wide as tall), red paper, gold ribbon and bow;
+3. a TALL narrow wrapped gift box (about one and a half times as tall as wide), red paper, gold ribbon and bow;
+4. a red paper Christmas gift BAG with two rope handles and white tissue paper sticking out of the top.

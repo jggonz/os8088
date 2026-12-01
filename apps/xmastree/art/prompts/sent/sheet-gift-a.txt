@@ -1,0 +1,16 @@
+Use your built-in image generation tool (image_gen) to create ONE image and save it in the current directory as `out.png`. Do not write any code other than what is needed to save/copy the generated file here, and copy it UNCHANGED: do not resize, resample, recolour, remap or quantise it in any way (a later tool does the conversion). When done, print the file name and its pixel size.
+
+Attached reference images, in order:
+1. the owner's concept of a decorated room: match the look and colours of its ornaments, gifts and room decorations
+
+Image to generate - landscape 3:2 (1536x1024):
+
+A sprite SHEET of 4 separate pixel-art objects for a Christmas decorating game, arranged in a grid of 2 rows by 2 columns. Each object is centred in its own grid cell, seen straight-on from the front, and drawn LARGE so it fills most of its cell; between objects and around the image edge there are wide gaps of plain flat magenta background - no object touches another object or the edge. Every object is a single clean item with a strong dark outline and simple bold shapes that stay readable when shrunk to about 16-50 pixels. The objects, in reading order (left to right, top to bottom):
+1. a cube-shaped wrapped Christmas gift box, seen from the front and slightly above (lid top visible), red paper with a gold ribbon cross and a gold bow;
+2. a WIDE, flat rectangular wrapped gift box (about twice as wide as tall), red paper, gold ribbon and bow;
+3. a TALL narrow wrapped gift box (about one and a half times as tall as wide), red paper, gold ribbon and bow;
+4. a red paper Christmas gift BAG with two rope handles and white tissue paper sticking out of the top.
+
+BACKGROUND: the entire background is ONE flat solid colour, exactly #FF55FF (bright magenta pink), with nothing else on it - no floor, no ground line, no shadow, no glow, no vignette, no frame. The object's edges meet the magenta directly with hard pixel edges: no anti-aliasing, no soft halo, no pink-tinted fringe. Never use magenta or pink anywhere inside the object.
+
+Style: crisp chunky retro pixel art in the style of a 1991 EGA/VGA adventure game, matching the attached concept's cozy look: every art pixel a solid square block, no gradients, no blur, flat colour areas with a little deliberate 50% checkerboard dither, a dark outline (black or a dark shade) around the silhouette so it reads against any wall colour, strong readable shapes with planned highlights. Colours only from the 16 EGA colours #000000 black, #0000AA navy, #00AA00 green, #00AAAA teal, #AA0000 dark red, #AA00AA purple, #AA5500 brown, #AAAAAA light grey, #555555 dark grey, #5555FF bright blue, #55FF55 bright green, #55FFFF cyan, #FF5555 bright red, #FFFF55 yellow, #FFFFFF white (the magenta #FF55FF is reserved for the background). NO text, NO letters, NO user interface, NO border, NO extra objects.
