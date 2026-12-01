@@ -149,7 +149,8 @@ int xt_cfg_check(const XTByte *b, XTWord len)
         b[10 + XT_CFG_REPEAT] > 1 || b[10 + XT_CFG_SHUFFLE] > 1 || b[10 + XT_CFG_TRACK] > 127 ||
         b[10 + XT_CFG_QUALITY] > 3 || (b[10 + XT_CFG_SLOT] > 3 && b[10 + XT_CFG_SLOT] != 255))
         return XT_E_ID;
-    for (i = 8; i < XT_CFG_LEN; i++) if (b[10 + i]) return XT_E_ID;
+    if (b[10 + XT_CFG_MIDIMAP] > 1) return XT_E_ID;
+    for (i = 9; i < XT_CFG_LEN; i++) if (b[10 + i]) return XT_E_ID;
     return XT_E_OK;
 }
 

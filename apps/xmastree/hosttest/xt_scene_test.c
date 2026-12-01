@@ -712,6 +712,10 @@ static void test_cfg_codec(void)
     memcpy(c, b, sizeof(c)); c[10 + XT_CFG_QUALITY] = 4; put16(c + 26, xt_fletcher16(c, 26)); CHECK(xt_cfg_check(c, sizeof(c)) == XT_E_ID);
     memcpy(c, b, sizeof(c)); c[10 + XT_CFG_MUSIC] = 2; put16(c + 26, xt_fletcher16(c, 26)); CHECK(xt_cfg_check(c, sizeof(c)) == XT_E_ID);
     memcpy(c, b, sizeof(c)); c[10 + 12] = 1; put16(c + 26, xt_fletcher16(c, 26)); CHECK(xt_cfg_check(c, sizeof(c)) == XT_E_ID);
+    memcpy(c, b, sizeof(c)); c[10 + XT_CFG_MIDIMAP] = 1; put16(c + 26, xt_fletcher16(c, 26)); CHECK(xt_cfg_check(c, sizeof(c)) == 0);
+    xt_cfg_defaults(); xt_cfg_apply(c); CHECK(xt_cfg[XT_CFG_MIDIMAP] == 1);
+    memcpy(c, b, sizeof(c)); c[10 + XT_CFG_MIDIMAP] = 2; put16(c + 26, xt_fletcher16(c, 26)); CHECK(xt_cfg_check(c, sizeof(c)) == XT_E_ID);
+    memcpy(c, b, sizeof(c)); c[10 + 9] = 1; put16(c + 26, xt_fletcher16(c, 26)); CHECK(xt_cfg_check(c, sizeof(c)) == XT_E_ID);
     memcpy(c, b, sizeof(c)); put16(c + 4, 2); put16(c + 26, xt_fletcher16(c, 26)); CHECK(xt_cfg_check(c, sizeof(c)) == XT_E_NEWER);
 }
 
