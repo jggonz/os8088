@@ -1030,12 +1030,15 @@ def draft_sprite(aid, cfg, master, folder, cga=False):
         labels = despeckle(labels, opaque, q, cfg)
         labels = smooth(labels, opaque, q, dict(cfg, smooth=cfg.get('smooth', 1)))
         idx = render_labels(labels, opaque, q)
+        if folder == 'sprites' and not cfg.get('holes'):
+            idx = fill_pinholes(idx, KEY)
         if cga:
             frames_idx.append(idx)
             frames_mono.append(idx)
             continue
         mono, _ = mono_twin(labels, opaque, q, dict({'mono_plan': MONO_PLAN[
             'tree' if folder == 'trees' else 'sprite']}, **cfg))
+        mono = np.where((mono == MONO_KEY) & (idx != KEY), 1, mono)  # a filled pinhole
         frames_idx.append(idx)
         frames_mono.append(mono)
     fl = cfg.get('flicker')
@@ -1759,6 +1762,10 @@ def cmd_build(a):
                 craw = planes_of(crow, w, 4, key=KEY, mask=True)
                 mraw = planes_of(mrow, w, 1, key=MONO_KEY, mask=True)
                 if folder == 'trees':
+                    if w > 240 or h > 272:
+                        raise BuildError('%s: %dx%d, over 240 x 272 (SPEC 4.6)' % (aid, w, h))
+                    # (a tree's small gaps between needles are real: no
+                    # pinhole rule here, unlike a decoration)
                     check_tree_meta(aid, tmeta.get(aid), crow)
                     for pr in audit_tree(aid, tmeta.get(aid, {}), crow)[1]:
                         raise BuildError('%s: %s (os88xmart.py audit)' % (aid, pr))
@@ -1767,6 +1774,7 @@ def cmd_build(a):
                            'mono_raw': len(mraw), 'mono_lz4': lz4_size(mraw, a.opt)})
         except BuildError as e:
             errs.append(str(e))
+    errs += check_manifest(man)
     for ids, what in ((ROOM_IDS, 'room'), (TREE_IDS, 'tree')):
         missing = [i for i in ids if i not in assets]
         if missing and a.strict:
@@ -2647,6 +2655,12 @@ def _sprite_src(man, name, where):
             if crow[y][x] != KEY and mrow[y][x] == MONO_KEY:
                 raise BuildError('%s: mono twin is transparent at %d,%d where the '
                                  'colour is not' % (name, x, y))
+    ph = [] if name in HOLES_OK else pinholes(crow, KEY)
+    if ph:
+        raise BuildError('%s: %d pinhole(s) in the colour form, first at %d,%d'
+                         % (name, len(ph), *ph[0]))
+    if w > 255 or h > 255 * 3:
+        raise BuildError('%s: %dx%d is too large for a decoration' % (name, w, h))
     _, _, grow = cga_src(man, name)
     if len(grow[0]) != cga_w(w):
         raise BuildError('%s: cga form is %d wide, want %d' % (name, len(grow[0]), cga_w(w)))
@@ -2658,6 +2672,85 @@ def _frames(rows, n, where):
         raise BuildError('%s: %d rows do not split into %d frames' % (where, len(rows), n))
     fh = len(rows) // n
     return [rows[i * fh:(i + 1) * fh] for i in range(n)]
+
+
+def fill_pinholes(idx, key):
+    """Close enclosed transparent specks (see pinholes) with the most
+    common opaque neighbour colour."""
+    np = _np()
+    rows = [bytes(r) for r in idx.astype(np.uint8)]
+    out = idx.copy()
+    h, w = idx.shape
+    for x0, y0 in pinholes(rows, key):
+        st = [(x0, y0)]
+        seen = {(x0, y0)}
+        comp = []
+        while st:
+            x, y = st.pop()
+            comp.append((x, y))
+            for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                if (nx, ny) not in seen and 0 <= nx < w and 0 <= ny < h and rows[ny][nx] == key:
+                    seen.add((nx, ny))
+                    st.append((nx, ny))
+        nb = {}
+        for x, y in comp:
+            for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                v = rows[ny][nx]
+                if v != key:
+                    nb[v] = nb.get(v, 0) + 1
+        fill = max(sorted(nb), key=lambda v: nb[v])
+        for x, y in comp:
+            out[y, x] = fill
+    return out
+
+
+def pinholes(rows, key, maxpx=3):
+    """Enclosed transparent specks inside a sprite: key pixels that no
+    4-connected path of key pixels joins to the canvas edge, in a group of
+    at most `maxpx` (a wreath's or tree skirt's real opening is larger).
+    Conversion garbage: the backdrop would show through a pinhole."""
+    h, w = len(rows), len(rows[0])
+    seen = [[False] * w for _ in range(h)]
+    out = []
+    for y0 in range(h):
+        for x0 in range(w):
+            if rows[y0][x0] != key or seen[y0][x0]:
+                continue
+            comp = []
+            edge = False
+            st = [(y0, x0)]
+            seen[y0][x0] = True
+            while st:
+                y, x = st.pop()
+                comp.append((x, y))
+                if y in (0, h - 1) or x in (0, w - 1):
+                    edge = True
+                for ny, nx in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):
+                    if 0 <= ny < h and 0 <= nx < w and not seen[ny][nx] and rows[ny][nx] == key:
+                        seen[ny][nx] = True
+                        st.append((ny, nx))
+            if not edge and len(comp) <= maxpx:
+                out.append(comp[0])
+    return out
+
+
+def check_manifest(man):
+    """F: the manifest and the tree agree - every committed picture is
+    recorded and every recorded one exists."""
+    errs = []
+    recorded = set()
+    for aid, rec in man['assets'].items():
+        for k in ('source', 'mono', 'thumb', 'thumb_mono', 'cga', 'master', 'prompt'):
+            if k in rec:
+                recorded.add(rec[k])
+                if not os.path.exists(os.path.join(ART, rec[k])):
+                    errs.append('MANIFEST.json: %s %s -> %s is missing' % (aid, k, rec[k]))
+    for sub in ('rooms', 'trees', 'sprites', 'thumbs', 'cga', 'masters'):
+        d = os.path.join(ART, sub)
+        for f in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+            if f.endswith('.png') and '%s/%s' % (sub, f) not in recorded:
+                errs.append('art/%s/%s is not in MANIFEST.json' % (sub, f))
+    return errs
 
 
 def _cga_frames(rows, nfr, fh, where):
@@ -2701,12 +2794,17 @@ def cname(d):
     return re.sub('[^A-Z0-9]+', '_', d['name'].upper()).strip('_')
 
 
+HOLES_OK = set()        # deco.toml holes_ok: sprites whose small enclosed gaps are drawn
+
+
 def build_deco(man):
     """-> (colour bank, mono bank, sprite names {XT_SPR_x: index}, defs)
     from deco.toml (XMASTREE-SPEC 4.3, 5.3)."""
     sys.path.insert(0, HERE)
     import os88xmpack as P
     cat = load_toml(os.path.join(ART, 'deco.toml'))
+    HOLES_OK.clear()
+    HOLES_OK.update(cat.get('holes_ok', []))
     defs = cat.get('def', [])
     ids = [d['id'] for d in defs]
     if len(set(ids)) != len(ids):

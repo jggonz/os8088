@@ -20,6 +20,11 @@
 # Layout order in the bank: tree-tab defs, light-tab defs, effects, icons,
 # then room-tab defs, so the eager-ish things come first.
 
+# Sprites whose small enclosed gaps are part of the drawing (a snowflake's
+# lattice); any other decoration with a transparent speck of 3 px or less
+# enclosed by the sprite fails build as conversion garbage.
+holes_ok = ["snowflake"]
+
 # ---------------------------------------------------------- tab 0: Tree
 [[def]]
 id = 1
