@@ -68,11 +68,11 @@ clk_rtc_write:
     push bx
     cmp byte [clk_rtc], 0
     je .out
-    mov bl, [clk_tier]          ; 1..4 whenever [clk_rtc] is 1, so it indexes
+    mov bl, [clk_tier]          ; 1..6 whenever [clk_rtc] is 1, so it indexes
     xor bh, bh                  ; the table below directly. The compare chain
     dec bx                      ; this replaces was four `cmp al,CLK_T_X / jne
     shl bx, 1                   ; / call / jmp short` blocks, 9 bytes a rung
-    cmp bx, 8                   ; belt as well as braces: [clk_rtc] already
+    cmp bx, 12                  ; belt as well as braces: [clk_rtc] already
     jae .out                    ; says a rung claimed, which set [clk_tier]
     call [cs:clk_wtab+bx]       ; THROUGH CS: this is a module (SPEC.md 2.8.6)
 .out:                           ; and its data may not be reached through DS,
@@ -92,6 +92,9 @@ clk_rtc_write:
 ; converts four checked calls into one it is blind to. A writer that ever
 ; moves out of this module has to become a far entry here by hand.
 clk_wtab:   dw clk_at_write, clk_ns_write, clk_rp_write, clk_bios_write
+            dw clk_ns_write     ; CLK_T_NSX (5): the same writer - clkw_ns_put
+                                ; reads [clk_tier] and goes through the latch
+            dw clk_rp_write     ; CLK_T_RPX (6): likewise, through clk_rp_put
 
 ; =============================================================================
 ; Rung 1: the MC146818 / DS12885 at 70h/71h
@@ -340,9 +343,17 @@ clk_ns_write:
 clk_rp_put:
     push ax
     push dx
-    mov dx, CLK_XT_BASE         ; the base whole, the port index into DL alone:
+    mov dx, CLK_XT_BASE
+    cmp byte [clk_tier], CLK_T_RPX
+    jne .direct
+    or al, 0x80                 ; CLK_T_RPX: the register number, bit 7 set as
+    out dx, al                  ; ASTCLOCK sets it, into the latch - and the
+    inc dx                      ; digit through base + 1 (SPEC.md 37.90.2)
+    jmp short .put
+.direct:                        ; the base whole, the port index into DL alone:
     add dl, al                  ; AL is 00h..0Fh by this routine's contract, so
                                 ; DL <= 0xCF and the add cannot carry into DH
+.put:
     mov al, ah
     and al, 0x0F
     out dx, al
@@ -499,6 +510,14 @@ clk_rp_write:
     mov ah, al
     mov al, CLK_RP_LEAP
     call clk_rp_put
+    cmp byte [clk_tier], CLK_T_RPX
+    jne .nomagic                ; ASTCLOCK's "this chip is set" mark, DEh
+    mov ax, 0x0D02              ; split over two page-1 nibbles (D at 2, E at
+    call clk_rp_put             ; 7). Without it ASTCLOCK's next DOS boot
+    mov ax, 0x0E07              ; calls the chip new and clears page 1 - the
+    call clk_rp_put             ; 24-hour bit and the leap counter with it.
+.nomagic:                       ; Only on the AST board: on a Toshiba those
+                                ; are alarm digits that belong to its BIOS
     ; --- page 0 again for the hour, then the timer back on ---------------
     mov ah, bl
     mov al, CLK_RP_MODE

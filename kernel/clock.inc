@@ -72,12 +72,21 @@
     ret
 %endmacro
 ; clk_ns_put: AL = MM58167 register 00h..1Fh, AH = the value; preserves all.
-; The base whole, the index into DL: AL <= 1Fh, so DL <= 0DFh and no carry
+; The base whole, the index into DL: AL <= 1Fh, so DL <= 0DFh and no carry.
+; On CLK_T_NSX the register number goes to the latch at the base and the
+; value through base + 1 (SPEC.md 37.90.2) - ASTCLOCK's indexed type.
 %macro CLK_NS_PUT_BODY 0
     push ax
     push dx
     mov dx, CLK_XT_BASE
+    cmp byte [clk_tier], CLK_T_NSX
+    je %%ix
     add dl, al
+    jmp short %%put
+%%ix:
+    out dx, al                  ; the register number into the latch...
+    inc dx                      ; ...and the value through the data port
+%%put:
     mov al, ah
     out dx, al
     pop dx
@@ -85,11 +94,21 @@
     ret
 %endmacro
 ; clk_rp_get: AL = RP5C01 port 00h..0Fh -> AL = the digit (D0-D3; the rest
-; floats). Preserves every other register
+; floats). Preserves every other register. On CLK_T_RPX the register number,
+; bit 7 set as ASTCLOCK sets it, goes to the latch at the base and the digit
+; comes back through base + 1 (SPEC.md 37.90.2)
 %macro CLK_RP_GET_BODY 0
     push dx
     mov dx, CLK_XT_BASE
+    cmp byte [clk_tier], CLK_T_RPX
+    jne %%d
+    or al, 0x80
+    out dx, al
+    inc dx
+    jmp short %%in
+%%d:
     add dl, al
+%%in:
     in al, dx
     and al, 0x0F
     pop dx
@@ -173,6 +192,14 @@ CLK_T_AT    equ 1               ; MC146818 / DS12885 at 70h/71h
 CLK_T_NS    equ 2               ; National MM58167 at CLK_XT_BASE
 CLK_T_RP    equ 3               ; Ricoh RP5C01 / Toshiba TC8521 at CLK_XT_BASE
 CLK_T_BIOS  equ 4               ; int 1Ah AH=02h..05h, and nothing better
+CLK_T_NSX   equ 5               ; the MM58167 behind an index LATCH: register
+                                ; number OUT to 2C0h, data through 2C1h - the
+                                ; later SixPakPlus (SPEC.md 37.90.2). The NS
+                                ; accessors read [clk_tier] to pick the mode
+CLK_T_RPX   equ 6               ; the Ricoh RP5C15 behind the same latch, with
+                                ; index bit 7 set - ASTCLOCK's type 2, the
+                                ; other chip the later boards shipped with
+                                ; (AST TB-0143; SPEC.md 37.90.2)
 
 CLK_AT_IDX  equ 0x70            ; index; WRITE ONLY, and bit 7 masks NMI
 CLK_AT_DAT  equ 0x71            ; data. Both are below 100h, so every access
@@ -375,11 +402,37 @@ clk_probe:
 
 %if CLK_TRY(CLK_T_NS)
     BLOBMARK 38                  ; 38: WALK step 4 runs (CLK_T_NS)
-    call clk_ns_probe
-    jc .no_ns
-    call clk_ns_read
     mov al, CLK_T_NS
+    call clk_ns_probe           ; direct-mapped first, as ever: the original
+    jnc .ns_ok                  ; card, and nothing it reads is a write
+    call clk_ns_latch           ; ...then, only if 2C0h DRIVES FFh, the later
+    jc .no_ns                   ; boards' latch (SPEC.md 37.90.2)
+    call clk_ast_ident          ; TB-0143 FIRST: which chip, before any gate
+    jc .rpx                     ; of ours writes and restores
+    mov byte [clk_tier], CLK_T_NSX  ; the accessors read the tier, so this
+    call clk_ns_probe           ; is the whole switch: the same seven gates
+    mov al, CLK_T_NSX           ; through the latch
+    jnc .ns_ok
+    or byte [clk_dbg_step], 0x10    ; 11h..17h: the latched pass refused
+.unlatch:
+    mov byte [clk_tier], CLK_T_NONE ; ...and back, so no later rung or the
+    jmp short .no_ns            ; panel sees a mode nobody claimed
+.rpx:
+    mov byte [clk_tier], CLK_T_RPX
+    mov byte [clk_dbg_step], 0x21   ; 21h: not thirteen digits
+    call clk_rpx_shape
+    jc .unlatch
+    mov byte [clk_dbg_step], 0xFF
+    mov byte [clk_rpep], 1      ; ASTCLOCK's year: the digits are year - 1980
+    mov al, CLK_T_RPX
+    call clk_rp_fields          ; rung 3's own read, through the latch now
+    jc .nodate
+    call clk_rp_year
+    jmp short .found
+.ns_ok:
+    call clk_ns_read            ; AL survives: both bank AX
     jnc .found
+.nodate:
     mov byte [clk_dbg_step], 0xFE   ; SPEC.md 37.90.1: the chip, but no date in
     jmp short .claim            ; it - claim it on the fallback date, so the
                                 ; Date/Time page has a clock to write to
@@ -878,13 +931,134 @@ clk_xt_charge:
     ret
 
 ; -----------------------------------------------------------------------------
-; clk_ns_get / clk_ns_put - one register, direct-mapped at base + N
+; clk_ns_latch - is 2C0h an index LATCH rather than nothing? (SPEC.md 37.90.2)
+; out: CF = 0 when 2C0h reads FFh twice with 00h left on the bus; preserves
+;      all registers
+;
+; The later SixPakPlus puts its MM58167 behind a write-only register-number
+; latch at 2C0h, data at 2C1h, and its buffer answers FFh on 2C0h..2C7h -
+; while an empty slot echoes the last byte driven (00h here: clk_xt_charge's
+; trick turned inside out). A Ricoh or Toshiba part at 2C0h can never read
+; FFh there - port 0 is a 0..9 digit - so it is never written by the
+; indexed pass. A bus that floats HIGH passes this too and costs only two
+; register numbers written into an empty port before gate 1 refuses.
+; -----------------------------------------------------------------------------
+clk_ns_latch:
+    push ax
+    push cx
+    push dx
+    mov dx, CLK_XT_BASE
+    mov cx, 2
+.l: xor al, al
+    out 0x80, al                ; 00h on the bus, then the read must DRIVE FFh
+    in al, dx
+    cmp al, 0xFF
+    jne .no
+    loop .l
+    clc
+    jmp short .out
+.no:
+    stc
+.out:
+    pop dx
+    pop cx
+    pop ax
+    ret
+
+; -----------------------------------------------------------------------------
+; clk_ast_ident - which chip is behind the latch? AST TB-0143's own test
+; out: CF = 0 National MM58167 (RAM 0Dh put back); CF = 1 Ricoh RP5C15 (MODE
+;      left at 08h - page 0, timer running, ASTCLOCK's resting state).
+;      [clk_dbg_sig] = what came back. Preserves all registers
+;
+; It runs BEFORE any of clk_ns_probe's write-and-restore gates, and that is
+; the point: TB-0143 says this board's Ricoh reads 0 at 0Dh, its MODE
+; register, so gate 6's "restore the byte we read" would write MODE = 0 and
+; STOP a battery-backed clock. ASTCLOCK writes 8Ah through index 8Dh and
+; reads bit 1 back: RAM keeps it (National), MODE does not (Ricoh). This is
+; that sequence, byte for byte. An empty socket reads back the index byte
+; left on the bus, 8Dh, which says Ricoh - and clk_rpx_shape refuses it.
+; -----------------------------------------------------------------------------
+clk_ast_ident:
+    push ax
+    push bx
+    push dx
+    mov dx, CLK_XT_BASE
+    mov al, 0x80 | CLK_NS_SIG
+    out dx, al                  ; index 0Dh, bit 7 as ASTCLOCK sets it
+    inc dx
+    in al, dx
+    mov bl, al                  ; National: the RAM nibble to put back
+    mov al, 0x8A
+    out dx, al
+    dec dx
+    mov al, 0x80 | CLK_NS_SIG
+    out dx, al
+    inc dx
+    in al, dx
+    mov [clk_dbg_sig], al       ; SPEC.md 37.92: TB-0143's answer
+    test al, 0x02
+    jz .ricoh
+    mov al, bl                  ; the index is still 0Dh
+    out dx, al
+    clc
+    jmp short .out
+.ricoh:
+    mov al, 0x08                ; MODE: page 0, timer RUNNING, alarm off -
+    out dx, al                  ; the 8Ah above was page 2
+    stc
+.out:
+    pop dx
+    pop bx
+    pop ax
+    ret
+
+; -----------------------------------------------------------------------------
+; clk_rpx_shape - are the thirteen page-0 registers digits? (tier 6's gate)
+; in:  [clk_tier] = CLK_T_RPX, so clk_rp_get goes through the latch
+; out: CF = 1 = a nibble above 9; preserves all registers
+;
+; Identity, not contents (SPEC.md 37.90.1): a Ricoh whose date is nonsense is
+; still the clock. An empty socket echoes the index byte, whose low nibble is
+; the register number, and fails at 0Ah.
+; -----------------------------------------------------------------------------
+clk_rpx_shape:
+    push ax
+    push cx
+    xor cl, cl
+.l: mov al, cl
+    call clk_rp_get
+    cmp al, 9
+    ja .no
+    inc cx
+    cmp cl, 0x0D
+    jb .l
+    clc
+    jmp short .out
+.no:
+    stc
+.out:
+    pop cx
+    pop ax
+    ret
+
+; -----------------------------------------------------------------------------
+; clk_ns_get / clk_ns_put - one register, direct-mapped at base + N, or on
+;   CLK_T_NSX through the latch: N OUT to the base, the byte at base + 1
 ; in:  AL = register 00h..1Fh (clk_ns_put: AH = the value)
 ; out: clk_ns_get: AL = the byte. Preserves every other register.
 ; -----------------------------------------------------------------------------
 clk_ns_get:
     push dx
-    mov dx, CLK_XT_BASE         ; THE BASE WHOLE, THEN THE INDEX INTO DL - not
+    mov dx, CLK_XT_BASE
+    cmp byte [clk_tier], CLK_T_NSX
+    jne .direct
+    out dx, al                  ; the register number into the latch
+    inc dx
+    in al, dx                   ; ...and its byte back through 2C1h
+    pop dx
+    ret
+.direct:                        ; THE BASE WHOLE, THEN THE INDEX INTO DL - not
     add dl, al                  ; a widen and a 16-bit add. AL is 00h..1Fh by
                                 ; this pair's own contract above, and
                                 ; CLK_XT_BASE is 0x2C0, so DL runs 0xC0..0xDF
