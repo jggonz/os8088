@@ -5,6 +5,7 @@
  * Lead-owned. */
 #include "os88.h"
 #include "gk.h"
+#include "xt_audio.h"
 #include "xt.h"
 #include "xt_art.h"
 #include "xt_scene.c"
@@ -16,6 +17,7 @@
 #include "xt_pack.c"
 #include "xt_render.c"
 #include "xt_fx.c"
+#include "xt_audio.c"
 #include "xt_stub.c"
 #include "xt_platform.c"
 #endif

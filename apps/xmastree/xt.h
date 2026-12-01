@@ -30,7 +30,7 @@
 /* The free heap below which the launch is refused with a toast: kern_small's
  * 128KB machine and a crowded heap answer here, not halfway through a load.
  * PLACEHOLDER - XMASTREE-SPEC pins the measured working set. */
-#define XT_MIN_FREE_KB 160
+#define XT_MIN_FREE_KB 172       /* +12: the music bank rides the eager carve */
 
 /* the outer window's floor (os88_wm_minsize): the room's 448 columns and a
  * strip of toolbox; capped by the kernel at the display, so a CGA desktop
@@ -213,9 +213,7 @@ unsigned xt_glass_seg(unsigned base);
 #define XT_P_DECC      3        /* XTDECC.BIN: colour defs, icons, sprites < BANK2 */
 #define XT_P_DECR      4        /* XTDECR.BIN: colour sprites >= XT_SPR_BANK2 */
 #define XT_P_DECM      5        /* XTDECM.BIN: the mono bank, every sprite */
-#ifndef XT_SPR_BANK2
-#define XT_SPR_BANK2   17       /* the first room-tab sprite (xt_ids.h will say) */
-#endif
+
 #define XT_DEFIX_MAX   64       /* def ids cached by index */
 int  xt_part_need(int part);    /* 0 = here (fetched now or before) */
 void xt_part_drop(int part);
@@ -240,11 +238,9 @@ extern unsigned xt_spr_seg;
 #define XT_SNOW_HIGH   40
 #define XT_SNOW_ROWS   4        /* a dot's cell: logical rows y .. y+3 */
 #define XT_CAT_IDLE_TICKS 55    /* ~3 s between the cat's idle frames */
-#define XT_DEF_STRING  15       /* 5.3's light string */
-#define XT_DEF_CAT     24
-#ifndef XT_SPR_FLAME
-#define XT_SPR_FLAME   0        /* 9 flame sprites: size*3 + frame (xt_ids.h) */
-#endif
+#define XT_DEF_STRING  XT_DEC_LIGHTS    /* 5.3's light string */
+#define XT_DEF_CAT     XT_DEC_CAT
+#define XT_SPR_FLAME   XT_SPR_FLAME_S   /* 9 flame sprites: size*3 + frame */
 extern int xt_quality;          /* XT_Q_* (settings) */
 int  xt_fx_tier(void);
 void xt_fx_reset(void);         /* after a room change or an effect switch */
@@ -264,7 +260,7 @@ void xt_load_failed(int code);  /* a pack load refused: XP_E_*, xp_err_pack. UI 
 void xt_slice_start(void);      /* the first wake: open the first scene. UI */
 const char *xt_route_text(void);/* the music route in effect, in words */
 void xt_music(int play);
-void xt_music_tick(void);       /* the music clock (gkm_tick; music lane: xa_tick) */
+void xt_music_tick(void);       /* the music clock: gkm_tick, then xa_tick */
 
 /* ---- the stopwatch (xt_native.inc): 838 ns units, read by the perf row ---- */
 #define XT_PF_INPUT    0        /* mark: an input that produced work */
@@ -275,7 +271,14 @@ void xt_music_tick(void);       /* the music clock (gkm_tick; music lane: xa_tic
 #define XT_PF_FULL     5        /* span: a whole-window invalidate -> drained */
 #define XT_PF_LOAD     6        /* span: one pack load */
 #define XT_PF_TICKLOAD 7        /* span: music tick gap while a load runs */
-extern unsigned xt_pf[48];      /* {mark lo hi, last lo hi, max lo hi} x 8 */
+#define XT_PF_PHASE    8        /* mark: a strip's phase began */
+#define XT_PF_COMPOSE  9        /* sum/count: xt_room_compose */
+#define XT_PF_UI       10       /* sum/count: xt_ui_strip */
+#define XT_PF_OUT      11       /* sum/count: bx_out */
+#define XT_PF_GAP      12       /* sum/count: a slice's end to the next one's start */
+extern unsigned xt_pf[78];      /* {mark lo hi, last lo hi, max lo hi} x 13 */
+void xt_pf_add(int i, int from);
+extern int xt_pf_rows;          /* rows composed (the perf row reads it) */
 void xt_pf_mark(int i);
 void xt_pf_span(int i, int from);
 unsigned xt_pf_elapsed(int from);   /* since mark[from], <= 65535 (55 ms) */

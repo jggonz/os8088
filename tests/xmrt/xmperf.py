@@ -4,7 +4,7 @@
     python3 tests/xmrt/xmperf.py [--apps IMG] [--out JSON]
 
 Runtime lane, a design-deciding measurement (XMASTREE-SPEC 2, 7.3; the slice
-budget XT_SLICE_BYTES is the number it decides). It reads the package's own
+budget XT_SLICE_PIT is the number it decides). It reads the package's own
 stopwatch, `_xt_pf` (apps/xmastree/xt_native.inc: {mark, last, max} x 8 in
 838 ns units of pit_now), through os88marty.pkg_read - no breakpoint, no
 pause in the measured work - after driving the slice's temporary keys:
@@ -34,6 +34,7 @@ from os88mouse import Mouse  # noqa: E402
 
 PIT_NS = 838.0965
 SLOTS = ("INPUT", "FIRST", "DONE", "SLICE", "TICK", "FULL", "LOAD", "TICKLOAD")
+ACCUM = ("COMPOSE", "UI", "OUT", "GAP")          # slots 9..12: {sum, count}
 
 
 def symbols():
@@ -58,22 +59,27 @@ def ms(units):
 
 
 class Perf:
-    def __init__(self, m, win, off):
-        self.m, self.win, self.off = m, win, off
+    def __init__(self, m, win, off, rows):
+        self.m, self.win, self.off, self.rows = m, win, off, rows
 
     def read(self):
-        raw = M.pkg_read(self.m, self.win, self.off, 8 * 12)
+        raw = M.pkg_read(self.m, self.win, self.off, 13 * 12)
         out = {}
         for i, name in enumerate(SLOTS):
             mk, last, mx = struct.unpack_from("<III", raw, i * 12)
             out[name] = {"last_ms": ms(last), "max_ms": ms(mx)}
+        for i, name in enumerate(ACCUM):
+            mk, tot, n = struct.unpack_from("<III", raw, (9 + i) * 12)
+            out[name] = {"sum_ms": ms(tot), "count": n}
+        out["rows"] = struct.unpack("<H", M.pkg_read(self.m, self.win, self.rows, 2))[0]
         return out
 
     def reset(self):
-        """zero every max (a paused write: os88marty's Pkg.write)"""
+        """zero every last, max, sum and count (a paused write: os88marty's Pkg.write)"""
         pk = M.Pkg(self.m, self.win)
-        for i in range(8):
-            pk.write(self.off + i * 12 + 8, b"\0\0\0\0")
+        for i in range(13):
+            pk.write(self.off + i * 12 + 4, b"\0" * 8)   # last (sum) and max (count)
+        pk.write(self.rows, b"\0\0")
 
 
 def guest(m, secs):
@@ -95,9 +101,9 @@ def main():
         m = ui.m
         ui.open_drive("B")
         w = ui.open("XMASTREE.O88")
-        P = Perf(m, w, pf)
+        P = Perf(m, w, pf, syms["_xt_pf_rows"])
         M.until(m, lambda _: P.read()["FULL"]["last_ms"] > 0 and P.read()["LOAD"]["last_ms"] > 0,
-                "the first room to load and paint", guest=120)
+                "the first room to load and paint", guest=180)
         guest(m, 3)
         rep["launch"] = P.read()
         mo = Mouse(marty=m)
@@ -105,12 +111,12 @@ def main():
         guest(m, 2)
         P.reset()
         ui.press("KeyP")                        # whole-window repaint
-        guest(m, 8)
+        M.until(m, lambda _: P.read()["FULL"]["last_ms"] > 0, "the full repaint", guest=120)
         rep["full_repaint_with_music"] = P.read()
         P.reset()
         ui.press("Digit2")                      # the gift tool
         guest(m, 1)
-        cx, cy = 120, 38 + 290                  # the floor, left of the tree
+        cx, cy = 330, 320                       # the floor, right of the tree
         mo.to(cx, cy)
         guest(m, 1)
         P.reset()
@@ -137,7 +143,7 @@ def main():
     json.dump(rep, open(a.out, "w"), indent=1)
     for k, v in rep.items():
         if isinstance(v, dict):
-            print(k, {n: v[n] for n in v if v[n]["last_ms"] or v[n]["max_ms"]})
+            print(k, {n: v[n] for n in v if not isinstance(v[n], dict) or any(v[n].values())})
     print("wrote", a.out)
 
 

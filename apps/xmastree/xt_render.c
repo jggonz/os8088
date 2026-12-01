@@ -22,6 +22,8 @@
 static int xt_q[XT_Q_MAX][4];           /* x1, y1, x2, y2: display, inclusive */
 static int xt_qn;
 static int xt_pf_armed, xt_pf_full;     /* the stopwatch's open spans */
+static int xt_pf_gapon;
+int xt_pf_rows;
 static int xt_spent;
 int xt_win_hidden;                      /* 1 = nothing shows: nothing to draw */
 
@@ -315,9 +317,16 @@ static int xt_render_strip(void)
         && y + n <= xt_lr[XT_LR_ROOM][1] + (int)xt_rows;
     ground = inroom ? -1 : XT_C_NAVY;
     bx_new(x, y, w, n, ground);
+    xt_pf_rows += n;
+    xt_pf_mark(XT_PF_PHASE);
     if (xt_ui_room_shown()) xt_room_compose(x, y, w, n);
+    xt_pf_add(XT_PF_COMPOSE, XT_PF_PHASE);
+    xt_pf_mark(XT_PF_PHASE);
     xt_ui_strip(x, y, w, n);
+    xt_pf_add(XT_PF_UI, XT_PF_PHASE);
+    xt_pf_mark(XT_PF_PHASE);
     bx_out();
+    xt_pf_add(XT_PF_OUT, XT_PF_PHASE);
     xt_rowcost = (xt_pf_elapsed(XT_PF_SLICE) - t0) / (unsigned)n + 1;
     xt_rowcost_w = w;
     xt_q[0][1] += n;
@@ -335,6 +344,7 @@ int xt_render_slice(void)
     xt_spent = 0;
     more = xt_qn != 0;
     if (!more) return 0;
+    if (xt_pf_gapon) xt_pf_add(XT_PF_GAP, XT_PF_GAP);
     xt_pf_mark(XT_PF_SLICE);
     xt_pf_band();
     while (more && xt_pf_elapsed(XT_PF_SLICE) < XT_SLICE_PIT)
@@ -346,6 +356,8 @@ int xt_render_slice(void)
         if (xt_pf_armed) { xt_pf_span(XT_PF_DONE, XT_PF_INPUT); xt_pf_armed = 0; }
         if (xt_pf_full) { xt_pf_span(XT_PF_FULL, XT_PF_FULL); xt_pf_full = 0; }
     }
+    xt_pf_gapon = xt_qn != 0;
+    if (xt_pf_gapon) xt_pf_mark(XT_PF_GAP);
     return xt_qn != 0;
 }
 
@@ -354,7 +366,11 @@ void xt_perf_input(void) { xt_pf_mark(XT_PF_INPUT); xt_pf_armed = 2; }
 void xt_perf_reset(void)
 {
     int i;
-    for (i = 0; i < 8; i++) { xt_pf[i * 6 + 4] = 0; xt_pf[i * 6 + 5] = 0; }
+    for (i = 0; i < 13; i++) {
+        xt_pf[i * 6 + 4] = 0; xt_pf[i * 6 + 5] = 0;
+        if (i >= XT_PF_COMPOSE) { xt_pf[i * 6 + 2] = 0; xt_pf[i * 6 + 3] = 0; }
+    }
+    xt_pf_rows = 0;
 }
 
 void xt_music_tick(void)
@@ -362,6 +378,7 @@ void xt_music_tick(void)
     xt_pf_span(xt_loading ? XT_PF_TICKLOAD : XT_PF_TICK, XT_PF_TICK);
     xt_pf_mark(XT_PF_TICK);
     gkm_tick();
+    xa_tick();
 }
 
 /* ---- per-pixel opacity (the scene's hit test) ---------------------------------- */

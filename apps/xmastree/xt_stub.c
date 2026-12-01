@@ -150,15 +150,16 @@ int xt_ui_key(int ascii, int scan)
     if (ascii == 25) { xt_select(-1); xt_after_scene(xt_redo()); xt_fx_reset(); return 1; }
     if ((ascii == 'c' || ascii == 'C') && xt_sel >= 0) { xt_after_scene(xt_cmd_cycle((XTWord)xt_sel)); return 1; }
     if (!ascii && scan == 0x53 && xt_sel >= 0) {
-        r = xt_sel; xt_select(-1); xt_after_scene(xt_cmd_remove((XTWord)r)); return 1;
+        r = xt_sel; xt_select(-1); xa_sfx(XA_SFX_REMOVE); xt_after_scene(xt_cmd_remove((XTWord)r)); return 1;
     }
     if (ascii == 'm' || ascii == 'M') {
-        xt_music_on = !xt_music_on; xt_music(xt_music_on);
+        xt_music_on = !xa_music(); xt_music(xt_music_on);
         xt_say(xt_music_on ? "Music on." : "Music off.", xt_route_text());
         return 1;
     }
     if (!ascii && scan == 0x3C) {
         r = xt_files_save_slot(0);
+        if (r == XT_F_OK) xa_sfx(XA_SFX_SAVED);
         xt_say(r == XT_F_OK ? "Saved to slot 1." : "Save failed.", "");
         return 1;
     }
@@ -180,6 +181,7 @@ int xt_ui_click(int x, int y)
     if (xt_tool) {
         r = xt_cmd_place((XTWord)xt_tool, xt_slx, xt_sly, 0);
         xt_preview_off();
+        xa_sfx(r ? XA_SFX_INVALID : XA_SFX_PLACE);
         if (!r) xt_select(xt_last_slot);
         xt_after_scene(r);
         return 0;
