@@ -23,6 +23,8 @@ static unsigned char xa_hist[8];        /* the tracks before, for Previous */
 static int xa_nh;
 static unsigned xa_fxend, xa_fxt;       /* the effect sounding: its end, its start */
 static int xa_fxid = -1, xa_fxpri;
+/* XA_R_* (the settings image's codes) -> the player's GKM_R_* */
+static const unsigned char xa_gkr[XA_NROUTES] = {GKM_R_AUTO, GKM_R_OFF, GKM_R_SPK, GKM_R_FM, GKM_R_MIDI};
 
 /* ---- resident: the radio ------------------------------------------------- */
 void xa_set_repeat(int on) { xa_rep = on != 0; }
@@ -182,7 +184,7 @@ void ovl_xa_set_route(int choice)
     if ((unsigned)choice >= XA_NROUTES) return;
     xa_ch = choice;
     xa_live = 0;
-    gkm_route(choice | (choice == XA_R_MIDI && xa_m32 ? GKM_R_MT32 : 0));
+    gkm_route(xa_gkr[choice] | (choice == XA_R_MIDI && xa_m32 ? GKM_R_MT32 : 0));
     if (xa_st != XA_ST_PLAY) return;
     if (gkm_playing() >= 0) xa_live = 1;        /* moved in place */
     else xa_begin(xa_cur);                      /* from Off: the track again */
@@ -214,22 +216,13 @@ const char *ovl_xa_route_name(void)
     return "No sound";
 }
 
-void ovl_xa_cfg_get(unsigned char *b)
+void ovl_xa_restore(int route, int music, int sfx, int repeat, int shuffle, int track, int mt32)
 {
-    b[0] = (unsigned char)(0x10 | xa_ch);
-    b[1] = (unsigned char)(xa_mus | xa_fx << 1 | xa_rep << 2 | xa_shuf << 3 | xa_m32 << 4);
-    b[2] = (unsigned char)xa_cur;
-}
-
-void ovl_xa_cfg_set(const unsigned char *b)
-{
-    int f = b[1];
-    if ((b[0] & 0xF0) != 0x10 || f > 31) return;    /* not ours: the defaults stand */
-    if (b[2] < XA_NTRACKS) xa_cur = b[2];
-    xa_rep = (f >> 2) & 1;
-    xa_shuf = (f >> 3) & 1;
-    xa_m32 = (f >> 4) & 1;
-    xa_fx = (f >> 1) & 1;
-    xa_set_music(f & 1);
-    ovl_xa_set_route((b[0] & 15) < XA_NROUTES ? b[0] & 15 : XA_R_AUTO);
+    if ((unsigned)track < XA_NTRACKS) xa_cur = track;
+    xa_rep = repeat == 1;
+    xa_shuf = shuffle == 1;
+    xa_m32 = mt32 == 1;
+    xa_fx = sfx != 0;                   /* default on: only a 0 turns it off */
+    xa_set_music(music != 0);
+    ovl_xa_set_route((unsigned)route < XA_NROUTES ? route : XA_R_AUTO);
 }
