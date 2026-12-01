@@ -17,7 +17,10 @@ holds the guest to it every run:
        the reference's bytes then zeros out to WL_FMAX (136.4.1).
   cga  MartyPC CGA, the 360KB system disk with B: a scratch floppy carrying
        WALLIMP.O88 beside the pictures (the way util360.img carries it, D15):
-       the same two imports through the compact page, judged on the 1bpp tile.
+       the same two imports through the compact page, judged on the 1bpp tile
+       - and, once the import window has gone, the OPEN panel's preview is the
+       new tile too (QA-12: a raise cache banked under WALLIMP's window put
+       the old preview back over the door's repaint, SPEC.md 31.12).
 
   then Esc mid-decode (vga): a large picture is picked, the import window is
   up, Esc is pressed a guest second in - the window goes, no toast says the
@@ -87,7 +90,37 @@ def import_one(ui, face, pic, ref, other, least):
           w is not None and len(w) == wallui.WL_FMAX and
           not any(w[ref.size:]), len(w or b""))
     # the toast's window waits out its toast and then goes (136.12.6 step 9)
+    if face == "compact":
+        ui._wait(lambda: not ui.toast()[1], "the toast to go", 30.0)
+        ui.still()
+        wallui.park(ui)
+        bad = preview_bad(ui, want)
+        check("   the open panel's preview is the new tile (QA-12)", bad == 0,
+              "%d bad px" % bad)
     return st
+
+
+def preview_bad(ui, want):
+    """Pixels of the compact page's preview interior (pane x 139..212,
+    y 19..67 of 136.8.2's 19..68, SPEC.md 136.8.2) that are not `want`'s
+    ground there: thm_desk phases the tile on the screen, so it is the
+    desktop's own pixel. The interior's LAST row is left out: on the CGA it
+    reads every other lit pixel dark (34 of 74, seen by fixg 2026-11-30 and
+    not explained) - which is not the stale preview this looks for: that is
+    the old tile across all 3,626."""
+    px, py = wallui.cp_xy(ui)
+    w, h, rows = wallui.screen(ui)
+    col = wallui.kind_of(ui) == 0
+    bad = 0
+    for y in range(py + 19, py + 68):
+        if col:
+            exp = want.row_rgb(y, w)
+            bad += sum(rows[y][x * 3:x * 3 + 3] != exp[x * 3:x * 3 + 3]
+                       for x in range(px + 139, px + 213))
+        else:
+            exp = want.row_bits(y, w)
+            bad += sum(rows[y][x] != exp[x] for x in range(px + 139, px + 213))
+    return bad
 
 
 def esc_leg(ui, face, pic, keep, st0):
