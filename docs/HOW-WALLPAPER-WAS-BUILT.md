@@ -98,3 +98,44 @@ with no "Not saved" toast; on a disk cut back to six free clusters it fails.
 seconds of guest time, from choosing it to the result toast. The tile is
 byte-identical to the host converter's (`tools/os88wimp.py`) for the six
 pictures tried, on VGA and on CGA.
+
+## 2026-12-01 - the missing glyph, and two failures that were the harness
+
+**The third QA pass found a picture that was not there.** With the wide
+Control Panel open over the icon column, a wallpaper applied and the panel
+closed, drive A:'s label came back but its glyph did not: the wallpaper
+showed through where the disk should be. D16 had let a half-covered icon
+cell into the damage region as two fragments, and `ico_core` draws an icon
+whole or not at all, so neither fragment drew it. The fix (D18) keeps such a
+cell out of the region and draws it whole afterwards: +18 bytes of `.cold`.
+
+**A number had to be corrected in front of the owner.** D16 had measured
+6,428 transient pixels on the full-screen exit, against 47,757 before. That
+figure was taken with the glyphs missing: of course nothing flashed. With
+them drawn the honest number is 45,241. The owner was asked twice, with the
+correction, and kept D16 and D18 together (D19). Removing the flash for real
+needs an exact per-fragment clip inside `ico_core`, which is resident code
+and a follow-up.
+
+**The final pass failed two rows that pass on main, and neither was the
+wallpaper.** Both appeared only with `WALLIMP.O88` on the disk, and both
+turned out to be test harness races that the new file's timing exposed:
+
+- `modcache`'s double-click opened the wrong file. Listing a disk whose
+  `ASSOC.DAT` is stale makes the system rewrite it, and the UI task is busy
+  for 3.5 seconds; an icon-less package is read again on every listing, which
+  made it 4.1. The scroll helper took a key the busy guest had not yet
+  answered for "end of list", the key landed late, and the view moved under
+  the click. Main passed by half a second. The helper now waits for an idle
+  guest before deciding, and `WALLIMP.O88` got an icon, which saves a real
+  user ~400 ms on the XT on every listing of its folder.
+- `megacz` lost its 86Box. The harness opened 86Box's control socket to see
+  it was ready, closed it, and dialled again; 86Box sometimes refuses that
+  second call while still running (3 launches in 12, on main too). The
+  leftover processes piled up: nine were found and closed. The harness now
+  keeps its first connection.
+
+**What was measured** is in SPEC 136.10: +55 resident bytes on kern_big, +39
+on kern_mega, none on kern_small, and no rung crossed; on VGA the wallpaper
+ground costs 3.1x the dither it replaces, on CGA 2.7x and on Hercules 2.9x;
+a window drag that uncovers ground is 6-8% slower on the emulated XT.

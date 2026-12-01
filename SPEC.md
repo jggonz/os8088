@@ -263401,10 +263401,54 @@ the answer is read from), with Desk Clock's half left until it lands.
 
 ### 136.10 Cost, measured
 
-Filled in by the final pass: resident bytes per kernel, `WALL.DRV`'s size and
-claim, the system disks' cluster counts, `gfxbench`'s wallpaper row against
-`GFX_FILL_GRAY` on the emulated XT, and PERFORMANCE.md Part 5's rows
-1225-1229 and 1370 re-measured with a wallpaper shown.
+Measured on MartyPC's cycle-accurate 4.77 MHz machines, guest time, one take
+each unless it says otherwise; the commit each set was taken on is named,
+because the feature moved under them.
+
+**Resident bytes, against main `143b09e71`** (both trees built, the kernel
+maps compared section by section, at `c7d4edd98`): **kern_big +55** (`.text`
++28, `.bss` +5, `.cold` +22), 176 bytes left in its rung; **kern_mega +39**
+(`.text` +12, `.bss` +5, `.cold` +22), its image rung (`.text` + `.bss`)
+untouched at 4 bytes left and `.cold` 222 of its 240; **kern_emu**, built from
+the same sources as kern_big, inside its rung; **kern_small 0** - it
+has no wallpaper. No rung is crossed on any kernel; 18 of `.cold`'s 22 are 136.5's per-icon
+fallback (the owner's D18).
+
+**The ground's price, `gfxbench`, 64x64, microseconds a call** (at `543b5d923`
+for CGA and Hercules; VGA after the compiled-row renderer, 136.6, at
+`029d2453c`): CGA 6,315 for `GFX_FILL_GRAY` against 17,284 with a wallpaper
+(2.7x); Hercules 5,962 against 17,247 (2.9x); VGA 3,707 against **11,565
+(3.1x)** - it was about 64,000 (17x) before the renderer compiled its rows.
+`GFX_DESK` with no wallpaper is the dither plus one call, about 60 us. A
+wallpaper changes what a ground pixel costs, never which pixels are ground nor
+how many calls lay them: a window drag that uncovers ground
+(`tools/os88hot.py time drag`, median of 5, at `543b5d923`) makes the same
+locked passes with and without and took 495.5 -> 526.2 ms on CGA (+6%) and
+518.1 -> 561.3 on Hercules (+8%).
+
+**Transient pixels** (`tests/deskbench.py`, CGA, BRICKS, the full-screen exit,
+at `d2cdd1733`): 45,241 under a wallpaper against 6,657 on the plain ground -
+the drive icons a window half covers are drawn whole after the ground
+(136.5's per-icon fallback, D18), and that whole draw is the flash. Before
+D16 and D18 it was 47,757; D16's 6,428 was measured with those icons'
+pictures MISSING (QA-14). Only an exact per-fragment clip in `ico_core`
+(`.text`, a follow-up) would remove it with the pictures present.
+
+**The modules and the package** (image + bss): `WALL.DRV` 7,925 (kern_big) /
+8,037 (kern_mega) of `MOD_MAX_KB`'s bound and its own 8,192 budget;
+`CTRL.DRV` 18,234 / 18,495 (kern_big's must stay under 18,432, where the
+360KB and 720KB system disks would lose a cluster to it); `CPWIDE.DRV` 31,238 /
+31,268 of 31,744. `WALLIMP.O88` is 29,934 bytes on disk (an image of 7,100 +
+4,421 bss, its PNG and JPEG parts 12,018 and 19,099).
+
+**The disks**: the 360KB system disk carries BRICKS and WEAVE only (D12) and no
+`README.TXT` (D17): 22 clusters free fresh, 15 after the first wallpaper is
+saved and unchanged after that (`DESKWALL.WAL` is rewritten in place, 136.4.1).
+`util360.img` carries the other four tiles, `WALLIMP.O88` and `README.TXT`.
+
+**Import on the XT** (`tests/wallimpxt.py`, at `3603ce204`): an 80,872-byte
+640x480 JPEG becomes the wallpaper in 33.2 guest seconds, from the choice to
+the result toast.
 
 #### 136.10.1 kern_emu's size pass (the owner's choice, D6) - dropped at the merge with main
 
