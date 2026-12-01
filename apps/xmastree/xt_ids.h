@@ -3,7 +3,7 @@
 #ifndef XT_IDS_H
 #define XT_IDS_H
 
-#define XT_CONTENT_STAMP 0x7A49
+#define XT_CONTENT_STAMP 0x82BE
 #define XT_NROOMS 16
 #define XT_NTREES 16
 
@@ -13,6 +13,7 @@
 #define XT_PACK_ROOM2 3    /* "XMROOM2.XPK" */
 #define XT_PACK_MONO 4    /* "XMMONO.XPK" */
 #define XT_PACK_CGA 5    /* "XMCGA.XPK" */
+#define XT_PACK_START 6    /* "XMSTART.XPK" */
 
 #define XT_ROOM_R01  1    /* Kyiv - Balcony Apartment */
 #define XT_ROOM_R02  2    /* Lviv - Old Town Flat */
@@ -54,6 +55,16 @@ static const unsigned char xt_room_pack[16][2] = {
     {1,4}, {2,4}, {2,4}, {2,4}, {2,4}, {2,4}, {2,4}, {2,4}, {3,4}, {3,4}, {3,4}, {3,4}, {3,4}, {3,4}, {3,4}, {3,4}};
 static const unsigned char xt_tree_pack[16][2] = {
     {1,4}, {1,4}, {1,4}, {1,4}, {1,4}, {1,4}, {1,4}, {1,4}, {1,4}, {1,4}, {1,4}, {1,4}, {1,4}, {1,4}, {1,4}, {1,4}};
+
+/* the starter pack XT_PACK_START (on the program disk) also holds these
+ * assets at depths 0 and 1, byte-identical to their primary pack's
+ * record: try it first, prompt for the PRIMARY pack's disk.  Bit id-1. */
+#define XT_START_ROOMS 0x0001    /* R01 */
+#define XT_START_TREES 0x8091    /* T01 T05 T08 T16 */
+#define XT_START_DEPTHS 0x03     /* bit0 colour, bit1 mono (not CGA) */
+#define XT_IN_START(isroom, id, depth) \
+    ((((isroom) ? XT_START_ROOMS : XT_START_TREES) >> ((id) - 1) & 1) && \
+     (XT_START_DEPTHS >> (depth) & 1))
 
 /* decoration defs (XMASTREE-SPEC 5.3) - the def records are in the
  * bank; these name them for code and tests */
