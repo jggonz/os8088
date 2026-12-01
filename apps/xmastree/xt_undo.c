@@ -430,8 +430,9 @@ static int xt_snap_canopy(void)
                 if (d < bd && xt_tree_canopy((XTInt)(cx * 4), (XTInt)(cy * 4))) { bd = d; bx = cx; by = cy; }
             }
         if (bd < 999) {
-            if (xt_rx < bx * 4) xt_rx = (XTInt)(bx * 4); else if (xt_rx > bx * 4 + 3) xt_rx = (XTInt)(bx * 4 + 3);
-            if (xt_ry < by * 4) xt_ry = (XTInt)(by * 4); else if (xt_ry > by * 4 + 3) xt_ry = (XTInt)(by * 4 + 3);
+            bx = (XTInt)(bx * 4); by = (XTInt)(by * 4);         /* the cell's top-left, split out: no multiply before a test */
+            if (xt_rx < bx) xt_rx = bx; else if (xt_rx > bx + 3) xt_rx = (XTInt)(bx + 3);
+            if (xt_ry < by) xt_ry = by; else if (xt_ry > by + 3) xt_ry = (XTInt)(by + 3);
             if (xt_ry >= sy) xt_ry = (XTInt)(sy - 1);
             return 1;
         }

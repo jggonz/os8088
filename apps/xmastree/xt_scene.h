@@ -9,6 +9,9 @@
  * PRODUCTION .c files. */
 #ifndef XT_SCENE_H
 #define XT_SCENE_H
+#ifdef XT_SCENE_OVL
+#include "xt_scene_ovl.h"
+#endif
 
 #ifdef XT_HOST
 #include <stdint.h>

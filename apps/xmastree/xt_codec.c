@@ -25,12 +25,7 @@ XTWord xt_fletcher16(const XTByte *p, XTWord n)
 XTWord xt_img_gen(const XTByte *b) { return xt_rd16(b + 8); }
 int xt_gen_newer(XTWord a, XTWord b) { return (XTInt)(XTWord)(a - b) > 0; }
 
-void xt_item_unpack(XTWord s, const XTByte *r)
-{
-    xt_item[s].def = r[0]; xt_item[s].var = r[1];
-    xt_item[s].x = xt_rd16(r + 2); xt_item[s].y = xt_rd16(r + 4);
-    xt_item[s].attach = r[6]; xt_item[s].seq = r[7];
-}
+void xt_item_unpack(XTWord s, const XTByte *r) { os88_memcpy(&xt_item[s], r, 8); }
 
 XTWord xt_scene_encode(XTByte *b, XTWord cap, XTWord gen)
 {
@@ -107,6 +102,7 @@ int xt_scene_apply(const XTByte *b, XTWord len)
     for (i = 0; i < XT_ITEMS_MAX; i++) os88_memset(&xt_item[i], 0, sizeof(XTItem));
     for (i = 0; i < b[30]; i++) xt_item_unpack(i, b + 32 + 8 * i);
     xt_order_rebuild();
+    for (i = 0; i < 9; i++) xt_renumber((XTByte)i, 0);        /* dense, unique seq per rank (a file may carry ties) */
     xt_anchor = (XTByte)(b[12] < xt_rm_b(XT_RM_NANCHOR) ? b[12] : 0);
     xt_fx = b[13];
     if ((xt_fx & XT_FX_FIRE) && !(xt_rm_b(XT_RM_FLAGS) & XT_RF_HEAT)) xt_fx &= (XTByte)~XT_FX_FIRE;

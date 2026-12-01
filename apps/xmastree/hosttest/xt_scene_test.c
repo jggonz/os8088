@@ -2,6 +2,7 @@
  * xt_scene.c / xt_undo.c / xt_codec.c under XT_HOST with 16-bit word types
  * and sanitizers. Tree 1 at anchor 0 of room 1 sits at room (176,204);
  * tree-local (x,y) is room (176+x, 204+y). */
+#include <stddef.h>
 #include "xt_hostlib.h"
 #include "../xt_scene.c"
 #include "../xt_undo.c"
@@ -17,6 +18,17 @@ static void fresh(int room, int tree, int anchor)
     invariants();
 }
 static int place(int def, int x, int y, int var) { return xt_cmd_place((XTWord)def, (XTInt)x, (XTInt)y, (XTByte)var); }
+
+static void test_record_layout(void)
+{
+    unsigned char r[8];
+    CHECK(offsetof(XTItem, def) == 0 && offsetof(XTItem, var) == 1 && offsetof(XTItem, x) == 2 &&
+          offsetof(XTItem, y) == 4 && offsetof(XTItem, attach) == 6 && offsetof(XTItem, seq) == 7);
+    fresh(1, 1, 0);
+    CHECK(place(25, 300, 100, 1) == 0);
+    xt_item_pack(r, (XTWord)xt_last_slot);
+    CHECK(r[0] == 25 && r[1] == 1 && r[2] == (300 & 255) && r[3] == (300 >> 8) && r[4] == 100 && r[5] == 0 && r[6] == XT_S_WALL && r[7] == 0);
+}
 
 static void test_defs_and_meta(void)
 {
@@ -570,7 +582,12 @@ static void test_codec(void)
     CHECK(xt_room == 1 && xt_tree == 1 && xt_nitems == 11 && strcmp(xt_name, "Christmas Eve") == 0);
     CHECK(xt_rm_b(XT_RM_ID) == 1 && xt_tm_b(XT_TM_ID) == 1 && !xt_scene_dirty() && xt_undo_count() == 0);
     len2 = xt_scene_encode(img2, sizeof(img2), 7);
-    CHECK(len2 == len && !memcmp(img, img2, len));
+    CHECK(len2 == len);
+    for (i = 0; i < 11; i++)                                                 /* same items, same order; only seq is made dense */
+        CHECK(!memcmp(img + 32 + 8 * i, img2 + 32 + 8 * i, 7));
+    CHECK(xt_scene_apply(img2, len2) == 0);                                 /* a dense image round-trips byte for byte */
+    len = xt_scene_encode(img, sizeof(img), 7);
+    CHECK(len == len2 && !memcmp(img, img2, len));
     invariants();
     /* the live scene survives every refusal untouched */
     st_take(&a);
@@ -642,6 +659,19 @@ static void test_codec(void)
         two[40] = 20; put16(two + sizeof(two) - 2, xt_fletcher16(two, sizeof(two) - 2));
         CHECK(xt_scene_check(two, sizeof(two)) == 0);
     }
+    /* a file with tied and saturated seq values loads dense, so order commands act */
+    {
+        unsigned char tie[34 + 8 * 3];
+        memset(tie, 0, sizeof(tie)); memcpy(tie, img, 32);
+        put16(tie + 6, sizeof(tie)); tie[30] = 3;
+        for (i = 0; i < 3; i++) { tie[32 + 8 * i] = 20; tie[32 + 8 * i + 6] = XT_S_FLOOR; put16(tie + 34 + 8 * i, 100 + 40 * i); put16(tie + 36 + 8 * i, 300); tie[32 + 8 * i + 7] = (unsigned char)(i == 2 ? 255 : 7); }
+        put16(tie + sizeof(tie) - 2, xt_fletcher16(tie, sizeof(tie) - 2));
+        CHECK(xt_scene_apply(tie, sizeof(tie)) == 0);
+        CHECK(xt_item[0].seq == 0 && xt_item[1].seq == 1 && xt_item[2].seq == 2);
+        CHECK(xt_scene_order(0) == 0 && xt_scene_order(2) == 2);
+        CHECK(xt_cmd_order(0, XT_ORD_UP) == 0 && xt_scene_order(0) == 1 && xt_scene_order(1) == 0);
+        invariants();
+    }
     /* a room that cannot be activated leaves the live scene alone */
     fresh(2, 2, 0);
     CHECK(place(25, 100, 100, 0) == 0);
@@ -683,6 +713,7 @@ static void test_cfg_codec(void)
 
 int main(void)
 {
+    test_record_layout();
     test_defs_and_meta();
     test_placement();
     test_limit();

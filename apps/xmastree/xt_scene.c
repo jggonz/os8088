@@ -33,12 +33,11 @@ XTByte xt_pt_rec[8];
 XTWord xt_rd16(const XTByte *p) { return (XTWord)(p[0] | ((XTWord)p[1] << 8)); }
 void xt_wr16(XTByte *p, XTWord v) { p[0] = (XTByte)(v & 255); p[1] = (XTByte)((v >> 8) & 255); }
 
-void xt_item_pack(XTByte *d, XTWord s)
-{
-    d[0] = xt_item[s].def; d[1] = xt_item[s].var;
-    xt_wr16(d + 2, xt_item[s].x); xt_wr16(d + 4, xt_item[s].y);
-    d[6] = xt_item[s].attach; d[7] = xt_item[s].seq;
-}
+/* The in-memory XTItem IS the 8-byte record of 6.1 (def, var, x, y, attach,
+ * seq: 1+1+2+2+1+1 with no padding, little-endian on the 8086 and on every
+ * host the harness runs on; the harness checks the offsets). The SAVE image
+ * (xt_codec.c) is written and read through explicit offsets all the same. */
+void xt_item_pack(XTByte *d, XTWord s) { os88_memcpy(d, &xt_item[s], 8); }
 
 /* --------------------------------------------------------- definitions */
 static XTDef xt_dcache;
@@ -193,9 +192,7 @@ void xt_slot_set(XTWord s, const XTByte *r)
         xt_ord_remove(s);
     }
     if (r && r[0]) {
-        xt_item[s].def = r[0]; xt_item[s].var = r[1];
-        xt_item[s].x = xt_rd16(r + 2); xt_item[s].y = xt_rd16(r + 4);
-        xt_item[s].attach = r[6]; xt_item[s].seq = r[7];
+        os88_memcpy(&xt_item[s], r, 8);
         xt_ord_insert(s);
         if (xt_rank(r[6]) < 3) xt_nbel++;
     } else {
