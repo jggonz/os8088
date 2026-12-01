@@ -82,7 +82,10 @@ EGA 245, Hercules 217, CGA 140 (`336 / pixel aspect`). Display row `d`
            t + 1        otherwise (t - 1 when t = 335)
 
 The product exceeds 16 bits (671 * 168): an implementation on the target
-steps it incrementally. `s` is strictly increasing and `s(d) == d (mod 2)`, so a 2x2 checker dither
+steps it incrementally. `R` must be even, or odd and below 253 (for an odd
+R of 253 or more the last row would fold back from 335 to 334); the four
+values in use qualify, and a layout that would ask for any other odd R takes
+R - 1. For a legal R, `s` is strictly increasing and `s(d) == d (mod 2)`, so a 2x2 checker dither
 and the mono 2x2 patterns stay intact on every adapter. `xt_rowmap[]` (d ->
 s) and `xt_rowinv[]` (logical row -> the first d with s(d) >= row) are built
 once per layout. The same map serves room pictures, sprites, thumbnails
