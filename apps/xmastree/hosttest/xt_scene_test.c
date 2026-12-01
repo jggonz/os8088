@@ -229,6 +229,9 @@ static void test_undo_rules(void)
     CHECK(xt_undo() == 0 && xt_redo_count() == 1);
     CHECK(place(20, 200, 300, 0) == 0);
     CHECK(xt_redo_count() == 0 && xt_redo() == XT_R_NOTHING && xt_nitems == 2);
+    CHECK(xt_undo_count() == 2);                                         /* A and C: the undone B is gone for good */
+    CHECK(xt_undo() == 0 && xt_nitems == 1 && xt_undo() == 0 && xt_nitems == 0 && xt_undo() == XT_R_NOTHING);
+    CHECK(xt_redo() == 0 && xt_redo() == 0 && xt_nitems == 2 && xt_item[xt_scene_order(1)].x == 200);
     /* more than 24 commands: only the newest 24 are undoable */
     fresh(1, 1, 0);
     for (i = 0; i < 30; i++) CHECK(place(20, 4 + 10 * i, 300, 0) == 0);
@@ -439,6 +442,20 @@ static void test_set_tree(void)
         if (xt_item[s].def && (xt_item[s].attach & 7) == XT_S_TREE)
             CHECK(xt_tree_canopy((XTInt)xt_item[s].x, (XTInt)xt_item[s].y));
     CHECK(removed <= 9);
+    invariants();
+    /* a tree whose foliage is one far corner: what cannot reach it within 16 px is removed, never left floating */
+    CHECK(xt_cmd_set_tree(XT_TREE_RESET) == XT_R_NOSTAGE);
+    fill_tree_scene();
+    CHECK(xt_stage_tree(4) == 0);
+    removed = xt_stage_removed();
+    CHECK(removed >= 1 && removed <= 4);                 /* toppers and paths fit; ornaments that land in the hole go */
+    CHECK(xt_cmd_set_tree(XT_TREE_REMAP) == 0);
+    CHECK(xt_nitems == (XTByte)(12 - removed));
+    for (s = 0; s < XT_ITEMS_MAX; s++)
+        if (xt_item[s].def && (xt_item[s].attach & 7) == XT_S_TREE) {
+            CHECK(xt_tree_canopy((XTInt)xt_item[s].x, (XTInt)xt_item[s].y));
+            CHECK((xt_item[s].x < 8 && xt_item[s].y < 8) || (xt_item[s].x >= 88 && xt_item[s].y >= 96));
+        }
     invariants();
     /* the scene is still a valid save image and loads back identically */
     {

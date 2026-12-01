@@ -8,6 +8,16 @@
 #include <string.h>
 #include "../xt_scene.h"
 
+#ifndef OS88_FERR_NODISK                 /* apps/cc/os88.h on the target */
+#define OS88_FERR_NODISK 1
+#define OS88_FERR_IO 2
+#define OS88_FERR_NOENT 4
+#define OS88_FERR_FULL 6
+#define OS88_FERR_DIRFULL 7
+#define OS88_FERR_PROT 8
+#define OS88_FERR_WPROT 9
+#define OS88_FERR_BIG 10
+#endif
 #define HU __attribute__((unused))
 static unsigned checks;
 #define CHECK(x) do { checks++; if (!(x)) { fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, #x); exit(1); } } while (0)
@@ -92,6 +102,7 @@ static HU int tree_foliage(int id, int cx, int cy, int standcells)
     int hw, c = id == 2 ? 7 : 11;
     if (cy >= standcells) return 0;
     if (id == 3) return (cx + cy) % 3 == 0 && cy > 3;            /* sparse: scattered cells */
+    if (id == 4) return (cx < 2 && cy < 2) || (cx >= 22 && cy >= 24);   /* two far corners, a hole between */
     hw = id == 2 ? (cy * 7) / 15 : (cy * 10) / 25;
     return cx >= c - hw && cx <= c + 1 + hw;
 }
