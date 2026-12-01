@@ -14,6 +14,10 @@ have stays an assembly error. The map must be the one NASM wrote beside the
 binary (`[map all]`, the Makefile's), so its length is checked against it.
 PXL_IMAGE and PXL_BSS are the words at 8 and 10 of the host, which is what a
 part that checks its stamp (the SIMPLE part; these two do not) compares.
+
+--block START END names another host's block (SPEC.md 136.12.6: WALLIMP.O88
+hosts the same two parts in its package image, `wi_pxhost`..`wi_pxhend`).
+Without it the block is the Browser's and the output is the bytes it was.
 """
 import argparse
 import re
@@ -26,18 +30,27 @@ def main():
     ap.add_argument("map")
     ap.add_argument("bin")
     ap.add_argument("-o", required=True)
+    ap.add_argument("--block", nargs=2, metavar=("START", "END"),
+                    default=("bri_pxhost", "bri_pxhend"),
+                    help="the host block's first and past-the-end labels")
     a = ap.parse_args()
+    b0, b1 = a.block
     data = open(a.bin, "rb").read()
     syms = {}
     for line in open(a.map, encoding="latin-1"):
         m = re.match(r"\s+([0-9A-F]+)\s+([0-9A-F]+)\s+(\S+)\s*$", line)
         if m:
             syms[m.group(3)] = int(m.group(1), 16)
-    if "bri_pxhost" not in syms or "bri_pxhend" not in syms:
-        sys.exit("brpxlink: no bri_pxhost..bri_pxhend block in %s" % a.map)
-    lo, hi = syms["bri_pxhost"], syms["bri_pxhend"]
+    if b0 not in syms or b1 not in syms:
+        sys.exit("brpxlink: no %s..%s block in %s" % (b0, b1, a.map))
+    lo, hi = syms[b0], syms[b1]
     if hi > len(data):
-        sys.exit("brpxlink: %s does not describe %s" % (a.map, a.bin))
+        # a block in a package's BSS (WALLIMP's): the map must still be this
+        # binary's - its os88_image_end is the file's length, and the block
+        # ends inside the bss the header declares
+        bss = struct.unpack_from("<H", data, 10)[0]
+        if syms.get("os88_image_end") != len(data) or hi > len(data) + bss:
+            sys.exit("brpxlink: %s does not describe %s" % (a.map, a.bin))
     out = sorted((v, n) for n, v in syms.items()
                  if lo <= v < hi and "." not in n and n.startswith("px_"))
     if not out:
