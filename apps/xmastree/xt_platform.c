@@ -34,7 +34,7 @@ static const char *xt_about_lines[] = {"Christmas Tree Decorator", XT_ABOUT_VER,
 static const char *xt_file_items[] = {"Quit  Ctrl+Q"};
 static const char *xt_deco_items[] = {"\001Choose a room...", "\001Choose a tree..."};
 static const char *xt_music_items[] = {"Play", "Stop"};
-static const char *xt_help_items[] = {"About Christmas Tree Decorator"};
+static const char *xt_help_items[] = {"About Tree Decorator"}; /* the full name ran off a VGA screen */
 static struct os88_menuset xt_menus = {"Tree Decorator", 0, 4,
     {{"File", xt_file_items, 1}, {"Decorate", xt_deco_items, 2},
      {"Music", xt_music_items, 2}, {"Help", xt_help_items, 1}}};
