@@ -11848,6 +11848,23 @@ $(BUILD)/gkdemo360.img: $(BUILD)/gkdemo.o88 tools/os88disk.py
 gkdemo: $(BUILD)/gkdemo.img $(BUILD)/gkdemo360.img
 .PHONY: gkdemo
 
+# XMASTREE's room compositor fixture (docs/XMASTREE-SPEC.md 3, 4, 7): a gate
+# package that composes tools/os88xmref.py's scenes with the production
+# apps/xmastree/xt_draw.inc and writes each band, plus pit_now timings, to
+# the disk it runs from; tests/xmastreedraw.py compares them with the model.
+$(eval $(call CC_PACKAGE,xmdraw,../tests/xmdraw))
+$(BUILD)/xmdraw.raw.asm: tests/xmdraw/xmdscript.h
+$(BUILD)/xmdraw.bin: apps/xmastree/xt_draw.inc apps/breadxt/draw.inc apps/os88pit.inc
+$(BUILD)/xmdraw.img: $(BUILD)/xmdraw.o88 tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size 1440 $(BUILD)/xmdraw.o88
+	@python3 tools/os88disk.py --verify $@
+$(BUILD)/xmdraw360.img: $(BUILD)/xmdraw.o88 tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size 360 $(BUILD)/xmdraw.o88
+	@python3 tools/os88disk.py --verify $@
+#> [Test] xmdraw :: XMASTREE's room compositor against tools/os88xmref.py, byte for byte, and its XT timings
+xmdraw: $(BUILD)/xmdraw.img $(BUILD)/xmdraw360.img
+.PHONY: xmdraw
+
 # The game kit's music player (SPEC.md 133.8) as a jukebox: GKMJUKE.O88 plays
 # every song and effect of Byteopoly's banks, so the player can be LISTENED
 # to on an AdLib/SB or the speaker before a game wires it. A gate package;
