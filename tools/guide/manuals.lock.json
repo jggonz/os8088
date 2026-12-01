@@ -1431,9 +1431,9 @@
   "sources": [
    "apps/wallimp"
   ],
-  "stamped": "21fbd04b2",
-  "strings": "576a2c7930fd98fe",
-  "why": "first stamp: written against apps/wallimp/wallimp.asm and SPEC.md 136.12.6-136.12.9 (its window, button, keys, toasts and limits)"
+  "stamped": "c7df422a4",
+  "strings": "e4352a12eaf7252e",
+  "why": "the page re-read against wallimp.asm after the toast wait (OK button, closes when the message goes)"
  },
  "WALL_DRV": {
   "sources": [],

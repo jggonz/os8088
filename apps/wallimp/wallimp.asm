@@ -69,6 +69,11 @@ WS_HEAD     equ 1                       ; 1-2: the size, the head, the sniff
 WS_PART     equ 2                       ; 3-5: the part, HEAD, the claims
 WS_READ     equ 3                       ; 6: the file, a piece a turn
 WS_DEC      equ 4                       ; 7-9: the worker's, then the door
+WS_BYE      equ 5                       ; done, and the toast still up: the
+                                        ; window waits it out (WI_TOASTT),
+                                        ; because a closing package takes its
+                                        ; own toast with it (SPEC.md 59.6)
+WI_TOASTT   equ 55                      ; the toast's ticks, ~3 s (TOAST_TICKS)
 
 WI_FCHUNK   equ 64512                   ; a file claim's bytes (126 sectors)
 WI_NFILE    equ 3                       ; ...and how many: 189 KB in all
@@ -154,6 +159,7 @@ wi_paint:
     call wi_line
     call wi_frame
     call wi_bar
+    mov si, bx                      ; (wi_line took SI)
     call wi_place
     mov bx, wi_btrec
     mov al, 1
@@ -264,6 +270,8 @@ wi_onup:
     jz wi_ret
     cmp byte [wi_st], WS_IDLE
     je wi_dlg
+    cmp byte [wi_st], WS_BYE
+    je wi_close                     ; OK: the window goes, and its toast
     ; fall into wi_cancel
 
 ; wi_cancel - Cancel or Esc: the UI task's steps end at its next turn; a
@@ -287,8 +295,10 @@ wi_onkey:
     cmp al, 27
     jne wi_ret
     cmp byte [wi_st], WS_IDLE
-    jne wi_cancel
-    jmp wi_close
+    je wi_close
+    cmp byte [wi_st], WS_BYE
+    je wi_close
+    jmp wi_cancel
 
 ; wi_dlg - the Standard File dialog, Open (136.12.6: launched empty). The
 ; gfx lock is held. Clobbers AX, BX, DI, SI
@@ -410,6 +420,8 @@ wi_onwake:
     mov al, [wi_st]
     cmp al, WS_DEC
     je wi_s_dec
+    cmp al, WS_BYE
+    je wi_s_bye
     cmp byte [wi_cancd], 0
     jne .quiet
     cmp al, WS_IDLE
@@ -445,15 +457,51 @@ wi_onwake:
 
 ; wi_end - SI = a toast or 0: say it, give everything back, close
 wi_end:
+    call wi_free
     or si, si
-    jz .free
+    jz wi_close                     ; silent: Cancel or the close box
+    cmp byte [wi_spawned], 0
+    je .now                         ; (no worker to tick the wait: say it and
+    push ds                         ; go, which takes the toast too)
+    pop es
+    mov cx, WI_TOASTT
+    call OSAPI_TOAST
+    call OSAPI_GET_TICKS
+    mov [wi_byet], ax
+    mov byte [wi_st], WS_BYE        ; the worker posts the wakes from here on
+    mov word [wi_btlbl], wi_s_ok
+    call OSAPI_GFX_LOCK             ; the button says OK; nothing else moves
+    mov bx, [wi_win]
+    push es
+    mov ax, KERNEL_SEG
+    mov es, ax
+    test word [es:bx + W_FLAGS], 2
+    pop es
+    jz .un
+    call OSAPI_WM_CLIP_SET
+    jc .un
+    mov si, bx
+    call wi_place
+    mov bx, wi_btrec
+    mov al, 1
+    call os88ui_btn
+.un:
+    call OSAPI_GFX_UNLOCK
+    ret
+.now:
     push ds
     pop es
     xor cx, cx
     call OSAPI_TOAST
-.free:
-    call wi_free
     jmp wi_close
+
+; wi_s_bye - WS_BYE's turn: close once the toast has had its time
+wi_s_bye:
+    call OSAPI_GET_TICKS
+    sub ax, [wi_byet]
+    cmp ax, WI_TOASTT + 1
+    jae wi_close
+    ret
 
 ; wi_s_dec - the worker's turn: the bar while it works; its answer once the
 ; job byte is clear; then the door (136.12.6 step 9)
@@ -488,7 +536,7 @@ wi_s_dec:
     mov si, wi_t_set
     jnc .say
     mov si, wi_t_save
-    cmp ax, WI_WLR_SAVE
+    cmp al, WI_WLR_SAVE
     je .say
     mov si, wi_t_unav
 .say:
@@ -1240,6 +1288,11 @@ wi_worker:
     pop ax
     cmp byte [wi_job], 0
     jne .run
+    cmp byte [wi_st], WS_BYE        ; the toast's wait: a wake every pass
+    jne .sl
+    mov bx, [wi_win]
+    call OSAPI_WM_WAKE
+.sl:
     mov ax, 2
     call OSAPI_TASK_SLEEP
     jmp short .top
@@ -1784,7 +1837,9 @@ wi_tile:
 .mx:
     mov ax, [wi_ty]
     shl ax, 1
-    mul word [wi_cw]
+    push dx
+    mul word [wi_cw]                ; (DX is the byte and its count)
+    pop dx
     add ax, [wi_tx]
     mov bx, ax
     shl bx, 1
@@ -1973,6 +2028,7 @@ wi_ttl:     db 'Wallpaper', 0
 wi_s_none:  db 'No picture', 0
 wi_s_cancel: db 'Cancel', 0
 wi_s_open:  db 'Open...', 0
+wi_s_ok:    db 'OK', 0
 wi_btlbl:   dw wi_s_open
 wi_bflags:  dw OS88UI_FILL
     OS88UI_BTNREC wi_btrec, wi_rect, wi_btlbl, wi_bflags, 1, wi_place
@@ -2074,7 +2130,8 @@ wi_ty       equ WIB + 148
 wi_hold     equ WIB + 150           ; byte: a pending left nibble
 wi_rgb      equ WIB + 151           ; 3 bytes: a cell's average
 wi_wlen     equ WIB + 154           ; word: the .WAL's bytes
-wi_xf       equ WIB + 156           ; THE AXES (wi_axis): X's first samples,
+wi_byet     equ WIB + 156           ; word: WS_BYE's start, in ticks
+wi_xf       equ WIB + 158           ; THE AXES (wi_axis): X's first samples,
 wi_xe       equ wi_xf + 128         ; past-the-ends and counts...
 wi_xn       equ wi_xf + 256
 wi_yf       equ wi_xf + 320         ; ...and Y's

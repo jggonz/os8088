@@ -27,9 +27,11 @@ While Wallpaper works, the bar fills from left to right. The first part is
 reading the file; the rest is the picture being decoded. On an IBM PC/XT a
 photo takes about half a minute; a faster machine takes seconds.
 
-When it is done, the desktop shows the new wallpaper, the message
-**Wallpaper set** appears, and the window closes. The wallpaper is saved on
-the system disk, so it is there again the next time os8088 starts.
+When it is done, the desktop shows the new wallpaper and the message
+**Wallpaper set** appears at the right of the menu bar. The button changes to
+**OK**. The window closes on its own when the message goes, a few seconds
+later, or at once when you click **OK** or press **Esc**. The wallpaper is
+saved on the system disk, so it is there again the next time os8088 starts.
 
 To stop, click **Cancel** or press **Esc**, or click the window's close box.
 Nothing changes: the wallpaper stays as it was.
@@ -72,4 +74,5 @@ PNG), recognised by what is in the file, not by the name.
 - If the system disk cannot be written (for example, it is write-protected),
   the message is **Can't write system disk** and the wallpaper is not
   changed.
-- Every refusal leaves the wallpaper as it was.
+- Every refusal leaves the wallpaper as it was. The window stays, with an
+  **OK** button, for as long as the message is up.
