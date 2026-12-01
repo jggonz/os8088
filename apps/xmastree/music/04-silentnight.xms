@@ -1,0 +1,42 @@
+# Silent Night (Stille Nacht) - melody by Franz Xaver Gruber (1818), public
+# domain. This arrangement is ORIGINAL to os8088 XMASTREE and dedicated to
+# the public domain under CC0 1.0.
+song silentnight
+title Silent Night
+credit F. X. Gruber (1818). Arr. for os8088 XMASTREE, CC0.
+beat 12
+time 6/8
+
+voice mel  route=fm,midi patch=recorder         gm=73 ch=1 vel=92  vol=104 pan=64 range=C4-C6
+voice spk  route=spk                                                           range=C4-C6
+voice bass route=fm,midi patch=tuba fmtl=3      gm=42 ch=2 vel=80  vol=90  pan=56 range=C2-C3
+voice alto route=fm,midi patch=strings fmtl=9   gm=49 ch=3 vel=56  vol=76  pan=46 range=G3-E5
+voice ten  route=fm,midi patch=strings fmtl=9   gm=49 ch=3 vel=56  vol=76  pan=46 range=C3-G4
+voice harp route=fm,midi patch=harp fmtl=7      gm=46 ch=4 vel=64  vol=82  pan=80 range=C4-C6
+voice str  route=midi                           gm=48 ch=5 vel=50  vol=70  pan=70 range=E4-E5
+
+section intro
+  chords C . | G7 .
+  mel:   r:2. | r:2.
+end
+
+section verse
+  chords C . | C . | G7 . | C . | F . | C . | F . | C . | G7 . | C . | C G7 | C .
+  mel:   G4:8. A4:16 G4:8 E4:4. | G4:8. A4:16 G4:8 E4:4. | D5:4 D5:8 B4:4. | C5:4 C5:8 G4:4.
+  mel:   A4:4 A4:8 C5:8. B4:16 A4:8 | G4:8. A4:16 G4:8 E4:4. | A4:4 A4:8 C5:8. B4:16 A4:8 | G4:8. A4:16 G4:8 E4:4.
+  mel:   D5:4 D5:8 F5:8. D5:16 B4:8 | C5:4. E5:4. | C5:8. G4:16 E4:8 G4:8. F4:16 D4:8 | C4:2.
+  desc:  E5:2. | E5:2. | F5:2. | E5:2. | F5:2. | E5:2. | F5:2. | E5:2. | F5:2. | E5:2. | E5:4. D5 | C5:2.
+end
+
+section tag
+  chords C G7 | C .
+  mel:   C5:8. G4:16 E4:8 G4:8. F4:16 D4:8 | C4:2.
+end
+
+form
+  play intro mel=line spk=arp:8 harp=arp:8 bass=root alto=pad:1 ten=pad:2 str=-
+  %
+  play verse spk=fill harp=arp:8/v56
+  play verse harp=accent:4 str=line:desc alto=pad:1/r4 ten=pad:2/r4
+  play tag   harp=arp:8 str=pad:3 alto=pad:1 ten=pad:2
+end

@@ -1,0 +1,62 @@
+# Jingle Bells - melody by James Lord Pierpont (1857), public domain. This
+# arrangement (voicing, bass, bells, form) is ORIGINAL to os8088 XMASTREE and
+# dedicated to the public domain under CC0 1.0.
+song jingle
+title Jingle Bells
+credit J. Pierpont (1857). Arr. for os8088 XMASTREE, CC0.
+beat 8
+time 4/4
+
+voice mel  route=fm,midi patch=oboe             gm=71 ch=1 vel=100 vol=110 pan=64 range=C4-C6
+voice spk  route=spk                                                           range=C4-C6
+voice bass route=fm,midi patch=bass  fmtl=2     gm=32 ch=2 vel=96  vol=100 pan=60 range=E2-E3
+voice alto route=fm,midi patch=epiano fmtl=8    gm=4  ch=3 vel=72  vol=82  pan=44 range=G3-C5
+voice ten  route=fm,midi patch=epiano fmtl=8    gm=4  ch=3 vel=72  vol=82  pan=44 range=C3-G4
+voice bell route=fm,midi patch=glock fmtl=8     gm=9  ch=4 vel=70  vol=80  pan=84 range=G5-G6
+voice str  route=midi                           gm=48 ch=5 vel=56  vol=70  pan=70 range=C3-G4
+voice perc route=midi                           gm=0  ch=9 vel=60  vol=76  pan=64
+
+groove sleigh
+  v64 n54:8 v40 n54 v56 n54 v40 n54 v64 n54 v40 n54 v56 n54 v40 n54
+end
+
+section intro
+  chords G . . . | D7 . . .
+  mel:   r:1 | r:1
+end
+
+section verse
+  chords G . . . | G . . . | G . . . | C . . .
+  chords C . . . | D . . . | D7 . . . | G . . .
+  chords G . . . | G . . . | G . . . | C . . .
+  chords C . . . | G . . . | Am . D7 . | G . D7 .
+  mel:   D4:4 B4 A4 G4 | D4:2. D4:8 D4 | D4:4 B4 A4 G4 | E4:1
+  mel:   E4:4 C5 B4 A4 | F#4:1 | D5:4 D5 C5 A4 | B4:1
+  mel:   D4:4 B4 A4 G4 | D4:2. D4:4 | D4:4 B4 A4 G4 | E4:2. E4:4
+  mel:   E4:4 C5 B4 A4 | D5:4 D5 D5 D5 | E5:4 D5 C5 A4 | G4:2 D5:2
+end
+
+section chorus
+  chords G . . . | G . . . | G . . . | G . . .
+  chords C . . . | G . . . | A7 . . . | D . D7 .
+  chords G . . . | G . . . | G . . . | G . . .
+  chords C . . . | G . . . | D7 . . . | G . . .
+  mel:   B4:4 B4 B4:2 | B4:4 B4 B4:2 | B4:4 D5 G4:4. A4:8 | B4:1
+  mel:   C5:4 C5 C5:4. C5:8 | C5:4 B4 B4 B4:8 B4 | B4:4 A4 A4 B4 | A4:2 D5:2
+  mel:   B4:4 B4 B4:2 | B4:4 B4 B4:2 | B4:4 D5 G4:4. A4:8 | B4:1
+  mel:   C5:4 C5 C5:4. C5:8 | C5:4 B4 B4 B4:8 B4 | D5:4 D5 C5 A4 | G4:1
+end
+
+section fin
+  chords G . . .
+  mel:   G4:2 r:2
+end
+
+form
+  play intro  mel=line spk=arp:8 bell=arp:8 bass=r5:4 alto=pad:1/r4 ten=pad:2/r4 str=pad:3 perc=loop:sleigh
+  %
+  play verse  spk=fill bell=- bass=r5:4 perc=-
+  play chorus mel=line spk=fill bell=accent:4 bass=walk perc=loop:sleigh
+  play chorus bell=line:mel/o1/v80 alto=pad:1/r8 ten=pad:2/r8
+  play fin    spk=line:mel bell=accent:2 bass=root alto=pad:1 ten=pad:2 perc=-
+end

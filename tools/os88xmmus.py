@@ -22,7 +22,8 @@ effects bank, the FM preview synth - is imported from it, not copied.
     os88xmmus.py wire --song N [--ticks T] [--mt32] [-o OUT.json]
                        the MIDI route's bytes per step, batch by batch -
                        what the MPU receives, the MartyPC comparison's truth
-    os88xmmus.py import-smf IN.mid -o OUT.xms --beat B [--voices N]
+    os88xmmus.py import-smf IN.mid -o OUT.xms --beat B [--voices N] [--time 3/4]
+                       [--bars 4] [--file-tempo]   (see import_smf)
     os88xmmus.py previews -o DIR                    every song: FM and
                        speaker WAVs, the GM .mid, and a FluidSynth WAV of it
                        when fluidsynth and a soundfont are found
@@ -34,7 +35,7 @@ patches in D/patches.txt (os88gkmus.py's `patch NAME ... end` blocks) and the
 effects in D/sfx.txt (os88gkmus.py's sfx notation, effect bank v1).
 
     song deck                          an id: a-z, 0-9, _
-    title Deck the Halls               shown by the player (24 chars at most)
+    title Deck the Halls               shown by the player (32 chars at most)
     credit Traditional Welsh ...       one line for the credits screen
     beat 6                             OS ticks a quarter note (18.2065 Hz)
     time 4/4
@@ -216,6 +217,16 @@ def ev_len(ev):
 
 # ---- the source -------------------------------------------------------------
 
+# General MIDI program -> the MT-32's nearest preset (both 0-based; the MT-32
+# list is its own, not GM's): the default of a voice's mt= when it names none
+GM2MT = {0: 0, 1: 1, 2: 2, 4: 3, 5: 4, 6: 16, 7: 19, 8: 22, 9: 101, 10: 100, 11: 97,
+         12: 104, 13: 104, 14: 102, 16: 8, 19: 12, 20: 12, 21: 15, 24: 59, 25: 60,
+         32: 64, 33: 66, 35: 70, 40: 52, 41: 53, 42: 54, 43: 56, 44: 50, 45: 51, 46: 57,
+         47: 112, 48: 48, 49: 49, 50: 49, 52: 33, 56: 88, 57: 90, 58: 94, 60: 92, 61: 95,
+         64: 78, 65: 79, 66: 80, 68: 84, 69: 85, 70: 86, 71: 82, 72: 74, 73: 72, 74: 76,
+         75: 77, 79: 108, 88: 34, 89: 36, 91: 35, 98: 41, 112: 101}
+
+
 class Voice:
     def __init__(self, name, k, where):
         self.name, self.k, self.where = name, k, where
@@ -271,8 +282,8 @@ def parse_song(path):
             s.id = w[1]
         elif w[0] == "title":
             s.title = line[5:].strip()
-            if not 1 <= len(s.title) <= 24 or not s.title.isascii():
-                fail(f"{where}: a title is 1..24 ASCII characters")
+            if not 1 <= len(s.title) <= 32 or not s.title.isascii():
+                fail(f"{where}: a title is 1..32 ASCII characters")
         elif w[0] == "credit":
             s.credit = line[6:].strip()
             if not s.credit.isascii() or len(s.credit) > 120:
@@ -352,6 +363,8 @@ def parse_voice(s, w, where):
             fail(f"{where}: voice key {k!r}")
     if not v.route:
         fail(f"{where}: voice {name} has no route")
+    if not any(kv.startswith("mt=") for kv in w[2:]):
+        v.mt = GM2MT.get(v.gm, v.gm)
     if v.route & R_FM and not v.patch:
         fail(f"{where}: an FM voice needs patch=")
     s.voices.append(v)
@@ -1304,13 +1317,52 @@ def wire(bank, songs, i, ticks=None, mt32=False):
 
 # ---- SMF in -------------------------------------------------------------------
 
-def import_smf(data, beat, nvoices=8, name="imported"):
+CHORD_TEMPLATES = [("", (0, 4, 7)), ("m", (0, 3, 7)), ("7", (0, 4, 7, 10)), ("m7", (0, 3, 7, 10)),
+                   ("dim", (0, 3, 6)), ("sus4", (0, 5, 7))]
+PC_NAMES = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
+
+
+def detect_chord(weights, bass_pc, prev):
+    """weights: pitch class -> sounding ticks in the window. -> a symbol."""
+    if not sum(weights.values()):
+        return prev
+    best = None
+    for root in range(12):
+        for q, iv in CHORD_TEMPLATES:
+            pcs = {(root + i) % 12 for i in iv}
+            sc = sum(w for pc, w in weights.items() if pc in pcs) \
+                - 0.6 * sum(w for pc, w in weights.items() if pc not in pcs)
+            sc -= 0.15 * len(iv) * max(weights.values()) if len(iv) > 3 else 0
+            if q in ("sus4", "dim"):
+                sc -= 0.2 * max(weights.values())
+            if bass_pc == root:
+                sc += 0.25 * max(weights.values())
+            if prev and prev == PC_NAMES[root] + q:
+                sc += 0.05 * max(weights.values())
+            if best is None or sc > best[0]:
+                best = (sc, PC_NAMES[root] + q)
+    return best[1]
+
+
+def import_smf(data, beat, nvoices=7, name="imported", fit=True, time_sig=(4, 4), bars=4,
+               pickup=None):
     """An SMF -> .xms text with explicit lines, and a report. Format 0/1 and
-    the tempo map (os88midi.read_smf/timeline's rules: SMPTE and format 2
-    refused); note-on velocity 0 is a note-off; the sustain pedal folds into
+    the tempo map (os88midi.read_smf's rules: SMPTE and format 2 refused);
+    note-on velocity 0 is a note-off; the sustain pedal folds into
     durations; SysEx, aftertouch, pitch bend and other controllers are
     dropped and counted; each channel is split into monophonic voices,
-    greedily; notes past the voice count are dropped and counted."""
+    greedily, and the voices ordered from the highest; notes past the voice
+    count are dropped and counted.
+
+    TIME: every event's SECONDS come from the file's tempo map. fit=False
+    puts seconds on the OS tick grid as they are (the file's own tempo);
+    fit=True (the default) scales every second by one factor so the file's
+    FIRST tempo lands on `beat` ticks a quarter - an even grid for the
+    music, the file's later tempo changes (a final ritardando) kept in
+    proportion; the report says the factor and the tempo it plays at.
+    Sections of `bars` bars each, with a chord a beat guessed from what
+    sounds (for the speaker's fill and the bells), so a later edit can
+    re-form the piece and identical passages become patterns."""
     import os88midi as M
     fmt, div, tracks = M.read_smf(data)
     merged = []
@@ -1319,7 +1371,9 @@ def import_smf(data, beat, nvoices=8, name="imported"):
             merged.append((tick, ti, seq, kind, pl))
     merged.sort()
     tempo, last_tick, secs = 500000, 0, 0.0
-    on, notes, drop = {}, [], {"sysex/meta-other": 0, "aftertouch": 0, "bend": 0, "cc": 0}
+    first_tempo, tempos = None, []
+    on, notes = {}, []
+    drop = {"sysex/other meta": 0, "aftertouch": 0, "bend": 0, "cc (not 64)": 0}
     sustain, sus_held, progs = {}, {}, {}
     for tick, ti, seq, kind, pl in merged:
         secs += (tick - last_tick) * tempo / (div * 1e6)
@@ -1327,6 +1381,11 @@ def import_smf(data, beat, nvoices=8, name="imported"):
         if kind == "meta":
             if pl[0] == 0x51 and len(pl[1]) == 3:
                 tempo = int.from_bytes(pl[1], "big")
+                tempos.append((round(secs, 3), round(60e6 / tempo, 2)))
+                if first_tempo is None:
+                    first_tempo = tempo
+            elif pl[0] not in (0x2F, 0x03, 0x02, 0x01, 0x58, 0x59):
+                drop["sysex/other meta"] += 1
             continue
         st, d = pl
         ch, typ = st & 15, st & 0xF0
@@ -1351,57 +1410,158 @@ def import_smf(data, beat, nvoices=8, name="imported"):
         elif typ == 0xE0:
             drop["bend"] += 1
         elif typ == 0xB0:
-            drop["cc"] += 1
+            drop["cc (not 64)"] += 1
     for (ch, n), (s0, v) in on.items():
         notes.append((s0, secs, ch, n, v))
+    for ch, held in sus_held.items():
+        for n, (s0, v) in held:
+            notes.append((s0, secs, ch, n, v))
     notes.sort()
-    q = lambda x: int(round(x * TICK_HZ))
-    err = [abs(x * TICK_HZ - q(x)) for n in notes for x in n[:2]]
+    first_tempo = first_tempo or 500000
+    scale = (beat * 60e6 / first_tempo / 60.0) / TICK_HZ if fit else 1.0
+    tk = lambda x: x * TICK_HZ * scale
+    q = lambda x: int(round(tk(x)))
+    err = [abs(tk(x) - q(x)) for n in notes for x in n[:2]]
+    # each channel's chords: how many voices it needs, and how many it gets
+    # (the most polyphonic channel gives one up until the total fits; a chord
+    # with more notes than its channel's voices keeps its outer notes)
+    qn = [(q(s0), max(q(s0) + 1, q(s1)), ch, n, v) for s0, s1, ch, n, v in notes]
+    need = {}
+    for a, b, ch, n, v in qn:
+        live = sum(1 for a2, b2, c2, _, _ in qn if c2 == ch and a2 <= a < b2)
+        need[ch] = max(need.get(ch, 0), live)
+    cap = dict(need)
+    while sum(cap.values()) > nvoices:
+        ch = max(cap, key=lambda c: (cap[c], c))
+        if cap[ch] <= 1:
+            break
+        cap[ch] -= 1
     voices, dropped = [], 0
-    for s0, s1, ch, n, v in notes:
-        a, b = q(s0), max(q(s0) + 1, q(s1))
-        for vc in voices:
-            if vc["ch"] == ch and vc["end"] <= a:
-                vc["ev"].append((a, b, n, v))
-                vc["end"] = b
-                break
-        else:
-            if len(voices) < nvoices:
-                voices.append({"ch": ch, "end": b, "ev": [(a, b, n, v)]})
+    byon = {}
+    for a, b, ch, n, v in qn:
+        byon.setdefault((a, ch), []).append((a, b, ch, n, v))
+    for key in sorted(byon):
+        grp = sorted(byon[key], key=lambda e: -e[3])
+        a, ch = key
+        mine = [vc for vc in voices if vc["ch"] == ch]
+        free = [vc for vc in mine if vc["end"] <= a] + \
+            [None] * max(0, cap[ch] - len(mine))
+        if len(grp) > len(free):
+            keep = [grp[0], grp[-1]] + grp[1:-1]
+            dropped += len(grp) - len(free)
+            grp = sorted(keep[:len(free)], key=lambda e: -e[3])
+        free_v = sorted([vc for vc in free if vc], key=lambda vc: -vc["ev"][-1][2])
+        for e in grp:
+            if free_v:
+                vc = free_v.pop(0)
+                vc["ev"].append(e[:2] + e[3:])
+                vc["end"] = e[1]
             else:
-                dropped += 1
+                voices.append({"ch": ch, "end": e[1], "ev": [e[:2] + e[3:]]})
+    voices.sort(key=lambda vc: -sum(e[2] for e in vc["ev"]) / len(vc["ev"]))
+    # legato: a note ending a little before its voice's next one holds to it
+    # (a performance's gate is not worth a rest event on an XT)
+    snapped = 0
+    gap = max(1, beat // 4)
+    for vc in voices:
+        ev = vc["ev"]
+        for i in range(len(ev) - 1):
+            a, b, n, v = ev[i]
+            if 0 < ev[i + 1][0] - b <= gap:
+                ev[i] = (a, ev[i + 1][0], n, v)
+                snapped += 1
+            elif ev[i + 1][0] < b:
+                ev[i] = (a, ev[i + 1][0], n, v)
+        vc["end"] = ev[-1][1]
+    bar = beat * 4 * time_sig[0] // time_sig[1]
+    # the pickup: shift so the most weight of onsets falls on downbeats
+    best = (None, 0)
+    step = max(1, beat // 2)
+    for sh in range(0, bar, step):
+        sc = sum(b - a for vc in voices for a, b, n, v in vc["ev"] if (a + sh) % bar == 0)
+        if best[0] is None or sc > best[0]:
+            best = (sc, sh)
+    shift = best[1] if pickup is None else int(round(pickup * beat))
+    for vc in voices:
+        vc["ev"] = [(a + shift, b + shift, n, v) for a, b, n, v in vc["ev"]]
+        vc["end"] += shift
     total = max((vc["end"] for vc in voices), default=0)
-    bar = beat * 4
-    total = -(-total // bar) * bar
-    out = [f"# imported by os88xmmus.py import-smf: {len(notes)} notes, {dropped} dropped",
+    total = -(-total // (bar * bars)) * bar * bars
+    # chords: a beat at a time, from every note sounding in it
+    unit = beat * 4 // time_sig[1]
+    chords, prev = [], None
+    for t in range(0, total, unit):
+        w, lo = {}, None
+        for vc in voices:
+            for a, b, n, v in vc["ev"]:
+                ov = min(b, t + unit) - max(a, t)
+                if ov > 0:
+                    w[n % 12] = w.get(n % 12, 0) + ov
+                    lo = n if lo is None or n < lo else lo
+        prev = detect_chord(w, lo % 12 if lo is not None else None, prev) or "C"
+        chords.append(prev)
+    out = [f"# imported by os88xmmus.py import-smf: {len(notes)} notes in {len(voices)} voices, "
+           f"{dropped} dropped; time x{scale:.4f} ({60 * TICK_HZ / beat:.1f} BPM a quarter)",
            f"song {name}", f"title {name[:24]}", "credit (fill in the provenance)",
-           f"beat {beat}", "time 4/4"]
+           f"beat {beat}", f"time {time_sig[0]}/{time_sig[1]}"]
     for k, vc in enumerate(voices):
-        rt = "route=fm,spk,midi" if k == 0 else ("route=fm,midi" if k < 6 else "route=midi")
-        out.append(f"voice v{k + 1} {rt} patch=PATCH gm={progs.get(vc['ch'], 0)} "
-                   f"mt={progs.get(vc['ch'], 0)} ch={vc['ch']} vel=100 vol=100 pan=64")
-    out.append("section all")
-    for k, vc in enumerate(voices):
+        out.append(f"voice v{k + 1} route=midi gm={progs.get(vc['ch'], 0)} mt={progs.get(vc['ch'], 0)} "
+                   f"ch={vc['ch']} vel=100 vol=100 pan=64")
+    lines = []
+    for vc in voices:
         toks, t, lastv = [], 0, None
+        cells = []
         for a, b, n, v in vc["ev"]:
             if a > t:
-                toks.append(f"r:t{a - t}")
-            if v != lastv:
-                toks.append(f"v{v}")
-                lastv = v
-            toks.append(f"n{n}:t{b - a}")
+                cells.append((t, a, 0, None))
+            cells.append((a, b, n, v))
             t = b
         if t < total:
-            toks.append(f"r:t{total - t}")
-        out.append(f"  v{k + 1}: " + " ".join(toks))
-    out.append("end")
+            cells.append((t, total, 0, None))
+        lines.append(cells)
+    nsec = total // (bar * bars)
+    restruck = 0
+    for si in range(nsec):
+        a0, a1 = si * bar * bars, (si + 1) * bar * bars
+        out.append(f"section s{si + 1}")
+        cs = chords[a0 // unit:a1 // unit]
+        per = bar // unit
+        bl = []
+        for b in range(bars):
+            row = cs[b * per:(b + 1) * per]
+            bl.append(" ".join(c if i == 0 or c != row[i - 1] else "." for i, c in enumerate(row)))
+        out.append("  chords " + " | ".join(bl))
+        for k, cells in enumerate(lines):
+            toks, lastv = [], None
+            for a, b, n, v in cells:
+                a2, b2 = max(a, a0), min(b, a1)
+                if b2 <= a2:
+                    continue
+                if n:
+                    vq = min(127, max(8, (v + 8) // 16 * 16 - 1))   # 16 steps
+                    if lastv is None or abs(vq - lastv) >= 16:
+                        toks.append(f"v{vq}")
+                        lastv = vq
+                if n and a < a0:
+                    restruck += 1               # a note across a section line
+                toks.append((f"n{n}" if n else "r") + f":t{b2 - a2}")
+            out.append(f"  v{k + 1}: " + " ".join(toks))
+        out.append("end")
     out.append("form")
-    out.append("  play all " + " ".join(f"v{k + 1}=line" for k in range(len(voices))))
+    first = " ".join(f"v{k + 1}=line" for k in range(len(voices)))
+    for si in range(nsec):
+        out.append(f"  play s{si + 1}" + (" " + first if si == 0 else ""))
     out.append("end")
-    rep = {"format": fmt, "division": div, "notes": len(notes), "voices": len(voices),
-           "dropped_notes": dropped, "dropped_events": drop,
-           "quant_err_ticks_max": max(err, default=0), "quant_err_ticks_mean":
-           (sum(err) / len(err)) if err else 0, "secs": secs}
+    rep = {"format": fmt, "division": div, "tracks": len(tracks), "notes": len(notes),
+           "voices": len(voices), "dropped_notes": dropped, "dropped_events": drop,
+           "tempo_map_bpm": tempos, "time_scale": round(scale, 5),
+           "plays_at_bpm": round(60 * TICK_HZ / beat, 2) if fit else round(60e6 / first_tempo, 2),
+           "restruck_at_section_lines": restruck, "legato_snapped": snapped,
+           "pickup_shift_ticks": shift, "voices_per_channel": cap, "channel_polyphony": need,
+           "quant_err_ticks_max": round(max(err, default=0), 3),
+           "quant_err_ticks_mean": round((sum(err) / len(err)) if err else 0, 3),
+           "file_secs": round(secs, 2), "ticks": total, "secs": round(total / TICK_HZ, 1),
+           "programs": progs}
     return "\n".join(out) + "\n", rep
 
 
@@ -1642,7 +1802,12 @@ def main():
     ap.add_argument("--ticks", type=int, default=0)
     ap.add_argument("--mt32", action="store_true")
     ap.add_argument("--beat", type=int, default=8)
-    ap.add_argument("--voices", type=int, default=8)
+    ap.add_argument("--voices", type=int, default=7)
+    ap.add_argument("--time", default="4/4")
+    ap.add_argument("--bars", type=int, default=4)
+    ap.add_argument("--pickup", type=float, help="import: quarters of rest before the file (else found)")
+    ap.add_argument("--file-tempo", action="store_true",
+                    help="import: the file's own seconds on the tick grid, no fit")
     ap.add_argument("--selfcheck", action="store_true")
     a = ap.parse_args()
     try:
@@ -1653,9 +1818,14 @@ def main():
                 ap.print_help()
             return
         if a.cmd == "import-smf":
+            ts = tuple(int(x) for x in a.time.split("/"))
             txt, rep = import_smf(open(a.files[0], "rb").read(), a.beat, a.voices,
                                   re.sub(r"[^a-z0-9_]", "_", os.path.splitext(
-                                      os.path.basename(a.files[0]))[0].lower()) or "imported")
+                                      os.path.basename(a.files[0]))[0].lower())[:20] or "imported",
+                                  fit=not a.file_tempo, time_sig=ts, bars=a.bars,
+                                  pickup=a.pickup)
+            if not re.match(r"[a-z]", txt.split("song ", 1)[1]):
+                txt = txt.replace("song ", "song m", 1)
             open(a.out, "w").write(txt)
             print(json.dumps(rep, indent=1))
             return

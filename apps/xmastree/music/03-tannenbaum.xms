@@ -1,0 +1,48 @@
+# O Christmas Tree (O Tannenbaum) - German folk melody (as set by Ernst
+# Anschutz, 1824), public domain. This arrangement is ORIGINAL to os8088
+# XMASTREE and dedicated to the public domain under CC0 1.0.
+song tannenbaum
+title O Christmas Tree
+credit German folk tune (O Tannenbaum). Arr. for os8088 XMASTREE, CC0.
+beat 12
+time 3/4
+
+voice mel  route=fm,midi patch=clarinet         gm=71 ch=1 vel=96  vol=108 pan=64 range=C4-C6
+voice spk  route=spk                                                           range=C4-C6
+voice bass route=fm,midi patch=bass fmtl=2      gm=45 ch=2 vel=90  vol=96  pan=58 range=E2-E3
+voice alto route=fm,midi patch=strings fmtl=9   gm=48 ch=3 vel=60  vol=78  pan=46 range=F3-C5
+voice ten  route=fm,midi patch=strings fmtl=9   gm=48 ch=3 vel=60  vol=78  pan=46 range=C3-G4
+voice bell route=fm,midi patch=musicbox fmtl=6  gm=10 ch=4 vel=76  vol=86  pan=82 range=C5-C7
+voice harp route=midi                           gm=46 ch=5 vel=64  vol=74  pan=72 range=C3-C5
+
+section intro
+  chords F . . | C7 . F
+  mel:   r:2. | r:2 C4:4
+end
+
+section a
+  chords F . . | F . . | C7 . . | C7 F . | F Bb . | C7 . . | C7 . . | F . C7
+  mel:   F4:8. F4:16 F4:4. G4:8 | A4:8. A4:16 A4:4. A4:8 | G4:8 A4 Bb4:4 E4 | G4:4 F4 C5
+  mel:   C5:8 A4 D5:4. C5:8 | C5:8 Bb4 Bb4:4. Bb4:8 | Bb4:8 G4 C5:4. Bb4:8 | Bb4:8 A4 A4:4 C4
+end
+
+section b
+  chords F . . | F . . | C7 . . | C7 F .
+  mel:   F4:8. F4:16 F4:4. G4:8 | A4:8. A4:16 A4:4. A4:8 | G4:8 A4 Bb4:4 E4 | G4:4 F4 C4
+end
+
+section fin
+  chords F . . | C7 . . | F . .
+  mel:   F4:8. F4:16 F4:4. G4:8 | G4:8 A4 Bb4:4 E4 | F4:2.
+end
+
+form
+  play intro mel=line spk=fill bell=arp:8 bass=root alto=pad:1 ten=pad:2 harp=-
+  %
+  play a     bell=- harp=arp:8/v56
+  play b
+  play a     bell=line:mel/o1/v70 bass=r5:4 alto=pad:1/r4 ten=pad:2/r4 harp=-
+  play b
+  play a     bell=arp:8 bass=root alto=pad:1 ten=pad:2 harp=arp:4
+  play fin   bell=accent:2
+end
