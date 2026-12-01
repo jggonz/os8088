@@ -1310,8 +1310,17 @@ def tree_meta(idx, meta):
     if 'stand_y' in out:
         out.setdefault('stand_top', out['stand_y'])
     if 'stand_top' not in out:
-        # the lowest row of real canopy: >= 30% of the widest foliage row
-        # (a green metal stand is foliage-coloured but narrow)
+        # scanning up from the bottom, the stand or pot ends where the
+        # silhouette first narrows to a trunk; failing that, the lowest
+        # row of real canopy (>= 30% of the widest foliage row)
+        w = len(rows[0])
+        narrow = max(10, w // 9)
+        for y in range(h - 1, h - h * 2 // 5, -1):
+            xs = [x for x, v in enumerate(rows[y]) if v != KEY]
+            if xs and xs[-1] - xs[0] + 1 <= narrow:
+                out['stand_top'] = y + 1
+                break
+    if 'stand_top' not in out:
         cnt = [sum(1 for v in r if v in fol) for r in rows]
         lim = max(4, max(cnt) * 3 // 10)
         st = h
@@ -1325,7 +1334,10 @@ def tree_meta(idx, meta):
         for y in range(h):
             xs = [x for x, v in enumerate(rows[y]) if v != KEY]
             if xs:
-                out['topper'] = [[(xs[0] + xs[-1]) // 2, y]]
+                e = xs[0]
+                while e + 1 in xs:          # the first contiguous run
+                    e += 1
+                out['topper'] = [[(xs[0] + e) // 2, y]]
                 break
     return out
 
@@ -1338,16 +1350,24 @@ def overlay_tree(idx, meta, scale):
     im = Image.fromarray(rgb).resize((w * scale, h * scale), Image.NEAREST).convert('RGBA')
     ov = Image.new('RGBA', im.size, (0, 0, 0, 0))
     d = ImageDraw.Draw(ov)
-    meta = tree_meta(idx, meta)
+    meta = derive_tree([bytes(r) for r in idx], meta)
     st = meta['stand_top']
     fol = meta['foliage']
-    g = canopy_grid_sel(idx, st, fol)
-    for cy in range(g.shape[0]):
-        for cx in range(g.shape[1]):
-            if g[cy, cx]:
+    gw, gh, gl = canopy_bits([bytes(r) for r in idx], st, fol)
+    for cy in range(gh):
+        for cx in range(gw):
+            if gl[cy * gw + cx]:
                 d.rectangle((cx * 4 * scale, cy * 4 * scale, (cx + 1) * 4 * scale - 1,
                              (cy + 1) * 4 * scale - 1), outline=(255, 255, 0, 110))
     d.line((0, st * scale, w * scale, st * scale), fill=(255, 0, 0, 255))
+    for pth, col in [(p, (255, 255, 0, 255)) for p in meta.get('drape', [])] + \
+            [(p, (0, 255, 255, 255)) for p in meta.get('string', [])]:
+        pts = [(x * scale + scale // 2, y * scale + scale // 2) for x, y in pth]
+        d.line(pts, fill=col, width=2)
+        for x, y in pts:
+            d.rectangle((x - 2, y - 2, x + 2, y + 2), outline=col)
+    px, py = meta['pivot']
+    d.line((px * scale - 8, py * scale, px * scale + 8, py * scale), fill=(255, 0, 0, 255), width=2)
     for tp in meta.get('topper', []):
         x, y = tp
         d.ellipse((x * scale - 5, y * scale - 5, x * scale + 5, y * scale + 5), outline=(255, 0, 0, 255), width=2)
@@ -1774,14 +1794,19 @@ def canopy_bits(rows, stand_y, foliage, cell=4, minfrac=0.5):
             if cy * cell >= stand_y:
                 g.append(0)
                 continue
-            n = t = 0
+            n = t = b = 0
             for y in range(cy * cell, min(h, (cy + 1) * cell)):
                 r = rows[y]
                 for x in range(cx * cell, min(w, (cx + 1) * cell)):
                     t += 1
                     n += r[x] in fol
-            g.append(1 if t and n * 2 >= t * 2 * minfrac else 0)
+                    b += r[x] in TRUNK
+            # foliage, and not a trunk with a green streak
+            g.append(1 if t and n >= t * minfrac and b * 4 < t else 0)
     return gw, gh, g
+
+
+TRUNK = {4, 6, 12, 14}       # brown/orange/tan: trunks, stands, pots
 
 
 def _snap(rows, fol, x, y, reach=8):
@@ -1828,8 +1853,11 @@ def tree_paths(rows, tm):
             x = int(round(L + (R - L) * t))
             y = int(round(y0 + (y1 - y0) * t + sag * (1 - (2 * t - 1) ** 2)))
             yy = _snap(rows, fol, x, min(max(y, 0), st - 1))
-            if yy is not None and (not pts or pts[-1][0] != x):
-                pts.append((x, yy))
+            if yy is None or (pts and pts[-1][0] == x):
+                continue
+            if pts and abs(yy - pts[-1][1]) > 5:
+                continue            # a jump: the garland would zigzag
+            pts.append((x, yy))
         return pts if len(pts) >= 3 else None
 
     drapes, strings = [], []

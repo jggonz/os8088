@@ -49,6 +49,7 @@ name = "Potted Spruce"
 
 [T14]
 name = "Twin-Top Fir"
+topper = [[48, 0], [130, 0]]    # two leaders: a topper on each
 
 [T15]
 name = "Droopy Pine"
