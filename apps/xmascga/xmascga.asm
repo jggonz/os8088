@@ -15,6 +15,7 @@
 %define CC_HAS_ONWAKE               ; the first wake enters the bracket
 %define CC_HAS_ONCLOSE
 %define CC_HAS_ONMOVE
+%define CC_HAS_ONTIMER              ; a refusal from the wake closes after it is read
 %define CC_HAS_FSX                  ; os88_fsx_* (SPEC.md 53)
 %define CC_HAS_PARTS
 %define CC_ONMOVE_PARTS             ; the eager carve may move; onmove re-reads

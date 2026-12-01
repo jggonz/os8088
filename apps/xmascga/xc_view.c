@@ -580,5 +580,5 @@ void xc_status(const char *s)
 {
     xc_msg = s;
     xc_msg_t = os88_ticks();
-    xc_inval(0, XC_STAT_Y, XC_W - 1, XC_H - 1);
+    xc_inval(0, XC_STAT_Y - 8, XC_W - 1, XC_H - 1);   /* Welcome says it a row higher */
 }

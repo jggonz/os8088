@@ -439,7 +439,8 @@ static void ovl_xc_welcome(void)
         xc_tx(10, 7 + 2 * i, xc_wtext[i], ink, paper);
     }
     xc_tx(2, 22, "Arrows choose, Enter opens, Esc leaves", XC_GREEN, XC_BLACK);
-    if (xt_readonly) xc_tx(2, 23, "Read-only: another copy is open", XC_RED, XC_BLACK);
+    if (xc_msg) xc_tx(0, 23, xc_msg, XC_RED, XC_BLACK);
+    else if (xt_readonly) xc_tx(2, 23, "Read-only: another copy is open", XC_RED, XC_BLACK);
     if (xa_state() == XA_ST_PLAY && xa_title(xa_track()))
         xc_tx(2, 24, xa_title(xa_track()), XC_GREEN, XC_BLACK);
 }
@@ -1166,7 +1167,7 @@ void xc_ui_tick(void)
     int r, kind;
     if (xc_msg && (unsigned)(os88_ticks() - xc_msg_t) > 54) {
         xc_msg = 0;
-        xc_inval(0, XC_STAT_Y, XC_W - 1, XC_H - 1);
+        xc_inval(0, xc_screen == XC_S_EDIT ? XC_STAT_Y : XC_STAT_Y - 8, XC_W - 1, XC_H - 1);
     }
     if ((xc_screen == XC_S_ROOMS || xc_screen == XC_S_TREES) && xc_pk_shown != xc_pk_sel
         && (unsigned)(os88_ticks() - xc_pk_t) > 9 && !xc_busy_q()) {

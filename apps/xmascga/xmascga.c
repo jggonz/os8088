@@ -11,6 +11,11 @@
 #include "../xmastree/xt.h"
 #include "../xmastree/xt_art.h"
 #define XT_CGA4
+/* the one decoration bank is XTDEC4.BIN, laid out as XTDECM (every sprite,
+ * one bank) at depth 2, and xt_depth_mono() answers 2: the pack reader's
+ * mono arm opens it */
+#undef XT_P_DECM
+#define XT_P_DECM XC_P_DEC4
 #include "xc.h"
 #include "../xmastree/xt_scene.c"
 #include "../xmastree/xt_undo.c"

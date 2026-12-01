@@ -29,7 +29,8 @@ static struct os88_mouse xc_mouse;
 static int xc_mbtn = 1;                 /* held at entry: no click until released */
 
 static int ovl_xc_prepare(void);
-static int ovl_xc_to_window(void);
+static void xc_refuse(const char *why);
+static const char *ovl_xc_to_window(void);
 
 /* ---- what the shared sources expect of their host --------------------------- */
 XTWord xt_rows = XC_H;                  /* the pack swap records it */
@@ -87,25 +88,52 @@ void xc_entry(void)
 }
 
 /* ---- callbacks ----------------------------------------------------------------- */
-void os88_paint(void *win) { (void)win; }       /* the kernel's fill is the face */
+/* A refusal from the wake: a toast lives no longer than the instance that
+ * raised it (the loader re-homes only an ENTRY's), so the small window stays
+ * up four seconds saying it, then closes itself. */
+static const char *xc_wmsg;
+
+static void xc_say(void *win)
+{
+    static struct os88_pt o;
+    os88_wm_content(win, &o);
+    os88_font_run(o.x + 8, o.y + 8, "Colour screen:", OS88_BLACK, OS88_WHITE);
+    os88_font_run(o.x + 8, o.y + 20, xc_wmsg, OS88_BLACK, OS88_WHITE);
+}
+
+void os88_paint(void *win) { if (xc_wmsg) xc_say(win); }   /* else the kernel's fill */
+
+static void xc_refuse(const char *why)
+{
+    xc_wmsg = why;
+    os88_toast(why, 0);
+    os88_gfx_lock();
+    xc_say(xc_win);
+    os88_gfx_unlock();
+}
+
+void os88_ontimer(void *win) { if (win == xc_win && !xc_closing) { xc_closing = 1; os88_wm_close(xc_win); } }
 
 void os88_onwake(void *win)
 {
     int r;
+    const char *m;
     if (xc_started || win != xc_win || xc_closing) return;
     xc_started = 1;
     /* now, not in main: the window that started us (14.5) has closed by this
      * wake, so its memory is back and it is no other instance */
     xt_readonly = (XTByte)xt_other_instance();
-    if (ovl_xc_prepare() == 0) {
+    r = ovl_xc_prepare();
+    if (r == 0) {
         os88_gfx_lock();
         r = os88_fsx_run(xc_entry, xc_win, 0);
         os88_gfx_unlock();
         if (r != 0) xc_fail = 3;
-        if (xc_fail == 1 || xc_fail == 3) os88_toast("Colour screen is busy", 0);
-        else if (xc_fail == 2) os88_toast("Colour screen refused", 0);
-        else if (xc_after == 1 && ovl_xc_to_window() != 0) os88_toast("Cannot open the window", 0);
+        if (xc_fail == 1 || xc_fail == 3) xc_refuse("The screen is busy");
+        else if (xc_fail == 2) xc_refuse("Mode refused");
+        else if (xc_after == 1 && (m = ovl_xc_to_window()) != 0) xc_refuse(m);
     }
+    if (xc_wmsg && os88_wm_timer(xc_win, 73) == 0) return;   /* ontimer closes */
     xc_closing = 1;
     os88_wm_close(xc_win);
 }
@@ -135,7 +163,7 @@ void os88_onmove(unsigned was, unsigned now)
 }
 
 static struct os88_class xc_class = {OS88_CLASS_LEN, OS88_WF_NOANIM,
-    os88_t_paint, 0, 0, 0, os88_t_onwake, os88_t_onclose, 0, 0, 0, 0, 0, 0, 0};
+    os88_t_paint, 0, 0, 0, os88_t_onwake, os88_t_onclose, 0, 0, 0, 0, os88_t_ontimer, 0, 0};
 
 /* ---- cold: the launch checks and the work the wake does (the overlay) -------- */
 static void *ovl_xc_main(void)
@@ -157,7 +185,7 @@ static void *ovl_xc_main(void)
     xa_restore(xt_cfg[XT_CFG_ROUTE], xt_cfg[XT_CFG_MUSIC], xt_cfg[XT_CFG_EFFECTS],
         xt_cfg[XT_CFG_REPEAT], xt_cfg[XT_CFG_SHUFFLE], xt_cfg[XT_CFG_TRACK], xt_cfg[XT_CFG_MIDIMAP]);
     xt_quality = xt_cfg[XT_CFG_QUALITY] < 4 ? xt_cfg[XT_CFG_QUALITY] : XT_Q_AUTO;
-    xc_win = os88_wm_create((xc_video.w - 256) >> 1, (xc_video.h - 48) >> 1, 256, 48,
+    xc_win = os88_wm_create((xc_video.w - 288) >> 1, (xc_video.h - 56) >> 1, 288, 56,
         "Tree Decorator: colour", &xc_class);
     if (!xc_win) { xa_done(); return 0; }
     os88_wm_wake(xc_win);
@@ -170,28 +198,35 @@ static void *ovl_xc_main(void)
  * cannot say it. kern_small's 128 KB machine refuses here (14.1). 0 = go. */
 static int ovl_xc_prepare(void)
 {
-    if (os88_mem_total_kb() < XC_MIN_FREE_KB) { os88_toast("Needs more free memory", 0); return -1; }
+    if (os88_mem_total_kb() < XC_MIN_FREE_KB) { xc_refuse("Needs more free memory"); return -1; }
     xc_fseg = os88_mem_claim_p(XC_PIC_PARAS);
-    if (!xc_fseg) { os88_toast("Not enough memory", 0); return -1; }
+    if (!xc_fseg) { xc_refuse("Not enough memory"); return -1; }
     os88_mem_movable(xc_fseg, 1);
-    if (xt_bank_open() != 0) { os88_toast("Cannot read XTDEC4.BIN", 0); return -1; }
+    if (xt_bank_open() != 0) { xc_refuse("Cannot read XTDEC4.BIN"); return -1; }
     ovl_xc_palette_build();
     if (xc_swapped) xc_swap_r = xt_swap_take();
     return 0;
 }
 
 /* "Back to the window" (14.5): XMASTREE.O88 from the launch folder, with the
- * scene when there is one. Lock free (OSAPI_PKG_START). 0 = it started. */
-static int ovl_xc_to_window(void)
+ * scene when there is one. Lock free (OSAPI_PKG_START). 0 = it started, else
+ * what to say. */
+static const char *ovl_xc_to_window(void)
 {
     static struct os88_place here;
     int r;
-    if (xt_room && xt_tree) return xt_swap_give("XMASTREE.O88", &xt_home) == XT_F_OK ? 0 : -1;
+    if (xt_room && xt_tree) {
+        r = xt_swap_give("XMASTREE.O88", &xt_home);
+        if (r == XT_F_OK) return 0;
+        if (r == XT_SW_MISSING) return "XMASTREE.O88 not found";
+        if (r == XT_F_NOFOLDER) return "No SYSTEM\\APPDATA folder";
+        return "Cannot pass the scene";
+    }
     os88_file_here(&here);
-    if (os88_file_goto_q_mark(xt_home.clus, xt_home.vol) != 0) return -1;
+    if (os88_file_goto_q_mark(xt_home.clus, xt_home.vol) != 0) return "Insert the program disk";
     r = xt_pkg_start("XMASTREE.O88", 0);
     os88_file_goto_q_mark(here.clus, here.vol);
-    return r;
+    return r ? "XMASTREE.O88 not found" : 0;
 }
 
 void *os88_main(void) { return ovl_xc_main(); }
