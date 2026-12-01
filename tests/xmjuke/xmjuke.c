@@ -8,12 +8,14 @@
  *
  *   Up/Down choose, Enter plays, N/B next/previous, P play/pause in place,
  *   S stop, M / X music / effects on and off, E repeat, H shuffle
- *   R the route choice: Auto, FM, Speaker, MIDI, Off (moves a song in place)
+ *   R the route choice: Auto, Off, Speaker, FM, MIDI (the settings image's
+ *     order; a song moves in place)
  *   T the MIDI map: GM / MT-32
  *   0..7 the effects (rate-limited, xa_sfx)
  *   A the TOUR (the captures' script): each track from its start for 8 s,
- *     then track 1 again with pause, resume, a route change and stop, then
- *     every effect - each step at a fixed OS tick after the A. */
+ *     then track 1 again with pause, resume, a route change, music off (2 s)
+ *     and on, and stop, then every effect - each step at a fixed OS tick
+ *     after the A. */
 #include "os88.h"
 #include "gk.h"
 #include "../../apps/xmastree/xt_audio.c"
@@ -27,7 +29,7 @@ static int jk_sel, jk_auto = -1;
 static unsigned jk_due;
 static char jk_line[48];
 
-static const char *const jk_chname[5] = {"Auto", "FM", "Speaker", "MIDI", "Off"};
+static const char *const jk_chname[XA_NROUTES] = {"Auto", "Off", "Speaker", "FM", "MIDI"};
 
 static void jk_cat(const char *t)
 {
@@ -118,8 +120,10 @@ static void jk_tour(void *win)
     else if (k == base + 2) { xa_pause(0); jk_due += 55; }
     else if (k == base + 3) { xa_set_route(XA_R_SPK); jk_due += 55; }
     else if (k == base + 4) { xa_set_route(XA_R_AUTO); jk_due += 55; }
-    else if (k == base + 5) { xa_stop(); jk_due += 18; }
-    else if (k < base + 6 + XA_NSFX) { xa_sfx(k - base - 6); jk_due += 18; }
+    else if (k == base + 5) { xa_set_music(0); jk_due += 36; }    /* mute: silence */
+    else if (k == base + 6) { xa_set_music(1); jk_due += 36; }    /* the track again */
+    else if (k == base + 7) { xa_stop(); jk_due += 18; }
+    else if (k < base + 8 + XA_NSFX) { xa_sfx(k - base - 8); jk_due += 18; }
     else jk_auto = -1;
     jk_redraw(win);
 }

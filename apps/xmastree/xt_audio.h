@@ -11,12 +11,14 @@
 #ifndef XT_AUDIO_H
 #define XT_AUDIO_H
 
-/* the route the player chooses from (the Settings choice) */
+/* the route the player chooses from (the Settings choice). These are the
+ * settings image's route codes (DECISIONS 2026-12-01, xt_codec.c), not
+ * gkmus's GKM_R_* - xt_audio.c maps them. */
 #define XA_R_AUTO   0           /* FM when tones go to a card, else speaker */
-#define XA_R_FM     1
+#define XA_R_OFF    1
 #define XA_R_SPK    2
-#define XA_R_MIDI   3           /* hardware MIDI (MPU-401): a manual choice */
-#define XA_R_OFF    4
+#define XA_R_FM     3
+#define XA_R_MIDI   4           /* hardware MIDI (MPU-401): a manual choice */
 #define XA_NROUTES  5
 
 /* the radio's state */
@@ -26,9 +28,6 @@
 
 #include "music/xt_tracks.h"     /* XA_NTRACKS, XA_SFX_*, the titles */
 
-/* settings, as bytes the scene/settings file keeps (xa_cfg_get/_set) */
-#define XA_CFG_LEN  3
-
 /* the cold calls live in the overlay part (ovl_*, SPEC.md 73.14); these
  * names are what a caller writes. Never take their address. */
 #define xa_init       ovl_xa_init
@@ -37,8 +36,7 @@
 #define xa_set_mt32   ovl_xa_set_mt32
 #define xa_route_ok   ovl_xa_route_ok
 #define xa_route_name ovl_xa_route_name
-#define xa_cfg_get    ovl_xa_cfg_get
-#define xa_cfg_set    ovl_xa_cfg_set
+#define xa_restore    ovl_xa_restore
 
 int  xa_init(int music_id, int sfx_id); /* the bank art IDs; answers the effective route (GKM_*) */
 void xa_done(void);                     /* at close: everything released, the MPU closed */
@@ -83,7 +81,11 @@ const char *xa_route_name(void);        /* what actually sounds: "FM (OPL2)", "P
 
 void xa_sfx(int id);                    /* XA_SFX_*: rate-limited, never holds a note */
 
-void xa_cfg_get(unsigned char *b);      /* XA_CFG_LEN bytes */
-void xa_cfg_set(const unsigned char *b);/* a bad byte keeps that setting's default */
+/* The saved settings, field for field as the settings image keeps them
+ * (route, music, effects, repeat, shuffle, track; the MIDI map when the
+ * image has a field for it, else 0): applied in one call at launch, before
+ * xa_start. A value out of range keeps that setting's default. Saving
+ * reads the getters above. */
+void xa_restore(int route, int music, int sfx, int repeat, int shuffle, int track, int mt32);
 
 #endif

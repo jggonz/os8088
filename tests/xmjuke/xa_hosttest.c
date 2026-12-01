@@ -62,7 +62,6 @@ static void run(int n) { while (n--) { tick(); xa_tick(); } }
 int main(void)
 {
     int i, k, seen[XA_NTRACKS];
-    unsigned char cfg[XA_CFG_LEN], bad[XA_CFG_LEN];
 
     CHECK(xa_init(256, 257) == GKM_SPK);
     CHECK(xa_state() == XA_ST_STOP && xa_music() && xa_sfx_on() && xa_route() == XA_R_AUTO);
@@ -143,19 +142,20 @@ int main(void)
     /* the meter rises with sound and falls to 0 in silence */
     run(3); CHECK(xa_level() >= 1);
     xa_stop(); run(9); CHECK(xa_level() == 0);
-    /* settings: round trip, and garbage keeps the defaults */
-    xa_set_route(XA_R_FM); xa_set_repeat(1); xa_set_shuffle(1); xa_set_mt32(0); xa_play(6);
-    xa_cfg_get(cfg);
-    xa_set_route(XA_R_AUTO); xa_set_repeat(0); xa_set_shuffle(0); xa_set_mt32(1); xa_play(1);
+    /* settings: field by field, and garbage keeps the defaults */
+    xa_set_route(XA_R_AUTO); xa_set_repeat(0); xa_set_shuffle(0); xa_set_mt32(0); xa_play(1);
     xa_set_sfx(0);
-    xa_cfg_set(cfg);
-    CHECK(xa_route() == XA_R_FM && xa_repeat() && xa_shuffle() && !xa_mt32() && xa_track() == 6 && xa_sfx_on());
-    memcpy(bad, "\xFF\xFF\xFF", 3);
-    xa_cfg_set(bad);
-    CHECK(xa_route() == XA_R_FM && xa_track() == 6);
-    bad[0] = 0x17; bad[1] = 1; bad[2] = 200;                        /* route 7, track 200 */
-    xa_cfg_set(bad);
-    CHECK(xa_route() == XA_R_AUTO && xa_track() == 6);
+    xa_restore(XA_R_FM, 1, 1, 1, 1, 6, 0);
+    CHECK(xa_route() == XA_R_FM && ovr == GKM_R_FM && xa_repeat() && xa_shuffle() && !xa_mt32()
+          && xa_track() == 6 && xa_sfx_on() && xa_music());
+    xa_restore(7, 1, 1, 9, 9, 200, 9);
+    CHECK(xa_route() == XA_R_AUTO && xa_track() == 6 && !xa_repeat() && !xa_shuffle() && !xa_mt32());
+    xa_restore(XA_R_MIDI, 0, 0, 0, 0, 2, 1);
+    CHECK(ovr == (GKM_R_MIDI | GKM_R_MT32) && !xa_music() && !xa_sfx_on() && xa_track() == 2);
+    xa_restore(XA_R_OFF, 1, 1, 0, 0, 2, 0);
+    CHECK(ovr == GKM_R_OFF && !strcmp(xa_route_name(), "Off"));
+    xa_restore(XA_R_SPK, 1, 1, 0, 0, 2, 0);
+    CHECK(ovr == GKM_R_SPK);
     xa_done(); CHECK(gkm_playing() < 0 && xa_state() == XA_ST_STOP);
     /* the getters */
     CHECK(xa_ntracks() == XA_NTRACKS && xa_title(0) && !xa_title(XA_NTRACKS) && !xa_credit(-1));
