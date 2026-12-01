@@ -2,7 +2,7 @@
 """Christmas Tree Decorator's distribution plan: which file rides which floppy.
 
     python3 tools/os88xmdisk.py table   [--build DIR] [--markdown]
-    python3 tools/os88xmdisk.py check   [--build DIR]
+    python3 tools/os88xmdisk.py check   [--build DIR] [--assume NAME=BYTES]
     python3 tools/os88xmdisk.py build   IMAGE|all [--build DIR] [--out DIR]
     python3 tools/os88xmdisk.py text    [--out apps/xmastree/xt_disks.txt] [--check]
     python3 tools/os88xmdisk.py stage   DIR [--build DIR]       # the WPK's files
@@ -119,8 +119,13 @@ def src_path(name, bdir):
     return os.path.join(ROOT, s[1:]) if s.startswith("@") else os.path.join(bdir, s)
 
 
+ASSUME = {}                     # name -> bytes: `--assume XMASTREE.O88=262144`
+
+
 def file_size(name, bdir):
     """(bytes, estimated?) - the real size, or the estimate when pending."""
+    if name in ASSUME:
+        return ASSUME[name], True
     p = src_path(name, bdir)
     if os.path.exists(p):
         return os.path.getsize(p), False
@@ -378,6 +383,9 @@ def main(argv=None):
         p = sub.add_parser(name)
         p.add_argument("--build")
         p.add_argument("--markdown", action="store_true")
+        p.add_argument("--assume", action="append", metavar="NAME=BYTES",
+                       help="size a file as if it were this big (what-if: the "
+                            "package growing to its budget)")
         p.set_defaults(fn=fn)
     p = sub.add_parser("build")
     p.add_argument("image")
@@ -393,6 +401,11 @@ def main(argv=None):
     p.add_argument("--build")
     p.set_defaults(fn=cmd_stage)
     a = ap.parse_args(argv)
+    for kv in getattr(a, "assume", None) or []:
+        k, _, v = kv.partition("=")
+        if k not in FILES or not v.isdigit():
+            ap.error("--assume NAME=BYTES with a name from FILES")
+        ASSUME[k] = int(v)
     return a.fn(a)
 
 
