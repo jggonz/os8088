@@ -148,14 +148,14 @@ with `ndefs` 0 and a `sprtab` indexed from `XT_SPR_BANK2`. Layout:
     sector 0:
     +0  'X','M','P','K'
     +4  db format (1)
-    +5  db pack id       ; 1 BASE, 2 ROOMS1, 3 ROOMS2, 4 MONO
+    +5  db pack id       ; 1 BASE, 2 ROOMS1, 3 ROOMS2, 4 MONO, 5 CGA (depth 2)
     +6  dw content stamp ; XT_CONTENT_STAMP: must equal the package's
     +8  dw n             ; directory entries, <= 62
     +10 dw fletcher16 of this sector with this field zero
     +12 4 bytes 0
     +16 n x 8:  db kind  ; 1 room, 2 tree
                 db id    ; 1..16
-                db depth ; 0 colour, 1 mono
+                db depth ; 0 colour, 1 mono, 2 four-colour CGA (section 14)
                 db 0
                 dw first sector
                 dw record length in bytes (<= 65,024)
@@ -205,7 +205,7 @@ rounded to a multiple of 8.
 format, IDs 0..255); music and effect banks (IDs 256..511, section 9); thumbnail
 parts - `XTTHR1`/`XTTHR2` (rooms 1-8, 9-16), `XTTHT1`/`XTTHT2` (trees), colour,
 and `XTTHM` (all 32, mono): opaque pictures, rooms 128 x 96, trees 96 x 96,
-each `db wb, db 0, dw h` + planes, with a word-offset directory of 8 or 32
+each `db wb, db 0, dw h` (the flags byte is 0 at both depths) + planes, with a word-offset directory of 8 or 32
 entries at the part start; effect frames (flames in three sizes, snow dot,
 light bulb states) live in the decoration bank as ordinary sprites.
 

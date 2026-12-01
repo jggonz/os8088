@@ -1,25 +1,97 @@
 CHRISTMAS TREE DECORATOR
 
 Choose a room, choose a tree, and decorate the whole place yourself: lights,
-garlands, ornaments and a topper on the tree, and stockings, wreaths, rugs,
-candles and gifts around the room. Holiday music plays while you work, and
-your scenes are saved for next time.
+garlands, ornaments and a topper on the tree; stockings, wreaths, rugs,
+candles, gifts and a cat around the room. Light the fire, let it snow and
+listen to the Holiday Radio while you work. Your scenes are saved for next
+time. There is no timer, no score and nothing to buy.
 
-THIS BUILD
-This is an early build. The window, menus, music and full screen work; the
-rooms, trees and decorations arrive in the next updates.
+STARTING
+Double-click XMASTREE.O88. On the welcome screen choose New Scene, Continue
+(your last scene), Load Scene, Settings, Help or Quit. New Scene asks for a
+space (sixteen rooms, two pages of eight) and then a tree (sixteen trees,
+two pages of eight). Every scene begins bare: an undecorated tree, clear
+walls and mantel, the fire out, snow and lights off.
+
+DECORATING
+The toolbox on the right has three tabs.
+  Tree     baubles, candy canes, gingerbread, bows, bells and more for the
+           branches.
+  Room     gifts, the cat, a wreath, stockings, candles, rugs and more.
+  Lights   toppers, garlands, light strings, and the lights switch.
+Pick a decoration, then move over the room. A green frame means it fits
+there; a red dotted one means it does not. Click to place it. Click a placed
+decoration to select it, drag it to move it, press Del to remove it and C to
+change its colour. Room Effects light the fire (in a room that has a
+fireplace or a stove) and make snow fall outside the windows. Undo goes back
+up to 24 steps. Celebrate! shows the room without the toolbox; Esc returns.
+Decorate > Change Tree keeps your decorations where the new tree allows.
 
 KEYS
-F or Alt+Enter   full screen on or off
-Esc              leave full screen
-Ctrl+Q           quit
+Tab / Shift+Tab   next / previous group of controls
+Arrows            move inside a group, or move the placement cursor
+Shift+Arrows      move 8 pixels at a time
+Enter             pick or place
+Esc               cancel, close, go back
+Del               remove the selected decoration
+C                 next colour
+[ and ]           send back, bring to front
+Ctrl+Z, Ctrl+Y    undo, redo
+Ctrl+S or F2      save        F3  open        F1  this help
+N, P, Space       next track, previous track, pause
+M                 music on or off
+F or Alt+Enter    full screen on or off
+Ctrl+Q            quit
 
-MENUS
-File > Quit closes the program.
-Music > Play starts the music; Music > Stop silences it. With a sound card
-the music plays on its FM synthesizer; without one, on the PC speaker.
-Help > About shows the version.
+MUSIC
+The Holiday Radio plays instrumental holiday tunes. Settings chooses where
+the music plays:
+  Auto      on a sound card's FM synthesizer (an AdLib or any Sound Blaster
+            with the sound driver loaded), otherwise on the PC speaker
+  FM        the sound card's FM synthesizer
+  Speaker   the PC speaker, which every PC has; each tune has its own
+            arrangement for it
+  MIDI      a MIDI port, if the sound driver finds one
+  Off       silence
+Music, sound effects, repeat, shuffle and effect quality can each be changed
+in Settings and are remembered.
 
-SAVES
-Scenes are kept in SYSTEM\APPDATA on the disk the program was started from.
-If a second copy of the program is open, it cannot save; close one of them.
+SAVING
+Save Scene keeps up to four named scenes. They are kept in SYSTEM\APPDATA on
+the disk the program was started from, so keep that disk writable. If a
+second copy of the program is open, it can look but not save; close one of
+them. If the folder is missing, you can keep working but cannot save.
+
+DISKS
+Everything is on one disk on a 1.44 MB or 1.2 MB floppy. On smaller floppies
+the rooms and trees are split over several disks, each named on its label
+and in its own XMDISK.TXT. Start from the Program disk. When you choose a
+room or tree that is on another disk, the game says "Please insert the disk
+with" and names what it needs and the file. Put that disk in the drive and
+choose Retry, or Cancel to keep what you have. Your scene is never lost by
+changing a disk. Put the Program disk back before you save.
+  1.44 MB, 1.2 MB   one disk
+  720 KB            Program disk (all trees and the Kyiv room in colour,
+                    every room and tree in black and white) and a Rooms disk
+  360 KB            Program disk (a starter room and trees), a disk with
+                    the trees and the black and white set, a disk of
+                    colour rooms, and a CGA colour disk
+On a monochrome screen (Hercules, or CGA in its windowed two-colour mode)
+only the black and white set is used.
+
+CGA COLOUR
+If your disks hold XMASCGA.O88 and XMCGA.XPK, run XMASCGA.O88 from the disk
+they are on for the full-screen four-colour CGA version of the same game.
+Scenes saved in one open in the other.
+
+HARD DISK
+Make a folder named XMASTREE on the hard disk and copy every file from every
+disk of the set into it with the Disk window. The game finds its packs
+(XM*.XPK) in the folder it was started from. Make a folder SYSTEM, and in
+it APPDATA, if you want to save.
+
+WHAT IT NEEDS
+A PC with 640 KB of memory, an 8088 or better, and VGA, EGA, CGA or
+Hercules graphics. A mouse is recommended; every action also works from the
+keyboard. It does not use extended memory. It does not run on the small
+128 KB edition of os8088, and says so. A sound card is optional.

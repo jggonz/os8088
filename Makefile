@@ -19870,9 +19870,14 @@ LIVESYSARGS := $(addprefix SYSTEM:,$(filter-out $(APPSYS),$(SYSAPPS))) \
 # live volume to them. XTMP3.O88 itself arrives through $(APPS_TOOLS) in
 # $(ALLAPPSARGS); the songs are not there, MIDIRack's songs' reason - the
 # everything-floppy's RunCPM fill would pay for them.
+# XMASTREE/ on the live media carries the program and EVERY content file, so a
+# live volume is a complete installation (the packs are named here by hand
+# because the XMASTREE block that defines XMPACKS comes later in this file).
+XMLIVEFILES := $(addprefix $(BUILD)/xmastree/,XMBASE.XPK XMROOM1.XPK XMROOM2.XPK XMMONO.XPK) \
+               $(wildcard $(BUILD)/xmastree/XMCGA.XPK $(BUILD)/xmascga.o88)
 LIVEPKGDEPS := $(SYSOPTIONAL) $(SYSWIMP) $(BUILD)/recorder.o88 $(BUILD)/hello.o88 \
                $(BUILD)/byteoply.o88 $(TWOBROOT) $(TWOBDATA) \
-               $(BUILD)/xmastree.o88 apps/xmastree/HELP.TXT \
+               $(BUILD)/xmastree.o88 apps/xmastree/HELP.TXT $(XMLIVEFILES) \
                $(SCRIBEDISK) $(MEDIA_EXTRA) $(MIDISONGS) $(XTMP3MP3) \
                $(WRDEMOWAVS) \
                $(PX_SAMPLES)
@@ -19881,7 +19886,7 @@ LIVEPKGDEPS := $(SYSOPTIONAL) $(SYSWIMP) $(BUILD)/recorder.o88 $(BUILD)/hello.o8
 # name, so the ten pictures are here once and not twice.
 LIVEPKGARGS := $(addprefix APPS:,$(BUILD)/recorder.o88 $(BUILD)/hello.o88) \
                $(addprefix BYTEOPLY:,$(BUILD)/byteoply.o88) \
-               $(addprefix XMASTREE:,$(BUILD)/xmastree.o88 apps/xmastree/HELP.TXT) \
+               $(addprefix XMASTREE:,$(BUILD)/xmastree.o88 apps/xmastree/HELP.TXT $(XMLIVEFILES)) \
                $(TWOBLIVEARGS) \
                $(addprefix SCRIBE:,$(SCRIBEDISK)) \
                $(addprefix MEDIA:,$(MEDIA_EXTRA) $(XTMP3MP3) $(WRDEMOWAVS)) \
@@ -23519,27 +23524,36 @@ $(BUILD)/XTSOUND.BIN: $(XMMUSSRC) | $(BUILD)
 	python3 tools/os88xmmus.py build -o $@ --header apps/xmastree/music/xt_tracks.h
 #> [Applications] xmastree :: Christmas Tree Decorator, a cozy whole-room holiday decorating game in C (SPEC.md 140)
 xmastree: $(BUILD)/xmastree.o88
-# The software disk, all four geometries (SPEC.md 19): the package, its help,
-# the packs that fit, and a pre-made SYSTEM/APPDATA for the saves (SPEC.md
-# 19.9). The packs are ~640KB: 1.44MB and 1.2MB carry all four; 720KB the
-# base, the first room pack and mono; 360KB mono only (its machines are CGA
-# and Hercules XTs). PROVISIONAL (runtime lane): the dist lane owns the split.
-XMASTREEDISKFILES := $(BUILD)/xmastree.o88 apps/xmastree/HELP.TXT
-XMPACKS720 := $(addprefix $(BUILD)/xmastree/,XMBASE.XPK XMROOM1.XPK XMMONO.XPK)
-XMPACKS360 := $(BUILD)/xmastree/XMMONO.XPK
-#> [Applications] xmastreedisk :: Christmas Tree Decorator software disk in all four floppy geometries
-xmastreedisk: $(BUILD)/xmastree.img $(BUILD)/xmastree720.img $(BUILD)/xmastree120.img $(BUILD)/xmastree360.img
-$(BUILD)/xmastree.img: $(XMASTREEDISKFILES) $(XMPACKS) tools/os88disk.py Makefile
-	python3 tools/os88disk.py -o $@ --size 1440 $(XMASTREEDISKFILES) $(XMPACKS) --folder SYSTEM/APPDATA
-	python3 tools/os88disk.py --verify $@
-$(BUILD)/xmastree720.img: $(XMASTREEDISKFILES) $(XMPACKS720) tools/os88disk.py Makefile
-	python3 tools/os88disk.py -o $@ --size 720 $(XMASTREEDISKFILES) $(XMPACKS720) --folder SYSTEM/APPDATA
-	python3 tools/os88disk.py --verify $@
-$(BUILD)/xmastree120.img: $(XMASTREEDISKFILES) $(XMPACKS) tools/os88disk.py Makefile
-	python3 tools/os88disk.py -o $@ --size 1200 $(XMASTREEDISKFILES) $(XMPACKS) --folder SYSTEM/APPDATA
-	python3 tools/os88disk.py --verify $@
-$(BUILD)/xmastree360.img: $(XMASTREEDISKFILES) $(XMPACKS360) tools/os88disk.py Makefile
-	python3 tools/os88disk.py -o $@ --size 360 $(XMASTREEDISKFILES) $(XMPACKS360) --folder SYSTEM/APPDATA
-	python3 tools/os88disk.py --verify $@
-.PHONY: xmastree xmastreedisk xmastreepacks
+# ---- XMASTREE disks and bundle (the distribution lane's sub-block) ----
+# The software disks, all four floppy geometries (SPEC.md 19, XMASTREE-SPEC
+# 11.3). Which file rides which floppy is DATA in tools/os88xmdisk.py (its
+# DISKS table), sized from the real files in clusters and built through
+# tools/os88disk.py, which verifies every image. 1.44MB and 1.2MB: one disk
+# with everything; 720KB: a program disk and a rooms disk; 360KB: four disks.
+# A file not built yet (the colour CGA sibling XMASCGA.O88 + XMCGA.XPK, the
+# 360KB starter XMSTART.XPK) is left off its image and named in the build
+# line; the $(wildcard) rebuilds the images when it appears.
+XMDISKS := xmastree.img xmastree120.img xmastree720.img xmastree720b.img \
+           xmastree360.img xmastree360b.img xmastree360c.img xmastree360d.img
+XMDISKFILES := $(BUILD)/xmastree.o88 apps/xmastree/HELP.TXT $(XMPACKS) \
+               $(wildcard $(BUILD)/xmastree/XMCGA.XPK $(BUILD)/xmastree/XMSTART.XPK $(BUILD)/xmascga.o88) \
+               tools/os88xmdisk.py tools/os88disk.py
+#> [Applications] xmastreedisk :: Christmas Tree Decorator software disks in all four floppy geometries (1.44MB, 1.2MB, two 720KB, four 360KB)
+xmastreedisk: $(addprefix $(BUILD)/,$(XMDISKS))
+$(addprefix $(BUILD)/,$(XMDISKS)): $(XMDISKFILES)
+	python3 tools/os88xmdisk.py build $(notdir $@) --build $(BUILD) --out $(BUILD)
+#> [Applications] xmastreefit :: print Christmas Tree Decorator's per-disk cluster table; fail when any disk has under 4 free clusters
+xmastreefit: $(BUILD)/xmastree.o88 $(XMPACKS)
+	python3 tools/os88xmdisk.py check --build $(BUILD)
+# The WPK installer (SPEC.md 92): a version-2 archive, which must stay under
+# 1,048,576 bytes, so it carries what fits (`os88xmdisk.py stage` prints what
+# it left out: the colour CGA set).
+#> [Applications] xmastreebundle :: build and validate a local Christmas Tree Decorator WPK installer
+xmastreebundle: $(BUILD)/XMASTREE.WPK
+$(BUILD)/XMASTREE.WPK: $(XMDISKFILES) tools/os88wire.py Makefile
+	@rm -rf $(BUILD)/xmastree-stage
+	python3 tools/os88xmdisk.py stage $(BUILD)/xmastree-stage --build $(BUILD)
+	python3 tools/os88wire.py --archive $@ --srcdir $(BUILD)/xmastree-stage --home XMASTREE --program XMASTREE.O88
+	python3 tools/os88wire.py --verify $@
+.PHONY: xmastree xmastreedisk xmastreepacks xmastreefit xmastreebundle
 # ==== END XMASTREE ====
