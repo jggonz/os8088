@@ -273,9 +273,12 @@
    "master_sha256": "7e7d30cbc3d46108c20f75a3b7f0e7bfbe85947e20729a94388d47098ef3c6f0",
    "model": "gpt-6.2-astra",
    "mono": "rooms/R05-m.png",
-   "mono_sha256": "971471e893ca5d45f5aa604980d41c7fd96f1c6279c68e31fa5476478c63af2e",
+   "mono_sha256": "26e1c85480b75d0a43101aaa44293e74868f5b0f02d8e83f728ab7bb01655e34",
    "overrides": {
     "bil_range": 24.0,
+    "mono_map": {
+     "7,15": 3
+    },
     "relabel": [
      {
       "box": [
@@ -350,7 +353,7 @@
    "thumb": "thumbs/R05.png",
    "thumb_sha256": "9ea99ea534449981e7a805e9d1873ae91e64a0331acb48a126c02de5686a7188",
    "thumb_mono": "thumbs/R05-m.png",
-   "thumb_mono_sha256": "cba030fc19aa6281a7db7e8b3417b040b7a552521fc912350b4f257d82a774a5",
+   "thumb_mono_sha256": "4f4b775198a3259a0c8f166723756eb08725088b95767e3386b490dfe89d2fa9",
    "cga": "cga/R05.png",
    "cga_sha256": "e1a127f46b9bbd666a2bd6535aa2ab70a1245b5c0c3589c4820c97ba03adb38d"
   },
@@ -479,8 +482,23 @@
    "master_sha256": "78fe32b89294fb650c08e19d0f07f696fe64d3b17e02867a6e303cab2c12e8de",
    "model": "gpt-6.2-astra",
    "mono": "rooms/R09-m.png",
-   "mono_sha256": "f25ce6d948b367a79bbe717fe3e2ad862816b33f1758d6c48eedbd004f86a8fa",
-   "overrides": {},
+   "mono_sha256": "043302950174f2c70dcb3dfe8044f966f44996b5e6c07c4f238b8b9aa05df92c",
+   "overrides": {
+    "brick": {
+     "body": [
+      4,
+      6
+     ],
+     "from": [
+      4,
+      0
+     ],
+     "h": 8,
+     "mortar": 2,
+     "top": 28,
+     "w": 16
+    }
+   },
    "prompt": "prompts/sent/R09.txt",
    "prompt_sha256": "eea719562d8400341c70fd18cda7feec3be38e42b6c752dd86a0429cd2ff8da6",
    "size": [
@@ -488,7 +506,7 @@
     336
    ],
    "source": "rooms/R09.png",
-   "source_sha256": "1f4183c483d9c6b82825e0e72b2ff2c52bedb675b31def14c13a08562dde4928",
+   "source_sha256": "a430b1e1dba8c1542e95c4c18f8f4e2be6b1c90680146805e038e6107429054f",
    "thumb": "thumbs/R09.png",
    "thumb_sha256": "a8982fe1dab01ce632533a40f5e84f27555206491bb131386250487ba7c3ddf6",
    "thumb_mono": "thumbs/R09-m.png",
@@ -683,7 +701,7 @@
    "master_sha256": "f53ad614b319dba312d1c9fac217a2298f3ee1abc1e8069175754b69f2099fe6",
    "model": "gpt-6.2-astra",
    "mono": "rooms/R13-m.png",
-   "mono_sha256": "293e13170f33b48c9103d2f60e3e84e4c3204dbdc596b5e7c89dfc09585c3116",
+   "mono_sha256": "2fdffbe00b7c9e21738f0db9b60c45e619bbeb145c181dc5e0419f5c7943597f",
    "overrides": {
     "allow": [
      [
@@ -710,6 +728,73 @@
        12,
        14
       ]
+     },
+     {
+      "from": [
+       12,
+       14
+      ],
+      "region": "wall",
+      "to": [
+       12,
+       15
+      ]
+     },
+     {
+      "box": [
+       0,
+       222,
+       448,
+       336
+      ],
+      "from": [
+       1
+      ],
+      "to": [
+       9
+      ]
+     },
+     {
+      "box": [
+       0,
+       222,
+       448,
+       336
+      ],
+      "from": [
+       4
+      ],
+      "to": [
+       12
+      ]
+     },
+     {
+      "box": [
+       0,
+       222,
+       448,
+       336
+      ],
+      "from": [
+       0
+      ],
+      "to": [
+       8
+      ]
+     },
+     {
+      "box": [
+       0,
+       222,
+       448,
+       336
+      ],
+      "from": [
+       2
+      ],
+      "to": [
+       10
+      ]
      }
     ]
    },
@@ -720,11 +805,11 @@
     336
    ],
    "source": "rooms/R13.png",
-   "source_sha256": "f9344241f90383d290e3e70a67e0d6833ecf6c12858d770d37f2c4e9e4ae83a6",
+   "source_sha256": "f565a8cfeb18ed52516acad47cadfbfe4238605d4b6d9f27382a8f14f4be601b",
    "thumb": "thumbs/R13.png",
-   "thumb_sha256": "a71508af30c1498cd46f72a86a64bc706621ea6e604fe837f6d0c7726f776e29",
+   "thumb_sha256": "06bd9fe4f2a67e17e63fda2791ea91ece8e9f08bc781975b7a4033455eabcff0",
    "thumb_mono": "thumbs/R13-m.png",
-   "thumb_mono_sha256": "bc545de06a9932673fb6c2551b65af79ab1d8d357c78de4e04d4a7be489b3386",
+   "thumb_mono_sha256": "4936165212a348623df8d9735182a5d14f7ad928653603efb78cd186888e5b00",
    "cga": "cga/R13.png",
    "cga_sha256": "2eb3665b8000de28908a62cc47445ff665c82dce23a77598227757355e29587c"
   },
@@ -827,7 +912,7 @@
    "master_sha256": "4f1c10842f4878755c9b8a4eeef9feb648ea32b2218f90c5ca529ec2e7bc0d05",
    "model": "gpt-6.2-astra",
    "mono": "rooms/R15-m.png",
-   "mono_sha256": "1fe21894f3d917b9cc9d976f056b1fe07539b57564652d1739d6db5e2fe994ff",
+   "mono_sha256": "1c54b1b306a4e81a2f97474b82822510ba274364127c87bd4d1553325fec8fc8",
    "overrides": {
     "allow": [
      [
@@ -865,17 +950,6 @@
        12,
        14
       ]
-     },
-     {
-      "from": [
-       12,
-       14
-      ],
-      "region": "wall",
-      "to": [
-       6,
-       12
-      ]
      }
     ]
    },
@@ -886,11 +960,11 @@
     336
    ],
    "source": "rooms/R15.png",
-   "source_sha256": "0330096ed564c853b8b55115481c4ac42b9914cab1ab35897da6ab89a5206f75",
+   "source_sha256": "a45413e97a1aa7be3364d6689c69daf14d441be4ab2fa1341c1ab10c14cacefc",
    "thumb": "thumbs/R15.png",
-   "thumb_sha256": "815610622d3293ebac7ef4537c4edf25681734c7794289b50ff129cc7f6a92fb",
+   "thumb_sha256": "a46529e91f2bae513762e4a40cbe923f5db986b87c3625d89e2a815a504d273d",
    "thumb_mono": "thumbs/R15-m.png",
-   "thumb_mono_sha256": "0551ba36d059f5e384980720b02034f76a16bba6d1796e1a83bf92148f38852c",
+   "thumb_mono_sha256": "94c8e0487a22088ac4f3a0da74bcc2ce2568efb4db16f234f5f95a6fdf3dbceb",
    "cga": "cga/R15.png",
    "cga_sha256": "553681a9d00bb7fb055b6f934e0019882bf8b4bdd6629355ca92bbee2fdc1ad3"
   },
@@ -908,8 +982,29 @@
    "master_sha256": "67d00eab8833dac5321747dcc80dc562987ffa208b824c71e7d63198946422e7",
    "model": "gpt-6.2-astra",
    "mono": "rooms/R16-m.png",
-   "mono_sha256": "07ee7ba0b0d1389e79935cd4687ed70c1f143b22378561ec7c73ba1e742bedcc",
+   "mono_sha256": "3b9535c111f95e4a95fcbdc96543ffe314a8ada21fe580e1fb119eaa5e4a5a7f",
    "overrides": {
+    "allow": [
+     [
+      6,
+      14
+     ]
+    ],
+    "bil_range": 6.0,
+    "cga": {
+     "relabel": [
+      {
+       "from": [
+        0
+       ],
+       "region": "wall",
+       "to": [
+        10,
+        14
+       ]
+      }
+     ]
+    },
     "no_colour": [
      4
     ],
@@ -959,6 +1054,38 @@
       "to": [
        3
       ]
+     },
+     {
+      "Lmin": 60,
+      "box": [
+       0,
+       232,
+       448,
+       336
+      ],
+      "from": [
+       6
+      ],
+      "to": [
+       6,
+       14
+      ]
+     },
+     {
+      "Lmax": 44,
+      "box": [
+       0,
+       232,
+       448,
+       336
+      ],
+      "from": [
+       6
+      ],
+      "to": [
+       0,
+       6
+      ]
      }
     ]
    },
@@ -969,11 +1096,11 @@
     336
    ],
    "source": "rooms/R16.png",
-   "source_sha256": "e2c81e9e4e2addce0ca96ae9059cb4927d3d999e73c6e11b98e7c0af9daf82ca",
+   "source_sha256": "9b36546160b8c0a83b2b0c6a3e084085be97b8d62ca6d78d76448af528fe3747",
    "thumb": "thumbs/R16.png",
-   "thumb_sha256": "c9f92d8840ce1cdc7d8186e0225cebf8a26c253062c388dd9aa6b2e2aa27bcd2",
+   "thumb_sha256": "c48c2e1fd1e9bef4e4c92302d9e3a6526e9ebf36ae64fbe17016cd9a2e618083",
    "thumb_mono": "thumbs/R16-m.png",
-   "thumb_mono_sha256": "420029066b8e8577f31e6cb22acfb6f92c5bdac84dce99163bb9553228e9b1a5",
+   "thumb_mono_sha256": "1f1cbe4706df58bbd01f6dc8b29279236f7cdfc6a7e27a3fcd0bfc1e1e97f6cf",
    "cga": "cga/R16.png",
    "cga_sha256": "3f39867a37117d3bde93cc817dab2cdef1938833c95ba4b3fac572ac26486a4c"
   },

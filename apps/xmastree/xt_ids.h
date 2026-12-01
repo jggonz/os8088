@@ -3,7 +3,7 @@
 #ifndef XT_IDS_H
 #define XT_IDS_H
 
-#define XT_CONTENT_STAMP 0x2EBA
+#define XT_CONTENT_STAMP 0x7A49
 #define XT_NROOMS 16
 #define XT_NTREES 16
 
