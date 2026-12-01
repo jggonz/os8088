@@ -570,7 +570,8 @@ def quantise(master_rgb, alpha, w, h, box, cfg):
         L = meanlab[..., 0]
         m = (labels == q.cands.index(fr)) & (L >= r.get('Lmin', -1)) & (L < r.get('Lmax', 101))
         if 'box' in r:
-            bx0, by0, bx1, by1 = r['box']
+            sc = cfg.get('_scale', 1.0)
+            bx0, by0, bx1, by1 = (int(round(v * sc)) for v in r['box'])
             bm = np.zeros_like(m)
             bm[by0:by1, bx0:bx1] = True
             m &= bm
@@ -578,10 +579,13 @@ def quantise(master_rgb, alpha, w, h, box, cfg):
             # the wall band: above the skirting, outside every glass opening
             # (grown by 3 px so a window's own reveal keeps its colour)
             rm = cfg['_meta']
+            sc = cfg.get('_scale', 1.0)
             bm = np.zeros_like(m)
-            bm[:rm['skirting_y'], :] = True
+            bm[:int(rm['skirting_y'] * sc), :] = True
             for gx, gy, gw, gh in rm.get('glass', []):
-                bm[max(0, gy - 3):gy + gh + 3, max(0, gx - 3):gx + gw + 3] = False
+                gx, gy, gw, gh = (int(round(v * sc)) for v in (gx, gy, gw, gh))
+                g3 = max(1, int(round(3 * sc)))
+                bm[max(0, gy - g3):gy + gh + g3, max(0, gx - g3):gx + gw + g3] = False
             m &= bm
         labels = np.where(m, q.cands.index(to), labels)
     return labels, opaque, q
@@ -1771,6 +1775,19 @@ def cmd_build(a):
                                                for n in ('XTDECC', 'XTDECR', 'XTDECM')])
                 except os88xmpack.PackError as e:
                     errs.append(str(e))
+            try:
+                for name, data in build_thumbs(man).items():
+                    if len(data) > P_BANK_MAX:
+                        errs.append('%s.BIN: %d bytes, over %d' % (name, len(data), P_BANK_MAX))
+                    with open(os.path.join(outdir, name + '.BIN'), 'wb') as f:
+                        f.write(data)
+                    sizes[name + '.BIN'] = len(data)
+                    try:
+                        os88xmpack.read_thumbs(os.path.join(outdir, name + '.BIN'))
+                    except os88xmpack.PackError as e:
+                        errs.append(str(e))
+            except BuildError as e:
+                errs.append(str(e))
             if a.ids and deco:
                 write_ids(a.ids, stamp, man, deco)
                 write_decnames(os.path.join(os.path.dirname(a.ids), 'xt_decnames.h'), deco)
@@ -2149,6 +2166,120 @@ def write_ids(path, stamp, man, deco=None):
     return True
 
 
+# ---------------------------------------------------------------- thumbnails
+
+THUMB_ROOM = (128, 96)          # XMASTREE-SPEC 4.7
+THUMB_TREE = (96, 96)
+THUMB_BG = 1                    # trees stand on navy (EGA 1) in colour
+THUMB_DIR = os.path.join(ART, 'thumbs')
+
+
+def thumb_room(aid, cfg, master):
+    """A room thumbnail straight from the master: the room's crop, plans
+    and relabels (boxes scaled), quantised at 128 x 96."""
+    np = _np()
+    cfg = with_defaults(cfg, ROOM_DEFAULTS)
+    W, H = THUMB_ROOM
+    rgb = load_master(master, cfg)
+    Hm, Wm = rgb.shape[:2]
+    box = cfg.get('crop')
+    if not box:
+        cw = Hm * 4 // 3
+        x0 = (Wm - cw) // 2
+        box = [x0, 0, x0 + cw, Hm]
+    meta = load_toml(os.path.join(ART, 'rooms.toml')).get(aid, {})
+    cfg = dict(cfg, _meta=meta, _scale=W / ROOM_W, bil_iter=1)
+    labels, opaque, q = quantise(rgb, np.ones((Hm, Wm)), W, H, box, cfg)
+    labels = despeckle(labels, opaque, q, cfg)
+    idx = render_labels(labels, opaque, q)
+    mono, _ = mono_twin(labels, opaque, q, dict(cfg, mono_thin=False))
+    return idx, mono
+
+
+def thumb_tree(aid, cfg, master):
+    """A tree thumbnail: the keyed master fitted into 96 x 96 (92 x 92
+    content, bottom-centred), its own colour plan, on navy; mono on white
+    with the tree plan and its black outline."""
+    np = _np()
+    W, H = THUMB_TREE
+    rgb = load_master(master, cfg)
+    alpha = key_alpha(rgb, cfg)
+    x0, y0, x1, y1 = bbox(alpha)
+    sc = min(92.0 / (y1 - y0), 92.0 / (x1 - x0))
+    sw, sh = W / sc, H / sc
+    cx = (x0 + x1) / 2.0
+    box = [cx - sw / 2, y1 + 2 / sc - sh, cx + sw / 2, y1 + 2 / sc]
+    P = int(max(0, -box[0], -box[1], box[2] - rgb.shape[1], box[3] - rgb.shape[0])) + 2
+    prgb = np.pad(rgb, ((P, P), (P, P), (0, 0)), mode='edge')
+    palpha = np.pad(alpha, P)
+    box = [box[0] + P, box[1] + P, box[2] + P, box[3] + P]
+    cfg = dict(cfg, bil_iter=1)
+    labels, opaque, q = quantise(prgb, palpha, W, H, box, cfg)
+    opaque = clean_alpha(opaque)
+    labels = despeckle(labels, opaque, q, cfg)
+    idx = render_labels(labels, opaque, q)
+    idx = np.where(idx == KEY, THUMB_BG, idx).astype(np.uint8)
+    mono, _ = mono_twin(labels, opaque, q, dict({'mono_plan': MONO_PLAN['tree']}, **cfg,
+                                                 mono_halo=False, mono_thin=False))
+    mono = np.where(mono == MONO_KEY, 1, mono).astype(np.uint8)
+    return idx, mono
+
+
+def cmd_thumbs(a):
+    np = _np()
+    allcfg = load_draft_cfg()
+    man = load_manifest()
+    os.makedirs(THUMB_DIR, exist_ok=True)
+    for aid in a.ids or (ROOM_IDS + TREE_IDS):
+        cfg = allcfg[aid]
+        mp = master_path(cfg)
+        idx, mono = (thumb_room if aid[0] == 'R' else thumb_tree)(aid, cfg, mp)
+        base = os.path.join(THUMB_DIR, aid)
+        h, w = idx.shape
+        write_indexed(base + '.png', w, h, EGA, [bytes(r) for r in idx])
+        write_indexed(base + '-m.png', w, h, MONO_PAL[:2], [bytes(r) for r in mono])
+        rec = man['assets'][aid]
+        rec['thumb'] = os.path.relpath(base + '.png', ART)
+        rec['thumb_sha256'] = sha256_file(base + '.png')
+        rec['thumb_mono'] = os.path.relpath(base + '-m.png', ART)
+        rec['thumb_mono_sha256'] = sha256_file(base + '-m.png')
+        print('%s: thumbs/%s.png %dx%d' % (aid, aid, w, h))
+    save_manifest(man)
+    return 0
+
+
+THUMB_PARTS = [('XTTHR1', [('R', i) for i in range(1, 9)], 0),
+               ('XTTHR2', [('R', i) for i in range(9, 17)], 0),
+               ('XTTHT1', [('T', i) for i in range(1, 9)], 0),
+               ('XTTHT2', [('T', i) for i in range(9, 17)], 0),
+               ('XTTHM', [('R', i) for i in range(1, 17)] + [('T', i) for i in range(1, 17)], 1)]
+
+
+def build_thumbs(man):
+    """-> {part name: bytes} (XMASTREE-SPEC 4.7): a word-offset directory,
+    then per picture db wb, db 0, dw h and its planes, plane-major."""
+    sys.path.insert(0, HERE)
+    import os88xmpack as P
+    out = {}
+    for name, ents, mono in THUMB_PARTS:
+        pics = []
+        for k, i in ents:
+            aid = '%s%02d' % (k, i)
+            rec = man['assets'][aid]
+            key = 'thumb_mono' if mono else 'thumb'
+            if key not in rec:
+                raise BuildError('%s: no thumbnail (run os88xmart.py thumbs %s)' % (aid, aid))
+            pth = os.path.join(ART, rec[key])
+            if sha256_file(pth) != rec[key + '_sha256']:
+                raise BuildError('%s: changed since the manifest recorded it'
+                                 % os.path.relpath(pth, ROOT))
+            want = THUMB_ROOM if k == 'R' else THUMB_TREE
+            w, h, rows = check_source(pth, 'room-m' if mono else 'room', *want)
+            pics.append(P.thumb_record(rows, w, 1 if mono else 4))
+        out[name] = P.thumb_part(pics)
+    return out
+
+
 # ---------------------------------------------------------------- 4.3 banks
 
 SURF_BITS = {'WALL': 0, 'SHELF': 1, 'FLOOR': 2, 'FLOORBACK': 3, 'TREE': 4,
@@ -2447,6 +2578,9 @@ def main(argv=None):
     d = sub.add_parser('draft')
     d.add_argument('ids', nargs='*')
     d.set_defaults(fn=cmd_draft)
+    th = sub.add_parser('thumbs')
+    th.add_argument('ids', nargs='*')
+    th.set_defaults(fn=cmd_thumbs)
     pr = sub.add_parser('proc')
     pr.add_argument('ids', nargs='*')
     pr.set_defaults(fn=cmd_proc)

@@ -13,10 +13,12 @@ Formats (XMASTREE-SPEC section 4, all little-endian):
   4.4 pack file       sector 0 header + directory, 512-aligned records
   4.5 room meta       656 bytes
   4.6 tree meta       <= 1,280 bytes
+  4.7 thumbnails      word-offset directory, then db wb, db 0, dw h + planes
   4.3 sprite bank     'XB' header, 16-byte defs, sprite table, icons table,
                       then sprite records (XTDECC.BIN colour, XTDECM.BIN mono)
 
     python3 tools/os88xmpack.py bank build/xmastree   # XTDECC/XTDECR/XTDECM together
+    python3 tools/os88xmpack.py thumbs build/xmastree/XTTH*.BIN   # 4.7 parts
 """
 
 import os
@@ -493,12 +495,82 @@ def read_bank_set(cpath, rpath, mpath):
     return hc, hr, hm
 
 
+# ---------------------------------------------------------------- 4.7 thumbs
+
+THUMB_SIZES = {('XTTHR1', 0): (128, 96, 4, 8), ('XTTHR2', 0): (128, 96, 4, 8),
+               ('XTTHT1', 0): (96, 96, 4, 8), ('XTTHT2', 0): (96, 96, 4, 8)}
+
+
+def thumb_record(rows, w, nplanes):
+    """db wb, db 0, dw h, then nplanes planes of wb x h (plane-major,
+    bit 7 = leftmost): an opaque picture."""
+    h = len(rows)
+    out = bytearray(struct.pack('<BBH', w // 8, 0, h))
+    out += planes_of(rows, w, nplanes)
+    return bytes(out)
+
+
+def thumb_part(pics):
+    n = len(pics)
+    off = 2 * n
+    d = bytearray()
+    body = bytearray()
+    for pic in pics:
+        d += struct.pack('<H', off + len(body))
+        body += pic
+    return bytes(d + body)
+
+
+def read_thumbs(path):
+    """Independent reader for 4.7: the part's name says what it holds
+    (XTTHR1/2: 8 rooms 128 x 96 colour; XTTHT1/2: 8 trees 96 x 96 colour;
+    XTTHM: 16 rooms then 16 trees, mono)."""
+    with open(path, 'rb') as f:
+        b = f.read()
+    name = os.path.basename(path).split('.')[0].upper()
+    if name == 'XTTHM':
+        want = [(128, 96, 1)] * 16 + [(96, 96, 1)] * 16
+    elif name in ('XTTHR1', 'XTTHR2'):
+        want = [(128, 96, 4)] * 8
+    elif name in ('XTTHT1', 'XTTHT2'):
+        want = [(96, 96, 4)] * 8
+    else:
+        raise PackError('%s: not a thumbnail part' % path)
+    if len(b) > BANK_MAX:
+        raise PackError('%s: %d bytes, over %d' % (path, len(b), BANK_MAX))
+    n = len(want)
+    end = 2 * n
+    for i, (w, h, npl) in enumerate(want):
+        o = struct.unpack_from('<H', b, 2 * i)[0]
+        if o != end:
+            raise PackError('%s: picture %d at %d, want %d (packed in order)' % (path, i, o, end))
+        wb, z, hh = struct.unpack_from('<BBH', b, o)
+        if wb * 8 != w or z or hh != h:
+            raise PackError('%s: picture %d is %dx%d' % (path, i, wb * 8, hh))
+        end = o + 4 + wb * h * npl
+        if end > len(b):
+            raise PackError('%s: picture %d runs out' % (path, i))
+    if end != len(b):
+        raise PackError('%s: %d trailing bytes' % (path, len(b) - end))
+    return n
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
-    if len(argv) < 2 or argv[0] not in ('check', 'dump', 'bank'):
+    if len(argv) < 2 or argv[0] not in ('check', 'dump', 'bank', 'thumbs'):
         print(__doc__)
         return 2
     rc = 0
+    if argv[0] == 'thumbs':
+        for p in argv[1:]:
+            try:
+                n = read_thumbs(p)
+            except (PackError, OSError) as e:
+                print('os88xmpack: %s' % e, file=sys.stderr)
+                rc = 1
+                continue
+            print('%s: ok (%d pictures, %d bytes)' % (p, n, os.path.getsize(p)))
+        return rc
     if argv[0] == 'bank':
         # bank DIR: XTDECC.BIN, XTDECR.BIN and XTDECM.BIN in DIR, together
         for dd in argv[1:]:
