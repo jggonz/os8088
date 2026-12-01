@@ -1991,27 +1991,50 @@ def check_tree_meta(aid, m, rows):
 
 # ---------------------------------------------------------------- packs
 
-def canopy_bits(rows, stand_y, foliage, cell=4, minfrac=0.5):
-    """Stdlib canopy grid (4.6): gw x gh cells, 1 = >= minfrac foliage,
-    only above stand_y."""
+def canopy_bits(rows, stand_y, foliage, cell=4, minfrac=None):
+    """Stdlib canopy grid (4.6): gw x gh cells above stand_y.  A cell is
+    set when ANY foliage pixel falls in it and trunk colours are not half
+    of it; then every clear cell the outside cannot reach through clear
+    cells (the shadow between tiers) is set too, unless it is trunk.  So a
+    dense tree is solid inside its outline; trunk, stand and pot stay
+    clear (lead, 2026-12-01)."""
     h, w = len(rows), len(rows[0])
     gw, gh = (w + cell - 1) // cell, (h + cell - 1) // cell
     fol = set(foliage)
-    g = []
+    g = [0] * (gw * gh)
+    trunk = [False] * (gw * gh)
     for cy in range(gh):
         for cx in range(gw):
             if cy * cell >= stand_y:
-                g.append(0)
+                trunk[cy * gw + cx] = True      # never filled
                 continue
             n = t = b = 0
-            for y in range(cy * cell, min(h, (cy + 1) * cell)):
+            for y in range(cy * cell, min(h, (cy + 1) * cell, stand_y)):
                 r = rows[y]
                 for x in range(cx * cell, min(w, (cx + 1) * cell)):
                     t += 1
                     n += r[x] in fol
                     b += r[x] in TRUNK
-            # foliage, and not a trunk with a green streak
-            g.append(1 if t and n >= t * minfrac and b * 4 < t else 0)
+            trunk[cy * gw + cx] = t > 0 and b * 2 >= t
+            g[cy * gw + cx] = 1 if n and not trunk[cy * gw + cx] else 0
+    # flood the outside through clear cells from the grid edge
+    out = [False] * (gw * gh)
+    st = [i for i in range(gw * gh) if not g[i] and
+          (i < gw or i >= gw * (gh - 1) or i % gw in (0, gw - 1))]
+    for i in st:
+        out[i] = True
+    while st:
+        i = st.pop()
+        cx, cy = i % gw, i // gw
+        for nx, ny in ((cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)):
+            if 0 <= nx < gw and 0 <= ny < gh:
+                j = ny * gw + nx
+                if not g[j] and not out[j]:
+                    out[j] = True
+                    st.append(j)
+    for i in range(gw * gh):
+        if not g[i] and not out[i] and not trunk[i]:
+            g[i] = 1
     return gw, gh, g
 
 
@@ -2392,11 +2415,39 @@ def audit_room(aid, m, rows):
         if t.get('clear_h', 0) < 280:
             probs.append('tree anchor %d,%d clears only %d rows' % (t['cx'], t['floor_y'],
                                                                    t.get('clear_h', 0)))
+    # no anchor's tree may cover the heat opening; checked with the widest
+    # tree (T01) and the slimmest tall one (T05), and the widest tree must
+    # fit the room at every anchor (lead, 2026-12-01)
+    hr = heat.get('opening') if heat.get('kind', 'none') != 'none' else None
+    for k, t in enumerate(m.get('tree', [])):
+        for tid in ('T01', 'T05'):
+            tw, th, px = _tree_sil(tid)
+            if tid == 'T01' and not tw // 2 <= t['cx'] <= ROOM_W - tw // 2:
+                probs.append('anchor %d (cx %d): %s does not fit the room' % (k, t['cx'], tid))
+            if hr:
+                x0, y0 = tree_left(t['cx'], tw), t['floor_y'] - th + 1
+                n = sum(1 for x, y in px if hr[0] <= x0 + x < hr[0] + hr[2]
+                        and hr[1] <= y0 + y < hr[1] + hr[3])
+                if n:
+                    probs.append('anchor %d (cx %d): %s covers %d px of the %s opening'
+                                 % (k, t['cx'], tid, n, heat['kind']))
     facts = {'anchors': len(m.get('tree', [])), 'wall_cells': nwall, 'floor_cells': nfloor,
              'shelves': ' '.join('%s@%d' % (q['kind'], q['y']) for q in m.get('shelf', [])) or '-',
              'glass_px': glass_px, 'glass_bytes': gwb * gh, 'heat': heat.get('kind', 'none'),
              'meta': len(meta)}
     return facts, probs
+
+
+_SIL = {}
+
+
+def _tree_sil(tid):
+    """(w, h, opaque pixels) of a committed tree source."""
+    if tid not in _SIL:
+        man = load_manifest()
+        w, h, _, rows = read_indexed(os.path.join(ART, man['assets'][tid]['source']))
+        _SIL[tid] = (w, h, [(x, y) for y, r in enumerate(rows) for x, v in enumerate(r) if v != KEY])
+    return _SIL[tid]
 
 
 def audit_tree(aid, m, rows):
