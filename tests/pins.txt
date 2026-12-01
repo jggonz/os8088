@@ -437,6 +437,17 @@ D apps/midirack/mrout.inc mrb_seg        # the external ring, page-safe: claimed
 D apps/midirack/mrout.inc mrk_seg        # the speaker/Covox ring, filled by the
                                          # ISR for one session and freed at its end
                                          # (SPEC.md 105.8.3)
+X apps/cc/gkmus.inc gkm_pin              # GKM_V2's MIDI claim (SPEC.md 133.8.6),
+                                         # 512 bytes: SOUND.DRV keys MPU-401
+                                         # ownership on the CALLER'S SEGMENT
+                                         # (mpu_own, 34.13) and a C package's
+                                         # region moves, so every MIDOPEN, MIDW and
+                                         # MIDCLOSE goes through DRV_CALL_AT with
+                                         # ES = this claim, which is also the
+                                         # batch MIDW reads. It must not move while
+                                         # the route is open; claimed at acquire,
+                                         # freed at every release (stop, pause,
+                                         # re-route, song end, refusal, close)
 C apps/wallimp/wallimp.asm @wi_claimd   # WALLIMP's import claims (SPEC.md
                                          # 136.12.6): the head (steps 2-4), the
                                          # file's, the scratch and the work claim
