@@ -19,7 +19,7 @@ unsigned xc_msg_t;
 
 /* ---- the queue: SCREEN rects, x in whole bytes (4 px), inclusive ---------- */
 #define XC_Q_MAX   32
-#define XC_SLICE   1600         /* frame bytes a strip: 20 whole rows */
+#define XC_SLICE   640                  /* frame bytes a slice: 8 full rows, under ~60 ms on the XT */
 static int xc_q[XC_Q_MAX][4];           /* bx1, y1, bx2, y2 */
 static int xc_qn;
 
@@ -181,15 +181,33 @@ static void xc_lspr(unsigned spr, int lx, int ly, int centre)
 
 /* A palette cell: def's icon (the bank's icons table) or its variant's own
  * sprite, centred in the screen box (x, y, w, h) and cut to it. */
-void xc_draw_icon(int def, int var, int x, int y, int w, int h)
+/* A palette cell's icon. The lookup (the def, the bank's icons table, the
+ * sprite table) was most of a cell's cost on the XT, so a def's first look
+ * is kept: its record's offset in the bank and its size. Offsets survive a
+ * compaction (the bank's SEGMENT is asked each time); xc_icon_flush drops
+ * the cache when the bank is (re)opened. A picked colour (var > 0) is
+ * looked up each time. */
+#define XC_ICON_N 64
+static unsigned xc_ic_off[XC_ICON_N];
+static unsigned char xc_ic_w[XC_ICON_N], xc_ic_h[XC_ICON_N];
+void xc_icon_flush(void) { os88_memset(xc_ic_off, 0, sizeof(xc_ic_off)); }
+
+/* def's icon (colour var): its record's offset in xt_spr_seg and its size
+ * in xc_sw/xc_shh, kept for var 0; 0 = none */
+static unsigned xc_icon_look(int def, int var)
 {
     XTDef *d;
     unsigned spr, off, seg;
     static unsigned char ic[2];
-    d = xt_def((XTWord)def);
-    if (!d) return;
-    spr = d->spr0 + var * d->nframes;
     seg = xt_bank_seg();
+    if (var == 0 && def > 0 && def < XC_ICON_N && xc_ic_off[def] && seg) {
+        xt_spr_seg = seg;
+        xc_sw = xc_ic_w[def]; xc_shh = xc_ic_h[def];
+        return xc_ic_off[def];
+    }
+    d = xt_def((XTWord)def);
+    if (!d) return 0;
+    spr = d->spr0 + var * d->nframes;
     if (seg && var == 0) {              /* the icons table (4.3), by def index */
         os88_seg_get(ic, seg, 10, 2);
         off = ic[0] | (ic[1] << 8);
@@ -199,6 +217,19 @@ void xc_draw_icon(int def, int var, int x, int y, int w, int h)
         }
     }
     off = xc_spr_at(spr);
+    if (off && var == 0 && def > 0 && def < XC_ICON_N && xt_spr_seg == seg && xc_sw < 256 && xc_shh < 256) {
+        xc_ic_off[def] = off; xc_ic_w[def] = (unsigned char)xc_sw; xc_ic_h[def] = (unsigned char)xc_shh;
+    }
+    return off;
+}
+
+/* the palette's defs looked up once, before the bracket (ovl_xc_palette_build) */
+void xc_icon_warm(int def) { xc_icon_look(def, 0); }
+
+void xc_draw_icon(int def, int var, int x, int y, int w, int h)
+{
+    unsigned off;
+    off = xc_icon_look(def, var);
     if (!off) return;
     xc_clip(x, y, x + w - 1, y + h - 1);
     xc_spr(xt_spr_seg, off, x + ((w - xc_sw) >> 1), y + ((h - xc_shh) >> 1));
@@ -524,11 +555,19 @@ static void xc_compose(int bx1, int y1, int bx2, int y2)
 {
     int pos, n, nb;
     xc_clip(bx1 * 4, y1, bx2 * 4 + 3, y2);
-    if (!xc_room_drawn()) { xc_ui_compose(y1, y2); return; }
-    if (xc_strip && y1 >= XC_STRIP_Y && xc_screen == XC_S_EDIT) {
-        xc_ui_strip(y1, y2);            /* opaque: the room under it is not composed */
+    if (!xc_room_drawn()) {
+        xt_pf_mark(XT_PF_PHASE);
+        xc_ui_compose(y1, y2);
+        xt_pf_add(XT_PF_UI, XT_PF_PHASE);
         return;
     }
+    if (xc_strip && y1 >= XC_STRIP_Y && xc_screen == XC_S_EDIT) {
+        xt_pf_mark(XT_PF_PHASE);
+        xc_ui_strip(y1, y2);            /* opaque: the room under it is not composed */
+        xt_pf_add(XT_PF_UI, XT_PF_PHASE);
+        return;
+    }
+    xt_pf_mark(XT_PF_PHASE);
     if (xt_base) xc_copy(xt_base, bx1, y1, bx2, y2);
     else xc_fill(bx1 * 4, y1, bx2 * 4 + 3, y2, XC_BLACK);
     if (xt_base && xt_tree_seg) {
@@ -536,12 +575,17 @@ static void xc_compose(int bx1, int y1, int bx2, int y2)
         n = (int)xt_nitems;
         nb = (int)xt_scene_nbelow();
         for (pos = 0; pos < nb; pos++) xc_item((int)xt_scene_order((XTWord)pos));
+        xt_pf_mark(12);                 /* slot 12: the tree sprite alone */
         xc_spr(xt_tree_seg, 0, XC_SX(xt_tree_x()), XC_SY(xt_tree_y()));
+        xt_pf_add(12, 12);
         for (pos = nb; pos < n; pos++) xc_item((int)xt_scene_order((XTWord)pos));
         if (xc_screen != XC_S_CELEB) xc_overlay();
     }
+    xt_pf_add(XT_PF_COMPOSE, XT_PF_PHASE);
     xc_clip(bx1 * 4, y1, bx2 * 4 + 3, y2);
+    xt_pf_mark(XT_PF_PHASE);
     xc_ui_strip(y1, y2);
+    xt_pf_add(XT_PF_UI, XT_PF_PHASE);
 }
 
 static int xc_band_end(int y)
@@ -569,10 +613,30 @@ void xc_drain(void)
     if (xc_strip && xc_screen == XC_S_EDIT && xc_room_drawn()) {
         if (y1 < XC_STRIP_Y) { if (y2 >= XC_STRIP_Y) y2 = XC_STRIP_Y - 1; }
         else y2 = xc_q[0][3] < xc_band_end(y1) ? xc_q[0][3] : xc_band_end(y1);
+        /* a row of cells is eight icons, ~70 ms on the XT: wider than half
+         * the screen it goes as two slices of four cells (40 bytes, a cell
+         * boundary), the rows under the band queued on their own. Only the
+         * icon tabs: a text tab's lines cross that boundary, and a line cut
+         * sideways takes xc_text's slow body twice */
+        if (xc_tab <= XC_T_LIGHTS && y1 >= XC_CELL_Y && y1 < XC_STAT_Y && w > 40
+            && xc_qn + 2 <= XC_Q_MAX) {
+            if (xc_q[0][3] > y2) {
+                xc_q[xc_qn][0] = bx1; xc_q[xc_qn][1] = y2 + 1;
+                xc_q[xc_qn][2] = bx2; xc_q[xc_qn][3] = xc_q[0][3];
+                xc_qn++;
+            }
+            xc_q[xc_qn][0] = bx1 + 40; xc_q[xc_qn][1] = y1;
+            xc_q[xc_qn][2] = bx2; xc_q[xc_qn][3] = y2;
+            xc_qn++;
+            bx2 = bx1 + 39;
+            xc_q[0][2] = bx2; xc_q[0][3] = y2;
+        }
     }
     xt_pf_mark(XT_PF_SLICE);
     xc_compose(bx1, y1, bx2, y2);
+    xt_pf_mark(XT_PF_PHASE);
     xc_commit(bx1, y1, bx2, y2);
+    xt_pf_add(XT_PF_OUT, XT_PF_PHASE);
     xt_pf_span(XT_PF_SLICE, XT_PF_SLICE);
     if (xc_pf_first) { xc_pf_first = 0; xt_pf_span(XT_PF_FIRST, XT_PF_INPUT); }
     xc_q[0][1] = y2 + 1;

@@ -59,9 +59,13 @@ static int xc_retry;                    /* what Retry repeats: XC_R_* */
 static int xc_ask, xc_ask_sel, xc_ask_nb, xc_ask_ret, xc_ask_arg;
 static const char *xc_ask_l1, *xc_ask_l2, *xc_ask_b[3];
 
+/* a text row the current slice reaches: the composers test it BEFORE they
+ * build a line, so a slice pays only for the lines it shows */
+static int xc_rowvis(int row) { return row * 8 <= xc_cy2 && row * 8 + 7 >= xc_cy1; }
+
 static void xc_tx(int col, int row, const char *s, int ink, int paper)
 {
-    xc_text(col * 8, row * 8, s, ink, paper);
+    if (xc_rowvis(row)) xc_text(col * 8, row * 8, s, ink, paper);
 }
 
 static void xc_rows(int r1, int r2) { xc_inval(0, r1 * 8, XC_W - 1, r2 * 8 + 7); }
@@ -158,12 +162,14 @@ void ovl_xc_palette_build(void)
 {
     int id, t;
     XTDef *d;
+    xc_icon_flush();                    /* the bank was (re)opened */
     xc_ntab[0] = xc_ntab[1] = xc_ntab[2] = 0;
     for (id = 1; id < 64; id++) {
         d = xt_def((XTWord)id);
         if (!d || d->tab > 2 || xc_ntab[d->tab] >= 24) continue;
         t = d->tab;
         xc_tabdef[t][xc_ntab[t]++] = (unsigned char)id;
+        xc_icon_warm(id);
     }
 }
 
@@ -319,8 +325,13 @@ static void xc_status_row(void)
 {
     int at;
     const char *t;
-    if (xc_msg) { xc_tx(0, 24, "                                        ", XC_YELLOW, XC_BLACK);
-                  xc_tx(0, 24, xc_msg, XC_YELLOW, XC_BLACK); return; }
+    if (xc_msg) {                       /* padded to 40 in one pass: no cell twice */
+        for (at = 0; at < 40 && xc_msg[at]; at++) xc_buf[at] = xc_msg[at];
+        while (at < 40) xc_buf[at++] = ' ';
+        xc_buf[40] = 0;
+        xc_tx(0, 24, xc_buf, XC_YELLOW, XC_BLACK);
+        return;
+    }
     at = 0;
     if (xc_pick_def) {
         at = xc_cat(0, xt_dec_name[xc_pick_def]);
@@ -358,6 +369,7 @@ static void ovl_xc_strip(int y1, int y2)
             for (i = (xc_sfocus / XC_CELLS) * XC_CELLS; i < n && i < (xc_sfocus / XC_CELLS + 1) * XC_CELLS; i++) {
                 x = (i % 8) * XC_CELL_W; y = XC_CELL_Y + ((i % XC_CELLS) / 8) * XC_CELL_H;
                 if (y > y2 || y + XC_CELL_H - 1 < y1) continue;
+                if (x > c2 || x + XC_CELL_W - 1 < c1) continue;     /* not this slice's cells */
                 d = xc_tabdef[xc_tab][i];
                 xc_draw_icon(d, d == xc_pick_def ? xc_pick_var : 0, x + 2, y + 2, XC_CELL_W - 4, XC_CELL_H - 4);
                 xc_clip(c1, y1, c2, y2);
@@ -377,6 +389,7 @@ static void ovl_xc_strip(int y1, int y2)
             if (n > XC_CELLS) xc_tx(37, 23, xc_sfocus < XC_CELLS ? "1/2" : "2/2", XC_RED, XC_BLACK);
         } else {
             for (i = 0; i < n; i++) {
+                if (!xc_rowvis(xc_it_rc[xc_tab - XC_T_SCENE][i][0])) continue;
                 s = xc_item_label(i);
                 ink = s[0] == '(' ? XC_RED : XC_YELLOW;
                 paper = XC_BLACK;
@@ -491,6 +504,7 @@ static void ovl_xc_slots(void)
     int i, ink, paper, at;
     xc_tx(1, 1, xc_sl_save ? "SAVE YOUR SCENE" : "OPEN A SAVED SCENE", XC_YELLOW, XC_BLACK);
     for (i = 0; i < XT_SLOTS; i++) {
+        if (!xc_rowvis(4 + 3 * i) && !xc_rowvis(5 + 3 * i)) continue;
         ink = XC_YELLOW; paper = XC_BLACK;
         if (i == xc_sl_sel) { ink = XC_BLACK; paper = XC_YELLOW; }
         at = xc_num(0, i + 1U); at = xc_cat(at, "  ");
@@ -529,6 +543,7 @@ static void ovl_xc_settings(void)
                                                 "Shuffle", "Quality", "MIDI map"};
     xc_tx(1, 1, "SETTINGS", XC_YELLOW, XC_BLACK);
     for (i = 0; i < XC_ST_N; i++) {
+        if (!xc_rowvis(4 + 2 * i)) continue;
         xc_tx(1, 4 + 2 * i, label[i], i == xc_st_sel ? XC_YELLOW : XC_GREEN, XC_BLACK);
         n = i == 0 ? XA_NROUTES : i == 5 ? 4 : 2;
         cur = i == 0 ? xa_route() : i == 1 ? xa_music() : i == 2 ? xa_sfx_on() : i == 3 ? xa_repeat()

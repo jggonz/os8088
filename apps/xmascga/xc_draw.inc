@@ -559,7 +559,155 @@ _xc_spr:
 ; row and by byte.
 ;   [bp-2] ink pattern  [bp-4] paper pattern  [bp-6] byte column
 ;   [bp-8] clip column 1  [bp-10] clip column 2
+; THE FAST PATH (the profile's finding: text was most of every panel and
+; strip slice at 0.67 ms a cell): when the whole string lies inside the clip's
+; byte columns - every panel and strip line does - the clip's rows are found
+; once, each cell's glyph pointer once, and a glyph row is two lookups in a
+; 16-byte ink/paper table and one word store. ~0.2 ms a cell on the 8088.
+; Anything clipped sideways takes the general body (xc_text_slow) below.
+;   [bp-2] rows  [bp-4] first glyph row  [bp-6] first destination
+;   [bp-8] the string pointer
 _xc_text:
+    push bp
+    mov bp,sp
+    sub sp,8
+    push es
+    push si
+    push di
+    ; the cell table: tab[n] = (expand[n] & (ink ^ paper)) ^ paper
+    mov al,[bp+10]
+    and al,3
+    mov ah,55h
+    mul ah
+    mov cl,al
+    mov al,[bp+12]
+    and al,3
+    mov ah,55h
+    mul ah
+    mov ch,al
+    xor cl,ch
+    xor bx,bx
+.tb:
+    mov al,[xc_expand+bx]
+    and al,cl
+    xor al,ch
+    mov [xc_ttab+bx],al
+    inc bx
+    cmp bx,16
+    jb .tb
+    ; the string's byte columns, against the clip's
+    mov dx,[bp+4]
+    sar dx,1
+    sar dx,1                            ; DX = the first byte column
+    mov si,[bp+8]
+    xor cx,cx
+.len:
+    cmp byte [si],0
+    je .lend
+    inc si
+    inc cx
+    jmp short .len
+.lend:
+    test cx,cx
+    jnz .some
+    jmp .done
+.some:
+    mov ax,[_xc_cx1]
+    shr ax,1
+    shr ax,1
+    cmp dx,ax
+    jl .slow
+    mov bx,cx
+    shl bx,1
+    add bx,dx
+    dec bx                              ; the last byte column
+    mov ax,[_xc_cx2]
+    shr ax,1
+    shr ax,1
+    cmp bx,ax
+    jg .slow
+    ; the rows: r0 = max(y, cy1), r1 = min(y + 7, cy2)
+    mov ax,[bp+6]
+    cmp ax,[_xc_cy1]
+    jge .r0
+    mov ax,[_xc_cy1]
+.r0:
+    mov bx,[bp+6]
+    add bx,7
+    cmp bx,[_xc_cy2]
+    jle .r1
+    mov bx,[_xc_cy2]
+.r1:
+    sub bx,ax
+    jl .done
+    inc bx
+    mov [bp-2],bx
+    mov bx,ax
+    sub bx,[bp+6]
+    mov [bp-4],bx
+    push dx
+    call xc_row80                       ; DI = r0 * 80 (clobbers DX)
+    pop dx
+    add di,dx
+    mov si,[bp+8]
+    mov [bp-8],si
+    mov es,[_xc_fseg]
+    mov cl,4
+    xor bx,bx
+    cld
+.ch:
+    mov si,[bp-8]
+    lodsb
+    mov [bp-8],si
+    test al,al
+    jz .done
+    sub al,32
+    jb .sp
+    cmp al,94
+    jbe .gl
+.sp: xor al,al
+.gl: xor ah,ah
+    shl ax,1
+    shl ax,1
+    shl ax,1
+    add ax,[bp-4]
+    add ax,_xc_font
+    mov si,ax
+    push di
+    mov dx,[bp-2]
+.rr:
+    lodsb                               ; the glyph row
+    mov bl,al
+    and bl,15
+    mov ah,[xc_ttab+bx]                 ; right half (low nibble)
+    mov bl,al
+    shr bl,cl
+    mov al,[xc_ttab+bx]                 ; left half
+    stosw
+    add di,XC_STRIDE - 2
+    dec dx
+    jnz .rr
+    pop di
+    inc di
+    inc di
+    jmp short .ch
+.done:
+    pop di
+    pop si
+    pop es
+    add sp,8                            ; the locals (pushes above are popped)
+    pop bp
+    ret
+.slow:
+    pop di
+    pop si
+    pop es
+    add sp,8
+    pop bp
+    jmp xc_text_slow                    ; the same arguments, sideways clipping
+
+; the general body: any clip, cell by cell and row by row
+xc_text_slow:
     push bp
     mov bp,sp
     sub sp,10
@@ -816,4 +964,5 @@ _xc_cy1:  resw 1
 _xc_cx2:  resw 1
 _xc_cy2:  resw 1
 _xc_font: resb 768
+xc_ttab:  resb 16                       ; xc_text's ink/paper cell table
 section .text
