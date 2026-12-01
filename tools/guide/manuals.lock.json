@@ -1572,6 +1572,22 @@
   "strings": null,
   "why": "first stamp: every page written and reviewed for the project guide, 2026-10-17"
  },
+ "XMASCGA_O88": {
+  "sources": [
+   "apps/xmastree"
+  ],
+  "stamped": "4db54c243",
+  "strings": "aa8844249d095891",
+  "why": "first page: written from XMASTREE-SPEC 14, before the XMASCGA package lands; re-read when it does"
+ },
+ "XMASTREE_O88": {
+  "sources": [
+   "apps/xmastree"
+  ],
+  "stamped": "4db54c243",
+  "strings": "aa8844249d095891",
+  "why": "first page: written from the UI's menus, keys and strings (tx-ui.txt, tx-help.txt), XMASTREE-SPEC 8-11 and the disk plan in tools/os88xmdisk.py"
+ },
  "XMEM_DRV": {
   "sources": [
    "drivers/xmem"

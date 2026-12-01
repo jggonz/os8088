@@ -86,6 +86,12 @@ def main():
                   "the dialog would name a disk the player cannot find; paste "
                   "apps/xmastree/xt_disks.txt's lines over them", got=have, want=want)
 
+    guide = open(os.path.join(ROOT, "docs", "XMASTREE-GUIDE.md")).read()
+    check(D.md_table() in guide,
+          "docs/XMASTREE-GUIDE.md carries the disk table `tools/os88xmdisk.py table "
+          "--markdown` prints",
+          "the guide would tell a player to look for a disk that is not in the set")
+
     pending = sorted({n for d in D.DISKS for n in d["files"]
                       if not os.path.exists(D.src_path(n, BUILD))})
     if pending:
@@ -133,6 +139,19 @@ def main():
                     check(s[n] == b, "%s appears twice in the %s set with the same bytes"
                           % (n, D.GEOM_NAME[d["kb"]]))
                 s.setdefault(n, b)
+
+        # the guide: every file on these disks has a line in entries.toml, and a
+        # program a page (guidelock-full's own rule, applied to disks the
+        # release list does not know yet)
+        import tomllib
+        ent = tomllib.load(open(os.path.join(ROOT, "tools", "guide", "entries.toml"), "rb"))
+        man = os.path.join(ROOT, "tools", "guide", "manuals")
+        for n in sorted({n for _, (d, bl) in disks.items() for n in bl} | {"XMDISK.TXT", "XMASTREE/"}):
+            check(n in ent, "tools/guide/entries.toml describes %s" % n,
+                  "guidelock-full fails a file on a built disk with no line")
+            if n in ent and ent[n].get("kind") == "program":
+                check(os.path.exists(os.path.join(man, n.replace(".", "_") + ".md")),
+                      "tools/guide/manuals/%s has a page" % n.replace(".", "_"))
 
         # pack contents, read off the IMAGES
         def pack_entries(name, blob):

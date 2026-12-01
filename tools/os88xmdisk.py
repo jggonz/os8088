@@ -179,11 +179,11 @@ def fmt_table(rows, md=False):
     for r in rows:
         d = r["d"]
         if md:
-            out.append("| %s | %s | %s | %d of %d |" % (
+            out.append("| %s | %s | %s |" % (
                 GEOM_NAME[d["kb"]],
                 ("%d of %d: %s" % (d["set"], d["of"], d["title"])) if d["of"] > 1
-                else "the whole game",
-                ", ".join(n for n, *_ in r["files"]), r["used"], r["total"]))
+                else "the whole game on one disk",
+                ", ".join(n for n, *_ in r["files"])))
             continue
         out.append("%s  %s  (%s)" % (d["img"], GEOM_NAME[d["kb"]], d["title"]))
         for n, sz, c, e in r["files"]:
@@ -209,11 +209,22 @@ def cmd_check(a):
     return 1 if bad else 0
 
 
+def md_table():
+    """The user guide's disk table: structure only (no sizes, which move)."""
+    o = ["| Floppy | Disk | Files |", "|---|---|---|"]
+    for d in DISKS:
+        o.append("| %s | %s | %s |" % (
+            GEOM_NAME[d["kb"]],
+            ("%d of %d: %s" % (d["set"], d["of"], d["title"])) if d["of"] > 1
+            else "the whole game on one disk", ", ".join(d["files"])))
+    return "\n".join(o)
+
+
 def cmd_table(a):
-    rows = plan(build_dir(a.build))
     if a.markdown:
-        print("| floppy | disk | files | clusters used |\n|---|---|---|---|")
-    print(fmt_table(rows, a.markdown))
+        print(md_table())
+        return 0
+    print(fmt_table(plan(build_dir(a.build))))
     return 0
 
 
