@@ -140,8 +140,13 @@ int  xt_to_display_y(int ly);
  * bounded slices. A display rect is absolute and inclusive; a logical one
  * (xt_dirty, the scene's hook) is room space.                              */
 #define XT_Q_MAX       48       /* queued display rects (40 snow cells fit) */
-#define XT_SLICE_PIT   35800u   /* a slice's time: 30 ms of pit_now (838 ns) */
-#define XT_FIRST_BYTES 1024     /* a strip's band bytes before its cost is known */
+#define XT_SLICE_PIT   47700u   /* a slice's time: 40 ms of pit_now (838 ns) */
+#define XT_WAKE_SLICES 6        /* slices one wake may run while nothing is queued */
+#define XT_MIN_ROWS    8        /* a strip's floor: its fixed cost (the tree's
+                                 * clip, the chrome's panel, bx_out's call) is
+                                 * worth ~2-6 rows on the XT (xmperf) */
+#define XT_FIRST_UNIT  120u     /* pit units per byte column per row, a first
+                                 * guess (a room row is ~5.5 ms on the XT) */
 void xt_invalidate(int x1, int y1, int x2, int y2);
 void xt_invalidate_all(void);
 void xt_invalidate_region(int which);   /* XT_LR_* */

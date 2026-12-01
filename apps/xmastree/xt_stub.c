@@ -248,7 +248,8 @@ void xt_ui_strip(int x, int y, int w, int h)
             "Decorate", XT_F_TEXT13, GK_SHADOW);
         ink = gk_role(GK_R_TEXT);
         for (i = 0; xt_keys[i] && ty + 12 * i + 12 < xt_lr[XT_LR_TOOL][1] + xt_lr[XT_LR_TOOL][3]; i++)
-            bx_text(tx + 6, ty + 6 + 12 * i, xt_keys[i], ink, XT_F_TEXT10);
+            if (ty + 6 + 12 * i <= y + h - 1 && ty + 6 + 12 * i + 11 >= y)   /* meets the strip */
+                bx_text(tx + 6, ty + 6 + 12 * i, xt_keys[i], ink, XT_F_TEXT10);
     }
     if (xt_meets(XT_LR_ACT, x, y, w, h)) {
         bx_fill(xt_lr[XT_LR_ACT][0], xt_lr[XT_LR_ACT][1], xt_lr[XT_LR_ACT][0] + xt_lr[XT_LR_ACT][2] - 1,
