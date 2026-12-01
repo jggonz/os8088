@@ -44,6 +44,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tools"))
 sys.path.insert(0, os.path.dirname(__file__))
 import os88build                                       # noqa: E402
 import os88fixture                                     # noqa: E402
+import os88readme                                      # noqa: E402
 import os88marty                                       # noqa: E402
 import os88geom  # noqa: E402
 import os88mouse                                       # noqa: E402
@@ -137,7 +138,7 @@ def main():
     fails = []
     # README.TXT left the 360KB system disk (D17, SPEC.md 136.10.3): the
     # shipped disk plus that one file, on a scratch copy
-    sysimg = os88fixture.with_readme(os88build.at("build/os8088-360.img"),
+    sysimg = os88readme.with_readme(os88build.at("build/os8088-360.img"),
                                      "lzfile")
     with os88marty.launch(sysimg,
                           apps="build/lzfile360.img",

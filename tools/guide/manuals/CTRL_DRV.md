@@ -139,6 +139,14 @@ stays as it was. The choice is kept when you close the panel, like the other
 settings, and is used at every start. A wallpaper file of your own goes in the
 **SYSTEM\WALLPAPR** folder: see [[WALL.DRV]].
 
+**Browse...**, under the sample, opens the standard Open dialog on any drive
+and folder. Choose a wallpaper file (`.WAL`) and the desktop shows it at
+once; it is copied to the system disk, so it is there at the next start.
+Choose a PNG or JPG picture and [[WALLIMP.O88]] makes a tile of it and sets
+it. A file that is neither is refused with **Not a PNG, JPG or WAL**, and if
+the picture program is on no disk in a drive the menu bar says **Needs
+WALLIMP.O88**.
+
 ## Dock
 
 ![The Dock page.](shot:ctrl-drv-dock){left}

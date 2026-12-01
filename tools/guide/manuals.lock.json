@@ -323,9 +323,9 @@
   "sources": [
    "kernel/ctrl.inc"
   ],
-  "stamped": "db464634b",
-  "strings": "b846855d2ee6d39a",
-  "why": "D12 greyed absent wallpapers on the compact page. Earlier: added the Wallpaper page (None and six pictures, sample, remembered, unavailable toast); no Browse. Merged with main's 492027cb4 stamp: carried back the web guide's corrections: the system volume's drive letter in Needs Sys Disk / Not Saved (ctrl.inc appends it), and WIN16 runs Windows 3.1 programs too"
+  "stamped": "2f140ecb7",
+  "strings": "19b03f9b92cf7ac5",
+  "why": "Wallpaper section gained Browse... (.WAL copied to the system disk, PNG/JPG through WALLIMP.O88, the two refusal toasts); the rest of ctrl.inc's change is internal (the gate's HERE/MEM/BROWSE verbs, cp_unpromise, the page's repaint after an import)"
  },
  "CWORD": {
   "sources": [],
@@ -1407,9 +1407,9 @@
    "kernel/vidext.inc",
    "kernel/ctrl.inc"
   ],
-  "stamped": "52a344c85",
-  "strings": "494e00f30d96a231",
-  "why": "VESA.DRV internals only (a memory-info verb, a deeper-mode tie-break, the geometry limit now named by an equate still 1024x768) and the Control Panel's Wallpaper page; the page's words on modes and the Display page remain true"
+  "stamped": "2f140ecb7",
+  "strings": "298c01a365ff3344",
+  "why": "unchanged: drivers/vesa/vesa.asm and kernel/vidext.inc did not change since the stamp; the only change is kernel/ctrl.inc's Wallpaper page (Browse... and the gate verbs), which the VESA page does not describe"
  },
  "VIDEO_O88": {
   "sources": [

@@ -53,7 +53,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tools"))
 sys.path.insert(0, os.path.dirname(__file__))
 import os88build                                       # noqa: E402
-import os88fixture                                     # noqa: E402
+import os88readme                                     # noqa: E402
 import os88marty                                       # noqa: E402
 import os88ui                                          # noqa: E402
 from trackmove import pkg_syms                         # noqa: E402
@@ -260,7 +260,7 @@ def main():
     # copy is a scratch image, which the shim boots as it is
     # README.TXT left the 360KB system disk (D17, SPEC.md 136.10.3): the
     # shipped disk plus that one file (strike() then works on the copy)
-    src = os88fixture.with_readme(
+    src = os88readme.with_readme(
         os88build.at("build/mega.img" if os.environ.get("OS88_MEGA")
                      else "build/os8088-360.img"), "rdcz")
     want = os.path.getsize(os.path.join(os.path.dirname(__file__), "..",

@@ -54,7 +54,7 @@ import os88marty as M                                      # noqa: E402
 from os88mouse import Mouse                                # noqa: E402
 import instwiz as IW                                       # noqa: E402
 import os88build                                       # noqa: E402
-import os88fixture                                     # noqa: E402
+import os88readme                                     # noqa: E402
 
 MACHINE = "os8088_xt_hdd"
 VHD_REL = "media/hdds/default_xtide.vhd"
@@ -391,7 +391,7 @@ def main():
         else None
     # README.TXT left the 360KB system disk (D17, SPEC.md 136.10.3); the
     # install row copies it, so the shipped disk plus that one file
-    sysimg = os88fixture.with_readme(os88build.at("build/os8088-360.img"),
+    sysimg = os88readme.with_readme(os88build.at("build/os8088-360.img"),
                                      "instdeep")
     with M.launch(sysimg, apps="build/apps360.img",
                   machine=MACHINE, boot=False, run_dir=run_dir) as m:

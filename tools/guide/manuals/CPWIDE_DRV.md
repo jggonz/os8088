@@ -138,6 +138,14 @@ ground of the theme. If the file cannot be used, the menu bar says **Not a
 wallpaper** or **Wallpaper unavailable** and the desktop stays as it was. The
 choice is kept when you close the panel. See [[WALL.DRV]].
 
+**Browse...**, beside Apply, opens the standard Open dialog on any drive and
+folder, and what you choose there is used at once, with no Apply. A
+wallpaper file (`.WAL`) is copied to the system disk, so it is there at the
+next start. A PNG or JPG picture is made into a tile by [[WALLIMP.O88]]. A
+wallpaper from outside the gallery gets no card: File information names it
+with **not in the gallery**. A file that is neither is refused with **Not a
+PNG, JPG or WAL**.
+
 ## The other pages
 
 Scheduler, Date/Time, Keyboard, Floppy, Sound, Dock and the drivers' own pages
