@@ -4,6 +4,6 @@ ref: tree-T05.png | the owner's concept of this tree in its selector card: match
 ---
 ONE single bare Christmas tree sprite for a retro pixel-art decorating game, centred, standing upright, seen straight-on from the side at eye level, its full height (including the stand or pot) filling about 90 percent of the image height with the base near the bottom edge.
 
-Tree: "Slim Fir". A TALL, very SLENDER, narrow fir for a small apartment: a dense classic green fir but only about 0.45 times as wide as it is tall, a narrow pencil-like cone with a pointed top, short brown trunk and a small dark green metal stand.
+Tree: "Slim Fir". A TALL, SLENDER, narrow fir for a small apartment: a dense classic green fir shaped as a narrow cone whose widest point (the lowest branches) is HALF as wide as the tree is tall - e.g. 840 pixels tall and 420 pixels wide at the bottom branches, tapering evenly with a pointed top, short brown trunk and a small dark green metal stand.
 
 The tree is BARE: NO lights, NO ornaments, NO star or topper, NO garland, NO tinsel, NO gifts, NO ground or floor.

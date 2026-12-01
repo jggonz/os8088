@@ -63,24 +63,17 @@ ROWS = {'vga': 336, 'ega': 245, 'herc': 217, 'cga': 140}
 # ---------------------------------------------------------------- row map
 
 def rowmap(rows, src=ROOM_H):
-    """Parity-preserving row decimation: destination row d shows source row
-    s(d), s nearest to d*src/rows with s == d (mod 2), strictly increasing.
-
-    Exactness: the nearest same-parity row to t = d*src/rows is within 1.0
-    of t; monotonicity can force a step of 2 past it, so the bound is 1.5.
-    """
+    """XMASTREE-SPEC 3.3, bit for bit: display row d shows logical row
+        t = ((2d + 1) * (src/2)) // rows   (the row under d's centre)
+        s = t if t and d have the same parity, else t + 1 (t - 1 at the end)
+    Strictly increasing, s(d) == d (mod 2): 2x2 patterns survive."""
+    half = src // 2
     out = []
-    prev = -1
     for d in range(rows):
-        t = d * src / rows
-        # nearest integer with parity d to t
-        s = int(round((t - (d & 1)) / 2.0)) * 2 + (d & 1)
-        while s <= prev:
-            s += 2
-        if s > src - 1:
-            s -= 2
-        out.append(s)
-        prev = s
+        t = ((2 * d + 1) * half) // rows
+        if (t ^ d) & 1:
+            t = t + 1 if t < src - 1 else t - 1
+        out.append(t)
     return out
 
 
@@ -90,7 +83,7 @@ def rowmap_check(rows, src=ROOM_H):
     for d, s in enumerate(m):
         assert s % 2 == d % 2, (rows, d, s)
         assert 0 <= s < src, (rows, d, s)
-        assert abs(s - d * src / rows) <= 1.5, (rows, d, s, d * src / rows)
+        assert abs(s - (d + 0.5) * src / rows) <= 1.5, (rows, d, s)
         if d:
             assert s > m[d - 1], (rows, d, s)
     return m
@@ -343,7 +336,7 @@ DRAFT_JSON = os.path.join(ART, 'draft.json')
 # limit (warm wood, cream, sky, stone): hand-picked, by index.
 PAIR_ALLOW = {(6, 14), (6, 4), (4, 12), (7, 15), (14, 15), (8, 7), (0, 8),
               (1, 9), (3, 11), (11, 15), (2, 10), (2, 0), (6, 7), (6, 8),
-              (4, 6), (12, 14), (7, 14), (9, 15), (7, 11), (9, 7), (1, 0),
+              (4, 6), (7, 14), (9, 15), (7, 11), (9, 7), (1, 0),
               (3, 7), (2, 3), (4, 0), (6, 0), (8, 9), (10, 14)}
 PAIR_DE_MAX = 40.0          # pair_contrast() limit for an automatic pair
 
@@ -405,6 +398,13 @@ class Quant:
                     d = self.pair_contrast(lab[i], lab[j])
                     if d <= demax or p in allow:
                         cands.append(p)
+        if cfg.get('palette'):
+            # an asset's colour PLAN: exactly these singles and pairs
+            cands = []
+            for e in cfg['palette']:
+                e = tuple(sorted(e)) if len(e) == 2 else (e[0], e[0])
+                if e not in cands:
+                    cands.append(e)
         self.cands = cands
         mix = np.array([(lin[i] + lin[j]) / 2 for i, j in cands])
         self.clab = lin_to_lab(mix)
@@ -413,7 +413,20 @@ class Quant:
         self.lab = lab
         self.lam = cfg.get('pair_penalty', 0.15)
         self.black_bias = cfg.get('black_bias', 0.7)
-        self.single_bonus = cfg.get('single_bonus', 4.0)
+        self.single_bonus = cfg.get('single_bonus', 5.0)
+        self.w_L = cfg.get('w_L', 1.3)
+        self.w_gain = cfg.get('w_gain', 0.4)
+        self.w_loss = cfg.get('w_loss', 2.0)
+        self.w_H = cfg.get('w_H', 1.4)
+
+    def add(self, pair):
+        """Append a candidate (a relabel target outside the plan)."""
+        np = self.np
+        lin = srgb_to_lin(EGA)
+        i, j = pair
+        self.cands.append(pair)
+        self.clab = np.vstack([self.clab, lin_to_lab(((lin[i] + lin[j]) / 2)[None])])
+        self.contrast = np.append(self.contrast, self.pair_contrast(self.lab[i], self.lab[j]))
 
     @staticmethod
     def pair_contrast(p, q):
@@ -424,10 +437,27 @@ class Quant:
         dab = (p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2
         return float((dL * dL + 0.12 * dab) ** 0.5)
 
+    def dist(self, t, c):
+        """Perceptual distance from target colour(s) t to candidate(s) c,
+        both Lab.  Lightness and hue matter most; a candidate MORE saturated
+        than the target is cheap (the generator paints muted, the EGA 16 are
+        saturated), one LESS saturated is dear (a teal wall must not turn
+        grey)."""
+        np = self.np
+        dL = t[..., 0] - c[..., 0]
+        Ct = np.hypot(t[..., 1], t[..., 2])
+        Cc = np.hypot(c[..., 1], c[..., 2])
+        dC = Cc - Ct
+        da = t[..., 1] - c[..., 1]
+        db = t[..., 2] - c[..., 2]
+        dH2 = np.maximum(da * da + db * db - dC * dC, 0)
+        wC = np.where(dC >= 0, self.w_gain, self.w_loss)
+        return np.sqrt((self.w_L * dL) ** 2 + (wC * dC) ** 2 + self.w_H ** 2 * dH2)
+
     def cost(self, meanlab):
         """meanlab (H,W,3) -> label (H,W) index into self.cands."""
         np = self.np
-        d = np.linalg.norm(meanlab[..., None, :] - self.clab[None, None], axis=-1)
+        d = self.dist(meanlab[..., None, :], self.clab[None, None])
         d = d + self.lam * self.contrast[None, None]
         single = np.array([i == j for i, j in self.cands])
         d = d - self.single_bonus * single[None, None]
@@ -529,6 +559,22 @@ def quantise(master_rgb, alpha, w, h, box, cfg):
     single_lab = np.array([q.cands.index((s, s)) for s in singles])
     labels = np.where(keep, single_lab[bi], labels)
     opaque = cov >= cfg.get('alpha_min', 0.5)
+    # art-direction relabels: {"from": [i(,j)], "to": [i(,j)], "Lmin": .., "Lmax": ..}
+    for r in cfg.get('relabel', []):
+        fr = tuple(sorted(r['from'])) if len(r['from']) == 2 else (r['from'][0],) * 2
+        to = tuple(sorted(r['to'])) if len(r['to']) == 2 else (r['to'][0],) * 2
+        if fr not in q.cands:
+            continue
+        if to not in q.cands:
+            q.add(to)
+        L = meanlab[..., 0]
+        m = (labels == q.cands.index(fr)) & (L >= r.get('Lmin', -1)) & (L < r.get('Lmax', 101))
+        if 'box' in r:
+            bx0, by0, bx1, by1 = r['box']
+            bm = np.zeros_like(m)
+            bm[by0:by1, bx0:bx1] = True
+            m &= bm
+        labels = np.where(m, q.cands.index(to), labels)
     return labels, opaque, q
 
 
@@ -577,6 +623,39 @@ def smooth(labels, opaque, q, cfg):
     return labels
 
 
+def flatten(labels, q, f):
+    """Large-window majority filter inside f['box'] (x0,y0,x1,y1): a
+    blotchy wall or floor (generator texture sitting on a decision
+    boundary) becomes one or two calm areas.  Only labels within f['de']
+    (Lab) of the window majority are replaced, so seams and trim stay.
+    Repeated f.get('iter', 2) times with window f.get('size', 9)."""
+    np = _np()
+    x0, y0, x1, y1 = f['box']
+    r = f.get('size', 9) // 2
+    sub = labels[y0:y1, x0:x1].copy()
+    h, w = sub.shape
+    for _ in range(f.get('iter', 2)):
+        present = np.unique(sub)
+        best = np.zeros((h, w), dtype=np.int64)
+        bestc = np.full((h, w), -1.0)
+        for k in present:
+            m = (sub == k).astype(np.float64)
+            ii = np.pad(m, ((1, 0), (1, 0))).cumsum(0).cumsum(1)
+            ya = np.clip(np.arange(h) - r, 0, h)
+            yb = np.clip(np.arange(h) + r + 1, 0, h)
+            xa = np.clip(np.arange(w) - r, 0, w)
+            xb = np.clip(np.arange(w) + r + 1, 0, w)
+            c = (ii[yb][:, xb] - ii[ya][:, xb] - ii[yb][:, xa] + ii[ya][:, xa])
+            up = c > bestc
+            best = np.where(up, k, best)
+            bestc = np.where(up, c, bestc)
+        de = np.linalg.norm(q.clab[sub] - q.clab[best], axis=-1)
+        sub = np.where(de < f.get('de', 30.0), best, sub)
+    out = labels.copy()
+    out[y0:y1, x0:x1] = sub
+    return out
+
+
 def clean_alpha(opaque):
     """Drop lone opaque pixels and fill lone holes (hard 1-bit edges)."""
     np = _np()
@@ -604,6 +683,66 @@ def render_labels(labels, opaque, q):
     return idx.astype(np.uint8)
 
 
+def keep_thin_rows(pat, lev, opaque, minrun=6):
+    """A horizontal line 1-2 rows thick (skirting, sill, mullion, an
+    outline) vanishes on a display whose row map skips both rows: CGA's 140
+    rows step 2-3 logical rows, Hercules' 217 step 1-2.  Every such run of
+    solid black (pat 0) or solid white (level 4) at least minrun wide is
+    grown by one row toward a row each map shows, until both show it."""
+    np = _np()
+    h, w = pat.shape
+    shown = [set(rowmap(ROWS[k])) for k in ('herc', 'cga')]
+    out = pat.copy()
+    solid = [(pat == 0) & opaque, (lev == 4) & (pat == 1) & opaque]
+    val = [0, 1]
+    for m, v in zip(solid, val):
+        for y in range(h):
+            for t in (1, 2):
+                if y + t > h:
+                    continue
+                band = np.ones(w, dtype=bool)
+                for k in range(t):
+                    band &= m[y + k]
+                if y > 0:
+                    band &= ~m[y - 1]
+                if y + t < h:
+                    band &= ~m[y + t]
+                if not band.any():
+                    continue
+                rows = set(range(y, y + t))
+                x = 0
+                while x < w:
+                    if not band[x]:
+                        x += 1
+                        continue
+                    x0 = x
+                    while x < w and band[x]:
+                        x += 1
+                    if x - x0 < minrun:
+                        continue
+                    for S in shown:
+                        if rows & S:
+                            continue
+                        for r in (y - 1, y + t, y - 2, y + t + 1):
+                            if 0 <= r < h and r in S:
+                                lo, hi = min(r, y), max(r, y + t - 1)
+                                for rr in range(lo, hi + 1):
+                                    out[rr, x0:x] = np.where(opaque[rr, x0:x], v, out[rr, x0:x])
+                                    rows.add(rr)
+                                break
+    return out
+
+
+MONO_PLAN = {
+    # rooms: light walls white, mid surfaces a LIGHT texture, darks 50%
+    'room': [[14, 0], [40, 2], [80, 3], [101, 4]],
+    # trees: black shadow, 50% body, white lit tips
+    'tree': [[50, 0], [76, 2], [101, 4]],
+    # sprites: black outline (the ring), mostly white with a little pattern
+    'sprite': [[15, 0], [35, 2], [62, 3], [101, 4]],
+}
+
+
 def mono_twin(labels, opaque, q, cfg):
     """A DESIGNED 1bpp twin: per-region luminance level -> a 2x2 pattern
     (white / 75 / 50 / 25 / black), black outlines where two regions of
@@ -611,13 +750,33 @@ def mono_twin(labels, opaque, q, cfg):
     np = _np()
     h, w = labels.shape
     Lc = q.clab[:, 0]
-    cuts = cfg.get('mono_cuts', [22, 42, 60, 80])
-    lev = np.searchsorted(np.array(cuts), Lc[labels])   # 0 black .. 4 white
+    if 'mono_cuts' in cfg:
+        lev = np.searchsorted(np.array(cfg['mono_cuts']), Lc[labels])
+    else:
+        # the tonal PLAN: [[L* upper bound, level], ...] (level 0 black,
+        # 1 25% white, 2 50%, 3 75% white = a light texture, 4 white)
+        plan = cfg.get('mono_plan', MONO_PLAN['room'])
+        lev = np.full(labels.shape, plan[-1][1], dtype=np.int64)
+        for Lmax, lv in reversed(plan):
+            lev = np.where(Lc[labels] < Lmax, lv, lev)
+    # explicit per-candidate levels: {"i,j": level}
+    for key, lv in cfg.get('mono_map', {}).items():
+        ij = tuple(sorted(int(v) for v in key.split(',')))
+        if len(ij) == 1:
+            ij = (ij[0], ij[0])
+        if ij in q.cands:
+            lev = np.where(labels == q.cands.index(ij), lv, lev)
     # force pure black / white singles
-    k0 = q.cands.index((0, 0))
-    lev = np.where(labels == k0, 0, lev)
-    if (15, 15) in q.cands:
+    if (0, 0) in q.cands:
+        lev = np.where(labels == q.cands.index((0, 0)), 0, lev)
+    if (15, 15) in q.cands and not cfg.get('mono_keep_white_level'):
         lev = np.where(labels == q.cands.index((15, 15)), 4, lev)
+    # window glass: a light pattern, the view as black line work
+    gl = cfg.get('_glass')
+    if gl is not None:
+        Lp = Lc[labels]
+        glev = np.where(Lp >= 62, 3, np.where(Lp >= 30, 2, 0))
+        lev = np.where(gl, glev, lev)
     edge_de = cfg.get('mono_edge_de', 30.0)
     edge = np.zeros((h, w), dtype=bool)
     if edge_de > 0:
@@ -628,7 +787,10 @@ def mono_twin(labels, opaque, q, cfg):
             lb = lev[dy:, dx:]
             oa = opaque[:h - dy, :w - dx] & opaque[dy:, dx:]
             de = np.linalg.norm(q.clab[A] - q.clab[B], axis=-1)
-            hit = oa & (A != B) & (np.abs(la - lb) <= cfg.get('mono_edge_lev', 0)) & (de > edge_de)
+            tol = cfg.get('mono_edge_lev', 0)
+            if gl is not None:          # skyline as line work inside glass
+                tol = np.where(gl[:h - dy, :w - dx], 1, tol)
+            hit = oa & (A != B) & (np.abs(la - lb) <= tol) & (de > edge_de)
             darkA = Lc[A] <= Lc[B]
             ea = hit & darkA
             eb = hit & ~darkA
@@ -650,6 +812,8 @@ def mono_twin(labels, opaque, q, cfg):
     pat = np.where(lev == 2, (((xx + yy) & 1) == 1).astype(np.uint8), pat)  # 50%
     pat = np.where(lev == 3, (~(ex & ey)).astype(np.uint8), pat)         # 75% white
     pat = np.where(edge & (lev >= 1), 0, pat)
+    if cfg.get('mono_thin', True):
+        pat = keep_thin_rows(pat, lev, opaque)
     pat = np.where(opaque, pat, MONO_KEY)
     if cfg.get('mono_halo', not opaque.all()):
         # a 1-px WHITE keyline outside the silhouette (not below it: the
@@ -737,8 +901,19 @@ def write_pair(base, idx, mono):
     write_indexed(base + '-m.png', w, h, pal, [bytes(r) for r in mono.astype(np.uint8)])
 
 
+ROOM_DEFAULTS = {'bil_range': 14.0, 'bil_iter': 3}
+
+
+def with_defaults(cfg, defaults):
+    out = dict(defaults)
+    out.update(cfg)
+    out['adjust'] = dict(defaults.get('adjust', {}), **cfg.get('adjust', {}))
+    return out
+
+
 def draft_room(aid, cfg, master):
     np = _np()
+    cfg = with_defaults(cfg, ROOM_DEFAULTS)
     rgb = load_master(master, cfg)
     H, W = rgb.shape[:2]
     box = cfg.get('crop')
@@ -748,8 +923,19 @@ def draft_room(aid, cfg, master):
         box = [x0, 0, x0 + cw, H]
     alpha = np.ones((H, W))
     labels, opaque, q = quantise(rgb, alpha, ROOM_W, ROOM_H, box, cfg)
+    meta = load_toml(os.path.join(ART, 'rooms.toml')).get(aid, {})
+    if meta.get('glass'):
+        idx0 = render_labels(labels, opaque, q)
+        gx, gy, gwb, gh, gm = glass_mask([bytes(r) for r in idx0], meta)
+        g = np.zeros((ROOM_H, ROOM_W), dtype=bool)
+        bits = np.unpackbits(np.frombuffer(gm, dtype=np.uint8)).reshape(gh, gwb * 8)
+        w = min(gwb * 8, ROOM_W - gx)
+        g[gy:gy + gh, gx:gx + w] = bits[:, :w].astype(bool)
+        cfg = dict(cfg, _glass=g)
     labels = despeckle(labels, opaque, q, cfg)
     labels = smooth(labels, opaque, q, cfg)
+    for f in cfg.get('flatten', []):
+        labels = flatten(labels, q, f)
     idx = render_labels(labels, opaque, q)
     mono, _ = mono_twin(labels, opaque, q, cfg)
     out = os.path.join(ART, 'rooms', aid)
@@ -786,15 +972,17 @@ def draft_sprite(aid, cfg, master, folder):
     th = cfg['height']
     scale = th / ch
     tw = int(round(cw * scale))
-    if 'width' in cfg:          # an explicit width stretches (rarely wanted)
+    sx = scale
+    if 'width' in cfg:          # an explicit content width stretches x only
         tw = cfg['width']
+        sx = tw / cw
     W = ceil8(tw + 2)          # room for the mono halo at both sides
     frames_idx = []
     frames_mono = []
     for (x0, y0, x1, y1) in boxes:
         # bottom-centre pivot: content bottom at the canvas bottom, centred
         cx = (x0 + x1) / 2.0
-        sw = W / scale
+        sw = W / sx
         sh = th / scale
         box = [cx - sw / 2, y1 - sh, cx + sw / 2, y1]
         # pad the master so the box may extend past it (key outside)
@@ -807,7 +995,8 @@ def draft_sprite(aid, cfg, master, folder):
         labels = despeckle(labels, opaque, q, cfg)
         labels = smooth(labels, opaque, q, dict(cfg, smooth=cfg.get('smooth', 1)))
         idx = render_labels(labels, opaque, q)
-        mono, _ = mono_twin(labels, opaque, q, dict({'mono_cuts': [22, 66, 84, 97]}, **cfg))
+        mono, _ = mono_twin(labels, opaque, q, dict({'mono_plan': MONO_PLAN[
+            'tree' if folder == 'trees' else 'sprite']}, **cfg))
         frames_idx.append(idx)
         frames_mono.append(mono)
     idx = np.concatenate(frames_idx, axis=0)
@@ -871,7 +1060,7 @@ def cmd_draft(a):
         rec['source_sha256'] = sha256_file(base + '.png')
         rec['mono'] = os.path.relpath(base + '-m.png', ART)
         rec['mono_sha256'] = sha256_file(base + '-m.png')
-        rec['overrides'] = {k: v for k, v in cfg.items() if k != 'master'}
+        rec['overrides'] = {k: v for k, v in cfg.items() if k != 'master' and not k.startswith('_')}
         rec['master'], rec['master_committed_sha256'] = commit_master(aid, mp)
         print('%s: %s %s' % (aid, rec['source'], info['size']))
     save_manifest(man)
@@ -1029,7 +1218,7 @@ def render_composite(spec, man, pre):
         n = man['assets'][aid].get('frames', 1)
         sc, sm = frame(ld(aid, 'source'), fr, n), frame(ld(aid, 'mono'), fr, n)
         if len(f) == 1:             # a tree: at the room's anchor
-            anc = meta_r.get('tree', {'cx': 160, 'floor_y': 312})
+            anc = (meta_r.get('tree') or [{'cx': 160, 'floor_y': 312}])[0]
             x = tree_left(anc['cx'], sc.shape[1])
             yb = anc['floor_y']
         else:
@@ -1070,8 +1259,14 @@ def overlay_room(rgb, meta, grid=True):
     if heat.get('kind', 'none') != 'none':
         r = heat['opening']
         d.rectangle((r[0], r[1], r[0] + r[2] - 1, r[1] + r[3] - 1), outline=(255, 0, 0, 255))
-    t = meta.get('tree')
-    if t:
+    if meta.get('glass'):
+        rows = [bytes(r) for r in _idx_of(rgb)]
+        gx, gy, gwb, gh, gm = glass_mask(rows, meta)
+        for yy in range(gh):
+            for xx in range(gwb * 8):
+                if gm[yy * gwb + xx // 8] & (0x80 >> (xx & 7)) and (xx + yy) % 4 == 0:
+                    d.point((gx + xx, gy + yy), fill=(255, 0, 255, 255))
+    for k, t in enumerate(meta.get('tree', [])[:1] if isinstance(meta.get('tree'), list) else []):
         cx, fy = t['cx'], t['floor_y']
         x = tree_left(cx, 256)
         d.rectangle((x, fy - t.get('clear_h', 280), x + 255, fy), outline=(255, 128, 0, 255))
@@ -1083,6 +1278,14 @@ def overlay_room(rgb, meta, grid=True):
         for gy in range(0, rgb.shape[0], 16):
             d.line((0, gy, 3 if gy % 64 else 7, gy), fill=(255, 0, 255, 255))
     return np.asarray(Image.alpha_composite(im, ov).convert('RGB'))
+
+
+def _idx_of(rgb):
+    """EGA indices back from an RGB room picture (previews only)."""
+    np = _np()
+    pal = np.array(EGA)
+    d = ((rgb[..., None, :].astype(int) - pal[None, None]) ** 2).sum(-1)
+    return np.argmin(d, -1).astype(np.uint8)
 
 
 def tree_left(cx, w):
@@ -1104,6 +1307,8 @@ def tree_meta(idx, meta):
     fol = set(meta.get('foliage', _FOLIAGE))
     out = dict(meta)
     out.setdefault('foliage', sorted(fol))
+    if 'stand_y' in out:
+        out.setdefault('stand_top', out['stand_y'])
     if 'stand_top' not in out:
         # the lowest row of real canopy: >= 30% of the widest foliage row
         # (a green metal stand is foliage-coloured but narrow)
@@ -1115,6 +1320,7 @@ def tree_meta(idx, meta):
                 st = y + 1
                 break
         out['stand_top'] = st
+    out['stand_y'] = out['stand_top']
     if 'topper' not in out:
         for y in range(h):
             xs = [x for x, v in enumerate(rows[y]) if v != KEY]
@@ -1381,6 +1587,23 @@ def cmd_build(a):
         missing = [i for i in ids if i not in assets]
         if missing and a.strict:
             errs.append('missing %s sources: %s' % (what, ' '.join(missing)))
+    stamp = None
+    if not errs and (a.out or a.ids):
+        missing = [i for i in ROOM_IDS + TREE_IDS if i not in assets]
+        if missing:
+            errs.append('packs need every room and tree; missing %s' % ' '.join(missing))
+        else:
+            sys.path.insert(0, HERE)
+            import os88xmpack
+            os88xmpack.CACHE = os.path.join(a.out or os.path.join(ROOT, 'build', 'xmastree'), '.lz4cache')
+            recs = build_records(man, rmeta, tmeta)
+            stamp, sizes = write_packs(a.out or os.path.join(ROOT, 'build', 'xmastree'), recs)
+            if a.ids:
+                write_ids(a.ids, stamp, man)
+            if not a.quiet:
+                for n, sz in sizes.items():
+                    print('%s.XPK %7d bytes' % (n, sz))
+                print('XT_CONTENT_STAMP 0x%04X' % stamp)
     for e in errs:
         print('os88xmart: ' + e, file=sys.stderr)
     if a.report:
@@ -1414,13 +1637,21 @@ def check_room_meta(aid, m, rows):
     want = ROOM_NAMES[aid]
     if (m.get('name'), m.get('label')) != want:
         raise BuildError('%s: name/label must be %r / %r' % (aid, *want))
-    t = m.get('tree')
-    if not t:
-        raise BuildError('%s: no tree anchor' % aid)
-    if not _inside(t['cx'], t['floor_y'], ROOM_W, ROOM_H):
-        raise BuildError('%s: tree anchor off the room' % aid)
-    if t['floor_y'] - t.get('clear_h', 0) < 0:
-        raise BuildError('%s: tree clear_h runs off the top' % aid)
+    ts = m.get('tree')
+    if not ts or not 1 <= len(ts) <= 3:
+        raise BuildError('%s: 1..3 tree anchors' % aid)
+    for t in ts:
+        if not _inside(t['cx'], t['floor_y'], ROOM_W, ROOM_H):
+            raise BuildError('%s: tree anchor off the room' % aid)
+        if t['floor_y'] - t.get('clear_h', 0) < 0:
+            raise BuildError('%s: tree clear_h runs off the top' % aid)
+        if t['floor_y'] < m.get('skirting_y', 0):
+            raise BuildError('%s: tree anchor above the skirting' % aid)
+    if len(m.get('shelf', [])) > 6:
+        raise BuildError('%s: at most 6 shelves' % aid)
+    gx, gy, gwb, gh, _ = glass_mask(rows, m)
+    if gwb * gh > 8192:
+        raise BuildError('%s: glass mask %d x %d bytes > 8,192' % (aid, gwb, gh))
     for poly in m.get('floor', []) + m.get('wall', []):
         if len(poly) < 3:
             raise BuildError('%s: a polygon needs 3 points' % aid)
@@ -1446,6 +1677,73 @@ def check_room_meta(aid, m, rows):
             raise BuildError('%s: heat opening off the room' % aid)
 
 
+def glass_mask(rows, m):
+    """The snow mask (XMASTREE-SPEC 4.5): opening rects AND NOT the
+    glass_frame colours, in a box whose x is a multiple of 8.  Returns
+    (x, y, wb, h, bytes) - bit 7 = leftmost pixel, LOGICAL rows."""
+    rects = m.get('glass', [])
+    if not rects:
+        return 0, 0, 0, 0, b''
+    frame = set(m.get('glass_frame', []))
+    x0 = min(r[0] for r in rects) // 8 * 8
+    y0 = min(r[1] for r in rects)
+    x1 = max(r[0] + r[2] for r in rects)
+    y1 = max(r[1] + r[3] for r in rects)
+    wb = (x1 - x0 + 7) // 8
+    h = y1 - y0
+    out = bytearray(wb * h)
+    for (rx, ry, rw, rh) in rects:
+        for y in range(ry, ry + rh):
+            row = rows[y]
+            for x in range(rx, rx + rw):
+                if row[x] in frame:
+                    continue
+                bx = x - x0
+                out[(y - y0) * wb + bx // 8] |= 0x80 >> (bx & 7)
+    return x0, y0, wb, h, bytes(out)
+
+
+def _in_poly(x, y, poly):
+    inside = False
+    n = len(poly)
+    for i in range(n):
+        x1, y1 = poly[i]
+        x2, y2 = poly[(i + 1) % n]
+        if (y1 > y) != (y2 > y):
+            xc = x1 + (y - y1) * (x2 - x1) / (y2 - y1)
+            if x < xc:
+                inside = not inside
+    return inside
+
+
+def _in_poly_closed(x, y, poly):
+    # authoring polygons are pixel-inclusive rectangles or shapes: test the
+    # point and treat the max edge as inside
+    if _in_poly(x, y, poly):
+        return True
+    xs = [p[0] for p in poly]
+    ys = [p[1] for p in poly]
+    if len(poly) == 4 and len(set(xs)) == 2 and len(set(ys)) == 2:
+        return min(xs) <= x <= max(xs) and min(ys) <= y <= max(ys)
+    return False
+
+
+def surface_grid(m):
+    """56 x 42 cells of 8 px, 0 none / 1 wall / 2 floor: a cell is a
+    surface when its centre is inside a polygon of that kind (floor wins)."""
+    g = []
+    for cy in range(42):
+        for cx in range(56):
+            px, py = cx * 8 + 4, cy * 8 + 4
+            v = 0
+            if any(_in_poly_closed(px, py, p) for p in m.get('wall', [])):
+                v = 1
+            if any(_in_poly_closed(px, py, p) for p in m.get('floor', [])):
+                v = 2
+            g.append(v)
+    return g
+
+
 def check_tree_meta(aid, m, rows):
     if aid not in TREE_NAMES:
         return
@@ -1462,11 +1760,208 @@ def check_tree_meta(aid, m, rows):
             raise BuildError('%s: topper %d,%d off the tree' % (aid, x, y))
 
 
+# ---------------------------------------------------------------- packs
+
+def canopy_bits(rows, stand_y, foliage, cell=4, minfrac=0.5):
+    """Stdlib canopy grid (4.6): gw x gh cells, 1 = >= minfrac foliage,
+    only above stand_y."""
+    h, w = len(rows), len(rows[0])
+    gw, gh = (w + cell - 1) // cell, (h + cell - 1) // cell
+    fol = set(foliage)
+    g = []
+    for cy in range(gh):
+        for cx in range(gw):
+            if cy * cell >= stand_y:
+                g.append(0)
+                continue
+            n = t = 0
+            for y in range(cy * cell, min(h, (cy + 1) * cell)):
+                r = rows[y]
+                for x in range(cx * cell, min(w, (cx + 1) * cell)):
+                    t += 1
+                    n += r[x] in fol
+            g.append(1 if t and n * 2 >= t * 2 * minfrac else 0)
+    return gw, gh, g
+
+
+def _snap(rows, fol, x, y, reach=8):
+    h = len(rows)
+    for dy in [0] + [d for k in range(1, reach + 1) for d in (k, -k)]:
+        yy = y + dy
+        if 0 <= yy < h and rows[yy][x] in fol:
+            return yy
+    return None
+
+
+def tree_paths(rows, tm):
+    """First-pass drape (garland) and string (light) paths across the
+    canopy, every point ON foliage (a sparse tree's garland follows its
+    whorls instead of hanging in a gap).  Returns (drapes, strings)."""
+    h, w = len(rows), len(rows[0])
+    fol = set(tm['foliage'])
+    st = tm['stand_y']
+    rowext = []
+    for y in range(h):
+        xs = [x for x in range(w) if rows[y][x] in fol] if y < st else []
+        rowext.append((xs[0], xs[-1], len(xs)) if xs else None)
+    ys = [y for y in range(h) if rowext[y]]
+    if not ys:
+        return [], []
+    top, bot = ys[0], ys[-1]
+    span = bot - top
+    nd = max(1, min(5, span // 44))
+
+    def path(y0, y1, sag):
+        # the widest foliage band near y0 gives the ends
+        cands = [y for y in range(max(top, y0 - 6), min(bot, y0 + 6) + 1) if rowext[y]]
+        if not cands:
+            return None
+        yb = max(cands, key=lambda y: rowext[y][2])
+        L, R, _ = rowext[yb]
+        L, R = L + 2, R - 2
+        if R - L < 12:
+            return None
+        n = min(40, max(3, (R - L) // 6 + 1))
+        pts = []
+        for i in range(n):
+            t = i / (n - 1)
+            x = int(round(L + (R - L) * t))
+            y = int(round(y0 + (y1 - y0) * t + sag * (1 - (2 * t - 1) ** 2)))
+            yy = _snap(rows, fol, x, min(max(y, 0), st - 1))
+            if yy is not None and (not pts or pts[-1][0] != x):
+                pts.append((x, yy))
+        return pts if len(pts) >= 3 else None
+
+    drapes, strings = [], []
+    for k in range(nd):
+        y = top + int(span * (0.28 + 0.62 * (k + 0.5) / nd))
+        p = path(y, y, min(10, max(3, (rowext[y][1] - rowext[y][0]) // 14)) if rowext[y] else 6)
+        if p:
+            drapes.append(p)
+    ns = min(4, nd)
+    for k in range(ns):
+        y = top + int(span * (0.22 + 0.64 * k / max(1, ns)))
+        p = path(y, min(st - 1, y + max(8, span // (ns * 3))), 2)
+        if p:
+            strings.append(p)
+    return drapes, strings
+
+
+def derive_tree(rows, m):
+    """Everything 4.6 needs, from the art + trees.toml overrides."""
+    tm = tree_meta(rows, m)
+    h, w = len(rows), len(rows[0])
+    bot = [x for x in range(w) if rows[h - 1][x] != KEY]
+    tm['pivot'] = [(bot[0] + bot[-1]) // 2, h - 1]
+    tm['small'] = m.get('small', h < 140)
+    tm['topper'] = [list(t) for t in tm['topper']][:2]
+    if 'drape' not in m or 'string' not in m:
+        d, s = tree_paths(rows, tm)
+        tm.setdefault('drape', d)
+        tm.setdefault('string', s)
+    return tm
+
+
+PACKS = [('XMBASE', [('R', 1, 0)] + [('T', i, 0) for i in range(1, 17)]),
+         ('XMROOM1', [('R', i, 0) for i in range(2, 9)]),
+         ('XMROOM2', [('R', i, 0) for i in range(9, 17)]),
+         ('XMMONO', [('R', i, 1) for i in range(1, 17)] + [('T', i, 1) for i in range(1, 17)])]
+
+
+def build_records(man, rmeta, tmeta):
+    """-> {(kind, id, depth): record bytes} for every room and tree."""
+    sys.path.insert(0, HERE)
+    import os88xmpack as P
+    recs = {}
+    for aid in ROOM_IDS:
+        rec = man['assets'][aid]
+        m = rmeta[aid]
+        rid = int(aid[1:])
+        crow = read_indexed(os.path.join(ART, rec['source']))[3]
+        mrow = read_indexed(os.path.join(ART, rec['mono']))[3]
+        gx, gy, gwb, gh, gm = glass_mask(crow, m)
+        meta = P.room_meta(rid, m, (gx, gy, gwb, gh), surface_grid(m))
+        col = P.planes_of(crow, ROOM_W, 4)
+        recs[('R', rid, 0)] = P.record(meta, [col[k * P.PLANE:(k + 1) * P.PLANE] for k in range(4)] + [gm])
+        recs[('R', rid, 1)] = P.record(meta, [P.planes_of(mrow, ROOM_W, 1), gm])
+    for aid in TREE_IDS:
+        rec = man['assets'][aid]
+        tid = int(aid[1:])
+        crow = read_indexed(os.path.join(ART, rec['source']))[3]
+        mrow = read_indexed(os.path.join(ART, rec['mono']))[3]
+        tm = derive_tree(crow, tmeta.get(aid, {}))
+        gw, gh, grid = canopy_bits(crow, tm['stand_y'], tm['foliage'])
+        meta = P.tree_meta(tid, len(crow[0]), len(crow), tm, grid, gw, gh)
+        recs[('T', tid, 0)] = P.record(meta, [P.sprite_record(crow, KEY, False)])
+        recs[('T', tid, 1)] = P.record(meta, [P.sprite_record(mrow, MONO_KEY, True)])
+    return recs
+
+
+def write_packs(outdir, recs):
+    sys.path.insert(0, HERE)
+    import os88xmpack as P
+    h = hashlib.sha256()
+    for name, ents in PACKS:
+        for k, i, dpt in ents:
+            h.update(recs[(k, i, dpt)])
+    stamp = int(h.hexdigest(), 16) & 0xFFFF
+    sizes = {}
+    os.makedirs(outdir, exist_ok=True)
+    for name, ents in PACKS:
+        path = os.path.join(outdir, name + '.XPK')
+        sizes[name] = P.write_pack(path, P.PACK_IDS[name], stamp, [
+            (P.KIND_ROOM if k == 'R' else P.KIND_TREE, i, dpt, recs[(k, i, dpt)])
+            for k, i, dpt in ents])
+        P.read_pack(path, P.PACK_IDS[name], stamp)      # the second reader
+    return stamp, sizes
+
+
+def write_ids(path, stamp, man):
+    where = {}
+    for name, ents in PACKS:
+        for k, i, dpt in ents:
+            where[(k, i, dpt)] = PACKS.index((name, ents)) + 1
+    L = ['/* xt_ids.h - GENERATED by tools/os88xmart.py build from',
+         ' * apps/xmastree/art/ (XMASTREE-SPEC 4.4, 5.1, 5.2).  Do not edit. */',
+         '#ifndef XT_IDS_H', '#define XT_IDS_H', '',
+         '#define XT_CONTENT_STAMP 0x%04X' % stamp,
+         '#define XT_NROOMS 16', '#define XT_NTREES 16', '',
+         '/* pack ids (XMASTREE-SPEC 4.4) and their file names */']
+    for n, (name, _) in enumerate(PACKS, 1):
+        L.append('#define XT_PACK_%s %d    /* "%s.XPK" */' % (name[2:], n, name))
+    L.append('')
+    for aid in ROOM_IDS:
+        n, l = ROOM_NAMES[aid]
+        L.append('#define XT_ROOM_%s %2d    /* %s - %s */' % (aid, int(aid[1:]), n, l))
+    L.append('')
+    for aid in TREE_IDS:
+        L.append('#define XT_TREE_%s %2d    /* %s */' % (aid, int(aid[1:]), TREE_NAMES[aid]))
+    L += ['', '/* [id-1] = pack id holding the colour / mono record */',
+          'static const unsigned char xt_room_pack[16][2] = {']
+    L.append('    ' + ', '.join('{%d,%d}' % (where[('R', i, 0)], where[('R', i, 1)])
+                                for i in range(1, 17)) + '};')
+    L.append('static const unsigned char xt_tree_pack[16][2] = {')
+    L.append('    ' + ', '.join('{%d,%d}' % (where[('T', i, 0)], where[('T', i, 1)])
+                                for i in range(1, 17)) + '};')
+    L += ['', '#endif', '']
+    text = '\n'.join(L)
+    if os.path.exists(path):
+        with open(path) as f:
+            if f.read() == text:
+                return False
+    with open(path, 'w') as f:
+        f.write(text)
+    return True
+
+
 # ---------------------------------------------------------------- selftest
 
 def cmd_selftest(a):
-    for rows in list(ROWS.values()) + list(range(100, 337)):
+    # the SPEC 3.3 formula holds for the row counts in use (it is NOT
+    # monotonic for every R: R = 253 ends 335, 334)
+    for rows in ROWS.values():
         rowmap_check(rows)
+    assert rowmap(336) == list(range(336))
     assert rowmap(336) == list(range(336))
     # PNG round trip, every depth
     import tempfile
@@ -1481,8 +1976,8 @@ def cmd_selftest(a):
     # planar layout: pixel 0 is bit 7
     assert planes_of([bytes([1, 0, 0, 0, 0, 0, 0, 2])], 8, 2) == b'\x80\x01'
     assert planes_of([bytes([13, 1, 0, 0, 0, 0, 0, 0])], 8, 1, key=13, mask=True) == b'\x7f\x40'
-    print('os88xmart selftest: ok (rowmap for %d row counts, PNG depths 1/2/4/8, planes)'
-          % (len(ROWS) + 237))
+    print('os88xmart selftest: ok (rowmap R=%s, PNG depths 1/2/4/8, planes)'
+          % '/'.join(str(r) for r in ROWS.values()))
     return 0
 
 
@@ -1523,6 +2018,8 @@ def main(argv=None):
     p.set_defaults(fn=cmd_preview)
     b = sub.add_parser('build')
     b.add_argument('--report')
+    b.add_argument('--out', help='write the XM*.XPK packs here')
+    b.add_argument('--ids', help='write the generated xt_ids.h here')
     b.add_argument('--opt', action='store_true', help='optimal LZ4 parse (slow)')
     b.add_argument('--strict', action='store_true', help='every room and tree present')
     b.add_argument('--quiet', action='store_true')

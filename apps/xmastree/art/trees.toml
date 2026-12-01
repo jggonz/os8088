@@ -11,5 +11,47 @@
 [T01]
 name = "Classic Fir"
 
+[T02]
+name = "Noble Fir"
+
+[T03]
+name = "Blue Spruce"
+
+[T04]
+name = "Scotch Pine"
+
+[T05]
+name = "Slim Fir"
+
+[T06]
+name = "Snowy Fir"
+
+[T07]
+name = "Silver Tinsel"
+
+[T08]
+name = "Little Pine"
+
 [T09]
 name = "Scrawny Spruce"
+
+[T10]
+name = "Crooked Pine"
+
+[T11]
+name = "One-Sided Fir"
+
+[T12]
+name = "Long-Legged Fir"
+
+[T13]
+name = "Potted Spruce"
+
+[T14]
+name = "Twin-Top Fir"
+
+[T15]
+name = "Droopy Pine"
+
+[T16]
+name = "Tabletop Tree"
