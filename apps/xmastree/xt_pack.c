@@ -242,10 +242,17 @@ static int xp_record_check(unsigned seg, unsigned off, unsigned len)
 }
 
 /* ---- the progress bar: one operation for the whole load (12.8.10) ---------- */
+/* The radio is PAUSED across a load: one READ_AT of a 32 KB window is a
+ * single call the music clock cannot interrupt (2.0 s between ticks on the
+ * XT, xmperf), and an FM note held through that is worse than a clean
+ * silence. It resumes from the same place. */
+static int xp_paused;
 static void xp_op_begin(unsigned bytes)
 {
     xp_cursor_fsop = os88_fs_op(0, bytes) == 0;
     xt_loading = 1;
+    xp_paused = xa_state() == XA_ST_PLAY;
+    if (xp_paused) xa_pause(1);
     xt_busy_hook(1);
 }
 
@@ -254,6 +261,8 @@ static void xp_op_end(void)
     if (xp_cursor_fsop) os88_fs_op(0, 0);
     xp_cursor_fsop = 0;
     xt_loading = 0;
+    if (xp_paused) xa_pause(0);
+    xp_paused = 0;
     xt_busy_hook(0);
 }
 
