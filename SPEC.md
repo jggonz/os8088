@@ -152700,6 +152700,15 @@ folder is what `mrl_autoload` looks for: the everything-floppy carries no
 songs, and 27 clusters there would come out of RunCPM's `A/0` like everything
 else.
 
+**And `SYSTEM/WALLPAPR/` has the six built-in wallpapers (§136.3).** They
+are system-disk DATA rather than a package, so neither `$(ALLAPPSARGS)` nor
+the `SYSAPPS` difference above carried them, and the Control Panel's
+Wallpaper gallery on the live USB, the live CD and the browser's image
+offered `None` alone - `WALL.DRV` and `WALLIMP.O88` both rode the volume with
+nothing to choose. `$(LIVESYSARGS)` names the floppies' own
+`$(SYSWALLARGS)`, and `t_livefull` holds the live volume to every entry of
+it, at its path, in both halves.
+
 **`$(LIVEFOLDERS)` is derived too, and is not `$(ALLAPPSFOLDERS)`.**
 `getruncpm.py --folders` prices every folder directory at a cluster, and this
 tree has folders the everything-floppy has not: `SCRIBE/`, `STORIES/` and its
@@ -262780,7 +262789,18 @@ and verifies every field of §136.2; `tests/unit/t_wall.py` is the fast-tier
 row that runs it over every shipped file.
 
 The built-ins ship in `SYSTEM\WALLPAPR\` on every system disk of the three
-kernels (§136.10 has the 360KB disk's numbers).
+kernels (§136.10 has the 360KB disk's numbers), **and on every hard-disk
+system volume this tree builds**: the live USB and CD and the browser's image
+(§80.6, §80.7, through `$(LIVESYSARGS)`), and the Video Player's demo disks,
+WaveRack's listening disk and RealDMG's (through `$(VIDDEMO_INSTALL)`). Each
+of those names the one `$(SYSWALLARGS)` list the floppies name, so a seventh
+design reaches all of them at once. They were missing from all of them until
+2026-12-01: those volumes are built from the apps disks' lists plus the
+system disk's PACKAGES, and the designs are system-disk DATA, so the Wallpaper
+page's gallery on the live media offered `None` and nothing else. The cost
+is seven clusters of 2KB a volume (six files and the folder); on the CGA
+Video Player disk, the tightest of them, it leaves 9 of 15,891 clusters
+free.
 
 #### 136.3.1 The converter's rules
 
