@@ -286,21 +286,30 @@ static void xp_op_end(void)
 static unsigned xp_nb;
 static int xp_room_load(int id, int depth)
 {
-    unsigned sc, planes, k, raw, glass_off, gb, gh, rows;
+    unsigned rec, planes, k, raw, glass_off, gb, gh, rows, bparas;
     int r;
     xp_nb = 0;
     r = xp_locate(XP_KIND_ROOM, id, depth);
     if (r) return r;
-    sc = os88_mem_claim_p(((xp_ent_len + 511) & 0xFE00u) >> 4);
-    if (!sc) return XP_E_NOMEM;
-    r = xp_read_seg(xp_rd_pack, xp_ent_sec, sc, 0, xp_ent_len);
-    if (!r) r = xp_record_check(sc, 0, xp_ent_len);
+    /* ONE claim, as the tree's: the base at its head, the record read into
+     * its tail (a sub-segment at the base's size - 512-aligned, so the int
+     * 13h runs stay page-safe), decoded head-ward, then shrunk to the base.
+     * No separate scratch claim: a load never needs more than one claim
+     * beyond the steady six, which is what keeps the MIDI route's pin under
+     * MEM_OWNER_MAX (XMASTREE-SPEC 2.1). */
+    bparas = depth ? XT_BASE_PARAS_MONO : XT_BASE_PARAS;
+    xp_nb = os88_mem_claim_p(bparas + (((xp_ent_len + 511) & 0xFE00u) >> 4));
+    if (!xp_nb) return XP_E_NOMEM;
+    rec = os88_seg_sub(xp_nb, bparas, 0);
+    r = rec ? XP_OK : XP_E_NOMEM;
+    if (!r) r = xp_read_seg(xp_rd_pack, xp_ent_sec, rec, 0, xp_ent_len);
+    if (!r) r = xp_record_check(rec, 0, xp_ent_len);
     planes = depth ? 1 : 4;
     if (!r && (xp_nck != planes + 1 || xp_meta_len > XT_ROOMMETA_MAX)) r = XP_E_DAMAGED;
     for (k = 0; !r && k < planes; k++)
         if (xp_ck[k][1] != XT_PLANE_BYTES) r = XP_E_DAMAGED;
     if (!r) {
-        os88_seg_get(xp_rm, sc, xp_meta_off, xp_meta_len);
+        os88_seg_get(xp_rm, rec, xp_meta_off, xp_meta_len);
         xp_rm_len = xp_meta_len;
         if (xt_room_meta_check(xp_rm, xp_rm_len) != 0 || xp_rm[XT_RM_ID] != id) r = XP_E_DAMAGED;
     }
@@ -309,23 +318,20 @@ static int xp_room_load(int id, int depth)
         gh = xp_w(xp_rm + XT_RM_GLASS + 6);
         if (xp_ck[planes][1] != gb * gh || gb * gh > XT_GLASS_MAX) r = XP_E_DAMAGED;
     }
-    if (!r) {
-        xp_nb = os88_mem_claim_p(depth ? XT_BASE_PARAS_MONO : XT_BASE_PARAS);
-        if (!xp_nb) r = XP_E_NOMEM;
-    }
     raw = xp_cdata;
     glass_off = 0;                      /* plane k at k * 1176 paragraphs, the
                                          * glass after the last plane */
     for (k = 0; !r && k <= planes; k++) {
-        if (xt_decomp(sc, raw, xp_ck[k][0],
+        if (xt_decomp(rec, raw, xp_ck[k][0],
                       os88_seg_sub(xp_nb, glass_off, k < planes ? XT_PLANE_PARAS : 0),
                       xp_ck[k][1]) != 0) r = XP_E_DAMAGED;
         raw += xp_ck[k][0];
         glass_off += XT_PLANE_PARAS;
         xt_music_tick();
     }
-    os88_mem_free(sc);
-    if (r) { if (xp_nb) os88_mem_free(xp_nb); xp_nb = 0; return r; }
+    if (r) { os88_mem_free(xp_nb); xp_nb = 0; return r; }
+    k = os88_mem_regrow_p(xp_nb, bparas);
+    if (k) xp_nb = k;                   /* a refused shrink keeps the big one */
     rows = xt_rows;
     if (rows < XT_ROOM_H) xt_base_decimate(xp_nb, planes, rows);
     return XP_OK;
@@ -378,31 +384,65 @@ static int xp_tree_load(int id, int depth)
 }
 
 /* ---- the public load: room and/or tree (0 = keep), all or nothing --------------- */
+/* the room half of a swap: the new base becomes xt_base */
+static void xp_swap_base(int room, int depth)
+{
+    if (xt_base) os88_mem_free(xt_base);
+    xt_base = xp_nb;
+    xp_nb = 0;
+    os88_mem_movable(xt_base, 1);
+    xt_base_room = room; xt_base_rows = xt_rows; xt_base_depth = depth;
+}
+
+/* Load (room, tree), either 0 = keep. ALL OR NOTHING: every record is read
+ * and checked before anything live changes, so a refusal leaves the room,
+ * the tree and their metas exactly as they were.
+ *
+ * THE NINTH CLAIM (DECISIONS, rt round 2). The editor holds six claims
+ * (carve, band, base, tree, two colour banks) and the MIDI route a seventh
+ * (gkmus's pin); a load adds one claim per record it holds unswapped. Both
+ * at once with the pin would be nine of MEM_OWNER_MAX's eight, so with the
+ * MIDI route the room and the tree are TWO loads: the room's base is swapped
+ * in (the old one freed) before the tree is claimed. Each is all or nothing;
+ * if the tree then fails, the new base is dropped too and xt_base_room keeps
+ * naming the OLD room with no base - the state a display change leaves
+ * (xp_stale) - so the scene still says the old room and tree, their metas
+ * were never touched, and the next wake re-reads the old room (asking for
+ * its disk if it must). The picture is ground until it does. */
+int xp_owed;                            /* a re-read is owed (the platform's wake) */
 int xp_load(int room, int tree)
 {
-    int depth, r;
+    int depth, r, old_room, split;
     depth = xt_depth_mono();
     xp_err = XP_OK;
     xp_nb = 0; xp_nt = 0;
+    old_room = xt_base_room;
+    split = room && tree && gkm_route_now() == GKM_MIDI;
     xt_pf_mark(XT_PF_LOAD);
     xp_op_begin((room ? XP_ROOM_EST : 0) + (tree ? XP_TREE_EST : 0));
     r = XP_OK;
     if (room) r = xp_room_load(room, depth);
+    if (!r && split) xp_swap_base(room, depth);
     if (!r && tree) r = xp_tree_load(tree, depth);
     xp_op_end();
     xt_pf_span(XT_PF_LOAD, XT_PF_LOAD);
     if (r) {
         if (xp_nb) os88_mem_free(xp_nb);
         xp_nb = 0;
+        if (split && xt_base_room == room) {    /* the half-done swap undone */
+            os88_mem_free(xt_base);
+            xt_base = 0;
+            xt_base_room = old_room;
+            xp_owed = 1;                        /* the old room, from the next wake */
+            xt_dirty_room_all();
+            xt_kick();
+        }
         xp_err = r;
         return r;
     }
     /* every step passed: swap. Nothing below can fail. */
     if (room) {
-        if (xt_base) os88_mem_free(xt_base);
-        xt_base = xp_nb;
-        os88_mem_movable(xt_base, 1);
-        xt_base_room = room; xt_base_rows = xt_rows; xt_base_depth = depth;
+        if (!split) xp_swap_base(room, depth);
         xt_glass_paras = (xp_rm[XT_RM_GLASS + 4] * xp_w(xp_rm + XT_RM_GLASS + 6) + 15) >> 4;
         xt_room_meta_set(xp_rm, xp_rm_len);
     }
@@ -422,6 +462,7 @@ int xp_load(int room, int tree)
  * read again. 1 when a reload is owed. */
 int xp_stale(void)
 {
+    if (!xt_base && xt_base_room) return 1;     /* a room owed (a split load's undo) */
     if (xt_base && (xt_base_rows != (int)xt_rows || xt_base_depth != xt_depth_mono())) return 1;
     if (xt_tree_seg && xt_tree_depth != xt_depth_mono()) return 1;
     return 0;
@@ -436,7 +477,7 @@ int xp_reload(void)
     room = xt_base_room; tree = xt_tree_id;
     if (xt_base && (xt_base_rows != (int)xt_rows || xt_base_depth != xt_depth_mono())) {
         os88_mem_free(xt_base); xt_base = 0;
-    } else room = 0;
+    } else if (xt_base) room = 0;       /* no base and a room named: owed */
     if (xt_tree_seg && xt_tree_depth != xt_depth_mono()) {
         os88_mem_free(xt_tree_seg); xt_tree_seg = 0;
     } else tree = 0;

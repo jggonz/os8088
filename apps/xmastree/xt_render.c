@@ -39,14 +39,62 @@ int xt_queue_big(void)
     return rows > XT_BIG_ROWS;
 }
 
+/* the room's display rect, for the split below; meets / wholly inside */
+static int xt_mx1, xt_my1, xt_mx2, xt_my2;     /* the room, display */
+static int xt_meets_room(int x1, int y1, int x2, int y2)
+{
+    return x1 <= xt_mx2 && x2 >= xt_mx1 && y1 <= xt_my2 && y2 >= xt_my1;
+}
+static int xt_in_room(int x1, int y1, int x2, int y2)
+{
+    return x1 >= xt_mx1 && x2 <= xt_mx2 && y1 >= xt_my1 && y2 <= xt_my2;
+}
+
+/* One rect that is wholly inside the room or wholly outside it. Absorbs
+ * every queued entry of the SAME side it overlaps - never a merge whose
+ * union would straddle the room's edge, so a room strip never carries
+ * chrome and a chrome strip never copies the room. */
+static void xt_inval1(int x1, int y1, int x2, int y2)
+{
+    int i, j, in, ov, u0, u1, u2, u3;
+    static int nr[4];
+    nr[0] = x1; nr[1] = y1; nr[2] = x2; nr[3] = y2;
+    in = xt_in_room(x1, y1, x2, y2);
+    i = 0;
+    while (i < xt_qn) {
+        ov = xt_q[i][0] <= nr[2] && nr[0] <= xt_q[i][2]
+            && xt_q[i][1] <= nr[3] && nr[1] <= xt_q[i][3];
+        if (ov) ov = xt_in_room(xt_q[i][0], xt_q[i][1], xt_q[i][2], xt_q[i][3]) == in;
+        if (ov) {
+            u0 = xt_q[i][0] < nr[0] ? xt_q[i][0] : nr[0];
+            u1 = xt_q[i][1] < nr[1] ? xt_q[i][1] : nr[1];
+            u2 = xt_q[i][2] > nr[2] ? xt_q[i][2] : nr[2];
+            u3 = xt_q[i][3] > nr[3] ? xt_q[i][3] : nr[3];
+            if (in || !xt_meets_room(u0, u1, u2, u3)) {
+                nr[0] = u0; nr[1] = u1; nr[2] = u2; nr[3] = u3;
+                xt_qn--;
+                for (j = 0; j < 4; j++) xt_q[i][j] = xt_q[xt_qn][j];
+                i = 0;
+                continue;
+            }
+        }
+        i++;
+    }
+    if (xt_qn == XT_Q_MAX) {            /* full: the whole window, once */
+        xt_qn = 0;
+        xt_invalidate_all();
+        return;
+    }
+    for (j = 0; j < 4; j++) xt_q[xt_qn][j] = nr[j];
+    xt_qn++;
+}
+
 /* Add a display rect; x1/x2 are rounded out to whole bytes, the rect is cut
- * to the content box. Coalesces with every entry it OVERLAPS - not one it
- * merely touches, so the room and the chrome beside it stay separate strips
- * (a room strip then carries no text, and a toolbox strip no room). */
+ * to the content box and then at the room's edges into the part inside the
+ * room and up to four parts around it. */
 void xt_invalidate(int x1, int y1, int x2, int y2)
 {
-    int i, j;
-    static int nr[4];
+    int j, cy1, cy2;
     if (xt_lay < 0 || xt_closing) return;
     if (x1 < xt_lr[XT_LR_CONT][0]) x1 = xt_lr[XT_LR_CONT][0];
     if (y1 < xt_lr[XT_LR_CONT][1]) y1 = xt_lr[XT_LR_CONT][1];
@@ -55,33 +103,20 @@ void xt_invalidate(int x1, int y1, int x2, int y2)
     j = xt_lr[XT_LR_CONT][1] + xt_lr[XT_LR_CONT][3] - 1;
     if (y2 > j) y2 = j;
     if (x2 < x1 || y2 < y1) return;
-    nr[0] = x1 & ~7; nr[1] = y1; nr[2] = x2 | 7; nr[3] = y2;
-    /* absorb every entry the new rect touches, until none does */
-    i = 0;
-    while (i < xt_qn) {
-        if (xt_q[i][0] <= nr[2] && nr[0] <= xt_q[i][2]
-            && xt_q[i][1] <= nr[3] && nr[1] <= xt_q[i][3]) {
-            if (xt_q[i][0] < nr[0]) nr[0] = xt_q[i][0];
-            if (xt_q[i][1] < nr[1]) nr[1] = xt_q[i][1];
-            if (xt_q[i][2] > nr[2]) nr[2] = xt_q[i][2];
-            if (xt_q[i][3] > nr[3]) nr[3] = xt_q[i][3];
-            xt_qn--;
-            for (j = 0; j < 4; j++) xt_q[i][j] = xt_q[xt_qn][j];
-            i = 0;
-            continue;
-        }
-        i++;
+    x1 &= ~7; x2 |= 7;
+    xt_mx1 = xt_lr[XT_LR_ROOM][0]; xt_my1 = xt_lr[XT_LR_ROOM][1];
+    xt_mx2 = xt_mx1 + XT_ROOM_W - 1; xt_my2 = xt_my1 + (int)xt_rows - 1;
+    if (!xt_meets_room(x1, y1, x2, y2) || xt_in_room(x1, y1, x2, y2)) {
+        xt_inval1(x1, y1, x2, y2);
+        return;
     }
-    if (xt_qn == XT_Q_MAX) {            /* full: fold the newest two together */
-        i = xt_qn - 1;
-        if (xt_q[i][0] < nr[0]) nr[0] = xt_q[i][0];
-        if (xt_q[i][1] < nr[1]) nr[1] = xt_q[i][1];
-        if (xt_q[i][2] > nr[2]) nr[2] = xt_q[i][2];
-        if (xt_q[i][3] > nr[3]) nr[3] = xt_q[i][3];
-        xt_qn--;
-    }
-    for (j = 0; j < 4; j++) xt_q[xt_qn][j] = nr[j];
-    xt_qn++;
+    if (y1 < xt_my1) xt_inval1(x1, y1, x2, xt_my1 - 1);             /* above */
+    if (y2 > xt_my2) xt_inval1(x1, xt_my2 + 1, x2, y2);             /* below */
+    cy1 = y1 > xt_my1 ? y1 : xt_my1;
+    cy2 = y2 < xt_my2 ? y2 : xt_my2;
+    if (x1 < xt_mx1) xt_inval1(x1, cy1, xt_mx1 - 1, cy2);           /* left */
+    if (x2 > xt_mx2) xt_inval1(xt_mx2 + 1, cy1, x2, cy2);           /* right */
+    xt_inval1(x1 > xt_mx1 ? x1 : xt_mx1, cy1, x2 < xt_mx2 ? x2 : xt_mx2, cy2);
 }
 
 /* The whole window, as its REGIONS: the room, the toolbox, the action bar,
@@ -371,10 +406,13 @@ static void xt_room_compose(int sx, int sy, int sw, int sn)
  * row, which made a whole-window paint 45 s on the XT. Returns 1 when work
  * remains. */
 int xt_slice_bytes_max;                 /* the most band bytes a slice spent */
-static unsigned xt_unit = XT_FIRST_UNIT;
+/* Row costs are learnt per KIND of strip - [0] the room, [1] chrome - since
+ * the two differ several-fold per byte column (the room composes a base, a
+ * tree and items; chrome is fills and text). */
+static unsigned xt_unit[2] = {XT_FIRST_UNIT, XT_FIRST_UNIT};
 static int xt_render_strip(void)
 {
-    int x, y, w, h, n, rows, bpr, ground, inroom, cols;
+    int x, y, w, h, n, rows, bpr, ground, inroom, cols, kind;
     unsigned t0, left, per, cost;
     x = xt_q[0][0]; y = xt_q[0][1];
     w = xt_q[0][2] - x + 1; h = xt_q[0][3] - y + 1;
@@ -382,18 +420,21 @@ static int xt_render_strip(void)
     if (rows <= 0) { xt_qn = 0; return 0; }
     cols = w >> 3;
     bpr = cols * (xt_lay_bpp >= 4 ? 4 : 1);
+    kind = !(x >= xt_lr[XT_LR_ROOM][0] && x + w <= xt_lr[XT_LR_ROOM][0] + XT_ROOM_W
+             && y >= xt_lr[XT_LR_ROOM][1] && y < xt_lr[XT_LR_ROOM][1] + (int)xt_rows);
     t0 = xt_pf_elapsed(XT_PF_SLICE);
     left = t0 < XT_SLICE_PIT ? XT_SLICE_PIT - t0 : 0;
-    per = xt_unit < 65535u / (unsigned)cols ? xt_unit * (unsigned)cols : 65535u;
+    per = xt_unit[kind] < 65535u / (unsigned)cols ? xt_unit[kind] * (unsigned)cols : 65535u;
+    /* a slice that has already drawn does not START a strip its floor would
+     * carry past the budget: that strip opens the next slice instead */
+    if (xt_spent && per > left / XT_MIN_ROWS) return -1;
     n = (int)(left / per);
     if (n < XT_MIN_ROWS) n = XT_MIN_ROWS;
     if (n > h) n = h;
     if (n > rows) n = rows;
     xt_spent += n * bpr;
     /* a strip wholly inside the room is covered by the base: no ground fill */
-    inroom = xt_base && x >= xt_lr[XT_LR_ROOM][0] && y >= xt_lr[XT_LR_ROOM][1]
-        && x + w <= xt_lr[XT_LR_ROOM][0] + xt_lr[XT_LR_ROOM][2]
-        && y + n <= xt_lr[XT_LR_ROOM][1] + (int)xt_rows;
+    inroom = xt_base && !kind && y + n <= xt_lr[XT_LR_ROOM][1] + (int)xt_rows;
     ground = inroom ? -1 : XT_C_NAVY;
     bx_new(x, y, w, n, ground);
     xt_pf_rows += n;
@@ -409,7 +450,7 @@ static int xt_render_strip(void)
     if (n >= XT_MIN_ROWS) {             /* tall enough to learn from */
         cost = xt_pf_elapsed(XT_PF_SLICE) - t0;
         per = cost / (unsigned)n / (unsigned)cols + 1;
-        xt_unit = (xt_unit >> 1) + (per >> 1) + 1;
+        xt_unit[kind] = (xt_unit[kind] >> 1) + (per >> 1) + 1;
     }
     xt_q[0][1] += n;
     if (xt_q[0][1] > xt_q[0][3]) {
@@ -429,8 +470,8 @@ int xt_render_slice(void)
     if (xt_pf_gapon) xt_pf_add(XT_PF_GAP, XT_PF_GAP);
     xt_pf_mark(XT_PF_SLICE);
     xt_pf_band();
-    while (more && xt_pf_elapsed(XT_PF_SLICE) < XT_SLICE_PIT)
-        more = xt_render_strip();
+    while (more > 0 && xt_pf_elapsed(XT_PF_SLICE) < XT_SLICE_PIT)
+        more = xt_render_strip();       /* -1: the next strip opens the next slice */
     xt_pf_span(XT_PF_SLICE, XT_PF_SLICE);
     if (xt_spent > xt_slice_bytes_max) xt_slice_bytes_max = xt_spent;
     if (xt_pf_armed == 2) { xt_pf_span(XT_PF_FIRST, XT_PF_INPUT); xt_pf_armed = 1; }
