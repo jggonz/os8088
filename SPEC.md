@@ -263255,6 +263255,15 @@ dimmed rather than offering presses that can only toast.
 Filled in as rows land: `t_wall` (fast), the rows each story names, and the
 QA pass's list (docs/plans/WALLPAPER-PLAN.md).
 
+### 136.12 Browse... and picture import (the owner's D13-D15, 2026-11-30)
+
+A wallpaper from anywhere: Browse... on both Control Panel faces picks a
+`.WAL`, a PNG or a JPEG on any drive and folder. A `.WAL` is shown at once; a
+PNG or a JPEG is turned into a tile by `WALLIMP.O88`, a package that hosts
+PiXEL's own decoder source as its lazy parts (the Browser's §71.30 pattern)
+and never runs PiXEL. Nothing resident is spent on any kernel. The
+subsections below are the contract, written before the code.
+
 ## 137. JOYSTICK.DRV - the game port, one driver for every game (`drivers/joy/`, `apps/os88joy.inc`)
 
 **Status: the plan is `docs/plans/JOYSTICK-PLAN.md`; each story there says
