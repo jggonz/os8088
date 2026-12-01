@@ -19,6 +19,7 @@ name = "Blue Spruce"
 
 [T04]
 name = "Scotch Pine"
+stand_y = 236    # the green cross stand; the narrowing scan misses it
 
 [T05]
 name = "Slim Fir"
@@ -28,9 +29,12 @@ name = "Snowy Fir"
 
 [T07]
 name = "Silver Tinsel"
+stand_y = 240    # the silver tripod stand
 
 [T08]
 name = "Little Pine"
+# pads, not whorls: a light string across the upper pads
+string = [[[30, 32], [36, 32], [42, 32], [46, 32], [52, 32], [58, 34], [64, 34]]]
 
 [T09]
 name = "Scrawny Spruce"
@@ -40,9 +44,11 @@ name = "Crooked Pine"
 
 [T11]
 name = "One-Sided Fir"
+stand_y = 234
 
 [T12]
 name = "Long-Legged Fir"
+stand_y = 248
 
 [T13]
 name = "Potted Spruce"
@@ -53,6 +59,9 @@ topper = [[48, 0], [130, 0]]    # two leaders: a topper on each
 
 [T15]
 name = "Droopy Pine"
+stand_y = 222
 
 [T16]
 name = "Tabletop Tree"
+drape = [[[8, 44], [14, 44], [20, 44], [26, 44], [31, 44], [37, 44], [43, 44], [49, 44], [55, 44]]]
+string = [[[16, 22], [22, 22], [27, 22], [32, 26], [38, 28], [44, 28], [47, 28]]]
