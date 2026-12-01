@@ -90,6 +90,10 @@ static void test_placement(void)
     CHECK(xt_pt_rx == T1X + 48 && xt_pt_ry == T1Y + 56);
     CHECK(xt_pt_bx1 == T1X + 44 && xt_pt_by1 == T1Y + 52 && xt_pt_bx2 == T1X + 51 && xt_pt_by2 == T1Y + 59);
     CHECK(!xt_place_test(1, T1X + 2, T1Y + 6) && xt_pt_reason == XT_R_NOTREE);
+    /* off the foliage but within 12 px of a foliage cell centre: the hook snaps to that centre */
+    CHECK(xt_place_test(1, T1X + 20, T1Y + 58) && xt_pt_x == 22 && xt_pt_y == 62 && xt_pt_rx == T1X + 22);
+    CHECK(!xt_place_test(1, T1X + 4, T1Y + 58) && xt_pt_reason == XT_R_NOTREE);          /* 22 px away */
+    CHECK(xt_place_test(1, T1X + 48, T1Y + 103) && xt_pt_y < 104);                       /* never onto the stand */
     CHECK(!xt_place_test(1, T1X + 48, T1Y + 110) && xt_pt_reason == XT_R_STAND);
     CHECK(!xt_place_test(1, T1X - 30, T1Y + 56) && xt_pt_reason == XT_R_NOTREE);
     /* toppers snap to a free anchor, nearest first, within 48 px */
