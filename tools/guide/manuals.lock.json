@@ -19,6 +19,22 @@
   "strings": null,
   "why": "first stamp: every page written and reviewed for the project guide, 2026-10-17"
  },
+ "2BASIC_O88": {
+  "sources": [
+   "apps/2basic"
+  ],
+  "stamped": "492027cb4",
+  "strings": "2079aa734d94a001",
+  "why": "carried from the web guide, where they were first written; LIST/RUN/HELP, 288 lines, 32,767, OPEN/ADD/REMOVE/SAVE AS and RESGUIDE.TXT checked against apps/2basic"
+ },
+ "2BRES_O88": {
+  "sources": [
+   "apps/2basic"
+  ],
+  "stamped": "492027cb4",
+  "strings": "2079aa734d94a001",
+  "why": "carried from the web guide, where they were first written; LIST/RUN/HELP, 288 lines, 32,767, OPEN/ADD/REMOVE/SAVE AS and RESGUIDE.TXT checked against apps/2basic"
+ },
  "APPDATA": {
   "sources": [],
   "stamped": "e4576a70",
@@ -156,9 +172,9 @@
   "sources": [
    "apps/breadxt"
   ],
-  "stamped": "f7a9719fc",
+  "stamped": "492027cb4",
   "strings": "b6ae43b5917b6bff",
-  "why": "first page: menus, keys, layouts, examples and limits read from apps/breadxt (ui.c, face.c, model.c, HELP.TXT, art/help.txt) and SPEC.md 130"
+  "why": "the web guide's screenshot added; text unchanged"
  },
  "BROWSER_HTM": {
   "sources": [],
@@ -178,9 +194,9 @@
   "sources": [
    "apps/byteopoly"
   ],
-  "stamped": "f7a9719fc",
+  "stamped": "492027cb4",
   "strings": "ad32fa0d2ff4185c",
-  "why": "first page: menus, keys, panels, cable play and saves read from apps/byteopoly (bp_app.c, bp_panels.c, art/tx-*.txt, art/help.txt) and SPEC.md 131"
+  "why": "the web guide's screenshot added; text unchanged"
  },
  "C64": {
   "sources": [],
@@ -309,7 +325,7 @@
   ],
   "stamped": "52a344c85",
   "strings": "b846855d2ee6d39a",
-  "why": "added the Wallpaper page (None and six pictures, sample, remembered, unavailable toast); no Browse"
+  "why": "added the Wallpaper page (None and six pictures, sample, remembered, unavailable toast); no Browse. Merged with main's 492027cb4 stamp: carried back the web guide's corrections: the system volume's drive letter in Needs Sys Disk / Not Saved (ctrl.inc appends it), and WIN16 runs Windows 3.1 programs too"
  },
  "CWORD": {
   "sources": [],
@@ -1475,9 +1491,9 @@
   "sources": [
    "apps/win16"
   ],
-  "stamped": "5b15d6e7f",
+  "stamped": "492027cb4",
   "strings": "60b62591a5fcb95f",
-  "why": "WIN16-NEXT round 2: libraries are also found in the shared SYSTEM\\APPDATA\\WIN16 folder and in a folder the program names (SPEC 124.23.1.1, 124.25.22); the rest (odd selectors, DDEML with no server, window properties, the locked-move rule, a background task's message as a toast) is below the page's level of detail or kern_mega-only"
+  "why": "carried back the web guide's corrections: the system volume's drive letter in Needs Sys Disk / Not Saved (ctrl.inc appends it), and WIN16 runs Windows 3.1 programs too"
  },
  "WIN16_TXT": {
   "sources": [

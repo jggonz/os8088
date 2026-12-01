@@ -75485,6 +75485,68 @@ The caption — "Switches now, and is kept" — is true of the tick; the un-tick
 is the one exception, §39.30 says why, and it is not spent a line of a page
 that has none to spare.
 
+#### 31.10.5 PC1 refresh rate — 50 Hz / 60 Hz (PC1)
+
+On an identified Olivetti Prodest PC1 only, the compact Display page replaces
+its bottom caption with two radio controls, **50 Hz** and **60 Hz (PC1)**.
+They occupy pane y=120..131, with glyphs at x=4 and x=90 and control IDs 6/7.
+The adapter and desktop-extension controls retain their existing positions.
+The page remains available even if the PC1 has only one detected adapter.
+Other machines retain the original caption and have no refresh-rate control.
+The radios' hit band (pane y=118..131) meets the desktop-extension row's,
+which runs to y=121: where that row is drawn, on a two-display machine, the
+shared rows are its. The wide face (§135) has no PC1 row, so a PC1 whose
+primary display is a VGA keeps its saved rate at boot but shows no control.
+
+The user choice applies immediately and is saved on panel close (§31.8).
+`SYSTEM.CFG` key `P1`, version 1, one byte, stages `CFG_PC1`: 0 means no
+override, 50 and 60 select the corresponding frequency; other values are
+ignored. A missing record leaves the BIOS configuration alone. The boot
+applies a valid saved override after the adapter/desktop setup, before the
+desktop paint. Carrying the configuration to another machine never writes
+PC1 video ports. The no-override UI shows the BIOS PC1 default, 50 Hz; it is
+not a hardware readback and cannot discover a utility run before os8088.
+A click on either radio therefore always rewrites the register, the one
+already shown included - that is how a rate changed behind the panel (a
+utility, or a resume from a hard-disk hibernation image, which does not pass
+the boot's reapply) is put back - and only a changed value is staged.
+
+`kernel/pc1video.inc` is shared source for the temporary boot code and
+`CTRL.DRV`, not a resident driver. Its probe requires CPU_8086 and the PC1
+ROM identity at F000:FFFD (FE44h, FE49h or FE4Ah, §9.15) before reading the
+V40 configuration ports: FFFBh must return C0h and FFF8h D0h, as in the
+supplied CRT.COM. A protected-mode kern_mega refuses before loading a real
+ROM segment. Probe outputs CF (clear means PC1), preserving registers.
+Apply takes AL=50/60, preserves registers and refuses unsupported values or
+machines without writing ports. It selects Yamaha V6355D register 65h by
+writing 65h to DDh and then writes 89h (50 Hz) or 81h (60 Hz) to DEh in one
+pushf/cli/popf transaction. These registers are write-only: no read/modify/
+write is attempted. The whole byte is the documented PC1 200-line,
+dynamic-VRAM, CGA-monitor, mouse configuration, differing only in bit 3.
+
+Reference: John Elliott's PC1 and V6355D descriptions at
+https://www.seasip.info/VintagePC/prodestpc1.html and
+https://www.seasip.info/VintagePC/v6355d.html. The supplied 100-byte CRT.COM
+(SHA256 e634d34ba7ca474d168c239ca60aff55e0cb2919d606d3e4630178bcf267598b)
+confirms the 60 Hz transaction; the owner confirmed it works on composite.
+89h is the documented BIOS 50 Hz value, not a disassembly of PERITEL.COM.
+The BIOS initializes these extended registers once (0040:008A bit 1), so
+ordinary BIOS mode changes do not require a permanent mode-set hook.
+The owner verified the os8088 implementation on the real PC1 with composite
+output: selecting 60 Hz, returning to 50 Hz and persistence at boot all work
+correctly. This is a functional field report, not an instrumented frequency
+measurement. Fullscreen/DOS transitions and mouse coexistence have not been
+reported separately.
+
+This setting ships on kern_big, kern_emu and kern_mega. kern_small has no
+SYSTEM.CFG reader (§51.0), so it has no persistent PC1 control. kern_mega on
+an 8086-class CPU declines protected mode and runs in real mode with tier
+CPU_8086, where the control works as on kern_big; a protected-mode kern_mega
+(tier 286 or above) refuses at the probe's first instruction. `P1` follows
+`JS` and `ZP` (only §136.4's `WP` comes after it), so kern_emu - whose file
+buffer ends inside a kern_big file's `JS` record - does not carry a big
+kernel's `P1`, as it carries neither `JS` nor `ZP` (§137.5, §138.5). No package or driver ABI changes.
+
 ### 31.13 Dock page — where the strip stands, and whether it hides
 
 `Dock` is the seventh static row in `cp_items`, **last**, so no record index
@@ -263097,6 +263159,18 @@ The rows that cover them: `megasheet`, `officetrap-sheet`, `megamod` and
 `megapkg` (the PUSH_CSDATA / CSDO stores a package and its modules make on
 kern_mega), and `megapmmouse`, `pmbox` and `megasbgap` (the IRQ capture -
 `int 33h` included - around a real-mode reflection, on 86Box's 286).
+
+**Merging main at `aa8551d8b` (#413, §31.10.5, 2026-11-30) crossed no
+rung.** The PC1 refresh byte `CFG_PC1` is one `.bss` byte on kern_big,
+kern_emu and kern_mega (kern_mega's image 50,172 with **4 left**, kern_big 189,
+kern_emu 109, kern_small unchanged at 451), and its probe and apply run from
+`.boot3` and `CTRL.DRV`. `'P1'` keeps main's place after `'JS'` and `'ZP'`,
+and `'WP'` follows it as the last key. `CFG_NKEY` is 20 with the Zip and
+joystick keys, 19 with one of them and 18 with neither (kern_emu), and
+`CFG_FBUF` is 203. Not a rung but a step: kern_big's `.boot3` crossed a
+lift step, from 8,704 to 9,216 bytes. It costs 0 resident bytes and leaves
+19,456 of the 128KB boot ceiling, where 19,968 were left before. Main alone
+does not cross that step.
 
 #### 136.10.2 `MOD_MAX_KB` 17 -> 18 (the owner's choice, D7, 2026-11-24)
 
