@@ -556,7 +556,8 @@ same def indices.
   addressing rows through the two banks by additions only.
 - **Snow.** Graphics-mode writes do not snow on a CGA, so a commit is not
   tied to retrace. The vertical retrace only paces the idle loop.
-- **Slices.** A slice is at most 1,600 frame bytes. The strip's bands are
+- **Slices.** A slice is at most 640 frame bytes, and a row of palette
+  cells wider than 40 bytes goes as two four-cell slices. The strip's bands are
   slices of their own, and the room is not composed under the strip.
 - **Music.** The music tick is polled from the loop and between a load's
   reads. A load pauses the music (7.3).
