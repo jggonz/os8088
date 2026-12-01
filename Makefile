@@ -467,8 +467,10 @@ endif
 # RTC=none|at|ns|rp|bios forces one rung of the clock ladder instead of
 # walking it (SPEC.md 37.90). Same reason as VIDEO=: QEMU has an MC146818 and
 # nothing else, so rung 1 always wins there and the other three would never
-# be reached under the QMP harness. `none` exercises the fallback date.
-RTCFORCE_none := 5
+# be reached under the QMP harness. `none` exercises the fallback date: a
+# CLK_FORCE no CLK_T_* will ever be - it was 5 until the latched SixPakPlus
+# took 5 and 6 (SPEC.md 37.90.2).
+RTCFORCE_none := 255
 RTCFORCE_at   := 1
 RTCFORCE_ns   := 2
 RTCFORCE_rp   := 3

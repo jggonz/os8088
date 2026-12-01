@@ -4471,3 +4471,39 @@ keeps auto-init.
 (page 1 should read `auto no (8237 no wrap)` and the play test should sound
 all ten seconds), then Tracker off the ordinary disks.
 
+
+---
+
+## 71. A later AST SixPakPlus: ASTCLOCK reads its clock, os8088 says `Hardware clock: none` (OPEN - fix landed, SPEC.md 37.90.2; awaiting the tester's run of it)
+
+**Symptom.** On a tester's XT with a later SixPakPlus (MM58167AN, 74LS174/374
+beside it), ASTCLOCK v1.21 run with its defaults printed a live time, while
+os8088 came up on the fallback date. §37.92's block, read by SYSBENCH:
+`tier that answered 0`, `int 1Ah readable 0`, `NS probe stop hex 0001`,
+`NS reg 00 hex 00FF` - refused at the first gate, on an FFh.
+
+**Ruled out.** Not the jumper and not the base: ASTCLOCK defaults to 2C0h, and
+its time advanced between two runs a minute apart (20:50:45, 20:51:50). Not a
+gate stricter than its silicon: nothing at 2C0h behaved like a direct-mapped
+MM58167 at all. RTCPROBE (direct reads, inside os8088's DOS) saw FFh on
+2C0h-2C7h whatever was left on the bus, and bus residue (E9h/EBh/EDh/EFh) on
+2C8h-2DFh and on an empty 2E0h.
+
+**Found.** The board puts its clock behind an index latch: register number
+OUT to 2C0h, data through 2C1h. RTCPROB2 (indexed reads) showed a running
+MM58167 - 00:26:36, 1 December, 09h = 0Bh, 0Ah = 2Eh, 0Bh = DEh, 0Dh = 0Ah,
+the seconds counting 37 -> 39 - one latch away from every signature §37.90
+tests. ASTCLOCK has three paths (direct, latched National, latched Ricoh
+RP5C15, the last told apart by AST TB-0143's 0Dh test); this kernel had the
+first. The FFh's bit 0 is what sends ASTCLOCK down the latched path.
+
+**Fix.** Tiers 5 (`CLK_T_NSX`) and 6 (`CLK_T_RPX`), both chips the later
+boards shipped with (SPEC.md 37.90.2). `tests/unit/t_rtcladder.py` runs the
+built probe and writer against a model of this card loaded with the dump
+above and reads 1 Dec 2026 00:26:36; on main it reads `tier 0, stop 01`, the
+field line exactly; and ASTCLOCK v1.21, run under the same harness, reads
+our writes back on all three chips.
+
+**To close:** the tester boots the rebuilt system disk. The Date/Time page
+should say `Hardware clock: 58167 2C0/1`; a set should survive Ctrl-Alt-Del
+and read back under DOS with ASTCLOCK, year included.

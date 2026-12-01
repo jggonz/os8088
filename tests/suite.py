@@ -3466,6 +3466,23 @@ FULL = [
 # single-subject gates; several are worth reading before touching their area.
 # --------------------------------------------------------------------------
 SOAK = [
+    Row("rtcladder", "soak", py("tests/unit/t_rtcladder.py"), 0.2,
+        "SPEC.md 37.90-37.90.2: the BUILT clock ladder (.boot3's clk_probe "
+        "and CTRL.DRV's clk_rtc_write, lifted out of kernel-full.bin by "
+        "kernel.map) run under Unicorn against modelled XT clock cards: the "
+        "original SixPakPlus (MM58167 direct), the later board's latch with "
+        "its National (tier 5, the field card's own register dump) or its "
+        "Ricoh RP5C15 (tier 6, MODE reading 0 per AST TB-0143), a latch "
+        "with an empty socket, an empty slot floating and pulled high, and "
+        "a Toshiba-style RP5C01 nobody may write. Checks the tier, the date, "
+        "the debug step, every write's port, that the Ricoh's timer is left "
+        "RUNNING, and that a set lands in ASTCLOCK's conventions (binary "
+        "month shadow, year - 1980, the DEh mark). No emulator models the "
+        "latched board. With $OS88_ASTCLOCK naming ASTCLOCK.COM v1.21 it "
+        "also runs AST's own utility over each written chip. On main before "
+        "the latch it fails 10 checks: the latched card reads tier 0, stop "
+        "01 - the field card's SYSBENCH line exactly",
+        needs=("unicorn",), wants=("build/kernel-full.bin",)),
     Row("inputchk", "soak", py("tests/unit/t_inputchk.py"), 0.1,
         "SPEC.md 139.4: INPUTCHK reads the kernel's 'MO' debug block by "
         "offset - the one shipped reader SPEC.md 57.3 names - so "
