@@ -234,8 +234,11 @@ def cylinder(b, ui):
             b.click()
 
     def _wait(cond, what, secs):
-        return b.until(cond, what, int(secs * 1000), 50, need=False) \
-            is not None
+        try:
+            b.until(cond, what, int(secs * 1000), 50)
+            return True
+        except SystemExit:
+            return False
     cpface.select(_Mem, _Mouse, S, wx + 1, wy + G.TITLE_H + 1, row,
                   who="megacz", wait=_wait)
     b.until(lambda: rb(b, S("cp_sel")) == page, "the Floppy page",
