@@ -261677,6 +261677,28 @@ routines that follow it:
 Byteopoly's banks: song bank 1,129 bytes (4 songs, 37 pitches, 7 patches,
 20 patterns), effects bank 357 (20 effects), of a 5 KB allowance.
 
+**The second player** (`GKM_V2`, 133.8.6), from the nasm map of
+`tests/xmjuke` assembled with `GKM_NV 8` (the build XMASTREE uses); the
+first player above is unchanged byte for byte:
+
+| routines | bytes |
+|---|---|
+| `gkm_init` | 23 |
+| the choice: `gkm_route`, `gkm_route_now`, `gkm_avail`, `gkm_hasmidi`, `gkm_resolve`/`gkm_auto`/`gkm_rcaps` | 182 |
+| `gkm_pause` 58, `gkm_level` 11, `gkm_playing` 5, `gkm_volume` 40, `gkm_done` 12 | 126 |
+| `gkm_stop`, `gkm_rel` (142) and the MIDI batch: `gkm_moff`, `gkm_mput2`, `gkm_mput`, `gkm_mstat`, `gkm_mflush` | 258 |
+| `gkm_mbank`, `gkm_xbank`, `gkm_bank` | 30 |
+| `gkm_play` (189), `gkm_reacq`, `gkm_acq`/`gkm_acqas` (165) | 373 |
+| `gkm_mopen`, `gkm_gmon` | 180 |
+| `gkm_tick`, `gkm_mstep` (276), `gkm_out` (200) | 510 |
+| `gkm_sfx`, `gkm_fstep`, `gkm_fxend` | 181 |
+| **.text** | **1,863** |
+| .bss: eight 18-byte voices, the song record pointer, the pin, the MIDI batch count and running status, the choice, pause, lost, level and held flags | 176 |
+
+XMASTREE's banks (`tools/os88xmmus.py`, ten tracks): song bank 11,751
+bytes (58 pitches, 26 patches, 68 patterns; 7,298 as an LZ4 part),
+effects bank 120 (8 effects), of a 16 KB allowance the compiler enforces.
+
 ## 134. Borat Teaches Typing (`apps/boratype/`)
 
 Native C typing tutor. Its binding contract is docs/BORATYPE-SPEC.md;
