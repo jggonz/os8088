@@ -2298,7 +2298,7 @@ CGA_W, CGA_H = 320, 200
 CGA_EGA = [0, 10, 12, 14]
 CGA_OF = {0: 0, 10: 1, 12: 2, 14: 3, KEY: None}
 CGA_PLAN = [[0], [10], [12], [14], [0, 10], [0, 12], [0, 14], [10, 14], [12, 14], [10, 12]]
-CGA_DROP = ('relabel', 'palette', 'no_colour', 'allow', 'forbid', 'flatten', 'flicker_cga')
+CGA_DROP = ('relabel', 'palette', 'no_colour', 'allow', 'forbid', 'flatten', 'flicker_cga', 'brick')
 
 
 def cga_w(w):
@@ -2316,7 +2316,7 @@ def cga_cfg(cfg):
     # four colours: a dither pair is the only way to a mid tone, so pairs
     # are not penalised against singles as they are in 16
     c.update({'single_bonus': 3.0, 'pair_penalty': 0.1, 'black_bias': 0.8})
-    c.update(cfg.get('cga', {}))
+    c.update({k: v for k, v in cfg.get('cga', {}).items() if k != 'brick'})
     return c
 
 
@@ -2336,6 +2336,13 @@ def cga_room(aid, cfg, master):
     labels = despeckle(labels, opaque, q, c)
     labels = smooth(labels, opaque, q, c)
     idx = render_labels(labels, opaque, q)
+    if cfg.get('cga', {}).get('brick'):
+        # the drawn brick wall at CGA scale: meta scaled to 320 x 200
+        sx, sy = CGA_W / ROOM_W, CGA_H / ROOM_H
+        cm = {'skirting_y': int(meta['skirting_y'] * sy),
+              'glass': [[int(gx * sx), int(gy * sy), int(gw * sx + 1), int(gh * sy + 1)]
+                        for gx, gy, gw, gh in meta.get('glass', [])]}
+        idx, _ = brick_wall(idx, idx.copy(), cm, cfg['cga']['brick'])
     os.makedirs(CGA_DIR, exist_ok=True)
     write_indexed(os.path.join(CGA_DIR, aid + '.png'), CGA_W, CGA_H, EGA,
                   [bytes(r) for r in idx.astype(np.uint8)])
@@ -2618,24 +2625,42 @@ THUMB_DIR = os.path.join(ART, 'thumbs')
 
 
 def thumb_room(aid, cfg, master):
-    """A room thumbnail straight from the master: the room's crop, plans
-    and relabels (boxes scaled), quantised at 128 x 96."""
+    """A room thumbnail from the FINAL converted room (so it is the same
+    design, drawn fixes such as R09's brick included): the 448 x 336
+    colour source averaged in linear light to 128 x 96 and re-quantised
+    with the room's plan (its checker mixes come back as the same pairs);
+    the mono twin from the final mono room, each 3.5 x 3.5 area's white
+    coverage drawn as the nearest of the five 2x2 levels."""
     np = _np()
     cfg = with_defaults(cfg, ROOM_DEFAULTS)
     W, H = THUMB_ROOM
-    rgb = load_master(master, cfg)
-    Hm, Wm = rgb.shape[:2]
-    box = cfg.get('crop')
-    if not box:
-        cw = Hm * 4 // 3
-        x0 = (Wm - cw) // 2
-        box = [x0, 0, x0 + cw, Hm]
-    meta = load_toml(os.path.join(ART, 'rooms.toml')).get(aid, {})
-    cfg = dict(cfg, _meta=meta, _scale=W / ROOM_W, bil_iter=1)
-    labels, opaque, q = quantise(rgb, np.ones((Hm, Wm)), W, H, box, cfg)
-    labels = despeckle(labels, opaque, q, cfg)
+    man = load_manifest()
+    rec = man['assets'][aid]
+    _, _, _, crow = read_indexed(os.path.join(ART, rec['source']))
+    _, _, _, mrow = read_indexed(os.path.join(ART, rec['mono']))
+    rgb = np.array([[EGA[v] for v in r] for r in crow], dtype=np.float64)
+    c = {k: v for k, v in cfg.items() if k not in ('relabel', 'flatten', 'brick', 'cga')}
+    c.update(bil_iter=0, vote_min=2.0)          # no smoothing, no crisp vote
+    labels, opaque, q = quantise(rgb, np.ones((ROOM_H, ROOM_W)), W, H,
+                                 [0, 0, ROOM_W, ROOM_H], c)
     idx = render_labels(labels, opaque, q)
-    mono, _ = mono_twin(labels, opaque, q, dict(cfg, mono_thin=False))
+    # mono: coverage of white per thumbnail pixel -> a 2x2 level
+    m = np.array([list(r) for r in mrow], dtype=np.float64)
+    cov = np.zeros((H, W))
+    sx, sy = ROOM_W / W, ROOM_H / H
+    for ty in range(H):
+        y0, y1 = int(ty * sy), int((ty + 1) * sy + 0.999)
+        for tx in range(W):
+            x0, x1 = int(tx * sx), int((tx + 1) * sx + 0.999)
+            cov[ty, tx] = m[y0:y1, x0:x1].mean()
+    yy, xx = np.mgrid[0:H, 0:W]
+    ex, ey = (xx & 1) == 0, (yy & 1) == 0
+    lev = np.clip(np.rint(cov * 4), 0, 4)
+    mono = np.ones((H, W), dtype=np.uint8)
+    mono = np.where(lev == 0, 0, mono)
+    mono = np.where(lev == 1, (ex & ey).astype(np.uint8), mono)
+    mono = np.where(lev == 2, (((xx + yy) & 1) == 1).astype(np.uint8), mono)
+    mono = np.where(lev == 3, (~(ex & ey)).astype(np.uint8), mono)
     return idx, mono
 
 
@@ -2682,6 +2707,7 @@ def cmd_thumbs(a):
         write_indexed(base + '.png', w, h, EGA, [bytes(r) for r in idx])
         write_indexed(base + '-m.png', w, h, MONO_PAL[:2], [bytes(r) for r in mono])
         rec = man['assets'][aid]
+        rec['thumb_from'] = [rec['source_sha256'], rec['mono_sha256']]
         rec['thumb'] = os.path.relpath(base + '.png', ART)
         rec['thumb_sha256'] = sha256_file(base + '.png')
         rec['thumb_mono'] = os.path.relpath(base + '-m.png', ART)
@@ -2716,6 +2742,10 @@ def build_thumbs(man):
             if sha256_file(pth) != rec[key + '_sha256']:
                 raise BuildError('%s: changed since the manifest recorded it'
                                  % os.path.relpath(pth, ROOT))
+            if rec.get('thumb_from') != [rec['source_sha256'], rec['mono_sha256']]:
+                raise BuildError('%s: the thumbnail is older than its %s source '
+                                 '(run os88xmart.py thumbs %s)'
+                                 % (aid, 'room' if k == 'R' else 'tree', aid))
             want = THUMB_ROOM if k == 'R' else THUMB_TREE
             w, h, rows = check_source(pth, 'room-m' if mono else 'room', *want)
             pics.append(P.thumb_record(rows, w, 1 if mono else 4))
