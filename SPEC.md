@@ -41451,6 +41451,121 @@ way, and its longest commit moved 62 -> 59 ms of host time. **+114 bytes
 of `.cold`**, resident, on `kern_big`; the WRITE_SEQ rows (`wseq*`, the
 full-volume `wseqfull` among them) and `tests/ftpkeep.py` are green on it.
 
+#### 18.4.10.1 …and the free COUNT is kept, not counted again after every write (`kern_big`, `kern_mega`)
+
+**What it was.** Every write re-lists the window that did it, and the
+re-list re-measures its status line (§22.7, `fm_measure` from `fmv_bcast`).
+The free figure is `dsk_free_clus_x`, which counts every entry in the FAT.
+A floppy's FAT is resident, so that count is CPU only. A FAT16 volume's FAT
+is paged through the nine-sector window (§18.8), so the count reads the
+WHOLE FAT again, after every write, to learn a number the write itself
+changed by a few clusters.
+
+Seen on a Zip disk (§138). An IBM-formatted Zip 100 is FAT16 with
+49,039 clusters and a **192-sector FAT**. A 44,516-byte paste from a floppy
+onto it, on MartyPC's 4.77 MHz XT with the VPI0 nibble drive:
+
+| | guest s | Zip commands | sectors read |
+|---|---:|---:|---:|
+| the paste, bar up (copy, flushes, entry) | 4.4 | 11 | 12 |
+| the re-list's mount and directory | 0.22 | 3 | 11 |
+| **the re-list's free count, nothing on screen moving** | **4.3** | **23** | **207** |
+
+The whole FAT, 23 window loads at ~187 ms each, after the bar had already
+finished. A hard disk pays the same reads at its own speed.
+
+**Measured after** (the same paste, breakpoints on `fcp_paste`, `fcp_stop`
+and `fm_measure.used`, guest cycles):
+
+| | before | after |
+|---|---:|---:|
+| Paste to the re-list's figure | 9.32 s | **4.84 s** |
+| the bar ending (`fcp_stop`) to the same point | 4.57 s | **0.23 s** |
+| Zip sectors read over the whole paste | 230 | **23** |
+| SCSI commands | 37 | **14** |
+
+The 0.23 s left is the re-list's own mount and directory read. The copy
+engine's room check (§22.5.2.1) answers from the kept count too, with no
+read. `tests/zipfree.py` is the row.
+
+**What it is now.** The kernel keeps ONE volume's free count, in three
+bytes of `.bss`: `[dsk_fcnt]` (the count) and `[dsk_fcvol]` (the volume it
+is kept for, PLUS ONE, so that `.bss`'s zero is "none" and needs no
+initialiser in the image).
+
+- **Kept** by `dsk_free_clus_x`'s FAT16 walk when it finishes the whole FAT,
+  on a volume whose head is banked for good (`[dsk_bpbok]` = 1, §18.9.2: a
+  fixed disk or a driver volume such as C: or the Zip). A walk that stopped
+  at `[dsk_fcgoal]` (§22.5.2.1) or at a window that would not load is not a
+  count, and is not kept. A floppy is FAT12 and is never kept: its count
+  reads nothing.
+- **Answered** from the cache whenever `[disk_drive]` is `[dsk_fcvol]`,
+  before the walk loads any window. That covers every caller: the status
+  line, `OSAPI_FILE_DFREE`, `OSAPI_VOL_STAT` (DOS's AH=36h), and the copy
+  engine's room check.
+- **Moved** by `dskw_setfat`'s FAT16 arm, the one writer of the FAT
+  (§18.8). When the volume being written is `[dsk_fcvol]`, an entry that goes
+  from 0 to non-zero takes one from the count and an entry that goes from
+  non-zero to 0 adds one. Every allocation, chain free, rollback free, held
+  stream and FSCK repair goes through it, so the count follows the in-memory
+  FAT exactly, including dirt that has not been flushed yet.
+- **Forgotten** (`[dsk_fcvol]` = 0) wherever the in-memory FAT and the
+  disk can part:
+  - `dsk_bpb_bank_zap`: any I/O error, which is how a Zip's 06h arrives
+    (§138.1), and a volume-table change (`dsk_vol_add`/`dsk_vol_del`, a
+    reformat between an unmount and a mount);
+  - `dskw_refat`: a rollback, which throws away FAT edits the count has
+    already moved for. The mount's own reset of the window is not a
+    rollback (the park before it has flushed), so it enters at
+    `dskw_refat0`, past the forget;
+  - `dws_hlose`: a held stream's banked dirt lost with its window
+    (§18.8.5);
+  - a resume (`hbm_wake`'s step 3, §87.4). The image was taken before the
+    hibernation file was written to the disk, and a kern_dos session (§96.49)
+    resumes the same way after a DOS program has written to it.
+
+  A floppy's batch-end zap (`dsk_bpb_flopzap`) is not on the list: it
+  forgets only batch-scoped rows, and a kept count is never one of those.
+
+**Why one volume and not one per volume.** `kern_mega`'s image rung had 4
+bytes left. One volume costs 3 bytes of `.bss` there; eight would have cost
+16. The
+case that matters is a copy between a floppy and one big volume, and a floppy
+is never kept, so it never pushes the big volume's count out. Two big volumes
+written alternately take turns, and each turn counts once, as it did before.
+
+**Why it is safe to trust.** The count is kept exactly as long as the BPB
+bank vouches for the volume. A Zip disk swapped by hand answers 06h, which
+is an I/O error, which zaps the bank and the count with it. A fixed disk is
+not swapped. The trust is the same one §18.9.2 already places in the banked
+head, and a wrong count could only misstate a free figure or let the room
+check pass a file that `fcp_undo` (§22.5.2) then removes. It cannot hand
+out a cluster: the allocator reads the FAT, never the count.
+
+**Where it is.** `DSK_FCC` (`kernel/disk.inc`) is defined for `kern_big`
+and `kern_mega`. Three kernels assemble without it, byte for byte as before:
+
+- `kern_small` has no driver volumes and no window worth keeping;
+- `kern_dos` runs the DOS program's writes through its own copy of this
+  layer, and the resume above forgets the kernel's count when it comes back;
+- `kern_emu` had 96 bytes left in its rung and this is 95 there, which
+  crossed it once alignment was counted. That kernel has no Zip drive
+  (§138.1), so it keeps counting its hard disks the old way. Taking it
+  later means paying the rung, or one of §138.1's two withdrawn folds.
+
+**What it cost** (`tools/kernsize.py`, against the tree before it):
+
+| kernel | `.cold` | `.bss` | rung left before → after |
+|---|---:|---:|---|
+| `kern_big` | +92 | +3 | kernel 176 → 81 |
+| `kern_mega` | +89 | +3 | image 4 → 1, `.cold` 222 → 133 |
+| `kern_emu`, `kern_small` | 0 | 0 | unchanged |
+
+`HIBER.DRV` grows by 3 bytes for the resume's forget. Every insertion in
+`disk.inc` is an even number of bytes (the `jmp near` in the cache test is
+the pad), so `dsk_xfer`, `dsk_runcap` and `dsk_next_clus_x` keep the parity
+they were measured at (`t_hotpar`).
+
 ### 18.4.7 `OSAPI_FILE_WRITE_AT` — the same offset, going the other way
 
 `OSAPI_FILE_READ_AT` gave a package a byte offset to read from and left the
@@ -41846,7 +41961,10 @@ as freely as it likes"* — did not follow from it, and was wrong.
 
 `dsk_free_clus_x` **counts every entry in the FAT**. The cost is
 O(clusters) of CPU: on the field's 20MB hard disk, on a 4.77 MHz 8088,
-**~105 ms a call**, measured. That is a fifth of a floppy seek and four
+**~105 ms a call**, measured. (On `kern_big` and `kern_mega` a FAT16
+volume's count is now kept after its first walk, §18.4.10.1, so a repeat
+call there is free - but the first one after a mount, a disk swap or an I/O
+error is still this walk, and a caller must still not loop on it.) That is a fifth of a floppy seek and four
 thousand times a `mov`, for a cell whose documentation said it was free.
 
 `apps/ftpd` read that sentence and asked it once per chunk. Its own instrument
@@ -58427,7 +58545,10 @@ whole design.**
   `fm_measure`, called from `fmv_load` and `fmv_bcast`, the two places a
   window's listing is replaced — and never from the painter. A repaint, a
   raise, a resize, a scroll and a selection all cost nothing, which is the
-  same rule §22.1 already applies to the listing itself.
+  same rule §22.1 already applies to the listing itself. **On a FAT16
+  volume "once per mount" was every write's re-list**, and the whole FAT
+  read again each time; §18.4.10.1 keeps the count instead, so after the
+  first walk a re-list's figure costs no read (`kern_big`, `kern_mega`).
 
 Both live in the window's `KD_POOL` block (`FS_FREE`, `FS_USED`), both are KB
 in a word, and both use **0xFFFF for "not known"**, drawn as `?`. A failed

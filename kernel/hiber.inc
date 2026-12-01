@@ -5051,6 +5051,12 @@ hbm_wake:
     jb .drop
     xor ax, ax                  ; (AL is DVOL_MAX here, and spent)
     mov [dsk_mntok], al
+%ifdef DSK_FCC
+    mov [dsk_fcvol], al         ; ...and no kept free count: this image was
+%endif                          ; taken BEFORE its own file was written to
+                                ; the disk, and a kern_dos session resumes
+                                ; here after a DOS program wrote to it too
+                                ; (SPEC.md 18.4.10.1)
     mov [disk_nfiles], ax
     mov [dsk_batch], al
     mov [dskw_batch], al
