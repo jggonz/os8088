@@ -437,6 +437,19 @@ D apps/midirack/mrout.inc mrb_seg        # the external ring, page-safe: claimed
 D apps/midirack/mrout.inc mrk_seg        # the speaker/Covox ring, filled by the
                                          # ISR for one session and freed at its end
                                          # (SPEC.md 105.8.3)
+C apps/wallimp/wallimp.asm @wi_claimd   # WALLIMP's import claims (SPEC.md
+                                         # 136.12.6): the head (steps 2-4), the
+                                         # file's, the scratch and the work claim
+                                         # (steps 5-9), each for ONE import and
+                                         # given back by wi_free at its end - for
+                                         # the length of the decode, where the
+                                         # worker stands in the file's NEXT
+                                         # windows, the part's scratch and the
+                                         # row buffer, parking at OSAPI_TASK_ALIVE
+C apps/wallimp/wallimp.asm @wi_s_part   # the decoder part, op_fetch'd for ONE
+                                         # import (step 3) and op_drop'd by
+                                         # wi_free: its code runs on the worker
+                                         # across DECODE, which parks inside it
 C apps/pixel/pixel.asm px_flatraw        # a CZ-packed file read whole for ONE open:
                                          # claimed in px_open's head read, given
                                          # back by px_finish (or px_relclaims on a

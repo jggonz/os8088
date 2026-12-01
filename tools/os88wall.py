@@ -81,15 +81,23 @@ def lum(v):
     return (299 * (v >> 16) + 587 * ((v >> 8) & 255) + 114 * (v & 255)) // 1000
 
 
-def derive_mono(crows):
+def mono_tile(lums):
+    """SPEC.md 136.3.1's mono rule over a grid of luminances, one per colour
+    pixel (lums[y][x], an even number of rows): two rows averaged to one and
+    thresholded against the 4x4 Bayer matrix at the logical position. The
+    one definition: derive_mono's, and tools/os88wimp.py's (136.12.7)."""
     out = []
-    for y in range(MH):
+    for y in range(len(lums) // 2):
         row = []
-        for x in range(MW):
-            l = (lum(crows[2 * y][x]) + lum(crows[2 * y + 1][x])) // 2
+        for x in range(len(lums[0])):
+            l = (lums[2 * y][x] + lums[2 * y + 1][x]) // 2
             row.append(1 if l > BAYER[y & 3][x & 3] * 16 + 8 else 0)
         out.append(row)
     return out
+
+
+def derive_mono(crows):
+    return mono_tile([[lum(v) for v in r[:MW]] for r in crows[:2 * MH]])
 
 
 def build_wal(name, crows, mrows):

@@ -1427,6 +1427,14 @@
   "strings": "4095e5c86a5e295a",
   "why": "the driver passes wheel notches to the kernel (SPEC.md 9.12.8), so the wheel scrolls the front window"
  },
+ "WALLIMP_O88": {
+  "sources": [
+   "apps/wallimp"
+  ],
+  "stamped": "c7df422a4",
+  "strings": "e4352a12eaf7252e",
+  "why": "the page re-read against wallimp.asm after the toast wait (OK button, closes when the message goes)"
+ },
  "WALL_DRV": {
   "sources": [],
   "stamped": "db464634b",
