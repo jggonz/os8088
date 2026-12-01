@@ -19835,6 +19835,7 @@ LIVESYSARGS := $(addprefix SYSTEM:,$(filter-out $(APPSYS),$(SYSAPPS))) \
 # everything-floppy's RunCPM fill would pay for them.
 LIVEPKGDEPS := $(SYSOPTIONAL) $(SYSWIMP) $(BUILD)/recorder.o88 $(BUILD)/hello.o88 \
                $(BUILD)/byteoply.o88 $(TWOBROOT) $(TWOBDATA) \
+               $(BUILD)/xmastree.o88 apps/xmastree/HELP.TXT \
                $(SCRIBEDISK) $(MEDIA_EXTRA) $(MIDISONGS) $(XTMP3MP3) \
                $(WRDEMOWAVS) \
                $(PX_SAMPLES)
@@ -19843,6 +19844,7 @@ LIVEPKGDEPS := $(SYSOPTIONAL) $(SYSWIMP) $(BUILD)/recorder.o88 $(BUILD)/hello.o8
 # name, so the ten pictures are here once and not twice.
 LIVEPKGARGS := $(addprefix APPS:,$(BUILD)/recorder.o88 $(BUILD)/hello.o88) \
                $(addprefix BYTEOPLY:,$(BUILD)/byteoply.o88) \
+               $(addprefix XMASTREE:,$(BUILD)/xmastree.o88 apps/xmastree/HELP.TXT) \
                $(TWOBLIVEARGS) \
                $(addprefix SCRIBE:,$(SCRIBEDISK)) \
                $(addprefix MEDIA:,$(MEDIA_EXTRA) $(XTMP3MP3) $(WRDEMOWAVS)) \
@@ -23435,3 +23437,44 @@ boratypepcmdisk: boratype
 	python3 tools/os88disk.py -o $(BUILD)/boratype-sb.img --size 1440 $(BUILD)/boratype.o88 apps/boratype/HELP.TXT $(BUILD)/boratype-local-audio/BTAUDIO.IDX $(BUILD)/boratype-local-audio/BTMUSIC.BTA $(BUILD)/boratype-local-audio/BTCLIPS.BTA --folder SYSTEM/APPDATA
 	python3 tools/os88disk.py --verify $(BUILD)/boratype-sb.img
 .PHONY: boratype boratypedisk boratypebundle boratypepcmdisk
+
+# ==== XMASTREE: Christmas Tree Decorator (SPEC.md 140, docs/XMASTREE-SPEC.md) ====
+# Lead-owned block: every xmastree rule lives between this banner and the END
+# banner below; the lanes' rules (packs, thumbnails, decoration banks, bundle,
+# host harnesses) are added inside it by the lead. Parts in TABLE order
+# (apps/xmastree/xmastree.asm): 0 XTCORE.BIN and 1 XTSOUND.BIN eager, then the
+# overlay as a part (`part`), then the lazy rows (none yet: the sixth argument).
+# On the LIVE media, not $(ALLAPPSARGS): $(LIVEPKGDEPS)/$(LIVEPKGARGS) carry
+# XMASTREE/ (Byteopoly's precedent, SPEC.md 80.6). Its room and tree packs
+# will not fit beside RunCPM's fill on the 1.2MB everything-floppy, which
+# os88allapps.py refuses a folder larger than one floppy anyway.
+$(eval $(call CC_PACKAGE,xmastree,xmastree,XMASTREE.OVL,$(BUILD)/XTCORE.BIN $(BUILD)/XTSOUND.BIN,part))
+# make cannot see through #include / %include: every source is declared.
+XMASTREESRC := $(wildcard apps/xmastree/*.c apps/xmastree/*.h)
+$(BUILD)/xmastree.raw.asm: $(XMASTREESRC) apps/cc/gk.h
+$(BUILD)/xmastree.bin: $(wildcard apps/xmastree/*.inc) apps/breadxt/draw.inc apps/cc/gk.inc apps/cc/gkmus.inc apps/os88data.inc apps/os88ui.inc
+$(BUILD)/XTCORE.BIN: tools/os88xmui.py tools/os88bbart.py tools/os88gkmus.py apps/xmastree/xt_art.h $(wildcard apps/xmastree/art/ui/*.txt) $(wildcard apps/win16/fonts/*.txt) | $(BUILD)
+	python3 tools/os88xmui.py build -o $@
+$(BUILD)/XTSOUND.BIN: tools/os88xmui.py tools/os88bbart.py tools/os88gkmus.py apps/xmastree/xt_art.h $(wildcard apps/xmastree/art/ui/*.txt) $(wildcard apps/xmastree/music/*.txt) | $(BUILD)
+	python3 tools/os88xmui.py build-sound -o $@
+#> [Applications] xmastree :: Christmas Tree Decorator, a cozy whole-room holiday decorating game in C (SPEC.md 140)
+xmastree: $(BUILD)/xmastree.o88
+# The software disk, all four geometries (SPEC.md 19): the package, its help
+# and a pre-made SYSTEM/APPDATA for the saves (SPEC.md 19.9).
+XMASTREEDISKFILES := $(BUILD)/xmastree.o88 apps/xmastree/HELP.TXT
+#> [Applications] xmastreedisk :: Christmas Tree Decorator software disk in all four floppy geometries
+xmastreedisk: $(BUILD)/xmastree.img $(BUILD)/xmastree720.img $(BUILD)/xmastree120.img $(BUILD)/xmastree360.img
+$(BUILD)/xmastree.img: $(XMASTREEDISKFILES) tools/os88disk.py Makefile
+	python3 tools/os88disk.py -o $@ --size 1440 $(XMASTREEDISKFILES) --folder SYSTEM/APPDATA
+	python3 tools/os88disk.py --verify $@
+$(BUILD)/xmastree720.img: $(XMASTREEDISKFILES) tools/os88disk.py Makefile
+	python3 tools/os88disk.py -o $@ --size 720 $(XMASTREEDISKFILES) --folder SYSTEM/APPDATA
+	python3 tools/os88disk.py --verify $@
+$(BUILD)/xmastree120.img: $(XMASTREEDISKFILES) tools/os88disk.py Makefile
+	python3 tools/os88disk.py -o $@ --size 1200 $(XMASTREEDISKFILES) --folder SYSTEM/APPDATA
+	python3 tools/os88disk.py --verify $@
+$(BUILD)/xmastree360.img: $(XMASTREEDISKFILES) tools/os88disk.py Makefile
+	python3 tools/os88disk.py -o $@ --size 360 $(XMASTREEDISKFILES) --folder SYSTEM/APPDATA
+	python3 tools/os88disk.py --verify $@
+.PHONY: xmastree xmastreedisk
+# ==== END XMASTREE ====

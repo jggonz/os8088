@@ -1,0 +1,25 @@
+CHRISTMAS TREE DECORATOR
+
+Choose a room, choose a tree, and decorate the whole place yourself: lights,
+garlands, ornaments and a topper on the tree, and stockings, wreaths, rugs,
+candles and gifts around the room. Holiday music plays while you work, and
+your scenes are saved for next time.
+
+THIS BUILD
+This is an early build. The window, menus, music and full screen work; the
+rooms, trees and decorations arrive in the next updates.
+
+KEYS
+F or Alt+Enter   full screen on or off
+Esc              leave full screen
+Ctrl+Q           quit
+
+MENUS
+File > Quit closes the program.
+Music > Play starts the music; Music > Stop silences it. With a sound card
+the music plays on its FM synthesizer; without one, on the PC speaker.
+Help > About shows the version.
+
+SAVES
+Scenes are kept in SYSTEM\APPDATA on the disk the program was started from.
+If a second copy of the program is open, it cannot save; close one of them.
