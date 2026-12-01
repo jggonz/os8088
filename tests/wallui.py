@@ -353,3 +353,106 @@ def free_bytes(img):
         x = fat[o] | fat[o + 1] << 8
         return x >> 4 if n & 1 else x & 0xFFF
     return sum(1 for n in range(2, v.clusters + 2) if ent(n) == 0) * 512
+
+
+# --- the wide face (136.7.2), mirrored from tests/cpwide.py's own mirror -------
+
+CPW_LT0, CPW_HH, CPW_HG, CPW_RH, CPW_GG = 4, 13, 3, 20, 6   # cpw_lbuild's pitches
+CPW_LW = 120
+_LAY = [("head",), 0, 1, 9, 8, ("head",), 2, 3, 4, ("head",), 5, 6, 7]
+
+
+def _wide_tops(hide):
+    tops, y, first = {}, CPW_LT0, True
+    for e in _LAY:
+        if isinstance(e, tuple):
+            if not first:
+                y += CPW_GG
+            first = False
+            y += CPW_HH + CPW_HG
+        elif e < 8 and hide & (1 << e):
+            continue
+        else:
+            tops[e] = y
+            y += CPW_RH
+    return tops
+
+
+def panel_win(ui):
+    """The Control Panel's window record, or None."""
+    for w in ui.windows():
+        if w.visible and w.title.startswith("Control"):
+            return w
+    return None
+
+
+def open_wide(ui):
+    """Chip menu -> Control Panel with the face LEFT ALONE (a VGA desktop
+    opens it wide, 135.2), then the Wallpaper row of the sidebar."""
+    import dispcp
+    from os88geom import MENU_ITEM_H
+    ui.mo.menu(dispcp.SYS_X, dispcp.SYS_Y, dispcp.SYS_X,
+               MBAR_H + 1 + MENU_ITEM_H + 8, settle=0)
+    ui._wait(lambda: panel_win(ui) is not None, "the Control Panel to open",
+             30.0)
+    os88marty.ui_done(ui.m)
+    ui.still()
+    w = panel_win(ui)
+    if w.w < 600:
+        raise AssertionError("the Control Panel opened COMPACT (%d wide): "
+                             "this is the wide face's row" % w.w)
+    hide = ui._byte("cp_hide")
+    tops = _wide_tops(hide)
+    ui.mo.click(w.x + 1 + CPW_LW // 2,
+                w.y + TITLE_H + 1 + tops[CP_IWAL] + CPW_RH // 2, settle=0)
+    ui._wait(lambda: ui._byte("cp_sel") == CP_IWAL,
+             "the Wallpaper row to be selected", 15.0)
+    os88marty.ui_done(ui.m)
+    ui.still()
+    return w
+
+
+def wide_xy(ui, dx=0, dy=0):
+    """Browse...'s middle on the wide page: R - 123, BT + 9 (brw's report;
+    R = content width - 9, BT = STY - 28, STY = 375 / 487, 136.7.2)."""
+    w = panel_win(ui)
+    cw = w.w - 2
+    sty = 375 if cw < 700 else 487
+    return (w.x + 1 + (cw - 9) - 123 + dx, w.y + TITLE_H + 1 + sty - 28 + 9 + dy)
+
+
+def press_browse_wide(ui):
+    x, y = wide_xy(ui)
+    ui.mo.click(x, y, settle=0)
+    return ui.chooser()
+
+
+# --- the pictures the import rows feed it -------------------------------------
+
+def _picture(w, h):
+    """A deterministic test picture: gradients, a sine texture, a ring and a
+    black patch - colour in every channel, an edge, a flat area."""
+    import math
+    from PIL import Image, ImageDraw
+    im = Image.new("RGB", (w, h))
+    for y in range(h):
+        for x in range(w):
+            im.putpixel((x, y), (int(255 * x / (w - 1)),
+                                 int(255 * y / (h - 1)),
+                                 int(128 + 127 * math.sin(x / 9.0)
+                                     * math.cos(y / 7.0))))
+    d = ImageDraw.Draw(im)
+    d.ellipse((w // 4, h // 5, w * 3 // 4, h * 4 // 5),
+              outline=(255, 255, 0), width=5)
+    d.rectangle((w // 12, h // 10, w // 3, h * 3 // 10), fill=(0, 0, 0))
+    return im
+
+
+def make_png(path, w=128, h=96):
+    _picture(w, h).save(path)
+    return path
+
+
+def make_jpg(path, w=128, h=96, quality=88):
+    _picture(w, h).save(path, quality=quality)
+    return path

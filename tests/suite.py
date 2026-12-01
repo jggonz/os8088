@@ -13224,6 +13224,22 @@ SOAK = [
         needs=("marty",), serial=True,
         wants=("build/os8088-360.img",),
         inputs=("tests/wall360.py", "tests/wallui.py")),
+    Row("wallbrowse", "soak", py("tests/wallbrowse.py"), 40.0,
+        "SPEC.md 136.12.10/136.11: Browse... on BOTH Control Panel faces, "
+        "judged on the DESKTOP. Compact (MartyPC CGA, the 360KB system disk, "
+        "B: a scratch floppy) and wide (MartyPC VGA, the 1.44MB disk with "
+        "SYSTEM\\WALLIMP.O88 removed on a copy, Browse... at R-123, BT+9): "
+        "a .WAL picked on B: is the wallpaper at once (every ground pixel "
+        "equals its tile, the theme's ground is gone), Cancel changes and "
+        "says nothing, NOTES.TXT toasts 'Not a PNG, JPG or WAL', a PNG with "
+        "no WALLIMP.O88 reachable toasts 'Needs WALLIMP.O88', and after "
+        "every refusal the desktop and DESKWALL.WAL on the floppy are "
+        "still the .WAL. VERIFIED TO FAIL: WALLBROWSE_RED=tile compares with "
+        "Bricks (the desktop legs go red), =txt expects the PNG toast for "
+        "the text file. Measured 35s",
+        needs=("marty", "mtools", "pil"), serial=True,
+        wants=("build/os8088-360.img", "build/os8088.img"),
+        inputs=("tests/wallbrowse.py", "tests/wallui.py")),
     Row("vgacolor", "soak", py("tests/vgacolor.py"), 70.0,
         "SPEC.md 39.30/31.10.4: Force Color. MartyPC's VGA booted with a "
         "PVGA1A's 'monochrome display' verdict planted at drvf_drv_mounted "
