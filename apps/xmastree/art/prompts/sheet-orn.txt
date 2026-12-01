@@ -1,0 +1,14 @@
+kind: sprite
+canvas: square (1024x1024)
+ref: editor-decorated-room.png | the owner's concept of a decorated room: match the look and colours of its ornaments, gifts and room decorations
+---
+A sprite SHEET of 9 separate pixel-art objects for a Christmas decorating game, arranged in a grid of 3 rows by 3 columns. Each object is centred in its own grid cell, seen straight-on from the front, and drawn LARGE so it fills most of its cell; between objects and around the image edge there are wide gaps of plain flat magenta background - no object touches another object or the edge. Every object is a single clean item with a strong dark outline and simple bold shapes that stay readable when shrunk to about 16-50 pixels. The objects, in reading order (left to right, top to bottom):
+1. a round shiny RED glass Christmas bauble with a small gold cap and a tiny hanging loop on top, a white highlight spot;
+2. a red-and-white striped candy cane (hook at the top);
+3. a gingerbread man cookie, brown with white icing trim, two buttons and a smile;
+4. a white six-pointed snowflake ornament;
+5. a red ribbon bow with two tails;
+6. a golden Christmas bell with a small red bow on top;
+7. a little red-and-white wooden rocking horse ornament;
+8. a tiny wrapped present ornament, red paper with a gold ribbon and loop;
+9. a long thin white-and-pale-cyan icicle ornament pointing down, with a loop on top.

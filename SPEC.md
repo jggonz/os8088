@@ -266563,3 +266563,11 @@ ships on the four `debug-input` images only (§127.5).
   when asked - or, started with `AUTO`, the one numbered file of §139.12.
 - **It does not fix anything.** Its job is the report that makes a kernel fix
   possible (upstream's docs/plans/INPUTCHK-PLAN.md (jggonz/os8088 PR 340), *Deferred*).
+
+## 140. XMASTREE — Christmas Tree Decorator (`apps/xmastree/`, `XMASTREE.O88`)
+
+Native C whole-room holiday decorating game. Its binding contract is
+docs/XMASTREE-SPEC.md; its story list is docs/plans/XMASTREE-PLAN.md. It
+reuses the C package runtime (§73), band core (§130.6), game kit and its
+music player (§133), and native fullscreen latch (§11.2). No new resident
+kernel memory or API slot is allocated.

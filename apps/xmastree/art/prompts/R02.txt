@@ -1,0 +1,7 @@
+kind: room
+canvas: landscape 3:2 (1536x1024)
+ref: camera-R01.png | another room of this same set (Kyiv): use EXACTLY its camera, eye height, wall-to-floor proportion and crisp pixel rendering, but none of its architecture, colours or view
+ref: editor-room.png | the owner's concept of the game's editor room: match its warm pixel-art rendering and cozy finish, but NOT its contents (no table, no curtains; only the architecture asked for below)
+ref: room-R02.png | the owner's concept thumbnail of THIS room: take its architecture, materials and colours from it (its perspective camera is NOT the one to use)
+---
+Room: "Lviv - Old Town Flat". A welcoming flat in an old Austro-Hungarian townhouse. Warm cream plaster walls with a simple moulded cornice at the top. Dark honey-brown herringbone parquet floor. Two TALL ARCHED windows with dark wooden frames on the LEFT half of the back wall (from about 12 to 45 percent of the width), each showing red-tiled old-town roofs, a church spire and a pale winter sky. On the RIGHT (from about 70 to 90 percent of the width) an ornate fixed tiled stove (a tall Ukrainian kakhli stove) of cream and white glazed tiles with blue-green ornament, standing on the floor against the wall and reaching most of the way to the ceiling, with a small closed cast-iron fire door low down and a dark empty firebox opening: COLD and UNLIT. TREE SPOT: the floor from 48 to 68 percent of the width, between the windows and the stove; the wall above it is plain plaster.

@@ -11848,6 +11848,23 @@ $(BUILD)/gkdemo360.img: $(BUILD)/gkdemo.o88 tools/os88disk.py
 gkdemo: $(BUILD)/gkdemo.img $(BUILD)/gkdemo360.img
 .PHONY: gkdemo
 
+# XMASTREE's room compositor fixture (docs/XMASTREE-SPEC.md 3, 4, 7): a gate
+# package that composes tools/os88xmref.py's scenes with the production
+# apps/xmastree/xt_draw.inc and writes each band, plus pit_now timings, to
+# the disk it runs from; tests/xmastreedraw.py compares them with the model.
+$(eval $(call CC_PACKAGE,xmdraw,../tests/xmdraw))
+$(BUILD)/xmdraw.raw.asm: tests/xmdraw/xmdscript.h
+$(BUILD)/xmdraw.bin: apps/xmastree/xt_draw.inc apps/breadxt/draw.inc apps/os88pit.inc
+$(BUILD)/xmdraw.img: $(BUILD)/xmdraw.o88 tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size 1440 $(BUILD)/xmdraw.o88
+	@python3 tools/os88disk.py --verify $@
+$(BUILD)/xmdraw360.img: $(BUILD)/xmdraw.o88 tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size 360 $(BUILD)/xmdraw.o88
+	@python3 tools/os88disk.py --verify $@
+#> [Test] xmdraw :: XMASTREE's room compositor against tools/os88xmref.py, byte for byte, and its XT timings
+xmdraw: $(BUILD)/xmdraw.img $(BUILD)/xmdraw360.img
+.PHONY: xmdraw
+
 # The game kit's music player (SPEC.md 133.8) as a jukebox: GKMJUKE.O88 plays
 # every song and effect of Byteopoly's banks, so the player can be LISTENED
 # to on an AdLib/SB or the speaker before a game wires it. A gate package;
@@ -19853,8 +19870,14 @@ LIVESYSARGS := $(addprefix SYSTEM:,$(filter-out $(APPSYS),$(SYSAPPS))) \
 # live volume to them. XTMP3.O88 itself arrives through $(APPS_TOOLS) in
 # $(ALLAPPSARGS); the songs are not there, MIDIRack's songs' reason - the
 # everything-floppy's RunCPM fill would pay for them.
+# XMASTREE/ on the live media carries the program and EVERY content file, so a
+# live volume is a complete installation (the packs are named here by hand
+# because the XMASTREE block that defines XMPACKS comes later in this file).
+XMLIVEFILES := $(addprefix $(BUILD)/xmastree/,XMBASE.XPK XMROOM1.XPK XMROOM2.XPK XMMONO.XPK) \
+               $(wildcard $(BUILD)/xmastree/XMCGA.XPK $(BUILD)/xmascga.o88)
 LIVEPKGDEPS := $(SYSOPTIONAL) $(SYSWIMP) $(BUILD)/recorder.o88 $(BUILD)/hello.o88 \
                $(BUILD)/byteoply.o88 $(TWOBROOT) $(TWOBDATA) \
+               $(BUILD)/xmastree.o88 apps/xmastree/HELP.TXT $(XMLIVEFILES) \
                $(SCRIBEDISK) $(MEDIA_EXTRA) $(MIDISONGS) $(XTMP3MP3) \
                $(WRDEMOWAVS) \
                $(PX_SAMPLES)
@@ -19863,6 +19886,7 @@ LIVEPKGDEPS := $(SYSOPTIONAL) $(SYSWIMP) $(BUILD)/recorder.o88 $(BUILD)/hello.o8
 # name, so the ten pictures are here once and not twice.
 LIVEPKGARGS := $(addprefix APPS:,$(BUILD)/recorder.o88 $(BUILD)/hello.o88) \
                $(addprefix BYTEOPLY:,$(BUILD)/byteoply.o88) \
+               $(addprefix XMASTREE:,$(BUILD)/xmastree.o88 apps/xmastree/HELP.TXT $(XMLIVEFILES)) \
                $(TWOBLIVEARGS) \
                $(addprefix SCRIBE:,$(SCRIBEDISK)) \
                $(addprefix MEDIA:,$(MEDIA_EXTRA) $(XTMP3MP3) $(WRDEMOWAVS)) \
@@ -23455,3 +23479,82 @@ boratypepcmdisk: boratype
 	python3 tools/os88disk.py -o $(BUILD)/boratype-sb.img --size 1440 $(BUILD)/boratype.o88 apps/boratype/HELP.TXT $(BUILD)/boratype-local-audio/BTAUDIO.IDX $(BUILD)/boratype-local-audio/BTMUSIC.BTA $(BUILD)/boratype-local-audio/BTCLIPS.BTA --folder SYSTEM/APPDATA
 	python3 tools/os88disk.py --verify $(BUILD)/boratype-sb.img
 .PHONY: boratype boratypedisk boratypebundle boratypepcmdisk
+
+# ==== XMASTREE: Christmas Tree Decorator (SPEC.md 140, docs/XMASTREE-SPEC.md) ====
+# Lead-owned block: every xmastree rule lives between this banner and the END
+# banner below; the lanes' rules (packs, thumbnails, decoration banks, bundle,
+# host harnesses) are added inside it by the lead. Parts in TABLE order
+# (apps/xmastree/xmastree.asm): 0 XTCORE.BIN and 1 XTSOUND.BIN eager, then the
+# overlay as a part (`part`), then the lazy rows (none yet: the sixth argument).
+# On the LIVE media, not $(ALLAPPSARGS): $(LIVEPKGDEPS)/$(LIVEPKGARGS) carry
+# XMASTREE/ (Byteopoly's precedent, SPEC.md 80.6). Its room and tree packs
+# will not fit beside RunCPM's fill on the 1.2MB everything-floppy, which
+# os88allapps.py refuses a folder larger than one floppy anyway.
+XTLAZYPARTS := $(addprefix $(BUILD)/,XTDECC.BIN XTDECR.BIN XTDECM.BIN XTTHR1.BIN XTTHR2.BIN XTTHT1.BIN XTTHT2.BIN XTTHM.BIN)
+$(eval $(call CC_PACKAGE,xmastree,xmastree,XMASTREE.OVL,$(BUILD)/XTCORE.BIN $(BUILD)/XTSOUND.BIN,part,$(XTLAZYPARTS)))
+# The lazy parts in table order: the decoration banks (3 XTDECC, 4 XTDECR,
+# 5 XTDECM - XMASTREE-SPEC 4.3) and the thumbnails (6 XTTHR1, 7 XTTHR2,
+# 8 XTTHT1, 9 XTTHT2, 10 XTTHM - 4.7). All come out of the same
+# tools/os88xmart.py build as the packs, below.
+$(XTLAZYPARTS): $(BUILD)/xmastree-packs.stamp
+	cp $(BUILD)/xmastree/$(notdir $@) $@
+# The room and tree packs (XMASTREE-SPEC 4.4), raw data files on the disk:
+# the four, the colour CGA pack and the starter. tools/os88xmart.py builds all
+# of them at once (LZ4 cached under the folder);
+# the xt_ids.h it would write must equal the committed one, or the package
+# would call its own disk "Wrong content disk" - the stamp is in both.
+XMPACKS := $(addprefix $(BUILD)/xmastree/,XMBASE.XPK XMROOM1.XPK XMROOM2.XPK XMMONO.XPK XMCGA.XPK XMSTART.XPK)
+XMARTSRC := $(wildcard apps/xmastree/art/*.json apps/xmastree/art/*.toml apps/xmastree/art/rooms/*.png apps/xmastree/art/trees/*.png apps/xmastree/art/sprites/*.png apps/xmastree/art/thumbs/*.png apps/xmastree/art/cga/*.png)
+$(BUILD)/xmastree-packs.stamp: tools/os88xmart.py tools/os88xmpack.py tools/os88lz.py $(XMARTSRC) apps/xmastree/xt_ids.h apps/xmastree/xt_decnames.h | $(BUILD)
+	@mkdir -p $(BUILD)/xmastree
+	python3 tools/os88xmart.py build --out $(BUILD)/xmastree --ids $(BUILD)/xmastree/xt_ids.h --quiet
+	@cmp -s $(BUILD)/xmastree/xt_ids.h apps/xmastree/xt_ids.h || { echo "xmastree: the art moved: regenerate apps/xmastree/xt_ids.h (tools/os88xmart.py build --ids apps/xmastree/xt_ids.h)"; exit 1; }
+	@touch $@
+$(XMPACKS): $(BUILD)/xmastree-packs.stamp ;
+#> [Applications] xmastreepacks :: Christmas Tree Decorator's room and tree packs (XM*.XPK) into build/xmastree/
+xmastreepacks: $(XMPACKS)
+# make cannot see through #include / %include: every source is declared.
+XMASTREESRC := $(wildcard apps/xmastree/*.c apps/xmastree/*.h)
+$(BUILD)/xmastree.raw.asm: $(XMASTREESRC) apps/cc/gk.h apps/xmastree/music/xt_tracks.h
+$(BUILD)/xmastree.bin: $(wildcard apps/xmastree/*.inc) apps/breadxt/draw.inc apps/cc/gk.inc apps/cc/gkmus.inc apps/os88data.inc apps/os88ui.inc
+$(BUILD)/XTCORE.BIN: apps/xmastree/xmastree.asm tools/os88xmui.py tools/os88bbart.py tools/os88gkmus.py apps/xmastree/xt_art.h $(wildcard apps/xmastree/art/ui/*.txt) $(wildcard apps/win16/fonts/*.txt) | $(BUILD)
+	python3 tools/os88xmui.py build -o $@
+# the music and effects banks (records 0/1 = art IDs 256/257 via BX_ART2),
+# the music lane's compiler over the .xms tracks (XMMUSSRC: the xmjuke block)
+$(BUILD)/XTSOUND.BIN: $(XMMUSSRC) | $(BUILD)
+	python3 tools/os88xmmus.py build -o $@ --header apps/xmastree/music/xt_tracks.h
+#> [Applications] xmastree :: Christmas Tree Decorator, a cozy whole-room holiday decorating game in C (SPEC.md 140)
+xmastree: $(BUILD)/xmastree.o88
+# ---- XMASTREE disks and bundle (the distribution lane's sub-block) ----
+# The software disks, all four floppy geometries (SPEC.md 19, XMASTREE-SPEC
+# 11.3). Which file rides which floppy is DATA in tools/os88xmdisk.py (its
+# DISKS table), sized from the real files in clusters and built through
+# tools/os88disk.py, which verifies every image. 1.44MB and 1.2MB: one disk
+# with everything; 720KB: a program disk and a rooms disk; 360KB: four disks.
+# A file not built yet (the colour CGA sibling XMASCGA.O88 + XMCGA.XPK, the
+# 360KB starter XMSTART.XPK) is left off its image and named in the build
+# line; the $(wildcard) rebuilds the images when it appears.
+XMDISKS := xmastree.img xmastree120.img xmastree720.img xmastree720b.img \
+           xmastree360.img xmastree360b.img xmastree360c.img xmastree360d.img
+XMDISKFILES := $(BUILD)/xmastree.o88 apps/xmastree/HELP.TXT $(XMPACKS) \
+               $(wildcard $(BUILD)/xmastree/XMCGA.XPK $(BUILD)/xmastree/XMSTART.XPK $(BUILD)/xmascga.o88) \
+               tools/os88xmdisk.py tools/os88disk.py
+#> [Applications] xmastreedisk :: Christmas Tree Decorator software disks in all four floppy geometries (1.44MB, 1.2MB, two 720KB, four 360KB)
+xmastreedisk: $(addprefix $(BUILD)/,$(XMDISKS))
+$(addprefix $(BUILD)/,$(XMDISKS)): $(XMDISKFILES)
+	python3 tools/os88xmdisk.py build $(notdir $@) --build $(BUILD) --out $(BUILD)
+#> [Applications] xmastreefit :: print Christmas Tree Decorator's per-disk cluster table; fail when any disk has under 4 free clusters
+xmastreefit: $(BUILD)/xmastree.o88 $(XMPACKS)
+	python3 tools/os88xmdisk.py check --build $(BUILD)
+# The WPK installer (SPEC.md 92): a version-2 archive, which must stay under
+# 1,048,576 bytes, so it carries what fits (`os88xmdisk.py stage` prints what
+# it left out: the colour CGA set).
+#> [Applications] xmastreebundle :: build and validate a local Christmas Tree Decorator WPK installer
+xmastreebundle: $(BUILD)/XMASTREE.WPK
+$(BUILD)/XMASTREE.WPK: $(XMDISKFILES) tools/os88wire.py Makefile
+	@rm -rf $(BUILD)/xmastree-stage
+	python3 tools/os88xmdisk.py stage $(BUILD)/xmastree-stage --build $(BUILD)
+	python3 tools/os88wire.py --archive $@ --srcdir $(BUILD)/xmastree-stage --home XMASTREE --program XMASTREE.O88
+	python3 tools/os88wire.py --verify $@
+.PHONY: xmastree xmastreedisk xmastreepacks xmastreefit xmastreebundle
+# ==== END XMASTREE ====

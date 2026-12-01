@@ -1572,6 +1572,22 @@
   "strings": null,
   "why": "first stamp: every page written and reviewed for the project guide, 2026-10-17"
  },
+ "XMASCGA_O88": {
+  "sources": [
+   "apps/xmastree"
+  ],
+  "stamped": "3a9cb6e60",
+  "strings": "76301d486256af79",
+  "why": "re-read; unchanged, still awaiting the XMASCGA package"
+ },
+ "XMASTREE_O88": {
+  "sources": [
+   "apps/xmastree"
+  ],
+  "stamped": "3a9cb6e60",
+  "strings": "76301d486256af79",
+  "why": "re-read after HELP.TXT disk wording changed (360KB split) and the UI merge; page needs no change"
+ },
  "XMEM_DRV": {
   "sources": [
    "drivers/xmem"

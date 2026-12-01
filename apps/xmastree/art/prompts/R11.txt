@@ -1,0 +1,7 @@
+kind: room
+canvas: landscape 3:2 (1536x1024)
+ref: camera-R01.png | another room of this same set (Kyiv): use EXACTLY its camera, eye height, wall-to-floor proportion and crisp pixel rendering, but none of its architecture, colours or view
+ref: editor-room.png | the owner's concept of the game's editor room: match its warm pixel-art rendering and cozy finish, but NOT its contents (no table, no curtains; only the architecture asked for below)
+ref: room-R11.png | the owner's concept thumbnail of THIS room: take its architecture, materials and colours from it (its perspective camera is NOT the one to use)
+---
+Room: "San Francisco - Victorian Flat". A Victorian flat with deep dusty-rose walls and ornate cream-white wood trim: a carved cornice, a picture rail and tall skirting. In the CENTRE-RIGHT (about 45 to 85 percent of the width) a projecting three-window bay with cream frames and carved panels beneath the sills, looking out to colourful Victorian row houses on a steep hill and a pale winter sky. On the far LEFT (about 8 to 24 percent of the width) an ornate cream-painted wooden fireplace surround with a mantel shelf and a dark empty firebox: COLD and UNLIT. Warm golden floorboards. TREE SPOT: the floor from 25 to 45 percent of the width; the wall above it is plain.
