@@ -86,7 +86,13 @@ KNOB_ONLY = ("band.inc", "bootprof.inc", "moudiag.inc", "stkdiag.inc",
 # shim (`cw_vid_ctx_capture`) went in kernel size pass 14 - the image reaches
 # it by EXK now - so its resident half is EXTCALL in kernel.asm and the
 # `mod_tab` row on mod.inc's.
-IMAGE_ONLY = ("compress.inc", "dockmod.inc", "ascw.inc", "extmod.inc")
+# cpwide.inc (SPEC.md 135) is the fifth: CPWIDE.DRV, the wide Control Panel's
+# face, all of it `.modv`/`.modvb`. It measured 30 + 244 only because it was
+# kernel.asm's last %include before the MODFP slot blocks, which a row is
+# charged with when they follow it; wallmod.inc (SPEC.md 136) came after it
+# and took them, and its resident half is ctrl.inc's thunks and mod.inc's row.
+IMAGE_ONLY = ("compress.inc", "dockmod.inc", "ascw.inc", "extmod.inc",
+              "cpwide.inc")
 
 # ...and a THIRD reason for a zero row, which is neither a knob nor an image:
 # a file whose whole contribution is a MACRO.  `mouproto.inc` (SPEC.md 9.5) is

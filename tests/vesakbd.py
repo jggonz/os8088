@@ -112,12 +112,13 @@ def main():
     if hide & (1 << rec):
         print("vesakbd: FAIL\n  the Keyboard page is hidden (cp_hide %02x)" % hide)
         return 1
+    # its ORDINAL, SCROLLED TO (SPEC.md 31.1.5): with Display shown and
+    # SPEC.md 136.8's Wallpaper record, Keyboard is the tenth row and below
+    # the fold, so a click at its unscrolled position lands on nothing
     row = sum(1 for r in range(rec) if not (hide & (1 << r)))
-    mo.click(wx + 1 + eq["CP_IX"] + 20,
-             wy + TITLE_H + 1 + eq["CP_I0Y"] + row * eq["CP_IROWH"]
-             + eq["CP_IROWH"] // 2)
-    os88qemu.acted(q, lambda: vesa.byte(q, "cp_sel") == rec, 20.0,
-                   "the Keyboard page")
+    cpface.select(q, mo, S, wx + 1, wy + TITLE_H, row, "vesakbd",
+                  wait=lambda cond, what, secs:
+                  os88qemu.acted(q, cond, secs, what))
     if vesa.byte(q, "cp_sel") != rec:
         print("vesakbd: FAIL\n  the Keyboard page did not open (cp_sel %d)"
               % vesa.byte(q, "cp_sel"))

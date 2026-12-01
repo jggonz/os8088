@@ -962,7 +962,15 @@ CFG_PC1     equ CFG_JEND
 %endif
                                 ; ...and CFG_PC1: 0 BIOS default, 50/60 Hz
                                 ; (SPEC.md 31.10.5)
-CFG_NB      equ CFG_PC1 + 1     ; (SPEC.md 31.16, 9.16.4, 137.5, 138.1, 31.10.5)
+CFG_WP      equ CFG_PC1 + 1     ; db: the wallpaper, 0 none / 1 shown (SPEC.md
+                                ; 136.4) - 'TP''s shape: NOT in _map, no kernel
+                                ; byte holds it. The boot reads it once and
+                                ; CPG_WALL edits it here. After the stick's
+                                ; blob, the Zip pin and the PC1 refresh byte
+                                ; (main's keys keep their place, the
+                                ; wallpaper's follows them)
+CFG_NB      equ CFG_WP + 1      ; (SPEC.md 31.16, 9.16.4, 137.5, 138.1, 31.10.5,
+                                ; 136.4)
 %if DRV_PBLOB_SZ != 1
   %error "driver: ctrl.inc's cp_ppin finds the sound row's pin ONE byte under the Ethernet row's"
 %endif
@@ -1134,16 +1142,18 @@ DRV_CFG_MAPN equ 8
     dw 'P1'                     ; PC1 refresh override, carried on other PCs
     db 1, 1, CFG_PC1            ; (SPEC.md 31.10.5) - but not by kern_emu out
                                 ; of a big kernel's file: it ends inside 'JS'
+    dw 'WP'                     ; WallPaper shown (SPEC.md 136.4): its own key,
+    db 1, 1, CFG_WP             ; 'TP''s and 'DK''s reason - no record grows
 %ifdef OS88_ZIP
  %ifdef DRV_JOY
-CFG_NKEY    equ 19              ; Neither key is kern_emu's, which DROPS an
- %else                          ; unknown key (51.5 rule 1): a big disk's
-CFG_NKEY    equ 18              ; stick settings and Zip pin do not survive
- %endif                         ; a save there
+CFG_NKEY    equ 20              ; Neither 'JS' nor 'ZP' is kern_emu's, which
+ %else                          ; DROPS an unknown key (51.5 rule 1): a big
+CFG_NKEY    equ 19              ; disk's stick settings and Zip pin do not
+ %endif                         ; survive a save there
 %elifdef DRV_JOY
-CFG_NKEY    equ 18
+CFG_NKEY    equ 19
 %else
-CFG_NKEY    equ 17              ; ...and 'DK' (DOCK_OPT is kern_big's); 'VC'
+CFG_NKEY    equ 18              ; ...and 'DK' (DOCK_OPT is kern_big's); 'VC'
                                 ; went into 'VM' (CFG_VGCB)
 %endif
 %else

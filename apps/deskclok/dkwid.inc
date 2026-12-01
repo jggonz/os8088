@@ -260,13 +260,13 @@ dk_pcard:
     test byte [stik_wf], STIK_W_DESK
     jz .white
 %endif
+    call dk_probe               ; CF = 1: the ground is a wallpaper (136.9)
+    jc .white
     call dk_gsample             ; the desktop's pattern, off the glass
-%ifndef STIK_DESKONLY
     jmp short .gnd
 .white:
     call ck_gwhite
 .gnd:
-%endif
     call ck_font
     call dk_cprep               ; the face's static layer, cached
     mov bx, [dk_cw]
@@ -433,6 +433,35 @@ dk_put:
     pop di
     pop si
     pop cx
+    pop ax
+    ret
+
+; -----------------------------------------------------------------------------
+; dk_probe - is the desktop's ground a wallpaper (SPEC.md 136.9)? One
+; OSAPI_GFX_DESK on ONE pixel of the include's left ground column (the right
+; one at the screen's edge) - a pixel it laid this paint already, so nothing
+; new shows - whose CF out says so: 1 when it laid a wallpaper. A two-pixel
+; sample cannot describe a picture, so the caller composes its corners white.
+; out CF. Keeps everything else
+; -----------------------------------------------------------------------------
+dk_probe:
+    push ax
+    push bx
+    push cx
+    push dx
+    mov ax, [stik_fx]
+    dec ax
+    jns .x
+    mov ax, [stik_fx]
+    add ax, [dk_cw]
+.x:
+    mov bx, [stik_fy]
+    mov cx, ax
+    mov dx, bx
+    call OSAPI_GFX_DESK
+    pop dx
+    pop cx
+    pop bx
     pop ax
     ret
 

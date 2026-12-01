@@ -126,7 +126,7 @@ def _cp_win(m, S):
 
 CP_IVID = 3                     # kernel/ctrl.inc: the Display page's RECORD
 CP_ITHM = 5                     # ...and SPEC.md 76.4's Theme page
-CP_IDOCK = 6                    # ...and SPEC.md 31.13's Dock page - which is
+CP_IDOCK = 7                    # ...(6 is Wallpaper, 136.8.1) and SPEC.md 31.13's Dock page - which is
                                 # NOT the last row since SPEC.md 31.14.2 put
                                 # Floppy there, so `[cp_nst] - 1` is not it
 
@@ -156,6 +156,15 @@ def _cpwait(m, cond, what, guest=CP_GUEST):
 
 def _b(m, S, name):
     return m.read(S(name), 1)[0]
+
+
+def _ltop(m, S):
+    """[cp_ltop], or 0 on a kernel whose list never scrolls (kern_small has
+    no DOCK_OPT and so no cp_ltop)."""
+    try:
+        return _b(m, S, "cp_ltop")
+    except Exception:
+        return 0
 
 
 def open_panel(m, mo, S, settle, card=None, page=CP_IVID):
@@ -201,6 +210,14 @@ def open_panel(m, mo, S, settle, card=None, page=CP_IVID):
                            "one)" % page)
     row = sum(1 for r in range(page) if not (hide & (1 << r)))
     wx, wy = _cp_win(m, S)
+    if row >= 8 or _ltop(m, S):
+        # BELOW THE FOLD, or the list is scrolled (SPEC.md 31.1.5): since
+        # SPEC.md 136.8's Wallpaper record a VGA panel shows ten statics, so
+        # Floppy and Keyboard are past the eight rows a scrolling list shows.
+        # cpface.select scrolls to the ordinal and confirms [cp_sel]
+        import cpface
+        cpface.select(m, mo, S, wx + 1, wy + TITLE_H, row, "dispcp")
+        return
     mo.click(wx + 1 + CP_IX + 30,
              wy + TITLE_H + 1 + CP_I0Y + row * CP_IROWH + CP_IROWH // 2,
              settle=0)

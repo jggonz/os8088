@@ -51,9 +51,11 @@ CP_DIVX = 90
 CP_IDRV, CP_DBY1, CP_DROWH, CP_RX = 2, 20, 26, 96  # the Drivers page (hddcp.py)
 HDD_ROW, HDD_PAGE = 1, "Hard Drive"     # drv_tab row 1; drivers/hdd's DSV_CPNAME
 
-# kernel/ctrl.inc's cp_items, kern_big's order (SPEC.md 31.14.2).
+# kernel/ctrl.inc's cp_items, kern_big's order (SPEC.md 31.14.2) - with
+# SPEC.md 136.8's Wallpaper record after Theme (CP_IWAL 6), which moved Dock
+# to 7 and Floppy to 8: a list one short opened Wallpaper's page for "Dock"
 NAMES = ["Scheduler", "Date/Time", "Drivers", "Display", "Sound", "Theme",
-         "Dock", "Floppy"]
+         "Wallpaper", "Dock", "Floppy"]
 
 
 def render(text, tab):

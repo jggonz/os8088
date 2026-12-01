@@ -207,9 +207,8 @@ class Box(object):
             t0 = time.time()
             while alive(st["pid"]):
                 if time.time() - t0 > timeout:
-                    os.kill(st["pid"], signal.SIGTERM)
-                    time.sleep(0.2)
-                    break
+                    stop(st["pid"])     # TERM, then KILL: a hung one
+                    break               # ignores the TERM (see stop)
                 time.sleep(0.02)
         if remove:
             shutil.rmtree(self.run, ignore_errors=True)
@@ -588,6 +587,17 @@ def mount(order, secs, srcdir, run, slot, section, key, given, inplace):
 
 
 def alive(pid):
+    # OUR OWN CHILD THAT HAS EXITED IS A ZOMBIE until something waits for it,
+    # and kill(pid, 0) answers a zombie as alive (macOS has no /proc to say
+    # otherwise) - launch's Popen is dropped, so nothing waited: every quit
+    # sat out its whole timeout on a dead 86Box and then signalled the
+    # corpse. Reap it here; a pid that is not our child raises and falls
+    # through to the old test
+    try:
+        if os.waitpid(pid, os.WNOHANG)[0] == pid:
+            return False
+    except OSError:
+        pass
     try:
         os.kill(pid, 0)
     except OSError:
@@ -784,6 +794,41 @@ def launch(vm, name=None, a=None, b=None, c=None, d=None, mem=None, sets=(),
     json.dump({"pid": p.pid, "vm": src, "started": time.time(), "gdb": gdb,
                "map": os.path.abspath(kmap), "temp": bool(temp)},
               open(os.path.join(run, "state.json"), "w"))
+    # **A LAUNCH THAT FAILS KILLS WHAT IT STARTED.** It raises before any
+    # caller holds a Box, so nobody else can quit the process - and every
+    # megacz "is not running" left its 86Box alive: nine of them, one a day
+    # old, found running hung on 2026-12-01, each its own floppy images and a
+    # core's worth of the host
+    try:
+        return _ready(p, sock, run, name)
+    except BaseException:
+        stop(p.pid)
+        raise
+
+
+def stop(pid, grace=2.0):
+    """SIGTERM, then SIGKILL past GRACE host seconds: an 86Box hung in a
+    failed boot does not answer the first (nine did not, 2026-12-01). Host
+    seconds, because a process's death has no guest clock to wait on."""
+    if not alive(pid):
+        return
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except OSError:
+        return
+    t0 = time.time()
+    while alive(pid) and time.time() - t0 < grace:
+        time.sleep(0.05)
+    if alive(pid):
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except OSError:
+            pass
+
+
+def _ready(p, sock, run, name):
+    """launch's last step: the automation socket up, listening, and ITS
+    connection the Box's (see the comments)."""
     t0 = time.time()
     while not os.path.exists(sock):
         if p.poll() is not None:
@@ -797,12 +842,22 @@ def launch(vm, name=None, a=None, b=None, c=None, d=None, mem=None, sets=(),
     # REFUSED - box-dtwrite's priming boot died on it in 0.4 s in the
     # whole-tier soak (2026-11-28), 86Box having logged "listening" just
     # after. So the connect is retried inside the same 30 s, while it lives
+    #
+    # **AND THE CONNECTION THAT GOT IN IS THE ONE THE BOX KEEPS.** This
+    # closed it and let `Box.cmd` dial a second one, and 86Box's automation
+    # server refuses a connect made straight after a client hangs up, with
+    # the process alive and well: the 286-mega boot loop measured it 3 times
+    # in 12 launches (os.waitpid: still running), and megacz read it as
+    # "megacz<leg><pid> is not running ... Connection refused" - 86Box
+    # "exiting" at the start of a leg, on main's tree as on the wallpaper
+    # branch's, with and without any one file on the disk
     while True:
         s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         try:
             s.connect(sock)
             break
         except ConnectionRefusedError:
+            s.close()
             if p.poll() is not None:
                 raise SystemExit("os88box: 86Box exited at once (%d); see "
                                  "%s/stderr.log and 86box.log"
@@ -811,9 +866,8 @@ def launch(vm, name=None, a=None, b=None, c=None, d=None, mem=None, sets=(),
                 raise SystemExit("os88box: the automation socket refused "
                                  "connections for 30s; see %s/86box.log" % run)
             time.sleep(0.02)
-        finally:
-            s.close()
     box = Box(name)
+    box._s, box._f = s, s.makefile("r")
     box.cmd("status")
     return box
 

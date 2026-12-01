@@ -2427,7 +2427,7 @@ $(shell mkdir -p $(BUILD); \
                                       $(BUILD)/dock.drv $(BUILD)/extd.drv \
                                       $(BUILD)/win95.drv $(BUILD)/desk.drv \
                                       $(BUILD)/stikmenu.drv $(BUILD)/serial.drv \
-                                      $(BUILD)/cpwide.drv \
+                                      $(BUILD)/cpwide.drv $(BUILD)/wall.drv \
                                       $(BUILD)/boot.bin $(BUILD)/boot360.bin \
                                       $(BUILD)/boot120.bin \
                                       $(BUILD)/hdd.bin $(BUILD)/hdd.drv \
@@ -2849,7 +2849,7 @@ BIGMODS =
 else
 BIGMODS = $(KMODDIR)/hiber.drv $(KMODDIR)/dock.drv $(KMODDIR)/extd.drv \
           $(KMODDIR)/win95.drv $(KMODDIR)/desk.drv $(KMODDIR)/stikmenu.drv \
-          $(KMODDIR)/cpwide.drv
+          $(KMODDIR)/cpwide.drv $(KMODDIR)/wall.drv
 endif
 # FSCHECK.DRV (SPEC.md 118.14.1) is cut beside them and is NOT in $(DRIVERS):
 # it is no mod_tab row and the kernel never loads it - System Check does, from
@@ -2888,7 +2888,7 @@ KMODARGS += -m 3=$(BUILD)/hiber.drv -m 4=$(BUILD)/dock.drv -m 5=$(BUILD)/extd.dr
             -m 6=$(BUILD)/win95.drv -m 7=$(BUILD)/desk.drv \
             -m 8=$(BUILD)/stikmenu.drv -m 9=$(BUILD)/serial.drv \
             -m 10=$(BUILD)/keyboard.drv -m 11=$(BUILD)/cpwide.drv \
-            -m 12=$(BUILD)/fscheck.drv
+            -m 12=$(BUILD)/wall.drv -m 13=$(BUILD)/fscheck.drv
 endif
 # ...AND THE MODULES ARE 'CZ' FILES ON THE DISK (SPEC.md 2.8, 20.13.5), by
 # the route a driver took: mod_need sizes its claim from the directory hint
@@ -3800,6 +3800,32 @@ EMUDIR := $(BUILD)/emuk
 SYSAPPS := $(BUILD)/taskmgr.o88 $(BUILD)/thewire.o88 $(BUILD)/rlapply.o88
 SYSAPPSARGS := $(addprefix SYSTEM:,$(SYSAPPS))
 
+# THE BUILT-IN WALLPAPERS (SPEC.md 136.3): six .WAL files made by
+# tools/os88wall.py from kernel/wallart/, packed like any data file ('CZ', the
+# kernel's transparent read expands them) and carried in SYSTEM/WALLPAPR/ on
+# the system disks of kern_big, kern_emu and kern_mega in every geometry
+# they have. kern_small has no theme and no wallpaper (136.1): its disks do
+# not name these. NOT in $(SYSAPPS): they are data, not packages.
+WALLDESIGNS := bricks:BRICKS weave:WEAVE circuit:CIRCUIT floppy:FLOPPIES waves:WAVES stone:STONE
+SYSWALL := $(foreach d,$(WALLDESIGNS),$(BUILD)/wall/$(word 2,$(subst :, ,$(d))).WAL)
+SYSWALLARGS := $(addprefix SYSTEM/WALLPAPR:,$(SYSWALL))
+# At 360KB (SPEC.md 136.10.3, the owner's D12 of 2026-11-30) the system disk
+# carries the two one-cluster built-ins only: all six left it 3 clusters free,
+# too few for DESKCAL.DAT and the rest of SYSTEM/APPDATA/. The other four ride
+# util360.img's WALLPAPR/, for copying into A:\SYSTEM\WALLPAPR\.
+SYSWALL360 := $(BUILD)/wall/BRICKS.WAL $(BUILD)/wall/WEAVE.WAL
+SYSWALL360ARGS := $(addprefix SYSTEM/WALLPAPR:,$(SYSWALL360))
+UTILWALL360 := $(filter-out $(SYSWALL360),$(SYSWALL))
+define WALLRULE
+$(BUILD)/wall/$(2).WAL: tools/os88wall.py tools/os88lz.py kernel/wallart/$(1)-c.png \
+                        kernel/wallart/$(1)-m.png $(PKGZSTAMP) | $(BUILD)
+	python3 tools/os88wall.py -o $(BUILD)/wall $(if $(PKGZ),--fmt $(PKGZ)) $(1)
+endef
+$(foreach d,$(WALLDESIGNS),$(eval $(call WALLRULE,$(word 1,$(subst :, ,$(d))),$(word 2,$(subst :, ,$(d))))))
+.PHONY: wall
+#> [Build] wall :: the six built-in wallpapers (.WAL, SPEC.md 136.3) into build/wall/
+wall: $(SYSWALL)
+
 # --- ...and INSTALL in the ROOT (SPEC.md 117.6) --------------------------------
 # The setup wizard: the first thing a person looking at a new system disk
 # should see, and on the disk the install copies FROM - so an installed
@@ -4412,6 +4438,49 @@ $(BUILD)/rlapply.bin: apps/rlapply/rlapply.asm apps/os88api.inc \
 
 $(BUILD)/rlapply.o88: $(BUILD)/rlapply.bin tools/os88pkg.py $(PKGZSTAMP)
 	$(OS88PKG) $(BUILD)/rlapply.bin -o $@
+
+# WALLIMP (SPEC.md 136.12.6-136.12.9): a PNG or JPG made into a wallpaper
+# tile, for the Control Panel's Browse. PiXEL's two decoders are assembled a
+# THIRD time (71.30's sentence), against WALLIMP's own host block, which
+# tools/brpxlink.py --block reads out of wallimp.map - the Browser's
+# $(BUILD)/brpx/pxlink.inc is untouched by it. -DPXP_BG=170: what a
+# transparent pixel becomes is the desktop's grey, not the page's white.
+# wicube.inc is px_plcube alone, sliced out of pxplans.inc (the one table of
+# its seven the tile maker reads), so the shared source stays ONE file
+WIMPSRC := apps/wallimp/wallimp.asm apps/pixel/pxpart.inc apps/pixel/pxrec.inc \
+           apps/pixel/pxbayer.inc apps/os88api.inc apps/os88parts.inc \
+           apps/os88partsbody.inc apps/os88rseq.inc apps/os88ui.inc
+WIMPPXSRC := apps/pixel/pxpart.inc apps/pixel/pxrec.inc apps/pixel/pxplan.inc \
+             apps/pixel/pxplan1.inc apps/pixel/pxplans.inc apps/os88api.inc
+$(BUILD)/wimp/wicube.inc: apps/pixel/pxplans.inc | $(BUILD)
+	@mkdir -p $(BUILD)/wimp
+	awk '/^px_plcube:/{f=1} /^px_plgrey:/{f=0} f' $< > $@
+$(BUILD)/wallimp.bin: $(WIMPSRC) $(BUILD)/wimp/wicube.inc | $(BUILD)
+	$(NASM) -f bin -w+error $(STKLST) -I $(BUILD)/wimp/ -I apps/ -I apps/pixel/ \
+	        -o $@ apps/wallimp/wallimp.asm
+	@echo "wallimp: $(call FILESIZE,$@) bytes"
+$(BUILD)/wimp/pxlink.inc: $(BUILD)/wallimp.bin tools/brpxlink.py
+	python3 tools/brpxlink.py --block wi_pxhost wi_pxhend \
+	        $(BUILD)/wallimp.map $(BUILD)/wallimp.bin -o $@
+$(BUILD)/wimppng.bin: apps/pixel/pxpng.asm $(WIMPPXSRC) $(BUILD)/wimp/pxlink.inc
+	$(NASM) -f bin -w+error -DPXP_BG=170 -I $(BUILD)/wimp/ -I apps/ \
+	        -I apps/pixel/ -o $@ apps/pixel/pxpng.asm
+$(BUILD)/wimpjpeg.bin: apps/pixel/pxjpeg.asm apps/pixel/pxhmore.inc \
+                       $(WIMPPXSRC) $(BUILD)/wimp/pxlink.inc
+	$(NASM) -f bin -w+error -DPXP_BG=170 -I $(BUILD)/wimp/ -I apps/ \
+	        -I apps/pixel/ -o $@ apps/pixel/pxjpeg.asm
+$(BUILD)/wallimp.o88: $(BUILD)/wallimp.bin $(BUILD)/wimppng.bin \
+                      $(BUILD)/wimpjpeg.bin tools/os88pkg.py $(PKGZSTAMP)
+	$(OS88PKG) $(BUILD)/wallimp.bin -o $@ \
+	        --part $(BUILD)/wimppng.bin --part $(BUILD)/wimpjpeg.bin
+
+# ...on the system disks that have room ($(SYSWIMPARGS), SPEC.md 136.12.8):
+# 1.44MB, 1.2MB, 720KB, kern_emu's and kern_mega's (MEGASUB, its arm below),
+# in SYSTEM\ where CTRL.DRV's Browse finds it. NOT on os8088-360.img, which
+# has no room (136.10.3) - util360.img carries it at the root there - and
+# not a $(SYSAPPS) member for that reason. kern_small has no wallpaper
+SYSWIMP := $(if $(KERN_SMALL),,$(BUILD)/wallimp.o88)
+SYSWIMPARGS := $(addprefix SYSTEM:,$(SYSWIMP))
 
 # SYSTEM CHECK (SPEC.md 118). Its MANIFEST is the release it judges a volume
 # against: every file the system disk carries in the root, SYSTEM\ and
@@ -5394,10 +5463,10 @@ $(IMG) $(IMG120) $(IMG720) $(IMG360) \
 $(APPSIMG) $(APPSIMG120) $(APPSIMG720) $(APPSIMG360) $(MOREIMG720) \
 $(SMALLIMG360) $(SMALLIMG720): Makefile
 
-$(IMG): $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSOPTIONAL) $(STIKAPPS) $(SYSTOOLS) $(STIKNOTESTXT) $(SYSROOT) $(SYSINST) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(LOGOVID) $(BUILD)/video.o88 tools/os88disk.py
+$(IMG): $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSWIMP) $(SYSOPTIONAL) $(STIKAPPS) $(SYSTOOLS) $(STIKNOTESTXT) $(SYSROOT) $(SYSINST) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(LOGOVID) $(BUILD)/video.o88 $(SYSWALL) tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 1440 \
 		--boot $(BUILD)/boot.bin --kernel $(KERNFILE) \
-		$(DRIVERS) $(SYSAPPSARGS) $(SYSOPTIONALARGS) $(STIKARGS) $(SYSTOOLSARGS) $(STIKNOTESARG) $(SYSROOTARG) $(SYSINST) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
+		$(DRIVERS) $(SYSAPPSARGS) $(SYSWIMPARGS) $(SYSWALLARGS) $(SYSOPTIONALARGS) $(STIKARGS) $(SYSTOOLSARGS) $(STIKNOTESARG) $(SYSROOTARG) $(SYSINST) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
 		$(SYSVIDARGS) $(APPDATAFOLDER) $(AUTOFOLDER) $(STIKNOTESOPT)
 
 # The 720KB 3.5" DD disk (SPEC.md 19). It is the geometry the machines
@@ -5409,10 +5478,10 @@ $(IMG): $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSOPTIONAL) $(STI
 #
 # Same boot sector as the 360KB disk (see boot360.bin above): 9 spt, 2 heads,
 # 80 cylinders instead of 40, and the boot sector never counts cylinders.
-$(IMG720): $(BUILD)/boot360.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSOPTIONAL) $(STIKAPPS) $(SYSTOOLS) $(STIKNOTESTXT) $(SYSROOT) $(SYSINST) $(COREAPPS720) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(LOGOVID) $(BUILD)/video.o88 tools/os88disk.py
+$(IMG720): $(BUILD)/boot360.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSWIMP) $(SYSOPTIONAL) $(STIKAPPS) $(SYSTOOLS) $(STIKNOTESTXT) $(SYSROOT) $(SYSINST) $(COREAPPS720) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(LOGOVID) $(BUILD)/video.o88 $(SYSWALL) tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 720 \
 		--boot $(BUILD)/boot360.bin --kernel $(KERNFILE) \
-		$(DRIVERS) $(SYSAPPSARGS) $(filter-out $(addprefix SYSTEM:,$(SYS720OMIT)),$(SYSOPTIONALARGS)) $(STIKARGS) $(SYSTOOLSARGS) $(STIKNOTESARG) $(SYSROOTARG) $(SYSINST) $(COREAPPSARGS720) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
+		$(DRIVERS) $(SYSAPPSARGS) $(SYSWIMPARGS) $(SYSWALLARGS) $(filter-out $(addprefix SYSTEM:,$(SYS720OMIT)),$(SYSOPTIONALARGS)) $(STIKARGS) $(SYSTOOLSARGS) $(STIKNOTESARG) $(SYSROOTARG) $(SYSINST) $(COREAPPSARGS720) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
 		$(SYSVIDARGS) $(APPDATAFOLDER) $(AUTOFOLDER) $(STIKNOTESOPT)
 
 # The 1.2MB 5.25" HD disk (SPEC.md 19). The geometry of the machine the 720KB
@@ -5436,10 +5505,10 @@ $(IMG720): $(BUILD)/boot360.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSOPTIONAL)
 # Its OWN boot sector, unlike the pair above it: 15 spt is a different track
 # shape, and boot/boot.asm's whole knowledge of a disk is SPT and HEADS. See
 # build/boot120.bin's rule for why that is three sectors and not four.
-$(IMG120): $(BUILD)/boot120.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSOPTIONAL) $(STIKAPPS) $(SYSTOOLS) $(STIKNOTESTXT) $(SYSROOT) $(SYSINST) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(LOGOVID) $(BUILD)/video.o88 tools/os88disk.py
+$(IMG120): $(BUILD)/boot120.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSWIMP) $(SYSOPTIONAL) $(STIKAPPS) $(SYSTOOLS) $(STIKNOTESTXT) $(SYSROOT) $(SYSINST) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(LOGOVID) $(BUILD)/video.o88 $(SYSWALL) tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 1200 \
 		--boot $(BUILD)/boot120.bin --kernel $(KERNFILE) \
-		$(DRIVERS) $(SYSAPPSARGS) $(SYSOPTIONALARGS) $(STIKARGS) $(SYSTOOLSARGS) $(STIKNOTESARG) $(SYSROOTARG) $(SYSINST) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
+		$(DRIVERS) $(SYSAPPSARGS) $(SYSWIMPARGS) $(SYSWALLARGS) $(SYSOPTIONALARGS) $(STIKARGS) $(SYSTOOLSARGS) $(STIKNOTESARG) $(SYSROOTARG) $(SYSINST) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
 		$(SYSVIDARGS) $(APPDATAFOLDER) $(AUTOFOLDER) $(STIKNOTESOPT)
 
 # ETHERTEST - the system disk with a SYSTEM.CFG that already asks for the
@@ -5550,10 +5619,10 @@ $(BUILD)/vxcfg/system.cfg: kernel/driver.inc | $(BUILD)
 	  (3).to_bytes(2,'little') + b'DW' + bytes([1,2]) + \
 	  (1 << 9).to_bytes(2,'little') + b'\0\0')" > $@
 
-$(BUILD)/vesa.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSROOT) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(BUILD)/vxcfg/system.cfg tools/os88disk.py
+$(BUILD)/vesa.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSROOT) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(BUILD)/vxcfg/system.cfg $(SYSWALL) tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 1440 \
 		--boot $(BUILD)/boot.bin --kernel $(KERNFILE) \
-		$(DRIVERS) $(SYSAPPSARGS) $(SYSROOTARG) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
+		$(DRIVERS) $(SYSAPPSARGS) $(SYSWALLARGS) $(SYSROOTARG) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
 		$(BUILD)/vxcfg/system.cfg
 
 .PHONY: vesatest
@@ -5577,10 +5646,10 @@ $(BUILD)/vxbd/CITY.LNK: tools/os88lnk.py | $(BUILD)
 	@mkdir -p $(BUILD)/vxbd
 	python3 tools/os88lnk.py $@ 'CITY.PCX' --vol B
 
-$(BUILD)/vesablitd.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSROOT) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(BUILD)/vxcfg/system.cfg $(BUILD)/vxbd/CITY.LNK tools/os88disk.py
+$(BUILD)/vesablitd.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSROOT) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(BUILD)/vxcfg/system.cfg $(BUILD)/vxbd/CITY.LNK $(SYSWALL) tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 1440 \
 		--boot $(BUILD)/boot.bin --kernel $(KERNFILE) \
-		$(DRIVERS) $(SYSAPPSARGS) $(SYSROOTARG) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
+		$(DRIVERS) $(SYSAPPSARGS) $(SYSWALLARGS) $(SYSROOTARG) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
 		$(BUILD)/vxcfg/system.cfg AUTOSTRT:$(BUILD)/vxbd/CITY.LNK
 
 # ...and the 4-bit blit's (SPEC.md 120.3, tests/vesablit4.py): the same disk
@@ -5590,10 +5659,10 @@ $(BUILD)/vxbd/WBALL.LNK: tools/os88lnk.py | $(BUILD)
 	@mkdir -p $(BUILD)/vxbd
 	python3 tools/os88lnk.py $@ 'GAMES\WIREBALL.O88' --vol B
 
-$(BUILD)/vesablit4.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSROOT) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(BUILD)/vxcfg/system.cfg $(BUILD)/vxbd/WBALL.LNK tools/os88disk.py
+$(BUILD)/vesablit4.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSROOT) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(BUILD)/vxcfg/system.cfg $(BUILD)/vxbd/WBALL.LNK $(SYSWALL) tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 1440 \
 		--boot $(BUILD)/boot.bin --kernel $(KERNFILE) \
-		$(DRIVERS) $(SYSAPPSARGS) $(SYSROOTARG) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
+		$(DRIVERS) $(SYSAPPSARGS) $(SYSWALLARGS) $(SYSROOTARG) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
 		$(BUILD)/vxcfg/system.cfg AUTOSTRT:$(BUILD)/vxbd/WBALL.LNK
 
 # ...the fullscreen bracket's (SPEC.md 120.5, tests/vesafsx.py): Gorillas,
@@ -5609,16 +5678,16 @@ $(BUILD)/vxbd/SOLIT.LNK: tools/os88lnk.py | $(BUILD)
 	@mkdir -p $(BUILD)/vxbd
 	python3 tools/os88lnk.py $@ 'GAMES\SOLITAIR.O88' --vol B
 
-$(BUILD)/vesafsx.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSROOT) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(BUILD)/vxcfg/system.cfg $(BUILD)/vxbd/GORIL.LNK tools/os88disk.py
+$(BUILD)/vesafsx.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSROOT) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(BUILD)/vxcfg/system.cfg $(BUILD)/vxbd/GORIL.LNK $(SYSWALL) tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 1440 \
 		--boot $(BUILD)/boot.bin --kernel $(KERNFILE) \
-		$(DRIVERS) $(SYSAPPSARGS) $(SYSROOTARG) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
+		$(DRIVERS) $(SYSAPPSARGS) $(SYSWALLARGS) $(SYSROOTARG) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
 		$(BUILD)/vxcfg/system.cfg AUTOSTRT:$(BUILD)/vxbd/GORIL.LNK
 
-$(BUILD)/vesapref.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSROOT) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(BUILD)/vxcfg/system.cfg $(BUILD)/vxbd/SOLIT.LNK tools/os88disk.py
+$(BUILD)/vesapref.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSROOT) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(BUILD)/vxcfg/system.cfg $(BUILD)/vxbd/SOLIT.LNK $(SYSWALL) tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 1440 \
 		--boot $(BUILD)/boot.bin --kernel $(KERNFILE) \
-		$(DRIVERS) $(SYSAPPSARGS) $(SYSROOTARG) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
+		$(DRIVERS) $(SYSAPPSARGS) $(SYSWALLARGS) $(SYSROOTARG) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
 		$(BUILD)/vxcfg/system.cfg AUTOSTRT:$(BUILD)/vxbd/SOLIT.LNK
 
 $(BUILD)/vxpics.img: $(BUILD)/pixel.o88 apps/pixel/samples/CITY.PCX tools/os88disk.py | $(BUILD)
@@ -5645,16 +5714,16 @@ $(BUILD)/vxbd/VESABNCH.LNK: tools/os88lnk.py | $(BUILD)
 	@mkdir -p $(BUILD)/vxbd
 	python3 tools/os88lnk.py $@ 'VESABNCH.O88' --vol B
 
-$(BUILD)/vesabench.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSROOT) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(BUILD)/vxcfg/system.cfg $(BUILD)/vxbd/VESABNCH.LNK tools/os88disk.py
+$(BUILD)/vesabench.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSROOT) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(BUILD)/vxcfg/system.cfg $(BUILD)/vxbd/VESABNCH.LNK $(SYSWALL) tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 1440 \
 		--boot $(BUILD)/boot.bin --kernel $(KERNFILE) \
-		$(DRIVERS) $(SYSAPPSARGS) $(SYSROOTARG) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
+		$(DRIVERS) $(SYSAPPSARGS) $(SYSWALLARGS) $(SYSROOTARG) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
 		$(BUILD)/vxcfg/system.cfg AUTOSTRT:$(BUILD)/vxbd/VESABNCH.LNK
 
-$(BUILD)/vesabnc8.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSROOT) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(BUILD)/vx8cfg/system.cfg $(BUILD)/vxbd/VESABNCH.LNK tools/os88disk.py
+$(BUILD)/vesabnc8.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSROOT) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(BUILD)/vx8cfg/system.cfg $(BUILD)/vxbd/VESABNCH.LNK $(SYSWALL) tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 1440 \
 		--boot $(BUILD)/boot.bin --kernel $(KERNFILE) \
-		$(DRIVERS) $(SYSAPPSARGS) $(SYSROOTARG) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
+		$(DRIVERS) $(SYSAPPSARGS) $(SYSWALLARGS) $(SYSROOTARG) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
 		$(BUILD)/vx8cfg/system.cfg AUTOSTRT:$(BUILD)/vxbd/VESABNCH.LNK
 
 $(BUILD)/vxbench.img: $(BUILD)/vesabnch.o88 tools/os88disk.py | $(BUILD)
@@ -5701,10 +5770,10 @@ $(BUILD)/vx8cfg/system.cfg: kernel/driver.inc | $(BUILD)
 	  (3).to_bytes(2,'little') + b'DW' + bytes([1,2]) + \
 	  (1 << 9).to_bytes(2,'little') + b'VM' + bytes([3,4,0,0,0,0x8A]) + b'\0\0')" > $@
 
-$(BUILD)/vesa8.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSROOT) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(BUILD)/vx8cfg/system.cfg tools/os88disk.py
+$(BUILD)/vesa8.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSROOT) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(BUILD)/vx8cfg/system.cfg $(SYSWALL) tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 1440 \
 		--boot $(BUILD)/boot.bin --kernel $(KERNFILE) \
-		$(DRIVERS) $(SYSAPPSARGS) $(SYSROOTARG) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
+		$(DRIVERS) $(SYSAPPSARGS) $(SYSWALLARGS) $(SYSROOTARG) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
 		$(BUILD)/vx8cfg/system.cfg
 
 # USBMOUSETEST - SPEC.md 9.12.6's gate disks. No emulator here carries a CH375,
@@ -6708,10 +6777,10 @@ $(BUILD)/ftpapps.img: $(FTPDFILES) tools/os88disk.py
 # is what fails if this flag is lost, and autostart360.img below takes it too
 # because it is this disk plus four files.
 SYS360SPC := --spc 1
-$(IMG360): $(BUILD)/boot360.bin $(KERNFILE) $(DRIVERS360) $(SYSAPPS) $(STIKAPPS) $(STIKNOTESTXT) $(SYSROOT360) $(SYSINST) $(COREAPPS360) $(SYSDOC) $(SYSLOGO) $(FACES360) $(FACELIC) tools/os88disk.py
+$(IMG360): $(BUILD)/boot360.bin $(KERNFILE) $(DRIVERS360) $(SYSAPPS) $(STIKAPPS) $(STIKNOTESTXT) $(SYSROOT360) $(SYSINST) $(COREAPPS360) $(SYSLOGO) $(FACES360) $(FACELIC) $(SYSWALL360) tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 360 $(SYS360SPC) \
 		--boot $(BUILD)/boot360.bin --kernel $(KERNFILE) \
-		$(DRIVERS360) $(SYSAPPSARGS) $(STIKARGS) $(STIKNOTESARG) $(SYSROOTARG360) $(SYSINST) $(COREAPPSARGS360) $(SYSDOC) $(SYSLOGOARG) $(FACESARG360) \
+		$(DRIVERS360) $(SYSAPPSARGS) $(SYSWALL360ARGS) $(STIKARGS) $(STIKNOTESARG) $(SYSROOTARG360) $(SYSINST) $(COREAPPSARGS360) $(SYSLOGOARG) $(FACESARG360) \
 		$(APPDATAFOLDER) $(AUTOFOLDER) $(STIKNOTESOPT)
 
 # AUTOSTARTTEST - the LINKS and AUTOSTART gate's disk (SPEC.md 26.10): the
@@ -16586,13 +16655,13 @@ $(BUILD)/emu.img: KMODDIR := $(EMUDIR)
 # one feature it was built for has not been given anything. build/vmmcfg is the
 # gate's own SYSTEM.CFG with bit 5 set, which is the absolute mouse's bit and
 # not its row number (drv_cfgbit), and it is reused verbatim rather than copied.
-$(BUILD)/emu.img: $(EMUDRIVERS) $(SYSAPPS) $(STIKAPPS) $(STIKNOTESTXT) $(SYSROOT) $(EMUINST) $(COREAPPS) $(SYSDOC) $(SYSLOGO) \
-                  $(FACES) $(FACELIC) $(BUILD)/vmmcfg/system.cfg \
+$(BUILD)/emu.img: $(EMUDRIVERS) $(SYSAPPS) $(SYSWIMP) $(STIKAPPS) $(STIKNOTESTXT) $(SYSROOT) $(EMUINST) $(COREAPPS) $(SYSDOC) $(SYSLOGO) \
+                  $(FACES) $(FACELIC) $(BUILD)/vmmcfg/system.cfg $(SYSWALL) \
                   tools/os88disk.py
 	@$(MAKE) BUILD=$(EMUDIR) KERN_EMU=1 $(EMUDIR)/boot.bin $(EMUDIR)/boothd.sys $(EMUDIR)/coldhma.sys
 	python3 tools/os88disk.py -o $@ --size 1440 \
 		--boot $(EMUDIR)/boot.bin --kernel $(EMUDIR)/$(KERNNAME) \
-		$(EMUDRIVERS) $(SYSAPPSARGS) $(STIKARGS) $(STIKNOTESARG) $(SYSROOTARG) $(EMUINST) $(COREAPPSARGS) $(SYSDOC) \
+		$(EMUDRIVERS) $(SYSAPPSARGS) $(SYSWIMPARGS) $(SYSWALLARGS) $(STIKARGS) $(STIKNOTESARG) $(SYSROOTARG) $(EMUINST) $(COREAPPSARGS) $(SYSDOC) \
 		$(SYSLOGOARG) $(FACESARG) $(BUILD)/vmmcfg/system.cfg \
 		$(APPDATAFOLDER) $(AUTOFOLDER) $(STIKNOTESOPT)
 
@@ -16900,7 +16969,8 @@ MEGAPKGS := $(MEGAAPPDIR)/video.o88 $(MEGAAPPDIR)/audio.o88 \
             $(MEGAAPPDIR)/pixel.o88 $(MEGAAPPDIR)/xtmp3.o88 \
             $(MEGAAPPDIR)/realdmg.o88 $(MEGAAPPDIR)/taskmgr.o88 \
             $(MEGAAPPDIR)/arcade.o88 $(MEGAAPPDIR)/win16.o88 \
-            $(MEGAAPPDIR)/sheet.o88 $(MEGAAPPDIR)/waverack.o88
+            $(MEGAAPPDIR)/sheet.o88 $(MEGAAPPDIR)/waverack.o88 \
+            $(MEGAAPPDIR)/wallimp.o88
 MEGABASE = $(patsubst $(MEGAAPPDIR)/%,$(BUILD)/%,$(MEGAPKGS))
 # ...and the substitution, ONE IDIOM for every list a kern_mega disk names
 # (SMALLSUB's): the mega arm of any package that has one, everything else as
@@ -17154,14 +17224,14 @@ $(BUILD)/mega.img: KMODDIR := $(MEGADIR)
 # **ITS DOS.O88 IS kern_mega's OWN** - the same sources assembled with -DDOS_MEGA and kern_dos with
 # -DKD_MEGA, into $(MEGADIR)/kdos/, so the shipped $(SYSROOT) stays
 # byte-identical and a copy carried to the other kernel refuses in a sentence.
-$(BUILD)/mega.img: $(MEGADRIVERS) $(MEGAINST) $(call MEGASUB,$(SYSAPPS)) $(call MEGASUB,$(SYSOPTIONAL)) $(STIKAPPS) $(STIKNOTESTXT) $(call MEGASUB,$(COREAPPS)) $(SYSDOC) $(SYSLOGO) \
-                   $(FACES) $(FACELIC) tools/os88disk.py $(MEGASRC)
+$(BUILD)/mega.img: $(MEGADRIVERS) $(MEGAINST) $(call MEGASUB,$(SYSAPPS) $(SYSWIMP)) $(call MEGASUB,$(SYSOPTIONAL)) $(STIKAPPS) $(STIKNOTESTXT) $(call MEGASUB,$(COREAPPS)) $(SYSDOC) $(SYSLOGO) \
+                   $(FACES) $(FACELIC) $(SYSWALL) tools/os88disk.py $(MEGASRC)
 	@$(MAKE) BUILD=$(MEGADIR) KERN_MEGA=1 $(if $(NOKZIP),NOKZIP=1) $(MEGADIR)/boot.bin $(MEGADIR)/boothd.sys \
 		$(MEGADIR)/kdos/DOS.O88
 	@$(MAKE) KMODDIR=$(BUILD) $(BUILD)/syscheck.o88
 	python3 tools/os88disk.py -o $@ --size 1440 \
 		--boot $(MEGADIR)/boot.bin --kernel $(MEGADIR)/$(KERNNAME) \
-		$(MEGADRIVERS) $(MEGATOOLSARGS) $(MEGASYSAPPSARGS) $(MEGASYSOPTARGS) $(STIKARGS) $(STIKNOTESARG) $(MEGAINST) APPS:$(MEGADIR)/kdos/DOS.O88 $(MEGACOREARGS) $(SYSDOC) \
+		$(MEGADRIVERS) $(MEGATOOLSARGS) $(MEGASYSAPPSARGS) $(addprefix SYSTEM:,$(call MEGASUB,$(SYSWIMP))) $(SYSWALLARGS) $(MEGASYSOPTARGS) $(STIKARGS) $(STIKNOTESARG) $(MEGAINST) APPS:$(MEGADIR)/kdos/DOS.O88 $(MEGACOREARGS) $(SYSDOC) \
 		$(SYSLOGOARG) $(FACESARG) $(APPDATAFOLDER) $(AUTOFOLDER) $(STIKNOTESOPT)
 
 # ...and the 1.2MB 5.25" HD twin (kern_mega's
@@ -17174,14 +17244,14 @@ $(BUILD)/mega120.img: KMODDIR := $(MEGADIR)
 # $(MEGADIR), and two of them at once under -j race on one DOS.O88 (os88pkg
 # reading a file the other is still writing reads it as 0 bytes)
 $(BUILD)/mega120.img: | $(BUILD)/mega.img
-$(BUILD)/mega120.img: $(MEGADRIVERS) $(MEGAINST) $(call MEGASUB,$(SYSAPPS)) $(call MEGASUB,$(SYSOPTIONAL)) $(STIKAPPS) $(STIKNOTESTXT) $(call MEGASUB,$(COREAPPS)) $(SYSDOC) $(SYSLOGO) \
-                   $(FACES) $(FACELIC) tools/os88disk.py $(MEGASRC)
+$(BUILD)/mega120.img: $(MEGADRIVERS) $(MEGAINST) $(call MEGASUB,$(SYSAPPS) $(SYSWIMP)) $(call MEGASUB,$(SYSOPTIONAL)) $(STIKAPPS) $(STIKNOTESTXT) $(call MEGASUB,$(COREAPPS)) $(SYSDOC) $(SYSLOGO) \
+                   $(FACES) $(FACELIC) $(SYSWALL) tools/os88disk.py $(MEGASRC)
 	@$(MAKE) BUILD=$(MEGADIR) KERN_MEGA=1 $(if $(NOKZIP),NOKZIP=1) $(MEGADIR)/boot120.bin $(MEGADIR)/boothd.sys \
 		$(MEGADIR)/kdos/DOS.O88
 	@$(MAKE) KMODDIR=$(BUILD) $(BUILD)/syscheck.o88
 	python3 tools/os88disk.py -o $@ --size 1200 \
 		--boot $(MEGADIR)/boot120.bin --kernel $(MEGADIR)/$(KERNNAME) \
-		$(MEGADRIVERS) $(MEGATOOLSARGS) $(MEGASYSAPPSARGS) $(MEGASYSOPTARGS) $(STIKARGS) $(STIKNOTESARG) $(MEGAINST) APPS:$(MEGADIR)/kdos/DOS.O88 $(MEGACOREARGS) $(SYSDOC) \
+		$(MEGADRIVERS) $(MEGATOOLSARGS) $(MEGASYSAPPSARGS) $(addprefix SYSTEM:,$(call MEGASUB,$(SYSWIMP))) $(SYSWALLARGS) $(MEGASYSOPTARGS) $(STIKARGS) $(STIKNOTESARG) $(MEGAINST) APPS:$(MEGADIR)/kdos/DOS.O88 $(MEGACOREARGS) $(SYSDOC) \
 		$(SYSLOGOARG) $(FACESARG) $(APPDATAFOLDER) $(AUTOFOLDER) $(STIKNOTESOPT)
 
 # MEGACDTEST - kern_mega's CD-ROM machine disks (SPEC.md 119.7):
@@ -19063,13 +19133,21 @@ $(GAMES2IMG360): $(GAMES2360) tools/os88disk.py
 # SPEC.md 62) and OS88CZ.COM (the split set's, 20.17.4) - go in SYSTEM/DOS/,
 # network360's convention and for its reason: a .COM at the root invites a
 # double-click on a machine it is not for. OS88NET.COM left apps360.img for
-# this disk; OS88CZ.COM had never fitted that one.
-UTIL_PKGS := $(BUILD)/syscheck.o88 $(BUILD)/redline.o88 $(BUILD)/taskmgr.o88
+# this disk; OS88CZ.COM had never fitted that one. WALLIMP (SPEC.md 136.12.8,
+# D15) is the fourth package at the root, beside WALLPAPR\: the 360KB system
+# disk has no room for it, and the Control Panel's Browse finds it here.
+UTIL_PKGS := $(BUILD)/syscheck.o88 $(BUILD)/redline.o88 $(BUILD)/taskmgr.o88 \
+             $(BUILD)/wallimp.o88
 UTIL_FSCK := $(FSCKMOD)
 UTIL_DOS := $(APPS_DOS) $(APPS_DOSCZ)
-UTIL360 := $(UTIL_PKGS) $(UTIL_FSCK) $(UTIL_DOS)
-UTILARGS360 := $(UTIL_PKGS) $(UTIL_FSCK) \
+# ...and README.TXT, the system manual, for the 360KB pair (SPEC.md 136.10.3,
+# the owner's D17 of 2026-11-30): on the 360KB system disk its 16 clusters are
+# what DESKWALL.WAL and SYSTEM.CFG need to be saved at all. The 720KB, 1.2MB
+# and 1.44MB system disks keep it at their root.
+UTIL360 := $(UTIL_PKGS) $(UTIL_FSCK) $(UTIL_DOS) $(UTILWALL360) $(SYSDOC)
+UTILARGS360 := $(UTIL_PKGS) $(UTIL_FSCK) $(SYSDOC) \
                $(addprefix SYSTEM/DOS:,$(UTIL_DOS)) \
+               $(addprefix WALLPAPR:,$(UTILWALL360)) \
                $(MEDIAFOLDER) $(APPDATAFOLDER)
 
 $(UTILIMG360): $(UTIL360) tools/os88disk.py
@@ -19703,7 +19781,7 @@ LIVEISO := $(BUILD)/os8088.iso
 # the two lists, so a second SYSAPPS package lands here the day it lands
 # there and neither list is edited twice.
 LIVESYSARGS := $(addprefix SYSTEM:,$(filter-out $(APPSYS),$(SYSAPPS))) \
-               $(STIKARGS) $(SYSTOOLSARGS) $(STIKNOTESARG)
+               $(STIKARGS) $(SYSTOOLSARGS) $(STIKNOTESARG) $(SYSWIMPARGS)
 # THE FOUR PACKAGES THAT RIDE NO FLOPPY, AND THE DOCUMENTS MEDIA/ LACKED.
 # RECORDER (SPEC.md 35.1), HELLO (27.0), PACMAN (89) and SCRIBE (95) are built
 # by `all` and shipped nowhere, and every one of those decisions is an argument
@@ -19755,7 +19833,7 @@ LIVESYSARGS := $(addprefix SYSTEM:,$(filter-out $(APPSYS),$(SYSAPPS))) \
 # live volume to them. XTMP3.O88 itself arrives through $(APPS_TOOLS) in
 # $(ALLAPPSARGS); the songs are not there, MIDIRack's songs' reason - the
 # everything-floppy's RunCPM fill would pay for them.
-LIVEPKGDEPS := $(SYSOPTIONAL) $(BUILD)/recorder.o88 $(BUILD)/hello.o88 \
+LIVEPKGDEPS := $(SYSOPTIONAL) $(SYSWIMP) $(BUILD)/recorder.o88 $(BUILD)/hello.o88 \
                $(BUILD)/byteoply.o88 $(TWOBROOT) $(TWOBDATA) \
                $(SCRIBEDISK) $(MEDIA_EXTRA) $(MIDISONGS) $(XTMP3MP3) \
                $(WRDEMOWAVS) \
@@ -22299,6 +22377,32 @@ PIXEL_MEGAPARTS := $(BUILD)/pxhelp.bin $(MEGAAPPDIR)/pxgif.bin $(MEGAAPPDIR)/pxp
                    $(BUILD)/pixart.bin
 $(MEGAAPPDIR)/pixel.o88: $(MEGAAPPDIR)/pixel.bin $(PIXEL_MEGAPARTS) tools/os88pkg.py $(PKGZSTAMP)
 	$(OS88PKG) $(MEGAAPPDIR)/pixel.bin -o $@ $(addprefix --part ,$(PIXEL_MEGAPARTS))
+
+# WALLIMP's arm (SPEC.md 136.12.8): the package assembled -DPKG_MEGA (the
+# image comes out byte-identical - nothing in it is kern_mega's - but the
+# host block gains px_hrun, which the arm's PX_TAILAT names) and the two
+# decoder parts with it, whose stores into their own words go through
+# PXP_SELF rather than faulting through CS (apps/pixel/pxpart.inc's PXSW)
+$(MEGAAPPDIR)/wallimp.bin: $(BUILD)/wallimp.bin $(WIMPSRC) $(BUILD)/wimp/wicube.inc | $(BUILD)
+	@mkdir -p $(MEGAAPPDIR)/wimp
+	$(NASM) -f bin -w+error -I $(BUILD)/wimp/ -I apps/ -I apps/pixel/ -DPKG_MEGA \
+	        --before "[map all $(MEGAAPPDIR)/wallimp.map]" -o $@ apps/wallimp/wallimp.asm
+$(MEGAAPPDIR)/wimp/pxlink.inc: $(MEGAAPPDIR)/wallimp.bin tools/brpxlink.py
+	python3 tools/brpxlink.py --block wi_pxhost wi_pxhend \
+	        $(MEGAAPPDIR)/wallimp.map $(MEGAAPPDIR)/wallimp.bin -o $@
+$(MEGAAPPDIR)/wimppng.bin: $(BUILD)/wimppng.bin apps/pixel/pxpng.asm $(WIMPPXSRC) \
+                           $(MEGAAPPDIR)/wimp/pxlink.inc
+	$(NASM) -f bin -w+error -DPXP_BG=170 -DPKG_MEGA -I $(MEGAAPPDIR)/wimp/ -I apps/ \
+	        -I apps/pixel/ -o $@ apps/pixel/pxpng.asm
+$(MEGAAPPDIR)/wimpjpeg.bin: $(BUILD)/wimpjpeg.bin apps/pixel/pxjpeg.asm \
+                            apps/pixel/pxhmore.inc $(WIMPPXSRC) \
+                            $(MEGAAPPDIR)/wimp/pxlink.inc
+	$(NASM) -f bin -w+error -DPXP_BG=170 -DPKG_MEGA -I $(MEGAAPPDIR)/wimp/ -I apps/ \
+	        -I apps/pixel/ -o $@ apps/pixel/pxjpeg.asm
+$(MEGAAPPDIR)/wallimp.o88: $(MEGAAPPDIR)/wallimp.bin $(MEGAAPPDIR)/wimppng.bin \
+                           $(MEGAAPPDIR)/wimpjpeg.bin tools/os88pkg.py $(PKGZSTAMP)
+	$(OS88PKG) $(MEGAAPPDIR)/wallimp.bin -o $@ \
+	        --part $(MEGAAPPDIR)/wimppng.bin --part $(MEGAAPPDIR)/wimpjpeg.bin
 
 # `make pixeldisk`: PiXEL and its gallery, in all four geometries, REDLINE's
 # shape. The package at the root, the pictures in PICTURES/ - the folder

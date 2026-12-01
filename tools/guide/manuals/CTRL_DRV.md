@@ -2,7 +2,7 @@
 
 `CTRL.DRV` is the Control Panel: the window where you set how the machine
 schedules programs, the date and time, which drivers are loaded, which
-display it uses, the sound hardware, the look of the desktop, where the dock
+display it uses, the sound hardware, the look and ground of the desktop, where the dock
 stands, how the floppy drives are treated and which keyboard layout you use.
 
 ![The Control Panel open on its first page.](shot:ctrl-drv-scheduler)
@@ -118,6 +118,35 @@ opens, closes or is minimized. **Off** skips it and saves a moment each time.
 **Screen Saver** opens the screen saver's own settings window: see
 **Screen saver**.
 
+## Wallpaper
+
+The **Wallpaper** page covers the desktop with a small picture repeated edge
+to edge behind every window. The list has **None** and the six pictures that
+come with the system: **Bricks**, **Weave**, **Circuit**, **Floppies**,
+**Waves** and **Stone**. Click one and the desktop changes at once; the
+framed sample on the right shows the ground now in use. **None** gives the
+desktop the ground of the theme again.
+
+A picture whose file is not on the system disk is shown greyed and cannot be
+chosen. On the 360KB system disk that is **Circuit**, **Floppies**, **Waves**
+and **Stone**: they are in the **WALLPAPR** folder of the Utilities disk, and
+a copy placed in **SYSTEM\WALLPAPR** on the system disk makes one available
+the next time the panel is opened.
+
+On CGA and Hercules the picture is drawn in black and white. If the picture
+cannot be loaded, the menu bar says **Wallpaper unavailable** and the desktop
+stays as it was. The choice is kept when you close the panel, like the other
+settings, and is used at every start. A wallpaper file of your own goes in the
+**SYSTEM\WALLPAPR** folder: see [[WALL.DRV]].
+
+**Browse...**, under the sample, opens the standard Open dialog on any drive
+and folder. Choose a wallpaper file (`.WAL`) and the desktop shows it at
+once; it is copied to the system disk, so it is there at the next start.
+Choose a PNG or JPG picture and [[WALLIMP.O88]] makes a tile of it and sets
+it. A file that is neither is refused with **Not a PNG, JPG or WAL**, and if
+the picture program is on no disk in a drive the menu bar says **Needs
+WALLIMP.O88**.
+
 ## Dock
 
 ![The Dock page.](shot:ctrl-drv-dock){left}
@@ -160,5 +189,5 @@ If saving fails, the working layout stays active and closing again retries.
 - The system volume must be there to open the Control Panel. Without it the
   menu bar says **Needs Sys Disk** followed by that volume's drive letter.
 - On the small system disks for 128KB machines the Control Panel has five
-  pages: Scheduler, Date/Time, Display, Sound and Keyboard.
+  pages (no Wallpaper): Scheduler, Date/Time, Display, Sound and Keyboard.
 - When the list of pages is longer than the panel, it scrolls.

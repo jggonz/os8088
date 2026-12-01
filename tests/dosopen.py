@@ -78,6 +78,7 @@ import os88geom                                                # noqa: E402
 import os88marty                                               # noqa: E402
 import os88ui                                                  # noqa: E402
 import os88fixture                                          # noqa: E402
+import os88readme                                      # noqa: E402
 
 SYS = "build/os8088-360.img"
 APPS = "build/apps360.img"
@@ -106,7 +107,10 @@ def main():
                                     "APPS:build/fontview.o88",
                                     "MEDIA:build/faces/charter.f88",
                                     tag="dosopen")
-    with os88ui.boot(SYS, apps=apps, machine="os8088_5150_herc_gla",
+    # README.TXT left the 360KB system disk (D17, SPEC.md 136.10.3): the
+    # shipped disk plus that one file, on a scratch copy
+    sysimg = os88readme.with_readme(SYS, "dosopen")
+    with os88ui.boot(sysimg, apps=apps, machine="os8088_5150_herc_gla",
                      quick=True) as ui:
         m = ui.m
         # B: IS DELIBERATELY NEVER OPENED IN A DISK WINDOW. See the docstring:

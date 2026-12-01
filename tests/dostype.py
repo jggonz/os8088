@@ -65,6 +65,7 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "tools"))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import os88build                                               # noqa: E402
+import os88readme                                             # noqa: E402
 import os88marty                                               # noqa: E402
 import os88ui                                                  # noqa: E402
 from doscon import Dos                                         # noqa: E402
@@ -135,7 +136,10 @@ def main():
     notes = [b"line %03d of the notes" % i for i in range(1, 401)]
     want = "os8088 is free software under the MIT licence."
 
-    with os88ui.boot(os88build.at(SYS), apps=os88build.at(APPS)) as ui:
+    # README.TXT left the 360KB system disk (D17, SPEC.md 136.10.3): the
+    # shipped disk plus that one file, on a scratch copy
+    sysimg = os88readme.with_readme(os88build.at(SYS), "dostype")
+    with os88ui.boot(sysimg, apps=os88build.at(APPS)) as ui:
         m = ui.m
         ui.path(DOSPKG)
         os88marty.settle(m)

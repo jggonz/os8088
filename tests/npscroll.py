@@ -84,6 +84,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 sys.path.insert(0, os.path.join(ROOT, "tools", "notepad"))
+import os88readme                                          # noqa: E402
 import os88marty                                            # noqa: E402
 import os88ui                                               # noqa: E402
 from os88pkg import PKG_FMT                                 # noqa: E402
@@ -572,7 +573,9 @@ def main():
     say = (lambda s: None) if a.quiet else (lambda s: print("   ", s, flush=True))
 
     bad = []
-    with os88ui.boot(IMG, machine=a.machine, verbose=not a.quiet,
+    # README.TXT left the 360KB system disk (D17, SPEC.md 136.10.3): the
+    # shipped disk plus that one file, on a scratch copy
+    with os88ui.boot(os88readme.with_readme(IMG, "npscroll"), machine=a.machine, verbose=not a.quiet,
                      quick=True) as ui:
         ui.still(0)     # booted on STATE; the first paint done (SOAK-SPEED 4)
         ui.open_drive("A")

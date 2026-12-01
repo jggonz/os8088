@@ -1087,7 +1087,9 @@ mega_capon:
     or dx, dx                       ; protected-mode code that calls the
     jz .n33                         ; kernel - so the report is CAUGHT here
     mov word [es:0x33*4], mega_cap33 ; and handed to it once we are back
-    mov word [es:0x33*4+2], KERNEL_SEG ; (mega_m33go)
+    mov [es:0x33*4+2], ds           ; (mega_m33go) - DS = KERNEL_SEG, the
+                                    ; header's precondition (-2, SPEC.md
+                                    ; 136.10.1's size pass)
 .n33:
     pop es
     popa
@@ -1119,7 +1121,7 @@ mega_capon:
     jb .k
 .c:
     mov word [es:bx], di
-    mov word [es:bx+2], KERNEL_SEG
+    mov [es:bx+2], ds               ; KERNEL_SEG, as above (-2)
 .k:
     add bx, 4
     add di, 5
@@ -1141,9 +1143,7 @@ mega_capoff:                        ; (the BIOS has returned and its FLAGS
     mov di, 0x33*4                  ; ...and int 33h, mega_c33sv being next
     movsw
     movsw
-    pop es
-    popa
-    ret
+    jmp short mega_capon.n33        ; pop es / popa / ret (-1)
 mega_cap2:                          ; five bytes a line: IRQ n -> bit n
 %assign mega_q 2
 %rep 6
@@ -5437,17 +5437,13 @@ mega_dsimg:                         ; out: DS = the caller's image, as data
     and al, 0xF8
     cmp ax, MEGA_LDT_FREE0 * 8      ; an image: a CODE/DATA PAIR from the
     jae .pair                       ; allocator, data = code + 8
-    mov ax, MEGA_SEL_KDATA          ; ...or the kernel's own CS
-.rm:
-    mov ds, ax
+    mov ax, MEGA_SEL_KDATA - (8 | 4) ; ...or the kernel's own CS: the add
+.pair:                              ; below makes it MEGA_SEL_KDATA, so the
+    add ax, 8 | 4                   ; two arms share one tail (the wallpaper
+.rm:                                ; merge's size pass, SPEC.md 136.10.1:
+    mov ds, ax                      ; -6; the add's flags die in the popf)
     pop ax
-    popf
-    pop bp
-    retf
-.pair:
-    add ax, 8 | 4
-    mov ds, ax
-    pop ax
+.tail:                              ; (mega_csdata's tail too, -1)
     popf
     pop bp
     retf
@@ -5461,16 +5457,11 @@ mega_csdata:                        ; the word under the return address - the
     and byte [ss:bp+6], 0xF8
     cmp word [ss:bp+6], MEGA_LDT_FREE0 * 8
     jae .pair                       ; an image: the pair's data half...
-    mov word [ss:bp+6], MEGA_SEL_KDATA ; ...or the kernel's own data
+    mov word [ss:bp+6], MEGA_SEL_KDATA - (8 | 4) ; ...or the kernel's own
+.pair:                              ; data, through the same add (-3, as
+    add word [ss:bp+6], 8 | 4       ; mega_dsimg's)
 .rm:
-    popf
-    pop bp
-    retf
-.pair:
-    add word [ss:bp+6], 8 | 4
-    popf
-    pop bp
-    retf
+    jmp short mega_dsimg.tail       ; popf / pop bp / retf
 
 
 ; mega_mods_fix - the module slots the BOOT armed hold a real-mode segment

@@ -3,9 +3,9 @@
 
     python3 tools/cpwdat.py [-o build/cpwdat.bin] [--check]
 
-Reads kernel/cpwart/cp-icons-16.png (256x48: thirty-three 16x16 cells, row-major,
+Reads kernel/cpwart/cp-icons-16.png (256x48: thirty-four 16x16 cells, row-major,
 16 across and 3 down, the last row's spare cells the key, stored once per
-DISTINCT cell) and cp-icons-32.png (416x32: thirteen 32x32 cells),
+DISTINCT cell) and cp-icons-32.png (448x32: fourteen 32x32 cells),
 drivers/catalog.toml, and writes the assets
 SPEC.md 135.6 / 135.7 describe. Deterministic: same inputs, same
 bytes. Every number it uses - offsets, sizes, counts, record layout, category

@@ -94,4 +94,6 @@ CPG_GLYPH   equ 26              ; os88ui_glyph: CX/DX screen, AL = OS88UI_G*,
                                 ; 27, 28 reserved for S8, unused: refused
 CPG_THMPRE  equ 29              ; a preset row was installed: apply Color
                                 ; (SPEC.md 135.11)
-CPG_N       equ 30
+CPG_WALL    equ 30              ; AL = 0 query / 1 choose (SI = a path) / 2
+                                ; none: the wallpaper (SPEC.md 136.4.1)
+CPG_N       equ 31

@@ -54,6 +54,7 @@ import os88marty as M                                      # noqa: E402
 from os88mouse import Mouse                                # noqa: E402
 import instwiz as IW                                       # noqa: E402
 import os88build                                       # noqa: E402
+import os88readme                                     # noqa: E402
 
 MACHINE = "os8088_xt_hdd"
 VHD_REL = "media/hdds/default_xtide.vhd"
@@ -388,7 +389,11 @@ def main():
     # own, so the row stages one and hands it over as the machine's C:
     run_dir = M.stage_run_dir("instdeep") if os.environ.get("OS88_MEGA") \
         else None
-    with M.launch("build/os8088-360.img", apps="build/apps360.img",
+    # README.TXT left the 360KB system disk (D17, SPEC.md 136.10.3); the
+    # install row copies it, so the shipped disk plus that one file
+    sysimg = os88readme.with_readme(os88build.at("build/os8088-360.img"),
+                                     "instdeep")
+    with M.launch(sysimg, apps="build/apps360.img",
                   machine=MACHINE, boot=False, run_dir=run_dir) as m:
         m.run(); M.kernel_up(m)       # a state gate: every act is a click
         install(m)
@@ -437,7 +442,7 @@ def main():
     # --- and the BYTES, for the files the source disk carries packed --------
     # THE SAME READER ON BOTH SIDES, so a difference is the install's and not
     # two implementations disagreeing.
-    src = Vol(open(M.system_disk(os88build.at("build/os8088-360.img")),
+    src = Vol(open(M.system_disk(sysimg),
                    "rb").read())       # (mega.img on kern_mega)
     for p in WANT_RAW:
         want, wmark = src.read(p), src.mark(p)

@@ -143,7 +143,10 @@ with os88ui.boot(t.img("os8088-360.img"), apps=t.img("apps360.img"),
         sys.exit("the RAM disk driver did not load")
 
     nst = m.read(m.sym("cp_nst"), 1)[0]         # its page, then Mount
-    mo.click(x0 + 40, y0 + CP_I0Y + nst * CP_IROWH + 7)
+    import cpface                               # scrolled to (31.1.5): a
+    cpface.select(m, mo, m.sym, x0, y0, nst, "rdicon")   # 9th static row
+                                                # (Wallpaper, SPEC.md 136.8)
+                                                # put it below the fold
     quiet(m, 25.0)
     mo.click(x0 + CP_RX + RP_MNTX + RP_MNTW // 2, y0 + RP_B0Y + RP_BH // 2)
     quiet(m, 25.0)

@@ -171,6 +171,14 @@ its own pre-empted instance and updating live while the user types or drags.
    as well for anything drawn only as text — because `font_ink` rounds
    `CDGRAY` to black and a greyed *string* is invisible as such on two
    adapters out of three (§39.4).
+9. **A NASM comment never ends in a backslash.** NASM reads a trailing `\` as a
+   line continuation inside a comment too, so `; ... SYSTEM\` joins the NEXT
+   source line into the comment and that line silently vanishes - `desk.inc`'s
+   `.svc` lost its `ret` this way and fell through into `desk_draw_zone`.
+   Reword the comment. `tests/unit/t_backslash.py` (fast tier, row
+   `backslash`) fails the build on a comment ending in `\` whose next line is
+   code; `tests/backslash.txt` is its allowlist. A code line ending in `\` is
+   a deliberate macro continuation and is not the gate's concern.
 
 ## 2. Memory map
 
@@ -1914,8 +1922,16 @@ in the tree.
   of those zeros, and `MOD_H_IMG`, the module map and the directory size are
   all image + bss. `mod_need` claims the FILE through the paragraph door, to
   the granule (§50.2.1; the `MOD_MAX_KB` bound is taken on the bytes, before
-  the round-up - 17KB since kern_mega's `CTRL.DRV` passed 16KB with
-  §26.8.6.1's `SX` writer, which moved the refusal and no claim), so the claim holds the bss with no figure of it in the
+  the round-up - 31KB on kern_big, kern_emu and kern_mega since 2026-11-30,
+  when §137's joystick (#410) and §136.7's wide Wallpaper page together took
+  `CPWIDE.DRV` past 30KB (the owner's choice, §136.10.2); 30KB before that,
+  since driver size pass 2 took `CPWIDE.DAT` into `CPWIDE.DRV`'s image
+  (§135.6, §135.12), and
+  18KB on kern_small, which has no wide panel, since 2026-11-24, when §136.8's
+  compact Wallpaper page and §136.4's `CPG_WALL` gate took kern_mega's
+  `CTRL.DRV` past 17KB (§136.10.2); 17KB before both, since kern_mega's
+  `CTRL.DRV` passed 16KB with §26.8.6.1's `SX` writer - each move shifted the
+  refusal and no claim), so the claim holds the bss with no figure of it in the
   kernel, and the read - or the ROM's copy (§2.10.5) - delivers it zeroed on
   every load. A packed module pays a handful of disk bytes for the zeros; a
   plain one (`kern_big`'s `CTRL.DRV`, §2.8.7) pays them in full. It replaced
@@ -19017,7 +19033,8 @@ first answer here (`kern_big` only, `kern_small` filtered out) was not far
 enough. `kern_small` was never the machine that mattered: the 4.77 MHz 8088
 this project is calibrated against runs `kern_big`, and it can no more speak a
 32-bit backdoor protocol than a 128KB machine can. So the row, the gate byte,
-`vmm_dsp`, `vmm_poll`, `vmm_boot_x`, `mou_apply_abs` and every poll site are
+`vmm_poll` (whose READ dispatch was `vmm_dsp` until §136.10's size pass put
+it in line), `vmm_boot_x`, `mou_apply_abs` and every poll site are
 inside `%ifdef KERN_EMU`, `VMMOUSE.DRV` is off `$(DRIVERS)` and on the
 `make emu` disk alone, and both shipped kernels pay **nothing** — not a byte
 of image, not a cluster of floppy.
@@ -19351,8 +19368,8 @@ MartyPC has no backdoor of any kind, so nothing there changes.
 else**.
 
 **Why it is a build and not a default.** §9.11 moved the protocol into
-`VMMOUSE.DRV` and left a resident half behind — a gate byte, `vmm_dsp`,
-`vmm_poll`, `vmm_boot_x`, `mou_apply_abs` and two poll sites — on the
+`VMMOUSE.DRV` and left a resident half behind — a gate byte, `vmm_dsp` (now in
+line in `vmm_poll`, §136.10), `vmm_poll`, `vmm_boot_x`, `mou_apply_abs` and two poll sites — on the
 argument that `kern_small` is the 128-256KB product and every machine it runs
 on is an 8086. That argument was true and it stopped one machine short. **The
 IBM PC/XT runs `kern_big`**, and it is the machine this entire project is
@@ -22666,8 +22683,13 @@ FRAGMENT AT A TIME (`desk_zone_clip`, each fragment copied into slot 0 with
 against one fragment and under-drew against several; both that routine and
 `ico_clip` are gone. `wm_paint_all`'s pass still draws every zone whole: there
 the windows are drawn over it after. **Overflow is the old answer, a zone at
-a time** - drawn whole over the dither, its box grown into `[wm_dmg_zb]` -
-and so is Color's theme, whose teal a band cannot say. `desk_zones_r` COUNTS
+a time** - drawn whole over the dither, its box grown into `[wm_dmg_zb]`.
+Color's theme and a wallpaper (§136.5) are NOT: a band cannot say their
+ground, so their cell lays it through `thm_desk` under the picture (§26.9.9),
+but into the region all the same (the owner's D16, 2026-11-30) - when the
+cell lies in ONE fragment of it; otherwise the picture, which `ico_core`
+draws whole or not at all, would be lost, so such a cell stays owed and is
+drawn whole after the ground (the owner's D18, §26.9.9). `desk_zones_r` COUNTS
 what taking a zone out would cost the region before it draws the zone: a
 piece for each side an overlapped fragment reaches past it, as
 `wm_clip_split` makes them. A zone that would take the region past
@@ -25034,7 +25056,9 @@ Bright's dither) - and per display through `GFXDISP` (§39.14). **It leaves
 the theme's colour in `[gfx_color]`** on every solid ground - Dark, Color and
 Windows (`thm_desk` writes it) - so a caller sets its own pen after. kern_small has no themes (§76.13), and there it IS
 `gfx_fill_gray`. Until this cell a package could reach only
-`OSAPI_GFX_FILL_GRAY`, which is right on Bright alone.
+`OSAPI_GFX_FILL_GRAY`, which is right on Bright alone. **Out, on kern_big's
+builds: CF = 1 it laid the WALLPAPER (§136.5.1), CF = 0 the theme's ground**;
+kern_small has no wallpaper and leaves CF undefined.
 
 **The header flag, `OS88_F_DESK`** (flags bit 6, §20.2): a package that will
 make a desk window says so in its header, so that the loader can take its
@@ -64512,14 +64536,55 @@ bytes); it is the primitive's now, for every caller, at 88.
   and of the caption (`desk_g2`), each drawing pixels nothing else in the
   cell does.
 
-**Color's teal is a third colour a 1bpp band cannot say**, so under Color
-`desk_zones_r` draws nothing and leaves the mask whole: the dither lays its
-ground and `desk_paint_mask` draws each touched zone WHOLE over it, its box
-grown so every window over it is owed a repaint (its `wm_dmg_zadd`) - which
-is how every theme drew before §11.91.6. The first build drew Color's
-picture column on the glass under its per-fragment clip; Color is the one
-place this build is slower than that one, by the windows a partly covered
-cell now marks, and it flashes the picture as it always did there. An
+**Color's teal is a third colour a 1bpp band cannot say, and neither is a
+wallpaper's tile** (§136.5), so under either `desk_col` lays the picture
+column's ground with a clipped `thm_desk` and draws the picture over it -
+the one place a cell writes a pixel twice, inside one cell's draw. **The
+cell still goes INTO the region and is cut out of it** (`desk_zones_r`, as
+on the dither and Dark). Until the owner's D16 (2026-11-30) it did not:
+`desk_zones_r` answered Color - and then a wallpaper, which takes Color's
+path - by drawing nothing and leaving the mask whole, so the damage's
+ground covered every touched zone first and `desk_paint_mask` drew each one
+WHOLE again at the END of the redraw, its box grown so every window over it
+was repainted with it (`wm_dmg_zadd`). On a full-screen redraw that held a
+bare ground where each icon belongs for the whole repaint: deskbench's CGA
+full-screen exit read 47,757 transient pixels under a wallpaper against the
+dither's 6,657, and 6,655 with the zones cut out. **Color's drawing order
+changed with it**: its cells are drawn before the ground goes round them,
+not after the ground and the windows - the same order as every other
+theme, and the bail's 5 bytes of `.cold` are gone.
+
+**...but only a cell that lies in ONE fragment** (the owner's D18,
+2026-11-30, QA-14). On those two grounds the picture is not in the band: it is
+`icon_draw_ix` on the glass, and `ico_core`'s clip is WHOLE-ICON
+(`wm_clip_test`: a rect not wholly inside one fragment draws nothing, §25).
+After D16, a cell only partly revealed therefore got its ground and its caption
+(both exact) and NO picture: a drive under a wallpaper or Color lost its disk
+wherever a window had covered part of it and then left. That happened on a
+plain open and close of the wide Control Panel over the drive column, and on
+a window dragged half over the icons and away. So `desk_zones_r` asks
+`desk_bpat` and, on a CF = 1 ground, `wm_clip_test` with the cell's rect
+before it draws. A cell in one fragment goes into the region as above. Any
+other cell stays OWED, and `desk_paint_mask` draws it whole after the ground,
+which is the pre-D16 answer, kept for exactly the cells that need it. The
+dither and Dark never ask: their picture is in the band, exact against any
+region. 18 bytes of `.cold` on kern_big, kern_emu and kern_mega; kern_small
+has none of it.
+
+**What it costs, measured once** (MartyPC 5150 CGA, BRICKS, deskbench's
+full-screen exit): **45,241 transient pixels**, against 47,757 before D16
+and 6,428 with D16 alone. deskbench's Note Pad lies over the drive column,
+so every cell in that scene is a partial reveal and takes the whole draw.
+**D16's 6,428 was measured with those cells' pictures MISSING** - the defect
+this paragraph mends - so it was never a number a correct desktop reached on
+those two grounds. A cell wholly revealed (a window closed or dragged clear of
+it) keeps D16's single exact draw. A variant that drew a straddling cell into
+the region AND kept it owed, so that the whole draw only added the picture,
+read 44,110 and was not kept: the transient is the whole cell landing under
+the window that is drawn over it next, which only a picture clipped exactly
+against the region (`ico_core` cut per fragment) would remove.
+
+An
 overflowing region takes the same whole answer on every theme, after
 `desk_dmg_zones` has marked every touched zone again (`desk_zones_r` may have
 drawn some that the whole dither then covers) - called ABOVE `.whole`'s pops,
@@ -75523,10 +75588,10 @@ This setting ships on kern_big, kern_emu and kern_mega. kern_small has no
 SYSTEM.CFG reader (§51.0), so it has no persistent PC1 control. kern_mega on
 an 8086-class CPU declines protected mode and runs in real mode with tier
 CPU_8086, where the control works as on kern_big; a protected-mode kern_mega
-(tier 286 or above) refuses at the probe's first instruction. `P1` is the
-last record, so kern_emu - whose file buffer ends inside a kern_big file's
-`JS` record - does not carry a big kernel's `P1`, as it carries neither `JS`
-nor `ZP` (§137.5, §138.5). No package or driver ABI changes.
+(tier 286 or above) refuses at the probe's first instruction. `P1` follows
+`JS` and `ZP` (only §136.4's `WP` comes after it), so kern_emu - whose file
+buffer ends inside a kern_big file's `JS` record - does not carry a big
+kernel's `P1`, as it carries neither `JS` nor `ZP` (§137.5, §138.5). No package or driver ABI changes.
 
 ### 31.13 Dock page — where the strip stands, and whether it hides
 
@@ -75642,7 +75707,7 @@ An extended sample byte (80h and up) first HOLDs the keyboard module, which
 may load it; a refused HOLD drops the byte and shows the same `Keyboard not
 loaded` toast. Nothing latches the refusal, since on `kern_mega` CTRL.DRV
 was a few bytes short of the `MOD_MAX_KB` claim kernel.asm asserts when this
-was written (the bound is 17KB since §26.8.6.1), so each later extended byte
+was written (the bound was 17KB then, §26.8.6.1; 18KB since §136.10.2), so each later extended byte
 asks, and is answered, again.
 Only the previous and new selected glyphs are redrawn after activation.
 
@@ -75811,6 +75876,22 @@ the page through that one routine, so there is no second site to keep in step
 and no ordering to get wrong. It is `cp_page` and not `cp_onclick_x` for the
 same reason `fr_kick` is the fractal's single invalidation point: the click is
 one of the callers, not the choke.
+
+**The wallpaper door is the second disqualifier, and it is answered at the
+door** (§136.12.4, QA-12 of 2026-11-30). `OSAPI_DRV_USE` with `DRVC_WALL`
+changes the desktop's ground from ANOTHER program's callback - `WALLIMP.O88`'s,
+whose window is over the panel when it calls - so the Wallpaper page's preview
+(the ground itself, §136.8.4) and its live radio, or the wide page's live card
+(§136.7.3), change while the panel is covered. The cache banked under that
+window was put back over `cp_repost`'s repaint, and the panel showed the old
+wallpaper until it was reopened. So `modc_e_drvup` calls **`cp_unpromise`**
+before the gate: `cp_promise`'s withdrawal whatever `[cp_sel]` is (no panel
+open: nothing to withdraw), which drops the cache, so the repaint is
+`W_PAINT`'s; the next `cp_page` promises again. Every other `CPG_WALL` caller is
+the panel's own press with the panel frontmost (no cache, §11.96.4), or
+Browse's answer, which lands as the dialog leaves and raises the panel. Seven
+bytes of `CTRL.DRV` and the three of the call, on the kernels with the door;
+`kern_small`'s image is unchanged.
 
 **A withdrawal takes the cache with it.** `wm_saveu`'s clear calls `wm_su_drop`
 (§11.96), so switching *to* Date & Time while covered — which cannot happen, a
@@ -137581,6 +137662,10 @@ Nothing is copied: the source is PiXEL's, and PiXEL builds and runs as it did
 (its parts' bytes are unchanged; `PXP_BG` in `apps/pixel/pxpart.inc` became
 `%ifndef`, so the Browser's assembly composites a transparent pixel over
 white, 255, where PiXEL's is the canvas's grey, 85).
+WALLIMP.O88 (§136.12.6) is a third host: the same two parts, assembled
+with `-DPXP_BG=170` as its own lazy parts and linked against the package
+image by `tools/brpxlink.py --block`, which leaves this section's
+`brpx/pxlink.inc` byte-identical.
 
 **The host is part 1, not the resident Browser** - a departure from D4,
 which had the Browser's bss hold the decoders' variables (about 1.6 KB) and
@@ -235198,6 +235283,9 @@ in their 1bpp renderings. Nothing is written to the glass twice.
   ground is a solid colour or §26's 50% dither, so two pixels a row apart say
   both its colours and its phase: the dither runs on through the clock with
   no seam, on every theme. No pixel readable this paint: the last sample.
+  **Under a desktop wallpaper (§136) this assumption fails**: the ground is a
+  picture, not a two-colour pattern, so the sample cannot say what is under a
+  corner. Why it is sampled rather than drawn, and what is open, is §136.9.
 - **THE FACE CACHE.** Everything a program draws before `OP_DYN` - the ground
   at its corners, the panel under a dial, the bezel, the dial, its ticks and
   numerals - is composed ONCE into a heap claim the face's size
@@ -262005,13 +262093,14 @@ module assembles with; `tools/cpwdat.py` refuses to write a file that
 disagrees with it.
 
 **The joystick icons (J3, 2026-11-23).** The joystick's 16×16 icon is cell 32,
-cell 0 of a third row of `cp-icons-16.png` (256×48; cells 33-47 are the key
-colour and unused), and `CWI32_JOY` = 12 is the thirteenth cell of
-`cp-icons-32.png` (416×32), both drawn by Codex from
+cell 0 of a third row of `cp-icons-16.png` (256×48; cell 33 is the
+Wallpaper's, 136.7.6, and cells 34-47 are the key colour and unused), and
+`CWI32_JOY` = 12 is the thirteenth cell of `cp-icons-32.png` (448×32, cell 13
+the Wallpaper's), both drawn by Codex from
 `docs/joystick/MOCKUP-PROMPT.md` and converted like the rest. The cell is
 distinct, so under driver size pass 2's one-slot-a-distinct-cell rule it is
-slot `CWI16_JOY` = 26: `CWD_S16_N` is 33 cells, `CWI16_N` 27 slots and
-`CWI32_N` 13. The wide face's class-to-icon pick (§135.3) maps `DRVC_JOY` (11)
+slot `CWI16_JOY` = 26 (with the Wallpaper's cell after it, 136.7.6,
+`CWD_S16_N` is 34 cells, `CWI16_N` 28 slots and `CWI32_N` 14). The wide face's class-to-icon pick (§135.3) maps `DRVC_JOY` (11)
 to them.
 
 ### 135.7 The driver catalog - what a driver IS, outside the kernel
@@ -262503,7 +262592,7 @@ module) and one data file; the XT open time is the QA pass's to measure.
 
 The page is 4,707 bytes of `CPWIDE.DRV` against the fan-out's 3,300
 allocation; the lead accepted it (the Drivers and Theme pages came in near
-1,600 each, and the module's cap, `MOD_MAX_KB` 17,408, holds with room). The heap while the
+1,600 each, and the module's cap, `MOD_MAX_KB` - 17,408 then, 18,432 since §136.10.2 - holds with room). The heap while the
 wide panel is open grows by the module's claim, 5,120 → 10,240 bytes.
 
 **Driver size pass 2 (2026-11-27): `CPWIDE.DAT` folded into `CPWIDE.DRV`**
@@ -262525,7 +262614,8 @@ last primitive:
 | the Drivers page switch | 289 calls, 1.40 s | 289 calls, 1.39 s |
 
 `MOD_MAX_KB` is 30 on kern_big, kern_emu and kern_mega (17 on kern_small,
-which has no wide panel): one immediate in resident `mod_need`, the only
+which has no wide panel - 18 since the wallpaper merged, and 31 on the
+`KERN_BIG` builds since the joystick's merge, both §136.10.2): one immediate in resident `mod_need`, the only
 resident byte the fold moved. The framebuffers after each step matched the
 base's but for the status line's free-memory figure (500K → 502K).
 
@@ -262604,6 +262694,1461 @@ CGA opens compact and a hosted-code refactor (the Drivers page's toggle)
 behaves as before; a VGA system disk without `CPWIDE.DRV` opens compact
 silently. Not looked at: Hercules and EGA (compact by the predicate), the
 two VESA sizes between, and any real-hardware or MartyPC timing.
+
+## 136. Desktop wallpaper - a tiled picture as the desktop's ground (`WALL.DRV`, `kernel/wall*.inc`, `*.WAL`)
+
+**Status: the plan is `docs/plans/WALLPAPER-PLAN.md`; each story there says
+whether a subsection below is pinned only or shipped.** Until a story is
+ticked, what its subsection describes is a design, not a fact about the
+kernel.
+
+**Premise.** Windows 3.1 had wallpaper and OS/2 a background bitmap: a small
+picture repeated edge to edge behind every window. The owner's brief
+(2026-11-23):
+
+> add Desktop wallpaper (Windows 3.1 wallpaper, OS/2's background bitmap). It
+> would only be acceptable if it redraws just the uncovered areas, a tiled
+> 4bpp picture plus a 1bpp version. Otherwise it becomes the full-screen
+> repaint that PERFORMANCE.md Part 5 counts as a regression. Use codex image
+> gen cli to generate the design for the vga/vesa control panel and for the
+> regular control panel.
+
+The design reference is four Control Panel mockups and six tile designs made
+with Codex's image generation, kept with their prompts as source
+(`docs/wallpaper/`, `kernel/wallart/`).
+
+### 136.1 What it is, in one table
+
+| | |
+|---|---|
+| what | a third kind of desktop GROUND beside §26's dither and §76's solid colour: a TILE, whose pixel at virtual-desktop (x, y) is `tile[y mod H][x mod W]`. Turned on, it replaces the theme's ground everywhere the ground is laid and nowhere else; the theme still owns every piece of chrome |
+| the rule that makes it acceptable | **it is laid by `thm_desk` and by nothing else** (§76.2). Every ground site already goes through `thm_desk` with a rect `wm_dmg_gray` has cut to what is really uncovered (§11.91), so a wallpaper redraws exactly the pixels the dither would have, in the same number of calls. Because the phase is a function of the ABSOLUTE (virtual-desktop) position, laying it in fragments is pixel-identical to laying it whole - the property §76.2 relies on for the dither. **No path may lay a wallpaper over more than the rect it was handed**: that would be the full repaint PERFORMANCE.md Part 5 rows 1225-1229 count as a regression |
+| two pictures | every `.WAL` file carries BOTH a 4bpp tile (the 16 EGA/VGA palette indices) for planar and packed displays and a 1bpp tile for CGA and Hercules (§39). Neither is derived from the other at run time. The host converter (§136.3) derives a 1bpp tile only when the source has none, and says so |
+| where | **`kern_big`, `kern_emu` and `kern_mega`.** `kern_small` has no theme (§76.13), no `thm_desk` of its own and reads no `SYSTEM.CFG`, so it has no wallpaper: no Control Panel row, nothing assembled, `CTRL.DRV` byte-identical |
+| how it loads | `WALL.DRV`, an on-demand module (§2.8, `MOD_WALL`), carries the renderers and the tile. It is HELD while a wallpaper is shown - a module whose code runs on every ground repaint cannot be dropped between them - and dropped when wallpaper is turned off: the gate's None (§136.4) is the `mod_drop`, so `tests/unit/t_moddrop.py` sees a drop and `tests/moddrop.txt` carries no row for it - §11.103.10's `DESK.DRV` is the same shape |
+| resident cost | the module row, its name and `mod_fpt` word, its slot, the door `thm_desk` branches to, and the clipped-primitive frame of §136.5 - **budget 128 bytes of `.text` + `.bss` on each of kern_big, kern_emu and kern_mega, and no rung crossed on any kernel** (CLAUDE.md, the owner's zero-resident rule). Measured per wave in the plan |
+| refusal | a refusal is the theme's own ground, silently at boot and toasted from the Control Panel: `WALL.DRV` or the `.WAL` missing or malformed, the heap unable to fund the module, `kern_small` |
+
+### 136.2 The `.WAL` file
+
+Little-endian, version 1. All of it is read into the module's claim; nothing
+in it is trusted (§19: every byte read off a disk is hostile).
+
+| offset | size | field |
+|---|---|---|
+| 0 | 4 | `'WALP'` |
+| 4 | 1 | version, 1 |
+| 5 | 1 | flags, 0 (a reader refuses any set bit) |
+| 6 | 1 | `cw`, the colour tile's width in pixels: 8, 16, 32 or 64 |
+| 7 | 1 | `ch`, its height: 1..64 |
+| 8 | 1 | `mw`, the mono tile's width: 8, 16, 32 or 64 |
+| 9 | 1 | `mh`, its height: 1..64 |
+| 10 | 8 | the display name, ASCII 20h..7Eh, space padded ("Bricks  ") |
+| 18 | 2 | 0, reserved |
+| 20 | `ch` x `cw`/2 | the colour tile, row-major, PACKED 4bpp: two pixels a byte, the high nibble leftmost, each a palette index 0..15 |
+| ... | `mh` x `mw`/8 | the mono tile, row-major, bit 7 leftmost, **1 = a LIT (white) pixel** - the framebuffer's own sense, as `OSAPI_GFX_BLIT1`'s band (§5.4.2) |
+
+The largest file is 20 + 2,048 + 512 = 2,580 bytes (`WL_FMAX`). The kernel's
+reader (`WALL.DRV`'s `wl_check`) refuses a file SHORTER than the header's
+sum or longer than `WL_FMAX`, and ignores the bytes between - the active copy
+is always `WL_FMAX` bytes, zero-padded past its tile (§136.4.1's save rule).
+The host converter, which reads only its own output, still demands the exact
+sum. Widths are powers of two so a
+renderer's column phase is an AND; heights are not, because a mono screen's
+tall pixels want a squat tile (the built-ins' mono tiles are 64x32).
+
+On a disk a `.WAL` is packed like every other data file (§20.13.5) and read
+through the kernel's transparent expansion; the active copy the Control Panel
+writes (§136.4) is written unpacked, and the reader takes either.
+
+### 136.3 The tiles and their converter (`tools/os88wall.py`, `kernel/wallart/`)
+
+The six built-in designs - Bricks, Weave, Circuit, Floppies, Waves, Stone -
+are Codex image generations kept as source in `kernel/wallart/` with the
+exact prompt (`kernel/wallart/PROMPT.md`), each a colour PNG (64x64 logical
+pixels, drawn 8x enlarged) and a mono PNG (64x32 logical). `make` turns them
+into `build/wall/*.WAL` with `tools/os88wall.py`, deterministic and offline:
+no generation service is reached by the build (CLAUDE.md, *Treat artwork as
+source*).
+
+The converter samples each 8x8 block's centre, maps it to the nearest of the
+16 palette entries, and REFUSES a block that is not one flat colour or a
+palette distance it cannot explain, rather than quantising quietly. It
+derives a mono tile (luminance, ordered dither, height halved) only when no
+mono source is given, and prints that it did. Its `--check` re-reads a `.WAL`
+and verifies every field of §136.2; `tests/unit/t_wall.py` is the fast-tier
+row that runs it over every shipped file.
+
+The built-ins ship in `SYSTEM\WALLPAPR\` on every system disk of the three
+kernels (§136.10 has the 360KB disk's numbers).
+
+#### 136.3.1 The converter's rules
+
+`python3 tools/os88wall.py [-o build/wall] [--fmt lz4|lzb] [NAME ...]` and
+`python3 tools/os88wall.py --check FILE...`.
+
+- **Inputs.** `kernel/wallart/<stem>-c.png` is 512x512 and
+  `<stem>-m.png` 512x256 (§136.3's 8x enlargement), so the tiles are 64x64
+  and 64x32 logical pixels (`cw` = `ch` x 1 = 64, `mw` = 64, `mh` = 32). Any
+  other size is refused. The stem-to-name table lives in the tool: Bricks
+  (`bricks`, BRICKS.WAL), Weave (`weave`, WEAVE.WAL), Circuit (`circuit`,
+  CIRCUIT.WAL), Floppies (`floppy`, FLOPPIES.WAL), Waves (`waves`,
+  WAVES.WAL), Stone (`stone`, STONE.WAL); the display name is space padded to
+  eight characters.
+- **Sampling and refusal.** Each 8x8 block is read at its centre pixel (4,4)
+  and every other pixel of the block must equal it, else the converter fails
+  naming the file, the logical (x, y) and the two colours. A colour that is
+  not EXACTLY one of the sixteen palette values of `kernel/wallart/PROMPT.md`
+  (black 000000, blue 0000AA, green 00AA00, cyan 00AAAA, red AA0000, magenta
+  AA00AA, brown AA5500, light grey AAAAAA, dark grey 555555, light blue
+  5555FF, light green 55FF55, light cyan 55FFFF, light red FF5555, light
+  magenta FF55FF, yellow FFFF55, white FFFFFF; the index is the position in
+  that list) is refused the same way: no nearest-colour quantising. A mono
+  source accepts exactly 000000 (bit 0) and FFFFFF (bit 1).
+- **Mono derivation** (only when `<stem>-m.png` is absent, and announced on
+  stderr with the word `derived`): the luminance of each colour pixel
+  (299 R + 587 G + 114 B)/1000 in 0..255, two rows averaged to one (height
+  halved), thresholded against the 4x4 Bayer matrix
+  `0 8 2 10 / 12 4 14 6 / 3 11 1 9 / 15 7 13 5` at the logical position,
+  `lit = lum > (m x 16 + 8)`.
+- **Output** is exactly §136.2, version 1, flags 0, reserved 0. It is
+  deterministic: same inputs, same bytes. `--fmt` (the build passes `$(PKGZ)`)
+  wraps the file as a `CZ` file (§20.13.5) when that makes it smaller, the
+  way the build packs every data file, so the kernel's transparent read
+  expands it.
+- **`--check`** accepts a packed or an unpacked file, expands it, and verifies
+  every field of §136.2: magic, version 1, flags 0, `cw` in {8,16,32,64},
+  `ch` and `mh` in 1..64, `mw` in {8,16,32,64}, name bytes 20h..7Eh, the two
+  reserved bytes 0, the length equal to the header's sum exactly, and every
+  colour nibble a palette index (always true of a nibble, stated because a
+  reader may not assume it).
+
+### 136.4 Turning it on, remembering it, and boot
+
+- **The active wallpaper is one file**, `SYSTEM\APPDATA\DESKWALL.WAL` on the
+  BOOT volume, and one byte, `SYSTEM.CFG`'s `'WP'` record (version 1, one
+  byte: 0 = none, 1 = shown), mapped like `'TP'` (§76.14.14): `CFG_WP`, the
+  last byte of `drv_cfg`, NOT in `_map` - no kernel byte holds it - so its
+  reader and writer live in the boot overlay and `CTRL.DRV` and the resident
+  cost is the one `drv_cfg` byte. kern_big, kern_emu and kern_mega; kern_small
+  carries no `'WP'` key (it reads no `SYSTEM.CFG`, §51.0).
+- **Choosing one** in the Control Panel loads `WALL.DRV`, reads and checks
+  the chosen `.WAL` (§136.2), writes it UNPACKED to `DESKWALL.WAL` (one file,
+  written when chosen, so boot never needs to know which file it came from;
+  always `WL_FMAX` bytes and rewritten IN PLACE, §136.4.1's save rule),
+  and only then shows it; sets `'WP'` = 1 (owed at the panel's close, §31.8 -
+  `cp_repost`'s `[cp_wdirty]`), and posts the one full repaint a ground change
+  is (`cp_repost`, the theme change's, PERFORMANCE.md Part 5 row 1229's
+  path). **None** unhooks, drops the module, sets `'WP'` = 0 and posts the
+  repaint - only when one was shown; None with none shown changes nothing.
+- **Boot**: in `.boot3`, straight after the boot's `thm_set` (the theme is
+  resolved first, so `[gfx_color]` and `[thm_deskc]` are the theme's), `'WP'`
+  = 1 asks `mod_need` for `WALL.DRV` and its boot verb reads `DESKWALL.WAL`;
+  any refusal drops the module, leaves the theme's ground and the boot
+  continues without a word. `'WP'` is left as it was: a missing file is a
+  floppy swapped, not a choice the user made.
+- **A video switch** (`vid_switch`, §39) needs nothing: the renderer is
+  chosen per piece from the depth of the display being drawn (`[vid_planes]`,
+  §136.6), which `vid_ctx_act` and `vid_depth_set` have already published, so
+  a switch of adapter, a second display and a VESA attach are all followed by
+  the next piece drawn. No resident byte is spent on a re-apply.
+
+#### 136.4.1 The gate, `CPG_WALL` (30), in `CTRL.DRV` (binding)
+
+The Control Panel's pages (§136.7, §136.8) reach all of this through ONE
+gate, `CPG_WALL` in `CTRL.DRV`'s `cpg_tab` (§135.4); `CPG_N` becomes 31. AH =
+`CPG_WALL`, through `CPE_GATE` as every other op; the gate's body is
+`cp_wall_gate`, which forwards to `WALL.DRV`'s command entry and owns the
+module's need/drop bracket and the `'WP'` byte.
+
+| AL | in | out |
+|---|---|---|
+| 0 query | - | CF = 0. AL = 0 none shown; AL = 1 shown, and SI = `cp_sbuf` holding the live wallpaper's display name (§136.2's 8 bytes, trailing spaces cut, NUL). Loads nothing: with `WALL.DRV` not held the answer is AL = 0 |
+| 1 choose | SI = a NUL path in the kernel segment (staged - `cp_sbuf` is CP_SBUF = 28 bytes): a BARE 8.3 name (no `\`, no `:`) is a BUILT-IN, the boot volume's `SYSTEM\WALLPAPR\NAME.WAL` (the lead's D3: that full path is 30 bytes and `cp_sbuf` holds 28); `\DIR\...\NAME.WAL` is from the BOOT volume's root and `X:\DIR\...\NAME.WAL` from volume X (a Browse... result). `WALL.DRV` supplies the built-ins' folder, so no page and no resident byte carries it | CF = 0, AL = 1: shown, `DESKWALL.WAL` written, `'WP'` = 1 owed, the repaint posted. CF = 1, AL = a `WLR_*` reason below, and NOTHING changed: the wallpaper shown before (or none) is still shown and `'WP'` is as it was |
+| 2 none | - | CF = 0, AL = 0. `'WP'` = 0 owed always (None is a choice); unhooked, `WALL.DRV` dropped and the repaint posted only when one was shown |
+| 3+ | - | CF = 1, AL = `WLR_OP` |
+
+Every register but AX is kept, SI's query answer aside; `cp_sbuf` is
+clobbered by every op (the boot path and the module stage their names in it).
+A path component longer than 8.3, a bare name longer than 12 or a path with
+no file name is `WLR_FILE`. On a refused CHOOSE the module's AH says whether
+a wallpaper is still shown, which is how the gate knows to drop it again.
+
+| `WLR_*` | AL | the page toasts |
+|---|---|---|
+| `WLR_MOD` | 1 | `WALL.DRV` missing, refused, or no heap for it (§136.1's refusal) |
+| `WLR_FILE` | 2 | the file or a folder on its path not found, or not read |
+| `WLR_BAD` | 3 | the file is not a §136.2 `.WAL` (any field, or its length) |
+| `WLR_SAVE` | 4 | `SYSTEM\APPDATA\` missing on the boot volume, or `DESKWALL.WAL` could not be written (a write-protected disk, or - the FIRST save only - no room for its `WL_FMAX` bytes) |
+| `WLR_OP` | 5 | an AL past 2 |
+
+The `WLR_*` equates are `kernel/wallmod.inc`'s, so a page names them
+symbolically (one assembly). The text of each toast is the page's.
+
+**The save rule (the lead's ruling, 2026-11-30, binding).** `DESKWALL.WAL` is
+a FIXED-SIZE file: `wl_save` always writes `WL_FMAX` (2,580) bytes - the
+checked tile, then zeros, which `wl_check` lays from the tile's end to
+`WL_FMAX` in `wl_scr` so the padding is the same whatever was read before
+(the header says the real size; §136.2's reader ignores the rest). When the
+file is there it is overwritten IN PLACE: `dskw_write_at` at offset 0
+(§18.4.7's INSIDE arm) walks the chain the file already owns and writes over
+it, allocating no cluster and writing no FAT sector, and the size word does
+not move. Only a refusal there - no file yet (FERR_NOENT), or an older,
+shorter one whose clusters do not cover `WL_FMAX` - takes the whole-file
+write, `dskw_write`, which allocates the new chain BEFORE it frees the old
+(§18.4's commit order). So after the first save a choice needs no free
+cluster at all, which is what the 360KB system disk needs (§136.10.3). No
+resident byte: both far entries are `.cold`'s and `WALL.DRV` already called
+the second; the module's cost is its own (§136.10).
+
+### 136.5 The kernel side - the door and the clipped primitive
+
+`thm_desk` (§76.2) gains a third arm, IN FRONT of the other two: it offers
+the rect to `WALL.DRV`, and lays the theme's ground only when the module
+answers CF = 1. The module lays it through the same clipped frame as
+`gfx_fill_gray` - CLIPQ / `gfx_clip_run` / `gfx_disp_run` (§5, `vga12.inc`),
+the kernel's own walks re-entering the module per piece - so the clip region
+of §11.3 and the per-display cut of §39.14 are honoured by the code that
+already honours them, and there is no second clipped primitive in `.text`.
+
+**The door is the module's own slot.** `thm_desk`'s arm is `call far
+[WLFP]` - `WLFP` being `WALL.DRV`'s `mod_fp` block (§2.8.1). This is
+WIN95.DRV's `thv` shape (§76.14.2) without the table: a module's slot block
+is ALREADY a far-pointer table that `mod_check` arms, `mod_disarm` points at
+`mod_gone` (which answers CF = 1 and draws nothing - exactly "no wallpaper")
+and kern_mega converts on every path (`mega_mods_fix` at the switch,
+`mod_hi` for a load in protected mode, `mod_hiboot` for a module the boot
+loaded) - so `thv`'s separate conversion in `mega_mods_fix` /
+`mega_modvfixf` is not needed and `mega.inc` is not touched. `WALL.DRV`
+writes nothing of its own segment into the kernel.
+
+The module adds the display's origin back - `[vid_ox]` / `[vid_oy]`, which
+`vid_ctx_act` publishes for the display being drawn (§39.14) - to phase the
+tile on the VIRTUAL desktop, so two displays show one continuous wallpaper
+(zero on a one-display machine). `OSAPI_GFX_DESK` (slot 0x021C) is `thm_desk`,
+so the Sticky Apps' ground follows for free.
+
+`[gfx_color]` keeps §11.103.9's promise (the theme's ground colour is left
+there) whichever arm ran: `WALL.DRV` stores it before it lays a tile.
+
+**`WALL.DRV`'s ONE entry** (`WL_NENT` = 1, `MOD_WALL` = 12, section `.modg`;
+one slot where two would be four more bytes of resident `.bss` - WIN95.DRV's
+`wnx_set` precedent of a bit riding the carry):
+
+| how it is entered | in | out |
+|---|---|---|
+| `thm_desk`: phase 0, CF = 1 | AX = x1, BX = y1, CX = x2, DX = y2, VIRTUAL, the gfx lock held | CF = 0 laid (every register kept; `thm_desk` answers CF = 1, §136.5.1); CF = 1 no tile is loaded, and `thm_desk` lays the theme's ground |
+| a verb: phase 0, CF = 0 | AL = `WLV_QUERY` (0), `WLV_CHOOSE` (1, SI = the path), `WLV_NONE` (2) or `WLV_BOOT` (3: read `DESKWALL.WAL`); the caller holds the gfx lock or is the boot | CF and AL as §136.4.1's table (QUERY's SI, CHOOSE's AH); every other register kept |
+| a re-entry: phase 1 or 2 | one fragment (VIRTUAL) of `gfx_clip_run`'s walk, or one display-local piece of `gfx_disp_run`'s, through `wl_near` | CF = 0, every register kept |
+
+The phase is the module's own byte, set around the kernel walk it is inside,
+so a re-entry can arrive with any carry.
+
+**So the resident drawing code is eight bytes**: `stc` / `wl_near: call far
+[WLFP]` / `cmc` / `jc thm_ret` at the head of `thm_desk` (the `cmc` is
+§136.5.1's answer). The module runs the
+GFXCLIP frame's logic itself (CLIPQ through `gfx_clip_query`, the cursor's
+`cur_unlazy`, `[vid_ndisp]`) and hands the kernel's own `gfx_clip_run` and
+`gfx_disp_run` `wl_near` as the body - the label is the `call far` that made
+the first call, and its `jc` is each re-entry's `ret`. No flag byte: "a
+wallpaper is shown" is "the slot is armed", which `desk_bpat` reads as
+`[WLFP] != mod_gone` (an offset compare, true on every kernel because
+kern_mega converts only a slot's segment), and the module's own tile height
+inside. A machine with no wallpaper pays a far call to `mod_gone` and its
+`retf` per ground rect - about 80 clocks against a `gfx_fill_gray` of
+thousands.
+
+**The sites that assumed the ground was a dither or a colour**, all four
+found by the scouting pass and each owned by a story:
+
+1. `desk_bpat` (`desk.inc`) composes the icon column's ground into
+   `ico_band`; under a wallpaper it answers CF = 1 (one compare of `[WLFP]`
+   against `mod_gone`),
+   so icons take Color's path (ground through `thm_desk`, then the masked
+   picture).
+2. `desk_zones_r_x` USED that CF as its gate, as it did for Color, and
+   stopped cutting the touched zones out of the damage region: the
+   damage's ground then covered each icon with bare tile until
+   `desk_paint_mask` redrew it whole at the end of the redraw, every window
+   over it with it (deskbench CGA full-screen exit: 47,757 transient pixels
+   against the dither's 6,657). The owner's D16 (2026-11-30) deleted the
+   gate for every ground (§11.91.6, §26.9.9): a zone goes into the region
+   through Color's clipped path and is cut out, -5 bytes of `.cold`. The
+   owner's D18 (QA-14) limits that to a cell wholly inside one fragment:
+   the picture on that path is `ico_core`'s whole-or-nothing draw, so a
+   partly revealed cell lost its disk. Such a cell stays owed and is drawn
+   whole, as before D16 (§26.9.9), +18 bytes of `.cold`.
+3. The Theme page's cards (`cpt_rect`, §135.11) draw a THEME's ground in
+   miniature; they are not the desktop and keep the theme's.
+4. Desk Clock's `dk_gsample` (§110.14) rebuilds the ground under its
+   transparent corners from two screen samples; under a wallpaper it lays
+   them with `OSAPI_GFX_DESK` instead.
+
+#### 136.5.1 `OSAPI_GFX_DESK`'s carry (the owner's choice, D4)
+
+A wallpaper is a picture, and a widget that rebuilds the ground under its
+transparent corners from two screen samples (Desk Clock's `dk_gsample`,
+§110.14) rebuilds a dither or a colour and not a picture. So the cell says
+which it laid: **out CF = 1 the wallpaper, CF = 0 the theme's ground**, every
+register as before. It is a clarification of a cell that promised no carry,
+so `PKG_FMT` does not move (§20.2.0.1; the ABI lock's fingerprint was
+recorded without a bump). The cost is in `thm_desk`: a `cmc` after the door
+(the module's CF = 0 "laid" becomes the answer) and a `clc` behind each theme
+arm, whose bodies promise no carry - five resident bytes. A re-entry from
+the clip or display walk leaves with CF = 1, which neither walk reads.
+
+### 136.6 The renderers (`WALL.DRV`)
+
+One per depth, chosen PER PIECE from `[vid_planes]` (1, 4, or the VESA depth
+8/16 - §120.3's one compare), so a second display of another depth, an
+adapter switch and a VESA attach need no state of their own. Each writes only
+inside the piece it is handed and reads its tile through CS (kern_mega's code
+alias is readable):
+
+| depth | display | how |
+|---|---|---|
+| planar 4bpp | VGA 640x480, EGA 640x350 | the colour tile converted at load to four bit planes, each row replicated to 64 pixels and stored as 9 bytes - its 8 and byte 0 again, so a WORD read at any byte phase is the row's next two bytes, the wrap included. The bit phase is a rotation kept in `wl_rot` (rows ROTATED IN PLACE, so the next piece at the same phase pays none; every single-display arrangement is phase 0). **Each piece's row is COMPILED once** (`wl_jit`, into `wl_code`, which is `wl_scr` - below): for each of the four planes the Map Mask on it (and the Read Map on it, only when the row has an edge), the masked edges that exist, the interior as straight-line code with no loop and no test - `movsw`s off the 9-byte row up to 17 bytes, past that the row's four words loaded into registers once and a `stosw` a word - and back to the row's start; then gfx_nextrow's step and the loop, run in BANDS of rows between the tile's wraps. So every decision a row used to make (which edges, how many bytes, the tile's wrap, the banks) is made once a piece. **The four planes are laid a ROW at a time, never a piece at a time** (PERFORMANCE.md rule 2): between a byte's first plane and its last it shows a colour that is neither the old nor the new, and four whole-piece passes held a piece in that state for the whole piece; a row's four planes take ~1 ms at the widest. A row with no edge and a short interior loads the Map Mask's port and index once above the loop, so a plane's select is `mov ah / out`. Each edge byte one read-modify-write `dest ^= (pat ^ dest) & mask` in write mode 0 (the Bit Mask stays FFh, so no latch trick and no GC state beyond Map Mask and Read Map to restore). **The cost per byte does not depend on the picture**: a busy tile costs what a plain one does, unlike `OSAPI_GFX_BLIT4`'s cost per run (§5.4.1.3). Four writes a byte where `gfx_fill_gray` makes one - the price of 16 colours: 64x64 is 3.1x `GFX_FILL_GRAY` on the 5150 (§136.6.1) |
+| 1bpp | CGA 640x200, Hercules 720x348 | the mono tile in the same 9-byte rows and through the same compiled row, with §32's row addressing compiled into it (`gfx_rect_setup`'s first byte, then `[vid_rowadd]`, and `[vid_wrapbit]` / `[vid_wrapfix]`'s test only on a display with banks - `gfx_nextrow`'s step); one store per interior byte, one `dest ^= (pat ^ dest) & mask` per edge byte (§39.25.1), as `sw_fill_gray` |
+| packed | VESA (§120), 8 and 16 bpp | per row, the colour tile row expanded at the piece's phase into a packed 4bpp row in the module (`cw` a power of two: a copy of whole bytes, one nibble shift when the phase is odd) and laid with the existing `VX_BLIT4` selector - the driver maps each index through its own palette at either depth. **No `VX_ABI_VER` change** |
+
+The tile data lives in the module's bss (§2.8.3's tail): the four planes
+(2,304: 64 rows of 9 bytes a plane), the mono tile (576) and one scratch
+area of 2,580 bytes that a CHOOSE reads the new file into - so a refused
+file leaves the shown one intact - and that a piece reuses while it is
+drawn: the VESA renderer's row (at most 513 bytes), or the compiled row
+(the longest, a planar 80-byte row with both edges, is 555). All three are
+gfx-lock-held and none outlives its verb or its piece.
+
+#### 136.6.1 What a piece costs (measured 2026-11-30)
+
+`tools/os88hot.py gfxbench`'s `GFX_DESK 64x64` row on MartyPC's 5150 with
+BRICKS (64x64) as the wallpaper, the sandbox byte-aligned:
+
+| display | the first cut | compiled, a plane a pass | **compiled, four planes a row (shipped)** | `GFX_FILL_GRAY 64x64` |
+|---|---|---|---|---|
+| VGA 640x480 (planar) | >= 64,080 us (lapped; tick-timed) | 11,145 us | **11,565 us** | 3,707 us |
+| CGA 640x200 (1bpp) | 17,284 us | 4,838 us | **5,050 us** | 6,315 us |
+| Hercules 720x348 (1bpp) | 17,247 us | 4,868 us | **5,034 us** | 5,962 us |
+
+The first cut paid ~1,200 clocks a ROW on every adapter (two edge calls, a
+byte loop for an interior under 8 bytes, the tile row and its wrap walked
+through memory) - 256 plane-rows on VGA, 64 on the 1bpp ones. A compiled row
+of eight whole bytes is a `lea` and four `movsw` a plane, a select a plane
+and one step. Laying the planes a row at a time costs +420 us here over a
+pass a plane - four Map Mask OUTs a row, each two ISA I/O cycles on the
+8088, against three row steps saved - and is what keeps a piece from
+showing intermediate colours for its whole duration (CLAUDE.md rule 2). A
+row WITH an edge also sets the Read Map four times (its OUTs are not
+hoisted: the edge code needs AL), so a ragged piece pays a little more.
+The floor at 64x64 is the 2,048 planar stores themselves: 1,024 `movsw` at
+26 clocks is 5.6 ms, and the row step (~50 clocks x 256) 2.7 ms more, so
+~3x the gray fill is where four planes put it, not a cost left to find.
+The 1bpp displays pay ~0.2 ms more than the pass-a-plane version for the
+16-bit displacements every plane-aware load carries. A
+wide piece (18 bytes and up) stores at ~20 clocks a word after four loads, so
+a whole 640x480 VGA expose (1,920 plane-rows of 80 bytes) is estimated at
+~0.4 s against `GFX_FILL_GRAY`'s ~0.21 s for the same screen; nothing on the
+desk repaints it whole (§11.90).
+
+### 136.7 The wide Control Panel's Wallpaper page (`kernel/cpw_wal.inc`)
+
+Pinned by the mockups `docs/wallpaper/wall-wide-vga-640x480.png` and
+`wall-wide-vesa-1024x768.png`: a Wallpaper row in the sidebar's APPEARANCE
+group, a gallery of thumbnail cards (None first, then every `.WAL` in
+`SYSTEM\WALLPAPR\`), a preview, the selected file's line and **Apply**. The
+mockups' **Browse...** sits left of Apply (136.7.3). A card
+acts on the press but only
+SELECTS: it moves the ring and redraws the preview and the file line.
+**Apply** commits it through `CPG_WALL` - the one disk write and the one full
+repaint a ground change costs, never one per click. Assembled into
+`CPWIDE.DRV` after the Theme page (prefix `cpl_`), kern_big, kern_emu and
+kern_mega, behind `%define WAL_PAGE` (set in `ctrl.inc` beside the
+`CP_IWAL` record, which is the compact page's story, 136.8).
+
+#### 136.7.1 The sidebar row, the header and the record
+
+`cpw_lay`'s APPEARANCE group becomes Theme, **Wallpaper**, Dock. Its 16x16
+icon is `CWI16_WALL` (slot 27, cell 33) and its header icon `CWI32_WALL` (13), a framed
+landscape in the sheets' style; the description line is "Cover the desktop with
+a repeating picture." The record (`CP_IWAL`) is a `cp_items` row of
+`ctrl.inc`; the wide face names it only through `cpw_lay` and `cpw_rtab`. At
+616x408 the list holds the 14 static rows and the first five driver pages; a
+sixth driver page's row is not laid out, as 135.3 already says of any row
+that would cross the status line.
+
+#### 136.7.2 Layout
+
+Page-relative to the content box; L = `CPW_PX` + 8 = 129, R = content width - 9
+(605 at 616x408, 749 at 760x520), STY = `cpw_sty` (375 / 487, the status
+rule). Everything is derived from those two numbers, so one layout serves
+both window sizes.
+
+| element | where | what |
+|---|---|---|
+| Gallery group | x L .. L + 285, y 52 (`CPL_GY`) .. GB, GB = STY - 85 (290 / 402) | `cpk_group` titled "Gallery" |
+| a card | column c = k mod 4 at x = L + 4 + 70 c; row r = k / 4 at y = 68 + 82 r; 68 x 80 | k = 0 is **None**, k = 1.. are the files in directory order. The picture is 64 x 64 at (+2, +2); under it a 12-row label band (y + 66 .. + 77) with the 8-character name centred in one `font_run` (64 px, exactly the picture's width) between a 2-row pad above and below; the ring is the outer 2 px. A **selected** card has a 2 px blue ring and white on blue; the **live** one (the wallpaper in force, `CPG_WALL` AL = 0) a 2 px black ring; any other a 1 px black ring over 1 px white. Rows: (GB - 72) / 82 but at most 3, so 2 at 616x408 and 3 at 760x520: the gallery holds `4 rows - 1` = **7 / 11 files** and a directory with more shows the first 7 / 11 |
+| None's picture | the card's 64 x 64 | the THEME'S OWN ground in miniature: `thm_tab`'s desktop colour for `[thm_kind]` (Color and Windows wear the live Color row, as the Theme cards do, 135.11), `gfx_fill_gray` when it is the dither |
+| a file's picture | the card's 64 x 64 | the file's COLOUR tile tiled 1:1 into a 64 x 64 buffer (the tile repeats when `cw` < 64 or `ch` < 64) and put down in ONE `OSAPI_GFX_BLIT4` |
+| Preview group | x L + 294 .. R, y 52 .. GB | `cpk_group` titled "Preview" |
+| the monitor | 112 x 106, centred in the group's body | a bezel (light grey in a black outline: 8 fills), the 96 x 72 screen, a neck and a base (3 fills). The screen is ONE `OSAPI_GFX_BLIT4` of the selected tile tiled to 96 x 72 with a miniature menu bar and window (7 rects) composed into the same buffer, so no pixel is drawn under another. A monitor shows the wallpaper at 1:1 of a 640x480 desktop's detail, as the mockup does |
+| File information group | x L .. R, y IT = STY - 77, 42 tall | "File information"; two lines at (L + 8, IT + 16) and (L + 8, IT + 28), each a 56-cell opaque run. File: `BRICKS.WAL - 64 x 64, 16 colours,` / `mono version included - 2.5K`; the size is the file's, in K to one decimal. None: `None` / `The desktop keeps its theme's ground.` |
+| **Apply** | x R - 79 .. R, y BT = STY - 28, 18 tall | `cpk_button`, the default look (`OS88UI_DEF`); greyed (`OS88UI_DIS`, a fact: nothing to commit) while the selected card is the live one |
+
+#### 136.7.3 What a click does
+
+A card acts on the PRESS and draws only what changed: the card losing the
+ring and the card gaining it (ring and label, never the picture - 8 + 4 fills
+and two runs), the preview's screen (one blit), the file information's two
+runs and, only if the live/selected equality flipped, the Apply button. A
+press on the selected card draws nothing. **Apply** is armed with
+`CPW_ID0` + 1, drawn pressed, and fires on the release if it lands inside the
+same rect (135.11's rule). **Apply** with None selected is `CPG_WALL` AL = 2;
+with a file, AL = 1 and SI = the file's BARE 8.3 name (`BRICKS.WAL`) staged in
+the kernel segment (`cp_sbuf`), which the gate takes as
+`\SYSTEM\WALLPAPR\<name>` on the boot volume (136.4.1, D3). The gate
+repaints every window (`cp_repost`); the page draws nothing itself, and the
+repaint finds the claim it built and reuses it (no disk). A refusal (CF = 1)
+toasts "Not a wallpaper" for `WLR_BAD` and "Wallpaper unavailable" (21
+characters, the compact face's toast too, 136.8.4) for any other reason, and
+leaves the page as it was.
+
+**Browse...** (D13, D14; the compact face's twin is 136.8.5, the gate's verb is
+136.12) is a `cpk_button` in the normal look, x R - 163 .. R - 84 at y BT, 18
+tall, the 5 px left of Apply's default ring; it is never greyed, since a file
+can always be asked for. It is armed with `CPW_ID0` + 2, drawn pressed, and
+fires on the release inside the same rect, like Apply. The release is
+`CPG_WALL` AL = 5 (BROWSE), which opens the Standard File dialog on the panel
+and answers it in `CTRL.DRV` (136.12), so the page holds no completion proc
+and no resident byte is spent. **It applies at once** (the lead's Q5): the
+chosen `.WAL` or picture becomes the wallpaper and the gate repaints every
+window; no temporary card is added to the gallery and nothing is staged on the
+page. **A repaint that finds the live wallpaper's NAME changed** - Browse's
+answer, or a package's import through the door (§136.12.4), neither of which
+is the page's own Apply - **selects afresh, as an entry does**: the live card if
+one has that name, else none, so the File information names the new wallpaper
+(`P1 - not in the gallery`), no card keeps the old choice's ring and Apply is
+greyed - what a reopened panel shows. `cpl_query` notices it as it copies the
+name (the name None leaves is a NUL, which no name holds). CF = 1 (a refusal, or a gate that has no BROWSE yet) toasts
+"Wallpaper unavailable" and leaves the page as it was. The button's label is
+`Browse...`, one 9-character string in the image.
+
+#### 136.7.4 What is read, and what it costs on the XT
+
+On the page's FIRST paint after a panel open (`CPW_W_WON` = 0) the page claims
+one heap block (`MEM_K_MOD`, sized from the row count: 3,792 bytes of entry
+table and staging, 2,080 a file slot, 512 spare - **18.9 KB at 616x408,
+26.5 KB at 760x520**) and fills it once: the boot volume's `SYSTEM` then
+`WALLPAPR` folder (`dskw_stat` + `dsk_goto`, two folder reads), one
+`dsk_find_x` token walk (linear, 136.2's files are all in one directory), and
+**one `OSAPI_FILE_READ`-equivalent (`dskw_read_x`) per file, each straight into
+its own slot**, so the cost is the directory walk plus N reads and the claim
+never copies a tile. At 400 ms per `int 13h` (CLAUDE.md) that is about
+**2 calls for the folders, 1 for the walk and 1 per file**: 10 calls = ~4 s
+for the six built-ins on a floppy XT, of which the read-ahead cache (18.95)
+is expected to serve the neighbours - a disk the user is standing over, once
+per panel open, and a gallery that arrives card by card: the page's frame
+is drawn FIRST and each card is drawn as its file is read. Leaving the page
+or closing the panel frees the claim; a repaint (Apply's, a `vid_switch`'s)
+while the page stays reuses it and reads nothing. **Not measured** in this
+session (no MartyPC floppy timing was taken): the figures are the table's
+arithmetic and the final pass owns the measurement.
+
+Drawing: a full paint is the page ground (1 fill), two groups (about 20
+calls), 8 (7) cards x (8 ring fills + 3 label calls + 1 picture blit) = ~100
+calls, the monitor (11 fills + 1 blit), two info runs and two buttons: about
+**140 calls = 140 x 756 us = ~110 ms of fixed cost** plus the blits (flat in
+run density on VGA, 5.4.1.3). A card press is 12 fills, 2 runs, 1 blit and 2
+runs: about **20 calls, 15 ms**. A press that changes nothing draws nothing.
+
+#### 136.7.5 The page's bytes
+
+`CPW_W_WON` (`CPW_W_KEEP` + 3) is 1 while a claim is held and
+`CPW_W_WSEG` (+ 4) its segment, both KEPT bytes (135.5.1) because leaving the
+page frees the claim: `cpw_page` for any other record, and `cpw_close`, call
+`cpl_free`. The page block (80 bytes) is the page's while it shows:
+`CPL_N` (files), `CPL_SEL`, `CPL_LIVE` (0 None, 1.. a file, 0FEh a wallpaper
+that is no card), `CPL_ROWS`, and the geometry words `cpt_geo`-style.
+
+The claim: entries at +0 (28 bytes each: `cw`, `ch`, the slot's OFFSET in
+the claim, the file's size, the 8-character name, the 8.3 file name), 3,456
+bytes of staging at +336 (the preview's 96 x 72, the thumbnail's 64 x 64),
+the slots from +3,792. A slot holds the WHOLE file, so a tile is read in place
+and never copied; slots are paragraph-aligned because a packed `.WAL` expands
+at a paragraph (20.13.5).
+
+**Every byte of the claim is addressed as `CPW_W_WSEG`:offset, never by
+adding paragraphs to `CPW_W_WSEG`.** On kern_mega a claim's value is an LDT
+selector (KERN-MEGA-MEMORY-PLAN MC7.4), so "claim + n paragraphs" names an
+unrelated descriptor and the `mov es` takes a #GP (QA-6, 2026-11-30: `FAULT
+0D` at the first slot). The claim is at most 27,184 bytes, so one selector
+reaches all of it; `dskw_read_x` takes the slot as ES:BX on every kernel, and
+on kern_mega a packed file read at a paragraph offset goes through the disk
+layer's own `SEG_SUB` (`dskw_subsrc`). A file is taken only if it is `*.WAL`, its length
+(the directory's, unpacked) is 28 to 2,580 and its header passes 136.2
+exactly (magic, version, flags, `cw` in {8, 16, 32, 64}, `ch` 1..64, `mw`,
+`mh` likewise, length = 20 + `ch` x `cw` / 2 + `mh` x `mw` / 8).
+
+**The claim is PINNED** (§66.2), tagged `MEM_K_MOD` and registered `M` in
+`tests/pins.txt` (docs/HEAP-CLAIMS.md has its row): it is taken top-down
+beside `CPWIDE.DRV`'s own image and freed with the page, so it never outlives
+the module, and a relocation proc would have to be resident - `mem_compact`
+calls one through the kernel's segment - where 136 spends no byte.
+
+#### 136.7.6 Icons
+
+Cell 33 of `cp-icons-16.png` (row 2, col 1, after the joystick's cell 32)
+and cell 13 of `cp-icons-32.png` (after the joystick's cell 12), drawn by
+`kernel/cpwart/addwall.py` (pixel art in the sheets' palette; no generation
+service). The 16x16 sheet keeps main's 16 x 3 grid (135.6: the Wallpaper is
+drawn over the third row's first spare key cell) and the 32x32 sheet grows
+to 448x32; no existing index moves. Since main's driver size pass 2
+(§135.6) the assets are assembled into `CPWIDE.DRV`'s image and the 16x16
+block stores each DISTINCT cell once: the Wallpaper cell is distinct, so it
+is slot 27 (`CWI16_WALL`, `; cell 33`, `CWD_S16_N` 34, `CWI16_N` 28) and the
+32x32 one `CWI32_WALL` 13 (`CWI32_N` 14). The two cost `CPWIDE.DRV` 160 +
+640 = 800 bytes of image. (Before the joystick merged, 2026-11-30, the
+Wallpaper held cell 32 / slot 26 and cell 12 on a re-laid 11 x 3 sheet.)
+
+#### 136.7.7 Measured
+
+`CPWIDE.DRV` unpacked 13,763 -> 16,713 bytes (+2,950; MOD_MAX_KB 17 = 17,408,
+so 695 spare), no resident byte. After the fix round (2026-11-30: slots
+addressed as offsets, 136.7.5; Browse... taken out, 136.7.3) it is **16,632
+bytes on kern_big and 16,676 on kern_mega** (image + bss; 1,800 and 1,756
+left of `MOD_MAX_KB` 18 = 18,432), 81 fewer than before on each. Looked at on QEMU VGA 640x480 (2 rows, 8
+cards) and a VESA 1024x768 desktop (3 rows, 9 cards), a card selected and the
+preview/information/Apply following; after the fix round also on kern_mega
+(QEMU VGA, `make BUILD=... mega`): None and the six cards, Bricks applied,
+the page left and re-entered and the panel closed, with no fault. Not
+measured: the XT's read and draw times (136.7.4 gives the arithmetic).
+Merged with main (2026-11-30), whose `CPWIDE.DRV` carries the assets in its
+image: **30,130 bytes on kern_big, 30,126 on kern_emu and 30,160 on
+kern_mega** (image + bss, of `MOD_MAX_KB` 30 = 30,720 on those builds,
+136.10.2), so the open wide panel's one claim is about 30KB.
+Browse... (2026-11-30, 136.7.3): `CPWIDE.DRV` **31,222 bytes on kern_big,
+31,218 on kern_emu and 31,252 on kern_mega** (image + bss, of 31,744:
+522 / 526 / 492 spare), no resident byte. Looked at on QEMU VGA 640x480 and
+VESA 1024x768: the button drawn left of Apply, its pressed look, and the
+"Wallpaper unavailable" toast on release while the gate has no BROWSE.
+
+### 136.8 The compact Control Panel's Wallpaper page (`kernel/ctrl.inc`)
+
+Pinned by `docs/wallpaper/wall-compact-ega-640x350.png` and
+`wall-compact-cga-640x200.png`: a Wallpaper row in §31's list, radio rows
+for None and each built-in, a framed preview of the ground at the display's
+depth, and **Browse...** in the pane's bottom-right corner. A radio acts on
+the press, as the Theme page's do (§76.4, §13.8.3): it commits through
+`CPG_WALL` (§136.4), whose repost repaints the pane; a press on the live row
+draws nothing and touches no disk. This subsection is the page's own detail;
+`kern_big`, `kern_emu` and `kern_mega` only - `kern_small` has no theme
+(§76.13), no row, and `CTRL.DRV` byte-identical.
+
+#### 136.8.1 The list row
+
+The row is `CPITEM cp_s_wal, cp_wal_paint, cp_wal_click, cp_wal_ctls` in
+`cp_items`, **between Theme and Dock** (the mockups' order: Theme, Wallpaper,
+Dock). Its record is `CP_IWAL` = 6, so Dock becomes 7, Floppy 8 and Keyboard
+9: every consumer names them by equate (`CP_IDOCK`, `CP_IFDD`, `CP_IKEY`),
+and the host tests that hold the numbers (`tests/dispcp.py`,
+`tests/cpwide.py`) move with them. The list name is `Wallpaper`, nine
+characters, the §31.1 limit exactly. The wide face's sidebar (§135) places
+its own row by `CP_IWAL` and `CPG_NAME`, and is `cpw`'s (§136.7).
+
+#### 136.8.2 Layout, pane-relative (the pane is 221 x 132)
+
+| thing | where |
+|---|---|
+| heading `Wallpaper` | drawn by `cp_item_paint` at `CP_PMX`, `CP_PHY` like every page |
+| radio row `i` (0 = None, 1..6 = the built-ins) | glyph at x `CP_PGX` (4), top `18 + 16 i`; label at x `CP_PLX` (22), `CP_PLDY` below the top. The Theme page's 16px pitch: seven rows end at 126, inside `CP_CH` |
+| hit band of row `i` | y `14 + 16 i` .. `29 + 16 i`, contiguous, the whole pane width (x ignored, as §76.4); control id `i + 1` |
+| preview frame | outer rect x 138..213, y 18..69 (76 x 52); the ground is laid in the interior, 74 x 50 |
+| Browse... | button x 138..213, y 110..125, control id 8, tested before the bands (§136.12.5) |
+
+#### 136.8.3 The rows: a fixed table, not a directory listing
+
+The six rows are the six built-ins of §136.3, named in the image
+(`Bricks`, `Weave`, `Circuit`, `Floppies`, `Waves`, `Stone`), and a row's file
+is `SYSTEM\WALLPAPR\<NAME>.WAL` with the name upper-cased as the path is
+built. **The page reads no directory**: a listing would cost the walk to
+`SYSTEM\WALLPAPR\` (a root mount, two folder stats, two chdirs), the
+filtering and a scroller, about 350 bytes of `CTRL.DRV`, which on `kern_big`
+has 673 bytes of its `MOD_MAX_KB` bound left. Seven rows always fit, so the
+list never scrolls and §31.1.5 does not apply; a `.WAL` that is not a
+built-in is reached through the wide face's gallery, which lists
+`SYSTEM\WALLPAPR\` (§136.7), or by Browse... from anywhere (§136.8.5). The page costs
+**one probe of the boot volume when it first opens in a panel (§136.8.7), and
+no disk call at any later paint or at a press on the live row**; a press on
+another row costs `CPG_WALL`'s one read and one write (§136.4) and nothing
+else of ours.
+
+#### 136.8.4 The live row, the preview and the acting rule
+
+- The live row is found, on every paint and press, by asking the gate
+  (`CPG_WALL` AL = 0): shown = 0 is row 0; shown = 1 compares the answered
+  display name with the table's names (a name ends at a NUL or a space, the
+  header's padding), and a name in no row - a file the wide gallery chose -
+  leaves every radio clear. The gate answers from RAM, so this is no I/O.
+- **The preview is the ground itself**, laid in the frame with `thm_desk`
+  (§76.2, `OSAPI_GFX_DESK`): the live wallpaper tile - or the theme's dither
+  or colour under None - phased on the virtual desktop, at the display's
+  depth, by the same renderer the desktop uses. It needs no file read, no
+  buffer and no second picture format, and a paint cannot show a stale one
+  (nor can a raise cache: the one door that changes the ground while the
+  panel is covered withdraws it, §136.12.4).
+  The price is that the preview follows the COMMIT rather than leading it,
+  which is the acting rule anyway.
+- A press on row `i`: refused (nothing drawn) when the control is not armed
+  (§13.8.3) or when `i` is the live row; otherwise `CPG_WALL` AL = 2 for row 0
+  or AL = 1 with the bare name for rows 1..6 (D3). A refusal (CF = 1: a missing file or
+  `WALL.DRV`, no heap) toasts `Wallpaper unavailable` (21 characters, the wide
+  face's wording, 136.7.3) and changes nothing; a
+  success leaves the redraw to the gate's `cp_repost`, as the Dock page
+  leaves its own.
+
+#### 136.8.5 Browse...
+
+**Browse...** (the owner's D13, 2026-11-30) is the pane's bottom-right
+button, under the preview (§136.12.5 places it): its release opens the
+Standard File dialog through `CPG_WALL` AL = 5, and the dialog's answer comes
+back through the panel's own drag edge, so it costs no resident byte on any
+kernel (§136.12.1). A `.WAL` chosen anywhere becomes the wallpaper at once; a
+PNG or a JPEG starts `WALLIMP.O88` with the picture (§136.12.3). It was
+deferred (the lead's D8) while the completion was believed to need a resident
+callback of its own; §136.12.1 is why it does not.
+
+#### 136.8.7 A radio whose file is absent is greyed (D12, 2026-11-30)
+
+§47 rule 3: grey a fact. The fact is the file's absence from the boot volume's
+`SYSTEM\WALLPAPR\`, and since D12 (§136.10.3) the 360KB system disk really
+lacks four of the six. The first paint of the page in a panel runs
+`cp_wal_probe`: it banks the user's volume and folder (`drv_vol_bank`), makes
+the boot root current (`drv_mounted`), enters `SYSTEM` then `WALLPAPR`
+(`dskw_stat` + `dsk_goto`, the walk `wl_walk` makes) and stats the six names
+(`dskw_stat`, one `NAME.WAL` each), then puts the user's place back
+(`drv_vol_back`). The answer is one byte of the module's scratch (bit 7 =
+probed, bit n-1 = row n present), zero on every load, so a panel probes once
+and a file copied in while the panel is open shows at the next open. A row
+whose bit is clear (`cp_wal_ok`, CF = 1) is lettered in the grey pen
+(`cp_pencf`), its radio is drawn with `OS88UI_DIS`, and a press on it is not
+armed (§13.8.3) - the one predicate drives the label, the glyph and the
+refusal, so the three cannot disagree (§47 rule 1). On a 1bpp adapter grey is
+the checkerboard of §39.4, which is how it reads on CGA and Hercules. None is
+never greyed. A volume that cannot be read proves nothing, so then every row
+stays live and a press meets the gate's `Wallpaper unavailable` toast; a
+missing `SYSTEM` or `WALLPAPR` folder is a fact and greys all six. Cost: image
++ bss of `CTRL.DRV` only, no resident byte.
+
+#### 136.8.6 Cost
+
+Measured 2026-11-30 (wallpaper/cpc): the page costs **406 bytes** of `CTRL.DRV`
+(image + bss) on kern_big and kern_mega alike. With core's gate and
+`MOD_MAX_KB` 18: `CTRL.DRV` 17,245 on kern_big (1,187 left of 18,432) and
+17,484 on kern_mega (948 left); `CPWIDE.DRV` 16,713 / 16,757 unpacked (16,632 / 16,676 after the fix
+round, 136.7.7; `CTRL.DRV` unchanged by it).
+kern_small's `CTRL.DRV` is 5,896 bytes, unchanged, one header byte differing
+from the pre-wallpaper build. The page makes no disk call of its own.
+
+### 136.9 Packages
+
+Desk Clock (§110.14) - see §136.5 item 4. Every other package lays the
+ground through `OSAPI_GFX_DESK` or not at all: the Desk Calendar
+(`apps/deskcal/`) and the Sticky Note (`apps/stiknote/`) never read the
+ground back, and the shared include (`os88stik.inc`) lays its gaps with
+`OSAPI_GFX_DESK` only. Desk Clock alone samples.
+
+**Why Desk Clock samples (found 2026-11-23).** It does not call
+`OSAPI_GFX_DESK` under its corners because the card is composed in RAM and put
+down with ONE blit a slab (§110.14.4, PERFORMANCE rule 2: nothing is written
+twice). The corners of a round dial, the sides of a narrow face and the gap
+over a digital face's panel are INSIDE that band, so the band must already
+hold the ground there, and `dk_gsample` rebuilds it from two pixels of a ground
+column on the glass (the colours and phase of a solid or §26 dither). A
+wallpaper is a picture: two pixels say nothing about the pixels fifty columns
+away, so the rebuilt corners are a dither where the picture should be, and the
+face cache (which holds that ground and is rebuilt only when the sampled
+parity changes) would also keep it across a move.
+
+**Decision D4 (owner, 2026-11-24): `OSAPI_GFX_DESK` returns CF = 1 when it
+laid a wallpaper, CF = 0 otherwise.** Desk Clock's `dk_probe` makes one
+1-pixel `OSAPI_GFX_DESK` call on the include's left ground column (a pixel
+the include laid this very paint, so it shows nothing new; the right column
+at the screen's edge), about one `gfx_*` fixed part (~0.8 ms on the XT)
+against a paint of 100 ms or more. **Shipped (W5): on CF = 1 the corners are
+composed plain white** (`ck_gwhite`) instead of a wrong dither - cache-safe
+(the cache's ground key is the table, so it rebuilds exactly when the
+probe's answer changes), no extra draw, no slower. The wallpaper itself
+under the corners is NOT shown: that needs the per-slab `OSAPI_GFX_DESK` +
+`OSAPI_GFX_SAVE` of option A below, which does not fit the 256-byte budget
+(band stride and plane step must match SAVE's layout, the face cache holds the
+ground at its corners and so cannot be used under a wallpaper - a paint
+composes the whole program, ~3x a hand's box - the card's side margins lie
+outside the cache, and the glass shows bare wallpaper over the damage for the
+whole of a composition, a flash every second). Estimated ~450 B and an owner
+call on that flash.
+
+Before D4 the status was: nothing in
+the OS tells a package that the ground is a wallpaper (`docs/INDEX.md` has no
+theme or ground query; `OSAPI_GFX_DESK` is write-only). The options:
+
+| option | what | cost |
+|---|---|---|
+| A. a query | a kernel word or `OSAPI_THM_*` verb answering "ground is a wallpaper" (and the tile's period), after which the composer lays corners by row: one `OSAPI_GFX_DESK` per corner row, then one `GFX_SAVE` per slab into the band | a new slot or a cell added at the END of the API table (an ABI decision, §20.2.0.1) plus a resident byte or two for `core`; Desk Clock ~200 B. On the XT a 140-px dial's four corners are ~24 rows each: ~100 `GFX_DESK` calls = ~76 ms, only on a cache rebuild, and a one-frame double draw of the corners |
+| B. detect by sampling | read a wider strip (e.g. 8 px of the ground column) and take the wallpaper path when it is not one of the two sampled colours in checker phase | no ABI change, ~120 B, but a heuristic: a tile whose strip happens to look like a checker (and so is rebuilt wrongly) cannot be told from a dither; every shipped tile would have to be checked against it by `art` |
+| C. the corners as sprite ground | compose the band with a MASK for the ground (as `OSAPI_GFX_BLIT1_PEN`'s masked sprite does for 1bpp) so the corners are never written, with `OSAPI_GFX_DESK` laying them once | needs a masked `OSAPI_GFX_BLITP`, which does not exist: a kernel feature, not a Desk Clock one |
+
+Recommended: **A**, as part of `core`'s story (it already owns the state that
+the answer is read from), with Desk Clock's half left until it lands.
+
+### 136.10 Cost, measured
+
+Measured on MartyPC's cycle-accurate 4.77 MHz machines, guest time, one take
+each unless it says otherwise; the commit each set was taken on is named,
+because the feature moved under them.
+
+**Resident bytes, against main `143b09e71`** (both trees built, the kernel
+maps compared section by section, at `c7d4edd98`): **kern_big +55** (`.text`
++28, `.bss` +5, `.cold` +22), 176 bytes left in its rung; **kern_mega +39**
+(`.text` +12, `.bss` +5, `.cold` +22), its image rung (`.text` + `.bss`)
+untouched at 4 bytes left and `.cold` 222 of its 240; **kern_emu**, built from
+the same sources as kern_big, inside its rung; **kern_small 0** - it
+has no wallpaper. No rung is crossed on any kernel; 18 of `.cold`'s 22 are 136.5's per-icon
+fallback (the owner's D18).
+
+**The ground's price, `gfxbench`, 64x64, microseconds a call** (at `543b5d923`
+for CGA and Hercules; VGA after the compiled-row renderer, 136.6, at
+`029d2453c`): CGA 6,315 for `GFX_FILL_GRAY` against 17,284 with a wallpaper
+(2.7x); Hercules 5,962 against 17,247 (2.9x); VGA 3,707 against **11,565
+(3.1x)** - it was about 64,000 (17x) before the renderer compiled its rows.
+`GFX_DESK` with no wallpaper is the dither plus one call, about 60 us. A
+wallpaper changes what a ground pixel costs, never which pixels are ground nor
+how many calls lay them: a window drag that uncovers ground
+(`tools/os88hot.py time drag`, median of 5, at `543b5d923`) makes the same
+locked passes with and without and took 495.5 -> 526.2 ms on CGA (+6%) and
+518.1 -> 561.3 on Hercules (+8%).
+
+**Transient pixels** (`tests/deskbench.py`, CGA, BRICKS, the full-screen exit,
+at `d2cdd1733`): 45,241 under a wallpaper against 6,657 on the plain ground -
+the drive icons a window half covers are drawn whole after the ground
+(136.5's per-icon fallback, D18), and that whole draw is the flash. Before
+D16 and D18 it was 47,757; D16's 6,428 was measured with those icons'
+pictures MISSING (QA-14). Only an exact per-fragment clip in `ico_core`
+(`.text`, a follow-up) would remove it with the pictures present.
+
+**The modules and the package** (image + bss): `WALL.DRV` 7,925 (kern_big) /
+8,037 (kern_mega) of `MOD_MAX_KB`'s bound and its own 8,192 budget;
+`CTRL.DRV` 18,234 / 18,495 (kern_big's must stay under 18,432, where the
+360KB and 720KB system disks would lose a cluster to it); `CPWIDE.DRV` 31,238 /
+31,268 of 31,744. `WALLIMP.O88` is 29,934 bytes on disk (an image of 7,100 +
+4,421 bss, its PNG and JPEG parts 12,018 and 19,099).
+
+**The disks**: the 360KB system disk carries BRICKS and WEAVE only (D12) and no
+`README.TXT` (D17): 22 clusters free fresh, 15 after the first wallpaper is
+saved and unchanged after that (`DESKWALL.WAL` is rewritten in place, 136.4.1).
+`util360.img` carries the other four tiles, `WALLIMP.O88` and `README.TXT`.
+
+**Import on the XT** (`tests/wallimpxt.py`, at `3603ce204`): an 80,872-byte
+640x480 JPEG becomes the wallpaper in 33.2 guest seconds, from the choice to
+the result toast.
+
+#### 136.10.1 kern_emu's size pass (the owner's choice, D6) - dropped at the merge with main
+
+The wallpaper's 41 resident bytes crossed kern_emu's rung, which had 16
+left. The owner's rule is that no rung is crossed on any kernel, and the
+owner chose a size pass over the extra 512: -46 bytes of `.text`, all in
+kern_emu's own VMware pointer code (`vmmouse.inc`, the scheduler's poll
+site), each cut behaviour-equivalent - `vmm_poll`'s two arms sharing one
+`MOUPRIV_ENTER`/`LEAVE` bracket (-30), `vmm_dsp` written in line at its one
+caller and the scheduler site's `KDATAR` taken from `push cs / pop ds`
+(-10), the absolute arm's dead `push cx / pop cx` and two `xchg`s, and the
+scheduler's AX bank moved into `vmm_poll` (-6).
+
+**Merging main at `7befd0c6d` (2026-11-30) made the pass unnecessary, and
+it was taken out.** Main's kernel size pass 21 ("Kernel -660b", #415) gave
+kern_emu its rung back (KERN_SIZE 95,232 -> 94,720) and rewrote the same two
+sites its own way (`vmm_poll`'s bank through `kent_bp`, the scheduler site's
+`KSEGR`). With main's `vmmouse.inc` and `sched.inc` exactly as main has them
+and the whole wallpaper on top, kern_emu is KERN_SIZE 94,720 with **110
+bytes left in its rung** (the ladder ends at HEAP `0x1780` with `VGABUF`'s
+336 bytes ending five paragraphs under it, so the margin is real and not
+paragraph padding), and `make budget-check` passes on all four kernels. So
+the merge keeps main's code and none of the pass: the VMware pointer code
+is main's byte for byte, and the rows that covered the cuts (`vmmouse`,
+`vblkemu`, `pxsmove`, `autostart`) now cover main's code, unchanged by this
+feature.
+
+**kern_mega's size pass at the merge with main's joystick (the owner's
+choice, D10, 2026-11-30).** Main at `492027cb4` (#410, §137) left kern_mega's
+image rung 22 bytes (`.text` + `.bss` 50,154 of 50,176), and the wallpaper's
+33 resident bytes there (`thm_desk`'s door and its CF arms, `desk_gfill`'s
+slot test, the module row and name, `WLFP`) took it to 50,187: 11 over. The
+owner chose a size pass over the 512-byte rung, in kern_mega's own code
+(`kernel/mega.inc`, assembled only under `KERN_MEGA`), each cut
+behaviour-equivalent with the stack depth unchanged - **-16 bytes of
+`.text`, 50,171 with 5 left**:
+
+- `mega_dsimg` (-6): the kernel's-own-CS arm loads `MEGA_SEL_KDATA - 12` and
+  falls into the image arm's `add ax, 8 | 4`, so the two share one
+  `mov ds, ax / pop ax / popf / pop bp / retf` (the add's flags die in the
+  `popf`).
+- `mega_csdata` (-4): the same shape on `[ss:bp+6]` (-3), and its tail is a
+  `jmp short` into `mega_dsimg`'s `popf / pop bp / retf` (-1).
+- `mega_capon` (-4): the two capture-stub segment stores write `DS` rather
+  than the immediate `KERNEL_SEG` - its header's precondition, and the one
+  caller loads `DS` = `KERNEL_SEG` the instruction before it arms `k_dsel`
+  (-2 each).
+- `mega_capoff` (-1): its `pop es / popa / ret` is a `jmp short` to
+  `mega_capon`'s.
+
+The rows that cover them: `megasheet`, `officetrap-sheet`, `megamod` and
+`megapkg` (the PUSH_CSDATA / CSDO stores a package and its modules make on
+kern_mega), and `megapmmouse`, `pmbox` and `megasbgap` (the IRQ capture -
+`int 33h` included - around a real-mode reflection, on 86Box's 286).
+
+**Merging main at `aa8551d8b` (#413, §31.10.5, 2026-11-30) crossed no
+rung.** The PC1 refresh byte `CFG_PC1` is one `.bss` byte on kern_big,
+kern_emu and kern_mega (kern_mega's image 50,172 with **4 left**, kern_big 189,
+kern_emu 109, kern_small unchanged at 451), and its probe and apply run from
+`.boot3` and `CTRL.DRV`. `'P1'` keeps main's place after `'JS'` and `'ZP'`,
+and `'WP'` follows it as the last key. `CFG_NKEY` is 20 with the Zip and
+joystick keys, 19 with one of them and 18 with neither (kern_emu), and
+`CFG_FBUF` is 203. Not a rung but a step: kern_big's `.boot3` crossed a
+lift step, from 8,704 to 9,216 bytes. It costs 0 resident bytes and leaves
+19,456 of the 128KB boot ceiling, where 19,968 were left before. Main alone
+does not cross that step.
+
+#### 136.10.2 `MOD_MAX_KB` 17 -> 18 (the owner's choice, D7, 2026-11-24)
+
+kern_mega's `CTRL.DRV` was 17,080 bytes of the 17,408 bound with §136.4's
+`CPG_WALL` gate in it, which left §136.8's compact Wallpaper page about 260
+bytes against the ~450 it needs. The owner chose to raise the bound rather
+than cut the page: `MOD_MAX_KB` is 18 (`kernel/mod.inc`), so every on-demand
+module may be up to 18,432 bytes of image + bss while it is loaded. It is a
+BOUND and not a claim - `mod_need` still claims each image's own granules -
+so **no resident byte moves and no machine's heap shrinks**; what moves is
+how big a module the build lets through (kernel.asm's per-module `%error`s)
+and the run-time refusal in `mod_need`, both off the one equate. `mod_hi`'s
+one-descriptor copy (`MOD_MAX_KB` <= 63) is untouched.
+
+**Since the merge with main (2026-11-30) the decision binds kern_small
+only.** Main's driver size pass 2 folded `CPWIDE.DAT` into `CPWIDE.DRV`'s
+image (§135.6) and raised the bound to 30 on every `KERN_BIG` build -
+kern_big, kern_emu and kern_mega - leaving 17 on kern_small. The merge keeps
+main's 30 and puts the owner's 18 where main still said 17, so kern_small's
+bound is 18 (its own modules are far under either). Measured after the
+merge, image + bss: `CTRL.DRV` 16,891 (kern_big), 16,886 (kern_emu), 17,125
+(kern_mega) of 30,720; `CPWIDE.DRV` 30,130 / 30,126 / 30,160 of 30,720 - the
+wide Wallpaper page and its two icons are inside it now, 560 bytes from the
+bound on kern_mega; `WALL.DRV` 7,152 (kern_big, kern_emu) and 7,248
+(kern_mega).
+
+**`MOD_MAX_KB` 30 -> 31 on the `KERN_BIG` builds (the owner's choice, D11,
+2026-11-30).** Merging main's joystick (#410, §137) took those 560 bytes and
+more: its driver-page hosting (§31.9.4) and its two icons (800 bytes) added
+about 986 bytes to `CPWIDE.DRV`, which with the wide Wallpaper page (3,670
+bytes over main's own 27,446 on kern_big, the page and its two icons) came to
+**31,116 bytes on kern_big, 31,112 on kern_emu and 31,146 on kern_mega** -
+396 to 426 over 30,720. Of the three ways out - raise the bound, drop the
+Wallpaper's 640-byte 32x32 header icon, or a ~430-byte size pass of
+`CPWIDE.DRV` - the owner chose the bound: `MOD_MAX_KB` is 31 (31,744 bytes)
+on kern_big, kern_emu and kern_mega, kern_small stays 18. Still a bound and
+not a claim: no resident byte moves (the immediate in `mod_need` changes
+value, not size), and the open wide panel's one claim is its own image's
+granules, about 1KB more than before the joystick and the Wallpaper page.
+Measured after that merge, image + bss: `CPWIDE.DRV` 31,116 / 31,112 /
+31,146 of 31,744 (598 bytes spare on kern_mega).
+
+#### 136.10.3 The 360KB system disk carries two wallpapers (the owner's choice, D12, 2026-11-30)
+
+With all six `.WAL` files the 360KB system disk was 703 of 706 clusters full,
+three free, too few for `DESKCAL.DAT` and the RAMSEED build. The owner chose
+to keep `BRICKS.WAL` and `WEAVE.WAL` (one cluster each) in `SYSTEM\WALLPAPR\`
+there, so a 5150 still has wallpaper out of the box, and to put `CIRCUIT`,
+`FLOPPIES`, `WAVES` and `STONE` in `util360.img`'s `\WALLPAPR\` folder, to be
+copied into the system disk's folder to use. The system disk is now **696 of
+706 clusters (10 free)**, `util360.img` **99 of 354**; the 720KB, 1.2MB and
+1.44MB system disks keep all six. The compact page does not hide the four
+(§136.8.3's table is fixed): it greys a radio whose file is not on the boot
+volume (§136.8.7), so a 360KB machine shows Bricks and Weave live and the rest
+dimmed rather than offering presses that can only toast.
+
+**Why `DESKWALL.WAL` is rewritten in place (§136.4.1's save rule).** This
+disk's clusters are one 512-byte sector. A built-in tile is 2,324 bytes, five
+clusters, and a replace allocates the new chain before it frees the old: the
+first choice took five free clusters and a second needed five MORE while the
+first copy still held its own - on a disk with six free that was `WLR_SAVE`,
+"choose once". Written fixed-size and in place, the first save takes
+`WL_FMAX`'s SIX clusters (2,580 bytes is 20 past five) once, and every later
+choice reuses them. The other write at risk on this disk is `SYSTEM.CFG`'s,
+which the shipped disk does not carry: `cpc_save` writes it through
+`dskw_write_sys`, the same commit order, so it needs one free cluster for its
+first write and one spare for every replace after it.
+
+**Measured, and open** (MartyPC CGA, 2026-11-30, a fresh `os8088-360.img`
+at 6 free clusters - the build has grown since D12's 10): Bricks, Weave,
+Bricks all shown, `DESKWALL.WAL` 2,580 bytes at the same first cluster each
+time, 0 free after the first. The panel's close then answers "Not saved: disk
+error": `SYSTEM.CFG`'s first write has no cluster, so `'WP'` is never saved
+and the next boot shows the theme's ground. That disk needs `WL_FMAX`'s six
+clusters plus two for `SYSTEM.CFG` (its first write and a replace's spare) -
+eight free, two more than it has. Which bytes leave the disk is the owner's
+choice.
+
+**The owner's choice (D17, 2026-11-30): `README.TXT` leaves the 360KB system
+disk** for `util360.img`'s root, beside the four tiles and `WALLIMP.O88` that
+already ride there. Its 16 clusters take the disk to about 22 free, so the
+wallpaper's six and `SYSTEM.CFG`'s two fit with room for every other setting.
+The 720KB, 1.2MB and 1.44MB system disks keep `README.TXT` at their root.
+
+### 136.11 Testing
+
+Every wallpaper row, and what it proves. All of them drive the machine through
+`tools/os88ui.py` and the shared harness `tests/wallui.py`, which holds what
+the wallpaper rows have in common: the `.WAL` reader (written from 136.2's
+table, not the converter's), the **ground compare**, the compact and wide
+pages' presses (mirrored from 136.8.2 and 136.7.2, never read out of the
+kernel, as `tests/cpface.py`'s rule has it) and the flushed floppy's state.
+
+**The ground compare.** A pixel is checked when it is below the menu bar,
+above the dock, left of the desktop's icon column and outside every visible
+window plus a 4 px margin. It must equal the tile at (x mod `cw`, y mod `ch`)
+(136.2, 136.5): the 4bpp tile through `fbuf`'s palette RGBs on VGA, the mono
+tile through `vram`'s exact bits on CGA and Hercules - never Hercules'
+rendered raster, which is shifted (x-16, y+2) (docs/HERCULES-TESTING.md). A
+row states the least share of the screen it must have compared
+(`GROUND_MIN` 55% with every window closed; 20% beside the compact panel; 3%
+beside the wide one, which covers 95% of the screen), so a compare that skipped
+the picture cannot pass. The pointer is parked in the menu bar's clock first.
+The rows run on MartyPC: QEMU has only its VGA, and CGA and Hercules are
+half of what a wallpaper does.
+
+| row | tier | adapters and disks | what it proves | measured |
+|---|---|---|---|---|
+| `wall` (`tests/unit/t_wall.py`) | fast | host | every `build/wall/*.WAL` against 136.2 and its art by a second reader; and, off the BUILT floppies, the 360KB system disk's layout: at least 8 free clusters, no `README.TXT`, no `WALLIMP.O88`, `BRICKS` and `WEAVE` in `SYSTEM\WALLPAPR\`, and `util360.img` carrying `README.TXT`, `WALLIMP.O88` and the other four tiles (D12, D15, D17) | 0.6 s |
+| `deskwall` | soak | MartyPC CGA, Hercules, VGA; the 360KB system disk, fresh | the theme's ground is NOT the tile (a positive control); choosing Bricks on the compact page and closing it puts the tile on every ground pixel; a dragged window leaves the tile behind it and the whole ground is the tile once it closes; `DESKWALL.WAL` and `'WP'` reach the floppy and a reboot shows the tile with the panel never opened; None gives the theme's ground back byte for byte | 28 s |
+| `wallbrowse` | soak | compact: CGA, 360KB; wide: VGA, 1.44MB with `WALLIMP.O88` removed on a copy | Browse... on both faces: a `.WAL` from B: is the desktop at once; Cancel changes and says nothing; a text file toasts "Not a PNG, JPG or WAL"; a PNG with no `WALLIMP.O88` toasts "Needs WALLIMP.O88"; after every refusal the desktop and `DESKWALL.WAL` are still the `.WAL` (136.12.9) | 30 s |
+| `wallimp` | soak | VGA wide (1.44MB, `WALLIMP.O88` in `SYSTEM\`) and CGA compact (360KB, `WALLIMP.O88` on B:) | a JPEG and a PNG imported through Browse...: the "Wallpaper set" strip is SHOWING, the desktop is the reference tile, `DESKWALL.WAL` read back on the host is `tools/os88wimp.py`'s bytes then zeros to `WL_FMAX` - the guest held to the reference every run; Esc a guest second into a 480x360 decode closes the window and leaves the desktop and the file unchanged | 38 s |
+| `wall360` | soak | MartyPC CGA, a fresh `os8088-360.img`, four boots | the wallpaper survives a reboot on the disk that ran out of room (D17): Bricks, then Weave, then a Browse...d `.WAL`, each closed and rebooted; no refusal and no "Not saved"; free clusters 22 on the fresh disk, 15 after the first choice and unchanged by the next two (the in-place write of 136.4.1) | 13 s |
+| `wallimpxt` | soak | MartyPC `os8088_xt_vga`, the 8088 at 4.77 MHz | one 80,872-byte 640x480 JPEG imported, timed in GUEST cycles from the file chosen to the toast: **33.2 s** (158.7 and 158.4 million cycles, two runs), budget 50 s, result byte-identical to the reference | 19 s host |
+| `walljit` | soak | host, unicorn | `WALL.DRV`'s compiled row (`wl_jit`/`wl_pass`, 136.6) as shipped, run in 16-bit real mode for every bit phase, span and edge mask on a planar display (Map Mask and Read Map checked) and on CGA and Hercules row stepping, each byte against a model: 6,048 runs, 0 differ | 290 s |
+
+Each was made to fail on purpose before it was trusted, and the arm is named
+in the row's `why`: `deskwall` against a tile one pixel off
+(`DESKWALL_SKEW=1`); `wall360` on a disk filled to 6 free clusters, where the
+panel cannot close (`WALL360_FULL=1`); `wallbrowse` against the wrong tile and
+the wrong toast (`WALLBROWSE_RED`); `wallimp` against the other picture's
+reference and an Esc that is expected to change the file (`WALLIMP_RED`);
+`wallimpxt` with a 5 s budget (`WALLIMPXT_BUDGET=5`); `walljit` with the model
+shifted one phase (`WALLJIT_RED=1`).
+
+**What an import row must know.** The toast buffer is NOT cleared when the
+strip goes (§59; `tools/os88ui.py`'s `toast` documents it), so waiting on its text alone is
+satisfied by the PREVIOUS operation's "Wallpaper set": the first `wallimp`
+read the JPEG's toast as the PNG's and compared a desktop that had not
+changed. `tests/wallui.py`'s `wait_toast_up` waits for the strip to be
+showing as well. The other rows that sit beside these are the pages' own
+(`cpwide`, `dispcp`, `cpnames`), the module and memory rows (`moddrop`,
+`megamod`, `resident`) and the registries; the QA pass's list is in
+docs/plans/WALLPAPER-PLAN.md.
+
+### 136.12 Browse... and picture import (the owner's D13-D15, 2026-11-30)
+
+A wallpaper from anywhere: Browse... on both Control Panel faces picks a
+`.WAL`, a PNG or a JPEG on any drive and folder. A `.WAL` is shown at once; a
+PNG or a JPEG is turned into a tile by `WALLIMP.O88`, a package that hosts
+PiXEL's own decoder source as its lazy parts (the Browser's §71.30 pattern)
+and never runs PiXEL. Nothing resident is spent on any kernel. The
+subsections below are the contract, written before the code.
+
+#### 136.12.1 The round trip: a Standard File completion with no resident byte
+
+Browse... opens the Standard File dialog (§38.6) over the Control Panel's
+window, and the dialog's answer arrives as its COMPLETION: a near proc in
+`.cold`, called by `fdlg_reap`'s commit through `wm_pkgcall` - the panel is a
+kernel window, `W_SEG` 0, so `wm_cbd` near-calls the offset in `.cold`
+(§2.6.3) - with AL = the mode, SI = the panel's window, ES:DI = `fdlg_name`
+(the chosen bare 8.3 name, in the kernel segment), DX:CX = its size
+(§38.6.1), the gfx lock held, the dialog already down, and **the chosen
+volume and folder current** (§38.7 step 7).
+
+**The completion is the panel's own drag edge, `cpf_cp_ondrag`**, which every
+wallpaper kernel already holds resident (§13.8.2): it keeps every register
+and far-calls `CTRL.DRV`'s `CPE_ONDRAG` entry. The head of that entry,
+`modc_e_ondrag`, ahead of the wide face's forward (`CPWF`), so on BOTH faces,
+asks one question before it is a drag:
+
+```
+modc_e_ondrag:  cmp word [fdlg_rqcb], cpf_cp_ondrag ; a Browse dialog of ours
+                jne .drag
+                cmp di, fdlg_name        ; ...and this is its answer
+                jne .drag
+                jmp cp_brw_done          ; entered FAR, ends in kretf_bp
+.drag:          CPWF CWV_DRAG
+```
+
+**The marker is the dialog's own**: `fdlg_open` keeps the completion it was
+handed in `[fdlg_rqcb]` (resident `.bss` on every wallpaper kernel, §38.6), so
+naming `cpf_cp_ondrag` there IS "a Browse of ours is pending" and no byte of
+`CTRL.DRV` holds a flag - a flag of its own was a `.modcb` byte and four
+`CSDO` stores, which kern_mega's `CTRL.DRV` had no room for. It is **cleared**
+(`and word [fdlg_rqcb], 0`) at the head of `modc_e_onclick`, before its
+`CPWF`, so a press on either face ends the wait. That is safe because no
+chooser can be up when a press reaches the panel: `fdlg_grab` swallows every
+press outside the chooser (§38.2), and `fdlg_reap` reads the word only at a
+commit.
+
+**A cancel needs no hook.** `fdlg_reap` calls nothing back on a cancel, so
+the word simply stands. A real drag only ever follows a PRESS the panel took
+(§13.8.3), and that press cleared it first; Browse fires on a release, so no
+press is still held when the dialog goes up. A later chooser of anyone else's
+writes its own completion over it.
+
+**No path is built.** The answer is a bare 8.3 name and its folder is
+current, so `cp_sbuf` (CP_SBUF = 28) is never stretched and nothing in the
+kernel learns a path.
+
+The alternatives, priced: a `.cold` completion of its own is 5 resident bytes
+on every wallpaper kernel, and with its own `CPE_` slot 9 - kern_mega's image
+rung had 4 bytes left. A fake `drv_tab` row is impossible: `drv_dlg_done`
+range-checks the row and dispatches through `PKG_DISP`.
+
+#### 136.12.2 The gate's verbs: HERE, MEM and BROWSE
+
+`CPG_WALL` (§136.4.1) gains three opcodes. 0-2 are unchanged; **6 and up are
+`WLR_OP`** (§136.4.1's `3+` row is superseded by this table).
+
+| `CPG_WALL` AL | `WALL.DRV` verb | in | what it does |
+|---|---|---|---|
+| 3 **HERE** (`WLG_HERE`) | `WLV_HERE` 4 | SI = a BARE NUL 8.3 name in the kernel segment, in the CURRENT volume and folder | CHOOSE (§136.4) with no walk: `wl_read` is handed AL = 2 and `wl_walk` answers CF = 0 at once, so the name is read where the machine stands. Then checked, written to `DESKWALL.WAL`, shown, `'WP'` = 1 owed and the repaint posted, exactly as CHOOSE |
+| 4 **MEM** (`WLG_MEM`) | `WLV_MEM` 5 | ES:SI = a whole §136.2 file in ANY segment, CX = its length | refused `WLR_BAD` past `WL_FMAX` (2,580) before a byte is copied; else copied into `wl_scr`, then `wl_check`, `DESKWALL.WAL`, shown - CHOOSE's tail. The package door (§136.12.4) |
+| 5 **BROWSE** (`WLG_BROWSE`) | (the gate's own) | - | the Standard File dialog, mode Open, over the open panel's window, SI = 0 (§38.10's remembered name), DI = `cpf_cp_ondrag` (§136.12.1). CF = 0, AL = 0 the dialog is up and the answer will come (§136.12.3); CF = 1, AL = `WLR_OP` no panel or a dialog already up, and nothing changed |
+| 6+ | - | - | CF = 1, AL = `WLR_OP` |
+
+The gate's numbers and the module's differ for HERE and MEM on purpose:
+`WLV_BOOT` stays **3**, because `.boot3` assembles it as an immediate and a
+renumber would change a byte of every wallpaper kernel's image for nothing;
+the gate maps AL 3 and 4 to verbs 4 and 5 with one `inc`. A refusal of either
+changes nothing, as CHOOSE's (§136.4.1), and the gate drops `WALL.DRV` again
+when none was shown before. The `WLG_*` and `WLV_*` equates are
+`kernel/wallmod.inc`'s. **A file longer than any `.WAL` is `WLR_BAD`** on every
+read verb (CHOOSE and HERE alike): `wl_read` answers `dskw_read`'s `FERR_BIG`
+(the file exceeds `WL_FMAX`, refused before a data sector is read) as
+`wl_check` answers a wrong length, since that is what it is.
+
+#### 136.12.3 What a Browse answer does (`cp_brw_done`, `CTRL.DRV`)
+
+The answer is sorted by its EXTENSION against a three-row table in the image
+(`PNG`, `JPG`, `JPE`).
+
+1. **Anything that is not a picture is offered as a `.WAL`**: `CPG_WALL`
+   AL = 3 HERE with SI = `fdlg_name`, and the `.WAL`'s own checks are the
+   refusal - a file that is not one fails `wl_check` (or is longer than any
+   `.WAL`, which is refused before a data sector is read, §136.12.2) and
+   answers `WLR_BAD`, toasted **`Not a PNG, JPG or WAL`**; nothing changes. A
+   `.TXT` therefore costs a directory stat and, if it is short, one read - a
+   separate test by extension was 32 bytes kern_mega's `CTRL.DRV` did not
+   have, and the read decides better than the name (a `.WAL` renamed still
+   works). Any other refusal toasts `Wallpaper unavailable` (the page's own
+   wording, §136.8.4). Success needs no word: the ground changes.
+2. **`.PNG`, `.JPG`, `.JPE`**: `WALLIMP.O88` is started with the picture as
+   its DOCUMENT, by the double-click's own route (§54.4), POSTED - the
+   completion holds the gfx lock and a launch wants it free, which is
+   exactly what `assoc_post` defers for a Disk window:
+   - the locator block (§21.5.3.3) is written from where the dialog stands:
+     `assoc_doc` = `fdlg_name`, `assoc_dclus` (and `assoc_dcluh`) = `[dsk_cwd]`,
+     `assoc_ddrv` = `[disk_drive]`, and `[assoc_pwin]` = `ASSOC_PWBANK`, so
+     `assoc_run` takes the document's home from the bank (§21.5.4);
+   - `WALLIMP` needs an app SLOT, and it declares no extension (PNG and JPG
+     are PiXEL's), so no harvest gives it one: `cp_brw_done` takes it with
+     `assoc_app_get` on the stem `WALLIMP ` (`assoc_stem_of` pads it) - one
+     of the session's `ASSOC_NAPP` slots, spent once, and found again by
+     name after;
+   - a slot never seen (`assoc_drv` = 0FFh) is given the boot volume's
+     `SYSTEM\` folder as its HINT, so rung 1 of §54.4.2 looks there first:
+     a quiet stand on the boot root, the page's own walk into `SYSTEM`
+     (`cp_wal_cd`, §136.8.7) and `assoc_hint_here`, with `drv_vol_bank` ...
+     `drv_vol_back` around it (§51.5.2). A hint is only a place to look - the
+     rung re-checks the name;
+   - `[assoc_dapp]` = the slot and `[ui_post]` raised: `ui_task`'s next pass
+     runs `assoc_run`.
+
+   **Finding `WALLIMP.O88`** is then `assoc_locate`'s rungs, unchanged: the
+   hint (`SYSTEM\` on the boot volume, where the 720KB, 1.2MB and 1.44MB
+   system disks and kern_mega's and kern_emu's carry it), the picture's own
+   folder, then every live volume in §54.4.2.2's order - its root (where
+   `util360.img` carries it, D15), what its own `ASSOC.DAT` says (§54.4.2.3:
+   a disk whose cache lists it), its `APPS` and `GAMES`. A find writes the
+   hint back, so the next import goes straight there. **Not found** is
+   `assoc_run`'s own toast, **`Needs WALLIMP.O88`** (§54.4.1), and nothing
+   else happens; the panel stays up either way. Every app slot taken (16 per
+   session, §54.2) toasts `Wallpaper unavailable`.
+
+**Why no greying for an absent `WALLIMP.O88`** (§47): whether it is on a
+mounted volume is a disk question, and the compact page promises no disk call
+at a paint past its one probe (§136.8.3). A greyed control would be a guess;
+the toast at the moment of choice names the file.
+
+#### 136.12.4 The package door: `OSAPI_DRV_USE` with `DRVC_WALL`
+
+A package applies a tile it holds in memory through **`OSAPI_DRV_USE`,
+AH = `DRVU_UP`, AL = `DRVC_WALL` (0FEh)**, an `apps/os88api.inc` equate: not
+a class (real ones stop at `DRVC_MAX`), so no `drv_tab` row can ever answer to
+it, and a kernel before this section answers it as an absent class, CF = 1
+`DRVE_NOENT`.
+
+```
+  in   AH = DRVU_UP, AL = DRVC_WALL
+       ES:SI = a whole §136.2 .WAL, in YOUR segment (or any you own)
+       CX    = its length (2,580 at most)
+  out  CF = 0: shown - DESKWALL.WAL written, 'WP' = 1 owed to SYSTEM.CFG
+       CF = 1, AX = a WLR_* reason (§136.4.1) - or DRVE_DISK (1, WLR_MOD's
+                    number) when CTRL.DRV itself could not be read
+```
+
+UI task, from a callback (the gfx lock held), as every `DRVU_UP`; a worker
+may not. The resident path is unchanged (`osapi_drv_use_x` → `cpf_need` →
+`CPE_DRVUP` → `cp_unpin`); `modc_e_drvup` tests the class first and hands
+`DRVC_WALL` to `CPG_WALL` AL = 4 MEM - after `cp_unpromise`, which withdraws
+an open panel's §31.12 promise: the caller's window covers the panel, and the
+page is about to change under it, so its repaint must not come from a raise
+cache. The caller's region cannot move during
+the call - it is inside `wm_pkgcall`, so it is not frameless (§66.6.1) - but
+a buffer in a movable DATA claim must be pinned across it, as for
+`OSAPI_PKG_START`'s image (§21.5). With no panel open, `'WP'` is owed as
+`OSAPI_THM_SET` owes the theme: `cp_repost`'s two bytes, spent by the next
+panel close or the shutdown. **ABI**: a constant added and a contract
+clarified - `tools/abilock.py --update` with no `PKG_FMT` bump (§20.2.0.1).
+
+#### 136.12.5 The compact face's button
+
+**Browse...** is a button in the pane's bottom-right corner, under the
+preview: x 138..213 (the preview frame's columns), y 110..125 (the Theme
+page's corner button's 16 rows, 6 from the pane's foot), control id **8** (the
+radios are 1..7), lettered `Browse...` with `OS88UI_FILL` and the pressed look
+of §13.8.3, drawn by the page's control painter (`cp_wal_ctls`) so a press
+redraws it. Its rectangle is tested BEFORE the radio bands, which ignore x:
+it overlaps row 6's band (y 110..125), and a press left of x 138 there is
+still Stone. It fires on the RELEASE (opening a window is no safe prefix
+action, §13.6): `CPG_WALL` AL = 5; a refusal toasts `Wallpaper unavailable`.
+It is never greyed (§136.12.3). The wide face's button is §136.7.3's.
+
+#### 136.12.6 `WALLIMP.O88`, the host (`apps/wallimp/`, prefix `wi_`)
+
+A package, because a module cannot be one (one image of 31 KB or less, no
+PARTS, no worker, entered with DS = KERNEL_SEG) and a decode is 15-50 s on an
+XT that must not freeze the desktop. It is §71.30's pattern with the
+**package image as the host**, as PiXEL's resident is (§106.5): the block
+between `wi_pxhost` and `wi_pxhend` in its bss holds the words the decoders
+read through DS - `px_k`, `px_cur`, `px_spal`, `px_fname`, the in-memory
+file's and the head's words - and the names only PiXEL's PLANS vector reads
+(`px_pal`, `px_plan` and the rest) are labels on the block's last bytes,
+because PLANS is never called. `tools/brpxlink.py --block wi_pxhost
+wi_pxhend` writes `$(BUILD)/wimp/pxlink.inc` from `wallimp.map`, in a
+directory of its own for §71.30's reason; without `--block` the tool reads
+`bri_pxhost`/`bri_pxhend` as before, and the Browser's `brpx/pxlink.inc` is
+the same bytes.
+
+| part | source | row |
+|---|---|---|
+| 0 | `apps/pixel/pxpng.asm`, `-DPXP_BG=170` | `OP_SEG \| OP_COMP \| OP_LAZY` |
+| 1 | `apps/pixel/pxjpeg.asm`, `-DPXP_BG=170` | `OP_SEG \| OP_COMP \| OP_LAZY` |
+
+**No decoder source changes.** `PXP_BG` 170 composites a transparent pixel
+over light grey, AAAAAA, which is palette index 7 (the Browser's is 255, PiXEL's
+85). Only one part is fetched per import, and it is dropped at the end. A
+part is called with DS = the package, DI = `px_k`, and `PXP_PKG` = the
+package's CS, `PXP_PKGD` its DS and `PXP_SELF` the part's own data segment,
+stamped before every call (pxpart.inc rules 2 and 6). **kern_mega**: `make
+mega`'s `WALLIMP.O88` carries the two parts assembled `-DPKG_MEGA` (PXSW
+through ES, §106.8.1's reason) and the same package image, byte for byte:
+the host's layout does not depend on `PKG_MEGA`. The arm's own
+`pxlink.inc` (`$(MEGAAPPDIR)/wimp/`) names one more word, `px_hrun`, which the
+arm's `PX_TAILAT` reads and which is another of the PLANS-only labels. The package itself does no arithmetic on a claim's segment,
+which is a selector there.
+
+**Launch.** With a document (`OSAPI_ARG_FILE`: its name, folder and
+volume, which is how `CTRL.DRV`'s Browse starts it, §136.12, what a Browse answer does), the import
+starts when the window is first painted. Launched empty, WALLIMP opens the
+Standard File dialog itself (Open); its window offers **Open...** until a
+picture is chosen, and a cancelled dialog leaves it there.
+
+**The window**, titled "Wallpaper", is fixed at 200 x 72 and the same on
+every adapter: the file's name in one `font_run` line, a progress bar (a
+frame drawn by the paint, and a fill that only GROWS - each update fills the
+new span and nothing else, so no pixel is written twice), and one `os88ui`
+button: Cancel while it works, Open... while it is idle, OK while its last word is up (step 9). Esc is Cancel.
+It has the standard About card (§12.2).
+
+**The steps.** Each UI-task step is a `W_ONWAKE` turn that re-posts itself, so
+a Cancel or the close box is heard between any two of them:
+
+1. **The size** (UI task, standing in the picture's folder with
+   `OSAPI_FILE_GOTO_QM`): `OSAPI_FILE_READ` with no room answers the KB the
+   file needs. More than 189 KB (193,536 bytes, three file claims of 64,512)
+   is refused before any other read.
+2. **The head**: a claim of `c + max(c, 2,048)` bytes, where `c` is the
+   volume's cluster (`OSAPI_FILE_DFREE`), and `OSAPI_FILE_READ_AT` of its
+   first `max(c, 2,048)` bytes at offset 0. The format is the SIGNATURE, not
+   the extension: PNG's eight bytes, or `FF D8 FF`. A file packed on the disk
+   (§20.14: a `CZ` header) is read whole, expanded, by `OSAPI_FILE_READ` into
+   one file claim - 63 KB at most, else "Picture too big" - and sniffed
+   there. Anything else is "Not a PNG or JPG".
+3. **The part** is fetched (`op_fetch`) in the folder WALLIMP was launched
+   from (`OSAPI_FILE_HERE` banked at entry), and the instance goes back to
+   the picture's folder.
+4. **HEAD** (`PXV_HEAD`, DI = `px_k`). For a file read in place, `px_rflat`
+   = 0 and the head is the head claim, with `px_fname`, `px_clsz` and
+   `px_hcap` set so that `ph_more` (`pxhmore.inc`) can read a JPEG's later
+   markers with `READ_AT` itself; `PXK_FSZ` is the probe's KB x 1,024, an
+   upper bound, and `ph_more`'s own short-read refusal stands. For a packed
+   file, `px_rflat` = 1 and the head is the whole file (§71.30 step 2).
+5. **The geometry and the claims.** The tile's geometry and the scale come
+   from HEAD's answer (§136.12.7). The head claim is freed, and then three
+   kinds of claim are made, each sized from HEAD's figures before the file
+   is read: the decoder's SCRATCH (`PXK_DPARA`, or `PXK_DSC` at the scale);
+   ONE WORK claim (the row buffer at offset 0, then the cell sums, then a
+   768-byte palette); and up to three FILE claims of 64,512 bytes or less. If
+   any is refused, the answer is "Not enough memory" and nothing large has
+   been read. At most six claims are held at once (the part, the scratch,
+   the work claim and three file claims), under `MEM_OWNER_MAX`'s eight
+   (§50).
+6. **The file** (UI task): `os88_rseq` (`OSAPI_FILE_READ_SEQ`, §18.4.8.1)
+   reads 16 KB a turn into the file claims. The bar's first quarter is this
+   read. Its total is the file's exact size, which is `PXK_FSZ` for DECODE.
+7. **DECODE** (the worker, §20.6): `PXV_DECODE` with the scale, the master's
+   size, the row buffer, the scratch, `px_spal` and the seven service
+   offsets below. The worker declares itself restartable only at the top of
+   its loop and withdraws before a job, as PiXEL's does (§106.9), and the
+   region declares itself movable (§66.6).
+8. **The tile** (the worker, §136.12.7) is written into a 2,580-byte `.WAL`
+   buffer in bss. The job byte is cleared LAST, and then a wake is posted.
+9. **The door** (`W_ONWAKE`, UI task, with the gfx lock taken for the call):
+   `OSAPI_DRV_USE` with AH = `DRVU_UP`, AL = `DRVC_WALL` and ES:SI = the
+   `.WAL`, CX = its length (§136.12, the door). Then it frees every claim,
+   drops the part, and toasts "Wallpaper set" or the refusal's wording
+   (§136.12.9) for `WI_TOASTT` = 55 ticks (~3 s, `TOAST_TICKS`). **The window
+   waits that toast out before it closes** - a closing package takes its own
+   toast with it (`toast_owner_gone`, §59.6) - with its button saying **OK**
+   (OK, Esc or the close box close it at once). The worker ticks the wait: in
+   that state its idle pass posts a wake, and the wake closes the window once
+   56 ticks have gone. A silent end (Cancel, the close box) closes at once. The
+   Control Panel, if it is open, is repainted by the gate's `cp_repost` - by
+   its `W_PAINT`, because the door withdrew its raise cache first (§31.12).
+
+**The services**, far-called by the part through `[cs:PXP_PKG]`. Each sets its
+own DS (`[cs:wi_dsel]`), keeps every register but its outputs, calls
+`OSAPI_TASK_ALIVE` (so the close box is honoured within a row), and posts
+a progress wake at most once every three ticks:
+
+| service | WALLIMP's answer |
+|---|---|
+| `NEXT` | the next file claim, ES:SI and CX = its bytes; CF = 1 after the last |
+| `EMIT` | master row AX in the row buffer: every pixel of it on the sample lattice is added into its cell (§136.12.7) |
+| `SCAT` | an Adam7 pass's pixels, at columns `CL + k CH` of row AX in the row buffer: the same addition, for those columns only |
+| `COLS` | a JPEG's turned band (orientations 5-8): BX rows of DX pixels at ES:SI, whose top-left is master row AX and column CX. The same addition |
+| `TICK` | AX = the progress in the picture's rows: the bar |
+| `PAL` | an indexed picture's `px_spal`, copied into the work claim's palette |
+| `RING` | the end (CF = 1). Neither part calls it |
+
+Every service answers CF = 1 and AX = `PXD_ABORT` once Cancel has been
+pressed. The part unwinds, and the wake frees everything and closes the
+window, changing nothing.
+
+**Cancel and close.** Cancel (or Esc) during steps 1-6 frees everything and
+closes at once. During steps 7-8 it sets the abort byte, and the window
+closes when the worker answers. The close box during a decode is honoured at
+the worker's next `OSAPI_TASK_ALIVE`, and the instance's claims go with it
+(§50.4). Before step 9, nothing a Cancel can interrupt has changed anything.
+
+#### 136.12.7 Picture to tile (the owner's Q3 (a))
+
+Every figure here is in the MASTER's pixels: the picture as the part emits
+it, upright, at the scale. The part decodes it at that size; nothing ever
+holds the master whole.
+
+**The width and the scale.** `sw` x `sh` is HEAD's size, upright. `cw` = 64
+when `sw` is 64 or more; otherwise it is the member of {8, 16, 32, 64}
+nearest `sw`, ties going up (so 48 gives 64 and 24 gives 32). A PNG's scale
+`s` is 0. A JPEG's is the coarsest of 3, 2, 1 and 0 that HEAD offers
+(`PXK_DSC` not FFFFh) with `sw >> s` at least `cw`, and the finest offered
+when none is. The master is `Mw` x `Mh` = `(sw >> s)` x `(sh >> s)` (what
+`pj_fsizes` emits; a PNG's is the picture).
+
+**The height, and the crop.** If `Mh x cw` is `68 x Mw` or more, `ch` = 64
+and the picture is CENTRE-CROPPED: its `sr = Mw x 64 / cw` middle rows,
+from `y0 = (Mh - sr) / 2` (floor), are the ones used. Otherwise `ch` = `8 x
+floor((Mh x cw + 4 x Mw) / (8 x Mw))` - the aspect's height rounded to a
+multiple of 8 - and at least 8, with `sr` = `Mh` and `y0` = 0. Then `mw` =
+`cw` and `mh` = `ch / 2`. A 4:3 photo gives 64 x 48, a 3:4 portrait gives
+64 x 64 from its middle, and a 40 x 30 picture gives 32 x 24.
+
+**Sampling: an ADDITIVE box filter.** Each axis - X with length `L` = `Mw`
+and `n` = `cw` cells, Y with `L` = `sr` and `n` = `ch`, counted from `y0`
+- is cut into `n` cells:
+
+- **`L >= n`**: cell `k` is positions `floor(k L / n)` up to (not including)
+  `floor((k+1) L / n)`. Its SAMPLES are the positions in that range that are
+  multiples of `step = ceil(L / (16 n))` (at least 1). There are at most 16 of
+  them, and at least one.
+- **`L < n`** (an upscale): cell `k` samples the one position
+  `floor((2k + 1) L / (2n))`.
+
+A tile cell `(cx, cy)` keeps three WORD sums (R, G and B) in the work
+claim, at most 4,096 cells and 24 KB. A master pixel at a sample position on
+both axes adds its RGB to every cell that samples it: one cell on a
+downscale, possibly several on an upscale. With at most 16 x 16 samples a
+cell, the largest sum, 255 x 256, fits a word. **The order does not
+matter**, because addition does not care about order: EMIT's rows, SCAT's
+Adam7 passes and COLS's turned bands each add the same pixels exactly once,
+so no master and no kept row is needed. A pixel's RGB is the row's three
+bytes (`RF_RGB`), or the work claim's palette entry for its byte: `px_spal`
+for `RF_IDX`, copied by `PAL`, and the 256 greys for `RF_GREY`. The cell's
+COUNT is the product of its two axes' sample counts, recomputed from the
+geometry, so no counts are stored. Its colour is each sum rounded to the
+nearest integer, `(sum + n / 2) / n` with `n / 2` floored.
+
+**Colour: PiXEL's cube and its shipped plans.** A per-cell plan search
+(`pl_plan1`, ~42,600 cycles a colour, §106.17) over 4,096 cells is ~37 s on
+an XT, so a cell's colour goes through the cube instead. The cube is
+§106.8's 6 x 7 x 6 cube, the one whose plans `apps/pixel/pxplans.inc` ships
+as `px_plcube` (c1, c2, t a point). `d` is `BAYER8[cy & 7][cx & 7]`, which is
+TILE-local: `cw` and `ch` are multiples of 8, so the dither carries on
+seamlessly across the tile's edges on the desktop. Then:
+
+- red and blue: `q = floor(5v / 255)`, plus 1 when
+  `floor(64 ((5v) mod 255) / 255) > d`;
+- green: `q = floor(6v / 255)`, plus 1 when
+  `floor(64 ((6v) mod 255) / 255) > d`;
+- index `(qr x 7 + qg) x 6 + qb`. The pixel is `px_plcube`'s c2 when
+  `d < t`, else its c1.
+
+This is about 300 cycles a cell, 0.3 s for 4,096 cells. `pxbayer.inc` is
+`%include`d, and `px_plcube` is shared as source too: the build cuts it out
+of `pxplans.inc` (from `px_plcube:` to `px_plgrey:`) into
+`$(BUILD)/wimp/wicube.inc`, 768 bytes of that file's 3,282.
+
+**Mono** is §136.3.1's rule applied to the cells' averaged colours.
+`lum(c)` = (299 R + 587 G + 114 B) / 1,000. The mono pixel `(x, y)`, for
+`y < mh`, is `l = (lum(x, 2y) + lum(x, 2y + 1)) / 2`, lit when `l > B4[y &
+3][x & 3] x 16 + 8`. B4 is §136.3.1's 4 x 4 matrix. `mw` and `mh` are
+multiples of 4, so this dither is seamless too.
+
+**The file** is §136.2 version 1, flags 0, unpacked. Its name is the
+picture's 8.3 STEM, upper case and space-padded to 8. **The reference** is
+`tools/os88wimp.py PICTURE -o X.WAL`. It decodes with `tools/pixelsim.py`
+(`BG` = 170) at the same scale and applies this subsection's rules, taking
+`CUBE_PLANS` from pixelsim and the mono function from `tools/os88wall.py`
+(`mono_tile`, which `derive_mono` now calls, so the shipped tiles are
+unchanged: `t_wall`). The guest's `DESKWALL.WAL` is held to it byte for byte
+(§136.12, testing).
+
+#### 136.12.8 Where it ships, what it holds, what it costs
+
+| disk | WALLIMP.O88 |
+|---|---|
+| `os8088.img`, `os8088-120.img`, `os8088-720.img` (kern_big system disks) | `SYSTEM\`, a `SYSAPPS` package (like `THEWIRE.O88`, §92) |
+| `mega.img`, `mega120.img` (kern_mega), `emu.img` (kern_emu) | `SYSTEM\` (kern_mega's carries the `PKG_MEGA` parts) |
+| `os8088-360.img` | **none** - it has no room (§136.10.3) |
+| `util360.img` | the ROOT (D15), beside `WALLPAPR\`. CTRL.DRV finds it there (§136.12, what a Browse answer does) |
+| kern_small disks | none: kern_small has no wallpaper (§136.1) |
+
+**It carries an embedded icon** (flags bit 0, a brick tile in a frame), and
+that is a cost decision before it is a look: an ICONLESS package never takes
+an icon-store row, so every listing of the folder it sits in reads its header
+again (§54.7.6.1) - one `int 13h` a visit to util360's root or `SYSTEM\`,
+~400 ms on the XT. With a body, the disk's `ASSOC.DAT` row answers it and the
+listing reads nothing. It costs the file 64 bytes of clear prefix.
+
+**Memory, at the peak (DECODE):** the package (image + bss), one part (the
+PNG's 12 KB or the JPEG's 19 KB), the file (its size, 189 KB at most), the
+scratch (a PNG's `PXK_DPARA` is inflate's 32 KB window, its tables and two
+rows, about 47 KB plus two rows; a baseline JPEG's at 1/8 is a few KB, while
+a progressive JPEG's holds the whole coefficient store), and the work claim
+(the row, at most 24 KB, plus the cells, at most 24 KB, plus 768 bytes). An
+87 KB photo at 1/8 needs about 125 KB, and a 320 x 240 truecolour PNG about
+130 KB plus its file. Holding no master is what keeps it this small.
+
+**Time on the XT (4.77 MHz) - an ESTIMATE until the `wallimpxt` row's final
+pass measures it.** For an 87 KB JPEG at 1/8, about 30 s: ~2 s to load the
+package and its part, ~6 s to read the file, ~18 s to decode, under a second
+for the sums, the tile and the mono tile, and ~3.5 s to apply (`WALL.DRV`,
+`DESKWALL.WAL` and the repaint). A 320 x 240 PNG takes about 20 s (palette)
+or 50 s (truecolour). Only DECODE's share is the part's, and the rest is
+WALLIMP's.
+
+#### 136.12.9 Refusals
+
+Each refusal is a `TOASTSTR` (24 characters or fewer). On every one of them,
+nothing changes, every claim is freed and the window closes.
+
+| case | answer |
+|---|---|
+| neither a PNG nor a JPEG signature (packed or not) | "Not a PNG or JPG" |
+| the file needs more than 189 KB, a packed file more than 63 KB, a part's `PXD_BIG`, or a cluster of 32 KB or more | "Picture too big" |
+| a claim refused at step 2 or step 5, or a part's `PXD_MEM` | "Not enough memory" |
+| a file read failing (`FERR_*`) | "Can't read the picture" |
+| any other refusal a part answers (`PXD_HEAD`, `PXD_DIMS`, `PXD_DEPTH`, `PXD_PACK`, `PXD_TRUNC`, `PXD_DATA`, `PXD_READ`, `PXD_ORIENT`, `PXD_NOTYET`: an arithmetic-coded, lossless or 12-bit JPEG, CMYK, a damaged file) | "Picture not supported" |
+| the part could not be fetched | `op_fetch`'s own toast (§20.12.4) |
+| Cancel, Esc or the close box | nothing is said |
+| the door's `WLR_SAVE` | "Can't write system disk" |
+| any other door refusal, including `DRVE_DISK` and an older kernel's `DRVE_NOENT` | "Wallpaper unavailable" |
+
+What is **supported**, at a cost:
+
+- **Progressive JPEG** (`PK_JPEGP`): its finest scale is 1/4 (§106.19), and
+  its coefficient store can make step 5 refuse.
+- **Interlaced PNG** (Adam7, `SCAT`): no extra cost (§136.12.7).
+- **Alpha and `tRNS`**: composited over light grey (`PXP_BG` 170).
+- **16-bit PNG**: the part reduces it.
+- **EXIF orientation**: upright, through `COLS` and the part's own
+  row reversal.
+
+#### 136.12.10 Testing Browse and import
+
+Three rows own this subsection's contract (136.11 has the table):
+`wallbrowse` for the dialog and its refusals, `wallimp` for the picture-to-tile
+rule against the reference and for Cancel, `wallimpxt` for the XT's price.
+
+- **The fixtures are made in the row.** A scratch floppy at the geometry of the
+  machine's B: (`os88disk.py`, deterministic) holds `MYTILE.WAL` (a renamed
+  Waves, so no radio row and no gallery card owns it and the desktop can only
+  be Browse's), `NOTES.TXT`, and host-made pictures: a 128x96 JPEG and PNG of
+  the same gradient-and-ring picture for the byte compare, a 480x360 PNG
+  that takes long enough to Cancel, and an 80,872-byte 640x480 JPEG (seeded
+  noise over the gradient) for the XT. Pictures are generated, never
+  committed; the reference decodes whatever bytes the generator wrote, so the
+  row does not depend on one version of the encoder.
+- **The two faces are two rows of one body.** Compact is reached by pinning
+  the panel to its face (`cpface.py`) and pressing the button at 136.8.2's
+  x 138..213, y 110..125. Wide is reached by LEAVING the face alone on a
+  VGA desktop with a system disk that has `CPWIDE.DRV` (the 360KB one has
+  not, so it opens compact): its Browse... is at content x R - 123, y BT + 9
+  (R = content width - 9, BT = STY - 28, STY = 375 / 487, 136.7.2), applies
+  at once, and is judged without pressing Apply.
+- **The dialog is driven by name.** The chooser's drive button is stepped until
+  the file is listed, then `chooser_open` or `chooser_cancel`
+  (`tools/os88ui.py`); nothing is aimed at a remembered position inside it.
+- **"Needs WALLIMP.O88" is made by removing it.** The 360KB system disk never
+  carries it; the wide row copies the 1.44MB disk and deletes
+  `SYSTEM\WALLIMP.O88` on the host (mtools), so the refusal is the product's
+  own lookup (136.12.4) failing on a machine whose disk really lacks the file.
+  The import rows put `WALLIMP.O88` beside the pictures on B:, which is how
+  `util360.img` carries it (136.12.8), and so also prove that the door finds
+  the importer on a volume that is not the boot volume.
+- **The oracle is `tools/os88wimp.py`.** `DESKWALL.WAL` is read back off the
+  guest's floppy on the host (`os88flush`, its own FAT reader) and must be the
+  reference's bytes for the tile, then zeros to `WL_FMAX` (136.4.1's in-place,
+  fixed-size write). The display name is the picture's file name, so the two
+  pictures are `P1.JPG` and `P2.PNG` and the name bytes are part of the compare.
+- **Cancel is judged by what did not happen**: the import window goes within
+  30 guest seconds of Esc, no "Wallpaper set" strip is showing, the desktop is
+  still the previous tile and `DESKWALL.WAL` is byte-equal to its copy from
+  before the Browse.
+- **The XT figure is a guest-cycle count**, `status()["cycles"]` at the file
+  chosen and at the strip showing, over 4,772,727 Hz. It includes the read of
+  B:, the part's fetch, the decode and the `WALL.DRV` apply with its write.
+  wimp's 27.4 s for a 87 KB picture had no door; the row's 33.2 s is for the
+  whole path with it. The budget is a bound on a regression, not a promise to
+  an XT: a change that makes an import slower than 50 s there fails the row.
 
 ## 137. JOYSTICK.DRV - the game port, one driver for every game (`drivers/joy/`, `apps/os88joy.inc`)
 

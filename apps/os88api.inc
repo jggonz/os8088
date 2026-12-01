@@ -497,7 +497,11 @@ ICON_SOLID  equ 0                ; the record's first byte for a picture whose
                                  ; the desktop with no seam. [gfx_color] is
                                  ; the THEME'S afterwards on Dark, Color and
                                  ; Windows: set your own pen again. Both
-                                 ; kernels
+                                 ; kernels. Out on kern_big's builds: CF = 1
+                                 ; it laid the WALLPAPER (SPEC.md 136.5.1), a
+                                 ; picture no two-pixel sample can rebuild;
+                                 ; CF = 0 the theme's ground. kern_small has
+                                 ; no wallpaper and leaves CF undefined
 
 ; --- is this key DOWN right now? (SPEC.md 9.7) -------------------------------
 ; int 16h answers what was TYPED. There is no key-up in it, and a typematic
@@ -7105,6 +7109,19 @@ SER_BUFFER_SIZE equ 517
 DRVU_UP      equ 0
 DRVU_DONE    equ 1
 DRVU_CALL    equ 2
+DRVC_WALL    equ 0xFE           ; DRVU_UP's AL for THE WALLPAPER (SPEC.md
+                                ; 136.12.4) - not a driver class, so no row can
+                                ; answer it: ES:SI = a whole .WAL (SPEC.md
+                                ; 136.2) in your segment, CX = its length
+                                ; (2,580 at most). out CF=0 it is the desktop's
+                                ; wallpaper now (DESKWALL.WAL written, the
+                                ; choice owed to SYSTEM.CFG); CF=1 AX = 1 no
+                                ; WALL.DRV or no heap (or CTRL.DRV unreadable),
+                                ; 2 not read, 3 not a .WAL, 4 the system disk
+                                ; refused the write (SYSTEM\APPDATA missing or
+                                ; write-protected). A kernel older than 136.12
+                                ; answers CF=1 AX = 2 (no such class). UI task,
+                                ; from a callback; nothing changes on CF=1
 
 %define OSAPI_THM_SET        KERNEL_SEG:0x0214   ; AL = THM_BRIGHT(0)/DARK(1)/
                                  ; COLOR(2)/WIN(3): adopts it as the system

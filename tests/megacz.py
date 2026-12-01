@@ -218,8 +218,29 @@ def cylinder(b, ui):
     page = EQ["CP_IFDD"]
     hide = rb(b, S("cp_hide"))
     row = sum(1 for r in range(page) if not hide & (1 << r))
-    b.to(wx + 1 + 6 + 30, wy + G.TITLE_H + 1 + 6 + row * 14 + 7)
-    b.click()
+    # Through tests/cpface.py's select, which scrolls the list to the row
+    # first: since the Wallpaper page joined the statics (SPEC.md 136.8.1)
+    # the Floppy page is the list's NINTH row, below the eight shown, and a
+    # click at row 8 lands on the list's scroll arrow instead
+    import cpface
+
+    class _Mem:                                 # cpface wants read(lin, n)
+        read = staticmethod(lambda lin, n: b.memr(lin, n))
+
+    class _Mouse:                               # ...and click(x, y)
+        @staticmethod
+        def click(x, y):
+            b.to(x, y)
+            b.click()
+
+    def _wait(cond, what, secs):
+        try:
+            b.until(cond, what, int(secs * 1000), 50)
+            return True
+        except SystemExit:
+            return False
+    cpface.select(_Mem, _Mouse, S, wx + 1, wy + G.TITLE_H + 1, row,
+                  who="megacz", wait=_wait)
     b.until(lambda: rb(b, S("cp_sel")) == page, "the Floppy page",
             5000, 50)
     b.ui_done(cap_ms=3000)

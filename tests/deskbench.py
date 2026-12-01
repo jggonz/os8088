@@ -105,6 +105,7 @@ import traceback
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 "..", "tools"))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import os88readme                                          # noqa: E402
 import os88marty                                            # noqa: E402
 import os88mouse                                            # noqa: E402
 import os88sym                                              # noqa: E402
@@ -853,6 +854,7 @@ def main(argv):
                     help="which Control Panel record to open when the Display "
                          "page is hidden (SPEC.md 39.11.1)")
     a = ap.parse_args(argv)
+    a.image = os88readme.with_readme(a.image, "deskbench")
 
     want = MACHINES if a.all else [
         (dict((v, k) for k, v in MACHINES).get(a.machine, "?"), a.machine)]

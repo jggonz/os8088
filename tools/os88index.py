@@ -599,10 +599,12 @@ def packages():
     # ...OR the system disk's own SYSTEM/ and STIKAPPS/ (SPEC.md 92, 110):
     # The Wire and the Desk Calendar ride every system floppy and no apps
     # disk, so the everything-set alone called both "built by its own target
-    # only", which is the one thing neither is
+    # only", which is the one thing neither is. WALLIMP ($(SYSWIMP), SPEC.md
+    # 136.12.8) rides the roomy system disks the same way
     shipped = set(re.findall(r"\$\(BUILD\)/([a-z0-9]+)\.o88",
                              make_expand("$(ALLAPPSFILES) $(SYSAPPS) "
-                                         "$(STIKAPPS) $(SYSTOOLS)", mvars)))
+                                         "$(STIKAPPS) $(SYSTOOLS) "
+                                         "$(SYSWIMP)", mvars)))
     retired = set()
     rp = os.path.join(ROOT, "apps", "RETIRED.txt")
     if os.path.exists(rp):

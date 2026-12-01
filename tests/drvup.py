@@ -246,9 +246,13 @@ with M.launch(IMG, apps="build/apps360.img", machine=MACHINE,
     if not hdd_seg(m):
         sys.exit("no driver")
 
-    # its own page is the row after the static ones
+    # its own page is the row after the static ones - SCROLLED TO (SPEC.md
+    # 31.1.5): SPEC.md 136.8's Wallpaper row made nine statics on a machine
+    # that hides Display, so the driver's row is below the fold and a click
+    # at its unscrolled position lands on nothing
+    import cpface
     cp_nst = m.read(m.sym("cp_nst"), 1)[0]
-    mo.click(cx + 8, cy + CP_I0Y + cp_nst * CP_IROWH + 6)
+    cpface.select(m, mo, m.sym, cx, cy, cp_nst, "drvup")
     quiet(m)
 
     mount = (cx + CP_RX + HDP_B1X, cy + HDP_BY,

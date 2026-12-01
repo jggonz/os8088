@@ -289,6 +289,13 @@ def _kernel_sources():
 # fast - host-side, no emulator, no build. Runs on every `make`.
 # --------------------------------------------------------------------------
 FAST = [
+    Row("backslash", "fast", py("tests/unit/t_backslash.py"), 1.0,
+        "NO NASM COMMENT ENDS IN A BACKSLASH THAT SWALLOWS CODE. NASM joins "
+        "the next line into a line ending in `\\`, comment or not, and the "
+        "joined line silently vanishes: desk.inc's `.svc` lost its `ret` and "
+        "fell through into desk_draw_zone (SPEC.md 1, rule on NASM "
+        "continuations). Reword the comment; tests/backslash.txt is the "
+        "allowlist."),
     Row("nulldev", "fast", py("tests/unit/t_nulldev.py"), 1.0,
         "NOTHING HANDS /dev/null TO NASM AS -o OR -l. NASM unlinks a failed "
         "-o target and replaces a -l target even on success, so as root "
@@ -1819,6 +1826,24 @@ FAST = [
         "wide Drivers page would show it as Unknown with no description and "
         "every other check stays green",
         needs=()),
+    Row("wall", "fast", py("tests/unit/t_wall.py"), 0.6,
+        "SPEC.md 136.2/136.3: every build/wall/*.WAL passes tools/os88wall.py "
+        "--check (packed or plain), is what the converter writes NOW, and is "
+        "read back by a second reader written from 136.2's table against its "
+        "PNGs - colour nibbles by position in the palette, mono 1 = white - "
+        "and a corrupted header (magic, version, flags, width, reserved, name "
+        "byte, length either way) is refused. FAST as THE BOUNDARY: the art "
+        "is edited by one person and the kernel's reader refuses a wrong "
+        "length by showing nothing, so a bad file costs a wallpaper that "
+        "silently never appears",
+        needs=(), inputs=("tools/os88wall.py", "tools/os88lz.py",
+                          "kernel/wallart/bricks-c.png", "kernel/wallart/bricks-m.png",
+                          "kernel/wallart/weave-c.png", "kernel/wallart/weave-m.png",
+                          "kernel/wallart/circuit-c.png", "kernel/wallart/circuit-m.png",
+                          "kernel/wallart/floppy-c.png", "kernel/wallart/floppy-m.png",
+                          "kernel/wallart/waves-c.png", "kernel/wallart/waves-m.png",
+                          "kernel/wallart/stone-c.png", "kernel/wallart/stone-m.png",
+                          "tests/unit/t_wall.py", "tests/unit/harness.py")),
     Row("installabi", "fast", py("tests/unit/t_install.py"), 0.2,
         "SPEC.md 117: INSTALL.O88 in the ROOT of every kern_big system disk "
         "and on no kern_small one; HD_ABI_VER the same in hddabi.inc and the "
@@ -13184,6 +13209,103 @@ SOAK = [
         "size pass 8 - must letter. Red with the staging copy skipped."
         "Measured 20s",
         needs=("marty",), serial=True),
+    Row("deskwall", "soak", py("tests/deskwall.py"), 30.0,
+        "SPEC.md 136.11: a wallpaper is ON THE DESKTOP. On MartyPC CGA, "
+        "Hercules and VGA, a fresh 360KB system disk: choose Bricks on the "
+        "compact Wallpaper page and close the panel - every ground pixel (not "
+        "the menu bar, dock, icon column or a window) equals the .WAL's tile "
+        "at (x mod cw, y mod ch), 4bpp on VGA, 1bpp on CGA/Hercules (vram, "
+        "not Hercules' shifted raster); a dragged window leaves the tile "
+        "behind it; DESKWALL.WAL and 'WP' reach the floppy and a REBOOT shows "
+        "the tile with the panel never opened; None restores the theme's "
+        "ground byte for byte. Positive control: the theme's ground is not "
+        "the tile. VERIFIED TO FAIL: DESKWALL_SKEW=1 compares against the "
+        "tile one pixel to the right and the four ground checks go red. "
+        "Measured 28s for the three adapters",
+        needs=("marty",), serial=True,
+        wants=("build/os8088-360.img", "build/apps360.img"),
+        inputs=("tests/deskwall.py", "tests/wallui.py")),
+    Row("wall360", "soak", py("tests/wall360.py"), 15.0,
+        "SPEC.md 136.10.3 (D17)/136.11: the wallpaper SURVIVES A REBOOT on the "
+        "360KB system disk. A fresh copy of build/os8088-360.img, MartyPC "
+        "CGA, four boots each from the floppy the last left: choose Bricks, "
+        "close; (remembered) choose Weave, close; (remembered) Browse... a "
+        ".WAL from B:, close; (remembered). Every step: no refusal and no "
+        "'Not saved' toast, the desktop is the tile (ground compared with "
+        "the .WAL), DESKWALL.WAL read back off the floppy on the host is "
+        "that tile, 'WP' is in SYSTEM.CFG and the free clusters stay >= 2. "
+        "Before D17 the disk had 6 free and DESKWALL.WAL's 6 left SYSTEM.CFG "
+        "none. VERIFIED TO FAIL: WALL360_FULL=1 copies a file in on the host "
+        "leaving 6 free and the panel cannot close ([cp_wdirty] stays set). "
+        "Measured 13s",
+        needs=("marty",), serial=True,
+        wants=("build/os8088-360.img",),
+        inputs=("tests/wall360.py", "tests/wallui.py")),
+    Row("wallbrowse", "soak", py("tests/wallbrowse.py"), 40.0,
+        "SPEC.md 136.12.10/136.11: Browse... on BOTH Control Panel faces, "
+        "judged on the DESKTOP. Compact (MartyPC CGA, the 360KB system disk, "
+        "B: a scratch floppy) and wide (MartyPC VGA, the 1.44MB disk with "
+        "SYSTEM\\WALLIMP.O88 removed on a copy, Browse... at R-123, BT+9): "
+        "a .WAL picked on B: is the wallpaper at once (every ground pixel "
+        "equals its tile, the theme's ground is gone), Cancel changes and "
+        "says nothing, NOTES.TXT toasts 'Not a PNG, JPG or WAL', a PNG with "
+        "no WALLIMP.O88 reachable toasts 'Needs WALLIMP.O88', and after "
+        "every refusal the desktop and DESKWALL.WAL on the floppy are "
+        "still the .WAL. VERIFIED TO FAIL: WALLBROWSE_RED=tile compares with "
+        "Bricks (the desktop legs go red), =txt expects the PNG toast for "
+        "the text file. Measured 35s",
+        needs=("marty", "mtools", "pil"), serial=True,
+        wants=("build/os8088-360.img", "build/os8088.img"),
+        inputs=("tests/wallbrowse.py", "tests/wallui.py")),
+    Row("wallimp", "soak", py("tests/wallimp.py"), 45.0,
+        "SPEC.md 136.12.10/136.11: Browse... imports a JPEG and a PNG and the "
+        "tile is the REFERENCE's. Host-made 128x96 pictures (PIL, in the "
+        "row); tools/os88wimp.py's output is the oracle. MartyPC VGA (1.44MB "
+        "system disk, WALLIMP.O88 in SYSTEM\\, the wide page) and CGA (360KB "
+        "system disk, WALLIMP.O88 on a scratch B: as util360.img carries it, "
+        "the compact page): after each import the toast shows 'Wallpaper "
+        "set' (the shown strip, not the stale buffer), the desktop is the "
+        "reference tile in colour / 1bpp, and DESKWALL.WAL read back off "
+        "the floppy on the host is os88wimp.py's bytes then zeros to "
+        "WL_FMAX. VGA also: Esc a guest second into a 480x360 decode "
+        "closes the import window and leaves the desktop and DESKWALL.WAL "
+        "unchanged. VERIFIED TO FAIL: WALLIMP_RED=ref compares with the "
+        "other picture's reference, =esc expects Esc to change the file. "
+        "Measured 38s",
+        needs=("marty", "pil"), serial=True,
+        wants=("build/os8088-360.img", "build/os8088.img",
+               "build/wallimp.o88"),
+        inputs=("tests/wallimp.py", "tests/wallui.py",
+                "tools/os88wimp.py")),
+    Row("wallimpxt", "soak", py("tests/wallimpxt.py"), 20.0,
+        "SPEC.md 136.12.8/136.11: what ONE JPEG import costs on the XT. "
+        "MartyPC os8088_xt_vga (8088, 4.77 MHz), the 360KB system disk, "
+        "WALLIMP.O88 on a scratch B: beside an 80,872-byte host-made 640x480 "
+        "photograph-sized JPEG (seeded noise over a gradient); timed in GUEST "
+        "cycles from the file chosen in the dialog to the 'Wallpaper set' "
+        "toast SHOWING. MEASURED 33.2 guest seconds twice (158.7M and 158.4M "
+        "cycles); the budget is 50 s. The result is held to os88wimp.py's "
+        "bytes and to the desktop, so a fast wrong import is red. VERIFIED "
+        "TO FAIL: WALLIMPXT_BUDGET=5. Host time 19s",
+        needs=("marty", "pil"), serial=True,
+        wants=("build/os8088-360.img", "build/wallimp.o88"),
+        inputs=("tests/wallimpxt.py", "tests/wallui.py",
+                "tools/os88wimp.py")),
+    Row("walljit", "soak", py("tests/walljit.py"), 300.0,
+        "SPEC.md 136.6/136.11: WALL.DRV's COMPILED ROW, host-checked. "
+        "kernel/wallmod.inc's wl_jit / wl_pass cut out as shipped, assembled "
+        "and run under unicorn (16-bit real mode) for every (bit phase k0, "
+        "span, left mask, right mask) on a planar display (four planes, the "
+        "Map Mask OUTs hooked and the Read Map checked on every read) and "
+        "on CGA and Hercules row stepping (bank step and wrap), each "
+        "destination byte compared with a model that lays the tile at the "
+        "phase: 6,048 runs. A wrong byte in the generator is the right "
+        "tile in the wrong place on exactly the pieces a picture of the day "
+        "does not reach. VERIFIED TO FAIL: WALLJIT_RED=1 shifts the model's "
+        "phase by one (194 of 216 quick runs differ). WALLJIT_QUICK=1 is "
+        "the 10s development form. Measured 290s",
+        needs=("unicorn", "nasm"), timeout=900,
+        inputs=("tests/walljit.py", "kernel/wallmod.inc")),
     Row("vgacolor", "soak", py("tests/vgacolor.py"), 70.0,
         "SPEC.md 39.30/31.10.4: Force Color. MartyPC's VGA booted with a "
         "PVGA1A's 'monochrome display' verdict planted at drvf_drv_mounted "

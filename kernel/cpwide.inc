@@ -259,6 +259,9 @@ cpw_open:
 ; event can reach this image between the two (its slots are disarmed)
 ; -----------------------------------------------------------------------------
 cpw_close:
+%ifdef WAL_PAGE
+    call cpl_free               ; the Wallpaper page's claim (136.7.5)
+%endif
     call cpv_quit               ; a Test... running reverts first (135.9.3)
     mov word [cp_tpl], CP_TX    ; the compact face's template back, so a
     mov word [cp_tpl + 2], CP_TY ; panel opened next on CGA (or after a
@@ -496,7 +499,11 @@ cpw_lbuild:
 cpw_lay:
     db 0x80, 0, CP_ITIME, CP_IKEY, CP_IFDD
     db 0x81, CP_IDRV, CP_IVID, CP_ISND, 0xFE
+%ifdef WAL_PAGE
+    db 0x82, CP_ITHM, CP_IWAL, CP_IDOCK, 0xFF   ; (SPEC.md 136.7.1)
+%else
     db 0x82, CP_ITHM, CP_IDOCK, 0xFF
+%endif
 cpw_heads:  dw cpw_s_h0, cpw_s_h1, cpw_s_h2
 
 ; -----------------------------------------------------------------------------
@@ -731,6 +738,9 @@ cpw_rtab:
     CPWREC CP_IVID,   CWI16_DISP,   CWI32_DISP,   cpw_s_dvid
     CPWREC CP_ISND,   CWI16_SOUND,  CWI32_SOUND,  cpw_s_dsnd
     CPWREC CP_ITHM,   CWI16_THEME,  CWI32_THEME,  cpw_s_dthm
+%ifdef WAL_PAGE                 ; the record sits after Theme, as cp_items has it
+    CPWREC CP_IWAL,   CWI16_WALL,   CWI32_WALL,   cpw_s_dwal
+%endif
     CPWREC CP_IDOCK,  CWI16_DOCK,   CWI32_DOCK,   cpw_s_ddck
     CPWREC CP_IFDD,   CWI16_FLOPPY, CWI32_FLOPPY, cpw_s_dfdd
     CPWREC CP_IKEY,   CWI16_KEYB,   CWI32_KEYB,   cpw_s_dkey
@@ -829,6 +839,11 @@ cpw_hdr:
 ; (SPEC.md 135.9, 135.11).
 ; -----------------------------------------------------------------------------
 cpw_page:
+%ifdef WAL_PAGE
+    cmp byte [cp_sel], CP_IWAL  ; the Wallpaper page (136.7); any other page
+    je cpw_wal_paint            ; gives its claim back
+    call cpl_free
+%endif
     cmp byte [cp_sel], CP_IVID  ; the Display page draws itself (135.9)...
     je .vid
     mov byte [es:CPV_LIVE], 0   ; ...and builds itself afresh after another
@@ -1022,6 +1037,12 @@ cpw_click:
     cmp bx, ax
     pop ax
     jge .none                   ; the status line
+%ifdef WAL_PAGE
+    cmp byte [cp_sel], CP_IWAL
+    jne .nwal
+    jmp cpw_wal_click           ; the Wallpaper page's own press (136.7.3)
+.nwal:
+%endif
     cmp byte [cp_sel], CP_ITHM
     jne .nthm
     jmp cpw_thm_click           ; the Theme page's own press (135.11)
@@ -1130,6 +1151,10 @@ cpw_edge:
     cmp ax, CPW_ID0
     pop ax
     jae .wide
+%ifdef WAL_PAGE
+    cmp byte [cp_sel], CP_IWAL  ; (the Wallpaper page arms only wide controls)
+    je .r
+%endif
     call cpw_gate
     jmp cpw_dsync
 .wide:
@@ -1137,6 +1162,13 @@ cpw_edge:
     jne .r
     cmp byte [cp_sel], CP_IVID  ; the Display page's controls (135.9.5)
     je cpv_up
+%ifdef WAL_PAGE
+    cmp byte [cp_sel], CP_IWAL
+    jne .nw
+    CPWC os88ui_fire
+    jmp cpw_wal_up              ; the Wallpaper page's buttons (136.7.3)
+.nw:
+%endif
     CPWC os88ui_fire            ; a wide control's release: disarmed, and the
     cmp byte [cp_sel], CP_ITHM  ; page's to act on - the Theme page's buttons
     je cpw_thm_up               ; (135.11), else the Drivers page's (135.8)
@@ -1152,6 +1184,10 @@ cpw_key:
     call cpw_org
     call cpw_big                ; the small state: no key acts or draws
     jb cpw_tick.r
+%ifdef WAL_PAGE
+    cmp byte [cp_sel], CP_IWAL  ; the Wallpaper page takes no key
+    je cpw_tick.r
+%endif
     cmp byte [es:CPW_D_ON], 0
     jne cpd_key                 ; the Drivers page: Up and Down
     mov bx, ax
@@ -1288,6 +1324,7 @@ cpw_s_dvid: db 'Choose the display adapter and its mode.', 0
 cpw_s_dsnd: db 'Where tones go, and a test of the card.', 0
 cpw_s_dthm: db 'Choose colours and desktop effects.', 0
 cpw_s_ddck: db 'Where the dock sits, and whether it hides.', 0
+cpw_s_dwal: db 'Cover the desktop with a repeating picture.', 0
 cpw_s_dfdd: db 'The floppy drives this machine has.', 0
 cpw_s_dkey: db 'The keyboard layout, and a place to try it.', 0
 cpw_s_ddrv: db 'Settings this driver publishes.', 0
@@ -1297,6 +1334,7 @@ cpw_s_st2:  db ' of ', 0
 cpw_s_st3:  db ' drivers loaded - settings saved when the panel closes', 0
 
 %include "cpw_thm.inc"          ; the Theme page (SPEC.md 135.11), same image
+%include "cpw_wal.inc"          ; the Wallpaper page (SPEC.md 136.7), same image
 
 ; KGO_PAIR's hop for this image (kernel.asm): cpw_kgo / cpw_cgo
 KGO_PAIR cpw

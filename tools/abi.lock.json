@@ -1,6 +1,6 @@
 {
  "DRV_VER": {
-  "fingerprint": "f4752d0119b805e7b0a185df98bc0eaeae5ff3cd20104faacf2424e8174cd7f6",
+  "fingerprint": "8b4ef219a1cd8bfae9f99e54c60fa83df6fdc68a222e2234415c96d27f92eee8",
   "version": 14
  },
  "HD_ABI_VER": {
@@ -8,7 +8,7 @@
   "version": 7
  },
  "PKG_FMT": {
-  "fingerprint": "6d2b51ee43e290d66fb9ef2e2ad9b970d40e630f0083b47e5f3a3fe791791d8c",
+  "fingerprint": "fd3255641b70e715156abdb7fcf2ccdf715ae35b8abae388244ca745fccfcdb9",
   "version": 13
  },
  "VX_ABI_VER": {
@@ -2651,6 +2651,62 @@
    "from": 14,
    "guard": "DRV_VER",
    "reason": "Merge of main (#415, OSAPI_WM_DORIGIN at 0x0244) into the joystick branch (DRVC_JOY 11, DQ_MAXREC 14, the joystick constants): all additions on both sides, nothing built before moves, no bump",
+   "to": 14
+  },
+  {
+   "fingerprint": "3816720b2d14ba8c34071865a61da0f0d887856ee544ff0a530096dba310b147",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "OSAPI_GFX_DESK reports CF=1 when it laid a wallpaper (SPEC 136.5)",
+   "to": 13
+  },
+  {
+   "fingerprint": "a78b1333aa721651bd3c20ab85087433d1aa762a247fb56672ef26bf8ecfb8a1",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "OSAPI_GFX_DESK reports CF=1 when it laid a wallpaper (SPEC 136.5)",
+   "to": 14
+  },
+  {
+   "fingerprint": "0bf1f41042a6fae3df5d013b83d7c0a6d5a5dad7ecf4ba347718378982f94ee8",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "merge of main (#415 OSAPI_WM_DORIGIN and C thunks, #412 DRVC_ZIP) with the wallpaper's OSAPI_GFX_DESK CF clarification (SPEC 136.5.1): all additions or clarifications, nothing built before changes, no bump",
+   "to": 13
+  },
+  {
+   "fingerprint": "6df18a264cef7d356a055501d1044d78a79a66b76f0e85aa62b4256bde28364d",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "merge of main (#415 OSAPI_WM_DORIGIN and C thunks, #412 DRVC_ZIP) with the wallpaper's OSAPI_GFX_DESK CF clarification (SPEC 136.5.1): all additions or clarifications, nothing built before changes, no bump",
+   "to": 14
+  },
+  {
+   "fingerprint": "b48312a14d9834f26e5ee97f07387ebce2fd2db6082a8b36713366dc1c2fa551",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "merge of main's JOYSTICK.DRV (#410: DRVC_JOY 11, DQ_MAXREC 14, the JOYV_/JOYS_ constants, DSV_CPTICK) with the wallpaper's OSAPI_GFX_DESK CF clarification (SPEC 136.5.1): all additions or clarifications, nothing built before changes, no bump",
+   "to": 13
+  },
+  {
+   "fingerprint": "211b43b4b621567d7ea0e2f7e77d8366e545367f62a55c708b5cfd915609bfd9",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "merge of main's JOYSTICK.DRV (#410: DRVC_JOY 11, DQ_MAXREC 14, the JOYV_/JOYS_ constants, DSV_CPTICK) with the wallpaper's OSAPI_GFX_DESK CF clarification (SPEC 136.5.1): all additions or clarifications, nothing built before changes, no bump",
+   "to": 14
+  },
+  {
+   "fingerprint": "fd3255641b70e715156abdb7fcf2ccdf715ae35b8abae388244ca745fccfcdb9",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "OSAPI_DRV_USE: DRVC_WALL applies a .WAL (SPEC 136.12.4) - an equate added, no cell moved",
+   "to": 13
+  },
+  {
+   "fingerprint": "8b4ef219a1cd8bfae9f99e54c60fa83df6fdc68a222e2234415c96d27f92eee8",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "OSAPI_DRV_USE: DRVC_WALL applies a .WAL (SPEC 136.12.4) - an equate added, no cell moved",
    "to": 14
   }
  ]
