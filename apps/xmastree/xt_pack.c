@@ -63,7 +63,9 @@ struct os88_place xt_home;              /* the launch folder, banked in main */
 static struct os88_place xp_here;       /* where the instance stood */
 static int xp_where[XP_NPACKS];         /* -1 home, else the root of volume n */
 static unsigned xp_ent_sec, xp_ent_len; /* the directory entry found */
-static unsigned char xp_sec[512];       /* a pack's header sector */
+static unsigned char xp_sec[16];        /* a pack header's first 16 bytes; the
+                                         * sector itself is read into the band */
+static unsigned char xp_de[8];          /* one directory entry */
 static unsigned char xp_rm[XT_ROOMMETA_MAX];    /* metas of a load in flight */
 static unsigned char xp_tm[XT_TREEMETA_MAX];
 static unsigned xp_rm_len, xp_tm_len;
@@ -140,11 +142,14 @@ static int xp_header_at(int p, int where)
     int ferr;
     ferr = xp_go(where);
     if (ferr) return xp_ferr_code(ferr);
-    got = os88_file_read_at(xp_files[p], xp_sec, 512, 0, 0);
+    /* into the BAND (free outside a strip, 512-aligned for int 13h): the
+     * header is 512 bytes that no longer have to be resident */
+    got = os88_file_read_at_seg(xp_files[p], xt_band, 0, 512, 0, 0);
     ferr = os88_ferr();
     xp_back();
     if (ferr) return xp_ferr_code(ferr);
     if (got < 16) return XP_E_DAMAGED;
+    os88_seg_get(xp_sec, xt_band, 0, 16);
     if (xp_sec[0] != 'X' || xp_sec[1] != 'M' || xp_sec[2] != 'P' || xp_sec[3] != 'K')
         return XP_E_DAMAGED;
     if (xp_sec[4] != XP_FORMAT || xp_sec[5] != p + 1 || xp_w(xp_sec + 6) != XT_CONTENT_STAMP)
@@ -153,7 +158,8 @@ static int xp_header_at(int p, int where)
     if (n > XP_DIR_MAX || got < 16 + n * 8) return XP_E_DAMAGED;
     sum = xp_w(xp_sec + 10);
     xp_sec[10] = 0; xp_sec[11] = 0;
-    if (xt_fletcher16(xp_sec, 512) != sum) return XP_E_DAMAGED;
+    os88_seg_put(xt_band, 10, xp_sec + 10, 2);
+    if (xr_fletcher(xt_band, 0, 512) != sum) return XP_E_DAMAGED;
     return XP_OK;
 }
 
@@ -189,8 +195,9 @@ static int xp_entry(int kind, int id, int depth)
     unsigned i, n;
     unsigned char *e;
     n = xp_w(xp_sec + 8);
+    e = xp_de;
     for (i = 0; i < n; i++) {
-        e = xp_sec + 16 + i * 8;
+        os88_seg_get(e, xt_band, 16 + i * 8, 8);     /* the header still in the band */
         if (e[0] == kind && e[1] == id && e[2] == depth) {
             xp_ent_sec = xp_w(e + 4);
             xp_ent_len = xp_w(e + 6);

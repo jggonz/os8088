@@ -17,7 +17,8 @@
 
 void *xt_win;
 int xt_closing, xt_bpp;
-static unsigned xt_band, xt_art, xt_snd;
+unsigned xt_band;                       /* the band (a pack header borrows it) */
+static unsigned xt_art, xt_snd;
 static int xt_setup_bpp = -1;
 int xt_full;                            /* the window is full screen (UI reads it) */
 static int xt_about_up, xt_timer_ok, xt_route;
