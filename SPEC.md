@@ -75474,6 +75474,10 @@ They occupy pane y=120..131, with glyphs at x=4 and x=90 and control IDs 6/7.
 The adapter and desktop-extension controls retain their existing positions.
 The page remains available even if the PC1 has only one detected adapter.
 Other machines retain the original caption and have no refresh-rate control.
+The radios' hit band (pane y=118..131) meets the desktop-extension row's,
+which runs to y=121: where that row is drawn, on a two-display machine, the
+shared rows are its. The wide face (§135) has no PC1 row, so a PC1 whose
+primary display is a VGA keeps its saved rate at boot but shows no control.
 
 The user choice applies immediately and is saved on panel close (§31.8).
 `SYSTEM.CFG` key `P1`, version 1, one byte, stages `CFG_PC1`: 0 means no
@@ -75483,6 +75487,10 @@ applies a valid saved override after the adapter/desktop setup, before the
 desktop paint. Carrying the configuration to another machine never writes
 PC1 video ports. The no-override UI shows the BIOS PC1 default, 50 Hz; it is
 not a hardware readback and cannot discover a utility run before os8088.
+A click on either radio therefore always rewrites the register, the one
+already shown included - that is how a rate changed behind the panel (a
+utility, or a resume from a hard-disk hibernation image, which does not pass
+the boot's reapply) is put back - and only a changed value is staged.
 
 `kernel/pc1video.inc` is shared source for the temporary boot code and
 `CTRL.DRV`, not a resident driver. Its probe requires CPU_8086 and the PC1
@@ -75511,9 +75519,14 @@ correctly. This is a functional field report, not an instrumented frequency
 measurement. Fullscreen/DOS transitions and mouse coexistence have not been
 reported separately.
 
-This setting ships on kern_big/kern_emu. kern_small has no SYSTEM.CFG reader
-(§51.0), so it has no persistent PC1 control; kern_mega cannot run on the V40
-and never exposes the control. No package or driver ABI changes.
+This setting ships on kern_big, kern_emu and kern_mega. kern_small has no
+SYSTEM.CFG reader (§51.0), so it has no persistent PC1 control. kern_mega on
+an 8086-class CPU declines protected mode and runs in real mode with tier
+CPU_8086, where the control works as on kern_big; a protected-mode kern_mega
+(tier 286 or above) refuses at the probe's first instruction. `P1` is the
+last record, so kern_emu - whose file buffer ends inside a kern_big file's
+`JS` record - does not carry a big kernel's `P1`, as it carries neither `JS`
+nor `ZP` (§137.5, §138.5). No package or driver ABI changes.
 
 ### 31.13 Dock page — where the strip stands, and whether it hides
 

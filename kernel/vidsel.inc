@@ -270,7 +270,8 @@ vid_probe_avail:
     ; ...and one adapter is not a CHOICE, so the Control Panel does not offer
     ; a page about it (SPEC.md 31.10.1). Here because this is the only routine
     ; that can answer the question and it answers it once - [vid_avail] is
-    ; fixed for the life of the machine, so both bytes below are written once.
+    ; fixed for the life of the machine, so both bytes below are written once
+    ; (kern_big's drv_boot_x un-hides the page on a PC1: SPEC.md 31.10.5).
     mov al, [vid_avail]
     dec al
     and al, [vid_avail]         ; x & (x-1) == 0: exactly one bit set

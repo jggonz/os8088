@@ -2,7 +2,8 @@
 ; Expand in CTRL.DRV and the temporary boot overlay; DS = KERNEL_SEG.
 %macro PC1_VIDEO 1
 %1 %+ _probe:
-    cmp byte [cpu_tier], CPU_8086 ; never load a real ROM segment on mega
+    cmp byte [cpu_tier], CPU_8086 ; never load a real ROM segment in a
+                                ; protected-mode kern_mega (tier >= 286)
     jne %%no
     push ax
     push dx

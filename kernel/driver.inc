@@ -1132,7 +1132,8 @@ DRV_CFG_MAPN equ 8
     db 1, DRV_PBLOB_SZ, CFG_ZPIN    ; 138.5), 'SP'/'EP''s shape (51.9.2).
 %endif
     dw 'P1'                     ; PC1 refresh override, carried on other PCs
-    db 1, 1, CFG_PC1            ; (SPEC.md 31.10.5)
+    db 1, 1, CFG_PC1            ; (SPEC.md 31.10.5) - but not by kern_emu out
+                                ; of a big kernel's file: it ends inside 'JS'
 %ifdef OS88_ZIP
  %ifdef DRV_JOY
 CFG_NKEY    equ 19              ; Neither key is kern_emu's, which DROPS an

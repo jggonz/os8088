@@ -533,7 +533,9 @@ CP_IKEY   equ CP_ITEMS - 1      ; Keyboard appends without renumbering peers
 ; CP_ITEMS reads this instead, and there is exactly one place that writes it:
 ; vid_probe_avail, which is also the only thing that could ever answer the
 ; question (SPEC.md 39.11.1). [vid_avail] is fixed for the life of the
-; machine, so this is written once at boot and read for ever after.
+; machine, so this is written once at boot and read for ever after - and on
+; kern_big drv_boot_x UNDOES the hide once, later in the same boot, on an
+; identified PC1, whose one adapter still has a setting (SPEC.md 31.10.5).
 ;
 ; Initialised .text data, like cp_sel and cp_tsel - and the initialiser is the
 ; SAFE answer: a build whose probe never ran shows the page rather than losing
@@ -549,7 +551,7 @@ cp_nst:   db CP_ITEMS
 ; could only ever say HOW MANY rows are shown, which is enough to draw a
 ; shorter list and not enough to say WHICH row a drawn one is; that gap is
 ; exactly what forced the hidden row to be last. Written once, beside
-; [cp_nst], by the same single writer.
+; [cp_nst], by the same single writer (and the same PC1 exception).
 cp_hide:  db 0
 
 ; THE PANE HAS ROOM FOR NINE ROWS: row i's bar runs
@@ -745,6 +747,9 @@ CPV_MB1   equ CPV_MLY + 8
 CPV_MB2   equ CPV_MY + CP_GW + 3
 %if CPV_P1Y + CP_GW > CP_CH || CPV_P1Y - 2 < CPV_MY + CP_GW
 %error "ctrl: the PC1 row must fit below the desktop-extension controls"
+%endif
+%if CPV_P1Y - 2 > CPV_MB2 || CPV_P1Y + CP_GW - 1 <= CPV_MB2
+%error "ctrl: cp_vid_click hands the PC1 band's top to the desktop row's band"
 %endif
 %if CPV_MB1 <= CPV_BB2
 %error "ctrl: the Display page's desktop band overlaps the button's"
@@ -5340,6 +5345,11 @@ cp_vid_click:
     jl .normal
     cmp dx, CPV_P1Y + CP_GW - 1
     jg .normal
+    cmp dx, CPV_MB2             ; the desktop row's band reaches CPV_MB2, and
+    jg .p1                      ; where that row is drawn the overlap is ITS
+    CPXK vid_dual_ok
+    jnc .normal
+.p1:
     call cp_pc1_probe
     jc .normal
     cmp cx, CP_PGX
@@ -5358,10 +5368,10 @@ cp_vid_click:
     je .papply
     mov al, 60
 .papply:
-    cmp al, [drv_cfg+CFG_PC1]
-    je .pdone
-    call cp_pc1_apply
-    jc .pdone
+    call cp_pc1_apply           ; ALWAYS: 65h is write-only, so the dot shown
+    jc .pdone                   ; is not proof of the hardware (a resume, or a
+    cmp al, [drv_cfg+CFG_PC1]   ; utility run since) - and re-clicking it is
+    je .pdone                   ; how the user puts it back (SPEC.md 31.10.5)
     mov [drv_cfg+CFG_PC1], al
     call cp_wdset
     call cp_pc1_glyphs
