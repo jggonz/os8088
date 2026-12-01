@@ -1153,12 +1153,115 @@ PROC = {
 }
 
 
+# Palette icons for the stamped path defs (SPEC 4.3 icons): their own
+# sprite is one path stamp, not a picture of the item, so the toolbox cell
+# shows a short swag built from the SAME stamps along a parabola.  40 x 30,
+# inside the 48 x 40 icon limit and the ~40 x 32 cell.  Extra characters:
+# per-bulb schemes for the light string (r/R red, y/Y warm white, g/H green,
+# b/B blue: dim body, lit body).
+ICON_SWAG_W, ICON_SWAG_H = 40, 30
+
+
+def _swag(stamp, step, dy, wire=None, hang=None, sag=14, top=6, W=None, H=None):
+    """A swag: `stamp` (rows) placed every `step` px of ARC LENGTH along a
+    parabola between the cell's top corners (so the steep ends are as full
+    as the middle); `wire` draws a 1-px line first; `hang` is a list of
+    (stamp, x) hung below the curve."""
+    W, H = W or ICON_SWAG_W, H or ICON_SWAG_H
+    g = [['.'] * W for _ in range(H)]
+    half = (W - 1) / 2.0
+
+    def cyf(x):
+        t = (x - half) / half
+        return top + sag * (1 - t * t)
+
+    def put(rows, x0, y0):
+        for yy, r in enumerate(rows):
+            for xx, c in enumerate(r):
+                if c != '.' and 0 <= y0 + yy < H and 0 <= x0 + xx < W:
+                    g[y0 + yy][x0 + xx] = c
+    if wire:
+        prev = None
+        for x in range(W):
+            y = int(round(cyf(x)))
+            lo, hi = (y, y) if prev is None else (min(y, prev), max(y, prev))
+            for yy in range(lo, hi + 1):
+                g[yy][x] = wire
+            prev = y
+    if stamp:
+        sw = len(stamp[0])
+        xs, last, x = [], None, 0.0
+        while x <= W - sw:
+            p = (x, cyf(x + sw / 2.0))
+            if last is None or ((p[0] - last[0]) ** 2 + (p[1] - last[1]) ** 2) ** 0.5 >= step:
+                xs.append(p)
+                last = p
+            x += 0.25
+        if xs[-1][0] < W - sw:
+            xs.append((W - sw, cyf(W - sw / 2.0)))
+        for px_, py_ in xs:
+            put(stamp, int(round(px_)), int(round(py_)) + dy)
+    for rows, x in hang or []:
+        put(rows, x - len(rows[0]) // 2, int(round(cyf(x))) + 1)
+    return [''.join(r) for r in g]
+
+
+_BULB_ICON = ['.KK.', 'GKKG', 'LWLL', 'LWLL', 'LLLL', '.LL.']
+_BULB_CGA = ['.K.', 'LLL', 'LLL', '.L.']
+_TINSEL_ICON = ['.L.W.L.', 'LDLLDLD', 'DLWLDLD', '.DLDLD.']
+_BEAD_ICON = ['LL.', 'WLD', 'LDD']
+
+
+def _bulbs(shape, chars, xs):
+    return [([r.replace('L', c) for r in shape], x) for c, x in zip(chars, xs)]
+
+
+CW, CH = 32, 18                 # cga_w(40), cga_h(30)
+PROC_ICONS = {
+    'icon-tinsel': {'scheme': (6, 14), 'ring': True, 'frames': [
+        _swag(_TINSEL_ICON, 3, -2)],
+        'cga': [_swag(['LDL', 'DLD', 'LDL'], 2, -1, W=CW, H=CH, sag=8, top=3)]},
+    'icon-beads': {'scheme': (4, 12), 'ring': True, 'frames': [
+        _swag(_BEAD_ICON, 4, -1)],
+        'cga': [_swag(['LL', 'LD'], 3, -1, W=CW, H=CH, sag=8, top=3)]},
+    # red, warm white, green, blue, as the string's four schemes; on the
+    # four-colour CGA blue has no colour, so red, yellow, green, red
+    'icon-lights': {'scheme': (4, 12), 'ring': True,
+                    'cmap': {'R': (12, 1), 'Y': (14, 1), 'H': (10, 1), 'B': (9, 1)},
+                    'frames': [_swag(None, 0, 0, wire='G', sag=10, top=3, hang=
+                                     _bulbs(_BULB_ICON, 'RYHB', (6, 15, 24, 33)))],
+                    'cga': [_swag(None, 0, 0, wire='G', W=CW, H=CH, sag=6, top=2, hang=
+                                  _bulbs(_BULB_CGA, 'RYHR', (5, 12, 19, 26)))]},
+}
+def _fit_icons():
+    """Trim each icon to its last drawn row (the bottom row must stand) and
+    fit its drawn CGA form to cga_h of that height: its own empty bottom
+    rows trimmed, then key rows added (or rows taken) at the TOP."""
+    for spec in PROC_ICONS.values():
+        fr = spec['frames'][0]
+        while fr and set(fr[-1]) == {'.'}:
+            fr.pop()
+        g = spec['cga'][0]
+        while g and set(g[-1]) == {'.'}:
+            g.pop()
+        want = cga_h(len(fr))
+        if len(g) > want:
+            del g[:len(g) - want]
+        while len(g) < want:
+            g.insert(0, '.' * len(g[0]))
+
+
+PROC.update(PROC_ICONS)
+
+
 def draw_proc(name):
     """-> (colour rows, mono rows) for every frame, stacked."""
     spec = PROC[name]
     dk, lt = spec['scheme']
     cmap = {'.': KEY, 'D': dk, 'L': lt, 'W': 15, 'K': 0, 'G': 2}
     mmap = {'.': MONO_KEY, 'D': 0, 'L': 1, 'W': 1, 'K': 0, 'G': 0}
+    for ch, (cv, mv) in spec.get('cmap', {}).items():
+        cmap[ch], mmap[ch] = cv, mv
     crow, mrow = [], []
     for fr in spec['frames']:
         crow += [bytes(cmap[c] for c in r) for r in fr]
@@ -1172,7 +1275,7 @@ def draw_proc(name):
                 if c != '.':
                     edge = any(not (0 <= y + dy < h and 0 <= x + dx < w and op[y + dy][x + dx])
                                for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)))
-                    if edge and v == 1 and name in ('bulb', 'bead', 'snowdot'):
+                    if edge and v == 1 and (name in ('bulb', 'bead', 'snowdot') or spec.get('ring')):
                         v = 0
                 out.append(v)
             mrow.append(bytes(out))
@@ -2298,7 +2401,7 @@ CGA_W, CGA_H = 320, 200
 CGA_EGA = [0, 10, 12, 14]
 CGA_OF = {0: 0, 10: 1, 12: 2, 14: 3, KEY: None}
 CGA_PLAN = [[0], [10], [12], [14], [0, 10], [0, 12], [0, 14], [10, 14], [12, 14], [10, 12]]
-CGA_DROP = ('relabel', 'palette', 'no_colour', 'allow', 'forbid', 'flatten', 'flicker_cga')
+CGA_DROP = ('relabel', 'palette', 'no_colour', 'allow', 'forbid', 'flatten', 'flicker_cga', 'brick')
 
 
 def cga_w(w):
@@ -2316,7 +2419,7 @@ def cga_cfg(cfg):
     # four colours: a dither pair is the only way to a mid tone, so pairs
     # are not penalised against singles as they are in 16
     c.update({'single_bonus': 3.0, 'pair_penalty': 0.1, 'black_bias': 0.8})
-    c.update(cfg.get('cga', {}))
+    c.update({k: v for k, v in cfg.get('cga', {}).items() if k != 'brick'})
     return c
 
 
@@ -2336,6 +2439,13 @@ def cga_room(aid, cfg, master):
     labels = despeckle(labels, opaque, q, c)
     labels = smooth(labels, opaque, q, c)
     idx = render_labels(labels, opaque, q)
+    if cfg.get('cga', {}).get('brick'):
+        # the drawn brick wall at CGA scale: meta scaled to 320 x 200
+        sx, sy = CGA_W / ROOM_W, CGA_H / ROOM_H
+        cm = {'skirting_y': int(meta['skirting_y'] * sy),
+              'glass': [[int(gx * sx), int(gy * sy), int(gw * sx + 1), int(gh * sy + 1)]
+                        for gx, gy, gw, gh in meta.get('glass', [])]}
+        idx, _ = brick_wall(idx, idx.copy(), cm, cfg['cga']['brick'])
     os.makedirs(CGA_DIR, exist_ok=True)
     write_indexed(os.path.join(CGA_DIR, aid + '.png'), CGA_W, CGA_H, EGA,
                   [bytes(r) for r in idx.astype(np.uint8)])
@@ -2404,6 +2514,14 @@ def cga_proc(name):
     """The procedural stamps in four colours: each frame sampled to
     cga_w x cga_h (nearest pixel), each EGA colour taken to its nearest
     palette-0 colour."""
+    if 'cga' in PROC[name]:                 # drawn at CGA size (icons)
+        spec = PROC[name]
+        dk, lt = spec['scheme']
+        cmap = {'.': KEY, 'D': dk, 'L': lt, 'W': 15, 'K': 0, 'G': 2}
+        cmap.update({ch: cv for ch, (cv, _) in spec.get('cmap', {}).items()})
+        near = {c: cga_near(c) for c in range(16)}
+        near[KEY] = KEY
+        return [bytes(near[cmap[c]] for c in r) for fr in spec['cga'] for r in fr]
     crow, _ = draw_proc(name)
     nfr = len(PROC[name]['frames'])
     fh = len(crow) // nfr
@@ -2618,51 +2736,95 @@ THUMB_DIR = os.path.join(ART, 'thumbs')
 
 
 def thumb_room(aid, cfg, master):
-    """A room thumbnail straight from the master: the room's crop, plans
-    and relabels (boxes scaled), quantised at 128 x 96."""
+    """A room thumbnail from the FINAL converted room (so it is the same
+    design, drawn fixes such as R09's brick included): the 448 x 336
+    colour source averaged in linear light to 128 x 96 and re-quantised
+    with the room's plan (its checker mixes come back as the same pairs);
+    the mono twin from the final mono room, each 3.5 x 3.5 area's white
+    coverage drawn as the nearest of the five 2x2 levels."""
     np = _np()
     cfg = with_defaults(cfg, ROOM_DEFAULTS)
     W, H = THUMB_ROOM
-    rgb = load_master(master, cfg)
-    Hm, Wm = rgb.shape[:2]
-    box = cfg.get('crop')
-    if not box:
-        cw = Hm * 4 // 3
-        x0 = (Wm - cw) // 2
-        box = [x0, 0, x0 + cw, Hm]
-    meta = load_toml(os.path.join(ART, 'rooms.toml')).get(aid, {})
-    cfg = dict(cfg, _meta=meta, _scale=W / ROOM_W, bil_iter=1)
-    labels, opaque, q = quantise(rgb, np.ones((Hm, Wm)), W, H, box, cfg)
-    labels = despeckle(labels, opaque, q, cfg)
+    man = load_manifest()
+    rec = man['assets'][aid]
+    _, _, _, crow = read_indexed(os.path.join(ART, rec['source']))
+    _, _, _, mrow = read_indexed(os.path.join(ART, rec['mono']))
+    rgb = np.array([[EGA[v] for v in r] for r in crow], dtype=np.float64)
+    c = {k: v for k, v in cfg.items() if k not in ('relabel', 'flatten', 'brick', 'cga')}
+    c.update(bil_iter=0, vote_min=2.0)          # no smoothing, no crisp vote
+    labels, opaque, q = quantise(rgb, np.ones((ROOM_H, ROOM_W)), W, H,
+                                 [0, 0, ROOM_W, ROOM_H], c)
     idx = render_labels(labels, opaque, q)
-    mono, _ = mono_twin(labels, opaque, q, dict(cfg, mono_thin=False))
+    # mono: coverage of white per thumbnail pixel -> a 2x2 level
+    m = np.array([list(r) for r in mrow], dtype=np.float64)
+    cov = np.zeros((H, W))
+    sx, sy = ROOM_W / W, ROOM_H / H
+    for ty in range(H):
+        y0, y1 = int(ty * sy), int((ty + 1) * sy + 0.999)
+        for tx in range(W):
+            x0, x1 = int(tx * sx), int((tx + 1) * sx + 0.999)
+            cov[ty, tx] = m[y0:y1, x0:x1].mean()
+    yy, xx = np.mgrid[0:H, 0:W]
+    ex, ey = (xx & 1) == 0, (yy & 1) == 0
+    lev = np.clip(np.rint(cov * 4), 0, 4)
+    mono = np.ones((H, W), dtype=np.uint8)
+    mono = np.where(lev == 0, 0, mono)
+    mono = np.where(lev == 1, (ex & ey).astype(np.uint8), mono)
+    mono = np.where(lev == 2, (((xx + yy) & 1) == 1).astype(np.uint8), mono)
+    mono = np.where(lev == 3, (~(ex & ey)).astype(np.uint8), mono)
     return idx, mono
 
 
+THUMB_FLOOR = 2          # px between a tree's stand and the thumbnail's bottom
+THUMB_BOOST = {'T16': 1.5}   # tree id -> zoom over the common scale (at most 1.5):
+                             # T16 at the common scale is 22 x 27 and its pot is a smudge
+
+
+def thumb_tree_scale(man):
+    """The ONE scale every tree thumbnail is drawn at: the tallest (or
+    widest) tree fills 92 px, so small trees stay small in their cards."""
+    big = 0
+    for tid in TREE_IDS:
+        w, h = man['assets'][tid]['size']
+        big = max(big, h, w)
+    return 92.0 / big
+
+
 def thumb_tree(aid, cfg, master):
-    """A tree thumbnail: the keyed master fitted into 96 x 96 (92 x 92
-    content, bottom-centred), its own colour plan, on navy; mono on white
-    with the tree plan and its black outline."""
+    """A tree thumbnail from the FINAL converted tree (trees/Tnn.png): drawn
+    at the common scale (thumb_tree_scale, times THUMB_BOOST for a tree too
+    small to read), centred and standing on a common floor line THUMB_FLOOR
+    px above the bottom, averaged in linear light and re-quantised with the
+    tree's own plan, on navy; mono on white with the tree plan and its black
+    outline."""
     np = _np()
     W, H = THUMB_TREE
-    rgb = load_master(master, cfg)
-    alpha = key_alpha(rgb, cfg)
-    x0, y0, x1, y1 = bbox(alpha)
-    sc = min(92.0 / (y1 - y0), 92.0 / (x1 - x0))
+    man = load_manifest()
+    rec = man['assets'][aid]
+    _, _, _, crow = read_indexed(os.path.join(ART, rec['source']))
+    h, w = len(crow), len(crow[0])
+    rgb = np.array([[EGA[v] if v != KEY else (0, 0, 0) for v in r] for r in crow],
+                   dtype=np.float64)
+    alpha = np.array([[v != KEY for v in r] for r in crow], dtype=np.float64)
+    boost = THUMB_BOOST.get(aid, 1.0)
+    if not 1.0 <= boost <= 1.5:
+        raise BuildError('%s: thumbnail boost %.2f is outside 1..1.5' % (aid, boost))
+    sc = thumb_tree_scale(man) * boost
     sw, sh = W / sc, H / sc
-    cx = (x0 + x1) / 2.0
-    box = [cx - sw / 2, y1 + 2 / sc - sh, cx + sw / 2, y1 + 2 / sc]
-    P = int(max(0, -box[0], -box[1], box[2] - rgb.shape[1], box[3] - rgb.shape[0])) + 2
+    cx = w / 2.0
+    box = [cx - sw / 2, h + THUMB_FLOOR / sc - sh, cx + sw / 2, h + THUMB_FLOOR / sc]
+    P = int(max(0, -box[0], -box[1], box[2] - w, box[3] - h)) + 2
     prgb = np.pad(rgb, ((P, P), (P, P), (0, 0)), mode='edge')
     palpha = np.pad(alpha, P)
     box = [box[0] + P, box[1] + P, box[2] + P, box[3] + P]
-    cfg = dict(cfg, bil_iter=1)
-    labels, opaque, q = quantise(prgb, palpha, W, H, box, cfg)
+    c = {k: v for k, v in cfg.items() if k not in ('relabel', 'flatten', 'cga')}
+    c.update(bil_iter=0, vote_min=2.0)
+    labels, opaque, q = quantise(prgb, palpha, W, H, box, c)
     opaque = clean_alpha(opaque)
-    labels = despeckle(labels, opaque, q, cfg)
+    labels = despeckle(labels, opaque, q, c)
     idx = render_labels(labels, opaque, q)
     idx = np.where(idx == KEY, THUMB_BG, idx).astype(np.uint8)
-    mono, _ = mono_twin(labels, opaque, q, dict({'mono_plan': MONO_PLAN['tree']}, **cfg,
+    mono, _ = mono_twin(labels, opaque, q, dict({'mono_plan': MONO_PLAN['tree']}, **c,
                                                  mono_halo=False, mono_thin=False))
     mono = np.where(mono == MONO_KEY, 1, mono).astype(np.uint8)
     return idx, mono
@@ -2682,6 +2844,7 @@ def cmd_thumbs(a):
         write_indexed(base + '.png', w, h, EGA, [bytes(r) for r in idx])
         write_indexed(base + '-m.png', w, h, MONO_PAL[:2], [bytes(r) for r in mono])
         rec = man['assets'][aid]
+        rec['thumb_from'] = [rec['source_sha256'], rec['mono_sha256']]
         rec['thumb'] = os.path.relpath(base + '.png', ART)
         rec['thumb_sha256'] = sha256_file(base + '.png')
         rec['thumb_mono'] = os.path.relpath(base + '-m.png', ART)
@@ -2716,6 +2879,10 @@ def build_thumbs(man):
             if sha256_file(pth) != rec[key + '_sha256']:
                 raise BuildError('%s: changed since the manifest recorded it'
                                  % os.path.relpath(pth, ROOT))
+            if rec.get('thumb_from') != [rec['source_sha256'], rec['mono_sha256']]:
+                raise BuildError('%s: the thumbnail is older than its %s source '
+                                 '(run os88xmart.py thumbs %s)'
+                                 % (aid, 'room' if k == 'R' else 'tree', aid))
             want = THUMB_ROOM if k == 'R' else THUMB_TREE
             w, h, rows = check_source(pth, 'room-m' if mono else 'room', *want)
             pics.append(P.thumb_record(rows, w, 1 if mono else 4))
@@ -3007,7 +3174,8 @@ def build_deco(man):
         if r['icon'] == 0xFFFF and (r['w'] > ICON_W or r['h'] > ICON_H):
             raise BuildError('def %d (%s) is %dx%d and has no palette icon'
                              % (d['id'], d['name'], r['w'], r['h']))
-        if r['icon'] != 0xFFFF and r['w'] <= ICON_W and r['h'] <= ICON_H:
+        if (r['icon'] != 0xFFFF and r['w'] <= ICON_W and r['h'] <= ICON_H
+                and 'stamped' not in d.get('flags', [])):
             raise BuildError('def %d (%s) fits a cell; drop its icon' % (d['id'], d['name']))
     names['COUNT'] = len(sprites)
     cells = {}
@@ -3178,6 +3346,9 @@ def main(argv=None):
     r.set_defaults(fn=cmd_record)
     a = ap.parse_args(argv)
     return a.fn(a)
+
+
+_fit_icons()
 
 
 if __name__ == '__main__':
