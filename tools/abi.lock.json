@@ -1,6 +1,6 @@
 {
  "DRV_VER": {
-  "fingerprint": "211b43b4b621567d7ea0e2f7e77d8366e545367f62a55c708b5cfd915609bfd9",
+  "fingerprint": "8b4ef219a1cd8bfae9f99e54c60fa83df6fdc68a222e2234415c96d27f92eee8",
   "version": 14
  },
  "HD_ABI_VER": {
@@ -8,7 +8,7 @@
   "version": 7
  },
  "PKG_FMT": {
-  "fingerprint": "b48312a14d9834f26e5ee97f07387ebce2fd2db6082a8b36713366dc1c2fa551",
+  "fingerprint": "fd3255641b70e715156abdb7fcf2ccdf715ae35b8abae388244ca745fccfcdb9",
   "version": 13
  },
  "VX_ABI_VER": {
@@ -2693,6 +2693,20 @@
    "from": 14,
    "guard": "DRV_VER",
    "reason": "merge of main's JOYSTICK.DRV (#410: DRVC_JOY 11, DQ_MAXREC 14, the JOYV_/JOYS_ constants, DSV_CPTICK) with the wallpaper's OSAPI_GFX_DESK CF clarification (SPEC 136.5.1): all additions or clarifications, nothing built before changes, no bump",
+   "to": 14
+  },
+  {
+   "fingerprint": "fd3255641b70e715156abdb7fcf2ccdf715ae35b8abae388244ca745fccfcdb9",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "OSAPI_DRV_USE: DRVC_WALL applies a .WAL (SPEC 136.12.4) - an equate added, no cell moved",
+   "to": 13
+  },
+  {
+   "fingerprint": "8b4ef219a1cd8bfae9f99e54c60fa83df6fdc68a222e2234415c96d27f92eee8",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "OSAPI_DRV_USE: DRVC_WALL applies a .WAL (SPEC 136.12.4) - an equate added, no cell moved",
    "to": 14
   }
  ]

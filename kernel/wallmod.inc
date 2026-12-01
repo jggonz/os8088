@@ -43,12 +43,25 @@ WL_NENT     equ 1               ; ONE entry (SPEC.md 136.5): CF = 1 lay the
 WLV_QUERY   equ 0               ; CPG_WALL's AL, passed straight through
 WLV_CHOOSE  equ 1
 WLV_NONE    equ 2
-WLV_BOOT    equ 3               ; the boot's: SYSTEM\APPDATA\DESKWALL.WAL
+WLV_BOOT    equ 3               ; the boot's: SYSTEM\APPDATA\DESKWALL.WAL -
+                                ; NOT renumbered past the gate's 3..5 below:
+                                ; .boot3 assembles it as an immediate, and a
+                                ; new number is a changed byte in every
+                                ; wallpaper kernel's image (SPEC.md 136.12.2)
+WLV_HERE    equ 4               ; CPG_WALL's WLG_HERE: a bare name, here
+WLV_MEM     equ 5               ; ...and WLG_MEM: ES:SI, CX bytes of a .WAL
+WLG_HERE    equ 3               ; CPG_WALL's AL (SPEC.md 136.12.2): the gate
+WLG_MEM     equ 4               ; maps these two to WLV_HERE/WLV_MEM with an
+WLG_BROWSE  equ 5               ; `inc`; BROWSE is the gate's own (CTRL.DRV)
+DRVC_WALL   equ 0xFE            ; OSAPI_DRV_USE's DRVU_UP with this "class" is
+                                ; the package door to WLG_MEM (136.12.4): no
+                                ; drv_tab row can answer it (DRVC_MAX < it).
+                                ; apps/os88api.inc publishes the same number
 WLR_MOD     equ 1               ; WALL.DRV missing, refused, or no heap
 WLR_FILE    equ 2               ; the file or a folder on its path not read
 WLR_BAD     equ 3               ; not a SPEC.md 136.2 .WAL
 WLR_SAVE    equ 4               ; DESKWALL.WAL could not be written
-WLR_OP      equ 5               ; an AL past WLV_NONE at the gate
+WLR_OP      equ 5               ; an AL past WLG_BROWSE at the gate
 WL_HDR      equ 20              ; SPEC.md 136.2's header
 WL_FMAX     equ WL_HDR + 64 * 64 / 2 + 64 * 64 / 8  ; 2,580: the largest file
 
@@ -892,7 +905,7 @@ wl_vrow:
 ; The caller holds the gfx lock or is the boot.
 ; =============================================================================
 wl_cmd:
-    cmp al, WLV_BOOT
+    cmp al, WLV_MEM
     ja .op
     push bx
     push cx
@@ -917,7 +930,7 @@ wl_cmd:
     retf
 
 wl_vt:
-    dw wl_query, wl_choose, wl_none, wl_boot
+    dw wl_query, wl_choose, wl_none, wl_boot, wl_here, wl_mem
 
 ; WLV_QUERY - AL = 1 shown (a tile is loaded: wl_ch), SI = cp_sbuf holding
 ; its name with the spaces cut; AL = 0 none
@@ -967,9 +980,11 @@ wl_boot:
 ; WLV_CHOOSE - the file at SI: read, checked, written to DESKWALL.WAL, and
 ; only then shown. Any refusal leaves what was shown (SPEC.md 136.4.1)
 wl_choose:
-    push si
     xor al, al                  ; the path says where it is
+.rd:
+    push si
     call wl_read
+.got:
     jc .x
     call wl_dstage
     call wl_save
@@ -979,6 +994,38 @@ wl_choose:
     pop si
     mov ah, [cs:wl_ch]          ; AH = 0: nothing shown now either (the gate
     ret                         ; drops the image); `mov` keeps CF
+
+; WLV_HERE - CHOOSE with no walk (SPEC.md 136.12.2): SI = a bare name in the
+; folder the machine stands in - a Browse answer, whose folder the Standard
+; File dialog left current (SPEC.md 38.7 step 7)
+wl_here:
+    mov al, 2                   ; wl_walk: here
+    jmp short wl_choose.rd
+
+; WLV_MEM - CHOOSE from memory (SPEC.md 136.12.2, the DRVC_WALL door):
+; ES:SI = a whole .WAL in any segment, CX = its length. A length past
+; WL_FMAX is WLR_BAD before a byte is copied; then wl_check and CHOOSE's tail
+wl_mem:
+    push si
+    mov al, WLR_BAD
+    cmp cx, WL_FMAX
+    ja .bad
+    push ds
+    push es
+    PUSH_CSDATA
+    pop es                      ; ES = this image's data...
+    pop ds                      ; ...DS = the caller's buffer
+    mov di, wl_scr
+    mov ax, cx                  ; DX:AX = the bytes, wl_check's input
+    cld
+    rep movsb
+    pop ds
+    xor dx, dx
+    call wl_check
+    jmp short wl_choose.got
+.bad:
+    stc
+    jmp short wl_choose.x
 
 ; wl_dstage - SI = cp_sbuf holding the active file's path from the boot root
 ; (CP_SBUF is 28: the path and its NUL, exactly). Clobbers AX, BX
@@ -1001,7 +1048,8 @@ wl_dpath:   db 'SYSTEM\APPDATA\DESKWALL.WAL', 0
 ; -----------------------------------------------------------------------------
 ; wl_read - read the .WAL at SI into wl_scr and check it (SPEC.md 136.2)
 ; in:  SI = the path (kernel segment, writable: wl_walk cuts it in place and
-;      mends it), AL = 1 rooted at the boot volume / 0 the path says
+;      mends it), AL = 1 rooted at the boot volume / 0 the path says / 2 a
+;      bare name in the current folder (WLV_HERE)
 ; out: CF = 0 a good file, [wl_len] its bytes; CF = 1, AL = WLR_FILE/WLR_BAD
 ; clobbers: AX, BX, CX, DX, SI, DI, ES
 ; -----------------------------------------------------------------------------
@@ -1015,9 +1063,14 @@ wl_read:
     mov cx, WL_FMAX             ; a bigger file is FERR_BIG before any data
     xor dx, dx                  ; is read (SPEC.md 18.4); a packed one comes
     call COLD_SEG:dwf_dskw_read ; through expanded (20.13.5)
-    jc .nf
+    jc .rf
     WLC drv_vol_back            ; (keeps every register and the flags)
     jmp wl_check
+.rf:
+    cmp ax, FERR_BIG            ; LONGER THAN ANY .WAL is not one: WLR_BAD,
+    jne .nf                     ; the answer wl_check gives a wrong length
+    WLC drv_vol_back            ; (SPEC.md 136.12.3: Browse offers anything
+    jmp wl_check.bad            ; that is not a picture as a .WAL)
 .nf:
     WLC drv_vol_back
     mov al, WLR_FILE
@@ -1063,8 +1116,9 @@ wl_save:
 ; one (no listing), as the Sticky Apps menu walks into STIKAPPS\.
 ; -----------------------------------------------------------------------------
 wl_walk:
-    or al, al
-    jnz .boot
+    cmp al, 1
+    ja .r                       ; 2: HERE - already standing in its folder
+    je .boot                    ; (CF = 0 out of the `ja`)
     cmp byte [si+1], ':'
     je .drive
     cmp byte [si], '\'
