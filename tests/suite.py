@@ -321,6 +321,22 @@ FAST = [
         "table holds a golden record, a round trip of every op, gk.inc's "
         "gk_ops and gk.h's GK_* against the compiler's, and the 133.7 "
         "refusals; red on two gk_ops rows swapped"),
+    Row("xmdisk", "soak", py("tests/unit/t_xmdisk.py"), 3.4,
+        "XMASTREE-SPEC 11.3 / brief US-13: the Christmas Tree Decorator disk "
+        "sets. tools/os88xmdisk.py's DISKS table is built again from the "
+        "CURRENT package and packs (a stale build/xmastree*.img proves "
+        "nothing), every image is read back with the host's own FAT reader and "
+        "must hold 4 clusters free, carry exactly the files the plan names "
+        "byte for byte, and decode every pack with the stamp xt_ids.h calls "
+        "XT_CONTENT_STAMP; each geometry's WHOLE SET must hold all 16 rooms "
+        "and 16 trees in colour and in black and white, in the pack the "
+        "catalog tables name, and the program disk must be a game by itself "
+        "(waits for XMSTART.XPK while it is pending). Red on a pack moved to "
+        "a disk it does not fit and on a pack left off every disk. It SKIPS "
+        "on a tree that has not built the package, which `all` does not",
+        wants=("build/xmastree.o88",),
+        inputs=("tools/os88xmdisk.py", "tools/os88xmpack.py", "apps/xmastree/xt_ids.h",
+                "apps/xmastree/xt_disks.h", "apps/xmastree/HELP.TXT")),
     Row("coldsym", "soak", py("tests/unit/t_coldsym.py"), 1.2,
         "SOAK (owner, 2026-11-11): about the suite's own harness and "
         "fixtures, not the OS - the release soak runs every row "
