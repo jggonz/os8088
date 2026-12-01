@@ -66,7 +66,11 @@ def wav_samples(path):
     if not path.exists():
         return 0
     size = path.stat().st_size
-    return max(0, (size - 44) // 2)
+    if size < 44:
+        return 0
+    with open(path, "rb") as f:             # FRAMES: the OPL capture is stereo
+        ch = struct.unpack_from("<H", f.read(24), 22)[0] or 1
+    return max(0, (size - 44) // (2 * ch))
 
 
 def finish_wav(path):
@@ -450,8 +454,8 @@ def tour_midi(r, ui, bank, songs, ntracks, ev, brk):
     ev["held_at_stop"] = sum(len(v) for v in X.scan_held(bytes(stream), {}).values())
     # play again and CLOSE the window: xa_done must release (offs, CC64/CC123,
     # MIDCLOSE) and free the pin with a song sounding
-    r.key("Enter")
-    r.wait(lambda: r.v("gkm_cur") == 1 and r.v("gkm_held", 1) == 2, "playing on MIDI again", 20)
+    r.key("Enter")                          # the selected track (the last N reached)
+    r.wait(lambda: r.v("gkm_cur") != 0 and r.v("gkm_held", 1) == 2, "playing on MIDI again", 20)
     M.guest_sleep(m, 1.0)
     stream += bytes.fromhex(midi_log(m)["bytes"])
     ui.close(r.win)
