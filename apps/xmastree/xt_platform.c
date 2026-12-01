@@ -104,6 +104,7 @@ void xt_flush(void)
     if (xt_render_slice()) xt_kick();
     else if (xt_about_up) os88_about_card_d(xt_win, xt_about_lines);
     os88_wm_grow(xt_win);
+    xt_music_tick();                    /* a slice ran: the music's turn */
 }
 
 int xt_fx_visible(void)
@@ -149,6 +150,7 @@ void xt_music(int play)
 void os88_onkey(int ascii, int scan, void *win)
 {
     (void)win;
+    xt_perf_input();
     if (ascii == 17) { xt_pf_quit(); return; }              /* Ctrl+Q */
     if (!ascii && scan == OS88_SCAN_ENTER) {                /* Alt+Enter, ascii 0 */
         xt_pf_fullscreen(!xt_full); return;
@@ -163,6 +165,7 @@ void os88_onkey(int ascii, int scan, void *win)
 void os88_onclick(int x, int y, void *win)
 {
     (void)win;
+    xt_perf_input();
     if (xt_about_up) { xt_about_up = 0; xt_invalidate_all(); xt_flush(); return; }
     if (xt_ui_click(x, y)) xt_invalidate_all();
     xt_flush();
@@ -171,6 +174,7 @@ void os88_onclick(int x, int y, void *win)
 void os88_onmouseup(int x, int y, void *win)
 {
     (void)win;
+    xt_perf_input();
     xt_ui_mouseup(x, y);
     xt_flush();
 }

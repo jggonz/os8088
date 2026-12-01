@@ -21,6 +21,8 @@
 /* ---- the queue -------------------------------------------------------------- */
 static int xt_q[XT_Q_MAX][4];           /* x1, y1, x2, y2: display, inclusive */
 static int xt_qn;
+static int xt_pf_armed, xt_pf_full;     /* the stopwatch's open spans */
+static int xt_spent;
 int xt_win_hidden;                      /* 1 = nothing shows: nothing to draw */
 
 void xt_queue_drop(void) { xt_qn = 0; }
@@ -36,7 +38,9 @@ int xt_queue_big(void)
 }
 
 /* Add a display rect; x1/x2 are rounded out to whole bytes, the rect is cut
- * to the content box. Coalesces with every entry it touches. */
+ * to the content box. Coalesces with every entry it OVERLAPS - not one it
+ * merely touches, so the room and the chrome beside it stay separate strips
+ * (a room strip then carries no text, and a toolbox strip no room). */
 void xt_invalidate(int x1, int y1, int x2, int y2)
 {
     int i, j;
@@ -53,8 +57,8 @@ void xt_invalidate(int x1, int y1, int x2, int y2)
     /* absorb every entry the new rect touches, until none does */
     i = 0;
     while (i < xt_qn) {
-        if (xt_q[i][0] <= nr[2] + 1 && nr[0] <= xt_q[i][2] + 1
-            && xt_q[i][1] <= nr[3] + 1 && nr[1] <= xt_q[i][3] + 1) {
+        if (xt_q[i][0] <= nr[2] && nr[0] <= xt_q[i][2]
+            && xt_q[i][1] <= nr[3] && nr[1] <= xt_q[i][3]) {
             if (xt_q[i][0] < nr[0]) nr[0] = xt_q[i][0];
             if (xt_q[i][1] < nr[1]) nr[1] = xt_q[i][1];
             if (xt_q[i][2] > nr[2]) nr[2] = xt_q[i][2];
@@ -78,11 +82,27 @@ void xt_invalidate(int x1, int y1, int x2, int y2)
     xt_qn++;
 }
 
+/* The whole window, as its REGIONS: the room, the toolbox, the action bar,
+ * the status line, and the room column's gaps (left of the room, above it,
+ * below it when there is no action bar). */
 void xt_invalidate_all(void)
 {
+    int ox, oy, rx, ry, rb, cb;
     xt_qn = 0;
-    xt_invalidate(xt_lr[XT_LR_CONT][0], xt_lr[XT_LR_CONT][1],
-        xt_lr[XT_LR_CONT][0] + xt_lr[XT_LR_CONT][2] - 1, xt_lr[XT_LR_CONT][1] + xt_lr[XT_LR_CONT][3] - 1);
+    xt_pf_mark(XT_PF_FULL);
+    xt_pf_full = 1;
+    ox = xt_lr[XT_LR_CONT][0]; oy = xt_lr[XT_LR_CONT][1];
+    rx = xt_lr[XT_LR_ROOM][0]; ry = xt_lr[XT_LR_ROOM][1];
+    rb = ry + (int)xt_rows;                     /* below the room */
+    cb = xt_lr[XT_LR_STAT][3] ? xt_lr[XT_LR_STAT][1] : oy + xt_lr[XT_LR_CONT][3];
+    if (xt_lr[XT_LR_ACT][3]) cb = xt_lr[XT_LR_ACT][1];
+    xt_invalidate_region(XT_LR_ROOM);
+    if (ry > oy) xt_invalidate(rx, oy, rx + XT_ROOM_W - 1, ry - 1);
+    if (rx > ox) xt_invalidate(ox, oy, rx - 1, cb - 1);
+    if (cb > rb) xt_invalidate(rx, rb, rx + XT_ROOM_W - 1, cb - 1);
+    xt_invalidate_region(XT_LR_TOOL);
+    xt_invalidate_region(XT_LR_ACT);
+    xt_invalidate_region(XT_LR_STAT);
 }
 
 /* a layout region by index (XT_LR_*) */
@@ -263,26 +283,32 @@ static void xt_room_compose(int sx, int sy, int sw, int sn)
 }
 
 /* ---- the slice -----------------------------------------------------------------
- * Strips off the queue, under the lock with the clip armed, until the slice's
- * budget of band bytes is spent (XT_SLICE_BYTES, about a tick of XT work;
- * every strip is charged XT_STRIP_COST on top for its calls), so twelve snow
- * cells cost one slice and a full room costs a dozen. Returns 1 when work
- * remains. */
-static int xt_spent;
+ * Strips off the queue, under the lock with the clip armed, until the slice
+ * has run XT_SLICE_PIT (30 ms on the pit_now clock): TIME, not bytes, because
+ * a strip's cost is its pixels AND its calls - a toolbox strip of text costs
+ * more than a room strip of the same bytes - and because a faster machine
+ * should simply do more of it. A strip's height comes from what the last
+ * strip of the same width cost a row (a cheap first guess before that), so
+ * no one strip runs past the slice. Returns 1 when work remains. */
+int xt_slice_bytes_max;                 /* the most band bytes a slice spent */
+static unsigned xt_rowcost, xt_rowcost_w;   /* pit units a row, at that width */
 static int xt_render_strip(void)
 {
-    int x, y, w, h, n, rows, bpr, budget, ground, inroom;
+    int x, y, w, h, n, rows, bpr, ground, inroom;
+    unsigned t0, left;
     x = xt_q[0][0]; y = xt_q[0][1];
     w = xt_q[0][2] - x + 1; h = xt_q[0][3] - y + 1;
     rows = bx_rows(x, y, w, h);
     if (rows <= 0) { xt_qn = 0; return 0; }
     bpr = (w >> 3) * (xt_lay_bpp >= 4 ? 4 : 1);
-    budget = (XT_SLICE_BYTES - xt_spent) / bpr;
-    if (budget < 1) budget = 1;
-    n = h;
+    t0 = xt_pf_elapsed(XT_PF_SLICE);
+    left = t0 < XT_SLICE_PIT ? XT_SLICE_PIT - t0 : 0;
+    if (xt_rowcost && xt_rowcost_w == w) n = (int)(left / xt_rowcost);
+    else n = XT_FIRST_BYTES / bpr;
+    if (n < 1) n = 1;
+    if (n > h) n = h;
     if (n > rows) n = rows;
-    if (n > budget) n = budget;
-    xt_spent += n * bpr + XT_STRIP_COST;
+    xt_spent += n * bpr;
     /* a strip wholly inside the room is covered by the base: no ground fill */
     inroom = xt_base && x >= xt_lr[XT_LR_ROOM][0] && y >= xt_lr[XT_LR_ROOM][1]
         && x + w <= xt_lr[XT_LR_ROOM][0] + xt_lr[XT_LR_ROOM][2]
@@ -292,6 +318,8 @@ static int xt_render_strip(void)
     xt_room_compose(x, y, w, n);
     xt_ui_strip(x, y, w, n);
     bx_out();
+    xt_rowcost = (xt_pf_elapsed(XT_PF_SLICE) - t0) / (unsigned)n + 1;
+    xt_rowcost_w = w;
     xt_q[0][1] += n;
     if (xt_q[0][1] > xt_q[0][3]) {
         xt_qn--;
@@ -301,18 +329,39 @@ static int xt_render_strip(void)
     return xt_qn != 0;
 }
 
-
-int xt_slice_bytes_max;                 /* the most a slice has spent (measured) */
 int xt_render_slice(void)
 {
     int more;
     xt_spent = 0;
     more = xt_qn != 0;
-    if (more) xt_pf_band();
-    while (more && xt_spent < XT_SLICE_BYTES)
+    if (!more) return 0;
+    xt_pf_mark(XT_PF_SLICE);
+    xt_pf_band();
+    while (more && xt_pf_elapsed(XT_PF_SLICE) < XT_SLICE_PIT)
         more = xt_render_strip();
+    xt_pf_span(XT_PF_SLICE, XT_PF_SLICE);
     if (xt_spent > xt_slice_bytes_max) xt_slice_bytes_max = xt_spent;
+    if (xt_pf_armed == 2) { xt_pf_span(XT_PF_FIRST, XT_PF_INPUT); xt_pf_armed = 1; }
+    if (!xt_qn) {
+        if (xt_pf_armed) { xt_pf_span(XT_PF_DONE, XT_PF_INPUT); xt_pf_armed = 0; }
+        if (xt_pf_full) { xt_pf_span(XT_PF_FULL, XT_PF_FULL); xt_pf_full = 0; }
+    }
     return xt_qn != 0;
+}
+
+void xt_perf_input(void) { xt_pf_mark(XT_PF_INPUT); xt_pf_armed = 2; }
+
+void xt_perf_reset(void)
+{
+    int i;
+    for (i = 0; i < 8; i++) { xt_pf[i * 6 + 4] = 0; xt_pf[i * 6 + 5] = 0; }
+}
+
+void xt_music_tick(void)
+{
+    xt_pf_span(xt_loading ? XT_PF_TICKLOAD : XT_PF_TICK, XT_PF_TICK);
+    xt_pf_mark(XT_PF_TICK);
+    gkm_tick();
 }
 
 /* ---- per-pixel opacity (the scene's hit test) ---------------------------------- */

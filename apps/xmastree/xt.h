@@ -139,8 +139,8 @@ int  xt_to_display_y(int ly);
  * bounded slices. A display rect is absolute and inclusive; a logical one
  * (xt_dirty, the scene's hook) is room space.                              */
 #define XT_Q_MAX       48       /* queued display rects (40 snow cells fit) */
-#define XT_SLICE_BYTES 4096     /* band bytes a slice may compose: ~1 XT tick */
-#define XT_STRIP_COST  256      /* a strip's calls, charged as bytes */
+#define XT_SLICE_PIT   35800u   /* a slice's time: 30 ms of pit_now (838 ns) */
+#define XT_FIRST_BYTES 1024     /* a strip's band bytes before its cost is known */
 void xt_invalidate(int x1, int y1, int x2, int y2);
 void xt_invalidate_all(void);
 void xt_invalidate_region(int which);   /* XT_LR_* */
@@ -255,7 +255,23 @@ void xt_load_failed(int code);  /* a pack load refused: XP_E_*, xp_err_pack. UI 
 void xt_slice_start(void);      /* the first wake: open the first scene. UI */
 const char *xt_route_text(void);/* the music route in effect, in words */
 void xt_music(int play);
-#define xt_music_tick() gkm_tick()  /* music lane: xa_tick() */
+void xt_music_tick(void);       /* the music clock (gkm_tick; music lane: xa_tick) */
+
+/* ---- the stopwatch (xt_native.inc): 838 ns units, read by the perf row ---- */
+#define XT_PF_INPUT    0        /* mark: an input that produced work */
+#define XT_PF_FIRST    1        /* span: input -> end of its first slice */
+#define XT_PF_DONE     2        /* span: input -> the queue drained */
+#define XT_PF_SLICE    3        /* span: one slice (lock held) */
+#define XT_PF_TICK     4        /* span: music tick -> music tick (not loading) */
+#define XT_PF_FULL     5        /* span: a whole-window invalidate -> drained */
+#define XT_PF_LOAD     6        /* span: one pack load */
+#define XT_PF_TICKLOAD 7        /* span: music tick gap while a load runs */
+extern unsigned xt_pf[48];      /* {mark lo hi, last lo hi, max lo hi} x 8 */
+void xt_pf_mark(int i);
+void xt_pf_span(int i, int from);
+unsigned xt_pf_elapsed(int from);   /* since mark[from], <= 65535 (55 ms) */
+void xt_perf_input(void);       /* UI: call where an input starts work */
+void xt_perf_reset(void);       /* zero every max */
 
 /* ---- SEAMS: each lane's module defines these; xt_stub.c holds the bodies
  * until it does (delete a stub when its module lands). All run on the UI

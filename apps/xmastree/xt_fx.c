@@ -32,6 +32,8 @@ static unsigned char xt_string_lit[XT_ITEMS_MAX / 8];   /* per slot, bit set = l
 static int xt_cat_frame, xt_cat_ticks;
 
 static unsigned char xt_fx_sh[4];       /* a flame sprite's head */
+static XTWord xt_fx_rev = 0xFFFFu;      /* the revision xt_fx_nanim counted */
+static int xt_fx_nanim;
 static const int xt_snow_per_q[4] = {0, XT_SNOW_LOW, XT_SNOW_NORMAL, XT_SNOW_HIGH};
 static const int xt_rate_per_q[4] = {0, 4, 2, 1};
 
@@ -82,6 +84,7 @@ void xt_fx_reset(void)
         xt_dot_dirty(xt_snow_xy[i * 2], xt_snow_xy[i * 2 + 1]);
     xt_snow_n = 0;
     xt_fire_shown = -1;
+    xt_fx_rev = 0xFFFFu;                        /* a new scene: count again */
     want = (xt_fx & XT_FX_SNOW) && xt_glass_box() ? xt_snow_per_q[xt_fx_tier()] : 0;
     for (i = 0; i < want; i++) xt_snow_spawn(i, 1);
     xt_snow_n = want;
@@ -184,12 +187,32 @@ static void xt_items_step(void)
     if (strings) { xt_twinkle_s++; if (xt_twinkle_s >= strings) xt_twinkle_s = 0; }
 }
 
+/* How many placed items animate (the cat, light strings, candles...):
+ * counted again only when a command moved the revision, so a scene with
+ * nothing animated and the effects off costs a tick two compares. */
+static int xt_fx_anim(void)
+{
+    int s, def;
+    XTDef *d;
+    if (xt_rev == xt_fx_rev) return xt_fx_nanim;
+    xt_fx_rev = xt_rev;
+    xt_fx_nanim = 0;
+    for (s = 0; s < XT_ITEMS_MAX; s++) {
+        def = xt_item[s].def;
+        if (!def) continue;
+        if (def == XT_DEF_STRING || def == XT_DEF_CAT) { xt_fx_nanim++; continue; }
+        d = xt_def((XTWord)def);
+        if (d && d->nframes > 1) xt_fx_nanim++;
+    }
+    return xt_fx_nanim;
+}
+
 /* Anything to animate at all? (zero work when nothing is on) */
 static int xt_fx_any(void)
 {
     if (xt_fx & (XT_FX_FIRE | XT_FX_SNOW)) return 1;
     if (xt_fire_shown >= 0) return 1;           /* the fire still to put out */
-    return xt_nitems != 0;                      /* the cat, lights, candles */
+    return xt_fx_anim() != 0;
 }
 
 /* The 18.2 Hz pulse (from ontimer, after the music). Never draws. */

@@ -79,6 +79,7 @@ void xt_slice_start(void)
     xt_fx_reset();
     xt_say("Kyiv with the Classic Fir. 1-4 pick, click to place.", "");
     xt_invalidate_all();
+    xt_perf_reset();
 }
 
 static void xt_after_scene(int r)
@@ -121,6 +122,7 @@ int xt_ui_key(int ascii, int scan)
         return 0;
     }
     if (ascii == 'r' || ascii == 'R') { xt_room_toggle(); return 0; }
+    if (ascii == 'p' || ascii == 'P') { xt_invalidate_all(); return 0; }   /* a full repaint (measurement) */
     if (ascii == 26) { xt_select(-1); xt_after_scene(xt_undo()); xt_fx_reset(); return 0; }
     if (ascii == 25) { xt_select(-1); xt_after_scene(xt_redo()); xt_fx_reset(); return 0; }
     if ((ascii == 'c' || ascii == 'C') && xt_sel >= 0) { xt_after_scene(xt_cmd_cycle((XTWord)xt_sel)); return 0; }
@@ -190,6 +192,7 @@ void xt_tick(void)
     os88_mouse(&xt_ms);
     if (xt_ms.x == xt_ms_x && xt_ms.y == xt_ms_y) return;
     xt_ms_x = xt_ms.x; xt_ms_y = xt_ms.y;
+    xt_perf_input();
     if (!xt_to_logical(xt_ms.x, xt_ms.y, &xt_slx, &xt_sly)) { xt_preview_off(); xt_kick(); return; }
     ok = xt_place_test((XTWord)xt_tool, xt_slx, xt_sly);
     xt_preview(xt_tool, 0, xt_pt_rx, xt_pt_ry, ok);

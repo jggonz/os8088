@@ -356,11 +356,13 @@ int xp_load(int room, int tree)
     depth = xt_depth_mono();
     xp_err = XP_OK;
     xp_nb = 0; xp_nt = 0;
+    xt_pf_mark(XT_PF_LOAD);
     xp_op_begin((room ? XP_ROOM_EST : 0) + (tree ? XP_TREE_EST : 0));
     r = XP_OK;
     if (room) r = xp_room_load(room, depth);
     if (!r && tree) r = xp_tree_load(tree, depth);
     xp_op_end();
+    xt_pf_span(XT_PF_LOAD, XT_PF_LOAD);
     if (r) {
         if (xp_nb) os88_mem_free(xp_nb);
         xp_nb = 0;
