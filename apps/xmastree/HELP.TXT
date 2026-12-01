@@ -74,8 +74,8 @@ changing a disk. Put the Program disk back before you save.
   720 KB            Program disk (all trees and the Kyiv room in colour,
                     every room and tree in black and white) and a Rooms disk
   360 KB            Program disk (a starter room and trees), a disk with
-                    the trees and the black and white set, a disk of
-                    colour rooms, and a CGA colour disk
+                    the black and white set and rooms 2 to 8, a disk with
+                    the colour trees and rooms 9 to 16, and a CGA colour disk
 On a monochrome screen (Hercules, or CGA in its windowed two-colour mode)
 only the black and white set is used.
 

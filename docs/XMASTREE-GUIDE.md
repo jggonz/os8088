@@ -99,8 +99,8 @@ pack files (`XM*.XPK`) next to the program. Every disk has a plain-text
 | 720 KB | 1 of 2: Program disk | XMASTREE.O88, HELP.TXT, XMBASE.XPK, XMMONO.XPK |
 | 720 KB | 2 of 2: Rooms and CGA disk | XMROOM1.XPK, XMROOM2.XPK, XMCGA.XPK, XMASCGA.O88 |
 | 360 KB | 1 of 4: Program disk | XMASTREE.O88, HELP.TXT, XMSTART.XPK |
-| 360 KB | 2 of 4: Trees and black and white disk | XMBASE.XPK, XMMONO.XPK |
-| 360 KB | 3 of 4: Colour rooms disk | XMROOM1.XPK, XMROOM2.XPK |
+| 360 KB | 2 of 4: Black and white and rooms 2-8 disk | XMMONO.XPK, XMROOM1.XPK |
+| 360 KB | 3 of 4: Colour trees and rooms 9-16 disk | XMBASE.XPK, XMROOM2.XPK |
 | 360 KB | 4 of 4: CGA colour disk | XMASCGA.O88, XMCGA.XPK |
 <!-- /xmdisk:table -->
 
@@ -123,9 +123,10 @@ CGA disk adds the other fifteen colour rooms and the CGA colour set.
 
 **On 360 KB floppies** the Program disk carries a starter room and a few trees
 in colour and in black and white. A black-and-white machine (Hercules, or a
-CGA screen in its two-colour mode) needs the Program disk and the "Trees and
-black and white" disk. A colour machine also wants the same disk (it holds all
-the trees) and the "Colour rooms" disk. The "CGA colour" disk holds the
+CGA screen in its two-colour mode) needs the Program disk and the "Black and
+white and rooms 2-8" disk. A colour machine wants the "Colour trees and rooms
+9-16" disk (all the colour trees) and the "Black and white and rooms 2-8" disk
+(rooms 2 to 8). The "CGA colour" disk holds the
 full-screen four-colour version.
 
 ### Changing disks

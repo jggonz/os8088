@@ -1576,17 +1576,17 @@
   "sources": [
    "apps/xmastree"
   ],
-  "stamped": "4db54c243",
-  "strings": "aa8844249d095891",
-  "why": "first page: written from XMASTREE-SPEC 14, before the XMASCGA package lands; re-read when it does"
+  "stamped": "3a9cb6e60",
+  "strings": "76301d486256af79",
+  "why": "re-read; unchanged, still awaiting the XMASCGA package"
  },
  "XMASTREE_O88": {
   "sources": [
    "apps/xmastree"
   ],
-  "stamped": "4db54c243",
-  "strings": "aa8844249d095891",
-  "why": "first page: written from the UI's menus, keys and strings (tx-ui.txt, tx-help.txt), XMASTREE-SPEC 8-11 and the disk plan in tools/os88xmdisk.py"
+  "stamped": "3a9cb6e60",
+  "strings": "76301d486256af79",
+  "why": "re-read after HELP.TXT disk wording changed (360KB split) and the UI merge; page needs no change"
  },
  "XMEM_DRV": {
   "sources": [
