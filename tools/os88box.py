@@ -797,12 +797,22 @@ def launch(vm, name=None, a=None, b=None, c=None, d=None, mem=None, sets=(),
     # REFUSED - box-dtwrite's priming boot died on it in 0.4 s in the
     # whole-tier soak (2026-11-28), 86Box having logged "listening" just
     # after. So the connect is retried inside the same 30 s, while it lives
+    #
+    # **AND THE CONNECTION THAT GOT IN IS THE ONE THE BOX KEEPS.** This
+    # closed it and let `Box.cmd` dial a second one, and 86Box's automation
+    # server refuses a connect made straight after a client hangs up, with
+    # the process alive and well: the 286-mega boot loop measured it 3 times
+    # in 12 launches (os.waitpid: still running), and megacz read it as
+    # "megacz<leg><pid> is not running ... Connection refused" - 86Box
+    # "exiting" at the start of a leg, on main's tree as on the wallpaper
+    # branch's, with and without any one file on the disk
     while True:
         s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         try:
             s.connect(sock)
             break
         except ConnectionRefusedError:
+            s.close()
             if p.poll() is not None:
                 raise SystemExit("os88box: 86Box exited at once (%d); see "
                                  "%s/stderr.log and 86box.log"
@@ -811,9 +821,8 @@ def launch(vm, name=None, a=None, b=None, c=None, d=None, mem=None, sets=(),
                 raise SystemExit("os88box: the automation socket refused "
                                  "connections for 30s; see %s/86box.log" % run)
             time.sleep(0.02)
-        finally:
-            s.close()
     box = Box(name)
+    box._s, box._f = s, s.makefile("r")
     box.cmd("status")
     return box
 
