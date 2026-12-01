@@ -336,7 +336,7 @@ FAST = [
         "on a tree that has not built the package, which `all` does not",
         wants=("build/xmastree.o88",),
         inputs=("tools/os88xmdisk.py", "tools/os88xmpack.py", "apps/xmastree/xt_ids.h",
-                "apps/xmastree/xt_disks.h", "apps/xmastree/HELP.TXT")),
+                "apps/xmastree/xt_disks.txt", "apps/xmastree/HELP.TXT")),
     Row("coldsym", "soak", py("tests/unit/t_coldsym.py"), 1.2,
         "SOAK (owner, 2026-11-11): about the suite's own harness and "
         "fixtures, not the OS - the release soak runs every row "

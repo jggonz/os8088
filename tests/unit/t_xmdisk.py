@@ -25,7 +25,8 @@ holds:
     is printed, not failed, so this row is green while a lane catches up);
   * "copy the whole set into one folder" holds every file name once, with
     identical bytes wherever a name repeats (XMDISK.TXT aside);
-  * the generated header apps/xmastree/xt_disks.h is current.
+  * the generated labels apps/xmastree/xt_disks.txt are current and, once the
+    UI's catalog text carries them, identical to its lines 208-213.
 
 It SKIPS (green, loudly) on a tree that has not built the package and the
 packs, which `all` does not. Needs `make xmastree xmastreepacks`. ~2 s.
@@ -72,9 +73,18 @@ def main():
     check(len(tabs["room"]) == 16 and len(tabs["tree"]) == 16,
           "xt_ids.h carries the 16-room and 16-tree pack tables")
 
-    check(D.header_text() == open(os.path.join(ROOT, "apps", "xmastree", "xt_disks.h")).read(),
-          "apps/xmastree/xt_disks.h is what `tools/os88xmdisk.py header` writes",
+    check(D.labels_text() == open(os.path.join(ROOT, "apps", "xmastree", "xt_disks.txt")).read(),
+          "apps/xmastree/xt_disks.txt is what `tools/os88xmdisk.py text` writes",
           "the insert-disk dialog and XMDISK.TXT would say different words")
+    cat = os.path.join(ROOT, "apps", "xmastree", "art", "ui", "tx-cat.txt")
+    if os.path.exists(cat):
+        have = [ln.rstrip() for ln in open(cat) if re.match(r"2(0[89]|1[0-3]) ", ln)]
+        want = [ln for ln in D.labels_text().splitlines() if re.match(r"\d+ ", ln)]
+        if have:
+            check(have == want,
+                  "the UI catalog's disk lines 208-213 are the generated labels",
+                  "the dialog would name a disk the player cannot find; paste "
+                  "apps/xmastree/xt_disks.txt's lines over them", got=have, want=want)
 
     pending = sorted({n for d in D.DISKS for n in d["files"]
                       if not os.path.exists(D.src_path(n, BUILD))})
