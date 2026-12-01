@@ -5220,7 +5220,7 @@ sb_l_fstep:  db '  probe stop hex', 0
 sb_l_fvrd:   db '  verdict 1=kept 0=gone', 0
 
 sb_s_h_lad:  db '-- the clock: which rung of the RTC ladder answered (SPEC.md 37.90) --', 0
-sb_s_h_lad2: db '   tier 0 none 1 AT 2 MM58167 3 RP5C01 4 BIOS; stop FF passed, 01-07 no.', 0
+sb_s_h_lad2: db '   tier 0 none 1 AT 2 MM58167 3 RP5C01 4 BIOS; stop FF/FE ok, 01-07 no.', 0
 sb_s_cnone:  db '   this kernel publishes no clock block (built before SPEC.md 37.92).', 0
 sb_l_ctier:  db '  tier that answered', 0
 sb_l_cref:   db '  int 1Ah readable', 0

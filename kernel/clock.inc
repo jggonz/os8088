@@ -107,11 +107,15 @@
 %endmacro
 ; clk_ns_stamp: AX = the year, DL = the month -> the two year bytes (0Ah is
 ; ASTCLOCK's, 0Eh 86Box's), the month shadow and 0Bh's magic written back to
-; the card; preserves all. %1 = this copy's ns_put, %2 its tobcd. The year is
+; the card; preserves all. %1 = this copy's ns_put. THE MONTH SHADOW IS
+; BINARY, as ASTCLOCK writes it (SPEC.md 37.90.1): GLaTICK writes BCD, but
+; binary 0Ah..0Ch sorts below BCD 10h..12h, so its "saved > current" test
+; stays right either way - whereas a BCD 10h..12h is 16..18 to ASTCLOCK and
+; costs that machine a year at its next boot. The year is
 ; SUBTRACTED FIRST, THEN CLAMPED: the borrow is the "before CLK_YMIN" test and
 ; is exact for any 16-bit input, and the clamp happens before the card is
 ; written. AH carries the year byte into BOTH writes because ns_put banks AX.
-%macro CLK_NS_STAMP_BODY 2
+%macro CLK_NS_STAMP_BODY 1
     push ax
     push dx
     pushf
@@ -129,9 +133,7 @@
     call %1
     mov al, CLK_NS_YRB
     call %1
-    mov al, dl
-    call %2
-    mov ah, al
+    mov ah, dl                  ; binary, not BCD - see the banner
     mov al, CLK_NS_LMON
     call %1
     mov ax, (CLK_NS_MAGIC << 8) | CLK_NS_OK     ; one store, not two
@@ -312,8 +314,10 @@ clk_init:
 ;      with no writes; a machine whose BIOS cannot read the clock cannot pass
 ;      it, which is exactly the guard that keeps this rung off a SixPakPlus.
 ;   4. The National MM58167 at 2C0h - the AST SixPakPlus and its clones. Its
-;      probe has one write (a scratch nibble, restored), which is why it runs
-;      after rung 3 has had its read-only look at the same address.
+;      probe has two writes (scratch nibbles, restored), which is why it runs
+;      after rung 3 has had its read-only look at the same address. A chip
+;      that passes is claimed even when its counters hold no date
+;      (SPEC.md 37.90.1).
 ;   5. int 1Ah after all, for a machine whose BIOS is the only thing that
 ;      knows where its clock is. Reads work; writes may silently do nothing,
 ;      and there is no way to find out from here.
@@ -374,9 +378,11 @@ clk_probe:
     call clk_ns_probe
     jc .no_ns
     call clk_ns_read
-    jc .no_ns
     mov al, CLK_T_NS
-    jmp short .found
+    jnc .found
+    mov byte [clk_dbg_step], 0xFE   ; SPEC.md 37.90.1: the chip, but no date in
+    jmp short .claim            ; it - claim it on the fallback date, so the
+                                ; Date/Time page has a clock to write to
 .no_ns:
 %endif
 
@@ -394,9 +400,11 @@ clk_probe:
     stc
     ret
 .found:
+    call clk_commit             ; ...and the claim WITHOUT a commit: clk_init
+.claim:                         ; already stored the fallback date
     BLOBMARK 39                  ; 39: SOME rung claimed a clock, and AL says
     mov [clk_tier], al          ; which - four `mov byte [abs], imm8` at 5
-    call clk_commit             ; bytes each became four `mov al, imm8` at 2,
+                                ; bytes each became four `mov al, imm8` at 2,
     mov [clk_dbg_tier], al      ; and this one store. clk_commit banks AX, so
                                 ; AL is still the tier for SPEC.md 37.92's
                                 ; publication. `.none` never arrives here and
@@ -841,7 +849,7 @@ CLK_NS_DOW  equ 0x05            ; 1..7, three bits wide
 CLK_NS_DOM  equ 0x06
 CLK_NS_MON  equ 0x07
 CLK_NS_RMS  equ 0x08            ; RAM: no LOW nibble - the second signature
-CLK_NS_LMON equ 0x09            ; RAM: the month we last wrote
+CLK_NS_LMON equ 0x09            ; RAM: the month we last wrote, BINARY
 CLK_NS_YRA  equ 0x0A            ; RAM: year - 1980, the ASTCLOCK convention
 CLK_NS_OK   equ 0x0B            ; RAM: the magic below = those bytes are ours
 CLK_NS_SIG  equ 0x0D            ; RAM: no HIGH nibble - the first signature
@@ -893,10 +901,10 @@ clk_ns_put:                     ; the overlay's copy (CLK_NS_PUT_BODY above)
 
 
 ; -----------------------------------------------------------------------------
-; clk_ns_fields - the six counters into clk_tb_*
+; clk_ns_fields - the five date and time counters into clk_tb_*
 ; out: CF = 1 = something is not a plausible date; preserves all registers
 ;
-; SIX NEAR-IDENTICAL BLOCKS - read a register, BCD-decode it, range-check it,
+; FIVE NEAR-IDENTICAL BLOCKS - read a register, BCD-decode it, range-check it,
 ; store it - differing only in the register, the bounds and the destination.
 ; They are a table and a walker here. The REFUSAL ORDER changes from "the
 ; textually first failure" to "the table's order", which is the same order,
@@ -904,7 +912,7 @@ clk_ns_put:                     ; the overlay's copy (CLK_NS_PUT_BODY above)
 ;
 ; THE TABLE IS THE LADDER'S DATA AND IS READ CS-RELATIVE. The ladder runs at
 ; B3_SEG (FAT_SEG on kern_small) while DS is KERNEL_SEG, so a plain `[si]`
-; would read six rows out of
+; would read five rows out of
 ; the kernel image instead - the trap SPEC.md 2.5 names and drvp_sbbase's own
 ; comment repeats. NASM will not warn about it.
 ; -----------------------------------------------------------------------------
@@ -912,11 +920,10 @@ clk_ns_ftab:                    ; register, min, max, destination
     db CLK_NS_SEC, 0, 59, clk_tb_s  - clk_tb_h
     db CLK_NS_MIN, 0, 59, clk_tb_mi - clk_tb_h
     db CLK_NS_HR,  0, 23, clk_tb_h  - clk_tb_h
-    db CLK_NS_DOW, 1,  7, 0x80      ; 0x80 = RAW and DISCARDED: the day of the
-                                    ; week is three bits wide, so the whole
-                                    ; BYTE must be 1..7, which is a structural
-                                    ; test and not just a range one - it is
-                                    ; not BCD and nothing keeps it
+                                    ; NO DAY-OF-WEEK ROW (SPEC.md 37.90.1):
+                                    ; nothing keeps it, and ASTCLOCK never
+                                    ; writes it, so a card only ASTCLOCK has
+                                    ; set holds whatever it powered up with
     db CLK_NS_DOM, 1, 31, clk_tb_d  - clk_tb_h
     db CLK_NS_MON, 1, 12, clk_tb_mo - clk_tb_h
 
@@ -927,7 +934,7 @@ clk_ns_fields:
     push dx
     push si
     mov si, clk_ns_ftab
-    mov cx, 6
+    mov cx, 5
     cld
 .f:
     cs lodsb                    ; the register...
@@ -938,21 +945,16 @@ clk_ns_fields:
     cs lodsb                    ; AL = the destination code
     mov bh, al
     mov al, bl
-    or bh, bh
-    js .rng                     ; raw: no BCD decode, and nothing stored
     call clk_bcd
     jc .no
-.rng:
     cmp al, dl
     jb .no
     cmp al, dh
     ja .no
-    or bh, bh
-    js .nx
     mov bl, bh
     xor bh, bh
     mov [clk_tb_h+bx], al       ; DS-relative, and clk_tb_h is the base every
-.nx:                            ; destination in the table is an offset from
+                                ; destination in the table is an offset from
     loop .f
     pop si
     pop dx
@@ -979,8 +981,8 @@ clk_ns_fields:
 ; the datasheet's own table) - and that is what every driver since ASTCLOCK
 ; has used to recognise it. AST's technical bulletin describes the same test.
 ;
-; The read-only halves run FIRST and the counters have to read as a date
-; before either write happens, because 2C0h is a contested address: the
+; The read-only halves run FIRST and the counters have to read as BCD
+; digits before either write happens, because 2C0h is a contested address: the
 ; Toshiba's TC8521 puts its MODE register at 2CDh, and blindly writing AAh
 ; there would move a stranger's chip onto its NVRAM page. Rung 3 has already
 ; had its read-only look by the time this runs.
@@ -990,6 +992,14 @@ clk_ns_fields:
 ; back with its low nibble clear; on a TC8521 that same port is the 10-day
 ; counter, two bits wide, and FFh reads back as 3. Both bytes are saved and
 ; restored whatever the verdict.
+;
+; IDENTITY, NOT CONTENTS (SPEC.md 37.90.1). Every gate here asks "is this an
+; MM58167?" and none asks "does it hold a good date?" - a card with a flat
+; battery or one nobody ever set is still the clock, and refusing it left the
+; Date/Time page with nothing to write to, so the user could never fix it.
+; ASTCLOCK v1.21 claims the chip on one bit and lets the user set it; we keep
+; the identity gates and take that half of its trust model. clk_probe is
+; where a chip that passes but holds no date is claimed anyway.
 ; -----------------------------------------------------------------------------
 clk_ns_probe:
     push ax                     ; ...and NOT BX: this body never names it, and
@@ -1030,9 +1040,9 @@ clk_ns_probe:
     call clk_rp_fields
     jnc .no
     mov byte [clk_dbg_step], 5
-    call clk_ns_scan            ; the counters, with the same rollover
-    jc .no                      ; retries the read gets - a ripple caught
-                                ; mid-carry is not "no card"
+    call clk_ns_shape           ; the counters are DIGITS - not that they are
+    jc .no                      ; a date, which is clk_ns_read's question and
+                                ; no longer a reason to refuse the chip
     ; --- 0Dh has no HIGH nibble, so AAh must read back exactly 0Ah --------
     ; IF THE USER'S SIXPAKPLUS IS NEVER DETECTED, THIS IS THE FIRST LINE TO
     ; SUSPECT. The datasheet says unused bits "are held at a logical zero
@@ -1064,6 +1074,48 @@ clk_ns_probe:
 .no:
     pop ax
     stc
+    ret
+
+; -----------------------------------------------------------------------------
+; clk_ns_shape - do the six counters 02h..07h read as BCD digits? (step 5)
+; out: CF = 1 = a nibble above 9 on every one of CLK_RETRY sweeps; preserves
+;      all registers
+;
+; The weakest test that still keeps the two scratch writes off a stranger:
+; what used to stand here was clk_ns_scan, a whole valid DATE, and that
+; refused a genuine card whose battery had scrambled its counters. A BCD
+; counter cannot hold a nibble above 9 however it was left, so this passes
+; any MM58167 that ever counted - and every sweep is retried because a
+; ripple caught mid-carry is not "no card". No range test and no status bit.
+; -----------------------------------------------------------------------------
+clk_ns_shape:
+    push ax
+    push bx
+    push cx
+    mov cx, CLK_RETRY
+.try:
+    mov bl, CLK_NS_SEC
+.f:
+    mov al, bl
+    call clk_ns_get
+    mov bh, al
+    and al, 0x0F
+    cmp al, 9
+    ja .bad
+    cmp bh, 0xA0
+    jae .bad
+    inc bx                      ; BL only: it never passes 08h, so no carry
+    cmp bl, CLK_NS_MON + 1
+    jb .f
+    clc
+    jmp short .out
+.bad:
+    loop .try
+    stc
+.out:
+    pop cx
+    pop bx
+    pop ax
     ret
 
 ; -----------------------------------------------------------------------------
@@ -1125,7 +1177,7 @@ clk_ns_read:
     ret
 
 ; -----------------------------------------------------------------------------
-; clk_ns_scan - the six counters, guarded (internal; the probe uses it too)
+; clk_ns_scan - the five counters, guarded (internal; clk_ns_read's)
 ; out: CF = 1 = no coherent read; preserves all registers
 ; -----------------------------------------------------------------------------
 clk_ns_scan:
@@ -1150,6 +1202,10 @@ clk_ns_scan:
     or al, bl
     jz .good
     loop .try
+    or bl, bl                   ; the last sweep's fields WERE a date and only
+    jz .good                    ; the status bit never cleared: take it, as
+                                ; ASTCLOCK does after 8 (SPEC.md 37.90.1) -
+                                ; at worst one carry stale, for one boot
     pop cx
     pop bx
     pop ax
@@ -1223,8 +1279,10 @@ clk_ns_roll:
     push ax
     mov al, CLK_NS_LMON
     call clk_ns_get
-    call clk_bcd
-    jc .out
+    cmp al, 0x10                ; binary 1..12 is ASTCLOCK's and ours; BCD
+    jb .bin                     ; 10h..12h is GLaTICK's and an older os8088's,
+    sub al, 6                   ; and never a binary month - so 10h..12h ->
+.bin:                           ; 0Ah..0Ch, and anything else lands > 12
     or al, al
     jz .out
     cmp al, 12
@@ -1237,9 +1295,8 @@ clk_ns_roll:
     pop ax
     ret
 clk_ns_stamp:                   ; the overlay's copy (CLK_NS_STAMP_BODY above);
-    CLK_NS_STAMP_BODY clk_ns_put, clk_tobcd ; clk_ns_read's roll correction
-clk_tobcd:                      ; ...and the BCD byte it needs, which is
-    CLK_TOBCD_BODY              ; nobody else's in this image
+    CLK_NS_STAMP_BODY clk_ns_put ; clk_ns_read's roll correction. Its clk_tobcd
+                                ; went with the BCD month shadow (37.90.1)
 
 ; =============================================================================
 ; Tier CLK_T_RP (3): the Ricoh RP5C01 / Toshiba TC8521 at 2C0h (probed THIRD)

@@ -80158,12 +80158,15 @@ to a chip a later rung might have identified differently:
 4. **Rung 2.** Two half-registers physically do not exist on an MM58167 —
    register 00h has no units digit and RAM 0Dh no high nibble — and that is
    what every driver since ASTCLOCK has recognised it by. The read-only
-   halves run first and the counters must read as a date before either
-   write happens; then 0AAh → 0Dh must read back 0Ah, and 0FFh → 08h must
+   halves run first and the six counters must read as BCD digits (every
+   nibble 0..9 — not a date: §37.90.1) before either write happens; then
+   0AAh → 0Dh must read back 0Ah, and 0FFh → 08h must
    read back with its low nibble **clear**, which is the deterministic
    rejection of a 4-bit part at the same address (a TC8521's 08h is the
    10-day counter and stores 3). Both bytes are restored on the single path
-   out of `clk_ns_half`, so no verdict can skip the restore.
+   out of `clk_ns_half`, so no verdict can skip the restore. A chip that
+   passes every gate is **claimed** whether or not its counters hold a
+   date (§37.90.1).
 5. **Rung 4**, for a machine whose BIOS is the only thing that knows where
    its clock is.
 
@@ -80203,9 +80206,10 @@ divider bits: the upside is sub-second phase this OS never displays and the
 downside of getting it wrong is a stopped clock that no emulator here
 models. Rung 2 has no halt bit of any kind, so it writes coarse to fine
 with seconds last, and stamps the year into **both** conventions (0Ah, the
-ASTCLOCK one, and 0Eh, what 86Box's cards read) plus GLaTICK's 222 magic at
-0Bh and a last-month shadow at 09h — the chip has no year register, and the
-shadow is what lets a machine switched off over New Year come back right.
+ASTCLOCK one, and 0Eh, what 86Box's cards read) plus the 222 magic at 0Bh
+(ASTCLOCK's before it was GLaTICK's) and a **binary** last-month shadow at
+09h — the chip has no year register, and the shadow is what lets a machine
+switched off over New Year come back right.
 Rung 3 stops the timer (MODE bit 3) across its writes, preserves
 alarm-enable through all three MODE writes, and leaves TEST and RESET
 alone: RESET is write-only, so its other bits cannot be read back, and two
@@ -80262,6 +80266,57 @@ reachable is rung 1 under QEMU (`sb_ladder` reads `tier 1, stop 00` out of
 §37.92's `'CK'` block, which is a live read of the whole AT burst and decode)
 and the *refusals* of rungs 2 and 3 under `RTC=ns` / `RTC=rp`. Acceptance of
 either chip is field-only.
+
+### 37.90.1 Rung 2 asks what the chip IS, never what it holds
+
+**ASTCLOCK v1.21 is the reference**, because it is what the SixPakPlus
+shipped with (SuperPak 4.3) and what every one of these cards has been
+set by. Disassembled, its detection is one bit: `in 2C0h`, and bit 0
+clear means an MM58167 (bit 0 set means AST's later indexed parts, told
+apart by AST Technical Bulletin TB-0143's 0Dh test). After that it checks
+nothing: it reads 01h–07h, re-reads while status 14h is non-zero **at most
+eight times and then uses the reading anyway**, hands DOS whatever it got
+(DOS ignores an impossible date), and **never writes the day of the week**.
+On a chip whose 0Bh is not 0DEh it resets the counters and RAM (FFh to 12h
+and 13h) and writes the 0DEh.
+
+That is a trust model for a utility the user installed *because* they own
+the card. We probe 2C0h blind on every XT, where a Ricoh or Toshiba clock
+card's port 0 is a 4-bit seconds digit that clears bit 0 half the time, so
+the one-bit test is not ours to take: §37.90's identity gates stay as they
+are. What we take is the other half — **contents never refuse a chip**:
+
+- **Step 5 is BCD shape, not a date.** `clk_ns_shape` wants every nibble
+  of 02h–07h at 0..9, retried `CLK_RETRY` times for a ripple. A BCD
+  counter cannot hold anything else however it was left, so any MM58167
+  that ever counted passes, and a stranger still has to look like six BCD
+  counters before the two scratch writes reach it. It used to be
+  `clk_ns_scan` — a whole valid date, day of week included — which refused
+  a genuine card with a flat battery or a day-of-week ASTCLOCK never set,
+  **and then the Date/Time page had no clock to write**, so the user could
+  never repair it.
+- **A chip with no date in it is claimed anyway.** If `clk_ns_read` fails
+  after the probe passed, `clk_probe` claims tier 2 *without* `clk_commit`:
+  the machine boots on `clk_init`'s fallback date, `Hardware clock: 58167
+  2C0h`, and the first Date/Time set writes every counter, the year bytes
+  and the magic. `clk_dbg_step` reads **0FEh** for this case (§37.92).
+- **The day of week is not read.** `clk_ns_fields` keeps five rows;
+  `clk_ns_write` still writes it, 1..7.
+- **A status bit that never clears is not a refusal.** When all
+  `CLK_RETRY` sweeps saw 14h set but the last sweep's fields were a valid
+  date, `clk_ns_scan` takes that sweep — at worst one carry stale, for one
+  boot. ASTCLOCK gives up after eight.
+
+**The month shadow at 09h is binary.** ASTCLOCK reads and writes it in
+binary; GLaTICK (`RTC_NS.ASM`) in BCD; this kernel wrote BCD until this
+section. For January–September the two are the same byte. For
+October–December a BCD 10h–12h is 16–18 to ASTCLOCK — above every month —
+so a set from here in the last quarter cost that machine **a year** at its
+next DOS boot. Binary costs GLaTICK nothing: 0Ah–0Ch sorts below BCD
+10h–12h, so its `saved > current` rollover test stays right, and a
+December 0Ch is still above January's 01h. `clk_ns_roll` reads either:
+10h–12h can never be a binary month, so it is taken as BCD (minus 6), and
+anything else above 12 is ignored.
 
 ### 37.91 The century byte, and the year it composes
 
@@ -80333,8 +80388,10 @@ assembly time for §9.4.2's reason: a member that moved would be silently
 republished as a different quantity to a reader on a floppy.
 
 `clk_dbg_step` is the row that carries. **0** means `clk_ns_probe` never ran
-because an earlier rung claimed; **0FFh** means every gate passed; **1..7**
-names the gate that refused, in the order the routine tests them. The four
+because an earlier rung claimed; **0FFh** means every gate passed; **0FEh**
+means every gate passed but the counters held no date, so the chip was
+claimed on the fallback date (§37.90.1); **1..7** names the gate that
+refused, in the order the routine tests them. The four
 raw bytes beside it are what separates the two answers a step alone cannot:
 all-`FF` is nothing answering at 2C0h, and a plausible byte with a late stop
 is a card that is there and a gate that is stricter than its silicon.

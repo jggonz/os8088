@@ -302,8 +302,9 @@ clk_ns_write:
     mov bl, CLK_NS_DOM
     call clk_ns_bput
     call clk_dow
-    inc al                      ; 1..7, and our own probe insists on it. NOT
-    mov ah, al                  ; BCD - the day of the week is a plain 3-bit
+    inc al                      ; 1..7, the chip's own range (our probe no
+    mov ah, al                  ; longer reads it, SPEC.md 37.90.1). NOT
+                                ; BCD - the day of the week is a plain 3-bit
     mov al, CLK_NS_DOW          ; counter - so this one is written out
     call clkw_ns_put
     mov al, [clk_hour]
@@ -645,4 +646,4 @@ clkw_rp_get:
 clkw_tobcd:
     CLK_TOBCD_BODY
 clkw_ns_stamp:
-    CLK_NS_STAMP_BODY clkw_ns_put, clkw_tobcd
+    CLK_NS_STAMP_BODY clkw_ns_put
