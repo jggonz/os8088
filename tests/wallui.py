@@ -474,3 +474,18 @@ def wait_toast_up(ui, says, limit=60.0):
     ui._wait(got, "a toast saying %r to be SHOWN" % says, limit,
              snapshot=lambda: "toast_buf, toast_on = %r" % (ui.toast(),))
     return box["t"]
+
+
+def make_photo_jpg(path, w=640, h=480, quality=93, seed=7):
+    """A photograph-sized JPEG (about 100 KB): the gradient picture with
+    seeded noise and soft blobs on it, so the entropy decoder has real work
+    (a flat gradient packs into a few KB and times nothing)."""
+    import random
+    from PIL import Image, ImageFilter
+    rnd = random.Random(seed)
+    im = _picture(w, h)
+    noise = Image.frombytes("RGB", (w, h), bytes(
+        rnd.randrange(256) for _ in range(w * h * 3))).filter(
+            ImageFilter.GaussianBlur(1.2))
+    Image.blend(im, noise, 0.35).save(path, quality=quality)
+    return path

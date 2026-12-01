@@ -13260,6 +13260,20 @@ SOAK = [
                "build/wallimp.o88"),
         inputs=("tests/wallimp.py", "tests/wallui.py",
                 "tools/os88wimp.py")),
+    Row("wallimpxt", "soak", py("tests/wallimpxt.py"), 20.0,
+        "SPEC.md 136.12.8/136.11: what ONE JPEG import costs on the XT. "
+        "MartyPC os8088_xt_vga (8088, 4.77 MHz), the 360KB system disk, "
+        "WALLIMP.O88 on a scratch B: beside an 80,872-byte host-made 640x480 "
+        "photograph-sized JPEG (seeded noise over a gradient); timed in GUEST "
+        "cycles from the file chosen in the dialog to the 'Wallpaper set' "
+        "toast SHOWING. MEASURED 33.2 guest seconds twice (158.7M and 158.4M "
+        "cycles); the budget is 50 s. The result is held to os88wimp.py's "
+        "bytes and to the desktop, so a fast wrong import is red. VERIFIED "
+        "TO FAIL: WALLIMPXT_BUDGET=5. Host time 19s",
+        needs=("marty", "pil"), serial=True,
+        wants=("build/os8088-360.img", "build/wallimp.o88"),
+        inputs=("tests/wallimpxt.py", "tests/wallui.py",
+                "tools/os88wimp.py")),
     Row("vgacolor", "soak", py("tests/vgacolor.py"), 70.0,
         "SPEC.md 39.30/31.10.4: Force Color. MartyPC's VGA booted with a "
         "PVGA1A's 'monochrome display' verdict planted at drvf_drv_mounted "
