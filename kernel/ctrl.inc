@@ -1130,6 +1130,15 @@ kretf_bp:         pop bp
 ; cp_wdset, because nobody answered this page (osapi_drv_use_x's header).
 ; -----------------------------------------------------------------------------
 modc_e_drvup:
+%ifdef OS88_WALL
+    cmp al, DRVC_WALL           ; THE WALLPAPER DOOR (SPEC.md 136.12.4): not a
+    jne .cls                    ; class - no row answers it - but CPG_WALL's
+    mov al, WLG_MEM             ; MEM, ES:SI = the caller's .WAL, CX bytes
+    call cp_wall_gate           ; CF, AL = WLR_*
+    mov ah, 0                   ; AX = the reason (`mov` keeps CF)
+    retf
+.cls:
+%endif
     push bx
     push dx
     mov dl, al                  ; DL = the class, DH = the row
@@ -1363,7 +1372,9 @@ cpg_none    equ cp_ctl.no
 
 ; -----------------------------------------------------------------------------
 ; cp_wall_gate - CPG_WALL (SPEC.md 136.4.1): the wallpaper, for both faces
-; in:  AL = 0 query, 1 choose (SI = a NUL path in the kernel segment), 2 none
+; in:  AL = 0 query, 1 choose (SI = a NUL path in the kernel segment), 2 none,
+;      3 HERE (SI = a bare name in the current folder), 4 MEM (ES:SI, CX =
+;      a .WAL in memory), 5 BROWSE (SPEC.md 136.12.2)
 ; out: CF = 0, AL = 0/1 (query: SI = the name, staged); CF = 1, AL = WLR_*
 ;
 ; The gate owns what WALL.DRV cannot: the module's need/drop bracket - held
@@ -1373,18 +1384,24 @@ cpg_none    equ cp_ctl.no
 ; still the 0 it came in as.
 ; -----------------------------------------------------------------------------
 cp_wall_gate:
-    cmp al, WLV_NONE
+    cmp al, WLG_BROWSE
     ja .op
+    je .browse
+    cmp al, WLV_NONE
     je .none
     or al, al                   ; (CF = 0: a verb)
     jz .verb                    ; QUERY: the module's answer, or mod_gone's
+    cmp al, WLG_HERE
+    jb .need                    ; CHOOSE: the gate's number is the verb's
+    inc ax                      ; HERE 3, MEM 4 -> WLV_HERE 4, WLV_MEM 5
+.need:
     push ax
     mov al, MOD_WALL
     CPXC mod_need               ; CHOOSE: the module first
     pop ax
     jc .nomod
     clc
-    call far [WLFP]             ; CF = 0: a verb, AL = WLV_CHOOSE
+    call far [WLFP]             ; CF = 0: a verb, AL = WLV_CHOOSE/HERE/MEM
     jc .fail
     mov byte [drv_cfg+CFG_WP], 1
     jmp cp_repost               ; ...remembered on close and every window
@@ -1423,6 +1440,32 @@ cp_wall_gate:
 .verb:
     call far [WLFP]
     clc
+    ret
+; BROWSE (SPEC.md 136.12.1): the Standard File dialog over the panel, its
+; completion the panel's own drag edge - cpf_cp_ondrag, resident already -
+; which modc_e_ondrag's head turns into cp_brw_done while the dialog's own
+; [fdlg_rqcb] names it (no flag of ours: kern_mega's CTRL.DRV had no room)
+.browse:
+    push bx
+    push si
+    push di
+    CPXC cp_live                ; DI = the panel's record (AL spent)
+    jc .bno
+    mov bx, [di+I_WIN]
+    xor si, si                  ; no default: SPEC.md 38.10's remembered name
+    mov di, cpf_cp_ondrag       ; a COLD offset: a kernel window's callback
+    xor ax, ax                  ; AL = 0: Open
+    CPXC fdlg_open_x            ; ...[fdlg_rqcb] = cpf_cp_ondrag: ARMED
+    jc .bno
+    xor ax, ax                  ; CF = 0, AL = 0
+    jmp short .bout
+.bno:
+    mov al, WLR_OP
+    stc
+.bout:
+    pop di
+    pop si
+    pop bx
     ret
 
 cpg_hkey:
@@ -1794,6 +1837,9 @@ cp_paint_x:
 ; -----------------------------------------------------------------------------
 modc_e_onclick:                 ; CPE_ONCLICK, entered FAR (see kretf_bp)
 %ifdef KERN_BIG
+    and word [fdlg_rqcb], 0     ; a press ends a Browse wait a CANCEL left
+                                ; armed, on either face: no chooser is up, or
+                                ; fdlg_grab would have swallowed it (136.12.1)
     CPWF CWV_CLICK              ; ...and every edge after it: CPWIDE.DRV
 %endif                          ; hands a hosted page's back (CPG_HCLICK..)
 cp_onclick_x:
@@ -1936,6 +1982,12 @@ cp_onup_x:
 ; affordable at all.
 ; -----------------------------------------------------------------------------
 modc_e_ondrag:                  ; CPE_ONDRAG, entered FAR (see kretf_bp)
+    cmp word [fdlg_rqcb], cpf_cp_ondrag ; ...AND THE BROWSE DIALOG'S
+    jne .drag                   ; COMPLETION (SPEC.md 136.12.1): fdlg_reap
+    cmp di, fdlg_name           ; calls the drag edge we handed it, DI = its
+    jne .drag                   ; answer - ahead of the wide face's forward,
+    jmp cp_brw_done             ; so both faces' Browse land here
+.drag:
     CPWF CWV_DRAG
 cp_ondrag_x:
     call kentm_bp                ; KENT: push ax..bp
@@ -4219,6 +4271,14 @@ CPW_PY2   equ CPW_PY1 + 51
 %if CPW_PX2 > CP_PRGT
 %error "ctrl: the Wallpaper page's preview runs past the pane's right edge"
 %endif
+CPW_BX1   equ CPW_PX1           ; Browse... (SPEC.md 136.12.5): the preview's
+CPW_BX2   equ CPW_PX2           ; columns, the Theme page's corner rows
+CPW_BY1   equ CP_CH - CPH_BTM - CPH_BTH  ; 110
+CPW_BY2   equ CPW_BY1 + CPH_BTH - 1      ; 125: row 6's band ends here too
+CPW_CBRW  equ CPW_NROW + 1      ; its control id, 8: the radios are 1..7
+%if CPW_BY2 != CPW_B0Y1 + CPW_NROW * CPW_ROWH - 1
+%error "ctrl: Browse... must end on the last radio band (SPEC.md 136.12.5)"
+%endif
 
 cp_wal_paint:
     call kentm_si
@@ -4288,7 +4348,21 @@ cp_wal_ctls:
     inc al
     cmp al, CPW_NROW
     jb .row
+    call cp_wal_btn             ; ...and Browse... (SPEC.md 136.12.5)
     jmp kretm_si
+
+; cp_wal_btn - the Browse... button, pressed if it is the one down (13.8.3).
+; Never greyed: whether WALLIMP.O88 is anywhere is a disk question (136.12.3)
+cp_wal_btn:
+    call kentm_bp
+    mov ax, CPW_BX1
+    mov dx, CPW_BY1
+    mov cx, CPW_BX2
+    mov bx, CPW_BY2
+    call cp_krect               ; BX = os88ui_krect
+    CPSTAGE cp_s_wbrw
+    mov al, CPW_CBRW
+    jmp cp_btfill
 
 ; cp_wal_live - which radio is the live wallpaper? (SPEC.md 136.8.4)
 ; out: BL = 0 for None, 1..6 for a built-in, 0FFh for a file that is no row
@@ -4343,6 +4417,20 @@ cp_wal_live:
 ; out: nothing (flags only)
 cp_wal_click:
     push ax
+    cmp cx, CPW_BX1             ; --- Browse..., claimed only INSIDE its
+    jl .rows                    ; rectangle and BEFORE the bands, which
+    cmp cx, CPW_BX2             ; ignore x and run under it (136.12.5)
+    jg .rows
+    cmp dx, CPW_BY1
+    jl .rows
+    cmp dx, CPW_BY2
+    jg .rows
+    mov al, CPW_CBRW
+    call cp_ctl                 ; it FIRES ON THE RELEASE: a window is no
+    jc .done                    ; safe prefix action (13.6)
+    mov al, WLG_BROWSE
+    jmp short .go
+.rows:
     mov ax, dx
     sub ax, CPW_B0Y1
     jl .done                    ; SIGNED, as every page (cp_onclick_x)
@@ -4487,7 +4575,105 @@ cp_wal_cd:
     stc
     ret
 
+; -----------------------------------------------------------------------------
+; cp_brw_done - the Browse dialog's answer (SPEC.md 136.12.3), entered FAR from
+; modc_e_ondrag's head (it ends in kretf_bp)
+; in:  AL = the mode, SI = the panel's window, DI = fdlg_name (the chosen bare
+;      8.3 name), DX:CX = its size; the gfx lock held, the dialog down, the
+;      chosen volume and folder CURRENT (SPEC.md 38.6, 38.7 step 7)
+; out: nothing; every register kept
+;
+; A PNG or a JPEG (by EXTENSION) starts WALLIMP.O88 with it as its document by
+; the double-click's own route - POSTED, because this runs under the gfx lock
+; and a launch wants it free (assoc_post's reason). ANYTHING ELSE is offered
+; to CPG_WALL's HERE as a .WAL, whose checks are the refusal: a file that is
+; not one - too long, or any field wrong - is WLR_BAD before it changes a thing.
+; -----------------------------------------------------------------------------
+cp_brw_done:
+    call kentm_bp
+    mov bx, di
+.dot:
+    mov al, [bx]
+    inc bx
+    or al, al
+    jz .wal                     ; no extension: not a picture
+    cmp al, '.'
+    jne .dot
+    mov si, cp_brw_ext
+.row:
+    mov ax, [cs:si]
+    cmp ax, [bx]
+    jne .next
+    mov al, [cs:si+2]
+    cmp al, [bx+2]
+    je .pic
+.next:
+    add si, 3
+    cmp si, cp_brw_ext + 9
+    jb .row
+.wal:
+    mov si, di
+    mov al, WLG_HERE            ; read where the dialog stands, checked,
+    call cp_wall_gate           ; written and shown - or nothing changes
+    jnc .out
+    mov si, cp_brw_nty          ; 'Not a PNG, JPG or WAL'
+    cmp al, WLR_BAD
+    je .say
+.fail:
+    mov si, cp_wal_fail
+.say:
+    call cp_stage
+    call cp_toast
+.out:
+    jmp kretf_bp
+
+    ; --- a PNG or a JPEG: WALLIMP.O88, with the picture (SPEC.md 136.12.3) --
+.pic:
+    mov si, di                  ; THE LOCATOR (21.5.3.3), from where the
+    mov di, assoc_doc           ; dialog stands - before anything moves
+    mov cx, FD_NAMEMAX + 1
+    CPXC dsk_ncopy
+    mov ax, [dsk_cwd]
+    mov [assoc_dclus], ax
+%ifdef OS88_FAT32
+    mov ax, [dsk_cwd+2]
+    mov [assoc_dcluh], ax
+%endif
+    mov al, [disk_drive]
+    mov [assoc_ddrv], al
+    CPSTAGE cp_brw_stem         ; THE SLOT: WALLIMP declares no extension, so
+    CPXC assoc_stem_of          ; no harvest made it one - taken by its stem,
+    mov si, di                  ; padded into assoc_stemb (app_new's input)
+    CPXC assoc_app_get          ; AL = the slot (an old one by name)
+    jc .fail                    ; every slot taken
+    cbw
+    xchg bx, ax                 ; BX = the slot, BH = 0
+    cmp byte [assoc_drv+bx], 0FFh
+    jne .post                   ; seen before: its hint stands
+    push bx                     ; NEVER SEEN: the hint is the boot volume's
+    CPXC drv_vol_bank           ; SYSTEM\ - rung 1 re-checks the name there
+    CPXC drv_mounted
+    jc .back
+    CPSTAGE cp_wsys
+    call cp_wal_cd              ; standing in it (the page's own probe walk)
+    jc .back
+    pop bx
+    push bx
+    CPXC assoc_hint_here        ; [disk_drive]:[dsk_cwd] into slot BL's hint
+.back:
+    CPXC drv_vol_back
+    pop bx
+.post:
+    mov [assoc_dapp], bl        ; POSTED: ui_task's next pass runs assoc_run,
+    mov word [assoc_pwin], ASSOC_PWBANK ; which finds the program (54.4.2) or
+    inc byte [ui_post]          ; says 'Needs WALLIMP.O88' (54.4.1)
+    jmp kretf_bp
+
 TOASTSTR cp_wal_fail, 'Wallpaper unavailable'
+TOASTSTR cp_brw_nty, 'Not a PNG, JPG or WAL'
+cp_brw_ext:  db 'PNGJPGJPE'     ; the pictures Browse hands to WALLIMP
+CPS cp_brw_stem, 'WALLIMP'      ; the importer's stem (assoc_stem_of pads it)
+CPS cp_s_wbrw, 'Browse...'
 CPS cp_wsys, 'SYSTEM'
 CPS cp_wwp, 'WALLPAPR'
 CPS cp_s_wal, 'Wallpaper'

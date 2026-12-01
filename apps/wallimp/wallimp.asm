@@ -36,10 +36,9 @@
 %define OP_WANT_CSEG                ; a part's CODE selector for the far call
 %include "os88parts.inc"
 
-; THE DOOR'S NUMBERS (SPEC.md 136.12, the door: brk's apps/os88api.inc names
-; them DRVC_WALL and WLR_SAVE). Local names, so the two files never define one
-; symbol twice; the values are the contract's
-WI_DRVC_WALL equ 0xFE
+; THE DOOR'S NUMBERS (SPEC.md 136.12.4): DRVC_WALL is os88api.inc's. The
+; refusal reason the door answers is the kernel's WLR_SAVE (kernel/wallmod.inc),
+; which the SDK does not publish, so its value is named here
 WI_WLR_SAVE  equ 4
 
 ; --- the window (136.12.6): fixed, the same on every adapter -----------------
@@ -526,7 +525,7 @@ wi_s_dec:
     pop es
     mov si, wi_wal
     mov cx, [wi_wlen]
-    mov ax, (DRVU_UP << 8) | WI_DRVC_WALL
+    mov ax, (DRVU_UP << 8) | DRVC_WALL
     call OSAPI_DRV_USE
     pushf
     push ax
