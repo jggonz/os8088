@@ -2775,30 +2775,56 @@ def thumb_room(aid, cfg, master):
     return idx, mono
 
 
+THUMB_FLOOR = 2          # px between a tree's stand and the thumbnail's bottom
+THUMB_BOOST = {'T16': 1.5}   # tree id -> zoom over the common scale (at most 1.5):
+                             # T16 at the common scale is 22 x 27 and its pot is a smudge
+
+
+def thumb_tree_scale(man):
+    """The ONE scale every tree thumbnail is drawn at: the tallest (or
+    widest) tree fills 92 px, so small trees stay small in their cards."""
+    big = 0
+    for tid in TREE_IDS:
+        w, h = man['assets'][tid]['size']
+        big = max(big, h, w)
+    return 92.0 / big
+
+
 def thumb_tree(aid, cfg, master):
-    """A tree thumbnail: the keyed master fitted into 96 x 96 (92 x 92
-    content, bottom-centred), its own colour plan, on navy; mono on white
-    with the tree plan and its black outline."""
+    """A tree thumbnail from the FINAL converted tree (trees/Tnn.png): drawn
+    at the common scale (thumb_tree_scale, times THUMB_BOOST for a tree too
+    small to read), centred and standing on a common floor line THUMB_FLOOR
+    px above the bottom, averaged in linear light and re-quantised with the
+    tree's own plan, on navy; mono on white with the tree plan and its black
+    outline."""
     np = _np()
     W, H = THUMB_TREE
-    rgb = load_master(master, cfg)
-    alpha = key_alpha(rgb, cfg)
-    x0, y0, x1, y1 = bbox(alpha)
-    sc = min(92.0 / (y1 - y0), 92.0 / (x1 - x0))
+    man = load_manifest()
+    rec = man['assets'][aid]
+    _, _, _, crow = read_indexed(os.path.join(ART, rec['source']))
+    h, w = len(crow), len(crow[0])
+    rgb = np.array([[EGA[v] if v != KEY else (0, 0, 0) for v in r] for r in crow],
+                   dtype=np.float64)
+    alpha = np.array([[v != KEY for v in r] for r in crow], dtype=np.float64)
+    boost = THUMB_BOOST.get(aid, 1.0)
+    if not 1.0 <= boost <= 1.5:
+        raise BuildError('%s: thumbnail boost %.2f is outside 1..1.5' % (aid, boost))
+    sc = thumb_tree_scale(man) * boost
     sw, sh = W / sc, H / sc
-    cx = (x0 + x1) / 2.0
-    box = [cx - sw / 2, y1 + 2 / sc - sh, cx + sw / 2, y1 + 2 / sc]
-    P = int(max(0, -box[0], -box[1], box[2] - rgb.shape[1], box[3] - rgb.shape[0])) + 2
+    cx = w / 2.0
+    box = [cx - sw / 2, h + THUMB_FLOOR / sc - sh, cx + sw / 2, h + THUMB_FLOOR / sc]
+    P = int(max(0, -box[0], -box[1], box[2] - w, box[3] - h)) + 2
     prgb = np.pad(rgb, ((P, P), (P, P), (0, 0)), mode='edge')
     palpha = np.pad(alpha, P)
     box = [box[0] + P, box[1] + P, box[2] + P, box[3] + P]
-    cfg = dict(cfg, bil_iter=1)
-    labels, opaque, q = quantise(prgb, palpha, W, H, box, cfg)
+    c = {k: v for k, v in cfg.items() if k not in ('relabel', 'flatten', 'cga')}
+    c.update(bil_iter=0, vote_min=2.0)
+    labels, opaque, q = quantise(prgb, palpha, W, H, box, c)
     opaque = clean_alpha(opaque)
-    labels = despeckle(labels, opaque, q, cfg)
+    labels = despeckle(labels, opaque, q, c)
     idx = render_labels(labels, opaque, q)
     idx = np.where(idx == KEY, THUMB_BG, idx).astype(np.uint8)
-    mono, _ = mono_twin(labels, opaque, q, dict({'mono_plan': MONO_PLAN['tree']}, **cfg,
+    mono, _ = mono_twin(labels, opaque, q, dict({'mono_plan': MONO_PLAN['tree']}, **c,
                                                  mono_halo=False, mono_thin=False))
     mono = np.where(mono == MONO_KEY, 1, mono).astype(np.uint8)
     return idx, mono
