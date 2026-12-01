@@ -23569,7 +23569,7 @@ $(BUILD)/XMASTREE.WPK: $(XMDISKFILES) tools/os88wire.py Makefile
 $(eval $(call CC_PACKAGE,xmascga,xmascga,XMASCGA.OVL,$(BUILD)/XTSOUND.BIN,part,$(BUILD)/XTDEC4.BIN))
 $(BUILD)/XTDEC4.BIN: $(BUILD)/xmastree-packs.stamp
 	cp $(BUILD)/xmastree/$(notdir $@) $@
-$(BUILD)/xmastree/XMCGA.XPK: $(BUILD)/xmastree-packs.stamp ;
+# XMCGA.XPK's rule is XMPACKS' (the XMASTREE block).
 # make cannot see through #include / %include: every source is declared,
 # the shared ones by name.
 XMASCGASRC := $(wildcard apps/xmascga/*.c apps/xmascga/*.h) \
