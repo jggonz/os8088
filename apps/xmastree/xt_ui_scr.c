@@ -1,0 +1,442 @@
+/* xt_ui_scr.c - Welcome, Choose Your Space, Choose Your Tree, and the
+ * actions every screen shares (XMASTREE-SPEC 8.2; brief US-01..US-03).
+ * UI lane; every function an ovl_.
+ *
+ * The selectors are two logical pages of eight (four across, two down); the
+ * COMPACT layout shows half a page - four cards - at a time and pages by
+ * four, so every card keeps a legible name and label on a 142-row CGA
+ * window. The selection is an id, not a position, so it survives paging
+ * and a revisit. A card's picture is its thumbnail part when the runtime
+ * has one (xu_thumb) and a drawn stand-in until then. */
+
+int xu_selroom = 1, xu_seltree = 1, xu_spage, xu_chg;
+static int xu_back;             /* the screen Back returns to */
+static int xu_cpp_sel;          /* cards a page: 8, COMPACT 4 */
+static int xu_fcard;            /* a card's name font */
+
+/* ---- thumbnails: the loader seam ------------------------------------------
+ * The art lane's thumbnail parts (XMASTREE-SPEC 4.7: XTTHR1/2 rooms, XTTHT1/2
+ * trees, XTTHM mono) are not in the shim's part table yet; when they are,
+ * this answers the part's segment and the picture's offset (fetched page by
+ * page with xt_part_need, dropped when the selector closes) and the card
+ * draws it with xr_pic. Until then: 0, and the card draws its stand-in. */
+static int xu_thumb(int kind, int id, unsigned *seg, unsigned *off)
+{
+    (void)kind; (void)id; (void)seg; (void)off;
+    return 0;
+}
+
+static int xu_sel_id(void) { return xu_scr == XU_S_SPACE ? xu_selroom : xu_seltree; }
+
+/* a room's stand-in: wall, floor, a window - coloured per room */
+static void xu_room_sketch(int x, int y, int w, int h, int id)
+{
+    static const unsigned char wall[16] = {14, 14, 6, 2, 7, 14, 1, 9, 4, 15, 6, 3, 12, 6, 12, 3};
+    int fy, wx, wy, ww, wh;
+    bx_fill(x, y, x + w - 1, y + h - 1, wall[(id - 1) & 15]);
+    fy = y + h * 2 / 3;
+    bx_fill(x, fy, x + w - 1, y + h - 1, 6);
+    ww = w / 3; wh = h / 3;
+    wx = x + w / 2 - ww / 2; wy = y + h / 6;
+    bx_fill(wx, wy, wx + ww - 1, wy + wh - 1, XT_C_WHITE);
+    bx_fill(wx + 2, wy + 2, wx + ww - 3, wy + wh - 3, 11);
+    bx_fill(wx + ww / 2, wy + 2, wx + ww / 2, wy + wh - 3, XT_C_WHITE);
+}
+
+void xu_scr_card(int i)
+{
+    int x, y, w, h, id, sel, th, fh, tw, ty, kind;
+    static unsigned seg, off;
+    x = xu_wx[i]; y = xu_wy[i]; w = xu_ww[i]; h = xu_wh[i];
+    id = xu_spage * xu_cpp_sel + xu_wn[i] + 1;
+    sel = id == xu_sel_id();
+    kind = xu_scr == XU_S_SPACE ? 1 : 2;
+    bx_fill(x, y, x + w - 1, y + h - 1, sel ? XT_C_GOLD : (xt_bpp < 4 ? XT_C_WHITE : 7));
+    bx_fill(x + 2, y + 2, x + w - 3, y + h - 3, XT_C_NAVY);
+    xu_fcard = xu_lay == XT_LAY_FULL ? xu_fbig : xu_fbody;
+    fh = bx_fonth(xu_fcard);
+    th = h - 8 - fh - (kind == 1 ? bx_fonth(xu_fsm) + 1 : 0);
+    tw = w - 8;
+    ty = y + 4;
+    if (xu_thumb(kind, id, &seg, &off)) xr_pic(seg, off, (x + (w - 128) / 2 + 7) & ~7, ty, 1);
+    else if (kind == 1) xu_room_sketch(x + 4, ty, tw, th, id);
+    else {
+        bx_spr(x + w / 2 - 8, ty + th / 2 - 9, XT_S_TREEIC);
+        bx_fill(x + w / 2 - 14, ty + th - 3, x + w / 2 + 13, ty + th - 2, XT_C_DGREY);
+    }
+    ty += th + 2;
+    gk_text(x + 3, ty, w - 6, kind == 1 ? XU_CAT(XU_CAT_CITY + id) : XU_CAT(XU_CAT_TREE + id),
+        sel ? XT_C_GOLD : XT_C_WHITE, xu_fcard, GK_CENTRE | GK_FIT);
+    if (kind == 1)
+        gk_text(x + 3, ty + fh + 1, w - 6, XU_CAT(XU_CAT_LABEL + id), XT_C_WHITE, xu_fsm, GK_CENTRE | GK_FIT);
+    if (sel) bx_spr(x + w - 18, y + 4, XT_S_CHECK);
+}
+
+/* ---- Welcome --------------------------------------------------------- */
+static int xu_usable(void)
+{
+    int k;
+    for (k = 0; k < XT_SLOTS; k++) if (xt_dir_st[k] == XT_SLOT_USED) return 1;
+    return 0;
+}
+
+static int xu_damaged(void)
+{
+    int k;
+    for (k = 0; k < XT_SLOTS; k++) if (xt_dir_st[k] == XT_SLOT_BAD) return 1;
+    return 0;
+}
+
+static void xu_welcome(int cx, int cy, int cw, int ch)
+{
+    int i, pw, ph, px, py, bw, bh, k, yy, compact, fb, fh, col;
+    compact = xu_lay == XT_LAY_COMPACT;
+    fb = bx_fonth(xu_fbig); fh = bx_fonth(xu_fbody);
+    bh = fh + (compact ? 4 : 10);
+    pw = compact ? cw - 16 : 380;
+    ph = compact ? ch - 8 : 6 + 22 + fb + fh + 14 + 6 * (bh + 6) + bh + 22;
+    if (ph > ch - 8) ph = ch - 8;
+    px = cx + (cw - pw) / 2; py = cy + (ch - ph) / 2;
+    xu_add(K_PANEL, A_NONE, 0, px, py, pw, ph, 0, 0);
+    yy = py + 6;
+    if (!compact) {
+        xu_add(K_SPR, A_NONE, XT_S_HOLLY, px + 16, yy + 4, 16, 12, 0, 0);
+        xu_add(K_SPR, A_NONE, XT_S_STAR, px + pw / 2 - 8, yy, 16, 16, 0, 0);
+        xu_add(K_SPR, A_NONE, XT_S_HOLLY, px + pw - 32, yy + 4, 16, 12, 0, 0);
+        yy += 20;
+    }
+    i = xu_add(K_LABEL, A_NONE, XT_C_GOLD, px + 6, yy, pw - 12, fb, TU_APPTITLE, F_CENTRE);
+    if (i >= 0) xu_wfo[i] = (unsigned char)xu_fbig;
+    yy += fb + 2;
+    xu_add(K_LABEL, A_NONE, XT_C_WHITE, px + 6, yy, pw - 12, fh, TU_TAGLINE, F_CENTRE);
+    yy += fh + (compact ? 4 : 12);
+    /* six buttons: one column, or two columns of three on COMPACT */
+    bw = compact ? (pw - 30) / 2 : 200;
+    for (k = 0; k < 6; k++) {
+        col = compact ? k / 3 : 0;
+        i = xu_add(K_BTN, A_NEW + k, 0,
+            compact ? px + 10 + col * (bw + 10) : px + (pw - bw) / 2,
+            yy + (compact ? k % 3 : k) * (bh + (compact ? 3 : 6)), bw, bh, TU_NEWSCENE + k,
+            F_FOC | (k == 0 ? F_PRIM : 0) | (k == 1 && !xu_usable() ? F_DIS : 0));
+        if (i >= 0) xu_wg[i] = G_BTNS;
+    }
+    yy += (compact ? 3 : 6) * (bh + (compact ? 3 : 6));
+    if (xu_damaged()) {
+        i = xu_add(K_LABEL, A_NONE, XT_C_LRED, px + 6, yy - 2, pw - 12, bx_fonth(xu_fsm), TU_SOMEDAMAGED, F_CENTRE);
+        if (i >= 0) xu_wfo[i] = (unsigned char)xu_fsm;
+    }
+    xu_radio_build(px + 10, py + ph - (compact ? 14 : 28), pw - 20, compact ? 12 : 20, 0);
+}
+
+/* ---- the selectors ------------------------------------------------- */
+static void xu_selector(int cx, int cy, int cw, int ch)
+{
+    int i, k, n, compact, cols, cw2, chh, gx, gy, fb, fh, fs, yy, bh, by, first, pages, cards_h;
+    char *p;
+    compact = xu_lay == XT_LAY_COMPACT;
+    xu_cpp_sel = compact ? 4 : 8;
+    pages = 16 / xu_cpp_sel;
+    if (xu_spage >= pages) xu_spage = pages - 1;
+    fb = bx_fonth(xu_fbig); fh = bx_fonth(xu_fbody); fs = bx_fonth(xu_fsm);
+    xu_add(K_PANEL, A_NONE, 0, cx + 4, cy + 2, cw - 8, ch - 4, 0, 0);
+    yy = cy + 6;
+    i = xu_add(K_LABEL, A_NONE, XT_C_GOLD, cx + 10, yy, cw - 20, fb,
+        xu_scr == XU_S_SPACE ? TU_CHOOSESPACE : TU_CHOOSETREE, F_CENTRE);
+    if (i >= 0) xu_wfo[i] = (unsigned char)xu_fbig;
+    if (!compact) {
+        xu_add(K_SPR, A_NONE, XT_S_HOLLY, cx + cw / 2 - 150, yy + 2, 16, 12, 0, 0);
+        xu_add(K_SPR, A_NONE, XT_S_HOLLY, cx + cw / 2 + 134, yy + 2, 16, 12, 0, 0);
+        yy += fb + 2;
+        xu_add(K_FILL, A_NONE, XT_C_GOLD, cx + 40, yy + fh / 2, 90, 1, 0, 0);
+        xu_add(K_FILL, A_NONE, XT_C_GOLD, cx + cw - 130, yy + fh / 2, 90, 1, 0, 0);
+        xu_add(K_LABEL, A_NONE, XT_C_WHITE, cx + 130, yy, cw - 260, fh,
+            xu_scr == XU_S_SPACE ? TU_SPACESUB : TU_TREESUB, F_CENTRE);
+        yy += fh + 6;
+    } else yy += fb + 3;
+    /* the cards */
+    cols = 4;
+    cw2 = (cw - 20) / cols;
+    bh = fh + (compact ? 4 : 10);
+    cards_h = cy + ch - (compact ? 2 * (bh + 3) + 6 : bh + 14 + fh + 12 + 8) - yy;
+    chh = compact ? cards_h : cards_h / 2;
+    gx = cx + 10; gy = yy;
+    first = xu_spage * xu_cpp_sel + 1;
+    for (k = 0; k < xu_cpp_sel; k++) {
+        n = first + k;
+        xu_xk = n * 3 + (n == xu_sel_id() ? 1 : 0);
+        i = xu_add(K_CARD, A_CARD, k, gx + (k % cols) * cw2 + 2, gy + (k / cols) * chh + 2, cw2 - 4, chh - 4,
+            xu_scr == XU_S_SPACE ? XU_CAT(XU_CAT_CITY + n) : XU_CAT(XU_CAT_TREE + n),
+            F_FOC | (n == xu_sel_id() ? F_ON : 0));
+        if (i >= 0) xu_wg[i] = G_LIST;
+    }
+    yy = gy + (compact ? 1 : 2) * chh + 2;
+    /* the page row */
+    p = xu_cpy(xu_sq[1], TU_PAGE);
+    xu_num(xu_cat(xu_num(p, xu_spage + 1), TU_OF), pages);
+    k = compact ? 70 : 130;
+    i = xu_add(K_BTN, A_PPREV, 0, cx + cw / 2 - k - 70, yy, k, bh, TU_PREVPAGE, F_FOC | (xu_spage ? 0 : F_DIS));
+    if (i >= 0) xu_wg[i] = G_TABS;
+    i = xu_add(K_LABEL, A_NONE, XT_C_WHITE, cx + cw / 2 - 66, yy, 132, bh, xu_sq[1], F_CENTRE);
+    i = xu_add(K_BTN, A_PNEXT, 0, cx + cw / 2 + 70, yy, k, bh, TU_NEXTPAGE,
+        F_FOC | (xu_spage + 1 < pages ? 0 : F_DIS));
+    if (i >= 0) xu_wg[i] = G_TABS;
+    yy += bh + (compact ? 3 : 8);
+    /* the radio, Back and Use This */
+    by = compact ? yy : cy + ch - bh - 12 - (xt_lr[XT_LR_STAT][3] ? 0 : 0);
+    if (!compact) {
+        xu_add(K_PANEL, A_NONE, 0, cx + 14, by - 6, cw / 2 - 24, bh + 12, 0, 0);
+        xu_radio_build(cx + 24, by, cw / 2 - 44, bh, 0);
+    } else xu_radio_build(cx + 10, by + bh + 3, cw - 20, bh, 0);
+    k = compact ? (cw - 40) / 4 : 120;
+    i = xu_add(K_BTN, A_BACK, compact ? 0 : XT_S_UNDO, cx + cw - 2 * k - (compact ? 20 : 34), by,
+        compact ? k : k - 20, bh, TU_BACK, F_FOC);
+    if (i >= 0) xu_wg[i] = G_BTNS;
+    i = xu_add(K_BTN, A_USE, compact ? 0 : XT_S_TREEIC, cx + cw - k - (compact ? 12 : 34) - (compact ? 0 : 40), by,
+        compact ? k : k + 40, bh, xu_scr == XU_S_SPACE ? TU_USESPACE : TU_USETREE, F_FOC | F_PRIM);
+    if (i >= 0) xu_wg[i] = G_BTNS;
+}
+
+/* the status line of a full-screen panel */
+static void xu_scr_status(void)
+{
+    int i, a;
+    char *p;
+    if (xt_lr[XT_LR_STAT][3] <= 0) return;
+    if (xu_scr == XU_S_WELCOME) p = (char *)xu_msg;
+    else {
+        a = xu_spage * xu_cpp_sel + 1;
+        p = xu_cpy(xu_sq[0], xu_scr == XU_S_SPACE ? TU_SPACES : TU_TREES);
+        p = xu_num(xu_cat(xu_num(p, a), TU_DASHN), a + xu_cpp_sel - 1);
+        xu_cat(p, TU_OF16);
+        p = xu_sq[0];
+    }
+    i = xu_add(K_TEXTBAR, A_NONE, XT_C_BLACK, xt_lr[XT_LR_STAT][0], xt_lr[XT_LR_STAT][1],
+        xt_lr[XT_LR_STAT][2] - 16, xt_lr[XT_LR_STAT][3], p, 0);
+    if (i >= 0) xu_wfo[i] = (unsigned char)xu_fsm;
+}
+
+void xu_scr_build(void)
+{
+    int cx, cy, cw, ch;
+    cx = xt_lr[XT_LR_CONT][0]; cy = xt_lr[XT_LR_CONT][1];
+    cw = xt_lr[XT_LR_CONT][2]; ch = xt_lr[XT_LR_CONT][3] - xt_lr[XT_LR_STAT][3];
+    xu_ri = -1; xu_mi = -1; xu_rclear = 0;
+    xu_add(K_FILL, A_NONE, XT_C_NAVY, cx, cy, cw, ch, 0, 0);
+    if (xu_scr == XU_S_WELCOME) xu_welcome(cx, cy, cw, ch);
+    else xu_selector(cx, cy, cw, ch);
+    xu_scr_status();
+}
+
+/* ---- flows ---------------------------------------------------------------- */
+void xu_go(int scr)
+{
+    if (scr == xu_scr) return;
+    if (xu_scr == XU_S_EDIT) { xu_ed_drop(); if (xu_kcur) { xu_ed_cursor_dirty(); xu_kcur = 0; } }
+    xu_scr = scr;
+    xu_fa = A_NONE;
+    if (scr == XU_S_WELCOME) { xu_fa = A_NEW; xu_fn = 0; }
+    if (scr == XU_S_SPACE || scr == XU_S_TREE) {
+        xu_cpp_sel = xu_lay == XT_LAY_COMPACT ? 4 : 8;
+        xu_spage = (xu_sel_id() - 1) / xu_cpp_sel;
+        xu_fa = A_CARD; xu_fn = (xu_sel_id() - 1) % xu_cpp_sel;
+    }
+    if (scr == XU_S_EDIT) { xu_fa = A_CELL; xu_fn = 0; }
+    if (scr == XU_S_CELEB) { xu_fa = A_BACK; xu_fn = 0; }
+    xu_msg = TU_EMPTY;
+    if (scr == XU_S_EDIT) xu_say(TU_EDITHINT);
+}
+
+/* New Scene: the space, then the tree, then a bare editor */
+void xu_new_scene(void)
+{
+    xu_chg = 0;
+    xu_back = xt_room ? XU_S_EDIT : XU_S_WELCOME;
+    if (xt_room) { xu_selroom = xt_room; xu_seltree = xt_tree; }
+    xu_go(XU_S_SPACE);
+}
+
+static void xu_change(int scr)
+{
+    xu_chg = 1;
+    xu_back = XU_S_EDIT;
+    xu_selroom = xt_room; xu_seltree = xt_tree;
+    xu_go(scr);
+}
+
+/* the scene began (a new one, or one loaded): the editor, clean */
+static void xu_begin(const char *msg)
+{
+    xu_ed_drop();
+    xt_select(-1);
+    xt_fx_reset();
+    xu_tab = XU_TAB_TREE; xu_ppage = 0;
+    xu_go(XU_S_EDIT);
+    xu_say(msg);
+    xu_au_start();
+}
+
+/* Run the work an insert-disk dialog may retry. 0 = done (or refused for a
+ * reason already said), 1 = the dialog is up again. */
+void xu_run_pend(void)
+{
+    int r, p;
+    p = xu_pend;
+    xu_pend = P_NONE;
+    switch (p) {
+    case P_START:
+        xt_stage_cancel();
+        r = xt_scene_start((XTWord)xu_selroom, (XTWord)xu_seltree, 0);
+        if (r == XT_R_NOMEDIA || r == XT_R_BADMETA) { xu_pend = P_START; xu_disk(xp_err); return; }
+        if (r) { xu_say(xu_reason(r)); return; }
+        xt_cur_slot = 255;              /* a new scene is no slot's yet */
+        xu_cpy(xu_sb, XU_CAT(XU_CAT_CITY + xu_selroom));
+        xt_name_set(xu_sb);
+        xt_scene_mark_saved();
+        xu_begin(TU_NEWHINT);
+        return;
+    case P_TREE:
+    case P_ROOM:
+        r = p == P_TREE ? xt_cmd_set_tree((XTByte)xu_pmode) : xt_cmd_set_room((XTByte)xu_pmode, 0);
+        if (r == XT_R_NOMEDIA || r == XT_R_BADMETA) { xu_pend = p; xu_disk(xp_err); return; }
+        xt_fx_reset();
+        xt_select(-1);
+        xu_go(XU_S_EDIT);
+        xu_ed_after(r, p == P_TREE ? TU_TREECHANGED : TU_ROOMCHANGED);
+        return;
+    case P_SLOT:
+        xt_stage_cancel();
+        r = xt_files_load_slot((XTWord)xu_parg);
+        if (r == XT_F_SCENE) { xu_pend = P_SLOT; xu_disk(xp_err); return; }
+        if (r != XT_F_OK) { xu_fmsg(r); return; }
+        xt_cfg[XT_CFG_SLOT] = (XTByte)xu_parg;
+        xu_begin(TU_LOADED);
+        return;
+    case P_UNDO: xu_ed_act(A_UNDO, 0); return;
+    case P_REDO: xu_ed_act(A_REDO, 0); return;
+    case P_BANK:
+        if (xt_bank_open() != 0) { xu_pend = P_BANK; xu_disk(XP_E_MISSING); return; }
+        xt_def_flush();
+        return;
+    }
+}
+
+/* a stage's counts as "N of M" into xu_sq[1]; the question's second line */
+static void xu_stage_line(const char *head, const char *tail)
+{
+    char *p;
+    p = xu_num(xu_cpy(xu_sq[1], head), xt_stage_removed());
+    p = xu_num(xu_cat(p, TU_OF), xt_stage_total());
+    xu_cat(p, tail);
+}
+
+/* Use This Space / Use This Tree */
+void xu_sel_use(void)
+{
+    int r, tree;
+    tree = xu_scr == XU_S_TREE;
+    if (!xu_chg) {
+        if (!tree) { xu_go(XU_S_TREE); return; }
+        xu_pend = P_START;
+        xu_run_pend();
+        return;
+    }
+    if ((tree ? xu_seltree : xu_selroom) == (tree ? xt_tree : xt_room)) { xu_go(XU_S_EDIT); return; }
+    r = tree ? xt_stage_tree((XTWord)xu_seltree) : xt_stage_room((XTWord)xu_selroom);
+    if (r) { xt_stage_cancel(); xu_disk(xp_err); return; }
+    xu_pmode = 0;
+    if (!xt_stage_total() || !xt_stage_removed()) {      /* nothing would be lost: no question */
+        xu_pend = tree ? P_TREE : P_ROOM;
+        xu_run_pend();
+        return;
+    }
+    xu_stage_line(TU_STAGEHEAD, tree ? TU_STAGETREE : TU_STAGEROOM);
+    xu_ask(tree ? Q_TREE : Q_ROOM, tree ? TU_Q_TREE1 : TU_Q_ROOM1, xu_sq[1]);
+}
+
+/* the selector's Back */
+static void xu_sel_back(void)
+{
+    if (xu_scr == XU_S_TREE && !xu_chg) { xu_go(XU_S_SPACE); return; }
+    xu_go(xu_back);
+}
+
+/* Continue: the last slot, or the first that loads */
+static void xu_continue(void)
+{
+    int k, s;
+    s = xt_cfg[XT_CFG_SLOT];
+    if (s < XT_SLOTS && xt_dir_st[s] == XT_SLOT_BAD) { xu_ask(Q_DAMAGED, TU_Q_DMG1, TU_Q_DMG2); return; }
+    if (s >= XT_SLOTS || xt_dir_st[s] != XT_SLOT_USED)
+        for (s = 0, k = 0; k < XT_SLOTS; k++) if (xt_dir_st[k] == XT_SLOT_USED) { s = k; break; }
+    xu_parg = s;
+    xu_pend = P_SLOT;
+    xu_run_pend();
+}
+
+/* the actions of Welcome, the selectors and the radio */
+void xu_scr_act(int a, int n)
+{
+    int id;
+    switch (a) {
+    case A_NEW:
+        if (xu_scr == XU_S_EDIT && xt_scene_dirty()) { xu_then = T_NEW; xu_ask(Q_UNSAVED, TU_Q_UNS1, TU_Q_UNS2); return; }
+        xu_new_scene();
+        return;
+    case A_CONT: xu_continue(); return;
+    case A_LOAD:
+        if (xu_scr == XU_S_EDIT && xt_scene_dirty()) { xu_then = T_LOAD; xu_ask(Q_UNSAVED, TU_Q_UNS1, TU_Q_UNS2); return; }
+        xu_open(XU_D_LOAD);
+        return;
+    case A_SETT: xu_open(XU_D_SET); return;
+    case A_HELP: xu_hpage = 0; xu_htop = 0; xu_open(XU_D_HELP); return;
+    case A_QUIT:
+        if (xt_room && xt_scene_dirty() && !xt_readonly) { xu_then = T_QUIT; xu_ask(Q_UNSAVED, TU_Q_UNS1, TU_Q_UNS2); return; }
+        xu_quit();
+        return;
+    case A_CARD:
+        id = xu_spage * xu_cpp_sel + n + 1;
+        if (id == xu_sel_id() && !xu_bykey) { xu_sel_use(); return; }    /* a second click uses it */
+        if (xu_scr == XU_S_SPACE) xu_selroom = id; else xu_seltree = id;
+        xu_au_sfx(XU_SFX_CLICK);
+        xu_say(xu_scr == XU_S_SPACE ? XU_CAT(XU_CAT_LABEL + id) : XU_CAT(XU_CAT_TREE + id));
+        return;
+    case A_PPREV: if (xu_spage) { xu_spage--; xu_au_sfx(XU_SFX_PAGE); } return;
+    case A_PNEXT: if ((xu_spage + 1) * xu_cpp_sel < 16) { xu_spage++; xu_au_sfx(XU_SFX_PAGE); } return;
+    case A_BACK: xu_sel_back(); return;
+    case A_USE: xu_sel_use(); return;
+    case A_RPREV: xu_au_skip(-1); return;
+    case A_RNEXT: xu_au_skip(1); return;
+    case A_RPLAY: xu_au_toggle(); return;
+    }
+}
+
+/* the selectors' keys: arrows walk the cards (and page at the edges),
+ * PgUp / PgDn page, Enter uses, Esc goes back */
+int xu_scr_key(int ascii, int scan)
+{
+    int id, cur, cpp;
+    if (xu_scr == XU_S_WELCOME) return 0;
+    cpp = xu_cpp_sel;
+    if (ascii == 27) { xu_sel_back(); return 1; }
+    cur = xu_find(xu_fa, xu_fn);
+    if (ascii || cur < 0 || xu_wa[cur] != A_CARD) {
+        if (!ascii && (scan == 0x49 || scan == 0x51)) { xu_scr_act(scan == 0x49 ? A_PPREV : A_PNEXT, 0); return 1; }
+        return 0;
+    }
+    id = xu_sel_id();
+    switch (scan) {
+    case 0x4B: id--; break;
+    case 0x4D: id++; break;
+    case 0x48: id -= 4; break;
+    case 0x50: id += 4; break;
+    case 0x49: id -= cpp; break;
+    case 0x51: id += cpp; break;
+    default: return 0;
+    }
+    if (id < 1 || id > 16) return 1;
+    if (xu_scr == XU_S_SPACE) xu_selroom = id; else xu_seltree = id;
+    xu_spage = (id - 1) / cpp;
+    xu_fa = A_CARD; xu_fn = (id - 1) % cpp;
+    xu_say(xu_scr == XU_S_SPACE ? XU_CAT(XU_CAT_LABEL + id) : XU_CAT(XU_CAT_TREE + id));
+    return 1;
+}

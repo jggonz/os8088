@@ -43,7 +43,7 @@
 %include "os88ui.inc"
 %define BX_CORE_ONLY                ; the band core without BREADXT's own tail
 %define BX_ART2                     ; art IDs 256.. in XTSOUND.BIN (bx_setart2)
-%define BX_TXID 500                 ; no indexed text records (Boratype's value)
+%define BX_TXID 248                 ; the UI text records: IDs 248..255 in XTCORE.BIN (ui lane)
 %include "breadxt/draw.inc"
 %include "cc/gk.inc"                ; the game kit's 3D widgets (SPEC.md 133)
 %include "cc/gkmus.inc"             ; the kit's music and effects (SPEC.md 133.8)
