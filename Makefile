@@ -15501,8 +15501,11 @@ VIDDEMO_IMGS := $(foreach a,$(VIDDEMO_ADAPTERS),$(BUILD)/VIDDEMO-$(shell echo $(
 # has no network card. Its page in MEDIA goes with it - nothing else on the
 # disk opens a .HTM.
 VIDDEMO_CGA_OMIT = APPS:$(BUILD)/browser.o88 MEDIA:$(ZDATA)/BROWSER.HTM
+# The built-in wallpapers ($(SYSWALLARGS), SPEC.md 136.3) ride it as the
+# system disks carry them: the kernel here is kern_big with WALL.DRV, and
+# without them the Wallpaper page's gallery offers None alone.
 VIDDEMO_INSTALL = $(DRIVERS) $(SYSDOC) \
-	$(sort $(SYSAPPSARGS) $(SYSOPTIONALARGS) $(SYSROOTARG) $(COREAPPSARGS) $(SYSLOGOARG) \
+	$(sort $(SYSAPPSARGS) $(SYSWALLARGS) $(SYSOPTIONALARGS) $(SYSROOTARG) $(COREAPPSARGS) $(SYSLOGOARG) \
 	       $(FACESARG) $(SYSVIDARGS) \
 	       $(filter-out --folder SYSTEM/APPDATA,$(APPSARGS)))
 #> [Applications] viddemo :: the Video Player's demo hard disks, one per adapter
@@ -15535,7 +15538,7 @@ $(BUILD)/viddemo/%/system.cfg: $(BUILD)/video.o88 $(BUILD)/notepad.o88 \
 
 $(BUILD)/VIDDEMO-%-ST11R.VHD: $(BUILD)/mbr.bin $(BUILD)/boothd.bin $(KERNFILE) \
 	$(DRIVERS) $(SYSDOC) $(SYSAPPS) $(SYSOPTIONAL) $(SYSROOT) $(COREAPPS) $(SYSLOGO) \
-	$(FACES) $(FACELIC) $(LOGOVID) $(BUILD)/video.o88 $$(APPS) $(PX_SAMPLES) \
+	$(FACES) $(FACELIC) $(LOGOVID) $(BUILD)/video.o88 $$(APPS) $(PX_SAMPLES) $(SYSWALL) \
 	$$(BUILD)/viddemo/$$(shell echo $$* | tr A-Z a-z)/00-VIDS.TXT \
 	$$(BUILD)/viddemo/$$(shell echo $$* | tr A-Z a-z)/system.cfg \
 	$$(wildcard apps/video/demo/$$(shell echo $$* | tr A-Z a-z)/*.V88) \
@@ -15553,7 +15556,7 @@ $(BUILD)/VIDDEMO-%-ST11R.VHD: $(BUILD)/mbr.bin $(BUILD)/boothd.bin $(KERNFILE) \
 
 $(BUILD)/VIDDEMO-%-IDE.VHD: $(BUILD)/mbr.bin $(BUILD)/boothd.bin $(KERNFILE) \
 	$(DRIVERS) $(SYSDOC) $(SYSAPPS) $(SYSOPTIONAL) $(SYSROOT) $(COREAPPS) $(SYSLOGO) \
-	$(FACES) $(FACELIC) $(LOGOVID) $(BUILD)/video.o88 $$(APPS) $(PX_SAMPLES) \
+	$(FACES) $(FACELIC) $(LOGOVID) $(BUILD)/video.o88 $$(APPS) $(PX_SAMPLES) $(SYSWALL) \
 	$$(BUILD)/viddemo/$$(shell echo $$* | tr A-Z a-z)/00-VIDS.TXT \
 	$$(BUILD)/viddemo/$$(shell echo $$* | tr A-Z a-z)/system.cfg \
 	$$(wildcard apps/video/demo/$$(shell echo $$* | tr A-Z a-z)/*.V88) \
@@ -15586,7 +15589,7 @@ waverackhd: $(WRHD)
 	@ls -l $(WRHD)
 $(WRHD): $(BUILD)/mbr.bin $(BUILD)/boothd.bin $(KERNFILE) \
 	$(DRIVERS) $(SYSDOC) $(SYSAPPS) $(SYSOPTIONAL) $(SYSROOT) $(COREAPPS) $(SYSLOGO) \
-	$(FACES) $(FACELIC) $(LOGOVID) $$(APPS) $(WRDEMOWAVS) $(WRDEMO)/CREDITS.TXT \
+	$(FACES) $(FACELIC) $(LOGOVID) $$(APPS) $(WRDEMOWAVS) $(WRDEMO)/CREDITS.TXT $(SYSWALL) \
 	tools/wrsim.py tools/os88disk.py
 	rm -rf $(BUILD)/wrhd && mkdir -p $(BUILD)/wrhd/fx
 	python3 tools/wrsim.py --disk-fixtures $(BUILD)/wrhd
@@ -15619,7 +15622,7 @@ GBROMS ?=
 .PHONY: realdmghd
 realdmghd: $(BUILD)/mbr.bin $(BUILD)/boothd.bin $(KERNFILE) \
 	$(DRIVERS) $(SYSDOC) $(SYSAPPS) $(SYSROOT) $(COREAPPS) $(SYSLOGO) \
-	$(FACES) $(FACELIC) $(LOGOVID) $$(APPS) $(REALDMGDISK) \
+	$(FACES) $(FACELIC) $(LOGOVID) $$(APPS) $(REALDMGDISK) $(SYSWALL) \
 	tools/gbromdir.py tools/os88hdd.py
 	rm -rf $(BUILD)/realdmghd
 	mkdir -p $(BUILD)/realdmghd/games
@@ -19780,8 +19783,15 @@ LIVEISO := $(BUILD)/os8088.iso
 # desktop whose Wire zone opened nothing. Derived as the difference between
 # the two lists, so a second SYSAPPS package lands here the day it lands
 # there and neither list is edited twice.
+# THE BUILT-IN WALLPAPERS (SPEC.md 136.3) are the same case one step over:
+# system-disk DATA rather than a package, so neither $(ALLAPPSARGS) nor the
+# SYSAPPS difference above carried them, and the Wallpaper page's gallery on
+# the live USB, CD and the browser's image offered None alone while WALL.DRV
+# and WALLIMP.O88 rode the volume. $(SYSWALLARGS) is the floppies' own list,
+# so a seventh design lands here the day it lands there.
 LIVESYSARGS := $(addprefix SYSTEM:,$(filter-out $(APPSYS),$(SYSAPPS))) \
-               $(STIKARGS) $(SYSTOOLSARGS) $(STIKNOTESARG) $(SYSWIMPARGS)
+               $(STIKARGS) $(SYSTOOLSARGS) $(STIKNOTESARG) $(SYSWIMPARGS) \
+               $(SYSWALLARGS)
 # THE FOUR PACKAGES THAT RIDE NO FLOPPY, AND THE DOCUMENTS MEDIA/ LACKED.
 # RECORDER (SPEC.md 35.1), HELLO (27.0), PACMAN (89) and SCRIBE (95) are built
 # by `all` and shipped nowhere, and every one of those decisions is an argument
@@ -19833,7 +19843,7 @@ LIVESYSARGS := $(addprefix SYSTEM:,$(filter-out $(APPSYS),$(SYSAPPS))) \
 # live volume to them. XTMP3.O88 itself arrives through $(APPS_TOOLS) in
 # $(ALLAPPSARGS); the songs are not there, MIDIRack's songs' reason - the
 # everything-floppy's RunCPM fill would pay for them.
-LIVEPKGDEPS := $(SYSOPTIONAL) $(SYSWIMP) $(BUILD)/recorder.o88 $(BUILD)/hello.o88 \
+LIVEPKGDEPS := $(SYSOPTIONAL) $(SYSWIMP) $(SYSWALL) $(BUILD)/recorder.o88 $(BUILD)/hello.o88 \
                $(BUILD)/byteoply.o88 $(TWOBROOT) $(TWOBDATA) \
                $(SCRIBEDISK) $(MEDIA_EXTRA) $(MIDISONGS) $(XTMP3MP3) \
                $(WRDEMOWAVS) \
@@ -19990,8 +20000,12 @@ $(EMUUSBIMG): LIVEKDIR := $(EMUDIR)
 # ...and kern_big's INSTALL out, kern_emu's $(EMUINST) in (SPEC.md 117.10.2)
 $(EMUUSBIMG): LIVENOTOOLS = $(SYSTOOLSARGS) $(SYSINST)
 $(EMUUSBIMG): LIVEDRVS = $(EMUDRIVERS) $(BUILD)/webcfg/system.cfg $(EMUINST)
+# ...and $(EMUDIR)/coldhma.sys, which $(EMUDRIVERS) names (HMAIMG, through
+# KMODDIR) and every other kern_emu sub-make here builds: without it a tree
+# that had not run `make emu` first failed with 'cannot read coldhma.sys'.
 $(EMUUSBIMG): LIVESUB = $(MAKE) BUILD=$(EMUDIR) KERN_EMU=1 \
-                        $(EMUDIR)/mbr.bin $(EMUDIR)/boothd.sys $(EMUDIR)/boot.bin
+                        $(EMUDIR)/mbr.bin $(EMUDIR)/boothd.sys $(EMUDIR)/boot.bin \
+                        $(EMUDIR)/coldhma.sys
 $(EMUUSBIMG): $(KERNEL_SRC) $(KERNEL_INC) $(BUILD)/vmmouse.drv \
               $(BUILD)/webcfg/system.cfg $(EMUINST)
 
@@ -20094,6 +20108,7 @@ $(BUILD)/livepayload.txt: Makefile livepayload-force | $(BUILD)
 	@{ printf 'LIVEARGS %s\n' $(LIVEARGS); \
 	   printf 'ALLAPPSARGS %s\n' $(ALLAPPSARGS); \
 	   printf 'LIVESYSARGS %s\n' $(LIVESYSARGS); \
+	   printf 'SYSWALLARGS %s\n' $(SYSWALLARGS); \
 	   printf 'LIVEPKGARGS %s\n' $(LIVEPKGARGS); \
 	   printf 'MEDIA_EXTRA %s\n' $(MEDIA_EXTRA); \
 	   printf 'APPSARGS %s\n' $(APPSARGS); } > $@.tmp
