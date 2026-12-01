@@ -1,0 +1,411 @@
+/* xt_render.c - the compose loop, dirty rectangles and the work queue
+ * (XMASTREE-SPEC 7.1-7.3). Runtime lane.
+ *
+ * ONE renderer: any rectangle of the window is recomposed from state into
+ * the band and committed by bx_out, a strip at a time. A full paint is the
+ * same code over many strips. Nothing reads the glass, so a removal cannot
+ * leave a trail: the strip is rebuilt from the base, the effects and the
+ * scene's items in draw order.
+ *
+ * THE QUEUE holds DISPLAY rectangles (absolute, inclusive, x rounded out to
+ * bytes). Overlapping or touching entries coalesce. It is drained a SLICE at
+ * a time: one strip whose height is the least of the rect, what the band
+ * holds and the slice budget (XT_SLICE_BYTES of band, about a tick of XT
+ * work). The first slice of new work runs where the work arose - a click, a
+ * key, a paint - so feedback is immediate; the rest continue from onwake,
+ * one slice per wake, each wake re-posting the next. Input queued behind a
+ * wake is served before it (the event ring is FIFO), and the music clock is
+ * serviced after every slice. The timer never draws the room: effects only
+ * post their small cells here. */
+
+/* ---- the queue -------------------------------------------------------------- */
+static int xt_q[XT_Q_MAX][4];           /* x1, y1, x2, y2: display, inclusive */
+static int xt_qn;
+static int xt_pf_armed, xt_pf_full;     /* the stopwatch's open spans */
+static int xt_spent;
+int xt_win_hidden;                      /* 1 = nothing shows: nothing to draw */
+
+void xt_queue_drop(void) { xt_qn = 0; }
+int xt_queue_busy(void) { return xt_qn != 0; }
+
+/* a long repaint is in flight (effects stand aside until it is done) */
+int xt_queue_big(void)
+{
+    int i, rows;
+    rows = 0;
+    for (i = 0; i < xt_qn; i++) rows += xt_q[i][3] - xt_q[i][1] + 1;
+    return rows > XT_BIG_ROWS;
+}
+
+/* Add a display rect; x1/x2 are rounded out to whole bytes, the rect is cut
+ * to the content box. Coalesces with every entry it OVERLAPS - not one it
+ * merely touches, so the room and the chrome beside it stay separate strips
+ * (a room strip then carries no text, and a toolbox strip no room). */
+void xt_invalidate(int x1, int y1, int x2, int y2)
+{
+    int i, j;
+    static int nr[4];
+    if (xt_lay < 0 || xt_closing) return;
+    if (x1 < xt_lr[XT_LR_CONT][0]) x1 = xt_lr[XT_LR_CONT][0];
+    if (y1 < xt_lr[XT_LR_CONT][1]) y1 = xt_lr[XT_LR_CONT][1];
+    j = xt_lr[XT_LR_CONT][0] + xt_lr[XT_LR_CONT][2] - 1;
+    if (x2 > j) x2 = j;
+    j = xt_lr[XT_LR_CONT][1] + xt_lr[XT_LR_CONT][3] - 1;
+    if (y2 > j) y2 = j;
+    if (x2 < x1 || y2 < y1) return;
+    nr[0] = x1 & ~7; nr[1] = y1; nr[2] = x2 | 7; nr[3] = y2;
+    /* absorb every entry the new rect touches, until none does */
+    i = 0;
+    while (i < xt_qn) {
+        if (xt_q[i][0] <= nr[2] && nr[0] <= xt_q[i][2]
+            && xt_q[i][1] <= nr[3] && nr[1] <= xt_q[i][3]) {
+            if (xt_q[i][0] < nr[0]) nr[0] = xt_q[i][0];
+            if (xt_q[i][1] < nr[1]) nr[1] = xt_q[i][1];
+            if (xt_q[i][2] > nr[2]) nr[2] = xt_q[i][2];
+            if (xt_q[i][3] > nr[3]) nr[3] = xt_q[i][3];
+            xt_qn--;
+            for (j = 0; j < 4; j++) xt_q[i][j] = xt_q[xt_qn][j];
+            i = 0;
+            continue;
+        }
+        i++;
+    }
+    if (xt_qn == XT_Q_MAX) {            /* full: fold the newest two together */
+        i = xt_qn - 1;
+        if (xt_q[i][0] < nr[0]) nr[0] = xt_q[i][0];
+        if (xt_q[i][1] < nr[1]) nr[1] = xt_q[i][1];
+        if (xt_q[i][2] > nr[2]) nr[2] = xt_q[i][2];
+        if (xt_q[i][3] > nr[3]) nr[3] = xt_q[i][3];
+        xt_qn--;
+    }
+    for (j = 0; j < 4; j++) xt_q[xt_qn][j] = nr[j];
+    xt_qn++;
+}
+
+/* The whole window, as its REGIONS: the room, the toolbox, the action bar,
+ * the status line, and the room column's gaps (left of the room, above it,
+ * below it when there is no action bar). */
+void xt_invalidate_all(void)
+{
+    int ox, oy, rx, ry, rb, cb;
+    xt_qn = 0;
+    xt_pf_mark(XT_PF_FULL);
+    xt_pf_full = 1;
+    ox = xt_lr[XT_LR_CONT][0]; oy = xt_lr[XT_LR_CONT][1];
+    rx = xt_lr[XT_LR_ROOM][0]; ry = xt_lr[XT_LR_ROOM][1];
+    rb = ry + (int)xt_rows;                     /* below the room */
+    cb = xt_lr[XT_LR_STAT][3] ? xt_lr[XT_LR_STAT][1] : oy + xt_lr[XT_LR_CONT][3];
+    if (xt_lr[XT_LR_ACT][3]) cb = xt_lr[XT_LR_ACT][1];
+    xt_invalidate_region(XT_LR_ROOM);
+    if (ry > oy) xt_invalidate(rx, oy, rx + XT_ROOM_W - 1, ry - 1);
+    if (rx > ox) xt_invalidate(ox, oy, rx - 1, cb - 1);
+    if (cb > rb) xt_invalidate(rx, rb, rx + XT_ROOM_W - 1, cb - 1);
+    xt_invalidate_region(XT_LR_TOOL);
+    xt_invalidate_region(XT_LR_ACT);
+    xt_invalidate_region(XT_LR_STAT);
+}
+
+/* a layout region by index (XT_LR_*) */
+void xt_invalidate_region(int which)
+{
+    if (xt_lr[which][2] <= 0 || xt_lr[which][3] <= 0) return;
+    xt_invalidate(xt_lr[which][0], xt_lr[which][1],
+        xt_lr[which][0] + xt_lr[which][2] - 1, xt_lr[which][1] + xt_lr[which][3] - 1);
+}
+
+/* A LOGICAL room rect (inclusive) -> the display rows that show it (7.2). */
+void xt_dirty(XTInt x1, XTInt y1, XTInt x2, XTInt y2)
+{
+    static XTInt d1, d2;
+    if (x1 < 0) x1 = 0;
+    if (x2 > XT_ROOM_W - 1) x2 = XT_ROOM_W - 1;
+    if (x2 < x1 || xt_lay < 0) return;
+    if (!xt_rows_of(y1, y2, &d1, &d2)) return;
+    xt_invalidate(xt_lr[XT_LR_ROOM][0] + x1, xt_lr[XT_LR_ROOM][1] + d1,
+                  xt_lr[XT_LR_ROOM][0] + x2, xt_lr[XT_LR_ROOM][1] + d2);
+}
+
+void xt_dirty_room_all(void) { xt_invalidate_region(XT_LR_ROOM); }
+
+/* ---- the editor overlay: selection and placement preview (7.1) ------------- */
+int xt_sel = -1;                        /* the selected slot, -1 none */
+int xt_pv_on, xt_pv_def, xt_pv_var, xt_pv_x, xt_pv_y, xt_pv_valid;
+static int xt_pvb[4];                   /* the preview's logical bounds */
+
+/* the logical bounds of the current selection frame, 2 px out */
+static int xt_sel_bounds(int slot)
+{
+    if (slot < 0) return 0;
+    xt_bounds_item((XTWord)slot);
+    if (xt_bx2 < xt_bx1) return 0;
+    return 1;
+}
+
+static void xt_dirty_sel(int slot)
+{
+    if (xt_sel_bounds(slot)) xt_dirty(xt_bx1 - 2, xt_by1 - 2, xt_bx2 + 2, xt_by2 + 2);
+}
+
+void xt_select(int slot)
+{
+    if (slot == xt_sel) return;
+    xt_dirty_sel(xt_sel);
+    xt_sel = slot;
+    xt_dirty_sel(xt_sel);
+}
+
+/* the preview's bounds from its def; 0 when the def is unknown */
+static int xt_pv_bounds(void)
+{
+    XTDef *d;
+    d = xt_def((XTWord)xt_pv_def);
+    if (!d) return 0;
+    xt_pvb[0] = xt_pv_x - d->px; xt_pvb[1] = xt_pv_y - d->py;
+    xt_pvb[2] = xt_pvb[0] + d->w - 1; xt_pvb[3] = xt_pvb[1] + d->h - 1;
+    return 1;
+}
+
+static void xt_dirty_pv(void)
+{
+    if (xt_pv_on && xt_pv_bounds())
+        xt_dirty(xt_pvb[0] - 2, xt_pvb[1] - 2, xt_pvb[2] + 2, xt_pvb[3] + 2);
+}
+
+/* Show the placement preview of (def, var) with its pivot at room point
+ * (x, y); valid picks the outline. Moving it dirties old and new only. */
+void xt_preview(int def, int var, int x, int y, int valid)
+{
+    if (xt_pv_on && def == xt_pv_def && var == xt_pv_var && x == xt_pv_x && y == xt_pv_y
+        && valid == xt_pv_valid) return;
+    xt_dirty_pv();
+    xt_pv_on = 1; xt_pv_def = def; xt_pv_var = var; xt_pv_x = x; xt_pv_y = y; xt_pv_valid = valid;
+    xt_dirty_pv();
+}
+
+void xt_preview_off(void)
+{
+    if (!xt_pv_on) return;
+    xt_dirty_pv();
+    xt_pv_on = 0;
+}
+
+/* ---- composing one strip ------------------------------------------------------
+ * The strip's logical window: columns sl_x1..sl_x2, rows sl_y1..sl_y2 (the
+ * rows its display rows show). An item outside it is not visited. */
+static int xt_sl_x1, xt_sl_x2, xt_sl_y1, xt_sl_y2;
+
+/* the room-logical top left of slot's sprite into xt_ox/xt_oy, and its def */
+static int xt_ox, xt_oy;
+static XTDef *xt_item_origin(int slot)
+{
+    XTDef *d;
+    int surf;
+    d = xt_def(xt_item[slot].def);
+    if (!d) return 0;
+    xt_ox = (int)xt_item[slot].x - d->px;
+    xt_oy = (int)xt_item[slot].y - d->py;
+    surf = xt_item[slot].attach & 15;
+    if (surf >= XT_S_TREE) { xt_ox += xt_tree_x(); xt_oy += xt_tree_y(); }
+    return d;
+}
+
+/* draw sprite `spr` of the bank with its top left at logical (lx, ly) */
+static void xt_draw_spr(unsigned spr, int lx, int ly)
+{
+    unsigned off;
+    off = xt_spr_at(spr);
+    if (off) xr_spr(xt_spr_seg, off, lx, ly);
+}
+
+static void xt_draw_slot(unsigned seg, int slot)
+{
+    XTDef *d;
+    d = xt_item_origin(slot);
+    if (!d) return;
+    if (xt_ox > xt_sl_x2 || xt_ox + d->w - 1 < xt_sl_x1
+        || xt_oy > xt_sl_y2 || xt_oy + d->h - 1 < xt_sl_y1) return;
+    xt_draw_spr(d->spr0 + xt_item[slot].var * d->nframes + xt_fx_frame(slot, d->nframes),
+                xt_ox, xt_oy);
+}
+
+static void xt_overlay(unsigned seg)
+{
+    XTDef *d;
+    if (xt_sel >= 0 && xt_sel_bounds(xt_sel)) {
+        xr_outline(xt_bx1 - 2, xt_by1 - 2, xt_bx2 + 2, xt_by2 + 2, XT_C_BLACK, 0);
+        xr_outline(xt_bx1 - 1, xt_by1 - 1, xt_bx2 + 1, xt_by2 + 1, XT_C_GOLD, 0);
+    }
+    if (xt_pv_on && xt_pv_bounds()) {
+        d = xt_def((XTWord)xt_pv_def);
+        if (d && seg) xt_draw_spr(d->spr0 + xt_pv_var * d->nframes, xt_pvb[0], xt_pvb[1]);
+        if (xt_pv_valid) {
+            xr_outline(xt_pvb[0] - 2, xt_pvb[1] - 2, xt_pvb[2] + 2, xt_pvb[3] + 2, XT_C_BLACK, 0);
+            xr_outline(xt_pvb[0] - 1, xt_pvb[1] - 1, xt_pvb[2] + 1, xt_pvb[3] + 1, XT_C_LGREEN, 0);
+        } else {
+            xr_outline(xt_pvb[0] - 1, xt_pvb[1] - 1, xt_pvb[2] + 1, xt_pvb[3] + 1, XT_C_LRED, 1);
+        }
+    }
+}
+
+/* Compose the room's part of the current strip (sx, sy, sw, sn: display),
+ * in XMASTREE-SPEC 7.1's order. */
+static void xt_room_compose(int sx, int sy, int sw, int sn)
+{
+    int rx, ry, d0, d1, x1, x2, pos, n, nb;
+    unsigned bank, base;
+    rx = xt_lr[XT_LR_ROOM][0]; ry = xt_lr[XT_LR_ROOM][1];
+    x1 = sx < rx ? rx : sx;
+    x2 = sx + sw - 1;
+    if (x2 > rx + xt_lr[XT_LR_ROOM][2] - 1) x2 = rx + xt_lr[XT_LR_ROOM][2] - 1;
+    d0 = sy - ry; d1 = sy + sn - 1 - ry;
+    if (d0 < 0) d0 = 0;
+    if (d1 > (int)xt_rows - 1) d1 = (int)xt_rows - 1;
+    if (x2 < x1 || d1 < d0) return;
+    base = xt_base;
+    if (!base || xp_stale()) {          /* no art (yet): the room's ground */
+        bx_fill(x1, ry + d0, x2, ry + d1, XT_C_DGREY);
+        return;
+    }
+    xt_sl_x1 = x1 - rx; xt_sl_x2 = x2 - rx;
+    xt_sl_y1 = (int)xt_rowmap[d0]; xt_sl_y2 = (int)xt_rowmap[d1];
+    xt_base_strip(base);                            /* 1: the base */
+    xt_fx_compose(base);                            /* 2, 3: snow, fire */
+    bank = xt_bank_seg();
+    n = (int)xt_nitems;
+    nb = (int)xt_scene_nbelow();
+    for (pos = 0; bank && pos < nb; pos++)          /* 4: layers 0..2 */
+        xt_draw_slot(bank, (int)xt_scene_order((XTWord)pos));
+    if (xt_tree_seg && !xp_stale())                 /* 5: the tree */
+        xr_spr(xt_tree_seg, 0, xt_tree_x(), xt_tree_y());
+    for (pos = nb; bank && pos < n; pos++)          /* 6: layers 4, 5 */
+        xt_draw_slot(bank, (int)xt_scene_order((XTWord)pos));
+    xt_overlay(bank);                               /* 7: the editor's */
+}
+
+/* ---- the slice -----------------------------------------------------------------
+ * Strips off the queue, under the lock with the clip armed, until the slice
+ * has run XT_SLICE_PIT (30 ms on the pit_now clock): TIME, not bytes, because
+ * a strip's cost is its pixels AND its calls - a toolbox strip of text costs
+ * more than a room strip of the same bytes - and because a faster machine
+ * should simply do more of it. A strip's height comes from what the last
+ * strip of the same width cost a row (a cheap first guess before that), so
+ * no one strip runs past the slice. Returns 1 when work remains. */
+int xt_slice_bytes_max;                 /* the most band bytes a slice spent */
+static unsigned xt_rowcost, xt_rowcost_w;   /* pit units a row, at that width */
+static int xt_render_strip(void)
+{
+    int x, y, w, h, n, rows, bpr, ground, inroom;
+    unsigned t0, left;
+    x = xt_q[0][0]; y = xt_q[0][1];
+    w = xt_q[0][2] - x + 1; h = xt_q[0][3] - y + 1;
+    rows = bx_rows(x, y, w, h);
+    if (rows <= 0) { xt_qn = 0; return 0; }
+    bpr = (w >> 3) * (xt_lay_bpp >= 4 ? 4 : 1);
+    t0 = xt_pf_elapsed(XT_PF_SLICE);
+    left = t0 < XT_SLICE_PIT ? XT_SLICE_PIT - t0 : 0;
+    if (xt_rowcost && xt_rowcost_w == w) n = (int)(left / xt_rowcost);
+    else n = XT_FIRST_BYTES / bpr;
+    if (n < 1) n = 1;
+    if (n > h) n = h;
+    if (n > rows) n = rows;
+    xt_spent += n * bpr;
+    /* a strip wholly inside the room is covered by the base: no ground fill */
+    inroom = xt_base && x >= xt_lr[XT_LR_ROOM][0] && y >= xt_lr[XT_LR_ROOM][1]
+        && x + w <= xt_lr[XT_LR_ROOM][0] + xt_lr[XT_LR_ROOM][2]
+        && y + n <= xt_lr[XT_LR_ROOM][1] + (int)xt_rows;
+    ground = inroom ? -1 : XT_C_NAVY;
+    bx_new(x, y, w, n, ground);
+    if (xt_ui_room_shown()) xt_room_compose(x, y, w, n);
+    xt_ui_strip(x, y, w, n);
+    bx_out();
+    xt_rowcost = (xt_pf_elapsed(XT_PF_SLICE) - t0) / (unsigned)n + 1;
+    xt_rowcost_w = w;
+    xt_q[0][1] += n;
+    if (xt_q[0][1] > xt_q[0][3]) {
+        xt_qn--;
+        if (xt_qn) { xt_q[0][0] = xt_q[xt_qn][0]; xt_q[0][1] = xt_q[xt_qn][1];
+                     xt_q[0][2] = xt_q[xt_qn][2]; xt_q[0][3] = xt_q[xt_qn][3]; }
+    }
+    return xt_qn != 0;
+}
+
+int xt_render_slice(void)
+{
+    int more;
+    xt_spent = 0;
+    more = xt_qn != 0;
+    if (!more) return 0;
+    xt_pf_mark(XT_PF_SLICE);
+    xt_pf_band();
+    while (more && xt_pf_elapsed(XT_PF_SLICE) < XT_SLICE_PIT)
+        more = xt_render_strip();
+    xt_pf_span(XT_PF_SLICE, XT_PF_SLICE);
+    if (xt_spent > xt_slice_bytes_max) xt_slice_bytes_max = xt_spent;
+    if (xt_pf_armed == 2) { xt_pf_span(XT_PF_FIRST, XT_PF_INPUT); xt_pf_armed = 1; }
+    if (!xt_qn) {
+        if (xt_pf_armed) { xt_pf_span(XT_PF_DONE, XT_PF_INPUT); xt_pf_armed = 0; }
+        if (xt_pf_full) { xt_pf_span(XT_PF_FULL, XT_PF_FULL); xt_pf_full = 0; }
+    }
+    return xt_qn != 0;
+}
+
+void xt_perf_input(void) { xt_pf_mark(XT_PF_INPUT); xt_pf_armed = 2; }
+
+void xt_perf_reset(void)
+{
+    int i;
+    for (i = 0; i < 8; i++) { xt_pf[i * 6 + 4] = 0; xt_pf[i * 6 + 5] = 0; }
+}
+
+void xt_music_tick(void)
+{
+    xt_pf_span(xt_loading ? XT_PF_TICKLOAD : XT_PF_TICK, XT_PF_TICK);
+    xt_pf_mark(XT_PF_TICK);
+    gkm_tick();
+}
+
+/* ---- per-pixel opacity (the scene's hit test) ---------------------------------- */
+int xt_px_opaque(XTWord slot, XTInt x, XTInt y)
+{
+    XTDef *d;
+    unsigned off;
+    d = xt_item_origin((int)slot);
+    if (!d) return 0;
+    off = xt_spr_at(d->spr0 + xt_item[slot].var * d->nframes);
+    if (!off) return 0;
+    return xr_opaque(xt_spr_seg, off, x - xt_ox, y - xt_oy);
+}
+
+/* ---- the base: copy and decimate (the asm compositor does the bytes) ---------- */
+/* the base's plane segments, re-derived at every use (it may have moved;
+ * kern_mega: os88_seg_sub, never arithmetic) */
+static unsigned xt_bp[4];
+static void xt_base_planes(unsigned base, int np)
+{
+    int k;
+    for (k = 0; k < np; k++) xt_bp[k] = os88_seg_sub(base, k * XT_PLANE_PARAS, XT_PLANE_PARAS);
+    for (; k < 4; k++) xt_bp[k] = 0;
+}
+
+void xt_base_strip(unsigned base)
+{
+    xt_base_planes(base, xt_base_depth ? 1 : 4);
+    xr_basesegs(xt_bp[0], xt_bp[1], xt_bp[2], xt_bp[3]);
+    xr_base();
+}
+
+/* a freshly decoded base (336 rows a plane) -> the layout's R, in place */
+void xt_base_decimate(unsigned base, int planes, int rows)
+{
+    int k;
+    (void)rows;
+    xt_base_planes(base, planes);
+    for (k = 0; k < planes; k++) xr_decimate(xt_bp[k]);
+}
+
+/* the glass mask's segment (logical rows), 0 = none */
+unsigned xt_glass_seg(unsigned base)
+{
+    if (!xt_glass_paras) return 0;
+    return os88_seg_sub(base, (xt_base_depth ? 1 : 4) * XT_PLANE_PARAS, xt_glass_paras);
+}

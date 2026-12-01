@@ -140,5 +140,83 @@ xt_ask_done:
     pop bx
     ret
 
+; ---- the runtime's own stopwatch (XMASTREE-SPEC 7.3, the xmastreeperf row) --
+; XT_PF_N slots, each {mark lo, hi, last lo, hi, max lo, hi}, in 838 ns units
+; of apps/os88pit.inc's pit_now (an hour before it wraps). The package marks
+; where work arises and takes spans where it ends; a host reader (MartyPC
+; pkg_read of _xt_pf) reads last and max without pausing anything. Cheap
+; enough to stay in the shipped build: a span is one pit_now and a compare.
+XT_PF_N equ 8
+; void xt_pf_mark(int i)
+_xt_pf_mark:
+    push bp
+    mov bp,sp
+    call pit_now
+    mov bx,[bp+4]
+    mov cx,bx
+    shl bx,1
+    add bx,cx
+    shl bx,1
+    shl bx,1                        ; i * 12
+    mov [_xt_pf+bx],ax
+    mov [_xt_pf+bx+2],dx
+    pop bp
+    ret
+; void xt_pf_span(int i, int from): last[i] = now - mark[from], max[i] kept
+_xt_pf_span:
+    push bp
+    mov bp,sp
+    call pit_now
+    mov bx,[bp+6]
+    mov cx,bx
+    shl bx,1
+    add bx,cx
+    shl bx,1
+    shl bx,1                        ; from * 12
+    sub ax,[_xt_pf+bx]
+    sbb dx,[_xt_pf+bx+2]
+    mov bx,[bp+4]
+    mov cx,bx
+    shl bx,1
+    add bx,cx
+    shl bx,1
+    shl bx,1                        ; i * 12
+    mov [_xt_pf+bx+4],ax
+    mov [_xt_pf+bx+6],dx
+    cmp dx,[_xt_pf+bx+10]
+    jb .keep
+    ja .new
+    cmp ax,[_xt_pf+bx+8]
+    jbe .keep
+.new:
+    mov [_xt_pf+bx+8],ax
+    mov [_xt_pf+bx+10],dx
+.keep:
+    pop bp
+    ret
+; unsigned xt_pf_elapsed(int from): now - mark[from], saturated at 65535
+; (55 ms): what a slice asks between strips
+_xt_pf_elapsed:
+    push bp
+    mov bp,sp
+    call pit_now
+    mov bx,[bp+4]
+    mov cx,bx
+    shl bx,1
+    add bx,cx
+    shl bx,1
+    shl bx,1                        ; from * 12
+    sub ax,[_xt_pf+bx]
+    sbb dx,[_xt_pf+bx+2]
+    jz .fit
+    mov ax,0FFFFh
+.fit:
+    pop bp
+    ret
+section .bss
+_xt_pf: resw XT_PF_N * 6
+section .text
+
+%include "os88pit.inc"
 %include "os88data.inc"
 section .text

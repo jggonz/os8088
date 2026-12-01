@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+"""xmperf.py - the Gate B slice measured on MartyPC's 4.77 MHz VGA XT.
+
+    python3 tests/xmrt/xmperf.py [--apps IMG] [--out JSON]
+
+Runtime lane, a design-deciding measurement (XMASTREE-SPEC 2, 7.3; the slice
+budget XT_SLICE_BYTES is the number it decides). It reads the package's own
+stopwatch, `_xt_pf` (apps/xmastree/xt_native.inc: {mark, last, max} x 8 in
+838 ns units of pit_now), through os88marty.pkg_read - no breakpoint, no
+pause in the measured work - after driving the slice's temporary keys:
+
+  launch        LOAD (Kyiv + Classic Fir from XMBASE.XPK), FULL first paint
+  M             music on (the PC speaker: this machine has no sound card)
+  P             a whole-window repaint WITH music: FULL, SLICE max, TICK max
+  2 + click     a gift placed on the floor: FIRST (feedback), DONE
+  R             room change to London: LOAD, DONE
+  S + 6 s       snow on (Low tier on an 8088): SLICE max, TICK max
+It also reports the package's image/bss/overlay and the claims it holds.
+"""
+import argparse
+import json
+import os
+import re
+import struct
+import subprocess
+import sys
+import tempfile
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+sys.path[:0] = [os.path.join(ROOT, "tools")]
+import os88marty as M  # noqa: E402
+import os88ui  # noqa: E402
+from os88mouse import Mouse  # noqa: E402
+
+PIT_NS = 838.0965
+SLOTS = ("INPUT", "FIRST", "DONE", "SLICE", "TICK", "FULL", "LOAD", "TICKLOAD")
+
+
+def symbols():
+    """NASM's map of the exact build/xmastree.bin (proved byte-identical)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        mp, binary = os.path.join(tmp, "map"), os.path.join(tmp, "x.bin")
+        subprocess.run(["nasm", "-f", "bin", "-w+error", "-I", "apps/", "-I", "build/",
+                        "--before", "[map all %s]" % mp, "-o", binary,
+                        "apps/xmastree/xmastree.asm"], cwd=ROOT, check=True)
+        assert open(binary, "rb").read() == open(os.path.join(ROOT, "build/xmastree.bin"), "rb").read(), \
+            "the map describes a different build/xmastree.bin"
+        out = {}
+        for line in open(mp).read().splitlines():
+            m = re.fullmatch(r"\s*([0-9A-F]+)\s+([0-9A-F]+)\s+(\w+)\s*", line)
+            if m:
+                out[m[3]] = int(m[1], 16)
+    return out
+
+
+def ms(units):
+    return round(units * PIT_NS / 1e6, 2)
+
+
+class Perf:
+    def __init__(self, m, win, off):
+        self.m, self.win, self.off = m, win, off
+
+    def read(self):
+        raw = M.pkg_read(self.m, self.win, self.off, 8 * 12)
+        out = {}
+        for i, name in enumerate(SLOTS):
+            mk, last, mx = struct.unpack_from("<III", raw, i * 12)
+            out[name] = {"last_ms": ms(last), "max_ms": ms(mx)}
+        return out
+
+    def reset(self):
+        """zero every max (a paused write: os88marty's Pkg.write)"""
+        pk = M.Pkg(self.m, self.win)
+        for i in range(8):
+            pk.write(self.off + i * 12 + 8, b"\0\0\0\0")
+
+
+def guest(m, secs):
+    m.advance(cycles=int(M.GUEST_HZ * secs))
+    m.run()
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--apps", default="build/xmsynth/xmtest-good.img")
+    ap.add_argument("--machine", default="os8088_xt_vga_144")
+    ap.add_argument("--out", default=os.path.expanduser("~/Repos/xmastree-logs/rt-perf.json"))
+    a = ap.parse_args()
+    os.chdir(ROOT)
+    syms = symbols()
+    pf = syms["_xt_pf"]
+    rep = {"machine": a.machine, "apps": a.apps}
+    with os88ui.boot("build/os8088.img", apps=a.apps, machine=a.machine) as ui:
+        m = ui.m
+        ui.open_drive("B")
+        w = ui.open("XMASTREE.O88")
+        P = Perf(m, w, pf)
+        M.until(m, lambda _: P.read()["FULL"]["last_ms"] > 0 and P.read()["LOAD"]["last_ms"] > 0,
+                "the first room to load and paint", guest=120)
+        guest(m, 3)
+        rep["launch"] = P.read()
+        mo = Mouse(marty=m)
+        ui.press("KeyM")                        # music on (speaker)
+        guest(m, 2)
+        P.reset()
+        ui.press("KeyP")                        # whole-window repaint
+        guest(m, 8)
+        rep["full_repaint_with_music"] = P.read()
+        P.reset()
+        ui.press("Digit2")                      # the gift tool
+        guest(m, 1)
+        cx, cy = 120, 38 + 290                  # the floor, left of the tree
+        mo.to(cx, cy)
+        guest(m, 1)
+        P.reset()
+        mo.click(cx, cy)
+        guest(m, 3)
+        rep["placement_gift"] = P.read()
+        ui.press("Digit0")
+        guest(m, 1)
+        P.reset()
+        ui.press("KeyR")                        # London
+        guest(m, 15)
+        rep["room_change_london"] = P.read()
+        P.reset()
+        ui.press("KeyS")                        # snow
+        guest(m, 6)
+        rep["snow_6s"] = P.read()
+        m.pause()
+        rep["shot"] = "rt-perf-final.png"
+        try:
+            fw, fh, px = m.fbuf()
+            M.write_png_rgb(os.path.expanduser("~/Repos/xmastree-logs/rt-shots/" + rep["shot"]), fw, fh, px)
+        except Exception as e:                  # a screenshot is a bonus
+            rep["shot"] = "not captured: %s" % e
+    json.dump(rep, open(a.out, "w"), indent=1)
+    for k, v in rep.items():
+        if isinstance(v, dict):
+            print(k, {n: v[n] for n in v if v[n]["last_ms"] or v[n]["max_ms"]})
+    print("wrote", a.out)
+
+
+if __name__ == "__main__":
+    main()
