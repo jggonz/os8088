@@ -1227,8 +1227,9 @@ desk_paint_mask_x:
     call desk_draw_zone         ; a zone not shown draws nothing
 %ifdef KERN_BIG
     ; ...and on kern_big, what desk_zones_r left in the mask - a touched zone
-    ; wm_dmg_gray could not draw into its region (Color's ground, or an
-    ; overflow) - is drawn WHOLE, so its box is grown and every window over
+    ; wm_dmg_gray could not draw into its region (an overflow: every ground,
+    ; Color's and a wallpaper's included, goes into it since the owner's
+    ; D16) - is drawn WHOLE, so its box is grown and every window over
     ; it is owed a repaint (11.91's per-window test): the old answer, kept
     ; for those. (desk_zone_whole, written at its one call: kernel size pass
     ; 20. desk_draw_zone keeps AL, the zone desk_zone_rect reads.)
@@ -1678,7 +1679,8 @@ desk_bpat:
     jne .col                    ; 136.5 item 1): WALL.DRV's slot is armed only
 %endif                          ; while it is held, and a band cannot say a
                                 ; tile - so Color's path, thm_desk under each
-                                ; icon, and no zone cut out of the damage
+                                ; icon (still cut out of the damage region by
+                                ; desk_zones_r, as on every ground)
     cmp byte [thm_deskc], THM_DITHER
     je .ok                      ; (equal: CF = 0)
     xor bx, bx                  ; ...or Dark's black
@@ -2010,16 +2012,15 @@ DESK_TBSTR  equ 14              ; the widest rect, 100 px, off the byte grid.
 ; damage minus every window's frame and drop-shadow L, so a cell is drawn
 ; exactly where it shows and marks no window; one nothing of which is revealed
 ; is not drawn at all. Far, from wm_dmg_gray.
-; out: CF = 0 and the mask emptied but for a zone that would not fit (below) -
-;      or, under Color, whose teal a band cannot say, the mask left whole and
-;      the region untouched, for desk_paint_mask to draw each zone whole over
-;      the dither as it always did. CF = 1 is never answered any more (the
-;      region cannot overflow here: below), and wm_dmg_gray's `jc` after the
-;      call is kept only as a guard.
+; out: CF = 0 and the mask emptied but for a zone that would not fit (below),
+;      on every ground - the dither, Dark, Color and a wallpaper alike (the
+;      last two through desk_col's thm_desk path). CF = 1 is never answered
+;      any more (the region cannot overflow here: below), and wm_dmg_gray's
+;      `jc` after the call is kept only as a guard.
 ;
 ; A zone whose subtraction would OVERFLOW the region is counted first and not
 ; drawn: it stays in the mask, for desk_paint_mask to draw whole over the
-; dither the way Color's are, and the region stays intact for the rest. An
+; ground, and the region stays intact for the rest. An
 ; overflow here took wm_dmg_gray's `.whole` - every cell already drawn dithered
 ; over and drawn again, and every window in the damage repainted on top of the
 ; dither - and a cell column of five did it on an ordinary drag. The count is
@@ -2030,11 +2031,20 @@ DESK_TBSTR  equ 14              ; the widest rect, 100 px, off the byte grid.
 ; overlaps), which was a wm_clip_walk of its own.
 ; -----------------------------------------------------------------------------
 desk_zones_r_x:
-    call kentc_bp
-    call desk_bpat
-    jc .clr                     ; Color: CF = 0 out, nothing done here (the
-                                ; ring's own `clc`, below: kernel size pass
-                                ; 21, -1 against a `cmc`)
+    call kentc_bp               ; EVERY GROUND, ONE PATH: Color's teal and a
+                                ; wallpaper's tile go into the region as the
+                                ; dither does - a band cannot say them, so
+                                ; desk_col lays them with thm_desk under the
+                                ; picture, every primitive clipped to the
+                                ; region - and the zone is cut out. There was
+                                ; a bail here for both (desk_bpat's CF = 1):
+                                ; the damage's ground then covered every
+                                ; touched zone and desk_paint_mask drew it
+                                ; whole again at the END, windows over it
+                                ; with it (deskbench CGA full-screen exit
+                                ; under a wallpaper: 47,757 transient pixels
+                                ; against the dither's 6,657). The owner's
+                                ; D16, 2026-11-30: -5 bytes
     mov di, 33                  ; THE MASK IS A 33-BIT RING with CF: each
     mov si, wm_cl_ox1           ; step rotates the last zone's verdict in at
     mov al, -1                  ; bit 0 and the next zone's bit out of bit

@@ -22683,8 +22683,10 @@ FRAGMENT AT A TIME (`desk_zone_clip`, each fragment copied into slot 0 with
 against one fragment and under-drew against several; both that routine and
 `ico_clip` are gone. `wm_paint_all`'s pass still draws every zone whole: there
 the windows are drawn over it after. **Overflow is the old answer, a zone at
-a time** - drawn whole over the dither, its box grown into `[wm_dmg_zb]` -
-and so is Color's theme, whose teal a band cannot say. `desk_zones_r` COUNTS
+a time** - drawn whole over the dither, its box grown into `[wm_dmg_zb]`.
+Color's theme and a wallpaper (§136.5) are NOT: a band cannot say their
+ground, so their cell lays it through `thm_desk` under the picture (§26.9.9),
+but into the region all the same (the owner's D16, 2026-11-30). `desk_zones_r` COUNTS
 what taking a zone out would cost the region before it draws the zone: a
 piece for each side an overlapped fragment reaches past it, as
 `wm_clip_split` makes them. A zone that would take the region past
@@ -64531,14 +64533,23 @@ bytes); it is the primitive's now, for every caller, at 88.
   and of the caption (`desk_g2`), each drawing pixels nothing else in the
   cell does.
 
-**Color's teal is a third colour a 1bpp band cannot say**, so under Color
-`desk_zones_r` draws nothing and leaves the mask whole: the dither lays its
-ground and `desk_paint_mask` draws each touched zone WHOLE over it, its box
-grown so every window over it is owed a repaint (its `wm_dmg_zadd`) - which
-is how every theme drew before §11.91.6. The first build drew Color's
-picture column on the glass under its per-fragment clip; Color is the one
-place this build is slower than that one, by the windows a partly covered
-cell now marks, and it flashes the picture as it always did there. An
+**Color's teal is a third colour a 1bpp band cannot say, and neither is a
+wallpaper's tile** (§136.5), so under either `desk_col` lays the picture
+column's ground with a clipped `thm_desk` and draws the picture over it -
+the one place a cell writes a pixel twice, inside one cell's draw. **The
+cell still goes INTO the region and is cut out of it** (`desk_zones_r`, as
+on the dither and Dark). Until the owner's D16 (2026-11-30) it did not:
+`desk_zones_r` answered Color - and then a wallpaper, which takes Color's
+path - by drawing nothing and leaving the mask whole, so the damage's
+ground covered every touched zone first and `desk_paint_mask` drew each one
+WHOLE again at the END of the redraw, its box grown so every window over it
+was repainted with it (`wm_dmg_zadd`). On a full-screen redraw that held a
+bare ground where each icon belongs for the whole repaint: deskbench's CGA
+full-screen exit read 47,757 transient pixels under a wallpaper against the
+dither's 6,657, and 6,655 with the zones cut out. **Color's drawing order
+changed with it**: its cells are drawn before the ground goes round them,
+not after the ground and the windows - the same order as every other
+theme, and the bail's 5 bytes of `.cold` are gone. An
 overflowing region takes the same whole answer on every theme, after
 `desk_dmg_zones` has marked every touched zone again (`desk_zones_r` may have
 drawn some that the whole dither then covers) - called ABOVE `.whole`'s pops,
@@ -262726,9 +262737,15 @@ found by the scouting pass and each owned by a story:
    `ico_band`; under a wallpaper it answers CF = 1 (one compare of `[WLFP]`
    against `mod_gone`),
    so icons take Color's path (ground through `thm_desk`, then the masked
-   picture) and `desk_zones_r_x` stops cutting the zones out of the damage
-   region.
-2. `desk_zones_r_x` uses that CF as its gate - covered by 1.
+   picture).
+2. `desk_zones_r_x` USED that CF as its gate, as it did for Color, and
+   stopped cutting the touched zones out of the damage region: the
+   damage's ground then covered each icon with bare tile until
+   `desk_paint_mask` redrew it whole at the end of the redraw, every window
+   over it with it (deskbench CGA full-screen exit: 47,757 transient pixels
+   against the dither's 6,657). The owner's D16 (2026-11-30) deleted the
+   gate for every ground (§11.91.6, §26.9.9): a zone goes into the region
+   through Color's clipped path and is cut out, -5 bytes of `.cold`.
 3. The Theme page's cards (`cpt_rect`, §135.11) draw a THEME's ground in
    miniature; they are not the desktop and keep the theme's.
 4. Desk Clock's `dk_gsample` (§110.14) rebuilds the ground under its
