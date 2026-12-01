@@ -172,7 +172,8 @@ void xt_preview_off(void);
 void xt_ui_strip(int x, int y, int w, int h);
 
 /* ---- packs, art claims and lazy parts (4, 11, 12) ------------------------ */
-#define XP_NPACKS      4        /* XMBASE, XMROOM1, XMROOM2, XMMONO */
+#define XP_NPACKS      6        /* XMBASE, XMROOM1, XMROOM2, XMMONO, XMCGA, XMSTART */
+#define XP_P_START     5        /* XMSTART.XPK's index (pack id 6): the alternate */
 #define XP_FORMAT      1
 #define XP_DIR_MAX     62
 #define XP_CHUNKS_MAX  6
@@ -309,8 +310,8 @@ void xt_perf_reset(void);       /* zero every max */
  * task with the gfx lock held unless noted. ------------------------------ */
 /* Input. Say what changed with xt_invalidate() or xt_dirty(). xt_ui_key is
  * asked FIRST and answers 1 when it CONSUMED the key (the platform's Ctrl+Q,
- * F and Esc-in-full-screen then do not run); xt_ui_click answering 1 asks
- * for the whole window (a fallback, not the way). UI. */
+ * F and Esc-in-full-screen then do not run); xt_ui_click's answer is not
+ * read - it invalidates what it changed itself. UI. */
 int  xt_ui_key(int ascii, int scan);
 int  xt_ui_click(int x, int y);
 void xt_ui_mouseup(int x, int y);

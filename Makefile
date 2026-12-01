@@ -23498,12 +23498,13 @@ $(eval $(call CC_PACKAGE,xmastree,xmastree,XMASTREE.OVL,$(BUILD)/XTCORE.BIN $(BU
 # tools/os88xmart.py build as the packs, below.
 $(XTLAZYPARTS): $(BUILD)/xmastree-packs.stamp
 	cp $(BUILD)/xmastree/$(notdir $@) $@
-# The room and tree packs (XMASTREE-SPEC 4.4), raw data files on the disk.
-# tools/os88xmart.py builds all four at once (LZ4 cached under the folder);
+# The room and tree packs (XMASTREE-SPEC 4.4), raw data files on the disk:
+# the four, the colour CGA pack and the starter. tools/os88xmart.py builds all
+# of them at once (LZ4 cached under the folder);
 # the xt_ids.h it would write must equal the committed one, or the package
 # would call its own disk "Wrong content disk" - the stamp is in both.
-XMPACKS := $(addprefix $(BUILD)/xmastree/,XMBASE.XPK XMROOM1.XPK XMROOM2.XPK XMMONO.XPK)
-XMARTSRC := $(wildcard apps/xmastree/art/*.json apps/xmastree/art/*.toml apps/xmastree/art/rooms/*.png apps/xmastree/art/trees/*.png apps/xmastree/art/sprites/*.png apps/xmastree/art/thumbs/*.png)
+XMPACKS := $(addprefix $(BUILD)/xmastree/,XMBASE.XPK XMROOM1.XPK XMROOM2.XPK XMMONO.XPK XMCGA.XPK XMSTART.XPK)
+XMARTSRC := $(wildcard apps/xmastree/art/*.json apps/xmastree/art/*.toml apps/xmastree/art/rooms/*.png apps/xmastree/art/trees/*.png apps/xmastree/art/sprites/*.png apps/xmastree/art/thumbs/*.png apps/xmastree/art/cga/*.png)
 $(BUILD)/xmastree-packs.stamp: tools/os88xmart.py tools/os88xmpack.py tools/os88lz.py $(XMARTSRC) apps/xmastree/xt_ids.h apps/xmastree/xt_decnames.h | $(BUILD)
 	@mkdir -p $(BUILD)/xmastree
 	python3 tools/os88xmart.py build --out $(BUILD)/xmastree --ids $(BUILD)/xmastree/xt_ids.h --quiet
