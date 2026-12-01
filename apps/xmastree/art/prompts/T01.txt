@@ -1,0 +1,9 @@
+kind: sprite
+canvas: square (1024x1024)
+ref: tree-T01.png | the owner's concept of this tree in its selector card: match its silhouette, colours and character closely, ignoring the navy card background
+---
+ONE single bare Christmas tree sprite for a retro pixel-art decorating game, centred, standing upright, seen straight-on from the side at eye level, its full height filling about 90 percent of the image height with the stand near the bottom edge.
+
+Tree: "Classic Fir". A full, lush, traditional conical fir: dense layered green branches with bright green highlights on the upper edges and dark green shadows underneath, a clean symmetrical cone about 0.9 times as wide at the bottom as it is tall, a pointed single leader at the top, a short brown trunk visible below the lowest branches, standing in a simple dark green metal tree stand with four short feet.
+
+The tree is BARE: NO lights, NO ornaments, NO star or topper, NO garland, NO tinsel, NO snow, NO gifts, NO ground.

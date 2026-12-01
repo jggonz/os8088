@@ -1,0 +1,5 @@
+kind: sprite
+canvas: landscape 3:2 (1536x1024)
+ref: editor-decorated-room.png | the owner's concept of a decorated room: match the look of the sleeping tabby cat at its bottom left
+---
+ONE single sleeping cat sprite, centred, seen from the front-side at floor level: a cosy grey-and-brown striped tabby cat curled up asleep in a loaf/crescent shape, eyes closed, head resting on its front paws, tail wrapped around its body, light chest and paws, pink-free nose (use brown or dark red). It fills about 70 percent of the image width. NO cushion, NO rug, NO basket, NO floor under it.

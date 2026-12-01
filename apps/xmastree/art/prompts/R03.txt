@@ -1,0 +1,7 @@
+kind: room
+canvas: landscape 3:2 (1536x1024)
+ref: camera-R01.png | another room of this same set (Kyiv): use EXACTLY its camera, eye height, wall-to-floor proportion and crisp pixel rendering, but none of its architecture, colours or view
+ref: editor-room.png | the owner's concept of the game's editor room: match its warm pixel-art rendering and cozy finish, but NOT its contents (no table, no curtains; only the architecture asked for below)
+ref: room-R03.png | the owner's concept thumbnail of THIS room: take its architecture, materials and colours from it (its perspective camera is NOT the one to use)
+---
+Room: "Paris - Attic Apartment". A cosy top-floor attic flat. Warm off-white plaster walls. Dark brown timber beams: a horizontal tie beam across the top and two diagonal rafters that come down only at the far LEFT and far RIGHT edges, so the centre of the back wall is a tall upright wall. In the CENTRE-RIGHT of the back wall (from about 55 to 80 percent of the width) a dormer window with a white frame looking out over grey-blue zinc rooftops, chimney pots and a pale winter sky. On the far RIGHT (about 82 to 92 percent of the width) a small cold white marble fireplace with a narrow mantel shelf and a dark empty firebox (UNLIT). Warm golden-brown wide floorboards. TREE SPOT: the floor from 15 to 48 percent of the width; the wall above it is tall plain plaster (keep the rafter clear of it).

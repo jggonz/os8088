@@ -1,0 +1,277 @@
+{
+ "schema": "xmart/1",
+ "palette": [
+  "000000",
+  "0000AA",
+  "00AA00",
+  "00AAAA",
+  "AA0000",
+  "AA00AA",
+  "AA5500",
+  "AAAAAA",
+  "555555",
+  "5555FF",
+  "55FF55",
+  "55FFFF",
+  "FF5555",
+  "FF55FF",
+  "FFFF55",
+  "FFFFFF"
+ ],
+ "key_index": 13,
+ "room_size": [
+  448,
+  336
+ ],
+ "assets": {
+  "R01": {
+   "master_run": "R01-a",
+   "master_sha256": "38b4cee43b1904bbd8d8b2cd137f63272406b0d9bbd212e7b9f2e4988d4af6d2",
+   "prompt_sha256": "31d42802988bc442c412e868a3f73a6a613b5f4ca896632c5200d6c61f1556be",
+   "prompt": "prompts/sent/R01.txt",
+   "generator": "codex-cli 0.172.0",
+   "model": "gpt-6.2-astra",
+   "crop": [
+    128,
+    0,
+    1493,
+    1024
+   ],
+   "size": [
+    448,
+    336
+   ],
+   "source": "rooms/R01.png",
+   "source_sha256": "053a48f5722cb240b53ac631b64ba9ea93878d034fc4fe245b09ba83dbfea878",
+   "mono": "rooms/R01-m.png",
+   "mono_sha256": "bee509f1e23a09b9ff4074f48f1baaceb8ac189e81088081b2364406ba78a68a",
+   "overrides": {
+    "crop": [
+     128,
+     0,
+     1493,
+     1024
+    ],
+    "forbid": [
+     [
+      12,
+      14
+     ]
+    ],
+    "adjust": {
+     "brightness": 1.1
+    },
+    "mono_cuts": [
+     22,
+     42,
+     60,
+     98
+    ]
+   },
+   "master": "masters/R01.png",
+   "master_committed_sha256": "b2182169f2e84d09f255b5037bc7e2493e7ab0cd125f51bf5b85f30deb6e81d4"
+  },
+  "T01": {
+   "master_run": "T01-a",
+   "master_sha256": "468c7bb0555f304a280875e3c93aafc5e671fb0353014a122de2f3cdeed8ae9d",
+   "prompt_sha256": "a7b7b20502246ce0f0f2d935edb2a6b7cecaa916c64aadcc1145e71d4ad030a4",
+   "prompt": "prompts/sent/T01.txt",
+   "generator": "codex-cli 0.172.0",
+   "model": "gpt-6.2-astra",
+   "size": [
+    256,
+    272
+   ],
+   "frames": 1,
+   "scale": 0.22295,
+   "boxes": [
+    [
+     60,
+     15,
+     1194,
+     1235
+    ]
+   ],
+   "source": "trees/T01.png",
+   "source_sha256": "9e39b4647cd676c752f165b830d021f98dc8837042634161ed5360282b965214",
+   "mono": "trees/T01-m.png",
+   "mono_sha256": "11820e24aa663fe5b31d7f0a5bdf54d46452d16a1fa152d76a20d67f469d9247",
+   "overrides": {
+    "height": 272
+   },
+   "master": "masters/T01.png",
+   "master_committed_sha256": "650c8cb892e374b5a71a8d68161613af3bb769b50396b16c8147f4a090dc1310"
+  },
+  "T09": {
+   "master_run": "T09-a",
+   "master_sha256": "a7b5ecabca91bc0aae5c03b41fb947cc93f67d9681943aeb363b5925952f3f54",
+   "prompt_sha256": "e0bef8bf0320990c1d5e37e9ba6fb76683f5ddef9c4bc3bb43d9e8f0fc79f2e1",
+   "prompt": "prompts/sent/T09.txt",
+   "generator": "codex-cli 0.172.0",
+   "model": "gpt-6.2-astra",
+   "size": [
+    152,
+    256
+   ],
+   "frames": 1,
+   "scale": 0.17391,
+   "boxes": [
+    [
+     59,
+     32,
+     891,
+     1504
+    ]
+   ],
+   "source": "trees/T09.png",
+   "source_sha256": "b48ce9dc6af21301cf07aaad790fa75b56b93a692d1ea7e51763886466464341",
+   "mono": "trees/T09-m.png",
+   "mono_sha256": "788f3cc0162daefab60047233a82d1ce47eca4b99e1ed6c47de5e2c8e28a80dd",
+   "overrides": {
+    "height": 256,
+    "adjust": {
+     "brightness": 0.85
+    }
+   },
+   "master": "masters/T09.png",
+   "master_committed_sha256": "d354d9c67bb5ca92c180d87a73d84faf21ade813d4f64596d53633acf4b2e749"
+  },
+  "cat": {
+   "master_run": "cat-a",
+   "master_sha256": "d6e8a3a37b8bf1232680d2a7afec36f5d1af5885e9666c275bc505e9160a0f72",
+   "prompt_sha256": "1d11b23fbb228edb406163a2b9de1f71acbee49c36fa71032fdc10d8690c070c",
+   "prompt": "prompts/sent/cat.txt",
+   "generator": "codex-cli 0.172.0",
+   "model": "gpt-6.2-astra",
+   "size": [
+    80,
+    40
+   ],
+   "frames": 1,
+   "scale": 0.06472,
+   "boxes": [
+    [
+     192,
+     216,
+     1302,
+     834
+    ]
+   ],
+   "source": "sprites/cat.png",
+   "source_sha256": "b14f798a1c0e23bd42ebe6b3de1a859e33e42a20085a3d003c06e9dbe085510c",
+   "mono": "sprites/cat-m.png",
+   "mono_sha256": "b879c6ff89c0f96750c5675790e4bdc831bce5c2fd75190cd3a4a9bd398ca995",
+   "overrides": {
+    "height": 40
+   },
+   "master": "masters/cat.png",
+   "master_committed_sha256": "174ef93b798f94fef1537d95620027f849078d7639af21647d6c14e7abfb89d9"
+  },
+  "fire": {
+   "master_run": "fire-a",
+   "master_sha256": "41f991f22f39e37e73cd4985617bf66a220c5b677d084403eb6a4e4cb8aa3e4d",
+   "prompt_sha256": "d6e75ec0866150359e49eb46029efff087fd2a244a202d649e8b588dc0d095b2",
+   "prompt": "prompts/sent/fire.txt",
+   "generator": "codex-cli 0.172.0",
+   "model": "gpt-6.2-astra",
+   "size": [
+    32,
+    40
+   ],
+   "frames": 3,
+   "scale": 0.08214,
+   "boxes": [
+    [
+     80,
+     308,
+     413,
+     755
+    ],
+    [
+     593,
+     268,
+     926,
+     755
+    ],
+    [
+     1105,
+     317,
+     1451,
+     755
+    ]
+   ],
+   "source": "sprites/fire.png",
+   "source_sha256": "607a6e2329438480f1a530beba079896f6eeebc1bdfc847d0d9593b7855cbee3",
+   "mono": "sprites/fire-m.png",
+   "mono_sha256": "96dbb4e2c7155715b54b035912d3687ea59ce264c63dfbb5a665ac7de6396775",
+   "overrides": {
+    "height": 40,
+    "frames": 3
+   },
+   "master": "masters/fire.png",
+   "master_committed_sha256": "d471392cd26cf0a8e72f8438236104145ab0204edce578e3e5de02f92b134094"
+  },
+  "gift1": {
+   "master_run": "gift1-a",
+   "master_sha256": "f4cf2fba98602acc5892ef528dbb8cb030915a96625a85c5f6f895e918ea8621",
+   "prompt_sha256": "08124f2a2ec838e12efb7f2457b913c033cb3e2381c5a1074d89769f1332a490",
+   "prompt": "prompts/sent/gift1.txt",
+   "generator": "codex-cli 0.172.0",
+   "model": "gpt-6.2-astra",
+   "size": [
+    40,
+    40
+   ],
+   "frames": 1,
+   "scale": 0.04111,
+   "boxes": [
+    [
+     182,
+     137,
+     1058,
+     1110
+    ]
+   ],
+   "source": "sprites/gift1.png",
+   "source_sha256": "9890eb9373aa26736c340fc1fd84b8b8417d8b8a1e772379f85df692bf3eddfc",
+   "mono": "sprites/gift1-m.png",
+   "mono_sha256": "dbc58879fc42c7726a64a8935eb2a80bc59aeb4a39c0732da57d415b2cae1539",
+   "overrides": {
+    "height": 40
+   },
+   "master": "masters/gift1.png",
+   "master_committed_sha256": "e1bdad37ddf7c91037a525ed7bd0e0f9aa38e711345155ba41260fe8ac93cd8a"
+  },
+  "wreath": {
+   "master_run": "wreath-a",
+   "master_sha256": "5bc96110d13a67ba0e523ac314f3261cf103f57409de4f71fb196da947e31ac0",
+   "prompt_sha256": "effebe0c1399aabc4c79d56a316b01feef9f0b9529dfeee7b7828e9d490447ad",
+   "prompt": "prompts/sent/wreath.txt",
+   "generator": "codex-cli 0.172.0",
+   "model": "gpt-6.2-astra",
+   "size": [
+    72,
+    64
+   ],
+   "frames": 1,
+   "scale": 0.0536,
+   "boxes": [
+    [
+     15,
+     31,
+     1231,
+     1225
+    ]
+   ],
+   "source": "sprites/wreath.png",
+   "source_sha256": "42b93417fcfbc4a702834c99dc5cf6678875000c8764c29ba43374c0d5e6ef06",
+   "mono": "sprites/wreath-m.png",
+   "mono_sha256": "f7efb16e14add30db1ca96e34a4c8de711b96e04a2d7fa0c7615e87a4c5e2744",
+   "overrides": {
+    "height": 64
+   },
+   "master": "masters/wreath.png",
+   "master_committed_sha256": "1d97885dca5a364b7187773e6a32bdd892ec957b1fe6fb3df0512f595785153d"
+  }
+ }
+}

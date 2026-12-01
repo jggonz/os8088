@@ -1,0 +1,31 @@
+# XMASTREE room metadata - first pass (art lane).  Coordinates are room
+# logical pixels (448 x 336, y down).  Rectangles are [x, y, w, h];
+# polygons are lists of [x, y].
+#
+#   name, label   selector text (brief section 5, spelled exactly)
+#   skirting_y    the row where the back wall meets the floor
+#   tree          the floor anchor: cx = centre, floor_y = where the stand
+#                 stands; the tree's left edge is ((cx - w/2 + 4) & ~7);
+#                 clear_h = clear rows above floor_y (>= 280 for a large tree)
+#   floor         floor placement polygon(s)
+#   wall          wall hanging polygon(s): plain wall only (no glass,
+#                 doors, fixtures)
+#   shelf         ledges an item can stand on: {x1, x2, y (the top surface
+#                 row), kind = "mantel" | "sill" | "stove"}
+#   glass         window glass rectangles (snow is drawn only here)
+#   glass_frame   colour indices inside glass rects that are NOT glass
+#                 (mullions, handles) - carved out of the snow mask
+#   heat          {kind = "none" | "fireplace" | "stove", opening = [x,y,w,h]}
+
+[R01]
+name = "Kyiv"
+label = "Balcony Apartment"
+skirting_y = 221
+tree = { cx = 136, floor_y = 316, clear_h = 280 }
+floor = [ [[0, 223], [447, 223], [447, 335], [0, 335]] ]
+wall = [ [[0, 15], [236, 15], [236, 219], [0, 219]],
+         [[300, 172], [316, 172], [316, 219], [300, 219]] ]
+shelf = [ { x1 = 309, x2 = 433, y = 160, kind = "sill" } ]
+glass = [ [251, 45, 48, 117], [318, 41, 107, 114] ]
+glass_frame = []
+heat = { kind = "none" }

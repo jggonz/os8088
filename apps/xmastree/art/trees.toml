@@ -1,0 +1,15 @@
+# XMASTREE tree metadata - first pass (art lane).  Tree pixels, origin at
+# the sprite's top-left; the pivot is bottom-centre.  Anything left out is
+# derived from the art by tools/os88xmart.py (tree_meta):
+#   stand_top   first row of trunk/stand below the canopy (attachments end
+#               above it)
+#   topper      [[x, y], ...] topper anchor(s): the tip(s) of the leader(s)
+#   foliage     colour indices that count as foliage for the canopy grid
+# The canopy grid (4-px cells whose pixels are >= 50% foliage, above
+# stand_top) is always derived, never written by hand.
+
+[T01]
+name = "Classic Fir"
+
+[T09]
+name = "Scrawny Spruce"

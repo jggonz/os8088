@@ -1,0 +1,54 @@
+{
+ "R01": {
+  "master": "R01-a",
+  "crop": [
+   128,
+   0,
+   1493,
+   1024
+  ],
+  "forbid": [
+   [
+    12,
+    14
+   ]
+  ],
+  "adjust": {
+   "brightness": 1.1
+  },
+  "mono_cuts": [
+   22,
+   42,
+   60,
+   98
+  ]
+ },
+ "T01": {
+  "master": "T01-a",
+  "height": 272
+ },
+ "T09": {
+  "master": "T09-a",
+  "height": 256,
+  "adjust": {
+   "brightness": 0.85
+  }
+ },
+ "gift1": {
+  "master": "gift1-a",
+  "height": 40
+ },
+ "wreath": {
+  "master": "wreath-a",
+  "height": 64
+ },
+ "cat": {
+  "master": "cat-a",
+  "height": 40
+ },
+ "fire": {
+  "master": "fire-a",
+  "height": 40,
+  "frames": 3
+ }
+}
