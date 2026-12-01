@@ -29,7 +29,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 MAGIC = b'XMPK'
 FORMAT = 1
-PACK_IDS = {'XMBASE': 1, 'XMROOM1': 2, 'XMROOM2': 3, 'XMMONO': 4, 'XMCGA': 5}
+PACK_IDS = {'XMBASE': 1, 'XMROOM1': 2, 'XMROOM2': 3, 'XMMONO': 4, 'XMCGA': 5, 'XMSTART': 6}
 KIND_ROOM, KIND_TREE = 1, 2
 DEPTH_COLOUR, DEPTH_MONO = 0, 1
 REC_MAX = 65024
@@ -629,6 +629,31 @@ def read_thumbs(path):
     return n
 
 
+def check_alternates(paths):
+    """An asset that is in more than one pack (the starter pack XMSTART
+    repeats R01, T01, T05, T08, T16 at depths 0 and 1) must be the SAME
+    record in each: the runtime may load either.  `paths`: every pack."""
+    seen = {}
+    with_stamp = set()
+    for p in paths:
+        hdr, ents = read_pack(p)
+        with_stamp.add(hdr['stamp'])
+        with open(p, 'rb') as f:
+            data = f.read()
+        for e in ents:
+            key = (e['kind'], e['id'], e['depth'])
+            rec = data[e['sector'] * 512:e['sector'] * 512 + e['length']]
+            if key in seen and seen[key][1] != rec:
+                raise PackError('%s and %s: %s %02d depth %d differ' % (
+                    seen[key][0], p, 'room' if e['kind'] == KIND_ROOM else 'tree',
+                    e['id'], e['depth']))
+            seen.setdefault(key, (p, rec))
+    if len(with_stamp) != 1:
+        raise PackError('the packs carry different stamps: %s' %
+                        ' '.join('%04X' % s_ for s_ in sorted(with_stamp)))
+    return len(seen)
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if len(argv) < 2 or argv[0] not in ('check', 'dump', 'bank', 'thumbs'):
@@ -678,6 +703,13 @@ def main(argv=None):
                     len(e['meta']), [len(c) for c in e['chunks']]))
         else:
             print('%s: ok (%d entries)' % (p, hdr['n']))
+    if argv[0] == 'check' and len(argv) > 2 and not rc:
+        try:
+            n = check_alternates(argv[1:])
+            print('all packs: one stamp, %d distinct assets, alternates identical' % n)
+        except PackError as e:
+            print('os88xmpack: %s' % e, file=sys.stderr)
+            rc = 1
     return rc
 
 
