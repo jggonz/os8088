@@ -686,9 +686,9 @@
   "sources": [
    "apps/install"
   ],
-  "stamped": "8d647b342",
-  "strings": "9e2cf182bfc64738",
-  "why": "apps/install changed only in OS88VER.TXT (release 20261123's date and what-is-new lines); the page quotes neither, so it stands unchanged"
+  "stamped": "08597e80d",
+  "strings": "9954bcd2609e339a",
+  "why": "apps/install changed only in OS88VER.TXT (release 20261201's date and what-is-new lines); the page quotes neither, so it stands unchanged"
  },
  "INTRO_MID": {
   "sources": [],
