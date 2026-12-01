@@ -41,6 +41,9 @@ W5 is integrated in its reduced form (below).
 | D4 | 2026-11-24 | `OSAPI_GFX_DESK` returns CF = 1 when it laid a wallpaper (a contract clarification, no PKG_FMT bump), so Desk Clock can tell |
 | D6 | 2026-11-24 | kern_emu crosses no rung: a size pass in its own VMware pointer code (-46 bytes, SPEC 136.10.1) rather than the +512 rung. Dropped at the merge with main (2026-11-30): main's kernel size pass 21 leaves kern_emu 110 bytes in its rung with the wallpaper, so main's code stands unchanged |
 | D7 | 2026-11-30 | `MOD_MAX_KB` 17 -> 18, because kern_mega's `CTRL.DRV` could not hold the compact page and the gate under 17 KB |
+| D10 | 2026-11-30 | kern_mega crossed its image rung by 11 B after merging #410: a behaviour-equivalent size pass of at least 11 B in kern_mega's `.text`/`.bss`, no rung crossed |
+| D11 | 2026-11-30 | `CPWIDE.DRV` passed `MOD_MAX_KB` 30 (31,116 big / 31,146 mega): raise it to 31 on the KERN_BIG builds; kern_small stays 18 (SPEC 2.8.1, 135.12, 136.10.2) |
+| D12 | 2026-11-30 | the 360KB system disk carries only BRICKS and WEAVE in `SYSTEM\WALLPAPR\` (696 of 706 clusters, 10 free, so DESKCAL.DAT fits); CIRCUIT, FLOPPIES, WAVES, STONE ride `util360.img`'s `\WALLPAPR\` (99 of 354). Other geometries keep all six. The compact page greys the absent four (SPEC 136.8.7, 136.10.3) |
 
 ## QA list
 

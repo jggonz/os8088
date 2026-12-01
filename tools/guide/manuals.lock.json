@@ -307,9 +307,9 @@
   "sources": [
    "kernel/ctrl.inc"
   ],
-  "stamped": "52a344c85",
+  "stamped": "db464634b",
   "strings": "b846855d2ee6d39a",
-  "why": "added the Wallpaper page (None and six pictures, sample, remembered, unavailable toast); no Browse"
+  "why": "D12 greyed absent wallpapers on the compact page"
  },
  "CWORD": {
   "sources": [],
@@ -1413,9 +1413,9 @@
  },
  "WALL_DRV": {
   "sources": [],
-  "stamped": "52a344c85",
+  "stamped": "db464634b",
   "strings": null,
-  "why": "new system file page"
+  "why": "D12 two wallpapers on 360KB"
  },
  "WAVERACK_O88": {
   "sources": [

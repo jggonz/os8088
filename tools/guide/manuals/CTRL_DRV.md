@@ -127,6 +127,12 @@ come with the system: **Bricks**, **Weave**, **Circuit**, **Floppies**,
 framed sample on the right shows the ground now in use. **None** gives the
 desktop the ground of the theme again.
 
+A picture whose file is not on the system disk is shown greyed and cannot be
+chosen. On the 360KB system disk that is **Circuit**, **Floppies**, **Waves**
+and **Stone**: they are in the **WALLPAPR** folder of the Utilities disk, and
+a copy placed in **SYSTEM\WALLPAPR** on the system disk makes one available
+the next time the panel is opened.
+
 On CGA and Hercules the picture is drawn in black and white. If the picture
 cannot be loaded, the menu bar says **Wallpaper unavailable** and the desktop
 stays as it was. The choice is kept when you close the panel, like the other
