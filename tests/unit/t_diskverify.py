@@ -49,7 +49,10 @@ IMAGES = ["os8088.img", "os8088-120.img", "os8088-720.img", "os8088-360.img",
 # ON-DEMAND images, verified when they have been built: PageDesk's own disks
 # (`make pagedeskdisk`), the 360KB pair among them (PAGEDESK-SPEC 20.22.2.8)
 OPTIONAL = ["pagedesk.img", "pagedesk120.img", "pagedesk720.img",
-            "pagedesk360.img", "pagedesk360b.img"]
+            "pagedesk360.img", "pagedesk360b.img",
+            # ...and Christmas Tree Decorator's (`make xmastreedisk`)
+            "xmastree.img", "xmastree120.img", "xmastree720.img", "xmastree720b.img",
+            "xmastree360.img", "xmastree360b.img", "xmastree360c.img", "xmastree360d.img"]
 
 
 def main():

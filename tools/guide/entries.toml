@@ -1251,10 +1251,70 @@ kind = "folder"
 summary = "The Borat Teaches Typing program. Double-click BORATYPE.O88 to start it."
 short = "Borat Teaches Typing"
 
+["XMASTREE.O88"]
+title = "Christmas Tree Decorator"
+kind = "program"
+summary = "A cozy decorating game: choose one of sixteen rooms and one of sixteen trees, decorate the whole room yourself, light the fire, let it snow, play the Holiday Radio and keep four scenes."
+short = "Christmas decorating game"
+
+["XMASTREE/"]
+title = "Christmas Tree Decorator"
+kind = "folder"
+summary = "The Christmas Tree Decorator program and every room and tree it needs. Double-click XMASTREE.O88 to start it."
+short = "Christmas Tree Decorator"
+
+["XMASCGA.O88"]
+title = "Christmas Tree Decorator, full-screen CGA colour"
+kind = "program"
+summary = "The full-screen four-colour CGA version of the Christmas Tree Decorator. It keeps the same scenes and needs XMCGA.XPK on the same disk."
+short = "Christmas Tree Decorator in CGA colour"
+
+["XMBASE.XPK"]
+title = "Decorator colour trees and Kyiv"
+kind = "data"
+summary = "The Christmas Tree Decorator's sixteen trees and its Kyiv room in colour. Keep it beside XMASTREE.O88; the game asks for the disk when it needs it."
+short = "Colour trees and Kyiv"
+
+["XMROOM1.XPK"]
+title = "Decorator colour rooms 2-8"
+kind = "data"
+summary = "Rooms 2 to 8 of the Christmas Tree Decorator in colour. Keep it beside XMASTREE.O88; the game asks for the disk when it needs it."
+short = "Colour rooms 2-8"
+
+["XMROOM2.XPK"]
+title = "Decorator colour rooms 9-16"
+kind = "data"
+summary = "Rooms 9 to 16 of the Christmas Tree Decorator in colour. Keep it beside XMASTREE.O88; the game asks for the disk when it needs it."
+short = "Colour rooms 9-16"
+
+["XMMONO.XPK"]
+title = "Decorator black and white set"
+kind = "data"
+summary = "Every room and tree of the Christmas Tree Decorator in black and white, for Hercules and CGA screens. Keep it beside XMASTREE.O88."
+short = "Black and white rooms and trees"
+
+["XMCGA.XPK"]
+title = "Decorator CGA colour set"
+kind = "data"
+summary = "Every room and tree of the Christmas Tree Decorator in four-colour CGA. XMASCGA.O88 reads it from the disk it is on."
+short = "CGA colour rooms and trees"
+
+["XMSTART.XPK"]
+title = "Decorator starter scene"
+kind = "data"
+summary = "A starter room and a few trees, in colour and in black and white, so the 360KB Christmas Tree Decorator program disk works on its own."
+short = "Starter room and trees"
+
+["XMDISK.TXT"]
+title = "Christmas Tree Decorator disk label"
+kind = "document"
+summary = "Which disk of the Christmas Tree Decorator set this is and which files it holds. Double-click to read it in Note Pad."
+short = "What is on this disk"
+
 ["HELP.TXT"]
 title = "Help"
 kind = "document"
-summary = "A program's help, to read in Note Pad. On the Borat Teaches Typing disk it covers lessons, practice, challenges, the keys, sound, display modes and saving; on the Breadboard XT disk it is a first-steps guide to the board, the parts, running and measuring, the examples and the limits."
+summary = "A program's help, to read in Note Pad. On the Christmas Tree Decorator disks it covers the keys, music, saving and the disk set; on the Borat Teaches Typing disk it covers lessons, practice, challenges, the keys, sound, display modes and saving; on the Breadboard XT disk it is a first-steps guide to the board, the parts, running and measuring, the examples and the limits."
 short = "Help for the program beside it"
 
 ["CWORD.O88"]

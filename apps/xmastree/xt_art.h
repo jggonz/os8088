@@ -10,7 +10,23 @@
 #define XT_F_BIG16 3
 #define XT_F_BIG12 4
 #define XT_S_STAR 5
-#define XT_ART_COUNT 6
+#define XT_S_HOLLY 6
+#define XT_S_NOTE 7
+#define XT_S_CHECK 8
+#define XT_S_TREEIC 9
+#define XT_S_UNDO 10
+#define XT_S_DISK 11
+#define XT_S_BRUSH 12
+#define XT_S_FLAME 13
+#define XT_S_SNOWF 14
+#define XT_S_PREV 15
+#define XT_S_NEXT 16
+#define XT_S_PLAY 17
+#define XT_S_PAUSE 18
+#define XT_S_IC_TINSEL 19
+#define XT_S_IC_BEADS 20
+#define XT_S_IC_LIGHTS 21
+#define XT_ART_COUNT 22
 #define XT_A2_MUSIC 256
 #define XT_A2_SFX 257
 #define XT_A2_RESERVED_LO 258   /* Music lane's, unused yet */

@@ -3,7 +3,7 @@
 #ifndef XT_IDS_H
 #define XT_IDS_H
 
-#define XT_CONTENT_STAMP 0x2EBA
+#define XT_CONTENT_STAMP 0x5764
 #define XT_NROOMS 16
 #define XT_NTREES 16
 
@@ -13,6 +13,7 @@
 #define XT_PACK_ROOM2 3    /* "XMROOM2.XPK" */
 #define XT_PACK_MONO 4    /* "XMMONO.XPK" */
 #define XT_PACK_CGA 5    /* "XMCGA.XPK" */
+#define XT_PACK_START 6    /* "XMSTART.XPK" */
 
 #define XT_ROOM_R01  1    /* Kyiv - Balcony Apartment */
 #define XT_ROOM_R02  2    /* Lviv - Old Town Flat */
@@ -54,6 +55,16 @@ static const unsigned char xt_room_pack[16][2] = {
     {1,4}, {2,4}, {2,4}, {2,4}, {2,4}, {2,4}, {2,4}, {2,4}, {3,4}, {3,4}, {3,4}, {3,4}, {3,4}, {3,4}, {3,4}, {3,4}};
 static const unsigned char xt_tree_pack[16][2] = {
     {1,4}, {1,4}, {1,4}, {1,4}, {1,4}, {1,4}, {1,4}, {1,4}, {1,4}, {1,4}, {1,4}, {1,4}, {1,4}, {1,4}, {1,4}, {1,4}};
+
+/* the starter pack XT_PACK_START (on the program disk) also holds these
+ * assets at depths 0 and 1, byte-identical to their primary pack's
+ * record: try it first, prompt for the PRIMARY pack's disk.  Bit id-1. */
+#define XT_START_ROOMS 0x0001    /* R01 */
+#define XT_START_TREES 0x8091    /* T01 T05 T08 T16 */
+#define XT_START_DEPTHS 0x03     /* bit0 colour, bit1 mono (not CGA) */
+#define XT_IN_START(isroom, id, depth) \
+    ((((isroom) ? XT_START_ROOMS : XT_START_TREES) >> ((id) - 1) & 1) && \
+     (XT_START_DEPTHS >> (depth) & 1))
 
 /* decoration defs (XMASTREE-SPEC 5.3) - the def records are in the
  * bank; these name them for code and tests */
@@ -118,31 +129,34 @@ static const unsigned char xt_tree_pack[16][2] = {
 #define XT_SPR_FLAME_M 54
 #define XT_SPR_FLAME_L 57
 #define XT_SPR_SNOW 60
-#define XT_SPR_ICON_CAT 61
-#define XT_SPR_ICON_WREATH 62
-#define XT_SPR_ICON_MANTEL_GARLAND 63
-#define XT_SPR_ICON_RUG 64
-#define XT_SPR_ICON_TREE_SKIRT 65
-#define XT_SPR_BANK2 66
-#define XT_SPR_GIFT_BOX 66
-#define XT_SPR_WIDE_GIFT 72
-#define XT_SPR_TALL_GIFT 78
-#define XT_SPR_GIFT_BAG 84
-#define XT_SPR_CAT 88
-#define XT_SPR_WREATH 94
-#define XT_SPR_STOCKING 96
-#define XT_SPR_MANTEL_GARLAND 100
-#define XT_SPR_PICTURE 102
-#define XT_SPR_CANDLES 106
-#define XT_SPR_SNOW_GLOBE 112
-#define XT_SPR_RUG 114
-#define XT_SPR_TREE_SKIRT 117
-#define XT_SPR_POINSETTIA 120
-#define XT_SPR_LANTERN 122
-#define XT_SPR_NUTCRACKER 124
-#define XT_SPR_TOY_TRAIN 126
-#define XT_SPR_TEDDY_BEAR 127
-#define XT_SPR_WINDOW_STAR 128
-#define XT_SPR_COUNT 130
+#define XT_SPR_ICON_TINSEL 61
+#define XT_SPR_ICON_BEAD_GARLAND 62
+#define XT_SPR_ICON_LIGHTS 63
+#define XT_SPR_ICON_CAT 64
+#define XT_SPR_ICON_WREATH 65
+#define XT_SPR_ICON_MANTEL_GARLAND 66
+#define XT_SPR_ICON_RUG 67
+#define XT_SPR_ICON_TREE_SKIRT 68
+#define XT_SPR_BANK2 69
+#define XT_SPR_GIFT_BOX 69
+#define XT_SPR_WIDE_GIFT 75
+#define XT_SPR_TALL_GIFT 81
+#define XT_SPR_GIFT_BAG 87
+#define XT_SPR_CAT 91
+#define XT_SPR_WREATH 97
+#define XT_SPR_STOCKING 99
+#define XT_SPR_MANTEL_GARLAND 103
+#define XT_SPR_PICTURE 105
+#define XT_SPR_CANDLES 109
+#define XT_SPR_SNOW_GLOBE 115
+#define XT_SPR_RUG 117
+#define XT_SPR_TREE_SKIRT 120
+#define XT_SPR_POINSETTIA 123
+#define XT_SPR_LANTERN 125
+#define XT_SPR_NUTCRACKER 127
+#define XT_SPR_TOY_TRAIN 129
+#define XT_SPR_TEDDY_BEAR 130
+#define XT_SPR_WINDOW_STAR 131
+#define XT_SPR_COUNT 133
 
 #endif

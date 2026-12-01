@@ -10,7 +10,7 @@ stopwatch, `_xt_pf` (apps/xmastree/xt_native.inc: {mark, last, max} x 8 in
 pause in the measured work - after driving the slice's temporary keys:
 
   launch        LOAD (Kyiv + Classic Fir from XMBASE.XPK), FULL first paint
-  M             music on (the PC speaker: this machine has no sound card)
+  (music)       on by default once the first room is in (the PC speaker here)
   P             a whole-window repaint WITH music: FULL, SLICE max, TICK max
   2 + click     a gift placed on the floor: FIRST (feedback), DONE
   R             room change to London: LOAD, DONE
@@ -30,6 +30,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path[:0] = [os.path.join(ROOT, "tools")]
 import os88marty as M  # noqa: E402
 import os88ui  # noqa: E402
+import heapmap  # noqa: E402
 from os88mouse import Mouse  # noqa: E402
 
 PIT_NS = 838.0965
@@ -82,6 +83,20 @@ class Perf:
         pk.write(self.rows, b"\0\0")
 
 
+def heap(ui):
+    """the claim table (tools/heapmap.Map), read paused and not compacting"""
+    return M.heap_read(ui.m, lambda _: heapmap.Map(
+        ui.m, {n: ui._S(n) for n in ("mem_base", "mem_top", "spl_live", "mem_tab")}))
+
+
+def ours(before, after):
+    """claims in `after` that `before` did not have: the package's own"""
+    old = set((c.seg, c.para, c.own) for c in before.claims)
+    return [{"seg": "%04X" % c.seg, "bytes": c.para * 16, "owner": "%04X" % c.own,
+             "movable": not c.pinned} for c in after.claims
+            if (c.seg, c.para, c.own) not in old]
+
+
 def guest(m, secs):
     m.advance(cycles=int(M.GUEST_HZ * secs))
     m.run()
@@ -100,6 +115,7 @@ def main():
     with os88ui.boot("build/os8088.img", apps=a.apps, machine=a.machine) as ui:
         m = ui.m
         ui.open_drive("B")
+        h0 = heap(ui)
         w = ui.open("XMASTREE.O88")
         P = Perf(m, w, pf, syms["_xt_pf_rows"])
         M.until(m, lambda _: P.read()["FULL"]["last_ms"] > 0 and P.read()["LOAD"]["last_ms"] > 0,
@@ -107,8 +123,7 @@ def main():
         guest(m, 3)
         rep["launch"] = P.read()
         mo = Mouse(marty=m)
-        ui.press("KeyM")                        # music on (speaker)
-        guest(m, 2)
+        guest(m, 2)                             # the radio is on by default
         P.reset()
         ui.press("KeyP")                        # whole-window repaint
         M.until(m, lambda _: P.read()["FULL"]["last_ms"] > 0, "the full repaint", guest=120)
@@ -133,6 +148,9 @@ def main():
         ui.press("KeyS")                        # snow
         guest(m, 6)
         rep["snow_6s"] = P.read()
+        claims = ours(h0, heap(ui))
+        rep["claims"] = claims
+        rep["claims_total_bytes"] = sum(c["bytes"] for c in claims)
         m.pause()
         rep["shot"] = "rt-perf-final.png"
         try:
@@ -142,8 +160,12 @@ def main():
             rep["shot"] = "not captured: %s" % e
     json.dump(rep, open(a.out, "w"), indent=1)
     for k, v in rep.items():
-        if isinstance(v, dict):
+        if k == "claims":
+            for c in v:
+                print("  claim", c)
+        elif isinstance(v, dict):
             print(k, {n: v[n] for n in v if not isinstance(v[n], dict) or any(v[n].values())})
+    print("claims_total_bytes", rep.get("claims_total_bytes"))
     print("wrote", a.out)
 
 

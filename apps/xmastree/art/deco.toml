@@ -11,7 +11,9 @@
 #   small     toppers: the small-form source (same variants); its sprites
 #             follow the normal ones (sprite = spr0 + nvar*nframes + var)
 #   icon      a palette icon source, when the item's own variant-0 sprite
-#             does not fit a 48 x 40 cell (SPEC 4.3 icons)
+#             does not fit a 48 x 40 cell, or (a "stamped" path def) when
+#             its sprite is one path stamp rather than a picture of the item
+#             (SPEC 4.3 icons)
 #   pivot     "bottom" (bottom-centre, the default), "top" (hook at the top
 #             centre: tree ornaments hang), "centre" (stamps), or [x, y]
 #   name_tx   the name's text id: the def id itself, an index into the
@@ -19,6 +21,11 @@
 #
 # Layout order in the bank: tree-tab defs, light-tab defs, effects, icons,
 # then room-tab defs, so the eager-ish things come first.
+
+# Sprites whose small enclosed gaps are part of the drawing (a snowflake's
+# lattice); any other decoration with a transparent speck of 3 px or less
+# enclosed by the sprite fails build as conversion garbage.
+holes_ok = ["snowflake"]
 
 # ---------------------------------------------------------- tab 0: Tree
 [[def]]
@@ -166,6 +173,7 @@ surfaces = ["DRAPE"]
 flags = ["stamped"]
 sprite = "tinsel"
 pivot = "centre"
+icon = "icon-tinsel"
 variants = ["", "6:8 14:7", "6:4 14:12"]
 tab = 2
 slot = 3
@@ -178,6 +186,7 @@ surfaces = ["DRAPE"]
 flags = ["stamped"]
 sprite = "bead"
 pivot = "centre"
+icon = "icon-beads"
 variants = ["", "4:6 12:14", "4:7 12:15"]
 tab = 2
 slot = 4
@@ -190,6 +199,7 @@ surfaces = ["STRING"]
 flags = ["stamped"]
 sprite = "bulb"
 pivot = "centre"
+icon = "icon-lights"
 frames = 2
 # schemes: red, warm white, green, blue (frame 0 dim, 1 lit); a
 # multicolour string alternates schemes 0..3 bulb by bulb

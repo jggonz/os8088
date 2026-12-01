@@ -967,10 +967,46 @@ def draft_room(aid, cfg, master):
         labels = flatten(labels, q, f)
     idx = render_labels(labels, opaque, q)
     mono, _ = mono_twin(labels, opaque, q, cfg)
+    if cfg.get('brick'):
+        idx, mono = brick_wall(idx, mono, meta, cfg['brick'])
     out = os.path.join(ART, 'rooms', aid)
     os.makedirs(os.path.dirname(out), exist_ok=True)
     write_pair(out, idx, mono)
     return {'crop': list(map(int, box)), 'size': [ROOM_W, ROOM_H]}
+
+
+def brick_wall(idx, mono, meta, b):
+    """Redraw a brick wall as bricks (art direction: the generator's
+    bricks blur into flat red at 448 x 336).  Inside the wall band (above
+    the skirting, outside the glass openings and `keep` boxes) every pixel
+    whose colour is in `from` - or black with such a pixel within 2 px -
+    becomes a running bond: `h` x `w` bricks, `mortar`-px black joints,
+    the brick body a checker of `body`.  The mono twin gets white bricks
+    with the same black joints."""
+    np = _np()
+    h, w = idx.shape
+    src = set(b['from'])
+    band = np.zeros((h, w), dtype=bool)
+    band[b.get('top', 0):meta['skirting_y'], :] = True
+    for gx, gy, gw, gh in meta.get('glass', []):
+        band[max(0, gy - 3):gy + gh + 3, max(0, gx - 3):gx + gw + 3] = False
+    for x0, y0, x1, y1 in b.get('keep', []):
+        band[y0:y1, x0:x1] = False
+    red = np.isin(idx, list(src - {0}))
+    near = red.copy()
+    for dy in range(-2, 3):
+        for dx in range(-2, 3):
+            near |= np.roll(np.roll(red, dy, 0), dx, 1)
+    m = band & (red | ((idx == 0) & near))
+    yy, xx = np.mgrid[0:h, 0:w]
+    bh, bw, mt = b.get('h', 8), b.get('w', 16), b.get('mortar', 2)
+    off = ((yy // bh) % 2) * (bw // 2)
+    joint = ((yy % bh) < mt) | (((xx + off) % bw) < mt)
+    c0, c1 = b.get('body', [4, 6])
+    body = np.where(((xx + yy) & 1) == 0, c0, c1)
+    idx = np.where(m, np.where(joint, 0, body), idx).astype(np.uint8)
+    mono = np.where(m, np.where(joint, 0, 1), mono).astype(np.uint8)
+    return idx, mono
 
 
 def draft_sprite(aid, cfg, master, folder, cga=False):
@@ -1030,12 +1066,15 @@ def draft_sprite(aid, cfg, master, folder, cga=False):
         labels = despeckle(labels, opaque, q, cfg)
         labels = smooth(labels, opaque, q, dict(cfg, smooth=cfg.get('smooth', 1)))
         idx = render_labels(labels, opaque, q)
+        if folder == 'sprites' and not cfg.get('holes'):
+            idx = fill_pinholes(idx, KEY)
         if cga:
             frames_idx.append(idx)
             frames_mono.append(idx)
             continue
         mono, _ = mono_twin(labels, opaque, q, dict({'mono_plan': MONO_PLAN[
             'tree' if folder == 'trees' else 'sprite']}, **cfg))
+        mono = np.where((mono == MONO_KEY) & (idx != KEY), 1, mono)  # a filled pinhole
         frames_idx.append(idx)
         frames_mono.append(mono)
     fl = cfg.get('flicker')
@@ -1114,12 +1153,115 @@ PROC = {
 }
 
 
+# Palette icons for the stamped path defs (SPEC 4.3 icons): their own
+# sprite is one path stamp, not a picture of the item, so the toolbox cell
+# shows a short swag built from the SAME stamps along a parabola.  40 x 30,
+# inside the 48 x 40 icon limit and the ~40 x 32 cell.  Extra characters:
+# per-bulb schemes for the light string (r/R red, y/Y warm white, g/H green,
+# b/B blue: dim body, lit body).
+ICON_SWAG_W, ICON_SWAG_H = 40, 30
+
+
+def _swag(stamp, step, dy, wire=None, hang=None, sag=14, top=6, W=None, H=None):
+    """A swag: `stamp` (rows) placed every `step` px of ARC LENGTH along a
+    parabola between the cell's top corners (so the steep ends are as full
+    as the middle); `wire` draws a 1-px line first; `hang` is a list of
+    (stamp, x) hung below the curve."""
+    W, H = W or ICON_SWAG_W, H or ICON_SWAG_H
+    g = [['.'] * W for _ in range(H)]
+    half = (W - 1) / 2.0
+
+    def cyf(x):
+        t = (x - half) / half
+        return top + sag * (1 - t * t)
+
+    def put(rows, x0, y0):
+        for yy, r in enumerate(rows):
+            for xx, c in enumerate(r):
+                if c != '.' and 0 <= y0 + yy < H and 0 <= x0 + xx < W:
+                    g[y0 + yy][x0 + xx] = c
+    if wire:
+        prev = None
+        for x in range(W):
+            y = int(round(cyf(x)))
+            lo, hi = (y, y) if prev is None else (min(y, prev), max(y, prev))
+            for yy in range(lo, hi + 1):
+                g[yy][x] = wire
+            prev = y
+    if stamp:
+        sw = len(stamp[0])
+        xs, last, x = [], None, 0.0
+        while x <= W - sw:
+            p = (x, cyf(x + sw / 2.0))
+            if last is None or ((p[0] - last[0]) ** 2 + (p[1] - last[1]) ** 2) ** 0.5 >= step:
+                xs.append(p)
+                last = p
+            x += 0.25
+        if xs[-1][0] < W - sw:
+            xs.append((W - sw, cyf(W - sw / 2.0)))
+        for px_, py_ in xs:
+            put(stamp, int(round(px_)), int(round(py_)) + dy)
+    for rows, x in hang or []:
+        put(rows, x - len(rows[0]) // 2, int(round(cyf(x))) + 1)
+    return [''.join(r) for r in g]
+
+
+_BULB_ICON = ['.KK.', 'GKKG', 'LWLL', 'LWLL', 'LLLL', '.LL.']
+_BULB_CGA = ['.K.', 'LLL', 'LLL', '.L.']
+_TINSEL_ICON = ['.L.W.L.', 'LDLLDLD', 'DLWLDLD', '.DLDLD.']
+_BEAD_ICON = ['LL.', 'WLD', 'LDD']
+
+
+def _bulbs(shape, chars, xs):
+    return [([r.replace('L', c) for r in shape], x) for c, x in zip(chars, xs)]
+
+
+CW, CH = 32, 18                 # cga_w(40), cga_h(30)
+PROC_ICONS = {
+    'icon-tinsel': {'scheme': (6, 14), 'ring': True, 'frames': [
+        _swag(_TINSEL_ICON, 3, -2)],
+        'cga': [_swag(['LDL', 'DLD', 'LDL'], 2, -1, W=CW, H=CH, sag=8, top=3)]},
+    'icon-beads': {'scheme': (4, 12), 'ring': True, 'frames': [
+        _swag(_BEAD_ICON, 4, -1)],
+        'cga': [_swag(['LL', 'LD'], 3, -1, W=CW, H=CH, sag=8, top=3)]},
+    # red, warm white, green, blue, as the string's four schemes; on the
+    # four-colour CGA blue has no colour, so red, yellow, green, red
+    'icon-lights': {'scheme': (4, 12), 'ring': True,
+                    'cmap': {'R': (12, 1), 'Y': (14, 1), 'H': (10, 1), 'B': (9, 1)},
+                    'frames': [_swag(None, 0, 0, wire='G', sag=10, top=3, hang=
+                                     _bulbs(_BULB_ICON, 'RYHB', (6, 15, 24, 33)))],
+                    'cga': [_swag(None, 0, 0, wire='G', W=CW, H=CH, sag=6, top=2, hang=
+                                  _bulbs(_BULB_CGA, 'RYHR', (5, 12, 19, 26)))]},
+}
+def _fit_icons():
+    """Trim each icon to its last drawn row (the bottom row must stand) and
+    fit its drawn CGA form to cga_h of that height: its own empty bottom
+    rows trimmed, then key rows added (or rows taken) at the TOP."""
+    for spec in PROC_ICONS.values():
+        fr = spec['frames'][0]
+        while fr and set(fr[-1]) == {'.'}:
+            fr.pop()
+        g = spec['cga'][0]
+        while g and set(g[-1]) == {'.'}:
+            g.pop()
+        want = cga_h(len(fr))
+        if len(g) > want:
+            del g[:len(g) - want]
+        while len(g) < want:
+            g.insert(0, '.' * len(g[0]))
+
+
+PROC.update(PROC_ICONS)
+
+
 def draw_proc(name):
     """-> (colour rows, mono rows) for every frame, stacked."""
     spec = PROC[name]
     dk, lt = spec['scheme']
     cmap = {'.': KEY, 'D': dk, 'L': lt, 'W': 15, 'K': 0, 'G': 2}
     mmap = {'.': MONO_KEY, 'D': 0, 'L': 1, 'W': 1, 'K': 0, 'G': 0}
+    for ch, (cv, mv) in spec.get('cmap', {}).items():
+        cmap[ch], mmap[ch] = cv, mv
     crow, mrow = [], []
     for fr in spec['frames']:
         crow += [bytes(cmap[c] for c in r) for r in fr]
@@ -1133,7 +1275,7 @@ def draw_proc(name):
                 if c != '.':
                     edge = any(not (0 <= y + dy < h and 0 <= x + dx < w and op[y + dy][x + dx])
                                for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)))
-                    if edge and v == 1 and name in ('bulb', 'bead', 'snowdot'):
+                    if edge and v == 1 and (name in ('bulb', 'bead', 'snowdot') or spec.get('ring')):
                         v = 0
                 out.append(v)
             mrow.append(bytes(out))
@@ -1759,6 +1901,10 @@ def cmd_build(a):
                 craw = planes_of(crow, w, 4, key=KEY, mask=True)
                 mraw = planes_of(mrow, w, 1, key=MONO_KEY, mask=True)
                 if folder == 'trees':
+                    if w > 240 or h > 272:
+                        raise BuildError('%s: %dx%d, over 240 x 272 (SPEC 4.6)' % (aid, w, h))
+                    # (a tree's small gaps between needles are real: no
+                    # pinhole rule here, unlike a decoration)
                     check_tree_meta(aid, tmeta.get(aid), crow)
                     for pr in audit_tree(aid, tmeta.get(aid, {}), crow)[1]:
                         raise BuildError('%s: %s (os88xmart.py audit)' % (aid, pr))
@@ -1767,6 +1913,7 @@ def cmd_build(a):
                            'mono_raw': len(mraw), 'mono_lz4': lz4_size(mraw, a.opt)})
         except BuildError as e:
             errs.append(str(e))
+    errs += check_manifest(man)
     for ids, what in ((ROOM_IDS, 'room'), (TREE_IDS, 'tree')):
         missing = [i for i in ids if i not in assets]
         if missing and a.strict:
@@ -1983,27 +2130,50 @@ def check_tree_meta(aid, m, rows):
 
 # ---------------------------------------------------------------- packs
 
-def canopy_bits(rows, stand_y, foliage, cell=4, minfrac=0.5):
-    """Stdlib canopy grid (4.6): gw x gh cells, 1 = >= minfrac foliage,
-    only above stand_y."""
+def canopy_bits(rows, stand_y, foliage, cell=4, minfrac=None):
+    """Stdlib canopy grid (4.6): gw x gh cells above stand_y.  A cell is
+    set when ANY foliage pixel falls in it and trunk colours are not half
+    of it; then every clear cell the outside cannot reach through clear
+    cells (the shadow between tiers) is set too, unless it is trunk.  So a
+    dense tree is solid inside its outline; trunk, stand and pot stay
+    clear (lead, 2026-12-01)."""
     h, w = len(rows), len(rows[0])
     gw, gh = (w + cell - 1) // cell, (h + cell - 1) // cell
     fol = set(foliage)
-    g = []
+    g = [0] * (gw * gh)
+    trunk = [False] * (gw * gh)
     for cy in range(gh):
         for cx in range(gw):
             if cy * cell >= stand_y:
-                g.append(0)
+                trunk[cy * gw + cx] = True      # never filled
                 continue
             n = t = b = 0
-            for y in range(cy * cell, min(h, (cy + 1) * cell)):
+            for y in range(cy * cell, min(h, (cy + 1) * cell, stand_y)):
                 r = rows[y]
                 for x in range(cx * cell, min(w, (cx + 1) * cell)):
                     t += 1
                     n += r[x] in fol
                     b += r[x] in TRUNK
-            # foliage, and not a trunk with a green streak
-            g.append(1 if t and n >= t * minfrac and b * 4 < t else 0)
+            trunk[cy * gw + cx] = t > 0 and b * 2 >= t
+            g[cy * gw + cx] = 1 if n and not trunk[cy * gw + cx] else 0
+    # flood the outside through clear cells from the grid edge
+    out = [False] * (gw * gh)
+    st = [i for i in range(gw * gh) if not g[i] and
+          (i < gw or i >= gw * (gh - 1) or i % gw in (0, gw - 1))]
+    for i in st:
+        out[i] = True
+    while st:
+        i = st.pop()
+        cx, cy = i % gw, i // gw
+        for nx, ny in ((cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)):
+            if 0 <= nx < gw and 0 <= ny < gh:
+                j = ny * gw + nx
+                if not g[j] and not out[j]:
+                    out[j] = True
+                    st.append(j)
+    for i in range(gw * gh):
+        if not g[i] and not out[i] and not trunk[i]:
+            g[i] = 1
     return gw, gh, g
 
 
@@ -2091,11 +2261,17 @@ def derive_tree(rows, m):
     return tm
 
 
+STARTER = [('R', 1), ('T', 1), ('T', 5), ('T', 8), ('T', 16)]
+
 PACKS = [('XMBASE', [('R', 1, 0)] + [('T', i, 0) for i in range(1, 17)]),
          ('XMROOM1', [('R', i, 0) for i in range(2, 9)]),
          ('XMROOM2', [('R', i, 0) for i in range(9, 17)]),
          ('XMMONO', [('R', i, 1) for i in range(1, 17)] + [('T', i, 1) for i in range(1, 17)]),
-         ('XMCGA', [('R', i, 2) for i in range(1, 17)] + [('T', i, 2) for i in range(1, 17)])]
+         ('XMCGA', [('R', i, 2) for i in range(1, 17)] + [('T', i, 2) for i in range(1, 17)]),
+         # the starter pack (dist, 2026-12-01): on the program disk, so that
+         # disk alone is a whole game on colour and mono displays; every
+         # record here is ALSO in its primary pack above, byte for byte
+         ('XMSTART', [(k, i, d) for d in (0, 1) for k, i in STARTER])]
 
 
 def build_records(man, rmeta, tmeta):
@@ -2147,14 +2323,17 @@ def write_packs(outdir, recs):
             (P.KIND_ROOM if k == 'R' else P.KIND_TREE, i, dpt, recs[(k, i, dpt)])
             for k, i, dpt in ents])
         P.read_pack(path, P.PACK_IDS[name], stamp)      # the second reader
+    P.check_alternates([os.path.join(outdir, n + '.XPK') for n, _ in PACKS])
     return stamp, sizes
 
 
 def write_ids(path, stamp, man, deco=None):
-    where = {}
+    where = {}                  # the PRIMARY pack of each asset
     for name, ents in PACKS:
+        if name == 'XMSTART':
+            continue
         for k, i, dpt in ents:
-            where[(k, i, dpt)] = PACKS.index((name, ents)) + 1
+            where.setdefault((k, i, dpt), PACKS.index((name, ents)) + 1)
     L = ['/* xt_ids.h - GENERATED by tools/os88xmart.py build from',
          ' * apps/xmastree/art/ (XMASTREE-SPEC 4.4, 5.1, 5.2).  Do not edit. */',
          '#ifndef XT_IDS_H', '#define XT_IDS_H', '',
@@ -2178,6 +2357,17 @@ def write_ids(path, stamp, man, deco=None):
     L.append('static const unsigned char xt_tree_pack[16][2] = {')
     L.append('    ' + ', '.join('{%d,%d}' % (where[('T', i, 0)], where[('T', i, 1)])
                                 for i in range(1, 17)) + '};')
+    rm = sum(1 << (i - 1) for k, i in STARTER if k == 'R')
+    tm = sum(1 << (i - 1) for k, i in STARTER if k == 'T')
+    L += ['', '/* the starter pack XT_PACK_START (on the program disk) also holds these',
+          ' * assets at depths 0 and 1, byte-identical to their primary pack\'s',
+          ' * record: try it first, prompt for the PRIMARY pack\'s disk.  Bit id-1. */',
+          '#define XT_START_ROOMS 0x%04X    /* %s */' % (rm, ' '.join('R%02d' % i for k, i in STARTER if k == 'R')),
+          '#define XT_START_TREES 0x%04X    /* %s */' % (tm, ' '.join('T%02d' % i for k, i in STARTER if k == 'T')),
+          '#define XT_START_DEPTHS 0x03     /* bit0 colour, bit1 mono (not CGA) */',
+          '#define XT_IN_START(isroom, id, depth) \\',
+          '    ((((isroom) ? XT_START_ROOMS : XT_START_TREES) >> ((id) - 1) & 1) && \\',
+          '     (XT_START_DEPTHS >> (depth) & 1))']
     if deco:
         names, recs = deco[2], deco[3]
         L += ['', '/* decoration defs (XMASTREE-SPEC 5.3) - the def records are in the',
@@ -2211,7 +2401,7 @@ CGA_W, CGA_H = 320, 200
 CGA_EGA = [0, 10, 12, 14]
 CGA_OF = {0: 0, 10: 1, 12: 2, 14: 3, KEY: None}
 CGA_PLAN = [[0], [10], [12], [14], [0, 10], [0, 12], [0, 14], [10, 14], [12, 14], [10, 12]]
-CGA_DROP = ('relabel', 'palette', 'no_colour', 'allow', 'forbid', 'flatten', 'flicker_cga')
+CGA_DROP = ('relabel', 'palette', 'no_colour', 'allow', 'forbid', 'flatten', 'flicker_cga', 'brick')
 
 
 def cga_w(w):
@@ -2229,7 +2419,7 @@ def cga_cfg(cfg):
     # four colours: a dither pair is the only way to a mid tone, so pairs
     # are not penalised against singles as they are in 16
     c.update({'single_bonus': 3.0, 'pair_penalty': 0.1, 'black_bias': 0.8})
-    c.update(cfg.get('cga', {}))
+    c.update({k: v for k, v in cfg.get('cga', {}).items() if k != 'brick'})
     return c
 
 
@@ -2249,6 +2439,13 @@ def cga_room(aid, cfg, master):
     labels = despeckle(labels, opaque, q, c)
     labels = smooth(labels, opaque, q, c)
     idx = render_labels(labels, opaque, q)
+    if cfg.get('cga', {}).get('brick'):
+        # the drawn brick wall at CGA scale: meta scaled to 320 x 200
+        sx, sy = CGA_W / ROOM_W, CGA_H / ROOM_H
+        cm = {'skirting_y': int(meta['skirting_y'] * sy),
+              'glass': [[int(gx * sx), int(gy * sy), int(gw * sx + 1), int(gh * sy + 1)]
+                        for gx, gy, gw, gh in meta.get('glass', [])]}
+        idx, _ = brick_wall(idx, idx.copy(), cm, cfg['cga']['brick'])
     os.makedirs(CGA_DIR, exist_ok=True)
     write_indexed(os.path.join(CGA_DIR, aid + '.png'), CGA_W, CGA_H, EGA,
                   [bytes(r) for r in idx.astype(np.uint8)])
@@ -2317,6 +2514,14 @@ def cga_proc(name):
     """The procedural stamps in four colours: each frame sampled to
     cga_w x cga_h (nearest pixel), each EGA colour taken to its nearest
     palette-0 colour."""
+    if 'cga' in PROC[name]:                 # drawn at CGA size (icons)
+        spec = PROC[name]
+        dk, lt = spec['scheme']
+        cmap = {'.': KEY, 'D': dk, 'L': lt, 'W': 15, 'K': 0, 'G': 2}
+        cmap.update({ch: cv for ch, (cv, _) in spec.get('cmap', {}).items()})
+        near = {c: cga_near(c) for c in range(16)}
+        near[KEY] = KEY
+        return [bytes(near[cmap[c]] for c in r) for fr in spec['cga'] for r in fr]
     crow, _ = draw_proc(name)
     nfr = len(PROC[name]['frames'])
     fh = len(crow) // nfr
@@ -2384,11 +2589,39 @@ def audit_room(aid, m, rows):
         if t.get('clear_h', 0) < 280:
             probs.append('tree anchor %d,%d clears only %d rows' % (t['cx'], t['floor_y'],
                                                                    t.get('clear_h', 0)))
+    # no anchor's tree may cover the heat opening; checked with the widest
+    # tree (T01) and the slimmest tall one (T05), and the widest tree must
+    # fit the room at every anchor (lead, 2026-12-01)
+    hr = heat.get('opening') if heat.get('kind', 'none') != 'none' else None
+    for k, t in enumerate(m.get('tree', [])):
+        for tid in ('T01', 'T05'):
+            tw, th, px = _tree_sil(tid)
+            if tid == 'T01' and not tw // 2 <= t['cx'] <= ROOM_W - tw // 2:
+                probs.append('anchor %d (cx %d): %s does not fit the room' % (k, t['cx'], tid))
+            if hr:
+                # the tree's ENVELOPE (its bounding box), not its pixels:
+                # the lead's rule, so no tree in the catalog can cover it
+                x0, y0 = tree_left(t['cx'], tw), t['floor_y'] - th + 1
+                if x0 < hr[0] + hr[2] and hr[0] < x0 + tw and y0 < hr[1] + hr[3] and hr[1] < y0 + th:
+                    probs.append('anchor %d (cx %d): %s envelope covers the %s opening'
+                                 % (k, t['cx'], tid, heat['kind']))
     facts = {'anchors': len(m.get('tree', [])), 'wall_cells': nwall, 'floor_cells': nfloor,
              'shelves': ' '.join('%s@%d' % (q['kind'], q['y']) for q in m.get('shelf', [])) or '-',
              'glass_px': glass_px, 'glass_bytes': gwb * gh, 'heat': heat.get('kind', 'none'),
              'meta': len(meta)}
     return facts, probs
+
+
+_SIL = {}
+
+
+def _tree_sil(tid):
+    """(w, h, opaque pixels) of a committed tree source."""
+    if tid not in _SIL:
+        man = load_manifest()
+        w, h, _, rows = read_indexed(os.path.join(ART, man['assets'][tid]['source']))
+        _SIL[tid] = (w, h, [(x, y) for y, r in enumerate(rows) for x, v in enumerate(r) if v != KEY])
+    return _SIL[tid]
 
 
 def audit_tree(aid, m, rows):
@@ -2503,51 +2736,95 @@ THUMB_DIR = os.path.join(ART, 'thumbs')
 
 
 def thumb_room(aid, cfg, master):
-    """A room thumbnail straight from the master: the room's crop, plans
-    and relabels (boxes scaled), quantised at 128 x 96."""
+    """A room thumbnail from the FINAL converted room (so it is the same
+    design, drawn fixes such as R09's brick included): the 448 x 336
+    colour source averaged in linear light to 128 x 96 and re-quantised
+    with the room's plan (its checker mixes come back as the same pairs);
+    the mono twin from the final mono room, each 3.5 x 3.5 area's white
+    coverage drawn as the nearest of the five 2x2 levels."""
     np = _np()
     cfg = with_defaults(cfg, ROOM_DEFAULTS)
     W, H = THUMB_ROOM
-    rgb = load_master(master, cfg)
-    Hm, Wm = rgb.shape[:2]
-    box = cfg.get('crop')
-    if not box:
-        cw = Hm * 4 // 3
-        x0 = (Wm - cw) // 2
-        box = [x0, 0, x0 + cw, Hm]
-    meta = load_toml(os.path.join(ART, 'rooms.toml')).get(aid, {})
-    cfg = dict(cfg, _meta=meta, _scale=W / ROOM_W, bil_iter=1)
-    labels, opaque, q = quantise(rgb, np.ones((Hm, Wm)), W, H, box, cfg)
-    labels = despeckle(labels, opaque, q, cfg)
+    man = load_manifest()
+    rec = man['assets'][aid]
+    _, _, _, crow = read_indexed(os.path.join(ART, rec['source']))
+    _, _, _, mrow = read_indexed(os.path.join(ART, rec['mono']))
+    rgb = np.array([[EGA[v] for v in r] for r in crow], dtype=np.float64)
+    c = {k: v for k, v in cfg.items() if k not in ('relabel', 'flatten', 'brick', 'cga')}
+    c.update(bil_iter=0, vote_min=2.0)          # no smoothing, no crisp vote
+    labels, opaque, q = quantise(rgb, np.ones((ROOM_H, ROOM_W)), W, H,
+                                 [0, 0, ROOM_W, ROOM_H], c)
     idx = render_labels(labels, opaque, q)
-    mono, _ = mono_twin(labels, opaque, q, dict(cfg, mono_thin=False))
+    # mono: coverage of white per thumbnail pixel -> a 2x2 level
+    m = np.array([list(r) for r in mrow], dtype=np.float64)
+    cov = np.zeros((H, W))
+    sx, sy = ROOM_W / W, ROOM_H / H
+    for ty in range(H):
+        y0, y1 = int(ty * sy), int((ty + 1) * sy + 0.999)
+        for tx in range(W):
+            x0, x1 = int(tx * sx), int((tx + 1) * sx + 0.999)
+            cov[ty, tx] = m[y0:y1, x0:x1].mean()
+    yy, xx = np.mgrid[0:H, 0:W]
+    ex, ey = (xx & 1) == 0, (yy & 1) == 0
+    lev = np.clip(np.rint(cov * 4), 0, 4)
+    mono = np.ones((H, W), dtype=np.uint8)
+    mono = np.where(lev == 0, 0, mono)
+    mono = np.where(lev == 1, (ex & ey).astype(np.uint8), mono)
+    mono = np.where(lev == 2, (((xx + yy) & 1) == 1).astype(np.uint8), mono)
+    mono = np.where(lev == 3, (~(ex & ey)).astype(np.uint8), mono)
     return idx, mono
 
 
+THUMB_FLOOR = 2          # px between a tree's stand and the thumbnail's bottom
+THUMB_BOOST = {'T16': 1.5}   # tree id -> zoom over the common scale (at most 1.5):
+                             # T16 at the common scale is 22 x 27 and its pot is a smudge
+
+
+def thumb_tree_scale(man):
+    """The ONE scale every tree thumbnail is drawn at: the tallest (or
+    widest) tree fills 92 px, so small trees stay small in their cards."""
+    big = 0
+    for tid in TREE_IDS:
+        w, h = man['assets'][tid]['size']
+        big = max(big, h, w)
+    return 92.0 / big
+
+
 def thumb_tree(aid, cfg, master):
-    """A tree thumbnail: the keyed master fitted into 96 x 96 (92 x 92
-    content, bottom-centred), its own colour plan, on navy; mono on white
-    with the tree plan and its black outline."""
+    """A tree thumbnail from the FINAL converted tree (trees/Tnn.png): drawn
+    at the common scale (thumb_tree_scale, times THUMB_BOOST for a tree too
+    small to read), centred and standing on a common floor line THUMB_FLOOR
+    px above the bottom, averaged in linear light and re-quantised with the
+    tree's own plan, on navy; mono on white with the tree plan and its black
+    outline."""
     np = _np()
     W, H = THUMB_TREE
-    rgb = load_master(master, cfg)
-    alpha = key_alpha(rgb, cfg)
-    x0, y0, x1, y1 = bbox(alpha)
-    sc = min(92.0 / (y1 - y0), 92.0 / (x1 - x0))
+    man = load_manifest()
+    rec = man['assets'][aid]
+    _, _, _, crow = read_indexed(os.path.join(ART, rec['source']))
+    h, w = len(crow), len(crow[0])
+    rgb = np.array([[EGA[v] if v != KEY else (0, 0, 0) for v in r] for r in crow],
+                   dtype=np.float64)
+    alpha = np.array([[v != KEY for v in r] for r in crow], dtype=np.float64)
+    boost = THUMB_BOOST.get(aid, 1.0)
+    if not 1.0 <= boost <= 1.5:
+        raise BuildError('%s: thumbnail boost %.2f is outside 1..1.5' % (aid, boost))
+    sc = thumb_tree_scale(man) * boost
     sw, sh = W / sc, H / sc
-    cx = (x0 + x1) / 2.0
-    box = [cx - sw / 2, y1 + 2 / sc - sh, cx + sw / 2, y1 + 2 / sc]
-    P = int(max(0, -box[0], -box[1], box[2] - rgb.shape[1], box[3] - rgb.shape[0])) + 2
+    cx = w / 2.0
+    box = [cx - sw / 2, h + THUMB_FLOOR / sc - sh, cx + sw / 2, h + THUMB_FLOOR / sc]
+    P = int(max(0, -box[0], -box[1], box[2] - w, box[3] - h)) + 2
     prgb = np.pad(rgb, ((P, P), (P, P), (0, 0)), mode='edge')
     palpha = np.pad(alpha, P)
     box = [box[0] + P, box[1] + P, box[2] + P, box[3] + P]
-    cfg = dict(cfg, bil_iter=1)
-    labels, opaque, q = quantise(prgb, palpha, W, H, box, cfg)
+    c = {k: v for k, v in cfg.items() if k not in ('relabel', 'flatten', 'cga')}
+    c.update(bil_iter=0, vote_min=2.0)
+    labels, opaque, q = quantise(prgb, palpha, W, H, box, c)
     opaque = clean_alpha(opaque)
-    labels = despeckle(labels, opaque, q, cfg)
+    labels = despeckle(labels, opaque, q, c)
     idx = render_labels(labels, opaque, q)
     idx = np.where(idx == KEY, THUMB_BG, idx).astype(np.uint8)
-    mono, _ = mono_twin(labels, opaque, q, dict({'mono_plan': MONO_PLAN['tree']}, **cfg,
+    mono, _ = mono_twin(labels, opaque, q, dict({'mono_plan': MONO_PLAN['tree']}, **c,
                                                  mono_halo=False, mono_thin=False))
     mono = np.where(mono == MONO_KEY, 1, mono).astype(np.uint8)
     return idx, mono
@@ -2567,6 +2844,7 @@ def cmd_thumbs(a):
         write_indexed(base + '.png', w, h, EGA, [bytes(r) for r in idx])
         write_indexed(base + '-m.png', w, h, MONO_PAL[:2], [bytes(r) for r in mono])
         rec = man['assets'][aid]
+        rec['thumb_from'] = [rec['source_sha256'], rec['mono_sha256']]
         rec['thumb'] = os.path.relpath(base + '.png', ART)
         rec['thumb_sha256'] = sha256_file(base + '.png')
         rec['thumb_mono'] = os.path.relpath(base + '-m.png', ART)
@@ -2601,6 +2879,10 @@ def build_thumbs(man):
             if sha256_file(pth) != rec[key + '_sha256']:
                 raise BuildError('%s: changed since the manifest recorded it'
                                  % os.path.relpath(pth, ROOT))
+            if rec.get('thumb_from') != [rec['source_sha256'], rec['mono_sha256']]:
+                raise BuildError('%s: the thumbnail is older than its %s source '
+                                 '(run os88xmart.py thumbs %s)'
+                                 % (aid, 'room' if k == 'R' else 'tree', aid))
             want = THUMB_ROOM if k == 'R' else THUMB_TREE
             w, h, rows = check_source(pth, 'room-m' if mono else 'room', *want)
             pics.append(P.thumb_record(rows, w, 1 if mono else 4))
@@ -2647,6 +2929,12 @@ def _sprite_src(man, name, where):
             if crow[y][x] != KEY and mrow[y][x] == MONO_KEY:
                 raise BuildError('%s: mono twin is transparent at %d,%d where the '
                                  'colour is not' % (name, x, y))
+    ph = [] if name in HOLES_OK else pinholes(crow, KEY)
+    if ph:
+        raise BuildError('%s: %d pinhole(s) in the colour form, first at %d,%d'
+                         % (name, len(ph), *ph[0]))
+    if w > 255 or h > 255 * 3:
+        raise BuildError('%s: %dx%d is too large for a decoration' % (name, w, h))
     _, _, grow = cga_src(man, name)
     if len(grow[0]) != cga_w(w):
         raise BuildError('%s: cga form is %d wide, want %d' % (name, len(grow[0]), cga_w(w)))
@@ -2658,6 +2946,85 @@ def _frames(rows, n, where):
         raise BuildError('%s: %d rows do not split into %d frames' % (where, len(rows), n))
     fh = len(rows) // n
     return [rows[i * fh:(i + 1) * fh] for i in range(n)]
+
+
+def fill_pinholes(idx, key):
+    """Close enclosed transparent specks (see pinholes) with the most
+    common opaque neighbour colour."""
+    np = _np()
+    rows = [bytes(r) for r in idx.astype(np.uint8)]
+    out = idx.copy()
+    h, w = idx.shape
+    for x0, y0 in pinholes(rows, key):
+        st = [(x0, y0)]
+        seen = {(x0, y0)}
+        comp = []
+        while st:
+            x, y = st.pop()
+            comp.append((x, y))
+            for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                if (nx, ny) not in seen and 0 <= nx < w and 0 <= ny < h and rows[ny][nx] == key:
+                    seen.add((nx, ny))
+                    st.append((nx, ny))
+        nb = {}
+        for x, y in comp:
+            for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                v = rows[ny][nx]
+                if v != key:
+                    nb[v] = nb.get(v, 0) + 1
+        fill = max(sorted(nb), key=lambda v: nb[v])
+        for x, y in comp:
+            out[y, x] = fill
+    return out
+
+
+def pinholes(rows, key, maxpx=3):
+    """Enclosed transparent specks inside a sprite: key pixels that no
+    4-connected path of key pixels joins to the canvas edge, in a group of
+    at most `maxpx` (a wreath's or tree skirt's real opening is larger).
+    Conversion garbage: the backdrop would show through a pinhole."""
+    h, w = len(rows), len(rows[0])
+    seen = [[False] * w for _ in range(h)]
+    out = []
+    for y0 in range(h):
+        for x0 in range(w):
+            if rows[y0][x0] != key or seen[y0][x0]:
+                continue
+            comp = []
+            edge = False
+            st = [(y0, x0)]
+            seen[y0][x0] = True
+            while st:
+                y, x = st.pop()
+                comp.append((x, y))
+                if y in (0, h - 1) or x in (0, w - 1):
+                    edge = True
+                for ny, nx in ((y + 1, x), (y - 1, x), (y, x + 1), (y, x - 1)):
+                    if 0 <= ny < h and 0 <= nx < w and not seen[ny][nx] and rows[ny][nx] == key:
+                        seen[ny][nx] = True
+                        st.append((ny, nx))
+            if not edge and len(comp) <= maxpx:
+                out.append(comp[0])
+    return out
+
+
+def check_manifest(man):
+    """F: the manifest and the tree agree - every committed picture is
+    recorded and every recorded one exists."""
+    errs = []
+    recorded = set()
+    for aid, rec in man['assets'].items():
+        for k in ('source', 'mono', 'thumb', 'thumb_mono', 'cga', 'master', 'prompt'):
+            if k in rec:
+                recorded.add(rec[k])
+                if not os.path.exists(os.path.join(ART, rec[k])):
+                    errs.append('MANIFEST.json: %s %s -> %s is missing' % (aid, k, rec[k]))
+    for sub in ('rooms', 'trees', 'sprites', 'thumbs', 'cga', 'masters'):
+        d = os.path.join(ART, sub)
+        for f in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+            if f.endswith('.png') and '%s/%s' % (sub, f) not in recorded:
+                errs.append('art/%s/%s is not in MANIFEST.json' % (sub, f))
+    return errs
 
 
 def _cga_frames(rows, nfr, fh, where):
@@ -2701,12 +3068,17 @@ def cname(d):
     return re.sub('[^A-Z0-9]+', '_', d['name'].upper()).strip('_')
 
 
+HOLES_OK = set()        # deco.toml holes_ok: sprites whose small enclosed gaps are drawn
+
+
 def build_deco(man):
     """-> (colour bank, mono bank, sprite names {XT_SPR_x: index}, defs)
     from deco.toml (XMASTREE-SPEC 4.3, 5.3)."""
     sys.path.insert(0, HERE)
     import os88xmpack as P
     cat = load_toml(os.path.join(ART, 'deco.toml'))
+    HOLES_OK.clear()
+    HOLES_OK.update(cat.get('holes_ok', []))
     defs = cat.get('def', [])
     ids = [d['id'] for d in defs]
     if len(set(ids)) != len(ids):
@@ -2802,7 +3174,8 @@ def build_deco(man):
         if r['icon'] == 0xFFFF and (r['w'] > ICON_W or r['h'] > ICON_H):
             raise BuildError('def %d (%s) is %dx%d and has no palette icon'
                              % (d['id'], d['name'], r['w'], r['h']))
-        if r['icon'] != 0xFFFF and r['w'] <= ICON_W and r['h'] <= ICON_H:
+        if (r['icon'] != 0xFFFF and r['w'] <= ICON_W and r['h'] <= ICON_H
+                and 'stamped' not in d.get('flags', [])):
             raise BuildError('def %d (%s) fits a cell; drop its icon' % (d['id'], d['name']))
     names['COUNT'] = len(sprites)
     cells = {}
@@ -2973,6 +3346,9 @@ def main(argv=None):
     r.set_defaults(fn=cmd_record)
     a = ap.parse_args(argv)
     return a.fn(a)
+
+
+_fit_icons()
 
 
 if __name__ == '__main__':

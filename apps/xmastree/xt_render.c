@@ -219,11 +219,87 @@ static void xt_draw_spr(unsigned spr, int lx, int ly)
     if (off) xr_spr(xt_spr_seg, off, lx, ly);
 }
 
+/* is logical (x, y) on an opaque pixel of any of a path item's stamps? */
+static int xt_path_opaque(int slot, XTDef *d, int x, int y);
+
+/* ---- path-stamped items (5.3 flag bit3: tinsel, beads, light strings) ------
+ * The item's sprite is stamped at every point of its tree path, pivot on the
+ * point - the same extent the scene's xt_bounds_rec gives it. A light
+ * string's var is its STYLE and every stamp is a bulb (DECISIONS: var 0
+ * multicolour i mod 4, 1 warm white, 2 red/green, 3 blue/white; bank
+ * colours 0 red 1 warm white 2 green 3 blue; frame 0 dim, 1 lit). */
+static XTWord xt_path_of(int slot)
+{
+    XTByte a, surf;
+    a = xt_item[slot].attach;
+    surf = (XTByte)(a & 7);
+    if (surf != XT_S_DRAPE && surf != XT_S_STRING) return 0;
+    return xt_tree_path((XTWord)((a >> 4) + (surf == XT_S_STRING ? xt_vtm[XT_TM_NDRAPE] : 0)));
+}
+
+static int xt_bulb_colour(int style, int j)
+{
+    if (style == 1) return 1;
+    if (style == 2) return (j & 1) ? 2 : 0;
+    if (style == 3) return (j & 1) ? 1 : 3;
+    return j & 3;
+}
+
+/* the sprite of stamp j: a bulb's colour and state, else the variant */
+static unsigned xt_stamp_spr(int slot, XTDef *d, int j)
+{
+    int mode, fr;
+    if (xt_item[slot].def != XT_DEF_STRING || d->nframes < 2)
+        return d->spr0 + xt_item[slot].var * d->nframes;
+    mode = XT_FX_LIGHTS(xt_fx);
+    if (mode == XT_LIGHTS_OFF) fr = 0;
+    else if (mode == XT_LIGHTS_STEADY) fr = 1;
+    else fr = (j + xt_fx_frame(slot, 2)) % 3 != 0;   /* two in three lit, moving */
+    return d->spr0 + xt_bulb_colour(xt_item[slot].var, j) * d->nframes + fr;
+}
+
+static void xt_draw_path(int slot, XTDef *d)
+{
+    XTWord off, n, j;
+    int tx, ty, ax, ay;
+    off = xt_path_of(slot);
+    if (!off) return;
+    n = xt_vtm[off];
+    tx = xt_tree_x() - d->px; ty = xt_tree_y() - d->py;
+    for (j = 0; j < n; j++) {
+        ax = tx + xt_vtm[off + 1 + 2 * j];
+        ay = ty + 2 * xt_vtm[off + 2 + 2 * j];
+        if (ax > xt_sl_x2 || ax + d->w - 1 < xt_sl_x1
+            || ay > xt_sl_y2 || ay + d->h - 1 < xt_sl_y1) continue;
+        xt_draw_spr(xt_stamp_spr(slot, d, (int)j), ax, ay);
+    }
+}
+
+static int xt_path_opaque(int slot, XTDef *d, int x, int y)
+{
+    XTWord off, n, j;
+    int tx, ty, ax, ay;
+    unsigned so;
+    off = xt_path_of(slot);
+    if (!off) return 0;
+    n = xt_vtm[off];
+    tx = xt_tree_x() - d->px; ty = xt_tree_y() - d->py;
+    for (j = 0; j < n; j++) {
+        ax = tx + xt_vtm[off + 1 + 2 * j];
+        ay = ty + 2 * xt_vtm[off + 2 + 2 * j];
+        if (x < ax || x >= ax + d->w || y < ay || y >= ay + d->h) continue;
+        so = xt_spr_at(xt_stamp_spr(slot, d, (int)j));
+        if (so && xr_opaque(xt_spr_seg, so, x - ax, y - ay)) return 1;
+    }
+    return 0;
+}
+
 static void xt_draw_slot(unsigned seg, int slot)
 {
     XTDef *d;
     d = xt_item_origin(slot);
     if (!d) return;
+    if (d->flags & XT_DF_PATH) { xt_draw_path(slot, d); return; }
     if (xt_ox > xt_sl_x2 || xt_ox + d->w - 1 < xt_sl_x1
         || xt_oy > xt_sl_y2 || xt_oy + d->h - 1 < xt_sl_y1) return;
     xt_draw_spr(d->spr0 + xt_item[slot].var * d->nframes + xt_fx_frame(slot, d->nframes),
@@ -286,28 +362,31 @@ static void xt_room_compose(int sx, int sy, int sw, int sn)
 
 /* ---- the slice -----------------------------------------------------------------
  * Strips off the queue, under the lock with the clip armed, until the slice
- * has run XT_SLICE_PIT (30 ms on the pit_now clock): TIME, not bytes, because
- * a strip's cost is its pixels AND its calls - a toolbox strip of text costs
- * more than a room strip of the same bytes - and because a faster machine
- * should simply do more of it. A strip's height comes from what the last
- * strip of the same width cost a row (a cheap first guess before that), so
- * no one strip runs past the slice. Returns 1 when work remains. */
+ * has run XT_SLICE_PIT (40 ms on the pit_now clock): TIME, not bytes, because
+ * a strip's cost is its pixels AND its calls, and a faster machine should
+ * simply do more. A strip's height is what is left of the slice over the
+ * measured cost of a row at its width (xt_unit: pit units per byte column
+ * per row, learnt from strips tall enough that their fixed cost does not
+ * dominate), never below XT_MIN_ROWS - one-row strips pay the fixed cost per
+ * row, which made a whole-window paint 45 s on the XT. Returns 1 when work
+ * remains. */
 int xt_slice_bytes_max;                 /* the most band bytes a slice spent */
-static unsigned xt_rowcost, xt_rowcost_w;   /* pit units a row, at that width */
+static unsigned xt_unit = XT_FIRST_UNIT;
 static int xt_render_strip(void)
 {
-    int x, y, w, h, n, rows, bpr, ground, inroom;
-    unsigned t0, left;
+    int x, y, w, h, n, rows, bpr, ground, inroom, cols;
+    unsigned t0, left, per, cost;
     x = xt_q[0][0]; y = xt_q[0][1];
     w = xt_q[0][2] - x + 1; h = xt_q[0][3] - y + 1;
     rows = bx_rows(x, y, w, h);
     if (rows <= 0) { xt_qn = 0; return 0; }
-    bpr = (w >> 3) * (xt_lay_bpp >= 4 ? 4 : 1);
+    cols = w >> 3;
+    bpr = cols * (xt_lay_bpp >= 4 ? 4 : 1);
     t0 = xt_pf_elapsed(XT_PF_SLICE);
     left = t0 < XT_SLICE_PIT ? XT_SLICE_PIT - t0 : 0;
-    if (xt_rowcost && xt_rowcost_w == w) n = (int)(left / xt_rowcost);
-    else n = XT_FIRST_BYTES / bpr;
-    if (n < 1) n = 1;
+    per = xt_unit < 65535u / (unsigned)cols ? xt_unit * (unsigned)cols : 65535u;
+    n = (int)(left / per);
+    if (n < XT_MIN_ROWS) n = XT_MIN_ROWS;
     if (n > h) n = h;
     if (n > rows) n = rows;
     xt_spent += n * bpr;
@@ -327,8 +406,11 @@ static int xt_render_strip(void)
     xt_pf_mark(XT_PF_PHASE);
     bx_out();
     xt_pf_add(XT_PF_OUT, XT_PF_PHASE);
-    xt_rowcost = (xt_pf_elapsed(XT_PF_SLICE) - t0) / (unsigned)n + 1;
-    xt_rowcost_w = w;
+    if (n >= XT_MIN_ROWS) {             /* tall enough to learn from */
+        cost = xt_pf_elapsed(XT_PF_SLICE) - t0;
+        per = cost / (unsigned)n / (unsigned)cols + 1;
+        xt_unit = (xt_unit >> 1) + (per >> 1) + 1;
+    }
     xt_q[0][1] += n;
     if (xt_q[0][1] > xt_q[0][3]) {
         xt_qn--;
@@ -388,6 +470,7 @@ int xt_px_opaque(XTWord slot, XTInt x, XTInt y)
     unsigned off;
     d = xt_item_origin((int)slot);
     if (!d) return 0;
+    if (d->flags & XT_DF_PATH) return xt_path_opaque((int)slot, d, x, y);
     off = xt_spr_at(d->spr0 + xt_item[slot].var * d->nframes);
     if (!off) return 0;
     return xr_opaque(xt_spr_seg, off, x - xt_ox, y - xt_oy);

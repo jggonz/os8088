@@ -258,10 +258,19 @@ static int xp_record_check(unsigned seg, unsigned off, unsigned len)
 }
 
 /* ---- the progress bar: one operation for the whole load (12.8.10) ---------- */
+/* The radio is PAUSED across a load: one READ_AT of a 32 KB window is a
+ * single call the music clock cannot interrupt (2.0 s between ticks on the
+ * XT, xmperf), and an FM note held through that is worse than a clean
+ * silence. It resumes from the same place. */
+static int xp_paused;
+void xt_thumb_close(void);
 static void xp_op_begin(unsigned bytes)
 {
+    xt_thumb_close();                   /* the eighth claim is the scratch's now */
     xp_cursor_fsop = os88_fs_op(0, bytes) == 0;
     xt_loading = 1;
+    xp_paused = xa_state() == XA_ST_PLAY;
+    if (xp_paused) xa_pause(1);
     xt_busy_hook(1);
 }
 
@@ -270,6 +279,8 @@ static void xp_op_end(void)
     if (xp_cursor_fsop) os88_fs_op(0, 0);
     xp_cursor_fsop = 0;
     xt_loading = 0;
+    if (xp_paused) xa_pause(0);
+    xp_paused = 0;
     xt_busy_hook(0);
 }
 
@@ -599,6 +610,54 @@ unsigned xt_spr_at(unsigned spr)
     xt_spr_seg = seg;
     os88_seg_get(xt_sw, seg, tab + spr * 2, 2);
     return xp_w(xt_sw);
+}
+
+/* ---- thumbnails (4.7) ---------------------------------------------------- */
+static int xt_thumb_part = -1;          /* the one fetched, -1 none */
+unsigned xt_thumb_seg;
+
+/* the part holding (kind, id) at this depth, and the picture's index in it */
+static int xt_thumb_where(int kind, int id, int *ix)
+{
+    if (id < 1 || id > 16) return -1;
+    if (xt_depth_mono()) {
+        *ix = (kind == XP_KIND_TREE ? 16 : 0) + id - 1;
+        return XT_P_THM;
+    }
+    *ix = (id - 1) & 7;
+    return XT_P_THR1 + (kind == XP_KIND_TREE ? 2 : 0) + (id > 8);
+}
+
+static int xt_thumb_ix;
+int xt_thumb_open(int kind, int id)
+{
+    int part;
+    part = xt_thumb_where(kind, id, &xt_thumb_ix);
+    if (part < 0) return -1;
+    if (xt_thumb_part >= 0 && xt_thumb_part != part) xt_thumb_close();
+    if (xt_part_need(part) != 0) { xp_err = XP_E_NOMEM; return -1; }
+    xt_thumb_part = part;
+    return 0;
+}
+
+void xt_thumb_close(void)
+{
+    if (xt_thumb_part >= 0) xt_part_drop(xt_thumb_part);
+    xt_thumb_part = -1;
+}
+
+static unsigned char xt_tw[2];
+unsigned xt_thumb_at(int kind, int id)
+{
+    int part;
+    unsigned seg;
+    part = xt_thumb_where(kind, id, &xt_thumb_ix);
+    if (part < 0 || part != xt_thumb_part) return 0;
+    seg = os88_part_seg(part);
+    if (!seg) return 0;
+    xt_thumb_seg = seg;
+    os88_seg_get(xt_tw, seg, (unsigned)xt_thumb_ix * 2, 2);
+    return xp_w(xt_tw);
 }
 
 /* the scene lane's def reader: the 16-byte record of `id` */

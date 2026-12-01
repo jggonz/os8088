@@ -1,0 +1,334 @@
+/* xt_ui.c - Christmas Tree Decorator's interface: the entry of the UI lane
+ * (XMASTREE-SPEC 8; brief US-01..US-07, US-10, US-11, US-12). It replaces
+ * the runtime lane's temporary xt_stub.c: xmastree.c includes this file in
+ * its place.
+ *
+ *   xt_ui_w.c    the widget table: keys, invalidation, drawing, focus
+ *   xt_ui_au.c   the one door to the music (the audio lane's merge point)
+ *   xt_ui_ed.c   the editor: toolbox, palette, placement, drag, Celebrate
+ *   xt_ui_scr.c  Welcome and the two selectors, the scene flows
+ *   xt_ui_dlg.c  Save / Load / Settings / Help / questions / insert disk
+ *   this file    state, event dispatch, the menus and the resident seams
+ *
+ * The runtime's seams (xt.h) land here: input (key, click, mouse up), the
+ * tick, the wake, the strip, the busy hook, the load refusal and the first
+ * wake. Each input shim marks the gfx lock held, runs the overlay body,
+ * then ONE sync that invalidates exactly what changed (xt_ui_w.c). */
+
+#include "xt_ui.h"
+
+
+int xu_scr = XU_S_WELCOME, xu_dlg, xu_ready, xu_locked, xu_mlevel;
+const char *xu_msg = 0;
+static int xu_quit_ok;
+
+void xu_quit(void);
+
+#include "xt_ui_w.c"
+#include "xt_ui_au.c"
+#include "xt_ui_ed.c"
+#include "xt_ui_scr.c"
+#include "xt_ui_dlg.c"
+
+/* ---- messages ---------------------------------------------------------- */
+void xu_say(const char *s) { xu_msg = s; }
+
+const char *xu_reason(int r)
+{
+    if (r < 0 || r > XT_R_BADARG) r = XT_R_SURFACE;
+    return TU_R0 + r;
+}
+
+/* ---- dispatch ------------------------------------------------------------- */
+void xu_act(int i)
+{
+    int a, n;
+    a = xu_wa[i]; n = xu_wn[i];
+    if (xu_wf[i] & F_FOC) { xu_fa = a; xu_fn = n; }
+    if (xu_dlg) { xu_dlg_act(a, n); return; }
+    if (xu_scr == XU_S_EDIT || xu_scr == XU_S_CELEB) xu_ed_act(a, n);
+    else xu_scr_act(a, n);
+}
+
+int xu_click(int x, int y)
+{
+    int i;
+    i = xu_hit(x, y);
+    if (i == -2) {                          /* a greyed control says why */
+        if (xu_wa[xu_hd] == A_FIRE) xu_say(TU_NOFIRE);
+        else if (xu_wa[xu_hd] == A_SAVE && xt_readonly) xu_say(TU_READONLY_SAVE);
+        else if (xu_wa[xu_hd] == A_OPT && xt_readonly) xu_say(TU_READONLY_SAVE);
+        return 1;
+    }
+    if (i >= 0 && xu_wa[i] == A_ROOM) {
+        if (!xu_dlg) xu_ed_room_click(x, y);
+        return 1;
+    }
+    if (i < 0) return 1;
+    xu_bykey = 0;
+    xu_pa = xu_wa[i]; xu_pn = xu_wn[i];
+    xu_act(i);
+    return 1;
+}
+
+int xu_key(int ascii, int scan)
+{
+    int i;
+    /* Esc with nothing to cancel leaves full screen (the platform's) */
+    if (ascii == 27 && xt_full && !xu_dlg && xu_scr == XU_S_EDIT && !xu_tool && xt_sel < 0) return 0;
+    if (ascii == 17) {                      /* Ctrl+Q: through the unsaved prompt */
+        if (xu_dlg) xu_close_dlg();
+        xu_scr_act(A_QUIT, 0);
+        return 1;
+    }
+    if (!ascii && scan == 0x3B) { if (!xu_dlg) xu_scr_act(A_HELP, 0); return 1; }    /* F1 */
+    xu_bykey = 1;
+    if (xu_dlg) {
+        if (xu_dlg_key(ascii, scan)) return 1;
+    } else {
+        switch (ascii) {
+        case 'n': case 'N': xu_au_skip(1); return 1;
+        case 'p': case 'P': xu_au_skip(-1); return 1;
+        case ' ': xu_au_toggle(); return 1;
+        case 'm': case 'M': xu_au_mute(); return 1;
+        case 19:                            /* Ctrl+S */
+            if (xu_scr == XU_S_EDIT) xu_ed_act(A_SAVE, 0);
+            return 1;
+        }
+        if (!ascii && scan == 0x3C && xu_scr == XU_S_EDIT) { xu_ed_act(A_SAVE, 0); return 1; }   /* F2 */
+        if (!ascii && scan == 0x3D) { xu_scr_act(A_LOAD, 0); return 1; }                          /* F3 */
+        if (xu_scr == XU_S_EDIT || xu_scr == XU_S_CELEB) { if (xu_ed_key(ascii, scan)) return 1; }
+        else if (xu_scr_key(ascii, scan)) return 1;
+    }
+    if (ascii == 9) { xu_focus_group(1); return 1; }
+    if (!ascii && scan == 0x0F) { xu_focus_group(-1); return 1; }
+    if (ascii == 13) {
+        i = xu_find(xu_fa, xu_fn);
+        if (i >= 0) xu_act(i);
+        return 1;
+    }
+    if (!ascii && (scan == 0x48 || scan == 0x50 || scan == 0x4B || scan == 0x4D)) {
+        xu_focus_move(scan == 0x4B ? -1 : scan == 0x4D ? 1 : 0, scan == 0x48 ? -1 : scan == 0x50 ? 1 : 0);
+        return 1;
+    }
+    if (ascii == 27 && xu_scr == XU_S_WELCOME) return 0;
+    return 0;
+}
+
+/* ---- the first wake: the bank, the settings, the slots, Welcome -------- */
+void xu_start(void)
+{
+    if (xt_bank_open() != 0) xu_pend = P_BANK;
+    xt_quality = xt_cfg[XT_CFG_QUALITY];        /* the platform loaded the image */
+    xt_files_dir();
+    xu_scr = XU_S_WELCOME;
+    xu_fa = A_NEW; xu_fn = 0;
+    xu_msg = xt_readonly ? TU_READONLY : TU_WELCOMEHINT;
+    xu_ready = 1;
+    if (xu_pend == P_BANK) xu_disk(XP_E_MISSING);
+}
+
+void xu_quit(void)
+{
+    xu_quit_ok = 1;
+    xt_pf_quit();
+}
+
+/* ---- menus (SPEC.md 12.2): one string per item; an item is greyed by
+ * pointing at its OS88_MENU_DIS byte and live by pointing past it -------- */
+static const char *const xu_ms[21] = {
+    "\001New Scene...", "\001Load Scene...", "\001Save Scene...", "\001Settings...", "\001Quit  Ctrl+Q",
+    "\001Undo  Ctrl+Z", "\001Redo  Ctrl+Y", "\001Remove  Del", "\001Clear Room...",
+    "\001Change Space...", "\001Change Tree...", "\001Celebrate!", "\001Full Screen  F",
+    "\001Play/Pause  Space", "\001Next Track  N", "\001Previous  P", "\001Music On/Off  M",
+    "\001Keys...", "\001How to Decorate...", "\001Credits...", "\001About Tree Decorator"};
+static const char *xu_mp[21];
+struct os88_menuset xt_ui_menus = {"Tree Decorator", 0, 4,
+    {{"File", xu_mp, 5}, {"Decorate", xu_mp + 5, 8}, {"Music", xu_mp + 13, 4}, {"Help", xu_mp + 17, 4}}};
+
+void xu_menus_sync(void)
+{
+    int k, ed, on;
+    ed = xu_scr == XU_S_EDIT && !xu_dlg;
+    for (k = 0; k < 21; k++) {
+        on = 1;
+        switch (k) {
+        case 0: case 1: case 3: on = !xu_dlg; break;
+        case 2: on = ed && !xt_readonly; break;
+        case 5: on = ed && xt_undo_count(); break;
+        case 6: on = ed && xt_redo_count(); break;
+        case 7: on = ed && xt_sel >= 0; break;
+        case 8: on = ed && (xt_nitems || xt_fx); break;
+        case 9: case 10: case 11: on = ed; break;
+        }
+        xu_mp[k] = xu_ms[k] + (on ? 1 : 0);
+    }
+}
+
+void xu_cmd(int item, int menu)
+{
+    int k;
+    k = (menu == 0 ? 0 : menu == 1 ? 5 : menu == 2 ? 13 : 17) + item;
+    if (k < 0 || k > 20 || xu_mp[k] == xu_ms[k]) return;           /* greyed */
+    xu_bykey = 0;
+    switch (k) {
+    case 0: xu_scr_act(A_NEW, 0); return;
+    case 1: xu_scr_act(A_LOAD, 0); return;
+    case 2: xu_ed_act(A_SAVE, 0); return;
+    case 3: xu_scr_act(A_SETT, 0); return;
+    case 4: if (xu_dlg) xu_close_dlg(); xu_scr_act(A_QUIT, 0); return;
+    case 5: xu_ed_act(A_UNDO, 0); return;
+    case 6: xu_ed_act(A_REDO, 0); return;
+    case 7: xu_ed_act(A_DELETE, 0); return;
+    case 8: xu_ed_act(A_CLEAR, 0); return;
+    case 9: xu_change(XU_S_SPACE); return;
+    case 10: xu_change(XU_S_TREE); return;
+    case 11: xu_ed_act(A_CELEB, 0); return;
+    case 12: xt_pf_fullscreen(!xt_full); return;
+    case 13: xu_au_toggle(); return;
+    case 14: xu_au_skip(1); return;
+    case 15: xu_au_skip(-1); return;
+    case 16: xu_au_mute(); return;
+    case 20: os88_about(xt_win); return;
+    }
+    if (k >= 17 && k <= 19 && !xu_dlg) { xu_hpage = k - 17; xu_htop = 0; xu_open(XU_D_HELP); }
+}
+
+/* ======================= the resident seams (xt.h) ======================= */
+int xt_ui_key(int ascii, int scan)
+{
+    int r;
+    if (!xu_ready) return 0;
+    xu_locked = 1;
+    r = xu_key(ascii, scan);
+    xu_sync();
+    xu_locked = 0;
+    return r;                           /* 1: consumed, the platform does not see it */
+}
+
+int xt_ui_click(int x, int y)
+{
+    if (!xu_ready) return 0;
+    xu_locked = 1;
+    xu_click(x, y);
+    xu_sync();
+    xu_locked = 0;
+    return 0;
+}
+
+void xt_ui_mouseup(int x, int y)
+{
+    if (!xu_ready) return;
+    xu_locked = 1;
+    xu_mouseup(x, y);
+    xu_sync();
+    xu_locked = 0;
+}
+
+void xt_ui_cmd(int item, int menu, void *win)
+{
+    (void)win;
+    if (!xu_ready) return;
+    xu_locked = 1;
+    xu_cmd(item, menu);
+    xu_sync();
+    xt_flush();
+    xu_locked = 0;
+}
+
+/* the close negotiator: unsaved work asks first (SPEC.md 75.1) */
+int xt_ui_may_close(void)
+{
+    if (xu_quit_ok || !xu_ready || !xt_room || !xt_scene_dirty() || xt_readonly) return 1;
+    xu_locked = 1;
+    if (xu_dlg) xu_close_dlg();
+    xu_then = T_QUIT;
+    xu_ask(Q_UNSAVED, TU_Q_UNS1, TU_Q_UNS2);
+    xu_sync();
+    xt_flush();
+    xu_locked = 0;
+    return 0;
+}
+
+int xt_ui_room_shown(void)
+{
+    return !xu_ready || ((xu_scr == XU_S_EDIT || xu_scr == XU_S_CELEB) && xu_dlg != XU_D_HELP);
+}
+
+void xt_ui_strip(int x, int y, int w, int h)
+{
+    if (xu_ready) xu_strip(x, y, w, h);
+}
+
+/* The pulse: the meter falls or follows the music; while a decoration is
+ * picked or an item dragged, the pointer is polled and the preview follows
+ * it - only when it moved. Never draws: it queues and kicks. */
+static struct os88_mouse xu_mouse;
+static int xu_mx = -1, xu_my = -1, xu_mt;
+static int xu_lx, xu_ly;
+
+void xt_tick(void)
+{
+    int ok, n, d;
+    if (!xu_ready) return;
+    if (++xu_mt >= 2) {
+        xu_mt = 0;
+        n = xu_au_level();
+        if (n > 9) n = 9;
+        if (n < xu_mlevel) n = xu_mlevel - 1;
+        if (n != xu_mlevel && xu_mi >= 0 && xu_mi < xu_nw) {
+            xu_mlevel = n;
+            xt_invalidate(xu_wx[xu_mi], xu_wy[xu_mi], xu_wx[xu_mi] + xu_ww[xu_mi] - 1, xu_wy[xu_mi] + xu_wh[xu_mi] - 1);
+            xt_kick();
+        }
+    }
+    if (xu_scr != XU_S_EDIT || xu_dlg || (!xu_tool && xu_drag < 0)) return;
+    os88_mouse(&xu_mouse);
+    if (xu_mouse.x == xu_mx && xu_mouse.y == xu_my) return;
+    xu_mx = xu_mouse.x; xu_my = xu_mouse.y;
+    if (!xt_to_logical(xu_mx, xu_my, &xu_lx, &xu_ly)) {
+        if (xu_drag < 0 && !xu_kcur) { xt_preview_off(); xt_kick(); }
+        return;
+    }
+    if (xu_drag >= 0) {
+        if (!(xu_mouse.btn & 1)) return;
+        n = xu_lx - xu_dgx; d = xu_ly - xu_dgy;
+        if (!xu_dmoved && n < 3 && n > -3 && d < 3 && d > -3) return;
+        xu_dmoved = 1;
+        xu_dnx = xu_dpx + n; xu_dny = xu_dpy + d;
+        ok = xt_place_test_ex(xt_item[xu_drag].def, xu_dnx, xu_dny, xu_drag);
+        xt_preview(xt_item[xu_drag].def, xt_item[xu_drag].var, xt_pt_rx, xt_pt_ry, ok);
+    } else {
+        if (xu_kcur) { xu_ed_cursor_dirty(); xu_kcur = 0; }
+        ok = xt_place_test((XTWord)xu_tool, xu_lx, xu_ly);
+        xt_preview(xu_tool, xu_tvar, xt_pt_rx, xt_pt_ry, ok);
+    }
+    xt_kick();
+}
+
+void xt_wake(void) { }
+void xt_alertdone(int button) { (void)button; }
+
+/* a long load starts: say so where the user is looking, and draw it now
+ * when a click or key holds the lock (the kernel's progress bar does the rest) */
+void xt_busy_hook(int on)
+{
+    if (!on || !xu_ready) return;
+    xu_say(TU_LOADING);
+    if (xu_locked) { xu_sync(); xt_flush(); }
+}
+
+/* a load the runtime made itself failed (a display change's reload) */
+void xt_load_failed(int code)
+{
+    if (!xu_ready) return;
+    xu_pend = P_NONE;
+    xu_disk(code);
+    xu_sync();
+}
+
+void xt_slice_start(void)
+{
+    xu_start();
+    xu_sync();
+}

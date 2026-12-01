@@ -199,7 +199,7 @@ void os88_ontimer(void *win)
  * scene's deferred work, then one slice of the queue under the lock. */
 void os88_onwake(void *win)
 {
-    int more;
+    int more, n;
     if (xt_closing || win != xt_win) return;
     if (xt_start_owed) {
         xt_start_owed = 0;
@@ -215,18 +215,27 @@ void os88_onwake(void *win)
         xt_invalidate_all();
     }
     xt_wake();
-    if (!xt_queue_busy()) return;
-    more = 0;
-    os88_gfx_lock();
-    if (os88_wm_geom(xt_win, &xt_sz) != 0 || os88_wm_clip_set(xt_win) != 0) xt_queue_drop();
-    else {
-        more = xt_render_slice();
-        if (!more && xt_about_up) os88_about_card_d(xt_win, xt_about_lines);
-        os88_wm_grow(xt_win);
+    /* Slices back to back while nothing else is queued for us: a posted wake
+     * is not served until the next pass, and that gap (~20 ms on the XT)
+     * after every 40 ms slice cost a third of a long repaint. Each slice is
+     * its own lock and is followed by the music clock; any queued event -
+     * a key, a click, a paint - ends the run, so input is never behind more
+     * than one slice. XT_WAKE_SLICES bounds the run so the timer's effects
+     * and hover still get their turn. */
+    for (n = 0; n < XT_WAKE_SLICES && xt_queue_busy(); n++) {
+        more = 0;
+        os88_gfx_lock();
+        if (os88_wm_geom(xt_win, &xt_sz) != 0 || os88_wm_clip_set(xt_win) != 0) xt_queue_drop();
+        else {
+            more = xt_render_slice();
+            if (!more && xt_about_up) os88_about_card_d(xt_win, xt_about_lines);
+            os88_wm_grow(xt_win);
+        }
+        os88_gfx_unlock();
+        xt_music_tick();
+        if (!more || os88_evq_pending()) break;
     }
-    os88_gfx_unlock();
-    xt_music_tick();
-    if (more) xt_kick();
+    if (xt_queue_busy()) xt_kick();
 }
 
 int os88_onclose(void *win)

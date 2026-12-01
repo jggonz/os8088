@@ -140,8 +140,13 @@ int  xt_to_display_y(int ly);
  * bounded slices. A display rect is absolute and inclusive; a logical one
  * (xt_dirty, the scene's hook) is room space.                              */
 #define XT_Q_MAX       48       /* queued display rects (40 snow cells fit) */
-#define XT_SLICE_PIT   35800u   /* a slice's time: 30 ms of pit_now (838 ns) */
-#define XT_FIRST_BYTES 1024     /* a strip's band bytes before its cost is known */
+#define XT_SLICE_PIT   47700u   /* a slice's time: 40 ms of pit_now (838 ns) */
+#define XT_WAKE_SLICES 6        /* slices one wake may run while nothing is queued */
+#define XT_MIN_ROWS    8        /* a strip's floor: its fixed cost (the tree's
+                                 * clip, the chrome's panel, bx_out's call) is
+                                 * worth ~2-6 rows on the XT (xmperf) */
+#define XT_FIRST_UNIT  120u     /* pit units per byte column per row, a first
+                                 * guess (a room row is ~5.5 ms on the XT) */
 void xt_invalidate(int x1, int y1, int x2, int y2);
 void xt_invalidate_all(void);
 void xt_invalidate_region(int which);   /* XT_LR_* */
@@ -215,6 +220,8 @@ unsigned xt_glass_seg(unsigned base);
 #define XT_P_DECM      5        /* XTDECM.BIN: the mono bank, every sprite */
 
 #define XT_DEFIX_MAX   64       /* def ids cached by index */
+#define XT_P_THR1      6        /* XTTHR1.BIN .. XTTHT2.BIN: colour thumbnails, */
+#define XT_P_THM       10       /* 8 a part; XTTHM.BIN: all 32 mono (4.7) */
 int  xt_part_need(int part);    /* 0 = here (fetched now or before) */
 void xt_part_drop(int part);
 int  xt_bank_open(void);        /* the bank for the current depth */
@@ -226,6 +233,18 @@ int  xt_bank_ok(void);          /* the bank(s) for this depth are open */
  * next callback (parts move between callbacks, never inside one) */
 unsigned xt_spr_at(unsigned spr);
 extern unsigned xt_spr_seg;
+/* Thumbnails (4.7; the UI's selectors). xt_thumb_open fetches the part that
+ * holds (kind, id) at this depth - a DISK read, so from a command, never a
+ * paint - and drops any other thumbnail part (one at a time: they share the
+ * eighth claim with the pack scratch, and a pack load drops it first).
+ * xt_thumb_at answers the picture's offset for xr_pic, 0 when its part is
+ * not here (open it again), with the part's segment in xt_thumb_seg - good
+ * until the next callback. kind: XP_KIND_ROOM / XP_KIND_TREE, id 1..16. */
+#define xt_thumb_open ovl_xt_thumb_open
+int  xt_thumb_open(int kind, int id);   /* 0 here, -1 refused (xp_err says) */
+unsigned xt_thumb_at(int kind, int id);
+void xt_thumb_close(void);
+extern unsigned xt_thumb_seg;
 
 /* ---- effects (7.4) ------------------------------------------------------ */
 #define XT_Q_AUTO      0

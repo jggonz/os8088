@@ -18,6 +18,6 @@
 #include "xt_render.c"
 #include "xt_fx.c"
 #include "xt_audio.c"
-#include "xt_stub.c"
+#include "xt_ui.c"
 #include "xt_platform.c"
 #endif
