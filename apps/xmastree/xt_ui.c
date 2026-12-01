@@ -17,9 +17,6 @@
 
 #include "xt_ui.h"
 
-/* the platform's switches (until the runtime exports xt_pf_quit and
- * xt_pf_fullscreen, XT_PF_PUBLIC stays undefined and Quit goes through
- * os88_onclose + os88_wm_close, as xt_pf_quit itself does) */
 
 int xu_scr = XU_S_WELCOME, xu_dlg, xu_ready, xu_locked, xu_mlevel;
 const char *xu_msg = 0;
@@ -77,6 +74,8 @@ int xu_click(int x, int y)
 int xu_key(int ascii, int scan)
 {
     int i;
+    /* Esc with nothing to cancel leaves full screen (the platform's) */
+    if (ascii == 27 && xt_full && !xu_dlg && xu_scr == XU_S_EDIT && !xu_tool && xt_sel < 0) return 0;
     if (ascii == 17) {                      /* Ctrl+Q: through the unsaved prompt */
         if (xu_dlg) xu_close_dlg();
         xu_scr_act(A_QUIT, 0);
@@ -135,12 +134,7 @@ void xu_start(void)
 void xu_quit(void)
 {
     xu_quit_ok = 1;
-#ifdef XT_PF_PUBLIC
     xt_pf_quit();
-#else
-    os88_onclose(xt_win);
-    os88_wm_close(xt_win);
-#endif
 }
 
 /* ---- menus (SPEC.md 12.2): one string per item; an item is greyed by
@@ -169,9 +163,6 @@ void xu_menus_sync(void)
         case 7: on = ed && xt_sel >= 0; break;
         case 8: on = ed && (xt_nitems || xt_fx); break;
         case 9: case 10: case 11: on = ed; break;
-#ifndef XT_PF_PUBLIC
-        case 12: on = 0; break;             /* F works; the menu door needs xt_pf_fullscreen */
-#endif
         }
         xu_mp[k] = xu_ms[k] + (on ? 1 : 0);
     }
@@ -196,9 +187,7 @@ void xu_cmd(int item, int menu)
     case 9: xu_change(XU_S_SPACE); return;
     case 10: xu_change(XU_S_TREE); return;
     case 11: xu_ed_act(A_CELEB, 0); return;
-#ifdef XT_PF_PUBLIC
     case 12: xt_pf_fullscreen(!xt_full); return;
-#endif
     case 13: xu_au_toggle(); return;
     case 14: xu_au_skip(1); return;
     case 15: xu_au_skip(-1); return;
@@ -209,10 +198,6 @@ void xu_cmd(int item, int menu)
 }
 
 /* ======================= the resident seams (xt.h) ======================= */
-#ifndef XT_UI_KEY_CONSUMES
-#define XT_UI_KEY_CONSUMES 0            /* 1 once os88_onkey reads "consumed" */
-#endif
-
 int xt_ui_key(int ascii, int scan)
 {
     int r;
@@ -221,7 +206,7 @@ int xt_ui_key(int ascii, int scan)
     r = xu_key(ascii, scan);
     xu_sync();
     xu_locked = 0;
-    return XT_UI_KEY_CONSUMES ? r : 0;
+    return r;                           /* 1: consumed, the platform does not see it */
 }
 
 int xt_ui_click(int x, int y)
@@ -270,7 +255,7 @@ int xt_ui_may_close(void)
 
 int xt_ui_room_shown(void)
 {
-    return !xu_ready || xu_scr == XU_S_EDIT || xu_scr == XU_S_CELEB;
+    return !xu_ready || ((xu_scr == XU_S_EDIT || xu_scr == XU_S_CELEB) && xu_dlg != XU_D_HELP);
 }
 
 void xt_ui_strip(int x, int y, int w, int h)

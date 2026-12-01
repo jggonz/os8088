@@ -72,26 +72,27 @@ int xu_ed_swatch_colour(int var)
     return -1;
 }
 
-/* a cell's art: the decoration's own sprite when it fits the cell (drawn by
- * the room compositor through the row map, so it has the room's aspect on
- * every adapter), else a toolbox icon, else just its name */
+/* a cell's art: the bank's palette icon (XMASTREE-SPEC 4.3), else the
+ * decoration's own sprite when it fits the cell (both drawn by the room
+ * compositor through the row map, so they have the room's aspect on every
+ * adapter), else just its name. The drape defs' own sprites are the little
+ * stamps a path repeats, which say nothing in a cell: until the bank carries
+ * icons for them, the UI's own stand in. */
 static int xu_icon(int def)
 {
     switch (def) {
     case 13: return XT_S_IC_TINSEL;
     case 14: return XT_S_IC_BEADS;
     case 15: return XT_S_IC_LIGHTS;
-    case 27: return XT_S_IC_GARLAND;
-    case 31: return XT_S_IC_RUG;
-    case 32: return XT_S_IC_SKIRT;
     }
     return 0;
 }
 
+static unsigned char xu_sh[4];
 void xu_ed_cell(int i)
 {
-    int x, y, w, h, def, fh, rows, sx, sy, var, ic, sz;
-    unsigned seg, off;
+    int x, y, w, h, def, fh, rows, sx, sy, sw, ic, sz;
+    unsigned seg, off, spr;
     XTDef *d;
     x = xu_wx[i]; y = xu_wy[i]; w = xu_ww[i]; h = xu_wh[i];
     def = xu_pal[xu_ppage * xu_cpp + xu_wn[i]];
@@ -102,20 +103,35 @@ void xu_ed_cell(int i)
     d = xt_def((XTWord)def);
     seg = xt_bank_seg();
     if (!d || !seg) return;
-    var = (def == xu_tool) ? xu_tvar : 0;
-    if (var >= d->nvar) var = 0;
-    rows = d->h <= XT_ROOM_H ? (int)xt_rowinv[d->h] : 999;
-    if (d->w <= w - 6 && rows <= h - fh - 6) {
-        off = xt_spr_at(seg, d->spr0 + var * d->nframes);
-        if (!off) return;
-        sx = x + (w - d->w) / 2;
-        sy = y + 3 + (h - fh - 6 - rows) / 2;
-        xr_view(sx & ~7, sy);
-        xr_spr(seg, off, sx & 7, 0);
-        xr_view(xt_lr[XT_LR_ROOM][0], xt_lr[XT_LR_ROOM][1]);
-        return;
+    /* the bank's icon (XMASTREE-SPEC 4.3) when the item itself is too big,
+     * else the selected variant's own first frame */
+    sx = (def == xu_tool) ? xu_tvar : 0;
+    if (sx >= d->nvar) sx = 0;
+    spr = d->spr0 + sx * d->nframes;
+    sw = d->w;
+    os88_seg_get(xu_sh, seg, 10, 2);
+    off = xp_w(xu_sh);
+    if (off && def < XT_DEFIX_MAX && xt_def_ix[def]) {
+        os88_seg_get(xu_sh, seg, off + (xt_def_ix[def] - 1) * 2, 2);
+        if (xp_w(xu_sh) != 0xFFFFu) { spr = xp_w(xu_sh); sw = 0; }
     }
-    ic = xu_icon(def);
+    ic = sw ? xu_icon(def) : 0;
+    off = ic ? 0 : xt_spr_at(spr);
+    if (off) {
+        seg = xt_spr_seg;
+        os88_seg_get(xu_sh, seg, off, 4);
+        if (!sw) sw = xu_sh[0] * 8;
+        rows = xp_w(xu_sh + 2);
+        rows = rows <= XT_ROOM_H ? (int)xt_rowinv[rows] : 999;
+        if (sw <= w - 6 && rows <= h - fh - 6) {
+            sx = x + (w - sw) / 2;
+            sy = y + 3 + (h - fh - 6 - rows) / 2;
+            xr_view(sx & ~7, sy);
+            xr_spr(seg, off, sx & 7, 0);
+            xr_view(xt_lr[XT_LR_ROOM][0], xt_lr[XT_LR_ROOM][1]);
+            return;
+        }
+    }
     if (!ic) return;
     sz = (int)bx_size(ic);
     bx_spr(x + (w - (sz & 255)) / 2, y + 3 + (h - fh - 6 - (sz >> 8)) / 2, ic);
@@ -162,16 +178,12 @@ void xu_radio_build(int x, int y, int w, int h, int full)
     if (!full) {
         bh = h;
         bw = (xu_lay == XT_LAY_COMPACT) ? 22 : 30;
-        i = xu_add(K_LABEL, A_NONE, XT_C_WHITE, x, y, w - 3 * bw - 8, h, xu_au_title(xu_au_track), 0);
-        if (i >= 0) xu_wfo[i] = (unsigned char)fs;
+        xu_cf = fs; xu_add(K_LABEL, A_NONE, XT_C_WHITE, x, y, w - 3 * bw - 8, h, xu_au_title(xu_au_track), 0);
         x += w - 3 * bw - 4;
-        i = xu_add(K_BTN, A_RPREV, XT_S_PREV, x, y, bw - 2, bh, xu_lay == XT_LAY_COMPACT ? TU_PREV : TU_EMPTY, F_FOC);
-        if (i >= 0) { xu_wg[i] = G_RADIO; xu_wfo[i] = (unsigned char)fs; }
-        i = xu_add(K_BTN, A_RPLAY, xu_au_play ? XT_S_PAUSE : XT_S_PLAY, x + bw, y, bw - 2, bh,
+        xu_cg = G_RADIO; xu_cf = fs; xu_add(K_IBTN, A_RPREV, XT_S_PREV, x, y, bw - 2, bh, xu_lay == XT_LAY_COMPACT ? TU_PREV : TU_EMPTY, F_FOC);
+        xu_cg = G_RADIO; xu_cf = fs; xu_add(K_IBTN, A_RPLAY, xu_au_play ? XT_S_PAUSE : XT_S_PLAY, x + bw, y, bw - 2, bh,
             xu_lay != XT_LAY_COMPACT ? TU_EMPTY : xu_au_play ? TU_PAUSE : TU_PLAY, F_FOC);
-        if (i >= 0) { xu_wg[i] = G_RADIO; xu_wfo[i] = (unsigned char)fs; }
-        i = xu_add(K_BTN, A_RNEXT, XT_S_NEXT, x + 2 * bw, y, bw - 2, bh, xu_lay == XT_LAY_COMPACT ? TU_NEXT : TU_EMPTY, F_FOC);
-        if (i >= 0) { xu_wg[i] = G_RADIO; xu_wfo[i] = (unsigned char)fs; }
+        xu_cg = G_RADIO; xu_cf = fs; xu_add(K_IBTN, A_RNEXT, XT_S_NEXT, x + 2 * bw, y, bw - 2, bh, xu_lay == XT_LAY_COMPACT ? TU_NEXT : TU_EMPTY, F_FOC);
         return;
     }
     xu_add(K_PANEL, A_NONE, 0, x, y, w, h, 0, 0);
@@ -186,21 +198,16 @@ void xu_radio_build(int x, int y, int w, int h, int full)
     xu_xk = xu_mlevel;
     xu_mi = xu_add(K_METER, A_NONE, 0, x + 8, yy, w - 16, bh, 0, 0);
     yy += bh + 3;
-    i = xu_add(K_LABEL, A_NONE, XT_C_WHITE, x + 4, yy, w - 8, xu_fh(fs), xu_au_title(xu_au_track), F_CENTRE);
-    if (i >= 0) xu_wfo[i] = (unsigned char)fs;
+    xu_cf = fs; xu_add(K_LABEL, A_NONE, XT_C_WHITE, x + 4, yy, w - 8, xu_fh(fs), xu_au_title(xu_au_track), F_CENTRE);
     yy += xu_fh(fs) + 3;
     bh = xu_lay == XT_LAY_FULL ? 22 : 16;
     bw = (w - 24) / 3;
-    i = xu_add(K_BTN, A_RPREV, XT_S_PREV, x + 8, yy, bw, bh, TU_EMPTY, F_FOC);
-    if (i >= 0) xu_wg[i] = G_RADIO;
-    i = xu_add(K_BTN, A_RPLAY, xu_au_play ? XT_S_PAUSE : XT_S_PLAY, x + 12 + bw, yy, bw, bh, TU_EMPTY, F_FOC);
-    if (i >= 0) xu_wg[i] = G_RADIO;
-    i = xu_add(K_BTN, A_RNEXT, XT_S_NEXT, x + 16 + 2 * bw, yy, bw, bh, TU_EMPTY, F_FOC);
-    if (i >= 0) xu_wg[i] = G_RADIO;
-    yy += bh + 2;
+    xu_cg = G_RADIO; xu_add(K_IBTN, A_RPREV, XT_S_PREV, x + 8, yy, bw, bh, TU_EMPTY, F_FOC);
+    xu_cg = G_RADIO; xu_add(K_IBTN, A_RPLAY, xu_au_play ? XT_S_PAUSE : XT_S_PLAY, x + 12 + bw, yy, bw, bh, TU_EMPTY, F_FOC);
+    xu_cg = G_RADIO; xu_add(K_IBTN, A_RNEXT, XT_S_NEXT, x + 16 + 2 * bw, yy, bw, bh, TU_EMPTY, F_FOC);
+    yy += bh + 4;
     if (xu_lay == XT_LAY_FULL && yy + xu_fh(XT_F_TEXT08) <= y + h - 3) {
-        i = xu_add(K_LABEL, A_NONE, XT_C_LGREY, x + 4, yy, w - 8, xu_fh(XT_F_TEXT08), xu_au_route(), F_CENTRE);
-        if (i >= 0) xu_wfo[i] = XT_F_TEXT08;
+        xu_cf = XT_F_TEXT08; xu_add(K_LABEL, A_NONE, XT_C_LGREY, x + 4, yy, w - 8, xu_fh(XT_F_TEXT08), xu_au_route(), F_CENTRE);
     }
 }
 
@@ -218,9 +225,8 @@ static int xu_pal_grid(int x, int y, int w, int rows, int cellh)
         n = xu_pal[idx];
         f = F_FOC | (n == xu_tool ? F_ON : 0);
         xu_xk = xu_tool == n ? xu_tvar : 0;
-        i = xu_add(K_CELL, A_CELL, k, x + 2 + (k % 3) * cw, y + (k / 3) * cellh, cw - 2, cellh - 2,
+        xu_cg = G_PAL; xu_cf = XT_F_TEXT08; xu_add(K_CELL, A_CELL, k, x + 2 + (k % 3) * cw, y + (k / 3) * cellh, cw - 2, cellh - 2,
             XU_CAT(XU_CAT_DEF + n), f);
-        if (i >= 0) { xu_wg[i] = G_PAL; xu_wfo[i] = (unsigned char)(xu_lay == XT_LAY_FULL ? XT_F_TEXT10 : XT_F_TEXT08); }
     }
     y += rows * cellh;
     pages = (xu_npal + xu_cpp - 1) / xu_cpp;
@@ -230,13 +236,10 @@ static int xu_pal_grid(int x, int y, int w, int rows, int cellh)
     }
     if (pages <= 1) return y;
     ph = xu_fh(xu_fsm) + 4;
-    i = xu_add(K_BTN, A_PALPREV, 0, x + 2, y, 24, ph, TU_LT, F_FOC | (xu_ppage ? 0 : F_DIS));
-    if (i >= 0) { xu_wg[i] = G_PAL; xu_wfo[i] = (unsigned char)xu_fsm; }
+    xu_cg = G_PAL; xu_cf = xu_fsm; xu_add(K_BTN, A_PALPREV, 0, x + 2, y, 24, ph, TU_LT, F_FOC | (xu_ppage ? 0 : F_DIS));
     xu_num(xu_cat(xu_num(xu_cpy(xu_sq[1], TU_PAGE), xu_ppage + 1), TU_OF), pages);
-    i = xu_add(K_LABEL, A_NONE, XT_C_WHITE, x + 28, y, w - 56, ph, xu_sq[1], F_CENTRE);
-    if (i >= 0) xu_wfo[i] = (unsigned char)xu_fsm;
-    i = xu_add(K_BTN, A_PALNEXT, 0, x + w - 26, y, 24, ph, TU_GT, F_FOC | (xu_ppage + 1 < pages ? 0 : F_DIS));
-    if (i >= 0) { xu_wg[i] = G_PAL; xu_wfo[i] = (unsigned char)xu_fsm; }
+    xu_cf = xu_fsm; xu_add(K_LABEL, A_NONE, XT_C_WHITE, x + 28, y, w - 56, ph, xu_sq[1], F_CENTRE);
+    xu_cg = G_PAL; xu_cf = xu_fsm; xu_add(K_BTN, A_PALNEXT, 0, x + w - 26, y, 24, ph, TU_GT, F_FOC | (xu_ppage + 1 < pages ? 0 : F_DIS));
     return y + ph + 2;
 }
 
@@ -253,8 +256,7 @@ static int xu_swatches(int x, int y, int w, int label)
     if (n < 2) return y;
     cur = xu_tool ? xu_tvar : (xt_sel >= 0 ? xt_item[xt_sel].var : 0);
     if (label) {
-        i = xu_add(K_LABEL, A_NONE, XT_C_GOLD, x, y, w, xu_fh(xu_fsm), TU_COLOURS, F_CENTRE);
-        if (i >= 0) xu_wfo[i] = (unsigned char)xu_fsm;
+        xu_cf = xu_fsm; xu_add(K_LABEL, A_NONE, XT_C_GOLD, x, y, w, xu_fh(xu_fsm), TU_COLOURS, F_CENTRE);
         y += xu_fh(xu_fsm) + 1;
     }
     sw = (w - 4) / 8;
@@ -263,9 +265,8 @@ static int xu_swatches(int x, int y, int w, int label)
     for (v = 0; v < n; v++) {
         f = F_FOC | (v == cur ? F_ON : 0);
         xu_xk = xu_swdef;
-        i = xu_add(K_SWATCH, A_SWATCH, v, x + v * sw, y, sw - 3, xu_lay == XT_LAY_COMPACT ? 9 : sw - 4,
+        xu_cg = G_SW; xu_add(K_SWATCH, A_SWATCH, v, x + v * sw, y, sw - 3, xu_lay == XT_LAY_COMPACT ? 9 : sw - 4,
             TU_V1 + v, f);
-        if (i >= 0) xu_wg[i] = G_SW;
     }
     return y + (xu_lay == XT_LAY_COMPACT ? 10 : sw - 2);
 }
@@ -275,34 +276,31 @@ static int xu_heat(void) { return (xt_rm_b(XT_RM_FLAGS) & XT_RF_HEAT) != 0 && xt
 /* Room effects (Room tab) or the lights (Lights tab) */
 static int xu_fx_rows(int x, int y, int w, int tab, int compact)
 {
-    int i, rh, k, bw, f, lt;
+    int i, rh, k, bw, f, lt, fx;
     rh = xu_fh(xu_fbody) + (compact ? 3 : 8);
-    if (tab == XU_TAB_ROOM || compact) {
+    fx = tab & 16;                      /* FULL: the room effects on every tab */
+    tab &= 15;
+    if (tab == XU_TAB_ROOM || compact || fx) {
         if (!compact) {
-            i = xu_add(K_LABEL, A_NONE, XT_C_GOLD, x, y, w, xu_fh(xu_fsm), TU_EFFECTS, F_CENTRE);
-            if (i >= 0) xu_wfo[i] = (unsigned char)xu_fsm;
+            xu_cf = xu_fsm; xu_add(K_LABEL, A_NONE, XT_C_GOLD, x, y, w, xu_fh(xu_fsm), TU_EFFECTS, F_CENTRE);
             y += xu_fh(xu_fsm) + 2;
         }
-        i = xu_add(K_TOGGLE, A_FIRE, XT_S_FLAME, x, y, w, rh, TU_FIRE,
+        xu_cg = G_FX; xu_add(K_TOGGLE, A_FIRE, XT_S_FLAME, x, y, w, rh, TU_FIRE,
             F_FOC | (xu_heat() ? ((xt_fx & XT_FX_FIRE) ? F_ON : 0) : F_DIS));
-        if (i >= 0) xu_wg[i] = G_FX;
         y += rh + 2;
-        i = xu_add(K_TOGGLE, A_SNOW, XT_S_SNOWF, x, y, w, rh, TU_SNOW, F_FOC | ((xt_fx & XT_FX_SNOW) ? F_ON : 0));
-        if (i >= 0) xu_wg[i] = G_FX;
+        xu_cg = G_FX; xu_add(K_TOGGLE, A_SNOW, XT_S_SNOWF, x, y, w, rh, TU_SNOW, F_FOC | ((xt_fx & XT_FX_SNOW) ? F_ON : 0));
         y += rh + 2;
     }
     if (tab == XU_TAB_LIGHTS || compact) {
         if (!compact) {
-            i = xu_add(K_LABEL, A_NONE, XT_C_GOLD, x, y, w, xu_fh(xu_fsm), TU_LIGHTS, F_CENTRE);
-            if (i >= 0) xu_wfo[i] = (unsigned char)xu_fsm;
+            xu_cf = xu_fsm; xu_add(K_LABEL, A_NONE, XT_C_GOLD, x, y, w, xu_fh(xu_fsm), TU_LIGHTS, F_CENTRE);
             y += xu_fh(xu_fsm) + 2;
         }
         lt = XT_FX_LIGHTS(xt_fx);
         bw = w / 3;
         for (k = 0; k < 3; k++) {
             f = F_FOC | (lt == k ? F_ON : 0);
-            i = xu_add(K_BTN, A_LIGHTS, k, x + k * bw, y, bw - 2, rh - 2, TU_LOFF + k, f);
-            if (i >= 0) { xu_wg[i] = G_FX; xu_wfo[i] = (unsigned char)xu_fsm; }
+            xu_cg = G_FX; xu_cf = xu_fsm; xu_add(K_BTN, A_LIGHTS, k, x + k * bw, y, bw - 2, rh - 2, TU_LOFF + k, f);
         }
         y += rh;
     }
@@ -313,30 +311,29 @@ static int xu_fx_rows(int x, int y, int w, int tab, int compact)
 static void xu_actions(int x, int y, int w, int h, int compact)
 {
     int i, bw, g, fu, fc, fs;
+    xu_cg = G_ACT;
     fu = F_FOC | (xt_undo_count() ? 0 : F_DIS);
     fc = F_FOC | ((xt_nitems || xt_fx) ? 0 : F_DIS);
     fs = F_FOC | (xt_readonly ? F_DIS : 0);
     if (compact) {                      /* two rows of three, TEXT08 */
         bw = w / 3;
-        i = xu_add(K_BTN, A_UNDO, 0, x, y, bw - 2, h, TU_UNDO, fu); if (i >= 0) xu_wg[i] = G_ACT;
-        i = xu_add(K_BTN, A_REDO, 0, x + bw, y, bw - 2, h, TU_REDO, F_FOC | (xt_redo_count() ? 0 : F_DIS));
-        if (i >= 0) xu_wg[i] = G_ACT;
-        i = xu_add(K_BTN, A_CLEAR, 0, x + 2 * bw, y, bw - 2, h, TU_CLEAR, fc); if (i >= 0) xu_wg[i] = G_ACT;
+        xu_add(K_BTN, A_UNDO, 0, x, y, bw - 2, h, TU_UNDO, fu);
+        xu_cg = G_ACT; xu_add(K_BTN, A_REDO, 0, x + bw, y, bw - 2, h, TU_REDO, F_FOC | (xt_redo_count() ? 0 : F_DIS));
+        xu_add(K_BTN, A_CLEAR, 0, x + 2 * bw, y, bw - 2, h, TU_CLEAR, fc);
         y += h + 2;
-        i = xu_add(K_BTN, A_SAVE, 0, x, y, bw - 2, h, TU_SAVE, fs); if (i >= 0) xu_wg[i] = G_ACT;
-        i = xu_add(K_BTN, A_LOAD, 0, x + bw, y, bw - 2, h, TU_LOADB, F_FOC); if (i >= 0) xu_wg[i] = G_ACT;
-        i = xu_add(K_BTN, A_CELEB, 0, x + 2 * bw, y, bw - 2, h, TU_CELEB, F_FOC | F_PRIM); if (i >= 0) xu_wg[i] = G_ACT;
+        xu_add(K_BTN, A_SAVE, 0, x, y, bw - 2, h, TU_SAVE, fs);
+        xu_add(K_BTN, A_LOAD, 0, x + bw, y, bw - 2, h, TU_LOADB, F_FOC);
+        xu_add(K_BTN, A_CELEB, 0, x + 2 * bw, y, bw - 2, h, TU_CELEB, F_FOC | F_PRIM);
         return;
     }
     g = 8;
     bw = (w - 5 * g) / 4;
     y += (h - (h * 6 / 10)) / 2;
     h = h * 6 / 10;
-    i = xu_add(K_BTN, A_UNDO, XT_S_UNDO, x + g, y, bw, h, TU_UNDO, fu); if (i >= 0) xu_wg[i] = G_ACT;
-    i = xu_add(K_BTN, A_CLEAR, XT_S_BRUSH, x + 2 * g + bw, y, bw, h, TU_CLEARROOM, fc); if (i >= 0) xu_wg[i] = G_ACT;
-    i = xu_add(K_BTN, A_SAVE, XT_S_DISK, x + 3 * g + 2 * bw, y, bw, h, TU_SAVESCENE, fs); if (i >= 0) xu_wg[i] = G_ACT;
-    i = xu_add(K_BTN, A_CELEB, XT_S_TREEIC, x + 4 * g + 3 * bw, y, bw, h, TU_CELEBRATE, F_FOC | F_PRIM);
-    if (i >= 0) xu_wg[i] = G_ACT;
+    xu_add(K_IBTN, A_UNDO, XT_S_UNDO, x + g, y, bw, h, TU_UNDO, fu);
+    xu_add(K_IBTN, A_CLEAR, XT_S_BRUSH, x + 2 * g + bw, y, bw, h, TU_CLEARROOM, fc);
+    xu_add(K_IBTN, A_SAVE, XT_S_DISK, x + 3 * g + 2 * bw, y, bw, h, TU_SAVESCENE, fs);
+    xu_cg = G_ACT; xu_add(K_IBTN, A_CELEB, XT_S_TREEIC, x + 4 * g + 3 * bw, y, bw, h, TU_CELEBRATE, F_FOC | F_PRIM);
 }
 
 /* the status line: items placed, the message, the scene's state */
@@ -347,17 +344,14 @@ static void xu_status(int x, int y, int w, int h)
     p = xu_cpy(xu_sq[0], TU_ITEMS);
     xu_num(p, xt_nitems);
     w -= 16;                            /* the window's grow box sits in the corner */
-    cw = w / 4;
-    i = xu_add(K_TEXTBAR, A_NONE, XT_C_BLACK, x, y, cw, h, xu_sq[0], 0);
-    if (i >= 0) xu_wfo[i] = (unsigned char)xu_fsm;
-    i = xu_add(K_TEXTBAR, A_NONE, XT_C_BLACK, x + cw, y, w - 2 * cw, h, xu_msg, 0);
-    if (i >= 0) xu_wfo[i] = (unsigned char)xu_fsm;
+    cw = w / 5;                         /* the message takes the middle three fifths */
+    xu_cf = xu_fsm; xu_add(K_TEXTBAR, A_NONE, XT_C_BLACK, x, y, cw, h, xu_sq[0], 0);
+    xu_cf = xu_fsm; xu_add(K_TEXTBAR, A_NONE, XT_C_BLACK, x + cw, y, w - 2 * cw, h, xu_msg, 0);
     if (xt_readonly) p = (char *)TU_READONLY;
     else if (xt_scene_dirty()) p = (char *)TU_UNSAVED;
     else if (xt_cur_slot < XT_SLOTS && xt_name[0]) p = xt_name;
     else p = (char *)TU_SAVED;
-    i = xu_add(K_TEXTBAR, A_NONE, XT_C_BLACK, x + w - cw, y, cw, h, p, F_RIGHT);
-    if (i >= 0) xu_wfo[i] = (unsigned char)xu_fsm;
+    xu_cf = xu_fsm; xu_add(K_TEXTBAR, A_NONE, XT_C_BLACK, x + w - cw, y, cw, h, p, F_RIGHT);
 }
 
 /* COMPACT (CGA windowed): the toolbox is pages - Tree / Room / Light items,
@@ -369,9 +363,8 @@ static void xu_tool_compact(int x, int y, int w, int h)
     th = xu_fh(XT_F_TEXT08) + 4;
     tw = (w - 4) / 4;
     for (k = 0; k < 4; k++) {
-        i = xu_add(K_TAB, A_TAB, k, x + 2 + k * tw, y + 1, tw - 1, th, TU_TAB_TREE + k,
+        xu_cg = G_TABS; xu_add(K_TAB, A_TAB, k, x + 2 + k * tw, y + 1, tw - 1, th, TU_TAB_TREE + k,
             F_FOC | (xu_tab == k ? F_ON : 0));
-        if (i >= 0) xu_wg[i] = G_TABS;
     }
     yy = y + th + 3;
     fh = xu_fh(XT_F_TEXT08) + 2;
@@ -388,8 +381,7 @@ static void xu_tool_compact(int x, int y, int w, int h)
         xu_radio_build(x + 2, yy, w - 4, rh, 0);
         yy += rh + 2;
     }
-    i = xu_add(K_LABEL, A_NONE, XT_C_WHITE, x + 2, y + h - fh, w - 4, fh, xu_msg, 0);
-    if (i >= 0) xu_wfo[i] = XT_F_TEXT08;
+    xu_cf = XT_F_TEXT08; xu_add(K_LABEL, A_NONE, XT_C_WHITE, x + 2, y + h - fh, w - 4, fh, xu_msg, 0);
 }
 
 static void xu_tool_full(int x, int y, int w, int h)
@@ -398,8 +390,7 @@ static void xu_tool_full(int x, int y, int w, int h)
     full = xu_lay == XT_LAY_FULL;
     xu_add(K_PANEL, A_NONE, 0, x + 2, y + 2, w - 4, h - 4, 0, 0);
     yy = y + 6;
-    i = xu_add(K_LABEL, A_NONE, XT_C_GOLD, x + 6, yy, w - 12, xu_fh(xu_fbig), TU_DECORATE, F_CENTRE);
-    if (i >= 0) xu_wfo[i] = (unsigned char)xu_fbig;
+    xu_cf = xu_fbig; xu_add(K_LABEL, A_NONE, XT_C_GOLD, x + 6, yy, w - 12, xu_fh(xu_fbig), TU_DECORATE, F_CENTRE);
     if (full) {
         xu_add(K_SPR, A_NONE, XT_S_HOLLY, x + 10, yy + 1, 16, 12, 0, 0);
         xu_add(K_SPR, A_NONE, XT_S_HOLLY, x + w - 26, yy + 1, 16, 12, 0, 0);
@@ -408,9 +399,8 @@ static void xu_tool_full(int x, int y, int w, int h)
     tabh = xu_fh(xu_fbody) + 6;
     tw = (w - 14) / 3;
     for (k = 0; k < 3; k++) {
-        i = xu_add(K_TAB, A_TAB, k, x + 7 + k * tw, yy, tw - 1, tabh, TU_TAB_TREE + k,
+        xu_cg = G_TABS; xu_add(K_TAB, A_TAB, k, x + 7 + k * tw, yy, tw - 1, tabh, TU_TAB_TREE + k,
             F_FOC | (xu_tab == k ? F_ON : 0));
-        if (i >= 0) xu_wg[i] = G_TABS;
     }
     yy += tabh + 3;
     radio = full ? 104 : 60;
@@ -419,10 +409,14 @@ static void xu_tool_full(int x, int y, int w, int h)
     if (xu_tab == XU_TAB_ROOM) fixed += xu_fh(xu_fsm) + 2 + 2 * (xu_fh(xu_fbody) + 10);
     if (xu_tab == XU_TAB_LIGHTS) fixed += xu_fh(xu_fsm) + 2 + xu_fh(xu_fbody) + 8;
     th = y + h - 4 - radio - 4 - yy - fixed;
-    rows = 3;
-    cellh = th / 3;
-    if (cellh < 36) { rows = 2; cellh = th / 2; }
-    if (cellh > 54) cellh = 54;
+    /* a cell holds a 48 x 40 picture (XMASTREE-SPEC 4.3 icons) over its
+     * name: as many rows of those as fit, at most three */
+    k = (int)xt_rowinv[40] + xu_fh(XT_F_TEXT08) + 8;
+    rows = th / k;
+    if (rows > 3) rows = 3;
+    if (rows < 1) rows = 1;
+    cellh = th / rows;
+    if (cellh > k + 6) cellh = k + 6;
     yy = xu_pal_grid(x + 5, yy, w - 10, rows, cellh);
     yy = xu_swatches(x + 6, yy + 1, w - 12, 1);
     yy = xu_fx_rows(x + 8, yy + 2, w - 16, xu_tab, 0);
@@ -433,34 +427,47 @@ static void xu_tool_full(int x, int y, int w, int h)
  * card; nothing in the scene changes. Esc or the button returns. */
 static void xu_celeb_build(void)
 {
-    int x, y, w, h, i, fh;
+    int x, y, w, h, i, fh, yy;
     char *p;
     x = xt_lr[XT_LR_TOOL][0]; y = xt_lr[XT_LR_TOOL][1];
     w = xt_lr[XT_LR_TOOL][2]; h = xt_lr[XT_LR_TOOL][3];
     xu_add(K_PANEL, A_NONE, 0, x + 2, y + 2, w - 4, h - 4, 0, 0);
     fh = xu_fh(xu_fbig);
     xu_add(K_SPR, A_NONE, XT_S_STAR, x + w / 2 - 8, y + 10, 16, 16, 0, 0);
-    i = xu_add(K_LABEL, A_NONE, XT_C_GOLD, x + 6, y + 30, w - 12, fh, TU_MERRY, F_CENTRE);
-    if (i >= 0) xu_wfo[i] = (unsigned char)xu_fbig;
-    p = xu_cpy(xu_sq[0], XU_CAT(XU_CAT_CITY + xt_room));
-    i = xu_add(K_LABEL, A_NONE, XT_C_WHITE, x + 6, y + 34 + fh, w - 12, xu_fh(xu_fbody), xu_sq[0], F_CENTRE);
+    xu_cf = xu_fbig; xu_add(K_LABEL, A_NONE, XT_C_GOLD, x + 6, y + 30, w - 12, fh, TU_MERRY, F_CENTRE);
+    yy = y + 34 + fh;
+    xu_add(K_LABEL, A_NONE, XT_C_WHITE, x + 6, yy, w - 12, xu_fh(xu_fbody), XU_CAT(XU_CAT_CITY + xt_room), F_CENTRE);
+    yy += xu_fh(xu_fbody) + 2;
+    xu_cf = xu_fsm; xu_add(K_LABEL, A_NONE, XT_C_WHITE, x + 6, yy, w - 12, xu_fh(xu_fsm), XU_CAT(XU_CAT_LABEL + xt_room), F_CENTRE);
+    yy += xu_fh(xu_fsm) + 2;
     p = xu_cat(xu_cpy(xu_sq[1], XU_CAT(XU_CAT_TREE + xt_tree)), TU_DASH);
-    xu_cat(xu_num(p, xt_nitems), TU_DECOS);
-    i = xu_add(K_LABEL, A_NONE, XT_C_WHITE, x + 6, y + 36 + fh + xu_fh(xu_fbody), w - 12, xu_fh(xu_fsm),
-        xu_sq[1], F_CENTRE);
-    if (i >= 0) xu_wfo[i] = (unsigned char)xu_fsm;
-    i = xu_add(K_BTN, A_BACK, 0, x + 12, y + h - 12 - 2 * (xu_fh(xu_fbody) + 8), w - 24, xu_fh(xu_fbody) + 8,
+    xu_cat(xu_num(p, xt_nitems), xt_nitems == 1 ? TU_DECO1 : TU_DECOS);
+    xu_cf = xu_fsm; xu_add(K_LABEL, A_NONE, XT_C_WHITE, x + 6, yy, w - 12, xu_fh(xu_fsm), xu_sq[1], F_CENTRE);
+    yy += xu_fh(xu_fsm) + 2;
+    if (xt_cur_slot < XT_SLOTS && xt_name[0]) {
+        xu_cf = xu_fsm; xu_add(K_LABEL, A_NONE, XT_C_GOLD, x + 6, yy, w - 12, xu_fh(xu_fsm), xt_name, F_CENTRE);
+        yy += xu_fh(xu_fsm) + 2;
+    }
+    i = y + h - 12 - 2 * (xu_fh(xu_fbody) + 8);     /* the button's top */
+    if (i - yy >= 30)
+        xu_add(K_SPR, A_NONE, XT_S_TREEIC, x + w / 2 - 8, yy + (i - yy - 18) / 2, 16, 18, 0, 0);
+    xu_cg = G_BTNS; xu_add(K_BTN, A_BACK, 0, x + 12, y + h - 12 - 2 * (xu_fh(xu_fbody) + 8), w - 24, xu_fh(xu_fbody) + 8,
         TU_KEEPDECO, F_FOC | F_PRIM);
-    if (i >= 0) xu_wg[i] = G_BTNS;
-    i = xu_add(K_LABEL, A_NONE, XT_C_LGREY, x + 6, y + h - 10 - xu_fh(xu_fsm), w - 12, xu_fh(xu_fsm), TU_ESCBACK, F_CENTRE);
-    if (i >= 0) xu_wfo[i] = (unsigned char)xu_fsm;
-    if (xt_lr[XT_LR_ACT][2] > 0)
-        xu_add(K_FILL, A_NONE, XT_C_NAVY, xt_lr[XT_LR_ACT][0], xt_lr[XT_LR_ACT][1],
-            xt_lr[XT_LR_ACT][2], xt_lr[XT_LR_ACT][3], 0, 0);
+    xu_cf = xu_fsm; xu_add(K_LABEL, A_NONE, XT_C_LGREY, x + 6, y + h - 10 - xu_fh(xu_fsm), w - 12, xu_fh(xu_fsm), TU_ESCBACK, F_CENTRE);
+    if (xt_lr[XT_LR_ACT][2] > 0) {                  /* the greeting under the room */
+        x = xt_lr[XT_LR_ACT][0]; y = xt_lr[XT_LR_ACT][1];
+        w = xt_lr[XT_LR_ACT][2]; h = xt_lr[XT_LR_ACT][3];
+        xu_add(K_FILL, A_NONE, XT_C_NAVY, x, y, w, h, 0, 0);
+        i = h > 40 ? xu_fbig : xu_fsm;
+        xu_cf = i; xu_add(K_LABEL, A_NONE, XT_C_GOLD, x + 30, y + (h - xu_fh(i)) / 2, w - 60, xu_fh(i), TU_GREET, F_CENTRE);
+        if (h > 20) {
+            xu_add(K_SPR, A_NONE, XT_S_HOLLY, x + 10, y + (h - 12) / 2, 16, 12, 0, 0);
+            xu_add(K_SPR, A_NONE, XT_S_HOLLY, x + w - 26, y + (h - 12) / 2, 16, 12, 0, 0);
+        }
+    }
     if (xt_lr[XT_LR_STAT][2] > 0) {
-        i = xu_add(K_TEXTBAR, A_NONE, XT_C_BLACK, xt_lr[XT_LR_STAT][0], xt_lr[XT_LR_STAT][1],
+        xu_cf = xu_fsm; xu_add(K_TEXTBAR, A_NONE, XT_C_BLACK, xt_lr[XT_LR_STAT][0], xt_lr[XT_LR_STAT][1],
             xt_lr[XT_LR_STAT][2], xt_lr[XT_LR_STAT][3], TU_CELEBHINT, 0);
-        if (i >= 0) xu_wfo[i] = (unsigned char)xu_fsm;
     }
 }
 
@@ -476,8 +483,8 @@ void xu_ed_build(void)
         xu_celeb_build();
     } else {
         xu_xk = xu_kcur ? xu_kx * 3 + xu_ky * 7 + 1 : 0;
+        xu_cg = G_ROOM;
         xu_ri = xu_add(K_ROOM, A_ROOM, 0, rx, ry, rw, rh, 0, F_FOC);
-        if (xu_ri >= 0) xu_wg[xu_ri] = G_ROOM;
         x = xt_lr[XT_LR_TOOL][0]; y = xt_lr[XT_LR_TOOL][1];
         w = xt_lr[XT_LR_TOOL][2]; h = xt_lr[XT_LR_TOOL][3];
         if (w > 40) {
@@ -510,7 +517,7 @@ void xu_ed_build(void)
 static void xu_msg_def(int def, const char *tail)
 {
     char *p;
-    p = xu_cpy(xu_sb, XU_CAT(XU_CAT_DEF + def));
+    p = xu_cpy(xu_sb, XU_CAT(XU_CAT_NAME + def));
     xu_cat(p, tail);
     xu_say(xu_sb);
 }

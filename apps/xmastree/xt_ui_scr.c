@@ -105,8 +105,7 @@ static void xu_welcome(int cx, int cy, int cw, int ch)
         xu_add(K_SPR, A_NONE, XT_S_HOLLY, px + pw - 32, yy + 4, 16, 12, 0, 0);
         yy += 20;
     }
-    i = xu_add(K_LABEL, A_NONE, XT_C_GOLD, px + 6, yy, pw - 12, fb, TU_APPTITLE, F_CENTRE);
-    if (i >= 0) xu_wfo[i] = (unsigned char)xu_fbig;
+    xu_cf = xu_fbig; xu_add(K_LABEL, A_NONE, XT_C_GOLD, px + 6, yy, pw - 12, fb, TU_APPTITLE, F_CENTRE);
     yy += fb + 2;
     xu_add(K_LABEL, A_NONE, XT_C_WHITE, px + 6, yy, pw - 12, fh, TU_TAGLINE, F_CENTRE);
     yy += fh + (compact ? 4 : 12);
@@ -114,16 +113,14 @@ static void xu_welcome(int cx, int cy, int cw, int ch)
     bw = compact ? (pw - 30) / 2 : 200;
     for (k = 0; k < 6; k++) {
         col = compact ? k / 3 : 0;
-        i = xu_add(K_BTN, A_NEW + k, 0,
+        xu_cg = G_BTNS; xu_add(K_BTN, A_NEW + k, 0,
             compact ? px + 10 + col * (bw + 10) : px + (pw - bw) / 2,
             yy + (compact ? k % 3 : k) * (bh + (compact ? 3 : 6)), bw, bh, TU_NEWSCENE + k,
             F_FOC | (k == 0 ? F_PRIM : 0) | (k == 1 && !xu_usable() ? F_DIS : 0));
-        if (i >= 0) xu_wg[i] = G_BTNS;
     }
     yy += (compact ? 3 : 6) * (bh + (compact ? 3 : 6));
     if (xu_damaged()) {
-        i = xu_add(K_LABEL, A_NONE, XT_C_LRED, px + 6, yy - 2, pw - 12, bx_fonth(xu_fsm), TU_SOMEDAMAGED, F_CENTRE);
-        if (i >= 0) xu_wfo[i] = (unsigned char)xu_fsm;
+        xu_cf = xu_fsm; xu_add(K_LABEL, A_NONE, XT_C_LRED, px + 6, yy - 2, pw - 12, bx_fonth(xu_fsm), TU_SOMEDAMAGED, F_CENTRE);
     }
     xu_radio_build(px + 10, py + ph - (compact ? 14 : 28), pw - 20, compact ? 12 : 20, 0);
 }
@@ -140,9 +137,8 @@ static void xu_selector(int cx, int cy, int cw, int ch)
     fb = bx_fonth(xu_fbig); fh = bx_fonth(xu_fbody); fs = bx_fonth(xu_fsm);
     xu_add(K_PANEL, A_NONE, 0, cx + 4, cy + 2, cw - 8, ch - 4, 0, 0);
     yy = cy + 6;
-    i = xu_add(K_LABEL, A_NONE, XT_C_GOLD, cx + 10, yy, cw - 20, fb,
+    xu_cf = xu_fbig; xu_add(K_LABEL, A_NONE, XT_C_GOLD, cx + 10, yy, cw - 20, fb,
         xu_scr == XU_S_SPACE ? TU_CHOOSESPACE : TU_CHOOSETREE, F_CENTRE);
-    if (i >= 0) xu_wfo[i] = (unsigned char)xu_fbig;
     if (!compact) {
         xu_add(K_SPR, A_NONE, XT_S_HOLLY, cx + cw / 2 - 150, yy + 2, 16, 12, 0, 0);
         xu_add(K_SPR, A_NONE, XT_S_HOLLY, cx + cw / 2 + 134, yy + 2, 16, 12, 0, 0);
@@ -164,22 +160,19 @@ static void xu_selector(int cx, int cy, int cw, int ch)
     for (k = 0; k < xu_cpp_sel; k++) {
         n = first + k;
         xu_xk = n * 3 + (n == xu_sel_id() ? 1 : 0);
-        i = xu_add(K_CARD, A_CARD, k, gx + (k % cols) * cw2 + 2, gy + (k / cols) * chh + 2, cw2 - 4, chh - 4,
+        xu_cg = G_LIST; xu_add(K_CARD, A_CARD, k, gx + (k % cols) * cw2 + 2, gy + (k / cols) * chh + 2, cw2 - 4, chh - 4,
             xu_scr == XU_S_SPACE ? XU_CAT(XU_CAT_CITY + n) : XU_CAT(XU_CAT_TREE + n),
             F_FOC | (n == xu_sel_id() ? F_ON : 0));
-        if (i >= 0) xu_wg[i] = G_LIST;
     }
     yy = gy + (compact ? 1 : 2) * chh + 2;
     /* the page row */
     p = xu_cpy(xu_sq[1], TU_PAGE);
     xu_num(xu_cat(xu_num(p, xu_spage + 1), TU_OF), pages);
     k = compact ? 70 : 130;
-    i = xu_add(K_BTN, A_PPREV, 0, cx + cw / 2 - k - 70, yy, k, bh, TU_PREVPAGE, F_FOC | (xu_spage ? 0 : F_DIS));
-    if (i >= 0) xu_wg[i] = G_TABS;
+    xu_cg = G_TABS; xu_add(K_BTN, A_PPREV, 0, cx + cw / 2 - k - 70, yy, k, bh, TU_PREVPAGE, F_FOC | (xu_spage ? 0 : F_DIS));
     i = xu_add(K_LABEL, A_NONE, XT_C_WHITE, cx + cw / 2 - 66, yy, 132, bh, xu_sq[1], F_CENTRE);
-    i = xu_add(K_BTN, A_PNEXT, 0, cx + cw / 2 + 70, yy, k, bh, TU_NEXTPAGE,
+    xu_cg = G_TABS; xu_add(K_BTN, A_PNEXT, 0, cx + cw / 2 + 70, yy, k, bh, TU_NEXTPAGE,
         F_FOC | (xu_spage + 1 < pages ? 0 : F_DIS));
-    if (i >= 0) xu_wg[i] = G_TABS;
     yy += bh + (compact ? 3 : 8);
     /* the radio, Back and Use This */
     by = compact ? yy : cy + ch - bh - 12 - (xt_lr[XT_LR_STAT][3] ? 0 : 0);
@@ -188,12 +181,10 @@ static void xu_selector(int cx, int cy, int cw, int ch)
         xu_radio_build(cx + 24, by, cw / 2 - 44, bh, 0);
     } else xu_radio_build(cx + 10, by + bh + 3, cw - 20, bh, 0);
     k = compact ? (cw - 40) / 4 : 120;
-    i = xu_add(K_BTN, A_BACK, compact ? 0 : XT_S_UNDO, cx + cw - 2 * k - (compact ? 20 : 34), by,
+    xu_cg = G_BTNS; xu_add(K_IBTN, A_BACK, XT_S_UNDO, cx + cw - 2 * k - (compact ? 20 : 34), by,
         compact ? k : k - 20, bh, TU_BACK, F_FOC);
-    if (i >= 0) xu_wg[i] = G_BTNS;
-    i = xu_add(K_BTN, A_USE, compact ? 0 : XT_S_TREEIC, cx + cw - k - (compact ? 12 : 34) - (compact ? 0 : 40), by,
+    xu_cg = G_BTNS; xu_add(K_IBTN, A_USE, XT_S_TREEIC, cx + cw - k - (compact ? 12 : 34) - (compact ? 0 : 40), by,
         compact ? k : k + 40, bh, xu_scr == XU_S_SPACE ? TU_USESPACE : TU_USETREE, F_FOC | F_PRIM);
-    if (i >= 0) xu_wg[i] = G_BTNS;
 }
 
 /* the status line of a full-screen panel */
@@ -210,9 +201,8 @@ static void xu_scr_status(void)
         xu_cat(p, TU_OF16);
         p = xu_sq[0];
     }
-    i = xu_add(K_TEXTBAR, A_NONE, XT_C_BLACK, xt_lr[XT_LR_STAT][0], xt_lr[XT_LR_STAT][1],
+    xu_cf = xu_fsm; xu_add(K_TEXTBAR, A_NONE, XT_C_BLACK, xt_lr[XT_LR_STAT][0], xt_lr[XT_LR_STAT][1],
         xt_lr[XT_LR_STAT][2] - 16, xt_lr[XT_LR_STAT][3], p, 0);
-    if (i >= 0) xu_wfo[i] = (unsigned char)xu_fsm;
 }
 
 void xu_scr_build(void)
@@ -395,7 +385,7 @@ void xu_scr_act(int a, int n)
         return;
     case A_CARD:
         id = xu_spage * xu_cpp_sel + n + 1;
-        if (id == xu_sel_id() && !xu_bykey) { xu_sel_use(); return; }    /* a second click uses it */
+        if (id == xu_sel_id()) { xu_sel_use(); return; }    /* a second click, or Enter, uses it */
         if (xu_scr == XU_S_SPACE) xu_selroom = id; else xu_seltree = id;
         xu_au_sfx(XU_SFX_CLICK);
         xu_say(xu_scr == XU_S_SPACE ? XU_CAT(XU_CAT_LABEL + id) : XU_CAT(XU_CAT_TREE + id));

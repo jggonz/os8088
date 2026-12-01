@@ -38,7 +38,7 @@
 #define K_FILL    2             /* a flat bar: n = colour */
 #define K_LABEL   3             /* text: n = colour, f = font, a = align */
 #define K_SPR     4             /* core art sprite: n = art id */
-#define K_BTN     5             /* push button (n = icon art id, 0 none) */
+#define K_BTN     5             /* push button (n = the action's index) */
 #define K_TAB     6
 #define K_CELL    7             /* palette cell: n = index on the page */
 #define K_SWATCH  8             /* colour swatch: n = variant */
@@ -48,6 +48,8 @@
 #define K_SLOT    12            /* a save slot row: n = slot */
 #define K_FIELD   13            /* the scene-name field */
 #define K_ROOM    14            /* the room as a focus stop (rt draws it) */
+#define K_IBTN    16            /* push button with an icon (n = its art id) */
+#define K_COLS    17            /* a label in two columns split at '|': n = colour */
 #define K_TEXTBAR 15            /* status text on a grey bar: n = colour */
 
 /* widget flags */
@@ -154,7 +156,8 @@
 #define P_BANK     7            /* the decoration bank */
 
 /* ---- the catalog text record (tx-cat.txt: numbered lines) --------------- */
-#define XU_CAT_DEF    0         /* + def id: the decoration's name */
+#define XU_CAT_DEF    0         /* + def id: the decoration's name in a palette cell (7 characters) */
+#define XU_CAT_NAME   224       /* + def id: its full name, for the status line */
 #define XU_CAT_CITY   64        /* + room id */
 #define XU_CAT_LABEL  80        /* + room id */
 #define XU_CAT_TREE   96        /* + tree id */
@@ -209,6 +212,7 @@ extern char xu_sb[64], xu_sq[2][64];
 #define xu_start ovl_xu_start
 #define xu_go ovl_xu_go
 #define xu_ed_build ovl_xu_ed_build
+#define xu_cols ovl_xu_cols
 #define xu_ed_key ovl_xu_ed_key
 #define xu_ed_act ovl_xu_ed_act
 #define xu_ed_room_click ovl_xu_ed_room_click
@@ -325,7 +329,7 @@ int  xu_ed_swatch_colour(int var);
 void xu_ed_cursor(int i);
 void xu_scr_card(int i);
 void xu_dlg_slot(int i);
-extern int xu_ri, xu_rclear, xu_hd, xu_pa, xu_pn, xu_xk, xu_mi;
+extern int xu_ri, xu_rclear, xu_hd, xu_pa, xu_pn, xu_xk, xu_mi, xu_cg, xu_cf;
 extern int xu_drag, xu_dgx, xu_dgy, xu_dpx, xu_dpy, xu_dmoved, xu_dnx, xu_dny;
 const char *bx_str(const char *s);
 

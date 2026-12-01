@@ -133,6 +133,40 @@ def c_unescape(s, where):
     return "".join(out)
 
 
+DECO = os.path.join(APP, "art", "deco.toml")
+SWATCH_LINE = 112          # xt_ui.h XU_CAT_SWATCH
+
+
+def swatch_lines():
+    """{catalog line: one hex EGA colour per variant} from the art lane's
+    deco.toml, so a palette swatch shows the colour the variant IS. Variant
+    "" shows the colour the first remap changes (its second pair's source,
+    else its first's); a remap "a:b c:d" shows that pair's target; "@name"
+    (another drawing) shows '?' and the UI writes its number instead."""
+    if not os.path.exists(DECO):
+        return {}
+    import tomllib
+    with open(DECO, "rb") as f:
+        defs = tomllib.load(f).get("def", [])
+    out = {}
+    for d in defs:
+        vs = d.get("variants", [""])
+        if len(vs) < 2:
+            continue
+        remaps = [v for v in vs if v and not v.startswith("@")]
+        pick = lambda v: v.split()[1 if len(v.split()) > 1 else 0].split(":")
+        s = ""
+        for v in vs:
+            if v.startswith("@"):
+                s += "?"
+            elif not v:
+                s += "%X" % int(pick(remaps[0])[0]) if remaps else "?"
+            else:
+                s += "%X" % int(pick(v)[1])
+        out[SWATCH_LINE + int(d["id"])] = s
+    return out
+
+
 def read_tx(r):
     """[(name or None, text)] in line order, and the page runs [(NAME, first, n)]."""
     path = os.path.join(APP, "art", "ui", f"tx-{TX_FILES[r]}.txt")
@@ -166,6 +200,9 @@ def read_tx(r):
         lines.append((name, text))
     if page:
         pages.append((page[0], page[1], len(lines) - page[1]))
+    if TX_FILES[r] == "cat":
+        for n, text in swatch_lines().items():
+            numbered.setdefault(n, text)
     if numbered:
         if lines:
             fail(f"tx-{TX_FILES[r]}.txt mixes numbered and named lines")

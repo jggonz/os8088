@@ -26,10 +26,7 @@
 #define XT_S_IC_TINSEL 19
 #define XT_S_IC_BEADS 20
 #define XT_S_IC_LIGHTS 21
-#define XT_S_IC_GARLAND 22
-#define XT_S_IC_RUG 23
-#define XT_S_IC_SKIRT 24
-#define XT_ART_COUNT 25
+#define XT_ART_COUNT 22
 #define XT_A2_MUSIC 256
 #define XT_A2_SFX 257
 #define XT_A2_RESERVED_LO 258   /* Music lane's, unused yet */

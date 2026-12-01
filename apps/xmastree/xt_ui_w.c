@@ -16,6 +16,8 @@ static int xu_wkey[XU_WMAX];
 int xu_nw, xu_dlg0, xu_fa, xu_fn;
 int xu_pa, xu_pn;               /* the control drawn pressed until mouse up */
 int xu_xk;                      /* content the next xu_add's key must cover */
+int xu_cg;                      /* the focus group of the widgets added now */
+int xu_cf = -1;                 /* the next widget's font, -1 the body font */
 int xu_hd;                      /* the greyed widget the last xu_hit found */
 static int xu_onw;              /* the previous build's count */
 static int xu_quiet;            /* a full repaint is coming: no rects */
@@ -88,7 +90,7 @@ static int xu_strkey(const char *s)
 
 int xu_add(int kind, int act, int n, int x, int y, int w, int h, const char *label, int flags)
 {
-    int i, key;
+    int i, key, k;
     i = xu_nw;
     if (i >= XU_WMAX) return -1;
     if ((flags & F_FOC) && !(flags & F_DIS) && act == xu_fa && n == xu_fn) flags |= F_FOCUS;
@@ -96,12 +98,14 @@ int xu_add(int kind, int act, int n, int x, int y, int w, int h, const char *lab
     key = x + y * 3 + w * 5 + h * 7 + kind * 11 + flags * 13 + act * 17 + n * 19
         + xu_strkey(label) * 23 + xu_xk;
     xu_xk = 0;
+    k = xu_cf;
+    xu_cf = -1;
     if (i < xu_onw && xu_wkey[i] == key) { xu_nw++; return i; }
     if (i < xu_onw) xu_inv(i);
     xu_wx[i] = x; xu_wy[i] = y; xu_ww[i] = w; xu_wh[i] = h;
     xu_wk[i] = (unsigned char)kind; xu_wa[i] = (unsigned char)act;
     xu_wn[i] = (unsigned char)n; xu_wf[i] = (unsigned char)flags;
-    xu_wfo[i] = (unsigned char)xu_fbody; xu_wg[i] = 0;
+    xu_wfo[i] = (unsigned char)(k >= 0 ? k : xu_fbody); xu_wg[i] = (unsigned char)xu_cg;
     xu_wl[i] = label;
     xu_wkey[i] = key;
     xu_inv(i);
@@ -122,11 +126,16 @@ void xu_build(void)
 {
     int i;
     xu_fonts();
+    xu_cg = G_NONE;
     xu_dlg0 = XU_WMAX;
-    if (xu_scr == XU_S_EDIT || xu_scr == XU_S_CELEB) xu_ed_build();
+    if (xu_dlg == XU_D_HELP)        /* Help covers the content: nothing under it is built */
+        xu_add(K_FILL, A_NONE, XT_C_NAVY, xt_lr[XT_LR_CONT][0], xt_lr[XT_LR_CONT][1],
+            xt_lr[XT_LR_CONT][2], xt_lr[XT_LR_CONT][3], 0, 0);
+    else if (xu_scr == XU_S_EDIT || xu_scr == XU_S_CELEB) xu_ed_build();
     else xu_scr_build();
     if (xu_dlg) {
         xu_dlg0 = xu_nw;
+        xu_cg = G_NONE;
         xu_dlg_build();
         xu_dr[0] = xu_wx[xu_dlg0]; xu_dr[1] = xu_wy[xu_dlg0];
         xu_dr[2] = xu_ww[xu_dlg0]; xu_dr[3] = xu_wh[xu_dlg0];
@@ -284,11 +293,29 @@ static int xu_bstate(int f)
 }
 
 /* a button; n = an icon (core art id) drawn before the label */
+/* a help line: the part before '|' in the first column, the rest a
+ * quarter of the way across (the font is proportional) */
+static char xu_cb[64];
+static void xu_cols(int i)
+{
+    int k, off;
+    xu_cpy(xu_cb, xu_wl[i]);
+    for (k = 0; xu_cb[k] && xu_cb[k] != '|'; k++)
+        ;
+    off = xu_ww[i] / 4;
+    if (off < 100) off = 100;
+    if (!xu_cb[k]) off = xu_ww[i];
+    else xu_cb[k++] = 0;
+    gk_textbox(xu_wx[i], xu_wy[i], off, xu_wh[i], xu_cb, xu_wn[i], xu_wfo[i], GK_LEFT | GK_FIT);
+    if (off < xu_ww[i])
+        gk_textbox(xu_wx[i] + off, xu_wy[i], xu_ww[i] - off, xu_wh[i], xu_cb + k, xu_wn[i], xu_wfo[i], GK_LEFT | GK_FIT);
+}
+
 static void xu_button(int i)
 {
     int x, y, w, h, iw, tw, sz, f, fh, p;
     x = xu_wx[i]; y = xu_wy[i]; w = xu_ww[i]; h = xu_wh[i]; f = xu_wf[i];
-    if (!xu_wn[i] || xu_lay == XT_LAY_COMPACT) {
+    if (xu_lay == XT_LAY_COMPACT) {
         gk_button(x, y, w, h, xu_wl[i], xu_wfo[i], xu_bstate(f));
         return;
     }
@@ -363,13 +390,17 @@ void xu_draw(int i)
         gk_textbox(x, y, w, h, xu_wl[i], (f & F_DIS) ? XT_C_DGREY : xu_wn[i], xu_wfo[i],
             ((f & F_CENTRE) ? GK_CENTRE : (f & F_RIGHT) ? GK_RIGHT : GK_LEFT) | GK_FIT);
         break;
+    case K_COLS:
+        xu_cols(i);
+        break;
     case K_TEXTBAR:
         bx_fill(x, y, x + w - 1, y + h - 1, xu_mono() ? XT_C_WHITE : 7);
         gk_textbox(x + 4, y, w - 8, h, xu_wl[i], xu_wn[i], xu_wfo[i],
             ((f & F_RIGHT) ? GK_RIGHT : GK_LEFT) | GK_FIT);
         break;
     case K_SPR: bx_spr(x, y, xu_wn[i]); break;
-    case K_BTN: xu_button(i); break;
+    case K_BTN: gk_button(xu_wx[i], xu_wy[i], xu_ww[i], xu_wh[i], xu_wl[i], xu_wfo[i], xu_bstate(xu_wf[i])); break;
+    case K_IBTN: xu_button(i); break;
     case K_TAB: gk_tab(x, y, w, h, xu_wl[i], xu_wfo[i], (f & F_ON) ? 1 : 0); break;
     case K_CELL: xu_ed_cell(i); break;
     case K_SWATCH:
