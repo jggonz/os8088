@@ -130,21 +130,59 @@ xr_dst:
 ; xr_crows rows, source row stride xr_cstr, first source byte xr_coff in the
 ; segment [xr_csp] (+2 per plane, and xr_cpo added to the offset per plane);
 ; xr_cmap = 0 for consecutive source rows, else &rowmap[d] of the first row
-; (the next row is rowmap's step further). One `rep movsw` a row per plane.
+; (the next row is rowmap's step further). Consecutive rows hold DS on the
+; plane for the whole plane - a row is one `rep movsw` and three adds - and
+; when the rows are contiguous on both sides (a strip as wide as the room)
+; a plane is ONE `rep movsw`.
 xr_copy:
     push bp
     mov es,[bx_bs]
     cld
     mov bp,[bx_np]
     mov bx,[xr_csp]
+    cmp word [xr_cmap],0
+    jne .plane
+    mov ax,[xr_cn]
+    cmp ax,[xr_cstr]
+    jne .plane
+    cmp ax,[bx_pw]
+    jne .plane
+    mul word [xr_crows]             ; contiguous: one run a plane
+    mov [xr_cn],ax
+    mov [xr_cstr],ax
+    mov word [xr_crows],1
 .plane:
     push di
     push bx
     mov ax,[bx]
     mov si,[xr_coff]
-    mov bx,[xr_cmap]
     mov dx,[xr_crows]
-.row:
+    mov bx,[xr_cmap]
+    test bx,bx
+    jnz .row
+    push bp                         ; consecutive rows
+    mov bx,[xr_cn]
+    mov bp,[xr_cstr]
+    sub bp,bx                       ; BP = the source's skip
+    mov cx,[bx_pw]
+    sub cx,bx
+    push ds
+    mov ds,ax
+    mov ax,cx                       ; AX = the band's skip
+.lrow:
+    mov cx,bx
+    shr cx,1
+    rep movsw
+    adc cx,cx
+    rep movsb
+    add si,bp
+    add di,ax
+    dec dx
+    jnz .lrow
+    pop ds
+    pop bp
+    jmp .pd
+.row:                               ; mapped rows (pictures)
     push si
     push di
     mov cx,[xr_cn]
@@ -160,9 +198,6 @@ xr_copy:
     dec dx
     jz .pd
     add di,[bx_pw]
-    mov cx,1
-    test bx,bx
-    jz .adv
     mov cx,[bx+2]
     sub cx,[bx]
     inc bx
@@ -346,8 +381,9 @@ _xr_spr:
     push bp
     mov bp,sp
     push es
-    push word [bx_psz]              ; [bp-4]: the unshifted path reads
-    push word [bx_np]               ; [bp-6]: these with DS = the sprite
+    push word [bx_psz]              ; [bp-4] ] the unshifted path reads
+    push word [bx_np]               ; [bp-6] ] these with DS = the
+    push word [bx_bs]               ; [bp-8] ] sprite
     call xr_win
     jc .out
     mov es,[bp+4]
@@ -457,65 +493,48 @@ _xr_spr:
     cmp byte [xr_sh],0
     jne .shifted
 
-; -- unshifted (lx a multiple of 8: the tree). DS = the sprite, ES = the
-; band. A run of opaque mask bytes is copied plane by plane with string
-; moves; a partial byte is merged; a clear one is skipped.
+; -- unshifted (lx a multiple of 8: the tree). DS = the sprite for the
+; whole row, ES flips between the sprite (the mask scanned with `repe scasb`,
+; ~15 cycles a byte: clear bytes skipped, an opaque run measured) and the
+; band: an opaque run is copied plane by plane with string moves, a partial
+; byte is merged. [bp+4] = the sprite, [bp-8] = the band.
     mov ax,[xr_j1]
     add [xr_rs],ax
 .urow:
-    mov si,[xr_rs]
-    mov di,[xr_rd]
+    mov di,[xr_rs]                  ; the mask, scanned
     mov cx,[xr_n]
     mov bx,[xr_wb]
+    mov dx,[xr_rd]
+    sub dx,di                       ; band byte = mask byte + DX
     push ds
-    mov ds,[xr_sseg]
-.uc:
-    lodsb
-    cmp al,0FFh
-    je .urun
-    or al,al
-    jz .uskip
-    mov ah,al                       ; a partial byte, every plane
-    push si
-    push di
-    dec si
-    mov dh,[bp-6]
-.ump:
-    add si,bx
-    mov dl,[si]
-    mov al,[es:di]
-    xor dl,al
-    and dl,ah
-    xor al,dl
-    mov [es:di],al
-    add di,[bp-4]
-    dec dh
-    jnz .ump
-    pop di
+    mov ds,[bp+4]
+.uz:
+    mov es,[bp+4]
+    xor al,al
+    repe scasb                      ; past the clear bytes
+    je .uend
+    dec di
+    inc cx                          ; DI = a set byte, CX counts it
+    cmp byte [di],0FFh
+    jne .upart
+    push di                         ; an opaque run: how long
+    mov al,0FFh
+    repe scasb
+    je .ufull
+    dec di
+    inc cx
+.ufull:
     pop si
-.uskip:
-    inc di
-    loop .uc
-    jmp .uend
-.urun:
-    lea dx,[si-1]                   ; DX = the run's first mask byte
-.ur:
-    dec cx
-    jz .ure
-    lodsb
-    cmp al,0FFh
-    je .ur
-    dec si
-.ure:
     push cx
-    push si
-    mov cx,si
-    sub cx,dx                       ; the run's length
-    mov si,dx
-    mov ax,[bp-6]
     push di
+    mov cx,di
+    sub cx,si                       ; its length
+    mov di,si
+    add di,dx
+    mov es,[bp-8]
+    mov ax,[bp-6]
 .urp:
-    add si,bx
+    add si,bx                       ; the next plane's run
     push si
     push di
     push cx
@@ -530,11 +549,33 @@ _xr_spr:
     dec al
     jnz .urp
     pop di
-    add di,cx
-    pop si
     pop cx
     jcxz .uend
-    jmp .uc
+    jmp .uz
+.upart:                             ; one partial byte, every plane
+    push cx
+    push di
+    mov es,[bp-8]
+    mov ah,[di]
+    mov si,di
+    add di,dx
+    mov cx,[bp-6]
+.upp:
+    add si,bx
+    mov ch,[si]
+    mov al,[es:di]
+    xor ch,al
+    and ch,ah
+    xor al,ch
+    mov [es:di],al
+    add di,[bp-4]
+    dec cl
+    jnz .upp
+    pop di
+    pop cx
+    inc di
+    dec cx
+    jnz .uz
 .uend:
     pop ds
     call xr_nextrow
@@ -581,26 +622,36 @@ _xr_spr:
     mov si,[xr_rs]
     mov di,xr_tmp
     add di,[xr_tlo]
-    mov bx,[xr_wb]
     mov dx,[xr_ncp]
+    mov bx,[xr_wb]
+    sub bx,dx                       ; the source's skip to its next stream
+    push bp
+    mov bp,XR_TS
+    sub bp,dx                       ; the stage's
     mov al,[xr_nst]
     push es
     push ds
     pop es                          ; ES = ours, DS = the sprite
     push ds
     mov ds,[xr_sseg]
-.cp:
-    push si
+    cmp al,2
+    je .cp2
+%rep 3
     mov cx,dx
     rep movsb
-    pop si
     add si,bx
-    add di,XR_TS
-    sub di,dx
-    dec al
-    jnz .cp
+    add di,bp
+%endrep
+.cp2:
+%rep 2
+    mov cx,dx
+    rep movsb
+    add si,bx
+    add di,bp
+%endrep
     pop ds
     pop es
+    pop bp
     mov si,xr_tmp+2*XR_TS           ; streams at SI-120, -60, 0, 60, 120
     mov di,[xr_rd]
     mov ch,[xr_ncol]
@@ -669,7 +720,7 @@ _xr_spr:
     call xr_nextrow
     jnc .srow
 .out:
-    add sp,4                        ; the two frame words
+    add sp,6                        ; the three frame words
     pop es
     pop bp
     ret
@@ -763,8 +814,6 @@ _xr_dots:
     jc .out
     cmp word [xr_gh],0
     je .out
-    mov al,15
-    call bx_solid
     mov si,[bp+4]
     mov cx,[bp+6]
     jcxz .out
@@ -845,12 +894,32 @@ xr_gplot:
     pop dx
     pop ax
     jz .no
-    add ax,[xr_vx]
+    add ax,[xr_vx]                  ; band-local x and y, in the strip?
     sub ax,[bx_x0]
+    cmp ax,[bx_w]
+    jae .no
     mov bx,dx
     add bx,[xr_vy]
     sub bx,[bx_y0]
-    call bx_plot                    ; clips to the strip
+    cmp bx,[bx_h]
+    jae .no
+    xchg ax,bx
+    mul word [bx_pw]                ; (DX is ours: pushed above)
+    mov cx,bx
+    shr bx,1
+    shr bx,1
+    shr bx,1
+    add bx,ax
+    add bx,[bx_band]
+    and cl,7
+    mov al,80h
+    shr al,cl
+    mov es,[bx_bs]
+    mov cx,[bx_np]
+.k:
+    or [es:bx],al                   ; white: the bit in every plane
+    add bx,[bx_psz]
+    loop .k
 .no:
     pop si
     pop dx
@@ -1048,7 +1117,7 @@ _xr_fletcher:
     add bx,ax
     add di,bx
     loop .b
-    add bl,bh
+    add bl,bh                       ; both sums mod 255 (256 == 1)
     adc bl,0
     xor bh,bh
     mov cx,di
