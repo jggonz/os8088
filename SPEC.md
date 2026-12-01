@@ -262961,6 +262961,11 @@ Merged with main (2026-11-30), whose `CPWIDE.DRV` carries the assets in its
 image: **30,130 bytes on kern_big, 30,126 on kern_emu and 30,160 on
 kern_mega** (image + bss, of `MOD_MAX_KB` 30 = 30,720 on those builds,
 136.10.2), so the open wide panel's one claim is about 30KB.
+Browse... (2026-11-30, 136.7.3): `CPWIDE.DRV` **31,222 bytes on kern_big,
+31,218 on kern_emu and 31,252 on kern_mega** (image + bss, of 31,744:
+522 / 526 / 492 spare), no resident byte. Looked at on QEMU VGA 640x480 and
+VESA 1024x768: the button drawn left of Apply, its pressed look, and the
+"Wallpaper unavailable" toast on release while the gate has no BROWSE.
 
 ### 136.8 The compact Control Panel's Wallpaper page (`kernel/ctrl.inc`)
 
