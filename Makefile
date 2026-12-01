@@ -3807,7 +3807,7 @@ SYSAPPSARGS := $(addprefix SYSTEM:,$(SYSAPPS))
 WALLDESIGNS := bricks:BRICKS weave:WEAVE circuit:CIRCUIT floppy:FLOPPIES waves:WAVES stone:STONE
 SYSWALL := $(foreach d,$(WALLDESIGNS),$(BUILD)/wall/$(word 2,$(subst :, ,$(d))).WAL)
 SYSWALLARGS := $(addprefix SYSTEM/WALLPAPR:,$(SYSWALL))
-# At 360KB (SPEC.md 136.10.3, the owner's D12 of 2026-11-30) the system disk
+# At 360KB (SPEC.md 136.10, the owner's D12 of 2026-11-30) the system disk
 # carries the two one-cluster built-ins only: all six left it 3 clusters free,
 # too few for DESKCAL.DAT and the rest of SYSTEM/APPDATA/. The other four ride
 # util360.img's WALLPAPR/, for copying into A:\SYSTEM\WALLPAPR\.
