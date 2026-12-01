@@ -176,7 +176,7 @@ def run(arm, bd):
     else:
         bdisk = wallui.data_disk("wi" + arm, [os.path.join(
             ROOT, "build", "wallimp.o88"), jpg, png])
-        sysimg, machine, apps = "build/os8088-360.img", "os8088_5150_cga", \
+        sysimg, machine, apps = "build/os8088-360.img", os88marty.machine("os8088_5150_cga"), \
             bdisk
         least, face = 0.2, "compact"
     img = os.path.join(bd, "sys-%s.img" % arm)

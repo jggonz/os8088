@@ -127,7 +127,7 @@ def run_compact(bd):
     img = os.path.join(bd, "sys.img")
     shutil.copy("build/os8088-360.img", img)
     print("== compact (CGA, 360KB)")
-    with os88ui.boot(img, apps=bdisk, machine="os8088_5150_cga",
+    with os88ui.boot(img, apps=bdisk, machine=os88marty.machine("os8088_5150_cga"),
                      quick=True) as ui:
         ui.still()
         wallui.open_compact(ui)

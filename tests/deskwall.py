@@ -42,7 +42,8 @@ import os88marty                                            # noqa: E402
 import os88ui                                               # noqa: E402
 import wallui                                               # noqa: E402
 
-ARMS = {"cga": "os8088_5150_cga", "herc": "os8088_5150_herc",
+ARMS = {"cga": os88marty.machine("os8088_5150_cga"),
+        "herc": os88marty.machine("os8088_5150_herc"),
         "vga": "os8088_xt_vga"}
 fails = []
 

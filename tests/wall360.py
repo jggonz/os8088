@@ -36,7 +36,7 @@ import os88marty                                            # noqa: E402
 import os88ui                                               # noqa: E402
 import wallui                                               # noqa: E402
 
-MACHINE = "os8088_5150_cga"
+MACHINE = os88marty.machine("os8088_5150_cga")
 fails = []
 
 
