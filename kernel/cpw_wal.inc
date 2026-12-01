@@ -10,8 +10,7 @@
 ;
 ; WHAT IS DRAWN. A gallery of cards (None, then each *.WAL of SYSTEM\WALLPAPR\
 ; - up to 7 at 616x408, 11 at 760x520), a monitor previewing the selected
-; one, two lines of file information and Apply (Browse... is deferred and not
-; drawn, SPEC.md 136.7.3). A card is a 64x64
+; one, two lines of file information, Browse... and Apply (SPEC.md 136.7.3). A card is a 64x64
 ; picture, a 2px ring and an 8-character label; the picture and the monitor's
 ; screen are each ONE OSAPI_GFX_BLIT4 of a tile composed in a buffer, so no
 ; pixel is drawn under another.
@@ -26,7 +25,7 @@
 ; unrelated one (#GP, QA-6; SPEC.md 136.7.5).
 ;
 ; THE GATE. Only CPL_OP (= CPG_WALL, 30, SPEC.md 136.4): AL = 0 query,
-; AL = 1 choose (SI = cp_sbuf, a NUL name), AL = 2 none. Until CTRL.DRV carries
+; AL = 1 choose (SI = cp_sbuf, a NUL name), AL = 2 none, AL = 5 Browse... Until CTRL.DRV carries
 ; it the gate answers CF = 1 and the page toasts "Wallpaper unavailable".
 ; =============================================================================
 
@@ -88,6 +87,7 @@ CPL_LN      equ CPW_W_PAGE + 52 ; 9 bytes: the live wallpaper's name
 %endif
 
 CPL_ID_APL  equ CPW_ID0 + 1     ; Apply's armed id
+CPL_ID_BRW  equ CPW_ID0 + 2     ; Browse...'s
 
 TOASTSTR cpl_t_nowal, 'Wallpaper unavailable'
 TOASTSTR cpl_t_bad,   'Not a wallpaper'
@@ -191,6 +191,8 @@ cpw_wal_paint:
 .lit:
     call cpl_preview
     call cpl_info
+    call cpl_bbtn
+    call cpk_button             ; Browse...
     call cpl_btn
     jmp cpk_button
 
@@ -796,7 +798,7 @@ cpl_line:
 
 ; -----------------------------------------------------------------------------
 ; cpl_btn - Apply: AX/BX/CX/DX = its rect, SI = the label, DI = its look
-; (greyed when there is nothing to commit). Browse... is deferred (136.7.3)
+; (greyed when there is nothing to commit). Browse... is cpl_bbtn
 ; -----------------------------------------------------------------------------
 cpl_btn:
     mov bx, [es:CPL_BT]
@@ -817,6 +819,20 @@ cpl_btn:
     mov di, OS88UI_DEF
 .r:
     pop ax
+    ret
+
+; cpl_bbtn - Browse...: the same out registers as cpl_btn; always enabled
+cpl_bbtn:
+    mov bx, [es:CPL_BT]
+    mov dx, bx
+    add dx, 17
+    mov cx, [es:CPW_W_CW]
+    sub cx, 9
+    mov ax, cx
+    sub ax, 163
+    sub cx, 84
+    mov si, cpl_s_brw
+    xor di, di
     ret
 
 ; cpl_hit - is the press ([CPL_PX/PY]) inside AX/BX/CX/DX? CF = 0 inside
@@ -844,6 +860,15 @@ cpw_wal_click:
     mov [es:CPL_PX], ax
     mov [es:CPL_PY], bx
     call cpl_geo
+    call cpl_bbtn               ; --- Browse...
+    call cpl_hit
+    jc .na
+    mov di, OS88UI_DOWN
+    call cpk_button
+    mov ax, CPL_ID_BRW
+    CPWC os88ui_arm
+    ret
+.na:
     call cpl_btn                ; --- Apply
     test di, OS88UI_DIS
     jnz .nb
@@ -915,15 +940,21 @@ cpl_select:
 ; in:  AX = what was armed, CX/DX = the SCREEN point
 ; -----------------------------------------------------------------------------
 cpw_wal_up:
+    mov di, cpl_bbtn
+    cmp ax, CPL_ID_BRW
+    je .g
+    mov di, cpl_btn
     cmp ax, CPL_ID_APL
     jne .r
+.g:
     call cpw_org
     sub cx, [es:CPW_W_OX]
     sub dx, [es:CPW_W_OY]
     mov [es:CPL_PX], cx
     mov [es:CPL_PY], dx
     call cpl_geo
-    call cpl_btn
+    push di
+    call di
     push ax
     push bx
     push cx
@@ -934,7 +965,22 @@ cpw_wal_up:
     pop bx
     pop ax
     call cpl_hit
-    jnc cpl_apply               ; slid off: nothing
+    pop di
+    jc .r                       ; slid off: nothing
+    cmp di, cpl_bbtn
+    je cpl_browse
+    jmp cpl_apply
+.r:
+    ret
+; cpl_browse - the gate's BROWSE (CPG_WALL AL = 5, SPEC.md 136.12): the dialog
+; and its answer are CTRL.DRV's, and the answer applies at once (Q5)
+cpl_browse:
+    mov ah, CPL_OP
+    mov al, 5
+    call cpw_gate
+    jnc .r
+    mov si, cpl_t_nowal
+    jmp cpl_toast
 .r:
     ret
 ; cpl_apply - the selection through the gate: a bare 8.3 name (a built-in, in
@@ -1282,6 +1328,7 @@ cpl_s_gal:  db 'Gallery', 0
 cpl_s_pre:  db 'Preview', 0
 cpl_s_inf:  db 'File information', 0
 cpl_s_apl:  db 'Apply', 0
+cpl_s_brw:  db 'Browse...', 0
 cpl_s_sys:  db 'SYSTEM', 0
 cpl_s_dir:  db 'WALLPAPR', 0
 cpl_s_none: db 'None    '
