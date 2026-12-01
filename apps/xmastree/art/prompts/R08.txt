@@ -1,0 +1,7 @@
+kind: room
+canvas: landscape 3:2 (1536x1024)
+ref: camera-R01.png | another room of this same set (Kyiv): use EXACTLY its camera, eye height, wall-to-floor proportion and crisp pixel rendering, but none of its architecture, colours or view
+ref: editor-room.png | the owner's concept of the game's editor room: match its warm pixel-art rendering and cozy finish, but NOT its contents (no table, no curtains; only the architecture asked for below)
+ref: room-R08.png | the owner's concept thumbnail of THIS room: take its architecture, materials and colours from it (its perspective camera is NOT the one to use)
+---
+Room: "Stockholm - Nordic Studio". A calm Scandinavian studio: restrained blue-grey walls, white ceiling and white trim, very pale whitewashed floorboards. In the CENTRE-RIGHT of the back wall (about 50 to 85 percent of the width) a deep, bright window alcove: a wide white-framed window set back in a thick white reveal with a broad white sill, looking out over water to a row of ochre, yellow and red Stockholm waterfront buildings with a church spire and a pale winter sky. On the far LEFT (about 9 to 22 percent of the width) a tall white tiled Swedish corner stove (kakelugn) with a small brass door, COLD and UNLIT. TREE SPOT: the floor from 24 to 48 percent of the width; the wall above it is plain.

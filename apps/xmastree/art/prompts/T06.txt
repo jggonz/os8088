@@ -1,0 +1,9 @@
+kind: sprite
+canvas: square (1024x1024)
+ref: tree-T06.png | the owner's concept of this tree in its selector card: match its silhouette, colours and character closely, ignoring the navy card background
+---
+ONE single bare Christmas tree sprite for a retro pixel-art decorating game, centred, standing upright, seen straight-on from the side at eye level, its full height (including the stand or pot) filling about 90 percent of the image height with the base near the bottom edge.
+
+Tree: "Snowy Fir". A full conical fir whose branches are heavily FLOCKED: thick white snow-like flocking (white with light grey shading) lying on the top of every branch layer, over dark and mid green needles visible underneath each layer, so it reads as clearly white-and-green. Pointed top, about 0.85 times as wide as tall, a short brown trunk and a dark green metal stand. The flocking is part of the tree; no snow on the ground.
+
+The tree is BARE: NO lights, NO ornaments, NO star or topper, NO garland, NO tinsel, NO gifts, NO ground or floor.

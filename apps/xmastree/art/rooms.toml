@@ -1,0 +1,243 @@
+# XMASTREE room metadata - first pass (art lane).  Coordinates are room
+# logical pixels (448 x 336, y down).  Rectangles are [x, y, w, h];
+# polygons are lists of [x, y].
+#
+#   name, label   selector text (brief section 5, spelled exactly)
+#   skirting_y    the row where the back wall meets the floor
+#   tree          1..3 floor anchors, the first is the default: cx = the
+#                 point under the trunk, floor_y = where the stand stands;
+#                 the tree's left edge is ((cx - w/2 + 4) & ~7); clear_h =
+#                 clear rows above floor_y (>= 280 for a large tree)
+#   floor         floor placement polygon(s)
+#   wall          wall hanging polygon(s): plain wall only (no glass,
+#                 doors, fixtures)
+#   shelf         ledges an item can stand on: {x1, x2, y (the top surface
+#                 row), kind = "mantel" | "sill" | "stove"}
+#   glass         window openings (snow is drawn only on glass inside them)
+#   glass_frame   colour indices inside an opening that are NOT glass
+#                 (frame, mullions, wall corners of an arch) - the snow
+#                 mask is opening AND NOT these colours (os88xmart glass_mask)
+#   heat sources: R02/R04 per the brief; R03 Paris (marble fireplace), R06
+#                 Prague (wood stove), R08 Stockholm (kakelugn) and R11 San
+#                 Francisco (fireplace) added by the art lane where the
+#                 architecture has one (XMASTREE-SPEC 5.1)
+#   heat          {kind = "none" | "fireplace" | "stove", opening = [x,y,w,h]}
+
+[R01]
+name = "Kyiv"
+label = "Balcony Apartment"
+skirting_y = 221
+tree = [ { cx = 136, floor_y = 316, clear_h = 280 }, { cx = 232, floor_y = 320, clear_h = 280 } ]
+floor = [ [[0, 223], [447, 223], [447, 335], [0, 335]] ]
+wall = [ [[0, 15], [235, 15], [235, 219], [0, 219]],
+         [[300, 172], [315, 172], [315, 219], [300, 219]] ]
+shelf = [ { x1 = 309, x2 = 433, y = 160, kind = "sill" } ]
+glass = [ [251, 45, 48, 117], [318, 41, 107, 114] ]
+glass_frame = [15, 7]
+heat = { kind = "none" }
+
+[R02]
+name = "Lviv"
+label = "Old Town Flat"
+skirting_y = 231
+tree = [ { cx = 262, floor_y = 316, clear_h = 280 }, { cx = 110, floor_y = 318, clear_h = 280 } ]
+floor = [ [[0, 233], [447, 233], [447, 335], [0, 335]] ]
+wall = [ [[0, 28], [19, 28], [19, 229], [0, 229]],
+         [[100, 28], [121, 28], [121, 187], [100, 187]],
+         [[200, 28], [321, 28], [321, 227], [200, 227]] ]
+shelf = [ { x1 = 13, x2 = 101, y = 191, kind = "sill" },
+          { x1 = 115, x2 = 203, y = 191, kind = "sill" },
+          { x1 = 324, x2 = 434, y = 156, kind = "stove" } ]
+glass = [ [24, 41, 68, 144], [125, 41, 69, 144] ]
+glass_frame = [4]
+heat = { kind = "stove", opening = [360, 189, 36, 35] }
+
+[R03]
+name = "Paris"
+label = "Attic Apartment"
+skirting_y = 220
+tree = [ { cx = 124, floor_y = 318, clear_h = 280 }, { cx = 290, floor_y = 320, clear_h = 280 } ]
+floor = [ [[0, 224], [447, 224], [447, 335], [0, 335]] ]
+wall = [ [[48, 30], [191, 30], [191, 219], [48, 219]],
+         [[0, 140], [47, 140], [47, 219], [0, 219]],
+         [[340, 30], [387, 30], [387, 139], [340, 139]] ]
+shelf = [ { x1 = 216, x2 = 329, y = 167, kind = "sill" },
+          { x1 = 337, x2 = 426, y = 145, kind = "mantel" } ]
+glass = [ [232, 59, 81, 106] ]
+glass_frame = [15, 7]
+heat = { kind = "fireplace", opening = [361, 172, 41, 52] }
+
+[R04]
+name = "London"
+label = "Bay Window Flat"
+skirting_y = 227
+tree = [ { cx = 250, floor_y = 318, clear_h = 280 }, { cx = 120, floor_y = 320, clear_h = 280 } ]
+floor = [ [[0, 241], [447, 241], [447, 335], [0, 335]] ]
+wall = [ [[228, 30], [287, 30], [287, 224], [228, 224]],
+         [[288, 30], [393, 30], [393, 139], [288, 139]],
+         [[394, 30], [447, 30], [447, 224], [394, 224]] ]
+shelf = [ { x1 = 12, x2 = 226, y = 201, kind = "sill" },
+          { x1 = 288, x2 = 394, y = 144, kind = "mantel" } ]
+glass = [ [27, 45, 186, 150] ]
+glass_frame = [15, 7, 8]
+heat = { kind = "fireplace", opening = [325, 182, 37, 45] }
+
+[R05]
+name = "Berlin"
+label = "Altbau Apartment"
+skirting_y = 242
+tree = [ { cx = 216, floor_y = 318, clear_h = 280 }, { cx = 120, floor_y = 320, clear_h = 280 } ]
+floor = [ [[0, 244], [447, 244], [447, 335], [0, 335]] ]
+wall = [ [[136, 24], [295, 24], [295, 235], [136, 235]],
+         [[0, 24], [9, 24], [9, 235], [0, 235]] ]
+shelf = [ { x1 = 300, x2 = 440, y = 190, kind = "sill" } ]
+glass = [ [316, 51, 112, 140] ]
+glass_frame = [15, 7]
+heat = { kind = "none" }
+
+[R06]
+name = "Prague"
+label = "Rooftop Loft"
+skirting_y = 219
+tree = [ { cx = 190, floor_y = 316, clear_h = 280 }, { cx = 120, floor_y = 318, clear_h = 280 } ]
+floor = [ [[0, 222], [447, 222], [447, 335], [0, 335]] ]
+wall = [ [[0, 30], [31, 30], [31, 133], [0, 133]],
+         [[120, 30], [299, 30], [299, 133], [120, 133]],
+         [[0, 134], [349, 134], [349, 217], [0, 217]] ]
+shelf = [  ]
+glass = [ [36, 49, 80, 81], [304, 31, 134, 68] ]
+glass_frame = [6, 14, 0, 4]
+heat = { kind = "stove", opening = [366, 168, 28, 26] }
+
+[R07]
+name = "Amsterdam"
+label = "Canal House"
+skirting_y = 233
+tree = [ { cx = 110, floor_y = 318, clear_h = 280 }, { cx = 270, floor_y = 320, clear_h = 280 } ]
+floor = [ [[0, 236], [447, 236], [447, 335], [0, 335]] ]
+wall = [ [[0, 28], [199, 28], [199, 231], [0, 231]],
+         [[316, 28], [327, 28], [327, 213], [316, 213]] ]
+shelf = [ { x1 = 203, x2 = 314, y = 215, kind = "sill" },
+          { x1 = 329, x2 = 439, y = 215, kind = "sill" } ]
+glass = [ [220, 29, 80, 183], [345, 29, 81, 183] ]
+glass_frame = [6]
+heat = { kind = "none" }
+
+[R08]
+name = "Stockholm"
+label = "Nordic Studio"
+skirting_y = 232
+tree = [ { cx = 160, floor_y = 318, clear_h = 280 }, { cx = 330, floor_y = 320, clear_h = 280 } ]
+floor = [ [[0, 241], [447, 241], [447, 335], [0, 335]] ]
+wall = [ [[86, 30], [217, 30], [217, 229], [86, 229]],
+         [[220, 24], [443, 24], [443, 47], [220, 47]] ]
+shelf = [ { x1 = 220, x2 = 440, y = 207, kind = "sill" } ]
+glass = [ [245, 59, 172, 134] ]
+glass_frame = [7, 15]
+heat = { kind = "stove", opening = [31, 179, 30, 33] }
+
+[R09]
+name = "New York"
+label = "Brick Loft"
+skirting_y = 224
+tree = [ { cx = 124, floor_y = 318, clear_h = 280 }, { cx = 300, floor_y = 320, clear_h = 280 } ]
+floor = [ [[0, 228], [447, 228], [447, 335], [0, 335]] ]
+wall = [ [[0, 30], [175, 30], [175, 219], [0, 219]] ]
+shelf = [ { x1 = 178, x2 = 258, y = 195, kind = "sill" },
+          { x1 = 271, x2 = 352, y = 195, kind = "sill" },
+          { x1 = 364, x2 = 442, y = 195, kind = "sill" } ]
+glass = [ [182, 52, 74, 140], [277, 52, 72, 140], [367, 52, 73, 140] ]
+glass_frame = [0, 4]
+heat = { kind = "none" }
+
+[R10]
+name = "Miami"
+label = "Oceanfront Condo"
+skirting_y = 224
+tree = [ { cx = 128, floor_y = 318, clear_h = 280 }, { cx = 330, floor_y = 320, clear_h = 280 } ]
+floor = [ [[0, 232], [447, 232], [447, 335], [0, 335]] ]
+wall = [ [[36, 22], [215, 22], [215, 221], [36, 221]] ]
+shelf = [  ]
+glass = [ [223, 35, 210, 186] ]
+glass_frame = [7]
+heat = { kind = "none" }
+
+[R11]
+name = "San Francisco"
+label = "Victorian Flat"
+skirting_y = 226
+tree = [ { cx = 150, floor_y = 318, clear_h = 280 }, { cx = 310, floor_y = 320, clear_h = 280 } ]
+floor = [ [[0, 228], [447, 228], [447, 335], [0, 335]] ]
+wall = [ [[104, 40], [199, 40], [199, 219], [104, 219]],
+         [[0, 40], [199, 40], [199, 129], [0, 129]] ]
+shelf = [ { x1 = 1, x2 = 100, y = 134, kind = "mantel" },
+          { x1 = 200, x2 = 434, y = 182, kind = "sill" } ]
+glass = [ [219, 52, 196, 126] ]
+glass_frame = [14, 15, 6]
+heat = { kind = "fireplace", opening = [27, 170, 47, 58] }
+
+[R12]
+name = "Seattle"
+label = "Rainy City Studio"
+skirting_y = 216
+tree = [ { cx = 120, floor_y = 318, clear_h = 280 }, { cx = 310, floor_y = 320, clear_h = 280 } ]
+floor = [ [[0, 230], [447, 230], [447, 335], [0, 335]] ]
+wall = [ [[0, 26], [195, 26], [195, 211], [0, 211]],
+         [[200, 196], [439, 196], [439, 211], [200, 211]] ]
+shelf = [  ]
+glass = [ [201, 46, 221, 144] ]
+glass_frame = [0]
+heat = { kind = "none" }
+
+[R13]
+name = "Barcelona"
+label = "Eixample Apartment"
+skirting_y = 221
+tree = [ { cx = 120, floor_y = 318, clear_h = 280 }, { cx = 310, floor_y = 320, clear_h = 280 } ]
+floor = [ [[0, 226], [447, 226], [447, 335], [0, 335]] ]
+wall = [ [[0, 30], [199, 30], [199, 219], [0, 219]],
+         [[408, 30], [447, 30], [447, 219], [408, 219]] ]
+shelf = [  ]
+glass = [ [254, 40, 112, 183] ]
+glass_frame = [2]
+heat = { kind = "none" }
+
+[R14]
+name = "Tokyo"
+label = "Compact Studio"
+skirting_y = 205
+tree = [ { cx = 180, floor_y = 318, clear_h = 280 }, { cx = 90, floor_y = 320, clear_h = 280 } ]
+floor = [ [[0, 208], [447, 208], [447, 335], [0, 335]] ]
+wall = [ [[128, 36], [223, 36], [223, 201], [128, 201]],
+         [[222, 120], [317, 120], [317, 203], [222, 203]] ]
+shelf = [ { x1 = 220, x2 = 318, y = 116, kind = "sill" },
+          { x1 = 330, x2 = 439, y = 167, kind = "ledge" } ]
+glass = [ [227, 42, 84, 70] ]
+glass_frame = [6, 0]
+heat = { kind = "none" }
+
+[R15]
+name = "Rome"
+label = "Courtyard Flat"
+skirting_y = 230
+tree = [ { cx = 120, floor_y = 318, clear_h = 280 }, { cx = 320, floor_y = 320, clear_h = 280 } ]
+floor = [ [[0, 234], [447, 234], [447, 335], [0, 335]] ]
+wall = [ [[0, 30], [219, 30], [219, 225], [0, 225]],
+         [[420, 30], [447, 30], [447, 225], [420, 225]] ]
+shelf = [ { x1 = 250, x2 = 390, y = 187, kind = "sill" } ]
+glass = [ [272, 60, 101, 121] ]
+glass_frame = [4]
+heat = { kind = "none" }
+
+[R16]
+name = "Istanbul"
+label = "Bosphorus Apartment"
+skirting_y = 212
+tree = [ { cx = 120, floor_y = 318, clear_h = 280 }, { cx = 300, floor_y = 320, clear_h = 280 } ]
+floor = [ [[0, 231], [447, 231], [447, 335], [0, 335]] ]
+wall = [ [[0, 34], [159, 34], [159, 209], [0, 209]] ]
+shelf = [ { x1 = 0, x2 = 165, y = 212, kind = "ledge" },
+          { x1 = 185, x2 = 430, y = 205, kind = "sill" } ]
+glass = [ [185, 40, 241, 160] ]
+glass_frame = [6, 14, 0]
+heat = { kind = "none" }

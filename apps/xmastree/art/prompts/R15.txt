@@ -1,0 +1,7 @@
+kind: room
+canvas: landscape 3:2 (1536x1024)
+ref: camera-R01.png | another room of this same set (Kyiv): use EXACTLY its camera, eye height, wall-to-floor proportion and crisp pixel rendering, but none of its architecture, colours or view
+ref: editor-room.png | the owner's concept of the game's editor room: match its warm pixel-art rendering and cozy finish, but NOT its contents (no table, no curtains; only the architecture asked for below)
+ref: room-R15.png | the owner's concept thumbnail of THIS room: take its architecture, materials and colours from it (its perspective camera is NOT the one to use)
+---
+Room: "Rome - Courtyard Flat". An old Roman flat: aged, warm golden-ochre plaster walls with gently mottled patches (painted in flat areas and checker dither, not noise), dark timber ceiling beams across the top, and a terracotta tile floor in a clear grid of warm red-brown tiles. In the CENTRE-RIGHT (about 52 to 80 percent of the width) a deep window with open dark-timber casement shutters, set in a thick wall, looking out to a sunny courtyard with ochre walls, a church dome and a pale sky. TREE SPOT: the floor from 14 to 46 percent of the width; the wall above it is plain plaster.

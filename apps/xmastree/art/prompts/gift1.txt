@@ -1,0 +1,5 @@
+kind: sprite
+canvas: square (1024x1024)
+ref: editor-decorated-room.png | the owner's concept of a decorated room: match the look of the wrapped gifts under its tree
+---
+ONE single wrapped Christmas gift box sprite, centred, seen from the front and slightly above so the top lid is visible, filling about 70 percent of the image width. A cube-ish box wrapped in bright red paper with a small white pattern of dots, a golden yellow ribbon crossing the front and the lid, and a big golden yellow bow on top. Planned highlights on the lit left side, darker red on the right side.

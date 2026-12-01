@@ -1,0 +1,5 @@
+kind: sprite
+canvas: square (1024x1024)
+ref: editor-decorated-room.png | the owner's concept of a decorated room: match the look of the wreath on its wall
+---
+ONE single round Christmas wreath sprite to hang on a wall, centred, seen straight-on, filling about 80 percent of the image. A ring of dense evergreen branches in dark green and bright green with a clear round hole in the middle (the hole is also the flat magenta background), a few clusters of red holly berries, and a big red ribbon bow at the top with two short tails. No hook, no nail, no wall.

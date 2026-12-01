@@ -1,0 +1,7 @@
+kind: room
+canvas: landscape 3:2 (1536x1024)
+ref: camera-R01.png | another room of this same set (Kyiv): use EXACTLY its camera, eye height, wall-to-floor proportion and crisp pixel rendering, but none of its architecture, colours or view
+ref: editor-room.png | the owner's concept of the game's editor room: match its warm pixel-art rendering and cozy finish, but NOT its contents (no table, no curtains; only the architecture asked for below)
+ref: room-R14.png | the owner's concept thumbnail of THIS room: take its architecture, materials and colours from it (its perspective camera is NOT the one to use)
+---
+Room: "Tokyo - Compact Studio". A small Japanese studio: pale timber frame and ceiling, cream walls. On the LEFT (about 8 to 30 percent of the width) a closed sliding shoji partition of white paper panes in a light wooden grid. On the RIGHT (about 70 to 92 percent of the width) a modest raised tatami alcove (tokonoma-like niche) with a green-gold tatami mat floor and a plain back wall. In the CENTRE-RIGHT upper wall (about 52 to 70 percent of the width) a small window with a pale frame showing Tokyo apartment buildings and a pale winter sky. Pale timber floorboards. TREE SPOT: the floor from 32 to 50 percent of the width; the wall above it is plain.
