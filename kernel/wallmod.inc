@@ -82,11 +82,20 @@ modg_hdr:
 ; Valid while wl_ch is not 0, which wl_take sets last and the unhook clears; a re-adopted image is all zeros again, and every verb that shows a
 ; wallpaper reads one first.
 section .modgb
-wl_pl:      resb 64 * 32        ; the colour tile as PLANES: row r at r*32,
-                                ; plane p's 8 bytes at +p*8, replicated to 64
-                                ; pixels, so a column's phase is `& 7` and a
-                                ; tile narrower than 64 costs nothing per byte
-wl_mo:      resb 64 * 8         ; ...and the mono tile, 8 bytes a row, the same
+WL_RS       equ 9               ; a stored row: 8 bytes and byte 0 again (below)
+WL_PS       equ 64 * WL_RS      ; one plane: 64 rows
+WL_CODE     equ 160             ; wl_code: Hercules' 90-byte row at its worst
+                                ; is two edges of 12, 12 of loads, 44 words and
+                                ; a byte at 2 each and 24 of row step - 150
+wl_pl:      resb 4 * WL_PS      ; the colour tile as PLANES: plane p's row r at
+                                ; p*WL_PS + r*9, its 8 bytes replicated to 64
+                                ; pixels (so a column's phase is `& 7` and a
+                                ; tile narrower than 64 costs nothing per byte)
+                                ; and then byte 0 AGAIN: a WORD read at any
+                                ; phase 0..7 is the row's next two bytes, the
+                                ; wrap included, so a compiled row (wl_jit)
+                                ; never splits one
+wl_mo:      resb WL_PS          ; ...and the mono tile, the same 9-byte rows
 wl_scr:     resb WL_FMAX        ; a file as READ: a choice lands here and is
                                 ; checked before anything shown is touched; the
                                 ; VESA renderer's row while drawing (wl_vesa)
@@ -101,9 +110,8 @@ wl_vol:     resb 1              ; the volume a path is being walked on
 wl_rot:     resb 1              ; wl_pl's rows are stored rotated LEFT by this
 wl_mrot:    resb 1              ; many bits; wl_mo's by this (wl_turn)
             resb 1
-; one piece's geometry, for wl_pass (lock-held scratch)
+; one piece's geometry, for wl_jit and wl_pass (lock-held scratch)
 wl_tb:      resw 1              ; this pass's tile: row 0's first byte
-wl_ts:      resw 1              ; ...its row stride (32 planar, 8 mono)
 wl_th:      resw 1              ; ...its rows
 wl_r0:      resw 1              ; the piece's first tile row
 wl_k0:      resw 1              ; the left byte's tile byte (0..7)
@@ -115,9 +123,8 @@ wl_rm:      resb 1
 wl_radd:    resw 1              ; gfx_nextrow's three (SPEC.md 39.3)
 wl_wbit:    resw 1
 wl_wfix:    resw 1
-wl_tp:      resw 1              ; the current tile row, walking
-wl_tl:      resw 1              ; ...rows before it wraps to row 0
-wl_q:       resb 8              ; one tile row, turned to the run's phase
+wl_jx:      resb 3              ; wl_jint: the word DX, CX and SI hold
+wl_code:    resb WL_CODE        ; THE PIECE'S ROW, COMPILED (wl_jit)
 wl_cm:      resb 1              ; wl_take: the colour tile's width - 1
             resb 1
 wl_cr:      resw 1              ; ...and the rows it has left to convert
@@ -324,7 +331,15 @@ wl_piece:
 %endif
 .seg:
     push es
-    pop ds                      ; DS = this image from here
+    pop ds                      ; DS = this image from here (ES still is too)
+    cld
+    push bx
+    push cx
+    push dx
+    call wl_jit                 ; the piece's row, compiled into wl_code
+    pop dx
+    pop cx
+    pop bx
     mov es, dx                  ; ES = the framebuffer
     cmp cl, 1
     je .mono
@@ -332,11 +347,11 @@ wl_piece:
     mov ax, bp
     mov di, wl_rot
     mov si, wl_pl
-    mov cx, 64 * 4              ; every 8-byte row of every plane
+    mov cx, 64 * 4              ; every row of every plane
     call wl_turn
     mov ax, [wl_ch]
     call wl_row0                ; wl_r0, wl_th
-    mov word [wl_ts], 32
+    mov word [wl_tb], wl_pl
     xor cx, cx                  ; CL = the plane
 .plane:
     mov dx, 0x3C4               ; Map Mask: this plane alone
@@ -347,15 +362,10 @@ wl_piece:
     mov al, 4                   ; byte's read-modify-write reads what it
     mov ah, cl                  ; writes
     out dx, ax
-    mov ax, cx
-    shl ax, 1
-    shl ax, 1
-    shl ax, 1
-    add ax, wl_pl
-    mov [wl_tb], ax
     push cx
     call wl_pass
     pop cx
+    add word [wl_tb], WL_PS     ; the next plane's rows
     inc cx
     cmp cl, 4
     jb .plane
@@ -374,7 +384,6 @@ wl_piece:
     call wl_turn
     mov ax, [wl_mh]
     call wl_row0
-    mov word [wl_ts], 8
     mov word [wl_tb], wl_mo
     call wl_pass
 .out:
@@ -403,14 +412,15 @@ wl_row0:
 ; -----------------------------------------------------------------------------
 ; wl_turn - keep a tile's rows rotated LEFT by the display's sub-byte phase
 ; in:  AL = the rotation wanted (0..7), DI -> its rotation byte, SI -> the
-;      rows, CX = how many 8-byte rows; DS = the image
+;      rows, CX = how many 9-byte rows (WL_RS); DS = the image
 ; clobbers: AX, CX, DX
 ;
 ; A display whose origin is a multiple of 8 - every arrangement the machine
 ; offers (SPEC.md 39.19) - never gets past the first compare. Anything else
 ; turns the store once, in place, and keeps it turned: stored bit p of a row
 ; is the tile's bit (p + rotation) mod 64, so a screen byte is still ONE
-; stored byte and the inner loops never shift.
+; stored byte and the inner loops never shift. Each row's ninth byte is its
+; first again, so it is copied after every turn.
 ; -----------------------------------------------------------------------------
 wl_turn:
     mov ah, al
@@ -430,7 +440,9 @@ wl_turn:
     rcl byte [si+bx], 1
     dec bx
     jns .b
-    add si, 8
+    mov dl, [si]
+    mov [si+8], dl              ; byte 0 again
+    add si, WL_RS
     loop .row
     pop si
     pop cx
@@ -441,150 +453,301 @@ wl_turn:
     ret
 
 ; -----------------------------------------------------------------------------
-; wl_pass - one plane (or the one mono pass) of a piece, row by row
-; in:  DS = the image, ES = the framebuffer; wl_tb/wl_ts/wl_th the tile,
-;      wl_r0/wl_k0 the phase, the rest gfx_rect_setup's copies
-; clobbers: AX, BX, CX, DX, SI, DI
+; wl_pass - one plane (or the one mono pass) of a piece: wl_code, in bands
+; in:  DS = the image, ES = the framebuffer; wl_tb/wl_th the tile, wl_r0 its
+;      first row, wl_rows/wl_roff the piece; wl_code compiled for it
+; clobbers: AX, BX, CX, DX, SI, DI, BP
 ;
-; Each row: the left edge byte under its mask, the whole bytes between, the
-; right edge byte under its mask - one `dest ^= (pat ^ dest) & mask` an edge
-; (SPEC.md 39.25.1), on a planar display through the Read Map the caller
-; set, so the bits outside the mask are this plane's own. The tile row steps
-; with the screen row and wraps at its height.
+; The compiled row steps BX one stored row a screen row and never looks for
+; the tile's last: a band is the rows before the tile wraps, so the wrap is
+; paid once a band (every 64 rows at most) and not once a row.
 ; -----------------------------------------------------------------------------
 wl_pass:
     mov ax, [wl_r0]
-    mul word [wl_ts]
-    add ax, [wl_tb]
-    mov [wl_tp], ax
-    mov ax, [wl_th]
-    sub ax, [wl_r0]
-    mov [wl_tl], ax
+    mov bx, ax
+    mov cl, 3
+    shl bx, cl
+    add bx, ax                  ; r0 * 9
+    add bx, [wl_tb]             ; BX = the first row's stored bytes
+    mov dx, [wl_th]
+    sub dx, ax                  ; DX = rows before the tile wraps
     mov di, [wl_roff]
     mov cx, [wl_rows]
-.row:
+.band:
+    mov bp, dx
+    cmp bp, cx
+    jbe .n
+    mov bp, cx
+.n:
+    sub cx, bp
     push cx
-    push di
-    mov bx, [wl_tp]
-    mov si, [wl_k0]
-    mov al, [bx+si]
-    mov ah, [wl_lm]
-    call wl_edge
-    mov cx, [wl_span]
-    jcxz .next                  ; one byte: its mask was both edges
-    inc di
-    inc si
-    and si, 7
-    dec cx
-    jz .right
-    call wl_run
-.right:
-    mov al, [bx+si]
-    mov ah, [wl_rm]
-    call wl_edge
-.next:
-    pop di
-    pop cx
-    mov ax, [wl_tp]
-    add ax, [wl_ts]
-    dec word [wl_tl]
-    jnz .tk
-    mov ax, [wl_th]             ; the tile's last row: back to its first
-    mov [wl_tl], ax
-    mov ax, [wl_tb]
-.tk:
-    mov [wl_tp], ax
-    add di, [wl_radd]           ; gfx_nextrow, inline (SPEC.md 39.3)
-    test di, [wl_wbit]
-    jz .nw
-    add di, [wl_wfix]
-.nw:
-    loop .row
-    ret
-
-; wl_edge - AL = the pattern byte, AH = the mask: ES:DI ^= (AL ^ ES:DI) & AH
-wl_edge:
-    xor al, [es:di]
-    and al, ah
-    xor [es:di], al
+    mov ax, wl_code             ; (through a register: the bss is not .modg
+    call ax                     ; to os88ovlchk) BP rows; out BP = 0, BX and
+    pop cx                      ; DI past them
+    jcxz .r
+    mov bx, [wl_tb]             ; the tile's row 0 again
+    mov dx, [wl_th]
+    jmp short .band
+.r:
     ret
 
 ; -----------------------------------------------------------------------------
-; wl_run - CX whole bytes of tile row DS:BX from its byte SI, at ES:DI
-; out: DI and SI (mod 8) past them; BX kept. Clobbers AX, CX, DX
+; wl_jit - compile the piece's row into wl_code (SPEC.md 136.6)
+; in:  DS = ES = the image; wl_k0, wl_span, wl_lm, wl_rm, wl_radd, wl_wbit,
+;      wl_wfix the piece's. out: wl_code. clobbers: AX, BX, CX, DX, SI, DI
 ;
-; Eight bytes and more: the row turned to the run's phase ONCE, held in four
-; registers, and laid eight bytes a turn - a store a byte, whatever the
-; picture (SPEC.md 136.6). Fewer: a byte at a time.
+; The emitted loop is entered with DS = the image, ES = the framebuffer,
+; BX = the band's first stored row, DI = its first screen byte, BP = its
+; rows, and is, for one row, exactly:
+;
+;     [ left edge ]   mov al,[bx+k] / xor al,[es:di] / and al,LM /
+;                     xor [es:di],al / inc di          - only when LM < FFh
+;     [ interior  ]   wl_jint's: moves or stores, no loop, no test
+;     [ right edge]   as the left, RM                  - only when RM < FFh
+;     add di, radd - bytes          (gfx_nextrow, SPEC.md 39.3: the row's
+;     [test di,wbit / jz / add di,wfix]          start + radd, then the wrap
+;                                                only where a bank can wrap)
+;     add bx, 9 / dec bp / jnz row  (or jz +3 / jmp near when out of reach)
+;
+; Every decision a row used to make - which edges, how many bytes, where the
+; tile row wraps, whether this display has banks - is made HERE, once a
+; piece, so a row is only its moves (PERFORMANCE.md rule 1's per-call terms:
+; the per-ROW term was ~1,200 clocks and is now the bytes and ~50). The bytes
+; between the edges are each one store, whatever the picture (SPEC.md 136.6).
 ; -----------------------------------------------------------------------------
-wl_run:
-    cmp cx, 8
-    jae .wide
-.b:
-    mov al, [bx+si]
-    stosb
-    inc si
-    and si, 7
-    loop .b
-    ret
-.wide:
-    push bx
+wl_jit:
     push bp
+    mov di, wl_code
+    mov bx, [wl_span]           ; BX = right byte - left byte
+    mov dl, [wl_k0]             ; DL = the next byte's place in a stored row
+    mov cx, bx
+    inc cx                      ; CX = the row's bytes
+    mov al, [wl_lm]             ; (both edges', when the piece is one byte)
+    cmp al, 0xFF
+    je .nol
+    call wl_jedge
+    dec cx
+.nol:
+    xor ah, ah                  ; AH = 0: no right edge
+    or bx, bx
+    jz .nor                     ; one byte: its mask was the left one
+    cmp byte [wl_rm], 0xFF
+    je .nor
+    dec cx
+    inc ah
+.nor:
+    push ax
+    call wl_jint                ; the CX bytes between
+    pop ax
+    or ah, ah
+    jz .step
+    mov al, [wl_rm]
+    call wl_jedge
+.step:
+    mov ax, 0xC781              ; add di, imm16
+    stosw
+    mov ax, [wl_radd]
+    sub ax, [wl_span]
+    dec ax                      ; ...radd less the bytes the row laid
+    stosw
+    mov ax, [wl_wbit]
+    or ax, ax
+    jz .nb                      ; a planar display: no bank to wrap
+    xchg si, ax
+    mov ax, 0xC7F7              ; test di, wbit
+    stosw
+    xchg ax, si
+    stosw
+    mov ax, 0x0474              ; jz +4
+    stosw
+    mov ax, 0xC781              ; add di, wfix
+    stosw
+    mov ax, [wl_wfix]
+    stosw
+.nb:
+    mov ax, 0xC383              ; add bx, WL_RS
+    stosw
+    mov ax, 0x4D00 | WL_RS      ; ...dec bp
+    stosw
+    mov ax, wl_code - 2
+    sub ax, di                  ; the rel8 a jnz here would carry
+    cmp ax, -128
+    jl .far
+    mov ah, al
+    mov al, 0x75                ; jnz row
+    stosw
+    jmp short .ret
+.far:
+    mov ax, 0x0374              ; jz +3 (past the jmp: the band is done)
+    stosw
+    mov al, 0xE9                ; jmp near row
+    stosb
+    mov ax, wl_code - 2
+    sub ax, di
+    stosw
+.ret:
+    mov al, 0xC3                ; ret
+    stosb
+%if WL_CODE < 2 * 12 + 12 + 44 * 2 + 2 + 24
+  %error "wallmod: wl_code is shorter than a 90-byte row compiles to"
+%endif
+    pop bp
+    ret
+
+; wl_jedge - emit an edge byte: AL = its mask, DL = its stored byte (moved on
+; one, & 7), at ES:DI (moved past). Clobbers SI, AX
+wl_jedge:
     push cx
-    push di
-    mov di, wl_q
-    mov cx, 8
-.q:
-    mov al, [bx+si]
-    mov [di], al
-    inc di
+    mov ah, al
+    mov si, wl_t_edge
+    mov cx, wl_t_edge_n
+    rep movsb
+    mov [di - 10], dl           ; mov al, [bx+k]
+    mov [di - 5], ah            ; and al, mask
+    inc dx
+    and dl, 7
+    pop cx
+    ret
+
+wl_t_edge:
+    db 0x8A, 0x47, 0            ; mov al, [bx+k]
+    db 0x26, 0x32, 0x05         ; xor al, [es:di]
+    db 0x24, 0                  ; and al, mask
+    db 0x26, 0x30, 0x05         ; xor [es:di], al
+    db 0x47                     ; inc di
+wl_t_edge_n equ $ - wl_t_edge
+
+; -----------------------------------------------------------------------------
+; wl_jint - emit CX whole bytes from stored byte DL (moved on CX, & 7) at
+; ES:DI. Clobbers AX, BX, CX, SI
+;
+; Three shapes, by count, and each byte is ONE transfer:
+;   1         mov al,[bx+k] / stosb
+;   2..17     lea si,[bx+k] and `movsw`s (a `movsb` for an odd one): the
+;             9-byte row lets a word start at any byte up to 7, so SI goes
+;             back 8 only when it reaches 8 - once a period, if at all.
+;             26 clocks a word, and no setup beyond the lea
+;   18 and up the row's four words loaded ONCE into AX, DX, CX and SI, then
+;             a `stosw` a word (an `xchg ax, reg` first when another register
+;             holds the one due): ~19 clocks a word, past 4 loads of 21
+; -----------------------------------------------------------------------------
+wl_jint:
+    jcxz .r
+    cmp cx, 1
+    jne .multi
+    mov al, 0x8A                ; mov al, [bx+k] / stosb
+    stosb
+    mov ax, 0x0047
+    mov ah, dl
+    stosw
+    mov al, 0xAA
+    stosb
+    inc dx
+    and dl, 7
+.r:
+    ret
+.multi:
+    cmp cx, 18
+    jae .regs
+    mov ax, 0x778D              ; lea si, [bx+k]
+    stosw
+    mov al, dl
+    stosb
+.mw:                            ; DL = SI's place in the 9-byte row
+    cmp cx, 2
+    jb .mb
+    cmp dl, 8
+    jb .w
+    call .back
+.w:
+    mov al, 0xA5                ; movsw
+    stosb
+    add dl, 2
+    dec cx
+    dec cx
+    jmp short .mw
+.mb:
+    jcxz .md
+    cmp dl, 9
+    jb .b
+    call .back
+.b:
+    mov al, 0xA4                ; movsb
+    stosb
+    inc dx
+.md:
+    and dl, 7
+    ret
+.back:                          ; sub si, 8
+    mov ax, 0xEE83
+    stosw
+    mov al, 8
+    stosb
+    sub dl, 8
+    ret
+.regs:
+    push dx                     ; the four loads: word j at place DL + 2j
+    mov si, wl_t_ld
+    mov bx, 4
+.ld:
+    mov ax, [cs:si]             ; (SPEC.md 2.8.6: CS-relative, not lods)
     inc si
-    and si, 7
-    loop .q                     ; (SI is back where it began: 8 steps of 8)
-    pop di
-    mov ax, [wl_q]
-    mov dx, [wl_q+2]
-    mov bx, [wl_q+4]
-    mov bp, [wl_q+6]
+    inc si
+    stosw                       ; 8B, modrm
+    mov al, dl
+    stosb                       ; disp8
+    add dl, 2
+    and dl, 7
+    dec bx
+    jnz .ld
+    pop dx
+    mov word [wl_jx], 0x0201    ; DX holds word 1, CX word 2, SI word 3,
+    mov byte [wl_jx+2], 3       ; and BL = AX's: word 0
+    push cx                     ; (the bytes, for the phase at the end)
+    mov si, cx
+    shr si, 1                   ; SI = the words
+    xor bx, bx                  ; BH = the word due (0..3), BL = AX's
+.st:
+    call .want
+    mov al, 0xAB                ; stosw
+    stosb
+    inc bh
+    and bh, 3
+    dec si
+    jnz .st
     pop cx
-    push cx
-    shr cx, 1
-    shr cx, 1
-    shr cx, 1
-.g:
-    stosw
-    mov [es:di], dx
-    mov [es:di+2], bx
-    mov [es:di+4], bp
-    add di, 6
-    loop .g
-    pop cx
-    push cx
-    test cl, 4
-    jz .r2
-    stosw
-    mov [es:di], dx
-    inc di
-    inc di
-    mov ax, bx
-    mov dx, bp
-.r2:
-    test cl, 2
-    jz .r1
-    stosw
-    mov ax, dx
-.r1:
     test cl, 1
     jz .rd
+    call .want                  ; the odd byte: the low half of the next word
+    mov al, 0xAA                ; stosb
     stosb
 .rd:
-    pop cx
-    add si, cx
-    and si, 7
-    pop bp
-    pop bx
+    add dl, cl
+    and dl, 7
+    ret
+; .want - emit the `xchg ax, reg` that brings word BH into AX, if one must
+.want:
+    cmp bh, bl
+    je .wr
+    push si
+    xor si, si
+.wf:
+    cmp [wl_jx+si], bh
+    je .wx
+    inc si
+    jmp short .wf
+.wx:
+    mov [wl_jx+si], bl          ; that register now holds AX's word
+    mov bl, bh
+    mov al, [cs:wl_t_xchg+si]
+    stosb
+    pop si
+.wr:
     ret
 
+wl_t_ld:    db 0x8B, 0x47, 0x8B, 0x57, 0x8B, 0x4F, 0x8B, 0x77
+                                ; mov ax / dx / cx / si, [bx+disp8]
+wl_t_xchg:  db 0x92, 0x91, 0x96 ; xchg ax, dx / cx / si
 ; -----------------------------------------------------------------------------
 ; wl_vesa - a piece on a packed display (SPEC.md 136.6, 120.3)
 ; in:  AX..DX the piece; DS = KERNEL_SEG. clobbers: everything but DS
@@ -649,8 +812,9 @@ wl_vrow:
     push cx
     push si
     mov bx, bp
-    mov cl, 5
+    mov cl, 3
     shl bx, cl
+    add bx, bp                  ; the row * WL_RS
     add bx, wl_pl               ; CS:BX = the row's plane 0 byte 0
     mov di, wl_scr
     mov cx, 8
@@ -658,9 +822,9 @@ wl_vrow:
     push cx
     push bx
     mov dl, [cs:bx]             ; the four planes' bytes: eight pixels
-    mov dh, [cs:bx+8]
-    mov al, [cs:bx+16]
-    mov ah, [cs:bx+24]
+    mov dh, [cs:bx+WL_PS]
+    mov al, [cs:bx+2*WL_PS]
+    mov ah, [cs:bx+3*WL_PS]
     xchg bx, ax                 ; BL = plane 2, BH = plane 3
     mov cx, 4
 .px:
@@ -1158,12 +1322,19 @@ wl_take:
     shr bx, 1
     shr bx, 1                   ; BX = the byte those eight pixels made
     mov [es:di+bx], dl
-    mov [es:di+bx+8], dh
-    mov [es:di+bx+16], cl
-    mov [es:di+bx+24], ch
+    mov [es:di+bx+WL_PS], dh
+    mov [es:di+bx+2*WL_PS], cl
+    mov [es:di+bx+3*WL_PS], ch
     cmp bp, 64
     jb .cpx
-    add di, 32
+    mov bx, di                  ; each plane's row: byte 0 again at byte 8
+.pad:
+    mov al, [es:bx]
+    mov [es:bx+8], al
+    add bx, WL_PS
+    cmp bx, wl_pl + 4 * WL_PS
+    jb .pad
+    add di, WL_RS
     mov al, [cs:wl_cm]
     xor ah, ah
     inc ax
@@ -1194,7 +1365,9 @@ wl_take:
     inc bx
     cmp bx, 8
     jb .mb
-    add di, 8
+    mov al, [es:di]             ; byte 0 again at byte 8
+    mov [es:di+8], al
+    add di, WL_RS
     mov al, dl
     xor ah, ah
     add si, ax
