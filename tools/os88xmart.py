@@ -570,8 +570,9 @@ def quantise(master_rgb, alpha, w, h, box, cfg):
         L = meanlab[..., 0]
         m = (labels == q.cands.index(fr)) & (L >= r.get('Lmin', -1)) & (L < r.get('Lmax', 101))
         if 'box' in r:
-            sc = cfg.get('_scale', 1.0)
-            bx0, by0, bx1, by1 = (int(round(v * sc)) for v in r['box'])
+            sx, sy = _xy_scale(cfg)
+            bx0, bx1 = (int(round(v * sx)) for v in (r['box'][0], r['box'][2]))
+            by0, by1 = (int(round(v * sy)) for v in (r['box'][1], r['box'][3]))
             bm = np.zeros_like(m)
             bm[by0:by1, bx0:bx1] = True
             m &= bm
@@ -579,16 +580,22 @@ def quantise(master_rgb, alpha, w, h, box, cfg):
             # the wall band: above the skirting, outside every glass opening
             # (grown by 3 px so a window's own reveal keeps its colour)
             rm = cfg['_meta']
-            sc = cfg.get('_scale', 1.0)
+            sx, sy = _xy_scale(cfg)
             bm = np.zeros_like(m)
-            bm[:int(rm['skirting_y'] * sc), :] = True
+            bm[:int(rm['skirting_y'] * sy), :] = True
             for gx, gy, gw, gh in rm.get('glass', []):
-                gx, gy, gw, gh = (int(round(v * sc)) for v in (gx, gy, gw, gh))
-                g3 = max(1, int(round(3 * sc)))
+                gx, gw = int(round(gx * sx)), int(round(gw * sx))
+                gy, gh = int(round(gy * sy)), int(round(gh * sy))
+                g3 = max(1, int(round(3 * min(sx, sy))))
                 bm[max(0, gy - g3):gy + gh + g3, max(0, gx - g3):gx + gw + g3] = False
             m &= bm
         labels = np.where(m, q.cands.index(to), labels)
     return labels, opaque, q
+
+
+def _xy_scale(cfg):
+    sc = cfg.get('_scale', 1.0)
+    return tuple(sc) if isinstance(sc, (tuple, list)) else (sc, sc)
 
 
 def despeckle(labels, opaque, q, cfg):
@@ -966,7 +973,7 @@ def draft_room(aid, cfg, master):
     return {'crop': list(map(int, box)), 'size': [ROOM_W, ROOM_H]}
 
 
-def draft_sprite(aid, cfg, master, folder):
+def draft_sprite(aid, cfg, master, folder, cga=False):
     """Trees and sprites: key, size, hard edge, width a multiple of 8,
     bottom-centre pivot.  A strip ('frames': n) becomes n frames on one
     shared canvas, stacked vertically in the source PNG."""
@@ -1001,6 +1008,12 @@ def draft_sprite(aid, cfg, master, folder):
     W = ceil8(tw + 2)          # room for the mono halo at both sides
     frames_idx = []
     frames_mono = []
+    Wo, tho = W, th
+    if cga:
+        # the colour-CGA form: the same box at x * 5/7, y * 25/42, its
+        # own four-colour plan (XMASTREE-SPEC 14.2)
+        Wo, tho = cga_w(W), cga_h(th)
+        cfg = cga_cfg(cfg)
     for (x0, y0, x1, y1) in boxes:
         # bottom-centre pivot: content bottom at the canvas bottom, centred
         cx = (x0 + x1) / 2.0
@@ -1012,11 +1025,15 @@ def draft_sprite(aid, cfg, master, folder):
         prgb = np.pad(rgb, ((P, P), (P, P), (0, 0)), mode='edge')
         palpha = np.pad(alpha, P)
         box = [box[0] + P, box[1] + P, box[2] + P, box[3] + P]
-        labels, opaque, q = quantise(prgb, palpha, W, th, box, cfg)
+        labels, opaque, q = quantise(prgb, palpha, Wo, tho, box, cfg)
         opaque = clean_alpha(opaque)
         labels = despeckle(labels, opaque, q, cfg)
         labels = smooth(labels, opaque, q, dict(cfg, smooth=cfg.get('smooth', 1)))
         idx = render_labels(labels, opaque, q)
+        if cga:
+            frames_idx.append(idx)
+            frames_mono.append(idx)
+            continue
         mono, _ = mono_twin(labels, opaque, q, dict({'mono_plan': MONO_PLAN[
             'tree' if folder == 'trees' else 'sprite']}, **cfg))
         frames_idx.append(idx)
@@ -1039,6 +1056,12 @@ def draft_sprite(aid, cfg, master, folder):
         nfr += 1
     idx = np.concatenate(frames_idx, axis=0)
     mono = np.concatenate(frames_mono, axis=0)
+    if cga:
+        out = os.path.join(CGA_DIR, aid)
+        os.makedirs(CGA_DIR, exist_ok=True)
+        h_, w_ = idx.shape
+        write_indexed(out + '.png', w_, h_, EGA, [bytes(r) for r in idx.astype(np.uint8)])
+        return {'size': [Wo, tho], 'frames': nfr}
     out = os.path.join(ART, folder, aid)
     os.makedirs(os.path.dirname(out), exist_ok=True)
     write_pair(out, idx, mono)
@@ -1767,7 +1790,8 @@ def cmd_build(a):
                 errs.append(str(e))
             if deco:
                 files = [(COLOUR_BANKS[k] + '.BIN', b_, 0) for k, b_ in enumerate(deco[0])]
-                for fname, data, mono in files + [('XTDECM.BIN', deco[1], 1)]:
+                files += [('XTDECM.BIN', deco[1], 1), ('XTDEC4.BIN', deco[2].pop('_CGA_BANK'), 2)]
+                for fname, data, mono in files:
                     if len(data) > P_BANK_MAX:
                         errs.append('%s: %d bytes, over the %d-byte bank limit (SPEC 4.3)'
                                     % (fname, len(data), P_BANK_MAX))
@@ -1777,6 +1801,8 @@ def cmd_build(a):
                 try:
                     os88xmpack.read_bank_set(*[os.path.join(outdir, n + '.BIN')
                                                for n in ('XTDECC', 'XTDECR', 'XTDECM')])
+                    os88xmpack.read_bank_cga(os.path.join(outdir, 'XTDEC4.BIN'),
+                                             os.path.join(outdir, 'XTDECM.BIN'))
                 except os88xmpack.PackError as e:
                     errs.append(str(e))
             try:
@@ -2068,7 +2094,8 @@ def derive_tree(rows, m):
 PACKS = [('XMBASE', [('R', 1, 0)] + [('T', i, 0) for i in range(1, 17)]),
          ('XMROOM1', [('R', i, 0) for i in range(2, 9)]),
          ('XMROOM2', [('R', i, 0) for i in range(9, 17)]),
-         ('XMMONO', [('R', i, 1) for i in range(1, 17)] + [('T', i, 1) for i in range(1, 17)])]
+         ('XMMONO', [('R', i, 1) for i in range(1, 17)] + [('T', i, 1) for i in range(1, 17)]),
+         ('XMCGA', [('R', i, 2) for i in range(1, 17)] + [('T', i, 2) for i in range(1, 17)])]
 
 
 def build_records(man, rmeta, tmeta):
@@ -2087,6 +2114,8 @@ def build_records(man, rmeta, tmeta):
         col = P.planes_of(crow, ROOM_W, 4)
         recs[('R', rid, 0)] = P.record(meta, [col[k * P.PLANE:(k + 1) * P.PLANE] for k in range(4)] + [gm])
         recs[('R', rid, 1)] = P.record(meta, [P.planes_of(mrow, ROOM_W, 1), gm])
+        _, _, grow = cga_src(man, aid, CGA_W, CGA_H)
+        recs[('R', rid, 2)] = P.record(meta, [P.cga_picture(grow), gm])
     for aid in TREE_IDS:
         rec = man['assets'][aid]
         tid = int(aid[1:])
@@ -2097,6 +2126,8 @@ def build_records(man, rmeta, tmeta):
         meta = P.tree_meta(tid, len(crow[0]), len(crow), tm, grid, gw, gh)
         recs[('T', tid, 0)] = P.record(meta, [P.sprite_record(crow, KEY, False)])
         recs[('T', tid, 1)] = P.record(meta, [P.sprite_record(mrow, MONO_KEY, True)])
+        _, _, grow = cga_src(man, aid, cga_w(len(crow[0])), cga_h(len(crow)))
+        recs[('T', tid, 2)] = P.record(meta, [P.sprite_record_cga(grow, KEY)])
     return recs
 
 
@@ -2139,7 +2170,8 @@ def write_ids(path, stamp, man, deco=None):
     L.append('')
     for aid in TREE_IDS:
         L.append('#define XT_TREE_%s %2d    /* %s */' % (aid, int(aid[1:]), TREE_NAMES[aid]))
-    L += ['', '/* [id-1] = pack id holding the colour / mono record */',
+    L += ['', '/* [id-1] = pack id holding the colour / mono record; every colour-CGA',
+          ' * record (depth 2) is in XT_PACK_CGA */',
           'static const unsigned char xt_room_pack[16][2] = {']
     L.append('    ' + ', '.join('{%d,%d}' % (where[('R', i, 0)], where[('R', i, 1)])
                                 for i in range(1, 17)) + '};')
@@ -2168,6 +2200,146 @@ def write_ids(path, stamp, man, deco=None):
     with open(path, 'w') as f:
         f.write(text)
     return True
+
+
+# ---------------------------------------------------------------- colour CGA (SPEC 14)
+
+CGA_DIR = os.path.join(ART, 'cga')
+CGA_W, CGA_H = 320, 200
+# palette 0, high intensity: 0 black, 1 light green, 2 light red, 3 yellow,
+# held in the sources as the EGA indices of those colours
+CGA_EGA = [0, 10, 12, 14]
+CGA_OF = {0: 0, 10: 1, 12: 2, 14: 3, KEY: None}
+CGA_PLAN = [[0], [10], [12], [14], [0, 10], [0, 12], [0, 14], [10, 14], [12, 14], [10, 12]]
+CGA_DROP = ('relabel', 'palette', 'no_colour', 'allow', 'forbid', 'flatten', 'flicker_cga')
+
+
+def cga_w(w):
+    """A logical width at x * 5 / 7, rounded up to whole 2bpp bytes."""
+    return (w * 5 + 6) // 7 + 3 & ~3
+
+
+def cga_h(h):
+    return (h * 25 + 21) // 42
+
+
+def cga_cfg(cfg):
+    c = {k: v for k, v in cfg.items() if k not in CGA_DROP and k != 'cga'}
+    c['palette'] = CGA_PLAN
+    # four colours: a dither pair is the only way to a mid tone, so pairs
+    # are not penalised against singles as they are in 16
+    c.update({'single_bonus': 3.0, 'pair_penalty': 0.1, 'black_bias': 0.8})
+    c.update(cfg.get('cga', {}))
+    return c
+
+
+def cga_room(aid, cfg, master):
+    np = _np()
+    cfg = with_defaults(cfg, ROOM_DEFAULTS)
+    rgb = load_master(master, cfg)
+    H, W = rgb.shape[:2]
+    box = cfg.get('crop')
+    if not box:
+        cw = H * 4 // 3
+        x0 = (W - cw) // 2
+        box = [x0, 0, x0 + cw, H]
+    meta = load_toml(os.path.join(ART, 'rooms.toml')).get(aid, {})
+    c = dict(cga_cfg(cfg), _meta=meta, _scale=(CGA_W / ROOM_W, CGA_H / ROOM_H))
+    labels, opaque, q = quantise(rgb, np.ones((H, W)), CGA_W, CGA_H, box, c)
+    labels = despeckle(labels, opaque, q, c)
+    labels = smooth(labels, opaque, q, c)
+    idx = render_labels(labels, opaque, q)
+    os.makedirs(CGA_DIR, exist_ok=True)
+    write_indexed(os.path.join(CGA_DIR, aid + '.png'), CGA_W, CGA_H, EGA,
+                  [bytes(r) for r in idx.astype(np.uint8)])
+    return {'size': [CGA_W, CGA_H]}
+
+
+def cmd_cga(a):
+    """Draft the colour-CGA form of rooms, trees and decorations."""
+    allcfg = load_draft_cfg()
+    man = load_manifest()
+    ids = a.ids or [k for k in sorted(allcfg) if k in man['assets']]
+    for aid in ids:
+        if aid not in allcfg:
+            continue                # a procedural stamp: below
+        cfg = allcfg[aid]
+        mp = master_path(cfg)
+        folder = asset_folder(aid)
+        if folder == 'rooms':
+            info = cga_room(aid, cfg, mp)
+        else:
+            info = draft_sprite(aid, cfg, mp, folder, cga=True)
+        rec = man['assets'][aid]
+        pth = os.path.join(CGA_DIR, aid + '.png')
+        rec['cga'] = os.path.relpath(pth, ART)
+        rec['cga_sha256'] = sha256_file(pth)
+        print('%s: cga/%s.png %s' % (aid, aid, info['size']))
+    for name in sorted(PROC):
+        if a.ids and name not in a.ids:
+            continue
+        crow = cga_proc(name)
+        pth = os.path.join(CGA_DIR, name + '.png')
+        os.makedirs(CGA_DIR, exist_ok=True)
+        write_indexed(pth, len(crow[0]), len(crow), EGA, crow)
+        rec = man['assets'][name]
+        rec['cga'] = os.path.relpath(pth, ART)
+        rec['cga_sha256'] = sha256_file(pth)
+        print('%s: cga/%s.png (procedural)' % (name, name))
+    save_manifest(man)
+    return 0
+
+
+def cga_src(man, aid, want_w=None, want_h=None):
+    """A committed colour-CGA source: EGA-indexed PNG using only black,
+    light green, light red, yellow (and the key in a sprite)."""
+    rec = man['assets'][aid]
+    if 'cga' not in rec:
+        raise BuildError('%s: no colour-CGA form (run os88xmart.py cga %s)' % (aid, aid))
+    pth = os.path.join(ART, rec['cga'])
+    if not os.path.exists(pth) or sha256_file(pth) != rec['cga_sha256']:
+        raise BuildError('%s: missing or changed since the manifest recorded it'
+                         % os.path.relpath(pth, ROOT))
+    w, h, pal, rows = read_indexed(pth)
+    if want_w is not None and (w, h) != (want_w, want_h):
+        raise BuildError('%s: cga form %dx%d, want %dx%d' % (aid, w, h, want_w, want_h))
+    if w % 4:
+        raise BuildError('%s: cga width %d is not a multiple of 4' % (aid, w))
+    ok = set(CGA_EGA) | ({KEY} if asset_folder(aid) != 'rooms' else set())
+    for y, r in enumerate(rows):
+        bad = set(r) - ok
+        if bad:
+            raise BuildError('%s: cga form row %d uses %s, outside palette 0' % (aid, y, sorted(bad)))
+    return w, h, rows
+
+
+def cga_proc(name):
+    """The procedural stamps in four colours: each frame sampled to
+    cga_w x cga_h (nearest pixel), each EGA colour taken to its nearest
+    palette-0 colour."""
+    crow, _ = draw_proc(name)
+    nfr = len(PROC[name]['frames'])
+    fh = len(crow) // nfr
+    w = len(crow[0])
+    wo, ho = cga_w(w), cga_h(fh)
+    near = {c: cga_near(c) for c in range(16)}
+    near[KEY] = KEY
+    out = []
+    for f in range(nfr):
+        for y in range(ho):
+            r = crow[f * fh + min(fh - 1, y * 42 // 25)]
+            out.append(bytes(near[r[min(w - 1, x * 7 // 5)]] for x in range(wo)))
+    return out
+
+
+def cga_near(c):
+    """The CGA palette-0 colour (as its EGA index) nearest EGA colour c."""
+    sys.path.insert(0, HERE)
+    if c == KEY:
+        return KEY
+    lab = lin_to_lab(srgb_to_lin([EGA[c]] + [EGA[i] for i in CGA_EGA]))
+    d = [sum((lab[0][k] - lab[j + 1][k]) ** 2 for k in range(3)) for j in range(4)]
+    return CGA_EGA[d.index(min(d))]
 
 
 # ---------------------------------------------------------------- audit
@@ -2475,7 +2647,10 @@ def _sprite_src(man, name, where):
             if crow[y][x] != KEY and mrow[y][x] == MONO_KEY:
                 raise BuildError('%s: mono twin is transparent at %d,%d where the '
                                  'colour is not' % (name, x, y))
-    return w, h, crow, mrow
+    _, _, grow = cga_src(man, name)
+    if len(grow[0]) != cga_w(w):
+        raise BuildError('%s: cga form is %d wide, want %d' % (name, len(grow[0]), cga_w(w)))
+    return w, h, crow, mrow, grow
 
 
 def _frames(rows, n, where):
@@ -2483,6 +2658,27 @@ def _frames(rows, n, where):
         raise BuildError('%s: %d rows do not split into %d frames' % (where, len(rows), n))
     fh = len(rows) // n
     return [rows[i * fh:(i + 1) * fh] for i in range(n)]
+
+
+def _cga_frames(rows, nfr, fh, where):
+    if len(rows) != nfr * cga_h(fh):
+        raise BuildError('%s: cga form has %d rows, want %d frames of %d'
+                         % (where, len(rows), nfr, cga_h(fh)))
+    g = cga_h(fh)
+    return [rows[i * g:(i + 1) * g] for i in range(nfr)]
+
+
+def _cga_remap(rows, spec):
+    """An EGA variant remap carried to four colours: a:b becomes
+    near(a):near(b), so a green variant of a red bauble is green on CGA
+    too where palette 0 has the colour, and the same sprite where not."""
+    m = {}
+    for tok in spec.split():
+        a_, b_ = (int(v) for v in tok.split(':'))
+        na, nb = cga_near(a_), cga_near(b_)
+        if na != nb and na not in m:
+            m[na] = nb
+    return [bytes(m.get(v, v) for v in r) for r in rows]
 
 
 def _pivot(kind, rows):
@@ -2523,8 +2719,8 @@ def build_deco(man):
     sprites = []            # (colour rows, mono rows, name)
     names = {}
 
-    def add(crow, mrow, label):
-        sprites.append((crow, mrow, label))
+    def add(crow, mrow, label, grow):
+        sprites.append((crow, mrow, label, grow))
         return len(sprites) - 1
 
     recs = {}
@@ -2533,28 +2729,32 @@ def build_deco(man):
     def place(d):
         where = 'deco.toml def %d' % d['id']
         nfr = d.get('frames', 1)
-        w, h, crow, mrow = _sprite_src(man, d['sprite'], where)
+        w, h, crow, mrow, grow = _sprite_src(man, d['sprite'], where)
         fh = h // nfr
         cfr = _frames(crow, nfr, where)
         mfr = _frames(mrow, nfr, where)
+        gfr = _cga_frames(grow, nfr, fh, where)
         spr0 = len(sprites)
         for vi, v in enumerate(d['variants']):
             if v.startswith('@'):
-                w2, h2, c2, m2 = _sprite_src(man, v[1:], where)
+                w2, h2, c2, m2, g2 = _sprite_src(man, v[1:], where)
                 if (w2, h2) != (w, h):
                     raise BuildError('%s: variant %s is %dx%d, not %dx%d' % (where, v, w2, h2, w, h))
                 vc, vm = _frames(c2, nfr, where), _frames(m2, nfr, where)
+                vg = _cga_frames(g2, nfr, fh, where)
             else:
                 vc = [_remap(f, v, where) for f in cfr] if v else cfr
                 vm = mfr
+                vg = [_cga_remap(f, v) for f in gfr] if v else gfr
             for f in range(nfr):
-                add(vc[f], vm[f], '%s v%d f%d' % (d['sprite'], vi, f))
+                add(vc[f], vm[f], '%s v%d f%d' % (d['sprite'], vi, f), vg[f])
         if 'small' in d:
             if 'TOPPER' not in d['surfaces']:
                 raise BuildError('%s: small forms are for toppers' % where)
-            ws, hs, cs, ms = _sprite_src(man, d['small'], where)
+            ws, hs, cs, ms, gs = _sprite_src(man, d['small'], where)
             for vi, v in enumerate(d['variants']):
-                add(_remap(cs, v, where) if v else cs, ms, '%s v%d' % (d['small'], vi))
+                add(_remap(cs, v, where) if v else cs, ms, '%s v%d' % (d['small'], vi),
+                    _cga_remap(gs, v) if v else gs)
         surf = 0
         for sname in d['surfaces']:
             surf |= 1 << SURF_BITS[sname]
@@ -2577,19 +2777,20 @@ def build_deco(man):
         place(d)
     for e in cat.get('effect', []):
         where = 'deco.toml effect %s' % e['name']
-        w, h, crow, mrow = _sprite_src(man, e['sprite'], where)
+        w, h, crow, mrow, grow = _sprite_src(man, e['sprite'], where)
         n = e.get('frames', 1)
         first = None
+        gfr = _cga_frames(grow, n, h // n, where)
         for f, (c, m) in enumerate(zip(_frames(crow, n, where), _frames(mrow, n, where))):
-            i = add(c, m, '%s f%d' % (e['sprite'], f))
+            i = add(c, m, '%s f%d' % (e['sprite'], f), gfr[f])
             first = i if first is None else first
         names[e['name']] = first
     for d in defs:
         if 'icon' in d:
-            w, h, crow, mrow = _sprite_src(man, d['icon'], 'icon of def %d' % d['id'])
+            w, h, crow, mrow, grow = _sprite_src(man, d['icon'], 'icon of def %d' % d['id'])
             if w > ICON_W or h > ICON_H:
                 raise BuildError('icon %s is %dx%d, over %dx%d' % (d['icon'], w, h, ICON_W, ICON_H))
-            i = add(crow, mrow, d['icon'])
+            i = add(crow, mrow, d['icon'], _cga_frames(grow, 1, h, d['icon'])[0])
             names['ICON_' + cname(d)] = i
             icon_of[d['id']] = i
     names['BANK2'] = len(sprites)
@@ -2620,12 +2821,15 @@ def build_deco(man):
                                    d['slot'], did))
     icons = [recs[did]['icon'] for did in sorted(recs)]
     # colour: two parts at the room tab (SPEC 4.3); mono: one bank
-    def pack(lo, hi, mono, with_defs):
+    def pack(lo, hi, mono, with_defs, cga=False):
         uniq = {}
         records = []
         tab = []
-        for crow, mrow, label in sprites[lo:hi]:
-            rb = P.sprite_record(mrow if mono else crow, MONO_KEY if mono else KEY, mono)
+        for crow, mrow, label, grow in sprites[lo:hi]:
+            if cga:
+                rb = P.sprite_record_cga(grow, KEY)
+            else:
+                rb = P.sprite_record(mrow if mono else crow, MONO_KEY if mono else KEY, mono)
             if rb not in uniq:
                 uniq[rb] = len(records)
                 records.append(rb)
@@ -2638,6 +2842,7 @@ def build_deco(man):
     try:
         colour = [pack(0, b2, False, True), pack(b2, n, False, False)]
         mono = pack(0, n, True, True)
+        names['_CGA_BANK'] = pack(0, n, False, True, cga=True)
     except P.PackError as e:
         raise BuildError('decoration bank: %s' % e)
     banks = [colour, mono]
@@ -2734,6 +2939,9 @@ def main(argv=None):
     d = sub.add_parser('draft')
     d.add_argument('ids', nargs='*')
     d.set_defaults(fn=cmd_draft)
+    cg = sub.add_parser('cga')
+    cg.add_argument('ids', nargs='*')
+    cg.set_defaults(fn=cmd_cga)
     au = sub.add_parser('audit')
     au.set_defaults(fn=cmd_audit)
     th = sub.add_parser('thumbs')
