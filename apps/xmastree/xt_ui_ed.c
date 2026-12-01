@@ -202,7 +202,6 @@ void xu_radio_build(int x, int y, int w, int h, int full)
     }
     yy += xu_fh(xu_fbody) + 3;
     bh = xu_lay == XT_LAY_FULL ? 18 : 10;
-    xu_xk = xu_mlevel;
     xu_mi = xu_add(K_METER, A_NONE, 0, x + 8, yy, w - 16, bh, 0, 0);
     yy += bh + 3;
     xu_cf = fs; xu_add(K_LABEL, A_NONE, XT_C_WHITE, x + 4, yy, w - 8, xu_fh(fs), xu_au_title(xu_au_track), F_CENTRE);
@@ -492,9 +491,12 @@ void xu_ed_build(void)
         xu_ri = -1;
         xu_celeb_build();
     } else {
-        xu_xk = xu_kcur ? xu_kx * 3 + xu_ky * 7 + 1 : 0;
+        /* the room's focus ring shows for keyboard focus only (F_ON): a
+         * click that focuses the room repaints nothing of it; the keyboard
+         * cursor invalidates its own little rect (xu_ed_cursor_dirty) */
         xu_cg = G_ROOM;
-        xu_ri = xu_add(K_ROOM, A_ROOM, 0, rx, ry, rw, rh, 0, F_FOC);
+        xu_ri = xu_add(K_ROOM, A_ROOM, 0, rx, ry, rw, rh, 0,
+            F_FOC | (xu_fa == A_ROOM && xu_bykey && !xu_dlg ? F_ON : 0));
         x = xt_lr[XT_LR_TOOL][0]; y = xt_lr[XT_LR_TOOL][1];
         w = xt_lr[XT_LR_TOOL][2]; h = xt_lr[XT_LR_TOOL][3];
         if (w > 40) {
@@ -602,6 +604,8 @@ void xu_ed_pick(int def)
     d = xt_def((XTWord)def);
     s = d ? d->surf : 0;
     if (xu_bykey) {                     /* keyboard: straight to the room */
+        os88_mouse(&xu_mouse);          /* a pointer that has not moved since keeps the cursor */
+        xu_mx = xu_mouse.x; xu_my = xu_mouse.y;
         if (s & (XT_SM(XT_S_TREE) | XT_SM(XT_S_TOPPER) | XT_SM(XT_S_DRAPE) | XT_SM(XT_S_STRING)))
             xu_kcur_at(xt_tree_x() + (int)xt_tm_w(XT_TM_W) / 2, xt_tree_y() + (int)xt_tm_w(XT_TM_H) / 2);
         else if (!xu_kcur) xu_kcur_at(XT_ROOM_W / 2, XT_ROOM_H * 3 / 4);
