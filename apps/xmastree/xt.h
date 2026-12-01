@@ -309,8 +309,8 @@ void xt_perf_reset(void);       /* zero every max */
  * task with the gfx lock held unless noted. ------------------------------ */
 /* Input. Say what changed with xt_invalidate() or xt_dirty(). xt_ui_key is
  * asked FIRST and answers 1 when it CONSUMED the key (the platform's Ctrl+Q,
- * F and Esc-in-full-screen then do not run); xt_ui_click answering 1 asks
- * for the whole window (a fallback, not the way). UI. */
+ * F and Esc-in-full-screen then do not run); xt_ui_click's answer is not
+ * read - it invalidates what it changed itself. UI. */
 int  xt_ui_key(int ascii, int scan);
 int  xt_ui_click(int x, int y);
 void xt_ui_mouseup(int x, int y);

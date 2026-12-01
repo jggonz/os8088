@@ -161,7 +161,7 @@ void os88_onclick(int x, int y, void *win)
     (void)win;
     xt_perf_input();
     if (xt_about_up) { xt_about_up = 0; xt_invalidate_all(); xt_flush(); return; }
-    if (xt_ui_click(x, y)) xt_invalidate_all();
+    xt_ui_click(x, y);                  /* the UI says what it dirtied */
     xt_flush();
 }
 
