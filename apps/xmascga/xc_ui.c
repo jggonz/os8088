@@ -50,6 +50,11 @@ static int xc_msg_up;
 #define XC_A_TREE    4
 #define XC_A_DISCARD 5
 #define XC_A_WELCOME 6
+#define XC_A_DISK    7                  /* the insert-disk prompt: Retry / Cancel */
+static int xc_retry;                    /* what Retry repeats: XC_R_* */
+#define XC_R_PICK    1                  /* ovl_xc_use_pick */
+#define XC_R_SLOT    2                  /* the slot load in xc_ask_arg */
+#define XC_R_PREVIEW 3                  /* a picker's preview */
 static int xc_ask, xc_ask_sel, xc_ask_nb, xc_ask_ret, xc_ask_arg;
 static const char *xc_ask_l1, *xc_ask_l2, *xc_ask_b[3];
 
@@ -477,6 +482,7 @@ static void ovl_xc_picker(int y1, int y2)
     } else xc_tx(19, 17, xc_treename[xc_pk_sel], XC_YELLOW, XC_BLACK);
     xc_tx(1, 21, tree ? "Enter: use this tree" : "Enter: use this space", XC_YELLOW, XC_BLACK);
     xc_tx(1, 22, "PgUp/PgDn: page   Esc: back", XC_GREEN, XC_BLACK);
+    if (xc_msg) xc_tx(0, 23, xc_msg, XC_RED, XC_BLACK);
 }
 
 static void ovl_xc_slots(void)
@@ -595,7 +601,11 @@ static void ovl_xc_panel(int y1, int y2)
     else if (xc_screen == XC_S_HELP) ovl_xc_help();
 }
 
-void xc_ui_compose(int y1, int y2) { ovl_xc_panel(y1, y2); }
+void xc_ui_compose(int y1, int y2)
+{
+    ovl_xc_panel(y1, y2);
+    if (xc_ask && y2 >= 72 && y1 <= 127) ovl_xc_askbox();
+}
 
 /* ---- flows (cold) ------------------------------------------------------------------ */
 static void xc_ask_open(int kind, const char *l1, const char *l2, const char *b0,
@@ -605,15 +615,14 @@ static void xc_ask_open(int kind, const char *l1, const char *l2, const char *b0
     xc_ask_l1 = l1; xc_ask_l2 = l2;
     xc_ask_b[0] = b0; xc_ask_b[1] = b1; xc_ask_b[2] = b2;
     xc_ask_nb = b2 ? 3 : b1 ? 2 : 1;
-    xc_ask_ret = xc_screen;
-    if (!xc_room_drawn()) xc_screen = XC_S_ASK;
+    xc_ask_ret = xc_screen;             /* the screen stays: the box sits on it */
     xc_inval(24, 72, 295, 127);
 }
 
 static void xc_ask_close(void)
 {
     xc_ask = 0;
-    xc_screen = xc_ask_ret == XC_S_ASK ? XC_S_EDIT : xc_ask_ret;
+    xc_screen = xc_ask_ret;
     xc_inval_all();
 }
 
@@ -662,11 +671,22 @@ static void ovl_xc_cfg_save(void)
     if (!xt_readonly) xt_files_cfg_save();
 }
 
+/* A pack could not be read. Missing: the insert-disk prompt, naming the
+ * pack's file, whose Retry repeats `retry`. Anything else: the status line. */
+static void ovl_xc_pack_fail(int retry)
+{
+    if (xp_err != XP_E_MISSING && xp_err != XP_E_NODISK) { xc_status(xc_perr()); xa_sfx(XA_SFX_INVALID); return; }
+    xc_retry = retry;
+    xc_ask_open(XC_A_DISK, "Insert the disk with XMCGA.XPK", "in any drive, then choose Retry.",
+                "Retry", "Cancel", 0);
+}
+
 /* a scene is on screen: load its art and open the editor, or say why not */
 static void ovl_xc_loaded(int r)
 {
     if (r == XT_F_OK) { ovl_xc_enter_editor(); xc_status("Scene opened"); return; }
-    xc_status(r == XT_F_SCENE ? xc_perr() : xc_ferr(r));
+    if (r == XT_F_SCENE) { ovl_xc_pack_fail(XC_R_SLOT); return; }
+    xc_status(xc_ferr(r));
     xa_sfx(XA_SFX_INVALID);
 }
 
@@ -678,7 +698,7 @@ static void ovl_xc_use_pick(void)
         if (xc_pk_mode == 0) { xc_pk_room = id; ovl_xc_picker_open(1, 0); return; }
         if (id == xt_room) { xc_go(XC_S_EDIT); return; }
         r = xt_stage_room((XTWord)id);
-        if (r) { xc_status(xc_perr()); return; }
+        if (r) { ovl_xc_pack_fail(XC_R_PICK); return; }
         xc_screen = XC_S_EDIT;
         xc_inval_all();
         if (!xt_nitems) { xt_cmd_set_room(XT_ROOM_KEEP, 0); xc_preview_drop(); xc_fx_reset(); xc_go(XC_S_EDIT); return; }
@@ -690,14 +710,14 @@ static void ovl_xc_use_pick(void)
     if (xc_pk_mode == 0) {
         xc_preview_drop();
         r = xt_scene_start((XTWord)xc_pk_room, (XTWord)id, 0);
-        if (r) { xc_status(xc_perr()); xa_sfx(XA_SFX_INVALID); return; }
+        if (r) { ovl_xc_pack_fail(XC_R_PICK); return; }
         xt_cur_slot = 255;
         ovl_xc_enter_editor();
         return;
     }
     if (id == xt_tree) { xc_go(XC_S_EDIT); return; }
     r = xt_stage_tree((XTWord)id);
-    if (r) { xc_status(xc_perr()); return; }
+    if (r) { ovl_xc_pack_fail(XC_R_PICK); return; }
     xc_screen = XC_S_EDIT;
     xc_inval_all();
     xc_ask_open(XC_A_TREE, "A new tree: move the decorations", "to it, or take them off?",
@@ -746,6 +766,12 @@ static void ovl_xc_ask_answer(int b)
     } else if (kind == XC_A_DISCARD) {
         if (b == 0) ovl_xc_loaded(xt_files_load_slot((XTWord)xc_ask_arg));
         else xc_go(XC_S_SLOTS);
+    } else if (kind == XC_A_DISK) {
+        if (b == 0) {
+            if (xc_retry == XC_R_PICK) ovl_xc_use_pick();
+            else if (xc_retry == XC_R_SLOT) ovl_xc_loaded(xt_files_load_slot((XTWord)xc_ask_arg));
+            else xc_pk_shown = -1;          /* the tick asks for the preview again */
+        }
     } else if (kind == XC_A_WELCOME) {
         if (b == 0) { xc_preview_drop(); xc_wsel = 0; xc_go(XC_S_WELCOME); }
     }
@@ -784,6 +810,7 @@ static void ovl_xc_slot_do(void)
         xc_ask_open(XC_A_DISCARD, "Open it and lose unsaved work?", 0, "Open", "Cancel", 0);
         return;
     }
+    xc_ask_arg = xc_sl_sel;
     ovl_xc_loaded(xt_files_load_slot((XTWord)xc_sl_sel));
     if (xc_screen == XC_S_EDIT) ovl_xc_cfg_save();
 }
@@ -1175,7 +1202,7 @@ void xc_ui_tick(void)
         kind = xc_screen == XC_S_TREES ? XP_KIND_TREE : XP_KIND_ROOM;
         xc_pk_shown = xc_pk_sel;
         r = xc_preview_load(kind, xc_pk_sel + 1);
-        if (r) xc_status(xc_perr());
+        if (r && !xc_ask) ovl_xc_pack_fail(XC_R_PREVIEW);
         xc_inval(152, 24, XC_W - 1, 127);
     }
     (void)xc_msg_up;

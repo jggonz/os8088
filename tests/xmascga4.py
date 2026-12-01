@@ -38,6 +38,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path[:0] = [os.path.join(ROOT, "tools")]
 import os88marty as M  # noqa: E402
 import os88ui  # noqa: E402
+import heapmap  # noqa: E402
 
 PIT_NS = 838.0965
 SLOTS = ("INPUT", "FIRST", "DONE", "SLICE", "TICK", "FULL", "LOAD", "TICKLOAD")
@@ -60,6 +61,19 @@ def symbols():
             if m:
                 out[m[3]] = int(m[1], 16)
     return out
+
+
+def claims(ui):
+    """the claim table (tools/heapmap.Map), read paused and not compacting"""
+    return M.heap_read(ui.m, lambda _: heapmap.Map(
+        ui.m, {n: ui._S(n) for n in ("mem_base", "mem_top", "spl_live", "mem_tab")}))
+
+
+def ours(before, after):
+    """claims in `after` that `before` did not have: the package's own"""
+    old = set((c.seg, c.para, c.own) for c in before.claims)
+    return [{"seg": "%04X" % c.seg, "bytes": c.para * 16, "movable": not c.pinned}
+            for c in after.claims if (c.seg, c.para, c.own) not in old]
 
 
 def ms(units):
@@ -121,6 +135,7 @@ def main():
     res = {}
     with os88ui.boot(a.image, apps=a.apps, machine=a.machine) as ui:
         ui.open_drive("B")
+        before = claims(ui)
         win = ui.open("XMASCGA.O88")
         r = Run(ui, win, sym, a.shots)
         r.until(lambda: r.word("_xc_vseg") == -0x4800 and r.word("_xc_screen") == 0,
@@ -153,6 +168,9 @@ def main():
         res["editor_full_ms"] = p["FULL"][0]
         res["tickload_max_ms"] = p["TICKLOAD"][1]
         r.shot("m04-editor.png")
+        mine = ours(before, claims(ui))
+        res["claims"] = mine
+        res["claims_bytes"] = sum(c["bytes"] for c in mine)
 
         r.key("Enter")                                   # pick the bauble
         r.drained("the strip hiding")

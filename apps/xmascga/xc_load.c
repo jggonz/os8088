@@ -114,10 +114,11 @@ int xc_preview_load(int kind, int id)
     if (xc_pre_seg && xc_pre_kind == kind && xc_pre_id == id) return XP_OK;
     xc_preview_drop();
     r = xp_locate(kind, id, 2);
-    if (r) return r;
+    if (r) { xp_err = r; return r; }
     xt_loading = 1;                     /* the music's gaps here are a load's */
     r = ovl_xc_preview_read(kind, id);
     xt_loading = 0;
+    xp_err = r;                         /* what the interface says (xc_perr) */
     return r;
 }
 
