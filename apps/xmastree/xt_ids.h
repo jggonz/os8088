@@ -3,7 +3,7 @@
 #ifndef XT_IDS_H
 #define XT_IDS_H
 
-#define XT_CONTENT_STAMP 0x5516
+#define XT_CONTENT_STAMP 0x2EBA
 #define XT_NROOMS 16
 #define XT_NTREES 16
 
@@ -12,6 +12,7 @@
 #define XT_PACK_ROOM1 2    /* "XMROOM1.XPK" */
 #define XT_PACK_ROOM2 3    /* "XMROOM2.XPK" */
 #define XT_PACK_MONO 4    /* "XMMONO.XPK" */
+#define XT_PACK_CGA 5    /* "XMCGA.XPK" */
 
 #define XT_ROOM_R01  1    /* Kyiv - Balcony Apartment */
 #define XT_ROOM_R02  2    /* Lviv - Old Town Flat */
@@ -47,7 +48,8 @@
 #define XT_TREE_T15 15    /* Droopy Pine */
 #define XT_TREE_T16 16    /* Tabletop Tree */
 
-/* [id-1] = pack id holding the colour / mono record */
+/* [id-1] = pack id holding the colour / mono record; every colour-CGA
+ * record (depth 2) is in XT_PACK_CGA */
 static const unsigned char xt_room_pack[16][2] = {
     {1,4}, {2,4}, {2,4}, {2,4}, {2,4}, {2,4}, {2,4}, {2,4}, {3,4}, {3,4}, {3,4}, {3,4}, {3,4}, {3,4}, {3,4}, {3,4}};
 static const unsigned char xt_tree_pack[16][2] = {
