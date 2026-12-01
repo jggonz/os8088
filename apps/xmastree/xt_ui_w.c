@@ -33,10 +33,15 @@ static const unsigned char xu_rb[GK_ROLES] = {
     0, 7, 15, 8, 15, 0, 1, 9, 14, 1, 15, 14, 0, 8, 0, 15};
 static const unsigned char xu_rp[GK_ROLES] = {
     14, 7, 15, 8, 15, 0, 1, 9, 14, 1, 15, 14, 0, 8, 0, 15};
+/* 1 bpp (SPEC.md 39.4: grey is a dither there, so no state may rest on
+ * one): on the black ground a control is a white outline round a black
+ * face with white text, and the chosen one - a default button, the tab
+ * shown, an ON switch - is inverted, a white face with black text; a
+ * disabled label is white under gk's 1 bpp screen door */
 static const unsigned char xu_rbm[GK_ROLES] = {
-    0, 15, 15, 0, 15, 0, 0, 15, 15, 0, 15, 7, 0, 8, 0, 15};
+    15, 0, 15, 0, 0, 15, 0, 15, 15, 0, 15, 15, 0, 15, 0, 15};
 static const unsigned char xu_rpm[GK_ROLES] = {
-    15, 15, 15, 0, 15, 0, 0, 15, 15, 0, 15, 7, 0, 8, 0, 15};
+    15, 0, 15, 0, 0, 15, 0, 15, 15, 0, 15, 15, 0, 15, 0, 15};
 
 static int xu_mono(void) { return xt_bpp < 4; }
 
@@ -316,7 +321,7 @@ static void xu_button(int i)
 {
     int x, y, w, h, iw, tw, sz, f, fh, p;
     x = xu_wx[i]; y = xu_wy[i]; w = xu_ww[i]; h = xu_wh[i]; f = xu_wf[i];
-    if (xu_lay == XT_LAY_COMPACT) {
+    if (xu_lay == XT_LAY_COMPACT || xu_mono()) {     /* the icons are black ink */
         gk_button(x, y, w, h, xu_wl[i], xu_wfo[i], xu_bstate(f));
         return;
     }
@@ -381,7 +386,7 @@ static void xu_field(int i)
 
 void xu_draw(int i)
 {
-    int x, y, w, h, f, k, c;
+    int x, y, w, h, f, k, c, m;
     x = xu_wx[i]; y = xu_wy[i]; w = xu_ww[i]; h = xu_wh[i]; f = xu_wf[i];
     k = xu_wk[i];
     switch (k) {
@@ -404,11 +409,12 @@ void xu_draw(int i)
     case K_IBTN: xu_button(i); break;
     case K_TAB: gk_tab(x, y, w, h, xu_wl[i], xu_wfo[i], (f & F_ON) ? 1 : 0); break;
     case K_CELL: xu_ed_cell(i); break;
-    case K_SWATCH:
-        c = xu_ed_swatch_colour(xu_wn[i]);
+    case K_SWATCH:      /* 1 bpp: no colour to show, so the variant's number, inverted when chosen */
+        c = xu_mono() ? -1 : xu_ed_swatch_colour(xu_wn[i]);
         bx_fill(x, y, x + w - 1, y + h - 1, (f & F_ON) ? XT_C_WHITE : XT_C_BLACK);
-        bx_fill(x + 2, y + 2, x + w - 3, y + h - 3, c < 0 ? 7 : c);
-        if (c < 0) gk_textbox(x, y, w, h, xu_wl[i], XT_C_BLACK, XT_F_TEXT08, GK_CENTRE);
+        m = xu_mono() && (f & F_ON);
+        bx_fill(x + 2, y + 2, x + w - 3, y + h - 3, c >= 0 ? c : m ? XT_C_BLACK : xu_mono() ? XT_C_WHITE : 7);
+        if (c < 0) gk_textbox(x, y, w, h, xu_wl[i], m ? XT_C_WHITE : XT_C_BLACK, XT_F_TEXT08, GK_CENTRE);
         break;
     case K_TOGGLE: xu_toggle(i); break;
     case K_CARD: xu_scr_card(i); break;
