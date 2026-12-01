@@ -18,7 +18,9 @@ with the assembly. The depth is forced per scene through bx_setup, so the
 mono path is proven on any adapter; the window then shows a room through
 the ordinary strip loop on the machine's own display (--shots keeps it).
 
-It also prints the fixture's pit_now timings (XDTIME.BIN, 838 ns units):
+It first runs tests/xmdraw/hostrun.py (the same assembly under Unicorn on
+the host: the scripted scenes and 40 random ones; it SKIPs without the
+`unicorn` module). It also prints the fixture's pit_now timings (XDTIME.BIN, 838 ns units):
 on the 4.77 MHz machine these are the XT costs of each primitive.
 
 A failure prints the first differing bytes with plane, row and column.
@@ -67,6 +69,13 @@ def main():
     ap.add_argument("--keep", default=None, help="keep the guest's bands here")
     a = ap.parse_args()
     if os88xmref.main(["", "check-header"]):
+        return 1
+    # the same composer on the host first (Unicorn, seconds): scripted and
+    # random scenes, ABI on every call; SKIPs without the unicorn module
+    import subprocess
+    if subprocess.call([sys.executable, os.path.join(HERE, "xmdraw", "hostrun.py"),
+                        "--fuzz", "40"]):
+        print("FAIL: tests/xmdraw/hostrun.py")
         return 1
     out = a.keep or tempfile.mkdtemp(prefix="xmdraw-")
     os.makedirs(out, exist_ok=True)
