@@ -1723,6 +1723,8 @@ def cmd_build(a):
                 craw = planes_of(crow, w, 4)
                 mraw = planes_of(mrow, w, 1)
                 check_room_meta(aid, rmeta.get(aid), crow)
+                for pr in audit_room(aid, rmeta[aid], crow)[1]:
+                    raise BuildError('%s: %s (os88xmart.py audit)' % (aid, pr))
             else:
                 w, h, crow = check_source(src, 'spr')
                 _, _, mrow = check_source(mon, 'spr-m', w, h)
@@ -1735,6 +1737,8 @@ def cmd_build(a):
                 mraw = planes_of(mrow, w, 1, key=MONO_KEY, mask=True)
                 if folder == 'trees':
                     check_tree_meta(aid, tmeta.get(aid), crow)
+                    for pr in audit_tree(aid, tmeta.get(aid, {}), crow)[1]:
+                        raise BuildError('%s: %s (os88xmart.py audit)' % (aid, pr))
             report.append({'id': aid, 'w': w, 'h': h,
                            'colour_raw': len(craw), 'colour_lz4': lz4_size(craw, a.opt),
                            'mono_raw': len(mraw), 'mono_lz4': lz4_size(mraw, a.opt)})
@@ -2166,6 +2170,158 @@ def write_ids(path, stamp, man, deco=None):
     return True
 
 
+# ---------------------------------------------------------------- audit
+
+HEAT_ROOMS = {'R02': 'stove', 'R03': 'fireplace', 'R04': 'fireplace',
+              'R06': 'stove', 'R08': 'stove', 'R11': 'fireplace'}
+
+
+def audit_room(aid, m, rows):
+    """The metadata facts a reviewer checks, and the problems: -> (facts,
+    problems).  Shared by `audit` (with pictures) and `build` (FAILS)."""
+    sys.path.insert(0, HERE)
+    import os88xmpack as P
+    probs = []
+    gx, gy, gwb, gh, gm = glass_mask(rows, m)
+    grid = surface_grid(m)
+    meta = P.room_meta(int(aid[1:]), m, (gx, gy, gwb, gh), grid)
+    if len(meta) != 656:
+        probs.append('room meta %d bytes, not 656' % len(meta))
+    nwall = grid.count(1)
+    nfloor = grid.count(2)
+    if not nwall:
+        probs.append('no WALL surface cell (wreath, picture, window star need one)')
+    if not nfloor:
+        probs.append('no FLOOR surface cell')
+    glass_px = sum(bin(b).count('1') for b in gm)
+    if not glass_px:
+        probs.append('glass mask is empty (no snow)')
+    heat = m.get('heat', {'kind': 'none'})
+    want = HEAT_ROOMS.get(aid, 'none')
+    if heat.get('kind', 'none') != want:
+        probs.append('heat %s, the art has %s' % (heat.get('kind', 'none'), want))
+    sk = m.get('skirting_y', 0)
+    for sh in m.get('shelf', []):
+        if sh['y'] >= sk:
+            probs.append('shelf %r at or below the skirting %d' % (sh, sk))
+        if sh.get('kind') not in ('sill', 'mantel', 'stove', 'ledge'):
+            probs.append('shelf kind %r' % sh.get('kind'))
+    for t in m.get('tree', []):
+        if not any(_in_poly_closed(t['cx'], t['floor_y'], q) for q in m.get('floor', [])):
+            probs.append('tree anchor %d,%d is not on the floor' % (t['cx'], t['floor_y']))
+        if t.get('clear_h', 0) < 280:
+            probs.append('tree anchor %d,%d clears only %d rows' % (t['cx'], t['floor_y'],
+                                                                   t.get('clear_h', 0)))
+    facts = {'anchors': len(m.get('tree', [])), 'wall_cells': nwall, 'floor_cells': nfloor,
+             'shelves': ' '.join('%s@%d' % (q['kind'], q['y']) for q in m.get('shelf', [])) or '-',
+             'glass_px': glass_px, 'glass_bytes': gwb * gh, 'heat': heat.get('kind', 'none'),
+             'meta': len(meta)}
+    return facts, probs
+
+
+def audit_tree(aid, m, rows):
+    sys.path.insert(0, HERE)
+    import os88xmpack as P
+    probs = []
+    tm = derive_tree(rows, m)
+    h, w = len(rows), len(rows[0])
+    gw, gh, grid = canopy_bits(rows, tm['stand_y'], tm['foliage'])
+    meta = P.tree_meta(int(aid[1:]), w, h, tm, grid, gw, gh)
+    if len(meta) > 1280:
+        probs.append('tree meta %d bytes > 1,280' % len(meta))
+    if not tm['topper']:
+        probs.append('no topper anchor')
+    for x, y in tm['topper']:
+        if rows[y][x] == KEY:
+            probs.append('topper %d,%d is not on the tree' % (x, y))
+    if not tm.get('drape'):
+        probs.append('no drape path')
+    if not tm.get('string'):
+        probs.append('no string path')
+    for kind in ('drape', 'string'):
+        for pth in tm.get(kind, []):
+            if len(pth) < 2:
+                probs.append('%s path of %d points' % (kind, len(pth)))
+            off = sum(1 for x, y in pth if rows[y][x] == KEY)
+            if off > len(pth) // 4:
+                probs.append('%s path has %d of %d points off the tree' % (kind, off, len(pth)))
+            if max(y for _, y in pth) >= tm['stand_y']:
+                probs.append('%s path dips to the stand' % kind)
+    ncan = sum(1 for v in grid if v)
+    if ncan < 20:
+        probs.append('only %d canopy cells' % ncan)
+    span = max(x for x, _ in sum(tm.get('drape', []) + tm.get('string', []), [])) - \
+        min(x for x, _ in sum(tm.get('drape', []) + tm.get('string', []), [])) \
+        if tm.get('drape') else 0
+    facts = {'size': '%dx%d' % (w, h), 'stand_y': tm['stand_y'], 'toppers': len(tm['topper']),
+             'canopy_cells': ncan, 'drapes': len(tm.get('drape', [])),
+             'strings': len(tm.get('string', [])), 'path_span': span,
+             'small': int(bool(tm['small'])), 'meta': len(meta)}
+    return facts, probs
+
+
+def cmd_audit(a):
+    """Every room and tree: an overlay picture under art-preview/audit/ and
+    a table of facts and problems; rc 1 on any problem."""
+    np = _np()
+    from PIL import Image, ImageDraw
+    out = os.path.join(PREVIEW_DIR, 'audit')
+    os.makedirs(out, exist_ok=True)
+    rmeta = load_toml(os.path.join(ART, 'rooms.toml'))
+    tmeta = load_toml(os.path.join(ART, 'trees.toml'))
+    man = load_manifest()
+    bad = 0
+    for aid in ROOM_IDS:
+        rows = read_indexed(os.path.join(ART, man['assets'][aid]['source']))[3]
+        m = rmeta[aid]
+        facts, probs = audit_room(aid, m, rows)
+        rgb = to_rgb(np.array([list(r) for r in rows], dtype=np.uint8), EGA)
+        im = Image.fromarray(overlay_room(rgb, m, grid=False)).convert('RGBA')
+        ov = Image.new('RGBA', im.size, (0, 0, 0, 0))
+        d = ImageDraw.Draw(ov)
+        g = surface_grid(m)
+        for i, v in enumerate(g):
+            if v:
+                cx, cy = (i % 56) * 8, (i // 56) * 8
+                d.rectangle((cx + 3, cy + 3, cx + 4, cy + 4),
+                            fill=(80, 80, 255, 255) if v == 1 else (0, 255, 0, 255))
+        for t in m.get('tree', []):
+            cx, fy = t['cx'], t['floor_y']
+            d.line((cx - 8, fy, cx + 8, fy), fill=(255, 0, 0, 255), width=2)
+            d.line((cx, fy - 8, cx, fy + 8), fill=(255, 0, 0, 255), width=2)
+            d.line((cx, fy - t.get('clear_h', 0), cx, fy), fill=(255, 128, 0, 160))
+        for sh in m.get('shelf', []):
+            d.text((sh['x1'] + 1, sh['y'] - 10), sh['kind'], fill=(255, 255, 0, 255))
+        heat = m.get('heat', {})
+        if heat.get('kind', 'none') != 'none':
+            r = heat['opening']
+            d.text((r[0], r[1] - 10), heat['kind'], fill=(255, 64, 64, 255))
+        im = Image.alpha_composite(im, ov).convert('RGB').resize((896, 672), Image.NEAREST)
+        im.save(os.path.join(out, 'audit-%s.png' % aid))
+        bad += bool(probs)
+        print('%s %-14s %s%s' % (aid, ROOM_NAMES[aid][0], ' '.join('%s=%s' % kv for kv in facts.items()),
+                                 ''.join('\n    PROBLEM: ' + p for p in probs)))
+    tiles = []
+    for aid in TREE_IDS:
+        rows = read_indexed(os.path.join(ART, man['assets'][aid]['source']))[3]
+        m = tmeta.get(aid, {})
+        facts, probs = audit_tree(aid, m, rows)
+        idx = np.array([list(r) for r in rows], dtype=np.uint8)
+        im = Image.fromarray(overlay_tree(idx, derive_tree(rows, m), 2))
+        im.save(os.path.join(out, 'audit-%s.png' % aid))
+        tiles.append(im)
+        bad += bool(probs)
+        print('%s %-16s %s%s' % (aid, TREE_NAMES[aid], ' '.join('%s=%s' % kv for kv in facts.items()),
+                                 ''.join('\n    PROBLEM: ' + p for p in probs)))
+    W = 8 * 490
+    sheet = Image.new('RGB', (W, 2 * 560), (40, 40, 60))
+    for i, t in enumerate(tiles):
+        sheet.paste(t, ((i % 8) * 490, (i // 8) * 560 + 560 - t.height))
+    sheet.save(os.path.join(out, 'audit-trees.png'))
+    print('audit pictures: %s' % out)
+    return 1 if bad else 0
+
+
 # ---------------------------------------------------------------- thumbnails
 
 THUMB_ROOM = (128, 96)          # XMASTREE-SPEC 4.7
@@ -2578,6 +2734,8 @@ def main(argv=None):
     d = sub.add_parser('draft')
     d.add_argument('ids', nargs='*')
     d.set_defaults(fn=cmd_draft)
+    au = sub.add_parser('audit')
+    au.set_defaults(fn=cmd_audit)
     th = sub.add_parser('thumbs')
     th.add_argument('ids', nargs='*')
     th.set_defaults(fn=cmd_thumbs)

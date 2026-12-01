@@ -232,7 +232,7 @@ heat = { kind = "none" }
 [R16]
 name = "Istanbul"
 label = "Bosphorus Apartment"
-skirting_y = 212
+skirting_y = 231
 tree = [ { cx = 120, floor_y = 318, clear_h = 280 }, { cx = 300, floor_y = 320, clear_h = 280 } ]
 floor = [ [[0, 231], [447, 231], [447, 335], [0, 335]] ]
 wall = [ [[0, 34], [159, 34], [159, 209], [0, 209]] ]
