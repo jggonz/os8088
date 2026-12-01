@@ -94,7 +94,9 @@ static void test_placement(void)
     CHECK(!xt_place_test(1, T1X - 30, T1Y + 56) && xt_pt_reason == XT_R_NOTREE);
     /* toppers snap to a free anchor, nearest first, within 48 px */
     CHECK(xt_place_test(10, T1X + 48, T1Y + 6) && xt_pt_attach == (XT_S_TOPPER | 0) && xt_pt_x == 48 && xt_pt_y == 4);
-    CHECK(!xt_place_test(10, 0, 0) && xt_pt_reason == XT_R_FAR);
+    CHECK(!xt_place_test(10, 0, 0) && xt_pt_reason == XT_R_FAR);                      /* outside the tree box */
+    CHECK(xt_place_test(10, T1X + 90, T1Y + 110) && xt_pt_x == 32 && xt_pt_y == 24);   /* anywhere inside it */
+    CHECK(!xt_place_test(10, T1X + 96, T1Y + 60) && xt_pt_reason == XT_R_FAR);
     CHECK(xt_cmd_place(10, T1X + 48, T1Y + 6, 0) == 0 && xt_item[xt_last_slot].attach == XT_S_TOPPER);
     CHECK(xt_place_test(10, T1X + 48, T1Y + 6) && xt_pt_attach == (XT_S_TOPPER | 0x10) && xt_pt_x == 32 && xt_pt_y == 24);
     CHECK(xt_cmd_place(10, T1X + 48, T1Y + 6, 1) == 0);
@@ -207,11 +209,11 @@ static void test_commands_and_dirty(void)
     /* effects: fire needs a heat source, undoable, never unsaves the scene */
     fresh(1, 1, 0);
     CHECK(xt_cmd_effects(XT_FX_FIRE | XT_FX_SNOW | (XT_LIGHTS_TWINKLE << 2)) == 0);
-    CHECK(xt_fx == (XT_FX_FIRE | XT_FX_SNOW | 8) && !xt_scene_dirty());
+    CHECK(xt_fx == (XT_FX_FIRE | XT_FX_SNOW | 8) && xt_scene_dirty());
     CHECK(xt_cmd_effects(0xC) == XT_R_BADFX && xt_cmd_effects(0x10) == XT_R_BADFX);
     dirty_clear();
     CHECK(xt_cmd_effects(XT_FX_SNOW) == 0 && h_dirty_n == 1 && dirty_is(0, 176, 176, 239, 223));   /* fire out: its opening */
-    CHECK(xt_undo() == 0 && xt_fx == (XT_FX_FIRE | XT_FX_SNOW | 8) && !xt_scene_dirty());
+    CHECK(xt_undo() == 0 && xt_fx == (XT_FX_FIRE | XT_FX_SNOW | 8) && xt_scene_dirty());
     g = xt_cmd_place(15, T1X + 48, T1Y + 52, 0); CHECK(g == 0);
     dirty_clear();
     CHECK(xt_cmd_effects(4) == 0 && h_dirty_n == 3 && dirty_is(0, 176, 176, 239, 223) && dirty_is(1, 16, 40, 79, 139));  /* fire, snow, the string */
@@ -539,10 +541,12 @@ static void test_revision(void)
     CHECK(xt_place_test(25, 300, 100) && !xt_scene_dirty());              /* a preview is not a command */
     CHECK(place(25, 300, 100, 0) == 0 && xt_scene_dirty());
     xt_scene_mark_saved(); CHECK(!xt_scene_dirty());
-    CHECK(xt_cmd_effects(XT_FX_SNOW) == 0 && !xt_scene_dirty());           /* effects never unsave */
-    CHECK(xt_cmd_effects(XT_FX_FIRE | XT_FX_SNOW | 4) == 0 && !xt_scene_dirty());
-    CHECK(xt_undo() == 0 && xt_undo() == 0 && !xt_scene_dirty());         /* undoing effects is not an edit */
-    CHECK(xt_undo() == 0 && xt_scene_dirty());                              /* undoing the placement is */
+    CHECK(xt_cmd_effects(XT_FX_SNOW) == 0 && xt_scene_dirty());            /* an effect switch unsaves */
+    xt_scene_mark_saved();
+    CHECK(xt_cmd_effects(XT_FX_FIRE | XT_FX_SNOW | 4) == 0 && xt_scene_dirty());
+    xt_scene_mark_saved(); CHECK(!xt_scene_dirty());
+    CHECK(xt_undo() == 0 && xt_scene_dirty());                              /* so does undoing one */
+    CHECK(xt_undo() == 0 && xt_undo() == 0 && xt_scene_dirty());
     CHECK(xt_redo() == 0);
     xt_scene_mark_saved(); st_take(&a);
     xt_item[0].seq = xt_item[0].seq; CHECK(!xt_scene_dirty());

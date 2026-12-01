@@ -372,7 +372,7 @@ static int xt_try(XTByte s)
             if (d < best) { best = d; bi = (int)i; }
         }
         if (bi < 0) return XT_R_NOANCHOR;
-        if (best > XT_ANCHOR_RANGE) return XT_R_FAR;
+        if (xt_lx < 0 || xt_lx >= (XTInt)VTW(XT_TM_W) || xt_ly < 0 || xt_ly >= (XTInt)VTW(XT_TM_H)) return XT_R_FAR;
         xt_pt_x = (XTInt)VTW(XT_TM_TOPPER + 4 * (XTWord)bi);
         xt_pt_y = (XTInt)VTW(XT_TM_TOPPER + 4 * (XTWord)bi + 2);
         xt_pt_attach = (XTByte)(s | (bi << 4));
@@ -398,7 +398,7 @@ static int xt_try(XTByte s)
             }
         }
         if (bi < 0) return XT_R_NOPATH;
-        if (best > XT_ANCHOR_RANGE) return XT_R_FAR;
+        if (xt_lx < 0 || xt_lx >= (XTInt)VTW(XT_TM_W) || xt_ly < 0 || xt_ly >= (XTInt)VTW(XT_TM_H)) return XT_R_FAR;
         off = xt_tree_path((XTWord)(base + (XTWord)bi));
         xt_pt_x = (XTInt)VTB(off + 1); xt_pt_y = (XTInt)(2 * VTB(off + 2));
         xt_pt_attach = (XTByte)(s | (bi << 4));

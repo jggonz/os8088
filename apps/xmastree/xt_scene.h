@@ -60,7 +60,7 @@ typedef unsigned char XTByte;
 #define XT_TREEMETA_MAX 1280
 #endif
 #define XT_SNAP_RANGE 12        /* shelf snap, pixels (6.5) */
-#define XT_ANCHOR_RANGE 48      /* topper / path snap reach, pixels */
+/* toppers and paths snap from anywhere over the tree's bounding box; outside it XT_R_FAR */
 #define XT_REMAP_RANGE 4        /* remap snap reach, in 4-px canopy cells = 16 px */
 
 /* ---- surfaces (5.3), layers (6.2) ---------------------------------------- */
