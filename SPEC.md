@@ -263285,28 +263285,30 @@ and far-calls `CTRL.DRV`'s `CPE_ONDRAG` entry. The head of that entry,
 asks one question before it is a drag:
 
 ```
-modc_e_ondrag:  cmp byte [cs:cp_brw], 0  ; a Browse dialog of ours is pending
-                je  .drag
+modc_e_ondrag:  cmp word [fdlg_rqcb], cpf_cp_ondrag ; a Browse dialog of ours
+                jne .drag
                 cmp di, fdlg_name        ; ...and this is its answer
                 jne .drag
                 jmp cp_brw_done          ; entered FAR, ends in kretf_bp
 .drag:          CPWF CWV_DRAG
 ```
 
-`cp_brw` is one byte of `CTRL.DRV`'s kept scratch (`.modcb`, §2.8.3), written
-as `cp_wide` is (`CSDO ... CSEG`): **set** by `CPG_WALL` AL = 5 (§136.12.2)
-once `fdlg_open` has answered CF = 0, and **cleared** at the head of
-`cp_brw_done`, at the head of `modc_e_onclick` (before its `CPWF`, so a press
-on either face clears it) and by `cpg_open` on a fresh open (a dropped image's
-scratch is kept, §2.8.3, so a panel closed with a dialog cancelled could
-otherwise reopen armed).
+**The marker is the dialog's own**: `fdlg_open` keeps the completion it was
+handed in `[fdlg_rqcb]` (resident `.bss` on every wallpaper kernel, §38.6), so
+naming `cpf_cp_ondrag` there IS "a Browse of ours is pending" and no byte of
+`CTRL.DRV` holds a flag - a flag of its own was a `.modcb` byte and four
+`CSDO` stores, which kern_mega's `CTRL.DRV` had no room for. It is **cleared**
+(`and word [fdlg_rqcb], 0`) at the head of `modc_e_onclick`, before its
+`CPWF`, so a press on either face ends the wait. That is safe because no
+chooser can be up when a press reaches the panel: `fdlg_grab` swallows every
+press outside the chooser (§38.2), and `fdlg_reap` reads the word only at a
+commit.
 
 **A cancel needs no hook.** `fdlg_reap` calls nothing back on a cancel, so
-the flag simply stands. A real drag only ever follows a PRESS the panel took
-(§13.8.3) - and that press cleared the flag first - and while the dialog is
-up every press outside it is swallowed (`fdlg_grab`, §38.2), so a drag with
-the flag set cannot reach the entry. Browse fires on a release, so no press is
-still held when the dialog goes up.
+the word simply stands. A real drag only ever follows a PRESS the panel took
+(§13.8.3), and that press cleared it first; Browse fires on a release, so no
+press is still held when the dialog goes up. A later chooser of anyone else's
+writes its own completion over it.
 
 **No path is built.** The answer is a bare 8.3 name and its folder is
 current, so `cp_sbuf` (CP_SBUF = 28) is never stretched and nothing in the
@@ -263326,7 +263328,7 @@ range-checks the row and dispatches through `PKG_DISP`.
 |---|---|---|---|
 | 3 **HERE** (`WLG_HERE`) | `WLV_HERE` 4 | SI = a BARE NUL 8.3 name in the kernel segment, in the CURRENT volume and folder | CHOOSE (§136.4) with no walk: `wl_read` is handed AL = 2 and `wl_walk` answers CF = 0 at once, so the name is read where the machine stands. Then checked, written to `DESKWALL.WAL`, shown, `'WP'` = 1 owed and the repaint posted, exactly as CHOOSE |
 | 4 **MEM** (`WLG_MEM`) | `WLV_MEM` 5 | ES:SI = a whole §136.2 file in ANY segment, CX = its length | refused `WLR_BAD` past `WL_FMAX` (2,580) before a byte is copied; else copied into `wl_scr`, then `wl_check`, `DESKWALL.WAL`, shown - CHOOSE's tail. The package door (§136.12.4) |
-| 5 **BROWSE** (`WLG_BROWSE`) | (the gate's own) | - | the Standard File dialog, mode Open, over the open panel's window, SI = 0 (§38.10's remembered name), DI = `cpf_cp_ondrag`; `cp_brw` set. CF = 0, AL = 0 the dialog is up and the answer will come (§136.12.3); CF = 1, AL = `WLR_OP` no panel or a dialog already up, and nothing changed |
+| 5 **BROWSE** (`WLG_BROWSE`) | (the gate's own) | - | the Standard File dialog, mode Open, over the open panel's window, SI = 0 (§38.10's remembered name), DI = `cpf_cp_ondrag` (§136.12.1). CF = 0, AL = 0 the dialog is up and the answer will come (§136.12.3); CF = 1, AL = `WLR_OP` no panel or a dialog already up, and nothing changed |
 | 6+ | - | - | CF = 1, AL = `WLR_OP` |
 
 The gate's numbers and the module's differ for HERE and MEM on purpose:
@@ -263335,20 +263337,26 @@ renumber would change a byte of every wallpaper kernel's image for nothing;
 the gate maps AL 3 and 4 to verbs 4 and 5 with one `inc`. A refusal of either
 changes nothing, as CHOOSE's (§136.4.1), and the gate drops `WALL.DRV` again
 when none was shown before. The `WLG_*` and `WLV_*` equates are
-`kernel/wallmod.inc`'s.
+`kernel/wallmod.inc`'s. **A file longer than any `.WAL` is `WLR_BAD`** on every
+read verb (CHOOSE and HERE alike): `wl_read` answers `dskw_read`'s `FERR_BIG`
+(the file exceeds `WL_FMAX`, refused before a data sector is read) as
+`wl_check` answers a wrong length, since that is what it is.
 
 #### 136.12.3 What a Browse answer does (`cp_brw_done`, `CTRL.DRV`)
 
-The answer is sorted by its EXTENSION against a four-row table in the image
-(`WAL`, `PNG`, `JPG`, `JPE`); a name with no extension, a longer one, or any
-other is refused with the toast **`Not a PNG, JPG or WAL`** and nothing is
-read.
+The answer is sorted by its EXTENSION against a three-row table in the image
+(`PNG`, `JPG`, `JPE`).
 
-1. **`.WAL`**: a size (DX:CX, §38.6.1) over `WL_FMAX` is refused before any
-   I/O with **`Not a wallpaper`**; otherwise `CPG_WALL` AL = 3 HERE with SI =
-   `fdlg_name`. `WLR_BAD` toasts `Not a wallpaper`, any other refusal
-   `Wallpaper unavailable` (the page's own wording, §136.8.4). Success needs
-   no word: the ground changes.
+1. **Anything that is not a picture is offered as a `.WAL`**: `CPG_WALL`
+   AL = 3 HERE with SI = `fdlg_name`, and the `.WAL`'s own checks are the
+   refusal - a file that is not one fails `wl_check` (or is longer than any
+   `.WAL`, which is refused before a data sector is read, §136.12.2) and
+   answers `WLR_BAD`, toasted **`Not a PNG, JPG or WAL`**; nothing changes. A
+   `.TXT` therefore costs a directory stat and, if it is short, one read - a
+   separate test by extension was 32 bytes kern_mega's `CTRL.DRV` did not
+   have, and the read decides better than the name (a `.WAL` renamed still
+   works). Any other refusal toasts `Wallpaper unavailable` (the page's own
+   wording, §136.8.4). Success needs no word: the ground changes.
 2. **`.PNG`, `.JPG`, `.JPE`**: `WALLIMP.O88` is started with the picture as
    its DOCUMENT, by the double-click's own route (§54.4), POSTED - the
    completion holds the gfx lock and a launch wants it free, which is
@@ -263359,13 +263367,15 @@ read.
      `assoc_run` takes the document's home from the bank (§21.5.4);
    - `WALLIMP` needs an app SLOT, and it declares no extension (PNG and JPG
      are PiXEL's), so no harvest gives it one: `cp_brw_done` takes it with
-     `assoc_app_get` on the stem `WALLIMP ` - one of the session's
-     `ASSOC_NAPP` slots, spent once, and found again by name after;
+     `assoc_app_get` on the stem `WALLIMP ` (`assoc_stem_of` pads it) - one
+     of the session's `ASSOC_NAPP` slots, spent once, and found again by
+     name after;
    - a slot never seen (`assoc_drv` = 0FFh) is given the boot volume's
-     `SYSTEM\` folder as its HINT, so rung 1 of §54.4.2 looks there first.
-     Finding the folder is one quiet stand on the boot root and one
-     `dskw_stat` (`drv_vol_bank` ... `drv_vol_back` around it, §51.5.2), and
-     a hint is only a place to look - the rung re-checks the name;
+     `SYSTEM\` folder as its HINT, so rung 1 of §54.4.2 looks there first:
+     a quiet stand on the boot root, the page's own walk into `SYSTEM`
+     (`cp_wal_cd`, §136.8.7) and `assoc_hint_here`, with `drv_vol_bank` ...
+     `drv_vol_back` around it (§51.5.2). A hint is only a place to look - the
+     rung re-checks the name;
    - `[assoc_dapp]` = the slot and `[ui_post]` raised: `ui_task`'s next pass
      runs `assoc_run`.
 
