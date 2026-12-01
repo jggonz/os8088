@@ -58,7 +58,7 @@ V2MAX = 63                      # ...which holds a cell below this, or 0xFF
 CFG_SIG = b"O88CFG\0\0"
 CFG_GEN_V = 3
 CFG_REC0 = 10
-CFG_FBUF = 198                  # SPEC.md 2.8.7: a file this size or less
+CFG_FBUF = 203                  # SPEC.md 2.8.7: a file this size or less
                                 # carries no trailer the boot will read.
                                 # kern_big's - the only kernel that reads a
                                 # trailer - and DERIVED there (driver.inc), so
@@ -78,7 +78,10 @@ CFG_FBUF = 198                  # SPEC.md 2.8.7: a file this size or less
                                 # did it again to nine rows - and 174 until
                                 # #410's 'JS' joystick blob (24 bytes: a
                                 # CFR_HDR and DRV_JBLOB_SZ 20; main left
-                                # this at 164 when it landed)
+                                # this at 164 when it landed) - and 198
+                                # until #413's 'P1' PC1 refresh byte (31.10.5,
+                                # five bytes; main's own 198 is 193 + 'P1',
+                                # this tree's 203 is that plus 'WP')
 CFG_MAXFILE = 4096              # ...and one this size or more is refused
 
 # --- SPEC.md 110.5 ------------------------------------------------------------

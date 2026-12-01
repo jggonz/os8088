@@ -1194,7 +1194,7 @@ short = "Sample Applesoft program"
 ["WIN16.O88"]
 title = "WIN16"
 kind = "program"
-summary = "Runs Windows 3.0 programs in os8088 windows: their menus, dialogs, controls and icons, as Windows 3.0 drew them. Bring your own programs."
+summary = "Runs Windows 3.0 and 3.1 programs in os8088 windows: their menus, dialogs, controls and icons, as Windows drew them. Bring your own programs."
 short = "Runs Windows 3.x programs"
 
 ["WIN16/"]
@@ -1767,3 +1767,377 @@ title = "Byteopoly"
 kind = "program"
 summary = "A property-trading board game about collecting vintage computers, for 2 to 4 players on one PC or on two PCs joined by a null-modem cable. Buy, auction, trade and upgrade computers from the Commodore PET to the 486DX2, and outlast the others."
 short = "Vintage-computer trading game"
+
+# --- carried back from the website's guide, where these were first written --
+
+["2B99.BAS"]
+title = "99 Things"
+kind = "document"
+summary = "The 99 Things game, a 2BASIC program. Run it from 2BASIC."
+short = "99 Things program"
+
+["2B99.MF"]
+title = "99 Things manifest"
+kind = "data"
+summary = "The list of pictures 2BRES built 99 Things' pack from."
+short = "Pack manifest"
+
+["2B99.RES"]
+title = "99 Things pictures"
+kind = "data"
+summary = "The sprite pack 99 Things loads: its 16-by-16 pictures."
+short = "99 Things sprites"
+
+["2B99/"]
+title = "99 Things"
+kind = "folder"
+summary = "99 Things, a 2BASIC game: click every picture that matches the target before time runs out. LOAD \"\\GAMES\\2B99\" in 2BASIC."
+short = "99 Things game"
+
+["2BASIC.O88"]
+title = "2BASIC"
+kind = "program"
+summary = "A BASIC interpreter: type numbered lines, LIST and RUN them. Programs draw, play sounds and show forms and dialogs."
+short = "BASIC interpreter"
+
+["2BASIC/"]
+title = "2BASIC"
+kind = "folder"
+summary = "2BASIC, its resource editor, its games, examples and tests."
+short = "2BASIC and its programs"
+
+["2BCHECK.BAS"]
+title = "Checkers"
+kind = "document"
+summary = "The checkers game, a 2BASIC program. Run it from 2BASIC."
+short = "Checkers program"
+
+["2BCHECK/"]
+title = "2BCHECK"
+kind = "folder"
+summary = "A checkers game written in 2BASIC. LOAD \"\\GAMES\\2BCHECK\" in 2BASIC."
+short = "Checkers game"
+
+["2BRES.O88"]
+title = "2BRES"
+kind = "program"
+summary = "The editor for 2BASIC's resource packs: banks of sprites, pictures, text and numbers."
+short = "2BASIC resource editor"
+
+["2BRES.TXT"]
+title = "Blackjack pack notes"
+kind = "document"
+summary = "How the Blackjack card pack was built in 2BRES. Double-click to read it in Note Pad."
+short = "Card pack notes"
+
+["2BRES/"]
+title = "2BRES samples"
+kind = "folder"
+summary = "Sample pictures, text and a finished pack for trying 2BRES."
+short = "2BRES samples"
+
+["AUTOFORM.BAS"]
+title = "Autoform test"
+kind = "document"
+summary = "One of 2BASIC's acceptance programs. LOAD it and RUN it; it reports what passed."
+short = "2BASIC test program"
+
+["AUTOGFX.BAS"]
+title = "Autogfx test"
+kind = "document"
+summary = "One of 2BASIC's acceptance programs. LOAD it and RUN it; it reports what passed."
+short = "2BASIC test program"
+
+["AUTOLANG.BAS"]
+title = "Autolang test"
+kind = "document"
+summary = "One of 2BASIC's acceptance programs. LOAD it and RUN it; it reports what passed."
+short = "2BASIC test program"
+
+["AUTOPRMT.BAS"]
+title = "Autoprmt test"
+kind = "document"
+summary = "One of 2BASIC's acceptance programs. LOAD it and RUN it; it reports what passed."
+short = "2BASIC test program"
+
+["AUTOR3.BAS"]
+title = "Autor3 test"
+kind = "document"
+summary = "One of 2BASIC's acceptance programs. LOAD it and RUN it; it reports what passed."
+short = "2BASIC test program"
+
+["BASICS.BAS"]
+title = "BASIC example"
+kind = "document"
+summary = "A 2BASIC example of the language itself: variables, loops, arrays and strings."
+short = "Language example"
+
+["BLACKJAK.BAS"]
+title = "Blackjack"
+kind = "document"
+summary = "The Blackjack game, a 2BASIC program. Run it from 2BASIC."
+short = "Blackjack program"
+
+["BLACKJAK/"]
+title = "Blackjack"
+kind = "folder"
+summary = "Blackjack written in 2BASIC, with its card pictures. LOAD \"\\GAMES\\BLACKJAK\" in 2BASIC."
+short = "Blackjack game"
+
+["BREADXT/"]
+title = "Breadboard XT"
+kind = "folder"
+summary = "Breadboard XT, its help and its eight example circuits."
+short = "Breadboard XT and its examples"
+
+["BYTEOPLY/"]
+title = "Byteopoly"
+kind = "folder"
+summary = "Byteopoly, the board game about trading vintage computers."
+short = "Byteopoly"
+
+["CARDS.MF"]
+title = "Cards manifest"
+kind = "data"
+summary = "The list of pictures 2BRES built the card pack from."
+short = "Pack manifest"
+
+["CARDS.RES"]
+title = "Card pictures"
+kind = "data"
+summary = "Blackjack's card pack: 53 sprites, one for each card and its back. Opens in 2BRES."
+short = "Blackjack card sprites"
+
+["CARDS0.BMP"]
+title = "Cards, sheet 1"
+kind = "picture"
+summary = "One of the four bitmaps the card pack was made from."
+short = "Card artwork"
+
+["CARDS1.BMP"]
+title = "Cards, sheet 2"
+kind = "picture"
+summary = "One of the four bitmaps the card pack was made from."
+short = "Card artwork"
+
+["CARDS2.BMP"]
+title = "Cards, sheet 3"
+kind = "picture"
+summary = "One of the four bitmaps the card pack was made from."
+short = "Card artwork"
+
+["CARDS3.BMP"]
+title = "Cards, sheet 4"
+kind = "picture"
+summary = "One of the four bitmaps the card pack was made from."
+short = "Card artwork"
+
+["COLOR4.BMP"]
+title = "Colour sample"
+kind = "picture"
+summary = "A 16-colour sample picture for trying 2BRES."
+short = "Sample picture"
+
+["DRAWING.BAS"]
+title = "Drawing example"
+kind = "document"
+summary = "A 2BASIC example that draws boxes, lines and circles."
+short = "Drawing example"
+
+["EVENTUI.BAS"]
+title = "Eventui test"
+kind = "document"
+summary = "One of 2BASIC's acceptance programs. LOAD it and RUN it; it reports what passed."
+short = "2BASIC test program"
+
+["EVTSCAN.BAS"]
+title = "Evtscan test"
+kind = "document"
+summary = "One of 2BASIC's acceptance programs. LOAD it and RUN it; it reports what passed."
+short = "2BASIC test program"
+
+["EXAMPLE.TXT"]
+title = "Example text"
+kind = "document"
+summary = "Sample text to add to a pack in 2BRES."
+short = "Sample text"
+
+["EXAMPLES/"]
+title = "Examples"
+kind = "folder"
+summary = "Five short 2BASIC programs, on the language, drawing, forms, sound and named resources. LOAD one and RUN it."
+short = "2BASIC examples"
+
+["FORMISO.BAS"]
+title = "Formiso test"
+kind = "document"
+summary = "One of 2BASIC's acceptance programs. LOAD it and RUN it; it reports what passed."
+short = "2BASIC test program"
+
+["FORMS.BAS"]
+title = "Forms example"
+kind = "document"
+summary = "A 2BASIC example that builds a form with a check box and a Done button and waits for clicks."
+short = "Forms example"
+
+["MAP.DAT"]
+title = "Map data"
+kind = "data"
+summary = "Sample binary data for a 2BRES pack."
+short = "Sample data"
+
+["MIXED.RES"]
+title = "Mixed pack"
+kind = "data"
+summary = "A finished pack holding one of each kind of resource. Open it in 2BRES."
+short = "Sample pack"
+
+["MULTIBAS/"]
+title = "Two programs"
+kind = "folder"
+summary = "A test folder holding two BASIC programs, to show that LOAD needs the full name when a folder has more than one."
+short = "LOAD test folder"
+
+["NOTES.TXT"]
+title = "Notes"
+kind = "document"
+summary = "Sample notes to add to a pack in 2BRES."
+short = "Sample text"
+
+["ONE.BAS"]
+title = "One test"
+kind = "document"
+summary = "One of 2BASIC's acceptance programs. LOAD it and RUN it; it reports what passed."
+short = "2BASIC test program"
+
+["RESDEMO.BAS"]
+title = "Resources example"
+kind = "document"
+summary = "A 2BASIC example that loads a resource pack and reads its named entries."
+short = "Resources example"
+
+["RESDEMO.RES"]
+title = "Resources example pack"
+kind = "data"
+summary = "The resource pack RESDEMO.BAS loads."
+short = "Example pack"
+
+["RESGUIDE.TXT"]
+title = "2BRES guide"
+kind = "document"
+summary = "How to use 2BRES and what each kind of resource holds. Double-click to read it in Note Pad."
+short = "Guide to 2BRES"
+
+["RESINFO.TXT"]
+title = "Resource test notes"
+kind = "document"
+summary = "Notes for the resource tests. Double-click to read it in Note Pad."
+short = "Test notes"
+
+["SOUND.BAS"]
+title = "Sound example"
+kind = "document"
+summary = "A 2BASIC example that plays notes on the PC speaker or an FM sound card."
+short = "Sound example"
+
+["TARGETS.TXT"]
+title = "Test targets"
+kind = "document"
+summary = "Expected results for one of 2BASIC's tests."
+short = "Test data"
+
+["TESTS/"]
+title = "Tests"
+kind = "folder"
+summary = "2BASIC's acceptance programs: the checks its author ran on the language, graphics, forms, sound and storage. LOAD one and RUN it."
+short = "2BASIC's test programs"
+
+["TOOLS/"]
+title = "Tools"
+kind = "folder"
+summary = "Sample files for 2BRES, the resource editor."
+short = "2BRES samples"
+
+["TWO.BAS"]
+title = "Two test"
+kind = "document"
+summary = "One of 2BASIC's acceptance programs. LOAD it and RUN it; it reports what passed."
+short = "2BASIC test program"
+
+["UAT.TXT"]
+title = "Test plan"
+kind = "document"
+summary = "The list of checks 2BASIC's tests make, and how to run them. Double-click to read it in Note Pad."
+short = "2BASIC test plan"
+
+["UTARRAY.BAS"]
+title = "Utarray test"
+kind = "document"
+summary = "One of 2BASIC's acceptance programs. LOAD it and RUN it; it reports what passed."
+short = "2BASIC test program"
+
+["UTBMP.BAS"]
+title = "Utbmp test"
+kind = "document"
+summary = "One of 2BASIC's acceptance programs. LOAD it and RUN it; it reports what passed."
+short = "2BASIC test program"
+
+["UTCORE.BAS"]
+title = "Utcore test"
+kind = "document"
+summary = "One of 2BASIC's acceptance programs. LOAD it and RUN it; it reports what passed."
+short = "2BASIC test program"
+
+["UTFORM.BAS"]
+title = "Utform test"
+kind = "document"
+summary = "One of 2BASIC's acceptance programs. LOAD it and RUN it; it reports what passed."
+short = "2BASIC test program"
+
+["UTGFX.BAS"]
+title = "Utgfx test"
+kind = "document"
+summary = "One of 2BASIC's acceptance programs. LOAD it and RUN it; it reports what passed."
+short = "2BASIC test program"
+
+["UTICON.BMP"]
+title = "Test icon"
+kind = "picture"
+summary = "A small picture one of 2BASIC's tests loads."
+short = "Test picture"
+
+["UTINPUT.BAS"]
+title = "Utinput test"
+kind = "document"
+summary = "One of 2BASIC's acceptance programs. LOAD it and RUN it; it reports what passed."
+short = "2BASIC test program"
+
+["UTSOUND.BAS"]
+title = "Utsound test"
+kind = "document"
+summary = "One of 2BASIC's acceptance programs. LOAD it and RUN it; it reports what passed."
+short = "2BASIC test program"
+
+["UTSTORE.BAS"]
+title = "Utstore test"
+kind = "document"
+summary = "One of 2BASIC's acceptance programs. LOAD it and RUN it; it reports what passed."
+short = "2BASIC test program"
+
+["UTSTR.BAS"]
+title = "Utstr test"
+kind = "document"
+summary = "One of 2BASIC's acceptance programs. LOAD it and RUN it; it reports what passed."
+short = "2BASIC test program"
+
+["UTVIS.BAS"]
+title = "Utvis test"
+kind = "document"
+summary = "One of 2BASIC's acceptance programs. LOAD it and RUN it; it reports what passed."
+short = "2BASIC test program"
+
+["VALUES.TXT"]
+title = "Values"
+kind = "document"
+summary = "A table of numbers to add to a pack in 2BRES."
+short = "Sample numbers"
