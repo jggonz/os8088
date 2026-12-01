@@ -1153,12 +1153,115 @@ PROC = {
 }
 
 
+# Palette icons for the stamped path defs (SPEC 4.3 icons): their own
+# sprite is one path stamp, not a picture of the item, so the toolbox cell
+# shows a short swag built from the SAME stamps along a parabola.  40 x 30,
+# inside the 48 x 40 icon limit and the ~40 x 32 cell.  Extra characters:
+# per-bulb schemes for the light string (r/R red, y/Y warm white, g/H green,
+# b/B blue: dim body, lit body).
+ICON_SWAG_W, ICON_SWAG_H = 40, 30
+
+
+def _swag(stamp, step, dy, wire=None, hang=None, sag=14, top=6, W=None, H=None):
+    """A swag: `stamp` (rows) placed every `step` px of ARC LENGTH along a
+    parabola between the cell's top corners (so the steep ends are as full
+    as the middle); `wire` draws a 1-px line first; `hang` is a list of
+    (stamp, x) hung below the curve."""
+    W, H = W or ICON_SWAG_W, H or ICON_SWAG_H
+    g = [['.'] * W for _ in range(H)]
+    half = (W - 1) / 2.0
+
+    def cyf(x):
+        t = (x - half) / half
+        return top + sag * (1 - t * t)
+
+    def put(rows, x0, y0):
+        for yy, r in enumerate(rows):
+            for xx, c in enumerate(r):
+                if c != '.' and 0 <= y0 + yy < H and 0 <= x0 + xx < W:
+                    g[y0 + yy][x0 + xx] = c
+    if wire:
+        prev = None
+        for x in range(W):
+            y = int(round(cyf(x)))
+            lo, hi = (y, y) if prev is None else (min(y, prev), max(y, prev))
+            for yy in range(lo, hi + 1):
+                g[yy][x] = wire
+            prev = y
+    if stamp:
+        sw = len(stamp[0])
+        xs, last, x = [], None, 0.0
+        while x <= W - sw:
+            p = (x, cyf(x + sw / 2.0))
+            if last is None or ((p[0] - last[0]) ** 2 + (p[1] - last[1]) ** 2) ** 0.5 >= step:
+                xs.append(p)
+                last = p
+            x += 0.25
+        if xs[-1][0] < W - sw:
+            xs.append((W - sw, cyf(W - sw / 2.0)))
+        for px_, py_ in xs:
+            put(stamp, int(round(px_)), int(round(py_)) + dy)
+    for rows, x in hang or []:
+        put(rows, x - len(rows[0]) // 2, int(round(cyf(x))) + 1)
+    return [''.join(r) for r in g]
+
+
+_BULB_ICON = ['.KK.', 'GKKG', 'LWLL', 'LWLL', 'LLLL', '.LL.']
+_BULB_CGA = ['.K.', 'LLL', 'LLL', '.L.']
+_TINSEL_ICON = ['.L.W.L.', 'LDLLDLD', 'DLWLDLD', '.DLDLD.']
+_BEAD_ICON = ['LL.', 'WLD', 'LDD']
+
+
+def _bulbs(shape, chars, xs):
+    return [([r.replace('L', c) for r in shape], x) for c, x in zip(chars, xs)]
+
+
+CW, CH = 32, 18                 # cga_w(40), cga_h(30)
+PROC_ICONS = {
+    'icon-tinsel': {'scheme': (6, 14), 'ring': True, 'frames': [
+        _swag(_TINSEL_ICON, 3, -2)],
+        'cga': [_swag(['LDL', 'DLD', 'LDL'], 2, -1, W=CW, H=CH, sag=8, top=3)]},
+    'icon-beads': {'scheme': (4, 12), 'ring': True, 'frames': [
+        _swag(_BEAD_ICON, 4, -1)],
+        'cga': [_swag(['LL', 'LD'], 3, -1, W=CW, H=CH, sag=8, top=3)]},
+    # red, warm white, green, blue, as the string's four schemes; on the
+    # four-colour CGA blue has no colour, so red, yellow, green, red
+    'icon-lights': {'scheme': (4, 12), 'ring': True,
+                    'cmap': {'R': (12, 1), 'Y': (14, 1), 'H': (10, 1), 'B': (9, 1)},
+                    'frames': [_swag(None, 0, 0, wire='G', sag=10, top=3, hang=
+                                     _bulbs(_BULB_ICON, 'RYHB', (6, 15, 24, 33)))],
+                    'cga': [_swag(None, 0, 0, wire='G', W=CW, H=CH, sag=6, top=2, hang=
+                                  _bulbs(_BULB_CGA, 'RYHR', (5, 12, 19, 26)))]},
+}
+def _fit_icons():
+    """Trim each icon to its last drawn row (the bottom row must stand) and
+    fit its drawn CGA form to cga_h of that height: its own empty bottom
+    rows trimmed, then key rows added (or rows taken) at the TOP."""
+    for spec in PROC_ICONS.values():
+        fr = spec['frames'][0]
+        while fr and set(fr[-1]) == {'.'}:
+            fr.pop()
+        g = spec['cga'][0]
+        while g and set(g[-1]) == {'.'}:
+            g.pop()
+        want = cga_h(len(fr))
+        if len(g) > want:
+            del g[:len(g) - want]
+        while len(g) < want:
+            g.insert(0, '.' * len(g[0]))
+
+
+PROC.update(PROC_ICONS)
+
+
 def draw_proc(name):
     """-> (colour rows, mono rows) for every frame, stacked."""
     spec = PROC[name]
     dk, lt = spec['scheme']
     cmap = {'.': KEY, 'D': dk, 'L': lt, 'W': 15, 'K': 0, 'G': 2}
     mmap = {'.': MONO_KEY, 'D': 0, 'L': 1, 'W': 1, 'K': 0, 'G': 0}
+    for ch, (cv, mv) in spec.get('cmap', {}).items():
+        cmap[ch], mmap[ch] = cv, mv
     crow, mrow = [], []
     for fr in spec['frames']:
         crow += [bytes(cmap[c] for c in r) for r in fr]
@@ -1172,7 +1275,7 @@ def draw_proc(name):
                 if c != '.':
                     edge = any(not (0 <= y + dy < h and 0 <= x + dx < w and op[y + dy][x + dx])
                                for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)))
-                    if edge and v == 1 and name in ('bulb', 'bead', 'snowdot'):
+                    if edge and v == 1 and (name in ('bulb', 'bead', 'snowdot') or spec.get('ring')):
                         v = 0
                 out.append(v)
             mrow.append(bytes(out))
@@ -2411,6 +2514,14 @@ def cga_proc(name):
     """The procedural stamps in four colours: each frame sampled to
     cga_w x cga_h (nearest pixel), each EGA colour taken to its nearest
     palette-0 colour."""
+    if 'cga' in PROC[name]:                 # drawn at CGA size (icons)
+        spec = PROC[name]
+        dk, lt = spec['scheme']
+        cmap = {'.': KEY, 'D': dk, 'L': lt, 'W': 15, 'K': 0, 'G': 2}
+        cmap.update({ch: cv for ch, (cv, _) in spec.get('cmap', {}).items()})
+        near = {c: cga_near(c) for c in range(16)}
+        near[KEY] = KEY
+        return [bytes(near[cmap[c]] for c in r) for fr in spec['cga'] for r in fr]
     crow, _ = draw_proc(name)
     nfr = len(PROC[name]['frames'])
     fh = len(crow) // nfr
@@ -3037,7 +3148,8 @@ def build_deco(man):
         if r['icon'] == 0xFFFF and (r['w'] > ICON_W or r['h'] > ICON_H):
             raise BuildError('def %d (%s) is %dx%d and has no palette icon'
                              % (d['id'], d['name'], r['w'], r['h']))
-        if r['icon'] != 0xFFFF and r['w'] <= ICON_W and r['h'] <= ICON_H:
+        if (r['icon'] != 0xFFFF and r['w'] <= ICON_W and r['h'] <= ICON_H
+                and 'stamped' not in d.get('flags', [])):
             raise BuildError('def %d (%s) fits a cell; drop its icon' % (d['id'], d['name']))
     names['COUNT'] = len(sprites)
     cells = {}
@@ -3208,6 +3320,9 @@ def main(argv=None):
     r.set_defaults(fn=cmd_record)
     a = ap.parse_args(argv)
     return a.fn(a)
+
+
+_fit_icons()
 
 
 if __name__ == '__main__':

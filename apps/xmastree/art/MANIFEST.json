@@ -3207,6 +3207,20 @@
    "cga": "cga/icicle.png",
    "cga_sha256": "e5756461eccbe4442cbea17d7eb290df410cde5bb084c94577f0fb969edc9890"
   },
+  "icon-beads": {
+   "generator": "procedural (os88xmart.py PROC['icon-beads'])",
+   "size": [
+    40,
+    22
+   ],
+   "frames": 1,
+   "source": "sprites/icon-beads.png",
+   "source_sha256": "bd0b3c5ab68e8a92cef38a95aaf0081135fcd8349192a6fd7e56f10d32394a3e",
+   "mono": "sprites/icon-beads-m.png",
+   "mono_sha256": "9196c40faa97c896160f43c5059e050ffb8bce692bb4ff652524914ec7c1134b",
+   "cga": "cga/icon-beads.png",
+   "cga_sha256": "18a36e2bd763bde293c6bfcf5bfc4927cde5f692b46cc06a570a076eb8fabe45"
+  },
   "icon-cat": {
    "boxes": [
     [
@@ -3246,6 +3260,20 @@
    "source_sha256": "1ccc2d50743a79a7b46462bdfdc4a74dc6b310599f81cd777f978ee5880fa7f6",
    "cga": "cga/icon-cat.png",
    "cga_sha256": "8906c2fffa5ed596f5246f668e1fa618471561ccb1e4c682fef1cf0a139bd97c"
+  },
+  "icon-lights": {
+   "generator": "procedural (os88xmart.py PROC['icon-lights'])",
+   "size": [
+    40,
+    19
+   ],
+   "frames": 1,
+   "source": "sprites/icon-lights.png",
+   "source_sha256": "2b87dd011ac4d9d98285387e7a998d81b317525262373d2782030e6909c8d913",
+   "mono": "sprites/icon-lights-m.png",
+   "mono_sha256": "a60dd1d7f82db3711ebebf808b6d156ea867d0e7a2876c1a8b26f32f1c082a91",
+   "cga": "cga/icon-lights.png",
+   "cga_sha256": "02f7a941c831dd3fe012d5c1d97be20347badeeb73a6c029e0fa05d73f7e51f5"
   },
   "icon-mantel": {
    "boxes": [
@@ -3378,6 +3406,20 @@
    "source_sha256": "b32f5fcdacd68907324a572f4754f63aa9d7fcde2cc11cb12c11095dc294a192",
    "cga": "cga/icon-skirt.png",
    "cga_sha256": "0a0854daf68804a77c7064e04211856947c33846d91d8d6e2b0d07af05167973"
+  },
+  "icon-tinsel": {
+   "generator": "procedural (os88xmart.py PROC['icon-tinsel'])",
+   "size": [
+    40,
+    22
+   ],
+   "frames": 1,
+   "source": "sprites/icon-tinsel.png",
+   "source_sha256": "c8422ade5e82271378c91225066e3c8f5a253ff11c0859d825d0ea136ccc0357",
+   "mono": "sprites/icon-tinsel-m.png",
+   "mono_sha256": "8782a1bc530ab6d5c6fca4a0641632209c35ce9db7559867b2c688dba1ddf71e",
+   "cga": "cga/icon-tinsel.png",
+   "cga_sha256": "a75787371da011227c43f115f7c86be8837cce50f5eae709d5d16769de0b66cb"
   },
   "icon-wreath": {
    "boxes": [
