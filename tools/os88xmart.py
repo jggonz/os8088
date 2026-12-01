@@ -967,10 +967,46 @@ def draft_room(aid, cfg, master):
         labels = flatten(labels, q, f)
     idx = render_labels(labels, opaque, q)
     mono, _ = mono_twin(labels, opaque, q, cfg)
+    if cfg.get('brick'):
+        idx, mono = brick_wall(idx, mono, meta, cfg['brick'])
     out = os.path.join(ART, 'rooms', aid)
     os.makedirs(os.path.dirname(out), exist_ok=True)
     write_pair(out, idx, mono)
     return {'crop': list(map(int, box)), 'size': [ROOM_W, ROOM_H]}
+
+
+def brick_wall(idx, mono, meta, b):
+    """Redraw a brick wall as bricks (art direction: the generator's
+    bricks blur into flat red at 448 x 336).  Inside the wall band (above
+    the skirting, outside the glass openings and `keep` boxes) every pixel
+    whose colour is in `from` - or black with such a pixel within 2 px -
+    becomes a running bond: `h` x `w` bricks, `mortar`-px black joints,
+    the brick body a checker of `body`.  The mono twin gets white bricks
+    with the same black joints."""
+    np = _np()
+    h, w = idx.shape
+    src = set(b['from'])
+    band = np.zeros((h, w), dtype=bool)
+    band[b.get('top', 0):meta['skirting_y'], :] = True
+    for gx, gy, gw, gh in meta.get('glass', []):
+        band[max(0, gy - 3):gy + gh + 3, max(0, gx - 3):gx + gw + 3] = False
+    for x0, y0, x1, y1 in b.get('keep', []):
+        band[y0:y1, x0:x1] = False
+    red = np.isin(idx, list(src - {0}))
+    near = red.copy()
+    for dy in range(-2, 3):
+        for dx in range(-2, 3):
+            near |= np.roll(np.roll(red, dy, 0), dx, 1)
+    m = band & (red | ((idx == 0) & near))
+    yy, xx = np.mgrid[0:h, 0:w]
+    bh, bw, mt = b.get('h', 8), b.get('w', 16), b.get('mortar', 2)
+    off = ((yy // bh) % 2) * (bw // 2)
+    joint = ((yy % bh) < mt) | (((xx + off) % bw) < mt)
+    c0, c1 = b.get('body', [4, 6])
+    body = np.where(((xx + yy) & 1) == 0, c0, c1)
+    idx = np.where(m, np.where(joint, 0, body), idx).astype(np.uint8)
+    mono = np.where(m, np.where(joint, 0, 1), mono).astype(np.uint8)
+    return idx, mono
 
 
 def draft_sprite(aid, cfg, master, folder, cga=False):
@@ -2425,12 +2461,12 @@ def audit_room(aid, m, rows):
             if tid == 'T01' and not tw // 2 <= t['cx'] <= ROOM_W - tw // 2:
                 probs.append('anchor %d (cx %d): %s does not fit the room' % (k, t['cx'], tid))
             if hr:
+                # the tree's ENVELOPE (its bounding box), not its pixels:
+                # the lead's rule, so no tree in the catalog can cover it
                 x0, y0 = tree_left(t['cx'], tw), t['floor_y'] - th + 1
-                n = sum(1 for x, y in px if hr[0] <= x0 + x < hr[0] + hr[2]
-                        and hr[1] <= y0 + y < hr[1] + hr[3])
-                if n:
-                    probs.append('anchor %d (cx %d): %s covers %d px of the %s opening'
-                                 % (k, t['cx'], tid, n, heat['kind']))
+                if x0 < hr[0] + hr[2] and hr[0] < x0 + tw and y0 < hr[1] + hr[3] and hr[1] < y0 + th:
+                    probs.append('anchor %d (cx %d): %s envelope covers the %s opening'
+                                 % (k, t['cx'], tid, heat['kind']))
     facts = {'anchors': len(m.get('tree', [])), 'wall_cells': nwall, 'floor_cells': nfloor,
              'shelves': ' '.join('%s@%d' % (q['kind'], q['y']) for q in m.get('shelf', [])) or '-',
              'glass_px': glass_px, 'glass_bytes': gwb * gh, 'heat': heat.get('kind', 'none'),
