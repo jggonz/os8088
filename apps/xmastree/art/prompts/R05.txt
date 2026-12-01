@@ -1,0 +1,7 @@
+kind: room
+canvas: landscape 3:2 (1536x1024)
+ref: camera-R01.png | another room of this same set (Kyiv): use EXACTLY its camera, eye height, wall-to-floor proportion and crisp pixel rendering, but none of its architecture, colours or view
+ref: editor-room.png | the owner's concept of the game's editor room: match its warm pixel-art rendering and cozy finish, but NOT its contents (no table, no curtains; only the architecture asked for below)
+ref: room-R05.png | the owner's concept thumbnail of THIS room: take its architecture, materials and colours from it (its perspective camera is NOT the one to use)
+---
+Room: "Berlin - Altbau Apartment". A tall, airy Berlin Altbau room: very high ceiling with an ornate white plaster cornice, pale grey-white walls, pale whitewashed oak floorboards. On the LEFT (about 10 to 30 percent of the width) tall white panelled double doors with brass handles, closed. On the RIGHT (about 65 to 88 percent of the width) a tall white casement window with a fine glazing grid looking out to a pale old apartment facade across the street and a winter sky, with a white ribbed radiator below it. TREE SPOT: the floor from 33 to 62 percent of the width; the wall above it is plain.

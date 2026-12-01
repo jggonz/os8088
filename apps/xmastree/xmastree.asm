@@ -25,11 +25,11 @@
 %define CC_ONMOVE_PARTS             ; the eager carve may move; onmove re-reads
 %define CC_HAS_OVL
 %define CC_OVL_PART                 ; the ovl_* module rides inside the .O88
-%assign CC_PARTS_AFTER_OVL 2        ; lazy rows follow the overlay: the
+%assign CC_PARTS_AFTER_OVL 3        ; lazy rows follow the overlay: the
                                     ; decoration banks (XMASTREE-SPEC 4.3)
 %include "cc/crt0.asm"
 ; Eager rows first, then the overlay (eager); lazy rows after it.
-    CC_PARTS_BEGIN 5
+    CC_PARTS_BEGIN 6
       OS88_PART OP_ASSET, OP_COMP   ; 0 XTCORE.BIN: fonts + core UI art (IDs 0..)
       OS88_PART OP_ASSET            ; 1 XTSOUND.BIN: song + effects banks (256..)
                                     ;   plain while it is the skeleton's 137-byte
@@ -37,7 +37,8 @@
                                     ;   grows it); OP_COMP once the real bank lands
       CC_OVL_ROW                    ; 2 the ovl_* module
       OS88_PART OP_ASSET, OP_LAZY | OP_COMP   ; 3 XTDECC.BIN colour bank (XT_P_DECC)
-      OS88_PART OP_ASSET, OP_LAZY | OP_COMP   ; 4 XTDECM.BIN mono bank (XT_P_DECM)
+      OS88_PART OP_ASSET, OP_LAZY | OP_COMP   ; 4 XTDECR.BIN colour, room tab (XT_P_DECR)
+      OS88_PART OP_ASSET, OP_LAZY | OP_COMP   ; 5 XTDECM.BIN mono bank (XT_P_DECM)
     CC_PARTS_END
 %include "xmastree.gen.asm"
 %include "os88ui.inc"
@@ -48,5 +49,5 @@
 %include "cc/gk.inc"                ; the game kit's 3D widgets (SPEC.md 133)
 %include "cc/gkmus.inc"             ; the kit's music and effects (SPEC.md 133.8)
 %include "xmastree/xt_native.inc"   ; APPDATA, other instance, DECOMP, alert
-%include "xmastree/xt_xrstub.inc"   ; TEMPORARY: xr_* until xt_draw.inc lands
+%include "xmastree/xt_draw.inc"     ; the room compositor (XR-API, draw lane)
 CC_IMAGE_END

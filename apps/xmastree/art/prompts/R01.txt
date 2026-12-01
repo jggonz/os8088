@@ -1,0 +1,7 @@
+kind: room
+canvas: landscape 3:2 (1536x1024)
+ref: editor-room.png | the owner's concept of the game's editor room: match its pixel-art rendering, warmth and finish, but NOT its contents (it has a fireplace, a table and curtains; this room has none of them)
+ref: kyiv-style1.png | an earlier draft of THIS room: keep its architecture, wallpaper, balcony door and view, but the floor in it is far too shallow - fix the camera as specified
+ref: room-R01.png | the owner's concept thumbnail of this room (its perspective camera is NOT the one to use)
+---
+Room: "Kyiv - Balcony Apartment". A compact, welcoming, ordinary Kyiv apartment room. Honey-coloured herringbone parquet floor in yellow and brown. Subtle cream wallpaper with a small, sparse diamond motif (light grey on pale yellow, low contrast). Simple white ceiling cornice and a dark red-brown skirting board. On the RIGHT side of the back wall (from about 58 to 90 percent of the width) a glazed balcony door and a large window as one unit with white frames, looking out over the balcony rail to a few pale Soviet-era apartment blocks and bare trees under a pale winter sky. A white cast-iron radiator with a white pipe under the window. The LEFT and CENTRE of the back wall (from the left edge to about 55 percent of the width) is plain wallpaper. TREE SPOT: the floor from 18 to 50 percent of the width.

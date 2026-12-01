@@ -9,6 +9,7 @@
  * scene's types, and splits its cold half into the overlay (XT_SCENE_OVL) */
 #define XT_SCENE_OVL
 #include "xt_scene.h"
+#include "xt_ids.h"            /* generated: stamp, room/tree packs (art lane) */
 
 /* ---- version ------------------------------------------------------------ */
 #define XT_VER_MAJOR   0
@@ -139,8 +140,8 @@ int  xt_to_display_y(int ly);
  * bounded slices. A display rect is absolute and inclusive; a logical one
  * (xt_dirty, the scene's hook) is room space.                              */
 #define XT_Q_MAX       48       /* queued display rects (40 snow cells fit) */
-#define XT_SLICE_BYTES 4096     /* band bytes a slice may compose: ~1 XT tick */
-#define XT_STRIP_COST  256      /* a strip's calls, charged as bytes */
+#define XT_SLICE_PIT   35800u   /* a slice's time: 30 ms of pit_now (838 ns) */
+#define XT_FIRST_BYTES 1024     /* a strip's band bytes before its cost is known */
 void xt_invalidate(int x1, int y1, int x2, int y2);
 void xt_invalidate_all(void);
 void xt_invalidate_region(int which);   /* XT_LR_* */
@@ -209,16 +210,24 @@ void xt_base_strip(unsigned base);
 unsigned xt_glass_seg(unsigned base);
 /* lazy parts, by row of the shim's table (fetched bracketed home, movable;
  * re-resolve os88_part_seg at every use) */
-#define XT_P_DECC      3        /* XTDECC.BIN: the colour decoration bank */
-#define XT_P_DECM      4        /* XTDECM.BIN: the mono one */
+#define XT_P_DECC      3        /* XTDECC.BIN: colour defs, icons, sprites < BANK2 */
+#define XT_P_DECR      4        /* XTDECR.BIN: colour sprites >= XT_SPR_BANK2 */
+#define XT_P_DECM      5        /* XTDECM.BIN: the mono bank, every sprite */
+#ifndef XT_SPR_BANK2
+#define XT_SPR_BANK2   17       /* the first room-tab sprite (xt_ids.h will say) */
+#endif
 #define XT_DEFIX_MAX   64       /* def ids cached by index */
 int  xt_part_need(int part);    /* 0 = here (fetched now or before) */
 void xt_part_drop(int part);
 int  xt_bank_open(void);        /* the bank for the current depth */
 void xt_bank_close(void);
-unsigned xt_bank_seg(void);     /* its segment NOW, 0 = not here */
-int  xt_bank_ok(void);          /* the bank for this depth is open */
-unsigned xt_spr_at(unsigned seg, unsigned spr);  /* sprite record offset, 0 none */
+unsigned xt_bank_seg(void);     /* the def bank's segment NOW, 0 = not here */
+int  xt_bank_ok(void);          /* the bank(s) for this depth are open */
+/* sprite `spr` (a GLOBAL index): its record's offset, 0 = none, and the
+ * segment of the bank that holds it in xt_spr_seg - both good until the
+ * next callback (parts move between callbacks, never inside one) */
+unsigned xt_spr_at(unsigned spr);
+extern unsigned xt_spr_seg;
 
 /* ---- effects (7.4) ------------------------------------------------------ */
 #define XT_Q_AUTO      0
@@ -255,16 +264,46 @@ void xt_load_failed(int code);  /* a pack load refused: XP_E_*, xp_err_pack. UI 
 void xt_slice_start(void);      /* the first wake: open the first scene. UI */
 const char *xt_route_text(void);/* the music route in effect, in words */
 void xt_music(int play);
-#define xt_music_tick() gkm_tick()  /* music lane: xa_tick() */
+void xt_music_tick(void);       /* the music clock (gkm_tick; music lane: xa_tick) */
+
+/* ---- the stopwatch (xt_native.inc): 838 ns units, read by the perf row ---- */
+#define XT_PF_INPUT    0        /* mark: an input that produced work */
+#define XT_PF_FIRST    1        /* span: input -> end of its first slice */
+#define XT_PF_DONE     2        /* span: input -> the queue drained */
+#define XT_PF_SLICE    3        /* span: one slice (lock held) */
+#define XT_PF_TICK     4        /* span: music tick -> music tick (not loading) */
+#define XT_PF_FULL     5        /* span: a whole-window invalidate -> drained */
+#define XT_PF_LOAD     6        /* span: one pack load */
+#define XT_PF_TICKLOAD 7        /* span: music tick gap while a load runs */
+extern unsigned xt_pf[48];      /* {mark lo hi, last lo hi, max lo hi} x 8 */
+void xt_pf_mark(int i);
+void xt_pf_span(int i, int from);
+unsigned xt_pf_elapsed(int from);   /* since mark[from], <= 65535 (55 ms) */
+void xt_perf_input(void);       /* UI: call where an input starts work */
+void xt_perf_reset(void);       /* zero every max */
 
 /* ---- SEAMS: each lane's module defines these; xt_stub.c holds the bodies
  * until it does (delete a stub when its module lands). All run on the UI
  * task with the gfx lock held unless noted. ------------------------------ */
-/* Input. Say what changed with xt_invalidate() or xt_dirty(); answering 1 asks
+/* Input. Say what changed with xt_invalidate() or xt_dirty(). xt_ui_key is
+ * asked FIRST and answers 1 when it CONSUMED the key (the platform's Ctrl+Q,
+ * F and Esc-in-full-screen then do not run); xt_ui_click answering 1 asks
  * for the whole window (a fallback, not the way). UI. */
 int  xt_ui_key(int ascii, int scan);
 int  xt_ui_click(int x, int y);
 void xt_ui_mouseup(int x, int y);
+/* close negotiation: 0 = not now (the UI is asking to save). UI. */
+int  xt_ui_may_close(void);
+/* the menu bar the window carries, and its commands (os88_oncmd). UI. */
+extern struct os88_menuset xt_ui_menus;
+void xt_ui_cmd(int item, int menu, void *win);
+/* 0 while a full-screen panel covers the room: no room compose, no effects. UI. */
+int  xt_ui_room_shown(void);
+/* platform verbs the UI may call (xt_platform.c) */
+void xt_pf_quit(void);
+void xt_pf_fullscreen(int on);
+extern int xt_full;
+void os88_about(void *win);
 /* the 18.2 Hz pulse, after gkm_tick (never draws, never blocks). */
 void xt_tick(void);
 /* os88_onwake: NO gfx lock; file slots legal (deferred saves). Scene. */

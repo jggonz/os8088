@@ -1,0 +1,60 @@
+# Shchedryk - the Ukrainian New Year folk chant (the four-note figure
+# Leontovych set in 1916; the "Carol of the Bells" lyric is NOT used),
+# public domain. Every line here but that figure - the counter-melody, the
+# bass, the harmony, the form - is ORIGINAL to os8088 XMASTREE and dedicated
+# to the public domain under CC0 1.0.
+song shchedryk
+title Shchedryk
+credit Ukrainian folk chant (Shchedryk). Arr. for os8088 XMASTREE, CC0.
+beat 8
+time 3/4
+
+voice mel  route=fm,midi patch=musicbox         gm=10 ch=1 vel=88  vol=104 pan=60 range=C4-C6
+voice spk  route=spk                                                           range=G4-G5
+voice ctr  route=fm,midi patch=oboe fmtl=2      gm=68 ch=2 vel=96  vol=104 pan=70 range=C4-C6
+voice bass route=fm,midi patch=bass fmtl=2      gm=43 ch=3 vel=88  vol=96  pan=58 range=D2-D3
+voice alto route=fm,midi patch=strings fmtl=9   gm=48 ch=4 vel=56  vol=76  pan=46 range=G3-D5
+voice ten  route=fm,midi patch=strings fmtl=9   gm=48 ch=4 vel=56  vol=76  pan=46 range=D3-G4
+voice bell route=midi                           gm=9  ch=5 vel=60  vol=76  pan=84 range=G5-G6
+voice perc route=midi                           gm=0  ch=9 vel=50  vol=64  pan=64
+
+groove pulse
+  v52 n75:4 v36 n75 n75
+end
+
+section ost
+  chords Gm . . | Gm . . | Gm . . | Gm . .
+  fig:   Bb4:4 A4:8 Bb4 G4:4 | Bb4:4 A4:8 Bb4 G4:4 | Bb4:4 A4:8 Bb4 G4:4 | Bb4:4 A4:8 Bb4 G4:4
+end
+
+section rise
+  chords Gm . . | F . . | Eb . . | D . . | Gm . . | F . . | Eb . . | D . .
+  fig:   Bb4:4 A4:8 Bb4 G4:4 | Bb4:4 A4:8 Bb4 G4:4 | Bb4:4 A4:8 Bb4 G4:4 | Bb4:4 A4:8 Bb4 G4:4
+  fig:   Bb4:4 A4:8 Bb4 G4:4 | Bb4:4 A4:8 Bb4 G4:4 | Bb4:4 A4:8 Bb4 G4:4 | Bb4:4 A4:8 Bb4 G4:4
+  hi:    D5:4 C5:8 D5 Bb4:4 | D5:4 C5:8 D5 Bb4:4 | D5:4 C5:8 D5 Bb4:4 | D5:4 C5:8 D5 A4:4
+  hi:    D5:4 C5:8 D5 Bb4:4 | D5:4 C5:8 D5 Bb4:4 | Eb5:4 D5:8 Eb5 C5:4 | D5:4 C5:8 D5 A4:4
+end
+
+section song
+  chords Gm . . | F . . | Eb . . | D . . | Gm . . | F . . | Eb . . | D . .
+  fig:   Bb4:4 A4:8 Bb4 G4:4 | Bb4:4 A4:8 Bb4 G4:4 | Bb4:4 A4:8 Bb4 G4:4 | Bb4:4 A4:8 Bb4 G4:4
+  fig:   Bb4:4 A4:8 Bb4 G4:4 | Bb4:4 A4:8 Bb4 G4:4 | Bb4:4 A4:8 Bb4 G4:4 | Bb4:4 A4:8 Bb4 G4:4
+  ctr:   D5:2. | C5:2. | Bb4:2. | A4:2. | D5:4 G5:2 | F5:2. | Eb5:2 G5:4 | F#5:2.
+end
+
+section fin
+  chords Gm . . | Gm . .
+  fig:   Bb4:4 A4:8 Bb4 G4:4 | G4:2.
+  ctr:   D5:2. | D5:2.
+end
+
+form
+  play ost  mel=line:fig spk=line:fig ctr=- bass=- alto=- ten=- bell=- perc=-
+  %
+  play ost  bass=root alto=pad:1 ten=pad:2 perc=loop:pulse
+  play rise ctr=line:hi spk=line:hi bass=root
+  play song ctr=line spk=fill:ctr bell=line:fig/o1/v52 bass=root
+  play rise ctr=line:hi spk=line:hi bell=- alto=pad:1/r4 ten=pad:2/r4
+  play song ctr=line spk=fill:ctr bell=line:fig/o1/v60 alto=pad:1 ten=pad:2
+  play fin  ctr=line spk=line:fig bell=- perc=-
+end

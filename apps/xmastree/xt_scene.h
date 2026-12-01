@@ -343,6 +343,7 @@ int xt_cmd_set_room(XTByte mode, XTWord anchor);  /* commits the staged room */
 #define XT_CFG_TRACK 5
 #define XT_CFG_QUALITY 6        /* 0 auto 1 low 2 normal 3 high */
 #define XT_CFG_SLOT 7           /* last slot 0..3, 255 none */
+#define XT_CFG_MIDIMAP 8        /* MIDI program map: 0 General MIDI, 1 MT-32; bytes 9-15 stay zero */
 extern XTByte xt_cfg[XT_CFG_LEN];
 
 XTWord xt_fletcher16(const XTByte *p, XTWord n);

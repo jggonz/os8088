@@ -1,0 +1,432 @@
+# XMASTREE decoration catalog (XMASTREE-SPEC 5.3) - the source of the
+# 16-byte def records and of the sprite order in XTDECC.BIN / XTDECM.BIN.
+# `tools/os88xmart.py build` reads it; IDs are stable for ever.
+#
+#   sprite    the committed source under sprites/ (frames stacked)
+#   variants  one entry per colour/style variant: "" = the source as drawn,
+#             "a:b c:d" = a deterministic palette remap of it (EGA index a
+#             becomes b), "@name" = another source of the same size.  The
+#             mono bank shares one record between remap variants (the 1-bit
+#             icon has no colour to change) and stores an "@" variant's own.
+#   small     toppers: the small-form source (same variants); its sprites
+#             follow the normal ones (sprite = spr0 + nvar*nframes + var)
+#   icon      a palette icon source, when the item's own variant-0 sprite
+#             does not fit a 48 x 40 cell (SPEC 4.3 icons)
+#   pivot     "bottom" (bottom-centre, the default), "top" (hook at the top
+#             centre: tree ornaments hang), "centre" (stamps), or [x, y]
+#   name_tx   the name's text id: the def id itself, an index into the
+#             generated xt_decnames.h (a REQUEST to the UI lane)
+#
+# Layout order in the bank: tree-tab defs, light-tab defs, effects, icons,
+# then room-tab defs, so the eager-ish things come first.
+
+# ---------------------------------------------------------- tab 0: Tree
+[[def]]
+id = 1
+name = "Bauble"
+category = 0
+surfaces = ["TREE"]
+sprite = "bauble"
+pivot = "top"
+variants = ["", "4:2 12:10", "4:1 12:9", "4:3 12:11", "4:6 12:14",
+            "4:8 12:7", "4:1 12:5", "4:7 12:15"]
+tab = 0
+slot = 0
+
+[[def]]
+id = 2
+name = "Candy cane"
+category = 0
+surfaces = ["TREE"]
+sprite = "candycane"
+pivot = "top"
+variants = ["", "4:2 12:10"]
+tab = 0
+slot = 1
+
+[[def]]
+id = 3
+name = "Gingerbread"
+category = 0
+surfaces = ["TREE"]
+sprite = "ginger"
+pivot = "top"
+variants = ["", "15:12 7:4"]
+tab = 0
+slot = 2
+
+[[def]]
+id = 4
+name = "Snowflake"
+category = 0
+surfaces = ["TREE"]
+sprite = "snowflake"
+pivot = "top"
+variants = ["", "15:14 11:14 3:6 7:6 9:6"]
+tab = 0
+slot = 3
+
+[[def]]
+id = 5
+name = "Bow"
+category = 0
+surfaces = ["TREE"]
+sprite = "bow"
+pivot = "top"
+variants = ["", "4:6 12:14", "4:1 12:9", "4:2 12:10"]
+tab = 0
+slot = 4
+
+[[def]]
+id = 6
+name = "Bell"
+category = 0
+surfaces = ["TREE"]
+sprite = "bell"
+pivot = "top"
+variants = ["", "6:8 14:7"]
+tab = 0
+slot = 5
+
+[[def]]
+id = 7
+name = "Rocking horse"
+category = 0
+surfaces = ["TREE"]
+sprite = "horse"
+pivot = "top"
+variants = [""]
+tab = 0
+slot = 6
+
+[[def]]
+id = 8
+name = "Mini gift"
+category = 0
+surfaces = ["TREE"]
+sprite = "minigift"
+pivot = "top"
+variants = ["", "4:2 12:10", "4:1 12:9 6:4 14:12", "4:6 12:14 14:15 6:7"]
+tab = 0
+slot = 7
+
+[[def]]
+id = 9
+name = "Icicle"
+category = 0
+surfaces = ["TREE"]
+sprite = "icicle"
+pivot = "top"
+variants = ["", "11:7 3:8 9:7"]
+tab = 0
+slot = 8
+
+# ---------------------------------------------------------- tab 2: Lights and toppers
+[[def]]
+id = 10
+name = "Star"
+category = 2
+surfaces = ["TOPPER"]
+flags = ["unique"]
+sprite = "star"
+small = "star-s"
+variants = ["", "14:15 6:7"]
+tab = 2
+slot = 0
+
+[[def]]
+id = 11
+name = "Angel"
+category = 2
+surfaces = ["TOPPER"]
+flags = ["unique"]
+sprite = "angel"
+small = "angel-s"
+variants = [""]
+tab = 2
+slot = 1
+
+[[def]]
+id = 12
+name = "Bow topper"
+category = 2
+surfaces = ["TOPPER"]
+flags = ["unique"]
+sprite = "bowtop"
+small = "bowtop-s"
+variants = ["", "4:6 12:14"]
+tab = 2
+slot = 2
+
+[[def]]
+id = 13
+name = "Tinsel"
+category = 2
+surfaces = ["DRAPE"]
+flags = ["stamped"]
+sprite = "tinsel"
+pivot = "centre"
+variants = ["", "6:8 14:7", "6:4 14:12"]
+tab = 2
+slot = 3
+
+[[def]]
+id = 14
+name = "Bead garland"
+category = 2
+surfaces = ["DRAPE"]
+flags = ["stamped"]
+sprite = "bead"
+pivot = "centre"
+variants = ["", "4:6 12:14", "4:7 12:15"]
+tab = 2
+slot = 4
+
+[[def]]
+id = 15
+name = "Lights"
+category = 2
+surfaces = ["STRING"]
+flags = ["stamped"]
+sprite = "bulb"
+pivot = "centre"
+frames = 2
+# schemes: red, warm white, green, blue (frame 0 dim, 1 lit); a
+# multicolour string alternates schemes 0..3 bulb by bulb
+variants = ["", "4:6 12:14", "4:2 12:10", "4:1 12:9"]
+tab = 2
+slot = 5
+
+# ---------------------------------------------------------- effects (no def)
+[[effect]]
+name = "FLAME_S"
+sprite = "flame-s"
+frames = 3
+
+[[effect]]
+name = "FLAME_M"
+sprite = "flame-m"
+frames = 3
+
+[[effect]]
+name = "FLAME_L"
+sprite = "flame-l"
+frames = 3
+
+[[effect]]
+name = "SNOW"
+sprite = "snowdot"
+frames = 1
+
+# ---------------------------------------------------------- tab 1: Room
+[[def]]
+id = 20
+name = "Gift box"
+category = 1
+surfaces = ["FLOOR"]
+sprite = "gift-cube"
+variants = ["", "4:2 12:10 6:4 14:12", "4:1 12:9 6:7 14:15", "4:6 12:14 6:4 14:12",
+            "4:7 12:15 6:4 14:12", "4:5 12:5 6:6 14:14"]
+tab = 1
+slot = 0
+
+[[def]]
+id = 21
+name = "Wide gift"
+category = 1
+surfaces = ["FLOOR"]
+sprite = "gift-wide"
+variants = ["", "4:2 12:10 6:4 14:12", "4:1 12:9 6:7 14:15", "4:6 12:14 6:4 14:12",
+            "4:7 12:15 6:4 14:12", "4:5 12:5 6:6 14:14"]
+tab = 1
+slot = 1
+
+[[def]]
+id = 22
+name = "Tall gift"
+category = 1
+surfaces = ["FLOOR"]
+sprite = "gift-tall"
+variants = ["", "4:2 12:10 6:4 14:12", "4:1 12:9 6:7 14:15", "4:6 12:14 6:4 14:12",
+            "4:7 12:15 6:4 14:12", "4:5 12:5 6:6 14:14"]
+tab = 1
+slot = 2
+
+[[def]]
+id = 23
+name = "Gift bag"
+category = 1
+surfaces = ["FLOOR"]
+sprite = "gift-bag"
+variants = ["", "4:2 12:10", "4:1 12:9", "4:6 12:14"]
+tab = 1
+slot = 3
+
+[[def]]
+id = 24
+name = "Cat"
+category = 1
+surfaces = ["FLOOR"]
+flags = ["unique"]
+sprite = "cat"
+icon = "icon-cat"
+frames = 3
+# grey tabby, ginger
+variants = ["", "8:6 7:14"]
+tab = 1
+slot = 4
+
+[[def]]
+id = 25
+name = "Wreath"
+category = 1
+surfaces = ["WALL"]
+sprite = "wreath"
+icon = "icon-wreath"
+pivot = "centre"
+variants = ["", "4:6 12:14"]
+tab = 1
+slot = 5
+
+[[def]]
+id = 26
+name = "Stocking"
+category = 1
+surfaces = ["SHELF", "WALL"]
+flags = ["hangs"]
+sprite = "stocking"
+pivot = "top"
+variants = ["", "4:2 12:10", "4:1 12:9", "4:6 12:14"]
+tab = 1
+slot = 6
+
+[[def]]
+id = 27
+name = "Mantel garland"
+category = 1
+surfaces = ["SHELF", "WALL"]
+flags = ["hangs"]
+sprite = "mantel"
+icon = "icon-mantel"
+pivot = "top"
+variants = ["", "4:6 12:14"]
+tab = 1
+slot = 7
+
+[[def]]
+id = 28
+name = "Picture"
+category = 1
+surfaces = ["WALL"]
+sprite = "pic1"
+pivot = "centre"
+variants = ["", "@pic2", "@pic3", "@pic4"]
+tab = 1
+slot = 8
+
+[[def]]
+id = 29
+name = "Candles"
+category = 1
+surfaces = ["SHELF", "FLOOR"]
+sprite = "candles"
+frames = 2
+variants = ["", "15:12 7:4", "15:14 7:6"]
+tab = 1
+slot = 9
+
+[[def]]
+id = 30
+name = "Snow globe"
+category = 1
+surfaces = ["SHELF", "FLOOR"]
+sprite = "globe"
+variants = ["", "4:2 12:10"]
+tab = 1
+slot = 10
+
+[[def]]
+id = 31
+name = "Rug"
+category = 1
+surfaces = ["FLOORBACK"]
+sprite = "rug"
+icon = "icon-rug"
+pivot = "centre"
+variants = ["", "4:2 12:10", "4:1 12:9"]
+tab = 1
+slot = 11
+
+[[def]]
+id = 32
+name = "Tree skirt"
+category = 1
+surfaces = ["FLOORBACK"]
+flags = ["unique", "snaps"]
+sprite = "skirt"
+icon = "icon-skirt"
+pivot = "centre"
+variants = ["", "4:2 12:10", "4:7 12:15"]
+tab = 1
+slot = 12
+
+[[def]]
+id = 33
+name = "Poinsettia"
+category = 1
+surfaces = ["SHELF", "FLOOR"]
+sprite = "poinsettia"
+variants = ["", "4:15 12:7"]
+tab = 1
+slot = 13
+
+[[def]]
+id = 34
+name = "Lantern"
+category = 1
+surfaces = ["SHELF", "FLOOR"]
+sprite = "lantern"
+variants = ["", "0:4 8:12"]
+tab = 1
+slot = 14
+
+[[def]]
+id = 35
+name = "Nutcracker"
+category = 1
+surfaces = ["SHELF", "FLOOR"]
+sprite = "nutcracker"
+variants = ["", "4:1 12:9"]
+tab = 1
+slot = 15
+
+[[def]]
+id = 36
+name = "Toy train"
+category = 1
+surfaces = ["FLOOR"]
+sprite = "train"
+variants = [""]
+tab = 1
+slot = 16
+
+[[def]]
+id = 37
+name = "Teddy bear"
+category = 1
+surfaces = ["FLOOR"]
+sprite = "teddy"
+variants = [""]
+tab = 1
+slot = 17
+
+[[def]]
+id = 38
+name = "Window star"
+category = 1
+surfaces = ["WALL"]
+sprite = "winstar"
+pivot = "top"
+variants = ["", "14:15 6:7"]
+tab = 1
+slot = 18

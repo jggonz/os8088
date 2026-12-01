@@ -401,3 +401,23 @@ carve slack depends on volume cluster alignment. HIGH/HIGHMEM grants a
 the same conventional part carve. High selectors stay opaque/stable; they
 are not real-mode paragraph segments. The actual286 high-memory tour and
 real-mode public compaction evidence are in [the ledger](boratype/EVIDENCE.md).
+
+## Christmas Tree Decorator (SPEC.md 140, docs/XMASTREE-SPEC.md 2.1)
+
+| claim | size/lifetime | verdict | holder and relocation |
+|---|---|---|---|
+| native package region | image + bss (one C translation unit); instance lifetime | MOVABLE | C runtime region relocation; no worker |
+| eager carve: core art, sound bank, overlay | parts 0-2 of `XMASTREE.O88`; instance lifetime | MOVABLE | `CC_ONMOVE_PARTS`; `os88_onmove` re-reads `os88_part_seg(0/1)` and re-points the second art bank (`bx_setart2`) |
+| drawing band | 16,384 B; instance lifetime | MOVABLE | `xt_band` and `bx_bseg` updated by `os88_onmove` |
+| room base (XMASTREE-SPEC 4.2) | 83,456 B colour / 27,008 B mono; from a room load until the next one or close | MOVABLE once loaded | `xt_base` updated by `os88_onmove`; the plane and glass segments are never kept - the compose loop derives them per strip with `os88_seg_sub` (kern_mega: no arithmetic) |
+| tree sprite | its sprite record, <= 40,804 B (shrunk to the sprite after the load); until the next tree or close | MOVABLE once loaded | `xt_tree_seg` updated by `os88_onmove` |
+| decoration bank (lazy part 3 colour / 4 mono) | the bank's unpacked size; while a screen that draws decorations is up | MOVABLE | `os88_part_movable`; every use re-resolves `os88_part_seg` (`xt_bank_seg`) |
+| pack scratch (`xp_room_load:sc`) | the record, <= 65,024 B; inside one `xp_load` | PINNED (C) | int 13h reads into it; freed before the call returns |
+| new base / new tree while loading (`xp_nb`, `xp_nt`) | as their live forms (the tree's with its record in the tail); inside one `xp_load` | PINNED (C) until swapped | declared movable the moment they become `xt_base`/`xt_tree_seg`; freed on any refusal, so a failed load leaves the old room and tree whole |
+| meta head (`xt_hook_meta:sc`) | 1,536 B; inside one call | PINNED (C) | freed before return |
+
+At most eight claims at once (MEM_OWNER_MAX): a room-and-tree load holds the
+carve, band, bank, both old and both new art claims - seven - and the room's
+scratch is freed before the tree's claim is taken. A MIDI pin (512 B, the
+MIDI route only) is the eighth; a thumbnail part must be dropped before a
+load starts.

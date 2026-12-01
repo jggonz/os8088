@@ -1,0 +1,7 @@
+kind: room
+canvas: landscape 3:2 (1536x1024)
+ref: camera-R01.png | another room of this same set (Kyiv): use EXACTLY its camera, eye height, wall-to-floor proportion and crisp pixel rendering, but none of its architecture, colours or view
+ref: editor-room.png | the owner's concept of the game's editor room: match its warm pixel-art rendering and cozy finish, but NOT its contents (no table, no curtains; only the architecture asked for below)
+ref: room-R09.png | the owner's concept thumbnail of THIS room: take its architecture, materials and colours from it (its perspective camera is NOT the one to use)
+---
+Room: "New York - Brick Loft". An industrial loft: the back wall is exposed red-brown brick (drawn as a clear brick pattern), a dark timber-beam ceiling with a black metal duct pipe running along it near the top edge. Three tall black steel factory-grid windows with arched tops on the RIGHT two thirds (about 42 to 92 percent of the width), each a grid of small panes, showing the Manhattan skyline and a pale winter sky. Warm honey timber floorboards. TREE SPOT: the floor from 10 to 40 percent of the width; the brick wall above it is plain brick.

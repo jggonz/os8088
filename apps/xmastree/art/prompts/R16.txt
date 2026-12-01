@@ -1,0 +1,7 @@
+kind: room
+canvas: landscape 3:2 (1536x1024)
+ref: camera-R01.png | another room of this same set (Kyiv): use EXACTLY its camera, eye height, wall-to-floor proportion and crisp pixel rendering, but none of its architecture, colours or view
+ref: editor-room.png | the owner's concept of the game's editor room: match its warm pixel-art rendering and cozy finish, but NOT its contents (no table, no curtains; only the architecture asked for below)
+ref: room-R16.png | the owner's concept thumbnail of THIS room: take its architecture, materials and colours from it (its perspective camera is NOT the one to use)
+---
+Room: "Istanbul - Bosphorus Apartment". An elegant apartment: deep teal plaster walls with carved cream trim at the top. Three tall ARCHED wooden windows with warm brown frames on the RIGHT two thirds (about 38 to 90 percent of the width), separated by slim columns, looking out over the blue Bosphorus water to a distant shore with mosque domes and minarets and a pale winter sky. A geometric wood floor of brown and honey parquet squares in a clear star/lattice pattern. TREE SPOT: the floor from 10 to 36 percent of the width; the wall above it is plain teal.

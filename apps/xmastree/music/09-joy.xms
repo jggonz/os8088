@@ -1,0 +1,122 @@
+# Joy to the World - melody trad. English (Antioch), public domain. The SETTING is Rabanus
+# Flavus's (Peter Gerloff), CC0 1.0 on Wikimedia Commons (File:Joy_to_the_World_(Freue_dich,_Welt).mid);
+# the original file is src/joy_to_the_world_freue_dich_welt_.mid. Imported with
+#   os88xmmus.py import-smf src/joy_to_the_world_freue_dich_welt_.mid --beat 8 --time 4/4
+# (405 notes, 0 dropped by the voice reduction; tempo
+# 173.0 BPM fitted to 136.55 BPM, the file's later tempo
+# changes kept in proportion), then arranged for this player: FM on the
+# voices below that carry the tune, the inner parts and the bass, the whole
+# setting on MIDI, an arranged speaker voice; the form is trimmed. These
+# changes are ORIGINAL and CC0 as well.
+song joy
+title Joy to the World
+credit Trad. English (Antioch). Setting: Rabanus Flavus (CC0). Arr. os8088 XMASTREE, CC0.
+beat 8
+time 4/4
+voice v1 route=fm,midi patch=organ fmtl=3 gm=19 ch=3 vel=100 vol=110 pan=64 range=C2-C7
+voice v2 route=fm,midi patch=horn gm=56 ch=1 vel=100 vol=96 pan=52 range=C2-C7
+voice v3 route=fm,midi patch=flute fmtl=7 gm=73 ch=2 vel=100 vol=96 pan=76 range=C2-C7
+voice v4 route=fm,midi patch=flute fmtl=7 gm=73 ch=2 vel=100 vol=96 pan=76 range=C2-C7
+voice v5 route=fm,midi patch=strings fmtl=3 gm=42 ch=4 vel=100 vol=96 pan=84 range=C2-C7
+voice spk route=spk range=C4-C6
+section s1
+  chords C . . . | C . Cm . | C . . Fm | C . Fm .
+  v1: r:t128
+  v2: r:t32 v127 n72:t16 n71:t12 n69:t4 n67:t24 n65:t8 n64:t16 n62:t16
+  v3: r:t32 v127 n64:t16 n63:t16 n64:t24 n62:t8 n60:t16 n56:t16
+  v4: r:t32 v127 n55:t16 n55:t16 n55:t24 n56:t8 n55:t16 n53:t16
+  v5: r:t32 v127 n48:t16 n48:t16 n48:t24 n48:t8 n48:t16 n48:t16
+end
+section s2
+  chords C . . . | Cdim . . . | Bdim . . G7 | C . D7 .
+  v1: r:t128
+  v2: v127 n60:t20 r:t4 n67:t8 n69:t24 n69:t8 n71:t24 n71:t8 n72:t32
+  v3: v127 n55:t20 r:t4 n64:t8 n63:t24 n63:t8 n62:t24 n65:t8 n64:t16 n62:t16
+  v4: v127 n52:t20 r:t4 n55:t8 n54:t24 n54:t8 n53:t24 n55:t8 n55:t16 n57:t16
+  v5: v127 n48:t20 r:t4 n48:t8 n48:t24 n48:t8 n50:t24 n50:t8 n48:t32
+end
+section s3
+  chords C . . Am | Am Em Cm . | Gm Dm E Am | Am Em Am7 .
+  v1: r:t128
+  v2: v127 n72:t20 r:t4 n72:t8 n72:t8 n71:t8 n69:t8 n67:t8 n67:t12 n65:t4 n64:t8 n72:t8 n72:t8 n71:t8 n69:t8 n67:t8
+  v3: v127 n64:t20 r:t4 n64:t8 n64:t16 n63:t16 n62:t12 n60:t4 n59:t8 n64:t8 n64:t16 n64:t16
+  v4: v127 n55:t20 r:t4 n57:t8 n57:t8 n55:t8 n55:t8 n57:t8 n58:t12 n57:t4 n56:t8 n57:t8 n57:t8 n55:t8 n55:t8 n57:t8
+  v5: v127 n48:t20 r:t4 n45:t8 n45:t8 n47:t8 n48:t16 n50:t16 n52:t8 n45:t8 n45:t8 n47:t8 n48:t16
+end
+section s4
+  chords G Dm E A | Gm . A . | Gm . A7 A | Bb . Dm7 .
+  v1: r:t128
+  v2: v127 n67:t12 n65:t4 n64:t8 n64:t8 n64:t8 n64:t8 n64:t8 n64:t4 n65:t4 n67:t24 n65:t4 n64:t4 n62:t8 n62:t8 n62:t8 n62:t4 n64:t4
+  v3: v127 n62:t16 n59:t8 n61:t8 n62:t16 n61:t16 n62:t16 n61:t16 n58:t16 n60:t16
+  v4: v127 n59:t12 n57:t4 n56:t8 n57:t8 n58:t16 n57:t16 n58:t16 n57:t16 n53:t16 n53:t16
+  v5: v127 n50:t16 n52:t8 n45:t8 n43:t16 n45:t16 n43:t16 n45:t16 n46:t16 n45:t16
+end
+section s5
+  chords Gm7 . Bb C7 | F . F7 . | Gm . . Bb | Am . G G7
+  v1: r:t128
+  v2: v127 n65:t24 n64:t4 n62:t4 n60:t8 n72:t16 n69:t8 n67:t12 n65:t4 n64:t8 n65:t8 n64:t16 n62:t16
+  v3: v127 n62:t24 n60:t8 n57:t8 n65:t8 n63:t16 n62:t16 n62:t16 n57:t16 n59:t16
+  v4: v127 n58:t32 n53:t8 n57:t8 n53:t16 n55:t16 n58:t16 n54:t16 n55:t8 n53:t8
+  v5: v127 n43:t16 n48:t16 n41:t16 n45:t16 n46:t16 n50:t16 n48:t16 n43:t16
+end
+section s6
+  chords C . . . | C . Cm . | C . . Fm | C . Fm .
+  v1: r:t32 v127 n76:t16 n67:t12 n69:t4 n72:t24 n68:t8 n72:t16 n77:t16
+  v2: v127 n60:t23 r:t9 n72:t16 n71:t12 n69:t4 n67:t24 n65:t8 n64:t16 n62:t16
+  v3: v127 n55:t23 r:t9 n64:t16 n63:t16 n64:t24 n62:t8 n60:t16 n56:t16
+  v4: v127 n52:t23 r:t9 n55:t16 n55:t16 n55:t24 n56:t8 n55:t16 n53:t16
+  v5: v127 n36:t23 r:t9 n48:t16 n48:t16 n48:t24 n48:t8 n48:t16 n48:t16
+end
+section s7
+  chords C . . . | Cdim . . Ebdim | G7 . . . | C . Dm7 .
+  v1: v127 n79:t20 r:t4 n76:t8 n72:t24 n69:t8 n67:t24 n74:t8 n76:t16 n77:t16
+  v2: v127 n60:t20 r:t4 n67:t8 n69:t24 n69:t8 n71:t24 n71:t8 n72:t32
+  v3: v127 n55:t20 r:t4 n64:t8 n63:t24 n63:t8 n62:t24 n65:t8 n64:t16 n62:t16
+  v4: v127 n52:t20 r:t4 n55:t8 n54:t24 n54:t8 n53:t24 n55:t8 n55:t16 n57:t16
+  v5: v127 n48:t20 r:t4 n48:t8 n48:t24 n48:t8 n50:t24 n50:t8 n48:t32
+end
+section s8
+  chords C . . Am | Am Em Cm . | Gm Dm E Am | Am Em C .
+  v1: v127 n76:t20 r:t68 n76:t8 n76:t16 n72:t16
+  v2: v127 n72:t20 r:t4 n72:t8 n72:t8 n71:t8 n69:t8 n67:t8 n67:t12 n65:t4 n64:t8 n72:t8 n72:t8 n71:t8 n69:t8 n67:t8
+  v3: v127 n64:t20 r:t4 n64:t8 n64:t16 n63:t16 n62:t12 n60:t4 n59:t8 n64:t8 n64:t16 n64:t16
+  v4: v127 n55:t20 r:t4 n57:t8 n57:t8 n55:t8 n55:t8 n57:t8 n58:t12 n57:t4 n56:t8 n57:t8 n57:t8 n55:t8 n55:t8 n57:t8
+  v5: v127 n48:t20 r:t4 n45:t8 n45:t8 n47:t8 n48:t16 n50:t16 n52:t8 n45:t8 n45:t8 n47:t8 n48:t16
+end
+section s9
+  chords G . E A | Gm . A . | Gm . A7 A | Bb . Dm7 .
+  v1: v127 n71:t16 n64:t6 r:t106
+  v2: v127 n67:t12 n65:t4 n64:t8 n64:t8 n64:t8 n64:t8 n64:t8 n64:t4 n65:t4 n67:t24 n65:t4 n64:t4 n62:t8 n62:t8 n62:t8 n62:t4 n64:t4
+  v3: v127 n62:t16 n59:t8 n61:t8 n62:t16 n61:t16 n62:t16 n61:t16 n58:t16 n60:t16
+  v4: v127 n59:t12 n57:t4 n56:t8 n57:t8 n58:t16 n57:t16 n58:t16 n57:t16 n53:t16 n53:t16
+  v5: v127 n50:t16 n52:t8 n45:t8 n43:t16 n45:t16 n43:t16 n45:t16 n46:t16 n45:t16
+end
+section s10
+  chords Gm7 . Bb C | F . F7 . | Gm . . Bb | Am . G G7
+  v1: r:t24 v127 n72:t8 n77:t32 n74:t32 n81:t16 n79:t16
+  v2: v127 n65:t24 n64:t4 n62:t4 n60:t8 n72:t16 n69:t8 n67:t12 n65:t4 n64:t8 n65:t8 n64:t16 n62:t16
+  v3: v127 n62:t24 n60:t8 n57:t8 n65:t8 n63:t16 n62:t16 n62:t16 n57:t16 n59:t16
+  v4: v127 n58:t32 n53:t8 n57:t8 n53:t16 n55:t16 n58:t16 n54:t16 n55:t8 n53:t8
+  v5: v127 n43:t16 n48:t16 n41:t16 n45:t16 n46:t16 n50:t16 n48:t16 n43:t16
+end
+section s11
+  chords C . . . | C . . . | C . . . | C . . .
+  v1: v127 n79:t2 n76:t26 r:t100
+  v2: v127 n62:t2 n60:t26 r:t100
+  v3: v127 n59:t2 n55:t26 r:t100
+  v4: v127 n53:t2 n52:t26 r:t100
+  v5: v127 n43:t2 n36:t26 r:t100
+end
+form
+  play s1 v1=line v2=line v3=line v4=line v5=line spk=fill:v2
+  play s2
+  play s3
+  play s4
+  play s5
+  play s6
+  play s7
+  play s8
+  play s9
+  play s10
+  play s11
+end
