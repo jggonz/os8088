@@ -184,7 +184,8 @@ a failed load leaves the previous room/tree in place (section 11).
 
     +0  db id, db flags      ; bit0: small toppers
     +2  dw w, dw h           ; sprite pixels, w a multiple of 8, w <= 240, h <= 272
-    +6  dw pivot_x, dw pivot_y  ; the floor point under the trunk, tree-local
+    +6  dw pivot_x, dw pivot_y  ; the floor point under the trunk, tree-local;
+                            ; pivot_y = h - 1
     +10 dw stand_y           ; rows >= stand_y are stand or pot: nothing attaches
     +12 db ntop (1..2), db ndrape (0..5), db nstring (0..4), db 0
     +16 2 x { dw x, dw y }   ; topper anchors (the tip a topper's base sits on)
@@ -208,7 +209,9 @@ exact-size indexed PNG (16 EGA colours, key 13) under `apps/xmastree/art/`,
 with `MANIFEST.json` recording prompt, generator-output hash, crop and
 overrides. `make` reads them with a stdlib-only reader; it never opens a
 generator, a network socket or Pillow. `XT_CONTENT_STAMP` is the low 16 bits
-of a hash over every runtime record in the packs.
+of SHA-256 over every pack record, packs in id order and records in
+directory order. Fletcher-16 everywhere in this file is two sums modulo 255
+over the bytes, the result `(sum2 << 8) | sum1`.
 
 ## 5. Catalog
 
