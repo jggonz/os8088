@@ -1,0 +1,392 @@
+#!/usr/bin/env python3
+"""Christmas Tree Decorator's distribution plan: which file rides which floppy.
+
+    python3 tools/os88xmdisk.py table   [--build DIR] [--markdown]
+    python3 tools/os88xmdisk.py check   [--build DIR]
+    python3 tools/os88xmdisk.py build   IMAGE|all [--build DIR] [--out DIR]
+    python3 tools/os88xmdisk.py header  [--out apps/xmastree/xt_disks.h] [--check]
+    python3 tools/os88xmdisk.py stage   DIR [--build DIR]       # the WPK's files
+    python3 tools/os88xmdisk.py names                           # image names
+
+STDLIB ONLY. The plan is the DISKS table below, DATA: every other part of this
+file, the Makefile's xmastreedisk rules, the fit gate (tests/unit/t_xmdisk.py)
+and the user guide's disk table read it. A file moves between floppies by
+editing one line here.
+
+WHY THE NUMBERS COME FROM FILES. A raw byte total is not proof a set fits
+(a FAT12 floppy hands out whole clusters, and a file cannot span two disks),
+so `check` and `table` size every file from the REAL build output in clusters
+of the geometry's own size, add the fixed overhead the way tools/os88disk.py
+lays a disk out (the SYSTEM and APPDATA folders, ASSOC.DAT, XMDISK.TXT), and
+`build` then builds the image with os88disk.py itself and reads the cluster
+count it REPORTS back: the prediction must equal the build, or the tool says
+so. Every disk keeps SPARE (4) clusters free, PageDesk's margin
+(tests/unit/t_pd360.py).
+
+LAYOUT. Every file sits in the ROOT of its floppy, none in a folder, so a plain
+copy of any disk (or of all of them) into one hard-disk folder XMASTREE
+is a working installation: the program looks for a pack in its launch folder
+first (XMASTREE-SPEC 11.1). XMDISK.TXT (the disk's own name and contents, the
+words the program's "insert the disk" dialog uses) is the one file that differs
+disk to disk; copied over one another it is harmless. Pack files are raw,
+never CZ-wrapped: the program reads them by offset.
+
+FILES NOT BUILT YET are PENDING: the colour CGA sibling (XMASCGA.O88 and
+XMCGA.XPK, XMASTREE-SPEC 14) and the 360KB starter pack (XMSTART.XPK). A
+pending file is sized from an ESTIMATE written beside it and marked `est` in
+every table, so the plan stays honest while the lane that builds it catches up;
+`build` leaves a pending file off the image and says so.
+"""
+import argparse
+import os
+import re
+import subprocess
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SPARE = 4                       # clusters every disk keeps free
+
+# ---------------------------------------------------------------- geometries
+# size (KB) -> (cluster bytes, data clusters), tools/os88disk.py's Layout
+GEOM = {
+    1440: (512, 2847),
+    1200: (512, 2371),
+    720: (1024, 713),
+    360: (1024, 354),
+}
+GEOM_NAME = {1440: "1.44 MB", 1200: "1.2 MB", 720: "720 KB", 360: "360 KB"}
+
+# ---------------------------------------------------------------- the files
+# name on the disk -> (source relative to the build dir, or "@" repo-relative;
+# the label the program shows in its insert-disk dialog; the estimate in bytes
+# when the file may still be pending; what it holds, in the player's words).
+FILES = {
+    "XMASTREE.O88": ("xmastree.o88", None, None, "the program"),
+    "HELP.TXT": ("@apps/xmastree/HELP.TXT", None, None, "the help text"),
+    "XMBASE.XPK": ("xmastree/XMBASE.XPK", "Colour trees and Kyiv", None,
+                   "every tree in colour, and the Kyiv room in colour"),
+    "XMROOM1.XPK": ("xmastree/XMROOM1.XPK", "Colour rooms 2-8", None,
+                    "rooms 2 to 8 in colour"),
+    "XMROOM2.XPK": ("xmastree/XMROOM2.XPK", "Colour rooms 9-16", None,
+                    "rooms 9 to 16 in colour"),
+    "XMMONO.XPK": ("xmastree/XMMONO.XPK", "Black and white set", None,
+                   "every room and every tree in black and white"),
+    # pending lanes (estimate = the lane's last built size, or a guess)
+    "XMCGA.XPK": ("xmastree/XMCGA.XPK", "CGA colour set", 152064,
+                  "every room and tree in four-colour CGA"),
+    "XMASCGA.O88": ("xmascga.o88", None, 120000,
+                    "the full-screen four-colour CGA program"),
+    "XMSTART.XPK": ("xmastree/XMSTART.XPK", "Starter scene", 61440,
+                    "a starter room and tree, in colour and in black and white"),
+}
+
+# ---------------------------------------------------------------- the plan
+# 1.44 MB and 1.2 MB: ONE disk with everything. 720 KB: a program disk that is
+# a complete game (every tree and Kyiv in colour, every room in black and
+# white) and a rooms disk. 360 KB: four disks; the program disk carries a
+# small starter pack so a first scene needs no swap on either kind of machine.
+# The CGA sibling program and its pack always share a floppy, so a CGA-colour
+# player runs it from that disk with no swap at all.
+ALL = ["XMASTREE.O88", "HELP.TXT", "XMBASE.XPK", "XMROOM1.XPK", "XMROOM2.XPK",
+       "XMMONO.XPK", "XMCGA.XPK", "XMASCGA.O88"]
+DISKS = [
+    dict(img="xmastree.img", kb=1440, set=1, of=1,
+         title="Christmas Tree Decorator", files=ALL),
+    dict(img="xmastree120.img", kb=1200, set=1, of=1,
+         title="Christmas Tree Decorator", files=ALL),
+    dict(img="xmastree720.img", kb=720, set=1, of=2, title="Program disk",
+         files=["XMASTREE.O88", "HELP.TXT", "XMBASE.XPK", "XMMONO.XPK"]),
+    dict(img="xmastree720b.img", kb=720, set=2, of=2, title="Rooms and CGA disk",
+         files=["XMROOM1.XPK", "XMROOM2.XPK", "XMCGA.XPK", "XMASCGA.O88"]),
+    dict(img="xmastree360.img", kb=360, set=1, of=4, title="Program disk",
+         files=["XMASTREE.O88", "HELP.TXT", "XMSTART.XPK"]),
+    dict(img="xmastree360b.img", kb=360, set=2, of=4,
+         title="Trees and black and white disk",
+         files=["XMBASE.XPK", "XMMONO.XPK"]),
+    dict(img="xmastree360c.img", kb=360, set=3, of=4, title="Colour rooms disk",
+         files=["XMROOM1.XPK", "XMROOM2.XPK"]),
+    dict(img="xmastree360d.img", kb=360, set=4, of=4, title="CGA colour disk",
+         files=["XMASCGA.O88", "XMCGA.XPK"]),
+]
+
+
+def build_dir(arg):
+    return os.path.abspath(arg) if arg else os.path.join(ROOT, "build")
+
+
+def src_path(name, bdir):
+    s = FILES[name][0]
+    return os.path.join(ROOT, s[1:]) if s.startswith("@") else os.path.join(bdir, s)
+
+
+def file_size(name, bdir):
+    """(bytes, estimated?) - the real size, or the estimate when pending."""
+    p = src_path(name, bdir)
+    if os.path.exists(p):
+        return os.path.getsize(p), False
+    est = FILES[name][2]
+    if est is None:
+        raise SystemExit("os88xmdisk: %s is not built (%s)" % (name, p))
+    return est, True
+
+
+def clusters(nbytes, cb):
+    return max(1, -(-nbytes // cb))
+
+
+def disk_text(d):
+    """XMDISK.TXT: what the disk is called and holds, in the program's words."""
+    out = ["CHRISTMAS TREE DECORATOR", ""]
+    if d["of"] > 1:
+        out.append("Disk %d of %d: %s" % (d["set"], d["of"], d["title"]))
+    else:
+        out.append("%s (the whole game on one disk)" % d["title"])
+    out.append("")
+    out.append("This disk holds:")
+    for n in d["files"]:
+        out.append("  %-12s %s" % (n, FILES[n][3]))
+        if FILES[n][1]:
+            out.append("  %-12s (the game asks for it as: %s)" % ("", FILES[n][1]))
+    out.append("")
+    if d["of"] > 1 and d["set"] > 1:
+        out.append("Play from the Program disk. The game asks for this")
+        out.append("disk when you choose something that is kept on it.")
+    out.append("To install on a hard disk, copy every file of every")
+    out.append("disk of the set into one folder named XMASTREE.")
+    return "\r\n".join(out) + "\r\n"
+
+
+def plan(bdir):
+    """Per disk: its files (name, bytes, clusters, est) and the totals."""
+    rows = []
+    for d in DISKS:
+        cb, nclus = GEOM[d["kb"]]
+        fl = []
+        for n in d["files"]:
+            sz, est = file_size(n, bdir)
+            fl.append((n, sz, clusters(sz, cb), est))
+        fixed = 2 + clusters(len(disk_text(d)), cb)       # folders, XMDISK.TXT
+        if any(n.endswith(".O88") for n in d["files"]):
+            fixed += 1                                    # ASSOC.DAT
+        used = fixed + sum(c for _, _, c, _ in fl)
+        rows.append(dict(d=d, files=fl, fixed=fixed, used=used, total=nclus,
+                         free=nclus - used, est=any(e for *_, e in fl)))
+    return rows
+
+
+def fmt_table(rows, md=False):
+    out = []
+    for r in rows:
+        d = r["d"]
+        if md:
+            out.append("| %s | %s | %s | %d of %d |" % (
+                GEOM_NAME[d["kb"]],
+                ("%d of %d: %s" % (d["set"], d["of"], d["title"])) if d["of"] > 1
+                else "the whole game",
+                ", ".join(n for n, *_ in r["files"]), r["used"], r["total"]))
+            continue
+        out.append("%s  %s  (%s)" % (d["img"], GEOM_NAME[d["kb"]], d["title"]))
+        for n, sz, c, e in r["files"]:
+            out.append("    %-13s %9d B %5d cl%s" % (n, sz, c, "  est" if e else ""))
+        out.append("    %-13s %9s   %5d cl  (folders, ASSOC.DAT, XMDISK.TXT)" % (
+            "overhead", "", r["fixed"]))
+        out.append("    used %d of %d clusters, %d free%s" % (
+            r["used"], r["total"], r["free"],
+            "  [includes estimates]" if r["est"] else ""))
+        out.append("")
+    return "\n".join(out)
+
+
+def cmd_check(a):
+    rows = plan(build_dir(a.build))
+    print(fmt_table(rows))
+    bad = [r for r in rows if r["free"] < SPARE]
+    for r in bad:
+        print("os88xmdisk: %s does not fit with %d clusters spare: %d used of %d "
+              "(%d free). Move a file in tools/os88xmdisk.py DISKS or shrink the "
+              "package." % (r["d"]["img"], SPARE, r["used"], r["total"], r["free"]),
+              file=sys.stderr)
+    return 1 if bad else 0
+
+
+def cmd_table(a):
+    rows = plan(build_dir(a.build))
+    if a.markdown:
+        print("| floppy | disk | files | clusters used |\n|---|---|---|---|")
+    print(fmt_table(rows, a.markdown))
+    return 0
+
+
+def cmd_names(a):
+    print(" ".join(d["img"] for d in DISKS))
+    return 0
+
+
+def build_one(d, bdir, out_dir):
+    cb, nclus = GEOM[d["kb"]]
+    sd = os.path.join(bdir, "xmastree", "disks", os.path.splitext(d["img"])[0])
+    os.makedirs(sd, exist_ok=True)
+    with open(os.path.join(sd, "XMDISK.TXT"), "w", newline="") as f:
+        f.write(disk_text(d))
+    args, missing = [], []
+    for n in d["files"]:
+        p = src_path(n, bdir)
+        if not os.path.exists(p):
+            if FILES[n][2] is not None:     # pending: leave it off, say so
+                missing.append(n)
+                continue
+            raise SystemExit("os88xmdisk: %s is not built (%s)" % (n, p))
+        args.append(p)
+    args.append(os.path.join(sd, "XMDISK.TXT"))
+    img = os.path.join(out_dir, d["img"])
+    disk = [sys.executable, os.path.join(ROOT, "tools", "os88disk.py")]
+    r = subprocess.run(disk + ["-o", img, "--size", str(d["kb"])] + args +
+                       ["--folder", "SYSTEM/APPDATA"],
+                       capture_output=True, text=True, cwd=ROOT)
+    txt = (r.stdout + r.stderr).strip()
+    if r.returncode:
+        print(txt, file=sys.stderr)
+        return 1
+    v = subprocess.run(disk + ["--verify", img], capture_output=True, text=True, cwd=ROOT)
+    if v.returncode:
+        print(v.stdout + v.stderr, file=sys.stderr)
+        return 1
+    m = re.search(r"(\d+)/%d clusters" % nclus, txt)
+    if not m:
+        print("os88xmdisk: cannot read the cluster count from: " + txt, file=sys.stderr)
+        return 1
+    used = int(m.group(1))
+    free = nclus - used
+    note = "  [pending, not on the image: %s]" % " ".join(missing) if missing else ""
+    print("%s: %d of %d clusters, %d free%s" % (d["img"], used, nclus, free, note))
+    if free < SPARE:
+        print("os88xmdisk: %s keeps only %d clusters free (need %d). Move a file "
+              "in tools/os88xmdisk.py DISKS." % (d["img"], free, SPARE), file=sys.stderr)
+        return 1
+    if not missing:
+        pr = [x for x in plan(bdir) if x["d"]["img"] == d["img"]][0]
+        if pr["used"] != used and not pr["est"]:
+            print("os88xmdisk: %s: predicted %d clusters, os88disk used %d - the "
+                  "overhead model is out of date" % (d["img"], pr["used"], used),
+                  file=sys.stderr)
+            return 1
+    return 0
+
+
+def cmd_build(a):
+    bdir = build_dir(a.build)
+    out_dir = os.path.abspath(a.out) if a.out else bdir
+    todo = DISKS if a.image == "all" else [d for d in DISKS if d["img"] == a.image]
+    if not todo:
+        print("os88xmdisk: no such image %s (names: %s)" % (
+            a.image, " ".join(d["img"] for d in DISKS)), file=sys.stderr)
+        return 2
+    rc = 0
+    for d in todo:
+        rc |= build_one(d, bdir, out_dir)
+    return rc
+
+
+# ---------------------------------------------------------------- the header
+# pack ids are xt_ids.h's (BASE 1, ROOM1 2, ROOM2 3, MONO 4; CGA 5 and the
+# starter 6 are proposed, XMASTREE-SPEC 14 and REQUEST in dist-report.md)
+PACK_IDS = {"XMBASE.XPK": 1, "XMROOM1.XPK": 2, "XMROOM2.XPK": 3,
+            "XMMONO.XPK": 4, "XMCGA.XPK": 5, "XMSTART.XPK": 6}
+
+
+def header_text():
+    """apps/xmastree/xt_disks.h: the words the program's insert-disk dialog
+    shows, which the disks' own XMDISK.TXT print as well. GENERATED."""
+    n = max(PACK_IDS.values()) + 1
+    lab = [""] * n
+    for k, v in PACK_IDS.items():
+        lab[v] = FILES[k][1]
+    o = ["/* xt_disks.h - GENERATED by tools/os88xmdisk.py header from its FILES and",
+         " * DISKS tables (XMASTREE-SPEC 11).  Do not edit.  The words the insert-disk",
+         " * dialog uses for a pack; each disk's XMDISK.TXT prints the same ones. */",
+         "#ifndef XT_DISKS_H",
+         "#define XT_DISKS_H", "",
+         '#define XT_DISK_PROGRAM "Program disk"', "",
+         "/* [pack id], id 0 unused; ids as xt_ids.h XT_PACK_* */",
+         "#define XT_PACK_LABEL_N %d" % n,
+         "static const char *const xt_pack_label[XT_PACK_LABEL_N] = {"]
+    o.append(",\n".join('    "%s"' % s for s in lab))
+    o += ["};", "", "#endif", ""]
+    return "\n".join(o)
+
+
+def cmd_header(a):
+    out = os.path.join(ROOT, a.out)
+    txt = header_text()
+    if a.check:
+        cur = open(out).read() if os.path.exists(out) else ""
+        if cur != txt:
+            print("os88xmdisk: %s is stale; run tools/os88xmdisk.py header" % a.out,
+                  file=sys.stderr)
+            return 1
+        return 0
+    with open(out, "w", newline="\n") as f:
+        f.write(txt)
+    print("wrote " + a.out)
+    return 0
+
+
+# ---------------------------------------------------------------- the bundle
+BUNDLE_ORDER = ["XMASTREE.O88", "HELP.TXT", "XMBASE.XPK", "XMMONO.XPK",
+                "XMROOM1.XPK", "XMROOM2.XPK", "XMSTART.XPK", "XMCGA.XPK",
+                "XMASCGA.O88"]
+
+
+def cmd_stage(a):
+    """Copy the files the Wire archive carries into DIR. An archive is under
+    WIRE_ARCMAX (1,048,576 bytes); entries are stored, so the set is the
+    program, its help and every pack that fits, in value order."""
+    bdir = build_dir(a.build)
+    os.makedirs(a.dir, exist_ok=True)
+    cap = 1048576 - 8192                     # headers, directory, margin
+    tot, put, left = 0, [], []
+    for n in BUNDLE_ORDER:
+        p = src_path(n, bdir)
+        if not os.path.exists(p):
+            continue
+        sz = os.path.getsize(p)
+        if tot + sz > cap:
+            left.append(n)
+            continue
+        tot += sz
+        put.append(n)
+        with open(p, "rb") as f, open(os.path.join(a.dir, n), "wb") as g:
+            g.write(f.read())
+    print("stage: %s (%d bytes)" % (" ".join(put), tot))
+    if left:
+        print("stage: LEFT OUT (does not fit one archive): " + " ".join(left))
+    return 0
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    for name, fn in (("table", cmd_table), ("check", cmd_check), ("names", cmd_names)):
+        p = sub.add_parser(name)
+        p.add_argument("--build")
+        p.add_argument("--markdown", action="store_true")
+        p.set_defaults(fn=fn)
+    p = sub.add_parser("build")
+    p.add_argument("image")
+    p.add_argument("--build")
+    p.add_argument("--out")
+    p.set_defaults(fn=cmd_build)
+    p = sub.add_parser("header")
+    p.add_argument("--out", default="apps/xmastree/xt_disks.h")
+    p.add_argument("--check", action="store_true")
+    p.set_defaults(fn=cmd_header)
+    p = sub.add_parser("stage")
+    p.add_argument("dir")
+    p.add_argument("--build")
+    p.set_defaults(fn=cmd_stage)
+    a = ap.parse_args(argv)
+    return a.fn(a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
