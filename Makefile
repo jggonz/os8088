@@ -11884,6 +11884,26 @@ $(BUILD)/gkmjuke360.img: $(BUILD)/gkmjuke.o88 tools/os88disk.py
 gkmusdemo: $(BUILD)/gkmjuke.img $(BUILD)/gkmjuke360.img
 .PHONY: gkmusdemo
 
+# XMJUKE: the game kit's SECOND player (GKM_V2, SPEC.md 133.8.6) as a jukebox
+# over XMASTREE's Holiday Radio library - a gate package, the Music lane's
+# instrument for hearing and capturing every route (tests/xmjuke).
+XMMUSSRC := $(wildcard apps/xmastree/music/*.xms) apps/xmastree/music/patches.txt \
+            apps/xmastree/music/sfx.txt tools/os88xmmus.py tools/os88gkmus.py
+$(eval $(call CC_PACKAGE,xmjuke,../tests/xmjuke,XMJUKE.OVL,$(BUILD)/XMJBANKS.BIN,part))
+$(BUILD)/XMJBANKS.BIN: $(XMMUSSRC) | $(BUILD)
+	python3 tools/os88xmmus.py build -o $@ --header apps/xmastree/music/xt_tracks.h
+$(BUILD)/xmjuke.raw.asm: apps/cc/gk.h apps/xmastree/music/xt_tracks.h apps/xmastree/xt_audio.c apps/xmastree/xt_audio.h
+$(BUILD)/xmjuke.bin: apps/cc/gkmus.inc apps/breadxt/draw.inc
+$(BUILD)/xmjuke.img: $(BUILD)/xmjuke.o88 tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size 1440 $(BUILD)/xmjuke.o88
+	@python3 tools/os88disk.py --verify $@
+$(BUILD)/xmjuke360.img: $(BUILD)/xmjuke.o88 tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size 360 $(BUILD)/xmjuke.o88
+	@python3 tools/os88disk.py --verify $@
+#> [Test] xmjuke :: the second gkmus player (GKM_V2) as a jukebox over XMASTREE's music, on its own disk
+xmjuke: $(BUILD)/xmjuke.img $(BUILD)/xmjuke360.img
+.PHONY: xmjuke
+
 # --- 2BASIC, a BASIC interpreter, and 2BRES, its resource editor (SPEC.md 132)
 # Contributed by techdistractions (github.com/techdistractions/2basic) and
 # ported to the flag day's ABI (PKG_FMT 13). Two asm packages and a B: disk

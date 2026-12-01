@@ -1,0 +1,182 @@
+{
+ "about": "XMASTREE's Holiday Radio library: what each track is, who made it, under what terms. The .xms files are the source; mid/ holds each arrangement as tools/os88xmmus.py export-smf writes it (the MIDI route's exact stream - `os88xmmus.py check-mid` holds them current); src/ holds the downloaded CC0 files the imported tracks came from. Every melody is public domain. Searched 2026-12-01 (Wikimedia Commons, Mutopia Project, IMSLP): only Wikimedia Commons files with an explicit CC0 dedication on the arrangement were used; MIDI sites without stated terms were rejected unopened.",
+ "effects": {
+  "source": "sfx.txt",
+  "arrangement": "ORIGINAL",
+  "licence": "Creative Commons CC0 1.0 Universal Public Domain Dedication"
+ },
+ "fm_patches": {
+  "source": "patches.txt",
+  "arrangement": "ORIGINAL, retuned from tools/os88midi.py's original fm_bank() family templates",
+  "licence": "Creative Commons CC0 1.0 Universal Public Domain Dedication"
+ },
+ "listening": "not auditioned: no human has listened to these arrangements on any route; WAV previews (host FM approximation, speaker square wave, FluidSynth GeneralUser GS for MIDI) were made for the owner",
+ "tracks": [
+  {
+   "track": 1,
+   "source_score": "01-deck.xms",
+   "exported_smf": "mid/01-deck.mid",
+   "exported_smf_sha256": "e17d0cfeccf1ee50f2edffe8befd9d2cb8138a6488b886c39b35877c805e56e4",
+   "composition": "Deck the Halls",
+   "melody": "Welsh traditional, 'Nos Galan' (18th century)",
+   "arrangement": "ORIGINAL to os8088 XMASTREE (this repository): voicing, bass, bells, counter-lines, speaker voice and form written in the .xms source",
+   "arranger": "os8088 XMASTREE Music lane",
+   "source": "original - no downloaded file was used",
+   "licence": "Creative Commons CC0 1.0 Universal Public Domain Dedication (dedicated by this repository)",
+   "attribution_required": false
+  },
+  {
+   "track": 2,
+   "source_score": "02-jingle.xms",
+   "exported_smf": "mid/02-jingle.mid",
+   "exported_smf_sha256": "97be620500a2a5b2ca7ef564b9a20c4495e84421d316364e981dd9bed1a9eab9",
+   "composition": "Jingle Bells (One Horse Open Sleigh)",
+   "melody": "James Lord Pierpont, 1857",
+   "arrangement": "ORIGINAL to os8088 XMASTREE (this repository): voicing, bass, bells, counter-lines, speaker voice and form written in the .xms source",
+   "arranger": "os8088 XMASTREE Music lane",
+   "source": "original - no downloaded file was used",
+   "licence": "Creative Commons CC0 1.0 Universal Public Domain Dedication (dedicated by this repository)",
+   "attribution_required": false
+  },
+  {
+   "track": 3,
+   "source_score": "03-tannenbaum.xms",
+   "exported_smf": "mid/03-tannenbaum.mid",
+   "exported_smf_sha256": "b271690ac983de9ef0be4c9df59a1a1eb4c79448e173afc16795bd130fe64d1b",
+   "composition": "O Christmas Tree (O Tannenbaum)",
+   "melody": "German folk melody, as sung to Ernst Anschutz's 1824 text",
+   "arrangement": "ORIGINAL to os8088 XMASTREE (this repository): voicing, bass, bells, counter-lines, speaker voice and form written in the .xms source",
+   "arranger": "os8088 XMASTREE Music lane",
+   "source": "original - no downloaded file was used",
+   "licence": "Creative Commons CC0 1.0 Universal Public Domain Dedication (dedicated by this repository)",
+   "attribution_required": false
+  },
+  {
+   "track": 4,
+   "source_score": "04-silentnight.xms",
+   "exported_smf": "mid/04-silentnight.mid",
+   "exported_smf_sha256": "3b417148b54058c7d4d37b79ce1615a6ed0e0fd2f8f17667d035964567ac7d6f",
+   "composition": "Silent Night (Stille Nacht)",
+   "melody": "Franz Xaver Gruber, 1818",
+   "arrangement": "ORIGINAL to os8088 XMASTREE (this repository): voicing, bass, bells, counter-lines, speaker voice and form written in the .xms source",
+   "arranger": "os8088 XMASTREE Music lane",
+   "source": "original - no downloaded file was used",
+   "licence": "Creative Commons CC0 1.0 Universal Public Domain Dedication (dedicated by this repository)",
+   "attribution_required": false
+  },
+  {
+   "track": 5,
+   "source_score": "05-wewish.xms",
+   "exported_smf": "mid/05-wewish.mid",
+   "exported_smf_sha256": "0b6b5361322c36712234ea2a7626cbfda7a0eee6253332000c4f608d70efd877",
+   "composition": "We Wish You a Merry Christmas",
+   "melody": "English West Country traditional",
+   "arrangement": "ORIGINAL to os8088 XMASTREE (this repository): voicing, bass, bells, counter-lines, speaker voice and form written in the .xms source",
+   "arranger": "os8088 XMASTREE Music lane",
+   "source": "original - no downloaded file was used",
+   "licence": "Creative Commons CC0 1.0 Universal Public Domain Dedication (dedicated by this repository)",
+   "attribution_required": false
+  },
+  {
+   "track": 6,
+   "source_score": "06-noel.xms",
+   "exported_smf": "mid/06-noel.mid",
+   "exported_smf_sha256": "5681ab46182b3cbc24d82df2c5c931ac7dfb9286867d5b82d78fb4db3a3c74ba",
+   "composition": "The First Noel (The First Nowell)",
+   "melody": "English traditional",
+   "arrangement": "the SETTING (all parts, instrumentation, form) by Rabanus Flavus (Peter Gerloff), imported with tools/os88xmmus.py import-smf, then reduced and arranged for this player (FM voice choice and patches, speaker voice, trimmed form); those changes are original and CC0",
+   "arranger": "Rabanus Flavus (Peter Gerloff) - setting and sound file; adaptation: os8088 XMASTREE Music lane",
+   "source": {
+    "page": "https://commons.wikimedia.org/wiki/File:First_Nowell.mid",
+    "file_url": "https://upload.wikimedia.org/wikipedia/commons/4/40/First_Nowell.mid",
+    "file": "src/first_nowell.mid",
+    "uploader": "Rabanus Flavus (Wikimedia Commons user), own work",
+    "retrieved": "2026-12-01",
+    "sha256": "2af3d913966b78bc9ef768ad68c9ce54b1545a1e93157d347c6f8db9e08a3882",
+    "licence_as_stated": "This file is made available under the Creative Commons CC0 1.0 Universal Public Domain Dedication. (Commons LicenseShortName: CC0; UsageTerms: Creative Commons Zero, Public Domain Dedication)"
+   },
+   "licence": "Creative Commons CC0 1.0 Universal Public Domain Dedication",
+   "attribution_required": false,
+   "credit_kept": "Setting: Rabanus Flavus (CC0) - not required by CC0, kept as a courtesy"
+  },
+  {
+   "track": 7,
+   "source_score": "07-godrest.xms",
+   "exported_smf": "mid/07-godrest.mid",
+   "exported_smf_sha256": "aea09315b95ab2cd10135e95a5c1ef54d29eda7cb9742ff5abfdeea34f3bbfb2",
+   "composition": "God Rest You Merry, Gentlemen",
+   "melody": "English traditional",
+   "arrangement": "the SETTING (all parts, instrumentation, form) by Rabanus Flavus (Peter Gerloff), imported with tools/os88xmmus.py import-smf, then reduced and arranged for this player (FM voice choice and patches, speaker voice, trimmed form); those changes are original and CC0",
+   "arranger": "Rabanus Flavus (Peter Gerloff) - setting and sound file; adaptation: os8088 XMASTREE Music lane",
+   "source": {
+    "page": "https://commons.wikimedia.org/wiki/File:God_rest_you_merry,_Gentlemen.mid",
+    "file_url": "https://upload.wikimedia.org/wikipedia/commons/e/ec/God_rest_you_merry%2C_Gentlemen.mid",
+    "file": "src/god_rest_you_merry_gentlemen.mid",
+    "uploader": "Rabanus Flavus (Wikimedia Commons user), own work",
+    "retrieved": "2026-12-01",
+    "sha256": "26ecaae4d7c8084fb3eedce5493dafe4cde227f665b3e9c6f958543c22b08ca1",
+    "licence_as_stated": "This file is made available under the Creative Commons CC0 1.0 Universal Public Domain Dedication. (Commons LicenseShortName: CC0; UsageTerms: Creative Commons Zero, Public Domain Dedication)"
+   },
+   "licence": "Creative Commons CC0 1.0 Universal Public Domain Dedication",
+   "attribution_required": false,
+   "credit_kept": "Setting: Rabanus Flavus (CC0) - not required by CC0, kept as a courtesy"
+  },
+  {
+   "track": 8,
+   "source_score": "08-shchedryk.xms",
+   "exported_smf": "mid/08-shchedryk.mid",
+   "exported_smf_sha256": "61bc7fc55772f44a984d0dac26abab016c034548d3a589c57ec82bdff53f5248",
+   "composition": "Shchedryk",
+   "melody": "Ukrainian folk chant 'Shchedryk' (the four-note figure; Leontovych's 1916 choral setting is not reproduced, the 'Carol of the Bells' lyric is not used)",
+   "arrangement": "ORIGINAL to os8088 XMASTREE (this repository): voicing, bass, bells, counter-lines, speaker voice and form written in the .xms source",
+   "arranger": "os8088 XMASTREE Music lane",
+   "source": "original - no downloaded file was used",
+   "licence": "Creative Commons CC0 1.0 Universal Public Domain Dedication (dedicated by this repository)",
+   "attribution_required": false
+  },
+  {
+   "track": 9,
+   "source_score": "09-joy.xms",
+   "exported_smf": "mid/09-joy.mid",
+   "exported_smf_sha256": "8e37443b25040a985a55f28a6baa20abf794082935ac278076d9aea78c6cdf75",
+   "composition": "Joy to the World (Freue dich, Welt)",
+   "melody": "tune 'Antioch' (attributed to Lowell Mason, 1839, after Handel), public domain",
+   "arrangement": "the SETTING (all parts, instrumentation, form) by Rabanus Flavus (Peter Gerloff), imported with tools/os88xmmus.py import-smf, then reduced and arranged for this player (FM voice choice and patches, speaker voice, trimmed form); those changes are original and CC0",
+   "arranger": "Rabanus Flavus (Peter Gerloff) - setting and sound file; adaptation: os8088 XMASTREE Music lane",
+   "source": {
+    "page": "https://commons.wikimedia.org/wiki/File:Joy_to_the_World_(Freue_dich,_Welt).mid",
+    "file_url": "https://upload.wikimedia.org/wikipedia/commons/9/90/Joy_to_the_World_%28Freue_dich%2C_Welt%29.mid",
+    "file": "src/joy_to_the_world_freue_dich_welt_.mid",
+    "uploader": "Rabanus Flavus (Wikimedia Commons user), own work",
+    "retrieved": "2026-12-01",
+    "sha256": "36d40bd7b404071da9dc24fc80bee3a3e0daeae0e509bd8cf3c4bf4319f5939c",
+    "licence_as_stated": "This file is made available under the Creative Commons CC0 1.0 Universal Public Domain Dedication. (Commons LicenseShortName: CC0; UsageTerms: Creative Commons Zero, Public Domain Dedication)"
+   },
+   "licence": "Creative Commons CC0 1.0 Universal Public Domain Dedication",
+   "attribution_required": false,
+   "credit_kept": "Setting: Rabanus Flavus (CC0) - not required by CC0, kept as a courtesy"
+  },
+  {
+   "track": 10,
+   "source_score": "10-hark.xms",
+   "exported_smf": "mid/10-hark.mid",
+   "exported_smf_sha256": "d938db07cc2656c362fb119dd9fff7ff14cef801bb9bc13d501e0e792c327f19",
+   "composition": "Hark! the Herald Angels Sing",
+   "melody": "Felix Mendelssohn, 1840 (Festgesang)",
+   "arrangement": "the SETTING (all parts, instrumentation, form) by Rabanus Flavus (Peter Gerloff), imported with tools/os88xmmus.py import-smf, then reduced and arranged for this player (FM voice choice and patches, speaker voice, trimmed form); those changes are original and CC0",
+   "arranger": "Rabanus Flavus (Peter Gerloff) - setting and sound file; adaptation: os8088 XMASTREE Music lane",
+   "source": {
+    "page": "https://commons.wikimedia.org/wiki/File:Hark!_The_Herald_Angels_Sing_.mid",
+    "file_url": "https://upload.wikimedia.org/wikipedia/commons/0/07/Hark%21_The_Herald_Angels_Sing_.mid",
+    "file": "src/hark_the_herald_angels_sing.mid",
+    "uploader": "Rabanus Flavus (Wikimedia Commons user), own work",
+    "retrieved": "2026-12-01",
+    "sha256": "de9549b25c1c5159857b9f64a42ab4b84932da0d00d1f6818076fa924998d152",
+    "licence_as_stated": "This file is made available under the Creative Commons CC0 1.0 Universal Public Domain Dedication. (Commons LicenseShortName: CC0; UsageTerms: Creative Commons Zero, Public Domain Dedication)"
+   },
+   "licence": "Creative Commons CC0 1.0 Universal Public Domain Dedication",
+   "attribution_required": false,
+   "credit_kept": "Setting: Rabanus Flavus (CC0) - not required by CC0, kept as a courtesy"
+  }
+ ]
+}

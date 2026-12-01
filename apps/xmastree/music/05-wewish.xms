@@ -1,0 +1,49 @@
+# We Wish You a Merry Christmas - English West Country traditional melody,
+# public domain. This arrangement is ORIGINAL to os8088 XMASTREE and
+# dedicated to the public domain under CC0 1.0.
+song wewish
+title We Wish You a Merry Christmas
+credit Trad. English (West Country). Arr. for os8088 XMASTREE, CC0.
+beat 8
+time 3/4
+
+voice mel  route=fm,midi patch=horn             gm=60 ch=1 vel=100 vol=110 pan=64 range=C4-C6
+voice spk  route=spk                                                           range=C4-C6
+voice bass route=fm,midi patch=tuba fmtl=2      gm=58 ch=2 vel=92  vol=96  pan=60 range=D2-D3
+voice alto route=fm,midi patch=epiano fmtl=8    gm=0  ch=3 vel=66  vol=80  pan=44 range=G3-D5
+voice ten  route=fm,midi patch=epiano fmtl=8    gm=0  ch=3 vel=66  vol=80  pan=44 range=C3-G4
+voice bell route=fm,midi patch=glock fmtl=8     gm=9  ch=4 vel=72  vol=80  pan=84 range=G5-G6
+voice str  route=midi                           gm=48 ch=5 vel=56  vol=72  pan=70 range=C3-G4
+voice perc route=midi                           gm=0  ch=9 vel=56  vol=70  pan=64
+
+groove waltz
+  v60 n36:4 v44 n54 n54
+end
+
+section tag
+  chords G . . | C D7 . | G . . | G . .
+  mel:   B4:4 A4 G4 | E4:4 A4 F#4 | G4:2. | r:2 D4:4
+end
+
+section verse
+  chords G . . | C . . | A7 . . | D . . | B7 . . | Em . D7 | C D7 . | G . .
+  chords G . . | D . . | Em . A7 | D . . | G . . | G . D7 | C D7 . | G . .
+  mel:   G4:4 G4:8 A4 G4 F#4 | E4:4 E4 E4 | A4:4 A4:8 B4 A4 G4 | F#4:4 D4 D4
+  mel:   B4:4 B4:8 C5 B4 A4 | G4:4 E4 D4:8 D4 | E4:4 A4 F#4 | G4:2 D4:4
+  mel:   G4:4 G4 G4 | F#4:2 F#4:4 | G4:4 F#4 E4 | D4:2 A4:4
+  mel:   B4:4 A4 G4 | D5:4 D4 D4:8 D4 | E4:4 A4 F#4 | G4:2 D4:4
+end
+
+section fin
+  chords G . . | G . .
+  mel:   G4:2. | r:2.
+end
+
+form
+  play tag   mel=- spk=line:mel bell=line:mel/o1 bass=root alto=pad:1 ten=pad:2 str=pad:3 perc=-
+  %
+  play verse mel=line spk=fill bell=- bass=r5:4 alto=pad:1/r4 ten=pad:2/r4 perc=loop:waltz
+  play verse bell=accent:4/v64 bass=walk
+  play verse bell=line:mel/o1/v76 bass=r5:4 alto=pad:1/r8 ten=pad:2/r8
+  play fin   bell=accent:2 bass=root alto=pad:1 ten=pad:2 perc=-
+end

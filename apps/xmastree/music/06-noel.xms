@@ -1,0 +1,134 @@
+# The First Noel - melody trad. English, public domain. The SETTING is Rabanus
+# Flavus's (Peter Gerloff), CC0 1.0 on Wikimedia Commons (File:First_Nowell.mid);
+# the original file is src/first_nowell.mid. Imported with
+#   os88xmmus.py import-smf src/first_nowell.mid --beat 12 --time 3/4
+# (542 notes, 0 dropped by the voice reduction; tempo
+# 94.0 BPM fitted to 91.03 BPM, the file's later tempo
+# changes kept in proportion), then arranged for this player: FM on the
+# voices below that carry the tune, the inner parts and the bass, the whole
+# setting on MIDI, an arranged speaker voice; the form is trimmed. These
+# changes are ORIGINAL and CC0 as well.
+song noel
+title The First Noel
+credit Trad. English. Setting: Rabanus Flavus (CC0). Arr. os8088 XMASTREE, CC0.
+beat 12
+time 3/4
+voice v1 route=fm,midi patch=celesta fmtl=3 gm=8 ch=3 vel=100 vol=110 pan=64 range=C2-C7
+voice v2 route=fm,midi patch=oboe gm=68 ch=1 vel=100 vol=96 pan=52 range=C2-C7
+voice v3 route=fm,midi patch=strings fmtl=7 gm=41 ch=2 vel=100 vol=96 pan=76 range=C2-C7
+voice v4 route=fm,midi patch=strings fmtl=7 gm=41 ch=2 vel=100 vol=96 pan=76 range=C2-C7
+voice v5 route=fm,midi patch=harp fmtl=3 gm=46 ch=4 vel=100 vol=96 pan=84 range=C2-C7
+voice spk route=spk range=C4-C6
+section s1
+  chords C . C#dim | D G D | A D C#dim | Bm7 Em Em7
+  v1: r:t144
+  v2: r:t24 v127 n66:t6 n64:t6 n62:t18 n64:t6 n66:t6 n67:t6 n69:t24 n71:t6 n73:t6 n74:t12 n73:t12 n71:t12
+  v3: r:t24 v127 n61:t12 n57:t12 n59:t12 n61:t6 n62:t6 n64:t12 n66:t18 n67:t6 n69:t12 n67:t24
+  v4: r:t24 v127 n55:t12 n54:t12 n55:t12 n57:t6 n59:t6 n61:t12 n62:t18 n64:t6 n66:t12 n64:t12 n62:t12
+  v5: r:t24 v79 n38:t12 n38:t12 n50:t12 n38:t12 n38:t12 n50:t12 n49:t12 n47:t24 n52:t12
+end
+section s2
+  chords A7 . Em7 | Bm7 C#dim Em7 | A7 Em A7 | Bm Bm7 C#dim
+  v1: r:t144
+  v2: v127 n69:t24 n71:t6 n73:t6 n74:t12 n73:t12 n71:t12 n69:t12 n71:t12 n73:t12 n74:t12 n69:t12 n67:t12
+  v3: v127 n67:t24 n66:t6 n67:t6 n69:t12 n67:t24 n67:t24 n67:t12 n66:t24 n64:t12
+  v4: v127 n61:t24 n62:t6 n64:t6 n66:t12 n64:t24 n64:t24 n64:t12 n62:t24 n59:t12
+  v5: v79 n57:t24 n50:t6 n49:t6 n47:t12 n52:t12 n50:t12 n49:t12 n47:t12 n45:t12 n47:t24 n49:t12
+end
+section s3
+  chords F# . D7 | G . D | A D C#dim | Bm7 Em Em7
+  v1: r:t144
+  v2: v127 n66:t24 n66:t6 n64:t6 n62:t18 n64:t6 n66:t6 n67:t6 n69:t24 n71:t6 n73:t6 n74:t12 n73:t12 n71:t12
+  v3: v127 n61:t24 n60:t12 n62:t24 n61:t6 n62:t6 n64:t12 n66:t18 n67:t6 n69:t12 n67:t24
+  v4: v127 n58:t24 n57:t12 n59:t24 n57:t6 n59:t6 n61:t12 n62:t18 n64:t6 n66:t12 n64:t12 n62:t12
+  v5: v79 n54:t24 n50:t12 n55:t12 n43:t12 n45:t12 n38:t12 n50:t12 n49:t12 n47:t24 n52:t12
+end
+section s4
+  chords A7 . Em7 | Bm7 C#dim Em7 | A7 Em A7 | Bm Bm7 A7
+  v1: r:t144
+  v2: v127 n69:t24 n71:t6 n73:t6 n74:t12 n73:t12 n71:t12 n69:t12 n71:t12 n73:t12 n74:t12 n69:t12 n67:t12
+  v3: v127 n67:t24 n66:t6 n67:t6 n69:t12 n67:t24 n67:t24 n67:t12 n66:t24 n64:t12
+  v4: v127 n61:t24 n62:t6 n64:t6 n66:t12 n64:t24 n64:t24 n64:t12 n62:t24 n57:t12
+  v5: v79 n57:t24 n50:t6 n49:t6 n47:t12 n52:t12 n50:t12 n49:t12 n47:t12 n45:t12 n47:t24 n49:t12
+end
+section s5
+  chords D . F#7 | Bm Em7 Bm | F#m . G | G . .
+  v1: r:t24 v79 n78:t6 n76:t6 n74:t18 n76:t6 n78:t6 n79:t6 n81:t24 n86:t6 n85:t6 n83:t24 n83:t12
+  v2: v127 n66:t24 n66:t6 n64:t6 n62:t18 n64:t6 n66:t6 n67:t6 n69:t24 n74:t6 n73:t6 n71:t24 n71:t12
+  v3: v127 n62:t24 n61:t12 n59:t18 n61:t6 n62:t6 n64:t6 n66:t24 n67:t12 n67:t24 n67:t12
+  v4: v127 n57:t24 n58:t12 n54:t18 n55:t6 n57:t6 n59:t6 n61:t24 n59:t6 n61:t6 n62:t24 n61:t12
+  v5: v79 n50:t24 n42:t12 n47:t12 n59:t12 n47:t12 n45:t12 n57:t12 n43:t6 n45:t6 n47:t24 n43:t12
+end
+section s6
+  chords D . . | Em7 F#m G | D G C#dim | Em7 F#m A7
+  v1: v79 n81:t36 n86:t12 n85:t12 n83:t12 n81:t12 n83:t12 n85:t12 n86:t12 n81:t13 n79:t11
+  v2: v127 n69:t36 n74:t12 n73:t12 n71:t12 n69:t12 n71:t12 n73:t12 n74:t12 n69:t13 n67:t11
+  v3: v127 n66:t36 n67:t12 n69:t12 n67:t12 n66:t12 n67:t12 n67:t24 n66:t13 n64:t11
+  v4: v127 n62:t36 n59:t12 n57:t12 n62:t12 n62:t24 n61:t12 n59:t12 n61:t24
+  v5: v79 n50:t36 n52:t12 n54:t12 n55:t12 n57:t24 n52:t12 n40:t12 n45:t24
+end
+section s7
+  chords D . . | C#dim D G | D Asus4 D | F#sus4 Bm7 Em
+  v1: v79 n79:t2 n78:t27 r:t8 n78:t6 n76:t6 n74:t18 n76:t6 n78:t6 n79:t6 n81:t24 n83:t6 n85:t6 n86:t12 n85:t11
+  v2: v127 n67:t2 n66:t27 r:t115
+  v3: v127 n64:t2 n62:t27 r:t8 n73:t12 n69:t12 n71:t12 n73:t6 n74:t6 n76:t12 n78:t18 n79:t6 n81:t12 n79:t11
+  v4: v127 n61:t2 n57:t27 r:t8 n67:t12 n66:t12 n67:t12 n69:t6 n71:t6 n73:t12 n74:t18 n76:t6 n78:t12 n76:t11
+  v5: v79 n45:t2 n38:t27 r:t8 n50:t12 n50:t12 n62:t12 n50:t12 n50:t12 n62:t12 n61:t12 n59:t23
+end
+section s8
+  chords Em7 A7 . | Em7 Bm7 C#dim | Em7 A7 Em | A7 Bm Bm7
+  v1: v79 n85:t1 n83:t12 n81:t24 n83:t6 n85:t6 n86:t12 n85:t12 n83:t12 n81:t12 n83:t12 n85:t12 n86:t12 n81:t11
+  v2: r:t144
+  v3: v127 n79:t37 n78:t6 n79:t6 n81:t12 n79:t24 n79:t24 n79:t12 n78:t23
+  v4: v127 n76:t1 n74:t12 n73:t24 n74:t6 n76:t6 n78:t12 n76:t24 n76:t24 n76:t12 n74:t23
+  v5: v79 n59:t1 n64:t12 n69:t24 n62:t6 n61:t6 n59:t12 n64:t12 n62:t12 n61:t12 n59:t12 n57:t12 n59:t23
+end
+section s9
+  chords Em F# . | D7 G . | D A D | F#sus4 Bm7 Em
+  v1: v79 n81:t1 n79:t12 n78:t24 n78:t6 n76:t6 n74:t18 n76:t6 n78:t6 n79:t6 n81:t24 n83:t6 n85:t6 n86:t12 n85:t11
+  v2: r:t144
+  v3: v127 n78:t1 n76:t12 n73:t24 n72:t12 n74:t24 n73:t6 n74:t6 n76:t12 n78:t18 n79:t6 n81:t12 n79:t11
+  v4: v127 n74:t1 n71:t12 n70:t24 n69:t12 n71:t24 n69:t6 n71:t6 n73:t12 n74:t18 n76:t6 n78:t12 n76:t11
+  v5: v79 n59:t1 n61:t12 n66:t24 n62:t12 n67:t12 n55:t12 n57:t12 n50:t12 n62:t12 n61:t12 n59:t23
+end
+section s10
+  chords Em7 A7 . | Em7 Bm7 C#dim | Em7 A7 Em | A7 Bm Bm7
+  v1: v79 n85:t1 n83:t12 n81:t24 n83:t6 n85:t6 n86:t12 n85:t12 n83:t12 n81:t12 n83:t12 n85:t12 n86:t12 n81:t11
+  v2: r:t144
+  v3: v127 n79:t37 n78:t6 n79:t6 n81:t12 n79:t24 n79:t24 n79:t12 n78:t23
+  v4: v127 n76:t1 n74:t12 n73:t24 n74:t6 n76:t6 n78:t12 n76:t24 n76:t24 n76:t12 n74:t23
+  v5: v79 n59:t1 n64:t12 n69:t24 n62:t6 n61:t6 n59:t12 n64:t12 n62:t12 n61:t12 n59:t12 n57:t12 n59:t23
+end
+section s11
+  chords A7 D . | F#7 Bm . | Bm F#m . | G . .
+  v1: v79 n81:t1 n79:t12 n78:t24 n78:t6 n76:t6 n74:t18 n76:t6 n78:t6 n79:t6 n81:t24 n86:t6 n85:t6 n83:t23
+  v2: r:t37 v127 n66:t6 n64:t6 n62:t18 n64:t6 n66:t6 n67:t6 n69:t24 n74:t6 n73:t6 n71:t23
+  v3: v127 n78:t1 n76:t12 n74:t24 n61:t12 n59:t18 n61:t6 n62:t6 n64:t6 n66:t24 n67:t12 n67:t23
+  v4: v127 n74:t1 n69:t12 n69:t24 n58:t12 n54:t18 n55:t6 n57:t6 n59:t6 n61:t24 n59:t6 n61:t6 n62:t23
+  v5: v79 n59:t1 n61:t12 n62:t24 n42:t12 n47:t12 n59:t12 n47:t12 n45:t12 n57:t12 n43:t6 n45:t6 n47:t23
+end
+section s12
+  chords G D . | D Em7 F#m | G D G | C#dim Em7 F#m
+  v1: v79 n83:t1 n83:t12 n81:t36 n86:t12 n85:t12 n83:t12 n81:t12 n83:t12 n85:t12 n86:t12 n81:t11
+  v2: v127 n71:t1 n71:t12 n69:t36 n74:t12 n73:t12 n71:t12 n69:t12 n71:t12 n73:t12 n74:t12 n69:t11
+  v3: v127 n67:t1 n67:t12 n66:t36 n67:t12 n69:t12 n67:t12 n66:t12 n67:t12 n67:t24 n66:t11
+  v4: v127 n62:t1 n61:t12 n62:t36 n59:t12 n57:t12 n62:t12 n62:t24 n61:t12 n59:t12 n61:t11
+  v5: v79 n47:t1 n43:t12 n50:t36 n52:t12 n54:t12 n55:t12 n57:t24 n52:t12 n40:t12 n45:t11
+end
+section s13
+  chords A7 D . | D . . | D . . | D . .
+  v1: v79 n81:t3 n79:t15 n78:t36 r:t90
+  v2: v127 n69:t3 n67:t15 n66:t36 r:t90
+  v3: v127 n66:t3 n64:t15 n62:t36 r:t90
+  v4: v127 n61:t18 n57:t36 r:t90
+  v5: v79 n45:t18 n38:t36 r:t90
+end
+form
+  play s1 v1=line v2=line v3=line v4=line v5=line spk=fill:v2
+  play s2
+  play s3
+  play s4
+  play s5
+  play s6
+  play s13
+end

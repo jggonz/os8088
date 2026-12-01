@@ -1,0 +1,122 @@
+# Hark! the Herald Angels Sing - melody F. Mendelssohn, public domain. The SETTING is Rabanus
+# Flavus's (Peter Gerloff), CC0 1.0 on Wikimedia Commons (File:Hark!_The_Herald_Angels_Sing_.mid);
+# the original file is src/hark_the_herald_angels_sing.mid. Imported with
+#   os88xmmus.py import-smf src/hark_the_herald_angels_sing.mid --beat 8 --time 4/4 --pickup 3.5
+# (580 notes, 0 dropped by the voice reduction; tempo
+# 120.0 BPM fitted to 136.55 BPM, the file's later tempo
+# changes kept in proportion), then arranged for this player: FM on the
+# voices below that carry the tune, the inner parts and the bass, the whole
+# setting on MIDI, an arranged speaker voice; the form is trimmed. These
+# changes are ORIGINAL and CC0 as well.
+song hark
+title Hark! the Herald Angels Sing
+credit F. Mendelssohn. Setting: Rabanus Flavus (CC0). Arr. os8088 XMASTREE, CC0.
+beat 8
+time 4/4
+voice v1 route=fm,midi patch=flute gm=40 ch=1 vel=100 vol=110 pan=64 range=C2-C7
+voice v2 route=fm,midi patch=horn fmtl=2 gm=56 ch=3 vel=100 vol=96 pan=52 range=C2-C7
+voice v3 route=fm,midi patch=epiano fmtl=7 gm=0 ch=2 vel=100 vol=96 pan=76 range=C2-C7
+voice v4 route=fm,midi patch=epiano fmtl=7 gm=0 ch=2 vel=100 vol=96 pan=76 range=C2-C7
+voice v5 route=fm,midi patch=epiano fmtl=3 gm=0 ch=4 vel=100 vol=96 pan=84 range=C2-C7
+voice spk route=spk range=C4-C6
+section s1
+  chords C . . . | F Csus4 F C7 | F Bdim F C | F7 Cm F7 Eb
+  v1: r:t32 v127 n60:t8 n65:t8 n65:t12 n64:t4 n65:t8 n69:t8 n69:t8 n67:t8 n72:t8 n72:t8 n72:t12 n70:t4
+  v2: r:t128
+  v3: r:t32 v79 n57:t8 n60:t8 n60:t16 n60:t8 n62:t8 n60:t16 n69:t8 n67:t8 n65:t8 n67:t8
+  v4: r:t32 v79 n53:t8 n58:t8 n57:t8 n55:t8 n53:t8 n53:t8 n53:t8 n52:t8 n63:t8 n63:t8 n63:t16
+  v5: r:t32 v79 n41:t8 n43:t8 n45:t8 n46:t8 n45:t8 n47:t8 n48:t16 n53:t8 n55:t8 n57:t8 n58:t8
+end
+section s2
+  chords F C F . | F Csus4 F C7 | F Bdim F C | Gsus4 Cm C .
+  v1: v127 n69:t8 n67:t8 n69:t11 r:t5 n60:t8 n65:t8 n65:t12 n64:t4 n65:t8 n69:t8 n69:t8 n67:t8 n72:t8 n67:t8 n67:t12 n64:t4
+  v2: r:t128
+  v3: v79 n65:t8 n64:t8 n65:t11 r:t5 n57:t8 n60:t8 n60:t16 n60:t8 n62:t8 n60:t16 n65:t8 n63:t8 n64:t12 n60:t4
+  v4: v79 n60:t8 n60:t8 n60:t11 r:t5 n53:t8 n58:t8 n57:t8 n55:t8 n53:t8 n53:t8 n53:t8 n52:t8 n62:t8 n55:t8 n60:t8 n55:t4 n56:t4
+  v5: v79 n60:t8 n48:t8 n53:t11 r:t5 n41:t8 n43:t8 n45:t8 n46:t8 n45:t8 n47:t8 n48:t16 n43:t8 n47:t8 n48:t8 n36:t8
+end
+section s3
+  chords C G7 C . | Ab Cm7 Fm Fm7 | Bb Dm F C | Ab Cm7 F F7
+  v1: v127 n64:t8 n62:t8 n60:t11 r:t5 n72:t8 n72:t8 n72:t8 n65:t8 n70:t8 n69:t8 n69:t8 n67:t8 n72:t8 n72:t8 n72:t8 n65:t8
+  v2: r:t128
+  v3: v79 n60:t8 n59:t8 n55:t11 r:t5 n63:t8 n63:t8 n65:t8 n60:t8 n65:t8 n65:t8 n65:t8 n64:t8 n63:t8 n63:t8 n65:t8 n60:t8
+  v4: v79 n55:t8 n53:t8 n52:t11 r:t5 n56:t8 n58:t8 n56:t8 n56:t8 n58:t8 n59:t8 n60:t16 n56:t8 n58:t8 n57:t8 n57:t8
+  v5: v79 n43:t8 n43:t8 n36:t11 r:t5 n44:t8 n55:t8 n53:t8 n51:t8 n50:t8 n50:t8 n48:t16 n44:t8 n55:t8 n53:t8 n51:t8
+end
+section s4
+  chords Bb D7 Gsus4 G | Bb Eb Bb D7 | Gm D Eb . | Eb F C F
+  v1: v127 n70:t8 n69:t8 n69:t8 n67:t8 n74:t8 n74:t8 n74:t8 n72:t8 n70:t8 n69:t8 n70:t16 n67:t8 n69:t4 n70:t4 n72:t12 n65:t4
+  v2: r:t128
+  v3: v79 n65:t8 n66:t8 n62:t16 n65:t8 n67:t8 n65:t8 n66:t8 n62:t8 n62:t8 n58:t16 n63:t8 n65:t4 n67:t4 n67:t12 n60:t4
+  v4: v79 n58:t8 n60:t8 n60:t8 n59:t8 n58:t8 n63:t8 n62:t8 n57:t8 n55:t8 n54:t8 n51:t16 n55:t8 n60:t4 n62:t4 n60:t12 n57:t4
+  v5: v79 n50:t8 n50:t8 n55:t16 n46:t8 n39:t8 n46:t8 n50:t8 n55:t8 n50:t8 n43:t16 n43:t8 n41:t8 n40:t12 n41:t4
+end
+section s5
+  chords F Gm7 A . | E7 Asus4 E7 Am | D D7 Gm . | Gm Bbm C Csus4
+  v1: v127 n65:t8 n67:t8 n69:t11 r:t5 n74:t12 n74:t4 n74:t8 n72:t8 n70:t8 n69:t8 n70:t16 n67:t8 n69:t4 n70:t4 n72:t12 n65:t4
+  v2: r:t128
+  v3: v79 n60:t8 n65:t8 n64:t11 r:t5 n64:t12 n64:t4 n64:t8 n64:t8 n66:t8 n62:t8 n62:t16 n62:t8 n61:t8 n60:t12 n58:t4
+  v4: v79 n57:t8 n62:t8 n61:t11 r:t5 n56:t12 n57:t4 n59:t8 n57:t8 n62:t8 n60:t8 n58:t16 n58:t8 n58:t8 n55:t12 n53:t4
+  v5: v79 n41:t8 n34:t8 n33:t11 r:t5 n40:t12 n42:t4 n44:t8 n45:t8 n50:t8 n54:t8 n55:t16 n43:t8 n41:t8 n40:t12 n38:t4
+end
+section s6
+  chords Bb C7 F . | F . . Csus4 | F C7 F Dm7 | F C F7 Cm
+  v1: v127 n65:t9 n67:t9 n65:t20 r:t90
+  v2: r:t46 v127 n60:t8 n65:t8 n65:t12 n64:t4 n65:t8 n69:t8 n69:t8 n67:t5 r:t3 n72:t8 n72:t8 n72:t2
+  v3: v79 n58:t9 n64:t9 n60:t20 r:t8 n57:t8 n60:t8 n60:t16 n60:t8 n62:t8 n60:t13 r:t3 n69:t8 n67:t8 n65:t2
+  v4: v79 n53:t9 n58:t9 n57:t20 r:t8 n53:t8 n58:t8 n57:t8 n55:t8 n53:t8 n53:t8 n53:t8 n52:t5 r:t3 n63:t8 n63:t8 n63:t2
+  v5: v79 n38:t9 n36:t9 n41:t20 r:t8 n41:t8 n43:t8 n45:t8 n46:t8 n45:t8 n47:t8 n48:t13 r:t3 n53:t8 n55:t8 n57:t2
+end
+section s7
+  chords F7 Cm7 F C | F . . Csus4 | F C7 F Dm7 | F C Gsus4 Cm
+  v1: r:t128
+  v2: v127 n72:t10 n70:t4 n69:t8 n67:t8 n69:t11 r:t5 n60:t8 n65:t8 n65:t12 n64:t4 n65:t8 n69:t8 n69:t8 n67:t5 r:t3 n72:t8 n67:t8 n67:t2
+  v3: v79 n65:t6 n67:t8 n65:t8 n64:t8 n65:t11 r:t5 n57:t8 n60:t8 n60:t16 n60:t8 n62:t8 n60:t13 r:t3 n65:t8 n63:t8 n64:t2
+  v4: v79 n63:t14 n60:t8 n60:t8 n60:t11 r:t5 n53:t8 n58:t8 n57:t8 n55:t8 n53:t8 n53:t8 n53:t8 n52:t5 r:t3 n62:t8 n55:t8 n60:t2
+  v5: v79 n57:t6 n58:t8 n60:t8 n48:t8 n53:t11 r:t5 n41:t8 n43:t8 n45:t8 n46:t8 n45:t8 n47:t8 n48:t13 r:t3 n43:t8 n47:t8 n48:t2
+end
+section s8
+  chords C . . G7 | C Ab . Cm7 | Fm Fm7 Bb Dm7 | F Ab . Cm7
+  v1: r:t128
+  v2: v127 n67:t10 n64:t4 n64:t8 n62:t8 n60:t11 r:t5 n72:t8 n72:t8 n72:t8 n65:t8 n70:t8 n69:t8 n69:t8 n67:t5 r:t3 n72:t8 n72:t8 n72:t2
+  v3: v79 n64:t10 n60:t4 n60:t8 n59:t8 n55:t11 r:t5 n63:t8 n63:t8 n65:t8 n60:t8 n65:t8 n65:t8 n65:t8 n64:t5 r:t3 n63:t8 n63:t8 n65:t2
+  v4: v79 n60:t6 n55:t4 n56:t4 n55:t8 n53:t8 n52:t11 r:t5 n56:t8 n58:t8 n56:t8 n56:t8 n58:t8 n59:t8 n60:t13 r:t3 n56:t8 n58:t8 n57:t2
+  v5: v79 n48:t6 n36:t8 n43:t8 n43:t8 n36:t11 r:t5 n44:t8 n55:t8 n53:t8 n51:t8 n50:t8 n50:t8 n48:t13 r:t3 n44:t8 n55:t8 n53:t2
+end
+section s9
+  chords F F7 Bb D7 | Gsus4 Gm Bb Eb | Bb D7 Gm D | Eb . Cm Csus4
+  v1: r:t128
+  v2: v127 n72:t6 n65:t8 n70:t8 n69:t8 n69:t8 n67:t5 r:t3 n74:t8 n74:t8 n74:t8 n72:t8 n70:t8 n69:t8 n70:t13 r:t3 n67:t8 n69:t4 n70:t4 n72:t2
+  v3: v79 n65:t6 n60:t8 n65:t8 n66:t8 n62:t13 r:t3 n65:t8 n67:t8 n65:t8 n66:t8 n62:t8 n62:t8 n58:t13 r:t3 n63:t8 n65:t4 n67:t4 n67:t2
+  v4: v79 n57:t6 n57:t8 n58:t8 n60:t8 n60:t8 n59:t5 r:t3 n58:t8 n63:t8 n62:t8 n57:t8 n55:t8 n54:t8 n51:t13 r:t3 n55:t8 n60:t4 n62:t4 n60:t2
+  v5: v79 n53:t6 n51:t8 n50:t8 n50:t8 n55:t13 r:t3 n46:t8 n39:t8 n46:t8 n50:t8 n55:t8 n50:t8 n43:t13 r:t3 n43:t8 n41:t8 n40:t2
+end
+section s10
+  chords C F . Gm7 | A Asus4 E7 . | E7 Am D D7 | Gm . . Bbm
+  v1: r:t128
+  v2: v127 n72:t10 n65:t4 n65:t8 n67:t8 n69:t11 r:t5 n74:t12 n74:t4 n74:t8 n72:t8 n70:t8 n69:t8 n70:t13 r:t3 n67:t8 n69:t4 n70:t4 n72:t2
+  v3: v79 n67:t10 n60:t4 n60:t8 n65:t8 n64:t11 r:t5 n64:t12 n64:t4 n64:t8 n64:t8 n66:t8 n62:t8 n62:t13 r:t3 n62:t8 n61:t8 n60:t2
+  v4: v79 n60:t10 n57:t4 n57:t8 n62:t8 n61:t11 r:t5 n56:t12 n57:t4 n59:t8 n57:t8 n62:t8 n60:t8 n58:t13 r:t3 n58:t8 n58:t8 n55:t2
+  v5: v79 n40:t10 n41:t4 n41:t8 n34:t8 n33:t11 r:t5 n40:t12 n42:t4 n44:t8 n45:t8 n50:t8 n54:t8 n55:t13 r:t3 n43:t8 n41:t8 n40:t2
+end
+section s11
+  chords C Bb . C7 | F . . . | F . . . | F . . .
+  v1: r:t128
+  v2: v127 n72:t10 n65:t4 n65:t10 n67:t10 n65:t24 r:t70
+  v3: v79 n60:t10 n58:t4 n58:t10 n64:t10 n60:t24 r:t70
+  v4: v79 n55:t10 n53:t4 n53:t10 n58:t10 n57:t24 r:t70
+  v5: v79 n40:t10 n38:t4 n38:t10 n36:t10 n41:t24 r:t70
+end
+form
+  play s1 v1=line v2=line v3=line v4=line v5=line spk=fill:v1
+  play s2
+  play s3
+  play s4
+  play s5
+  play s6
+  play s7 spk=fill:v2
+  play s8
+  play s9
+  play s10
+  play s11
+end

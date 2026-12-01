@@ -186,4 +186,27 @@ void gkm_sfx(int effect);                     /* an effect from its start, repla
 void gkm_volume(int music_on, int sfx_on);    /* the Options toggles; music off = gkm_stop */
 void gkm_done(void);                          /* at close: silence, release every voice */
 
+/* ---- the second player (SPEC.md 133.8.6): `%define GKM_V2` (and
+ * `%define GKM_NV n`, 1..8) before `%include "cc/gkmus.inc"`. It plays v2
+ * banks only (tools/os88xmmus.py): a route mask per voice, hardware MIDI
+ * through SOUND.DRV's MPU-401 verbs owned by a pinned claim, fallbacks in
+ * place of silence, pause and re-route keeping the song's place. Without
+ * GKM_V2 none of these exist and the player above is v1's byte for byte. */
+#define GKM_MIDI   3                          /* a route answer: hardware MIDI */
+#define GKM_R_AUTO 0                          /* the package's CHOICE: FM if the user's tones go to a card, else the speaker */
+#define GKM_R_FM   1                          /* FM whenever the driver has it */
+#define GKM_R_SPK  2
+#define GKM_R_MIDI 3                          /* the MPU-401; Auto's answer when there is none */
+#define GKM_R_OFF  4
+#define GKM_R_MT32 8                          /* OR into GKM_R_MIDI: MT-32 programs, no GM System On */
+#define GKM_AV_FM   1                         /* gkm_avail() bits */
+#define GKM_AV_SPK  2
+#define GKM_AV_MIDI 4
+#define GKM_AV_CARD 8                         /* the user's tones go to the card (BL = 1) */
+int  gkm_route(int choice);                   /* set the choice; a playing song moves in place; answers gkm_route_now() */
+int  gkm_route_now(void);                     /* GKM_FM / GKM_SPK / GKM_MIDI / GKM_NONE: what sounds (or would) */
+int  gkm_avail(void);                         /* GKM_AV_* - for greying; claims nothing */
+void gkm_pause(int on);                       /* 1: release everything, keep the place; 0: resume there */
+int  gkm_level(void);                         /* low byte: voices struck since the last call; high: voices holding a note */
+
 #endif
