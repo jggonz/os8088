@@ -88,6 +88,33 @@ static int xu_icon(int def)
     return 0;
 }
 
+/* A cell's icon has its OWN row map (XMASTREE-SPEC 3.3's parity rule): the
+ * room's map shrinks a 40-row icon to 17 rows on CGA, an unreadable smudge
+ * in a cell with twice that height free. An icon is shown in n display rows,
+ * at most twice the room's scale, never stretched past 1:1, and never taller
+ * than the cell leaves (xu_imap_for); xr_spr then draws it through this map
+ * with the "room" narrowed to the icon (rows = n). */
+#define XU_IMAP 48
+static int xu_imap[XU_IMAP], xu_iinv[2];
+static int xu_imh, xu_imn;              /* the map's (h, n), to skip a rebuild */
+static int xu_imap_for(int h, int avail)
+{
+    int n, d, t;
+    n = h * (int)(xt_rows >> 3) / 21;          /* twice the room's scale (h * R / 168) */
+    if (n > h) n = h;
+    if (n > avail) n = avail;
+    if (n > XU_IMAP) n = XU_IMAP;
+    if (n < 1) return 0;
+    if (h == xu_imh && n == xu_imn) return n;
+    for (d = 0; d < n; d++) {
+        t = (int)((unsigned)(2 * d + 1) * (unsigned)h / (unsigned)(2 * n));
+        if ((t & 1) != (d & 1)) t = t + 1 < h ? t + 1 : t - 1;
+        xu_imap[d] = t;
+    }
+    xu_imh = h; xu_imn = n;
+    return n;
+}
+
 static unsigned char xu_sh[4];
 void xu_ed_cell(int i)
 {
@@ -128,13 +155,14 @@ void xu_ed_cell(int i)
         seg = xt_spr_seg;
         os88_seg_get(xu_sh, seg, off, 4);
         if (!sw) sw = xu_sh[0] * 8;
-        rows = xp_w(xu_sh + 2);
-        rows = rows <= XT_ROOM_H ? (int)xt_rowinv[rows] : 999;
-        if (sw <= w - 6 && rows <= h - fh - 6) {
+        rows = xu_imap_for(xp_w(xu_sh + 2), h - fh - 6);
+        if (sw <= w - 6 && rows > 0) {
             sx = x + (w - sw) / 2;
             sy = y + 3 + (h - fh - 6 - rows) / 2;
+            xr_setup(xu_imap, xu_iinv, rows);
             xr_view(sx & ~7, sy);
             xr_spr(seg, off, sx & 7, 0);
+            xr_setup((const int *)xt_rowmap, (const int *)xt_rowinv, (int)xt_rows);
             xr_view(xt_lr[XT_LR_ROOM][0], xt_lr[XT_LR_ROOM][1]);
             return;
         }
