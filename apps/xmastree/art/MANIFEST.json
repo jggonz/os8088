@@ -2590,7 +2590,7 @@
     28
    ],
    "source": "sprites/flame-m.png",
-   "source_sha256": "05b8c75d07fa3ac192ecfea2253f8778ccc8715f9f80e7f05ab3e04e6cacf3f1",
+   "source_sha256": "5194010a80d8655f3f3032a47aed3edbc1ca0f864c821d3dd8a27f52630fb309",
    "cga": "cga/flame-m.png",
    "cga_sha256": "1a72a63c880eff5aeacbcb9b2bf27acdf71d5519771a58fc11a34735a2a6d9a9"
   },
@@ -3875,7 +3875,7 @@
     20
    ],
    "source": "sprites/train.png",
-   "source_sha256": "3cbe5d278a933259d36a41c6b04c161b3b4ac60f9500bce6680d63c852841e08",
+   "source_sha256": "7e50d632bbfbf51fe0b3d08b03bcb972c6773ae7654f7ac2d1267f8c400d7dbb",
    "cga": "cga/train.png",
    "cga_sha256": "1110f47c8ac8f4acb1fd462aedab195643d25a8aa0d67bd40b5492411c060958"
   },
