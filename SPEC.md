@@ -263296,9 +263296,10 @@ part is called with DS = the package, DI = `px_k`, and `PXP_PKG` = the
 package's CS, `PXP_PKGD` its DS and `PXP_SELF` the part's own data segment,
 stamped before every call (pxpart.inc rules 2 and 6). **kern_mega**: `make
 mega`'s `WALLIMP.O88` carries the two parts assembled `-DPKG_MEGA` (PXSW
-through ES, §106.8.1's reason) and the same package image; the host's layout
-does not depend on `PKG_MEGA`, so both builds link against one
-`pxlink.inc`. The package itself does no arithmetic on a claim's segment,
+through ES, §106.8.1's reason) and the same package image, byte for byte:
+the host's layout does not depend on `PKG_MEGA`. The arm's own
+`pxlink.inc` (`$(MEGAAPPDIR)/wimp/`) names one more word, `px_hrun`, which the
+arm's `PX_TAILAT` reads and which is another of the PLANS-only labels. The package itself does no arithmetic on a claim's segment,
 which is a selector there.
 
 **Launch.** With a document (`OSAPI_ARG_FILE`: its name, folder and
@@ -263451,8 +263452,10 @@ seamlessly across the tile's edges on the desktop. Then:
 - index `(qr x 7 + qg) x 6 + qb`. The pixel is `px_plcube`'s c2 when
   `d < t`, else its c1.
 
-This is about 300 cycles a cell, 0.3 s for 4,096 cells. `pxbayer.inc` and
-`pxplans.inc` are `%include`d, shared as source.
+This is about 300 cycles a cell, 0.3 s for 4,096 cells. `pxbayer.inc` is
+`%include`d, and `px_plcube` is shared as source too: the build cuts it out
+of `pxplans.inc` (from `px_plcube:` to `px_plgrey:`) into
+`$(BUILD)/wimp/wicube.inc`, 768 bytes of that file's 3,282.
 
 **Mono** is §136.3.1's rule applied to the cells' averaged colours.
 `lum(c)` = (299 R + 587 G + 114 B) / 1,000. The mono pixel `(x, y)`, for
@@ -263474,7 +263477,7 @@ unchanged: `t_wall`). The guest's `DESKWALL.WAL` is held to it byte for byte
 | disk | WALLIMP.O88 |
 |---|---|
 | `os8088.img`, `os8088-120.img`, `os8088-720.img` (kern_big system disks) | `SYSTEM\`, a `SYSAPPS` package (like `THEWIRE.O88`, §92) |
-| `mega.img`, `mega120.img`, `emu.img`, `emu360.img` | `SYSTEM\` (kern_mega's carries the `PKG_MEGA` parts) |
+| `mega.img`, `mega120.img` (kern_mega), `emu.img` (kern_emu) | `SYSTEM\` (kern_mega's carries the `PKG_MEGA` parts) |
 | `os8088-360.img` | **none** - it has no room (§136.10.3) |
 | `util360.img` | the ROOT (D15), beside `WALLPAPR\`. CTRL.DRV finds it there (§136.12, what a Browse answer does) |
 | kern_small disks | none: kern_small has no wallpaper (§136.1) |
