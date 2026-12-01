@@ -22686,7 +22686,10 @@ the windows are drawn over it after. **Overflow is the old answer, a zone at
 a time** - drawn whole over the dither, its box grown into `[wm_dmg_zb]`.
 Color's theme and a wallpaper (§136.5) are NOT: a band cannot say their
 ground, so their cell lays it through `thm_desk` under the picture (§26.9.9),
-but into the region all the same (the owner's D16, 2026-11-30). `desk_zones_r` COUNTS
+but into the region all the same (the owner's D16, 2026-11-30) - when the
+cell lies in ONE fragment of it; otherwise the picture, which `ico_core`
+draws whole or not at all, would be lost, so such a cell stays owed and is
+drawn whole after the ground (the owner's D18, §26.9.9). `desk_zones_r` COUNTS
 what taking a zone out would cost the region before it draws the zone: a
 piece for each side an overlapped fragment reaches past it, as
 `wm_clip_split` makes them. A zone that would take the region past
@@ -64549,7 +64552,39 @@ full-screen exit read 47,757 transient pixels under a wallpaper against the
 dither's 6,657, and 6,655 with the zones cut out. **Color's drawing order
 changed with it**: its cells are drawn before the ground goes round them,
 not after the ground and the windows - the same order as every other
-theme, and the bail's 5 bytes of `.cold` are gone. An
+theme, and the bail's 5 bytes of `.cold` are gone.
+
+**...but only a cell that lies in ONE fragment** (the owner's D18,
+2026-11-30, QA-14). On those two grounds the picture is not in the band: it is
+`icon_draw_ix` on the glass, and `ico_core`'s clip is WHOLE-ICON
+(`wm_clip_test`: a rect not wholly inside one fragment draws nothing, §25).
+After D16, a cell only partly revealed therefore got its ground and its caption
+(both exact) and NO picture: a drive under a wallpaper or Color lost its disk
+wherever a window had covered part of it and then left. That happened on a
+plain open and close of the wide Control Panel over the drive column, and on
+a window dragged half over the icons and away. So `desk_zones_r` asks
+`desk_bpat` and, on a CF = 1 ground, `wm_clip_test` with the cell's rect
+before it draws. A cell in one fragment goes into the region as above. Any
+other cell stays OWED, and `desk_paint_mask` draws it whole after the ground,
+which is the pre-D16 answer, kept for exactly the cells that need it. The
+dither and Dark never ask: their picture is in the band, exact against any
+region. 18 bytes of `.cold` on kern_big, kern_emu and kern_mega; kern_small
+has none of it.
+
+**What it costs, measured once** (MartyPC 5150 CGA, BRICKS, deskbench's
+full-screen exit): **45,241 transient pixels**, against 47,757 before D16
+and 6,428 with D16 alone. deskbench's Note Pad lies over the drive column,
+so every cell in that scene is a partial reveal and takes the whole draw.
+**D16's 6,428 was measured with those cells' pictures MISSING** - the defect
+this paragraph mends - so it was never a number a correct desktop reached on
+those two grounds. A cell wholly revealed (a window closed or dragged clear of
+it) keeps D16's single exact draw. A variant that drew a straddling cell into
+the region AND kept it owed, so that the whole draw only added the picture,
+read 44,110 and was not kept: the transient is the whole cell landing under
+the window that is drawn over it next, which only a picture clipped exactly
+against the region (`ico_core` cut per fragment) would remove.
+
+An
 overflowing region takes the same whole answer on every theme, after
 `desk_dmg_zones` has marked every touched zone again (`desk_zones_r` may have
 drawn some that the whole dither then covers) - called ABOVE `.whole`'s pops,
@@ -262938,7 +262973,11 @@ found by the scouting pass and each owned by a story:
    over it with it (deskbench CGA full-screen exit: 47,757 transient pixels
    against the dither's 6,657). The owner's D16 (2026-11-30) deleted the
    gate for every ground (§11.91.6, §26.9.9): a zone goes into the region
-   through Color's clipped path and is cut out, -5 bytes of `.cold`.
+   through Color's clipped path and is cut out, -5 bytes of `.cold`. The
+   owner's D18 (QA-14) limits that to a cell wholly inside one fragment:
+   the picture on that path is `ico_core`'s whole-or-nothing draw, so a
+   partly revealed cell lost its disk. Such a cell stays owed and is drawn
+   whole, as before D16 (§26.9.9), +18 bytes of `.cold`.
 3. The Theme page's cards (`cpt_rect`, §135.11) draw a THEME's ground in
    miniature; they are not the desktop and keep the theme's.
 4. Desk Clock's `dk_gsample` (§110.14) rebuilds the ground under its

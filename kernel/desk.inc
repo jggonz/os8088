@@ -2044,7 +2044,9 @@ desk_zones_r_x:
                                 ; with it (deskbench CGA full-screen exit
                                 ; under a wallpaper: 47,757 transient pixels
                                 ; against the dither's 6,657). The owner's
-                                ; D16, 2026-11-30: -5 bytes
+                                ; D16, 2026-11-30: -5 bytes. ...but on those
+                                ; two grounds only a cell in ONE fragment
+                                ; (D18, at the draw below)
     mov di, 33                  ; THE MASK IS A 33-BIT RING with CF: each
     mov si, wm_cl_ox1           ; step rotates the last zone's verdict in at
     mov al, -1                  ; bit 0 and the next zone's bit out of bit
@@ -2113,6 +2115,14 @@ desk_zones_r_x:
     cmp dl, WM_CLIP_MAX + 1
     cmc
     jc .kk                      ; it would not fit: still owed, drawn whole
+    call desk_bpat              ; a ground a band cannot say (a wallpaper,
+    jnc .dz                     ; Color): its picture is drawn WHOLE or not
+    push ax                     ; at all (ico_core's wm_clip_test), so the
+    call desk_zone_rect         ; cell goes into the region only if it lies
+    call ct_cw_wm_clip_test     ; in ONE fragment - else it stays owed, for
+    pop ax                      ; desk_paint_mask to draw whole (the owner's
+    jc .kk                      ; D18, SPEC.md 26.9.9: QA-14, +18 .cold)
+.dz:
     call desk_draw_zone
     mov bp, wm_clip_subr
     call ct_cw_mem_disp         ; CF = 0: the count above is its bound
