@@ -1438,6 +1438,26 @@ class UI:
             two identical frames a second apart and there are up to a dozen of
             these, which used to turn one navigation into half a minute. The
             word is what the answer is computed from anyway.
+
+            **AND A BUSY GUEST IS NOT AN END STOP EITHER.** The guest's
+            clock does not cover a UI task that has not TAKEN the key yet:
+            the folder a Disk window has just listed may post an ASSOC.DAT
+            flush (SPEC.md 54.7.6.1), which loads FORMAT.DRV off the boot
+            volume and writes this one - measured at 3.5-4.1 guest seconds
+            of frozen UI task after `open_drive` returned, on modkeep's B:
+            (util360 plus a CALC.O88 the disk's cache does not hold). The
+            first arrow then sat in the key ring past T_STEP, this answered
+            "end stop" with the view still at row 0, and the arrow landed
+            AFTER the click had been aimed: the view moved a row under the
+            double-click and FSCHECK.DRV was opened in CALC.O88's place
+            ("Load failed", LD_EBAD). An end stop is a guest that took the
+            key, finished with it and did not move - so when the budget runs
+            out with the UI still busy, wait for it to finish (`ui_done`,
+            which reads the key ring and the event queue) and ask again.
+            `lock=False`: the question is ui_task's, and a worker drawing on
+            its own clock (a Task Manager graph) holds the gfx lock without
+            the arrow being owed anything - with the lock in the test, every
+            end stop beside one would wait out the whole cap.
             """
             was = (self.scroll(win), sel())
             self.m.key(key)
@@ -1447,7 +1467,11 @@ class UI:
                     return True
                 spent = (self.m.status()["cycles"] - c0) / os88marty.GUEST_HZ
                 if spent >= T_STEP:
-                    return False
+                    if os88marty.ui_idle(self.m, False):
+                        return False
+                    os88marty.ui_done(self.m, "the UI task to take the "
+                                      "arrow key", cap=T_NAV, lock=False)
+                    return (self.scroll(win), sel()) != was
                 time.sleep(POLL)
 
         for _ in range(200):                # to the top first, so the walk
