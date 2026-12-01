@@ -533,7 +533,9 @@ CP_IKEY   equ CP_ITEMS - 1      ; Keyboard appends without renumbering peers
 ; CP_ITEMS reads this instead, and there is exactly one place that writes it:
 ; vid_probe_avail, which is also the only thing that could ever answer the
 ; question (SPEC.md 39.11.1). [vid_avail] is fixed for the life of the
-; machine, so this is written once at boot and read for ever after.
+; machine, so this is written once at boot and read for ever after - and on
+; kern_big drv_boot_x UNDOES the hide once, later in the same boot, on an
+; identified PC1, whose one adapter still has a setting (SPEC.md 31.10.5).
 ;
 ; Initialised .text data, like cp_sel and cp_tsel - and the initialiser is the
 ; SAFE answer: a build whose probe never ran shows the page rather than losing
@@ -549,7 +551,7 @@ cp_nst:   db CP_ITEMS
 ; could only ever say HOW MANY rows are shown, which is enough to draw a
 ; shorter list and not enough to say WHICH row a drawn one is; that gap is
 ; exactly what forced the hidden row to be last. Written once, beside
-; [cp_nst], by the same single writer.
+; [cp_nst], by the same single writer (and the same PC1 exception).
 cp_hide:  db 0
 
 ; THE PANE HAS ROOM FOR NINE ROWS: row i's bar runs
@@ -711,6 +713,10 @@ CPV_MSTEP equ 74                ; ...and its radio pitch, so the hit test is
 CPV_CAPY  equ 122               ; caption row, LAST as it is on every page -
                                 ; which is why the label went above it rather
                                 ; than below (the caption was 96, then 112)
+CPV_P1Y   equ CPV_CAPY - CP_PLDY ; PC1 radios replace the caption (31.10.5)
+CPV_P1X0  equ CP_PGX
+CPV_P1X1  equ 90
+CPV_P1HIT equ CPV_P1X1 - 4
 %if CPV_CAPY + 8 > CP_CH
 %error "ctrl: the Display page's caption runs past the pane (SPEC.md 31.1.4)"
 %endif
@@ -739,6 +745,12 @@ CPV_BB2   equ CPV_BTNY + CPV_BTNH + 3
 ; label is not a control and its x carries no radio.
 CPV_MB1   equ CPV_MLY + 8
 CPV_MB2   equ CPV_MY + CP_GW + 3
+%if CPV_P1Y + CP_GW > CP_CH || CPV_P1Y - 2 < CPV_MY + CP_GW
+%error "ctrl: the PC1 row must fit below the desktop-extension controls"
+%endif
+%if CPV_P1Y - 2 > CPV_MB2 || CPV_P1Y + CP_GW - 1 <= CPV_MB2
+%error "ctrl: cp_vid_click hands the PC1 band's top to the desktop row's band"
+%endif
 %if CPV_MB1 <= CPV_BB2
 %error "ctrl: the Display page's desktop band overlaps the button's"
 %endif
@@ -2047,8 +2059,11 @@ cp_vid_ctls:
     call cp_vid_btn             ; Activate...
 %ifdef KERN_BIG
     call cp_vid_fc              ; ...Force Color's glyph (SPEC.md 31.10.4)...
+    call cp_vid_mode            ; ...and the three arrangement radios
+    jmp cp_pc1_glyphs
+%else
+    jmp cp_vid_mode
 %endif
-    jmp cp_vid_mode             ; ...and the three arrangement radios
 %ifdef OS88_THEME
 cp_thm_ctls:
     call cp_thm_radios          ; the whole group: a radio glyph is one
@@ -5211,11 +5226,51 @@ cp_vid_paint:
     call cp_vid_btn
 %endif
 
+%ifdef KERN_BIG
+    call cp_pc1_probe
+    jc .caption
+    call cp_blbl
+    dw cp_s_p150, CPV_P1X0 + 18, CPV_CAPY
+    call cp_blbl
+    dw cp_s_p160, CPV_P1X1 + 18, CPV_CAPY
+    jmp short .done
+.caption:
+%endif
     call cp_blbl                ; ...and the caption, LAST on the page as it
                                 ; is on every other one
     dw cp_s_vcap, CP_PMX, CPV_CAPY
-
+.done:
     ret
+
+%ifdef KERN_BIG
+%include "pc1video.inc"
+    PC1_VIDEO cp_pc1
+
+; Only the glyph cells are redrawn on a press/release or choice change.
+cp_pc1_glyphs:
+    call kentm_si
+    call cp_pc1_probe
+    jc .out
+    lea cx, [di+CPV_P1X0]
+    lea dx, [bp+CPV_P1Y]
+    mov bh, 6
+    cmp byte [drv_cfg+CFG_PC1], 60
+    jne .fifty
+    mov bl, 60
+    jmp short .first
+.fifty:
+    mov bl, 50                  ; no override: documented BIOS default
+.first:
+    cmp bl, 50
+    call cp_rad
+    lea cx, [di+CPV_P1X1]
+    lea dx, [bp+CPV_P1Y]
+    mov bh, 7
+    cmp byte [drv_cfg+CFG_PC1], 60
+    call cp_rad
+.out:
+    jmp kretm_si
+%endif
 
 ; -----------------------------------------------------------------------------
 ; cp_vid_set - SPEC.md 31.10's Activate: put the desktop on adapter AL
@@ -5285,6 +5340,45 @@ cp_vgc_tog:
 ; lock (SPEC.md 13/31.2), and that is the only correct redraw here.
 ; -----------------------------------------------------------------------------
 cp_vid_click:
+%ifdef KERN_BIG
+    cmp dx, CPV_P1Y - 2
+    jl .normal
+    cmp dx, CPV_P1Y + CP_GW - 1
+    jg .normal
+    cmp dx, CPV_MB2             ; the desktop row's band reaches CPV_MB2, and
+    jg .p1                      ; where that row is drawn the overlap is ITS
+    CPXK vid_dual_ok
+    jnc .normal
+.p1:
+    call cp_pc1_probe
+    jc .normal
+    cmp cx, CP_PGX
+    jl .pdone
+    cmp cx, CP_PRGT
+    jg .pdone
+    mov al, 6
+    cmp cx, CPV_P1HIT
+    jl .pid
+    inc al
+.pid:
+    call cp_ctl
+    jc .pdone
+    cmp al, 6
+    mov al, 50
+    je .papply
+    mov al, 60
+.papply:
+    call cp_pc1_apply           ; ALWAYS: 65h is write-only, so the dot shown
+    jc .pdone                   ; is not proof of the hardware (a resume, or a
+    cmp al, [drv_cfg+CFG_PC1]   ; utility run since) - and re-clicking it is
+    je .pdone                   ; how the user puts it back (SPEC.md 31.10.5)
+    mov [drv_cfg+CFG_PC1], al
+    call cp_wdset
+    call cp_pc1_glyphs
+.pdone:                         ; NO BANK: cp_item_click's is the page's
+    ret
+.normal:
+%endif
     cmp dx, CPV_BB1             ; --- the Activate button ---
     jl .rows
     cmp dx, CPV_BB2
@@ -8412,6 +8506,8 @@ CPS cp_s_vfc,   'Force Color'   ; SPEC.md 31.10.4 - and its last five
 CPS cp_s_vcap,  'Switches now, and is kept'
 
 %ifdef KERN_BIG
+CPS cp_s_p150,  '50 Hz'
+CPS cp_s_p160,  '60 Hz (PC1)'
 CPS cp_s_vdesk, 'Desktop Extension Mode:'
 CPV_DESKN   equ $ - cp_s_vdesk - 1   ; ...measured rather than counted, so the
                                      ; guard below cannot go stale behind an

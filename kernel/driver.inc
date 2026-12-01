@@ -956,10 +956,13 @@ CFG_ZPIN    equ CFG_JEND        ; DRV_PBLOB_SZ: the Zip drive row's blob -
                                 ; 51.9.2 pin, (port - 200h) / 2, so 378h, 278h
                                 ; and 3BCh are each a value and 0 is Auto. Read
                                 ; by ZIP.DRV at attach, written by its page
-CFG_NB      equ CFG_ZPIN + DRV_PBLOB_SZ ; (SPEC.md 31.16, 9.16.4, 137.5, 138.1)
+CFG_PC1     equ CFG_ZPIN + DRV_PBLOB_SZ
 %else
-CFG_NB      equ CFG_JEND        ; one new record byte (SPEC.md 31.16, 9.16.4)
+CFG_PC1     equ CFG_JEND
 %endif
+                                ; ...and CFG_PC1: 0 BIOS default, 50/60 Hz
+                                ; (SPEC.md 31.10.5)
+CFG_NB      equ CFG_PC1 + 1     ; (SPEC.md 31.16, 9.16.4, 137.5, 138.1, 31.10.5)
 %if DRV_PBLOB_SZ != 1
   %error "driver: ctrl.inc's cp_ppin finds the sound row's pin ONE byte under the Ethernet row's"
 %endif
@@ -1128,16 +1131,19 @@ DRV_CFG_MAPN equ 8
     dw 'ZP'                     ; Zip Port - the Zip drive's port pin (SPEC.md
     db 1, DRV_PBLOB_SZ, CFG_ZPIN    ; 138.5), 'SP'/'EP''s shape (51.9.2).
 %endif
+    dw 'P1'                     ; PC1 refresh override, carried on other PCs
+    db 1, 1, CFG_PC1            ; (SPEC.md 31.10.5) - but not by kern_emu out
+                                ; of a big kernel's file: it ends inside 'JS'
 %ifdef OS88_ZIP
  %ifdef DRV_JOY
-CFG_NKEY    equ 18              ; Neither key is kern_emu's, which DROPS an
+CFG_NKEY    equ 19              ; Neither key is kern_emu's, which DROPS an
  %else                          ; unknown key (51.5 rule 1): a big disk's
-CFG_NKEY    equ 17              ; stick settings and Zip pin do not survive
+CFG_NKEY    equ 18              ; stick settings and Zip pin do not survive
  %endif                         ; a save there
 %elifdef DRV_JOY
-CFG_NKEY    equ 17
+CFG_NKEY    equ 18
 %else
-CFG_NKEY    equ 16              ; ...and 'DK' (DOCK_OPT is kern_big's); 'VC'
+CFG_NKEY    equ 17              ; ...and 'DK' (DOCK_OPT is kern_big's); 'VC'
                                 ; went into 'VM' (CFG_VGCB)
 %endif
 %else
@@ -5583,6 +5589,9 @@ ovc_buf:    resb ((CFG_FBUF + 511) / 512) * 512
 B3SECT
 CFG_SHARED ovc
 CFG_BOOT   ovc
+%ifdef KERN_BIG
+    PC1_VIDEO bpc1
+%endif
                                 ; (the name's staging is `.boot3`'s
                                 ; cfx_cfgname on every kernel that reads one)
 
@@ -6153,6 +6162,19 @@ drv_boot_x:
     call bvs_disp_init          ; (the boot's own, KSW_SECT, kernel.asm:
 %endif                          ; `.boot3` with this since wave 4, so NEAR)
 .load:
+%ifdef KERN_BIG
+    call bpc1_probe
+    jc .nopc1
+    ; A PC1 has a real display setting even with one adapter (31.10.5).
+    test byte [cp_hide], 1 << CP_IVID
+    jz .pc1visible
+    and byte [cp_hide], ~(1 << CP_IVID) & 0xFF
+    inc byte [cp_nst]
+.pc1visible:
+    mov al, [drv_cfg+CFG_PC1]
+    call bpc1_apply              ; missing/invalid record makes no write
+.nopc1:
+%endif
     ; --- HOW MANY are we about to read? (SPEC.md 15.6) -----------------------
     ; The status line names an ordinal out of a total, so the total has to be
     ; known before the first one is read. It is a walk of the same two tests

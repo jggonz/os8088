@@ -17,6 +17,16 @@ below were read off the tool at the last bless.
 
 ## The rules — THREE sentences, THREE quantities (and kern_mega's own)
 
+PC1 refresh selection (SPEC.md 31.10.5) adds one staged byte to `drv_cfg`
+on the big/emu/mega builds. Its executable code is shared source expanded in
+the temporary boot overlay and on-demand `CTRL.DRV`; no resident driver,
+interrupt hook or heap claim is introduced. Against main 34a011f7, measured
+with `tools/kernsize.py --json -DKERN_BIG`, `.bss` grows from 4,950 to 4,951
+bytes, `.boot3` from 7,968 to 8,096, and `.text`/`.cold` are unchanged. The
+rounded resident footprint remains 94,720 bytes. `.boot3` then has 50 bytes
+left before the blob's lift grows a step (178 before). The exact four-kernel
+budgets pass; the 128 KB small kernel has no new settings byte.
+
 | | rule | guard |
 |---|---|---|
 | 1 | **`kern_big` fully RESIDES in 100KB** once it is at the desktop | guard 1, `KERN_BUDGET` = 100,864, plus `tests/kernresident.py` |
