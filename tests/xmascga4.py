@@ -42,6 +42,7 @@ import heapmap  # noqa: E402
 
 PIT_NS = 838.0965
 SLOTS = ("INPUT", "FIRST", "DONE", "SLICE", "TICK", "FULL", "LOAD", "TICKLOAD")
+ACCUM = ("ROOM", "UI", "COMMIT", "TREE")        # slots 9..12: {sum, count}
 # palette 0, high intensity: black, light green, light red, yellow
 CGA4 = {(0, 0, 0), (85, 255, 85), (255, 85, 85), (255, 255, 85)}
 
@@ -89,12 +90,31 @@ class Run:
         return struct.unpack("<h", M.pkg_read(self.m, self.win, self.sym[name], 2))[0]
 
     def pf(self):
-        raw = M.pkg_read(self.m, self.win, self.sym["_xt_pf"], 8 * 12)
+        raw = M.pkg_read(self.m, self.win, self.sym["_xt_pf"], 13 * 12)
         res = {}
         for i, n in enumerate(SLOTS):
             _, last, mx = struct.unpack_from("<III", raw, i * 12)
             res[n] = (ms(last), ms(mx))
+        for i, n in enumerate(ACCUM):
+            _, tot, cnt = struct.unpack_from("<III", raw, (9 + i) * 12)
+            res[n] = (ms(tot), cnt)
         return res
+
+    def reset(self):
+        """zero every last/max and sum/count, marks kept (a paused write)"""
+        pk = M.Pkg(self.m, self.win)
+        for i in range(13):
+            pk.write(self.sym["_xt_pf"] + i * 12 + 4, b"\0" * 8)
+
+    def phase(self, name):
+        """this phase's slice, poll-gap and compose figures, then a reset"""
+        p = self.pf()
+        self.out[name] = {"slice_max_ms": p["SLICE"][1], "poll_gap_max_ms": p["TICK"][1],
+                          "load_gap_max_ms": p["TICKLOAD"][1],
+                          "room_ms": p["ROOM"][0], "ui_ms": p["UI"][0],
+                          "commit_ms": p["COMMIT"][0], "tree_ms": p["TREE"][0],
+                          "slices": p["COMMIT"][1]}
+        self.reset()
 
     def until(self, cond, what, secs=60.0):
         t = 0.0
@@ -142,6 +162,7 @@ def main():
                 "the bracket and Welcome", 90)
         r.drained("Welcome")
         res["welcome_full_ms"] = r.pf()["FULL"][0]
+        r.phase("welcome")
         w, h, cols = r.shot("m01-welcome.png")
         res["mode"] = "%dx%d" % (w, h)
         stray = cols - CGA4
@@ -154,11 +175,13 @@ def main():
         r.key("ArrowDown", 3)                            # London
         r.until(lambda: r.word("_xc_pre_id") == 4, "London's preview", 60)
         r.drained("the room picker")
+        r.phase("rooms")
         r.shot("m02-rooms.png")
         r.key("Enter")
         r.until(lambda: r.word("_xc_screen") == 2, "the tree picker")
         r.until(lambda: r.word("_xc_pre_id") == 1, "Classic Fir's preview", 60)
         r.drained("the tree picker")
+        r.phase("trees")
         r.shot("m03-trees.png")
         r.key("Enter")                                   # the editor
         r.until(lambda: r.word("_xc_screen") == 3, "the editor", 90)
@@ -167,6 +190,7 @@ def main():
         res["load_ms"] = p["LOAD"][1]
         res["editor_full_ms"] = p["FULL"][0]
         res["tickload_max_ms"] = p["TICKLOAD"][1]
+        r.phase("editor")
         r.shot("m04-editor.png")
         mine = ours(before, claims(ui))
         res["claims"] = mine
@@ -174,6 +198,7 @@ def main():
 
         r.key("Enter")                                   # pick the bauble
         r.drained("the strip hiding")
+        r.phase("pick")
         px, py = r.word("_xc_px"), r.word("_xc_py")
         tx, ty = 144, 112                                # a branch of London's Classic Fir
         r.key("ArrowRight" if tx > px else "ArrowLeft", abs(tx - px) // 4)
@@ -186,6 +211,7 @@ def main():
         p = r.pf()
         res["place_first_ms"], res["place_done_ms"] = p["FIRST"][0], p["DONE"][0]
         res["placed"] = r.word("_xt_nitems") - n0
+        r.phase("place")
         r.shot("m05-placed.png")
 
         r.key("Digit4")                                  # Scene tab
@@ -194,10 +220,15 @@ def main():
         r.key("Enter")                                   # snow
         r.key("Tab")                                     # the strip away
         r.drained("the effects")
+        r.phase("effects_on")
         M.guest_sleep(r.m, 3.0)
         p = r.pf()
         res["fx_slice_max_ms"], res["tick_gap_max_ms"] = p["SLICE"][1], p["TICK"][1]
         res["quality"] = r.word("_xt_quality")
+        r.phase("effects_3s")
+        r.key("Tab")                                     # the strip back: a band repaint
+        r.drained("the strip")
+        r.phase("strip_up")
         r.shot("m06-fire-snow.png")
 
         ui.m.key("ControlLeft", up=False)
@@ -209,6 +240,7 @@ def main():
         M.guest_sleep(r.m, 4.0)
         w, h, _ = r.shot("m07-desktop.png")
         res["desktop_after"] = "%dx%d" % (w, h)
+        res["phases"] = r.out
     if res.get("placed") != 1:
         raise SystemExit("xmascga4: FAIL - the bauble was not placed: %r" % res)
     print(json.dumps(res, indent=1))

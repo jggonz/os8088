@@ -54,6 +54,7 @@ int xc_room_load(int id)
     xt_music_tick();
     if (!r && xt_decomp(rec, xp_cdata + xp_ck[0][0], xp_ck[1][0],
                         os88_seg_sub(xp_nb, XC_PIC_PARAS, 0), gl) != 0) r = XP_E_DAMAGED;
+    xt_music_tick();                    /* the decode's gap is the load's, not the loop's */
     if (r) { os88_mem_free(xp_nb); xp_nb = 0; return r; }
     sz = os88_mem_regrow_p(xp_nb, XC_PIC_PARAS + gp);
     if (sz) xp_nb = sz;
@@ -84,6 +85,7 @@ int xc_tree_load(int id)
     }
     xt_music_tick();
     if (!r && xt_decomp(rec, xp_cdata, xp_ck[0][0], xp_nt, xp_ck[0][1]) != 0) r = XP_E_DAMAGED;
+    xt_music_tick();
     if (!r) {
         os88_seg_get(xp_sh, xp_nt, 0, 4);
         wb = xp_sh[0]; h = xp_w(xp_sh + 2);
@@ -151,6 +153,7 @@ static int ovl_xc_preview_read(int kind, int id)
     if (!r && raw > XC_TREE_RAW_MAX && raw != XC_PIC_BYTES) r = XP_E_DAMAGED;
     xt_music_tick();
     if (!r && xt_decomp(rec, xp_cdata, xp_ck[0][0], xc_pre_seg, raw) != 0) r = XP_E_DAMAGED;
+    xt_music_tick();
     if (r) { xc_preview_drop(); return r; }
     sz = os88_mem_regrow_p(xc_pre_seg, (raw + 15) >> 4);
     if (sz) xc_pre_seg = sz;
