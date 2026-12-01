@@ -76,12 +76,13 @@ zone, anchor and mask is in logical coordinates, origin top-left.
 EGA 245, Hercules 217, CGA 140 (`336 / pixel aspect`). Display row `d`
 (0..R-1) shows logical row `s(d)`:
 
-    t = (d * 672 + 336) / (2 * R)          ; integer, = round-half-down of d*336/R
+    t = ((2 * d + 1) * 168) / R            ; integer division: the logical row
+                                           ; under the centre of display row d
     s(d) = t            if t and d have the same parity
-           t + 1        otherwise, unless t + 1 > 335 or it would not exceed
-                        s(d-1); then t - 1
+           t + 1        otherwise (t - 1 when t = 335)
 
-`s` is strictly increasing and `s(d) == d (mod 2)`, so a 2x2 checker dither
+The product exceeds 16 bits (671 * 168): an implementation on the target
+steps it incrementally. `s` is strictly increasing and `s(d) == d (mod 2)`, so a 2x2 checker dither
 and the mono 2x2 patterns stay intact on every adapter. `xt_rowmap[]` (d ->
 s) and `xt_rowinv[]` (logical row -> the first d with s(d) >= row) are built
 once per layout. The same map serves room pictures, sprites, thumbnails
