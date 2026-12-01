@@ -130,9 +130,12 @@ same layout, same indices):
 
     +0  'X','B', db version (1), db ndefs
     +4  dw nsprites
-    +6  dw defs_off, dw sprtab_off
+    +6  dw defs_off, dw sprtab_off, dw icons_off
     defs:    ndefs x 16 bytes (section 5.3), sorted by def id
     sprtab:  nsprites x dw offset of a sprite record from the bank start
+    icons:   ndefs x dw: the sprite index of the def's palette icon (a
+             picture of the item that fits a 48 x 40 cell), or FFFFh when
+             the item's own variant-0 sprite fits and is used as it is
 
 4.4 **Pack file** (`XM*.XPK`): raw on disk (never `CZ`-wrapped), records
 512-byte aligned.
