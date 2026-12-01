@@ -76,7 +76,7 @@ FILES = {
                   "every room and tree in four-colour CGA"),
     "XMASCGA.O88": ("xmascga.o88", None, 120000,
                     "the full-screen four-colour CGA program"),
-    "XMSTART.XPK": ("xmastree/XMSTART.XPK", "Starter scene", 61440,
+    "XMSTART.XPK": ("xmastree/XMSTART.XPK", "Starter scene", None,
                     "a starter room and tree, in colour and in black and white"),
 }
 
@@ -101,10 +101,11 @@ DISKS = [
     dict(img="xmastree360.img", kb=360, set=1, of=4, title="Program disk",
          files=["XMASTREE.O88", "HELP.TXT", "XMSTART.XPK"]),
     dict(img="xmastree360b.img", kb=360, set=2, of=4,
-         title="Trees and black and white disk",
-         files=["XMBASE.XPK", "XMMONO.XPK"]),
-    dict(img="xmastree360c.img", kb=360, set=3, of=4, title="Colour rooms disk",
-         files=["XMROOM1.XPK", "XMROOM2.XPK"]),
+         title="Black and white and rooms 2-8 disk",
+         files=["XMMONO.XPK", "XMROOM1.XPK"]),
+    dict(img="xmastree360c.img", kb=360, set=3, of=4,
+         title="Colour trees and rooms 9-16 disk",
+         files=["XMBASE.XPK", "XMROOM2.XPK"]),
     dict(img="xmastree360d.img", kb=360, set=4, of=4, title="CGA colour disk",
          files=["XMASCGA.O88", "XMCGA.XPK"]),
 ]

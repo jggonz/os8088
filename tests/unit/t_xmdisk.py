@@ -20,9 +20,8 @@ holds:
     xt_room_pack / xt_tree_pack says holds it; the 1.44MB and 1.2MB sets are
     ONE disk;
   * a set's program disk is a game on its own: some room and some tree in
-    colour AND in black and white are on it (checked as soon as the file that
-    makes it so is built - XMSTART.XPK for 360KB is pending, and a pending file
-    is printed, not failed, so this row is green while a lane catches up);
+    colour AND in black and white are on it (on 360KB, through XMSTART.XPK);
+    a file not built yet (XMASCGA.O88) is printed PENDING, not failed;
   * "copy the whole set into one folder" holds every file name once, with
     identical bytes wherever a name repeats (XMDISK.TXT aside);
   * the generated labels apps/xmastree/xt_disks.txt are current and, once the
@@ -196,8 +195,6 @@ def main():
             if kb in (1440, 1200):
                 check(n_disks == 1, "%s is ONE disk" % name)
             # a set that includes a pending file is judged on what is built
-            starter_pending = "XMSTART.XPK" in pending and any(
-                "XMSTART.XPK" in d["files"] for d in D.DISKS if d["kb"] == kb)
             for kind, tab in (("room", tabs["room"]), ("tree", tabs["tree"])):
                 for i, (cpk, mpk) in enumerate(tab, 1):
                     for depth, pid in ((0, cpk), (1, mpk)):
@@ -209,10 +206,6 @@ def main():
                                   pname[0] if pname else "pack %d" % pid),
                               "the catalog would hide a working selector button",
                               got=got)
-            if starter_pending:
-                print("t_xmdisk: PENDING %s program disk: no starter pack yet, "
-                      "its standalone-game check waits for XMSTART.XPK" % name)
-                continue
             have = prog_has.get(kb, set())
             for kind in ("room", "tree"):
                 for depth, dn in ((0, "colour"), (1, "black and white")):
