@@ -13192,6 +13192,22 @@ SOAK = [
         "size pass 8 - must letter. Red with the staging copy skipped."
         "Measured 20s",
         needs=("marty",), serial=True),
+    Row("deskwall", "soak", py("tests/deskwall.py"), 30.0,
+        "SPEC.md 136.11: a wallpaper is ON THE DESKTOP. On MartyPC CGA, "
+        "Hercules and VGA, a fresh 360KB system disk: choose Bricks on the "
+        "compact Wallpaper page and close the panel - every ground pixel (not "
+        "the menu bar, dock, icon column or a window) equals the .WAL's tile "
+        "at (x mod cw, y mod ch), 4bpp on VGA, 1bpp on CGA/Hercules (vram, "
+        "not Hercules' shifted raster); a dragged window leaves the tile "
+        "behind it; DESKWALL.WAL and 'WP' reach the floppy and a REBOOT shows "
+        "the tile with the panel never opened; None restores the theme's "
+        "ground byte for byte. Positive control: the theme's ground is not "
+        "the tile. VERIFIED TO FAIL: DESKWALL_SKEW=1 compares against the "
+        "tile one pixel to the right and the four ground checks go red. "
+        "Measured 28s for the three adapters",
+        needs=("marty",), serial=True,
+        wants=("build/os8088-360.img", "build/apps360.img"),
+        inputs=("tests/deskwall.py", "tests/wallui.py")),
     Row("vgacolor", "soak", py("tests/vgacolor.py"), 70.0,
         "SPEC.md 39.30/31.10.4: Force Color. MartyPC's VGA booted with a "
         "PVGA1A's 'monochrome display' verdict planted at drvf_drv_mounted "
