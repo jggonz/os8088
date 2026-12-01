@@ -803,6 +803,35 @@ def rows(m, mo, sc, pts, settle, say):
 
 
 # -----------------------------------------------------------------------------
+def with_readme(image):
+    """The image the scene boots: `image` itself when README.TXT is at its
+    root, otherwise a scratch copy with it added. The 360KB system disk stopped
+    carrying README.TXT when the owner's D17 (SPEC.md 136.10.3) moved it to
+    util360.img to make room for the wallpaper's DESKWALL.WAL and SYSTEM.CFG,
+    and the scene's Note Pad is README.TXT's (step 4). The copy is the shipped
+    disk plus that one file, added with tools/os88fat.py, which disturbs no
+    cluster already in use - so the rest of the scene is the disk the user
+    gets. The shipped image itself is never written."""
+    import shutil
+    import subprocess
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    fat = os.path.join(root, "tools", "os88fat.py")
+    names = subprocess.run([sys.executable, fat, "ls", image],
+                           capture_output=True, text=True, check=True).stdout
+    if any(ln.split()[:1] == [TXT] for ln in names.splitlines()):
+        return image
+    doc = os.path.join(os.path.dirname(os.path.abspath(image)), "readme.txt")
+    if not os.path.exists(doc):
+        raise RuntimeError("%s has no %s and %s is not built (make builds it)"
+                           % (image, TXT, doc))
+    out = os.path.join(os.path.dirname(os.path.abspath(image)),
+                       "deskbench-sys.img")
+    shutil.copyfile(image, out)
+    subprocess.run([sys.executable, fat, "add", out, doc, TXT],
+                   capture_output=True, text=True, check=True)
+    return out
+
+
 def run_one(a, label, machine, say):
     settle = os88marty.settle
     with os88marty.launch(a.image, apps=a.apps, machine=machine,
@@ -853,6 +882,7 @@ def main(argv):
                     help="which Control Panel record to open when the Display "
                          "page is hidden (SPEC.md 39.11.1)")
     a = ap.parse_args(argv)
+    a.image = with_readme(a.image)
 
     want = MACHINES if a.all else [
         (dict((v, k) for k, v in MACHINES).get(a.machine, "?"), a.machine)]
