@@ -13208,6 +13208,22 @@ SOAK = [
         needs=("marty",), serial=True,
         wants=("build/os8088-360.img", "build/apps360.img"),
         inputs=("tests/deskwall.py", "tests/wallui.py")),
+    Row("wall360", "soak", py("tests/wall360.py"), 15.0,
+        "SPEC.md 136.10.3 (D17)/136.11: the wallpaper SURVIVES A REBOOT on the "
+        "360KB system disk. A fresh copy of build/os8088-360.img, MartyPC "
+        "CGA, four boots each from the floppy the last left: choose Bricks, "
+        "close; (remembered) choose Weave, close; (remembered) Browse... a "
+        ".WAL from B:, close; (remembered). Every step: no refusal and no "
+        "'Not saved' toast, the desktop is the tile (ground compared with "
+        "the .WAL), DESKWALL.WAL read back off the floppy on the host is "
+        "that tile, 'WP' is in SYSTEM.CFG and the free clusters stay >= 2. "
+        "Before D17 the disk had 6 free and DESKWALL.WAL's 6 left SYSTEM.CFG "
+        "none. VERIFIED TO FAIL: WALL360_FULL=1 copies a file in on the host "
+        "leaving 6 free and the panel cannot close ([cp_wdirty] stays set). "
+        "Measured 13s",
+        needs=("marty",), serial=True,
+        wants=("build/os8088-360.img",),
+        inputs=("tests/wall360.py", "tests/wallui.py")),
     Row("vgacolor", "soak", py("tests/vgacolor.py"), 70.0,
         "SPEC.md 39.30/31.10.4: Force Color. MartyPC's VGA booted with a "
         "PVGA1A's 'monochrome display' verdict planted at drvf_drv_mounted "

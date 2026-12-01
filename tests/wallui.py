@@ -291,3 +291,65 @@ def save_disk(ui, path, drive=0):
 def toast_now(ui):
     t, on = ui.toast()
     return t if on else ""
+
+
+# --- Browse... -----------------------------------------------------------------
+
+def data_disk(tag, files, size=360):
+    """A scratch B: holding `files` (host paths) at its root, built by
+    tools/os88disk.py (deterministic) into the run's own tree."""
+    import subprocess
+    path = os88marty._build.at("build/wall-%s-%d.img" % (tag, os.getpid()))
+    subprocess.check_call(
+        [sys.executable, os.path.join(HERE, "..", "tools", "os88disk.py"),
+         "-o", path, "--size", str(size)] + list(files),
+        stdout=subprocess.DEVNULL)
+    return path
+
+
+def wal_named(src, name, out):
+    """`src`'s .WAL with its display name changed to `name` (8 chars): a
+    wallpaper no radio row owns, so the choice is visibly Browse's."""
+    w = bytearray(Wal(open(src, "rb").read() if not isinstance(src, Wal)
+                      else src.raw).raw)
+    w[10:18] = name.ljust(8).encode("latin-1")
+    open(out, "wb").write(bytes(w))
+    return out
+
+
+def to_drive_with(ui, w, name):
+    """Step the chooser's drive button until `name` is listed (A: -> B:)."""
+    names = []
+    for _ in range(4):
+        names = [r[0] for r in ui.listing(w)]
+        if name in names:
+            return names
+        ui.chooser_button(ui.CH_DRIVE, w)
+        os88marty.ui_done(ui.m)
+        ui.still()
+    raise AssertionError("%s is on no drive the chooser reaches: %r"
+                         % (name, names))
+
+
+def browse_pick(ui, name, face="compact"):
+    """Browse... on the open Control Panel, then pick `name` from the drive
+    that lists it."""
+    w = press_browse_compact(ui) if face == "compact" \
+        else press_browse_wide(ui)
+    to_drive_with(ui, w, name)
+    ui.chooser_open(name)
+    os88marty.ui_done(ui.m)
+    ui.still()
+
+
+def free_bytes(img):
+    """Free bytes of a FAT12 image, read by the host's own volume reader."""
+    import os88flush
+    v = os88flush.Volume(open(img, "rb").read(), img)
+    fat = v.fat
+
+    def ent(n):
+        o = n * 3 // 2
+        x = fat[o] | fat[o + 1] << 8
+        return x >> 4 if n & 1 else x & 0xFFF
+    return sum(1 for n in range(2, v.clusters + 2) if ent(n) == 0) * 512
