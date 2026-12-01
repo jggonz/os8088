@@ -31,10 +31,8 @@
 ; Eager rows first, then the overlay (eager); lazy rows after it.
     CC_PARTS_BEGIN 6
       OS88_PART OP_ASSET, OP_COMP   ; 0 XTCORE.BIN: fonts + core UI art (IDs 0..)
-      OS88_PART OP_ASSET            ; 1 XTSOUND.BIN: song + effects banks (256..)
-                                    ;   plain while it is the skeleton's 137-byte
-                                    ;   placeholder (os88pkg refuses an lz4 that
-                                    ;   grows it); OP_COMP once the real bank lands
+      OS88_PART OP_ASSET, OP_COMP   ; 1 XTSOUND.BIN: music + effects banks (256..,
+                                    ;   tools/os88xmmus.py)
       CC_OVL_ROW                    ; 2 the ovl_* module
       OS88_PART OP_ASSET, OP_LAZY | OP_COMP   ; 3 XTDECC.BIN colour bank (XT_P_DECC)
       OS88_PART OP_ASSET, OP_LAZY | OP_COMP   ; 4 XTDECR.BIN colour, room tab (XT_P_DECR)
@@ -47,6 +45,8 @@
 %define BX_TXID 500                 ; no indexed text records (Boratype's value)
 %include "breadxt/draw.inc"
 %include "cc/gk.inc"                ; the game kit's 3D widgets (SPEC.md 133)
+%define GKM_V2                      ; the second player: voices, routes, MIDI
+%define GKM_NV 8                    ;   (SPEC.md 133.9, the music lane)
 %include "cc/gkmus.inc"             ; the kit's music and effects (SPEC.md 133.8)
 %include "xmastree/xt_native.inc"   ; APPDATA, other instance, DECOMP, alert
 %include "xmastree/xt_draw.inc"     ; the room compositor (XR-API, draw lane)

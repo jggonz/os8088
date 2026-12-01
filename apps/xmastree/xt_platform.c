@@ -58,9 +58,7 @@ void xt_pf_band(void)
 const char *xt_route_text(void)
 {
     if (xt_readonly) return "Read-only: another copy is open";
-    if (xt_route == GKM_FM) return "Music: FM synthesis";
-    if (xt_route == GKM_SPK) return "Music: PC speaker";
-    return "Music: no sound device";
+    return xa_route_name();
 }
 
 /* ---- geometry and layout ------------------------------------------------------
@@ -136,8 +134,9 @@ void xt_pf_fullscreen(int on)
 
 void xt_music(int play)
 {
-    if (play && !xt_readonly) gkm_play(0, 1);
-    else gkm_stop();
+    if (xt_readonly) return;            /* the second copy stays silent */
+    xa_set_music(play);
+    if (play && xa_state() != XA_ST_PLAY) xa_start();
 }
 
 /* ---- callbacks ------------------------------------------------------------------- */
@@ -202,7 +201,11 @@ void os88_onwake(void *win)
 {
     int more;
     if (xt_closing || win != xt_win) return;
-    if (xt_start_owed) { xt_start_owed = 0; xt_slice_start(); }
+    if (xt_start_owed) {
+        xt_start_owed = 0;
+        xt_slice_start();
+        if (xa_music() && !xt_readonly) xa_start();     /* the radio, after the load */
+    }
     if (xt_reload_owed) {
         xt_reload_owed = 0;
         if (xt_bank_open() != 0) xt_load_failed(XP_E_NOMEM);
@@ -233,7 +236,7 @@ int os88_onclose(void *win)
     xt_closing = 1;
     xt_queue_drop();
     os88_wm_timer(win, 0);
-    gkm_done();
+    xa_done();
     if (xt_full) { xt_full = 0; os88_fullscreen(win, 0); }
     return 1;
 }
@@ -289,11 +292,17 @@ static void *ovl_xt_main(void)
     os88_mem_movable(xt_band, 1);
     xt_pf_band();
     bx_setart2(xt_snd);
-    xt_route = gkm_init(XT_A2_MUSIC, XT_A2_SFX);
-    if (xt_readonly) gkm_volume(0, 0);
+    xt_route = xa_init(XT_A2_MUSIC, XT_A2_SFX);
+    /* the settings image's audio fields (defaults when there is none): music
+     * ON by default on every route, speaker included; the radio starts after
+     * the first room has loaded (xt_onwake), so the load does not stutter it */
+    xt_files_cfg_load();
+    xa_restore(xt_cfg[XT_CFG_ROUTE], xt_cfg[XT_CFG_MUSIC], xt_cfg[XT_CFG_EFFECTS],
+        xt_cfg[XT_CFG_REPEAT], xt_cfg[XT_CFG_SHUFFLE], xt_cfg[XT_CFG_TRACK], xt_cfg[XT_CFG_MIDIMAP]);
+    if (xt_readonly) { xa_set_music(0); xa_set_sfx(0); }
     xt_win = os88_wm_create(0, OS88_MBAR_H, xt_video.w, xt_video.dock_top - OS88_MBAR_H,
         "Christmas Tree Decorator", &xt_class);
-    if (!xt_win) { gkm_done(); return 0; }
+    if (!xt_win) { xa_done(); return 0; }
     os88_wm_minsize(xt_win, XT_MIN_W, XT_MIN_H);
     os88_menu_set(xt_win, &xt_ui_menus);
     xt_timer_ok = os88_wm_timer(xt_win, 1) == 0;

@@ -411,13 +411,18 @@ real-mode public compaction evidence are in [the ledger](boratype/EVIDENCE.md).
 | drawing band | 16,384 B; instance lifetime | MOVABLE | `xt_band` and `bx_bseg` updated by `os88_onmove` |
 | room base (XMASTREE-SPEC 4.2) | 83,456 B colour / 27,008 B mono; from a room load until the next one or close | MOVABLE once loaded | `xt_base` updated by `os88_onmove`; the plane and glass segments are never kept - the compose loop derives them per strip with `os88_seg_sub` (kern_mega: no arithmetic) |
 | tree sprite | its sprite record, <= 40,804 B (shrunk to the sprite after the load); until the next tree or close | MOVABLE once loaded | `xt_tree_seg` updated by `os88_onmove` |
-| decoration bank (lazy part 3 colour / 4 mono) | the bank's unpacked size; while a screen that draws decorations is up | MOVABLE | `os88_part_movable`; every use re-resolves `os88_part_seg` (`xt_bank_seg`) |
+| decoration bank (lazy parts 3 XTDECC + 4 XTDECR colour, 5 XTDECM mono) | the banks' unpacked sizes (19,594 + 59,136 B colour, 15,764 B mono at art ec8cd8967); while the editor is up | MOVABLE | `os88_part_movable`; every use re-resolves `os88_part_seg` (`xt_bank_seg`, `xt_spr_at` answers the holding bank in `xt_spr_seg`) |
 | pack scratch (`xp_room_load:sc`) | the record, <= 65,024 B; inside one `xp_load` | PINNED (C) | int 13h reads into it; freed before the call returns |
 | new base / new tree while loading (`xp_nb`, `xp_nt`) | as their live forms (the tree's with its record in the tail); inside one `xp_load` | PINNED (C) until swapped | declared movable the moment they become `xt_base`/`xt_tree_seg`; freed on any refusal, so a failed load leaves the old room and tree whole |
 | meta head (`xt_hook_meta:sc`) | 1,536 B; inside one call | PINNED (C) | freed before return |
 
-At most eight claims at once (MEM_OWNER_MAX): a room-and-tree load holds the
-carve, band, bank, both old and both new art claims - seven - and the room's
-scratch is freed before the tree's claim is taken. A MIDI pin (512 B, the
-MIDI route only) is the eighth; a thumbnail part must be dropped before a
-load starts.
+At most eight claims at once (MEM_OWNER_MAX). Steady state in the colour
+editor: carve, band, base, tree, XTDECC, XTDECR - six; the MIDI pin (512 B,
+the MIDI route only) is a seventh. A load adds its scratch and its new base
+or new tree; the reader frees the room's scratch before it claims the tree,
+so a room-and-tree load peaks at the six, one scratch and the new base (8),
+then the six, the new base and the new tree (8). A thumbnail part shares
+the eighth slot with the scratch (XMASTREE-SPEC 2.1) and is dropped before a
+load starts. With the MIDI pin open a room-and-tree load would need nine:
+the reader then loads the room and the tree as two loads (a gap the
+runtime lane reports; not yet enforced in code).

@@ -146,7 +146,7 @@ xt_ask_done:
 ; where work arises and takes spans where it ends; a host reader (MartyPC
 ; pkg_read of _xt_pf) reads last and max without pausing anything. Cheap
 ; enough to stay in the shipped build: a span is one pit_now and a compare.
-XT_PF_N equ 8
+XT_PF_N equ 13
 ; void xt_pf_mark(int i)
 _xt_pf_mark:
     push bp
@@ -211,6 +211,32 @@ _xt_pf_elapsed:
     jz .fit
     mov ax,0FFFFh
 .fit:
+    pop bp
+    ret
+; void xt_pf_add(int i, int from): last[i] += now - mark[from] (32 bits),
+; max[i] += 1 - an accumulator and its count, for the phases of a strip
+_xt_pf_add:
+    push bp
+    mov bp,sp
+    call pit_now
+    mov bx,[bp+6]
+    mov cx,bx
+    shl bx,1
+    add bx,cx
+    shl bx,1
+    shl bx,1                        ; from * 12
+    sub ax,[_xt_pf+bx]
+    sbb dx,[_xt_pf+bx+2]
+    mov bx,[bp+4]
+    mov cx,bx
+    shl bx,1
+    add bx,cx
+    shl bx,1
+    shl bx,1                        ; i * 12
+    add [_xt_pf+bx+4],ax
+    adc [_xt_pf+bx+6],dx
+    add word [_xt_pf+bx+8],1
+    adc word [_xt_pf+bx+10],0
     pop bp
     ret
 section .bss
