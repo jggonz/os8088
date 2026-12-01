@@ -263342,8 +263342,54 @@ The 720KB, 1.2MB and 1.44MB system disks keep `README.TXT` at their root.
 
 ### 136.11 Testing
 
-Filled in as rows land: `t_wall` (fast), the rows each story names, and the
-QA pass's list (docs/plans/WALLPAPER-PLAN.md).
+Every wallpaper row, and what it proves. All of them drive the machine through
+`tools/os88ui.py` and the shared harness `tests/wallui.py`, which holds what
+the wallpaper rows have in common: the `.WAL` reader (written from 136.2's
+table, not the converter's), the **ground compare**, the compact and wide
+pages' presses (mirrored from 136.8.2 and 136.7.2, never read out of the
+kernel, as `tests/cpface.py`'s rule has it) and the flushed floppy's state.
+
+**The ground compare.** A pixel is checked when it is below the menu bar,
+above the dock, left of the desktop's icon column and outside every visible
+window plus a 4 px margin. It must equal the tile at (x mod `cw`, y mod `ch`)
+(136.2, 136.5): the 4bpp tile through `fbuf`'s palette RGBs on VGA, the mono
+tile through `vram`'s exact bits on CGA and Hercules - never Hercules'
+rendered raster, which is shifted (x-16, y+2) (docs/HERCULES-TESTING.md). A
+row states the least share of the screen it must have compared
+(`GROUND_MIN` 55% with every window closed; 20% beside the compact panel; 3%
+beside the wide one, which covers 95% of the screen), so a compare that skipped
+the picture cannot pass. The pointer is parked in the menu bar's clock first.
+The rows run on MartyPC: QEMU has only its VGA, and CGA and Hercules are
+half of what a wallpaper does.
+
+| row | tier | adapters and disks | what it proves | measured |
+|---|---|---|---|---|
+| `wall` (`tests/unit/t_wall.py`) | fast | host | every `build/wall/*.WAL` against 136.2 and its art by a second reader; and, off the BUILT floppies, the 360KB system disk's layout: at least 8 free clusters, no `README.TXT`, no `WALLIMP.O88`, `BRICKS` and `WEAVE` in `SYSTEM\WALLPAPR\`, and `util360.img` carrying `README.TXT`, `WALLIMP.O88` and the other four tiles (D12, D15, D17) | 0.6 s |
+| `deskwall` | soak | MartyPC CGA, Hercules, VGA; the 360KB system disk, fresh | the theme's ground is NOT the tile (a positive control); choosing Bricks on the compact page and closing it puts the tile on every ground pixel; a dragged window leaves the tile behind it and the whole ground is the tile once it closes; `DESKWALL.WAL` and `'WP'` reach the floppy and a reboot shows the tile with the panel never opened; None gives the theme's ground back byte for byte | 28 s |
+| `wallbrowse` | soak | compact: CGA, 360KB; wide: VGA, 1.44MB with `WALLIMP.O88` removed on a copy | Browse... on both faces: a `.WAL` from B: is the desktop at once; Cancel changes and says nothing; a text file toasts "Not a PNG, JPG or WAL"; a PNG with no `WALLIMP.O88` toasts "Needs WALLIMP.O88"; after every refusal the desktop and `DESKWALL.WAL` are still the `.WAL` (136.12.9) | 30 s |
+| `wallimp` | soak | VGA wide (1.44MB, `WALLIMP.O88` in `SYSTEM\`) and CGA compact (360KB, `WALLIMP.O88` on B:) | a JPEG and a PNG imported through Browse...: the "Wallpaper set" strip is SHOWING, the desktop is the reference tile, `DESKWALL.WAL` read back on the host is `tools/os88wimp.py`'s bytes then zeros to `WL_FMAX` - the guest held to the reference every run; Esc a guest second into a 480x360 decode closes the window and leaves the desktop and the file unchanged | 38 s |
+| `wall360` | soak | MartyPC CGA, a fresh `os8088-360.img`, four boots | the wallpaper survives a reboot on the disk that ran out of room (D17): Bricks, then Weave, then a Browse...d `.WAL`, each closed and rebooted; no refusal and no "Not saved"; free clusters 22 on the fresh disk, 15 after the first choice and unchanged by the next two (the in-place write of 136.4.1) | 13 s |
+| `wallimpxt` | soak | MartyPC `os8088_xt_vga`, the 8088 at 4.77 MHz | one 80,872-byte 640x480 JPEG imported, timed in GUEST cycles from the file chosen to the toast: **33.2 s** (158.7 and 158.4 million cycles, two runs), budget 50 s, result byte-identical to the reference | 19 s host |
+| `walljit` | soak | host, unicorn | `WALL.DRV`'s compiled row (`wl_jit`/`wl_pass`, 136.6) as shipped, run in 16-bit real mode for every bit phase, span and edge mask on a planar display (Map Mask and Read Map checked) and on CGA and Hercules row stepping, each byte against a model: 6,048 runs, 0 differ | 290 s |
+
+Each was made to fail on purpose before it was trusted, and the arm is named
+in the row's `why`: `deskwall` against a tile one pixel off
+(`DESKWALL_SKEW=1`); `wall360` on a disk filled to 6 free clusters, where the
+panel cannot close (`WALL360_FULL=1`); `wallbrowse` against the wrong tile and
+the wrong toast (`WALLBROWSE_RED`); `wallimp` against the other picture's
+reference and an Esc that is expected to change the file (`WALLIMP_RED`);
+`wallimpxt` with a 5 s budget (`WALLIMPXT_BUDGET=5`); `walljit` with the model
+shifted one phase (`WALLJIT_RED=1`).
+
+**What an import row must know.** The toast buffer is NOT cleared when the
+strip goes (§59; `tools/os88ui.py`'s `toast` documents it), so waiting on its text alone is
+satisfied by the PREVIOUS operation's "Wallpaper set": the first `wallimp`
+read the JPEG's toast as the PNG's and compared a desktop that had not
+changed. `tests/wallui.py`'s `wait_toast_up` waits for the strip to be
+showing as well. The other rows that sit beside these are the pages' own
+(`cpwide`, `dispcp`, `cpnames`), the module and memory rows (`moddrop`,
+`megamod`, `resident`) and the registries; the QA pass's list is in
+docs/plans/WALLPAPER-PLAN.md.
 
 ### 136.12 Browse... and picture import (the owner's D13-D15, 2026-11-30)
 
@@ -263785,6 +263831,54 @@ What is **supported**, at a cost:
 - **16-bit PNG**: the part reduces it.
 - **EXIF orientation**: upright, through `COLS` and the part's own
   row reversal.
+
+#### 136.12.10 Testing Browse and import
+
+Three rows own this subsection's contract (136.11 has the table):
+`wallbrowse` for the dialog and its refusals, `wallimp` for the picture-to-tile
+rule against the reference and for Cancel, `wallimpxt` for the XT's price.
+
+- **The fixtures are made in the row.** A scratch floppy at the geometry of the
+  machine's B: (`os88disk.py`, deterministic) holds `MYTILE.WAL` (a renamed
+  Waves, so no radio row and no gallery card owns it and the desktop can only
+  be Browse's), `NOTES.TXT`, and host-made pictures: a 128x96 JPEG and PNG of
+  the same gradient-and-ring picture for the byte compare, a 480x360 PNG
+  that takes long enough to Cancel, and an 80,872-byte 640x480 JPEG (seeded
+  noise over the gradient) for the XT. Pictures are generated, never
+  committed; the reference decodes whatever bytes the generator wrote, so the
+  row does not depend on one version of the encoder.
+- **The two faces are two rows of one body.** Compact is reached by pinning
+  the panel to its face (`cpface.py`) and pressing the button at 136.8.2's
+  x 138..213, y 110..125. Wide is reached by LEAVING the face alone on a
+  VGA desktop with a system disk that has `CPWIDE.DRV` (the 360KB one has
+  not, so it opens compact): its Browse... is at content x R - 123, y BT + 9
+  (R = content width - 9, BT = STY - 28, STY = 375 / 487, 136.7.2), applies
+  at once, and is judged without pressing Apply.
+- **The dialog is driven by name.** The chooser's drive button is stepped until
+  the file is listed, then `chooser_open` or `chooser_cancel`
+  (`tools/os88ui.py`); nothing is aimed at a remembered position inside it.
+- **"Needs WALLIMP.O88" is made by removing it.** The 360KB system disk never
+  carries it; the wide row copies the 1.44MB disk and deletes
+  `SYSTEM\WALLIMP.O88` on the host (mtools), so the refusal is the product's
+  own lookup (136.12.4) failing on a machine whose disk really lacks the file.
+  The import rows put `WALLIMP.O88` beside the pictures on B:, which is how
+  `util360.img` carries it (136.12.8), and so also prove that the door finds
+  the importer on a volume that is not the boot volume.
+- **The oracle is `tools/os88wimp.py`.** `DESKWALL.WAL` is read back off the
+  guest's floppy on the host (`os88flush`, its own FAT reader) and must be the
+  reference's bytes for the tile, then zeros to `WL_FMAX` (136.4.1's in-place,
+  fixed-size write). The display name is the picture's file name, so the two
+  pictures are `P1.JPG` and `P2.PNG` and the name bytes are part of the compare.
+- **Cancel is judged by what did not happen**: the import window goes within
+  30 guest seconds of Esc, no "Wallpaper set" strip is showing, the desktop is
+  still the previous tile and `DESKWALL.WAL` is byte-equal to its copy from
+  before the Browse.
+- **The XT figure is a guest-cycle count**, `status()["cycles"]` at the file
+  chosen and at the strip showing, over 4,772,727 Hz. It includes the read of
+  B:, the part's fetch, the decode and the `WALL.DRV` apply with its write.
+  wimp's 27.4 s for a 87 KB picture had no door; the row's 33.2 s is for the
+  whole path with it. The budget is a bound on a regression, not a promise to
+  an XT: a change that makes an import slower than 50 s there fails the row.
 
 ## 137. JOYSTICK.DRV - the game port, one driver for every game (`drivers/joy/`, `apps/os88joy.inc`)
 
