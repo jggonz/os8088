@@ -739,7 +739,10 @@ MONO_PLAN = {
     # trees: black shadow, 50% body, white lit tips
     'tree': [[50, 0], [76, 2], [101, 4]],
     # sprites: black outline (the ring), mostly white with a little pattern
-    'sprite': [[15, 0], [35, 2], [62, 3], [101, 4]],
+    # decorations: a 1-bit ICON - black outline, white body, a 50% body
+    # only for mid-dark colours (a red bauble, a wreath), black line work
+    # between colour regions; no 25%/75% texture
+    'sprite': [[22, 0], [42, 2], [101, 4]],
 }
 
 
@@ -814,6 +817,11 @@ def mono_twin(labels, opaque, q, cfg):
     pat = np.where(edge & (lev >= 1), 0, pat)
     if cfg.get('mono_thin', True):
         pat = keep_thin_rows(pat, lev, opaque)
+    if cfg.get('mono_outline', True) and not opaque.all():
+        # the silhouette ring stays black whatever a thin row grew into it
+        p = np.pad(opaque, 1)
+        ring = opaque & ~(p[:-2, 1:-1] & p[2:, 1:-1] & p[1:-1, :-2] & p[1:-1, 2:])
+        pat = np.where(ring, 0, pat)
     pat = np.where(opaque, pat, MONO_KEY)
     if cfg.get('mono_halo', not opaque.all()):
         # a 1-px WHITE keyline outside the silhouette (not below it: the
@@ -999,6 +1007,22 @@ def draft_sprite(aid, cfg, master, folder):
             'tree' if folder == 'trees' else 'sprite']}, **cfg))
         frames_idx.append(idx)
         frames_mono.append(mono)
+    fl = cfg.get('flicker')
+    if fl:
+        # a second frame: every flame pixel (colours `colours`, above row
+        # `rows`) also drawn one row higher - the flame stretches and
+        # shrinks back; no pixel is uncovered
+        cols = set(fl['colours'])
+        f0, m0 = frames_idx[0], frames_mono[0]
+        f1, m1 = f0.copy(), m0.copy()
+        for y in range(1, fl['rows']):
+            for x in range(f0.shape[1]):
+                if f0[y, x] in cols:
+                    f1[y - 1, x] = f0[y, x]
+                    m1[y - 1, x] = m0[y, x]
+        frames_idx.append(f1)
+        frames_mono.append(m1)
+        nfr += 1
     idx = np.concatenate(frames_idx, axis=0)
     mono = np.concatenate(frames_mono, axis=0)
     out = os.path.join(ART, folder, aid)
@@ -1006,6 +1030,99 @@ def draft_sprite(aid, cfg, master, folder):
     write_pair(out, idx, mono)
     return {'size': [W, th], 'frames': nfr, 'scale': round(scale, 5),
             'boxes': [list(map(int, b)) for b in boxes]}
+
+
+# Procedural stamps: tiny effect sprites drawn as pixel art in code (a
+# generator adds nothing at 4-8 px).  Each is a list of frames; a frame is
+# rows of characters: '.' key, 'D' dark, 'L' light, 'W' white, 'K' black,
+# 'G' wire green.  Colour comes from a scheme (D, L); mono from the same
+# drawing: K/D -> black, L/W -> white, with the sprite plan's black ring.
+PROC = {
+    # a tinsel tuft, stamped along a drape path
+    'tinsel': {'scheme': (6, 14), 'frames': [[
+        '..L.W.L.',
+        '.LDLLDL.',
+        'LDLWLDLD',
+        '.DLDLDL.',
+        '..D.L.D.']]},
+    # a round bead with a highlight
+    'bead': {'scheme': (4, 12), 'frames': [[
+        '.LL.....',
+        'LWLD....',
+        'LLDD....',
+        '.DD.....']]},
+    # a light bulb on its wire: frame 0 dim, frame 1 lit (a glow ring)
+    'bulb': {'scheme': (4, 12), 'frames': [[
+        '........',
+        '...K....',
+        '..GKG...',
+        '..DDD...',
+        '..DDD...',
+        '..DDD...',
+        '...D....',
+        '........'], [
+        '........',
+        '...K....',
+        '.LGKGL..',
+        '.LLWLL..',
+        '.LWWWL..',
+        '.LLWLL..',
+        '..LLL...',
+        '...L....']]},
+    # one snowflake dot (glass only)
+    'snowdot': {'scheme': (15, 15), 'frames': [[
+        '.W......',
+        'WWW.....',
+        '.W......']]},
+}
+
+
+def draw_proc(name):
+    """-> (colour rows, mono rows) for every frame, stacked."""
+    spec = PROC[name]
+    dk, lt = spec['scheme']
+    cmap = {'.': KEY, 'D': dk, 'L': lt, 'W': 15, 'K': 0, 'G': 2}
+    mmap = {'.': MONO_KEY, 'D': 0, 'L': 1, 'W': 1, 'K': 0, 'G': 0}
+    crow, mrow = [], []
+    for fr in spec['frames']:
+        crow += [bytes(cmap[c] for c in r) for r in fr]
+        h = len(fr)
+        w = len(fr[0])
+        op = [[c != '.' for c in r] for r in fr]
+        for y, r in enumerate(fr):
+            out = []
+            for x, c in enumerate(r):
+                v = mmap[c]
+                if c != '.':
+                    edge = any(not (0 <= y + dy < h and 0 <= x + dx < w and op[y + dy][x + dx])
+                               for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+                    if edge and v == 1 and name in ('bulb', 'bead', 'snowdot'):
+                        v = 0
+                out.append(v)
+            mrow.append(bytes(out))
+    return crow, mrow
+
+
+def cmd_proc(a):
+    man = load_manifest()
+    for name in a.ids or sorted(PROC):
+        crow, mrow = draw_proc(name)
+        w, h = len(crow[0]), len(crow)
+        base = os.path.join(ART, 'sprites', name)
+        write_indexed(base + '.png', w, h, EGA, crow)
+        write_indexed(base + '-m.png', w, h, MONO_PAL, mrow)
+        rec = man['assets'].setdefault(name, {})
+        rec.clear()
+        rec.update({'generator': 'procedural (os88xmart.py PROC[%r])' % name,
+                    'size': [w, len(PROC[name]['frames'][0])],
+                    'frames': len(PROC[name]['frames']),
+                    'source': os.path.relpath(base + '.png', ART),
+                    'source_sha256': sha256_file(base + '.png'),
+                    'mono': os.path.relpath(base + '-m.png', ART),
+                    'mono_sha256': sha256_file(base + '-m.png')})
+        print('%s: %dx%d' % (name, w, h))
+    save_manifest(man)
+    return 0
 
 
 def master_path(cfg):
@@ -1061,7 +1178,9 @@ def cmd_draft(a):
         rec['mono'] = os.path.relpath(base + '-m.png', ART)
         rec['mono_sha256'] = sha256_file(base + '-m.png')
         rec['overrides'] = {k: v for k, v in cfg.items() if k != 'master' and not k.startswith('_')}
-        rec['master'], rec['master_committed_sha256'] = commit_master(aid, mp)
+        # sprites cut from one generated sheet share one committed master
+        mname = cfg['master'] if folder == 'sprites' else aid
+        rec['master'], rec['master_committed_sha256'] = commit_master(mname, mp)
         print('%s: %s %s' % (aid, rec['source'], info['size']))
     save_manifest(man)
     return 0
@@ -1428,6 +1547,8 @@ def save_manifest(m):
 
 
 def provenance(aid, cfg, mp):
+    if asset_folder(aid) == 'sprites':
+        aid = cfg['master']         # one sent prompt per generated sheet
     gdir = os.path.dirname(mp)
     rec = {'master_run': cfg['master'],
            'master_sha256': sha256_file(mp)}
@@ -1529,7 +1650,9 @@ def check_source(path, kind, want_w=None, want_h=None):
             raise BuildError('%s: palette is not the 16 EGA colours in order' % rel)
         top = 15
     else:
-        want = MONO_PAL if kind == 'spr-m' else MONO_PAL[:2]
+        # a sprite with no transparent pixel (a framed picture) is written
+        # with the two-colour palette
+        want = MONO_PAL if kind == 'spr-m' and len(pal) > 2 else MONO_PAL[:2]
         if [tuple(c) for c in pal[:len(want)]] != want:
             raise BuildError('%s: mono palette must be black, white%s' %
                              (rel, ', key' if kind == 'spr-m' else ''))
@@ -1617,12 +1740,33 @@ def cmd_build(a):
             import os88xmpack
             os88xmpack.CACHE = os.path.join(a.out or os.path.join(ROOT, 'build', 'xmastree'), '.lz4cache')
             recs = build_records(man, rmeta, tmeta)
-            stamp, sizes = write_packs(a.out or os.path.join(ROOT, 'build', 'xmastree'), recs)
-            if a.ids:
-                write_ids(a.ids, stamp, man)
+            outdir = a.out or os.path.join(ROOT, 'build', 'xmastree')
+            stamp, sizes = write_packs(outdir, recs)
+            deco = None
+            try:
+                deco = build_deco(man)
+            except BuildError as e:
+                errs.append(str(e))
+            if deco:
+                files = [(COLOUR_BANKS[k] + '.BIN', b_, 0) for k, b_ in enumerate(deco[0])]
+                for fname, data, mono in files + [('XTDECM.BIN', deco[1], 1)]:
+                    if len(data) > P_BANK_MAX:
+                        errs.append('%s: %d bytes, over the %d-byte bank limit (SPEC 4.3)'
+                                    % (fname, len(data), P_BANK_MAX))
+                    with open(os.path.join(outdir, fname), 'wb') as f:
+                        f.write(data)
+                    sizes[fname] = len(data)
+                try:
+                    os88xmpack.read_bank_set(*[os.path.join(outdir, n + '.BIN')
+                                               for n in ('XTDECC', 'XTDECR', 'XTDECM')])
+                except os88xmpack.PackError as e:
+                    errs.append(str(e))
+            if a.ids and deco:
+                write_ids(a.ids, stamp, man, deco)
+                write_decnames(os.path.join(os.path.dirname(a.ids), 'xt_decnames.h'), deco)
             if not a.quiet:
                 for n, sz in sizes.items():
-                    print('%s.XPK %7d bytes' % (n, sz))
+                    print('%-11s %7d bytes' % (n if '.' in n else n + '.XPK', sz))
                 print('XT_CONTENT_STAMP 0x%04X' % stamp)
     for e in errs:
         print('os88xmart: ' + e, file=sys.stderr)
@@ -1944,7 +2088,7 @@ def write_packs(outdir, recs):
     return stamp, sizes
 
 
-def write_ids(path, stamp, man):
+def write_ids(path, stamp, man, deco=None):
     where = {}
     for name, ents in PACKS:
         for k, i, dpt in ents:
@@ -1971,7 +2115,251 @@ def write_ids(path, stamp, man):
     L.append('static const unsigned char xt_tree_pack[16][2] = {')
     L.append('    ' + ', '.join('{%d,%d}' % (where[('T', i, 0)], where[('T', i, 1)])
                                 for i in range(1, 17)) + '};')
+    if deco:
+        names, recs = deco[2], deco[3]
+        L += ['', '/* decoration defs (XMASTREE-SPEC 5.3) - the def records are in the',
+              ' * bank; these name them for code and tests */']
+        for did in sorted(recs):
+            d = recs[did]['d']
+            L.append('#define XT_DEC_%s %2d' % (cname(d), did))
+        L += ['', '/* sprite indices, global and the same at both depths (SPEC 4.3):',
+              ' * colour sprites below XT_SPR_BANK2 are in XTDECC.BIN, the rest in',
+              ' * XTDECR.BIN; mono all in XTDECM.BIN.  An effect\'s frames follow',
+              ' * its first; a topper\'s _SMALL forms follow its variants. */']
+        for k, v in sorted(names.items(), key=lambda kv: kv[1]):
+            L.append('#define XT_SPR_%s %d' % (k, v))
     L += ['', '#endif', '']
+    text = '\n'.join(L)
+    if os.path.exists(path):
+        with open(path) as f:
+            if f.read() == text:
+                return False
+    with open(path, 'w') as f:
+        f.write(text)
+    return True
+
+
+# ---------------------------------------------------------------- 4.3 banks
+
+SURF_BITS = {'WALL': 0, 'SHELF': 1, 'FLOOR': 2, 'FLOORBACK': 3, 'TREE': 4,
+             'TOPPER': 5, 'DRAPE': 6, 'STRING': 7}
+FLAG_BITS = {'unique': 0, 'hangs': 1, 'snaps': 2, 'stamped': 3}
+TAB_CELLS = (12, 12, 12)        # cells per palette page, per tab
+ICON_W, ICON_H = 48, 40
+P_BANK_MAX = 65024           # SPEC 4.3: a bank is one lazy part
+COLOUR_BANKS = ['XTDECC', 'XTDECR']   # the colour bank's two parts (SPEC 4.3)
+
+
+def _remap(rows, spec, where):
+    m = {}
+    for tok in spec.split():
+        a_, b_ = (int(v) for v in tok.split(':'))
+        if KEY in (a_, b_) or not (0 <= a_ < 16 and 0 <= b_ < 16):
+            raise BuildError('%s: remap %s touches the key or leaves the palette'
+                             % (where, tok))
+        m[a_] = b_
+    return [bytes(m.get(v, v) for v in r) for r in rows]
+
+
+def _sprite_src(man, name, where):
+    rec = man['assets'].get(name)
+    if rec is None:
+        raise BuildError('%s: sprite source %r is not in the manifest' % (where, name))
+    src = os.path.join(ART, rec['source'])
+    mon = os.path.join(ART, rec['mono'])
+    for pth, k in ((src, 'source_sha256'), (mon, 'mono_sha256')):
+        if sha256_file(pth) != rec.get(k):
+            raise BuildError('%s: changed since the manifest recorded it'
+                             % os.path.relpath(pth, ROOT))
+    w, h, crow = check_source(src, 'spr')
+    _, _, mrow = check_source(mon, 'spr-m', w, h)
+    for y in range(h):
+        for x in range(w):
+            if crow[y][x] != KEY and mrow[y][x] == MONO_KEY:
+                raise BuildError('%s: mono twin is transparent at %d,%d where the '
+                                 'colour is not' % (name, x, y))
+    return w, h, crow, mrow
+
+
+def _frames(rows, n, where):
+    if len(rows) % n:
+        raise BuildError('%s: %d rows do not split into %d frames' % (where, len(rows), n))
+    fh = len(rows) // n
+    return [rows[i * fh:(i + 1) * fh] for i in range(n)]
+
+
+def _pivot(kind, rows):
+    w, h = len(rows[0]), len(rows)
+    if isinstance(kind, list):
+        return kind
+    if kind == 'centre':
+        return [w // 2, h // 2]
+    if kind == 'top':
+        for y, r in enumerate(rows):
+            xs = [x for x, v in enumerate(r) if v != KEY]
+            if xs:
+                return [(xs[0] + xs[-1]) // 2, y]
+    xs = [x for x, v in enumerate(rows[-1]) if v != KEY]
+    return [(xs[0] + xs[-1]) // 2, h - 1]
+
+
+def cname(d):
+    import re
+    return re.sub('[^A-Z0-9]+', '_', d['name'].upper()).strip('_')
+
+
+def build_deco(man):
+    """-> (colour bank, mono bank, sprite names {XT_SPR_x: index}, defs)
+    from deco.toml (XMASTREE-SPEC 4.3, 5.3)."""
+    sys.path.insert(0, HERE)
+    import os88xmpack as P
+    cat = load_toml(os.path.join(ART, 'deco.toml'))
+    defs = cat.get('def', [])
+    ids = [d['id'] for d in defs]
+    if len(set(ids)) != len(ids):
+        raise BuildError('deco.toml: duplicate def id')
+    want = list(range(1, 16)) + list(range(20, 39))
+    if sorted(ids) != want:
+        raise BuildError('deco.toml: defs %s, want 1-15 and 20-38 (SPEC 5.3)' % sorted(ids))
+    order = ([d for d in defs if d['tab'] == 0] + [d for d in defs if d['tab'] == 2])
+    room = [d for d in defs if d['tab'] == 1]
+    sprites = []            # (colour rows, mono rows, name)
+    names = {}
+
+    def add(crow, mrow, label):
+        sprites.append((crow, mrow, label))
+        return len(sprites) - 1
+
+    recs = {}
+    icon_of = {}
+
+    def place(d):
+        where = 'deco.toml def %d' % d['id']
+        nfr = d.get('frames', 1)
+        w, h, crow, mrow = _sprite_src(man, d['sprite'], where)
+        fh = h // nfr
+        cfr = _frames(crow, nfr, where)
+        mfr = _frames(mrow, nfr, where)
+        spr0 = len(sprites)
+        for vi, v in enumerate(d['variants']):
+            if v.startswith('@'):
+                w2, h2, c2, m2 = _sprite_src(man, v[1:], where)
+                if (w2, h2) != (w, h):
+                    raise BuildError('%s: variant %s is %dx%d, not %dx%d' % (where, v, w2, h2, w, h))
+                vc, vm = _frames(c2, nfr, where), _frames(m2, nfr, where)
+            else:
+                vc = [_remap(f, v, where) for f in cfr] if v else cfr
+                vm = mfr
+            for f in range(nfr):
+                add(vc[f], vm[f], '%s v%d f%d' % (d['sprite'], vi, f))
+        if 'small' in d:
+            if 'TOPPER' not in d['surfaces']:
+                raise BuildError('%s: small forms are for toppers' % where)
+            ws, hs, cs, ms = _sprite_src(man, d['small'], where)
+            for vi, v in enumerate(d['variants']):
+                add(_remap(cs, v, where) if v else cs, ms, '%s v%d' % (d['small'], vi))
+        surf = 0
+        for sname in d['surfaces']:
+            surf |= 1 << SURF_BITS[sname]
+        fl = 0
+        for f in d.get('flags', []):
+            fl |= 1 << FLAG_BITS[f]
+        if w > 255 or fh > 255:
+            raise BuildError('%s: %dx%d is over 255 (two defs)' % (where, w, fh))
+        px, py = _pivot(d.get('pivot', 'bottom'), cfr[0])
+        if d['slot'] >= 3 * TAB_CELLS[d['tab']]:
+            raise BuildError('%s: slot %d' % (where, d['slot']))
+        recs[d['id']] = {'d': d, 'spr0': spr0, 'nvar': len(d['variants']), 'nfr': nfr,
+                         'w': w, 'h': fh, 'surf': surf, 'flags': fl, 'pivot': (px, py),
+                         'icon': 0xFFFF}
+        names[cname(d)] = spr0
+        if 'small' in d:
+            names[cname(d) + '_SMALL'] = spr0 + len(d['variants']) * nfr
+
+    for d in order:
+        place(d)
+    for e in cat.get('effect', []):
+        where = 'deco.toml effect %s' % e['name']
+        w, h, crow, mrow = _sprite_src(man, e['sprite'], where)
+        n = e.get('frames', 1)
+        first = None
+        for f, (c, m) in enumerate(zip(_frames(crow, n, where), _frames(mrow, n, where))):
+            i = add(c, m, '%s f%d' % (e['sprite'], f))
+            first = i if first is None else first
+        names[e['name']] = first
+    for d in defs:
+        if 'icon' in d:
+            w, h, crow, mrow = _sprite_src(man, d['icon'], 'icon of def %d' % d['id'])
+            if w > ICON_W or h > ICON_H:
+                raise BuildError('icon %s is %dx%d, over %dx%d' % (d['icon'], w, h, ICON_W, ICON_H))
+            i = add(crow, mrow, d['icon'])
+            names['ICON_' + cname(d)] = i
+            icon_of[d['id']] = i
+    names['BANK2'] = len(sprites)
+    for d in room:
+        place(d)
+    for d in defs:
+        r = recs[d['id']]
+        r['icon'] = icon_of.get(d['id'], 0xFFFF)
+        if r['icon'] == 0xFFFF and (r['w'] > ICON_W or r['h'] > ICON_H):
+            raise BuildError('def %d (%s) is %dx%d and has no palette icon'
+                             % (d['id'], d['name'], r['w'], r['h']))
+        if r['icon'] != 0xFFFF and r['w'] <= ICON_W and r['h'] <= ICON_H:
+            raise BuildError('def %d (%s) fits a cell; drop its icon' % (d['id'], d['name']))
+    names['COUNT'] = len(sprites)
+    cells = {}
+    for d in defs:
+        k = (d['tab'], d['slot'])
+        if k in cells:
+            raise BuildError('defs %d and %d share tab %d cell %d' % (cells[k], d['id'], *k))
+        cells[k] = d['id']
+    defrecs = []
+    for did in sorted(recs):
+        r = recs[did]
+        d = r['d']
+        defrecs.append(struct.pack('<BBBBBBHBBBBBBH', did, d['category'], r['surf'],
+                                   r['flags'], r['nvar'], r['nfr'], r['spr0'], r['w'],
+                                   r['h'], r['pivot'][0], r['pivot'][1], d['tab'],
+                                   d['slot'], did))
+    icons = [recs[did]['icon'] for did in sorted(recs)]
+    # colour: two parts at the room tab (SPEC 4.3); mono: one bank
+    def pack(lo, hi, mono, with_defs):
+        uniq = {}
+        records = []
+        tab = []
+        for crow, mrow, label in sprites[lo:hi]:
+            rb = P.sprite_record(mrow if mono else crow, MONO_KEY if mono else KEY, mono)
+            if rb not in uniq:
+                uniq[rb] = len(records)
+                records.append(rb)
+            tab.append(uniq[rb])
+        return P.bank(defrecs if with_defs else [], records, tab,
+                      icons if with_defs else [], mono)
+
+    n = len(sprites)
+    b2 = names['BANK2']
+    try:
+        colour = [pack(0, b2, False, True), pack(b2, n, False, False)]
+        mono = pack(0, n, True, True)
+    except P.PackError as e:
+        raise BuildError('decoration bank: %s' % e)
+    banks = [colour, mono]
+    return banks[0], banks[1], names, recs, sprites
+
+
+def write_decnames(path, deco):
+    """The decoration names: a def's name text id is its def id, an index
+    into this table (only the UI includes it)."""
+    recs = deco[3]
+    L = ['/* xt_decnames.h - GENERATED by tools/os88xmart.py build from',
+         ' * apps/xmastree/art/deco.toml.  Do not edit.  A def\'s name text id',
+         ' * (XMASTREE-SPEC 5.3 +14) is its def id: xt_dec_name[id]. */',
+         '#ifndef XT_DECNAMES_H', '#define XT_DECNAMES_H', '',
+         'static const char *const xt_dec_name[39] = {']
+    for i in range(39):
+        nm = recs[i]['d']['name'] if i in recs else None
+        L.append('    %s,%s' % ('"%s"' % nm if nm else '0', '   /* %d */' % i))
+    L += ['};', '', '#endif', '']
     text = '\n'.join(L)
     if os.path.exists(path):
         with open(path) as f:
@@ -2004,7 +2392,19 @@ def cmd_selftest(a):
     # planar layout: pixel 0 is bit 7
     assert planes_of([bytes([1, 0, 0, 0, 0, 0, 0, 2])], 8, 2) == b'\x80\x01'
     assert planes_of([bytes([13, 1, 0, 0, 0, 0, 0, 0])], 8, 1, key=13, mask=True) == b'\x7f\x40'
-    print('os88xmart selftest: ok (rowmap R=%s, PNG depths 1/2/4/8, planes)'
+    # a bank round trip through the independent reader
+    sys.path.insert(0, HERE)
+    import os88xmpack as P
+    import tempfile
+    spr = P.sprite_record([bytes([13, 4, 4, 13, 13, 13, 13, 13])] * 3, KEY, False)
+    d = struct.pack('<BBBBBBHBBBBBBH', 1, 0, 1 << 4, 0, 1, 1, 0, 8, 3, 1, 0, 0, 0, 1)
+    with tempfile.TemporaryDirectory() as td:
+        bp = os.path.join(td, 'b.bin')
+        with open(bp, 'wb') as f:
+            f.write(P.bank([d], [spr], [0], [0xFFFF], False))
+        hdr, defs, sp = P.read_bank(bp, 0)
+        assert hdr['nsprites'] == 1 and defs[0]['w'] == 8 and sp[0] == (1, 3, 0)
+    print('os88xmart selftest: ok (rowmap R=%s, PNG depths 1/2/4/8, planes, bank)'
           % '/'.join(str(r) for r in ROWS.values()))
     return 0
 
@@ -2037,6 +2437,9 @@ def main(argv=None):
     d = sub.add_parser('draft')
     d.add_argument('ids', nargs='*')
     d.set_defaults(fn=cmd_draft)
+    pr = sub.add_parser('proc')
+    pr.add_argument('ids', nargs='*')
+    pr.set_defaults(fn=cmd_proc)
     p = sub.add_parser('preview')
     p.add_argument('ids', nargs='*')
     p.add_argument('--prefix', default='art')

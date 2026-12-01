@@ -11,12 +11,13 @@ Everything the Christmas Tree Decorator draws in its room view starts here.
 | `rooms/Rnn-m.png` | its DESIGNED monochrome twin, 448 x 336, indexed 0 = black, 1 = white | `build` |
 | `trees/Tnn.png` | a bare tree, width a multiple of 8, EGA colours, index 13 (FF55FF) = transparent | `build` |
 | `trees/Tnn-m.png` | its mono twin: 0 black, 1 white, 2 transparent (a 1-px white halo is part of it) | `build` |
-| `sprites/*.png` | style-test sprites (gift, wreath, cat, fire strip: frames stacked vertically) | `build` |
+| `sprites/*.png` | decorations, effect frames, small topper forms and palette icons: EGA colours, key 13, frames stacked vertically; `*-m.png` the 1-bit icon-style twin | `build` |
+| `deco.toml` | the decoration catalog (XMASTREE-SPEC 5.3): def ids, surfaces, flags, variants (palette remaps or other sources), frames, small forms, icons, pivots, toolbox tab and cell, names | `build` |
 | `rooms.toml`, `trees.toml` | placement metadata (anchors, zones, glass, heat source, topper) | `build` |
 | `MANIFEST.json` | provenance, schema `xmart/1`: prompt, generator, raw master SHA-256, crop, overrides, source hashes | `build` |
 | `draft.json` | per-asset conversion overrides (the art direction knobs) | `draft` only |
 | `prompts/*.txt` | prompt bodies; `prompts/sent/<id>.txt` is the EXACT prompt of the selected master | `gen` only |
-| `masters/<id>.png` | the selected generator output, palette-quantised to fit the repo (the original's SHA-256 is `master_sha256`) | nothing (provenance) |
+| `masters/<id>.png` | the selected generator output, palette-quantised to fit the repo (the original's SHA-256 is `master_sha256`); sprites cut from one generated SHEET share the sheet's master, `masters/<run>.png` | nothing (provenance) |
 
 `make` never opens a master, never needs Pillow, and never calls a
 generation service: `build` is stdlib only and reads the indexed sources with
@@ -65,16 +66,44 @@ the note into the manifest.
 ## How a mono twin is designed
 
 Not a threshold: each colour region gets a luminance LEVEL drawn as a 2x2
-pattern (white, 75%, 50% checker, 25%, black), with `mono_cuts` per asset;
+pattern (white, 75%, 50% checker, 25%, black) from a tonal plan per class
+(`MONO_PLAN`: room, tree, sprite; `mono_plan`/`mono_cuts` per asset);
 where two clearly different colours would land on the same pattern the
 darker side gets a black edge; a sprite's silhouette ring is black and it
 gets a 1-px WHITE halo outside (not under its pivot row) so it reads over
 any floor. All patterns are 2x2 and the runtime's row map preserves row
 parity, so they survive Hercules (217 rows) and CGA (140 rows) unchanged.
 
+## Decorations (`deco.toml`, XMASTREE-SPEC 4.3 and 5.3)
+
+Decorations were generated as SHEETS (nine ornaments, three toppers, four
+gifts, ...) on the FF55FF key; each sprite is a `draft.json` entry with the
+sheet as master and a `crop` box around one object. Colour variants are
+deterministic palette remaps of one source (`"4:2 12:10"`: red becomes
+green), so the mono bank shares one record between them; a picture's
+variants are four different sources (`"@pic2"`). Small effects that a
+generator adds nothing to (tinsel and bead stamps, light bulbs dim/lit, the
+snow dot) are pixel art in `os88xmart.py PROC`, written by
+`os88xmart.py proc`. Candle flames get a second frame by `flicker` (every
+flame pixel also drawn one row higher); the cat's three idle frames are
+three generated frames on one canvas.
+
+`build` writes `XTDECC.BIN` (defs, icons, sprites below `XT_SPR_BANK2`:
+tree and lights tabs, effects, icons), `XTDECR.BIN` (the room tab) and
+`XTDECM.BIN` (all of them, mono), each <= 65,024 bytes, and checks the three
+together with `os88xmpack.py`'s independent reader. `xt_ids.h` gains
+`XT_DEC_*` (def ids) and `XT_SPR_*` (sprite indices); `xt_decnames.h` is the
+names table (a def's name text id is its def id).
+
+Mono decorations are 1-bit ICONS (the `sprite` tonal plan): black for the
+darkest colours, a 50% checker for mid-dark ones, white otherwise, black line
+work where two colours meet, the silhouette ring always black, and a white
+halo outside it.
+
 ## The row map
 
 A display shows the 336-row room in `rows` rows (VGA 336, EGA 245, Hercules
 217, CGA 140): destination row d shows source row s(d), nearest to
-d * 336 / rows with s == d (mod 2), strictly increasing; |s - d*336/rows| <=
-1.5. `os88xmart.py selftest` checks it for every row count 100..336.
+XMASTREE-SPEC 3.3's formula `t = ((2d + 1) * 168) / rows`, then `t` or
+`t + 1` so that s == d (mod 2). `os88xmart.py selftest` checks it is strictly
+increasing for the four row counts in use (it is not for every count: 253).
