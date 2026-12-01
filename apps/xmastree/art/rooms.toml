@@ -40,7 +40,7 @@ heat = { kind = "none" }
 name = "Lviv"
 label = "Old Town Flat"
 skirting_y = 231
-tree = [ { cx = 264, floor_y = 316, clear_h = 280 }, { cx = 120, floor_y = 316, clear_h = 280 }, { cx = 192, floor_y = 316, clear_h = 280 } ]
+tree = [ { cx = 240, floor_y = 316, clear_h = 280 }, { cx = 120, floor_y = 316, clear_h = 280 } ]
 floor = [ [[0, 233], [447, 233], [447, 335], [0, 335]] ]
 wall = [ [[0, 28], [19, 28], [19, 229], [0, 229]],
          [[100, 28], [121, 28], [121, 187], [100, 187]],
@@ -56,7 +56,7 @@ heat = { kind = "stove", opening = [360, 189, 36, 35] }
 name = "Paris"
 label = "Attic Apartment"
 skirting_y = 220
-tree = [ { cx = 160, floor_y = 318, clear_h = 280 }, { cx = 264, floor_y = 318, clear_h = 280 } ]
+tree = [ { cx = 160, floor_y = 318, clear_h = 280 }, { cx = 240, floor_y = 318, clear_h = 280 } ]
 floor = [ [[0, 224], [447, 224], [447, 335], [0, 335]] ]
 wall = [ [[48, 30], [191, 30], [191, 219], [48, 219]],
          [[0, 140], [47, 140], [47, 219], [0, 219]],
@@ -71,7 +71,7 @@ heat = { kind = "fireplace", opening = [361, 172, 41, 52] }
 name = "London"
 label = "Bay Window Flat"
 skirting_y = 227
-tree = [ { cx = 224, floor_y = 318, clear_h = 280 }, { cx = 120, floor_y = 318, clear_h = 280 } ]
+tree = [ { cx = 200, floor_y = 318, clear_h = 280 }, { cx = 120, floor_y = 318, clear_h = 280 } ]
 floor = [ [[0, 241], [447, 241], [447, 335], [0, 335]] ]
 wall = [ [[228, 30], [287, 30], [287, 224], [228, 224]],
          [[288, 30], [393, 30], [393, 139], [288, 139]],
@@ -127,7 +127,7 @@ heat = { kind = "none" }
 name = "Stockholm"
 label = "Nordic Studio"
 skirting_y = 232
-tree = [ { cx = 160, floor_y = 318, clear_h = 280 }, { cx = 328, floor_y = 318, clear_h = 280 }, { cx = 240, floor_y = 318, clear_h = 280 } ]
+tree = [ { cx = 184, floor_y = 318, clear_h = 280 }, { cx = 328, floor_y = 318, clear_h = 280 }, { cx = 256, floor_y = 318, clear_h = 280 } ]
 floor = [ [[0, 241], [447, 241], [447, 335], [0, 335]] ]
 wall = [ [[86, 30], [217, 30], [217, 229], [86, 229]],
          [[220, 24], [443, 24], [443, 47], [220, 47]] ]
@@ -166,7 +166,7 @@ heat = { kind = "none" }
 name = "San Francisco"
 label = "Victorian Flat"
 skirting_y = 226
-tree = [ { cx = 176, floor_y = 318, clear_h = 280 }, { cx = 328, floor_y = 318, clear_h = 280 }, { cx = 248, floor_y = 318, clear_h = 280 } ]
+tree = [ { cx = 200, floor_y = 318, clear_h = 280 }, { cx = 328, floor_y = 318, clear_h = 280 } ]
 floor = [ [[0, 228], [447, 228], [447, 335], [0, 335]] ]
 wall = [ [[104, 40], [199, 40], [199, 219], [104, 219]],
          [[0, 40], [199, 40], [199, 129], [0, 129]] ]
