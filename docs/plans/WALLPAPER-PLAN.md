@@ -30,6 +30,9 @@ Status letters: `-` not started, `B` building, `I` integrated into
 | W3 | `cpw` | I | As a VGA/VESA user, I pick a wallpaper from a gallery of thumbnails on the wide Control Panel's Wallpaper page, or Browse... for a `.WAL` of my own | the page per the mockups, through `CPG_WALL`; looked at on VGA 640x480 and VESA 1024x768 |
 | W4 | `cpc` | S | As an EGA, CGA or Hercules user, I pick a wallpaper on the compact Control Panel's Wallpaper page and see a preview at my screen's depth | the page per the mockups, through `CPG_WALL`; looked at on EGA and CGA; `CTRL.DRV` within its bound on every kernel |
 | W5 | `pkg` | S | As a Desk Clock user, its transparent corners show the wallpaper, not a dither | `dk_gsample`'s rebuild replaced by `OSAPI_GFX_DESK` under a wallpaper (SPEC 136.5 item 4); looked at |
+| W7 | `brk`, `brw` | I | As a user on either Control Panel face, I press Browse... and pick a `.WAL`, a PNG or a JPEG on any drive and folder, and it becomes my wallpaper | Standard File through the resident `cpf_cp_ondrag` with no new resident byte; the gate's HERE/MEM/BROWSE verbs; the `DRVC_WALL` door; `DESKWALL.WAL` rewritten in place; looked at on CGA (compact) and VGA/VESA (wide); `wallbrowse`, `wall360` |
+| W8 | `wimp` | I | As a user, a PNG or JPEG I pick becomes a 64-wide tile in colour and in black and white, decoded on my machine without PiXEL | `WALLIMP.O88` hosting `pxpng`/`pxjpeg` as source (SPEC 136.12.6-9); the guest's tile byte-identical to `tools/os88wimp.py`; Esc mid-decode changes nothing; XT timing; `wallimp`, `wallimpxt` |
+| W9 | `brt` | I | As a maintainer, the wallpaper on the glass, Browse, import, the 360KB disk and the VGA renderer each have a row that goes red when they break | `deskwall`, `wallbrowse`, `wallimp`, `wall360`, `wallimpxt`, `walljit`, `t_wall`'s disk checks; SPEC 136.11, 136.12.10 |
 | W6 | lead | - | QA in emulation over every story and adapter, the fix round, the final pass, the measurements of SPEC 136.10 | QA list below empty or deferred with reasons; soak union + `test-full` green; PR body with screenshots per adapter |
 
 W5 is integrated in its reduced form (below).
@@ -44,6 +47,11 @@ W5 is integrated in its reduced form (below).
 | D10 | 2026-11-30 | kern_mega crossed its image rung by 11 B after merging #410: a behaviour-equivalent size pass of at least 11 B in kern_mega's `.text`/`.bss`, no rung crossed |
 | D11 | 2026-11-30 | `CPWIDE.DRV` passed `MOD_MAX_KB` 30 (31,116 big / 31,146 mega): raise it to 31 on the KERN_BIG builds; kern_small stays 18 (SPEC 2.8.1, 135.12, 136.10.2) |
 | D12 | 2026-11-30 | the 360KB system disk carries only BRICKS and WEAVE in `SYSTEM\WALLPAPR\` (696 of 706 clusters, 10 free, so DESKCAL.DAT fits); CIRCUIT, FLOPPIES, WAVES, STONE ride `util360.img`'s `\WALLPAPR\` (99 of 354). Other geometries keep all six. The compact page greys the absent four (SPEC 136.8.7, 136.10.3) |
+| D13 | 2026-11-30 | Browse... in this PR, accepting `.WAL` and pictures |
+| D14 | 2026-11-30 | no PiXEL app: PNG and JPEG only, decoded by the wallpaper feature's own package hosting PiXEL's decoder source; tile = fit width 64, height by aspect in steps of 8, centre-crop past 64; package door `OSAPI_DRV_USE` + `DRVC_WALL` 0FEh, no ABI bump; the wide face applies at once; imports are not gallery cards |
+| D15 | 2026-11-30 | `WALLIMP.O88` in `SYSTEM\` on the 720KB, 1.2MB, 1.44MB, emu and mega system disks; at 360KB on `util360.img`'s root |
+| D16 | 2026-11-30 | the icon-zone flash: delete the Color bail in `desk_zones_r_x` (-5 B resident on kern_big, kern_emu, kern_mega), fixing Color's identical transient too |
+| D17 | 2026-11-30 | `README.TXT` leaves the 360KB system disk for `util360.img`'s root, so `DESKWALL.WAL` (6 clusters) and `SYSTEM.CFG` (2) fit: 22 free |
 
 ## QA list
 
@@ -60,8 +68,20 @@ The QA pass (2026-11-30, feature/wallpaper 006ff20a1, `~/Repos/wallpaper-logs/qa
 | QA-5 | kern_big | PRE-EXISTING on main since 343cb176d1: a comment ending in `\` at `desk.inc:1483` is a NASM line continuation and swallows the next line's `ret` | the `ret`, and a gate against the trap (it bit this round's boot apply too) | fixc |
 | QA-6 | kern_mega | **blocker**: opening the wide Wallpaper page faults `0D err 11C0 at 10B4:269C`; `cpl_load` adds paragraphs to a claim's SELECTOR | the page works on kern_mega | fixa |
 
+Second round (2026-11-30, after the merge with main and the measurement pass):
+
+| # | adapter | seen | expected | fix |
+|---|---|---|---|---|
+| QA-7 | VGA | the wallpaper ground costs ~17x the dither (64,080 us vs 3,769 for a gfxbench fill) | within a small multiple of the dither | fixe: the compiled-row renderer, four planes per row (11.6 ms) |
+| QA-8 | CGA | the full-screen exit showed 37,290-47,757 transient pixels under a wallpaper (6,363 plain): the icon zones were laid bare and redrawn | no more than the theme ground | D16 (6,428) |
+| QA-9 | 360KB | 3 free clusters: DESKCAL.DAT and DESKWALL.WAL do not fit | the system disk keeps working | D12, then D17 |
+| QA-10 | 360KB | a wallpaper can be chosen once per disk (a replace allocates before it frees), and after it SYSTEM.CFG cannot be written | every choice saved and remembered | `DESKWALL.WAL` fixed-size and rewritten in place (brk) + D17; `wall360` |
+| QA-11 | compact page | absent built-ins (on the 360KB disk) still offered | greyed | fixf: `cp_wal_probe` |
+
+Found by the agents while building and fixed before integration: WALLIMP's mono tile loop never ended (the import hung at the end of the decode); WALLIMP's Cancel button was never drawn; a closing package takes its own toast with it, so WALLIMP waits out its result toast (SPEC 136.12.6 step 9).
+
+The third QA pass (Browse and import on EGA, VESA, Hercules, kern_mega and kern_emu, and the refusals) writes below.
+
 ## Deferred
 
-- **Browse... on the wide page** (and the compact one): the Standard File dialog's completion proc must be a near proc in the kernel segment, which a module cannot be, so it needs a resident thunk; kern_emu had 5 bytes of margin after D6 (110 since the merge with main, but kern_mega's image rung has 8). A later PR, with a resident budget of its own.
 - **The wallpaper under Desk Clock's corners** (W5's full form): over a wallpaper the dial's corners are composed WHITE (the probe of D4 tells it). Showing the picture there is ~450 B, makes the face cache unusable under a wallpaper (every paint composes the whole face, ~3x) and flashes bare wallpaper over the damage once a second. pkg-report.md has the analysis.
-- **A user's own `.WAL`** follows from Browse...: until then the gallery is what is in `SYSTEM\WALLPAPR\` (the wide face lists that folder, so a file copied there appears).
