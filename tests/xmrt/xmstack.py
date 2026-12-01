@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""xmstack.py - task 0's stack high water while XMASTREE paints, places and loads.
+
+    python3 tests/xmrt/xmstack.py [--apps IMG] [--machine NAME]
+
+Runtime lane (DECISIONS, rt round 2 item 4). tests/stk0water.py's method,
+per phase: wait until task 0 is ASLEEP with a shallow saved frame (it is then
+provably not using anything below it), fill its stack from just above the
+STK0_BOT canary to MARGIN bytes under the top with 0xCC, drive ONE phase, and
+read back the deepest byte disturbed. The phases are a whole-window repaint
+(P), a placement (2 + a click on the floor), and a room change (R: a pack
+load, the scene's meta read and the slices after it). ISR frames are
+included by construction (the tick lands on whatever stack it interrupts).
+"""
+import argparse
+import os
+import sys
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+sys.path[:0] = [os.path.join(ROOT, "tools")]
+import os88marty as M  # noqa: E402
+import os88sym  # noqa: E402
+import os88ui  # noqa: E402
+from os88mouse import Mouse  # noqa: E402
+
+FILL = 0xCC
+MARGIN = 64
+T_STATE, T_SP = 0, 2
+
+
+def guest(m, secs):
+    m.advance(cycles=int(M.GUEST_HZ * secs))
+    m.run()
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--apps", default="build/xmsynth/xmtest-good.img")
+    ap.add_argument("--machine", default="os8088_xt_vga_144")
+    a = ap.parse_args()
+    os.chdir(ROOT)
+    eq = os88sym.equates()
+    low = eq["LOW_SEG"] * 16
+    bot = low + eq["KLOW_SIZE"]
+    top = low + eq["STK0_TOP"] + 2
+    size = eq["STK0_SIZE"]
+    lo, hi = bot + 2, top - MARGIN
+    out = {}
+    with os88ui.boot("build/os8088.img", apps=a.apps, machine=a.machine) as ui:
+        m = ui.m
+        S = ui._S
+        ui.open_drive("B")
+        ui.open("XMASTREE.O88")
+        guest(m, 40)                      # the first load and paint
+        mo = Mouse(marty=m)
+
+        def fill():
+            for _ in range(60):
+                cur = m.read(S("sch_cur"), 1)[0]
+                st = m.read(S("sch_tasks") + T_STATE, 1)[0]
+                sp = int.from_bytes(m.read(S("sch_tasks") + T_SP, 2), "little")
+                if cur != 0 and st == 2 and eq["STK0_TOP"] - MARGIN < sp <= eq["STK0_TOP"]:
+                    break
+                guest(m, 0.2)
+            else:
+                raise SystemExit("task 0 never settled asleep (sch_cur=%d T_STATE=%d SP=%04X)"
+                                 % (cur, st, sp))
+            m.pause()
+            m.write(lo, bytes([FILL]) * (hi - lo))
+            m.run()
+
+        def water(name):
+            blob = m.read(lo, hi - lo)
+            deep = next((i for i, b in enumerate(blob) if b != FILL), None)
+            used = MARGIN if deep is None else len(blob) - deep + MARGIN
+            out[name] = used
+            print("%-10s deepest %3d of %d bytes (%d spare)%s" %
+                  (name, used, size, size - used, "  (fill intact)" if deep is None else ""))
+
+        fill(); ui.press("KeyP"); guest(m, 10); water("repaint")
+        ui.press("Digit2"); guest(m, 1); mo.to(330, 320); guest(m, 1)
+        fill(); mo.click(330, 320); guest(m, 4); water("placement")
+        ui.press("Digit0"); guest(m, 1)
+        fill(); ui.press("KeyR"); guest(m, 15); water("load")
+    print("high water: %d of %d bytes" % (max(out.values()), size))
+
+
+if __name__ == "__main__":
+    main()
