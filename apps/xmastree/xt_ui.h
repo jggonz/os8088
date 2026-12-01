@@ -162,8 +162,7 @@
 #define XU_CAT_LABEL  80        /* + room id */
 #define XU_CAT_TREE   96        /* + tree id */
 #define XU_CAT_SWATCH 112       /* + def id: one hex EGA colour a variant */
-#define XU_CAT_TITLE  176       /* + track: titles until the audio lane lands */
-#define XU_CAT_CREDIT 192       /* + track */
+#define XU_CAT_LSTYLE 176       /* + var: a light string's style (def 15) */
 #define XU_CAT_DISK   208       /* + pack: the disk that holds it, in words */
 #define XU_CAT(n) XT_TXN(XT_TX_CAT, (n))
 
@@ -249,13 +248,12 @@ extern char xu_sb[64], xu_sq[2][64];
 #define xu_au_mute ovl_xu_au_mute
 #define xu_au_avail ovl_xu_au_avail
 #define xu_au_route ovl_xu_au_route
-#define xu_au_start ovl_xu_au_start
+#define xu_au_store ovl_xu_au_store
 
 /* the files' own helpers: overlay too (one rename each, no other change) */
 #define xu_actions ovl_xu_actions
 #define xu_answer ovl_xu_answer
 #define xu_ask_build ovl_xu_ask_build
-#define xu_au_go ovl_xu_au_go
 #define xu_begin ovl_xu_begin
 #define xu_bh ovl_xu_bh
 #define xu_bstate ovl_xu_bstate
@@ -317,6 +315,7 @@ extern char xu_sb[64], xu_sq[2][64];
 #define xu_takes ovl_xu_takes
 #define xu_theme ovl_xu_theme
 #define xu_thumb ovl_xu_thumb
+#define xu_thumb_need ovl_xu_thumb_need
 #define xu_toggle ovl_xu_toggle
 #define xu_tool_compact ovl_xu_tool_compact
 #define xu_tool_full ovl_xu_tool_full
@@ -365,6 +364,7 @@ void xu_ed_kpreview(void);
 void xu_ed_cursor_dirty(void);
 void xu_pal_build(void);
 void xu_scr_build(void);
+void xu_thumb_need(void);
 void xu_scr_act(int a, int n);
 int  xu_scr_key(int ascii, int scan);
 void xu_sel_use(void);
@@ -391,12 +391,13 @@ void xu_au_skip(int d);
 void xu_au_mute(void);
 int  xu_au_avail(int route);
 const char *xu_au_route(void);
-void xu_au_start(void);
+void xu_au_store(void);
 /* resident (per event, per tick) */
 int  xu_au_ntracks(void);
 int  xu_au_level(void);
 void xu_au_sfx(int which);
-extern int xu_au_track, xu_au_on, xu_au_play;
+#define xu_au_track xa_track()
+#define xu_au_play (xa_state() == XA_ST_PLAY)
 
 /* sound effect numbers (the audio lane's XA_SFX_* order) */
 #define XU_SFX_PICK    0

@@ -1,86 +1,74 @@
 /* xt_ui_au.c - the UI's one door to the music and effects (UI lane).
  *
- * Every call the screens make to the player goes through these wrappers, so
- * the audio lane's merge (xt_audio.h, the xa_* player over gkmus v2:
- * routes, pause, the level, titles and credits) is a change to THIS FILE
- * only. Until it lands they drive the game kit's v1 player (gkm_*): one
- * placeholder song, play and stop, no route choice, no level - the meter
- * stays flat because nothing real is measured, and the titles and credits
- * are the catalog's stand-in lines (art/ui/tx-cat.txt 176.., 192..).
+ * Every call the screens make to the player goes through these wrappers,
+ * over the Holiday Radio (xt_audio.h, the music lane's xa_* over gkmus v2).
+ * The platform starts it: xa_init and xa_restore from the settings image at
+ * launch, xa_start after the first room has loaded (xt_platform.c). The UI
+ * only drives it and, before a settings save, copies what it holds back into
+ * the image (xu_au_store).
  *
- * Settings (xt_cfg, XMASTREE-SPEC 10.3): route 0 auto 1 off 2 speaker 3 FM
- * 4 MIDI; music on; effects on; repeat; shuffle; last track. */
+ * Settings (xt_cfg, XMASTREE-SPEC 10.3): route XA_R_* (0 auto 1 off 2 speaker
+ * 3 FM 4 MIDI); music on; effects on; repeat; shuffle; last track; byte 8 the
+ * MIDI map (0 General MIDI, 1 MT-32). */
 
-int xu_au_track;                /* the track the radio shows */
-int xu_au_on = 1;               /* music wanted (the setting) */
-int xu_au_play;                 /* playing now (not paused) */
-static int xu_au_sfx_on = 1;
+int xu_au_ntracks(void) { return xa_ntracks(); }
 
-int xu_au_ntracks(void) { return 1; }
+/* the player's activity, 0..8, a decaying meter of what really sounds */
+int xu_au_level(void) { return xa_state() == XA_ST_PLAY ? xa_level() : 0; }
 
-/* the player's activity, 0..9 (v2: gkm_level's struck voices) */
-int xu_au_level(void) { return 0; }
-
+/* XU_SFX_* are XA_SFX_* in the same order (xt_ui.h) */
 void xu_au_sfx(int which)
 {
-    if (!xu_au_sfx_on || xt_readonly) return;
-    (void)which;
-    gkm_sfx(0);                         /* the placeholder bank has one effect */
+    if (!xt_readonly) xa_sfx(which);
 }
 
-const char *xu_au_title(int n) { return XU_CAT(XU_CAT_TITLE + n); }
-const char *xu_au_credit(int n) { return XU_CAT(XU_CAT_CREDIT + n); }
-const char *xu_au_route(void) { return xu_au_on ? xt_route_text() : TU_MUSICOFF; }
+const char *xu_au_title(int n) { return xa_title(n); }
+const char *xu_au_credit(int n) { return xa_credit(n); }
+const char *xu_au_route(void) { return xa_music() ? xt_route_text() : TU_MUSICOFF; }
 
 /* a route choice can be offered (Settings greys the rest) */
-int xu_au_avail(int route)
-{
-    return route <= 1;                  /* v1: Auto and Off only */
-}
+int xu_au_avail(int route) { return xa_route_ok(route); }
 
-static void xu_au_go(void)
-{
-    if (xu_au_on && !xt_readonly) { gkm_play(xu_au_track, 1); xu_au_play = 1; }
-    else { gkm_stop(); xu_au_play = 0; }
-}
-
-/* the settings into the player (launch, and after Settings) */
+/* the image's audio fields into the player (after Settings changes one) */
 void xu_au_apply(void)
 {
-    int was;
-    was = xu_au_play;
-    xu_au_on = xt_cfg[XT_CFG_MUSIC] && xt_cfg[XT_CFG_ROUTE] != 1;
-    xu_au_sfx_on = xt_cfg[XT_CFG_EFFECTS];
-    xu_au_track = xt_cfg[XT_CFG_TRACK] < xu_au_ntracks() ? xt_cfg[XT_CFG_TRACK] : 0;
-    gkm_volume(1, xu_au_sfx_on);
-    if (!xu_au_on && was) xu_au_go();
+    if (xt_readonly) return;
+    xa_set_route(xt_cfg[XT_CFG_ROUTE]);
+    xa_set_sfx(xt_cfg[XT_CFG_EFFECTS]);
+    xa_set_repeat(xt_cfg[XT_CFG_REPEAT]);
+    xa_set_shuffle(xt_cfg[XT_CFG_SHUFFLE]);
+    xa_set_mt32(xt_cfg[XT_CFG_MIDIMAP]);
+    if (xt_cfg[XT_CFG_MUSIC] != (XTByte)xa_music()) xt_music(xt_cfg[XT_CFG_MUSIC]);
 }
 
-/* a new scene's festive start: music ON by default on every route */
-void xu_au_start(void)
+/* what the player holds back into the image, before it is saved */
+void xu_au_store(void)
 {
-    if (xu_au_on && !xu_au_play) xu_au_go();
+    xt_cfg[XT_CFG_ROUTE] = (XTByte)xa_route();
+    xt_cfg[XT_CFG_MUSIC] = (XTByte)xa_music();
+    xt_cfg[XT_CFG_EFFECTS] = (XTByte)xa_sfx_on();
+    xt_cfg[XT_CFG_REPEAT] = (XTByte)xa_repeat();
+    xt_cfg[XT_CFG_SHUFFLE] = (XTByte)xa_shuffle();
+    xt_cfg[XT_CFG_TRACK] = (XTByte)xa_track();
+    xt_cfg[XT_CFG_MIDIMAP] = (XTByte)xa_mt32();
 }
 
+/* Play/Pause: with the music off, Play turns it on */
 void xu_au_toggle(void)
 {
-    if (!xu_au_on) { xu_au_on = 1; xt_cfg[XT_CFG_MUSIC] = 1; }
-    else if (xu_au_play) { gkm_stop(); xu_au_play = 0; return; }
-    xu_au_go();
+    if (xt_readonly) return;
+    if (!xa_music()) { xt_music(1); return; }
+    if (xa_state() == XA_ST_STOP) xa_start();
+    else xa_toggle();
 }
 
 void xu_au_skip(int d)
 {
-    int n;
-    n = xu_au_ntracks();
-    xu_au_track = (xu_au_track + d + n) % n;
-    xt_cfg[XT_CFG_TRACK] = (XTByte)xu_au_track;
-    if (xu_au_play) xu_au_go();
+    if (xt_readonly) return;
+    if (d > 0) xa_next(); else xa_prev();
 }
 
 void xu_au_mute(void)
 {
-    xu_au_on = !xu_au_on;
-    xt_cfg[XT_CFG_MUSIC] = (XTByte)xu_au_on;
-    xu_au_go();
+    xt_music(!xa_music());
 }

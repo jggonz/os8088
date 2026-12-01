@@ -45,7 +45,7 @@ void xu_open(int dlg)
 
 void xu_close_dlg(void)
 {
-    if (xu_dlg == XU_D_SET) xt_files_cfg_save();
+    if (xu_dlg == XU_D_SET) { xu_au_store(); xt_files_cfg_save(); }
     xu_dlg = XU_D_NONE;
     xu_fa = A_NONE;
     if (xu_scr == XU_S_EDIT) { xu_fa = A_CELL; xu_fn = 0; }
@@ -194,7 +194,7 @@ static void xu_slots_build(void)
 
 /* Settings: rows of choices. Row r's values are consecutive labels from
  * TU_SR<r>; value v of the row is the setting xu_set_val(r, v). */
-static const unsigned char xu_set_n[6] = {5, 2, 2, 2, 2, 4};
+static const unsigned char xu_set_n[7] = {5, 2, 2, 2, 2, 4, 2};
 static int xu_set_now(int r)
 {
     static const unsigned char route_of[5] = {0, 3, 2, 4, 1};   /* Auto FM Speaker MIDI Off */
@@ -208,6 +208,7 @@ static int xu_set_now(int r)
     case 2: return xt_cfg[XT_CFG_EFFECTS] ? 0 : 1;
     case 3: return xt_cfg[XT_CFG_REPEAT] ? 0 : 1;
     case 4: return xt_cfg[XT_CFG_SHUFFLE] ? 0 : 1;
+    case 6: return xt_cfg[XT_CFG_MIDIMAP] ? 1 : 0;
     }
     return xt_cfg[XT_CFG_QUALITY];
 }
@@ -221,9 +222,10 @@ static void xu_set_apply(int r, int v)
     case 2: xt_cfg[XT_CFG_EFFECTS] = (XTByte)!v; break;
     case 3: xt_cfg[XT_CFG_REPEAT] = (XTByte)!v; break;
     case 4: xt_cfg[XT_CFG_SHUFFLE] = (XTByte)!v; break;
-    case 5: xt_cfg[XT_CFG_QUALITY] = (XTByte)v; xt_quality = v; xt_fx_reset(); break;
+    case 5: xt_cfg[XT_CFG_QUALITY] = (XTByte)v; xt_quality = v; xt_fx_reset(); return;
+    case 6: xt_cfg[XT_CFG_MIDIMAP] = (XTByte)v; break;
     }
-    if (r <= 2) xu_au_apply();
+    xu_au_apply();
 }
 
 static void xu_set_build(void)
@@ -233,10 +235,10 @@ static void xu_set_build(void)
     rh = bx_fonth(xu_fbody) + (xu_lay == XT_LAY_COMPACT ? 3 : 8);
     bh = xu_bh();
     y = xu_dpanel(xu_lay == XT_LAY_FULL ? 520 : 480,
-        bx_fonth(xu_fbig) + 7 * (rh + 2) + bh + 30, TU_SETTITLE);
+        bx_fonth(xu_fbig) + 8 * (rh + 2) + bh + 30, TU_SETTITLE);
     lw = xu_lay == XT_LAY_COMPACT ? 110 : 150;
     fs = xu_lay == XT_LAY_FULL ? xu_fsm : XT_F_TEXT08;
-    for (r = 0; r < 6; r++) {
+    for (r = 0; r < 7; r++) {
         i = xu_add(K_LABEL, A_NONE, XT_C_WHITE, xu_dw[0] + 10, y, lw, rh, TU_SR0 + r, 0);
         n = xu_set_n[r];
         bw = (xu_dw[2] - lw - 24) / n;
@@ -244,7 +246,8 @@ static void xu_set_build(void)
         for (v = 0; v < n; v++) {
             f = F_FOC | (xu_set_now(r) == v ? F_ON : 0);
             if (r == 0 && !xu_au_avail(route_of[v])) f |= F_DIS;
-            if (xt_readonly && r <= 2) f |= F_DIS;
+            if (r == 6 && !xu_au_avail(XA_R_MIDI)) f |= F_DIS;
+            if (xt_readonly && r != 5) f |= F_DIS;
             xu_cg = (G_OPT0 + r); xu_cf = fs; xu_add(K_BTN, A_OPT, r * 8 + v, x + v * bw, y, bw - 3, rh - 2, TU_SV0 + r * 5 + v, f | 0);
         }
         y += rh + 2;
@@ -329,6 +332,7 @@ int xu_save_to(int slot)
     xt_dir_name[slot][XT_NAME_LEN - 1] = 0;
     xt_dir_room[slot] = xt_room; xt_dir_tree[slot] = xt_tree; xt_dir_items[slot] = xt_nitems;
     xt_cfg[XT_CFG_SLOT] = (XTByte)slot;
+    xu_au_store();
     xt_files_cfg_save();
     xu_au_sfx(XU_SFX_SAVED);
     p = xu_cat(xu_cpy(xu_sb, TU_SAVEDAS), xt_name);

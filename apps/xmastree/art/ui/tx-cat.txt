@@ -1,12 +1,11 @@
 # Christmas Tree Decorator: the catalog text (record BX_TXID + 1), NUMBERED
-# lines (xt_ui.h XU_CAT_*): 0+ decoration names by def id for a palette
-# cell (7 characters, TEXT08 in a 56-px cell; 224+ the full names, which are
-# deco.toml's), 64+ room city, 80+ room label,
-# 96+ tree name (brief sections 4 and 5, spelled exactly), 112+ each def's
-# swatch colours, one hex EGA colour per variant - GENERATED from
-# art/deco.toml by os88xmui.py (swatch_lines) unless a line here gives it, 176+
-# track titles and 192+ credits (stand-ins until the audio lane's xa_*
-# lands), 208+ the disk that holds each pack, in words.
+# lines (xt_ui.h XU_CAT_*): 0+ a decoration's name for a palette cell (7
+# characters: TEXT08 in a 56-px cell), 64+ room city, 80+ room label, 96+
+# tree name (brief sections 4 and 5, spelled exactly), 112+ each def's
+# swatch colours, one hex EGA colour per variant, 176+ a light string's
+# style, 208+ the disk that holds each pack, in words, 224+ a decoration's
+# full name. 112+ and 224+ are GENERATED from art/deco.toml by os88xmui.py
+# (deco_lines) unless a line here gives them.
 1 "Bauble"
 2 "Cane"
 3 "Cookie"
@@ -88,52 +87,13 @@
 109 "Potted Spruce"
 110 "Twin-Top Fir"
 111 "Droopy Pine"
-176 "Deck the Halls"
-177 "Jingle Bells"
-178 "O Christmas Tree"
-179 "Silent Night"
-180 "We Wish You a Merry Christmas"
-181 "The First Noel"
-182 "God Rest Ye Merry, Gentlemen"
-183 "Shchedryk"
-184 "Joy to the World"
-185 "Hark! the Herald Angels Sing"
-192 "Placeholder tune until the Holiday Radio lands."
+# a light string's style, by variant (def 15: the swatches are its bulbs)
+127 "DE4B"
+176 "Multicoloured lights."
+177 "Warm white lights."
+178 "Red and green lights."
+179 "Blue and white lights."
 208 "the Christmas Tree Decorator program disk"
 209 "the rooms 2 to 8 disk"
 210 "the rooms 9 to 16 disk"
 211 "the black-and-white art disk"
-225 "Bauble"
-226 "Candy cane"
-227 "Gingerbread"
-228 "Snowflake"
-229 "Bow"
-230 "Bell"
-231 "Rocking horse"
-232 "Mini gift"
-233 "Icicle"
-234 "Star"
-235 "Angel"
-236 "Bow topper"
-237 "Tinsel"
-238 "Bead garland"
-239 "Lights"
-244 "Gift box"
-245 "Wide gift"
-246 "Tall gift"
-247 "Gift bag"
-248 "Cat"
-249 "Wreath"
-250 "Stocking"
-251 "Garland"
-252 "Picture"
-253 "Candles"
-254 "Snow globe"
-255 "Rug"
-256 "Tree skirt"
-257 "Poinsettia"
-258 "Lantern"
-259 "Nutcracker"
-260 "Toy train"
-261 "Teddy bear"
-262 "Window star"

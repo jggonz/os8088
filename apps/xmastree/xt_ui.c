@@ -119,16 +119,13 @@ int xu_key(int ascii, int scan)
 void xu_start(void)
 {
     if (xt_bank_open() != 0) xu_pend = P_BANK;
-    if (xt_files_cfg_load() != XT_F_OK) xt_cfg_defaults();
-    xt_quality = xt_cfg[XT_CFG_QUALITY];
-    xu_au_apply();
+    xt_quality = xt_cfg[XT_CFG_QUALITY];        /* the platform loaded the image */
     xt_files_dir();
     xu_scr = XU_S_WELCOME;
     xu_fa = A_NEW; xu_fn = 0;
     xu_msg = xt_readonly ? TU_READONLY : TU_WELCOMEHINT;
     xu_ready = 1;
     if (xu_pend == P_BANK) xu_disk(XP_E_MISSING);
-    xu_au_start();
 }
 
 void xu_quit(void)

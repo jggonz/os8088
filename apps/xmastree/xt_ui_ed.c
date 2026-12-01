@@ -710,8 +710,10 @@ void xu_ed_act(int a, int n)
         if ((xu_ppage + 1) * xu_cpp < xu_npal) { xu_ppage++; xu_au_sfx(XU_SFX_PAGE); }
         return;
     case A_SWATCH:
-        if (xu_tool) { xu_tvar = n; xu_ed_kpreview(); return; }
-        if (xt_sel >= 0) xu_ed_after(xt_cmd_recolour((XTWord)xt_sel, (XTByte)n), TU_RECOLOURED);
+        /* a light string's variant is its style (DECISIONS: decoration details) */
+        if (xu_tool) { xu_tvar = n; xu_ed_kpreview(); if (xu_swdef == 15) xu_say(XU_CAT(XU_CAT_LSTYLE + n)); return; }
+        if (xt_sel >= 0) xu_ed_after(xt_cmd_recolour((XTWord)xt_sel, (XTByte)n),
+            xu_swdef == 15 ? XU_CAT(XU_CAT_LSTYLE + n) : TU_RECOLOURED);
         return;
     case A_FIRE:
         if (!xu_heat()) { xu_say(TU_NOFIRE); return; }

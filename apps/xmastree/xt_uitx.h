@@ -239,35 +239,39 @@
 #define TU_SR3 XT_T(0x10E5)   /* "Repeat a track" */
 #define TU_SR4 XT_T(0x10E6)   /* "Shuffle" */
 #define TU_SR5 XT_T(0x10E7)   /* "Effect quality" */
-#define TU_SV0 XT_T(0x10E8)   /* "Auto" */
-#define TU_SV1 XT_T(0x10E9)   /* "FM" */
-#define TU_SV2 XT_T(0x10EA)   /* "Speaker" */
-#define TU_SV3 XT_T(0x10EB)   /* "MIDI" */
-#define TU_SV4 XT_T(0x10EC)   /* "Off" */
-#define TU_SV5 XT_T(0x10ED)   /* "On" */
-#define TU_SV6 XT_T(0x10EE)   /* "Off" */
-#define TU_SV7 XT_T(0x10EF)   /* "" */
-#define TU_SV8 XT_T(0x10F0)   /* "" */
-#define TU_SV9 XT_T(0x10F1)   /* "" */
-#define TU_SV10 XT_T(0x10F2)   /* "On" */
-#define TU_SV11 XT_T(0x10F3)   /* "Off" */
-#define TU_SV12 XT_T(0x10F4)   /* "" */
-#define TU_SV13 XT_T(0x10F5)   /* "" */
-#define TU_SV14 XT_T(0x10F6)   /* "" */
-#define TU_SV15 XT_T(0x10F7)   /* "On" */
-#define TU_SV16 XT_T(0x10F8)   /* "Off" */
-#define TU_SV17 XT_T(0x10F9)   /* "" */
-#define TU_SV18 XT_T(0x10FA)   /* "" */
-#define TU_SV19 XT_T(0x10FB)   /* "" */
-#define TU_SV20 XT_T(0x10FC)   /* "On" */
-#define TU_SV21 XT_T(0x10FD)   /* "Off" */
-#define TU_SV22 XT_T(0x10FE)   /* "" */
-#define TU_SV23 XT_T(0x10FF)   /* "" */
-#define TU_SV24 XT_T(0x1100)   /* "" */
-#define TU_SV25 XT_T(0x1101)   /* "Auto" */
-#define TU_SV26 XT_T(0x1102)   /* "Low" */
-#define TU_SV27 XT_T(0x1103)   /* "Normal" */
-#define TU_SV28 XT_T(0x1104)   /* "High" */
+#define TU_SR6 XT_T(0x10E8)   /* "MIDI instruments" */
+#define TU_SV0 XT_T(0x10E9)   /* "Auto" */
+#define TU_SV1 XT_T(0x10EA)   /* "FM" */
+#define TU_SV2 XT_T(0x10EB)   /* "Speaker" */
+#define TU_SV3 XT_T(0x10EC)   /* "MIDI" */
+#define TU_SV4 XT_T(0x10ED)   /* "Off" */
+#define TU_SV5 XT_T(0x10EE)   /* "On" */
+#define TU_SV6 XT_T(0x10EF)   /* "Off" */
+#define TU_SV7 XT_T(0x10F0)   /* "" */
+#define TU_SV8 XT_T(0x10F1)   /* "" */
+#define TU_SV9 XT_T(0x10F2)   /* "" */
+#define TU_SV10 XT_T(0x10F3)   /* "On" */
+#define TU_SV11 XT_T(0x10F4)   /* "Off" */
+#define TU_SV12 XT_T(0x10F5)   /* "" */
+#define TU_SV13 XT_T(0x10F6)   /* "" */
+#define TU_SV14 XT_T(0x10F7)   /* "" */
+#define TU_SV15 XT_T(0x10F8)   /* "On" */
+#define TU_SV16 XT_T(0x10F9)   /* "Off" */
+#define TU_SV17 XT_T(0x10FA)   /* "" */
+#define TU_SV18 XT_T(0x10FB)   /* "" */
+#define TU_SV19 XT_T(0x10FC)   /* "" */
+#define TU_SV20 XT_T(0x10FD)   /* "On" */
+#define TU_SV21 XT_T(0x10FE)   /* "Off" */
+#define TU_SV22 XT_T(0x10FF)   /* "" */
+#define TU_SV23 XT_T(0x1100)   /* "" */
+#define TU_SV24 XT_T(0x1101)   /* "" */
+#define TU_SV25 XT_T(0x1102)   /* "Auto" */
+#define TU_SV26 XT_T(0x1103)   /* "Low" */
+#define TU_SV27 XT_T(0x1104)   /* "Normal" */
+#define TU_SV28 XT_T(0x1105)   /* "High" */
+#define TU_SV29 XT_T(0x1106)   /* "" */
+#define TU_SV30 XT_T(0x1107)   /* "General MIDI" */
+#define TU_SV31 XT_T(0x1108)   /* "MT-32" */
 #define XT_TX_CAT 1
 #define XT_TX_HELP 2
 #define TH_KEYS 0x1400

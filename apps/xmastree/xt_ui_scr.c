@@ -14,16 +14,36 @@ static int xu_back;             /* the screen Back returns to */
 static int xu_cpp_sel;          /* cards a page: 8, COMPACT 4 */
 static int xu_fcard;            /* a card's name font */
 
-/* ---- thumbnails: the loader seam ------------------------------------------
- * The art lane's thumbnail parts (XMASTREE-SPEC 4.7: XTTHR1/2 rooms, XTTHT1/2
- * trees, XTTHM mono) are not in the shim's part table yet; when they are,
- * this answers the part's segment and the picture's offset (fetched page by
- * page with xt_part_need, dropped when the selector closes) and the card
- * draws it with xr_pic. Until then: 0, and the card draws its stand-in. */
-static int xu_thumb(int kind, int id, unsigned *seg, unsigned *off)
+/* ---- thumbnails (XMASTREE-SPEC 4.7; the runtime's xt_thumb_* seam) -------
+ * The part that holds the page's pictures is fetched by xu_thumb_need from
+ * the input path (a disk read: never from a paint) and dropped when the
+ * selector closes; a card draws its picture with xr_pic when the part is
+ * here and fits the card, else its drawn stand-in. */
+void xu_thumb_need(void)
 {
-    (void)kind; (void)id; (void)seg; (void)off;
-    return 0;
+    int kind, id;
+    if (xu_scr != XU_S_SPACE && xu_scr != XU_S_TREE) { xt_thumb_close(); return; }
+    kind = xu_scr == XU_S_SPACE ? XP_KIND_ROOM : XP_KIND_TREE;
+    id = xu_spage * xu_cpp_sel + 1;
+    if (!xt_thumb_at(kind, id)) xt_thumb_open(kind, id);
+}
+
+static unsigned char xu_th[4];
+/* card picture: 1 drawn, 0 not (here or not fitting) */
+static int xu_thumb(int kind, int id, int x, int y, int w, int h)
+{
+    unsigned off;
+    int pw, rows;
+    off = xt_thumb_at(kind == 1 ? XP_KIND_ROOM : XP_KIND_TREE, id);
+    if (!off) return 0;
+    os88_seg_get(xu_th, xt_thumb_seg, off, 4);
+    pw = xu_th[0] * 8;
+    rows = xp_w(xu_th + 2);
+    if (rows > XT_ROOM_H) return 0;
+    rows = xt_rowinv[rows];
+    if (pw > w || rows > h) return 0;
+    xr_pic(xt_thumb_seg, off, (x + (w - pw) / 2) & ~7, y + (h - rows) / 2, 1);
+    return 1;
 }
 
 static int xu_sel_id(void) { return xu_scr == XU_S_SPACE ? xu_selroom : xu_seltree; }
@@ -46,7 +66,6 @@ static void xu_room_sketch(int x, int y, int w, int h, int id)
 void xu_scr_card(int i)
 {
     int x, y, w, h, id, sel, th, fh, tw, ty, kind;
-    static unsigned seg, off;
     x = xu_wx[i]; y = xu_wy[i]; w = xu_ww[i]; h = xu_wh[i];
     id = xu_spage * xu_cpp_sel + xu_wn[i] + 1;
     sel = id == xu_sel_id();
@@ -58,7 +77,7 @@ void xu_scr_card(int i)
     th = h - 8 - fh - (kind == 1 ? bx_fonth(xu_fsm) + 1 : 0);
     tw = w - 8;
     ty = y + 4;
-    if (xu_thumb(kind, id, &seg, &off)) xr_pic(seg, off, (x + (w - 128) / 2 + 7) & ~7, ty, 1);
+    if (xu_thumb(kind, id, x + 4, ty, tw, th)) ;
     else if (kind == 1) xu_room_sketch(x + 4, ty, tw, th, id);
     else {
         bx_spr(x + w / 2 - 8, ty + th / 2 - 9, XT_S_TREEIC);
@@ -159,7 +178,7 @@ static void xu_selector(int cx, int cy, int cw, int ch)
     first = xu_spage * xu_cpp_sel + 1;
     for (k = 0; k < xu_cpp_sel; k++) {
         n = first + k;
-        xu_xk = n * 3 + (n == xu_sel_id() ? 1 : 0);
+        xu_xk = n * 3 + (n == xu_sel_id() ? 1 : 0) + (xt_thumb_at(xu_scr == XU_S_SPACE ? XP_KIND_ROOM : XP_KIND_TREE, n) ? 64 : 0);
         xu_cg = G_LIST; xu_add(K_CARD, A_CARD, k, gx + (k % cols) * cw2 + 2, gy + (k / cols) * chh + 2, cw2 - 4, chh - 4,
             xu_scr == XU_S_SPACE ? XU_CAT(XU_CAT_CITY + n) : XU_CAT(XU_CAT_TREE + n),
             F_FOC | (n == xu_sel_id() ? F_ON : 0));
@@ -262,7 +281,6 @@ static void xu_begin(const char *msg)
     xu_tab = XU_TAB_TREE; xu_ppage = 0;
     xu_go(XU_S_EDIT);
     xu_say(msg);
-    xu_au_start();
 }
 
 /* Run the work an insert-disk dialog may retry. 0 = done (or refused for a

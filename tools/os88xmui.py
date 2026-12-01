@@ -135,11 +135,14 @@ def c_unescape(s, where):
 
 DECO = os.path.join(APP, "art", "deco.toml")
 SWATCH_LINE = 112          # xt_ui.h XU_CAT_SWATCH
+NAME_LINE = 224            # xt_ui.h XU_CAT_NAME
 
 
-def swatch_lines():
-    """{catalog line: one hex EGA colour per variant} from the art lane's
-    deco.toml, so a palette swatch shows the colour the variant IS. Variant
+def deco_lines():
+    """{catalog line: text} from the art lane's deco.toml: each def's full
+    name at NAME_LINE + id (the bank's name text id is the def id), and its
+    swatches at SWATCH_LINE + id - one hex EGA colour per variant, so a
+    palette swatch shows the colour the variant IS. Variant
     "" shows the colour the first remap changes (its second pair's source,
     else its first's); a remap "a:b c:d" shows that pair's target; "@name"
     (another drawing) shows '?' and the UI writes its number instead."""
@@ -150,6 +153,7 @@ def swatch_lines():
         defs = tomllib.load(f).get("def", [])
     out = {}
     for d in defs:
+        out[NAME_LINE + int(d["id"])] = d["name"]
         vs = d.get("variants", [""])
         if len(vs) < 2:
             continue
@@ -201,7 +205,7 @@ def read_tx(r):
     if page:
         pages.append((page[0], page[1], len(lines) - page[1]))
     if TX_FILES[r] == "cat":
-        for n, text in swatch_lines().items():
+        for n, text in deco_lines().items():
             numbered.setdefault(n, text)
     if numbered:
         if lines:

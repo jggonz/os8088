@@ -148,6 +148,7 @@ void xu_build(void)
 void xu_sync(void)
 {
     if (!xu_ready || xt_lay < 0) return;
+    xu_thumb_need();
     xu_onw = xu_nw;
     xu_nw = 0;
     xu_build();
