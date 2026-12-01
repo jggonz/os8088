@@ -1,23 +1,30 @@
-/* xt_platform.c - the native shell: window, menus, callbacks and the paint
- * strip loop (SPEC.md 140, docs/XMASTREE-SPEC.md). Modelled on
- * apps/boratype/bt_platform.c (lifecycle, onmove, fullscreen) and
- * apps/byteopoly/bp_app.c (desktop-sized window, menus). Started by the
- * skeleton; the Runtime lane owns it from here.
+/* xt_platform.c - the native shell: window, menus, callbacks, the timer and
+ * the wake that drains the work queue (SPEC.md 140, XMASTREE-SPEC 7.3, 8.1,
+ * 12). Modelled on apps/boratype/bt_platform.c (lifecycle, onmove,
+ * fullscreen) and apps/byteopoly/bp_app.c (desktop-sized window, menus).
+ * Runtime lane.
  *
- * Everything on the glass goes through the band core and the game kit: each
- * strip is composed in the 16 KB band and put down with one bx_out, so no
- * pixel is written twice and no raw gfx call is made from here. Resident:
- * every callback a key, click or tick reaches. Cold (ovl_*): launch, the
- * menu commands and the About card. */
+ * Every pixel goes through the band core: a strip is composed in the 16 KB
+ * band and put down with one bx_out, so none is written twice. Nothing is
+ * drawn here directly: paint queues its damage, a click or key queues what
+ * its command dirtied, and the queue is drained a SLICE at a time - the
+ * first slice at once (feedback), the rest from onwake, which re-posts
+ * itself while work remains (xt_render.c). The timer runs the music, the
+ * effects and the UI's pulse and never draws the room.
+ *
+ * Resident: every callback a key, click, tick or wake reaches. Cold (ovl_*):
+ * launch, the menu commands, the About card, the first load. */
 
-int xt_readonly;
-static void *xt_win;
+void *xt_win;
+int xt_closing, xt_bpp;
 static unsigned xt_band, xt_art, xt_snd;
-static int xt_bpp, xt_setup_bpp = -1;
-static int xt_full, xt_about_up, xt_timer_ok, xt_closing, xt_route;
+static int xt_setup_bpp = -1;
+static int xt_full, xt_about_up, xt_timer_ok, xt_route;
+static int xt_reload_owed, xt_start_owed;
 static struct os88_video xt_video;
 static struct os88_pt xt_org;
 static struct os88_size xt_sz;
+static struct os88_rect xt_dmg;
 
 /* The kit's ROLE TABLE in GK_R_* order (gk.h): a navy ground, green faces,
  * gold outlines and a red title bar. A 1bpp display gets the kit's own mono
@@ -39,11 +46,12 @@ static struct os88_menuset xt_menus = {"Tree Decorator", 0, 4,
     {{"File", xt_file_items, 1}, {"Decorate", xt_deco_items, 2},
      {"Music", xt_music_items, 2}, {"Help", xt_help_items, 1}}};
 
-/* ---- painting ------------------------------------------------------------ */
-/* The band and the kit's colours for the window's CURRENT display: bx_setup
- * at every paint (the art part may have moved since; onmove may not call the
- * kernel), gk_init and the theme only when the depth changed. */
-static void xt_pf_setup(void)
+int xt_depth_mono(void) { return xt_bpp < 4; }
+
+/* ---- the band ---------------------------------------------------------------
+ * bx_setup at every slice (the art part may have moved since; onmove may not
+ * call the kernel), gk_init and the theme only when the depth changed. */
+void xt_pf_band(void)
 {
     bx_setup(xt_band, 0, XT_BAND_BYTES, xt_art, xt_bpp);
     if (xt_setup_bpp != xt_bpp) {
@@ -53,7 +61,7 @@ static void xt_pf_setup(void)
     }
 }
 
-static const char *xt_pf_route(void)
+const char *xt_route_text(void)
 {
     if (xt_readonly) return "Read-only: another copy is open";
     if (xt_route == GKM_FM) return "Music: FM synthesis";
@@ -61,70 +69,62 @@ static const char *xt_pf_route(void)
     return "Music: no sound device";
 }
 
-/* One strip's face: the room (renderer seam), then the title panel. Every
- * call clips to the strip, so the panel is drawn whole for each strip. */
-static void xt_pf_compose(int cx, int cy, int cw, int ch)
+/* ---- geometry and layout ------------------------------------------------------
+ * The content box and its display, laid out again only when origin, size,
+ * depth or the display moved. 0 = nothing shows (minimised). */
+static int xt_pf_geom(void)
 {
-    int pw, ph, px, py, top, ink;
-    xt_room_strip(cx, cy, cw, ch);
-    pw = cw - 48; if (pw > 448) pw = 448; if (pw < 200) pw = cw - 8;
-    ph = ch - 48; if (ph > 168) ph = 168; if (ph < 96) ph = ch - 8;
-    px = cx + (cw - pw) / 2;
-    py = cy + (ch - ph) / 2;
-    top = gk_panel(px, py, pw, ph, 22, "Christmas Tree Decorator", XT_F_BIG16, GK_SHADOW);
-    ink = gk_role(GK_R_TEXT);
-    bx_spr(px + (pw - 16) / 2, top + 8, XT_S_STAR);
-    gk_textbox(px + 8, top + 30, pw - 16, 16, "Your room, your tree, your decorations.",
-        ink, XT_F_TEXT13, GK_CENTRE | GK_FIT);
-    gk_textbox(px + 8, top + 50, pw - 16, 16, xt_pf_route(), ink, XT_F_TEXT13, GK_CENTRE | GK_FIT);
-    gk_textbox(px + 8, top + 74, pw - 16, 12, "F full screen    Esc leave it    Ctrl+Q quit",
-        ink, XT_F_TEXT10, GK_CENTRE | GK_FIT);
-}
-
-/* The whole content box, in strips the band holds (Boratype's tf_render
- * loop, apps/boratype/bt_face.c:701-721). x and w are widened to multiples
- * of 8; bx_out clips to the window. */
-static void xt_pf_paint(void)
-{
-    int x, y, w, bottom, rows, n;
+    static int rch;
     os88_wm_content(xt_win, &xt_org);
-    if (os88_wm_geom(xt_win, &xt_sz) != 0) return;
+    if (os88_wm_geom(xt_win, &xt_sz) != 0) return 0;
     os88_wm_display(xt_win, &xt_video);
     xt_bpp = xt_video.bpp;
-    xt_pf_setup();
-    x = xt_org.x & ~7;
-    w = (xt_org.x - x + xt_sz.w + 7) & ~7;
-    y = xt_org.y;
-    bottom = y + xt_sz.h;
-    rows = bx_rows(x, y, w, xt_sz.h);
-    if (rows <= 0) return;
-    while (y < bottom) {
-        n = bottom - y;
-        if (n > rows) n = rows;
-        bx_new(x, y, w, n, XT_C_NAVY);
-        xt_pf_compose(xt_org.x, xt_org.y, xt_sz.w, xt_sz.h);
-        bx_out();
-        y += n;
+    if (xt_layout(xt_org.x, xt_org.y, xt_sz.w, xt_sz.h, xt_bpp, xt_video.w, xt_video.h, &rch)) {
+        xr_setup((const int *)xt_rowmap, (const int *)xt_rowinv, (int)xt_rows);
+        xr_view(xt_lr[XT_LR_ROOM][0], xt_lr[XT_LR_ROOM][1]);
+        xt_invalidate_all();
+        if (xp_stale() || !xt_bank_ok() || xt_start_owed) { xt_reload_owed = 1; xt_kick(); }
     }
+    return 1;
 }
 
-/* A self-initiated repaint from a lock-held callback: arm the clip first. */
-static void xt_pf_redraw(void)
+/* ---- the queue's two doors ------------------------------------------------------ */
+void xt_kick(void)
 {
-    if (!xt_win || os88_wm_clip_set(xt_win) != 0) return;
-    xt_pf_paint();
-    if (xt_about_up) os88_about_card_d(xt_win, xt_about_lines);
+    if (xt_win && !xt_closing) os88_wm_wake(xt_win);
+}
+
+/* A slice NOW, from a callback that holds the lock (click, key, menu,
+ * paint): the clip is armed for the whole uncovered content, which is right
+ * because only queued rects are drawn. The rest continues from onwake. */
+void xt_flush(void)
+{
+    if (!xt_win || xt_closing || !xt_queue_busy()) return;
+    if (os88_wm_clip_set(xt_win) != 0) { xt_queue_drop(); return; }
+    if (xt_render_slice()) xt_kick();
+    else if (xt_about_up) os88_about_card_d(xt_win, xt_about_lines);
     os88_wm_grow(xt_win);
 }
 
-void os88_paint(void *win)
+int xt_fx_visible(void)
 {
-    xt_pf_paint();
-    if (xt_about_up) os88_about_card_d(win, xt_about_lines);
-    os88_wm_grow(win);
+    if (!xt_win || xt_closing || xt_about_up) return 0;
+    if (os88_wm_geom(xt_win, &xt_sz) != 0 || os88_wm_obscured(xt_win)) return 0;
+    return os88_wm_top() == xt_win;
 }
 
-/* ---- commands --------------------------------------------------------------- */
+/* ---- paint -------------------------------------------------------------------- */
+void os88_paint(void *win)
+{
+    (void)win;
+    if (!xt_pf_geom()) { xt_queue_drop(); return; }
+    if (os88_wm_damage(xt_win, &xt_dmg)) xt_invalidate_all();
+    else xt_invalidate(xt_dmg.x1, xt_dmg.y1, xt_dmg.x2, xt_dmg.y2);
+    xt_flush();
+    os88_wm_grow(xt_win);
+}
+
+/* ---- commands ---------------------------------------------------------------------- */
 static void xt_pf_quit(void)
 {
     os88_onclose(xt_win);
@@ -139,13 +139,13 @@ static void xt_pf_fullscreen(int on)
     else os88_toast("Full screen is busy", 0);
 }
 
-static void xt_pf_music(int play)
+void xt_music(int play)
 {
     if (play && !xt_readonly) gkm_play(0, 1);
     else gkm_stop();
 }
 
-/* ---- callbacks ------------------------------------------------------------- */
+/* ---- callbacks ------------------------------------------------------------------- */
 void os88_onkey(int ascii, int scan, void *win)
 {
     (void)win;
@@ -153,65 +153,101 @@ void os88_onkey(int ascii, int scan, void *win)
     if (!ascii && scan == OS88_SCAN_ENTER) {                /* Alt+Enter, ascii 0 */
         xt_pf_fullscreen(!xt_full); return;
     }
-    if (xt_about_up) { xt_about_up = 0; xt_pf_redraw(); return; }
+    if (xt_about_up) { xt_about_up = 0; xt_invalidate_all(); xt_flush(); return; }
     if (ascii == 'f' || ascii == 'F') { xt_pf_fullscreen(!xt_full); return; }
-    if (ascii == 27) { if (xt_full) xt_pf_fullscreen(0); return; }
-    if (xt_ui_key(ascii, scan)) xt_pf_redraw();
+    if (ascii == 27 && xt_full) { xt_pf_fullscreen(0); return; }
+    if (xt_ui_key(ascii, scan)) xt_invalidate_all();
+    xt_flush();
 }
 
 void os88_onclick(int x, int y, void *win)
 {
     (void)win;
-    if (xt_about_up) { xt_about_up = 0; xt_pf_redraw(); return; }
-    if (xt_ui_click(x, y)) xt_pf_redraw();
+    if (xt_about_up) { xt_about_up = 0; xt_invalidate_all(); xt_flush(); return; }
+    if (xt_ui_click(x, y)) xt_invalidate_all();
+    xt_flush();
 }
 
 void os88_onmouseup(int x, int y, void *win)
 {
     (void)win;
     xt_ui_mouseup(x, y);
+    xt_flush();
 }
 
-/* The window was resized or landed on another display (SPEC.md 11.98): ask
- * the depth again; a full repaint follows, so nothing is drawn here. */
+/* The window was resized or landed on another display (SPEC.md 11.98): the
+ * queued rects are void and a full repaint follows, so nothing is drawn
+ * here; the next paint lays out again. */
 void os88_onresize(int w, int h, void *win)
 {
     (void)w; (void)h;
     os88_wm_display(win, &xt_video);
     if (xt_video.bpp != xt_bpp) { xt_bpp = xt_video.bpp; xt_setup_bpp = -1; }
+    xt_queue_drop();
+    xt_layout_forget();
 }
 
-/* One-shot: re-armed every tick (gk.h: gkm_tick belongs here). */
+/* One-shot: re-armed every tick. The music, then the effects (which only
+ * queue cells and kick), then the UI's pulse. */
 void os88_ontimer(void *win)
 {
-    gkm_tick();
+    xt_music_tick();
+    xt_fx_tick();
     xt_tick();
     os88_wm_timer(win, 1);
 }
 
+/* The UI task without the lock: art that must be (re)read, the UI's and the
+ * scene's deferred work, then one slice of the queue under the lock. */
 void os88_onwake(void *win)
 {
-    (void)win;
+    int more;
+    if (xt_closing || win != xt_win) return;
+    if (xt_start_owed) { xt_start_owed = 0; xt_slice_start(); }
+    if (xt_reload_owed) {
+        xt_reload_owed = 0;
+        if (xt_bank_open() != 0) xt_load_failed(XP_E_NOMEM);
+        if (xp_stale()) { if (xp_reload() != 0) xt_load_failed(xp_err); }
+        xt_def_flush();
+        xt_fx_reset();
+        xt_invalidate_all();
+    }
     xt_wake();
+    if (!xt_queue_busy()) return;
+    more = 0;
+    os88_gfx_lock();
+    if (os88_wm_geom(xt_win, &xt_sz) != 0 || os88_wm_clip_set(xt_win) != 0) xt_queue_drop();
+    else {
+        more = xt_render_slice();
+        if (!more && xt_about_up) os88_about_card_d(xt_win, xt_about_lines);
+        os88_wm_grow(xt_win);
+    }
+    os88_gfx_unlock();
+    xt_music_tick();
+    if (more) xt_kick();
 }
 
 int os88_onclose(void *win)
 {
     if (xt_closing) return 1;
     xt_closing = 1;
+    xt_queue_drop();
     os88_wm_timer(win, 0);
     gkm_done();
     if (xt_full) { xt_full = 0; os88_fullscreen(win, 0); }
     return 1;
 }
 
-/* Inside a compaction: assignments only (SPEC.md 66). The band is ours; the
- * eager carve moves as one, so re-read the runtime's relocated part rows.
- * The core art reaches bx_setup at the next paint; the sound bank is read by
- * gkm_tick between paints, so it is re-pointed now. */
+/* Inside a compaction: assignments only (SPEC.md 66). The band, the room
+ * base and the tree are ours by was/now; the eager carve and every fetched
+ * part are re-read from the runtime's rows (they may be the ones moving).
+ * The base's plane segments are NOT kept: the compose loop derives them per
+ * strip with os88_seg_sub. */
 void os88_onmove(unsigned was, unsigned now)
 {
     if (xt_band == was) { xt_band = now; bx_bseg = now; }
+    if (xt_base == was) xt_base = now;
+    if (xt_tree_seg == was) xt_tree_seg = now;
     xt_art = os88_part_seg(0);
     xt_snd = os88_part_seg(1);
     bx_setart2(xt_snd);
@@ -231,25 +267,28 @@ static void ovl_xt_about(void *win)
 static void ovl_xt_oncmd(int item, int menu, void *win)
 {
     if (menu == 0) xt_pf_quit();
-    else if (menu == 2) { xt_pf_music(item == 0); xt_pf_redraw(); }
+    else if (menu == 2) { xt_music(item == 0); xt_invalidate_region(XT_LR_STAT); xt_flush(); }
     else if (menu == 3) ovl_xt_about(win);
 }
 
 static void *ovl_xt_main(void)
 {
     /* kern_small's 128KB machine (and a crowded heap) refuses here, in plain
-     * words, before anything is claimed (XMASTREE-SPEC: kern_small). */
+     * words, before anything is claimed (XMASTREE-SPEC 1.2). */
     if (os88_mem_total_kb() < XT_MIN_FREE_KB) { os88_toast("Needs more free memory", 0); return 0; }
-    xt_readonly = xt_other_instance();
+    xt_readonly = (XTByte)xt_other_instance();
+    xp_init();
     os88_video(&xt_video);
     xt_bpp = xt_video.bpp;
+    /* R is the display's: the first load decimates to it before any paint */
+    xt_rowmap_build(xt_rows_for((XTWord)xt_video.w, (XTWord)xt_video.h));
     os88_key_down(OS88_SCAN_ALT);       /* arms the kernel's Alt+Enter latch */
     xt_art = os88_part_seg(0);
     xt_snd = os88_part_seg(1);
     xt_band = os88_mem_claim_p(XT_BAND_PARAS);
     if (!xt_band || !xt_art || !xt_snd) { os88_toast("Not enough memory", 0); return 0; }
     os88_mem_movable(xt_band, 1);
-    xt_pf_setup();
+    xt_pf_band();
     bx_setart2(xt_snd);
     xt_route = gkm_init(XT_A2_MUSIC, XT_A2_SFX);
     if (xt_readonly) gkm_volume(0, 0);
@@ -259,6 +298,8 @@ static void *ovl_xt_main(void)
     os88_wm_minsize(xt_win, XT_MIN_W, XT_MIN_H);
     os88_menu_set(xt_win, &xt_menus);
     xt_timer_ok = os88_wm_timer(xt_win, 1) == 0;
+    xt_start_owed = 1;                  /* the first room: from the first wake,
+                                         * which the first paint posts */
     return xt_win;
 }
 

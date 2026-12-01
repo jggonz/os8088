@@ -138,11 +138,13 @@ int xt_layout(int ox, int oy, int cw, int ch, int bpp, int sw, int sh, int *r_ch
     } else {
         xt_lay = XT_LAY_COMPACT; stat_h = 0; act_h = 0;
     }
-    /* the room at the top of its column, the spare height split: half above
-     * the room, half to the action bar (a taller box centres the room) */
+    /* the room at the top of its column and the spare height to the action
+     * bar - until the box is much taller than the layout needs (VESA,
+     * fullscreen), when the room is centred in it */
     spare = ch - r - act_h - stat_h;
     if (spare < 0) spare = 0;
-    top = oy + spare / 2;
+    top = oy;
+    if (spare > XT_CENTRE_SPARE) top = oy + spare / 2;
     xt_lr_set(XT_LR_CONT, ox, oy, cw, ch);
     xt_lr_set(XT_LR_ROOM, rx, top, room_w, r);
     xt_lr_set(XT_LR_TOOL, rx + XT_ROOM_W, oy, right - (rx + XT_ROOM_W), ch - stat_h);

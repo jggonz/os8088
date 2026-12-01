@@ -23448,7 +23448,13 @@ boratypepcmdisk: boratype
 # XMASTREE/ (Byteopoly's precedent, SPEC.md 80.6). Its room and tree packs
 # will not fit beside RunCPM's fill on the 1.2MB everything-floppy, which
 # os88allapps.py refuses a folder larger than one floppy anyway.
-$(eval $(call CC_PACKAGE,xmastree,xmastree,XMASTREE.OVL,$(BUILD)/XTCORE.BIN $(BUILD)/XTSOUND.BIN,part))
+$(eval $(call CC_PACKAGE,xmastree,xmastree,XMASTREE.OVL,$(BUILD)/XTCORE.BIN $(BUILD)/XTSOUND.BIN,part,$(BUILD)/XTDECC.BIN $(BUILD)/XTDECM.BIN))
+# TEMPORARY (runtime lane, Gate B): the decoration banks and the room/tree
+# packs come from tests/xmrt/xmsynth.py, a synthetic stand-in, until the art
+# lane's tools/os88xmart.py rules replace these two lines.
+$(BUILD)/XTDECC.BIN $(BUILD)/XTDECM.BIN: tests/xmrt/xmsynth.py tools/os88lz.py | $(BUILD)
+	python3 tests/xmrt/xmsynth.py $(BUILD)/xmsynth >/dev/null
+	cp $(BUILD)/xmsynth/XTDECC.BIN $(BUILD)/xmsynth/XTDECM.BIN $(BUILD)/
 # make cannot see through #include / %include: every source is declared.
 XMASTREESRC := $(wildcard apps/xmastree/*.c apps/xmastree/*.h)
 $(BUILD)/xmastree.raw.asm: $(XMASTREESRC) apps/cc/gk.h

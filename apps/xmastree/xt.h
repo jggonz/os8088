@@ -5,6 +5,11 @@
 #ifndef XT_H
 #define XT_H
 
+/* the scene lane's contract first: it owns XTWord/XTInt/XTByte and the
+ * scene's types, and splits its cold half into the overlay (XT_SCENE_OVL) */
+#define XT_SCENE_OVL
+#include "xt_scene.h"
+
 /* ---- version ------------------------------------------------------------ */
 #define XT_VER_MAJOR   0
 #define XT_VER_MINOR   1
@@ -26,15 +31,20 @@
  * PLACEHOLDER - XMASTREE-SPEC pins the measured working set. */
 #define XT_MIN_FREE_KB 160
 
-/* the outer window's floor (os88_wm_minsize): a CGA desktop window fits */
-#define XT_MIN_W       320
-#define XT_MIN_H       140
+/* the outer window's floor (os88_wm_minsize): the room's 448 columns and a
+ * strip of toolbox; capped by the kernel at the display, so a CGA desktop
+ * window still fits (its content is 640 x 142, the room 140 rows) */
+#define XT_MIN_W       (XT_ROOM_W + 112 + 2)
+#define XT_MIN_H       (140 + OS88_TITLE_H + 1)
 
 /* EGA colour indices the shell names */
 #define XT_C_BLACK     0
 #define XT_C_NAVY      1
 #define XT_C_GREEN     2
 #define XT_C_RED       4
+#define XT_C_DGREY     8
+#define XT_C_LGREEN    10
+#define XT_C_LRED      12
 #define XT_C_GOLD      14
 #define XT_C_WHITE     15
 
@@ -60,16 +70,198 @@ int  xt_decomp(unsigned srcseg, unsigned srcoff, unsigned packed,
                unsigned dstseg, unsigned raw);    /* LZ4 -> dstseg:0; 0 / -1 */
 int  xt_ask(const char *message, void *window, int buttons); /* 0 up / -1 */
 
-/* ---- shell state (xt_platform.c) ---------------------------------------- */
-extern int xt_readonly;         /* a second instance: no saves */
+/* ---- the room compositor (xt_draw.inc, XR-API.md; draw lane) ------------- */
+void xr_setup(const int *rowmap, const int *rowinv, int rows);
+void xr_view(int x, int y);
+void xr_basesegs(unsigned s0, unsigned s1, unsigned s2, unsigned s3);
+void xr_base(void);
+void xr_glass(unsigned seg, unsigned off, int x, int y, int wb, int h);
+void xr_dots(const int *xy, int n, int size);
+void xr_spr(unsigned seg, unsigned off, int lx, int ly);
+int  xr_opaque(unsigned seg, unsigned off, int px, int py);
+void xr_pic(unsigned seg, unsigned off, int dx, int dy, int mapped);
+void xr_outline(int lx1, int ly1, int lx2, int ly2, int colour, int dashed);
+void xr_decimate(unsigned seg);
+unsigned xr_fletcher(unsigned seg, unsigned off, unsigned len);
 
-/* ---- SEAMS: each lane's module defines these; xt_stub.c holds the empty
- * bodies until it does (delete a stub when its module lands). All run on the
- * UI task with the gfx lock held unless noted. --------------------------- */
-/* Compose the room into the CURRENT strip (between bx_new and bx_out).
- * (x, y, w, h) is the window's content box in screen pixels. Renderer. */
-void xt_room_strip(int x, int y, int w, int h);
-/* Input: answer 1 when the state changed and the window is owed a redraw. UI. */
+/* ===================== RUNTIME (rt lane): the seams ===================== *
+ * Everything below is defined by xt_layout.c, xt_render.c, xt_pack.c,
+ * xt_fx.c and xt_platform.c. The UI lane builds on these; it never draws
+ * outside a strip and never reads the glass.                              */
+
+/* ---- the cold half: loading, validation, layout (the overlay) ---------- */
+#define xp_load ovl_xp_load
+#define xp_reload ovl_xp_reload
+#define xp_init ovl_xp_init
+#define xt_hook_meta ovl_xt_hook_meta
+#define xt_hook_activate ovl_xt_hook_activate
+#define xt_bank_open ovl_xt_bank_open
+#define xt_bank_close ovl_xt_bank_close
+#define xt_part_need ovl_xt_part_need
+#define xt_layout ovl_xt_layout
+#define xt_rowmap_build ovl_xt_rowmap_build
+#define xt_fx_reset ovl_xt_fx_reset
+
+/* ---- layout (8.1): absolute display rects, x y w h ---------------------- */
+#define XT_LR_CONT    0         /* the whole content box */
+#define XT_LR_ROOM    1         /* the room: w <= 448, h = R rows, x % 8 == 0 */
+#define XT_LR_TOOL    2         /* the toolbox, right of the room */
+#define XT_LR_ACT     3         /* the action bar under the room (absent: 0x0) */
+#define XT_LR_STAT    4         /* the status line (absent: 0x0) */
+#define XT_LR_COUNT   5
+#define XT_LAY_FULL    0
+#define XT_LAY_MID     1
+#define XT_LAY_COMPACT 2
+#define XT_FULL_W     632       /* 8.1's thresholds */
+#define XT_FULL_H     400
+#define XT_MID_H      240
+#define XT_FULL_STAT  16
+#define XT_FULL_ACT   40
+#define XT_MID_STAT   12
+#define XT_MID_ACT    28
+#define XT_CENTRE_SPARE 64     /* more spare rows than this: centre the room */
+extern int xt_lr[XT_LR_COUNT][4];
+extern int xt_lay;              /* XT_LAY_*, -1 before the first paint */
+extern int xt_lay_bpp;          /* the depth it was laid out for */
+extern XTWord xt_rowmap[XT_ROOM_H];     /* display row -> logical row */
+extern XTWord xt_rowinv[XT_ROOM_H + 1]; /* logical row -> first display row */
+extern XTWord xt_rows;          /* R */
+void xt_rowmap_build(XTWord r);
+XTWord xt_rows_for(XTWord sw, XTWord sh);
+int  xt_rows_of(XTInt y1, XTInt y2, XTInt *d1, XTInt *d2);   /* static outs */
+int  xt_layout(int ox, int oy, int cw, int ch, int bpp, int sw, int sh, int *r_changed);
+void xt_layout_forget(void);
+int  xt_to_logical(int sx, int sy, int *lx, int *ly);   /* 0 = outside the room */
+int  xt_to_display_y(int ly);
+
+/* ---- invalidation and the work queue (7.2, 7.3) ------------------------- *
+ * Never draw directly: say what changed and the queue recomposes it in
+ * bounded slices. A display rect is absolute and inclusive; a logical one
+ * (xt_dirty, the scene's hook) is room space.                              */
+#define XT_Q_MAX       48       /* queued display rects (40 snow cells fit) */
+#define XT_SLICE_BYTES 4096     /* band bytes a slice may compose: ~1 XT tick */
+#define XT_STRIP_COST  256      /* a strip's calls, charged as bytes */
+void xt_invalidate(int x1, int y1, int x2, int y2);
+void xt_invalidate_all(void);
+void xt_invalidate_region(int which);   /* XT_LR_* */
+void xt_dirty_room_all(void);
+void xt_queue_drop(void);
+int  xt_queue_busy(void);
+int  xt_queue_big(void);        /* 1 = a large repaint is in flight */
+#define XT_BIG_ROWS    64       /* ...more rows than this queued */
+int  xt_render_slice(void);     /* lock held, clip armed: 1 = more remains */
+void xt_kick(void);             /* post a wake: the queue drains from onwake */
+void xt_flush(void);            /* lock-held callbacks: draw a slice NOW */
+extern int xt_slice_bytes_max;  /* measurement: the largest slice spent */
+
+/* ---- the editor overlay (7.1): selection and placement preview ---------- */
+extern int xt_sel;              /* the selected slot, -1 none */
+void xt_select(int slot);
+void xt_preview(int def, int var, int x, int y, int valid);  /* pivot, room logical */
+void xt_preview_off(void);
+
+/* ---- the UI's strip seam: compose the chrome that meets this strip -------
+ * (x, y, w, h) display; called for EVERY strip after the room, inside
+ * bx_new/bx_out: draw with bx_ and gk_ only, reject cheaply. UI lane.      */
+void xt_ui_strip(int x, int y, int w, int h);
+
+/* ---- packs, art claims and lazy parts (4, 11, 12) ------------------------ */
+#define XP_NPACKS      4        /* XMBASE, XMROOM1, XMROOM2, XMMONO */
+#define XP_FORMAT      1
+#define XP_DIR_MAX     62
+#define XP_CHUNKS_MAX  6
+#define XP_RECORD_MAX  65024u
+#define XP_WINDOW      32768u   /* one read: op_self's window */
+#define XP_VOLS        4        /* volumes scanned for a content disk */
+#define XP_VK_REMOVABLE 0       /* VK_REMOVABLE (os88api.inc) */
+#define XP_KIND_ROOM   1
+#define XP_KIND_TREE   2
+#define XP_META_HEAD   1536     /* a record's head + the largest meta */
+#define XP_ROOM_EST    50000u   /* progress estimates, bytes */
+#define XP_TREE_EST    20000
+#define XP_OK          0
+#define XP_E_MISSING   1        /* the pack is on no disk in reach */
+#define XP_E_BUILD     2        /* another build's pack (stamp, format, entry) */
+#define XP_E_DAMAGED   3        /* a checksum, the directory or a record */
+#define XP_E_NOMEM     4        /* not enough memory: the scene is kept */
+#define XP_E_NODISK    5        /* no disk in the drive */
+#define XT_PLANE_BYTES 18816    /* 56 x 336 */
+#define XT_PLANE_PARAS 1176
+#define XT_BASE_PARAS  5216     /* 83,456 B: 4 planes + 8 KB glass */
+#define XT_BASE_PARAS_MONO 1688 /* 27,008 B */
+#define XT_GLASS_MAX   8192
+#define XT_TREE_WB_MAX 30       /* 240 px */
+#define XT_TREE_H_MAX  272
+#define XT_TREE_RAW_MAX (4 + XT_TREE_H_MAX * XT_TREE_WB_MAX * 5)
+extern int xp_err, xp_err_pack; /* the last refusal (XP_E_*) and its pack */
+const char *xp_pack_file(int pack);
+void xp_init(void);             /* main: banks the launch folder */
+int  xp_load(int room, int tree);       /* 0 = keep that one; all or nothing */
+int  xp_stale(void);            /* the art no longer fits the display */
+int  xp_reload(void);           /* re-read it for the display (onwake) */
+extern unsigned xt_base, xt_tree_seg;   /* claims 3 and 4, 0 = none */
+extern int xt_base_room, xt_base_rows, xt_base_depth, xt_tree_id, xt_tree_depth;
+extern unsigned xt_glass_paras;
+extern int xt_loading;          /* a load is running */
+extern struct os88_place xt_home;
+void xt_base_decimate(unsigned base, int planes, int rows);
+void xt_base_strip(unsigned base);
+unsigned xt_glass_seg(unsigned base);
+/* lazy parts, by row of the shim's table (fetched bracketed home, movable;
+ * re-resolve os88_part_seg at every use) */
+#define XT_P_DECC      3        /* XTDECC.BIN: the colour decoration bank */
+#define XT_P_DECM      4        /* XTDECM.BIN: the mono one */
+#define XT_DEFIX_MAX   64       /* def ids cached by index */
+int  xt_part_need(int part);    /* 0 = here (fetched now or before) */
+void xt_part_drop(int part);
+int  xt_bank_open(void);        /* the bank for the current depth */
+void xt_bank_close(void);
+unsigned xt_bank_seg(void);     /* its segment NOW, 0 = not here */
+int  xt_bank_ok(void);          /* the bank for this depth is open */
+unsigned xt_spr_at(unsigned seg, unsigned spr);  /* sprite record offset, 0 none */
+
+/* ---- effects (7.4) ------------------------------------------------------ */
+#define XT_Q_AUTO      0
+#define XT_Q_LOW       1
+#define XT_Q_NORMAL    2
+#define XT_Q_HIGH      3
+#define XT_SNOW_POOL   40
+#define XT_SNOW_LOW    12
+#define XT_SNOW_NORMAL 24
+#define XT_SNOW_HIGH   40
+#define XT_SNOW_ROWS   4        /* a dot's cell: logical rows y .. y+3 */
+#define XT_CAT_IDLE_TICKS 55    /* ~3 s between the cat's idle frames */
+#define XT_DEF_STRING  15       /* 5.3's light string */
+#define XT_DEF_CAT     24
+#ifndef XT_SPR_FLAME
+#define XT_SPR_FLAME   0        /* 9 flame sprites: size*3 + frame (xt_ids.h) */
+#endif
+extern int xt_quality;          /* XT_Q_* (settings) */
+int  xt_fx_tier(void);
+void xt_fx_reset(void);         /* after a room change or an effect switch */
+void xt_fx_tick(void);
+int  xt_fx_frame(int slot, int nframes);
+void xt_fx_compose(unsigned base);
+int  xt_fx_visible(void);       /* visible, unobscured, active */
+
+/* ---- shell (xt_platform.c) ---------------------------------------------- */
+extern void *xt_win;
+extern int xt_closing;
+extern int xt_bpp;              /* the window's display depth now */
+int  xt_depth_mono(void);       /* 1 = the art for this display is mono */
+void xt_pf_band(void);          /* bx_setup for this strip (parts move) */
+void xt_busy_hook(int on);      /* a long load starts (1) / ends (0). UI */
+void xt_load_failed(int code);  /* a pack load refused: XP_E_*, xp_err_pack. UI */
+void xt_slice_start(void);      /* the first wake: open the first scene. UI */
+const char *xt_route_text(void);/* the music route in effect, in words */
+void xt_music(int play);
+#define xt_music_tick() gkm_tick()  /* music lane: xa_tick() */
+
+/* ---- SEAMS: each lane's module defines these; xt_stub.c holds the bodies
+ * until it does (delete a stub when its module lands). All run on the UI
+ * task with the gfx lock held unless noted. ------------------------------ */
+/* Input. Say what changed with xt_invalidate() or xt_dirty(); answering 1 asks
+ * for the whole window (a fallback, not the way). UI. */
 int  xt_ui_key(int ascii, int scan);
 int  xt_ui_click(int x, int y);
 void xt_ui_mouseup(int x, int y);
