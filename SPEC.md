@@ -75842,6 +75842,22 @@ and no ordering to get wrong. It is `cp_page` and not `cp_onclick_x` for the
 same reason `fr_kick` is the fractal's single invalidation point: the click is
 one of the callers, not the choke.
 
+**The wallpaper door is the second disqualifier, and it is answered at the
+door** (§136.12.4, QA-12 of 2026-11-30). `OSAPI_DRV_USE` with `DRVC_WALL`
+changes the desktop's ground from ANOTHER program's callback - `WALLIMP.O88`'s,
+whose window is over the panel when it calls - so the Wallpaper page's preview
+(the ground itself, §136.8.4) and its live radio, or the wide page's live card
+(§136.7.3), change while the panel is covered. The cache banked under that
+window was put back over `cp_repost`'s repaint, and the panel showed the old
+wallpaper until it was reopened. So `modc_e_drvup` calls **`cp_unpromise`**
+before the gate: `cp_promise`'s withdrawal whatever `[cp_sel]` is (no panel
+open: nothing to withdraw), which drops the cache, so the repaint is
+`W_PAINT`'s; the next `cp_page` promises again. Every other `CPG_WALL` caller is
+the panel's own press with the panel frontmost (no cache, §11.96.4), or
+Browse's answer, which lands as the dialog leaves and raises the panel. Seven
+bytes of `CTRL.DRV` and the three of the call, on the kernels with the door;
+`kern_small`'s image is unchanged.
+
 **A withdrawal takes the cache with it.** `wm_saveu`'s clear calls `wm_su_drop`
 (§11.96), so switching *to* Date & Time while covered — which cannot happen, a
 click having to reach the window — and switching to it while frontmost both
@@ -262915,7 +262931,13 @@ and answers it in `CTRL.DRV` (136.12), so the page holds no completion proc
 and no resident byte is spent. **It applies at once** (the lead's Q5): the
 chosen `.WAL` or picture becomes the wallpaper and the gate repaints every
 window; no temporary card is added to the gallery and nothing is staged on the
-page. CF = 1 (a refusal, or a gate that has no BROWSE yet) toasts
+page. **A repaint that finds the live wallpaper's NAME changed** - Browse's
+answer, or a package's import through the door (§136.12.4), neither of which
+is the page's own Apply - **selects afresh, as an entry does**: the live card if
+one has that name, else none, so the File information names the new wallpaper
+(`P1 - not in the gallery`), no card keeps the old choice's ring and Apply is
+greyed - what a reopened panel shows. `cpl_query` notices it as it copies the
+name (the name None leaves is a NUL, which no name holds). CF = 1 (a refusal, or a gate that has no BROWSE yet) toasts
 "Wallpaper unavailable" and leaves the page as it was. The button's label is
 `Browse...`, one 9-character string in the image.
 
@@ -263079,7 +263101,9 @@ else of ours.
   (§76.2, `OSAPI_GFX_DESK`): the live wallpaper tile - or the theme's dither
   or colour under None - phased on the virtual desktop, at the display's
   depth, by the same renderer the desktop uses. It needs no file read, no
-  buffer and no second picture format, and a paint cannot show a stale one.
+  buffer and no second picture format, and a paint cannot show a stale one
+  (nor can a raise cache: the one door that changes the ground while the
+  panel is covered withdraws it, §136.12.4).
   The price is that the preview follows the COMMIT rather than leading it,
   which is the acting rule anyway.
 - A press on row `i`: refused (nothing drawn) when the control is not armed
@@ -263548,7 +263572,10 @@ it, and a kernel before this section answers it as an absent class, CF = 1
 UI task, from a callback (the gfx lock held), as every `DRVU_UP`; a worker
 may not. The resident path is unchanged (`osapi_drv_use_x` → `cpf_need` →
 `CPE_DRVUP` → `cp_unpin`); `modc_e_drvup` tests the class first and hands
-`DRVC_WALL` to `CPG_WALL` AL = 4 MEM. The caller's region cannot move during
+`DRVC_WALL` to `CPG_WALL` AL = 4 MEM - after `cp_unpromise`, which withdraws
+an open panel's §31.12 promise: the caller's window covers the panel, and the
+page is about to change under it, so its repaint must not come from a raise
+cache. The caller's region cannot move during
 the call - it is inside `wm_pkgcall`, so it is not frameless (§66.6.1) - but
 a buffer in a movable DATA claim must be pinned across it, as for
 `OSAPI_PKG_START`'s image (§21.5). With no panel open, `'WP'` is owed as
@@ -263669,7 +263696,8 @@ a Cancel or the close box is heard between any two of them:
    (OK, Esc or the close box close it at once). The worker ticks the wait: in
    that state its idle pass posts a wake, and the wake closes the window once
    56 ticks have gone. A silent end (Cancel, the close box) closes at once. The
-   Control Panel, if it is open, is repainted by the gate's `cp_repost`.
+   Control Panel, if it is open, is repainted by the gate's `cp_repost` - by
+   its `W_PAINT`, because the door withdrew its raise cache first (§31.12).
 
 **The services**, far-called by the part through `[cs:PXP_PKG]`. Each sets its
 own DS (`[cs:wi_dsel]`), keeps every register but its outputs, calls

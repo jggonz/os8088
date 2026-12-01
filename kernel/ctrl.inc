@@ -1133,6 +1133,9 @@ modc_e_drvup:
 %ifdef OS88_WALL
     cmp al, DRVC_WALL           ; THE WALLPAPER DOOR (SPEC.md 136.12.4): not a
     jne .cls                    ; class - no row answers it - but CPG_WALL's
+    call cp_unpromise           ; (an open panel is COVERED by the caller's
+                                ; window, and its page is about to change
+                                ; under it: no raise cache, SPEC.md 31.12)
     mov al, WLG_MEM             ; MEM, ES:SI = the caller's .WAL, CX bytes
     call cp_wall_gate           ; CF, AL = WLR_*
     mov ah, 0                   ; AX = the reason (`mov` keeps CF)
@@ -3361,22 +3364,48 @@ cp_divider:
 ; wm_su_kb's ceiling, and it draws in CDGRAY (SPEC.md 47), so a two-colour
 ; claim would be a lie for nothing.
 ; -----------------------------------------------------------------------------
+;
+; cp_unpromise - WITHDRAW, whatever the page: the wallpaper door (SPEC.md
+; 136.12.4) changes the Wallpaper page's preview and live row from ANOTHER
+; program's callback, while that program's window covers the panel - the
+; second disqualifier of SPEC.md 31.12. The withdrawal drops the cache, so
+; cp_repost's repaint is W_PAINT's; the next cp_page promises again.
+; Same contract as cp_promise (every register and the flags preserved)
+%ifdef OS88_WALL
+cp_unpromise:
+    pushf
+    push ax
+    jmp short cp_promise.no
+%endif
 cp_promise:
     pushf
     push ax
+%ifdef OS88_WALL
+    mov ah, 1                           ; AH = the answer, 1 = promise
+    cmp byte [cp_sel], CP_ITIME
+    jne .find
+.no:
+    mov ah, 0                           ; the clock is on the pane: withdraw,
+.find:                                  ; and wm_flag drops the claim with it
+%endif
     push bx
     push di
     mov al, KIND_CTRL
     KDOOR inst_find_kind                ; CF = 1: no live panel, nothing to
     jc .out                             ; promise about - cp_page runs from
                                         ; the paint, and the record is what
-                                        ; carries the flag
+                                        ; carries the flag. AH survives it
     mov bx, [di+I_WIN]
-    mov ax, WFB_SAVEU * 256 + 1
+%ifdef OS88_WALL
+    mov al, ah
+    mov ah, WFB_SAVEU
+%else                                   ; (kern_small: no door, and the
+    mov ax, WFB_SAVEU * 256 + 1         ; image stays byte for byte)
     cmp byte [cp_sel], CP_ITIME
     jne .say
     xor al, al                          ; the clock is on the pane: withdraw,
 .say:                                   ; and wm_flag drops the claim with it
+%endif
     KDOOR wm_flag                       ; the CELL (OSAPI_WM_FLAG): the Control
                                         ; Panel answers SPEC.md 11.96.1's
                                         ; promise per PAGE, from its

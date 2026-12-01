@@ -199,7 +199,11 @@ cpw_wal_paint:
 ; -----------------------------------------------------------------------------
 ; cpl_query - what is on the desktop now (CPG_WALL AL = 0)
 ; out: [CPL_LN] its name (8 characters, space padded); [CPL_LIVE] = 0 None,
-;      CPL_UNK while a wallpaper is shown and no card has matched it yet
+;      CPL_UNK while a wallpaper is shown and no card has matched it yet.
+;      A NAME that differs from the last one asked sets [CPL_SEL] = CPL_UNK:
+;      the wallpaper changed under the page (a Browse answer, an import
+;      through the door, SPEC.md 136.7.3), so it selects afresh as an entry
+;      does - cpl_match then puts the selection on the live card, if any
 ; -----------------------------------------------------------------------------
 cpl_query:
     mov byte [es:CPL_LIVE], 0
@@ -208,7 +212,7 @@ cpl_query:
     call cpw_gate
     jc .r                       ; no gate: nothing is shown
     or al, al
-    jz .r
+    jz .none
     mov di, CPL_LN
     mov cx, 8
 .n:
@@ -220,12 +224,19 @@ cpl_query:
 .p:
     mov al, ' '
 .s:
+    cmp [es:di], al
+    je .k
+    mov byte [es:CPL_SEL], CPL_UNK  ; another wallpaper: select afresh
+.k:
     mov [es:di], al
     inc di
     loop .n
     mov byte [es:CPL_LIVE], CPL_UNK
 .r:
     ret
+.none:
+    mov [es:CPL_LN], al         ; AL = 0, which no name holds: the next
+    ret                         ; wallpaper is a change, whatever its name
 
 ; cpl_match - AL = card k: if the live wallpaper's name is its name, it is the
 ; live card (and the selected one while nothing is selected yet)
