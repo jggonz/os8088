@@ -219,11 +219,87 @@ static void xt_draw_spr(unsigned spr, int lx, int ly)
     if (off) xr_spr(xt_spr_seg, off, lx, ly);
 }
 
+/* is logical (x, y) on an opaque pixel of any of a path item's stamps? */
+static int xt_path_opaque(int slot, XTDef *d, int x, int y);
+
+/* ---- path-stamped items (5.3 flag bit3: tinsel, beads, light strings) ------
+ * The item's sprite is stamped at every point of its tree path, pivot on the
+ * point - the same extent the scene's xt_bounds_rec gives it. A light
+ * string's var is its STYLE and every stamp is a bulb (DECISIONS: var 0
+ * multicolour i mod 4, 1 warm white, 2 red/green, 3 blue/white; bank
+ * colours 0 red 1 warm white 2 green 3 blue; frame 0 dim, 1 lit). */
+static XTWord xt_path_of(int slot)
+{
+    XTByte a, surf;
+    a = xt_item[slot].attach;
+    surf = (XTByte)(a & 7);
+    if (surf != XT_S_DRAPE && surf != XT_S_STRING) return 0;
+    return xt_tree_path((XTWord)((a >> 4) + (surf == XT_S_STRING ? xt_vtm[XT_TM_NDRAPE] : 0)));
+}
+
+static int xt_bulb_colour(int style, int j)
+{
+    if (style == 1) return 1;
+    if (style == 2) return (j & 1) ? 2 : 0;
+    if (style == 3) return (j & 1) ? 1 : 3;
+    return j & 3;
+}
+
+/* the sprite of stamp j: a bulb's colour and state, else the variant */
+static unsigned xt_stamp_spr(int slot, XTDef *d, int j)
+{
+    int mode, fr;
+    if (xt_item[slot].def != XT_DEF_STRING || d->nframes < 2)
+        return d->spr0 + xt_item[slot].var * d->nframes;
+    mode = XT_FX_LIGHTS(xt_fx);
+    if (mode == XT_LIGHTS_OFF) fr = 0;
+    else if (mode == XT_LIGHTS_STEADY) fr = 1;
+    else fr = (j + xt_fx_frame(slot, 2)) % 3 != 0;   /* two in three lit, moving */
+    return d->spr0 + xt_bulb_colour(xt_item[slot].var, j) * d->nframes + fr;
+}
+
+static void xt_draw_path(int slot, XTDef *d)
+{
+    XTWord off, n, j;
+    int tx, ty, ax, ay;
+    off = xt_path_of(slot);
+    if (!off) return;
+    n = xt_vtm[off];
+    tx = xt_tree_x() - d->px; ty = xt_tree_y() - d->py;
+    for (j = 0; j < n; j++) {
+        ax = tx + xt_vtm[off + 1 + 2 * j];
+        ay = ty + 2 * xt_vtm[off + 2 + 2 * j];
+        if (ax > xt_sl_x2 || ax + d->w - 1 < xt_sl_x1
+            || ay > xt_sl_y2 || ay + d->h - 1 < xt_sl_y1) continue;
+        xt_draw_spr(xt_stamp_spr(slot, d, (int)j), ax, ay);
+    }
+}
+
+static int xt_path_opaque(int slot, XTDef *d, int x, int y)
+{
+    XTWord off, n, j;
+    int tx, ty, ax, ay;
+    unsigned so;
+    off = xt_path_of(slot);
+    if (!off) return 0;
+    n = xt_vtm[off];
+    tx = xt_tree_x() - d->px; ty = xt_tree_y() - d->py;
+    for (j = 0; j < n; j++) {
+        ax = tx + xt_vtm[off + 1 + 2 * j];
+        ay = ty + 2 * xt_vtm[off + 2 + 2 * j];
+        if (x < ax || x >= ax + d->w || y < ay || y >= ay + d->h) continue;
+        so = xt_spr_at(xt_stamp_spr(slot, d, (int)j));
+        if (so && xr_opaque(xt_spr_seg, so, x - ax, y - ay)) return 1;
+    }
+    return 0;
+}
+
 static void xt_draw_slot(unsigned seg, int slot)
 {
     XTDef *d;
     d = xt_item_origin(slot);
     if (!d) return;
+    if (d->flags & XT_DF_PATH) { xt_draw_path(slot, d); return; }
     if (xt_ox > xt_sl_x2 || xt_ox + d->w - 1 < xt_sl_x1
         || xt_oy > xt_sl_y2 || xt_oy + d->h - 1 < xt_sl_y1) return;
     xt_draw_spr(d->spr0 + xt_item[slot].var * d->nframes + xt_fx_frame(slot, d->nframes),
@@ -394,6 +470,7 @@ int xt_px_opaque(XTWord slot, XTInt x, XTInt y)
     unsigned off;
     d = xt_item_origin((int)slot);
     if (!d) return 0;
+    if (d->flags & XT_DF_PATH) return xt_path_opaque((int)slot, d, x, y);
     off = xt_spr_at(d->spr0 + xt_item[slot].var * d->nframes);
     if (!off) return 0;
     return xr_opaque(xt_spr_seg, off, x - xt_ox, y - xt_oy);

@@ -23485,30 +23485,33 @@ boratypepcmdisk: boratype
 # XMASTREE/ (Byteopoly's precedent, SPEC.md 80.6). Its room and tree packs
 # will not fit beside RunCPM's fill on the 1.2MB everything-floppy, which
 # os88allapps.py refuses a folder larger than one floppy anyway.
-$(eval $(call CC_PACKAGE,xmastree,xmastree,XMASTREE.OVL,$(BUILD)/XTCORE.BIN $(BUILD)/XTSOUND.BIN,part,$(BUILD)/XTDECC.BIN $(BUILD)/XTDECR.BIN $(BUILD)/XTDECM.BIN))
-# The decoration banks (lazy parts 3 XTDECC, 4 XTDECR, 5 XTDECM - XMASTREE-SPEC
-# 4.3) come out of the same tools/os88xmart.py build as the packs, below.
-$(BUILD)/XTDECC.BIN $(BUILD)/XTDECR.BIN $(BUILD)/XTDECM.BIN: $(BUILD)/xmastree/packs.stamp
+XTLAZYPARTS := $(addprefix $(BUILD)/,XTDECC.BIN XTDECR.BIN XTDECM.BIN XTTHR1.BIN XTTHR2.BIN XTTHT1.BIN XTTHT2.BIN XTTHM.BIN)
+$(eval $(call CC_PACKAGE,xmastree,xmastree,XMASTREE.OVL,$(BUILD)/XTCORE.BIN $(BUILD)/XTSOUND.BIN,part,$(XTLAZYPARTS)))
+# The lazy parts in table order: the decoration banks (3 XTDECC, 4 XTDECR,
+# 5 XTDECM - XMASTREE-SPEC 4.3) and the thumbnails (6 XTTHR1, 7 XTTHR2,
+# 8 XTTHT1, 9 XTTHT2, 10 XTTHM - 4.7). All come out of the same
+# tools/os88xmart.py build as the packs, below.
+$(XTLAZYPARTS): $(BUILD)/xmastree-packs.stamp
 	cp $(BUILD)/xmastree/$(notdir $@) $@
 # The room and tree packs (XMASTREE-SPEC 4.4), raw data files on the disk.
 # tools/os88xmart.py builds all four at once (LZ4 cached under the folder);
 # the xt_ids.h it would write must equal the committed one, or the package
 # would call its own disk "Wrong content disk" - the stamp is in both.
 XMPACKS := $(addprefix $(BUILD)/xmastree/,XMBASE.XPK XMROOM1.XPK XMROOM2.XPK XMMONO.XPK)
-XMARTSRC := $(wildcard apps/xmastree/art/*.json apps/xmastree/art/*.toml apps/xmastree/art/rooms/*.png apps/xmastree/art/trees/*.png apps/xmastree/art/sprites/*.png)
-$(BUILD)/xmastree/packs.stamp: tools/os88xmart.py tools/os88xmpack.py tools/os88lz.py $(XMARTSRC) apps/xmastree/xt_ids.h apps/xmastree/xt_decnames.h | $(BUILD)
+XMARTSRC := $(wildcard apps/xmastree/art/*.json apps/xmastree/art/*.toml apps/xmastree/art/rooms/*.png apps/xmastree/art/trees/*.png apps/xmastree/art/sprites/*.png apps/xmastree/art/thumbs/*.png)
+$(BUILD)/xmastree-packs.stamp: tools/os88xmart.py tools/os88xmpack.py tools/os88lz.py $(XMARTSRC) apps/xmastree/xt_ids.h apps/xmastree/xt_decnames.h | $(BUILD)
 	@mkdir -p $(BUILD)/xmastree
 	python3 tools/os88xmart.py build --out $(BUILD)/xmastree --ids $(BUILD)/xmastree/xt_ids.h --quiet
 	@cmp -s $(BUILD)/xmastree/xt_ids.h apps/xmastree/xt_ids.h || { echo "xmastree: the art moved: regenerate apps/xmastree/xt_ids.h (tools/os88xmart.py build --ids apps/xmastree/xt_ids.h)"; exit 1; }
 	@touch $@
-$(XMPACKS): $(BUILD)/xmastree/packs.stamp ;
+$(XMPACKS): $(BUILD)/xmastree-packs.stamp ;
 #> [Applications] xmastreepacks :: Christmas Tree Decorator's room and tree packs (XM*.XPK) into build/xmastree/
 xmastreepacks: $(XMPACKS)
 # make cannot see through #include / %include: every source is declared.
 XMASTREESRC := $(wildcard apps/xmastree/*.c apps/xmastree/*.h)
 $(BUILD)/xmastree.raw.asm: $(XMASTREESRC) apps/cc/gk.h apps/xmastree/music/xt_tracks.h
 $(BUILD)/xmastree.bin: $(wildcard apps/xmastree/*.inc) apps/breadxt/draw.inc apps/cc/gk.inc apps/cc/gkmus.inc apps/os88data.inc apps/os88ui.inc
-$(BUILD)/XTCORE.BIN: tools/os88xmui.py tools/os88bbart.py tools/os88gkmus.py apps/xmastree/xt_art.h $(wildcard apps/xmastree/art/ui/*.txt) $(wildcard apps/win16/fonts/*.txt) | $(BUILD)
+$(BUILD)/XTCORE.BIN: apps/xmastree/xmastree.asm tools/os88xmui.py tools/os88bbart.py tools/os88gkmus.py apps/xmastree/xt_art.h $(wildcard apps/xmastree/art/ui/*.txt) $(wildcard apps/win16/fonts/*.txt) | $(BUILD)
 	python3 tools/os88xmui.py build -o $@
 # the music and effects banks (records 0/1 = art IDs 256/257 via BX_ART2),
 # the music lane's compiler over the .xms tracks (XMMUSSRC: the xmjuke block)
