@@ -4207,7 +4207,7 @@ CPW_PY2   equ CPW_PY1 + 51
 
 cp_wal_paint:
     call kentm_si
-    cmp byte [cp_wal_have], 0
+    cmp byte [cs:cp_wal_have], 0
     jne .probed
     call cp_wal_probe           ; once a panel: which built-ins are on the disk
 .probed:
@@ -4395,7 +4395,7 @@ cp_wal_ok:
     mov cl, al
     or al, al
     jz .ok                      ; None needs no file (CF = 0)
-    mov al, [cp_wal_have]       ; bit row-1 = present
+    mov al, [cs:cp_wal_have]    ; bit row-1 = present
     shr al, cl                  ; CF = bit row-1
     cmc
 .ok:
@@ -4415,11 +4415,11 @@ cp_wal_probe:
     push dx
     push si
     push di
-    mov byte [cp_wal_have], 0FFh
+    CSDO mov byte [CSEG cp_wal_have], 0FFh
     CPXC drv_vol_bank
     CPXC drv_mounted
     jc .back                    ; unknown: all live
-    mov byte [cp_wal_have], 80h
+    CSDO mov byte [CSEG cp_wal_have], 80h
     CPSTAGE cp_wsys
     call cp_wal_cd
     jc .back
@@ -4436,7 +4436,7 @@ cp_wal_probe:
     dec cx
     mov al, 1
     shl al, cl
-    or [cp_wal_have], al
+    CSDO or [CSEG cp_wal_have], al
 .nx:
     inc di
     cmp di, CPW_NROW
