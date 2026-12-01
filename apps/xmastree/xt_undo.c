@@ -12,7 +12,7 @@
 #include "xt_scene.h"
 
 #ifndef XT_EFFECTS_DIRTY
-#define XT_EFFECTS_DIRTY 0      /* an effect command does not unsave the scene (6.3) */
+#define XT_EFFECTS_DIRTY 1      /* an effect switch is a command that marks the scene unsaved */
 #endif
 
 #define HK_SLOT 1               /* [1] slot, [2..9] old record, [10..17] new record */
