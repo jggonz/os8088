@@ -262530,8 +262530,12 @@ in it is trusted (§19: every byte read off a disk is hostile).
 | 20 | `ch` x `cw`/2 | the colour tile, row-major, PACKED 4bpp: two pixels a byte, the high nibble leftmost, each a palette index 0..15 |
 | ... | `mh` x `mw`/8 | the mono tile, row-major, bit 7 leftmost, **1 = a LIT (white) pixel** - the framebuffer's own sense, as `OSAPI_GFX_BLIT1`'s band (§5.4.2) |
 
-The largest file is 20 + 2,048 + 512 = 2,580 bytes. A reader refuses a file
-whose length is not exactly the header's sum. Widths are powers of two so a
+The largest file is 20 + 2,048 + 512 = 2,580 bytes (`WL_FMAX`). The kernel's
+reader (`WALL.DRV`'s `wl_check`) refuses a file SHORTER than the header's
+sum or longer than `WL_FMAX`, and ignores the bytes between - the active copy
+is always `WL_FMAX` bytes, zero-padded past its tile (§136.4.1's save rule).
+The host converter, which reads only its own output, still demands the exact
+sum. Widths are powers of two so a
 renderer's column phase is an AND; heights are not, because a mono screen's
 tall pixels want a squat tile (the built-ins' mono tiles are 64x32).
 
@@ -262612,7 +262616,8 @@ kernels (§136.10 has the 360KB disk's numbers).
   carries no `'WP'` key (it reads no `SYSTEM.CFG`, §51.0).
 - **Choosing one** in the Control Panel loads `WALL.DRV`, reads and checks
   the chosen `.WAL` (§136.2), writes it UNPACKED to `DESKWALL.WAL` (one file,
-  written when chosen, so boot never needs to know which file it came from),
+  written when chosen, so boot never needs to know which file it came from;
+  always `WL_FMAX` bytes and rewritten IN PLACE, §136.4.1's save rule),
   and only then shows it; sets `'WP'` = 1 (owed at the panel's close, §31.8 -
   `cp_repost`'s `[cp_wdirty]`), and posts the one full repaint a ground change
   is (`cp_repost`, the theme change's, PERFORMANCE.md Part 5 row 1229's
@@ -262656,11 +262661,27 @@ a wallpaper is still shown, which is how the gate knows to drop it again.
 | `WLR_MOD` | 1 | `WALL.DRV` missing, refused, or no heap for it (§136.1's refusal) |
 | `WLR_FILE` | 2 | the file or a folder on its path not found, or not read |
 | `WLR_BAD` | 3 | the file is not a §136.2 `.WAL` (any field, or its length) |
-| `WLR_SAVE` | 4 | `SYSTEM\APPDATA\` missing on the boot volume, or `DESKWALL.WAL` could not be written (a write-protected disk) |
+| `WLR_SAVE` | 4 | `SYSTEM\APPDATA\` missing on the boot volume, or `DESKWALL.WAL` could not be written (a write-protected disk, or - the FIRST save only - no room for its `WL_FMAX` bytes) |
 | `WLR_OP` | 5 | an AL past 2 |
 
 The `WLR_*` equates are `kernel/wallmod.inc`'s, so a page names them
 symbolically (one assembly). The text of each toast is the page's.
+
+**The save rule (the lead's ruling, 2026-11-30, binding).** `DESKWALL.WAL` is
+a FIXED-SIZE file: `wl_save` always writes `WL_FMAX` (2,580) bytes - the
+checked tile, then zeros, which `wl_check` lays from the tile's end to
+`WL_FMAX` in `wl_scr` so the padding is the same whatever was read before
+(the header says the real size; §136.2's reader ignores the rest). When the
+file is there it is overwritten IN PLACE: `dskw_write_at` at offset 0
+(§18.4.7's INSIDE arm) walks the chain the file already owns and writes over
+it, allocating no cluster and writing no FAT sector, and the size word does
+not move. Only a refusal there - no file yet (FERR_NOENT), or an older,
+shorter one whose clusters do not cover `WL_FMAX` - takes the whole-file
+write, `dskw_write`, which allocates the new chain BEFORE it frees the old
+(§18.4's commit order). So after the first save a choice needs no free
+cluster at all, which is what the 360KB system disk needs (§136.10.3). No
+resident byte: both far entries are `.cold`'s and `WALL.DRV` already called
+the second; the module's cost is its own (§136.10).
 
 ### 136.5 The kernel side - the door and the clipped primitive
 
@@ -263252,6 +263273,28 @@ copied into the system disk's folder to use. The system disk is now **696 of
 (§136.8.3's table is fixed): it greys a radio whose file is not on the boot
 volume (§136.8.7), so a 360KB machine shows Bricks and Weave live and the rest
 dimmed rather than offering presses that can only toast.
+
+**Why `DESKWALL.WAL` is rewritten in place (§136.4.1's save rule).** This
+disk's clusters are one 512-byte sector. A built-in tile is 2,324 bytes, five
+clusters, and a replace allocates the new chain before it frees the old: the
+first choice took five free clusters and a second needed five MORE while the
+first copy still held its own - on a disk with six free that was `WLR_SAVE`,
+"choose once". Written fixed-size and in place, the first save takes
+`WL_FMAX`'s SIX clusters (2,580 bytes is 20 past five) once, and every later
+choice reuses them. The other write at risk on this disk is `SYSTEM.CFG`'s,
+which the shipped disk does not carry: `cpc_save` writes it through
+`dskw_write_sys`, the same commit order, so it needs one free cluster for its
+first write and one spare for every replace after it.
+
+**Measured, and open** (MartyPC CGA, 2026-11-30, a fresh `os8088-360.img`
+at 6 free clusters - the build has grown since D12's 10): Bricks, Weave,
+Bricks all shown, `DESKWALL.WAL` 2,580 bytes at the same first cluster each
+time, 0 free after the first. The panel's close then answers "Not saved: disk
+error": `SYSTEM.CFG`'s first write has no cluster, so `'WP'` is never saved
+and the next boot shows the theme's ground. That disk needs `WL_FMAX`'s six
+clusters plus two for `SYSTEM.CFG` (its first write and a replace's spare) -
+eight free, two more than it has. Which bytes leave the disk is the owner's
+choice.
 
 ### 136.11 Testing
 
