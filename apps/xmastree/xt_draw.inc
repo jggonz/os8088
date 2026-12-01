@@ -1091,7 +1091,7 @@ _xr_decimate:
 
 ; unsigned xr_fletcher(unsigned seg, unsigned off, unsigned len)
 ; Fletcher-16 as apps/boratype/bt_codec.c: a = (a + byte) mod 255,
-; b = (b + a) mod 255, a | b << 8. Sums run 16 bits wide for 8 bytes and
+; b = (b + a) mod 255, a | b << 8. Sums run 16 bits wide for 16 bytes and
 ; fold mod 255 by an end-around add (256 == 1 mod 255); 255 means 0.
 _xr_fletcher:
     push bp
@@ -1105,28 +1105,19 @@ _xr_fletcher:
     xor bx,bx                       ; a
     xor di,di                       ; b
 .blk:
-    cmp dx,8
-    jb .tail
-    sub dx,8
-%rep 8                              ; ~25 cycles a byte, unrolled
-    lodsb
-    add bx,ax
-    add di,bx
-%endrep
-    call .fold
-    jmp .blk
-.tail:
+    mov cx,16
+    cmp dx,cx
+    jae .f
     mov cx,dx
+.f:
+    sub dx,cx
     jcxz .done
 .b:
     lodsb
     add bx,ax
     add di,bx
     loop .b
-    call .fold
-    jmp .done
-.fold:                              ; both sums mod 255 (256 == 1)
-    add bl,bh
+    add bl,bh                       ; both sums mod 255 (256 == 1)
     adc bl,0
     xor bh,bh
     mov cx,di
@@ -1134,7 +1125,7 @@ _xr_fletcher:
     adc cl,0
     xor ch,ch
     mov di,cx
-    ret
+    jmp .blk
 .done:
     mov ax,di
     cmp al,0FFh
