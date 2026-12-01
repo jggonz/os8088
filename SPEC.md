@@ -264007,6 +264007,13 @@ unchanged: `t_wall`). The guest's `DESKWALL.WAL` is held to it byte for byte
 | `util360.img` | the ROOT (D15), beside `WALLPAPR\`. CTRL.DRV finds it there (§136.12, what a Browse answer does) |
 | kern_small disks | none: kern_small has no wallpaper (§136.1) |
 
+**It carries an embedded icon** (flags bit 0, a brick tile in a frame), and
+that is a cost decision before it is a look: an ICONLESS package never takes
+an icon-store row, so every listing of the folder it sits in reads its header
+again (§54.7.6.1) - one `int 13h` a visit to util360's root or `SYSTEM\`,
+~400 ms on the XT. With a body, the disk's `ASSOC.DAT` row answers it and the
+listing reads nothing. It costs the file 64 bytes of clear prefix.
+
 **Memory, at the peak (DECODE):** the package (image + bss), one part (the
 PNG's 12 KB or the JPEG's 19 KB), the file (its size, 189 KB at most), the
 scratch (a PNG's `PXK_DPARA` is inflate's 32 KB window, its tables and two

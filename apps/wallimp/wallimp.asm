@@ -28,10 +28,35 @@
 %include "pxpart.inc"                   ; the part ABI (PXK_*, PXS_*, PXD_*)
 %include "pxrec.inc"                    ; PXR_SZ, PXF_*
 
-    OS88_HEADER 'Wallpaper', wi_entry, OS88_F_PARTS, OS88_HIGH | OS88_HIGHMEM
+    OS88_HEADER 'Wallpaper', wi_entry, OS88_F_ICON | OS88_F_PARTS, OS88_HIGH | OS88_HIGHMEM
                                     ; the worker's stack class is the default,
                                     ; the largest: it runs PiXEL's decoders,
                                     ; which PiXEL runs on its own default one
+
+    ; THE ICON IS NOT DECORATION (SPEC.md 136.12.8): an ICONLESS package never
+    ; takes an icon-store row, so every listing of the folder it lives in -
+    ; util360's root, SYSTEM\ - read its header again, one int 13h a visit
+    ; (SPEC.md 54.7.6.1). With a body, the disk's warm ASSOC.DAT answers it.
+    ; A brick tile in a frame: sixteen MASK rows, then sixteen DATA rows
+    OS88_ICON16
+    times 16 dw 0xFFFF
+    dw 0xFFFF    ; ################
+    dw 0x8001    ; #..............#
+    dw 0xBFFD    ; #.############.#
+    dw 0xA225    ; #.#...#...#..#.#
+    dw 0xA225    ; #.#...#...#..#.#
+    dw 0xBFFD    ; #.############.#
+    dw 0xA885    ; #.#.#...#....#.#
+    dw 0xA885    ; #.#.#...#....#.#
+    dw 0xBFFD    ; #.############.#
+    dw 0xA225    ; #.#...#...#..#.#
+    dw 0xA225    ; #.#...#...#..#.#
+    dw 0xBFFD    ; #.############.#
+    dw 0xA885    ; #.#.#...#....#.#
+    dw 0xBFFD    ; #.############.#
+    dw 0x8001    ; #..............#
+    dw 0xFFFF    ; ################
+    OS88_ICON16_END
 
 %define OP_WANT_CSEG                ; a part's CODE selector for the far call
 %include "os88parts.inc"
