@@ -13274,6 +13274,21 @@ SOAK = [
         wants=("build/os8088-360.img", "build/wallimp.o88"),
         inputs=("tests/wallimpxt.py", "tests/wallui.py",
                 "tools/os88wimp.py")),
+    Row("walljit", "soak", py("tests/walljit.py"), 300.0,
+        "SPEC.md 136.6/136.11: WALL.DRV's COMPILED ROW, host-checked. "
+        "kernel/wallmod.inc's wl_jit / wl_pass cut out as shipped, assembled "
+        "and run under unicorn (16-bit real mode) for every (bit phase k0, "
+        "span, left mask, right mask) on a planar display (four planes, the "
+        "Map Mask OUTs hooked and the Read Map checked on every read) and "
+        "on CGA and Hercules row stepping (bank step and wrap), each "
+        "destination byte compared with a model that lays the tile at the "
+        "phase: 6,048 runs. A wrong byte in the generator is the right "
+        "tile in the wrong place on exactly the pieces a picture of the day "
+        "does not reach. VERIFIED TO FAIL: WALLJIT_RED=1 shifts the model's "
+        "phase by one (194 of 216 quick runs differ). WALLJIT_QUICK=1 is "
+        "the 10s development form. Measured 290s",
+        needs=("unicorn", "nasm"), timeout=900,
+        inputs=("tests/walljit.py", "kernel/wallmod.inc")),
     Row("vgacolor", "soak", py("tests/vgacolor.py"), 70.0,
         "SPEC.md 39.30/31.10.4: Force Color. MartyPC's VGA booted with a "
         "PVGA1A's 'monochrome display' verdict planted at drvf_drv_mounted "
