@@ -80,7 +80,13 @@ Second round (2026-11-30, after the merge with main and the measurement pass):
 
 Found by the agents while building and fixed before integration: WALLIMP's mono tile loop never ended (the import hung at the end of the decode); WALLIMP's Cancel button was never drawn; a closing package takes its own toast with it, so WALLIMP waits out its result toast (SPEC 136.12.6 step 9).
 
-The third QA pass (Browse and import on EGA, VESA, Hercules, kern_mega and kern_emu, and the refusals) writes below.
+The third QA pass (2026-11-30, feature/wallpaper 3603ce204, `~/Repos/wallpaper-logs/qa2-report.md`) drove Browse... and import on EGA, VESA 1024x768, Hercules, kern_mega and kern_emu. Seen working: a `.WAL` and a JPG/PNG import applied on every one of them; the Hercules import matches `tools/os88wimp.py`'s mono plane with 0 differing ground pixels; WALLIMP's kern_mega arm loads its parts with no fault; a corrupt `.WAL`, a text file named `.PNG`, an over-limit PNG and a damaged PNG are each refused with SPEC 136.12.9's toast and change nothing; interlaced and 16-bit PNGs and a progressive JPEG on CGA import; every toast fits 24 characters.
+
+| # | adapter | seen | expected | fix |
+|---|---|---|---|---|
+| QA-12 | EGA, Hercules | the open compact page keeps its old preview (and on Hercules the None radio) after an import applies, until reopened | the page shows the new state at once (SPEC 136.12.6 step 9) | fixg |
+| QA-13 | VGA, VESA, kern_mega | the open wide page keeps None, 'None - no picture', an empty preview and an enabled Apply after Browse applies a `.WAL` or an import | the page names what is shown | fixg |
+| QA-14 | VGA, kern_mega | the wide panel over the icon column, a `.WAL` applied, the panel closed: drive A:'s glyph is missing (label drawn, wallpaper under it); Browse and Cancel are fine | every icon redrawn whole | fixg |
 
 ## Deferred
 
