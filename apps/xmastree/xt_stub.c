@@ -3,7 +3,8 @@
  * load -> pack -> draw, and save/load, before the UI lane's screens land.
  * The UI lane DELETES this file when xt_ui*.c defines these seams.
  *
- *   1 bauble  2 gift  3 cat  4 wreath  0 / Esc no tool   click: place / select
+ *   1 bauble  2 gift  3 cat  4 wreath  5 lights  6 tinsel  0 / Esc no tool
+ *   click: place / select
  *   drag: move   Del: remove   C: next colour   Ctrl+Z / Ctrl+Y: undo / redo
  *   S: snow   H: fire   L: lights   R: Kyiv <-> London   F2 / F3: save / load
  *   M: music on/off
@@ -134,6 +135,13 @@ int xt_ui_key(int ascii, int scan)
             : ascii == '3' ? "Cat: click the floor." : "Wreath: click a wall.", "");
         return 1;
     }
+    if (ascii == '5' || ascii == '6') {           /* path-stamped: lights, tinsel */
+        xt_tool = ascii == '5' ? XT_DEC_LIGHTS : XT_DEC_TINSEL;
+        xt_select(-1);
+        xt_ms_x = -1;
+        xt_say(ascii == '5' ? "Lights: click the tree." : "Tinsel: click the tree.", "");
+        return 1;
+    }
     if (ascii == 27 && xt_full) return 0;          /* Esc leaves full screen */
     if (ascii == '0' || ascii == 27) { xt_tool = 0; xt_preview_off(); xt_select(-1); xt_say("", ""); return 1; }
     fx = xt_fx;
@@ -150,15 +158,16 @@ int xt_ui_key(int ascii, int scan)
     if (ascii == 25) { xt_select(-1); xt_after_scene(xt_redo()); xt_fx_reset(); return 1; }
     if ((ascii == 'c' || ascii == 'C') && xt_sel >= 0) { xt_after_scene(xt_cmd_cycle((XTWord)xt_sel)); return 1; }
     if (!ascii && scan == 0x53 && xt_sel >= 0) {
-        r = xt_sel; xt_select(-1); xt_after_scene(xt_cmd_remove((XTWord)r)); return 1;
+        r = xt_sel; xt_select(-1); xa_sfx(XA_SFX_REMOVE); xt_after_scene(xt_cmd_remove((XTWord)r)); return 1;
     }
     if (ascii == 'm' || ascii == 'M') {
-        xt_music_on = !xt_music_on; xt_music(xt_music_on);
+        xt_music_on = !xa_music(); xt_music(xt_music_on);
         xt_say(xt_music_on ? "Music on." : "Music off.", xt_route_text());
         return 1;
     }
     if (!ascii && scan == 0x3C) {
         r = xt_files_save_slot(0);
+        if (r == XT_F_OK) xa_sfx(XA_SFX_SAVED);
         xt_say(r == XT_F_OK ? "Saved to slot 1." : "Save failed.", "");
         return 1;
     }
@@ -180,6 +189,7 @@ int xt_ui_click(int x, int y)
     if (xt_tool) {
         r = xt_cmd_place((XTWord)xt_tool, xt_slx, xt_sly, 0);
         xt_preview_off();
+        xa_sfx(r ? XA_SFX_INVALID : XA_SFX_PLACE);
         if (!r) xt_select(xt_last_slot);
         xt_after_scene(r);
         return 0;
@@ -227,7 +237,7 @@ void xt_alertdone(int button) { (void)button; }
 
 /* the chrome: a toolbox panel of keys, the action bar, the status line */
 static const char *const xt_keys[] = {
-    "1 Bauble   2 Gift", "3 Cat     4 Wreath", "Click: place / select", "Drag: move  Del: remove",
+    "1 Bauble   2 Gift", "3 Cat     4 Wreath", "5 Lights  6 Tinsel", "Click: place / select", "Drag: move  Del: remove",
     "C: colour", "Ctrl+Z / Ctrl+Y: undo, redo", "S snow  H fire  L lights", "R: Kyiv / London",
     "F2 save   F3 load", "M: music   F: full screen", 0};
 
@@ -246,7 +256,8 @@ void xt_ui_strip(int x, int y, int w, int h)
             "Decorate", XT_F_TEXT13, GK_SHADOW);
         ink = gk_role(GK_R_TEXT);
         for (i = 0; xt_keys[i] && ty + 12 * i + 12 < xt_lr[XT_LR_TOOL][1] + xt_lr[XT_LR_TOOL][3]; i++)
-            bx_text(tx + 6, ty + 6 + 12 * i, xt_keys[i], ink, XT_F_TEXT10);
+            if (ty + 6 + 12 * i <= y + h - 1 && ty + 6 + 12 * i + 11 >= y)   /* meets the strip */
+                bx_text(tx + 6, ty + 6 + 12 * i, xt_keys[i], ink, XT_F_TEXT10);
     }
     if (xt_meets(XT_LR_ACT, x, y, w, h)) {
         bx_fill(xt_lr[XT_LR_ACT][0], xt_lr[XT_LR_ACT][1], xt_lr[XT_LR_ACT][0] + xt_lr[XT_LR_ACT][2] - 1,

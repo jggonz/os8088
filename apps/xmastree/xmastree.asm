@@ -25,20 +25,23 @@
 %define CC_ONMOVE_PARTS             ; the eager carve may move; onmove re-reads
 %define CC_HAS_OVL
 %define CC_OVL_PART                 ; the ovl_* module rides inside the .O88
-%assign CC_PARTS_AFTER_OVL 3        ; lazy rows follow the overlay: the
+%assign CC_PARTS_AFTER_OVL 8        ; lazy rows follow the overlay: the
                                     ; decoration banks (XMASTREE-SPEC 4.3)
 %include "cc/crt0.asm"
 ; Eager rows first, then the overlay (eager); lazy rows after it.
-    CC_PARTS_BEGIN 6
+    CC_PARTS_BEGIN 11
       OS88_PART OP_ASSET, OP_COMP   ; 0 XTCORE.BIN: fonts + core UI art (IDs 0..)
-      OS88_PART OP_ASSET            ; 1 XTSOUND.BIN: song + effects banks (256..)
-                                    ;   plain while it is the skeleton's 137-byte
-                                    ;   placeholder (os88pkg refuses an lz4 that
-                                    ;   grows it); OP_COMP once the real bank lands
+      OS88_PART OP_ASSET, OP_COMP   ; 1 XTSOUND.BIN: music + effects banks (256..,
+                                    ;   tools/os88xmmus.py)
       CC_OVL_ROW                    ; 2 the ovl_* module
       OS88_PART OP_ASSET, OP_LAZY | OP_COMP   ; 3 XTDECC.BIN colour bank (XT_P_DECC)
       OS88_PART OP_ASSET, OP_LAZY | OP_COMP   ; 4 XTDECR.BIN colour, room tab (XT_P_DECR)
       OS88_PART OP_ASSET, OP_LAZY | OP_COMP   ; 5 XTDECM.BIN mono bank (XT_P_DECM)
+      OS88_PART OP_ASSET, OP_LAZY | OP_COMP   ; 6 XTTHR1.BIN rooms 1-8 thumbnails (4.7)
+      OS88_PART OP_ASSET, OP_LAZY | OP_COMP   ; 7 XTTHR2.BIN rooms 9-16
+      OS88_PART OP_ASSET, OP_LAZY | OP_COMP   ; 8 XTTHT1.BIN trees 1-8
+      OS88_PART OP_ASSET, OP_LAZY | OP_COMP   ; 9 XTTHT2.BIN trees 9-16
+      OS88_PART OP_ASSET, OP_LAZY | OP_COMP   ; 10 XTTHM.BIN every thumbnail, mono
     CC_PARTS_END
 %include "xmastree.gen.asm"
 %include "os88ui.inc"
@@ -47,6 +50,8 @@
 %define BX_TXID 248                 ; the UI text records: IDs 248..255 in XTCORE.BIN (ui lane)
 %include "breadxt/draw.inc"
 %include "cc/gk.inc"                ; the game kit's 3D widgets (SPEC.md 133)
+%define GKM_V2                      ; the second player: voices, routes, MIDI
+%define GKM_NV 8                    ;   (SPEC.md 133.9, the music lane)
 %include "cc/gkmus.inc"             ; the kit's music and effects (SPEC.md 133.8)
 %include "xmastree/xt_native.inc"   ; APPDATA, other instance, DECOMP, alert
 %include "xmastree/xt_draw.inc"     ; the room compositor (XR-API, draw lane)

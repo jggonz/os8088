@@ -331,7 +331,7 @@ static int xt_cheb(XTInt dx, XTInt dy)
 static int xt_try(XTByte s)
 {
     XTWord i, off, j, np, base;
-    XTInt best, d, ax, ay, qx, qy;
+    XTInt best, d, ax, ay, qx, qy, qxc, qyc;
     int bi, bd;
     xt_pt_attach = s;
     switch (s) {
@@ -360,8 +360,20 @@ static int xt_try(XTByte s)
         if (xt_lx < 0 || xt_lx >= (XTInt)VTW(XT_TM_W) || xt_ly < 0 || xt_ly >= (XTInt)VTW(XT_TM_H))
             return XT_R_NOTREE;
         if (xt_ly >= (XTInt)VTW(XT_TM_STANDY)) return XT_R_STAND;
-        if (!xt_tree_canopy(xt_lx, xt_ly)) return XT_R_NOTREE;
         xt_pt_x = xt_lx; xt_pt_y = xt_ly;
+        if (xt_tree_canopy(xt_lx, xt_ly)) return 0;
+        /* off the foliage: the nearest foliage cell whose centre is within 12 px (Chebyshev), above the stand */
+        best = XT_SNAP_RANGE + 1; ax = ay = 0;
+        for (qy = (XTInt)((xt_ly >> 2) - 3); qy <= (xt_ly >> 2) + 3; qy++)
+            for (qx = (XTInt)((xt_lx >> 2) - 3); qx <= (xt_lx >> 2) + 3; qx++) {
+                if (qx < 0 || qy < 0) continue;
+                qxc = (XTInt)(qx * 4 + 2); qyc = (XTInt)(qy * 4 + 2);
+                if (qyc >= (XTInt)VTW(XT_TM_STANDY)) continue;
+                d = (XTInt)xt_cheb((XTInt)(xt_lx - qxc), (XTInt)(xt_ly - qyc));
+                if (d < best && xt_tree_canopy(qxc, qyc)) { best = d; ax = qxc; ay = qyc; }
+            }
+        if (best > XT_SNAP_RANGE) return XT_R_NOTREE;
+        xt_pt_x = ax; xt_pt_y = ay;
         return 0;
     case XT_S_TOPPER:
         best = 1000; bi = -1;

@@ -13,10 +13,12 @@ Formats (XMASTREE-SPEC section 4, all little-endian):
   4.4 pack file       sector 0 header + directory, 512-aligned records
   4.5 room meta       656 bytes
   4.6 tree meta       <= 1,280 bytes
+  4.7 thumbnails      word-offset directory, then db wb, db 0, dw h + planes
   4.3 sprite bank     'XB' header, 16-byte defs, sprite table, icons table,
                       then sprite records (XTDECC.BIN colour, XTDECM.BIN mono)
 
     python3 tools/os88xmpack.py bank build/xmastree   # XTDECC/XTDECR/XTDECM together
+    python3 tools/os88xmpack.py thumbs build/xmastree/XTTH*.BIN   # 4.7 parts
 """
 
 import os
@@ -27,7 +29,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 
 MAGIC = b'XMPK'
 FORMAT = 1
-PACK_IDS = {'XMBASE': 1, 'XMROOM1': 2, 'XMROOM2': 3, 'XMMONO': 4}
+PACK_IDS = {'XMBASE': 1, 'XMROOM1': 2, 'XMROOM2': 3, 'XMMONO': 4, 'XMCGA': 5, 'XMSTART': 6}
 KIND_ROOM, KIND_TREE = 1, 2
 DEPTH_COLOUR, DEPTH_MONO = 0, 1
 REC_MAX = 65024
@@ -254,7 +256,8 @@ def read_pack(path, want_id=None, want_stamp=None):
     ents = []
     for i in range(n):
         kind, iid, depth, _z, sec, ln = struct.unpack_from('<BBBBHH', hdr, 16 + 8 * i)
-        if kind not in (KIND_ROOM, KIND_TREE) or not 1 <= iid <= 16 or depth not in (0, 1):
+        if kind not in (KIND_ROOM, KIND_TREE) or not 1 <= iid <= 16 or depth not in (0, 1, 2) \
+                or (depth == 2) != (pid == PACK_IDS['XMCGA']):
             raise PackError('%s: entry %d: kind %d id %d depth %d' % (path, i, kind, iid, depth))
         off = sec * 512
         if sec < 1 or off + ln > len(data) or ln > REC_MAX or ln < 6:
@@ -290,7 +293,7 @@ def read_pack(path, want_id=None, want_stamp=None):
 
 def check_entry(path, i, e):
     where = '%s: entry %d (%s %02d %s)' % (path, i, 'room' if e['kind'] == 1 else 'tree',
-                                          e['id'], 'mono' if e['depth'] else 'colour')
+                                          e['id'], ('colour', 'mono', 'cga')[e['depth']])
     meta, chunks = e['meta'], e['chunks']
     if e['kind'] == KIND_ROOM:
         if len(meta) != 656 or meta[0] != e['id']:
@@ -301,11 +304,11 @@ def check_entry(path, i, e):
         gx, gy, gwb, _z, gh = struct.unpack_from('<HHBBH', meta, 24)
         if gx % 8 or gwb * gh > 8192:
             raise PackError(where + ': glass box')
-        nplanes = 1 if e['depth'] else 4
+        nplanes = (4, 1, 1)[e['depth']]
         if len(chunks) != nplanes + 1:
             raise PackError(where + ': chunk count')
         for c in chunks[:nplanes]:
-            if len(c) != PLANE:
+            if len(c) != (CGA_PIC if e['depth'] == 2 else PLANE):
                 raise PackError(where + ': plane size %d' % len(c))
         if len(chunks[-1]) != gwb * gh:
             raise PackError(where + ': glass mask size')
@@ -319,8 +322,12 @@ def check_entry(path, i, e):
             raise PackError(where + ': chunk count')
         spr = chunks[0]
         wb, fl, sh = struct.unpack_from('<BBH', spr, 0)
-        if wb * 8 != w or sh != h or (fl & 1) != e['depth']:
+        if e['depth'] == 2:
+            if wb * 4 != cga_w(w) or sh != cga_h(h) or fl != 2:
+                raise PackError(where + ': cga sprite header')
+        elif wb * 8 != w or sh != h or (fl & 1) != e['depth']:
             raise PackError(where + ': sprite header')
+        h = sh
         per = wb * (2 if e['depth'] else 5)
         if len(spr) != 4 + per * h:
             raise PackError(where + ': sprite size')
@@ -332,6 +339,61 @@ def check_entry(path, i, e):
                 pl = r[k * wb:(k + 1) * wb]
                 if any(pl[j] & ~m[j] & 0xFF for j in range(wb)):
                     raise PackError(where + ': row %d not pre-masked' % y)
+
+
+# ---------------------------------------------------------------- 14.2 colour CGA
+
+CGA_PIC = 80 * 200          # 16,000: 320 x 200 at 2 bits a pixel, linear rows
+CGA_OF = {0: 0, 10: 1, 12: 2, 14: 3}     # source EGA index -> palette-0 colour
+
+
+def cga_w(w):
+    return (w * 5 + 6) // 7 + 3 & ~3
+
+
+def cga_h(h):
+    return (h * 25 + 21) // 42
+
+
+def _cga_byte(vals):
+    b = 0
+    for v in vals:
+        b = (b << 2) | v
+    return b
+
+
+def cga_picture(rows):
+    """A 320 x 200 room: 2 bits a pixel, leftmost pixel in bits 7-6,
+    linear rows (the CGA interleave is applied when the picture is put on
+    the screen, SPEC 14.2)."""
+    if len(rows) != 200 or len(rows[0]) != 320:
+        raise ValueError('a CGA room is 320 x 200')
+    out = bytearray()
+    for r in rows:
+        for x0 in range(0, 320, 4):
+            out.append(_cga_byte(CGA_OF[r[x0 + i]] for i in range(4)))
+    return bytes(out)
+
+
+def sprite_record_cga(rows, key):
+    """The 2bpp twin of 4.1: db wb, db flags (bit1), dw h; per row wb mask
+    bytes (two bits a pixel, both set where drawn) then wb colour bytes,
+    pre-masked."""
+    h = len(rows)
+    w = len(rows[0])
+    if w % 4 or not 1 <= w // 4 <= 80 or not 1 <= h <= 200:
+        raise ValueError('cga sprite %dx%d out of range' % (w, h))
+    wb = w // 4
+    out = bytearray(struct.pack('<BBH', wb, 2, h))
+    for r in rows:
+        m = bytearray()
+        c = bytearray()
+        for x0 in range(0, w, 4):
+            px = r[x0:x0 + 4]
+            m.append(_cga_byte(0 if v == key else 3 for v in px))
+            c.append(_cga_byte(0 if v == key else CGA_OF[v] for v in px))
+        out += m + c
+    return bytes(out)
 
 
 # ---------------------------------------------------------------- 4.3 banks
@@ -402,11 +464,11 @@ def read_bank(path, mono=None, first=0, total=None):
         if o < end_tables or o + 4 > len(b):
             raise PackError('%s: sprite %d offset %d' % (path, i, o))
         wb, fl, h = struct.unpack_from('<BBH', b, o)
-        m = fl & 1
+        m = 2 if fl & 2 else fl & 1
         if mono is not None and m != mono:
             raise PackError('%s: sprite %d depth flag %d' % (path, i, m))
-        per = wb * (2 if m else 5)
-        if not 1 <= wb <= 32 or not 1 <= h <= 255 or o + 4 + per * h > len(b):
+        per = wb * (5 if m == 0 else 2)
+        if not 1 <= wb <= 64 or not 1 <= h <= 255 or o + 4 + per * h > len(b):
             raise PackError('%s: sprite %d %dx%d runs out' % (path, i, wb * 8, h))
         for y in range(h):
             r = b[o + 4 + y * per:o + 4 + (y + 1) * per]
@@ -437,7 +499,8 @@ def read_bank(path, mono=None, first=0, total=None):
             if not first <= s_ < first + nspr:
                 continue
             s_ -= first
-            if sprites[s_][0] * 8 != w or sprites[s_][1] != h:
+            if (sprites[s_][2] == 2 and (sprites[s_][0] * 4, sprites[s_][1]) != (cga_w(w), cga_h(h))) \
+                    or (sprites[s_][2] != 2 and (sprites[s_][0] * 8 != w or sprites[s_][1] != h)):
                 raise PackError(where + ': sprite %d is %dx%d, def says %dx%d' %
                                 (s_, sprites[s_][0] * 8, sprites[s_][1], w, h))
         if px >= w or py >= h:
@@ -449,7 +512,10 @@ def read_bank(path, mono=None, first=0, total=None):
             if w > 48 or h > 40:
                 raise PackError(where + ': %dx%d needs a palette icon' % (w, h))
         elif ic >= total or (first <= ic < first + nspr and (
-                sprites[ic - first][0] * 8 > 48 or sprites[ic - first][1] > 40)):
+                (sprites[ic - first][2] != 2 and (sprites[ic - first][0] * 8 > 48 or
+                                                  sprites[ic - first][1] > 40)) or
+                (sprites[ic - first][2] == 2 and (sprites[ic - first][0] * 4 > cga_w(48) or
+                                                  sprites[ic - first][1] > cga_h(40))))):
             raise PackError(where + ': icon sprite %d' % ic)
         defs.append({'id': did, 'category': cat, 'surfaces': surf, 'flags': fl,
                      'nvar': nvar, 'nframes': nfr, 'spr0': spr0, 'w': w, 'h': h,
@@ -493,18 +559,125 @@ def read_bank_set(cpath, rpath, mpath):
     return hc, hr, hm
 
 
+def read_bank_cga(path, defs_from):
+    """XTDEC4.BIN: the whole catalog at depth 2, the same defs and sprite
+    count as XTDECM.BIN."""
+    hm, dm, sm = read_bank(defs_from, 1)
+    h4, d4, s4 = read_bank(path, 2)
+    if d4 != dm or h4['nsprites'] != hm['nsprites']:
+        raise PackError('%s: defs or sprite count differ from %s' % (path, defs_from))
+    return h4
+
+
+# ---------------------------------------------------------------- 4.7 thumbs
+
+THUMB_SIZES = {('XTTHR1', 0): (128, 96, 4, 8), ('XTTHR2', 0): (128, 96, 4, 8),
+               ('XTTHT1', 0): (96, 96, 4, 8), ('XTTHT2', 0): (96, 96, 4, 8)}
+
+
+def thumb_record(rows, w, nplanes):
+    """db wb, db 0, dw h, then nplanes planes of wb x h (plane-major,
+    bit 7 = leftmost): an opaque picture."""
+    h = len(rows)
+    out = bytearray(struct.pack('<BBH', w // 8, 0, h))
+    out += planes_of(rows, w, nplanes)
+    return bytes(out)
+
+
+def thumb_part(pics):
+    n = len(pics)
+    off = 2 * n
+    d = bytearray()
+    body = bytearray()
+    for pic in pics:
+        d += struct.pack('<H', off + len(body))
+        body += pic
+    return bytes(d + body)
+
+
+def read_thumbs(path):
+    """Independent reader for 4.7: the part's name says what it holds
+    (XTTHR1/2: 8 rooms 128 x 96 colour; XTTHT1/2: 8 trees 96 x 96 colour;
+    XTTHM: 16 rooms then 16 trees, mono)."""
+    with open(path, 'rb') as f:
+        b = f.read()
+    name = os.path.basename(path).split('.')[0].upper()
+    if name == 'XTTHM':
+        want = [(128, 96, 1)] * 16 + [(96, 96, 1)] * 16
+    elif name in ('XTTHR1', 'XTTHR2'):
+        want = [(128, 96, 4)] * 8
+    elif name in ('XTTHT1', 'XTTHT2'):
+        want = [(96, 96, 4)] * 8
+    else:
+        raise PackError('%s: not a thumbnail part' % path)
+    if len(b) > BANK_MAX:
+        raise PackError('%s: %d bytes, over %d' % (path, len(b), BANK_MAX))
+    n = len(want)
+    end = 2 * n
+    for i, (w, h, npl) in enumerate(want):
+        o = struct.unpack_from('<H', b, 2 * i)[0]
+        if o != end:
+            raise PackError('%s: picture %d at %d, want %d (packed in order)' % (path, i, o, end))
+        wb, z, hh = struct.unpack_from('<BBH', b, o)
+        if wb * 8 != w or z or hh != h:
+            raise PackError('%s: picture %d is %dx%d' % (path, i, wb * 8, hh))
+        end = o + 4 + wb * h * npl
+        if end > len(b):
+            raise PackError('%s: picture %d runs out' % (path, i))
+    if end != len(b):
+        raise PackError('%s: %d trailing bytes' % (path, len(b) - end))
+    return n
+
+
+def check_alternates(paths):
+    """An asset that is in more than one pack (the starter pack XMSTART
+    repeats R01, T01, T05, T08, T16 at depths 0 and 1) must be the SAME
+    record in each: the runtime may load either.  `paths`: every pack."""
+    seen = {}
+    with_stamp = set()
+    for p in paths:
+        hdr, ents = read_pack(p)
+        with_stamp.add(hdr['stamp'])
+        with open(p, 'rb') as f:
+            data = f.read()
+        for e in ents:
+            key = (e['kind'], e['id'], e['depth'])
+            rec = data[e['sector'] * 512:e['sector'] * 512 + e['length']]
+            if key in seen and seen[key][1] != rec:
+                raise PackError('%s and %s: %s %02d depth %d differ' % (
+                    seen[key][0], p, 'room' if e['kind'] == KIND_ROOM else 'tree',
+                    e['id'], e['depth']))
+            seen.setdefault(key, (p, rec))
+    if len(with_stamp) != 1:
+        raise PackError('the packs carry different stamps: %s' %
+                        ' '.join('%04X' % s_ for s_ in sorted(with_stamp)))
+    return len(seen)
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
-    if len(argv) < 2 or argv[0] not in ('check', 'dump', 'bank'):
+    if len(argv) < 2 or argv[0] not in ('check', 'dump', 'bank', 'thumbs'):
         print(__doc__)
         return 2
     rc = 0
+    if argv[0] == 'thumbs':
+        for p in argv[1:]:
+            try:
+                n = read_thumbs(p)
+            except (PackError, OSError) as e:
+                print('os88xmpack: %s' % e, file=sys.stderr)
+                rc = 1
+                continue
+            print('%s: ok (%d pictures, %d bytes)' % (p, n, os.path.getsize(p)))
+        return rc
     if argv[0] == 'bank':
         # bank DIR: XTDECC.BIN, XTDECR.BIN and XTDECM.BIN in DIR, together
         for dd in argv[1:]:
             ps = [os.path.join(dd, n + '.BIN') for n in ('XTDECC', 'XTDECR', 'XTDECM')]
             try:
                 hs = read_bank_set(*ps)
+                ps.append(os.path.join(dd, 'XTDEC4.BIN'))
+                hs = hs + (read_bank_cga(ps[-1], ps[2]),)
             except (PackError, OSError) as e:
                 print('os88xmpack: %s' % e, file=sys.stderr)
                 rc = 1
@@ -530,6 +703,13 @@ def main(argv=None):
                     len(e['meta']), [len(c) for c in e['chunks']]))
         else:
             print('%s: ok (%d entries)' % (p, hdr['n']))
+    if argv[0] == 'check' and len(argv) > 2 and not rc:
+        try:
+            n = check_alternates(argv[1:])
+            print('all packs: one stamp, %d distinct assets, alternates identical' % n)
+        except PackError as e:
+            print('os88xmpack: %s' % e, file=sys.stderr)
+            rc = 1
     return rc
 
 

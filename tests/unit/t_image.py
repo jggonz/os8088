@@ -135,7 +135,12 @@ DATA_IMAGES = ["apps.img", "apps120.img", "apps720.img", "apps360.img",
 # disks (`make pagedeskdisk`), the 360KB pair among them (PAGEDESK-SPEC
 # 20.22.2.8)
 OPTIONAL_DATA = ["pagedesk.img", "pagedesk120.img", "pagedesk720.img",
-                 "pagedesk360.img", "pagedesk360b.img"]
+                 "pagedesk360.img", "pagedesk360b.img",
+                 # ...and Christmas Tree Decorator's (`make xmastreedisk`), the
+                 # plan in tools/os88xmdisk.py: one disk at 1.44MB and 1.2MB,
+                 # two at 720KB, four at 360KB
+                 "xmastree.img", "xmastree120.img", "xmastree720.img", "xmastree720b.img",
+                 "xmastree360.img", "xmastree360b.img", "xmastree360c.img", "xmastree360d.img"]
 
 
 class Vol:

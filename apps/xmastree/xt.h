@@ -30,7 +30,7 @@
 /* The free heap below which the launch is refused with a toast: kern_small's
  * 128KB machine and a crowded heap answer here, not halfway through a load.
  * PLACEHOLDER - XMASTREE-SPEC pins the measured working set. */
-#define XT_MIN_FREE_KB 160
+#define XT_MIN_FREE_KB 172       /* +12: the music bank rides the eager carve */
 
 /* the outer window's floor (os88_wm_minsize): the room's 448 columns and a
  * strip of toolbox; capped by the kernel at the display, so a CGA desktop
@@ -140,8 +140,13 @@ int  xt_to_display_y(int ly);
  * bounded slices. A display rect is absolute and inclusive; a logical one
  * (xt_dirty, the scene's hook) is room space.                              */
 #define XT_Q_MAX       48       /* queued display rects (40 snow cells fit) */
-#define XT_SLICE_PIT   35800u   /* a slice's time: 30 ms of pit_now (838 ns) */
-#define XT_FIRST_BYTES 1024     /* a strip's band bytes before its cost is known */
+#define XT_SLICE_PIT   47700u   /* a slice's time: 40 ms of pit_now (838 ns) */
+#define XT_WAKE_SLICES 6        /* slices one wake may run while nothing is queued */
+#define XT_MIN_ROWS    8        /* a strip's floor: its fixed cost (the tree's
+                                 * clip, the chrome's panel, bx_out's call) is
+                                 * worth ~2-6 rows on the XT (xmperf) */
+#define XT_FIRST_UNIT  120u     /* pit units per byte column per row, a first
+                                 * guess (a room row is ~5.5 ms on the XT) */
 void xt_invalidate(int x1, int y1, int x2, int y2);
 void xt_invalidate_all(void);
 void xt_invalidate_region(int which);   /* XT_LR_* */
@@ -213,10 +218,10 @@ unsigned xt_glass_seg(unsigned base);
 #define XT_P_DECC      3        /* XTDECC.BIN: colour defs, icons, sprites < BANK2 */
 #define XT_P_DECR      4        /* XTDECR.BIN: colour sprites >= XT_SPR_BANK2 */
 #define XT_P_DECM      5        /* XTDECM.BIN: the mono bank, every sprite */
-#ifndef XT_SPR_BANK2
-#define XT_SPR_BANK2   17       /* the first room-tab sprite (xt_ids.h will say) */
-#endif
+
 #define XT_DEFIX_MAX   64       /* def ids cached by index */
+#define XT_P_THR1      6        /* XTTHR1.BIN .. XTTHT2.BIN: colour thumbnails, */
+#define XT_P_THM       10       /* 8 a part; XTTHM.BIN: all 32 mono (4.7) */
 int  xt_part_need(int part);    /* 0 = here (fetched now or before) */
 void xt_part_drop(int part);
 int  xt_bank_open(void);        /* the bank for the current depth */
@@ -228,6 +233,18 @@ int  xt_bank_ok(void);          /* the bank(s) for this depth are open */
  * next callback (parts move between callbacks, never inside one) */
 unsigned xt_spr_at(unsigned spr);
 extern unsigned xt_spr_seg;
+/* Thumbnails (4.7; the UI's selectors). xt_thumb_open fetches the part that
+ * holds (kind, id) at this depth - a DISK read, so from a command, never a
+ * paint - and drops any other thumbnail part (one at a time: they share the
+ * eighth claim with the pack scratch, and a pack load drops it first).
+ * xt_thumb_at answers the picture's offset for xr_pic, 0 when its part is
+ * not here (open it again), with the part's segment in xt_thumb_seg - good
+ * until the next callback. kind: XP_KIND_ROOM / XP_KIND_TREE, id 1..16. */
+#define xt_thumb_open ovl_xt_thumb_open
+int  xt_thumb_open(int kind, int id);   /* 0 here, -1 refused (xp_err says) */
+unsigned xt_thumb_at(int kind, int id);
+void xt_thumb_close(void);
+extern unsigned xt_thumb_seg;
 
 /* ---- effects (7.4) ------------------------------------------------------ */
 #define XT_Q_AUTO      0
@@ -240,11 +257,9 @@ extern unsigned xt_spr_seg;
 #define XT_SNOW_HIGH   40
 #define XT_SNOW_ROWS   4        /* a dot's cell: logical rows y .. y+3 */
 #define XT_CAT_IDLE_TICKS 55    /* ~3 s between the cat's idle frames */
-#define XT_DEF_STRING  15       /* 5.3's light string */
-#define XT_DEF_CAT     24
-#ifndef XT_SPR_FLAME
-#define XT_SPR_FLAME   0        /* 9 flame sprites: size*3 + frame (xt_ids.h) */
-#endif
+#define XT_DEF_STRING  XT_DEC_LIGHTS    /* 5.3's light string */
+#define XT_DEF_CAT     XT_DEC_CAT
+#define XT_SPR_FLAME   XT_SPR_FLAME_S   /* 9 flame sprites: size*3 + frame */
 extern int xt_quality;          /* XT_Q_* (settings) */
 int  xt_fx_tier(void);
 void xt_fx_reset(void);         /* after a room change or an effect switch */
@@ -264,7 +279,7 @@ void xt_load_failed(int code);  /* a pack load refused: XP_E_*, xp_err_pack. UI 
 void xt_slice_start(void);      /* the first wake: open the first scene. UI */
 const char *xt_route_text(void);/* the music route in effect, in words */
 void xt_music(int play);
-void xt_music_tick(void);       /* the music clock (gkm_tick; music lane: xa_tick) */
+void xt_music_tick(void);       /* the music clock: gkm_tick, then xa_tick */
 
 /* ---- the stopwatch (xt_native.inc): 838 ns units, read by the perf row ---- */
 #define XT_PF_INPUT    0        /* mark: an input that produced work */
@@ -275,7 +290,14 @@ void xt_music_tick(void);       /* the music clock (gkm_tick; music lane: xa_tic
 #define XT_PF_FULL     5        /* span: a whole-window invalidate -> drained */
 #define XT_PF_LOAD     6        /* span: one pack load */
 #define XT_PF_TICKLOAD 7        /* span: music tick gap while a load runs */
-extern unsigned xt_pf[48];      /* {mark lo hi, last lo hi, max lo hi} x 8 */
+#define XT_PF_PHASE    8        /* mark: a strip's phase began */
+#define XT_PF_COMPOSE  9        /* sum/count: xt_room_compose */
+#define XT_PF_UI       10       /* sum/count: xt_ui_strip */
+#define XT_PF_OUT      11       /* sum/count: bx_out */
+#define XT_PF_GAP      12       /* sum/count: a slice's end to the next one's start */
+extern unsigned xt_pf[78];      /* {mark lo hi, last lo hi, max lo hi} x 13 */
+void xt_pf_add(int i, int from);
+extern int xt_pf_rows;          /* rows composed (the perf row reads it) */
 void xt_pf_mark(int i);
 void xt_pf_span(int i, int from);
 unsigned xt_pf_elapsed(int from);   /* since mark[from], <= 65535 (55 ms) */

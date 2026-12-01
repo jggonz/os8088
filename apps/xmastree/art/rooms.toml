@@ -27,7 +27,7 @@
 name = "Kyiv"
 label = "Balcony Apartment"
 skirting_y = 221
-tree = [ { cx = 136, floor_y = 316, clear_h = 280 }, { cx = 232, floor_y = 320, clear_h = 280 } ]
+tree = [ { cx = 176, floor_y = 316, clear_h = 280 }, { cx = 328, floor_y = 316, clear_h = 280 } ]
 floor = [ [[0, 223], [447, 223], [447, 335], [0, 335]] ]
 wall = [ [[0, 15], [235, 15], [235, 219], [0, 219]],
          [[300, 172], [315, 172], [315, 219], [300, 219]] ]
@@ -40,7 +40,7 @@ heat = { kind = "none" }
 name = "Lviv"
 label = "Old Town Flat"
 skirting_y = 231
-tree = [ { cx = 262, floor_y = 316, clear_h = 280 }, { cx = 110, floor_y = 318, clear_h = 280 } ]
+tree = [ { cx = 240, floor_y = 316, clear_h = 280 }, { cx = 120, floor_y = 316, clear_h = 280 } ]
 floor = [ [[0, 233], [447, 233], [447, 335], [0, 335]] ]
 wall = [ [[0, 28], [19, 28], [19, 229], [0, 229]],
          [[100, 28], [121, 28], [121, 187], [100, 187]],
@@ -56,7 +56,7 @@ heat = { kind = "stove", opening = [360, 189, 36, 35] }
 name = "Paris"
 label = "Attic Apartment"
 skirting_y = 220
-tree = [ { cx = 124, floor_y = 318, clear_h = 280 }, { cx = 290, floor_y = 320, clear_h = 280 } ]
+tree = [ { cx = 160, floor_y = 318, clear_h = 280 }, { cx = 240, floor_y = 318, clear_h = 280 } ]
 floor = [ [[0, 224], [447, 224], [447, 335], [0, 335]] ]
 wall = [ [[48, 30], [191, 30], [191, 219], [48, 219]],
          [[0, 140], [47, 140], [47, 219], [0, 219]],
@@ -71,7 +71,7 @@ heat = { kind = "fireplace", opening = [361, 172, 41, 52] }
 name = "London"
 label = "Bay Window Flat"
 skirting_y = 227
-tree = [ { cx = 250, floor_y = 318, clear_h = 280 }, { cx = 120, floor_y = 320, clear_h = 280 } ]
+tree = [ { cx = 200, floor_y = 318, clear_h = 280 }, { cx = 120, floor_y = 318, clear_h = 280 } ]
 floor = [ [[0, 241], [447, 241], [447, 335], [0, 335]] ]
 wall = [ [[228, 30], [287, 30], [287, 224], [228, 224]],
          [[288, 30], [393, 30], [393, 139], [288, 139]],
@@ -86,7 +86,7 @@ heat = { kind = "fireplace", opening = [325, 182, 37, 45] }
 name = "Berlin"
 label = "Altbau Apartment"
 skirting_y = 242
-tree = [ { cx = 216, floor_y = 318, clear_h = 280 }, { cx = 120, floor_y = 320, clear_h = 280 } ]
+tree = [ { cx = 224, floor_y = 318, clear_h = 280 }, { cx = 120, floor_y = 318, clear_h = 280 }, { cx = 328, floor_y = 318, clear_h = 280 } ]
 floor = [ [[0, 244], [447, 244], [447, 335], [0, 335]] ]
 wall = [ [[136, 24], [295, 24], [295, 235], [136, 235]],
          [[0, 24], [9, 24], [9, 235], [0, 235]] ]
@@ -99,7 +99,7 @@ heat = { kind = "none" }
 name = "Prague"
 label = "Rooftop Loft"
 skirting_y = 219
-tree = [ { cx = 190, floor_y = 316, clear_h = 280 }, { cx = 120, floor_y = 318, clear_h = 280 } ]
+tree = [ { cx = 224, floor_y = 316, clear_h = 280 }, { cx = 120, floor_y = 316, clear_h = 280 } ]
 floor = [ [[0, 222], [447, 222], [447, 335], [0, 335]] ]
 wall = [ [[0, 30], [31, 30], [31, 133], [0, 133]],
          [[120, 30], [299, 30], [299, 133], [120, 133]],
@@ -113,7 +113,7 @@ heat = { kind = "stove", opening = [366, 168, 28, 26] }
 name = "Amsterdam"
 label = "Canal House"
 skirting_y = 233
-tree = [ { cx = 110, floor_y = 318, clear_h = 280 }, { cx = 270, floor_y = 320, clear_h = 280 } ]
+tree = [ { cx = 120, floor_y = 318, clear_h = 280 }, { cx = 328, floor_y = 318, clear_h = 280 }, { cx = 224, floor_y = 318, clear_h = 280 } ]
 floor = [ [[0, 236], [447, 236], [447, 335], [0, 335]] ]
 wall = [ [[0, 28], [199, 28], [199, 231], [0, 231]],
          [[316, 28], [327, 28], [327, 213], [316, 213]] ]
@@ -127,7 +127,7 @@ heat = { kind = "none" }
 name = "Stockholm"
 label = "Nordic Studio"
 skirting_y = 232
-tree = [ { cx = 160, floor_y = 318, clear_h = 280 }, { cx = 330, floor_y = 320, clear_h = 280 } ]
+tree = [ { cx = 184, floor_y = 318, clear_h = 280 }, { cx = 328, floor_y = 318, clear_h = 280 }, { cx = 256, floor_y = 318, clear_h = 280 } ]
 floor = [ [[0, 241], [447, 241], [447, 335], [0, 335]] ]
 wall = [ [[86, 30], [217, 30], [217, 229], [86, 229]],
          [[220, 24], [443, 24], [443, 47], [220, 47]] ]
@@ -140,7 +140,7 @@ heat = { kind = "stove", opening = [31, 179, 30, 33] }
 name = "New York"
 label = "Brick Loft"
 skirting_y = 224
-tree = [ { cx = 124, floor_y = 318, clear_h = 280 }, { cx = 300, floor_y = 320, clear_h = 280 } ]
+tree = [ { cx = 120, floor_y = 318, clear_h = 280 }, { cx = 328, floor_y = 318, clear_h = 280 }, { cx = 224, floor_y = 318, clear_h = 280 } ]
 floor = [ [[0, 228], [447, 228], [447, 335], [0, 335]] ]
 wall = [ [[0, 30], [175, 30], [175, 219], [0, 219]] ]
 shelf = [ { x1 = 178, x2 = 258, y = 195, kind = "sill" },
@@ -154,7 +154,7 @@ heat = { kind = "none" }
 name = "Miami"
 label = "Oceanfront Condo"
 skirting_y = 224
-tree = [ { cx = 128, floor_y = 318, clear_h = 280 }, { cx = 330, floor_y = 320, clear_h = 280 } ]
+tree = [ { cx = 128, floor_y = 318, clear_h = 280 }, { cx = 328, floor_y = 318, clear_h = 280 }, { cx = 224, floor_y = 318, clear_h = 280 } ]
 floor = [ [[0, 232], [447, 232], [447, 335], [0, 335]] ]
 wall = [ [[36, 22], [215, 22], [215, 221], [36, 221]] ]
 shelf = [  ]
@@ -166,7 +166,7 @@ heat = { kind = "none" }
 name = "San Francisco"
 label = "Victorian Flat"
 skirting_y = 226
-tree = [ { cx = 150, floor_y = 318, clear_h = 280 }, { cx = 310, floor_y = 320, clear_h = 280 } ]
+tree = [ { cx = 200, floor_y = 318, clear_h = 280 }, { cx = 328, floor_y = 318, clear_h = 280 } ]
 floor = [ [[0, 228], [447, 228], [447, 335], [0, 335]] ]
 wall = [ [[104, 40], [199, 40], [199, 219], [104, 219]],
          [[0, 40], [199, 40], [199, 129], [0, 129]] ]
@@ -180,7 +180,7 @@ heat = { kind = "fireplace", opening = [27, 170, 47, 58] }
 name = "Seattle"
 label = "Rainy City Studio"
 skirting_y = 216
-tree = [ { cx = 120, floor_y = 318, clear_h = 280 }, { cx = 310, floor_y = 320, clear_h = 280 } ]
+tree = [ { cx = 120, floor_y = 318, clear_h = 280 }, { cx = 328, floor_y = 318, clear_h = 280 }, { cx = 224, floor_y = 318, clear_h = 280 } ]
 floor = [ [[0, 230], [447, 230], [447, 335], [0, 335]] ]
 wall = [ [[0, 26], [195, 26], [195, 211], [0, 211]],
          [[200, 196], [439, 196], [439, 211], [200, 211]] ]
@@ -193,7 +193,7 @@ heat = { kind = "none" }
 name = "Barcelona"
 label = "Eixample Apartment"
 skirting_y = 221
-tree = [ { cx = 120, floor_y = 318, clear_h = 280 }, { cx = 310, floor_y = 320, clear_h = 280 } ]
+tree = [ { cx = 152, floor_y = 318, clear_h = 280 }, { cx = 328, floor_y = 318, clear_h = 280 }, { cx = 224, floor_y = 318, clear_h = 280 } ]
 floor = [ [[0, 226], [447, 226], [447, 335], [0, 335]] ]
 wall = [ [[0, 30], [199, 30], [199, 219], [0, 219]],
          [[408, 30], [447, 30], [447, 219], [408, 219]] ]
@@ -206,7 +206,7 @@ heat = { kind = "none" }
 name = "Tokyo"
 label = "Compact Studio"
 skirting_y = 205
-tree = [ { cx = 180, floor_y = 318, clear_h = 280 }, { cx = 90, floor_y = 320, clear_h = 280 } ]
+tree = [ { cx = 192, floor_y = 318, clear_h = 280 }, { cx = 120, floor_y = 318, clear_h = 280 }, { cx = 328, floor_y = 318, clear_h = 280 } ]
 floor = [ [[0, 208], [447, 208], [447, 335], [0, 335]] ]
 wall = [ [[128, 36], [223, 36], [223, 201], [128, 201]],
          [[222, 120], [317, 120], [317, 203], [222, 203]] ]
@@ -220,7 +220,7 @@ heat = { kind = "none" }
 name = "Rome"
 label = "Courtyard Flat"
 skirting_y = 230
-tree = [ { cx = 120, floor_y = 318, clear_h = 280 }, { cx = 320, floor_y = 320, clear_h = 280 } ]
+tree = [ { cx = 200, floor_y = 318, clear_h = 280 }, { cx = 120, floor_y = 318, clear_h = 280 }, { cx = 328, floor_y = 318, clear_h = 280 } ]
 floor = [ [[0, 234], [447, 234], [447, 335], [0, 335]] ]
 wall = [ [[0, 30], [219, 30], [219, 225], [0, 225]],
          [[420, 30], [447, 30], [447, 225], [420, 225]] ]
@@ -232,8 +232,8 @@ heat = { kind = "none" }
 [R16]
 name = "Istanbul"
 label = "Bosphorus Apartment"
-skirting_y = 212
-tree = [ { cx = 120, floor_y = 318, clear_h = 280 }, { cx = 300, floor_y = 320, clear_h = 280 } ]
+skirting_y = 231
+tree = [ { cx = 120, floor_y = 318, clear_h = 280 }, { cx = 328, floor_y = 318, clear_h = 280 }, { cx = 224, floor_y = 318, clear_h = 280 } ]
 floor = [ [[0, 231], [447, 231], [447, 335], [0, 335]] ]
 wall = [ [[0, 34], [159, 34], [159, 209], [0, 209]] ]
 shelf = [ { x1 = 0, x2 = 165, y = 212, kind = "ledge" },
