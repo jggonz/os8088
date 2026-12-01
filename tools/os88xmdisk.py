@@ -72,9 +72,9 @@ FILES = {
     "XMMONO.XPK": ("xmastree/XMMONO.XPK", "Black and white set", None,
                    "every room and every tree in black and white"),
     # pending lanes (estimate = the lane's last built size, or a guess)
-    "XMCGA.XPK": ("xmastree/XMCGA.XPK", "CGA colour set", 152064,
+    "XMCGA.XPK": ("xmastree/XMCGA.XPK", "CGA colour set", None,
                   "every room and tree in four-colour CGA"),
-    "XMASCGA.O88": ("xmascga.o88", None, 120000,
+    "XMASCGA.O88": ("xmascga.o88", None, None,
                     "the full-screen four-colour CGA program"),
     "XMSTART.XPK": ("xmastree/XMSTART.XPK", "Starter scene", None,
                     "a starter room and tree, in colour and in black and white"),
@@ -85,8 +85,10 @@ FILES = {
 # a complete game (every tree and Kyiv in colour, every room in black and
 # white) and a rooms disk. 360 KB: four disks; the program disk carries a
 # small starter pack so a first scene needs no swap on either kind of machine.
-# The CGA sibling program and its pack always share a floppy, so a CGA-colour
-# player runs it from that disk with no swap at all.
+# XMASCGA.O88 sits beside XMASTREE.O88 on every program disk (the windowed
+# program starts it BY NAME from its own folder, XMASTREE-SPEC 14) and again
+# beside XMCGA.XPK, so a CGA-colour player can also run it from the disk that
+# holds its pictures with no swap at all.
 ALL = ["XMASTREE.O88", "HELP.TXT", "XMBASE.XPK", "XMROOM1.XPK", "XMROOM2.XPK",
        "XMMONO.XPK", "XMCGA.XPK", "XMASCGA.O88"]
 DISKS = [
@@ -95,11 +97,12 @@ DISKS = [
     dict(img="xmastree120.img", kb=1200, set=1, of=1,
          title="Christmas Tree Decorator", files=ALL),
     dict(img="xmastree720.img", kb=720, set=1, of=2, title="Program disk",
-         files=["XMASTREE.O88", "HELP.TXT", "XMBASE.XPK", "XMMONO.XPK"]),
+         files=["XMASTREE.O88", "HELP.TXT", "XMBASE.XPK", "XMMONO.XPK",
+                "XMASCGA.O88"]),
     dict(img="xmastree720b.img", kb=720, set=2, of=2, title="Rooms and CGA disk",
          files=["XMROOM1.XPK", "XMROOM2.XPK", "XMCGA.XPK", "XMASCGA.O88"]),
     dict(img="xmastree360.img", kb=360, set=1, of=4, title="Program disk",
-         files=["XMASTREE.O88", "HELP.TXT", "XMSTART.XPK"]),
+         files=["XMASTREE.O88", "HELP.TXT", "XMSTART.XPK", "XMASCGA.O88"]),
     dict(img="xmastree360b.img", kb=360, set=2, of=4,
          title="Black and white and rooms 2-8 disk",
          files=["XMMONO.XPK", "XMROOM1.XPK"]),
@@ -371,6 +374,11 @@ def cmd_stage(a):
         put.append(n)
         with open(p, "rb") as f, open(os.path.join(a.dir, n), "wb") as g:
             g.write(f.read())
+    if "XMASCGA.O88" in put and "XMCGA.XPK" in left:     # a program with no pictures
+        put.remove("XMASCGA.O88")
+        left.append("XMASCGA.O88")
+        os.unlink(os.path.join(a.dir, "XMASCGA.O88"))
+        tot -= os.path.getsize(src_path("XMASCGA.O88", bdir))
     print("stage: %s (%d bytes)" % (" ".join(put), tot))
     if left:
         print("stage: LEFT OUT (does not fit one archive): " + " ".join(left))

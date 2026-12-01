@@ -80,9 +80,13 @@ On a monochrome screen (Hercules, or CGA in its windowed two-colour mode)
 only the black and white set is used.
 
 CGA COLOUR
-If your disks hold XMASCGA.O88 and XMCGA.XPK, run XMASCGA.O88 from the disk
-they are on for the full-screen four-colour CGA version of the same game.
-Scenes saved in one open in the other.
+XMASCGA.O88 is the full-screen four-colour CGA version of the same game. It
+reads its pictures from XMCGA.XPK. Choose Decorate > Colour CGA Screen and
+the game hands your scene over and closes; XMASCGA.O88 must be in the same
+folder or disk as XMASTREE.O88, and the game says "XMASCGA.O88 not found"
+if it is not. You can also start XMASCGA.O88 yourself, from any disk that
+holds it. Scenes saved in one open in the other. Leave takes you back to
+the desktop.
 
 HARD DISK
 Make a folder named XMASTREE on the hard disk and copy every file from every
