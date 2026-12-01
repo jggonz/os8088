@@ -440,6 +440,7 @@ The tree's own worked examples. When a convention is unclear, the shortest packa
 | Wire Arena | `apps/wirearena/wirearena.asm` | §128 | no |
 | WireChat | `apps/wirechat/wirechat.asm` | §113 | yes |
 | WireFleet | `apps/wirefleet/wirefleet.asm` | §114 | yes |
+| XMASCGA | `apps/xmascga/xmascga.asm` |  | no |
 | XMASTREE | `apps/xmastree/xmastree.asm` | §140 | no |
 | XTMP3 | `apps/xtmp3/xtmp3.asm` | §121 | yes |
 | isoTron | `apps/isotron/isotron.asm` | §108 | yes |
