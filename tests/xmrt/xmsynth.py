@@ -1,21 +1,24 @@
 #!/usr/bin/env python3
 """xmsynth.py - SYNTHETIC packs and decoration banks for the runtime lane.
 
-    python3 tests/xmrt/xmsynth.py OUTDIR
+    python3 tests/xmrt/xmsynth.py OUTDIR [REALPACKS]
 
 A throwaway stand-in for the art lane's tools/os88xmpack.py, written only so
 the pack reader (apps/xmastree/xt_pack.c) and the compose loop can be driven
 end to end before the real art lands. It writes, to XMASTREE-SPEC 4.1-4.6:
 
-  XTDECC.BIN / XTDECM.BIN   decoration banks (colour / mono): flames (sprites
-                            0..8), bauble (def 1), gift (20), cat (24),
-                            wreath (25)
+  XTDECC.BIN / XTDECR.BIN   the colour decoration bank's two parts (4.3):
+                            sprites below / from XT_SPR_BANK2 (xt_ids.h, else
+                            17): flames (0..8), bauble (def 1), gift (20),
+                            cat (24), wreath (25)
+  XTDECM.BIN                the mono bank, every sprite
   XMBASE.XPK                room 1 "Kyiv" + tree 1 "Classic Fir", colour
   XMROOM1.XPK               room 4 "London" (fireplace), colour
   XMMONO.XPK                rooms 1, 4 and tree 1, mono
   bad-damaged/XMROOM1.XPK   one byte flipped inside London's record
   bad-stamp/XMROOM1.XPK     another build's content stamp
-  rowmap.txt                nothing; the row map is tested by t_rowmap.c
+  real-damaged/, real-stamp/ the art lane's real XMROOM1.XPK (REALPACKS),
+                            London's record flipped / another build's stamp
 
 The pictures are deliberately plain (flat colours, a window, a fireplace, a
 triangle tree) - recognisable on the glass, not art. Runtime lane; never part
@@ -30,7 +33,23 @@ sys.path.insert(0, os.path.join(HERE, "..", "..", "tools"))
 import os88lz as lz  # noqa: E402
 
 W, H, WB = 448, 336, 56
-STAMP = 0x5854
+
+
+def ids_value(name, default):
+    """a #define out of the generated apps/xmastree/xt_ids.h, else `default`"""
+    path = os.path.join(HERE, "..", "..", "apps", "xmastree", "xt_ids.h")
+    try:
+        for line in open(path):
+            f = line.split()
+            if len(f) >= 3 and f[0] == "#define" and f[1] == name:
+                return int(f[2], 0)
+    except OSError:
+        pass
+    return default
+
+
+STAMP = ids_value("XT_CONTENT_STAMP", 0x5854)
+BANK2 = ids_value("XT_SPR_BANK2", 17)       # xt.h's default until xt_ids.h says
 KEY = None
 
 
@@ -335,21 +354,33 @@ def bank(mono):
         sprs.append(sprite(32, 32, wreath(v), mono))
     defs.append((25, 1, 1 << 0, 0, 2, 1, spr0, 32, 32, 16, 16, 1, 2, 0))
     defs.sort()
-    hdr = 10
+    if mono:
+        return bank_bytes(defs, sprs, 0)
+    return bank_bytes(defs, sprs[:BANK2], 0), bank_bytes([], sprs[BANK2:], BANK2)
+
+
+def bank_bytes(defs, sprs, first):
+    """4.3: 'X','B', 1, ndefs, nsprites, defs_off, sprtab_off, icons_off;
+    defs, sprtab (from sprite `first`), icons (FFFF: the sprite itself)."""
+    hdr = 12
     defs_off = hdr
     spr_off = defs_off + 16 * len(defs)
-    data_off = spr_off + 2 * len(sprs)
-    out = bytearray(b"XB" + bytes([1, len(defs)]) + struct.pack("<HHH", len(sprs), defs_off, spr_off))
+    icons_off = spr_off + 2 * len(sprs)
+    data_off = icons_off + 2 * len(defs)
+    out = bytearray(b"XB" + bytes([1, len(defs)]) +
+                    struct.pack("<HHHH", len(sprs), defs_off, spr_off, icons_off))
     for d in defs:
         out += struct.pack("<BBBBBBHBBBBBBH", *d)
     offs, blob = [], bytearray()
-    for s in sprs:
+    for sp in sprs:
         offs.append(data_off + len(blob))
-        blob += s
+        blob += sp
     for o in offs:
         out += struct.pack("<H", o)
+    out += b"\xff\xff" * len(defs)
     out += blob
     assert len(out) <= 65024, len(out)
+    assert first == 0 or not defs
     return bytes(out)
 
 
@@ -403,7 +434,9 @@ def main():
     os.makedirs(os.path.join(out, "bad-damaged"), exist_ok=True)
     os.makedirs(os.path.join(out, "bad-stamp"), exist_ok=True)
     w = lambda name, data: open(os.path.join(out, name), "wb").write(data)
-    w("XTDECC.BIN", bank(False))
+    decc, decr = bank(False)
+    w("XTDECC.BIN", decc)
+    w("XTDECR.BIN", decr)
     w("XTDECM.BIN", bank(True))
     w("XMBASE.XPK", pack(1, [(1, 1, 0, room_record(1, False)), (2, 1, 0, tree_record(False))]))
     lon = room_record(4, False)
@@ -414,6 +447,22 @@ def main():
     bad[512 + 700] ^= 0x40                       # inside London's meta/chunks
     w("bad-damaged/XMROOM1.XPK", bytes(bad))
     w("bad-stamp/XMROOM1.XPK", pack(2, [(1, 4, 0, lon)], stamp=STAMP ^ 0x0101))
+    real = sys.argv[2] if len(sys.argv) > 2 else None
+    if real:                                    # the art lane's real XMROOM1
+        raw = bytearray(open(os.path.join(real, "XMROOM1.XPK"), "rb").read())
+        n = struct.unpack_from("<H", raw, 8)[0]
+        for i in range(n):                      # London's record, one byte flipped
+            kind, rid, depth, _, sec, ln = struct.unpack_from("<BBBBHH", raw, 16 + 8 * i)
+            if kind == 1 and rid == 4 and depth == 0:
+                raw[sec * 512 + ln // 2] ^= 0x40
+        os.makedirs(os.path.join(out, "real-damaged"), exist_ok=True)
+        w("real-damaged/XMROOM1.XPK", bytes(raw))
+        raw = bytearray(open(os.path.join(real, "XMROOM1.XPK"), "rb").read())
+        struct.pack_into("<H", raw, 6, STAMP ^ 0x0101)
+        struct.pack_into("<H", raw, 10, 0)
+        struct.pack_into("<H", raw, 10, fletcher16(bytes(raw[:512])))
+        os.makedirs(os.path.join(out, "real-stamp"), exist_ok=True)
+        w("real-stamp/XMROOM1.XPK", bytes(raw))
     for name in sorted(os.listdir(out)):
         p = os.path.join(out, name)
         if os.path.isfile(p):

@@ -19,7 +19,8 @@ void *xt_win;
 int xt_closing, xt_bpp;
 static unsigned xt_band, xt_art, xt_snd;
 static int xt_setup_bpp = -1;
-static int xt_full, xt_about_up, xt_timer_ok, xt_route;
+int xt_full;                            /* the window is full screen (UI reads it) */
+static int xt_about_up, xt_timer_ok, xt_route;
 static int xt_reload_owed, xt_start_owed;
 static struct os88_video xt_video;
 static struct os88_pt xt_org;
@@ -38,13 +39,6 @@ static const unsigned char xt_roles[GK_ROLES] = {
 static const char *xt_about_lines[] = {"Christmas Tree Decorator", XT_ABOUT_VER,
     "Decorate a whole room for the holidays", "",
     "F: full screen   Esc: leave it   Ctrl+Q: quit", 0};
-static const char *xt_file_items[] = {"Quit  Ctrl+Q"};
-static const char *xt_deco_items[] = {"\001Choose a room...", "\001Choose a tree..."};
-static const char *xt_music_items[] = {"Play", "Stop"};
-static const char *xt_help_items[] = {"About Tree Decorator"}; /* the full name ran off a VGA screen */
-static struct os88_menuset xt_menus = {"Tree Decorator", 0, 4,
-    {{"File", xt_file_items, 1}, {"Decorate", xt_deco_items, 2},
-     {"Music", xt_music_items, 2}, {"Help", xt_help_items, 1}}};
 
 int xt_depth_mono(void) { return xt_bpp < 4; }
 
@@ -109,7 +103,7 @@ void xt_flush(void)
 
 int xt_fx_visible(void)
 {
-    if (!xt_win || xt_closing || xt_about_up) return 0;
+    if (!xt_win || xt_closing || xt_about_up || !xt_ui_room_shown()) return 0;
     if (os88_wm_geom(xt_win, &xt_sz) != 0 || os88_wm_obscured(xt_win)) return 0;
     return os88_wm_top() == xt_win;
 }
@@ -126,14 +120,14 @@ void os88_paint(void *win)
 }
 
 /* ---- commands ---------------------------------------------------------------------- */
-static void xt_pf_quit(void)
+/* Quit: the close negotiation first (xt_ui_may_close may ask to save) */
+void xt_pf_quit(void)
 {
-    os88_onclose(xt_win);
-    os88_wm_close(xt_win);
+    if (os88_onclose(xt_win)) os88_wm_close(xt_win);
 }
 
 /* SPEC.md 11.2's latch: the kernel repaints the window whole either way. */
-static void xt_pf_fullscreen(int on)
+void xt_pf_fullscreen(int on)
 {
     if (on == xt_full) return;
     if (os88_fullscreen(xt_win, on) == 0) xt_full = on;
@@ -151,14 +145,15 @@ void os88_onkey(int ascii, int scan, void *win)
 {
     (void)win;
     xt_perf_input();
-    if (ascii == 17) { xt_pf_quit(); return; }              /* Ctrl+Q */
     if (!ascii && scan == OS88_SCAN_ENTER) {                /* Alt+Enter, ascii 0 */
         xt_pf_fullscreen(!xt_full); return;
     }
     if (xt_about_up) { xt_about_up = 0; xt_invalidate_all(); xt_flush(); return; }
+    /* the UI first: a key it consumed is not the platform's */
+    if (xt_ui_key(ascii, scan)) { xt_flush(); return; }
+    if (ascii == 17) { xt_pf_quit(); return; }              /* Ctrl+Q */
     if (ascii == 'f' || ascii == 'F') { xt_pf_fullscreen(!xt_full); return; }
     if (ascii == 27 && xt_full) { xt_pf_fullscreen(0); return; }
-    if (xt_ui_key(ascii, scan)) xt_invalidate_all();
     xt_flush();
 }
 
@@ -234,6 +229,7 @@ void os88_onwake(void *win)
 int os88_onclose(void *win)
 {
     if (xt_closing) return 1;
+    if (!xt_ui_may_close()) return 0;   /* the UI asked first (unsaved work) */
     xt_closing = 1;
     xt_queue_drop();
     os88_wm_timer(win, 0);
@@ -270,9 +266,8 @@ static void ovl_xt_about(void *win)
 
 static void ovl_xt_oncmd(int item, int menu, void *win)
 {
-    if (menu == 0) xt_pf_quit();
-    else if (menu == 2) { xt_music(item == 0); xt_invalidate_region(XT_LR_STAT); xt_flush(); }
-    else if (menu == 3) ovl_xt_about(win);
+    xt_ui_cmd(item, menu, win);
+    xt_flush();
 }
 
 static void *ovl_xt_main(void)
@@ -300,7 +295,7 @@ static void *ovl_xt_main(void)
         "Christmas Tree Decorator", &xt_class);
     if (!xt_win) { gkm_done(); return 0; }
     os88_wm_minsize(xt_win, XT_MIN_W, XT_MIN_H);
-    os88_menu_set(xt_win, &xt_menus);
+    os88_menu_set(xt_win, &xt_ui_menus);
     xt_timer_ok = os88_wm_timer(xt_win, 1) == 0;
     xt_start_owed = 1;                  /* the first room: from the first wake,
                                          * which the first paint posts */

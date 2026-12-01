@@ -244,12 +244,11 @@ void xt_fx_compose(unsigned base)
         if (g) { xr_glass(g, 0, xt_gx, xt_gy, xt_gwb, xt_gh); xr_dots(xt_snow_xy, xt_snow_n, 2); }
     }
     if (xt_fire_shown >= 0 && xt_heat_box()) {
-        bank = xt_bank_seg();
-        if (!bank) return;
         f = xt_hw < 48 ? 0 : xt_hw < 80 ? 1 : 2;        /* flame size by opening */
         spr = XT_SPR_FLAME + f * 3 + xt_fire_shown;
-        g = xt_spr_at(bank, spr);
+        g = xt_spr_at(spr);
         if (!g) return;
+        bank = xt_spr_seg;
         os88_seg_get(xt_fx_sh, bank, g, 4);
         xr_spr(bank, g, xt_hx + (xt_hw - xt_fx_sh[0] * 8) / 2,
                   xt_hy + xt_hh - (xt_fx_sh[2] | (xt_fx_sh[3] << 8)));

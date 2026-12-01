@@ -210,11 +210,11 @@ static XTDef *xt_item_origin(int slot)
 }
 
 /* draw sprite `spr` of the bank with its top left at logical (lx, ly) */
-static void xt_draw_spr(unsigned seg, unsigned spr, int lx, int ly)
+static void xt_draw_spr(unsigned spr, int lx, int ly)
 {
     unsigned off;
-    off = xt_spr_at(seg, spr);
-    if (off) xr_spr(seg, off, lx, ly);
+    off = xt_spr_at(spr);
+    if (off) xr_spr(xt_spr_seg, off, lx, ly);
 }
 
 static void xt_draw_slot(unsigned seg, int slot)
@@ -224,7 +224,7 @@ static void xt_draw_slot(unsigned seg, int slot)
     if (!d) return;
     if (xt_ox > xt_sl_x2 || xt_ox + d->w - 1 < xt_sl_x1
         || xt_oy > xt_sl_y2 || xt_oy + d->h - 1 < xt_sl_y1) return;
-    xt_draw_spr(seg, d->spr0 + xt_item[slot].var * d->nframes + xt_fx_frame(slot, d->nframes),
+    xt_draw_spr(d->spr0 + xt_item[slot].var * d->nframes + xt_fx_frame(slot, d->nframes),
                 xt_ox, xt_oy);
 }
 
@@ -237,7 +237,7 @@ static void xt_overlay(unsigned seg)
     }
     if (xt_pv_on && xt_pv_bounds()) {
         d = xt_def((XTWord)xt_pv_def);
-        if (d && seg) xt_draw_spr(seg, d->spr0 + xt_pv_var * d->nframes, xt_pvb[0], xt_pvb[1]);
+        if (d && seg) xt_draw_spr(d->spr0 + xt_pv_var * d->nframes, xt_pvb[0], xt_pvb[1]);
         if (xt_pv_valid) {
             xr_outline(xt_pvb[0] - 2, xt_pvb[1] - 2, xt_pvb[2] + 2, xt_pvb[3] + 2, XT_C_BLACK, 0);
             xr_outline(xt_pvb[0] - 1, xt_pvb[1] - 1, xt_pvb[2] + 1, xt_pvb[3] + 1, XT_C_LGREEN, 0);
@@ -315,7 +315,7 @@ static int xt_render_strip(void)
         && y + n <= xt_lr[XT_LR_ROOM][1] + (int)xt_rows;
     ground = inroom ? -1 : XT_C_NAVY;
     bx_new(x, y, w, n, ground);
-    xt_room_compose(x, y, w, n);
+    if (xt_ui_room_shown()) xt_room_compose(x, y, w, n);
     xt_ui_strip(x, y, w, n);
     bx_out();
     xt_rowcost = (xt_pf_elapsed(XT_PF_SLICE) - t0) / (unsigned)n + 1;
@@ -368,14 +368,12 @@ void xt_music_tick(void)
 int xt_px_opaque(XTWord slot, XTInt x, XTInt y)
 {
     XTDef *d;
-    unsigned seg, off;
+    unsigned off;
     d = xt_item_origin((int)slot);
     if (!d) return 0;
-    seg = xt_bank_seg();
-    if (!seg) return 0;
-    off = xt_spr_at(seg, d->spr0 + xt_item[slot].var * d->nframes);
+    off = xt_spr_at(d->spr0 + xt_item[slot].var * d->nframes);
     if (!off) return 0;
-    return xr_opaque(seg, off, x - xt_ox, y - xt_oy);
+    return xr_opaque(xt_spr_seg, off, x - xt_ox, y - xt_oy);
 }
 
 /* ---- the base: copy and decimate (the asm compositor does the bytes) ---------- */

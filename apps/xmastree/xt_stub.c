@@ -21,6 +21,28 @@ static int xt_ms_x = -1, xt_ms_y = -1;
 static int xt_slx, xt_sly;              /* a click's logical point */
 static int xt_music_on;
 
+static const char *xt_file_items[] = {"Quit  Ctrl+Q"};
+static const char *xt_deco_items[] = {"\001Choose a room...", "\001Choose a tree..."};
+static const char *xt_music_items[] = {"Play", "Stop"};
+static const char *xt_help_items[] = {"About Tree Decorator"}; /* the full name ran off a VGA screen */
+struct os88_menuset xt_ui_menus = {"Tree Decorator", 0, 4,
+    {{"File", xt_file_items, 1}, {"Decorate", xt_deco_items, 2},
+     {"Music", xt_music_items, 2}, {"Help", xt_help_items, 1}}};
+
+static void xt_say(const char *a, const char *b);
+void xt_ui_cmd(int item, int menu, void *win)
+{
+    if (menu == 0) xt_pf_quit();
+    else if (menu == 2) {
+        xt_music_on = item == 0; xt_music(xt_music_on);
+        xt_say(xt_music_on ? "Music on." : "Music off.", xt_route_text());
+    }
+    else if (menu == 3) os88_about(win);
+}
+
+int xt_ui_may_close(void) { return 1; }
+int xt_ui_room_shown(void) { return 1; }
+
 static void xt_say(const char *a, const char *b)
 {
     xt_msg = a; xt_msg2 = b;
@@ -110,34 +132,35 @@ int xt_ui_key(int ascii, int scan)
         xt_ms_x = -1;
         xt_say(ascii == '1' ? "Bauble: click the tree." : ascii == '2' ? "Gift: click the floor."
             : ascii == '3' ? "Cat: click the floor." : "Wreath: click a wall.", "");
-        return 0;
+        return 1;
     }
-    if (ascii == '0' || ascii == 27) { xt_tool = 0; xt_preview_off(); xt_select(-1); xt_say("", ""); return 0; }
+    if (ascii == 27 && xt_full) return 0;          /* Esc leaves full screen */
+    if (ascii == '0' || ascii == 27) { xt_tool = 0; xt_preview_off(); xt_select(-1); xt_say("", ""); return 1; }
     fx = xt_fx;
-    if (ascii == 's' || ascii == 'S') { xt_after_scene(xt_cmd_effects((XTByte)(fx ^ XT_FX_SNOW))); xt_fx_reset(); return 0; }
-    if (ascii == 'h' || ascii == 'H') { xt_after_scene(xt_cmd_effects((XTByte)(fx ^ XT_FX_FIRE))); return 0; }
+    if (ascii == 's' || ascii == 'S') { xt_after_scene(xt_cmd_effects((XTByte)(fx ^ XT_FX_SNOW))); xt_fx_reset(); return 1; }
+    if (ascii == 'h' || ascii == 'H') { xt_after_scene(xt_cmd_effects((XTByte)(fx ^ XT_FX_FIRE))); return 1; }
     if (ascii == 'l' || ascii == 'L') {
         r = (XT_FX_LIGHTS(fx) + 1) % 3;
         xt_after_scene(xt_cmd_effects((XTByte)((fx & ~XT_FX_LIGHTS_MASK) | (r << XT_FX_LIGHTS_SHIFT))));
-        return 0;
+        return 1;
     }
-    if (ascii == 'r' || ascii == 'R') { xt_room_toggle(); return 0; }
-    if (ascii == 'p' || ascii == 'P') { xt_invalidate_all(); return 0; }   /* a full repaint (measurement) */
-    if (ascii == 26) { xt_select(-1); xt_after_scene(xt_undo()); xt_fx_reset(); return 0; }
-    if (ascii == 25) { xt_select(-1); xt_after_scene(xt_redo()); xt_fx_reset(); return 0; }
-    if ((ascii == 'c' || ascii == 'C') && xt_sel >= 0) { xt_after_scene(xt_cmd_cycle((XTWord)xt_sel)); return 0; }
+    if (ascii == 'r' || ascii == 'R') { xt_room_toggle(); return 1; }
+    if (ascii == 'p' || ascii == 'P') { xt_invalidate_all(); return 1; }   /* a full repaint (measurement) */
+    if (ascii == 26) { xt_select(-1); xt_after_scene(xt_undo()); xt_fx_reset(); return 1; }
+    if (ascii == 25) { xt_select(-1); xt_after_scene(xt_redo()); xt_fx_reset(); return 1; }
+    if ((ascii == 'c' || ascii == 'C') && xt_sel >= 0) { xt_after_scene(xt_cmd_cycle((XTWord)xt_sel)); return 1; }
     if (!ascii && scan == 0x53 && xt_sel >= 0) {
-        r = xt_sel; xt_select(-1); xt_after_scene(xt_cmd_remove((XTWord)r)); return 0;
+        r = xt_sel; xt_select(-1); xt_after_scene(xt_cmd_remove((XTWord)r)); return 1;
     }
     if (ascii == 'm' || ascii == 'M') {
         xt_music_on = !xt_music_on; xt_music(xt_music_on);
         xt_say(xt_music_on ? "Music on." : "Music off.", xt_route_text());
-        return 0;
+        return 1;
     }
     if (!ascii && scan == 0x3C) {
         r = xt_files_save_slot(0);
         xt_say(r == XT_F_OK ? "Saved to slot 1." : "Save failed.", "");
-        return 0;
+        return 1;
     }
     if (!ascii && scan == 0x3D) {
         xt_select(-1);
@@ -145,7 +168,7 @@ int xt_ui_key(int ascii, int scan)
         if (r == XT_F_SCENE) xt_load_failed(xp_err);
         else xt_say(r == XT_F_OK ? "Loaded slot 1." : r == XT_F_EMPTY ? "Slot 1 is empty." : "Load failed.", "");
         xt_fx_reset();
-        return 0;
+        return 1;
     }
     return 0;
 }

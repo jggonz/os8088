@@ -23485,13 +23485,30 @@ boratypepcmdisk: boratype
 # XMASTREE/ (Byteopoly's precedent, SPEC.md 80.6). Its room and tree packs
 # will not fit beside RunCPM's fill on the 1.2MB everything-floppy, which
 # os88allapps.py refuses a folder larger than one floppy anyway.
-$(eval $(call CC_PACKAGE,xmastree,xmastree,XMASTREE.OVL,$(BUILD)/XTCORE.BIN $(BUILD)/XTSOUND.BIN,part,$(BUILD)/XTDECC.BIN $(BUILD)/XTDECM.BIN))
-# TEMPORARY (runtime lane, Gate B): the decoration banks and the room/tree
-# packs come from tests/xmrt/xmsynth.py, a synthetic stand-in, until the art
-# lane's tools/os88xmart.py rules replace these two lines.
-$(BUILD)/XTDECC.BIN $(BUILD)/XTDECM.BIN: tests/xmrt/xmsynth.py tools/os88lz.py | $(BUILD)
+$(eval $(call CC_PACKAGE,xmastree,xmastree,XMASTREE.OVL,$(BUILD)/XTCORE.BIN $(BUILD)/XTSOUND.BIN,part,$(BUILD)/XTDECC.BIN $(BUILD)/XTDECR.BIN $(BUILD)/XTDECM.BIN))
+# TEMPORARY (runtime lane, Gate B): the decoration banks (lazy parts 3 XTDECC,
+# 4 XTDECR, 5 XTDECM - XMASTREE-SPEC 4.3) come from tests/xmrt/xmsynth.py, a
+# synthetic stand-in, until the art lane's bank rules replace these lines.
+# One invocation writes all three, behind a stamp (make 3.81 has no `&:`).
+$(BUILD)/xmsynth/banks.stamp: tests/xmrt/xmsynth.py tools/os88lz.py apps/xmastree/xt_ids.h | $(BUILD)
 	python3 tests/xmrt/xmsynth.py $(BUILD)/xmsynth >/dev/null
-	cp $(BUILD)/xmsynth/XTDECC.BIN $(BUILD)/xmsynth/XTDECM.BIN $(BUILD)/
+	cp $(BUILD)/xmsynth/XTDECC.BIN $(BUILD)/xmsynth/XTDECR.BIN $(BUILD)/xmsynth/XTDECM.BIN $(BUILD)/
+	@touch $@
+$(BUILD)/XTDECC.BIN $(BUILD)/XTDECR.BIN $(BUILD)/XTDECM.BIN: $(BUILD)/xmsynth/banks.stamp ;
+# The room and tree packs (XMASTREE-SPEC 4.4), raw data files on the disk.
+# tools/os88xmart.py builds all four at once (LZ4 cached under the folder);
+# the xt_ids.h it would write must equal the committed one, or the package
+# would call its own disk "Wrong content disk" - the stamp is in both.
+XMPACKS := $(addprefix $(BUILD)/xmastree/,XMBASE.XPK XMROOM1.XPK XMROOM2.XPK XMMONO.XPK)
+XMARTSRC := $(wildcard apps/xmastree/art/*.json apps/xmastree/art/*.toml apps/xmastree/art/rooms/*.png apps/xmastree/art/trees/*.png apps/xmastree/art/sprites/*.png)
+$(BUILD)/xmastree/packs.stamp: tools/os88xmart.py tools/os88xmpack.py tools/os88lz.py $(XMARTSRC) apps/xmastree/xt_ids.h | $(BUILD)
+	@mkdir -p $(BUILD)/xmastree
+	python3 tools/os88xmart.py build --out $(BUILD)/xmastree --ids $(BUILD)/xmastree/xt_ids.h --quiet
+	@cmp -s $(BUILD)/xmastree/xt_ids.h apps/xmastree/xt_ids.h || { echo "xmastree: the art moved: regenerate apps/xmastree/xt_ids.h (tools/os88xmart.py build --ids apps/xmastree/xt_ids.h)"; exit 1; }
+	@touch $@
+$(XMPACKS): $(BUILD)/xmastree/packs.stamp ;
+#> [Applications] xmastreepacks :: Christmas Tree Decorator's room and tree packs (XM*.XPK) into build/xmastree/
+xmastreepacks: $(XMPACKS)
 # make cannot see through #include / %include: every source is declared.
 XMASTREESRC := $(wildcard apps/xmastree/*.c apps/xmastree/*.h)
 $(BUILD)/xmastree.raw.asm: $(XMASTREESRC) apps/cc/gk.h
@@ -23502,22 +23519,27 @@ $(BUILD)/XTSOUND.BIN: tools/os88xmui.py tools/os88bbart.py tools/os88gkmus.py ap
 	python3 tools/os88xmui.py build-sound -o $@
 #> [Applications] xmastree :: Christmas Tree Decorator, a cozy whole-room holiday decorating game in C (SPEC.md 140)
 xmastree: $(BUILD)/xmastree.o88
-# The software disk, all four geometries (SPEC.md 19): the package, its help
-# and a pre-made SYSTEM/APPDATA for the saves (SPEC.md 19.9).
+# The software disk, all four geometries (SPEC.md 19): the package, its help,
+# the packs that fit, and a pre-made SYSTEM/APPDATA for the saves (SPEC.md
+# 19.9). The packs are ~640KB: 1.44MB and 1.2MB carry all four; 720KB the
+# base, the first room pack and mono; 360KB mono only (its machines are CGA
+# and Hercules XTs). PROVISIONAL (runtime lane): the dist lane owns the split.
 XMASTREEDISKFILES := $(BUILD)/xmastree.o88 apps/xmastree/HELP.TXT
+XMPACKS720 := $(addprefix $(BUILD)/xmastree/,XMBASE.XPK XMROOM1.XPK XMMONO.XPK)
+XMPACKS360 := $(BUILD)/xmastree/XMMONO.XPK
 #> [Applications] xmastreedisk :: Christmas Tree Decorator software disk in all four floppy geometries
 xmastreedisk: $(BUILD)/xmastree.img $(BUILD)/xmastree720.img $(BUILD)/xmastree120.img $(BUILD)/xmastree360.img
-$(BUILD)/xmastree.img: $(XMASTREEDISKFILES) tools/os88disk.py Makefile
-	python3 tools/os88disk.py -o $@ --size 1440 $(XMASTREEDISKFILES) --folder SYSTEM/APPDATA
+$(BUILD)/xmastree.img: $(XMASTREEDISKFILES) $(XMPACKS) tools/os88disk.py Makefile
+	python3 tools/os88disk.py -o $@ --size 1440 $(XMASTREEDISKFILES) $(XMPACKS) --folder SYSTEM/APPDATA
 	python3 tools/os88disk.py --verify $@
-$(BUILD)/xmastree720.img: $(XMASTREEDISKFILES) tools/os88disk.py Makefile
-	python3 tools/os88disk.py -o $@ --size 720 $(XMASTREEDISKFILES) --folder SYSTEM/APPDATA
+$(BUILD)/xmastree720.img: $(XMASTREEDISKFILES) $(XMPACKS720) tools/os88disk.py Makefile
+	python3 tools/os88disk.py -o $@ --size 720 $(XMASTREEDISKFILES) $(XMPACKS720) --folder SYSTEM/APPDATA
 	python3 tools/os88disk.py --verify $@
-$(BUILD)/xmastree120.img: $(XMASTREEDISKFILES) tools/os88disk.py Makefile
-	python3 tools/os88disk.py -o $@ --size 1200 $(XMASTREEDISKFILES) --folder SYSTEM/APPDATA
+$(BUILD)/xmastree120.img: $(XMASTREEDISKFILES) $(XMPACKS) tools/os88disk.py Makefile
+	python3 tools/os88disk.py -o $@ --size 1200 $(XMASTREEDISKFILES) $(XMPACKS) --folder SYSTEM/APPDATA
 	python3 tools/os88disk.py --verify $@
-$(BUILD)/xmastree360.img: $(XMASTREEDISKFILES) tools/os88disk.py Makefile
-	python3 tools/os88disk.py -o $@ --size 360 $(XMASTREEDISKFILES) --folder SYSTEM/APPDATA
+$(BUILD)/xmastree360.img: $(XMASTREEDISKFILES) $(XMPACKS360) tools/os88disk.py Makefile
+	python3 tools/os88disk.py -o $@ --size 360 $(XMASTREEDISKFILES) $(XMPACKS360) --folder SYSTEM/APPDATA
 	python3 tools/os88disk.py --verify $@
-.PHONY: xmastree xmastreedisk
+.PHONY: xmastree xmastreedisk xmastreepacks
 # ==== END XMASTREE ====
