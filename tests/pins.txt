@@ -741,15 +741,12 @@ N apps/pagedesk/pduslot.inc @pd_claimhi# PageDesk's one claim door (20.22.2):
 N apps/pagedesk/pdusel.c pdu_cpseg0    # Copy's text buffer (up to 32KB), held
                                          # across the copy job's slices and
                                          # freed when the clipboard has it
-C apps/xmastree/xt_pack.c xp_room_load:sc  # XMASTREE's pack record (<= 65,024 B):
-                                         # read, checked and decoded inside one
-                                         # xp_load call, freed before it returns
-                                         # (XMASTREE-SPEC 4.4)
 C apps/xmastree/xt_pack.c xt_hook_meta:sc  # a record's head (1.5KB) for the
                                          # scene's meta read, claimed and freed
                                          # inside the one call
 C apps/xmastree/xt_pack.c xp_nb      # the NEW room base while xp_load reads
-                                         # and decodes into it; swapped into
+                                         # its record into the claim's tail by
+                                         # int 13h and decodes it; swapped into
                                          # xt_base and declared movable before
                                          # the call returns, freed on refusal
 C apps/xmastree/xt_pack.c xp_nt      # the NEW tree claim, the same: its record

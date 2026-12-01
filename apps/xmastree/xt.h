@@ -141,6 +141,7 @@ int  xt_to_display_y(int ly);
  * (xt_dirty, the scene's hook) is room space.                              */
 #define XT_Q_MAX       48       /* queued display rects (40 snow cells fit) */
 #define XT_SLICE_PIT   47700u   /* a slice's time: 40 ms of pit_now (838 ns) */
+#define XT_KICK_TICKS  3        /* a wake not served in 3 ticks is posted again */
 #define XT_WAKE_SLICES 6        /* slices one wake may run while nothing is queued */
 #define XT_MIN_ROWS    8        /* a strip's floor: its fixed cost (the tree's
                                  * clip, the chrome's panel, bx_out's call) is
@@ -172,7 +173,10 @@ void xt_preview_off(void);
 void xt_ui_strip(int x, int y, int w, int h);
 
 /* ---- packs, art claims and lazy parts (4, 11, 12) ------------------------ */
-#define XP_NPACKS      4        /* XMBASE, XMROOM1, XMROOM2, XMMONO */
+extern int xp_owed;
+extern unsigned xt_band;        /* the drawing band's claim (a load borrows it) */             /* a split load was undone: the old room is owed */
+#define XP_NPACKS      6        /* XMBASE, XMROOM1, XMROOM2, XMMONO, XMCGA, XMSTART */
+#define XP_P_START     5        /* XMSTART.XPK's index (pack id 6): the alternate */
 #define XP_FORMAT      1
 #define XP_DIR_MAX     62
 #define XP_CHUNKS_MAX  6
@@ -309,8 +313,8 @@ void xt_perf_reset(void);       /* zero every max */
  * task with the gfx lock held unless noted. ------------------------------ */
 /* Input. Say what changed with xt_invalidate() or xt_dirty(). xt_ui_key is
  * asked FIRST and answers 1 when it CONSUMED the key (the platform's Ctrl+Q,
- * F and Esc-in-full-screen then do not run); xt_ui_click answering 1 asks
- * for the whole window (a fallback, not the way). UI. */
+ * F and Esc-in-full-screen then do not run); xt_ui_click's answer is not
+ * read - it invalidates what it changed itself. UI. */
 int  xt_ui_key(int ascii, int scan);
 int  xt_ui_click(int x, int y);
 void xt_ui_mouseup(int x, int y);

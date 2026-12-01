@@ -96,10 +96,17 @@ void xu_ed_cell(int i)
     XTDef *d;
     x = xu_wx[i]; y = xu_wy[i]; w = xu_ww[i]; h = xu_wh[i];
     def = xu_pal[xu_ppage * xu_cpp + xu_wn[i]];
-    bx_fill(x, y, x + w - 1, y + h - 1, (xu_wf[i] & F_ON) ? XT_C_GOLD : (xt_bpp < 4 ? XT_C_WHITE : 9));
-    bx_fill(x + 2, y + 2, x + w - 3, y + h - 3, XT_C_NAVY);
     fh = bx_fonth(xu_wfo[i]);
-    gk_text(x + 2, y + h - fh - 2, w - 4, xu_wl[i], XT_C_WHITE, xu_wfo[i], GK_CENTRE | GK_FIT);
+    if (xt_bpp < 4) {   /* 1 bpp: the black-outlined decoration on white; the chosen one's name inverted */
+        sx = xu_wf[i] & F_ON;
+        bx_fill(x, y, x + w - 1, y + h - 1, XT_C_WHITE);
+        if (sx) bx_fill(x + 1, y + h - fh - 3, x + w - 2, y + h - 2, XT_C_BLACK);
+        gk_text(x + 2, y + h - fh - 2, w - 4, xu_wl[i], sx ? XT_C_WHITE : XT_C_BLACK, xu_wfo[i], GK_CENTRE | GK_FIT);
+    } else {
+        bx_fill(x, y, x + w - 1, y + h - 1, (xu_wf[i] & F_ON) ? XT_C_GOLD : 9);
+        bx_fill(x + 2, y + 2, x + w - 3, y + h - 3, XT_C_NAVY);
+        gk_text(x + 2, y + h - fh - 2, w - 4, xu_wl[i], XT_C_WHITE, xu_wfo[i], GK_CENTRE | GK_FIT);
+    }
     d = xt_def((XTWord)def);
     seg = xt_bank_seg();
     if (!d || !seg) return;
@@ -274,25 +281,27 @@ static int xu_swatches(int x, int y, int w, int label)
 static int xu_heat(void) { return (xt_rm_b(XT_RM_FLAGS) & XT_RF_HEAT) != 0 && xt_room != 0; }
 
 /* Room effects (Room tab) or the lights (Lights tab) */
-static int xu_fx_rows(int x, int y, int w, int tab, int compact)
+/* the effects rows. form: 0 FULL (headed, one switch a row), 1 COMPACT's
+ * More page (both kinds, unheaded), 2 MID (unheaded, Fire and Snow side by
+ * side, so a second row of cells fits) */
+static int xu_fx_rows(int x, int y, int w, int tab, int form)
 {
-    int i, rh, k, bw, f, lt, fx;
-    rh = xu_fh(xu_fbody) + (compact ? 3 : 8);
-    fx = tab & 16;                      /* FULL: the room effects on every tab */
-    tab &= 15;
-    if (tab == XU_TAB_ROOM || compact || fx) {
-        if (!compact) {
+    int rh, k, bw, f, lt, tw;
+    rh = xu_fh(xu_fbody) + (form == 1 ? 3 : form == 2 ? 5 : 8);
+    if (tab == XU_TAB_ROOM || form == 1) {
+        if (!form) {
             xu_cf = xu_fsm; xu_add(K_LABEL, A_NONE, XT_C_GOLD, x, y, w, xu_fh(xu_fsm), TU_EFFECTS, F_CENTRE);
             y += xu_fh(xu_fsm) + 2;
         }
-        xu_cg = G_FX; xu_add(K_TOGGLE, A_FIRE, XT_S_FLAME, x, y, w, rh, TU_FIRE,
+        tw = form == 2 ? w / 2 - 1 : w;
+        xu_cg = G_FX; xu_add(K_TOGGLE, A_FIRE, XT_S_FLAME, x, y, tw, rh, TU_FIRE,
             F_FOC | (xu_heat() ? ((xt_fx & XT_FX_FIRE) ? F_ON : 0) : F_DIS));
-        y += rh + 2;
-        xu_cg = G_FX; xu_add(K_TOGGLE, A_SNOW, XT_S_SNOWF, x, y, w, rh, TU_SNOW, F_FOC | ((xt_fx & XT_FX_SNOW) ? F_ON : 0));
+        if (form != 2) y += rh + 2;
+        xu_cg = G_FX; xu_add(K_TOGGLE, A_SNOW, XT_S_SNOWF, x + w - tw, y, tw, rh, TU_SNOW, F_FOC | ((xt_fx & XT_FX_SNOW) ? F_ON : 0));
         y += rh + 2;
     }
-    if (tab == XU_TAB_LIGHTS || compact) {
-        if (!compact) {
+    if (tab == XU_TAB_LIGHTS || form == 1) {
+        if (!form) {
             xu_cf = xu_fsm; xu_add(K_LABEL, A_NONE, XT_C_GOLD, x, y, w, xu_fh(xu_fsm), TU_LIGHTS, F_CENTRE);
             y += xu_fh(xu_fsm) + 2;
         }
@@ -381,7 +390,7 @@ static void xu_tool_compact(int x, int y, int w, int h)
         xu_radio_build(x + 2, yy, w - 4, rh, 0);
         yy += rh + 2;
     }
-    xu_cf = XT_F_TEXT08; xu_add(K_LABEL, A_NONE, XT_C_WHITE, x + 2, y + h - fh, w - 4, fh, xu_msg, 0);
+    xu_cf = XT_F_TEXT08; xu_add(K_LABEL, A_NONE, XT_C_WHITE, x + 2, y + h - fh, w - 20, fh, xu_msg, 0);   /* clear of the grow box */
 }
 
 static void xu_tool_full(int x, int y, int w, int h)
@@ -405,9 +414,10 @@ static void xu_tool_full(int x, int y, int w, int h)
     yy += tabh + 3;
     radio = full ? 104 : 60;
     /* what lies under the grid: paging, swatches, the tab's own rows */
-    fixed = xu_fh(xu_fsm) + 6 + xu_fh(xu_fsm) + 20;
-    if (xu_tab == XU_TAB_ROOM) fixed += xu_fh(xu_fsm) + 2 + 2 * (xu_fh(xu_fbody) + 10);
-    if (xu_tab == XU_TAB_LIGHTS) fixed += xu_fh(xu_fsm) + 2 + xu_fh(xu_fbody) + 8;
+    k = full ? xu_fh(xu_fsm) + 2 : 0;          /* a section's header, FULL only */
+    fixed = xu_fh(xu_fsm) + 6 + k + 20;
+    if (xu_tab == XU_TAB_ROOM) fixed += k + (full ? 2 : 1) * (xu_fh(xu_fbody) + 10);
+    if (xu_tab == XU_TAB_LIGHTS) fixed += k + xu_fh(xu_fbody) + 8;
     th = y + h - 4 - radio - 4 - yy - fixed;
     /* a cell holds a 48 x 40 picture (XMASTREE-SPEC 4.3 icons) over its
      * name: as many rows of those as fit, at most three */
@@ -418,8 +428,8 @@ static void xu_tool_full(int x, int y, int w, int h)
     cellh = th / rows;
     if (cellh > k + 6) cellh = k + 6;
     yy = xu_pal_grid(x + 5, yy, w - 10, rows, cellh);
-    yy = xu_swatches(x + 6, yy + 1, w - 12, 1);
-    yy = xu_fx_rows(x + 8, yy + 2, w - 16, xu_tab, 0);
+    yy = xu_swatches(x + 6, yy + 1, w - 12, full);
+    yy = xu_fx_rows(x + 8, yy + 2, w - 16, xu_tab, full ? 0 : 2);
     xu_radio_build(x + 6, y + h - 6 - radio, w - 12, radio, 1);
 }
 
