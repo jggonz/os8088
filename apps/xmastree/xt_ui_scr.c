@@ -3,9 +3,9 @@
  * UI lane; every function an ovl_.
  *
  * The selectors are two logical pages of eight (four across, two down); the
- * COMPACT layout shows half a page - four cards - at a time and pages by
- * four, so every card keeps a legible name and label on a 142-row CGA
- * window. The selection is an id, not a position, so it survives paging
+ * MID and COMPACT layouts show half a page - four cards - at a time and
+ * page by four, so every card keeps its thumbnail, name and label (on a
+ * 142-row CGA window too). The selection is an id, not a position, so it survives paging
  * and a revisit. A card's picture is its thumbnail part when the runtime
  * has one (xu_thumb) and a drawn stand-in until then. */
 
@@ -150,7 +150,10 @@ static void xu_selector(int cx, int cy, int cw, int ch)
     int i, k, n, compact, cols, cw2, chh, gx, gy, fb, fh, fs, yy, bh, by, first, pages, cards_h;
     char *p;
     compact = xu_lay == XT_LAY_COMPACT;
-    xu_cpp_sel = compact ? 4 : 8;
+    /* one row of four unless FULL: a thumbnail is 96 logical rows through
+     * the room's own map (70 on EGA, 40 on CGA), and two rows of cards
+     * with their names would leave it no room on those */
+    xu_cpp_sel = xu_lay == XT_LAY_FULL ? 8 : 4;
     pages = 16 / xu_cpp_sel;
     if (xu_spage >= pages) xu_spage = pages - 1;
     fb = bx_fonth(xu_fbig); fh = bx_fonth(xu_fbody); fs = bx_fonth(xu_fsm);
@@ -173,7 +176,7 @@ static void xu_selector(int cx, int cy, int cw, int ch)
     cw2 = (cw - 20) / cols;
     bh = fh + (compact ? 4 : 10);
     cards_h = cy + ch - (compact ? 2 * (bh + 3) + 6 : bh + 14 + fh + 12 + 8) - yy;
-    chh = compact ? cards_h : cards_h / 2;
+    chh = xu_cpp_sel == 4 ? cards_h : cards_h / 2;
     gx = cx + 10; gy = yy;
     first = xu_spage * xu_cpp_sel + 1;
     for (k = 0; k < xu_cpp_sel; k++) {
@@ -183,7 +186,7 @@ static void xu_selector(int cx, int cy, int cw, int ch)
             xu_scr == XU_S_SPACE ? XU_CAT(XU_CAT_CITY + n) : XU_CAT(XU_CAT_TREE + n),
             F_FOC | (n == xu_sel_id() ? F_ON : 0));
     }
-    yy = gy + (compact ? 1 : 2) * chh + 2;
+    yy = gy + (xu_cpp_sel == 4 ? 1 : 2) * chh + 2;
     /* the page row */
     p = xu_cpy(xu_sq[1], TU_PAGE);
     xu_num(xu_cat(xu_num(p, xu_spage + 1), TU_OF), pages);
@@ -198,7 +201,7 @@ static void xu_selector(int cx, int cy, int cw, int ch)
     if (!compact) {
         xu_add(K_PANEL, A_NONE, 0, cx + 14, by - 6, cw / 2 - 24, bh + 12, 0, 0);
         xu_radio_build(cx + 24, by, cw / 2 - 44, bh, 0);
-    } else xu_radio_build(cx + 10, by + bh + 3, cw - 20, bh, 0);
+    } else xu_radio_build(cx + 10, by, cw / 2 - 20, bh, 0);   /* one row with Back and Use */
     k = compact ? (cw - 40) / 4 : 120;
     xu_cg = G_BTNS; xu_add(K_IBTN, A_BACK, XT_S_UNDO, cx + cw - 2 * k - (compact ? 20 : 34), by,
         compact ? k : k - 20, bh, TU_BACK, F_FOC);
