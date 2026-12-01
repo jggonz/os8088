@@ -3579,6 +3579,54 @@ SOAK = [
         "Soak until the owner's tierlock line puts it in fast (0.06 s)",
         inputs=("apps/byteopoly/art/*.txt", "apps/byteopoly/bp_app.c",
                 "apps/byteopoly/bp.h", "tools/os88gkmus.py")),
+    Row("xmjukespk", "soak", py("tests/xmjuke_target.py", "--route", "spk"), 130.0,
+        "SPEC.md 133.8.6 / XMASTREE's Holiday Radio on the PC speaker of a plain "
+        "XT (no SOUND.DRV), through xt_audio.c's xa_* as the game calls it: "
+        "every track's speaker voice captured and its pitches held to the "
+        "score note by note, pause/resume and re-route in place, music off "
+        "RMS 0, stop RMS 0, port 61h's gate off after stop and after the "
+        "window closes; technical evidence, not an audition",
+        needs=("marty", "nasm", "cc", "numpy"), timeout=600,
+        wants=("build/xmjuke.o88", "build/os8088-360.img")),
+    Row("xmjukefm", "soak", py("tests/xmjuke_target.py", "--route", "fm"), 130.0,
+        "SPEC.md 133.8.6: the Holiday Radio on an XT with a Sound Blaster - "
+        "Auto takes FM; every track's FM voices found at the score's pitches "
+        "in the OPL capture (Goertzel against the neighbouring semitones), "
+        "pause/resume, speaker and back in place, music off silent past the "
+        "release tails, no OPL channel keyed after stop or after close",
+        needs=("marty", "nasm", "cc", "numpy"), timeout=600,
+        wants=("build/xmjuke.o88", "build/mixer360.img")),
+    Row("xmjukemidi", "soak", py("tests/xmjuke_target.py", "--route", "midi"), 150.0,
+        "SPEC.md 133.8.6: the Holiday Radio to the recording MPU-401 - every "
+        "track's bytes equal to the reference player's and its channel "
+        "messages to the committed mid/NN-*.mid, no note held across a track "
+        "change, pause, stop or window close, the pinned claim freed, the "
+        "MPU's owner cleared at close, resume re-sending GM On and the set-up. "
+        "Run once with --break (the MT-32 map against the GM reference): it "
+        "must fail",
+        needs=("marty", "nasm", "cc"), timeout=600,
+        wants=("build/xmjuke.o88", "build/midisys720.img")),
+    Row("xaudio", "soak", py("tests/unit/t_xaudio.py"), 0.7,
+        "XMASTREE's Holiday Radio decisions (apps/xmastree/xt_audio.c, #included "
+        "over a stub player) under ASan/UBSan on the host: the radio moves on "
+        "and wraps, repeat holds, shuffle never repeats and reaches every "
+        "track, Previous walks the history, pause freezes, music off and route "
+        "Off neither sound nor spin, the effects' rate limit, the meter, and "
+        "the settings bytes round-trip with garbage refused. A shuffle that "
+        "may repeat its track turns it red",
+        inputs=("apps/xmastree/xt_audio.*", "apps/xmastree/music/xt_tracks.h",
+                "tests/xmjuke/xa_hosttest.c")),
+    Row("xmmus", "soak", py("tests/unit/t_xmmus.py"), 3.0,
+        "SPEC.md 133.8.6: XMASTREE's Holiday Radio v2 bank walked by a decoder "
+        "written from the spec, not os88xmmus.py's - every stream ends, every "
+        "pattern returns, velocities 1..127, every voice the same length from "
+        "its start and its loop, one speaker voice, <= 6 FM and <= 8 MIDI "
+        "voices, MIDI channels 1..15 with one program/volume/pan each, 16 KB - "
+        "and xt_tracks.h's titles, XA_SFX_* and effect lengths, gkmus.inc's "
+        "GKM_SNDV_* against sndpkg.inc, and MANIFEST.json's SHA-256s. A byte "
+        "of mid/01-deck.mid changed turns it red",
+        inputs=("apps/xmastree/music/**", "tools/os88xmmus.py", "tools/os88gkmus.py",
+                "apps/cc/gkmus.inc", "drivers/sound/sndpkg.inc", "tests/xmjuke/xmjuke.asm")),
     Row("byteopolylink", "soak", py("tests/byteopoly_link.py"), 120.0,
         "SPEC.md 131.5-131.7.5: two shipped BYTEOPLY.O88 on two QEMU guests "
         "joined by a fault-injecting relay - lobby, start, six frame faults, "

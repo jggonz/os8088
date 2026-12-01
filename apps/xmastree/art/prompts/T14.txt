@@ -1,0 +1,9 @@
+kind: sprite
+canvas: square (1024x1024)
+ref: tree-T14.png | the owner's concept of this tree in its selector card: match its silhouette, colours and character closely, ignoring the navy card background
+---
+ONE single bare Christmas tree sprite for a retro pixel-art decorating game, centred, standing upright, seen straight-on from the side at eye level, its full height (including the stand or pot) filling about 90 percent of the image height with the base near the bottom edge.
+
+Tree: "Twin-Top Fir". A fir whose brown trunk FORKS halfway up into two separate leaders, forming TWO distinct pointed green tops side by side with a clear V-shaped gap between them; the lower part is one shared fir with green branches; about 0.8 times as wide as tall; standing on a wooden cross-plank stand.
+
+The tree is BARE: NO lights, NO ornaments, NO star or topper, NO garland, NO tinsel, NO gifts, NO ground or floor.

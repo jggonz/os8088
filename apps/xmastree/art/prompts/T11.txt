@@ -1,0 +1,9 @@
+kind: sprite
+canvas: square (1024x1024)
+ref: tree-T11.png | the owner's concept of this tree in its selector card: match its silhouette, colours and character closely, ignoring the navy card background
+---
+ONE single bare Christmas tree sprite for a retro pixel-art decorating game, centred, standing upright, seen straight-on from the side at eye level, its full height (including the stand or pot) filling about 90 percent of the image height with the base near the bottom edge.
+
+Tree: "One-Sided Fir". A fir that grew against a wall: a straight brown trunk placed near the RIGHT side of the tree, and nearly all of its green branches grow out to the LEFT side, long on the left and only short stubs on the right, giving a lopsided half-tree silhouette with a pointed top; about 0.75 times as wide as tall; dark green metal stand.
+
+The tree is BARE: NO lights, NO ornaments, NO star or topper, NO garland, NO tinsel, NO gifts, NO ground or floor.

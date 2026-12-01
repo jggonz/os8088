@@ -1,0 +1,7 @@
+kind: room
+canvas: landscape 3:2 (1536x1024)
+ref: camera-R01.png | another room of this same set (Kyiv): use EXACTLY its camera, eye height, wall-to-floor proportion and crisp pixel rendering, but none of its architecture, colours or view
+ref: editor-room.png | the owner's concept of the game's editor room: match its warm pixel-art rendering and cozy finish, but NOT its contents (no table, no curtains; only the architecture asked for below)
+ref: room-R07.png | the owner's concept thumbnail of THIS room: take its architecture, materials and colours from it (its perspective camera is NOT the one to use)
+---
+Room: "Amsterdam - Canal House". A tall narrow canal-house room: deep navy-blue painted walls, dark brown woodwork and trim. Two very tall, narrow sash windows with dark wooden frames in the CENTRE-RIGHT of the back wall (about 50 to 88 percent of the width), reaching from knee height almost to the ceiling, each looking out over a canal to gabled Amsterdam canal houses in brick red, cream and brown and a pale winter sky, with the water visible at the bottom. Warm brown floorboards. TREE SPOT: the floor from 12 to 46 percent of the width; the navy wall above it is plain.

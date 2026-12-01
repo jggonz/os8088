@@ -52,9 +52,10 @@ audio C `xa_`; pack reader `xp_`; host tools `tools/os88xm*.py`.
 
 2.1 **Claims (editor, colour).** 1 eager carve (core art, music bank,
 overlay); 2 band, 16,384 B, movable; 3 room base (section 4.2); 4 tree sprite; 5
-decoration bank (lazy part); 6 effects/thumbnail part (lazy, only while
-needed); 7 pack scratch (transient, freed after a load); 8 MIDI pin, 512 B,
-only while the MIDI route is open. Every claim is movable with a relocation
+and 6 the decoration banks (lazy parts; colour needs two, mono one); 7 one
+transient claim at a time - a thumbnail part while a selector is open, or the
+pack scratch during a load (the thumbnail part is dropped first); 8 MIDI pin,
+512 B, only while the MIDI route is open. Every claim is movable with a relocation
 callback, or carries a `tests/pins.txt` line with its reason. A row for each
 goes in `docs/HEAP-CLAIMS.md`.
 
@@ -125,14 +126,21 @@ followed at offset `XT_BASE_GLASS` = 75,264 (colour) / 18,816 (mono) by the
 glass mask (section 4.5), <= 8,192 B, in LOGICAL rows. Claim size 83,456 B colour,
 27,008 B mono.
 
-4.3 **Sprite bank** (a lazy part; `XTDECC.BIN` colour, `XTDECM.BIN` mono;
-same layout, same indices):
+4.3 **Sprite bank** (a lazy part). Sprite indices are global and the same
+at both depths. Mono is one bank, `XTDECM.BIN`. Colour does not fit one
+65,024-byte part and is two: `XTDECC.BIN` holds the def table, the icons
+table and sprites 0 .. `XT_SPR_BANK2` - 1 (tree and lights tabs, effects,
+icons); `XTDECR.BIN` holds the sprites from `XT_SPR_BANK2` up (the room tab),
+with `ndefs` 0 and a `sprtab` indexed from `XT_SPR_BANK2`. Layout:
 
     +0  'X','B', db version (1), db ndefs
     +4  dw nsprites
-    +6  dw defs_off, dw sprtab_off
+    +6  dw defs_off, dw sprtab_off, dw icons_off
     defs:    ndefs x 16 bytes (section 5.3), sorted by def id
     sprtab:  nsprites x dw offset of a sprite record from the bank start
+    icons:   ndefs x dw: the sprite index of the def's palette icon (a
+             picture of the item that fits a 48 x 40 cell), or FFFFh when
+             the item's own variant-0 sprite fits and is used as it is
 
 4.4 **Pack file** (`XM*.XPK`): raw on disk (never `CZ`-wrapped), records
 512-byte aligned.
@@ -181,7 +189,8 @@ a failed load leaves the previous room/tree in place (section 11).
 
     +0  db id, db flags      ; bit0: small toppers
     +2  dw w, dw h           ; sprite pixels, w a multiple of 8, w <= 240, h <= 272
-    +6  dw pivot_x, dw pivot_y  ; the floor point under the trunk, tree-local
+    +6  dw pivot_x, dw pivot_y  ; the floor point under the trunk, tree-local;
+                            ; pivot_y = h - 1
     +10 dw stand_y           ; rows >= stand_y are stand or pot: nothing attaches
     +12 db ntop (1..2), db ndrape (0..5), db nstring (0..4), db 0
     +16 2 x { dw x, dw y }   ; topper anchors (the tip a topper's base sits on)
@@ -205,7 +214,9 @@ exact-size indexed PNG (16 EGA colours, key 13) under `apps/xmastree/art/`,
 with `MANIFEST.json` recording prompt, generator-output hash, crop and
 overrides. `make` reads them with a stdlib-only reader; it never opens a
 generator, a network socket or Pillow. `XT_CONTENT_STAMP` is the low 16 bits
-of a hash over every runtime record in the packs.
+of SHA-256 over every pack record, packs in id order and records in
+directory order. Fletcher-16 everywhere in this file is two sums modulo 255
+over the bytes, the result `(sum2 << 8) | sum1`.
 
 ## 5. Catalog
 

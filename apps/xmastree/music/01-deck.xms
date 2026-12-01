@@ -1,0 +1,52 @@
+# Deck the Halls - Welsh traditional melody ("Nos Galan", 18th century),
+# public domain. This arrangement (voicing, bass, bells, form) is ORIGINAL to
+# os8088 XMASTREE and dedicated to the public domain under CC0 1.0.
+song deck
+title Deck the Halls
+credit Trad. Welsh (Nos Galan). Arr. for os8088 XMASTREE, CC0.
+beat 8
+time 4/4
+
+voice mel  route=fm,midi patch=flute            gm=73 mt=72 ch=1 vel=100 vol=110 pan=64 range=C4-C6
+voice spk  route=spk                                                                range=C4-C6
+voice bass route=fm,midi patch=bass   fmtl=2    gm=32 mt=64 ch=2 vel=92  vol=100 pan=60 range=E2-E3
+voice alto route=fm,midi patch=epiano fmtl=8    gm=4  mt=3  ch=3 vel=70  vol=80  pan=44 range=G3-C5
+voice ten  route=fm,midi patch=epiano fmtl=8    gm=4  mt=3  ch=3 vel=70  vol=80  pan=44 range=C3-G4
+voice bell route=fm,midi patch=celesta fmtl=6   gm=8  mt=22 ch=4 vel=76  vol=85  pan=84 range=C5-C7
+voice str  route=midi                           gm=48 mt=48 ch=5 vel=60  vol=72  pan=70 range=C3-G4
+voice perc route=midi                           gm=0  mt=0  ch=9 vel=56  vol=70  pan=64
+
+groove tamb
+  r:4 n54 r n54
+end
+
+# "Troll the ancient Yuletide carol" - the intro, and the tag at the end
+section tag
+  chords F . . C7 | F . . . | Bb . F . | F C7 F .
+  mel:   C5:4. Bb4:8 A4:4 G4 | F4 G4 A4 F4 | D5:8 D5 D5 D5 C5:4. Bb4:8 | A4:4 G4 F4:2
+end
+
+section verse
+  chords F . . C7 | F . . . | Bb . F C7 | F C7 F .
+  chords F . . C7 | F . . . | Bb . F C7 | F C7 F .
+  chords C7 . . . | F . C . | Dm . G7 . | C G7 C .
+  chords F . . C7 | F . . . | Bb . F . | F C7 F .
+  mel:   C5:4. Bb4:8 A4:4 G4 | F4 G4 A4 F4 | G4:8 A4 Bb4 G4 A4:4. G4:8 | F4:4 E4 F4:2
+  mel:   C5:4. Bb4:8 A4:4 G4 | F4 G4 A4 F4 | G4:8 A4 Bb4 G4 A4:4. G4:8 | F4:4 E4 F4:2
+  mel:   G4:4. A4:8 Bb4:4 G4 | A4:4. Bb4:8 C5:4 G4 | A4:8 B4 C5:4 D5:8 E5 F5:4 | E5:4 D5 C5:2
+  mel:   C5:4. Bb4:8 A4:4 G4 | F4 G4 A4 F4 | D5:8 D5 D5 D5 C5:4. Bb4:8 | A4:4 G4 F4:2
+end
+
+section fin
+  chords F . . .
+  mel:   F4:1
+end
+
+form
+  play tag   mel=- spk=fill bell=line:mel/o1 bass=root alto=pad:1 ten=pad:2 str=pad:3 perc=-
+  %
+  play verse mel=line spk=fill bell=- bass=r5:4 alto=pad:1/r2 ten=pad:2/r2 str=pad:3
+  play verse bell=arp:8/v60 bass=walk alto=pad:1/r4 ten=pad:2/r4 perc=loop:tamb
+  play tag   bell=line:mel/o1/v84 bass=root alto=pad:1 ten=pad:2 perc=-
+  play fin   mel=line spk=line:mel bell=accent:1
+end
