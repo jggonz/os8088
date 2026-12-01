@@ -52,3 +52,25 @@ FM and MIDI smoke runs passed on the first arrangement. Not auditioned.
 skipped) on the branch with every lane merged: package 188,921 B; resident
 image 42,468 + bss 14,439; overlay 51,319. Free clusters: 1.44 MB 883;
 1.2 MB 407; 720 KB 175 and 263; 360 KB 100, 20, 40 and 202.
+
+## The colour CGA program
+
+Instrument: MartyPC, the 5150 CGA XT profile at 4.77 MHz, 360 KB drives,
+`tests/xmascga4.py`, the colour CGA lane's branch at `fdf0b8427`.
+
+| what | result | bar |
+|---|---|---|
+| colours on the glass | black, light green, light red, yellow | palette 0 high: met |
+| leaving the mode | the desktop restored | met |
+| full editor repaint | 567 ms | none set |
+| Welcome full repaint | 434 ms | none set |
+| placement | 54 ms to first feedback, 85 ms done | 100 ms: met |
+| largest work slice | 57.3 ms | 60 ms: met |
+| largest music poll gap in a repaint | 82.5 ms | 110 ms: met |
+| room and tree load from floppy | 1.09 s, music paused | none set |
+| heap | 187,392 B in 7 claims | 8 claims: met |
+
+Seen on QEMU: both pickers with previews, placement with the valid and
+invalid frames, fire and snow, a named save, settings, help, the insert-disk
+prompt, and the scene handed to the windowed program and back. Not tested:
+the Hercules refusal, kern_small, kern_mega, EGA. Music not auditioned.
