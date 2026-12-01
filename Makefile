@@ -19872,7 +19872,7 @@ LIVESYSARGS := $(addprefix SYSTEM:,$(filter-out $(APPSYS),$(SYSAPPS))) \
 # everything-floppy's RunCPM fill would pay for them.
 LIVEPKGDEPS := $(SYSOPTIONAL) $(SYSWIMP) $(BUILD)/recorder.o88 $(BUILD)/hello.o88 \
                $(BUILD)/byteoply.o88 $(TWOBROOT) $(TWOBDATA) \
-               $(BUILD)/xmastree.o88 apps/xmastree/HELP.TXT \
+               $(BUILD)/xmastree.o88 apps/xmastree/HELP.TXT $(BUILD)/xmascga.o88 \
                $(SCRIBEDISK) $(MEDIA_EXTRA) $(MIDISONGS) $(XTMP3MP3) \
                $(WRDEMOWAVS) \
                $(PX_SAMPLES)
@@ -19881,7 +19881,7 @@ LIVEPKGDEPS := $(SYSOPTIONAL) $(SYSWIMP) $(BUILD)/recorder.o88 $(BUILD)/hello.o8
 # name, so the ten pictures are here once and not twice.
 LIVEPKGARGS := $(addprefix APPS:,$(BUILD)/recorder.o88 $(BUILD)/hello.o88) \
                $(addprefix BYTEOPLY:,$(BUILD)/byteoply.o88) \
-               $(addprefix XMASTREE:,$(BUILD)/xmastree.o88 apps/xmastree/HELP.TXT) \
+               $(addprefix XMASTREE:,$(BUILD)/xmastree.o88 apps/xmastree/HELP.TXT $(BUILD)/xmascga.o88) \
                $(TWOBLIVEARGS) \
                $(addprefix SCRIBE:,$(SCRIBEDISK)) \
                $(addprefix MEDIA:,$(MEDIA_EXTRA) $(XTMP3MP3) $(WRDEMOWAVS)) \
@@ -23540,3 +23540,47 @@ $(BUILD)/xmastree360.img: $(XMASTREEDISKFILES) $(XMPACKS360) tools/os88disk.py M
 	python3 tools/os88disk.py --verify $@
 .PHONY: xmastree xmastreedisk xmastreepacks
 # ==== END XMASTREE ====
+# ==== XMASCGA: Christmas Tree Decorator, the colour-CGA screen (XMASTREE-SPEC 14) ====
+# Colour-CGA lane's block. A SIBLING package of xmastree built from the same
+# scene, history, codec, save, pack and audio sources (#include, never a
+# copy) with its own shim, overlay and 2bpp renderer under apps/xmascga/.
+# Parts in TABLE order (apps/xmascga/xmascga.asm): 0 XTSOUND.BIN eager (the
+# windowed app's own music bank), the overlay as a part, then 2 XTDEC4.BIN
+# lazy - the art lane's depth-2 decoration bank, out of the same
+# tools/os88xmart.py build as XMCGA.XPK (pack 5).
+$(eval $(call CC_PACKAGE,xmascga,xmascga,XMASCGA.OVL,$(BUILD)/XTSOUND.BIN,part,$(BUILD)/XTDEC4.BIN))
+$(BUILD)/XTDEC4.BIN: $(BUILD)/xmastree/packs.stamp
+	cp $(BUILD)/xmastree/$(notdir $@) $@
+$(BUILD)/xmastree/XMCGA.XPK: $(BUILD)/xmastree/packs.stamp ;
+# make cannot see through #include / %include: every source is declared,
+# the shared ones by name.
+XMASCGASRC := $(wildcard apps/xmascga/*.c apps/xmascga/*.h) \
+              $(addprefix apps/xmastree/,xt.h xt_scene.h xt_scene_ovl.h xt_ids.h xt_art.h \
+                xt_audio.h xt_decnames.h xt_scene.c xt_undo.c xt_codec.c xt_files.c \
+                xt_pack.c xt_audio.c xt_cgaswap.c music/xt_tracks.h)
+$(BUILD)/xmascga.raw.asm: $(XMASCGASRC) apps/cc/gk.h
+$(BUILD)/xmascga.bin: $(wildcard apps/xmascga/*.inc) apps/xmastree/xt_native.inc \
+              apps/xmastree/xt_draw.inc apps/xmastree/xt_cgaswap.inc apps/xmastree/icon.inc \
+              apps/breadxt/draw.inc apps/cc/gkmus.inc apps/os88data.inc apps/os88pit.inc apps/os88ui.inc
+#> [Applications] xmascga :: Christmas Tree Decorator's full-screen colour CGA program (XMASCGA.O88, XMASTREE-SPEC 14)
+xmascga: $(BUILD)/xmascga.o88 $(BUILD)/xmastree/XMCGA.XPK
+# A test disk in all four geometries (SPEC.md 19): the program, its pack and
+# a pre-made SYSTEM/APPDATA - everything the colour screen needs, so a 360KB
+# CGA XT can run it from B:. The SHIPPED disks are the dist lane's rules.
+XMASCGADISKFILES := $(BUILD)/xmascga.o88 $(BUILD)/xmastree/XMCGA.XPK
+#> [Applications] xmascgadisk :: Christmas Tree Decorator colour-CGA test disk in all four floppy geometries
+xmascgadisk: $(BUILD)/xmascga.img $(BUILD)/xmascga720.img $(BUILD)/xmascga120.img $(BUILD)/xmascga360.img
+$(BUILD)/xmascga.img: $(XMASCGADISKFILES) tools/os88disk.py Makefile
+	python3 tools/os88disk.py -o $@ --size 1440 $(XMASCGADISKFILES) --folder SYSTEM/APPDATA
+	python3 tools/os88disk.py --verify $@
+$(BUILD)/xmascga720.img: $(XMASCGADISKFILES) tools/os88disk.py Makefile
+	python3 tools/os88disk.py -o $@ --size 720 $(XMASCGADISKFILES) --folder SYSTEM/APPDATA
+	python3 tools/os88disk.py --verify $@
+$(BUILD)/xmascga120.img: $(XMASCGADISKFILES) tools/os88disk.py Makefile
+	python3 tools/os88disk.py -o $@ --size 1200 $(XMASCGADISKFILES) --folder SYSTEM/APPDATA
+	python3 tools/os88disk.py --verify $@
+$(BUILD)/xmascga360.img: $(XMASCGADISKFILES) tools/os88disk.py Makefile
+	python3 tools/os88disk.py -o $@ --size 360 $(XMASCGADISKFILES) --folder SYSTEM/APPDATA
+	python3 tools/os88disk.py --verify $@
+.PHONY: xmascga xmascgadisk
+# ==== END XMASCGA ====
