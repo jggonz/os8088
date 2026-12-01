@@ -124,6 +124,20 @@ static void xt_room_toggle(void)
     xt_say(id == 1 ? "Kyiv." : "London: H lights the fire.", "");
 }
 
+/* T: the Classic Fir <-> the Slim Fir (both in XMSTART and XMBASE) */
+static void xt_tree_toggle(void)
+{
+    int r, id;
+    id = xt_tree == 1 ? 5 : 1;
+    r = xt_stage_tree((XTWord)id);
+    if (!r) r = xt_cmd_set_tree(0);
+    else xt_stage_cancel();
+    if (r == XT_R_NOMEDIA || r == XT_R_BADMETA) { xt_load_failed(xp_err); return; }
+    xt_select(-1);
+    xt_fx_reset();
+    xt_say(id == 1 ? "Classic Fir." : "Slim Fir.", "");
+}
+
 int xt_ui_key(int ascii, int scan)
 {
     int r, fx;
@@ -153,6 +167,7 @@ int xt_ui_key(int ascii, int scan)
         return 1;
     }
     if (ascii == 'r' || ascii == 'R') { xt_room_toggle(); return 1; }
+    if (ascii == 't' || ascii == 'T') { xt_tree_toggle(); return 1; }
     if (ascii == 'p' || ascii == 'P') { xt_invalidate_all(); return 1; }   /* a full repaint (measurement) */
     if (ascii == 26) { xt_select(-1); xt_after_scene(xt_undo()); xt_fx_reset(); return 1; }
     if (ascii == 25) { xt_select(-1); xt_after_scene(xt_redo()); xt_fx_reset(); return 1; }
@@ -238,7 +253,7 @@ void xt_alertdone(int button) { (void)button; }
 /* the chrome: a toolbox panel of keys, the action bar, the status line */
 static const char *const xt_keys[] = {
     "1 Bauble   2 Gift", "3 Cat     4 Wreath", "5 Lights  6 Tinsel", "Click: place / select", "Drag: move  Del: remove",
-    "C: colour", "Ctrl+Z / Ctrl+Y: undo, redo", "S snow  H fire  L lights", "R: Kyiv / London",
+    "C: colour", "Ctrl+Z / Ctrl+Y: undo, redo", "S snow  H fire  L lights", "R: Kyiv / London  T: tree",
     "F2 save   F3 load", "M: music   F: full screen", 0};
 
 static int xt_meets(int which, int x, int y, int w, int h)

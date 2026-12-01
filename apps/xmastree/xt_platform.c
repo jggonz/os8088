@@ -206,8 +206,9 @@ void os88_onwake(void *win)
         xt_slice_start();
         if (xa_music() && !xt_readonly) xa_start();     /* the radio, after the load */
     }
-    if (xt_reload_owed) {
+    if (xt_reload_owed || xp_owed) {
         xt_reload_owed = 0;
+        xp_owed = 0;                    /* once: a refusal says so and waits */
         if (xt_bank_open() != 0) xt_load_failed(XP_E_NOMEM);
         if (xp_stale()) { if (xp_reload() != 0) xt_load_failed(xp_err); }
         xt_def_flush();

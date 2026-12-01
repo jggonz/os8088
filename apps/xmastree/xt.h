@@ -172,6 +172,7 @@ void xt_preview_off(void);
 void xt_ui_strip(int x, int y, int w, int h);
 
 /* ---- packs, art claims and lazy parts (4, 11, 12) ------------------------ */
+extern int xp_owed;             /* a split load was undone: the old room is owed */
 #define XP_NPACKS      6        /* XMBASE, XMROOM1, XMROOM2, XMMONO, XMCGA, XMSTART */
 #define XP_P_START     5        /* XMSTART.XPK's index (pack id 6): the alternate */
 #define XP_FORMAT      1
