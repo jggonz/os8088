@@ -13240,6 +13240,26 @@ SOAK = [
         needs=("marty", "mtools", "pil"), serial=True,
         wants=("build/os8088-360.img", "build/os8088.img"),
         inputs=("tests/wallbrowse.py", "tests/wallui.py")),
+    Row("wallimp", "soak", py("tests/wallimp.py"), 45.0,
+        "SPEC.md 136.12.10/136.11: Browse... imports a JPEG and a PNG and the "
+        "tile is the REFERENCE's. Host-made 128x96 pictures (PIL, in the "
+        "row); tools/os88wimp.py's output is the oracle. MartyPC VGA (1.44MB "
+        "system disk, WALLIMP.O88 in SYSTEM\\, the wide page) and CGA (360KB "
+        "system disk, WALLIMP.O88 on a scratch B: as util360.img carries it, "
+        "the compact page): after each import the toast shows 'Wallpaper "
+        "set' (the shown strip, not the stale buffer), the desktop is the "
+        "reference tile in colour / 1bpp, and DESKWALL.WAL read back off "
+        "the floppy on the host is os88wimp.py's bytes then zeros to "
+        "WL_FMAX. VGA also: Esc a guest second into a 480x360 decode "
+        "closes the import window and leaves the desktop and DESKWALL.WAL "
+        "unchanged. VERIFIED TO FAIL: WALLIMP_RED=ref compares with the "
+        "other picture's reference, =esc expects Esc to change the file. "
+        "Measured 38s",
+        needs=("marty", "pil"), serial=True,
+        wants=("build/os8088-360.img", "build/os8088.img",
+               "build/wallimp.o88"),
+        inputs=("tests/wallimp.py", "tests/wallui.py",
+                "tools/os88wimp.py")),
     Row("vgacolor", "soak", py("tests/vgacolor.py"), 70.0,
         "SPEC.md 39.30/31.10.4: Force Color. MartyPC's VGA booted with a "
         "PVGA1A's 'monochrome display' verdict planted at drvf_drv_mounted "

@@ -456,3 +456,21 @@ def make_png(path, w=128, h=96):
 def make_jpg(path, w=128, h=96, quality=88):
     _picture(w, h).save(path, quality=quality)
     return path
+
+
+def wait_toast_up(ui, says, limit=60.0):
+    """Wait for a toast that is SHOWING and says `says` (a substring). The
+    staged buffer is not cleared when the strip goes, so `ui.wait_toast`
+    alone is satisfied by the PREVIOUS operation's text (SPEC.md 59: this is
+    what `ui.toast()` documents) - an import row that waited on the buffer
+    read the first picture's "Wallpaper set" as the second's and compared a
+    desktop that had not changed."""
+    box = {}
+
+    def got():
+        t, on = ui.toast()
+        box["t"] = t
+        return bool(on) and says.lower() in t.lower()
+    ui._wait(got, "a toast saying %r to be SHOWN" % says, limit,
+             snapshot=lambda: "toast_buf, toast_on = %r" % (ui.toast(),))
+    return box["t"]

@@ -96,7 +96,7 @@ def legs(ui, face, mine, other):
     browse("NOTES.TXT")
     want = NEED_TOAST if RED == "txt" else TXT_TOAST
     try:
-        got = ui.wait_toast(says=want[:10], limit=30.0)
+        got = wallui.wait_toast_up(ui, want[:10], 30.0)
     except Exception as e:                                  # noqa: BLE001
         got = "<%s>" % str(e).splitlines()[0][:60]
     check("3. Browse... NOTES.TXT: toast %r" % want, got == want, got)
@@ -104,7 +104,7 @@ def legs(ui, face, mine, other):
 
     browse("P2.PNG")
     try:
-        got = ui.wait_toast(says="WALLIMP", limit=30.0)
+        got = wallui.wait_toast_up(ui, "WALLIMP", 30.0)
     except Exception as e:                                  # noqa: BLE001
         got = "<%s>" % str(e).splitlines()[0][:60]
     check("4. Browse... P2.PNG, no WALLIMP.O88: toast %r" % NEED_TOAST,
