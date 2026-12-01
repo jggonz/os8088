@@ -9119,11 +9119,14 @@ CPS cp_s_trt1,  'AT 70h'                        ; whole. Here the prefix is
 CPS cp_s_trt2,  '58167 2C0h'                    ; drawn once and the rung's
 CPS cp_s_trt3,  '5C01 2C0h'                     ; name after it
 CPS cp_s_trt4,  'BIOS'
+CPS cp_s_trt5,  '58167 2C0/1'                   ; CLK_T_NSX: the latched card
+CPS cp_s_trt6,  '5C15 2C0/1'                    ; CLK_T_RPX: its Ricoh twin
 %else
 CPS cp_s_tnrt,  'Hardware clock: none'
 %endif
 %ifdef OS88_RTC
 cp_rtcnam:  dw cp_s_tnrt, cp_s_trt1, cp_s_trt2, cp_s_trt3, cp_s_trt4
+            dw cp_s_trt5, cp_s_trt6
 %endif
 CPS cp_s_t12,   '12-hour clock'         ; option row 0 label
 CPS cp_s_tsec,  'Seconds in menu bar'   ; option row 1 label

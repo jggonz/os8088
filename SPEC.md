@@ -80126,7 +80126,7 @@ one is about a sound chip; and the PIT drives the tone tier either way.
 `int 1Ah` AH=02h..05h is the **last** rung, not the only one. An XT BIOS
 implements AH=00h/01h and nothing else, so on an IBM 5150 with an AST
 SixPakPlus the BIOS knows nothing about a clock that is sitting right
-there; and a BIOS that implements the two *read* functions may still `iret`
+there (tier 2 is the original card, tiers 5 and 6 the later one's two chips — §37.90.2); and a BIOS that implements the two *read* functions may still `iret`
 out of the two *write* ones, which is a clock you can read and never set.
 So `clk_probe` walks four rungs and `clk_rtc_write` dispatches on
 `[clk_tier]`.
@@ -80138,6 +80138,8 @@ So `clk_probe` walks four rungs and `clk_rtc_write` dispatches on
 | 2 | `NS`   | National MM58167 | 2C0h, 32 direct ports | `Hardware clock: 58167 2C0h` |
 | 3 | `RP`   | Ricoh RP5C01 / Toshiba TC8521 | 2C0h, 16 direct 4-bit ports | `Hardware clock: 5C01 2C0h` |
 | 4 | `BIOS` | — | int 1Ah AH=02h..05h | `Hardware clock: BIOS` |
+| 5 | `NSX`  | National MM58167 behind an index latch | 2C0h register number, 2C1h data | `Hardware clock: 58167 2C0/1` |
+| 6 | `RPX`  | Ricoh RP5C15 behind the same latch | 2C0h register number + 80h, 2C1h digit | `Hardware clock: 5C15 2C0/1` |
 
 `[clk_rtc]` is still the yes/no everything else tests; `[clk_tier]` is the
 diagnosis, and the Date/Time page prints it (§31.5) because on a machine
@@ -80188,12 +80190,15 @@ to a chip a later rung might have identified differently:
 4. **Rung 2.** Two half-registers physically do not exist on an MM58167 —
    register 00h has no units digit and RAM 0Dh no high nibble — and that is
    what every driver since ASTCLOCK has recognised it by. The read-only
-   halves run first and the counters must read as a date before either
-   write happens; then 0AAh → 0Dh must read back 0Ah, and 0FFh → 08h must
+   halves run first and the six counters must read as BCD digits (every
+   nibble 0..9 — not a date: §37.90.1) before either write happens; then
+   0AAh → 0Dh must read back 0Ah, and 0FFh → 08h must
    read back with its low nibble **clear**, which is the deterministic
    rejection of a 4-bit part at the same address (a TC8521's 08h is the
    10-day counter and stores 3). Both bytes are restored on the single path
-   out of `clk_ns_half`, so no verdict can skip the restore.
+   out of `clk_ns_half`, so no verdict can skip the restore. A chip that
+   passes every gate is **claimed** whether or not its counters hold a
+   date (§37.90.1).
 5. **Rung 4**, for a machine whose BIOS is the only thing that knows where
    its clock is.
 
@@ -80233,9 +80238,10 @@ divider bits: the upside is sub-second phase this OS never displays and the
 downside of getting it wrong is a stopped clock that no emulator here
 models. Rung 2 has no halt bit of any kind, so it writes coarse to fine
 with seconds last, and stamps the year into **both** conventions (0Ah, the
-ASTCLOCK one, and 0Eh, what 86Box's cards read) plus GLaTICK's 222 magic at
-0Bh and a last-month shadow at 09h — the chip has no year register, and the
-shadow is what lets a machine switched off over New Year come back right.
+ASTCLOCK one, and 0Eh, what 86Box's cards read) plus the 222 magic at 0Bh
+(ASTCLOCK's before it was GLaTICK's) and a **binary** last-month shadow at
+09h — the chip has no year register, and the shadow is what lets a machine
+switched off over New Year come back right.
 Rung 3 stops the timer (MODE bit 3) across its writes, preserves
 alarm-enable through all three MODE writes, and leaves TEST and RESET
 alone: RESET is write-only, so its other bits cannot be read back, and two
@@ -80268,7 +80274,7 @@ asserted against `clk_str`'s size at assembly time, which is what makes
 **Two numberings, and they collide on the BIOS rung.** The list above is the
 **walk order** (1..5), in which `int 1Ah` appears twice — as the reference and
 as the rung of last resort. `[clk_tier]` holds the **`CLK_T_*` enum** instead:
-AT 1, NS 2, RP 3, BIOS 4, which is what `clockw.inc`'s section headers,
+AT 1, NS 2, RP 3, BIOS 4 (and NSX 5 and RPX 6, rung 2's latched pass, §37.90.2), which is what `clockw.inc`'s section headers,
 `clk_wtab`'s dispatch table and `ctrl.inc`'s `cp_rtcnam` are all indexed by.
 So the BIOS rung is "5" in one and "4" in the other. Both are defensible and
 neither is going away; what is binding is that **a comment naming a rung
@@ -80292,6 +80298,148 @@ reachable is rung 1 under QEMU (`sb_ladder` reads `tier 1, stop 00` out of
 §37.92's `'CK'` block, which is a live read of the whole AT burst and decode)
 and the *refusals* of rungs 2 and 3 under `RTC=ns` / `RTC=rp`. Acceptance of
 either chip is field-only.
+
+### 37.90.1 Rung 2 asks what the chip IS, never what it holds
+
+**ASTCLOCK v1.21 is the reference**, because it is what the SixPakPlus
+shipped with (SuperPak 4.3) and what every one of these cards has been
+set by. Disassembled, its detection is one bit: `in 2C0h`, and bit 0
+clear means a direct-mapped MM58167 (bit 0 set means AST's later
+**indexed** boards, §37.90.2, whose National and Ricoh parts AST Technical
+Bulletin TB-0143's 0Dh test tells apart). After that it checks
+nothing: it reads 01h–07h, re-reads while status 14h is non-zero **at most
+eight times and then uses the reading anyway**, hands DOS whatever it got
+(DOS ignores an impossible date), and **never writes the day of the week**.
+On a chip whose 0Bh is not 0DEh it resets the counters and RAM (FFh to 12h
+and 13h) and writes the 0DEh.
+
+That is a trust model for a utility the user installed *because* they own
+the card. We probe 2C0h blind on every XT, where a Ricoh or Toshiba clock
+card's port 0 is a 4-bit seconds digit that clears bit 0 half the time, so
+the one-bit test is not ours to take: §37.90's identity gates stay as they
+are. What we take is the other half — **contents never refuse a chip**:
+
+- **Step 5 is BCD shape, not a date.** `clk_ns_shape` wants every nibble
+  of 02h–07h at 0..9, retried `CLK_RETRY` times for a ripple. A BCD
+  counter cannot hold anything else however it was left, so any MM58167
+  that ever counted passes, and a stranger still has to look like six BCD
+  counters before the two scratch writes reach it. It used to be
+  `clk_ns_scan` — a whole valid date, day of week included — which refused
+  a genuine card with a flat battery or a day-of-week ASTCLOCK never set,
+  **and then the Date/Time page had no clock to write**, so the user could
+  never repair it.
+- **A chip with no date in it is claimed anyway.** If `clk_ns_read` fails
+  after the probe passed, `clk_probe` claims tier 2 *without* `clk_commit`:
+  the machine boots on `clk_init`'s fallback date, `Hardware clock: 58167
+  2C0h`, and the first Date/Time set writes every counter, the year bytes
+  and the magic. `clk_dbg_step` reads **0FEh** for this case (§37.92).
+- **The day of week is not read.** `clk_ns_fields` keeps five rows;
+  `clk_ns_write` still writes it, 1..7.
+- **A status bit that never clears is not a refusal.** When all
+  `CLK_RETRY` sweeps saw 14h set but the last sweep's fields were a valid
+  date, `clk_ns_scan` takes that sweep — at worst one carry stale, for one
+  boot. ASTCLOCK gives up after eight.
+
+**The month shadow at 09h is binary.** ASTCLOCK reads and writes it in
+binary; GLaTICK (`RTC_NS.ASM`) in BCD; this kernel wrote BCD until this
+section. For January–September the two are the same byte. For
+October–December a BCD 10h–12h is 16–18 to ASTCLOCK — above every month —
+so a set from here in the last quarter cost that machine **a year** at its
+next DOS boot. Binary costs GLaTICK nothing: 0Ah–0Ch sorts below BCD
+10h–12h, so its `saved > current` rollover test stays right, and a
+December 0Ch is still above January's 01h. `clk_ns_roll` reads either:
+10h–12h can never be a binary month, so it is taken as BCD (minus 6), and
+anything else above 12 is ignored.
+
+### 37.90.2 The later SixPakPlus: an index latch, and either chip behind it (tiers 5 and 6)
+
+**ASTCLOCK v1.21 has three paths, not one**, and this kernel had only the
+first. Its type 0 is the original SixPakPlus (Elendilon's 5150): the chip
+direct-mapped, register *n* at 2C0h + *n*. Its types 1 and 2 are the later
+boards: a **write-only register-number latch at 2C0h** and the data at
+**2C1h** (`out 2C0h, n` / `in al, 2C1h`), with the card's buffer answering
+**FFh on 2C0h–2C7h** and nothing above. Bit 0 of that FFh is what sends
+ASTCLOCK down the indexed path, and TB-0143's write-0Dh-read-bit-1 test then
+picks National (type 1, RAM keeps the bit) or Ricoh RP5C15 (type 2, 0Dh
+reads 0).
+
+Found in the field, on a card whose ASTCLOCK read the time fine while
+§37.92's block said `tier 0, stop 01, reg 00 = FF`. RTCPROBE (direct reads)
+saw FFh on 2C0h–2C7h whatever was left on the bus and bus residue (E9h,
+EBh…) on 2C8h–2DFh and on an empty 2E0h; RTCPROB2 (indexed reads) saw a
+running clock: 00:26:36, 1 December, 09h = 0Bh (ASTCLOCK's binary
+November), 0Ah = 2Eh (2026), 0Bh = DEh, 0Dh = 0Ah — every signature
+§37.90's gates test, one latch away.
+
+**AST shipped the later boards with either chip** (TB-0143): the National
+MM58167 (ASTCLOCK type 1) or a **Ricoh RP5C15** (type 2). Both are here.
+ASTCLOCK's type-2 code, disassembled: every access is `out 2C0h, reg | 80h`
+then `in`/`out` 2C1h, low nibble only; reads snapshot page-0 registers
+0–0Ch twice until the two passes agree (there is no rollover flag); the
+year digits are **year − 1980** in BCD, with no month shadow (the Ricoh has
+a year counter); and its "this chip is set" mark is DEh split over two
+page-1 alarm nibbles, D at register 2 and E at register 7. Its writes set
+TEST 0, page 1 with the timer stopped, 24-hour and the leap counter
+(year AND 3), page 0, the thirteen digits, and MODE 08h (timer running,
+page 0) last. **On this board the Ricoh's MODE register reads 0.**
+
+**The tier is the mode.** `clk_ns_get`, `CLK_NS_PUT_BODY` and
+`CLK_RP_GET_BODY` (each in the boot overlay's copy and `CTRL.DRV`'s) and
+`clk_rp_put` test `[clk_tier]`: `CLK_T_NSX` sends the National's register
+number to the latch, `CLK_T_RPX` the Ricoh's with bit 7 set, anything else
+means direct. So no byte of resident state was added, `clk_wtab`'s fifth
+and sixth rows are the existing `clk_ns_write` and `clk_rp_write`, and every
+gate, read, roll and stamp is the code the direct chips already run. Two
+additions only: `clk_rp_write` stamps ASTCLOCK's D/E mark **on tier 6
+alone** (without it ASTCLOCK's next DOS boot calls the chip new and clears
+page 1 — the 24-hour bit and the leap counter with it; on a Toshiba those
+nibbles are alarm digits that belong to its BIOS), and `[clk_rpep]` is set
+to convention B (year − 1980) by the probe. `clk_rp_write` already reads
+MODE only for alarm-enable and ends by writing the timer back on, so a
+MODE that reads 0 costs it nothing.
+
+**The walk.**
+
+1. Rung 2 runs **direct** first, exactly as before — nothing in it writes
+   until the chip has identified itself.
+2. Only when that refuses does `clk_ns_latch` ask whether 2C0h **drives**
+   FFh: 00h is put on the bus through port 80h and 2C0h must still read
+   FFh, twice. An empty slot echoes the 00h back and is never written; a
+   Ricoh or Toshiba part *direct* at 2C0h can never read FFh there (port 0
+   is a 0..9 digit). A bus that floats high passes, and costs a handful of
+   writes into an empty 2C0h/2C1h before a gate refuses.
+3. **`clk_ast_ident` is TB-0143's test, byte for byte, and it runs before
+   any of ours:** read 0Dh, write 8Ah through index 8Dh, read bit 1 back.
+   Set means National, and the RAM nibble read first is put back; clear
+   means Ricoh, and MODE is written 08h — ASTCLOCK's own resting state. The
+   order is the safety argument: gate 6 *restores the byte it read*, and on
+   this Ricoh that byte is 0 — MODE 0 is **a stopped clock**, on a battery.
+4. National: `[clk_tier]` = `CLK_T_NSX`, and `clk_ns_probe` runs again
+   through the latch. Ricoh: `[clk_tier]` = `CLK_T_RPX`, and
+   `clk_rpx_shape` wants all thirteen page-0 registers to be digits (an
+   empty socket echoes the index byte, whose low nibble is the register
+   number, and fails at 0Ah); then rung 3's own `clk_rp_fields` reads the
+   date through the latch.
+5. A refusal puts `CLK_T_NONE` back, so no later rung, and no panel, sees a
+   mode nobody claimed. A chip that passes identity but holds no date is
+   claimed on the fallback, as on tier 2 (§37.90.1).
+
+`clk_dbg_step` says which pass refused: 01h–07h direct, **11h–17h** the
+latched National, **21h** the Ricoh's digit test; `clk_dbg_sig` holds
+TB-0143's answer on a latched board.
+
+**Tested by** `tests/unit/t_rtcladder.py` (soak), which lifts the assembled
+`clk_probe` out of `.boot3` and `CTRL.DRV`'s `clk_rtc_write` out of
+`.modc`/`.modu` by `kernel.map` and runs them under Unicorn with every IN
+and OUT answered by a model: the direct card, the latched National (the
+field card's own RTCPROB2 dump, which must read as 1 December 2026
+00:26:36), the same holding no date, the latched Ricoh, an empty socket, an
+empty slot floating and pulled high, and a Toshiba-style RP5C01 that must
+never be written. Main before this section fails it the way the field card
+failed: tier 0, stop 01. With `$OS88_ASTCLOCK` naming ASTCLOCK.COM v1.21
+(not in the tree), the row also runs AST's utility over each chip after
+our write, and it hands DOS our date and time on all three. No emulator
+here models the latched board; 86Box's `a6pak` is the direct one.
 
 ### 37.91 The century byte, and the year it composes
 
@@ -80363,8 +80511,12 @@ assembly time for §9.4.2's reason: a member that moved would be silently
 republished as a different quantity to a reader on a floppy.
 
 `clk_dbg_step` is the row that carries. **0** means `clk_ns_probe` never ran
-because an earlier rung claimed; **0FFh** means every gate passed; **1..7**
-names the gate that refused, in the order the routine tests them. The four
+because an earlier rung claimed; **0FFh** means every gate passed; **0FEh**
+means every gate passed but the counters held no date, so the chip was
+claimed on the fallback date (§37.90.1); **1..7** names the gate that
+refused, in the order the routine tests them, **11h..17h** the same gate on
+the latched National's pass and **21h** the latched Ricoh's digit test
+(§37.90.2). The four
 raw bytes beside it are what separates the two answers a step alone cannot:
 all-`FF` is nothing answering at 2C0h, and a plausible byte with a late stop
 is a card that is there and a gate that is stricter than its silicon.
