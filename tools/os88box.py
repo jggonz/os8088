@@ -207,9 +207,8 @@ class Box(object):
             t0 = time.time()
             while alive(st["pid"]):
                 if time.time() - t0 > timeout:
-                    os.kill(st["pid"], signal.SIGTERM)
-                    time.sleep(0.2)
-                    break
+                    stop(st["pid"])     # TERM, then KILL: a hung one
+                    break               # ignores the TERM (see stop)
                 time.sleep(0.02)
         if remove:
             shutil.rmtree(self.run, ignore_errors=True)
@@ -588,6 +587,17 @@ def mount(order, secs, srcdir, run, slot, section, key, given, inplace):
 
 
 def alive(pid):
+    # OUR OWN CHILD THAT HAS EXITED IS A ZOMBIE until something waits for it,
+    # and kill(pid, 0) answers a zombie as alive (macOS has no /proc to say
+    # otherwise) - launch's Popen is dropped, so nothing waited: every quit
+    # sat out its whole timeout on a dead 86Box and then signalled the
+    # corpse. Reap it here; a pid that is not our child raises and falls
+    # through to the old test
+    try:
+        if os.waitpid(pid, os.WNOHANG)[0] == pid:
+            return False
+    except OSError:
+        pass
     try:
         os.kill(pid, 0)
     except OSError:
@@ -784,6 +794,41 @@ def launch(vm, name=None, a=None, b=None, c=None, d=None, mem=None, sets=(),
     json.dump({"pid": p.pid, "vm": src, "started": time.time(), "gdb": gdb,
                "map": os.path.abspath(kmap), "temp": bool(temp)},
               open(os.path.join(run, "state.json"), "w"))
+    # **A LAUNCH THAT FAILS KILLS WHAT IT STARTED.** It raises before any
+    # caller holds a Box, so nobody else can quit the process - and every
+    # megacz "is not running" left its 86Box alive: nine of them, one a day
+    # old, found running hung on 2026-12-01, each its own floppy images and a
+    # core's worth of the host
+    try:
+        return _ready(p, sock, run, name)
+    except BaseException:
+        stop(p.pid)
+        raise
+
+
+def stop(pid, grace=2.0):
+    """SIGTERM, then SIGKILL past GRACE host seconds: an 86Box hung in a
+    failed boot does not answer the first (nine did not, 2026-12-01). Host
+    seconds, because a process's death has no guest clock to wait on."""
+    if not alive(pid):
+        return
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except OSError:
+        return
+    t0 = time.time()
+    while alive(pid) and time.time() - t0 < grace:
+        time.sleep(0.05)
+    if alive(pid):
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except OSError:
+            pass
+
+
+def _ready(p, sock, run, name):
+    """launch's last step: the automation socket up, listening, and ITS
+    connection the Box's (see the comments)."""
     t0 = time.time()
     while not os.path.exists(sock):
         if p.poll() is not None:
