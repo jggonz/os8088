@@ -276,6 +276,45 @@ def apps360_plus(*pkgs, tag="plus"):
     return out
 
 
+def with_readme(image, tag="readme"):
+    """`image` itself when README.TXT is at its root, otherwise a scratch copy
+    of it with README.TXT added, deleted when the process exits.
+
+        sysimg = os88fixture.with_readme(os88build.at("build/os8088-360.img"))
+
+    The 360KB system disk stopped carrying README.TXT when the owner's D17
+    (SPEC.md 136.10.3) moved it to util360.img's root, to make room for the
+    wallpaper's DESKWALL.WAL and SYSTEM.CFG; the 720KB, 1.2MB and 1.44MB system
+    disks still have it. A row whose subject is README.TXT on the SYSTEM disk
+    (an association, a CZ container, a Note Pad scroll) asks for it here and
+    still exercises the shipped disk plus that one file - tools/os88fat.py adds
+    the build's own build/readme.txt (the packed file the Makefile lays on the
+    other geometries) without moving a cluster already in use. The shipped
+    image is never written. The copy sits beside `image` and is named for this
+    process, so two rows do not share one."""
+    import atexit
+    import shutil
+    if os.environ.get("OS88_MEGA"):     # mega.img (1.44MB) carries it, and
+        return image                    # os88megabochs swaps shipped names only
+    fat = os.path.join(ROOT, "tools", "os88fat.py")
+    ls = subprocess.run([sys.executable, fat, "ls", image],
+                        capture_output=True, text=True, check=True).stdout
+    if any(ln.split()[:1] == ["README.TXT"] for ln in ls.splitlines()):
+        return image
+    here = os.path.dirname(os.path.abspath(image))
+    doc = os.path.join(here, "readme.txt")
+    if not os.path.exists(doc):
+        raise SystemExit("os88fixture: %s has no README.TXT and %s is not "
+                         "built (make builds it)" % (image, doc))
+    out = os.path.join(here, "%s-%d-%s" % (tag, os.getpid(),
+                                           os.path.basename(image)))
+    shutil.copyfile(image, out)
+    subprocess.run([sys.executable, fat, "add", out, doc, "README.TXT"],
+                   capture_output=True, text=True, check=True)
+    atexit.register(lambda: os.path.exists(out) and os.remove(out))
+    return out
+
+
 # --- a HOST fixture made once per INPUT, not once per row ---------------------
 #
 # A row that makes its input on the host - an ffmpeg source run through
