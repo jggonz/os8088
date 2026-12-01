@@ -262990,7 +262990,7 @@ its own row by `CP_IWAL` and `CPG_NAME`, and is `cpw`'s (§136.7).
 | radio row `i` (0 = None, 1..6 = the built-ins) | glyph at x `CP_PGX` (4), top `18 + 16 i`; label at x `CP_PLX` (22), `CP_PLDY` below the top. The Theme page's 16px pitch: seven rows end at 126, inside `CP_CH` |
 | hit band of row `i` | y `14 + 16 i` .. `29 + 16 i`, contiguous, the whole pane width (x ignored, as §76.4); control id `i + 1` |
 | preview frame | outer rect x 138..213, y 18..69 (76 x 52); the ground is laid in the interior, 74 x 50 |
-| Browse... | not on this face; see 136.8.5 |
+| Browse... | button x 138..213, y 110..125, control id 8, tested before the bands (§136.12.5) |
 
 #### 136.8.3 The rows: a fixed table, not a directory listing
 
@@ -263003,7 +263003,7 @@ filtering and a scroller, about 350 bytes of `CTRL.DRV`, which on `kern_big`
 has 673 bytes of its `MOD_MAX_KB` bound left. Seven rows always fit, so the
 list never scrolls and §31.1.5 does not apply; a `.WAL` that is not a
 built-in is reached through the wide face's gallery, which lists
-`SYSTEM\WALLPAPR\` (§136.7; Browse... is deferred on both faces). The page costs
+`SYSTEM\WALLPAPR\` (§136.7), or by Browse... from anywhere (§136.8.5). The page costs
 **one probe of the boot volume when it first opens in a panel (§136.8.7), and
 no disk call at any later paint or at a press on the live row**; a press on
 another row costs `CPG_WALL`'s one read and one write (§136.4) and nothing
@@ -263033,11 +263033,14 @@ else of ours.
 
 #### 136.8.5 Browse...
 
-Browse needs a completion callback, and a Standard File dialog's is a
-resident kernel-window callback (`drv_dlg_done_x`, §51.10): a resident byte
-the compact face may not spend (§136.1). It is **deferred to a later PR on
-both faces** (136.7.3, the lead's D8), which will rule the resident callback
-for it; the design reference's Browse button is not built on either face.
+**Browse...** (the owner's D13, 2026-11-30) is the pane's bottom-right
+button, under the preview (§136.12.5 places it): its release opens the
+Standard File dialog through `CPG_WALL` AL = 5, and the dialog's answer comes
+back through the panel's own drag edge, so it costs no resident byte on any
+kernel (§136.12.1). A `.WAL` chosen anywhere becomes the wallpaper at once; a
+PNG or a JPEG starts `WALLIMP.O88` with the picture (§136.12.3). It was
+deferred (the lead's D8) while the completion was believed to need a resident
+callback of its own; §136.12.1 is why it does not.
 
 #### 136.8.7 A radio whose file is absent is greyed (D12, 2026-11-30)
 
@@ -263263,6 +263266,165 @@ PNG or a JPEG is turned into a tile by `WALLIMP.O88`, a package that hosts
 PiXEL's own decoder source as its lazy parts (the Browser's §71.30 pattern)
 and never runs PiXEL. Nothing resident is spent on any kernel. The
 subsections below are the contract, written before the code.
+
+#### 136.12.1 The round trip: a Standard File completion with no resident byte
+
+Browse... opens the Standard File dialog (§38.6) over the Control Panel's
+window, and the dialog's answer arrives as its COMPLETION: a near proc in
+`.cold`, called by `fdlg_reap`'s commit through `wm_pkgcall` - the panel is a
+kernel window, `W_SEG` 0, so `wm_cbd` near-calls the offset in `.cold`
+(§2.6.3) - with AL = the mode, SI = the panel's window, ES:DI = `fdlg_name`
+(the chosen bare 8.3 name, in the kernel segment), DX:CX = its size
+(§38.6.1), the gfx lock held, the dialog already down, and **the chosen
+volume and folder current** (§38.7 step 7).
+
+**The completion is the panel's own drag edge, `cpf_cp_ondrag`**, which every
+wallpaper kernel already holds resident (§13.8.2): it keeps every register
+and far-calls `CTRL.DRV`'s `CPE_ONDRAG` entry. The head of that entry,
+`modc_e_ondrag`, ahead of the wide face's forward (`CPWF`), so on BOTH faces,
+asks one question before it is a drag:
+
+```
+modc_e_ondrag:  cmp byte [cs:cp_brw], 0  ; a Browse dialog of ours is pending
+                je  .drag
+                cmp di, fdlg_name        ; ...and this is its answer
+                jne .drag
+                jmp cp_brw_done          ; entered FAR, ends in kretf_bp
+.drag:          CPWF CWV_DRAG
+```
+
+`cp_brw` is one byte of `CTRL.DRV`'s kept scratch (`.modcb`, §2.8.3), written
+as `cp_wide` is (`CSDO ... CSEG`): **set** by `CPG_WALL` AL = 5 (§136.12.2)
+once `fdlg_open` has answered CF = 0, and **cleared** at the head of
+`cp_brw_done`, at the head of `modc_e_onclick` (before its `CPWF`, so a press
+on either face clears it) and by `cpg_open` on a fresh open (a dropped image's
+scratch is kept, §2.8.3, so a panel closed with a dialog cancelled could
+otherwise reopen armed).
+
+**A cancel needs no hook.** `fdlg_reap` calls nothing back on a cancel, so
+the flag simply stands. A real drag only ever follows a PRESS the panel took
+(§13.8.3) - and that press cleared the flag first - and while the dialog is
+up every press outside it is swallowed (`fdlg_grab`, §38.2), so a drag with
+the flag set cannot reach the entry. Browse fires on a release, so no press is
+still held when the dialog goes up.
+
+**No path is built.** The answer is a bare 8.3 name and its folder is
+current, so `cp_sbuf` (CP_SBUF = 28) is never stretched and nothing in the
+kernel learns a path.
+
+The alternatives, priced: a `.cold` completion of its own is 5 resident bytes
+on every wallpaper kernel, and with its own `CPE_` slot 9 - kern_mega's image
+rung had 4 bytes left. A fake `drv_tab` row is impossible: `drv_dlg_done`
+range-checks the row and dispatches through `PKG_DISP`.
+
+#### 136.12.2 The gate's verbs: HERE, MEM and BROWSE
+
+`CPG_WALL` (§136.4.1) gains three opcodes. 0-2 are unchanged; **6 and up are
+`WLR_OP`** (§136.4.1's `3+` row is superseded by this table).
+
+| `CPG_WALL` AL | `WALL.DRV` verb | in | what it does |
+|---|---|---|---|
+| 3 **HERE** (`WLG_HERE`) | `WLV_HERE` 4 | SI = a BARE NUL 8.3 name in the kernel segment, in the CURRENT volume and folder | CHOOSE (§136.4) with no walk: `wl_read` is handed AL = 2 and `wl_walk` answers CF = 0 at once, so the name is read where the machine stands. Then checked, written to `DESKWALL.WAL`, shown, `'WP'` = 1 owed and the repaint posted, exactly as CHOOSE |
+| 4 **MEM** (`WLG_MEM`) | `WLV_MEM` 5 | ES:SI = a whole §136.2 file in ANY segment, CX = its length | refused `WLR_BAD` past `WL_FMAX` (2,580) before a byte is copied; else copied into `wl_scr`, then `wl_check`, `DESKWALL.WAL`, shown - CHOOSE's tail. The package door (§136.12.4) |
+| 5 **BROWSE** (`WLG_BROWSE`) | (the gate's own) | - | the Standard File dialog, mode Open, over the open panel's window, SI = 0 (§38.10's remembered name), DI = `cpf_cp_ondrag`; `cp_brw` set. CF = 0, AL = 0 the dialog is up and the answer will come (§136.12.3); CF = 1, AL = `WLR_OP` no panel or a dialog already up, and nothing changed |
+| 6+ | - | - | CF = 1, AL = `WLR_OP` |
+
+The gate's numbers and the module's differ for HERE and MEM on purpose:
+`WLV_BOOT` stays **3**, because `.boot3` assembles it as an immediate and a
+renumber would change a byte of every wallpaper kernel's image for nothing;
+the gate maps AL 3 and 4 to verbs 4 and 5 with one `inc`. A refusal of either
+changes nothing, as CHOOSE's (§136.4.1), and the gate drops `WALL.DRV` again
+when none was shown before. The `WLG_*` and `WLV_*` equates are
+`kernel/wallmod.inc`'s.
+
+#### 136.12.3 What a Browse answer does (`cp_brw_done`, `CTRL.DRV`)
+
+The answer is sorted by its EXTENSION against a four-row table in the image
+(`WAL`, `PNG`, `JPG`, `JPE`); a name with no extension, a longer one, or any
+other is refused with the toast **`Not a PNG, JPG or WAL`** and nothing is
+read.
+
+1. **`.WAL`**: a size (DX:CX, §38.6.1) over `WL_FMAX` is refused before any
+   I/O with **`Not a wallpaper`**; otherwise `CPG_WALL` AL = 3 HERE with SI =
+   `fdlg_name`. `WLR_BAD` toasts `Not a wallpaper`, any other refusal
+   `Wallpaper unavailable` (the page's own wording, §136.8.4). Success needs
+   no word: the ground changes.
+2. **`.PNG`, `.JPG`, `.JPE`**: `WALLIMP.O88` is started with the picture as
+   its DOCUMENT, by the double-click's own route (§54.4), POSTED - the
+   completion holds the gfx lock and a launch wants it free, which is
+   exactly what `assoc_post` defers for a Disk window:
+   - the locator block (§21.5.3.3) is written from where the dialog stands:
+     `assoc_doc` = `fdlg_name`, `assoc_dclus` (and `assoc_dcluh`) = `[dsk_cwd]`,
+     `assoc_ddrv` = `[disk_drive]`, and `[assoc_pwin]` = `ASSOC_PWBANK`, so
+     `assoc_run` takes the document's home from the bank (§21.5.4);
+   - `WALLIMP` needs an app SLOT, and it declares no extension (PNG and JPG
+     are PiXEL's), so no harvest gives it one: `cp_brw_done` takes it with
+     `assoc_app_get` on the stem `WALLIMP ` - one of the session's
+     `ASSOC_NAPP` slots, spent once, and found again by name after;
+   - a slot never seen (`assoc_drv` = 0FFh) is given the boot volume's
+     `SYSTEM\` folder as its HINT, so rung 1 of §54.4.2 looks there first.
+     Finding the folder is one quiet stand on the boot root and one
+     `dskw_stat` (`drv_vol_bank` ... `drv_vol_back` around it, §51.5.2), and
+     a hint is only a place to look - the rung re-checks the name;
+   - `[assoc_dapp]` = the slot and `[ui_post]` raised: `ui_task`'s next pass
+     runs `assoc_run`.
+
+   **Finding `WALLIMP.O88`** is then `assoc_locate`'s rungs, unchanged: the
+   hint (`SYSTEM\` on the boot volume, where the 720KB, 1.2MB and 1.44MB
+   system disks and kern_mega's and kern_emu's carry it), the picture's own
+   folder, then every live volume in §54.4.2.2's order - its root (where
+   `util360.img` carries it, D15), what its own `ASSOC.DAT` says (§54.4.2.3:
+   a disk whose cache lists it), its `APPS` and `GAMES`. A find writes the
+   hint back, so the next import goes straight there. **Not found** is
+   `assoc_run`'s own toast, **`Needs WALLIMP.O88`** (§54.4.1), and nothing
+   else happens; the panel stays up either way. Every app slot taken (16 per
+   session, §54.2) toasts `Wallpaper unavailable`.
+
+**Why no greying for an absent `WALLIMP.O88`** (§47): whether it is on a
+mounted volume is a disk question, and the compact page promises no disk call
+at a paint past its one probe (§136.8.3). A greyed control would be a guess;
+the toast at the moment of choice names the file.
+
+#### 136.12.4 The package door: `OSAPI_DRV_USE` with `DRVC_WALL`
+
+A package applies a tile it holds in memory through **`OSAPI_DRV_USE`,
+AH = `DRVU_UP`, AL = `DRVC_WALL` (0FEh)**, an `apps/os88api.inc` equate: not
+a class (real ones stop at `DRVC_MAX`), so no `drv_tab` row can ever answer to
+it, and a kernel before this section answers it as an absent class, CF = 1
+`DRVE_NOENT`.
+
+```
+  in   AH = DRVU_UP, AL = DRVC_WALL
+       ES:SI = a whole §136.2 .WAL, in YOUR segment (or any you own)
+       CX    = its length (2,580 at most)
+  out  CF = 0: shown - DESKWALL.WAL written, 'WP' = 1 owed to SYSTEM.CFG
+       CF = 1, AX = a WLR_* reason (§136.4.1) - or DRVE_DISK (1, WLR_MOD's
+                    number) when CTRL.DRV itself could not be read
+```
+
+UI task, from a callback (the gfx lock held), as every `DRVU_UP`; a worker
+may not. The resident path is unchanged (`osapi_drv_use_x` → `cpf_need` →
+`CPE_DRVUP` → `cp_unpin`); `modc_e_drvup` tests the class first and hands
+`DRVC_WALL` to `CPG_WALL` AL = 4 MEM. The caller's region cannot move during
+the call - it is inside `wm_pkgcall`, so it is not frameless (§66.6.1) - but
+a buffer in a movable DATA claim must be pinned across it, as for
+`OSAPI_PKG_START`'s image (§21.5). With no panel open, `'WP'` is owed as
+`OSAPI_THM_SET` owes the theme: `cp_repost`'s two bytes, spent by the next
+panel close or the shutdown. **ABI**: a constant added and a contract
+clarified - `tools/abilock.py --update` with no `PKG_FMT` bump (§20.2.0.1).
+
+#### 136.12.5 The compact face's button
+
+**Browse...** is a button in the pane's bottom-right corner, under the
+preview: x 138..213 (the preview frame's columns), y 110..125 (the Theme
+page's corner button's 16 rows, 6 from the pane's foot), control id **8** (the
+radios are 1..7), lettered `Browse...` with `OS88UI_FILL` and the pressed look
+of §13.8.3, drawn by the page's control painter (`cp_wal_ctls`) so a press
+redraws it. Its rectangle is tested BEFORE the radio bands, which ignore x:
+it overlaps row 6's band (y 110..125), and a press left of x 138 there is
+still Stone. It fires on the RELEASE (opening a window is no safe prefix
+action, §13.6): `CPG_WALL` AL = 5; a refusal toasts `Wallpaper unavailable`.
+It is never greyed (§136.12.3). The wide face's button is §136.7.3's.
 
 ## 137. JOYSTICK.DRV - the game port, one driver for every game (`drivers/joy/`, `apps/os88joy.inc`)
 
