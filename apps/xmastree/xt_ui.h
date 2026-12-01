@@ -202,6 +202,7 @@ extern char xu_sb[64], xu_sq[2][64];
 #define xu_mend ovl_xu_mend
 #define xu_mg ovl_xu_mg
 #define xu_within ovl_xu_within
+#define xu_imap_for ovl_xu_imap_for
 #define xu_hit ovl_xu_hit
 #define xu_focus_fix ovl_xu_focus_fix
 #define xu_focus_move ovl_xu_focus_move
