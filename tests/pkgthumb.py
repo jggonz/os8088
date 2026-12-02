@@ -267,6 +267,12 @@ with M.launch("build/os8088-360.img", apps=DISK, machine=MACHINE,
     mo.to(4, 4)
     M.settle(m)
     px = rows(m)
+    # Note Pad counts a long document in the background. The focused frame
+    # can have a smaller thumb once the count used by the initial paint grows.
+    t = find_thumb(px, bar)
+    if t is None:
+        sys.exit("no thumb in the focused scroll bar")
+    ttop, th = t
 
     barband = (bar[0] - 2, bar[2], bar[1] + 2, bar[3])
     # A STRIP IMMEDIATELY LEFT OF THIS BAR, and both of its bounds are there
