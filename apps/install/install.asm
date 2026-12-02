@@ -672,6 +672,10 @@ in_b_welcome:
     mov di, in_ib                   ; row 0: 'Network: release 20261101, newer'
     mov [in_items+0], di
     mov word [in_items+2], in_s_floppy
+    cmp byte [in_setup], 0
+    je .source
+    mov word [in_items+2], in_local_label
+.source:
     mov si, in_s_netpfx
     call in_cat
     mov bl, [in_net]
@@ -747,7 +751,7 @@ in_b_welcome:
     shl bx, 1
     mov word [in_lines+bx], in_lb2
     cmp byte [in_src], 0            ; ...and what is new, whatever release it
-    jne .out                        ; is, while the network is the pick: .why
+    jne .local                      ; is, while the network is the pick: .why
                                     ; moved the pick off a row with no answer
     mov si, in_news
     mov di, in_lines + 8
@@ -758,6 +762,12 @@ in_b_welcome:
     inc di
     inc di
     loop .n
+    ret
+.local:
+    cmp byte [in_setup], 0
+    je .out
+    mov word [in_lines+12], in_welcome_next
+    mov word [in_lines+14], in_welcome_review
 .out:
     ret
 
@@ -2562,39 +2572,21 @@ in_newsp:
     mov al, 4
     call in_bodyrow
     mov si, in_lines + 8
-    cmp word [si], 0
-    je .blank
     mov di, IN_NEWS
-.l:
+.row:
     push si
     mov si, [si]
     or si, si
-    jz .n
+    jnz .draw
+    mov si, in_s_blank
+.draw:
     call in_ink
     call in_run
-.n:
     pop si
-    inc si
-    inc si
+    add si, 2
     add dx, [in_linep]
     dec di
-    jnz .l
-    pop si
-    ret
-.blank:
-    mov al, CWHITE
-    call OSAPI_SET_COLOR
-    mov bx, dx
-    mov ax, cx
-    add cx, [in_workw]
-    sub cx, 2 * IN_LX + 1
-    push ax
-    mov al, IN_NEWS
-    mul byte [in_linep]
-    add dx, ax
-    dec dx
-    pop ax
-    call OSAPI_GFX_FILL
+    jnz .row
     pop si
     ret
 
@@ -2613,8 +2605,13 @@ in_onkey:
     call OSAPI_WM_CLIP_SET
     pop ax
     jc .out
+    cmp al, 't'                     ; Space can belong to the keyboard mouse.
+    je .toggle
+    cmp al, 'T'
+    je .toggle
     cmp al, 32
     jne .buttons
+.toggle:
     cmp byte [in_page], P_DRIVERS
     je in_driver_toggle
 .buttons:

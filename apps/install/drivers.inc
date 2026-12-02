@@ -248,7 +248,7 @@ in_driver_args:
 
 in_s_drvnotsaved: db 'Set unsaved driver choices in Drivers.', 0
 in_s_drivers:  db 'Hardware and startup drivers', 0
-in_s_drvtog:   db 'Click or press Space to change a choice.', 0
+in_s_drvtog:   db 'Click or press T to change a choice.', 0
 in_s_drvfound: db 'Detected   ', 0
 in_s_drvavail: db 'Available  ', 0
 in_s_drvmiss:  db 'Missing    ', 0

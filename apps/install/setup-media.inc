@@ -138,6 +138,9 @@ in_wire_wake:
 .out:
     ret
 
+in_local_label:   db 'Install from this Setup disk', 0
+in_welcome_next:  db 'Next, choose the media, disk and drivers.', 0
+in_welcome_review: db 'Review your choices before Setup writes.', 0
 in_media_title:   db 'Choose installation disks', 0
 in_media_prompt:  db 'What should Setup copy to the hard disk?', 0
 in_media_pair:    db 'Setup disk and apps disk', 0

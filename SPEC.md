@@ -241127,15 +241127,19 @@ chooses packages and their destination with the client's Add to Disk action.
 If the request is refused, the same pages fit in the desktop installer window.
 Plain launches and `CHECK` keep the desktop face.
 
-The fullscreen frame uses live window geometry. The rail and work pane are
-laid out together, with the title and key hints anchored to the display edges.
-The work pane uses the existing 344 × 136 page grid, including on 640 × 200
-CGA. The white sheet uses the desktop's patterned ground, System chip, pinstriped
-title, inverse selection and standard buttons across all adapters.
-Up/Down select, Left activates Back, and Enter activates the default button.
-Escape activates the enabled Cancel, Close or Skip button as on the desktop.
-During a copy the engine's log callbacks advance the indicator while leaving
-the page and its step rail in place.
+The fullscreen sheet spans the live viewport. Its left quarter holds the
+illustration and stage list. The page, divider, bottom action row and key
+hints anchor to the remaining space. Art is fitted inside the rail before
+packing. CGA (640 × 200), Hercules (720 × 348) and EGA (640 × 350) have
+separate rasters for their 4:3 CRT pixel shapes. VGA and VESA use
+square-pixel cuts. Monochrome cards receive their native bit polarity.
+The white sheet uses the desktop's patterned ground, System chip, pinstriped
+title, inverse selection and standard buttons.
+
+N/P select a row, B goes back, and Enter takes the default action. Cursor
+keys also work when the OS passes them to the application. T or a click
+cycles a driver choice. Escape activates Cancel, Close or Skip as shown.
+Copy-log callbacks advance the activity indicator during real transfers.
 
 #### 117.11.3 Driver selection
 

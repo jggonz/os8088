@@ -39,7 +39,7 @@ whether Setup will keep the existing files or erase the partition.
 
 The driver page reports the active display and lists startup choices. Use
 N or P to select a row, and B to go back. A mouse or the arrow keys
-can also navigate when the OS routes them to the window. Space or a click cycles through **Keep**, **On**
+can also navigate when the OS routes them to the window. T or a click cycles through **Keep**, **On**
 and **Off**. **Keep** preserves the installed setting or the system default.
 **Available** means the driver file is on your source disk. **Detected**
 means a running driver reported the hardware. The help line describes
