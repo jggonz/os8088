@@ -5,7 +5,7 @@ runtime lane's tests/xmrt/xmdrive.py: every position comes from the
 package's own widget table, every step is confirmed against package state.
 
 Nothing here is a suite row; each tests/xmastreeqa_*.py is a QA script that
-writes its evidence under ~/Repos/xmastree-logs/qa3-captures/.
+writes its evidence under build/xmqa-captures/ (or $XMQA_CAPTURES).
 """
 import json
 import os
@@ -29,7 +29,7 @@ _m = re.search(r"#define XU_WMAX\s+(\d+)", open(os.path.join(ROOT, "apps/xmastre
 XU_WMAX = int(_m[1]) if _m else 64
 xmdrive.XU_WMAX = XU_WMAX
 
-CAP = os.path.expanduser("~/Repos/xmastree-logs/qa3-captures")
+CAP = os.environ.get("XMQA_CAPTURES") or os.path.join(ROOT, "build", "xmqa-captures")
 EVID = os.path.join(ROOT, "docs", "xmastree", "evidence")
 BUILD = os.path.join(ROOT, "build")
 

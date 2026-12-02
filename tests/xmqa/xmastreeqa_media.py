@@ -14,7 +14,7 @@ os88disk and of os88xmdisk's own gate), and for each geometry's set:
   * prints each disk's XMDISK.TXT.
 Then the WPK: verifies it, dumps its entries.
 --faults also writes the fault images the guest scripts mount (into
-~/Repos/xmastree-logs/qa3-captures/disks/): a WRONG-STAMP and a DAMAGED copy
+build/xmqa-captures/ (or $XMQA_CAPTURES)disks/): a WRONG-STAMP and a DAMAGED copy
 of the disk that holds XMROOM1.XPK, for 720 KB and 360 KB.
 """
 import argparse
@@ -32,7 +32,7 @@ from os88flush import Volume  # noqa: E402
 import os88xmpack as XP  # noqa: E402
 
 B = os.path.join(ROOT, "build")
-CAP = os.path.expanduser("~/Repos/xmastree-logs/qa3-captures")
+CAP = os.environ.get("XMQA_CAPTURES") or os.path.join(ROOT, "build", "xmqa-captures")
 SETS = {
     "1.44 MB": ["xmastree.img"],
     "1.2 MB": ["xmastree120.img"],
