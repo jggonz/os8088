@@ -52,14 +52,16 @@ the hardware each driver supports.
 
 With a network driver and working sockets, Setup also offers **The Wire**
 after copying the system. Choose **Open The Wire**, select a package, choose
-**Add to Disk**, then choose your installed hard disk. Close The Wire when
-you are ready to return to Install and restart. On the source page,
+**Add to Disk**, then choose your installed hard disk. Setup closes when The Wire opens. When
+you are ready to boot the installed system, choose **Restart** from the
+System menu. On the source page,
 **Look for an Ethernet card** asks the OS to try its Ethernet driver when
 one is not already running.
 
 ## Installing from the desktop
 
-Each page has three buttons along the bottom. **Next** goes on, **Back**
+The installer also fills the screen when opened from the desktop or Control
+Panel. Each page has three buttons along the bottom. **Next** goes on, **Back**
 goes to the page before, and **Cancel** stops. Nothing is written to the hard
 disk until you click **Install** on the last of the four steps.
 

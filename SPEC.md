@@ -240535,12 +240535,9 @@ committed and is not undone); on Done it closes without restarting.
 
 ### 117.2 Drawing
 
-The window is **344 × 136 content** (346 × 155 with its frame), which fits
-CGA's 640 × 157 desktop band between the menu bar and the dock, and sits on the 8-pixel grid (`OSAPI_WM_SNAP`,
-§11.94) so every `OSAPI_FONT_RUN` takes §6.1's single-store path on the mono
-adapters. Black on white, which says the same thing on all three adapters
-(§39.4); greyed rows and choices are `[gfx_dis]` text, which on a 1bpp
-adapter is the checkerboard §47 expects to be looked at there.
+The live viewport supplies the installer bounds (§117.11.2). Content starts
+on the 8-pixel grid so opaque glyph runs can take §6.1's single-store
+path on monochrome adapters. Disabled choices use the §47 checkerboard.
 
 - **A page change repaints the content once**; a selection change repaints the
   two rows that changed and the buttons whose greying flipped, and nothing

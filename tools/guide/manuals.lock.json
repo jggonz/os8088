@@ -686,9 +686,9 @@
   "sources": [
    "apps/install"
   ],
-  "stamped": "ecae84f06",
-  "strings": "21f6505840ba4f2d",
-  "why": "Manual covers the combined source, separate target and both release editions. Optional artwork leaves the workflow intact"
+  "stamped": "a1974b601",
+  "strings": "2b255ac4ffcc0585",
+  "why": "Document borderless startup from media and desktop, and how to restart after The Wire"
  },
  "INTRO_MID": {
   "sources": [],

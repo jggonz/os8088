@@ -4,6 +4,7 @@ The contract is §117.11. Record screenshots and observations in the existing
 [installer diary](../../HOW-INSTALL-WAS-BUILT.md).
 
 - [x] Boot either setup disk directly into INSTALL and keep setup-only startup off the destination.
+- [x] Enter fullscreen before the first visible paint on Setup media and interactive desktop launches.
 - [x] Navigate setup on CGA, Hercules, EGA, VGA and VESA using live geometry, graphical step cues and keyboard controls.
 - [x] Review observed hardware, select drivers and see the outcome on the installed system.
 - [x] Choose local media or available network sources and install optional software from The Wire.

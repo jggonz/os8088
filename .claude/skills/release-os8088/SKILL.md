@@ -473,7 +473,8 @@ a Disk A and a Disk B icon down the right-hand side; the mouse pointer.
 If the screen is blank or garbled, stop -- do not publish. Delete the two
 scratch files afterwards; `build/` is gitignored, but leave it tidy.
 
-Boot each Setup image and verify that it opens the wizard directly. For
+Boot each Setup image and verify that its first installer screen fills the
+viewport without a title bar, desktop controls or window opening animation. For
 each kernel edition, use a disposable hard disk, select a partition and
 check the format summary before confirming. Use the matching apps disk,
 review driver detection, and check the network option with and without a

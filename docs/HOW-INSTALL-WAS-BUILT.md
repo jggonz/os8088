@@ -220,12 +220,13 @@ window's Restart caption and went with it.
 ## Dedicated Setup floppies (2026-12-02)
 
 Booting a Setup disk passes `SETUP` to INSTALL through a self-volume startup
-link. Opening INSTALL from the desktop keeps the compact window. Both use
+link. Desktop and Control Panel launches open the same borderless surface. Both use
 HDDTOOL for discovery, partitioning, formatting and copying. Setup leaves its startup link on the source so the first hard-disk boot
 reaches the desktop.
 
 The [fullscreen design study](setup/design/fullscreen.png) uses the system
-chip, title stripes and inverse selection from the os8088 desktop. The
+chip and inverse selection from the os8088 desktop. The final face uses a
+single brand and edition line above the page heading. The
 [floppy artwork converter](../apps/install/art/convert.py) fits the source
 silhouette to the physical dimensions of the available rail on each adapter.
 The selected source and [prompts](setup/design/prompts.md) travel with the
@@ -257,9 +258,10 @@ independently. The existing `megainst` regression now checks the whole disk.
 [Protected-mode desktop after setup](setup/shots/installed-desktop.png)
 
 MartyPC exercised the 640×200 CGA and 720×348 Hercules layouts, 86Box the
-640×350 IBM EGA startup screen, and QEMU the 640×480 VGA and 1024×768 VESA
+640×350 IBM EGA display, and QEMU the 640×480 VGA and 1024×768 VESA
 layouts. On VESA, clicking the bottom driver row changed the ATAPI choice
-and its help text. The EGA check covered startup rendering. [CGA](setup/shots/cga.png) · [Hercules](setup/shots/hercules.png) · [EGA](setup/shots/ega.png) · [VESA](setup/shots/vesa.png)
+and its help text. On an IBM XT with EGA and an MFM disk, Setup copied 44 files (355 KB)
+and saved the selected EMS driver setting. [CGA](setup/shots/cga.png) · [Hercules](setup/shots/hercules.png) · [EGA](setup/shots/ega.png) · [VESA](setup/shots/vesa.png)
 
 ## Installing from USB and CD
 
@@ -283,3 +285,11 @@ The installed system omits the art pack and the reserved startup link.
 On macOS the Imager can build all ten Setup images from its opening menu,
 identify the edition in a build or an extracted release, and write the
 selected floppy, USB disk or optical medium. [Imager guide](IMAGER.md)
+
+The original timer-based implementation exposed the ordinary installer
+before taking over the screen. Bochs stopped at the first paint on that
+build and recorded a 346×155 window at (143, 24) on a 640×480 display.
+Setup now reserves fullscreen geometry while its window is still hidden.
+The loader registers the instance before showing it. Desktop and Control
+Panel launches follow the same path. Once a successful installation hands
+off to The Wire, Setup closes and the user can restart from the System menu.
