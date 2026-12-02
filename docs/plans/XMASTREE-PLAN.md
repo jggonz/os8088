@@ -98,7 +98,7 @@ Decorations: XMASTREE-SPEC 5.3 is the list; music: XMASTREE-SPEC 9 and
 | B | one vertical slice: Kyiv + Classic Fir with real art, an ornament, a gift, the cat, a wreath, snow behind glass, a heat source (London), undo, save/load, one track on FM and on the speaker; memory and XT responsiveness measured | done, two timing targets missed (evidence file) |
 | C | all sixteen rooms and trees, both selectors, every decoration category, effects, music library, settings, slots, celebrate | merged; verdict per story is Gate E's |
 | D | mono and low-resolution layouts, fullscreen, low memory, the complete distribution in four geometries | merged; verdict per story is Gate E's |
-| E | one independent QA pass in emulation, the fix round, the soak union and `test-full` once | done: three reviewers, 62 findings, four fix rounds and a final pass; the soak union 19 passed; `test-full` results in the evidence file |
+| E | one independent QA pass in emulation, the fix round, the soak union and `test-full` once | done: three reviewers, 62 findings, four fix rounds and a final pass; the soak union 19 passed, 0 failed; `make test-full` 83 passed, 0 failed, 1 skipped |
 
 ## Lanes
 

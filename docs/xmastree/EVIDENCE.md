@@ -159,3 +159,21 @@ set), `xmastreefx` (snow at its highest, and full screen and back equal to a
 whole repaint), `xmastreeperf` (placement time, stack, claims),
 `xmastreetype` (typing under snow), `xmastreepause` (the music pause).
 
+### The suite, once, on the shipping code
+
+Run by the lead in the integration worktree (MartyPC staged there), the app
+at `6e1fe3663`:
+
+| run | result |
+|---|---|
+| soak union, 19 rows (the sixteen above, `gkmus`, `gkscene`, `artpath`) | 19 passed, 0 failed, 0 skipped |
+| `make test-full`, first run | 79 passed, 4 failed, 1 skipped (`pd360`, which needs PageDesk) |
+| the four failures | `hostwait` (the QA probes and twenty waits in `tests/xmrt` written in the host-paced form), `toast` (one run-time toast unregistered), `pins` (three claims unregistered), `guidelock-full` (two guide pages not re-read since the fix rounds): none a behaviour of the program |
+| after the fixes: the changed emulator rows again | 10 passed, 0 failed |
+| after the fixes: `make test-full` | 83 passed, 0 failed, 1 skipped (`pd360`) |
+
+The probes moved out of `tests/` to [qa-probes/](qa-probes/); the twenty
+waits became explicit waits on the guest's clock; the toast and the three
+claims have their lines in `tests/toastdyn.txt` and `tests/pins.txt`; both
+guide pages were read against the frozen program and stamped unchanged.
+
