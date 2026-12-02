@@ -23517,7 +23517,7 @@ xmastreepacks: $(XMPACKS)
 XMASTREESRC := $(wildcard apps/xmastree/*.c apps/xmastree/*.h)
 $(BUILD)/xmastree.raw.asm: $(XMASTREESRC) apps/cc/gk.h apps/xmastree/music/xt_tracks.h
 $(BUILD)/xmastree.bin: $(wildcard apps/xmastree/*.inc) apps/breadxt/draw.inc apps/cc/gk.inc apps/cc/gkmus.inc apps/os88data.inc apps/os88ui.inc
-$(BUILD)/XTCORE.BIN: apps/xmastree/xmastree.asm tools/os88xmui.py tools/os88bbart.py tools/os88gkmus.py apps/xmastree/xt_art.h $(wildcard apps/xmastree/art/ui/*.txt) $(wildcard apps/win16/fonts/*.txt) | $(BUILD)
+$(BUILD)/XTCORE.BIN: apps/xmastree/xmastree.asm tools/os88xmui.py tools/os88bbart.py tools/os88gkmus.py apps/xmastree/xt_art.h $(wildcard apps/xmastree/art/ui/*.txt) $(wildcard apps/win16/fonts/*.txt) apps/xmastree/xt_disks.txt apps/xmastree/art/deco.toml | $(BUILD)
 	python3 tools/os88xmui.py build -o $@
 # the music and effects banks (records 0/1 = art IDs 256/257 via BX_ART2),
 # the music lane's compiler over the .xms tracks (XMMUSSRC: the xmjuke block)
