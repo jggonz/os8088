@@ -706,7 +706,12 @@ void xu_prior(int x, int y)
     else for (i = xu_nw - 1; i >= 0; i--)
         if (x >= xu_wx[i] && y >= xu_wy[i] && x < xu_wx[i] + xu_ww[i] && y < xu_wy[i] + xu_wh[i]
             && xu_wa[i] != A_NONE) break;
-    if (i >= 0) xt_prior(xu_wx[i], xu_wy[i], xu_ww[i], xu_wh[i]);
+    /* the room acted on: its rect went first (xt_flush_room) and the room
+     * is first anyway - the status bar's counter and message are next,
+     * ahead of Undo, Clear Room and the saved field (RT-QUEUE 7) */
+    if (i >= 0 && xu_wa[i] == A_ROOM)
+        for (i = 0; i < xu_nw && xu_wk[i] != K_TEXTBAR; i++) ;
+    if (i >= 0 && i < xu_nw) xt_prior(xu_wx[i], xu_wy[i], xu_ww[i], xu_wh[i]);
 }
 
 int xt_ui_covered(int x, int y, int w, int h)
