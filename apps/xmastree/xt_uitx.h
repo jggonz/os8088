@@ -291,6 +291,7 @@
 #define TU_NEEDPROG2 XT_T(0x1119)   /* "(the one you started Christmas Tree Decorator from)" */
 #define TU_NPSAVE XT_T(0x111A)   /* "Not saved: that needs the program disk." */
 #define TU_NOPICS XT_T(0x111B)   /* "Pictures need the program disk." */
+#define TU_NOPICSC XT_T(0x111C)   /* "No pictures: prog. disk" */
 #define XT_TX_CAT 1
 #define XT_TX_HELP 2
 #define TH_KEYS 0x1400

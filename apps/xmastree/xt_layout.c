@@ -165,12 +165,14 @@ int xt_layout(int ox, int oy, int cw, int ch, int bpp, int sw, int sh, int dch, 
     xt_lay = xt_lay_of(sw, dch);
     stat_h = xt_lo_st; act_h = xt_lo_ac;
     /* the room at the top of its column and the spare height to the action
-     * bar - until the box is much taller than the layout needs (VESA,
-     * fullscreen), when the room is centred in it */
+     * bar - until the box is much taller than the layout needs (VESA), or
+     * is the whole screen (fullscreen: CGA's 640x200 has 60 spare rows,
+     * qa2-13), when the room is centred in it. The offset is EVEN: the row
+     * map's dither and an interleaved card's banks keep their parity. */
     spare = ch - r - act_h - stat_h;
     if (spare < 0) spare = 0;
     top = oy;
-    if (spare > XT_CENTRE_SPARE) top = oy + spare / 2;
+    if (spare > XT_CENTRE_SPARE || (cw >= sw && ch >= sh)) top = oy + ((spare / 2) & ~1);
     xt_lr_set(XT_LR_CONT, ox, oy, cw, ch);
     xt_lr_set(XT_LR_ROOM, rx, top, room_w, r);
     xt_lr_set(XT_LR_TOOL, rx + XT_ROOM_W, oy, right - (rx + XT_ROOM_W), ch - stat_h);

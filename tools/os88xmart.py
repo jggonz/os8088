@@ -3196,6 +3196,68 @@ def halo_mono(crow, mrow, bulb=None):
     return out
 
 
+# SOLID mono ornaments (QA qa2-05 round B, DECISIONS 2026-12-01): on CGA's
+# 140 rows a white-bodied ornament merged with a snowy canopy. A tree-tab
+# ornament's MONO form is now a solid BLACK silhouette (black shows on
+# snow) with a 2-px WHITE halo (white shows on shadow; 3 rows deep so the
+# row map keeps it), the body scaled
+# down inside the def's EXISTING frame so w, h and pivot do not move, plus
+# one small white highlight where the body has room (the silhouette carries
+# the type). Colour and CGA forms, bulbs, path stamps, toppers and room
+# items are unchanged.
+SOLID_TABS = (0,)
+SOLID_RING = (2, 3)      # 2 px across, 3 logical rows top and bottom: at R = 140
+                         # a 2-row ring dropped out on the canopy's shadow bands
+
+
+def solid_mono(crow, ring=None):
+    """-> mono rows: the colour silhouette (KEY transparent) shrunk into the
+    frame less the ring, hung from the frame's top, black, haloed white."""
+    np = _np()
+    rx, ry = ring or SOLID_RING
+    c = np.array([list(r) for r in crow])
+    h, w = c.shape
+    sil = c != KEY
+    ys, xs = np.nonzero(sil)
+    y0, y1, x0, x1 = ys.min(), ys.max() + 1, xs.min(), xs.max() + 1
+    sw, sh = x1 - x0, y1 - y0
+    iw, ih = w - 2 * rx, h - 2 * ry
+    sc = min(1.0, iw / float(sw), ih / float(sh))
+    nw, nh = max(1, int(round(sw * sc))), max(1, int(round(sh * sc)))
+    cx = (x0 + x1) / 2.0
+    bx = int(round(cx - nw / 2.0))
+    bx = max(rx, min(w - rx - nw, bx))
+    by = max(ry, min(h - ry - nh, y0))
+    body = np.zeros((h, w), dtype=bool)
+    for ty in range(nh):
+        sy = y0 + min(sh - 1, int((ty + 0.5) / sc))
+        for tx in range(nw):
+            sx = x0 + min(sw - 1, int((tx + 0.5) / sc))
+            body[by + ty, bx + tx] = sil[sy, sx]
+    out = np.full((h, w), MONO_KEY, dtype=np.uint8)
+    out[_dilate(body, rx, ry)] = 1
+    out[body] = 0
+    # one highlight: the largest of 2x3, 2x2, 1x2 (cols x rows) that fits
+    # with a black border, nearest a third of the way into the body's box
+    core = body.copy()
+    for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        core &= np.roll(np.roll(body, dy, 0), dx, 1)
+    bys, bxs = np.nonzero(body)
+    tx_, ty_ = bxs.min() + (bxs.max() - bxs.min()) * 0.33, bys.min() + (bys.max() - bys.min()) * 0.33
+    for hw, hh in ((2, 3), (2, 2), (1, 2)):
+        best = None
+        for yy in range(h - hh + 1):
+            for xx in range(w - hw + 1):
+                if core[yy:yy + hh, xx:xx + hw].all():
+                    dd = (xx - tx_) ** 2 + (yy - ty_) ** 2
+                    if best is None or dd < best[0]:
+                        best = (dd, xx, yy)
+        if best:
+            out[best[2]:best[2] + hh, best[1]:best[1] + hw] = 1
+            break
+    return [bytes(r) for r in out]
+
+
 def halo_cga(g, w2, h2, sx):
     """the CGA form re-framed to cga_w(w2) x cga_h(h2), shifted with the
     colour form (sx logical px, 1 row down), key elsewhere."""
@@ -3304,7 +3366,10 @@ def build_deco(man):
                 b = None
                 if d['sprite'] == 'bulb':
                     b = 'lit' if k == 1 else 'dim'
-                m2.append(halo_mono(c2[k], mm, b))
+                if d['tab'] in SOLID_TABS:
+                    m2.append(solid_mono(c2[k]))
+                else:
+                    m2.append(halo_mono(c2[k], mm, b))
             if not vpad:
                 c2 = [f[1:-1] for f in c2]
                 m2 = [f[1:-1] for f in m2]

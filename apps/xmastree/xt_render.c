@@ -220,6 +220,7 @@ static int xt_ov_rect(int k)
 void xt_overlay_sync(void)
 {
     int k, j, *o;
+    if (xt_sel < 0 && !xt_pv_on && xt_ov_r[0] > xt_ov_r[2] && xt_ov_r[5] > xt_ov_r[7]) return;  /* none, none drawn */
     for (k = 0; k < 2; k++) {
         o = xt_ov_r + k * 5;
         xt_ov_rect(k);
@@ -536,6 +537,27 @@ static int ovl_xt_cut_head(int inroom)
 /* The room before the chrome: a placement's first feedback is the room
  * (DECISIONS: first feedback <= 100 ms), and a status bar or a button that
  * changed with it waits for the next strip. */
+int xt_one;
+
+/* Round 2 (a): the click's own first strip, from the UI's click BEFORE its
+ * widget rebuild - the room rect the click changed, a placed item's whole
+ * (to XT_ONE_ROWS), so the first pixels after a placement are the item's
+ * and not the ~100 ms rebuild's; nothing when no room rect is queued (a
+ * chrome rect would draw the widgets before they are rebuilt). The rest -
+ * the chrome the click changed - follows in the click's own slice and the
+ * wake. */
+int xt_flush_room(void)
+{
+    int i;
+    for (i = 0; i < xt_qn; i++)
+        if (xt_in_room(xt_q[i][0], xt_q[i][1], xt_q[i][2], xt_q[i][3])) break;
+    if (i == xt_qn) return 0;
+    xt_one = 1;
+    xt_flush();
+    xt_one = 0;
+    return 1;
+}
+
 static void ovl_xt_room_first(void)
 {
     int i, j, t;
@@ -584,6 +606,7 @@ static int xt_render_strip(void)
     if (cutr && n > cutr) n = cutr;             /* stop at a box (a dialog) */
     learn = n >= XT_MIN_ROWS;                   /* tall enough to learn from */
     }
+    if (xt_one && !kind && n < XT_ONE_ROWS) n = XT_ONE_ROWS;  /* the click's item, whole */
     t0 = xt_pf_elapsed(XT_PF_SLICE);
     if (n > h) n = h;
     if (n > rows) n = rows;
@@ -645,12 +668,15 @@ int xt_render_slice(void)
     xt_pf_band();
 #ifdef XT_UI_HAS_BOX
 #endif
-    while (more > 0 && xt_pf_elapsed(XT_PF_SLICE) < XT_SLICE_PIT)
+    while (more > 0 && xt_pf_elapsed(XT_PF_SLICE) < XT_SLICE_PIT) {
         more = xt_render_strip();       /* -1: the next strip opens the next slice */
+        if (xt_one) break;              /* the click's flush: its first strip only */
+    }
     xt_pf_span(XT_PF_SLICE, XT_PF_SLICE);
     if (xt_spent > xt_slice_bytes_max) xt_slice_bytes_max = xt_spent;
     if (xt_pf_armed == 2) { xt_pf_span(XT_PF_FIRST, XT_PF_INPUT); xt_pf_armed = 1; }
-    if (!xt_qn) {
+    if (!xt_qn && !xt_one) {           /* (the click's room strip is not its end: the
+                                         * chrome it changed is queued after it) */
         if (xt_pf_armed) { xt_pf_span(XT_PF_DONE, XT_PF_INPUT); xt_pf_armed = 0; }
         if (xt_pf_full) { xt_pf_span(XT_PF_FULL, XT_PF_FULL); xt_pf_full = 0; }
     }
@@ -660,6 +686,11 @@ int xt_render_slice(void)
 }
 
 void xt_perf_input(void) { xt_pf_mark(XT_PF_INPUT); xt_pf_armed = 2; }
+/* a mouse-up: an input only when none is still drawing - a click's own
+ * release must not restart the click's stopwatch on a chrome strip */
+void xt_perf_input_up(void) { if (!xt_pf_armed) xt_perf_input(); }
+/* the end of an input's callback: nothing queued after its room strip */
+void xt_perf_settle(void) { if (xt_pf_armed == 1 && !xt_qn) { xt_pf_span(XT_PF_DONE, XT_PF_INPUT); xt_pf_armed = 0; } }
 
 void xt_perf_reset(void)
 {
