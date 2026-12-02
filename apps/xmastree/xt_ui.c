@@ -19,6 +19,10 @@
 
 
 int xu_scr = XU_S_WELCOME, xu_dlg, xu_ready, xu_locked, xu_mlevel;
+static int xu_swap_pend;        /* Colour CGA Screen was chosen: the wake gives */
+static int xu_swap_wait;        /* ticks until a handed-back scene is taken */
+static int xu_swap_due;         /* ...and now: the wake takes it */
+static int xu_swap_tries;      /* takes refused for memory so far */
 const char *xu_msg = 0;
 static int xu_quit_ok;
 
@@ -130,7 +134,15 @@ void xu_start(void)
     xu_fa = A_NEW; xu_fn = 0;
     xu_msg = xt_readonly ? TU_READONLY : TU_WELCOMEHINT;
     xu_ready = 1;
-    if (xu_pend == P_BANK) xu_disk(XP_E_MISSING);
+    if (xu_pend == P_BANK) { xu_disk(XP_E_MISSING); return; }
+#ifdef XT_SW_MISSING
+    /* a scene handed back by the colour CGA program (the platform asked
+     * xt_swap_arg at launch): straight into the editor with it */
+    /* a scene handed back by the colour CGA program: taken a second from
+     * now, when that program has closed and given its memory back (its
+     * first wake and ours race the giver's exit) */
+    if (!xt_readonly && xt_swap_arg()) { xu_swap_wait = XU_SWAP_TICKS; xu_swap_tries = 0; xu_say(TU_SWAPWAIT); }
+#endif
 }
 
 void xu_quit(void)
@@ -141,21 +153,40 @@ void xu_quit(void)
 
 /* ---- menus (SPEC.md 12.2): one string per item; an item is greyed by
  * pointing at its OS88_MENU_DIS byte and live by pointing past it -------- */
-static const char *const xu_ms[21] = {
+#define XU_NMENU 22
+#define XU_M_CGA 13                     /* Decorate > Colour CGA Screen */
+static const char *const xu_ms[XU_NMENU] = {
     "\001New Scene...", "\001Load Scene...", "\001Save Scene...", "\001Settings...", "\001Quit  Ctrl+Q",
     "\001Undo  Ctrl+Z", "\001Redo  Ctrl+Y", "\001Remove  Del", "\001Clear Room...",
     "\001Change Space...", "\001Change Tree...", "\001Celebrate!", "\001Full Screen  F",
+    "\001Colour CGA Screen",
     "\001Play/Pause  Space", "\001Next Track  N", "\001Previous  P", "\001Music On/Off  M",
     "\001Keys...", "\001How to Decorate...", "\001Credits...", "\001About Tree Decorator"};
-static const char *xu_mp[21];
+/* the reason the item is grey, when it is the display's (SPEC.md 47) */
+static const char xu_m_nocga[] = "\001Colour CGA Screen: not on this display";
+static const char *xu_mp[XU_NMENU];
 struct os88_menuset xt_ui_menus = {"Tree Decorator", 0, 4,
-    {{"File", xu_mp, 5}, {"Decorate", xu_mp + 5, 8}, {"Music", xu_mp + 13, 4}, {"Help", xu_mp + 17, 4}}};
+    {{"File", xu_mp, 5}, {"Decorate", xu_mp + 5, 9}, {"Music", xu_mp + 14, 4}, {"Help", xu_mp + 18, 4}}};
+
+/* The colour CGA program can take the scene: the hand-off is built in
+ * (xt_cgaswap.c, included before this file) and this window's display
+ * offers CGA 320 x 200 (os88_fsx_caps, SPEC.md 53). */
+static int xu_cga_kind;
+static int xu_cga_ok(void)
+{
+#ifdef XT_SW_MISSING
+    return xt_win && (os88_fsx_caps(xt_win, &xu_cga_kind) & (1 << OS88_FSXM_CGA320)) != 0;
+#else
+    return 0;
+#endif
+}
 
 void xu_menus_sync(void)
 {
-    int k, ed, on;
+    int k, ed, on, cga;
     ed = xu_scr == XU_S_EDIT && !xu_dlg;
-    for (k = 0; k < 21; k++) {
+    cga = xu_cga_ok();
+    for (k = 0; k < XU_NMENU; k++) {
         on = 1;
         switch (k) {
         case 0: case 1: case 3: on = !xu_dlg; break;
@@ -165,6 +196,12 @@ void xu_menus_sync(void)
         case 7: on = ed && xt_sel >= 0; break;
         case 8: on = ed && (xt_nitems || xt_fx); break;
         case 9: case 10: case 11: on = ed; break;
+        case XU_M_CGA:
+#ifdef XT_SW_MISSING
+            if (!cga) { xu_mp[k] = xu_m_nocga; continue; }
+#endif
+            on = cga && ed && !xt_readonly;
+            break;
         }
         xu_mp[k] = xu_ms[k] + (on ? 1 : 0);
     }
@@ -173,8 +210,8 @@ void xu_menus_sync(void)
 void xu_cmd(int item, int menu)
 {
     int k;
-    k = (menu == 0 ? 0 : menu == 1 ? 5 : menu == 2 ? 13 : 17) + item;
-    if (k < 0 || k > 20 || xu_mp[k] == xu_ms[k]) return;           /* greyed */
+    k = (menu == 0 ? 0 : menu == 1 ? 5 : menu == 2 ? 14 : 18) + item;
+    if (k < 0 || k >= XU_NMENU || *xu_mp[k] == '\001') return;      /* greyed */
     xu_bykey = 0;
     switch (k) {
     case 0: xu_scr_act(A_NEW, 0); return;
@@ -190,13 +227,46 @@ void xu_cmd(int item, int menu)
     case 10: xu_change(XU_S_TREE); return;
     case 11: xu_ed_act(A_CELEB, 0); return;
     case 12: xt_pf_fullscreen(!xt_full); return;
-    case 13: xu_au_toggle(); return;
-    case 14: xu_au_skip(1); return;
-    case 15: xu_au_skip(-1); return;
-    case 16: xu_au_mute(); return;
-    case 20: os88_about(xt_win); return;
+    case XU_M_CGA:                      /* the hand-off is file work: from the wake */
+        xu_ed_drop(); xt_select(-1);
+        xu_swap_pend = 1;
+        xu_say(TU_CGAGO);
+        xt_kick();
+        return;
+    case 14: xu_au_toggle(); return;
+    case 15: xu_au_skip(1); return;
+    case 16: xu_au_skip(-1); return;
+    case 17: xu_au_mute(); return;
+    case 21: os88_about(xt_win); return;
     }
-    if (k >= 17 && k <= 19 && !xu_dlg) { xu_hpage = k - 17; xu_htop = 0; xu_open(XU_D_HELP); }
+    if (k >= 18 && k <= 20 && !xu_dlg) { xu_hpage = k - 18; xu_htop = 0; xu_open(XU_D_HELP); }
+}
+
+/* Decorate > Colour CGA Screen, from the wake (no lock; file work legal):
+ * the live scene goes to XMASCGA.O88 in the launch folder, which starts,
+ * and this window closes WITHOUT the unsaved prompt - the scene, unsaved
+ * state and slot included, goes on there (XMASTREE-SPEC 14.5). */
+void xu_swap_go(void)
+{
+#ifdef XT_SW_MISSING
+    int r;
+    xu_swap_pend = 0;
+    if (!xu_cga_ok() || xu_scr != XU_S_EDIT || xu_dlg) return;
+    /* this window's art goes back BEFORE the other program loads, so it
+     * loads low and leaves one hole for this program to come back into
+     * (it asks 140 KB free at its first wake); a refusal re-reads it */
+    xt_pf_release();
+    r = xt_swap_give("XMASCGA.O88", &xt_home);
+    if (r == XT_F_OK) { xu_quit(); return; }
+    xt_pf_reacquire();
+    xu_say(TU_EMPTY);
+    if (r == XT_SW_MISSING) xu_ask(Q_MSG, TU_CGAMISS1, TU_CGAMISS2);
+    else if (r >= XT_F_NOMEDIA && r <= XT_F_SCENE) xu_ask(Q_MSG, TU_CGAFAIL, TU_F1 + (r - XT_F_NOMEDIA));
+    else xu_ask(Q_MSG, TU_CGAFAIL, TU_F1 + (XT_F_IO - XT_F_NOMEDIA));
+    xu_sync();
+#else
+    xu_swap_pend = 0;
+#endif
 }
 
 /* ======================= the resident seams (xt.h) ======================= */
@@ -281,6 +351,7 @@ void xt_tick(void)
 {
     int ok, n, d;
     if (!xu_ready) return;
+    if (xu_swap_wait && --xu_swap_wait == 0) { xu_swap_due = 1; xt_kick(); }
     /* the meter: at most three steps a second, each queueing only the span
      * of the bar that changed (a fill or two on the XT) */
     if (++xu_mt >= XU_MTICKS) {
@@ -317,7 +388,12 @@ void xt_tick(void)
     xt_kick();
 }
 
-void xt_wake(void) { }
+/* the wake (no gfx lock): the UI's deferred file work */
+void xt_wake(void)
+{
+    if (xu_swap_pend) xu_swap_go();
+    if (xu_swap_due) { xu_swap_due = 0; xu_pend = P_SWAP; xu_run_pend(); xu_sync(); }
+}
 void xt_alertdone(int button) { (void)button; }
 
 /* a long load starts: say so where the user is looking, and draw it now
