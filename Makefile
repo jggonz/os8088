@@ -4989,6 +4989,7 @@ $(BUILD)/hddtool.bin: drivers/hdd/hddtool.asm apps/os88ui.inc drivers/hdd/hddabi
                   drivers/hdd/hdcom.inc drivers/hdd/hdsvc.inc drivers/hdd/hdsec.inc \
                   drivers/hdd/partw.inc drivers/hdd/fmt.inc drivers/hdd/tool.inc \
                   drivers/hdd/inst.inc drivers/hdd/cppage.inc drivers/hdd/ipkg.inc \
+                  drivers/hdd/drvchoice.inc apps/install/drvchoice.inc \
                   drivers/os88drv.inc apps/os88api.inc apps/os88rseq.inc \
                   $(BUILD)/mbr.bin | $(BUILD)
 	$(NASM) -f bin -w+error $(DRVDEF) $(HDBLOBDEF) -I drivers/hdd/ -I drivers/ -I apps/ -I $(BUILD) \
@@ -7721,7 +7722,8 @@ INEMUURL := $(INURLBASE)emu/
 $(BUILD)/install.bin: apps/install/install.asm apps/os88api.inc apps/os88ui.inc \
                       apps/os88dec.inc apps/os88link.inc apps/os88data.inc \
                       drivers/httpfs/hfpkg.inc drivers/net/netpkg.inc \
-                      apps/os88sock.inc apps/install/OS88VER.TXT | $(BUILD)
+                      apps/os88sock.inc apps/install/drivers.inc apps/install/drvchoice.inc \
+                      apps/install/OS88VER.TXT | $(BUILD)
 	$(NASM) -f bin -w+error --before "[map all $(BUILD)/install.map]" \
 		-I apps/ -I drivers/httpfs/ -I drivers/net/ -D"IN_REL='$(INREL)'" \
 		-D"IN_URL='$(INURL)'" -o $@ apps/install/install.asm
@@ -7735,7 +7737,8 @@ $(BUILD)/install.bin: apps/install/install.asm apps/os88api.inc apps/os88ui.inc 
 $(BUILD)/install-gate.bin $(BUILD)/install-gate.map &: apps/install/install.asm apps/os88api.inc apps/os88ui.inc \
                            apps/os88dec.inc apps/os88link.inc apps/os88data.inc \
                            drivers/httpfs/hfpkg.inc drivers/net/netpkg.inc \
-                           apps/os88sock.inc apps/install/OS88VER.TXT | $(BUILD)
+                           apps/os88sock.inc apps/install/drivers.inc apps/install/drvchoice.inc \
+                      apps/install/OS88VER.TXT | $(BUILD)
 	$(NASM) -f bin -w+error --before "[map all $(BUILD)/install-gate.map]" \
 		-I apps/ -I drivers/httpfs/ -I drivers/net/ \
 		-D"IN_REL='$(INREL)'" -D"IN_URL='http://10.0.2.2:8096/net/'" \
@@ -7780,7 +7783,8 @@ $(BUILD)/install.o88: $(BUILD)/install.bin tools/os88pkg.py $(PKGZSTAMP)
 $(EMUDIR)/apps/install.bin: apps/install/install.asm apps/os88api.inc apps/os88ui.inc \
                             apps/os88dec.inc apps/os88link.inc apps/os88data.inc \
                             drivers/httpfs/hfpkg.inc drivers/net/netpkg.inc \
-                            apps/os88sock.inc apps/install/OS88VER.TXT | $(BUILD)
+                            apps/os88sock.inc apps/install/drivers.inc apps/install/drvchoice.inc \
+                      apps/install/OS88VER.TXT | $(BUILD)
 	@mkdir -p $(EMUDIR)/apps
 	$(NASM) -f bin -w+error --before "[map all $(EMUDIR)/apps/install.map]" \
 		-I apps/ -I drivers/httpfs/ -I drivers/net/ -D"IN_REL='$(INREL)'" \
@@ -17107,7 +17111,8 @@ MEGAINST := $(MEGAAPPDIR)/install.o88
 $(MEGAAPPDIR)/install.bin: apps/install/install.asm apps/os88api.inc apps/os88ui.inc \
                            apps/os88dec.inc apps/os88link.inc apps/os88data.inc \
                            drivers/httpfs/hfpkg.inc drivers/net/netpkg.inc \
-                           apps/os88sock.inc apps/install/OS88VER.TXT | $(BUILD)
+                           apps/os88sock.inc apps/install/drivers.inc apps/install/drvchoice.inc \
+                      apps/install/OS88VER.TXT | $(BUILD)
 	@mkdir -p $(MEGAAPPDIR)
 	$(NASM) -f bin -w+error --before "[map all $(MEGAAPPDIR)/install.map]" \
 		-I apps/ -I drivers/httpfs/ -I drivers/net/ -D"IN_REL='$(INREL)'" \

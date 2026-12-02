@@ -241103,6 +241103,30 @@ validation, copying and boot preparation use the §117.4 installer engine.
 Hardware guidance distinguishes a successful probe from an available driver.
 Media choices and release instructions track the files the release ships.
 
+#### 117.11.3 Driver selection
+
+Dedicated setup offers Sound, ISA Ethernet (NE1000/NE2000), EMS and ATAPI
+CD-ROM. The current display comes from the active video API. Setup reports
+which driver files are on the chosen source and uses the current driver
+state as evidence of detection. A missing observation leaves hardware
+unverified. A click or Space cycles the focused row through its existing
+setting, enabled at boot and disabled at boot. Enter continues and Back
+retains choices. The ordinary desktop installer keeps its existing flow.
+
+The wizard uses `HDI_GO_CFG = 5` only when the operator has chosen an explicit
+setting. The verb has the `HDI_GO` arguments and result, with an additional
+wanted word and answered word at `HDIB_SIZE` and `HDIB_SIZE+2` respectively
+in the caller's block. The following byte is the result (0 no choice,
+1 saved, 2 unsaved). Only bits 0, 4, 7 and 8 are eligible (§51.5).
+An answered bit replaces that driver's startup choice (the matching wanted
+bit determines whether it is enabled), and all other settings are preserved.
+An enabled driver must exist in the installed volume. HDDTOOL applies the
+records in the committed destination's root during the system phase, using
+the same destination index as the copy. It makes no driver setting changes
+on the source or running system. An unwritable or malformed configuration
+leaves a message in the copy log. The installed system can still start,
+and its Drivers page can set the choice.
+
 ## 118. SYSCHECK — System Check, the installed system's health (`apps/syscheck/`)
 
 `SYSCHECK.O88`, in `SYSTEM/` on every kern_big system disk and on the live

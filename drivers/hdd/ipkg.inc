@@ -46,6 +46,7 @@ hd_s_lleft:  db 'left alone', 0
 hd_s_lsum0:  db 'Copied ', 0
 hd_s_lsum1:  db ' files, ', 0
 %else
+%include "install/drvchoice.inc"
 %if HDG_FAIL != HII_IDLE || HDG_APPS != HII_SYSDONE || HDG_DONE != HII_DONE
   %error "HDG_* (apps/os88api.inc) is HII_*'s numbering, and has drifted"
 %endif
@@ -63,6 +64,8 @@ hd_pkgv:
     cmp cl, HDI_SLOTS           ; is the cell's own (SPEC.md 117.3)
     je hd_pv_slots
     cmp cl, HDI_GO
+    je hd_pv_go
+    cmp cl, HDI_GO_CFG
     je hd_pv_go
     cmp cl, HDI_APPS
     je hd_pv_apps
@@ -215,6 +218,20 @@ hd_pv_go:
     xor ax, ax                  ; ...and its totals are this run's
     mov [hd_ilfiles], ax
     mov [hd_ilkb], ax
+    mov [hd_icfgans], ax
+    mov byte [hd_icfgres], 0
+    cmp cl, HDI_GO_CFG
+    jne .source
+    mov ax, [es:di+HDIC_ANS]
+    and ax, IN_DRIVER_MASK
+    mov [hd_icfgans], ax
+    and ax, [es:di+HDIC_WANT]
+    mov [hd_icfgwant], ax
+    mov byte [es:di+HDIC_RESULT], 0
+    or word [hd_icfgans], 0
+    jz .source
+    mov byte [hd_icfgres], 2     ; unapplied until the system copy succeeds
+.source:
     mov cl, ch                  ; CL = the erase choice
     and cl, 1
     shr ch, 1                   ; ...CH = the source + 1: NAMED, so the
@@ -241,7 +258,7 @@ hd_pv_go:
     jc hd_pv_apps.fail
     mov byte [hd_iautod], 0xFF  ; a fresh run asks the machine again
     mov byte [hd_iw_st], HII_ARMED  ; the wizard's Confirm page WAS the confirm
-    jmp short hd_pv_apps.step   ; ...and the run is HDI_APPS's from here on
+    jmp hd_pv_apps.step   ; ...and the run is HDI_APPS's from here on
 
 ; -----------------------------------------------------------------------------
 ; hd_pv_apps - HDI_APPS: the apps phase of the run HDI_GO left waiting.
@@ -277,6 +294,11 @@ hd_pv_stage:
     mov bp, sp                  ; THE CALLER'S ES:DI, off the verb's frame:
     mov es, [ss:bp]             ; the engine reads files and claims buffers
     mov di, [ss:bp+4]           ; and promises neither register back
+    cmp byte [ss:bp+10], HDI_GO_CFG   ; caller's original CL
+    jne .caption
+    mov bl, [hd_icfgres]
+    mov [es:di+HDIC_RESULT], bl
+.caption:
     push ax
     mov cx, HDI_CAPSZ - 1
     call hd_pcopy

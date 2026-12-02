@@ -161,6 +161,7 @@ P_APPS      equ 5
 P_DONE      equ 6
 P_STOP      equ 7
 P_BUSY      equ 8                   ; drawn before a copy, never clicked on
+P_DRIVERS   equ 9
 
 ; --- what the network said (SPEC.md 117.10.3) ---------------------------------
 NET_NONE    equ 0                   ; no Ethernet driver is loaded
@@ -554,6 +555,7 @@ in_build:
 in_ptab:
     dw in_b_welcome, in_b_drive, in_b_slot, in_b_mode
     dw in_b_confirm, in_b_apps, in_b_done, in_b_stop, in_b_busy
+    dw in_b_drivers
 
 ; in_text - copy a page's fixed lines into in_lines from SI (a 0-ended table of
 ; [line index, string] byte/word pairs). clobbers AX, BX, SI
@@ -809,6 +811,10 @@ in_b_done:
     je .all
     mov word [in_lines+12], in_s_skipped
 .all:
+    cmp byte [in_cap+HDIC_RESULT], 2
+    jne .buttons
+    mov word [in_lines+14], in_s_drvnotsaved
+.buttons:
     mov word [in_blbl+2], in_s_restart
     mov word [in_blbl+4], in_s_close
     or byte [in_bdis], 1 << IN_BBACK
@@ -1156,6 +1162,18 @@ in_go:
 
 in_back:
     mov al, [in_page]
+    cmp al, P_DRIVERS
+    je .mode
+    cmp al, P_CONFIRM
+    jne .stopped
+    cmp byte [in_setup], 0
+    je .prev
+    mov al, P_DRIVERS
+    jmp in_go
+.mode:
+    mov al, P_MODE
+    jmp in_go
+.stopped:
     cmp al, P_STOP
     jne .prev
     mov byte [in_inapps], 0
@@ -1173,6 +1191,8 @@ in_next:
     cmp al, P_SLOT
     je in_tomode
     cmp al, P_MODE
+    je .mode
+    cmp al, P_DRIVERS
     je .confirm
     cmp al, P_CONFIRM
     je in_install
@@ -1187,10 +1207,16 @@ in_next:
     mov byte [in_logend], 0
     mov al, [in_lnext]
     jmp short in_go
+.mode:
+    cmp byte [in_setup], 0
+    je .confirm
+    call in_driver_scan
+    mov al, P_DRIVERS
+    jmp in_go
 .confirm:
     call in_cfline
     mov al, P_CONFIRM
-    jmp short in_go
+    jmp in_go
 
 ; =============================================================================
 ; THE NETWORK (SPEC.md 117.10)
@@ -1816,6 +1842,7 @@ in_cfline:
 ; in_install - Confirm's Install: the busy page, then HDI_GO (SPEC.md 117.4)
 ; -----------------------------------------------------------------------------
 in_install:
+    mov byte [in_cap+HDIC_RESULT], 0
     mov byte [in_inapps], 0
     mov byte [in_skip], 0
     mov byte [in_logn], 0           ; a fresh run, a fresh log
@@ -1834,6 +1861,9 @@ in_install:
 .src:
     or ch, [in_wipe]                ; ...and bit 0 erase / keep
     mov cl, HDI_GO
+    cmp byte [in_setup], 0
+    je in_stage
+    call in_driver_args
     jmp short in_stage
 
 in_apps:
@@ -2290,6 +2320,8 @@ in_onclick:
     mov bx, si
     call OSAPI_WM_CLIP_SET          ; a click dispatch arms no region
     jc .out
+    cmp byte [in_page], P_DRIVERS
+    je in_driver_click
     mov bx, in_rad
     call os88ui_radhit              ; CF = 0 ours; ZF = 1 the pick MOVED
     jc .out
@@ -2305,6 +2337,8 @@ in_onclick:
 in_picked:
     mov ax, [in_rad+OS88UI_RD_SEL]
     mov bl, [in_page]
+    cmp bl, P_DRIVERS
+    je in_driver_focus
     cmp bl, P_WELCOME
     jne .done
     mov [in_src], al
@@ -2406,6 +2440,11 @@ in_onkey:
     call OSAPI_WM_CLIP_SET
     pop ax
     jc .out
+    cmp al, 32
+    jne .buttons
+    cmp byte [in_page], P_DRIVERS
+    je in_driver_toggle
+.buttons:
     cmp al, 13
     je .enter
     cmp al, 27
@@ -2775,6 +2814,7 @@ in_ab3:     db 'Contributed by Jorge Gonzalez', 0
 %include "os88ui.inc"
 %define OS88SOCK_STATE              ; ...and net_find asks NSTF_SOCK as well
 %include "os88sock.inc"
+%include "install/drivers.inc"
 
 IN_IBSZ     equ 44
     OS88_BSS IN_BSS
@@ -2797,8 +2837,8 @@ in_hbl      equ os88_image_end + 12
 in_hdx      equ os88_image_end + 14
 in_devs     equ os88_image_end + 16             ; 4 * HDIV_SIZE
 in_slots    equ in_devs + 4 * HDIV_SIZE         ; 4 * HDIS_SIZE
-in_cap      equ in_slots + 4 * HDIS_SIZE        ; HDIB_SIZE: the HDI_GO block
-in_cap0     equ in_cap + HDIB_SIZE              ; 2 + HDI_CAPSZ
+in_cap      equ in_slots + 4 * HDIS_SIZE        ; HDIC_SIZE: install call block
+in_cap0     equ in_cap + HDIC_SIZE              ; 2 + HDI_CAPSZ
 in_ib       equ in_cap0 + 2 + HDI_CAPSZ         ; 4 * IN_IBSZ
 in_lb0      equ in_ib + 4 * IN_IBSZ             ; 48
 in_lb1      equ in_lb0 + 48                     ; 48
