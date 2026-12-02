@@ -263,6 +263,8 @@ void xu_swap_go(void)
     xt_pf_reacquire();
     xu_say(TU_EMPTY);
     if (r == XT_SW_MISSING) xu_ask(Q_MSG, TU_CGAMISS1, TU_CGAMISS2);
+    else if (r == XT_SW_NOMEM) xu_ask(Q_MSG, TU_CGANOMEM1, TU_CGANOMEM2);
+    else if (r == XT_SW_REFUSED) xu_ask(Q_MSG, TU_CGAREF1, TU_CGAREF2);
     else if (r >= XT_F_NOMEDIA && r <= XT_F_SCENE) xu_ask(Q_MSG, TU_CGAFAIL, TU_F1 + (r - XT_F_NOMEDIA));
     else xu_ask(Q_MSG, TU_CGAFAIL, TU_F1 + (XT_F_IO - XT_F_NOMEDIA));
     xu_sync();
