@@ -300,16 +300,15 @@ void xu_run_pend(void)
     xt_kick();
 }
 
-/* Run the work an insert-disk dialog may retry (from xt_wake only). */
-void xu_do_pend(void)
+/* Run the work an insert-disk dialog may retry (from xt_wake only); r is
+ * the answer of the load xt_wake already ran for P_START/TREE/ROOM/SLOT. */
+void xu_do_pend(int r)
 {
-    int r, p;
+    int p;
     p = xu_pend;
     xu_pend = P_NONE;
     switch (p) {
     case P_START:
-        xt_stage_cancel();
-        r = xt_scene_start((XTWord)xu_selroom, (XTWord)xu_seltree, 0);
         if (r == XT_R_NOMEDIA || r == XT_R_BADMETA) { xu_pend = P_START; xu_disk(xp_err); return; }
         if (r) { xu_say(xu_reason(r)); return; }
         xt_cur_slot = 255;              /* a new scene is no slot's yet */
@@ -320,7 +319,6 @@ void xu_do_pend(void)
         return;
     case P_TREE:
     case P_ROOM:
-        r = p == P_TREE ? xt_cmd_set_tree((XTByte)xu_pmode) : xt_cmd_set_room((XTByte)xu_pmode, 0);
         if (r == XT_R_NOMEDIA || r == XT_R_BADMETA) { xu_pend = p; xu_disk(xp_err); return; }
         xt_fx_reset();
         xt_select(-1);
@@ -328,8 +326,6 @@ void xu_do_pend(void)
         xu_ed_after(r, p == P_TREE ? TU_TREECHANGED : TU_ROOMCHANGED);
         return;
     case P_SLOT:
-        xt_stage_cancel();
-        r = xt_files_load_slot((XTWord)xu_parg);
         if (r == XT_F_SCENE) { xu_pend = P_SLOT; xu_disk(xp_err); return; }
         if (r != XT_F_OK) { xu_fmsg(r); return; }
         xt_cfg[XT_CFG_SLOT] = (XTByte)xu_parg;
