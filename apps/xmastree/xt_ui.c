@@ -321,10 +321,12 @@ int xt_ui_key(int ascii, int scan)
     if (!ascii && (scan == 0x48 || scan == 0x50 || scan == 0x4B || scan == 0x4D)
         && xu_scr == XU_S_EDIT && !xu_dlg && xu_fa == A_ROOM) {
         t = os88_ticks();
-        /* a repeat still buffered when its held key came up: not a press */
-        if (scan == xu_aend && t - xu_aendt < 10 && !os88_key_down(scan)) return 1;
-        xu_aend = 0;
-        if (scan != xu_ascan) { xu_ascan = scan; xu_at0 = t; }     /* a new press, not a repeat */
+        /* a repeat still buffered after its key came up is not a step: on
+         * the VGA XT the keyboard's backlog of a held arrow went on moving
+         * the cursor for a second after the release, and ate the next key */
+        if (((scan == xu_ascan && xu_aheld) || (scan == xu_aend && t - xu_aendt < 18)) && !os88_key_down(scan))
+            return 1;                   /* (a tap is never held: a late one still counts) */
+        if (scan != xu_ascan) { xu_ascan = scan; xu_at0 = t; xu_aend = 0; }   /* a new press */
         if (t - xu_at0 >= 9) xu_aheld = 1;      /* the typematic delay is past: it repeats */
         r = os88_key_down(0x2A) || os88_key_down(0x36) || xu_aheld ? 8 : 1;
         if (scan == 0x48) xu_ady -= r;
@@ -407,7 +409,7 @@ void xt_tick(void)
     if (!xu_locked) {                   /* the arrows since the last tick: one move */
         n = 0;
         if (xu_ascan && !os88_key_down(xu_ascan)) {
-            if (xu_aheld) { xu_aend = xu_ascan; xu_aendt = os88_ticks(); }
+            if (xu_aheld) { xu_aend = xu_ascan; xu_aendt = os88_ticks(); }     /* its backlog is stale */
             xu_ascan = 0; n = xu_aheld; xu_aheld = 0;
         }
         xu_arrows_go(n);
