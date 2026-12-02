@@ -126,6 +126,7 @@ typedef unsigned char XTByte;
 #define XT_R_BADFX 24           /* impossible effects byte */
 #define XT_R_BADARG 25
 #define XT_R_HIDDEN 26          /* a wall / floor-back item wholly behind the tree (qa2-14): "The tree would hide that." */
+#define XT_R_LAST 26            /* the highest XT_R_* code: keep it in step when one is added (the UI's message table ends here) */
 
 /* ---- the placed item (6.1) and the definition (5.3) ---------------------- */
 typedef struct {
