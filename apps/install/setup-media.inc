@@ -152,6 +152,7 @@ in_fixed_title:   db 'Use the Setup USB or CD', 0
 in_fixed_media:   db 'The system and apps are on this medium.', 0
 in_fixed_target:  db 'Next, choose a different disk to install.', 0
 in_fixed_confirm: db '  and copy the system and included apps.', 0
+in_fixed_restart: db 'Remove the USB or CD, then Restart.', 0
 in_setup_source_disk:  db 'Setup media (protected)', 0
 in_setup_unknown_disk: db 'BIOS disk identity unknown', 0
 in_setup_target_hint:  db 'Choose a different BIOS hard disk.', 0
@@ -186,7 +187,7 @@ in_wire_client:   db 'THEWIRE.O88', 0
 in_probe_name:    db 'Look for an Ethernet card', 0
 in_probe_miss:    db 'Ethernet driver did not attach.', 0
 in_net_absent:    db 'no active network driver', 0
-in_setup_help:    db 'Use this Setup disk as the system source.', 0
+in_setup_help:    db 'Use this medium as the system source.', 0
 in_onlysys:       db 0
 in_triednic:      db 0
 in_isanic:        db 0

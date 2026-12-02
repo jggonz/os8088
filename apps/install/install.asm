@@ -899,20 +899,17 @@ in_b_confirm:
     mov si, in_t_confirm
     call in_text
     mov word [in_lines+2], in_lb1   ; built: '  disk 1, slot 1 (31 MB, C:),'
+    mov ax, in_s_cfnet
     cmp byte [in_netsrc], 0
-    je .fl
-    mov word [in_lines+6], in_s_cfnet
-.fl:
-    cmp byte [in_netsrc], 0
-    jne .mode
+    jne .source
+    mov ax, in_fixed_confirm
     cmp byte [in_setup], 2
-    jne .floppy
-    mov word [in_lines+6], in_fixed_confirm
-    jmp short .mode
-.floppy:
+    je .source
+    mov ax, in_only_confirm
     cmp byte [in_onlysys], 0
     je .mode
-    mov word [in_lines+6], in_only_confirm
+.source:
+    mov [in_lines+6], ax
 .mode:
     mov si, in_s_cfkeep
     cmp byte [in_wipe], 0
@@ -955,6 +952,10 @@ in_b_done:
     mov word [in_head], in_h_done
     mov si, in_t_done
     call in_text
+    cmp byte [in_setup], 2
+    jne .choices
+    mov word [in_lines+2], in_fixed_restart
+.choices:
     mov word [in_rady], IN_L0 + 2 * IN_LP + 2  ; the startup check (117.10.6)
     mov word [in_rad+OS88UI_RD_N], 2
     mov word [in_items+0], in_s_chk0
@@ -2326,7 +2327,7 @@ in_restart:
     call in_autolink
     call in_release
     mov al, 1                       ; NOT the flushing kind: the page has just
-    call OSAPI_REBOOT               ; told the user to take the floppy out
+    call OSAPI_REBOOT               ; Finish says when to remove the source
     ret                             ; (SPEC.md 52.10.6.1) - and it is POSTED
 
 ; -----------------------------------------------------------------------------
