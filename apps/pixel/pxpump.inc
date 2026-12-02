@@ -1407,6 +1407,19 @@ px_finish:
     mov byte [px_hok], 1            ; and only then counted (speed review F2:
     call px_compose                 ; a sync between the two drew byte planes)
     call px_flags
+    cmp byte [px_cur + PXR_FMT], PXF_GIF
+    jne .lastrows
+    cmp byte [px_anim], 0
+    jne .lastrows
+    cmp byte [px_tdepth], 1
+    jne .lastrows
+    cmp byte [px_dither], 2
+    jne .lastrows
+    mov byte [px_thok], 0           ; a still GIF: replace its progressive
+    mov al, PX_R_ALL                ; ordered preview with the final diffusion
+    call px_regdraw
+    jmp short .out
+.lastrows:
     call px_progpaint               ; the last rows, onto what is there: the
     mov al, PX_R_TB | PX_R_PANELS | PX_R_STATUS
     call px_regdraw                 ; canvas is NOT rendered again

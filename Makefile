@@ -9333,24 +9333,24 @@ $(BUILD)/browser.part.bin: $(BUILD)/browser.bin $(BUILD)/brdownload_part_symbols
 BRIMGK := BR_CHUNK BR_IMGRMAX BR_CELL OPT_ANIM OPT_CACHE
 $(BUILD)/brimage_part_symbols.inc: $(BUILD)/browser.bin \
                            apps/browser/brimage_part.asm \
-                           apps/browser/brimage_anim.inc \
+                           apps/browser/brimage_anim.inc apps/browser/bratkinson.inc \
                            apps/browser/brimage_px.inc \
                            apps/browser/brimage_const.inc \
                            tools/brdlsyms.py | $(BUILD)
 	python3 tools/brdlsyms.py $(BUILD)/browser.map \
-	        apps/browser/brimage_part.asm apps/browser/brimage_anim.inc \
+	        apps/browser/brimage_part.asm apps/browser/brimage_anim.inc apps/browser/bratkinson.inc \
 	        apps/browser/brimage_px.inc apps/browser/brimage_const.inc \
 	        --also net_cls od_find $(BRIMGK) -o $@
 
 $(BUILD)/browser.imgpart.bin: $(BUILD)/browser.bin $(BUILD)/brimage_part_symbols.inc \
                            apps/browser/brimage_part.asm \
-                           apps/browser/brimage_anim.inc \
+                           apps/browser/brimage_anim.inc apps/browser/bratkinson.inc \
                            apps/browser/brimage_px.inc \
                            apps/browser/brimage_const.inc \
                            apps/browser/brdocmarks.inc \
                            apps/pixel/pxpart.inc apps/pixel/pxrec.inc \
                            apps/os88lzw.inc apps/pixel/pxplan1.inc \
-                           apps/pixel/pxplans.inc apps/pixel/pxt1.inc \
+                           apps/pixel/pxplans.inc apps/pixel/pxt1.inc apps/pixel/pxatkinson.inc \
                            apps/pixel/pxbayer.inc \
                            drivers/net/netpkg.inc \
                            tools/brdlsyms.py apps/os88api.inc | $(BUILD)
@@ -22311,7 +22311,7 @@ PIXEL_SRC := apps/pixel/pixel.asm apps/pixel/pxui.inc apps/pixel/pxicons.inc \
              apps/os88ui.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88rseq.inc \
              apps/os88rseq.inc apps/os88gfx.inc apps/pixel/pxmaster.inc \
              apps/pixel/pxpump.inc apps/pixel/pxsimple.inc \
-             apps/pixel/pxview.inc apps/pixel/pxbayer.inc apps/pixel/pxt1.inc \
+             apps/pixel/pxview.inc apps/pixel/pxatview.inc apps/pixel/pxatkinson.inc apps/pixel/pxbayer.inc apps/pixel/pxt1.inc \
              apps/pixel/pxqtab.inc apps/pixel/pxrec.inc \
              apps/pixel/pxfolder.inc \
              apps/pixel/pxfull.inc apps/pixel/pxfs.inc \
@@ -22353,7 +22353,7 @@ $(BUILD)/pxsimp.bin: apps/pixel/pxsimp.asm apps/pixel/pxpart.inc \
 # THE FULL-SCREEN PART (SPEC.md 106.23), linked the same way: every full-
 # screen mode's renderer and colours, held only while the screen is PiXEL's
 $(BUILD)/pxfull.bin: apps/pixel/pxfull.asm apps/pixel/pxpart.inc \
-                     apps/pixel/pxfs.inc apps/pixel/pxrec.inc \
+                     apps/pixel/pxfs.inc apps/pixel/pxrec.inc apps/pixel/pxatkinson.inc \
                      apps/os88api.inc $(BUILD)/pxlink.inc | $(BUILD)
 	$(NASM) -f bin -w+error -I apps/ -I apps/pixel/ -I $(BUILD)/ -o $@ apps/pixel/pxfull.asm
 # THE EDIT AND WRITE PARTS (SPEC.md 106.24), linked the same way: Image's
@@ -22426,7 +22426,7 @@ $(MEGAAPPDIR)/pxpng.bin: $(BUILD)/pxpng.bin apps/pixel/pxpng.asm apps/pixel/pxpa
 $(MEGAAPPDIR)/pxsimp.bin: $(BUILD)/pxsimp.bin apps/pixel/pxsimp.asm apps/pixel/pxpart.inc $(PIXEL_PLANS) $(MEGAAPPDIR)/pxlink.inc | $(BUILD)
 	@mkdir -p $(MEGAAPPDIR)
 	$(NASM) -f bin -w+error -I apps/ -I apps/pixel/ -I $(MEGAAPPDIR)/ -I $(BUILD)/ -DPKG_MEGA -o $@ apps/pixel/pxsimp.asm
-$(MEGAAPPDIR)/pxfull.bin: $(BUILD)/pxfull.bin apps/pixel/pxfull.asm apps/pixel/pxpart.inc apps/pixel/pxfs.inc apps/pixel/pxrec.inc apps/os88api.inc $(BUILD)/pxlink.inc $(MEGAAPPDIR)/pxlink.inc | $(BUILD)
+$(MEGAAPPDIR)/pxfull.bin: $(BUILD)/pxfull.bin apps/pixel/pxfull.asm apps/pixel/pxpart.inc apps/pixel/pxfs.inc apps/pixel/pxrec.inc apps/pixel/pxatkinson.inc apps/os88api.inc $(BUILD)/pxlink.inc $(MEGAAPPDIR)/pxlink.inc | $(BUILD)
 	@mkdir -p $(MEGAAPPDIR)
 	$(NASM) -f bin -w+error -I apps/ -I apps/pixel/ -I $(MEGAAPPDIR)/ -I $(BUILD)/ -DPKG_MEGA -o $@ apps/pixel/pxfull.asm
 $(MEGAAPPDIR)/pxedit.bin: $(BUILD)/pxedit.bin apps/pixel/pxedit.asm apps/pixel/pxpart.inc apps/pixel/pxed.inc apps/pixel/pxrec.inc apps/pixel/pxqtab.inc apps/pixel/pxgam.inc apps/pixel/pxsvc.inc apps/os88api.inc $(BUILD)/pxlink.inc $(MEGAAPPDIR)/pxlink.inc | $(BUILD)

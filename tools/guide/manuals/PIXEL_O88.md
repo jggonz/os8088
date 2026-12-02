@@ -111,9 +111,11 @@ Keys in full screen:
 | `S` | Start the slideshow |
 | `M` | The next screen mode |
 
-**View > Dither** chooses how full screen makes the in-between colours in
-its sixteen-colour and two-colour modes: **Diffusion** (the default) or
-**Ordered**. The window always uses the ordered pattern.
+**View > Dither** starts at **Auto**. The window uses an ordered pattern for
+fast pan and zoom. Monochrome full screen uses Atkinson diffusion, and the
+sixteen-colour modes diffuse between their available colours. On a
+monochrome display, choose the item once for **Atkinson** in the window too.
+Choose it again for **Ordered** in both views.
 
 ## Going through a folder
 
@@ -275,7 +277,7 @@ it into Note Pad. PiXEL does not copy the picture itself; use Save As.
 | Actual Size | `1` | One picture pixel to one screen pixel |
 | Full Screen | `F` | Shows the picture on the whole screen |
 | Screen: ... | | Chooses the full-screen mode |
-| Dither: ... | | Diffusion or Ordered, for full screen |
+| Dither: ... | | Cycles through Auto, Atkinson (on a monochrome display) and Ordered |
 | Hide Panels | | Hides the panels to give the canvas more room. It then reads Show Panels |
 | Keyboard Help | `F1` | Shows the key card |
 

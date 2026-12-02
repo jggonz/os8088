@@ -1070,7 +1070,7 @@ bri_aconv:
     pop ds
     call bri_trowfill
 .conv:
-    call bri_convrow
+    call bri_convordered
     inc bx
     jmp .r
 .out:

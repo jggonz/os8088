@@ -134,7 +134,7 @@ with os88ui.boot("build/os8088-360.img", apps=DISK, machine=a.machine,
         x2 = min(cx2, v.ix + v.dw - 1)
         y2 = min(cy2, v.iy + v.dh - 1)
         want = P.render(master, mw, mh, pal, depth, v, (x1, y1, x2, y2),
-                        None)
+                        None, ordered=B("px_dither") != 2)
         bad = [(x, y) for (x, y), c in want.items() if get(x, y) != c]
         if bad and os.environ.get("PXDBG"):
             rows = sorted(set(y for x, y in bad))
@@ -170,6 +170,10 @@ with os88ui.boot("build/os8088-360.img", apps=DISK, machine=a.machine,
     check("A: ...and its place", (gv.ix, gv.iy) == (sv.ix, sv.iy),
           "guest %r, pixelsim %r" % ((gv.ix, gv.iy), (sv.ix, sv.iy)))
     compare("B")
+    if depth == 1:
+        ui.menu_pick("View", "Dither: Auto")
+        check("View selects Atkinson", B("px_dither") == 2)
+        compare("Atkinson at Fit")
     for leg, key in (("C", "Equal"), ("C", "Equal")):   # '=' is zoom in
         m.key(key)
         M.ui_done(m)
