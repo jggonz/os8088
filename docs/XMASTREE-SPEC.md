@@ -339,6 +339,12 @@ re-snap by index; what cannot attach is removed and counted in the prompt.
 **Changing the room** offers Keep what fits / Start bare / Cancel: tree items
 always transfer; room items are re-tested at their coordinates and removed
 when invalid. Cancel leaves everything untouched; nothing ever floats.
+The question is asked whenever the tree (or the room) carries at least one
+decoration, with the count that would be removed - zero included - so an
+explicit reset is always on offer; a bare tree or room asks nothing
+(qa1-06). The new tree's or room's meta is read for the counts from the
+wake, never from the click, so an insert-disk dialog's Retry repeats it
+(qa3-02).
 
 ## 7. Rendering
 
@@ -473,7 +479,22 @@ bracketed home with `os88_file_goto_q_mark`), then in the root of every other
 removable volume. A pack that is absent, of another build (stamp) or damaged
 raises the package's own dialog - "Insert the disk with <label>" - with Retry
 and Cancel; Cancel keeps the current scene. The program disk is asked for the
-same way when a thumbnail part, the decoration bank or a save needs it.
+same way when a thumbnail part, the decoration bank or a save needs it. A
+memory refusal is not a disk problem and is never shown as one: it is its
+own message with one OK, and the scene is unchanged (qa1-02).
+
+11.1.1 **A room and a tree are two loads** (qa2-08). On the 720 KB and 360 KB
+sets they can live on different disks, so a change of both (New Scene, a
+saved scene) loads each on its own - atomically, with 2.2.1's free-then-load -
+and a part that loaded stays loaded: whichever pack is reachable goes first,
+the prompt asks for the other, and Retry reads only that one. At most one
+prompt per missing disk. For a New Scene the loaded part is the new scene's
+at once; Cancel at the second prompt keeps the new scene with that part and
+the other one it had ("The tree was not changed." / "The space was not
+changed."), and from Welcome, with no other part to keep, returns to the
+selector for it. For any other change Cancel puts the art back to what the
+scene names (`xt_art_sync`, re-read from the next wake). Measured on the
+360 KB set (`tests/xmrt/xmsplit.py`).
 
 11.2 Everything the editor needs for the current scene is in memory before
 editing starts: steady editing, effects and music never touch a disk.

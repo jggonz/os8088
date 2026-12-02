@@ -305,5 +305,9 @@ TU_SV29 ""
 TU_SV30 "General MIDI"
 TU_SV31 "MT-32"
 
+# ---- a two-load change cancelled half way (DECISIONS qa2-08)
+TU_TREENOT "The tree was not changed."
+TU_SPACENOT "The space was not changed."
+
 # qa1-03: a tree with one topper spot
 TU_ONETOPPER "The topper spot is taken."

@@ -297,6 +297,26 @@ static void xu_begin(const char *msg)
     xu_say(msg);
 }
 
+/* a stage's counts as "N of M" into xu_sq[1]; the question's second line */
+static void xu_stage_line(const char *head, const char *tail)
+{
+    char *p;
+    p = xu_num(xu_cpy(xu_sq[1], head), xt_stage_removed());
+    p = xu_num(xu_cat(p, TU_OF), xt_stage_total());
+    xu_cat(p, tail);
+}
+
+/* A new scene has started: no slot's yet, named after its room */
+static void xu_start_done(const char *msg)
+{
+    xt_start_part = 0;
+    xt_cur_slot = 255;
+    xu_cpy(xu_sb, XU_CAT(XU_CAT_CITY + xt_room));
+    xt_name_set(xu_sb);
+    xt_scene_mark_saved();
+    xu_begin(msg);
+}
+
 /* Ask for the pending work (xu_pend): it runs from the next wake, on the
  * wake's shallow stack, never from inside the click or key that asked -
  * a room or tree load reached 416 of the UI task's 512 bytes from there
@@ -318,11 +338,26 @@ void xu_do_pend(int r)
     case P_START:
         if (r == XT_R_NOMEDIA || r == XT_R_BADMETA) { xu_pend = P_START; xu_disk(xp_err); return; }
         if (r) { xu_say(xu_reason(r)); return; }
-        xt_cur_slot = 255;              /* a new scene is no slot's yet */
-        xu_cpy(xu_sb, XU_CAT(XU_CAT_CITY + xu_selroom));
-        xt_name_set(xu_sb);
-        xt_scene_mark_saved();
-        xu_begin(TU_NEWHINT);
+        xu_start_done(TU_NEWHINT);
+        return;
+    case P_STAGET:
+    case P_STAGER:                      /* the selector's choice, staged in the wake */
+        if (r) {
+            xt_stage_cancel();
+            if (r == XT_R_NOMEDIA || r == XT_R_BADMETA) { xu_pend = p; xu_disk(xp_err); }
+            else xu_say(xu_reason(r));
+            return;
+        }
+        xu_pmode = 0;
+        /* ask whenever something is placed there, so a reset is always on
+         * offer; a bare tree or room has nothing to ask (DECISIONS qa1-06) */
+        if (!xt_stage_total()) {
+            xu_pend = p == P_STAGET ? P_TREE : P_ROOM;
+            xu_run_pend();
+            return;
+        }
+        xu_stage_line(TU_STAGEHEAD, p == P_STAGET ? TU_STAGETREE : TU_STAGEROOM);
+        xu_ask(p == P_STAGET ? Q_TREE : Q_ROOM, p == P_STAGET ? TU_Q_TREE1 : TU_Q_ROOM1, xu_sq[1]);
         return;
     case P_TREE:
     case P_ROOM:
@@ -359,15 +394,6 @@ void xu_do_pend(int r)
     }
 }
 
-/* a stage's counts as "N of M" into xu_sq[1]; the question's second line */
-static void xu_stage_line(const char *head, const char *tail)
-{
-    char *p;
-    p = xu_num(xu_cpy(xu_sq[1], head), xt_stage_removed());
-    p = xu_num(xu_cat(p, TU_OF), xt_stage_total());
-    xu_cat(p, tail);
-}
-
 /* Use This Space / Use This Tree */
 void xu_sel_use(void)
 {
@@ -375,21 +401,40 @@ void xu_sel_use(void)
     tree = xu_scr == XU_S_TREE;
     if (!xu_chg) {
         if (!tree) { xu_go(XU_S_TREE); return; }
+        xt_start_part = 0;              /* a new start, not a Retry of one */
         xu_pend = P_START;
         xu_run_pend();
         return;
     }
     if ((tree ? xu_seltree : xu_selroom) == (tree ? xt_tree : xt_room)) { xu_go(XU_S_EDIT); return; }
-    r = tree ? xt_stage_tree((XTWord)xu_seltree) : xt_stage_room((XTWord)xu_selroom);
-    if (r) { xt_stage_cancel(); xu_disk(xp_err); return; }
-    xu_pmode = 0;
-    if (!xt_stage_total() || !xt_stage_removed()) {      /* nothing would be lost: no question */
-        xu_pend = tree ? P_TREE : P_ROOM;
-        xu_run_pend();
-        return;
+    /* the stage reads the new meta off its disk: from the wake, where an
+     * insert-disk dialog's Retry finds it again (qa3-02) */
+    xu_pend = tree ? P_STAGET : P_STAGER;
+    xu_run_pend();
+}
+
+/* Cancel at an insert-disk dialog (or a memory refusal): xu_pend is
+ * dropped and whatever it had half done is settled - a new scene that has
+ * one of its two loads keeps it (DECISIONS qa2-08), any other change puts
+ * the art back to what the scene names. What to tell the player. */
+const char *xu_pend_cancel(void)
+{
+    int p, part;
+    p = xu_pend;
+    xu_pend = P_NONE;
+    if (p == P_TREE || p == P_ROOM || p == P_STAGET || p == P_STAGER) xt_stage_cancel();
+    part = p == P_START ? xt_start_part : 0;
+    xt_start_part = 0;
+    if (part && xt_room && xt_tree) {
+        xu_start_done(part & 1 ? TU_TREENOT : TU_SPACENOT);
+        return part & 1 ? TU_TREENOT : TU_SPACENOT;
     }
-    xu_stage_line(TU_STAGEHEAD, tree ? TU_STAGETREE : TU_STAGEROOM);
-    xu_ask(tree ? Q_TREE : Q_ROOM, tree ? TU_Q_TREE1 : TU_Q_ROOM1, xu_sq[1]);
+    if (part) {                         /* the very first scene: the other half is still owed */
+        xu_go(part & 1 ? XU_S_TREE : XU_S_SPACE);
+        return part & 1 ? TU_TREENOT : TU_SPACENOT;
+    }
+    xt_art_sync();
+    return TU_KEPT;
 }
 
 /* the selector's Back */

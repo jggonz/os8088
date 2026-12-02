@@ -411,6 +411,8 @@ void xt_wake(void)
         else if (p == P_TREE) r = xt_cmd_set_tree((XTByte)xu_pmode);
         else if (p == P_ROOM) r = xt_cmd_set_room((XTByte)xu_pmode, 0);
         else if (p == P_SLOT) r = xt_files_load_slot((XTWord)xu_parg);
+        else if (p == P_STAGET) r = xt_stage_tree((XTWord)xu_seltree);   /* a meta read: */
+        else if (p == P_STAGER) r = xt_stage_room((XTWord)xu_selroom);   /* the disk again */
         xu_do_pend(r);
         xu_inwake = 0;
         xu_sync();

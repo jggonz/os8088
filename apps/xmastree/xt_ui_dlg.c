@@ -73,7 +73,13 @@ void xu_fmsg(int f)
 void xu_disk(int code)
 {
     char *p;
+    const char *msg;
     int pk;
+    if (code == XP_E_NOMEM) {           /* not a disk problem: its own message, one OK (qa1-02) */
+        msg = xu_pend_cancel();
+        xu_ask(Q_MSG, TU_DK4, msg);
+        return;
+    }
     xu_dcode = code;
     pk = xp_err_pack;
     if (pk < 0 || pk >= XP_NPACKS) pk = 0;
@@ -374,9 +380,7 @@ static void xu_answer(int k)
     if (xu_dlg == XU_D_DISK) {
         xu_close_dlg();
         if (k == 0 && xu_dcode != XP_E_NOMEM && xu_pend != P_NONE) { xu_run_pend(); return; }
-        if (xu_pend == P_TREE || xu_pend == P_ROOM) xt_stage_cancel();
-        xu_pend = P_NONE;
-        xu_say(TU_KEPT);
+        xu_say(xu_pend_cancel());
         return;
     }
     xu_close_dlg();

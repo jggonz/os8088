@@ -68,7 +68,7 @@ The Holiday Radio plays instrumental holiday music while you decorate. Open
 |---|---|
 | Auto | The sound card's FM synthesizer (an AdLib or any Sound Blaster, with the sound driver loaded); the PC speaker if there is no card |
 | FM | Always the FM synthesizer |
-| Speaker | The PC speaker, which every PC has. Each tune has its own arrangement for it, and music starts on by default |
+| Speaker | The one-voice arrangement written for the PC speaker, which every PC has; music starts on by default. On a machine whose sound driver takes over the system's tones, it sounds through the sound card instead of the speaker |
 | MIDI | A hardware MIDI port, when the sound driver finds one |
 | Off | Silence |
 
@@ -152,7 +152,7 @@ bottom of the screen. Choose **Decorate > Colour CGA Screen**: the game hands
 your scene to `XMASCGA.O88` and closes, and the scene, its slot and whether it
 has unsaved changes carry over. `XMASCGA.O88` has to be in the same folder or
 disk as `XMASTREE.O88`, so it is on every program disk; if it is not there the
-game says "XMASCGA.O88 not found" and nothing changes. `XMASCGA.O88` reads its
+game says "The colour CGA screen (XMASCGA.O88) is not here." and nothing changes. `XMASCGA.O88` reads its
 pictures from `XMCGA.XPK`. Start either program from the
 Program disk, and insert the CGA colour disk when `XMASCGA.O88` asks for it. A
 content disk has no save folder.  **Leave** returns to the desktop. A
@@ -164,11 +164,16 @@ Make a folder named `XMASTREE`. Copy every file from every disk of your set
 into it with the Disk window (the `XMDISK.TXT` that is on each disk may
 overwrite the one before; that is fine). Double-click `XMASTREE.O88` in that
 folder: the game looks for its pack files in the folder it was started from
-first. To save scenes, make a folder `SYSTEM` in `XMASTREE` and a folder
+first. Scenes are saved in `\SYSTEM\APPDATA` at the top of the hard disk, not
+inside `XMASTREE`. A hard disk with os8088 installed already has that folder.
+On any other disk, make a folder `SYSTEM` at the top of the disk and a folder
 `APPDATA` inside it; without them you can play but not save.
 
-The Wire installer (`XMASTREE.WPK`) carries the program, its help and every
-pack that fits in one installer, and can be added to a disk from The Wire.
+The Wire installer (`XMASTREE.WPK`) carries the program, its help, the three
+colour packs, the black-and-white pack and the starter pack, and can be added to a
+disk from The Wire. An installer is limited to 1 MB, so it leaves out the
+full-screen colour CGA program (`XMASCGA.O88`) and its pack (`XMCGA.XPK`);
+copy those two from the floppy set if you want that screen.
 
 ## What it needs
 
@@ -186,4 +191,4 @@ pack that fits in one installer, and can be added to a disk from The Wire.
 - A scene holds up to 128 decorations and you keep four scenes.
 - Undo goes back 24 steps.
 - On the smaller floppies a room or tree on another disk costs a disk change.
-- Full-screen four-colour CGA is a separate program, `XMASCGA.O88`; it needs `XMCGA.XPK` (see Colour CGA below).
+- Full-screen four-colour CGA is a separate program, `XMASCGA.O88`; it needs `XMCGA.XPK` (see Colour CGA above).
