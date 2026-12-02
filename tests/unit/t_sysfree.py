@@ -42,7 +42,7 @@ ON_DEMAND = ["build/small.img",
 # Sizes are the most each file is (SPEC.md 51.5's CFG_FBUF; desksc.inc's
 # LNK_SIZE; ASSOC.DAT at the 2 KB the owner set; ethcfg.inc; HTTPDRV.CFG).
 CRITICAL = [
-    ("SYSTEM.CFG", 198, "every setting the Control Panel saves (SPEC.md 51.5)"),
+    ("SYSTEM.CFG", 208, "every setting the Control Panel saves (SPEC.md 51.5)"),
     ("AUTOSTRT\\*.LNK", 50, "an autostart link"),
     ("AUTOSTRT\\*.LNK", 50, "a second autostart link"),
     ("ASSOC.DAT", 2048, "the association cache's write-back (SPEC.md 54.7.6)"),

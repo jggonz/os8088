@@ -27,6 +27,15 @@ so both stay at `KERN_SIZE` 94,720, with 34 and 29 bytes left. kern_mega
 carries no pen row (§9.17) and stays at 61,440 resident after the switch.
 The pen is absent from kern_small.
 
+The mode-6 desktop ink (§39.6) adds 54 bytes to resident text on each
+kernel. The hardware setter must be available after fullscreen programs
+return. Its chooser and colour names live in the on-demand Control Panel.
+Against `7b1a6345d`, `tools/kernsize.py --json` measured one additional
+settings byte in big and mega BSS. Their temporary `.boot3` grew by 48
+and 32 bytes respectively. Big holds at 94,720 resident bytes and small
+at 56,832. Mega's image had one byte left in its rung, so its resident
+footprint steps from 61,440 to 61,952 bytes against its 68,096-byte budget.
+
 PC1 refresh selection (SPEC.md 31.10.5) adds one staged byte to `drv_cfg`
 on the big/emu/mega builds. Its executable code is shared source expanded in
 the temporary boot overlay and on-demand `CTRL.DRV`; no resident driver,

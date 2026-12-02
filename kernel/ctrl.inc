@@ -5732,6 +5732,24 @@ cp_vid_mode:
 ; else on the UI task under the gfx lock.
 ; -----------------------------------------------------------------------------
 
+; ZF set when the button changes a live mode-6 ink. Both paint and hit
+; testing use the resolved pending adapter the radio walk published.
+cp_vid_inkok:
+    cmp byte [vid_kind], VID_CGA
+    jne .out
+    cmp byte [cp_vsel], VID_CGA
+.out:
+    ret
+
+; SI -> {next RGBI, button caption}. Only valid, visible inks reach the UI.
+cp_vid_inkrec:
+    mov al, [vid_cgaink]
+    cbw
+    shl ax, 1
+    xchg ax, si
+    mov si, [cs:si + cp_inktab]
+    ret
+
 cp_vid_btn:
     call kentm_bp
 
@@ -5741,12 +5759,21 @@ cp_vid_btn:
     mov bx, CPV_BTNY + CPV_BTNH - 1
     call cp_krect               ; BX = os88ui_krect, kept to cp_bemit below
 
+    call cp_vid_inkok
+    jne .adapter
+    call cp_vid_inkrec
+    inc si
+    call cp_stage
+    mov di, OS88UI_FILL
+    jmp short .button
+.adapter:
     call cpf_vidok              ; CF = 1 when there is nothing to activate
     mov di, OS88UI_FILL         ; the pane behind it is not white
     adc di, 0                   ; ...| OS88UI_DIS (1): SPEC.md 47 rule 1, the
                                 ; frame AND the label dither together, which
                                 ; is one flag now
     CPSTAGE cp_s_vact
+.button:
 %ifdef KERN_BIG
     mov al, 1                   ; ...and pressed if it is being held; DIS
 %endif                          ; outranks DOWN inside os88ui_btn
@@ -5987,6 +6014,22 @@ cp_vid_click:
 %else
     jg .done
 %endif
+    call cp_vid_inkok
+    jne .adapter
+%ifdef KERN_BIG
+    mov al, 1                   ; this is the same real button, firing on release
+    call cp_ctl
+    jc .done
+%endif
+    call cp_vid_inkrec
+    mov al, [cs:si]
+    mov [vid_cgaink], al
+    CPXK vid_ink_apply
+%ifdef KERN_BIG
+    call cp_wdset
+%endif
+    jmp cp_vid_btn              ; only the button caption changed in VRAM
+.adapter:
     call cpf_vidok              ; greyed: the dot is already on the running
     jc .done                    ; adapter, so a refused press says nothing
                                 ; more (SPEC.md 47 rule 5)
@@ -9087,6 +9130,28 @@ cp_vvesa_buf: db 'Vesa '         ; ...and the FIFTH is COMPOSED (SPEC.md 120.6):
 cp_vidnam:  dw cp_s_vvga, cp_s_vherc, cp_s_vcga, cp_s_vega
 %endif
 CPS cp_s_vact,  'Set Primary'
+
+; RGBI order for lookup; each record names the next choice. White, green
+; and amber are adjacent so the common phosphor colours are one click apart.
+cp_inktab:  dw 0, cp_ink_navy, cp_ink_pine, cp_ink_teal, cp_ink_maroon
+            dw cp_ink_purple, cp_ink_amber, cp_ink_silver, cp_ink_grey
+            dw cp_ink_blue, cp_ink_green, cp_ink_aqua, cp_ink_red
+            dw cp_ink_pink, cp_ink_yellow, cp_ink_white
+cp_ink_white:   db 10, 'Ink: White', 0
+cp_ink_green:   db  6, 'Ink: Green', 0
+cp_ink_amber:   db  1, 'Ink: Amber', 0
+cp_ink_navy:    db  2, 'Ink: Navy', 0
+cp_ink_pine:    db  3, 'Ink: Pine', 0
+cp_ink_teal:    db  4, 'Ink: Teal', 0
+cp_ink_maroon:  db  5, 'Ink: Maroon', 0
+cp_ink_purple:  db  7, 'Ink: Purple', 0
+cp_ink_silver:  db  8, 'Ink: Silver', 0
+cp_ink_grey:    db  9, 'Ink: Grey', 0
+cp_ink_blue:    db 11, 'Ink: Blue', 0
+cp_ink_aqua:    db 12, 'Ink: Aqua', 0
+cp_ink_red:     db 13, 'Ink: Red', 0
+cp_ink_pink:    db 14, 'Ink: Pink', 0
+cp_ink_yellow:  db 15, 'Ink: Yellow', 0
 %ifdef KERN_BIG
 CPS cp_s_vfc,   'Force Color'   ; SPEC.md 31.10.4 - and its last five
                                 ; letters are the Theme page's 'Color' row

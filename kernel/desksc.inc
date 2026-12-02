@@ -1854,7 +1854,7 @@ ovl_sc_free:
 ;      own read - the file is too small to carry a trailer, or something here
 ;      was refused
 ;
-; A FILE OF CFG_FBUF OR LESS NEVER GETS PAST THE FIRST COMPARE, so a machine
+; A file no larger than the pre-CI settings head skips the trailer read; a machine
 ; with no shortcuts boots exactly as it did, plus one dskw_stat answered out
 ; of the directory the mount already holds. A file bigger than that with no
 ; valid trailer still has its settings read: the head is staged either way,
@@ -1871,7 +1871,7 @@ ovl_sc_load:
     jc ovl_sc_plain
     or dx, dx
     jnz ovl_sc_plain
-    cmp cx, CFG_FBUF
+    cmp cx, CFG_SC_MIN            ; a sparse head may carry an older trailer
     jbe ovl_sc_plain                  ; no room for a trailer: today's read
     cmp ch, 4096 >> 8
     jae ovl_sc_plain                  ; nothing this kernel writes is that big

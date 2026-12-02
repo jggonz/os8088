@@ -66,10 +66,14 @@ as **Hard Drive** or **Ethernet**.
 
 ![The Display page on a machine with a VGA and a Hercules card.](shot:ctrl-drv-display){right}
 
-This page appears only when the machine has more than one display adapter.
+This page appears when the machine offers a display choice.
 It lists the adapters it found. Click one and press **Set Primary** to move
 the desktop onto it; the button is greyed while the dot is on the adapter
-already in use.
+already in use. When **Cga 640x200** is running and selected, that button
+shows **Ink: White** or the current ink. Click it to cycle through green,
+amber and the remaining RGBI colours. A single CGA also offers this page.
+Closing the panel saves the ink for the next boot on kernels with settings
+storage. The small kernel keeps it for the current session.
 
 With the **VESA Display** driver loaded (see **VESA display driver**) a
 **Vesa** row lists the high-resolution screen the card offers, named by its

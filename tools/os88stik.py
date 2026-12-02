@@ -58,8 +58,7 @@ V2MAX = 63                      # ...which holds a cell below this, or 0xFF
 CFG_SIG = b"O88CFG\0\0"
 CFG_GEN_V = 3
 CFG_REC0 = 10
-CFG_FBUF = 203                  # SPEC.md 2.8.7: a file this size or less
-                                # carries no trailer the boot will read.
+CFG_FBUF = 208                  # Largest settings head written by kern_big.
                                 # kern_big's - the only kernel that reads a
                                 # trailer - and DERIVED there (driver.inc), so
                                 # tests/unit/t_stik.py evaluates the kernel's
@@ -81,7 +80,8 @@ CFG_FBUF = 203                  # SPEC.md 2.8.7: a file this size or less
                                 # this at 164 when it landed) - and 198
                                 # until #413's 'P1' PC1 refresh byte (31.10.5,
                                 # five bytes; main's own 198 is 193 + 'P1',
-                                # this tree's 203 is that plus 'WP')
+                                # 203 includes 'WP'), then 'CI' (39.6)
+CFG_SC_MIN = 203                # Keep reading trailers emitted before the CI key.
 CFG_MAXFILE = 4096              # ...and one this size or more is refused
 
 # --- SPEC.md 110.5 ------------------------------------------------------------
@@ -381,13 +381,9 @@ def cfg(rows=(), pins=None, head=None, cells=None):
             raise DiaError("'DZ' holds DESK_SC0 + one cell a row")
         sx = sx_block(cells)
     tail = sx + b"".join(rows) + pins + b"SC" + bytes([SC_VER, len(rows)])
-    # A file of CFG_FBUF or less is never read for a trailer (ovl_sc_load's
-    # first compare). The kernel's own writer cannot make one - it rewrites
-    # EVERY key, so its head alone is CFG_FBUF (SPEC.md 26.8.6) - but a
-    # fixture's head is only the keys the test asked for, and one row behind
-    # the bare head stopped clearing it when #249's 'TP' grew CFG_FBUF to
-    # 163. So pad AFTER the terminator, which both readers stop at: the
-    # settings reader at the `dw 0`, the trailer reader from the END.
+    # Kernel writers emit every settings key. Pad a shorter fixture head
+    # after its terminator so even readers using the current full-head size
+    # as a trailer cutoff find this file's footer.
     head += bytes(max(0, CFG_FBUF + 1 - len(head) - len(tail)))
     out = head + tail
     if len(out) >= CFG_MAXFILE:
@@ -430,7 +426,7 @@ def parse_cfg_v2(data):
     bytes) and `trailer`."""
     data = bytes(data)
     none = {"head": data, "rows": [], "pins": None, "trailer": False}
-    if len(data) <= CFG_FBUF or len(data) >= CFG_MAXFILE:
+    if len(data) <= CFG_SC_MIN or len(data) >= CFG_MAXFILE:
         return none
     end = len(data) - 4 - DESK_SC0
     if end < 0 or data[-4:-2] != b"SC" or data[-2] != 2:
