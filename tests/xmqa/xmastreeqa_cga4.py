@@ -4,7 +4,7 @@
 xmastreeqa_cga4 - QA 2's session for XMASCGA.O88, the full-screen colour
 CGA program (XMASTREE-SPEC 14), from the INSTALLED disk set.
 
-    python3 tests/xmastreeqa_cga4.py --env cga|vga|mega|herc [--steps ...]
+    python3 tests/xmqa/xmastreeqa_cga4.py --env cga|vga|mega|herc [--steps ...]
 
   launch     the Disk window opens XMASCGA.O88 (heap snapshot first); on
              Hercules the refusal toast is the whole run
@@ -33,8 +33,9 @@ import struct
 import sys
 import time
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-sys.path[:0] = [os.path.join(ROOT, "tools"), os.path.join(ROOT, "tests")]
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+sys.path[:0] = [os.path.join(ROOT, "tools"), os.path.join(ROOT, "tests"),
+                os.path.join(ROOT, "tests", "xmrt"), os.path.dirname(os.path.abspath(__file__))]
 import os88marty as M  # noqa: E402
 import os88ui  # noqa: E402
 import xmascga4  # noqa: E402  (its symbols(): the map of build/xmascga.bin)

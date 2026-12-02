@@ -3,10 +3,10 @@
 
 xmastreeqa_misc - QA 2's short checks around the two programs.
 
-    python3 tests/xmastreeqa_misc.py handoff   # QEMU VGA, the 1.44 MB disk
-    python3 tests/xmastreeqa_misc.py missing   # QEMU VGA, a disk without XMASCGA.O88
-    python3 tests/xmastreeqa_misc.py herc      # MartyPC Hercules: refusal + grey menu item
-    python3 tests/xmastreeqa_misc.py small     # MartyPC 128 KB, kern_small: both refuse
+    python3 tests/xmqa/xmastreeqa_misc.py handoff   # QEMU VGA, the 1.44 MB disk
+    python3 tests/xmqa/xmastreeqa_misc.py missing   # QEMU VGA, a disk without XMASCGA.O88
+    python3 tests/xmqa/xmastreeqa_misc.py herc      # MartyPC Hercules: refusal + grey menu item
+    python3 tests/xmqa/xmastreeqa_misc.py small     # MartyPC 128 KB, kern_small: both refuse
 
 handoff  XMASTREE: New Scene (Kyiv, Classic Fir), a bauble placed by keys,
          Decorate > Colour CGA Screen -> XMASCGA comes up in its editor with
@@ -26,9 +26,9 @@ import struct
 import sys
 import time
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path[:0] = [os.path.join(ROOT, "tools"), os.path.join(ROOT, "tests"),
-                os.path.join(ROOT, "tests", "xmrt")]
+                os.path.join(ROOT, "tests", "xmrt"), os.path.dirname(os.path.abspath(__file__))]
 if len(sys.argv) > 1 and sys.argv[1] == "small":     # before os88geom (tests/ddsmall.py)
     os.environ["OS88_DEFINES"] = "KERN_SMALL"
     os.environ["OS88_BUILD"] = os.path.join(ROOT, "build", "smallk")
