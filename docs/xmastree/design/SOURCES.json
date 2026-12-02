@@ -1,0 +1,58 @@
+{
+ "editor-bare-room.png": {
+  "original_sha256": "cb81a28d759c0885db822f3eb33f912b8cc7f470bbcd693a12aec513aff9a96f",
+  "original_size": [
+   1448,
+   1086
+  ],
+  "committed_bytes": 596216
+ },
+ "editor-decorated.png": {
+  "original_sha256": "578fbc014945ad49d9c8e885e4f4dd5587d3dd6fd8fb00d03a0aefdd3dbbaf91",
+  "original_size": [
+   1448,
+   1086
+  ],
+  "committed_bytes": 649607
+ },
+ "editor-furnished-bare-tree.png": {
+  "original_sha256": "ba7a83cd022182b8fcd373d82c89ff3b07a1318ad69cb382ae7d09a0a683e907",
+  "original_size": [
+   1448,
+   1086
+  ],
+  "committed_bytes": 597573
+ },
+ "space-select-p1.png": {
+  "original_sha256": "5f0aababc03d3087e37cb86a5e225d8ffc18ce9970d0de1fc94ac3a75903ee25",
+  "original_size": [
+   1448,
+   1086
+  ],
+  "committed_bytes": 598766
+ },
+ "space-select-p2.png": {
+  "original_sha256": "cf4e008e25837ca164f4342cd1e3fde823efd5fc96b905303d3ecb6c87635cac",
+  "original_size": [
+   1448,
+   1086
+  ],
+  "committed_bytes": 600485
+ },
+ "tree-select-p1.png": {
+  "original_sha256": "7e535c4f8517b0102bee8c543e4a586276715870b274768ccb0853b5a0d869c3",
+  "original_size": [
+   1448,
+   1086
+  ],
+  "committed_bytes": 520410
+ },
+ "tree-select-p2.png": {
+  "original_sha256": "d0c2b9f6941c3247a2b6f4ee33ee668fb80689ec47ac5015141819b1caecda5d",
+  "original_size": [
+   1448,
+   1086
+  ],
+  "committed_bytes": 498440
+ }
+}

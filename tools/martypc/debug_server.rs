@@ -69,7 +69,7 @@ use fluxfox::{DiskImageFileFormat, ImageWriter};
 use marty_core::{
     breakpoints::BreakPointType,
     cpu_common::{addressing::CpuAddress, Cpu, Register16},
-    device_traits::videocard::{DisplayMode, RenderBpp, VideoCard, VideoCardId},
+    device_traits::videocard::{DisplayMode, RenderBpp, VideoCard, VideoCardId, VideoType},
     keys::MartyKey,
     machine::{ExecutionControl, ExecutionOperation, ExecutionState, Machine},
     vhd::VirtualHardDisk,
@@ -851,6 +851,7 @@ impl DebugServer {
             "restore" => restore(self, &req),
             "key" => key(machine, &req),
             "mouse" => mouse(machine, &req),
+            "lightpen" => lightpen(machine, &req),
             "disks" => disks(machine),
             "mount" => mount_cmd(machine, &req),
             "flush" => flush(machine, &req),
@@ -2547,6 +2548,45 @@ fn key(machine: &mut Machine, req: &Value) -> Value {
         machine.key_release(code);
     }
     json!({"ok": true, "cycles": cycles})
+}
+
+/// Drive the CGA switch and optionally deliver one optical pulse at a desktop
+/// pixel. The CGA model latches its own CRTC address when the beam arrives.
+fn lightpen(machine: &mut Machine, req: &Value) -> Value {
+    let idx = match card_idx(machine, req) {
+        Ok(idx) => idx,
+        Err(e) => return err(&e),
+    };
+    let Some(down) = req["down"].as_bool() else {
+        return err("lightpen requires a boolean down");
+    };
+    let pos = match (req.get("x"), req.get("y")) {
+        (None, None) => None,
+        (Some(x), Some(y)) if x.as_u64().unwrap_or(640) < 640
+            && y.as_u64().unwrap_or(200) < 200 =>
+            Some((x.as_u64().unwrap() as u32, y.as_u64().unwrap() as u32)),
+        _ => return err("supply both x (0..639) and y (0..199) for a mode 6 pulse"),
+    };
+    match with_card(machine, idx, |c| {
+        if !matches!(c.video_type(), VideoType::CGA)
+            || !matches!(c.display_mode(), DisplayMode::Mode6HiResGraphics)
+        {
+            return err("lightpen requires a CGA in mode 6");
+        }
+        c.set_light_pen_state(down);
+        if let Some((x, y)) = pos {
+            let ext = c.display_extents();
+            let aperture = &ext.apertures[0];
+            // The latch timer starts at CRTC vsync (a character-row boundary).
+            // X is in CRTC clocks, independent of the monitor's horizontal
+            // crop. The model increments its timer before sampling the VMA.
+            c.light_pen_trigger(x + 16, (aperture.y + y) * 2);
+        }
+        json!({"ok": true})
+    }) {
+        Ok(answer) => answer,
+        Err(e) => err(&e),
+    }
 }
 
 /// A mouse movement and/or button state.

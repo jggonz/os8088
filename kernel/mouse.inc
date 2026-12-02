@@ -1609,6 +1609,10 @@ osapi_mouse:
     cmp bl, MOU_PEND                ; the PS/2 row (and the driver row) are not
     jae .done                       ; a UART and index no serial table
     xor bh, bh                      ; BX = the PORT's row, for mou_pout
+%ifdef DRV_PEN
+    cmp [mou_seen], bh              ; ...and NO port at all when only a held
+    je .done                        ; light pen set [mou_ptr] (SPEC.md 9.17)
+%endif
     xor di, di                      ; DI = the LINE's row: IRQ4 is row 0's
 %ifndef KERN_MEGA
     mov es, di                      ; ES = 0, the IVT, while DI is still 0
@@ -3993,7 +3997,7 @@ B3M_SIZE    equ KBMI_SIZE       ; ...and it is all of `.boot3m` (boot3.inc)
 ; -----------------------------------------------------------------------------
 B3SECT
 kbm_adopt:
-    cmp byte [mou_ptr], 0
+    cmp byte [mou_seen], 0
     jne .out                    ; a pointer: nothing claimed, ever
     mov ax, (KBMI_SIZE + 15) / 16 ; paragraphs; the door rounds to the granule
     mov bx, MEM_K_MOD
@@ -4481,7 +4485,20 @@ osapi_mouse_feed:
                                 ; interrupted stack (SPEC.md 9.10), so a feed
                                 ; that swapped anyway would be measuring
                                 ; something the knob exists to remove
-    push ax                     ; ...on the private stack, which is what it is
+    push ax                     ; preserve the X delta for mou_apply_w
+%ifdef DRV_PEN
+    cmp dx, [pen_row+DRVR_SEG]
+    jne .primary
+    mov al, cl                  ; only the pen's left level can hold off the
+    and al, 1                   ; keyboard mouse's automatic button release
+    or al, [mou_seen]           ; retain any permanent winner on pen-up
+    mov [mou_ptr], al
+    pop ax                      ; THE PEN'S AX, BX ARE A POSITION (SPEC.md
+    sub ax, [mouse_x]           ; 9.17), made a delta here under the cli: its
+    sub bx, [mouse_y]           ; worker never reads one through OSAPI_MOUSE,
+    jmp short .apply            ; which polls the keyboard mouse on its stack
+.primary:
+%endif
     mov ax, (MOU_FEEDROW << 8) | MOU_P2LINE
     call mou_settle             ; ONE settle for four backends (SPEC.md 9.5.1),
     pop ax                      ; and it is a no-op on every report after the
@@ -4490,6 +4507,7 @@ osapi_mouse_feed:
                                 ; next pass - which mou_apply below has just
                                 ; woken - and it does it in the order that
                                 ; works, powering every port back up first
+.apply:
     call mou_apply_w            ; (a driver's CL may carry a wheel)
 %ifndef NO_MOUPRIV
     mov sp, [mou_psave]         ; ...and the restore is gated with it

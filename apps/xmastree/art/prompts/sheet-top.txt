@@ -1,0 +1,8 @@
+kind: sprite
+canvas: landscape 3:2 (1536x1024)
+ref: editor-decorated-room.png | the owner's concept of a decorated room: match the look and colours of its ornaments, gifts and room decorations
+---
+A sprite SHEET of 3 separate pixel-art objects for a Christmas decorating game, arranged in a grid of 1 rows by 3 columns. Each object is centred in its own grid cell, seen straight-on from the front, and drawn LARGE so it fills most of its cell; between objects and around the image edge there are wide gaps of plain flat magenta background - no object touches another object or the edge. Every object is a single clean item with a strong dark outline and simple bold shapes that stay readable when shrunk to about 16-50 pixels. The objects, in reading order (left to right, top to bottom):
+1. a golden five-pointed STAR tree topper with a short stem at the bottom that sits on a tree tip;
+2. a Christmas ANGEL tree topper: white robe, golden wings and halo, hands together, cone-shaped skirt that sits on a tree tip;
+3. a big red ribbon BOW tree topper with long curling tails hanging down.

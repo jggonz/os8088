@@ -1,0 +1,7 @@
+kind: room
+canvas: landscape 3:2 (1536x1024)
+ref: camera-R01.png | another room of this same set (Kyiv): use EXACTLY its camera, eye height, wall-to-floor proportion and crisp pixel rendering, but none of its architecture, colours or view
+ref: editor-room.png | the owner's concept of the game's editor room: match its warm pixel-art rendering and cozy finish, but NOT its contents (no table, no curtains; only the architecture asked for below)
+ref: room-R12.png | the owner's concept thumbnail of THIS room: take its architecture, materials and colours from it (its perspective camera is NOT the one to use)
+---
+Room: "Seattle - Rainy City Studio". A cool, modern studio: blue-grey concrete-look walls, warm fir-wood ceiling beams and one fir post near the right edge, dark wood floorboards. A large black-framed picture window on the RIGHT half (about 45 to 90 percent of the width) showing evergreen trees, a city skyline with a tall needle-like tower and a grey-blue sky, with a few RAIN STREAKS on the glass (thin pale diagonal lines; rain, not snow). TREE SPOT: the floor from 12 to 42 percent of the width; the wall above it is plain.

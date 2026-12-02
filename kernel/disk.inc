@@ -1042,10 +1042,12 @@ dsk_bpb_bank_zap:
     pushf                       ; AX included: this is called at the TOP of
     push ax                     ; dsk_vol_add/del, where AL is an argument
 %ifdef DSK_FCC
-    mov ax, 0x0100              ; ...and THE KEPT FREE COUNT goes with the
+    xor ax, ax                  ; ...and THE KEPT FREE COUNT goes with the
     mov [dsk_fcvol], al         ; bank that vouches for it (SPEC.md
-    mov al, ah                  ; 18.4.10.1): +6, EVEN, so dsk_xfer and the
-%else                           ; hot runs behind keep their parity (t_hotpar)
+    inc ax                      ; 18.4.10.1): +4, EVEN, so dsk_xfer and the
+%else                           ; hot runs behind keep their parity (t_hotpar;
+                                ; kernel size pass 23, -2: AX and the flags
+                                ; are banked above, and AH is nobody's)
     mov al, 1                   ; ...and a bank of either kind is >= 1
 %endif
 dsk_bpb_zap:
@@ -7034,12 +7036,14 @@ dsk_free_clus_x:
     mov al, [disk_drive]        ; THE KEPT COUNT (SPEC.md 18.4.10.1), asked
     inc ax                      ; (kept as the volume + 1)
     cmp al, [dsk_fcvol]         ; before any window loads: on a FAT16 volume
-    jne .walk                   ; the walk below is the WHOLE FAT read again.
-    mov di, [dsk_fcnt]          ; Only .f16's end keeps one, so the volume
-    jmp near .counted           ; is FAT16, and dskw_setfat has moved it with
-.walk:                          ; every entry written since. (NEAR on purpose:
-                                ; the byte makes this routine's growth even,
-                                ; so dsk_next_clus_x keeps its parity)
+    mov ax, [dsk_fcnt]          ; the walk below is the WHOLE FAT read again.
+    je .fsok                    ; Only .f16's end keeps one, so the volume
+                                ; is FAT16, and dskw_setfat has moved it with
+                                ; every entry written since. (`mov` writes no
+                                ; flag, and the walk writes AX before it reads
+                                ; it; .fsok's `mov di, ax` is the redirected
+                                ; arm's way to .counted - kernel size pass 23,
+                                ; -4, even, so dsk_next_clus_x keeps its parity)
 %endif
     mov cx, [dsk_maxclus]       ; CX = the last cluster, held through the FAT12
     cmp si, cx                  ; walk and .slow (dsk_next_clus_x keeps it);
@@ -7151,16 +7155,17 @@ dsk_free_clus_x:
     cmp si, [dsk_maxclus]
     jbe .f16
 %ifdef DSK_FCC
-    mov bl, [disk_drive]        ; A WHOLE COUNT, AND IT IS KEPT (SPEC.md
-    mov bh, 0                   ; 18.4.10.1) - for a volume whose head is
-    cmp bl, DVOL_MAX            ; banked for good, [dsk_bpbok] = 1: a fixed
-    jae .counted                ; disk or a driver's, which no hand swaps
-    cmp byte [bx+dsk_bpbok], 1  ; unseen (a Zip's 06h zaps the bank, and
-    jne .counted                ; this with it). The goal's early stop and a
-    inc bx                      ; window that would not load both jump past
-    mov [dsk_fcvol], bl         ; here: neither is a count. (The volume + 1:
-    mov [dsk_fcnt], di          ; 0 is "none")
-%endif
+    mov al, [disk_drive]        ; A WHOLE COUNT, AND IT IS KEPT (SPEC.md
+    cmp al, DVOL_MAX            ; 18.4.10.1) - for a volume whose head is
+    jae .counted                ; banked for good, [dsk_bpbok] = 1: a fixed
+    cbw                         ; disk or a driver's, which no hand swaps
+    xchg bx, ax                 ; unseen (a Zip's 06h zaps the bank, and
+    cmp byte [bx+dsk_bpbok], 1  ; this with it). The goal's early stop and a
+    jne .counted                ; window that would not load both jump past
+    inc bx                      ; here: neither is a count. (The volume + 1:
+    mov [dsk_fcvol], bl         ; 0 is "none". AL < DVOL_MAX, so `cbw` is
+    mov [dsk_fcnt], di          ; BH = 0, and .counted reloads AX - kernel
+%endif                          ; size pass 23, -2)
 .counted:
     mov ax, di
     SKIPF1                      ; test al, imm8 over .bad's stc: CF = 0, and

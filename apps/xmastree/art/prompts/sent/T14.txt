@@ -1,0 +1,16 @@
+Use your built-in image generation tool (image_gen) to create ONE image and save it in the current directory as `out.png`. Do not write any code other than what is needed to save/copy the generated file here. When done, print the file name and its pixel size.
+
+Attached reference images, in order:
+1. the owner's concept of this tree in its selector card: match its silhouette, colours and character closely, ignoring the navy card background
+
+Image to generate - square (1024x1024):
+
+ONE single bare Christmas tree sprite for a retro pixel-art decorating game, centred, standing upright, seen straight-on from the side at eye level, its full height (including the stand or pot) filling about 90 percent of the image height with the base near the bottom edge.
+
+Tree: "Twin-Top Fir". A fir whose brown trunk FORKS halfway up into two separate leaders, forming TWO distinct pointed green tops side by side with a clear V-shaped gap between them; the lower part is one shared fir with green branches; about 0.8 times as wide as tall; standing on a wooden cross-plank stand.
+
+The tree is BARE: NO lights, NO ornaments, NO star or topper, NO garland, NO tinsel, NO gifts, NO ground or floor.
+
+BACKGROUND: the entire background is ONE flat solid colour, exactly #FF55FF (bright magenta pink), with nothing else on it - no floor, no ground line, no shadow, no glow, no vignette, no frame. The object's edges meet the magenta directly with hard pixel edges: no anti-aliasing, no soft halo, no pink-tinted fringe. Never use magenta or pink anywhere inside the object.
+
+Style: crisp chunky retro pixel art in the style of a 1991 EGA/VGA adventure game, matching the attached concept's cozy look: every art pixel a solid square block, no gradients, no blur, flat colour areas with a little deliberate 50% checkerboard dither, a dark outline (black or a dark shade) around the silhouette so it reads against any wall colour, strong readable shapes with planned highlights. Colours only from the 16 EGA colours #000000 black, #0000AA navy, #00AA00 green, #00AAAA teal, #AA0000 dark red, #AA00AA purple, #AA5500 brown, #AAAAAA light grey, #555555 dark grey, #5555FF bright blue, #55FF55 bright green, #55FFFF cyan, #FF5555 bright red, #FFFF55 yellow, #FFFFFF white (the magenta #FF55FF is reserved for the background). NO text, NO letters, NO user interface, NO border, NO extra objects.

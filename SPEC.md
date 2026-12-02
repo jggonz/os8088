@@ -5335,8 +5335,8 @@ The design record is docs/plans/HMA-PLAN.md 5.
   gaining `DRV_HMA_ORG >> 8`, which it proves by relocating the loaded image and comparing
   it with nasm's copy. The tables ride COLDHMA.SYS keyed by a hash of the
   org-0 image. The shipped `.DRV` is the org-0 file it always was.
-- **`drv_hma_try`** is the last step of `drv_load`, after `drv_check` and
-  `drv_bss` and before a byte of the driver has run: `[rom_mfp]` ROMF_HPLACE
+- **`drv_hma_try`** is the last step of `drv_load`, after `drv_check` (and
+  the bss zeroing it ends in) and before a byte of the driver has run: `[rom_mfp]` ROMF_HPLACE
   hashes the image, finds its table, allocates, copies, READS BACK, relocates
   in the HMA and answers the segment. Then the row names it, `DRVR_PARA` is 0,
   `DRVR_DISP`/`DRVR_ENT` are offsets from `DRV_HMA_ORG`, and the claim is
@@ -14199,10 +14199,11 @@ spend, and their samples dominate.
   (byte: owning instance index, §29; 0xFF = none — the Task Manager
   resolves slot → instance → name through it), `T_FLAGS` at offset 7
   (byte, was padding; bit 0 = `TF_SERVICE`, set only by the 0x01C7
-  driver-worker cell — the §53.2 freeze whitelist reads it, and
+  driver-worker cell, bit 1 = `TF_FSX` for a service worker that runs
+  inside fullscreen exclusivity, and
   `task_spawn` zeroes the byte for everyone else). `T_SIZE equ 8`.
   When `[fsx_task]` is armed (§53.2), `sch_switch`'s scan passes only the
-  exclusive task, `[fsx_worker]` and `TF_SERVICE` tasks; nothing else in
+  exclusive task, `[fsx_worker]` and `TF_FSX` tasks; nothing else in
   the scheduler changes.
 - Timer: hook int 08h. Handler: push registers + DS/ES, load DS=KERNEL_SEG,
   chain to the saved BIOS vector first (`pushf` + far call), then
@@ -17417,12 +17418,14 @@ machine has one.
 `[mou_ptr]` is the second question, one byte, set by whichever backend proves
 itself — `MOU_SETTLE_STORES` beside `[mou_seen]`, for every backend's settle
 (§9.5.1.1), and `vmm_boot_x`'s own copy —
-and never cleared. The consumers that mean "is there a pointer" read it:
+and kept for that winner's session. The §9.17 pen also sets this byte for
+the duration of contact and restores it from `mou_seen` on lift. The
+consumers that mean "is there a pointer" read it:
 `kbm_key` (the adopted image's own test, for the passes between a settle and
 the drop), ui_task's `kbm_ui` call, `kbm_isr`'s two gates, `osapi_mouse`'s
-poll, `fm_drag`'s disambiguation (§9.6.1) - and, once at the boot's end,
-`kbm_adopt`, which is why it decides the adoption (§9.6.7): a mouse that
-answered identify but never sent a packet still needs the arrows. The serial
+poll and `fm_drag`'s disambiguation (§9.6.1). At boot, `kbm_adopt` checks
+`mou_seen` (§9.6.7) so a pen touching the CRT during boot still leaves the
+keyboard pointer available on lift. The serial
 contest keeps `[mou_seen]` and is untouched.
 
 **`[mou_ptr]` is still not `[mou_seen]` even though §9.9's backend enters
@@ -17456,7 +17459,8 @@ the mouse's byte is not ours to spend.
 `[mou_ptr]` is set the first time any pointing device proves itself — the
 serial contest settling (§9.5), the PS/2 aux port's first packet, a pointing
 driver's first report (§9.12) or the VMware backdoor (§9.11) — and **it is
-never cleared**.
+never cleared**, except that a held §9.17 light pen sets it for the contact
+and restores it from `[mou_seen]` on lift.
 `kbm_ui`'s whole body is behind `cmp byte [mou_ptr], 0 / jne`, so on a machine
 with a mouse it does nothing at all.
 
@@ -17492,7 +17496,7 @@ The pointer half is reached through three far slots, `KBFP` (`KBM_E_KEY`,
 `KBM_E_P5`, `KBM_E_UI`); `kbm_key` answers **CF = 0 for "mine"**, so an empty
 slot's `mod_gone` (CF = 1) is "not mine" and every key passes - which is what
 a machine with a mouse, and a machine whose half was dropped, both need
-(§2.8.8). The adoption is `kbm_adopt` at `kmain_o`'s end, on `[mou_ptr]` =
+(§2.8.8). The adoption is `kbm_adopt` at `kmain_o`'s end, on `[mou_seen]` =
 0; the drop is `mou_hotplug`'s `.have`, after `task_yield` until no task is
 inside the image (`[kbm_in]`, §2.8.8, R16).
 A machine whose serial mouse is not touched by the end of the boot holds the
@@ -19461,8 +19465,8 @@ a compare. Carried to `kern_big` that compare would be paid on every switch of
 every XT in the field, for a chip almost none of them have. So the driver
 brings its own context instead:
 
-- a **driver worker** (§51.7), spawned at `DRVV_READY`. Workers are
-  `TF_SERVICE`, so they stay eligible inside an exclusive bracket (§53.2) and
+- a **driver worker** (§51.7), spawned at `DRVV_READY`. USB mouse workers carry
+  `TF_FSX`, so they stay eligible inside an exclusive bracket (§53.2) and
   the pointer keeps working in a full-screen game;
 - a **drivers-only slot** that takes one relative report and applies it. The
   apply is `vmm_poll`'s relative arm to the instruction: `pushf`/`cli`,
@@ -19602,7 +19606,7 @@ remainder carried** (`UM_SHIFT` = 1): a USB mouse counts at 400-800 dpi against
 a serial mouse's ~200, so unscaled it crossed a 640-pixel screen in a finger's
 width. A report that moves nothing and changes no button is not fed.
 
-**`DRVV_DETACH`** sets the stop byte; `drv_unload` waits on `[drv_wcnt]`
+**`DRVV_DETACH`** sets the stop byte; `drv_unload` waits for this row’s worker
 (§51.7) while the worker feeds a release if a button is down, sends `ABORT_NAK`
 and **`RESET_ALL`** — the chip back in device mode as it powered up, so the
 BIOS after an `int 19h` finds what it expects — and exits. A detach with no
@@ -20389,6 +20393,50 @@ cost and stack use, the 8042 queued-byte case, and protected/real-mode
 transitions on mega. Publish four baseline/final size rows and screenshots
 of the tested head. Planned stories remain unchecked until their evidence
 exists.
+
+### 9.17 CGA light pen (`LIGHTPEN.DRV`)
+
+On a CGA primary display, a switched light pen can operate the desktop.
+Select **CGA Light Pen** on the Control Panel's Drivers page. Its optional
+`DRVC_POINT` row uses bit 15 of the existing driver settings word. It shares
+the publication slot with the USB and PC1 mouse drivers. The driver runs on
+kern_big and kern_emu (`DRV_PEN`). **kern_mega carries no pen row**, by the
+owner's decision: `drv_boot_x` runs before `mega_enter`, so a pen ticked in
+`SYSTEM.CFG` would start a worker that `mega_enterf` refuses to switch
+across, and a 286 with a CGA card would stay in real mode. Bit 15 stays
+reserved for the pen there, and kern_mega's disks do not carry the file. See
+§51.0 for kern_small's input devices.
+
+Attach checks the display kind and tests the CGA latch through ports 3DBh
+(clear), 3DCh (set) and status port 3DAh bit 1. It clears the test strobe
+before starting the worker. Once a tick on the CGA desktop, the worker samples
+the active-low pen switch (3DAh bit 2). A closed switch and a fresh latch
+start a left press or move the held pointer. An open switch releases a held
+press even over black phosphor. A missing light pulse while held preserves
+the last position. Each latched sample is acknowledged, including discarded
+samples. Leaving the CGA primary display or unloading releases a held press.
+
+In mode 6, CRTC registers 16 and 17 latch a word address. The driver uses the
+IBM BIOS correction of three character clocks and the desktop's page-zero
+origin. Each of the 100 pairs of scan lines has 40 addressable cells. The
+reported pixel is the cell's left edge on its even line. Out-of-display
+addresses are discarded. The worker submits the **position**, not a delta,
+through §9.12.1: for the pen's segment `OSAPI_MOUSE_FEED` takes AX and BX
+as the target pixel and subtracts `mouse_x`/`mouse_y` itself under its own
+`cli`. The worker never calls `OSAPI_MOUSE` while no pointer has won the
+contest, because that call polls the keyboard mouse (`int 16h` and
+`cur_move`) on the worker's 192-byte stack. It calls `OSAPI_MOUSE` only to
+release a held press, while the pen's `[mou_ptr]` is set. A repeated beam
+hit at the last fed position is not fed again.
+See the IBM PC BIOS `READ_LPEN` listing for the CGA address conversion.
+[IBM PC BIOS source](https://github.com/Gawlas/IBM-PC-BIOS/blob/master/IBM%20PC/PCBIOSV3.ASM)
+The pen worker parks with desktop tasks during fullscreen exclusivity so the
+exclusive owner controls its video ports. A pen held down when a bracket
+starts stays down until the bracket ends. While it is held, `osapi_mouse`'s
+bracket re-arm (§9.13) passes over the UART unless `[mou_seen]` is set,
+so the pen's `[mou_ptr]` never re-hooks a serial line no mouse settled. Pen
+input leaves the serial/PS/2 contest and keyboard fallback available after
+the pen is lifted or the driver unloaded.
 
 ## 10. events.inc
 
@@ -109550,10 +109598,12 @@ workers reading a shared variable's second value.
    which is where a stream opens anyway.
 2. **`DRVV_DETACH` tells the workers to die, and the kernel waits for the
    deaths.** `drv_unload` waits, bounded at about five seconds of ticks, for
-   `[drv_wcnt]` — raised inside the spawn's IF=0 window, lowered inside
-   `task_exit`'s — to reach zero before it frees the image, so no task's CS
-   still points into it; a worker that never exits leaves the row loaded and
-   the image claimed, a leak rather than a free under a live CS.
+   live service tasks tagged with that driver's row (§53.2) to exit before
+   it frees the image. After detach, a worker may finish inside fullscreen
+   exclusivity so a suspend can unload the pen without polling the CRTC.
+   A pen waiting for input can stay loaded while another driver unloads.
+   The global `drv_wcnt` skips the scan when zero. A worker that never
+   exits leaves its row loaded and the image claimed.
    `sbl_detach` stops the stream and waits on its own liveness byte as well,
    but only to order the worker's last card access before its DSP reset;
    `USBMOUSE.DRV`'s detach only raises its stop byte.
@@ -110209,7 +110259,7 @@ and the byte means the same whatever list a build's page offers:
 is needed *before* the probe, and `osapi_drv_cfg` used to ask `drv_pub_seg`
 first — the spawn fence, which refuses a driver inside `DRVV_ATTACH` because a
 worker created there would outlive a refusal (§51.2.2). A blob read creates
-nothing. `drv_blob_of` already asks the right question, *which loaded row runs
+nothing. `drv_row_ix_of` already asks the right question, *which loaded row runs
 in this segment*, and `DRVR_SEG` is armed before the image is even read
 (§51.3), so the second test was the whole cost and it is gone. A package's
 segment is no row's, so it still gets `CF = 1`.
@@ -114495,8 +114545,12 @@ worker — the §51.7 hazard both snd.inc and the SB driver name. Instead:
 
 - **`T_FLAGS`** — the task record's byte at offset 7 (it was padding;
   `T_SIZE` stays 8). Bit 0 = `TF_SERVICE`: set on tasks spawned through
-  the driver-worker cell (0x01C7) and nowhere else; `task_spawn` zeroes
-  the byte for everyone else.
+  the driver-worker cell (0x01C7). Bit 1 = `TF_FSX`, set for service
+  workers that may run in a fullscreen bracket. The CGA pen (§9.17)
+  polls desktop video hardware and starts with bit 1 clear. Detach enables
+  bit 1 for the worker to finish (§51.7). `task_spawn` zeroes
+  the byte for other tasks. Bits 7..4 hold the service task’s driver row.
+  Detach waits for live workers bearing that row before freeing its image.
 - **`[fsx_task]`** — one `.bss` byte, 0xFF = off, else the exclusive
   task's slot. **`[fsx_worker]`** beside it: 0xFF, or the caller's own
   worker slot when `FSXF_KEEPWORKER` was passed and the instance has one.
@@ -114504,13 +114558,13 @@ worker — the §51.7 hazard both snd.inc and the SB driver name. Instead:
   first): an 8086 takes an interrupt only between instructions, so
   `sch_switch` never sees half a pair.
 - **One test in `sch_switch`'s scan**: a ready task is eligible iff fsx is
-  off, OR its slot is `[fsx_task]` or `[fsx_worker]`, OR its `TF_SERVICE`
+  off, OR its slot is `[fsx_task]` or `[fsx_worker]`, OR its `TF_FSX`
   bit is set. Nothing else in the scheduler changes.
 
 What keeps running, by construction: the int 08h chain to the BIOS (the
 floppy motor), `sch_account`, `snd_tick` (tones and FM sustain need no
 task), the wake scan (sleepers mark ready and wait unpicked — no new
-state, they run the moment the bracket ends), and `TF_SERVICE` workers —
+state, they run the moment the bracket ends), and `TF_FSX` workers —
 a Sound Blaster stream keeps playing across a mode switch. What freezes:
 every other instance's tasks, and the caller's own worker unless kept.
 
@@ -114564,7 +114618,7 @@ Three things are binding:
 
 - **It is scoped to the bracket, and would not be safe outside one.** The
   eligible task set is small and known (§53.2) — the exclusive task, its
-  kept worker, `TF_SERVICE` drivers — and the machine is otherwise frozen,
+  kept worker, `TF_FSX` drivers — and the machine is otherwise frozen,
   so nothing can be mid-anything when the quantum changes underneath it.
   There is no general "fast scheduler" here and this must not become one.
 - **`sch_account` pauses while it is armed** — the one thing that genuinely
@@ -114629,7 +114683,7 @@ tick), as `wm_pkgcall` would call it: through the package's dispatcher, with
   rate period makes no task switch: §34.11.3 says why.
 - **Any register may come back changed.** The ISR saved them all.
 - **The stack is whichever the IRQ0 interrupted**: task 0's, or a slice of
-  the kept worker or a `TF_SERVICE` driver (§53.2). A hook's own depth is
+  the kept worker or a `TF_FSX` driver (§53.2). A hook's own depth is
   billed to every one of them, so it is **48 bytes at most**.
 - **DF is the interrupted code's.** Nothing on the way in clears it, and a
   package may have been running with `std`; a hook that uses a string
@@ -196328,7 +196382,7 @@ disk the field machine runs DOS from — beside the ~28-sector reload of
 `SOUND.DRV` the resume already paid.
 
 **The worker is why it works at all**, and it reads like a hazard before it
-reads like a mechanism: a driver's refill worker is `TF_SERVICE` (§53.2), so
+reads like a mechanism: a driver's refill worker carries `TF_FSX` (§53.2), so
 it **keeps running inside the bracket by design** — which is both the danger
 this call exists for and the reason the call can complete. `drv_unload` waits
 on that worker, and the wait can only finish because the freeze lets that one
@@ -196400,22 +196454,14 @@ the number of drivers that went — the bitmap of classes the first body also
 answered in `AX` is withdrawn, its one reader having stored it in a word
 nothing read back. `DQ_MAXREC` is published in `os88api.inc` so a
 caller can size that buffer without mirroring the kernel's own `DRV_MAX`.
-It is 14, the maximum table size: `kern_big` and `kern_mega` with the
-optional VESA and §125 `PCIETHER.DRV` rows, the PC1 mouse row and the appended
-§137 `JOYSTICK.DRV` and §138 `ZIP.DRV` rows; `kern_emu` has 13 (it has the
-absolute mouse and neither of the last two), and `kern_small` has four. It went
-from 13 to 14 when the joystick and the Zip drive met on one table, with no
-`PKG_FMT`/`DRV_VER` bump: a caller built against 13 still cannot be overrun,
-because the Zip drive and VESA are KEPT by the suspend sweep (§87, `HB_KEEPSET`)
-and `DRVC_NET`'s two rows are never suspended, so neither new row adds a record
-- not even the staged `DQ_CLASS` byte - to an older caller's buffer. The PC1 row does not implement
-`DRVV_HWINFO` today, but the public buffer bound follows the table maximum so
-a later driver implementation cannot overrun a caller's buffer. VESA is kept
-by the suspend sweep (§120.4) and `DRVC_NET` is never suspended (§96.23.6), so
-those rows do not add records to an older caller's buffer.
-The kernel asserts `DRV_MAX <= DQ_MAXREC` at assembly time, because a row
-added here without widening the SDK
-would write past the end of somebody's buffer.
+The published bound is 14 records. Including the §9.17 pen, the largest
+driver table has 15 rows on kern_big, 14 on kern_mega (no pen row, §9.17)
+and 14 on kern_emu. USB Mouse, PC1 Mouse and CGA Light Pen share one
+publication slot, so at least two of those rows are unloaded.
+The suspend sweep skips unloaded rows before writing even the staged
+`DQ_CLASS` byte. The assembler checks `DRV_MAX - DRV_LP <= DQ_MAXREC`. Older
+13-record callers also fit because the sweep keeps the Zip drive and VESA
+(§87, §120.4) and skips `DRVC_NET` (§96.23.6).
 
 #### 51.11.2.1 A refused probe left a plausible answer behind, and an AdLib machine advertised a Sound Blaster
 
@@ -261658,6 +261704,104 @@ scratch build with the banks in BPART.BIN at 384/385, before BPART2
 existed). Not heard: a Sound Blaster (the OPL2 is the same chip), real
 hardware, and the timing on a 4.77 MHz XT (MartyPC has no audio path here).
 
+#### 133.8.6 The second player: voices, routes, pause and MIDI (`GKM_V2`)
+
+The same file assembles a second player when the package says
+`%define GKM_V2` (and optionally `%define GKM_NV n`, 1..8, default 3) before
+`%include "cc/gkmus.inc"`. **Without `GKM_V2` the file assembles to the player
+above byte for byte** - Byteopoly, Boratype and `tests/gkmusdemo` are built
+before and after every change to it and compared (`cmp`), because a shared
+source is only shared while its old users cannot tell. The second player
+plays only a **v2 bank** (below; a v1 bank is refused by its version byte),
+and adds, all behind the define:
+
+- **`GKM_NV` voices**, every one stepped every tick whatever the route, so a
+  voice's place in its stream never depends on which route was sounding it.
+- **A route per voice**: the song record's sixth byte, unused in v1, is a
+  mask - bit 0 FM, bit 1 speaker, bit 2 MIDI. At acquire time each voice is
+  marked as sounding on the current route or not; a voice that does not
+  sound still keeps time. The compiler (`tools/os88xmmus.py`) refuses a song
+  whose speaker voices are not exactly one at every tick, whose FM voices
+  exceed 6 (channel 8 is the tone tier's and two more stay free for another
+  package's tone keyboard), or whose MIDI voices exceed 8.
+- **Four routes**, `GKM_FM` 1, `GKM_SPK` 2, `GKM_MIDI` 3 (and `GKM_NONE` 0),
+  chosen from the package's CHOICE (`gkm_route`): `GKM_R_AUTO` 0 is v1's rule
+  (FM iff `SND_CAP_FM` and BL = 1, else the speaker - never MIDI, since an
+  MPU-401 cannot prove a synth listens); `GKM_R_FM` 1 is FM whenever the
+  driver has it, whatever BL says; `GKM_R_SPK` 2 the speaker; `GKM_R_MIDI` 3
+  MIDI when `SOUND.DRV` identifies itself and `SNDV_MIDINFO` answers a port,
+  else Auto's answer; `GKM_R_OFF` 4 nothing. `GKM_R_MT32` (8) ORed into
+  `GKM_R_MIDI` sends each voice's MT-32 program byte instead of its GM one
+  and no GM System On.
+- **Fallbacks, never silence**: FM channels are all-or-none as in v1, but a
+  refused claim falls back to the speaker; a refused `SNDV_MIDOPEN` (another
+  program's) or a refused pinned claim falls back to Auto's answer; a note-on
+  or key-off refused mid-song releases the chip and continues on the speaker,
+  and a refused `SNDV_MIDW` closes the interface and continues on Auto's
+  answer - each once, at the end of that tick's step, in place (the voices
+  keep their positions). `gkm_route_now()` is what is actually sounding.
+- **Pause and re-route in place.** `gkm_pause(1)` releases every resource the
+  route holds (below) and freezes the voices where they are; effects go on.
+  `gkm_pause(0)` acquires the route afresh (the CHOICE may have changed) and
+  continues from the same tick; a held note is not re-struck, the voice
+  sounds again at its next note. `gkm_route(r)` while a song plays is a
+  release and an acquire in one call, so switching route does not restart
+  the song. `gkm_stop` while paused stops.
+- **Hardware MIDI** through `SOUND.DRV`'s MPU-401 verbs (§34.13). The
+  interface is owned by the caller's segment (`mpu_own`), and a C package's
+  region is movable (§66.6.1.1), so the player never lets it be its own:
+  acquiring the MIDI route claims **32 paragraphs, pinned, conventional,
+  CPU-only** (`OSAPI_MEM_P`, `MEMP_CLAIM | MEMP_CPU | MEMP_CONV`, CX = 0 - so
+  on kern_mega it is never a selector above 1MB) and makes every
+  `SNDV_MIDOPEN`, `SNDV_MIDW` and `SNDV_MIDCLOSE` through
+  `OSAPI_DRV_CALL_AT` with ES = that claim (§20.11.2), which is also the
+  batch buffer `SNDV_MIDW` reads. Ownership is then a segment nothing moves.
+  Acquire sends (GM mode) `F0 7E 7F 09 01 F7`, then per sounding voice its
+  program (`Cn p`), volume (`Bn 07 v`) and pan (`Bn 0A p`). Every step's
+  bytes - a note-on with velocity 0 for the note a voice held, then the new
+  note-on at the voice's velocity - are batched with running status (reset at
+  every batch) into **one** `SNDV_MIDW` per step; within a step only a
+  voice's last note sounds, so a catch-up after a stall sends at most one
+  off and one on per voice, never the stall's notes. **Release** sends a
+  velocity-0 note-on for every held note, `Bn 40 00` (sustain off) and
+  `Bn 7B 00` (all notes off) on every channel a sounding voice used, then
+  `SNDV_MIDCLOSE` (which resets every channel's notes and controllers itself)
+  and frees the claim. Release happens at `gkm_stop`, `gkm_pause(1)`, a
+  re-route, a once-song's end, a refused write, and `gkm_done`; the MPU is
+  held only while a song sounds on it. A package killed while holding it
+  leaves it owned until `SOUND.DRV` is unloaded (`DSV_RELINST` frees the SB
+  and the OPL, not the MPU - a driver change, not this file's).
+- **Velocity**: in a v2 stream notes are `00..7A` and `7B v` sets the
+  voice's MIDI velocity (1..127) for the notes after it; FM and the speaker
+  ignore it. `7C` is reserved.
+- **A level meter that cannot lie**: `gkm_level()` answers in its low byte
+  the voices (bit k = voice k+1) that STRUCK a note on the sounding route
+  since the last call, and in its high byte the voices holding a note now.
+  Nothing sets either while stopped, paused, ducked or routed off, so a UI
+  equaliser drawn from it is still when nothing sounds.
+- `gkm_avail()`: bit 0 the driver has FM (`SND_CAP_FM`), bit 1 a tone can
+  sound (`SND_CAP_TONE`), bit 2 an MPU-401 answered `SNDV_MIDINFO`, bit 3
+  tones go to the card (BL = 1). For greying a Settings choice; it claims
+  nothing and probes no port (the driver probed at attach, §34.13).
+
+```
+v2 song bank  'G' 'M' 02 nsongs  hz_off:w  patch_off:w  note_off:w  nv  00
+              nsongs x (nv x (start:w loop:w patch:b route:b), midi_off:w)
+              ...streams, patterns...  hz:w[n]  note:b[n]  patch:11b[p]
+              midi block (per song, may be shared): nv x
+                (channel 0..15, GM program, MT-32 program, velocity, CC7, CC10)
+```
+
+`note:b[n]` is the MIDI note of pitch index n+1 (a drum voice on channel 9
+uses it as the GM key); the hz table is v1's. `nv` must equal the build's
+`GKM_NV` or the bank is refused. The effects bank is v1's (`'G' 'X' 01`);
+a `duck` effect keys off only the voices sounding on FM, and is ignored on
+the other routes.
+
+The timing contract is v1's: `gkm_tick` from the package's 18.2 Hz timer
+**and** between a long repaint's strips (a call in a tick that has not
+advanced costs a far call and a compare), at most `GKM_CATCHUP` ticks a step.
+
 ### 133.9 Sizes
 
 The drawing half's bytes, measured from the listing of the core and the kit
@@ -261731,6 +261875,28 @@ routines that follow it:
 
 Byteopoly's banks: song bank 1,129 bytes (4 songs, 37 pitches, 7 patches,
 20 patterns), effects bank 357 (20 effects), of a 5 KB allowance.
+
+**The second player** (`GKM_V2`, 133.8.6), from the nasm map of
+`tests/xmjuke` assembled with `GKM_NV 8` (the build XMASTREE uses); the
+first player above is unchanged byte for byte:
+
+| routines | bytes |
+|---|---|
+| `gkm_init` | 23 |
+| the choice: `gkm_route`, `gkm_route_now`, `gkm_avail`, `gkm_hasmidi`, `gkm_resolve`/`gkm_auto`/`gkm_rcaps` | 182 |
+| `gkm_pause` 58, `gkm_level` 11, `gkm_playing` 5, `gkm_volume` 40, `gkm_done` 12 | 126 |
+| `gkm_stop`, `gkm_rel` (142) and the MIDI batch: `gkm_moff`, `gkm_mput2`, `gkm_mput`, `gkm_mstat`, `gkm_mflush` | 258 |
+| `gkm_mbank`, `gkm_xbank`, `gkm_bank` | 30 |
+| `gkm_play` (189), `gkm_reacq`, `gkm_acq`/`gkm_acqas` (165) | 373 |
+| `gkm_mopen`, `gkm_gmon` | 180 |
+| `gkm_tick`, `gkm_mstep` (276), `gkm_out` (200) | 510 |
+| `gkm_sfx`, `gkm_fstep`, `gkm_fxend` | 181 |
+| **.text** | **1,863** |
+| .bss: eight 18-byte voices, the song record pointer, the pin, the MIDI batch count and running status, the choice, pause, lost, level and held flags | 176 |
+
+XMASTREE's banks (`tools/os88xmmus.py`, ten tracks): song bank 11,751
+bytes (58 pitches, 26 patches, 68 patterns; 7,298 as an LZ4 part),
+effects bank 120 (8 effects), of a 16 KB allowance the compiler enforces.
 
 ## 134. Borat Teaches Typing (`apps/boratype/`)
 
@@ -264549,10 +264715,12 @@ untouched) and `os88_joy_state(rec)`, with `rec` a `static struct os88_joyrd`
 The driver's own settings blob (§51.9), a THIRD blob and a key of its own,
 `'JS'` (§51.9.1: a second claimant is a second key, not a bigger blob):
 `CFG_JBLOB`, `DRV_JBLOB_SZ` = **20 bytes** of `drv_cfg` on kern_big and
-kern_mega (not kern_emu, §137.1), routed to the game port's row by `drv_blob_of` - which names the row
-(`joy_row`) rather than indexing `drv_blob_map`, the row being the table's
-last and the map covering the first four (10 bytes of `.text` against 27 for
-a map grown to reach it). Versioned by its first byte, so a blob never
+kern_mega (not kern_emu, §137.1), routed to the game port's row by `osapi_drv_cfg` - which
+renumbers the row (`joy_row`, the table's last but one, `DRV_MAX - 2`) onto a
+`drv_blob_map` entry after the first four rows' and before the Zip drive's,
+with the Zip row's own renumbering: one `sub` and one `add` for both, and 3
+bytes of map (kernel size pass 23; it was a named compare of its own, 10
+bytes, when the stick's row was the table's last). Versioned by its first byte, so a blob never
 written (zeros) is the defaults:
 
 | offset | | |
@@ -265043,8 +265211,9 @@ unknown key is dropped (§51.5 rule 1). `kern_small` has no driver layer
   `DQ_MAXREC` is 14 once §137's joystick row is in the table too (§51.11.2).
 - **A port pin, key `ZP`** (`CFG_ZPIN`, appended after `CFG_KL`;
   `DRV_PBLOB_SZ`, §51.9.2's encoding). Its blob-map entry is the one AFTER
-  the four leading rows' entries, not in row order. `drv_blob_of`
-  renumbers row `DRV_MAX - 1` onto it, and an assertion holds the Zip row
+  the four leading rows' entries and the joystick's (§137.5), not in row
+  order. `osapi_drv_cfg` renumbers rows `DRV_MAX - 2` and `DRV_MAX - 1`
+  onto those two, and an assertion holds the joystick's and the Zip row
   last. Filler entries for the rows between would have cost three bytes
   each.
 - **DOS and hibernate keep it** (`hbm_sweep`'s skip list and `HB_KEEPSET`,
@@ -266630,3 +266799,11 @@ ships on the four `debug-input` images only (§127.5).
   when asked - or, started with `AUTO`, the one numbered file of §139.12.
 - **It does not fix anything.** Its job is the report that makes a kernel fix
   possible (upstream's docs/plans/INPUTCHK-PLAN.md (jggonz/os8088 PR 340), *Deferred*).
+
+## 140. XMASTREE — Christmas Tree Decorator (`apps/xmastree/`, `XMASTREE.O88`, `XMASCGA.O88`)
+
+Native C whole-room holiday decorating game. Its binding contract is
+docs/XMASTREE-SPEC.md; its story list is docs/plans/XMASTREE-PLAN.md. It
+reuses the C package runtime (§73), band core (§130.6), game kit and its
+music player (§133), and native fullscreen latch (§11.2). No new resident
+kernel memory or API slot is allocated.

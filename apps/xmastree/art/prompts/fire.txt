@@ -1,0 +1,5 @@
+kind: sprite
+canvas: landscape 3:2 (1536x1024)
+ref: editor-decorated-room.png | the owner's concept of a decorated room: match the look of the burning fire in its fireplace (only the logs and flames, not the fireplace)
+---
+A horizontal ANIMATION STRIP of exactly THREE frames of a cosy log fire, side by side, each frame in an equal-width third of the image, each separated by a wide gap of plain magenta background. Every frame shows the SAME stack of three brown logs with dark outlines lying on a small black iron grate, at exactly the same position and size inside its third - the logs and grate are pixel-identical across the three frames. Only the flames differ: bright yellow and white cores, orange-red (bright red and yellow checker) and dark red outer tongues, rising from the logs, in three different flicker poses of similar height. No fireplace, no bricks, no hearth, no glow on the background, no sparks floating away from the flames.

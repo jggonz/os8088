@@ -321,6 +321,22 @@ FAST = [
         "table holds a golden record, a round trip of every op, gk.inc's "
         "gk_ops and gk.h's GK_* against the compiler's, and the 133.7 "
         "refusals; red on two gk_ops rows swapped"),
+    Row("xmdisk", "soak", py("tests/unit/t_xmdisk.py"), 3.4,
+        "XMASTREE-SPEC 11.3 / brief US-13: the Christmas Tree Decorator disk "
+        "sets. tools/os88xmdisk.py's DISKS table is built again from the "
+        "CURRENT package and packs (a stale build/xmastree*.img proves "
+        "nothing), every image is read back with the host's own FAT reader and "
+        "must hold 4 clusters free, carry exactly the files the plan names "
+        "byte for byte, and decode every pack with the stamp xt_ids.h calls "
+        "XT_CONTENT_STAMP; each geometry's WHOLE SET must hold all 16 rooms "
+        "and 16 trees in colour and in black and white, in the pack the "
+        "catalog tables name, and the program disk must be a game by itself "
+        "(waits for XMSTART.XPK while it is pending). Red on a pack moved to "
+        "a disk it does not fit and on a pack left off every disk. It SKIPS "
+        "on a tree that has not built the package, which `all` does not",
+        wants=("build/xmastree.o88",),
+        inputs=("tools/os88xmdisk.py", "tools/os88xmpack.py", "apps/xmastree/xt_ids.h",
+                "apps/xmastree/xt_disks.txt", "apps/xmastree/HELP.TXT")),
     Row("coldsym", "soak", py("tests/unit/t_coldsym.py"), 1.2,
         "SOAK (owner, 2026-11-11): about the suite's own harness and "
         "fixtures, not the OS - the release soak runs every row "
@@ -3579,6 +3595,163 @@ SOAK = [
         "Soak until the owner's tierlock line puts it in fast (0.06 s)",
         inputs=("apps/byteopoly/art/*.txt", "apps/byteopoly/bp_app.c",
                 "apps/byteopoly/bp.h", "tools/os88gkmus.py")),
+    Row("xmjukespk", "soak", py("tests/xmjuke_target.py", "--route", "spk"), 130.0,
+        "SPEC.md 133.8.6 / XMASTREE's Holiday Radio on the PC speaker of a plain "
+        "XT (no SOUND.DRV), through xt_audio.c's xa_* as the game calls it: "
+        "every track's speaker voice captured and its pitches held to the "
+        "score note by note, pause/resume and re-route in place, music off "
+        "RMS 0, stop RMS 0, port 61h's gate off after stop and after the "
+        "window closes; technical evidence, not an audition",
+        needs=("marty", "nasm", "cc", "numpy"), timeout=600,
+        wants=("build/xmjuke.o88", "build/os8088-360.img")),
+    Row("xmjukefm", "soak", py("tests/xmjuke_target.py", "--route", "fm"), 130.0,
+        "SPEC.md 133.8.6: the Holiday Radio on an XT with a Sound Blaster - "
+        "Auto takes FM; every track's FM voices found at the score's pitches "
+        "in the OPL capture (Goertzel against the neighbouring semitones), "
+        "pause/resume, speaker and back in place, music off silent past the "
+        "release tails, no OPL channel keyed after stop or after close",
+        needs=("marty", "nasm", "cc", "numpy"), timeout=600,
+        wants=("build/xmjuke.o88", "build/mixer360.img")),
+    Row("xmjukemidi", "soak", py("tests/xmjuke_target.py", "--route", "midi"), 150.0,
+        "SPEC.md 133.8.6: the Holiday Radio to the recording MPU-401 - every "
+        "track's bytes equal to the reference player's and its channel "
+        "messages to the committed mid/NN-*.mid, no note held across a track "
+        "change, pause, stop or window close, the pinned claim freed, the "
+        "MPU's owner cleared at close, resume re-sending GM On and the set-up. "
+        "Run once with --break (the MT-32 map against the GM reference): it "
+        "must fail",
+        needs=("marty", "nasm", "cc"), timeout=600,
+        wants=("build/xmjuke.o88", "build/midisys720.img")),
+    Row("xaudio", "soak", py("tests/unit/t_xaudio.py"), 0.7,
+        "XMASTREE's Holiday Radio decisions (apps/xmastree/xt_audio.c, #included "
+        "over a stub player) under ASan/UBSan on the host: the radio moves on "
+        "and wraps, repeat holds, shuffle never repeats and reaches every "
+        "track, Previous walks the history, pause freezes, music off and route "
+        "Off neither sound nor spin, the effects' rate limit, the meter, and "
+        "the settings bytes round-trip with garbage refused. A shuffle that "
+        "may repeat its track turns it red",
+        inputs=("apps/xmastree/xt_audio.*", "apps/xmastree/music/xt_tracks.h",
+                "tests/xmjuke/xa_hosttest.c")),
+    Row("xmmus", "soak", py("tests/unit/t_xmmus.py"), 3.0,
+        "SPEC.md 133.8.6: XMASTREE's Holiday Radio v2 bank walked by a decoder "
+        "written from the spec, not os88xmmus.py's - every stream ends, every "
+        "pattern returns, velocities 1..127, every voice the same length from "
+        "its start and its loop, one speaker voice, <= 6 FM and <= 8 MIDI "
+        "voices, MIDI channels 1..15 with one program/volume/pan each, 16 KB - "
+        "and xt_tracks.h's titles, XA_SFX_* and effect lengths, gkmus.inc's "
+        "GKM_SNDV_* against sndpkg.inc, and MANIFEST.json's SHA-256s. A byte "
+        "of mid/01-deck.mid changed turns it red",
+        inputs=("apps/xmastree/music/**", "tools/os88xmmus.py", "tools/os88gkmus.py",
+                "apps/cc/gkmus.inc", "drivers/sound/sndpkg.inc", "tests/xmjuke/xmjuke.asm")),
+    Row("xmastreedraw", "soak", py("tests/xmastreedraw.py"), 200.0,
+        "XMASTREE room compositor (apps/xmastree/xt_draw.inc) on the 5150 XT: "
+        "28 colour and mono bands at R 336/245/217/140 byte-identical to "
+        "tools/os88xmref.py, the host harness first; prints XT timings "
+        "(docs/XMASTREE-SPEC.md 3, 4, 7)",
+        needs=("marty", "nasm"),
+        wants=("build/xmdraw360.img", "build/os8088-360.img")),
+    Row("xmascga4", "soak", py("tests/xmascga4.py"), 120.0,
+        "XMASCGA.O88, the colour-CGA screen, on the 5150 CGA XT (360KB): the "
+        "SPEC.md 53 bracket, palette 0 high on the glass, Welcome, both "
+        "pickers, the editor, a bauble placed by keys, fire and snow, Leave "
+        "back to the desktop; prints FULL/LOAD/FIRST/DONE/SLICE/TICK and the "
+        "claims (docs/XMASTREE-SPEC.md 14)",
+        needs=("marty", "nasm"),
+        wants=("build/xmascga360.img", "build/os8088-360.img")),
+    # XMASTREE's runtime gates on MartyPC's 4.77 MHz VGA XT, from the SHIPPED
+    # disks (make xmastreedisk). Every number is the package's own stopwatch
+    # (pit_now) or guest memory, so host load moves none of them.
+    Row("xmastreemem", "soak", py("tests/xmrt/xmmem.py"), 470.0,
+        "XMASTREE qa1-01 (XMASTREE-SPEC 2.1, 2.2.1): ten File > New Scene changes in a row "
+        "on the 640 KB XT with SOUND.DRV loaded never refuse for memory, each "
+        "reaches the editor with the room and tree asked for, and the package "
+        "holds the same claims after each as after the first (<= 8; 7 today) - "
+        "a pair visited again holds the same bytes. Red run: the head before "
+        "f56194b66 (qa1-01's free-then-load) refuses at step 1",
+        needs=("marty", "nasm"),
+        wants=("build/xmastree.img", "build/xmastree.bin", "build/os8088.img")),
+    Row("xmastreesplit", "soak", py("tests/xmrt/xmsplit.py"), 930.0,
+        "XMASTREE qa2-08, qa3-02, qa1-06 (XMASTREE-SPEC 11.1.1, 11.3): on the "
+        "four-disk 360 KB set a room and a tree on DIFFERENT disks load with at "
+        "most one prompt per missing disk, ten in a row leak no claim, a Cancel "
+        "at either prompt leaves a consistent scene, Retry after a selector's "
+        "prompt loads, and a room carrying an item asks before it changes. A "
+        "selector opened with a content disk in asks for the PROGRAM disk "
+        "first (its pictures, qa2-15): answered, and kept apart from the "
+        "load's prompts. Red run: --negative answers every prompt with the "
+        "program disk - the same pack is asked for again ('a ping-pong')",
+        needs=("marty", "nasm"),
+        wants=("build/xmastree360.img", "build/xmastree360b.img", "build/xmastree360c.img",
+               "build/xmastree360d.img", "build/xmastree.bin", "build/os8088-360.img")),
+    Row("xmastreefx", "soak", py("tests/xmrt/xmfx.py", "--q", "3"), 150.0,
+        "XMASTREE qa1-17 (XMASTREE-SPEC 7.4.0): Snow and Fire at HIGH quality "
+        "(the default on a 286 or better) for 12 guest s - at least 20 effect "
+        "steps, no more than 0.75 s between two (sampled every 20 ms: 0.46-0.48 s "
+        "is usual and 0.62 s the worst seen in four runs; a skipped step is "
+        "about 0.9 s; the first 0.5 s figure was a round number), and NO "
+        "whole-window repaint (a full render queue absorbs into its nearest "
+        "entry, a snow step dirties one box). Then qa1-21: a gift, Lights "
+        "Steady, the radio paused - after F/Esc and after Alt+Enter twice, once "
+        "the render queue is EMPTY, the window equals it repainted whole (0 "
+        "px), and again after another window is dragged across and back. Red "
+        "runs: the head before qa1-17 (e5fceffe7), 2 steps and 2 whole-window "
+        "repaints; --negative captures 1 s after the exit with the repaint "
+        "still queued (qa1-21's own false alarm) and must fail",
+        needs=("marty", "nasm"),
+        wants=("build/xmastree.img", "build/xmastree.bin", "build/os8088.img")),
+    Row("xmastreeperf", "soak", py("tests/xmrt/xmperf.py", "--stack"), 290.0,
+        "XMASTREE's placement and stack budgets (XMASTREE-SPEC 7.3, 7.4.2): a "
+        "gift placed in a fresh scene and a second one beside it each show "
+        "their first strip <= 100 ms and drain <= 600 ms of guest time; task "
+        "0's stack stays <= 368 bytes through a whole repaint, a placement and "
+        "a pack load; the package holds <= 8 claims of its own (7 today; the "
+        "system's made meanwhile are printed apart). The "
+        "whole-window repaint (5.3 s against 3.5) is a recorded miss: printed, "
+        "not gated. Measured 92/565 and 76/398 ms, stack 288/262/360. Red run: "
+        "--done-ms 300, which proves the comparison, not a defect",
+        needs=("marty", "nasm"),
+        wants=("build/xmastree.img", "build/xmastree.bin", "build/os8088.img")),
+    Row("xmastreetype", "soak", py("tests/xmrt/xmtype.py"), 125.0,
+        "XMASTREE qa1-14 (XMASTREE-SPEC 7.4.1): a key typed into the Save "
+        "dialog's name shows its letter (the name field's own strip, which the "
+        "priority rule draws first) <= 150 ms of guest time and everything it "
+        "repaints is drained <= 250 ms (the first letter into an empty name "
+        "also un-greys Save: ~185 ms), with the effects off and with Snow at "
+        "High; nine keys at 5 a second lose none; the effects stand still under "
+        "the dialog and move after it. The glass proves once that the first "
+        "strip carries the letter (the field's pixels have changed when FIRST "
+        "closes, at ~93 ms). Red run: the head before 8b99b0e1c - "
+        "352-461 ms a letter with the effects off, over 30 s with Snow at High",
+        needs=("marty", "nasm"),
+        wants=("build/xmastree.img", "build/xmastree.bin", "build/os8088.img")),
+    Row("xmastreepause", "soak", py("tests/xmrt/xmpause.py"), 135.0,
+        "XMASTREE qa3-09 (XMASTREE-SPEC 9.6): the Holiday Radio never pauses "
+        "for a screen change with no disk work (tabs, Settings), pauses ONCE "
+        "per disk operation (the selector's pictures, a pick's load) with no "
+        "blip, is back within 0.8 s of the operation's last read even while "
+        "the repaint drains, and strikes no note inside a pause (the sequencer's "
+        "meter, xa_bits, counted only for a tick the player stepped inside the "
+        "pause; it must see notes while playing). Red run: --negative "
+        "un-pauses the sequencer under the selector's pause - 80 samples with "
+        "a note inside it",
+        needs=("marty", "nasm"),
+        wants=("build/xmastree.img", "build/xmastree.bin", "build/os8088.img")),
+    Row("xmastreehost", "soak", py("apps/xmastree/hosttest/xmastree_host.py", "scene"), 25.0,
+        "XMASTREE-SPEC 6: the PRODUCTION scene model, commands and undo "
+        "(xt_scene.c, xt_undo.c, xt_codec.c) under target-width types with "
+        "ASan/UBSan - placement on every surface, snapping, the 128 limit, "
+        "undo/redo and its invalidation, clear, tree remap and room change "
+        "with Cancel byte-identical, dirty rectangles, the codec and every "
+        "corruption class - and its mutation controls must turn it red",
+        inputs=("apps/xmastree/xt_scene.*", "apps/xmastree/xt_undo.c",
+                "apps/xmastree/xt_codec.c", "apps/xmastree/hosttest/**")),
+    Row("xmastreefiles", "soak", py("apps/xmastree/hosttest/xmastree_host.py", "files"), 15.0,
+        "XMASTREE-SPEC 10: the PRODUCTION A/B save transport (xt_files.c) "
+        "over stubbed file calls with injected faults - disk full, short "
+        "write, stale read-back, read error, read-only, missing folder, "
+        "generation wrap - the previous generation always survives",
+        inputs=("apps/xmastree/xt_files.c", "apps/xmastree/xt_codec.c",
+                "apps/xmastree/hosttest/**")),
     Row("byteopolylink", "soak", py("tests/byteopoly_link.py"), 120.0,
         "SPEC.md 131.5-131.7.5: two shipped BYTEOPLY.O88 on two QEMU guests "
         "joined by a fault-injecting relay - lobby, start, six frame faults, "
@@ -7434,6 +7607,12 @@ SOAK = [
         "covered on the kernel that ships",
         needs=("qemu", "nasm"), serial=True, timeout=420,
         wants=("build/os8088.img", "build/apps.img", "build/vmmouse.img")),
+    Row("lightpen", "soak", py("tests/lightpen.py"), 15.7,
+        "A switched CGA pen opens and drags off a desktop menu, holds and "
+        "releases over dark phosphor, and leaves the keypad and serial mouse "
+        "available. Restart frees the RAM disk and pen worker. A Hercules "
+        "primary refuses the driver (SPEC.md 9.17).",
+        needs=("marty", "nasm"), wants=("build/os8088-360.img",)),
     Row("usbmouse", "soak", py("tests/usbmouse.py"), 40.0,
         "The CH375 USB mouse (SPEC.md 9.12), the Book8088's. NO EMULATOR HERE "
         "CARRIES A CH375, so `make usbmousetest` builds USBMOUSE.DRV a second "

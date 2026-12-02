@@ -1,0 +1,9 @@
+kind: sprite
+canvas: square (1024x1024)
+ref: tree-T10.png | the owner's concept of this tree in its selector card: match its silhouette, colours and character closely, ignoring the navy card background
+---
+ONE single bare Christmas tree sprite for a retro pixel-art decorating game, centred, standing upright, seen straight-on from the side at eye level, its full height (including the stand or pot) filling about 90 percent of the image height with the base near the bottom edge.
+
+Tree: "Crooked Pine". A characterful pine with a strongly S-CURVED brown trunk that bends one way and then the other, carrying UNEVEN clumps of green needles on short branches at irregular heights, and a top that LEANS to one side; bonsai-like, about 0.9 times as wide as tall; standing in a dark green metal stand.
+
+The tree is BARE: NO lights, NO ornaments, NO star or topper, NO garland, NO tinsel, NO gifts, NO ground or floor.
