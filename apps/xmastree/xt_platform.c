@@ -241,12 +241,13 @@ void os88_onclick(int x, int y, void *win)
     else xt_ui_click(x, y);             /* the UI says what it dirtied */
     xt_cbn--;
     xt_flush();
+    xt_perf_settle();
 }
 
 void os88_onmouseup(int x, int y, void *win)
 {
     (void)win;
-    xt_perf_input();
+    xt_perf_input_up();
     xt_ui_mouseup(x, y);
     xt_flush();
 }
@@ -269,6 +270,10 @@ void os88_onresize(int w, int h, void *win)
 void os88_ontimer(void *win)
 {
     if (xt_kicked && ++xt_kicked > XT_KICK_TICKS + 1) { xt_kicked = 0; if (xt_queue_busy()) xt_kick(); }
+    /* qa3-09: the radio resumes once the operation is over - its repaint
+     * drained and no selector or dialog of it (the choice, a question, an
+     * insert-disk prompt) still open */
+    if (xt_mus_wait && !xt_queue_busy() && !xt_loading && !xt_ui_modal()) xt_mus_tick();
     xt_music_tick();
     if (xt_fx_quiet) xt_fx_quiet--;     /* input first: no effects step within */
     else xt_fx_tick();                  /* 2 ticks of a key or a click (qa1-14) */

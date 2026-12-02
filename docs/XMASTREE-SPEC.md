@@ -406,6 +406,17 @@ those are the only rects invalidated (`xu_echo`). XT target: key to echo
 <= 150 ms at any effects setting; nine letters at 5 keys/s lose none
 (`tests/xmrt/xmtype.py`).
 
+7.4.2 **The click's own strip first** (round 2 (a)). An editor click that
+changed the room (a placement, a selection, a preview going off) draws the
+room rect it queued as ONE strip, a placed item whole (`XT_ONE_ROWS`), from
+inside the click, before the widget rebuild (`xt_flush_room`, in
+`xt_ui_click`). The chrome the click changed follows in the click's slice and
+the wakes. A selector's or a dialog's click does not flush early: its load
+keeps the stack shallow. A mouse-up restarts the stopwatch only when no
+input is still drawing (`xt_perf_input_up`). The click's room strip is not
+its DONE (`xt_perf_settle` at the callback's end). XT: placement first
+feedback 73-91 ms (`tests/xmrt/xmperf.py`, `xmprof.py --place`).
+
 7.5 **Interfaces** the renderer gives the other lanes are in `xt.h` (section 13).
 
 ## 8. Interface and flows
@@ -416,14 +427,23 @@ FULL (w >= 632, h >= 400: room 448x336 left, 184-px toolbox right, action
 bar and status below), MID (h >= 240: EGA and Hercules; the same regions with
 the row-mapped room), COMPACT (below that: CGA windowed; room and toolbox
 only, actions in the toolbox and menus, native fullscreen recommended).
-Wider or taller boxes (VESA, fullscreen) centre the room and give the spare
-space to the toolbox. The window refuses to shrink below that layout's
+Wider or taller boxes (VESA, more than 64 spare rows) and any fullscreen box
+centre the room, at an EVEN row offset (the row map's dither and an
+interleaved card's banks keep their parity; CGA 640x200: 30 rows above and
+below, qa2-13), and give the spare space to the toolbox; the bands above and
+below are painted once, by the full repaint's room-column gaps. The window refuses to shrink below that layout's
 minimum (`os88_wm_minsize`, set at creation and whenever the display
 changes, qa1-07): the whole room (R rows x 448 px, plus a byte of
 alignment), the toolbox at the 184 px its labels are laid out for, and the
 layout's bars - FULL at least 400 rows, MID at least 240 - capped at what
 the display can give. On VGA that leaves the window barely shrinkable, which
-is the point: a squeezed window never clips the room.
+is the point: a squeezed window never clips the room. The exception is CGA
+windowed: the tallest content box the desktop gives is 137 rows, 3 short of
+R = 140 (R stays 140: the row map is the display's). COMPACT has no bar or
+margin to give the rows - the room is its only occupant of that column - so
+the window shows the room's top 137 rows and the floor's last 3 rows are
+cut; the native fullscreen (Full Screen, or the Colour CGA Screen) shows the
+room whole.
 
 8.2 **Screens**: Welcome (New Scene, Continue, Load, Settings, Help, Quit),
 Space selector, Tree selector (two pages of eight, thumbnail + name + label,
@@ -474,6 +494,22 @@ pause, route change and close leave no note sounding and no device held.
 9.5 **Clock.** `gkm_tick()` runs from the 18.2 Hz window timer and between
 render strips; catch-up after a stall is bounded; an overdue burst is never
 flushed to a MIDI port.
+
+9.6 **Disk work pauses the radio, cleanly** (qa3-09). Music on a floppy
+cannot keep time across a BIOS transfer, so before an operation's first
+disk call (`xt_mus_hold`) every note goes off on every route. That covers a
+pack load, a part fetch (thumbnails, the bank) and a scene or settings file.
+An operation's end (`xt_mus_owe`) does not resume it. The timer resumes it
+once the operation is over and 3 more ticks have passed: its repaint has
+drained, and no selector or dialog of it is still open. Such a selector or
+dialog is the choice after a selector's thumbnail read, a question, or an
+insert-disk prompt. So the reads of one operation, a thumbnail read and the
+load its choice starts, and a room and its tree sound no blip between them.
+It resumes where it paused, at tempo: `gkm_pause(0)` restarts the clock, so
+nothing is caught up. A screen that touches no disk never pauses it. That
+includes paging a selector whose pictures are in memory, tabs and dialogs.
+Settings writes SYSTEM.CFG only when a setting changed. XMASCGA resumes at
+the operation's end. Check: `tests/xmrt/xmpause.py`.
 
 ## 10. Persistence
 

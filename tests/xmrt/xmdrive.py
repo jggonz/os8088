@@ -17,7 +17,17 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path[:0] = [os.path.join(ROOT, "tools")]
 import os88marty as M  # noqa: E402
 
-XU_WMAX = 64
+def _xu_wmax():
+    """The widget table's size, from the package's own header: a copy here
+    went stale when the table grew (qa3: widgets() answered [] at 66)."""
+    with open(os.path.join(ROOT, "apps", "xmastree", "xt_ui.h")) as f:
+        m = re.search(r"^#define\s+XU_WMAX\s+(\d+)", f.read(), re.M)
+    if not m:
+        raise SystemExit("xmdrive: XU_WMAX is not in apps/xmastree/xt_ui.h")
+    return int(m.group(1))
+
+
+XU_WMAX = _xu_wmax()
 S_WELCOME, S_SPACE, S_TREE, S_EDIT = 0, 1, 2, 3
 A_NEW, A_CARD, A_USE, A_TAB, A_CELL, A_SNOW, A_FIRE = 1, 7, 11, 15, 16, 21, 20
 TAB_ROOM = 1

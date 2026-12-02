@@ -114,6 +114,14 @@ that fits the 40-row palette cell only without those 2 rows and has no icon
 keeps its height and loses the top and bottom ring rows (the Nutcracker); the
 Angel instead uses its own small form as its palette icon (`icon = "@small"`).
 
+A TREE-TAB ornament's mono form goes further (QA qa2-05 round B): on CGA's
+140 rows a white-bodied ornament merged with a snowy canopy, so it is a
+SOLID BLACK silhouette (black shows on snow) with a WHITE halo 2 columns x
+3 rows deep (white shows on shadow, and the row map keeps 3 rows), the body
+scaled down inside the def's existing frame (w, h, pivot unchanged), plus
+one small white highlight where the body has room. Toppers, bulbs, path
+stamps and room items keep the halo form above.
+
 The PACK gives every MONO TREE the same treatment (QA qa2-09): a black
 outline round the colour silhouette and a white keyline outside it, each an
 ellipse `TREE_RING` = 2 columns x 3 logical rows thick, so it survives the

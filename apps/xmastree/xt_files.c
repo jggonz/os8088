@@ -101,12 +101,14 @@ static XTByte xt_fmap(int fe)
 /* the program disk, then a fresh walk to SYSTEM/APPDATA; xt_fleave undoes both */
 static int xt_fenter(void)
 {
-    int r = xt_prog_enter();
-    if (r) return r;
-    if (xt_data_enter() != 0) { xt_prog_back(); return XT_F_NOFOLDER; }
+    int r;
+    xt_mus_hold();                      /* the radio pauses before the first disk call (qa3-09) */
+    r = xt_prog_enter();
+    if (r) { xt_mus_owe(); return r; }
+    if (xt_data_enter() != 0) { xt_prog_back(); xt_mus_owe(); return XT_F_NOFOLDER; }
     return 0;
 }
-static void xt_fleave(void) { xt_data_back(); xt_prog_back(); }
+static void xt_fleave(void) { xt_data_back(); xt_prog_back(); xt_mus_owe(); }
 
 static int xt_opbegin(XTWord transfers)
 {
