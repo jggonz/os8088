@@ -8425,25 +8425,9 @@ fm_draw_lrows:
     cmp word [fm_list_h], FM_CGA_ROW_H
     je .compact
     call fm_draw_icon16
-    call fm_stage_name
-    add bp, 4                   ; center the regular face in the icon band
-    jmp short .name
+    add bp, 4                   ; center regular labels in their icon band
 .compact:
     call fm_stage_name
-    push es
-    push ds
-    pop es
-    mov si, [fm_ftype]          ; data, package, directory or parent
-    cmp si, 3
-    jbe .mark
-    xor si, si
-.mark:
-    shl si, 1
-    add si, fm_mark_chars
-    xor ax, ax
-    call font7_run
-    pop es
-.name:
     ; --- the name, an OPAQUE run (SPEC.md 22.11.3) -----------------------
     ; It is truncated to the live budget, as it always was, and NOT padded out
     ; to it: the row is FM_ROW_H = 16 px and a glyph is 8, so a run can never
@@ -8458,12 +8442,20 @@ fm_draw_lrows:
     add cx, 32                  ; 32, not 24: BOTH are multiples of 8, so this
     mov dx, bp                  ; is not about alignment - it is the 16px icon
     mov si, fm_name             ; at +8 ending exactly here. At +24 the name's
-    call fm_list_run                ; first letter touched the icon (ARTFUL.O88's
-                                ; A against the app diamond), which is a
-                                ; visible regression and not one a size report
-                                ; or a byte-identity diff can see. 8px of
-                                ; daylight now, where +4/+24 gave 4; the
-                                ; budget above moved to pay for it
+    cmp word [fm_list_h], FM_CGA_ROW_H
+    jne .regular
+    mov bx, [fm_ftype]          ; file, package, folder or parent
+    cmp bx, 3
+    jbe .marker
+    xor bx, bx
+.marker:
+    mov al, [fm_mark_chars+bx]
+    mov ah, ' '
+    mov [fm_prefix], ax         ; marker and name fit in one opaque band
+    sub cx, 16
+    mov si, fm_prefix
+.regular:
+    call fm_list_run
 
     cmp word [fm_ftype], 2      ; a folder and the parent link have no
     jae .lnosize                ; meaningful size (19), and a column of
@@ -8492,20 +8484,77 @@ fm_draw_lrows:
 .out:
     ret
 section .text
-fm_mark_chars: db '-',0, '*',0, '+',0, '^',0
+fm_mark_chars: db '-*+^'
 section .cold
 
+; The Disk window stays available with only a data disk in the drive. Keep
+; its plain bounded composer here. A band fits the longest name + 2 prefix
+; characters. The text pen snaps to a byte inside the row on both kernels.
+FM_CELLS equ 18
 fm_list_run:
     cmp word [fm_list_h], FM_CGA_ROW_H
     jne fm_brun
+    call kentc_bp
     push es
+    mov es, [font_seg]
+    push cx
+    push dx
+    mov di, ico_ibuf
+.cell:
+    lodsb
+    or al, al
+    jz .emit
+    sub al, FONT_FIRST
+    cmp al, [font_span]
+    jbe .index
+    xor al, al                  ; the active face's space
+.index:
+    xor ah, ah
+    shl ax, 1
+    shl ax, 1
+    shl ax, 1
+    mov bx, [font_base]
+    add bx, ax
+    mov al, [es:bx]
+    inc bx
+    or al, [es:bx]
+    mov cx, 7
+.row:
+    not al                      ; a set 1bpp bit is white paper
+    mov [di], al
+    add di, FM_CELLS
+    dec cx
+    jz .next
+    inc bx
+    mov al, [es:bx]
+    jmp short .row
+.next:
+    sub di, FM_CELLS*7-1
+    jmp short .cell
+.emit:
+    pop bx                      ; y, x
+    pop ax
+    and ax, -8
+    mov si, ico_ibuf
+    mov cx, di
+    sub cx, si
+    shl cx, 1
+    shl cx, 1
+    shl cx, 1
+    mov dx, 7
+    mov bp, FM_CELLS
     push ds
     pop es
-    xor ax, ax
-    call font7_run
+%ifdef KERN_BIG
+    push word [gfx_b1ink]        ; a straddling window can reach a color card
+    mov word [gfx_b1ink], CWHITE | (CBLACK << 8)
+%endif
+    call gfx_blit1_x
+%ifdef KERN_BIG
+    pop word [gfx_b1ink]
+%endif
     pop es
-    ret
-
+    jmp kretc_bp
 
 ; -----------------------------------------------------------------------------
 ; fm_sel_bar - XOR the selection highlight for ONE directory index
@@ -10089,6 +10138,7 @@ fm_celly:   resw 1
 fm_by1      equ fm_cellx        ; scroll scratch: the blit band's top row,
                                 ; fm_list_y's base (its x1, x2 and y2 are
                                 ; fm_scrollpaint's registers and stack)
+fm_prefix:  resb 2              ; compact type marker and gap before the name
 fm_name:    resb 17             ; NUL-safe copy of one 16-byte name field
 fm_hdrbuf:  resb 48             ; = FM_HDRMAX (a literal per the no-forward-
                                 ; ref-in-bss rule). The header is 22 bytes at

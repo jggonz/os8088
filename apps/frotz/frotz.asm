@@ -993,6 +993,7 @@ zf_p3: db 'File > Open Story... to begin.', 0
                                 ; app draws no standard button, and carrying
                                 ; one cost 567 bytes of a floppy
 %include "os88ui.inc"
+%include "os88font7.inc"
 
 ; =============================================================================
 ; bss (SPEC.md 21 step 5: the loader zeroes exactly OS88_BSS bytes)

@@ -16,6 +16,7 @@ KBDV_HOLD equ 2
 KBDV_RELEASE equ 3
 KBDV_CANCEL equ 4
 KBDV_RAW equ 5
+KBDV_GLYPHS equ 8
 KBDL_BIOS equ 0
 KBDL_US equ 1
 KBDL_ES equ 2
@@ -28,6 +29,15 @@ section .text
 ; this refuses becomes RAW, whose own owner test answers AX = 1, CF = 1 for
 ; it on every task (kernel size pass 21: the refusal was a second copy here)
 osapi_keyboard:
+    cmp al, KBDV_GLYPHS
+    jne .control
+    ; KEYFONT switches its table under the same graphics lock the caller owns.
+    mov si, [font_base]
+    mov dx, [font_seg]
+    mov ah, [font_last]
+    clc
+    ret
+.control:
     push dx
     call inst_caller
     cmp al, KBDV_HOLD

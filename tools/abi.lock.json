@@ -1,6 +1,6 @@
 {
  "DRV_VER": {
-  "fingerprint": "04fb1e522a65c7ccff36e66bb620efd04f858d84e0fc658aa1dee8b4a51db9bd",
+  "fingerprint": "839530e533826d2d9eaf5439ddff9046d92cae79bc28d64213db2da1852aeb64",
   "version": 14
  },
  "HD_ABI_VER": {
@@ -8,7 +8,7 @@
   "version": 7
  },
  "PKG_FMT": {
-  "fingerprint": "b4b479e1db599dadb6d1038bdcc775e7479ae98873c972fb06e8b3c5777bb75b",
+  "fingerprint": "263747486d08c1aa4b6297aea0b99a26176892f1baed99abaf9c2473c7b98a86",
   "version": 13
  },
  "VX_ABI_VER": {
@@ -2710,17 +2710,17 @@
    "to": 14
   },
   {
-   "fingerprint": "b4b479e1db599dadb6d1038bdcc775e7479ae98873c972fb06e8b3c5777bb75b",
+   "fingerprint": "263747486d08c1aa4b6297aea0b99a26176892f1baed99abaf9c2473c7b98a86",
    "from": 13,
    "guard": "PKG_FMT",
-   "reason": "Append the opaque seven-scanline document text cell. All released offsets and register contracts remain compatible.",
+   "reason": "OSAPI_KEYBOARD adds the read-only KBDV_GLYPHS verb for painters holding the graphics lock. Existing verbs and slot offsets retain their contracts.",
    "to": 13
   },
   {
-   "fingerprint": "04fb1e522a65c7ccff36e66bb620efd04f858d84e0fc658aa1dee8b4a51db9bd",
+   "fingerprint": "839530e533826d2d9eaf5439ddff9046d92cae79bc28d64213db2da1852aeb64",
    "from": 14,
    "guard": "DRV_VER",
-   "reason": "Append the opaque seven-scanline document text cell. All released offsets and register contracts remain compatible.",
+   "reason": "OSAPI_KEYBOARD adds the read-only KBDV_GLYPHS verb for painters holding the graphics lock. Existing verbs and slot offsets retain their contracts.",
    "to": 14
   }
  ]

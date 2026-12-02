@@ -119,7 +119,7 @@ WIRE_SCMAX = 32
 # 50.3.7) or 0x04EF (OSAPI_FS_OP, SPEC.md 12.8.10) too, 8 = one at or past
 # 0x023C (OSAPI_KEYBOARD, SPEC.md 9.16) too - the first PKG_FMT 13 row, 9 =
 # one at or past 0x0244 (OSAPI_WM_DORIGIN, SPEC.md 39.16.4.3) too.
-WIRE_LEVEL = 10
+WIRE_LEVEL = 9
 # THE CELL FENCE (SPEC.md 92.2): (first cell, level) rows. A record whose
 # package far-calls a cell at or past a row's cell needs that row's level.
 # Each row's cell is the table end of the OLDEST RELEASED kernel the level
@@ -132,8 +132,8 @@ WIRE_LEVEL = 10
 # OSAPI_KEYBOARD (SPEC.md 9.16), the first cell appended after it, cuts the
 # first row. v1.0.20261120 and 20261123 then released the table ending at
 # 0x0244, so OSAPI_WM_DORIGIN (SPEC.md 39.16.4.3), appended there, cuts the
-# second. The December 2 release ends at 0x0247. FONT_RUN7 starts level 10.
-WIRE_CELL_LEVELS = ((0x023C, 8), (0x0244, 9), (0x0247, 10))
+# second.
+WIRE_CELL_LEVELS = ((0x023C, 8), (0x0244, 9))
 # The end of the API table the TOP level's kernel has (kernel.asm's
 # osapi_table_end) - at PKG_FMT 13, the flag day's table. A call at or past it
 # is newer than any Wire in the field can be told about, so --verify refuses
@@ -150,7 +150,7 @@ WIRE_CELL_LEVELS = ((0x023C, 8), (0x0244, 9), (0x0247, 10))
 # above, and WIRE_LEVEL raised here and in wcat.inc. 0x0247 since
 # OSAPI_WM_DORIGIN (SPEC.md 39.16.4.3) was appended at 0x0244, past the end
 # v1.0.20261120 released: the level-9 row, the same way.
-WIRE_TABLE_END = 0x024E
+WIRE_TABLE_END = 0x0247
 # ...and the DOOR's (SPEC.md 20.3.4): a rare cell is `int 81h` and an index
 # byte, and a kernel that has no word for an index REFUSES it - CF = 1, AX =
 # 1, the caller's registers kept - rather than jumping anywhere. So a package

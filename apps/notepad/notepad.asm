@@ -1649,7 +1649,7 @@ np_doc_run:
     jne .normal
     push ax
     xor ax, ax
-    call OSAPI_FONT_RUN7
+    call os7_run
     pop ax
     ret
 .normal:
@@ -11201,6 +11201,7 @@ TOASTSTR np_e_cbig, 'Too big to copy'   ; over CLIP_MAXKB, or the heap could
 %endif
 %define OS88UI_1BPP             ; OSAPI_SAVEU_1BPP: a greyed caption keeps its ink (SPEC.md 13.8.11)
 %include "os88ui.inc"
+%include "os88font7.inc"
 %include "os88kbd.inc"          ; optional provider, never called by a painter
 
 ; SPEC.md 83.7: native extended text has one instance-scoped glyph hold.

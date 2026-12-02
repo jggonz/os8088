@@ -8066,7 +8066,7 @@ $(BUILD)/chart.o88: $(BUILD)/chart.bin tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAM
 	$(OS88PKGB) $(BUILD)/chart.bin -o $@
 
 # Note Pad, formerly the built-in KIND_NOTE app (SPEC.md 27).
-$(BUILD)/notepad.bin: apps/notepad/notepad.asm apps/os88api.inc apps/os88ui.inc apps/os88kbd.inc \
+$(BUILD)/notepad.bin: apps/notepad/notepad.asm apps/os88font7.inc apps/os88api.inc apps/os88ui.inc apps/os88kbd.inc \
                      $(SBSTAMP) | $(BUILD)
 	$(NASM) -f bin -w+error $(STKLST) -I apps/ $(PKGSBDEF) -o $@ apps/notepad/notepad.asm
 	@echo "notepad: $(call FILESIZE,$@) bytes"
@@ -14093,7 +14093,7 @@ xt-lemmings: $(IMG360) $(BUILD)/lemmings360.img
 # Adding your own: STORIES='path/to/ZORK1.DAT path/to/HHGG.DAT' puts them in
 # the disk's root beside the folders. They must already be valid 8.3 names -
 # os88disk.py has no long-name handling and fails hard rather than truncating.
-FROTZSRC := apps/frotz/frotz.asm apps/frotz/zbss.inc apps/frotz/zmem.inc \
+FROTZSRC := apps/os88font7.inc apps/frotz/frotz.asm apps/frotz/zbss.inc apps/frotz/zmem.inc \
             apps/frotz/ztext.inc apps/frotz/zobj.inc apps/frotz/zdict.inc \
             apps/frotz/zwin.inc apps/frotz/zwin6.inc apps/frotz/zpic.inc \
             apps/frotz/zsnd.inc apps/frotz/zio.inc apps/frotz/zexec.inc
@@ -14241,7 +14241,7 @@ $(BUILD)/zork2.img: $(BUILD)/stories.stamp $(BUILD)/zcat/disk2/CATALOG.TXT \
 # disk demonstrates the product the moment it is double-clicked.
 # Every include is a prerequisite: the format modules are where the file
 # layout lives, and a stale word.bin reads exactly like the layout being wrong.
-WORDSRC := apps/word/word.asm apps/word/wddoc.inc apps/word/wdrtf.inc \
+WORDSRC := apps/os88font7.inc apps/word/word.asm apps/word/wddoc.inc apps/word/wdrtf.inc \
            apps/word/wdutil.inc apps/word/wdicon.inc
 
 $(BUILD)/WELCOME.DOC: tools/os88doc.py apps/word/welcome.wtx | $(BUILD)
@@ -14761,7 +14761,7 @@ $(BUILD)/trklog360-%.img: $(BUILD)/trklog-%.bin apps/tracker/beverly.mod \
 # The note the numbers are quoted against is README.TXT, which every system
 # disk already carries - so the reference is the shipped file rather than a
 # copy here that can drift from it.
-NPBENCHSRC := apps/notepad/notepad.asm tests/npbench.inc
+NPBENCHSRC := apps/os88font7.inc apps/notepad/notepad.asm tests/npbench.inc
 
 npbench: $(BUILD)/npbench.img $(BUILD)/npbench360.img \
          $(BUILD)/nprun.img $(BUILD)/nprun360.img
@@ -17479,7 +17479,7 @@ run-pcibig: $(BUILD)/pcibigtest.img $(BUILD)/apps.img
 # kernel reads both (20.13.3), so nothing refused and nothing looked wrong.
 # The flags byte is where it shows - 0x09 on a packed package against 0x01 -
 # and `tools/os88pkgsize.py`'s "on disk" line is what prints the cost.
-$(SMALLAPPDIR)/notepad.bin: apps/notepad/notepad.asm apps/os88api.inc apps/os88kbd.inc \
+$(SMALLAPPDIR)/notepad.bin: apps/notepad/notepad.asm apps/os88font7.inc apps/os88api.inc apps/os88kbd.inc \
                             apps/os88ui.inc $(SBSTAMP) | $(BUILD)
 	@mkdir -p $(SMALLAPPDIR)
 	$(NASM) -f bin -w+error -I apps/ -DAPP_SMALL $(PKGSBDEF) -o $@ \

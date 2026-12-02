@@ -116,6 +116,9 @@ INCLUDES = [
      "no check box or radio sheds that code with `%define OS88UI_NOGLYPH`, "
      "and one whose every button is a picture sheds the caption, ink and "
      "default-ring paths with `%define OS88UI_BIMGONLY`."),
+    ("os88font7.inc", "6.1",
+     "Opaque seven-scanline CGA document rows from the live 8x8 face. "
+     "os7_run accepts reverse, bold and italic style bits."),
     ("os88kbd.inc", "9.16",
      "Optional CP850 glyph lifetime for native text: prepare a bounded buffer "
      "from the UI task before drawing, retain an idempotent instance hold "

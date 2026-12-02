@@ -11431,12 +11431,13 @@ CGA, a 17-cell title 62,728 → 26,523 (2.4×), framebuffer byte-identical on
 CGA, Hercules and VGA; a string a region cuts pays its pass 1 and falls
 back, +4%. `make SNAPAUDIT=1` leaves it out, §11.94.2 counting cells.
 
-**Seven-scanline text on CGA.** `OSAPI_FONT_RUN7` (0x0247) takes the
-same NUL-terminated DS:SI string and CX/DX origin as `OSAPI_FONT_RUN`.
-AX holds style bits, 1 for reverse video, 2 for bold and 4 for italic.
-The normal pen is black on white. The run draws opaque 8×7 cells under
-the caller's graphics lock and preserves all registers. It uses the active
-kernel glyph table, including the optional keyboard extension. The first two
+**Seven-scanline text on CGA.** The document painters compose opaque
+8×7 cells from the current glyph table. Under the graphics lock,
+`OSAPI_KEYBOARD` verb `KBDV_GLYPHS` (8) returns DX:SI = the active table
+at character 32 and AH = its last code, CF clear. The pointer is borrowed
+until the caller releases that lock. The verb never loads the provider.
+Older kernels refuse the verb, so applications use the stable ASCII table
+from `OSAPI_FONT_GLYPHS` there. The first two
 source scanlines share one output scanline. The baseline, descenders and
 underscore retain their positions relative to the bottom of the cell.
 Note Pad, Word's default Pica, the Disk list and Frotz's text grid use this
@@ -20264,8 +20265,9 @@ Latin American Spanish or French legacy AZERTY selection loads the module
 in task context; a saved explicit selection may load it during boot.
 
 The narrow public control surface is `OSAPI_KEYBOARD`: AL = verb, AH =
-layout ID for SET; all registers except AX and flags are preserved. A
-successful call clears carry and returns AL = current layout, AH = 1 while
+layout ID for SET. The GLYPHS query returns the table described below. For
+all other verbs, every register except AX and flags is preserved. Their
+successful calls clear carry and returns AL = current layout, AH = 1 while
 an explicit layout or glyph client holds the module, otherwise zero.
 Failure sets carry and returns AX = an error; an absent module or failed
 load never disables usable BIOS input. QUERY with no module succeeds with
@@ -20273,7 +20275,8 @@ AX = 0. No existing package's entry or slot moves. The cell is appended at
 0x023C, past the table v1.0.20261116 released at `PKG_FMT` 13, so a
 package that calls it needs Wire level 8 (§92.2's cell fence).
 
-QUERY and RAW are legal from every task. SET, HOLD, RELEASE and CANCEL
+QUERY and RAW are legal from every task. GLYPHS is available to a painter
+while it holds the graphics lock. SET, HOLD, RELEASE and CANCEL
 require the UI task (task 0); a worker receives CF = 1, AX = 3 before any
 load or mutation. A worker's QUERY/RAW runs interrupt-masked from the
 controller's entry to its return, so the UI task's final RELEASE/SET cannot
@@ -20289,6 +20292,7 @@ activation still being established by another control call.
 | RELEASE | 3 | Release that instance's glyph hold; its teardown also releases it. |
 | CANCEL | 4 | Cancel pending composition without changing the layout. |
 | RAW | 5 | AH = 0 native / nonzero BIOS/guest input for the calling instance. Stores `IF_RAWKBD` in its existing flags byte and never loads the module. |
+| GLYPHS | 8 | With the graphics lock held, borrow the live table at character 32 in DX:SI, AH = last code and CF clear. Valid until unlock. The provider is never loaded here (§6.1). |
 
 HOLD/RELEASE are instance-scoped: the kernel supplies the caller's identity,
 as with the serial lease. An instance may keep its hold while its document
@@ -183118,7 +183122,7 @@ WC_PKGFMT with ITS OWN `PKG_FMT`, which needs nothing from the kernel: a
 running package's format IS the kernel's, or the loader would not have
 started it (§20.2.0). Higher greys both buttons with `Needs a newer os8088 -
 update the system disk`, lower with `Made for an older os8088`; a WC_NEEDW
-above `WIRE_LEVEL` (10) greys them with `Needs a newer Wire - update the
+above `WIRE_LEVEL` (9) greys them with `Needs a newer Wire - update the
 system disk`. 0 in either is a catalog from before the bytes and is not
 judged. **Every Wire released before these bytes reads none of them** - the
 reader never looked past +252 - so the bytes protect machines from the
@@ -183173,11 +183177,11 @@ image carrying data spells `CD 81 FF` by chance.
 of the last release** (the rule the PKG_FMT 10 rows were cut by: two
 releases shared that format and both Wires were level 2, so one byte had to
 hold both back, and the older table decided).
-`WIRE_TABLE_END` (0x024E: the flag day's `osapi_table_end` with `OSAPI_FILE_FIND_SEQ` (§19.7.1.1),
+`WIRE_TABLE_END` (0x0247: the flag day's `osapi_table_end` with `OSAPI_FILE_FIND_SEQ` (§19.7.1.1),
 `OSAPI_MOUSE_REL` (§9.14) and `OSAPI_KEY_MAP` (§9.7.3) appended before any kernel at `PKG_FMT` 13 was released - a cell added to an UNRELEASED generation moves the
 end and cuts no row - which made 0x023C, and then `OSAPI_KEYBOARD` (§9.16)
 appended after that table was released, which cut the level-8 row, and
-`OSAPI_WM_DORIGIN` (§39.16.4.3) after the next, which cut the level-9 row, followed by `OSAPI_FONT_RUN7` at the December 2 release’s table end of 0x0247, level 10) is the
+`OSAPI_WM_DORIGIN` (§39.16.4.3) after the next, which cut the level-9 row) is the
 end of the table the TOP level's kernel has. **A call at or past `WIRE_TABLE_END` is refused** by `--verify
 --pkgdir`, because no Wire in the field can be told about it: the release
 that first publishes such a package adds a row (the next level, its first

@@ -6318,7 +6318,7 @@ wd_drawrun:
     mov al, [wd_runa]
     and ax, WDAT_BOLD | WDAT_ITAL
     shl ax, 1                       ; RUN7 style bits 1 and 2
-    call OSAPI_FONT_RUN7
+    call os7_run
     jmp short .nbold
 .regular:
     call OSAPI_FONT_RUN
@@ -22442,6 +22442,7 @@ wd_sury2  equ wd_mnrec + 46     ; word } way back cannot disagree by a pixel
 %define OS88UI_NOGEST           ; presses routed by hand: no gesture install (SPEC.md 20.5.1.3.4)
 %define OS88UI_NOBFIND          ; hit-tests its own rects: no os88ui_bfind (SPEC.md 20.5.1.3.4)
 %include "os88ui.inc"
+%include "os88font7.inc"
 %if WD_BTREC_SZ != OS88UI_BT_SIZE
  %error "WD_BTREC_SZ mirrors OS88UI_BT_SIZE and they have drifted - the bss chain is laid out before this include, so the size must be written twice; fix the literal"
 %endif

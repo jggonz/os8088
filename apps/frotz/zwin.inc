@@ -313,6 +313,7 @@ zw_lowrows:
     pop bx
     ret
 
+zw_pitch: dw ZF_LEAD
 zw_setpitch:                     ; DL is the window's actual adapter
     mov word [zw_pitch], ZF_LEAD
     cmp dl, VID_CGA
@@ -442,7 +443,7 @@ zw_run:
     jne .compact
     inc ax                        ; reversed paper, including mono bold
 .compact:
-    call OSAPI_FONT_RUN7
+    call os7_run
     jmp short .underline
 .regular:
     call OSAPI_FONT_RUN

@@ -5472,9 +5472,6 @@ OS88_BSS_SIZE equ 0
     %endif
 %endmacro
 
-%define OSAPI_FONT_RUN7 KERNEL_SEG:0x0247 ; DS:SI=NUL string, CX/DX=x/y, AX=style
-                                 ; (1 inverse, 2 bold, 4 italic). Opaque black-on-white
-                                 ; 8x7 cells, active glyph table. Keeps all registers (§6.1).
 %define OSAPI_FONT_RUN      KERNEL_SEG:0x012D   ; CX=x, DX=y, SI=NUL string,
                                                 ; AL=ink, AH=background. ONE
                                                 ; OPAQUE text run (SPEC.md 6.1):
@@ -7144,7 +7141,7 @@ DRVC_WALL    equ 0xFE           ; DRVU_UP's AL for THE WALLPAPER (SPEC.md
 
 ; Optional international keyboard and CP850 glyph lifetime (SPEC.md 9.16).
 %define OSAPI_KEYBOARD KERNEL_SEG:0x023C ; AL=KBDV_*, AH=layout for SET/boolean RAW.
-                                 ; Out CF=0: AL=current layout, AH=1 while module
+                                 ; Except GLYPHS (see below), out CF=0: AL=current layout, AH=1 while module
                                  ; needed. CF=1 AX=error; other registers kept.
                                  ; QUERY/RAW work on every task; other verbs require
                                  ; UI task0 (CF=1 AX=3 otherwise). AX=1 invalid,
@@ -7158,6 +7155,8 @@ KBDV_HOLD equ 2
 KBDV_RELEASE equ 3
 KBDV_CANCEL equ 4
 KBDV_RAW equ 5
+KBDV_GLYPHS equ 8                ; gfx lock held: DX:SI=live table from char 32,
+                                 ; AH=last code, CF=0. Borrow until unlock.
 KBDL_BIOS equ 0
 KBDL_US equ 1
 KBDL_ES equ 2

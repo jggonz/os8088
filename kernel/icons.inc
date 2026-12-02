@@ -1327,8 +1327,8 @@ ico_c2:     db CBLACK           ; ...and the data pass's: the picture
 
 
 section .bss
-%if FONT7_STRIDE*11 > ICO_IBUF_SZ
-  %error "seven-row run and packed fallback exceed shared icon scratch"
+%if FM_CELLS*7 > ICO_IBUF_SZ
+  %error "compact directory band exceeds the shared icon scratch"
 %endif
 %if FONT_RN_MAX*2 + 16 > ICO_IBUF_SZ
   %error "font_run_x's glyph table and edge bytes are a union with ico_ibuf (font.inc) and no longer fit it"
