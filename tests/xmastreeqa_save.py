@@ -285,11 +285,11 @@ def host_read(path):
     return out
 
 
-def session_b(saved, path, sysp):
+def session_b(saved, path, sysp, slots=(1, 2, 3, 4)):
     prev = os.environ.get("OS88_BOOTCACHE")
     os.environ["OS88_BOOTCACHE"] = "0"
     try:
-        for slot in (1, 2, 3, 4):
+        for slot in slots:
             with session(apps=path, system=sysp) as (ui, D):
                 m = D.m
                 D.wait_scr(S_WELCOME, "welcome")
@@ -308,7 +308,11 @@ def session_b(saved, path, sysp):
                     rep["reboot_slot_names"] = names
                     check("the Load list shows the four names", names == ["London Fire", "Pine Snow", "Kyiv Bare", "Spare v2"], names)
                 D.click(A_SLOT, slot - 1)
-                D.click(A_OK, settle=2)
+                guest(m, 1)
+                if D.dlg() == D_LOAD:           # a click on the already-selected slot opens it
+                    D.click(A_OK, settle=2)
+                else:
+                    rep.setdefault("load_by_click_on_selected", []).append(slot)
                 D.wait_scr(S_EDIT, "editor", 180)
                 D.drain(180)
                 got = snap(D)
@@ -325,6 +329,23 @@ def session_b(saved, path, sysp):
 
 
 def main():
+    if "--reboot-only" in sys.argv:
+        # the cold-reboot half again, from the disks the last full run
+        # exported; the expectation is the independent host decode of them
+        path = os.path.join(EXPORT, "apps-after-save.img")
+        sysp = os.path.join(EXPORT, "system-after-save.img")
+        files = host_read(path)
+        slots = tuple(int(x) for x in sys.argv[sys.argv.index("--reboot-only") + 1].split(","))
+        saved = {k: {kk: (list(map(tuple, v[kk])) if kk == "items" else v[kk])
+                     for kk in ("room", "tree", "anchor", "fx", "name", "items")} for k, v in files.items() if v}
+        rep["reboot_only"] = dict(slots=slots, expected_from="host decode of the exported disk")
+        try:
+            session_b(saved, path, sysp, slots)
+        finally:
+            json.dump(rep, open(OUT.replace(".json", "-reboot.json"), "w"), indent=1, default=str)
+            fails = [c for c in rep["checks"] if not c[1]]
+            print("%d checks, %d failed" % (len(rep["checks"]), len(fails)))
+        return
     saved, path, sysp = session_a()
     rep["saved"] = saved
     files = host_read(path)
