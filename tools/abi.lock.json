@@ -1,6 +1,6 @@
 {
  "DRV_VER": {
-  "fingerprint": "d265f623978237acefdaae46b63ffd156cbaa3372298dc9ca0d9da7f293427e1",
+  "fingerprint": "f3e4ac134b5535119d6d0fd3666cbf23748f2a5683418c5785586ee06c534de8",
   "version": 14
  },
  "HD_ABI_VER": {
@@ -8,7 +8,7 @@
   "version": 7
  },
  "PKG_FMT": {
-  "fingerprint": "2e04badec3779ce77c2e03be5825f9de8cb03cf41b4d89d8a02743f80a0052b6",
+  "fingerprint": "2133ebcfdac42e98553afafb2080c7e6763256ebd01ee044faed859fa88b7d0a",
   "version": 13
  },
  "VX_ABI_VER": {
@@ -2710,6 +2710,20 @@
    "to": 14
   },
   {
+   "fingerprint": "f0a2e7bf50a6d6c36c11beece165c120d8a4b7ce138616bf35bf5001ab9f80e7",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "Publish the NEC XT-family signature in CPU_INFO AH bit 5, preserving the CPU tier.",
+   "to": 13
+  },
+  {
+   "fingerprint": "76268695ed096f3b9c1f354bf689b6a895535093d6feb64b44c3e381aec14460",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "Publish the NEC XT-family signature in CPU_INFO AH bit 5, preserving the CPU tier.",
+   "to": 14
+  },
+  {
    "fingerprint": "2e04badec3779ce77c2e03be5825f9de8cb03cf41b4d89d8a02743f80a0052b6",
    "from": 13,
    "guard": "PKG_FMT",
@@ -2721,6 +2735,20 @@
    "from": 14,
    "guard": "DRV_VER",
    "reason": "Optional class layout word after all existing callbacks allows CGA title insets for live-geometry windows. Old classes keep 18 pixels and old kernels ignore the tail.",
+   "to": 14
+  },
+  {
+   "fingerprint": "2133ebcfdac42e98553afafb2080c7e6763256ebd01ee044faed859fa88b7d0a",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "Combine the optional CGA window class layout word and NEC XT-family CPU_INFO bit 5 without changing existing package or driver versions.",
+   "to": 13
+  },
+  {
+   "fingerprint": "f3e4ac134b5535119d6d0fd3666cbf23748f2a5683418c5785586ee06c534de8",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "Combine the optional CGA window class layout word and NEC XT-family CPU_INFO bit 5 without changing existing package or driver versions.",
    "to": 14
   }
  ]

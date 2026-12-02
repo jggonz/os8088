@@ -26,6 +26,11 @@ big and emu, 56,832 on small and 61,952 on mega. Initial dock selection
 runs in the transient boot overlay before any windows exist. Live window
 refitting on a settings change stays in the Control Panel.
 
+NEC XT-family recognition (§60.1) adds 16 bytes to the temporary boot
+overlay. Against `82e81d2c5`, `kernsize.py --json -DKERN_BIG` gives
+2,082 → 2,098 overlay bytes and the same 95,232 resident bytes. The
+capability uses a spare bit in the existing CPU feature byte.
+
 The CGA window and standard button side strokes (§11.95.3 and §13.8)
 share a resident four-strip painter. The displayed window owns an extra
 column outside the snapped client, so drag damage and clipping need the

@@ -2101,6 +2101,7 @@ CPU_386             equ 2        ; tier 2: the above, plus unreal mode
 ; so they are spelled once here rather than three times. NONE OF THEM IS THE
 ; THING TO BRANCH ON: a package asks OSAPI_XMEM_CAPS for KB, always, because
 ; these say what the machine can do and that one says what is actually there.
+CPU_F_NEC           equ 0x20     ; NEC XT-family radix-10 AAD signature (V20/V30), tier 0
 CPU_F_A20           equ 0x01     ; the A20 line VERIFIED open - by a
                                  ; wraparound read, never by "we wrote to the
                                  ; gate" (SPEC.md 41.2)
@@ -3039,7 +3040,7 @@ KIND_PKG   equ 0x80             ; SSI_KIND bit 7: this instance is a package
                                  ; CPU_F_* below): bit 0 A20 verified open,
                                  ; bit 1 HMA claimed, bit 2 unreal mode armed,
                                  ; bit 3 an x87 is in the socket, bit 4
-                                 ; protected mode (kern_mega only). Preserves
+                                 ; protected mode (kern_mega only), bit 5 NEC XT-family signature. Preserves
                                  ; every register but AX. Any context - it
                                  ; reads two bytes.
 %define OSAPI_XMEM_CAPS     KERNEL_SEG:0x0106   ; no inputs; out AX = extended-
