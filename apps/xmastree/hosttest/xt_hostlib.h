@@ -165,12 +165,24 @@ int xt_hook_activate(XTWord room, XTWord tree)
     if (tree) xt_tree_meta_set(tm, (XTWord)tn);
     return 0;
 }
+/* xt_pack.c's: a failed host activation loads nothing (all or nothing) */
+int xt_art_have(XTWord kind, XTWord id) { (void)kind; (void)id; return 0; }
 void xt_dirty(XTInt x1, XTInt y1, XTInt x2, XTInt y2)
 {
     if (h_dirty_n < 256) { h_dirty[h_dirty_n][0] = x1; h_dirty[h_dirty_n][1] = y1; h_dirty[h_dirty_n][2] = x2; h_dirty[h_dirty_n][3] = y2; }
     h_dirty_n++;
 }
 int xt_px_opaque(XTWord slot, XTInt x, XTInt y) { (void)x; (void)y; return (int)slot != h_opaque_off; }
+/* xt_pack.c's xt_look without a bank: every item at its def's size */
+unsigned xt_look_spr;
+int xt_look_x, xt_look_y, xt_look_w, xt_look_h;
+int xt_look(XTDef *d, int var, int surf, int x, int y)
+{
+    (void)surf;
+    xt_look_spr = d->spr0 + (unsigned)(var * d->nframes);
+    xt_look_x = x - d->px; xt_look_y = y - d->py; xt_look_w = d->w; xt_look_h = d->h;
+    return 0;
+}
 static int h_noprog, h_prog_depth, h_prog_checks;
 int xt_prog_enter(void) { h_prog_checks++; if (h_noprog) return XT_F_NEEDPROG; h_prog_depth++; return 0; }
 void xt_prog_back(void) { h_prog_depth--; }

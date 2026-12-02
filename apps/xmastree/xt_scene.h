@@ -258,6 +258,15 @@ void xt_order_rebuild(void);            /* after a bulk change */
 extern XTInt xt_bx1, xt_by1, xt_bx2, xt_by2;   /* result of xt_bounds_*, inclusive,
                                                    clipped to the room; empty = x2 < x1 */
 void xt_bounds_rec(const XTByte *rec8);         /* bounds of a packed record */
+/* qa1-12 (runtime lane, xt_pack.c): an item's sprite, top left and size on
+ * THIS tree - a topper on a small-topper tree (XT_TM_FLAGS bit0) is its
+ * _SMALL form. (x, y) is its room-logical pivot; surf -1: a preview's. Out: xt_look_spr, xt_look_x,
+ * xt_look_y, xt_look_w, xt_look_h; returns 1 for the small form. Resident in
+ * XMASTREE (every item drawn asks); overlay in XMASCGA (its resident is
+ * full: apps/xmascga/xmascga.c defines xt_look as ovl_xt_look). */
+int xt_look(XTDef *d, int var, int surf, int x, int y);
+extern unsigned xt_look_spr;
+extern int xt_look_x, xt_look_y, xt_look_w, xt_look_h;
 void xt_bounds_item(XTWord slot);
 /* placement test (6.5): the cursor position in room logical coordinates; the
  * result lands in the xt_pt_* globals. Returns 1 when the placement is valid. */
