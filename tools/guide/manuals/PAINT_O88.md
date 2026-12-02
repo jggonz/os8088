@@ -16,9 +16,14 @@ Double-clicking a `.BMP` or `.GIF` file, such as [[SAMPLE.BMP]] or
 [[OS8088.GIF]], also starts Paint, with that picture open. You can have more
 than one Paint open at a time; each has its own picture.
 
-Paint works on every display. On a colour (VGA or EGA) screen you get all
-sixteen colours. On a CGA or Hercules screen the palette offers three:
-black, white, and a grey made of alternating black and white dots.
+On CGA and Hercules, each of Paint's sixteen colours has its own 8×8
+black-and-white pattern. Click a swatch to paint with that pattern. The
+dropper picks its colour, and flood fill treats the patterned area as one
+colour. Open the saved picture on EGA or VGA to see the colours.
+
+A narrow window shows as many swatches as fit. Press `[` or `]` to step
+backward or forward through all sixteen colours. The current-colour well
+shows the selection. These keys type brackets while you are entering text.
 
 ## The window
 
@@ -118,7 +123,8 @@ cannot hold that much. There are two ways to change it:
 Paint will not make the canvas so small that part of your drawing would be
 cut off. It keeps that side as it was and says **Would crop artwork**. If
 there is not enough memory for a bigger canvas, it says **No memory to
-resize**. On a CGA screen the canvas cannot be resized at all.
+resize**. On a short CGA window the width and height fields may be hidden.
+You can still reach every ink with the bracket keys.
 
 ## Full screen
 
@@ -187,6 +193,7 @@ When there is not enough memory for undo or the clipboard, the items say
 | Key | What it does |
 |---|---|
 | `Ctrl-Z` | Undo or redo |
+| `[`, `]` | Previous or next ink outside text entry |
 | `Ctrl-X`, `Ctrl-C`, `Ctrl-V` | Cut, copy, paste |
 | `Delete` | Clear the selection to white. `Backspace` does the same when you are not typing text |
 | `Esc` | End the text you are typing, or remove the selection |
@@ -211,10 +218,8 @@ While a picture loads Paint says **Decoding BMP** or **Decoding GIF**, then
 **Opened**. A picture bigger than the screen or the memory allows is
 opened cut down to fit. Paint then refuses to save it under its own name,
 which would lose the rest of it, and says **Cropped - use Save As**. Save it
-under a new name instead. The copy of Paint on the small system disks keeps
-every picture in black and white; a colour picture opened there is changed
-to black, white and grey, and saving it says **Reduced - use Save As** for
-the same reason.
+under a new name instead. The copy of Paint on the small system disks
+reads and writes BMP files and preserves their colours.
 
 A very large picture may be too big to save as a GIF: Paint says **GIF too
 big - try Bmp**.
@@ -224,9 +229,10 @@ big - try Bmp**.
 - When you close a picture with unsaved changes, Paint asks **Save changes
   to PICTURE.BMP?** with Save, Discard and Cancel. It asks even if you undid
   your last change.
-- On a CGA or Hercules screen a new canvas is black and white, and the grey
-  is saved as the dot pattern you see. A colour picture opened there keeps
-  all its colours in the file, even though the screen shows only three.
+- A new black-and-white drawing uses one bit per pixel. Selecting any other
+  ink converts it to sixteen-colour storage. If Paint says **No RAM for
+  colour canvas**, the drawing and selected ink are still as they were.
+  Free some memory or use a smaller canvas to make room for colour.
 - The flood fill needs some memory of its own. When there is none, the fill
   button is grey and clicking it says **No RAM for flood fill**.
 - **Paint > About Paint** shows who made it. **Paint > Close**, or the
