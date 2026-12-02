@@ -415,6 +415,7 @@ real-mode public compaction evidence are in [the ledger](boratype/EVIDENCE.md).
 | thumbnail part (lazy parts 6-9 colour XTTHR1/2, XTTHT1/2; 10 mono XTTHM) | one part at a time, while a selector shows it; dropped before any pack load | MOVABLE | `os88_part_movable`; `xt_thumb_at` re-resolves `os88_part_seg` at every use |
 | new base / new tree while loading (`xp_nb`, `xp_nt`) | each its live form plus its record (<= 65,024 B) in the claim's tail, shrunk after the decode; inside one `xp_load` | PINNED (C) until swapped | declared movable the moment they become `xt_base`/`xt_tree_seg`; freed on any refusal, so a failed load leaves the old room and tree whole |
 | meta head (`xt_hook_meta:sc`) | 1,536 B; inside one call | PINNED (C) | freed before return |
+| hand-off scene from `XMASCGA.O88` (`xt_sw_seg`, apps/xmastree/xt_cgaswap.c) | about 1.1 KB, one 512-byte step over; from launch until the take, which frees it BEFORE the art load claims anything; after a cancelled art prompt, until Continue or another scene | PINNED (C) | freed on take, on a committed New Scene or slot load, and with the owner at unload; a relocation proc or a bss buffer would retire it |
 
 At most eight claims at once (MEM_OWNER_MAX). Steady state in the colour
 editor: carve, band, base, tree, XTDECC, XTDECR - six (the package region is

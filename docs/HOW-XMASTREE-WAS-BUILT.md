@@ -140,8 +140,9 @@ other hands it back. Its resident image ended 927 bytes under the format's
 
 One QA pass ran after every feature was merged: three reviewers, each in
 its own worktree, working from the installed disks in emulation and writing
-each defect to a shared list the moment they found it. They logged forty
-findings, three of them blockers, and none of the three could have been
+each defect to a shared list the moment they found it. Their first pass
+logged forty findings, three of them blockers (the count reached sixty-two
+by the last round, with a fourth blocker), and none of the three could have been
 found on a fast machine with one big disk.
 
 On a 640 KB XT the second New Scene of a session was refused for memory: the

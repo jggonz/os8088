@@ -24,19 +24,19 @@ at B or I.
 
 | id | story | owners | status | evidence |
 |---|---|---|---|---|
-| US-01 | Start a new scene or continue a saved one | UI, scene | P | |
-| US-02 | Choose my space: sixteen rooms, two pages of eight | UI, art, runtime | P | |
-| US-03 | Choose a tree with personality: sixteen silhouettes | art, scene, UI | P | |
-| US-04 | Decorate the tree: ornaments, garlands, lights, topper | UI, scene, art, runtime | P | |
-| US-05 | Decorate the whole room: gifts, cat, wreath, stockings, rugs... | scene, UI, art, runtime | P | |
-| US-06 | Fire, snowfall and atmosphere | runtime, scene, art, UI | P | |
-| US-07 | Edit without losing work: undo, redo, move, remove, clear | scene, UI | P | |
-| US-08 | Holiday music that stays responsive on slow hardware | music, runtime, UI | P | |
-| US-09 | Helpful sound effects | music, UI | P | |
-| US-10 | Save several named scenes and reopen them after reboot | scene, dist, QA | P | |
-| US-11 | Celebrate the finished room | UI, runtime, music | P | |
-| US-12 | Use it on my display and sound hardware (VGA, EGA, CGA, Hercules, VESA; XT to 386) | runtime, UI, art, QA | P | |
-| US-13 | Install from a compact package and sensible floppies | dist, art, music, lead | P | |
+| US-01 | Start a new scene or continue a saved one | UI, scene | S | VGA XT: Welcome, both selectors, Continue and Load |
+| US-02 | Choose my space: sixteen rooms, two pages of eight | UI, art, runtime | S | 16 rooms pixel-matched; highlight 65 ms; page turn 288-293 ms |
+| US-03 | Choose a tree with personality: sixteen silhouettes | art, scene, UI | S | 16 trees pixel-matched; small toppers; Change Tree asks |
+| US-04 | Decorate the tree: ornaments, garlands, lights, topper | UI, scene, art, runtime | S, R | placement first pixel under 100 ms (`xmastreeperf`) |
+| US-05 | Decorate the whole room: gifts, cat, wreath, stockings, rugs... | scene, UI, art, runtime | S | surface rules, 128-item limit, hidden item refused, no trail |
+| US-06 | Fire, snowfall and atmosphere | runtime, scene, art, UI | S, R | no whole-window repaint at any quality (`xmastreefx`) |
+| US-07 | Edit without losing work: undo, redo, move, remove, clear | scene, UI | S, R | undo history, nudges drawn at once (`xmastreehost`) |
+| US-08 | Holiday music that stays responsive on slow hardware | music, runtime, UI | S, R | speaker, FM, MIDI; 17 guest minutes (`xmjuke*`, `xmastreepause`); not listened to |
+| US-09 | Helpful sound effects | music, UI | S | each effect inside the score's rests |
+| US-10 | Save several named scenes and reopen them after reboot | scene, dist, QA | S, R | slots, cold reboot, seven fault cases (`xmastreefiles`, `xmastreetype`) |
+| US-11 | Celebrate the finished room | UI, runtime, music | S, R | chrome hidden, Esc returns pixel-exact (`xmastreefx`) |
+| US-12 | Use it on my display and sound hardware (VGA, EGA, CGA, Hercules, VESA; XT to 386) | runtime, UI, art, QA | S, R | CGA, Hercules, EGA, VGA, VESA, 286 kernel; small kernel refuses (`xmascga4`, `xmastreedraw`) |
+| US-13 | Install from a compact package and sensible floppies | dist, art, music, lead | S, R | four sets, hard disk, Wire archive (`xmdisk`, `xmastreesplit`, `xmastreemem`) |
 
 The acceptance criteria of each story are the brief's section 6, unchanged.
 
@@ -98,7 +98,7 @@ Decorations: XMASTREE-SPEC 5.3 is the list; music: XMASTREE-SPEC 9 and
 | B | one vertical slice: Kyiv + Classic Fir with real art, an ornament, a gift, the cat, a wreath, snow behind glass, a heat source (London), undo, save/load, one track on FM and on the speaker; memory and XT responsiveness measured | done, two timing targets missed (evidence file) |
 | C | all sixteen rooms and trees, both selectors, every decoration category, effects, music library, settings, slots, celebrate | merged; verdict per story is Gate E's |
 | D | mono and low-resolution layouts, fullscreen, low memory, the complete distribution in four geometries | merged; verdict per story is Gate E's |
-| E | one independent QA pass in emulation, the fix round, the soak union and `test-full` once | QA pass done (three reviewers, 40 findings); fix round in progress |
+| E | one independent QA pass in emulation, the fix round, the soak union and `test-full` once | done: three reviewers, 62 findings, four fix rounds and a final pass; the soak union 19 passed; `test-full` results in the evidence file |
 
 ## Lanes
 
@@ -135,4 +135,55 @@ installer cap) leaves out `XMASCGA.O88` and `XMCGA.XPK`.
 
 ## Open items and limitations
 
-Recorded as they are found; nothing here is done until it says S or R above.
+Every story is S; the per-story verdicts, instruments and numbers are in the
+evidence file's Gate E. What follows is open, by ruling, at the freeze.
+
+Missed targets (4.77 MHz XT, VGA):
+- a full repaint of the window takes 5.3 s (full screen 4.6 s) against the
+  3.5 s the lead set; drawing the interface's own widgets is 2.2 s of it.
+  For the same reason the action bar keeps its old pixels for about 3.4 s
+  after leaving full screen, and a greyed paging button can be 6 s late;
+- the longest gap between music ticks during a repaint is about 180 ms (110);
+- one widget on the plain 8086 look costs 38-197 ms (the lead's 12-25 ms);
+- Enter at the keyboard cursor reaches the status bar in about 340 ms (100);
+- the first item placed in a scene is fully drawn at 563 ms by the program's
+  stopwatch and about 700 ms on the glass (600); later items 397 / 410-490 ms.
+
+Minor and polish, recorded and not fixed (the code was frozen):
+- qa1-18: Shift pressed within about 0.3 s of the previous arrow step moves
+  1 px, not 8 (the Shift sample is taken on the tick, which does not run
+  while a repaint drains);
+- qa1-19: the window's resize grip flashes for one frame when the status
+  bar repaints;
+- qa1-20: a page-turn key pressed during the page's 2 s disk read is queued,
+  not dropped;
+- qa1-22: with every effect at its highest, one typed letter in eight
+  echoes at about 204 ms;
+- qa2-24: after a dialog closes over a selector, Enter picks the page's
+  first card (the arrows still start from the selection);
+- qa3-15: after a selector reads its pictures the radio's middle button
+  shows Play while the music is playing;
+- on black-and-white CGA small ornaments are shapes, not detail, and a
+  candle is a bright mark (qa2-05, qa2-20); in a CGA window the room's
+  bottom three rows are hidden (full screen shows them);
+- the hand-off scene is held in a pinned claim (tests/pins.txt): a
+  relocation proc or a bss buffer would retire the line;
+- `xt_render_strip` empties the queue on a degenerate rect; nothing
+  produces one.
+
+Not tested: a 101-key keyboard on an XT-class machine (only on the 286);
+the hand-off on EGA and on the 720 KB set; a low-memory refused hand-off;
+the read-only second instance (it cannot start in 640 KB). Nobody has
+listened to the music.
+
+For the owner, in the operating system and not changed here:
+- `apps/os88data.inc` `od_enter` keeps the APPDATA cluster it found across a
+  disk swap (the save that landed on a content disk); the package walks
+  afresh and checks for its own file;
+- `kernel/mouse.inc` `kbd_track` records a 101-key keyboard's fake shifts
+  (E0 2A, E0 AA) as the real Shift in the key map; the package remembers
+  Shift from before the arrow;
+- the loader refuses a program (`LD_EBAD`) after a disk swap on a machine
+  without a change line until the disk window is refreshed;
+- `apps/os88partsbody.inc` has no quiet lazy fetch, so its "Cannot read my
+  parts" toast appears beside a package's own prompt.
