@@ -133,7 +133,9 @@ if DLG:
         ui.open("..", expect="nav", win=w)          # MEDIA -> B:\
         ui.open("APPS", expect="nav", win=w)        # ...a folder that pages
         ui.settle()
-        cx, cy = w.x + 1, w.y + w.title_h
+        # A full-width Disk window has no left frame pixel (wm_content).
+        # Keep the test's independent list/column/arrow derivation below.
+        cx, cy = ui._word("fm_cx"), w.y + w.title_h
         listb = int.from_bytes(m.read(m.sym("fm_listb"), 2), "little")
         x2 = cx + (w.w - 2 - os88geom.FM_CHCOLW) - 1
         x1, y1, y2 = x2 - (FM_SB_W - 1), cy + FM_ROW_Y0, cy + listb - 1
@@ -200,7 +202,7 @@ with paging_disk() as disk, M.launch("build/os8088-360.img", apps=disk,
         sys.exit("no window")
 
     # the bar, computed the way fm_sbset does
-    cx, cy = w[0] + 1, w[1] + w[4]
+    cx, cy = _u16(m.read(m.sym("fm_cx"), 2), 0), w[1] + w[4]
     listb = int.from_bytes(m.read(m.sym("fm_listb"), 2), "little")
     x2 = cx + (w[2] - 2) - 1
     x1, y1, y2 = x2 - (FM_SB_W - 1), cy + FM_ROW_Y0, cy + listb - 1
@@ -219,7 +221,7 @@ with paging_disk() as disk, M.launch("build/os8088-360.img", apps=disk,
     dispcp.open_named(m, mo, m.sym, M.settle, w[0], w[1], "APPS")
     M.settle(m)
     w = disk_win(m)
-    cx, cy = w[0] + 1, w[1] + w[4]
+    cx, cy = _u16(m.read(m.sym("fm_cx"), 2), 0), w[1] + w[4]
     listb = int.from_bytes(m.read(m.sym("fm_listb"), 2), "little")
     x2 = cx + (w[2] - 2) - 1
     x1, y1, y2 = x2 - (FM_SB_W - 1), cy + FM_ROW_Y0, cy + listb - 1
