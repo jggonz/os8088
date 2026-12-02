@@ -120244,6 +120244,15 @@ Only `cpu_info` stays in `.text` — it is API slot 0x0101, an inline cell
 that IS the one word read (§20.3), and answers all
 session.
 
+On tier zero, the boot overlay tests `AAD 16` with AH=1 and AL=0.
+Intel multiplies AH by the operand and returns 16. The NEC V20/V30 uses
+radix ten and returns 10. In the latter case `OSAPI_CPU_INFO` reports
+`CPU_F_NEC` (AH bit 5, 20h). AL stays `CPU_8086`. The bit identifies the
+NEC family among the supported XT processors.
+The probe uses 8086 instructions and needs neither a timer interrupt nor a
+writable vector. A consumer requiring 8080 execution must also establish
+that the processor implements the mode. Some later NEC cores omit it.
+
 ### 60.2 The tier is INFORMATION, not permission (binding)
 
 Nothing branches on `[cpu_tier]` to decide whether the store above 1MB is
@@ -143650,7 +143659,7 @@ surface names ONE RunCPM file:
 
 | what | from |
 |---|---|
-| the boot banner, the exit text, the load sequence — the banner's `Built` line is the pinned upstream commit's date, **`e698e8ab59c2de915b23be7f5b146a5c621f5c76` (2026-07-21 20:43:19 −0400)**, not `__DATE__`/`__TIME__` (a build stamp would break the byte-for-byte rebuild); `tools/getruncpm.py`'s pin is the same hash, so the two cannot drift. **Four stated deviations**: that `Built` line; `CPU is 8086 native` (this core's own `CPU_IS`); the clock estimate's two decimals and smaller burst; and **`FILEBASE is ./` is not printed** — every desktop build defines `FILEBASE` (`abstraction_posix.h` `"./"`, `abstraction_windows.h` `".\"`) and `main.c` 96–99 prints it after the CCP line, but the base here is the launch folder and a package has no path string to name it by | `RunCPM/main.c` (66–105, 125–137), `cpu_mhz.h` |
+| the boot banner, the exit text, the load sequence — the banner's `Built` line is the pinned upstream commit's date, **`e698e8ab59c2de915b23be7f5b146a5c621f5c76` (2026-07-21 20:43:19 −0400)**, not `__DATE__`/`__TIME__` (a build stamp would break the byte-for-byte rebuild); `tools/getruncpm.py`'s pin is the same hash, so the two cannot drift. **Four stated deviations**: that `Built` line; `CPU is 8086 native` (this core's own `CPU_IS`) or `CPU is NEC V20/V30 (Alt-N: native 8080)` after a verified mode switch; the clock estimate's two decimals and smaller burst; and **`FILEBASE is ./` is not printed** — every desktop build defines `FILEBASE` (`abstraction_posix.h` `"./"`, `abstraction_windows.h` `".\"`) and `main.c` 96–99 prints it after the CCP line, but the base here is the launch folder and a package has no path string to name it by | `RunCPM/main.c` (66–105, 125–137), `cpu_mhz.h` |
 | version, CCPHEAD, the memory layout constants (TPA 60K, BDOS 0xEC00 = TPASIZE×1024−1024, BIOS 0xFE00, CCP 0xE400 = BDOS−0x800) | `RunCPM/globals.h` |
 | page zero, the BIOS/BDOS jump pages, RST 08h/10h handoff, DPB/DPH | `RunCPM/cpm.h` `_PatchBIOS`/`_PatchCPM` |
 | BIOS entries BOOT..SECTRAN and their register answers | `RunCPM/cpm.h` `_Bios` |
@@ -144116,6 +144125,34 @@ by `os88_onkey`. Every callback that can run (paint, key, click —
 so a wake `os88_wm_wake` refused with −1 (the 16-record event ring full of
 other events, nothing posted) cannot park a running machine past the next
 paint, key or click.
+
+#### Native 8080 transient programs on the NEC V20/V30
+
+Alt+N at an idle or blocked prompt loads a named 8080 .COM through the
+same A/0 and launch-folder search as Alt+L. It requires the §60.1
+`CPU_F_NEC` signature and a package-local BRKEM/RETEM round trip which
+exchanges two registers in 8080 mode. Ordinary CCP commands and Alt+L
+run the Z80 core.
+Warm boot restores the Z80 CCP. Choosing an 8080 binary is explicit since a
+.COM has no CPU tag and the two processors differ even on arithmetic flags.
+
+RunCPM copies bounded straight-line guest instructions to its own code
+segment. The NEC fetches them there and accesses data and the guest stack
+through the 64 KB guest segment. A memory write ends the block so the next
+fetch sees self-modified code. Control transfers, console and disk handoffs,
+virtual ports and interrupt enables stay under RunCPM's control. An
+undocumented opcode ends the transient with its address. Each UI wake runs
+at most 64 blocks. A read-only loop of up to six bytes followed by a
+conditional jump to its start can execute eight iterations per block.
+The package restores x86 execution before re-enabling interrupts.
+The package saves and restores the software vectors it borrows under that
+same interrupt mask. No borrowed vector or cached physical address survives a slice.
+
+`tests/rcv20.py` runs an 8,192-iteration arithmetic loop through both loaders,
+checks the result, and copies a .COM with Digital Research PIP. On MartyPC's
+4.77 MHz V20 profile the loop took 495 ms in 8080 mode and 1,155 ms in the
+Z80 interpreter, timed by BDOS 248 in 55 ms ticks. Physical V20 timing
+remains unmeasured.
 
 ### 74.1 The kernel additions: a UI-task wake, and a quiet goto that moves the instance
 

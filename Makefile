@@ -12221,7 +12221,7 @@ RUNCPMDIR := $(BUILD)/runcpm-disk
 # so no later wave adds a file the build does not know.
 RUNCPMSRC := apps/runcpm/rcterm.c apps/runcpm/rccpm.c apps/runcpm/rcfs.c \
              apps/runcpm/rcabout.c
-RUNCPMINC := apps/runcpm/rcz80.inc apps/runcpm/rcmem.inc apps/runcpm/rcband.inc
+RUNCPMINC := apps/runcpm/rc8080.inc apps/runcpm/rcz80.inc apps/runcpm/rcmem.inc apps/runcpm/rcband.inc
 RUNCPMHOST := apps/runcpm/build.sh apps/runcpm/hosttest/os88.h \
               apps/runcpm/hosttest/rcuitest.c apps/runcpm/hosttest/rcfstest.c \
               apps/runcpm/hosttest/rcmemtest.asm \

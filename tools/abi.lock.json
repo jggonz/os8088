@@ -1,6 +1,6 @@
 {
  "DRV_VER": {
-  "fingerprint": "22667ff81e2cd52eced8e0f5522b854140621c1eb032e6c830da2bc3afdeee69",
+  "fingerprint": "f70ed8f1dbcbd6f82ad3ca578f388c33ae0f3dd27eebb61b9ffcbf4d2e28e597",
   "version": 14
  },
  "HD_ABI_VER": {
@@ -8,7 +8,7 @@
   "version": 7
  },
  "PKG_FMT": {
-  "fingerprint": "3553807f0bb8118f56a262aca9a762733109fd432bfa97ba1afcd2f1f022b09a",
+  "fingerprint": "678de6fc9e1e0d9d4585a62226235fec0904b06cdc7e54fc6dfbd27722170b0e",
   "version": 13
  },
  "VX_ABI_VER": {
@@ -2710,6 +2710,20 @@
    "to": 14
   },
   {
+   "fingerprint": "f0a2e7bf50a6d6c36c11beece165c120d8a4b7ce138616bf35bf5001ab9f80e7",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "Publish the NEC XT-family signature in CPU_INFO AH bit 5, preserving the CPU tier.",
+   "to": 13
+  },
+  {
+   "fingerprint": "76268695ed096f3b9c1f354bf689b6a895535093d6feb64b44c3e381aec14460",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "Publish the NEC XT-family signature in CPU_INFO AH bit 5, preserving the CPU tier.",
+   "to": 14
+  },
+  {
    "fingerprint": "2e04badec3779ce77c2e03be5825f9de8cb03cf41b4d89d8a02743f80a0052b6",
    "from": 13,
    "guard": "PKG_FMT",
@@ -2724,6 +2738,20 @@
    "to": 14
   },
   {
+   "fingerprint": "2133ebcfdac42e98553afafb2080c7e6763256ebd01ee044faed859fa88b7d0a",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "Combine the optional CGA window class layout word and NEC XT-family CPU_INFO bit 5 without changing existing package or driver versions.",
+   "to": 13
+  },
+  {
+   "fingerprint": "f3e4ac134b5535119d6d0fd3666cbf23748f2a5683418c5785586ee06c534de8",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "Combine the optional CGA window class layout word and NEC XT-family CPU_INFO bit 5 without changing existing package or driver versions.",
+   "to": 14
+  },
+  {
    "fingerprint": "3553807f0bb8118f56a262aca9a762733109fd432bfa97ba1afcd2f1f022b09a",
    "from": 13,
    "guard": "PKG_FMT",
@@ -2735,6 +2763,20 @@
    "from": 14,
    "guard": "DRV_VER",
    "reason": "Record the paint-scoped keyboard glyph query for seven-row CGA documents alongside the optional live title inset.",
+   "to": 14
+  },
+  {
+   "fingerprint": "678de6fc9e1e0d9d4585a62226235fec0904b06cdc7e54fc6dfbd27722170b0e",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "Combine the optional NEC XT-family CPU_INFO flag and CGA class layout with the appended active-glyph query; existing SDK cells, flags and versions remain compatible.",
+   "to": 13
+  },
+  {
+   "fingerprint": "f70ed8f1dbcbd6f82ad3ca578f388c33ae0f3dd27eebb61b9ffcbf4d2e28e597",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "Combine the optional NEC XT-family CPU_INFO flag and CGA class layout with the appended active-glyph query; existing SDK cells, flags and versions remain compatible.",
    "to": 14
   }
  ]
