@@ -432,8 +432,14 @@ flushed to a MIDI port.
 
 ## 10. Persistence
 
-10.1 **Where.** `SYSTEM/APPDATA/` on the package's volume, through
-`apps/os88data.inc`. A missing or unwritable folder is survived in memory
+10.1 **Where.** `SYSTEM/APPDATA/` on the PROGRAM disk - the volume and folder
+the package was launched from - through `apps/os88data.inc`. Before any
+write, slot read or directory query the package stands in its launch folder
+again and confirms its own file is there (the disk in the drive IS the
+program disk), then walks root, `SYSTEM`, `APPDATA` afresh: no folder
+cluster is ever reused across calls, because the disk may have been changed.
+When the program disk is not in the drive the answer is "insert the program
+disk", with Retry and Cancel, and the scene stays in memory. A missing or unwritable folder is survived in memory
 with a plain message. File operations run on the UI task only, never from
 paint; a save is one `OSAPI_FS_OP` progress operation.
 
@@ -475,8 +481,9 @@ editing starts: steady editing, effects and music never touch a disk.
 11.3 **Distribution.** 1.44 MB and 1.2 MB: one disk. 720 KB and 360 KB: a
 program disk that is itself a complete usable scene set, plus content disks,
 each labelled by what it holds (the plan lists the files per disk and
-the measured free clusters). Every disk carries `SYSTEM/APPDATA`. The full
-set delivers all 16 rooms and 16 trees on both depths.
+the measured free clusters). Only a PROGRAM disk carries `SYSTEM/APPDATA`: a content disk has none, so a
+save can never be made on one. The full set delivers all 16 rooms and 16
+trees at every depth.
 
 ## 12. Lifecycle
 

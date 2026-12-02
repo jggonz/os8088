@@ -81,10 +81,10 @@ FILES = {
 # a complete game (every tree and Kyiv in colour, every room in black and
 # white) and a rooms disk. 360 KB: four disks; the program disk carries a
 # small starter pack so a first scene needs no swap on either kind of machine.
-# XMASCGA.O88 sits beside XMASTREE.O88 on every program disk (the windowed
-# program starts it BY NAME from its own folder, XMASTREE-SPEC 14) and again
-# beside XMCGA.XPK, so a CGA-colour player can also run it from the disk that
-# holds its pictures with no swap at all.
+# XMASCGA.O88 sits beside XMASTREE.O88 on every PROGRAM disk only (the windowed
+# program starts it BY NAME from its own folder, XMASTREE-SPEC 14, and a program
+# started from a content disk could not save and would take it for its home);
+# the content disks carry XMCGA.XPK, asked for by name.
 ALL = ["XMASTREE.O88", "HELP.TXT", "XMBASE.XPK", "XMROOM1.XPK", "XMROOM2.XPK",
        "XMMONO.XPK", "XMCGA.XPK", "XMASCGA.O88"]
 DISKS = [
@@ -96,7 +96,7 @@ DISKS = [
          files=["XMASTREE.O88", "HELP.TXT", "XMBASE.XPK", "XMMONO.XPK",
                 "XMASCGA.O88"]),
     dict(img="xmastree720b.img", kb=720, set=2, of=2, title="Rooms and CGA disk",
-         files=["XMROOM1.XPK", "XMROOM2.XPK", "XMCGA.XPK", "XMASCGA.O88"]),
+         files=["XMROOM1.XPK", "XMROOM2.XPK", "XMCGA.XPK"]),
     dict(img="xmastree360.img", kb=360, set=1, of=4, title="Program disk",
          files=["XMASTREE.O88", "HELP.TXT", "XMSTART.XPK", "XMASCGA.O88"]),
     dict(img="xmastree360b.img", kb=360, set=2, of=4,
@@ -106,8 +106,15 @@ DISKS = [
          title="Colour trees and rooms 9-16 disk",
          files=["XMBASE.XPK", "XMROOM2.XPK"]),
     dict(img="xmastree360d.img", kb=360, set=4, of=4, title="CGA colour disk",
-         files=["XMASCGA.O88", "XMCGA.XPK"]),
+         files=["XMCGA.XPK"]),
 ]
+
+
+def is_program(d):
+    """Only a disk that carries XMASTREE.O88 has SYSTEM/APPDATA: a save goes to
+    the disk the program was started from, so a content disk with the folder
+    could take one when swapped in (QA qa2-01 damaged one that way)."""
+    return "XMASTREE.O88" in d["files"]
 
 
 def build_dir(arg):
@@ -156,6 +163,8 @@ def disk_text(d):
     if d["of"] > 1 and d["set"] > 1:
         out.append("Play from the Program disk. The game asks for this")
         out.append("disk when you choose something that is kept on it.")
+    if not is_program(d):
+        out.append("Nothing is saved on this disk: scenes go to the Program disk.")
     out.append("To install on a hard disk, copy every file of every")
     out.append("disk of the set into one folder named XMASTREE.")
     return "\r\n".join(out) + "\r\n"
@@ -170,7 +179,7 @@ def plan(bdir):
         for n in d["files"]:
             sz, est = file_size(n, bdir)
             fl.append((n, sz, clusters(sz, cb), est))
-        fixed = 2 + clusters(len(disk_text(d)), cb)       # folders, XMDISK.TXT
+        fixed = (2 if is_program(d) else 0) + clusters(len(disk_text(d)), cb)  # folders, XMDISK.TXT
         if any(n.endswith(".O88") for n in d["files"]):
             fixed += 1                                    # ASSOC.DAT
         used = fixed + sum(c for _, _, c, _ in fl)
@@ -255,7 +264,7 @@ def build_one(d, bdir, out_dir):
     img = os.path.join(out_dir, d["img"])
     disk = [sys.executable, os.path.join(ROOT, "tools", "os88disk.py")]
     r = subprocess.run(disk + ["-o", img, "--size", str(d["kb"])] + args +
-                       ["--folder", "SYSTEM/APPDATA"],
+                       (["--folder", "SYSTEM/APPDATA"] if is_program(d) else []),
                        capture_output=True, text=True, cwd=ROOT)
     txt = (r.stdout + r.stderr).strip()
     if r.returncode:

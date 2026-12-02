@@ -34,6 +34,7 @@ void xu_quit(void);
 static struct os88_mouse xu_mouse;
 static int xu_mx = -1, xu_my = -1, xu_mt;
 static int xu_lx, xu_ly;
+static int xu_bykey;            /* the last input was a key: focus rings show */
 
 #include "xt_ui_w.c"
 #include "xt_ui_au.c"
@@ -388,13 +389,23 @@ void xt_tick(void)
 /* the wake (no gfx lock): the UI's deferred file work */
 void xt_wake(void)
 {
+    int p, r;
     if (!xu_ready) return;
     if (xu_swap_pend) xu_swap_go();
     if (xu_swap_due) { xu_swap_due = 0; xu_pend = P_SWAP; xu_pend_go = 1; }
     if (xu_pend_go) {
         xu_pend_go = 0;
         xu_inwake = 1;
-        xu_do_pend();
+        /* the load itself on the wake's own frame, the shallowest the UI
+         * task's stack gets (rt: one overlay call deeper reached 386 of 512) */
+        p = xu_pend;
+        r = 0;
+        if (p == P_START || p == P_SLOT) xt_stage_cancel();
+        if (p == P_START) r = xt_scene_start((XTWord)xu_selroom, (XTWord)xu_seltree, 0);
+        else if (p == P_TREE) r = xt_cmd_set_tree((XTByte)xu_pmode);
+        else if (p == P_ROOM) r = xt_cmd_set_room((XTByte)xu_pmode, 0);
+        else if (p == P_SLOT) r = xt_files_load_slot((XTWord)xu_parg);
+        xu_do_pend(r);
         xu_inwake = 0;
         xu_sync();
     }

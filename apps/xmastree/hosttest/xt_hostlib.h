@@ -171,6 +171,9 @@ void xt_dirty(XTInt x1, XTInt y1, XTInt x2, XTInt y2)
     h_dirty_n++;
 }
 int xt_px_opaque(XTWord slot, XTInt x, XTInt y) { (void)x; (void)y; return (int)slot != h_opaque_off; }
+static int h_noprog, h_prog_depth, h_prog_checks;
+int xt_prog_enter(void) { h_prog_checks++; if (h_noprog) return XT_F_NEEDPROG; h_prog_depth++; return 0; }
+void xt_prog_back(void) { h_prog_depth--; }
 int xt_data_enter(void) { if (h_enter_fail) return -1; h_data_depth++; return 0; }
 void xt_data_back(void) { h_data_depth--; }
 static HU void dirty_clear(void) { h_dirty_n = 0; }

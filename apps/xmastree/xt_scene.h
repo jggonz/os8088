@@ -190,6 +190,11 @@ extern int xt_px_opaque(XTWord slot, XTInt x, XTInt y);
 /* The data folder (SYSTEM/APPDATA): 0 ok, -1 not there. Always paired. */
 extern int xt_data_enter(void);
 extern void xt_data_back(void);
+/* Stand in the LAUNCH folder (re-mounting its volume) and confirm the package's own
+ * file is there: 0 ok, else XT_F_NEEDPROG with nothing moved. xt_prog_back() returns
+ * to where the instance stood. xt_files.c defines them on the target; the harness stubs them. */
+extern int xt_prog_enter(void);
+extern void xt_prog_back(void);
 
 /* ================================ scene state ============================== */
 extern XTItem xt_item[XT_ITEMS_MAX];
@@ -372,6 +377,7 @@ void xt_cfg_defaults(void);
 #define XT_F_BUSY 11            /* the scratch is held by a prompt */
 #define XT_F_BADARG 12
 #define XT_F_SCENE 13           /* it read fine but the room/tree could not be loaded */
+#define XT_F_NEEDPROG 14        /* the program disk is not in: nothing was read or written (qa2-01) */
 #define XT_SLOTS 4
 #define XT_SLOT_EMPTY 0
 #define XT_SLOT_USED 1
