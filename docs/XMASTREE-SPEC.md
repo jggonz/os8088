@@ -427,7 +427,13 @@ drawn in 395 ms (`tests/xmrt/xmperf.py` `placement_gift` and
   1. An open dialog's panel (`xt_ui_panel`). The panel is clean long before
      the screen beneath has repainted (qa3-11).
   2. The widget the last input acted on (`xt_prior` from `xu_prior`): the
-     card under a click, or the focused widget after a key.
+     card under a click, or the focused widget after a key. When that is
+     the room (a placement), the status bar's counter and message come
+     next, ahead of Undo, Clear Room and the saved field. A placement by
+     Enter or Space at the cursor has no early room strip, because the
+     preview already shows the item where it lands. Its first visible
+     feedback is that status bar: 340-350 ms on the XT, after the widget
+     rebuild, recorded as measured (RT-QUEUE 7).
   3. The room.
   The first queued rect that meets it is cut to the part inside, which goes
   to the head; the rest is queued behind.
@@ -448,6 +454,8 @@ drawn in 395 ms (`tests/xmrt/xmperf.py` `placement_gift` and
   - Gaps between slices: 38 x 19 ms, down from 62.
   - Space selector, Right arrow: the new card is drawn first, at 420 ms (its
     own strip). Before, other damage came at 440 ms and the card at 890.
+    With ui2's frame-only selection repaint, it is the new card's frame at
+    140 ms (FIRST 137 ms).
   - The disk prompt over a repainting selector: its panel is final at
     1.6 s of a 7.0 s repaint. Before, 6.4 s of 6.8 s.
   - Check: `tests/xmrt/xmprio.py`, `xmprof.py --gaps`.
