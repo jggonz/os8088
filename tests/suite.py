@@ -15176,6 +15176,20 @@ SOAK = [
         "found and picked, Erase greyed - and checks the file kept, the "
         "kernel the floppy's and the MBR committed; then boots C: once more.",
         needs=("marty", "mtools"), serial=True, timeout=2400),
+    Row("setupwizard", "soak", py("tests/setupwizard.py"), 35.0,
+        "SPEC.md 117.11: boot the shipped real-mode setup disk in QEMU, "
+        "choose local media, write startup driver choices and boot the "
+        "installed volume. With no NIC, Setup copies only the system disk "
+        "and goes straight to Done. With an ISA NIC on restricted SLIRP, "
+        "Setup copies the paired apps disk and opens The Wire from the "
+        "installed SYSTEM folder. Read the fixed disk back for driver "
+        "settings, source bytes, the apps marker and the absent setup link. "
+        "Both installs and reboots took 29s with a cold symbol cache and "
+        "13s warm. Removing SOUND.DRV from a "
+        "private source disk fails at the driver availability check.",
+        needs=("qemu", "mtools", "nasm"),
+        wants=("build/setup.img", "build/apps.img", "build/install.bin"),
+        timeout=300),
     Row("instkeep", "soak", py("tests/instkeep.py"), 160.0,
         "SPEC.md 52.10.15: an install that KEEPS the volume's files. The "
         "fixture is MartyPC's DOS 3.3 partition with two holes punched and a "

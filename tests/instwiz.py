@@ -18,13 +18,16 @@ import os
 import re
 import struct
 import sys
+from pathlib import Path
 
 sys.path.insert(0, "tools")
 import os88marty as M                                       # noqa: E402
 import os88geom as geom                                     # noqa: E402
 import os88build                                            # noqa: E402
 
-SRC = open("apps/install/install.asm").read()
+INSTALL = Path("apps/install")
+SRC = "\n".join((INSTALL / file).read_text()
+                for file in ("install.asm", "setup-media.inc"))
 
 
 def const(name):
@@ -37,7 +40,7 @@ def const(name):
 
 P = {n: const(n) for n in ("P_WELCOME", "P_DRIVE", "P_SLOT", "P_MODE",
                             "P_CONFIRM", "P_APPS", "P_DONE", "P_STOP",
-                            "P_BUSY")}
+                            "P_BUSY", "P_DRIVERS", "P_MEDIA", "P_WIRE")}
 NAMES = {v: k for k, v in P.items()}
 BX0, BW, BGAP, BY, BH = (const(n) for n in
                          ("IN_BX0", "IN_BW", "IN_BGAP", "IN_BY", "IN_BH"))
