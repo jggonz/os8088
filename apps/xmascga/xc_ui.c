@@ -91,7 +91,8 @@ static int xc_cat(int at, const char *s)
     return at;
 }
 
-static const char *xc_why(int r)
+/* in the overlay: its words are the only resident cost of a new code */
+static const char *ovl_xc_why(int r)
 {
     switch (r) {
     case XT_R_FULL: return "128 items: remove one first";
@@ -108,6 +109,7 @@ static const char *xc_why(int r)
     case XT_R_EDGE: return "Inside the room, please";
     case XT_R_NOHEAT: return "No fireplace in this room";
     case XT_R_NOTHING: return "Nothing to undo";
+    case XT_R_HIDDEN: return "The tree hides that";
     default: return "That cannot go there";
     }
 }
@@ -178,7 +180,7 @@ void ovl_xc_palette_build(void)
 static void xc_did(int r, int sfx)
 {
     if (r == XT_R_OK) { if (sfx >= 0) xa_sfx(sfx); xc_inval(0, XC_STAT_Y, XC_W - 1, XC_H - 1); }
-    else if (r != XT_R_NOOP) { xa_sfx(XA_SFX_INVALID); xc_status(xc_why(r)); }
+    else if (r != XT_R_NOOP) { xa_sfx(XA_SFX_INVALID); xc_status(ovl_xc_why(r)); }
 }
 
 static void xc_cmd_fx(int fx)
@@ -887,7 +889,7 @@ static void ovl_xc_strip_do(int i)
     if (xc_tab == XC_T_SCENE) {
         switch (i) {
         case 0: if (xt_rm_b(XT_RM_FLAGS) & XT_RF_HEAT) xc_cmd_fx(xt_fx ^ XT_FX_FIRE);
-                else xc_status(xc_why(XT_R_NOHEAT)); break;
+                else xc_status(ovl_xc_why(XT_R_NOHEAT)); break;
         case 1: xc_cmd_fx(xt_fx ^ XT_FX_SNOW); break;
         case 2: f = (XT_FX_LIGHTS(xt_fx) + 1) % 3;
                 xc_cmd_fx((xt_fx & ~XT_FX_LIGHTS_MASK) | (f << XT_FX_LIGHTS_SHIFT)); break;

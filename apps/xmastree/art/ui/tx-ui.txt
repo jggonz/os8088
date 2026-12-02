@@ -170,6 +170,7 @@ TU_R22 "Nothing was waiting for that."
 TU_R23 "Choose a room and a tree first."
 TU_R24 "Those effects do not go together."
 TU_R25 "That did not work."
+TU_R26 "The tree would hide that."
 
 # ---- dialogs
 TU_SAVETITLE "SAVE YOUR SCENE"
