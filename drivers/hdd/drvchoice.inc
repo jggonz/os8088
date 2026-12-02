@@ -20,9 +20,9 @@ hd_icfg:
     je .fail
     call hd_idst
     jc .fail
+    mov es, [hd_ibufseg]
     call hd_icfg_files
     jc .fail
-    mov es, [hd_ibufseg]
     xor bx, bx
     xor dx, dx
     mov cx, HDC_CAP - HDC_ADD
@@ -62,23 +62,24 @@ hd_icfg:
 ; Leave all choices unapplied on failure. The operator can see the warning
 ; and complete setup or correct the choice in the installed Drivers page.
 hd_icfg_files:
+    xor bx, bx
+    xor cx, cx
     xor di, di
 .row:
     mov si, [hd_icfgtab+di]
     mov ax, [hd_icfgtab+di+2]
     test [hd_icfgwant], ax
     jz .next
-    mov al, FPL_STAT
-    call OSAPI_FILE_PLACE
-    jc .out
-    test al, 0x18
-    jnz .bad
+    xor dx, dx
+    call OSAPI_FILE_READ         ; zero capacity tests size before file data
+    jnc .bad                     ; an empty file cannot be a driver
+    cmp ax, FERR_BIG
+    jne .bad
 .next:
     add di, 4
     cmp di, hd_icfgtabend - hd_icfgtab
     jb .row
     clc
-.out:
     ret
 .bad:
     stc

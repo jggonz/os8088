@@ -19,25 +19,32 @@ in_driver_scan:
     xor dx, dx
     call OSAPI_FILE_GOTO_QM
     jc .home
+    push es
+    push ds
+    pop es
+    xor bx, bx
+    xor cx, cx
     xor di, di
 .file:
     mov si, [in_drvnames+di]
-    mov al, FPL_STAT
-    push di
-    call OSAPI_FILE_PLACE
-    pop di
-    jc .next
-    test al, 0x18                 ; directories and volume labels are not drivers
-    jnz .next
+    ; A zero-capacity read recognizes nonempty hidden driver files by name.
+    ; FERR_BIG is reported before loading any data, on FAT and HTTPFS.
+    xor dx, dx
+    call OSAPI_FILE_READ
+    jnc .next
+    cmp ax, FERR_BIG
+    jne .next
     mov ax, 1
     mov cx, di
     shr cx, 1
     shl ax, cl
     or [in_drvavail], al
+    xor cx, cx
 .next:
     add di, 2
     cmp di, 2 * IND_COUNT
     jb .file
+    pop es
 .home:
     call in_gohome
     cmp byte [in_isanic], 0
