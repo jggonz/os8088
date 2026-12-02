@@ -973,6 +973,13 @@ Four traps, the first of which you can spring by hand in one command:
   dump. Crop and zoom (`shot.py --crop --zoom`) before concluding a click was
   lost.
 
+**Sweep for orphans at the end of every build-out.** Before reporting a
+build, wave, fan-out or test pass finished, list leftover processes
+(`ps -axo pid,ppid,etime,%cpu,command | grep -E 'martypc_headless|qemu-system|86Box|os88test|os88soak'`).
+A parent PID of 1 marks an orphan, but also check its disk path and start
+time: another session may own a live one. Stop the orphans your work
+started, and report any others to the owner instead of killing them.
+
 Mouse pacing, double-click timing, the writable scratch images and when to
 reset them, 86Box's config rewriting, and what each emulator can show are all
 in docs/TESTING.md, per capability.
