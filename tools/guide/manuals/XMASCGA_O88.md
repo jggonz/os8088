@@ -12,7 +12,8 @@ In the windowed game choose **Decorate > Colour CGA Screen**: it hands your scen
 over and closes, so you carry on where you were. `XMASCGA.O88` must be in the
 same folder or disk as `XMASTREE.O88` for that.
 
-You can also start it yourself.
+You can also start it yourself from the program disk; only a program disk can
+save scenes.
 
 The program is `XMASCGA.O88`. It reads its pictures from `XMCGA.XPK`, which
 must be in the same folder or on the same disk. Double-click

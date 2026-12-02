@@ -110,6 +110,13 @@ DISKS = [
 ]
 
 
+def is_program(d):
+    """Only a disk that carries XMASTREE.O88 has SYSTEM/APPDATA: a save goes to
+    the disk the program was started from, so a content disk with the folder
+    could take one when swapped in (QA qa2-01 damaged one that way)."""
+    return "XMASTREE.O88" in d["files"]
+
+
 def build_dir(arg):
     return os.path.abspath(arg) if arg else os.path.join(ROOT, "build")
 
@@ -156,6 +163,8 @@ def disk_text(d):
     if d["of"] > 1 and d["set"] > 1:
         out.append("Play from the Program disk. The game asks for this")
         out.append("disk when you choose something that is kept on it.")
+    if not is_program(d):
+        out.append("Nothing is saved on this disk: scenes go to the Program disk.")
     out.append("To install on a hard disk, copy every file of every")
     out.append("disk of the set into one folder named XMASTREE.")
     return "\r\n".join(out) + "\r\n"
@@ -170,7 +179,7 @@ def plan(bdir):
         for n in d["files"]:
             sz, est = file_size(n, bdir)
             fl.append((n, sz, clusters(sz, cb), est))
-        fixed = 2 + clusters(len(disk_text(d)), cb)       # folders, XMDISK.TXT
+        fixed = (2 if is_program(d) else 0) + clusters(len(disk_text(d)), cb)  # folders, XMDISK.TXT
         if any(n.endswith(".O88") for n in d["files"]):
             fixed += 1                                    # ASSOC.DAT
         used = fixed + sum(c for _, _, c, _ in fl)
@@ -255,7 +264,7 @@ def build_one(d, bdir, out_dir):
     img = os.path.join(out_dir, d["img"])
     disk = [sys.executable, os.path.join(ROOT, "tools", "os88disk.py")]
     r = subprocess.run(disk + ["-o", img, "--size", str(d["kb"])] + args +
-                       ["--folder", "SYSTEM/APPDATA"],
+                       (["--folder", "SYSTEM/APPDATA"] if is_program(d) else []),
                        capture_output=True, text=True, cwd=ROOT)
     txt = (r.stdout + r.stderr).strip()
     if r.returncode:

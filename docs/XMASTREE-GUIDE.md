@@ -139,7 +139,9 @@ on with what you have. Cancelling never loses your scene, and the game never
 asks for a disk while you are only decorating. When the game asks for a disk
 it names the file, not a disk number, because which disk holds a file depends
 on the size of your floppies: match the name to the file list in `XMDISK.TXT`.
-Put the Program disk back in the drive before you save a scene.
+Scenes are saved only on the Program disk: the other disks have no
+`SYSTEM\APPDATA` folder, so a save can never land on one. If you save while
+a content disk is in the drive, the game asks for the Program disk first.
 
 ## Colour CGA
 
@@ -151,7 +153,7 @@ has unsaved changes carry over. `XMASCGA.O88` has to be in the same folder or
 disk as `XMASTREE.O88`, so it is on every program disk; if it is not there the
 game says "XMASCGA.O88 not found" and nothing changes. `XMASCGA.O88` reads its
 pictures from `XMCGA.XPK`, so that file has to be there too. You can also start it
-yourself from any disk that holds it, and **Leave** returns to the desktop. A
+yourself from the Program disk (only a program disk can save), and **Leave** returns to the desktop. A
 scene saved in one program opens in the other.
 
 ## Installing on a hard disk
