@@ -20,13 +20,16 @@
 void *xc_win;
 unsigned char xc_kind;
 int xc_swapped;
+static int xc_wait;                     /* ticks*2 waited for the starter to close */
 static int xc_started, xc_closing, xc_fail;
 int xc_swap_r = -1;                     /* xt_swap_take's answer, -1 none */
 static unsigned xc_snd;
 static unsigned char xc_fsi[OS88_FSI_SIZE];
 static struct os88_video xc_video;
 static struct os88_mouse xc_mouse;
-static int xc_mbtn = 1;                 /* held at entry: no click until released */
+static int xc_mbtn = 1;
+static int xc_mlx = -1, xc_mly = -1;    /* where the mouse was last seen */
+static int xc_tick_armed;                 /* held at entry: no click until released */
 
 static int ovl_xc_prepare(void);
 static void xc_refuse(const char *why);
@@ -35,11 +38,26 @@ static const char *ovl_xc_to_window(void);
 /* ---- what the shared sources expect of their host --------------------------- */
 XTWord xt_rows = XC_H;                  /* the pack swap records it */
 int xt_depth_mono(void) { return 2; }   /* every art read is depth 2 */
-void xt_busy_hook(int on) { (void)on; }
+unsigned xt_band;                       /* the pack reader's sector: in the frame's claim */
+void xc_band_fix(void) { if (!xt_band && xc_fseg) xt_band = os88_seg_sub(xc_fseg, XC_BAND_PARA, 32); }
+void xt_busy_hook(int on) { if (on) xc_band_fix(); }
 void xt_base_decimate(unsigned base, int planes, int rows) { (void)base; (void)planes; (void)rows; }
 void xt_alertdone(int button) { (void)button; }
 void xt_pf_noop(void) { }
-void xt_music_tick(void) { gkm_tick(); xa_tick(); }
+/* the reader asks for a wake when a split load (MIDI route) had to undo its
+ * half-done room swap: the loop re-reads the owed room on its next pass */
+static int xc_kick;
+void xt_kick(void) { xc_kick = 1; }
+/* polled from the loop and between a load's rows; TICK is the longest gap
+ * between two polls, which is what decides a stuck note (gkmus re-arms per
+ * poll) */
+void xt_music_tick(void)
+{
+    if (xc_tick_armed) xt_pf_span(xt_loading ? XT_PF_TICKLOAD : XT_PF_TICK, XT_PF_TICK);
+    xt_pf_mark(XT_PF_TICK);
+    xc_tick_armed = 1;
+    gkm_tick(); xa_tick();
+}
 
 /* ---- the loop ------------------------------------------------------------------ */
 /* the mouse in desktop pixels -> the 320 x 200 screen */
@@ -52,11 +70,15 @@ static void xc_poll_mouse(void)
     if (mx > XC_W - 1) mx = XC_W - 1;
     if (my > XC_H - 1) my = XC_H - 1;
     b = xc_mouse.btn & 3;
-    if (mx != xc_px || my != xc_py) {
+    /* only when the MOUSE moved: the arrow keys move the pointer too, and
+     * comparing with xc_px would put it back under the mouse every poll */
+    if (mx != xc_mlx || my != xc_mly) {
+        xc_mlx = mx; xc_mly = my;
         if (xc_screen == XC_S_CELEB && !xc_pon) { xc_px = mx; xc_py = my; }
         else { xc_ptr_move(mx, my); xc_ui_drag(mx, my); }
     }
     down = b & ~xc_mbtn;
+    if (down) xc_pf_input();
     if (down || (xc_mbtn & ~b)) xc_ui_click(mx, my, down, xc_mbtn & ~b);
     xc_mbtn = b;
 }
@@ -75,10 +97,11 @@ void xc_entry(void)
     ovl_xc_begin();
     while (!xc_quit) {
         k = os88_fsx_key(0);
-        if (k) xc_ui_key(k);
+        if (k) { xc_pf_input(); xc_ui_key(k); }
         xc_poll_mouse();
         xt_music_tick();
         xc_fx_tick();
+        if (xc_kick) { xc_kick = 0; ovl_xc_owed(); }
         xc_ui_tick();
         if (xc_busy_q()) xc_drain();
         else os88_fsx_wait(OS88_FSXW_VSYNC);
@@ -112,16 +135,41 @@ static void xc_refuse(const char *why)
     os88_gfx_unlock();
 }
 
-void os88_ontimer(void *win) { if (win == xc_win && !xc_closing) { xc_closing = 1; os88_wm_close(xc_win); } }
+/* the timer is either the refusal's close (xc_wmsg) or the wait for the
+ * window that started us to finish closing (xc_wait) */
+void os88_ontimer(void *win)
+{
+    if (win != xc_win || xc_closing) return;
+    if (!xc_started && !xc_wmsg) { os88_wm_wake(xc_win); return; }
+    xc_closing = 1;
+    os88_wm_close(xc_win);
+}
+
+/* everything art: before handing over (the window loads into the same
+ * memory while we are still open) and at close */
+static void xc_free_art(void)
+{
+    xc_preview_drop();
+    xt_bank_close();
+    if (xt_base) { os88_mem_free(xt_base); xt_base = 0; }
+    if (xt_tree_seg) { os88_mem_free(xt_tree_seg); xt_tree_seg = 0; }
+    if (xc_fseg) { os88_mem_free(xc_fseg); xc_fseg = 0; xt_band = 0; }
+}
 
 void os88_onwake(void *win)
 {
     int r;
     const char *m;
     if (xc_started || win != xc_win || xc_closing) return;
+    /* The window that started us (14.5) closed itself from its own wake, but
+     * its close completes on this UI task AFTER our wake returns - inside the
+     * bracket it would complete only when we leave, after we had started the
+     * window again (a second copy, read-only, short of memory). So: give the
+     * task back, two ticks at a time, until no XMASTREE window is left or
+     * about 3 s have passed. kern_small has no timer: straight on. */
+    if (xc_swapped && xc_wait < 30 && xt_other_instance()
+        && os88_wm_timer(xc_win, 2) == 0) { xc_wait++; return; }
     xc_started = 1;
-    /* now, not in main: the window that started us (14.5) has closed by this
-     * wake, so its memory is back and it is no other instance */
     xt_readonly = (XTByte)xt_other_instance();
     r = ovl_xc_prepare();
     if (r == 0) {
@@ -143,18 +191,14 @@ int os88_onclose(void *win)
     (void)win;
     xc_closing = 1;
     xa_done();
-    xc_preview_drop();
-    xt_bank_close();
-    if (xt_base) { os88_mem_free(xt_base); xt_base = 0; }
-    if (xt_tree_seg) { os88_mem_free(xt_tree_seg); xt_tree_seg = 0; }
-    if (xc_fseg) { os88_mem_free(xc_fseg); xc_fseg = 0; }
+    xc_free_art();
     return 1;
 }
 
 /* inside a compaction: assignments only (SPEC.md 66) */
 void os88_onmove(unsigned was, unsigned now)
 {
-    if (xc_fseg == was) xc_fseg = now;
+    if (xc_fseg == was) { xc_fseg = now; xt_band = 0; }    /* xc_band_fix re-derives it */
     if (xt_base == was) xt_base = now;
     if (xt_tree_seg == was) xt_tree_seg = now;
     if (xc_pre_seg == was) xc_pre_seg = now;
@@ -199,9 +243,10 @@ static void *ovl_xc_main(void)
 static int ovl_xc_prepare(void)
 {
     if (os88_mem_total_kb() < XC_MIN_FREE_KB) { xc_refuse("Needs more free memory"); return -1; }
-    xc_fseg = os88_mem_claim_p(XC_PIC_PARAS);
+    xc_fseg = os88_mem_claim_p(XC_FRAME_PARAS);
     if (!xc_fseg) { xc_refuse("Not enough memory"); return -1; }
     os88_mem_movable(xc_fseg, 1);
+    xc_band_fix();
     if (xt_bank_open() != 0) { xc_refuse("Cannot read XTDEC4.BIN"); return -1; }
     ovl_xc_palette_build();
     if (xc_swapped) xc_swap_r = xt_swap_take();
@@ -215,18 +260,21 @@ static const char *ovl_xc_to_window(void)
 {
     static struct os88_place here;
     int r;
-    if (xt_room && xt_tree) {
-        r = xt_swap_give("XMASTREE.O88", &xt_home);
-        if (r == XT_F_OK) return 0;
-        if (r == XT_SW_MISSING) return "XMASTREE.O88 not found";
-        if (r == XT_F_NOFOLDER) return "No SYSTEM\\APPDATA folder";
-        return "Cannot pass the scene";
+    xc_free_art();                      /* the window loads beside us */
+    if (xt_room && xt_tree) r = xt_swap_give("XMASTREE.O88", &xt_home);
+    else {
+        os88_file_here(&here);
+        if (os88_file_goto_q_mark(xt_home.clus, xt_home.vol) != 0) return "Insert the program disk";
+        r = xt_sw_why(xt_pkg_start("XMASTREE.O88", 0));
+        os88_file_goto_q_mark(here.clus, here.vol);
     }
-    os88_file_here(&here);
-    if (os88_file_goto_q_mark(xt_home.clus, xt_home.vol) != 0) return "Insert the program disk";
-    r = xt_pkg_start("XMASTREE.O88", 0);
-    os88_file_goto_q_mark(here.clus, here.vol);
-    return r ? "XMASTREE.O88 not found" : 0;
+    if (r == XT_F_OK) return 0;
+    if (r == XT_SW_MISSING) return "XMASTREE.O88 not found";
+    if (r == XT_SW_NOMEM) return "Not enough memory";
+    if (r == XT_SW_REFUSED) return "Window would not start";
+    if (r == XT_F_NOFOLDER) return "No SYSTEM\\APPDATA folder";
+    if (r == XT_F_NOMEDIA) return "Insert the program disk";
+    return "Cannot pass the scene";
 }
 
 void *os88_main(void) { return ovl_xc_main(); }

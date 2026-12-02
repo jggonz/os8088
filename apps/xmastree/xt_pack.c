@@ -487,6 +487,7 @@ int xp_load(int room, int tree)
 int xp_stale(void)
 {
     if (!xt_base && xt_base_room) return 1;     /* a room owed (a split load's undo) */
+    if (!xt_tree_seg && xt_tree_id) return 1;   /* a tree owed (a hand-off's release) */
     if (xt_base && (xt_base_rows != (int)xt_rows || xt_base_depth != xt_depth_mono())) return 1;
     if (xt_tree_seg && xt_tree_depth != xt_depth_mono()) return 1;
     return 0;
@@ -504,7 +505,7 @@ int xp_reload(void)
     } else if (xt_base) room = 0;       /* no base and a room named: owed */
     if (xt_tree_seg && xt_tree_depth != xt_depth_mono()) {
         os88_mem_free(xt_tree_seg); xt_tree_seg = 0;
-    } else tree = 0;
+    } else if (xt_tree_seg) tree = 0;   /* no record and a tree named: owed */
     if (!room && !tree) return XP_OK;
     return xp_load(room, tree);
 }

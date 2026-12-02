@@ -28,7 +28,8 @@ with a toast in plain words (it has neither the heap nor the window timer).
 kern_mega: no arithmetic on any claim segment (`os88_seg_sub` only).
 
 1.3 **Adapters.** VGA, EGA, CGA, Hercules and VESA through one renderer
-(section 3, section 7). Colour is `bpp >= 4`; everything else is the mono path. The layout
+(section 3, section 7); four-colour CGA full screen is the sibling program of
+section 14. Colour is `bpp >= 4`; everything else is the mono path. The layout
 is chosen from the content box (section 8.1), never from the adapter's name.
 
 1.4 **Names.** C symbols `xt_` (`ovl_xt_` in the overlay); renderer asm `xr_`;
@@ -490,35 +491,100 @@ OS-free modules (`xt_scene.c`, `xt_undo.c`, `xt_codec.c`, the row map) build
 under `XT_HOST` with target-width typedefs and are tested on the host with
 sanitizers against the production source.
 
-## 14. The colour CGA mode
+## 14. The colour CGA program
 
-14.1 **What it is.** A full-screen option in CGA 320 x 200 four-colour
-(`OS88_FSXM_CGA320`) inside SPEC.md 53's exclusive bracket (`os88_fsx_run`),
-offered from Decorate > Colour CGA Screen and Settings wherever
-`os88_fsx_caps` lists the mode (a CGA, and EGA and VGA cards too), greyed
-with the reason elsewhere. Palette 0 at high intensity on black: 1 light
-green, 2 light red, 3 yellow. Leaving it (the same key, or Esc from the top
-level) returns through FSX so the kernel restores the desktop.
+14.1 **What it is.** A sibling package, `XMASCGA.O88`
+(`apps/xmascga/`). It is built from the windowed app's scene, history,
+codec, save, pack and audio sources as SOURCE (`#include`/`%include`, never
+a copy).
+- Its whole life after the launch checks is one SPEC.md 53 bracket
+  (`os88_fsx_run`) in CGA 320 x 200 four-colour (`OS88_FSXM_CGA320`).
+- That mode is offered on a CGA, and on EGA and VGA cards.
+- Palette 0 at high intensity on black: 1 light green, 2 light red, 3
+  yellow.
+- It starts from the Disk window, or from XMASTREE's Decorate > Colour CGA
+  Screen (14.5).
+- It refuses in plain words where the mode is not offered (Hercules: "Needs
+  a CGA, EGA or VGA").
+- It refuses below 140 KB of free heap, which covers kern_small's machine.
+- A refusal made after the window exists stays on screen in that small
+  window for four seconds. A toast would die with the instance.
+- Leaving returns through FSX, so the kernel restores the desktop, the
+  palette and the clock.
 
-14.2 **Same scene, third depth.** The scene model, commands, undo, saves,
-packs and music are the ones the windowed app uses; a scene saved in either
-opens in the other. The art has a third form (`depth` 2 in a pack directory,
-pack id 5 `XMCGA.XPK`): rooms are 320 x 200 2bpp pictures (16,000 B, CGA row
-interleave applied at commit, not in the file), sprites are a 2bpp twin of
-section 4.1 (`flags` bit1; per row `wb2` mask bytes then `wb2` colour bytes, two
-bits a pixel, mask bits doubled). A logical point maps to the screen as
-`x * 5 / 7`, `y * 25 / 42`; sprites are authored at that scale, and item
-positions stay logical in the scene.
+14.2 **Same scene, third depth.** A scene saved by either program opens in
+the other, and settings are shared (XMASCFGA/B.DAT).
 
-14.3 **Screen.** The room fills the screen. The toolbox is a strip that pops
-up over the bottom rows (Tab or the right mouse edge) and hides again; a
-one-line status shows the track and the picked item. Input is polled
-(`os88_mouse`, the FSX key calls); no desktop drawing slot is called between
-entering the mode and leaving it. The entry procedure is resident; it may
-call the eager overlay.
+The art's third form is `depth` 2 in pack id 5 (`XMCGA.XPK`) and the bank
+`XTDEC4.BIN`. The bank's layout is XTDECM's: one bank, every sprite, the
+same def indices.
+- **A room record** carries the logical meta (4.5). Chunk 0 is the 320 x 200
+  picture, 16,000 B of linear 2bpp rows, bits 7-6 leftmost. The CGA bank
+  interleave is applied at commit, not in the file. Chunk 1 is the logical
+  glass mask.
+- **A tree record** carries the logical meta (4.6). Chunk 0 is a 2bpp
+  sprite.
+- **A 2bpp sprite** is `db wb, db flags (bit1 set), dw h`, then per row `wb`
+  mask bytes and `wb` colour bytes. The mask has both bits set for every
+  drawn pixel, and the colour is zero outside the mask.
+- **Sprite size.** A logical w x h sprite is `cga_w(w) = (ceil(w*5/7)+3) &
+  ~3` pixels wide and `cga_h(h) = round(h*25/42)` rows tall. The reader
+  checks both against the meta.
+- **Mapping.** A logical point maps to the screen as `x*5/7`, `y*25/42`,
+  floored. Item positions stay logical in the scene.
 
-14.4 **Clock.** The music tick is polled from the bracket's loop and between
-row groups of a repaint; the same bounded-work rule as section 7.3 applies.
+14.3 **Screen.** The room fills the screen.
+- **The toolbox** is a strip over the bottom 64 rows: tabs, two rows of
+  40x24 cells, a status line. Tab, the right button or the bottom edge shows
+  it; picking an item hides it.
+- **Panels.** Welcome, the space and tree pickers (paged lists with a
+  half-size preview), the save slots with name entry, Settings and Help are
+  full-screen panels.
+- **Ask boxes** sit over whatever screen raised them.
+- **Text** is 40 columns of the kernel's 8x8 face (OSAPI_FONT_GLYPHS,
+  copied before the bracket), always opaque.
+- **Input** is polled (`os88_fsx_key`, `os88_mouse`). Every action has both
+  a key (8.3) and a mouse route.
+- **No desktop drawing slot** is called between entering the mode and
+  leaving it.
+- **The entry procedure is resident**; it calls the eager overlay.
+- **The pointer is software.** The mouse and the arrow keys both move it.
+
+14.4 **Composition and clock.**
+- **The frame.** Changed rectangles are composed into a 16,000 B frame in
+  RAM in the window's draw order. Changed spans are then copied to B800,
+  addressing rows through the two banks by additions only.
+- **Snow.** Graphics-mode writes do not snow on a CGA, so a commit is not
+  tied to retrace. The vertical retrace only paces the idle loop.
+- **Slices.** A slice is at most 640 frame bytes, and a row of palette
+  cells wider than 40 bytes goes as two four-cell slices. The strip's bands are
+  slices of their own, and the room is not composed under the strip.
+- **Music.** The music tick is polled from the loop and between a load's
+  reads. A load pauses the music (7.3).
+- **Effects** use the window's quality tiers. Auto means Low on an 8088.
+- **The frame's claim also holds the pack reader's 512-byte band**, at a
+  512-byte boundary.
+
+14.5 **Handing the scene over.** Either program can give the live scene to
+the other.
+1. The giver writes it to `SYSTEM/APPDATA/XMASSWAP.XMS`: the save image
+   (10.2), then a four-byte trailer of {slot, 1 = unsaved, the tick it was
+   written}.
+2. The giver starts the other program BY NAME from the launch folder, using
+   `OSAPI_PKG_START`'s plain arm.
+3. The giver then closes without asking to save. The scene, its slot and its
+   unsaved state go on in the other program.
+
+The receiver looks for the file at launch (`xt_swap_arg`). It takes the file
+only while it is fresh (one minute), applies it through `xt_scene_apply`,
+and deletes it.
+
+The document arm is not used. It resolves the program through the
+association tables, which list only packages that declare an extension.
+
+A missing program is said plainly: "XMASTREE.O88 not found" or "XMASCGA.O88
+not found". The shared source is `apps/xmastree/xt_cgaswap.c` and
+`apps/xmastree/xt_cgaswap.inc`.
 
 ## 15. Verification rows (soak tier; run once in the final pass)
 
@@ -528,5 +594,5 @@ second reader), `xmastreemus` (bank second decoder, budgets),
 `xmastreetarget` (VGA XT tour, installed disk), `xmastreeperf` (placement
 feedback, slice length, music service gap), `xmastreestorage` (missing,
 corrupt, read-only, full, swap), `xmastreecga`, `xmastreeherc`,
-`xmastreeega`, `xmastreevesa`, `xmastreecga4`, `xmastreefm`, `xmastreespeaker`,
+`xmastreeega`, `xmastreevesa`, `xmascga4`, `xmastreefm`, `xmastreespeaker`,
 `xmastreemidi`, `xmastreemega286`.

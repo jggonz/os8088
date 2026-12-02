@@ -116,12 +116,21 @@ int xt_fx_visible(void)
 }
 
 /* ---- paint -------------------------------------------------------------------- */
+/* xt_cbn: one of our own input callbacks is running. A paint the kernel
+ * makes INSIDE it (Full Screen from a key or a menu: os88_fullscreen
+ * repaints the window before it returns) sits on that callback's frames and
+ * the kernel's - the deepest stack this package had (MartyPC: 144 B before
+ * the first slice ran, 360 at the widget kit). It only queues and kicks; the
+ * wake draws it from a shallow stack (DECISIONS: stack <= 368). */
+static int xt_cbn;
+
 void os88_paint(void *win)
 {
     (void)win;
     if (!xt_pf_geom()) { xt_queue_drop(); return; }
     if (os88_wm_damage(xt_win, &xt_dmg)) xt_invalidate_all();
     else xt_invalidate(xt_dmg.x1, xt_dmg.y1, xt_dmg.x2, xt_dmg.y2);
+    if (xt_cbn) { xt_kick(); return; }
     xt_flush();
     os88_wm_grow(xt_win);
 }
@@ -148,10 +157,34 @@ void xt_music(int play)
     if (play && xa_state() != XA_ST_PLAY) xa_start();
 }
 
-/* ---- callbacks ------------------------------------------------------------------- */
-void os88_onkey(int ascii, int scan, void *win)
+/* ---- the hand-off with XMASCGA.O88 (XMASTREE-SPEC 14.5) -------------------------
+ * The UI gives from xt_wake (lock free) and takes once its bank is open;
+ * these two make room for the other program and take it back. */
+int xt_swapped;                         /* xt_swap_arg's answer at launch */
+
+/* Every art claim, now: the room base, the tree, both banks, the thumbnails
+ * - XMASCGA loads into that memory while this window closes. */
+void xt_pf_release(void)
 {
-    (void)win;
+    xt_queue_drop();
+    xt_thumb_close();
+    xt_bank_close();
+    if (xt_base) { os88_mem_free(xt_base); xt_base = 0; }
+    if (xt_tree_seg) { os88_mem_free(xt_tree_seg); xt_tree_seg = 0; }
+}
+
+/* The give was refused and the window stays: all of it is owed (xp_stale
+ * names a room or tree without its record), and the next wake reads it. */
+void xt_pf_reacquire(void)
+{
+    xt_reload_owed = 1;
+    xt_kicked = 0;
+    xt_kick();
+}
+
+/* ---- callbacks ------------------------------------------------------------------- */
+static void xt_onkey(int ascii, int scan)
+{
     xt_perf_input();
     if (!ascii && scan == OS88_SCAN_ENTER) {                /* Alt+Enter, ascii 0 */
         xt_pf_fullscreen(!xt_full); return;
@@ -165,12 +198,22 @@ void os88_onkey(int ascii, int scan, void *win)
     xt_flush();
 }
 
+void os88_onkey(int ascii, int scan, void *win)
+{
+    (void)win;
+    xt_cbn++;
+    xt_onkey(ascii, scan);
+    xt_cbn--;
+}
+
 void os88_onclick(int x, int y, void *win)
 {
     (void)win;
     xt_perf_input();
-    if (xt_about_up) { xt_about_up = 0; xt_invalidate_all(); xt_flush(); return; }
-    xt_ui_click(x, y);                  /* the UI says what it dirtied */
+    xt_cbn++;
+    if (xt_about_up) { xt_about_up = 0; xt_invalidate_all(); }
+    else xt_ui_click(x, y);             /* the UI says what it dirtied */
+    xt_cbn--;
     xt_flush();
 }
 
@@ -290,15 +333,21 @@ static void ovl_xt_about(void *win)
 
 static void ovl_xt_oncmd(int item, int menu, void *win)
 {
+    xt_cbn++;
     xt_ui_cmd(item, menu, win);
+    xt_cbn--;
     xt_flush();
 }
 
 static void *ovl_xt_main(void)
 {
+    xt_swapped = xt_swap_arg();         /* first: os88_arg_file is read-and-clear */
     /* kern_small's 128KB machine (and a crowded heap) refuses here, in plain
      * words, before anything is claimed (XMASTREE-SPEC 1.2). */
-    if (os88_mem_total_kb() < XT_MIN_FREE_KB) { os88_toast("Needs more free memory", 0); return 0; }
+    if (!xt_swapped && os88_mem_total_kb() < XT_MIN_FREE_KB) {
+        os88_toast("Needs more free memory", 0);    /* a hand-off's giver is still */
+        return 0;                                   /* alive: the UI's take retries */
+    }
     xt_readonly = (XTByte)xt_other_instance();
     xp_init();
     os88_video(&xt_video);

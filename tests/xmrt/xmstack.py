@@ -7,9 +7,10 @@ Runtime lane (DECISIONS, rt round 2 item 4). tests/stk0water.py's method,
 per phase: wait until task 0 is ASLEEP with a shallow saved frame (it is then
 provably not using anything below it), fill its stack from just above the
 STK0_BOT canary to MARGIN bytes under the top with 0xCC, drive ONE phase, and
-read back the deepest byte disturbed. The phases are a whole-window repaint
-(P), a placement (2 + a click on the floor), and a room change (R: a pack
-load, the scene's meta read and the slices after it). ISR frames are
+read back the deepest byte disturbed. The phases, driven through the real UI's
+widget table (xmdrive.py), are a whole-window repaint (F: full screen), a
+placement (a gift cell + a click on the floor), and a room change (Change
+Space -> London: a pack load, the scene's meta read and the slices after it). ISR frames are
 included by construction (the tick lands on whatever stack it interrupts).
 """
 import argparse
@@ -22,6 +23,8 @@ import os88marty as M  # noqa: E402
 import os88sym  # noqa: E402
 import os88ui  # noqa: E402
 from os88mouse import Mouse  # noqa: E402
+sys.path[:0] = [os.path.dirname(os.path.abspath(__file__))]
+from xmdrive import Drive, symbols, S_SPACE, S_EDIT  # noqa: E402
 
 FILL = 0xCC
 MARGIN = 64
@@ -50,24 +53,36 @@ def main():
         m = ui.m
         S = ui._S
         ui.open_drive("B")
-        ui.open("XMASTREE.O88")
-        guest(m, 40)                      # the first load and paint
+        w = ui.open("XMASTREE.O88")
         mo = Mouse(marty=m)
+        D = Drive(ui, w, symbols(), mo)
+        D.to_editor(1, 1)
+        guest(m, 40)                      # the first load and paint
 
         def fill():
-            for _ in range(60):
+            # Every precondition is read with the guest PAUSED, and the fill is
+            # written in that same pause. Reading them while it ran and pausing
+            # afterwards was a race: with the gift tool armed, xt_tick kicks a
+            # wake every few ticks, task 0 woke between the reads and the
+            # pause, and the fill landed on its live onwake -> xt_render_slice
+            # frames (live SP 0C4D:1630 inside the fill range, BP = CCCC at the
+            # BIOS stop) - the "hang" of rt's round-2 report was this script's.
+            for _ in range(200):
+                m.pause()
                 cur = m.read(S("sch_cur"), 1)[0]
                 st = m.read(S("sch_tasks") + T_STATE, 1)[0]
                 sp = int.from_bytes(m.read(S("sch_tasks") + T_SP, 2), "little")
-                if cur != 0 and st == 2 and eq["STK0_TOP"] - MARGIN < sp <= eq["STK0_TOP"]:
-                    break
-                guest(m, 0.2)
-            else:
-                raise SystemExit("task 0 never settled asleep (sch_cur=%d T_STATE=%d SP=%04X)"
-                                 % (cur, st, sp))
-            m.pause()
-            m.write(lo, bytes([FILL]) * (hi - lo))
-            m.run()
+                r = m.regs()
+                live = r["ss"] * 16 + r["sp"]
+                if (cur != 0 and st == 2 and eq["STK0_TOP"] - MARGIN < sp <= eq["STK0_TOP"]
+                        and not lo <= live < top):
+                    m.write(lo, bytes([FILL]) * (hi - lo))
+                    m.run()
+                    return
+                m.run()
+                guest(m, 0.05)
+            raise SystemExit("task 0 never settled asleep (sch_cur=%d T_STATE=%d SP=%04X live %05X)"
+                             % (cur, st, sp, live))
 
         def water(name):
             blob = m.read(lo, hi - lo)
@@ -77,11 +92,17 @@ def main():
             print("%-10s deepest %3d of %d bytes (%d spare)%s" %
                   (name, used, size, size - used, "  (fill intact)" if deep is None else ""))
 
-        fill(); ui.press("KeyP"); guest(m, 10); water("repaint")
-        ui.press("Digit2"); guest(m, 1); mo.to(330, 320); guest(m, 1)
-        fill(); mo.click(330, 320); guest(m, 4); water("placement")
-        ui.press("Digit0"); guest(m, 1)
-        fill(); ui.press("KeyR"); guest(m, 15); water("load")
+        fill(); ui.press("KeyF"); guest(m, 15); water("repaint")
+        ui.press("KeyF"); guest(m, 15)
+        cell, _ = D.gift_cell(); guest(m, 3)
+        D.click_at(cell["x"] + cell["w"] // 2, cell["y"] + cell["h"] // 2, 2)
+        fx, fy = D.floor(); mo.to(fx, fy); guest(m, 1)
+        fill(); mo.click(fx, fy); guest(m, 4); water("placement")
+        ui.press("Escape"); guest(m, 1)
+        ui.menu_pick("Decorate", "Change Space..."); D.wait_scr(S_SPACE, "the space selector")
+        guest(m, 8)
+        D.click(7, 1)                     # select London; the next click uses it
+        fill(); D.click(7, 1, settle=0.5); D.wait_scr(S_EDIT, "London"); guest(m, 20); water("load")
     print("high water: %d of %d bytes" % (max(out.values()), size))
 
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""xmperf.py - the Gate B slice measured on MartyPC's 4.77 MHz VGA XT.
+"""xmperf.py - XMASTREE measured on MartyPC's 4.77 MHz VGA XT.
 
     python3 tests/xmrt/xmperf.py [--apps IMG] [--out JSON]
 
@@ -7,24 +7,26 @@ Runtime lane, a design-deciding measurement (XMASTREE-SPEC 2, 7.3; the slice
 budget XT_SLICE_PIT is the number it decides). It reads the package's own
 stopwatch, `_xt_pf` (apps/xmastree/xt_native.inc: {mark, last, max} x 8 in
 838 ns units of pit_now), through os88marty.pkg_read - no breakpoint, no
-pause in the measured work - after driving the slice's temporary keys:
+pause in the measured work - after driving the real UI from its own widget
+table (tests/xmrt/xmdrive.py):
 
-  launch        LOAD (Kyiv + Classic Fir from XMBASE.XPK), FULL first paint
-  (music)       on by default once the first room is in (the PC speaker here)
-  P             a whole-window repaint WITH music: FULL, SLICE max, TICK max
-  2 + click     a gift placed on the floor: FIRST (feedback), DONE
-  R             room change to London: LOAD, DONE
-  S + 6 s       snow on (Low tier on an 8088): SLICE max, TICK max
+  New Scene     Welcome -> Kyiv -> Classic Fir: LOAD, FULL first paint
+  F             full screen, the kernel repaints it whole: FULL, SLICE, TICK
+  F             back to the window, the editor repainted whole
+  (6 s idle)    the radio playing, no effects: room_rows must stay 0
+  Change Space  -> London: LOAD, FIRST, DONE (the card click is the input)
+  gift + click  the Room tab's first gift placed on the floor: FIRST, DONE
+  Snow          the toolbox toggle + 6 s (Low tier on an 8088): SLICE, TICK
 It also reports the package's image/bss/overlay and the claims it holds.
 """
 import argparse
 import json
 import os
-import re
+
 import struct
-import subprocess
+
 import sys
-import tempfile
+
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path[:0] = [os.path.join(ROOT, "tools")]
@@ -32,27 +34,13 @@ import os88marty as M  # noqa: E402
 import os88ui  # noqa: E402
 import heapmap  # noqa: E402
 from os88mouse import Mouse  # noqa: E402
+sys.path[:0] = [os.path.dirname(os.path.abspath(__file__))]
+from xmdrive import Drive, symbols, S_SPACE, S_EDIT, A_SNOW  # noqa: E402
 
 PIT_NS = 838.0965
 SLOTS = ("INPUT", "FIRST", "DONE", "SLICE", "TICK", "FULL", "LOAD", "TICKLOAD")
 ACCUM = ("COMPOSE", "UI", "OUT", "GAP")          # slots 9..12: {sum, count}
 
-
-def symbols():
-    """NASM's map of the exact build/xmastree.bin (proved byte-identical)."""
-    with tempfile.TemporaryDirectory() as tmp:
-        mp, binary = os.path.join(tmp, "map"), os.path.join(tmp, "x.bin")
-        subprocess.run(["nasm", "-f", "bin", "-w+error", "-I", "apps/", "-I", "build/",
-                        "--before", "[map all %s]" % mp, "-o", binary,
-                        "apps/xmastree/xmastree.asm"], cwd=ROOT, check=True)
-        assert open(binary, "rb").read() == open(os.path.join(ROOT, "build/xmastree.bin"), "rb").read(), \
-            "the map describes a different build/xmastree.bin"
-        out = {}
-        for line in open(mp).read().splitlines():
-            m = re.fullmatch(r"\s*([0-9A-F]+)\s+([0-9A-F]+)\s+(\w+)\s*", line)
-            if m:
-                out[m[3]] = int(m[1], 16)
-    return out
 
 
 def ms(units):
@@ -60,8 +48,8 @@ def ms(units):
 
 
 class Perf:
-    def __init__(self, m, win, off, rows):
-        self.m, self.win, self.off, self.rows = m, win, off, rows
+    def __init__(self, m, win, off, rows, rrows=None):
+        self.m, self.win, self.off, self.rows, self.rrows = m, win, off, rows, rrows
 
     def read(self):
         raw = M.pkg_read(self.m, self.win, self.off, 13 * 12)
@@ -73,6 +61,8 @@ class Perf:
             mk, tot, n = struct.unpack_from("<III", raw, (9 + i) * 12)
             out[name] = {"sum_ms": ms(tot), "count": n}
         out["rows"] = struct.unpack("<H", M.pkg_read(self.m, self.win, self.rows, 2))[0]
+        if self.rrows is not None:
+            out["room_rows"] = struct.unpack("<H", M.pkg_read(self.m, self.win, self.rrows, 2))[0]
         return out
 
     def reset(self):
@@ -81,6 +71,8 @@ class Perf:
         for i in range(13):
             pk.write(self.off + i * 12 + 4, b"\0" * 8)   # last (sum) and max (count)
         pk.write(self.rows, b"\0\0")
+        if self.rrows is not None:
+            pk.write(self.rrows, b"\0\0")
 
 
 def heap(ui):
@@ -117,37 +109,54 @@ def main():
         ui.open_drive("B")
         h0 = heap(ui)
         w = ui.open("XMASTREE.O88")
-        P = Perf(m, w, pf, syms["_xt_pf_rows"])
-        M.until(m, lambda _: P.read()["FULL"]["last_ms"] > 0 and P.read()["LOAD"]["last_ms"] > 0,
-                "the first room to load and paint", guest=180)
-        guest(m, 3)
-        rep["launch"] = P.read()
+        P = Perf(m, w, pf, syms["_xt_pf_rows"], syms.get("_xt_pf_rrows"))
         mo = Mouse(marty=m)
-        guest(m, 2)                             # the radio is on by default
+        D = Drive(ui, w, syms, mo)
+        D.to_editor(1, 1)                       # New Scene, Kyiv, Classic Fir
+        M.until(m, lambda _: P.read()["LOAD"]["last_ms"] > 0, "the first room to load", guest=120)
+        guest(m, 20)                            # its slices drain; the radio is on by default
+        rep["launch"] = P.read()
         P.reset()
-        ui.press("KeyP")                        # whole-window repaint
-        M.until(m, lambda _: P.read()["FULL"]["last_ms"] > 0, "the full repaint", guest=120)
-        rep["full_repaint_with_music"] = P.read()
+        ui.press("KeyF")                        # full screen: the kernel repaints it whole
+        M.until(m, lambda _: P.read()["FULL"]["last_ms"] > 0, "the full-screen repaint", guest=120)
+        guest(m, 2)
+        rep["full_repaint_fullscreen"] = P.read()
         P.reset()
-        ui.press("Digit2")                      # the gift tool
+        ui.press("KeyF")                        # back to the window: the editor repainted whole
+        M.until(m, lambda _: P.read()["FULL"]["last_ms"] > 0, "the windowed repaint", guest=120)
+        guest(m, 2)
+        rep["full_repaint_window"] = P.read()
+        P.reset()
+        guest(m, 6)                             # idle, the radio playing, no effects
+        rep["idle_6s"] = P.read()
+        ui.menu_pick("Decorate", "Change Space...")
+        D.wait_scr(S_SPACE, "the space selector")
+        guest(m, 8)                             # the selector's own paint drains
+        P.reset()
+        D.choose(2, S_EDIT)                     # London: a pack load
+        D.wait_scr(S_EDIT, "the editor in London")
+        guest(m, 20)
+        rep["room_change_london"] = P.read()
+        cell, gift = D.gift_cell()
+        guest(m, 3)
+        D.click_at(cell["x"] + cell["w"] // 2, cell["y"] + cell["h"] // 2, 2)
+        n0 = D.word("_xt_nitems")
+        fx, fy = D.floor()
+        mo.to(fx, fy)
         guest(m, 1)
-        cx, cy = 330, 320                       # the floor, right of the tree
-        mo.to(cx, cy)
-        guest(m, 1)
         P.reset()
-        mo.click(cx, cy)
+        mo.click(fx, fy)
         guest(m, 3)
         rep["placement_gift"] = P.read()
-        ui.press("Digit0")
+        rep["placement_gift"]["def"] = gift
+        rep["placement_gift"]["items"] = [n0, D.word("_xt_nitems")]
         guest(m, 1)
         P.reset()
-        ui.press("KeyR")                        # London
-        guest(m, 15)
-        rep["room_change_london"] = P.read()
-        P.reset()
-        ui.press("KeyS")                        # snow
-        guest(m, 6)
-        rep["snow_6s"] = P.read()
+        if D.find(A_SNOW) is not None:
+            D.click(A_SNOW, settle=6)            # snow on (Low tier on an 8088)
+            rep["snow_6s"] = P.read()
+        else:
+            rep["snow_6s"] = "no Snow toggle on this layout's tab"
         claims = ours(h0, heap(ui))
         rep["claims"] = claims
         rep["claims_total_bytes"] = sum(c["bytes"] for c in claims)

@@ -96,9 +96,9 @@ pack files (`XM*.XPK`) next to the program. Every disk has a plain-text
 |---|---|---|
 | 1.44 MB | the whole game on one disk | XMASTREE.O88, HELP.TXT, XMBASE.XPK, XMROOM1.XPK, XMROOM2.XPK, XMMONO.XPK, XMCGA.XPK, XMASCGA.O88 |
 | 1.2 MB | the whole game on one disk | XMASTREE.O88, HELP.TXT, XMBASE.XPK, XMROOM1.XPK, XMROOM2.XPK, XMMONO.XPK, XMCGA.XPK, XMASCGA.O88 |
-| 720 KB | 1 of 2: Program disk | XMASTREE.O88, HELP.TXT, XMBASE.XPK, XMMONO.XPK |
+| 720 KB | 1 of 2: Program disk | XMASTREE.O88, HELP.TXT, XMBASE.XPK, XMMONO.XPK, XMASCGA.O88 |
 | 720 KB | 2 of 2: Rooms and CGA disk | XMROOM1.XPK, XMROOM2.XPK, XMCGA.XPK, XMASCGA.O88 |
-| 360 KB | 1 of 4: Program disk | XMASTREE.O88, HELP.TXT, XMSTART.XPK |
+| 360 KB | 1 of 4: Program disk | XMASTREE.O88, HELP.TXT, XMSTART.XPK, XMASCGA.O88 |
 | 360 KB | 2 of 4: Black and white and rooms 2-8 disk | XMMONO.XPK, XMROOM1.XPK |
 | 360 KB | 3 of 4: Colour trees and rooms 9-16 disk | XMBASE.XPK, XMROOM2.XPK |
 | 360 KB | 4 of 4: CGA colour disk | XMASCGA.O88, XMCGA.XPK |
@@ -112,7 +112,7 @@ What each pack holds:
 | `XMROOM1.XPK` | rooms 2 to 8 in colour |
 | `XMROOM2.XPK` | rooms 9 to 16 in colour |
 | `XMMONO.XPK` | every room and every tree in black and white |
-| `XMCGA.XPK` | every room and tree in four-colour CGA, with `XMASCGA.O88` |
+| `XMCGA.XPK` | every room and tree in four-colour CGA, for `XMASCGA.O88` |
 | `XMSTART.XPK` | a starter room and trees, so a 360 KB program disk works alone |
 
 **On a 1.44 MB or 1.2 MB floppy** everything is on the one disk.
@@ -127,7 +127,7 @@ CGA screen in its two-colour mode) needs the Program disk and the "Black and
 white and rooms 2-8" disk. A colour machine wants the "Colour trees and rooms
 9-16" disk (all the colour trees) and the "Black and white and rooms 2-8" disk
 (rooms 2 to 8). The "CGA colour" disk holds the
-full-screen four-colour version.
+full-screen four-colour version with its pictures.
 
 ### Changing disks
 
@@ -140,6 +140,19 @@ asks for a disk while you are only decorating. When the game asks for a disk
 it names the file, not a disk number, because which disk holds a file depends
 on the size of your floppies: match the name to the file list in `XMDISK.TXT`.
 Put the Program disk back in the drive before you save a scene.
+
+## Colour CGA
+
+`XMASCGA.O88` is a full-screen four-colour CGA version of the same game (light
+green, light red and yellow on black), with the toolbox popping up over the
+bottom of the screen. Choose **Decorate > Colour CGA Screen**: the game hands
+your scene to `XMASCGA.O88` and closes, and the scene, its slot and whether it
+has unsaved changes carry over. `XMASCGA.O88` has to be in the same folder or
+disk as `XMASTREE.O88`, so it is on every program disk; if it is not there the
+game says "XMASCGA.O88 not found" and nothing changes. `XMASCGA.O88` reads its
+pictures from `XMCGA.XPK`, so that file has to be there too. You can also start it
+yourself from any disk that holds it, and **Leave** returns to the desktop. A
+scene saved in one program opens in the other.
 
 ## Installing on a hard disk
 
@@ -169,5 +182,4 @@ pack that fits in one installer, and can be added to a disk from The Wire.
 - A scene holds up to 128 decorations and you keep four scenes.
 - Undo goes back 24 steps.
 - On the smaller floppies a room or tree on another disk costs a disk change.
-- Full-screen four-colour CGA is a separate program, `XMASCGA.O88`, which must
-  be on the same disk as `XMCGA.XPK`.
+- Full-screen four-colour CGA is a separate program, `XMASCGA.O88`; it needs `XMCGA.XPK` (see Colour CGA below).

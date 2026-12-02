@@ -11,6 +11,7 @@
 %define CC_PKG_NAME 'XMASTREE'
 %define CC_ICON "xmastree/icon.inc"
 %define CC_STACK_CLASS OS88_HIGH | OS88_HIGHMEM
+%define CC_HAS_FSX                  ; os88_fsx_caps: the Colour CGA Screen item greys by it
 %define CC_HAS_ONKEY
 %define CC_HAS_ONCLICK
 %define CC_HAS_ONMOUSEUP
@@ -55,4 +56,5 @@
 %include "cc/gkmus.inc"             ; the kit's music and effects (SPEC.md 133.8)
 %include "xmastree/xt_native.inc"   ; APPDATA, other instance, DECOMP, alert
 %include "xmastree/xt_draw.inc"     ; the room compositor (XR-API, draw lane)
+%include "xmastree/xt_cgaswap.inc"  ; OSAPI_PKG_START by name, for the hand-off
 CC_IMAGE_END

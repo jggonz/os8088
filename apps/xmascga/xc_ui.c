@@ -50,12 +50,22 @@ static int xc_msg_up;
 #define XC_A_TREE    4
 #define XC_A_DISCARD 5
 #define XC_A_WELCOME 6
+#define XC_A_DISK    7                  /* the insert-disk prompt: Retry / Cancel */
+static int xc_retry;                    /* what Retry repeats: XC_R_* */
+#define XC_R_PICK    1                  /* ovl_xc_use_pick */
+#define XC_R_SLOT    2                  /* the slot load in xc_ask_arg */
+#define XC_R_PREVIEW 3                  /* a picker's preview */
+#define XC_R_OWED    4                  /* the room a split load owes */
 static int xc_ask, xc_ask_sel, xc_ask_nb, xc_ask_ret, xc_ask_arg;
 static const char *xc_ask_l1, *xc_ask_l2, *xc_ask_b[3];
 
+/* a text row the current slice reaches: the composers test it BEFORE they
+ * build a line, so a slice pays only for the lines it shows */
+static int xc_rowvis(int row) { return row * 8 <= xc_cy2 && row * 8 + 7 >= xc_cy1; }
+
 static void xc_tx(int col, int row, const char *s, int ink, int paper)
 {
-    xc_text(col * 8, row * 8, s, ink, paper);
+    if (xc_rowvis(row)) xc_text(col * 8, row * 8, s, ink, paper);
 }
 
 static void xc_rows(int r1, int r2) { xc_inval(0, r1 * 8, XC_W - 1, r2 * 8 + 7); }
@@ -152,12 +162,14 @@ void ovl_xc_palette_build(void)
 {
     int id, t;
     XTDef *d;
+    xc_icon_flush();                    /* the bank was (re)opened */
     xc_ntab[0] = xc_ntab[1] = xc_ntab[2] = 0;
     for (id = 1; id < 64; id++) {
         d = xt_def((XTWord)id);
         if (!d || d->tab > 2 || xc_ntab[d->tab] >= 24) continue;
         t = d->tab;
         xc_tabdef[t][xc_ntab[t]++] = (unsigned char)id;
+        xc_icon_warm(id);
     }
 }
 
@@ -313,8 +325,13 @@ static void xc_status_row(void)
 {
     int at;
     const char *t;
-    if (xc_msg) { xc_tx(0, 24, "                                        ", XC_YELLOW, XC_BLACK);
-                  xc_tx(0, 24, xc_msg, XC_YELLOW, XC_BLACK); return; }
+    if (xc_msg) {                       /* padded to 40 in one pass: no cell twice */
+        for (at = 0; at < 40 && xc_msg[at]; at++) xc_buf[at] = xc_msg[at];
+        while (at < 40) xc_buf[at++] = ' ';
+        xc_buf[40] = 0;
+        xc_tx(0, 24, xc_buf, XC_YELLOW, XC_BLACK);
+        return;
+    }
     at = 0;
     if (xc_pick_def) {
         at = xc_cat(0, xt_dec_name[xc_pick_def]);
@@ -352,6 +369,7 @@ static void ovl_xc_strip(int y1, int y2)
             for (i = (xc_sfocus / XC_CELLS) * XC_CELLS; i < n && i < (xc_sfocus / XC_CELLS + 1) * XC_CELLS; i++) {
                 x = (i % 8) * XC_CELL_W; y = XC_CELL_Y + ((i % XC_CELLS) / 8) * XC_CELL_H;
                 if (y > y2 || y + XC_CELL_H - 1 < y1) continue;
+                if (x > c2 || x + XC_CELL_W - 1 < c1) continue;     /* not this slice's cells */
                 d = xc_tabdef[xc_tab][i];
                 xc_draw_icon(d, d == xc_pick_def ? xc_pick_var : 0, x + 2, y + 2, XC_CELL_W - 4, XC_CELL_H - 4);
                 xc_clip(c1, y1, c2, y2);
@@ -371,6 +389,7 @@ static void ovl_xc_strip(int y1, int y2)
             if (n > XC_CELLS) xc_tx(37, 23, xc_sfocus < XC_CELLS ? "1/2" : "2/2", XC_RED, XC_BLACK);
         } else {
             for (i = 0; i < n; i++) {
+                if (!xc_rowvis(xc_it_rc[xc_tab - XC_T_SCENE][i][0])) continue;
                 s = xc_item_label(i);
                 ink = s[0] == '(' ? XC_RED : XC_YELLOW;
                 paper = XC_BLACK;
@@ -477,6 +496,7 @@ static void ovl_xc_picker(int y1, int y2)
     } else xc_tx(19, 17, xc_treename[xc_pk_sel], XC_YELLOW, XC_BLACK);
     xc_tx(1, 21, tree ? "Enter: use this tree" : "Enter: use this space", XC_YELLOW, XC_BLACK);
     xc_tx(1, 22, "PgUp/PgDn: page   Esc: back", XC_GREEN, XC_BLACK);
+    if (xc_msg) xc_tx(0, 23, xc_msg, XC_RED, XC_BLACK);
 }
 
 static void ovl_xc_slots(void)
@@ -484,6 +504,7 @@ static void ovl_xc_slots(void)
     int i, ink, paper, at;
     xc_tx(1, 1, xc_sl_save ? "SAVE YOUR SCENE" : "OPEN A SAVED SCENE", XC_YELLOW, XC_BLACK);
     for (i = 0; i < XT_SLOTS; i++) {
+        if (!xc_rowvis(4 + 3 * i) && !xc_rowvis(5 + 3 * i)) continue;
         ink = XC_YELLOW; paper = XC_BLACK;
         if (i == xc_sl_sel) { ink = XC_BLACK; paper = XC_YELLOW; }
         at = xc_num(0, i + 1U); at = xc_cat(at, "  ");
@@ -522,6 +543,7 @@ static void ovl_xc_settings(void)
                                                 "Shuffle", "Quality", "MIDI map"};
     xc_tx(1, 1, "SETTINGS", XC_YELLOW, XC_BLACK);
     for (i = 0; i < XC_ST_N; i++) {
+        if (!xc_rowvis(4 + 2 * i)) continue;
         xc_tx(1, 4 + 2 * i, label[i], i == xc_st_sel ? XC_YELLOW : XC_GREEN, XC_BLACK);
         n = i == 0 ? XA_NROUTES : i == 5 ? 4 : 2;
         cur = i == 0 ? xa_route() : i == 1 ? xa_music() : i == 2 ? xa_sfx_on() : i == 3 ? xa_repeat()
@@ -595,7 +617,11 @@ static void ovl_xc_panel(int y1, int y2)
     else if (xc_screen == XC_S_HELP) ovl_xc_help();
 }
 
-void xc_ui_compose(int y1, int y2) { ovl_xc_panel(y1, y2); }
+void xc_ui_compose(int y1, int y2)
+{
+    ovl_xc_panel(y1, y2);
+    if (xc_ask && y2 >= 72 && y1 <= 127) ovl_xc_askbox();
+}
 
 /* ---- flows (cold) ------------------------------------------------------------------ */
 static void xc_ask_open(int kind, const char *l1, const char *l2, const char *b0,
@@ -605,15 +631,14 @@ static void xc_ask_open(int kind, const char *l1, const char *l2, const char *b0
     xc_ask_l1 = l1; xc_ask_l2 = l2;
     xc_ask_b[0] = b0; xc_ask_b[1] = b1; xc_ask_b[2] = b2;
     xc_ask_nb = b2 ? 3 : b1 ? 2 : 1;
-    xc_ask_ret = xc_screen;
-    if (!xc_room_drawn()) xc_screen = XC_S_ASK;
+    xc_ask_ret = xc_screen;             /* the screen stays: the box sits on it */
     xc_inval(24, 72, 295, 127);
 }
 
 static void xc_ask_close(void)
 {
     xc_ask = 0;
-    xc_screen = xc_ask_ret == XC_S_ASK ? XC_S_EDIT : xc_ask_ret;
+    xc_screen = xc_ask_ret;
     xc_inval_all();
 }
 
@@ -662,11 +687,31 @@ static void ovl_xc_cfg_save(void)
     if (!xt_readonly) xt_files_cfg_save();
 }
 
+/* A pack could not be read. Missing: the insert-disk prompt, naming the
+ * pack's file, whose Retry repeats `retry`. Anything else: the status line. */
+static void ovl_xc_pack_fail(int retry)
+{
+    if (xp_err != XP_E_MISSING && xp_err != XP_E_NODISK) { xc_status(xc_perr()); xa_sfx(XA_SFX_INVALID); return; }
+    xc_retry = retry;
+    xc_ask_open(XC_A_DISK, "Insert the disk with XMCGA.XPK", "in any drive, then choose Retry.",
+                "Retry", "Cancel", 0);
+}
+
+/* The room a split load had to give back (xt_pack.c's xp_owed): read it
+ * again, or ask for its disk. */
+void ovl_xc_owed(void)
+{
+    xp_owed = 0;
+    if (xp_stale() && xp_reload() != 0) ovl_xc_pack_fail(XC_R_OWED);
+    xc_inval_all();
+}
+
 /* a scene is on screen: load its art and open the editor, or say why not */
 static void ovl_xc_loaded(int r)
 {
     if (r == XT_F_OK) { ovl_xc_enter_editor(); xc_status("Scene opened"); return; }
-    xc_status(r == XT_F_SCENE ? xc_perr() : xc_ferr(r));
+    if (r == XT_F_SCENE) { ovl_xc_pack_fail(XC_R_SLOT); return; }
+    xc_status(xc_ferr(r));
     xa_sfx(XA_SFX_INVALID);
 }
 
@@ -678,7 +723,7 @@ static void ovl_xc_use_pick(void)
         if (xc_pk_mode == 0) { xc_pk_room = id; ovl_xc_picker_open(1, 0); return; }
         if (id == xt_room) { xc_go(XC_S_EDIT); return; }
         r = xt_stage_room((XTWord)id);
-        if (r) { xc_status(xc_perr()); return; }
+        if (r) { ovl_xc_pack_fail(XC_R_PICK); return; }
         xc_screen = XC_S_EDIT;
         xc_inval_all();
         if (!xt_nitems) { xt_cmd_set_room(XT_ROOM_KEEP, 0); xc_preview_drop(); xc_fx_reset(); xc_go(XC_S_EDIT); return; }
@@ -690,14 +735,14 @@ static void ovl_xc_use_pick(void)
     if (xc_pk_mode == 0) {
         xc_preview_drop();
         r = xt_scene_start((XTWord)xc_pk_room, (XTWord)id, 0);
-        if (r) { xc_status(xc_perr()); xa_sfx(XA_SFX_INVALID); return; }
+        if (r) { ovl_xc_pack_fail(XC_R_PICK); return; }
         xt_cur_slot = 255;
         ovl_xc_enter_editor();
         return;
     }
     if (id == xt_tree) { xc_go(XC_S_EDIT); return; }
     r = xt_stage_tree((XTWord)id);
-    if (r) { xc_status(xc_perr()); return; }
+    if (r) { ovl_xc_pack_fail(XC_R_PICK); return; }
     xc_screen = XC_S_EDIT;
     xc_inval_all();
     xc_ask_open(XC_A_TREE, "A new tree: move the decorations", "to it, or take them off?",
@@ -746,6 +791,13 @@ static void ovl_xc_ask_answer(int b)
     } else if (kind == XC_A_DISCARD) {
         if (b == 0) ovl_xc_loaded(xt_files_load_slot((XTWord)xc_ask_arg));
         else xc_go(XC_S_SLOTS);
+    } else if (kind == XC_A_DISK) {
+        if (b == 0) {
+            if (xc_retry == XC_R_PICK) ovl_xc_use_pick();
+            else if (xc_retry == XC_R_SLOT) ovl_xc_loaded(xt_files_load_slot((XTWord)xc_ask_arg));
+            else if (xc_retry == XC_R_OWED) xt_kick();
+            else xc_pk_shown = -1;          /* the tick asks for the preview again */
+        }
     } else if (kind == XC_A_WELCOME) {
         if (b == 0) { xc_preview_drop(); xc_wsel = 0; xc_go(XC_S_WELCOME); }
     }
@@ -784,6 +836,7 @@ static void ovl_xc_slot_do(void)
         xc_ask_open(XC_A_DISCARD, "Open it and lose unsaved work?", 0, "Open", "Cancel", 0);
         return;
     }
+    xc_ask_arg = xc_sl_sel;
     ovl_xc_loaded(xt_files_load_slot((XTWord)xc_sl_sel));
     if (xc_screen == XC_S_EDIT) ovl_xc_cfg_save();
 }
@@ -974,6 +1027,7 @@ static void xc_key_edit(int a, int sc, int sh)
         else xc_strip_set(!xc_strip);
         return;
     }
+    if (xc_dir(sc, &ddx, &ddy) || sc == XC_K_PGUP || sc == XC_K_PGDN) a = 0;   /* keypad keys under NumLock are not digits */
     if (sc == XC_K_PGUP || sc == XC_K_PGDN || (a >= '1' && a <= '6')) {
         if (!xc_strip) xc_strip_set(1);
         xc_tab = a >= '1' && a <= '6' ? a - '1' : (xc_tab + (sc == XC_K_PGUP ? XC_NTABS - 1 : 1)) % XC_NTABS;
@@ -1174,7 +1228,7 @@ void xc_ui_tick(void)
         kind = xc_screen == XC_S_TREES ? XP_KIND_TREE : XP_KIND_ROOM;
         xc_pk_shown = xc_pk_sel;
         r = xc_preview_load(kind, xc_pk_sel + 1);
-        if (r) xc_status(xc_perr());
+        if (r && !xc_ask) ovl_xc_pack_fail(XC_R_PREVIEW);
         xc_inval(152, 24, XC_W - 1, 127);
     }
     (void)xc_msg_up;

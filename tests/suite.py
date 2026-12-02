@@ -3650,6 +3650,14 @@ SOAK = [
         "(docs/XMASTREE-SPEC.md 3, 4, 7)",
         needs=("marty", "nasm"),
         wants=("build/xmdraw360.img", "build/os8088-360.img")),
+    Row("xmascga4", "soak", py("tests/xmascga4.py"), 120.0,
+        "XMASCGA.O88, the colour-CGA screen, on the 5150 CGA XT (360KB): the "
+        "SPEC.md 53 bracket, palette 0 high on the glass, Welcome, both "
+        "pickers, the editor, a bauble placed by keys, fire and snow, Leave "
+        "back to the desktop; prints FULL/LOAD/FIRST/DONE/SLICE/TICK and the "
+        "claims (docs/XMASTREE-SPEC.md 14)",
+        needs=("marty", "nasm"),
+        wants=("build/xmascga360.img", "build/os8088-360.img")),
     Row("xmastreehost", "soak", py("apps/xmastree/hosttest/xmastree_host.py", "scene"), 25.0,
         "XMASTREE-SPEC 6: the PRODUCTION scene model, commands and undo "
         "(xt_scene.c, xt_undo.c, xt_codec.c) under target-width types with "
