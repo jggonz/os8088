@@ -82,9 +82,12 @@ void xu_scr_card(int i)
     int x, y, w, h, id, sel, th, fh, tw, ty, kind;
     x = xu_wx[i]; y = xu_wy[i]; w = xu_ww[i]; h = xu_wh[i];
     id = xu_spage * xu_cpp_sel + xu_wn[i] + 1;
-    sel = id == xu_sel_id();
+    /* the chosen card is told by its 2 px frame ALONE (qa1-15: a selection
+     * move redraws two frames, never a picture or a name): gold, against
+     * grey; on 1 bpp white against none */
+    sel = xu_wf[i] & F_ON;
     kind = xu_scr == XU_S_SPACE ? 1 : 2;
-    bx_fill(x, y, x + w - 1, y + h - 1, sel ? XT_C_GOLD : (xt_bpp < 4 ? XT_C_WHITE : 7));
+    bx_fill(x, y, x + w - 1, y + h - 1, sel ? XT_C_GOLD : (xt_bpp < 4 ? XT_C_NAVY : 7));
     bx_fill(x + 2, y + 2, x + w - 3, y + h - 3, XT_C_NAVY);
     xu_fcard = xu_lay == XT_LAY_FULL ? xu_fbig : xu_fbody;
     fh = bx_fonth(xu_fcard);
@@ -99,10 +102,9 @@ void xu_scr_card(int i)
     }
     ty += th + 2;
     gk_text(x + 3, ty, w - 6, kind == 1 ? XU_CAT(XU_CAT_CITY + id) : XU_CAT(XU_CAT_TREE + id),
-        sel ? XT_C_GOLD : XT_C_WHITE, xu_fcard, GK_CENTRE | GK_FIT);
+        XT_C_WHITE, xu_fcard, GK_CENTRE | GK_FIT);
     if (kind == 1)
         gk_text(x + 3, ty + fh + 1, w - 6, XU_CAT(XU_CAT_LABEL + id), XT_C_WHITE, xu_fsm, GK_CENTRE | GK_FIT);
-    if (sel) bx_spr(x + w - 18, y + 4, XT_S_CHECK);
 }
 
 /* ---- Welcome --------------------------------------------------------- */
@@ -198,7 +200,7 @@ static void xu_selector(int cx, int cy, int cw, int ch)
     first = xu_spage * xu_cpp_sel + 1;
     for (k = 0; k < xu_cpp_sel; k++) {
         n = first + k;
-        xu_xk = n * 3 + (n == xu_sel_id() ? 1 : 0) + (xt_thumb_at(xu_scr == XU_S_SPACE ? XP_KIND_ROOM : XP_KIND_TREE, n) ? 64 : 0);
+        xu_xk = n * 4 + (xt_thumb_at(xu_scr == XU_S_SPACE ? XP_KIND_ROOM : XP_KIND_TREE, n) ? 64 : 0);
         xu_cg = G_LIST; xu_add(K_CARD, A_CARD, k, gx + (k % cols) * cw2, gy + (k / cols) * chh + 2, cw2 - 4, chh - 4,
             xu_scr == XU_S_SPACE ? XU_CAT(XU_CAT_CITY + n) : XU_CAT(XU_CAT_TREE + n),
             F_FOC | (n == xu_sel_id() ? F_ON : 0));
