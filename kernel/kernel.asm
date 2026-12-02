@@ -1074,6 +1074,18 @@ ksg_%1_%2:
   %endif
 %endif
 
+; ...and SPEC.md 9.17's CGA LIGHT PEN - LIGHTPEN.DRV's drv_tab row and its
+; arms in osapi_mouse and osapi_mouse_feed. kern_big and kern_emu. NOT
+; kern_mega, by the owner's decision: drv_boot_x runs before mega_enter, and a
+; pen ticked in SYSTEM.CFG would leave its worker alive across the switch,
+; which mega_enterf refuses - a 286 with a CGA card would boot in real mode.
+; Bit 15 stays the pen's there, unused
+%ifdef KERN_BIG
+  %ifndef KERN_MEGA
+    %define DRV_PEN 1
+  %endif
+%endif
+
 ; ...and SPEC.md 37.90's RTC LADDER, for a reason that is about the HARDWARE
 ; and not about the bytes (SPEC.md 37.0.1). All four rungs are chips a 128KB
 ; machine cannot have:
@@ -7085,16 +7097,26 @@ MARK_FNVEC  equ $ - mark_fvec
 ; (task_sleep, task_yield, wm_clip_set, wm_content: the Bounce task's). No
 ; kind has a task now.
 ; =============================================================================
+%ifdef KERN_SMALL
+cw_kretf:           retf                ; (kern_small's is still a byte of its own,
+%endif                                  ; below: the door's parity there)
+cw_clk_snapshot:        call clk_snapshot
+%ifdef KERN_SMALL
+                    retf
+%else
 cw_kretf:           retf                ; THE .text `retf` an image's hand-built
+%endif
                                         ; far hop lands a near `ret` on: DOCK.DRV's
                                         ; dkk_* stubs, EXTD.DRV's exk_go and
                                         ; CTRL.DRV's cp_kgo. It was the tail of
                                         ; cw_app_close_win until that shim went
                                         ; behind the rare door (kernel size pass
-                                        ; 19, P4 - SPEC.md 20.3.4), and is a
-                                        ; byte of its own again
-cw_clk_snapshot:        call clk_snapshot
-                    retf
+                                        ; 19, P4 - SPEC.md 20.3.4), a byte of its
+                                        ; own after that, and is the tail of
+                                        ; cw_clk_snapshot now on the big kernels
+                                        ; (kernel size pass 23, -1: their .text
+                                        ; change is even with it, and the door
+                                        ; keeps its parity)
 
 ; (...and the six the Date/Time page's editor reached here - cw_clk_mlen,
 ; _put_mon, _put2, _put4, _h12h, _ampm - went in kernel size pass 13: CTRL.DRV

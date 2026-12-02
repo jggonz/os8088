@@ -764,6 +764,14 @@
   "strings": null,
   "why": "first stamp: every page written and reviewed for the project guide, 2026-10-17"
  },
+ "LIGHTPEN_DRV": {
+  "sources": [
+   "drivers/lightpen"
+  ],
+  "stamped": "d54f9d558",
+  "strings": "4a723b72bbaa470a",
+  "why": "Document the CGA pen switch, tracking resolution and driver selection."
+ },
  "LOOM": {
   "sources": [],
   "stamped": "e4576a70",

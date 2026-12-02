@@ -356,6 +356,13 @@ summary = "Lets you use a USB mouse plugged into a Book8088's USB socket or a Pi
 short = "USB mouse on the Book8088"
 needs = "A Book8088 (CH375 USB) or a PicoMEM card"
 
+["LIGHTPEN.DRV"]
+title = "CGA light pen"
+kind = "driver"
+summary = "Uses a light pen on a CGA monitor to click and drag on the desktop."
+short = "Desktop pointer on a CGA monitor"
+needs = "A CGA card, CRT and switched light pen"
+
 ["PC1MOUSE.DRV"]
 title = "Olivetti PC1 mouse driver"
 kind = "driver"
