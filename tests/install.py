@@ -99,23 +99,71 @@ class Wizard(IW.Wizard):
 
     def install(self, want, what, limit=900.0):
         """Watch the fullscreen copy and advance using the live Next button."""
-        if getattr(self.m, "bochs", False):
-            # kern_mega under Bochs copies both disks in seconds: the click's
-            # own guest-paced settle would spend the copy before the first
-            # look, so the press is made bare and the watch starts at once
-            click, self.click = self.click, (
-                lambda x, y: self.ui.mo.click(x, y, settle=0))
-            try:
-                self.button(IW.NEXT)
-            finally:
-                self.click = click
-        else:
-            self.button(IW.NEXT)
-        bar = BarWatch(self.m)
-        lines = self.ended(what, limit=limit, sample=bar.sample)
-        bar.verdict(what)
+        feedback = CopyWatch(self) if self.fullscreen() else BarWatch(self.m)
+        # Start polling before a fast transfer can finish in the click's settle.
+        self.ui.mo.click(*self.button_xy(IW.NEXT), settle=0)
+        lines = self.ended(what, limit=limit, sample=feedback.sample)
+        feedback.verdict(what)
         self.next(want, "after Next on the log")
         return lines
+
+
+class CopyWatch:
+    """Observe the fullscreen activity and log pixels on the unfinished copy."""
+
+    GLYPH = 8
+    LOG_LEFT = IW.const("IN_LX")
+    LOG_TOP = IW.const("IN_LOGY")
+    LOG_PITCH = IW.const("IN_LOGP")
+
+    def __init__(self, wizard):
+        self.wizard = wizard
+        self.spin = None
+        self.samples = 0
+        self.dots = set()
+        self.logs = set()
+
+    def sample(self):
+        wz = self.wizard
+        spin = wz.byte("in_spin")
+        if spin == self.spin:
+            return
+        self.spin = spin
+        self.samples += 1
+        _, _, rows = wz.m.vram("cga")
+
+        # in_activity draws at the right of the footer. Its first eight cells
+        # say "Copying " and one of the following three contains the dot.
+        x = wz.word("in_screenx") + wz.word("in_screenw") - 12 * self.GLYPH
+        y = wz.word("in_screeny") + wz.word("in_screenh") - 13
+        band = rows[y:y + self.GLYPH]
+        dots = [
+            i for i in range(3)
+            if any(0 in r[x + (8 + i) * self.GLYPH:x + (9 + i) * self.GLYPH]
+                   for r in band)
+        ]
+        if len(dots) == 1 and any(0 in r[x:x + 7 * self.GLYPH] for r in band):
+            self.dots.add(dots[0])
+
+        # The log is an opaque run on each row of the work pane. Sample
+        # those runs rather than the box's border or the heading.
+        x = wz.word("in_workx") + self.LOG_LEFT
+        y = wz.word("in_worky") + self.LOG_TOP
+        width = IW.LOGC * self.GLYPH
+        pixels = b"".join(
+            bytes(row[x:x + width])
+            for n in range(IW.LOGN)
+            for row in rows[y + n * self.LOG_PITCH:y + n * self.LOG_PITCH + self.GLYPH]
+        )
+        if 0 in pixels:
+            self.logs.add(pixels)
+
+    def verdict(self, what):
+        print("  COPY       %s: %d activity samples, dot positions %s, "
+              "%d distinct log draws" %
+              (what, self.samples, sorted(self.dots), len(self.logs)))
+        assert len(self.dots) >= 2, f"{what}: Copying indicator did not animate on-screen"
+        assert len(self.logs) >= 2, f"{what}: copy log did not update on-screen"
 
 
 class BarWatch(object):

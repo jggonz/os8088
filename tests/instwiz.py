@@ -116,11 +116,14 @@ class Wizard(object):
         flags, = struct.unpack("<H", bytes(self.m.read(self.base + geom.W_FLAGS, 2)))
         return bool(flags & geom.WF_FULL)
 
-    def button(self, n):
+    def button_xy(self, n):
         left, top, right, bottom = struct.unpack("<4H", self.mem("in_rects", 8, n * 8))
         if left >= right or top >= bottom:
             raise AssertionError(f"INSTALL button {n} has no live rectangle")
-        self.click((left + right) // 2, (top + bottom) // 2)
+        return (left + right) // 2, (top + bottom) // 2
+
+    def button(self, n):
+        self.click(*self.button_xy(n))
 
     def wait(self, want, what, limit=60.0):
         def ok():
