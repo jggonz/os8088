@@ -23531,13 +23531,13 @@ xmastree: $(BUILD)/xmastree.o88
 # DISKS table), sized from the real files in clusters and built through
 # tools/os88disk.py, which verifies every image. 1.44MB and 1.2MB: one disk
 # with everything; 720KB: a program disk and a rooms disk; 360KB: four disks.
-# A file not built yet (the colour CGA sibling XMASCGA.O88 + XMCGA.XPK, the
-# 360KB starter XMSTART.XPK) is left off its image and named in the build
-# line; the $(wildcard) rebuilds the images when it appears.
+# EVERY file the plan names is a named prerequisite (no $(wildcard), which is
+# read at parse time and let a run that built XMASCGA in the same invocation
+# ship disks without it); the tool refuses an image whose file is missing.
 XMDISKS := xmastree.img xmastree120.img xmastree720.img xmastree720b.img \
            xmastree360.img xmastree360b.img xmastree360c.img xmastree360d.img
 XMDISKFILES := $(BUILD)/xmastree.o88 apps/xmastree/HELP.TXT $(XMPACKS) \
-               $(wildcard $(BUILD)/xmastree/XMCGA.XPK $(BUILD)/xmastree/XMSTART.XPK $(BUILD)/xmascga.o88) \
+               $(BUILD)/xmascga.o88 \
                tools/os88xmdisk.py tools/os88disk.py
 #> [Applications] xmastreedisk :: Christmas Tree Decorator software disks in all four floppy geometries (1.44MB, 1.2MB, two 720KB, four 360KB)
 xmastreedisk: $(addprefix $(BUILD)/,$(XMDISKS))

@@ -10,6 +10,7 @@ section .text
 ; From apps/boratype/bt_native.inc:5-11 (_bt_data_enter/_bt_data_back).
 ; 0 = standing in APPDATA, -1 = it could not be reached (nothing moved).
 _xt_data_enter:
+    mov byte [od_gen],0             ; qa2-01: never reuse a banked folder cluster (a disk may have been swapped)
     call od_enter
     sbb ax,ax
     ret
@@ -146,7 +147,7 @@ xt_ask_done:
 ; where work arises and takes spans where it ends; a host reader (MartyPC
 ; pkg_read of _xt_pf) reads last and max without pausing anything. Cheap
 ; enough to stay in the shipped build: a span is one pit_now and a compare.
-XT_PF_N equ 13
+XT_PF_N equ 14
 ; void xt_pf_mark(int i)
 _xt_pf_mark:
     push bp

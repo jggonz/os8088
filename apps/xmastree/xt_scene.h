@@ -178,11 +178,18 @@ extern int xt_defrec(XTWord id, XTByte *dst);
  * bytes) WITHOUT touching any art; its length, or 0 when it cannot be read.
  * A cheap read: used to stage a prompt's counts. */
 extern XTWord xt_hook_meta(XTWord kind, XTWord id, XTByte *dst, XTWord cap);
-/* Make `room` and `tree` the current art ATOMICALLY (0 = keep the current
- * one). On success the hook has called xt_room_meta_set() / xt_tree_meta_set()
- * with the new meta; on failure it returns nonzero and changed nothing. It
- * should call xt_room_meta_check()/xt_tree_meta_check() before it swaps art. */
+/* Make `room` and `tree` the current art (0 = keep the current one). Each
+ * is its own atomic load (DECISIONS qa2-08): on success the hook has called
+ * xt_room_meta_set() / xt_tree_meta_set() with the new meta; on failure it
+ * returns nonzero, and a part that DID load stays loaded (xt_art_have says
+ * which), so a second call reads only what is still missing. It calls
+ * xt_room_meta_check()/xt_tree_meta_check() before it swaps art. */
 extern int xt_hook_activate(XTWord room, XTWord tree);
+/* 1 when room (kind 1) or tree (kind 2) `id` is the loaded, current art. */
+extern int xt_art_have(XTWord kind, XTWord id);
+/* An abandoned two-load change: the art goes back to what the scene names
+ * (freed now, re-read by the next wake). */
+extern void xt_art_sync(void);
 /* A logical rectangle (inclusive) that must be recomposed. */
 extern void xt_dirty(XTInt x1, XTInt y1, XTInt x2, XTInt y2);
 /* 1 when slot `slot` draws an opaque pixel at room point (x,y). */
@@ -190,6 +197,11 @@ extern int xt_px_opaque(XTWord slot, XTInt x, XTInt y);
 /* The data folder (SYSTEM/APPDATA): 0 ok, -1 not there. Always paired. */
 extern int xt_data_enter(void);
 extern void xt_data_back(void);
+/* Stand in the LAUNCH folder (re-mounting its volume) and confirm the package's own
+ * file is there: 0 ok, else XT_F_NEEDPROG with nothing moved. xt_prog_back() returns
+ * to where the instance stood. xt_files.c defines them on the target; the harness stubs them. */
+extern int xt_prog_enter(void);
+extern void xt_prog_back(void);
 
 /* ================================ scene state ============================== */
 extern XTItem xt_item[XT_ITEMS_MAX];
@@ -203,8 +215,13 @@ int xt_scene_dirty(void);                       /* rev != saved_rev */
 void xt_scene_mark_saved(void);
 void xt_name_set(const char *s);                /* printable ASCII, 15 chars */
 /* Start a bare scene in (room, tree, anchor): activates both, clears items,
- * effects, name and history. XT_R_NOMEDIA/BADMETA leave the scene untouched. */
+ * effects, name and history. XT_R_NOMEDIA/BADMETA with neither part loaded
+ * leave the scene untouched; with ONE part loaded (a room and a tree on two
+ * disks, DECISIONS qa2-08) the new scene has started with that part and the
+ * other one current before, xt_start_part says which (1 room, 2 tree), and
+ * a second call loads only the other. */
 int xt_scene_start(XTWord room, XTWord tree, XTWord anchor);
+extern int xt_start_part;
 
 /* ---- definitions --------------------------------------------------------- */
 XTDef *xt_def(XTWord id);       /* 0 when unknown; valid until the next call */
@@ -372,6 +389,7 @@ void xt_cfg_defaults(void);
 #define XT_F_BUSY 11            /* the scratch is held by a prompt */
 #define XT_F_BADARG 12
 #define XT_F_SCENE 13           /* it read fine but the room/tree could not be loaded */
+#define XT_F_NEEDPROG 14        /* the program disk is not in: nothing was read or written (qa2-01) */
 #define XT_SLOTS 4
 #define XT_SLOT_EMPTY 0
 #define XT_SLOT_USED 1

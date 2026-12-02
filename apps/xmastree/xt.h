@@ -96,6 +96,8 @@ unsigned xr_fletcher(unsigned seg, unsigned off, unsigned len);
 #define xp_init ovl_xp_init
 #define xt_hook_meta ovl_xt_hook_meta
 #define xt_hook_activate ovl_xt_hook_activate
+#define xt_art_have ovl_xt_art_have
+#define xt_art_sync ovl_xt_art_sync
 #define xt_bank_open ovl_xt_bank_open
 #define xt_bank_close ovl_xt_bank_close
 #define xt_part_need ovl_xt_part_need
@@ -314,7 +316,10 @@ void xt_music_tick(void);       /* the music clock: gkm_tick, then xa_tick */
 #define XT_PF_UI       10       /* sum/count: xt_ui_strip */
 #define XT_PF_OUT      11       /* sum/count: bx_out */
 #define XT_PF_GAP      12       /* sum/count: a slice's end to the next one's start */
-extern unsigned xt_pf[78];      /* {mark lo hi, last lo hi, max lo hi} x 13 */
+extern unsigned xt_pf[84];      /* {mark lo hi, last lo hi, max lo hi} x 14 */
+#define XT_PF_STRIP    13       /* span: one strip; the longest are kept below */
+#define XT_PF_LONGN    6        /* -DXT_PF_LONGSTRIPS: strips of 55 ms+: x y w rows chrome box */
+extern int xt_pf_long[XT_PF_LONGN][6], xt_pf_nlong;
 void xt_pf_add(int i, int from);
 extern int xt_pf_rows;          /* rows composed (the perf row reads it) */
 extern int xt_pf_rrows;         /* ...of them inside the room */

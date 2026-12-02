@@ -121,7 +121,6 @@
 
 #define XU_WMAX   64
 #define XU_PALMAX 24            /* decorations on one tab */
-#define XU_GROW   3             /* a widget's dirty margin: drop shadow, focus ring */
 #define XU_MLEVELS 8            /* the radio meter's steps (xa_level: 0..8) */
 #define XU_MTICKS  6            /* ticks a meter step: 3 a second at most */
 #define XU_SWAP_TICKS 18        /* a handed-back scene is taken a second after launch */
@@ -158,6 +157,8 @@
 #define P_REDO     6
 #define P_BANK     7            /* the decoration bank */
 #define P_SWAP     8            /* a scene handed back by the colour CGA program */
+#define P_STAGET   9            /* stage tree xu_seltree (its meta read): from the wake */
+#define P_STAGER   10           /* stage room xu_selroom */
 
 /* ---- the catalog text record (tx-cat.txt: numbered lines) --------------- */
 #define XU_CAT_DEF    0         /* + def id: the decoration's name in a palette cell (7 characters) */
@@ -200,7 +201,8 @@ extern char xu_sb[64], xu_sq[2][64];
 #define xu_strip ovl_xu_strip
 #define xu_meter_to ovl_xu_meter_to
 #define xu_mend ovl_xu_mend
-#define xu_mg ovl_xu_mg
+#define xu_ext ovl_xu_ext
+#define xu_rule ovl_xu_rule
 #define xu_within ovl_xu_within
 #define xu_imap_for ovl_xu_imap_for
 #define xu_hit ovl_xu_hit
@@ -245,6 +247,7 @@ extern char xu_sb[64], xu_sq[2][64];
 #define xu_btn ovl_xu_btn
 #define xu_switch ovl_xu_switch
 #define xu_do_pend ovl_xu_do_pend
+#define xu_pend_cancel ovl_xu_pend_cancel
 #define xu_then_go ovl_xu_then_go
 #define xu_new_scene ovl_xu_new_scene
 #define xu_save_to ovl_xu_save_to
@@ -399,7 +402,8 @@ void xu_open(int dlg);
 void xu_close_dlg(void);
 void xu_disk(int code);
 void xu_run_pend(void);
-void xu_do_pend(void);
+void xu_do_pend(int r);
+const char *xu_pend_cancel(void); /* drop xu_pend as Cancel does; what to say */
 void xu_then_go(void);
 void xu_new_scene(void);
 int  xu_save_to(int slot);

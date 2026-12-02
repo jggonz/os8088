@@ -2274,6 +2274,53 @@ PACKS = [('XMBASE', [('R', 1, 0)] + [('T', i, 0) for i in range(1, 17)]),
          ('XMSTART', [(k, i, d) for d in (0, 1) for k, i in STARTER])]
 
 
+# Mono TREE keyline (QA qa2-09, DECISIONS 2026-12-01 batch 5): on a 1-bpp
+# display a small or sparse tree vanished into a busy room's dither at
+# R = 140, which keeps about 2 logical rows in 5. The pack's mono tree gets
+# the sprites' treatment, sized to SURVIVE the row map: a BLACK outline
+# round the colour silhouette, then a WHITE keyline outside it, each an
+# ellipse TREE_RING = (columns, rows) thick - 2 px across a vertical edge
+# (columns are never resampled), 3 logical rows across a horizontal edge
+# (the row map's step is 1 or 3, so 3 rows always leave one on screen). The
+# mono art inside the silhouette is kept; the 1-px halo of Tnn-m.png is
+# replaced. Everything is clipped to the tree's own w x h, so the pivot, the
+# stand line, anchors and bounding metadata do not move.
+TREE_RING = (2, 3)
+
+
+def _dilate(mask, rx, ry):
+    """mask grown by an ellipse of radii rx (columns) and ry (rows)."""
+    np = _np()
+    h, w = mask.shape
+    out = mask.copy()
+    for dy in range(-ry, ry + 1):
+        for dx in range(-rx, rx + 1):
+            if (dx / (rx + 0.5)) ** 2 + (dy / (ry + 0.5)) ** 2 > 1.0:
+                continue
+            sy0, sy1 = max(0, -dy), min(h, h - dy)
+            sx0, sx1 = max(0, -dx), min(w, w - dx)
+            out[sy0 + dy:sy1 + dy, sx0 + dx:sx1 + dx] |= mask[sy0:sy1, sx0:sx1]
+    return out
+
+
+def tree_mono_keyline(crow, mrow, ring=None):
+    """-> mono rows (0 black, 1 white, MONO_KEY) of a tree with its black
+    outline and white keyline, inside the same w x h."""
+    np = _np()
+    rx, ry = ring or TREE_RING
+    c = np.array([list(r) for r in crow])
+    m = np.array([list(r) for r in mrow])
+    sil = c != KEY
+    outl = _dilate(sil, rx, ry)
+    key = _dilate(outl, rx, ry)
+    out = np.full(c.shape, MONO_KEY, dtype=np.uint8)
+    out[key] = 1
+    out[outl] = 0
+    inner = np.where(m == MONO_KEY, 1, m)
+    out[sil] = inner[sil]
+    return [bytes(r) for r in out.astype(np.uint8)]
+
+
 def build_records(man, rmeta, tmeta):
     """-> {(kind, id, depth): record bytes} for every room and tree."""
     sys.path.insert(0, HERE)
@@ -2301,7 +2348,8 @@ def build_records(man, rmeta, tmeta):
         gw, gh, grid = canopy_bits(crow, tm['stand_y'], tm['foliage'])
         meta = P.tree_meta(tid, len(crow[0]), len(crow), tm, grid, gw, gh)
         recs[('T', tid, 0)] = P.record(meta, [P.sprite_record(crow, KEY, False)])
-        recs[('T', tid, 1)] = P.record(meta, [P.sprite_record(mrow, MONO_KEY, True)])
+        recs[('T', tid, 1)] = P.record(meta, [P.sprite_record(tree_mono_keyline(crow, mrow),
+                                                              MONO_KEY, True)])
         _, _, grow = cga_src(man, aid, cga_w(len(crow[0])), cga_h(len(crow)))
         recs[('T', tid, 2)] = P.record(meta, [P.sprite_record_cga(grow, KEY)])
     return recs
@@ -3063,12 +3111,133 @@ def _pivot(kind, rows):
     return [(xs[0] + xs[-1]) // 2, h - 1]
 
 
+# Mono HALO (QA qa2-05, DECISIONS 2026-12-01): a 1-bpp ornament on the
+# tree's 50% dither, or on a dithered floor/wall, must read on white, black
+# and any dither. Every mono sprite of a halo def is: the mask grown by one
+# pixel all round (8-neighbour) as WHITE ink, inside it the 1-px black
+# outline, then a mostly white body - its 50% checker cleared to white, its
+# solid black features kept. A light bulb: lit = solid white body, dim = a
+# black dot. The colour and CGA forms are only re-framed (key around) so
+# every depth keeps one size and one pivot: the def grows by 2 rows and by
+# 0 or 8 columns (a shift inside the existing width when it has the room),
+# the pivot by the same offset. Sprite INDICES never move.
+HALO_TABS = (0, 2)               # tree and lights tabs: on the tree
+HALO_ROOM = True                 # room tab too: mono floors and walls are dithered
+                                 # (Barcelona's patterned floor lost the cat)
+HALO_SKIP = ('FLOORBACK',)       # flat floor coverings (rug, tree skirt) ARE floor
+
+
+def halo_def(d):
+    if d['tab'] in HALO_TABS:
+        return True
+    return HALO_ROOM and d['tab'] == 1 and not any(s in HALO_SKIP for s in d['surfaces'])
+
+
+def halo_frame_box(frames):
+    """-> (new w, shift x): the columns the halo needs, from the union of
+    every frame's opaque columns (colour rows, KEY transparent)."""
+    w = len(frames[0][0])
+    used = [x for x in range(w) if any(r[x] != KEY for f in frames for r in f)]
+    left, right = used[0], w - 1 - used[-1]
+    if left >= 1 and right >= 1:
+        return w, 0
+    if left + right >= 2:
+        return w, (1 - left) if left < 1 else -(1 - right)
+    return w + 8, 1
+
+
+def _reframe(rows, w2, sx, key):
+    """rows moved right by sx (may be negative) into width w2, one key row
+    added above and below."""
+    out = [bytes([key]) * w2]
+    for r in rows:
+        nr = bytearray([key]) * w2
+        for x, v in enumerate(r):
+            if v != key and 0 <= x + sx < w2:
+                nr[x + sx] = v
+        out.append(bytes(nr))
+    out.append(bytes([key]) * w2)
+    return out
+
+
+def halo_mono(crow, mrow, bulb=None):
+    """the haloed mono form of a reframed sprite (crow/mrow already have the
+    key margin): -> rows of 0 black / 1 white / MONO_KEY."""
+    h, w = len(crow), len(crow[0])
+    op = [[crow[y][x] != KEY for x in range(w)] for y in range(h)]
+
+    def o(y, x):
+        return 0 <= y < h and 0 <= x < w and op[y][x]
+    out = []
+    for y in range(h):
+        r = bytearray()
+        for x in range(w):
+            if not op[y][x]:
+                ring = any(o(y + dy, x + dx) for dy in (-1, 0, 1) for dx in (-1, 0, 1))
+                r.append(1 if ring else MONO_KEY)
+                continue
+            edge = not all(o(y + dy, x + dx) for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+            v = mrow[y][x]
+            if v == MONO_KEY:
+                v = 1
+            if edge:
+                v = 0
+            elif bulb == 'lit':
+                v = 1
+            elif bulb == 'dim':
+                v = 0
+            elif v == 0:
+                # keep solid black (a feature), clear the checker (a tone)
+                nb = sum(1 for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1))
+                         if o(y + dy, x + dx) and mrow[y + dy][x + dx] == 0)
+                v = 0 if nb >= 1 else 1
+            r.append(v)
+        out.append(bytes(r))
+    return out
+
+
+def halo_cga(g, w2, h2, sx):
+    """the CGA form re-framed to cga_w(w2) x cga_h(h2), shifted with the
+    colour form (sx logical px, 1 row down), key elsewhere."""
+    W, H = cga_w(w2), cga_h(h2)
+    ox = max(0, min(W - len(g[0]), int(round(sx * 5 / 7.0))))
+    oy = max(0, min(H - len(g), (H - len(g) + 1) // 2))
+    out = [bytearray([KEY]) * W for _ in range(H)]
+    for y, r in enumerate(g):
+        for x, v in enumerate(r):
+            if v != KEY:
+                out[y + oy][x + ox] = v
+    return [bytes(r) for r in out]
+
+
 def cname(d):
     import re
     return re.sub('[^A-Z0-9]+', '_', d['name'].upper()).strip('_')
 
 
 HOLES_OK = set()        # deco.toml holes_ok: sprites whose small enclosed gaps are drawn
+
+
+# Four-colour KEYLINE (QA qa2-12): a red gift on London's red carpet was red
+# on red. Every XTDEC4 sprite (not the effects - flames sit in a black
+# opening, snow dots are a pixel - and not the path stamps: a bead or a bulb
+# is a pixel or two on the tree's green, and a keyline left it a black box)
+# gets a 1-px black keyline: the key pixels
+# 8-touching the body turn black, and a body pixel on the sprite's own edge
+# turns black where there is no room outside it. Size and pivot unchanged.
+def cga_keyline(rows):
+    h, w = len(rows), len(rows[0])
+    out = [bytearray(r) for r in rows]
+    for y in range(h):
+        for x in range(w):
+            v = rows[y][x]
+            if v == KEY:
+                if any(0 <= y + dy < h and 0 <= x + dx < w and rows[y + dy][x + dx] != KEY
+                       for dy in (-1, 0, 1) for dx in (-1, 0, 1)):
+                    out[y][x] = 0
+            elif y in (0, h - 1) or x in (0, w - 1):
+                out[y][x] = 0
+    return [bytes(r) for r in out]
 
 
 def build_deco(man):
@@ -3107,6 +3276,40 @@ def build_deco(man):
         mfr = _frames(mrow, nfr, where)
         gfr = _cga_frames(grow, nfr, fh, where)
         spr0 = len(sprites)
+        halo = halo_def(d)
+        piv_rows = cfr[0]
+        hw, hsx = w, 0
+        if halo:
+            allf = list(cfr)
+            for v in d['variants']:
+                if v.startswith('@'):
+                    allf += _frames(_sprite_src(man, v[1:], where)[2], nfr, where)
+            hw, hsx = halo_frame_box(allf)
+        # a def that fits the 40-row palette cell only without the halo's two
+        # rows, and has no icon, keeps its height: the halo's top and bottom
+        # ring rows are trimmed (the side rings, which every display row
+        # shows, stay; the row map drops a 1-row ring often anyway)
+        vpad = 1
+        if halo and 'icon' not in d and fh <= ICON_H < fh + 2 and w <= ICON_W:
+            vpad = 0
+
+        def hframes(cf, mf, gf):
+            """reframe/halo one variant's frames when the def has a halo"""
+            if not halo:
+                return cf, mf, gf
+            c2 = [_reframe(f, hw, hsx, KEY) for f in cf]
+            m2 = []
+            for k, f in enumerate(mf):
+                mm = _reframe(f, hw, hsx, MONO_KEY)
+                b = None
+                if d['sprite'] == 'bulb':
+                    b = 'lit' if k == 1 else 'dim'
+                m2.append(halo_mono(c2[k], mm, b))
+            if not vpad:
+                c2 = [f[1:-1] for f in c2]
+                m2 = [f[1:-1] for f in m2]
+            g2 = [halo_cga(f, hw, fh + 2 * vpad, hsx) for f in gf]
+            return c2, m2, g2
         for vi, v in enumerate(d['variants']):
             if v.startswith('@'):
                 w2, h2, c2, m2, g2 = _sprite_src(man, v[1:], where)
@@ -3118,15 +3321,24 @@ def build_deco(man):
                 vc = [_remap(f, v, where) for f in cfr] if v else cfr
                 vm = mfr
                 vg = [_cga_remap(f, v) for f in gfr] if v else gfr
+            vc, vm, vg = hframes(vc, vm, vg)
             for f in range(nfr):
                 add(vc[f], vm[f], '%s v%d f%d' % (d['sprite'], vi, f), vg[f])
         if 'small' in d:
             if 'TOPPER' not in d['surfaces']:
                 raise BuildError('%s: small forms are for toppers' % where)
             ws, hs, cs, ms, gs = _sprite_src(man, d['small'], where)
+            if halo:
+                sw2, ssx = halo_frame_box([cs])
+                cs2 = _reframe(cs, sw2, ssx, KEY)
+                ms = halo_mono(cs2, _reframe(ms, sw2, ssx, MONO_KEY))
+                gs = halo_cga(gs, sw2, hs + 2, ssx)
+                cs = cs2
             for vi, v in enumerate(d['variants']):
                 add(_remap(cs, v, where) if v else cs, ms, '%s v%d' % (d['small'], vi),
                     _cga_remap(gs, v) if v else gs)
+        if halo:
+            w, fh = hw, fh + 2 * vpad
         surf = 0
         for sname in d['surfaces']:
             surf |= 1 << SURF_BITS[sname]
@@ -3135,7 +3347,9 @@ def build_deco(man):
             fl |= 1 << FLAG_BITS[f]
         if w > 255 or fh > 255:
             raise BuildError('%s: %dx%d is over 255 (two defs)' % (where, w, fh))
-        px, py = _pivot(d.get('pivot', 'bottom'), cfr[0])
+        px, py = _pivot(d.get('pivot', 'bottom'), piv_rows)
+        if halo:
+            px, py = px + hsx, py + vpad
         if d['slot'] >= 3 * TAB_CELLS[d['tab']]:
             raise BuildError('%s: slot %d' % (where, d['slot']))
         recs[d['id']] = {'d': d, 'spr0': spr0, 'nvar': len(d['variants']), 'nfr': nfr,
@@ -3147,6 +3361,7 @@ def build_deco(man):
 
     for d in order:
         place(d)
+    first_effect = len(sprites)
     for e in cat.get('effect', []):
         where = 'deco.toml effect %s' % e['name']
         w, h, crow, mrow, grow = _sprite_src(man, e['sprite'], where)
@@ -3157,7 +3372,17 @@ def build_deco(man):
             i = add(c, m, '%s f%d' % (e['sprite'], f), gfr[f])
             first = i if first is None else first
         names[e['name']] = first
+    effects = set(range(first_effect, len(sprites)))
+    for r in recs.values():         # path stamps: a pixel or two, on the tree's green
+        if 'stamped' in r['d'].get('flags', []):
+            effects.update(range(r['spr0'], r['spr0'] + r['nvar'] * r['nfr']))
     for d in defs:
+        if d.get('icon') == '@small':
+            # the def's own small form (variant 0) is its palette icon: an
+            # existing sprite, so no index moves (the angel after its halo)
+            r = recs[d['id']]
+            icon_of[d['id']] = r['spr0'] + r['nvar'] * r['nfr']
+            continue
         if 'icon' in d:
             w, h, crow, mrow, grow = _sprite_src(man, d['icon'], 'icon of def %d' % d['id'])
             if w > ICON_W or h > ICON_H:
@@ -3198,9 +3423,9 @@ def build_deco(man):
         uniq = {}
         records = []
         tab = []
-        for crow, mrow, label, grow in sprites[lo:hi]:
+        for k, (crow, mrow, label, grow) in enumerate(sprites[lo:hi], lo):
             if cga:
-                rb = P.sprite_record_cga(grow, KEY)
+                rb = P.sprite_record_cga(grow if k in effects else cga_keyline(grow), KEY)
             else:
                 rb = P.sprite_record(mrow if mono else crow, MONO_KEY if mono else KEY, mono)
             if rb not in uniq:
