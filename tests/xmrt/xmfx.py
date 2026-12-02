@@ -8,7 +8,12 @@ then 12 guest s sampled every 0.1 s: the effects phase, the render queue
 rows; the dots must advance at least every 0.5 s; the music tick gap is the
 stopwatch's TICK max over the window.
 
-    python3 tests/xmrt/xmfx.py [--q 3] [--out JSON]
+The row `xmastreefx` (tests/suite.py) gates High: at least --min-steps (20)
+steps in the 12 s, no whole-window repaint, the dots never still for more
+than 0.5 s. Measured at 82e466a06: 26 steps, 0 repaints; the head before
+qa1-17 (e5fceffe7) gave 2 steps and 2 whole-window repaints - the red run.
+
+    python3 tests/xmrt/xmfx.py [--q 3] [--min-steps 20] [--out JSON]
 """
 import argparse
 import json
@@ -20,7 +25,7 @@ sys.path[:0] = [os.path.join(ROOT, "tools"), os.path.dirname(os.path.abspath(__f
 import os88marty as M  # noqa: E402
 import os88ui  # noqa: E402
 from os88mouse import Mouse  # noqa: E402
-from xmdrive import Drive, symbols, guest, A_SNOW, A_FIRE, A_TAB, TAB_ROOM  # noqa: E402
+from xmdrive import Drive, symbols, guest, need, APPS, A_SNOW, A_FIRE, A_TAB, TAB_ROOM  # noqa: E402
 from xmperf import Perf  # noqa: E402
 
 
@@ -28,11 +33,14 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--machine", default="os8088_xt_vga_144")
     ap.add_argument("--q", type=int, default=3)
-    ap.add_argument("--out", default=os.path.expanduser("~/Repos/xmastree-logs/rt-fx.json"))
+    ap.add_argument("--min-steps", type=int, default=20)
+    ap.add_argument("--apps", default=APPS)
+    ap.add_argument("--out")
     a = ap.parse_args()
     os.chdir(ROOT)
+    need()
     S = symbols()
-    with os88ui.boot("build/os8088.img", apps="build/xmsynth/xmtest-good.img", machine=a.machine) as ui:
+    with os88ui.boot("build/os8088.img", apps=a.apps, machine=a.machine, quick=True) as ui:
         m = ui.m
         ui.open_drive("B")
         w = ui.open("XMASTREE.O88")
@@ -67,11 +75,12 @@ def main():
     rep = dict(q=a.q, steps_12s=steps, full_repaints_12s=full, longest_still_s=round(still * 0.1, 1),
                max_qn=max(s["qn"] for s in out), max_rows=max(s["rows"] for s in out),
                tick_max_ms=p["TICK"]["max_ms"], strip_max_ms=p["STRIP"]["max_ms"], samples=out)
-    ok = full == 0 and still * 0.1 <= 0.5 and steps > 0
+    ok = full == 0 and still * 0.1 <= 0.5 and steps >= a.min_steps
     rep["ok"] = ok
-    json.dump(rep, open(a.out, "w"), indent=1)
-    print("q %d: %d steps in 12 s, %d whole-window repaints, dots still for %.1f s at most, queue max %d rects / %d rows, "
-          "tick gap %.1f ms, strip %.1f ms: %s" % (a.q, steps, full, still * 0.1, rep["max_qn"], rep["max_rows"],
+    if a.out:
+        json.dump(rep, open(a.out, "w"), indent=1)
+    print("q %d: %d steps in 12 s (at least %d), %d whole-window repaints, dots still for %.1f s at most, queue max %d rects / %d rows, "
+          "tick gap %.1f ms, strip %.1f ms: %s" % (a.q, steps, a.min_steps, full, still * 0.1, rep["max_qn"], rep["max_rows"],
                                                   rep["tick_max_ms"], rep["strip_max_ms"], "OK" if ok else "FAIL"))
     return 0 if ok else 1
 

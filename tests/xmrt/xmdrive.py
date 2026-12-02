@@ -16,6 +16,21 @@ import tempfile
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path[:0] = [os.path.join(ROOT, "tools")]
 import os88marty as M  # noqa: E402
+import os88build  # noqa: E402
+
+# The shipped 1.44 MB disk (make xmastreedisk): the package, HELP.TXT, every
+# pack and SYSTEM/APPDATA in the root - the same files tests/xmrt/mkdisk.sh's
+# "good" test disk carries, so a registered row needs nothing made by hand.
+APPS = "build/xmastree.img"
+WANTS = ("build/xmastree.img", "build/xmastree.bin", "build/os8088.img")
+
+
+def need(*paths):
+    """the row's fixtures, declared in tests/suite.py `wants=` (a no-op under
+    the runner; built through make when a script is run by hand)"""
+    from os88fixture import need as _need
+    for p in paths or WANTS:
+        _need(p)
 
 def _xu_wmax():
     """The widget table's size, from the package's own header: a copy here
@@ -36,14 +51,19 @@ GIFTS = (20, 21, 22, 23)            # XT_DEC_GIFT_BOX .. XT_DEC_GIFT_BAG
 
 
 def symbols():
-    """NASM's map of the exact build/xmastree.bin (proved byte-identical)."""
+    """NASM's map of the exact build/xmastree.bin (proved byte-identical),
+    both read from the run's tree (os88build.at: a soak's frozen copy)"""
+    built = os.path.join(ROOT, os88build.at("build/xmastree.bin"))
     with tempfile.TemporaryDirectory() as tmp:
         mp, binary = os.path.join(tmp, "map"), os.path.join(tmp, "x.bin")
-        subprocess.run(["nasm", "-f", "bin", "-w+error", "-I", "apps/", "-I", "build/",
+        subprocess.run(["nasm", "-f", "bin", "-w+error", "-I", "apps/",
+                        "-I", os.path.dirname(built) + "/",
                         "--before", "[map all %s]" % mp, "-o", binary,
                         "apps/xmastree/xmastree.asm"], cwd=ROOT, check=True)
-        assert open(binary, "rb").read() == open(os.path.join(ROOT, "build/xmastree.bin"), "rb").read(), \
-            "the map describes a different build/xmastree.bin"
+        with open(binary, "rb") as a, open(built, "rb") as b:
+            if a.read() != b.read():
+                raise SystemExit("xmdrive: the map describes a different %s - rebuild "
+                                 "(make xmastree xmastreedisk)" % built)
         out = {}
         for line in open(mp).read().splitlines():
             m = re.fullmatch(r"\s*([0-9A-F]+)\s+([0-9A-F]+)\s+(\w+)\s*", line)

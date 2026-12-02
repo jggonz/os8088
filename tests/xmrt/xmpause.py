@@ -11,9 +11,17 @@ while the editor:
      shorter than BLIP_MS between two pauses - back within ~0.3 s of the
      last read (RT-QUEUE section 5).
 DECISIONS qa3-09: clean pause, no blips, resume at position, no pause on a
-no-disk screen change.
+no-disk screen change. And no note inside a pause: the radio's meter xa_bits (gkm_level's answer each
+tick - low byte: the voices that struck a note on the route since the last
+tick) must stay 0 for every tick the player steps INSIDE a pause (gkm_last
+moved since the pause began). Positive control: the same meter must see
+notes while the radio plays.
 
-    python3 tests/xmrt/xmpause.py [--out JSON]
+The row `xmastreepause` (tests/suite.py) runs it as it stands; --negative
+un-pauses the sequencer under the selector's pause (gkm_pz = 0 while xa_st
+still says PAUSE), so notes strike inside it and the row must go red.
+
+    python3 tests/xmrt/xmpause.py [--negative] [--out JSON]
 """
 import argparse
 import json
@@ -25,12 +33,15 @@ sys.path[:0] = [os.path.join(ROOT, "tools"), os.path.dirname(os.path.abspath(__f
 import os88marty as M  # noqa: E402
 import os88ui  # noqa: E402
 from os88mouse import Mouse  # noqa: E402
-from xmdrive import Drive, symbols, guest, A_TAB, S_SPACE, S_EDIT  # noqa: E402
+from xmdrive import Drive, symbols, guest, need, APPS, A_TAB, S_SPACE, S_EDIT  # noqa: E402
 
 PLAY, PAUSE = 1, 2
 busy = []                               # per sample: drawing or loading
 owe = []                                # per sample: a resume is owed (the disk work ended)
 ldg = []                                # per sample: a pack load runs
+hit = []                                # per sample: the last tick's meter says a note struck
+tks = []                                # per sample: gkm_last, the tick the player last stepped at
+NEG = {"on": False, "done": False}      # --negative: un-pause the sequencer once
 STEP_MS = 5
 BLIP_MS = 600
 LAG_MS = 800        # 3 ticks + the strip in flight (a selector card is ~380 ms on the XT)
@@ -50,6 +61,11 @@ def sample(D, m, secs, log, until=None):
         busy.append(D.word("_xt_qn") != 0 or D.word("_xt_loading") != 0)
         owe.append(D.word("_xt_mus_wait") != 0)
         ldg.append(D.word("_xt_loading") != 0)
+        hit.append(D.bytes_("_xa_bits", 1)[0] != 0)
+        tks.append(D.word("gkm_last"))
+        if NEG["on"] and not NEG["done"] and log[-1] == PAUSE:
+            M.Pkg(m, D.win).write(D.S["gkm_pz"], b"\0")
+            NEG["done"] = True
         i += 1
         if until and i % 40 == 0 and until():
             until = None
@@ -101,24 +117,47 @@ def verdict(name, seq, expect_pause, one=False):
             early = any(bz[j:])
     if one:
         ok = ok and pauses == 1 and lag is not None and lag <= LAG_MS and early
-    print("  %-26s pauses %d, play runs between pauses %s ms, blips %s, ends %s, back %s ms after the disk work: %s"
+    h = hit[len(hit) - len(seq):]
+    tk = tks[len(tks) - len(seq):]
+    # xa_bits is the answer of the last tick that RAN, and no tick runs while
+    # task 0 is blocked in a read - so it can be the last answer from before
+    # the pause, seconds old. A sample counts only once the player has
+    # stepped inside this pause (gkm_last moved since the pause began, as of
+    # the sample before, so the tick's meter read has followed it).
+    notes, s0 = 0, None
+    for i in range(len(seq)):
+        if seq[i] != PAUSE:
+            s0 = None
+            continue
+        if s0 is None:
+            s0 = i
+            continue
+        if h[i] and tk[i - 1] != tk[s0]:
+            notes += 1
+    played = sum(1 for i in range(len(seq)) if h[i] and seq[i] == PLAY)
+    ok = ok and notes == 0
+    print("  %-26s pauses %d, play runs between pauses %s ms, blips %s, ends %s, back %s ms after the disk work, "
+          "notes struck inside a pause %d (samples with a note while playing %d): %s"
           % (name, pauses, inner, blips, {1: "PLAY", 2: "PAUSE"}.get(end, end),
-             "%s (during the repaint: %s)" % (lag, early), "OK" if ok else "FAIL"))
+             "%s (during the repaint: %s)" % (lag, early), notes, played, "OK" if ok else "FAIL"))
     bzr = runs([int(x) for x in bz])
     ow = runs([int(x) for x in o])
     lg = runs([int(x) for x in ldg[len(ldg) - len(seq):]])
-    return dict(runs=r, busy_runs=bzr, owe_runs=ow, load_runs=lg, during_repaint=early, pauses=pauses, blips=blips, end=end, resume_lag_ms=lag, ok=ok)
+    return dict(notes_in_pause=notes, notes_playing=played, runs=r, busy_runs=bzr, owe_runs=ow, load_runs=lg, during_repaint=early, pauses=pauses, blips=blips, end=end, resume_lag_ms=lag, ok=ok)
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--machine", default="os8088_xt_vga_144")
-    ap.add_argument("--out", default=os.path.expanduser("~/Repos/xmastree-logs/rt-pause.json"))
+    ap.add_argument("--apps", default=APPS)
+    ap.add_argument("--negative", action="store_true", help="un-pause the sequencer inside a pause: must FAIL")
+    ap.add_argument("--out")
     a = ap.parse_args()
     os.chdir(ROOT)
+    need()
     S = symbols()
     rep = {}
-    with os88ui.boot("build/os8088.img", apps="build/xmsynth/xmtest-good.img", machine=a.machine) as ui:
+    with os88ui.boot("build/os8088.img", apps=a.apps, machine=a.machine, quick=True) as ui:
         m = ui.m
         ui.open_drive("B")
         w = ui.open("XMASTREE.O88")
@@ -137,18 +176,23 @@ def main():
         m.key("Escape")
         sample(D, m, 3, log)
         rep["no_disk"] = verdict("no disk (tabs, Settings)", log, False)
+        if not rep["no_disk"]["notes_playing"]:       # the positive control: the meter sees notes
+            print("  FAIL the note meter (xa_bits) saw no note in %d s of play: the in-pause check is blind"
+                  % (len(log) * STEP_MS // 1000))
+            rep["no_disk"]["ok"] = False
         # 2. Change Space: the selector's pictures are one operation, one pause,
         #    and the radio is back within ~0.3 s of the read's end - not
         #    after the selector's repaint
         log = []
-        del busy[:], owe[:], ldg[:]
+        del busy[:], owe[:], ldg[:], hit[:], tks[:]
+        NEG["on"] = a.negative
         ui.menu_pick("Decorate", "Change Space...")
         sample(D, m, 30, log, until=lambda: D.scr() == S_SPACE and D.find(7, 0) is not None and D.word("_xt_qn") == 0)
         rep["selector_open"] = verdict("Change Space opens", log, True, one=True)
         # 3. the pick: the load's reads are one pause, back within ~0.3 s of
         #    the last read
         log = []
-        del busy[:], owe[:], ldg[:]
+        del busy[:], owe[:], ldg[:], hit[:], tks[:]
         cur = D.word("_xu_selroom")
         card = 2 if cur != 3 else 3
         click_card(D, mo, card)                 # select (its stage read may pause)
@@ -164,8 +208,9 @@ def main():
         m.pause()
     fails = [k for k, v in rep.items() if not v["ok"]]
     rep["fails"] = fails
-    json.dump(rep, open(a.out, "w"), indent=1)
-    print("fails:", fails, "wrote", a.out)
+    if a.out:
+        json.dump(rep, open(a.out, "w"), indent=1)
+    print("xmpause: fails %s:" % fails, "FAIL" if fails else "OK")
     return 1 if fails else 0
 
 

@@ -21,6 +21,17 @@ table (tests/xmrt/xmdrive.py):
                 FIRST, DONE (placement_next = the "next item", the 600 ms gate)
   Snow          the toolbox toggle + 6 s (Low tier on an 8088): SLICE, TICK
 It also reports the package's image/bss/overlay and the claims it holds.
+
+The row `xmastreeperf` (tests/suite.py) runs it with --stack (xmstack.py's
+three phases after it, a second boot) and gates, in guest time (pit_now, so
+host load cannot move a number): each placement's first strip <= 100 ms and
+drained <= 600 ms, first item and next item; task 0's stack <= 368 bytes in
+the repaint, the placement and the load; the package's claims <= 8. The
+window's whole repaint (FULL, ~5.3 s; target 3.5 s, a recorded miss) is
+printed and not gated.
+
+    python3 tests/xmrt/xmperf.py --stack [--first-ms 100] [--done-ms 600]
+                                 [--stack-max 368] [--claims-max 8]
 """
 import argparse
 import json
@@ -38,7 +49,7 @@ import os88ui  # noqa: E402
 import heapmap  # noqa: E402
 from os88mouse import Mouse  # noqa: E402
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__))]
-from xmdrive import Drive, symbols, S_SPACE, S_EDIT, A_SNOW  # noqa: E402
+from xmdrive import Drive, symbols, need, APPS, S_SPACE, S_EDIT, A_SNOW  # noqa: E402
 
 PIT_NS = 838.0965
 SLOTS = ("INPUT", "FIRST", "DONE", "SLICE", "TICK", "FULL", "LOAD", "TICKLOAD")
@@ -110,15 +121,21 @@ def guest(m, secs):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--apps", default="build/xmsynth/xmtest-good.img")
+    ap.add_argument("--apps", default=APPS)
     ap.add_argument("--machine", default="os8088_xt_vga_144")
-    ap.add_argument("--out", default=os.path.expanduser("~/Repos/xmastree-logs/rt-perf.json"))
+    ap.add_argument("--out")
+    ap.add_argument("--stack", action="store_true", help="xmstack.py's phases after, and gate them")
+    ap.add_argument("--first-ms", type=float, default=100.0)
+    ap.add_argument("--done-ms", type=float, default=600.0)
+    ap.add_argument("--stack-max", type=int, default=368)
+    ap.add_argument("--claims-max", type=int, default=8)
     a = ap.parse_args()
     os.chdir(ROOT)
+    need()
     syms = symbols()
     pf = syms["_xt_pf"]
     rep = {"machine": a.machine, "apps": a.apps}
-    with os88ui.boot("build/os8088.img", apps=a.apps, machine=a.machine) as ui:
+    with os88ui.boot("build/os8088.img", apps=a.apps, machine=a.machine, quick=True) as ui:
         m = ui.m
         ui.open_drive("B")
         h0 = heap(ui)
@@ -183,16 +200,25 @@ def main():
         else:
             rep["snow_6s"] = "no Snow toggle on this layout's tab"
         claims = ours(h0, heap(ui))
+        seg = "%04X" % M.pkg_seg(m, w)
         rep["claims"] = claims
+        # the package's own: its image, and what its segment owns (a system
+        # purgeable claim made meanwhile - a 5 KB TRIV cache - is not ours)
+        rep["package_claims"] = [c for c in claims if c["owner"] == seg or c["seg"] == seg]
         rep["claims_total_bytes"] = sum(c["bytes"] for c in claims)
         m.pause()
-        rep["shot"] = "rt-perf-final.png"
-        try:
-            fw, fh, px = m.fbuf()
-            M.write_png_rgb(os.path.expanduser("~/Repos/xmastree-logs/rt-shots/" + rep["shot"]), fw, fh, px)
-        except Exception as e:                  # a screenshot is a bonus
-            rep["shot"] = "not captured: %s" % e
-    json.dump(rep, open(a.out, "w"), indent=1)
+        if a.out:
+            rep["shot"] = os.path.splitext(a.out)[0] + "-final.png"
+            try:
+                fw, fh, px = m.fbuf()
+                M.write_png_rgb(rep["shot"], fw, fh, px)
+            except Exception as e:              # a screenshot is a bonus
+                rep["shot"] = "not captured: %s" % e
+    if a.stack:
+        import xmstack
+        rep["stack"] = xmstack.run(a.apps, a.machine, syms)
+    if a.out:
+        json.dump(rep, open(a.out, "w"), indent=1)
     for k, v in rep.items():
         if k == "claims":
             for c in v:
@@ -200,8 +226,45 @@ def main():
         elif isinstance(v, dict):
             print(k, {n: v[n] for n in v if not isinstance(v[n], dict) or any(v[n].values())})
     print("claims_total_bytes", rep.get("claims_total_bytes"))
-    print("wrote", a.out)
+    return gate(rep, a)
+
+
+def gate(rep, a):
+    fails = []
+    for k, what in (("placement_gift", "the first item"), ("placement_next", "the next item")):
+        p = rep[k]
+        n0, n1 = p["items"]
+        if n1 != n0 + 1:
+            fails.append("%s: the click placed nothing (items %d -> %d), so its numbers measure no placement"
+                         % (what, n0, n1))
+            continue
+        first, done = p["FIRST"]["last_ms"], p["DONE"]["last_ms"]
+        print("placement, %-14s first strip %6.1f ms (limit %.0f), drained %6.1f ms (limit %.0f)"
+              % (what + ":", first, a.first_ms, done, a.done_ms))
+        if not 0 < first <= a.first_ms:
+            fails.append("%s: the first strip after %.1f ms, limit %.0f" % (what, first, a.first_ms))
+        if not 0 < done <= a.done_ms:
+            fails.append("%s: drained after %.1f ms, limit %.0f" % (what, done, a.done_ms))
+    n = len(rep["package_claims"])
+    print("the package's claims: %d (limit %d), %d bytes; %d new claims in all"
+          % (n, a.claims_max, sum(c["bytes"] for c in rep["package_claims"]), len(rep["claims"])))
+    if not 0 < n <= a.claims_max:
+        fails.append("the package holds %d claims, limit %d" % (n, a.claims_max))
+    full = rep["full_repaint_window"]["FULL"]["last_ms"]
+    print("window repaint %.0f ms (target 3500: a recorded miss, NOT gated)" % full)
+    if "stack" in rep:
+        st = rep["stack"]
+        for ph in ("repaint", "placement", "load"):
+            if st.get(ph, 1 << 16) > a.stack_max:
+                fails.append("task 0's stack in the %s: %s bytes, limit %d of %d"
+                             % (ph, st.get(ph), a.stack_max, st["size"]))
+        print("stack: repaint %s, placement %s, load %s bytes (limit %d)"
+              % (st.get("repaint"), st.get("placement"), st.get("load"), a.stack_max))
+    for f in fails:
+        print("FAIL", f)
+    print("xmperf:", "FAIL" if fails else "OK")
+    return 1 if fails else 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

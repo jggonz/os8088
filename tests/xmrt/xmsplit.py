@@ -12,6 +12,11 @@ the disk that holds the pack the dialog names (xp_err_pack), waits out the
 motor (an XT has no change line), and presses Retry; it records every
 prompt, so a pack asked for twice in one change is a failure.
 
+The row `xmastreesplit` (tests/suite.py) runs all of it: ten changes, the
+three Cancel cases, qa3-02 and qa1-06; any FAIL line fails it. --negative
+answers every prompt with the program disk, so the same pack is asked for
+again and the row must go red.
+
     python3 tests/xmrt/xmsplit.py [--machine os8088_xt_vga] [--n 10]
 """
 import argparse
@@ -24,27 +29,30 @@ import tempfile
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 sys.path[:0] = [os.path.join(ROOT, "tools")]
 import os88marty as M  # noqa: E402
+import os88build  # noqa: E402
 import os88ui  # noqa: E402
 from os88mouse import Mouse  # noqa: E402
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__))]
-from xmdrive import Drive, symbols, guest, S_SPACE, S_TREE, S_EDIT, A_NEW  # noqa: E402
+from xmdrive import Drive, symbols, guest, need, S_SPACE, S_TREE, S_EDIT, A_NEW  # noqa: E402
 from xmperf import heap, ours  # noqa: E402
 
 A_ANS = 33
 XU_D_DISK = 6
 DISK_OF_PACK = {0: "c", 1: "b", 2: "c", 3: "b", 4: "d", 5: "a"}
 PACKS = ["XMBASE", "XMROOM1", "XMROOM2", "XMMONO", "XMCGA", "XMSTART"]
+SET = (("a", "xmastree360.img"), ("b", "xmastree360b.img"),
+       ("c", "xmastree360c.img"), ("d", "xmastree360d.img"))
+NEGATIVE = False
+WANTS = tuple("build/" + nm for _, nm in SET) + ("build/xmastree.bin", "build/os8088-360.img")
 
 
 class Set:
     def __init__(self, tmp):
         self.m, self.path, self.inb = None, {}, "a"
-        for k, nm in (("a", "xmastree360.img"), ("b", "xmastree360b.img"),
-                      ("c", "xmastree360c.img"), ("d", "xmastree360d.img")):
-            src = os.path.join(ROOT, "build", nm)
-            if os.path.exists(src):
-                self.path[k] = os.path.join(tmp, nm)
-                shutil.copy(src, self.path[k])
+        for k, nm in SET:                     # private copies: the guest writes saves
+            src = os.path.join(ROOT, os88build.at("build/" + nm))
+            self.path[k] = os.path.join(tmp, nm)
+            shutil.copy(src, self.path[k])
 
     def put(self, k):
         if k == self.inb:
@@ -80,7 +88,8 @@ def answer(D, m, S, log, cancel_at=None, limit=6):
             return n
         n += 1
         pk = st["pack"]
-        log.append({"prompt": n, "pack": PACKS[pk] if 0 <= pk < 6 else pk, "xp_err": st["xp_err"],
+        log.append({"prompt": n, "pack": PACKS[pk] if 0 <= pk < 6 else "PROGRAM" if pk == -1 else pk,
+                    "xp_err": st["xp_err"],
                     "disk_in": S.inb, "scr": st["scr"]})
         print("   prompt %d: %s (xp_err %d), disk %s in" % (n, log[-1]["pack"], st["xp_err"], S.inb))
         if n > limit:
@@ -89,8 +98,19 @@ def answer(D, m, S, log, cancel_at=None, limit=6):
             D.click(A_ANS, 1, settle=1)
             quiet(D, m, 120)
             return n
-        S.put(DISK_OF_PACK.get(pk, "a"))
+        S.put("a" if NEGATIVE else DISK_OF_PACK.get(pk, "a"))   # --negative: the wrong disk
         D.click(A_ANS, 0, settle=1)
+
+
+def pictures(D, m, S):
+    """the selector's own operation: its pictures come from the program disk
+    (qa2-15: held only while a selector is on show), so a selector opened with
+    a content disk in asks for disk a first. Answered here and kept apart from
+    the load's prompts - it is a separate operation, not a second prompt of
+    the load. Returns its prompts (pack -1 = the program disk)."""
+    sel = []
+    answer(D, m, S, sel)
+    return sel
 
 
 def change(D, m, S, ui, room, tree, cancel_at=None):
@@ -101,6 +121,7 @@ def change(D, m, S, ui, room, tree, cancel_at=None):
         D.click(A_NEW)
     D.wait_scr(S_SPACE, "the space selector")
     guest(m, 4)
+    change.sel = pictures(D, m, S)
     D.choose(room, S_TREE)
     guest(m, 3)
     cur = D.word("_xu_seltree")
@@ -124,14 +145,18 @@ def consistent(st):
             and st["tree_id"] == st["tree"] and st["base"] != 0 and st["tree_seg"] != 0)
 
 
-def editor_change(D, m, S, ui, what, card, log, cancel_at=None):
-    """Decorate > Change Space/Tree from the editor, card `card` (page 1)"""
+def editor_change(D, m, S, ui, what, card, log, cancel_at=None, disk=None):
+    """Decorate > Change Space/Tree from the editor, card `card` (page 1);
+    `disk` goes back in after the selector's pictures were read"""
     if D.scr() != S_EDIT:
         ui.press("Escape")
         guest(m, 2)
     ui.menu_pick("Decorate", what)
     D.wait_scr(S_SPACE if what.startswith("Change Space") else S_TREE, "the selector")
     guest(m, 4)
+    pictures(D, m, S)
+    if disk:
+        S.put(disk)
     sel = "_xu_selroom" if D.scr() == S_SPACE else "_xu_seltree"
     if D.word(sel) != card:
         D.click(7, card - 1)
@@ -169,7 +194,7 @@ def edit_cases(D, m, S, ui, rep, fails):
     log = []
     room0 = state(D)["room"]
     S.put("b")
-    editor_change(D, m, S, ui, "Change Space...", 3 if room0 != 3 else 4, log)  # b is in: no prompt
+    editor_change(D, m, S, ui, "Change Space...", 3 if room0 != 3 else 4, log, disk="b")  # b is in: no prompt
     quiet(D, m)
     asked = D.word("_xu_dlg") == 5 and D.word("_xu_qkind") == 3     # Q_ROOM
     rep["qa1_06"] = dict(items=n_items, asked=asked, dlg=D.word("_xu_dlg"), q=D.word("_xu_qkind"))
@@ -179,7 +204,8 @@ def edit_cases(D, m, S, ui, rep, fails):
     ok = n_items >= 1 and asked and st["room"] == room0 and st["items"] == n_items and not log
     rep["qa1_06"].update(state=st, ok=ok)
     print("qa1-06 a gift placed (items %d), Change Space asks:" % n_items, "OK" if ok else "FAIL",
-          "dlg", rep["qa1_06"]["dlg"], "q", rep["qa1_06"]["q"], "room after Cancel", st["room"])
+          "dlg", rep["qa1_06"]["dlg"], "q", rep["qa1_06"]["q"], "room after Cancel %d (was %d)" % (st["room"], room0),
+          "items %d" % st["items"], "prompts", [p["pack"] for p in log])
     if not ok:
         fails.append(rep["qa1_06"])
 
@@ -190,16 +216,21 @@ def main():
     ap.add_argument("--n", type=int, default=10)
     ap.add_argument("--no-cancels", action="store_true")
     ap.add_argument("--no-edit", action="store_true")
-    ap.add_argument("--out", default=os.path.expanduser("~/Repos/xmastree-logs/rt-split.json"))
+    ap.add_argument("--negative", action="store_true",
+                    help="answer every prompt with the program disk: one prompt per disk breaks, must FAIL")
+    ap.add_argument("--out")
     a = ap.parse_args()
+    global NEGATIVE
+    NEGATIVE = a.negative
     os.chdir(ROOT)
+    need(*WANTS)
     syms = symbols()
     rep = {"machine": a.machine, "changes": [], "cancels": []}
     fails = []
     tmp = tempfile.mkdtemp(prefix="xmsplit")
     try:
         S = Set(tmp)
-        with os88ui.boot("build/os8088-360.img", apps=S.path["a"], machine=a.machine) as ui:
+        with os88ui.boot("build/os8088-360.img", apps=S.path["a"], machine=a.machine, quick=True) as ui:
             m = ui.m
             S.m = m
             ui.open_drive("B")
@@ -221,11 +252,11 @@ def main():
                     and len(asked) <= 2
                 seen.setdefault((room, tree), pk)
                 leak = pk != seen[(room, tree)]
-                rec = dict(step=k + 1, room=room, tree=tree, prompts=log, state=st, package=pk,
-                           ok=ok, leak=leak)
+                rec = dict(step=k + 1, room=room, tree=tree, prompts=log, selector_prompts=change.sel,
+                           state=st, package=pk, ok=ok, leak=leak)
                 rep["changes"].append(rec)
                 print("change %d room %d tree %d:" % (k + 1, room, tree), "OK" if ok and not leak else "FAIL",
-                      "prompts", asked, "package", pk)
+                      "prompts", asked, "(the selector's pictures: %d)" % len(change.sel), "package", pk)
                 if not ok or leak:
                     fails.append(rec)
             if not pairs:                      # a scene to cancel from: Kyiv + Classic Fir (the starter)
@@ -261,8 +292,10 @@ def main():
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     rep["fails"] = len(fails)
-    json.dump(rep, open(a.out, "w"), indent=1)
-    print("wrote", a.out, "| fails", len(fails))
+    if a.out:
+        json.dump(rep, open(a.out, "w"), indent=1)
+    print("xmsplit: %d changes, %d cancels, fails %d:" % (len(rep["changes"]), len(rep["cancels"]), len(fails)),
+          "FAIL" if fails else "OK")
     return 1 if fails else 0
 
 

@@ -3658,6 +3658,74 @@ SOAK = [
         "claims (docs/XMASTREE-SPEC.md 14)",
         needs=("marty", "nasm"),
         wants=("build/xmascga360.img", "build/os8088-360.img")),
+    # XMASTREE's runtime gates on MartyPC's 4.77 MHz VGA XT, from the SHIPPED
+    # disks (make xmastreedisk). Every number is the package's own stopwatch
+    # (pit_now) or guest memory, so host load moves none of them.
+    Row("xmastreemem", "soak", py("tests/xmrt/xmmem.py"), 370.0,
+        "XMASTREE qa1-01 (XMASTREE-SPEC 2.1, 2.2.1): ten File > New Scene changes in a row "
+        "on the 640 KB XT with SOUND.DRV loaded never refuse for memory, each "
+        "reaches the editor with the room and tree asked for, and the package "
+        "holds the same claims after each as after the first (<= 8; 7 today) - "
+        "a pair visited again holds the same bytes. Red run: the head before "
+        "f56194b66 (qa1-01's free-then-load) refuses at step 1. 295 s measured",
+        needs=("marty", "nasm"),
+        wants=("build/xmastree.img", "build/xmastree.bin", "build/os8088.img")),
+    Row("xmastreesplit", "soak", py("tests/xmrt/xmsplit.py"), 740.0,
+        "XMASTREE qa2-08, qa3-02, qa1-06 (XMASTREE-SPEC 11.1.1, 11.3): on the "
+        "four-disk 360 KB set a room and a tree on DIFFERENT disks load with at "
+        "most one prompt per missing disk, ten in a row leak no claim, a Cancel "
+        "at either prompt leaves a consistent scene, Retry after a selector's "
+        "prompt loads, and a room carrying an item asks before it changes. A "
+        "selector opened with a content disk in asks for the PROGRAM disk "
+        "first (its pictures, qa2-15): answered, and kept apart from the "
+        "load's prompts. Red run: --negative answers every prompt with the "
+        "program disk - the same pack is asked for again ('a ping-pong'). "
+        "592 s measured",
+        needs=("marty", "nasm"),
+        wants=("build/xmastree360.img", "build/xmastree360b.img", "build/xmastree360c.img",
+               "build/xmastree360d.img", "build/xmastree.bin", "build/os8088-360.img")),
+    Row("xmastreefx", "soak", py("tests/xmrt/xmfx.py", "--q", "3"), 60.0,
+        "XMASTREE qa1-17 (XMASTREE-SPEC 7.4.0): Snow and Fire at HIGH quality "
+        "(the default on a 286 or better) for 12 guest s - at least 20 effect "
+        "steps, the dots never still for over 0.5 s, and NO whole-window "
+        "repaint (a full render queue absorbs into its nearest entry, a snow "
+        "step dirties one box). Red run: the head before qa1-17 (e5fceffe7) - "
+        "2 steps and 2 whole-window repaints in the 12 s. 25 steps at 82e466a06; "
+        "47.5 s measured",
+        needs=("marty", "nasm"),
+        wants=("build/xmastree.img", "build/xmastree.bin", "build/os8088.img")),
+    Row("xmastreeperf", "soak", py("tests/xmrt/xmperf.py", "--stack"), 240.0,
+        "XMASTREE's placement and stack budgets (XMASTREE-SPEC 7.3, 7.4.2): a "
+        "gift placed in a fresh scene and a second one beside it each show "
+        "their first strip <= 100 ms and drain <= 600 ms of guest time; task "
+        "0's stack stays <= 368 bytes through a whole repaint, a placement and "
+        "a pack load; the package holds <= 8 claims of its own (7 today). The "
+        "whole-window repaint (5.3 s against 3.5) is a recorded miss: printed, "
+        "not gated. Measured 92/565 and 76/398 ms, stack 288/262/360. Red run: "
+        "--done-ms 300, which proves the comparison, not a defect. 190 s measured",
+        needs=("marty", "nasm"),
+        wants=("build/xmastree.img", "build/xmastree.bin", "build/os8088.img")),
+    Row("xmastreetype", "soak", py("tests/xmrt/xmtype.py"), 105.0,
+        "XMASTREE qa1-14 (XMASTREE-SPEC 7.4.1): a key typed into the Save "
+        "dialog's name echoes <= 150 ms of guest time with the effects off and "
+        "with Snow at High, nine keys at 5 a second lose none, and the effects "
+        "stand still under the dialog and move again after it. Red run: the "
+        "head before 8b99b0e1c - 352-461 ms a letter with the effects off, "
+        "over 30 s with Snow at High. 83 s measured",
+        needs=("marty", "nasm"),
+        wants=("build/xmastree.img", "build/xmastree.bin", "build/os8088.img")),
+    Row("xmastreepause", "soak", py("tests/xmrt/xmpause.py"), 135.0,
+        "XMASTREE qa3-09 (XMASTREE-SPEC 9.6): the Holiday Radio never pauses "
+        "for a screen change with no disk work (tabs, Settings), pauses ONCE "
+        "per disk operation (the selector's pictures, a pick's load) with no "
+        "blip, is back within 0.8 s of the operation's last read even while "
+        "the repaint drains, and strikes no note inside a pause (the sequencer's "
+        "meter, xa_bits, counted only for a tick the player stepped inside the "
+        "pause; it must see notes while playing). Red run: --negative "
+        "un-pauses the sequencer under the selector's pause - 80 samples with "
+        "a note inside it. 110 s measured",
+        needs=("marty", "nasm"),
+        wants=("build/xmastree.img", "build/xmastree.bin", "build/os8088.img")),
     Row("xmastreehost", "soak", py("apps/xmastree/hosttest/xmastree_host.py", "scene"), 25.0,
         "XMASTREE-SPEC 6: the PRODUCTION scene model, commands and undo "
         "(xt_scene.c, xt_undo.c, xt_codec.c) under target-width types with "
