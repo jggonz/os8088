@@ -104,18 +104,22 @@ static void xu_ext(int i)
     xu_e[2] = xu_wx[i] + xu_ww[i] - 1 + s; xu_e[3] = xu_wy[i] + xu_wh[i] - 1 + s;
 }
 
-static void xu_inv(int i)
+/* qa1-15: a selector card's selection shows in its 2 px frame alone, so a
+ * selection move invalidates the old and the new frame as four thin rects
+ * (as the room's ring) - never a card's picture or name */
+static void xu_ring_inv(int i)
 {
     int x, y, x2, y2;
-    if (xu_quiet || xu_ww[i] <= 0) return;
     x = xu_wx[i]; y = xu_wy[i]; x2 = x + xu_ww[i] - 1; y2 = y + xu_wh[i] - 1;
-    if (xu_wk[i] == K_ROOM) {           /* the room redraws itself: only its focus ring */
-        xt_invalidate(x, y, x2, y + 1);
-        xt_invalidate(x, y2 - 1, x2, y2);
-        xt_invalidate(x, y + 2, x + 1, y2 - 2);
-        xt_invalidate(x2 - 1, y + 2, x2, y2 - 2);
-        return;
-    }
+    xt_invalidate(x, y, x2, y + 1);
+    xt_invalidate(x, y2 - 1, x2, y2);
+    xt_invalidate(x, y + 2, x + 1, y2 - 2);
+    xt_invalidate(x2 - 1, y + 2, x2, y2 - 2);
+}
+static void xu_inv(int i)
+{
+    if (xu_quiet || xu_ww[i] <= 0) return;
+    if (xu_wk[i] == K_ROOM) { xu_ring_inv(i); return; }   /* the room redraws itself: its focus ring */
     xu_ext(i);
     xt_invalidate(xu_e[0], xu_e[1], xu_e[2], xu_e[3]);
 }
@@ -141,12 +145,20 @@ int xu_add(int kind, int act, int n, int x, int y, int w, int h, const char *lab
     if (act && act == xu_pa && n == xu_pn && !(flags & F_DIS)) flags |= F_PRESS;
     /* the room's focus is shown by F_ON (its ring), never by F_FOCUS: a click
      * that focuses the room must not repaint it */
-    key = x + y * 3 + w * 5 + h * 7 + kind * 11 + (kind == K_ROOM || !xu_bykey ? flags & ~F_FOCUS : flags) * 13
+    key = x + y * 3 + w * 5 + h * 7 + kind * 11
+        + (kind == K_CARD ? flags & ~(F_ON | F_FOCUS | F_PRESS) : kind == K_ROOM || !xu_bykey ? flags & ~F_FOCUS : flags) * 13
         + act * 17 + n * 19 + xu_strkey(label) * 23 + xu_xk;
     xu_xk = 0;
     k = xu_cf;
     xu_cf = -1;
-    if (i < xu_onw && xu_wkey[i] == key) { xu_nw++; return i; }
+    if (i < xu_onw && xu_wkey[i] == key) {
+        if (kind == K_CARD) {           /* the same card: its frame alone if chosen or not */
+            if ((xu_wf[i] ^ flags) & F_ON) xu_ring_inv(i);
+            xu_wf[i] = (unsigned char)flags;
+        }
+        xu_nw++;
+        return i;
+    }
     if (i < xu_onw) xu_inv(i);
     xu_wx[i] = x; xu_wy[i] = y; xu_ww[i] = w; xu_wh[i] = h;
     xu_wk[i] = (unsigned char)kind; xu_wa[i] = (unsigned char)act;
@@ -242,12 +254,12 @@ static void xu_set_focus(int i)
     for (j = 0; j < xu_nw; j++)
         if (xu_wf[j] & F_FOCUS) {
             xu_wf[j] &= ~F_FOCUS;
-            if (xu_wk[j] != K_ROOM && xu_bykey) { xu_wkey[j] -= F_FOCUS * 13; xu_inv(j); }
+            if (xu_wk[j] != K_ROOM && xu_wk[j] != K_CARD && xu_bykey) { xu_wkey[j] -= F_FOCUS * 13; xu_inv(j); }
         }
     if (i < 0) { xu_fa = A_NONE; return; }
     xu_fa = xu_wa[i]; xu_fn = xu_wn[i];
     xu_wf[i] |= F_FOCUS;
-    if (xu_wk[i] != K_ROOM && xu_bykey) { xu_wkey[i] += F_FOCUS * 13; xu_inv(i); }
+    if (xu_wk[i] != K_ROOM && xu_wk[i] != K_CARD && xu_bykey) { xu_wkey[i] += F_FOCUS * 13; xu_inv(i); }
 }
 
 /* the focus must rest on a live control: keep it, else the first of its
@@ -561,10 +573,14 @@ void xu_draw(int i)
     case K_COLS:
         xu_cols(i);
         break;
-    case K_TEXTBAR:
+    case K_TEXTBAR:                     /* n = a tab in 8 px units, or 0 */
         bx_fill(x, y, x + w - 1, y + h - 1, xu_mono() ? XT_C_WHITE : 7);
-        gk_textbox(x + 4, y, w - 8, h, xu_wl[i], xu_wn[i], xu_wfo[i],
+        m = xu_wn[i] << 3;
+        gk_textbox(x + 4, y, (m ? m : w) - 8, h, xu_wl[i], XT_C_BLACK, xu_wfo[i],
             ((f & F_RIGHT) ? GK_RIGHT : GK_LEFT) | GK_FIT);
+        /* the editor's counter and message are ONE widget on one ground: a
+         * placement that changes both is one strip, not two */
+        if (m) gk_textbox(x + m + 4, y, w - m - 8, h, xu_msg, XT_C_BLACK, xu_wfo[i], GK_LEFT | GK_FIT);
         break;
     case K_SPR: bx_spr(x, y, xu_wn[i]); break;
     case K_BTN: xu_btn(x, y, w, h, xu_wl[i], xu_wfo[i], xu_bstate(f)); break;
@@ -596,7 +612,9 @@ void xu_draw(int i)
      * drives - a click moves the focus without a redraw. Gold, as Help
      * says; black on a gold face (primary, selected) and on a 1 bpp light
      * face; white on a 1 bpp dark one. */
-    if ((f & F_FOCUS) && xu_bykey && k != K_FIELD && w > 10 && h > 10) {
+    /* (a card: the keyboard's focus in a selector IS the chosen card, which
+     * its frame shows) */
+    if ((f & F_FOCUS) && xu_bykey && k != K_FIELD && k != K_CARD && w > 10 && h > 10) {
         m = (f & (F_ON | F_PRIM)) && k != K_CELL;
         c = xu_mono() ? (m || k == K_CELL ? XT_C_BLACK : XT_C_WHITE) : m ? XT_C_BLACK : XT_C_GOLD;
         if (k == K_CELL) { x += 2; y += 2; w -= 4; h -= 4; }
@@ -609,19 +627,29 @@ void xu_draw(int i)
  * runtime repaints the window whole then), then draw what meets the strip -
  * every widget culled by its rect and margin BEFORE any drawing call.
  * Under an open dialog, a widget the dialog's panel covers is skipped. */
+/* The rebuild a moved layout owes (quietly: the runtime repaints the window
+ * whole then): 1 when it ran. The wake asks first (round 3 item 1: the
+ * build and the first strip each get a music tick of their own); the strip
+ * asks again, and finds it done. */
+int xt_ui_relayout(void)
+{
+    if (!xu_ready || (xt_lay == xu_lk[0] && xt_lr[XT_LR_CONT][0] == xu_lk[1] && xt_lr[XT_LR_CONT][1] == xu_lk[2]
+        && xt_lr[XT_LR_CONT][2] == xu_lk[3] && xt_lr[XT_LR_CONT][3] == xu_lk[4] && xt_bpp == xu_lk[5]))
+        return 0;
+    xu_lk[0] = xt_lay; xu_lk[1] = xt_lr[XT_LR_CONT][0]; xu_lk[2] = xt_lr[XT_LR_CONT][1];
+    xu_lk[3] = xt_lr[XT_LR_CONT][2]; xu_lk[4] = xt_lr[XT_LR_CONT][3]; xu_lk[5] = xt_bpp;
+    xu_quiet = 1;
+    xu_onw = 0; xu_nw = 0;
+    xu_build();
+    xu_focus_fix();
+    xu_quiet = 0;
+    return 1;
+}
+
 void xu_strip(int x, int y, int w, int h)
 {
     int i, x2, y2, g, k, rx, ry;
-    if (xt_lay != xu_lk[0] || xt_lr[XT_LR_CONT][0] != xu_lk[1] || xt_lr[XT_LR_CONT][1] != xu_lk[2]
-        || xt_lr[XT_LR_CONT][2] != xu_lk[3] || xt_lr[XT_LR_CONT][3] != xu_lk[4] || xt_bpp != xu_lk[5]) {
-        xu_lk[0] = xt_lay; xu_lk[1] = xt_lr[XT_LR_CONT][0]; xu_lk[2] = xt_lr[XT_LR_CONT][1];
-        xu_lk[3] = xt_lr[XT_LR_CONT][2]; xu_lk[4] = xt_lr[XT_LR_CONT][3]; xu_lk[5] = xt_bpp;
-        xu_quiet = 1;
-        xu_onw = 0; xu_nw = 0;
-        xu_build();
-        xu_focus_fix();
-        xu_quiet = 0;
-    }
+    xt_ui_relayout();
     x2 = x + w; y2 = y + h;
     xu_sx1 = x; xu_sy1 = y; xu_sx2 = x2 - 1; xu_sy2 = y2 - 1;
     rx = xt_lr[XT_LR_ROOM][0]; ry = xt_lr[XT_LR_ROOM][1];
@@ -660,6 +688,27 @@ void xu_strip(int x, int y, int w, int h)
  * table. Called under the lock once a slice: never draws, never invalidates. */
 /* qa1-14: the strip lies inside the open dialog's panel, which fills its
  * face - the renderer composes no room under it. Resident: once a strip. */
+/* round 3 item 5: the open dialog's panel drains first (xt_render.c) */
+int xt_ui_panel(int *r)
+{
+    int j;
+    if (!xu_dlg || !xu_ready) return 0;
+    for (j = 0; j < 4; j++) r[j] = xu_dr[j];
+    return 1;
+}
+
+/* round 3 item 2: the widget an input acted on - the one under a click
+ * (x >= 0), the focused one after a key - is the first rect drawn */
+void xu_prior(int x, int y)
+{
+    int i;
+    if (x < 0) i = xu_find(xu_fa, xu_fn);
+    else for (i = xu_nw - 1; i >= 0; i--)
+        if (x >= xu_wx[i] && y >= xu_wy[i] && x < xu_wx[i] + xu_ww[i] && y < xu_wy[i] + xu_wh[i]
+            && xu_wa[i] != A_NONE) break;
+    if (i >= 0) xt_prior(xu_wx[i], xu_wy[i], xu_ww[i], xu_wh[i]);
+}
+
 int xt_ui_covered(int x, int y, int w, int h)
 {
     return xu_dlg && xu_ready && x >= xu_dr[0] + 1 && y >= xu_dr[1] + 1

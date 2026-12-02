@@ -104,7 +104,8 @@ void xu_disk(int code)
 
 /* The program disk is out (XT_F_NEEDPROG: scene's saves and loads, the
  * selectors' pictures): ask for it by name. `what` is the slot a save
- * retries, -1 a load (xu_pend retries it), -2 the pictures. */
+ * retries, -1 a load (xu_pend retries it), -2 the pictures, -3 the
+ * Colour CGA Screen hand-off. */
 #define XU_DC_PROG 99                   /* xu_dcode: the program disk */
 static int xu_npwhat;
 void xu_needprog(int what)
@@ -412,6 +413,7 @@ static void xu_answer(int k)
         xu_close_dlg();
         if (xu_dcode == XU_DC_PROG && xu_npwhat != -1) {    /* a save or the pictures */
             if (xu_npwhat == -2) { if (k) { xu_thumb_off = 1; xu_say(TU_NOPICS); } return; }
+            if (xu_npwhat == -3) { if (!k) { xu_swap_pend = 1; xt_kick(); } return; }   /* the hand-off again */
             if (k == 0) xu_save_to(xu_npwhat);
             else xu_say(TU_NPSAVE);     /* the scene stays unsaved, said plainly */
             return;

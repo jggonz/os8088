@@ -49,6 +49,10 @@ def main():
     ap.add_argument("--top", type=int, default=30)
     ap.add_argument("--keys", default="ab")
     ap.add_argument("--queue", action="store_true", help="log every queue state")
+    ap.add_argument("--evq", action="store_true",
+                    help="log the kernel event queue (count, head record types) as it changes")
+    ap.add_argument("--gaps", type=int, default=0, metavar="N",
+                    help="also print the N longest music-tick gaps with their stacks")
     ap.add_argument("--timeline", type=int, default=0, metavar="MS",
                     help="also print the top three stacks per MS-ms bucket")
     ap.add_argument("--place", action="store_true",
@@ -123,6 +127,8 @@ def main():
             n = 0
             qseen, qlog = None, []
             tl = {}
+            tk_last, ticks, stacks = None, [], []
+            evseen, evlog = None, []
             while True:
                 m.advance(cycles=cyc)
                 r = m.regs()
@@ -155,6 +161,22 @@ def main():
                         bp, hops = nb, hops + 1
                 for s in seen:
                     incl[s] += 1
+                if a.evq:
+                    kb = kseg * 16
+                    cnt = m.read(kb + ksy["evq_count"], 1)[0]
+                    hd = m.read(kb + ksy["evq_head"], 1)[0]
+                    lb = eq["LOW_SEG"] * 16 + ksy["evq_buf"]
+                    ring = m.read(lb, 8 * 16)
+                    ev = tuple(ring[((hd + 8 * i) & 0x7F)] for i in range(cnt))
+                    if ev != evseen:
+                        evlog.append((n, ev, leaf))
+                        evseen = ev
+                if a.gaps:
+                    tk = M.Pkg(m, w).read(S["_xt_pf"] + 48, 4)
+                    if tk != tk_last:
+                        ticks.append(n)
+                        tk_last = tk
+                    stacks.append((leaf, frozenset(seen)))
                 if a.timeline:
                     b = int(n * a.step_us / 1000 / a.timeline)
                     tl.setdefault(b, collections.Counter())[leaf + " < " + ",".join(
@@ -183,6 +205,26 @@ def main():
                   % (key, n, n * ms, p["FIRST"]["last_ms"], p["DONE"]["last_ms"], p["rows"]))
             for t, q in qlog:
                 print("   @%6.1f ms queue %s" % (t * ms, [q[i:i + 4] for i in range(0, len(q), 4)]))
+            if a.gaps:
+                outc = collections.Counter(lf for lf, sn in stacks
+                                           if "pkg:_xt_render_slice" not in sn and lf != "pkg:_xt_render_slice")
+                tot = sum(outc.values())
+                print("   OUTSIDE A SLICE: %.0f ms; %s" % (tot * ms, ", ".join(
+                    "%s %.0f" % (k, c * ms) for k, c in outc.most_common(25))))
+            for t, ev, lf in evlog[:80]:
+                print("   @%7.1f ms evq %s (at %s)" % (t * ms, ev, lf))
+            if a.gaps and len(ticks) > 1:
+                gl = sorted(((ticks[i + 1] - ticks[i], ticks[i]) for i in range(len(ticks) - 1)), reverse=True)
+                for g, t0 in gl[:a.gaps]:
+                    lc, ic = collections.Counter(), collections.Counter()
+                    for lf, sn in stacks[t0:t0 + g]:
+                        lc[lf] += 1
+                        for x in sn:
+                            ic[x] += 1
+                    print("   GAP %.1f ms from %.1f ms: self %s" % (g * ms, t0 * ms, ", ".join(
+                        "%s %.0f" % (k, c * ms) for k, c in lc.most_common(6))))
+                    print("       incl %s" % ", ".join("%s %.0f" % (k, c * ms) for k, c in ic.most_common(14)
+                                                   if "thunk" not in k))
             for b in sorted(tl):
                 print("   [%4d ms] %s" % (b * a.timeline, "; ".join("%s x%d" % kv for kv in tl[b].most_common(3))))
             print("   SELF")

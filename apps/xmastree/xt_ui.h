@@ -205,6 +205,7 @@ extern char xu_sb[64], xu_sq[2][64];
 #define xu_add ovl_xu_add
 #define xu_draw ovl_xu_draw
 #define xu_strip ovl_xu_strip
+#define xu_prior ovl_xu_prior
 #define xu_meter_to ovl_xu_meter_to
 #define xu_mend ovl_xu_mend
 #define xu_ext ovl_xu_ext
@@ -310,6 +311,7 @@ extern char xu_sb[64], xu_sq[2][64];
 #define xu_hint ovl_xu_hint
 #define xu_icon ovl_xu_icon
 #define xu_inv ovl_xu_inv
+#define xu_ring_inv ovl_xu_ring_inv
 #define xu_kcur_at ovl_xu_kcur_at
 #define xu_meter ovl_xu_meter
 #define xu_mono ovl_xu_mono
@@ -365,6 +367,7 @@ void xu_sync(void);
 int  xu_add(int kind, int act, int n, int x, int y, int w, int h, const char *label, int flags);
 void xu_draw(int i);
 void xu_strip(int x, int y, int w, int h);
+void xu_prior(int x, int y);    /* the acted-on widget drains first (round 3 item 2) */
 void xu_meter_to(int lv);
 /* the band core's row dither (apps/breadxt/draw.inc): pat 1 = c1 on even
  * rows, c2 on odd */
