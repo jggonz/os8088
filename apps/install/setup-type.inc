@@ -81,6 +81,14 @@ in_type_band:
     push bp
     push es
     mov [in_tpen], al
+    mov [in_tstart], si
+    mov byte [in_tcolumns], 0
+    cmp byte [in_tradio], 0
+    je .position
+    cmp byte [in_page], P_DRIVERS
+    jne .position
+    inc byte [in_tcolumns]
+.position:
     mov [in_tx], cx
     mov [in_ty], dx
     mov ax, [in_workx]
@@ -261,6 +269,10 @@ in_type_take:
     lodsb
     or al, al
     jz .end
+    cmp byte [in_tcolumns], 0
+    je .index
+    call in_type_driver_column
+.index:
     sub al, INT_FIRST
     cmp al, INT_COUNT
     jb .glyph
@@ -288,6 +300,26 @@ in_type_take:
     ret
 .end:
     stc
+    ret
+
+; Driver strings keep their two fixed-font column offsets on the compact
+; path. On proportional rows, map those offsets to aligned pixel columns.
+in_type_driver_column:
+    mov bx, si
+    sub bx, [in_tstart]         ; LODSB already read this column's first byte
+    cmp bx, IND_NAME_CELLS + 1
+    jne .state
+    mov bx, 192
+    jmp short .snap
+.state:
+    cmp bx, IND_NAME_CELLS + IND_STATUS_CELLS + 1
+    jne .out
+    mov bx, 310
+.snap:
+    cmp bp, bx
+    jae .out
+    mov bp, bx
+.out:
     ret
 
 ; ES:SI covers ASCII 32..126. Bank each glyph's leading blank columns
@@ -406,11 +438,13 @@ in_tphase:   db 0
 in_tpen:     db 0
 in_tradio:   db 0
 in_tgray:    db 0
+in_tcolumns: db 0
 in_tseg:     dw 0
 in_tfont:    dw 0
 in_tx:       dw 0
 in_ty:       dw 0
 in_twide:    dw 0
+in_tstart:   dw 0
 
 in_tbuf      equ in_face_end
 in_ttrim     equ in_tbuf + INT_STRIDE * INT_ROWS

@@ -3,6 +3,8 @@
 
 IND_COUNT equ 4
 IND_CELLS equ 36
+IND_NAME_CELLS equ 16
+IND_STATUS_CELLS equ 11
 IND_Y     equ IN_L0 + IN_LP + 2
 
 ; Run only when entering the page. Read the source metadata and the live
