@@ -23,7 +23,7 @@ Install needs a hard disk, and either the system disk and the apps disk or a
 network connection: the Ethernet driver ([[ETHER.DRV]]) loaded with a working
 card. It runs on any machine whose system disk carries it.
 
-## Booting the graphical Setup disk
+## Booting graphical Setup
 
 Put the `SETUP` image for your floppy size in drive A and boot it. For
 example, use `1440K/SETUP144.IMG` for the 8088 edition or
@@ -31,7 +31,12 @@ example, use `1440K/SETUP144.IMG` for the 8088 edition or
 later with at least 1 MB. Both start directly in Setup. Leave the disk in A
 until Setup asks you to swap it or restart.
 
-Choose the Setup disk alone for the core system, or add the `APPS` disk
+A legacy BIOS can also start Setup from a USB drive or CD. For real mode,
+write `LIVE/SETUPUSB.IMG` to the USB drive or burn `LIVE/SETUP.ISO` to
+a CD. The protected-mode versions are in `LIVE/286-PLUS/`. Both already
+contain the apps. Pick a separate hard disk for the installation.
+
+On a floppy, choose the Setup disk alone for the core system, or add the `APPS` disk
 from the same release folder. The media page gives its exact filename.
 A second drive can hold the apps disk during installation. With one drive,
 wait for the swap prompt. Select the hard disk and partition, then review

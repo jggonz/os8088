@@ -212,7 +212,8 @@ When a release adds, renames, moves or retires a disk image or driver,
 update the matching Setup disk, media prompts, driver guidance, Install
 manual and release archive inventory together. During every release, review
 the displayed kernel edition, disk names, package sources and release notes
-against the actual packed images. Boot both installer editions and verify
+against the actual packed images. Check the floppy, USB and CD entries in
+Imager against the release inventory. Boot both installer editions and verify
 the copy and installed boot on a disposable target. Follow the repository's
 `release-os8088` skill for the release checks.
 

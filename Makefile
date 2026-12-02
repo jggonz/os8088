@@ -2050,7 +2050,7 @@ OS88PKGB := python3 tools/os88pkg.py $(if $(PKGZ),--compress-if=$(PKGZBFMT))
 # stamp's name carries a checksum of it, so adding a name rebuilds the set.
 # TAKING ONE OFF does not rebuild that package (its rule no longer names the
 # stamp): `rm build/<pkg>.o88` once, by hand.
-LZBPKGS := artful audio browser calc chart gorillas install telnet thewire wirechat cyclone dotdel missile sheet \
+LZBPKGS := hddtool artful audio browser calc chart gorillas install telnet thewire wirechat cyclone dotdel missile sheet \
            tank texpad wireball smallapp/calc smallapp/tank
 PKGZBSTAMP := $(BUILD)/.pkgzb$(if $(PKGZ),-$(PKGZ)-$(PKGZBFMT))-$(shell printf '%s' '$(LZBPKGS)' | cksum | cut -d' ' -f1)
 
@@ -5028,8 +5028,10 @@ $(BUILD)/hddtool.bin: drivers/hdd/hddtool.asm apps/os88ui.inc drivers/hdd/hddabi
 # other driver (SPEC.md 20.13.5.1), tests/unit/t_pkg.py asserts it is packed
 # whenever the rest are - a plain tool beside compressed drivers is this rule
 # falling back - and tests/hddcp.py opens Format and Install off it.
-$(BUILD)/hddtool.drv: $(BUILD)/hddtool.bin tools/os88drv.py $(PKGZSTAMP)
-	$(OS88DRV) $(BUILD)/hddtool.bin -o $@
+# The on-demand install tool saves three 512-byte clusters on the 360 KB disk
+# with LZB. Honor unpacked and LZ4-only builds just like INSTALL itself.
+$(BUILD)/hddtool.drv: $(BUILD)/hddtool.bin tools/os88drv.py $(PKGZSTAMP) $(PKGZBSTAMP)
+	python3 tools/os88drv.py $(if $(PKGZ),--compress-if=$(PKGZBFMT)) $< -o $@
 
 # -DHDTOOL_PARA is the claim HDD.DRV makes for the tool, in PARAGRAPHS
 # (SPEC.md 50.3.7, so the granule and not a whole KB is what rounds it), and
@@ -17067,7 +17069,7 @@ MEGAPKGS := $(MEGAAPPDIR)/video.o88 $(MEGAAPPDIR)/audio.o88 \
             $(MEGAAPPDIR)/realdmg.o88 $(MEGAAPPDIR)/taskmgr.o88 \
             $(MEGAAPPDIR)/arcade.o88 $(MEGAAPPDIR)/win16.o88 \
             $(MEGAAPPDIR)/sheet.o88 $(MEGAAPPDIR)/waverack.o88 \
-            $(MEGAAPPDIR)/wallimp.o88
+            $(MEGAAPPDIR)/wallimp.o88 $(MEGAAPPDIR)/install.o88
 MEGABASE = $(patsubst $(MEGAAPPDIR)/%,$(BUILD)/%,$(MEGAPKGS))
 # ...and the substitution, ONE IDIOM for every list a kern_mega disk names
 # (SMALLSUB's): the mega arm of any package that has one, everything else as
@@ -17163,7 +17165,7 @@ $(MEGAAPPDIR)/install.bin: $(IN_SRC) apps/os88api.inc apps/os88ui.inc \
 		$(IN_INC) -D"IN_REL='$(INREL)'" \
 		-DPKG_MEGA -D"IN_URL='$(INMEGAURL)'" -o $@ apps/install/install.asm
 
-$(MEGAINST): $(MEGAAPPDIR)/install.bin tools/os88pkg.py $(PKGZSTAMP)
+$(MEGAAPPDIR)/install.o88: $(MEGAAPPDIR)/install.bin tools/os88pkg.py $(PKGZSTAMP)
 	$(OS88PKG) $(MEGAAPPDIR)/install.bin -o $@
 
 # XTMP3's arm (SPEC.md 121): the PC speaker's and the Covox's protected-mode
@@ -20220,8 +20222,12 @@ $(BUILD)/livepayload.txt: Makefile livepayload-force | $(BUILD)
 
 # Discover built images and attached floppy/USB/CD media without building.
 .PHONY: imager
+# The macOS writer reads diskutil's plist output. A third-party Python with
+# missing expat bindings cannot inventory devices, so try the system Python.
 imager:
-	@python3 tools/os88imager.py --images "$(BUILD)"
+	@imager_py=python3; \
+	if ! "$$imager_py" -c 'import plistlib' >/dev/null 2>&1 && [ -x /usr/bin/python3 ]; then imager_py=/usr/bin/python3; fi; \
+	exec "$$imager_py" tools/os88imager.py --images "$(BUILD)"
 
 # `make combo` -> build/combo.img: ONE 360KB bootable disk with the system,
 # every application AND the four benchmarks on it.

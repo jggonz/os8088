@@ -274,10 +274,13 @@ disks go in `1440K/286-PLUS/` and `1200K/286-PLUS/`, and `mkzip.py` refuses a
 kern_mega system disk older than `build/megak/kernel.sys`, or that kernel
 older than `build/kernel.sys` - so it runs after `make`.
 
-Build the dedicated installer floppies with `make setup-media`. The release
+Build the dedicated installer media with `make setup-media`. The release
 zip carries `SETUP360.IMG`, `SETUP720.IMG`, `SETUP120.IMG` and `SETUP144.IMG`
 in their real-mode size folders, and the latter two also under `286-PLUS/`.
-Check those six paths in the unpacked zip in step 3a.
+The main archive also carries `LIVE/SETUPUSB.IMG` and `LIVE/SETUP.ISO`,
+with the protected-mode versions in `LIVE/286-PLUS/`. Check all ten entries
+in the unpacked zip in step 3a. Scan the unpacked archive with Imager and
+verify each image is offered with its intended edition and medium.
 
 **And the published tree** INSTALL upgrades from (SPEC.md 117.10.2):
 
@@ -477,7 +480,10 @@ review driver detection, and check the network option with and without a
 supported card. Boot the resulting hard disk with the floppies removed.
 Record the source filenames, installer version, result and adapter in the
 release evidence. Repeat the layout check on a monochrome or CGA screen
-when installer copy or graphics changed.
+when installer copy or graphics changed. For USB and CD, boot with a second
+disposable hard disk and verify that the installer medium cannot be targeted.
+Check the installed system and apps, compare the source image after the
+copy, and boot the target with the installation media disconnected.
 
 **Then boot the emulator disk** -- `emu.img` with `apps.img`, the README's own
 QEMU line with no mouse on it:

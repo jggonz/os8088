@@ -132,8 +132,11 @@ machine files. In an emulator, the emulator disk below is usually the better
 choice for drive A."""),
 
     ("setup", "Install on a hard disk", """\
-Write the setup image for your floppy drive and processor to a disk and boot
-it in drive A. Setup opens automatically. It guides you through the source,
+Choose the installer for your processor and boot medium. For a floppy,
+write the matching SETUP image and boot it in drive A. For USB, write
+SETUPUSB.IMG as a whole disk. For CD, burn SETUP.ISO as an image. The USB
+and CD installers include the companion software. Boot the installer using
+legacy BIOS, then select a separate hard disk. Setup opens automatically. It guides you through the source,
 hard disk and driver choices. The protected-mode images require a 286 or
 later, with at least 1MB of RAM."""),
 
@@ -304,6 +307,13 @@ ITEMS = [
     ("setup", "Protected-mode setup", True,
      "Boots the protected-mode system and opens the installer.",
      [("megasetup.img", "1.44MB", ""), ("megasetup120.img", "1.2MB", "")]),
+
+    ("setup", "Real-mode USB and CD installers", True,
+     "Boot Setup and its matching software from a USB drive or CD.",
+     [("setup-usb.img", "USB", ""), ("setup.iso", "CD ISO", "")]),
+    ("setup", "Protected-mode USB and CD installers", True,
+     "Boot the 286+ installer and matching software from a USB drive or CD.",
+     [("megasetup-usb.img", "USB", ""), ("megasetup.iso", "CD ISO", "")]),
 
     ("xt", "Music disk", True,
      "The music programs and what they play: MIDIRack with its ten songs, "
@@ -649,6 +659,10 @@ DEST = {
     "setup-360.img": "360K/SETUP360.IMG",
     "megasetup.img": "1440K/286-PLUS/SETUP144.IMG",
     "megasetup120.img": "1200K/286-PLUS/SETUP120.IMG",
+    "setup-usb.img": "LIVE/SETUPUSB.IMG",
+    "setup.iso": "LIVE/SETUP.ISO",
+    "megasetup-usb.img": "LIVE/286-PLUS/SETUPUSB.IMG",
+    "megasetup.iso": "LIVE/286-PLUS/SETUP.ISO",
     "mega.img": "1440K/286-PLUS/OS88-144.IMG",
     "megaapps.img": "1440K/286-PLUS/APPS-144.IMG",
     "megaxtmp3.img": "1440K/286-PLUS/PROGRAMS/XTMP3/XTMP3144.IMG",
@@ -1102,11 +1116,11 @@ def main():
             packed.append((item, found))
 
     if missing:
-        print("mkzip: these are built by `make`, `make emu` and `make mega` and "
+        print("mkzip: these are built by `make`, `make emu`, `make mega` and `make setup-media` and "
               "are not in %s:" % bd, file=sys.stderr)
         for m in missing:
             print("  %s" % m, file=sys.stderr)
-        print("mkzip: run `make && make emu && make mega` and try again -- "
+        print("mkzip: run `make && make emu && make mega && make setup-media` and try again -- "
               "refusing to pack a partial release.", file=sys.stderr)
         return 1
 
@@ -1120,7 +1134,8 @@ def main():
     # must be this tree's (no older than kern_big's), and each system disk no
     # older than it. Its software disks carry no kernel, as APPS-144 does not
     mkern = os.path.join(bd, "megak", KERNFILE)
-    mega_boot = {"mega.img", "mega120.img", "megasetup.img", "megasetup120.img"}
+    mega_boot = {"mega.img", "mega120.img", "megasetup.img", "megasetup120.img",
+                 "megasetup-usb.img", "megasetup.iso"}
     megas = [os.path.join(bd, n) for _, fs in packed
              for _, n, _, _ in fs if n in mega_boot]
     if megas:
