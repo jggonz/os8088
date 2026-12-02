@@ -133,12 +133,41 @@ static unsigned xt_sw_read(void)
     return len;
 }
 
-/* At launch: 1 when a fresh hand-off is waiting for this program. Reads the
- * file once to look (xt_scratch is free at launch). */
+/* STEP 1 OF TWO (qa2-17): the hand-off is read ONCE, at launch, while the
+ * program disk is in, into a claim of its own (xt_scratch is the slot
+ * reads' and the selectors' meanwhile), and the file is DELETED - so no art
+ * prompt, Retry or Cancel ever needs the file or its disk again. 1 while a
+ * hand-off is held (every later call answers from memory); 0 none. With no
+ * memory for the claim it falls back to the file, kept until it is taken. */
+unsigned xt_sw_seg, xt_sw_len;          /* the held image + trailer; 0 none */
 int xt_swap_arg(void)
 {
-    xt_sw_have = xt_sw_read() != 0;
-    return xt_sw_have;
+    unsigned len;
+    if (xt_sw_seg || xt_sw_have) return 1;
+    len = xt_sw_read();
+    if (!len) return 0;
+    xt_sw_seg = os88_mem_claim_p((len + XT_SW_TRAIL + 15) >> 4);
+    if (!xt_sw_seg) { xt_sw_have = 1; return 1; }
+    os88_seg_put(xt_sw_seg, 0, xt_scratch, len + XT_SW_TRAIL);
+    xt_sw_len = len;
+    if (xt_data_enter() == 0) { os88_file_delete(xt_sw_name); xt_data_back(); }
+    return 1;
+}
+
+/* the held hand-off back into xt_scratch: its image length, 0 none */
+static unsigned ovl_xt_sw_get(void)
+{
+    if (xt_sw_seg) { os88_seg_get(xt_scratch, xt_sw_seg, 0, xt_sw_len + XT_SW_TRAIL); return xt_sw_len; }
+    if (xt_sw_have) return xt_sw_read();
+    return 0;
+}
+
+/* the hand-off is the live scene now: let the held copy and the file go */
+static void ovl_xt_sw_done(void)
+{
+    if (xt_sw_seg) { os88_mem_free(xt_sw_seg); xt_sw_seg = 0; }
+    else if (xt_sw_have && xt_data_enter() == 0) { os88_file_delete(xt_sw_name); xt_data_back(); }
+    xt_sw_have = 0;
 }
 
 #ifdef XT_CGA4
@@ -151,33 +180,33 @@ XTByte xt_sw_slot, xt_sw_dirty;
 unsigned ovl_xt_swap_fetch(void)
 {
     unsigned len;
-    if (!xt_sw_have) return 0;
-    xt_sw_have = 0;
-    len = xt_sw_read();
+    len = ovl_xt_sw_get();
+    ovl_xt_sw_done();
     if (!len) return 0;
     xt_sw_slot = xt_scratch[len];
     xt_sw_dirty = xt_scratch[len + 1];
-    if (xt_data_enter() == 0) { os88_file_delete(xt_sw_name); xt_data_back(); }
     return len;
 }
 #endif
 
-/* Read the hand-off and make it the live scene (room and tree loaded, items
- * validated, history reset): XT_F_OK, or a reason and the scene untouched.
- * Taken, the file is deleted - a second launch never takes it again. */
+/* STEP 2: make the held hand-off the live scene (room and tree loaded from
+ * whatever disk is in, items validated, history reset): XT_F_OK, or a reason
+ * and the scene untouched. A refused art load (XT_F_SCENE) keeps the hand-off
+ * held, so a Retry - or a later Continue - repeats this step alone; only a
+ * scene that cannot be applied at all (XT_F_CORRUPT) is let go. */
 int xt_swap_take(void)
 {
     unsigned len;
     int e;
-    if (!xt_sw_have) return XT_F_EMPTY;
+    if (!xt_sw_seg && !xt_sw_have) return XT_F_EMPTY;
     if (xt_scr_kind) return XT_F_BUSY;
-    xt_sw_have = 0;
-    len = xt_sw_read();
-    if (!len) return XT_F_CORRUPT;
+    len = ovl_xt_sw_get();
+    if (!len) { ovl_xt_sw_done(); return XT_F_CORRUPT; }
     e = xt_scene_apply(xt_scratch, len);
-    if (e) return e == XT_R_NOMEDIA || e == XT_R_BADMETA ? XT_F_SCENE : XT_F_CORRUPT;
+    if (e == XT_R_NOMEDIA || e == XT_R_BADMETA) return XT_F_SCENE;
+    if (e) { ovl_xt_sw_done(); return XT_F_CORRUPT; }
     xt_cur_slot = xt_scratch[len];
     if (xt_scratch[len + 1]) xt_saved_rev = (XTWord)(xt_rev + 1);   /* still unsaved */
-    if (xt_data_enter() == 0) { os88_file_delete(xt_sw_name); xt_data_back(); }
+    ovl_xt_sw_done();
     return XT_F_OK;
 }
