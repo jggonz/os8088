@@ -376,13 +376,16 @@ int xt_ui_click(int x, int y)
     return 0;
 }
 
-void xt_ui_mouseup(int x, int y)
+int xt_ui_mouseup(int x, int y)
 {
-    if (!xu_ready) return;
+    /* nothing drawn pressed and nothing dragged (a placement's release):
+     * nothing to end, no ~100 ms build (round 3) */
+    if (!xu_ready || (xu_pa == A_NONE && xu_drag < 0)) return 0;
     xu_locked = 1;
     xu_mouseup(x, y);
     xu_sync();
     xu_locked = 0;
+    return 1;
 }
 
 void xt_ui_cmd(int item, int menu, void *win)

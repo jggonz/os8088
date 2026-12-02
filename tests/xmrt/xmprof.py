@@ -55,6 +55,9 @@ def main():
                     help="also print the N longest music-tick gaps with their stacks")
     ap.add_argument("--timeline", type=int, default=0, metavar="MS",
                     help="also print the top three stacks per MS-ms bucket")
+    ap.add_argument("--idle", type=int, default=0, metavar="MS",
+                    help="with --snow: no key - profile MS ms of the effects alone")
+    ap.add_argument("--again", action="store_true", help="with --place: profile the SECOND item")
     ap.add_argument("--place", action="store_true",
                     help="profile a gift placed on the floor (from the press) instead of keys")
     ap.add_argument("--repaint", action="store_true",
@@ -95,13 +98,21 @@ def main():
             D.click(A_TAB, TAB_ROOM)
             M.Pkg(m, w).write(S["_xt_quality"], bytes([3, 0]))
             D.click(A_SNOW, settle=4)
-        if a.place:
+        if a.idle:
+            a.keys = "-"
+        elif a.place:
             cell, gift = D.gift_cell()
             D.click_at(cell["x"] + cell["w"] // 2, cell["y"] + cell["h"] // 2, 2)
             fx, fy = D.floor()
             D.mo.to(fx, fy)
             guest(m, 3)
             a.keys = "c"                        # one press: the click
+            if a.again:                         # the NEXT item: place one first
+                D.mo.click(fx, fy)
+                guest(m, 4)
+                fx += 48
+                D.mo.to(fx, fy)
+                guest(m, 2)
         elif a.repaint:
             ui.press("KeyF")
             guest(m, 12)
@@ -117,7 +128,9 @@ def main():
         for key in a.keys:
             name0 = D.bytes_("_xu_name", 16).split(b"\0")[0]
             P.reset()
-            if a.place:
+            if a.idle:
+                m.pause()
+            elif a.place:
                 D.mo._edge(True)                # the press lands: the click starts now
                 m.pause()
             else:
@@ -190,6 +203,10 @@ def main():
                         qlog.append((n, q))
                         qseen = q
                 n += 1
+                if a.idle:
+                    if n * a.step_us >= a.idle * 1000:
+                        break
+                    continue
                 if n == 40 and not a.place:
                     m.key("Key" + key.upper(), down=False)   # the break, 20 ms on
                 if n % 20 == 0:

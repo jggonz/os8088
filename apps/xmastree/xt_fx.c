@@ -57,16 +57,36 @@ static int xt_glass_box(void)
     return xt_gwb && xt_gh;
 }
 
-/* A dot is 2 px wide on two consecutive DISPLAY rows from rowinv[y]
- * (xr_dots, size 2), so its cell is named in display space: logical rows
- * would miss a dot the row map skips (R < 336). */
-static void xt_dot_dirty(int x, int y)
+/* qa1-17: a step dirties ONE rect - the bounding box of the dots it moved,
+ * old and new places, in the room's one glass pane - not a rect per dot;
+ * and that box is kept: while it is still queued the next step waits (a
+ * step never queues behind its own last). (Bands of the pane would not
+ * help: the dots are spread over all of it.) A dot is 2 px wide on two
+ * consecutive DISPLAY rows from rowinv[y] (xr_dots, size 2), so the box is
+ * named in display space: logical rows would miss a dot the row map skips. */
+static int xt_sb[4];                    /* x1 y1 x2 y2, logical room space */
+static int xt_sbd[4];                   /* the last step's box, display space */
+
+static void xt_band_add(int x, int y)
 {
-    int dx, dy;
-    if (y < 0 || y >= XT_ROOM_H || xt_lay < 0) return;
-    dx = xt_lr[XT_LR_ROOM][0] + x;
-    dy = xt_lr[XT_LR_ROOM][1] + (int)xt_rowinv[y];
-    xt_invalidate(dx, dy, dx + 1, dy + 1);      /* xr_dots: size 2, rows rowinv[y], +1 */
+    if (y < 0 || y >= XT_ROOM_H) return;
+    if (xt_sb[0] > xt_sb[2]) { xt_sb[0] = x; xt_sb[1] = y; xt_sb[2] = x + 1; xt_sb[3] = y; return; }
+    if (x < xt_sb[0]) xt_sb[0] = x;
+    if (x + 1 > xt_sb[2]) xt_sb[2] = x + 1;
+    if (y < xt_sb[1]) xt_sb[1] = y;
+    if (y > xt_sb[3]) xt_sb[3] = y;
+}
+
+static void xt_bands_open(void) { xt_sb[0] = 1; xt_sb[2] = 0; }
+
+static void xt_bands_flush(void)
+{
+    if (xt_lay < 0 || xt_sb[0] > xt_sb[2]) return;
+    xt_sbd[0] = xt_lr[XT_LR_ROOM][0] + xt_sb[0];
+    xt_sbd[1] = xt_lr[XT_LR_ROOM][1] + (int)xt_rowinv[xt_sb[1]];
+    xt_sbd[2] = xt_lr[XT_LR_ROOM][0] + xt_sb[2];
+    xt_sbd[3] = xt_lr[XT_LR_ROOM][1] + (int)xt_rowinv[xt_sb[3]] + 1;     /* xr_dots: 2 rows */
+    xt_invalidate(xt_sbd[0], xt_sbd[1], xt_sbd[2], xt_sbd[3]);
 }
 
 static void xt_snow_spawn(int i, int anywhere)
@@ -80,15 +100,19 @@ static void xt_snow_spawn(int i, int anywhere)
 void xt_fx_reset(void)
 {
     int i, want;
+    xt_bands_open();
     for (i = 0; i < xt_snow_n; i++)
-        xt_dot_dirty(xt_snow_xy[i * 2], xt_snow_xy[i * 2 + 1]);
+        xt_band_add(xt_snow_xy[i * 2], xt_snow_xy[i * 2 + 1]);
+    xt_bands_flush();
     xt_snow_n = 0;
     xt_fire_shown = -1;
     xt_fx_rev = 0xFFFFu;                        /* a new scene: count again */
     want = (xt_fx & XT_FX_SNOW) && xt_glass_box() ? xt_snow_per_q[xt_fx_tier()] : 0;
     for (i = 0; i < want; i++) xt_snow_spawn(i, 1);
     xt_snow_n = want;
-    for (i = 0; i < xt_snow_n; i++) xt_dot_dirty(xt_snow_xy[i * 2], xt_snow_xy[i * 2 + 1]);
+    xt_bands_open();
+    for (i = 0; i < xt_snow_n; i++) xt_band_add(xt_snow_xy[i * 2], xt_snow_xy[i * 2 + 1]);
+    xt_bands_flush();
 }
 
 /* the heat opening (4.5 +16), or 0 */
@@ -127,6 +151,7 @@ static void xt_snow_step(void)
 {
     int i, x, y, nx, ny;
     if (!xt_glass_box()) { xt_snow_n = 0; return; }
+    xt_bands_open();
     for (i = 0; i < xt_snow_n; i++) {
         x = xt_snow_xy[i * 2]; y = xt_snow_xy[i * 2 + 1];
         ny = y + 2 + ((xt_fx_phase + i) & 1) * 2;       /* 2 or 4 rows: parity kept */
@@ -134,15 +159,16 @@ static void xt_snow_step(void)
         if (nx < xt_gx) nx = xt_gx;
         if (nx > xt_gx + xt_gwb * 8 - 2) nx = xt_gx + xt_gwb * 8 - 2;
         if (ny > xt_gy + xt_gh - 2) {                   /* off the bottom: respawn */
-            xt_dot_dirty(x, y);
+            xt_band_add(x, y);
             xt_snow_spawn(i, 0);
-            xt_dot_dirty(xt_snow_xy[i * 2], xt_snow_xy[i * 2 + 1]);
+            xt_band_add(xt_snow_xy[i * 2], xt_snow_xy[i * 2 + 1]);
             continue;
         }
         xt_snow_xy[i * 2] = nx; xt_snow_xy[i * 2 + 1] = ny;
-        xt_dot_dirty(x, y);                     /* old and new: the queue */
-        xt_dot_dirty(nx, ny);                   /* joins them when they touch */
+        xt_band_add(x, y);                      /* old and new places */
+        xt_band_add(nx, ny);
     }
+    xt_bands_flush();
 }
 
 static void xt_fire_step(void)
@@ -227,7 +253,9 @@ void xt_fx_tick(void)
     if (++xt_fx_ticks < rate) return;
     xt_fx_ticks = 0;
     xt_fx_phase++;
-    if (xt_snow_n) xt_snow_step();
+    if (xt_snow_n && xt_queue_meets(xt_sbd[0], xt_sbd[1], xt_sbd[2], xt_sbd[3]))
+        xt_fx_phase--;                  /* the last step still queued: wait */
+    else if (xt_snow_n) xt_snow_step();
     else if ((xt_fx & XT_FX_SNOW) && xt_glass_box()) xt_fx_reset();
     xt_fire_step();
     xt_items_step();
