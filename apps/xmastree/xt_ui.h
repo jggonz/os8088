@@ -124,6 +124,7 @@
 #define XU_GROW   3             /* a widget's dirty margin: drop shadow, focus ring */
 #define XU_MLEVELS 8            /* the radio meter's steps (xa_level: 0..8) */
 #define XU_MTICKS  6            /* ticks a meter step: 3 a second at most */
+#define XU_SWAP_TICKS 18        /* a handed-back scene is taken a second after launch */
 
 /* the editor's toolbox tabs (the def table's `tab`) */
 #define XU_TAB_TREE   0
@@ -156,6 +157,7 @@
 #define P_UNDO     5
 #define P_REDO     6
 #define P_BANK     7            /* the decoration bank */
+#define P_SWAP     8            /* a scene handed back by the colour CGA program */
 
 /* ---- the catalog text record (tx-cat.txt: numbered lines) --------------- */
 #define XU_CAT_DEF    0         /* + def id: the decoration's name in a palette cell (7 characters) */
@@ -247,6 +249,8 @@ extern char xu_sb[64], xu_sq[2][64];
 #define xu_save_to ovl_xu_save_to
 #define xu_fmsg ovl_xu_fmsg
 #define xu_menus_sync ovl_xu_menus_sync
+#define xu_swap_go ovl_xu_swap_go
+#define xu_cga_ok ovl_xu_cga_ok
 #define xu_cmd ovl_xu_cmd
 #define xu_radio_build ovl_xu_radio_build
 #define xu_au_apply ovl_xu_au_apply
@@ -351,6 +355,11 @@ void xu_meter_to(int lv);
 /* the band core's row dither (apps/breadxt/draw.inc): pat 1 = c1 on even
  * rows, c2 on odd */
 void bx_dither(int x1, int y1, int x2, int y2, int c1, int c2, int pat);
+/* the runtime's hand-off release (requested from rt for xt.h): every art
+ * claim - room base, tree, decoration banks, thumbnails - freed at once,
+ * the window about to close. A LOCAL stand-in is below until rt's lands. */
+void xt_pf_release(void);
+void xt_pf_reacquire(void);     /* a refused hand-off: the art is owed again (next wake) */
 /* the runtime's chrome-strip cut seam (proposed to rt/lead for xt.h) */
 int  xt_ui_cut(int x, int y, int w, int n, int max);
 int  xu_hit(int x, int y);
@@ -397,6 +406,7 @@ void xu_new_scene(void);
 int  xu_save_to(int slot);
 void xu_fmsg(int f);
 void xu_menus_sync(void);
+void xu_swap_go(void);
 void xu_cmd(int item, int menu);
 void xu_radio_build(int x, int y, int w, int h, int full);
 void xu_au_apply(void);

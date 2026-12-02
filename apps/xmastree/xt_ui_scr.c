@@ -332,6 +332,18 @@ void xu_run_pend(void)
         if (xt_bank_open() != 0) { xu_pend = P_BANK; xu_disk(XP_E_MISSING); return; }
         xt_def_flush();
         return;
+#ifdef XT_SW_MISSING
+    case P_SWAP:                        /* the colour CGA program's scene (14.5) */
+        if (xu_scr != XU_S_WELCOME || (xu_dlg && xu_dlg != XU_D_DISK)) return;  /* the player moved on */
+        r = xt_swap_arg() ? xt_swap_take() : XT_F_EMPTY;
+        if (r == XT_F_OK) { xu_begin(TU_SWAPBACK); return; }
+        /* the giver still holds its memory: ask again in a second, thrice */
+        if (r == XT_F_SCENE && xp_err == XP_E_NOMEM && ++xu_swap_tries < 4) { xu_swap_wait = XU_SWAP_TICKS; return; }
+        if (r == XT_F_SCENE) { xu_pend = P_SWAP; xu_disk(xp_err); return; }
+        xu_say(TU_WELCOMEHINT);
+        if (r != XT_F_EMPTY) xu_fmsg(r);
+        return;
+#endif
     }
 }
 
