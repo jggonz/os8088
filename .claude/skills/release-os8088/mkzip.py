@@ -538,6 +538,22 @@ ITEMS = [
      "too.",
      [("boratype.img", "1.44MB", ""), ("boratype120.img", "1.2MB", ""),
       ("boratype720.img", "720KB", ""), ("boratype360.img", "360KB", "")]),
+    ("progs", "Christmas Tree Decorator", False,
+     "A holiday game: choose one of sixteen rooms and sixteen trees, hang "
+     "lights, garlands and ornaments, light the fire, let it snow and listen "
+     "to ten tunes. Each size carries the window program and XMASCGA, a "
+     "full-screen version in CGA's four colours. 1.44MB and 1.2MB are one "
+     "disk; 720KB is a program disk and a second disk of rooms and CGA art; "
+     "360KB is a program disk and three more (rooms in black and white, rooms "
+     "in colour, and the CGA colour disk). Only a program disk can be saved "
+     "to. HELP.TXT is on the program disk. It is on the live media too.",
+     [("xmastree.img", "1.44MB", ""), ("xmastree120.img", "1.2MB", ""),
+      ("xmastree720.img", "720KB", "the program"),
+      ("xmastree720b.img", "720KB", "rooms and CGA art"),
+      ("xmastree360.img", "360KB", "the program"),
+      ("xmastree360b.img", "360KB", "black and white, rooms 2 to 8"),
+      ("xmastree360c.img", "360KB", "colour trees, rooms 9 to 16"),
+      ("xmastree360d.img", "360KB", "CGA colour")]),
     ("progs", "Windows 3.x programs", True,
      "WIN16, which runs Windows 3.0 and 3.1 programs in an os8088 window. "
      "The disk carries WIN16 and is otherwise empty: copy your Windows "
@@ -632,6 +648,11 @@ DEST = {
     # the live zip's, which has no folders
     "os8088-usb.img": "LIVEUSB.IMG",
     "os8088.iso": "OS8088.ISO",
+    # Christmas Tree Decorator's further disks of one size
+    "xmastree720b.img": "PROGRAMS/XMASTREE/XMAS720B.IMG",
+    "xmastree360b.img": "PROGRAMS/XMASTREE/XMAS360B.IMG",
+    "xmastree360c.img": "PROGRAMS/XMASTREE/XMAS360C.IMG",
+    "xmastree360d.img": "PROGRAMS/XMASTREE/XMAS360D.IMG",
     # Video Battle's VGA and Hercules demos: 1.44MB like its CGA disk, so
     # the size alone cannot name them
     "vbattlev.img": "PROGRAMS/VBATTLE/VBATV144.IMG",
@@ -664,6 +685,7 @@ PROGRAMS = {
     "2BASIC": ("2BASIC", "2BAS"),
     "Borat Teaches Typing": ("BORATYPE", "BORAT"),
     "Weave": ("WEAVE", "WEAVE"),
+    "Christmas Tree Decorator": ("XMASTREE", "XMAS"),
     "Video Battle": ("VBATTLE", "VBAT"),
     "Windows 3.x programs": ("WIN16", "WIN16"),
     "ARCADE": ("ARCADE", "ARCAD"),
