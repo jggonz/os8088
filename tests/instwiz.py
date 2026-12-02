@@ -30,8 +30,8 @@ SRC = "\n".join((INSTALL / file).read_text()
                 for file in ("install.asm", "setup-media.inc"))
 
 
-def const(name):
-    m = re.search(r"^%s\s+equ\s+(\d+)" % name, SRC, re.M)
+def const(name, src=SRC):
+    m = re.search(r"^%s\s+equ\s+(\d+)" % name, src, re.M)
     if not m:
         sys.exit("instwiz: %s is not an `equ` in apps/install/install.asm"
                  % name)
