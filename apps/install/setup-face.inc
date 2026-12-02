@@ -30,20 +30,21 @@ in_canvas:
     xor ax, ax                      ; extra line spacing, art height, rail pitch
     mov cx, 48
     mov dl, IN_STEPP
-    cmp word [in_screenh], 240
+    cmp word [in_screenh], 320
     jbe .spacing
-    mov al, 2
+    mov al, 8
     mov cl, 112
-    mov dl, 16
+    mov dl, 19
     cmp word [in_screenh], 399
     jbe .spacing
-    mov al, 4
+    mov al, 18
     mov cl, 144
-    mov dl, 18
+    mov dl, 29
     cmp word [in_screenh], 599
     jbe .spacing
-    mov al, 7
+    mov al, 32
     mov cl, 176
+    mov dl, 43
 .spacing:
     mov [in_art_h], cx
     add cx, [in_art_y]
