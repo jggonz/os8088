@@ -339,6 +339,20 @@ static int xu_bstate(int f)
     return GK_B_NORMAL;
 }
 
+/* A kit button whose drop shadow is two checker fills (DROP where x + y is
+ * even, the navy ground elsewhere) instead of the kit's screen door, which
+ * is one band call a ROW - most of a button's cost on the XT (rt's widget
+ * profile). The same pixels: every button stands on a navy ground. */
+static void xu_btn(int x, int y, int w, int h, const char *l, int fo, int st)
+{
+    int d;
+    if (st == GK_B_PRESSED) { gk_button(x, y, w, h, l, fo, st); return; }   /* no shadow */
+    gk_button(x, y, w, h, l, fo, st | GK_B_FLAT);
+    d = (xu_mono() ? xu_rbm : xu_rb)[GK_R_DROP];
+    bx_dither(x + w, y + GK_DROPW, x + w + GK_DROPW - 1, y + h + GK_DROPW - 1, d, XT_C_NAVY, 0);
+    bx_dither(x + GK_DROPW, y + h, x + w - 1, y + h + GK_DROPW - 1, d, XT_C_NAVY, 0);
+}
+
 /* a button; n = an icon (core art id) drawn before the label */
 /* a help line: the part before '|' in the first column, the rest a
  * quarter of the way across (the font is proportional) */
@@ -363,10 +377,10 @@ static void xu_button(int i)
     int x, y, w, h, iw, tw, sz, f, fh, p;
     x = xu_wx[i]; y = xu_wy[i]; w = xu_ww[i]; h = xu_wh[i]; f = xu_wf[i];
     if (xu_lay == XT_LAY_COMPACT || xu_mono()) {     /* the icons are black ink */
-        gk_button(x, y, w, h, xu_wl[i], xu_wfo[i], xu_bstate(f));
+        xu_btn(x, y, w, h, xu_wl[i], xu_wfo[i], xu_bstate(f));
         return;
     }
-    gk_button(x, y, w, h, TU_EMPTY, xu_wfo[i], xu_bstate(f));
+    xu_btn(x, y, w, h, TU_EMPTY, xu_wfo[i], xu_bstate(f));
     sz = (int)bx_size(xu_wn[i]);
     iw = sz & 255;
     tw = bx_twidth(xu_wl[i], xu_wfo[i]);
@@ -415,21 +429,42 @@ void xu_meter_to(int lv)
     xt_invalidate(a, xu_wy[i] + 1, b - 1, xu_wy[i] + xu_wh[i] - 2);
 }
 
+/* The toggle's switch: a face, a corner-cut outline and the word - five
+ * fills and one text where the kit's flat button rings it three times
+ * (DECISIONS: the single-draw cost ruling). Colours are the theme's roles:
+ * on = HILITE (gold; white at 1 bpp), off = FACE. */
+static void xu_switch(int x, int y, int w, int h, const char *l, int fo, int on)
+{
+    const unsigned char *r;
+    int x2, y2, tw;
+    r = xu_mono() ? xu_rbm : xu_rb;
+    x2 = x + w - 1; y2 = y + h - 1;
+    bx_fill(x + 1, y + 1, x2 - 1, y2 - 1, r[on ? GK_R_HILITE : GK_R_FACE]);
+    bx_fill(x + 1, y, x2 - 1, y, r[GK_R_OUTLINE]);
+    bx_fill(x + 1, y2, x2 - 1, y2, r[GK_R_OUTLINE]);
+    bx_fill(x, y + 1, x, y2 - 1, r[GK_R_OUTLINE]);
+    bx_fill(x2, y + 1, x2, y2 - 1, r[GK_R_OUTLINE]);
+    tw = bx_twidth(l, fo);
+    bx_text(x + (w - tw) / 2, y + (h - bx_fonth(fo)) / 2, l, r[on ? GK_R_HILITETX : GK_R_TEXT], fo);
+}
+
 static void xu_toggle(int i)
 {
     int x, y, w, h, f, pw, fh;
     x = xu_wx[i]; y = xu_wy[i]; w = xu_ww[i]; h = xu_wh[i]; f = xu_wf[i];
     xu_theme(1);
-    gk_box(x, y, w, h, GK_FLAT | GK_ROUND, XT_C_NAVY);
+    gk_box(x, y, w, h, GK_FLAT | GK_ROUND, xu_gnd ? -1 : XT_C_NAVY);    /* the face is the ground */
     xu_theme(0);
     fh = bx_fonth(xu_wfo[i]);
     if (xu_wn[i] && xu_lay != XT_LAY_COMPACT) bx_spr(x + 4, y + (h - (int)(bx_size(xu_wn[i]) >> 8)) / 2, xu_wn[i]);
     bx_text(x + (xu_lay == XT_LAY_COMPACT ? 4 : 22), y + (h - fh) / 2, xu_wl[i],
         (f & F_DIS) ? XT_C_DGREY : XT_C_WHITE, xu_wfo[i]);
     pw = w / 3;
-    gk_button(x + w - pw - 2, y + 2, pw, h - 4,
-        (f & F_DIS) ? TU_NA : (f & F_ON) ? TU_ON : TU_OFF, xu_wfo[i],
-        ((f & F_DIS) ? GK_B_DISABLED : (f & F_ON) ? GK_B_HILITE : GK_B_NORMAL) | GK_B_FLAT);
+    if (f & F_DIS) {                    /* rare: the kit's greying (a screen door at 1 bpp) */
+        gk_button(x + w - pw - 2, y + 2, pw, h - 4, TU_NA, xu_wfo[i], GK_B_DISABLED | GK_B_FLAT);
+        return;
+    }
+    xu_switch(x + w - pw - 2, y + 2, pw, h - 4, (f & F_ON) ? TU_ON : TU_OFF, xu_wfo[i], f & F_ON);
 }
 
 static void xu_field(int i)
@@ -466,7 +501,7 @@ void xu_draw(int i)
             ((f & F_RIGHT) ? GK_RIGHT : GK_LEFT) | GK_FIT);
         break;
     case K_SPR: bx_spr(x, y, xu_wn[i]); break;
-    case K_BTN: gk_button(xu_wx[i], xu_wy[i], xu_ww[i], xu_wh[i], xu_wl[i], xu_wfo[i], xu_bstate(xu_wf[i])); break;
+    case K_BTN: xu_btn(x, y, w, h, xu_wl[i], xu_wfo[i], xu_bstate(f)); break;
     case K_IBTN: xu_button(i); break;
     case K_TAB: gk_tab(x, y, w, h, xu_wl[i], xu_wfo[i], (f & F_ON) ? 1 : 0); break;
     case K_CELL: xu_ed_cell(i); break;

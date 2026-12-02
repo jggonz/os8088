@@ -242,6 +242,8 @@ extern char xu_sb[64], xu_sq[2][64];
 #define xu_close_dlg ovl_xu_close_dlg
 #define xu_disk ovl_xu_disk
 #define xu_run_pend ovl_xu_run_pend
+#define xu_btn ovl_xu_btn
+#define xu_switch ovl_xu_switch
 #define xu_do_pend ovl_xu_do_pend
 #define xu_then_go ovl_xu_then_go
 #define xu_new_scene ovl_xu_new_scene

@@ -130,8 +130,16 @@ void xu_ed_cell(int i)
         if (sx) bx_fill(x + 1, y + h - fh - 3, x + w - 2, y + h - 2, XT_C_BLACK);
         gk_text(x + 2, y + h - fh - 2, w - 4, xu_wl[i], sx ? XT_C_WHITE : XT_C_BLACK, xu_wfo[i], GK_CENTRE | GK_FIT);
     } else {
-        bx_fill(x, y, x + w - 1, y + h - 1, (xu_wf[i] & F_ON) ? XT_C_GOLD : 9);
-        bx_fill(x + 2, y + 2, x + w - 3, y + h - 3, XT_C_NAVY);
+        sx = (xu_wf[i] & F_ON) ? XT_C_GOLD : 9;
+        if (xu_gnd) {                   /* the face is the navy ground: only the 2 px frame */
+            bx_fill(x, y, x + w - 1, y + 1, sx);
+            bx_fill(x, y + h - 2, x + w - 1, y + h - 1, sx);
+            bx_fill(x, y + 2, x + 1, y + h - 3, sx);
+            bx_fill(x + w - 2, y + 2, x + w - 1, y + h - 3, sx);
+        } else {
+            bx_fill(x, y, x + w - 1, y + h - 1, sx);
+            bx_fill(x + 2, y + 2, x + w - 3, y + h - 3, XT_C_NAVY);
+        }
         gk_text(x + 2, y + h - fh - 2, w - 4, xu_wl[i], XT_C_WHITE, xu_wfo[i], GK_CENTRE | GK_FIT);
     }
     d = xt_def((XTWord)def);
