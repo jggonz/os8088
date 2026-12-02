@@ -83,11 +83,12 @@ void xu_scr_card(int i)
     x = xu_wx[i]; y = xu_wy[i]; w = xu_ww[i]; h = xu_wh[i];
     id = xu_spage * xu_cpp_sel + xu_wn[i] + 1;
     /* the chosen card is told by its 2 px frame ALONE (qa1-15: a selection
-     * move redraws two frames, never a picture or a name): gold, against
-     * grey; on 1 bpp white against none */
+     * move redraws two frames, never a picture or a name): gold, the one
+     * bright frame on the page - the others recede to dark grey, and on
+     * 1 bpp to none */
     sel = xu_wf[i] & F_ON;
     kind = xu_scr == XU_S_SPACE ? 1 : 2;
-    bx_fill(x, y, x + w - 1, y + h - 1, sel ? XT_C_GOLD : (xt_bpp < 4 ? XT_C_NAVY : 7));
+    bx_fill(x, y, x + w - 1, y + h - 1, sel ? XT_C_GOLD : (xt_bpp < 4 ? XT_C_NAVY : XT_C_DGREY));
     bx_fill(x + 2, y + 2, x + w - 3, y + h - 3, XT_C_NAVY);
     xu_fcard = xu_lay == XT_LAY_FULL ? xu_fbig : xu_fbody;
     fh = bx_fonth(xu_fcard);
