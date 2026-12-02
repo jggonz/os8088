@@ -210,7 +210,10 @@ static void xu_selector(int cx, int cy, int cw, int ch)
     k = compact ? 72 : 128;
     i = (cx + cw / 2) & ~7;                     /* the row's middle, on the grid */
     xu_cg = G_TABS; xu_add(K_BTN, A_PPREV, 0, i - 72 - k, yy, k - 6, bh, TU_PREVPAGE, F_FOC | (xu_spage ? 0 : F_DIS));
-    xu_add(K_LABEL, A_NONE, XT_C_WHITE, i - 64, yy, 128, bh, xu_sq[1], F_CENTRE);
+    /* COMPACT has no status line to say why the cards are bare: the page
+     * row says it instead (qa3-13); the arrows and names still show the page */
+    if (compact && xu_thumb_off) xu_add(K_LABEL, A_NONE, XT_C_WHITE, i - 72, yy, 144, bh, TU_NOPICSC, F_CENTRE);
+    else xu_add(K_LABEL, A_NONE, XT_C_WHITE, i - 64, yy, 128, bh, xu_sq[1], F_CENTRE);
     xu_cg = G_TABS; xu_add(K_BTN, A_PNEXT, 0, i + 72, yy, k - 6, bh, TU_NEXTPAGE,
         F_FOC | (xu_spage + 1 < pages ? 0 : F_DIS));
     yy += bh + (compact ? 3 : 8);
