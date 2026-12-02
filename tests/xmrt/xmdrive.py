@@ -25,6 +25,19 @@ APPS = "build/xmastree.img"
 WANTS = ("build/xmastree.img", "build/xmastree.bin", "build/os8088.img")
 
 
+def out_dir():
+    """where a script's JSON and pictures go: $XMRT_OUT when it names a
+    folder, else build/xmrt in the run's tree (created) - never outside
+    the build tree, so a registered row runs on any machine"""
+    d = os.environ.get("XMRT_OUT") or os.path.join(ROOT, os88build.at("build/xmrt"))
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def out_path(name):
+    return os.path.join(out_dir(), name)
+
+
 def need(*paths):
     """the row's fixtures, declared in tests/suite.py `wants=` (a no-op under
     the runner; built through make when a script is run by hand)"""
