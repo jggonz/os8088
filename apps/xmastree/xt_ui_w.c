@@ -658,6 +658,46 @@ void xu_strip(int x, int y, int w, int h)
  * only the rules a strip touches; the room is the runtime's); nor is a
  * widget the open dialog's panel hides. 1 a box, 0 not one, -1 past the
  * table. Called under the lock once a slice: never draws, never invalidates. */
+/* qa1-14: the strip lies inside the open dialog's panel, which fills its
+ * face - the renderer composes no room under it. Resident: once a strip. */
+int xt_ui_covered(int x, int y, int w, int h)
+{
+    return xu_dlg && xu_ready && x >= xu_dr[0] + 1 && y >= xu_dr[1] + 1
+        && x + w <= xu_dr[0] + xu_dr[2] - 1 && y + h <= xu_dr[1] + xu_dr[3] - 1;
+}
+
+/* qa1-14: a typed character changed the Save dialog's name and nothing
+ * else but, at an empty name, whether Save is grey. The field's key moves
+ * by what the next build's xu_add will compute from the new text (k0:
+ * xu_lkey of the old one), Save's by its F_DIS, only they are invalidated,
+ * and no build runs: the echo is the field's strip. 0: build as before. */
+int xu_lkey(const char *s)
+{
+    return xu_strkey(s);
+}
+
+int xu_echo(int k0, int empty)
+{
+    int i, f, b;
+    if (xu_fa != A_FIELD || xu_pa == A_OK) return 0;
+    f = -1; b = -1;
+    for (i = xu_dlg0; i < xu_nw; i++) {
+        if (xu_wa[i] == A_FIELD) f = i;
+        else if (xu_wa[i] == A_OK) b = i;
+    }
+    if (f < 0 || b < 0) return 0;
+    xt_inv_keep = 1;                    /* no box moves */
+    xu_wkey[f] += (xu_strkey(xu_wl[f]) - k0) * 23;
+    xu_inv(f);
+    if (!empty != !(xu_wf[b] & F_DIS)) {
+        xu_wf[b] ^= F_DIS;
+        xu_wkey[b] += xu_wf[b] & F_DIS ? F_DIS * 13 : -(F_DIS * 13);
+        xu_inv(b);
+    }
+    xt_inv_keep = 0;
+    return 1;
+}
+
 int xt_ui_box(int i)
 {
     int k;

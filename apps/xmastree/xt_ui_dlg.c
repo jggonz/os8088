@@ -498,12 +498,14 @@ int xu_dlg_key(int ascii, int scan)
         else xu_dlg_act(A_CANCEL, 0);
         return 1;
     }
-    if (xu_dlg == XU_D_SAVE) {
-        if (ascii == 8) { if (xu_nlen) xu_name[--xu_nlen] = 0; return 1; }
-        if (ascii >= 32 && ascii < 127) {
-            if (xu_nlen < XT_NAME_LEN - 1) { xu_name[xu_nlen++] = (char)ascii; xu_name[xu_nlen] = 0; }
-            return 1;
-        }
+    if (xu_dlg == XU_D_SAVE && (ascii == 8 || (ascii >= 32 && ascii < 127))) {
+        q = xu_nlen;
+        i = xu_lkey(xu_name);
+        if (ascii == 8) { if (xu_nlen) xu_name[--xu_nlen] = 0; }
+        else if (xu_nlen < XT_NAME_LEN - 1) { xu_name[xu_nlen++] = (char)ascii; xu_name[xu_nlen] = 0; }
+        /* the field, and Save's grey at an empty name: no build (qa1-14) */
+        if (q != xu_nlen) xu_echoed = xu_echo(i, !xu_nlen);
+        return 1;
     }
     if (xu_dlg == XU_D_HELP && !ascii) {
         if (scan == 0x48) { xu_htop--; return 1; }

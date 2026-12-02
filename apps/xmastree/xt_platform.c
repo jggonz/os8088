@@ -131,7 +131,7 @@ void xt_flush(void)
 
 int xt_fx_visible(void)
 {
-    if (!xt_win || xt_closing || xt_about_up || !xt_ui_room_shown()) return 0;
+    if (!xt_win || xt_closing || xt_about_up || !xt_ui_room_shown() || xt_ui_modal()) return 0;
     if (os88_wm_geom(xt_win, &xt_sz) != 0 || os88_wm_obscured(xt_win)) return 0;
     return os88_wm_top() == xt_win;
 }
@@ -204,9 +204,13 @@ void xt_pf_reacquire(void)
 }
 
 /* ---- callbacks ------------------------------------------------------------------- */
+int xt_fx_quiet;
+static int xt_aside;                    /* the last wake stepped aside for input */
+
 static void xt_onkey(int ascii, int scan)
 {
     xt_perf_input();
+    xt_fx_quiet = 2;
     if (!ascii && scan == OS88_SCAN_ENTER) {                /* Alt+Enter, ascii 0 */
         xt_pf_fullscreen(!xt_full); return;
     }
@@ -231,6 +235,7 @@ void os88_onclick(int x, int y, void *win)
 {
     (void)win;
     xt_perf_input();
+    xt_fx_quiet = 2;
     xt_cbn++;
     if (xt_about_up) { xt_about_up = 0; xt_invalidate_all(); }
     else xt_ui_click(x, y);             /* the UI says what it dirtied */
@@ -265,7 +270,8 @@ void os88_ontimer(void *win)
 {
     if (xt_kicked && ++xt_kicked > XT_KICK_TICKS + 1) { xt_kicked = 0; if (xt_queue_busy()) xt_kick(); }
     xt_music_tick();
-    xt_fx_tick();
+    if (xt_fx_quiet) xt_fx_quiet--;     /* input first: no effects step within */
+    else xt_fx_tick();                  /* 2 ticks of a key or a click (qa1-14) */
     xt_tick();
     os88_wm_timer(win, 1);
 }
@@ -277,6 +283,11 @@ void os88_onwake(void *win)
     int more, n;
     xt_kicked = 0;                      /* this is it: the next kick posts */
     if (xt_closing || win != xt_win) return;
+    /* input before animation (qa1-14): a key or a click already queued is
+     * served first - this wake steps aside ONCE and is posted again behind
+     * it (once: a stream of mouse moves must not starve the drawing) */
+    if (!xt_aside && os88_evq_pending()) { xt_aside = 1; xt_fx_quiet = 2; xt_kick(); return; }
+    xt_aside = 0;
     if (xt_start_owed) {
         xt_start_owed = 0;
         xt_slice_start();

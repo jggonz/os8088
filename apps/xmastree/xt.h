@@ -347,6 +347,10 @@ extern struct os88_menuset xt_ui_menus;
 void xt_ui_cmd(int item, int menu, void *win);
 /* 0 while a full-screen panel covers the room: no room compose, no effects. UI. */
 int  xt_ui_room_shown(void);
+int  xt_ui_covered(int x, int y, int w, int h);    /* inside an open dialog's panel */
+int  xt_ui_modal(void);         /* a dialog or a selector is up: the effects stand still */
+extern int xt_inv_keep;         /* xt_invalidate: this rect moves no UI box */
+extern int xt_fx_quiet;         /* timer ticks left with no effects step (input first) */
 /* platform verbs the UI may call (xt_platform.c) */
 void xt_pf_quit(void);
 void xt_pf_fullscreen(int on);
