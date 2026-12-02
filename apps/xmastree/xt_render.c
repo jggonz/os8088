@@ -25,6 +25,7 @@ static int xt_pf_armed, xt_pf_full;     /* the stopwatch's open spans */
 static int xt_pf_gapon;
 #ifdef XT_UI_HAS_BOX
 static int xt_nbx, xt_bxroom, xt_bx_stale = 1;  /* the cutter's boxes (below) */
+int xt_inv_keep;                        /* the invalidation moves no box (a field's text) */
 #endif
 #ifdef XT_PF_LONGSTRIPS
 int xt_pf_long[XT_PF_LONGN][6], xt_pf_nlong;  /* the long strips, for xmperf */
@@ -113,9 +114,12 @@ void xt_invalidate(int x1, int y1, int x2, int y2)
     xt_mx1 = xt_lr[XT_LR_ROOM][0]; xt_my1 = xt_lr[XT_LR_ROOM][1];
     xt_mx2 = xt_mx1 + XT_ROOM_W - 1; xt_my2 = xt_my1 + (int)xt_rows - 1;
 #ifdef XT_UI_HAS_BOX
-    if (xt_bxroom || !xt_in_room(x1, y1, x2, y2)) xt_bx_stale = 1;
+    if (!xt_inv_keep && (xt_bxroom || !xt_in_room(x1, y1, x2, y2))) xt_bx_stale = 1;
 #endif
-    if (!xt_meets_room(x1, y1, x2, y2) || xt_in_room(x1, y1, x2, y2)) {
+    /* inside a dialog's panel the room is not composed: one rect, not cut
+     * at the room's edges (qa1-14: a typed letter is one strip) */
+    if (!xt_meets_room(x1, y1, x2, y2) || xt_in_room(x1, y1, x2, y2)
+        || xt_ui_covered(x1, y1, x2 - x1 + 1, y2 - y1 + 1)) {
         xt_inval1(x1, y1, x2, y2);
         return;
     }
@@ -179,45 +183,59 @@ void xt_dirty_room_all(void) { xt_invalidate_region(XT_LR_ROOM); }
 /* ---- the editor overlay: selection and placement preview (7.1) ------------- */
 int xt_sel = -1;                        /* the selected slot, -1 none */
 int xt_pv_on, xt_pv_def, xt_pv_var, xt_pv_x, xt_pv_y, xt_pv_valid;
-static int xt_pvb[4];                   /* the preview's logical bounds */
 
-/* the logical bounds of the current selection frame, 2 px out */
-static int xt_sel_bounds(int slot)
+/* qa1-10: THE overlay rect - the selection frame (k 0) or the preview with
+ * its outline (k 1): the item's bounds on this tree (xt_bounds_item, or the
+ * preview's def through xt_look) grown by the frame's 2 px, into xt_ov_n -
+ * one helper for the draw (xt_overlay) and the invalidation. [4] is the
+ * preview's validity (its outline's colour); x1 > x2: none. */
+static int xt_ov_r[10], xt_ov_n[5];     /* the rects last invalidated, 5 each; the current */
+
+static int xt_ov_rect(int k)
 {
-    if (slot < 0) return 0;
-    xt_bounds_item((XTWord)slot);
-    if (xt_bx2 < xt_bx1) return 0;
+    XTDef *d;
+    int *r;
+    r = xt_ov_n;
+    r[0] = 1; r[2] = 0; r[4] = k ? xt_pv_valid : 0;
+    if (k) {
+        if (!xt_pv_on || !(d = xt_def((XTWord)xt_pv_def))) return 0;
+        xt_look(d, xt_pv_var, -1, xt_pv_x, xt_pv_y);    /* a topper: small on a small tree */
+        xt_bx1 = xt_look_x; xt_by1 = xt_look_y;
+        xt_bx2 = xt_look_x + xt_look_w - 1; xt_by2 = xt_look_y + xt_look_h - 1;
+    } else {
+        if (xt_sel < 0) return 0;
+        xt_bounds_item((XTWord)xt_sel);
+        if (xt_bx2 < xt_bx1) return 0;
+    }
+    r[0] = xt_bx1 - 2; r[1] = xt_by1 - 2; r[2] = xt_bx2 + 2; r[3] = xt_by2 + 2;
     return 1;
 }
 
-static void xt_dirty_sel(int slot)
+/* What was last invalidated is remembered; when the current rect differs -
+ * the item was dragged, undone, deleted or re-looked on another tree, the
+ * selection or the preview changed - the OLD rect and the new one are
+ * dirtied (xt_dirty rounds them out to bytes). Run by every change below
+ * and at the start of every slice, so nothing that moves an item has to
+ * know about the frame. */
+void xt_overlay_sync(void)
 {
-    if (xt_sel_bounds(slot)) xt_dirty(xt_bx1 - 2, xt_by1 - 2, xt_bx2 + 2, xt_by2 + 2);
+    int k, j, *o;
+    for (k = 0; k < 2; k++) {
+        o = xt_ov_r + k * 5;
+        xt_ov_rect(k);
+        for (j = 0; j < 5 && o[j] == xt_ov_n[j]; j++) ;
+        if (j == 5) continue;
+        if (o[0] <= o[2]) xt_dirty(o[0], o[1], o[2], o[3]);
+        os88_memcpy(o, xt_ov_n, 10);
+        if (o[0] <= o[2]) xt_dirty(o[0], o[1], o[2], o[3]);
+    }
 }
 
 void xt_select(int slot)
 {
     if (slot == xt_sel) return;
-    xt_dirty_sel(xt_sel);
     xt_sel = slot;
-    xt_dirty_sel(xt_sel);
-}
-
-/* the preview's bounds from its def; 0 when the def is unknown */
-static int xt_pv_bounds(void)
-{
-    XTDef *d;
-    d = xt_def((XTWord)xt_pv_def);
-    if (!d) return 0;
-    xt_pvb[0] = xt_pv_x - d->px; xt_pvb[1] = xt_pv_y - d->py;
-    xt_pvb[2] = xt_pvb[0] + d->w - 1; xt_pvb[3] = xt_pvb[1] + d->h - 1;
-    return 1;
-}
-
-static void xt_dirty_pv(void)
-{
-    if (xt_pv_on && xt_pv_bounds())
-        xt_dirty(xt_pvb[0] - 2, xt_pvb[1] - 2, xt_pvb[2] + 2, xt_pvb[3] + 2);
+    xt_overlay_sync();
 }
 
 /* Show the placement preview of (def, var) with its pivot at room point
@@ -226,16 +244,15 @@ void xt_preview(int def, int var, int x, int y, int valid)
 {
     if (xt_pv_on && def == xt_pv_def && var == xt_pv_var && x == xt_pv_x && y == xt_pv_y
         && valid == xt_pv_valid) return;
-    xt_dirty_pv();
     xt_pv_on = 1; xt_pv_def = def; xt_pv_var = var; xt_pv_x = x; xt_pv_y = y; xt_pv_valid = valid;
-    xt_dirty_pv();
+    xt_overlay_sync();
 }
 
 void xt_preview_off(void)
 {
     if (!xt_pv_on) return;
-    xt_dirty_pv();
     xt_pv_on = 0;
+    xt_overlay_sync();
 }
 
 /* ---- composing one strip ------------------------------------------------------
@@ -243,18 +260,20 @@ void xt_preview_off(void)
  * rows its display rows show). An item outside it is not visited. */
 static int xt_sl_x1, xt_sl_x2, xt_sl_y1, xt_sl_y2;
 
-/* the room-logical top left of slot's sprite into xt_ox/xt_oy, and its def */
-static int xt_ox, xt_oy;
+/* slot's look on this tree (xt_look: sprite xt_look_spr, size xt_look_w/h),
+ * its room-logical top left into xt_ox/xt_oy, xt_osmall; and its def */
+static int xt_ox, xt_oy, xt_osmall;
 static XTDef *xt_item_origin(int slot)
 {
     XTDef *d;
-    int surf;
+    int surf, x, y;
     d = xt_def(xt_item[slot].def);
     if (!d) return 0;
-    xt_ox = (int)xt_item[slot].x - d->px;
-    xt_oy = (int)xt_item[slot].y - d->py;
-    surf = xt_item[slot].attach & 15;
-    if (surf >= XT_S_TREE) { xt_ox += xt_tree_x(); xt_oy += xt_tree_y(); }
+    x = (int)xt_item[slot].x; y = (int)xt_item[slot].y;
+    surf = xt_item[slot].attach & 7;
+    if (surf >= XT_S_TREE) { x += xt_tree_x(); y += xt_tree_y(); }
+    xt_osmall = xt_look(d, xt_item[slot].var, surf, x, y);
+    xt_ox = xt_look_x; xt_oy = xt_look_y;
     return d;
 }
 
@@ -347,27 +366,26 @@ static void xt_draw_slot(unsigned seg, int slot)
     d = xt_item_origin(slot);
     if (!d) return;
     if (d->flags & XT_DF_PATH) { xt_draw_path(slot, d); return; }
-    if (xt_ox > xt_sl_x2 || xt_ox + d->w - 1 < xt_sl_x1
-        || xt_oy > xt_sl_y2 || xt_oy + d->h - 1 < xt_sl_y1) return;
-    xt_draw_spr(d->spr0 + xt_item[slot].var * d->nframes + xt_fx_frame(slot, d->nframes),
-                xt_ox, xt_oy);
+    if (xt_ox > xt_sl_x2 || xt_ox + xt_look_w - 1 < xt_sl_x1
+        || xt_oy > xt_sl_y2 || xt_oy + xt_look_h - 1 < xt_sl_y1) return;
+    xt_draw_spr(xt_look_spr + (xt_osmall ? 0 : xt_fx_frame(slot, d->nframes)), xt_ox, xt_oy);
 }
 
 static void xt_overlay(unsigned seg)
 {
-    XTDef *d;
-    if (xt_sel >= 0 && xt_sel_bounds(xt_sel)) {
-        xr_outline(xt_bx1 - 2, xt_by1 - 2, xt_bx2 + 2, xt_by2 + 2, XT_C_BLACK, 0);
-        xr_outline(xt_bx1 - 1, xt_by1 - 1, xt_bx2 + 1, xt_by2 + 1, XT_C_GOLD, 0);
+    int *r;
+    r = xt_ov_n;                        /* the rects the invalidation uses */
+    if (xt_ov_rect(0)) {
+        xr_outline(r[0], r[1], r[2], r[3], XT_C_BLACK, 0);
+        xr_outline(r[0] + 1, r[1] + 1, r[2] - 1, r[3] - 1, XT_C_GOLD, 0);
     }
-    if (xt_pv_on && xt_pv_bounds()) {
-        d = xt_def((XTWord)xt_pv_def);
-        if (d && seg) xt_draw_spr(d->spr0 + xt_pv_var * d->nframes, xt_pvb[0], xt_pvb[1]);
+    if (xt_ov_rect(1)) {
+        if (seg) xt_draw_spr(xt_look_spr, r[0] + 2, r[1] + 2);     /* its look */
         if (xt_pv_valid) {
-            xr_outline(xt_pvb[0] - 2, xt_pvb[1] - 2, xt_pvb[2] + 2, xt_pvb[3] + 2, XT_C_BLACK, 0);
-            xr_outline(xt_pvb[0] - 1, xt_pvb[1] - 1, xt_pvb[2] + 1, xt_pvb[3] + 1, XT_C_LGREEN, 0);
+            xr_outline(r[0], r[1], r[2], r[3], XT_C_BLACK, 0);
+            xr_outline(r[0] + 1, r[1] + 1, r[2] - 1, r[3] - 1, XT_C_LGREEN, 0);
         } else {
-            xr_outline(xt_pvb[0] - 1, xt_pvb[1] - 1, xt_pvb[2] + 1, xt_pvb[3] + 1, XT_C_LRED, 1);
+            xr_outline(r[0] + 1, r[1] + 1, r[2] - 1, r[3] - 1, XT_C_LRED, 1);
         }
     }
 }
@@ -529,7 +547,7 @@ static void ovl_xt_room_first(void)
 
 static int xt_render_strip(void)
 {
-    int x, y, w, h, n, rows, bpr, ground, inroom, cols, kind, learn, cutr;
+    int x, y, w, h, n, rows, bpr, ground, inroom, cols, kind, learn, cutr, shown;
     unsigned t0, left, per, cost;
     if (xt_qn > 1) ovl_xt_room_first();
     x = xt_q[0][0]; y = xt_q[0][1];
@@ -572,13 +590,17 @@ static int xt_render_strip(void)
     xt_spent += n * bpr;
     /* a strip wholly inside the room is covered by the base: no ground fill */
     inroom = xt_base && !kind && y + n <= xt_lr[XT_LR_ROOM][1] + (int)xt_rows;
-    ground = inroom ? -1 : XT_C_NAVY;
+    /* under a dialog's panel the room is not composed: the panel fills its
+     * face (qa1-14: a typed letter's strip is the field, not the room) */
+    cutr = xt_ui_covered(x, y, w, n);   /* (cutr is spent: the panel's face) */
+    shown = !cutr && xt_ui_room_shown();
+    ground = cutr || (inroom && shown) ? -1 : XT_C_NAVY;
     xt_pf_mark(XT_PF_STRIP);
     bx_new(x, y, w, n, ground);
     xt_pf_rows += n;
     if (!kind) xt_pf_rrows += n;
     xt_pf_mark(XT_PF_PHASE);
-    if (xt_ui_room_shown()) xt_room_compose(x, y, w, n);
+    if (shown) xt_room_compose(x, y, w, n);
     xt_pf_add(XT_PF_COMPOSE, XT_PF_PHASE);
     xt_pf_mark(XT_PF_PHASE);
     xt_ui_strip(x, y, w, n);
@@ -614,6 +636,7 @@ static int xt_render_strip(void)
 int xt_render_slice(void)
 {
     int more;
+    if (xt_lay >= 0 && !xt_closing) xt_overlay_sync();     /* qa1-10: a moved item's frame */
     xt_spent = 0;
     more = xt_qn != 0;
     if (!more) return 0;
@@ -667,7 +690,7 @@ int xt_px_opaque(XTWord slot, XTInt x, XTInt y)
     d = xt_item_origin((int)slot);
     if (!d) return 0;
     if (d->flags & XT_DF_PATH) return xt_path_opaque((int)slot, d, x, y);
-    off = xt_spr_at(d->spr0 + xt_item[slot].var * d->nframes);
+    off = xt_spr_at(xt_look_spr);         /* xt_item_origin's look */
     if (!off) return 0;
     return xr_opaque(xt_spr_seg, off, x - xt_ox, y - xt_oy);
 }

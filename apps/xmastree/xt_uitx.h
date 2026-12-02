@@ -159,132 +159,138 @@
 #define TU_R23 XT_T(0x1095)   /* "Choose a room and a tree first." */
 #define TU_R24 XT_T(0x1096)   /* "Those effects do not go together." */
 #define TU_R25 XT_T(0x1097)   /* "That did not work." */
-#define TU_SAVETITLE XT_T(0x1098)   /* "SAVE YOUR SCENE" */
-#define TU_LOADTITLE XT_T(0x1099)   /* "OPEN A SCENE" */
-#define TU_SETTITLE XT_T(0x109A)   /* "SETTINGS" */
-#define TU_HELPTITLE XT_T(0x109B)   /* "HELP" */
-#define TU_DISKTITLE XT_T(0x109C)   /* "INSERT A DISK" */
-#define TU_NAMEL XT_T(0x109D)   /* "Name:" */
-#define TU_RETRY XT_T(0x109E)   /* "Retry" */
-#define TU_CANCEL XT_T(0x109F)   /* "Cancel" */
-#define TU_DONE XT_T(0x10A0)   /* "Done" */
-#define TU_CLOSE XT_T(0x10A1)   /* "Close" */
-#define TU_UP XT_T(0x10A2)   /* "Up" */
-#define TU_DOWN XT_T(0x10A3)   /* "Down" */
-#define TU_UNNAMED XT_T(0x10A4)   /* "(no name)" */
-#define TU_COMMA XT_T(0x10A5)   /* ", " */
-#define TU_ITEMSW XT_T(0x10A6)   /* " items" */
-#define TU_SAVEDAS XT_T(0x10A7)   /* "Saved " */
-#define TU_INSLOT XT_T(0x10A8)   /* " in slot " */
-#define TU_SLOTEMPTY XT_T(0x10A9)   /* "Nothing is saved in that slot." */
-#define TU_PAREN1 XT_T(0x10AA)   /* " (" */
-#define TU_PAREN2 XT_T(0x10AB)   /* ")" */
-#define TU_ST_EMPTY XT_T(0x10AC)   /* "Empty" */
-#define TU_ST_USED XT_T(0x10AD)   /* "" */
-#define TU_ST_BAD XT_T(0x10AE)   /* "Damaged - save over it to replace it" */
-#define TU_ST_NEWER XT_T(0x10AF)   /* "Saved by a newer version" */
-#define TU_HP0 XT_T(0x10B0)   /* "Keys" */
-#define TU_HP1 XT_T(0x10B1)   /* "How to" */
-#define TU_HP2 XT_T(0x10B2)   /* "Credits" */
-#define TU_QT0 XT_T(0x10B3)   /* "PLEASE NOTE" */
-#define TU_QT1 XT_T(0x10B4)   /* "CLEAR THE ROOM?" */
-#define TU_QT2 XT_T(0x10B5)   /* "CHANGE THE TREE?" */
-#define TU_QT3 XT_T(0x10B6)   /* "MOVE TO A NEW ROOM?" */
-#define TU_QT4 XT_T(0x10B7)   /* "UNSAVED CHANGES" */
-#define TU_QT5 XT_T(0x10B8)   /* "REPLACE THAT SCENE?" */
-#define TU_QT6 XT_T(0x10B9)   /* "A SCENE IS DAMAGED" */
-#define TU_QB0 XT_T(0x10BA)   /* "OK" */
-#define TU_QB0B XT_T(0x10BB)   /* "" */
-#define TU_QB0C XT_T(0x10BC)   /* "" */
-#define TU_QB1 XT_T(0x10BD)   /* "Clear Room" */
-#define TU_QB1B XT_T(0x10BE)   /* "Cancel" */
-#define TU_QB1C XT_T(0x10BF)   /* "" */
-#define TU_QB2 XT_T(0x10C0)   /* "Remap" */
-#define TU_QB2B XT_T(0x10C1)   /* "Remove them" */
-#define TU_QB2C XT_T(0x10C2)   /* "Cancel" */
-#define TU_QB3 XT_T(0x10C3)   /* "Keep what fits" */
-#define TU_QB3B XT_T(0x10C4)   /* "Start bare" */
-#define TU_QB3C XT_T(0x10C5)   /* "Cancel" */
-#define TU_QB4 XT_T(0x10C6)   /* "Save" */
-#define TU_QB4B XT_T(0x10C7)   /* "Don't save" */
-#define TU_QB4C XT_T(0x10C8)   /* "Cancel" */
-#define TU_QB5 XT_T(0x10C9)   /* "Replace" */
-#define TU_QB5B XT_T(0x10CA)   /* "Cancel" */
-#define TU_QB5C XT_T(0x10CB)   /* "" */
-#define TU_QB6 XT_T(0x10CC)   /* "Open another" */
-#define TU_QB6B XT_T(0x10CD)   /* "New scene" */
-#define TU_QB6C XT_T(0x10CE)   /* "Cancel" */
-#define TU_Q_CLEAR1 XT_T(0x10CF)   /* "Every decoration goes, and the fire, snow and lights go off." */
-#define TU_Q_CLEAR2 XT_T(0x10D0)   /* "The room and the tree stay. Undo brings it all back." */
-#define TU_Q_TREE1 XT_T(0x10D1)   /* "Remap moves tree decorations to the new branches." */
-#define TU_Q_ROOM1 XT_T(0x10D2)   /* "The tree and its decorations come along." */
-#define TU_STAGEHEAD XT_T(0x10D3)   /* "Of what you placed, " */
-#define TU_STAGETREE XT_T(0x10D4)   /* " will not fit the new tree." */
-#define TU_STAGEROOM XT_T(0x10D5)   /* " room items will not fit there." */
-#define TU_Q_UNS1 XT_T(0x10D6)   /* "Your scene has changes that are not saved." */
-#define TU_Q_UNS2 XT_T(0x10D7)   /* "Save them first?" */
-#define TU_Q_REP1 XT_T(0x10D8)   /* "That slot holds another scene:" */
-#define TU_Q_DMG1 XT_T(0x10D9)   /* "Your last scene could not be read: it is damaged." */
-#define TU_Q_DMG2 XT_T(0x10DA)   /* "Its other copy, if any, is kept. What now?" */
-#define TU_F_HEAD XT_T(0x10DB)   /* "The scene was not saved or opened:" */
-#define TU_F1 XT_T(0x10DC)   /* "no disk in the drive. Insert it and try again." */
-#define TU_F2 XT_T(0x10DD)   /* "this disk has no SYSTEM\APPDATA folder." */
-#define TU_F3 XT_T(0x10DE)   /* "another Christmas Tree window owns saving." */
-#define TU_F4 XT_T(0x10DF)   /* "the disk is write-protected." */
-#define TU_F5 XT_T(0x10E0)   /* "the disk is full." */
-#define TU_F6 XT_T(0x10E1)   /* "the disk could not be read or written." */
-#define TU_F7 XT_T(0x10E2)   /* "it did not read back right; the older copy is kept." */
-#define TU_F8 XT_T(0x10E3)   /* "that scene is damaged." */
-#define TU_F9 XT_T(0x10E4)   /* "it was saved by a newer version." */
-#define TU_F10 XT_T(0x10E5)   /* "busy: finish the question first." */
-#define TU_F11 XT_T(0x10E6)   /* "no such slot." */
-#define TU_F12 XT_T(0x10E7)   /* "its room or tree is on a disk that is not in." */
-#define TU_DK1 XT_T(0x10E8)   /* "Please insert the disk with" */
-#define TU_DK2 XT_T(0x10E9)   /* "That disk is from another version. Insert the disk with" */
-#define TU_DK3 XT_T(0x10EA)   /* "A file on that disk is damaged. Insert another copy of" */
-#define TU_DK4 XT_T(0x10EB)   /* "There is not enough memory to load that. Close a program." */
-#define TU_DK5 XT_T(0x10EC)   /* "There is no disk in the drive. Insert the disk with" */
-#define TU_SR0 XT_T(0x10ED)   /* "Music plays on" */
-#define TU_SR1 XT_T(0x10EE)   /* "Music" */
-#define TU_SR2 XT_T(0x10EF)   /* "Sound effects" */
-#define TU_SR3 XT_T(0x10F0)   /* "Repeat a track" */
-#define TU_SR4 XT_T(0x10F1)   /* "Shuffle" */
-#define TU_SR5 XT_T(0x10F2)   /* "Effect quality" */
-#define TU_SR6 XT_T(0x10F3)   /* "MIDI instruments" */
-#define TU_SV0 XT_T(0x10F4)   /* "Auto" */
-#define TU_SV1 XT_T(0x10F5)   /* "FM" */
-#define TU_SV2 XT_T(0x10F6)   /* "Speaker" */
-#define TU_SV3 XT_T(0x10F7)   /* "MIDI" */
-#define TU_SV4 XT_T(0x10F8)   /* "Off" */
-#define TU_SV5 XT_T(0x10F9)   /* "On" */
-#define TU_SV6 XT_T(0x10FA)   /* "Off" */
-#define TU_SV7 XT_T(0x10FB)   /* "" */
-#define TU_SV8 XT_T(0x10FC)   /* "" */
-#define TU_SV9 XT_T(0x10FD)   /* "" */
-#define TU_SV10 XT_T(0x10FE)   /* "On" */
-#define TU_SV11 XT_T(0x10FF)   /* "Off" */
-#define TU_SV12 XT_T(0x1100)   /* "" */
-#define TU_SV13 XT_T(0x1101)   /* "" */
-#define TU_SV14 XT_T(0x1102)   /* "" */
-#define TU_SV15 XT_T(0x1103)   /* "On" */
-#define TU_SV16 XT_T(0x1104)   /* "Off" */
-#define TU_SV17 XT_T(0x1105)   /* "" */
-#define TU_SV18 XT_T(0x1106)   /* "" */
-#define TU_SV19 XT_T(0x1107)   /* "" */
-#define TU_SV20 XT_T(0x1108)   /* "On" */
-#define TU_SV21 XT_T(0x1109)   /* "Off" */
-#define TU_SV22 XT_T(0x110A)   /* "" */
-#define TU_SV23 XT_T(0x110B)   /* "" */
-#define TU_SV24 XT_T(0x110C)   /* "" */
-#define TU_SV25 XT_T(0x110D)   /* "Auto" */
-#define TU_SV26 XT_T(0x110E)   /* "Low" */
-#define TU_SV27 XT_T(0x110F)   /* "Normal" */
-#define TU_SV28 XT_T(0x1110)   /* "High" */
-#define TU_SV29 XT_T(0x1111)   /* "" */
-#define TU_SV30 XT_T(0x1112)   /* "General MIDI" */
-#define TU_SV31 XT_T(0x1113)   /* "MT-32" */
-#define TU_TREENOT XT_T(0x1114)   /* "The tree was not changed." */
-#define TU_SPACENOT XT_T(0x1115)   /* "The space was not changed." */
+#define TU_R26 XT_T(0x1098)   /* "The tree would hide that." */
+#define TU_SAVETITLE XT_T(0x1099)   /* "SAVE YOUR SCENE" */
+#define TU_LOADTITLE XT_T(0x109A)   /* "OPEN A SCENE" */
+#define TU_SETTITLE XT_T(0x109B)   /* "SETTINGS" */
+#define TU_HELPTITLE XT_T(0x109C)   /* "HELP" */
+#define TU_DISKTITLE XT_T(0x109D)   /* "INSERT A DISK" */
+#define TU_NAMEL XT_T(0x109E)   /* "Name:" */
+#define TU_RETRY XT_T(0x109F)   /* "Retry" */
+#define TU_CANCEL XT_T(0x10A0)   /* "Cancel" */
+#define TU_DONE XT_T(0x10A1)   /* "Done" */
+#define TU_CLOSE XT_T(0x10A2)   /* "Close" */
+#define TU_UP XT_T(0x10A3)   /* "Up" */
+#define TU_DOWN XT_T(0x10A4)   /* "Down" */
+#define TU_UNNAMED XT_T(0x10A5)   /* "(no name)" */
+#define TU_COMMA XT_T(0x10A6)   /* ", " */
+#define TU_ITEMSW XT_T(0x10A7)   /* " items" */
+#define TU_SAVEDAS XT_T(0x10A8)   /* "Saved " */
+#define TU_INSLOT XT_T(0x10A9)   /* " in slot " */
+#define TU_SLOTEMPTY XT_T(0x10AA)   /* "Nothing is saved in that slot." */
+#define TU_PAREN1 XT_T(0x10AB)   /* " (" */
+#define TU_PAREN2 XT_T(0x10AC)   /* ")" */
+#define TU_ST_EMPTY XT_T(0x10AD)   /* "Empty" */
+#define TU_ST_USED XT_T(0x10AE)   /* "" */
+#define TU_ST_BAD XT_T(0x10AF)   /* "Damaged - save over it to replace it" */
+#define TU_ST_NEWER XT_T(0x10B0)   /* "Saved by a newer version" */
+#define TU_HP0 XT_T(0x10B1)   /* "Keys" */
+#define TU_HP1 XT_T(0x10B2)   /* "How to" */
+#define TU_HP2 XT_T(0x10B3)   /* "Credits" */
+#define TU_QT0 XT_T(0x10B4)   /* "PLEASE NOTE" */
+#define TU_QT1 XT_T(0x10B5)   /* "CLEAR THE ROOM?" */
+#define TU_QT2 XT_T(0x10B6)   /* "CHANGE THE TREE?" */
+#define TU_QT3 XT_T(0x10B7)   /* "MOVE TO A NEW ROOM?" */
+#define TU_QT4 XT_T(0x10B8)   /* "UNSAVED CHANGES" */
+#define TU_QT5 XT_T(0x10B9)   /* "REPLACE THAT SCENE?" */
+#define TU_QT6 XT_T(0x10BA)   /* "A SCENE IS DAMAGED" */
+#define TU_QB0 XT_T(0x10BB)   /* "OK" */
+#define TU_QB0B XT_T(0x10BC)   /* "" */
+#define TU_QB0C XT_T(0x10BD)   /* "" */
+#define TU_QB1 XT_T(0x10BE)   /* "Clear Room" */
+#define TU_QB1B XT_T(0x10BF)   /* "Cancel" */
+#define TU_QB1C XT_T(0x10C0)   /* "" */
+#define TU_QB2 XT_T(0x10C1)   /* "Remap" */
+#define TU_QB2B XT_T(0x10C2)   /* "Remove them" */
+#define TU_QB2C XT_T(0x10C3)   /* "Cancel" */
+#define TU_QB3 XT_T(0x10C4)   /* "Keep what fits" */
+#define TU_QB3B XT_T(0x10C5)   /* "Start bare" */
+#define TU_QB3C XT_T(0x10C6)   /* "Cancel" */
+#define TU_QB4 XT_T(0x10C7)   /* "Save" */
+#define TU_QB4B XT_T(0x10C8)   /* "Don't save" */
+#define TU_QB4C XT_T(0x10C9)   /* "Cancel" */
+#define TU_QB5 XT_T(0x10CA)   /* "Replace" */
+#define TU_QB5B XT_T(0x10CB)   /* "Cancel" */
+#define TU_QB5C XT_T(0x10CC)   /* "" */
+#define TU_QB6 XT_T(0x10CD)   /* "Open another" */
+#define TU_QB6B XT_T(0x10CE)   /* "New scene" */
+#define TU_QB6C XT_T(0x10CF)   /* "Cancel" */
+#define TU_Q_CLEAR1 XT_T(0x10D0)   /* "Every decoration goes, and the fire, snow and lights go off." */
+#define TU_Q_CLEAR2 XT_T(0x10D1)   /* "The room and the tree stay. Undo brings it all back." */
+#define TU_Q_TREE1 XT_T(0x10D2)   /* "Remap moves tree decorations to the new branches." */
+#define TU_Q_ROOM1 XT_T(0x10D3)   /* "The tree and its decorations come along." */
+#define TU_STAGEHEAD XT_T(0x10D4)   /* "Of what you placed, " */
+#define TU_STAGETREE XT_T(0x10D5)   /* " will not fit the new tree." */
+#define TU_STAGEROOM XT_T(0x10D6)   /* " room items will not fit there." */
+#define TU_Q_UNS1 XT_T(0x10D7)   /* "Your scene has changes that are not saved." */
+#define TU_Q_UNS2 XT_T(0x10D8)   /* "Save them first?" */
+#define TU_Q_REP1 XT_T(0x10D9)   /* "That slot holds another scene:" */
+#define TU_Q_DMG1 XT_T(0x10DA)   /* "Your last scene could not be read: it is damaged." */
+#define TU_Q_DMG2 XT_T(0x10DB)   /* "Its other copy, if any, is kept. What now?" */
+#define TU_F_HEAD XT_T(0x10DC)   /* "The scene was not saved or opened:" */
+#define TU_F1 XT_T(0x10DD)   /* "no disk in the drive. Insert it and try again." */
+#define TU_F2 XT_T(0x10DE)   /* "this disk has no SYSTEM\APPDATA folder." */
+#define TU_F3 XT_T(0x10DF)   /* "another Christmas Tree window owns saving." */
+#define TU_F4 XT_T(0x10E0)   /* "the disk is write-protected." */
+#define TU_F5 XT_T(0x10E1)   /* "the disk is full." */
+#define TU_F6 XT_T(0x10E2)   /* "the disk could not be read or written." */
+#define TU_F7 XT_T(0x10E3)   /* "it did not read back right; the older copy is kept." */
+#define TU_F8 XT_T(0x10E4)   /* "that scene is damaged." */
+#define TU_F9 XT_T(0x10E5)   /* "it was saved by a newer version." */
+#define TU_F10 XT_T(0x10E6)   /* "busy: finish the question first." */
+#define TU_F11 XT_T(0x10E7)   /* "no such slot." */
+#define TU_F12 XT_T(0x10E8)   /* "its room or tree is on a disk that is not in." */
+#define TU_DK1 XT_T(0x10E9)   /* "Please insert the disk with" */
+#define TU_DK2 XT_T(0x10EA)   /* "That disk is from another version. Insert the disk with" */
+#define TU_DK3 XT_T(0x10EB)   /* "A file on that disk is damaged. Insert another copy of" */
+#define TU_DK4 XT_T(0x10EC)   /* "There is not enough memory to load that. Close a program." */
+#define TU_DK5 XT_T(0x10ED)   /* "There is no disk in the drive. Insert the disk with" */
+#define TU_SR0 XT_T(0x10EE)   /* "Music plays on" */
+#define TU_SR1 XT_T(0x10EF)   /* "Music" */
+#define TU_SR2 XT_T(0x10F0)   /* "Sound effects" */
+#define TU_SR3 XT_T(0x10F1)   /* "Repeat a track" */
+#define TU_SR4 XT_T(0x10F2)   /* "Shuffle" */
+#define TU_SR5 XT_T(0x10F3)   /* "Effect quality" */
+#define TU_SR6 XT_T(0x10F4)   /* "MIDI instruments" */
+#define TU_SV0 XT_T(0x10F5)   /* "Auto" */
+#define TU_SV1 XT_T(0x10F6)   /* "FM" */
+#define TU_SV2 XT_T(0x10F7)   /* "Speaker" */
+#define TU_SV3 XT_T(0x10F8)   /* "MIDI" */
+#define TU_SV4 XT_T(0x10F9)   /* "Off" */
+#define TU_SV5 XT_T(0x10FA)   /* "On" */
+#define TU_SV6 XT_T(0x10FB)   /* "Off" */
+#define TU_SV7 XT_T(0x10FC)   /* "" */
+#define TU_SV8 XT_T(0x10FD)   /* "" */
+#define TU_SV9 XT_T(0x10FE)   /* "" */
+#define TU_SV10 XT_T(0x10FF)   /* "On" */
+#define TU_SV11 XT_T(0x1100)   /* "Off" */
+#define TU_SV12 XT_T(0x1101)   /* "" */
+#define TU_SV13 XT_T(0x1102)   /* "" */
+#define TU_SV14 XT_T(0x1103)   /* "" */
+#define TU_SV15 XT_T(0x1104)   /* "On" */
+#define TU_SV16 XT_T(0x1105)   /* "Off" */
+#define TU_SV17 XT_T(0x1106)   /* "" */
+#define TU_SV18 XT_T(0x1107)   /* "" */
+#define TU_SV19 XT_T(0x1108)   /* "" */
+#define TU_SV20 XT_T(0x1109)   /* "On" */
+#define TU_SV21 XT_T(0x110A)   /* "Off" */
+#define TU_SV22 XT_T(0x110B)   /* "" */
+#define TU_SV23 XT_T(0x110C)   /* "" */
+#define TU_SV24 XT_T(0x110D)   /* "" */
+#define TU_SV25 XT_T(0x110E)   /* "Auto" */
+#define TU_SV26 XT_T(0x110F)   /* "Low" */
+#define TU_SV27 XT_T(0x1110)   /* "Normal" */
+#define TU_SV28 XT_T(0x1111)   /* "High" */
+#define TU_SV29 XT_T(0x1112)   /* "" */
+#define TU_SV30 XT_T(0x1113)   /* "General MIDI" */
+#define TU_SV31 XT_T(0x1114)   /* "MT-32" */
+#define TU_TREENOT XT_T(0x1115)   /* "The tree was not changed." */
+#define TU_SPACENOT XT_T(0x1116)   /* "The space was not changed." */
+#define TU_ONETOPPER XT_T(0x1117)   /* "The topper spot is taken." */
+#define TU_NEEDPROG1 XT_T(0x1118)   /* "Insert the program disk" */
+#define TU_NEEDPROG2 XT_T(0x1119)   /* "(the one you started Christmas Tree Decorator from)" */
+#define TU_NPSAVE XT_T(0x111A)   /* "Not saved: that needs the program disk." */
+#define TU_NOPICS XT_T(0x111B)   /* "Pictures need the program disk." */
 #define XT_TX_CAT 1
 #define XT_TX_HELP 2
 #define TH_KEYS 0x1400

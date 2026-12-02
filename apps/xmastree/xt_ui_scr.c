@@ -19,13 +19,18 @@ static int xu_fcard;            /* a card's name font */
  * the input path (a disk read: never from a paint) and dropped when the
  * selector closes; a card draws its picture with xr_pic when the part is
  * here and fits the card, else its drawn stand-in. */
+static int xu_thumb_off;        /* the program disk was declined: cards go without pictures */
 void xu_thumb_need(void)
 {
     int kind, id;
-    if (xu_scr != XU_S_SPACE && xu_scr != XU_S_TREE) { xt_thumb_close(); return; }
+    if (xu_scr != XU_S_SPACE && xu_scr != XU_S_TREE) { xt_thumb_close(); xu_thumb_off = 0; return; }
+    if (xu_thumb_off || xu_dlg) return;
     kind = xu_scr == XU_S_SPACE ? XP_KIND_ROOM : XP_KIND_TREE;
     id = xu_spage * xu_cpp_sel + 1;
-    if (!xt_thumb_at(kind, id)) xt_thumb_open(kind, id);
+    /* the pictures' part is on the program disk: ask for it, never a
+     * silent stand-in (qa3-04); Cancel leaves the cards their names */
+    if (!xt_thumb_at(kind, id) && xt_thumb_open(kind, id) < 0
+        && (xp_err == XP_E_MISSING || xp_err == XP_E_NODISK)) xu_needprog(-2);
 }
 
 static unsigned char xu_th[4];
@@ -230,7 +235,11 @@ static void xu_scr_status(void)
         p = xu_num(xu_cat(xu_num(p, a), TU_DASHN), a + xu_cpp_sel - 1);
         xu_cat(p, TU_OF16);
         p = xu_sq[0];
+        if (xu_thumb_off) p = (char *)TU_NOPICS;     /* the program disk was declined (qa3-04) */
     }
+#ifdef XU_WDEBUG
+    p = xu_wdb;
+#endif
     xu_cf = xu_fsm; xu_add(K_TEXTBAR, A_NONE, XT_C_BLACK, xt_lr[XT_LR_STAT][0], xt_lr[XT_LR_STAT][1],
         xt_lr[XT_LR_STAT][2] - 16, xt_lr[XT_LR_STAT][3], p, 0);
 }
@@ -366,6 +375,7 @@ void xu_do_pend(int r)
         return;
     case P_SLOT:
         if (r == XT_F_SCENE) { xu_pend = P_SLOT; xu_disk(xp_err); return; }
+        if (r == XT_F_NEEDPROG) { xu_pend = P_SLOT; xu_needprog(-1); return; }  /* Retry loads again */
         if (r != XT_F_OK) { xu_fmsg(r); return; }
         xt_cfg[XT_CFG_SLOT] = (XTByte)xu_parg;
         xu_begin(TU_LOADED);

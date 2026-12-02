@@ -35,6 +35,7 @@ static struct os88_mouse xu_mouse;
 static int xu_mx = -1, xu_my = -1, xu_mt;
 static int xu_lx, xu_ly;
 static int xu_bykey;            /* the last input was a key: focus rings show */
+static int xu_aheld;            /* an arrow is HELD (repeating): the cross moves alone */
 
 #include "xt_ui_w.c"
 #include "xt_ui_au.c"
@@ -45,9 +46,17 @@ static int xu_bykey;            /* the last input was a key: focus rings show */
 /* ---- messages ---------------------------------------------------------- */
 void xu_say(const char *s) { xu_msg = s; }
 
+/* the refusal's words: TU_R0 + r, one text per XT_R_* code. The table must
+ * end at the scene's last code - a code past it would show whatever text
+ * follows (it showed "SAVE YOUR SCENE") - so a new code fails the build */
+#if XT_R_LAST != 26
+#error "XT_R_LAST moved: add its TU_R text in art/ui/tx-ui.txt after TU_R26 and raise this"
+#endif
 const char *xu_reason(int r)
 {
-    if (r < 0 || r > XT_R_BADARG) r = XT_R_SURFACE;
+    if (r < 0 || r > XT_R_LAST) r = XT_R_LAST + 1;      /* unknown: "That did not work." below */
+    if (r > XT_R_LAST) return TU_R25;
+    if (r == XT_R_NOANCHOR && xt_vtm[XT_TM_NTOP] == 1) return TU_ONETOPPER;   /* qa1-03 */
     return TU_R0 + r;
 }
 
@@ -166,7 +175,7 @@ static const char *const xu_ms[XU_NMENU] = {
     "\001Play/Pause  Space", "\001Next Track  N", "\001Previous  P", "\001Music On/Off  M",
     "\001Keys...", "\001How to Decorate...", "\001Credits...", "\001About Tree Decorator"};
 /* the reason the item is grey, when it is the display's (SPEC.md 47) */
-static const char xu_m_nocga[] = "\001Colour CGA Screen: not on this display";
+static const char xu_m_nocga[] = "\001Colour CGA: CGA only";   /* qa2-10: inside MENU_MAXW (24 cells cut on Hercules) */
 static const char *xu_mp[XU_NMENU];
 struct os88_menuset xt_ui_menus = {"Tree Decorator", 0, 4,
     {{"File", xu_mp, 5}, {"Decorate", xu_mp + 5, 9}, {"Music", xu_mp + 14, 4}, {"Help", xu_mp + 18, 4}}};
@@ -258,10 +267,8 @@ void xu_swap_go(void)
     /* this window's art goes back BEFORE the other program loads, so it
      * loads low and leaves one hole for this program to come back into
      * (it asks 140 KB free at its first wake); a refusal re-reads it */
-    xt_pf_release();
-    r = xt_swap_give("XMASCGA.O88", &xt_home);
+    r = ovl_xt_swap_out("XMASCGA.O88", &xt_home);  /* probe, release, give, reload (qa2-11) */
     if (r == XT_F_OK) { xu_quit(); return; }
-    xt_pf_reacquire();
     xu_say(TU_EMPTY);
     if (r == XT_SW_MISSING) xu_ask(Q_MSG, TU_CGAMISS1, TU_CGAMISS2);
     else if (r == XT_SW_NOMEM) xu_ask(Q_MSG, TU_CGANOMEM1, TU_CGANOMEM2);
@@ -275,14 +282,69 @@ void xu_swap_go(void)
 }
 
 /* ======================= the resident seams (xt.h) ======================= */
+/* Held arrows in the room (qa1-11): a key event only adds its step here -
+ * a few far calls, so the typematic repeats never back up behind a draw -
+ * and the tick moves the cursor (or nudges) ONCE for everything that came
+ * since, with one preview draw. A run is one arrow held: it ends at the
+ * first tick that reads the key up. It steps 1 px for its first half
+ * second (the typematic delay), then 8; Shift steps 8. MartyPC 5150 before
+ * this: 19 px in a 3-second hold. */
+static int xu_adx, xu_ady, xu_ascan, xu_aend;
+static unsigned xu_at0, xu_aendt;
+static void xu_arrows_go(int pv)
+{
+    int dx, dy;
+    dx = xu_adx; dy = xu_ady;
+    if (!dx && !dy && !pv) return;
+    xu_adx = 0; xu_ady = 0;
+    xu_locked = 1;
+    xu_bykey = 1;
+    if (xu_scr == XU_S_EDIT && !xu_dlg && xu_fa == A_ROOM) {
+        if (dx || dy) xu_ed_move(dx, dy);
+        if (pv) xu_ed_kpreview();       /* the keys stopped: the sprite where they left it */
+    }
+    /* a cursor move changes no widget: its own rect is invalidated, and a
+     * rebuild each tick would eat the time the repeats need (a nudge does
+     * change the scene: it syncs) */
+    if (xu_tool && xt_sel < 0) xt_kick();
+    else xu_sync();
+    xu_locked = 0;
+}
+
 int xt_ui_key(int ascii, int scan)
 {
     int r;
+    unsigned t;
     if (!xu_ready) return 0;
     if (xu_pend_go) return 1;           /* a load is asked for: it runs first */
+    /* qa2-02/qa1-09 (DECISIONS): the keypad's scan codes ARE the navigation
+     * keys - arrows, Home, End, PgUp, PgDn, Del - whatever ascii says (Num
+     * Lock, or Shift with it off, makes them digits) and the Shift flags
+     * decide the step. The one exception: a digit typed into the name field. */
+    if (scan >= 0x47 && scan <= 0x53 && scan != 0x4A && scan != 0x4C && scan != 0x4E && scan != 0x52
+        && !(ascii && xu_fa == A_FIELD)) ascii = 0;
+    if (!ascii && (scan == 0x48 || scan == 0x50 || scan == 0x4B || scan == 0x4D)
+        && xu_scr == XU_S_EDIT && !xu_dlg && xu_fa == A_ROOM) {
+        t = os88_ticks();
+        /* a repeat still buffered after its key came up is not a step: on
+         * the VGA XT the keyboard's backlog of a held arrow went on moving
+         * the cursor for a second after the release, and ate the next key */
+        if (((scan == xu_ascan && xu_aheld) || (scan == xu_aend && t - xu_aendt < 18)) && !os88_key_down(scan))
+            return 1;                   /* (a tap is never held: a late one still counts) */
+        if (scan != xu_ascan) { xu_ascan = scan; xu_at0 = t; xu_aend = 0; }   /* a new press */
+        if (t - xu_at0 >= 9) xu_aheld = 1;      /* the typematic delay is past: it repeats */
+        r = os88_key_down(0x2A) || os88_key_down(0x36) || xu_aheld ? 8 : 1;
+        if (scan == 0x48) xu_ady -= r;
+        else if (scan == 0x50) xu_ady += r;
+        else if (scan == 0x4B) xu_adx -= r;
+        else xu_adx += r;
+        return 1;                       /* the tick moves it */
+    }
+    xu_arrows_go(0);                    /* what a run left, before anything else */
     xu_locked = 1;
     r = xu_key(ascii, scan);
-    xu_sync();
+    if (xu_echoed) xu_echoed = 0;       /* the field's text alone (qa1-14) */
+    else xu_sync();
     xu_locked = 0;
     return r;                           /* 1: consumed, the platform does not see it */
 }
@@ -290,6 +352,7 @@ int xt_ui_key(int ascii, int scan)
 int xt_ui_click(int x, int y)
 {
     if (!xu_ready || xu_pend_go) return 0;
+    xu_arrows_go(0);
     xu_locked = 1;
     xu_click(x, y);
     xu_sync();
@@ -331,6 +394,14 @@ int xt_ui_may_close(void)
     return 0;
 }
 
+int xu_echoed;
+
+/* qa1-14: a dialog or a selector is up - the effects stand still (music plays) */
+int xt_ui_modal(void)
+{
+    return xu_ready && (xu_dlg || xu_scr == XU_S_SPACE || xu_scr == XU_S_TREE);
+}
+
 int xt_ui_room_shown(void)
 {
     return !xu_ready || ((xu_scr == XU_S_EDIT || xu_scr == XU_S_CELEB) && xu_dlg != XU_D_HELP);
@@ -349,6 +420,14 @@ void xt_tick(void)
 {
     int ok, n, d;
     if (!xu_ready) return;
+    if (!xu_locked) {                   /* the arrows since the last tick: one move */
+        n = 0;
+        if (xu_ascan && !os88_key_down(xu_ascan)) {
+            if (xu_aheld) { xu_aend = xu_ascan; xu_aendt = os88_ticks(); }     /* its backlog is stale */
+            xu_ascan = 0; n = xu_aheld; xu_aheld = 0;
+        }
+        xu_arrows_go(n);
+    }
     if (xu_swap_wait && --xu_swap_wait == 0) { xu_swap_due = 1; xt_kick(); }
     /* the meter: at most three steps a second, each queueing only the span
      * of the bar that changed (a fill or two on the XT) */

@@ -116,7 +116,38 @@ static void xt_lr_set(int i, int x, int y, int w, int h)
  * depth bpp. Returns 1 when anything moved (the caller repaints whole), 0
  * when the key is the one already laid out. Rebuilds the row map only when
  * R changes; *r_changed says so (the room base must then be re-made). */
-int xt_layout(int ox, int oy, int cw, int ch, int bpp, int sw, int sh, int *r_changed)
+/* The layout a DISPLAY gets (DECISIONS qa1-07): from its width and the
+ * tallest content box it can give a window (dch), never from how far a
+ * window was squeezed - so a VGA window is FULL at any size it can have,
+ * and COMPACT is CGA's. Its stat and action bar heights into xt_lo_st /
+ * xt_lo_ac. */
+static int xt_lo_st, xt_lo_ac;
+static int xt_lay_of(int sw, int dch)
+{
+    if (sw >= XT_FULL_W && dch >= XT_FULL_H) { xt_lo_st = XT_FULL_STAT; xt_lo_ac = XT_FULL_ACT; return XT_LAY_FULL; }
+    if (dch >= XT_MID_H) { xt_lo_st = XT_MID_STAT; xt_lo_ac = XT_MID_ACT; return XT_LAY_MID; }
+    xt_lo_st = 0; xt_lo_ac = 0;
+    return XT_LAY_COMPACT;
+}
+
+/* The smallest CONTENT box that layout still works in on this display: the
+ * whole room (R rows x 448, plus a byte of alignment), the toolbox at the
+ * width its labels were laid out for, and that layout's bars - but never
+ * more than the display can give. */
+void xt_lay_min(int sw, int sh, int dch, int *mw, int *mh)
+{
+    int lay, h;
+    lay = xt_lay_of(sw, dch);
+    h = (int)xt_rows_for((XTWord)sw, (XTWord)sh) + xt_lo_st + xt_lo_ac;
+    if (lay == XT_LAY_FULL && h < XT_FULL_H) h = XT_FULL_H;
+    if (lay == XT_LAY_MID && h < XT_MID_H) h = XT_MID_H;
+    if (h > dch) h = dch;
+    *mh = h;
+    *mw = XT_ROOM_W + XT_TOOL_FIT + 7;
+    if (*mw > sw) *mw = sw;
+}
+
+int xt_layout(int ox, int oy, int cw, int ch, int bpp, int sw, int sh, int dch, int *r_changed)
 {
     int rx, room_w, r, stat_h, act_h, spare, top, right;
     *r_changed = 0;
@@ -131,13 +162,8 @@ int xt_layout(int ox, int oy, int cw, int ch, int bpp, int sw, int sh, int *r_ch
     rx = (ox + 7) & ~7;
     room_w = right - rx;
     if (room_w > XT_ROOM_W) room_w = XT_ROOM_W;
-    if (cw >= XT_FULL_W && ch >= XT_FULL_H) {
-        xt_lay = XT_LAY_FULL; stat_h = XT_FULL_STAT; act_h = XT_FULL_ACT;
-    } else if (ch >= XT_MID_H) {
-        xt_lay = XT_LAY_MID; stat_h = XT_MID_STAT; act_h = XT_MID_ACT;
-    } else {
-        xt_lay = XT_LAY_COMPACT; stat_h = 0; act_h = 0;
-    }
+    xt_lay = xt_lay_of(sw, dch);
+    stat_h = xt_lo_st; act_h = xt_lo_ac;
     /* the room at the top of its column and the spare height to the action
      * bar - until the box is much taller than the layout needs (VESA,
      * fullscreen), when the room is centred in it */

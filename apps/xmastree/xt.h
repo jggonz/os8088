@@ -32,11 +32,9 @@
  * PLACEHOLDER - XMASTREE-SPEC pins the measured working set. */
 #define XT_MIN_FREE_KB 172       /* +12: the music bank rides the eager carve */
 
-/* the outer window's floor (os88_wm_minsize): the room's 448 columns and a
- * strip of toolbox; capped by the kernel at the display, so a CGA desktop
- * window still fits (its content is 640 x 142, the room 140 rows) */
-#define XT_MIN_W       (XT_ROOM_W + 112 + 2)
-#define XT_MIN_H       (140 + OS88_TITLE_H + 1)
+/* the outer window's floor is per DISPLAY (xt_lay_min, xt_pf_minsize):
+ * the whole room at that display's R, the toolbox at XT_TOOL_FIT and the
+ * bars of the layout the display gets (DECISIONS qa1-07) */
 
 /* EGA colour indices the shell names */
 #define XT_C_BLACK     0
@@ -102,6 +100,7 @@ unsigned xr_fletcher(unsigned seg, unsigned off, unsigned len);
 #define xt_bank_close ovl_xt_bank_close
 #define xt_part_need ovl_xt_part_need
 #define xt_layout ovl_xt_layout
+#define xt_lay_min ovl_xt_lay_min
 #define xt_rowmap_build ovl_xt_rowmap_build
 #define xt_fx_reset ovl_xt_fx_reset
 
@@ -132,7 +131,9 @@ extern XTWord xt_rows;          /* R */
 void xt_rowmap_build(XTWord r);
 XTWord xt_rows_for(XTWord sw, XTWord sh);
 int  xt_rows_of(XTInt y1, XTInt y2, XTInt *d1, XTInt *d2);   /* static outs */
-int  xt_layout(int ox, int oy, int cw, int ch, int bpp, int sw, int sh, int *r_changed);
+int  xt_layout(int ox, int oy, int cw, int ch, int bpp, int sw, int sh, int dch, int *r_changed);
+void xt_lay_min(int sw, int sh, int dch, int *mw, int *mh);  /* the content box's minimum */
+#define XT_TOOL_FIT   184       /* the toolbox width its labels are laid out for (8.1) */
 void xt_layout_forget(void);
 int  xt_to_logical(int sx, int sy, int *lx, int *ly);   /* 0 = outside the room */
 int  xt_to_display_y(int ly);
@@ -254,6 +255,7 @@ int  xt_bank_ok(void);          /* the bank(s) for this depth are open */
  * next callback (parts move between callbacks, never inside one) */
 unsigned xt_spr_at(unsigned spr);
 extern unsigned xt_spr_seg;
+/* xt_look (an item's sprite and box on this tree, qa1-12): xt_scene.h */
 /* Thumbnails (4.7; the UI's selectors). xt_thumb_open fetches the part that
  * holds (kind, id) at this depth - a DISK read, so from a command, never a
  * paint - and drops any other thumbnail part (one at a time: they share the
@@ -346,6 +348,10 @@ extern struct os88_menuset xt_ui_menus;
 void xt_ui_cmd(int item, int menu, void *win);
 /* 0 while a full-screen panel covers the room: no room compose, no effects. UI. */
 int  xt_ui_room_shown(void);
+int  xt_ui_covered(int x, int y, int w, int h);    /* inside an open dialog's panel */
+int  xt_ui_modal(void);         /* a dialog or a selector is up: the effects stand still */
+extern int xt_inv_keep;         /* xt_invalidate: this rect moves no UI box */
+extern int xt_fx_quiet;         /* timer ticks left with no effects step (input first) */
 /* platform verbs the UI may call (xt_platform.c) */
 void xt_pf_quit(void);
 void xt_pf_fullscreen(int on);
