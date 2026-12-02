@@ -27,6 +27,17 @@
 int xt_pkg_start(const char *name, const void *doc);   /* xt_cgaswap.inc */
 #define XT_SW_TRAIL 4
 #define XT_SW_MISSING 100              /* xt_swap_give: the program is not there */
+#define XT_SW_NOMEM   101              /* ...it is, and does not fit (LD_ENOMEM) */
+#define XT_SW_REFUSED 102              /* ...it would not start (a disk error, its own refusal) */
+
+/* the loader's answer (xt_pkg_start) as a hand-off reason */
+int xt_sw_why(int ld)
+{
+    if (!ld) return XT_F_OK;
+    if (ld == 2) return XT_SW_MISSING;  /* LD_EBAD */
+    if (ld == 5) return XT_SW_NOMEM;    /* LD_ENOMEM */
+    return XT_SW_REFUSED;
+}
 #define XT_SW_FRESH 1092                /* one minute: a floppy load included */
 static const char xt_sw_name[] = "XMASSWAP.XMS";
 static struct os88_place xt_sw_back;
@@ -34,7 +45,9 @@ static int xt_sw_have;                  /* a fresh hand-off is waiting */
 
 /* Give the scene to `pkg` (an 8.3 name in the launch folder `home`). 0 = it
  * started (close now, without asking); else an XT_F_* reason and nothing
- * started (XT_SW_MISSING: the program is not in that folder). */
+ * started: XT_SW_MISSING the program is not in that folder, XT_SW_NOMEM it
+ * does not fit (free what you can BEFORE giving: the other program loads into
+ * the same memory while you are still open), XT_SW_REFUSED any other refusal. */
 int xt_swap_give(const char *pkg, const struct os88_place *home)
 {
     unsigned len, t;
@@ -54,7 +67,7 @@ int xt_swap_give(const char *pkg, const struct os88_place *home)
     if (r) return r;
     os88_file_here(&xt_sw_back);
     if (os88_file_goto_q_mark(home->clus, home->vol) != 0) return XT_F_NOMEDIA;
-    r = xt_pkg_start(pkg, 0) == 0 ? XT_F_OK : XT_SW_MISSING;
+    r = xt_sw_why(xt_pkg_start(pkg, 0));
     os88_file_goto_q_mark(xt_sw_back.clus, xt_sw_back.vol);
     return r;
 }
