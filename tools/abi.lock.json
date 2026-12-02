@@ -1,6 +1,6 @@
 {
  "DRV_VER": {
-  "fingerprint": "839530e533826d2d9eaf5439ddff9046d92cae79bc28d64213db2da1852aeb64",
+  "fingerprint": "c4d4abb6ffc46008ea118e6938f165525276b241b1dad23d15959c06717fa634",
   "version": 14
  },
  "HD_ABI_VER": {
@@ -8,7 +8,7 @@
   "version": 7
  },
  "PKG_FMT": {
-  "fingerprint": "263747486d08c1aa4b6297aea0b99a26176892f1baed99abaf9c2473c7b98a86",
+  "fingerprint": "0098614e58af9f4b41023da31f0feb4f17ed8a7e5cbcca253518083f73a57860",
   "version": 13
  },
  "VX_ABI_VER": {
@@ -2710,17 +2710,17 @@
    "to": 14
   },
   {
-   "fingerprint": "263747486d08c1aa4b6297aea0b99a26176892f1baed99abaf9c2473c7b98a86",
+   "fingerprint": "0098614e58af9f4b41023da31f0feb4f17ed8a7e5cbcca253518083f73a57860",
    "from": 13,
    "guard": "PKG_FMT",
-   "reason": "OSAPI_KEYBOARD adds the read-only KBDV_GLYPHS verb for painters holding the graphics lock. Existing verbs and slot offsets retain their contracts.",
+   "reason": "The KBDV_GLYPHS query exposes the current face while a painter holds the graphics lock. Existing keyboard verbs and slot offsets retain their contracts.",
    "to": 13
   },
   {
-   "fingerprint": "839530e533826d2d9eaf5439ddff9046d92cae79bc28d64213db2da1852aeb64",
+   "fingerprint": "c4d4abb6ffc46008ea118e6938f165525276b241b1dad23d15959c06717fa634",
    "from": 14,
    "guard": "DRV_VER",
-   "reason": "OSAPI_KEYBOARD adds the read-only KBDV_GLYPHS verb for painters holding the graphics lock. Existing verbs and slot offsets retain their contracts.",
+   "reason": "The KBDV_GLYPHS query exposes the current face while a painter holds the graphics lock. Existing keyboard verbs and slot offsets retain their contracts.",
    "to": 14
   }
  ]

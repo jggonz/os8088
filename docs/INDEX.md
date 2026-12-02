@@ -129,7 +129,7 @@ Read first: [§9 mouse.inc — the pointer: serial and PS/2 mice, and the cursor
 | `0x0156` | `OSAPI_EVQ_PENDING` | out AX = events still queued behind the one being dispatched (SPEC.md 13.4)... |
 | `0x0236` | `OSAPI_MOUSE_REL` | RELATIVE MOTION (SPEC.md 9.14): out CX = dx, DX = dy, the raw mickeys since the LAST call (signed, unclamped, + right/down), both then zeroed... |
 | `0x0239` | `OSAPI_KEY_MAP` | THE WHOLE KEY-STATE MAP (SPEC.md 9.7.3): DS:DI = KEYMAP_BYTES of yours (kern_small REFUSES: CF = 1, AX = 1, the bytes untouched), filled with... |
-| `0x023C` | `OSAPI_KEYBOARD` | AL=KBDV_*, AH=layout for SET/boolean RAW. Out CF=0: AL=current layout, AH=1 while module needed. CF=1 AX=error... |
+| `0x023C` | `OSAPI_KEYBOARD` | AL=KBDV_*, AH=layout for SET/boolean RAW. Except GLYPHS (see below), out CF=0: AL=current layout, AH=1 while module needed. CF=1 AX=error... |
 
 ### Files and volumes
 
