@@ -73178,8 +73178,7 @@ frontmost visible window (`wm_top` → `inst_win_owner`, resolved once per
 `dock_paint` into `[dock_act]`) — doubles the tile's border instead. They
 are mutually exclusive in practice, since a minimized window is not visible
 and so cannot be frontmost, but nothing depends on that; and a heavier
-border survives the reduction to three inks (§39.4) where a second colour
-would not.
+border remains distinct on a one-bit display (§39.4).
 
 **A desk instance has no tile** (§11.103, `IF_DESK`): `db_key` answers 0 for
 it - I_STATE and I_FLAGS read as one word, so "live and not a widget" is one
@@ -79874,8 +79873,7 @@ timed replay, and three embedded public-domain songs. Prefix `pn_`,
 embedded piano-keys icon (flags bit 0). Directory order on the apps disks
 stays pinned: mines, hello, notepad — **piano is appended
 fifth** so the earlier indices hold. Drawing uses colors beyond 0/15 —
-supported and expected; on a 1bpp adapter they reduce to §39.4's three
-inks.
+on a 1bpp adapter the keyboard uses the tones in §39.4.
 
 - Window: "Piano", 224×177 at (250,100) → content 222×158 — the authored
   frame, which `wm_fit` clamps onto the live screen (§39.7), so at 640x200
@@ -82355,9 +82353,8 @@ checkerboard. Rectangles and spans select the starting row byte and the
 XOR between the two row bytes once per primitive. The packed blitter
 selects its pair table once per row.
 
-Paint's original one-bit document (§42.23.1) stores its grey brush as a
-50% checkerboard. Its brush and current-colour wells preview that density
-on a monochrome display.
+A one-bit bitmap can store a 50% checkerboard as alternating black and
+white pixels. Paint's palette and bitmap storage are specified in §42.23.1.
 
 Glyphs round to black rather than dithering — a dithered glyph costs half its
 strokes, and Piano's coloured letters want contrast, not texture — **with one
@@ -90169,9 +90166,8 @@ Four of them have since landed and this section reflects them: the claim heap
 (§50) replaced the app's unsanctioned grab of linear 0x66000, `gfx_blit4`
 (§5.4) replaced its own run-coalescing blitter, `osapi_font_glyphs` (§6)
 replaced its int 10h ROM-font probe, and `wm_resize` + `W_ONSIZE` (§11.1)
-replaced its writing of W_W/W_H behind the kernel's back. It uses colours
-beyond 0/15 — supported and expected; on a 1bpp adapter its palette drops to
-§39.4's three ink classes.
+replaced its writing of W_W/W_H behind the kernel's back. §42.23 defines
+Paint's palette on a one-bit display and its bitmap storage.
 
 Eight tools (pencil, eraser, dropper, rectangle, ellipse, selection, flood
 fill, text), a per-tool line width that also sets an unfilled shape's border
@@ -90462,9 +90458,8 @@ allow, from 32x16 up, and everything else follows from that:
   promises a bitmap, and the Save-as dialog is offered the corrected name so
   what the user sees is what gets written. **Loading ignores the extension
   entirely** — the magic decides, because a name is a wish and a magic number is
-  a fact. A canvas edited on a 1bpp adapter still saves its full 4-bit indices
-  in either format: the reduction to §39.4's three ink classes is a property of
-  the screen, not of the picture.
+  a fact. The file preserves the indices in the canvas. §42.23 describes how
+  Paint stores those indices and displays them on a one-bit monitor.
 - **Drag loops invert `ui_drag`'s lock ordering (§13), and must.** A tracking
   loop that held the lock would starve every other drawer for the length of a
   stroke. `pt_wait`/`pt_wait_tick` draw under the lock, *release* it, yield,
@@ -125156,7 +125151,7 @@ An 8088 in its 40-pin DIP, on the desktop's 50% dither, with `os8088`
 knocked out of the package in white. The chip is this OS's own iconography
 already: it is what the System menu draws and what About shows.
 
-Every mark in it is one of §39.4's three classes — black, white, or the 50%
+It uses three of the tones in §39.4 — black, white and the 50%
 checkerboard — so **nothing in it has to survive a colour reduction**; the
 picture a VGA shows and the picture a Hercules shows are the same bits, not
 two roundings of a third thing. The package is drawn on a white keyline for
@@ -145912,26 +145907,25 @@ What that reduction makes of the Color row is not "Bright with extra steps":
 
 | | index | on a 1bpp secondary |
 |---|---|---|
-| chrome ground | `CLGRAY` | the **50% dither** |
-| chrome ink | `CBLACK` | black — so a caption is **black on the dither**, which is pixel-for-pixel what §47 draws a *disabled* control as |
-| disabled chrome ink | `CDGRAY` | the dither — a checkerboarded glyph on a dithered ground |
+| chrome ground | `CLGRAY` | 75% lit |
+| chrome ink | `CBLACK` | solid black glyph on the light grey ground |
+| disabled chrome ink | `CDGRAY` | stippled glyph (§47) on the light grey ground |
 | active title | `CBLUE` / `CWHITE` | black / white, which is fine |
 | desktop | `CTEAL` | black, which is arguably better than the dither |
 
-**Measured** on `os8088_xt_vga_herc` — a VGA primary and a Hercules secondary,
+**Before and after §39.4’s five-tone reduction**, measured on `os8088_xt_vga_herc` — a VGA primary and a Hercules secondary,
 extended Right — with a Disk window dragged onto the Hercules and its title-bar
 ground sampled as *what fraction of horizontally adjacent pixels differ*, which
 is ~0 for a solid ground and ~1 for the dither:
 
-| theme | adjacent pairs differing | lit |
-|---|---:|---:|
-| Bright | 0.09 | 421 / 480 |
-| Dark | 0.09 | 59 / 480 |
-| **Color** | **0.88** | 211 / 480 |
+| Theme | Adjacent pairs differing, before | After | Lit pixels, before | After |
+|---|---:|---:|---:|---:|
+| Bright | 0.09 | 0.09 | 421 / 480 | 421 / 480 |
+| Dark | 0.09 | 0.09 | 59 / 480 | 59 / 480 |
+| Color | 0.88 | 0.45 | 211 / 480 | 321 / 480 |
 
-The two 1bpp themes are solid grounds either way up; Color's is the dither, and
-the caption on it is barely legible. `tests/dispthm.py` is the measurement and
-writes one capture per theme.
+Bright and Dark have solid grounds. Color uses the light-grey tile in §39.4.
+`tests/dispthm.py` measures the title bar and writes one capture per theme.
 
 **Nothing else about the theme meets the extended desktop badly.** It is one
 machine-wide setting with no per-window state, `vid_switch` already re-asserts
@@ -145956,7 +145950,7 @@ under every one of them.
 
 **What would change the answer** is a report that some particular control is
 not merely dithered but unreadable — a greyed caption on a dithered ground is
-the candidate, `CDGRAY` and `CLGRAY` both reducing to the same 50% pattern —
+the candidate because disabled text is stippled over a patterned ground —
 because that is a legibility fact rather than a preference, and §47 rule 1's
 own failure.
 

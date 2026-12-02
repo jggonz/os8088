@@ -10,12 +10,9 @@ is the right answer for the primary and says nothing at all about the other
 monitor: Color is accepted, and every window dragged onto a 1bpp secondary
 draws its chrome through SPEC.md 39.4's reduction.
 
-What that reduction makes of the Color row is the question, and it is not
-"Bright with extra steps" - `CLGRAY` chrome ground becomes the 50% dither and
-`CBLACK` chrome ink stays black, which is pixel-for-pixel what SPEC.md 47
-draws a DISABLED control as. So this measures the second monitor rather than
-arguing about the table: how much of a window's chrome there is dithered
-ground, under each of the three themes.
+The Color theme draws solid black captions on a 75% light-grey ground.
+Measure the lit pixels and the fraction of adjacent pairs that differ in
+each theme's title bar on the second monitor.
 
 It asserts nothing about which answer is right - that is the fork owner's
 call - and prints the three so the choice is made against numbers.
@@ -184,7 +181,7 @@ def main(argv):
             print("           %s" % png)
 
         print("\n  a solid ground answers ~0.00 and SPEC.md 26's 50% dither "
-              "~1.00; anything between is glyphs.")
+              "~1.00; the 75% tile alone answers ~0.50.")
         for name, got, frac, lit, tot, gfrac, glit, gtot in rows:
             if name == "Color" and got != 2:
                 print("  ...Color was REFUSED on this machine ([thm_kind]=%d), "
