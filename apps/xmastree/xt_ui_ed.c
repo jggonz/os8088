@@ -788,7 +788,10 @@ static void xu_ed_move(int dx, int dy)
     if (xt_sel >= 0 && !xu_tool) { xu_nudge(dx, dy); return; }
     if (!xu_kcur) xu_kcur_at(XT_ROOM_W / 2, XT_ROOM_H * 3 / 4);
     else xu_kcur_at(xu_kx + dx, xu_ky + dy);
-    xu_ed_kpreview();
+    /* held (ruling 4): one preview costs more than a repeat on the XT, so
+     * the cross moves alone and the sprite comes back when the key stops */
+    if (xu_aheld) xt_preview_off();
+    else xu_ed_kpreview();
 }
 
 static void xu_nudge(int dx, int dy)
