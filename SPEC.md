@@ -90162,8 +90162,8 @@ Four of them have since landed and this section reflects them: the claim heap
 (§50) replaced the app's unsanctioned grab of linear 0x66000, `gfx_blit4`
 (§5.4) replaced its own run-coalescing blitter, `osapi_font_glyphs` (§6)
 replaced its int 10h ROM-font probe, and `wm_resize` + `W_ONSIZE` (§11.1)
-replaced its writing of W_W/W_H behind the kernel's back. Its sixteen swatches appear in colour on EGA and VGA and as distinct 8×8
-patterns on CGA and Hercules (§42.23).
+replaced its writing of W_W/W_H behind the kernel's back. §42.23 defines
+Paint's palette on a one-bit display and its bitmap storage.
 
 Eight tools (pencil, eraser, dropper, rectangle, ellipse, selection, flood
 fill, text), a per-tool line width that also sets an unfilled shape's border
@@ -90454,8 +90454,8 @@ allow, from 32x16 up, and everything else follows from that:
   promises a bitmap, and the Save-as dialog is offered the corrected name so
   what the user sees is what gets written. **Loading ignores the extension
   entirely** — the magic decides, because a name is a wish and a magic number is
-  a fact. A canvas edited on a 1bpp adapter still saves its full 4-bit indices
-  in either format. §42.23 applies its sixteen patterns when presenting the picture.
+  a fact. The file preserves the indices in the canvas. §42.23 describes how
+  Paint stores those indices and displays them on a one-bit monitor.
 - **Drag loops invert `ui_drag`'s lock ordering (§13), and must.** A tracking
   loop that held the lock would starve every other drawer for the length of a
   stroke. `pt_wait`/`pt_wait_tick` draw under the lock, *release* it, yield,
