@@ -4453,6 +4453,9 @@ dws_hlose:
 %ifdef OS88_FAT32
     or word [dws_hlink+2], -1   ; (nor 0FFFFFFFFh)
 %endif
+%ifdef DSK_FCC
+    mov byte [dsk_fcvol], 0     ; ...the kept free count moved for that dirt
+%endif                          ; (SPEC.md 18.4.10.1)
     or word [dws_hd0], -1       ; ...and the bank EMPTY, both halves: a stale
     and word [dws_hd1], 0       ; top would be swapped into the live range at
                                 ; the next park and widen it past the window
@@ -5955,6 +5958,18 @@ dskw_setfat:
     mov [es:bx], ax
     jmp short .dirty
 .fat16:
+%ifdef DSK_FCC
+    mov al, [disk_drive]        ; THE KEPT FREE COUNT MOVES WITH THE ENTRY
+    inc ax                      ; (the volume + 1, as it is kept)
+    cmp al, [dsk_fcvol]         ; (SPEC.md 18.4.10.1), on the volume it is
+    jne .f16st                  ; kept for. AX is spent: .dirty reloads it
+    cmp word [es:bx], 1         ; CF = the old entry was free...
+    sbb ax, ax                  ; ...AX = -1 if it was, 0 if not
+    cmp si, 1                   ; CF = the new one is free...
+    adc ax, 0                   ; ...so AX = -1 taken, +1 freed, 0 neither
+    add [dsk_fcnt], ax
+.f16st:
+%endif
     mov [es:bx], si
 .dirty:
                                 ; The dirty range is in ABSOLUTE FAT sectors,
@@ -6132,6 +6147,10 @@ dskw_flush_x:
 ; guarantee the commit order gives a crash (18.4).
 ; -----------------------------------------------------------------------------
 dskw_refat:
+%ifdef DSK_FCC
+    mov byte [dsk_fcvol], 0     ; a ROLLBACK drops FAT edits the kept free
+%endif                          ; count has already moved for (SPEC.md
+dskw_refat0:                    ; 18.4.10.1); the mount's reset enters here
     mov word [dsk_fatw0], 0xFFFF
 dskw_fatclean:                  ; ...the dirty range EMPTY, which is the half
     mov word [dsk_fatd0], 0xFFFF ; dskw_flush_x ends every way out with and
