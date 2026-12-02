@@ -239,6 +239,8 @@ The toolbar says **Saved**, or **Save failed**. With no page loaded it says
   breaks, or that ends short of the length its server announced. Past 400 links it says
   **Links limited**. A table shows at most eight columns, and a page at most
   eight forms.
+- On CGA and Hercules, the Browser uses Atkinson dithering for still pictures.
+  Animations use an ordered pattern. Scrolling reuses the converted picture.
 - Pictures are kept in memory while their page is shown, in expanded memory
   (EMS) too when the machine has a board, and then in a file in the
   `SYSTEM/APPDATA/BRCACHE` folder of the Browser's disk. A picture there is

@@ -186,9 +186,9 @@
   "sources": [
    "apps/browser"
   ],
-  "stamped": "60b0d6f0c",
-  "strings": "511e2c056170a587",
-  "why": "restamp at #389's squash; the branch stamp 80235ef47 is not in main's history. Strings unchanged."
+  "stamped": "eb98bddb5",
+  "strings": "7932a94cf472f150",
+  "why": "Verified monochrome still, animation, and window and full-screen dither choices against the displays."
  },
  "BYTEOPLY_O88": {
   "sources": [
@@ -976,9 +976,9 @@
   "sources": [
    "apps/pixel"
   ],
-  "stamped": "fc7bc763",
-  "strings": "ff4c286ecfd7d004",
-  "why": "pl_plan1, px_t1for and px_bayer moved to includes the Browser shares; PiXEL byte-identical"
+  "stamped": "eb98bddb5",
+  "strings": "fc73db1056d57970",
+  "why": "Verified monochrome still, animation, and window and full-screen dither choices against the displays."
  },
  "PONG_WAB": {
   "sources": [],
