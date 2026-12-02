@@ -12,7 +12,8 @@
 ; Python; tests/pxopen.py compares the canvas's framebuffer with render().
 ;
 ; THE VIEW CLAIM (one claim, movable, laid out per depth):
-;   0x0000  64 Bayer tables of 256 bytes: table (py * 8 + px), so BH = the
+;   0x0000  64 Bayer tables (also the scratch for mono Atkinson).
+;           Each holds 256 bytes: table (py * 8 + px), so BH = the
 ;           cell and BL = 0 makes `es xlatb` the whole lookup
 ;   [px_vo_c2p]   (4bpp) 256 bytes: a LANE byte -> the packed pair BLIT4
 ;                 wants, for the fallback (px_rband)
@@ -176,6 +177,7 @@ PXT_NX      equ 512                 ; 256 words: the next entry with its t
 PXT_HD      equ 1024                ; 65 words: each t's first entry
 PXT_INV     equ 1154                ; 64 bytes: the cell whose threshold is b
 px_texpand:
+    mov byte [px_atscratch], 0
     push ax
     push bx
     push cx
@@ -841,6 +843,7 @@ px_cset:
     shr cx, 1
     shr cx, 1
     mov [px_cgrp], cx
+    call px_atset
     sub ax, [bx + VW_IX]            ; (x0 - ix) x hs: int and fraction
     mov cx, ax
     mov ax, [bx + VW_HS]
@@ -866,6 +869,8 @@ px_cset:
 ; group) or 1bpp (one), by [px_cdep]. DI is advanced.
 ; Clobbers AX, BX, CX, DX, SI, BP
 px_crow:
+    cmp byte [px_aton], 0
+    jne px_atcrow
     mov bx, [px_cbv]
     sub ax, [bx + VW_IY]            ; the picture's row on the screen
     push ax
@@ -1030,6 +1035,8 @@ px_crow:
     nop                             ; PARITY PAD, never executed (MC7's
                                     ; odd count above: the routines below
                                     ; keep their measured even shift)
+
+%include "pxatview.inc"
 
 ; px_t565 - the RGB565 word of each of [px_pal]'s 256 entries at
 ; [px_vseg]:PX_VORGB (SPEC.md 106.27): (r >> 3) << 11 | (g >> 2) << 5 |
@@ -1474,6 +1481,18 @@ px_rowspan:
     mov ax, [px_cur + PXR_MH]       ; bottom-up: rows mh - rdone .. mh - 1
     sub ax, [px_rdone]
     call px_m2s                     ; AX = the first screen row showing it
+    cmp byte [px_tdepth], 1
+    jne .botfirst
+    cmp byte [px_dither], 2
+    jne .botfirst
+    cmp byte [px_cur + PXR_FMT], PXF_GIF
+    je .botfirst
+    add ax, PX_ATH - 1              ; predecessors needed for diffusion
+    and ax, -PX_ATH
+    cmp ax, [px_vcan + VW_DH]
+    jbe .botfirst
+    mov ax, [px_vcan + VW_DH]
+.botfirst:
     add ax, [px_vcan + VW_IY]
     cmp ax, [px_ay1]
     jle .out

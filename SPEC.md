@@ -137263,6 +137263,17 @@ Delivery 4.2 (docs/plans/BROWSER-IMAGES-PLAN.md) puts pixels in §71.25's
 box: the first frame of a GIF fetched over HTTP after the page, decoded once
 into a copy that is ready to draw, and blitted on every paint and scroll.
 
+**Monochrome still pictures.** The worker converts sampled image rows
+to the ready copy with §106.11's Atkinson kernel. An out-of-order decoder
+can stage its indices in the image store and diffuse them in display order
+after the last sample. The staged indices are temporary. The complete
+one-bit ready copy is what scrolling, EMS and the disk cache use. A refused
+temporary area leaves the ordered conversion available. Animation uses its
+ordered mapping so a frame rectangle can be replaced independently.
+Truecolour samples go directly to luminance on this path. The image part
+uses two 771-byte error rows. An out-of-order picture needs one extra byte
+per sampled pixel until its ready copy is complete.
+
 **The image table.** `br_itab` is `BR_IMGTMAX` = 32 entries of 16 bytes in
 the resident BSS. Entry k belongs to the image of INDEX k, and `br_image`
 fills it at parse time:
@@ -226535,6 +226546,29 @@ until a picture is shown.
 
 ### 106.11 The renderer: mixing plans, Bayer, the composer, zoom and pan (wave 2)
 
+**Atkinson on a monochrome display.** View > Dither defaults to Auto.
+Auto keeps the quick ordered pattern for windowed pan and zoom and applies
+Atkinson in monochrome full screen. Selecting the menu item on a 1bpp
+display cycles through Atkinson (also in the window), Ordered, and Auto.
+PiXEL maps the sampled palette colour to the CRT-adjusted luminance below.
+It adds the accumulated signed error, selects white at 128, and sends one
+eighth of the resulting signed error (arithmetic shift right three) to
+each of six neighbours: the next two pixels, the three directly below
+and below-left/right, and the pixel two rows below. Error leaving the
+picture is discarded. Ordered remains a selectable alternative.
+
+In the window the diffusion restarts at 128-column and 16-row boundaries
+in *picture* coordinates. A damaged strip replays its first partial band
+and includes its neighbouring samples inside those boundaries. This bounds
+the work of a one-byte exposure on a magnified image and keeps overlapping
+pixels identical on repaint and pan. The Navigator uses the same rule at its
+own scale. On the MartyPC 5150 at 4.77 MHz opening CITY.PCX on CGA, the
+first zoom took 4,135,518 cycles ordered and 36,257,916 with Atkinson. Fit
+took 2,259,206 and 15,972,038 cycles respectively. The window therefore
+offers diffusion explicitly and reuses its 16 KB ordered-table area for
+scratch. Full-screen monochrome diffusion runs continuously over the visible
+picture. The colour paths keep their existing mixing plans.
+
 **Per palette entry, a PLAN `(c1, c2, t)`**: draw `c2` where the 8x8 Bayer
 threshold is below `t` (0..64), else `c1`. On a 4bpp display the two are
 desktop colours (the EGA sixteen of `apps/os88api.inc`) found by an integer
@@ -228253,10 +228287,10 @@ answers, a third of the work.
 On a mono mode an entry's level is the window's 1bpp luma (106.11's `L`),
 between black and white.
 
-**THE DIFFUSER** turns those into pixels, View > Dither's DIFFUSION - now
-the item's default and full screen's alone, since the window always orders
-(106.11's reason: a pan would re-render the canvas). Each entry's target is
-`T = (255 t + 32) >> 6` (or `L`), and a screen row is walked left to right
+**The full-screen diffuser** uses §106.11's Atkinson for the two-colour
+modes and the following Filter Lite rule for the colour modes when View >
+Dither is Auto. Ordered selects Bayer. Each colour entry's target is
+`T = (255 t + 32) >> 6`, and a screen row is walked left to right
 across the picture: `v = T + e_in[x] + carry`; `c2` (lit) when `v >= 128`,
 else `c1`; the error `e = v - 255` or `v`; `q = e >> 2` (arithmetic) to the
 pixel below-left and the one below, `carry = e - 2q` to the right - Frankie

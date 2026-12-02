@@ -3292,6 +3292,7 @@ bri_uprep:
     mov [bri_newp], bx
     add ax, [bri_apar]
     mov [bri_lzwp], ax              ; the table past the block
+    call bri_atprep
     mov byte [br_ie], IE_DEC
     ret
 .still0:
@@ -3312,6 +3313,7 @@ bri_uprep:
     mov [bri_lzwp], dx              ; the table after the staged file...
     add dx, BRI_LZWPAR
     mov [bri_newp], dx              ; ...and the new copy after the table
+    call bri_atprep
     mov byte [br_ie], IE_DEC
     ret
 .none:
@@ -3615,6 +3617,7 @@ bri_dec:
     mov ax, [bri_newp]
     call far [br_im_r_imgsub]
     mov [bri_news], dx
+    call bri_atstart
     call bri_plans
     jc .stale
     call bri_colmap
@@ -3651,6 +3654,8 @@ bri_dec:
     call OSAPI_TASK_YIELD
     jmp .done
 .drawn:
+    call bri_atfinish
+    jc .stale
     cmp byte [bri_apend], 0
     jne .inplace                    ; written where it stays (71.29)
     call bri_movedown
@@ -3724,7 +3729,9 @@ bri_plans:
     mov [es:di+1], ah
     mov [es:di+2], dl
 .t1:
-    call px_t1for                   ; AL = t1
+    call px_t1light                 ; AL = ordered threshold, DL = luminance
+    sub dl, 128
+    mov [es:bri_atlight + bx], dl
     mov [es:bri_t1 + bx], al
     pop dx
     pop ds
@@ -3732,11 +3739,13 @@ bri_plans:
 .white:
     mov word [es:di], 0x0F0F
     mov byte [es:di+2], 0
+    mov byte [es:bri_atlight + bx], 127
     mov byte [es:bri_t1 + bx], 64
     jmp .n
 .black:
     mov word [es:di], 0
     mov byte [es:di+2], 0
+    mov byte [es:bri_atlight + bx], -128
     mov byte [es:bri_t1 + bx], 0
 .n:
     add di, 3
@@ -4181,6 +4190,11 @@ bri_trowfill:
 ; is c2 when BAYER8[y & 7][x & 7] < t, else c1 (lit when < t1, in 1bpp), with
 ; x and y counted from the box's corner. All kept
 bri_convrow:
+    cmp byte [cs:bri_atmode], BA_STREAM
+    je bri_atpaint
+    cmp byte [cs:bri_atmode], BA_STAGE
+    je bri_atcollect
+bri_convordered:
     push ax
     push bx
     push cx
@@ -4290,6 +4304,7 @@ bri_movedown:
 
 %include "brimage_anim.inc"
 %include "brimage_px.inc"
+%include "bratkinson.inc"
 
 ; =============================================================================
 ; SHARED SOURCE: PiXEL's plan search, its 1bpp threshold and the Bayer table

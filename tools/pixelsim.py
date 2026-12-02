@@ -3506,6 +3506,33 @@ def gam1(y):
     return (y + (y * y + 127) // 255) >> 1
 
 
+class Atkinson:
+    """Two rows of pending error, in output-pixel coordinates."""
+
+    def __init__(self, width, state=None):
+        self.now, self.below = ([0] * width, [0] * width) if state is None else (
+            list(state[0]), list(state[1]))
+
+    def row(self, luminances):
+        width = len(self.now)
+        two_below = [0] * width
+        bits = []
+        for x, light in enumerate(luminances):
+            value = light + self.now[x]
+            bit = int(value >= 128)
+            share = (value - 255 * bit) // 8
+            bits.append(bit)
+            for xx in (x + 1, x + 2):
+                if xx < width:
+                    self.now[xx] += share
+            for xx in (x - 1, x, x + 1):
+                if 0 <= xx < width:
+                    self.below[xx] += share
+            two_below[x] += share
+        self.now, self.below = self.below, two_below
+        return bits
+
+
 def thresh1(pal):
     return [(64 * gam1(luma(pal[i])) + 127) // 255 if i < len(pal) else 0
             for i in range(256)]
@@ -3581,7 +3608,7 @@ class GuestView:
             ((y - self.iy) * self.vstep) >> 16
 
 
-def render(master, mw, mh, pal, depth, view, rect, ground):
+def render(master, mw, mh, pal, depth, view, rect, ground, ordered=True):
     """{(x, y): colour} for a screen rect: a 4bpp index, or 0/1 (lit)."""
     if depth == 4:
         pl = CUBE_PLANS if pal is CUBE else GREY_PLANS if pal is GREY \
@@ -3590,6 +3617,24 @@ def render(master, mw, mh, pal, depth, view, rect, ground):
         th = thresh1(pal)
     out = {}
     x1, y1, x2, y2 = rect
+    if depth == 1 and not ordered:
+        out = {(x, y): ground for y in range(y1, y2 + 1) for x in range(x1, x2 + 1)}
+        light = [gam1(luma(c)) for c in pal]
+        left, top = max(0, x1 - view.ix), max(0, y1 - view.iy)
+        right = min(view.dw, x2 + 1 - view.ix)
+        bottom = min(view.dh, y2 + 1 - view.iy)
+        for tx in range(left // 128 * 128, right, 128):
+            width = min(128, view.dw - tx)
+            cols = [((tx + x) * view.hstep) >> 16 for x in range(width)]
+            for ty in range(top // 16 * 16, bottom, 16):
+                dither = Atkinson(width)
+                for y in range(ty, min(ty + 16, bottom)):
+                    start = ((y * view.vstep) >> 16) * mw
+                    bits = dither.row(light[master[start + x]] for x in cols)
+                    if y >= top:
+                        for x in range(max(tx, left), min(tx + width, right)):
+                            out[view.ix + x, view.iy + y] = bits[x - tx]
+        return out
     for y in range(y1, y2 + 1):
         for x in range(x1, x2 + 1):
             if not (view.ix <= x < view.ix + view.dw and
@@ -3950,8 +3995,12 @@ class FsPic:
         W, H = v.W, v.H
         if y1 is None:
             y1 = H
-        err = list(err) if err is not None else [0] * W
         xa, xb = max(0, v.ox), min(W, v.ox + v.dw)
+        mono = self.kind == "mono" and not self.ordered
+        if mono:
+            diffusion = Atkinson(max(0, xb - xa), err)
+        else:
+            err = list(err) if err is not None else [0] * W
         rows = []
         for y in range(y0, y1):
             row = [self.ground] * W
@@ -3972,6 +4021,8 @@ class FsPic:
                         x = xa + k
                         row[x] = self.c2[i] if brow[x & 7] < self.t[i] \
                             else self.c1[i]
+                elif mono:
+                    row[xa:xb] = diffusion.row(self.T[i] for i in idx)
                 else:
                     nxt = [0] * W
                     carry = 0
@@ -3989,7 +4040,7 @@ class FsPic:
                         carry = e - 2 * q
                     err = nxt
             rows.append(row)
-        return rows, err
+        return rows, (diffusion.now, diffusion.below) if mono else err
 
     def rgb(self, code):
         """A colour code as 8-bit RGB, the DAC's six bits widened."""
@@ -4880,7 +4931,7 @@ def selfcheck():
     m4 = bytes((x * 37 + y * 11) & 255 for y in range(8) for x in range(12))
     fp = FsPic(m4, 12, 8, GREY, FSM_HERC)
     rows, err = fp.frame(FsView(12, 8, FSM_HERC, 65536 * 4))
-    ok(max(abs(e) for e in err) < 256, "the diffuser's errors stay bounded")
+    ok(max(abs(e) for pending in err for e in pending) <= 6 * 16, "the diffuser's errors stay bounded")
     # wave 8 (SPEC.md 106.25): one head holds the largest IFD and directory
     # the extras part reads, and the TABLE its strips; TIFF's LZW reads
     # KwKwK; a run-length stream stops at its last byte, a literal's

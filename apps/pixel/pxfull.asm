@@ -2430,14 +2430,14 @@ pxf_job:
     cmp dl, 2
     je .kept
     mov di, pxf_E0                  ; the diffuser at zero
-    mov cx, PXF_WMAX + 2
+    mov cx, PXF_WMAX + 3
     xor ax, ax
     rep stosw
     ret
 .kept:
     mov si, pxf_ES                  ; ...or where the whole render was
     mov di, pxf_E0
-    mov cx, PXF_WMAX + 2
+    mov cx, PXF_WMAX + 3
     rep movsw
     ret
 
@@ -2467,7 +2467,7 @@ pxf_slice:
     pop es
     mov si, pxf_E0
     mov di, pxf_ES
-    mov cx, PXF_WMAX + 2
+    mov cx, PXF_WMAX + 3
     rep movsw
 .row:
     call pxf_row
@@ -2713,49 +2713,22 @@ pxf_diffuse:
     mov [di - 2], bp                ; e_next[xb - 1] = q[xb - 1]
     ret
 
-; pxf_diff1 - pxf_diffuse's two-colour arm (640x200, the Hercules): the
-; colour IS the decision, so there is no plan to look up - the target by
-; xlat, the pixel an immediate (registers as pxf_diffuse sets them)
+; pxf_diff1 - the monochrome modes diffuse CRT luminance with Atkinson.
 pxf_diff1:
-    mov bx, pxf_Tb
-.px:
-    lodsb
-    xlatb                           ; T - 128
-    cbw
-    add ax, [di]
-    add ax, dx
-    js .lo
-    mov byte [si + pxf_R - pxf_S - 1], 1
-    sub ax, 127
-    mov dx, ax
-    sar ax, 1
-    sar ax, 1
-    add bp, ax
-    mov [di - 2], bp
-    mov bp, ax
-    sub dx, ax
-    sub dx, ax
-    inc di
-    inc di
-    loop .px
-    jmp short .end
-.lo:
-    mov byte [si + pxf_R - pxf_S - 1], 0
-    add ax, 128
-    mov dx, ax
-    sar ax, 1
-    sar ax, 1
-    add bp, ax
-    mov [di - 2], bp
-    mov bp, ax
-    sub dx, ax
-    sub dx, ax
-    inc di
-    inc di
-    loop .px
-.end:
-    mov [di - 2], bp
-    ret
+    ; E0 and its bottom-band snapshot are the same byte count as the
+    ; colour path's words. In mono they contain two signed-byte rows.
+    mov di, [pxf_xa]
+    mov bx, di
+    add di, pxf_E0 + 1
+    add bx, pxf_R
+    mov bp, pxf_Tb
+    push ds
+    pop es
+    jmp px_atrow
+
+%define ATK_STRIDE (PXF_WMAX + 3)
+%include "pxatkinson.inc"
+%undef ATK_STRIDE
 
 ; pxf_order - pxf_S[xa..xb) into pxf_R by the window's ORDERED rule on the
 ; screen's coordinates: c2 where bayer(y & 7, x & 7) < t
@@ -3350,7 +3323,7 @@ pxf_hint20: db 'Esc: leave  M: mode', 0
 ; THE PART'S OWN STATE AND SCRATCH (its image: zeroes, which pack to nothing)
 ; =============================================================================
 pxf_rec     dw 0                    ; the record shown (px_cur or px_prev)
-pxf_dith    db 0                    ; View > Dither: 0 ordered, 1 diffusion
+pxf_dith    db 0                    ; View > Dither: 0 ordered; Auto and Atkinson diffuse
 pxf_slon    db 0                    ; a slideshow runs
 pxf_vkind   db 0                    ; the display's VID_* (fsx_caps' DL)
 pxf_mode    db 0
@@ -3476,6 +3449,6 @@ pxf_S       times PXF_WMAX + 16 db 0    ; a row's master indices...
 pxf_R       times PXF_WMAX + 16 db 0    ; ...its colours
 pxf_lane    times 320 db 0
 pxf_pl      times 4 * PXF_PLW db 0
-pxf_E0      times PXF_WMAX + 2 dw 0     ; the diffuser's row, in place
-pxf_ES      times PXF_WMAX + 2 dw 0
+pxf_E0      times PXF_WMAX + 3 dw 0     ; the diffuser's row, in place
+pxf_ES      times PXF_WMAX + 3 dw 0
 pxf_band    times PXF_BANDN * 4 * PXF_PLW db 0

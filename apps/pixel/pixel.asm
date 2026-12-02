@@ -1768,14 +1768,33 @@ px_paneltog:
 ; A setting, so it is live before there is a picture to apply it to
 px_dithertog:
     push ax
-    xor byte [px_dither], 1
-    mov ax, px_mi_dord
-    cmp byte [px_dither], 0
-    je .l
-    mov ax, px_mi_ddif
-.l:
+    mov al, [px_dither]
+    inc al
+    cmp al, 2
+    jne .wrap
+    cmp byte [px_bpp], 1            ; Atkinson in the window is a mono choice
+    je .set
+    inc al
+.wrap:
+    cmp al, 3
+    jb .set
+    xor al, al
+.set:
+    mov [px_dither], al
+    mov ah, 0
+    push bx
+    mov bx, ax
+    shl bx, 1
+    mov ax, [px_ditherlabels + bx]
+    pop bx
     mov [px_miv + 2 * PX_MV_DITHER], ax
     call px_menuset
+    cmp byte [px_tdepth], 1
+    jne .done
+    mov byte [px_thok], 0
+    mov al, PX_R_CANVAS | PX_R_PANELS
+    call px_regpaint
+.done:
     pop ax
     ret
 
@@ -3924,7 +3943,9 @@ px_fsmlab:    dw px_mi_fsm0, px_mi_fsm1, px_mi_fsm2, px_mi_fsm3
   %error "px_fsmlab has a label per PXM_*"
 %endif
 px_mi_dord:   db 'Dither: Ordered', 0
-px_mi_ddif:   db 'Dither: Diffusion', 0
+px_mi_ddif:   db 'Dither: Auto', 0
+px_mi_datk:   db 'Dither: Atkinson', 0
+px_ditherlabels: dw px_mi_dord, px_mi_ddif, px_mi_datk
 px_mi_hidep:  db 'Hide Panels', 0
 px_mi_showp:  db 'Show Panels', 0
 px_mi_help:   db 'Keyboard Help  F1', 0
@@ -4094,7 +4115,7 @@ px_pnoff    equ PXB + 55            ; byte: View > Hide Panels
 px_pvis     equ PXB + 56            ; byte: the panels laid out, a bit each
 px_geo      equ PXB + 57            ; byte: px_regdraw repaints its regions
 px_pcur     equ PXB + 58            ; byte: the compact layout's panel
-px_dither   equ PXB + 59            ; byte: 0 ordered, 1 diffusion
+px_dither   equ PXB + 59            ; byte: 0 ordered, 1 auto, 2 mono Atkinson
 px_btnh     equ PXB + 60            ; word
 px_sth      equ PXB + 62
 px_hsth     equ PXB + 64            ; the Histogram's body
@@ -4337,6 +4358,14 @@ px_fidx     equ px_cur + PXR_FIDX
     ; the renderer (pxview.inc)
     PXVAR px_vseg, 2                ; the VIEW claim
     PXVAR px_vdepth, 1
+    PXVAR px_aton, 1
+    PXVAR px_atscratch, 1
+    PXVAR px_atskip, 2
+    PXVAR px_atwidth, 2
+    PXVAR px_athfrac, 2
+    PXVAR px_athint, 2
+    PXVAR px_atlast, 2
+    PXVAR px_atnext, 2
     PXVAR px_vo_c2p, 2
     PXVAR px_vo_row, 2
     PXVAR px_vo_band, 2

@@ -99,8 +99,15 @@ def expected(data, dw, dh, b, mono):
         for x in range(tw + 2 * b):
             if x < b or y < b or x >= b + tw or y >= b + th:
                 put(x, y, 0)
+    diffusion = pixelsim.Atkinson(tw) if mono and not pixelsim.gif_animated(data) else None
+    light = [pixelsim.gam1(pixelsim.luma(c)) for c in pal]
     for ty in range(th):
         src = master[ty * H // th]
+        if diffusion:
+            bits = diffusion.row(light[src[tx * W // tw]] for tx in range(tw))
+            for tx, bit in enumerate(bits):
+                put(b + tx, b + ty, bit)
+            continue
         brow = pixelsim.BAYER8[(b + ty) & 7]
         for tx in range(tw):
             i = src[tx * W // tw]
@@ -179,7 +186,8 @@ def expected_px(data, dw, dh, b, mono, ext=""):
         pal = [(LV6[i // 36], LV6[i // 6 % 6], LV6[i % 6])
                for i in range(216)] + [(0, 0, 0)] * 40
     pl = pixelsim.plans(pal)
-    t1 = pixelsim.thresh1(pal)
+    light = [pixelsim.gam1(pixelsim.luma(c)) for c in pal]
+    diffusion = pixelsim.Atkinson(tw) if mono else None
     buf = bytearray([0xFF]) * (stride * rows * 8)
 
     def put(x, y, c):
@@ -197,6 +205,15 @@ def expected_px(data, dw, dh, b, mono, ext=""):
     for ty in range(th):
         src = master[ty * MH // th]
         y = b + ty
+        if diffusion:
+            samples = [tx * MW // tw for tx in range(tw)]
+            if nch == 3:
+                levels = (pixelsim.gam1(pixelsim.luma(src[3*x:3*x+3])) for x in samples)
+            else:
+                levels = (light[src[x]] for x in samples)
+            for tx, bit in enumerate(diffusion.row(levels)):
+                put(b + tx, y, bit)
+            continue
         brow = pixelsim.BAYER8[y & 7]
         for tx in range(tw):
             sx = tx * MW // tw
@@ -211,11 +228,8 @@ def expected_px(data, dw, dh, b, mono, ext=""):
                     i = 6 * i + q
             else:
                 i = src[sx]
-            if mono:
-                c = 1 if thr < t1[i] else 0
-            else:
-                c1, c2, t = pl[i]
-                c = c2 if thr < t else c1
+            c1, c2, t = pl[i]
+            c = c2 if thr < t else c1
             put(x, y, c)
     return cols, rows, bytes(buf)
 

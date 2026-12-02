@@ -457,6 +457,7 @@ bri_pxprep:
     mov ax, [br_iready]             ; the copy past them all (the stage stays
     add ax, dx                      ; at [br_iready]: bri_ustore may have
     mov [bri_newp], ax              ; moved it)
+    call bri_atprep
     mov byte [br_ie], IE_DEC
     ret
 .none:
@@ -537,6 +538,7 @@ bri_pxdec:
     xor ax, ax
     mov [es:bri_nxt], al
     mov [es:bri_planed], al
+    call bri_atstart
     call bri_colmap
     call bri_ground
     call bri_gchk
@@ -930,6 +932,33 @@ bri_pxblk:
 ; the cube's point, each channel 0..5 by its threshold at the pixel (SPEC.md
 ; 71.30). AH, DX, SI clobbered
 bri_cube:
+    cmp byte [cs:bri_atmode], 0
+    je .cube
+    ; A monochrome photo needs only the original RGB luminance. Bypass
+    ; ordered quantisation to the colour cube before error diffusion.
+    push bx
+    mov al, [es:si]
+    mov ah, [es:si + 2]
+    cmp byte [cs:px_bgr], 0
+    je .rgb
+    xchg al, ah
+.rgb:
+    mov dl, ah
+    mov ah, 77
+    mul ah
+    mov bx, ax
+    mov al, dl
+    mov ah, 29
+    mul ah
+    add bx, ax
+    mov al, [es:si + 1]
+    mov ah, 150
+    mul ah
+    add ax, bx
+    mov al, ah
+    pop bx
+    ret
+.cube:
     push bp
     push bx
     push cx
@@ -977,6 +1006,17 @@ bri_cube:
 ; bri_pplot - AL = an index, CX = tx, BX = ty: the copy's pixel there, by
 ; its plan and its threshold (bri_convrow's one pixel). All kept
 bri_pplot:
+    cmp byte [cs:bri_atmode], BA_STAGE
+    jne .ordered
+    push es
+    push di
+    call bri_ataddr
+    add di, cx
+    mov [es:di], al
+    pop di
+    pop es
+    ret
+.ordered:
     push ax
     push bx
     push cx
@@ -1050,6 +1090,13 @@ bri_pxplans:
     inc bp
 .colour:
     mov ah, [cs:bri_rf]             ; AH = the key, once these are made
+    cmp ah, RF_RGB
+    jne .kind
+    cmp byte [cs:bri_atmode], 0
+    je .kind
+    mov ah, RF_GREY                 ; bri_cube returns the actual luminance
+.kind:
+    mov [es:bri_plantype], ah
     cmp ah, RF_IDX
     je .fresh                       ; a picture's own palette: every decode
     or bp, bp
@@ -1078,7 +1125,7 @@ bri_pxplans:
     mov di, bri_ptab
     xor bx, bx
 .e:
-    mov al, [cs:bri_rf]
+    mov al, [cs:bri_plantype]
     cmp al, RF_IDX
     jne .grey
     cmp bx, [cs:px_k + PXK_NPAL]
@@ -1134,7 +1181,9 @@ bri_pxplans:
     mov [es:di+1], ah
     mov [es:di+2], dl
 .t1:
-    call px_t1for                   ; AL = t1
+    call px_t1light                 ; AL = ordered threshold, DL = luminance
+    sub dl, 128
+    mov [es:bri_atlight + bx], dl
     mov [es:bri_t1 + bx], al
     pop dx
     pop ds
@@ -1142,6 +1191,7 @@ bri_pxplans:
 .black:
     mov word [es:di], 0
     mov byte [es:di+2], 0
+    mov byte [es:bri_atlight + bx], -128
     mov byte [es:bri_t1 + bx], 0
 .n:
     add di, 3
