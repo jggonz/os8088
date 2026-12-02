@@ -100,6 +100,8 @@ UNREGISTERED = {
     "vidbench.py": "what a video frame COSTS on MartyPC's 5150, and the only host check of vidbench.asm's vb_res/vb_chk against tools/os88vid.py's checksum (docs/plans/VIDEO-PLAN.md wave 0) - it decodes the OWNER'S four XDC streams ($OS88_XDC_SAMPLES), which are copyrighted and never in the tree, so no tier can run it and a soak row only ever SKIPPED. Run it by hand with the streams to hand: make vidbench && OS88_XDC_SAMPLES=<dir> python3 tests/vidbench.py",
 
     # --- library and support code, not tests ---
+    "fmlistdisk.py": "shared paged directory fixture for the fmarrows, fmthumb and sbar rows",
+    "wordview.py": "shared repaint reference for the wdtype, wdcaret and wdclick rows",
     "wcprobe.py": "WireChat's guest reader and reply injector (SPEC.md "
                   "113.5.1) - tests/wcdraw.py's, mrprobe's shape",
     "mrprobe.py": "MIDIRack's guest reader (SPEC.md 105.11) - the running "
