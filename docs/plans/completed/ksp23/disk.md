@@ -101,8 +101,8 @@ Figures are big / emu / small / mega.
    flags clobbered as before.
 10. **`fm_saycl` and `fm_sayerr` bank CX and load the bound after the join**
     (-4 all): CLO_NERR = FM_NERR = 11, asserted beside them with `%error`.
-    `fm_saycl` is `push bx / mov bx, fm_clotab / jmp short fm_saytab`;
-    `fm_saytab` is now `push cx / mov cx, FM_NERR / call ct_toast_say /
+    `fm_saycl` is `push bx / mov bx, fm_clotab / jmp short fm_sayerr.tab`;
+    `fm_sayerr.tab` (a local, so t_stkbalance walks it from both entries) is now `push cx / mov cx, FM_NERR / call ct_toast_say /
     pop cx / pop bx / ret`. DISKOPS.DRV's `CLO_KCALL fm_saycl` enters at the
     same label with the same contract (BX, CX preserved).
 

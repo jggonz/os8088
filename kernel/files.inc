@@ -5754,7 +5754,7 @@ fm_toast_si:
 fm_saycl:
     push bx
     mov bx, fm_clotab
-    jmp short fm_saytab
+    jmp short fm_sayerr.tab
 
 ; fm_sayerr - ...and a FILE verdict, AL = its FERR_*, off fm_errtab. The four
 ; sites that said one inline were ten bytes each (size pass 8)
@@ -5762,13 +5762,13 @@ fm_saycl:
 ; THE TWO TABLES ARE ONE LENGTH, so the bound and CX's bank are said once,
 ; after the join (kernel size pass 23, -4)
 %if CLO_NERR != FM_NERR
-  %error "fm_saytab bounds fm_clotab and fm_errtab with one count"
+  %error "fm_sayerr.tab bounds fm_clotab and fm_errtab with one count"
 %endif
 fm_sayerr:
     push bx
     mov bx, fm_errtab
-fm_saytab:
-    push cx
+.tab:                           ; (a local: entered with BX banked, so the
+    push cx                     ; balance walker follows it from both entries)
     mov cx, FM_NERR
     call ct_toast_say
     pop cx
