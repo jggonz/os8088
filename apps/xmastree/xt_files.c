@@ -30,6 +30,33 @@ int os88_fs_op(unsigned bytes_hi, unsigned bytes_lo);
 #endif
 #endif
 
+#ifndef XT_HOST
+/* qa2-01: the volume in the drive may not be the program's. Before any transfer stand in
+ * the launch folder (goto_q_mark re-mounts) and look for this package's OWN file: a read
+ * with a 1-byte cap answers FERR_BIG when the file exists and NOENT when it does not. */
+#ifndef XT_PROG_NAME
+#ifdef XC_H_INCLUDED
+#define XT_PROG_NAME "XMASCGA.O88"
+#else
+#define XT_PROG_NAME "XMASTREE.O88"
+#endif
+#endif
+extern struct os88_place xt_home;
+static struct os88_place xt_fp_back;
+static XTByte xt_fp_probe[2];
+int xt_prog_enter(void)
+{
+    os88_file_here(&xt_fp_back);
+    if (os88_file_goto_q_mark(xt_home.clus, xt_home.vol) == 0) {
+        (void)os88_file_read(XT_PROG_NAME, xt_fp_probe, 1);
+        if (os88_ferr() == OS88_FERR_BIG) return 0;
+    }
+    os88_file_goto_q_mark(xt_fp_back.clus, xt_fp_back.vol);
+    return XT_F_NEEDPROG;
+}
+void xt_prog_back(void) { os88_file_goto_q_mark(xt_fp_back.clus, xt_fp_back.vol); }
+#endif
+
 #define XT_IO_CAP 1060          /* >= XT_SCENE_MAX (1,058) */
 #define XT_FS_EMPTY 0
 #define XT_FS_BAD 1
@@ -70,6 +97,16 @@ static XTByte xt_fmap(int fe)
     default: return XT_F_IO;
     }
 }
+
+/* the program disk, then a fresh walk to SYSTEM/APPDATA; xt_fleave undoes both */
+static int xt_fenter(void)
+{
+    int r = xt_prog_enter();
+    if (r) return r;
+    if (xt_data_enter() != 0) { xt_prog_back(); return XT_F_NOFOLDER; }
+    return 0;
+}
+static void xt_fleave(void) { xt_data_back(); xt_prog_back(); }
 
 static int xt_opbegin(XTWord transfers)
 {
@@ -148,7 +185,8 @@ int xt_files_dir(void)
         xt_dir_room[n] = 0; xt_dir_tree[n] = 0; xt_dir_items[n] = 0;
     }
     xt_dir_err = 0;
-    if (xt_data_enter() != 0) { xt_dir_err = XT_F_NOFOLDER; return XT_F_NOFOLDER; }
+    r = xt_fenter();
+    if (r) { xt_dir_err = (XTByte)r; return r; }
     op = xt_opbegin(8);
     for (n = 0; n < XT_SLOTS; n++) {
         r = xt_scan(0, n);
@@ -168,7 +206,7 @@ int xt_files_dir(void)
             xt_dir_st[n] = r == XT_F_NEWER ? XT_SLOT_NEWER : r == XT_F_CORRUPT ? XT_SLOT_BAD : XT_SLOT_EMPTY;
         }
     }
-    xt_data_back();
+    xt_fleave();
     if (op) os88_fs_op(0, 0);
     return xt_dir_err;
 }
@@ -180,7 +218,8 @@ static int xt_load_image(XTWord kind, XTWord n)
 {
     int op, r, w;
     if (xt_scr_kind) return XT_F_BUSY;
-    if (xt_data_enter() != 0) return XT_F_NOFOLDER;
+    r = xt_fenter();
+    if (r) return r;
     op = xt_opbegin(2);
     r = xt_scan(kind, n);
     if (r == XT_F_OK) {
@@ -188,7 +227,7 @@ static int xt_load_image(XTWord kind, XTWord n)
         if (w < 0) r = xt_why_none();
         else if (w == 0 && xt_rdfile(kind, n, 0) != XT_FS_OK) r = XT_F_IO;  /* B was in the scratch */
     }
-    xt_data_back();
+    xt_fleave();
     if (op) os88_fs_op(0, 0);
     return r;
 }
@@ -222,7 +261,8 @@ static int xt_save(XTWord kind, XTWord n)
     int op, r, w, fe, target, ok;
     if (xt_readonly) return XT_F_READONLY;
     if (xt_scr_kind) return XT_F_BUSY;
-    if (xt_data_enter() != 0) return XT_F_NOFOLDER;
+    r = xt_fenter();
+    if (r) return r;
     op = xt_opbegin(4);
     r = xt_scan(kind, n);
     if (r == XT_F_OK) {
@@ -249,7 +289,7 @@ static int xt_save(XTWord kind, XTWord n)
             }
         }
     }
-    xt_data_back();
+    xt_fleave();
     if (op) os88_fs_op(0, 0);
     if (r == XT_F_OK && !kind) { xt_scene_mark_saved(); xt_cur_slot = (XTByte)n; }
     return r;

@@ -63,14 +63,14 @@ static HU void disk_restore(void) { memcpy(disk, backup, sizeof(disk)); memcpy(d
 static void faults_off(void)
 {
     f_write = 0; f_read = 0; f_read_on = -1; ferr_ = 0; h_enter_fail = 0; op_refuse = 0;
-    h_fail_act = 0; h_fail_meta = 0; xt_readonly = 0;
+    h_fail_act = 0; h_fail_meta = 0; xt_readonly = 0; h_noprog = 0;
 }
 static void wipe(void)
 {
     memset(disk, 0, sizeof(disk)); memset(dlen, 0, sizeof(dlen)); memset(exists_, 0, sizeof(exists_));
     writes = reads = op_begin = op_end = op_open = 0; faults_off();
 }
-static void balanced(void) { CHECK(h_data_depth == 0 && op_open == 0 && op_begin == op_end); }
+static void balanced(void) { CHECK(h_data_depth == 0 && h_prog_depth == 0 && op_open == 0 && op_begin == op_end); }
 static void scene(const char *name, int extra)
 {
     int i;
@@ -176,6 +176,17 @@ static void test_faults(void)
     CHECK(xt_files_save_slot(0) == XT_F_NOFOLDER && xt_files_load_slot(0) == XT_F_NOFOLDER && xt_files_dir() == XT_F_NOFOLDER);
     CHECK(xt_files_cfg_save() == XT_F_NOFOLDER && xt_files_cfg_load() == XT_F_NOFOLDER);
     CHECK(xt_dir_err == XT_F_NOFOLDER && reads == 0 && writes == 0 && xt_scene_dirty()); balanced();
+    /* qa2-01: a swapped-in content disk. The program-disk check fails: nothing is read or written, nothing is entered */
+    wipe(); scene("Swap", 1);
+    CHECK(xt_files_save_slot(0) == XT_F_OK && xt_files_cfg_save() == XT_F_OK);
+    writes = reads = 0; h_noprog = 1; h_data_depth = 0; h_prog_checks = 0;
+    CHECK(xt_files_save_slot(0) == XT_F_NEEDPROG && xt_files_cfg_save() == XT_F_NEEDPROG);
+    CHECK(xt_files_load_slot(0) == XT_F_NEEDPROG && xt_files_cfg_load() == XT_F_NEEDPROG);
+    CHECK(xt_files_dir() == XT_F_NEEDPROG && xt_dir_err == XT_F_NEEDPROG);
+    CHECK(writes == 0 && reads == 0 && h_prog_checks == 5 && op_begin == op_end); balanced();
+    xt_cmd_place(20, 100, 300, 0); CHECK(xt_scene_dirty());                 /* a refused save leaves it unsaved */
+    CHECK(xt_files_save_slot(0) == XT_F_NEEDPROG && xt_scene_dirty());
+    h_noprog = 0; CHECK(xt_files_save_slot(0) == XT_F_OK && !xt_scene_dirty());   /* the program disk is back: it saves */
     /* progress refused: the transfers still work and nothing is left open */
     wipe(); scene("Op", 1); op_refuse = 1;
     CHECK(xt_files_save_slot(0) == XT_F_OK && xt_files_load_slot(0) == XT_F_OK && xt_files_dir() == XT_F_OK); balanced();
