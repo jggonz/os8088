@@ -39,25 +39,38 @@ def snap(D):
 
 
 def save(D, slot, name, expect_replace=False, replace_answer="Replace"):
+    D.drain(180)
     D.click(A_SAVE)
-    D.wait_dlg(D_SAVE, "the Save dialog")
+    try:
+        D.wait_dlg(D_SAVE, "the Save dialog", 20)
+    except Exception:                   # a click lost to a busy guest: the key instead
+        D.chord("ControlLeft", "KeyS")
+        D.wait_dlg(D_SAVE, "the Save dialog (Ctrl+S)", 60)
     D.drain()
     trace = [("open", D.dlg(), D.focus())]
     D.click(A_SLOT, slot - 1)
     D.drain()
     trace.append(("slot", D.dlg(), D.focus(), D.word("_xu_dslot") if "_xu_dslot" in D.S else None))
-    # clear the name field and type ours: the BIOS ring holds 15 keys, so never
-    # more than a few ahead of a busy guest
-    for i in range(16):
-        D.key("Backspace", settle=0.1, drain=(i % 4 == 3))
-        if D.dlg() != D_SAVE:
-            trace.append(("lost at backspace", i, D.dlg(), D.scr()))
-            break
+    # clear the name field and type ours, one key at a time, each shown in
+    # the field before the next: with snow at High a key takes seconds on the
+    # XT (qa1-14) and a faster typist loses keys (the kernel's queue drains
+    # the BIOS ring at once; the package's side is what falls behind)
+    def nm():
+        return bytes(D.b("_xu_name", 16)).split(b"\0")[0]
+
+    def one(fn, want):
+        fn()
+        try:
+            M.until(D.m, lambda _: nm() == want, "the key shown", guest=30)
+        except Exception:
+            trace.append(("key not shown in 30 s", want, nm()))
+    cur = nm()
+    c0 = int(D.m.status()["cycles"])
+    for i in range(len(cur)):
+        one(lambda: D.m.key("Backspace"), cur[:len(cur) - i - 1])
     for i, ch in enumerate(name):
-        D.m.type_text(ch)
-        guest(D.m, 0.2)
-        if i % 4 == 3:
-            D.drain()
+        one(lambda: D.m.type_text(ch), name[:i + 1].encode())
+    trace.append(("typing took s", round((int(D.m.status()["cycles"]) - c0) / M.GUEST_HZ, 1), len(cur) + len(name)))
     D.drain()
     # the guest takes the typed keys at its own pace (fire + snow at High on
     # the XT is slow to read the keyboard): wait until the field shows them
