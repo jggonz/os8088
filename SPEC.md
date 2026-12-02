@@ -241275,6 +241275,34 @@ volume against the partition base and BIOS drive in its device table.
 before unmounting or writing any target, even for a network source.
 If the boot device cannot be established, Setup refuses the install.
 
+#### 117.11.5 Release disk library
+
+Local Setup offers a checklist after the source page. Its root `SETUP.CAT`
+lists application and subject floppies and individual everything-set disks
+packed for this edition and geometry. USB and CD use the matching 1.44 MB
+catalog. The normal companion APPS disk is covered by the source choice.
+Choices start clear and survive Back. After the base install, Setup prompts
+for each checked image in catalog order, with its path in the release ZIP.
+Continue checks A and, if present, B. A mismatch or unreadable disk can be
+retried or skipped without repeating the system install.
+
+The catalog is a transparent §20.14 data file. Its unpacked form is the
+four ASCII bytes SLC1 followed by up to 48 fixed records. Each record holds
+the four-byte FAT volume serial at boot-sector offset 39, a 32-byte title,
+a 32-byte archive folder and a 13-byte filename. The strings are ASCII and NUL-padded.
+Record zero identifies the companion APPS disk and follows the source-page
+choice. Setup can copy it immediately when it is already in a drive.
+Setup omits this source-only file from the installed root.
+
+`HDI_LIBRARY = 8` takes the §117.4 log block with the expected serial at
+HDIC_RESULT+1, DL = device and DH = partition slot. A committed installation
+on that device and slot is required. The tool reads the floppy boot sector
+before writing, then uses the apps phase's recursive copy and system-file
+exclusions. It merges the selected disk at the installed volume's root.
+A later disk can replace a same-name application file. The verb returns
+HDG_DONE on success or HDG_FAIL with a caption for Retry or Skip. It never
+formats a disk or writes boot records.
+
 ## 118. SYSCHECK — System Check, the installed system's health (`apps/syscheck/`)
 
 `SYSCHECK.O88`, in `SYSTEM/` on every kern_big system disk and on the live

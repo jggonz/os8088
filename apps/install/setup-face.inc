@@ -346,7 +346,7 @@ in_sh_confirm: db 'Review your choices', 0
 
 ; Pages in numeric order: Welcome, Drive, Slot, Mode, Confirm, Apps, Done,
 ; Stop, Busy, Drivers, Media, Wire.
-in_stage_map: db 0, 1, 1, 1, 3, 4, 5, 5, 4, 2, 0, 5
+in_stage_map: db 0, 1, 1, 1, 3, 4, 5, 5, 4, 2, 0, 5, 0, 4
 in_stage_map_end:
 in_step_names: dw in_step_source, in_step_target, in_step_drivers
                dw in_step_review, in_step_copy, in_step_finish

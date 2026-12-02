@@ -5495,7 +5495,23 @@ SETUPLNK := $(BUILD)/setup/OSSETUP.LNK
 SETUPART := $(BUILD)/setup/SETUP.ART
 SETUPART360 := $(BUILD)/setup/compact/SETUP.ART
 SETUPART_FOR = $(if $(filter $(BUILD)/setup-360.img,$@),$(SETUPART360),$(SETUPART))
-SETUPARG = $(if $(filter $@,$(SETUPIMGS) $(MEGASETUPIMGS)),AUTOSTRT:$(SETUPLNK) $(SETUPART_FOR))
+SETUPARG = $(if $(filter $@,$(SETUPIMGS) $(MEGASETUPIMGS)),AUTOSTRT:$(SETUPLNK) $(SETUPART_FOR) $(SETUPCAT))
+
+# Recheck optional release disks after on-demand builds. The generator keeps
+# the catalog timestamp when its contents match, so the image stays current.
+.PHONY: setup-catalog-check
+define setup_catalog
+$(1): SETUPCAT := $(BUILD)/setup/$(2)/SETUP.CAT
+$(1): $(BUILD)/setup/$(2)/SETUP.CAT
+$(BUILD)/setup/$(2)/SETUP.CAT: setup-catalog-check $(3)
+	python3 tools/os88setupcat.py $(BUILD) $(2) $$@
+endef
+$(eval $(call setup_catalog,$(SETUPIMG),144,$(APPSIMG) $(WIN16IMG) $(ARCRELIMG)))
+$(eval $(call setup_catalog,$(SETUPIMG120),120,$(APPSIMG120) $(WIN16IMG120) $(ARCRELIMG120)))
+$(eval $(call setup_catalog,$(SETUPIMG720),720,$(APPSIMG720) $(WIN16IMG720) $(ARCRELIMG720) $(MOREIMG720)))
+$(eval $(call setup_catalog,$(SETUPIMG360),360,$(APPSIMG360) $(WIN16IMG360) $(ARCRELIMG360) $(MEDIAIMG360) $(OFFICEIMG360) $(NETWORKIMG360) $(GAMESIMG360) $(GAMES2IMG360) $(EMUIMG360) $(UTILIMG360)))
+$(eval $(call setup_catalog,$(MEGASETUPIMG),mega144,$(addprefix $(BUILD)/,megaapps.img megawin16.img megaxtmp3.img arcrelmega.img)))
+$(eval $(call setup_catalog,$(MEGASETUP120),mega120,$(addprefix $(BUILD)/,megaapps120.img megawin16-120.img megaxtmp3-120.img arcrelmega120.img)))
 
 $(SETUPIMGS) $(MEGASETUPIMGS): $(SETUPLNK) Makefile
 $(filter-out $(BUILD)/setup-360.img,$(SETUPIMGS)) $(MEGASETUPIMGS): $(SETUPART)

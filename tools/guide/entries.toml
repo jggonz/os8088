@@ -576,6 +576,9 @@ short = "Video Battle that logs each play"
 ["SETUP.ART"]
 summary = "Artwork used by the fullscreen hard disk installer on dedicated Setup media."
 
+["SETUP.CAT"]
+summary = "Lists the release application disks that can be selected in fullscreen Setup."
+
 ["INSTALL.O88"]
 title = "Install"
 kind = "program"

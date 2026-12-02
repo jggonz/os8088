@@ -612,17 +612,17 @@
   "sources": [
    "drivers/hdd"
   ],
-  "stamped": "ecae84f06",
-  "strings": "c9966ec8ed8f7ef2",
-  "why": "Describe USB and CD source protection and installed driver settings"
+  "stamped": "1994c6304",
+  "strings": "233a23b99bbdbdc1",
+  "why": "Documented the release disk checklist and the prompts to copy each disk."
  },
  "HDD_DRV": {
   "sources": [
    "drivers/hdd"
   ],
-  "stamped": "ecae84f06",
-  "strings": "c9966ec8ed8f7ef2",
-  "why": "Reviewed HDD.DRV page. Setup device guarding is in the companion HDDTOOL and its manual"
+  "stamped": "1994c6304",
+  "strings": "233a23b99bbdbdc1",
+  "why": "Checked the Hard Drive page and Install button. The release disk checklist belongs to dedicated Setup media."
  },
  "HELLO_O88": {
   "sources": [
@@ -686,9 +686,9 @@
   "sources": [
    "apps/install"
   ],
-  "stamped": "174d143b3",
-  "strings": "1ae7f2ecfbf18ccc",
-  "why": "Document the grouped driver choices, active step and default action on the responsive Setup screens"
+  "stamped": "1994c6304",
+  "strings": "53fa1a63e7d9ebf7",
+  "why": "Documented the release disk checklist and the prompts to copy each disk."
  },
  "INTRO_MID": {
   "sources": [],

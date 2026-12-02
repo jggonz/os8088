@@ -39,8 +39,25 @@ contain the apps. Pick a separate hard disk for the installation.
 On a floppy, choose the Setup disk alone for the core system, or add the `APPS` disk
 from the same release folder. The media page gives its exact filename.
 A second drive can hold the apps disk during installation. With one drive,
-wait for the swap prompt. Select the hard disk and partition, then review
-whether Setup will keep the existing files or erase the partition.
+wait for the swap prompt.
+
+**Choose application disks** lists the optional software floppies in your
+release for this disk size and processor edition. USB and CD Setup offer
+the matching 1.44 MB library. Use N/P to highlight a disk and T or a click
+to check or uncheck it. The filename appears below the list. Activate
+**More disks...** to see the next group. Enter accepts all your checks.
+Leave every box clear to go straight to hard disk selection.
+
+Select the hard disk and partition and review whether Setup will keep the
+existing files or erase the partition. After the system and any companion
+apps are installed, Setup asks for each checked disk in order. It shows the
+release folder and filename. Insert that floppy in A or B, or mount its image
+in the emulator's floppy drive, and choose **Continue**. A wrong disk leaves
+the prompt open. **Skip** moves to the next checked disk.
+
+Setup merges each disk's files and folders into the installed volume.
+If two disks contain a file with the same path, the later disk's copy wins.
+The system and boot files use the installer’s usual protections.
 
 The highlighted step at the left shows your progress. The double-outlined button at
 the bottom shows what Enter will do.

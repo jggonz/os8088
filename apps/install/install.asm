@@ -243,6 +243,7 @@ in_entry:
     cmp byte [in_setup], 0
     je .loaded
     call in_art_load
+    call in_library_load
 .loaded:
     push bx                         ; (the window: VOL_SYS answers in BL, and
     call OSAPI_VOL_SYS              ; in_build spends BX)
@@ -409,7 +410,12 @@ in_paintpage:
     call in_option_group
     mov bx, in_rad
     xor di, di
+    cmp byte [in_page], P_LIBRARY
+    je .checks
     call os88ui_rad
+    jmp short .btns
+.checks:
+    call in_lib_paint
 .btns:
     call in_btns                    ; --- the buttons -------------------------
     pop si
@@ -649,6 +655,10 @@ in_build:
     mov word [in_blbl+4], in_s_cancel
     mov byte [in_bdis], 0
     mov bl, [in_page]
+    cmp bl, P_LIBRARY
+    je in_b_library
+    cmp bl, P_LIBDISK
+    je in_b_libdisk
     cmp bl, P_MEDIA
     je in_b_media
     cmp bl, P_WIRE
@@ -976,6 +986,10 @@ in_b_done:
     mov al, [in_chk]
     xor ah, ah
     mov [in_rad+OS88UI_RD_SEL], ax
+    cmp byte [in_libskips], 0
+    je .companion
+    mov word [in_lines+10], in_lib_missed
+.companion:
     cmp byte [in_skip], 0
     je .all
     mov word [in_lines+12], in_s_skipped
@@ -1322,6 +1336,8 @@ in_fire:
     cmp al, IN_BNEXT
     je in_next
     ; --- Cancel, Skip or Close ---
+    cmp byte [in_page], P_LIBDISK
+    je in_lib_skip
     cmp byte [in_page], P_APPS
     je in_skipapps
 in_close_setup:
@@ -1345,6 +1361,8 @@ in_go:
 
 in_back:
     mov al, [in_page]
+    cmp al, P_LIBRARY
+    je .media
     cmp al, P_MEDIA
     jne .drive
     mov al, P_WELCOME
@@ -1356,6 +1374,9 @@ in_back:
     je .prev
     cmp byte [in_netsrc], 0
     jne .prev
+    cmp byte [in_libcount], 1
+    ja in_library_page
+.media:
     mov al, P_MEDIA
     jmp in_go
 .stop:
@@ -1381,8 +1402,12 @@ in_back:
 
 in_next:
     mov al, [in_page]
-    cmp al, P_MEDIA
+    cmp al, P_LIBRARY
     je in_todrive
+    cmp al, P_LIBDISK
+    je in_lib_copy
+    cmp al, P_MEDIA
+    je in_library_page
     cmp al, P_WIRE
     je in_wire_next
     cmp al, P_WELCOME
@@ -1408,7 +1433,7 @@ in_next:
     mov byte [in_logend], 0
     mov al, [in_lnext]
     cmp al, P_DONE
-    je in_finish
+    je in_library_next
     jmp in_go
 .mode:
     cmp byte [in_setup], 0
@@ -2050,6 +2075,15 @@ in_cfline:
 ; in_install - Confirm's Install: the busy page, then HDI_GO (SPEC.md 117.4)
 ; -----------------------------------------------------------------------------
 in_install:
+    mov byte [in_libcurrent], 0
+    mov byte [in_libskips], 0
+    mov byte [in_libchecked], 0
+    cmp byte [in_setup], 1
+    jne .base
+    cmp byte [in_onlysys], 0
+    jne .base
+    mov byte [in_libchecked], 1      ; reserved record zero is the companion
+.base:
     mov byte [in_cap+HDIC_RESULT], 0
     mov byte [in_inapps], 0
     mov byte [in_skip], 0
@@ -2069,8 +2103,11 @@ in_install:
     mov ch, bl
     jmp short .named
 .floppy:
+    cmp byte [in_libcount], 0
+    jne .explicit_floppy
     cmp byte [in_onlysys], 0
     je .src
+.explicit_floppy:
     mov ch, [in_home+2]
     jmp short .named
 .network:
@@ -2334,9 +2371,8 @@ in_capline:
     ret
 
 in_skipapps:
-    call in_quit
     mov byte [in_skip], 1
-    jmp in_finish
+    jmp in_library_next
 
 in_restart:
     call in_autolink
@@ -2552,6 +2588,8 @@ in_onclick:
     mov bx, si
     call OSAPI_WM_CLIP_SET          ; a click dispatch arms no region
     jc .out
+    cmp byte [in_page], P_LIBRARY
+    je in_lib_click
     cmp byte [in_page], P_DRIVERS
     je in_driver_click
     mov bx, in_rad
@@ -2570,6 +2608,8 @@ in_picked:
     call in_option_pick
     mov ax, [in_rad+OS88UI_RD_SEL]
     mov bl, [in_page]
+    cmp bl, P_LIBRARY
+    je in_lib_focus
     cmp bl, P_MEDIA
     jne .wire
     mov [in_onlysys], al
@@ -2688,6 +2728,8 @@ in_onkey:
     cmp al, 32
     jne .buttons
 .toggle:
+    cmp byte [in_page], P_LIBRARY
+    je in_lib_toggle
     cmp byte [in_page], P_DRIVERS
     je in_driver_toggle
 .buttons:
@@ -2750,6 +2792,8 @@ in_onkey:
     jnz .step
     mov di, ax                      ; THE TWO DOTS, as a click redraws them
     xchg di, [in_rad+OS88UI_RD_SEL] ; (SPEC.md 13.17.4): os88ui_rad repaints
+    cmp byte [in_page], P_LIBRARY
+    je in_picked                    ; focus stripe only; checked bits are independent
     push si                         ; rings and the new dot and never takes
     push ax                         ; the old one off, so the group read as
     push di                         ; two picks after an arrow key
@@ -3079,11 +3123,11 @@ in_ab3:     db 'Contributed by Jorge Gonzalez', 0
 %define OS88UI_ABOUT
 %define OS88UI_RAD
 %define OS88UI_RAD_RUN in_type_radio
-%define OS88UI_NOGCHECK
 %include "os88ui.inc"
 %define OS88SOCK_STATE              ; ...and net_find asks NSTF_SOCK as well
 %include "os88sock.inc"
 %include "install/drivers.inc"
+%include "install/library.inc"
 
 IN_IBSZ     equ 44
 %include "install/setup-type.inc"
@@ -3165,4 +3209,10 @@ in_step_p   equ in_steps_y + 2
 in_art_seg  equ in_step_p + 1
 in_focusmark equ in_art_seg + 2
 in_face_end equ in_focusmark + 1
-IN_BSS      equ in_type_end - os88_image_end
+in_tbuf      equ in_face_end
+in_ttrim     equ in_tbuf + INT_STRIDE * INT_ROWS
+in_tadvance  equ in_ttrim + INT_COUNT
+in_type_end  equ in_tadvance + INT_COUNT
+in_libchecked equ in_type_end
+in_catalog    equ $$ + ((in_libchecked - $$ + LIB_MAX + 511) & ~511)
+IN_BSS      equ in_catalog + LIB_BYTES - os88_image_end

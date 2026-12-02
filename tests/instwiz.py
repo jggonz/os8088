@@ -40,7 +40,8 @@ def const(name, src=SRC):
 
 P = {n: const(n) for n in ("P_WELCOME", "P_DRIVE", "P_SLOT", "P_MODE",
                             "P_CONFIRM", "P_APPS", "P_DONE", "P_STOP",
-                            "P_BUSY", "P_DRIVERS", "P_MEDIA", "P_WIRE")}
+                            "P_BUSY", "P_DRIVERS", "P_MEDIA", "P_WIRE",
+                            "P_LIBRARY", "P_LIBDISK")}
 NAMES = {v: k for k, v in P.items()}
 LOGN, LOGC = const("IN_LOGN"), const("IN_LOGC")
 BACK, NEXT, CANCEL = 0, 1, 2

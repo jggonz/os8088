@@ -71,6 +71,8 @@ hd_pkgv:
     je hd_pv_go
     cmp cl, HDI_GO_CFG
     je hd_pv_go
+    cmp cl, HDI_LIBRARY
+    je hd_pv_apps
     cmp cl, HDI_APPS
     je hd_pv_apps
     cmp cl, HDI_QUIT
@@ -370,6 +372,8 @@ hd_pv_apps:
     push bp
     push es
     call hd_il_arm
+    cmp cl, HDI_LIBRARY
+    je hd_pv_library
     mov word [hd_imsg], hd_s_pvnone
     cmp byte [hd_iw_st], HII_SYSDONE
     jne .fail                   ; nothing waiting: the tool was reloaded
@@ -441,6 +445,95 @@ hd_pv_quit:
     xor al, al
     clc
     ret
+
+; Only the committed target can receive an extra disk. In particular, a
+; freshly loaded tool has no target. Never fall back to the apps probe.
+hd_pv_library:
+    mov si, hd_s_pvnone
+    cmp byte [hd_iw_st], HII_SYSDONE
+    je .target
+    cmp byte [hd_iw_st], HII_DONE
+    jne .fail
+.target:
+    mov ax, dx
+    call hd_vol_ask
+    cmp al, 2
+    jb .fail
+    cmp al, [hd_idrv]
+    jne .fail
+    mov si, hd_s_inomem
+    mov ax, 32                  ; one BIOS sector, also below 1 MB on mega
+    mov cx, ax
+    mov bl, MEMP_CONV
+    call OSAPI_MEM_P
+    jc .fail
+    mov si, [es:di+HDIL_SERIAL]
+    mov di, [es:di+HDIL_SERIAL+2]
+    push es
+    mov es, dx
+    xor dx, dx                  ; A first, then a real B if present
+    call hd_library_match
+    jnc .checked
+    call hd_ifdd2
+    jc .checked
+    mov dl, 1
+    call hd_library_match
+.checked:
+    mov bx, es
+    pop es
+    pushf
+    xchg dx, bx
+    call OSAPI_MEM_FREE
+    mov dx, bx
+    popf
+    mov si, hd_s_wrong_disk
+    jc .fail
+    ; The operator can swap faster than the motor timeout. Refresh the
+    ; filesystem snapshot before the apps phase opens its transfer batch.
+    push dx
+    call hd_ivol_bankv
+    mov bl, dl
+    xor dx, dx
+    call OSAPI_FILE_GOTO
+    call hd_ivol_back
+    pop dx
+    jc .fail
+    mov [hd_iautod], dl         ; use exactly the floppy whose sector matched
+    call hd_ia_acq
+    mov byte [hd_iw_st], HII_SYSDONE
+    call hd_inst_step           ; apps only, including batch, log and flush
+    cmp byte [hd_iw_st], HII_DONE
+    je hd_pv_stage
+    mov byte [hd_iw_st], HII_DONE ; base still committed; permit a retry
+    mov si, [hd_imsg]
+.fail:
+    xor ax, ax
+    jmp hd_pv_stage.out
+
+; DL is a BIOS diskette (0/1). Check the actual sector on every Continue,
+; including after a quick swap while DOS-style change detection is cold.
+hd_library_match:
+    xor bx, bx
+    mov cx, 1                   ; cylinder 0, head 0, sector 1
+    mov ax, 0x0201
+    int 0x13
+    jnc .read
+    mov ax, 0x0201              ; some BIOSes report disk changed once
+    int 0x13
+    jc .out
+.read:
+    cmp byte [es:38], 0x29
+    jne .wrong
+    cmp si, [es:39]
+    jne .wrong
+    cmp di, [es:41]
+    je .out                     ; equal also clears carry
+.wrong:
+    stc
+.out:
+    ret
+
+hd_s_wrong_disk: db 'Disk missing or wrong release image.', 0
 
 hd_s_pvnone: db 'Nothing to continue', 0   ; HDI_APPS with no run waiting
 

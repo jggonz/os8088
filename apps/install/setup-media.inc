@@ -2,6 +2,8 @@
 ; handles the catalog, downloads and destination picker through its own UI.
 P_MEDIA equ 10
 P_WIRE  equ 11
+P_LIBRARY equ 12
+P_LIBDISK equ 13
 
 in_localmedia:
     cmp byte [in_setup], 0

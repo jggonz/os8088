@@ -385,9 +385,11 @@ def check_setup(v, system=None):
     rows = {(row[0], row[1]): row for row in v.walk()}
     link = rows.pop(("AUTOSTRT/", b"OSSETUP LNK"), None)
     art = rows.pop(("", b"SETUP   ART"), None)
+    catalog = rows.pop(("", b"SETUP   CAT"), None)
     if system is None:
-        check(link is None and art is None, "%s: ordinary boot has no setup-only files" % v.name)
+        check(link is None and art is None and catalog is None, "%s: ordinary boot has no setup-only files" % v.name)
         return
+    check(catalog is not None, "%s: release disk catalog exists" % v.name)
     if check(art is not None, "%s: setup artwork exists" % v.name):
         art_dir = "compact" if os.path.basename(v.name) == "setup-360.img" else ""
         eq(file_bytes(v, art), read(os.path.join(ROOT, "build", "setup", art_dir, "SETUP.ART")),
@@ -398,7 +400,7 @@ def check_setup(v, system=None):
         check(file_bytes(v, link) == expected and not link[2] & (A_HIDDEN | A_SYSTEM),
               "%s: setup starts its own INSTALL.O88 with SETUP" % v.name)
     src = {(row[0], row[1]): row for row in system.walk()}
-    eq(sorted(rows), sorted(src), "%s: same files as %s plus the link and artwork"
+    eq(sorted(rows), sorted(src), "%s: same files as %s plus the Setup files"
        % (v.name, system.name))
     for key in rows.keys() & src.keys():
         if key == ("", b"ASSOC   DAT") or rows[key][2] & A_DIR:
