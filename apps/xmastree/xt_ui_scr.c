@@ -23,8 +23,15 @@ static int xu_thumb_off;        /* the program disk was declined: cards go witho
 void xu_thumb_need(void)
 {
     int kind, id;
-    if (xu_scr != XU_S_SPACE && xu_scr != XU_S_TREE) { xt_thumb_close(); xu_thumb_off = 0; return; }
-    if (xu_thumb_off || xu_dlg) return;
+    /* pictures are wanted ONLY while a selector is the screen on show, and
+     * never while a choice's load (and its own disk prompts) is under way:
+     * qa2-15 - the 360 KB set asked for the program disk with the editor up */
+    if (xu_scr != XU_S_SPACE && xu_scr != XU_S_TREE) {
+        xt_thumb_close(); xu_thumb_off = 0;
+        xu_np_drop();                   /* a pictures prompt left over: gone with its selector */
+        return;
+    }
+    if (xu_thumb_off || xu_dlg || xu_pend != P_NONE || xt_loading) return;
     kind = xu_scr == XU_S_SPACE ? XP_KIND_ROOM : XP_KIND_TREE;
     id = xu_spage * xu_cpp_sel + 1;
     /* the pictures' part is on the program disk: ask for it, never a

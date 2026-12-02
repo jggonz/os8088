@@ -106,6 +106,12 @@ void xu_needprog(int what)
     xu_open(XU_D_DISK);
 }
 
+/* the selector closed: a pictures prompt still up goes with it (qa2-15) */
+void xu_np_drop(void)
+{
+    if (xu_dlg == XU_D_DISK && xu_dcode == XU_DC_PROG && xu_npwhat == -2) xu_close_dlg();
+}
+
 /* ---- drawing a slot row ----------------------------------------------- */
 void xu_dlg_slot(int i)
 {
