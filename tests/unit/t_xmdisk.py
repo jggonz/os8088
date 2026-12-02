@@ -127,9 +127,13 @@ def main():
                   got=sorted(got_files))
             check(not (extra - {n for n in names if n.startswith("SYSTEM")}),
                   "%s holds nothing the plan does not name" % d["img"], got=sorted(extra))
-            check(any(n.replace("\\", "/").startswith("SYSTEM/APPDATA") or n == "SYSTEM/APPDATA"
-                      for n in names) or "APPDATA" in " ".join(names),
-                  "%s has SYSTEM/APPDATA" % d["img"], got=sorted(names))
+            has_ad = any(n.replace("\\", "/").upper().startswith("SYSTEM/APPDATA") for n in names)
+            if D.is_program(d):
+                check(has_ad, "%s (a program disk) has SYSTEM/APPDATA" % d["img"], got=sorted(names))
+            else:
+                check(not has_ad and not any(n.upper().startswith("SYSTEM") for n in names),
+                      "%s (a content disk) has NO SYSTEM/APPDATA" % d["img"],
+                      "a save could land on a swapped-in content disk (qa2-01)", got=sorted(names))
             blobs = {}
             for n in want:
                 b = vol.read(n)

@@ -69,7 +69,9 @@ and in its own XMDISK.TXT. Start from the Program disk. When you choose a
 room or tree that is on another disk, the game says "Please insert the disk
 with" and names what it needs and the file. Put that disk in the drive and
 choose Retry, or Cancel to keep what you have. Your scene is never lost by
-changing a disk. Put the Program disk back before you save.
+changing a disk. Scenes are saved only on the Program disk (the other
+disks have no save folder); if it is not in the drive when you save, the
+game asks for it.
   1.44 MB, 1.2 MB   one disk
   720 KB            Program disk (all trees and the Kyiv room in colour,
                     every room and tree in black and white) and a Rooms disk
@@ -84,8 +86,8 @@ XMASCGA.O88 is the full-screen four-colour CGA version of the same game. It
 reads its pictures from XMCGA.XPK. Choose Decorate > Colour CGA Screen and
 the game hands your scene over and closes; XMASCGA.O88 must be in the same
 folder or disk as XMASTREE.O88, and the game says "XMASCGA.O88 not found"
-if it is not. You can also start XMASCGA.O88 yourself, from any disk that
-holds it. Scenes saved in one open in the other. Leave takes you back to
+if it is not. You can also start XMASCGA.O88 yourself, from the Program disk
+(it saves only there). Scenes saved in one open in the other. Leave takes you back to
 the desktop.
 
 HARD DISK

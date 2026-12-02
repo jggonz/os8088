@@ -1576,17 +1576,17 @@
   "sources": [
    "apps/xmascga"
   ],
-  "stamped": "f53953e9f",
-  "strings": "47812dd8c74d6cbe",
-  "why": "re-read against the real package: hand-off from the windowed game, pack in the same folder, Leave"
+  "stamped": "2c42ea730",
+  "strings": "54118ff640afdb83",
+  "why": "re-read (qa2-01): start it from the program disk, it saves only there"
  },
  "XMASTREE_O88": {
   "sources": [
    "apps/xmastree"
   ],
-  "stamped": "f53953e9f",
-  "strings": "5970905b2c4fcdbf",
-  "why": "re-read: Colour CGA hand-off and 360KB wording in HELP/guide; page still true"
+  "stamped": "2c42ea730",
+  "strings": "b8015fb9fc33a73e",
+  "why": "re-read (qa2-01): saves only on the program disk, wording added; rest true"
  },
  "XMEM_DRV": {
   "sources": [
