@@ -16,9 +16,14 @@ static int xu_dcode;            /* the insert-disk dialog's XP_E_* */
 static int xu_hlines;           /* help lines that fit */
 static int xu_dw[4];            /* the panel: x y w h */
 
+/* the settings as Settings opened: closing it writes SYSTEM.CFG only when
+ * they changed - a dialog that touches no disk never pauses the radio (qa3-09) */
+static XTByte xu_cfg0[XT_CFG_LEN];
+
 void xu_open(int dlg)
 {
     int k;
+    if (dlg == XU_D_SET) { xu_au_store(); os88_memcpy(xu_cfg0, xt_cfg, XT_CFG_LEN); }
     xu_dlg = dlg;
     xu_fa = A_NONE;
     xu_ed_drop();
@@ -45,7 +50,12 @@ void xu_open(int dlg)
 
 void xu_close_dlg(void)
 {
-    if (xu_dlg == XU_D_SET) { xu_au_store(); xt_files_cfg_save(); }
+    int k;
+    if (xu_dlg == XU_D_SET) {
+        xu_au_store();
+        for (k = 0; k < XT_CFG_LEN && xu_cfg0[k] == xt_cfg[k]; k++) ;
+        if (k < XT_CFG_LEN) xt_files_cfg_save();
+    }
     xu_dlg = XU_D_NONE;
     xu_fa = A_NONE;
     if (xu_scr == XU_S_EDIT) { xu_fa = A_CELL; xu_fn = 0; }

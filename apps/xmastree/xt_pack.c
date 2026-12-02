@@ -271,20 +271,56 @@ static int xp_record_check(unsigned seg, unsigned off, unsigned len)
     return total == len ? XP_OK : XP_E_DAMAGED;
 }
 
+/* ---- the radio across disk work (qa3-09) ------------------------------------
+ * Music on a floppy cannot keep time across a BIOS transfer (one READ_AT of
+ * a 32 KB window is ~2 s between ticks on the XT), so the radio is PAUSED
+ * across disk work - cleanly: xt_mus_hold, before an operation's first disk
+ * call, takes every note off on every route (xa_pause: gkm_pause releases
+ * all) when the radio plays; xt_mus_owe, at the operation's end, does NOT
+ * resume - the timer resumes it once the operation is over (its repaint
+ * drained, no selector or dialog of it still open: the choice that follows
+ * a selector's thumbnail read, a question, an insert-disk prompt) and
+ * XT_MUS_SETTLE more ticks have passed with no new disk work (xt_mus_tick):
+ * the reads of one operation, a thumbnail read and the load a choice
+ * starts, a room and its tree, sound no blip between them.
+ * It resumes where it paused, at tempo: gkm_pause(0) restarts its clock, so
+ * nothing is caught up. A screen that touches no disk never holds it.
+ * XMASCGA has no such timer hook: there it resumes at the operation's end. */
+#define XT_MUS_SETTLE 3
+static int xt_mus_held;                 /* the hold paused it (the user's pause is theirs) */
+int xt_mus_wait;                        /* drained ticks still to go before the resume */
+
+void xt_mus_hold(void)
+{
+    xt_mus_wait = 0;
+    if (!xt_mus_held && xa_state() == XA_ST_PLAY) { xa_pause(1); xt_mus_held = 1; }
+}
+
+void xt_mus_owe(void)
+{
+#ifdef XT_CGA4
+    if (xt_mus_held) { xt_mus_held = 0; xa_pause(0); }
+#else
+    if (xt_mus_held) xt_mus_wait = XT_MUS_SETTLE;
+#endif
+}
+
+void xt_mus_tick(void)                  /* a timer tick with the queue drained */
+{
+    if (--xt_mus_wait > 0) return;
+    xt_mus_wait = 0;
+    xt_mus_held = 0;
+    xa_pause(0);                        /* from the same place, at tempo */
+}
+
 /* ---- the progress bar: one operation for the whole load (12.8.10) ---------- */
-/* The radio is PAUSED across a load: one READ_AT of a 32 KB window is a
- * single call the music clock cannot interrupt (2.0 s between ticks on the
- * XT, xmperf), and an FM note held through that is worse than a clean
- * silence. It resumes from the same place. */
-static int xp_paused;
 void xt_thumb_close(void);
 static void xp_op_begin(unsigned bytes)
 {
     xt_thumb_close();                   /* the eighth claim is the scratch's now */
+    xt_mus_hold();                      /* before the first disk call */
     xp_cursor_fsop = os88_fs_op(0, bytes) == 0;
     xt_loading = 1;
-    xp_paused = xa_state() == XA_ST_PLAY;
-    if (xp_paused) xa_pause(1);
     xt_busy_hook(1);
 }
 
@@ -293,8 +329,7 @@ static void xp_op_end(void)
     if (xp_cursor_fsop) os88_fs_op(0, 0);
     xp_cursor_fsop = 0;
     xt_loading = 0;
-    if (xp_paused) xa_pause(0);
-    xp_paused = 0;
+    xt_mus_owe();                       /* resumed once the repaint drains */
     xt_busy_hook(0);
 }
 
@@ -655,15 +690,19 @@ static int ovl_xt_part_disk(void)
 int xt_part_need(int part)
 {
     int r;
-    if (os88_part_seg(part)) return 0;
+    if (os88_part_seg(part)) return 0;  /* in memory: no disk, no pause */
     xt_part_why = XP_E_NOMEM;
+    xt_mus_hold();
     os88_file_here(&xp_here);
-    if (os88_file_goto_q_mark(xt_home.clus, xt_home.vol) != 0) { xt_part_why = ovl_xt_part_disk(); return -1; }
+    if (os88_file_goto_q_mark(xt_home.clus, xt_home.vol) != 0) {
+        xt_part_why = ovl_xt_part_disk(); xt_mus_owe(); return -1;
+    }
     r = os88_part_fetch(part);
 #ifndef XT_CGA4                         /* (XMASCGA has no thumbnails: no binding in its resident) */
     if (r != 0 && os88_part_lazyok(part)) xt_part_why = ovl_xt_part_disk();    /* it fits: the read failed */
 #endif
     xp_back();
+    xt_mus_owe();
     if (r != 0) return -1;
     if (os88_part_movable(part) != 0) { os88_part_drop(part); return -1; }
     return 0;

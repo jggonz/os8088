@@ -166,6 +166,9 @@ int xt_hook_activate(XTWord room, XTWord tree)
     if (tree) xt_tree_meta_set(tm, (XTWord)tn);
     return 0;
 }
+/* xt_pack.c's radio hold across disk work (qa3-09): no radio on the host */
+void xt_mus_hold(void) { }
+void xt_mus_owe(void) { }
 int xt_art_have(XTWord kind, XTWord id) { (void)kind; (void)id; return 0; }   /* the stub activates atomically: no half-loaded scene */
 void xt_dirty(XTInt x1, XTInt y1, XTInt x2, XTInt y2)
 {
