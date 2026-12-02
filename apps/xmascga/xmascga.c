@@ -23,6 +23,13 @@
 #include "../xmastree/xt_files.c"
 #include "../xmastree/xt_pack.c"
 #include "../xmastree/xt_audio.c"
+/* the hand-off is a menu command's path: its C goes to the overlay, as
+ * XMASTREE.O88 does it (resident image + bss is within ~1 KB of the cap) */
+#define xt_swap_give ovl_xt_swap_give
+#define xt_swap_take ovl_xt_swap_take
+#define xt_swap_arg ovl_xt_swap_arg
+#define xt_sw_read ovl_xt_sw_read
+#define xt_sw_why ovl_xt_sw_why
 #include "../xmastree/xt_cgaswap.c"
 #include "xc_load.c"
 #include "xc_view.c"
