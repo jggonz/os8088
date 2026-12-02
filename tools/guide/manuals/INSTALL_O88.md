@@ -42,7 +42,11 @@ A second drive can hold the apps disk during installation. With one drive,
 wait for the swap prompt. Select the hard disk and partition, then review
 whether Setup will keep the existing files or erase the partition.
 
-The driver page reports the active display and lists startup choices. Use
+The highlighted step at the left shows your progress. The filled button at
+the bottom shows what Enter will do.
+
+The driver page reports the active display. Read each row from left to right
+for the hardware name, what Setup found, and its startup setting. Use
 N or P to select a row, and B to go back. A mouse or the arrow keys
 can also navigate when the OS routes them to the window. T or a click
 cycles through **Keep**, **On** and **Off**. **Keep** preserves the installed setting or the system default.
@@ -153,9 +157,12 @@ machine starts skips it once.
 
 | Key | What it does |
 |---|---|
-| Enter | The same as the default button, **Next** |
+| Enter | Activate the highlighted action |
 | Esc | **Cancel** |
-| Up, Down | Move the choice on the pages that have one |
+| N, P | Select the next or previous choice |
+| B | Go back one page |
+| T | Cycle the selected startup driver setting |
+| Up, Down | Move the choice when the OS passes arrow keys to Install |
 
 ## Good to know
 

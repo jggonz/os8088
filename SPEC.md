@@ -241213,7 +241213,10 @@ The fullscreen sheet spans the live viewport. The left rail shows the
 physical-aspect-correct illustration and the current installation stage.
 The work area groups the page heading, available choices and contextual
 help. The bottom actions and their hit rectangles track the live bounds.
-Larger displays use a distinct heading and roomier controls. The 200-line
+The package embeds the os8088 wordmark and uses the active 8×8 glyphs to
+compose one opaque proportional band per enlarged line. Heading/body heights
+are 12/8 pixels on CGA, 16/12 on Hercules and EGA, and 24/16 on VGA and
+VESA. Driver names, detection and startup settings share column stops. The 200-line
 layout keeps the complete page, help and actions on-screen.
 
 The illustration has separate 4:3 CRT cuts for CGA (640×200), Hercules
@@ -241221,6 +241224,9 @@ The illustration has separate 4:3 CRT cuts for CGA (640×200), Hercules
 On a color drawing surface the jacket, label and highlights use the native
 palette. A one-bit surface uses a dedicated high-contrast raster. A
 selection remains recognizable by shape or inverse text on either display.
+Setup reads the source-only `SAR2` pack, decompresses the selected tile into
+a movable claim and frees the input buffer. The 360 KB pack reuses the VGA
+cut on square-pixel VESA displays.
 
 N/P select a row, B goes back, and Enter takes the default action. Cursor
 keys also work when the OS passes them to the application. T or a click

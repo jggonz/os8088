@@ -6842,10 +6842,18 @@ $(BUILD)/ftpapps.img: $(FTPDFILES) tools/os88disk.py
 # is what fails if this flag is lost, and autostart360.img below takes it too
 # because it is this disk plus four files.
 SYS360SPC := --spc 1
-$(IMG360) $(SETUPIMG360): $(BUILD)/boot360.bin $(KERNFILE) $(DRIVERS360) $(SYSAPPS) $(STIKAPPS) $(STIKNOTESTXT) $(SYSROOT360) $(SYSINST) $(COREAPPS360) $(SYSLOGO) $(FACES360) $(FACELIC) $(SYSWALL360) tools/os88disk.py
+# Two optional drivers use the denser supported codec on these full disks.
+# The expanded modules and the manifest retain their original bytes and names.
+SETUP360DRV := $(addprefix $(BUILD)/,sound.drv ether.drv)
+SHIP360DRV = $(foreach d,$(DRIVERS360),$(if $(filter $(d),$(SETUP360DRV)),$(BUILD)/drive360/$(notdir $(d)),$(d)))
+$(BUILD)/drive360/%.drv: $(BUILD)/%.bin tools/os88drv.py $(PKGZSTAMP) $(PKGZBSTAMP)
+	@mkdir -p $(@D)
+	python3 tools/os88drv.py $(if $(PKGZ),--compress-if=$(PKGZBFMT)) $< -o $@
+
+$(IMG360) $(SETUPIMG360): $(BUILD)/boot360.bin $(KERNFILE) $(SHIP360DRV) $(SYSAPPS) $(STIKAPPS) $(STIKNOTESTXT) $(SYSROOT360) $(SYSINST) $(COREAPPS360) $(SYSLOGO) $(FACES360) $(FACELIC) $(SYSWALL360) tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 360 $(SYS360SPC) \
 		--boot $(BUILD)/boot360.bin --kernel $(KERNFILE) \
-		$(DRIVERS360) $(SYSAPPSARGS) $(SYSWALL360ARGS) $(STIKARGS) $(STIKNOTESARG) $(SYSROOTARG360) $(SYSINST) $(COREAPPSARGS360) $(SYSLOGOARG) $(FACESARG360) \
+		$(SHIP360DRV) $(SYSAPPSARGS) $(SYSWALL360ARGS) $(STIKARGS) $(STIKNOTESARG) $(SYSROOTARG360) $(SYSINST) $(COREAPPSARGS360) $(SYSLOGOARG) $(FACESARG360) \
 		$(SETUPARG) $(APPDATAFOLDER) $(AUTOFOLDER) $(STIKNOTESOPT)
 
 # AUTOSTARTTEST - the LINKS and AUTOSTART gate's disk (SPEC.md 26.10): the

@@ -473,6 +473,11 @@ a Disk A and a Disk B icon down the right-hand side; the mouse pointer.
 If the screen is blank or garbled, stop -- do not publish. Delete the two
 scratch files afterwards; `build/` is gitignored, but leave it tidy.
 
+When installer text, type or art changes, check the longest labels on a 200-line
+CGA page and on a color display. Verify the detected hardware, startup choices
+and default button remain readable, and both compact and full artwork packs
+fit their release floppies.
+
 Boot each Setup image and verify that its first installer screen fills the
 viewport without a title bar, desktop controls or window opening animation. For
 each kernel edition, use a disposable hard disk, select a partition and

@@ -114,9 +114,9 @@ in_heading:
 in_fullface:
     push si
     mov cx, [in_screenx]
-    add cx, 32
+    add cx, IN_MARK_WIDTH + 24
     mov dx, [in_screeny]
-    add dx, 5
+    add dx, 8
     mov si, in_brand
     call in_run
     mov cx, [in_screenx]
@@ -336,10 +336,7 @@ in_edition: db '286+ protected mode   ', IN_REL, 0
 in_edition: db '8088 real mode   ', IN_REL, 0
 %endif
 in_edition_end:
-; The System menu DIP silhouette from kernel/menu.inc, §12.05.1.
-in_chip: db 0x00,0x00, 0x3b,0x80, 0xff,0xe0, 0x3f,0x80, 0xff,0xe0
-         db 0x3f,0x80, 0xff,0xe0, 0x3f,0x80, 0xff,0xe0, 0x3f,0x80
-in_brand: db 'os8088 Setup', 0
+in_brand: db 'Setup', 0
 in_keys: db 'N/P Select     B Back     Enter Continue', 0
 in_setupheads: dw in_sh_drive, in_sh_slot, in_sh_mode, in_sh_confirm
 in_sh_drive: db 'Choose a hard disk', 0

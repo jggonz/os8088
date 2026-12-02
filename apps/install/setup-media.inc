@@ -316,7 +316,7 @@ in_art_reloc:
     mov [in_art_seg], dx
     ret
 
-; Paint the chip and the active cut. The depth comes from the adapter used
+; Paint the package wordmark and the active cut. The depth comes from the adapter used
 ; when selecting the descriptor, and the colour data uses native indices.
 in_art:
     push es
@@ -324,20 +324,32 @@ in_art:
     push ds
     pop es
     call OSAPI_VIDEO
-    mov ax, (CWHITE << 8) | CBLACK
+    mov si, in_mark_vga              ; square pixels on VGA and VESA
+    cmp dl, VID_VGA
+    je .mark
+    cmp dl, VID_VESA
+    je .mark
+    mov si, in_mark_ega
+    cmp dl, VID_EGA
+    je .mark
+    mov si, in_mark_herc
+    cmp dl, VID_HERC
+    je .mark
+    mov si, in_mark_cga
+.mark:
+    mov ax, (CBLACK << 8) | CWHITE
     call OSAPI_GFX_BLIT1_PEN
-    mov si, in_chip
-    cmp dh, 1
-    jne .chip
-    mov si, in_chip_mono
-.chip:
-    mov bp, 2
+    lodsb
+    xor ah, ah
+    mov dx, ax
+    mov bx, 24
+    sub bx, ax
+    shr bx, 1
+    add bx, [in_screeny]
     mov ax, [in_screenx]
     add ax, 8
-    mov bx, [in_screeny]
-    add bx, 4
-    mov cx, 16
-    mov dx, 10
+    mov bp, IN_MARK_STRIDE
+    mov cx, IN_MARK_WIDTH
     call OSAPI_GFX_BLIT1
     mov ax, [in_art_seg]
     or ax, ax
@@ -389,5 +401,4 @@ in_art_tile herc, HERC, 8
 in_art_tile ega, EGA, 2
 in_art_tile vga, VGA, 2
 in_art_tile vesa, VESA, 2
-in_chip_mono: db 0xff,0xff, 0xc4,0x7f, 0x00,0x1f, 0xc0,0x7f, 0x00,0x1f
-              db 0xc0,0x7f, 0x00,0x1f, 0xc0,0x7f, 0x00,0x1f, 0xc0,0x7f
+%include "install/setup-wordmark.inc"

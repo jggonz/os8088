@@ -686,9 +686,9 @@
   "sources": [
    "apps/install"
   ],
-  "stamped": "c4ba080cf",
-  "strings": "2b255ac4ffcc0585",
-  "why": "Verify N, P and B navigate the borderless installer from every entry"
+  "stamped": "174d143b3",
+  "strings": "1ae7f2ecfbf18ccc",
+  "why": "Document the grouped driver choices, active step and default action on the responsive Setup screens"
  },
  "INTRO_MID": {
   "sources": [],
