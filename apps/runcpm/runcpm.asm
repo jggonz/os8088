@@ -134,4 +134,6 @@ section .text                       ; THE HOT HALF KEEPS ITS PARITY: the
 %include "runcpm/rcband.inc"        ; the row composer and the row compare -
                                     ; ONE drawing call per changed row (74.2)
 
+%include "runcpm/rc8080.inc"        ; opt-in NEC 8080 transient execution
+
     CC_IMAGE_END                    ; cc_bss_end and cc_image_end

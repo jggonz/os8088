@@ -332,6 +332,8 @@ void os88_task_alive(void *win)
 void os88_task_sleep(int ticks) {}
 int  os88_toast(const char *text, int ticks)
 { strncpy(last_toast, text, sizeof(last_toast) - 1); return 0; }
+int rc_has8080(void) { return 0; }
+int rc_run8080(int n) { abort(); }
 int  os88_cpu(void) { return OS88_CPU_8086; }
 /* the tick: advances by tick_step on every read - one, so an EXHAUSTED
  * slice always spans exactly one tick and the adaptive length holds still

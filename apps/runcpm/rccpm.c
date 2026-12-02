@@ -104,6 +104,7 @@ extern struct rc_zregs rc_z;
 #define RC_RUN_BIOS  1
 #define RC_RUN_BDOS  2
 #define RC_RUN_HALT  3
+#define RC_RUN_BAD8080 4
 
 /* the Z80's registers as CP/M names them, out of rc_z's words */
 #define RC_A()      (rc_z.af & 0xFF)

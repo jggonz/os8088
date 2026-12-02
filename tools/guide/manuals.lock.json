@@ -1088,9 +1088,9 @@
   "sources": [
    "apps/runcpm"
   ],
-  "stamped": "35b8a2a59",
-  "strings": "e01101ca9b8aaf81",
-  "why": "Internal only: the raise-cache promise (SPEC 74.7) and its host test. No menu, message or behaviour a user reads changed"
+  "stamped": "c68da4582",
+  "strings": "5349b1451f956fca",
+  "why": "Checked the V20/V30 banner and Alt-N native .COM loader against the shipped RunCPM disk and documented both launch paths."
  },
  "SALES_SLK": {
   "sources": [],
