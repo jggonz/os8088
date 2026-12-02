@@ -44,8 +44,12 @@ static struct os88_place xt_sw_back;
 static int xt_sw_have;                  /* a fresh hand-off is waiting */
 static XTByte xt_sw_probe[2];
 
-/* Is `pkg` in the launch folder `home`? XT_F_OK, XT_SW_MISSING, or
- * XT_F_NOMEDIA (the folder cannot be reached: the program disk is out).
+/* Is `pkg` in the launch folder `home`? XT_F_OK; XT_F_NEEDPROG when THIS
+ * program's own file is not there either - on a floppy that is the program
+ * disk being out (a content disk in its place, qa2-22), so the caller asks
+ * for it with its existing prompt; XT_SW_MISSING only when our own file is
+ * there and the other is not (always the case on a fixed disk); XT_F_NOMEDIA
+ * when the folder cannot be reached at all.
  * CALL IT BEFORE RELEASING ANYTHING for the hand-off (qa2-11): a giver that
  * frees its art and then finds no program has a window to rebuild. Stands
  * in the folder for a one-byte read - "too big" is the file being there
@@ -57,7 +61,11 @@ int ovl_xt_swap_ready(const char *pkg, const struct os88_place *home)
     os88_file_here(&xt_sw_back);
     if (os88_file_goto_q_mark(home->clus, home->vol) != 0) return XT_F_NOMEDIA;
     (void)os88_file_read(pkg, xt_sw_probe, 1);
-    r = os88_ferr() == OS88_FERR_BIG ? XT_F_OK : XT_SW_MISSING;
+    r = XT_F_OK;
+    if (os88_ferr() != OS88_FERR_BIG) {
+        (void)os88_file_read(XT_PROG_NAME, xt_sw_probe, 1);
+        r = os88_ferr() == OS88_FERR_BIG ? XT_SW_MISSING : XT_F_NEEDPROG;
+    }
     os88_file_goto_q_mark(xt_sw_back.clus, xt_sw_back.vol);
     return r;
 }

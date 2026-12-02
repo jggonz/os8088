@@ -293,7 +293,7 @@ static const char *ovl_xc_to_window(void)
     /* the window must be there before anything is let go (qa2-11's mirror) */
     r = ovl_xt_swap_ready("XMASTREE.O88", &xt_home);
     if (r == XT_SW_MISSING) return "XMASTREE.O88 not found";
-    if (r) return "Insert the program disk";
+    if (r) return xc_ferr(XT_F_NOMEDIA);
     xc_free_art();                      /* the window loads beside us */
     if (xt_room && xt_tree) r = xt_swap_give("XMASTREE.O88", &xt_home);
     else {
