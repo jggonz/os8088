@@ -208,17 +208,20 @@ static int xu_fh(int f) { return bx_fonth(f); }
  * the route in effect. full = 0 is the one-line form (selectors, COMPACT). */
 void xu_radio_build(int x, int y, int w, int h, int full)
 {
-    int i, bw, bh, yy, fs;
+    int i, bw, bh, yy, fs, tx;
     fs = xu_fsm;
+    /* the transport icons are black ink: on a 1 bpp face (black) and in
+     * COMPACT the buttons say it in text instead */
+    tx = xu_lay == XT_LAY_COMPACT || xt_bpp < 4;
     if (!full) {
         bh = h;
         bw = (xu_lay == XT_LAY_COMPACT) ? 22 : 30;
         xu_cf = fs; xu_add(K_LABEL, A_NONE, XT_C_WHITE, x, y, w - 3 * bw - 8, h, xu_au_title(xu_au_track), 0);
         x += w - 3 * bw - 4;
-        xu_cg = G_RADIO; xu_cf = fs; xu_add(K_IBTN, A_RPREV, XT_S_PREV, x, y, bw - 2, bh, xu_lay == XT_LAY_COMPACT ? TU_PREV : TU_EMPTY, F_FOC);
+        xu_cg = G_RADIO; xu_cf = fs; xu_add(K_IBTN, A_RPREV, XT_S_PREV, x, y, bw - 2, bh, tx ? TU_PREV : TU_EMPTY, F_FOC);
         xu_cg = G_RADIO; xu_cf = fs; xu_add(K_IBTN, A_RPLAY, xu_au_play ? XT_S_PAUSE : XT_S_PLAY, x + bw, y, bw - 2, bh,
-            xu_lay != XT_LAY_COMPACT ? TU_EMPTY : xu_au_play ? TU_PAUSE : TU_PLAY, F_FOC);
-        xu_cg = G_RADIO; xu_cf = fs; xu_add(K_IBTN, A_RNEXT, XT_S_NEXT, x + 2 * bw, y, bw - 2, bh, xu_lay == XT_LAY_COMPACT ? TU_NEXT : TU_EMPTY, F_FOC);
+            !tx ? TU_EMPTY : xu_au_play ? TU_PAUSE : TU_PLAY, F_FOC);
+        xu_cg = G_RADIO; xu_cf = fs; xu_add(K_IBTN, A_RNEXT, XT_S_NEXT, x + 2 * bw, y, bw - 2, bh, tx ? TU_NEXT : TU_EMPTY, F_FOC);
         return;
     }
     xu_add(K_PANEL, A_NONE, 0, x, y, w, h, 0, 0);
@@ -236,9 +239,10 @@ void xu_radio_build(int x, int y, int w, int h, int full)
     yy += xu_fh(fs) + 3;
     bh = xu_lay == XT_LAY_FULL ? 22 : 16;
     bw = (w - 24) / 3;
-    xu_cg = G_RADIO; xu_add(K_IBTN, A_RPREV, XT_S_PREV, x + 8, yy, bw, bh, TU_EMPTY, F_FOC);
-    xu_cg = G_RADIO; xu_add(K_IBTN, A_RPLAY, xu_au_play ? XT_S_PAUSE : XT_S_PLAY, x + 12 + bw, yy, bw, bh, TU_EMPTY, F_FOC);
-    xu_cg = G_RADIO; xu_add(K_IBTN, A_RNEXT, XT_S_NEXT, x + 16 + 2 * bw, yy, bw, bh, TU_EMPTY, F_FOC);
+    xu_cg = G_RADIO; xu_add(K_IBTN, A_RPREV, XT_S_PREV, x + 8, yy, bw, bh, tx ? TU_PREV : TU_EMPTY, F_FOC);
+    xu_cg = G_RADIO; xu_add(K_IBTN, A_RPLAY, xu_au_play ? XT_S_PAUSE : XT_S_PLAY, x + 12 + bw, yy, bw, bh,
+        !tx ? TU_EMPTY : xu_au_play ? TU_PAUSE : TU_PLAY, F_FOC);
+    xu_cg = G_RADIO; xu_add(K_IBTN, A_RNEXT, XT_S_NEXT, x + 16 + 2 * bw, yy, bw, bh, tx ? TU_NEXT : TU_EMPTY, F_FOC);
     yy += bh + 4;
     if (xu_lay == XT_LAY_FULL && yy + xu_fh(XT_F_TEXT08) <= y + h - 3) {
         xu_cf = XT_F_TEXT08; xu_add(K_LABEL, A_NONE, XT_C_LGREY, x + 4, yy, w - 8, xu_fh(XT_F_TEXT08), xu_au_route(), F_CENTRE);
