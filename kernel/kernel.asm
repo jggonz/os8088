@@ -1074,6 +1074,18 @@ ksg_%1_%2:
   %endif
 %endif
 
+; ...and SPEC.md 9.17's CGA LIGHT PEN - LIGHTPEN.DRV's drv_tab row and its
+; arms in osapi_mouse and osapi_mouse_feed. kern_big and kern_emu. NOT
+; kern_mega, by the owner's decision: drv_boot_x runs before mega_enter, and a
+; pen ticked in SYSTEM.CFG would leave its worker alive across the switch,
+; which mega_enterf refuses - a 286 with a CGA card would boot in real mode.
+; Bit 15 stays the pen's there, unused
+%ifdef KERN_BIG
+  %ifndef KERN_MEGA
+    %define DRV_PEN 1
+  %endif
+%endif
+
 ; ...and SPEC.md 37.90's RTC LADDER, for a reason that is about the HARDWARE
 ; and not about the bytes (SPEC.md 37.0.1). All four rungs are chips a 128KB
 ; machine cannot have:

@@ -1609,6 +1609,10 @@ osapi_mouse:
     cmp bl, MOU_PEND                ; the PS/2 row (and the driver row) are not
     jae .done                       ; a UART and index no serial table
     xor bh, bh                      ; BX = the PORT's row, for mou_pout
+%ifdef DRV_PEN
+    cmp [mou_seen], bh              ; ...and NO port at all when only a held
+    je .done                        ; light pen set [mou_ptr] (SPEC.md 9.17)
+%endif
     xor di, di                      ; DI = the LINE's row: IRQ4 is row 0's
 %ifndef KERN_MEGA
     mov es, di                      ; ES = 0, the IVT, while DI is still 0
@@ -4482,23 +4486,28 @@ osapi_mouse_feed:
                                 ; that swapped anyway would be measuring
                                 ; something the knob exists to remove
     push ax                     ; preserve the X delta for mou_apply_w
+%ifdef DRV_PEN
     cmp dx, [pen_row+DRVR_SEG]
     jne .primary
     mov al, cl                  ; only the pen's left level can hold off the
     and al, 1                   ; keyboard mouse's automatic button release
     or al, [mou_seen]           ; retain any permanent winner on pen-up
     mov [mou_ptr], al
-    jmp short .restore
+    pop ax                      ; THE PEN'S AX, BX ARE A POSITION (SPEC.md
+    sub ax, [mouse_x]           ; 9.17), made a delta here under the cli: its
+    sub bx, [mouse_y]           ; worker never reads one through OSAPI_MOUSE,
+    jmp short .apply            ; which polls the keyboard mouse on its stack
 .primary:
+%endif
     mov ax, (MOU_FEEDROW << 8) | MOU_P2LINE
     call mou_settle             ; ONE settle for four backends (SPEC.md 9.5.1),
-.restore:
     pop ax                      ; and it is a no-op on every report after the
                                 ; first. No mou_lockon here: mou_hotplug's
                                 ; .have arm retires the losers on the UI task's
                                 ; next pass - which mou_apply below has just
                                 ; woken - and it does it in the order that
                                 ; works, powering every port back up first
+.apply:
     call mou_apply_w            ; (a driver's CL may carry a wheel)
 %ifndef NO_MOUPRIV
     mov sp, [mou_psave]         ; ...and the restore is gated with it
@@ -4509,7 +4518,6 @@ osapi_mouse_feed:
 .no:
     stc
     ret
-    nop                         ; preserve measured pointer/IRQ entry parity (t_hotpar)
 %else
 osapi_mouse_feed:               ; kern_small: no driver can be published, so
     stc                         ; nobody could pass the fence (SPEC.md 51.0)

@@ -80,6 +80,7 @@ lp_worker:
     inc dx
     in al, dx
     mov ah, al
+    and ah, 0x3F                ; R16 is six bits; a clone may not read 0 above
     dec dx
     mov al, 17
     out dx, al
@@ -104,20 +105,18 @@ lp_worker:
     xor ah, ah
     mov cl, 4
     shl ax, cl                  ; target x
-    mov si, ax
-    call OSAPI_MOUSE            ; CX,DX = current virtual pixel, AL = buttons
-    sub si, cx
-    sub bx, dx
-    mov cl, al
-    or cl, 1
-    mov ax, si
-    or si, bx
-    jnz .feed
     cmp byte [lp_down], 0
-    jne .sleep                  ; repeated beam hit on a stationary held pen
+    je .feed
+    cmp ax, [lp_x]
+    jne .feed
+    cmp bx, [lp_y]
+    je .sleep                   ; repeated beam hit on a stationary held pen
 .feed:
+    mov [lp_x], ax
+    mov [lp_y], bx
     mov byte [lp_down], 1
-    call OSAPI_MOUSE_FEED
+    mov cl, 1                   ; AX,BX = the POSITION: the kernel makes the
+    call OSAPI_MOUSE_FEED       ; delta (SPEC.md 9.17), so no OSAPI_MOUSE here
     jmp short .sleep
 .up:
     test al, LP_LATCH
@@ -141,16 +140,17 @@ lp_release:
     cmp byte [lp_down], 0
     je .out
     mov byte [lp_down], 0
-    call OSAPI_MOUSE
-    mov cl, al
-    and cl, 2                   ; leave the other pointer's right button alone
-    xor ax, ax
-    xor bx, bx
+    call OSAPI_MOUSE            ; held, so [mou_ptr] is set: no keyboard poll
+    and al, 2                   ; leave the other pointer's right button alone
+    xchg ax, cx                 ; AX = x, CL = the buttons
+    mov bx, dx                  ; release where the pointer is now
     call OSAPI_MOUSE_FEED
 .out:
     ret
 
 lp_stop db 0
 lp_down db 0
+lp_x    dw 0                    ; the position last fed while held
+lp_y    dw 0
 
     OS88_DRV_END

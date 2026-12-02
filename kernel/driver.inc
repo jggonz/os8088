@@ -59,8 +59,13 @@ DRV_PX      equ 1               ; ...plus PCIETHER.DRV's row (SPEC.md 125.5),
 %else                           ; next-to-last on every big build (kern_mega's alone
 DRV_PX      equ 0               ; until 125.1 widened it); kern_small
 %endif                          ; assembles without it
+%ifdef DRV_PEN
+DRV_LP      equ 1               ; ...plus LIGHTPEN.DRV's row (SPEC.md 9.17),
+%else                           ; after PC1MOUSE.DRV's, on kern_big and
+DRV_LP      equ 0               ; kern_emu: not kern_mega's (kernel.asm)
+%endif
 %ifdef KERN_EMU
-DRV_MAX     equ 12 + DRV_VX + DRV_PX ; rows in drv_tab. The FIFTH is SPEC.md 72's
+DRV_MAX     equ 11 + DRV_VX + DRV_PX + DRV_LP ; rows in drv_tab. The FIFTH is SPEC.md 72's
                                 ; Ethernet card and the SIXTH is SPEC.md
                                 ; 9.11's absolute mouse - the one DRVC_OVL row
                                 ; in the table, which takes no publication
@@ -79,7 +84,7 @@ DRV_MAX     equ 12 + DRV_VX + DRV_PX ; rows in drv_tab. The FIFTH is SPEC.md 72'
                                 ; after the optional VESA/PCI rows. NO
                                 ; JOYSTICK.DRV here (SPEC.md 137.1, DRV_JOY)
 %elifdef KERN_BIG
-DRV_MAX     equ 13 + DRV_VX + DRV_PX ; ...and kern_big stops at ZIP.DRV (SPEC.md
+DRV_MAX     equ 12 + DRV_VX + DRV_PX + DRV_LP ; ...and kern_big stops at ZIP.DRV (SPEC.md
                                 ; 138.1; kern_emu has none), after
                                 ; JOYSTICK.DRV (SPEC.md 137.1; nor has
                                 ; kern_emu), after PC1MOUSE.DRV
@@ -321,8 +326,8 @@ DRVR_ANS    equ 15              ; db: 1 = the USER has answered this row - a
                                 ; outside drv_tab (blank.inc, xmem.inc) carry
                                 ; no such byte and nothing walks them for it
 DRVR_SIZE   equ 16
-%if DRVR_SIZE != 16 || DRV_MAX > 16
-%error "driver task owner tags need 16-byte rows and at most 16 rows"
+%if DRVR_SIZE != 16 || DRV_MAX > 15
+%error "driver task owner tags need 16-byte rows and at most 15 rows"
 %endif
 
 ; --- load failures (SPEC.md 51.3). Every one of them is survivable. ----------
@@ -486,9 +491,10 @@ DQ_B        equ 4               ; dw: DRVC_SOUND, the DSP base port, then
 DQ_C        equ 6               ; dw: (IRQ | DMA<<8), then the DSP version
 DQ_SIZE     equ 8
 DQ_MAXREC   equ 14              ; shipped caller buffer size (apps/os88api.inc)
-; LIGHTPEN and PC1MOUSE share one DRVC_POINT publication slot. At least
-; one of those rows is always unloaded and hbm_detach skips unloaded rows.
-%if DRV_MAX - 1 > DQ_MAXREC
+; LIGHTPEN, PC1MOUSE and USBMOUSE share one DRVC_POINT publication slot, so
+; at least two of those rows are always unloaded and hbm_sweep writes no
+; record for an unloaded row.
+%if DRV_MAX - DRV_LP > DQ_MAXREC
 %error "too many concurrently loaded rows for the DQ_MAXREC handoff buffer"
 %endif
 
@@ -1233,7 +1239,9 @@ CFG_FBUF    equ CFG_REC0 + CFG_NKEY * CFR_HDR + CFG_NB + 2
     db 12                       ; PC1MOUSE.DRV (SPEC.md 9.15), after the fixed
                                  ; PCIETHER setting; bit 12 stays stable when
                                  ; optional VESA/PCI rows are absent
+%ifdef DRV_PEN
     db 15                       ; LIGHTPEN.DRV, independent of optional rows
+%endif                          ; (SPEC.md 9.17; reserved on kern_mega)
 %ifdef DRV_JOY
     db 13                       ; JOYSTICK.DRV (SPEC.md 137.1), the same way;
 %endif                          ; bit 13 stays the game port's on kern_emu too
@@ -1360,7 +1368,9 @@ drv_f_usbm:  db 'USBMOUSE.DRV', 0 ; SPEC.md 9.12's CH375 mouse. kern_big's and
                                 ; not kern_small's: the whole driver mechanism
                                 ; is OS88_DRIVERS already, and a 128KB machine
                                 ; with a CH375 has no disk that carries the file
-drv_f_pen:   db 'LIGHTPEN.DRV', 0
+%ifdef DRV_PEN
+drv_f_pen:   db 'LIGHTPEN.DRV', 0 ; SPEC.md 9.17 (not kern_mega's)
+%endif
 drv_f_pc1:   db 'PC1MOUSE.DRV', 0 ; SPEC.md 9.15's Olivetti Prodest PC1 mouse
 %ifdef DRV_JOY
 drv_f_joy:   db 'JOYSTICK.DRV', 0 ; SPEC.md 137's game port (not kern_emu's)
@@ -1404,7 +1414,9 @@ drv_f_eth:   db 'ETHER.DRV', 0   ; ...and the card's, on BOTH builds: the store
 %1_cd:      db 'CD-ROM', 0
 %1_http:    db 'HTTP Drive', 0
 %1_usbm:    db 'USB Mouse', 0
+%ifdef DRV_PEN
 %1_pen:     db 'CGA Light Pen', 0
+%endif
 %1_pc1:     db 'PC1 Mouse', 0
 %ifdef DRV_JOY
 %1_joy:     db 'Joystick', 0
@@ -1431,7 +1443,9 @@ DRVT_EMS    equ drvt_ems - drvt_base
 DRVT_CD     equ drvt_cd - drvt_base
 DRVT_HTTP   equ drvt_http - drvt_base
 DRVT_USBM   equ drvt_usbm - drvt_base
+%ifdef DRV_PEN
 DRVT_PEN    equ drvt_pen - drvt_base
+%endif
 DRVT_PC1    equ drvt_pc1 - drvt_base
 %ifdef DRV_JOY
 DRVT_JOY    equ drvt_joy - drvt_base
@@ -1781,7 +1795,8 @@ pc1_row:                         ; PC1MOUSE.DRV is a pointing-device alternative
     db 0                        ; wanted only when selected by the user
     db DRVE_OK
     db 0
-pen_row:
+%ifdef DRV_PEN
+pen_row:                        ; LIGHTPEN.DRV (SPEC.md 9.17), SYSTEM.CFG bit 15
     dw PKG_DISP, 0
     dw drv_f_pen, DRVT_PEN
     dw 0, 0
@@ -1789,6 +1804,7 @@ pen_row:
     db 0                        ; opt in on the Drivers page
     db DRVE_OK
     db 0
+%endif
 %ifdef DRV_JOY
 joy_row:                        ; ...a label for drv_sniff and drv_blob_of
     dw PKG_DISP, 0              ; JOYSTICK.DRV, the game port (SPEC.md
@@ -2017,7 +2033,9 @@ drv_memk:                       ; one word per drv_tab row, in the same order
     dw DRVM_PCIETH              ; ...and PCIETHER.DRV (SPEC.md 125)
 %endif
     dw DRVM_PC1
+%ifdef DRV_PEN
     dw DRVM_PEN
+%endif
 %ifdef DRV_JOY
     dw DRVM_JOY                 ; ...and JOYSTICK.DRV (SPEC.md 137)
 %endif
@@ -4384,30 +4402,8 @@ drv_unload_x:
     sub ax, drv_tab             ; row * 16 is its T_FLAGS owner tag
     or al, TF_SERVICE
     mov cx, 91                  ; ~5s: dozens of wakes for a worker that
-.wait:                          ; needs one
-    call .workers
-    je .free
-    mov dx, [ticks]
-.tk:
-    call KERNEL_SEG:cw_task_yield
-    call .workers
-    je .free
-    cmp dx, [ticks]
-    je .tk                      ; same tick: let the others run again
-    loop .wait
-    jmp short .out              ; a worker that never died is a driver bug.
-                                ; The row stays loaded and the image stays
-                                ; claimed - a leak, never a free under a CS
-                                ; that still points into it
-.free:
-    call drv_release
-.out:
-    jmp kretc_bp
-
-; AL = owner tag. ZF clear when this row still has a live service task.
-.workers:
-    cmp byte [drv_wcnt], 0
-    je .done
+    mov dx, [ticks]             ; needs one
+.wait:                          ; ONE scan site, inline (kernel size pass 23)
     pushf
     cli                         ; the slot cannot exit and be reused mid-scan
     mov di, sch_tasks
@@ -4417,19 +4413,29 @@ drv_unload_x:
     cmp ah, al
     jne .next
     cmp byte [di+T_STATE], 0
-    je .next
-    or byte [di+T_FLAGS], TF_FSX ; allow final cleanup on a fullscreen suspend
-    popf
-    or al, al                   ; owner tags always include TF_SERVICE
-    ret
+    jne .live
 .next:
     add di, T_SIZE
     cmp di, sch_tasks + MAX_TASKS * T_SIZE
     jb .scan
+    popf                        ; no live worker of this row
+    jmp short .free
+.live:
+    or byte [di+T_FLAGS], TF_FSX ; allow final cleanup on a fullscreen suspend
     popf
-    cmp al, al                  ; no live worker
-.done:
-    ret
+    call KERNEL_SEG:cw_task_yield
+    cmp dx, [ticks]
+    je .wait                    ; same tick: let the others run again
+    mov dx, [ticks]
+    loop .wait
+    jmp short .out              ; a worker that never died is a driver bug.
+                                ; The row stays loaded and the image stays
+                                ; claimed - a leak, never a free under a CS
+                                ; that still points into it
+.free:
+    call drv_release
+.out:
+    jmp kretc_bp
 
 ; -----------------------------------------------------------------------------
 ; drv_shutdown - take every loaded driver down, for reboot (SPEC.md 51.2)
@@ -4837,26 +4843,24 @@ drv_task_x:
     KDOOR task_spawn                          ; lags a worker that spawned and died at once
     jc .spfail                  ; (task_spawn preserves IF, so nothing runs
                                 ; until our popf)
-    mov bl, al                  ; AL = the slot: a driver's worker is service
-    xor bh, bh                  ; plumbing and survives the fsx freeze
-    mov cl, 3                   ; (SPEC.md 53.2) - stamped inside the same
-    shl bx, cl                  ; IF=0 window, so no tick can scan the record
-                                ; before the bit is on. CX is SCH_DRV_STK's
-                                ; already, so CL is free for the shift
-    push ax                     ; task_spawn's answer is the slot
-    push bx                     ; its task-record offset
-    mov bx, es
+    xchg ax, dx                 ; DL = the slot task_spawn answered (DX is
+    mov bx, es                  ; the caller's again at .out)
     call drv_row_ix_of          ; a published driver necessarily has a row
-    mov cl, 4
-    shl al, cl                  ; high nibble = owning drv_tab row
-    or al, TF_SERVICE
-    cmp bx, [pen_row+DRVR_SEG]  ; the pen reads the desktop's mode 6 CRTC
-    je .flags
-    or al, TF_FSX               ; other service workers run inside exclusivity
+    mov cl, 4                   ; (CX is SCH_DRV_STK's already: CL is free)
+    shl al, cl                  ; high nibble = owning drv_tab row: a driver's
+    or al, TF_SERVICE | TF_FSX  ; worker is service plumbing and survives the
+%ifdef DRV_PEN                  ; fsx freeze (SPEC.md 53.2)...
+    cmp bx, [pen_row+DRVR_SEG]  ; ...except the pen's, which reads the
+    jne .flags                  ; desktop's mode 6 CRTC
+    xor al, TF_FSX
 .flags:
-    pop bx
+%endif
+    mov bl, dl                  ; stamped inside the same IF=0 window, so no
+    xor bh, bh                  ; tick can scan the record before the bits
+    mov cl, 3                   ; are on
+    shl bx, cl
     mov [bx+sch_tasks+T_FLAGS], al
-    pop ax
+    xchg ax, dx                 ; AX = task_spawn's answer again
     popf                        ; (no bank of BX round the stamp: .out pops
                                 ; the caller's, and nothing between reads it -
                                 ; kernel size pass 17, -2)

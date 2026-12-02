@@ -17459,7 +17459,8 @@ the mouse's byte is not ours to spend.
 `[mou_ptr]` is set the first time any pointing device proves itself — the
 serial contest settling (§9.5), the PS/2 aux port's first packet, a pointing
 driver's first report (§9.12) or the VMware backdoor (§9.11) — and **it is
-never cleared**.
+never cleared**, except that a held §9.17 light pen sets it for the contact
+and restores it from `[mou_seen]` on lift.
 `kbm_ui`'s whole body is behind `cmp byte [mou_ptr], 0 / jne`, so on a machine
 with a mouse it does nothing at all.
 
@@ -17495,7 +17496,7 @@ The pointer half is reached through three far slots, `KBFP` (`KBM_E_KEY`,
 `KBM_E_P5`, `KBM_E_UI`); `kbm_key` answers **CF = 0 for "mine"**, so an empty
 slot's `mod_gone` (CF = 1) is "not mine" and every key passes - which is what
 a machine with a mouse, and a machine whose half was dropped, both need
-(§2.8.8). The adoption is `kbm_adopt` at `kmain_o`'s end, on `[mou_ptr]` =
+(§2.8.8). The adoption is `kbm_adopt` at `kmain_o`'s end, on `[mou_seen]` =
 0; the drop is `mou_hotplug`'s `.have`, after `task_yield` until no task is
 inside the image (`[kbm_in]`, §2.8.8, R16).
 A machine whose serial mouse is not touched by the end of the boot holds the
@@ -20399,7 +20400,12 @@ On a CGA primary display, a switched light pen can operate the desktop.
 Select **CGA Light Pen** on the Control Panel's Drivers page. Its optional
 `DRVC_POINT` row uses bit 15 of the existing driver settings word. It shares
 the publication slot with the USB and PC1 mouse drivers. The driver runs on
-kern_big, kern_emu and kern_mega. See §51.0 for kern_small's input devices.
+kern_big and kern_emu (`DRV_PEN`). **kern_mega carries no pen row**, by the
+owner's decision: `drv_boot_x` runs before `mega_enter`, so a pen ticked in
+`SYSTEM.CFG` would start a worker that `mega_enterf` refuses to switch
+across, and a 286 with a CGA card would stay in real mode. Bit 15 stays
+reserved for the pen there, and kern_mega's disks do not carry the file. See
+§51.0 for kern_small's input devices.
 
 Attach checks the display kind and tests the CGA latch through ports 3DBh
 (clear), 3DCh (set) and status port 3DAh bit 1. It clears the test strobe
@@ -20414,13 +20420,23 @@ In mode 6, CRTC registers 16 and 17 latch a word address. The driver uses the
 IBM BIOS correction of three character clocks and the desktop's page-zero
 origin. Each of the 100 pairs of scan lines has 40 addressable cells. The
 reported pixel is the cell's left edge on its even line. Out-of-display
-addresses are discarded. The worker submits the difference from the current
-desktop pointer through §9.12.1 with interrupts held across the read and feed.
+addresses are discarded. The worker submits the **position**, not a delta,
+through §9.12.1: for the pen's segment `OSAPI_MOUSE_FEED` takes AX and BX
+as the target pixel and subtracts `mouse_x`/`mouse_y` itself under its own
+`cli`. The worker never calls `OSAPI_MOUSE` while no pointer has won the
+contest, because that call polls the keyboard mouse (`int 16h` and
+`cur_move`) on the worker's 192-byte stack. It calls `OSAPI_MOUSE` only to
+release a held press, while the pen's `[mou_ptr]` is set. A repeated beam
+hit at the last fed position is not fed again.
 See the IBM PC BIOS `READ_LPEN` listing for the CGA address conversion.
 [IBM PC BIOS source](https://github.com/Gawlas/IBM-PC-BIOS/blob/master/IBM%20PC/PCBIOSV3.ASM)
 The pen worker parks with desktop tasks during fullscreen exclusivity so the
-exclusive owner controls its video ports. Pen input leaves the serial/PS/2 contest and keyboard fallback available
-after the pen is lifted or the driver unloaded.
+exclusive owner controls its video ports. A pen held down when a bracket
+starts stays down until the bracket ends. While it is held, `osapi_mouse`'s
+bracket re-arm (§9.13) passes over the UART unless `[mou_seen]` is set,
+so the pen's `[mou_ptr]` never re-hooks a serial line no mouse settled. Pen
+input leaves the serial/PS/2 contest and keyboard fallback available after
+the pen is lifted or the driver unloaded.
 
 ## 10. events.inc
 
@@ -196416,10 +196432,11 @@ answered in `AX` is withdrawn, its one reader having stored it in a word
 nothing read back. `DQ_MAXREC` is published in `os88api.inc` so a
 caller can size that buffer without mirroring the kernel's own `DRV_MAX`.
 The published bound is 14 records. Including the §9.17 pen, the largest
-driver table has 15 rows on kern_big/mega and 14 on kern_emu. PC1 Mouse and
-CGA Light Pen share one publication slot, so at least one row is unloaded.
+driver table has 15 rows on kern_big, 14 on kern_mega (no pen row, §9.17)
+and 14 on kern_emu. USB Mouse, PC1 Mouse and CGA Light Pen share one
+publication slot, so at least two of those rows are unloaded.
 The suspend sweep skips unloaded rows before writing even the staged
-`DQ_CLASS` byte. The assembler checks `DRV_MAX - 1 <= DQ_MAXREC`. Older
+`DQ_CLASS` byte. The assembler checks `DRV_MAX - DRV_LP <= DQ_MAXREC`. Older
 13-record callers also fit because the sweep keeps the Zip drive and VESA
 (§87, §120.4) and skips `DRVC_NET` (§96.23.6).
 

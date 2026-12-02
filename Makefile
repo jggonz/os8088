@@ -17226,9 +17226,10 @@ MEGATOOLSARGS = SYSTEM:$(BUILD)/syscheck.o88 SYSTEM:$(MEGADIR)/fscheck.drv
 # on every big build, so kern_mega's disks take it from there like the rest.
 # The guard is what this list used to be: a mega disk that silently shipped
 # without the driver would pass every check and have no PCI card in it.
+# LIGHTPEN.DRV is filtered out: kern_mega has no pen row (SPEC.md 9.17).
 MEGADRIVERS = $(if $(filter $(BUILD)/pciether.drv,$(DRIVERS)),,$(error \
     MEGADRIVERS expects $(BUILD)/pciether.drv in DRIVERS - SPEC.md 125.6))$(filter-out \
-    %/coldhma.sys %/xmem.drv,$(DRIVERS))
+    %/coldhma.sys %/xmem.drv %/lightpen.drv,$(DRIVERS))
 $(BUILD)/mega.img: KMODDIR := $(MEGADIR)
 #
 # **ITS DOS.O88 IS kern_mega's OWN** - the same sources assembled with -DDOS_MEGA and kern_dos with
