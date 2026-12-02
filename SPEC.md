@@ -41483,6 +41483,121 @@ way, and its longest commit moved 62 -> 59 ms of host time. **+114 bytes
 of `.cold`**, resident, on `kern_big`; the WRITE_SEQ rows (`wseq*`, the
 full-volume `wseqfull` among them) and `tests/ftpkeep.py` are green on it.
 
+#### 18.4.10.1 …and the free COUNT is kept, not counted again after every write (`kern_big`, `kern_mega`)
+
+**What it was.** Every write re-lists the window that did it, and the
+re-list re-measures its status line (§22.7, `fm_measure` from `fmv_bcast`).
+The free figure is `dsk_free_clus_x`, which counts every entry in the FAT.
+A floppy's FAT is resident, so that count is CPU only. A FAT16 volume's FAT
+is paged through the nine-sector window (§18.8), so the count reads the
+WHOLE FAT again, after every write, to learn a number the write itself
+changed by a few clusters.
+
+Seen on a Zip disk (§138). An IBM-formatted Zip 100 is FAT16 with
+49,039 clusters and a **192-sector FAT**. A 44,516-byte paste from a floppy
+onto it, on MartyPC's 4.77 MHz XT with the VPI0 nibble drive:
+
+| | guest s | Zip commands | sectors read |
+|---|---:|---:|---:|
+| the paste, bar up (copy, flushes, entry) | 4.4 | 11 | 12 |
+| the re-list's mount and directory | 0.22 | 3 | 11 |
+| **the re-list's free count, nothing on screen moving** | **4.3** | **23** | **207** |
+
+The whole FAT, 23 window loads at ~187 ms each, after the bar had already
+finished. A hard disk pays the same reads at its own speed.
+
+**Measured after** (the same paste, breakpoints on `fcp_paste`, `fcp_stop`
+and `fm_measure.used`, guest cycles):
+
+| | before | after |
+|---|---:|---:|
+| Paste to the re-list's figure | 9.32 s | **4.84 s** |
+| the bar ending (`fcp_stop`) to the same point | 4.57 s | **0.23 s** |
+| Zip sectors read over the whole paste | 230 | **23** |
+| SCSI commands | 37 | **14** |
+
+The 0.23 s left is the re-list's own mount and directory read. The copy
+engine's room check (§22.5.2.1) answers from the kept count too, with no
+read. `tests/zipfree.py` is the row.
+
+**What it is now.** The kernel keeps ONE volume's free count, in three
+bytes of `.bss`: `[dsk_fcnt]` (the count) and `[dsk_fcvol]` (the volume it
+is kept for, PLUS ONE, so that `.bss`'s zero is "none" and needs no
+initialiser in the image).
+
+- **Kept** by `dsk_free_clus_x`'s FAT16 walk when it finishes the whole FAT,
+  on a volume whose head is banked for good (`[dsk_bpbok]` = 1, §18.9.2: a
+  fixed disk or a driver volume such as C: or the Zip). A walk that stopped
+  at `[dsk_fcgoal]` (§22.5.2.1) or at a window that would not load is not a
+  count, and is not kept. A floppy is FAT12 and is never kept: its count
+  reads nothing.
+- **Answered** from the cache whenever `[disk_drive]` is `[dsk_fcvol]`,
+  before the walk loads any window. That covers every caller: the status
+  line, `OSAPI_FILE_DFREE`, `OSAPI_VOL_STAT` (DOS's AH=36h), and the copy
+  engine's room check.
+- **Moved** by `dskw_setfat`'s FAT16 arm, the one writer of the FAT
+  (§18.8). When the volume being written is `[dsk_fcvol]`, an entry that goes
+  from 0 to non-zero takes one from the count and an entry that goes from
+  non-zero to 0 adds one. Every allocation, chain free, rollback free, held
+  stream and FSCK repair goes through it, so the count follows the in-memory
+  FAT exactly, including dirt that has not been flushed yet.
+- **Forgotten** (`[dsk_fcvol]` = 0) wherever the in-memory FAT and the
+  disk can part:
+  - `dsk_bpb_bank_zap`: any I/O error, which is how a Zip's 06h arrives
+    (§138.1), and a volume-table change (`dsk_vol_add`/`dsk_vol_del`, a
+    reformat between an unmount and a mount);
+  - `dskw_refat`: a rollback, which throws away FAT edits the count has
+    already moved for. The mount's own reset of the window is not a
+    rollback (the park before it has flushed), so it enters at
+    `dskw_refat0`, past the forget;
+  - `dws_hlose`: a held stream's banked dirt lost with its window
+    (§18.8.5);
+  - a resume (`hbm_wake`'s step 3, §87.4). The image was taken before the
+    hibernation file was written to the disk, and a kern_dos session (§96.49)
+    resumes the same way after a DOS program has written to it.
+
+  A floppy's batch-end zap (`dsk_bpb_flopzap`) is not on the list: it
+  forgets only batch-scoped rows, and a kept count is never one of those.
+
+**Why one volume and not one per volume.** `kern_mega`'s image rung had 4
+bytes left. One volume costs 3 bytes of `.bss` there; eight would have cost
+16. The
+case that matters is a copy between a floppy and one big volume, and a floppy
+is never kept, so it never pushes the big volume's count out. Two big volumes
+written alternately take turns, and each turn counts once, as it did before.
+
+**Why it is safe to trust.** The count is kept exactly as long as the BPB
+bank vouches for the volume. A Zip disk swapped by hand answers 06h, which
+is an I/O error, which zaps the bank and the count with it. A fixed disk is
+not swapped. The trust is the same one §18.9.2 already places in the banked
+head, and a wrong count could only misstate a free figure or let the room
+check pass a file that `fcp_undo` (§22.5.2) then removes. It cannot hand
+out a cluster: the allocator reads the FAT, never the count.
+
+**Where it is.** `DSK_FCC` (`kernel/disk.inc`) is defined for `kern_big`
+and `kern_mega`. Three kernels assemble without it, byte for byte as before:
+
+- `kern_small` has no driver volumes and no window worth keeping;
+- `kern_dos` runs the DOS program's writes through its own copy of this
+  layer, and the resume above forgets the kernel's count when it comes back;
+- `kern_emu` had 96 bytes left in its rung and this is 95 there, which
+  crossed it once alignment was counted. That kernel has no Zip drive
+  (§138.1), so it keeps counting its hard disks the old way. Taking it
+  later means paying the rung, or one of §138.1's two withdrawn folds.
+
+**What it cost** (`tools/kernsize.py`, against the tree before it):
+
+| kernel | `.cold` | `.bss` | rung left before → after |
+|---|---:|---:|---|
+| `kern_big` | +92 | +3 | kernel 176 → 81 |
+| `kern_mega` | +89 | +3 | image 4 → 1, `.cold` 222 → 133 |
+| `kern_emu`, `kern_small` | 0 | 0 | unchanged |
+
+`HIBER.DRV` grows by 3 bytes for the resume's forget. Every insertion in
+`disk.inc` is an even number of bytes (the `jmp near` in the cache test is
+the pad), so `dsk_xfer`, `dsk_runcap` and `dsk_next_clus_x` keep the parity
+they were measured at (`t_hotpar`).
+
 ### 18.4.7 `OSAPI_FILE_WRITE_AT` — the same offset, going the other way
 
 `OSAPI_FILE_READ_AT` gave a package a byte offset to read from and left the
@@ -41878,7 +41993,10 @@ as freely as it likes"* — did not follow from it, and was wrong.
 
 `dsk_free_clus_x` **counts every entry in the FAT**. The cost is
 O(clusters) of CPU: on the field's 20MB hard disk, on a 4.77 MHz 8088,
-**~105 ms a call**, measured. That is a fifth of a floppy seek and four
+**~105 ms a call**, measured. (On `kern_big` and `kern_mega` a FAT16
+volume's count is now kept after its first walk, §18.4.10.1, so a repeat
+call there is free - but the first one after a mount, a disk swap or an I/O
+error is still this walk, and a caller must still not loop on it.) That is a fifth of a floppy seek and four
 thousand times a `mov`, for a cell whose documentation said it was free.
 
 `apps/ftpd` read that sentence and asked it once per chunk. Its own instrument
@@ -58459,7 +58577,10 @@ whole design.**
   `fm_measure`, called from `fmv_load` and `fmv_bcast`, the two places a
   window's listing is replaced — and never from the painter. A repaint, a
   raise, a resize, a scroll and a selection all cost nothing, which is the
-  same rule §22.1 already applies to the listing itself.
+  same rule §22.1 already applies to the listing itself. **On a FAT16
+  volume "once per mount" was every write's re-list**, and the whole FAT
+  read again each time; §18.4.10.1 keeps the count instead, so after the
+  first walk a re-list's figure costs no read (`kern_big`, `kern_mega`).
 
 Both live in the window's `KD_POOL` block (`FS_FREE`, `FS_USED`), both are KB
 in a word, and both use **0xFFFF for "not known"**, drawn as `?`. A failed
@@ -152737,6 +152858,15 @@ MIDIRack opened on an empty playlist where every apps disk opens on ten songs
 folder is what `mrl_autoload` looks for: the everything-floppy carries no
 songs, and 27 clusters there would come out of RunCPM's `A/0` like everything
 else.
+
+**And `SYSTEM/WALLPAPR/` has the six built-in wallpapers (§136.3).** They
+are system-disk DATA rather than a package, so neither `$(ALLAPPSARGS)` nor
+the `SYSAPPS` difference above carried them, and the Control Panel's
+Wallpaper gallery on the live USB, the live CD and the browser's image
+offered `None` alone - `WALL.DRV` and `WALLIMP.O88` both rode the volume with
+nothing to choose. `$(LIVESYSARGS)` names the floppies' own
+`$(SYSWALLARGS)`, and `t_livefull` holds the live volume to every entry of
+it, at its path, in both halves.
 
 **`$(LIVEFOLDERS)` is derived too, and is not `$(ALLAPPSFOLDERS)`.**
 `getruncpm.py --folders` prices every folder directory at a cluster, and this
@@ -262809,7 +262939,18 @@ and verifies every field of §136.2; `tests/unit/t_wall.py` is the fast-tier
 row that runs it over every shipped file.
 
 The built-ins ship in `SYSTEM\WALLPAPR\` on every system disk of the three
-kernels (§136.10 has the 360KB disk's numbers).
+kernels (§136.10 has the 360KB disk's numbers), **and on every hard-disk
+system volume this tree builds**: the live USB and CD and the browser's image
+(§80.6, §80.7, through `$(LIVESYSARGS)`), and the Video Player's demo disks,
+WaveRack's listening disk and RealDMG's (through `$(VIDDEMO_INSTALL)`). Each
+of those names the one `$(SYSWALLARGS)` list the floppies name, so a seventh
+design reaches all of them at once. They were missing from all of them until
+2026-12-01: those volumes are built from the apps disks' lists plus the
+system disk's PACKAGES, and the designs are system-disk DATA, so the Wallpaper
+page's gallery on the live media offered `None` and nothing else. The cost
+is seven clusters of 2KB a volume (six files and the folder); on the CGA
+Video Player disk, the tightest of them, it leaves 9 of 15,891 clusters
+free.
 
 #### 136.3.1 The converter's rules
 
@@ -263119,7 +263260,7 @@ both window sizes.
 | None's picture | the card's 64 x 64 | the THEME'S OWN ground in miniature: `thm_tab`'s desktop colour for `[thm_kind]` (Color and Windows wear the live Color row, as the Theme cards do, 135.11), `gfx_fill_gray` when it is the dither |
 | a file's picture | the card's 64 x 64 | the file's COLOUR tile tiled 1:1 into a 64 x 64 buffer (the tile repeats when `cw` < 64 or `ch` < 64) and put down in ONE `OSAPI_GFX_BLIT4` |
 | Preview group | x L + 294 .. R, y 52 .. GB | `cpk_group` titled "Preview" |
-| the monitor | 112 x 106, centred in the group's body | a bezel (light grey in a black outline: 8 fills), the 96 x 72 screen, a neck and a base (3 fills). The screen is ONE `OSAPI_GFX_BLIT4` of the selected tile tiled to 96 x 72 with a miniature menu bar and window (7 rects) composed into the same buffer, so no pixel is drawn under another. A monitor shows the wallpaper at 1:1 of a 640x480 desktop's detail, as the mockup does |
+| the monitor | 112 x 106, centred in the group's body | a bezel (light grey in a black outline: 8 fills), the 96 x 72 screen, a neck and a base (3 fills). The screen is ONE `OSAPI_GFX_BLIT4` of the selected tile tiled to 96 x 72 with a miniature menu bar and window (7 rects) composed into the same buffer, so no pixel is drawn under another. A monitor shows the wallpaper at 1:1 of a 640x480 desktop's detail, as the mockup does. **With no card selected** - the live wallpaper is none of the gallery's (a Browse answer, an import, 136.7.3) - the selected tile is the LIVE one: the page reads `SYSTEM\APPDATA\DESKWALL.WAL` (136.4) into the claim's live slot (136.7.5) once per live name and previews its colour tile the same way; None's ground stands only when that file cannot be read or is not a 136.2 `.WAL` |
 | File information group | x L .. R, y IT = STY - 77, 42 tall | "File information"; two lines at (L + 8, IT + 16) and (L + 8, IT + 28), each a 56-cell opaque run. File: `BRICKS.WAL - 64 x 64, 16 colours,` / `mono version included - 2.5K`; the size is the file's, in K to one decimal. None: `None` / `The desktop keeps its theme's ground.` |
 | **Apply** | x R - 79 .. R, y BT = STY - 28, 18 tall | `cpk_button`, the default look (`OS88UI_DEF`); greyed (`OS88UI_DIS`, a fact: nothing to commit) while the selected card is the live one |
 
@@ -263155,7 +263296,8 @@ page. **A repaint that finds the live wallpaper's NAME changed** - Browse's
 answer, or a package's import through the door (§136.12.4), neither of which
 is the page's own Apply - **selects afresh, as an entry does**: the live card if
 one has that name, else none, so the File information names the new wallpaper
-(`P1 - not in the gallery`), no card keeps the old choice's ring and Apply is
+(`P1 - not in the gallery`), the Preview shows that wallpaper's own tile
+(136.7.2), no card keeps the old choice's ring and Apply is
 greyed - what a reopened panel shows. `cpl_query` notices it as it copies the
 name (the name None leaves is a NUL, which no name holds). CF = 1 (a refusal, or a gate that has no BROWSE yet) toasts
 "Wallpaper unavailable" and leaves the page as it was. The button's label is
@@ -263165,8 +263307,8 @@ name (the name None leaves is a NUL, which no name holds). CF = 1 (a refusal, or
 
 On the page's FIRST paint after a panel open (`CPW_W_WON` = 0) the page claims
 one heap block (`MEM_K_MOD`, sized from the row count: 3,792 bytes of entry
-table and staging, 2,080 a file slot, 512 spare - **18.9 KB at 616x408,
-26.5 KB at 760x520**) and fills it once: the boot volume's `SYSTEM` then
+table and staging, 2,080 a file slot plus one more for the live wallpaper,
+512 spare - **20.9 KB at 616x408, 29.3 KB at 760x520**) and fills it once: the boot volume's `SYSTEM` then
 `WALLPAPR` folder (`dskw_stat` + `dsk_goto`, two folder reads), one
 `dsk_find_x` token walk (linear, 136.2's files are all in one directory), and
 **one `OSAPI_FILE_READ`-equivalent (`dskw_read_x`) per file, each straight into
@@ -263178,7 +263320,12 @@ is expected to serve the neighbours - a disk the user is standing over, once
 per panel open, and a gallery that arrives card by card: the page's frame
 is drawn FIRST and each card is drawn as its file is read. Leaving the page
 or closing the panel frees the claim; a repaint (Apply's, a `vid_switch`'s)
-while the page stays reuses it and reads nothing. **Not measured** in this
+while the page stays reuses it and reads nothing. The one exception is the
+live slot (136.7.2): while no card is selected the preview wants the live
+wallpaper's tile, which is read ONCE per live name - the root, `SYSTEM`,
+`APPDATA` and `DESKWALL.WAL`, the gallery walk's shape, about 3 calls - at the
+paint that first finds it (a fresh entry, or the repaint after a Browse
+answer); a later repaint finds the slot full and reads nothing. **Not measured** in this
 session (no MartyPC floppy timing was taken): the figures are the table's
 arithmetic and the final pass owns the measurement.
 
@@ -263201,7 +263348,15 @@ that is no card), `CPL_ROWS`, and the geometry words `cpt_geo`-style.
 The claim: entries at +0 (28 bytes each: `cw`, `ch`, the slot's OFFSET in
 the claim, the file's size, the 8-character name, the 8.3 file name), 3,456
 bytes of staging at +336 (the preview's 96 x 72, the thumbnail's 64 x 64),
-the slots from +3,792. A slot holds the WHOLE file, so a tile is read in place
+the gallery's slots from +3,792, and after the last of them the LIVE slot,
+whose offset is fixed in the page block (`CPL_LS`) when the claim is sized,
+so a resize that changes `CPL_ROWS` cannot move it past the claim; `CPL_LV`
+says whether it holds `CPL_LN`'s tile (0 unread, 1 held, 2 refused), and is
+cleared by a fresh entry and by `cpl_query` when the live name changes. The
+live slot's file is the active copy, `WL_FMAX` bytes padded past its tile
+(136.4.1), so its check takes a file LONGER than its header's sum; the
+gallery's stays exact. The live slot is read after the gallery, so the last
+gallery file's unused mono tail spilling into it costs nothing. A slot holds the WHOLE file, so a tile is read in place
 and never copied; slots are paragraph-aligned because a packed `.WAL` expands
 at a paragraph (20.13.5).
 
@@ -263209,7 +263364,7 @@ at a paragraph (20.13.5).
 adding paragraphs to `CPW_W_WSEG`.** On kern_mega a claim's value is an LDT
 selector (KERN-MEGA-MEMORY-PLAN MC7.4), so "claim + n paragraphs" names an
 unrelated descriptor and the `mov es` takes a #GP (QA-6, 2026-11-30: `FAULT
-0D` at the first slot). The claim is at most 27,184 bytes, so one selector
+0D` at the first slot). The claim is at most 29,264 bytes, so one selector
 reaches all of it; `dskw_read_x` takes the slot as ES:BX on every kernel, and
 on kern_mega a packed file read at a paragraph offset goes through the disk
 layer's own `SEG_SUB` (`dskw_subsrc`). A file is taken only if it is `*.WAL`, its length
@@ -263259,6 +263414,15 @@ Browse... (2026-11-30, 136.7.3): `CPWIDE.DRV` **31,222 bytes on kern_big,
 522 / 526 / 492 spare), no resident byte. Looked at on QEMU VGA 640x480 and
 VESA 1024x768: the button drawn left of Apply, its pressed look, and the
 "Wallpaper unavailable" toast on release while the gate has no BROWSE.
+The live slot (2026-12-01, 136.7.2: the preview of a wallpaper that is no
+card): `CPWIDE.DRV` **31,426 bytes on kern_big, 31,422 on kern_emu and 31,456
+on kern_mega** (image + bss, +188 on each; 318 / 322 / 288 left of 31,744),
+no resident byte, and the page's claim 2,080 bytes larger while it shows.
+Looked at on MartyPC VGA (`os8088_xt_vga_144`, the 616x408 face: FLOWER.JPG
+imported through Browse..., the monitor shows the flower, and again on a
+reopened panel) and QEMU VESA 1024x768 (the 760x520 face, a `DESKWALL.WAL`
+named MYTILE at boot). Not looked at on kern_mega (its rows run under Bochs);
+the slot is a claim offset as every gallery slot is (136.7.5).
 
 ### 136.8 The compact Control Panel's Wallpaper page (`kernel/ctrl.inc`)
 

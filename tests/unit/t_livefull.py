@@ -34,6 +34,9 @@ THAT PREMISE HAD NOTHING HOLDING IT and it had already failed four ways:
                 priced in 1.44MB-floppy clusters, so the volume carried 62 of
                 77 master-disk files with a LEFT-OFF.TXT naming the other
                 fifteen, and no CP/M software at all.
+  wallpapers    (found later, 2026-12-01) SYSTEM/WALLPAPR/ was empty: the six
+                built-in designs are system-disk DATA, so no package list
+                carried them and the Wallpaper gallery offered None alone.
 
 None of the four was caught by anything, because nothing in the tree had ever
 read that image. Each half below catches a different one of them, and the
@@ -391,6 +394,25 @@ def main():
               "file the everything-floppy cannot afford belongs on "
               "$(LIVEPKGARGS)" % dest(a))
 
+    # THE BUILT-IN WALLPAPERS, AT THE SYSTEM DISK'S OWN PATH (SPEC.md 136.3,
+    # 80.6). They are system-disk DATA, so neither the apps-disk check above
+    # nor the package sweep sees them, and the live volume carried WALL.DRV
+    # and WALLIMP.O88 with an empty SYSTEM/WALLPAPR/: the Wallpaper page's
+    # gallery offered None alone. The list is the floppies' own
+    # $(SYSWALLARGS), written into the manifest beside the rest.
+    walls = mk("SYSWALLARGS")
+    check(walls,
+          "build/livepayload.txt names no SYSWALLARGS - the system disks' "
+          "built-in wallpapers (SPEC.md 136.3) are gone or renamed, so the "
+          "live media is held to none of them")
+    for a in files(walls or []):
+        check(dest(a) in livedest,
+              "the system disks ship the built-in wallpaper %s and "
+              "$(LIVEARGS) does not put it there - the Control Panel's "
+              "Wallpaper gallery reads SYSTEM/WALLPAPR/ on the BOOT volume "
+              "(SPEC.md 136.7, 136.8), and the live volume is the boot volume"
+              % dest(a))
+
     # ==================================================================
     # PART B - the IMAGE. Only when one has been built: `make usb` needs
     # the C toolchain and three fetches, so a plain clone has none.
@@ -433,6 +455,12 @@ def main():
         check(dest(a) in onimg,
               "the 1.44MB apps disk ships %s and build/os8088-usb.img does "
               "not have it there" % dest(a))
+
+    # ...and the built-in wallpapers landed in SYSTEM/WALLPAPR/
+    for a in files(walls or []):
+        check(dest(a) in onimg,
+              "the system disks ship %s and build/os8088-usb.img does not "
+              "have it there" % dest(a))
 
     # every name the list promised actually landed
     for name in sorted(named):
