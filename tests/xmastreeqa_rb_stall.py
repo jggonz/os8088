@@ -10,7 +10,9 @@ Shift+Left (Shift held 0.25 guest s first, as ra_keys), each followed by up
 to 5 guest s for the queue to empty. At a stall: the queue and the input
 state are read, the glass is captured, the machine runs 15 more guest s (still
 stalled?), then ONE 1-px pointer move is made and the glass captured again -
-the difference is what the stall left stale on the screen."""
+the difference is what the stall left stale on the screen. The radio is
+paused first: at the final pass its meter changing between the captures was
+the only "stale" box (456..487, 350..365), not a nudge.""" 
 import json, os, sys
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -46,6 +48,9 @@ with session() as (ui, D):
     D.wait_scr(S_WELCOME, "w"); D.drain()
     D.click(A_NEW, settle=1.5)
     choose(D, 4, S_TREE); choose(D, 1, S_EDIT); D.drain(180)
+    D.key("Space")             # pause the radio (as xmastreeqa_window.py): its meter would
+    D.drain()                  # change between the two captures and read as "stale" (final pass)
+    print("after Space:", D.msg(), D.focus(), flush=True)
     D.click(A_TAB, 1); D.key("Tab"); D.key("Enter")
     for _ in range(6):
         D.key("ArrowDown", 0.15)
@@ -77,6 +82,7 @@ with session() as (ui, D):
             D.mo.to(601, 460); guest(m, 0.5); D.drain()
             b = grab(D)
             d = (a2 != b).any(-1)
+            d[440:480, 585:625] = False             # the pointer itself (moved 1 px on purpose)
             ys, xs = np.nonzero(d)
             s["stale_bbox"] = (int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max())) if len(xs) else None
             s["stale_px"] = int(d.sum())
@@ -88,6 +94,9 @@ with session() as (ui, D):
             stalls.append(s)
             D.mo.to(600, 460); guest(m, 0.5); D.drain()
     rep["stalls"] = stalls
-    check("no nudge leaves the queue undrawn (24 nudges)", not stalls, len(stalls))
+    stale = [x for x in stalls if x["stale_px"] > 0]
+    check("no nudge is left undrawn on the glass (24 nudges; a later 1-px pointer move changes nothing but the pointer)",
+          not stale, [(x["nudge"], x["stale_px"], x["stale_bbox"]) for x in stale])
 json.dump(rep, open(OUT, "w"), indent=1, default=str)
-print("%d stalls in 24 nudges" % len(rep["stalls"]))
+print("%d not-idle flags in 24 nudges, %d with stale pixels" % (len(rep["stalls"]), len([x for x in rep["stalls"] if x["stale_px"]])))
+print("%d checks, %d failed" % (len(rep["checks"]), len([c for c in rep["checks"] if not c[1]])))

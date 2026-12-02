@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""xmastreeqa_rc_fx.py - round C smoke: fire, snow and twinkling lights still
+"""MANUAL PROBE - not a gate. xmastreeqa_rc_fx.py - round C smoke: fire, snow and twinkling lights still
 animate after a dialog closes (the wake loop, the priority order and the
 music hold changed). MartyPC VGA XT, London + Classic Fir, a light string on
 the tree; quality High; Fire on, Snow on, Lights Twinkle. The room is

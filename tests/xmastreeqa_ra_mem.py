@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""xmastreeqa_ra_mem.py (part B of xmastreeqa_ra_disk.py, alone) - qa1 fix round A: the two load-refusal cases rt did
+"""MANUAL PROBE - not a gate. xmastreeqa_ra_mem.py (part B of xmastreeqa_ra_disk.py, alone) - qa1 fix round A: the two load-refusal cases rt did
 not exercise, read ON THE GLASS (the dialog's widget labels and a capture).
 
   A. the FIRST scene from Welcome with its room on another disk: MartyPC

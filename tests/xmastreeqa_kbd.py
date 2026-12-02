@@ -31,7 +31,11 @@ def k(D, name, n=1, shift=False):
         fa, fn = D.focus()
         if fa:
             w = D.find(fa, fn)
-            if w is None or w["f"] & F_DIS:
+            if w is None:                   # read mid-rebuild of the table (after a dialog
+                guest(D.m, 0.5); D.drain()  # closes the build is its own step): read again
+                fa, fn = D.focus()
+                w = D.find(fa, fn) if fa else True
+            if w is None or (w is not True and w["f"] & F_DIS):
                 bad_focus.append((name, D.scr(), D.dlg(), A_NAMES.get(fa, fa), fn, w and w["f"]))
 
 
@@ -41,29 +45,25 @@ def focused(D):
 
 
 def cursor_to(D, lx, ly):
-    """walk the keyboard cursor to room point (lx, ly). Shift+arrow (the
-    8-px step) does nothing on the XT's 83-key keyboard (qa1-09), so a long
-    way is walked the way a player would: HOLD the arrow (typematic repeat),
-    then single presses for the last pixels."""
-    m = D.m
+    """walk the keyboard cursor to room point (lx, ly) as a player does since
+    qa1-09 was fixed: Shift+arrow (8 px) for the long way, single presses for
+    the last pixels. The Shift goes down 0.25 s before the arrow and each
+    step is left 0.4 s, so a Shift pressed while the previous step's
+    repaint runs (qa1-18) cannot turn an 8-px step into 1 px here. The
+    old walk held the arrow for a time computed from the round-A repeat
+    speed; since round C the repeat is fast and that walk overshot."""
     rep.setdefault("cursor_walks", [])
-    for _ in range(6):
+    for _ in range(160):
         cx, cy = D.word("_xu_kx"), D.word("_xu_ky")
         dx, dy = lx - cx, ly - cy
         if dx == 0 and dy == 0:
             return True
-        for d, pos, neg in ((dx, "ArrowRight", "ArrowLeft"), (dy, "ArrowDown", "ArrowUp")):
-            if abs(d) > 6:
-                c0 = int(m.status()["cycles"])
-                m.key(pos if d > 0 else neg, down=True, up=False)
-                guest(m, 0.5 + (abs(d) - 3) / 10.0)
-                m.key(pos if d > 0 else neg, down=False, up=True)
-                guest(m, 0.3)
-                D.drain()
-                rep["cursor_walks"].append((d, round((int(m.status()["cycles"]) - c0) / M.GUEST_HZ, 1),
-                                            (D.word("_xu_kx"), D.word("_xu_ky"))))
-            elif d:
-                k(D, pos if d > 0 else neg, abs(d))
+        d, pos, neg = (dx, "ArrowRight", "ArrowLeft") if dx else (dy, "ArrowDown", "ArrowUp")
+        if abs(d) >= 8:
+            D.chord("ShiftLeft", pos if d > 0 else neg, settle=0.4)
+        else:
+            k(D, pos if d > 0 else neg, abs(d))
+        rep["cursor_walks"].append((d, (D.word("_xu_kx"), D.word("_xu_ky"))))
     return (D.word("_xu_kx"), D.word("_xu_ky")) == (lx, ly)
 
 
@@ -74,6 +74,16 @@ def tab_to(D, act, n=None, limit=14):
             return True
         k(D, "Tab")
     return False
+
+
+def arrow_act(D, act, limit=10):
+    """arrows inside the focused group until `act` has the focus (any n)"""
+    for key in ("ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"):
+        for _ in range(limit):
+            if D.focus()[0] == act:
+                return True
+            k(D, key)
+    return D.focus()[0] == act
 
 
 def arrow_to(D, act, n, limit=12):
@@ -198,7 +208,7 @@ def main():
         tab_to(D, A_FIRE)
         k(D, "Enter")
         check("Enter on Fire lights it", D.scene()["fire"] == 1, D.scene()["fx"])
-        arrow_to(D, A_SNOW, 0)
+        arrow_act(D, A_SNOW)           # Snow's n is its widget slot, not 0 (final pass)
         k(D, "Enter")
         check("Enter on Snow starts it", D.scene()["snow"] == 1, D.scene()["fx"])
         tab_to(D, A_TAB)
@@ -222,14 +232,22 @@ def main():
         sc = D.scene()
         check("saved by keys", sc["rev"] == sc["saved"] and sc["name"] == "Keys Only", (sc["name"], D.msg()))
         # celebrate and back
-        tab_to(D, A_CELEB)
+        for _ in range(10):                 # Tab reaches the action group at its first
+            if D.focus()[0] in (A_SAVE, A_CELEB, A_UNDO, A_CLEAR):  # stop; arrows walk it
+                break
+            k(D, "Tab")
+        arrow_act(D, A_CELEB)
         k(D, "Enter")
         check("Enter on Celebrate!", D.scr() == S_CELEB, D.scr())
         k(D, "Escape")
         check("Esc returns to the editor", D.scr() == S_EDIT, D.scr())
         # help by F1, Esc
         D.key("F1")
-        check("F1 opens Help", D.dlg() == D_HELP, D.dlg())
+        t = 0.0
+        while D.dlg() != D_HELP and t < 10.0:   # the dialog opens on a later wake step
+            guest(m, 0.25); t += 0.25
+        rep["f1_wait_s"] = t
+        check("F1 opens Help", D.dlg() == D_HELP, (D.dlg(), t, D.scr(), D.msg()))
         D.shot("vga-help", box=(0, 38, 640, 416), evidence=True)
         k(D, "Escape")
         # quit

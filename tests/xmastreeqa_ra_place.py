@@ -5,7 +5,7 @@
           form; on T01 the big one; Change Tree T01 -> T16 re-looks the star.
   qa1-08  a star aimed 4 px ABOVE the tip is accepted and snaps.
   qa1-03  a second topper on a ONE-topper tree: the wording.
-  qa2-14  a wall item wholly behind the tree: "The tree would hide that."
+  qa2-14  moved to xmastreeqa_ra_hidden.py (that script picks the point by the rule)
 Sprite size is measured ON THE GLASS: the pixels that change in the room
 when the star is placed (frame grabbed before / after, pointer parked)."""
 import json, os, sys
@@ -109,34 +109,10 @@ with session() as (ui, D):
     check("qa1-08: a star 4 px above the Classic Fir's tip is accepted and snaps",
           it is not None and (it["x"], it["y"]) == tuple(D.tree_meta()["tops"][0][:2]), (it, rep["stars"]["T01 4px above the tip"]["msg"]))
     check("qa1-12: on T01 it is the big form (> 30 px tall)", box is not None and box[3] > 30, box)
-    # qa2-14 / XT_R_HIDDEN: a wreath wholly behind the tree
-    tx, ty = D.tree_xy(); tm = D.tree_meta()
-    grid = D.surface()
-    tsrc = src("T", 1)
-    cand = []
-    for cy in range(0, 42):
-        for cx in range(0, 56):
-            if grid[cy][cx] != 1:
-                continue
-            lx, ly = cx * 8 + 4, cy * 8 + 4
-            # well inside the tree's opaque pixels (a wreath is ~ 32 px)
-            ok = True
-            for dx in (-14, 0, 14):
-                for dy in (-14, 0, 14):
-                    px, py = lx + dx - tx, ly + dy - ty
-                    if not (0 <= px < tsrc.shape[1] and 0 <= py < tsrc.shape[0]) or tsrc[py][px] == 13:
-                        ok = False
-            if ok:
-                cand.append((lx, ly))
-    rep["hidden_candidates"] = len(cand)
-    if cand:
-        lx, ly = cand[len(cand) // 2]
-        it, pv, msg = place(D, 25, lx, ly, expect=False, label="wreath wholly behind the tree")
-        rep["hidden_msg"] = msg
-        check("qa2-14: the refusal reads 'The tree would hide that.'", msg == "The tree would hide that.", msg)
-        D.shot("vga-ra-hidden-refusal", box=(0, 38, 640, 416), evidence=True)
-    else:
-        check("a wall point wholly behind the Classic Fir was found", False, "none")
+    # qa2-14 / XT_R_HIDDEN is gated by xmastreeqa_ra_hidden.py, which picks its
+    # wall point by the package's own rule (four corners + centre on the canopy
+    # grid). The 3x3 pixel sample this script used to choose a point is not that
+    # rule (report section 8, "XT_R_HIDDEN"), so it is no longer checked here.
 json.dump(rep, open(OUT, "w"), indent=1, default=str)
 fails = [c for c in rep["checks"] if not c[1]]
 print("%d checks, %d failed" % (len(rep["checks"]), len(fails)))

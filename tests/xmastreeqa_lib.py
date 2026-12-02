@@ -1,4 +1,4 @@
-"""xmastreeqa_lib.py - qa1's helpers for driving XMASTREE on MartyPC.
+"""xmastreeqa_lib.py - MANUAL PROBE - not a gate. qa1's helpers for driving XMASTREE on MartyPC.
 
 Builds on the runtime lane's tests/xmrt/xmdrive.py (widget table, symbols)
 and tools/os88ui.py. Every position comes from the package's own widget
@@ -180,10 +180,14 @@ class QA(Drive):
         if drain:
             self.drain()
 
-    def chord(self, mod, name, settle=0.6):
+    def chord(self, mod, name, settle=0.6, hold=0.25):
+        """mod down, `hold` guest s, a tap of `name`, mod up. Since qa2-16 the
+        package takes Shift from its tick sample BEFORE the arrow, so the
+        modifier is held 0.25 s first (xmastreeqa_rf_shift.py measures how
+        short a hold still works)"""
         m = self.m
         m.key(mod, down=True, up=False)
-        guest(m, 0.1)
+        guest(m, hold)
         m.key(name)
         guest(m, 0.2)
         m.key(mod, down=False, up=True)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""xmastreeqa_rc_fxgate.py - round C: the effects run in bursts (~2 s moving,
+"""xmastreeqa_rc_fxgate.py - MANUAL PROBE - not a gate. Round C (qa1-17): the effects run in bursts (~2 s moving,
 ~3.5 s still, xmastreeqa_rc_fxdiag.py). Which gate of xt_fx_tick holds them?
 Same scene as rc_fxdiag (London, Classic Fir, a light string, High, Fire +
 Snow + Twinkle). Samples every 0.1 guest s for 12 s, the machine PAUSED at
@@ -57,6 +57,11 @@ with session() as (ui, D):
     full = sum(1 for a, b in zip(out, out[1:]) if b["rows"] >= 800 and a["rows"] < 800)
     steps = out[-1]["phase"] - out[0]["phase"]
     big = sum(1 for s_ in out if s_["rows"] > 200)
-    rep["summary"] = dict(q=Q, fx=FX, effect_steps_12s=steps, full_repaints_12s=full, samples_queue_over_200_rows=big)
+    run_, still = 0, 0
+    for s_ in out:
+        run_ = run_ + 1 if s_["px"] == 0 else 0
+        still = max(still, run_)
+    rep["summary"] = dict(q=Q, fx=FX, effect_steps_12s=steps, full_repaints_12s=full, samples_queue_over_200_rows=big,
+                          longest_still_s=round(still * 0.1, 1), samples_with_change=sum(1 for s_ in out if s_["px"]))
     print("SUMMARY", rep["summary"], flush=True)
 json.dump(rep, open(OUT, "w"), indent=1, default=str)

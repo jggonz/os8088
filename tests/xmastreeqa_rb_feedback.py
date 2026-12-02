@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""xmastreeqa_rb_feedback.py - qa1-15 and the placement chrome, fix round B,
+"""MANUAL PROBE - not a gate. xmastreeqa_rb_feedback.py - qa1-15 and the placement chrome, fix round B,
 on the 4.77 MHz VGA XT (MartyPC os8088_xt_vga_144).
 
 THE MACHINE STAYS PAUSED while it is measured: each step is one

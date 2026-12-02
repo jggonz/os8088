@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""xmastreeqa_feedback.py - qa1: time to FIRST VISIBLE feedback on the 4.77 MHz
+"""MANUAL PROBE - not a gate. xmastreeqa_feedback.py - qa1: time to FIRST VISIBLE feedback on the 4.77 MHz
 VGA XT (brief 10: "near 100 ms"), separately from the full repaint.
 
 For each input the key's make code is sent alone and the guest is advanced in

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""xmastreeqa_shift.py - qa1-09: Shift+arrow on the 83-key XT keyboard.
+"""xmastreeqa_shift.py - MANUAL PROBE - not a gate (xmastreeqa_ra_keys.py gates
+the keyboard table). qa1-09: Shift+arrow on the 83-key XT keyboard.
 
 London + Classic Fir; the Room tab, Tab to the palette, Enter on the Gift box
 (the keyboard cursor appears in the room). Then Left, Shift+Left, Shift+Up,

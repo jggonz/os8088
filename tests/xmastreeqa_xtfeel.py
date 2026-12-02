@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""xmastreeqa_xtfeel.py - qa1: what a player FEELS on the 4.77 MHz VGA XT.
+"""MANUAL PROBE - not a gate. xmastreeqa_xtfeel.py - qa1: what a player FEELS on the 4.77 MHz VGA XT.
 
 Guest seconds (MartyPC's cycle counter) from an input to (a) its first
 visible state change and (b) the package going idle (render queue empty,

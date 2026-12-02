@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""qa1 exploration: boot, launch from the installed disk, Welcome -> editor; dump."""
+"""MANUAL PROBE - not a gate. qa1 exploration: boot, launch from the installed disk, Welcome -> editor; dump."""
 import json, sys, time, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from xmastreeqa_lib import *

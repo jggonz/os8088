@@ -270,13 +270,26 @@ def main():
             it4 = [i for i in D.scene()["items"] if i["slot"] == s][0]
             check("Shift+Left nudges it 8 px", it4["x"] == x0 + 1 - 8, (it3["x"], it4["x"]))
             u1 = D.word("_xt_hc")
-            check("two nudges are two undo steps", u1 == u0 + 2, (u0, u1))
+            # the history holds XT_UNDO_MAX = 24 commands (SPEC table, US-07):
+            # once full a new command drops the oldest and the count stays 24
+            check("two nudges are two undo steps", u1 == min(u0 + 2, 24), (u0, u1))
             # drag 40 px right: one move command however many mouse events
             px0, py0 = item_centre(D, it4)
             D.slow_drag(px0, py0, px0 + 40, py0)
             it5 = [i for i in D.scene()["items"] if i["slot"] == s][0]
             u2 = D.word("_xt_hc")
-            check("a drag moves it (one command)", it5["x"] != it4["x"] and u2 == u1 + 1,
+            if u1 < 24:
+                one = u2 == u1 + 1
+            else:                           # history full: ONE Ctrl+Z must undo the whole drag
+                D.chord("ControlLeft", "KeyZ")
+                one = [i for i in D.scene()["items"] if i["slot"] == s][0]["x"] == it4["x"]
+                D.chord("ControlLeft", "KeyY")
+                one = one and [i for i in D.scene()["items"] if i["slot"] == s][0]["x"] == it5["x"]
+                for _ in range(40):             # undo/redo may drop the selection: PgDn in the room
+                    if D.word("_xt_sel") == s:  # walks the items (a click could hit an item on top)
+                        break
+                    D.key("PageDown")
+            check("a drag moves it (one command)", it5["x"] != it4["x"] and one,
                   (it4["x"], it5["x"], u1, u2, D.msg()))
             n0 = D.scene()["n"]
             D.key("Delete")

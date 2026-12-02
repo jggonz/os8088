@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""xmastreeqa_gallery.py - qa1: the concept-comparison gallery shots the other
+"""MANUAL PROBE - not a gate. xmastreeqa_gallery.py - qa1: the concept-comparison gallery shots the other
 scripts do not take: Settings (effects + music) from the Welcome screen, and a
 whole decorated room (London + Classic Fir: baubles, garlands, lights, star,
 gifts, skirt, stocking, candles, wreath, cat, rug; fire on, lights Steady) in

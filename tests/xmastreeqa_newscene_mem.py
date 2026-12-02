@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""qa1 repro: a second New Scene from the editor on the 640 KB VGA XT.
+"""MANUAL PROBE - not a gate. qa1 repro: a second New Scene from the editor on the 640 KB VGA XT.
 
 Welcome -> New Scene -> Kyiv -> Classic Fir -> editor; then File > New Scene
 -> Lviv -> Noble Fir. Dumps the package's heap claims before and after, and

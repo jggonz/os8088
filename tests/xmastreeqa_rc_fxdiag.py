@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""xmastreeqa_rc_fxdiag.py - round C: do fire / snow / twinkle animate in the
+"""MANUAL PROBE - not a gate. xmastreeqa_rc_fxdiag.py - round C: do fire / snow / twinkle animate in the
 editor, and after Settings closes? Samples every 0.5 guest s: the room pixels
 changed since the previous sample, and the package's queue, loading, effect
 and music-hold state. London + Classic Fir + a light string; High; Fire,

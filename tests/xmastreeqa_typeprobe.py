@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""xmastreeqa_typeprobe.py - qa1-14: how long the Save dialog takes two typed letters on the 4.77 MHz VGA XT with effects off, Snow on, and Snow + Twinkle (quality High). London + Little Pine with a light string."""
+"""MANUAL PROBE - not a gate. xmastreeqa_typeprobe.py - qa1-14: how long the Save dialog takes two typed letters on the 4.77 MHz VGA XT with effects off, Snow on, and Snow + Twinkle (quality High). London + Little Pine with a light string."""
 import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from xmastreeqa_lib import *

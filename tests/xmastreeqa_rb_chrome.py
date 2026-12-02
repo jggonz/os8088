@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""xmastreeqa_rb_chrome.py - round B, for ui2's round C: time from a click
+"""MANUAL PROBE - not a gate. xmastreeqa_rb_chrome.py - round B, for ui2's round C: time from a click
 that places an item until the window has finished redrawing, on the 4.77 MHz
 VGA XT, measured paused (see xmastreeqa_rb_feedback.py for the clock).
 

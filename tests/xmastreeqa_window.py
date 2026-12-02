@@ -146,7 +146,14 @@ def main():
             settle_pic(D, 3)
             after = grab(D)
             d = changed(after[38:454, 0:640], before_win[38:454, 0:640])
-            check("raised again after an overlap: the whole window pixel-exact (no stale pixels)", d.sum() == 0, int(d.sum()))
+            ys_, xs_ = np.nonzero(d)
+            bb = (int(xs_.min()), int(ys_.min()) + 38, int(xs_.max()), int(ys_.max()) + 38) if len(xs_) else None
+            rep["overlap_diff_bbox"] = bb
+            from PIL import Image
+            Image.fromarray(before_win).save(os.path.join(SHOTS, "final-window-before-overlap.png"))
+            Image.fromarray(after).save(os.path.join(SHOTS, "final-window-after-raise.png"))
+            check("raised again after an overlap: the whole window pixel-exact (no stale pixels)", d.sum() == 0,
+                  (int(d.sum()), bb))
             if d.sum():
                 D.shot("overlap-stale", box=(0, 0, 640, 480))
         except Exception as e:
@@ -190,6 +197,13 @@ def main():
         fresh = grab(D)
         wy0, wy1 = w3.y + 18, min(480, w3.y + w3.h)
         d = changed(restored[wy0:wy1, w3.x:w3.x + w3.w], fresh[wy0:wy1, w3.x:w3.x + w3.w])
+        ys_, xs_ = np.nonzero(d)
+        rep["restore_diff_bbox"] = (int(xs_.min()) + w3.x, int(ys_.min()) + wy0, int(xs_.max()) + w3.x,
+                                    int(ys_.max()) + wy0) if len(xs_) else None
+        from PIL import Image
+        Image.fromarray(restored).save(os.path.join(SHOTS, "final-window-restored.png"))
+        Image.fromarray(fresh).save(os.path.join(SHOTS, "final-window-fresh.png"))
+        print("restore diff bbox", rep["restore_diff_bbox"], flush=True)
         check("after shrink and restore the window matches a fresh full repaint (no stale pixels)", d.sum() == 0,
               ((w3.w, w3.h), (w.w, w.h), int(d.sum())))
         if d.sum():

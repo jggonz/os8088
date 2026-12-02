@@ -5,7 +5,8 @@ change questions, on the 640 KB VGA XT.
   qa1-13  Settings from Welcome: the Welcome radio stays UNDER the dialog
   qa1-04  Settings from the editor has Done (and the route line); Done closes
   qa1-05  nothing of the palette over that dialog
-  qa1-06  Change Tree / Change Space ask whenever something is placed
+  qa1-06  Change Space asks whenever something is placed; Change Tree with
+          only room items placed does not (the tree case: xmastreeqa_ra_q.py)
   qa1-07  at the smallest window the whole room (its floor) is inside the
           window and a floor item can be clicked
 """
@@ -92,9 +93,15 @@ with session() as (ui, D):
     check("qa1-06: Change Space with items placed asks even when nothing is lost", q is not None, q)
     if D.scr() != S_EDIT:
         D.key("Escape"); D.wait_scr(S_EDIT, "back")
+    # only a ROOM item is placed: the tree has nothing on it, so Change Tree
+    # swaps without a question (DECISIONS qa1-06: "a bare tree has nothing to
+    # ask"); the tree-ornament case is xmastreeqa_ra_q.py
     q = chg(D, "Tree", 2, "Cancel")
+    if q is None:
+        D.wait_scr(S_EDIT, "the Noble Fir in the editor", 120); D.drain(180)
     rep["q_tree_nothing_lost"] = q
-    check("qa1-06: Change Tree with items placed asks", q is not None, q)
+    check("qa1-06: Change Tree with only room items swaps without a question", q is None and D.scene()["tree"] == 2,
+          (q, D.scene()["tree"]))
     if D.scr() != S_EDIT:
         D.key("Escape"); D.wait_scr(S_EDIT, "back")
     # qa1-07: the smallest window

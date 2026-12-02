@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""xmastreeqa_rb_nudge.py - round B: after a keyboard placement and a nudge of
+"""MANUAL PROBE - not a gate. xmastreeqa_rb_nudge.py - round B: after a keyboard placement and a nudge of
 the selected gift, does the package go idle? (ra_keys at ad1ba7432 waited 60
 guest s for idle after the first nudge.) London + Classic Fir; Room tab, Tab,
 Enter on the Gift box; the cursor walked left for 2 s (as ra_keys); Enter

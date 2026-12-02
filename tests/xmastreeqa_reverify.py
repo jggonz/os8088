@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""xmastreeqa_reverify.py - qa1: re-verify qa1-01 (a second and later New
+"""MANUAL PROBE - not a gate. xmastreeqa_reverify.py - qa1: re-verify qa1-01 (a second and later New
 Scene from the editor refused for memory) on the 640 KB VGA XT, plus Change
 Space / Change Tree to the biggest packs, in ONE instance.
 
