@@ -157,7 +157,8 @@ WALLIMP.O88**.
 
 Choose the edge of the screen the dock stands on: **Bottom**, **Left** or
 **Right**. **Auto-hide** shrinks it to a thin line until you rest the pointer
-on it. See **Dock options**.
+on it. On CGA, **Bottom** and **Auto-hide** are selected until you save a
+different choice. See [[DOCK.DRV]] for the reveal and hide timing.
 
 ## Floppy
 

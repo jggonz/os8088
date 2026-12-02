@@ -212,6 +212,7 @@ _MIRROR = {
     "I_WIN": ("kernel/instance.inc", 4),
     "I_SPTR": ("kernel/instance.inc", 6),
     "I_SIZE": ("kernel/instance.inc", 8),
+    "KIND_FILES": ("kernel/instance.inc", 1),
     "KIND_PKG": ("kernel/instance.inc", 0x80),
     "I_ICON": ("kernel/instance.inc", 10),
     "I_NAME": ("kernel/instance.inc", 12),

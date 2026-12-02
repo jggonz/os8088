@@ -1066,7 +1066,7 @@ class UI:
     # =========================================================================
     # drives, folders and files (SPEC.md 19, 22, 26)
     # =========================================================================
-    def _fsblk(self, w):
+    def _fsblk(self, w, kind=None):
         """The linear address of a window's own KD_POOL state block, or None.
 
         window slot -> wm_owner -> instance -> I_SPTR, which is the route the
@@ -1080,6 +1080,8 @@ class UI:
         if inst == 0xFF:
             return None
         rec = self._S("inst_tab") + inst * geom.I_RECSZ
+        if kind is not None and self.m.read(rec + geom.I_KIND, 1)[0] != kind:
+            return None
         blk = _u16(self.m.read(rec + geom.I_SPTR, 2))
         return None if not blk else (geom.KERNEL_SEG << 4) + blk
 
@@ -1102,7 +1104,7 @@ class UI:
         instance -> I_SPTR, which is that kind's KD_POOL block (FS_SIZE
         wide for the Disk kind).
         """
-        base = self._fsblk(w)
+        base = self._fsblk(w, kind=geom.KIND_FILES)
         if base is None:
             return None
         b = self.m.read(base + geom.FS_CWD, geom.FS_MOK - geom.FS_CWD + 1)
@@ -1184,7 +1186,7 @@ class UI:
 
 
     def open_drive(self, letter="B", limit=T_WINDOW):
-        """Double-click drive `letter`'s desktop zone; answer its Disk window.
+        """Open the root by its desktop zone, or raise it if the zone is covered.
 
         BY LETTER, NEVER BY ORDINAL. A zone's position is its volume's place
         among the SHOWN ones, so a machine whose B: was retired by SPEC.md
@@ -1250,9 +1252,34 @@ class UI:
         # same hazard `raise_window` handles for title bars, one layer down,
         # and it is worth naming rather than timing out: rdmove met it with a
         # "Heap Compaction" window over the RAM disk's zone.
-        over = [w for w in self.windows()
-                if w.visible and w.covers(x, y)]
-        if over and not there():
+        wins = self.windows()
+        over = [w for w in wins if w.visible and w.covers(x, y)]
+        if over:
+            # The already-open root has its own title and dock tile. Raising
+            # it keeps other instances alive and never clicks through a window.
+            folders = []
+            for w in wins:
+                fs = self.fs_of(w)
+                if fs is not None and fs[0] == drv and fs[2]:
+                    if fs[1] == 0:
+                        return self.raise_window(w, limit=limit)
+                    folders.append(w)
+            if folders:
+                # The drive is open in a subfolder. Its normal parent entries
+                # lead to the root even when its own window covers the icon.
+                w = self.raise_window(folders[0], limit=limit)
+                seen = set()
+                fs = self.fs_of(w)
+                while fs is not None and fs[0] == drv and fs[2]:
+                    if fs[1] == 0:
+                        return w
+                    if fs[1] in seen:
+                        break
+                    seen.add(fs[1])
+                    w = self.open("..", expect="nav", win=w, limit=limit)
+                    fs = self.fs_of(w)
+                raise UIError("the parent links did not reach drive %s:'s root"
+                              % letter.upper())
             raise UIError(
                 "drive %s:'s desktop zone at (%d,%d) is COVERED by %r, so a "
                 "double-click there goes to that window and the drive cannot "
@@ -1679,7 +1706,7 @@ class UI:
         else:
             w = self.disk_window()
         for p in parts:
-            w = self.open(p, limit=limit)
+            w = self.open(p, limit=limit, win=w)
         return w
 
     # =========================================================================
