@@ -206,6 +206,7 @@ in_driver_toggle:
     mov bx, in_rad
     call os88ui_rad1
     pop si
+    call in_option_pick
     call in_driver_hint
     jmp in_hint
 .out:

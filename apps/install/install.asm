@@ -148,6 +148,8 @@ IN_FY1      equ IN_LOGY + IN_LOGN * IN_LOGP + 1
 %endif
 
 ; The desktop window and the fullscreen work pane share the same page grid.
+IN_INSET    equ 16
+IN_ACCENT   equ CBROWN
 IN_WORKY    equ 26                  ; below the brand and edition line
 IN_FOOTERH  equ 18
 IN_STEPS    equ 6
@@ -399,6 +401,7 @@ in_paintpage:
 .rad:
     cmp word [in_rad+OS88UI_RD_N], 0    ; --- the choices ---------------------
     je .btns
+    call in_option_group
     mov bx, in_rad
     xor di, di
     call os88ui_rad
@@ -444,6 +447,7 @@ in_layout:
     mov word [in_eraseh], IN_CH
     mov word [in_buttony], IN_BY
     mov word [in_linep], IN_LP
+    mov byte [in_headlift], 0
     mov word [in_rad+OS88UI_RD_PITCH], IN_RPITCH
     jmp short .rects
 .full:
@@ -472,9 +476,15 @@ in_layout:
     pop ax
     add ax, IN_LX                   ; the radio group: its rows from in_rady,
     mov [in_rad+OS88UI_RD_RECT+0], ax   ; the band to the right margin
-    add ax, [in_workw]
+    mov cx, [in_workw]
+    cmp cx, 512
+    jbe .choice_width
+    mov cx, 512
+.choice_width:
+    add ax, cx
     sub ax, 2 * IN_LX + 1
     mov [in_rad+OS88UI_RD_RECT+4], ax
+    call in_bodytop
     add dx, [in_rady]
     mov cx, [in_rad+OS88UI_RD_N]
     jcxz .out
@@ -514,6 +524,9 @@ in_btns:
     cmp al, IN_BNEXT                ; the live Next is the default: Enter
     jne .put
     or bx, OS88UI_DEF
+    cmp byte [in_full], 0
+    je .put
+    or bx, IN_ACCENT * 256 | OS88UI_INK
 .put:
     mov [di], bx
     inc di
@@ -2209,6 +2222,7 @@ in_logbox:
     mov bx, [in_win]
     call in_ink
     call in_work           ; AX = left, DX = top
+    call in_bodytop
     push si
     mov si, ax
     mov bx, dx
@@ -2242,6 +2256,7 @@ in_logline:
     mov bx, [in_win]
     push ax
     call in_work
+    call in_bodytop
     mov cx, ax
     add cx, IN_LX
     pop ax
@@ -2266,6 +2281,7 @@ in_logscroll:
     push si
     mov bx, [in_win]
     call in_work
+    call in_bodytop
     add ax, IN_LX                   ; byte columns at both ends: the content
     mov cx, ax                      ; origin is on the 8px grid (WF_SNAP)
     add cx, IN_LOGC * 8 - 1
@@ -2546,6 +2562,7 @@ in_onclick:
 ; hint and the greying, redraw those two. SI = the window, clip armed
 ; -----------------------------------------------------------------------------
 in_picked:
+    call in_option_pick
     mov ax, [in_rad+OS88UI_RD_SEL]
     mov bl, [in_page]
     cmp bl, P_MEDIA
@@ -3139,5 +3156,6 @@ in_art_h    equ in_art_y + 2
 in_steps_y  equ in_art_h + 2
 in_step_p   equ in_steps_y + 2
 in_art_seg  equ in_step_p + 1
-in_face_end equ in_art_seg + 2
+in_focusmark equ in_art_seg + 2
+in_face_end equ in_focusmark + 1
 IN_BSS      equ in_face_end - os88_image_end

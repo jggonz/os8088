@@ -14,9 +14,11 @@ in_canvas:
     and cx, -8
     mov [in_railw], cx
     add ax, cx
+    add ax, IN_INSET
     mov [in_workx], ax
     neg cx
     add cx, [in_screenw]
+    sub cx, 2 * IN_INSET
     mov [in_workw], cx
 
     add dx, IN_WORKY
@@ -29,17 +31,17 @@ in_canvas:
 
     xor ax, ax                      ; extra line spacing, art height, rail pitch
     mov cx, 48
-    mov dl, IN_STEPP
+    mov dx, 4 * 256 + IN_STEPP
     cmp word [in_screenh], 320
     jbe .spacing
     mov al, 8
     mov cl, 112
-    mov dl, 19
+    mov dx, 8 * 256 + 19
     cmp word [in_screenh], 399
     jbe .spacing
     mov al, 18
     mov cl, 144
-    mov dl, 29
+    mov dx, 16 * 256 + 29
     cmp word [in_screenh], 599
     jbe .spacing
     mov al, 32
@@ -55,6 +57,7 @@ in_canvas:
     add cx, 5
     mov [in_steps_y], cx
     mov [in_step_p], dl
+    mov [in_headlift], dh
     mov cx, ax
     add cx, IN_RPITCH
     mov [in_rad+OS88UI_RD_PITCH], cx
@@ -64,6 +67,8 @@ in_canvas:
     mov cl, IN_NL
     mul cl
     add ax, IN_BY
+    mov cl, [in_headlift]
+    add ax, cx
     mov [in_eraseh], ax
     ret
 
@@ -73,6 +78,12 @@ in_bodyrow:
     mul byte [in_linep]
     add dx, IN_L0
     add dx, ax
+in_bodytop:
+    push ax
+    xor ax, ax
+    mov al, [in_headlift]
+    add dx, ax
+    pop ax
     ret
 
 ; Same coordinate contract as OSAPI_WM_CONTENT, with the grid inset in setup.
@@ -110,13 +121,13 @@ in_fullface:
     call in_run
     mov cx, [in_screenx]
     add cx, [in_screenw]
-    sub cx, 8 * (in_edition_end - in_edition)
+    sub cx, IN_INSET + 8 * (in_edition_end - in_edition)
     mov si, in_edition
     call in_run
 
     call in_ink
     mov ax, [in_workx]
-    dec ax
+    sub ax, IN_INSET + 1
     mov cx, ax
     mov bx, [in_worky]
     mov dx, [in_screeny]
@@ -193,14 +204,96 @@ in_step_label:
     pop ax
     push ax
     cmp al, [in_oldstep]
-    jne .inactive
-    mov ax, (CBLACK << 8) | CWHITE
+    mov ax, (CWHITE << 8) | CBLACK
+    jne .text
+    mov ax, (IN_ACCENT << 8) | CWHITE
+.text:
+    push ax
+    xchg al, ah
+    call OSAPI_SET_COLOR
+    mov ax, cx
+    add cx, 18 * 8 - 1
+    mov bx, dx
+    dec bx
+    dec bx
+    dec dx
+    call OSAPI_GFX_FILL
+    add dx, 9
+    mov bx, dx
+    inc dx
+    call OSAPI_GFX_FILL
+    sub cx, 18 * 8 - 1
+    sub dx, 9
+    pop ax
     call OSAPI_FONT_RUN
-    jmp short .out
-.inactive:
-    call in_run
 .out:
     pop ax
+    ret
+
+; Frame the choices as a group. The selection marker is separate from
+; the native radio dot, so a change writes only the old and new markers.
+in_option_group:
+    cmp byte [in_full], 0
+    je in_option_pick.out
+    call in_ink
+    mov ax, [in_rad]
+    sub ax, 8
+    mov bx, [in_rad+2]
+    dec bx
+    dec bx
+    mov cx, [in_rad+4]
+    mov dx, [in_rad+6]
+    inc dx
+    call OSAPI_GFX_FRAME
+    mov byte [in_focusmark], 0xff
+
+in_option_pick:
+    cmp byte [in_full], 0
+    je .out
+    mov al, [in_rad+OS88UI_RD_SEL]
+    xchg al, [in_focusmark]
+    cmp al, [in_focusmark]
+    je .out
+    mov ah, CWHITE
+    call in_option_mark
+    mov al, [in_focusmark]
+    cmp al, [in_rad+OS88UI_RD_N]
+    jae .out
+    push si
+    xor ah, ah
+    mov si, ax
+    mov bx, in_rad
+    call os88ui_rad_dis
+    pop si
+    jc .out
+    mov ah, IN_ACCENT
+    jmp short in_option_mark
+.out:
+    ret
+
+; AL is the row, AH the ink. Keep SI, which names the window to the caller.
+in_option_mark:
+    cmp al, [in_rad+OS88UI_RD_N]
+    jae in_option_pick.out
+    push ax
+    mov al, ah
+    call OSAPI_SET_COLOR
+    pop ax
+    mul byte [in_rad+OS88UI_RD_PITCH]
+    mov bx, in_rad
+    mov dx, [bx+2]
+    add dx, ax
+    call os88ui_radrowh
+    sub ax, 10
+    shr ax, 1
+    add dx, ax
+    mov bx, dx
+    add dx, 9
+    mov ax, [in_rad]
+    sub ax, 6
+    mov cx, ax
+    add cx, 2
+    call OSAPI_GFX_FILL
     ret
 
 ; Animate on real engine callbacks, which continue to arrive during the
@@ -272,3 +365,6 @@ in_activity1: db 'Copying  . ', 0
 in_activity2: db 'Copying   .', 0
 in_activity3: db 'Copying  . ', 0
 in_activity_idle: db '           ', 0
+
+; Extra heading height applied to the text and controls on the same grid.
+in_headlift: db 0
