@@ -48,6 +48,7 @@ void xu_say(const char *s) { xu_msg = s; }
 const char *xu_reason(int r)
 {
     if (r < 0 || r > XT_R_BADARG) r = XT_R_SURFACE;
+    if (r == XT_R_NOANCHOR && xt_vtm[XT_TM_NTOP] == 1) return TU_ONETOPPER;   /* qa1-03 */
     return TU_R0 + r;
 }
 
@@ -280,6 +281,11 @@ int xt_ui_key(int ascii, int scan)
     int r;
     if (!xu_ready) return 0;
     if (xu_pend_go) return 1;           /* a load is asked for: it runs first */
+    /* qa2-02: with Shift (Num Lock off) the 83-key keypad's arrows, PgUp,
+     * PgDn and Del arrive as digits and '.'; the scan still names the key.
+     * Shift held means the arrow (Shift+arrow is the 8-px step) */
+    if (scan >= 0x47 && scan <= 0x53 && ((ascii >= '0' && ascii <= '9') || ascii == '.')
+        && (os88_key_down(0x2A) || os88_key_down(0x36))) ascii = 0;
     xu_locked = 1;
     r = xu_key(ascii, scan);
     xu_sync();
