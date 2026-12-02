@@ -241093,6 +241093,16 @@ apps disk in B: that must NOT be copied - the link and the boot check with
 and without its parameter. `tests/install.py` (soak, MartyPC) plants
 `OSCHECK.LNK` on the volume it upgrades and asserts the Done page keeps it.
 
+### 117.11 Dedicated graphical setup media
+
+Real-mode and protected-mode setup floppies boot their own matching kernel
+and start the guided installer. Setup uses the live desktop geometry and
+native drawing services on CGA, Hercules, EGA, VGA and VESA. Controls must
+remain reachable with a keyboard on the shortest display. Formatting, target
+validation, copying and boot preparation use the §117.4 installer engine.
+Hardware guidance distinguishes a successful probe from an available driver.
+Media choices and release instructions track the files the release ships.
+
 ## 118. SYSCHECK — System Check, the installed system's health (`apps/syscheck/`)
 
 `SYSCHECK.O88`, in `SYSTEM/` on every kern_big system disk and on the live
