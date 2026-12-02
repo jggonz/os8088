@@ -130,13 +130,14 @@ static void xu_welcome(int cx, int cy, int cw, int ch)
     yy += fb + 2;
     xu_add(K_LABEL, A_NONE, XT_C_WHITE, px + 6, yy, pw - 12, fh, TU_TAGLINE, F_CENTRE);
     yy += fh + (compact ? 4 : 12);
-    /* six buttons: one column, or two columns of three on COMPACT */
-    bw = compact ? (pw - 30) / 2 : 200;
+    /* six buttons: one column, or two columns of three on COMPACT - each
+     * in byte columns of its own (the strip cutter draws it once) */
+    bw = compact ? xu_row(px + 6, pw - 12, 2) : 200;
+    i = compact ? xu_rx : (px + (pw - bw) / 2) & ~7;
     for (k = 0; k < 6; k++) {
         col = compact ? k / 3 : 0;
-        xu_cg = G_BTNS; xu_add(K_BTN, A_NEW + k, 0,
-            compact ? px + 10 + col * (bw + 10) : px + (pw - bw) / 2,
-            yy + (compact ? k % 3 : k) * (bh + (compact ? 3 : 6)), bw, bh, TU_NEWSCENE + k,
+        xu_cg = G_BTNS; xu_add(K_BTN, A_NEW + k, 0, i + col * bw,
+            yy + (compact ? k % 3 : k) * (bh + (compact ? 3 : 6)), compact ? bw - 6 : bw, bh, TU_NEWSCENE + k,
             F_FOC | (k == 0 ? F_PRIM : 0) | (k == 1 && !xu_usable() ? F_DIS : 0));
     }
     yy += (compact ? 3 : 6) * (bh + (compact ? 3 : 6));
@@ -177,16 +178,16 @@ static void xu_selector(int cx, int cy, int cw, int ch)
     } else yy += fb + 3;
     /* the cards */
     cols = 4;
-    cw2 = (cw - 20) / cols;
+    cw2 = xu_row(cx + 10, cw - 20, cols);       /* a byte-column slot a card */
     bh = fh + (compact ? 4 : 10);
     cards_h = cy + ch - (compact ? 2 * (bh + 3) + 6 : bh + 14 + fh + 12 + 8) - yy;
     chh = xu_cpp_sel == 4 ? cards_h : cards_h / 2;
-    gx = cx + 10; gy = yy;
+    gx = xu_rx; gy = yy;
     first = xu_spage * xu_cpp_sel + 1;
     for (k = 0; k < xu_cpp_sel; k++) {
         n = first + k;
         xu_xk = n * 3 + (n == xu_sel_id() ? 1 : 0) + (xt_thumb_at(xu_scr == XU_S_SPACE ? XP_KIND_ROOM : XP_KIND_TREE, n) ? 64 : 0);
-        xu_cg = G_LIST; xu_add(K_CARD, A_CARD, k, gx + (k % cols) * cw2 + 2, gy + (k / cols) * chh + 2, cw2 - 4, chh - 4,
+        xu_cg = G_LIST; xu_add(K_CARD, A_CARD, k, gx + (k % cols) * cw2, gy + (k / cols) * chh + 2, cw2 - 4, chh - 4,
             xu_scr == XU_S_SPACE ? XU_CAT(XU_CAT_CITY + n) : XU_CAT(XU_CAT_TREE + n),
             F_FOC | (n == xu_sel_id() ? F_ON : 0));
     }
@@ -194,10 +195,11 @@ static void xu_selector(int cx, int cy, int cw, int ch)
     /* the page row */
     p = xu_cpy(xu_sq[1], TU_PAGE);
     xu_num(xu_cat(xu_num(p, xu_spage + 1), TU_OF), pages);
-    k = compact ? 70 : 130;
-    xu_cg = G_TABS; xu_add(K_BTN, A_PPREV, 0, cx + cw / 2 - k - 70, yy, k, bh, TU_PREVPAGE, F_FOC | (xu_spage ? 0 : F_DIS));
-    i = xu_add(K_LABEL, A_NONE, XT_C_WHITE, cx + cw / 2 - 66, yy, 132, bh, xu_sq[1], F_CENTRE);
-    xu_cg = G_TABS; xu_add(K_BTN, A_PNEXT, 0, cx + cw / 2 + 70, yy, k, bh, TU_NEXTPAGE,
+    k = compact ? 72 : 128;
+    i = (cx + cw / 2) & ~7;                     /* the row's middle, on the grid */
+    xu_cg = G_TABS; xu_add(K_BTN, A_PPREV, 0, i - 72 - k, yy, k - 6, bh, TU_PREVPAGE, F_FOC | (xu_spage ? 0 : F_DIS));
+    xu_add(K_LABEL, A_NONE, XT_C_WHITE, i - 64, yy, 128, bh, xu_sq[1], F_CENTRE);
+    xu_cg = G_TABS; xu_add(K_BTN, A_PNEXT, 0, i + 72, yy, k - 6, bh, TU_NEXTPAGE,
         F_FOC | (xu_spage + 1 < pages ? 0 : F_DIS));
     yy += bh + (compact ? 3 : 8);
     /* the radio, Back and Use This */
@@ -206,11 +208,13 @@ static void xu_selector(int cx, int cy, int cw, int ch)
         xu_add(K_PANEL, A_NONE, 0, cx + 14, by - 6, cw / 2 - 24, bh + 12, 0, 0);
         xu_radio_build(cx + 24, by, cw / 2 - 44, bh, 0);
     } else xu_radio_build(cx + 10, by, cw / 2 - 20, bh, 0);   /* one row with Back and Use */
-    k = compact ? (cw - 40) / 4 : 120;
-    xu_cg = G_BTNS; xu_add(K_IBTN, A_BACK, XT_S_UNDO, cx + cw - 2 * k - (compact ? 20 : 34), by,
-        compact ? k : k - 20, bh, TU_BACK, F_FOC);
-    xu_cg = G_BTNS; xu_add(K_IBTN, A_USE, XT_S_TREEIC, cx + cw - k - (compact ? 12 : 34) - (compact ? 0 : 40), by,
-        compact ? k : k + 40, bh, xu_scr == XU_S_SPACE ? TU_USESPACE : TU_USETREE, F_FOC | F_PRIM);
+    /* Back and Use This: right-aligned slots on the grid */
+    i = (cx + cw - (compact ? 10 : 24)) & ~7;
+    k = compact ? ((cw / 2 - 16) / 2) & ~7 : 168;
+    xu_cg = G_BTNS; xu_add(K_IBTN, A_BACK, XT_S_UNDO, i - k - (compact ? k : 112), by,
+        (compact ? k : 112) - 6, bh, TU_BACK, F_FOC);
+    xu_cg = G_BTNS; xu_add(K_IBTN, A_USE, XT_S_TREEIC, i - k, by,
+        k - 6, bh, xu_scr == XU_S_SPACE ? TU_USESPACE : TU_USETREE, F_FOC | F_PRIM);
 }
 
 /* the status line of a full-screen panel */

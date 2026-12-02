@@ -94,7 +94,9 @@ void xu_dlg_slot(int i)
     char *p;
     x = xu_wx[i]; y = xu_wy[i]; w = xu_ww[i]; h = xu_wh[i];
     n = xu_wn[i]; st = xt_dir_st[n]; f = xu_wf[i];
-    gk_box(x, y, w, h, GK_RAISED | GK_ROUND, (f & F_ON) ? XT_C_GOLD : (xt_bpp < 4 ? XT_C_WHITE : 7));
+    ink = (f & F_ON) ? XT_C_GOLD : (xt_bpp < 4 ? XT_C_WHITE : 7);
+    if (xu_plain) { bx_fill(x, y, x + w - 1, y + h - 1, XT_C_BLACK); bx_fill(x + 1, y + 1, x + w - 2, y + h - 2, ink); }
+    else gk_box(x, y, w, h, GK_RAISED | GK_ROUND, ink);
     ink = (f & F_DIS) ? XT_C_DGREY : XT_C_BLACK;
     fh = bx_fonth(xu_wfo[i]);
     buf[0] = (char)('1' + n); buf[1] = 0;
@@ -119,7 +121,8 @@ static int xu_dpanel(int w, int h, const char *title)
     cw = xt_lr[XT_LR_CONT][2]; ch = xt_lr[XT_LR_CONT][3];
     if (w > cw - 8) w = cw - 8;
     if (h > ch - 4) h = ch - 4;
-    xu_dw[0] = cx + (cw - w) / 2; xu_dw[1] = cy + (ch - h) / 2; xu_dw[2] = w; xu_dw[3] = h;
+    xu_dw[0] = (cx + (cw - w) / 2) & ~7;   /* on the byte grid: its rows are */
+    xu_dw[1] = cy + (ch - h) / 2; xu_dw[2] = w; xu_dw[3] = h;
     xu_add(K_PANEL, A_NONE, 0, xu_dw[0], xu_dw[1], w, h, 0, 0);
     fb = bx_fonth(xu_fbig);
     xu_cf = xu_fbig; xu_add(K_LABEL, A_NONE, XT_C_GOLD, xu_dw[0] + 6, xu_dw[1] + 5, w - 12, fb, title, F_CENTRE);
@@ -129,13 +132,13 @@ static int xu_dpanel(int w, int h, const char *title)
 /* a row of n buttons, centred at y; labels consecutive from `first` */
 static void xu_dbuttons(int y, int n, const char *first, int act, int bh)
 {
-    int k, bw, x, i, w;
+    int k, bw, x, w;
     w = xu_dw[2] - 20;
-    bw = w / n - 6;
-    if (bw > 150) bw = 150;
-    x = xu_dw[0] + (xu_dw[2] - n * (bw + 6)) / 2 + 3;
+    if (w > n * 160) w = n * 160;
+    bw = xu_row(xu_dw[0] + (xu_dw[2] - w) / 2, w, n);  /* a byte-column slot each */
+    x = xu_rx;
     for (k = 0; k < n; k++) {
-        xu_cg = G_BTNS; xu_add(K_BTN, act, k, x + k * (bw + 6), y, bw, bh, first + k,
+        xu_cg = G_BTNS; xu_add(K_BTN, act, k, x + k * bw, y, bw - 6, bh, first + k,
             F_FOC | (k == 0 ? F_PRIM : 0));
     }
 }
@@ -183,13 +186,14 @@ static void xu_slots_build(void)
         y += rh + 3;
     }
     if (save) {
-        i = xu_add(K_LABEL, A_NONE, XT_C_WHITE, xu_dw[0] + 10, y + 2, 80, rh, TU_NAMEL, 0);
-        xu_cg = G_FLD; xu_add(K_FIELD, A_FIELD, 0, xu_dw[0] + 90, y + 2, xu_dw[2] - 100, rh, xu_name, F_FOC);
+        i = xu_add(K_LABEL, A_NONE, XT_C_WHITE, xu_dw[0] + 10, y + 2, 78, rh, TU_NAMEL, 0);
+        xu_cg = G_FLD; xu_add(K_FIELD, A_FIELD, 0, xu_dw[0] + 96, y + 2, xu_dw[2] - 106, rh, xu_name, F_FOC);
     }
     y = xu_dw[1] + xu_dw[3] - bh - 8;
-    xu_cg = G_BTNS; xu_add(K_BTN, A_OK, 0, xu_dw[0] + xu_dw[2] / 2 - 130, y, 120, bh, save ? TU_SAVE : TU_LOADB,
+    i = xu_dw[0] + (xu_dw[2] / 2 & ~7);     /* the middle, on the grid */
+    xu_cg = G_BTNS; xu_add(K_BTN, A_OK, 0, i - 128, y, 114, bh, save ? TU_SAVE : TU_LOADB,
         F_FOC | F_PRIM | ((!save && xt_dir_st[xu_dslot] != XT_SLOT_USED) || (save && !xu_nlen) ? F_DIS : 0));
-    xu_cg = G_BTNS; xu_add(K_BTN, A_CANCEL, 0, xu_dw[0] + xu_dw[2] / 2 + 10, y, 120, bh, TU_CANCEL, F_FOC);
+    xu_cg = G_BTNS; xu_add(K_BTN, A_CANCEL, 0, i + 8, y, 114, bh, TU_CANCEL, F_FOC);
 }
 
 /* Settings: rows of choices. Row r's values are consecutive labels from
@@ -241,20 +245,20 @@ static void xu_set_build(void)
     for (r = 0; r < 7; r++) {
         i = xu_add(K_LABEL, A_NONE, XT_C_WHITE, xu_dw[0] + 10, y, lw, rh, TU_SR0 + r, 0);
         n = xu_set_n[r];
-        bw = (xu_dw[2] - lw - 24) / n;
-        x = xu_dw[0] + 14 + lw;
+        bw = xu_row(xu_dw[0] + 14 + lw, xu_dw[2] - lw - 24, n);
+        x = xu_rx;
         for (v = 0; v < n; v++) {
             f = F_FOC | (xu_set_now(r) == v ? F_ON : 0);
             if (r == 0 && !xu_au_avail(route_of[v])) f |= F_DIS;
             if (r == 6 && !xu_au_avail(XA_R_MIDI)) f |= F_DIS;
             if (xt_readonly && r != 5) f |= F_DIS;
-            xu_cg = (G_OPT0 + r); xu_cf = fs; xu_add(K_BTN, A_OPT, r * 8 + v, x + v * bw, y, bw - 3, rh - 2, TU_SV0 + r * 5 + v, f | 0);
+            xu_cg = (G_OPT0 + r); xu_cf = fs; xu_add(K_BTN, A_OPT, r * 8 + v, x + v * bw, y, bw - 5, rh - 2, TU_SV0 + r * 5 + v, f | 0);
         }
         y += rh + 2;
     }
     i = xu_add(K_LABEL, A_NONE, XT_C_GOLD, xu_dw[0] + 10, y + 2, xu_dw[2] - 20, rh, xu_au_route(), F_CENTRE);
     y = xu_dw[1] + xu_dw[3] - bh - 8;
-    xu_cg = G_BTNS; xu_add(K_BTN, A_OK, 0, xu_dw[0] + xu_dw[2] / 2 - 60, y, 120, bh, TU_DONE, F_FOC | F_PRIM);
+    xu_cg = G_BTNS; xu_add(K_BTN, A_OK, 0, xu_dw[0] + (xu_dw[2] / 2 & ~7) - 64, y, 120, bh, TU_DONE, F_FOC | F_PRIM);
 }
 
 /* Help: Keys / How to / Credits; lines from the help record, the credits
@@ -285,9 +289,9 @@ static void xu_help_build(void)
     bh = xu_bh();
     lh = bx_fonth(xu_fsm) + 1;
     y = xu_dpanel(1000, 1000, TU_HELPTITLE);
-    tw = (xu_dw[2] - 20) / 3;
+    tw = xu_row(xu_dw[0] + 8, xu_dw[2] - 16, 3);
     for (k = 0; k < 3; k++) {
-        xu_cg = G_TABS; xu_add(K_TAB, A_HPAGE, k, xu_dw[0] + 10 + k * tw, y, tw - 2, bx_fonth(xu_fbody) + 6, TU_HP0 + k,
+        xu_cg = G_TABS; xu_add(K_TAB, A_HPAGE, k, xu_rx + k * tw, y, tw - 2, bx_fonth(xu_fbody) + 6, TU_HP0 + k,
             F_FOC | (xu_hpage == k ? F_ON : 0));
     }
     y += bx_fonth(xu_fbody) + 10;
@@ -301,9 +305,9 @@ static void xu_help_build(void)
         xu_cf = xu_fsm; xu_add(K_COLS, A_NONE, colour, xu_dw[0] + 14, y + k * lh, xu_dw[2] - 28, lh, s, 0);
     }
     y = xu_dw[1] + xu_dw[3] - bh - 8;
-    xu_cg = G_BTNS; xu_add(K_BTN, A_HPREV, 0, xu_dw[0] + 12, y, 90, bh, TU_UP, F_FOC | (xu_htop ? 0 : F_DIS));
-    xu_cg = G_BTNS; xu_add(K_BTN, A_HNEXT, 0, xu_dw[0] + 106, y, 90, bh, TU_DOWN, F_FOC | (xu_htop + xu_hlines < n ? 0 : F_DIS));
-    xu_cg = G_BTNS; xu_add(K_BTN, A_OK, 0, xu_dw[0] + xu_dw[2] - 132, y, 120, bh, TU_CLOSE, F_FOC | F_PRIM);
+    xu_cg = G_BTNS; xu_add(K_BTN, A_HPREV, 0, xu_dw[0] + 16, y, 86, bh, TU_UP, F_FOC | (xu_htop ? 0 : F_DIS));
+    xu_cg = G_BTNS; xu_add(K_BTN, A_HNEXT, 0, xu_dw[0] + 112, y, 86, bh, TU_DOWN, F_FOC | (xu_htop + xu_hlines < n ? 0 : F_DIS));
+    xu_cg = G_BTNS; xu_add(K_BTN, A_OK, 0, xu_dw[0] + ((xu_dw[2] - 136) & ~7), y, 120, bh, TU_CLOSE, F_FOC | F_PRIM);
 }
 
 void xu_dlg_build(void)
