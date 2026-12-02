@@ -1389,13 +1389,14 @@ and the number of glyph cells in a repaint stay the same.
 
 | Forced repaint, median of three guest cycle counts | One-column base | CGA sides | Change at 4.77 MHz |
 |---|---:|---:|---:|
-| Disk, 322×155, `wm_draw_win.chrome` to `.shadow` (exclusive) | 61,694 | 58,563 | −0.66 ms |
-| Chooser default Open, disabled, `os88ui_btn` to `.out` | 62,969 | 63,226 | +0.054 ms |
-| Same button, enabled | 62,825 | 63,010 | +0.039 ms |
+| Disk, 322×155, `wm_draw_win.chrome` to `.shadow` (exclusive) | 61,766 | 58,563 | −0.67 ms |
+| Chooser default Open, disabled, complete `os88ui_kbtn` call | 63,324 | 62,940 | −0.081 ms |
+| Same button, enabled | 63,172 | 62,788 | −0.081 ms |
 
 Execution breakpoints bracket ordinary desktop paint after setting
 `cp_dirty`. Disk includes clip setup and excludes the shadow and client.
-The button includes its caption and default ring. A CGA drag was also
+Button timing runs from entry through return to the caller and includes
+its caption and default ring. A CGA drag was also
 compared with a forced full repaint after release, on both the bare
 desktop and over Note Pad. The vacated columns matched.
 
