@@ -16,3 +16,9 @@ The guest captures, tested modes and disk verification are in the
 The structural gates compare each Setup floppy with its ordinary system
 disk. The `setupwizard` QEMU row exercises both media choices and verifies
 the installed files, settings and boot. The `setupfixed` row installs from USB and CD, boots the result and forces a source-device write refusal.
+
+## Appearance revision
+
+- [ ] Give headings and controls readable sizes appropriate to each screen.
+- [ ] Ship color artwork on color surfaces and retain the original contrast on monochrome screens.
+- [ ] Group choices with their help, align the page and navigation, and verify keyboard and mouse controls from CGA through VESA.

@@ -241207,15 +241207,18 @@ The `SETUP` argument enables the dedicated media and driver choices. Desktop
 and Control Panel launches keep their ordinary install or upgrade workflow.
 A `CHECK` that has nothing to install still exits before opening a window.
 
-The fullscreen sheet spans the live viewport. Its left quarter holds the
-illustration and stage list. The page, divider, bottom action row and key
-hints anchor to the remaining space. Art is fitted inside the rail before
-packing. CGA (640 × 200), Hercules (720 × 348) and EGA (640 × 350) have
-separate rasters for their 4:3 CRT pixel shapes. VGA and VESA use
-square-pixel cuts. Monochrome cards receive their native bit polarity.
-One header carries the System chip and kernel edition. Each page uses its
-own heading, inverse selections and standard action buttons. The fullscreen
-owner supplies the surface from the first visible frame.
+The fullscreen sheet spans the live viewport. The left rail shows the
+physical-aspect-correct illustration and the current installation stage.
+The work area groups the page heading, available choices and contextual
+help. The bottom actions and their hit rectangles track the live bounds.
+Larger displays use a distinct heading and roomier controls. The 200-line
+layout keeps the complete page, help and actions on-screen.
+
+The illustration has separate 4:3 CRT cuts for CGA (640×200), Hercules
+(720×348) and EGA (640×350), and square-pixel cuts for VGA and VESA.
+On a color drawing surface the jacket, label and highlights use the native
+palette. A one-bit surface uses a dedicated high-contrast raster. A
+selection remains recognizable by shape or inverse text on either display.
 
 N/P select a row, B goes back, and Enter takes the default action. Cursor
 keys also work when the OS passes them to the application. T or a click

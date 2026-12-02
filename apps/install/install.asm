@@ -735,7 +735,14 @@ in_b_welcome:
     mov si, in_s_hflop
     cmp byte [in_setup], 0
     je .help
+    mov si, in_probe_help
+    cmp al, 2
+    je .help
     mov si, in_setup_help
+    cmp byte [in_setup], 2
+    jne .probe_result
+    mov si, in_fixed_media
+.probe_result:
     cmp byte [in_triednic], 0
     je .help
     cmp byte [in_net], NET_NONE
@@ -769,8 +776,7 @@ in_b_welcome:
 .local:
     cmp byte [in_setup], 0
     je .out
-    mov word [in_lines+12], in_welcome_next
-    mov word [in_lines+14], in_welcome_review
+    mov word [in_lines+12], in_welcome_review
 .out:
     ret
 
@@ -887,7 +893,7 @@ in_b_confirm:
     mov word [in_head], in_h_confirm
     mov si, in_t_confirm
     call in_text
-    mov word [in_lines+2], in_lb1   ; built: '  disk 1, slot 1 (31 MB, C:),'
+    mov word [in_lines+2], in_lb1   ; built: 'Disk 1, slot 1 (31 MB, C:)'
     mov ax, in_s_cfnet
     cmp byte [in_netsrc], 0
     jne .source
@@ -1984,12 +1990,12 @@ in_tomode:
     mov al, P_MODE
     jmp in_go
 
-; in_cfline - in_lb1 = '  disk 1, slot 2 (31 MB, C:),'. Keeps SI (the
+; in_cfline - in_lb1 = 'Disk 1, slot 2 (31 MB, C:)'. Keeps SI (the
 ; window, which in_go is about to want)
 in_cfline:
     push si
     mov di, in_lb1
-    mov si, in_s_cfdisk
+    mov si, in_s_disk
     call in_cat
     mov ax, [in_dev]
     inc ax
@@ -2018,9 +2024,7 @@ in_cfline:
     inc di
     inc di
 .nol:
-    mov byte [di], ')'
-    mov byte [di+1], ','
-    mov byte [di+2], 0
+    mov word [di], ')'
     pop si
     ret
 
@@ -2850,7 +2854,7 @@ in_tpl:     dw 148, 24, IN_W, IN_H
 in_ttl:     db 'Install os8088', 0
 
 ; --- headings ---
-in_h_welcome: db 'Install os8088 on a hard disk', 0
+in_h_welcome: db 'Choose an install source', 0
 in_h_upgrade: db 'Upgrade os8088 on this hard disk', 0
 in_h_drive:   db 'Step 1 of 4:  the hard disk', 0
 in_h_slot:    db 'Step 2 of 4:  where to put it', 0
@@ -2890,14 +2894,14 @@ in_t_done:
     dw in_d2
     db 0xFF
 
-in_c0:  db 'INSTALL is ready. It will use', 0
-in_c3:  db '  and copy both floppies onto it.', 0
-in_c7:  db 'The machine is busy while it copies.', 0
+in_c0:  db 'Destination', 0
+in_c3:  db 'Source: system and apps floppies', 0
+in_c7:  db 'Choose Install to begin writing.', 0
 in_a0:  db 'The system is on: the hard disk boots.', 0
 in_a3:  db 'Now take the system disk out of drive A:', 0
 in_a4:  db 'put the APPS disk in, and click Continue.', 0
 in_a6:  db 'Skip leaves them off the hard disk.', 0
-in_d0:  db 'os8088 is installed on the hard disk.', 0
+in_d0:  db 'The hard disk is ready to boot.', 0
 in_d2:  db 'Take the floppy out, then click Restart.', 0
 
 ; --- the network (SPEC.md 117.10) ---
@@ -2914,7 +2918,7 @@ in_s_floppy:  db 'Floppy disks', 0
 in_s_hlook:   db 'Looking for a newer os8088...', 0
 in_s_hnet:    db 'Downloads the system and all the apps.', 0
 in_s_hflop:   db 'Uses the system disk, then the apps disk.', 0
-in_s_cfnet:   db '  and copy os8088 from the network.', 0
+in_s_cfnet:   db 'Source: network release', 0
 in_s_chk0:    db 'Do not check for updates', 0
 in_s_chk1:    db 'Check for updates at startup', 0
 TOASTSTR in_s_tuptodate, 'os8088 is up to date'  ; toasts: 24 characters at most
@@ -2940,8 +2944,8 @@ IN_LNKCMP equ $ - in_lnkrec        ; what in_autoread compares
 in_s_loff:    db 'Do not switch the machine off.', 0
 in_s_ldone:   db 'Finished.', 0
 in_s_lapps:   db 'Next: the apps disk.', 0
-in_s_cfkeep:  db '  keeping the files on it,', 0
-in_s_cferase: db '  ERASING everything on it,', 0
+in_s_cfkeep:  db 'Keep existing files and settings.', 0
+in_s_cferase: db 'Erase all files on this partition.', 0
 in_s_skipped: db 'The apps disk was not copied.', 0
 in_s_stop0:   db 'The install stopped:', 0
 in_s_stopsys: db 'The hard disk was not made bootable.', 0
@@ -2976,7 +2980,6 @@ in_s_mb:      db ' MB', 0
 in_s_open:    db ' (', 0
 in_s_pick:    db '). Pick a partition:', 0
 in_s_comma:   db ', ', 0
-in_s_cfdisk:  db '  disk ', 0
 in_s_cfslot:  db ', slot ', 0
 in_s_kernel:  db 'KERNEL.SYS', 0
 
@@ -2988,9 +2991,9 @@ in_s_hfree:   db 'Free space: INSTALL makes a partition.', 0
 in_s_hfmt:    db 'Not formatted: INSTALL formats it.', 0
 
 ; --- the mode page ---
-in_s_mode0:   db 'What happens to the files on it?', 0
-in_s_keep:    db 'Keep them, and upgrade os8088', 0
-in_s_erase:   db 'Erase it and install fresh', 0
+in_s_mode0:   db 'How should Setup use this partition?', 0
+in_s_keep:    db 'Keep files and upgrade os8088', 0
+in_s_erase:   db 'Format for a fresh install', 0
 in_s_mkeep1:  db 'The system and programs are replaced;   ', 0
 in_s_mkeep2:  db 'your own files and settings stay.       ', 0
 in_s_merase1: db 'EVERYTHING on the partition is deleted. ', 0

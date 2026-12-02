@@ -149,19 +149,19 @@ in_wire_wake:
 in_local_fixed:   db 'Install from this Setup USB or CD', 0
 in_fixed_title:   db 'Use the Setup USB or CD', 0
 in_fixed_media:   db 'The system and apps are on this medium.', 0
-in_fixed_target:  db 'Next, choose a different disk to install.', 0
-in_fixed_confirm: db '  and copy the system and included apps.', 0
+in_fixed_target:  db 'Next, choose a separate hard disk.', 0
+in_fixed_confirm: db 'Source: this USB or CD, including apps', 0
 in_fixed_restart: db 'Remove the USB or CD, then Restart.', 0
 in_setup_source_disk:  db 'Setup media (protected)', 0
 in_setup_unknown_disk: db 'BIOS disk identity unknown', 0
 in_setup_target_hint:  db 'Choose a different BIOS hard disk.', 0
 in_local_label:   db 'Install from this Setup disk', 0
-in_welcome_next:  db 'Next, choose the media, disk and drivers.', 0
-in_welcome_review: db 'Review your choices before Setup writes.', 0
+in_probe_help:    db 'Try the ISA Ethernet driver on this PC.', 0
+in_welcome_review: db 'You will review changes before writing.', 0
 in_media_title:   db 'Choose installation disks', 0
 in_media_prompt:  db 'What should Setup copy to the hard disk?', 0
-in_media_pair:    db 'Setup disk and apps disk', 0
-in_media_single:  db 'Setup disk only', 0
+in_media_pair:    db 'Core system and apps (two disks)', 0
+in_media_single:  db 'Core system only (one disk)', 0
 in_pair_unknown:  db 'Use the APPS disk beside this Setup disk.', 0
 in_pair144:       db 'Matching software disk: APPS-144.IMG', 0
 in_pair120:       db 'Matching software disk: APPS-120.IMG', 0
@@ -172,7 +172,7 @@ in_media_folder:  db 'Use the pair from the 286-PLUS folder.', 0
 %else
 in_media_folder:  db 'Use the pair from the same size folder.', 0
 %endif
-in_only_confirm:  db '  and copy the Setup disk only.', 0
+in_only_confirm:  db 'Source: Setup disk only', 0
 in_wire_title:    db 'Add software from The Wire', 0
 in_wire_ready:    db 'Your network driver is ready.', 0
 in_wire_intro:    db 'The Wire lists optional os8088 packages.', 0
@@ -186,7 +186,7 @@ in_wire_client:   db 'THEWIRE.O88', 0
 in_probe_name:    db 'Look for an Ethernet card', 0
 in_probe_miss:    db 'Ethernet driver did not attach.', 0
 in_net_absent:    db 'no active network driver', 0
-in_setup_help:    db 'Use this medium as the system source.', 0
+in_setup_help:    db 'Choose core files or optional apps next.', 0
 in_onlysys:       db 0
 in_triednic:      db 0
 in_isanic:        db 0
