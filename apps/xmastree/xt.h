@@ -177,6 +177,7 @@ int  xt_queue_busy(void);
 int  xt_queue_big(void);        /* 1 = a large repaint is in flight */
 #define XT_BIG_ROWS    64       /* ...more rows than this queued */
 int  xt_render_slice(void);     /* lock held, clip armed: 1 = more remains */
+int  xt_queue_meets(int x1, int y1, int x2, int y2);    /* a queued rect meets it */
 void xt_kick(void);             /* post a wake: the queue drains from onwake */
 void xt_flush(void);            /* lock-held callbacks: draw a slice NOW */
 int  xt_flush_room(void);       /* the UI's click, before its rebuild: the room
@@ -351,7 +352,7 @@ void xt_pf_mark(int i);
 void xt_pf_span(int i, int from);
 unsigned xt_pf_elapsed(int from);   /* since mark[from], <= 65535 (55 ms) */
 void xt_perf_input(void);       /* UI: call where an input starts work */
-void xt_perf_input_up(void);    /* a mouse-up: only when no input is still drawing */
+extern int xt_pf_armed;         /* 0 when no input is drawing */
 void xt_perf_settle(void);      /* an input's callback ends: drained -> DONE */
 void xt_perf_reset(void);       /* zero every max */
 
@@ -364,7 +365,7 @@ void xt_perf_reset(void);       /* zero every max */
  * read - it invalidates what it changed itself. UI. */
 int  xt_ui_key(int ascii, int scan);
 int  xt_ui_click(int x, int y);
-void xt_ui_mouseup(int x, int y);
+int  xt_ui_mouseup(int x, int y);   /* 1: it had something to end (a press, a drag) */
 /* close negotiation: 0 = not now (the UI is asking to save). UI. */
 int  xt_ui_may_close(void);
 /* the menu bar the window carries, and its commands (os88_oncmd). UI. */
