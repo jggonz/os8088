@@ -121,12 +121,16 @@ class C:
     def disk_prompt(self, tag):
         """the ask box is the insert-disk prompt: shoot, insert, Retry"""
         n = 0
-        while self.word("_xc_ask") == 7 and n < 3:      # XC_A_DISK
+        while self.word("_xc_ask") == 7 and n < (8 if tag == "reload" else 3):      # XC_A_DISK
             n += 1
             self.drained("the prompt")
             self.shot("disk-prompt-%s-%d" % (tag, n))
-            self.say("insert-disk prompt (%s)" % tag)
-            self.swap_to(self.disks[self.dset["XMCGA.XPK"]])
+            p = M.pkg_read(self.m, self.win, self.sym["_xc_ask_l1"], 2)
+            l1 = M.pkg_read(self.m, self.win, p[0] | (p[1] << 8), 64).split(b"\0")[0].decode("latin-1")
+            self.say("insert-disk prompt (%s): %r" % (tag, l1))
+            self.res.setdefault("prompts", []).append([tag, l1, os.path.basename(self.inB)])
+            want = self.dset["prog"] if "program disk" in l1 else self.dset["XMCGA.XPK"]
+            self.swap_to(self.disks[want])
             self.key("Enter")                           # Retry (the first answer)
             self.g(2)
             self.until(lambda: self.word("_xt_loading") == 0 if "_xt_loading" in self.sym else True,
@@ -181,6 +185,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--env", required=True, choices=sorted(ENVS))
     ap.add_argument("--out")
+    ap.add_argument("--tree", type=int, default=6)
     ap.add_argument("--steps", default="panels,rooms,trees,place,effects,save,leave,reload")
     a = ap.parse_args()
     cfg = ENVS[a.env]
@@ -285,8 +290,11 @@ def main():
                 c.drained("tree picker page 2")
                 c.shot("trees-p2")
                 c.key("PageUp")
-                c.key("ArrowDown", 5)                   # Snowy Fir
-                c.until(lambda: c.word("_xc_pre_id") == 6, "Snowy Fir's preview", 60)
+                if a.tree > 8:
+                    c.key("PageDown")
+                    c.g(1.5)
+                c.key("ArrowDown", (a.tree - 1) % 8)    # Snowy Fir by default
+                c.until(lambda: c.word("_xc_pre_id") == a.tree, "tree %d's preview" % a.tree, 60)
                 c.drained("the tree preview")
                 c.shot("trees-snowy")
                 c.key("Enter")
@@ -295,6 +303,118 @@ def main():
                 c.until(lambda: c.word("_xc_screen") == S_EDIT, "the editor", 120)
                 c.drained("the editor", 120)
                 c.shot("editor-bare")
+            def msg():
+                p = M.pkg_read(c.m, c.win, sym["_xc_msg"], 2)
+                p = p[0] | (p[1] << 8)
+                return M.pkg_read(c.m, c.win, p, 48).split(b"\0")[0].decode("latin-1") if p else ""
+
+            def pick(tabkey, want):
+                c.key(tabkey)
+                c.drained("the tab")
+                for k in range(14):
+                    c.key("Enter")
+                    c.drained("the pick")
+                    if c.word("_xc_pick_def") == want:
+                        return True
+                    c.key("Escape")
+                    c.drained("unpick")
+                    c.key(tabkey)
+                    c.key("ArrowRight", k + 1)
+                    c.drained("the strip focus")
+                return False
+
+            def grid_click(points, tag):
+                n0 = c.word("_xt_nitems") & 0xFF
+                for (x, y) in points:
+                    c.mouse_to(x, y)
+                    c.g(0.3)
+                    c.ui.mo.click(*c.ui.mo.where())
+                    c.g(0.8)
+                    c.drained(tag)
+                    if (c.word("_xt_nitems") & 0xFF) > n0:
+                        return (x, y), msg()
+                return None, msg()
+
+            if "star" in steps:
+                ok = pick("Digit3", 10)
+                res["star_picked"] = ok
+                c.shot("star-picked")
+                pts = [(x, y) for y in range(170, 60, -6) for x in range(60, 200, 8)]
+                where, m = grid_click(pts, "the star")
+                res["star"] = {"tree": a.tree, "at": where, "status": m, "items": c.word("_xt_nitems") & 0xFF}
+                c.say("star on tree %d: %s" % (a.tree, res["star"]))
+                c.key("Escape")
+                c.drained("after the star")
+                c.shot("star-on-tree-%02d" % a.tree)
+            if "hidden" in steps:
+                ok = pick("Digit2", 25)                 # the wreath, a wall item
+                res["wreath_picked"] = ok
+                n0 = c.word("_xt_nitems") & 0xFF
+                tries = []
+                for (x, y) in [(x, y) for y in range(80, 132, 8) for x in range(166, 200, 6)]:
+                    c.mouse_to(x, y)
+                    c.g(0.5)
+                    c.drained("the pointer")
+                    c.ui.mo.click(*c.ui.mo.where())
+                    c.g(0.8)
+                    c.drained("the click")
+                    tries.append([x, y, msg(), (c.word("_xt_nitems") & 0xFF) - n0])
+                    if "hides" in tries[-1][2]:
+                        c.shot("hidden-refused-%d-%d" % (x, y))
+                        break
+                    if tries[-1][3]:                    # it went down: take it back off
+                        c.ctrl("KeyZ")
+                        c.drained("undo")
+                        n0 = c.word("_xt_nitems") & 0xFF
+                res["hidden"] = tries
+                c.say("wreath behind the canopy: %s" % tries)
+                c.key("Escape")
+                c.drained("after the wreath")
+            if "relaunch" in steps:                    # the 360 KB relaunch after swaps: package or OS?
+                rl = res.setdefault("relaunch", {})
+                rl["in_B_at_leave"] = os.path.basename(c.inB)
+                c.ctrl("KeyQ")
+                c.g(2)
+                if c.word("_xc_ask"):
+                    c.shot("relaunch-leave-ask")
+                    c.key("ArrowRight")                 # Don't save
+                    c.key("Enter")
+                M.guest_sleep(ui.m, 6)
+                ui.m.run()
+                rl["windows_after_leave"] = ui.titles()
+                ww, hh, dd = ui.m.fbuf()
+                M.write_png_rgb(os.path.join(out, "relaunch-1-left.png"), ww, hh, dd)
+                c.swap_to(c.disks[dset["prog"]])
+                rl["in_B_at_relaunch"] = os.path.basename(c.inB)
+                for attempt, how in ((1, "Disk window as it stands"), (2, "after the Disk window is reopened on B:"),
+                                     (3, "after Nav > Refresh with the program disk in")):
+                    if attempt == 2:
+                        ui.open_drive("B")
+                        M.guest_sleep(ui.m, 2)
+                    if attempt == 3:
+                        ui.open_drive("B")
+                        ui.menu_pick("Nav", "Refresh")
+                        M.guest_sleep(ui.m, 3)
+                    try:
+                        rl["listing_%d" % attempt] = [str(e)[:40] for e in (ui.listing() or [])]
+                    except Exception as e:
+                        rl["listing_%d" % attempt] = "unreadable: %s" % e
+                    try:
+                        c.win = ui.open("XMASCGA.O88", limit=60)
+                        rl["attempt_%d" % attempt] = "%s: OPENED" % how
+                        c.until(lambda: c.word("_xc_screen") == S_WELCOME, "Welcome on relaunch", 90)
+                        c.drained("Welcome on relaunch")
+                        c.shot("relaunch-%d-welcome" % attempt)
+                        break
+                    except Exception as e:
+                        rl["attempt_%d" % attempt] = "%s: %s" % (how, " | ".join(
+                            l.strip() for l in str(e).splitlines() if "ld_status" in l or "LD_" in l)[:300] or str(e)[:300])
+                        M.guest_sleep(ui.m, 0.3)
+                        rl["toast_%d" % attempt] = ui.toast()
+                        ww, hh, dd = ui.m.fbuf()
+                        M.write_png_rgb(os.path.join(out, "relaunch-%d-refused.png" % attempt), ww, hh, dd)
+                        M.guest_sleep(ui.m, 4)
+                c.say("relaunch: %s" % rl)
             if "place" in steps:
                 c.shot("strip-tree")                    # the strip is up, focus on the bauble
                 n0 = c.word("_xt_nitems") & 0xFF
@@ -366,7 +486,10 @@ def main():
                 c.shot("save-slots")
                 c.key("Enter")
                 c.g(4)
-                if c.word("_xc_ask"):
+                if c.word("_xc_ask") == 7:              # the program-disk prompt (qa2-01's fix)
+                    c.disk_prompt("save")
+                    c.g(3)
+                elif c.word("_xc_ask"):
                     c.shot("save-ask")
                     c.key("Enter")
                     c.g(3)

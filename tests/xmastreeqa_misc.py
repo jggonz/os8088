@@ -173,6 +173,164 @@ def missing(out, res):
             shot(ui.m, out, "after-ok-%ds" % t)
 
 
+def rmissing(out, res):
+    """XMASCGA's "Back to the window" on a disk without XMASTREE.O88: from Welcome
+    (no scene) and from the editor (an unsaved scene). What it says, whether it
+    stays, and whether the scene survives."""
+    os.environ["OS88_EMU"] = "qemu"
+    from os88fat import Fat12
+    img = os.path.join(out, "xmastree-nowin.img")
+    shutil.copyfile(os.path.join(ROOT, "build/xmastree.img"), img)
+    v = Fat12(img)
+    v.delete("XMASTREE.O88")
+    v.save()
+    csym = xmascga4.symbols()
+    with os88ui.boot(os.path.join(ROOT, "build/os8088.img"), apps=img, machine="os8088_xt_vga",
+                     quick=True) as ui:
+        ui.open_drive("B")
+        h0 = heap(ui)
+
+        def launch():
+            cw = ui.open("XMASCGA.O88")
+            cpk = M.Pkg(ui.m, cw)
+            M.until(ui.m, lambda _: struct.unpack("<h", cpk.read(csym["_xc_vseg"], 2))[0] == -0x4800
+                    and struct.unpack("<h", cpk.read(csym["_xc_screen"], 2))[0] == 0, "XMASCGA's Welcome", guest=120)
+            M.guest_sleep(ui.m, 3)
+            return cpk
+
+        def cw_(cpk, n):
+            return struct.unpack("<h", cpk.read(csym[n], 2))[0]
+
+        def key(k, n=1):
+            for _ in range(n):
+                ui.press(k, done=False)
+                M.guest_sleep(ui.m, 0.15)
+
+        def watch(tag):
+            seen = []
+            for t in (0.4, 1.2, 2.5, 6.0):
+                M.guest_sleep(ui.m, t - (seen[-1][0] if seen else 0))
+                seen.append((t, ui.toast(), ui.titles()))
+                shot(ui.m, out, "%s-%.1fs" % (tag, t))
+            return [[t, tt, w] for t, tt, w in seen]
+
+        cpk = launch()
+        shot(ui.m, out, "rm-welcome")
+        key("ArrowDown", 4)                            # Back to the window (Continue skipped)
+        M.guest_sleep(ui.m, 0.5)
+        shot(ui.m, out, "rm-welcome-back-focused")
+        key("Enter")
+        res["from_welcome"] = watch("rm-welcome-after")
+        print("from Welcome: %s" % res["from_welcome"], flush=True)
+        res["claims_after_welcome"] = ours(h0, heap(ui))
+        cpk = launch()
+        key("Enter")                                   # New scene
+        M.until(ui.m, lambda _: cw_(cpk, "_xc_screen") == 1, "the room picker", guest=60)
+        M.guest_sleep(ui.m, 3)
+        key("Enter")
+        M.until(ui.m, lambda _: cw_(cpk, "_xc_screen") == 2, "the tree picker", guest=60)
+        M.guest_sleep(ui.m, 3)
+        key("Enter")
+        M.until(ui.m, lambda _: cw_(cpk, "_xc_screen") == 3, "the editor", guest=120)
+        M.guest_sleep(ui.m, 4)
+        key("Enter")                                   # pick the bauble, then click the tree
+        M.guest_sleep(ui.m, 1)
+        n0 = cw_(cpk, "_xt_nitems") & 0xFF
+        vw, vh = ui._word("vid_w"), ui._word("vid_h")
+        for (x, y) in [(x, y) for y in range(110, 60, -8) for x in range(70, 180, 12)]:
+            ui.mo.to(x * vw // 320, y * vh // 200)
+            M.guest_sleep(ui.m, 0.3)
+            ui.mo.click(*ui.mo.where())
+            M.guest_sleep(ui.m, 0.8)
+            if (cw_(cpk, "_xt_nitems") & 0xFF) > n0:
+                break
+        key("Escape")
+        M.guest_sleep(ui.m, 1)
+        res["editor_items"] = cw_(cpk, "_xt_nitems") & 0xFF
+        res["editor_dirty"] = cw_(cpk, "_xt_rev") != cw_(cpk, "_xt_saved_rev")
+        shot(ui.m, out, "rm-editor-before")
+        key("KeyF")                                    # back to the window
+        res["from_editor"] = watch("rm-editor-after")
+        print("from the editor (items %d, unsaved %s): %s" % (res["editor_items"], res["editor_dirty"],
+                                                            res["from_editor"]), flush=True)
+        res["claims_after_editor"] = ours(h0, heap(ui))
+        cpk = launch()                                 # is the scene still anywhere?
+        shot(ui.m, out, "rm-relaunch-welcome")
+        res["relaunch_room_tree_items"] = [cw_(cpk, "_xt_room") & 0xFF, cw_(cpk, "_xt_tree") & 0xFF,
+                                           cw_(cpk, "_xt_nitems") & 0xFF]
+        print("relaunched: room/tree/items %s" % res["relaunch_room_tree_items"], flush=True)
+        ui.m.key("ControlLeft", up=False)
+        ui.press("KeyQ", done=False)
+        ui.m.key("ControlLeft", down=False)
+        M.guest_sleep(ui.m, 6)
+        res["claims_after"] = ours(h0, heap(ui))
+
+
+def osswap(out, res):
+    """the relaunch-after-swap failure WITHOUT either decorator running: list the
+    program disk, swap to 360d (motor stopped), list it, swap back, list, open
+    XMASCGA.O88. MartyPC 5150 CGA, no change line."""
+    os.environ["OS88_EMU"] = ""
+    prog = os.path.join(out, "xmastree360.img")
+    cga = os.path.join(out, "xmastree360d.img")
+    for f in (prog, cga):
+        shutil.copyfile(os.path.join(ROOT, "build", os.path.basename(f)), f)
+    with os88ui.boot(os.path.join(ROOT, "build/os8088-360.img"), apps=prog,
+                     machine="os8088_5150_cga_gla", quick=True) as ui:
+        inb = [prog]
+
+        def swap(img):
+            ui.m.pause()
+            ui.m.flush(1, inb[0])
+            ui.m.mount(1, img)
+            ui.m.run()
+            inb[0] = img
+            M.guest_sleep(ui.m, 4)                     # past the 2 s motor-off countdown
+
+        def listing(tag):
+            ui.open_drive("B")
+            M.guest_sleep(ui.m, 2)
+            lst = [str(e)[:30] for e in (ui.listing() or [])]
+            res["listing_" + tag] = lst
+            shot(ui.m, out, "osswap-" + tag)
+            print("%s: B: holds %s, the window lists %s" % (tag, os.path.basename(inb[0]), lst), flush=True)
+
+        def refresh(tag):
+            ui.open_drive("B")
+            ui.menu_pick("Nav", "Refresh")
+            M.guest_sleep(ui.m, 3)
+            lst = [str(e)[:30] for e in (ui.listing() or [])]
+            res["refreshed_" + tag] = lst
+            shot(ui.m, out, "osswap-refresh-" + tag)
+            print("Nav > Refresh with %s in B: lists %s" % (os.path.basename(inb[0]), lst), flush=True)
+
+        listing("1-program")
+        swap(cga)
+        listing("2-content")
+        if "refresh" in sys.argv:                      # make the kernel READ 360d, as XMASCGA's pack read does
+            refresh("content")
+        swap(prog)
+        listing("3-program-again")
+        try:
+            ui.open("XMASCGA.O88", limit=60)
+            res["open"] = "OPENED"
+        except Exception as e:
+            res["open"] = " | ".join(l.strip() for l in str(e).splitlines() if "ld_status" in l)[:300] or str(e)[:300]
+            res["toast"] = ui.toast()
+        print("open XMASCGA.O88 after the swaps: %s" % res["open"], flush=True)
+        shot(ui.m, out, "osswap-4-open")
+        if res["open"] != "OPENED" and "refresh" in sys.argv:
+            M.guest_sleep(ui.m, 4)
+            refresh("program")
+            try:
+                ui.open("XMASCGA.O88", limit=60)
+                res["open_after_refresh"] = "OPENED"
+            except Exception as e:
+                res["open_after_refresh"] = " | ".join(l.strip() for l in str(e).splitlines() if "ld_status" in l)[:300]
+            print("open after Nav > Refresh on the program disk: %s" % res["open_after_refresh"], flush=True)
+            shot(ui.m, out, "osswap-5-open-after-refresh")
+
+
 def herc(out, res):
     os.environ["OS88_EMU"] = ""
     img = os.path.join(out, "xmastree360.img")
@@ -230,12 +388,12 @@ def small(out, res):
 
 def main():
     what = sys.argv[1]
-    out = os.path.join(ROOT, "build", "xmqa2", "misc-" + what)
+    out = os.path.join(ROOT, "build", "xmqa2", "misc-" + what + ("-refresh" if "refresh" in sys.argv else ""))
     os.makedirs(out, exist_ok=True)
     os.chdir(ROOT)
     res = {"what": what}
     try:
-        {"handoff": handoff, "missing": missing, "herc": herc, "small": small}[what](out, res)
+        {"handoff": handoff, "missing": missing, "herc": herc, "small": small, "rmissing": rmissing, "osswap": osswap}[what](out, res)
         res["status"] = "COMPLETED"
     finally:
         with open(os.path.join(out, "result.json"), "w") as f:

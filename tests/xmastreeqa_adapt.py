@@ -32,6 +32,7 @@ import json
 import os
 import shutil
 import struct
+import subprocess
 import sys
 import time
 
@@ -76,6 +77,8 @@ ENVS = {
                 room=2, tree=2, want=(640, 200, 1)),
     "herc": dict(emu="marty", machine="os8088_5150_herc_gla", image="os8088-360.img", set=SET360,
                  room=4, tree=10, want=(720, 348, 1)),
+    "herc86": dict(emu="86box", machine="os8088_5150_herc_gla", image="os8088-360.img", set=SET360,
+                   room=4, tree=10, want=(720, 348, 1)),
     "ega": dict(emu="86box", machine="xt_ega_640k", image="os8088-360.img", set=SET360,
                 room=4, tree=6, want=(640, 350, 4)),
     "vga": dict(emu="qemu", machine="os8088_xt_vga", image="os8088.img", set=SET144,
@@ -122,7 +125,7 @@ class Sess:
 
     def widgets(self):
         nw = self.word("_xu_nw")
-        if not 0 < nw <= 64:
+        if not 0 < nw <= 96:                    # XU_WMAX: a screen and its dialog (fd4d6fdde)
             return []
         x, y = self.words("_xu_wx", nw), self.words("_xu_wy", nw)
         w, h = self.words("_xu_ww", nw), self.words("_xu_wh", nw)
@@ -132,7 +135,11 @@ class Sess:
                 for i in range(nw)]
 
     def find(self, action, n=None):
-        for wd in self.widgets():
+        ws = self.widgets()
+        if self.word("_xu_dlg") and "_xu_dlg0" in self.S:      # the open dialog's widgets first
+            d0 = self.word("_xu_dlg0")
+            ws = ws[d0:] + ws[:d0]
+        for wd in ws:
             if wd["a"] == action and (n is None or wd["n"] == n):
                 return wd
         return None
@@ -161,6 +168,11 @@ class Sess:
             try:
                 if cond():
                     return t
+                if (getattr(self, "decline_pics", False) and self.word("_xu_dlg") == D_DISK
+                        and self.word("_xu_dcode") == 99 and self.word("_xu_npwhat") == -2
+                        and self.find(A["ANS"], 1) is not None):
+                    self.res.setdefault("pictures_declined", []).append(what)
+                    self.click(A["ANS"], 1, settle=1.0)
             except M.MartyError:
                 pass
             self.g(0.25)
@@ -233,19 +245,31 @@ class Sess:
         for _ in range(tries):
             if self.word("_xu_dlg") != D_DISK:
                 return asked
-            pk = self.word("_xp_err_pack")
-            name = PACKS[pk] if 0 <= pk < len(PACKS) else "?%d" % pk
+            if self.word("_xu_dcode") == 99:            # XU_DC_PROG: the program disk (qa2-01's fix)
+                name = "PROGRAM"
+                npw = self.word("_xu_npwhat")
+                self.res.setdefault("prog_prompts", []).append(
+                    {"npwhat": npw, "what": {-2: "pictures", -1: "load"}.get(npw, "save slot %d" % npw),
+                     "scr": self.word("_xu_scr"), "inB": os.path.basename(self.inB)})
+                self.say("program-disk prompt: %s" % self.res["prog_prompts"][-1])
+            else:
+                pk = self.word("_xp_err_pack")
+                name = PACKS[pk] if 0 <= pk < len(PACKS) else "?%d" % pk
             asked.append(name)
             self.settle("the insert-disk dialog")
             self.shot("disk-prompt-%d-%s" % (len(asked), name.split(".")[0]))
             self.say("insert-disk dialog asks for %s (xp_err=%d)" % (name, self.word("_xp_err")))
-            want = self.disks.get(self.dset.get(name, ""))
+            want = self.disks.get(self.dset["prog"] if name == "PROGRAM" else self.dset.get(name, ""))
             if want is None:
                 raise SystemExit("qa2: the dialog asks for %s, which no disk of this set holds" % name)
             if want == self.inB:
                 self.say("  ...but that disk IS in B: - a wrong prompt")
                 self.res.setdefault("defects", []).append("disk prompt for %s while it is in B:" % name)
             self.swap_to(want)
+            if self.word("_xu_dlg") != D_DISK or self.find(A["ANS"], 0) is None:
+                self.say("  ...the prompt closed by itself while the disk went in")
+                self.res.setdefault("prompt_closed_itself", []).append(name)
+                continue
             self.click(A["ANS"], 0, settle=1.0)
             self.until(lambda: self.word("_xt_loading") == 0, "the retried load", 120)
             self.g(1.0)
@@ -503,11 +527,69 @@ def place_wall_mouse(s, defid, avoid_x, what):
     return placed == 1
 
 
+def hidden_check(s):
+    """qa2-14: a wreath (wall item) wholly behind the canopy is refused, XT_R_HIDDEN (26)"""
+    idx = palette_index(s, TAB_ROOM, DEC_WREATH)
+    cell = s.find(A["CELL"], idx)
+    s.click_at(cell["x"] + cell["w"] // 2, cell["y"] + cell["h"] // 2)
+    s.until(lambda: s.word("_xu_tool") == DEC_WREATH, "the wreath picked")
+    rx, ry, rw, rh = s.state()["lr"][LR_ROOM]
+    seen = {}
+    for ly in range(60, 260, 10):
+        for lx in range(40, 440, 10):
+            s.ui.mo.to(rx + lx, ry + s.words("_xt_rowinv", 1, ly)[0])
+            s.g(0.12)
+            r = s.byte("_xt_pt_reason")
+            seen[r] = seen.get(r, 0) + 1
+            if r == 26:
+                s.shot("hidden-preview")
+                n0 = s.byte("_xt_nitems")
+                s.ui.mo.click(*s.ui.mo.where())
+                s.g(1.0)
+                s.settle("after the refused click")
+                s.res["hidden"] = {"at_logical": [lx, ly], "placed": s.byte("_xt_nitems") - n0, "reasons_seen": seen}
+                s.say("wreath behind the canopy: %s" % s.res["hidden"])
+                s.shot("hidden-refused")
+                s.key("Escape")
+                return
+    s.res["hidden"] = {"never": True, "reasons_seen": seen}
+    s.say("no point gave XT_R_HIDDEN: %s" % seen)
+    s.key("Escape")
+
+
+def candle_check(s):
+    """the candles' flame on this display: frames 0.15 s apart, the pixels that change"""
+    ok = place_by_mouse(s, TAB_ROOM, 29, 300, 300, "candles on the floor")
+    s.res["candle_placed"] = ok
+    s.settle("after the candles", 60)
+    frames = []
+    for i in range(10):
+        w, h, data = s.m.fbuf()
+        frames.append((w, h, bytes(data)))
+        M.write_png_rgb(os.path.join(s.out, "candle-%02d.png" % i), w, h, data)
+        s.g(0.15)
+    w, h = frames[0][0], frames[0][1]
+    changed = []
+    for i in range(1, len(frames)):
+        a, b = frames[i - 1][2], frames[i][2]
+        px = [(k // 3) for k in range(0, len(a), 3) if a[k:k + 3] != b[k:k + 3]]
+        changed.append(len(px))
+        if px:
+            xs = [p % w for p in px]; ys = [p // w for p in px]
+            s.res.setdefault("candle_bbox", []).append([min(xs), min(ys), max(xs), max(ys)])
+    s.res["candle_changed_px"] = changed
+    s.say("candle frames: pixels changed per step %s, boxes %s" % (changed, s.res.get("candle_bbox", [])[:4]))
+
+
 def toggle(s, action, what):
     wd = s.find(action)
     if wd is None and s.find(A["TAB"], TAB_MORE) is not None:
         s.click(A["TAB"], TAB_MORE)
         s.settle("the More tab")
+        wd = s.find(action)
+    if wd is None and s.find(A["TAB"], TAB_ROOM) is not None:     # FULL / MID: effects on the Room tab
+        s.click(A["TAB"], TAB_ROOM)
+        s.settle("the Room tab")
         wd = s.find(action)
     if wd is None:
         s.say("%s: no control on this layout" % what)
@@ -573,6 +655,60 @@ def shiftprobe(s):
     s.res["shiftprobe"] = rows
     s.key("Escape")
     s.g(1)
+
+
+def resolve_dialogs(s, tag, secs=180):
+    """after a change: decline the selector-pictures prompt (keeps the content disk in),
+    answer a pack prompt with its disk, Remap / Keep what fits on a question"""
+    t = 0
+    while t < secs:
+        d = s.word("_xu_dlg")
+        if d == D_DISK:
+            if s.word("_xu_dcode") == 99 and s.word("_xu_npwhat") == -2:
+                s.res.setdefault("pictures_declined", []).append(tag)
+                s.click(A["ANS"], 1, settle=1.0)
+            else:
+                s.answer_disk()
+        elif d == D_ASK:
+            s.click(A["ANS"], 0, settle=1.0)
+        elif s.word("_xt_loading") == 0 and s.word("_xu_pend") == 0 and s.word("_xu_scr") == S_EDIT:
+            return
+        s.g(0.5)
+        t += 0.5
+    raise SystemExit("qa2: %s never settled (dlg %d)" % (tag, s.word("_xu_dlg")))
+
+
+def change_to(s, kind, i):
+    item, scr = ("Change Space...", S_SPACE) if kind == "room" else ("Change Tree...", S_TREE)
+    if s.byte("_xt_room" if kind == "room" else "_xt_tree") == i:
+        return
+    s.ui.menu_pick("Decorate", item)
+    s.until(lambda: s.word("_xu_scr") == scr or s.word("_xu_dlg") == D_DISK, "the %s selector" % kind)
+    s.until(lambda: s.word("_xu_scr") == scr and s.word("_xu_dlg") != D_DISK, "the %s selector" % kind)
+    s.settle("the selector", 120)
+    pick_card(s, i)
+    s.g(1)
+    resolve_dialogs(s, "%s %d" % (kind, i))
+    s.until(lambda: s.byte("_xt_room" if kind == "room" else "_xt_tree") == i, "%s %d" % (kind, i), 180)
+    s.settle("%s %d" % (kind, i), 180)
+
+
+def mono(s, rooms, trees):
+    """qa2-05 / qa2-09 on the glass: a bauble on Classic Fir, then each busy room
+    through the weak trees (Remap carries the bauble along)"""
+    s.decline_pics = True
+    change_to(s, "room", rooms[0])
+    change_to(s, "tree", 1)
+    s.shot("mono-before-bauble")
+    place_by_keys(s, TAB_TREE, DEC_BAUBLE, ["ArrowUp", "ArrowUp"], "bauble on Classic Fir")
+    s.key("Escape")
+    s.settle("after the bauble")
+    for r in rooms:
+        change_to(s, "room", r)
+        for t in trees:
+            change_to(s, "tree", t)
+            s.shot("mono-R%02d-T%02d" % (r, t))
+            s.res.setdefault("mono", []).append([r, t, s.byte("_xt_nitems")])
 
 
 def tour(s, cfg):
@@ -661,6 +797,12 @@ def session(args, cfg, out):
         s.shot("editor-bare")
         if "shiftprobe" in steps:
             shiftprobe(s)
+        if "hidden" in steps:
+            hidden_check(s)
+        if "candle" in steps:
+            candle_check(s)
+        if "mono" in steps:
+            mono(s, [int(x) for x in args.rooms.split(",")], [int(x) for x in args.trees.split(",")])
         if "tour" in steps:
             tour(s, cfg)
         if "place" in steps:
@@ -689,6 +831,43 @@ def session(args, cfg, out):
                 s.res["fire_off"] = toggle(s, A["FIRE"], "fire off")
             s.settle("effects off", 120)
             s.shot("effects-off")
+        if "high" in steps:                      # Settings > Effect quality: High (A_OPT 5*8+3)
+            s.ui.menu_pick("File", "Settings...")
+            s.until(lambda: s.word("_xu_dlg") == D_SET, "the Settings dialog")
+            s.until(lambda: s.find(A["OPT"], 5 * 8 + 3) is not None, "the Settings rows", 60)
+            s.settle("Settings")
+            s.shot("settings-before-high")
+            s.click(A["OPT"], 5 * 8 + 3, settle=1.0)
+            s.shot("settings-high")
+            s.res["high_quality"] = s.word("_xt_quality")
+            s.click(A["OK"], 0, settle=1.0)
+            s.until(lambda: s.word("_xu_dlg") == D_NONE, "Settings closed")
+            s.settle("after Settings", 60)
+            s.res["high_snow"] = toggle(s, A["SNOW"], "snow on at High")
+            s.g(4)
+            s.res["high_snow_dots"] = s.word("_xt_snow_n")
+            s.res["high_qeff"] = s.word("_xt_qeff") if "_xt_qeff" in s.S else None
+            s.say("High: quality %d, effective %s, %d snow dots" % (
+                s.res["high_quality"], s.res["high_qeff"], s.res["high_snow_dots"]))
+            s.shot("high-snow")
+            s.res["high_fire"] = toggle(s, A["FIRE"], "fire on at High")
+            s.g(2)
+            s.shot("high-fire-snow")
+            s.g(0.5)
+            s.shot("high-fire-snow-2")
+        if "blitpath" in steps:                  # the band core's commit: bx_nop 0 = BLITP, 1 = BLIT4 fallback
+            seen = {}
+            if s.find(A["SNOW"]) is not None:
+                s.click(A["SNOW"])
+            for i in range(60):
+                np_, nop = s.byte("bx_np"), s.byte("bx_nop")
+                seen[(np_, nop)] = seen.get((np_, nop), 0) + 1
+                s.g(0.1)
+            s.res["blitpath"] = {"np=%d nop=%d" % k: v for k, v in seen.items()}
+            s.say("blit path samples (bx_np, bx_nop): %s" % s.res["blitpath"])
+            if s.find(A["SNOW"]) is not None:
+                s.click(A["SNOW"])
+            s.settle("after the blit sample", 120)
         if "fullscr" in steps:
             s.key("KeyF")
             s.g(2)
@@ -757,7 +936,14 @@ def session(args, cfg, out):
                 except Exception as e:
                     names = "unreadable: %s" % e
                 s.res["appdata"][img] = names
-                s.say("%s SYSTEM/APPDATA: %s" % (img, names))
+                vr = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "os88disk.py"), "--verify", path],
+                                    capture_output=True, text=True)
+                verify = (vr.stdout + vr.stderr).strip().splitlines()[-1:] or ["ok"]
+                same = open(path, "rb").read() == open(os.path.join(ROOT, "build", img), "rb").read()
+                s.res.setdefault("disk_check", {})[img] = {"verify_rc": vr.returncode, "verify": verify[0],
+                                                          "identical_to_build": same}
+                s.say("%s SYSTEM/APPDATA: %s | verify rc %d %s | identical to build: %s" % (
+                    img, names, vr.returncode, verify[0][:80], same))
         s.res["log"] = s.log
         return s.res
 
@@ -771,6 +957,8 @@ def main():
     ap.add_argument("--out")
     ap.add_argument("--room", type=int)
     ap.add_argument("--tree", type=int)
+    ap.add_argument("--rooms", default="16,1,13")
+    ap.add_argument("--trees", default="1,7,8,9,16")
     ap.add_argument("--steps", default="place,effects,fullscr,save,quit")
     a = ap.parse_args()
     cfg = dict(ENVS[a.env])
