@@ -119,7 +119,7 @@ def arm(m, label, name, w, want_fast, refuse=False):
         mo = os88mouse.Mouse(marty=m)
         disk = dispcp.win_list(m, S)[-1]
         bx, by = dispcp.win_rect(m, S, disk)[:2]
-        rx, ry = dispcp.row_xy(bx, by,
+        rx, ry = dispcp.row_xy(m, S, bx, by,
                                dispcp.scroll_to(m, mo, S, os88marty.settle,
                                                 bx, by,
                                                 dispcp.row_of(m, S, name)))

@@ -169,7 +169,7 @@ def select(m, mo, wx, wy, name):
     """One CLICK on a row - the SELECTION Cut/Copy act on, not an open."""
     row = dispcp.scroll_to(m, mo, S, _done, wx, wy,
                            dispcp.row_of(m, S, name))
-    mo.click(*dispcp.row_xy(wx, wy, row))
+    mo.click(*dispcp.row_xy(m, S, wx, wy, row))
     os88marty.ui_done(m)
     say("selected %s at row %d" % (name, row))
 

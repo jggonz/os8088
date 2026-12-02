@@ -2389,6 +2389,25 @@ WD_RBN equ ($ - wd_rbrects) / 2
 wd_bounds:
     call wd_sv4
     mov bx, si
+    push si
+    push bx
+    call OSAPI_WM_DISPLAY
+    xor ax, ax
+    cmp dl, VID_CGA
+    jne .adapter
+    inc ax
+.adapter:
+    pop bx
+    pop si
+    cmp [wd_cga], al
+    je .sameadapter
+    mov [wd_cga], al
+    call wd_facemetrics
+    mov byte [wd_sigok], 0
+    mov byte [wd_ckok], 0
+    mov byte [wd_rowsok], 0
+    mov byte [wd_gchg], 1
+.sameadapter:
     call OSAPI_WM_CONTENT           ; AX = content left, DX = content top
     call wd_rebase                  ; the rects banked at the OLD one follow
     mov [wd_cl], ax                 ; the content box, banked for every chrome
@@ -2474,13 +2493,16 @@ wd_bounds:
     mov ax, [wd_bot]                ; ...and how many whole 8px rows that is,
     sub ax, [wd_ty]                 ; which is what the signature array is
     jc .norows                      ; indexed by (SPEC.md 27.2)
-    cmp ax, 7
-    jb .norows
-    sub ax, 7
-    shr ax, 1
-    shr ax, 1
-    shr ax, 1
     inc ax
+    push dx
+    xor dx, dx
+    mov cx, 8                       ; upper bound for the variable-height walk
+    cmp byte [wd_cga], 0
+    je .rowcapacity
+    dec cx
+.rowcapacity:
+    div cx
+    pop dx
     cmp ax, WD_MAXROWS
     jbe .vok
     mov ax, WD_MAXROWS
@@ -3010,10 +3032,17 @@ wd_fontscan:
 wd_facemetrics:
     push ax
     mov ax, 8                       ; the kernel's cell, and the default
+    cmp byte [wd_prop], 0
+    jne .fixedmetrics
+    cmp byte [wd_cga], 0
+    je .fixedmetrics
+    dec ax
+    mov byte [wd_hasfmt], 1         ; use the measured row-position map
+.fixedmetrics:
+    mov [wd_ghb], ax
     mov [wd_gh], ax
     dec ax
     mov [wd_gh1], ax
-    mov word [wd_ghb], 8
     mov word [wd_spadv], 8          ; ...and a space is 8 wide in it
     mov al, [wd_prop]               ; ...and the METRICS follow the face too
     mov [wd_pxon], al               ; (SPEC.md 68.13): one flag, read by wd_cx
@@ -6234,6 +6263,10 @@ wd_drawrun:
     mov bx, [wd_rby]
     mov cx, 8
     mov dx, 8
+    cmp word [wd_gh], 7
+    jne .pilheight
+    dec dx
+.pilheight:
     call OSAPI_GFX_BLIT4
     pop es
     pop bp
@@ -6241,6 +6274,11 @@ wd_drawrun:
     inc bx
     jmp short .pl
 .nopil:
+    cmp byte [wd_prop], 0
+    jne .italic
+    cmp word [wd_gh], 7
+    je .cell
+.italic:
     test byte [wd_runa], WDAT_ITAL
     jz .plain
     cmp byte [wd_prop], 0           ; wd_itrun shears the KERNEL's glyphs
@@ -6275,6 +6313,14 @@ wd_drawrun:
     mov dx, [wd_rby]
     mov al, CBLACK                  ; ink and background in one call: the erase
     mov ah, CWHITE                  ; and the letters are one decision per cell
+    cmp word [wd_gh], 7
+    jne .regular
+    mov al, [wd_runa]
+    and ax, WDAT_BOLD | WDAT_ITAL
+    shl ax, 1                       ; RUN7 style bits 1 and 2
+    call OSAPI_FONT_RUN7
+    jmp short .nbold
+.regular:
     call OSAPI_FONT_RUN
     test byte [wd_runa], WDAT_BOLD
     jz .nbold
@@ -9788,7 +9834,8 @@ wd_clamp:
                                     ; (SPEC.md 68.3; a load zeroes the CHP)
     mov byte [wd_hastab], 0         ; ...and no tabs (a load that kept some
                                     ; re-raises this after the clamp)
-    mov byte [wd_hasfmt], 0         ; every paragraph is Normal again: a load
+    mov byte [wd_hasfmt], 0
+    call wd_facemetrics             ; every paragraph is Normal again: a load
     mov byte [wd_pap_tail], 0       ; zeroes the CHP, so every ¶ is index 0,
                                     ; and the tail follows suit (SPEC.md 68.3).
                                     ; The dictionary itself is session-lived
@@ -21940,6 +21987,7 @@ WD_BTREC_SZ equ 18
                                   ; ruling underlines over the flushed band.
                                   ; A chosen face only; the fixed one runs the
                                   ; loop once and this stays 0
+    WDVAR wd_cga, 1                ; owning display uses the 200-line layout
     WDVAR wd_gh,   2              ; word: the GLYPH BAND's height in pixels -
                                   ; 8 for the kernel's cell, the face's `rows`
                                   ; for a chosen one. Every site that used to

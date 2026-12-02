@@ -5472,6 +5472,9 @@ OS88_BSS_SIZE equ 0
     %endif
 %endmacro
 
+%define OSAPI_FONT_RUN7 KERNEL_SEG:0x0247 ; DS:SI=NUL string, CX/DX=x/y, AX=style
+                                 ; (1 inverse, 2 bold, 4 italic). Opaque black-on-white
+                                 ; 8x7 cells, active glyph table. Keeps all registers (§6.1).
 %define OSAPI_FONT_RUN      KERNEL_SEG:0x012D   ; CX=x, DX=y, SI=NUL string,
                                                 ; AL=ink, AH=background. ONE
                                                 ; OPAQUE text run (SPEC.md 6.1):

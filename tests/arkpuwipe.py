@@ -354,7 +354,7 @@ def main():
         wx, wy, _, _ = dispcp.win_rect(m, S, dispcp.win_list(m, S)[-1])
         entry = dispcp.row_of(m, S, "ARKANOID.O88")
         row = dispcp.scroll_to(m, mo, S, os88marty.settle, wx, wy, entry)
-        x, y = dispcp.row_xy(wx, wy, row)
+        x, y = dispcp.row_xy(m, S, wx, wy, row)
         mo.dblclick(x, y)
         stride = os88geom.WIN_SIZE      # per kernel, off $OS88_DEFINES
         found = [None, None, None]

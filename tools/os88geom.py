@@ -256,6 +256,8 @@ _MIRROR = {
     # kernel/files.inc - a Disk window's list (SPEC.md 22)
     "FM_ROW_Y0": ("kernel/files.inc", 22),
     "FM_ROW_H": ("kernel/files.inc", 16),
+    "FM_CGA_ROW_H": ("kernel/files.inc", 7),
+    "VID_CGA": ("kernel/viddet.inc", 2),
     # ...and two fields of its per-window state block, which is what lets a
     # harness ask WHERE THE LIST IS SCROLLED TO instead of assuming row 0 is
     # entry 0. That assumption is the one dispcp.open_named exists to end.
@@ -732,6 +734,8 @@ class Win(object):
     def __init__(self, m, i, raw, sym=None):
         b = i * WIN_SIZE
         self.i = i
+        self._m, self._sym = m, sym
+        self._pkind = raw[b + WIN_SIZE - 1] if ARM == "big" else None
         self.flags = struct.unpack_from("<H", raw, b + W_FLAGS)[0]
         self.x, self.y, self.w, self.h = struct.unpack_from("<HHHH", raw,
                                                             b + W_X)
@@ -739,6 +743,16 @@ class Win(object):
         seg = struct.unpack_from("<H", raw, b + W_SEG)[0]
         self.title = bytes(m.readseg(seg or KERNEL_SEG, tp, 24)) \
             .split(b"\0")[0].decode("latin-1")
+
+    @property
+    def list_pitch(self):
+        """The list pitch for this frame, including the standard chooser."""
+        if winoff(self._m, self, self._sym) == word(self._m, "fdlg_win", self._sym):
+            return FM_ROW_H
+        kind = self._pkind
+        if kind is None:
+            kind = self._m.read(_sym(self._m, self._sym)("vid_kind"), 1)[0]
+        return FM_CGA_ROW_H if kind == VID_CGA else FM_ROW_H
 
     @property
     def used(self):
@@ -1103,7 +1117,8 @@ def row_xy(win, row=0, x=60):
     """fm_layout's list geometry (SPEC.md 22): row `row`'s middle, in the
     content of a Disk window. Takes a Win, or an (x, y) frame origin."""
     wx, wy = (win.x, win.y) if hasattr(win, "x") else win
-    return (wx + x, wy + TITLE_H + FM_ROW_Y0 + row * FM_ROW_H + FM_ROW_H // 2)
+    pitch = getattr(win, "list_pitch", FM_ROW_H)
+    return (wx + x, wy + TITLE_H + FM_ROW_Y0 + row * pitch + pitch // 2)
 
 
 # --- and the same question asked of the harness itself ----------------------

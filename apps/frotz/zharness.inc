@@ -442,7 +442,7 @@ zh_snap:
     call zh_evnum
     call zw_statrows
     call zh_evnum
-    mov ax, ZF_LEAD
+    mov ax, [zw_pitch]
     call zh_evnum
     mov ax, [zw_uphold]             ; both counts, because the difference is
     call zh_evnum                   ; the whole of the quote-box story

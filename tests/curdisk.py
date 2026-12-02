@@ -273,7 +273,7 @@ def leg(tree, label, which):
             dx, dy, _, _ = dispcp.win_rect(m, S, disk)
         entry = dispcp.row_of(m, S, path[-1])
         row = dispcp.scroll_to(m, mo, S, uset, dx, dy, entry)
-        rx, ry = dispcp.row_xy(dx, dy, row)
+        rx, ry = dispcp.row_xy(m, S, dx, dy, row)
 
         s = watch(m, S, mo, rx, ry)
 

@@ -96,7 +96,7 @@ def main():
         # ROW is still asked rather than written down (it used to be a literal
         # 1, on the reasoning that row 0 is the synthesized `..`).
         bx, by, bw, bh = dispcp.win_rect(m, S, disk)
-        rx, ry = dispcp.row_xy(bx, by,
+        rx, ry = dispcp.row_xy(m, S, bx, by,
                                dispcp.scroll_to(m, mo, S, os88marty.settle,
                                                 bx, by,
                                                 dispcp.row_of(m, S,

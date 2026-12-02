@@ -627,6 +627,7 @@ zm_setup:
     ; --- Version, and the two things that follow from it alone --------------
     mov al, [es:ZMH_VER]
     mov [zf_ver], al
+    call zw_setpitch
     or al, al
     jz .bad                         ; byte 0 of a story file is never 0
     cmp al, 8
@@ -896,7 +897,7 @@ zm_setup:
     mov bx, ax                      ; BX = columns
     mov ax, [zm_sch]
     xor dx, dx
-    mov cx, ZF_LEAD
+    mov cx, [zw_pitch]
     div cx                          ; AX = rows
     or ax, ax
     jnz .rowsok
@@ -982,7 +983,7 @@ zm_hdr_screen:
     mov [es:ZMH_SCRHU], dh
     mov [es:ZMH_SCRHU + 1], dl
     mov al, CELL_W                  ; v5: $26 is width, $27 is height.
-    mov ah, ZF_LEAD                 ; v6: the other way round (Standard 8.1.1)
+    mov ah, [zw_pitch]                 ; v6: the other way round (Standard 8.1.1)
     cmp byte [zf_ver], 6
     jne .fnt
     xchg al, ah

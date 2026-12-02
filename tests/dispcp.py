@@ -497,10 +497,11 @@ def open_drive(m, mo, S, settle, letter="B", card=None, paint=False):
 FM_ROW_X = 60                   # the pen, and files.inc has no equ for it
 
 
-def row_xy(wx, wy, row=0):
+def row_xy(m, S, wx, wy, row=0):
     """The centre of list row `row` in a Disk window at (wx, wy)."""
+    pitch = _u16(m.read(S("fm_list_h"), 2))
     return (wx + 1 + FM_ROW_X,
-            wy + TITLE_H + 1 + FM_ROW_Y0 + row * FM_ROW_H + FM_ROW_H // 2)
+            wy + TITLE_H + 1 + FM_ROW_Y0 + row * pitch + pitch // 2)
 
 
 def open_row(m, mo, S, settle, wx, wy, row=0, card=None, expect=None):
@@ -532,7 +533,7 @@ def open_row(m, mo, S, settle, wx, wy, row=0, card=None, expect=None):
         raise RuntimeError("row %d of this window is %r, not %r"
                            % (row, got, expect))
     print("      open_row: row %d = %s" % (row, got or "?"))
-    x, y = row_xy(wx, wy, row)
+    x, y = row_xy(m, S, wx, wy, row)
     mo.dblclick(x, y)
     settle(m, card=card)
     return x, y

@@ -96,7 +96,7 @@ def open_game(m):
         sys.exit("tank: TANK.O88 is not on the apps disk")
     row = dispcp.scroll_to(m, mo, S, settle, wx, wy,
                            rows.index("TANK.O88"))
-    x, y = dispcp.row_xy(wx, wy, row)
+    x, y = dispcp.row_xy(m, S, wx, wy, row)
     # NOT open_named: it settles, and a window whose game is running never
     # settles again once the bracket is up.
     mo.dblclick(x, y)

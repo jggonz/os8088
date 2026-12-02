@@ -654,10 +654,7 @@ np_seecaret:
     push dx
     mov ax, [np_cury]               ; the caret's VISIBLE row, signed: a caret
     sub ax, [np_ty]                 ; above the view has a pen y above np_ty
-    mov cl, 3
-    sar ax, 1                       ; an arithmetic shift, three times: the
-    sar ax, 1                       ; 8086 has no `sar ax, 3`
-    sar ax, 1
+    call np_pixelrow
     or ax, ax
     js .up
     cmp ax, [np_vrows]
@@ -1143,11 +1140,11 @@ np_vshift:
     push si
     call np_bandx                   ; AX = x1, CX = x2 (SPEC.md 27.7.2)
     mov bx, [np_ty]                 ; y1
-    mov dx, [np_vrows]              ; y2 stops at the bottom of the last WHOLE
-    push cx                         ; row, not at [np_bot]: a content height
-    mov cl, 3                       ; that is not a multiple of 8 leaves a
-    shl dx, cl                      ; sliver below it, np_rflush refuses to
-    pop cx                          ; draw a row that would cross it, and so
+    push ax
+    mov ax, [np_vrows]
+    call np_rowpixels
+    mov dx, ax
+    pop ax
     add dx, [np_ty]                 ; nothing would ever erase what the blit
     dec dx                          ; pushed into it. Scrolled to [np_bot] it
     cmp dx, [np_bot]                ; showed as a one-pixel band of the row
@@ -1270,11 +1267,8 @@ np_scrollpaint:
     cmp bx, [np_vrows]
     jae .nope                       ; nothing is retained: a repaint is the
                                     ; same work without the blit
+    call np_rowpixels
     mov di, ax
-    push cx
-    mov cl, 3
-    shl di, cl                      ; DI = d*8, and a positive d moves the
-    pop cx                          ; view down, which moves the text UP
     call np_vshift
     jc .nope                        ; refused, and having drawn nothing
 
@@ -1354,13 +1348,13 @@ np_scrollpaint:
     call np_shiftrows
 
     mov ax, [np_bd0]                ; erase the band: OSAPI_GFX_SCROLL leaves
-    call np_x8 ; text may be shorter than that or empty
+    call np_rowpixels
     add ax, [np_ty]
     mov bx, ax                      ; BX = y1
     mov ax, [np_bd1]
-    call np_x8
+    call np_rowpixels
     add ax, [np_ty]
-    add ax, 7
+    add ax, [np_lastscan]
     cmp ax, [np_bot]
     jbe .yok
     mov ax, [np_bot]
@@ -1455,6 +1449,26 @@ np_bounds:
     push cx
     push dx
     mov bx, si
+    push si
+    push bx
+    call OSAPI_WM_DISPLAY
+    mov ax, 8
+    cmp dl, VID_CGA
+    jne .pitch
+    dec ax
+.pitch:
+    pop bx
+    pop si
+    cmp [np_pitch], ax
+    je .samepitch
+    mov [np_pitch], ax
+    dec ax
+    mov [np_lastscan], ax
+    mov byte [np_sigok], 0
+    mov byte [np_ckok], 0
+    mov byte [np_rowsok], 0
+    mov byte [np_gchg], 1
+.samepitch:
     call OSAPI_WM_CONTENT           ; AX = content left, DX = content top
     push ax
     push dx
@@ -1503,13 +1517,8 @@ np_bounds:
     mov ax, [np_bot]                ; ...and how many whole 8px rows that is,
     sub ax, [np_ty]                 ; which is what the signature array is
     jc .norows                      ; indexed by (SPEC.md 27.2)
-    cmp ax, 7
-    jb .norows
-    sub ax, 7
-    shr ax, 1
-    shr ax, 1
-    shr ax, 1
     inc ax
+    call np_pixelrow
     cmp ax, NP_MAXROWS
     jbe .vok
     mov ax, NP_MAXROWS
@@ -1613,6 +1622,38 @@ np_black:
     mov al, CBLACK
     call OSAPI_SET_COLOR
     pop ax
+    ret
+
+; Whole document rows to signed pixel offsets. The same helper serves
+; viewport bounds, dirty bands and one-row blit deltas.
+np_rowpixels:
+    push dx
+    mul word [np_pitch]
+    pop dx
+    ret
+
+; Floor division, including a caret above the top of the visible band.
+np_pixelrow:
+    push dx
+    cwd
+    idiv word [np_pitch]
+    test dx, dx
+    jns .done
+    dec ax
+.done:
+    pop dx
+    ret
+
+np_doc_run:
+    cmp word [np_pitch], 7
+    jne .normal
+    push ax
+    xor ax, ax
+    call OSAPI_FONT_RUN7
+    pop ax
+    ret
+.normal:
+    call OSAPI_FONT_RUN
     ret
 
 np_x8:
@@ -1751,9 +1792,8 @@ np_walk:
     mov ax, [np_sdr]
     mov [np_row], ax
 .seeded:
-    mov ax, [np_row]                ; BP = np_ty + 8*row for BOTH starts, and
-    mov cl, 3                       ; the shift is a signed multiply: a row
-    shl ax, cl                      ; above the view gets a pen y above np_ty,
+    mov ax, [np_row]
+    call np_rowpixels
     add ax, [np_ty]                 ; which np_rflush refuses to draw at
     mov bp, ax
     call np_rstart                  ; BP is this row's y; the buffer starts blank
@@ -1773,7 +1813,7 @@ np_walk:
 .wrap:
     call np_rflush                  ; the row that is ENDING, before np_nextrow
     mov di, [np_tx]                 ; moves [np_row] off it
-    add bp, 8
+    add bp, [np_pitch]
     call np_nextrow                 ; the pen changed rows, so the signature
     call np_bpush                   ; being accumulated belongs to the old one
     call np_rstart                  ; ...and in break mode the rows below have
@@ -1811,7 +1851,7 @@ np_walk:
                                     ; a space (SPEC.md 27.11)
     call np_rflush                  ; same as the wrap above: flush before
     mov di, [np_tx]                 ; np_nextrow moves off this row
-    add bp, 8                       ; newline: carriage return + line feed,
+    add bp, [np_pitch]
     call np_nextrow                 ; and it occupies no cell - so it is not
     call np_rstart                  ; folded into either row's signature, and
     mov ax, [np_row]                ; the pixels of the row it ends are the
@@ -1839,7 +1879,7 @@ np_walk:
     cmp byte [np_draw], 0
     je .advance
     mov cx, bp                      ; vertical clip: drop rows that overflow,
-    add cx, 7                       ; but keep advancing the pen so every
+    add cx, [np_lastscan]
     cmp cx, [np_bot]                ; position below stays true
     ja .advance
     call np_rowdirty                ; ...and drop the rows whose pixels this
@@ -1914,7 +1954,7 @@ np_walk:
     jae .sigpad                     ; past what this redraw was asked for
     cmp ax, [np_vrows]
     jae .sigpad                     ; ...or past the content
-    add bp, 8
+    add bp, [np_pitch]
     call np_nextrow
     call np_rstart                  ; an empty row at this y: np_rflush's own
     call np_rflush                  ; dirty and fits tests still gate it
@@ -2183,7 +2223,7 @@ np_ask:
     cmp cx, bp                      ; the click row is this pen row?
     jb .want
     mov cx, bp
-    add cx, 7
+    add cx, [np_lastscan]
     cmp cx, [np_hity]
     jb .want
     cmp byte [np_hitset], 0
@@ -2264,7 +2304,7 @@ np_carets:
     cmp ax, [np_cur]
     jne .out
     mov cx, bp
-    add cx, 7
+    add cx, [np_lastscan]
     cmp cx, [np_bot]
     ja .out                         ; its row does not fit: no caret
     call np_rowdirty                ; ...nor does a row this pass is not
@@ -2404,7 +2444,7 @@ np_rflush:
     mov ax, [np_rby]
     cmp ax, [np_ty]
     jb .out                         ; ABOVE the view: scrolled off the top
-    add ax, 7                       ; (SPEC.md 27.7), and the unsigned tests
+    add ax, [np_lastscan]
     cmp ax, [np_bot]                ; elsewhere cannot see this one, because a
     ja .out                         ; row a little above np_ty has an ordinary
                                     ; small y. Below: it does not fit, the pen
@@ -2450,7 +2490,7 @@ np_rflush:
     pop ax
     mov bx, [np_rby]
     mov dx, bx
-    add dx, 7
+    add dx, [np_lastscan]
     call OSAPI_GFX_XOR_FILL
     jmp .cache                      ; np_prow still describes the screen -
                                     ; not one character moved - but .cache
@@ -2557,7 +2597,7 @@ np_rflush:
     mov dx, [np_rby]
     mov al, CBLACK                  ; ink and background in one call: the erase
     mov ah, CWHITE                  ; and the letters are one decision per cell
-    call OSAPI_FONT_RUN
+    call np_doc_run
     pop bx
     pop ax
     mov [np_rbuf+bx], al
@@ -2592,7 +2632,7 @@ np_rflush:
     je .out
     mov bx, [np_rby]                ; 1px black caret, 8 rows tall, on top of
     mov dx, bx                      ; the run that would otherwise have eaten it
-    add dx, 7
+    add dx, [np_lastscan]
     call np_black
     call OSAPI_GFX_VLINE
 .out:
@@ -2683,7 +2723,7 @@ np_scroll:
     push cx
     push dx
     push si
-    call np_x8
+    call np_rowpixels
     add ax, [np_ty]
     mov bx, ax                      ; BX = y1
     mov dx, [np_bot]                ; DX = y2
@@ -2693,7 +2733,8 @@ np_scroll:
     inc cx
     and cx, 0xFFF8
     dec cx                          ; CX = x2, x2+1 a multiple of 8
-    mov si, -8                      ; down one row
+    mov si, [np_pitch]
+    neg si
     call OSAPI_GFX_SCROLL
     pop si
     pop dx
@@ -2796,8 +2837,7 @@ np_brktry:
     jnz .no                         ; rule 4: the scroll is byte-column granular
     mov ax, [np_cury]
     sub ax, [np_ty]
-    mov cl, 3
-    shr ax, cl
+    call np_pixelrow
     mov di, ax                      ; DI = the caret's row
     mov ax, [np_dr1]
     sub ax, di
@@ -2837,7 +2877,7 @@ np_brktry:
     add ax, [np_tx]
     mov bx, [np_cury]
     mov dx, bx
-    add dx, 7
+    add dx, [np_lastscan]
     call np_white
     call OSAPI_GFX_VLINE
     pop dx
@@ -2852,11 +2892,11 @@ np_brktry:
     push bx
     mov ax, di
     inc ax
-    call np_x8
+    call np_rowpixels
     add ax, [np_ty]
     mov bx, ax                      ; BX = y1
     mov dx, ax
-    add dx, 7                       ; DX = y2
+    add dx, [np_lastscan]
     pop ax                          ; AX = cells to blank
     call np_x8
     add ax, [np_tx]
@@ -2916,7 +2956,7 @@ np_reconcile:
     mov [np_dr0], ax                ; the band is everything the break moved,
                                     ; whatever the signatures think: no
                                     ; signature describes a fiction
-    call np_x8
+    call np_rowpixels
     add ax, [np_ty]
     mov bx, ax                      ; BX = y1
     call np_fillbot                 ; erase to the content bottom
@@ -4932,8 +4972,7 @@ np_move:
     mov ax, [np_wanty]              ; the row it names is the ONLY row this
     sub ax, [np_ty]                 ; walk has to visit (SPEC.md 27.5)
     push cx
-    mov cl, 3
-    sar ax, cl                      ; SIGNED, and floor: a row ABOVE the view
+    call np_pixelrow
     pop cx                          ; is negative, which the old unsigned shift
     mov dx, ax                      ; could not say, so it took the seedless
                                     ; branch below and said nothing about it
@@ -4979,8 +5018,7 @@ np_move:
     sub ax, [np_ty]
     jc .out
     push cx
-    mov cl, 3
-    shr ax, cl
+    call np_pixelrow
     pop cx
 
     ; THE TWO ROWS ARE THE WHOLE OF IT (SPEC.md 27.4.1). np_ask folds the caret
@@ -5107,7 +5145,7 @@ np_hmove:
     cmp byte [np_ckok], 0           ; the caret's row IS the checkpoint's, so
     je .measure                     ; Home and End need no walk at all to find
     mov ax, [np_ckpr]               ; the row they are aiming at
-    call np_x8
+    call np_rowpixels
     add ax, [np_ty]
     jmp short .have
 .measure:
@@ -5201,8 +5239,7 @@ np_onclick:
     sub ax, [np_ty]                 ; one that can answer it (SPEC.md 27.5)
     jc .full
     push cx
-    mov cl, 3
-    shr ax, cl
+    call np_pixelrow
     pop cx
     mov dx, ax
     call np_seedrow
@@ -5541,12 +5578,13 @@ np_onkey:
     jmp short .edited
 .up:
     call np_caretpre
-    mov dx, -8
+    mov dx, [np_pitch]
+    neg dx
     call np_vmove
     jmp short .edited
 .down:
     call np_caretpre
-    mov dx, 8
+    mov dx, [np_pitch]
     call np_vmove
     jmp short .edited
 .home:
@@ -5847,8 +5885,7 @@ np_append:
     add ax, [np_tx]
     mov [np_apx], ax                ; x of column C
     mov ax, dx
-    mov cl, 3
-    shl ax, cl
+    call np_rowpixels
     add ax, [np_ty]
     mov [np_apy], ax
 
@@ -5857,14 +5894,14 @@ np_append:
     mov si, np_ap1                  ; is standing on this very cell
     mov al, CBLACK
     mov ah, CWHITE
-    call OSAPI_FONT_RUN
+    call np_doc_run
 
     mov ax, [np_apx]                ; --- and the caret, one cell along -------
     add ax, 8
     mov [np_apx2], ax
     mov bx, [np_apy]
     mov dx, bx
-    add dx, 7
+    add dx, [np_lastscan]
     call np_black
     call OSAPI_GFX_VLINE
 
@@ -6159,17 +6196,14 @@ np_redraw:
 .band:
     mov ax, [np_dr0]                ; reloaded: np_brktry is free with AX
 
-    mov bx, ax                      ; y1 = np_ty + 8*dr0
-    shl bx, 1
-    shl bx, 1
-    shl bx, 1
-    add bx, [np_ty]
-    mov dx, [np_dr1]                ; y2 = np_ty + 8*dr1 + 7
-    shl dx, 1
-    shl dx, 1
-    shl dx, 1
-    add dx, [np_ty]
-    add dx, 7
+    call np_rowpixels
+    add ax, [np_ty]
+    mov bx, ax
+    mov ax, [np_dr1]
+    call np_rowpixels
+    add ax, [np_ty]
+    mov dx, ax
+    add dx, [np_lastscan]
     ; The band fill is GONE. It used to erase dr0..dr1 whole and pass 2 then
     ; lettered it, which is the erase-and-letter pair - and on a 4.77MHz 8088
     ; that leaves the line blank for several display frames, so every keystroke
@@ -7198,7 +7232,7 @@ np_selxor:
     pop ax
     mov bx, [np_rby]
     mov dx, bx
-    add dx, 7
+    add dx, [np_lastscan]
     call OSAPI_GFX_XOR_FILL
 .out:
     pop dx
@@ -9239,7 +9273,7 @@ np_hitpt:
     cmp dx, [np_ty]
     jb .up
     dec ax
-    call np_x8
+    call np_rowpixels
     add ax, [np_ty]             ; AX = the last visible row's top
     cmp dx, ax
     jbe .hit
@@ -9267,8 +9301,7 @@ np_hitpt:
     sub ax, [np_ty]             ; np_onclick has always done for a click. This
     jc .nseed                   ; was walking the WHOLE note per drag pass
     push cx
-    mov cl, 3
-    shr ax, cl
+    call np_pixelrow
     pop cx
     mov dx, ax
     call np_seedrow
@@ -9319,7 +9352,7 @@ np_dragsel:
     or ax, ax
     jz .still
     dec ax
-    call np_x8
+    call np_rowpixels
     add ax, [np_ty]             ; the last visible row's top - np_hitpt's own
     cmp dx, ax                  ; threshold for scrolling, so the two cannot
     ja .scrolling               ; disagree about which passes matter
@@ -9422,7 +9455,7 @@ np_dmark_on:
     cmp bx, [np_ty]
     jb .out
     mov dx, bx
-    add dx, 7
+    add dx, [np_lastscan]
     cmp dx, [np_bot]
     ja .out
     mov cx, ax
@@ -9443,7 +9476,7 @@ np_dmark_off:
     mov bx, [np_dmy]
     mov cx, ax
     mov dx, bx
-    add dx, 7
+    add dx, [np_lastscan]
     call OSAPI_GFX_XOR_FILL
     mov word [np_dmark], 0xFFFF
 .out:
@@ -10703,8 +10736,9 @@ np_panmove:
     jns .r0
     xor bx, bx
 .r0:
-    mov cl, 3
-    shr bx, cl                  ; BX = the first exposed row
+    mov ax, bx
+    call np_pixelrow
+    mov bx, ax
     cmp bx, [np_vrows]
     jae .tail                   ; nothing was exposed
     mov [np_dr0], bx
@@ -10714,8 +10748,7 @@ np_panmove:
 
     push cx                     ; erase the band: OSAPI_GFX_SCROLL leaves what
     mov ax, bx                  ; it vacates holding a copy of its neighbour
-    mov cl, 3
-    shl ax, cl
+    call np_rowpixels
     pop cx
     add ax, [np_ty]
     mov bx, ax                  ; y1
@@ -10737,8 +10770,7 @@ np_panmove:
     ; slice of the row that used to be there
     push cx
     mov ax, [np_vrows]
-    mov cl, 3
-    shl ax, cl
+    call np_rowpixels
     pop cx
     add ax, [np_ty]
     cmp ax, [np_bot]
@@ -11240,6 +11272,9 @@ np_kbd_recheck:
     %1 equ os88_image_end + NPB
     %assign NPB NPB + %2
 %endmacro
+    NPVAR np_pitch, 2
+    NPVAR np_lastscan, 2
+
 
 ; --- the selection (SPEC.md 27.8) --------------------------------------------
     NPVAR np_sel0,  2       ; word: the first selected character index...

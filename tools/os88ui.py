@@ -1497,9 +1497,10 @@ class UI:
 
     def row_xy(self, win, row):
         """The centre of visible row `row` in a Disk window (SPEC.md 22)."""
+        pitch = win.list_pitch
         return (win.x + 1 + FM_ROW_X,
                 win.y + geom.TITLE_H + 1 + geom.FM_ROW_Y0
-                + row * geom.FM_ROW_H + geom.FM_ROW_H // 2)
+                + row * pitch + pitch // 2)
 
     def open(self, name, expect="auto", limit=None, win=None):
         """Open the entry called `name` in the front Disk window.

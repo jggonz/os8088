@@ -88,6 +88,7 @@
 
 ; --- layout constants (content-relative, SPEC.md 22) -------------------------
 FM_ROW_H    equ 16              ; list row height, px
+FM_CGA_ROW_H equ 7              ; text-only compact list, on CGA
 FM_ROW_Y0   equ 22              ; row area top (both views)
 FM_DBLCLK   equ 9               ; double-click window, ticks
 FM_SB_W     equ 14              ; scroll bar width
@@ -3200,6 +3201,17 @@ fm_layout:
                                 ; (DF=0 per SPEC.md 1). ES STAYS DS to the
                                 ; end: the geometry below goes out by stosw
 
+    mov word [fm_list_h], FM_ROW_H
+    cmp bx, [fdlg_win]
+    je .pitch
+%ifdef KERN_BIG
+    cmp byte [bx+W_PKIND], VID_CGA
+%else
+    cmp byte [vid_kind], VID_CGA
+%endif
+    jne .pitch
+    mov byte [fm_list_h], FM_CGA_ROW_H
+.pitch:
     call ct_cw_wm_content         ; AX = content left, DX = content top
     mov di, fm_cx               ; THE GEOMETRY IS STORED IN ADDRESS ORDER,
     stosw                       ; fm_cx through fm_nch, so every store below
@@ -7222,8 +7234,8 @@ fm_dgxor:
     mov bx, [fm_dgy]            ; pointer is now: XOR only erases what it drew,
     mov cx, ax                  ; and the pointer moves between the two calls
     add cx, 95                  ; a 96 x FM_ROW_H ghost: wide enough to read
-    lea dx, [bx+FM_ROW_H-1]     ; as "a row", narrow enough not to swamp a
-                                ; 320px window
+    lea dx, [bx-1]
+    add dx, [fm_list_h]
     mov bp, vga_xor_rect_vram   ; cw_mem_disp's `call bp`, so its one-site
     call KERNEL_SEG:cw_mem_disp ; shim went: kernel size pass 21, -1). It
     jmp kretc_bp                ; clips, so the screen edges are free
@@ -8388,7 +8400,7 @@ fm_draw_lrows:
 ; font calls and fm_pen8_di all keep it - so the loop's counter needs no
 ; second bank. AX, BX, CX, DX, SI and BP are spent
 ; -----------------------------------------------------------------------------
-    mov ax, FM_ROW_H            ; BP = row band top (absolute)
+    mov ax, [fm_list_h]         ; BP = row band top (absolute)
     mul di
     call fm_rowy
     mov bp, ax
@@ -8410,9 +8422,28 @@ fm_draw_lrows:
                                 ; it at any window position. The visible price
                                 ; is the gap to the name at +24 closing to 16
     mov dx, bp
+    cmp word [fm_list_h], FM_CGA_ROW_H
+    je .compact
     call fm_draw_icon16
-    call fm_stage_name          ; fm_name + [fm_fsize]
-
+    call fm_stage_name
+    add bp, 4                   ; center the regular face in the icon band
+    jmp short .name
+.compact:
+    call fm_stage_name
+    push es
+    push ds
+    pop es
+    mov si, [fm_ftype]          ; data, package, directory or parent
+    cmp si, 3
+    jbe .mark
+    xor si, si
+.mark:
+    shl si, 1
+    add si, fm_mark_chars
+    xor ax, ax
+    call font7_run
+    pop es
+.name:
     ; --- the name, an OPAQUE run (SPEC.md 22.11.3) -----------------------
     ; It is truncated to the live budget, as it always was, and NOT padded out
     ; to it: the row is FM_ROW_H = 16 px and a glyph is 8, so a run can never
@@ -8423,12 +8454,11 @@ fm_draw_lrows:
     jae .lname
     mov byte [fm_name+bx], 0
 .lname:
-    add bp, 4                   ; text y: row top + 4 centers 8px glyphs
     mov cx, [fm_cx]
     add cx, 32                  ; 32, not 24: BOTH are multiples of 8, so this
     mov dx, bp                  ; is not about alignment - it is the 16px icon
     mov si, fm_name             ; at +8 ending exactly here. At +24 the name's
-    call fm_brun                ; first letter touched the icon (ARTFUL.O88's
+    call fm_list_run                ; first letter touched the icon (ARTFUL.O88's
                                 ; A against the app diamond), which is a
                                 ; visible regression and not one a size report
                                 ; or a byte-identity diff can see. 8px of
@@ -8454,12 +8484,26 @@ fm_draw_lrows:
     sub cx, 20                  ; the scroll bar, SPEC.md 22)
     sub cx, ax
     mov dx, bp
-    call fm_brun                ; opaque, like the name beside it: the
+    call fm_list_run                ; opaque, like the name beside it: the
                                 ; ground is the band the caller filled
 .lnosize:
     inc di
-    jmp short .next
+    jmp .next
 .out:
+    ret
+section .text
+fm_mark_chars: db '-',0, '*',0, '+',0, '^',0
+section .cold
+
+fm_list_run:
+    cmp word [fm_list_h], FM_CGA_ROW_H
+    jne fm_brun
+    push es
+    push ds
+    pop es
+    xor ax, ax
+    call font7_run
+    pop es
     ret
 
 
@@ -8515,11 +8559,12 @@ fm_sel_bar:                     ; comes back holding it)
     call fm_isicon
     jne .icon
                                 ; list: the whole row band, x 0 .. cw-16
-    mov cx, FM_ROW_H
+    mov cx, [fm_list_h]
     mul cx
     call fm_rowy
     mov bx, ax                  ; y1 = row band top
-    lea dx, [bx+FM_ROW_H-1]     ; y2
+    lea dx, [bx-1]
+    add dx, cx                  ; y2
     call fm_cxrgt
     sub cx, 15
     jmp short .xf               ; the icon arm's call (kernel size pass 21)
@@ -9094,9 +9139,9 @@ fm_scrollpaint:
                                 ; contract refuses both
     mov ax, [fm_cy]
     add ax, FM_ROW_Y0
-    mov [fm_by1], ax            ; (fm_row16's base, three calls)
+    mov [fm_by1], ax            ; (fm_list_y's base, three calls)
     mov ax, [fm_fit]            ; whole rows only: a content height with a
-    call fm_row16               ; remainder leaves a sliver below the last
+    call fm_list_y               ; remainder leaves a sliver below the last
     dec ax                      ; row that no row painter would ever erase
     xchg ax, dx                 ; DX = y2
 
@@ -9116,9 +9161,10 @@ fm_scrollpaint:
     add [fm_lscr], ax
 
     ; --- and the rows move ---
-    mov si, ax
-    mov cl, 4
-    shl si, cl                  ; SI = dy = d * FM_ROW_H, sign and all
+    push dx
+    mul word [fm_list_h]
+    mov si, ax                  ; signed delta times the actual list pitch
+    pop dx
     pop ax                      ; x1
     pop cx                      ; x2 (BX = y1 and DX = y2 still)
     mov bp, gfx_scroll          ; cw_mem_disp is `call bp / retf` and neither
@@ -9162,10 +9208,10 @@ fm_scrollpaint:
     ; --- and the rows it exposed, and only those ---
 .expfill:
     mov ax, [fm_rlo]
-    call fm_row16
+    call fm_list_y
     xchg ax, bx                 ; y1 = the first exposed row's top
     mov ax, [fm_rhi]
-    call fm_row16
+    call fm_list_y
     dec ax
     xchg ax, dx                 ; y2 = the last one's bottom
     call fm_cxrgt
@@ -9200,15 +9246,11 @@ fm_scrollpaint:
     clc
     ret
 
-; fm_row16 - AX = a list row -> its band's top, off [fm_by1] (fm_scrollpaint
-; sets it); CL clobbered. Four of fm_scrollpaint's row edges and its strip's
-; re-icon (FM_ROW_H is 16)
-%if FM_ROW_H != 16
-  %error "fm_row16 multiplies by FM_ROW_H with a shift of 4"
-%endif
-fm_row16:
-    mov cl, 4
-    shl ax, cl
+ ; AX = list row to band top, preserving DX (live blit boundary).
+fm_list_y:
+    push dx
+    mul word [fm_list_h]
+    pop dx
     add ax, [fm_by1]
     ret
 
@@ -9527,7 +9569,7 @@ fm_isicon:                      ; ZF = 0 in the icon view: eight tests' byte
     ret
 
 fm_rowdiv:                      ; AX = a pixel offset into the row area ->
-    mov cx, FM_ROW_H            ; AX = whole rows (a list row or an icon
+    mov cx, [fm_list_h]         ; AX = whole rows (a list row or an icon
     call fm_isicon              ; cell's height); CX = that height, DX the
     je fm_div                   ; remainder. fm_layout's fit and fm_hit's row
     mov cl, FMI_CELL_H          ; (CH is FM_ROW_H's 0: kernel size pass 21)
@@ -10003,6 +10045,7 @@ fm_dgy      equ fm_pressy       ; the PRESS POINT'S two words (kernel size
                                 ; dispatched while a drag tracks: both loops
                                 ; are the UI task's own, inside a click
 
+fm_list_h:  resw 1              ; pitch of the acting window in List view
 fm_cx:      resw 1              ; fm_layout: content left (abs)
 fm_cy:      resw 1              ; fm_layout: content top (abs)
 fm_cw:      resw 1              ; fm_layout: content width
@@ -10044,7 +10087,7 @@ fm_vcol     equ fm_rhi
 fm_cellx:   resw 1              ; grid scratch: current cell origin (abs)
 fm_celly:   resw 1
 fm_by1      equ fm_cellx        ; scroll scratch: the blit band's top row,
-                                ; fm_row16's base (its x1, x2 and y2 are
+                                ; fm_list_y's base (its x1, x2 and y2 are
                                 ; fm_scrollpaint's registers and stack)
 fm_name:    resb 17             ; NUL-safe copy of one 16-byte name field
 fm_hdrbuf:  resb 48             ; = FM_HDRMAX (a literal per the no-forward-

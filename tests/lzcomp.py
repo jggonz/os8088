@@ -390,7 +390,7 @@ def compress(m, mo, wx, wy, name, fails, quiet=30, item=FM_ICOMP):
     # at the top and made it reachable. scroll_to brings the entry into view
     # and answers its VISIBLE row.
     row = dispcp.scroll_to(m, mo, S, os88marty.settle, wx, wy, row)
-    x, y = dispcp.row_xy(wx, wy, row)
+    x, y = dispcp.row_xy(m, S, wx, wy, row)
     # **AND THE PREVIOUS CALL ALSO CLICKED IN THIS WINDOW.** Two selections
     # inside the kernel's double-click window are a DOUBLE-CLICK, which opens
     # the file instead of selecting it - after which the menu bar belongs to
@@ -653,7 +653,7 @@ def main():
         # dskw_czstamp re-derives the hint from the bytes at the other end.
         dispcp.open_named(m, mo, S, os88marty.settle, wx, wy, "SUB")
         row = dispcp.row_of(m, S, "RAWCOPY.TXT")
-        rx, ry = dispcp.row_xy(wx, wy, row)
+        rx, ry = dispcp.row_xy(m, S, wx, wy, row)
         mo.click(rx, ry)
         os88marty.settle(m)
         menu_pick(m, mo, 2, 1)                  # Edit > Copy
@@ -843,7 +843,7 @@ def main():
         m.write(S("toast_buf"), b"\0")
         row = dispcp.row_of(m, S, "PACKED.TXT")
         row = dispcp.scroll_to(m, mo, S, os88marty.settle, wx, wy, row)
-        rx, ry = dispcp.row_xy(wx, wy, row)     # (a VISIBLE row: compress's)
+        rx, ry = dispcp.row_xy(m, S, wx, wy, row)     # (a VISIBLE row: compress's)
         mo.click(rx, ry)        # RAISE THE DISK WINDOW FIRST. Two package
         os88marty.settle(m)     # instances were on screen here (3a and 7a)
                                 # before close_new, and a click is cheap

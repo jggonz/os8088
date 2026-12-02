@@ -279,7 +279,7 @@ def main(argv):
             sys.exit("fsxdisp: no Disk window after double-clicking B: - the "
                      "zone arithmetic above missed")
         wx, wy = dispcp.win_rect(m, S, dsk[-1])[:2]
-        row0 = dispcp.row_xy(wx, wy, 0)
+        row0 = dispcp.row_xy(m, S, wx, wy, 0)
         say("Disk window at (%d,%d); row 0 at %s" % (wx, wy, row0))
         mo.dblclick(*row0)
         os88marty.settle(m, card=pri["idx"])

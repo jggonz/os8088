@@ -11431,6 +11431,19 @@ CGA, a 17-cell title 62,728 → 26,523 (2.4×), framebuffer byte-identical on
 CGA, Hercules and VGA; a string a region cuts pays its pass 1 and falls
 back, +4%. `make SNAPAUDIT=1` leaves it out, §11.94.2 counting cells.
 
+**Seven-scanline text on CGA.** `OSAPI_FONT_RUN7` (0x0247) takes the
+same NUL-terminated DS:SI string and CX/DX origin as `OSAPI_FONT_RUN`.
+AX holds style bits, 1 for reverse video, 2 for bold and 4 for italic.
+The normal pen is black on white. The run draws opaque 8×7 cells under
+the caller's graphics lock and preserves all registers. It uses the active
+kernel glyph table, including the optional keyboard extension. The first two
+source scanlines share one output scanline. The baseline, descenders and
+underscore retain their positions relative to the bottom of the cell.
+Note Pad, Word's default Pica, the Disk list and Frotz's text grid use this
+pitch on their CGA display. Word keeps the metrics of explicitly chosen faces.
+Disk's file chooser and icon view retain their 16-pixel icons. The compact
+list marks directories, packages and files in a single character column.
+
 ### 6.2 `BAKED_FONT` — a typeface the build carries, instead of one it borrows
 
 `make FONT=<name>` builds a kernel whose 8x8 typeface is `fonts/<name>.f8`
@@ -183105,7 +183118,7 @@ WC_PKGFMT with ITS OWN `PKG_FMT`, which needs nothing from the kernel: a
 running package's format IS the kernel's, or the loader would not have
 started it (§20.2.0). Higher greys both buttons with `Needs a newer os8088 -
 update the system disk`, lower with `Made for an older os8088`; a WC_NEEDW
-above `WIRE_LEVEL` (9) greys them with `Needs a newer Wire - update the
+above `WIRE_LEVEL` (10) greys them with `Needs a newer Wire - update the
 system disk`. 0 in either is a catalog from before the bytes and is not
 judged. **Every Wire released before these bytes reads none of them** - the
 reader never looked past +252 - so the bytes protect machines from the
@@ -183160,11 +183173,11 @@ image carrying data spells `CD 81 FF` by chance.
 of the last release** (the rule the PKG_FMT 10 rows were cut by: two
 releases shared that format and both Wires were level 2, so one byte had to
 hold both back, and the older table decided).
-`WIRE_TABLE_END` (0x0247: the flag day's `osapi_table_end` with `OSAPI_FILE_FIND_SEQ` (§19.7.1.1),
+`WIRE_TABLE_END` (0x024E: the flag day's `osapi_table_end` with `OSAPI_FILE_FIND_SEQ` (§19.7.1.1),
 `OSAPI_MOUSE_REL` (§9.14) and `OSAPI_KEY_MAP` (§9.7.3) appended before any kernel at `PKG_FMT` 13 was released - a cell added to an UNRELEASED generation moves the
 end and cuts no row - which made 0x023C, and then `OSAPI_KEYBOARD` (§9.16)
 appended after that table was released, which cut the level-8 row, and
-`OSAPI_WM_DORIGIN` (§39.16.4.3) after the next, which cut the level-9 row) is the
+`OSAPI_WM_DORIGIN` (§39.16.4.3) after the next, which cut the level-9 row, followed by `OSAPI_FONT_RUN7` at the December 2 release’s table end of 0x0247, level 10) is the
 end of the table the TOP level's kernel has. **A call at or past `WIRE_TABLE_END` is refused** by `--verify
 --pkgdir`, because no Wire in the field can be told about it: the release
 that first publishes such a package adds a row (the next level, its first

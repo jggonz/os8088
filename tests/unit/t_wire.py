@@ -1696,13 +1696,13 @@ def fence(tmp, mod):
     still refused. A DOOR cell (SPEC.md 20.3.4) needs no level: a kernel that
     lacks an index refuses it (CF = 1, AX = 1), so door_top fences nothing.
     """
-    eq(mod.WIRE_CELL_LEVELS, ((0x023C, 8), (0x0244, 9)),
-       "PKG_FMT 13 has two rows: OSAPI_KEYBOARD past the released 0x023C, "
-       "OSAPI_WM_DORIGIN past the released 0x0244",
+    eq(mod.WIRE_CELL_LEVELS, ((0x023C, 8), (0x0244, 9), (0x0247, 10)),
+       "PKG_FMT 13 records: OSAPI_KEYBOARD past the released 0x023C, "
+       "OSAPI_WM_DORIGIN at 0x0244 and FONT_RUN7 at 0x0247",
        "a row describes a RELEASED kernel at this PKG_FMT")
     for stem, want, why in (
             ("dos", 8, "DOS, which calls OSAPI_KEYBOARD and nothing later"),
-            ("notepad", 9, "Note Pad, which calls OSAPI_WM_DORIGIN too")):
+            ("notepad", 10, "Note Pad uses seven-scanline text")):
         p = os.path.join(BUILD, stem + ".o88")
         if os.path.exists(p):
             lvl, top = mod.cell_level([open(p, "rb").read()])

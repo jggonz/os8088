@@ -361,7 +361,7 @@ def main():
         # Nothing between the click and the pause touches the wire: DOS's
         # own net_find and dn_init are a driver-table lookup and a memset.
         row = dispcp.row_of(m, S, "DOSPKT.COM")     # RAISES on a miss, so a
-        rx, ry = dispcp.row_xy(bx, by, row)         # click can never land on
+        rx, ry = dispcp.row_xy(m, S, bx, by, row)         # click can never land on
         say("doscable: DOSPKT.COM is row %d at (%d,%d)" % (row, rx, ry))
         mo.dblclick(rx, ry, settle=0.0)             # whatever sorted there
         # **...AND THAT RUN HAS NO PACKET DRIVER** (SPEC.md 96.36.7.4): a

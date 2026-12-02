@@ -230,7 +230,7 @@ def main():
         # NOT open_named: it settles, and the attract screen never does.
         entry = dispcp.row_of(m, S, "CYCLONE.O88")
         row = dispcp.scroll_to(m, mo, S, os88marty.settle, wx, wy, entry)
-        x, y = dispcp.row_xy(wx, wy, row)
+        x, y = dispcp.row_xy(m, S, wx, wy, row)
         mo.dblclick(x, y)
 
         def cyclone():

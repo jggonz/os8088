@@ -301,7 +301,7 @@ def main():
         bx, by = dispcp.win_rect(m, S, disk)[:2]
         dispcp.open_named(m, mo, S, uset, bx, by, "MEDIA")
         bx, by = dispcp.win_rect(m, S, disk)[:2]
-        rx, ry = dispcp.row_xy(bx, by,
+        rx, ry = dispcp.row_xy(m, S, bx, by,
                                dispcp.scroll_to(m, mo, S, uset,
                                                 bx, by,
                                                 dispcp.row_of(m, S,

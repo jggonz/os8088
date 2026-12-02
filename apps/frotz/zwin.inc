@@ -174,6 +174,7 @@ zw_bounds:
                                     ; DRAG across the seam as well as on an
                                     ; adapter switch, and only this cell can
                                     ; tell the two apart
+    call zw_setpitch
     mov [zw_bpp], dh
     mov byte [zw_vidok], 1
     mov bx, [zf_win]                ; ...which answered in AX/BX/CX/DX
@@ -215,7 +216,7 @@ zw_bounds:
 
     mov ax, [zw_h]
     xor dx, dx
-    mov bx, ZF_LEAD
+    mov bx, [zw_pitch]
     div bx                          ; AX = rows of leading that fit
     cmp ax, [zw_rows]
     je .rowsame
@@ -312,11 +313,21 @@ zw_lowrows:
     pop bx
     ret
 
+zw_setpitch:                     ; DL is the window's actual adapter
+    mov word [zw_pitch], ZF_LEAD
+    cmp dl, VID_CGA
+    jne .done
+    cmp byte [zf_ver], 6          ; pixel-addressed V6 has its own native metrics
+    je .done
+    mov byte [zw_pitch], 7
+.done:
+    ret
+
 ; zw_rowy - in AX = screen row; out DX = the top pixel row of its 8-px cell
 zw_rowy:
     push ax
     push bx
-    mov bx, ZF_LEAD
+    mov bx, [zw_pitch]
     mul bx
     add ax, [zw_ty]
     mov dx, ax
@@ -424,6 +435,16 @@ zw_run:
     cmp byte [zw_geom], 0
     je .out
     call zw_runsel                  ; AL = ink, AH = background
+    cmp word [zw_pitch], 7
+    jne .regular
+    cmp al, CWHITE
+    mov ax, 0
+    jne .compact
+    inc ax                        ; reversed paper, including mono bold
+.compact:
+    call OSAPI_FONT_RUN7
+    jmp short .underline
+.regular:
     call OSAPI_FONT_RUN
     mov bl, [zw_style]
     test bl, ZST_BOLD
@@ -436,6 +457,7 @@ zw_run:
     call OSAPI_FONT_STR_XPARENT
     dec cx
 .noem:
+.underline:
     test byte [zw_style], ZST_ITALIC
     jz .out
     call OSAPI_FONT_WIDTH           ; AX = 8 * the run's length
@@ -444,7 +466,8 @@ zw_run:
     mov bx, cx
     add bx, ax
     dec bx                          ; BX = x2
-    add dx, CELL_H                  ; the row ZF_LEAD reserves under the cells
+    add dx, [zw_pitch]              ; underline fits inside this row
+    dec dx
     push bx
     call zw_runsel
     call OSAPI_SET_COLOR
@@ -475,7 +498,7 @@ zw_lowrect:
     call zw_rowy
     mov bx, dx                      ; BX = y1, the band's top
     call zw_lowrows
-    mov cx, ZF_LEAD
+    mov cx, [zw_pitch]
     mul cx
     add ax, bx
     dec ax
@@ -511,6 +534,8 @@ zw_rowdraw:
     ; a primitive call on the target machine (PERFORMANCE.md) the difference
     ; between one call and one call is the point - this adds ONE to the row's
     ; cost, and the row already costs a FONT_RUN per word.
+    cmp word [zw_pitch], 7
+    je .complete                    ; compact run owns the whole band, including italic
     push ax
     call zw_runsel                  ; AH = the background the style asks for
     mov al, ah
@@ -529,6 +554,7 @@ zw_rowdraw:
     mov al, CBLACK                  ; the pen is one global (apps/os88api.inc)
     call OSAPI_SET_COLOR
 
+.complete:
     pop si
     pop dx
     pop cx
@@ -837,7 +863,7 @@ zw_scroll1:
     jmp .out
 .band:
     call zw_lowrect                 ; AX/BX/CX/DX = the band
-    mov si, ZF_LEAD                 ; positive scrolls the content UP
+    mov si, [zw_pitch]                 ; positive scrolls the content UP
     call OSAPI_GFX_SCROLL
     jc .refuse
     call zw_lowrows                 ; blank the row the blit vacated: it is
@@ -2738,7 +2764,7 @@ zw_sbpaint:
     cmp ax, cx
     jae .whole                      ; a windowful or more: every row is new
     mov ax, di                      ; SI = the signed PIXEL delta
-    mov cx, ZF_LEAD
+    mov cx, [zw_pitch]
     imul cx
     mov si, ax
     call zw_lowrect                 ; AX/BX/CX/DX = the band; SI survives

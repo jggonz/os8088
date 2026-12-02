@@ -97,7 +97,7 @@ def run(a, cases, iw, ih, px, sym):
         dispcp.open_named(m, mo, S, settle, bx, by, "MEDIA", card=0)
         settle(m, card=0)
         bx, by = dispcp.win_rect(m, S, disk)[:2]
-        rx, ry = dispcp.row_xy(bx, by,
+        rx, ry = dispcp.row_xy(m, S, bx, by,
                                dispcp.scroll_to(m, mo, S, settle, bx, by,
                                                 dispcp.row_of(m, S,
                                                               gifname()),

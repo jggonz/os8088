@@ -279,4 +279,5 @@ ZEXEC_SLACK  equ 1684                         ; 84
                                             ;   the name under it (SPEC.md
                                             ;   61.17)
 
-ZF_BSS_TOTAL equ 1811
+zw_pitch     equ os88_image_end + 1811
+ZF_BSS_TOTAL equ 1813

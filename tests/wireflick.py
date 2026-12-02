@@ -110,7 +110,7 @@ def main(argv):
         rows = [r[0] for r in dispcp.listing(m, S)]
         row = dispcp.scroll_to(m, mo, S, os88marty.settle, wx, wy,
                                rows.index("WIRE.O88"))
-        x, y = dispcp.row_xy(wx, wy, row)
+        x, y = dispcp.row_xy(m, S, wx, wy, row)
         mo.dblclick(x, y)
         m.advance(frames=200)
         m.run()

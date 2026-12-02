@@ -81,10 +81,11 @@ def bands(ui, w, fit):
     y0 = w.y + geom.TITLE_H + 1 + geom.FM_ROW_Y0
     W, H, px = ui.m.fbuf()
     out = []
+    pitch = w.list_pitch
     for r in range(fit):
         dark = tot = 0
-        for y in range(y0 + r * geom.FM_ROW_H + 2,
-                       y0 + (r + 1) * geom.FM_ROW_H - 2):
+        for y in range(y0 + r * pitch + 2,
+                       y0 + (r + 1) * pitch - 2):
             for x in range(x0, x1, 2):
                 dark += px[(y * W + x) * 3] < 0x40
                 tot += 1

@@ -71,7 +71,7 @@ def main(argv):
         rows = [r[0] for r in dispcp.listing(m, S)]
         row = dispcp.scroll_to(m, mo, S, lambda mm, **k: os88marty.ui_done(mm), wx, wy,
                                rows.index("PAINT.O88"))
-        x, y = dispcp.row_xy(wx, wy, row)
+        x, y = dispcp.row_xy(m, S, wx, wy, row)
 
         # A - the CONTROL. A window the user asked for still zooms open.
         # THE GESTURE ONLY GESTURES. bp_count runs the guest and counts its

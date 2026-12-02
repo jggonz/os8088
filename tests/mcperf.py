@@ -191,7 +191,7 @@ def main():
         dispcp.open_drive(m, mo, S, done_, "B")
         disk = dispcp.win_list(m, S)[-1]
         bx, by = dispcp.win_rect(m, S, disk)[:2]
-        rx, ry = dispcp.row_xy(bx, by,
+        rx, ry = dispcp.row_xy(m, S, bx, by,
                                dispcp.scroll_to(m, mo, S, done_,
                                                 bx, by,
                                                 dispcp.row_of(m, S,

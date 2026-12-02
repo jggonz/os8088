@@ -91,7 +91,7 @@ with os88marty.launch(SYS_IMG, apps=APPS_IMG, machine=MACHINE) as m:
                  "the question" % FOLDER)
     row = dispcp.scroll_to(m, mo, S, os88marty.settle, wx, wy,
                            dispcp.row_of(m, S, doomed))
-    mo.click(*dispcp.row_xy(wx, wy, row))
+    mo.click(*dispcp.row_xy(m, S, wx, wy, row))
     os88marty.settle(m)
     m.key("Delete")                     # arms the confirmation (SPEC.md 22)
     os88marty.settle(m)

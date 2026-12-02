@@ -79,10 +79,11 @@ def bands(ui, w, fit):
     y0 = w.y + geom.TITLE_H + 1 + geom.FM_ROW_Y0
     W, H, px = ui.m.fbuf()
     out = []
+    pitch = w.list_pitch
     for r in range(fit):
         dark = tot = 0
-        for y in range(y0 + r * geom.FM_ROW_H + 2,
-                       y0 + (r + 1) * geom.FM_ROW_H - 2):
+        for y in range(y0 + r * pitch + 2,
+                       y0 + (r + 1) * pitch - 2):
             for x in range(x0, x1, 2):
                 dark += px[(y * W + x) * 3] < 0x40
                 tot += 1
@@ -186,7 +187,7 @@ with os88ui.boot(os.path.join(BUILD, "os8088-360.img"),
     ui.mo.drag(w.x + 1 + 200, y0, w.x + 1 + 230, y1, settle=0)
     ui.still()
     state(ui, blk, w, fit, [1, 2, 3], "a drag select down rows 1..3")
-    ui.mo.drag(w.x + 1 + 200, y1, w.x + 1 + 200, y0 - geom.FM_ROW_H,
+    ui.mo.drag(w.x + 1 + 200, y1, w.x + 1 + 200, y0 - w.list_pitch,
                settle=0)
     ui.still()
     state(ui, blk, w, fit, [0, 1, 2, 3], "a drag select UP rows 3..0")

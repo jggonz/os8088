@@ -159,7 +159,7 @@ def main():
         wx, wy, ww, wh = dispcp.win_rect(m, S, disk)
         entry = dispcp.row_of(m, S, "MINES.O88")
         row = dispcp.scroll_to(m, mo, S, settle, wx, wy, entry)
-        rx, ry = dispcp.row_xy(wx, wy, row)
+        rx, ry = dispcp.row_xy(m, S, wx, wy, row)
         mo.dblclick(rx, ry, settle=0)
 
         # THE HAND, MOVING THROUGH THE WAIT - it is what turns the exposure
@@ -245,7 +245,7 @@ def main():
             settle(m)
         entry = dispcp.row_of(m, S, "CYCLONE.O88")
         row = dispcp.scroll_to(m, mo, S, settle, wx, wy, entry)
-        rx, ry = dispcp.row_xy(wx, wy, row)
+        rx, ry = dispcp.row_xy(m, S, wx, wy, row)
         mo.dblclick(rx, ry)                 # once, to learn where it lands
         os88marty.until(m, lambda _: [w for w in dispcp.win_list(m, S)
                                       if w != disk], "the window",

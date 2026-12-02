@@ -162,7 +162,7 @@ def open_pkg(sock, m):
     rows = dispcp.listing(m, xmcheck.sym)
     say("Disk window at (%d,%d), listing %r" % (wx, wy, [r[0] for r in rows]))
     row = dispcp.row_of(m, xmcheck.sym, PKG)
-    x, y = dispcp.row_xy(wx, wy, row)
+    x, y = dispcp.row_xy(m, xmcheck.sym, wx, wy, row)
     say("%s is row %d, at (%d,%d)" % (PKG, row, x, y))
     dblclick(sock, m, x, y)
     # MSEG creates its window AFTER its checks, with the verdict already in

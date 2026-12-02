@@ -71,7 +71,7 @@ def main(argv):
         rows = [r[0] for r in dispcp.listing(m, S)]
         row = dispcp.scroll_to(m, mo, S, os88marty.settle, wx, wy,
                                rows.index("PAINT.O88"))
-        rx, ry = dispcp.row_xy(wx, wy, row)
+        rx, ry = dispcp.row_xy(m, S, wx, wy, row)
         mo.to(rx, ry)
         os88marty.settle(m)
 

@@ -111,7 +111,7 @@ def main(argv):
         rows = [r[0] for r in dispcp.listing(m, S)]
         row = dispcp.scroll_to(m, mo, S, os88marty.settle, wx, wy,
                                rows.index("SPANTEST.O88"))
-        x, y = dispcp.row_xy(wx, wy, row)
+        x, y = dispcp.row_xy(m, S, wx, wy, row)
         mo.dblclick(x, y, settle=0)
         os88marty.ui_done(m, "SPANTEST.O88's open")  # was 250 blind frames
         got = dispapps.pkg_seg(m, 0)

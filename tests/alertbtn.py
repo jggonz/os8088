@@ -67,7 +67,7 @@ def main(argv):
         rows = [r[0] for r in dispcp.listing(m, S)]
         row = dispcp.scroll_to(m, mo, S, lambda mm, **k: os88marty.ui_done(mm), wx, wy,
                                rows.index("PAINT.O88"))
-        x, y = dispcp.row_xy(wx, wy, row)
+        x, y = dispcp.row_xy(m, S, wx, wy, row)
         mo.dblclick(x, y)
         os88marty.until(m, lambda mm: dispapps.pkg_seg(mm, 0) is not None,
                         "Paint to be running", poll=0.05, guest=60.0)

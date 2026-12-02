@@ -74,7 +74,7 @@ def bp_open(m, mo, wx, wy, name):
     """
     entry = dispcp.row_of(m, S, name)
     row = dispcp.scroll_to(m, mo, S, UD, wx, wy, entry)
-    x, y = dispcp.row_xy(wx, wy, row)
+    x, y = dispcp.row_xy(m, S, wx, wy, row)
     mo.to(x, y)
     os88marty.ui_done(m)
 

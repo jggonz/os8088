@@ -1110,6 +1110,162 @@ font_str_x:
 %endif
 
 ; =============================================================================
+FONT7_STRIDE equ 16
+; Compact document cells (SPEC.md 6.1). Ink and paper are both in the
+; band. A single clipped blit covers up to 16 cells, with no offscreen VRAM
+; access. All scratch is the ordinary run's under the same graphics lock.
+font_run7:
+    call COLD_SEG:font7_far
+    ret
+section .cold
+font7_far:
+    call font7_run
+    retf
+font7_run:                       ; ES:SI string, AX style, CX/DX origin
+    call kentc_bp
+    push es
+    mov [font_rn_fg], al         ; style across chunks
+    and al, 1
+    dec al                       ; normal: invert glyph bits for white paper
+    mov [font_rn_bm], al
+    mov [font_rn_k], cx          ; next chunk's x
+    mov [font_rn_n2], dx         ; top
+%ifdef KERN_BIG
+    push word [gfx_b1ink]        ; a straddling window can reach a color card
+    mov word [gfx_b1ink], CWHITE | (CBLACK << 8)
+%endif
+.chunk:
+    mov di, ico_ibuf
+.cell:
+    mov al, [es:si]
+    or al, al
+    jz .emit
+    inc si
+    cmp al, [font_last]
+    ja .blank
+    sub al, FONT_FIRST
+    jnc .glyph
+.blank:
+    xor al, al                   ; space
+.glyph:
+    xor ah, ah
+    shl ax, 1
+    shl ax, 1
+    shl ax, 1
+    add ax, [font_base]
+    mov bx, ax
+    push es
+    mov es, [font_seg]
+    mov al, [es:bx]
+    inc bx
+    or al, [es:bx]               ; preserve top-row ink, including accents
+    mov cx, 7
+.row:
+    test byte [font_rn_fg], 4
+    jz .weight
+    cmp cl, 4
+    jbe .weight
+    shr al, 1
+.weight:
+    test byte [font_rn_fg], 2
+    jz .ink
+    mov ah, al
+    shr ah, 1
+    or al, ah
+.ink:
+    xor al, [font_rn_bm]
+    mov [di], al
+    add di, FONT7_STRIDE
+    dec cx
+    jz .next
+    inc bx
+    mov al, [es:bx]
+    jmp short .row
+.next:
+    pop es
+    sub di, FONT7_STRIDE*7-1
+    cmp di, ico_ibuf+FONT7_STRIDE
+    jb .cell
+.emit:
+    sub di, ico_ibuf             ; number of staged columns
+    jz .done
+    push es
+    push si
+    push ds
+    pop es
+    mov si, ico_ibuf
+    mov ax, [font_rn_k]
+    mov bx, [font_rn_n2]
+    mov cx, di
+    shl cx, 1
+    shl cx, 1
+    shl cx, 1
+    add [font_rn_k], cx
+    mov bp, FONT7_STRIDE
+    mov dx, 7
+    call gfx_blit1_x
+%ifndef KERN_BIG
+    jnc .drawn
+    ; kern_small's BLIT1 accepts aligned x only. Expand one scanline into
+    ; nibbles in a second part of the same scratch, then use its clipped
+    ; 4bpp blit. Only an off-grid pen takes this path.
+    mov dx, 7
+.scan:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    mov di, ico_ibuf+FONT7_STRIDE*7
+    shr cx, 1
+    shr cx, 1
+    shr cx, 1
+.byte:
+    lodsb
+    mov ah, al
+    mov bx, 4
+.pair:
+    shl ah, 1
+    sbb dl, dl
+    and dl, 0xf0
+    shl ah, 1
+    sbb al, al
+    and al, 0x0f
+    or al, dl
+    stosb
+    dec bx
+    jnz .pair
+    loop .byte
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    push si
+    push dx
+    mov si, ico_ibuf+FONT7_STRIDE*7
+    mov bp, FONT7_STRIDE*4
+    mov dx, 1
+    call KERNEL_SEG:api_gfx_blit4
+    pop dx
+    pop si
+    add si, FONT7_STRIDE
+    inc bx
+    dec dx
+    jnz .scan
+.drawn:
+%endif
+    pop si
+    pop es
+    jmp .chunk
+.done:
+%ifdef KERN_BIG
+    pop word [gfx_b1ink]
+%endif
+    pop es
+    jmp kretc_bp
+section .text
+
 ; font_run - draw a string as OPAQUE cells: background and glyph in one pass
 ;
 ; in:       CX = x, DX = y, SI -> ASCIIZ (font_run_x: ES:SI), AL = text

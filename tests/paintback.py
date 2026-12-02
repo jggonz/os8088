@@ -171,7 +171,7 @@ def leg(a, m, case, iw, ih, px, sym):
         dispcp.open_named(m, mo, S, settle, bx, by, "MEDIA", card=pcard)
         settle(m, card=pcard)
         bx, by = dispcp.win_rect(m, S, disk)[:2]
-        rx, ry = dispcp.row_xy(bx, by,
+        rx, ry = dispcp.row_xy(m, S, bx, by,
                                dispcp.scroll_to(m, mo, S, settle, bx, by,
                                                 dispcp.row_of(m, S,
                                                               _diskname(a.gif)),

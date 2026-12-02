@@ -161,7 +161,7 @@ def last_clickable_row(m, wx, wy, skip=None):
     for r in range(n - 1, -1, -1):
         if r == skip:
             continue
-        if dispcp.row_xy(wx, wy, r)[1] < h - 2:
+        if dispcp.row_xy(m, S, wx, wy, r)[1] < h - 2:
             return r
     raise RuntimeError("no clickable row in this window")
 

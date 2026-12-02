@@ -114,6 +114,7 @@ Read first: [§6 font.inc](../SPEC.md#6-fontinc); [§83 Text input for packages 
 | `0x0068` | `OSAPI_FONT_STR_XPARENT` | CX=x, DX=y, SI=NUL string |
 | `0x006F` | `OSAPI_FONT_WIDTH` | SI=NUL string; out AX = pixel width |
 | `door 0x01` | `OSAPI_FONT_GLYPHS` | out DX:SI = the kernel's 8x8 glyph table, AL = first character code it covers, AH = last, CX = bytes per glyph (8)... |
+| `0x0247` | `OSAPI_FONT_RUN7` | DS:SI=NUL string, CX/DX=x/y, AX=style (1 inverse, 2 bold, 4 italic). Opaque black-on-white 8x7 cells, active glyph table. Keeps all registers (§6.1). |
 | `0x012D` | `OSAPI_FONT_RUN` | CX=x, DX=y, SI=NUL string, AL=ink, AH=background. ONE OPAQUE text run (SPEC.md 6.1): the cells' background and their glyphs in a single pass, which... |
 
 ### Input - keyboard and mouse

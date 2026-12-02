@@ -109,7 +109,7 @@ def main(argv):
         dispcp.open_named(m, mo, S, os88marty.settle, wx, wy, "MEDIA")
         os88marty.settle(m)
         wx, wy = dispcp.win_rect(m, S, disk)[:2]
-        x, y = dispcp.row_xy(wx, wy,
+        x, y = dispcp.row_xy(m, S, wx, wy,
                              dispcp.scroll_to(m, mo, S, os88marty.settle,
                                               wx, wy,
                                               dispcp.row_of(m, S, NAME)))
