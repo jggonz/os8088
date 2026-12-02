@@ -369,6 +369,19 @@ class ImagerTests(unittest.TestCase):
         self.assertEqual(scan.call_count, 3)
         call.assert_not_called()
 
+    def test_build_setup_without_a_device_then_rescan(self):
+        with patch.object(imager.sys, 'platform', 'darwin'), \
+                patch.object(imager, 'detect', return_value=([], [])) as scan, \
+                patch('builtins.input', side_effect=['1', 'q']), \
+                patch.object(imager.subprocess, 'run') as run, \
+                patch.object(imager, 'perform') as write, \
+                contextlib.redirect_stdout(io.StringIO()):
+            run.return_value.returncode = 0
+            self.assertEqual(imager.main(['--offer-build', '--images', str(self.root)]), 0)
+        run.assert_called_once_with(['make', 'BUILD=' + str(self.root), 'setup-media'], cwd=imager.ROOT)
+        self.assertEqual(scan.call_count, 2)
+        write.assert_not_called()
+
     def test_scan_never_writes(self):
         with patch.object(imager.sys, 'platform', 'darwin'), patch.object(imager, 'detect', return_value=([], [])), \
                 patch.object(imager.subprocess, 'call') as call, contextlib.redirect_stdout(io.StringIO()):

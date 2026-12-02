@@ -20227,7 +20227,7 @@ $(BUILD)/livepayload.txt: Makefile livepayload-force | $(BUILD)
 imager:
 	@imager_py=python3; \
 	if ! "$$imager_py" -c 'import plistlib' >/dev/null 2>&1 && [ -x /usr/bin/python3 ]; then imager_py=/usr/bin/python3; fi; \
-	exec "$$imager_py" tools/os88imager.py --images "$(BUILD)"
+	exec "$$imager_py" tools/os88imager.py --offer-build --images "$(BUILD)"
 
 # `make combo` -> build/combo.img: ONE 360KB bootable disk with the system,
 # every application AND the four benchmarks on it.

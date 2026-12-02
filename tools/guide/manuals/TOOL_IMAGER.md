@@ -16,9 +16,8 @@ until you type the target's name to confirm.
   require macOS.**
 - Python 3.
 - Your administrator password, for the write itself.
-- Built disk images. The imager offers files that already exist; it does not
-  build or download them. In an os8088 source tree, `make setup-media`
-  builds the guided installer for floppy, USB and CD. Use `make` for the
+- Disk images. In a source checkout, choose **Build Setup installer images
+  for floppy, USB and CD** from the first menu or run `make setup-media`. Use `make` for the
   desktop floppies or `make live` for the live desktop USB and CD. Use
   `--images` to select an unpacked release folder.
 

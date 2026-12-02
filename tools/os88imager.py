@@ -599,6 +599,8 @@ def main(argv=None):
     parser.add_argument('--scan', action='store_true', help='list devices and images without writing')
     parser.add_argument('--images', type=Path, default=ROOT / 'build',
                         help='search this directory recursively (default: build/)')
+    parser.add_argument('--offer-build', action='store_true',
+                        help='offer to build Setup media in the selected build directory')
     parser.add_argument('--_write', nargs=4, help=argparse.SUPPRESS)
     parser.add_argument('--_preserve-settings', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
@@ -636,11 +638,20 @@ def main(argv=None):
                       'or make live for live USB/CD.')
         if args.scan:
             return 1 if errors or image_errors else 0
-        selected = choose('\nChoose a device',
-                          ['%s: %s — %s' % (LABELS[d['kind']], d['id'], d['name']) for d in devices])
+        actions = ['%s: %s — %s' % (LABELS[d['kind']], d['id'], d['name']) for d in devices]
+        if args.offer_build:
+            actions.append('Build Setup installer images for floppy, USB and CD')
+        selected = choose('\nChoose a device or build images' if args.offer_build else '\nChoose a device',
+                          actions)
         if selected == 'q':
             return 0
         if selected == 'r':
+            continue
+        if args.offer_build and selected == len(devices):
+            result = subprocess.run(['make', 'BUILD=%s' % args.images.expanduser(), 'setup-media'],
+                                    cwd=ROOT)
+            if result.returncode:
+                print('Setup media build failed. See the build output above.')
             continue
         device = devices[selected]
         matches = [i for i in catalog if compatible(device, i)]

@@ -17,8 +17,10 @@ own build directories; use `--images ../os8088/build` to use another checkout's
 existing images. Discovery is recursive and checks image headers and sizes,
 so application disks, alternate kernel builds and test images are included
 alongside the system disks. Invalid or unrelated `.img`/`.iso` files are omitted.
-The tool offers existing files; it does not build or download images.
-Run `make setup-media` for the guided Setup installer on floppy, USB or CD.
+The first menu in `make imager` also offers **Build Setup installer images
+for floppy, USB and CD**. This runs `make setup-media` in the selected
+build directory and refreshes the inventory. You can build before attaching
+any media.
 Use `make` for the standard desktop floppies or `make live` for the live
 desktop USB and CD images.
 `make live` automatically sets up its missing C compiler and RunCPM data;
