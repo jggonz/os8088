@@ -561,10 +561,14 @@ void xu_draw(int i)
     case K_COLS:
         xu_cols(i);
         break;
-    case K_TEXTBAR:
+    case K_TEXTBAR:                     /* n = a tab in 8 px units, or 0 */
         bx_fill(x, y, x + w - 1, y + h - 1, xu_mono() ? XT_C_WHITE : 7);
-        gk_textbox(x + 4, y, w - 8, h, xu_wl[i], xu_wn[i], xu_wfo[i],
+        m = xu_wn[i] << 3;
+        gk_textbox(x + 4, y, (m ? m : w) - 8, h, xu_wl[i], XT_C_BLACK, xu_wfo[i],
             ((f & F_RIGHT) ? GK_RIGHT : GK_LEFT) | GK_FIT);
+        /* the editor's counter and message are ONE widget on one ground: a
+         * placement that changes both is one strip, not two */
+        if (m) gk_textbox(x + m + 4, y, w - m - 8, h, xu_msg, XT_C_BLACK, xu_wfo[i], GK_LEFT | GK_FIT);
         break;
     case K_SPR: bx_spr(x, y, xu_wn[i]); break;
     case K_BTN: xu_btn(x, y, w, h, xu_wl[i], xu_wfo[i], xu_bstate(f)); break;
