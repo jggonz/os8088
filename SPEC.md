@@ -241130,7 +241130,8 @@ Plain launches and `CHECK` keep the desktop face.
 The fullscreen frame uses live window geometry. The rail and work pane are
 laid out together, with the title and key hints anchored to the display edges.
 The work pane uses the existing 344 × 136 page grid, including on 640 × 200
-CGA. The rail uses the active display's depth for its colour and mono palettes.
+CGA. The white sheet uses the desktop's patterned ground, System chip, pinstriped
+title, inverse selection and standard buttons across all adapters.
 Up/Down select, Left activates Back, and Enter activates the default button.
 Escape activates the enabled Cancel, Close or Skip button as on the desktop.
 During a copy the engine's log callbacks advance the indicator while leaving

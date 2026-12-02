@@ -151,7 +151,7 @@ IN_FY1      equ IN_LOGY + IN_LOGN * IN_LOGP + 1
 IN_RAILW    equ 160
 IN_RAILGAP  equ 16
 IN_CANVASW  equ IN_RAILW + IN_RAILGAP + IN_CW
-IN_TITLEH   equ 28
+IN_TITLEH   equ 18
 IN_FOOTERH  equ 18
 IN_STEPS    equ 6
 IN_STEPP    equ 12
@@ -3023,10 +3023,8 @@ in_ourl     equ in_find + OSAPI_FIND_SZ         ; HF_URLMAX: the user's address
 in_vbuf     equ in_ourl + HF_URLMAX             ; IN_VBUFSZ: OS88VER.TXT
 in_setup    equ in_vbuf + IN_VBUFSZ            ; SETUP boot argument
 in_full     equ in_setup + 1
-in_paper    equ in_full + 1                    ; rail ground, by adapter depth
-in_accent   equ in_paper + 1                   ; step and activity accent
-in_spin     equ in_accent + 1
-in_railx    equ in_spin + 1                    ; virtual coordinates
+in_spin     equ in_full + 1
+in_railx    equ in_spin + 1
 in_workx    equ in_railx + 2
 in_worky    equ in_workx + 2
 in_screenx  equ in_worky + 2
