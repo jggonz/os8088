@@ -195,8 +195,60 @@ in_wirepost:      db 0
 in_wirefail:      db 0
 in_pairname:      dw in_pair_unknown
 
-; Use the active display's raster cut. Each asset carries its stride and
-; height. The last two cuts have square pixels and differ only in size.
+; Load the setup medium's decorative tile pack once, before the first paint.
+; The claim stays pinned while FILE_READ owns the destination. A missing or
+; malformed pack leaves the wizard usable with the chip and step labels.
+in_art_load:
+    push bx
+    push es
+    mov ax, (IN_ART_SIZE + 15) / 16
+    mov bl, MEMP_CLAIM
+    call OSAPI_MEM_P
+    jc .out
+    mov [in_art_seg], dx
+    mov es, dx
+    xor bx, bx
+    xor dx, dx
+    mov cx, IN_ART_SIZE
+    mov si, in_art_file
+    call OSAPI_FILE_READ
+    jc .drop
+    or dx, dx
+    jnz .drop
+    cmp ax, IN_ART_SIZE
+    jne .drop
+    cmp word [es:0], 'SA'
+    jne .drop
+    cmp word [es:2], 'R1'
+    jne .drop
+    mov dx, [in_art_seg]
+    mov ax, in_art_reloc
+    call OSAPI_MEM_MOVABLE
+    jnc .out
+.drop:
+    call in_art_drop
+.out:
+    pop es
+    pop bx
+    ret
+
+in_art_drop:
+    push dx
+    xor dx, dx
+    xchg dx, [in_art_seg]
+    or dx, dx
+    jz .out
+    call OSAPI_MEM_FREE
+.out:
+    pop dx
+    ret
+
+in_art_reloc:
+    mov [in_art_seg], dx
+    ret
+
+; Use the active display's raster cut. Only the pixel bits come from disk.
+; The stride, height and offsets are assembled from the generated layout.
 in_art:
     push es
     push bp
@@ -216,8 +268,10 @@ in_art:
     jbe .index
     mov al, VID_VGA
 .index:
-    shl ax, 1
     mov di, ax
+    shl di, 1
+    add di, ax
+    shl di, 1
     mov ax, (CWHITE << 8) | CBLACK
     call OSAPI_GFX_BLIT1_PEN
     mov si, in_chip
@@ -235,14 +289,17 @@ in_art:
     push di
     call OSAPI_GFX_BLIT1
     pop di
+    mov ax, [in_art_seg]
+    or ax, ax
+    jz .out
+    mov es, ax
     mov si, [in_art_modes+di]
-    lodsw
+    mov ax, [in_art_modes+di+2]
     mov bp, ax
     mov cl, 3
     shl ax, cl
     mov cx, ax                      ; tile width in pixels
-    lodsw
-    mov dx, ax                      ; tile height in scan lines
+    mov dx, [in_art_modes+di+4]      ; tile height in scan lines
     mov ax, [in_railw]
     sub ax, cx
     shr ax, 1
@@ -253,11 +310,17 @@ in_art:
     shr bx, 1
     add bx, [in_art_y]
     call OSAPI_GFX_BLIT1
+.out:
     pop bp
     pop es
     ret
 
-in_art_modes: dw setup_floppy_vga, setup_floppy_herc, setup_floppy_cga
-              dw setup_floppy_ega, setup_floppy_vesa
+in_art_file: db 'SETUP.ART', 0
+in_art_modes:
+    dw IN_ART_VGA_OFFSET, IN_ART_VGA_STRIDE, IN_ART_VGA_HEIGHT
+    dw IN_ART_HERC_OFFSET, IN_ART_HERC_STRIDE, IN_ART_HERC_HEIGHT
+    dw IN_ART_CGA_OFFSET, IN_ART_CGA_STRIDE, IN_ART_CGA_HEIGHT
+    dw IN_ART_EGA_OFFSET, IN_ART_EGA_STRIDE, IN_ART_EGA_HEIGHT
+    dw IN_ART_VESA_OFFSET, IN_ART_VESA_STRIDE, IN_ART_VESA_HEIGHT
 in_chip_mono: db 0xff,0xff, 0xc4,0x7f, 0x00,0x1f, 0xc0,0x7f, 0x00,0x1f
               db 0xc0,0x7f, 0x00,0x1f, 0xc0,0x7f, 0x00,0x1f, 0xc0,0x7f

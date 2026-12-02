@@ -5488,11 +5488,19 @@ $(APPSIMG) $(APPSIMG120) $(APPSIMG720) $(APPSIMG360) $(MOREIMG720) \
 $(SMALLIMG360) $(SMALLIMG720): Makefile
 
 # The setup twins use the same payload and boot layout as the ordinary
-# systems. Only the setup images include the reserved autostart link.
+# systems. Only setup images include the reserved autostart link and art.
 SETUPLNK := $(BUILD)/setup/OSSETUP.LNK
-SETUPARG = $(if $(filter $@,$(SETUPIMGS) $(MEGASETUPIMGS)),AUTOSTRT:$(SETUPLNK))
+SETUPART := $(BUILD)/setup/SETUP.ART
+SETUPARG = $(if $(filter $@,$(SETUPIMGS) $(MEGASETUPIMGS)),AUTOSTRT:$(SETUPLNK) $(SETUPART))
 
-$(SETUPIMGS) $(MEGASETUPIMGS): $(SETUPLNK) Makefile
+$(SETUPIMGS) $(MEGASETUPIMGS): $(SETUPLNK) $(SETUPART) Makefile
+
+$(SETUPART): $(BUILD)/setup/art.raw tools/os88lz.py
+	python3 tools/os88lz.py --wrap $@ --fmt lzb $<
+
+$(BUILD)/setup/art.raw: apps/install/setup-art.inc | $(BUILD)
+	@mkdir -p $(@D)
+	$(NASM) -f bin -w+error -o $@ $<
 
 $(SETUPLNK): tools/os88lnk.py | $(BUILD)
 	@mkdir -p $(@D)
@@ -7767,7 +7775,7 @@ INURLBASE := http://os8088.com/net/
 INURL := $(INURLBASE)big/
 INMEGAURL := $(INURLBASE)mega/
 INEMUURL := $(INURLBASE)emu/
-IN_SRC := apps/install/install.asm $(wildcard apps/install/*.inc)
+IN_SRC := apps/install/install.asm $(filter-out apps/install/setup-art.inc,$(wildcard apps/install/*.inc))
 IN_INC := -I apps/install/ -I apps/ -I drivers/httpfs/ -I drivers/net/
 
 $(BUILD)/install.bin: $(IN_SRC) apps/os88api.inc apps/os88ui.inc \

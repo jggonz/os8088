@@ -384,16 +384,20 @@ def file_bytes(v, row):
 def check_setup(v, system=None):
     rows = {(row[0], row[1]): row for row in v.walk()}
     link = rows.pop(("AUTOSTRT/", b"OSSETUP LNK"), None)
+    art = rows.pop(("", b"SETUP   ART"), None)
     if system is None:
-        check(link is None, "%s: ordinary boot has no setup autostart" % v.name)
+        check(link is None and art is None, "%s: ordinary boot has no setup-only files" % v.name)
         return
+    if check(art is not None, "%s: setup artwork exists" % v.name):
+        eq(file_bytes(v, art), read(os.path.join(ROOT, "build", "setup", "SETUP.ART")),
+           "%s: artwork matches the built pack" % v.name)
     if check(link is not None, "%s: setup autostart exists" % v.name):
         # LNK_V=1, self volume, package, root INSTALL.O88, argument SETUP.
         expected = b"LK\x01\xff\x01INSTALL.O88\0SETUP".ljust(50, b"\0")
         check(file_bytes(v, link) == expected and not link[2] & (A_HIDDEN | A_SYSTEM),
               "%s: setup starts its own INSTALL.O88 with SETUP" % v.name)
     src = {(row[0], row[1]): row for row in system.walk()}
-    eq(sorted(rows), sorted(src), "%s: same files as %s plus the link"
+    eq(sorted(rows), sorted(src), "%s: same files as %s plus the link and artwork"
        % (v.name, system.name))
     for key in rows.keys() & src.keys():
         if key == ("", b"ASSOC   DAT") or rows[key][2] & A_DIR:

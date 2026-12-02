@@ -241,6 +241,10 @@ in_entry:
     jc in_ret
     OS88_REGION_MOVABLE_NOKEEP in_ret   ; every byte that outlives a pass is
                                     ; a static and moves with us
+    cmp byte [in_setup], 0
+    je .loaded
+    call in_art_load
+.loaded:
     push bx                         ; (the window: VOL_SYS answers in BL, and
     call OSAPI_VOL_SYS              ; in_build spends BX)
     cmp bl, 2                       ; BL = the volume we booted from
@@ -2491,6 +2495,7 @@ in_tool:
     ret
 
 in_release:
+    call in_art_drop
     call in_quit
     call in_hfback
     push ax
@@ -3070,7 +3075,7 @@ in_ab3:     db 'Contributed by Jorge Gonzalez', 0
 
 IN_IBSZ     equ 44
 %include "install/setup-face.inc"
-%include "install/setup-art.inc"
+%include "install/setup-art-layout.inc"
 
     OS88_BSS IN_BSS
     OS88_IMAGE_END
@@ -3144,5 +3149,6 @@ in_art_y    equ in_linep + 2
 in_art_h    equ in_art_y + 2
 in_steps_y  equ in_art_h + 2
 in_step_p   equ in_steps_y + 2
-in_face_end equ in_step_p + 1
+in_art_seg  equ in_step_p + 1
+in_face_end equ in_art_seg + 2
 IN_BSS      equ in_face_end - os88_image_end

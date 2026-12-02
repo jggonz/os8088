@@ -573,6 +573,9 @@ kind = "program"
 summary = "Video Battle built to write a record of each play, VBPROF1.DAT, beside itself, for finding out why a battle stutters on a machine."
 short = "Video Battle that logs each play"
 
+["SETUP.ART"]
+summary = "Artwork used by the fullscreen hard disk installer on dedicated Setup media."
+
 ["INSTALL.O88"]
 title = "Install"
 kind = "program"
