@@ -32,11 +32,9 @@
  * PLACEHOLDER - XMASTREE-SPEC pins the measured working set. */
 #define XT_MIN_FREE_KB 172       /* +12: the music bank rides the eager carve */
 
-/* the outer window's floor (os88_wm_minsize): the room's 448 columns and a
- * strip of toolbox; capped by the kernel at the display, so a CGA desktop
- * window still fits (its content is 640 x 142, the room 140 rows) */
-#define XT_MIN_W       (XT_ROOM_W + 112 + 2)
-#define XT_MIN_H       (140 + OS88_TITLE_H + 1)
+/* the outer window's floor is per DISPLAY (xt_lay_min, xt_pf_minsize):
+ * the whole room at that display's R, the toolbox at XT_TOOL_FIT and the
+ * bars of the layout the display gets (DECISIONS qa1-07) */
 
 /* EGA colour indices the shell names */
 #define XT_C_BLACK     0
@@ -102,6 +100,7 @@ unsigned xr_fletcher(unsigned seg, unsigned off, unsigned len);
 #define xt_bank_close ovl_xt_bank_close
 #define xt_part_need ovl_xt_part_need
 #define xt_layout ovl_xt_layout
+#define xt_lay_min ovl_xt_lay_min
 #define xt_rowmap_build ovl_xt_rowmap_build
 #define xt_fx_reset ovl_xt_fx_reset
 
@@ -132,7 +131,9 @@ extern XTWord xt_rows;          /* R */
 void xt_rowmap_build(XTWord r);
 XTWord xt_rows_for(XTWord sw, XTWord sh);
 int  xt_rows_of(XTInt y1, XTInt y2, XTInt *d1, XTInt *d2);   /* static outs */
-int  xt_layout(int ox, int oy, int cw, int ch, int bpp, int sw, int sh, int *r_changed);
+int  xt_layout(int ox, int oy, int cw, int ch, int bpp, int sw, int sh, int dch, int *r_changed);
+void xt_lay_min(int sw, int sh, int dch, int *mw, int *mh);  /* the content box's minimum */
+#define XT_TOOL_FIT   184       /* the toolbox width its labels are laid out for (8.1) */
 void xt_layout_forget(void);
 int  xt_to_logical(int sx, int sy, int *lx, int *ly);   /* 0 = outside the room */
 int  xt_to_display_y(int ly);
