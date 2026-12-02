@@ -167,7 +167,7 @@ static const char *const xu_ms[XU_NMENU] = {
     "\001Play/Pause  Space", "\001Next Track  N", "\001Previous  P", "\001Music On/Off  M",
     "\001Keys...", "\001How to Decorate...", "\001Credits...", "\001About Tree Decorator"};
 /* the reason the item is grey, when it is the display's (SPEC.md 47) */
-static const char xu_m_nocga[] = "\001Colour CGA Screen: not on this display";
+static const char xu_m_nocga[] = "\001Colour CGA: CGA only";   /* qa2-10: inside MENU_MAXW (24 cells cut on Hercules) */
 static const char *xu_mp[XU_NMENU];
 struct os88_menuset xt_ui_menus = {"Tree Decorator", 0, 4,
     {{"File", xu_mp, 5}, {"Decorate", xu_mp + 5, 9}, {"Music", xu_mp + 14, 4}, {"Help", xu_mp + 18, 4}}};
