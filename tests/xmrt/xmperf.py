@@ -13,6 +13,7 @@ table (tests/xmrt/xmdrive.py):
   New Scene     Welcome -> Kyiv -> Classic Fir: LOAD, FULL first paint
   F             full screen, the kernel repaints it whole: FULL, SLICE, TICK
   F             back to the window, the editor repainted whole
+  (6 s idle)    the radio playing, no effects: room_rows must stay 0
   Change Space  -> London: LOAD, FIRST, DONE (the card click is the input)
   gift + click  the Room tab's first gift placed on the floor: FIRST, DONE
   Snow          the toolbox toggle + 6 s (Low tier on an 8088): SLICE, TICK
@@ -47,8 +48,8 @@ def ms(units):
 
 
 class Perf:
-    def __init__(self, m, win, off, rows):
-        self.m, self.win, self.off, self.rows = m, win, off, rows
+    def __init__(self, m, win, off, rows, rrows=None):
+        self.m, self.win, self.off, self.rows, self.rrows = m, win, off, rows, rrows
 
     def read(self):
         raw = M.pkg_read(self.m, self.win, self.off, 13 * 12)
@@ -60,6 +61,8 @@ class Perf:
             mk, tot, n = struct.unpack_from("<III", raw, (9 + i) * 12)
             out[name] = {"sum_ms": ms(tot), "count": n}
         out["rows"] = struct.unpack("<H", M.pkg_read(self.m, self.win, self.rows, 2))[0]
+        if self.rrows is not None:
+            out["room_rows"] = struct.unpack("<H", M.pkg_read(self.m, self.win, self.rrows, 2))[0]
         return out
 
     def reset(self):
@@ -68,6 +71,8 @@ class Perf:
         for i in range(13):
             pk.write(self.off + i * 12 + 4, b"\0" * 8)   # last (sum) and max (count)
         pk.write(self.rows, b"\0\0")
+        if self.rrows is not None:
+            pk.write(self.rrows, b"\0\0")
 
 
 def heap(ui):
@@ -104,7 +109,7 @@ def main():
         ui.open_drive("B")
         h0 = heap(ui)
         w = ui.open("XMASTREE.O88")
-        P = Perf(m, w, pf, syms["_xt_pf_rows"])
+        P = Perf(m, w, pf, syms["_xt_pf_rows"], syms.get("_xt_pf_rrows"))
         mo = Mouse(marty=m)
         D = Drive(ui, w, syms, mo)
         D.to_editor(1, 1)                       # New Scene, Kyiv, Classic Fir
@@ -121,6 +126,9 @@ def main():
         M.until(m, lambda _: P.read()["FULL"]["last_ms"] > 0, "the windowed repaint", guest=120)
         guest(m, 2)
         rep["full_repaint_window"] = P.read()
+        P.reset()
+        guest(m, 6)                             # idle, the radio playing, no effects
+        rep["idle_6s"] = P.read()
         ui.menu_pick("Decorate", "Change Space...")
         D.wait_scr(S_SPACE, "the space selector")
         guest(m, 8)                             # the selector's own paint drains
