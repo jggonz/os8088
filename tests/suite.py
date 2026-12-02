@@ -2700,7 +2700,8 @@ FAST = [
         "tests/megapkg.txt allows each file, with a reason, one way; no "
         "shipped .o88 may take a part assembled -DVB_PM/-DPKG_MEGA; a "
         "package naming PKG_MEGA has an arm in $(MEGAPKGS); and a current "
-        "build/megaapps*.img carries the arms. Red on 2e77a97e six ways "
+        "mega disk carries its assigned arms, including SYSTEM/WALLIMP.O88 "
+        "on both system disks (§136.12.8). Red on 2e77a97e six ways "
         "(VIDEO's vblkpm part three times, VIDEO's live CPU_F_PM/XMEM_RUN/"
         "CODESEL, os88spkfx.inc's and MIDIRack's PM copies). Host-side, and "
         "the writer who breaks it never builds kern_mega"),
