@@ -4581,6 +4581,11 @@ SOAK = [
         "withdrawal taken out (the region moves under the prompt and the "
         "transcript gains a line). 163s measured, two boots",
         needs=("marty",), serial=True, wants=("build/zrestart360.img",)),
+    Row("zreadercga", "soak", py("tests/unit/t_zreadercga.py"), 0.8,
+        "Frotz fullscreen scrollback (61.5): execute each reachable CGA "
+        "bank offset in the package, check every framebuffer byte and the "
+        "6845 start-address port writes against independent mod-8192 rings",
+        needs=("nasm", "unicorn")),
     Row("zbig", "soak", py("tests/zbig.py", "-q"), 60.0,
         "KERN-MEGA-MEMORY-PLAN MC7: Frotz walks a story by 32KB PAGE "
         "through a table of OSAPI_SEG SEG_SUB answers (apps/frotz/zmem.inc), "

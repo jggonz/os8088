@@ -187,6 +187,7 @@ KEY_DEL     equ 0x53
 %include "zobj.inc"                 ; the object tree, attributes, properties
 %include "zdict.inc"                ; the dictionary and the tokeniser
 %include "zwin.inc"                 ; v1-v5 windows: wrap, scroll, status line
+%include "zreader.inc"              ; CGA fullscreen scrollback
 %include "zwin6.inc"                ; v6: eight windows in pixel coordinates
 %include "zpic.inc"                 ; .PIX and Infocom .mg1 pictures
 %include "zsnd.inc"                 ; @sound_effect
@@ -239,6 +240,7 @@ zf_entry:
     ; the spawn left exactly those runs declaring nothing - measured,
     ; by the row that reads MC_RLOC back out of the kernel's own table.
     OS88_REGION_MOVABLE
+    call zr_menu
 
     mov si, zf_menus
     call OSAPI_MENU_SET             ; preserves every register AND the flags
@@ -535,6 +537,11 @@ zf_onkey:
     cmp byte [zf_state], ZFS_RUN
     jne .out
 
+    cmp ax, KEY_ALTENTER
+    jne .scrollkeys
+    call zr_open
+    jnc .out
+.scrollkeys:
     ; Scrollback first: PgUp/PgDn belong to the interpreter at all times, so
     ; a story cannot swallow them by asking for a character.
     cmp ah, KEY_PGUP
@@ -701,7 +708,7 @@ zf_sbd_out:
 ; -----------------------------------------------------------------------------
 zf_onresize:
     mov byte [zw_vidok], 0
-    ret
+    jmp zr_menu
 
 
 ; =============================================================================
@@ -731,6 +738,11 @@ zf_oncmd:
     cmp ah, 1
     jne .out
     ; --- Story --------------------------------------------------------------
+    cmp al, ZF_S_READER
+    jne .scriptitem
+    call zr_open
+    jmp .out
+.scriptitem:
     cmp al, ZF_S_SCRIPT
     je .script
     jmp .out
@@ -810,6 +822,7 @@ zf_menufix:
     mov ax, zf_it_scroff            ; Stop
 .t:
     mov [zf_i_story + 2 * ZF_S_SCRIPT], ax
+    call zr_menu
     pop ax
     ret
 
@@ -938,13 +951,15 @@ zf_tpl:
 
     OS88_MENUSET zf_menus, zf_name, zf_oncmd
         OS88_MENU zf_m_file, zf_i_file, 3
-        OS88_MENU zf_m_story, zf_i_story, 1
+zf_story_menu:
+        OS88_MENU zf_m_story, zf_i_story, 1 ; zr_menu offers row two on CGA
     OS88_MENUSET_END zf_menus
 
 ZF_F_OPEN    equ 0
 ZF_F_SAVE    equ 1
 ZF_F_RESTORE equ 2
 ZF_S_SCRIPT  equ 0
+ZF_S_READER  equ 1
 
 zf_name:     db 'Frotz', 0
 zf_ttl:      db 'Frotz', 0
@@ -956,7 +971,7 @@ zf_it_rest:  db 'Restore Game...', 0
 zf_it_save0: db MENU_DIS, 'Save Game (type SAVE)', 0
 zf_it_rest0: db MENU_DIS, 'Restore (type RESTORE)', 0
 zf_m_story:  db 'Story', 0
-zf_i_story:  dw zf_it_script0
+zf_i_story:  dw zf_it_script0, zr_disabled
 zf_it_script: db 'Start Transcript', 0
 zf_it_scroff: db 'Stop Transcript', 0
 zf_it_script0: db MENU_DIS, 'Start Transcript', 0
