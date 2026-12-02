@@ -104,13 +104,25 @@ static void xu_ext(int i)
     xu_e[2] = xu_wx[i] + xu_ww[i] - 1 + s; xu_e[3] = xu_wy[i] + xu_wh[i] - 1 + s;
 }
 
-/* qa1-15: a selector card's selection shows in its 2 px frame alone, so a
- * selection move invalidates the old and the new frame as four thin rects
- * (as the room's ring) - never a card's picture or name */
-static void xu_ring_inv(int i)
+/* A frame 2 px thick: the room's focus ring (on = -1) and a selector card's
+ * chosen frame (on = F_ON or 0). qa1-15: a card's selection shows in its
+ * frame alone, so a move redraws no picture and no name - and from a key or
+ * a click (the lock held), with no dialog up and nothing queued, it draws the
+ * frame DIRECT: two frames through the kernel's clipped primitive, our
+ * visible region armed (SPEC.md 11.3: nothing is armed in a callback; it
+ * dies at the unlock, as xt_flush's does). Otherwise, a region the kernel
+ * refuses included, the frame is invalidated as four thin rects. */
+static const unsigned char xu_rc[4] = {XT_C_DGREY, XT_C_BLACK, XT_C_GOLD, XT_C_WHITE};
+static void xu_ring_go(int i, int on)
 {
     int x, y, x2, y2;
     x = xu_wx[i]; y = xu_wy[i]; x2 = x + xu_ww[i] - 1; y2 = y + xu_wh[i] - 1;
+    if (on >= 0 && xu_locked && !xu_dlg && !xt_queue_busy() && xt_bpp <= 4 && !os88_wm_clip_set(xt_win)) {
+        os88_set_color(xu_rc[on + (xt_bpp == 1)]);
+        os88_gfx_frame(x, y, x2, y2);
+        os88_gfx_frame(x + 1, y + 1, x2 - 1, y2 - 1);
+        return;
+    }
     xt_invalidate(x, y, x2, y + 1);
     xt_invalidate(x, y2 - 1, x2, y2);
     xt_invalidate(x, y + 2, x + 1, y2 - 2);
@@ -119,7 +131,7 @@ static void xu_ring_inv(int i)
 static void xu_inv(int i)
 {
     if (xu_quiet || xu_ww[i] <= 0) return;
-    if (xu_wk[i] == K_ROOM) { xu_ring_inv(i); return; }   /* the room redraws itself: its focus ring */
+    if (xu_wk[i] == K_ROOM) { xu_ring_go(i, -1); return; }   /* the room redraws itself: its focus ring */
     xu_ext(i);
     xt_invalidate(xu_e[0], xu_e[1], xu_e[2], xu_e[3]);
 }
@@ -153,7 +165,7 @@ int xu_add(int kind, int act, int n, int x, int y, int w, int h, const char *lab
     xu_cf = -1;
     if (i < xu_onw && xu_wkey[i] == key) {
         if (kind == K_CARD) {           /* the same card: its frame alone if chosen or not */
-            if ((xu_wf[i] ^ flags) & F_ON) xu_ring_inv(i);
+            if ((xu_wf[i] ^ flags) & F_ON) xu_ring_go(i, flags & F_ON);
             xu_wf[i] = (unsigned char)flags;
         }
         xu_nw++;
@@ -706,7 +718,12 @@ void xu_prior(int x, int y)
     else for (i = xu_nw - 1; i >= 0; i--)
         if (x >= xu_wx[i] && y >= xu_wy[i] && x < xu_wx[i] + xu_ww[i] && y < xu_wy[i] + xu_wh[i]
             && xu_wa[i] != A_NONE) break;
-    if (i >= 0) xt_prior(xu_wx[i], xu_wy[i], xu_ww[i], xu_wh[i]);
+    /* the room acted on: its rect went first (xt_flush_room) and the room
+     * is first anyway - the status bar's counter and message are next,
+     * ahead of Undo, Clear Room and the saved field (RT-QUEUE 7) */
+    if (i >= 0 && xu_wa[i] == A_ROOM)
+        for (i = 0; i < xu_nw && xu_wk[i] != K_TEXTBAR; i++) ;
+    if (i >= 0 && i < xu_nw) xt_prior(xu_wx[i], xu_wy[i], xu_ww[i], xu_wh[i]);
 }
 
 int xt_ui_covered(int x, int y, int w, int h)

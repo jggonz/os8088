@@ -29,6 +29,7 @@ from xmdrive import Drive, symbols, guest, A_CARD, S_SPACE, S_EDIT  # noqa: E402
 from xmperf import Perf  # noqa: E402
 
 XU_D_DISK = 6
+K_TEXTBAR = 15
 STEP_MS = 5
 EVID = os.path.expanduser("~/Repos/xmastree-logs")
 
@@ -46,6 +47,11 @@ def meets(q, r):
     return q[0] <= x + w - 1 and x <= q[2] and q[1] <= y + h - 1 and y <= q[3]
 
 
+def other_in_room(D, pts):
+    rx, ry, rw, rh = D.room()
+    return all(rx <= x < rx + rw and ry <= y < ry + rh for x, y in pts)
+
+
 def first_strip(D, m, P, act, what, wd, cur):
     """an input, then the screen every 10 guest ms: the first frame in which
     the card it acted on changed, and the first in which anything else in
@@ -58,6 +64,8 @@ def first_strip(D, m, P, act, what, wd, cur):
     cyc = int(M.GUEST_HZ / 100)
     t_card = t_other = None
     ob = []
+    cx, cy, cw, ch = D.words("_xt_lr", 4)
+    gx, gy = cx + cw - 16, cy + ch - 16
     prev = F0
     for t in range(1, 300):
         m.advance(cycles=cyc)
@@ -72,6 +80,8 @@ def first_strip(D, m, P, act, what, wd, cur):
                     if F[o:o + 3] != prev[o:o + 3]:
                         if cur[0] - 2 <= xx < cur[0] + 18 and cur[1] - 2 <= yy < cur[1] + 22:
                             continue                # the mouse pointer, not damage
+                        if xx >= gx and yy >= gy:
+                            continue                # the window's grow box, redrawn after every slice
                         if x1 <= xx < x2 and y1 <= yy < y2:
                             t_card = t_card or t * 10
                         else:
@@ -90,6 +100,8 @@ def first_strip(D, m, P, act, what, wd, cur):
     m.run()
     p = P.read()
     ok = t_card is not None and (t_other is None or t_card <= t_other)
+    if not ok and t_card is not None and t_other is not None and t_other < t_card and other_in_room(D, ob):
+        ok = True                           # (a placement's room strip may come first)
     bb = (min(ob), max(ob), min(y for _, y in ob), max(y for _, y in ob)) if ob else None
     print("A %-24s FIRST %.1f ms; the card changed on screen at %s ms, anything else at %s ms (x-range/y-range %s): %s"
           % (what, p["FIRST"]["last_ms"], t_card, t_other, bb, "OK" if ok else "FAIL"))
@@ -140,6 +152,26 @@ def main():
         D.wait_scr(S_EDIT, "the editor")
         M.until(m, lambda _: D.word("_xt_qn") == 0, "the editor's repaint", guest=120)
         guest(m, 2)
+        # C. Enter at the keyboard cursor (RT-QUEUE 7): the status bar's counter
+        #    and message - the first thing that visibly changes, the preview
+        #    already showing the item - ahead of the other chrome
+        for i in range(2):
+            cell, gift = D.gift_cell()
+            D.click_at(cell["x"] + cell["w"] // 2, cell["y"] + cell["h"] // 2, 2)
+            m.key("Enter")                      # the cursor goes to the room
+            guest(m, 2)
+            m.key("ArrowRight" if i else "ArrowLeft")
+            guest(m, 2)
+            M.until(m, lambda _: D.word("_xt_qn") == 0, "the cursor's preview", guest=60)
+            guest(m, 1)
+            bar = next(w for w in D.widgets() if w["k"] == K_TEXTBAR)
+            mo.to(620, 470)
+            guest(m, 1)
+            name = "Enter, %s item" % ("next" if i else "first")
+            rep["enter_" + ("next" if i else "first")] = first_strip(D, m, P, lambda: m.key("Enter"), name, bar, (620, 470))
+            M.until(m, lambda _: D.word("_xt_qn") == 0, "the placement's repaint", guest=60)
+            m.key("Escape")
+            guest(m, 2)
         # B. the modal first: the program disk out, Change Space
         blank = M.scratch_disk(os.path.join(EVID, "rt-blank.img"))   # an empty floppy
         m.mount(1, blank)

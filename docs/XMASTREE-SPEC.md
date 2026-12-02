@@ -394,6 +394,29 @@ cell per dot; fire steps a 3-frame flame; the cat idles every few seconds;
 twinkle toggles a few bulbs. Auto quality is Low on an 8088/8086
 (`OSAPI_CPU_INFO`), Normal otherwise.
 
+7.4.0 **A full queue and the snow** (qa1-17).
+- **A full queue is never the whole window.** When all `XT_Q_MAX` entries
+  are taken, the new rect absorbs the queued entry of its own side whose
+  union with it grows least (`ovl_xt_q_absorb`). A chrome union may not
+  meet the room. `xt_invalidate_all` is left only for a side with no
+  entry at all.
+- **One rect per snow step.** A step dirties the bounding box of the dots
+  it moved, old and new places, in the room's single glass pane, named in
+  display space. The dots are spread over the whole pane, so bands would
+  not reduce the area.
+- **No step behind its own last.** While the last step's box is still
+  queued, the next step waits.
+- **Strip culling.** `xr_dots` skips a dot's rows outside the strip before
+  `xr_gplot`'s glass-mask multiply. Before this, every small strip ran all
+  40 dots through it, and the learned strip shrank to 8 rows.
+- **XT measurement, Snow and Fire** (`tests/xmrt/xmfx.py`, 12 s):
+
+  | quality | steps | whole-window repaints | longest still | tick gap |
+  |---|---|---|---|---|
+  | High | 26 | 0 | 0.5 s | 78 ms |
+  | Normal | 29 | 0 | 0.5 s | 71 ms |
+  | High, at the old head | 2 | 2 | 7.3 s | 333 ms |
+
 7.4.1 **Input before animation** (qa1-14). Snow, fire, the cat and twinkle
 stand still while a dialog or a selector is up (`xt_ui_modal`); the music
 plays on. No effects step runs within 2 timer ticks of a key or a click
@@ -412,17 +435,28 @@ room rect it queued as ONE strip, a placed item whole (`XT_ONE_ROWS`), from
 inside the click, before the widget rebuild (`xt_flush_room`, in
 `xt_ui_click`). The chrome the click changed follows in the click's slice and
 the wakes. A selector's or a dialog's click does not flush early: its load
-keeps the stack shallow. A mouse-up restarts the stopwatch only when no
-input is still drawing (`xt_perf_input_up`). The click's room strip is not
-its DONE (`xt_perf_settle` at the callback's end). XT: placement first
-feedback 73-91 ms (`tests/xmrt/xmperf.py`, `xmprof.py --place`).
+keeps the stack shallow. A mouse-up with nothing to end (no control
+drawn pressed, no drag: a placement's release) runs no build and is no
+input for the stopwatch (`xt_ui_mouseup` answers 0). A mouse-up that has
+something to end restarts the stopwatch only when no input is still
+drawing. The click's room strip is not its DONE (`xt_perf_settle` at the
+callback's end). XT, at the round-C head: the first item in a scene shows
+in 91.8 ms and is drawn in 561 ms; the next item shows in 75.5 ms and is
+drawn in 395 ms (`tests/xmrt/xmperf.py` `placement_gift` and
+`placement_next`, `xmprof.py --place [--again]`).
 
 7.4.3 **One priority rule, and the music between builds** (round 3).
 - **Priority.** The rect that drains first is the first that applies:
   1. An open dialog's panel (`xt_ui_panel`). The panel is clean long before
      the screen beneath has repainted (qa3-11).
   2. The widget the last input acted on (`xt_prior` from `xu_prior`): the
-     card under a click, or the focused widget after a key.
+     card under a click, or the focused widget after a key. When that is
+     the room (a placement), the status bar's counter and message come
+     next, ahead of Undo, Clear Room and the saved field. A placement by
+     Enter or Space at the cursor has no early room strip, because the
+     preview already shows the item where it lands. Its first visible
+     feedback is that status bar: 340-350 ms on the XT, after the widget
+     rebuild, recorded as measured (RT-QUEUE 7).
   3. The room.
   The first queued rect that meets it is cut to the part inside, which goes
   to the head; the rest is queued behind.
@@ -443,6 +477,8 @@ feedback 73-91 ms (`tests/xmrt/xmperf.py`, `xmprof.py --place`).
   - Gaps between slices: 38 x 19 ms, down from 62.
   - Space selector, Right arrow: the new card is drawn first, at 420 ms (its
     own strip). Before, other damage came at 440 ms and the card at 890.
+    With ui2's frame-only selection repaint, it is the new card's frame at
+    140 ms (FIRST 137 ms).
   - The disk prompt over a repainting selector: its panel is final at
     1.6 s of a 7.0 s repaint. Before, 6.4 s of 6.8 s.
   - Check: `tests/xmrt/xmprio.py`, `xmprof.py --gaps`.
