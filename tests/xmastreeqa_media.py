@@ -118,8 +118,13 @@ def main():
                 if extra or missing:
                     rep["problems"].append("%s: root differs from plan: extra %s missing %s" %
                                            (img, sorted(extra), sorted(missing)))
-                if "SYSTEM/APPDATA" not in dirs:
-                    rep["problems"].append("%s: no SYSTEM/APPDATA" % img)
+                # XMASTREE-SPEC 10.1/11.3 (round A, qa2-01): ONLY a program disk
+                # carries SYSTEM/APPDATA, so a save can never land on a content disk
+                isprog = "XMASTREE.O88" in rootfiles
+                if isprog and "SYSTEM/APPDATA" not in dirs:
+                    rep["problems"].append("%s: a program disk without SYSTEM/APPDATA" % img)
+                if not isprog and any(x.startswith("SYSTEM") for x in dirs):
+                    rep["problems"].append("%s: a content disk WITH %s" % (img, [x for x in dirs if x.startswith("SYSTEM")]))
                 if "XMDISK.TXT" in files:
                     d["xmdisk"] = vol.read("XMDISK.TXT").decode("latin-1")
                 for f in rootfiles:
@@ -142,8 +147,10 @@ def main():
                         d.setdefault("programs", {})[f] = {"same_as_build": same}
                         if not same:
                             rep["problems"].append("%s/%s differs from build/" % (img, f))
-                if "XMCGA.XPK" in rootfiles and "XMASCGA.O88" not in rootfiles:
-                    rep["problems"].append("%s: XMCGA.XPK without XMASCGA.O88" % img)
+                if isprog and "XMASCGA.O88" not in rootfiles:
+                    rep["problems"].append("%s: a program disk without XMASCGA.O88" % img)
+                if not isprog and "XMASCGA.O88" in rootfiles:
+                    rep["problems"].append("%s: XMASCGA.O88 on a content disk" % img)
                 srep["disks"].append(d)
             gaps = []
             for kind in ("room", "tree"):

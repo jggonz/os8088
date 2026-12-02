@@ -21,6 +21,13 @@ import os88marty as M  # noqa: E402
 import os88ui  # noqa: E402
 from os88mouse import Mouse  # noqa: E402
 from xmdrive import Drive, symbols, guest  # noqa: E402,F401
+import xmdrive  # noqa: E402
+
+# the widget table's size from the package's own header (64 before round A,
+# 96 after): xmdrive's copy of the constant is the runtime lane's
+_m = re.search(r"#define XU_WMAX\s+(\d+)", open(os.path.join(ROOT, "apps/xmastree/xt_ui.h")).read())
+XU_WMAX = int(_m[1]) if _m else 64
+xmdrive.XU_WMAX = XU_WMAX
 
 CAP = os.path.expanduser("~/Repos/xmastree-logs/qa3-captures")
 EVID = os.path.join(ROOT, "docs", "xmastree", "evidence")

@@ -33,7 +33,7 @@ import traceback
 
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__))]
 from xmastreeqa_lib import (QA, M, os88ui, Mouse, symbols, guest, copy_img, dump, CAP, BUILD,  # noqa: E402
-                            S_SPACE, S_TREE, S_EDIT, D_NONE, D_ASK, D_DISK, D_SAVE, A, open_app)
+                            S_SPACE, S_TREE, S_EDIT, D_NONE, D_ASK, D_DISK, D_SAVE, A, TX, open_app)
 from os88flush import Flush, Volume  # noqa: E402
 
 SETS = {
@@ -46,7 +46,7 @@ SETS = {
                 wrong="xmastree360d.img", faults="360", room=2, tree=2, drive=1),
     "360mono": dict(machine="os8088_5150_cga_gla", sysimg="os8088-360.img", prog="xmastree360.img",
                     content={"XMMONO.XPK": "xmastree360b.img"},
-                    wrong="xmastree360c.img", faults=None, room=2, tree=2, drive=1),
+                    wrong="xmastree360c.img", faults=None, room=2, tree=None, drive=1),
     "360two": dict(machine="os8088_xt_vga", sysimg="os8088-360.img", prog="xmastree360.img",
                    content={"XMROOM1.XPK": "xmastree360b.img", "XMBASE.XPK": "xmastree360c.img"},
                    wrong="xmastree360d.img", faults=None, room=2, tree=2, drive=0),
@@ -190,7 +190,7 @@ class Run:
                 break
         # 5 - the right disk
         if q.word("_xu_dlg") == D_DISK:
-            self.swap(q, drv, os.path.join(BUILD, content), "content")
+            self.content_path = self.swap(q, drv, os.path.join(BUILD, content), "content")
             st = self.retry(q, room, "the right disk", right=True)
             if st["dlg"] == D_ASK:                      # decorations that do not fit: keep what fits
                 self.shot(q, "06-question")
@@ -198,6 +198,7 @@ class Run:
                 q.settle_dlg(180)
                 st = q.note("answered the question")
             guest(m, 15)
+            self.stray_prompt(q, "after the room load")
             st = q.note("room loaded")
             self.shot(q, "07-room-loaded", dialog=False)
             self.verdict("5_right_disk_loads", st["scr"] == S_EDIT and st["room"] == room and
@@ -206,15 +207,13 @@ class Run:
         # 6 (720): a tree on the program disk is still found? (all trees are there)
         # 7 - keep editing with the content disk in: NO disk access
         self.no_disk_access(q, ui)
-        # 8 - the selector with the content disk in
-        self.selector_without_program(q)
-        # 9 - save with the content disk in
-        self.save_where(q, ui, drv, prog_in=False, slot=0)
-        # 10 - the program disk back, save
-        progpath = q.m.disks()
-        self.swap(q, 1, os.path.join(CAP, "disks", self.a.set + "-prog.img"), "progback") \
-            if drv == 1 else None
-        self.save_where(q, ui, drv, prog_in=True, slot=1)
+        if drv == 1:
+            # 8 - the selector with the content disk in (qa3-04)
+            self.selector_without_program(q)
+            # 9 - save with the content disk in: the prompt, Cancel, Retry (qa3-03/05)
+            self.save_content_prompt(q, ui)
+        # 10 - the program disk in B:, save to slot 2: lands there with no prompt
+        self.save_where(q, ui, 1, prog_in=True, slot=1)
 
     def retry(self, q, cid, what, right=False):
         """Retry on the insert-disk dialog. The brief: Retry after the swap
@@ -224,11 +223,19 @@ class Run:
         m = q.m
         before = q.state()
         q.answer(0, settle=2)
-        for _ in range(40):                     # up to ~60 guest s for a load or a dialog
-            if q.word("_xu_dlg") in (D_ASK, D_DISK) or (q.word("_xu_scr") == S_EDIT and
-                                                         q.w("_xu_pend") == 0 and q.w("_xt_loading") == 0):
+        asked = []
+        for _ in range(60):                     # up to ~90 guest s for a load or a dialog
+            d = q.word("_xu_dlg")
+            if d == D_ASK and len(asked) < 2:   # round A: the room/tree question comes after staging
+                asked.append([q.cstr("_xu_dq", 0), q.cstr("_xu_dq", 64)])
+                q.answer(0, settle=2)           # Keep what fits
+                continue
+            if d in (D_ASK, D_DISK) or (q.word("_xu_scr") == S_EDIT and
+                                        q.w("_xu_pend") == 0 and q.w("_xt_loading") == 0):
                 break
             guest(m, 1.5)
+        if asked:
+            self.res.setdefault("questions_after_retry", []).append({"what": what, "asked": asked})
         guest(m, 3)
         st = q.note("retry with " + what)
         loaded = st["dlg"] == D_ASK or (st["scr"] == S_EDIT and (st["room"] != before["room"] or
@@ -279,6 +286,7 @@ class Run:
             q.settle_dlg(180)
             st = q.note("tree question answered")
         guest(m, 10)
+        self.stray_prompt(q, "after the tree load")
         st = q.note("tree loaded")
         self.shot(q, "03t-tree-loaded", dialog=False)
         self.verdict("6_tree_loads", st["tree"] == tree and st["tree_id"] == tree and st["dlg"] == D_NONE,
@@ -321,30 +329,158 @@ class Run:
         self.verdict("7_no_disk_access", reads == 0 and n1 == n0 + 1 and cur1 != 0,
                      "fdc %s; items %d->%d; track %d->%d; dlg %d" % (d, n0, n1, cur0, cur1, st["dlg"]))
 
-    def selector_without_program(self, q):
+    def stray_prompt(self, q, where):
+        """round A: a program-disk prompt up in the EDITOR right after a load
+        from a content disk (nobody asked for anything needing it). Record
+        it, screenshot it, Cancel it and record what the game says."""
         m = q.m
+        guest(m, 3)
+        if q.word("_xu_dlg") != D_DISK or q.word("_xu_scr") != S_EDIT:
+            return None
+        npw = q.word("_xu_npwhat")
+        dq = [q.cstr("_xu_dq", 0), q.cstr("_xu_dq", 64)]
+        tag = "stray-%s" % where.replace(" ", "-")
+        self.shot(q, tag, dialog=False)
+        q.answer(1, settle=3)                   # Cancel
+        guest(m, 3)
+        st = q.note("cancelled the stray prompt (%s)" % where)
+        rec = {"where": where, "npwhat": npw, "dq": dq, "after_cancel_msg": st["msg"],
+               "thumb_off": q.word("_xu_thumb_off"), "dlg": st["dlg"]}
+        self.res.setdefault("stray_program_prompts", []).append(rec)
+        print("  STRAY PROGRAM-DISK PROMPT in the editor (%s): %s" % (where, rec), flush=True)
+        return rec
+
+    def labels(self, q):
+        """the text ids / pointers of every widget label (xu_wl)"""
+        nw = q.word("_xu_nw")
+        return list(q.words("_xu_wl", nw)) if 0 < nw <= 96 else []
+
+    def selector_without_program(self, q):
+        """qa3-04 (round A): the selector asks for the program disk for its
+        pictures; Cancel keeps the cards with their names and the status line
+        says "Pictures need the program disk."; Retry with it back shows them."""
+        m = q.m
+        drv = self.cfg["drive"]
         m.disk(reset=True)
         q.menu("Decorate", "Change Space...")
+        q.wait_scr(S_SPACE, "space selector, program disk out", 60)
         try:
-            q.wait_scr(S_SPACE, "space selector, program disk out", 60)
-        except Exception as e:
-            print("  no selector:", e)
-        guest(m, 12)
+            q.wait_dlg(D_DISK, "the program-disk prompt", 60)
+        except Exception:
+            pass
+        guest(m, 2)
         st = q.note("selector with the content disk in", disk=m.disk())
-        self.shot(q, "09-selector-no-program", dialog=False)
-        if st["dlg"] == D_DISK:
-            self.shot(q, "09-selector-dialog")
-        self.res["8_selector_program_out"] = {"pass": None, "why": "scr %d dlg %d dq %r msg %r" % (
-            st["scr"], st["dlg"], st["dq"], st["msg"])}
-        print("8_selector_program_out    LOOK  scr %d dlg %d dq %r msg %r" % (st["scr"], st["dlg"], st["dq"], st["msg"]))
-        if st["dlg"]:
-            q.answer(1, settle=2)
+        self.shot(q, "09-selector-dialog")
+        self.verdict("8_selector_asks_program", st["dlg"] == D_DISK and st["dq"][0] == TX[0x1118],
+                     "scr %d dlg %d dq %r" % (st["scr"], st["dlg"], st["dq"]))
+        if st["dlg"] != D_DISK:
+            q.press("Escape")
+            guest(m, 4)
+            return
+        q.answer(1, settle=3)                   # Cancel
+        guest(m, 6)
+        st = q.note("pictures declined")
+        lab = self.labels(q)
+        self.shot(q, "09b-selector-cancelled", dialog=False)
+        self.verdict("8_selector_cancel_names", st["dlg"] == D_NONE and st["scr"] == S_SPACE and 0x111B in lab,
+                     "scr %d dlg %d; status 'Pictures need the program disk.' %s" % (
+                         st["scr"], st["dlg"], "shown" if 0x111B in lab else "NOT among the labels"))
+        q.press("Escape")
+        guest(m, 4)
+        if q.word("_xu_scr") != S_EDIT:
+            q.press("Escape")
+            guest(m, 4)
+        # again, and this time Retry with the program disk back
+        q.menu("Decorate", "Change Space...")
+        q.wait_scr(S_SPACE, "space selector again", 60)
+        try:
+            q.wait_dlg(D_DISK, "the program-disk prompt again", 60)
+        except Exception:
+            pass
+        again = q.word("_xu_dlg") == D_DISK
+        self.swap(q, drv, os.path.join(CAP, "disks", self.a.set + "-prog.img"), "prog-pics")
+        m.disk(reset=True)
+        q.answer(0, settle=3)                   # Retry
+        guest(m, 15)
+        d = m.disk()
+        st = q.note("Retry with the program disk", disk=d)
+        lab = self.labels(q)
+        self.shot(q, "09c-selector-pictures", dialog=False)
+        self.verdict("8_selector_retry_pictures", again and st["dlg"] == D_NONE and st["scr"] == S_SPACE and
+                     0x111B not in lab and (d.get("reads", 0) if isinstance(d, dict) else 0) > 0,
+                     "asked again %s; dlg %d scr %d; fdc %s" % (again, st["dlg"], st["scr"], d))
         q.press("Escape")
         guest(m, 4)
         if q.word("_xu_scr") != S_EDIT:
             q.press("Escape")
             guest(m, 4)
         q.note("back from the selector")
+        # the content disk back in for the save test
+        self.swap(q, drv, self.content_path, "content-again")
+
+    def save_content_prompt(self, q, ui):
+        """qa3-03/05 (round A): Save with a CONTENT disk in asks for the program
+        disk; Cancel says "Not saved..." and nothing is written to the content
+        disk (byte compare of the guest's own view before/after); Retry with
+        the program disk saves there."""
+        m = q.m
+        drv = self.cfg["drive"]
+        f = Flush(marty=m)
+        before = os.path.join(self.out, "content-before-save.img")
+        after = os.path.join(self.out, "content-after-save.img")
+        f.save(drv, before)
+        q.press("F2")
+        q.wait_dlg(D_SAVE, "the Save dialog", 30)
+        q.click(A["SLOT"], 0, settle=1)
+        q.click(A["OK"], settle=3)
+        for _ in range(30):
+            if q.word("_xu_dlg") in (D_DISK, D_NONE, D_ASK):
+                break
+            guest(m, 1)
+        guest(m, 3)
+        st = q.note("Save with the content disk in")
+        self.shot(q, "10-save-content-prompt")
+        self.verdict("9_save_content_asks_program", st["dlg"] == D_DISK and st["dq"][0] == TX[0x1118],
+                     "dlg %d dq %r" % (st["dlg"], st["dq"]))
+        if st["dlg"] == D_DISK:
+            q.answer(1, settle=3)               # Cancel
+            guest(m, 3)
+        st = q.note("Cancel")
+        self.shot(q, "10b-save-cancelled", dialog=False)
+        f.save(drv, after)
+        a, b = open(before, "rb").read(), open(after, "rb").read()
+        diffs = [i // 512 for i in range(0, len(a), 512) if a[i:i + 512] != b[i:i + 512]]
+        self.res["content_disk_sectors_changed"] = diffs
+        self.verdict("9_save_cancel", st["dlg"] == D_NONE and st["msg"] == TX[0x111A] and st["saved"] != st["rev"]
+                     and not diffs and len(a) == len(b),
+                     "msg %r; rev %d saved %d; content disk sectors changed %s" % (
+                         st["msg"], st["rev"], st["saved"], diffs))
+        # again, and Retry with the program disk
+        q.press("F2")
+        q.wait_dlg(D_SAVE, "the Save dialog again", 30)
+        q.click(A["SLOT"], 0, settle=1)
+        q.click(A["OK"], settle=3)
+        for _ in range(30):
+            if q.word("_xu_dlg") in (D_DISK, D_NONE, D_ASK):
+                break
+            guest(m, 1)
+        asked = q.word("_xu_dlg") == D_DISK
+        self.swap(q, drv, os.path.join(CAP, "disks", self.a.set + "-prog.img"), "prog-save")
+        q.answer(0, settle=3)                   # Retry
+        for _ in range(40):
+            if q.word("_xu_dlg") != D_DISK and q.w("_xt_saved_rev") == q.w("_xt_rev"):
+                break
+            guest(m, 1)
+        guest(m, 4)
+        st = q.note("Retry with the program disk")
+        self.shot(q, "10c-save-retry", dialog=False)
+        vol = f.volume(drv)
+        names = sorted(e.path for e in vol.walk() if not e.is_dir)
+        self.verdict("9_save_retry_program", asked and st["saved"] == st["rev"] and
+                     "SYSTEM/APPDATA/XMAS1A.XMS" in names and "XMASTREE.O88" in names,
+                     "asked %s; msg %r; saved %d rev %d; program disk APPDATA %s" % (
+                         asked, st["msg"], st["saved"], st["rev"],
+                         [n for n in names if n.startswith("SYSTEM/APPDATA")]))
 
     def save_where(self, q, ui, drv, prog_in, slot):
         m = q.m
