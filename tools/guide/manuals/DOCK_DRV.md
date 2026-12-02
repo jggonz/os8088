@@ -11,10 +11,10 @@ Everything the dock needs beyond its plain place at the bottom: laying the
 tiles out down a side of the screen, drawing and answering clicks there, and
 the hiding strip that opens under the pointer.
 
-The plain dock along the bottom needs none of this, so the file stays on the
-disk until you ask for something else. The system reads it when you choose
-**Left**, **Right** or **Auto-hide**, keeps it while that setting is in use,
-and frees it when you go back to **Bottom** with Auto-hide off.
+The system reads this file when it uses **Left**, **Right** or **Auto-hide**.
+On CGA, the bottom dock starts with **Auto-hide** on unless you have saved
+a different choice. Selecting **Bottom** with **Auto-hide** off frees the
+memory the module occupied.
 
 ## Using it
 
