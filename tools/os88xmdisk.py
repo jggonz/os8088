@@ -31,11 +31,8 @@ words the program's "insert the disk" dialog uses) is the one file that differs
 disk to disk; copied over one another it is harmless. Pack files are raw,
 never CZ-wrapped: the program reads them by offset.
 
-FILES NOT BUILT YET are PENDING: the colour CGA sibling (XMASCGA.O88 and
-XMCGA.XPK, XMASTREE-SPEC 14) and the 360KB starter pack (XMSTART.XPK). A
-pending file is sized from an ESTIMATE written beside it and marked `est` in
-every table, so the plan stays honest while the lane that builds it catches up;
-`build` leaves a pending file off the image and says so.
+EVERY file the plan names must be built: a missing one is an error (a disk that
+silently shipped without a file the guide promises was a real defect).
 """
 import argparse
 import os
@@ -59,7 +56,7 @@ GEOM_NAME = {1440: "1.44 MB", 1200: "1.2 MB", 720: "720 KB", 360: "360 KB"}
 # ---------------------------------------------------------------- the files
 # name on the disk -> (source relative to the build dir, or "@" repo-relative;
 # the label the program shows in its insert-disk dialog; the estimate in bytes
-# when the file may still be pending; what it holds, in the player's words).
+# the (now unused) estimate in bytes; what it holds, in the player's words).
 FILES = {
     "XMASTREE.O88": ("xmastree.o88", None, None, "the program"),
     "HELP.TXT": ("@apps/xmastree/HELP.TXT", None, None, "the help text"),
@@ -71,7 +68,6 @@ FILES = {
                     "rooms 9 to 16 in colour"),
     "XMMONO.XPK": ("xmastree/XMMONO.XPK", "Black and white set", None,
                    "every room and every tree in black and white"),
-    # pending lanes (estimate = the lane's last built size, or a guess)
     "XMCGA.XPK": ("xmastree/XMCGA.XPK", "CGA colour set", None,
                   "every room and tree in four-colour CGA"),
     "XMASCGA.O88": ("xmascga.o88", None, None,
@@ -127,7 +123,7 @@ ASSUME = {}                     # name -> bytes: `--assume XMASTREE.O88=262144`
 
 
 def file_size(name, bdir):
-    """(bytes, estimated?) - the real size, or the estimate when pending."""
+    """(bytes, estimated?) - the real size (an --assume what-if is `estimated`)."""
     if name in ASSUME:
         return ASSUME[name], True
     p = src_path(name, bdir)
@@ -252,10 +248,8 @@ def build_one(d, bdir, out_dir):
     for n in d["files"]:
         p = src_path(n, bdir)
         if not os.path.exists(p):
-            if FILES[n][2] is not None:     # pending: leave it off, say so
-                missing.append(n)
-                continue
-            raise SystemExit("os88xmdisk: %s is not built (%s)" % (n, p))
+            raise SystemExit("os88xmdisk: %s is not built (%s): `make xmastree xmascga`"
+                             % (n, p))
         args.append(p)
     args.append(os.path.join(sd, "XMDISK.TXT"))
     img = os.path.join(out_dir, d["img"])
@@ -277,7 +271,7 @@ def build_one(d, bdir, out_dir):
         return 1
     used = int(m.group(1))
     free = nclus - used
-    note = "  [pending, not on the image: %s]" % " ".join(missing) if missing else ""
+    note = ""
     print("%s: %d of %d clusters, %d free%s" % (d["img"], used, nclus, free, note))
     if free < SPARE:
         print("os88xmdisk: %s keeps only %d clusters free (need %d). Move a file "
@@ -365,7 +359,7 @@ def cmd_stage(a):
     for n in BUNDLE_ORDER:
         p = src_path(n, bdir)
         if not os.path.exists(p):
-            continue
+            raise SystemExit("os88xmdisk: %s is not built (%s)" % (n, p))
         sz = os.path.getsize(p)
         if tot + sz > cap:
             left.append(n)
