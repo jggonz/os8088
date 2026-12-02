@@ -19,6 +19,8 @@ the installed files, settings and boot. The `setupfixed` row installs from USB a
 
 ## Appearance revision
 
-- [ ] Give headings and controls readable sizes appropriate to each screen.
-- [ ] Ship color artwork on color surfaces and retain the original contrast on monochrome screens.
-- [ ] Group choices with their help, align the page and navigation, and verify keyboard and mouse controls from CGA through VESA.
+- [x] Give headings and controls readable sizes appropriate to each screen.
+- [x] Ship color artwork on color surfaces and retain the original contrast on monochrome screens.
+- [x] Group choices with their help, align the page and navigation, and verify keyboard and mouse controls from CGA through VESA.
+
+The [appearance measurements and guest captures](../../HOW-INSTALL-WAS-BUILT.md#type-color-and-spacing-on-the-installer-screens) cover all five adapters.

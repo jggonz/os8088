@@ -306,3 +306,31 @@ installed 128 files on a separate disk and booted it with the source
 removed. Both FAT copies matched. The package and kernel bytes on the
 destination matched their sources. [Booted from CD](setup/shots/cd-installer.png) ·
 [USB install complete](setup/shots/usb-finish.png)
+
+### Type, color and spacing on the installer screens
+
+The first driver page used the same 8×8 cell for its title, choices and help.
+The revised face trims each active system glyph to its ink and gives it a
+proportional advance. Setup composes each enlarged line in package RAM and
+submits one opaque blit. The 200-line page uses a 12-pixel title and an
+8-pixel body. EGA and Hercules use 16 and 12 pixels. VGA and VESA use 24
+and 16 pixels. Driver names, probe results and startup settings have their
+own column positions. The default button and the selected choice retain
+visible outlines in monochrome. [CGA](setup/shots/cga.png) ·
+[EGA](setup/shots/ega-drivers.png) · [VESA](setup/shots/vesa.png)
+
+The package carries the desktop wordmark in four physical-aspect cuts.
+ImageGen supplied the color floppy illustration. The host converter fits
+it to each display, maps it to seven hardware palette entries, and keeps the
+one-bit illustration for CGA and Hercules. Only the selected floppy tile
+stays in memory. The compact 3,802-byte pack on 360 KB media uses the VGA
+cut on square-pixel VESA. Larger media carry the 5,674-byte pack with a
+larger VESA cut. The system and Setup 360 KB images retain 17 and 8 free
+512-byte clusters respectively. [Artwork prompts](setup/design/prompts.md) ·
+[VGA driver page](setup/shots/vga.png) · [Hercules media page](setup/shots/hercules.png)
+
+On MartyPC both a Setup boot and a desktop launch first painted at
+(0,0,640,200). 86Box exercised the 640×350 EGA driver page through Review.
+On QEMU VESA the last driver row responded to a mouse click at (302,245).
+On QEMU VGA an ISA Ethernet probe reported Detected, and the installed
+system used The Wire to add the 633-byte Hello package to the target disk.
