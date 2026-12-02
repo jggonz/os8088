@@ -36,7 +36,12 @@ void xu_thumb_need(void)
     id = xu_spage * xu_cpp_sel + 1;
     /* the pictures' part is on the program disk: ask for it, never a
      * silent stand-in (qa3-04); Cancel leaves the cards their names */
-    if (!xt_thumb_at(kind, id) && xt_thumb_open(kind, id) < 0
+    if (xt_thumb_at(kind, id)) return;
+    /* qa1-20: a page turn (or a selector opening) from a key or a click
+     * answers at once - the callback's slice draws the page row first
+     * (xu_prior) and the read runs from the wake; keys and clicks wait */
+    if (xu_locked) { xu_pend = P_THUMB; xu_run_pend(); return; }
+    if (xt_thumb_open(kind, id) < 0
         && (xp_err == XP_E_MISSING || xp_err == XP_E_NODISK)) xu_needprog(-2);
 }
 

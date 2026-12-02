@@ -714,7 +714,8 @@ int xt_ui_panel(int *r)
 void xu_prior(int x, int y)
 {
     int i;
-    if (x < 0) i = xu_find(xu_fa, xu_fn);
+    if (xu_pend == P_THUMB) for (i = 0; i < xu_nw && xu_wl[i] != xu_sq[1]; i++) ;   /* the page row */
+    else if (x < 0) i = xu_find(xu_fa, xu_fn);
     else for (i = xu_nw - 1; i >= 0; i--)
         if (x >= xu_wx[i] && y >= xu_wy[i] && x < xu_wx[i] + xu_ww[i] && y < xu_wy[i] + xu_wh[i]
             && xu_wa[i] != A_NONE) break;
