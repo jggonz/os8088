@@ -34,6 +34,7 @@ static int ovl_xc_prepare(void);
 static void xc_refuse(const char *why);
 static const char *ovl_xc_to_window(void);
 static int ovl_xc_reenter(void);
+static const char xc_m_refused[] = "XMASTREE.O88 would not start.";
 
 /* ---- what the shared sources expect of their host --------------------------- */
 XTWord xt_rows = XC_H;                  /* the pack swap records it */
@@ -184,7 +185,7 @@ void os88_onwake(void *win)
              * the probe said it was there - nothing is lost: back into the
              * editor with the scene, saying why */
             if (ovl_xc_reenter() == 0) { xc_back_msg = m; continue; }
-            xc_refuse(m);
+            xc_refuse(m == xc_m_refused ? "XMASTREE would not start" : m);  /* a toast is 24 */
         }
         break;
     }
@@ -300,12 +301,13 @@ static const char *ovl_xc_to_window(void)
         os88_file_here(&here);
         if (os88_file_goto_q_mark(xt_home.clus, xt_home.vol) != 0) return "Insert the program disk";
         r = xt_sw_why(xt_pkg_start("XMASTREE.O88", 0));
+        if (r == XT_SW_MISSING) r = XT_SW_REFUSED;     /* probed: LD_EBAD is a refusal (qa2-21) */
         os88_file_goto_q_mark(here.clus, here.vol);
     }
     if (r == XT_F_OK) return 0;
     if (r == XT_SW_MISSING) return "XMASTREE.O88 not found";
     if (r == XT_SW_NOMEM) return "Not enough memory";
-    if (r == XT_SW_REFUSED) return "Window would not start";
+    if (r == XT_SW_REFUSED) return xc_m_refused;
     if (r == XT_F_NOFOLDER) return "No SYSTEM\\APPDATA folder";
     if (r == XT_F_NOMEDIA) return "Insert the program disk";
     return "Cannot pass the scene";

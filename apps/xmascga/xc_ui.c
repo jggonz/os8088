@@ -793,6 +793,7 @@ static void ovl_xc_use_pick(void)
                 "Move them", "Take off", "Cancel");
 }
 
+static int xc_left_from;
 static void ovl_xc_leave(int after)
 {
     int r;
@@ -804,6 +805,7 @@ static void ovl_xc_leave(int after)
         /* not even our own file there: a content disk is in (qa2-22) */
         if (r == XT_F_NEEDPROG || r == XT_F_NOMEDIA) { ovl_xc_pack_fail(-XC_R_WINDOW); return; }
         if (r) { xa_sfx(XA_SFX_INVALID); xc_status("XMASTREE.O88 not found"); return; }
+        xc_left_from = xc_screen;       /* where a late refusal brings you back (qa2-21) */
     }
     if (xt_room && xt_scene_dirty() && after == 0 && !xt_readonly) {
         xc_ask_arg = after;
@@ -1311,11 +1313,12 @@ void ovl_xc_begin(void)
     xc_inval_all();
     if (xa_music() && !xt_readonly) xa_start();
     xc_wsel = xc_welcome_ok(1) ? 1 : 0;
-    if (xc_back_msg) {                  /* the window would not start: back in the editor */
-        ovl_xc_enter_editor();
+    if (xc_back_msg) {                  /* the window would not start: back where you were */
+        if (xt_room && xc_left_from != XC_S_WELCOME) ovl_xc_enter_editor();
+        else xc_go(XC_S_WELCOME);       /* qa2-21: not an empty editor */
         xc_status(xc_back_msg);
         xc_back_msg = 0;
-        xt_kick();                      /* its art, freed for the window, is owed */
+        if (xt_room) xt_kick();         /* its art, freed for the window, is owed */
         return;
     }
     if (xc_img) { ovl_xc_loaded(ovl_xc_apply()); return; }        /* the hand-off's step 2 */

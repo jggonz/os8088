@@ -121,6 +121,7 @@ int xt_swap_give(const char *pkg, const struct os88_place *home)
     os88_file_here(&xt_sw_back);
     if (os88_file_goto_q_mark(home->clus, home->vol) != 0) return XT_F_NOMEDIA;
     r = xt_sw_why(xt_pkg_start(pkg, 0));
+    if (r == XT_SW_MISSING) r = XT_SW_REFUSED;  /* it is there (probed): LD_EBAD is a refusal (qa2-21) */
     os88_file_goto_q_mark(xt_sw_back.clus, xt_sw_back.vol);
     return r;
 }
