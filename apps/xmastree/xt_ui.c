@@ -167,7 +167,7 @@ static const char *const xu_ms[XU_NMENU] = {
     "\001Play/Pause  Space", "\001Next Track  N", "\001Previous  P", "\001Music On/Off  M",
     "\001Keys...", "\001How to Decorate...", "\001Credits...", "\001About Tree Decorator"};
 /* the reason the item is grey, when it is the display's (SPEC.md 47) */
-static const char xu_m_nocga[] = "\001Colour CGA Screen: not on this display";
+static const char xu_m_nocga[] = "\001Colour CGA: CGA only";   /* qa2-10: inside MENU_MAXW (24 cells cut on Hercules) */
 static const char *xu_mp[XU_NMENU];
 struct os88_menuset xt_ui_menus = {"Tree Decorator", 0, 4,
     {{"File", xu_mp, 5}, {"Decorate", xu_mp + 5, 9}, {"Music", xu_mp + 14, 4}, {"Help", xu_mp + 18, 4}}};
@@ -276,16 +276,51 @@ void xu_swap_go(void)
 }
 
 /* ======================= the resident seams (xt.h) ======================= */
+/* Held arrows in the room (qa1-11): each repeat only adds its step here;
+ * while more events wait behind it nothing moves, and the sum moves the
+ * cursor (or nudges) ONCE, with one preview draw. A run of repeats of one
+ * arrow steps 1 px for its first half second, then 8; Shift steps 8. */
+static int xu_adx, xu_ady, xu_ascan;
+static unsigned xu_at0, xu_alast;
+static void xu_arrows_go(void)
+{
+    int dx, dy;
+    dx = xu_adx; dy = xu_ady;
+    if (!dx && !dy) return;
+    xu_adx = 0; xu_ady = 0;
+    xu_locked = 1;
+    xu_bykey = 1;
+    if (xu_scr == XU_S_EDIT && !xu_dlg && xu_fa == A_ROOM) xu_ed_move(dx, dy);
+    xu_sync();
+    xu_locked = 0;
+}
+
 int xt_ui_key(int ascii, int scan)
 {
     int r;
+    unsigned t;
     if (!xu_ready) return 0;
     if (xu_pend_go) return 1;           /* a load is asked for: it runs first */
-    /* qa2-02: with Shift (Num Lock off) the 83-key keypad's arrows, PgUp,
-     * PgDn and Del arrive as digits and '.'; the scan still names the key.
-     * Shift held means the arrow (Shift+arrow is the 8-px step) */
-    if (scan >= 0x47 && scan <= 0x53 && ((ascii >= '0' && ascii <= '9') || ascii == '.')
-        && (os88_key_down(0x2A) || os88_key_down(0x36))) ascii = 0;
+    /* qa2-02/qa1-09 (DECISIONS): the keypad's scan codes ARE the navigation
+     * keys - arrows, Home, End, PgUp, PgDn, Del - whatever ascii says (Num
+     * Lock, or Shift with it off, makes them digits) and the Shift flags
+     * decide the step. The one exception: a digit typed into the name field. */
+    if (scan >= 0x47 && scan <= 0x53 && scan != 0x4A && scan != 0x4C && scan != 0x4E && scan != 0x52
+        && !(ascii && xu_fa == A_FIELD)) ascii = 0;
+    if (!ascii && (scan == 0x48 || scan == 0x50 || scan == 0x4B || scan == 0x4D)
+        && xu_scr == XU_S_EDIT && !xu_dlg && xu_fa == A_ROOM) {
+        t = os88_ticks();
+        if (scan != xu_ascan || t - xu_alast > 3) xu_at0 = t;     /* a new press, not a repeat */
+        xu_ascan = scan; xu_alast = t;
+        r = os88_key_down(0x2A) || os88_key_down(0x36) || t - xu_at0 >= 9 ? 8 : 1;
+        if (scan == 0x48) xu_ady -= r;
+        else if (scan == 0x50) xu_ady += r;
+        else if (scan == 0x4B) xu_adx -= r;
+        else xu_adx += r;
+        if (!os88_evq_pending()) xu_arrows_go();
+        return 1;
+    }
+    xu_arrows_go();                     /* what a run left, before anything else */
     xu_locked = 1;
     r = xu_key(ascii, scan);
     xu_sync();
@@ -296,6 +331,7 @@ int xt_ui_key(int ascii, int scan)
 int xt_ui_click(int x, int y)
 {
     if (!xu_ready || xu_pend_go) return 0;
+    xu_arrows_go();
     xu_locked = 1;
     xu_click(x, y);
     xu_sync();
@@ -355,6 +391,7 @@ void xt_tick(void)
 {
     int ok, n, d;
     if (!xu_ready) return;
+    if (!xu_locked) xu_arrows_go();     /* a run's last repeats, when no key followed */
     if (xu_swap_wait && --xu_swap_wait == 0) { xu_swap_due = 1; xt_kick(); }
     /* the meter: at most three steps a second, each queueing only the span
      * of the bar that changed (a fill or two on the XT) */

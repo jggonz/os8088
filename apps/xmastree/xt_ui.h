@@ -312,6 +312,7 @@ extern char xu_sb[64], xu_sq[2][64];
 #define xu_mono ovl_xu_mono
 #define xu_msg_def ovl_xu_msg_def
 #define xu_nudge ovl_xu_nudge
+#define xu_ed_move ovl_xu_ed_move
 #define xu_pal_grid ovl_xu_pal_grid
 #define xu_panel ovl_xu_panel
 #define xu_pivot ovl_xu_pivot
