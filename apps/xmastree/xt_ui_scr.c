@@ -333,6 +333,9 @@ static void xu_start_done(const char *msg)
 {
     xt_start_part = 0;
     xt_cur_slot = 255;
+#ifdef XT_SW_MISSING
+    ovl_xt_sw_done();                   /* the player moved on: a held hand-off goes (qa2-17) */
+#endif
     xu_cpy(xu_sb, XU_CAT(XU_CAT_CITY + xt_room));
     xt_name_set(xu_sb);
     xt_scene_mark_saved();
@@ -394,6 +397,9 @@ void xu_do_pend(int r)
         if (r == XT_F_NEEDPROG) { xu_pend = P_SLOT; xu_needprog(-1); return; }  /* Retry loads again */
         if (r != XT_F_OK) { xu_fmsg(r); return; }
         xt_cfg[XT_CFG_SLOT] = (XTByte)xu_parg;
+#ifdef XT_SW_MISSING
+        ovl_xt_sw_done();               /* the player moved on: a held hand-off goes (qa2-17) */
+#endif
         xu_begin(TU_LOADED);
         return;
     case P_UNDO: xu_ed_act(A_UNDO, 0); return;
