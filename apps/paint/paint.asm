@@ -4906,6 +4906,18 @@ pt_cframe:
 ; top + 1 and whose height is PT_BW: in AX = x, CX = width - 1, [pt_pen];
 ; out BX = that top, DX = PT_BW - 1, everything else kept. Falls into pt_cwell
 pt_swell:
+    ; A one-bit document stores its grey brush as a 50% checkerboard.
+    ; Show that very brush in the palette and current-colour wells.
+    cmp byte [pt_pen], CLGRAY
+    jne .well
+    cmp byte [pt_mono], 0
+    je .well
+%ifndef PT_ONEBIT
+    cmp byte [pt_1bpp], 0
+    je .well
+%endif
+    mov byte [pt_pen], CLBLUE       ; §39.4's 50% shape ink
+.well:
     mov bx, [pt_stripy]
     inc bx
     mov dx, PT_BW - 1

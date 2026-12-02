@@ -21,7 +21,7 @@
 ; three classes (SPEC.md 39.4) and the clip is the fourth axis:
 ;
 ;   1. a SOLID ink - the plain read-modify-write;
-;   2. a DITHER ink - `gfx_ln_ink` = 1, the (x+y) parity arm;
+;   2. a DITHER ink - the 75% light-grey tile;
 ;   3. the same as 1 with a CLIP REGION armed across the middle of the
 ;      pattern, which is the case SPEC.md 5.6.9.1 exists for. gfx_ls_bx1..by2
 ;      is whatever the last caller left in it, so a slot that trusted a stale
@@ -111,7 +111,7 @@ pt_paint:
     add ax, PT_STEP
     mov [pt_y0], ax
     mov byte [pt_gnd], CBLACK
-    mov byte [pt_ink], CLGRAY   ; SPEC.md 39.4: grey is the 50% dither on 1bpp
+    mov byte [pt_ink], CLGRAY   ; SPEC.md 39.4: light grey is the 75% dither
     xor al, al
     call pt_case
 
