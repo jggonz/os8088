@@ -21,7 +21,7 @@
 ;
 ; RAM has no latches or Set/Reset, so these routines do the VGA ALU's work in
 ; software, one plane at a time: solid ops reduce [gfx_color] through
-; gfx_inktab to 00h, FFh or the 50% dither and merge it under the edge masks
+; the even/odd ink tables to the screen row byte and merge it under the edge masks
 ; (interiors are rep stosw of that pattern), XOR ops xor the
 ; edge masks and `not` whole interior bytes. Plane p lived at segment
 ; [vid_rseg] + p*<plane stride> with the same rows as VRAM, so gfx_rect_setup's
@@ -205,8 +205,7 @@ gfx_pat_stage:
 ; BX = y1, CX = x2, DX = y2; clobbers flags). One shared core, sw_rect,
 ; parameterized by [sw_mode]:
 ;
-;   SWM_SOLID - sw_ink reduces [gfx_color] through gfx_inktab to 00h, FFh or
-;               the 50% dither; edges are one store, dest ^= (pat ^ dest) &
+;   SWM_SOLID - sw_ink stages one of the five tones (SPEC.md 39.4); edges are one store, dest ^= (pat ^ dest) &
 ;               mask (SPEC.md 39.25.1), interiors rep stosw and a tail byte.
 ;   SWM_GRAY  - one AA/55 pattern for all planes (color 15/0 per pixel
 ;               bit), toggled each row via [sw_altm] = FF; same edge math.
@@ -249,49 +248,17 @@ sw_rect:
     ; 17 wrote it here: its call goes, and its tail `jmp sw_plane_op` is the
     ; `call` below, whose ret comes back to the ladder (-3 on kern_big, -2 on
     ; kern_small, where the jump had been short)
-    mov byte [sw_altm], 0
-    cmp byte [sw_mode], SWM_GRAY ; ONLY gray starts from the dither byte. Solid
-    jne .planes                  ; overwrote it per plane below (sw_ink), and
-    call sw_ink.dither           ; its own dither branch stages it there; XOR
-                                 ; never reads [sw_pat] at all. Staging it for
-.planes:                         ; all three cost every solid fill five
-                                 ; instructions it threw away.
-                                 ;
-                                 ; sw_ink.dither IS `mov byte [sw_altm],0xFF`
-                                 ; and the AA/55 store (sw_parity's body, one
-                                 ; call less since kernel size pass 16), the
-                                 ; same two steps this arm spelled out. It costs
-                                 ; a near call and ret - 52.13 clocks measured
-                                 ; (PERFORMANCE.md Part 2), not the ~35 this
-                                 ; was first priced at - on a gray fill the
-                                 ; file's own accounting puts at 5,305 cycles:
-                                 ; 0.98%, once per fill and not per row.
-                                 ; docs/plans/LAST-DROP-BYTES.md 7.6 refused +33% on
-                                 ; this body; this is a thirtieth of that.
-                                 ; It clobbers AL and flags, and AX is
-                                 ; dead here (gfx_rect_setup spent it and
-                                 ; nothing has reloaded it) while the flags
-                                 ; from the `cmp` are already consumed
-    ; --- ONE PLANE, AND NO LOOP AROUND IT (SPEC.md 39.26) -------------------
-    ; This walked [vid_planes] passes, stepping [vid_rpara] between them. That
-    ; is the RAM back buffer's shape - four claimed planes on a VGA - and
-    ; SPEC.md 32 took the buffer out; what is left is the renderer, which is
-    ; reached only when [vid_mono] is set, and vid_depth_set writes [vid_mono]
-    ; and [vid_planes] TOGETHER (39.5). So the counter was always 1 here and
-    ; the loop always exited after one pass. sw_spans two screens up already
-    ; says so in as many words and does not loop; this is the same fact
-    ; applied to the body every fill goes through.
-    mov es, [vid_rseg]          ; the framebuffer itself on mono (SPEC.md 39.3)
+    mov es, [vid_rseg]
     cmp byte [sw_mode], SWM_SOLID
-    jne .go                     ; INVERTED so that SOLID - the mode the machine
-    call sw_ink                 ; spends its day in - falls through a 2-byte
-.go:                            ; short jump instead of taking the 5-byte
-                                ; expansion of `jne sw_plane_op` (an 8086 has
-                                ; no near Jcc, so NASM spells that `je $+5 /
-                                ; jmp near`). SOLID pays an untaken jne (8.7
-                                ; clocks by the prefetch floor) where it paid
-                                ; a taken je (18.19); GRAY and XOR pay those
-                                ; ~9.5 clocks back, once per fill.
+    je .ink
+    cmp byte [sw_mode], SWM_GRAY
+    jne .go                     ; XOR does not consume a pattern
+    mov ax, 0x55AA              ; explicit checkerboard, even and odd rows
+    call sw_ink.stage
+    jmp short .go
+.ink:
+    call sw_ink
+.go:
     call sw_plane_op
 .done:
     jmp kret_es
@@ -329,8 +296,7 @@ sw_rect:
 ; -----------------------------------------------------------------------------
 sw_spans:
     mov ax, [gfx_sp_y]
-    mov [gfx_ry1], ax                ; the first row: sw_ink.dither's parity
-    mov byte [sw_altm], 0
+    mov [gfx_ry1], ax                ; the first row: sw_ink.stage's parity
     call sw_ink                     ; [sw_pat], and [sw_altm] if it dithers
     mov ax, [vid_rseg]              ; one plane: [vid_mono] and [vid_planes]
     mov [gfx_sp_fb], ax             ; are set together (SPEC.md 39.5)
@@ -365,44 +331,24 @@ sw_spans:
 %endif
 
 ; -----------------------------------------------------------------------------
-; sw_ink - internal: solid mode's byte pattern for the pass about to run
-;
-; VGA: the plane's own bit of [gfx_color], consumed LSB-first out of BL -
-; exactly what the open-coded shr/sbb did before.
-;
-; Mono: gfx_ink's reduction of the colour. Black and white become 00/FF; the
-; middle greys become the 50% dither, which costs nothing extra because
-; sw_rect has ALREADY put the row-parity AA/55 byte in [sw_pat] - arming
-; [sw_altm] is all it takes to make SWM_GRAY's machinery do the work
-; (SPEC.md 39.4).
-;
-; in:       BL = the colour's remaining bits (VGA path only)
-; out:      [sw_pat], possibly [sw_altm]; BL shifted on the VGA path
-; clobbers: AL, SI, flags
+; sw_ink - stage this colour's pixel pattern at the first clipped scanline.
+; The row walkers XOR the two rows' difference once per row or bank phase.
+; Clobbers AX, SI and flags.
 ; -----------------------------------------------------------------------------
 sw_ink:
-    ; NO [vid_mono] TEST (SPEC.md 39.26). It had one, and a four-instruction
-    ; arm under it that reduced a PLANE's colour bit - the RAM back buffer's
-    ; again (SPEC.md 32). Nothing reaches this file with [vid_mono] clear:
-    ; [vid_rseg] is 0 on a VGA precisely so that it cannot, and viddet.inc
-    ; says what happens when it does. The test could only ever go one way.
-    mov al, [gfx_color]         ; gfx_ink's table read, inlined through SI -
-    and ax, 15                  ; it indexes through BX, which sw_rect_pl used
-    mov si, ax                  ; to hold the plane counter in. SI is dead
-    mov al, [si + gfx_inktab]   ; between gfx_rect_setup and sw_plane_op, which
-    cmp al, 1                   ; loads it itself
-    jne .set
-.dither:                        ; alternate it down the rows...
-    mov byte [sw_altm], 0xFF
-    mov al, [gfx_ry1]           ; ...from the 50% dither byte for the rect's
-    and al, 1                   ; top row: 0 or 1, NEGATED to 00 or FF, and
-    neg al                      ; XORed into AAh - AAh on an even row, 55h on
-    xor al, 0xAA                ; an odd one, with no branch (kernel size pass
-                                ; 18, -2; ~21 clocks against 25-41). This was
-                                ; sw_parity, its one call, and it shares the
-                                ; solid arm's store (kernel size pass 16, -8)
-.set:
-    mov [sw_pat], al
+    mov al, [gfx_color]
+    and ax, 15
+    mov si, ax
+    mov al, [si + gfx_inktab]
+    mov ah, [si + gfx_inkodd]
+.stage:
+    xor ah, al
+    test byte [gfx_ry1], 1
+    jz .even
+    xor al, ah
+.even:
+    xchg al, ah
+    mov [sw_altm], ax           ; adjacent toggle and first-row byte
     ret
 
 ; -----------------------------------------------------------------------------
@@ -833,9 +779,8 @@ sw_col:
 ; first form wrote the run itself instead - which took ~756us of ARRIVING off
 ; each one and left ~371us of per-run work. This takes the runs out altogether:
 ; a source BYTE is two pixels and maps, through 39.4's reduction, to a two-bit
-; destination pattern that depends only on its value and one parity bit, so a
-; 256-byte table answers it outright and the loop is a read, an xlat and a
-; shift per two pixels. It costs the same whatever is in the row.
+; destination pattern given the two coordinate parities. One 256-byte table
+; per y parity answers both x phases in one xlat per two source pixels. It costs the same whatever is in the row.
 ;
 ; THERE IS NO HYBRID and docs/plans/LAST-DROP-PERF.md 3 is why. The run path is cheaper
 ; only below 1.84 runs a row (PERFORMANCE.md Set 43's two-term fit), nothing
@@ -853,81 +798,48 @@ sw_col:
 ; read a [gfx_blit_*] word inside the loop.
 ; =============================================================================
 
-; sw_pbit - internal: the 1bpp bit for colour SI at parity DH (SPEC.md 39.4)
-; out: AL = 0 or 1; clobbers AL and flags
-sw_pbit:
-    mov al, [si + gfx_inktab]
-    cmp al, 1
-    je .dither
-    and al, 1                   ; gfx_inktab is 00 / 01 / FF, so the low bit
-    ret                         ; IS the answer for the two solid classes
-.dither:
-    mov al, dh                  ; ...and a middle grey alternates with (x+y) -
-    and al, 1                   ; INVERTED, because sw_ink.dither's 0xAA has its
-    ret                         ; bit SET at x=0 of an even row, and bit 7 is
-                                ; the leftmost pixel. The inversion is the
-                                ; CALLER'S now: DH = 0FFh for parity 0 and 0
-                                ; for parity 1, so its low bit is the answer
-                                ; (kernel size pass 21 - sw_pairbuild flips it
-                                ; with a two-byte `not`)
-
-; -----------------------------------------------------------------------------
-; sw_pairbuild - fill the two pair tables from gfx_inktab (SPEC.md 5.4.1)
-; out: gfx_pairtab0/1 built, [gfx_pairbuilt] = 1; every register preserved
-;
-; Built at run time rather than assembled, so gfx_inktab stays the ONE place
-; the reduction is written down. Once per boot, ~5,000 clocks, behind a flag
-; in .text because -f bin zeroes no .bss.
-;
-; tab0 is for a pair whose FIRST pixel is at even (x+y), tab1 for odd; the two
-; pixels of a pair are always opposite, so one bit selects the table and the
-; loop then costs nothing per pixel for the dither at all.
-; -----------------------------------------------------------------------------
+; One table per y parity. Store the even-x result at bits 1:0 and the
+; odd-x result at bits 7:6, left pixel first in both. Each source pair still
+; takes one XLAT, and the tables still share 512 bytes with the planar path.
 sw_pairbuild:
-    call kent_di                ; (kernel size pass 15: once a boot)
-    mov cl, 4                   ; (the shift, for the whole table)
-    xor bx, bx                  ; BH stays 0: the loop runs BL round once
-    mov dh, 0xFF                ; parity 0, as sw_pbit reads it - and .pair
-.byte:                          ; leaves DH flipped, so the two calls below
-    mov si, bx                  ; hand it on to each other and round the loop:
-    shr si, cl                  ; nothing reloads it (kernel size pass 21, -6)
-    mov di, bx                  ; SI = the byte's high nibble (the LEFT
-    and di, 15                  ; pixel), DI its low one
-    call .pair                  ; --- tab0: hi at parity 0, lo at parity 1
+    call kent_di
+    xor bx, bx
+    mov cl, 4
+.byte:
+    mov si, bx
+    shr si, cl                  ; left source colour
+    mov di, bx
+    and di, 15                  ; right source colour
+    mov al, [si + gfx_inktab]
+    mov ah, [di + gfx_inktab]
+    call .pair
     mov [ss:bx + gfx_pairtab0], dl
-    call .pair                  ; --- tab1: the other way round (DH = 0 in)
+    mov al, [si + gfx_inkodd]
+    mov ah, [di + gfx_inkodd]
+    call .pair
     mov [ss:bx + gfx_pairtab1], dl
     inc bl
-    jnz .byte                   ; 256 entries: BL wraps to 0 after 255
+    jnz .byte
 %ifdef GFX_PLANE
-    inc bx                      ; BX = 0 here (only BL ever moved, and it has
-    mov [gfx_pairbuilt], bx     ; wrapped), so this is the word 0x0001 in a
-                                ; byte less (kernel size pass 16). Built - and
-                                ; vga_p4built = 0, UNION: the
-                                ; pair tables overwrote it (one word store,
-                                ; the pair adjacent under vga12.inc's %error)
+    inc bx
+    mov [gfx_pairbuilt], bx     ; invalidate the overlapping planar table
 %else
     mov byte [gfx_pairbuilt], 1
 %endif
-    jmp kret_di                 ; once a boot: the shared epilogue, not six
-                                ; pops of its own
+    jmp kret_di
 
-; one table entry: DL = sw_pbit(SI, parity DH) << 1 | sw_pbit(DI, the other
-; parity). SI and DI come back as they went in and DH comes back FLIPPED -
-; which is the next call's parity, so the caller never sets it twice (size
-; pass 9: the two table halves were this sequence written out twice; kernel
-; size pass 21: DH 0FFh / 0 and a `not`, where it was 0 / 1, an `xor dh, 1`
-; and a second one to undo it)
+; AL/AH are the two repeating row bytes. Return both x phases in DL.
 .pair:
-    call sw_pbit
-    shl al, 1
+    and ax, 0x2142              ; left even at bit 1, left odd at 6;
+    or al, ah                   ; right odd at 0 and right even at 5
     mov dl, al
-    xchg si, di
-    not dh
-    call sw_pbit
-    xchg si, di
-    or dl, al
+    and al, 0x60                ; adding just the high pair doubles it into
+    add dl, al                  ; bits 7:6 and leaves the low pair in place
     ret
+
+%ifdef KERN_BIG
+    db 0                        ; keep the following font/input hot paths at measured parity
+%endif
 
 ; -----------------------------------------------------------------------------
 ; sw_blit_row - ONE ROW of packed 4bpp into the 1bpp framebuffer (SPEC.md 5.4.1)
@@ -978,9 +890,8 @@ sw_pairbuild:
 ; every fourth one. Once the FIRST destination byte has been stored the phase
 ; is fixed for the rest of the row - nothing pending, or exactly one bit
 ; pending, for ever - so four pairs are always the same shape and SPEC.md
-; 5.4.1.2 gives each phase a body of its own, past the `ret` below: .abyte (37
-; bytes per eight pixels) and .obyte (52, the carry epilogue being the whole
-; difference).
+; 5.4.1.2 gives each phase a body of its own, past the `ret` below: .abyte
+; keeps the low pair; .obyte shifts the high pair into the carry accumulator.
 ;
 ; NEITHER TESTS THE PHASE, because each is entered from the store that proves
 ; its own precondition: an odd x can never reach the whole-byte store (AH steps
@@ -1025,12 +936,25 @@ sw_blit_row:
     pop bx                      ; BX = the pair table (ss xlat's base)
     pop cx                      ; CX = whole pairs
     jcxz .nomore
+%macro SW_ODD_PAIR 0
+    shl al, 1                   ; bits 7 and 6 into the accumulator, in order
+    rcl dx, 1
+    shl al, 1
+    rcl dx, 1
+%endmacro
 .pair:
-    lodsb                       ; DS:SI - the source byte, two pixels
-    ss xlat                     ; ...and its two destination bits
+    lodsb
+    ss xlat
+    test ah, 1                  ; adding two pixels preserves the x phase
+    jnz .oddpair
+    and al, 3
     shl dx, 1
     shl dx, 1
     or dl, al
+    jmp short .advance
+.oddpair:
+    SW_ODD_PAIR
+.advance:
     add ah, 2
     cmp ah, 8
     jb .next
@@ -1064,9 +988,15 @@ sw_blit_row:
     jz .tail
     lodsb
     ss xlat
-    shr al, 1                   ; the HIGH nibble's bit, out of the pair
-    shl dx, 1
-    or dl, al
+    test ah, 1                  ; only the left pixel of the last source pair
+    jnz .high
+    shr al, 1                   ; bit 1 for even x
+    shr al, 1
+    jmp short .lastbit
+.high:
+    shl al, 1                   ; bit 7 for odd x
+.lastbit:
+    rcl dx, 1
     inc ah
     cmp ah, 8
     jb .tail
@@ -1145,6 +1075,7 @@ sw_blit_row:
     ss xlat
     shl dl, 1
     shl dl, 1
+    and al, 3                   ; the previous three pairs shifted bits 7:6 out
     or dl, al
     mov al, dl
     stosb                       ; ES:DI, and DI walks itself
@@ -1168,24 +1099,16 @@ sw_blit_row:
 .obyte:
     lodsb
     ss xlat
-    shl dx, 1
-    shl dx, 1
-    or dl, al
+    SW_ODD_PAIR
     lodsb
     ss xlat
-    shl dx, 1
-    shl dx, 1
-    or dl, al
+    SW_ODD_PAIR
     lodsb
     ss xlat
-    shl dx, 1
-    shl dx, 1
-    or dl, al
+    SW_ODD_PAIR
     lodsb
     ss xlat
-    shl dx, 1
-    shl dx, 1
-    or dl, al
+    SW_ODD_PAIR
     mov al, dl                  ; nine bits: the top eight are the byte and the
     and al, 1                   ; ninth is the next one's pending bit
     shr dx, 1
@@ -1474,7 +1397,7 @@ gfx_roff         resw 1          ; rect: VRAM offset of top-left byte
 
 sw_dir          resb 1          ; xfer: 0 = save, 1 = restore
 sw_mode         resb 1          ; rect core: SWM_SOLID / SWM_GRAY / SWM_XOR
-sw_altm         resb 1          ; rect core: per-row pattern toggle (0 or FF)
+sw_altm         resb 1          ; rect core: XOR between the even and odd row bytes
 sw_pat          resb 1          ; rect core: plane value / dither pattern
 %ifdef KHP_MONORECT
 %ifdef SW_BANKWALK

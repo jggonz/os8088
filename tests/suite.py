@@ -1651,17 +1651,16 @@ FAST = [
         "exit, including its shared mem expansion; the host-side source check "
         "guards both paths without charging every build"),
     Row("inktab", "soak", py("tests/unit/t_inktab.py"), 0.2,
-        "SPEC.md 42.23.1: Paint's two ink-class masks ARE the kernel's "
-        "gfx_inktab. A one-bit canvas stores what a 1bpp SCREEN shows, so the "
-        "two have to agree about which of the sixteen are solid and which are "
-        "the 50% dither - and the first version of the masks was a GUESS that "
-        "put six dither colours in the white class. gfx_inktab is a `db` "
-        "table, so `mirror` cannot see it: that is why this is a row of its "
-        "own and not one of its names. "
-        "SOAK and not fast: the masks are PAINT's half of the mirror, so "
-        "it belongs beside a PAINT or gfx_inktab change and not on every "
-        "build",
-        ),
+        "SPEC.md 39.4 and 42.23.1: the even and odd row masks implement "
+        "the five monochrome screen tones. One-bit Paint documents reduce "
+        "the non-solid classes to their 50% brush. Check every colour and "
+        "all four phases of Paint's unrolled bit tables against those rules."),
+    Row("monotones", "soak", py("tests/unit/t_monotones.py"), 0.3,
+        "SPEC.md 39.4: execute sw_ink and the packed row decoder. Compare "
+        "all 16 colours, both y phases and every x alignment with the five "
+        "independent 2x2 densities, including both edge guard bytes. Removing "
+        "the final pair mask in the even-x loop writes spurious pixels.",
+        needs=("unicorn",), wants=("build/kernel-full.bin",)),
     Row("frinset", "soak", py("tests/unit/t_frinset.py"), 1.9,
         "fr_inset never claims a pixel frac_iter would have escaped, and its"
         "rejection boxes still match the closed forms (SPEC.md 40.5). "
