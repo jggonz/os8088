@@ -113,61 +113,8 @@ in_heading:
 .out:
     ret
 
-in_chrome:
+in_fullface:
     push si
-    mov ax, [in_screenx]             ; thin desktop-pattern accent
-    mov cx, ax
-    add cx, [in_screenw]
-    dec cx
-    mov bx, [in_screeny]
-    add bx, IN_TITLEH
-    mov dx, bx
-    add dx, IN_ACCENTH - 1
-    call OSAPI_GFX_DESK
-
-    call in_ink
-    mov ax, [in_screenx]
-    mov cx, ax
-    add cx, [in_screenw]
-    dec cx
-    mov bx, [in_screeny]
-    add bx, IN_TITLEH - 1
-    mov dx, bx
-    call OSAPI_GFX_FILL
-    mov bx, [in_worky]
-    sub bx, IN_SHEETH
-    mov dx, bx
-    call OSAPI_GFX_FILL
-    mov dx, [in_worky]
-    dec dx
-    mov bx, dx
-    call OSAPI_GFX_FILL
-
-    ; Four native-style title stripes with an opaque caption centred over them.
-    mov dx, [in_worky]
-    sub dx, 11
-    mov di, 4
-.stripe:
-    mov ax, [in_screenx]
-    mov bx, cx
-    push cx
-    push dx
-    call OSAPI_GFX_HLINE
-    pop dx
-    pop cx
-    add dx, 2
-    dec di
-    jnz .stripe
-    mov cx, [in_screenw]
-    sub cx, (in_sheet_caption_end - in_sheet_caption - 1) * 8
-    shr cx, 1
-    and cx, -8
-    add cx, [in_screenx]
-    mov dx, [in_worky]
-    sub dx, 11
-    mov si, in_sheet_caption
-    call in_run
-
     mov cx, [in_screenx]
     add cx, 32
     mov dx, [in_screeny]
@@ -180,30 +127,15 @@ in_chrome:
     mov si, in_edition
     call in_run
 
-    mov dx, [in_screeny]
-    add dx, [in_screenh]
-    sub dx, IN_FOOTERH
-    mov bx, dx
-    mov ax, [in_screenx]
-    mov cx, ax
-    add cx, [in_screenw]
-    dec cx
-    call OSAPI_GFX_FILL              ; status band
+    call in_ink
     mov ax, [in_workx]
     dec ax
     mov cx, ax
     mov bx, [in_worky]
-    dec dx
-    call OSAPI_GFX_FILL              ; rail divider
-    mov ax, [in_workx]
-    mov cx, ax
-    add cx, [in_workw]
-    dec cx
-    mov bx, [in_worky]
-    add bx, [in_buttony]
-    sub bx, 6
-    mov dx, bx
-    call OSAPI_GFX_FILL              ; button band
+    mov dx, [in_screeny]
+    add dx, [in_screenh]
+    sub dx, IN_FOOTERH + 1
+    call OSAPI_GFX_FILL              ; separate the steps from the current page
 
     mov cx, [in_railx]
     add cx, IN_LX
@@ -311,8 +243,6 @@ in_activity:
     pop si
     ret
 
-in_sheet_caption: db ' Hard Disk Installer ', 0
-in_sheet_caption_end:
 %ifdef PKG_MEGA
 in_edition: db '286+ protected mode   ', IN_REL, 0
 %else

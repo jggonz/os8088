@@ -148,10 +148,7 @@ IN_FY1      equ IN_LOGY + IN_LOGN * IN_LOGP + 1
 %endif
 
 ; The desktop window and the fullscreen work pane share the same page grid.
-IN_TITLEH   equ 18
-IN_ACCENTH  equ 5
-IN_SHEETH   equ 15
-IN_WORKY    equ IN_TITLEH + IN_ACCENTH + IN_SHEETH
+IN_WORKY    equ 26                  ; below the brand and edition line
 IN_FOOTERH  equ 18
 IN_STEPS    equ 6
 IN_STEPP    equ 12
@@ -364,7 +361,7 @@ in_paint:
     call in_layout                  ; the rects, from the content origin
     cmp byte [in_full], 0
     je in_paintpage
-    call in_chrome
+    call in_fullface
 in_paintpage:
     push si
     mov bx, si
