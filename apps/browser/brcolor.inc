@@ -157,6 +157,10 @@ br_reparse:
     jne .ret
     cmp byte [br_nonhtml], 0
     jne .ret
+    cmp word [br_imgn], 0
+    je .parse
+    call br_imgstop                 ; the worker must leave the table before it is rebuilt
+.parse:
     push ax
     mov al, [br_trunc]              ; the source's own cut stands
     push ax

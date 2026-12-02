@@ -1228,6 +1228,10 @@ br_cx_mapclick:
     and si, 7
     add ax, si
     sub ax, bx
+    cmp byte [br_pic_kind], VID_CGA
+    jne .mapx
+    sar ax, 1                       ; two CGA columns per map pixel; keep a negative border
+.mapx:
     mov [br_mapqx], ax
     mov al, [br_hislice]
     xor ah, ah

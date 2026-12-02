@@ -100,7 +100,11 @@ br_fnwake:
     jne .fonts
     mov byte [br_cwant], 2          ; asked once a session, answered or not
     call br_cpbind
-    jc .fonts
+    jnc .reparse
+    mov al, [br_wkind]              ; geometry can change even when part 7
+    cmp al, [br_pic_kind]           ; is unavailable (two monochrome cards)
+    je .fonts
+.reparse:
     call br_reparse
     inc bl
 .fonts:

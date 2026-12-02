@@ -236,7 +236,7 @@ S_GW        equ 4                   ; word: the picture's logical screen
 S_GH        equ 6
 S_COLS      equ 8                   ; byte: the box the copy was made for
 S_ROWS      equ 9
-S_MONO      equ 10                  ; byte: 1 = a 1bpp copy
+S_MONO      equ 10                  ; bit 0 = 1bpp copy, bit 1 = CGA doubled columns
 S_ANIM      equ 11                  ; byte: non-zero = animated (71.29)
 S_PARA      equ 12                  ; word: the copy, paragraphs into the file
 S_LM        equ 14                  ; BRI_LMMAX: Last-Modified, NUL-ended
