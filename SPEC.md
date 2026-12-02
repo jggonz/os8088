@@ -90210,9 +90210,8 @@ Four of them have since landed and this section reflects them: the claim heap
 (§50) replaced the app's unsanctioned grab of linear 0x66000, `gfx_blit4`
 (§5.4) replaced its own run-coalescing blitter, `osapi_font_glyphs` (§6)
 replaced its int 10h ROM-font probe, and `wm_resize` + `W_ONSIZE` (§11.1)
-replaced its writing of W_W/W_H behind the kernel's back. It uses colours
-beyond 0/15 — supported and expected; on a 1bpp adapter its palette drops to
-§39.4's three ink classes.
+replaced its writing of W_W/W_H behind the kernel's back. §42.23 defines
+Paint's palette on a one-bit display and its bitmap storage.
 
 Eight tools (pencil, eraser, dropper, rectangle, ellipse, selection, flood
 fill, text), a per-tool line width that also sets an unfilled shape's border
@@ -90503,9 +90502,8 @@ allow, from 32x16 up, and everything else follows from that:
   promises a bitmap, and the Save-as dialog is offered the corrected name so
   what the user sees is what gets written. **Loading ignores the extension
   entirely** — the magic decides, because a name is a wish and a magic number is
-  a fact. A canvas edited on a 1bpp adapter still saves its full 4-bit indices
-  in either format: the reduction to §39.4's three ink classes is a property of
-  the screen, not of the picture.
+  a fact. The file preserves the indices in the canvas. §42.23 describes how
+  Paint stores those indices and displays them on a one-bit monitor.
 - **Drag loops invert `ui_drag`'s lock ordering (§13), and must.** A tracking
   loop that held the lock would starve every other drawer for the length of a
   stroke. `pt_wait`/`pt_wait_tick` draw under the lock, *release* it, yield,
@@ -90711,8 +90709,10 @@ largest tier at or under it is the one asked for and no ask fails first.
 
 What did NOT change is what the user sees. `[pt_havefill]` is still the grey
 and still a fact about the heap at the moment somebody asked: `pt_alloc` asks
-it with `pt_scprobe` — claim, then free at once — so the grey at startup is
-42.6.2's exactly, and a click on a greyed tool still asks again. The one new
+it with `pt_scprobe`, which compares the deliverable run to the smallest
+stack tier without claiming it. This keeps the Disk window's read-ahead
+intact when Paint opens on a 128 KB machine. A click on a greyed tool still
+asks again. The one new
 path is a click on an UNGREYED tool the heap has since run out under: the
 tool is not taken, the palette is redrawn greyed and the toast says
 `No RAM for flood fill`. Cost: **+36 bytes** of image.
@@ -94763,7 +94763,10 @@ cannot match a jump's offset, so the fifteen four- and five-pop endings cost
 last four bytes of `'PICTURE.BMP'` and `'PICTURE.GIF'`, and the window title
 and the menu bar's app label were two copies of `'Paint'`: **−14**.
 
-#### 42.22.3 The small arm's canvas is one bit BY CONSTRUCTION, so its other two formats are not assembled
+#### 42.22.3 The small arm’s original one-bit storage
+
+The following is the size record for the original mono-only small build.
+§42.23 now provides indexed pictures and on-demand promotion on both builds.
 
 **docs/plans/completed/PAINT-1BPP-PLAN.md 6.2 priced "the planar machinery"
 at ~1,320 bytes of dead code on the small build, and it was still there.** It
@@ -95030,12 +95033,23 @@ question, this one is not re-asked when the window moves: a picture drawn on
 a Hercules and dragged onto the VGA beside it is still a black-and-white
 picture, and promoting it would quadruple a claim nobody asked to spend.
 
-Today `pt_geom` chooses it on a **1bpp adapter**, on either build, and
-`APP_SMALL` chooses it on every adapter (§42.22). What is not yet built is the
-colour machine's rule — a new canvas born one bit and promoted the first time
-a colour that is neither black nor white is painted — which needs a promotion
-pass and a refusal when the heap cannot fund one. docs/plans/completed/PAINT-1BPP-PLAN.md is
-the design record.
+A new picture on a 1bpp display starts at one bit to preserve the canvas
+size available on low-memory machines. Paint offers all sixteen palette
+indices. Selecting an ink other than black or white promotes a one-bit
+picture to indexed 4bpp at the same dimensions. If the larger canvas
+cannot be claimed, Paint reports the shortage and keeps the current ink
+and picture. Outside a text or dimension field, `[` and `]` cycle through
+the whole palette, including swatches hidden by a narrow window.
+A two-entry BMP or GIF uses one-bit storage only when its
+mapped palette is black and white, in either order.
+
+On CGA and Hercules each index has a distinct repeating 8×8 tile. Its
+origin is pixel (0,0) of the picture. The swatches preview those tiles,
+and drawing, moving the window, exposing it, and reopening the file use
+the same mapping. The dropper, flood fill, clipboard and codecs work on
+colour indices. A saved BMP carries its 16-colour palette and packed
+nibbles, and a GIF carries the same indices through its existing encoder.
+On a colour display the picture is drawn with the ordinary colour palette.
 
 #### 42.23.1 One is WHITE, and the polarity is worth 36% of every blit
 
@@ -95047,87 +95061,18 @@ complementing hand loop at 17. A standard 1bpp BMP's palette is
 reachable. The intuitive polarity — a set bit is ink — would have cost 36% of
 every canvas blit for ever, for nothing.
 
-A colour index becomes that bit through `pt_cls` and `pt_cls16`: light grey
-and the seven bright colours light the pixel, the seven dark ones do not. It
-is a **reduction and not a palette lookup**, which is what lets the same
-routine answer both "what does this ink do here" and "what does this pixel of
-a colour picture become", so the two cannot disagree at the edges of the
-palette.
+Black and white edits can stay in this representation. The first coloured
+swatch expands the old rows in-place from the high end of the file, with one
+packed row of scratch. A successful promotion retires the old undo image,
+whose saved rows had a different stride. The clipboard records its own depth
+and can still be pasted after promotion. A colour clipboard promotes a
+one-bit destination using the same check before changing any pixels.
 
-**THE THREE INK CLASSES ARE THE KERNEL'S, AND THE CANVAS STORES ALL THREE.**
-`kernel/viddet.inc`'s `gfx_inktab` is the one place in the system that says
-what each of the sixteen looks like on a screen with two: solid black, the 50%
-dither, or solid white. Paint mirrors it as two bit-masks — `pt_bitEO` and
-`pt_bitOE` — because a package cannot read a kernel table at assembly time and
-reading it at run time would cost a far call per pixel.
-`tests/unit/t_inktab.py` re-derives them from that table and fails the build
-if they drift; `t_mirror` cannot, because `gfx_inktab` is a `db` and not an
-`equ`.
-
-| | colour card | 1bpp card |
-|---|---:|---:|
-| packed 4bpp / four planes | 16 | 3 |
-| one bit | **3** | **3** |
-
-**THE FIRST BUILD OF THIS GOT BOTH HALVES WRONG, and they are worth stating
-because they are opposite mistakes.** `PT_LIT16` was a guess — colours 7..15
-white, on the reasoning that the bright half lights up — and `gfx_inktab` says
-six of them (light grey, dark grey, light blue, light green, light cyan, light
-magenta) are the DITHER class, only light red, yellow and white solid. So a
-one-bit canvas stored six colours as flat white that every 1bpp screen in the
-system draws as a checkerboard. And `[pt_ncol]` was **2**, on the reasoning
-that a canvas of one bit cannot hold a grey — which is true, and beside the
-point: it can hold the *checkerboard §39.4 was going to reduce that grey to
-anyway*.
-
-So the third swatch is a **PATTERN and not a colour**, and it is the one place
-a one-bit canvas is more truthful than a 4bpp one: a 4bpp canvas stores
-`CLGRAY` and the renderer dithers it on the way to the glass, so what is saved
-is not what was seen; a one-bit canvas stores what was seen.
-
-`pt_pat` is the whole of it — colour in, canvas byte out, `0x00` / `0xFF` /
-`0xAA` / `0x55` — and **the phase is `sw_pbit`'s and not a choice.** That
-routine answers `parity XOR 1` for the dither class, where parity is
-`(x+y) & 1`, so a pixel is white when `x+y` is **even**; bit 7 is the leftmost
-pixel and a byte column starts at an even x, so an even row is `1010_1010b` and
-an odd row its complement. Verified on the glass rather than by reading:
-drawn with the grey swatch and sampled against the strip's own grey swatch
-*in the same frame* — which the kernel drew — both read white-on-even 128/48
-and white-on-odd **0**. Getting it the other way up draws the right pattern in
-the wrong phase, which is invisible in a screenshot of one canvas and obvious
-the moment a dithered area meets a dithered window frame.
-
-**One thing behaves differently and is not a defect**: a flood fill inside a
-dithered area sees alternating pixels, because that is what is there, and
-fills the half that matches its seed. On a 4bpp canvas the same area is one
-flat `CLGRAY` and fills whole. That is the cost of storing the pattern rather
-than the colour, and it is the same trade §42.23 makes everywhere — the canvas
-is the picture, not a description of one.
-
-The rule is written once because the two facts arrive from different places at
-different times: the adapter's from `pt_screen`, which re-runs on every
-display change, and the canvas's from `pt_geom` **or from a load**, which can
-change the depth under a strip that is already drawn. `pt_fmtpick` stored 16
-in its first build, which is wrong twice over — a colour file on a Hercules
-would have offered sixteen swatches the card reduces to three, and a one-bit
-load on a VGA has to come *down* to two.
-
-**It clamps `[pt_col]` too**, and for the same sentence one level in: a load
-can take the canvas to one bit under a strip that already has red selected, so
-the current-colour well would show a colour no swatch matches. The clamp is a
-**lookup and not a comparison** — `pt_cls` answers 0/1/2 and `pt_mono_pal` is
-`db CBLACK, CLGRAY, CWHITE`, so the class *is* the index into exactly the
-table the strip is drawing from. That is also why there is no second palette
-for a one-bit canvas: the three it offers are the three a 1bpp card offers.
-
-**Adding colour back to a one-bit document is not possible**, and that is
-accepted rather than overlooked: a monochrome file opened on a VGA gives a
-monochrome document, and File > New is what returns to colour. MacPaint and
-Paint 1.0 both worked that way. What makes it acceptable is precisely the
-table above — the strip *says* the document is monochrome instead of offering
-fifteen colours that go nowhere. A "make it colour" promotion is the
-future-work answer and needs a conversion pass plus a refusal when the heap
-cannot fund four times the claim.
+For an indexed picture on a 1bpp display, a uniform area uses the tile for
+the selected index in one patterned fill. Paint rotates the tile to account
+for the canvas origin and caches it for successive stroke spans. Repaint
+composes a byte-aligned row from the colour nibbles and sends the bits
+through `OSAPI_GFX_BLIT1`. Clipping at the window edge retains tile phase.
 
 #### 42.23.2 The file is a 1bpp BMP, and the reader already read one
 
@@ -95369,37 +95314,11 @@ read the depth, and `pt_adopt` is the one routine that calls every one of them
 — so the format is an *input* to the load's arithmetic. Setting it afterwards
 would size the claim for one depth and fill it at another.
 
-The rule, per build:
-
-- **`APP_SMALL` is always one bit** (§42.22), so a colour picture is
-  down-converted through `pt_cls16`.
-- **`kern_big` takes the file at the depth it really is**: one bit if the file
-  is bi-level, otherwise the adapter's own choice — planar on a colour card,
-  packed nibbles on a 1bpp one. A colour picture on a Hercules is still
-  sixteen colours in the canvas even though the screen shows three, because
-  the *file* is what the canvas has to be able to write back.
-
-**"Colourless" is the file's own declaration and not a scan.** A 1bpp BMP, or
-a GIF whose colour table has two entries. Walking a 4/8/24bpp picture to find
-out whether it happens to be monochrome is a pass over the whole thing before
-the canvas is even claimed, and it buys one case — a black-and-white
-photograph saved at 8bpp — that is too rare to pay for.
-
-**Two entries is not the same claim as black and white**, and `pt_mono2` is
-the test that separates them: a 1bpp BMP or a two-colour GIF may perfectly
-well be red on blue, and both of those reduce to the *same* bit through
-`pt_cls16` — so opening it one bit deep would collapse the picture to one flat
-colour rather than reproduce it. Two `pt_cls` calls at load time, and a file
-that fails the test is loaded at its nominal depth instead.
-
-**The Save fence already existed.** `[pt_trunc]` means "the file on disk holds
-more than we are holding"; it fences File > Save *and* §42.16's close question
-alike, and its whole job is to send the user to Save As rather than write less
-than the original over it. A colour picture opened into a one-bit canvas is
-exactly that sentence, so a down-convert sets the same byte — `pt_tredo`, five
-instructions, called after `pt_adopt` because `pt_adopt` is what *clears* it.
-`[pt_tred]` only picks the wording, `Reduced` against `Cropped`, because the
-two are different things to be told.
+Both packages keep coloured files indexed. A 1bpp BMP or two-entry GIF
+uses one-bit storage when its two mapped colours are exactly black and
+white. A two-entry colour palette is retained at four bits so a save on a
+monochrome display can be reopened in colour. Files cropped to the available
+geometry or memory still require Save As.
 
 `pt_line_put`'s bit arm inlines the reduction rather than calling `pt_cls`,
 for §42.13.1.4's reason rather than for the clocks: it is the BMP and GIF

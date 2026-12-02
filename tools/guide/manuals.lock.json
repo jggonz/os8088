@@ -932,9 +932,9 @@
   "sources": [
    "apps/paint"
   ],
-  "stamped": "24c3d243",
-  "strings": "786fe899f9ba6932",
-  "why": "only a rare kern_mega refusal string was added (No LDT entry); below the page's level of detail"
+  "stamped": "7b1a6345d",
+  "strings": "7cfd240aa47f9824",
+  "why": "Document the sixteen CGA/Hercules patterns, narrow-window ink keys, colour storage and memory refusal."
  },
  "PAPER_TEX": {
   "sources": [],

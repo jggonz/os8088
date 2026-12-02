@@ -2,7 +2,7 @@
 ; os8088 - apps/paint/paint.asm
 ;
 ; PAINT, the seventh shipped package: a bitmap editor with eight tools, a
-; 4bpp offscreen canvas, one-level undo/redo, an internal clipboard and
+; an indexed canvas (one bit for B/W), one-level undo/redo, a clipboard and
 ; BMP load/save through the Standard File dialog (SPEC.md 38). It runs on
 ; all three adapters (SPEC.md 39) and needs no kernel change of any kind -
 ; every pixel it puts on screen goes through the published gfx_* slots.
@@ -149,18 +149,6 @@
 %define PTF_GATE
 %elifdef PTF_GIF
 %define PTF_GATE
-%endif
-
-; ...and PT_ONEBIT, which is not a feature at all: it is a FACT about the small
-; arm that the code used to ask at run time. That arm is always one bit
-; (SPEC.md 42.23.6: pt_geom and pt_fmtpick both say so and nothing else ever
-; writes [pt_1bpp]), so [pt_1bpp] is 1 and [pt_planar] is 0 from pt_geom on,
-; and every packed and planar arm behind those two bytes is code no small
-; build can reach. With it defined those arms are not assembled and the tests
-; that chose them are gone with them (SPEC.md 42.22.3). Derived, never set by
-; hand: it follows APP_SMALL and nothing else.
-%ifdef APP_SMALL
-%define PT_ONEBIT
 %endif
 
 ; The menu NUMBERS, counted the way the tool numbers below are and for the
@@ -377,7 +365,7 @@ PT_BMPHDR1  equ 62                  ; ...and 14 + 40 + 2*4 when the canvas is
                                     ; multiples of 2 and PT_BMPHDR1 is the one
                                     ; that must stay so, because pt_bmp_hdr
                                     ; copies its template with `rep movsw`
-; --- THE THREE INK CLASSES ARE THE KERNEL'S (SPEC.md 39.4, 42.23.1)
+; --- THE ONE-BIT DOCUMENT DECODER (SPEC.md 39.4, 42.23.1)
 ; The tables live at the foot of this file - pt_cls16, pt_bitEO and pt_bitOE -
 ; and every one of them is DERIVED from kernel/viddet.inc's `gfx_inktab`, the
 ; one place in the system that says what each of the sixteen looks like on a
@@ -671,12 +659,6 @@ pt_entry:
 ; can change under us (SPEC.md 39.11.2) - so this is the part pt_onresize
 ; calls and nothing else is.
 ;
-; **AND [pt_mono] IS CLEARED HERE, WHICH IT DID NOT USED TO BE.** bss arrives
-; zeroed, so setting it only on the 1bpp arm is right exactly once - at launch.
-; Re-run after an Activate Mode switch back to a VGA it would stay 1 and the
-; palette would keep three colours on a sixteen-colour screen. apps/browser's
-; br_keeph is the same correction one package over (SPEC.md 11.100.6): a
-; routine that is called twice has to answer BOTH ways.
 ; -----------------------------------------------------------------------------
 ; **IT DOES NOT PRESERVE BX** (SPEC.md 42.13.4): OSAPI_WM_DISPLAY answers the
 ; screen's HEIGHT there, so the window a caller put in BX is gone by the `ret`.
@@ -685,64 +667,6 @@ pt_entry:
 ; 11.96.11.4 is what came of it. Anything wanting the window after this reads
 ; [pt_win].
 ; -----------------------------------------------------------------------------
-; pt_ncolset - how many swatches the strip may offer
-; in:  [pt_mono], [pt_1bpp]; out: [pt_ncol]; preserves all registers
-;
-; SPEC.md 42.23.1. **THE MINIMUM OF WHAT THE CANVAS CAN HOLD AND WHAT THE
-; SCREEN CAN SHOW**, and the rule is written once here because the two facts
-; arrive from different places at different times - the adapter's from
-; pt_screen, which re-runs on every display change, and the canvas's from
-; pt_geom or from a LOAD, which can change the depth under a strip that is
-; already drawn.
-;
-; Sixteen on a colour card, and **THREE** on a 1bpp one or on a one-bit
-; canvas: §39.4's two solid classes and the 50% dither between them, which is
-; every distinct thing a screen with two colours can show. A swatch the machine
-; cannot distinguish is a colour the user cannot choose, so the other thirteen
-; go - and the three that stay are pt_mono_pal, the same three whatever made
-; the count 3. **Never offer a colour that cannot reach the picture.**
-;
-; The dither is one of the three because a canvas of one bit CAN store it: not
-; as a grey it has no room for, but as the checkerboard §39.4 was going to
-; reduce it to anyway (pt_pat). That is the one place a one-bit canvas is more
-; truthful than a 4bpp one - what is saved is what was seen.
-;
-; IT CLAMPS THE CURRENT COLOUR TOO, and for the same sentence: a load can take
-; the canvas down to one bit under a strip that already has red selected
-; (SPEC.md 42.23.6), and offering three swatches while [pt_col] is a fourth is
-; the same defect one level in - the well would show a colour no swatch
-; matches. The clamp is a LOOKUP and not a comparison, because pt_cls answers
-; an index into exactly the table the strip is drawing from.
-; -----------------------------------------------------------------------------
-pt_ncolset:
-    push ax
-    push bx
-%ifndef PT_ONEBIT
-    mov al, 16
-    cmp byte [pt_mono], 0
-    je .canvas
-    mov al, 3
-.canvas:
-    cmp byte [pt_1bpp], 0
-    je .set
-%endif
-    mov al, 3
-    push ax
-    mov al, [pt_col]                ; ...and the colour in hand comes with it
-    call pt_cls
-    xor bh, bh
-    mov bl, al
-    mov al, [pt_mono_pal+bx]        ; CBLACK, CLGRAY or CWHITE
-    mov [pt_col], al
-    pop ax
-%ifndef PT_ONEBIT
-.set:
-%endif
-    mov [pt_ncol], al
-    pop bx
-    pop ax
-    ret
-
 ; -----------------------------------------------------------------------------
 pt_screen:
     push bx                         ; BX is the window in and the screen's
@@ -762,10 +686,7 @@ pt_screen:
     mov [pt_dockr], cx              ; bracket's own pointer (pt_ptr_xor)
     and dh, 1                       ; DH is 4 or 1 bits a pixel, so its low bit
     mov [pt_mono], dh               ; IS "this screen is one bit"
-    call pt_ncolset                 ; ...and the swatch count from both facts,
-                                    ; because this runs again on every adapter
-                                    ; change and the DOCUMENT's depth did not
-                                    ; change with it (SPEC.md 42.23.1)
+    mov byte [pt_ncol], 16          ; one swatch for each file colour
     ; --- what the screen allows ---------------------------------------------
     sub cx, si                      ; the DESKTOP BAND, which is not CX - MBAR_H
                                     ; on a secondary: that card has no menu bar
@@ -813,9 +734,6 @@ pt_screen:
 ; pt_screen takes from the ADAPTER, and pt_geom took them once. Measured on
 ; os8088_xt_vga, a Paint launched on the VGA and switched to the CGA:
 ;
-;   pt_mono=0 pt_ncol=16     - a sixteen-colour palette on a 1bpp screen, where
-;                              SPEC.md 39.4's dither class is a checkerboard
-;                              and a 1px stroke of it has nothing left
 ;   pt_scrw=640 pt_scrh=480  - the SPEC.md 53 bracket's surface, on a screen
 ;   pt_dockr=456               that is 200 rows tall with its dock at 176
 ;   pt_cwmax=594 pt_chmax=390 - the canvas the negotiator will allow, on a
@@ -838,7 +756,6 @@ pt_onresize:
                                     ; afford is a fact about that card too.
                                     ; Neither draws, which is this handler's
                                     ; one rule
-%ifndef PT_ONEBIT                   ; (one bit is never planar)
     mov byte [pt_wantpl], 1         ; ...and ARM the format question (SPEC.md
                                     ; 42.13.1.3). Not answer it: the answer is
                                     ; a pass over the picture and this runs
@@ -849,7 +766,6 @@ pt_onresize:
                                     ; - the probe refuses a 1bpp adapter on its
                                     ; first guard, so there is nothing here for
                                     ; a test of [pt_mono] to save
-%endif
     pop si
     pop dx
     pop cx
@@ -866,34 +782,9 @@ pt_geom:
                                     ; load or a resize
                                     ; ...which is the half that can be re-run
 
-    ; --- HOW THE CANVAS IS STORED, decided here (SPEC.md 42.13)
-    ; Four planes on a colour adapter, nibbles on a 1bpp one - and this is the
-    ; PRIMARY, because that is where a window is born. It moves both ways
-    ; afterwards: pt_topacked when gfx_blitp refuses, pt_toplanar when the
-    ; window lands back on a colour display and 5.4.3.2's probe says the
-    ; planes would be taken (SPEC.md 42.13.1.3). It was one-way for a release,
-    ; and a HERCULES PRIMARY with a VGA beside it is what made that
-    ; untenable: every Paint on such a machine opens packed, so the colour
-    ; adapter was the one that ran slowly and nothing could ever fix it.
-    ; ...and SPEC.md 42.23 puts a THIRD format under that sentence. The rule
-    ; is not the planar one with an extra arm: [pt_planar] follows the ADAPTER
-    ; and moves both ways under a drag, and [pt_1bpp] is a fact about the
-    ; DOCUMENT - a canvas born on a 1bpp screen stays one bit when the window
-    ; is dragged onto the VGA beside it, because the picture has not changed
-    ; and a promotion would quadruple a claim nobody asked to spend.
-    ; THE FIRST CANVAS IS pt_fmtpick'S RULE WITH THE ADAPTER AS THE DOCUMENT
-    ; (apps size pass 2): a one-bit screen opens a one-bit canvas, a colour
-    ; one a planar canvas - which is exactly a load of a picture whose
-    ; one-bitness is [pt_mono], so the same five instructions decide both and
-    ; the same pt_ncolset follows (black and white, and not SPEC.md 39.4's
-    ; dither class between them: a canvas that cannot store a colour must not
-    ; offer it). [pt_dcvt] is cleared on the way, which it already is.
-%ifndef PT_ONEBIT                   ; SPEC.md 42.22: the small arm is ALWAYS one
-    mov al, [pt_mono]               ; bit, on any adapter - so on that build
-    call pt_fmtpick                 ; there is no colour arm at all rather than
-%else                               ; an unreachable one, and since 42.22.3 not
-    call pt_ncolset                 ; even the two bytes that would say so
-%endif
+    ; Keep a new B/W picture small. Choosing a colour promotes it (§42.23).
+    mov al, [pt_mono]
+    call pt_fmtpick
     mov ax, [pt_cwmax]              ; (SPEC.md 11.98, pt_onresize below)
     mov cx, [pt_chband]             ; the band a fresh window opens in
     cmp cx, PT_CH_MIN
@@ -1133,14 +1024,25 @@ pt_alloc_scratch:
     ret
 
 ; -----------------------------------------------------------------------------
-; pt_scprobe - could a fill be funded NOW? Claim the stack and hand it straight
-;              back, leaving [pt_havefill] saying which (SPEC.md 42.6.2.1) -
-;              startup's question, asked with no tool of its own in hand
+; pt_scprobe - could a fill be funded now? MEM_AVAIL guarantees a claim
+;              up to AX paragraphs. Probing must not evict disk caches to
+;              fund a temporary stack for a tool that is not selected.
 ; pt_free_scratch - hand the fill tool's stack back; nothing held is a no-op
 ; out: nothing; preserves all registers
 ; -----------------------------------------------------------------------------
 pt_scprobe:
-    call pt_alloc_scratch
+    push ax
+    push bx
+    mov bl, MEMP_AVAIL
+    call OSAPI_MEM_P
+    cmp ax, PT_SC_MIN * 64
+    sbb al, al
+    inc al                          ; 1 if the smallest stack fits
+    mov [pt_havefill], al
+    pop bx
+    pop ax
+    ret
+
 pt_free_scratch:
     push dx
     xor dx, dx
@@ -1895,23 +1797,19 @@ pt_growmax:
 pt_paras:
     push ax
     push dx
-%ifndef PT_ONEBIT
     mov bx, PT_BMPHDR
     cmp byte [pt_1bpp], 0
     je .four
-%endif
     add ax, 7
     shr ax, 1                       ; ceil(w/8)...
     shr ax, 1
     shr ax, 1
     mov bx, PT_BMPHDR1
-%ifndef PT_ONEBIT
     jmp short .round
 .four:
     inc ax
     shr ax, 1                       ; ceil(w/2)...
 .round:
-%endif
     mov [pt_hdrsz], bx
     add ax, 3
     and ax, 0xFFFC                  ; ...rounded up to 4
@@ -2018,9 +1916,6 @@ pt_layout:
     ; that assumes 4*[pt_bpr] is the stride is reachable when [pt_1bpp] is set
     ; - the two converters, gfx_blitp, and the planar arms of wipe, getpx,
     ; setpx, fpix, line_put and line_get are all behind [pt_planar].
-%ifdef PT_ONEBIT
-    mov [pt_bpr], bx                ; one plane: BX is still the stride
-%else
     push bx
     shr bx, 1
     shr bx, 1
@@ -2030,7 +1925,6 @@ pt_layout:
 .bpr:
     mov [pt_bpr], bx
     pop bx
-%endif
     ; --- HOW MANY ROWS ONE BAND OF pt_blit_1 MAY CARRY, decided ONCE here
     ; because it is a fact about the layout: a band is addressed from its
     ; LAST row's (segment, offset) and every other row is a positive offset
@@ -2040,14 +1934,12 @@ pt_layout:
     ; an offset under 32,768 and as much again after it. It was a `div` in
     ; pt_blit_1 per call (KERN-MEGA-MEMORY-PLAN MC7).
     mov ax, 65536 - 128
-%ifndef APP_SMALL                   ; (the small arm's canvas always fits 64KB)
     cmp word [pt_cvparas], 0x1000
     jbe .bm
     test byte [pt_base], 4
     jz .bm
     mov ax, 0x8000
 .bm:
-%endif
     xor dx, dx
     div bx
     or ax, ax
@@ -2100,10 +1992,8 @@ pt_layout:
     pop es
     jmp pt_ld_6
 .row:
-%ifndef APP_SMALL
     test byte [pt_base], 4          ; a SELECTOR: kern_mega in protected mode,
     jnz .win                        ; where `[pt_base] + n` names nothing
-%endif
 .rowl:
     mov ax, si
     and ax, 127
@@ -2129,7 +2019,6 @@ pt_layout:
     loop .rowl
     jmp short .tdone
 
-%ifndef APP_SMALL
     ; --- KERN_MEGA'S PROTECTED MODE (KERN-MEGA-MEMORY-PLAN MC7): a claim is
     ; an LDT SELECTOR, its limit is 64KB, and a granule of it is not a
     ; segment. So a canvas over 64KB is cut into WINDOWS 32KB apart, each a
@@ -2186,7 +2075,6 @@ pt_layout:
     call pt_uwins                   ; through windows of its own
 %endif
     jmp .tdone
-%endif   ; APP_SMALL - whose canvas is never over 64KB (PT_CW_MAX, PT_CH_MAX)
 
 ; -----------------------------------------------------------------------------
 ; pt_subwin - a 32KB-spaced WINDOW of a claim, under kern_mega (pt_layout)
@@ -2326,7 +2214,6 @@ pt_subwin:
     rcl %1, 1                       ; ...and the RIGHT one under it
 %endmacro
 
-%ifndef PT_ONEBIT                   ; SPEC.md 42.22.3: a one-bit canvas has no
                                     ; format to convert to or from, and only
                                     ; pt_blit_1's planar arm calls either
 pt_topacked:
@@ -2407,8 +2294,10 @@ pt_topacked:
     jmp .row
 .last:
     mov byte [pt_planar], 0
+%ifdef PTF_UNDO
     mov word [pt_uy1], -1           ; a copy of rows in a format that is gone
     mov word [pt_uy2], -1           ; (the clipboard is KEPT: pt_paste
+%endif
                                     ; converts one that does not match, SPEC.md
                                     ; 42.13.3.1)
 .out:
@@ -2506,8 +2395,10 @@ pt_toplanar:
     jmp .row
 .last:
     mov byte [pt_planar], 1
+%ifdef PTF_UNDO
     mov word [pt_uy1], -1           ; a copy of rows in a format that is gone
     mov word [pt_uy2], -1           ; (the clipboard is kept, as above)
+%endif
 .out:
     pop bp
     pop es
@@ -2518,7 +2409,6 @@ pt_toplanar:
     pop bx
     pop ax
     ret
-%endif   ; PT_ONEBIT
 
 ; -----------------------------------------------------------------------------
 ; pt_rowset  - point ES:DI at the first byte of canvas row AX
@@ -2597,10 +2487,6 @@ pt_canvas_init:
 ; the edges of the palette. It is therefore also the rule a colour picture is
 ; down-converted by (SPEC.md 42.23.6) and the rule the swatch strip is cut to.
 ;
-; The class is an INDEX as well as an answer: pt_mono_pal is
-; `db CBLACK, CLGRAY, CWHITE`, so `[pt_mono_pal + class]` is the colour a
-; one-bit canvas can actually hold - which is what makes the clamp in
-; pt_ncolset a table lookup rather than a third comparison.
 ;
 ; IT IS A TABLE AND NOT TWO SHIFTS, and that is worth the sixteen bytes: the
 ; first version read two 16-bit masks and did `shr bx, cl` on each, and an
@@ -2663,9 +2549,6 @@ pt_wipe:
     push si
     push di
     push es
-%ifdef PT_ONEBIT
-    mov [pt_blankc], al             ; .one asks pt_pat for each row's word
-%else
     mov bl, al
     mov cl, 4
     shl al, cl
@@ -2681,7 +2564,6 @@ pt_wipe:
                                     ; lines a pixel wide, on both 1bpp adapters
                                     ; and in the saved .BMP with them
     mov [pt_blankc], bl             ; SPEC.md 42.15: the canvas is about to be
-%endif
     cmp byte [pt_ikeep], 0          ; ONE COLOUR, and this is the only thing
     jne .kept                       ; in Paint that makes it so - so every band
     call pt_iclear                  ; goes empty (SPEC.md 42.18), unless a
@@ -2689,7 +2571,6 @@ pt_wipe:
                                     ; to copy the old picture back onto
     xor si, si                      ; SI = row
     cld
-%ifndef PT_ONEBIT
     cmp byte [pt_1bpp], 0
     jne .one
     cmp byte [pt_planar], 0
@@ -2705,7 +2586,6 @@ pt_wipe:
     cmp si, [pt_ch]
     jb .row
     jmp short .done
-%endif
 
     ; --- ONE BIT (SPEC.md 42.23): the same `rep stosw` over [pt_stride], but
     ; THE WORD IS ASKED FOR PER ROW rather than banked once - a wipe in the
@@ -2726,7 +2606,6 @@ pt_wipe:
     inc si
     cmp si, [pt_ch]
     jb .one
-%ifndef PT_ONEBIT
     jmp short .done
 
     ; --- FOUR PLANES, and they are CONTIGUOUS within a row, so the four runs
@@ -2753,7 +2632,6 @@ pt_wipe:
     inc si
     cmp si, [pt_ch]
     jb .planar
-%endif
 .done:
     jmp pt_ld_7
 
@@ -2782,11 +2660,7 @@ pt_bmp_hdr:
     mov es, ax
     xor di, di
     mov si, pt_hdrtpl
-%ifdef PT_ONEBIT
-    mov cx, PT_BMPHDR1 / 2          ; the WHOLE header: the small arm's template
-%else                               ; is the one-bit one, palette and all
     mov cx, 27
-%endif
     cld
     rep movsw
     mov ax, [pt_ch]
@@ -2804,7 +2678,6 @@ pt_bmp_hdr:
     mov [es:22], ax                 ; biHeight (positive = bottom-up)
     mov [es:34], cx                 ; biSizeImage, both words
     mov [es:36], si
-%ifndef PT_ONEBIT
     mov di, 54
     cmp byte [pt_1bpp], 0
     je .pal16
@@ -2842,7 +2715,6 @@ pt_bmp_hdr:
     add di, 4
     loop .pal
 .paldone:
-%endif
     jmp pt_ld_7
 
 ; -----------------------------------------------------------------------------
@@ -3129,7 +3001,6 @@ pt_rect:
 .marked:
 %endif
 
-%ifndef PT_ONEBIT
     ; --- edge masks and the middle run, once for every row -------------------
     mov al, [pt_ink]
     mov bl, al
@@ -3169,20 +3040,17 @@ pt_rect:
     not al
     and al, bl
     mov [pt_rval], al
-%endif
 
     ; --- ...and the same three facts in BITS, for four planes (SPEC.md 42.13)
     ; **AND FOR ONE** (SPEC.md 42.23), which wants the identical arithmetic:
     ; eight pixels to a byte is eight pixels to a byte whether that byte is one
     ; plane of four or the whole picture, so the left column, the span and the
     ; two edge masks below are computed once and read by both arms.
-%ifndef PT_ONEBIT
     cmp byte [pt_1bpp], 0
     jne .bits
     cmp byte [pt_planar], 0
     je .packed
 .bits:
-%endif
     ; BOTH BYTE COLUMNS FIRST, and the two masks after (SPEC.md 42.13.2):
     ; `mov ah, 0xFF` writes the high half of the register the left column is
     ; sitting in, so a `sub dx, ax` on the far side of it subtracts 0x0F02
@@ -3226,45 +3094,6 @@ pt_rect:
     mov al, [pt_prins]
     not al
     mov [pt_prkeep], al
-%ifdef PT_ONEBIT
-    cld
-    mov bx, [pt_cy1]                ; BX = the row being filled
-    ; --- ONE BIT, the only canvas the small arm has (SPEC.md 42.22.3): the
-    ; plane loop below run once, with its loop control and its saves gone,
-    ; and the row's pattern (42.23.1) asked for per row as it always was
-.prow:
-    mov ax, bx
-    call pt_rowset
-    add di, [pt_plb]
-    mov dx, bx
-    mov al, [pt_ink]
-    call pt_pat                     ; AL = 00 / FF / AA / 55; keeps the rest
-    mov [pt_pval], al
-    mov al, [es:di]
-    and al, [pt_plkeep]
-    mov ah, [pt_pval]
-    and ah, [pt_plins]
-    or al, ah
-    mov [es:di], al
-    mov cx, [pt_pspan]
-    jcxz .prdone
-    dec cx
-    inc di
-    mov al, [pt_pval]
-    jcxz .prright
-    rep stosb
-.prright:
-    mov al, [es:di]
-    and al, [pt_prkeep]
-    mov ah, [pt_pval]
-    and ah, [pt_prins]
-    or al, ah
-    mov [es:di], al
-.prdone:
-    inc bx
-    cmp bx, [pt_cy2]
-    jbe .prow
-%else
 .packed:
     cld
     mov bx, [pt_cy1]                ; BX = the row being filled
@@ -3364,13 +3193,10 @@ pt_rect:
     inc bx
     cmp bx, [pt_cy2]
     jbe .prow
-%endif
 .toscreen:
 
     cmp byte [pt_noscr], 0
     jne .out
-    mov al, [pt_ink]
-    call OSAPI_SET_COLOR
     mov ax, [pt_cx1]
     add ax, [pt_cx0]
     mov bx, [pt_cy1]
@@ -3379,7 +3205,10 @@ pt_rect:
     add cx, [pt_cx0]
     mov dx, [pt_cy2]
     add dx, [pt_cy0]
-    call OSAPI_GFX_FILL
+    push si
+    mov si, pt_ink
+    call pt_indexfill
+    pop si
 .out:
     pop es
     pop di
@@ -4242,6 +4071,101 @@ pt_ex1:
     ret
 
 ; -----------------------------------------------------------------------------
+; One packed byte holds two indices. XLAT picks each tile’s row byte.
+%macro PT_PIXEL_PAIR 1
+    mov ah, [es:di]
+    inc di
+    mov al, ah
+    shr al, cl
+    xlatb
+    and al, 0x80 >> %1
+    or dl, al
+    mov al, ah
+    and al, 15
+    xlatb
+    and al, 0x40 >> %1
+    or dl, al
+%endmacro
+
+; Draw indexed canvas rows into the 1bpp window, a source byte-column at
+; a time, from the same tiles used by a live brush and its swatch.
+pt_pattern_blit:
+    mov ax, [pt_cx1]
+    and ax, -8
+    mov [pt_bx0], ax
+    mov cx, [pt_cx2]
+    sub cx, ax
+    inc cx
+    mov [pt_bwid], cx
+    mov bp, [pt_cy1]
+    mov ax, CWHITE | CBLACK << 8
+    call OSAPI_GFX_BLIT1_PEN
+.row:
+    mov ax, bp
+    call pt_rowset
+    mov bx, [pt_bx0]
+    shr bx, 1
+    add di, bx
+    mov bx, bp
+    and bx, 7
+    mov cl, 4
+    shl bx, cl
+    add bx, pt_tile_rows
+    mov si, pt_bits
+    mov ax, [pt_bwid]
+    add ax, 7
+    shr ax, 1
+    shr ax, 1
+    shr ax, 1
+    push bp
+    mov bp, ax
+.byte:
+    xor dl, dl
+    PT_PIXEL_PAIR 0
+    PT_PIXEL_PAIR 2
+    PT_PIXEL_PAIR 4
+    PT_PIXEL_PAIR 6
+    mov [si], dl
+    inc si
+    dec bp
+    jnz .byte
+    pop bx                          ; canvas y
+    push bx
+    add bx, [pt_cy0]
+    mov cx, [pt_bwid]
+    mov ax, [pt_bx0]
+    add ax, [pt_cx0]
+    mov dx, 1
+    mov bp, si
+    sub bp, pt_bits
+    mov si, pt_bits
+    push ds
+    pop es
+    call OSAPI_GFX_BLIT1
+    jnc .drawn
+    ; The small kernel may refuse an off-grid destination. Expand the
+    ; finished bits to black/white nibbles for its general clipped blit.
+    push ax
+    push bx
+    push cx
+    mov di, si
+    call pt_ex1
+    pop cx
+    pop bx
+    pop ax
+    mov si, pt_line
+    mov bp, cx
+    inc bp
+    shr bp, 1
+    mov dx, 1
+    call OSAPI_GFX_BLIT4
+.drawn:
+    pop bp
+    inc bp
+    cmp bp, [pt_cy2]
+    jbe .row
+    ret
+
 pt_blit_1:
     push ax
     push bx
@@ -4251,13 +4175,17 @@ pt_blit_1:
     push di
     push bp
     push es
-%ifndef PT_ONEBIT                   ; (the small arm has no other canvas:
-                                    ; SPEC.md 42.22.3)
     cmp byte [pt_1bpp], 0
     jne .one                        ; SPEC.md 42.23.4: neither the planar
                                     ; question nor the band machinery below
                                     ; applies to a canvas of one bit
 .painted:
+    cmp byte [pt_mono], 0
+    je .colour
+    call pt_topacked
+    call pt_pattern_blit
+    jmp .out
+.colour:
     ; --- CAN THE CANVAS GO BACK TO FOUR PLANES? (SPEC.md 42.13.1.3) Only when
     ; the adapter has changed under us since the last time it was asked, and
     ; only if SPEC.md 5.4.3.2's probe says the planes would be taken HERE - a
@@ -4382,7 +4310,6 @@ pt_blit_1:
     cmp ax, [pt_cy2]
     jbe .band
     jmp .out                        ; NEAR: 42.23.4's two arms sit between
-%endif
 
     ; --- ONE BIT A PIXEL, ONE ROW A CALL (SPEC.md 42.23.4): THE FALLBACK
     ;
@@ -4709,6 +4636,65 @@ pt_imark:
     pop ax
     ret
 
+; AX/BX/CX/DX = absolute rect, SI -> colour. Pattern phase is relative
+; to the picture. gfx_fill_pat uses screen phase so rotate its eight rows.
+pt_indexfill:
+    push ax
+    mov al, [si]
+    cmp byte [pt_mono], 0
+    je .solid
+    cmp al, CBLACK
+    je .solid
+    cmp al, CWHITE
+    je .solid
+    mov ah, [pt_cx0]
+    cmp ax, [pt_phase_inkx]
+    jne .prepare
+    mov ah, [pt_cy0]
+    cmp ah, [pt_phase_y]
+    je .cached
+.prepare:
+    mov ah, [pt_cx0]
+    mov [pt_phase_inkx], ax
+    mov ah, [pt_cy0]
+    mov [pt_phase_y], ah
+    push bx
+    push cx
+    push dx
+    push di
+    xor ah, ah
+    shl ax, 1
+    shl ax, 1
+    shl ax, 1
+    mov si, ax
+    mov bx, [pt_cy0]
+    mov cl, [pt_cx0]
+    and cl, 7
+    mov di, 8
+.tile:
+    and bx, 7
+    mov al, [pt_tiles+si]
+    ror al, cl
+    mov [pt_phased+bx], al
+    inc si
+    inc bx
+    dec di
+    jnz .tile
+    pop di
+    pop dx
+    pop cx
+    pop bx
+.cached:
+    pop ax
+    mov si, pt_phased
+    call OSAPI_GFX_FILL_PAT
+    ret
+.solid:
+    call OSAPI_SET_COLOR
+    pop ax
+    call OSAPI_GFX_FILL
+    ret
+
 pt_fillband:
     push ax
     push bx
@@ -4722,11 +4708,10 @@ pt_fillband:
     add cx, [pt_cx0]
     add bx, [pt_cy0]
     add dx, [pt_cy0]
-    push ax
-    mov al, [pt_blankc]
-    call OSAPI_SET_COLOR
-    pop ax
-    call OSAPI_GFX_FILL
+    push si
+    mov si, pt_blankc
+    call pt_indexfill
+    pop si
 .out:
     pop dx
     pop cx
@@ -4768,7 +4753,6 @@ pt_getpx:
 .fmt:                               ; ...and pt_upix enters HERE with ES:DI =
                                     ; the undo image's row, which has the
                                     ; canvas's own layout (all three of them)
-%ifndef PT_ONEBIT
     cmp byte [pt_1bpp], 0
     jne .one
     cmp byte [pt_planar], 0
@@ -4788,7 +4772,6 @@ pt_getpx:
     pop cx
     pop bx
     ret
-%endif
 
     ; --- ONE BIT (SPEC.md 42.23): eight pixels a byte, bit 7 leftmost, and the
     ; answer is one of the two colours the canvas actually holds rather than a
@@ -4815,7 +4798,6 @@ pt_getpx:
     pop cx
     pop bx
     ret
-%ifndef PT_ONEBIT
 
     ; --- FOUR PLANES (SPEC.md 42.13): one bit each, high plane first so the
     ; shift-and-or comes out as the colour without a second pass
@@ -4849,7 +4831,6 @@ pt_getpx:
     pop cx
     pop bx
     ret
-%endif
 
 
 ; =============================================================================
@@ -4905,6 +4886,34 @@ pt_cframe:
 ; pt_swell - pt_cwell for a well in the bottom strip, whose top is the strip's
 ; top + 1 and whose height is PT_BW: in AX = x, CX = width - 1, [pt_pen];
 ; out BX = that top, DX = PT_BW - 1, everything else kept. Falls into pt_cwell
+pt_swatch:
+    cmp byte [pt_mono], 0
+    je pt_swell
+    mov bx, [pt_stripy]
+    inc bx
+    mov dx, PT_BW - 1
+    push cx
+    push dx
+    add cx, ax
+    add dx, bx
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    add ax, [pt_ox]
+    add bx, [pt_oy]
+    add cx, [pt_ox]
+    add dx, [pt_oy]
+    mov si, pt_pen
+    call pt_indexfill
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    jmp pt_cwell.frame
+
 pt_swell:
     mov bx, [pt_stripy]
     inc bx
@@ -4915,6 +4924,7 @@ pt_cwell:
     add cx, ax
     add dx, bx
     call pt_cfill
+.frame:
     mov byte [pt_pen], CBLACK
     call pt_cframe
     pop dx
@@ -5956,45 +5966,7 @@ pt_btn_xy:
     ret
 
 ; -----------------------------------------------------------------------------
-; pt_swcol - the colour a palette swatch stands for
-; in:  AX = swatch index (0..[pt_ncol]-1)
-; out: AL = colour index; clobbers AH, flags
-;
-; On VGA the swatch IS the colour. On a 1bpp adapter only three of the sixteen
-; survive as distinct classes (SPEC.md 39.4), so the palette shows exactly
-; those three and nothing that would be a lie.
-; -----------------------------------------------------------------------------
-pt_swcol:
-%ifndef PT_ONEBIT
-    cmp byte [pt_1bpp], 0           ; the CANVAS as well as the card (SPEC.md
-    jne .three                      ; 42.23.1): a one-bit canvas on a COLOUR
-    cmp byte [pt_mono], 0           ; adapter is the small arm's ordinary case,
-    je .direct                      ; and [pt_mono] is 0 there. The three are
-.three:                             ; the same three either way, so there is
-%endif
-    push bx                         ; one table and not two
-    mov bx, ax
-    mov al, [pt_mono_pal+bx]
-    pop bx
-%ifndef PT_ONEBIT
-.direct:
-%endif
-    ret
-
-; -----------------------------------------------------------------------------
-; pt_ld_N - the shared epilogue (SPEC.md 42.22.2): pop the last N of AX BX CX
-; DX SI DI ES - and BP between DI and ES for pt_ld_8, the one register order
-; that saves it - in push order, and return. A COLD routine ends in
-; `jmp pt_ld_N` instead of its own pops: 2 or 3 bytes where 7 to 9 were, for
-; 15 clocks a call. ONLY THE LONG ENDINGS: a four- or five-pop ending is
-; dearer on disk than it saves in RAM, because LZ4 matches the repeated pops
-; and cannot match a jump offset (measured: -34 image, +43 file for those 15). The stroke, the fill, undo, the blits, the decoders and
-; the pointer keep their own pops, because those are the calls that are made
-; per sample, per span or per row. OS88_POPLADDER's ladder (SPEC.md 20.5)
-; WRITTEN OUT, as Note Pad's np_ld_N is and for its reason: tools/stkbalance.py
-; could not then resolve a macro's labels (it can since shared round 2), and only the rungs something jumps to are
-; named because an unreferenced label reads to it as an entry at depth 0.
-; -----------------------------------------------------------------------------
+; Shared draw epilogues.
 pt_ld_8:
     pop es
     pop bp
@@ -6091,20 +6063,21 @@ pt_draw_strip:
     mov [pt_pen], al
     mov ax, PT_CUR_X
     mov cx, PT_BW - 1
-    call pt_swell
+    call pt_swatch
 
     ; --- the palette ------------------------------------------------------
     xor di, di
+    cmp di, [pt_nsw]
+    je .toggles
     mov si, PT_SW_X
 .sw:
     mov ax, di
-    call pt_swcol
     mov [pt_pen], al
     push ax
     mov ax, si
     mov cx, [pt_swsz]
     dec cx
-    call pt_swell
+    call pt_swatch
     pop ax
     cmp al, [pt_col]                ; the swatch in use gets a second frame
     jne .swnext
@@ -6123,6 +6096,7 @@ pt_draw_strip:
     cmp di, [pt_nsw]
     jb .sw
 
+.toggles:
     ; --- filled-shapes toggle, and the font scale -------------------------
     mov byte [pt_pen], CWHITE
     mov ax, [pt_filx]
@@ -7317,10 +7291,104 @@ pt_pal_click:
     ret
 
 ; -----------------------------------------------------------------------------
+%if PT_BMPHDR1 + ((PT_CW_MAX + 31) / 32) * 4 * PT_CH_MAX > 65536
+%error "Paint's monochrome source no longer fits one segment during promotion"
+%endif
+
+; AL = chosen colour. Keep the current document and pen on a failed regrow.
+pt_choose_ink:
+    cmp byte [pt_1bpp], 0
+    je .keep
+    cmp al, CBLACK
+    je .keep
+    cmp al, CWHITE
+    je .keep
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push bp
+    push es
+    mov byte [pt_1bpp], 0
+    mov ax, [pt_cw]
+    mov dx, [pt_ch]
+    call pt_paras
+    cmp cx, [pt_smaxp]
+    jbe .space
+    mov ax, cx
+    mov dx, [pt_base]
+    mov bl, MEMP_REGROW
+    call OSAPI_MEM_P
+    jc .refused
+    mov [pt_base], dx
+    mov [pt_smaxp], ax
+.space:
+    call pt_free_undo
+    mov bp, [pt_stride]             ; old (1bpp) row stride
+    mov ax, [pt_cw]
+    mov dx, [pt_ch]
+    call pt_layout
+    xor dx, dx                      ; top row first, highest file address first
+.row:
+    mov ax, [pt_ch]
+    dec ax
+    sub ax, dx
+    push dx
+    mul bp
+    pop dx
+    add ax, PT_BMPHDR1
+    mov di, ax
+    mov es, [pt_base]
+    mov cx, [pt_cw]
+    call pt_ex1                     ; expand the complete old row before writing
+    mov ax, dx
+    call pt_rowset
+    mov si, pt_line
+    mov cx, [pt_stride]
+    shr cx, 1
+    rep movsw
+    inc dx
+    cmp dx, [pt_ch]
+    jb .row
+    call pt_bmp_hdr
+    call pt_alloc_undo
+    mov byte [pt_wantpl], 1
+    clc
+    jmp short .out
+.refused:
+    mov byte [pt_1bpp], 1
+    mov word [pt_hdrsz], PT_BMPHDR1
+    mov si, pt_s_nocolour
+    call pt_msg_show
+    stc
+.out:
+    pop es
+    pop bp
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+.keep:
+    clc
+    ret
+
+; -----------------------------------------------------------------------------
+pt_set_ink:
+    call pt_choose_ink
+    jc .out
+    mov [pt_col], al
+    call pt_draw_strip
+.out:
+    ret
+
 ; pt_strip_click - a press in the bottom strip
 ; in:  CX = content x, DX = content y; gfx lock held
 ; out: nothing; preserves all registers
-; -----------------------------------------------------------------------------
 pt_strip_click:
     push ax
     push bx
@@ -7362,9 +7430,7 @@ pt_strip_click:
     jge .out
     cmp dx, [pt_swsz]               ; in the gap between two swatches
     jge .out
-    call pt_swcol                   ; AX = swatch index -> AL = colour
-    mov [pt_col], al
-    call pt_draw_strip
+    call pt_set_ink
     jmp short .out
 .toggles:
     mov ax, cx
@@ -7919,6 +7985,8 @@ pt_dab:
 ; once, which is why the 32px eraser is usable at all.
 ; -----------------------------------------------------------------------------
 pt_segdo:
+    cmp byte [pt_1bpp], 0
+    je pt_seg
     cmp byte [pt_mono], 0           ; 1bpp ONLY, and that is a fact about the
     je pt_seg                       ; KERNEL, not a preference: gfx_line_raw
                                     ; sends a mono adapter to gfx_line_mono and
@@ -8019,10 +8087,8 @@ pt_lnblit:
     push di
     push bp
     push es
-%ifndef PT_ONEBIT
     cmp byte [pt_1bpp], 0           ; THE DOCUMENT, not the adapter (SPEC.md
     je .slow                        ; 42.23): the band below reads the canvas
-%endif
                                     ; as ONE BIT a pixel, and [pt_mono] - the
                                     ; gate that brought us here - is the
                                     ; DISPLAY's. A colour file opened on a mono
@@ -8269,19 +8335,12 @@ pt_sparm:
     push dx
     mov byte [pt_spon], 0
     cmp byte [pt_defer], 0          ; the deferred stroke's SCREEN half...
-%ifdef PT_ONEBIT
-    je .out                         ; (the canvas half refuses one bit below,
-%else                               ; so on the small arm it is the only half:
-    je .canvas                      ; SPEC.md 42.22.3)
-%endif
+    je .canvas
     cmp byte [pt_noscr], 0
     jne .out
-%ifndef PT_ONEBIT
     mov byte [pt_spdst], 0          ; ...and the buffer goes out in SCREEN
-%endif
     mov ax, [pt_cx0]                ; coordinates, so the flush is a call and
     mov [pt_spxo], ax               ; not a translating pass
-%ifndef PT_ONEBIT
     jmp short .dst
 .canvas:
     cmp byte [pt_noscr], 0          ; ...or the REPLAY's canvas half, which is
@@ -8301,7 +8360,6 @@ pt_sparm:
     mov byte [pt_spdst], 1
     mov word [pt_spxo], 0
 .dst:
-%endif
     mov ax, [pt_ddx]                ; ...and ONLY where the walk would emit
     mov dx, [pt_ddy]                ; DABS. SPEC.md 42.8.5's gate already
     cmp ax, dx                      ; collapses an x- or y-major chord into ONE
@@ -8571,13 +8629,11 @@ pt_spflush:
     cmp byte [pt_spon], 0
     je .ret
     mov byte [pt_spon], 0
-%ifndef PT_ONEBIT                   ; (never the canvas on the small arm)
     cmp byte [pt_spdst], 0
     je .screen
     call pt_cvspans                 ; SPEC.md 42.8.9.2: the same list, into the
     ret                             ; canvas, with no kernel call in it at all
 .screen:
-%endif
     push ax
     push bx
     push cx
@@ -8585,6 +8641,13 @@ pt_spflush:
     push si
     push es
     mov al, [pt_ink]
+    cmp byte [pt_mono], 0
+    je .solid
+    cmp al, CBLACK
+    je .solid
+    cmp al, CWHITE
+    jne .rows
+.solid:
     call OSAPI_SET_COLOR            ; once for the chord, not once a rect
     mov ax, [pt_spy]
     mov cx, [pt_spn]
@@ -8593,6 +8656,7 @@ pt_spflush:
     pop es                          ; ES:SI, and ES must be OUR segment
     call OSAPI_GFX_SPANS
     jnc .out
+.rows:
     mov bx, [pt_spy]                ; refused: a fill a row, same pixels
     mov si, pt_spbuf
 .row:
@@ -8603,7 +8667,8 @@ pt_spflush:
     mov dx, bx
     push bx
     push si
-    call OSAPI_GFX_FILL             ; AX = x1, BX = y1, CX = x2, DX = y2
+    mov si, pt_ink
+    call pt_indexfill             ; AX = x1, BX = y1, CX = x2, DX = y2
     pop si
     pop bx
 .next:
@@ -8639,7 +8704,6 @@ pt_spflush:
 ; INSIDE it. pt_fbyte..pt_rval are pt_rect's own scratch and no pt_rect call is
 ; in flight while this runs - the walk made none, which is the whole point.
 ; -----------------------------------------------------------------------------
-%ifndef PT_ONEBIT                   ; pt_sparm never arms it on one bit
 pt_cvspans:
     push ax
     push bx
@@ -8762,7 +8826,6 @@ pt_cvspans:
     pop bx
     pop ax
     ret
-%endif
 
 pt_seg:
     push ax
@@ -10046,6 +10109,12 @@ pt_paste:
     push es
     cmp word [pt_cbw], 0
     je .out
+    cmp byte [pt_cbpl], 1           ; one plane is the black/white clipboard
+    je .ready
+    mov al, 1
+    call pt_choose_ink
+    jc .out
+.ready:
     call pt_marq_hide
     mov ax, [pt_selx1]              ; where: the selection's corner, or the
     mov bx, [pt_sely1]              ; canvas origin when there is none
@@ -10234,7 +10303,6 @@ pt_setpx:
     mov [pt_setval], al             ; pt_rowset wants AX for the row
     mov ax, dx
     call pt_rowset                  ; ES:DI = the row
-%ifndef PT_ONEBIT
     cmp byte [pt_1bpp], 0
     jne .one
     cmp byte [pt_planar], 0
@@ -10257,7 +10325,6 @@ pt_setpx:
     or al, ah
     mov [es:di], al
     jmp short .out
-%endif
 
     ; --- ONE BIT (SPEC.md 42.23): the same shape as the planar arm below with
     ; the plane loop taken out, which is what every 1bpp arm in this program
@@ -10285,7 +10352,6 @@ pt_setpx:
     not ah
     and al, ah
     mov [es:di], al
-%ifndef PT_ONEBIT
     jmp short .out
 
     ; --- FOUR PLANES: the colour's low bit is plane 0's, and DI walks a
@@ -10319,7 +10385,6 @@ pt_setpx:
     add di, [pt_bpr]
     loop .pspl
     pop cx
-%endif
 .out:
     pop es
     pop di
@@ -10602,7 +10667,6 @@ pt_frow:
 ; in:  AX = x, BP = row offset, ES = PT_CVSEG
 ; out: AL = colour; clobbers AX, BX, flags
 pt_fpix:
-%ifndef PT_ONEBIT
     cmp byte [pt_1bpp], 0
     jne .one
     cmp byte [pt_planar], 0
@@ -10621,7 +10685,6 @@ pt_fpix:
     mov al, ah
     and al, 0x0F
     ret
-%endif
 
     ; --- ONE BIT (SPEC.md 42.23), and it answers a COLOUR like the other two
     ; arms: [pt_fold] is what pt_flood read through pt_getpx, so a 0/1 here
@@ -10645,7 +10708,6 @@ pt_fpix:
 .o0:
     pop cx
     ret
-%ifndef PT_ONEBIT
 
     ; --- FOUR PLANES (SPEC.md 42.13). This is the flood fill's inner loop, so
     ; it gathers rather than converts: one bit from each plane, high first.
@@ -10695,7 +10757,6 @@ pt_fpix:
 .fp0:
     pop cx
     ret
-%endif
 
 ; pt_fpush - stack one span; silently drops rows off the canvas, and sets
 ;            [pt_fovf] instead of overflowing the stack
@@ -11163,6 +11224,23 @@ pt_onkey:
     je .full
 %endif
 .print:
+    cmp byte [pt_txton], 0
+    jne .text
+    cmp al, '['
+    je .prevink
+    cmp al, ']'
+    jne .out
+    mov al, [pt_col]
+    inc al
+    jmp short .ink
+.prevink:
+    mov al, [pt_col]
+    dec al
+.ink:
+    and al, 15
+    call pt_set_ink
+    jmp short .out
+.text:
     cmp al, 32
     jb .out
     cmp al, 126
@@ -11295,11 +11373,7 @@ pt_oncmd:
     je .saveas                      ; never named: ask, do not guess
     cmp byte [pt_trunc], 0
     je .save_go
-    mov word [pt_msgp], pt_s_trunc  ; the file holds more than we loaded: one
-    cmp byte [pt_tred], 0           ; click must not throw the rest away - and
-    je .tmsg                        ; the two ways that happens are different
-    mov word [pt_msgp], pt_s_reduce ; things to be told about (SPEC.md 42.23.6)
-.tmsg:
+    mov word [pt_msgp], pt_s_trunc  ; a cropped load still needs Save As
     mov si, [pt_msgp]
     call pt_msg_show
     ret
@@ -12090,11 +12164,6 @@ pt_mstep:
 .up:                                ; - the highest address of all - and comes
     add ax, cx                      ; DOWN the file from there
 .norm:
-%ifdef APP_SMALL
-    mov [bx+2], ax
-    test byte [bx], 4
-    jnz .out                        ; the small arm: a selector is flat
-%endif
     mov dx, ax
     and ax, 127
     mov [bx+2], ax
@@ -12102,9 +12171,6 @@ pt_mstep:
     sar dx, cl
     and dl, 0xF8
     add [bx], dx
-%ifdef APP_SMALL
-.out:
-%endif
     pop cx
     ret
 
@@ -12272,7 +12338,6 @@ pt_cvmove:
     mov [pt_rpso], ax               ; ...the step between them at the source...
     mov ax, [pt_stride]
     mov [pt_rpdo], ax               ; ...and at the destination
-%ifndef PT_ONEBIT
     cmp byte [pt_planar], 0
     je .prep
     mov byte [pt_rpn], 4
@@ -12283,7 +12348,6 @@ pt_cvmove:
     shr word [pt_rpdo], 1
     shr word [pt_rpdo], 1
 .prep:
-%endif
     ; WHICHEVER END OF THE PICTURE HAS THE HIGHEST DESTINATION GOES FIRST, so
     ; that a row is never written over a row still to be read. Row 0 is the
     ; LAST row in the file (SPEC.md 42), so it has the highest address of any
@@ -12310,11 +12374,7 @@ pt_cvmove:
     mov [pt_mdoff], di
     mov ax, es                      ; ...and onto the GRANULES unless it is a
     test al, 4                      ; selector (kern_mega: .pmrow below, which
-%ifndef APP_SMALL                   ; walks no arithmetic at all; the small
     jnz .pmrow                      ; arm's canvas fits 64KB, so pt_mstep's
-%else                               ; flat arm serves it). A canvas
-    jnz .row
-%endif
     mov ax, di                      ; that fits a segment is laid out flat
                                     ; (pt_layout), and pt_mstep's signed step
                                     ; wants an offset
@@ -12335,7 +12395,6 @@ pt_cvmove:
     mov cx, [pt_stride]
     call pt_mstep
     jmp short .row
-%ifndef APP_SMALL
 
     ; --- KERN_MEGA'S PROTECTED MODE (KERN-MEGA-MEMORY-PLAN MC7): a segment
     ; is a selector, so there is no granule to step into and every row is
@@ -12364,7 +12423,6 @@ pt_cvmove:
     mov [pt_mdseg], es
     mov [pt_mdoff], di
     jmp short .pmrow
-%endif
 .out:
     jmp pt_ld_8
 
@@ -12424,11 +12482,6 @@ pt_cvwipe:
     mov ax, [pt_kw]
     cmp ax, 0xFFFF
     je .out
-%ifdef PT_ONEBIT
-    mov cx, 3                       ; eight columns a byte, ONE plane, and that
-    mov dx, [pt_stride]             ; plane is the whole row (SPEC.md 42.23.3)
-    mov byte [pt_wpn], 1
-%else
     mov cx, 1                       ; CL = columns per byte, as a shift
     mov dx, [pt_stride]             ; DX = the length of one plane
     mov byte [pt_wpn], 1
@@ -12443,7 +12496,6 @@ pt_cvwipe:
     mov dx, [pt_bpr]
     mov byte [pt_wpn], 4
 .shape:
-%endif
     mov [pt_wpl], dx
     mov bx, ax
     shr bx, cl                      ; BX = the byte the boundary falls in
@@ -12454,13 +12506,11 @@ pt_cvwipe:
     and ax, dx                      ; AX = columns of that byte already kept
     mov byte [pt_wmk], 0
     jz .whole                       ; on a byte boundary: no partial one
-%ifndef PT_ONEBIT
     cmp cl, 3
     je .mask                        ; planar: one column is one BIT...
     shl ax, 1                       ; ...packed: one column is a NIBBLE
     shl ax, 1
 .mask:
-%endif
     mov cl, al
     mov al, 0xFF
     shr al, cl                      ; the columns of that byte that are NOT
@@ -12844,7 +12894,6 @@ pt_lose_w:
     push si
     push di
     push es
-%ifndef PT_ONEBIT
     cmp byte [pt_1bpp], 0
     jne .planar                     ; SPEC.md 42.23.3: the bit arm, run once -
     cmp byte [pt_planar], 0         ; [pt_bpr] is the whole row there and the
@@ -12884,7 +12933,6 @@ pt_lose_w:
     jb .row
     clc
     jmp short .out
-%endif
 
     ; --- FOUR PLANES (SPEC.md 42.13): the columns being dropped are the same
     ; bits in all four, so the test runs four times a row - a partial byte
@@ -12907,14 +12955,10 @@ pt_lose_w:
     mov ax, si
     call pt_rowset
     add di, [pt_lwb]
-%ifdef PT_ONEBIT
-    mov dx, 1                       ; one plane, once round
-%else
     mov dx, 4                       ; DL = the plane counter, DH the "the
     cmp byte [pt_1bpp], 0           ; partial byte was already read" flag -
     je .prpl                        ; NOT CH, which the byte count below
     mov dl, 1                       ; overwrites whole
-%endif
 .prpl:
     push di
     xor dh, dh
@@ -12966,7 +13010,6 @@ pt_lose_h:
     push si
     push di
     push es
-%ifndef PT_ONEBIT
     cmp byte [pt_1bpp], 0
     jne .planar                     ; SPEC.md 42.23.3, and once round
     cmp byte [pt_planar], 0
@@ -12990,7 +13033,6 @@ pt_lose_h:
     jb .row
     clc
     jmp short .out
-%endif
 
     ; --- FOUR PLANES: the surviving width is the same bytes in each of them,
     ; so this is the scan above run four times a row (SPEC.md 42.13)
@@ -13004,14 +13046,10 @@ pt_lose_h:
 .prow:
     mov ax, si
     call pt_rowset
-%ifdef PT_ONEBIT
-    mov dx, 1
-%else
     mov dx, 4
     cmp byte [pt_1bpp], 0
     je .prpl
     mov dx, 1
-%endif
 .prpl:
     push di
     mov cx, [pt_lwb]
@@ -13107,11 +13145,7 @@ pt_orowset:
     mov di, ax                      ; DI = the whole offset...
     mov bx, [pt_osrc]               ; the old canvas claim, or the block being
     test bl, 4                      ; relaid in place (pt_resize)
-%ifndef APP_SMALL
     jnz .sel                        ; ...a SELECTOR: kern_mega, below
-%else
-    jnz .seg                        ; ...a SELECTOR, flat: the small arm's
-%endif                              ; canvas never passes 64KB
     and di, 127                     ; ...or the 0..127 bytes into its granule,
     mov cl, 4                       ; whose segment is a multiple of EIGHT
     shr ax, cl                      ; paragraphs (KERN-MEGA-PLAN 3.1: this was
@@ -13127,7 +13161,6 @@ pt_orowset:
     pop cx
     pop ax
     ret
-%ifndef APP_SMALL
 .sel:                               ; KERN_MEGA'S PROTECTED MODE: the window
     and di, 0x7FFF                  ; the row starts in, 32KB apart - the same
     shl ax, 1                       ; ones pt_layout's .win lays a canvas out
@@ -13137,7 +13170,6 @@ pt_orowset:
     call pt_subwin
     mov bx, dx
     jmp short .seg
-%endif
 
 ; pt_num - AX in decimal at DS:DI, DI advanced; clobbers AX, BX, CX, DX
 pt_num:
@@ -14105,7 +14137,6 @@ pt_save:
     adc dx, 0
     mov cx, ax                      ; DX:CX = the file's 32-bit length
     call pt_bmp_hdr                 ; re-stamp it: the live size is the truth
-%ifndef PT_ONEBIT
     ; **A PLANAR CANVAS IS NOT A BMP** (SPEC.md 42.13.5). On a colour adapter
     ; the rows are four planes (42.13), and this write is the one codec that
     ; never went through pt_line_get - it writes the canvas AS the file - so
@@ -14116,12 +14147,13 @@ pt_save:
     ; marks are banked across the pair - each converter drops them, but the
     ; undo image is never touched and is in the planar format again by the
     ; time anything reads them. A packed canvas makes the pair two tests.
+%ifdef PTF_UNDO
     push word [pt_uy1]
     push word [pt_uy2]
+%endif
     mov al, [pt_planar]
     push ax                         ; AL = was it planar
     call pt_topacked                ; (nothing when it is not)
-%endif
     call pt_pin                     ; PINNED across the write (SPEC.md
     mov ax, [pt_base]               ; 66.5.7.1): the kernel holds ES:BX into
     mov es, ax                      ; the canvas for the whole call
@@ -14131,7 +14163,6 @@ pt_save:
                                     ; layer steps a selector buffer's window
                                     ; (dskw_hicarry, KERN-MEGA-MEMORY-PLAN MC7)
     call pt_unpin                   ; ...and movable again, CF untouched
-%ifndef PT_ONEBIT
     pop bx                          ; BL = was it planar (`pop` writes no flag)
     pushf                           ; the write's CF, across the way back
     or bl, bl
@@ -14139,6 +14170,7 @@ pt_save:
     call pt_toplanar                ; preserves every register: AX is still
 .packed:                            ; the FERR_* pt_ferr reads
     popf
+%ifdef PTF_UNDO
     pop word [pt_uy2]
     pop word [pt_uy1]
 %endif
@@ -14559,7 +14591,6 @@ pt_bmp_in:
     mov ax, [pt_bw]
     mov dx, [pt_bh]
     call pt_adopt
-    call pt_tredo                   ; ...and the Save fence AFTER it
     xor di, di                      ; DI = destination row
 .row:
     cmp di, [pt_ch]
@@ -14910,7 +14941,6 @@ pt_line_put:
     mov ax, di
     call pt_rowset                  ; ES:DI = the row, which is where BOTH
     mov bx, di                      ; paths start writing, and BX the copy the
-%ifndef PT_ONEBIT                   ; (one bit is all the small arm has)
     cmp byte [pt_1bpp], 0           ; planar one keeps while DI walks a plane
     jne .one
     cmp byte [pt_planar], 0
@@ -14945,7 +14975,6 @@ pt_line_put:
     or al, ah                       ; byte column makes
     mov [es:di], al
     jmp .done
-%endif
 
     ; --- ONE BIT (SPEC.md 42.23): eight pixels build ONE byte, bit 7 leftmost,
     ; and a row that ends mid-byte is merged rather than written - the pixels
@@ -15047,7 +15076,6 @@ pt_line_put:
     and al, [es:di]
     or al, ah
     stosb
-%ifndef PT_ONEBIT
     jmp .done
     ; --- FOUR PLANES: eight pixels build four bytes, and the LAST byte of a
     ; row whose width is not a multiple of 8 is merged rather than written -
@@ -15137,7 +15165,6 @@ pt_line_put:
     inc di
     cmp si, [pt_ppend]
     jb .ppcol
-%endif
 .done:
     pop es
     pop di
@@ -15148,7 +15175,6 @@ pt_line_put:
     pop ax
     ret
 
-%ifndef PT_ONEBIT                   ; (pt_line_put's planar arm is its caller)
 ; -----------------------------------------------------------------------------
 ; pt_pput - one byte column of four planes, merged under a mask
 ; in:  ES:DI = plane 0's byte, AL/AH/DL/DH = the four new bytes, BL = the bits
@@ -15178,7 +15204,6 @@ pt_pput:
     pop cx
     pop ax
     ret
-%endif   ; PT_ONEBIT
 
 ; -----------------------------------------------------------------------------
 ; pt_cvgrow - make the canvas CLAIM carry the size pt_fit just accepted
@@ -15290,100 +15315,37 @@ pt_cvgrow:
 ; it can go" means, so a GIF and a BMP of the same size open the same way.
 ; -----------------------------------------------------------------------------
 ; -----------------------------------------------------------------------------
-; pt_fmtpick - the canvas format a picture about to be LOADED will take
-; in:  AL = 1 if the file is colourless, 0 if it has colour
-; out: [pt_1bpp]/[pt_planar]/[pt_ncol] set, [pt_dcvt] = 1 if colour is about
-;      to be thrown away; preserves all registers
-;
-; SPEC.md 42.23.6. CALL IT BEFORE pt_adopt and not after: pt_fit, pt_paras,
-; pt_cvgrow, pt_layout and pt_bmp_hdr all read the depth, and pt_adopt is the
-; one routine that calls every one of them - so the format is an INPUT to the
-; load's arithmetic and setting it afterwards would size the claim for one
-; depth and fill it at another.
-;
-; **"Colourless" is the FILE'S OWN DECLARATION and not a scan** - a 1bpp BMP,
-; or a GIF whose colour table has two entries. Walking a 4/8/24bpp picture to
-; find out whether it happens to be monochrome is a pass over the whole thing
-; before the canvas is even claimed, and it buys one case (a black-and-white
-; photograph saved at 8bpp) that is rare enough not to pay for it.
-;
-; [pt_dcvt] rather than writing [pt_trunc] here, because pt_adopt CLEARS that
-; byte at its entry - it is the routine that decides whether the screen or the
-; heap cropped the picture. The caller ORs this in afterwards.
-; -----------------------------------------------------------------------------
-; pt_mono2 - do the file's first two palette entries make a BI-LEVEL pair?
-; out: AL = 1 if pt_pmap[0] and pt_pmap[1] reduce to different bits, else 0;
-;      preserves all other registers
-;
-; SPEC.md 42.23.6. "Two entries" is not the same claim as "black and white":
-; a 1bpp BMP or a two-colour GIF may perfectly well be red on blue, and both
-; of those reduce to the SAME bit through PT_LIT16 - so opening it one bit deep
-; would collapse the picture to one flat colour rather than reproduce it. This
-; is the test that stops that, and it is two pt_lit calls at load time.
-; -----------------------------------------------------------------------------
+; Two entries qualify for one-bit storage only if both are reproduced
+; exactly by its black/white palette. A colour pair stays indexed.
 pt_mono2:
-    push bx
-    mov al, [pt_pmap]
-    call pt_cls
-    mov bl, al
-    mov al, [pt_pmap+1]
-    call pt_cls
-    cmp al, bl
+    mov ax, [pt_pmap]
+    cmp ax, CBLACK | (CWHITE << 8)
+    je .yes
+    cmp ax, CWHITE | (CBLACK << 8)
     mov al, 0
-    je .out                         ; the same class: the picture would come
-    inc al                          ; out one flat colour
-.out:
-    pop bx
-    ret
-
-; -----------------------------------------------------------------------------
-; pt_tredo - fold pt_fmtpick's answer into SPEC.md 42.16's Save fence
-; in:  [pt_dcvt]; out: [pt_trunc]/[pt_tred] set if colour was dropped;
-;      preserves all registers
-;
-; The MECHANISM ALREADY EXISTED and is not new here: [pt_trunc] means "the
-; file on disk holds more than we are holding", it fences File > Save and the
-; close question's Save alike, and its whole job is to send the user to Save As
-; rather than write less than the original over it. A colour picture opened
-; into a one-bit canvas is exactly that sentence. [pt_tred] only picks the
-; wording - "Reduced" against "Cropped" - because the two are different things
-; to be told.
-; -----------------------------------------------------------------------------
-pt_tredo:
-    cmp byte [pt_dcvt], 0
-    je .out
-    mov byte [pt_trunc], 1
-    mov byte [pt_tred], 1
+    jne .out
+.yes:
+    mov al, 1
 .out:
     ret
 
 ; -----------------------------------------------------------------------------
+; AL = 1 for a black/white document. Only indexed documents can be planar.
 pt_fmtpick:
     push ax
-%ifdef PT_ONEBIT
-    ; SPEC.md 42.22: the small arm is always one bit, so a colour picture is
-    ; DOWN-CONVERTED and the document stops being the file it came from - and
-    ; there is no depth to record, the depth being the build's (42.22.3)
+    mov [pt_1bpp], al
+    or al, al
+    jz .depth
+    cmp byte [pt_col], CWHITE
+    je .depth
+    mov byte [pt_col], CBLACK
+.depth:
+    or al, [pt_mono]
     xor al, 1
-    mov [pt_dcvt], al
-%else
-    mov byte [pt_dcvt], 0
-    mov [pt_1bpp], al               ; AL = 1: the file has no colour in it, so
-    or al, [pt_mono]                ; hold it at the depth it really is,
-    xor al, 1                       ; whatever the adapter would have picked;
-    mov [pt_planar], al             ; planar only for a colour file on a colour
-%endif                              ; screen (AL and [pt_mono] are both 0 or 1)
-    call pt_ncolset                 ; ...AND THE STRIP FOLLOWS THE DEPTH. This
-                                    ; used to store 16 here, which is wrong
-                                    ; twice over: a colour file on a HERCULES
-                                    ; would have offered sixteen swatches the
-                                    ; card reduces to three, and a one-bit load
-                                    ; on a VGA has to come DOWN to two. One
-                                    ; rule, one place (SPEC.md 42.23.1)
+    mov [pt_planar], al
     pop ax
     ret
 
-; -----------------------------------------------------------------------------
 pt_adopt:
     push ax
     push bx
@@ -15395,7 +15357,6 @@ pt_adopt:
     call pt_text_end
     call pt_sel_drop
     mov byte [pt_trunc], 0
-    mov byte [pt_tred], 0
     mov byte [pt_cvnew], 1          ; SPEC.md 11.90.3.2: THE CANVAS IS ABOUT TO
                                     ; BECOME A DIFFERENT PICTURE, and the resize
                                     ; pt_wfollow asks for at the end of the load
@@ -15672,7 +15633,6 @@ pt_gif_in:
     mov ax, [pt_gw]                 ; the canvas takes the picture's size...
     mov dx, [pt_gh]
     call pt_adopt
-    call pt_tredo
     call pt_gdec                    ; ...and the stream fills it
     call pt_wfollow
     pop di
@@ -16648,6 +16608,7 @@ pt_gstart:    db 0, 4, 2, 1         ; ...and where each one starts
 %endif
 TOASTSTR pt_s_crop, 'Would crop artwork'
 TOASTSTR pt_s_noram, 'No memory to resize'
+TOASTSTR pt_s_nocolour, 'No RAM for colour canvas'
 pt_s_wlab:   db 'W', 0
 pt_s_hlab:   db 'H', 0
 pt_s_apply:  db 'Apply', 0
@@ -16824,7 +16785,6 @@ TOASTSTR pt_s_toobig, 'GIF too big - try Bmp'
 TOASTSTR pt_s_nostage, 'No memory to open file'
 TOASTSTR pt_s_gifbig, 'GIF larger than 64KB'
 TOASTSTR pt_s_trunc, 'Cropped - use Save As'
-TOASTSTR pt_s_reduce, 'Reduced - use Save As'
 %ifdef PTF_CLIP
 TOASTSTR pt_s_bigsel, 'Selection too big'
 %endif
@@ -16840,9 +16800,54 @@ pt_thtab:    db 1, 2, 4, 8
 pt_bit8:     db 1, 2, 4, 8, 16, 32, 64, 128
 %endif
 
-; --- the three colours a 1bpp adapter can really show (SPEC.md 39.4) --------
-; black, the 50% dither class, white
-pt_mono_pal: db CBLACK, CLGRAY, CWHITE
+; --- display-only textures for the file palette (§42.23) --------------------
+%macro PT_TILE 8
+    %assign pt_tile_row 0
+    %rep 8
+        %assign pt_pattern_%[pt_tile_index]_%[pt_tile_row] %1
+        %assign pt_tile_row pt_tile_row + 1
+        %rotate 1
+    %endrep
+    %assign pt_tile_index pt_tile_index + 1
+%endmacro
+%assign pt_tile_index 0
+    PT_TILE 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00 ; black
+    PT_TILE 0x88,0x00,0x00,0x00,0x88,0x00,0x00,0x00 ; blue, pin dots
+    PT_TILE 0x11,0x22,0x44,0x88,0x11,0x22,0x44,0x88 ; green, diagonal
+    PT_TILE 0x88,0x88,0x88,0x88,0x88,0x88,0x88,0x88 ; cyan, pinstripes
+    PT_TILE 0x88,0x44,0x22,0x11,0x88,0x44,0x22,0x11 ; red, opposite diagonal
+    PT_TILE 0x88,0x50,0x20,0x50,0x88,0x05,0x02,0x05 ; magenta, diamonds
+    PT_TILE 0xff,0x08,0x08,0x08,0xff,0x80,0x80,0x80 ; brown, brick
+    PT_TILE 0xbb,0xff,0xee,0xff,0xbb,0xff,0xee,0xff ; light grey, fine light stipple
+    PT_TILE 0x88,0x22,0x88,0x22,0x88,0x22,0x88,0x22 ; dark grey, coarse stipple
+    PT_TILE 0x77,0xff,0xff,0xff,0x77,0xff,0xff,0xff ; light blue
+    PT_TILE 0xee,0xdd,0xbb,0x77,0xee,0xdd,0xbb,0x77 ; light green
+    PT_TILE 0x77,0x77,0x77,0x77,0x77,0x77,0x77,0x77 ; light cyan
+    PT_TILE 0x77,0xbb,0xdd,0xee,0x77,0xbb,0xdd,0xee ; light red
+    PT_TILE 0x77,0xaf,0xdf,0xaf,0x77,0xfa,0xfd,0xfa ; light magenta
+    PT_TILE 0xff,0xff,0x00,0xff,0xff,0xff,0x00,0xff ; yellow, ruled
+    PT_TILE 0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff ; white
+pt_tiles:
+%assign c 0
+%rep 16
+    %assign r 0
+    %rep 8
+        db pt_pattern_%[c]_%[r]
+        %assign r r+1
+    %endrep
+    %assign c c+1
+%endrep
+pt_tile_rows:
+%assign r 0
+%rep 8
+    %assign c 0
+    %rep 16
+        db pt_pattern_%[c]_%[r]
+        %assign c c+1
+    %endrep
+    %assign r r+1
+%endrep
+
 
 ; A ONE-BIT CANVAS OFFERS THESE THREE TOO (SPEC.md 42.23.1), which is why
 ; there is no second table: it stores the dither class as the checkerboard
@@ -16857,36 +16862,18 @@ pt_hdrtpl:
     db 'BM'
     dd 0                            ; bfSize (patched)
     dw 0, 0                         ; bfReserved1/2
-%ifdef PT_ONEBIT                    ; SPEC.md 42.22.3: the small arm's canvas is
-    dd PT_BMPHDR1                   ; always one bit, so ITS template is the
-%else                               ; one-bit header outright and pt_bmp_hdr
     dd PT_BMPHDR                    ; patches no field the depth decides
-%endif
     dd 40                           ; biSize: BITMAPINFOHEADER
     dd 0                            ; biWidth (patched)
     dd 0                            ; biHeight (patched, positive = bottom-up)
     dw 1                            ; biPlanes
-%ifdef PT_ONEBIT
-    dw 1                            ; biBitCount
-%else
     dw 4                            ; biBitCount
-%endif
     dd 0                            ; biCompression = BI_RGB
     dd 0                            ; biSizeImage (patched)
     dd 0                            ; biXPelsPerMeter
     dd 0                            ; biYPelsPerMeter
-%ifdef PT_ONEBIT
-    dd 2                            ; biClrUsed
-    dd 0                            ; biClrImportant
-    db 0x00,0x00,0x00,0x00          ; ...and pt_pal1's pair, so one rep movsw
-    db 0xFF,0xFF,0xFF,0x00          ; is the whole header (SPEC.md 42.23.2)
-%if $ - pt_hdrtpl != PT_BMPHDR1
-%error "the one-bit header template is not PT_BMPHDR1 bytes"
-%endif
-%else
     dd 16                           ; biClrUsed
     dd 0                            ; biClrImportant
-%endif
 
 ; --- SPEC.md 39.4's THREE CLASSES, and the two bit tables they generate -----
 ; ALL FOUR 16-BYTE HALVES ARE gfx_inktab's, and tests/unit/t_inktab.py
@@ -16923,11 +16910,9 @@ pt_nyb4:
 ; --- ...and the TWO a 1bpp file carries, already BGRA (SPEC.md 42.23.2) -----
 ; Index 0 black, index 1 white, which is both the convention every host reads
 ; and the polarity gfx_blit1 blits without complementing.
-%ifndef PT_ONEBIT                  ; (the small arm's is in pt_hdrtpl)
 pt_pal1:
     db 0x00,0x00,0x00,0x00          ; 0  black
     db 0xFF,0xFF,0xFF,0x00          ; 1  white
-%endif
 
 ; --- THE GIF HEADER IS THIS DATA, IN FILE ORDER (apps size pass 2) ---------
 ; pt_ghdr writes it as three runs with the picture's width and height between
@@ -17049,10 +17034,8 @@ pt_ic_text:
     PTWORD pt_cy1
     PTWORD pt_cx2
     PTWORD pt_cy2
-%ifndef PT_ONEBIT
     PTWORD pt_lb                    ; left byte index within a row
     PTWORD pt_span                  ; right byte - left byte
-%endif
     PTWORD pt_bx0                   ; pt_blit: the band's (even) left edge...
     PTWORD pt_bwid                  ; ...its width in pixels...
     PTWORD pt_bsi                   ; ...its first canvas row...
@@ -17060,11 +17043,9 @@ pt_ic_text:
     PTWORD pt_brmax                 ; ...and the most that fit one segment
     PTWORD pt_brmax4                ; ...which for a 4bpp or planar band is
                                     ; the layout's to say (pt_layout)
-%ifndef APP_SMALL
     PTWORD pt_nwin                  ; kern_mega: how many 32KB windows the
     PTBUF  pt_cwin, PT_WMAX * 2     ; canvas is laid out in, and each one's
                                     ; selector (pt_layout's .win)
-%endif
 %ifdef PTF_UNDO
     PTBUF  pt_uwin, PT_WMAX * 2     ; ...the undo image's over the same
     PTBYTE pt_pmw                   ; offsets, and 1 while that layout holds
@@ -17127,13 +17108,9 @@ pt_ic_text:
     PTWORD pt_spy                   ; as a span list - one x interval per row,
     PTWORD pt_spn                   ; from this row down
     PTWORD pt_sprow                 ; ...which is this row in CANVAS y
-%ifndef PT_ONEBIT
     PTBYTE pt_spdst                 ; SPEC.md 42.8.9.2: 0 = the SCREEN, 1 = the
-%endif
     PTWORD pt_spxo                  ; CANVAS; and the x offset that goes with
-%ifndef PT_ONEBIT
     PTWORD pt_cvend                 ; it. pt_cvspans stops after this row
-%endif
     PTWORD pt_spha                  ; SPEC.md 42.8.9.3: pass 2's two walking
     PTWORD pt_sphb                  ; window ends - rows still pinned to record
     PTWORD pt_spoam                 ; 0, and the offset each sticks at
@@ -17255,19 +17232,15 @@ pt_ic_text:
     ; the canvas, its geometry and the memory that funds it
     PTWORD pt_cw                    ; canvas width in pixels
     PTWORD pt_stride                ; ...and the BMP row stride that implies
-%ifndef PT_ONEBIT                   ; (the small arm's depth is the build's:
-                                    ; SPEC.md 42.22.3)
     PTBYTE pt_planar                ; SPEC.md 42.13: is the canvas FOUR PLANES?
                                     ; 1 on a VGA, 0 on a 1bpp adapter, and it
                                     ; can change under us - pt_onresize
-%endif
     PTWORD pt_bpr                   ; bytes per PLANE row - [pt_stride]/4 when
                                     ; the canvas is four planes, and the WHOLE
                                     ; [pt_stride] when it is one bit deep
                                     ; (SPEC.md 42.23.3), which is what lets
                                     ; every planar-shaped arm serve the third
                                     ; format for the price of a plane COUNT
-%ifndef PT_ONEBIT
     PTBYTE pt_wantpl                ; SPEC.md 42.13.1.3: the adapter moved, so
                                     ; ASK whether the canvas can hold four
                                     ; planes again. pt_onresize arms it,
@@ -17282,7 +17255,6 @@ pt_ic_text:
                                     ; time as [pt_planar]: pt_geom picks one,
                                     ; and the planar probe is not armed on a
                                     ; canvas that is already a quarter the size
-%endif
     PTWORD pt_hdrsz                 ; the DIB in front of row 0, which is no
                                     ; longer a constant: PT_BMPHDR at 4bpp and
                                     ; PT_BMPHDR1 at 1bpp, the palette being 16
@@ -17427,14 +17399,12 @@ pt_ic_text:
     PTWORD pt_lsgx
     PTWORD pt_lerr
     PTBYTE pt_pen                   ; chrome colour
-%ifndef PT_ONEBIT
     PTBYTE pt_fbyte                 ; pt_rect: the fill colour in both nibbles
                                     ; (in memory because the row loop needs BX)
     PTBYTE pt_lmask                 ; pt_rect's nibble edge masks and values
     PTBYTE pt_lval
     PTBYTE pt_rmask
     PTBYTE pt_rval
-%endif
     PTBYTE pt_fold                  ; the colour a flood fill replaces
     PTBYTE pt_fovf                  ; the span stack ran out
     PTWORD pt_fstkmax               ; ...and how many spans it holds, which is
@@ -17457,11 +17427,6 @@ pt_ic_text:
     PTWORD pt_fsize_hi              ; (SPEC.md 38.6); 0 = it reported none
     PTBYTE pt_trunc                 ; the loaded picture was cropped: File >
                                     ; Save must not overwrite the original
-    PTBYTE pt_tred                  ; ...and it was a COLOUR REDUCTION that did
-                                    ; it rather than a crop, which only picks
-                                    ; the wording (SPEC.md 42.23.6)
-    PTBYTE pt_dcvt                  ; pt_fmtpick's answer, ORed into pt_trunc
-                                    ; by pt_tredo once pt_adopt has cleared it
 %ifdef PTF_GIF
     PTWORD pt_gncol                 ; entries in the colour table in effect
 %endif
@@ -17503,9 +17468,7 @@ pt_ic_text:
     PTWORD pt_szp                   ; ...and the text it shows
     PTBUF  pt_wtxt, 4               ; the two edit buffers, three digits and a
     PTBUF  pt_htxt, 4               ; NUL
-%ifndef PT_ONEBIT
     PTBYTE pt_lwn                   ; pt_lose_w: the boundary nibble matters
-%endif
     PTBYTE pt_sfmt                  ; the save verb's format: 0 BMP, 1 GIF
     PTWORD pt_pw                    ; a loaded picture's own width
 %ifdef PTF_GIF
@@ -17581,11 +17544,13 @@ pt_gbuf equ pt_spbuf                ; the sub-block itself, 255 bytes. A
     PTWORD pt_fseg                  ; the ROM 8x8 font, where the BIOS keeps it
     PTWORD pt_foff
     PTBUF  pt_gl8, 8                ; ...and the one glyph being drawn
+    PTWORD pt_phase_inkx            ; last tile index and low byte of canvas x
+    PTBYTE pt_phase_y
+    PTBUF  pt_phased, 8
+    PTBUF  pt_bits, (PT_CW_MAX + 7) / 8
     PTBUF  pt_line, PT_CW_MAX       ; one decoded source pixel per column
-%ifndef PT_ONEBIT
     PTWORD pt_ppend                 ; ...and one past its last REAL one, which
                                     ; is what the planar packer walks SI to
-%endif
     PTBUF  pt_dimbuf, 8             ; "x464", NUL - the palette's size readout
 pt_pmap equ pt_spbuf                ; a loaded palette -> our sixteen, 256
                                     ; bytes - a LOAD's table in a STROKE's

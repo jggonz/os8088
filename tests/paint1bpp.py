@@ -14,11 +14,9 @@ would notice a canvas that came out four times bigger than it had to be.
 **Three things, and the third is the point of the row:**
 
   1. On a 1bpp adapter the canvas is one bit - stride ceil(w/8) rounded to 4,
-     a 62-byte DIB rather than 118, and [pt_ncol] = 3: black, 39.4's 50%
-     dither and white, which is every distinct thing a screen with two
-     colours can show.  The dither is one of the three because a canvas of
-     one bit CAN hold it - not as a grey it has no room for, but as the
-     checkerboard 39.4 was going to reduce it to anyway (SPEC.md 42.23.1).
+     a 62-byte DIB rather than 118. The strip offers all sixteen swatches.
+     Choosing a colour promotes the picture in place, preserving its size
+     and previously drawn marks. Subsequent strokes store file indices.
   2. The DIB in front of row 0 is a VALID 1bpp BMP - the canvas IS the file
      (SPEC.md 42), so a save is one write of it and a header that lies is a
      file no host can open.  biBitCount 1, biClrUsed 2, bfOffBits 62, the
@@ -57,7 +55,7 @@ S = os88sym.linear
 PT_BMPHDR = 118                 # 14 + 40 + 16*4, mirrored in apps/paint
 PT_BMPHDR1 = 62                 # ...and 14 + 40 + 2*4 at one bit
 PT_SW_X = 116                   # the strip's first swatch, content-relative
-CLGRAY = 7                      # SPEC.md 39.4's dither class
+CLGRAY = 7
 
 
 def _boff(seg, name):
@@ -69,33 +67,18 @@ def _w(m, seg, name, n=2):
     return int.from_bytes(m.read(_boff(seg, name), n), "little")
 
 
-def _pat_row(m, seg, row, col=4):
-    """The canvas byte a GREY fill lays on `row`, at byte column `col`.
-
-    **A COLUMN WELL INSIDE THE BAND, and byte 0 is not one.** The band starts
-    a few pixels in, so byte 0 reads `FA` - four bits of white GROUND ORed
-    with four of dither - and that is the pattern being right, not wrong. It
-    cost one wrong diagnosis; the column is named here so it cannot cost a
-    second.
-
-    Driven through pt_rect rather than the mouse: [pt_ink] and the rect words
-    are the routine's whole input (SPEC.md 42), so a five-byte breakpoint is
-    not needed - setting them and calling it is what every drawing tool does.
-    The canvas is blank when this runs, so a wrong answer cannot be left over
-    from something else.
-    """
-    base = _w(m, seg, "pt_base")
+def _row_byte(m, seg, row, col):
     off, sg = dispapps.pt_row(m, lambda n: _boff(seg, n), row)
     return m.read((sg << 4) + off + col, 1)[0]
 
 
-def _grey_band(m, mo, seg, rows=4):
+def _grey_band(m, mo, seg):
     """Draw a wide band in the GREY swatch, top-left of the canvas."""
     sw = _w(m, seg, "pt_swdx")
     ox, oy = _w(m, seg, "pt_ox"), _w(m, seg, "pt_oy")
     stripy = oy + _w(m, seg, "pt_conth") - 22 + 10
-    mo.click(ox + PT_SW_X + sw + sw // 2, stripy)      # swatch 1 = the dither
-    os88marty.settle(m)
+    mo.click(ox + PT_SW_X + CLGRAY * sw + sw // 2, stripy)
+    os88marty.ui_done(m)
     if _w(m, seg, "pt_col", 1) != CLGRAY:
         return False
     cx0, cy0 = _w(m, seg, "pt_cx0"), _w(m, seg, "pt_cy0")
@@ -189,11 +172,8 @@ def main(argv):
             if planar:
                 fails.append("[pt_planar] and [pt_1bpp] are BOTH set, which "
                              "42.23 says can never happen")
-            if ncol != 3:
-                fails.append("[pt_ncol] is %d, wanted 3 - black, SPEC.md "
-                             "39.4's 50%% dither and white, which is every "
-                             "distinct thing a screen with two colours shows "
-                             "(SPEC.md 42.23.1)" % ncol)
+            if ncol != 16 or _w(m, seg, "pt_nsw") != 16:
+                fails.append("a fresh mono window must offer all sixteen swatches")
             want = ((cw + 7) // 8 + 3) & ~3
             if stride != want:
                 fails.append("stride %d, wanted ceil(%d/8) rounded to 4 = %d"
@@ -245,23 +225,31 @@ def main(argv):
                              "0xFF - 42.23.1 stores 1 as WHITE"
                              % r0[:8].hex())
 
-            # --- 4. THE DITHER'S PHASE IS THE KERNEL'S (SPEC.md 42.23.1).
-            # pt_pat lays 0xAA on an even canvas row and 0x55 on an odd one,
-            # which is `sw_pbit`'s `parity XOR 1` - a pixel is white when
-            # x + y is EVEN. Asserted on the BYTES rather than on the screen
-            # because the screen cannot tell a right phase from a wrong one:
-            # both are a 50% checkerboard, and the difference only shows where
-            # a dithered area meets another one.
+            # A real black mark in the old 1bpp document must expand to
+            # two black nibbles. The selected grey must save as index 7.
+            cx0, cy0 = _w(m, seg, "pt_cx0"), _w(m, seg, "pt_cy0")
+            mo.click(cx0 + 40, cy0 + 24)
+            os88marty.ui_done(m)
+            if _row_byte(m, seg, 24, 5) & 0x80:
+                fails.append("the black mark was missing before promotion")
             if not _grey_band(m, mo, seg):
-                fails.append("the grey swatch would not select - [pt_col] is "
-                             "%d, wanted CLGRAY (7), so the phase below was "
-                             "never drawn" % _w(m, seg, "pt_col", 1))
-            for y, want in ((0, 0xAA), (1, 0x55), (2, 0xAA)):
-                got = _pat_row(m, seg, y)
-                if got != want:
-                    fails.append("pt_pat's row %d pattern is %02X, wanted %02X "
-                                 "- the phase is sw_pbit's and not a choice "
-                                 "(SPEC.md 42.23.1)" % (y, got, want))
+                fails.append("the grey swatch failed to select")
+            if _w(m, seg, "pt_1bpp", 1) or _w(m, seg, "pt_hdrsz") != PT_BMPHDR:
+                fails.append("the grey swatch did not promote to a 4bpp DIB")
+            else:
+                if _row_byte(m, seg, 24, 20) & 0xF0:
+                    fails.append("promotion lost the previous black mark")
+                for y in (1, 2, 3):
+                    got = _row_byte(m, seg, y, 16)  # x=32,33 inside grey brush
+                    if got != 0x77:
+                        fails.append("grey row %d holds %02X, wanted two "
+                                     "palette indices 7" % (y, got))
+
+            for key, colour in (("BracketLeft", 6), ("BracketRight", 7)):
+                os88marty.key_taken(m, key)
+                os88marty.ui_done(m)
+                if _w(m, seg, "pt_col", 1) != colour:
+                    fails.append("%s did not select palette index %d" % (key, colour))
 
     for f in fails:
         print("paint1bpp: " + f)
@@ -271,7 +259,7 @@ def main(argv):
     print("paint1bpp: PASS - %s"
           % ("a colour adapter is untouched: four planes, sixteen colours"
              if a.colour else
-             "the canvas is one bit, a quarter of the claim, and a valid "
+             "the canvas starts one bit, preserves old marks, and promotes from a "
              "1bpp BMP"))
     return 0
 

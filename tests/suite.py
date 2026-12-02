@@ -16205,7 +16205,8 @@ SOAK = [
         "canvas must read all 0xFF, which is 42.23.1's polarity - 1 is"
         "WHITE, both because that is what a 1bpp BMP means and because"
         "gfx_blit1 takes a band that way up at 12.5 clocks a byte instead of"
-        "the complementing loop's 17",
+        "the complementing loop's 17. Selecting a grey swatch then promotes"
+        " the canvas, preserves the black mark and stores palette index 7",
         needs=("marty",), serial=True),
     Row("paint1bpp-colour", "soak",
         py("tests/paint1bpp.py", "--machine", "os8088_xt_vga", "--colour"),

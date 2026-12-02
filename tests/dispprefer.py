@@ -371,11 +371,9 @@ def main(argv):
             switch(m, mo, settle, avail, VID_CGA)
             oncga = facts(m, seg)
             show_f("...switched to the CGA", oncga)
-            if oncga["pt_mono"] != 1 or oncga["pt_ncol"] != 3:
-                fail.append("D: on a 1bpp adapter Paint still believes it has %d "
-                            "colours - SPEC.md 39.4's dither class is a "
-                            "checkerboard there and a 1px stroke of it has nothing "
-                            "left" % oncga["pt_ncol"])
+            if oncga["pt_mono"] != 1 or oncga["pt_ncol"] != 16:
+                fail.append("D: switching to CGA should give Paint a mono display "
+                            "and all 16 patterned swatches")
             vh = u16(m.read(S("vid_h"), 2))
             if oncga["pt_scrh"] != vh or oncga["pt_dockr"] != dock(m):
                 fail.append("D: its SPEC.md 53 surface is still %dx%d with the "
