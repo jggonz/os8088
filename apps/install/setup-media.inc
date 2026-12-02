@@ -6,6 +6,8 @@ P_WIRE  equ 11
 in_localmedia:
     cmp byte [in_setup], 0
     je in_todrive
+    cmp byte [in_setup], 2
+    je .show
     ; The source is the floppy we launched from. Ask its size once per visit.
     ; AX sectors/cluster * DX data clusters excludes the FAT and directories.
     mov word [in_pairname], in_pair_unknown
@@ -29,6 +31,13 @@ in_localmedia:
     jmp in_go
 
 in_b_media:
+    cmp byte [in_setup], 2
+    jne .floppy
+    mov word [in_head], in_fixed_title
+    mov word [in_lines], in_fixed_media
+    mov word [in_lines+2], in_fixed_target
+    ret
+.floppy:
     mov word [in_head], in_media_title
     mov word [in_lines], in_media_prompt
     mov word [in_rady], IN_L0 + 2 * IN_LP
@@ -138,6 +147,14 @@ in_wire_wake:
 .out:
     ret
 
+in_local_fixed:   db 'Install from this Setup USB or CD', 0
+in_fixed_title:   db 'Use the Setup USB or CD', 0
+in_fixed_media:   db 'The system and apps are on this medium.', 0
+in_fixed_target:  db 'Next, choose a different disk to install.', 0
+in_fixed_confirm: db '  and copy the system and included apps.', 0
+in_setup_source_disk:  db 'Setup media (protected)', 0
+in_setup_unknown_disk: db 'BIOS disk identity unknown', 0
+in_setup_target_hint:  db 'Choose a different BIOS hard disk.', 0
 in_local_label:   db 'Install from this Setup disk', 0
 in_welcome_next:  db 'Next, choose the media, disk and drivers.', 0
 in_welcome_review: db 'Review your choices before Setup writes.', 0

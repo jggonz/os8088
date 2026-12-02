@@ -248,6 +248,13 @@ in_entry:
     sbb al, al
     neg al                          ; 1 = a hard disk: this is an UPGRADE
     mov [in_sysboot], al
+    or al, al
+    jz .source
+    cmp byte [in_setup], 0
+    je .source
+    mov byte [in_setup], 2         ; fixed boot media has both trees
+    mov byte [in_sysboot], 0      ; this is Setup, not an in-place upgrade
+.source:
     mov byte [in_src], 1            ; the floppy row, until the network says
     cmp byte [in_auto], 0
     je .ask
@@ -675,6 +682,9 @@ in_b_welcome:
     cmp byte [in_setup], 0
     je .source
     mov word [in_items+2], in_local_label
+    cmp byte [in_setup], 2
+    jne .source
+    mov word [in_items+2], in_local_fixed
 .source:
     mov si, in_s_netpfx
     call in_cat
@@ -830,7 +840,12 @@ in_b_drive:
     mov bx, ax
     call in_devok
     jnc .ok
-    mov word [in_lines+14], in_s_nogeom
+    mov si, in_s_nogeom
+    cmp byte [in_setup], 2
+    jne .hint
+    mov si, in_setup_target_hint
+.hint:
+    mov [in_lines+14], si
     or byte [in_bdis], 1 << IN_BNEXT
 .ok:
     ret
@@ -886,6 +901,11 @@ in_b_confirm:
 .fl:
     cmp byte [in_netsrc], 0
     jne .mode
+    cmp byte [in_setup], 2
+    jne .floppy
+    mov word [in_lines+6], in_fixed_confirm
+    jmp short .mode
+.floppy:
     cmp byte [in_onlysys], 0
     je .mode
     mov word [in_lines+6], in_only_confirm
@@ -997,6 +1017,9 @@ in_devok:
     shl bx, 1
     shl bx, 1                       ; * HDIV_SIZE
     cmp byte [in_devs+bx+HDIV_GEOM], 1
+    je .valid
+    stc
+.valid:
     pop bx
 .out:
     ret
@@ -1028,8 +1051,9 @@ in_devlabel:
     shl bx, 1
     lea si, [in_devs+bx]
     pop bx
-    cmp byte [si+HDIV_GEOM], 1
-    jne .unk
+    mov al, [si+HDIV_GEOM]
+    cmp al, 1
+    jne .blocked
     mov ax, [si+HDIV_SECS]
     mov dx, [si+HDIV_SECS+2]
     call in_size                    ; '31 MB'
@@ -1063,8 +1087,17 @@ in_devlabel:
     mov byte [di], 'h'
     inc di
     jmp short .end
-.unk:
-    mov si, in_s_unk                ; 'size unknown', greyed
+.blocked:
+    mov si, in_s_unk
+    cmp al, HDIV_SOURCE
+    jne .unsafe
+    mov si, in_setup_source_disk
+    jmp short .grey
+.unsafe:
+    cmp al, HDIV_UNSAFE
+    jne .grey
+    mov si, in_setup_unknown_disk
+.grey:
     call in_cat
     mov ax, 1
     mov cl, bl
@@ -1781,6 +1814,10 @@ in_todrive:
     mov byte [in_dev], 0
     mov di, in_devs
     mov cl, HDI_DEVS
+    cmp byte [in_setup], 2
+    jne .scan
+    mov cl, HDI_SETUP_DEVS
+.scan:
     call in_tool
     jnc .got
     mov byte [in_drvst], 2          ; the tool would not come in
@@ -2009,6 +2046,12 @@ in_install:
     xor ch, ch                      ; CH bits 7..1: the source + 1, 0 = the
     cmp byte [in_netsrc], 0         ; engine's own (SPEC.md 117.10.5)...
     jne .network
+    cmp byte [in_setup], 2
+    jne .floppy
+    call OSAPI_VOL_SYS
+    mov ch, bl
+    jmp short .named
+.floppy:
     cmp byte [in_onlysys], 0
     je .src
     mov ch, [in_home+2]
@@ -2024,6 +2067,9 @@ in_install:
     cmp byte [in_setup], 0
     je in_stage
     call in_driver_args
+    cmp byte [in_setup], 2
+    jne in_stage
+    mov cl, HDI_SETUP_GO
     jmp short in_stage
 
 in_apps:
@@ -3077,7 +3123,7 @@ in_news     equ in_home + 3                     ; IN_NEWS line pointers
 in_find     equ in_news + 2 * IN_NEWS           ; OSAPI_FIND_SZ
 in_ourl     equ in_find + OSAPI_FIND_SZ         ; HF_URLMAX: the user's address
 in_vbuf     equ in_ourl + HF_URLMAX             ; IN_VBUFSZ: OS88VER.TXT
-in_setup    equ in_vbuf + IN_VBUFSZ            ; SETUP boot argument
+in_setup    equ in_vbuf + IN_VBUFSZ            ; 1 setup floppy, 2 USB or CD
 in_full     equ in_setup + 1
 in_spin     equ in_full + 1
 in_railx    equ in_spin + 1

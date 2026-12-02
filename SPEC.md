@@ -241165,6 +241165,24 @@ on the source or running system. An unwritable or malformed configuration
 leaves a message in the copy log. The installed system can still start,
 and its Drivers page can set the choice.
 
+#### 117.11.4 Combined USB and CD sources
+
+The USB Setup image combines the matching system and apps files in one
+bootable FAT16 partition. Its El Torito CD image uses hard-disk emulation
+of the same partitioned disk. The startup link still passes `SETUP`.
+When Setup boots from a fixed volume, the local path names that volume
+as a complete source. It copies both sets without asking for another
+disk. The operator can still select the network source.
+
+`HDI_SETUP_DEVS = 6` uses the `HDI_DEVS` record buffer and adds two
+`HDIV_GEOM` results. Value 2 marks the entire boot device as protected.
+Value 3 means the device cannot be distinguished from the source by its
+BIOS identity. Both disable target selection. The tool matches the boot
+volume against the partition base and BIOS drive in its device table.
+`HDI_SETUP_GO = 7` uses the `HDI_GO_CFG` block and repeats the same guard
+before unmounting or writing any target, even for a network source.
+If the boot device cannot be established, Setup refuses the install.
+
 ## 118. SYSCHECK — System Check, the installed system's health (`apps/syscheck/`)
 
 `SYSCHECK.O88`, in `SYSTEM/` on every kern_big system disk and on the live

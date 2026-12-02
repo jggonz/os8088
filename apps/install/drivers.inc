@@ -12,6 +12,10 @@ in_driver_scan:
     mov byte [in_drvavail], 0
     mov byte [in_drvfound], 0
     mov bl, [in_home+2]
+    cmp byte [in_setup], 2
+    jne .network
+    call OSAPI_VOL_SYS
+.network:
     cmp byte [in_netsrc], 0
     je .root
     mov bl, [in_nvol]
