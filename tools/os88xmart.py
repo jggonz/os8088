@@ -3063,6 +3063,105 @@ def _pivot(kind, rows):
     return [(xs[0] + xs[-1]) // 2, h - 1]
 
 
+# Mono HALO (QA qa2-05, DECISIONS 2026-12-01): a 1-bpp ornament on the
+# tree's 50% dither, or on a dithered floor/wall, must read on white, black
+# and any dither. Every mono sprite of a halo def is: the mask grown by one
+# pixel all round (8-neighbour) as WHITE ink, inside it the 1-px black
+# outline, then a mostly white body - its 50% checker cleared to white, its
+# solid black features kept. A light bulb: lit = solid white body, dim = a
+# black dot. The colour and CGA forms are only re-framed (key around) so
+# every depth keeps one size and one pivot: the def grows by 2 rows and by
+# 0 or 8 columns (a shift inside the existing width when it has the room),
+# the pivot by the same offset. Sprite INDICES never move.
+HALO_TABS = (0, 2)               # tree and lights tabs: on the tree
+HALO_ROOM = True                 # room tab too: mono floors and walls are dithered
+                                 # (Barcelona's patterned floor lost the cat)
+HALO_SKIP = ('FLOORBACK',)       # flat floor coverings (rug, tree skirt) ARE floor
+
+
+def halo_def(d):
+    if d['tab'] in HALO_TABS:
+        return True
+    return HALO_ROOM and d['tab'] == 1 and not any(s in HALO_SKIP for s in d['surfaces'])
+
+
+def halo_frame_box(frames):
+    """-> (new w, shift x): the columns the halo needs, from the union of
+    every frame's opaque columns (colour rows, KEY transparent)."""
+    w = len(frames[0][0])
+    used = [x for x in range(w) if any(r[x] != KEY for f in frames for r in f)]
+    left, right = used[0], w - 1 - used[-1]
+    if left >= 1 and right >= 1:
+        return w, 0
+    if left + right >= 2:
+        return w, (1 - left) if left < 1 else -(1 - right)
+    return w + 8, 1
+
+
+def _reframe(rows, w2, sx, key):
+    """rows moved right by sx (may be negative) into width w2, one key row
+    added above and below."""
+    out = [bytes([key]) * w2]
+    for r in rows:
+        nr = bytearray([key]) * w2
+        for x, v in enumerate(r):
+            if v != key and 0 <= x + sx < w2:
+                nr[x + sx] = v
+        out.append(bytes(nr))
+    out.append(bytes([key]) * w2)
+    return out
+
+
+def halo_mono(crow, mrow, bulb=None):
+    """the haloed mono form of a reframed sprite (crow/mrow already have the
+    key margin): -> rows of 0 black / 1 white / MONO_KEY."""
+    h, w = len(crow), len(crow[0])
+    op = [[crow[y][x] != KEY for x in range(w)] for y in range(h)]
+
+    def o(y, x):
+        return 0 <= y < h and 0 <= x < w and op[y][x]
+    out = []
+    for y in range(h):
+        r = bytearray()
+        for x in range(w):
+            if not op[y][x]:
+                ring = any(o(y + dy, x + dx) for dy in (-1, 0, 1) for dx in (-1, 0, 1))
+                r.append(1 if ring else MONO_KEY)
+                continue
+            edge = not all(o(y + dy, x + dx) for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+            v = mrow[y][x]
+            if v == MONO_KEY:
+                v = 1
+            if edge:
+                v = 0
+            elif bulb == 'lit':
+                v = 1
+            elif bulb == 'dim':
+                v = 0
+            elif v == 0:
+                # keep solid black (a feature), clear the checker (a tone)
+                nb = sum(1 for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1))
+                         if o(y + dy, x + dx) and mrow[y + dy][x + dx] == 0)
+                v = 0 if nb >= 1 else 1
+            r.append(v)
+        out.append(bytes(r))
+    return out
+
+
+def halo_cga(g, w2, h2, sx):
+    """the CGA form re-framed to cga_w(w2) x cga_h(h2), shifted with the
+    colour form (sx logical px, 1 row down), key elsewhere."""
+    W, H = cga_w(w2), cga_h(h2)
+    ox = max(0, min(W - len(g[0]), int(round(sx * 5 / 7.0))))
+    oy = max(0, min(H - len(g), (H - len(g) + 1) // 2))
+    out = [bytearray([KEY]) * W for _ in range(H)]
+    for y, r in enumerate(g):
+        for x, v in enumerate(r):
+            if v != KEY:
+                out[y + oy][x + ox] = v
+    return [bytes(r) for r in out]
+
+
 def cname(d):
     import re
     return re.sub('[^A-Z0-9]+', '_', d['name'].upper()).strip('_')
@@ -3107,6 +3206,40 @@ def build_deco(man):
         mfr = _frames(mrow, nfr, where)
         gfr = _cga_frames(grow, nfr, fh, where)
         spr0 = len(sprites)
+        halo = halo_def(d)
+        piv_rows = cfr[0]
+        hw, hsx = w, 0
+        if halo:
+            allf = list(cfr)
+            for v in d['variants']:
+                if v.startswith('@'):
+                    allf += _frames(_sprite_src(man, v[1:], where)[2], nfr, where)
+            hw, hsx = halo_frame_box(allf)
+        # a def that fits the 40-row palette cell only without the halo's two
+        # rows, and has no icon, keeps its height: the halo's top and bottom
+        # ring rows are trimmed (the side rings, which every display row
+        # shows, stay; the row map drops a 1-row ring often anyway)
+        vpad = 1
+        if halo and 'icon' not in d and fh <= ICON_H < fh + 2 and w <= ICON_W:
+            vpad = 0
+
+        def hframes(cf, mf, gf):
+            """reframe/halo one variant's frames when the def has a halo"""
+            if not halo:
+                return cf, mf, gf
+            c2 = [_reframe(f, hw, hsx, KEY) for f in cf]
+            m2 = []
+            for k, f in enumerate(mf):
+                mm = _reframe(f, hw, hsx, MONO_KEY)
+                b = None
+                if d['sprite'] == 'bulb':
+                    b = 'lit' if k == 1 else 'dim'
+                m2.append(halo_mono(c2[k], mm, b))
+            if not vpad:
+                c2 = [f[1:-1] for f in c2]
+                m2 = [f[1:-1] for f in m2]
+            g2 = [halo_cga(f, hw, fh + 2 * vpad, hsx) for f in gf]
+            return c2, m2, g2
         for vi, v in enumerate(d['variants']):
             if v.startswith('@'):
                 w2, h2, c2, m2, g2 = _sprite_src(man, v[1:], where)
@@ -3118,15 +3251,24 @@ def build_deco(man):
                 vc = [_remap(f, v, where) for f in cfr] if v else cfr
                 vm = mfr
                 vg = [_cga_remap(f, v) for f in gfr] if v else gfr
+            vc, vm, vg = hframes(vc, vm, vg)
             for f in range(nfr):
                 add(vc[f], vm[f], '%s v%d f%d' % (d['sprite'], vi, f), vg[f])
         if 'small' in d:
             if 'TOPPER' not in d['surfaces']:
                 raise BuildError('%s: small forms are for toppers' % where)
             ws, hs, cs, ms, gs = _sprite_src(man, d['small'], where)
+            if halo:
+                sw2, ssx = halo_frame_box([cs])
+                cs2 = _reframe(cs, sw2, ssx, KEY)
+                ms = halo_mono(cs2, _reframe(ms, sw2, ssx, MONO_KEY))
+                gs = halo_cga(gs, sw2, hs + 2, ssx)
+                cs = cs2
             for vi, v in enumerate(d['variants']):
                 add(_remap(cs, v, where) if v else cs, ms, '%s v%d' % (d['small'], vi),
                     _cga_remap(gs, v) if v else gs)
+        if halo:
+            w, fh = hw, fh + 2 * vpad
         surf = 0
         for sname in d['surfaces']:
             surf |= 1 << SURF_BITS[sname]
@@ -3135,7 +3277,9 @@ def build_deco(man):
             fl |= 1 << FLAG_BITS[f]
         if w > 255 or fh > 255:
             raise BuildError('%s: %dx%d is over 255 (two defs)' % (where, w, fh))
-        px, py = _pivot(d.get('pivot', 'bottom'), cfr[0])
+        px, py = _pivot(d.get('pivot', 'bottom'), piv_rows)
+        if halo:
+            px, py = px + hsx, py + vpad
         if d['slot'] >= 3 * TAB_CELLS[d['tab']]:
             raise BuildError('%s: slot %d' % (where, d['slot']))
         recs[d['id']] = {'d': d, 'spr0': spr0, 'nvar': len(d['variants']), 'nfr': nfr,
@@ -3158,6 +3302,12 @@ def build_deco(man):
             first = i if first is None else first
         names[e['name']] = first
     for d in defs:
+        if d.get('icon') == '@small':
+            # the def's own small form (variant 0) is its palette icon: an
+            # existing sprite, so no index moves (the angel after its halo)
+            r = recs[d['id']]
+            icon_of[d['id']] = r['spr0'] + r['nvar'] * r['nfr']
+            continue
         if 'icon' in d:
             w, h, crow, mrow, grow = _sprite_src(man, d['icon'], 'icon of def %d' % d['id'])
             if w > ICON_W or h > ICON_H:
