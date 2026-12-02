@@ -90661,8 +90661,10 @@ largest tier at or under it is the one asked for and no ask fails first.
 
 What did NOT change is what the user sees. `[pt_havefill]` is still the grey
 and still a fact about the heap at the moment somebody asked: `pt_alloc` asks
-it with `pt_scprobe` — claim, then free at once — so the grey at startup is
-42.6.2's exactly, and a click on a greyed tool still asks again. The one new
+it with `pt_scprobe`, which compares the deliverable run to the smallest
+stack tier without claiming it. This keeps the Disk window's read-ahead
+intact when Paint opens on a 128 KB machine. A click on a greyed tool still
+asks again. The one new
 path is a click on an UNGREYED tool the heap has since run out under: the
 tool is not taken, the palette is redrawn greyed and the toast says
 `No RAM for flood fill`. Cost: **+36 bytes** of image.

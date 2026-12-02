@@ -1024,14 +1024,25 @@ pt_alloc_scratch:
     ret
 
 ; -----------------------------------------------------------------------------
-; pt_scprobe - could a fill be funded NOW? Claim the stack and hand it straight
-;              back, leaving [pt_havefill] saying which (SPEC.md 42.6.2.1) -
-;              startup's question, asked with no tool of its own in hand
+; pt_scprobe - could a fill be funded now? MEM_AVAIL guarantees a claim
+;              up to AX paragraphs. Probing must not evict disk caches to
+;              fund a temporary stack for a tool that is not selected.
 ; pt_free_scratch - hand the fill tool's stack back; nothing held is a no-op
 ; out: nothing; preserves all registers
 ; -----------------------------------------------------------------------------
 pt_scprobe:
-    call pt_alloc_scratch
+    push ax
+    push bx
+    mov bl, MEMP_AVAIL
+    call OSAPI_MEM_P
+    cmp ax, PT_SC_MIN * 64
+    sbb al, al
+    inc al                          ; 1 if the smallest stack fits
+    mov [pt_havefill], al
+    pop bx
+    pop ax
+    ret
+
 pt_free_scratch:
     push dx
     xor dx, dx
