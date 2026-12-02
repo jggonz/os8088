@@ -5491,16 +5491,17 @@ $(SMALLIMG360) $(SMALLIMG720): Makefile
 # systems. Only setup images include the reserved autostart link and art.
 SETUPLNK := $(BUILD)/setup/OSSETUP.LNK
 SETUPART := $(BUILD)/setup/SETUP.ART
-SETUPARG = $(if $(filter $@,$(SETUPIMGS) $(MEGASETUPIMGS)),AUTOSTRT:$(SETUPLNK) $(SETUPART))
+SETUPART360 := $(BUILD)/setup/compact/SETUP.ART
+SETUPART_FOR = $(if $(filter $(BUILD)/setup-360.img,$@),$(SETUPART360),$(SETUPART))
+SETUPARG = $(if $(filter $@,$(SETUPIMGS) $(MEGASETUPIMGS)),AUTOSTRT:$(SETUPLNK) $(SETUPART_FOR))
 
-$(SETUPIMGS) $(MEGASETUPIMGS): $(SETUPLNK) $(SETUPART) Makefile
+$(SETUPIMGS) $(MEGASETUPIMGS): $(SETUPLNK) Makefile
+$(filter-out $(BUILD)/setup-360.img,$(SETUPIMGS)) $(MEGASETUPIMGS): $(SETUPART)
+$(BUILD)/setup-360.img: $(SETUPART360)
 
-$(SETUPART): $(BUILD)/setup/art.raw tools/os88lz.py
-	python3 tools/os88lz.py --wrap $@ --fmt lzb $<
-
-$(BUILD)/setup/art.raw: apps/install/setup-art.inc | $(BUILD)
+$(SETUPART) $(SETUPART360): apps/install/setup-art.inc | $(BUILD)
 	@mkdir -p $(@D)
-	$(NASM) -f bin -w+error -o $@ $<
+	$(NASM) -f bin -w+error $(if $(filter $(SETUPART360),$@),-DSETUP_ART_COMPACT) -o $@ $<
 
 $(SETUPLNK): tools/os88lnk.py | $(BUILD)
 	@mkdir -p $(@D)

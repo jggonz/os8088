@@ -241182,8 +241182,10 @@ Setup floppies carry the corresponding system payload. Real mode ships at
 geometries of 1.2 MB and 1.44 MB. The reserved boot link
 `AUTOSTRT/OSSETUP.LNK` starts the root `INSTALL.O88` on its own volume with
 the exact argument `SETUP` (§26.10.7). The root file `SETUP.ART` carries the
-compressed monochrome illustration rasters. INSTALL reads the pack on
-fullscreen entry. Missing or invalid art leaves the stage names and all
+individually compressed illustration rasters. Dedicated Setup reads the pack
+on fullscreen entry and decodes the active display’s cut. Colour displays use
+the standard 16-colour palette. One-bit displays use an independent
+monochrome cut. Missing or invalid art leaves the stage names and all
 controls available. The installation copy omits the reserved link and art file.
 The normal desktop entry and the installed update link retain §117.1 and
 §117.10 behavior.

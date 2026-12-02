@@ -389,7 +389,8 @@ def check_setup(v, system=None):
         check(link is None and art is None, "%s: ordinary boot has no setup-only files" % v.name)
         return
     if check(art is not None, "%s: setup artwork exists" % v.name):
-        eq(file_bytes(v, art), read(os.path.join(ROOT, "build", "setup", "SETUP.ART")),
+        art_dir = "compact" if os.path.basename(v.name) == "setup-360.img" else ""
+        eq(file_bytes(v, art), read(os.path.join(ROOT, "build", "setup", art_dir, "SETUP.ART")),
            "%s: artwork matches the built pack" % v.name)
     if check(link is not None, "%s: setup autostart exists" % v.name):
         # LNK_V=1, self volume, package, root INSTALL.O88, argument SETUP.

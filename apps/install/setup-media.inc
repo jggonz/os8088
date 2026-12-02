@@ -195,48 +195,110 @@ in_wirepost:      db 0
 in_wirefail:      db 0
 in_pairname:      dw in_pair_unknown
 
-; Load the setup medium's decorative tile pack once, before the first paint.
-; The claim stays pinned while FILE_READ owns the destination. A missing or
-; malformed pack leaves the wizard usable with the chip and step labels.
+; Load the compressed pack, decode just the display's cut and release the
+; disk buffer. The tile stays movable until the window closes.
 in_art_load:
     push bx
     push es
     call in_gohome
     jc .out
     mov ax, (IN_ART_SIZE + 15) / 16
-%ifdef PKG_MEGA
-    xor cx, cx
-    mov bl, MEMP_CLAIM | MEMP_CONV
-%else
-    mov bl, MEMP_CLAIM
-%endif
-    call OSAPI_MEM_P
+    call in_art_claim
     jc .out
-    mov [in_art_seg], dx
     mov es, dx
+    push dx                         ; compressed claim, independent of ES
     xor bx, bx
     xor dx, dx
     mov cx, IN_ART_SIZE
     mov si, in_art_file
     call OSAPI_FILE_READ
-    jc .drop
+    jc .free_pack
     or dx, dx
-    jnz .drop
-    cmp ax, IN_ART_SIZE
-    jne .drop
+    jnz .free_pack
     cmp word [es:0], 'SA'
-    jne .drop
-    cmp word [es:2], 'R1'
-    jne .drop
+    jne .free_pack
+    cmp word [es:2], 'R2'
+    jne .free_pack
+    cmp ax, IN_ART_SIZE
+    je .read
+    cmp ax, IN_ART_COMPACT_SIZE
+    jne .free_pack
+.read:
+    push ax                         ; select the compact cut when appropriate
+    call OSAPI_VIDEO
+    mov di, in_art_cga
+    cmp dh, 1
+    je .mono
+    mov di, in_art_ega
+    cmp dl, VID_EGA
+    je .mode
+    mov di, in_art_vga
+    cmp dl, VID_VESA
+    jne .mode
+    cmp bx, 600
+    jb .mode
+    mov di, in_art_vesa
+    jmp short .mode
+.mono:
+    cmp dl, VID_HERC
+    jne .mode
+    mov di, in_art_herc
+.mode:
+    pop ax
+    cmp ax, IN_ART_SIZE
+    je .claim
+    cmp di, in_art_vesa
+    jne .claim
+    mov di, in_art_vga
+.claim:
+    mov [in_art_mode], di
+    mov ax, [di+ART_SIZE]
+    add ax, 15
+    shr ax, 1
+    shr ax, 1
+    shr ax, 1
+    shr ax, 1
+    call in_art_claim
+    jc .free_pack
+    mov [in_art_seg], dx
+    mov ax, dx
+    mov di, [in_art_mode]
+    mov si, [di+ART_OFFSET]
+    mov cx, [di+ART_PACKED]
+    mov dx, [di+ART_SIZE]
+    pop bx                          ; pack segment
+    push bx
+    push ds
+    mov ds, bx
+    mov es, ax
+    xor bx, bx
+    xor di, di
+    mov al, OSAPI_LZ_LZB
+    call OSAPI_DECOMP
+    pop ds
+    jc .drop
     mov dx, [in_art_seg]
     mov ax, in_art_reloc
     call OSAPI_MEM_MOVABLE
-    jnc .out
+    jnc .free_pack
 .drop:
     call in_art_drop
+.free_pack:
+    pop dx
+    call OSAPI_MEM_FREE
 .out:
     pop es
     pop bx
+    ret
+
+; Conventional and page-safe on the protected kernel for the disk read.
+in_art_claim:
+    mov bl, MEMP_CLAIM
+%ifdef PKG_MEGA
+    or bl, MEMP_CONV
+    xor cx, cx
+%endif
+    call OSAPI_MEM_P
     ret
 
 in_art_drop:
@@ -254,31 +316,14 @@ in_art_reloc:
     mov [in_art_seg], dx
     ret
 
-; Use the active display's raster cut. Only the pixel bits come from disk.
-; The stride, height and offsets are assembled from the generated layout.
+; Paint the chip and the active cut. The depth comes from the adapter used
+; when selecting the descriptor, and the colour data uses native indices.
 in_art:
     push es
     push bp
     push ds
     pop es
-    ; Fullscreen owns the primary display.
     call OSAPI_VIDEO
-    mov al, dl
-    xor ah, ah
-    cmp al, VID_VESA
-    jne .known
-    cmp word [in_art_h], 176
-    jae .known
-    mov al, VID_VGA
-.known:
-    cmp al, VID_VESA
-    jbe .index
-    mov al, VID_VGA
-.index:
-    mov di, ax
-    shl di, 1
-    add di, ax
-    shl di, 1
     mov ax, (CWHITE << 8) | CBLACK
     call OSAPI_GFX_BLIT1_PEN
     mov si, in_chip
@@ -293,29 +338,32 @@ in_art:
     add bx, 4
     mov cx, 16
     mov dx, 10
-    push di
     call OSAPI_GFX_BLIT1
-    pop di
     mov ax, [in_art_seg]
     or ax, ax
     jz .out
     mov es, ax
-    mov si, [in_art_modes+di]
-    mov ax, [in_art_modes+di+2]
-    mov bp, ax
-    mov cl, 3
-    shl ax, cl
-    mov cx, ax                      ; tile width in pixels
-    mov dx, [in_art_modes+di+4]      ; tile height in scan lines
+    xor si, si
+    mov di, [in_art_mode]
+    mov bp, [di+ART_STRIDE]
+    mov cx, [di+ART_WIDTH]
+    mov dx, [di+ART_HEIGHT]
     mov ax, [in_railw]
     sub ax, cx
+    jc .out
     shr ax, 1
     and ax, -8
     add ax, [in_railx]
     mov bx, [in_art_h]
     sub bx, dx
+    jc .out
     shr bx, 1
     add bx, [in_art_y]
+    cmp di, in_art_ega
+    jb .one_bit
+    call OSAPI_GFX_BLIT4
+    jmp short .out
+.one_bit:
     call OSAPI_GFX_BLIT1
 .out:
     pop bp
@@ -323,11 +371,23 @@ in_art:
     ret
 
 in_art_file: db 'SETUP.ART', 0
-in_art_modes:
-    dw IN_ART_VGA_OFFSET, IN_ART_VGA_STRIDE, IN_ART_VGA_HEIGHT
-    dw IN_ART_HERC_OFFSET, IN_ART_HERC_STRIDE, IN_ART_HERC_HEIGHT
-    dw IN_ART_CGA_OFFSET, IN_ART_CGA_STRIDE, IN_ART_CGA_HEIGHT
-    dw IN_ART_EGA_OFFSET, IN_ART_EGA_STRIDE, IN_ART_EGA_HEIGHT
-    dw IN_ART_VESA_OFFSET, IN_ART_VESA_STRIDE, IN_ART_VESA_HEIGHT
+in_art_mode: dw 0
+ART_OFFSET equ 0
+ART_PACKED equ 2
+ART_SIZE   equ 4
+ART_STRIDE equ 6
+ART_WIDTH  equ 8
+ART_HEIGHT equ 10
+%macro in_art_tile 3
+in_art_%1:
+    dw IN_ART_%2_OFFSET, IN_ART_%2_PACKED
+    dw IN_ART_%2_STRIDE * IN_ART_%2_HEIGHT, IN_ART_%2_STRIDE
+    dw IN_ART_%2_STRIDE * %3, IN_ART_%2_HEIGHT
+%endmacro
+in_art_tile cga, CGA, 8
+in_art_tile herc, HERC, 8
+in_art_tile ega, EGA, 2
+in_art_tile vga, VGA, 2
+in_art_tile vesa, VESA, 2
 in_chip_mono: db 0xff,0xff, 0xc4,0x7f, 0x00,0x1f, 0xc0,0x7f, 0x00,0x1f
               db 0xc0,0x7f, 0x00,0x1f, 0xc0,0x7f, 0x00,0x1f, 0xc0,0x7f
