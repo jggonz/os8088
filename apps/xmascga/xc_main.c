@@ -22,7 +22,6 @@ unsigned char xc_kind;
 int xc_swapped;
 static int xc_wait;                     /* ticks*2 waited for the starter to close */
 static int xc_started, xc_closing, xc_fail;
-int xc_swap_r = -1;                     /* xt_swap_take's answer, -1 none */
 static unsigned xc_snd;
 static unsigned char xc_fsi[OS88_FSI_SIZE];
 static struct os88_video xc_video;
@@ -249,7 +248,11 @@ static int ovl_xc_prepare(void)
     xc_band_fix();
     if (xt_bank_open() != 0) { xc_refuse("Cannot read XTDEC4.BIN"); return -1; }
     ovl_xc_palette_build();
-    if (xc_swapped) xc_swap_r = xt_swap_take();
+    if (xc_swapped) {                   /* step 1 (qa2-17): read and deleted now */
+        xc_img = (int)ovl_xt_swap_fetch();
+        xc_img_slot = xt_sw_slot; xc_img_dirty = xt_sw_dirty;
+        if (!xc_img) xc_img_lost = 1;
+    }
     return 0;
 }
 

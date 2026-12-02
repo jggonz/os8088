@@ -713,6 +713,41 @@ void ovl_xc_owed(void)
     xc_inval_all();
 }
 
+/* ---- opening a scene: TWO COMMITTED STEPS (qa2-17) -------------------------------
+ * Step 1 reads the scene's image - a slot's file from APPDATA on the program
+ * disk, or the hand-off file (read and deleted) - into xt_scratch, and is
+ * done: xc_img holds its length. Step 2 makes it live, loading the room and
+ * the tree from whatever disk is in; an insert-disk prompt there Retries
+ * STEP 2 ONLY, so it never asks for the program disk again, and Cancel goes
+ * to the start screen with the scene that was live (or none). Nothing else
+ * writes xt_scratch while the prompt is up (it is modal). */
+int xc_img;
+XTByte xc_img_slot, xc_img_dirty, xc_img_lost;
+
+static int ovl_xc_apply(void)
+{
+    int e;
+    if (!xc_img) return XT_F_EMPTY;
+    e = xt_scene_apply(xt_scratch, (XTWord)xc_img);
+    if (e == XT_R_NOMEDIA || e == XT_R_BADMETA) return XT_F_SCENE;    /* step 2 owed */
+    xc_img = 0;
+    if (e) return XT_F_CORRUPT;
+    xt_cur_slot = xc_img_slot;
+    if (xc_img_dirty) xt_saved_rev = (XTWord)(xt_rev + 1);          /* still unsaved */
+    return XT_F_OK;
+}
+
+static int ovl_xc_read_slot(int slot)
+{
+    int r;
+    xc_img = 0;
+    if (slot < 0 || slot >= XT_SLOTS) return XT_F_BADARG;
+    r = xt_load_image(0, (XTWord)slot);                 /* step 1 */
+    if (r) return r;
+    xc_img = (int)xt_flen; xc_img_slot = (XTByte)slot; xc_img_dirty = 0;
+    return ovl_xc_apply();                              /* step 2 */
+}
+
 /* a scene is on screen: load its art and open the editor, or say why not */
 static void ovl_xc_loaded(int r)
 {
@@ -798,16 +833,23 @@ static void ovl_xc_ask_answer(int b)
         xc_preview_drop();
         xc_go(XC_S_EDIT);
     } else if (kind == XC_A_DISCARD) {
-        if (b == 0) ovl_xc_loaded(xt_files_load_slot((XTWord)xc_ask_arg));
+        if (b == 0) ovl_xc_loaded(ovl_xc_read_slot(xc_ask_arg));
         else xc_go(XC_S_SLOTS);
     } else if (kind == XC_A_DISK) {
         if (b == 0) {
             if (xc_retry == XC_R_PICK) ovl_xc_use_pick();
-            else if (xc_retry == XC_R_SLOT) ovl_xc_loaded(xt_files_load_slot((XTWord)xc_ask_arg));
+            else if (xc_retry == XC_R_SLOT)     /* step 2 again when step 1 is done */
+                ovl_xc_loaded(xc_img ? ovl_xc_apply() : ovl_xc_read_slot(xc_ask_arg));
             else if (xc_retry == XC_R_OWED) xt_kick();
             else if (xc_retry == XC_R_SAVE) ovl_xc_slot_do();
             else xc_pk_shown = -1;          /* the tick asks for the preview again */
         } else if (xc_retry == XC_R_SAVE) xc_status("Your scene is not saved.");
+        else if (xc_retry == XC_R_SLOT) {   /* the scene that was live, its art back */
+            xc_img = 0;
+            xt_art_sync();
+            xc_wsel = 0;
+            xc_go(XC_S_WELCOME);
+        }
     } else if (kind == XC_A_WELCOME) {
         if (b == 0) { xc_preview_drop(); xc_wsel = 0; xc_go(XC_S_WELCOME); }
     }
@@ -821,7 +863,8 @@ static void ovl_xc_welcome_do(int i)
     if (i == 0) ovl_xc_picker_open(0, 0);
     else if (i == 1) {
         if (xt_room) { ovl_xc_enter_editor(); return; }
-        r = xt_files_load_slot(xt_cfg[XT_CFG_SLOT]);
+        xc_ask_arg = xt_cfg[XT_CFG_SLOT];
+        r = ovl_xc_read_slot(xc_ask_arg);
         ovl_xc_loaded(r);
     } else if (i == 2) ovl_xc_slots_open(0);
     else if (i == 3) { xc_back = XC_S_WELCOME; xc_st_sel = 0; xc_go(XC_S_SETTINGS); }
@@ -848,7 +891,7 @@ static void ovl_xc_slot_do(void)
         return;
     }
     xc_ask_arg = xc_sl_sel;
-    ovl_xc_loaded(xt_files_load_slot((XTWord)xc_sl_sel));
+    ovl_xc_loaded(ovl_xc_read_slot(xc_sl_sel));
     if (xc_screen == XC_S_EDIT) ovl_xc_cfg_save();
 }
 
@@ -1256,8 +1299,8 @@ void ovl_xc_begin(void)
     xc_inval_all();
     if (xa_music() && !xt_readonly) xa_start();
     xc_wsel = xc_welcome_ok(1) ? 1 : 0;
-    if (xc_swap_r == XT_F_OK) { ovl_xc_enter_editor(); return; }
-    if (xc_swap_r >= 0) xc_status(xc_swap_r == XT_F_SCENE ? xc_perr() : xc_ferr(xc_swap_r));
+    if (xc_img) { ovl_xc_loaded(ovl_xc_apply()); return; }        /* the hand-off's step 2 */
+    if (xc_img_lost) { xc_img_lost = 0; xc_status(xc_ferr(XT_F_CORRUPT)); }
 }
 
 void ovl_xc_end(void)
