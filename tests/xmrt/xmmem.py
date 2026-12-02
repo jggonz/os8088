@@ -15,6 +15,11 @@ holds exactly the bytes it held the first time - no claim leaks or grows.
 
 The acceptance machine is os8088_xt_vga_sb_144 (640 KB, VGA, AdLib + Sound
 Blaster, so SOUND.DRV is loaded; 1.44 MB drives for the test disk).
+
+The row `xmastreemem` (tests/suite.py): every step reaches the editor with
+the room and tree asked for, no error, no dialog; the package holds the same
+number of claims after each as after the first, at most --claims-max (8;
+7 measured), and a pair visited again holds the bytes it held the first time.
 """
 import argparse
 import json
@@ -28,7 +33,7 @@ import os88ui  # noqa: E402
 import heapmap  # noqa: E402
 from os88mouse import Mouse  # noqa: E402
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__))]
-from xmdrive import Drive, symbols, guest, S_SPACE, S_TREE, S_EDIT  # noqa: E402
+from xmdrive import Drive, symbols, guest, need, APPS, S_SPACE, S_TREE, S_EDIT  # noqa: E402
 from xmperf import heap, ours  # noqa: E402
 
 
@@ -57,15 +62,17 @@ def settle(D, m):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--apps", default="build/xmsynth/xmtest-good.img")
+    ap.add_argument("--apps", default=APPS)
     ap.add_argument("--machine", default="os8088_xt_vga_sb_144")
     ap.add_argument("--n", type=int, default=10)
-    ap.add_argument("--out", default=os.path.expanduser("~/Repos/xmastree-logs/rt-mem.json"))
+    ap.add_argument("--claims-max", type=int, default=8)
+    ap.add_argument("--out")
     a = ap.parse_args()
     os.chdir(ROOT)
+    need()
     syms = symbols()
     rep = {"machine": a.machine, "apps": a.apps, "steps": []}
-    with os88ui.boot("build/os8088.img", apps=a.apps, machine=a.machine) as ui:
+    with os88ui.boot("build/os8088.img", apps=a.apps, machine=a.machine, quick=True) as ui:
         m = ui.m
         ui.open_drive("B")
         h0 = heap(ui)
@@ -89,6 +96,10 @@ def main():
                                                     "free_bytes", "largest_bytes")})
         prev = 1
         fails = 0
+        if not 0 < len(first["package"]) <= a.claims_max:
+            print("FAIL the package holds %d claims after the first scene, limit %d"
+                  % (len(first["package"]), a.claims_max))
+            fails += 1
         for k in range(1, a.n + 1):
             rt = 2 + (k - 1) % 7
             if rt == prev:
@@ -130,9 +141,15 @@ def main():
         for c in rep["steps"][-1]["claims"]:
             print("  ", c)
         m.pause()
+    done = len(rep["steps"]) - 1
+    if done < a.n:
+        print("FAIL only %d of %d changes reached the editor" % (done, a.n))
+        fails += 1
     rep["fails"] = fails
-    json.dump(rep, open(a.out, "w"), indent=1)
-    print("wrote", a.out, "| fails", fails)
+    if a.out:
+        json.dump(rep, open(a.out, "w"), indent=1)
+    print("xmmem: %d changes, claims %d each, fails %d:" % (done, len(first["package"]), fails),
+          "FAIL" if fails else "OK")
     return 1 if fails else 0
 
 

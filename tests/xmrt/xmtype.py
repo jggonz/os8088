@@ -8,7 +8,12 @@ INPUT -> drained) and what the drawing cost (rows, compose / UI / out). The
 targets (DECISIONS qa1-14): key to echo <= 150 ms at any effects setting;
 nine letters typed at 5 keys/s lose none.
 
-    python3 tests/xmrt/xmtype.py [--out JSON]
+The row `xmastreetype` (tests/suite.py) gates exactly that, with the effects
+off and with Snow at High, plus the effects standing still under the dialog
+and moving again after it. The echo is the package's own stopwatch, pit_now
+in guest time, so host load cannot move it.
+
+    python3 tests/xmrt/xmtype.py [--limit-ms 150] [--out JSON]
 """
 import argparse
 import json
@@ -21,7 +26,7 @@ import os88marty as M  # noqa: E402
 import os88ui  # noqa: E402
 from os88mouse import Mouse  # noqa: E402
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__))]
-from xmdrive import Drive, symbols, guest, A_SNOW, A_TAB, TAB_ROOM  # noqa: E402
+from xmdrive import Drive, symbols, guest, need, APPS, A_SNOW, A_TAB, TAB_ROOM  # noqa: E402
 from xmperf import Perf  # noqa: E402
 
 XU_D_SAVE = 1
@@ -69,12 +74,15 @@ def type_keys(ui, D, m, P, letters, label, rep):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--machine", default="os8088_xt_vga_144")
-    ap.add_argument("--out", default=os.path.expanduser("~/Repos/xmastree-logs/rt-type.json"))
+    ap.add_argument("--limit-ms", type=float, default=150.0)
+    ap.add_argument("--apps", default=APPS)
+    ap.add_argument("--out")
     a = ap.parse_args()
     os.chdir(ROOT)
+    need()
     syms = symbols()
     rep = {"machine": a.machine}
-    with os88ui.boot("build/os8088.img", apps="build/xmsynth/xmtest-good.img", machine=a.machine) as ui:
+    with os88ui.boot("build/os8088.img", apps=a.apps, machine=a.machine, quick=True) as ui:
         m = ui.m
         ui.open_drive("B")
         w = ui.open("XMASTREE.O88")
@@ -113,13 +121,29 @@ def main():
         if ph1 != ph0 or ph2 == ph1:
             rep["fx_fail"] = 1
         m.pause()
-    json.dump(rep, open(a.out, "w"), indent=1)
+    if a.out:
+        json.dump(rep, open(a.out, "w"), indent=1)
     worst = max(r["echo_ms"] for k in ("still", "snow-high") for r in rep[k])
     lost = sum(rep[k + "_burst"]["lost"] for k in ("still", "snow-high"))
-    print("worst echo %.1f ms (target 150), keys lost %d; wrote %s" % (worst, lost, a.out))
     first = max(r["first_ms"] for k in ("still", "snow-high") for r in rep[k])
-    print("worst first feedback %.1f ms" % first)
-    return 0 if worst <= 150 and not lost and not rep.get("fx_fail") else 1
+    fails = []
+    for k in ("still", "snow-high"):
+        for r in rep[k]:
+            if r["echo_ms"] > a.limit_ms:
+                fails.append("%s: key %s echoed after %.1f ms, over %.0f" % (k, r["key"], r["echo_ms"], a.limit_ms))
+        if rep[k + "_burst"]["lost"]:
+            b = rep[k + "_burst"]
+            fails.append("%s: nine keys at 5/s lost %d (%r -> %r)" % (k, b["lost"], b["before"], b["after"]))
+    if rep.get("fx_fail"):
+        f = rep["fx_frozen"]
+        fails.append("the effects phase under the dialog went %d -> %d and after it %d: they must stand "
+                     "still under the dialog and move after it" % (f["in_dialog"][0], f["in_dialog"][1], f["after"]))
+    print("worst echo %.1f ms (limit %.0f), keys lost %d, worst first feedback %.1f ms"
+          % (worst, a.limit_ms, lost, first))
+    for f in fails:
+        print("FAIL", f)
+    print("xmtype:", "FAIL" if fails else "OK")
+    return 1 if fails else 0
 
 
 if __name__ == "__main__":
