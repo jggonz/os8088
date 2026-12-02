@@ -100,7 +100,14 @@ static void test_placement(void)
     CHECK(xt_place_test(10, T1X + 48, T1Y + 6) && xt_pt_attach == (XT_S_TOPPER | 0) && xt_pt_x == 48 && xt_pt_y == 4);
     CHECK(!xt_place_test(10, 0, 0) && xt_pt_reason == XT_R_FAR);                      /* outside the tree box */
     CHECK(xt_place_test(10, T1X + 90, T1Y + 110) && xt_pt_x == 32 && xt_pt_y == 24);   /* anywhere inside it */
-    CHECK(!xt_place_test(10, T1X + 96, T1Y + 60) && xt_pt_reason == XT_R_FAR);
+    /* qa1-08: a topper's region is the box grown by its own height (16) above and 16 px aside */
+    CHECK(xt_place_test(10, T1X + 48, T1Y - 4) && xt_pt_x == 48 && xt_pt_y == 4);      /* just over the tip */
+    CHECK(xt_place_test(10, T1X + 48, T1Y - 16) && xt_pt_x == 48 && xt_pt_y == 4);     /* the full height above */
+    CHECK(!xt_place_test(10, T1X + 48, T1Y - 17) && xt_pt_reason == XT_R_FAR);
+    CHECK(!xt_place_test(10, T1X + 48, T1Y - 60) && xt_pt_reason == XT_R_FAR);
+    CHECK(xt_place_test(10, T1X + 111, T1Y + 60) && xt_pt_x == 48 && xt_pt_y == 4);   /* 16 px aside */
+    CHECK(!xt_place_test(10, T1X + 112, T1Y + 60) && xt_pt_reason == XT_R_FAR);
+    CHECK(!xt_place_test(10, T1X - 17, T1Y + 60) && xt_pt_reason == XT_R_FAR);
     CHECK(xt_cmd_place(10, T1X + 48, T1Y + 6, 0) == 0 && xt_item[xt_last_slot].attach == XT_S_TOPPER);
     CHECK(xt_place_test(10, T1X + 48, T1Y + 6) && xt_pt_attach == (XT_S_TOPPER | 0x10) && xt_pt_x == 32 && xt_pt_y == 24);
     CHECK(xt_cmd_place(10, T1X + 48, T1Y + 6, 1) == 0);

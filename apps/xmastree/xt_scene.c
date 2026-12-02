@@ -319,6 +319,7 @@ static XTInt xt_abs(XTInt v) { return v < 0 ? (XTInt)-v : v; }
 static XTInt xt_cx, xt_cy, xt_lx, xt_ly;
 static XTWord xt_occ[3];    /* used topper / drape / string indices */
 static XTByte xt_pfl;       /* def flags of the test in progress */
+static XTByte xt_ph;        /* its sprite height (a topper's reach above the tree) */
 
 static int xt_cheb(XTInt dx, XTInt dy)
 {
@@ -384,7 +385,7 @@ static int xt_try(XTByte s)
             if (d < best) { best = d; bi = (int)i; }
         }
         if (bi < 0) return XT_R_NOANCHOR;
-        if (xt_lx < 0 || xt_lx >= (XTInt)VTW(XT_TM_W) || xt_ly < 0 || xt_ly >= (XTInt)VTW(XT_TM_H)) return XT_R_FAR;
+        if (xt_lx < -16 || xt_lx >= (XTInt)VTW(XT_TM_W) + 16 || xt_ly < -(XTInt)xt_ph || xt_ly >= (XTInt)VTW(XT_TM_H)) return XT_R_FAR;   /* the box grown by the topper's height above and 16 px aside */
         xt_pt_x = (XTInt)VTW(XT_TM_TOPPER + 4 * (XTWord)bi);
         xt_pt_y = (XTInt)VTW(XT_TM_TOPPER + 4 * (XTWord)bi + 2);
         xt_pt_attach = (XTByte)(s | (bi << 4));
@@ -424,7 +425,7 @@ int xt_try_surface(XTWord def, XTByte s, XTInt x, XTInt y)
     XTDef *d = xt_def(def);
     int r;
     if (!d) return XT_R_NODEF;
-    xt_pfl = d->flags;
+    xt_pfl = d->flags; xt_ph = d->h;
     xt_cx = x; xt_cy = y; xt_lx = (XTInt)(x - xt_tree_x()); xt_ly = (XTInt)(y - xt_tree_y());
     xt_occ[0] = xt_occ[1] = xt_occ[2] = 0;
     r = xt_try(s);
@@ -454,7 +455,7 @@ int xt_place_test_ex(XTWord defid, XTInt x, XTInt y, XTInt ign)
     d = xt_def(defid);
     if (!d) { xt_pt_reason = XT_R_NODEF; return 0; }
     if (!xt_room || !xt_tree) { xt_pt_reason = XT_R_NOSCENE; return 0; }
-    surf = d->surf; xt_pfl = d->flags;
+    surf = d->surf; xt_pfl = d->flags; xt_ph = d->h;
     xt_cx = x; xt_cy = y; xt_lx = (XTInt)(x - xt_tree_x()); xt_ly = (XTInt)(y - xt_tree_y());
     pre = 0; same = 0;
     xt_occ[0] = xt_occ[1] = xt_occ[2] = 0;
