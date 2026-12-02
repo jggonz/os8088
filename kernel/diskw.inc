@@ -1733,11 +1733,12 @@ dskw_wbody:
     ; --- 4. release the replaced chain and flush again --------------------
     jnc dskw_relold             ; (one jcc where it reaches - kern_small, -2:
 .out:                           ; kernel size pass 21 - and nasm's own
-    ret                         ; `jc $+5 / jmp near` on kern_big, as was)
+.rbret:                         ; `jc $+5 / jmp near` on kern_big, as was).
+    ret                         ; dskw_wdata's nothing-to-write exit (pass
+                                ; 16) is this `ret` too, in its short reach
+                                ; (kernel size pass 23, -1)
 .rollback:                      ; the half-built chain FREED and flushed,
     jmp dskw_wabody.rbfree      ; as an append's is (SPEC.md 18.4, Rollback)
-.rbret:                         ; (dskw_wdata's nothing-to-write exit, pass 16)
-    ret
 
 dskw_wdata:
 ; -----------------------------------------------------------------------------
@@ -2015,22 +2016,23 @@ dskw_clba_set:
 ; -----------------------------------------------------------------------------
 ; dskw_last_p - is the current take the file's last, with a partial sector?
 ; in:  [dskw_take], [dskw_rem], [dskw_tail]
-; out: ZF=1 if this take ends the file AND the last sector is partial; CF=0
+; out: ZF=1 if this take ends the file AND the last sector is partial
 ; clobbers: AX, flags. Both callers (dskw_xclus's take, whose AX nothing reads, and
 ;           dskw_xclus.tail, which reloads it) had nothing in AX to keep, so
 ;           the bank went: -2, and 25 cycles off each of its two calls a
-;           cluster (size pass 10)
+;           cluster (size pass 10). Nor does either read CF: the take's
+;           dskw_runadd writes it before it reads it (its `cmp` or its
+;           `.done: clc`), and .tail's .advance `sub` - so the answer is
+;           the `jne`'s own ZF = 0 or the `sbb`'s, with no `or`/`cmp ax, ax`
+;           to set it again and a `ret` fewer (kernel size pass 23, -6)
 ; -----------------------------------------------------------------------------
 dskw_last_p:
     mov ax, [dskw_take]
     cmp ax, [dskw_rem]
     jne .no                     ; more clusters follow: every sector is full
-    cmp word [dskw_tail], 0
-    je .no
-    cmp ax, ax                  ; ZF=1
-    ret
-.no:
-    or ax, 1                    ; ZF=0
+    cmp word [dskw_tail], 1     ; CF = a whole last sector (no tail)...
+    sbb ax, ax                  ; ...AX = -1, ZF = 0 then; 0 and ZF = 1 for
+.no:                            ; a partial one
     ret
 
 ; -----------------------------------------------------------------------------
@@ -4448,18 +4450,26 @@ dws_hmine:
 ; commit to meet it - a cold call, a close, the unlock - is the one that
 ; answers FERR_IO and clears it; nothing it names ever reached the disk, so
 ; there is nothing to undo. clobbers: flags
+;
+; Its 0 and 0FFFFh are stored out of AX, banked: a word `mov` from a register
+; is three bytes where an `or`/`and` with an immediate is five (kernel size
+; pass 23: -3 big, -1 emu and small, -5 mega). AX is kept for .rbfree's
+; caller, whose FERR_* it is
 dws_hlose:
-    or word [dws_hlink], -1     ; no cluster is 0xFFFF: the poison
-%ifdef OS88_FAT32
-    or word [dws_hlink+2], -1   ; (nor 0FFFFFFFFh)
-%endif
+    push ax
+    xor ax, ax
 %ifdef DSK_FCC
-    mov byte [dsk_fcvol], 0     ; ...the kept free count moved for that dirt
-%endif                          ; (SPEC.md 18.4.10.1)
-    or word [dws_hd0], -1       ; ...and the bank EMPTY, both halves: a stale
-    and word [dws_hd1], 0       ; top would be swapped into the live range at
-                                ; the next park and widen it past the window
+    mov [dsk_fcvol], al         ; the kept free count moved for that dirt
+%endif                          ; (SPEC.md 18.4.10.1)...
+    mov [dws_hd1], ax           ; ...and the bank EMPTY, both halves: a stale
+    dec ax                      ; top would be swapped into the live range at
+    mov [dws_hd0], ax           ; the next park and widen it past the window
+    mov [dws_hlink], ax         ; no cluster is 0xFFFF: the poison
+%ifdef OS88_FAT32
+    mov [dws_hlink+2], ax       ; (nor 0FFFFFFFFh)
+%endif
     add word [dsk_mgen], 2
+    pop ax
     ret
 %endif                          ; DSKW_WSEQ
 
@@ -5966,8 +5976,9 @@ dskw_setfat:
     cmp word [es:bx], 1         ; CF = the old entry was free...
     sbb ax, ax                  ; ...AX = -1 if it was, 0 if not
     cmp si, 1                   ; CF = the new one is free...
-    adc ax, 0                   ; ...so AX = -1 taken, +1 freed, 0 neither
-    add [dsk_fcnt], ax
+    adc [dsk_fcnt], ax          ; ...so -1 taken, +1 freed, 0 neither (one
+                                ; `adc` for `adc ax, 0 / add`: kernel size
+                                ; pass 23, -3)
 .f16st:
 %endif
     mov [es:bx], si
