@@ -42,7 +42,16 @@ def press(D, name, shift):
     if shift:
         m.key("ShiftLeft", down=False, up=True)
         guest(m, 0.2)
-    D.drain()
+    try:
+        D.drain()
+    except Exception as e:                       # round B: a nudge that never went idle
+        st = dict(key=name, shift=shift, qn=D.word("_xt_qn"), locked=D.word("_xu_locked"),
+                  loading=D.word("_xt_loading"), sel=D.word("_xt_sel"), kcur=D.word("_xu_kcur"),
+                  dlg=D.dlg(), scr=D.scr(), msg=D.msg(), fx=D.u8("_xt_fx"), flags=hex(flags(m)))
+        print("NOT IDLE", st, flush=True)
+        rep.setdefault("not_idle", []).append(st)
+        D.shot("vga-rb-keys-not-idle", box=(0, 38, 640, 416), evidence=False)
+        raise
     return fl
 
 
