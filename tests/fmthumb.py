@@ -255,7 +255,8 @@ with M.launch("build/os8088-360.img", apps=DISK,
     M.ui_done(m)
     check("x is never read: 150px off the bar is the same pos",
           dragpos(m) == after_pos, f"({dragpos(m)} vs {after_pos})")
-    mo.to(cx + 60, target, l=True)
+    right = _u16(m.read(m.sym("vid_wm1"), 2), 0)
+    mo.to(min(cx + 60, right), target, l=True)
     M.ui_done(m)
     check("...on the other side too", dragpos(m) == after_pos,
           f"({dragpos(m)} vs {after_pos})")
