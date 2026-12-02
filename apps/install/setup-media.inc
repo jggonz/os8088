@@ -202,8 +202,15 @@ in_pairname:      dw in_pair_unknown
 in_art_load:
     push bx
     push es
+    call in_gohome
+    jc .out
     mov ax, (IN_ART_SIZE + 15) / 16
+%ifdef PKG_MEGA
+    xor cx, cx
+    mov bl, MEMP_CLAIM | MEMP_CONV
+%else
     mov bl, MEMP_CLAIM
+%endif
     call OSAPI_MEM_P
     jc .out
     mov [in_art_seg], dx
