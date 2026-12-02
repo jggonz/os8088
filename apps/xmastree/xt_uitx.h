@@ -283,6 +283,8 @@
 #define TU_SV29 XT_T(0x1111)   /* "" */
 #define TU_SV30 XT_T(0x1112)   /* "General MIDI" */
 #define TU_SV31 XT_T(0x1113)   /* "MT-32" */
+#define TU_TREENOT XT_T(0x1114)   /* "The tree was not changed." */
+#define TU_SPACENOT XT_T(0x1115)   /* "The space was not changed." */
 #define XT_TX_CAT 1
 #define XT_TX_HELP 2
 #define TH_KEYS 0x1400

@@ -552,13 +552,60 @@ int xp_reload(void)
     return xp_load(room, tree);
 }
 
-/* The scene lane's hook (xt_scene.h): make room and tree current, atomically. */
+/* The scene lane's hook (xt_scene.h): make room and tree current.
+ *
+ * A ROOM AND A TREE ARE TWO LOADS (DECISIONS, qa2-08). On the 360 KB and
+ * 720 KB sets a room and a tree can live on different disks, and one
+ * all-or-nothing load of both threw the room away whenever the tree's disk
+ * was not in - so the prompt asked for the rooms disk, then the trees disk,
+ * then the rooms disk again, for ever. Each is now its own atomic load
+ * (with qa1-01's free-then-load), and each that loads STAYS loaded: the
+ * runtime's art moves ahead of the scene, and the call skips what is
+ * already current, so a Retry reads only what is still missing. Whichever
+ * is reachable goes first: when the room fails the tree is still tried, and
+ * the refusal returned (and the disk the prompt names) is the first one. */
+static int xp_have(int room, int tree)
+{
+    if (room && !(room == xt_base_room && xt_base && xt_base_rows == (int)xt_rows
+                  && xt_base_depth == xt_depth_mono())) return 0;
+    if (tree && !(tree == xt_tree_id && xt_tree_seg && xt_tree_depth == xt_depth_mono())) return 0;
+    return 1;
+}
+
 int xt_hook_activate(XTWord room, XTWord tree)
 {
-    if (room == (XTWord)xt_base_room && xt_base && !xp_stale()) room = 0;
-    if (tree == (XTWord)xt_tree_id && xt_tree_seg && !xp_stale()) tree = 0;
-    if (!room && !tree) return 0;
-    return xp_load((int)room, (int)tree);
+    int r, e, ep;
+    if (xp_have((int)room, 0)) room = 0;
+    if (xp_have(0, (int)tree)) tree = 0;
+    if (!room || !tree) return (room || tree) ? xp_load((int)room, (int)tree) : 0;
+    r = xp_load((int)room, 0);
+    if (!r) return xp_load(0, (int)tree);
+    e = xp_err; ep = xp_err_pack;       /* the room's refusal is the one to ask about */
+    xp_load(0, (int)tree);
+    xp_err = e; xp_err_pack = ep;
+    return r;
+}
+
+/* 1 when the art for room (kind 1) or tree (kind 2) `id` is loaded and
+ * current - the part of a two-load change that already happened. */
+int xt_art_have(XTWord kind, XTWord id)
+{
+    return kind == 1 ? xp_have((int)id, 0) : xp_have(0, (int)id);
+}
+
+/* A two-load change was abandoned (Cancel, or a memory refusal): the art
+ * that moved ahead of the scene goes back to what the scene names - freed
+ * now, re-read by the next wake as owed (asking for its disk if it must). */
+void xt_art_sync(void)
+{
+    int owe;
+    owe = 0;
+    if (xt_room && xt_base_room != (int)xt_room) { xp_drop_base(); xt_base_room = xt_room; owe = 1; }
+    if (xt_tree && xt_tree_id != (int)xt_tree) { xp_drop_tree(); xt_tree_id = xt_tree; owe = 1; }
+    if (!owe) return;
+    xp_owed = 1;
+    xt_dirty_room_all();
+    xt_kick();
 }
 
 /* The scene lane's cheap meta read: just the record's head, no art, no
