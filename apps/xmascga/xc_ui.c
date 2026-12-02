@@ -983,6 +983,9 @@ static void ovl_xc_key_panel(int a, int sc)
         return;
     }
     if (xc_screen == XC_S_SLOTS) {
+        /* the name takes a keypad digit as a digit (Num Lock on): the one
+         * place a keypad key is not navigation (DECISIONS, qa2-02) */
+        if (xc_sl_save && a >= '0' && a <= '9' && sc >= 0x47 && xc_sl_len < XT_NAME_LEN - 1) sc = 0;
         if (sc == XC_K_UP) { xc_sl_sel = (xc_sl_sel + 3) % 4; xc_rows(3, 17); }
         else if (sc == XC_K_DOWN) { xc_sl_sel = (xc_sl_sel + 1) % 4; xc_rows(3, 17); }
         else if (sc == XC_K_ENTER) ovl_xc_slot_do();

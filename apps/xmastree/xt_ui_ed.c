@@ -778,6 +778,19 @@ void xu_mouseup(int x, int y)
 }
 
 /* nudge the selection by (dx, dy): one move command */
+static void xu_nudge(int dx, int dy);
+
+/* the room's arrows, already stepped - and summed over every repeat that
+ * was queued (xt_ui_key coalesces them, qa1-11): ONE nudge, or one cursor
+ * move and ONE preview draw */
+static void xu_ed_move(int dx, int dy)
+{
+    if (xt_sel >= 0 && !xu_tool) { xu_nudge(dx, dy); return; }
+    if (!xu_kcur) xu_kcur_at(XT_ROOM_W / 2, XT_ROOM_H * 3 / 4);
+    else xu_kcur_at(xu_kx + dx, xu_ky + dy);
+    xu_ed_kpreview();
+}
+
 static void xu_nudge(int dx, int dy)
 {
     int s, r;
@@ -930,13 +943,7 @@ int xu_ed_key(int ascii, int scan)
         }
     }
     if (dx || dy) {
-        if (i >= 0 && xu_wa[i] == A_ROOM) {
-            if (xt_sel >= 0 && !xu_tool) { xu_nudge(dx * step, dy * step); return 1; }
-            if (!xu_kcur) xu_kcur_at(XT_ROOM_W / 2, XT_ROOM_H * 3 / 4);
-            else xu_kcur_at(xu_kx + dx * step, xu_ky + dy * step);
-            xu_ed_kpreview();
-            return 1;
-        }
+        if (i >= 0 && xu_wa[i] == A_ROOM) { xu_ed_move(dx * step, dy * step); return 1; }
         xu_focus_move(dx, dy);
         return 1;
     }
