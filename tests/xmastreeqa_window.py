@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+"""xmastreeqa_window.py - qa1: Celebrate, native full screen, window overlap,
+shrink to the minimum and restore, and trails after removal / move (US-11,
+US-12, brief 13), on the 640 KB VGA XT.
+
+London + Classic Fir with a few items, lights Steady (a still picture: fire
+and snow off so frames compare pixel for pixel).
+"""
+import json
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from xmastreeqa_lib import *  # noqa
+from xmastreeqa_tour import choose  # noqa
+from xmastreeqa_place import place, check, rep  # noqa
+from xmastreeqa_fx import grab, changed  # noqa
+import numpy as np  # noqa
+
+OUT = os.path.expanduser("~/Repos/xmastree-logs/qa1-window.json")
+
+
+def snapsc(D):
+    sc = D.scene()
+    return (sc["room"], sc["tree"], sc["fx"], sc["rev"], sc["saved"],
+            sorted((i["def_"], i["var"], i["x"], i["y"], i["attach"], i["seq"]) for i in sc["items"]))
+
+
+def room_px(D, img=None):
+    img = grab(D) if img is None else img
+    rx, ry, rw, rh = D.room()
+    return img[ry:ry + rh, rx:rx + rw].copy()
+
+
+def settle_pic(D, secs=2):
+    D.mo.to(620, 470)                   # the pointer parked on the dock, out of every compare
+    D.drain(120)
+    guest(D.m, secs)
+    D.drain(120)
+
+
+def main():
+    with session() as (ui, D):
+        m = D.m
+        D.wait_scr(S_WELCOME, "welcome")
+        D.drain()
+        D.click(A_NEW, settle=1.5)
+        choose(D, 4, S_TREE)
+        choose(D, 1, S_EDIT)
+        D.drain(180)
+        tx, ty = D.tree_xy()
+        tm = D.tree_meta()
+        gw, gh, cells = D.canopy()
+        mid = sorted(cells, key=lambda c: abs(c[0] - gw / 2) + abs(c[1] - gh / 2))
+        place(D, 1, tx + mid[0][0] * 4 + 2, ty + mid[0][1] * 4 + 1)
+        place(D, 15, tx + tm["w"] // 2, ty + tm["h"] // 2)
+        place(D, 10, tx + tm["tops"][0][0], ty + tm["tops"][0][1] - 4)
+        grid = D.surface()
+        fl = [(cx * 8 + 4, cy * 8 + 4) for cy in range(36, 41) for cx in range(36, 54) if grid[cy][cx] == 2]
+        place(D, 21, *fl[0])
+        D.key("Escape")
+        D.click(A_TAB, 2)
+        D.click(A_LIGHTS, 1)
+        if D.word("_xu_mlevel") or True:
+            D.key("Space")                  # pause the radio: its meter would move in every compare
+        settle_pic(D)
+        ed_room = room_px(D)
+        sc0 = snapsc(D)
+        # ---- trails: a gift placed, dragged, removed -> the picture returns exactly
+        place(D, 20, *fl[len(fl) // 2])
+        D.key("Escape")
+        it = [i for i in D.scene()["items"] if i["def_"] == 20][0]
+        x0, y0 = item_centre(D, it)
+        D.mo.drag(x0, y0, x0 - 60, y0 - 4, settle=1.5)
+        D.drain()
+        D.key("Delete")
+        settle_pic(D)
+        d = changed(room_px(D), ed_room)
+        check("place, drag and delete leave no trail (room pixel-exact)", d.sum() == 0, int(d.sum()))
+        if d.sum():
+            D.shot("trail", box="room")
+        D.chord("ControlLeft", "KeyZ")      # undo the delete, then the move, then the place
+        D.chord("ControlLeft", "KeyZ")
+        D.chord("ControlLeft", "KeyZ")
+        settle_pic(D)
+        d = changed(room_px(D), ed_room)
+        check("undo x3 (delete, move, place) leaves no trail either", d.sum() == 0 and snapsc(D)[5] == sc0[5], int(d.sum()))
+        # ---- Celebrate
+        D.click(A_CELEB, settle=2)
+        D.wait_scr(S_CELEB, "Celebrate")
+        settle_pic(D)
+        acts = sorted(set(w["act"] for w in D.labels() if w["a"]))
+        rep["celebrate_widgets"] = acts
+        check("Celebrate hides the editing chrome", not ({"A_CELL", "A_TAB", "A_UNDO", "A_SAVE", "A_CLEAR"} & set(acts)), acts)
+        D.shot("vga-celebrate", box=(0, 38, 640, 416), evidence=True)
+        cel = grab(D)
+        rx, ry, rw, rh = D.room()
+        rep["celebrate_room_rect"] = (rx, ry, rw, rh)
+        check("the scene is unchanged in Celebrate", snapsc(D) == sc0)
+        D.key("Escape")
+        check("Esc returns to the editor", D.scr() == S_EDIT, D.scr())
+        settle_pic(D)
+        check("...with nothing changed (no surprise ornaments, still clean/dirty as before)", snapsc(D) == sc0,
+              (snapsc(D)[:5], sc0[:5]))
+        d = changed(room_px(D), ed_room)
+        check("the editor's room returns pixel-exact after Celebrate", d.sum() == 0, int(d.sum()))
+        # ---- native full screen: F, Esc, Alt+Enter twice
+        D.key("KeyF")
+        settle_pic(D)
+        check("F enters native full screen", D.word("_xt_full") == 1, D.word("_xt_full"))
+        rep["fullscreen_lr"] = [D.words("_xt_lr", 4, i * 4) for i in range(5)]
+        D.shot("vga-fullscreen", evidence=True)
+        fs_room = room_px(D)
+        check("full screen shows the same room", changed(fs_room, ed_room).sum() == 0 if fs_room.shape == ed_room.shape else False,
+              (fs_room.shape, ed_room.shape))
+        D.key("Escape")
+        settle_pic(D)
+        check("Esc leaves full screen", D.word("_xt_full") == 0, D.word("_xt_full"))
+        d = changed(room_px(D), ed_room)
+        check("back in the window: room pixel-exact", d.sum() == 0, int(d.sum()))
+        D.chord("AltLeft", "Enter")
+        settle_pic(D)
+        check("Alt+Enter enters full screen", D.word("_xt_full") == 1, D.word("_xt_full"))
+        D.chord("AltLeft", "Enter")
+        settle_pic(D)
+        check("Alt+Enter again leaves it", D.word("_xt_full") == 0, D.word("_xt_full"))
+        before_win = grab(D)
+        # ---- overlap: the Disk window dragged over the room, then the app raised again
+        w = ui.window("Christmas Tree Decorator")
+        try:
+            dw = ui.window("Disk")
+            ui.raise_window(dw)
+            ui.move_window(dw, 120, 120)
+            guest(m, 2)
+            D.shot("overlap", box=(0, 0, 640, 480))
+            ui.raise_window(w)
+            settle_pic(D, 3)
+            after = grab(D)
+            d = changed(after[38:454, 0:640], before_win[38:454, 0:640])
+            check("raised again after an overlap: the whole window pixel-exact (no stale pixels)", d.sum() == 0, int(d.sum()))
+            if d.sum():
+                D.shot("overlap-stale", box=(0, 0, 640, 480))
+        except Exception as e:
+            check("overlap test ran", False, e)
+        # ---- shrink to the minimum, then restore
+        w = ui.window("Christmas Tree Decorator")
+        rep["window_before"] = (w.x, w.y, w.w, w.h)
+        gx, gy = w.x + w.w - 4, w.y + w.h - 4
+        D.mo.drag(gx, gy, w.x + 60, w.y + 40, settle=3)
+        settle_pic(D, 3)
+        w2 = ui.window("Christmas Tree Decorator")
+        rep["window_min"] = (w2.x, w2.y, w2.w, w2.h, D.word("_xt_lay"), [D.words("_xt_lr", 4, i * 4) for i in range(5)])
+        D.shot("vga-minimum", box=(0, 0, 640, 480), evidence=True)
+        check("the window refused to shrink below a usable minimum", w2.w >= 200 and w2.h >= 120, rep["window_min"][:4])
+        check("at the minimum the layout still has the room and the toolbox",
+              D.find(A_ROOM) is not None and (D.find(A_CELL) is not None or D.find(A_PAGE) is not None),
+              sorted(set(x["act"] for x in D.labels() if x["a"])))
+        gx, gy = w2.x + w2.w - 4, w2.y + w2.h - 4
+        D.mo.drag(gx, gy, w.x + w.w - 4, w.y + w.h - 4, settle=3)
+        settle_pic(D, 3)
+        w3 = ui.window("Christmas Tree Decorator")
+        rep["window_restored"] = (w3.x, w3.y, w3.w, w3.h)
+        restored = grab(D)
+        d = changed(restored[38:454, 0:640], before_win[38:454, 0:640])
+        check("restored to full size: the window pixel-exact as before", (w3.w, w3.h) == (w.w, w.h) and d.sum() == 0,
+              ((w3.w, w3.h), (w.w, w.h), int(d.sum())))
+        if d.sum():
+            D.shot("restore-diff", box=(0, 0, 640, 480))
+        check("the scene survived all of it", snapsc(D)[5] == sc0[5])
+    json.dump(rep, open(OUT, "w"), indent=1, default=str)
+    fails = [c for c in rep["checks"] if not c[1]]
+    print("%d checks, %d failed" % (len(rep["checks"]), len(fails)))
+    for f in fails:
+        print("FAILED", f)
+
+
+if __name__ == "__main__":
+    main()
