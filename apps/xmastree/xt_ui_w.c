@@ -458,7 +458,7 @@ static void xu_toggle(int i)
     fh = bx_fonth(xu_wfo[i]);
     if (xu_wn[i] && xu_lay != XT_LAY_COMPACT) bx_spr(x + 4, y + (h - (int)(bx_size(xu_wn[i]) >> 8)) / 2, xu_wn[i]);
     bx_text(x + (xu_lay == XT_LAY_COMPACT ? 4 : 22), y + (h - fh) / 2, xu_wl[i],
-        (f & F_DIS) ? XT_C_DGREY : XT_C_WHITE, xu_wfo[i]);
+        (f & F_DIS) && !xu_mono() ? XT_C_DGREY : XT_C_WHITE, xu_wfo[i]);   /* 1 bpp: grey is black; N/A says it */
     pw = w / 3;
     if (f & F_DIS) {                    /* rare: the kit's greying (a screen door at 1 bpp) */
         gk_button(x + w - pw - 2, y + 2, pw, h - 4, TU_NA, xu_wfo[i], GK_B_DISABLED | GK_B_FLAT);
