@@ -49,6 +49,12 @@ def main():
     ap.add_argument("--top", type=int, default=30)
     ap.add_argument("--keys", default="ab")
     ap.add_argument("--queue", action="store_true", help="log every queue state")
+    ap.add_argument("--timeline", type=int, default=0, metavar="MS",
+                    help="also print the top three stacks per MS-ms bucket")
+    ap.add_argument("--place", action="store_true",
+                    help="profile a gift placed on the floor (from the press) instead of keys")
+    ap.add_argument("--repaint", action="store_true",
+                    help="profile the windowed full repaint (F to full screen, F back) instead of keys")
     a = ap.parse_args()
     os.chdir(ROOT)
     S = symbols()
@@ -85,21 +91,38 @@ def main():
             D.click(A_TAB, TAB_ROOM)
             M.Pkg(m, w).write(S["_xt_quality"], bytes([3, 0]))
             D.click(A_SNOW, settle=4)
-        ui.menu_pick("File", "Save Scene...")
-        M.until(m, lambda _: D.word("_xu_dlg") == XU_D_SAVE, "the Save dialog", guest=30)
-        guest(m, 6)
+        if a.place:
+            cell, gift = D.gift_cell()
+            D.click_at(cell["x"] + cell["w"] // 2, cell["y"] + cell["h"] // 2, 2)
+            fx, fy = D.floor()
+            D.mo.to(fx, fy)
+            guest(m, 3)
+            a.keys = "c"                        # one press: the click
+        elif a.repaint:
+            ui.press("KeyF")
+            guest(m, 12)
+            a.keys = "f"                        # back to the window: the editor repainted whole
+        else:
+            ui.menu_pick("File", "Save Scene...")
+            M.until(m, lambda _: D.word("_xu_dlg") == XU_D_SAVE, "the Save dialog", guest=30)
+            guest(m, 6)
         P = Perf(m, w, S["_xt_pf"], S["_xt_pf_rows"], S.get("_xt_pf_rrows"))
         pseg = M.pkg_seg(m, w)
         kseg = eq.get("KERNEL_SEG", 0x60)
         cyc = int(M.GUEST_HZ * a.step_us / 1e6)
         for key in a.keys:
             name0 = D.bytes_("_xu_name", 16).split(b"\0")[0]
-            m.pause()
             P.reset()
-            m.key("Key" + key.upper(), up=False)    # the make code; the clock starts now
+            if a.place:
+                D.mo._edge(True)                # the press lands: the click starts now
+                m.pause()
+            else:
+                m.pause()
+                m.key("Key" + key.upper(), up=False)    # the make code; the clock starts now
             selfc, incl = collections.Counter(), collections.Counter()
             n = 0
             qseen, qlog = None, []
+            tl = {}
             while True:
                 m.advance(cycles=cyc)
                 r = m.regs()
@@ -132,6 +155,10 @@ def main():
                         bp, hops = nb, hops + 1
                 for s in seen:
                     incl[s] += 1
+                if a.timeline:
+                    b = int(n * a.step_us / 1000 / a.timeline)
+                    tl.setdefault(b, collections.Counter())[leaf + " < " + ",".join(
+                        sorted(x for x in seen if x != leaf and "thunk" not in x and "cc_on" not in x))[:90]] += 1
                 if a.queue:
                     pk = M.Pkg(m, w)
                     qn = pk.word(S["_xt_qn"])
@@ -141,12 +168,13 @@ def main():
                         qlog.append((n, q))
                         qseen = q
                 n += 1
-                if n == 40:
+                if n == 40 and not a.place:
                     m.key("Key" + key.upper(), down=False)   # the break, 20 ms on
                 if n % 20 == 0:
-                    if P.read()["DONE"]["last_ms"] > 0:     # the stopwatch: input -> drained
-                        break
-                    if n * a.step_us > 30e6:
+                    p_ = P.read()
+                    if (p_["FULL"]["last_ms"] if a.repaint else p_["DONE"]["last_ms"]) > 0:
+                        break                   # the stopwatch: input -> drained (or the full repaint)
+                    if n * a.step_us > 60e6:
                         print("   gave up after 30 s")
                         break
             ms = a.step_us / 1000.0
@@ -155,6 +183,8 @@ def main():
                   % (key, n, n * ms, p["FIRST"]["last_ms"], p["DONE"]["last_ms"], p["rows"]))
             for t, q in qlog:
                 print("   @%6.1f ms queue %s" % (t * ms, [q[i:i + 4] for i in range(0, len(q), 4)]))
+            for b in sorted(tl):
+                print("   [%4d ms] %s" % (b * a.timeline, "; ".join("%s x%d" % kv for kv in tl[b].most_common(3))))
             print("   SELF")
             for k, c in selfc.most_common(a.top):
                 print("   %7.1f ms  %s" % (c * ms, k))
@@ -162,6 +192,8 @@ def main():
             for k, c in incl.most_common(a.top):
                 print("   %7.1f ms  %s" % (c * ms, k))
             m.run()
+            if a.place:
+                D.mo._edge(False)
             guest(m, 2)
 
 

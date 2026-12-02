@@ -100,6 +100,11 @@ disk of the set into it with the Disk window. The game finds its packs
 disk with os8088 installed already has that folder; on any other disk make
 SYSTEM at the top of the disk, and APPDATA in it, if you want to save.
 
+IF A PROGRAM WILL NOT OPEN
+On a PC or XT, after you have changed disks the desktop may say "Load
+failed" when you open a program. Choose Refresh in the Disk window and
+open it again.
+
 WHAT IT NEEDS
 A PC with 640 KB of memory, an 8088 or better, and VGA, EGA, CGA or
 Hercules graphics. A mouse is recommended; every action also works from the

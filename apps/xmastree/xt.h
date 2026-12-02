@@ -177,6 +177,10 @@ int  xt_queue_big(void);        /* 1 = a large repaint is in flight */
 int  xt_render_slice(void);     /* lock held, clip armed: 1 = more remains */
 void xt_kick(void);             /* post a wake: the queue drains from onwake */
 void xt_flush(void);            /* lock-held callbacks: draw a slice NOW */
+int  xt_flush_room(void);       /* the UI's click, before its rebuild: the room
+                                 * rect it changed as ONE strip (round 2 (a)) */
+extern int xt_one;              /* that flush: one strip, a room rect to XT_ONE_ROWS */
+#define XT_ONE_ROWS    96
 extern int xt_slice_bytes_max;  /* measurement: the largest slice spent */
 
 /* ---- the editor overlay (7.1): selection and placement preview ---------- */
@@ -231,6 +235,16 @@ extern unsigned xt_base, xt_tree_seg;   /* claims 3 and 4, 0 = none */
 extern int xt_base_room, xt_base_rows, xt_base_depth, xt_tree_id, xt_tree_depth;
 extern unsigned xt_glass_paras;
 extern int xt_loading;          /* a load is running */
+/* the radio across disk work (qa3-09, xt_pack.c): hold before an
+ * operation's first disk call, owe at its end; the timer resumes it when
+ * the repaint has drained (xt_mus_tick while xt_mus_wait) */
+#define xt_mus_hold ovl_xt_mus_hold
+#define xt_mus_owe ovl_xt_mus_owe
+#define xt_mus_tick ovl_xt_mus_tick
+void xt_mus_hold(void);
+void xt_mus_owe(void);
+void xt_mus_tick(void);
+extern int xt_mus_wait;
 extern struct os88_place xt_home;
 void xt_base_decimate(unsigned base, int planes, int rows);
 void xt_base_strip(unsigned base);
@@ -329,6 +343,8 @@ void xt_pf_mark(int i);
 void xt_pf_span(int i, int from);
 unsigned xt_pf_elapsed(int from);   /* since mark[from], <= 65535 (55 ms) */
 void xt_perf_input(void);       /* UI: call where an input starts work */
+void xt_perf_input_up(void);    /* a mouse-up: only when no input is still drawing */
+void xt_perf_settle(void);      /* an input's callback ends: drained -> DONE */
 void xt_perf_reset(void);       /* zero every max */
 
 /* ---- SEAMS: each lane's module defines these; xt_stub.c holds the bodies

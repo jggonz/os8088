@@ -22,7 +22,6 @@ unsigned char xc_kind;
 int xc_swapped;
 static int xc_wait;                     /* ticks*2 waited for the starter to close */
 static int xc_started, xc_closing, xc_fail;
-int xc_swap_r = -1;                     /* xt_swap_take's answer, -1 none */
 static unsigned xc_snd;
 static unsigned char xc_fsi[OS88_FSI_SIZE];
 static struct os88_video xc_video;
@@ -34,6 +33,7 @@ static int xc_tick_armed;                 /* held at entry: no click until relea
 static int ovl_xc_prepare(void);
 static void xc_refuse(const char *why);
 static const char *ovl_xc_to_window(void);
+static int ovl_xc_reenter(void);
 
 /* ---- what the shared sources expect of their host --------------------------- */
 XTWord xt_rows = XC_H;                  /* the pack swap records it */
@@ -172,14 +172,21 @@ void os88_onwake(void *win)
     xc_started = 1;
     xt_readonly = (XTByte)xt_other_instance();
     r = ovl_xc_prepare();
-    if (r == 0) {
+    while (r == 0) {
         os88_gfx_lock();
         r = os88_fsx_run(xc_entry, xc_win, 0);
         os88_gfx_unlock();
         if (r != 0) xc_fail = 3;
         if (xc_fail == 1 || xc_fail == 3) xc_refuse("The screen is busy");
         else if (xc_fail == 2) xc_refuse("Mode refused");
-        else if (xc_after == 1 && (m = ovl_xc_to_window()) != 0) xc_refuse(m);
+        else if (xc_after == 1 && (m = ovl_xc_to_window()) != 0) {
+            /* qa2-19: the window would not start (memory, a refusal) after
+             * the probe said it was there - nothing is lost: back into the
+             * editor with the scene, saying why */
+            if (ovl_xc_reenter() == 0) { xc_back_msg = m; continue; }
+            xc_refuse(m);
+        }
+        break;
     }
     if (xc_wmsg && os88_wm_timer(xc_win, 73) == 0) return;   /* ontimer closes */
     xc_closing = 1;
@@ -249,7 +256,30 @@ static int ovl_xc_prepare(void)
     xc_band_fix();
     if (xt_bank_open() != 0) { xc_refuse("Cannot read XTDEC4.BIN"); return -1; }
     ovl_xc_palette_build();
-    if (xc_swapped) xc_swap_r = xt_swap_take();
+    if (xc_swapped) {                   /* step 1 (qa2-17): read and deleted now */
+        xc_img = (int)ovl_xt_swap_fetch();
+        xc_img_slot = xt_sw_slot; xc_img_dirty = xt_sw_dirty;
+        if (!xc_img) xc_img_lost = 1;
+    }
+    return 0;
+}
+
+const char *xc_back_msg;
+
+/* the frame and the bank again after ovl_xc_to_window let them go and the
+ * window refused (qa2-19); the hand-off file it wrote is withdrawn, so the
+ * window never opens a scene that went on here. 0 = re-enter the bracket. */
+static int ovl_xc_reenter(void)
+{
+    if (xt_data_enter() == 0) { os88_file_delete(xt_sw_name); xt_data_back(); }
+    xc_quit = 0; xc_after = 0;
+    xc_fseg = os88_mem_claim_p(XC_FRAME_PARAS);
+    if (!xc_fseg) return -1;
+    os88_mem_movable(xc_fseg, 1);
+    xc_band_fix();
+    if (xt_bank_open() != 0) return -1;
+    ovl_xc_palette_build();
+    xp_owed = 1;                        /* the room and tree: xc_kick's reload */
     return 0;
 }
 

@@ -125,7 +125,9 @@ extern int xc_quit, xc_after;
 extern void *xc_win;
 extern unsigned char xc_kind;   /* the window's display, OS88_VID_* */
 extern int xc_swapped;          /* launched with the window's scene */
-extern int xc_swap_r;           /* xt_swap_take's answer, -1 none */
+extern const char *xc_back_msg;  /* the window refused: re-enter the editor saying this */
+extern int xc_img;              /* a read scene image in xt_scratch, its bytes; 0 none (qa2-17) */
+extern XTByte xc_img_slot, xc_img_dirty, xc_img_lost;
 void ovl_xc_palette_build(void);
 void ovl_xc_owed(void);
 void xc_band_fix(void);

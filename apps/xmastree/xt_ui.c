@@ -36,6 +36,12 @@ static int xu_mx = -1, xu_my = -1, xu_mt;
 static int xu_lx, xu_ly;
 static int xu_bykey;            /* the last input was a key: focus rings show */
 static int xu_aheld;            /* an arrow is HELD (repeating): the cross moves alone */
+/* qa2-16: the Shift that decides an arrow's step is the one REMEMBERED from
+ * before it. An enhanced keyboard wraps a grey arrow in FAKE shifts (E0 2A
+ * with Num Lock on, E0 AA while a real Shift is held) and the kernel's map
+ * takes them for LShift, so the live map lies exactly while an arrow is
+ * down. Sampled each tick while no arrow is down (xt_tick). */
+static unsigned char xu_shf;
 
 #include "xt_ui_w.c"
 #include "xt_ui_au.c"
@@ -333,7 +339,7 @@ int xt_ui_key(int ascii, int scan)
             return 1;                   /* (a tap is never held: a late one still counts) */
         if (scan != xu_ascan) { xu_ascan = scan; xu_at0 = t; xu_aend = 0; }   /* a new press */
         if (t - xu_at0 >= 9) xu_aheld = 1;      /* the typematic delay is past: it repeats */
-        r = os88_key_down(0x2A) || os88_key_down(0x36) || xu_aheld ? 8 : 1;
+        r = xu_shf || xu_aheld ? 8 : 1;
         if (scan == 0x48) xu_ady -= r;
         else if (scan == 0x50) xu_ady += r;
         else if (scan == 0x4B) xu_adx -= r;
@@ -355,6 +361,9 @@ int xt_ui_click(int x, int y)
     xu_arrows_go(0);
     xu_locked = 1;
     xu_click(x, y);
+    /* a placed item, before the rebuild (round 2 (a)) - the editor's own
+     * click only: a selector's or a dialog's (a load) keeps the stack shallow */
+    if (xu_scr == XU_S_EDIT && !xu_dlg && !xu_pend_go && !xt_loading) xt_flush_room();
     xu_sync();
     xu_locked = 0;
     return 0;
@@ -420,6 +429,8 @@ void xt_tick(void)
 {
     int ok, n, d;
     if (!xu_ready) return;
+    if (!xu_ascan && !os88_key_down(0x48) && !os88_key_down(0x50) && !os88_key_down(0x4B)
+        && !os88_key_down(0x4D)) xu_shf = os88_key_down(0x2A) || os88_key_down(0x36);
     if (!xu_locked) {                   /* the arrows since the last tick: one move */
         n = 0;
         if (xu_ascan && !os88_key_down(xu_ascan)) {

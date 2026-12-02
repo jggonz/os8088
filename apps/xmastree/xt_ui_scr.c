@@ -23,8 +23,15 @@ static int xu_thumb_off;        /* the program disk was declined: cards go witho
 void xu_thumb_need(void)
 {
     int kind, id;
-    if (xu_scr != XU_S_SPACE && xu_scr != XU_S_TREE) { xt_thumb_close(); xu_thumb_off = 0; return; }
-    if (xu_thumb_off || xu_dlg) return;
+    /* pictures are wanted ONLY while a selector is the screen on show, and
+     * never while a choice's load (and its own disk prompts) is under way:
+     * qa2-15 - the 360 KB set asked for the program disk with the editor up */
+    if (xu_scr != XU_S_SPACE && xu_scr != XU_S_TREE) {
+        xt_thumb_close(); xu_thumb_off = 0;
+        xu_np_drop();                   /* a pictures prompt left over: gone with its selector */
+        return;
+    }
+    if (xu_thumb_off || xu_dlg || xu_pend != P_NONE || xt_loading) return;
     kind = xu_scr == XU_S_SPACE ? XP_KIND_ROOM : XP_KIND_TREE;
     id = xu_spage * xu_cpp_sel + 1;
     /* the pictures' part is on the program disk: ask for it, never a
@@ -203,7 +210,10 @@ static void xu_selector(int cx, int cy, int cw, int ch)
     k = compact ? 72 : 128;
     i = (cx + cw / 2) & ~7;                     /* the row's middle, on the grid */
     xu_cg = G_TABS; xu_add(K_BTN, A_PPREV, 0, i - 72 - k, yy, k - 6, bh, TU_PREVPAGE, F_FOC | (xu_spage ? 0 : F_DIS));
-    xu_add(K_LABEL, A_NONE, XT_C_WHITE, i - 64, yy, 128, bh, xu_sq[1], F_CENTRE);
+    /* COMPACT has no status line to say why the cards are bare: the page
+     * row says it instead (qa3-13); the arrows and names still show the page */
+    if (compact && xu_thumb_off) xu_add(K_LABEL, A_NONE, XT_C_WHITE, i - 72, yy, 144, bh, TU_NOPICSC, F_CENTRE);
+    else xu_add(K_LABEL, A_NONE, XT_C_WHITE, i - 64, yy, 128, bh, xu_sq[1], F_CENTRE);
     xu_cg = G_TABS; xu_add(K_BTN, A_PNEXT, 0, i + 72, yy, k - 6, bh, TU_NEXTPAGE,
         F_FOC | (xu_spage + 1 < pages ? 0 : F_DIS));
     yy += bh + (compact ? 3 : 8);
