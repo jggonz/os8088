@@ -1,5 +1,5 @@
-20261201
-* Desktop wallpaper from PNG or JPEG
-* Joystick: one driver for every game
-* Iomega Zip drives, parallel port
-* PC1 50/60 Hz, later SixPakPlus clock
+20261202
+* Christmas Tree Decorator, a new game
+* CGA light pen works on the desktop
+* Clearer greys and patterns on CGA
+* Faster saves on large FAT16 disks
