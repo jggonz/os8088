@@ -42,6 +42,7 @@ def watch_install(ui, deny):
     expect(wiz, "in_setup", 2, "the combined media path")
     expect(wiz, "in_full", 1, "fullscreen Setup")
     enter(ui, wiz, "P_MEDIA", "local combined source")
+    enter(ui, wiz, "P_LIBRARY", "optional application disks")
     enter(ui, wiz, "P_DRIVE", "after choosing installation media", limit=120)
     expect(wiz, "in_ndev", 2, "both the source and the new disk to be seen")
 

@@ -1807,7 +1807,11 @@ hd_icopy_tree:
     mov cx, [hd_iordv+bx]
     mov di, hd_ient             ; the walk is stateless and the ordinal is all
     call hd_find_di             ; it keeps
-    jc .up                      ; FERR_NOENT: the end of THIS directory
+    jnc .found_entry
+    cmp ax, FERR_NOENT
+    je .up
+    jmp .fail
+.found_entry:
     call hd_ilvl_bx
     mov [hd_iordv+bx], cx
     mov ax, [hd_ient+14]
@@ -1886,6 +1890,9 @@ hd_icopy_tree:
     mov di, hd_s_setupart
     call hd_iname_same
     jc .entry                   ; root-only decoration for dedicated media
+    mov di, hd_s_setupcat
+    call hd_iname_same
+    jc .entry
 .keep:
     call hd_ikeepit             ; a KEPT volume keeps the user's settings
     jnc .kept                   ; (SPEC.md 52.10.15)
@@ -3708,6 +3715,7 @@ hd_s_bootsys: db 'BOOTHD.SYS', 0    ; ...and the boot sector it came with
 hd_s_cfg:     db 'SYSTEM.CFG', 0    ; ...and the two a KEPT volume keeps
 hd_s_autostrt: db 'AUTOSTRT', 0
 hd_s_ossetup:  db 'OSSETUP.LNK', 0
+hd_s_setupcat: db 'SETUP.CAT', 0
 hd_s_setupart: db 'SETUP.ART', 0
 hd_s_appdata: db 'APPDATA', 0       ; (SPEC.md 52.10.15)
 hd_s_kpad:    db 'KPAD.TMP', 0      ; the allocator's pad, for one moment

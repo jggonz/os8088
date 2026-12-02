@@ -274,7 +274,8 @@ disks go in `1440K/286-PLUS/` and `1200K/286-PLUS/`, and `mkzip.py` refuses a
 kern_mega system disk older than `build/megak/kernel.sys`, or that kernel
 older than `build/kernel.sys` - so it runs after `make`.
 
-Build the dedicated installer media with `make setup-media`. The release
+Build the dedicated installer media with `make setup-media`. Run it again after
+building optional software disks so each Setup catalog matches the final archive. The release
 zip carries `SETUP360.IMG`, `SETUP720.IMG`, `SETUP120.IMG` and `SETUP144.IMG`
 in their real-mode size folders, and the latter two also under `286-PLUS/`.
 The main archive also carries `LIVE/SETUPUSB.IMG` and `LIVE/SETUP.ISO`,

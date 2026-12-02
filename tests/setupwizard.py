@@ -18,6 +18,8 @@ import instdeep
 import instwiz
 import os88build
 import os88geom
+import os88lz
+import os88setupcat
 import os88marty
 import os88ui
 
@@ -77,12 +79,67 @@ def on_disk(target, source, network):
     assert vol.read(SETUP_LINK) is None, "setup startup link leaked to destination"
     marker = MARKER if network else None
     assert vol.read(MARKER_NAME) == marker, "apps copy did not match the selected media"
+    assert vol.read("SETUP.CAT") is None, "catalog leaked to installed disk"
+    for _, image, sample in LIBRARY:
+        expected = instdeep.Vol(Path(os88build.at("build/" + image)).read_bytes()).read(sample)
+        assert expected and vol.read(sample) == (None if network else expected), sample
     choices = cfg_choices(vol)
     mask = SOUND | ETHER
     assert choices[DW] & mask == SOUND, f"wrong startup drivers enabled: {choices}"
     assert choices[DA] & mask == (mask if network else SOUND), (
         f"wrong startup drivers answered: {choices}")
     return next(cluster for name, _, cluster, _ in vol.entries(0) if name == "SYSTEM")
+
+
+LIBRARY = (("WIN16144.IMG", "win16.img", "WIN16/WIN16.O88"),
+           ("ARCAD144.IMG", "arcrel.img", "ARCADE.O88"))
+
+
+def expect_title(wiz, field, expected, offset=0):
+    at = wiz.seg * 16 + wiz.word(field, offset)
+    assert bytes(wiz.m.read(at, len(expected) + 1)) == expected + b"\0", expected
+
+
+def library_choices(ui, wiz):
+    raw = os88lz.cz_unwrap(instdeep.Vol(SETUP.read_bytes()).read("SETUP.CAT"))
+    assert raw[:4] == b"SLC1"
+    records = list(os88setupcat.RECORD.iter_unpack(raw[4:]))
+    names = [record[-1].rstrip(b"\0").decode("ascii") for record in records]
+    indexes = [names.index(filename) for filename, _, _ in LIBRARY]
+    assert indexes == sorted(indexes)
+    for index in indexes:
+        while index >= wiz.byte("in_libbase") + wiz.byte("in_librows"):
+            while wiz.byte("in_libfocus") < wiz.byte("in_librows"):
+                ui.press("KeyN")
+            base = wiz.byte("in_libbase")
+            ui.press("KeyT")
+            expect(wiz, "in_libbase", base + 3, "next group of disks")
+        while wiz.byte("in_libfocus") < index - wiz.byte("in_libbase"):
+            ui.press("KeyN")
+        _, title, _, filename = records[index]
+        expected = title.rstrip(b"\0") + b" (" + filename.rstrip(b"\0") + b")"
+        expect_title(wiz, "in_items", expected, 2 * wiz.byte("in_libfocus"))
+        ui.press("KeyT")
+        expect(wiz, "in_libchecked", 1, "library disk checked", add=index)
+    return indexes
+
+
+def copy_library(ui, wiz, root, indexes):
+    enter(ui, wiz, "P_LIBDISK", "first checked disk")
+    ui.press("Enter")
+    expect(wiz, "in_libfailed", 1, "wrong disk rejected")
+    assert "wrong" in wiz.caption().lower(), wiz.caption()
+    for i, (filename, image, _) in enumerate(LIBRARY):
+        expect(wiz, "in_libcurrent", indexes[i], "requested disk in catalog order")
+        expect_title(wiz, "in_head", b"Insert " + filename.encode("ascii"))
+        disk = root / image
+        shutil.copyfile(os88build.at("build/" + image), disk)
+        # Exercise both a second drive and swapping out the Setup floppy.
+        reply = ui.m.qmp(f'change floppy{1-i} "{disk}" raw')
+        assert not reply.strip(), reply
+        ui.press("Enter")
+        assert wiz.byte("in_libcurrent") > indexes[i], wiz.caption()
+    wiz.wait(P["P_DONE"], "after the last checked disk")
 
 
 def select_media(ui, wiz, network):
@@ -102,8 +159,23 @@ def select_media(ui, wiz, network):
     if not network:
         ui.press("KeyN")
         expect(wiz, "in_onlysys", 1, "setup disk only to be selected")
+    enter(ui, wiz, "P_LIBRARY", "release disk checklist")
+    assert wiz.byte("in_libcount") >= 2
+    if network:
+        left, top, _, _ = struct.unpack("<4H", wiz.mem("in_rad", 8))
+        for checked in (1, 0, 1):
+            wiz.click(left + 4, top + 4)
+            expect(wiz, "in_libchecked", checked, "toggle first checkbox by mouse", add=1)
+        indexes = [1]
+    else:
+        indexes = library_choices(ui, wiz)
     enter(ui, wiz, "P_DRIVE", "after selecting installation media", limit=120)
+    ui.press("KeyB")
+    wiz.wait(P["P_LIBRARY"], "Back to the library")
+    assert all(wiz.mem("in_libchecked", 1, i) == b"\x01" for i in indexes)
+    enter(ui, wiz, "P_DRIVE", "checked choices retained", limit=120)
     expect(wiz, "in_ndev", 1, "one disposable target disk")
+    return indexes
 
 
 def select_drivers(ui, wiz, network):
@@ -130,7 +202,7 @@ def select_drivers(ui, wiz, network):
 
 
 def run_case(root, network):
-    label = "NIC and apps disk" if network else "no NIC, setup disk only"
+    label = "NIC and apps disk" if network else "no NIC, core plus two library disks"
     print(f"Setup Wizard: {label}", flush=True)
     target = root / "target.img"
     with target.open("wb") as f:
@@ -149,12 +221,19 @@ def run_case(root, network):
     with os88ui.boot(str(SETUP), apps=str(apps), **boot) as ui:
         w = ui.wait_window("Install os8088")
         wiz = instwiz.Wizard(ui.m, ui.mo.click, w.i, w.x, w.y)
-        select_media(ui, wiz, network)
+        indexes = select_media(ui, wiz, network)
         select_drivers(ui, wiz, network)
         ui.press("Enter", done=False)
         wiz.ended("after confirming the install", limit=240)
         assert wiz.byte("in_lnext") == P["P_DONE"], wiz.caption()
-        enter(ui, wiz, "P_WIRE" if network else "P_DONE", "after the copy log")
+        if network:
+            enter(ui, wiz, "P_LIBDISK", "after the checked companion was copied")
+            expect(wiz, "in_libcurrent", 1, "optional disk prompt")
+            ui.press("Escape")
+            wiz.wait(P["P_WIRE"], "after skipping the selected disk")
+            expect(wiz, "in_libskips", 1, "one skipped disk")
+        else:
+            copy_library(ui, wiz, root, indexes)
         if network:
             ui.press("KeyN")
             expect(wiz, "in_wirepick", 1, "Open The Wire to be selected")
@@ -174,6 +253,9 @@ def run_case(root, network):
         assert Path(ui.m.flush()["path"]).read_bytes() == source_bytes, (
             "installation modified the running setup disk")
 
+    if not network:
+        for _, image, _ in LIBRARY:
+            assert (root / image).read_bytes() == Path(os88build.at("build/" + image)).read_bytes()
     system_folder = on_disk(target, instdeep.Vol(source_bytes), network)
     if network:
         assert wire_folder == system_folder, "Wire did not open from installed SYSTEM"

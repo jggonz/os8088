@@ -15191,16 +15191,17 @@ SOAK = [
     Row("setupwizard", "soak", py("tests/setupwizard.py"), 35.0,
         "SPEC.md 117.11: boot the shipped real-mode setup disk in QEMU, "
         "choose local media, write startup driver choices and boot the "
-        "installed volume. With no NIC, Setup copies only the system disk "
-        "and goes straight to Done. With an ISA NIC on restricted SLIRP, "
-        "Setup copies the paired apps disk and opens The Wire from the "
+        "installed volume. With no NIC, install the system and two checked "
+        "library disks after rejecting a wrong disk. With an ISA NIC on "
+        "restricted SLIRP, copy the paired apps disk, skip a checked disk "
+        "and open The Wire from the "
         "installed SYSTEM folder. Read the fixed disk back for driver "
         "settings, source bytes, the apps marker and the absent setup link. "
-        "Both installs and reboots took 29s with a cold symbol cache and "
-        "13s warm. Removing SOUND.DRV from a "
+        "Both installs and reboots took 20s warm. Removing SOUND.DRV from a "
         "private source disk fails at the driver availability check.",
         needs=("qemu", "mtools", "nasm"),
-        wants=("build/setup.img", "build/apps.img", "build/install.bin"),
+        wants=("build/setup.img", "build/apps.img", "build/install.bin",
+               "build/win16.img", "build/arcrel.img"),
         timeout=300),
     Row("setupfixed", "soak", py("tests/setupfixed.py"), 20.0,
         "SPEC.md 117.11.4: SeaBIOS boots Setup from a USB storage device and "

@@ -445,8 +445,3 @@ in_tx:       dw 0
 in_ty:       dw 0
 in_twide:    dw 0
 in_tstart:   dw 0
-
-in_tbuf      equ in_face_end
-in_ttrim     equ in_tbuf + INT_STRIDE * INT_ROWS
-in_tadvance  equ in_ttrim + INT_COUNT
-in_type_end  equ in_tadvance + INT_COUNT

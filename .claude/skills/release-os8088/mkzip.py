@@ -137,7 +137,8 @@ write the matching SETUP image and boot it in drive A. For USB, write
 SETUPUSB.IMG as a whole disk. For CD, burn SETUP.ISO as an image. The USB
 and CD installers include the companion software. Boot the installer using
 legacy BIOS, then select a separate hard disk. Setup opens automatically. It guides you through the source,
-hard disk and driver choices. The protected-mode images require a 286 or
+hard disk and driver choices. Check any optional application disks you want. Setup asks for each
+checked image by folder and filename after the base copy. The protected-mode images require a 286 or
 later, with at least 1MB of RAM."""),
 
     ("xt", "More software disks for a 360KB machine", """\
@@ -1129,6 +1130,17 @@ def main():
             for _, name, _, _ in files:
                 if not name.startswith("mega") and stale(os.path.join(bd, name), "make setup-media"):
                     return 1
+
+    # Optional disks may have been built since the last Setup image. Compare
+    # the catalogs inside the packed media to this exact release inventory.
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools"))
+    from os88setupcat import verify_setup
+    try:
+        verify_setup(Path(bd), globals())
+    except (OSError, ValueError, KeyError) as exc:
+        print(f"mkzip: {exc}; run make setup-media after building the library", file=sys.stderr)
+        return 1
 
     # kern_mega's SYSTEM disks carry ITS kernel, build/megak/kernel.sys: that
     # must be this tree's (no older than kern_big's), and each system disk no
