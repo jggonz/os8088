@@ -15116,7 +15116,7 @@ br_it_loc:  db 'Open Location...', 0
 br_it_save: db 'Save As...', 0
 br_it_downloads: db 'Downloads', 0
 br_m_bm:    db 'Bookmarks', 0
-br_it_bmnone equ br_it_none
+br_it_bmnone: db '(empty)', 0
 br_m_hist:  db 'History', 0
 br_it_none: db '(empty)', 0
 br_it_shortcuts: db 'Keyboard Shortcuts...', 0
@@ -15124,7 +15124,7 @@ br_m_go:    db 'Go', 0
 br_i_go:    dw br_it_top, br_it_bot, br_it_rel
 br_it_top:  db 'Top', 0
 br_it_bot:  db 'Bottom', 0
-br_it_rel equ br_s_rel
+br_it_rel:  db 'Reload', 0
 
 br_a_href:    db 'href', 0
 br_a_target:  db 'target', 0
@@ -15224,6 +15224,7 @@ TOASTSTR br_s_imgdl, 'No image during download'
 %define OS88UI_NOGLYPH          ; no check box or radio drawn here (SPEC.md 13.8.9)
 %define OS88UI_1BPP             ; OSAPI_SAVEU_1BPP: a greyed caption keeps its ink (SPEC.md 13.8.11)
 %include "os88ui.inc"           ; the standard button (SPEC.md 20.5.1)...
+%define OS88LINE_NOEDIT             ; the address bar keys and paints its own edits
 %include "os88line.inc"         ; ...and the one-line field the bar is
 %include "br15.inc"              ; Browser 1.5 clipboard, context and bookmarks
 %include "brnet.inc"            ; ...and the fetch (NET-STACK-PLAN stage D)

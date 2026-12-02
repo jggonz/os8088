@@ -28,7 +28,7 @@ br_dl_s_redirect:   db 'Too many or invalid redirects', 0
 br_dl_s_url:        db 'Invalid download URL', 0
 br_dl_s_cancel:     db 'Cancel', 0
 br_dl_s_exit:       db 'Exit', 0
-br_dl_s_no:
+br_dl_s_no:         db '--', 0
 br_dl_s_calc:       db '--', 0
 br_dl_s_speedunit:  db ' KB/s', 0
 br_dl_s_etaunit:    db ' sec', 0
@@ -816,14 +816,14 @@ br_dl_sockclose:
     pop ax
     ret
 
-br_dl_s_get equ br_s_get
+br_dl_s_get: db 'GET ', 0
 br_dl_s_http10: db ' HTTP/1.0', 13, 10, 0
 br_dl_s_host: db 'Host: ', 0
 br_dl_s_agent: db 13, 10, 'User-Agent: os8088 Browser 1.8', 0
 br_dl_s_conn: db 13, 10, 'Connection: close', 13, 10, 13, 10, 0
 
 br_dl_s_cl: db 'content-length:', 0
-br_dl_s_loc equ br_s_location
+br_dl_s_loc: db 'location:', 0
 br_dl_s_te: db 'transfer-encoding:', 0
 
 br_dl_tpl:

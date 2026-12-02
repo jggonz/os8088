@@ -22,6 +22,8 @@ file. A picture that is a map takes you to the place you click on it. A picture 
 It cannot open secure (`https`) sites by
 itself, because the encryption they use would take minutes on this machine.
 The os8088 web proxy, running on a modern computer, does that work for it.
+On CGA, each horizontal picture pixel takes two screen columns so the picture
+appears closer to its original proportions.
 
 ![The Browser showing its own manual page, opened from the floppy.](shot:browser-window){full}
 
