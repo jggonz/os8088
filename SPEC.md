@@ -23886,6 +23886,16 @@ is right on every machine anybody tests on and wrong on the one nobody does.
 
 ### 11.95.3 ...and it has no right border either
 
+On a 640×200 CGA the outlined window gains a column immediately to the
+left of its frame. The right outline already touches the drop shadow's
+right column. This makes both sides two columns wide across the window
+body, while keeping the published content origin, snapped width, title
+controls, hit rectangle and document layout. The added column belongs to
+the window for damage, clipping and coverage. A border flush with a display
+edge cannot extend onto the neighbouring monitor. On a multi-display
+desktop the left stroke widens only when its full height fits the CGA.
+Fullscreen, screen-spanning and desk windows retain their border rules.
+
 §11.95.2's argument is one sentence — *a border separates a window from what
 is beside it, and at the screen's left edge there is nothing beside it* — and
 it is word for word the argument for the **right** edge. What it actually did
@@ -31335,6 +31345,13 @@ control that is going to refuse. `OS88UI_DOWN` therefore yields to
 `OS88UI_DIS` exactly as `OS88UI_INK` does — §47 rule 1 again, state over
 decoration — while still performing the erase, because the ground it is being
 drawn over is a pressed button.
+
+On the 640×200 CGA, a standard push button has two columns of ink on
+each side and one row at the top and bottom. The button keeps its hit
+rectangle, caption centre, disabled pen and pressed ground. A caption or
+16-column icon with less than two spare columns on each side retains the
+one-column edge. The thin default ring remains a separate focus cue.
+A package-supplied face owns its drawing as before (§13.8.10).
 
 #### 13.8.1 The chrome boxes track the pointer, and the tracking is a PASS
 

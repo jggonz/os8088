@@ -747,6 +747,23 @@ OS88UI_BT_SIZE   equ 18
     add cx, cx
     add cx, cx                  ; CX = index * 8, the rect stride...
     add cx, [bx+OS88UI_BT_RECTS]
+%ifndef OS88UI_KERNEL
+ %ifdef OS88UI_BOWN
+    test di, OS88UI_OWN
+    jnz .skipkind                   ; the custom painter owns its shape
+ %endif
+    ; Resolve the destination on every draw. A moved button record still owns
+    ; the same window. A record staged without a window follows the front one.
+    push ax                         ; OWN painters receive the button index
+    push bx
+    mov bx, [bx+OS88UI_BT_WIN]
+    call OSAPI_FSX_CAPS             ; DL = that window's adapter
+    pop bx
+    pop ax
+ %ifdef OS88UI_BOWN
+.skipkind:
+ %endif
+%endif
     mov bx, [bx+OS88UI_BT_LABELS]
     mov si, [bx+si]             ; SI = the label
     mov bx, cx                  ; BX = the rect, and the body below is
@@ -764,6 +781,45 @@ OS88UI_BT_SIZE   equ 18
     jmp .out                    ; flags, which is the whole of its contract
 .std:
 %endif
+    ; BX is the resolved rect, SI its caption or image. Measure the content
+    ; once for both the inset and the centred position.
+%ifdef OS88UI_KERNEL
+    mov dl, [vid_kind]
+ %ifdef KERN_BIG
+    cmp byte [vid_ndisp], 1
+    jbe .kind
+    push bx
+    mov ax, [bx]
+    mov bx, [bx+2]
+    call KERNEL_SEG:wm_point_kind_f
+    mov dl, al
+    pop bx
+.kind:
+ %endif
+%endif
+    mov cx, 1
+%ifdef OS88UI_BIMG
+    mov ax, 16                      ; every picture is one word per row
+ %ifndef OS88UI_BIMGONLY
+    test di, OS88UI_IMG
+    jnz .measured
+    UI_WIDTH
+.measured:
+ %endif
+%else
+    UI_WIDTH
+%endif
+    cmp dl, VID_CGA
+    jne .side
+    mov dx, [bx+4]
+    sub dx, [bx]
+    sub dx, ax                      ; unused width minus one
+    cmp dx, 3                       ; four spare columns, two per side
+    jl .side
+    inc cx
+.side:
+    mov [os88ui_bedge], cx
+    push ax                         ; content width until the label or image
 %ifndef OS88UI_BIMG
 ; -----------------------------------------------------------------------------
 ; THE DRAWING BODY - os88ui_btn's own, inline (it was os88ui_bdraw)
@@ -860,14 +916,14 @@ OS88UI_BT_SIZE   equ 18
     mov bx, [di+2]
     mov cx, [di+4]
     mov dx, [di+6]
-    inc ax                      ; the interior, one pixel in from the frame
+    add ax, [os88ui_bedge]      ; the interior starts after the side stroke
     inc bx
-    dec cx
+    sub cx, [os88ui_bedge]
     dec dx
     UI_FILL
-    dec ax                      ; ...and back out to the frame
+    sub ax, [os88ui_bedge]      ; ...and back out to the frame
     dec bx
-    inc cx
+    add cx, [os88ui_bedge]
     inc dx
     ror bp, 1                   ; CF = OS88UI_DIS (bit 0), and the rol puts BP
     rol bp, 1                   ; back with CF still that bit: CDGRAY *and*
@@ -884,7 +940,7 @@ OS88UI_BT_SIZE   equ 18
                                 ; (DOWN sets no ink), which is what keeps the
                                 ; control the same size and in the same place
                                 ; whichever state it is in
-    UI_FRAME
+    call .frame
     test bp, OS88UI_DEF
     jz .label
     dec ax                      ; the default ring, 2px outside the frame -
@@ -897,7 +953,7 @@ OS88UI_BT_SIZE   equ 18
     inc dx
     UI_FRAME
 .label:
-    UI_WIDTH                    ; AX = the label's width in px; SI intact
+    pop ax                      ; measured caption width
     mov cx, [di+4]
     sub cx, [di+0]
     inc cx                      ; CX = the button's width
@@ -1004,21 +1060,14 @@ OS88UI_BT_SIZE   equ 18
     mov [os88ui_bk], ax
 
     ; --- the inner rect: the caption's or the picture's, centred ------------
+    pop cx                      ; caption or image width
+    mov ax, 8                   ; caption cell height
 %ifndef OS88UI_BIMGONLY
     test di, OS88UI_IMG
-    jz .txt
+    jz .cent
 %endif
-    mov al, [si+1]              ; rows
-    xor ah, ah
-    mov cx, 16                  ; one word a row: 16 wide
-%ifndef OS88UI_BIMGONLY
-    jmp short .cent
-.txt:
-    UI_WIDTH                    ; AX = the caption's width; SI intact
-    mov cx, ax
-    mov ax, 8                   ; ...and a cell is 8 rows
-.cent:                          ; CX = w, AX = h
-%endif
+    mov al, [si+1]              ; image rows
+.cent:
     mov dx, [ds:bp+4]
     sub dx, [ds:bp+0]
     inc dx
@@ -1049,7 +1098,7 @@ OS88UI_BT_SIZE   equ 18
     ; strip of negative size - a caption wider than its button is the caller's
     ; error and is drawn flush left, as os88ui_bdraw draws it
     mov ax, [ds:bp+0]
-    inc ax
+    add ax, [os88ui_bedge]
     cmp [os88ui_ir+0], ax
     jge .c1
     mov [os88ui_ir+0], ax
@@ -1061,7 +1110,7 @@ OS88UI_BT_SIZE   equ 18
     mov [os88ui_ir+2], ax
 .c2:
     mov ax, [ds:bp+4]
-    dec ax
+    sub ax, [os88ui_bedge]
     cmp [os88ui_ir+4], ax
     jle .c3
     mov [os88ui_ir+4], ax
@@ -1077,11 +1126,11 @@ OS88UI_BT_SIZE   equ 18
     mov al, [os88ui_bk+1]
     UI_INK
     mov ax, [ds:bp+0]           ; top strip: the full interior width, above
-    inc ax                      ; the inner rect
+    add ax, [os88ui_bedge]      ; the inner rect
     mov bx, [ds:bp+2]
     inc bx
     mov cx, [ds:bp+4]
-    dec cx
+    sub cx, [os88ui_bedge]
     mov dx, [os88ui_ir+2]
     dec dx
     cmp dx, bx
@@ -1107,7 +1156,7 @@ OS88UI_BT_SIZE   equ 18
     mov ax, [os88ui_ir+4]
     inc ax
     mov cx, [ds:bp+4]
-    dec cx
+    sub cx, [os88ui_bedge]
     cmp cx, ax
     jl .nr
     UI_FILL
@@ -1131,7 +1180,7 @@ OS88UI_BT_SIZE   equ 18
     mov bx, [ds:bp+2]
     mov cx, [ds:bp+4]
     mov dx, [ds:bp+6]
-    UI_FRAME
+    call .frame
 %ifndef OS88UI_BIMGONLY
     test di, OS88UI_DEF
     jz .inner
@@ -1289,6 +1338,54 @@ OS88UI_BT_SIZE   equ 18
     ret
 %endif
 
+    ; Four disjoint strips. Only a CGA button with space for the wide
+    ; sides takes this path; the ordinary frame has its own clip fast path.
+.frame:
+    cmp word [os88ui_bedge], 2
+    je .wide
+    UI_FRAME
+    ret
+.wide:
+%ifdef OS88UI_KERNEL
+    call KERNEL_SEG:wm_button_frame_f
+    ret
+%else
+    cmp bx, dx
+    je .row
+    push bx
+    push dx
+    mov dx, bx
+    UI_FILL                         ; top
+    pop dx
+    mov bx, dx
+    UI_FILL                         ; bottom
+    pop bx
+    inc bx
+    dec dx
+    cmp bx, dx
+    jg .ends
+    push cx
+    mov cx, ax
+    inc cx
+    UI_FILL                         ; the two left columns
+    pop cx
+    push ax
+    mov ax, cx
+    dec ax
+    UI_FILL                         ; the two right columns
+    pop ax
+.ends:
+    inc dx
+    dec bx
+    ret
+.row:
+    UI_FILL
+    ret
+%endif
+
+%ifndef OS88UI_KERNEL
+os88ui_bedge: dw 1
+%endif
 %ifdef OS88UI_BIMG
 os88ui_ir: dw 0, 0, 0, 0        ; the inner rect, and the pair - DATA, inline,
 os88ui_bk: dw 0                 ; for os88ui_armw's reason
@@ -3262,11 +3359,8 @@ os88ui_arec:
     dw os88ui_arlbl              ; OS88UI_BT_LABELS
     dw os88ui_arflg              ; OS88UI_BT_FLAGS
     dw 1                         ; OS88UI_BT_N      - ONE, always
-    dw 0                         ; OS88UI_BT_WIN    - os88ui_btn never reads
-                                 ; it, and the alert is not on the record's
-                                 ; gesture: os88ui_akey has Enter and Esc to
-                                 ; serve (SPEC.md 75.3), which os88ui_btnup
-                                 ; cannot
+    dw 0                         ; OS88UI_BT_WIN: the frontmost alert. It owns
+                                 ; its gesture through os88ui_akey (SPEC.md 75.3).
     dw 0                         ; OS88UI_BT_DOWN   - stays 0: the pressed
                                  ; look arrives in the FLAGS word instead,
                                  ; which is what OS88UI_LATCH already does and
@@ -6697,6 +6791,7 @@ section .bss
 ; for a different question. ctrl.inc's radio bitmaps carry the same rule in
 ; their own comment and had it right; this is what forgetting it costs.
 ; -----------------------------------------------------------------------------
+os88ui_bedge: resw 1            ; standard button side width under the gfx lock
 os88ui_krect: resw 4
 section .text                   ; ...and the one control's staging, which is
 os88ui_krlbl: dw 0              ; NOT .bss: it is DS-addressed as the rect is,

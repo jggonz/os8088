@@ -138,6 +138,19 @@ with os88ui.boot(SYS, apps=APPS, machine=MACHINE, quick=True) as ui:
           sum(grey0) < sum(live_fresh),
           "(ink %d vs %d)" % (sum(grey0), sum(live_fresh)))
 
+    if "cga" in MACHINE and not getattr(m, "bochs", False):
+        xc, yc = ui.chooser_button_xy(ui.CH_OPEN, w)
+        x1 = xc - geom.FM_BTN_W // 2
+        x2 = x1 + geom.FM_BTN_W - 1
+        raster = m.vram("cga")[2]
+        check("CGA button has two ink columns inside each edge",
+              list(raster[yc][x1 - 1:x1 + 3]) == [1, 0, 0, 1]
+              and list(raster[yc][x2 - 2:x2 + 2]) == [1, 0, 0, 1])
+        check("CGA window stroke is outside the aligned client",
+              w.x > 0 and (w.x + 1) % 8 == 0
+              and all(list(row[w.x - 1:w.x + 1]) == [0, 0]
+                      for row in raster[w.y + 1:w.y + 8]))
+
     # --- live -> live, by Down (kern_big: SPEC.md 22.26 moves a selection) ---
     # FDH_SEL again, and this time the greying does not flip, so 38.8 draws
     # nothing: the button must still be the freshly painted live one

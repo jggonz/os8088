@@ -8098,7 +8098,13 @@ fm_draw_core:
     mov cx, ax
     add cx, 62                  ; x2 = x1 + 62: rgt - 5, and rgt - 73
     lea dx, [bx+13]             ; y2 = cy + 15
+    cmp byte [vid_kind], VID_CGA
+    jne .thin_header
+    call KERNEL_SEG:wm_button_frame_f
+    jmp short .header_label
+.thin_header:
     call ct_cw_gfx_frame
+.header_label:
     mov cx, ax
     lea dx, [bx+2]              ; the label's baseline row, cy + 4
     ret

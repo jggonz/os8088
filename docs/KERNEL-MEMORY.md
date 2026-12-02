@@ -17,6 +17,14 @@ below were read off the tool at the last bless.
 
 ## The rules — THREE sentences, THREE quantities (and kern_mega's own)
 
+The CGA window and standard button side strokes (§11.95.3 and §13.8)
+share a resident four-strip painter. The displayed window owns an extra
+column outside the snapped client, so drag damage and clipping need the
+same geometry while the system disk is out. The button painter keeps one
+word of scratch under the graphics lock. Against `79f0ab835`, the measured
+allocation holds at 95,232 bytes on big and emu, 56,832 on small and
+61,952 resident after the protected-mode switch on mega.
+
 The optional CGA light pen (§9.17) occupies one 512-byte driver claim when
 enabled and uses the existing driver task stack. Merged with main
 `7b1a6345d` and its review fixes, `tools/os88rdiff.py kernel` measured

@@ -1735,6 +1735,16 @@ wm_usr_mark:
     ret                         ; package task (SPEC.md 11.96.17)
 
 ; -----------------------------------------------------------------------------
+%ifdef KERN_BIG
+; .cold button painter, two displays only. AX/BX = the control's virtual
+; origin, AL = the adapter containing that point. Clobbers AX and flags.
+wm_point_kind_f:
+    call vid_disp_of
+    call vid_kind_of
+    retf
+%endif
+
+; ---------------------------------------------------------------------------
 ; wm_kind_now - AL = the adapter kind window BX is standing on
 ; in:  BX = window ptr
 ; out: AL = a VID_* kind; every other register preserved
@@ -2740,6 +2750,28 @@ wm_rz_paint:
     mov dx, bx                  ; rect EXACTLY when the new rect swallowed the
     add dx, [wm_rz_oh]          ; old one
     call wm_dmg_union           ; AX,BX,CX,DX = the union, shadow included
+%ifdef KERN_BIG
+    cmp byte [vid_ndisp], 1
+    jbe .contain
+    cmp ax, [wm_rz_ox]          ; an old fringe at the union's left edge?
+    jne .contain
+    cmp ax, [si+W_X]
+    jne .contain
+    ; Growing across a stacked seam can withdraw the old fringe even at
+    ; the same x. Compare the actual left columns before taking the fast
+    ; containment path. DI is scratch in wm_rz_paint.
+    push ax
+    push si
+    mov si, wm_rz_ox - W_X      ; old geometry only, no flags in this record
+    call wm_record_left
+    mov di, ax
+    pop si
+    call wm_record_left
+    cmp di, ax
+    pop ax
+    jb .dmg
+.contain:
+%endif
     cmp ax, [si+W_X]            ; --- did the new rect swallow the old one?
     jne .dmg
     cmp bx, [si+W_Y]
@@ -2777,6 +2809,7 @@ wm_rz_paint:
 .dmgy:
     mov bx, [si+W_Y]
 .dmg:                           ; --- otherwise: the union, through the damage
+    call wm_motion_left
     call wm_paint_dmg           ; repaint
 .out:
     jmp kret_di
@@ -4716,16 +4749,76 @@ wm_hit_ttl_b:
 wm_win_rect_bx:
     mov si, bx
 wm_win_rect:
+    call wm_frame_rect
+    WM_CHROMELESS si
+    jnz .out
+    inc cx                      ; include the usual (+1,+1) drop shadow
+    inc dx
+.out:
+    ret
+
+; SI = window. The complete opaque frame in AX/BX/CX/DX, inclusive.
+; Clients still use W_X+1, so their snapped column and width stay aligned.
+wm_frame_rect:
     mov ax, [si+W_X]
     mov bx, [si+W_Y]
     mov cx, ax
     add cx, [si+W_W]
+    dec cx
     mov dx, bx
     add dx, [si+W_H]
-    WM_CHROMELESS si
-    jz .out
-    dec cx                      ; fullscreen draws no shadow (SPEC.md 11.2)
     dec dx
+    WM_CHROMELESS si
+    jnz wm_frame_left.out
+
+; AX/BX = logical frame origin, DX = last frame row. Return the drawn left
+; column in AX. Every other register survives. The left border cannot
+; extend into another display, including across a vertical stacking seam.
+wm_frame_left:
+    or ax, ax
+    jle .out
+%ifdef KERN_BIG
+    cmp byte [vid_ndisp], 1
+    jbe .primary
+    push cx
+    mov cx, ax
+    dec ax
+    call vid_span_one           ; columns x-1 and x, from the top to the foot
+    pop cx
+    jc .undo
+    push ax
+    call vid_disp_of
+    call vid_kind_of
+    cmp al, VID_CGA
+    pop ax
+    je .out
+.undo:
+    inc ax
+    ret
+.primary:
+%endif
+    cmp byte [vid_kind], VID_CGA
+    jne .out
+    dec ax
+.out:
+    ret
+
+; A move/resize can leave a column on the other display or across a seam.
+; Include one extra column in its damage on any two-card desktop. Frame
+; subtraction still uses the exact drawn area independently for each window.
+wm_motion_left:
+    WM_CHROMELESS si
+    jnz .out
+    or ax, ax
+    jle .out
+%ifdef KERN_BIG
+    cmp byte [vid_ndisp], 1
+    ja .wide
+%endif
+    cmp byte [vid_kind], VID_CGA
+    jne .out
+.wide:
+    dec ax
 .out:
     ret
 
@@ -4765,8 +4858,11 @@ wm_dmg_hit:
 ; this pass. ui_drag can say it, because a drag is only reached after a raise.
 ; -----------------------------------------------------------------------------
 wm_dmg_vacate:
+    push ax
+    call wm_motion_left
     call rect_put               ; <- AX..DX, four adjacent words
     dw wm_dmg_st1
+    pop ax
     mov [wm_dmg_stwin], si
     ret
 
@@ -5647,15 +5743,33 @@ wm_win_over:
 ; -----------------------------------------------------------------------------
 wm_ovl:
     push ax
-    mov ax, [bx+W_X]            ; A.left past B's right edge?
+    mov ax, [bx+W_X]            ; B's last occupied (or exclusive) column
     add ax, [bx+W_W]
     sub ax, dx
     cmp [di+W_X], ax
-    jg .no
-    mov ax, [di+W_X]            ; A's right edge + shadow short of B.left?
+    jle .leftb
+    inc ax                      ; only an immediately adjacent pair can
+    cmp [di+W_X], ax            ; overlap through the CGA's outside column
+    jne .no
+    push si
+    mov si, di
+    call wm_edge_overlap
+    pop si
+    je .no
+.leftb:
+    mov ax, [di+W_X]
     add ax, [di+W_W]
     cmp ax, [bx+W_X]
-    jl .no
+    jge .ys
+    inc ax
+    cmp ax, [bx+W_X]
+    jne .no
+    push si
+    mov si, bx
+    call wm_edge_overlap
+    pop si
+    je .no
+.ys:
     mov ax, [bx+W_Y]            ; A.top past B's bottom edge?
     add ax, [bx+W_H]
     sub ax, dx
@@ -5667,6 +5781,35 @@ wm_ovl:
     jl .no
     CLC_OR_STC .no              ; (kernel size pass 17: -2 against two exits;
     pop ax                      ; only CF is the answer) - a pop touches no flag
+    ret
+
+; AX = [SI+W_X] at a one-column gap. ZF clear when the left
+; stroke occupies the gap. This is off the normal overlap path.
+wm_edge_overlap:
+%ifndef REDRAWFULL
+    cmp si, [wm_su_pcrp]        ; precover can pass a geometry-only record
+    je .look                    ; (a conservative overlap only asks to bank)
+%endif
+    WM_CHROMELESS si
+    jnz .thin
+.look:
+    call wm_record_left         ; the caller reloads AX after the comparison
+.thin:
+    cmp ax, [si+W_X]
+    ret
+
+; Only x/y/height are read, so this is valid for wm_rz_ox - W_X too.
+wm_record_left:
+    push bx
+    push dx
+    mov ax, [si+W_X]
+    mov bx, [si+W_Y]
+    mov dx, bx
+    add dx, [si+W_H]
+    dec dx
+    call wm_frame_left
+    pop dx
+    pop bx
     ret
 
 ; -----------------------------------------------------------------------------
@@ -6307,16 +6450,11 @@ wm_ttl_rect:
 ; window, which has no shadow (SPEC.md 11.2). AX/DX/CX/SI = that rect after.
 ; wm_covered and wm_chrome_clip each built it; it falls into the seed.
 wm_seed_frame:
-    mov ax, [bx+W_X]
-    mov dx, [bx+W_Y]
-    mov cx, ax
-    add cx, [bx+W_W]
+    push bx
+    call wm_win_rect_bx
     mov si, dx
-    add si, [bx+W_H]
-    WM_CHROMELESS bx
-    jz wm_clip_seed
-    dec cx
-    dec si
+    mov dx, bx
+    pop bx
 wm_clip_seed:
     mov [wm_clip_tab+WCR_X1], ax
     mov [wm_clip_tab+WCR_Y1], dx
@@ -6500,33 +6638,33 @@ wm_clip_clear:
 ;
 ; So the dither subtracts the frame only, and the shadow's L is dithered and
 ; then drawn over: a 1px double-draw down two edges, against a stale pixel.
-wm_clip_subf:                   ; the two differ by ONE, on each far edge:
-    push ax                     ; the FRAME's rect is inclusive and the
-    push dx                     ; OCCUPIED one carries the drop shadow
-    mov dx, 1
+wm_clip_subf:                   ; opaque frame (desktop dither)
+    stc
     jmp short wm_clip_subg
-
-wm_clip_sub:
-%ifdef KERN_BIG
-    WM_CHROMELESS bx            ; no shadow: the occupied rect IS the frame,
-    jnz wm_clip_subf            ; or a widget's x+w column and y+h row are
-%endif                          ; subtracted and owed by nobody (SPEC.md
-    push ax                     ; 11.103.1)
-    push dx
-    xor dx, dx
+wm_clip_sub:                    ; occupied rectangle (window occlusion)
+    clc
 wm_clip_subg:
-    mov ax, [bx+W_X]
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    mov si, bx
+    jnc .occupied
+    call wm_frame_rect
+    jmp short .store
+.occupied:
+    call wm_win_rect
+.store:
     mov [wm_cl_ox1], ax
-    add ax, [bx+W_W]
-    sub ax, dx
-    mov [wm_cl_ox2], ax
-    mov ax, [bx+W_Y]
-    mov [wm_cl_oy1], ax
-    add ax, [bx+W_H]
-    sub ax, dx
-    mov [wm_cl_oy2], ax
-    pop dx                      ; both are documented "clobbers: flags", so
-    pop ax                      ; DX goes back
+    mov [wm_cl_oy1], bx
+    mov [wm_cl_ox2], cx
+    mov [wm_cl_oy2], dx
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
 wm_clip_subr:                   ; ...and the walk, from those four words
     push ax
     push si
@@ -10501,6 +10639,49 @@ wm_su_try:
     jmp kret_di
 
 ; -----------------------------------------------------------------------------
+; wm_wide_frame - a CGA outline, one row at the top and bottom, two
+; columns at the left. SI = 0 for the window's single right column (next
+; to its shadow), 1 for a button's double right. AX..DX = inclusive rect.
+; Both columns of a snapped left edge share a byte, so one gfx_fill masks
+; them at the price of one column. Each corner is painted once.
+wm_button_frame_f:
+    push si
+    mov si, 1
+    call wm_wide_frame
+    pop si
+    retf
+wm_wide_frame:
+    push dx
+    mov dx, bx
+    call gfx_fill
+    pop dx
+    cmp bx, dx
+    je .out
+    push bx
+    mov bx, dx
+    call gfx_fill
+    pop bx
+    inc bx
+    dec dx
+    cmp bx, dx
+    jg .ends
+    push cx
+    mov cx, ax
+    inc cx
+    call gfx_fill
+    pop cx
+    push ax
+    mov ax, cx
+    sub ax, si
+    call gfx_fill
+    pop ax
+.ends:
+    inc dx
+    dec bx
+.out:
+    ret
+
+; ---------------------------------------------------------------------------
 ; wm_draw_shadow - a window's drop shadow, the L at (+1,+1) (SPEC.md 11.91.4)
 ; in:  DI = the window; [gfx_color] = CBLACK; gfx lock held, region as the
 ;      caller left it
@@ -10614,6 +10795,13 @@ wm_draw_win:
     call wm_flush               ; border (SPEC.md 11.95.3). push/pop write no
     pop bx                      ; flags, so the answer survives to the branch
     jc .frame2
+    call wm_frame_left
+    cmp ax, [di+W_X]
+    je .thin
+    xor si, si                  ; the right frame column adjoins the shadow
+    call wm_wide_frame
+    jmp short .shadow
+.thin:
     call gfx_frame
     jmp short .shadow
 .frame2:
