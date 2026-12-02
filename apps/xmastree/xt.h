@@ -146,6 +146,8 @@ int  xt_to_display_y(int ly);
 #define XT_SLICE_PIT   47700u   /* a slice's time: 40 ms of pit_now (838 ns) */
 #define XT_KICK_TICKS  3        /* a wake not served in 3 ticks is posted again */
 #define XT_WAKE_SLICES 6        /* slices one wake may run while nothing is queued */
+#define XT_SLICE_RUN   3        /* strips past 40 ms one wake slice may run (round 3 item 3) */
+extern int xt_slice_long;       /* the wake's slice: it ends for input, not for 40 ms */
 #define XT_MIN_ROWS    8        /* a strip's floor: its fixed cost (the tree's
                                  * clip, the chrome's panel, bx_out's call) is
                                  * worth ~2-6 rows on the XT (xmperf) */
@@ -193,6 +195,12 @@ void xt_preview_off(void);
  * (x, y, w, h) display; called for EVERY strip after the room, inside
  * bx_new/bx_out: draw with bx_ and gk_ only, reject cheaply. UI lane.      */
 void xt_ui_strip(int x, int y, int w, int h);
+#define xt_ui_panel ovl_xt_ui_panel
+int  xt_ui_panel(int *r);       /* an open dialog's panel, x y w h: 1, else 0 */
+#define xt_prior ovl_xt_prior
+void xt_prior(int x, int y, int w, int h);   /* the acted-on rect: drains first */
+#define xt_ui_relayout ovl_xt_ui_relayout
+int  xt_ui_relayout(void);      /* a moved layout's widget rebuild, now: 1 = it ran */
 
 /* ---- packs, art claims and lazy parts (4, 11, 12) ------------------------ */
 extern int xp_owed;
@@ -236,8 +244,8 @@ extern int xt_base_room, xt_base_rows, xt_base_depth, xt_tree_id, xt_tree_depth;
 extern unsigned xt_glass_paras;
 extern int xt_loading;          /* a load is running */
 /* the radio across disk work (qa3-09, xt_pack.c): hold before an
- * operation's first disk call, owe at its end; the timer resumes it when
- * the repaint has drained (xt_mus_tick while xt_mus_wait) */
+ * operation's first disk call, owe at its end; the timer resumes it 3 ticks
+ * later (xt_mus_tick while xt_mus_wait), repaint or not */
 #define xt_mus_hold ovl_xt_mus_hold
 #define xt_mus_owe ovl_xt_mus_owe
 #define xt_mus_tick ovl_xt_mus_tick

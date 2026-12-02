@@ -417,6 +417,36 @@ input is still drawing (`xt_perf_input_up`). The click's room strip is not
 its DONE (`xt_perf_settle` at the callback's end). XT: placement first
 feedback 73-91 ms (`tests/xmrt/xmperf.py`, `xmprof.py --place`).
 
+7.4.3 **One priority rule, and the music between builds** (round 3).
+- **Priority.** The rect that drains first is the first that applies:
+  1. An open dialog's panel (`xt_ui_panel`). The panel is clean long before
+     the screen beneath has repainted (qa3-11).
+  2. The widget the last input acted on (`xt_prior` from `xu_prior`): the
+     card under a click, or the focused widget after a key.
+  3. The room.
+  The first queued rect that meets it is cut to the part inside, which goes
+  to the head; the rest is queued behind.
+- **Music between builds.** An input callback gives the music its turn
+  before its work and again between its build and its slice. A key the UI
+  passes on builds nothing. The wake gives the music its turn first, then
+  runs a moved layout's widget build as its own step (`xt_ui_relayout`),
+  then the strips, with a turn between each.
+- **Long wake slices.** A wake's slice ends for input, not after its 40 ms:
+  it stops when a key is in the ROM's type-ahead buffer (0040:001A/001C) or
+  a click is in the kernel's queue. Failing that, it runs at most
+  `XT_SLICE_RUN` strips past 40 ms under one lock, so the pointer and the
+  timer still get their turn.
+- **XT measurements.**
+  - Longest music-tick gap in a window repaint: 172-186 ms (was 433). That
+    is one strip.
+  - Window repaint: 5.36 s (was 5.74 at this head, 6.29 at ruling 5).
+  - Gaps between slices: 38 x 19 ms, down from 62.
+  - Space selector, Right arrow: the new card is drawn first, at 420 ms (its
+    own strip). Before, other damage came at 440 ms and the card at 890.
+  - The disk prompt over a repainting selector: its panel is final at
+    1.6 s of a 7.0 s repaint. Before, 6.4 s of 6.8 s.
+  - Check: `tests/xmrt/xmprio.py`, `xmprof.py --gaps`.
+
 7.5 **Interfaces** the renderer gives the other lanes are in `xt.h` (section 13).
 
 ## 8. Interface and flows
@@ -499,17 +529,17 @@ flushed to a MIDI port.
 cannot keep time across a BIOS transfer, so before an operation's first
 disk call (`xt_mus_hold`) every note goes off on every route. That covers a
 pack load, a part fetch (thumbnails, the bank) and a scene or settings file.
-An operation's end (`xt_mus_owe`) does not resume it. The timer resumes it
-once the operation is over and 3 more ticks have passed: its repaint has
-drained, and no selector or dialog of it is still open. Such a selector or
-dialog is the choice after a selector's thumbnail read, a question, or an
-insert-disk prompt. So the reads of one operation, a thumbnail read and the
-load its choice starts, and a room and its tree sound no blip between them.
-It resumes where it paused, at tempo: `gkm_pause(0)` restarts the clock, so
-nothing is caught up. A screen that touches no disk never pauses it. That
-includes paging a selector whose pictures are in memory, tabs and dialogs.
-Settings writes SYSTEM.CFG only when a setting changed. XMASCGA resumes at
-the operation's end. Check: `tests/xmrt/xmpause.py`.
+At the operation's end (`xt_mus_owe`) the timer counts 3 ticks and resumes
+it, whether or not the repaint is still draining: a repaint makes no disk
+call, and the music plays through it. A hold within those ticks (the next
+read of the same operation, such as a room and then its tree) cancels them,
+so the reads of one operation sound no blip between them. Separate
+operations are separate pauses: a selector's pictures, then the load after
+the pick. It resumes where it paused, at tempo: `gkm_pause(0)` restarts the
+clock, so nothing is caught up. A screen that touches no disk never pauses
+it. That includes paging a selector whose pictures are in memory, tabs and
+dialogs. Settings writes SYSTEM.CFG only when a setting changed. XMASCGA
+resumes at the operation's end. Check: `tests/xmrt/xmpause.py`.
 
 ## 10. Persistence
 
