@@ -267,10 +267,8 @@ void xu_swap_go(void)
     /* this window's art goes back BEFORE the other program loads, so it
      * loads low and leaves one hole for this program to come back into
      * (it asks 140 KB free at its first wake); a refusal re-reads it */
-    xt_pf_release();
-    r = xt_swap_give("XMASCGA.O88", &xt_home);
+    r = ovl_xt_swap_out("XMASCGA.O88", &xt_home);  /* probe, release, give, reload (qa2-11) */
     if (r == XT_F_OK) { xu_quit(); return; }
-    xt_pf_reacquire();
     xu_say(TU_EMPTY);
     if (r == XT_SW_MISSING) xu_ask(Q_MSG, TU_CGAMISS1, TU_CGAMISS2);
     else if (r == XT_SW_NOMEM) xu_ask(Q_MSG, TU_CGANOMEM1, TU_CGANOMEM2);
