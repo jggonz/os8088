@@ -375,6 +375,18 @@ cell per dot; fire steps a 3-frame flame; the cat idles every few seconds;
 twinkle toggles a few bulbs. Auto quality is Low on an 8088/8086
 (`OSAPI_CPU_INFO`), Normal otherwise.
 
+7.4.1 **Input before animation** (qa1-14). Snow, fire, the cat and twinkle
+stand still while a dialog or a selector is up (`xt_ui_modal`); the music
+plays on. No effects step runs within 2 timer ticks of a key or a click
+(`xt_fx_quiet`), and a wake that finds an event already queued steps aside
+once and is posted again behind it. A rect inside an open dialog's panel is
+neither cut at the room's edges nor composed over the room: the panel fills
+its face. A typed character in the Save dialog runs no UI build: the field's
+widget key moves by the new text, Save's by its grey at an empty name, and
+those are the only rects invalidated (`xu_echo`). XT target: key to echo
+<= 150 ms at any effects setting; nine letters at 5 keys/s lose none
+(`tests/xmrt/xmtype.py`).
+
 7.5 **Interfaces** the renderer gives the other lanes are in `xt.h` (section 13).
 
 ## 8. Interface and flows

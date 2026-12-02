@@ -282,7 +282,8 @@ int xt_ui_key(int ascii, int scan)
     if (xu_pend_go) return 1;           /* a load is asked for: it runs first */
     xu_locked = 1;
     r = xu_key(ascii, scan);
-    xu_sync();
+    if (xu_echoed) xu_echoed = 0;       /* the field's text alone (qa1-14) */
+    else xu_sync();
     xu_locked = 0;
     return r;                           /* 1: consumed, the platform does not see it */
 }
@@ -329,6 +330,14 @@ int xt_ui_may_close(void)
     xt_flush();
     xu_locked = 0;
     return 0;
+}
+
+int xu_echoed;
+
+/* qa1-14: a dialog or a selector is up - the effects stand still (music plays) */
+int xt_ui_modal(void)
+{
+    return xu_ready && (xu_dlg || xu_scr == XU_S_SPACE || xu_scr == XU_S_TREE);
 }
 
 int xt_ui_room_shown(void)

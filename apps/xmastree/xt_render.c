@@ -25,6 +25,7 @@ static int xt_pf_armed, xt_pf_full;     /* the stopwatch's open spans */
 static int xt_pf_gapon;
 #ifdef XT_UI_HAS_BOX
 static int xt_nbx, xt_bxroom, xt_bx_stale = 1;  /* the cutter's boxes (below) */
+int xt_inv_keep;                        /* the invalidation moves no box (a field's text) */
 #endif
 #ifdef XT_PF_LONGSTRIPS
 int xt_pf_long[XT_PF_LONGN][6], xt_pf_nlong;  /* the long strips, for xmperf */
@@ -113,9 +114,12 @@ void xt_invalidate(int x1, int y1, int x2, int y2)
     xt_mx1 = xt_lr[XT_LR_ROOM][0]; xt_my1 = xt_lr[XT_LR_ROOM][1];
     xt_mx2 = xt_mx1 + XT_ROOM_W - 1; xt_my2 = xt_my1 + (int)xt_rows - 1;
 #ifdef XT_UI_HAS_BOX
-    if (xt_bxroom || !xt_in_room(x1, y1, x2, y2)) xt_bx_stale = 1;
+    if (!xt_inv_keep && (xt_bxroom || !xt_in_room(x1, y1, x2, y2))) xt_bx_stale = 1;
 #endif
-    if (!xt_meets_room(x1, y1, x2, y2) || xt_in_room(x1, y1, x2, y2)) {
+    /* inside a dialog's panel the room is not composed: one rect, not cut
+     * at the room's edges (qa1-14: a typed letter is one strip) */
+    if (!xt_meets_room(x1, y1, x2, y2) || xt_in_room(x1, y1, x2, y2)
+        || xt_ui_covered(x1, y1, x2 - x1 + 1, y2 - y1 + 1)) {
         xt_inval1(x1, y1, x2, y2);
         return;
     }
@@ -529,7 +533,7 @@ static void ovl_xt_room_first(void)
 
 static int xt_render_strip(void)
 {
-    int x, y, w, h, n, rows, bpr, ground, inroom, cols, kind, learn, cutr;
+    int x, y, w, h, n, rows, bpr, ground, inroom, cols, kind, learn, cutr, shown;
     unsigned t0, left, per, cost;
     if (xt_qn > 1) ovl_xt_room_first();
     x = xt_q[0][0]; y = xt_q[0][1];
@@ -572,13 +576,17 @@ static int xt_render_strip(void)
     xt_spent += n * bpr;
     /* a strip wholly inside the room is covered by the base: no ground fill */
     inroom = xt_base && !kind && y + n <= xt_lr[XT_LR_ROOM][1] + (int)xt_rows;
-    ground = inroom ? -1 : XT_C_NAVY;
+    /* under a dialog's panel the room is not composed: the panel fills its
+     * face (qa1-14: a typed letter's strip is the field, not the room) */
+    cutr = xt_ui_covered(x, y, w, n);   /* (cutr is spent: the panel's face) */
+    shown = !cutr && xt_ui_room_shown();
+    ground = cutr || (inroom && shown) ? -1 : XT_C_NAVY;
     xt_pf_mark(XT_PF_STRIP);
     bx_new(x, y, w, n, ground);
     xt_pf_rows += n;
     if (!kind) xt_pf_rrows += n;
     xt_pf_mark(XT_PF_PHASE);
-    if (xt_ui_room_shown()) xt_room_compose(x, y, w, n);
+    if (shown) xt_room_compose(x, y, w, n);
     xt_pf_add(XT_PF_COMPOSE, XT_PF_PHASE);
     xt_pf_mark(XT_PF_PHASE);
     xt_ui_strip(x, y, w, n);

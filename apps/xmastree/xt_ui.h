@@ -239,6 +239,8 @@ extern char xu_sb[64], xu_sq[2][64];
 #define xu_dlg_build ovl_xu_dlg_build
 #define xu_dlg_act ovl_xu_dlg_act
 #define xu_dlg_key ovl_xu_dlg_key
+#define xu_lkey ovl_xu_lkey
+#define xu_echo ovl_xu_echo
 #define xu_ask ovl_xu_ask
 #define xu_open ovl_xu_open
 #define xu_close_dlg ovl_xu_close_dlg
@@ -397,6 +399,9 @@ void xu_sel_use(void);
 void xu_dlg_build(void);
 void xu_dlg_act(int a, int n);
 int  xu_dlg_key(int ascii, int scan);
+int  xu_lkey(const char *s);
+int  xu_echo(int k0, int empty);    /* qa1-14: only the name changed */
+extern int xu_echoed;           /* the last key was such an echo: no build */
 void xu_ask(int kind, const char *l1, const char *l2);
 void xu_open(int dlg);
 void xu_close_dlg(void);
