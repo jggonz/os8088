@@ -286,6 +286,10 @@
 #define TU_TREENOT XT_T(0x1114)   /* "The tree was not changed." */
 #define TU_SPACENOT XT_T(0x1115)   /* "The space was not changed." */
 #define TU_ONETOPPER XT_T(0x1116)   /* "The topper spot is taken." */
+#define TU_NEEDPROG1 XT_T(0x1117)   /* "Insert the program disk" */
+#define TU_NEEDPROG2 XT_T(0x1118)   /* "(the one you started Christmas Tree Decorator from)" */
+#define TU_NPSAVE XT_T(0x1119)   /* "Not saved: that needs the program disk." */
+#define TU_NOPICS XT_T(0x111A)   /* "Pictures need the program disk." */
 #define XT_TX_CAT 1
 #define XT_TX_HELP 2
 #define TH_KEYS 0x1400

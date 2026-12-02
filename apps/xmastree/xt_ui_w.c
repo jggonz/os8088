@@ -592,10 +592,14 @@ void xu_draw(int i)
         return;
     }
     /* the focus ring: 2 px INSIDE the rect (its extent stays the control's
-     * own), and only while the keyboard drives - a click moves the focus
-     * without a redraw. White; black on a 1 bpp cell's white face. */
-    if ((f & F_FOCUS) && xu_bykey && k != K_FIELD && w > 6 && h > 6) {
-        c = xu_mono() && k == K_CELL ? XT_C_BLACK : XT_C_WHITE;
+     * own; a cell's inside its selection ring), and only while the keyboard
+     * drives - a click moves the focus without a redraw. Gold, as Help
+     * says; black on a gold face (primary, selected) and on a 1 bpp light
+     * face; white on a 1 bpp dark one. */
+    if ((f & F_FOCUS) && xu_bykey && k != K_FIELD && w > 10 && h > 10) {
+        m = (f & (F_ON | F_PRIM)) && k != K_CELL;
+        c = xu_mono() ? (m || k == K_CELL ? XT_C_BLACK : XT_C_WHITE) : m ? XT_C_BLACK : XT_C_GOLD;
+        if (k == K_CELL) { x += 2; y += 2; w -= 4; h -= 4; }
         xu_ring(x, y, w, h, c, 0);
         xu_ring(x + 1, y + 1, w - 2, h - 2, c, 0);
     }

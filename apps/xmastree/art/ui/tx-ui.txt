@@ -311,3 +311,9 @@ TU_SPACENOT "The space was not changed."
 
 # qa1-03: a tree with one topper spot
 TU_ONETOPPER "The topper spot is taken."
+
+# the program disk is out (XT_F_NEEDPROG, qa2-01): the prompt and its Cancel
+TU_NEEDPROG1 "Insert the program disk"
+TU_NEEDPROG2 "(the one you started Christmas Tree Decorator from)"
+TU_NPSAVE "Not saved: that needs the program disk."
+TU_NOPICS "Pictures need the program disk."

@@ -249,6 +249,7 @@ extern char xu_sb[64], xu_sq[2][64];
 #define xu_open ovl_xu_open
 #define xu_close_dlg ovl_xu_close_dlg
 #define xu_disk ovl_xu_disk
+#define xu_needprog ovl_xu_needprog
 #define xu_run_pend ovl_xu_run_pend
 #define xu_btn ovl_xu_btn
 #define xu_switch ovl_xu_switch
@@ -407,6 +408,7 @@ void xu_ask(int kind, const char *l1, const char *l2);
 void xu_open(int dlg);
 void xu_close_dlg(void);
 void xu_disk(int code);
+void xu_needprog(int what);
 void xu_run_pend(void);
 void xu_do_pend(int r);
 const char *xu_pend_cancel(void); /* drop xu_pend as Cancel does; what to say */

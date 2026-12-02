@@ -92,6 +92,20 @@ void xu_disk(int code)
     xu_open(XU_D_DISK);
 }
 
+/* The program disk is out (XT_F_NEEDPROG: scene's saves and loads, the
+ * selectors' pictures): ask for it by name. `what` is the slot a save
+ * retries, -1 a load (xu_pend retries it), -2 the pictures. */
+#define XU_DC_PROG 99                   /* xu_dcode: the program disk */
+static int xu_npwhat;
+void xu_needprog(int what)
+{
+    xu_npwhat = what;
+    xu_dcode = XU_DC_PROG;
+    xu_cpy(xu_dq[0], TU_NEEDPROG1);
+    xu_cpy(xu_dq[1], TU_NEEDPROG2);
+    xu_open(XU_D_DISK);
+}
+
 /* ---- drawing a slot row ----------------------------------------------- */
 void xu_dlg_slot(int i)
 {
@@ -347,6 +361,7 @@ int xu_save_to(int slot)
     xt_stage_cancel();
     xt_name_set(xu_name);
     r = xt_files_save_slot((XTWord)slot);
+    if (r == XT_F_NEEDPROG) { xu_needprog(slot); return 0; }
     if (r != XT_F_OK) { xu_fmsg(r); return 0; }
     xt_dir_st[slot] = XT_SLOT_USED;
     xu_cpy(xt_dir_name[slot], xt_name);
@@ -379,6 +394,12 @@ static void xu_answer(int k)
     q = xu_qkind;
     if (xu_dlg == XU_D_DISK) {
         xu_close_dlg();
+        if (xu_dcode == XU_DC_PROG && xu_npwhat != -1) {    /* a save or the pictures */
+            if (xu_npwhat == -2) { if (k) { xu_thumb_off = 1; xu_say(TU_NOPICS); } return; }
+            if (k == 0) xu_save_to(xu_npwhat);
+            else xu_say(TU_NPSAVE);     /* the scene stays unsaved, said plainly */
+            return;
+        }
         if (k == 0 && xu_dcode != XP_E_NOMEM && xu_pend != P_NONE) { xu_run_pend(); return; }
         xu_say(xu_pend_cancel());
         return;
