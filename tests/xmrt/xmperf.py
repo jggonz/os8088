@@ -16,6 +16,9 @@ table (tests/xmrt/xmdrive.py):
   (6 s idle)    the radio playing, no effects: room_rows must stay 0
   Change Space  -> London: LOAD, FIRST, DONE (the card click is the input)
   gift + click  the Room tab's first gift placed on the floor: FIRST, DONE
+                (placement_gift = the FIRST item in a fresh scene, reported)
+  click again   the same gift 48 px right, a scene that already has an item:
+                FIRST, DONE (placement_next = the "next item", the 600 ms gate)
   Snow          the toolbox toggle + 6 s (Low tier on an 8088): SLICE, TICK
 It also reports the package's image/bss/overlay and the claims it holds.
 """
