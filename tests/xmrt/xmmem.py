@@ -12,6 +12,9 @@ package's claims as after the first, and a (room, tree) pair visited again
 holds exactly the bytes it held the first time - no claim leaks or grows.
 
     python3 tests/xmrt/xmmem.py [--apps IMG] [--machine NAME] [--n 10]
+
+The acceptance machine is os8088_xt_vga_sb_144 (640 KB, VGA, AdLib + Sound
+Blaster, so SOUND.DRV is loaded; 1.44 MB drives for the test disk).
 """
 import argparse
 import json
@@ -55,7 +58,7 @@ def settle(D, m):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--apps", default="build/xmsynth/xmtest-good.img")
-    ap.add_argument("--machine", default="os8088_xt_vga_144")
+    ap.add_argument("--machine", default="os8088_xt_vga_sb_144")
     ap.add_argument("--n", type=int, default=10)
     ap.add_argument("--out", default=os.path.expanduser("~/Repos/xmastree-logs/rt-mem.json"))
     a = ap.parse_args()
@@ -69,6 +72,10 @@ def main():
         rep["before"] = [{"seg": "%04X" % c.seg, "bytes": c.para * 16, "who": heapmap.owner(c.own)}
                          for c in h0.claims]
         rep["arena_free_before"] = sum(p for b, p in h0.runs(drop_purgeable=True)) * 16
+        sseg = M._u16(m.read(M._drvword(m, 0), 2))    # drv_tab row 0 is the sound driver
+        rep["sound_drv_seg"] = "%04X" % sseg
+        print("SOUND.DRV", "loaded at %04X" % sseg if sseg else "NOT loaded",
+              "| arena free before launch", rep["arena_free_before"])
         w = ui.open("XMASTREE.O88")
         D = Drive(ui, w, syms, Mouse(marty=m))
         D.to_editor(1, 1)
