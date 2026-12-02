@@ -275,6 +275,7 @@ void xu_swap_go(void)
      * (it asks 140 KB free at its first wake); a refusal re-reads it */
     r = ovl_xt_swap_out("XMASCGA.O88", &xt_home);  /* probe, release, give, reload (qa2-11) */
     if (r == XT_F_OK) { xu_quit(); return; }
+    if (r == XT_F_NEEDPROG) { xu_needprog(-3); xu_sync(); return; }    /* a content disk is in (qa2-22) */
     xu_say(TU_EMPTY);
     if (r == XT_SW_MISSING) xu_ask(Q_MSG, TU_CGAMISS1, TU_CGAMISS2);
     else if (r == XT_SW_NOMEM) xu_ask(Q_MSG, TU_CGANOMEM1, TU_CGANOMEM2);
@@ -312,9 +313,12 @@ static void xu_arrows_go(int pv)
     /* a cursor move changes no widget: its own rect is invalidated, and a
      * rebuild each tick would eat the time the repeats need (a nudge does
      * change the scene: it syncs) */
-    if (xu_tool && xt_sel < 0) xt_kick();
-    else xu_sync();
+    if (!(xu_tool && xt_sel < 0)) xu_sync();
     xu_locked = 0;
+    /* qa1-16: this runs from the TICK as well as from a key, and xu_sync does
+     * not kick while locked - so whatever it queued (a nudged item's rect)
+     * waited for the next input. Kick here, in both cases. */
+    if (xt_queue_busy()) xt_kick();
 }
 
 int xt_ui_key(int ascii, int scan)

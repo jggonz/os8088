@@ -44,8 +44,12 @@ static struct os88_place xt_sw_back;
 static int xt_sw_have;                  /* a fresh hand-off is waiting */
 static XTByte xt_sw_probe[2];
 
-/* Is `pkg` in the launch folder `home`? XT_F_OK, XT_SW_MISSING, or
- * XT_F_NOMEDIA (the folder cannot be reached: the program disk is out).
+/* Is `pkg` in the launch folder `home`? XT_F_OK; XT_F_NEEDPROG when THIS
+ * program's own file is not there either - on a floppy that is the program
+ * disk being out (a content disk in its place, qa2-22), so the caller asks
+ * for it with its existing prompt; XT_SW_MISSING only when our own file is
+ * there and the other is not (always the case on a fixed disk); XT_F_NOMEDIA
+ * when the folder cannot be reached at all.
  * CALL IT BEFORE RELEASING ANYTHING for the hand-off (qa2-11): a giver that
  * frees its art and then finds no program has a window to rebuild. Stands
  * in the folder for a one-byte read - "too big" is the file being there
@@ -57,7 +61,11 @@ int ovl_xt_swap_ready(const char *pkg, const struct os88_place *home)
     os88_file_here(&xt_sw_back);
     if (os88_file_goto_q_mark(home->clus, home->vol) != 0) return XT_F_NOMEDIA;
     (void)os88_file_read(pkg, xt_sw_probe, 1);
-    r = os88_ferr() == OS88_FERR_BIG ? XT_F_OK : XT_SW_MISSING;
+    r = XT_F_OK;
+    if (os88_ferr() != OS88_FERR_BIG) {
+        (void)os88_file_read(XT_PROG_NAME, xt_sw_probe, 1);
+        r = os88_ferr() == OS88_FERR_BIG ? XT_SW_MISSING : XT_F_NEEDPROG;
+    }
     os88_file_goto_q_mark(xt_sw_back.clus, xt_sw_back.vol);
     return r;
 }
@@ -113,6 +121,7 @@ int xt_swap_give(const char *pkg, const struct os88_place *home)
     os88_file_here(&xt_sw_back);
     if (os88_file_goto_q_mark(home->clus, home->vol) != 0) return XT_F_NOMEDIA;
     r = xt_sw_why(xt_pkg_start(pkg, 0));
+    if (r == XT_SW_MISSING) r = XT_SW_REFUSED;  /* it is there (probed): LD_EBAD is a refusal (qa2-21) */
     os88_file_goto_q_mark(xt_sw_back.clus, xt_sw_back.vol);
     return r;
 }
@@ -133,12 +142,41 @@ static unsigned xt_sw_read(void)
     return len;
 }
 
-/* At launch: 1 when a fresh hand-off is waiting for this program. Reads the
- * file once to look (xt_scratch is free at launch). */
+/* STEP 1 OF TWO (qa2-17): the hand-off is read ONCE, at launch, while the
+ * program disk is in, into a claim of its own (xt_scratch is the slot
+ * reads' and the selectors' meanwhile), and the file is DELETED - so no art
+ * prompt, Retry or Cancel ever needs the file or its disk again. 1 while a
+ * hand-off is held (every later call answers from memory); 0 none. With no
+ * memory for the claim it falls back to the file, kept until it is taken. */
+unsigned xt_sw_seg, xt_sw_len;          /* the held image + trailer; 0 none */
 int xt_swap_arg(void)
 {
-    xt_sw_have = xt_sw_read() != 0;
-    return xt_sw_have;
+    unsigned len;
+    if (xt_sw_seg || xt_sw_have) return 1;
+    len = xt_sw_read();
+    if (!len) return 0;
+    xt_sw_seg = os88_mem_claim_p((len + XT_SW_TRAIL + 15) >> 4);
+    if (!xt_sw_seg) { xt_sw_have = 1; return 1; }
+    os88_seg_put(xt_sw_seg, 0, xt_scratch, len + XT_SW_TRAIL);
+    xt_sw_len = len;
+    if (xt_data_enter() == 0) { os88_file_delete(xt_sw_name); xt_data_back(); }
+    return 1;
+}
+
+/* the held hand-off back into xt_scratch: its image length, 0 none */
+static unsigned ovl_xt_sw_get(void)
+{
+    if (xt_sw_seg) { os88_seg_get(xt_scratch, xt_sw_seg, 0, xt_sw_len + XT_SW_TRAIL); return xt_sw_len; }
+    if (xt_sw_have) return xt_sw_read();
+    return 0;
+}
+
+/* the hand-off is the live scene now: let the held copy and the file go */
+static void ovl_xt_sw_done(void)
+{
+    if (xt_sw_seg) { os88_mem_free(xt_sw_seg); xt_sw_seg = 0; }
+    else if (xt_sw_have && xt_data_enter() == 0) { os88_file_delete(xt_sw_name); xt_data_back(); }
+    xt_sw_have = 0;
 }
 
 #ifdef XT_CGA4
@@ -151,33 +189,41 @@ XTByte xt_sw_slot, xt_sw_dirty;
 unsigned ovl_xt_swap_fetch(void)
 {
     unsigned len;
-    if (!xt_sw_have) return 0;
-    xt_sw_have = 0;
-    len = xt_sw_read();
+    len = ovl_xt_sw_get();
+    ovl_xt_sw_done();
     if (!len) return 0;
     xt_sw_slot = xt_scratch[len];
     xt_sw_dirty = xt_scratch[len + 1];
-    if (xt_data_enter() == 0) { os88_file_delete(xt_sw_name); xt_data_back(); }
     return len;
 }
 #endif
 
-/* Read the hand-off and make it the live scene (room and tree loaded, items
- * validated, history reset): XT_F_OK, or a reason and the scene untouched.
- * Taken, the file is deleted - a second launch never takes it again. */
+/* STEP 2: make the held hand-off the live scene (room and tree loaded from
+ * whatever disk is in, items validated, history reset): XT_F_OK, or a reason
+ * and the scene untouched. A refused art load (XT_F_SCENE) keeps the hand-off
+ * held, so a Retry - or a later Continue - repeats this step alone; only a
+ * scene that cannot be applied at all (XT_F_CORRUPT) is let go. */
 int xt_swap_take(void)
 {
     unsigned len;
     int e;
-    if (!xt_sw_have) return XT_F_EMPTY;
+    if (!xt_sw_seg && !xt_sw_have) return XT_F_EMPTY;
     if (xt_scr_kind) return XT_F_BUSY;
-    xt_sw_have = 0;
-    len = xt_sw_read();
+    len = ovl_xt_sw_get();
+    /* the held copy is let go BEFORE the art load claims anything: a load
+     * peaks at MEM_OWNER_MAX (8) on its own (HEAP-CLAIMS.md, XMASTREE) */
+    ovl_xt_sw_done();
     if (!len) return XT_F_CORRUPT;
     e = xt_scene_apply(xt_scratch, len);
-    if (e) return e == XT_R_NOMEDIA || e == XT_R_BADMETA ? XT_F_SCENE : XT_F_CORRUPT;
+    if (e == XT_R_NOMEDIA || e == XT_R_BADMETA) {
+        /* refused, its claims freed: held again from the scratch, which the
+         * apply left whole, for the Retry or a Continue */
+        xt_sw_seg = os88_mem_claim_p((len + XT_SW_TRAIL + 15) >> 4);
+        if (xt_sw_seg) { os88_seg_put(xt_sw_seg, 0, xt_scratch, len + XT_SW_TRAIL); xt_sw_len = len; }
+        return XT_F_SCENE;
+    }
+    if (e) return XT_F_CORRUPT;
     xt_cur_slot = xt_scratch[len];
     if (xt_scratch[len + 1]) xt_saved_rev = (XTWord)(xt_rev + 1);   /* still unsaved */
-    if (xt_data_enter() == 0) { os88_file_delete(xt_sw_name); xt_data_back(); }
     return XT_F_OK;
 }

@@ -193,6 +193,8 @@ copy those two from the floppy set if you want that screen.
 - On the smaller floppies a room or tree on another disk costs a disk change.
 - Full-screen four-colour CGA is a separate program, `XMASCGA.O88`; it needs `XMCGA.XPK` (see Colour CGA above).
 - In a window on a black-and-white CGA screen the room's bottom three rows are hidden; full screen (F) shows the whole room.
+- On CGA's black-and-white screen small ornaments show as shapes, not detail: each is a black shape in a white ring, and the snowflake and the bow are hard to tell apart. Hercules shows them clearly, and so does the Colour CGA Screen.
+- On black-and-white screens a candle is a small bright mark; there are not the dots to draw its flame.
 - The music waits while the disk turns: a floppy read stops the tune and it carries on from the same note afterwards.
 - On a PC or XT, if a program will not open after you have changed disks ("Load failed"), choose Refresh in the Disk window and open it again. The desktop has not yet noticed the new disk.
 - With a sound driver that takes over the system's tones, the Speaker choice sounds through the sound card.
