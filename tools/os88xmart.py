@@ -2274,6 +2274,53 @@ PACKS = [('XMBASE', [('R', 1, 0)] + [('T', i, 0) for i in range(1, 17)]),
          ('XMSTART', [(k, i, d) for d in (0, 1) for k, i in STARTER])]
 
 
+# Mono TREE keyline (QA qa2-09, DECISIONS 2026-12-01 batch 5): on a 1-bpp
+# display a small or sparse tree vanished into a busy room's dither at
+# R = 140, which keeps about 2 logical rows in 5. The pack's mono tree gets
+# the sprites' treatment, sized to SURVIVE the row map: a BLACK outline
+# round the colour silhouette, then a WHITE keyline outside it, each an
+# ellipse TREE_RING = (columns, rows) thick - 2 px across a vertical edge
+# (columns are never resampled), 3 logical rows across a horizontal edge
+# (the row map's step is 1 or 3, so 3 rows always leave one on screen). The
+# mono art inside the silhouette is kept; the 1-px halo of Tnn-m.png is
+# replaced. Everything is clipped to the tree's own w x h, so the pivot, the
+# stand line, anchors and bounding metadata do not move.
+TREE_RING = (2, 3)
+
+
+def _dilate(mask, rx, ry):
+    """mask grown by an ellipse of radii rx (columns) and ry (rows)."""
+    np = _np()
+    h, w = mask.shape
+    out = mask.copy()
+    for dy in range(-ry, ry + 1):
+        for dx in range(-rx, rx + 1):
+            if (dx / (rx + 0.5)) ** 2 + (dy / (ry + 0.5)) ** 2 > 1.0:
+                continue
+            sy0, sy1 = max(0, -dy), min(h, h - dy)
+            sx0, sx1 = max(0, -dx), min(w, w - dx)
+            out[sy0 + dy:sy1 + dy, sx0 + dx:sx1 + dx] |= mask[sy0:sy1, sx0:sx1]
+    return out
+
+
+def tree_mono_keyline(crow, mrow, ring=None):
+    """-> mono rows (0 black, 1 white, MONO_KEY) of a tree with its black
+    outline and white keyline, inside the same w x h."""
+    np = _np()
+    rx, ry = ring or TREE_RING
+    c = np.array([list(r) for r in crow])
+    m = np.array([list(r) for r in mrow])
+    sil = c != KEY
+    outl = _dilate(sil, rx, ry)
+    key = _dilate(outl, rx, ry)
+    out = np.full(c.shape, MONO_KEY, dtype=np.uint8)
+    out[key] = 1
+    out[outl] = 0
+    inner = np.where(m == MONO_KEY, 1, m)
+    out[sil] = inner[sil]
+    return [bytes(r) for r in out.astype(np.uint8)]
+
+
 def build_records(man, rmeta, tmeta):
     """-> {(kind, id, depth): record bytes} for every room and tree."""
     sys.path.insert(0, HERE)
@@ -2301,7 +2348,8 @@ def build_records(man, rmeta, tmeta):
         gw, gh, grid = canopy_bits(crow, tm['stand_y'], tm['foliage'])
         meta = P.tree_meta(tid, len(crow[0]), len(crow), tm, grid, gw, gh)
         recs[('T', tid, 0)] = P.record(meta, [P.sprite_record(crow, KEY, False)])
-        recs[('T', tid, 1)] = P.record(meta, [P.sprite_record(mrow, MONO_KEY, True)])
+        recs[('T', tid, 1)] = P.record(meta, [P.sprite_record(tree_mono_keyline(crow, mrow),
+                                                              MONO_KEY, True)])
         _, _, grow = cga_src(man, aid, cga_w(len(crow[0])), cga_h(len(crow)))
         recs[('T', tid, 2)] = P.record(meta, [P.sprite_record_cga(grow, KEY)])
     return recs
@@ -3170,6 +3218,28 @@ def cname(d):
 HOLES_OK = set()        # deco.toml holes_ok: sprites whose small enclosed gaps are drawn
 
 
+# Four-colour KEYLINE (QA qa2-12): a red gift on London's red carpet was red
+# on red. Every XTDEC4 sprite (not the effects - flames sit in a black
+# opening, snow dots are a pixel - and not the path stamps: a bead or a bulb
+# is a pixel or two on the tree's green, and a keyline left it a black box)
+# gets a 1-px black keyline: the key pixels
+# 8-touching the body turn black, and a body pixel on the sprite's own edge
+# turns black where there is no room outside it. Size and pivot unchanged.
+def cga_keyline(rows):
+    h, w = len(rows), len(rows[0])
+    out = [bytearray(r) for r in rows]
+    for y in range(h):
+        for x in range(w):
+            v = rows[y][x]
+            if v == KEY:
+                if any(0 <= y + dy < h and 0 <= x + dx < w and rows[y + dy][x + dx] != KEY
+                       for dy in (-1, 0, 1) for dx in (-1, 0, 1)):
+                    out[y][x] = 0
+            elif y in (0, h - 1) or x in (0, w - 1):
+                out[y][x] = 0
+    return [bytes(r) for r in out]
+
+
 def build_deco(man):
     """-> (colour bank, mono bank, sprite names {XT_SPR_x: index}, defs)
     from deco.toml (XMASTREE-SPEC 4.3, 5.3)."""
@@ -3291,6 +3361,7 @@ def build_deco(man):
 
     for d in order:
         place(d)
+    first_effect = len(sprites)
     for e in cat.get('effect', []):
         where = 'deco.toml effect %s' % e['name']
         w, h, crow, mrow, grow = _sprite_src(man, e['sprite'], where)
@@ -3301,6 +3372,10 @@ def build_deco(man):
             i = add(c, m, '%s f%d' % (e['sprite'], f), gfr[f])
             first = i if first is None else first
         names[e['name']] = first
+    effects = set(range(first_effect, len(sprites)))
+    for r in recs.values():         # path stamps: a pixel or two, on the tree's green
+        if 'stamped' in r['d'].get('flags', []):
+            effects.update(range(r['spr0'], r['spr0'] + r['nvar'] * r['nfr']))
     for d in defs:
         if d.get('icon') == '@small':
             # the def's own small form (variant 0) is its palette icon: an
@@ -3348,9 +3423,9 @@ def build_deco(man):
         uniq = {}
         records = []
         tab = []
-        for crow, mrow, label, grow in sprites[lo:hi]:
+        for k, (crow, mrow, label, grow) in enumerate(sprites[lo:hi], lo):
             if cga:
-                rb = P.sprite_record_cga(grow, KEY)
+                rb = P.sprite_record_cga(grow if k in effects else cga_keyline(grow), KEY)
             else:
                 rb = P.sprite_record(mrow if mono else crow, MONO_KEY if mono else KEY, mono)
             if rb not in uniq:

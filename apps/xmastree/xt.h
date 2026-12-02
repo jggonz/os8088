@@ -96,6 +96,8 @@ unsigned xr_fletcher(unsigned seg, unsigned off, unsigned len);
 #define xp_init ovl_xp_init
 #define xt_hook_meta ovl_xt_hook_meta
 #define xt_hook_activate ovl_xt_hook_activate
+#define xt_art_have ovl_xt_art_have
+#define xt_art_sync ovl_xt_art_sync
 #define xt_bank_open ovl_xt_bank_open
 #define xt_bank_close ovl_xt_bank_close
 #define xt_part_need ovl_xt_part_need

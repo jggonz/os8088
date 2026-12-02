@@ -530,13 +530,23 @@ int xt_activate(XTWord room, XTWord tree)
     return 0;
 }
 
+int xt_start_part;
+
 int xt_scene_start(XTWord room, XTWord tree, XTWord anchor)
 {
     XTWord s;
-    int r;
+    int r, part;
     if (room < 1 || room > 16 || tree < 1 || tree > 16) return XT_R_BADARG;
     r = xt_activate(room, tree);
-    if (r) return r;
+    if (r) {
+        /* two loads (DECISIONS qa2-08): the part that loaded is the new
+         * scene's now - a Retry asks only for the other, a Cancel keeps it */
+        part = 0;
+        if (room != xt_room && xt_art_have(1, room)) { xt_room = (XTByte)room; part |= 1; }
+        if (tree != xt_tree && xt_art_have(2, tree)) { xt_tree = (XTByte)tree; part |= 2; }
+        if (!part) return r;
+        xt_start_part |= part;
+    }
     for (s = 0; s < XT_ITEMS_MAX; s++) os88_memset(&xt_item[s], 0, sizeof(XTItem));
     xt_order_rebuild();
     xt_anchor = (XTByte)(anchor < VRB(XT_RM_NANCHOR) ? anchor : 0);
@@ -546,5 +556,6 @@ int xt_scene_start(XTWord room, XTWord tree, XTWord anchor)
     xt_scr_kind = 0;
     xt_rev = 0; xt_saved_rev = 0;
     xt_dirty_all();
-    return 0;
+    if (!r) xt_start_part = 0;
+    return r;
 }

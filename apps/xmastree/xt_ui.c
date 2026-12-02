@@ -34,6 +34,7 @@ void xu_quit(void);
 static struct os88_mouse xu_mouse;
 static int xu_mx = -1, xu_my = -1, xu_mt;
 static int xu_lx, xu_ly;
+static int xu_bykey;            /* the last input was a key: focus rings show */
 
 #include "xt_ui_w.c"
 #include "xt_ui_au.c"
@@ -404,6 +405,8 @@ void xt_wake(void)
         else if (p == P_TREE) r = xt_cmd_set_tree((XTByte)xu_pmode);
         else if (p == P_ROOM) r = xt_cmd_set_room((XTByte)xu_pmode, 0);
         else if (p == P_SLOT) r = xt_files_load_slot((XTWord)xu_parg);
+        else if (p == P_STAGET) r = xt_stage_tree((XTWord)xu_seltree);   /* a meta read: */
+        else if (p == P_STAGER) r = xt_stage_room((XTWord)xu_selroom);   /* the disk again */
         xu_do_pend(r);
         xu_inwake = 0;
         xu_sync();

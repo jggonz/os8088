@@ -304,3 +304,7 @@ TU_SV28 "High"
 TU_SV29 ""
 TU_SV30 "General MIDI"
 TU_SV31 "MT-32"
+
+# ---- a two-load change cancelled half way (DECISIONS qa2-08)
+TU_TREENOT "The tree was not changed."
+TU_SPACENOT "The space was not changed."
