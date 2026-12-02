@@ -138,6 +138,27 @@ SWATCH_LINE = 112          # xt_ui.h XU_CAT_SWATCH
 NAME_LINE = 224            # xt_ui.h XU_CAT_NAME
 
 
+DISKS = os.path.join(APP, "xt_disks.txt")   # the distribution lane's generated disk words
+
+
+def disk_lines():
+    """{catalog line: text} from apps/xmastree/xt_disks.txt (tools/os88xmdisk.py
+    text writes it): the insert-disk dialog's words for each pack, lines
+    208 + (pack id - 1). ONE source - tx-cat.txt must not carry them too."""
+    out = {}
+    if not os.path.exists(DISKS):
+        return out
+    for k, raw in enumerate(open(DISKS).read().split("\n"), 1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        m = re.fullmatch(r'(\d+) "((?:[^"\\]|\\.)*)"', line)
+        if not m:
+            fail(f"apps/xmastree/xt_disks.txt:{k}: expected `N \"text\"`, got {line!r}")
+        out[int(m.group(1))] = c_unescape(m.group(2), f"xt_disks.txt:{k}")
+    return out
+
+
 def deco_lines():
     """{catalog line: text} from the art lane's deco.toml: each def's full
     name at NAME_LINE + id (the bank's name text id is the def id), and its
@@ -205,6 +226,10 @@ def read_tx(r):
     if page:
         pages.append((page[0], page[1], len(lines) - page[1]))
     if TX_FILES[r] == "cat":
+        for n, text in disk_lines().items():
+            if n in numbered:
+                fail(f"tx-cat.txt line {n}: the disk words come from apps/xmastree/xt_disks.txt only")
+            numbered[n] = text
         for n, text in deco_lines().items():
             numbered.setdefault(n, text)
     if numbered:

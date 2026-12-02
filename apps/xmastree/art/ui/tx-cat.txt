@@ -5,7 +5,9 @@
 # swatch colours, one hex EGA colour per variant, 176+ a light string's
 # style, 208+ the disk that holds each pack, in words, 224+ a decoration's
 # full name. 112+ and 224+ are GENERATED from art/deco.toml by os88xmui.py
-# (deco_lines) unless a line here gives them.
+# (deco_lines) unless a line here gives them; 208+ come ONLY from
+# apps/xmastree/xt_disks.txt (the distribution lane's generated disk words,
+# os88xmui.py disk_lines), so the dialog and each disk's XMDISK.TXT agree.
 1 "Bauble"
 2 "Cane"
 3 "Cookie"
@@ -87,13 +89,11 @@
 109 "Potted Spruce"
 110 "Twin-Top Fir"
 111 "Droopy Pine"
+# 112 is both tree 16 (XU_CAT_TREE + 16) and the swatch base for def 0, which never exists
+112 "Tabletop Tree"
 # a light string's style, by variant (def 15: the swatches are its bulbs)
 127 "DE4B"
 176 "Multicoloured lights."
 177 "Warm white lights."
 178 "Red and green lights."
 179 "Blue and white lights."
-208 "the Christmas Tree Decorator program disk"
-209 "the rooms 2 to 8 disk"
-210 "the rooms 9 to 16 disk"
-211 "the black-and-white art disk"
