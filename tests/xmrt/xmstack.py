@@ -60,19 +60,29 @@ def main():
         guest(m, 40)                      # the first load and paint
 
         def fill():
-            for _ in range(60):
+            # Every precondition is read with the guest PAUSED, and the fill is
+            # written in that same pause. Reading them while it ran and pausing
+            # afterwards was a race: with the gift tool armed, xt_tick kicks a
+            # wake every few ticks, task 0 woke between the reads and the
+            # pause, and the fill landed on its live onwake -> xt_render_slice
+            # frames (live SP 0C4D:1630 inside the fill range, BP = CCCC at the
+            # BIOS stop) - the "hang" of rt's round-2 report was this script's.
+            for _ in range(200):
+                m.pause()
                 cur = m.read(S("sch_cur"), 1)[0]
                 st = m.read(S("sch_tasks") + T_STATE, 1)[0]
                 sp = int.from_bytes(m.read(S("sch_tasks") + T_SP, 2), "little")
-                if cur != 0 and st == 2 and eq["STK0_TOP"] - MARGIN < sp <= eq["STK0_TOP"]:
-                    break
-                guest(m, 0.2)
-            else:
-                raise SystemExit("task 0 never settled asleep (sch_cur=%d T_STATE=%d SP=%04X)"
-                                 % (cur, st, sp))
-            m.pause()
-            m.write(lo, bytes([FILL]) * (hi - lo))
-            m.run()
+                r = m.regs()
+                live = r["ss"] * 16 + r["sp"]
+                if (cur != 0 and st == 2 and eq["STK0_TOP"] - MARGIN < sp <= eq["STK0_TOP"]
+                        and not lo <= live < top):
+                    m.write(lo, bytes([FILL]) * (hi - lo))
+                    m.run()
+                    return
+                m.run()
+                guest(m, 0.05)
+            raise SystemExit("task 0 never settled asleep (sch_cur=%d T_STATE=%d SP=%04X live %05X)"
+                             % (cur, st, sp, live))
 
         def water(name):
             blob = m.read(lo, hi - lo)
@@ -87,14 +97,7 @@ def main():
         cell, _ = D.gift_cell(); guest(m, 3)
         D.click_at(cell["x"] + cell["w"] // 2, cell["y"] + cell["h"] // 2, 2)
         fx, fy = D.floor(); mo.to(fx, fy); guest(m, 1)
-        # NO fresh fill here: a fill taken while the gift tool is armed (the
-        # pointer is polled every tick for the preview) hung the XT in the
-        # BIOS ROM (F000:FF24, IF clear, SS=LOW_SEG with an odd SP) at f36abf5c0,
-        # and the same steps without it are fine - so something reads task 0's
-        # stack below a sleeping SP there (rt-report, round 2, open items).
-        # The placement figure is therefore the high water since the repaint's
-        # fill: F twice, the tab and cell clicks, and the placement.
-        mo.click(fx, fy); guest(m, 4); water("placement")
+        fill(); mo.click(fx, fy); guest(m, 4); water("placement")
         ui.press("Escape"); guest(m, 1)
         ui.menu_pick("Decorate", "Change Space..."); D.wait_scr(S_SPACE, "the space selector")
         guest(m, 8)
