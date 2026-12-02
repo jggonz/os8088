@@ -4747,7 +4747,10 @@ wm_frame_left:
 %ifdef KERN_BIG
     cmp byte [vid_ndisp], 1
     jbe .primary
+    pushf                       ; WM_OBSCURED may be queried by a worker
+    cli                         ; keep the driver mounted through the call
     EXTCALL EXT_FRAME           ; CF clear after the unsigned count > 1
+    popf
     ret
 .primary:
 %endif
@@ -5699,7 +5702,10 @@ wm_ovl:
     pop ds                      ; gfx_rect_hit reads only DS:SI
     call gfx_rect_hit
     pop ds
-    lea sp, [si+8]              ; drop B's rectangle without changing carry
+    pop ax                      ; release the private rect, preserving carry
+    pop bx
+    pop cx
+    pop dx
     cmc
     jmp kret_bp
 
