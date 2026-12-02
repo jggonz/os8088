@@ -323,9 +323,9 @@
   "sources": [
    "kernel/ctrl.inc"
   ],
-  "stamped": "2f140ecb7",
-  "strings": "19b03f9b92cf7ac5",
-  "why": "Wallpaper section gained Browse... (.WAL copied to the system disk, PNG/JPG through WALLIMP.O88, the two refusal toasts); the rest of ctrl.inc's change is internal (the gate's HERE/MEM/BROWSE verbs, cp_unpromise, the page's repaint after an import)"
+  "stamped": "d5425f212",
+  "strings": "841ecd84ecac7f67",
+  "why": "Documented the Display page on a lone CGA, its Ink button and the session lifetime on a small kernel."
  },
  "CWORD": {
   "sources": [],
@@ -1407,9 +1407,9 @@
    "kernel/vidext.inc",
    "kernel/ctrl.inc"
   ],
-  "stamped": "2f140ecb7",
-  "strings": "298c01a365ff3344",
-  "why": "unchanged: drivers/vesa/vesa.asm and kernel/vidext.inc did not change since the stamp; the only change is kernel/ctrl.inc's Wallpaper page (Browse... and the gate verbs), which the VESA page does not describe"
+  "stamped": "d5425f212",
+  "strings": "a425ab9eab9331fd",
+  "why": "Reviewed the VESA mode and activation instructions. The ink selector appears only for an active CGA desktop."
  },
  "VIDEO_O88": {
   "sources": [
