@@ -249,9 +249,14 @@ void os88_onclick(int x, int y, void *win)
 
 void os88_onmouseup(int x, int y, void *win)
 {
+    int a;
     (void)win;
-    xt_perf_input_up();
-    xt_ui_mouseup(x, y);
+    /* a mouse-up is an input only when none is still drawing (a click's own
+     * release must not restart its stopwatch), and only when it had
+     * something to end (a placement's release has not) */
+    a = !xt_pf_armed;
+    if (a) xt_perf_input();
+    if (!xt_ui_mouseup(x, y) && a) xt_pf_armed = 0;
     xt_flush();
 }
 

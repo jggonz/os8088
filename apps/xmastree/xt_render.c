@@ -21,7 +21,8 @@
 /* ---- the queue -------------------------------------------------------------- */
 static int xt_q[XT_Q_MAX][4];           /* x1, y1, x2, y2: display, inclusive */
 static int xt_qn;
-static int xt_pf_armed, xt_pf_full;     /* the stopwatch's open spans */
+int xt_pf_armed;                        /* the stopwatch's open spans */
+static int xt_pf_full;
 static int xt_pf_gapon;
 #ifdef XT_UI_HAS_BOX
 static int xt_nbx, xt_bxroom, xt_bx_stale = 1;  /* the cutter's boxes (below) */
@@ -743,9 +744,6 @@ int xt_render_slice(void)
 }
 
 void xt_perf_input(void) { xt_pf_mark(XT_PF_INPUT); xt_pf_armed = 2; }
-/* a mouse-up: an input only when none is still drawing - a click's own
- * release must not restart the click's stopwatch on a chrome strip */
-void xt_perf_input_up(void) { if (!xt_pf_armed) xt_perf_input(); }
 /* the end of an input's callback: nothing queued after its room strip */
 void xt_perf_settle(void) { if (xt_pf_armed == 1 && !xt_qn) { xt_pf_span(XT_PF_DONE, XT_PF_INPUT); xt_pf_armed = 0; } }
 

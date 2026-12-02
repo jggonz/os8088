@@ -412,10 +412,15 @@ room rect it queued as ONE strip, a placed item whole (`XT_ONE_ROWS`), from
 inside the click, before the widget rebuild (`xt_flush_room`, in
 `xt_ui_click`). The chrome the click changed follows in the click's slice and
 the wakes. A selector's or a dialog's click does not flush early: its load
-keeps the stack shallow. A mouse-up restarts the stopwatch only when no
-input is still drawing (`xt_perf_input_up`). The click's room strip is not
-its DONE (`xt_perf_settle` at the callback's end). XT: placement first
-feedback 73-91 ms (`tests/xmrt/xmperf.py`, `xmprof.py --place`).
+keeps the stack shallow. A mouse-up with nothing to end (no control
+drawn pressed, no drag: a placement's release) runs no build and is no
+input for the stopwatch (`xt_ui_mouseup` answers 0). A mouse-up that has
+something to end restarts the stopwatch only when no input is still
+drawing. The click's room strip is not its DONE (`xt_perf_settle` at the
+callback's end). XT, at the round-C head: the first item in a scene shows
+in 91.8 ms and is drawn in 561 ms; the next item shows in 75.5 ms and is
+drawn in 395 ms (`tests/xmrt/xmperf.py` `placement_gift` and
+`placement_next`, `xmprof.py --place [--again]`).
 
 7.4.3 **One priority rule, and the music between builds** (round 3).
 - **Priority.** The rect that drains first is the first that applies:

@@ -163,6 +163,16 @@ def main():
         rep["placement_gift"]["def"] = gift
         rep["placement_gift"]["items"] = [n0, D.word("_xt_nitems")]
         guest(m, 1)
+        # the NEXT item: a scene that already has one (DECISIONS: the 600 ms
+        # target is this one; the first item is reported, not gated)
+        mo.to(fx + 48, fy)
+        guest(m, 1)
+        P.reset()
+        mo.click(fx + 48, fy)
+        guest(m, 3)
+        rep["placement_next"] = P.read()
+        rep["placement_next"]["items"] = [n0 + 1, D.word("_xt_nitems")]
+        guest(m, 1)
         P.reset()
         if D.find(A_SNOW) is not None:
             D.click(A_SNOW, settle=6)            # snow on (Low tier on an 8088)

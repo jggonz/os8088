@@ -55,6 +55,7 @@ def main():
                     help="also print the N longest music-tick gaps with their stacks")
     ap.add_argument("--timeline", type=int, default=0, metavar="MS",
                     help="also print the top three stacks per MS-ms bucket")
+    ap.add_argument("--again", action="store_true", help="with --place: profile the SECOND item")
     ap.add_argument("--place", action="store_true",
                     help="profile a gift placed on the floor (from the press) instead of keys")
     ap.add_argument("--repaint", action="store_true",
@@ -102,6 +103,12 @@ def main():
             D.mo.to(fx, fy)
             guest(m, 3)
             a.keys = "c"                        # one press: the click
+            if a.again:                         # the NEXT item: place one first
+                D.mo.click(fx, fy)
+                guest(m, 4)
+                fx += 48
+                D.mo.to(fx, fy)
+                guest(m, 2)
         elif a.repaint:
             ui.press("KeyF")
             guest(m, 12)
