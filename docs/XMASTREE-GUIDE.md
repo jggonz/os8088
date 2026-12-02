@@ -164,7 +164,9 @@ Make a folder named `XMASTREE`. Copy every file from every disk of your set
 into it with the Disk window (the `XMDISK.TXT` that is on each disk may
 overwrite the one before; that is fine). Double-click `XMASTREE.O88` in that
 folder: the game looks for its pack files in the folder it was started from
-first. To save scenes, make a folder `SYSTEM` in `XMASTREE` and a folder
+first. Scenes are saved in `\SYSTEM\APPDATA` at the top of the hard disk, not
+inside `XMASTREE`. A hard disk with os8088 installed already has that folder.
+On any other disk, make a folder `SYSTEM` at the top of the disk and a folder
 `APPDATA` inside it; without them you can play but not save.
 
 The Wire installer (`XMASTREE.WPK`) carries the program, its help and every

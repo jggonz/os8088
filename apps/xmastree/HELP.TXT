@@ -93,8 +93,10 @@ the desktop.
 HARD DISK
 Make a folder named XMASTREE on the hard disk and copy every file from every
 disk of the set into it with the Disk window. The game finds its packs
-(XM*.XPK) in the folder it was started from. Make a folder SYSTEM, and in
-it APPDATA, if you want to save.
+(XM*.XPK) in the folder it was started from. Scenes are saved in
+\SYSTEM\APPDATA at the top of the hard disk, not inside XMASTREE. A hard
+disk with os8088 installed already has that folder; on any other disk make
+SYSTEM at the top of the disk, and APPDATA in it, if you want to save.
 
 WHAT IT NEEDS
 A PC with 640 KB of memory, an 8088 or better, and VGA, EGA, CGA or
