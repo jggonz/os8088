@@ -1257,9 +1257,29 @@ class UI:
         if over:
             # The already-open root has its own title and dock tile. Raising
             # it keeps other instances alive and never clicks through a window.
-            root = next((w for w in wins if self.fs_of(w) == (drv, 0, 1)), None)
-            if root is not None:
-                return self.raise_window(root, limit=limit)
+            folders = []
+            for w in wins:
+                fs = self.fs_of(w)
+                if fs is not None and fs[0] == drv and fs[2]:
+                    if fs[1] == 0:
+                        return self.raise_window(w, limit=limit)
+                    folders.append(w)
+            if folders:
+                # The drive is open in a subfolder. Its normal parent entries
+                # lead to the root even when its own window covers the icon.
+                w = self.raise_window(folders[0], limit=limit)
+                seen = set()
+                fs = self.fs_of(w)
+                while fs is not None and fs[0] == drv and fs[2]:
+                    if fs[1] == 0:
+                        return w
+                    if fs[1] in seen:
+                        break
+                    seen.add(fs[1])
+                    w = self.open("..", expect="nav", win=w, limit=limit)
+                    fs = self.fs_of(w)
+                raise UIError("the parent links did not reach drive %s:'s root"
+                              % letter.upper())
             raise UIError(
                 "drive %s:'s desktop zone at (%d,%d) is COVERED by %r, so a "
                 "double-click there goes to that window and the drive cannot "
