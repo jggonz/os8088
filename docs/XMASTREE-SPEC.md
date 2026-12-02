@@ -64,6 +64,17 @@ goes in `docs/HEAP-CLAIMS.md`.
 current scene and says why; a control that cannot work is greyed with the
 fact (no fire in this room, no MIDI port, read-only instance).
 
+2.2.1 **Free-then-load (qa1-01).** A room or tree load first claims beside
+the art it replaces and swaps on success. A record refused for memory is
+tried once more after the art it REPLACES is freed (the old base for a new
+room, the old tree for a new tree; both when both change, never a base the
+MIDI route's split already made current). The scene is not touched: it still
+names the old room and tree, and a freed one whose name is kept is what
+`xp_stale` calls owed, so a load that then fails leaves the old art to be
+re-read by the next wake (asking for its disk if it must). Measured on the
+640 KB VGA XT: ten New Scenes in a row, none refused, the package's claims
+identical on every revisit (`tests/xmrt/xmmem.py`).
+
 ## 3. Display model
 
 3.1 **Palette.** The fixed 16 EGA colours on every adapter. Index 13
