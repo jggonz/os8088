@@ -36,9 +36,9 @@ def room_px(D, img=None):
 
 def settle_pic(D, secs=2):
     D.mo.to(620, 470)                   # the pointer parked on the dock, out of every compare
-    D.drain(120)
+    D.drain(120, strict=True)           # a picture compare waits for an EMPTY queue (final pass)
     guest(D.m, secs)
-    D.drain(120)
+    D.drain(120, strict=True)
 
 
 def main():

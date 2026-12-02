@@ -7,7 +7,9 @@ gift placed. The radio is paused
 (in that order, as xmastreeqa_window.py does them): wait until idle and 3 more
 guest s, capture; raise the B: Disk window over the app and raise the app
 again (a whole repaint), wait, capture; the two must match inside the
-window (the pointer parked on the dock).
+window (the pointer parked on the dock). Waits are for an EMPTY queue
+(D.drain(strict=True)); after each exit the time to an empty queue and the
+time after which the action-bar and status rows stop changing are printed.
 QA1_SCENE=window gives xmastreeqa_window.py's scene (four items, Lights
 Steady); QA1_LIGHTS=0/1 drops or adds the Steady click; QA1_REPS rounds."""
 import json, os, sys
@@ -26,9 +28,28 @@ EV = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs", "xma
 
 def settle(D, secs=3):
     D.mo.to(620, 470)
-    D.drain(180)
+    D.drain(180, strict=True)          # a picture compare waits for an EMPTY queue
     guest(D.m, secs)
-    D.drain(180)
+    D.drain(180, strict=True)
+
+
+def follow_exit(D, limit=12.0):
+    """after the exit key: every 0.1 guest s, the action bar and status rows
+    (y 374..454) until the queue is empty; returns (seconds to an empty
+    queue, seconds after which those rows no longer changed)"""
+    m = D.m
+    t, crops = 0.0, []
+    while t < limit:
+        guest(m, 0.1); t += 0.1
+        crops.append((round(t, 1), grab(D)[374:454].copy()))
+        if D.idle(strict=True):
+            break
+    last = crops[-1][1]
+    stale_until = 0.0
+    for tt, c in crops:
+        if (c != last).any():
+            stale_until = tt
+    return round(t, 1), stale_until
 
 
 REPS = int(os.environ.get("QA1_REPS", "3"))
@@ -73,9 +94,16 @@ with session() as (ui, D):
             if how.startswith("Celebrate"):
                 D.click(A_CELEB, settle=2); D.wait_scr(S_CELEB, "Celebrate"); settle(D, SETTLE); D.key("Escape")
             elif how == "F then Esc":
-                D.key("KeyF"); settle(D, SETTLE); D.key("Escape")
+                D.key("KeyF"); settle(D, SETTLE); D.mo.to(620, 470); D.m.key("Escape")
             else:
-                D.chord("AltLeft", "Enter"); settle(D, SETTLE); D.chord("AltLeft", "Enter")
+                D.chord("AltLeft", "Enter"); settle(D, SETTLE); D.mo.to(620, 470)
+                D.m.key("AltLeft", down=True, up=False); guest(m, 0.25); D.m.key("Enter")
+                D.m.key("AltLeft", down=False, up=True)
+            t_empty, t_stale = follow_exit(D)
+            rep.setdefault("exit_times", []).append(dict(round=rnd + 1, how=how, queue_empty_s=t_empty,
+                                                         chrome_rows_final_after_s=t_stale))
+            print("round %d %-20s queue empty %.1f s after the exit key; action bar/status rows final after %.1f s"
+                  % (rnd + 1, how, t_empty, t_stale), flush=True)
             settle(D, SETTLE)
             w = ui.window("Christmas Tree Decorator")
             a = grab(D)

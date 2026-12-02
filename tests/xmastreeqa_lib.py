@@ -216,21 +216,26 @@ class QA(Drive):
     def wait_dlg(self, want, what, secs=30):
         self.wait(lambda: self.dlg() == want, what, secs)
 
-    def idle(self):
+    def idle(self, strict=False):
         """nothing queued, nothing loading - or, with an effect animating
-        (its cells are queued every step), no more than a few cells queued"""
+        (its cells are queued every step), no more than a few cells queued.
+        strict: the queue EMPTY whatever the effects - for a picture
+        compare (final pass: with Lights Steady the loose test called a
+        5.3 s whole-window repaint idle with its last rects still queued)"""
         qn = self.word("_xt_qn")
         if self.word("_xu_locked") or self.word("_xt_loading"):
             return False
-        return qn == 0 or (self.u8("_xt_fx") != 0 and qn <= 6)
+        return qn == 0 or (not strict and self.u8("_xt_fx") != 0 and qn <= 6)
 
-    def drain(self, secs=60):
-        """until the render queue is empty and nothing is loading, twice 0.3 s apart"""
+    def drain(self, secs=60, strict=False):
+        """until the render queue is empty (or, loose, effects-only) and
+        nothing is loading, twice 0.3 s apart"""
         guest(self.m, 0.5)
+        ok = lambda: self.idle(strict)  # noqa: E731
         for _ in range(3):
-            self.wait(self.idle, "the package to go idle", secs)
+            self.wait(ok, "the package to go idle%s" % (" (queue empty)" if strict else ""), secs)
             guest(self.m, 0.3)
-            if self.idle():
+            if ok():
                 return
 
     # ---- pictures ------------------------------------------------------
