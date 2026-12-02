@@ -38,7 +38,7 @@ sys.path.insert(0, "tests")
 import os88build as _B
 import os88marty as M
 from os88mouse import Mouse
-from os88geom import WIN_SIZE, MAX_WIN
+from os88ui import UI
 import dispcp
 
 APP = (sys.argv[1] if len(sys.argv) > 1 else "notepad").lower()
@@ -62,8 +62,6 @@ def _pkgnum(name, default):
 RATE = int(next((a.split("=")[1] for a in sys.argv[1:]
                  if a.startswith("--rate=")), str(_pkgnum("SB_RATE", 0))))
 IDLE = _pkgnum("SB_IDLE", 0)         # 13.10.5.4.2's PAUSE commit
-W_FLAGS, W_X, W_Y, W_W, W_H = 0, 2, 4, 6, 8
-TITLE_H = 18
 
 fails = []
 
@@ -72,20 +70,6 @@ def check(name, cond, note=""):
     print(f"  [{'PASS' if cond else 'FAIL'}] {name} {note}")
     if not cond:
         fails.append(name)
-
-
-def _u16(b, o=0):
-    return b[o] | (b[o + 1] << 8)
-
-
-def wins(m):
-    blob = m.read(m.sym("wm_wins"), WIN_SIZE * MAX_WIN)
-    out = []
-    for i in range(MAX_WIN):
-        r = blob[i * WIN_SIZE:(i + 1) * WIN_SIZE]
-        if _u16(r, W_FLAGS) & 2:
-            out.append(tuple(_u16(r, o) for o in (W_X, W_Y, W_W, W_H)))
-    return out
 
 
 def rows(m):
@@ -100,7 +84,7 @@ def find_bars(px, w):
     alternate over. A track column flips on every row; nothing else in a text
     window does that for more than a glyph's height.
     """
-    x0, y0, x1e, y1e = w[0] + 1, w[1] + TITLE_H, w[0] + w[2] - 2, w[1] + w[3] - 2
+    x0, y0, x1e, y1e = w.content
     cols = {}
     for x in range(x0, x1e + 1):
         best = run = 0
@@ -154,8 +138,7 @@ def find_thumb(px, bar):
 
 
 def band(px, r):
-    return [tuple(px[y][x] for x in range(r[0], r[2] + 1))
-            for y in range(r[1], r[3] + 1)]
+    return [row[max(0, r[0]):r[2] + 1] for row in px[r[1]:r[3] + 1]]
 
 
 # --- the disk each app needs -------------------------------------------------
@@ -219,6 +202,7 @@ with M.launch("build/os8088-360.img", apps=DISK, machine=MACHINE,
     M.kernel_up(m)      # the boot gate on STATE (SOAK-SPEED 4)
     M.no_saver(m)
     mo = Mouse(marty=m)
+    ui = UI(m, mouse=mo)
     print(f"== {MACHINE} : {APP}'s thumb drag (SPEC.md 13.10.7) ==")
 
     dispcp.open_drive(m, mo, S, M.settle, "B")
@@ -244,11 +228,11 @@ with M.launch("build/os8088-360.img", apps=DISK, machine=MACHINE,
         # TIME: the story runs on Frotz's WORKER, which ui_done cannot see
         M.pace(m, 2.0)
         M.settle(m)
-        w = wins(m)[-1]
-        mo.drag(w[0] + w[2] - 5, w[1] + w[3] - 5, w[0] + w[2] - 5, w[1] + 70)
+        w = ui.front()
+        mo.drag(w.x + w.w - 5, w.y + w.h - 5, w.x + w.w - 5, w.y + 70)
         M.settle(m)
-    w = wins(m)[-1]
-    check("the app opened a window", w[2] > 100, f"{w}")
+    w = ui.front()
+    check("the app opened a window", w.w > 100, f"{w}")
 
     mo.to(4, 4)                                  # pointer off everything
     M.settle(m)
@@ -261,7 +245,8 @@ with M.launch("build/os8088-360.img", apps=DISK, machine=MACHINE,
                       if a.startswith("--bar=")), "0" if APP == "texpad"
                      else "-1"))
     bar = bars[which]
-    other = [b for b in bars if b is not bar]
+    # The ribbon can also contain short dithered patches above the document.
+    other = [b for b in bars if b is not bar and b[2] <= bar[3] and b[3] >= bar[2]]
     t = find_thumb(px, bar)
     check("...with a thumb in it", t is not None, f"(bar {bar}, thumb {t})")
     if not t:
@@ -296,8 +281,8 @@ with M.launch("build/os8088-360.img", apps=DISK, machine=MACHINE,
     #    reaching across the window would be measuring the pane the OTHER bar
     #    scrolls, while a strip beside the bar itself is blank paper in every
     #    app whose lines are shorter than the column.
-    prev = [b for b in bars if b[1] < bar[0]]
-    left = (max(p[1] for p in prev) + 3) if prev else w[0] + 2
+    prev = [b for b in other if b[1] < bar[0]]
+    left = (max(p[1] for p in prev) + 3) if prev else w.x + 2
     content = (left, bar[2], min(left + 120, bar[0] - 4), bar[3])
     b0, c0 = band(px, barband), band(px, content)
     o0 = [find_thumb(px, b) for b in other]
