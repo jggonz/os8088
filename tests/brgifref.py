@@ -4,9 +4,9 @@ from tools/pixelsim.py's decode and plans - and the check of the guest's
 copies against it (tests/ethernet.py --gif-check).
 
 The copy covers the whole box, COLS x 8 by ROWS x 8: white, the border black,
-the picture at (border, border) scaled to the nearest pixel, each pixel c2
-when BAYER8[y & 7][x & 7] < t else c1 (lit when < t1 in 1bpp), x and y from
-the box's corner. Colour is four planes, row-interleaved; 1bpp one.
+the picture at (border, border) scaled to the nearest pixel. Colour uses
+ordered mixing in four row-interleaved planes. Still monochrome uses
+Atkinson diffusion on luminance. Animated monochrome uses ordered mixing.
 """
 import os
 import sys

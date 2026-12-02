@@ -137420,10 +137420,11 @@ background index (the transparent index when a graphic control extension
 gives one), with the transparent entry white. Each palette entry's mixing
 plan `(c1, c2, t)` is PiXEL's search (§106.11), `pl_plan1`, which moved to
 `apps/pixel/pxplan1.inc` so both programs assemble the same source; PiXEL's
-bytes do not change. A pixel is `c2` when `BAYER8[y & 7][x & 7] < t`,
-else `c1`, with x and y counted from the box's corner. In 1bpp it is lit when
-`BAYER8 < t1`, `t1` being PiXEL's `px_t1for` (`apps/pixel/pxt1.inc`). A
-frame that ends before its last row, a code the table never built, a frame
+bytes do not change. A colour pixel is `c2` when `BAYER8[y & 7][x & 7] < t`,
+else `c1`, with x and y counted from the box's corner. A one-bit still uses
+the palette luminance for Atkinson diffusion. In the ordered animation or
+low-memory fallback a one-bit pixel is lit when `BAYER8 < t1`, using PiXEL's
+threshold (`apps/pixel/pxt1.inc`). A frame that ends before its last row, a code the table never built, a frame
 of no size or no palette make the image none, as `gif_rows` refuses them.
 
 **The paint.** For every box on a row whose image is ready and whose COLS
@@ -137864,19 +137865,20 @@ buffer's pixel at its column (`bri_cmap`):
 - `RF_IDX`: the index itself; the plans are `px_spal`'s entries, black past
   its entries;
 - `RF_GREY`: the grey level; the plans are the 256 greys;
-- `RF_RGB`: a point of the 6 x 6 x 6 CUBE, each channel `v` taken to
+- `RF_RGB`: the pixel's full-precision luminance for Atkinson diffusion.
+  For ordered rendering it is a point of the 6 x 6 x 6 CUBE, each channel `v` taken to
   `q = floor(5 v / 255)`, plus one when `64 ((5 v) mod 255) / 255` exceeds
   the pixel's `BAYER8` threshold; the plans are the cube's 216 colours.
 
-and the copy's pixel is the plan's as for a GIF (`bri_convrow`, or
-`bri_pplot` for a pixel written alone): one Bayer threshold, from the box's
-corner, for the cube's choice and the plan's. `tests/brgifref.py` makes the
+The copy uses the same dither as a GIF (`bri_convrow`, or `bri_pplot` for a
+pixel written alone). Ordered colour uses one Bayer threshold, from the
+box's corner, for the cube's choice and the plan's. `tests/brgifref.py` makes the
 same copy from `tools/pixelsim.py`'s rows.
 
 **The plans are made where they are read.** A 256-entry search is 10.9 M
 cycles, 2.28 s on an XT (§106.17), so neither `bri_plans` (a GIF's) nor
 `bri_pxplans` (a decoder's) runs it for nothing. On a 1bpp adapter
-`bri_convrow` and `bri_pplot` read `t1` alone, so both make `t1` alone. The
+they compute only the 1bpp luminance and ordered threshold for each entry. The
 greys' and the cube's plans are the same for every picture: the greys' are
 PiXEL's shipped `px_plgrey`, copied, and either set, once made, stays in
 part 1's tables for as long as the part is loaded. `[bri_pkey]` names the
