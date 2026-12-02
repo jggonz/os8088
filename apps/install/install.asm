@@ -147,6 +147,14 @@ IN_FY1      equ IN_LOGY + IN_LOGN * IN_LOGP + 1
 %error "INSTALL's buttons do not fit its content"
 %endif
 
+; The desktop window and the fullscreen work pane share the same page grid.
+IN_INSET    equ 16
+IN_ACCENT   equ CBROWN
+IN_WORKY    equ 26                  ; below the brand and edition line
+IN_FOOTERH  equ 18
+IN_STEPS    equ 6
+IN_STEPP    equ 12
+
 IN_BBACK    equ 0                   ; the three buttons
 IN_BNEXT    equ 1
 IN_BCANCEL  equ 2
@@ -161,6 +169,7 @@ P_APPS      equ 5
 P_DONE      equ 6
 P_STOP      equ 7
 P_BUSY      equ 8                   ; drawn before a copy, never clicked on
+P_DRIVERS   equ 9
 
 ; --- what the network said (SPEC.md 117.10.3) ---------------------------------
 NET_NONE    equ 0                   ; no Ethernet driver is loaded
@@ -182,8 +191,21 @@ in_entry:
     call OSAPI_FILE_HERE            ; where we were started: the floppy source
     mov [in_home], dx               ; comes back here (SPEC.md 117.10.5)
     mov [in_home+2], bl
-    call OSAPI_ARG_TEXT             ; STARTED AT BOOT? (SPEC.md 117.10.6): the
-    jc .plain                       ; link's parameter is CHECK
+    call OSAPI_ARG_TEXT             ; boot links pass SETUP or CHECK
+    jc .plain
+    push ds
+    mov ds, dx
+    cmp word [si], 'SE'
+    jne .notsetup
+    cmp word [si+2], 'TU'
+    jne .notsetup
+    cmp word [si+4], 'P'
+.notsetup:
+    pop ds
+    jne .check
+    mov byte [in_setup], 1
+    jmp short .plain
+.check:
     push ds
     mov ds, dx
     cmp word [si], 'CH'
@@ -218,6 +240,10 @@ in_entry:
     jc in_ret
     OS88_REGION_MOVABLE_NOKEEP in_ret   ; every byte that outlives a pass is
                                     ; a static and moves with us
+    cmp byte [in_setup], 0
+    je .loaded
+    call in_art_load
+.loaded:
     push bx                         ; (the window: VOL_SYS answers in BL, and
     call OSAPI_VOL_SYS              ; in_build spends BX)
     cmp bl, 2                       ; BL = the volume we booted from
@@ -225,6 +251,13 @@ in_entry:
     sbb al, al
     neg al                          ; 1 = a hard disk: this is an UPGRADE
     mov [in_sysboot], al
+    or al, al
+    jz .source
+    cmp byte [in_setup], 0
+    je .source
+    mov byte [in_setup], 2         ; fixed boot media has both trees
+    mov byte [in_sysboot], 0      ; this is Setup, not an in-place upgrade
+.source:
     mov byte [in_src], 1            ; the floppy row, until the network says
     cmp byte [in_auto], 0
     je .ask
@@ -244,19 +277,33 @@ in_entry:
     call os88ui_btninit             ; radio rows, or the About card
     xchg ax, bx                     ; (the PRESS is OURS, in front of the
                                     ; library's: in_cls names in_press)
+    ; The loader shows our window after entry returns. Reserve its fullscreen
+    ; geometry now, so even the first paint uses the whole display.
+    call OSAPI_GFX_LOCK
+    mov al, 1
+    call OSAPI_FULLSCREEN
+    jc .occupied
+    mov byte [in_full], 1
+    call OSAPI_GFX_UNLOCK
     cmp byte [in_net], NET_LOOK
-    jne .noask
-    mov ax, 1                       ; the network is asked from a timer, a tick
-    call OSAPI_WM_TIMER             ; after the first paint, so the page says
-                                    ; what is happening while it waits
-.noask:
+    jne .ready
+    mov ax, 1
+    call OSAPI_WM_TIMER
+.ready:
     clc
+    ret
+.occupied:
+    call OSAPI_WM_DESTROY
+    call OSAPI_GFX_UNLOCK
+    call in_art_drop
+    stc
 in_ret:
     ret
 
-; in_ontimer - the network, asked; the source page again with its answer
-; in:  SI = the window, the gfx lock held (W_ONCLICK's environment)
+; W_ONTIMER runs with the graphics lock held.
 in_ontimer:
+    cmp byte [in_net], NET_LOOK
+    jne in_ret
     call in_netck
     cmp byte [in_page], P_WELCOME
     jne in_ret
@@ -304,29 +351,40 @@ in_press:
 ; out: SI kept; AX, BX, CX, DX, DI clobbered
 ; -----------------------------------------------------------------------------
 in_paint:
-    push si
     mov bx, si
     call in_layout                  ; the rects, from the content origin
-    call OSAPI_WM_CONTENT           ; AX = left, DX = top
+    cmp byte [in_full], 0
+    je in_paintpage
+    call in_fullface
+in_paintpage:
+    push si
+    mov bx, si
+    call in_work                    ; AX = work pane left, DX = top
     mov cx, ax
     add cx, IN_LX
     push dx
     add dx, IN_HY
-    mov si, [in_head]
+    call in_heading
     call in_ink
-    call in_run
+    call in_type_heading
     pop dx
     push dx                         ; --- the rule under the heading ---------
-    mov bx, dx
+    xor bh, bh
+    mov bl, [in_headlift]
+    add bx, dx
     add bx, IN_RY
     mov dx, bx
     mov ax, cx
     push cx
-    add cx, IN_CW - 2 * IN_LX - 1
+    add cx, [in_workw]
+    sub cx, 2 * IN_LX + 1
     call OSAPI_GFX_FILL             ; the pen is black: in_ink set it
     pop cx
     pop dx
-    add dx, IN_L0                   ; --- the body ----------------------------
+    xor ax, ax                      ; --- the body ----------------------------
+    mov al, [in_headlift]
+    add dx, ax
+    add dx, IN_L0
     mov si, in_lines
     mov di, IN_NL
 .line:
@@ -334,12 +392,12 @@ in_paint:
     mov si, [si]
     or si, si
     jz .blank
-    call in_run
+    call in_type_body
 .blank:
     pop si
     inc si
     inc si
-    add dx, IN_LP
+    add dx, [in_linep]
     dec di
     jnz .line
     cmp byte [in_page], P_BUSY          ; --- the log -------------------------
@@ -348,6 +406,7 @@ in_paint:
 .rad:
     cmp word [in_rad+OS88UI_RD_N], 0    ; --- the choices ---------------------
     je .btns
+    call in_option_group
     mov bx, in_rad
     xor di, di
     call os88ui_rad
@@ -387,11 +446,24 @@ in_run:
 ; in:  BX = the window. out: nothing; clobbers AX, CX, DX, DI
 ; -----------------------------------------------------------------------------
 in_layout:
-    call OSAPI_WM_CONTENT           ; AX = left, DX = top
+    cmp byte [in_full], 0
+    jne .full
+    mov word [in_workw], IN_CW
+    mov word [in_eraseh], IN_CH
+    mov word [in_buttony], IN_BY
+    mov word [in_linep], IN_LP
+    mov byte [in_headlift], 0
+    mov word [in_rad+OS88UI_RD_PITCH], IN_RPITCH
+    jmp short .rects
+.full:
+    call in_canvas
+.rects:
+    call in_work           ; AX = left, DX = top
     push ax
     push dx
-    add ax, IN_BX0
-    add dx, IN_BY
+    add ax, [in_workw]
+    sub ax, IN_CW - IN_BX0
+    add dx, [in_buttony]
     mov cx, dx
     add cx, IN_BH - 1
     mov di, in_rects
@@ -409,18 +481,35 @@ in_layout:
     pop ax
     add ax, IN_LX                   ; the radio group: its rows from in_rady,
     mov [in_rad+OS88UI_RD_RECT+0], ax   ; the band to the right margin
-    add ax, IN_CW - 2 * IN_LX - 1
+    mov cx, [in_workw]
+    cmp cx, 512
+    jbe .choice_width
+    mov cx, 512
+.choice_width:
+    add ax, cx
+    sub ax, 2 * IN_LX + 1
     mov [in_rad+OS88UI_RD_RECT+4], ax
+    call in_bodytop
     add dx, [in_rady]
+    mov cx, [in_rad+OS88UI_RD_N]
+    jcxz .out
+    ; The model names the row on the compact grid and any pixel inset.
+    ; Add the extra line spacing for each full row before the first choice.
+    mov ax, [in_rady]
+    sub ax, IN_L0
+    mov cl, IN_LP
+    div cl
+    mov cx, [in_linep]
+    sub cx, IN_LP
+    mul cl
+    add dx, ax
     mov [in_rad+OS88UI_RD_RECT+2], dx
     mov ax, [in_rad+OS88UI_RD_N]
-    mov cx, IN_RPITCH
-    push dx
-    mul cx
-    pop dx
+    mul byte [in_rad+OS88UI_RD_PITCH]
     add dx, ax
     dec dx
     mov [in_rad+OS88UI_RD_RECT+6], dx
+.out:
     ret
 
 ; -----------------------------------------------------------------------------
@@ -440,6 +529,9 @@ in_btns:
     cmp al, IN_BNEXT                ; the live Next is the default: Enter
     jne .put
     or bx, OS88UI_DEF
+    cmp byte [in_full], 0
+    je .put
+    or bx, IN_ACCENT * 256 | OS88UI_INK
 .put:
     mov [di], bx
     inc di
@@ -481,15 +573,28 @@ in_redraw:
     mov bx, si
     call OSAPI_WM_CLIP_SET          ; CF = 1: nothing of it is visible
     jc .out
+    call in_layout
     mov al, CWHITE
     call OSAPI_SET_COLOR
-    call OSAPI_WM_CONTENT
+    call in_work
     mov bx, dx
     mov cx, ax
-    add cx, IN_CW - 1
-    add dx, IN_CH - 1
+    add cx, [in_workw]
+    dec cx
+    add dx, [in_eraseh]
+    dec dx
     call OSAPI_GFX_FILL
-    call in_paint
+    cmp byte [in_full], 0
+    je .page
+    mov ax, [in_rects]
+    mov bx, [in_rects+2]
+    mov cx, [in_rects+8*(IN_NB-1)+4]
+    mov dx, [in_rects+6]
+    call OSAPI_GFX_FILL
+    call in_steps
+    call in_activity
+.page:
+    call in_paintpage
 .out:
     ret
 
@@ -502,14 +607,11 @@ in_redraw:
 in_hint:
     mov bx, si
     call in_layout
-    call OSAPI_WM_CONTENT
+    call in_work
     mov cx, ax
     add cx, IN_LX
-    mov ax, [in_hline]              ; which body line is the hint
-    mov bl, IN_LP
-    mul bl
-    add ax, IN_L0
-    add dx, ax
+    mov ax, [in_hline]
+    call in_bodyrow
     mov bx, [in_hline]
     shl bx, 1
     push si
@@ -517,7 +619,7 @@ in_hint:
     or si, si
     jz .nohint
     call in_ink
-    call in_run
+    call in_type_body
 .nohint:
     pop si
     jmp in_btns
@@ -547,6 +649,10 @@ in_build:
     mov word [in_blbl+4], in_s_cancel
     mov byte [in_bdis], 0
     mov bl, [in_page]
+    cmp bl, P_MEDIA
+    je in_b_media
+    cmp bl, P_WIRE
+    je in_b_wire
     xor bh, bh
     shl bx, 1
     jmp [in_ptab+bx]
@@ -554,6 +660,7 @@ in_build:
 in_ptab:
     dw in_b_welcome, in_b_drive, in_b_slot, in_b_mode
     dw in_b_confirm, in_b_apps, in_b_done, in_b_stop, in_b_busy
+    dw in_b_drivers
 
 ; in_text - copy a page's fixed lines into in_lines from SI (a 0-ended table of
 ; [line index, string] byte/word pairs). clobbers AX, BX, SI
@@ -583,6 +690,13 @@ in_b_welcome:
     mov di, in_ib                   ; row 0: 'Network: release 20261101, newer'
     mov [in_items+0], di
     mov word [in_items+2], in_s_floppy
+    cmp byte [in_setup], 0
+    je .source
+    mov word [in_items+2], in_local_label
+    cmp byte [in_setup], 2
+    jne .source
+    mov word [in_items+2], in_local_fixed
+.source:
     mov si, in_s_netpfx
     call in_cat
     mov bl, [in_net]
@@ -608,6 +722,19 @@ in_b_welcome:
     xor bh, bh                      ; NONE, LOOK or FAIL: why not, greyed
     shl bx, 1
     mov si, [in_netwhy+bx]
+    cmp byte [in_setup], 0
+    je .disable
+    or bx, bx
+    jnz .disable
+    mov si, in_net_absent
+    mov word [in_rad+OS88UI_RD_N], 3
+    mov word [in_items+4], in_probe_name
+    ; Keep the probe selection during a redraw.
+    cmp byte [in_src], 2
+    jne .disable
+    or byte [in_rad+OS88UI_RD_DIS], 1
+    jmp short .tail
+.disable:
     or byte [in_rad+OS88UI_RD_DIS], 1
     mov byte [in_src], 1
 .tail:
@@ -624,13 +751,35 @@ in_b_welcome:
     or ax, ax
     jz .help
     mov si, in_s_hflop
+    cmp byte [in_setup], 0
+    je .help
+    mov si, in_probe_help
+    cmp al, 2
+    je .help
+    mov si, in_setup_help
+    cmp byte [in_setup], 2
+    jne .probe_result
+    mov si, in_fixed_media
+.probe_result:
+    cmp byte [in_triednic], 0
+    je .help
+    cmp byte [in_net], NET_NONE
+    jne .help
+    mov si, in_probe_miss
 .help:
     mov di, in_lb2
     call in_cat
     call in_pad
-    mov word [in_lines+6], in_lb2
+    mov bx, [in_hline]
+    cmp word [in_rad+OS88UI_RD_N], 3
+    jne .placehint
+    inc bx                          ; leave the optional Ethernet probe row clear
+    mov [in_hline], bx
+.placehint:
+    shl bx, 1
+    mov word [in_lines+bx], in_lb2
     cmp byte [in_src], 0            ; ...and what is new, whatever release it
-    jne .out                        ; is, while the network is the pick: .why
+    jne .local                      ; is, while the network is the pick: .why
                                     ; moved the pick off a row with no answer
     mov si, in_news
     mov di, in_lines + 8
@@ -641,6 +790,11 @@ in_b_welcome:
     inc di
     inc di
     loop .n
+    ret
+.local:
+    cmp byte [in_setup], 0
+    je .out
+    mov word [in_lines+12], in_welcome_review
 .out:
     ret
 
@@ -703,7 +857,12 @@ in_b_drive:
     mov bx, ax
     call in_devok
     jnc .ok
-    mov word [in_lines+14], in_s_nogeom
+    mov si, in_s_nogeom
+    cmp byte [in_setup], 2
+    jne .hint
+    mov si, in_setup_target_hint
+.hint:
+    mov [in_lines+14], si
     or byte [in_bdis], 1 << IN_BNEXT
 .ok:
     ret
@@ -752,11 +911,19 @@ in_b_confirm:
     mov word [in_head], in_h_confirm
     mov si, in_t_confirm
     call in_text
-    mov word [in_lines+2], in_lb1   ; built: '  disk 1, slot 1 (31 MB, C:),'
+    mov word [in_lines+2], in_lb1   ; built: 'Disk 1, slot 1 (31 MB, C:)'
+    mov ax, in_s_cfnet
     cmp byte [in_netsrc], 0
-    je .fl
-    mov word [in_lines+6], in_s_cfnet
-.fl:
+    jne .source
+    mov ax, in_fixed_confirm
+    cmp byte [in_setup], 2
+    je .source
+    mov ax, in_only_confirm
+    cmp byte [in_onlysys], 0
+    je .mode
+.source:
+    mov [in_lines+6], ax
+.mode:
     mov si, in_s_cfkeep
     cmp byte [in_wipe], 0
     je .k
@@ -798,6 +965,10 @@ in_b_done:
     mov word [in_head], in_h_done
     mov si, in_t_done
     call in_text
+    cmp byte [in_setup], 2
+    jne .choices
+    mov word [in_lines+2], in_fixed_restart
+.choices:
     mov word [in_rady], IN_L0 + 2 * IN_LP + 2  ; the startup check (117.10.6)
     mov word [in_rad+OS88UI_RD_N], 2
     mov word [in_items+0], in_s_chk0
@@ -809,6 +980,10 @@ in_b_done:
     je .all
     mov word [in_lines+12], in_s_skipped
 .all:
+    cmp byte [in_cap+HDIC_RESULT], 2
+    jne .buttons
+    mov word [in_lines+14], in_s_drvnotsaved
+.buttons:
     mov word [in_blbl+2], in_s_restart
     mov word [in_blbl+4], in_s_close
     or byte [in_bdis], 1 << IN_BBACK
@@ -860,6 +1035,9 @@ in_devok:
     shl bx, 1
     shl bx, 1                       ; * HDIV_SIZE
     cmp byte [in_devs+bx+HDIV_GEOM], 1
+    je .valid
+    stc
+.valid:
     pop bx
 .out:
     ret
@@ -891,8 +1069,9 @@ in_devlabel:
     shl bx, 1
     lea si, [in_devs+bx]
     pop bx
-    cmp byte [si+HDIV_GEOM], 1
-    jne .unk
+    mov al, [si+HDIV_GEOM]
+    cmp al, 1
+    jne .blocked
     mov ax, [si+HDIV_SECS]
     mov dx, [si+HDIV_SECS+2]
     call in_size                    ; '31 MB'
@@ -926,8 +1105,17 @@ in_devlabel:
     mov byte [di], 'h'
     inc di
     jmp short .end
-.unk:
-    mov si, in_s_unk                ; 'size unknown', greyed
+.blocked:
+    mov si, in_s_unk
+    cmp al, HDIV_SOURCE
+    jne .unsafe
+    mov si, in_setup_source_disk
+    jmp short .grey
+.unsafe:
+    cmp al, HDIV_UNSAFE
+    jne .grey
+    mov si, in_setup_unknown_disk
+.grey:
     call in_cat
     mov ax, 1
     mov cl, bl
@@ -1136,6 +1324,7 @@ in_fire:
     ; --- Cancel, Skip or Close ---
     cmp byte [in_page], P_APPS
     je in_skipapps
+in_close_setup:
     call in_release
     mov bx, si
     call OSAPI_WM_CLOSE             ; DEFERRED, and the negotiator is not asked
@@ -1156,16 +1345,46 @@ in_go:
 
 in_back:
     mov al, [in_page]
+    cmp al, P_MEDIA
+    jne .drive
+    mov al, P_WELCOME
+    jmp in_go
+.drive:
+    cmp al, P_DRIVE
+    jne .stop
+    cmp byte [in_setup], 0
+    je .prev
+    cmp byte [in_netsrc], 0
+    jne .prev
+    mov al, P_MEDIA
+    jmp in_go
+.stop:
+    cmp al, P_DRIVERS
+    je .mode
+    cmp al, P_CONFIRM
+    jne .stopped
+    cmp byte [in_setup], 0
+    je .prev
+    mov al, P_DRIVERS
+    jmp in_go
+.mode:
+    mov al, P_MODE
+    jmp in_go
+.stopped:
     cmp al, P_STOP
     jne .prev
     mov byte [in_inapps], 0
     jmp in_toslot                   ; Back from a stop: the partitions, fresh
 .prev:
     dec ax
-    jmp short in_go
+    jmp in_go
 
 in_next:
     mov al, [in_page]
+    cmp al, P_MEDIA
+    je in_todrive
+    cmp al, P_WIRE
+    je in_wire_next
     cmp al, P_WELCOME
     je in_fromsrc
     cmp al, P_DRIVE
@@ -1173,6 +1392,8 @@ in_next:
     cmp al, P_SLOT
     je in_tomode
     cmp al, P_MODE
+    je .mode
+    cmp al, P_DRIVERS
     je .confirm
     cmp al, P_CONFIRM
     je in_install
@@ -1186,11 +1407,19 @@ in_next:
 .ended:
     mov byte [in_logend], 0
     mov al, [in_lnext]
-    jmp short in_go
+    cmp al, P_DONE
+    je in_finish
+    jmp in_go
+.mode:
+    cmp byte [in_setup], 0
+    je .confirm
+    call in_driver_scan
+    mov al, P_DRIVERS
+    jmp in_go
 .confirm:
     call in_cfline
     mov al, P_CONFIRM
-    jmp short in_go
+    jmp in_go
 
 ; =============================================================================
 ; THE NETWORK (SPEC.md 117.10)
@@ -1562,6 +1791,8 @@ in_netgo:
 ; in_fromsrc - the source page's Next: the network stood on, or the floppy
 ; INSTALL came from; then the drives
 in_fromsrc:
+    cmp byte [in_src], 2
+    je in_probe_card
     mov byte [in_netsrc], 0
     cmp byte [in_src], 0
     jne .floppy
@@ -1573,10 +1804,11 @@ in_fromsrc:
     jmp in_go
 .net:
     mov byte [in_netsrc], 1
-    jmp short in_todrive
+    jmp in_todrive
 .floppy:
     call in_hfback
     call in_gohome
+    jmp in_localmedia
 
 ; -----------------------------------------------------------------------------
 ; in_todrive - switch the driver on and ask for the drives (SPEC.md 117.1)
@@ -1601,6 +1833,10 @@ in_todrive:
     mov byte [in_dev], 0
     mov di, in_devs
     mov cl, HDI_DEVS
+    cmp byte [in_setup], 2
+    jne .scan
+    mov cl, HDI_SETUP_DEVS
+.scan:
     call in_tool
     jnc .got
     mov byte [in_drvst], 2          ; the tool would not come in
@@ -1772,12 +2008,12 @@ in_tomode:
     mov al, P_MODE
     jmp in_go
 
-; in_cfline - in_lb1 = '  disk 1, slot 2 (31 MB, C:),'. Keeps SI (the
+; in_cfline - in_lb1 = 'Disk 1, slot 2 (31 MB, C:)'. Keeps SI (the
 ; window, which in_go is about to want)
 in_cfline:
     push si
     mov di, in_lb1
-    mov si, in_s_cfdisk
+    mov si, in_s_disk
     call in_cat
     mov ax, [in_dev]
     inc ax
@@ -1806,9 +2042,7 @@ in_cfline:
     inc di
     inc di
 .nol:
-    mov byte [di], ')'
-    mov byte [di+1], ','
-    mov byte [di+2], 0
+    mov word [di], ')'
     pop si
     ret
 
@@ -1816,6 +2050,7 @@ in_cfline:
 ; in_install - Confirm's Install: the busy page, then HDI_GO (SPEC.md 117.4)
 ; -----------------------------------------------------------------------------
 in_install:
+    mov byte [in_cap+HDIC_RESULT], 0
     mov byte [in_inapps], 0
     mov byte [in_skip], 0
     mov byte [in_logn], 0           ; a fresh run, a fresh log
@@ -1827,13 +2062,31 @@ in_install:
     mov dh, [in_slot]
     xor ch, ch                      ; CH bits 7..1: the source + 1, 0 = the
     cmp byte [in_netsrc], 0         ; engine's own (SPEC.md 117.10.5)...
+    jne .network
+    cmp byte [in_setup], 2
+    jne .floppy
+    call OSAPI_VOL_SYS
+    mov ch, bl
+    jmp short .named
+.floppy:
+    cmp byte [in_onlysys], 0
     je .src
+    mov ch, [in_home+2]
+    jmp short .named
+.network:
     mov ch, [in_nvol]
+.named:
     inc ch
     shl ch, 1
 .src:
     or ch, [in_wipe]                ; ...and bit 0 erase / keep
     mov cl, HDI_GO
+    cmp byte [in_setup], 0
+    je in_stage
+    call in_driver_args
+    cmp byte [in_setup], 2
+    jne in_stage
+    mov cl, HDI_SETUP_GO
     jmp short in_stage
 
 in_apps:
@@ -1909,6 +2162,11 @@ in_onlog:
     call OSAPI_WM_CLIP_SET          ; the engine's own drawing (the bar) may
     pop ax                          ; have moved the clip: ours, every line
     jc .out
+    cmp byte [in_full], 0
+    je .log
+    inc byte [in_spin]
+    call in_activity
+.log:
     call in_ink
     cmp al, IN_LOGN
     jb .one                         ; there was room: the line's own row
@@ -1968,14 +2226,16 @@ in_logadd:
 in_logbox:
     mov bx, [in_win]
     call in_ink
-    call OSAPI_WM_CONTENT           ; AX = left, DX = top
+    call in_work           ; AX = left, DX = top
+    call in_bodytop
     push si
     mov si, ax
     mov bx, dx
     add ax, IN_FX0
     add bx, IN_FY0
     mov cx, si
-    add cx, IN_FX1
+    add cx, [in_workw]
+    sub cx, IN_CW - IN_FX1
     add dx, IN_FY1
     call OSAPI_GFX_FRAME
     pop si
@@ -2000,7 +2260,8 @@ in_logline:
     push bx
     mov bx, [in_win]
     push ax
-    call OSAPI_WM_CONTENT
+    call in_work
+    call in_bodytop
     mov cx, ax
     add cx, IN_LX
     pop ax
@@ -2024,7 +2285,8 @@ in_logline:
 in_logscroll:
     push si
     mov bx, [in_win]
-    call OSAPI_WM_CONTENT
+    call in_work
+    call in_bodytop
     add ax, IN_LX                   ; byte columns at both ends: the content
     mov cx, ax                      ; origin is on the 8px grid (WF_SNAP)
     add cx, IN_LOGC * 8 - 1
@@ -2047,13 +2309,13 @@ in_ended:
     jc .out
     call in_ink
     call in_layout
-    call OSAPI_WM_CONTENT
+    call in_work
     mov cx, ax
     add cx, IN_LX
     add dx, IN_HY
     push si
-    mov si, [in_head]               ; padded to one length: its own erase
-    call in_run
+    mov si, [in_head]
+    call in_type_heading
     pop si
     jmp in_btns
 .out:
@@ -2074,14 +2336,13 @@ in_capline:
 in_skipapps:
     call in_quit
     mov byte [in_skip], 1
-    mov al, P_DONE
-    jmp in_go
+    jmp in_finish
 
 in_restart:
     call in_autolink
     call in_release
     mov al, 1                       ; NOT the flushing kind: the page has just
-    call OSAPI_REBOOT               ; told the user to take the floppy out
+    call OSAPI_REBOOT               ; Finish says when to remove the source
     ret                             ; (SPEC.md 52.10.6.1) - and it is POSTED
 
 ; -----------------------------------------------------------------------------
@@ -2250,6 +2511,7 @@ in_tool:
     ret
 
 in_release:
+    call in_art_drop
     call in_quit
     call in_hfback
     push ax
@@ -2290,6 +2552,8 @@ in_onclick:
     mov bx, si
     call OSAPI_WM_CLIP_SET          ; a click dispatch arms no region
     jc .out
+    cmp byte [in_page], P_DRIVERS
+    je in_driver_click
     mov bx, in_rad
     call os88ui_radhit              ; CF = 0 ours; ZF = 1 the pick MOVED
     jc .out
@@ -2303,8 +2567,21 @@ in_onclick:
 ; hint and the greying, redraw those two. SI = the window, clip armed
 ; -----------------------------------------------------------------------------
 in_picked:
+    call in_option_pick
     mov ax, [in_rad+OS88UI_RD_SEL]
     mov bl, [in_page]
+    cmp bl, P_MEDIA
+    jne .wire
+    mov [in_onlysys], al
+    ret
+.wire:
+    cmp bl, P_WIRE
+    jne .welcome
+    mov [in_wirepick], al
+    ret
+.welcome:
+    cmp bl, P_DRIVERS
+    je in_driver_focus
     cmp bl, P_WELCOME
     jne .done
     mov [in_src], al
@@ -2338,56 +2615,54 @@ in_picked:
     jne .h                          ; change with the pick as well
     mov bx, si
     push si
-    call OSAPI_WM_CONTENT
+    call in_work
     mov cx, ax
     add cx, IN_LX
-    add dx, IN_L0 + 5 * IN_LP
+    mov al, 5
+    call in_bodyrow
     mov si, [in_lines+10]
     call in_ink
-    call in_run
+    call in_type_body
     pop si
 .h:
     jmp in_hint
 
-; in_newsp - the source page's news lines (4..7) after a pick: drawn onto the
-; ground they left, or that ground put back. One write a pixel either way
-; (PERFORMANCE.md rule 2): a hidden band was blanked, a shown one is text over
-; nothing. SI = the window, the clip armed; keeps SI
+; Redraw each source/news row as one opaque run. News from a remote release
+; and the local prompts have different lengths, so pad the run to erase the
+; old tail when switching sources. SI = the window, the clip armed; keeps SI.
 in_newsp:
     push si
     mov bx, si
-    call OSAPI_WM_CONTENT
+    call in_work
     mov cx, ax
     add cx, IN_LX
-    add dx, IN_L0 + 4 * IN_LP
+    mov al, 4
+    call in_bodyrow
     mov si, in_lines + 8
-    cmp word [si], 0
-    je .blank
     mov di, IN_NEWS
-.l:
+.row:
     push si
     mov si, [si]
     or si, si
-    jz .n
-    call in_ink
-    call in_run
-.n:
-    pop si
-    inc si
-    inc si
-    add dx, IN_LP
-    dec di
-    jnz .l
-    pop si
-    ret
+    jz .blank
+    push di
+    mov di, in_lb0                  ; scratch on Welcome; the hint owns in_lb2
+    call in_cat                     ; server news is bounded to 40 characters
+    mov ax, in_lb0 + IN_CELLS
+    call in_pad_toax
+    pop di
+    mov si, in_lb0
+    jmp short .draw
 .blank:
-    mov al, CWHITE
-    call OSAPI_SET_COLOR
-    mov bx, dx
-    mov ax, cx
-    add cx, IN_CW - 2 * IN_LX - 1
-    add dx, IN_NEWS * IN_LP - 1
-    call OSAPI_GFX_FILL
+    mov si, in_s_blank
+.draw:
+    call in_ink
+    call in_type_body
+    pop si
+    add si, 2
+    add dx, [in_linep]
+    dec di
+    jnz .row
     pop si
     ret
 
@@ -2406,10 +2681,40 @@ in_onkey:
     call OSAPI_WM_CLIP_SET
     pop ax
     jc .out
+    cmp al, 't'                     ; Space can belong to the keyboard mouse.
+    je .toggle
+    cmp al, 'T'
+    je .toggle
+    cmp al, 32
+    jne .buttons
+.toggle:
+    cmp byte [in_page], P_DRIVERS
+    je in_driver_toggle
+.buttons:
+    ; The OS can route cursor keys to its keyboard mouse. These letter
+    ; shortcuts select a row and go back on a machine without a mouse.
+    cmp al, 'n'
+    je .down
+    cmp al, 'N'
+    je .down
+    cmp al, 'p'
+    je .up
+    cmp al, 'P'
+    je .up
+    cmp al, 'b'
+    je .back
+    cmp al, 'B'
+    je .back
     cmp al, 13
     je .enter
     cmp al, 27
     je .esc
+    cmp ah, 0x4B                    ; left: Back
+    jne .arrows
+.back:
+    mov al, IN_BBACK
+    jmp in_fire
+.arrows:
     cmp ah, 0x48                    ; up
     je .up
     cmp ah, 0x50                    ; down
@@ -2492,6 +2797,7 @@ in_cat:
 ; IN_CELLS and terminated: an opaque run that is its own erase
 in_pad:
     mov ax, in_lb2 + IN_CELLS
+in_pad_toax:
 .p:
     cmp di, ax
     jae .e
@@ -2562,14 +2868,15 @@ in_hex2:
 in_tpl:     dw 148, 24, IN_W, IN_H
             dw in_ttl, in_cls
 ; its CLASS (SPEC.md 11.104): every handler, and the flags it is born with
-    OS88_CLASS in_cls, 0, PAINT, in_paint, ONKEY, in_onkey, \
+    OS88_CLASS in_cls, WF_NOANIM, PAINT, in_paint, ONKEY, in_onkey, \
                ONCLICK, in_press, ABOUT, in_about, ONCLOSE, in_onclose, \
-               ONMOUSEUP, in_onup, ONTIMER, in_ontimer, ONDRAG, in_ondrag
+               ONMOUSEUP, in_onup, ONTIMER, in_ontimer, ONDRAG, in_ondrag, \
+               ONWAKE, in_wire_wake
 
 in_ttl:     db 'Install os8088', 0
 
 ; --- headings ---
-in_h_welcome: db 'Install os8088 on a hard disk', 0
+in_h_welcome: db 'Choose an install source', 0
 in_h_upgrade: db 'Upgrade os8088 on this hard disk', 0
 in_h_drive:   db 'Step 1 of 4:  the hard disk', 0
 in_h_slot:    db 'Step 2 of 4:  where to put it', 0
@@ -2609,14 +2916,14 @@ in_t_done:
     dw in_d2
     db 0xFF
 
-in_c0:  db 'INSTALL is ready. It will use', 0
-in_c3:  db '  and copy both floppies onto it.', 0
-in_c7:  db 'The machine is busy while it copies.', 0
+in_c0:  db 'Destination', 0
+in_c3:  db 'Source: system and apps floppies', 0
+in_c7:  db 'Choose Install to begin writing.', 0
 in_a0:  db 'The system is on: the hard disk boots.', 0
 in_a3:  db 'Now take the system disk out of drive A:', 0
 in_a4:  db 'put the APPS disk in, and click Continue.', 0
 in_a6:  db 'Skip leaves them off the hard disk.', 0
-in_d0:  db 'os8088 is installed on the hard disk.', 0
+in_d0:  db 'The hard disk is ready to boot.', 0
 in_d2:  db 'Take the floppy out, then click Restart.', 0
 
 ; --- the network (SPEC.md 117.10) ---
@@ -2633,7 +2940,7 @@ in_s_floppy:  db 'Floppy disks', 0
 in_s_hlook:   db 'Looking for a newer os8088...', 0
 in_s_hnet:    db 'Downloads the system and all the apps.', 0
 in_s_hflop:   db 'Uses the system disk, then the apps disk.', 0
-in_s_cfnet:   db '  and copy os8088 from the network.', 0
+in_s_cfnet:   db 'Source: network release', 0
 in_s_chk0:    db 'Do not check for updates', 0
 in_s_chk1:    db 'Check for updates at startup', 0
 TOASTSTR in_s_tuptodate, 'os8088 is up to date'  ; toasts: 24 characters at most
@@ -2659,8 +2966,8 @@ IN_LNKCMP equ $ - in_lnkrec        ; what in_autoread compares
 in_s_loff:    db 'Do not switch the machine off.', 0
 in_s_ldone:   db 'Finished.', 0
 in_s_lapps:   db 'Next: the apps disk.', 0
-in_s_cfkeep:  db '  keeping the files on it,', 0
-in_s_cferase: db '  ERASING everything on it,', 0
+in_s_cfkeep:  db 'Keep existing files and settings.', 0
+in_s_cferase: db 'Erase all files on this partition.', 0
 in_s_skipped: db 'The apps disk was not copied.', 0
 in_s_stop0:   db 'The install stopped:', 0
 in_s_stopsys: db 'The hard disk was not made bootable.', 0
@@ -2695,7 +3002,6 @@ in_s_mb:      db ' MB', 0
 in_s_open:    db ' (', 0
 in_s_pick:    db '). Pick a partition:', 0
 in_s_comma:   db ', ', 0
-in_s_cfdisk:  db '  disk ', 0
 in_s_cfslot:  db ', slot ', 0
 in_s_kernel:  db 'KERNEL.SYS', 0
 
@@ -2707,9 +3013,9 @@ in_s_hfree:   db 'Free space: INSTALL makes a partition.', 0
 in_s_hfmt:    db 'Not formatted: INSTALL formats it.', 0
 
 ; --- the mode page ---
-in_s_mode0:   db 'What happens to the files on it?', 0
-in_s_keep:    db 'Keep them, and upgrade os8088', 0
-in_s_erase:   db 'Erase it and install fresh', 0
+in_s_mode0:   db 'How should Setup use this partition?', 0
+in_s_keep:    db 'Keep files and upgrade os8088', 0
+in_s_erase:   db 'Format for a fresh install', 0
 in_s_mkeep1:  db 'The system and programs are replaced;   ', 0
 in_s_mkeep2:  db 'your own files and settings stay.       ', 0
 in_s_merase1: db 'EVERYTHING on the partition is deleted. ', 0
@@ -2767,16 +3073,23 @@ in_ab2:     db 'the Control Panel installer, as a wizard', 0
 in_ab3:     db 'Contributed by Jorge Gonzalez', 0
 
 ; --- the shared code ----------------------------------------------------------
+%include "install/setup-media.inc"
 %define DEC_U16
 %include "os88dec.inc"
 %define OS88UI_ABOUT
 %define OS88UI_RAD
+%define OS88UI_RAD_RUN in_type_radio
 %define OS88UI_NOGCHECK
 %include "os88ui.inc"
 %define OS88SOCK_STATE              ; ...and net_find asks NSTF_SOCK as well
 %include "os88sock.inc"
+%include "install/drivers.inc"
 
 IN_IBSZ     equ 44
+%include "install/setup-type.inc"
+%include "install/setup-face.inc"
+%include "install/setup-art-layout.inc"
+
     OS88_BSS IN_BSS
     OS88_IMAGE_END
 
@@ -2797,8 +3110,8 @@ in_hbl      equ os88_image_end + 12
 in_hdx      equ os88_image_end + 14
 in_devs     equ os88_image_end + 16             ; 4 * HDIV_SIZE
 in_slots    equ in_devs + 4 * HDIV_SIZE         ; 4 * HDIS_SIZE
-in_cap      equ in_slots + 4 * HDIS_SIZE        ; HDIB_SIZE: the HDI_GO block
-in_cap0     equ in_cap + HDIB_SIZE              ; 2 + HDI_CAPSZ
+in_cap      equ in_slots + 4 * HDIS_SIZE        ; HDIC_SIZE: install call block
+in_cap0     equ in_cap + HDIC_SIZE              ; 2 + HDI_CAPSZ
 in_ib       equ in_cap0 + 2 + HDI_CAPSZ         ; 4 * IN_IBSZ
 in_lb0      equ in_ib + 4 * IN_IBSZ             ; 48
 in_lb1      equ in_lb0 + 48                     ; 48
@@ -2828,4 +3141,28 @@ in_news     equ in_home + 3                     ; IN_NEWS line pointers
 in_find     equ in_news + 2 * IN_NEWS           ; OSAPI_FIND_SZ
 in_ourl     equ in_find + OSAPI_FIND_SZ         ; HF_URLMAX: the user's address
 in_vbuf     equ in_ourl + HF_URLMAX             ; IN_VBUFSZ: OS88VER.TXT
-IN_BSS      equ in_vbuf + IN_VBUFSZ - os88_image_end
+in_setup    equ in_vbuf + IN_VBUFSZ            ; 1 setup floppy, 2 USB or CD
+in_full     equ in_setup + 1
+in_spin     equ in_full + 1
+in_railx    equ in_spin + 1
+in_workx    equ in_railx + 2
+in_worky    equ in_workx + 2
+in_screenx  equ in_worky + 2
+in_screeny  equ in_screenx + 2
+in_screenw  equ in_screeny + 2
+in_screenh  equ in_screenw + 2
+in_oldstep  equ in_screenh + 2
+in_anim_drawn equ in_oldstep + 1
+in_railw    equ in_anim_drawn + 1
+in_workw    equ in_railw + 2
+in_buttony  equ in_workw + 2
+in_eraseh   equ in_buttony + 2
+in_linep    equ in_eraseh + 2
+in_art_y    equ in_linep + 2
+in_art_h    equ in_art_y + 2
+in_steps_y  equ in_art_h + 2
+in_step_p   equ in_steps_y + 2
+in_art_seg  equ in_step_p + 1
+in_focusmark equ in_art_seg + 2
+in_face_end equ in_focusmark + 1
+IN_BSS      equ in_type_end - os88_image_end

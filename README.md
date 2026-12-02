@@ -192,6 +192,8 @@ make live     # the live media (docs/LIVE-MEDIA.md): os8088-usb.img, a
               # bootable hard-disk image for a USB stick, and os8088.iso,
               # the same image as a live CD - the whole OS and every app
               # on one C: drive (make usb / make iso build them singly)
+make setup-media  # bootable installer floppies, USB images and CD ISOs
+                  # for 8088 real mode and 286+ protected mode
 make imager   # macOS: os8088 imager discovers floppy/USB/CD devices and
               # offers compatible built images (docs/IMAGER.md); asks the
               # geometry a period ROM reports before writing a CompactFlash
@@ -221,6 +223,12 @@ Timer, Bounce, Control Panel and Task Manager windows, and the dock
 strip](docs/screenshot.png)
 
 ## Writing real media: the disk imager
+
+To install os8088 on a hard disk, run `make imager` on a Mac and choose
+**Build Setup installer images for floppy, USB and CD**. Select a writer,
+then choose the Setup image for the machine's kernel edition. USB and CD
+include the matching apps disk. Boot the medium and pick a separate hard
+disk in the fullscreen wizard. [Setup media guide](docs/LIVE-MEDIA.md)
 
 `make imager` is the one tool for putting any built image on any real medium
 from a Mac ([docs/IMAGER.md](docs/IMAGER.md)). It scans what is plugged in,

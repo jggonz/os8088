@@ -46,6 +46,7 @@ import tempfile
 
 sys.path.insert(0, "tools")
 sys.path.insert(0, "tests")
+import os88geom                                              # noqa: E402
 import os88marty as M                                       # noqa: E402
 import os88ui                                               # noqa: E402
 import instdeep as ID                                       # noqa: E402
@@ -95,42 +96,74 @@ class Wizard(IW.Wizard):
     def __init__(self, ui, w):
         self.ui = ui
         IW.Wizard.__init__(self, ui.m, ui.mo.click, w.i, w.x, w.y)
-        self.w = w
 
-    def install(self, want, what, limit=900.0, move=False):
-        """Install, from Confirm: the Installing page writes its log while
-        the verb runs and STAYS when it answers, Next live (SPEC.md 117.1),
-        until Next goes on to the page the answer named.
-
-        `move` DRAGS THE WINDOW before that Next. A drag is replayed from the
-        drag cache with no W_PAINT (SPEC.md 11.96.12.0), so a wizard that
-        laid its buttons out only when it painted hit-tested the press
-        against where the window USED to be: "Finished - click Next", and
-        Next did nothing until a minimize and restore repainted it."""
-        if getattr(self.m, "bochs", False):
-            # kern_mega under Bochs copies both disks in seconds: the click's
-            # own guest-paced settle would spend the copy before the first
-            # look, so the press is made bare and the watch starts at once
-            click, self.click = self.click, (
-                lambda x, y: self.ui.mo.click(x, y, settle=0))
-            try:
-                self.button(IW.NEXT)
-            finally:
-                self.click = click
-        else:
-            self.button(IW.NEXT)
-        bar = BarWatch(self.m)
-        lines = self.ended(what, limit=limit, sample=bar.sample)
-        bar.verdict(what)
-        if move:
-            x0, y0 = self.w.x, self.w.y
-            self.w = self.ui._refresh(self.ui.drag_window(self.w, 48, 24))
-            self.x, self.y = self.w.x, self.w.y
-            print("  MOVED      the window %d,%d -> %d,%d, no repaint"
-                  % (x0, y0, self.w.x, self.w.y))
-        self.next(want, "after Next on the log" + (" - at the window's NEW "
-                  "place" if move else ""))
+    def install(self, want, what, limit=900.0):
+        """Watch the fullscreen copy and advance using the live Next button."""
+        feedback = CopyWatch(self) if self.fullscreen() else BarWatch(self.m)
+        # Start polling before a fast transfer can finish in the click's settle.
+        self.ui.mo.click(*self.button_xy(IW.NEXT), settle=0)
+        lines = self.ended(what, limit=limit, sample=feedback.sample)
+        feedback.verdict(what)
+        self.next(want, "after Next on the log")
         return lines
+
+
+class CopyWatch:
+    """Observe the fullscreen activity and log pixels on the unfinished copy."""
+
+    GLYPH = 8
+    LOG_LEFT = IW.const("IN_LX")
+    LOG_TOP = IW.const("IN_LOGY")
+    LOG_PITCH = IW.const("IN_LOGP")
+
+    def __init__(self, wizard):
+        self.wizard = wizard
+        self.spin = None
+        self.samples = 0
+        self.dots = set()
+        self.logs = set()
+
+    def sample(self):
+        wz = self.wizard
+        spin = wz.byte("in_spin")
+        if spin == self.spin:
+            return
+        self.spin = spin
+        self.samples += 1
+        _, _, rows = wz.m.vram("cga")
+
+        # in_activity draws at the right of the footer. Its first eight cells
+        # say "Copying " and one of the following three contains the dot.
+        x = wz.word("in_screenx") + wz.word("in_screenw") - 12 * self.GLYPH
+        y = wz.word("in_screeny") + wz.word("in_screenh") - 13
+        band = rows[y:y + self.GLYPH]
+        dots = [
+            i for i in range(3)
+            if any(0 in r[x + (8 + i) * self.GLYPH:x + (9 + i) * self.GLYPH]
+                   for r in band)
+        ]
+        if len(dots) == 1 and any(0 in r[x:x + 7 * self.GLYPH] for r in band):
+            self.dots.add(dots[0])
+
+        # The log is an opaque run on each row of the work pane. Sample
+        # those runs rather than the box's border or the heading.
+        x = wz.word("in_workx") + self.LOG_LEFT
+        y = wz.word("in_worky") + self.LOG_TOP + wz.byte("in_headlift")
+        width = IW.LOGC * self.GLYPH
+        pixels = b"".join(
+            bytes(row[x:x + width])
+            for n in range(IW.LOGN)
+            for row in rows[y + n * self.LOG_PITCH:y + n * self.LOG_PITCH + self.GLYPH]
+        )
+        if 0 in pixels:
+            self.logs.add(pixels)
+
+    def verdict(self, what):
+        print("  COPY       %s: %d activity samples, dot positions %s, "
+              "%d distinct log draws" %
+              (what, self.samples, sorted(self.dots), len(self.logs)))
+        assert len(self.dots) >= 2, f"{what}: Copying indicator did not animate on-screen"
+        assert len(self.logs) >= 2, f"{what}: copy log did not update on-screen"
 
 
 class BarWatch(object):
@@ -184,7 +217,29 @@ class BarWatch(object):
 
 
 def launch_wizard(ui, path):
-    w = ui.path(path)
+    m = ui.m
+    if type(m) is M.Marty:
+        # wm_draw_win receives BX before its branch to fullscreen or window
+        # chrome. Inspect the first installer hit while the guest is paused.
+        wins = m.sym("wm_wins")
+        end = wins + os88geom.MAX_WIN * os88geom.WIN_SIZE
+
+        def installer_flags(mm, stop):
+            at = (os88geom.KERNEL_SEG << 4) + stop["regs"]["bx"]
+            if not wins <= at < end:
+                return None
+            raw = mm.read(at, os88geom.WIN_SIZE)
+            win = os88geom.Win(mm, 0, raw)
+            return win.flags if win.title == "Install os8088" else None
+
+        with M.bp_trace(m, "wm_draw_win", regs=True, on_hit=installer_flags) as tr:
+            w = ui.path(path)
+            M.ui_done(m, "the installer's first draw")
+        first = next((hit["hit"] for hit in tr.hits if hit["hit"] is not None), None)
+        assert first is not None, "no installer paint in the launch trace"
+        assert first & os88geom.WF_FULL, f"first paint had window flags {first:04x}"
+    else:
+        w = ui.path(path)
     if not w.title.upper().startswith("INSTALL"):
         sys.exit("install: %s opened %r, not the wizard" % (path, w.title))
     return Wizard(ui, w)
@@ -260,6 +315,7 @@ def main():
         ui.ready()                               # ...and the saver OFF: an
         wz = launch_wizard(ui, "A:/INSTALL.O88") # install is minutes untouched
         wz.wait(P["P_WELCOME"], "on launch")
+        assert wz.fullscreen(), "the desktop installer is not fullscreen"
         if wz.byte("in_sysboot"):
             sys.exit("install: FAIL - a floppy-booted machine was offered an "
                      "UPGRADE (OSAPI_VOL_SYS, SPEC.md 117.5)")
@@ -281,8 +337,7 @@ def main():
                 "the Down key to pick Erase", limit=20.0)
         print("  MODE       Down picked Erase")
         wz.next(P["P_CONFIRM"], "after keep or erase")
-        log = wz.install(P["P_DONE"], "after Install: both disks copied",
-                         move=True)
+        log = wz.install(P["P_DONE"], "after Install: both disks copied")
         sums = [ln for ln in log if ln.startswith("Copied ")]
         m_ = re.match(r"Copied (\d+) files, (\d+) KB", sums[0]) if sums \
             else None
@@ -359,6 +414,7 @@ def main():
         ui.ready()
         wz = launch_wizard(ui, "C:/INSTALL.O88")
         wz.wait(P["P_WELCOME"], "on launch, from C:")
+        assert wz.fullscreen(), "the desktop installer is not fullscreen"
         if not wz.byte("in_sysboot"):
             sys.exit("install: FAIL - booted from C: and not offered an "
                      "UPGRADE (SPEC.md 117.5)")

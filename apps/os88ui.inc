@@ -4728,7 +4728,11 @@ os88ui_rad1:
     mov al, CDGRAY
 .ink:
 %endif
+%ifdef OS88UI_RAD_RUN
+    call OS88UI_RAD_RUN              ; package's optional label renderer
+%else
     UI_RUN
+%endif
 
     clc
     UI_PEN                      ; the pen back, always

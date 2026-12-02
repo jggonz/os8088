@@ -612,17 +612,17 @@
   "sources": [
    "drivers/hdd"
   ],
-  "stamped": "6f9f8a73d",
-  "strings": "12ae53aede3434e9",
-  "why": "Mount takes the logical drives in an extended partition (SPEC 52.4.1) - said in the Mount bullet; Format's unmount-first and the installer's Past BIOS Reach are below the page's detail (the reasons are examples, INSTALL says each greyed line says why)"
+  "stamped": "ecae84f06",
+  "strings": "c9966ec8ed8f7ef2",
+  "why": "Describe USB and CD source protection and installed driver settings"
  },
  "HDD_DRV": {
   "sources": [
    "drivers/hdd"
   ],
-  "stamped": "6f9f8a73d",
-  "strings": "12ae53aede3434e9",
-  "why": "logical drives in an extended partition now mount, after the primaries, up to six: said in the opening paragraph (SPEC 52.4.1); LBA/packet-call reach is below the page's detail"
+  "stamped": "ecae84f06",
+  "strings": "c9966ec8ed8f7ef2",
+  "why": "Reviewed HDD.DRV page. Setup device guarding is in the companion HDDTOOL and its manual"
  },
  "HELLO_O88": {
   "sources": [
@@ -686,9 +686,9 @@
   "sources": [
    "apps/install"
   ],
-  "stamped": "1254b27bc",
-  "strings": "76b1f3d796e80a3f",
-  "why": "apps/install changed only in OS88VER.TXT (release 20261202's date and what-is-new lines); the page quotes neither, so it stands unchanged"
+  "stamped": "174d143b3",
+  "strings": "1ae7f2ecfbf18ccc",
+  "why": "Document the grouped driver choices, active step and default action on the responsive Setup screens"
  },
  "INTRO_MID": {
   "sources": [],
@@ -1334,9 +1334,9 @@
   "sources": [
    "tools/os88imager.py"
   ],
-  "stamped": "e4576a70",
-  "strings": "844554cd614f4179",
-  "why": "first stamp: every page written and reviewed for the project guide, 2026-10-17"
+  "stamped": "ecae84f06",
+  "strings": "4335b21c7578448a",
+  "why": "Describe building Setup media from the first menu, release naming and target types"
  },
  "TOOL_PROXY": {
   "sources": [

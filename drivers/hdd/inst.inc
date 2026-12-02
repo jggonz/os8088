@@ -1117,6 +1117,7 @@ hd_inst_sys:
                                 ; Set 22's install, SPEC.md 52.10.10)
     mov si, hd_s_lboot
     call hd_ilog
+    call hd_icfg               ; stamp only the committed destination
 %ifdef INSTBENCH
     mov al, 1                   ; ...and the phase ends AT the commit now
     call hd_bn_take
@@ -1869,6 +1870,23 @@ hd_icopy_tree:
                                 ; the destination ran only on the half that
                                 ; was never going to bring it
 .file:
+    cmp byte [hd_ilvl], 0
+    je .rootfile
+    cmp byte [hd_ilvl], 1
+    jne .keep
+    cmp byte [hd_iauto], 0
+    je .keep
+    mov si, hd_ient
+    mov di, hd_s_ossetup
+    call hd_iname_same
+    jc .entry                   ; setup-only link (SPEC.md 117.11.1)
+    jmp short .keep
+.rootfile:
+    mov si, hd_ient
+    mov di, hd_s_setupart
+    call hd_iname_same
+    jc .entry                   ; root-only decoration for dedicated media
+.keep:
     call hd_ikeepit             ; a KEPT volume keeps the user's settings
     jnc .kept                   ; (SPEC.md 52.10.15)
     mov si, hd_ient
@@ -1912,6 +1930,14 @@ hd_icopy_tree:
     pop si
     adc al, 0
     mov [hd_ikeepl+bx+1], al
+    cmp byte [hd_ilvl], 0
+    jne .descend
+    mov si, hd_iname2
+    mov di, hd_s_autostrt
+    call hd_iname_same
+    sbb al, al
+    mov [hd_iauto], al
+.descend:
     pop ax
     inc byte [hd_ilvl]          ; ...and down
     push ax
@@ -3680,6 +3706,9 @@ hd_s_kernel:  db 'KERNEL.SYS', 0
 hd_s_bootsys: db 'BOOTHD.SYS', 0    ; ...and the boot sector it came with
                                 ; (SPEC.md 52.10.16)
 hd_s_cfg:     db 'SYSTEM.CFG', 0    ; ...and the two a KEPT volume keeps
+hd_s_autostrt: db 'AUTOSTRT', 0
+hd_s_ossetup:  db 'OSSETUP.LNK', 0
+hd_s_setupart: db 'SETUP.ART', 0
 hd_s_appdata: db 'APPDATA', 0       ; (SPEC.md 52.10.15)
 hd_s_kpad:    db 'KPAD.TMP', 0      ; the allocator's pad, for one moment
 hd_s_inomb    equ hd_s_tnomb    ; tool.inc's, the same sentence
@@ -3804,6 +3833,7 @@ hd_iphase:    db 0              ; 0 = the SYSTEM phase, 1 = the APPS phase.
                                 ; initialiser like every byte here: -f bin
                                 ; zeroes nothing, and garbage would put the
                                 ; system phase on the wrong side of that test
+hd_iauto:     db 0               ; level 1 is the root AUTOSTRT directory
 hd_ient:      times OSAPI_FIND_SZ db 0
 hd_ifind:     times OSAPI_FIND_SZ db 0
 hd_ikeepl:    times HIW_DEPTH db 0    ; per level: its files are SETTINGS

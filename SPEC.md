@@ -21145,7 +21145,9 @@ entire screen and reports "covered" to everyone beneath it.
   W_X/W_Y/W_W/W_H into `wm_fs_save` (4 words, .bss), store BX in `wm_fs`
   (word, .bss, 0 = none — **the** fullscreen latch), set the frame to
   (0, 0, `[vid_w]`, `[vid_h]`), set WF_FULL, `wm_front` (raises + repaints
-  under the held lock). Re-entering with the same window is CF=0 no-op.
+  under the held lock). A hidden window reserves the display and its full
+  geometry without painting. The loader's normal show performs the first
+  paint after registering the instance. Re-entering with the same window is CF=0 no-op.
 - **Exit** (AL=0, BX = win ptr): `[wm_fs]` zero → CF=0 no-op. `[wm_fs]`
   non-zero and ≠ BX → **CF=1, nothing changes** — the screen is somebody
   else's and is not yours to put down. Else restore the saved geometry into
@@ -240606,12 +240608,9 @@ committed and is not undone); on Done it closes without restarting.
 
 ### 117.2 Drawing
 
-The window is **344 × 136 content** (346 × 155 with its frame), which fits
-CGA's 640 × 157 desktop band between the menu bar and the dock, and sits on the 8-pixel grid (`OSAPI_WM_SNAP`,
-§11.94) so every `OSAPI_FONT_RUN` takes §6.1's single-store path on the mono
-adapters. Black on white, which says the same thing on all three adapters
-(§39.4); greyed rows and choices are `[gfx_dis]` text, which on a 1bpp
-adapter is the checkerboard §47 expects to be looked at there.
+The live viewport supplies the installer bounds (§117.11.2). Content starts
+on the 8-pixel grid so opaque glyph runs can take §6.1's single-store
+path on monochrome adapters. Disabled choices use the §47 checkerboard.
 
 - **A page change repaints the content once**; a selection change repaints the
   two rows that changed and the buttons whose greying flipped, and nothing
@@ -241165,6 +241164,116 @@ when the class is down, and the arrow keys' radio redraw:
 apps disk in B: that must NOT be copied - the link and the boot check with
 and without its parameter. `tests/install.py` (soak, MartyPC) plants
 `OSCHECK.LNK` on the volume it upgrades and asserts the Done page keeps it.
+
+### 117.11 Dedicated graphical setup media
+
+Real-mode and protected-mode Setup floppies, USB images and CDs boot their matching kernel
+and start the guided installer. Setup uses the live desktop geometry and
+native drawing services on CGA, Hercules, EGA, VGA and VESA. Controls must
+remain reachable with a keyboard on the shortest display. Formatting, target
+validation, copying and boot preparation use the §117.4 installer engine.
+Hardware guidance distinguishes a successful probe from an available driver.
+Media choices and release instructions track the files the release ships.
+
+#### 117.11.1 Boot and source disks
+
+Setup floppies carry the corresponding system payload. Real mode ships at
+360 KB, 720 KB, 1.2 MB and 1.44 MB. Protected mode uses its system disk
+geometries of 1.2 MB and 1.44 MB. The reserved boot link
+`AUTOSTRT/OSSETUP.LNK` starts the root `INSTALL.O88` on its own volume with
+the exact argument `SETUP` (§26.10.7). The root file `SETUP.ART` carries the
+individually compressed illustration rasters. Dedicated Setup reads the pack
+on fullscreen entry and decodes the active display’s cut. Colour displays use
+the standard 16-colour palette. One-bit displays use an independent
+monochrome cut. Missing or invalid art leaves the stage names and all
+controls available. The installation copy omits the reserved link and art file.
+The normal desktop entry and the installed update link retain §117.1 and
+§117.10 behavior.
+
+The local source choice offers the system disk alone or the system and apps
+pair from the same edition and disk size. System-only names the setup volume
+in HDI_GO, so even a mounted apps floppy is skipped. Network installation
+uses the existing release tree. After installation, Setup can open The Wire's
+installed catalog client when the network driver offers sockets. The user
+chooses packages and their destination with the client's Add to Disk action.
+A successful handoff closes Setup and leaves System > Restart available
+when package installation is complete.
+
+#### 117.11.2 Fullscreen wizard layout
+
+Every interactive entry into `INSTALL.O88` reserves the display under the
+graphics lock, while its newly created window is still hidden (§11.2).
+Its first visible paint covers the whole viewport. Another fullscreen owner
+keeps its display, and the installer releases its hidden window and returns.
+The `SETUP` argument enables the dedicated media and driver choices. Desktop
+and Control Panel launches keep their ordinary install or upgrade workflow.
+A `CHECK` that has nothing to install still exits before opening a window.
+
+The fullscreen sheet spans the live viewport. The left rail shows the
+physical-aspect-correct illustration and the current installation stage.
+The work area groups the page heading, available choices and contextual
+help. The bottom actions and their hit rectangles track the live bounds.
+The package embeds the os8088 wordmark and uses the active 8×8 glyphs to
+compose one opaque proportional band per enlarged line. Heading/body heights
+are 12/8 pixels on CGA, 16/12 on Hercules and EGA, and 24/16 on VGA and
+VESA. Driver names, detection and startup settings share column stops. The 200-line
+layout keeps the complete page, help and actions on-screen.
+
+The illustration has separate 4:3 CRT cuts for CGA (640×200), Hercules
+(720×348) and EGA (640×350), and square-pixel cuts for VGA and VESA.
+On a color drawing surface the jacket, label and highlights use the native
+palette. A one-bit surface uses a dedicated high-contrast raster. A
+selection remains recognizable by shape or inverse text on either display.
+Setup reads the source-only `SAR2` pack, decompresses the selected tile into
+a movable claim and frees the input buffer. The 360 KB pack reuses the VGA
+cut on square-pixel VESA displays.
+
+N/P select a row, B goes back, and Enter takes the default action. Cursor
+keys also work when the OS passes them to the application. T or a click
+cycles a driver choice. Escape activates Cancel, Close or Skip as shown.
+Copy-log callbacks advance the activity indicator during real transfers.
+
+#### 117.11.3 Driver selection
+
+Dedicated setup offers Sound, ISA Ethernet (NE1000/NE2000), EMS and ATAPI
+CD-ROM. The current display comes from the active video API. Setup reports
+which driver files are on the chosen source and uses the current driver
+state as evidence of detection. A missing observation leaves hardware
+unverified. A click or Space cycles the focused row through its existing
+setting, enabled at boot and disabled at boot. Enter continues and Back
+retains choices. The ordinary desktop installer keeps its existing flow.
+
+The wizard uses `HDI_GO_CFG = 5` only when the operator has chosen an explicit
+setting. The verb has the `HDI_GO` arguments and result, with an additional
+wanted word and answered word at `HDIB_SIZE` and `HDIB_SIZE+2` respectively
+in the caller's block. The following byte is the result (0 no choice,
+1 saved, 2 unsaved). Only bits 0, 4, 7 and 8 are eligible (§51.5).
+An answered bit replaces that driver's startup choice (the matching wanted
+bit determines whether it is enabled), and all other settings are preserved.
+An enabled driver must exist in the installed volume. HDDTOOL applies the
+records in the committed destination's root during the system phase, using
+the same destination index as the copy. It makes no driver setting changes
+on the source or running system. An unwritable or malformed configuration
+leaves a message in the copy log. The installed system can still start,
+and its Drivers page can set the choice.
+
+#### 117.11.4 Combined USB and CD sources
+
+The USB Setup image combines the matching system and apps files in one
+bootable FAT16 partition. Its El Torito CD image uses hard-disk emulation
+of the same partitioned disk. The startup link still passes `SETUP`.
+When Setup boots from a fixed volume, the local path names that volume
+as a complete source. It copies both sets without asking for another
+disk. The operator can still select the network source.
+
+`HDI_SETUP_DEVS = 6` uses the `HDI_DEVS` record buffer and adds two
+`HDIV_GEOM` results. Value 2 marks the entire boot device as protected.
+Value 3 means the device cannot be distinguished from the source by its
+BIOS identity. Both disable target selection. The tool matches the boot
+volume against the partition base and BIOS drive in its device table.
+`HDI_SETUP_GO = 7` uses the `HDI_GO_CFG` block and repeats the same guard
+before unmounting or writing any target, even for a network source.
+If the boot device cannot be established, Setup refuses the install.
 
 ## 118. SYSCHECK — System Check, the installed system's health (`apps/syscheck/`)
 

@@ -23,9 +23,49 @@ Install needs a hard disk, and either the system disk and the apps disk or a
 network connection: the Ethernet driver ([[ETHER.DRV]]) loaded with a working
 card. It runs on any machine whose system disk carries it.
 
-## The pages
+## Booting graphical Setup
 
-Each page has three buttons along the bottom. **Next** goes on, **Back**
+Put the `SETUP` image for your floppy size in drive A and boot it. For
+example, use `1440K/SETUP144.IMG` for the 8088 edition or
+`1440K/286-PLUS/SETUP144.IMG` for the protected-mode edition on a 286 or
+later with at least 1 MB. Both start directly in Setup. Leave the disk in A
+until Setup asks you to swap it or restart.
+
+A legacy BIOS can also start Setup from a USB drive or CD. For real mode,
+write `LIVE/SETUPUSB.IMG` to the USB drive or burn `LIVE/SETUP.ISO` to
+a CD. The protected-mode versions are in `LIVE/286-PLUS/`. Both already
+contain the apps. Pick a separate hard disk for the installation.
+
+On a floppy, choose the Setup disk alone for the core system, or add the `APPS` disk
+from the same release folder. The media page gives its exact filename.
+A second drive can hold the apps disk during installation. With one drive,
+wait for the swap prompt. Select the hard disk and partition, then review
+whether Setup will keep the existing files or erase the partition.
+
+The highlighted step at the left shows your progress. The double-outlined button at
+the bottom shows what Enter will do.
+
+The driver page reports the active display. Read each row from left to right
+for the hardware name, what Setup found, and its startup setting. Use
+N or P to select a row, and B to go back. A mouse or the arrow keys
+can also navigate when the OS routes them to the window. T or a click
+cycles through **Keep**, **On** and **Off**. **Keep** preserves the installed setting or the system default.
+**Available** means the driver file is on your source disk. **Detected**
+means a running driver reported the hardware. The help line describes
+the hardware each driver supports.
+
+With a network driver and working sockets, Setup also offers **The Wire**
+after copying the system. Choose **Open The Wire**, select a package, choose
+**Add to Disk**, then choose your installed hard disk. Setup closes when The Wire opens. When
+you are ready to boot the installed system, choose **Restart** from the
+System menu. On the source page,
+**Look for an Ethernet card** asks the OS to try its Ethernet driver when
+one is not already running.
+
+## Installing from the desktop
+
+The installer also fills the screen when opened from the desktop or Control
+Panel. Each page has three buttons along the bottom. **Next** goes on, **Back**
 goes to the page before, and **Cancel** stops. Nothing is written to the hard
 disk until you click **Install** on the last of the four steps.
 
@@ -117,9 +157,12 @@ machine starts skips it once.
 
 | Key | What it does |
 |---|---|
-| Enter | The same as the default button, **Next** |
+| Enter | Activate the highlighted action |
 | Esc | **Cancel** |
-| Up, Down | Move the choice on the pages that have one |
+| N, P | Select the next or previous choice |
+| B | Go back one page |
+| T | Cycle the selected startup driver setting |
+| Up, Down | Move the choice when the OS passes arrow keys to Install |
 
 ## Good to know
 

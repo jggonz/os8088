@@ -331,6 +331,7 @@ def open_installer(m):
     wz = IW.Wizard(m, lambda x, y: mo.click(x, y, settle=0), iw[0], iw[1],
                    iw[2])
     wz.wait(IW.P["P_WELCOME"], "after the Control Panel's Install")
+    assert wz.fullscreen(), "Control Panel did not launch fullscreen Install"
     return wz
 
 

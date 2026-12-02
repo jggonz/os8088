@@ -1736,7 +1736,9 @@ dsk_xfer:
 %ifdef KERN_MEGA
     test dl, 4                  ; THE BUFFER IS AN LDT SELECTOR: a driver
     jz .drvlo                   ; that says BLKCAP_SEL takes it as it is, and
+    push es                     ; the write bounce borrows ES for its scratch
     call .drvhi                 ; every other is bounced a RUN at a time
+    pop es                      ; restore the caller's buffer on both exits
     jmp short .drvret           ; through the landing (KERN-MEGA-PLAN 14.167)
 .drvlo:
     call drv_blk_call_x

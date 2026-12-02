@@ -46,6 +46,7 @@ hd_s_lleft:  db 'left alone', 0
 hd_s_lsum0:  db 'Copied ', 0
 hd_s_lsum1:  db ' files, ', 0
 %else
+%include "install/drvchoice.inc"
 %if HDG_FAIL != HII_IDLE || HDG_APPS != HII_SYSDONE || HDG_DONE != HII_DONE
   %error "HDG_* (apps/os88api.inc) is HII_*'s numbering, and has drifted"
 %endif
@@ -58,11 +59,17 @@ hd_s_lsum1:  db ' files, ', 0
 ; -----------------------------------------------------------------------------
 hd_pkgv:
     cld                         ; the copies below are lodsb/stosb
+    cmp cl, HDI_SETUP_DEVS
+    je hd_pv_devs
+    cmp cl, HDI_SETUP_GO
+    je hd_pv_go
     cmp cl, HDI_DEVS            ; THE VERB IS IN CL: the package reaches us
     je hd_pv_devs               ; through OSAPI_DRV_USE's DRVU_CALL, whose AH
     cmp cl, HDI_SLOTS           ; is the cell's own (SPEC.md 117.3)
     je hd_pv_slots
     cmp cl, HDI_GO
+    je hd_pv_go
+    cmp cl, HDI_GO_CFG
     je hd_pv_go
     cmp cl, HDI_APPS
     je hd_pv_apps
@@ -81,6 +88,11 @@ hd_pv_devs:
     push si
     push di
     call hd_sync                ; the resident's table, as the page sees it
+    mov byte [hd_setup_bios], 0
+    cmp cl, HDI_SETUP_DEVS
+    jne .scan
+    call hd_setup_boot
+.scan:
     xor bx, bx                  ; BL = the device
 .dev:
     cmp bl, [hd_ndev]
@@ -94,6 +106,14 @@ hd_pv_devs:
     cmc
     sbb al, al
     neg al                      ; 1 = usable
+    cmp byte [hd_setup_bios], 0
+    je .status
+    mov ah, al
+    call hd_setup_policy
+    or al, al
+    jnz .status
+    mov al, ah
+.status:
     mov [es:di+HDIV_GEOM], al
     mov al, [si+HDD_KIND]
     mov [es:di+HDIV_KIND], al
@@ -118,6 +138,70 @@ hd_pv_devs:
     pop bx
     clc
     ret
+
+; Find the BIOS drive containing the adopted boot volume. A drive number
+; alone is insufficient on an emulated CD or on a USB-HDD boot (117.11.4).
+; hd_kvol queries the kernel by BIOS drive and partition base. Keep every
+; register and return the BIOS drive in hd_setup_bios, or FFh if unresolved.
+hd_setup_boot:
+    call os88_ent
+    mov byte [hd_setup_bios], 0xFF
+    call OSAPI_VOL_SYS
+    cmp bl, 2
+    jb .out
+    mov bh, bl                  ; the boot volume
+    xor bl, bl                  ; device index
+.device:
+    cmp bl, [hd_ndev]
+    jae .out
+    mov al, bl
+    call hd_dev_row
+    cmp byte [di+HDD_BIOS], 0x80
+    jb .next
+    call hd_part_load
+    jc .next
+    xor cl, cl
+.slot:
+    mov al, cl
+    call hd_part_ent
+    call hd_part_used
+    jc .slotnext
+    mov al, bl
+    call hd_kvol
+    jc .slotnext
+    cmp al, bh
+    je .found
+.slotnext:
+    inc cl
+    cmp cl, 4
+    jb .slot
+.next:
+    inc bl
+    jmp short .device
+.found:
+    mov al, [di+HDD_BIOS]
+    mov [hd_setup_bios], al
+.out:
+    jmp os88_r_bp
+
+; SI is the proposed device row. AL is zero if distinct from Setup,
+; HDIV_SOURCE for that disk, or HDIV_UNSAFE for an unresolved identity.
+hd_setup_policy:
+    mov al, HDIV_UNSAFE
+    cmp byte [hd_setup_bios], 0xFF
+    je .out
+    cmp byte [si+HDD_BIOS], 0x80
+    jb .out
+    mov al, [si+HDD_BIOS]
+    cmp al, [hd_setup_bios]
+    mov al, HDIV_SOURCE
+    je .out
+    xor al, al
+.out:
+    ret
+
+hd_setup_bios: db 0
+hd_s_setup_target: db 'Choose a disk separate from Setup', 0
 
 ; -----------------------------------------------------------------------------
 ; hd_pv_slots - HDI_SLOTS: DL = a device; ES:DI = 4 HDIS_* records.
@@ -215,6 +299,23 @@ hd_pv_go:
     xor ax, ax                  ; ...and its totals are this run's
     mov [hd_ilfiles], ax
     mov [hd_ilkb], ax
+    mov [hd_icfgans], ax
+    mov byte [hd_icfgres], 0
+    cmp cl, HDI_GO_CFG
+    je .choices
+    cmp cl, HDI_SETUP_GO
+    jne .source
+.choices:
+    mov ax, [es:di+HDIC_ANS]
+    and ax, IN_DRIVER_MASK
+    mov [hd_icfgans], ax
+    and ax, [es:di+HDIC_WANT]
+    mov [hd_icfgwant], ax
+    mov byte [es:di+HDIC_RESULT], 0
+    or word [hd_icfgans], 0
+    jz .source
+    mov byte [hd_icfgres], 2     ; unapplied until the system copy succeeds
+.source:
     mov cl, ch                  ; CL = the erase choice
     and cl, 1
     shr ch, 1                   ; ...CH = the source + 1: NAMED, so the
@@ -225,6 +326,19 @@ hd_pv_go:
     jae hd_pv_apps.fail         ; (HDI_APPS's refusal is this one too)
     call hd_pv_dev
     jc hd_pv_apps.fail
+    mov bp, sp
+    cmp byte [ss:bp+10], HDI_SETUP_GO
+    jne .target
+    call hd_setup_boot
+    mov al, dl
+    call hd_dev_row
+    mov si, di
+    call hd_setup_policy
+    or al, al
+    jz .target
+    mov word [hd_imsg], hd_s_setup_target
+    jmp hd_pv_apps.fail
+.target:
     call hd_ia_rel              ; an earlier run abandoned at its apps prompt
     mov [hd_idev], dl           ; the device, and the slot
     mov [hd_isel], dh           ; the CALLER's: a fresh table, as 52.10.4.3
@@ -241,7 +355,7 @@ hd_pv_go:
     jc hd_pv_apps.fail
     mov byte [hd_iautod], 0xFF  ; a fresh run asks the machine again
     mov byte [hd_iw_st], HII_ARMED  ; the wizard's Confirm page WAS the confirm
-    jmp short hd_pv_apps.step   ; ...and the run is HDI_APPS's from here on
+    jmp hd_pv_apps.step   ; ...and the run is HDI_APPS's from here on
 
 ; -----------------------------------------------------------------------------
 ; hd_pv_apps - HDI_APPS: the apps phase of the run HDI_GO left waiting.
@@ -277,6 +391,14 @@ hd_pv_stage:
     mov bp, sp                  ; THE CALLER'S ES:DI, off the verb's frame:
     mov es, [ss:bp]             ; the engine reads files and claims buffers
     mov di, [ss:bp+4]           ; and promises neither register back
+    cmp byte [ss:bp+10], HDI_GO_CFG   ; caller's original CL
+    je .result
+    cmp byte [ss:bp+10], HDI_SETUP_GO
+    jne .caption
+.result:
+    mov bl, [hd_icfgres]
+    mov [es:di+HDIC_RESULT], bl
+.caption:
     push ax
     mov cx, HDI_CAPSZ - 1
     call hd_pcopy

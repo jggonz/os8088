@@ -89,6 +89,7 @@ STANDARD = {
 # sectors) - SPEC.md 19.3.2. An image named here MUST have exactly that, so a
 # recipe that loses its `--spc` fails here rather than shipping a fuller disk.
 CLUSTERS = {
+    "setup-360.img": (1, 3),
     "os8088-360.img": (1, 3),   # 512-byte clusters: 11KB free -> 22KB
     # kern_small's FAT window is TWO sectors (DSK_FAT_SECS, SPEC.md 2.5.3) and
     # 18.2 rule 10 refuses a floppy FAT larger than it, so the small 720KB disk
@@ -99,6 +100,13 @@ CLUSTERS = {
 
 SYSTEM_IMAGES = ["os8088.img", "os8088-120.img", "os8088-720.img",
                  "os8088-360.img"]
+SETUP_IMAGES = {
+    "setup.img": "os8088.img",
+    "setup-120.img": "os8088-120.img",
+    "setup-720.img": "os8088-720.img",
+    "setup-360.img": "os8088-360.img",
+}
+MEGA_SETUP_IMAGES = {"megasetup.img": "mega.img", "megasetup120.img": "mega120.img"}
 # ...and the DEBUG disks (SPEC.md 127): bootable volumes with this kernel and
 # boot sector, read by every rule a system disk is, but not system disks to
 # the gates that import SYSTEM_IMAGES - their SOUND.DRV is the -DSNDDIAG build
@@ -365,6 +373,40 @@ def check_attrs(v, is_system):
                   "meant to be opened - hiding either makes it unreachable")
 
 
+def file_bytes(v, row):
+    _, _, _, first, size = row
+    block_size = v.spc * v.byts
+    chain, _ = v.chain(first)
+    blocks = (v.cluster_lba(c) * v.byts for c in chain)
+    return b"".join(v.blob[o:o + block_size] for o in blocks)[:size]
+
+
+def check_setup(v, system=None):
+    rows = {(row[0], row[1]): row for row in v.walk()}
+    link = rows.pop(("AUTOSTRT/", b"OSSETUP LNK"), None)
+    art = rows.pop(("", b"SETUP   ART"), None)
+    if system is None:
+        check(link is None and art is None, "%s: ordinary boot has no setup-only files" % v.name)
+        return
+    if check(art is not None, "%s: setup artwork exists" % v.name):
+        art_dir = "compact" if os.path.basename(v.name) == "setup-360.img" else ""
+        eq(file_bytes(v, art), read(os.path.join(ROOT, "build", "setup", art_dir, "SETUP.ART")),
+           "%s: artwork matches the built pack" % v.name)
+    if check(link is not None, "%s: setup autostart exists" % v.name):
+        # LNK_V=1, self volume, package, root INSTALL.O88, argument SETUP.
+        expected = b"LK\x01\xff\x01INSTALL.O88\0SETUP".ljust(50, b"\0")
+        check(file_bytes(v, link) == expected and not link[2] & (A_HIDDEN | A_SYSTEM),
+              "%s: setup starts its own INSTALL.O88 with SETUP" % v.name)
+    src = {(row[0], row[1]): row for row in system.walk()}
+    eq(sorted(rows), sorted(src), "%s: same files as %s plus the link and artwork"
+       % (v.name, system.name))
+    for key in rows.keys() & src.keys():
+        if key == ("", b"ASSOC   DAT") or rows[key][2] & A_DIR:
+            continue
+        check(rows[key][2] == src[key][2] and
+              file_bytes(v, rows[key]) == file_bytes(system, src[key]),
+              "%s: matches %s for %s%s" % (v.name, system.name, *key))
+
 def main():
     build = os.path.join(ROOT, "build")
     # **build/kernel.sys AND NOT kernel.bin**, because the two stopped being the
@@ -378,7 +420,7 @@ def main():
     vbr = read(os.path.join(build, "boothd.bin"))
     seen = mp3s = 0
     small = read(os.path.join(build, "smallk", "kernel.sys"))
-    for img, is_system in ([(i, True) for i in SYSTEM_IMAGES + DEBUG_IMAGES] +
+    for img, is_system in ([(i, True) for i in SYSTEM_IMAGES + DEBUG_IMAGES + list(SETUP_IMAGES)] +
                            [(i, "small") for i in SMALL_SYSTEM_IMAGES] +
                            [(i, False) for i in DATA_IMAGES] +
                            [(i, None) for i in OPTIONAL_DATA]):
@@ -396,12 +438,31 @@ def main():
         check_chains(v)
         check_attrs(v, bool(is_system))
         mp3s += check_mp3(v)
+        if img in SETUP_IMAGES:
+            twin = SETUP_IMAGES[img]
+            check_setup(v, Vol(read(os.path.join(build, twin)), twin))
+        elif img in SYSTEM_IMAGES:
+            check_setup(v)
         if is_system == "small":
             check_kernel(v, small)
         elif is_system:
             check_kernel(v, kernel)
             check_hdboot(v, vbr)
-    check(seen == len(SYSTEM_IMAGES) + len(DEBUG_IMAGES) + len(SMALL_SYSTEM_IMAGES) + len(DATA_IMAGES),
+    for img, twin in MEGA_SETUP_IMAGES.items():
+        p = os.path.join(build, img)
+        if not os.path.exists(p):
+            continue
+        v = Vol(read(p), img)
+        system = Vol(read(os.path.join(build, twin)), twin)
+        check_geometry(v)
+        check_chains(v)
+        check_attrs(v, True)
+        check_kernel(v, read(os.path.join(build, "megak", "kernel.sys")))
+        check_hdboot(v, read(os.path.join(build, "megak", "boothd.bin")))
+        check_setup(system)
+        check_setup(v, system)
+    check(seen == len(SYSTEM_IMAGES) + len(DEBUG_IMAGES) + len(SETUP_IMAGES)
+          + len(SMALL_SYSTEM_IMAGES) + len(DATA_IMAGES),
           "every shipped image was read", got=seen)
     print("t_image: %d images, kernel %d bytes (%d sectors), %d .MP3 plain"
           % (seen, len(kernel), (len(kernel) + 511) // 512, mp3s))

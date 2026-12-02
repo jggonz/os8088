@@ -74,9 +74,11 @@ class Fail(Exception):
 
 
 def installed(c, d):
-    """The install's result, read on the HOST with mtools: the first
-    partition's KERNEL.SYS must be the one the system floppy carries - the
-    wizard says Done after a copy, and only the bytes say what was copied."""
+    """Check the installed kernel and the full volume, including both FATs.
+
+    Reading KERNEL.SYS through mtools only exercises FAT1. A protected-mode
+    bounce can leave that chain intact while writing the wrong bytes to FAT2.
+    """
     import struct
     import subprocess
     with open(c, "rb") as f:
@@ -92,6 +94,12 @@ def installed(c, d):
                                                "kernel.sys"), "rb") as g:
         if f.read() != g.read():
             raise Fail("C:'s KERNEL.SYS is not build/megak/kernel.sys")
+    check = subprocess.run(
+        [sys.executable, os.path.join(ROOT, "tools", "os88disk.py"), "--verify-hdd", c],
+        capture_output=True, text=True,
+    )
+    if check.returncode:
+        raise Fail("installed C: fails structural verification: " + check.stderr.strip())
 
 
 def main():
@@ -193,8 +201,7 @@ def main():
     if not bad:
         try:
             installed(os.path.join(d, "c.img"), d)
-            print("   ok    C:'s KERNEL.SYS is kern_mega's, byte for byte",
-                  flush=True)
+            print("   ok    C:'s kernel matches and both FATs agree", flush=True)
         except Fail as e:
             bad.append(str(e))
     print("megainst: %.0fs" % (time.time() - t0))

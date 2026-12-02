@@ -15175,19 +15175,46 @@ SOAK = [
         needs=("marty",), serial=True, timeout=900),
     Row("install", "soak", py("tests/install.py"), 400.0,
         "SPEC.md 117: the INSTALL WIZARD, the install engine's only face "
-        "(52.10.4.4). On MartyPC's XT-IDE XT it launches A:\\INSTALL.O88, walks "
-        "every page by its own buttons (reading the page out of the "
-        "package's memory after each click), picks ERASE over DOS with the "
-        "Down key, installs both disks - with the progress widget required ON "
-        "THE GLASS while it copies, read off the CGA framebuffer (SPEC.md "
-        "12.8.6: the wizard's clip region used to hide it) - then DRAGS the "
-        "window and presses Next where it now is (SPEC.md 11.96.12.0: a drag "
-        "is not a repaint), and checks the partition on the host; "
-        "closes and checks HDDTOOL.DRV was given back (DRVU_DONE); plants a "
+        "(52.10.4.4). On MartyPC's XT-IDE XT it launches A:\\INSTALL.O88, asserts "
+        "WF_FULL at the first draw and walks every page by its own buttons "
+        "(reading the page out of package memory after each click), picks "
+        "ERASE over DOS with the "
+        "Down key, installs both disks and samples the changing Copying dot "
+        "and log off the CGA framebuffer during the unfinished transfer, "
+        "then presses its live Next button and checks the partition on the host. "
+        "A private INSTALL with the Copying renderer disabled fails even "
+        "while the log continues. The wizard closes and gives HDDTOOL.DRV back (DRVU_DONE); plants a "
         "user file; boots C: and runs C:\\INSTALL.O88 again - UPGRADE, os8088 "
         "found and picked, Erase greyed - and checks the file kept, the "
         "kernel the floppy's and the MBR committed; then boots C: once more.",
         needs=("marty", "mtools"), serial=True, timeout=2400),
+    Row("setupwizard", "soak", py("tests/setupwizard.py"), 35.0,
+        "SPEC.md 117.11: boot the shipped real-mode setup disk in QEMU, "
+        "choose local media, write startup driver choices and boot the "
+        "installed volume. With no NIC, Setup copies only the system disk "
+        "and goes straight to Done. With an ISA NIC on restricted SLIRP, "
+        "Setup copies the paired apps disk and opens The Wire from the "
+        "installed SYSTEM folder. Read the fixed disk back for driver "
+        "settings, source bytes, the apps marker and the absent setup link. "
+        "Both installs and reboots took 29s with a cold symbol cache and "
+        "13s warm. Removing SOUND.DRV from a "
+        "private source disk fails at the driver availability check.",
+        needs=("qemu", "mtools", "nasm"),
+        wants=("build/setup.img", "build/apps.img", "build/install.bin"),
+        timeout=300),
+    Row("setupfixed", "soak", py("tests/setupfixed.py"), 20.0,
+        "SPEC.md 117.11.4: SeaBIOS boots Setup from a USB storage device and "
+        "a read-only El Torito hard-disk emulation CD. Setup protects the "
+        "whole source device and writes a separate IDE target. Bypass the "
+        "greyed USB drive row at Confirm and require the engine's refusal "
+        "and unchanged source and target hashes. On both successful paths "
+        "check the combined payload and driver settings, confirm no Setup "
+        "link was copied, and boot the target with the source removed. "
+        "Measured 13s warm. A private HDDTOOL that stops reporting the "
+        "boot disk as protected fails at the drive page.",
+        needs=("qemu", "nasm"),
+        wants=("build/setup-usb.img", "build/setup.iso", "build/install.bin"),
+        timeout=360),
     Row("instkeep", "soak", py("tests/instkeep.py"), 160.0,
         "SPEC.md 52.10.15: an install that KEEPS the volume's files. The "
         "fixture is MartyPC's DOS 3.3 partition with two holes punched and a "
