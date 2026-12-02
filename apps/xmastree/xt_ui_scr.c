@@ -235,6 +235,7 @@ static void xu_scr_status(void)
         p = xu_num(xu_cat(xu_num(p, a), TU_DASHN), a + xu_cpp_sel - 1);
         xu_cat(p, TU_OF16);
         p = xu_sq[0];
+        if (xu_thumb_off) p = (char *)TU_NOPICS;     /* the program disk was declined (qa3-04) */
     }
 #ifdef XU_WDEBUG
     p = xu_wdb;

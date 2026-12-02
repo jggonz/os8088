@@ -37,6 +37,7 @@ static const HDef h_defs[] = {
     { 24, 1, S(XT_S_FLOOR), XT_DF_UNIQUE, 2, 3, 24, 20, 12, 20 },         /* Cat */
     { 25, 1, S(XT_S_WALL), 0, 2, 1, 30, 30, 15, 15 },                     /* Wreath */
     { 26, 1, S(XT_S_SHELF) | S(XT_S_WALL), XT_DF_HANG, 4, 1, 14, 24, 7, 0 }, /* Stocking */
+    { 27, 1, S(XT_S_WALL), 0, 1, 1, 8, 8, 4, 4 },                         /* Plaque */
     { 29, 1, S(XT_S_SHELF) | S(XT_S_FLOOR), 0, 3, 2, 12, 20, 6, 20 },     /* Candles */
     { 31, 1, S(XT_S_FLOORBACK), 0, 3, 1, 80, 40, 40, 20 },                /* Rug */
     { 32, 1, S(XT_S_FLOORBACK), XT_DF_SNAPBASE, 3, 1, 100, 24, 50, 12 },  /* Tree skirt */
@@ -165,12 +166,23 @@ int xt_hook_activate(XTWord room, XTWord tree)
     if (tree) xt_tree_meta_set(tm, (XTWord)tn);
     return 0;
 }
+int xt_art_have(XTWord kind, XTWord id) { (void)kind; (void)id; return 0; }   /* the stub activates atomically: no half-loaded scene */
 void xt_dirty(XTInt x1, XTInt y1, XTInt x2, XTInt y2)
 {
     if (h_dirty_n < 256) { h_dirty[h_dirty_n][0] = x1; h_dirty[h_dirty_n][1] = y1; h_dirty[h_dirty_n][2] = x2; h_dirty[h_dirty_n][3] = y2; }
     h_dirty_n++;
 }
 int xt_px_opaque(XTWord slot, XTInt x, XTInt y) { (void)x; (void)y; return (int)slot != h_opaque_off; }
+/* xt_pack.c's xt_look without a bank: every item at its def's size */
+unsigned xt_look_spr;
+int xt_look_x, xt_look_y, xt_look_w, xt_look_h;
+int xt_look(XTDef *d, int var, int surf, int x, int y)
+{
+    (void)surf;
+    xt_look_spr = d->spr0 + (unsigned)(var * d->nframes);
+    xt_look_x = x - d->px; xt_look_y = y - d->py; xt_look_w = d->w; xt_look_h = d->h;
+    return 0;
+}
 static int h_noprog, h_prog_depth, h_prog_checks;
 int xt_prog_enter(void) { h_prog_checks++; if (h_noprog) return XT_F_NEEDPROG; h_prog_depth++; return 0; }
 void xt_prog_back(void) { h_prog_depth--; }

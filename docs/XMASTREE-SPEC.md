@@ -358,6 +358,25 @@ placement preview with a valid/invalid outline); commit with
 Nothing reads the glass. Chrome (toolbox, bars, dialogs, selectors) is drawn
 by the game kit into the same band.
 
+7.1.1 **An item's look** (qa1-12) is answered by one function, `xt_look`
+(xt_pack.c, shared with XMASCGA): which sprite, where and how big an item is
+on THIS tree. A topper on a tree whose meta sets bit0 (small toppers) is its
+small form, sprite `spr0 + nvar * nframes + var`, at its own record's size,
+with its pivot at the same place in it as the big form's (bottom-centre).
+Everything else is `spr0 + var * nframes` at the def's size. The renderer,
+the hit test, the scene's bounds (so the selection frame and every dirty
+rect), the placement preview and XMASCGA's topper and preview all ask it.
+
+7.1.2 **The overlay rect** (qa1-10): the selection frame and the preview
+with its outline cover the item's bounds grown by the frame's 2 px. One
+helper (`xt_ov_rect`) gives that rect to the draw and to the invalidation.
+The rect last invalidated is remembered. When the current one differs,
+both the OLD rect and the new one are dirtied (`xt_overlay_sync`). The
+current rect can change because the item was dragged, undone, deleted or
+re-looked on another tree, or because the selection or the preview changed.
+The sync runs on every selection or preview change and at the start of
+every slice, so nothing that moves an item needs to know about the frame.
+
 7.2 **Dirty rectangles** are logical, rounded out to 8 px in x, mapped to
 display rows by `xt_rowinv`. A command recomposes the union of old and new
 bounds only.

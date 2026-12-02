@@ -125,6 +125,8 @@ typedef unsigned char XTByte;
 #define XT_R_NOSCENE 23         /* no room/tree loaded yet */
 #define XT_R_BADFX 24           /* impossible effects byte */
 #define XT_R_BADARG 25
+#define XT_R_HIDDEN 26          /* a wall / floor-back item wholly behind the tree (qa2-14): "The tree would hide that." */
+#define XT_R_LAST 26            /* the highest XT_R_* code: keep it in step when one is added (the UI's message table ends here) */
 
 /* ---- the placed item (6.1) and the definition (5.3) ---------------------- */
 typedef struct {
@@ -257,7 +259,17 @@ void xt_order_rebuild(void);            /* after a bulk change */
 /* ---- geometry ----------------------------------------------------------------- */
 extern XTInt xt_bx1, xt_by1, xt_bx2, xt_by2;   /* result of xt_bounds_*, inclusive,
                                                    clipped to the room; empty = x2 < x1 */
+int xt_item_hidden(void);                        /* xt_bx1..by2 lies wholly in the tree's foliage (qa2-14) */
 void xt_bounds_rec(const XTByte *rec8);         /* bounds of a packed record */
+/* qa1-12 (runtime lane, xt_pack.c): an item's sprite, top left and size on
+ * THIS tree - a topper on a small-topper tree (XT_TM_FLAGS bit0) is its
+ * _SMALL form. (x, y) is its room-logical pivot; surf -1: a preview's. Out: xt_look_spr, xt_look_x,
+ * xt_look_y, xt_look_w, xt_look_h; returns 1 for the small form. Resident in
+ * XMASTREE (every item drawn asks); overlay in XMASCGA (its resident is
+ * full: apps/xmascga/xmascga.c defines xt_look as ovl_xt_look). */
+int xt_look(XTDef *d, int var, int surf, int x, int y);
+extern unsigned xt_look_spr;
+extern int xt_look_x, xt_look_y, xt_look_w, xt_look_h;
 void xt_bounds_item(XTWord slot);
 /* placement test (6.5): the cursor position in room logical coordinates; the
  * result lands in the xt_pt_* globals. Returns 1 when the placement is valid. */

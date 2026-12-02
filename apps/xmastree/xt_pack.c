@@ -642,13 +642,27 @@ XTWord xt_hook_meta(XTWord kind, XTWord id, XTByte *dst, XTWord cap)
  * fetch is bracketed home like a pack read (the lazy overlay's bracket, done
  * by hand: crt0 has none for an asset part). Every user re-resolves its
  * segment with os88_part_seg() at use: parts move. */
+/* xt_part_why: why the last xt_part_need refused - XP_E_NOMEM only when
+ * the part would not fit; the program's disk not in reach is XP_E_NODISK or
+ * XP_E_MISSING (qa3-04: the selector asks for the program disk then) */
+int xt_part_why;
+
+static int ovl_xt_part_disk(void)
+{
+    return os88_ferr() == OS88_FERR_NODISK ? XP_E_NODISK : XP_E_MISSING;
+}
+
 int xt_part_need(int part)
 {
     int r;
     if (os88_part_seg(part)) return 0;
+    xt_part_why = XP_E_NOMEM;
     os88_file_here(&xp_here);
-    if (os88_file_goto_q_mark(xt_home.clus, xt_home.vol) != 0) return -1;
+    if (os88_file_goto_q_mark(xt_home.clus, xt_home.vol) != 0) { xt_part_why = ovl_xt_part_disk(); return -1; }
     r = os88_part_fetch(part);
+#ifndef XT_CGA4                         /* (XMASCGA has no thumbnails: no binding in its resident) */
+    if (r != 0 && os88_part_lazyok(part)) xt_part_why = ovl_xt_part_disk();    /* it fits: the read failed */
+#endif
     xp_back();
     if (r != 0) return -1;
     if (os88_part_movable(part) != 0) { os88_part_drop(part); return -1; }
@@ -757,6 +771,52 @@ unsigned xt_spr_at(unsigned spr)
     return xp_w(xt_sw);
 }
 
+/* ---- an item's look (qa1-12) ---------------------------------------------
+ * THE answer to "which sprite, and where and how big, is this item on this
+ * tree" - for the renderer, the hit test, the selection frame, the placement
+ * preview, the dirty rect (xt_bounds_rec) and XMASCGA's draw. A topper on a
+ * tree whose meta says small toppers (XT_TM_FLAGS bit0) is its _SMALL form:
+ * sprite spr0 + nvar * nframes + var (os88xmart.py puts them after the
+ * variants; every TOPPER def has them), its size from its own record (a
+ * depth-2 record is in CGA pixels: x 7/5, y 42/25 to logical) and its pivot
+ * at the same place in it as the big form's (bottom-centre). Anything else is
+ * spr0 + var * nframes at the def's size. (x, y): the item's room-logical
+ * pivot (tree offset added); surf -1 is a placement preview's (a topper def
+ * previews on the topper surface). Out: xt_look_spr (frame 0), xt_look_x/xt_look_y the
+ * top left, xt_look_w/xt_look_h; returns 1 for the small form. */
+unsigned xt_look_spr;
+int xt_look_x, xt_look_y, xt_look_w, xt_look_h;
+static unsigned char xt_look_hd[4];
+
+static int ovl_xt_look_small(XTDef *d, int var, int x, int y)
+{
+    unsigned off;
+    int w, h;
+    xt_look_spr = d->spr0 + (unsigned)(d->nvar * d->nframes + var);
+    off = xt_spr_at(xt_look_spr);
+    if (!off) return 1;                 /* no bank: drawn by nobody, the def's box */
+    os88_seg_get(xt_look_hd, xt_spr_seg, off, 4);
+    h = xt_look_hd[2] | (xt_look_hd[3] << 8);
+    w = xt_look_hd[0] * 8;
+#ifdef XT_CGA4
+    if (xt_look_hd[1] & 2) { w = xt_look_hd[0] * 28 / 5; h = h * 42 / 25; }
+#endif
+    xt_look_x = x - (int)((unsigned)d->px * (unsigned)w / d->w);   /* (unsigned: 255 x 255) */
+    xt_look_y = y - (h - (d->h - d->py));
+    xt_look_w = w; xt_look_h = h;
+    return 1;
+}
+
+int xt_look(XTDef *d, int var, int surf, int x, int y)
+{
+    xt_look_spr = d->spr0 + (unsigned)(var * d->nframes);
+    xt_look_x = x - d->px; xt_look_y = y - d->py;
+    xt_look_w = d->w; xt_look_h = d->h;
+    if (surf < 0 ? !(d->surf & (1 << XT_S_TOPPER)) : surf != XT_S_TOPPER) return 0;
+    if (!(xt_tm_b(XT_TM_FLAGS) & 1)) return 0;
+    return ovl_xt_look_small(d, var, x, y);     /* rare: the overlay */
+}
+
 /* ---- thumbnails (4.7) ---------------------------------------------------- */
 static int xt_thumb_part = -1;          /* the one fetched, -1 none */
 unsigned xt_thumb_seg;
@@ -780,7 +840,7 @@ int xt_thumb_open(int kind, int id)
     part = xt_thumb_where(kind, id, &xt_thumb_ix);
     if (part < 0) return -1;
     if (xt_thumb_part >= 0 && xt_thumb_part != part) xt_thumb_close();
-    if (xt_part_need(part) != 0) { xp_err = XP_E_NOMEM; return -1; }
+    if (xt_part_need(part) != 0) { xp_err = xt_part_why; xp_err_pack = -1; return -1; }
     xt_thumb_part = part;
     return 0;
 }

@@ -11,6 +11,7 @@
 #include "../xmastree/xt.h"
 #include "../xmastree/xt_art.h"
 #define XT_CGA4
+#define xt_look ovl_xt_look     /* qa1-12: an item's look, from the overlay (toppers ask) */
 /* the one decoration bank is XTDEC4.BIN, laid out as XTDECM (every sprite,
  * one bank) at depth 2, and xt_depth_mono() answers 2: the pack reader's
  * mono arm opens it */

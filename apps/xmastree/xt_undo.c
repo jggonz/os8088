@@ -476,6 +476,16 @@ static int xt_remap_rec(XTByte *r)
     return 1;
 }
 
+/* a wall / floor-back item the (viewed) tree would now hide wholly: it does not fit (qa2-14) */
+static int xt_hid_item(XTWord s)
+{
+    XTByte a = (XTByte)(xt_item[s].attach & 7);
+    XTDef *d = xt_def(xt_item[s].def);
+    if (!d || (d->flags & XT_DF_SNAPBASE) || (a != XT_S_WALL && a != XT_S_FLOORBACK)) return 0;
+    xt_bounds_item(s);
+    return xt_item_hidden();
+}
+
 static void xt_count_tree(void)
 {
     XTWord s;
@@ -486,6 +496,8 @@ static void xt_count_tree(void)
         xt_item_pack(xt_o8, s);
         if (!xt_remap_rec(xt_o8)) xt_st_removed++;
     }
+    for (s = 0; s < XT_ITEMS_MAX; s++)
+        if (xt_hid_item(s)) { xt_st_total++; xt_st_removed++; }
 }
 
 /* room items other than the skirt-like ones that snap to the tree */
@@ -566,6 +578,9 @@ int xt_cmd_set_tree(XTByte mode)
         if (mode == XT_TREE_REMAP && xt_remap_rec(xt_o8)) xt_slot_set(s, xt_o8);
         else xt_slot_set(s, 0);
     }
+    if (mode == XT_TREE_REMAP)
+        for (s = 0; s < XT_ITEMS_MAX; s++)
+            if (xt_hid_item(s)) xt_slot_set(s, 0);
     xt_dirty_all();
     p = xt_hpush(); p[0] = HK_SNAP;
     xt_rev++;
