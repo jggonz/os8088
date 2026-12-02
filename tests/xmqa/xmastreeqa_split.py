@@ -222,6 +222,9 @@ class Run:
         if drv == 1:
             # 8 - the selector with the content disk in (qa3-04)
             self.selector_without_program(q)
+            # 8b - page 2 of each selector, program disk out then in (qa1-20's P_THUMB path)
+            if self.a.pages:
+                self.pages(q)
             # 9 - save with the content disk in: the prompt, Cancel, Retry (qa3-03/05)
             self.save_content_prompt(q, ui)
         # 10 - the program disk in B:, save to slot 2: lands there with no prompt
@@ -433,6 +436,84 @@ class Run:
         # the content disk back in for the save test
         self.swap(q, drv, self.content_path, "content-again")
 
+    def back_to_editor(self, q):
+        for _ in range(3):
+            if q.word("_xu_scr") == S_EDIT:
+                break
+            q.press("Escape")
+            guest(q.m, 4)
+
+    def page_turn(self, q, tag):
+        """click Next page (settle 0) and sample every 100 guest ms for 8 s:
+        when the page index moves, whether a disk prompt opens, the FDC reads"""
+        m = q.m
+        p0 = q.word("_xu_spage")
+        m.disk(reset=True)
+        c0 = int(m.status()["cycles"])
+        q.click(A["PNEXT"], settle=0)
+        t_page = t_dlg = None
+        for i in range(80):
+            m.advance(cycles=477273)
+            t = round((int(m.status()["cycles"]) - c0) / 4772727.0, 1)
+            if t_page is None and q.word("_xu_spage") != p0:
+                t_page = t
+            if t_dlg is None and q.word("_xu_dlg") == D_DISK:
+                t_dlg = t
+        d = m.disk()
+        st = q.note("page turn (%s)" % tag, disk=d)
+        lab = self.labels(q)
+        self.shot(q, "10-page2-%s" % tag, dialog=False)
+        return {"page": [p0, q.word("_xu_spage")], "page_at_s": t_page, "prompt_at_s": t_dlg,
+                "dlg": st["dlg"], "scr": st["scr"], "reads": d.get("reads", 0) if isinstance(d, dict) else None,
+                "reason": [TX[i] for i in (0x111B, 0x111C) if i in lab], "dq": st["dq"]}
+
+    def pages(self, q):
+        """qa1-20 changed the selector: the page row is drawn first and the
+        pictures are read from the wake (P_THUMB). Page 2 of Change Space and
+        Change Tree, first with the CONTENT disk in (prompt, Cancel, then a
+        page turn must not ask again and must keep the names + reason), then
+        with the PROGRAM disk in (page 2 shows its pictures, no prompt)."""
+        m = q.m
+        drv = self.cfg["drive"]
+        for menu, scr, key in (("Change Space...", S_SPACE, "space"), ("Change Tree...", S_TREE, "tree")):
+            # program disk OUT
+            q.menu("Decorate", menu)
+            q.wait_scr(scr, "%s selector, program disk out" % key, 60)
+            try:
+                q.wait_dlg(D_DISK, "the %s selector's program-disk prompt" % key, 60)
+            except Exception:
+                pass
+            asked = q.word("_xu_dlg") == D_DISK and q.cstr("_xu_dq", 0) == TX[0x1118]
+            if q.word("_xu_dlg") == D_DISK:
+                q.answer(1, settle=3)           # Cancel
+                guest(m, 4)
+            r = self.page_turn(q, key + "-out")
+            self.verdict("8b_%s_page2_prog_out" % key,
+                         asked and r["page"][1] == r["page"][0] + 1 and r["dlg"] == D_NONE and r["scr"] == scr
+                         and r["prompt_at_s"] is None and r["reason"] and r["reads"] == 0,
+                         "asked at open %s; %s" % (asked, r))
+            self.back_to_editor(q)
+            self.stray_prompt(q, "after the %s selector, program disk out" % key)
+            # program disk IN
+            self.swap(q, drv, os.path.join(CAP, "disks", self.a.set + "-prog.img"), "prog-pages")
+            q.menu("Decorate", menu)
+            q.wait_scr(scr, "%s selector, program disk in" % key, 60)
+            guest(m, 12)
+            st = q.note("%s selector with the program disk in" % key)
+            r = self.page_turn(q, key + "-in")
+            guest(m, 6)
+            lab = self.labels(q)
+            self.verdict("8b_%s_page2_prog_in" % key,
+                         st["dlg"] == D_NONE and r["page"][1] == r["page"][0] + 1 and r["dlg"] == D_NONE
+                         and r["prompt_at_s"] is None and not r["reason"] and q.word("_xu_thumb_off") == 0
+                         and 0x111B not in lab and 0x111C not in lab,
+                         "dlg at open %d; thumb_off %d; %s (COMPACT's 4-card pages can share the part already "
+                         "read: reads 0 is right there - the glass is the judge)" % (
+                             st["dlg"], q.word("_xu_thumb_off"), r))
+            self.back_to_editor(q)
+            self.stray_prompt(q, "after the %s selector, program disk in" % key)
+            self.swap(q, drv, self.content_path, "content-pages")
+
     def save_content_prompt(self, q, ui):
         """qa3-03/05 (round A): Save with a CONTENT disk in asks for the program
         disk; Cancel says "Not saved..." and nothing is written to the content
@@ -538,6 +619,7 @@ class Run:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--set", choices=sorted(SETS), required=True)
+    ap.add_argument("--pages", action="store_true", help="also page 2 of each selector, program disk out and in")
     a = ap.parse_args()
     t0 = time.time()
     r = Run(a)
