@@ -2586,6 +2586,23 @@ in_onkey:
     cmp byte [in_page], P_DRIVERS
     je in_driver_toggle
 .buttons:
+    cmp byte [in_setup], 0
+    je .standard
+    ; The OS can route cursor keys to its keyboard mouse. These letter
+    ; shortcuts select a row and go back on a machine without a mouse.
+    cmp al, 'n'
+    je .down
+    cmp al, 'N'
+    je .down
+    cmp al, 'p'
+    je .up
+    cmp al, 'P'
+    je .up
+    cmp al, 'b'
+    je .back
+    cmp al, 'B'
+    je .back
+.standard:
     cmp al, 13
     je .enter
     cmp al, 27
@@ -2594,6 +2611,7 @@ in_onkey:
     jne .arrows
     cmp byte [in_setup], 0
     je .out
+.back:
     mov al, IN_BBACK
     jmp in_fire
 .arrows:

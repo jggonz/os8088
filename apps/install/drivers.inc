@@ -40,6 +40,10 @@ in_driver_scan:
     jb .file
 .home:
     call in_gohome
+    cmp byte [in_isanic], 0
+    je .sound
+    or byte [in_drvfound], 2
+.sound:
     call OSAPI_SND_CAPS
     test ax, SND_CAP_FM | SND_CAP_PCM_BG
     jz .ems
