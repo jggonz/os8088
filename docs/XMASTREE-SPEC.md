@@ -484,6 +484,22 @@ pause, route change and close leave no note sounding and no device held.
 render strips; catch-up after a stall is bounded; an overdue burst is never
 flushed to a MIDI port.
 
+9.6 **Disk work pauses the radio, cleanly** (qa3-09). Music on a floppy
+cannot keep time across a BIOS transfer, so before an operation's first
+disk call (`xt_mus_hold`) every note goes off on every route. That covers a
+pack load, a part fetch (thumbnails, the bank) and a scene or settings file.
+An operation's end (`xt_mus_owe`) does not resume it. The timer resumes it
+once the operation is over and 3 more ticks have passed: its repaint has
+drained, and no selector or dialog of it is still open. Such a selector or
+dialog is the choice after a selector's thumbnail read, a question, or an
+insert-disk prompt. So the reads of one operation, a thumbnail read and the
+load its choice starts, and a room and its tree sound no blip between them.
+It resumes where it paused, at tempo: `gkm_pause(0)` restarts the clock, so
+nothing is caught up. A screen that touches no disk never pauses it. That
+includes paging a selector whose pictures are in memory, tabs and dialogs.
+Settings writes SYSTEM.CFG only when a setting changed. XMASCGA resumes at
+the operation's end. Check: `tests/xmrt/xmpause.py`.
+
 ## 10. Persistence
 
 10.1 **Where.** `SYSTEM/APPDATA/` on the PROGRAM disk - the volume and folder
