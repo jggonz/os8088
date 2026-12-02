@@ -293,3 +293,12 @@ Setup now reserves fullscreen geometry while its window is still hidden.
 The loader registers the instance before showing it. Desktop and Control
 Panel launches follow the same path. Once a successful installation hands
 off to The Wire, Setup closes and the user can restart from the System menu.
+
+With the borderless launch in place, the first real-mode CGA draw started
+at (0, 0) and covered 640×200 pixels. The first Bochs protected-mode paint
+on each floppy, USB-HDD and CD started at (0, 0) and covered 640×480
+pixels with the opening animation disabled. The protected USB and CD each
+installed 128 files on a separate disk and booted it with the source
+removed. Both FAT copies matched. The package and kernel bytes on the
+destination matched their sources. [Booted from CD](setup/shots/cd-installer.png) ·
+[USB install complete](setup/shots/usb-finish.png)
