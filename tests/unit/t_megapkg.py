@@ -35,8 +35,8 @@ a rule rather than a habit. Three checks:
   3. EVERY ARM IS BUILT AND SHIPPED WHERE IT BELONGS. A package whose live
      shipped graph names PKG_MEGA has an arm in $(MEGAPKGS) (else its
      kern_mega code is built nowhere); every arm's recipe passes -DPKG_MEGA;
-     and on a CURRENT build/megaapps*.img each armed package is the arm, not
-     the shipped build (MEGASUB forgotten in a list ships the plain one -
+     and each current disk carries the built arm for every package assigned
+     to it (MEGASUB forgotten in a list ships the plain one -
      correct and merely slower or refusing, which is exactly why a test and
      not a reader has to notice).
 
@@ -62,7 +62,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from harness import check, done                           # noqa: E402
+from harness import check, done, eq                       # noqa: E402
 
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 REGISTRY = os.path.join(ROOT, "tests", "megapkg.txt")
@@ -80,6 +80,7 @@ INCLUDE = re.compile(r'^\s*%include\s+"([^"]+)"')
 LABEL = re.compile(r"^[A-Za-z_.$@?][\w.$@?#~]*:\s*")
 MINREASON = 30
 MEGA_IMGS = ("megaapps.img", "megaapps120.img")
+SYSTEM_DISKS = ("mega.img", "mega120.img")
 # An arm whose shipped build rides a floppy of ITS OWN rides kern_mega's twin
 # of it instead of megaapps: ARCADE's release disks are arcrel*.img, and the
 # owner chose a twin for the arm (2026-11-05, ARCADE-MEGA-PLAN 2.1); WIN16
@@ -88,7 +89,8 @@ MEGA_IMGS = ("megaapps.img", "megaapps120.img")
 # megaxtmp3*.img (the owner's, 2026-11-07, SPEC.md 20.18 item 1)
 OWN_DISKS = {"ARCADE.O88": ("arcrelmega.img", "arcrelmega120.img"),
              "WIN16.O88": ("megawin16.img", "megawin16-120.img"),
-             "XTMP3.O88": ("megaxtmp3.img", "megaxtmp3-120.img")}
+             "XTMP3.O88": ("megaxtmp3.img", "megaxtmp3-120.img"),
+             "WALLIMP.O88": SYSTEM_DISKS}  # SYSTEM/WALLIMP.O88 (§136.12.8)
 
 
 def read(path):
@@ -511,7 +513,8 @@ def main():
 
 def disks(megapkgs):
     try:
-        from t_image import Vol
+        from t_catdisk import contents
+        from t_image import Vol, read as read_bytes
     except Exception as e:                                  # pragma: no cover
         check(False, "megapkg: the FAT12 reader loads", got=str(e),
               want="t_image.Vol")
@@ -519,11 +522,9 @@ def disks(megapkgs):
     want = {}
     for p in megapkgs:
         a = os.path.join(ROOT, BUILD, "megak", "apps", p + ".o88")
-        s = os.path.join(ROOT, BUILD, p + ".o88")
-        if os.path.isfile(a) and os.path.isfile(s):
+        if os.path.isfile(a):
             nm = (p[:8] + ".O88").upper()
-            want[nm] = (os.path.getsize(a), os.path.getsize(s),
-                        max(os.path.getmtime(a), os.path.getmtime(s)))
+            want[nm] = (read_bytes(a), os.path.getmtime(a))
     for img in MEGA_IMGS + tuple(i for t in OWN_DISKS.values() for i in t):
         path = os.path.join(ROOT, BUILD, img)
         if not os.path.isfile(path) or not want:
@@ -533,31 +534,30 @@ def disks(megapkgs):
             own = [n for n in own if n in want]
             if not own:
                 continue                # that arm is not built here
-        if os.path.getmtime(path) < max(w[2] for w in want.values()):
+        if os.path.getmtime(path) < max(want[n][1] for n in (own or want)):
             continue                    # stale: `make mega` decides
         with open(path, "rb") as f:
             v = Vol(f.read(), img)
+        required_folder = "SYSTEM/" if img in SYSTEM_DISKS else ""
         found = set()
         for folder, name11, attr, clus, size in v.walk():
             nm = (name11[:8].decode("ascii", "replace").strip() + "." +
                   name11[8:].decode("ascii", "replace").strip()).upper()
             if nm not in want or (own and nm not in own):
                 continue
+            if required_folder and folder != required_folder:
+                continue
             found.add(nm)
-            asz, ssz, _ = want[nm]
-            check(size == asz or asz == ssz,
-                  "megapkg: %s: %s%s is not the kern_mega arm" % (img, folder,
-                                                                  nm),
-                  why="kern_mega's apps disk carries each package's arm; a "
-                      "list that forgot MEGASUB ships the plain build there",
-                  got="%d bytes" % size, want="%d (the arm)" % asz)
+            eq(contents(v, clus)[:size], want[nm][0],
+               "megapkg: %s: %s%s differs from the kern_mega arm" % (img, folder, nm),
+               why="MEGASUB selects the built kern_mega package for this disk")
         for nm in (own or want):
             if not own and nm in OWN_DISKS:
                 continue                # (on its twin, checked there)
-            check(nm in found, "megapkg: %s carries no %s" % (img, nm),
-                  why="the arm is on kern_mega's apps disk where the shipped "
-                      "build is on the shipped one", got="absent",
-                  want="the arm")
+            check(nm in found,
+                  "megapkg: %s carries no %s%s" % (img, required_folder, nm),
+                  why="the package must be available on its designated kern_mega disk",
+                  got="absent", want="the arm")
 
 
 if __name__ == "__main__":
