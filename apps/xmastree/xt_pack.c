@@ -642,13 +642,25 @@ XTWord xt_hook_meta(XTWord kind, XTWord id, XTByte *dst, XTWord cap)
  * fetch is bracketed home like a pack read (the lazy overlay's bracket, done
  * by hand: crt0 has none for an asset part). Every user re-resolves its
  * segment with os88_part_seg() at use: parts move. */
+/* xt_part_why: why the last xt_part_need refused - XP_E_NOMEM only when
+ * the part would not fit; the program's disk not in reach is XP_E_NODISK or
+ * XP_E_MISSING (qa3-04: the selector asks for the program disk then) */
+int xt_part_why;
+
+static int ovl_xt_part_disk(void)
+{
+    return os88_ferr() == OS88_FERR_NODISK ? XP_E_NODISK : XP_E_MISSING;
+}
+
 int xt_part_need(int part)
 {
     int r;
     if (os88_part_seg(part)) return 0;
+    xt_part_why = XP_E_NOMEM;
     os88_file_here(&xp_here);
-    if (os88_file_goto_q_mark(xt_home.clus, xt_home.vol) != 0) return -1;
+    if (os88_file_goto_q_mark(xt_home.clus, xt_home.vol) != 0) { xt_part_why = ovl_xt_part_disk(); return -1; }
     r = os88_part_fetch(part);
+    if (r != 0 && os88_part_lazyok(part)) xt_part_why = ovl_xt_part_disk();    /* it fits: the read failed */
     xp_back();
     if (r != 0) return -1;
     if (os88_part_movable(part) != 0) { os88_part_drop(part); return -1; }
@@ -780,7 +792,7 @@ int xt_thumb_open(int kind, int id)
     part = xt_thumb_where(kind, id, &xt_thumb_ix);
     if (part < 0) return -1;
     if (xt_thumb_part >= 0 && xt_thumb_part != part) xt_thumb_close();
-    if (xt_part_need(part) != 0) { xp_err = XP_E_NOMEM; return -1; }
+    if (xt_part_need(part) != 0) { xp_err = xt_part_why; xp_err_pack = -1; return -1; }
     xt_thumb_part = part;
     return 0;
 }

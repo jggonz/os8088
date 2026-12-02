@@ -30,7 +30,8 @@ kern_mega: no arithmetic on any claim segment (`os88_seg_sub` only).
 1.3 **Adapters.** VGA, EGA, CGA, Hercules and VESA through one renderer
 (section 3, section 7); four-colour CGA full screen is the sibling program of
 section 14. Colour is `bpp >= 4`; everything else is the mono path. The layout
-is chosen from the content box (section 8.1), never from the adapter's name.
+is chosen from the display's geometry (section 8.1), never from the adapter's
+name and never from how far a window was squeezed.
 
 1.4 **Names.** C symbols `xt_` (`ovl_xt_` in the overlay); renderer asm `xr_`;
 audio C `xa_`; pack reader `xp_`; host tools `tools/os88xm*.py`.
@@ -374,17 +375,36 @@ cell per dot; fire steps a 3-frame flame; the cat idles every few seconds;
 twinkle toggles a few bulbs. Auto quality is Low on an 8088/8086
 (`OSAPI_CPU_INFO`), Normal otherwise.
 
+7.4.1 **Input before animation** (qa1-14). Snow, fire, the cat and twinkle
+stand still while a dialog or a selector is up (`xt_ui_modal`); the music
+plays on. No effects step runs within 2 timer ticks of a key or a click
+(`xt_fx_quiet`), and a wake that finds an event already queued steps aside
+once and is posted again behind it. A rect inside an open dialog's panel is
+neither cut at the room's edges nor composed over the room: the panel fills
+its face. A typed character in the Save dialog runs no UI build: the field's
+widget key moves by the new text, Save's by its grey at an empty name, and
+those are the only rects invalidated (`xu_echo`). XT target: key to echo
+<= 150 ms at any effects setting; nine letters at 5 keys/s lose none
+(`tests/xmrt/xmtype.py`).
+
 7.5 **Interfaces** the renderer gives the other lanes are in `xt.h` (section 13).
 
 ## 8. Interface and flows
 
-8.1 **Layouts** by content box (w x h): FULL (w >= 632, h >= 400: room
-448x336 left, 184-px toolbox right, action bar and status below), MID
-(h >= 240: EGA and Hercules; the same regions with the row-mapped room),
-COMPACT (below that: CGA windowed; room and toolbox only, actions in the
-toolbox and menus, native fullscreen recommended). Wider or taller boxes
-(VESA, fullscreen) centre the room and give the spare space to the toolbox.
-Below the minimum the window refuses to shrink (`os88_wm_minsize`).
+8.1 **Layouts** by DISPLAY: its width w and the tallest content box it can
+give a window h (the desktop between menu bar and dock, less the title bar):
+FULL (w >= 632, h >= 400: room 448x336 left, 184-px toolbox right, action
+bar and status below), MID (h >= 240: EGA and Hercules; the same regions with
+the row-mapped room), COMPACT (below that: CGA windowed; room and toolbox
+only, actions in the toolbox and menus, native fullscreen recommended).
+Wider or taller boxes (VESA, fullscreen) centre the room and give the spare
+space to the toolbox. The window refuses to shrink below that layout's
+minimum (`os88_wm_minsize`, set at creation and whenever the display
+changes, qa1-07): the whole room (R rows x 448 px, plus a byte of
+alignment), the toolbox at the 184 px its labels are laid out for, and the
+layout's bars - FULL at least 400 rows, MID at least 240 - capped at what
+the display can give. On VGA that leaves the window barely shrinkable, which
+is the point: a squeezed window never clips the room.
 
 8.2 **Screens**: Welcome (New Scene, Continue, Load, Settings, Help, Quit),
 Space selector, Tree selector (two pages of eight, thumbnail + name + label,
