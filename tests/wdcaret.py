@@ -45,6 +45,7 @@ print = functools.partial(print, flush=True)
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 sys.path.insert(0, "tools"); sys.path.insert(0, "tests")
 import os88marty as M
+from wordview import repaint_at
 from os88mouse import Mouse
 import dispcp
 
@@ -96,8 +97,9 @@ DISK = "build/wdcaretgate.img"
 M.scratch_disk(DISK, "build/word.o88", "build/WELCOME.DOC", *M.faces())
 S = lambda n: m.sym(n)
 
-with M.launch("build/os8088-360.img", apps=DISK, machine=a.machine) as m:
-    mo = Mouse(marty=m)                 # launch() has already settled the boot
+with M.launch("build/os8088-360.img", apps=DISK, machine=a.machine, boot=False) as m:
+    m.run(); M.kernel_up(m); M.no_saver(m)
+    mo = Mouse(marty=m)
     print("== Word: a caret move lays the note out ONCE (SPEC.md 27.4.6) ==")
     dispcp.open_drive(m, mo, S, M.settle, "B")
     w = dispcp.win_list(m, S)[-1]; dx, dy = dispcp.win_rect(m, S, w)[:2]
@@ -214,20 +216,16 @@ with M.launch("build/os8088-360.img", apps=DISK, machine=a.machine) as m:
 
     sbx = sbr - 7
     ydn = (ty+sbb)//2 + (sbb-ty)//4
-    yup = ty + (sbb-ty)//4
 
     def click_row(r, col=20):
-        m.run(); mo.to(tx + col*8, ty + r*8 + 3); done()
+        y = u16(m.read(P("wd_ryb") + 2*r, 2)) + 2
+        m.run(); mo.to(tx + col*8, y); done()
         press(); release()
 
     def page_round_trip(top0):
-        sb_click(sbx, ydn)
-        for _ in range(12):
-            if rw("wd_top") <= top0:
-                break
-            sb_click(sbx, yup)
+        matched = repaint_at(m, P, sb_click, top0)
         mo.to(4, 4); still()
-        return rw("wd_top") == top0
+        return matched
 
     def key_walks(key):
         """How many wd_walk calls one keystroke makes, and what it costs."""
@@ -281,7 +279,7 @@ with M.launch("build/os8088-360.img", apps=DISK, machine=a.machine) as m:
     # wd_seecaret runs AFTER the drawing now, so a scroll it decides on lands
     # on rows this pass has already drawn. wd_scrollpaint's precondition is
     # that the tables describe the glass, and after one pass they do.
-    click_row(vrows - 1, col=10)
+    click_row(rw("wd_rowsn") - 1, col=10)
     top_before = rw("wd_top")
     for _ in range(3):
         key("ArrowDown")

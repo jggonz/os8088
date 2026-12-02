@@ -36,6 +36,7 @@ print = functools.partial(print, flush=True)
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 sys.path.insert(0, "tools"); sys.path.insert(0, "tests")
 import os88marty as M
+from wordview import repaint_at
 from os88mouse import Mouse
 import dispcp
 
@@ -191,7 +192,7 @@ with M.launch("build/os8088-360.img", apps=DISK, machine=a.machine,
 
     tx, ty = rw("wd_tx"), rw("wd_ty")
     cl, sbr, bot = rw("wd_cl"), rw("wd_sbr"), rw("wd_bot")
-    sbb, vrows = rw("wd_sbb"), rw("wd_vrows")
+    vrows = rw("wd_vrows")
     box = (cl, ty, sbr, bot)
     ln0 = rw("wd_len")
     dseg, cseg = rw("wd_dseg"), rw("wd_cseg")
@@ -200,7 +201,8 @@ with M.launch("build/os8088-360.img", apps=DISK, machine=a.machine,
           % (vrows, ln0, rb("wd_hasfmt"), rb("wd_hastab"), rb("wd_pxon")))
 
     def click_row(r, col=20):
-        m.run(); mo.to(tx + col*8, ty + r*8 + 3); done()
+        y = u16(m.read(P("wd_ryb") + 2*r, 2)) + 2
+        m.run(); mo.to(tx + col*8, y); done()
         press(); release()
 
     # ---- leg A: the early-out is reached at all ---------------------------
@@ -226,21 +228,15 @@ with M.launch("build/os8088-360.img", apps=DISK, machine=a.machine,
     mo.to(4, 4); still()
     typed = shot(m)
     top0 = rw("wd_top")
-    sbx = sbr - 7
-    ydn = (ty+sbb)//2 + (sbb-ty)//4
-    yup = ty + (sbb-ty)//4
-    sb_click(sbx, ydn)
-    for _ in range(12):
-        if rw("wd_top") <= top0:
-            break
-        sb_click(sbx, yup)
+    same_top = repaint_at(m, P, sb_click, top0)
     mo.to(4, 4); still()
-    check("the view came back to the same top (case arranged)",
-          rw("wd_top") == top0, "%d -> %d" % (top0, rw("wd_top")))
-    repainted = shot(m)
-    d = sum(1 for p, q in zip(band(typed, box), band(repainted, box)) if p != q)
-    check("B: incrementally typed pixels equal a full repaint", d == 0,
-          "%d differing pixels" % d)
+    check("the view came back to the same top (case arranged)", same_top,
+          "%d -> %d" % (top0, rw("wd_top")))
+    if same_top:
+        repainted = shot(m)
+        d = sum(1 for p, q in zip(band(typed, box), band(repainted, box)) if p != q)
+        check("B: incrementally typed pixels equal a full repaint", d == 0,
+              "%d differing pixels" % d)
 
     # ---- leg C: the bytes come back ---------------------------------------
     m.write(P("wd_cur"), bytes([cur_typed & 0xFF, (cur_typed >> 8) & 0xFF]))
@@ -266,7 +262,7 @@ with M.launch("build/os8088-360.img", apps=DISK, machine=a.machine,
     # margin: wd_wordfit refuses it and the wrap rule moves it down.
     click_row(1, col=20)
     caret_row = rw("wd_ckpr")
-    N = 60
+    N = rw("wd_rcols") + 1
     for _ in range(N):
         key("KeyW")
     mo.to(4, 4); still()
@@ -281,13 +277,9 @@ with M.launch("build/os8088-360.img", apps=DISK, machine=a.machine,
           "assertion below proves nothing" % N)
     wrapped = shot(m)
     top1 = rw("wd_top")
-    sb_click(sbx, ydn)
-    for _ in range(12):
-        if rw("wd_top") <= top1:
-            break
-        sb_click(sbx, yup)
+    same_top = repaint_at(m, P, sb_click, top1)
     mo.to(4, 4); still()
-    if rw("wd_top") != top1:
+    if not same_top:
         check("D: the reflow case came back to the same top", False,
               "%d -> %d" % (top1, rw("wd_top")))
     else:

@@ -437,11 +437,22 @@ with M.launch("build/os8088-360.img", apps=DISK, machine=a.machine,
     winbox = (rw("wd_cl"), rw("wd_ct"),
               rw("wd_cl") + rw("wd_cw") - 1, rw("wd_ct") + rw("wd_ch") - 1)
 
+    def reset_drag():
+        # At the top the thumb starts at the first track pixel. An arrow
+        # still moves when the track just below it is covered by the thumb.
+        for _ in range(rw("wd_top")):
+            if rw("wd_top") == 0:
+                break
+            m.run(); tap(ty + 4); quiet()
+        return rw("wd_top") == 0
+
     def thumb_drag(steps=6, counted=False):
-        mo.to(sbx, ty + 12); M.pace(m, 0.4)
+        # Start in the top thumb and drag to the bottom of the live track.
+        start, end = ty + 13, sbb - 12
+        mo.to(sbx, start); M.pace(m, 0.4)
         mo._edge(True); M.pace(m, 0.8)
         for k in range(1, steps + 1):
-            mo.to(sbx, ty + 12 + k, l=True); M.pace(m, 0.7)
+            mo.to(sbx, start + (end-start)*k//steps, l=True); M.pace(m, 0.7)
         # under bp_count the guest STOPS at its breakpoint, where `quiet`'s
         # wait would call a stopped guest dead; bp_count waits the work out
         # itself, so there the tail is only the old pause
@@ -451,7 +462,7 @@ with M.launch("build/os8088-360.img", apps=DISK, machine=a.machine,
         else:
             quiet()
 
-    up_to(0)
+    check("G: the thumb starts at the top", reset_drag())
     nchrome = M.bp_count(m, P("wd_chrome"), lambda: thumb_drag(counted=True),
                          quiet=4.0, first=25.0, limit=240.0)
     topG = rw("wd_top")
@@ -464,7 +475,7 @@ with M.launch("build/os8088-360.img", apps=DISK, machine=a.machine,
     fastG = shot(m)
 
     keepS = m.read(P("wd_sigsame"), 2)
-    up_to(0)
+    check("G: the thumb starts at the top", reset_drag())
     m.write(P("wd_sigsame"), bytes([0xF9, 0xC3]))   # stc; ret - always .full
     thumb_drag()
     m.write(P("wd_sigsame"), keepS)

@@ -68,6 +68,7 @@ print = functools.partial(print, flush=True)
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 sys.path.insert(0, "tools"); sys.path.insert(0, "tests")
 import os88marty as M
+from wordview import repaint_at
 from os88mouse import Mouse
 import dispcp
 
@@ -261,7 +262,6 @@ with M.launch("build/os8088-360.img", apps=DISK, machine=a.machine,
     LAST = min(vrows, 5) - 1
     sbx = sbr - 7
     ydn = (ty+sbb)//2 + (sbb-ty)//4
-    yup = ty + (sbb-ty)//4
 
     def ryb(r):
         """the banked GLYPH y of visible row r - the truth under formats, and
@@ -298,13 +298,9 @@ with M.launch("build/os8088-360.img", apps=DISK, machine=a.machine,
         return n, c, kind
 
     def page_round_trip(top0):
-        sb_click(sbx, ydn)
-        for _ in range(12):
-            if rw("wd_top") <= top0:
-                break
-            sb_click(sbx, yup)
+        matched = repaint_at(m, P, sb_click, top0)
         mo.to(4, 4); still()
-        return rw("wd_top") == top0
+        return matched
 
     # ---- leg A: one walk, not two -----------------------------------------
     click_at(0, col=8)
