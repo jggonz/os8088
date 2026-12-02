@@ -114,6 +114,21 @@ that fits the 40-row palette cell only without those 2 rows and has no icon
 keeps its height and loses the top and bottom ring rows (the Nutcracker); the
 Angel instead uses its own small form as its palette icon (`icon = "@small"`).
 
+The PACK gives every MONO TREE the same treatment (QA qa2-09): a black
+outline round the colour silhouette and a white keyline outside it, each an
+ellipse `TREE_RING` = 2 columns x 3 logical rows thick, so it survives the
+row map (R = 140 keeps about 2 rows in 5, a step of 1 or 3 rows, and columns
+are never resampled). The mono art inside the silhouette is kept and the
+1-px halo of `Tnn-m.png` is replaced; the rings are clipped to the tree's
+own w x h, so pivot, stand line, anchors and metadata do not move. The
+committed `Tnn-m.png` is unchanged - the keyline is a build step.
+
+The FOUR-COLOUR bank (`XTDEC4.BIN`, QA qa2-12) gives every def sprite a 1-px
+black keyline (key pixels 8-touching the body; a body pixel on the sprite's
+own edge where there is no room outside), so a red gift reads on a red
+carpet. Effects (flames, snow dots) and the path stamps (tinsel, beads,
+bulbs: a pixel or two on the tree's green) are left as drawn.
+
 ## The row map
 
 A display shows the 336-row room in `rows` rows (VGA 336, EGA 245, Hercules
