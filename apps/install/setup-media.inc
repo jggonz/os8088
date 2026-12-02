@@ -1,0 +1,172 @@
+; Dedicated setup pages. The copy still runs through HDI_GO, and The Wire
+; handles the catalog, downloads and destination picker through its own UI.
+P_MEDIA equ 10
+P_WIRE  equ 11
+
+in_localmedia:
+    cmp byte [in_setup], 0
+    je in_todrive
+    ; The source is the floppy we launched from. Ask its size once per visit.
+    ; AX sectors/cluster * DX data clusters excludes the FAT and directories.
+    mov word [in_pairname], in_pair_unknown
+    call OSAPI_VOL_STAT
+    jc .show
+    mul dx
+    mov bx, in_pair144
+    cmp ax, 2500
+    ja .found
+    mov bx, in_pair120
+    cmp ax, 1800
+    ja .found
+    mov bx, in_pair720
+    cmp ax, 1000
+    ja .found
+    mov bx, in_pair360
+.found:
+    mov [in_pairname], bx
+.show:
+    mov al, P_MEDIA
+    jmp in_go
+
+in_b_media:
+    mov word [in_head], in_media_title
+    mov word [in_lines], in_media_prompt
+    mov word [in_rady], IN_L0 + 2 * IN_LP
+    mov word [in_rad+OS88UI_RD_N], 2
+    mov al, [in_onlysys]
+    xor ah, ah
+    mov [in_rad+OS88UI_RD_SEL], ax
+    mov word [in_items], in_media_pair
+    mov word [in_items+2], in_media_single
+    mov ax, [in_pairname]
+    mov [in_lines+10], ax
+    mov word [in_lines+12], in_media_folder
+    ret
+
+in_probe_card:
+    mov byte [in_triednic], 1
+    mov ax, (DRVU_UP << 8) | DRVC_NET
+    call OSAPI_DRV_USE
+    call in_netck
+    mov byte [in_src], 1
+    cmp byte [in_net], NET_OLD
+    jb .show
+    mov byte [in_src], 0
+.show:
+    mov al, P_WELCOME
+    jmp in_go
+
+in_finish:
+    mov al, P_DONE
+    cmp byte [in_setup], 0
+    je in_go
+    push si
+    call net_find
+    pop si
+    jc .offline
+    jz .offline
+    mov al, P_WIRE
+    jmp in_go
+.offline:
+    mov al, P_DONE
+    jmp in_go
+
+in_b_wire:
+    mov word [in_head], in_wire_title
+    mov word [in_lines], in_wire_ready
+    mov word [in_lines+2], in_wire_intro
+    mov word [in_rady], IN_L0 + 2 * IN_LP
+    mov word [in_rad+OS88UI_RD_N], 2
+    mov al, [in_wirepick]
+    xor ah, ah
+    mov [in_rad+OS88UI_RD_SEL], ax
+    mov word [in_items], in_wire_skip
+    mov word [in_items+2], in_wire_open
+    mov word [in_lines+10], in_wire_how
+    mov word [in_lines+12], in_wire_return
+    cmp byte [in_wirefail], 0
+    je .buttons
+    mov word [in_lines+14], in_wire_error
+.buttons:
+    or byte [in_bdis], 1 << IN_BBACK
+    ret
+
+in_wire_next:
+    cmp byte [in_wirepick], 0
+    je .done
+    call in_leave_full
+    mov byte [in_wirepost], 1
+    mov bx, si
+    call OSAPI_WM_WAKE              ; PKG_START takes the gfx lock itself.
+.done:
+    mov al, P_DONE
+    jmp in_go
+
+in_wire_wake:
+    xor al, al
+    xchg al, [in_wirepost]
+    or al, al
+    jz .out
+    push si
+    call in_tgtroot
+    jc .back
+    mov bp, in_wire_system
+    call in_dive
+    jc .back
+    push es
+    xor cx, cx
+    mov es, cx
+    xor dx, dx
+    mov si, in_wire_client
+    call OSAPI_PKG_START
+    pop es
+.back:
+    pushf
+    call in_gohome
+    popf
+    pop si
+    jnc .out
+    mov byte [in_wirefail], 1
+    mov byte [in_wirepick], 0
+    call OSAPI_GFX_LOCK
+    mov al, P_WIRE
+    call in_go
+    call OSAPI_GFX_UNLOCK
+.out:
+    ret
+
+in_media_title:   db 'Choose installation disks', 0
+in_media_prompt:  db 'What should Setup copy to the hard disk?', 0
+in_media_pair:    db 'Setup disk and apps disk', 0
+in_media_single:  db 'Setup disk only', 0
+in_pair_unknown:  db 'Use the APPS disk beside this Setup disk.', 0
+in_pair144:       db 'Matching software disk: APPS-144.IMG', 0
+in_pair120:       db 'Matching software disk: APPS-120.IMG', 0
+in_pair720:       db 'Matching software disk: APPS-720.IMG', 0
+in_pair360:       db 'Matching software disk: APPS-360.IMG', 0
+%ifdef PKG_MEGA
+in_media_folder:  db 'Use the pair from the 286-PLUS folder.', 0
+%else
+in_media_folder:  db 'Use the pair from the same size folder.', 0
+%endif
+in_only_confirm:  db '  and copy the Setup disk only.', 0
+in_wire_title:    db 'Add software from The Wire', 0
+in_wire_ready:    db 'Your network driver is ready.', 0
+in_wire_intro:    db 'The Wire lists optional os8088 packages.', 0
+in_wire_skip:     db 'Finish setup', 0
+in_wire_open:     db 'Open The Wire', 0
+in_wire_how:      db 'Use Add to Disk and pick your hard disk.', 0
+in_wire_return:   db 'Close The Wire to return and restart.', 0
+in_wire_error:    db 'Could not start The Wire. Retry or finish.', 0
+in_wire_system:   db 'SYSTEM', 0
+in_wire_client:   db 'THEWIRE.O88', 0
+in_probe_name:    db 'Look for an Ethernet card', 0
+in_probe_miss:    db 'Ethernet driver did not attach.', 0
+in_net_absent:    db 'no active network driver', 0
+in_setup_help:    db 'Use this Setup disk as the system source.', 0
+in_onlysys:       db 0
+in_triednic:      db 0
+in_wirepick:      db 0
+in_wirepost:      db 0
+in_wirefail:      db 0
+in_pairname:      dw in_pair_unknown

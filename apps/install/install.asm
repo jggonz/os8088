@@ -547,6 +547,10 @@ in_build:
     mov word [in_blbl+4], in_s_cancel
     mov byte [in_bdis], 0
     mov bl, [in_page]
+    cmp bl, P_MEDIA
+    je in_b_media
+    cmp bl, P_WIRE
+    je in_b_wire
     xor bh, bh
     shl bx, 1
     jmp [in_ptab+bx]
@@ -608,6 +612,19 @@ in_b_welcome:
     xor bh, bh                      ; NONE, LOOK or FAIL: why not, greyed
     shl bx, 1
     mov si, [in_netwhy+bx]
+    cmp byte [in_setup], 0
+    je .disable
+    or bx, bx
+    jnz .disable
+    mov si, in_net_absent
+    mov word [in_rad+OS88UI_RD_N], 3
+    mov word [in_items+4], in_probe_name
+    ; Keep the probe selection during a redraw.
+    cmp byte [in_src], 2
+    jne .disable
+    or byte [in_rad+OS88UI_RD_DIS], 1
+    jmp short .tail
+.disable:
     or byte [in_rad+OS88UI_RD_DIS], 1
     mov byte [in_src], 1
 .tail:
@@ -624,6 +641,14 @@ in_b_welcome:
     or ax, ax
     jz .help
     mov si, in_s_hflop
+    cmp byte [in_setup], 0
+    je .help
+    mov si, in_setup_help
+    cmp byte [in_triednic], 0
+    je .help
+    cmp byte [in_net], NET_NONE
+    jne .help
+    mov si, in_probe_miss
 .help:
     mov di, in_lb2
     call in_cat
@@ -757,6 +782,12 @@ in_b_confirm:
     je .fl
     mov word [in_lines+6], in_s_cfnet
 .fl:
+    cmp byte [in_netsrc], 0
+    jne .mode
+    cmp byte [in_onlysys], 0
+    je .mode
+    mov word [in_lines+6], in_only_confirm
+.mode:
     mov si, in_s_cfkeep
     cmp byte [in_wipe], 0
     je .k
@@ -1156,16 +1187,34 @@ in_go:
 
 in_back:
     mov al, [in_page]
+    cmp al, P_MEDIA
+    jne .drive
+    mov al, P_WELCOME
+    jmp in_go
+.drive:
+    cmp al, P_DRIVE
+    jne .stop
+    cmp byte [in_setup], 0
+    je .prev
+    cmp byte [in_netsrc], 0
+    jne .prev
+    mov al, P_MEDIA
+    jmp in_go
+.stop:
     cmp al, P_STOP
     jne .prev
     mov byte [in_inapps], 0
     jmp in_toslot                   ; Back from a stop: the partitions, fresh
 .prev:
     dec ax
-    jmp short in_go
+    jmp in_go
 
 in_next:
     mov al, [in_page]
+    cmp al, P_MEDIA
+    je in_todrive
+    cmp al, P_WIRE
+    je in_wire_next
     cmp al, P_WELCOME
     je in_fromsrc
     cmp al, P_DRIVE
@@ -1186,11 +1235,13 @@ in_next:
 .ended:
     mov byte [in_logend], 0
     mov al, [in_lnext]
-    jmp short in_go
+    cmp al, P_DONE
+    je in_finish
+    jmp in_go
 .confirm:
     call in_cfline
     mov al, P_CONFIRM
-    jmp short in_go
+    jmp in_go
 
 ; =============================================================================
 ; THE NETWORK (SPEC.md 117.10)
@@ -1562,6 +1613,8 @@ in_netgo:
 ; in_fromsrc - the source page's Next: the network stood on, or the floppy
 ; INSTALL came from; then the drives
 in_fromsrc:
+    cmp byte [in_src], 2
+    je in_probe_card
     mov byte [in_netsrc], 0
     cmp byte [in_src], 0
     jne .floppy
@@ -1573,10 +1626,11 @@ in_fromsrc:
     jmp in_go
 .net:
     mov byte [in_netsrc], 1
-    jmp short in_todrive
+    jmp in_todrive
 .floppy:
     call in_hfback
     call in_gohome
+    jmp in_localmedia
 
 ; -----------------------------------------------------------------------------
 ; in_todrive - switch the driver on and ask for the drives (SPEC.md 117.1)
@@ -1827,8 +1881,14 @@ in_install:
     mov dh, [in_slot]
     xor ch, ch                      ; CH bits 7..1: the source + 1, 0 = the
     cmp byte [in_netsrc], 0         ; engine's own (SPEC.md 117.10.5)...
+    jne .network
+    cmp byte [in_onlysys], 0
     je .src
+    mov ch, [in_home+2]
+    jmp short .named
+.network:
     mov ch, [in_nvol]
+.named:
     inc ch
     shl ch, 1
 .src:
@@ -2074,8 +2134,7 @@ in_capline:
 in_skipapps:
     call in_quit
     mov byte [in_skip], 1
-    mov al, P_DONE
-    jmp in_go
+    jmp in_finish
 
 in_restart:
     call in_autolink
@@ -2305,6 +2364,16 @@ in_onclick:
 in_picked:
     mov ax, [in_rad+OS88UI_RD_SEL]
     mov bl, [in_page]
+    cmp bl, P_MEDIA
+    jne .wire
+    mov [in_onlysys], al
+    ret
+.wire:
+    cmp bl, P_WIRE
+    jne .welcome
+    mov [in_wirepick], al
+    ret
+.welcome:
     cmp bl, P_WELCOME
     jne .done
     mov [in_src], al
@@ -2564,7 +2633,8 @@ in_tpl:     dw 148, 24, IN_W, IN_H
 ; its CLASS (SPEC.md 11.104): every handler, and the flags it is born with
     OS88_CLASS in_cls, 0, PAINT, in_paint, ONKEY, in_onkey, \
                ONCLICK, in_press, ABOUT, in_about, ONCLOSE, in_onclose, \
-               ONMOUSEUP, in_onup, ONTIMER, in_ontimer, ONDRAG, in_ondrag
+               ONMOUSEUP, in_onup, ONTIMER, in_ontimer, ONDRAG, in_ondrag, \
+               ONWAKE, in_wire_wake
 
 in_ttl:     db 'Install os8088', 0
 
@@ -2767,6 +2837,7 @@ in_ab2:     db 'the Control Panel installer, as a wizard', 0
 in_ab3:     db 'Contributed by Jorge Gonzalez', 0
 
 ; --- the shared code ----------------------------------------------------------
+%include "install/setup-media.inc"
 %define DEC_U16
 %include "os88dec.inc"
 %define OS88UI_ABOUT
