@@ -46,9 +46,16 @@ static int xu_aheld;            /* an arrow is HELD (repeating): the cross moves
 /* ---- messages ---------------------------------------------------------- */
 void xu_say(const char *s) { xu_msg = s; }
 
+/* the refusal's words: TU_R0 + r, one text per XT_R_* code. The table must
+ * end at the scene's last code - a code past it would show whatever text
+ * follows (it showed "SAVE YOUR SCENE") - so a new code fails the build */
+#if XT_R_LAST != 26
+#error "XT_R_LAST moved: add its TU_R text in art/ui/tx-ui.txt after TU_R26 and raise this"
+#endif
 const char *xu_reason(int r)
 {
-    if (r < 0 || r > XT_R_BADARG) r = XT_R_SURFACE;
+    if (r < 0 || r > XT_R_LAST) r = XT_R_LAST + 1;      /* unknown: "That did not work." below */
+    if (r > XT_R_LAST) return TU_R25;
     if (r == XT_R_NOANCHOR && xt_vtm[XT_TM_NTOP] == 1) return TU_ONETOPPER;   /* qa1-03 */
     return TU_R0 + r;
 }
