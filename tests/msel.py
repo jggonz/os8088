@@ -76,7 +76,7 @@ def bands(ui, w, fit):
     """Which visible rows are drawn INVERTED (fmarrows.py's reading)."""
     x0 = w.x + 1 + 2
     x1 = w.x + w.w - 2 - 18
-    y0 = w.y + geom.TITLE_H + 1 + geom.FM_ROW_Y0
+    y0 = w.y + w.title_h + geom.FM_ROW_Y0
     W, H, px = ui.m.fbuf()
     out = []
     pitch = w.list_pitch

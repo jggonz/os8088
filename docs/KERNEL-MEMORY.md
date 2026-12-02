@@ -17,6 +17,15 @@ below were read off the tool at the last bless.
 
 ## The rules — THREE sentences, THREE quantities (and kern_mega's own)
 
+The CGA desktop defaults (§11.95 and §30.5) keep one inset word per
+window so paint, hit testing and damage can read the live geometry while
+the system disk is out. Against `82e81d2c5`, big adds 126 bytes of
+`.text`, nine of `.cold` and 24 of window records. Small adds 142, one
+and 12 bytes respectively. The resident footprints remain 95,232 bytes on
+big and emu, 56,832 on small and 61,952 on mega. Initial dock selection
+runs in the transient boot overlay before any windows exist. Live window
+refitting on a settings change stays in the Control Panel.
+
 The CGA window and standard button side strokes (§11.95.3 and §13.8)
 share a resident four-strip painter. The displayed window owns an extra
 column outside the snapped client, so drag damage and clipping need the

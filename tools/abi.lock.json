@@ -1,6 +1,6 @@
 {
  "DRV_VER": {
-  "fingerprint": "c4d4abb6ffc46008ea118e6938f165525276b241b1dad23d15959c06717fa634",
+  "fingerprint": "22667ff81e2cd52eced8e0f5522b854140621c1eb032e6c830da2bc3afdeee69",
   "version": 14
  },
  "HD_ABI_VER": {
@@ -8,7 +8,7 @@
   "version": 7
  },
  "PKG_FMT": {
-  "fingerprint": "0098614e58af9f4b41023da31f0feb4f17ed8a7e5cbcca253518083f73a57860",
+  "fingerprint": "3553807f0bb8118f56a262aca9a762733109fd432bfa97ba1afcd2f1f022b09a",
   "version": 13
  },
  "VX_ABI_VER": {
@@ -2710,17 +2710,31 @@
    "to": 14
   },
   {
-   "fingerprint": "0098614e58af9f4b41023da31f0feb4f17ed8a7e5cbcca253518083f73a57860",
+   "fingerprint": "2e04badec3779ce77c2e03be5825f9de8cb03cf41b4d89d8a02743f80a0052b6",
    "from": 13,
    "guard": "PKG_FMT",
-   "reason": "The KBDV_GLYPHS query exposes the current face while a painter holds the graphics lock. Existing keyboard verbs and slot offsets retain their contracts.",
+   "reason": "Optional class layout word after all existing callbacks allows CGA title insets for live-geometry windows. Old classes keep 18 pixels and old kernels ignore the tail.",
    "to": 13
   },
   {
-   "fingerprint": "c4d4abb6ffc46008ea118e6938f165525276b241b1dad23d15959c06717fa634",
+   "fingerprint": "d265f623978237acefdaae46b63ffd156cbaa3372298dc9ca0d9da7f293427e1",
    "from": 14,
    "guard": "DRV_VER",
-   "reason": "The KBDV_GLYPHS query exposes the current face while a painter holds the graphics lock. Existing keyboard verbs and slot offsets retain their contracts.",
+   "reason": "Optional class layout word after all existing callbacks allows CGA title insets for live-geometry windows. Old classes keep 18 pixels and old kernels ignore the tail.",
+   "to": 14
+  },
+  {
+   "fingerprint": "3553807f0bb8118f56a262aca9a762733109fd432bfa97ba1afcd2f1f022b09a",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "Record the paint-scoped keyboard glyph query for seven-row CGA documents alongside the optional live title inset.",
+   "to": 13
+  },
+  {
+   "fingerprint": "22667ff81e2cd52eced8e0f5522b854140621c1eb032e6c830da2bc3afdeee69",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "Record the paint-scoped keyboard glyph query for seven-row CGA documents alongside the optional live title inset.",
    "to": 14
   }
  ]

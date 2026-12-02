@@ -501,7 +501,7 @@ def row_xy(m, S, wx, wy, row=0):
     """The centre of list row `row` in a Disk window at (wx, wy)."""
     pitch = _u16(m.read(S("fm_list_h"), 2))
     return (wx + 1 + FM_ROW_X,
-            wy + TITLE_H + 1 + FM_ROW_Y0 + row * pitch + pitch // 2)
+            _u16(m.read(S("fm_cy"), 2)) + FM_ROW_Y0 + row * pitch + pitch // 2)
 
 
 def open_row(m, mo, S, settle, wx, wy, row=0, card=None, expect=None):

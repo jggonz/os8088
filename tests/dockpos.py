@@ -379,11 +379,23 @@ def cga(a):
         m.run()
         os88marty.kernel_up(m)
         os88marty.no_saver(m)
-        check(dseg(m) == 0, "basic Dock boots without a module")
+        check(dseg(m) and byte(m, "dock_cfg") == F_AUTO and hidden(m)
+              and word(m, "vid_dock_y0") == 199,
+              "CGA: fresh settings reserve one row for the auto-hidden Dock")
         mo = os88mouse.Mouse(marty=m)
+        ui = os88ui.UI(m, mouse=mo, sym=S)
+        disk = ui.open_drive("A")
+        check((disk.x, disk.y, disk.w, disk.h, disk.title_h)
+              == (0, MBAR_H, 640, 178, 16),
+              "CGA: Disk opens zoomed with a sixteen-pixel title")
+        mo.dblclick(disk.x + disk.w // 2, disk.y + disk.title_h // 2)
+        ui.still()
+        check(ui.front().w < disk.w, "CGA: title double-click restores Disk")
+        ui.close(ui.front())
         dispcp.open_panel(m, mo, S, _done, page=dispcp.CP_IDOCK)
         wx, wy = dispcp._cp_win(m, S)
         os88marty.ui_done(m)
+        click_row(m, mo, CPK_AY)                        # visible bottom
         click_row(m, mo, CPK_R0Y + CPK_ROWH)            # Left
         check(byte(m, "dock_cfg") == P_LEFT, "CGA: Left is accepted")
         check(byte(m, "dock_side") == P_LEFT and

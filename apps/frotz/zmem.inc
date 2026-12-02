@@ -875,8 +875,8 @@ zm_setup:
     mov bx, [zf_win]
     or bx, bx
     jz .defg
-    call OSAPI_WM_GEOM              ; CX/DX = content w/h; CF=1 = not visible
-    jnc .gotg
+    call OSAPI_WM_GEOM              ; size is valid even while the frame is hidden
+    jmp short .gotg
 .defg:
     mov cx, ZF_WIN_W - 2            ; the template's own content box
     mov dx, ZF_WIN_H - (TITLE_H + 1)

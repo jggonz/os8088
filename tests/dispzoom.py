@@ -80,6 +80,11 @@ def main(argv):
         slot = dispcp.win_list(m, S)[-1]
 
         pw = u16(m.read(S("vid_pw"), 2))
+        if dispcp.KIND_CARD[m.read(S("vid_kind"), 1)[0]] == "cga":
+            opening = dispcp.win_rect(m, S, slot)
+            assert (opening[0], opening[2]) == (0, pw), opening
+            restored = zoom(m, mo, slot)
+            assert restored[2] < pw, "first CGA zoom has no restore rectangle"
         one = zoom(m, mo, slot)
         print("   ONE display  (vid_pw=%d vid_w=%d): zoomed to W_X=%d W_W=%d"
               % (pw, u16(m.read(S("vid_w"), 2)), one[0], one[2]))
