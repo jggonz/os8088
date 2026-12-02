@@ -937,7 +937,9 @@ section .text
 ;           DX = argument word - lands in the new task's DX; DL is also
 ;                stored to T_INST (instance index, 0xFF = none)
 ; out:      CF = 1 if no free slot (task not created)
-;           CF = 0, AL = slot index (1..MAX_TASKS-1)
+;           CF = 0, AL = slot index (1..MAX_TASKS-1) - and AH = 0, which
+;           drv_task_x reads: it takes the slot as the word (kernel size
+;           pass 23)
 ; clobbers: AX (AL is an output), flags
 ; -----------------------------------------------------------------------------
 task_spawn:

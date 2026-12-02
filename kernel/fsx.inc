@@ -505,7 +505,11 @@ fsx_run:
     int 0x16
     jmp short .kd
 .kdone:
-    mov byte [kbd_ae], 0        ; ...and the Alt+Enter latch with it (SPEC.md
+    xor ax, ax                  ; (AX is free here: the drain spent it, and
+    mov [kbd_ae], al            ; evq_drain keeps it, so it is the 0 the
+                                ; disarm below decrements to 0xFFFF - kernel
+                                ; size pass 23, -2)
+                                ; ...and the Alt+Enter latch with it (SPEC.md
                                 ; 9.7.1), for the same reason the drain above
                                 ; exists: the keystroke that ENDED an exclusive
                                 ; app must not also reach the window underneath
@@ -514,8 +518,8 @@ fsx_run:
                                 ; ui_task ran, and go straight back in
     mov di, fsx_evtmp           ; drain the event queue into OUR OWN buffer -
     call evq_drain              ; the loop is shared, the buffer is not
-                                ; (SPEC.md 74.1.1)
-    mov ax, 0xFFFF              ; disarm both, one word store (adjacent -
+                                ; (SPEC.md 74.1.1). AX kept: flags alone
+    dec ax                      ; 0xFFFF: disarm both, one word store (adjacent -
     mov [fsx_task], ax          ; the %if at fsx_mine; atomic as fsx_run's
                                 ; arm is) - sleepers marked ready during the
                                 ; bracket run from the next tick

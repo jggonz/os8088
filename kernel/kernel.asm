@@ -7097,16 +7097,26 @@ MARK_FNVEC  equ $ - mark_fvec
 ; (task_sleep, task_yield, wm_clip_set, wm_content: the Bounce task's). No
 ; kind has a task now.
 ; =============================================================================
+%ifdef KERN_SMALL
+cw_kretf:           retf                ; (kern_small's is still a byte of its own,
+%endif                                  ; below: the door's parity there)
+cw_clk_snapshot:        call clk_snapshot
+%ifdef KERN_SMALL
+                    retf
+%else
 cw_kretf:           retf                ; THE .text `retf` an image's hand-built
+%endif
                                         ; far hop lands a near `ret` on: DOCK.DRV's
                                         ; dkk_* stubs, EXTD.DRV's exk_go and
                                         ; CTRL.DRV's cp_kgo. It was the tail of
                                         ; cw_app_close_win until that shim went
                                         ; behind the rare door (kernel size pass
-                                        ; 19, P4 - SPEC.md 20.3.4), and is a
-                                        ; byte of its own again
-cw_clk_snapshot:        call clk_snapshot
-                    retf
+                                        ; 19, P4 - SPEC.md 20.3.4), a byte of its
+                                        ; own after that, and is the tail of
+                                        ; cw_clk_snapshot now on the big kernels
+                                        ; (kernel size pass 23, -1: their .text
+                                        ; change is even with it, and the door
+                                        ; keeps its parity)
 
 ; (...and the six the Date/Time page's editor reached here - cw_clk_mlen,
 ; _put_mon, _put2, _put4, _h12h, _ampm - went in kernel size pass 13: CTRL.DRV

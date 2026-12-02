@@ -416,7 +416,7 @@ DRV_H_BSSP  equ 31              ; byte: THE BSS SIZE IN PARAGRAPHS
                                 ; 4,066-byte run - every one of them a byte
                                 ; read off a floppy to be told it is zero.
                                 ; os88drv.py strips them and writes the count
-                                ; here; drv_bss below zeroes them again.
+                                ; here; drv_check below zeroes them again.
                                 ; THE BYTE IS FREE because the name at +16 is
                                 ; capped at 15 characters, so every driver ever
                                 ; built has a NUL here - and 0 reads as "no
@@ -434,7 +434,7 @@ DRV_H_BSSP  equ 31              ; byte: THE BSS SIZE IN PARAGRAPHS
                                 ; the TAIL, and the tail of a top-down claim
                                 ; is walled in between this driver and the one
                                 ; loaded before it. The claim is exact now and
-                                ; drv_bss REFUSES an image whose bss the claim
+                                ; drv_check REFUSES an image whose bss the claim
                                 ; does not cover: os88drv.py strips the zero
                                 ; run only to the 512-byte rung, so a driver
                                 ; this tree built always fits (SPEC.md 51.1.2)
@@ -1285,12 +1285,12 @@ CFG_FBUF    equ CFG_REC0 + CFG_NKEY * CFR_HDR + CFG_NB + 2
 %ifdef OS88_DRIVERS
 
 ; drv_blob_map - each driver row's slice of drv_cfg, IN ROW ORDER: the first
-; DRV_NBLOB rows of drv_tab own one each, so drv_blob_of indexes this by the
+; DRV_NBLOB rows of drv_tab own one each, so osapi_drv_cfg_x indexes this by the
 ; row rather than searching it for the row's number. It was a searched table
 ; of (row, size, offset) until SPEC.md 51.9.2's two port pins filled rows 0
 ; and 2, and every row from 0 to 3 had one (kernel size pass 12). The
 ; offset is the blob's ADDRESS, drv_cfg's base folded in at assembly, which
-; is what drv_blob_of's one caller wanted. This is kern_big's alone
+; is what osapi_drv_cfg_x wanted. This is kern_big's alone
 ; (OS88_DRIVERS), which is the build that has all four.
 drv_blob_map:
     db DRV_PBLOB_SZ
@@ -1304,12 +1304,20 @@ drv_blob_map:
 DRV_BLOBE   equ 3               ; bytes per row above: size, then offset
 DRV_NBLOB   equ ($ - drv_blob_map) / DRV_BLOBE
 %ifdef OS88_ZIP
-    db DRV_PBLOB_SZ             ; ...and ONE MORE, NOT IN ROW ORDER: the LAST
-    dw drv_cfg + CFG_ZPIN       ; row's, ZIP.DRV's port (SPEC.md 138.5).
-                                ; drv_blob_of renumbers that row to
-                                ; DRV_NBLOB, this entry's index - two
-                                ; instructions, where filler entries for the
-                                ; rows between would be three bytes a row
+    db DRV_JBLOB_SZ             ; ...and TWO MORE, NOT IN ROW ORDER: the LAST
+    dw drv_cfg + CFG_JBLOB      ; row but one's, JOYSTICK.DRV's blob (SPEC.md
+    db DRV_PBLOB_SZ             ; 137.5), then the LAST row's, ZIP.DRV's port
+    dw drv_cfg + CFG_ZPIN       ; (138.5). osapi_drv_cfg_x renumbers those rows
+                                ; to DRV_NBLOB and DRV_NBLOB + 1, these
+                                ; entries' indices - one `sub` and one `add`,
+                                ; where filler entries for the rows between
+                                ; would be three bytes a row. (The stick's row
+                                ; was a named compare of its own, 10 bytes
+                                ; against this entry's 3: kernel size pass
+                                ; 23, -7)
+ %ifndef DRV_JOY
+  %error "driver: drv_blob_map's Zip entry follows the game port's"
+ %endif
 %endif
 %ifndef KERN_BIG
   %error "driver: drv_blob_map's four rows are kern_big's table"
@@ -1806,9 +1814,11 @@ pen_row:                        ; LIGHTPEN.DRV (SPEC.md 9.17), SYSTEM.CFG bit 15
     db 0
 %endif
 %ifdef DRV_JOY
-joy_row:                        ; ...a label for drv_sniff and drv_blob_of
-    dw PKG_DISP, 0              ; JOYSTICK.DRV, the game port (SPEC.md
-    dw drv_f_joy, DRVT_JOY      ; 137), SYSTEM.CFG bit 13, kern_big and mega
+joy_row:                        ; ...a label for drv_sniff. JOYSTICK.DRV,
+    dw PKG_DISP, 0              ; the game port (SPEC.md 137), SYSTEM.CFG bit
+    dw drv_f_joy, DRVT_JOY      ; 13, kern_big and mega. LAST BUT ONE IS
+                                ; LOAD-BEARING: osapi_drv_cfg_x finds its 'JS'
+                                ; blob as row DRV_MAX - 2
     dw 0, 0
     db DRVC_JOY
     db 0                        ; NOT wanted by default (SPEC.md 137.2): the
@@ -1822,7 +1832,7 @@ joy_row:                        ; ...a label for drv_sniff and drv_blob_of
 zip_row:                        ; ...and after it, LAST on kern_big and
     dw PKG_DISP, 0              ; kern_mega: ZIP.DRV, an Iomega Zip drive on a
     dw drv_f_zip, DRVT_ZIP      ; printer port (SPEC.md 138.1), SYSTEM.CFG bit
-    dw 0, 0                     ; 14. LAST IS LOAD-BEARING: drv_blob_of finds
+    dw 0, 0                     ; 14. LAST IS LOAD-BEARING: osapi_drv_cfg_x finds
     db DRVC_ZIP                 ; its 'ZP' pin as row DRV_MAX - 1
     db 0                        ; NOT wanted by default (SPEC.md 51.3): attach
                                 ; writes the connect sequence to a printer
@@ -1830,8 +1840,8 @@ zip_row:                        ; ...and after it, LAST on kern_big and
                                 ; a few characters of it
     db DRVE_OK
     db 0
-%if zip_row - drv_tab != (DRV_MAX - 1) * DRVR_SIZE || DRV_MAX - 1 <= DRV_NBLOB
-  %error "driver: ZIP.DRV's row must be drv_tab's last (drv_blob_of's ZP pin)"
+%if zip_row - drv_tab != (DRV_MAX - 1) * DRVR_SIZE || joy_row - drv_tab != (DRV_MAX - 2) * DRVR_SIZE || DRV_MAX - 2 <= DRV_NBLOB
+  %error "driver: JOYSTICK.DRV's and ZIP.DRV's rows must be drv_tab's last two (osapi_drv_cfg_x's JS blob and ZP pin)"
 %endif
 %endif
 %if $ - drv_tab != DRV_MAX * DRVR_SIZE
@@ -3374,21 +3384,55 @@ drv_cp_closed:
 ; narrowing of when the bytes reach the disk, not of what the call does).
 ; -----------------------------------------------------------------------------
 osapi_drv_cfg_x:
-    push ax
     push bx
     push dx
     push si
     push di
+    push ax                     ; LAST, so the row's AL below is one `pop` /
+                                ; `push` from the caller's again
     mov bx, es                  ; THE ROW IS THE FENCE (SPEC.md 51.9.2), and
-    call drv_blob_of            ; drv_blob_of asks it: DI = this driver's blob,
-    jc .no                      ; DX = how big. A segment no loaded row names
-                                ; - a package, a freed image - has none. It
-                                ; used to ask drv_pub_seg first, the spawn
-                                ; fence, which refuses a driver INSIDE ATTACH;
-                                ; that fence exists because a worker created
-                                ; there would outlive a refusal, and a blob
-                                ; read creates nothing. ATTACH is where a port
-                                ; pin is needed: before the probe, not after
+    call drv_row_ix_of          ; the row names the blob: DI = this driver's
+    jc .no                      ; blob, DX = how big. A segment no loaded row
+                                ; names - a package, a freed image - has
+                                ; none. It used to ask drv_pub_seg first, the
+                                ; spawn fence, which refuses a driver INSIDE
+                                ; ATTACH; that fence exists because a worker
+                                ; created there would outlive a refusal, and
+                                ; a blob read creates nothing. ATTACH is where
+                                ; a port pin is needed: before the probe, not
+                                ; after. (This was drv_blob_of, this cell its
+                                ; one caller: written in here with AX pushed
+                                ; last, kernel size pass 23, -6)
+%ifdef OS88_ZIP
+    cmp al, DRV_NBLOB           ; ...one of the rows that own a blob, which
+    jb .idx                     ; are the first DRV_NBLOB (drv_blob_map)...
+    sub al, DRV_MAX - 2         ; ...or THE GAME PORT'S and THE ZIP DRIVE'S,
+    jc .no                      ; the last two rows (SPEC.md 137.5, 138.1),
+    add al, DRV_NBLOB           ; whose entries follow theirs: 0 and 1 here,
+.idx:                           ; and any other row is below DRV_MAX - 2, so
+                                ; the `sub` borrows - CF = 1, no blob
+                                ; (kernel size pass 23, -7). (CF on the way
+                                ; to .idx is not the answer: `xor dh, dh` is)
+%else
+    cmp al, DRV_NBLOB           ; ...one of the rows that own a blob, which
+    cmc                         ; are the first DRV_NBLOB (drv_blob_map):
+    jc .no                      ; CF = 1 AT or past the count
+ %ifdef DRV_JOY
+  %error "driver: osapi_drv_cfg_x reaches the game port's blob through the Zip arm's renumbering"
+ %endif
+%endif
+    cbw                         ; (AL <= DRV_NBLOB + 1, so AH = 0)
+    mov di, ax
+    add di, di
+    add di, ax                  ; DI = the row * DRV_BLOBE
+%if DRV_BLOBE != 3
+  %error "driver: osapi_drv_cfg_x multiplies by 3"
+%endif
+    mov dl, [di+drv_blob_map]
+    xor dh, dh
+    mov di, [di+drv_blob_map+1]
+    pop ax                      ; AL = the caller's get/set again, and still
+    push ax                     ; banked for .out
     cmp cx, dx
     jbe .size
     or al, al
@@ -3397,9 +3441,8 @@ osapi_drv_cfg_x:
 .size:
     cld
     push cx                     ; rep eats it, and it is the get's answer
-    or al, al                   ; DI = the blob, resolved by drv_blob_of
-                                ; BEFORE either branch spends a segment
-                                ; register
+    or al, al                   ; DI = the blob, resolved above BEFORE
+                                ; either branch spends a segment register
     jnz .set
     xchg si, di                 ; get: the store -> the caller's buffer. DS is
     rep movsb                   ; the kernel and ES the caller already, so this
@@ -3420,11 +3463,11 @@ osapi_drv_cfg_x:
 .copied:                        ; CF = 0 on both arms: the `or al, al` that
     pop cx                      ; chose between them cleared it, and nothing
 .out:                           ; since writes a flag
+    pop ax
     pop di
     pop si
     pop dx
     pop bx
-    pop ax
     retf
 .no:
     xor cx, cx
@@ -3461,51 +3504,6 @@ drv_row_ix_of:
 .out:
     pop si
     pop cx
-    ret
-
-; -----------------------------------------------------------------------------
-; drv_blob_of - a driver's own slice of the settings struct (internal)
-; in:  BX = the caller's segment
-; out: CF = 0, DI = its address (inside drv_cfg), DX = its size;
-;      CF = 1 = this driver has no blob
-; clobbers: DI and DX (the outputs), flags
-; -----------------------------------------------------------------------------
-drv_blob_of:
-    push ax
-    call drv_row_ix_of          ; AL = the row
-    jc .out
-%ifdef DRV_JOY
-    mov di, drv_cfg + CFG_JBLOB ; ...THE GAME PORT'S ROW (SPEC.md 137.5): far
-    mov dx, DRV_JBLOB_SZ        ; past the map below, so named rather than
-    cmp al, (joy_row - drv_tab) / DRVR_SIZE ; indexed. `mov` writes no
-    je .out                     ; flag: CF = 0 off the equal compare
-%endif
-%ifdef OS88_ZIP
-    cmp al, DRV_NBLOB           ; ...one of the rows that own a blob, which
-    jb .idx                     ; are the first DRV_NBLOB (drv_blob_map)...
-    cmp al, DRV_MAX - 1         ; ...or THE ZIP DRIVE'S, the last row (SPEC.md
-    jne .out                    ; 138.1), whose entry follows theirs. Any
-    mov al, DRV_NBLOB           ; other row is below DRV_MAX - 1, so the `jne`
-.idx:                           ; leaves with that compare's borrow, CF = 1:
-                                ; no blob. (CF on the way to .idx is not the
-                                ; answer: `xor dh, dh` is)
-%else
-    cmp al, DRV_NBLOB           ; ...one of the rows that own a blob, which
-    cmc                         ; are the first DRV_NBLOB (drv_blob_map):
-    jc .out                     ; CF = 1 AT or past the count
-%endif
-    cbw                         ; (AL <= DRV_NBLOB, so AH = 0)
-    mov di, ax
-    add di, di
-    add di, ax                  ; DI = the row * DRV_BLOBE
-%if DRV_BLOBE != 3
-  %error "driver: drv_blob_of multiplies by 3"
-%endif
-    mov dl, [di+drv_blob_map]
-    xor dh, dh                  ; ...which is CF = 0, and `mov`/`pop` keep it
-    mov di, [di+drv_blob_map+1]
-.out:
-    pop ax
     ret
 
 ; -----------------------------------------------------------------------------
@@ -3765,7 +3763,7 @@ drv_load_at:
                                 ; and drv_bss handed the remainder back with
                                 ; a shrink - which cannot return it, the tail
                                 ; of a top-down claim being walled in above
-                                ; the image. drv_bss checks the bss against
+                                ; the image. drv_check checks the bss against
                                 ; this exact claim instead, and refuses one
                                 ; it does not cover (SPEC.md 51.1.2)
     mov bx, MEM_K_DRV
@@ -3812,11 +3810,11 @@ drv_load_at:
 
     call drv_check              ; the header, against the image that arrived
     jc .badfree                 ; - which a compressed driver already IS: a
-    DDG 6
                                 ; .DRV is a 'CZ' file (SPEC.md 20.13.3.1) and
-                                ; dskw_read_x expanded it into the claim
-    call drv_bss                ; ...and the zeros it did NOT ship. IT CAN
-    jc .badfree                 ; REFUSE NOW (SPEC.md 51.1.2): the pad that
+                                ; dskw_read_x expanded it into the claim -
+                                ; ...and the zeros it did NOT ship, drv_bss's
+                                ; job, which drv_check now falls into. IT CAN
+                                ; REFUSE NOW (SPEC.md 51.1.2): the pad that
                                 ; used to make the zeroing safe by
                                 ; construction is gone, so a header claiming
                                 ; more bss than the claim holds is turned away
@@ -3886,16 +3884,18 @@ drv_load_at:
     jmp short .fail             ; %1_att's
 
 ; -----------------------------------------------------------------------------
-; drv_check - validate a loaded driver image (module internal)
+; drv_check - validate a loaded driver image, then zero its bss (module
+;             internal)
 ; in:  BX = row ptr with DRVR_SEG live, BP = the bytes that arrived
 ; in:  ...and ES = the image already: drv_load_at, the one caller, read the
 ;      file into ES:0 and dskw_read_x keeps ES (kernel size pass 17, -3: the
 ;      `mov es, [bx+DRVR_SEG]` that reloaded it is gone)
-; out: CF = 0 and [bx+DRVR_ENT] filled; CF = 1 malformed - and ES = the image
-;      either way, which drv_bss, drv_hi and the attach half's HMA placement
-;      all take it in (kernel size pass 15: no bank, -3; its kretc_es
+; out: CF = 0, [bx+DRVR_ENT] filled and the bss zeroed; CF = 1 malformed, or
+;      `image + bss` does not fit the claim (nothing zeroed) - and ES = the
+;      image either way, which drv_hi and the attach half's HMA placement
+;      both take it in (kernel size pass 15: no bank, -3; its kretc_es
 ;      restores the caller's)
-; clobbers: AX, SI, flags
+; clobbers: AX, CX, SI, DI, flags
 ;
 ; ld_check_hdr's tests, on a driver - and it is now literally them: the
 ; magic, the version, the link word and the dispatcher pair are ld_hdr_ok
@@ -3938,45 +3938,74 @@ drv_check:
     mov [bx+DRVR_ENT], ax                   ; banked: an unload must not be
                                             ; steerable by a driver that has
                                             ; since scribbled on its own
-    ret                                     ; header
+                                            ; header
+    DDG 6
+    ; --- ...THEN THE BSS: zero what the file did not carry, inside the claim
+    ; the directory already sized for it (SPEC.md 51.1.2,
+    ; docs/plans/O88-COMPRESSION-PLAN.md 12.6). This was drv_bss, drv_load_at
+    ; its one caller straight after this one, so drv_check falls into it now
+    ; (kernel size pass 23, -6: the caller's `call` and `jc`, this `ret`). A
+    ; CF = 1 here has zeroed NOTHING; the row still names the claim the
+    ; caller's .badfree releases.
+    ;
+    ; IT NO LONGER RESIZES ANYTHING, and that is the change. It used to zero into
+    ; a claim padded by a DRV_BSS_KB of 4 and hand the remainder back with a
+    ; shrink, and the shrink could not give it back - see the constant's own note
+    ; above. **GROWING INSTEAD WAS BUILT AND MEASURED AND IS WORSE**: the claim is
+    ; exact and the grow is at most 4,080 bytes, but a grow that cannot extend in
+    ; place takes SPEC.md 50.3 path 3, and `mem_hifit` then puts an 18KB driver
+    ; image at the BOTTOM of the free middle - a pinned barrier under the read-
+    ; ahead cache, so its 63K stops rejoining at all. Largest contiguous 361.0K ->
+    ; 375.0K and the COMPACTED figure 439.0K -> 375.0K, which is the number that
+    ; decides a refusal. 50.3's own warning, earned: "one long-lived data claim
+    ; landing mid-heap permanently splits the space a package can be loaded into".
+    ;
+    ; So the size is made exact WHERE IT IS KNOWN, which is the build: os88drv.py
+    ; strips the trailing zero run only as far as the 512-byte rung the driver's
+    ; footprint needs, so the size the DIRECTORY reports already covers the bss
+    ; and this routine has nothing to resize. On a packed disk those zeros cost
+    ; almost nothing - they are what LZ4 is best at - which is the half that was
+    ; not true when the stripping was written.
+    ;
+    ; The header is validated above, so DRV_H_BSSP is at most 255. The bound
+    ; test below is what makes the zeroing safe against a header some other
+    ; tool wrote.
+    mov al, [es:DRV_H_BSSP]     ; (ES = the image; no frame - drv_load_at
+                                ; carries only BX and ES past it to the
+                                ; attach - kernel size pass 15, -11)
+    mov ah, 16                  ; the BYTE multiply: AX = AL * 16, nothing
+    mul ah                      ; else written (drv_row_x's form; once a
+                                ; driver load, against `xor ah, ah / mov cl,
+                                ; 4 / shl ax, cl` - kernel size pass 21, -2)
+                                ; AX = the bss in BYTES, at most 4,080
+    mov si, ax                  ; ...banked, because the test spends AX
+    mov di, bp                  ; the bss begins where the image ends, which
+    add ax, di                  ; drv_check has just made equal to BP - so BP
+                                ; it is (kernel size pass 17, -3)
+    call mem_bytes_gp_x         ; -> the granules of image + bss (at most
+                                ; DRV_MAX_KB + 4,080 bytes: no carry)
+    cmp ax, [bx+DRVR_PARA]      ; THE ONE BOUND TEST, and it is about a byte
+    ja .bad                     ; read off a disk. os88drv.py leaves enough of
+                                ; the trailing zero run in the image that the
+                                ; directory's own size already covers the bss
+                                ; (SPEC.md 51.1.2), so a driver this tree
+                                ; built can never fail it - but the header is
+                                ; a FILE, a foreign tool may write any BSSP it
+                                ; likes, and the pad this replaced is what
+                                ; used to make the zeroing safe by
+                                ; construction. Refusing costs a driver that
+                                ; was already malformed
+    mov cx, si
+    xor al, al
+    cld
+    rep stosb                   ; the bytes that used to ride on the floppy -
+                                ; and CF = 0 from the `xor al, al` above:
+                                ; neither `cld` nor a string op writes it
+    ret
 .bad:
     stc
     ret
 
-; -----------------------------------------------------------------------------
-; drv_bss - zero the bss the file did not carry, inside the claim the
-;           directory already sized for it (module internal; SPEC.md 51.1.2,
-;           docs/plans/O88-COMPRESSION-PLAN.md 12.6)
-; in:  BX = the row, with DRVR_SEG and DRVR_PARA live, ES = its image (as
-;      drv_check leaves it); BP = the file's bytes
-; out: CF = 0 and the bss is zeroed. CF = 1 - `image + bss` does not fit the
-;      claim, so NOTHING has been zeroed; the row still names the claim the
-;      caller's .badfree will release
-; clobbers: AX, CX, SI, DI, flags
-;
-; IT NO LONGER RESIZES ANYTHING, and that is the change. It used to zero into
-; a claim padded by a DRV_BSS_KB of 4 and hand the remainder back with a
-; shrink, and the shrink could not give it back - see the constant's own note
-; above. **GROWING INSTEAD WAS BUILT AND MEASURED AND IS WORSE**: the claim is
-; exact and the grow is at most 4,080 bytes, but a grow that cannot extend in
-; place takes SPEC.md 50.3 path 3, and `mem_hifit` then puts an 18KB driver
-; image at the BOTTOM of the free middle - a pinned barrier under the read-
-; ahead cache, so its 63K stops rejoining at all. Largest contiguous 361.0K ->
-; 375.0K and the COMPACTED figure 439.0K -> 375.0K, which is the number that
-; decides a refusal. 50.3's own warning, earned: "one long-lived data claim
-; landing mid-heap permanently splits the space a package can be loaded into".
-;
-; So the size is made exact WHERE IT IS KNOWN, which is the build: os88drv.py
-; strips the trailing zero run only as far as the 512-byte rung the driver's
-; footprint needs, so the size the DIRECTORY reports already covers the bss
-; and this routine has nothing to resize. On a packed disk those zeros cost
-; almost nothing - they are what LZ4 is best at - which is the half that was
-; not true when the stripping was written.
-;
-; Called after drv_check, so the header is validated and DRV_H_BSSP is at most
-; 255. The bound test below is what makes the zeroing safe against a header
-; some other tool wrote.
-; -----------------------------------------------------------------------------
 %ifdef HMA_DRV
 ; -----------------------------------------------------------------------------
 ; drv_hma_door - the HMA tail's door, when there is one (module internal;
@@ -3998,41 +4027,6 @@ drv_hma_door:
     ret
 
 %endif
-
-drv_bss:                        ; (ES = the image, from drv_check; no frame -
-    mov al, [es:DRV_H_BSSP]     ; drv_load_at carries only BX and ES past it
-                                ; to the attach - kernel size pass 15, -11)
-    mov ah, 16                  ; the BYTE multiply: AX = AL * 16, nothing
-    mul ah                      ; else written (drv_row_x's form; once a
-                                ; driver load, against `xor ah, ah / mov cl,
-                                ; 4 / shl ax, cl` - kernel size pass 21, -2)
-                                ; AX = the bss in BYTES, at most 4,080
-    mov si, ax                  ; ...banked, because the test spends AX
-    mov di, bp                  ; the bss begins where the image ends, which
-    add ax, di                  ; drv_check has just made equal to BP - so BP
-                                ; it is (kernel size pass 17, -3)
-    call mem_bytes_gp_x         ; -> the granules of image + bss (at most
-                                ; DRV_MAX_KB + 4,080 bytes: no carry)
-    cmp ax, [bx+DRVR_PARA]      ; THE ONE BOUND TEST, and it is about a byte
-    ja drv_check.bad            ; read off a disk. os88drv.py leaves enough of
-                                ; the trailing zero run in the image that the
-                                ; directory's own size already covers the bss
-                                ; (SPEC.md 51.1.2), so a driver this tree
-                                ; built can never fail it - but the header is
-                                ; a FILE, a foreign tool may write any BSSP it
-                                ; likes, and the pad this replaced is what
-                                ; used to make the zeroing safe by
-                                ; construction. Refusing costs a driver that
-                                ; was already malformed
-.zero:
-    mov cx, si
-    xor al, al
-    cld
-    rep stosb                   ; the bytes that used to ride on the floppy -
-                                ; and CF = 0 from the `xor al, al` above:
-                                ; neither `cld` nor a string op writes it
-.out:
-    ret
 
 section .modc                   ; IMAGE CODE (see VGC_FORCE's banner below):
                                 ; the macro emits nothing here; each expansion
@@ -4177,8 +4171,8 @@ section .modc                   ; IMAGE CODE (see VGC_FORCE's banner below):
 ;          internal; docs/plans/HMA-PLAN.md 5)
 ; in:  BX = the row: DRVR_SEG/DRVR_PARA/DRVR_ENT live, the image checked and its
 ;      bss zeroed, and NOTHING of it run yet; ES = that image's claim, which
-;      drv_load_row loaded for the read and dskw_read_x, drv_check and
-;      drv_bss all keep
+;      drv_load_row loaded for the read and dskw_read_x and drv_check
+;      both keep
 ; out: nothing. Either the row names a segment in the HMA, the claim is freed
 ;      and DRVR_DISP/DRVR_ENT are offsets from DRV_HMA_ORG - or nothing at all
 ;      changed and the driver runs from the heap as it always did
@@ -4398,19 +4392,23 @@ drv_unload_x:
                                 ; (kernel size pass 17, -1)
     ; Other drivers (including a pen at rest) may keep a worker for the
     ; whole session. Only this row's workers can still return into its image.
-    mov ax, bx
-    sub ax, drv_tab             ; row * 16 is its T_FLAGS owner tag
-    or al, TF_SERVICE
+    mov dx, bx                  ; row * 16 is its T_FLAGS owner tag, and
+    sub dx, drv_tab - (TF_SERVICE | TF_FSX) ; +3 is the `or` of both bits
+                                ; into its low nibble: a worker's T_FLAGS is
+                                ; that or that less TF_FSX, which drv_task_x
+                                ; alone writes. The tag in DL and the tick in
+                                ; AX, whose `mov ax, [moffs]` is a byte under
+                                ; DX's (kernel size pass 23, -3)
     mov cx, 91                  ; ~5s: dozens of wakes for a worker that
-    mov dx, [ticks]             ; needs one
+    mov ax, [ticks]             ; needs one
 .wait:                          ; ONE scan site, inline (kernel size pass 23)
     pushf
     cli                         ; the slot cannot exit and be reused mid-scan
     mov di, sch_tasks
 .scan:
-    mov ah, [di+T_FLAGS]
-    and ah, ~TF_FSX
-    cmp ah, al
+    mov dh, [di+T_FLAGS]
+    or dh, TF_FSX
+    cmp dh, dl
     jne .next
     cmp byte [di+T_STATE], 0
     jne .live
@@ -4418,24 +4416,25 @@ drv_unload_x:
     add di, T_SIZE
     cmp di, sch_tasks + MAX_TASKS * T_SIZE
     jb .scan
-    popf                        ; no live worker of this row
-    jmp short .free
+    popf                        ; no live worker of this row: into .free
+.free:                          ; (the wait is below the tail now, so this
+    call drv_release            ; falls where it jumped - kernel size pass
+.out:                           ; 23, -2)
+    jmp kretc_bp
 .live:
-    or byte [di+T_FLAGS], TF_FSX ; allow final cleanup on a fullscreen suspend
+    mov [di+T_FLAGS], dl        ; TF_FSX on: allow final cleanup on a
+                                ; fullscreen suspend (the tag's own bits,
+                                ; kernel size pass 23, -1)
     popf
     call KERNEL_SEG:cw_task_yield
-    cmp dx, [ticks]
+    cmp ax, [ticks]
     je .wait                    ; same tick: let the others run again
-    mov dx, [ticks]
+    mov ax, [ticks]
     loop .wait
     jmp short .out              ; a worker that never died is a driver bug.
                                 ; The row stays loaded and the image stays
                                 ; claimed - a leak, never a free under a CS
                                 ; that still points into it
-.free:
-    call drv_release
-.out:
-    jmp kretc_bp
 
 ; -----------------------------------------------------------------------------
 ; drv_shutdown - take every loaded driver down, for reboot (SPEC.md 51.2)
@@ -4843,22 +4842,25 @@ drv_task_x:
     KDOOR task_spawn                          ; lags a worker that spawned and died at once
     jc .spfail                  ; (task_spawn preserves IF, so nothing runs
                                 ; until our popf)
-    xchg ax, dx                 ; DL = the slot task_spawn answered (DX is
-    mov bx, es                  ; the caller's again at .out)
+    xchg ax, dx                 ; DX = the slot task_spawn answered, AH = 0
+                                ; with it (DX is the caller's again at .out).
+                                ; BX is still ES: drv_pub_seg and the door
+                                ; both keep it (kernel size pass 23, -2)
     call drv_row_ix_of          ; a published driver necessarily has a row
     mov cl, 4                   ; (CX is SCH_DRV_STK's already: CL is free)
     shl al, cl                  ; high nibble = owning drv_tab row: a driver's
     or al, TF_SERVICE | TF_FSX  ; worker is service plumbing and survives the
 %ifdef DRV_PEN                  ; fsx freeze (SPEC.md 53.2)...
-    cmp bx, [pen_row+DRVR_SEG]  ; ...except the pen's, which reads the
-    jne .flags                  ; desktop's mode 6 CRTC
-    xor al, TF_FSX
-.flags:
-%endif
-    mov bl, dl                  ; stamped inside the same IF=0 window, so no
-    xor bh, bh                  ; tick can scan the record before the bits
-    mov cl, 3                   ; are on
-    shl bx, cl
+    cmp al, (pen_row - drv_tab) | TF_SERVICE | TF_FSX ; (row * 16 is its tag)
+    jne .flags                  ; ...except the pen's, which reads the
+    xor al, TF_FSX              ; desktop's mode 6 CRTC. Its row by the tag
+.flags:                         ; rather than by DRVR_SEG: a loaded row's
+%endif                          ; segment names no other row, and a segment
+                                ; no row has is tag DRV_MAX, which is no
+                                ; row's (kernel size pass 23, -2)
+    mov bx, dx                  ; stamped inside the same IF=0 window, so no
+    mov cl, 3                   ; tick can scan the record before the bits
+    shl bx, cl                  ; are on. (BX = the slot: AH was 0)
     mov [bx+sch_tasks+T_FLAGS], al
     xchg ax, dx                 ; AX = task_spawn's answer again
     popf                        ; (no bank of BX round the stamp: .out pops

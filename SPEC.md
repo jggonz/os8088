@@ -5335,8 +5335,8 @@ The design record is docs/plans/HMA-PLAN.md 5.
   gaining `DRV_HMA_ORG >> 8`, which it proves by relocating the loaded image and comparing
   it with nasm's copy. The tables ride COLDHMA.SYS keyed by a hash of the
   org-0 image. The shipped `.DRV` is the org-0 file it always was.
-- **`drv_hma_try`** is the last step of `drv_load`, after `drv_check` and
-  `drv_bss` and before a byte of the driver has run: `[rom_mfp]` ROMF_HPLACE
+- **`drv_hma_try`** is the last step of `drv_load`, after `drv_check` (and
+  the bss zeroing it ends in) and before a byte of the driver has run: `[rom_mfp]` ROMF_HPLACE
   hashes the image, finds its table, allocates, copies, READS BACK, relocates
   in the HMA and answers the segment. Then the row names it, `DRVR_PARA` is 0,
   `DRVR_DISP`/`DRVR_ENT` are offsets from `DRV_HMA_ORG`, and the claim is
@@ -110236,7 +110236,7 @@ and the byte means the same whatever list a build's page offers:
 is needed *before* the probe, and `osapi_drv_cfg` used to ask `drv_pub_seg`
 first — the spawn fence, which refuses a driver inside `DRVV_ATTACH` because a
 worker created there would outlive a refusal (§51.2.2). A blob read creates
-nothing. `drv_blob_of` already asks the right question, *which loaded row runs
+nothing. `drv_row_ix_of` already asks the right question, *which loaded row runs
 in this segment*, and `DRVR_SEG` is armed before the image is even read
 (§51.3), so the second test was the whole cost and it is gone. A package's
 segment is no row's, so it still gets `CF = 1`.
@@ -264572,10 +264572,12 @@ untouched) and `os88_joy_state(rec)`, with `rec` a `static struct os88_joyrd`
 The driver's own settings blob (§51.9), a THIRD blob and a key of its own,
 `'JS'` (§51.9.1: a second claimant is a second key, not a bigger blob):
 `CFG_JBLOB`, `DRV_JBLOB_SZ` = **20 bytes** of `drv_cfg` on kern_big and
-kern_mega (not kern_emu, §137.1), routed to the game port's row by `drv_blob_of` - which names the row
-(`joy_row`) rather than indexing `drv_blob_map`, the row being the table's
-last and the map covering the first four (10 bytes of `.text` against 27 for
-a map grown to reach it). Versioned by its first byte, so a blob never
+kern_mega (not kern_emu, §137.1), routed to the game port's row by `osapi_drv_cfg` - which
+renumbers the row (`joy_row`, the table's last but one, `DRV_MAX - 2`) onto a
+`drv_blob_map` entry after the first four rows' and before the Zip drive's,
+with the Zip row's own renumbering: one `sub` and one `add` for both, and 3
+bytes of map (kernel size pass 23; it was a named compare of its own, 10
+bytes, when the stick's row was the table's last). Versioned by its first byte, so a blob never
 written (zeros) is the defaults:
 
 | offset | | |
@@ -265066,8 +265068,9 @@ unknown key is dropped (§51.5 rule 1). `kern_small` has no driver layer
   `DQ_MAXREC` is 14 once §137's joystick row is in the table too (§51.11.2).
 - **A port pin, key `ZP`** (`CFG_ZPIN`, appended after `CFG_KL`;
   `DRV_PBLOB_SZ`, §51.9.2's encoding). Its blob-map entry is the one AFTER
-  the four leading rows' entries, not in row order. `drv_blob_of`
-  renumbers row `DRV_MAX - 1` onto it, and an assertion holds the Zip row
+  the four leading rows' entries and the joystick's (§137.5), not in row
+  order. `osapi_drv_cfg` renumbers rows `DRV_MAX - 2` and `DRV_MAX - 1`
+  onto those two, and an assertion holds the joystick's and the Zip row
   last. Filler entries for the rows between would have cost three bytes
   each.
 - **DOS and hibernate keep it** (`hbm_sweep`'s skip list and `HB_KEEPSET`,
