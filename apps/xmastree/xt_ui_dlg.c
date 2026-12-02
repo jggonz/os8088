@@ -92,6 +92,20 @@ void xu_disk(int code)
     xu_open(XU_D_DISK);
 }
 
+/* The program disk is out (XT_F_NEEDPROG: scene's saves and loads, the
+ * selectors' pictures): ask for it by name. `what` is the slot a save
+ * retries, -1 a load (xu_pend retries it), -2 the pictures. */
+#define XU_DC_PROG 99                   /* xu_dcode: the program disk */
+static int xu_npwhat;
+void xu_needprog(int what)
+{
+    xu_npwhat = what;
+    xu_dcode = XU_DC_PROG;
+    xu_cpy(xu_dq[0], TU_NEEDPROG1);
+    xu_cpy(xu_dq[1], TU_NEEDPROG2);
+    xu_open(XU_D_DISK);
+}
+
 /* ---- drawing a slot row ----------------------------------------------- */
 void xu_dlg_slot(int i)
 {
@@ -241,17 +255,28 @@ static void xu_set_apply(int r, int v)
 static void xu_set_build(void)
 {
     static const unsigned char route_of[5] = {0, 3, 2, 4, 1};
-    int y, rh, r, v, i, lw, bw, f, n, x, fs, bh;
-    rh = bx_fonth(xu_fbody) + (xu_lay == XT_LAY_COMPACT ? 3 : 8);
+    int y, rh, r, v, i, lw, bw, f, n, x, fs, bh, st, c, lx;
+    /* COMPACT (qa1-04: every row readable and the way out on the glass in
+     * a 200-line window): the four on/off rows go two to a line, so five
+     * lines of 17 px hold buttons tall enough for the kit's rings round a
+     * TEXT08 label; no route line (the radio says it) */
+    c = xu_lay == XT_LAY_COMPACT;
+    rh = bx_fonth(xu_fbody) + (c ? 9 : 8);
+    st = rh + 2;
     bh = xu_bh();
-    y = xu_dpanel(xu_lay == XT_LAY_FULL ? 520 : 480,
-        bx_fonth(xu_fbig) + 8 * (rh + 2) + bh + 30, TU_SETTITLE);
-    lw = xu_lay == XT_LAY_COMPACT ? 110 : 150;
+    y = xu_dpanel(c ? 480 : 520,        /* MID too: "Speaker" fits its button */
+        bx_fonth(xu_fbig) + (c ? 5 : 8) * st + bh + (c ? 22 : 30), TU_SETTITLE);
     fs = xu_lay == XT_LAY_FULL ? xu_fsm : XT_F_TEXT08;
     for (r = 0; r < 7; r++) {
-        i = xu_add(K_LABEL, A_NONE, XT_C_WHITE, xu_dw[0] + 10, y, lw, rh, TU_SR0 + r, 0);
+        lx = xu_dw[0] + 10; lw = c ? 110 : xu_lay == XT_LAY_FULL ? 150 : 120;
+        i = xu_dw[2] - lw - 24;
+        if (c && r >= 1 && r <= 4) {    /* COMPACT: half a line each */
+            lx += ((r - 1) & 1) * (xu_dw[2] / 2 & ~7);
+            lw = 86; i = xu_dw[2] / 2 - 110;
+        }
+        xu_add(K_LABEL, A_NONE, XT_C_WHITE, lx, y, lw, rh, TU_SR0 + r, 0);
         n = xu_set_n[r];
-        bw = xu_row(xu_dw[0] + 14 + lw, xu_dw[2] - lw - 24, n);
+        bw = xu_row(lx + 4 + lw, i, n);
         x = xu_rx;
         for (v = 0; v < n; v++) {
             f = F_FOC | (xu_set_now(r) == v ? F_ON : 0);
@@ -260,10 +285,10 @@ static void xu_set_build(void)
             if (xt_readonly && r != 5) f |= F_DIS;
             xu_cg = (G_OPT0 + r); xu_cf = fs; xu_add(K_BTN, A_OPT, r * 8 + v, x + v * bw, y, bw - 5, rh - 2, TU_SV0 + r * 5 + v, f | 0);
         }
-        y += rh + 2;
+        if (!c || (r != 1 && r != 3)) y += st;
     }
-    i = xu_add(K_LABEL, A_NONE, XT_C_GOLD, xu_dw[0] + 10, y + 2, xu_dw[2] - 20, rh, xu_au_route(), F_CENTRE);
-    y = xu_dw[1] + xu_dw[3] - bh - 8;
+    if (!c) xu_add(K_LABEL, A_NONE, XT_C_GOLD, xu_dw[0] + 10, y + 1, xu_dw[2] - 20, rh, xu_au_route(), F_CENTRE);
+    y = xu_dw[1] + xu_dw[3] - bh - (c ? 4 : 8);
     xu_cg = G_BTNS; xu_add(K_BTN, A_OK, 0, xu_dw[0] + (xu_dw[2] / 2 & ~7) - 64, y, 120, bh, TU_DONE, F_FOC | F_PRIM);
 }
 
@@ -336,6 +361,7 @@ int xu_save_to(int slot)
     xt_stage_cancel();
     xt_name_set(xu_name);
     r = xt_files_save_slot((XTWord)slot);
+    if (r == XT_F_NEEDPROG) { xu_needprog(slot); return 0; }
     if (r != XT_F_OK) { xu_fmsg(r); return 0; }
     xt_dir_st[slot] = XT_SLOT_USED;
     xu_cpy(xt_dir_name[slot], xt_name);
@@ -368,6 +394,12 @@ static void xu_answer(int k)
     q = xu_qkind;
     if (xu_dlg == XU_D_DISK) {
         xu_close_dlg();
+        if (xu_dcode == XU_DC_PROG && xu_npwhat != -1) {    /* a save or the pictures */
+            if (xu_npwhat == -2) { if (k) { xu_thumb_off = 1; xu_say(TU_NOPICS); } return; }
+            if (k == 0) xu_save_to(xu_npwhat);
+            else xu_say(TU_NPSAVE);     /* the scene stays unsaved, said plainly */
+            return;
+        }
         if (k == 0 && xu_dcode != XP_E_NOMEM && xu_pend != P_NONE) { xu_run_pend(); return; }
         xu_say(xu_pend_cancel());
         return;
