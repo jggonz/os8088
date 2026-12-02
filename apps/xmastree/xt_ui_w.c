@@ -104,18 +104,22 @@ static void xu_ext(int i)
     xu_e[2] = xu_wx[i] + xu_ww[i] - 1 + s; xu_e[3] = xu_wy[i] + xu_wh[i] - 1 + s;
 }
 
-static void xu_inv(int i)
+/* qa1-15: a selector card's selection shows in its 2 px frame alone, so a
+ * selection move invalidates the old and the new frame as four thin rects
+ * (as the room's ring) - never a card's picture or name */
+static void xu_ring_inv(int i)
 {
     int x, y, x2, y2;
-    if (xu_quiet || xu_ww[i] <= 0) return;
     x = xu_wx[i]; y = xu_wy[i]; x2 = x + xu_ww[i] - 1; y2 = y + xu_wh[i] - 1;
-    if (xu_wk[i] == K_ROOM) {           /* the room redraws itself: only its focus ring */
-        xt_invalidate(x, y, x2, y + 1);
-        xt_invalidate(x, y2 - 1, x2, y2);
-        xt_invalidate(x, y + 2, x + 1, y2 - 2);
-        xt_invalidate(x2 - 1, y + 2, x2, y2 - 2);
-        return;
-    }
+    xt_invalidate(x, y, x2, y + 1);
+    xt_invalidate(x, y2 - 1, x2, y2);
+    xt_invalidate(x, y + 2, x + 1, y2 - 2);
+    xt_invalidate(x2 - 1, y + 2, x2, y2 - 2);
+}
+static void xu_inv(int i)
+{
+    if (xu_quiet || xu_ww[i] <= 0) return;
+    if (xu_wk[i] == K_ROOM) { xu_ring_inv(i); return; }   /* the room redraws itself: its focus ring */
     xu_ext(i);
     xt_invalidate(xu_e[0], xu_e[1], xu_e[2], xu_e[3]);
 }
@@ -141,12 +145,20 @@ int xu_add(int kind, int act, int n, int x, int y, int w, int h, const char *lab
     if (act && act == xu_pa && n == xu_pn && !(flags & F_DIS)) flags |= F_PRESS;
     /* the room's focus is shown by F_ON (its ring), never by F_FOCUS: a click
      * that focuses the room must not repaint it */
-    key = x + y * 3 + w * 5 + h * 7 + kind * 11 + (kind == K_ROOM || !xu_bykey ? flags & ~F_FOCUS : flags) * 13
+    key = x + y * 3 + w * 5 + h * 7 + kind * 11
+        + (kind == K_CARD ? flags & ~(F_ON | F_FOCUS | F_PRESS) : kind == K_ROOM || !xu_bykey ? flags & ~F_FOCUS : flags) * 13
         + act * 17 + n * 19 + xu_strkey(label) * 23 + xu_xk;
     xu_xk = 0;
     k = xu_cf;
     xu_cf = -1;
-    if (i < xu_onw && xu_wkey[i] == key) { xu_nw++; return i; }
+    if (i < xu_onw && xu_wkey[i] == key) {
+        if (kind == K_CARD) {           /* the same card: its frame alone if chosen or not */
+            if ((xu_wf[i] ^ flags) & F_ON) xu_ring_inv(i);
+            xu_wf[i] = (unsigned char)flags;
+        }
+        xu_nw++;
+        return i;
+    }
     if (i < xu_onw) xu_inv(i);
     xu_wx[i] = x; xu_wy[i] = y; xu_ww[i] = w; xu_wh[i] = h;
     xu_wk[i] = (unsigned char)kind; xu_wa[i] = (unsigned char)act;
@@ -242,12 +254,12 @@ static void xu_set_focus(int i)
     for (j = 0; j < xu_nw; j++)
         if (xu_wf[j] & F_FOCUS) {
             xu_wf[j] &= ~F_FOCUS;
-            if (xu_wk[j] != K_ROOM && xu_bykey) { xu_wkey[j] -= F_FOCUS * 13; xu_inv(j); }
+            if (xu_wk[j] != K_ROOM && xu_wk[j] != K_CARD && xu_bykey) { xu_wkey[j] -= F_FOCUS * 13; xu_inv(j); }
         }
     if (i < 0) { xu_fa = A_NONE; return; }
     xu_fa = xu_wa[i]; xu_fn = xu_wn[i];
     xu_wf[i] |= F_FOCUS;
-    if (xu_wk[i] != K_ROOM && xu_bykey) { xu_wkey[i] += F_FOCUS * 13; xu_inv(i); }
+    if (xu_wk[i] != K_ROOM && xu_wk[i] != K_CARD && xu_bykey) { xu_wkey[i] += F_FOCUS * 13; xu_inv(i); }
 }
 
 /* the focus must rest on a live control: keep it, else the first of its
@@ -600,7 +612,9 @@ void xu_draw(int i)
      * drives - a click moves the focus without a redraw. Gold, as Help
      * says; black on a gold face (primary, selected) and on a 1 bpp light
      * face; white on a 1 bpp dark one. */
-    if ((f & F_FOCUS) && xu_bykey && k != K_FIELD && w > 10 && h > 10) {
+    /* (a card: the keyboard's focus in a selector IS the chosen card, which
+     * its frame shows) */
+    if ((f & F_FOCUS) && xu_bykey && k != K_FIELD && k != K_CARD && w > 10 && h > 10) {
         m = (f & (F_ON | F_PRIM)) && k != K_CELL;
         c = xu_mono() ? (m || k == K_CELL ? XT_C_BLACK : XT_C_WHITE) : m ? XT_C_BLACK : XT_C_GOLD;
         if (k == K_CELL) { x += 2; y += 2; w -= 4; h -= 4; }

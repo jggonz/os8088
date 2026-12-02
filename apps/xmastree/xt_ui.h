@@ -310,6 +310,7 @@ extern char xu_sb[64], xu_sq[2][64];
 #define xu_hint ovl_xu_hint
 #define xu_icon ovl_xu_icon
 #define xu_inv ovl_xu_inv
+#define xu_ring_inv ovl_xu_ring_inv
 #define xu_kcur_at ovl_xu_kcur_at
 #define xu_meter ovl_xu_meter
 #define xu_mono ovl_xu_mono
