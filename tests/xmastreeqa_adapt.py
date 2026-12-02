@@ -1,0 +1,718 @@
+#!/usr/bin/env python3
+"""xmastreeqa_adapt - QA 2's adapter/kernel session for Christmas Tree
+Decorator (XMASTREE.O88), driven from the INSTALLED disk set.
+
+    python3 tests/xmastreeqa_adapt.py --env cga  [--out DIR] [--steps ...]
+    python3 tests/xmastreeqa_adapt.py --env herc|ega|vga|vesa800|vesa1024|mega
+
+One complete short session per environment, every step confirmed against the
+package's own state (xu_scr, xu_dlg, xt_nitems, xt_pt_reason) and every
+position read from its widget table (xu_w*) - never remembered coordinates:
+
+  launch     the Disk window opens B:XMASTREE.O88 (heap snapshot first)
+  welcome    Welcome
+  spaces     New Scene -> space selector page 1, page 2 (thumbnails)
+  trees      a room chosen -> tree selector page 1, page 2
+  editor     a tree chosen -> the editor, bare (insert-disk prompts answered
+             by swapping the disk that holds the named pack, shot first)
+  place      a bauble on the tree and a wreath on the wall by KEYS (the
+             placement cursor walked until xt_pt_reason is OK), a gift on
+             the floor by MOUSE (logical -> display through xt_rowinv)
+  effects    snow on/off, fire on/off where the room has a heat source
+  fullscr    F: native full screen, shot, F back
+  save       Save dialog, slot 1, Enter
+  quit       Ctrl+Q / File > Quit, the unsaved prompt answered; heap after
+             compared with the heap before
+
+QA lane (qa2). Soak-tier shape, not registered: it is the QA pass's own
+instrument. Shots go to DIR (default build/xmqa2/<env>).
+"""
+import argparse
+import json
+import os
+import shutil
+import struct
+import sys
+import time
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+sys.path[:0] = [os.path.join(ROOT, "tools"), os.path.join(ROOT, "tests", "xmrt")]
+import os88marty as M  # noqa: E402
+import os88ui  # noqa: E402
+import heapmap  # noqa: E402
+from xmdrive import symbols  # noqa: E402
+
+# xt_ui.h
+S_WELCOME, S_SPACE, S_TREE, S_EDIT, S_CELEB = 0, 1, 2, 3, 4
+D_NONE, D_SAVE, D_LOAD, D_SET, D_HELP, D_ASK, D_DISK = range(7)
+A = dict(NEW=1, CONT=2, LOAD=3, SETT=4, HELP=5, QUIT=6, CARD=7, PPREV=8, PNEXT=9,
+         BACK=10, USE=11, RPREV=12, RPLAY=13, RNEXT=14, TAB=15, CELL=16, PALPREV=17,
+         PALNEXT=18, SWATCH=19, FIRE=20, SNOW=21, LIGHTS=22, UNDO=23, REDO=24,
+         CLEAR=25, SAVE=26, CELEB=27, ROOM=28, SLOT=29, FIELD=30, OK=31, CANCEL=32,
+         ANS=33, HPREV=34, HNEXT=35, HPAGE=36, OPT=37, PAGE=38, RETRY=39, DELETE=40)
+ANAME = {v: k for k, v in A.items()}
+F_DIS, F_ON = 1, 2
+TAB_TREE, TAB_ROOM, TAB_LIGHTS, TAB_MORE = 0, 1, 2, 3
+LR_ROOM = 1
+LAYS = {0: "FULL", 1: "MID", 2: "COMPACT"}
+PACKS = ("XMBASE.XPK", "XMROOM1.XPK", "XMROOM2.XPK", "XMMONO.XPK", "XMCGA.XPK", "XMSTART.XPK")
+DEC_BAUBLE, DEC_WREATH, DEC_GIFT = 1, 25, 20
+REASON = {0: "OK", 1: "NOOP", 2: "FULL", 3: "UNIQUE", 4: "NODEF", 5: "NOWALL", 6: "NOSHELF",
+          7: "NOFLOOR", 8: "NOTREE", 9: "STAND", 10: "NOANCHOR", 11: "NOPATH", 12: "FAR",
+          13: "SURFACE", 14: "EDGE", 15: "NOVARIANT"}
+
+# which disk of each set holds a file (tools/os88xmdisk.py table)
+SET360 = {"prog": "xmastree360.img", "XMSTART.XPK": "xmastree360.img",
+          "XMMONO.XPK": "xmastree360b.img", "XMROOM1.XPK": "xmastree360b.img",
+          "XMBASE.XPK": "xmastree360c.img", "XMROOM2.XPK": "xmastree360c.img",
+          "XMCGA.XPK": "xmastree360d.img"}
+SET720 = {"prog": "xmastree720.img", "XMBASE.XPK": "xmastree720.img",
+          "XMMONO.XPK": "xmastree720.img", "XMROOM1.XPK": "xmastree720b.img",
+          "XMROOM2.XPK": "xmastree720b.img", "XMCGA.XPK": "xmastree720b.img"}
+SET144 = {"prog": "xmastree.img"}
+
+ENVS = {
+    "cga": dict(emu="marty", machine="os8088_5150_cga_gla", image="os8088-360.img", set=SET360,
+                room=2, tree=2, want=(640, 200, 1)),
+    "herc": dict(emu="marty", machine="os8088_5150_herc_gla", image="os8088-360.img", set=SET360,
+                 room=4, tree=10, want=(720, 348, 1)),
+    "ega": dict(emu="86box", machine="xt_ega_640k", image="os8088-360.img", set=SET360,
+                room=4, tree=6, want=(640, 350, 4)),
+    "vga": dict(emu="qemu", machine="os8088_xt_vga", image="os8088.img", set=SET144,
+                room=4, tree=11, want=(640, 480, 4)),
+    "qcga": dict(emu="qemu", machine="os8088_xt_vga", image="os8088.img", set=SET144, knob="VIDEO=cga",
+                 room=1, tree=1, want=(640, 200, 1)),
+    "qherc": dict(emu="qemu", machine="os8088_xt_vga", image="os8088.img", set=SET144, knob="VIDEO=herc",
+                  room=1, tree=1, want=(720, 348, 1)),
+    "mega": dict(emu="86box", machine="os8088_xt_vga", image="mega.img", set=SET144, mega=True,
+                 room=4, tree=3, want=(640, 480, 4)),
+    "vesa800": dict(emu="qemu", machine="os8088_xt_vga", image="vesa8.img", set=SET144,
+                    room=13, tree=14, want=(800, 600, 8)),
+    "vesa1024": dict(emu="qemu", machine="os8088_xt_vga", image="vesa.img", set=SET144,
+                     room=16, tree=7, want=(1024, 768, 16)),
+}
+
+
+class Sess:
+    def __init__(self, ui, syms, out, dset, disks):
+        self.ui, self.m, self.S, self.out = ui, ui.m, syms, out
+        self.dset, self.disks = dset, disks     # name -> private copy path
+        self.inB = disks.get(dset["prog"])
+        self.win = None
+        self.log = []
+        self.res = {}
+
+    # ---- guest reads -------------------------------------------------------
+    def rd(self, name, n, off=0):
+        return M.pkg_read(self.m, self.win, self.S[name] + off, n)
+
+    def words(self, name, n=1, off=0):
+        return list(struct.unpack("<%dh" % n, self.rd(name, 2 * n, off * 2)))
+
+    def word(self, name):
+        return self.words(name)[0]
+
+    def byte(self, name, off=0):
+        return self.rd(name, 1, off)[0]
+
+    def widgets(self):
+        nw = self.word("_xu_nw")
+        if not 0 < nw <= 64:
+            return []
+        x, y = self.words("_xu_wx", nw), self.words("_xu_wy", nw)
+        w, h = self.words("_xu_ww", nw), self.words("_xu_wh", nw)
+        k, a = self.rd("_xu_wk", nw), self.rd("_xu_wa", nw)
+        n, f = self.rd("_xu_wn", nw), self.rd("_xu_wf", nw)
+        return [dict(i=i, x=x[i], y=y[i], w=w[i], h=h[i], k=k[i], a=a[i], n=n[i], f=f[i])
+                for i in range(nw)]
+
+    def find(self, action, n=None):
+        for wd in self.widgets():
+            if wd["a"] == action and (n is None or wd["n"] == n):
+                return wd
+        return None
+
+    def state(self):
+        st = {"scr": self.word("_xu_scr"), "dlg": self.word("_xu_dlg"),
+              "fa": ANAME.get(self.word("_xu_fa"), self.word("_xu_fa")), "fn": self.word("_xu_fn"),
+              "items": self.byte("_xt_nitems"), "room": self.byte("_xt_room"),
+              "tree": self.byte("_xt_tree"), "lay": LAYS.get(self.word("_xt_lay")),
+              "rows": self.word("_xt_rows"), "bpp": self.word("_xt_bpp"),
+              "lr": [self.words("_xt_lr", 4, i * 4) for i in range(5)]}
+        return st
+
+    def say(self, msg):
+        line = "%7.1f %s" % (time.monotonic() - T0, msg)
+        print(line, flush=True)
+        self.log.append(line)
+
+    # ---- time ---------------------------------------------------------------
+    def g(self, secs):
+        M.guest_sleep(self.m, secs)
+
+    def until(self, cond, what, secs=60.0):
+        t = 0.0
+        while t < secs:
+            try:
+                if cond():
+                    return t
+            except M.MartyError:
+                pass
+            self.g(0.25)
+            t += 0.25
+        self.shot("FAIL-" + what.replace(" ", "_")[:40])
+        raise SystemExit("qa2: FAIL - %s not within %.0f guest seconds; state %s"
+                         % (what, secs, self.state()))
+
+    def settle(self, what="the screen", secs=90.0):
+        """the dirty queue empty and no load running, twice in a row"""
+        def idle():
+            return self.word("_xt_qn") == 0 and self.word("_xt_loading") == 0
+        self.until(lambda: idle() and (self.g(0.4) or idle()), what + " settled", secs)
+
+    # ---- input --------------------------------------------------------------
+    def key(self, name, n=1):
+        for _ in range(n):
+            self.ui.press(name, done=False)
+            self.g(0.08)
+
+    def ctrl(self, name):
+        self.m.key("ControlLeft", up=False)
+        self.ui.press(name, done=False)
+        self.m.key("ControlLeft", down=False)
+
+    def click_at(self, x, y, settle=0.6):
+        self.ui.mo.to(x, y)
+        self.g(0.2)
+        self.ui.mo.click(x, y)
+        self.g(settle)
+
+    def click(self, action, n=None, settle=0.6):
+        wd = self.find(action, n)
+        if wd is None:
+            raise SystemExit("qa2: no widget %s n=%s on screen %d dlg %d: %s" % (
+                ANAME.get(action), n, self.word("_xu_scr"), self.word("_xu_dlg"),
+                [(ANAME.get(w["a"]), w["n"]) for w in self.widgets()]))
+        self.click_at(wd["x"] + wd["w"] // 2, wd["y"] + wd["h"] // 2, settle)
+        return wd
+
+    # ---- evidence -----------------------------------------------------------
+    def shot(self, name):
+        try:
+            w, h, data = self.m.fbuf()
+            path = os.path.join(self.out, name + ".png")
+            M.write_png_rgb(path, w, h, data)
+            self.say("shot %s (%dx%d)" % (name, w, h))
+        except Exception as e:     # a picture is evidence, not the run
+            self.say("shot %s FAILED: %s" % (name, e))
+
+    # ---- disks --------------------------------------------------------------
+    def swap_to(self, img):
+        """flush the disk now in B: back to its private copy, insert `img`"""
+        if self.inB == img:
+            return
+        if self.dset is SET144:
+            raise SystemExit("qa2: the 1.44 MB set asked for a disk swap")
+        self.m.pause()
+        self.m.flush(1, self.inB)
+        self.m.mount(1, img)
+        self.m.run()
+        self.say("swapped B: %s -> %s" % (os.path.basename(self.inB), os.path.basename(img)))
+        self.inB = img
+        self.g(2.5)                    # no change line: the motor must stop first
+
+    def answer_disk(self, tries=4):
+        """an insert-disk dialog: shoot it, insert the disk holding its pack,
+        Retry. Returns the packs asked for."""
+        asked = []
+        for _ in range(tries):
+            if self.word("_xu_dlg") != D_DISK:
+                return asked
+            pk = self.word("_xp_err_pack")
+            name = PACKS[pk] if 0 <= pk < len(PACKS) else "?%d" % pk
+            asked.append(name)
+            self.settle("the insert-disk dialog")
+            self.shot("disk-prompt-%d-%s" % (len(asked), name.split(".")[0]))
+            self.say("insert-disk dialog asks for %s (xp_err=%d)" % (name, self.word("_xp_err")))
+            want = self.disks.get(self.dset.get(name, ""))
+            if want is None:
+                raise SystemExit("qa2: the dialog asks for %s, which no disk of this set holds" % name)
+            if want == self.inB:
+                self.say("  ...but that disk IS in B: - a wrong prompt")
+                self.res.setdefault("defects", []).append("disk prompt for %s while it is in B:" % name)
+            self.swap_to(want)
+            self.click(A["ANS"], 0, settle=1.0)
+            self.until(lambda: self.word("_xt_loading") == 0, "the retried load", 120)
+            self.g(1.0)
+        return asked
+
+
+def heap(ui):
+    try:
+        return _heap(ui)
+    except Exception as e:          # kern_mega's table may not read this way
+        print("heap read failed: %s" % e)
+        return None
+
+
+def _heap(ui):
+    return M.heap_read(ui.m, lambda _: heapmap.Map(
+        ui.m, {n: ui._S(n) for n in ("mem_base", "mem_top", "spl_live", "mem_tab")}))
+
+
+def ours(before, after):
+    if before is None or after is None:
+        return "unreadable"
+    old = set((c.seg, c.para, c.own) for c in before.claims)
+    return [{"seg": "%04X" % c.seg, "bytes": c.para * 16, "movable": not c.pinned}
+            for c in after.claims if (c.seg, c.para, c.own) not in old]
+
+
+def display(ui):
+    return {"kind": ui._byte("vid_kind") if ui._has("vid_kind") else None,
+            "w": ui._word("vid_w"), "h": ui._word("vid_h"),
+            "bpp": ui._byte("vid_bpp") if ui._has("vid_bpp") else None}
+
+
+# ---- the steps ---------------------------------------------------------------
+def pick_card(s, cid):
+    """page to the card's page, click it (select), click it again (use)"""
+    per = len([w for w in s.widgets() if w["a"] == A["CARD"]])
+    page = (cid - 1) // per
+    for _ in range(6):
+        cur = s.word("_xu_spage")
+        if cur == page:
+            break
+        s.click(A["PNEXT"] if page > cur else A["PPREV"])
+        s.until(lambda: s.word("_xu_spage") != cur, "selector page %d" % page)
+        s.settle("the selector page")
+    n = (cid - 1) % per
+    scr = s.word("_xu_scr")
+    sel = "_xu_selroom" if scr == S_SPACE else "_xu_seltree"
+    if s.word(sel) != cid:
+        s.click(A["CARD"], n)
+        s.until(lambda: s.word(sel) == cid, "card %d selected" % cid)
+    s.settle("the card")
+    s.shot("%s-chosen" % ("space" if scr == S_SPACE else "tree"))
+    s.click(A["USE"])
+
+
+def selector_pages(s, tag):
+    s.settle(tag + " page 1", 120)
+    s.shot("%s-p1" % tag)
+    s.res[tag + "_p1_widgets"] = len(s.widgets())
+    s.click(A["PNEXT"])
+    s.until(lambda: s.word("_xu_spage") == 1, tag + " page 2")
+    s.settle(tag + " page 2", 120)
+    s.shot("%s-p2" % tag)
+    s.click(A["PPREV"])
+    s.until(lambda: s.word("_xu_spage") == 0, tag + " page 1 again")
+
+
+def focus_cell(s, idx):
+    """Tab to the palette, arrows to cell idx (keyboard only)"""
+    def foc():
+        return s.word("_xu_fa"), s.word("_xu_fn")
+
+    def press_wait(k):
+        was = foc()
+        s.key(k)
+        for _ in range(10):
+            if foc() != was:
+                return
+            s.g(0.12)
+
+    for _ in range(14):
+        if foc()[0] == A["CELL"]:
+            break
+        press_wait("Tab")
+    else:
+        raise SystemExit("qa2: Tab never reached the palette: %s" % s.state())
+    tgt = s.find(A["CELL"], idx)
+    for _ in range(12):
+        fa, fn = foc()
+        if fa == A["CELL"] and fn == idx:
+            return
+        cur = s.find(fa, fn)
+        if cur is None:
+            break
+        if cur["y"] < tgt["y"]:
+            press_wait("ArrowDown")
+        elif cur["y"] > tgt["y"]:
+            press_wait("ArrowUp")
+        elif cur["x"] < tgt["x"]:
+            press_wait("ArrowRight")
+        else:
+            press_wait("ArrowLeft")
+    nw = s.word("_xu_nw")
+    wg = s.rd("_xu_wg", nw)
+    s.shot("FAIL-focus")
+    raise SystemExit("qa2: arrows never reached cell %d (at %d) state %s tool %d kcur %d widgets %s" % (
+        idx, s.word("_xu_fn"), s.state(), s.word("_xu_tool"), s.word("_xu_kcur"),
+        [(ANAME.get(w["a"]), w["n"], w["f"], wg[w["i"]], w["x"], w["y"]) for w in s.widgets()]))
+
+
+def palette_index(s, tab, defid):
+    """switch to `tab` (mouse on the tab widget), find defid in xu_pal,
+    paging the palette until it shows; returns its cell index on the page"""
+    if s.word("_xu_tab") != tab:
+        s.click(A["TAB"], tab)
+        s.until(lambda: s.word("_xu_tab") == tab, "tab %d" % tab)
+    s.settle("the palette")
+    for _ in range(4):
+        cpp, page, npal = s.word("_xu_cpp"), s.word("_xu_ppage"), s.word("_xu_npal")
+        pal = s.words("_xu_pal", max(npal, 1))
+        if defid in pal:
+            at = pal.index(defid)
+            if at // cpp == page:
+                return at % cpp
+            s.click(A["PALNEXT"] if at // cpp > page else A["PALPREV"])
+            s.settle("the palette page")
+            continue
+        raise SystemExit("qa2: def %d is not on tab %d: %s" % (defid, tab, pal))
+    raise SystemExit("qa2: could not page to def %d" % defid)
+
+
+def walk_valid(s, moves, what, pre=()):
+    """press `pre` (shifted), then keys from `moves` until the preview's
+    reason is OK"""
+    for k in pre:
+        s.m.key("ShiftLeft", up=False)
+        s.ui.press(k, done=False)
+        s.m.key("ShiftLeft", down=False)
+        s.g(0.1)
+    s.g(0.4)
+    r = s.byte("_xt_pt_reason")
+    for k in moves:
+        if r == 0:
+            break
+        s.m.key("ShiftLeft", up=False)
+        s.ui.press(k, done=False)
+        s.m.key("ShiftLeft", down=False)
+        s.g(0.15)
+        r = s.byte("_xt_pt_reason")
+    s.say("%s: cursor %d,%d reason %s" % (what, s.word("_xu_kx"), s.word("_xu_ky"), REASON.get(r, r)))
+    return r == 0
+
+
+def place_by_keys(s, tab, defid, moves, what, pre=()):
+    idx = palette_index(s, tab, defid)
+    focus_cell(s, idx)
+    s.key("Enter")                    # pick: straight to the room, cursor on
+    s.until(lambda: s.word("_xu_tool") == defid, what + " picked")
+    s.g(0.5)
+    k0 = (s.word("_xu_kx"), s.word("_xu_ky"))
+    s.key("ArrowUp")
+    s.g(0.4)
+    k1 = (s.word("_xu_kx"), s.word("_xu_ky"))
+    s.m.key("ShiftLeft", up=False)
+    s.ui.press("ArrowUp", done=False)
+    s.m.key("ShiftLeft", down=False)
+    s.g(0.4)
+    k2 = (s.word("_xu_kx"), s.word("_xu_ky"))
+    s.say("%s: cursor %s, Up -> %s, Shift+Up -> %s" % (what, k0, k1, k2))
+    s.res.setdefault("arrow_probe", []).append([k0, k1, k2])
+    ok = walk_valid(s, moves, what, pre)
+    n0 = s.byte("_xt_nitems")
+    s.key("Enter")
+    s.settle(what + " placed")
+    placed = s.byte("_xt_nitems") - n0
+    s.say("%s by keys: %s (items %d)" % (what, "PLACED" if placed == 1 else "NOT placed", n0 + placed))
+    s.shot("placed-" + what.split()[0])
+    s.key("Escape")                   # drop the tool
+    s.g(0.3)
+    return placed == 1 and ok
+
+
+def place_by_mouse(s, tab, defid, lx, ly, what):
+    idx = palette_index(s, tab, defid)
+    cell = s.find(A["CELL"], idx)
+    s.click_at(cell["x"] + cell["w"] // 2, cell["y"] + cell["h"] // 2)
+    s.until(lambda: s.word("_xu_tool") == defid, what + " picked by mouse")
+    rx, ry, rw, rh = s.state()["lr"][LR_ROOM]
+    inv = s.words("_xt_rowinv", 1, ly)[0]
+    dx, dy = rx + lx, ry + inv
+    s.ui.mo.to(dx, dy)
+    s.g(0.6)
+    s.say("%s: mouse at display %d,%d (logical %d,%d), reason %s" % (
+        what, dx, dy, lx, ly, REASON.get(s.byte("_xt_pt_reason"))))
+    n0 = s.byte("_xt_nitems")
+    s.ui.mo.click(dx, dy)
+    s.settle(what + " placed")
+    placed = s.byte("_xt_nitems") - n0
+    s.say("%s by mouse: %s" % (what, "PLACED" if placed == 1 else "NOT placed"))
+    s.shot("placed-" + what.split()[0])
+    s.key("Escape")
+    return placed == 1
+
+
+def place_wall_mouse(s, defid, avoid_x, what):
+    """pick by mouse, sweep the pointer over a coarse grid of the upper room
+    (skipping the tree's column) until the preview says OK, click there"""
+    idx = palette_index(s, TAB_ROOM, defid)
+    cell = s.find(A["CELL"], idx)
+    s.click_at(cell["x"] + cell["w"] // 2, cell["y"] + cell["h"] // 2)
+    s.until(lambda: s.word("_xu_tool") == defid, what + " picked by mouse")
+    rx, ry, rw, rh = s.state()["lr"][LR_ROOM]
+    pts = [(x, y) for y in (110, 80, 140, 60, 170) for x in (60, 400, 110, 350, 160, 300, 30, 420)
+           if abs(x - avoid_x) > 80]
+    for lx, ly in pts:
+        dx, dy = rx + lx, ry + s.words("_xt_rowinv", 1, ly)[0]
+        s.ui.mo.to(dx, dy)
+        s.g(0.35)
+        if s.byte("_xt_pt_reason") == 0:
+            break
+    else:
+        s.say("%s: no valid wall point on the grid" % what)
+        s.key("Escape")
+        return False
+    s.say("%s: valid at logical %d,%d (display %d,%d)" % (what, lx, ly, dx, dy))
+    n0 = s.byte("_xt_nitems")
+    s.ui.mo.click(dx, dy)
+    s.settle(what + " placed")
+    placed = s.byte("_xt_nitems") - n0
+    s.say("%s by mouse: %s" % (what, "PLACED" if placed == 1 else "NOT placed"))
+    s.shot("placed-" + what.split()[0])
+    s.key("Escape")
+    return placed == 1
+
+
+def toggle(s, action, what):
+    wd = s.find(action)
+    if wd is None and s.find(A["TAB"], TAB_MORE) is not None:
+        s.click(A["TAB"], TAB_MORE)
+        s.settle("the More tab")
+        wd = s.find(action)
+    if wd is None:
+        s.say("%s: no control on this layout" % what)
+        return "absent"
+    if wd["f"] & F_DIS:
+        s.say("%s: control DISABLED (greyed)" % what)
+        return "disabled"
+    fx0 = s.byte("_xt_fx")
+    s.click(action, settle=1.5)
+    s.g(2.0)                    # an effect never lets the queue drain
+    fx1 = s.byte("_xt_fx")
+    s.say("%s: xt_fx %02X -> %02X" % (what, fx0, fx1))
+    return "%02X->%02X" % (fx0, fx1)
+
+
+def tour(s, cfg):
+    """every room, then every tree, at full size: Decorate > Change ..."""
+    for kind, item, scr, n in (("room", "Change Space...", S_SPACE, 16), ("tree", "Change Tree...", S_TREE, 16)):
+        for i in range(1, n + 1):
+            if (kind == "room" and s.byte("_xt_room") == i) or (kind == "tree" and s.byte("_xt_tree") == i):
+                s.shot("tour-%s-%02d" % (kind, i))
+                continue
+            s.ui.menu_pick("Decorate", item)
+            s.until(lambda: s.word("_xu_scr") == scr, "the %s selector" % kind)
+            s.settle("the selector", 120)
+            if i in (1, 5, 9, 13) and kind == "room":
+                pass
+            pick_card(s, i)
+            s.g(1)
+            if s.word("_xu_dlg") == D_ASK:
+                s.click(A["ANS"], 0, settle=1)
+            s.until(lambda: s.word("_xu_scr") == S_EDIT and
+                    s.byte("_xt_room" if kind == "room" else "_xt_tree") == i, "%s %d" % (kind, i), 180)
+            s.settle("%s %d" % (kind, i), 180)
+            s.shot("tour-%s-%02d" % (kind, i))
+
+
+def session(args, cfg, out):
+    syms = symbols()
+    want = ["_xt_qn", "_xt_loading", "_xu_scr", "_xt_rowinv", "_xp_err_pack"]
+    miss = [n for n in want if n not in syms]
+    if miss:
+        raise SystemExit("qa2: symbols missing from the map: %s" % miss)
+    dset = cfg["set"]
+    disks = {}
+    for img in sorted(set(dset.values())):
+        dst = os.path.join(out, img)
+        shutil.copyfile(os.path.join(ROOT, "build", img), dst)
+        disks[img] = dst
+    image = os.path.join(ROOT, "build", cfg["image"])
+    if cfg.get("knob"):
+        import os88build
+        t = os88build.tree(cfg["knob"], targets=("os8088.img",)).apply()
+        image = t.img("os8088.img")
+    with os88ui.boot(image, apps=disks[dset["prog"]], machine=cfg["machine"], quick=True) as ui:
+        s = Sess(ui, syms, out, dset, disks)
+        s.res["display"] = display(ui)
+        s.say("display %s" % s.res["display"])
+        ui.open_drive("B")
+        h0 = heap(ui)
+        if cfg.get("mega"):
+            try:
+                s.res["protected_mode"] = bool(ui.m.protected())
+            except Exception as e:
+                s.res["protected_mode"] = "unknown: %s" % e
+            s.say("kern_mega: protected mode %s" % s.res["protected_mode"])
+        s.win = ui.open("XMASTREE.O88")
+        s.until(lambda: s.word("_xu_ready") == 1, "the Welcome screen", 120)
+        s.answer_disk()
+        s.settle("Welcome", 120)
+        s.res["welcome_state"] = s.state()
+        s.say("welcome %s" % s.res["welcome_state"])
+        s.shot("welcome")
+        steps = args.steps.split(",")
+        if "help" in steps:
+            s.click(A["HELP"], settle=1.0)
+            s.settle("help")
+            s.shot("help")
+            s.key("Escape")
+            s.settle("help closed")
+        s.click(A["NEW"])
+        s.until(lambda: s.word("_xu_scr") == S_SPACE, "the space selector")
+        selector_pages(s, "spaces")
+        pick_card(s, cfg["room"])
+        s.until(lambda: s.word("_xu_scr") in (S_TREE, S_EDIT) or s.word("_xu_dlg") == D_DISK,
+                "the tree selector")
+        s.answer_disk()
+        s.until(lambda: s.word("_xu_scr") == S_TREE, "the tree selector")
+        selector_pages(s, "trees")
+        pick_card(s, cfg["tree"])
+        s.until(lambda: s.word("_xu_scr") == S_EDIT or s.word("_xu_dlg") == D_DISK, "the editor", 180)
+        s.res["disk_prompts"] = s.answer_disk()
+        s.until(lambda: s.word("_xu_scr") == S_EDIT and s.byte("_xt_tree") == cfg["tree"],
+                "the editor with the tree", 180)
+        s.settle("the editor", 180)
+        s.res["editor_state"] = st = s.state()
+        s.say("editor %s" % st)
+        s.shot("editor-bare")
+        if "tour" in steps:
+            tour(s, cfg)
+        if "place" in steps:
+            ok_t = place_by_keys(s, TAB_TREE, DEC_BAUBLE,
+                                 ["ArrowUp", "ArrowLeft", "ArrowDown", "ArrowDown", "ArrowRight",
+                                  "ArrowRight", "ArrowUp", "ArrowUp", "ArrowUp"], "bauble on the tree")
+            ok_w = place_wall_mouse(s, DEC_WREATH, s.word("_xu_kx"), "wreath on the wall")
+            ok_f = place_by_mouse(s, TAB_ROOM, DEC_GIFT, 300, 300, "gift on the floor")
+            s.res["placed"] = {"tree": ok_t, "wall": ok_w, "floor": ok_f, "items": s.byte("_xt_nitems")}
+            s.shot("editor-decorated")
+        if "effects" in steps:
+            s.res["quality"] = s.word("_xt_quality")
+            s.res["quality_eff"] = s.word("_xt_qeff") if "_xt_qeff" in s.S else None
+            s.say("effects quality tier %d" % s.res["quality"])
+            s.res["snow_on"] = toggle(s, A["SNOW"], "snow on")
+            s.g(3)
+            if "_xt_snow_n" in s.S:
+                s.res["snow_dots"] = s.word("_xt_snow_n")
+                s.say("snow: %d dots live, tier %s" % (s.res["snow_dots"], s.res.get("quality_eff")))
+            s.shot("snow-on")
+            s.res["fire_on"] = toggle(s, A["FIRE"], "fire on")
+            s.g(2)
+            s.shot("fire-on")
+            s.res["snow_off"] = toggle(s, A["SNOW"], "snow off")
+            if s.res["fire_on"] not in ("absent", "disabled"):
+                s.res["fire_off"] = toggle(s, A["FIRE"], "fire off")
+            s.settle("effects off", 120)
+            s.shot("effects-off")
+        if "fullscr" in steps:
+            s.key("KeyF")
+            s.g(2)
+            s.settle("full screen", 180)
+            s.res["full_state"] = s.state()
+            s.say("full screen %s" % s.res["full_state"])
+            s.shot("fullscreen")
+            s.key("KeyF")
+            s.g(2)
+            s.settle("windowed again", 180)
+        if "swapback" in steps:
+            s.swap_to(disks[dset["prog"]])
+        if "save" in steps:
+            if s.find(A["SAVE"]) is None:
+                s.click(A["TAB"], TAB_MORE)
+                s.settle("the More tab")
+            s.click(A["SAVE"], settle=1.0)
+            s.until(lambda: s.word("_xu_dlg") == D_SAVE, "the save dialog")
+            s.settle("the save dialog")
+            s.shot("save-dialog")
+            s.key("Enter")
+            s.g(3)
+            s.res["save_prompts"] = s.answer_disk()
+            s.settle("after save", 120)
+            s.res["after_save"] = {"dlg": s.word("_xu_dlg"), "slot": s.byte("_xt_cur_slot"),
+                                   "rev": s.word("_xt_rev"), "saved_rev": s.word("_xt_saved_rev")}
+            s.say("after save %s" % s.res["after_save"])
+            s.shot("after-save")
+            if s.word("_xu_dlg") != D_NONE:
+                s.key("Escape")
+                s.settle("dialog closed")
+        if "quit" in steps:
+            s.ctrl("KeyQ")
+            s.g(2)
+            if s.word("_xu_dlg") == D_ASK:
+                s.shot("quit-ask")
+                s.click(A["ANS"], 1, settle=1)     # Don't save
+            ui.m.run()
+            t = 0
+            while t < 40 and any(w for w in ui.windows() if "Christmas" in str(getattr(w, "title", ""))):
+                M.guest_sleep(ui.m, 0.5)
+                t += 0.5
+            waited = 0
+            while True:
+                M.guest_sleep(ui.m, 3)
+                waited += 3
+                h1 = heap(ui)
+                left = ours(h0, h1)
+                if not left or waited >= 30:
+                    break
+            s.res["claims_wait_s"] = waited
+            s.res["claims_left_after_quit"] = left
+            s.say("claims left after quit (%d guest s): %s" % (waited, left))
+            w, h, data = ui.m.fbuf()
+            M.write_png_rgb(os.path.join(out, "desktop-after-quit.png"), w, h, data)
+        if cfg["emu"] == "marty":
+            ui.m.pause()
+            ui.m.flush(1, s.inB)
+            ui.m.run()
+            import os88flush
+            s.res["appdata"] = {}
+            for img, path in disks.items():
+                v = os88flush.Volume(open(path, "rb").read(), img)
+                try:
+                    names = v.names("SYSTEM/APPDATA")
+                except Exception as e:
+                    names = "unreadable: %s" % e
+                s.res["appdata"][img] = names
+                s.say("%s SYSTEM/APPDATA: %s" % (img, names))
+        s.res["log"] = s.log
+        return s.res
+
+
+T0 = time.monotonic()
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--env", required=True, choices=sorted(ENVS))
+    ap.add_argument("--out")
+    ap.add_argument("--room", type=int)
+    ap.add_argument("--tree", type=int)
+    ap.add_argument("--steps", default="place,effects,fullscr,save,quit")
+    a = ap.parse_args()
+    cfg = dict(ENVS[a.env])
+    if a.room:
+        cfg["room"] = a.room
+    if a.tree:
+        cfg["tree"] = a.tree
+    os.environ["OS88_EMU"] = "" if cfg["emu"] == "marty" else cfg["emu"]
+    if cfg.get("mega"):
+        os.environ["OS88_MEGA"] = "1"
+        os.environ["OS88_MEGA_EMU"] = "86box"
+    out = os.path.abspath(a.out or os.path.join(ROOT, "build", "xmqa2", a.env))
+    os.makedirs(out, exist_ok=True)
+    os.chdir(ROOT)
+    res = {"env": a.env, "cfg": {k: v for k, v in cfg.items() if k != "set"}}
+    try:
+        res.update(session(a, cfg, out))
+        res["status"] = "COMPLETED"
+    finally:
+        with open(os.path.join(out, "result.json"), "w") as f:
+            json.dump(res, f, indent=1, default=str)
+    print(json.dumps({k: v for k, v in res.items() if k != "log"}, indent=1, default=str))
+
+
+if __name__ == "__main__":
+    main()
