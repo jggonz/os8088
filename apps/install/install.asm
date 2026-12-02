@@ -2559,10 +2559,9 @@ in_picked:
 .h:
     jmp in_hint
 
-; in_newsp - the source page's news lines (4..7) after a pick: drawn onto the
-; ground they left, or that ground put back. One write a pixel either way
-; (PERFORMANCE.md rule 2): a hidden band was blanked, a shown one is text over
-; nothing. SI = the window, the clip armed; keeps SI
+; Redraw each source/news row as one opaque run. News from a remote release
+; and the local prompts have different lengths, so pad the run to erase the
+; old tail when switching sources. SI = the window, the clip armed; keeps SI.
 in_newsp:
     push si
     mov bx, si
@@ -2577,7 +2576,16 @@ in_newsp:
     push si
     mov si, [si]
     or si, si
-    jnz .draw
+    jz .blank
+    push di
+    mov di, in_lb0                  ; scratch on Welcome; the hint owns in_lb2
+    call in_cat                     ; server news is bounded to 40 characters
+    mov ax, in_lb0 + IN_CELLS
+    call in_pad_toax
+    pop di
+    mov si, in_lb0
+    jmp short .draw
+.blank:
     mov si, in_s_blank
 .draw:
     call in_ink
@@ -2726,6 +2734,7 @@ in_cat:
 ; IN_CELLS and terminated: an opaque run that is its own erase
 in_pad:
     mov ax, in_lb2 + IN_CELLS
+in_pad_toax:
 .p:
     cmp di, ax
     jae .e
