@@ -42,7 +42,9 @@ static int xu_thumb(int kind, int id, int x, int y, int w, int h)
     if (rows > XT_ROOM_H) return 0;
     rows = xt_rowinv[rows];
     if (pw > w || rows > h) return 0;
-    xr_pic(xt_thumb_seg, off, (x + (w - pw) / 2) & ~7, y + (h - rows) / 2, 1);
+    /* trees share one scale on one floor line (art 4.7): they stand on the
+     * card's floor above the name; rooms are centred */
+    xr_pic(xt_thumb_seg, off, (x + (w - pw) / 2) & ~7, kind == 1 ? y + (h - rows) / 2 : y + h - rows, 1);
     return 1;
 }
 
@@ -167,8 +169,10 @@ static void xu_selector(int cx, int cy, int cw, int ch)
         yy += fb + 2;
         xu_add(K_FILL, A_NONE, XT_C_GOLD, cx + 40, yy + fh / 2, 90, 1, 0, 0);
         xu_add(K_FILL, A_NONE, XT_C_GOLD, cx + cw - 130, yy + fh / 2, 90, 1, 0, 0);
+        /* the tree selector's subtitle is per page, as the concept has it:
+         * the familiar trees first, then the characterful ones */
         xu_add(K_LABEL, A_NONE, XT_C_WHITE, cx + 130, yy, cw - 260, fh,
-            xu_scr == XU_S_SPACE ? TU_SPACESUB : TU_TREESUB, F_CENTRE);
+            xu_scr == XU_S_SPACE ? TU_SPACESUB : xu_spage * xu_cpp_sel < 8 ? TU_TREESUB1 : TU_TREESUB, F_CENTRE);
         yy += fh + 6;
     } else yy += fb + 3;
     /* the cards */
@@ -328,6 +332,18 @@ void xu_run_pend(void)
         if (xt_bank_open() != 0) { xu_pend = P_BANK; xu_disk(XP_E_MISSING); return; }
         xt_def_flush();
         return;
+#ifdef XT_SW_MISSING
+    case P_SWAP:                        /* the colour CGA program's scene (14.5) */
+        if (xu_scr != XU_S_WELCOME || (xu_dlg && xu_dlg != XU_D_DISK)) return;  /* the player moved on */
+        r = xt_swap_arg() ? xt_swap_take() : XT_F_EMPTY;
+        if (r == XT_F_OK) { xu_begin(TU_SWAPBACK); return; }
+        /* the giver still holds its memory: ask again in a second, thrice */
+        if (r == XT_F_SCENE && xp_err == XP_E_NOMEM && ++xu_swap_tries < 4) { xu_swap_wait = XU_SWAP_TICKS; return; }
+        if (r == XT_F_SCENE) { xu_pend = P_SWAP; xu_disk(xp_err); return; }
+        xu_say(TU_WELCOMEHINT);
+        if (r != XT_F_EMPTY) xu_fmsg(r);
+        return;
+#endif
     }
 }
 

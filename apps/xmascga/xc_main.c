@@ -20,6 +20,7 @@
 void *xc_win;
 unsigned char xc_kind;
 int xc_swapped;
+static int xc_wait;                     /* ticks*2 waited for the starter to close */
 static int xc_started, xc_closing, xc_fail;
 int xc_swap_r = -1;                     /* xt_swap_take's answer, -1 none */
 static unsigned xc_snd;
@@ -134,16 +135,41 @@ static void xc_refuse(const char *why)
     os88_gfx_unlock();
 }
 
-void os88_ontimer(void *win) { if (win == xc_win && !xc_closing) { xc_closing = 1; os88_wm_close(xc_win); } }
+/* the timer is either the refusal's close (xc_wmsg) or the wait for the
+ * window that started us to finish closing (xc_wait) */
+void os88_ontimer(void *win)
+{
+    if (win != xc_win || xc_closing) return;
+    if (!xc_started && !xc_wmsg) { os88_wm_wake(xc_win); return; }
+    xc_closing = 1;
+    os88_wm_close(xc_win);
+}
+
+/* everything art: before handing over (the window loads into the same
+ * memory while we are still open) and at close */
+static void xc_free_art(void)
+{
+    xc_preview_drop();
+    xt_bank_close();
+    if (xt_base) { os88_mem_free(xt_base); xt_base = 0; }
+    if (xt_tree_seg) { os88_mem_free(xt_tree_seg); xt_tree_seg = 0; }
+    if (xc_fseg) { os88_mem_free(xc_fseg); xc_fseg = 0; xt_band = 0; }
+}
 
 void os88_onwake(void *win)
 {
     int r;
     const char *m;
     if (xc_started || win != xc_win || xc_closing) return;
+    /* The window that started us (14.5) closed itself from its own wake, but
+     * its close completes on this UI task AFTER our wake returns - inside the
+     * bracket it would complete only when we leave, after we had started the
+     * window again (a second copy, read-only, short of memory). So: give the
+     * task back, two ticks at a time, until no XMASTREE window is left or
+     * about 3 s have passed. kern_small has no timer: straight on. */
+    if (xc_swapped && xc_wait < 30 && xt_other_instance()
+        && os88_wm_timer(xc_win, 2) == 0) { xc_wait++; return; }
     xc_started = 1;
-    /* now, not in main: the window that started us (14.5) has closed by this
-     * wake, so its memory is back and it is no other instance */
     xt_readonly = (XTByte)xt_other_instance();
     r = ovl_xc_prepare();
     if (r == 0) {
@@ -165,11 +191,7 @@ int os88_onclose(void *win)
     (void)win;
     xc_closing = 1;
     xa_done();
-    xc_preview_drop();
-    xt_bank_close();
-    if (xt_base) { os88_mem_free(xt_base); xt_base = 0; }
-    if (xt_tree_seg) { os88_mem_free(xt_tree_seg); xt_tree_seg = 0; }
-    if (xc_fseg) { os88_mem_free(xc_fseg); xc_fseg = 0; }
+    xc_free_art();
     return 1;
 }
 
@@ -238,18 +260,21 @@ static const char *ovl_xc_to_window(void)
 {
     static struct os88_place here;
     int r;
-    if (xt_room && xt_tree) {
-        r = xt_swap_give("XMASTREE.O88", &xt_home);
-        if (r == XT_F_OK) return 0;
-        if (r == XT_SW_MISSING) return "XMASTREE.O88 not found";
-        if (r == XT_F_NOFOLDER) return "No SYSTEM\\APPDATA folder";
-        return "Cannot pass the scene";
+    xc_free_art();                      /* the window loads beside us */
+    if (xt_room && xt_tree) r = xt_swap_give("XMASTREE.O88", &xt_home);
+    else {
+        os88_file_here(&here);
+        if (os88_file_goto_q_mark(xt_home.clus, xt_home.vol) != 0) return "Insert the program disk";
+        r = xt_sw_why(xt_pkg_start("XMASTREE.O88", 0));
+        os88_file_goto_q_mark(here.clus, here.vol);
     }
-    os88_file_here(&here);
-    if (os88_file_goto_q_mark(xt_home.clus, xt_home.vol) != 0) return "Insert the program disk";
-    r = xt_pkg_start("XMASTREE.O88", 0);
-    os88_file_goto_q_mark(here.clus, here.vol);
-    return r ? "XMASTREE.O88 not found" : 0;
+    if (r == XT_F_OK) return 0;
+    if (r == XT_SW_MISSING) return "XMASTREE.O88 not found";
+    if (r == XT_SW_NOMEM) return "Not enough memory";
+    if (r == XT_SW_REFUSED) return "Window would not start";
+    if (r == XT_F_NOFOLDER) return "No SYSTEM\\APPDATA folder";
+    if (r == XT_F_NOMEDIA) return "Insert the program disk";
+    return "Cannot pass the scene";
 }
 
 void *os88_main(void) { return ovl_xc_main(); }

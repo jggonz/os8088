@@ -7,8 +7,9 @@ section .text
 ; OSAPI_PKG_START (SPEC.md 21.5) by NAME in the folder we stand in: SI = the
 ; 8.3 name, DX:CX = 0 (read the file), ES:DI = a document of 16 bytes (13
 ; name bytes, dw folder, db volume) or ES = 0 for none. UI task, gfx lock NOT
-; held. 0 = started, -1 = refused (AL = LD_* is not surfaced: the caller says
-; it in its own words).
+; held. 0 = started, else the loader's LD_* (kernel/loader.inc, SPEC.md
+; 21.4-21.5): 2 LD_EBAD (absent, or not a package), 5 LD_ENOMEM, 1 a disk
+; error, 4 the package refused itself (its own toast), ... - never 0.
 _xt_pkg_start:
     push bp
     mov bp,sp
@@ -26,10 +27,15 @@ _xt_pkg_start:
     xor cx,cx
     xor dx,dx
     call OSAPI_PKG_START
-    mov ax,0
-    jnc .ok
-    dec ax
-.ok:
+    mov ah,0
+    jnc .started
+    test al,al
+    jnz .out
+    mov al,2                            ; a refusal with no code reads as absent
+    jmp short .out
+.started:
+    xor ax,ax
+.out:
     pop di
     pop si
     pop es
