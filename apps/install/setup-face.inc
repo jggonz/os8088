@@ -334,7 +334,7 @@ in_edition_end:
 in_chip: db 0x00,0x00, 0x3b,0x80, 0xff,0xe0, 0x3f,0x80, 0xff,0xe0
          db 0x3f,0x80, 0xff,0xe0, 0x3f,0x80, 0xff,0xe0, 0x3f,0x80
 in_brand: db 'os8088 Setup', 0
-in_keys: db 'Up/Down Select     Left Back     Enter Continue', 0
+in_keys: db 'N/P Select     B Back     Enter Continue', 0
 in_setupheads: dw in_sh_drive, in_sh_slot, in_sh_mode, in_sh_confirm
 in_sh_drive: db 'Choose a hard disk', 0
 in_sh_slot: db 'Choose a partition', 0

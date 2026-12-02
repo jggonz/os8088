@@ -47,6 +47,9 @@ in_probe_card:
     mov byte [in_triednic], 1
     mov ax, (DRVU_UP << 8) | DRVC_NET
     call OSAPI_DRV_USE
+    jc .check
+    mov byte [in_isanic], 1         ; DRVU_UP attached the first DRVC_NET row (ISA).
+.check:
     call in_netck
     mov byte [in_src], 1
     cmp byte [in_net], NET_OLD
@@ -166,7 +169,75 @@ in_net_absent:    db 'no active network driver', 0
 in_setup_help:    db 'Use this Setup disk as the system source.', 0
 in_onlysys:       db 0
 in_triednic:      db 0
+in_isanic:        db 0
 in_wirepick:      db 0
 in_wirepost:      db 0
 in_wirefail:      db 0
 in_pairname:      dw in_pair_unknown
+
+; Use the active display's raster cut. Each asset carries its stride and
+; height. The last two cuts have square pixels and differ only in size.
+in_art:
+    push es
+    push bp
+    push ds
+    pop es
+    ; Fullscreen owns the primary display.
+    call OSAPI_VIDEO
+    mov al, dl
+    xor ah, ah
+    cmp al, VID_VESA
+    jne .known
+    cmp word [in_art_h], 176
+    jae .known
+    mov al, VID_VGA
+.known:
+    cmp al, VID_VESA
+    jbe .index
+    mov al, VID_VGA
+.index:
+    shl ax, 1
+    mov di, ax
+    mov ax, (CWHITE << 8) | CBLACK
+    call OSAPI_GFX_BLIT1_PEN
+    mov si, in_chip
+    cmp dh, 1
+    jne .chip
+    mov si, in_chip_mono
+.chip:
+    mov bp, 2
+    mov ax, [in_screenx]
+    add ax, 8
+    mov bx, [in_screeny]
+    add bx, 4
+    mov cx, 16
+    mov dx, 10
+    push di
+    call OSAPI_GFX_BLIT1
+    pop di
+    mov si, [in_art_modes+di]
+    lodsw
+    mov bp, ax
+    mov cl, 3
+    shl ax, cl
+    mov cx, ax                      ; tile width in pixels
+    lodsw
+    mov dx, ax                      ; tile height in scan lines
+    mov ax, [in_railw]
+    sub ax, cx
+    shr ax, 1
+    and ax, -8
+    add ax, [in_railx]
+    mov bx, [in_art_h]
+    sub bx, dx
+    shr bx, 1
+    add bx, [in_art_y]
+    call OSAPI_GFX_BLIT1
+    pop bp
+    pop es
+    ret
+
+in_art_modes: dw setup_floppy_vga, setup_floppy_herc, setup_floppy_cga
+              dw setup_floppy_ega, setup_floppy_vesa
+in_chip_mono: db 0xff,0xff, 0xc4,0x7f, 0x00,0x1f, 0xc0,0x7f, 0x00,0x1f
+              db 0xc0,0x7f, 0x00,0x1f, 0xc0,0x7f, 0x00,0x1f, 0xc0,0x7f
