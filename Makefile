@@ -163,6 +163,10 @@ SETUPIMGS     := $(SETUPIMG) $(SETUPIMG120) $(SETUPIMG720) $(SETUPIMG360)
 MEGASETUPIMG  := $(BUILD)/megasetup.img
 MEGASETUP120  := $(BUILD)/megasetup120.img
 MEGASETUPIMGS := $(MEGASETUPIMG) $(MEGASETUP120)
+SETUPUSB      := $(BUILD)/setup-usb.img
+SETUPISO      := $(BUILD)/setup.iso
+MEGASETUPUSB  := $(BUILD)/megasetup-usb.img
+MEGASETUPISO  := $(BUILD)/megasetup.iso
 
 # ...and every one of them in one list, because it appeared in FOUR places (`all`
 # and the three tiers) and each of those had to be edited by hand the first
@@ -5493,8 +5497,25 @@ $(SETUPLNK): tools/os88lnk.py | $(BUILD)
 	python3 tools/os88lnk.py $@ INSTALL.O88 --arg SETUP
 
 .PHONY: setup-media
-#> [Build] setup-media :: bootable graphical setup floppies for real and protected mode
-setup-media: $(SETUPIMGS) $(MEGASETUPIMGS)
+#> [Build] setup-media :: bootable setup floppies, USB and CD images for real and protected mode
+setup-media: $(SETUPIMGS) $(MEGASETUPIMGS) $(SETUPUSB) $(SETUPISO) $(MEGASETUPUSB) $(MEGASETUPISO)
+
+# The fixed boot source contains both disks' payloads. As with the live CD
+# (§80.2), El Torito emulates the partitioned USB image through BIOS INT 13h.
+SETUPDISK_TOOLS := tools/os88setupdisk.py tools/os88disk.py tools/os88ship.py \
+                   tools/os88fat.py tools/os88httpdrv.py tools/os88nettree.py tools/os88lnk.py
+
+$(SETUPUSB): $(SETUPIMG) $(APPSIMG) $(BUILD)/mbr.bin $(SETUPDISK_TOOLS)
+	python3 tools/os88setupdisk.py -o $@ --setup $(SETUPIMG) --apps $(APPSIMG) --mbr $(BUILD)/mbr.bin
+
+$(MEGASETUPUSB): $(MEGASETUPIMG) $(BUILD)/megaapps.img $(BUILD)/mbr.bin $(SETUPDISK_TOOLS)
+	python3 tools/os88setupdisk.py -o $@ --setup $(MEGASETUPIMG) --apps $(BUILD)/megaapps.img --mbr $(BUILD)/mbr.bin
+
+$(SETUPISO): $(SETUPUSB) $(SYSDOCRAW) tools/os88iso.py
+	python3 tools/os88iso.py -o $@ --boot-image $(SETUPUSB) --file README.TXT=$(SYSDOCRAW)
+
+$(MEGASETUPISO): $(MEGASETUPUSB) $(SYSDOCRAW) tools/os88iso.py
+	python3 tools/os88iso.py -o $@ --boot-image $(MEGASETUPUSB) --file README.TXT=$(SYSDOCRAW)
 
 $(IMG) $(SETUPIMG): $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSWIMP) $(SYSOPTIONAL) $(STIKAPPS) $(SYSTOOLS) $(STIKNOTESTXT) $(SYSROOT) $(SYSINST) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(LOGOVID) $(BUILD)/video.o88 $(SYSWALL) tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 1440 \
