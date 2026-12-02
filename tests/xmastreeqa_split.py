@@ -214,6 +214,9 @@ class Run:
             self.save_content_prompt(q, ui)
         # 10 - the program disk in B:, save to slot 2: lands there with no prompt
         self.save_where(q, ui, 1, prog_in=True, slot=1)
+        stray = self.res.get("stray_program_prompts", [])
+        self.verdict("12_no_stray_program_prompt", not stray, "%d stray prompt(s) in the editor: %s" % (
+            len(stray), stray))
 
     def retry(self, q, cid, what, right=False):
         """Retry on the insert-disk dialog. The brief: Retry after the swap
@@ -382,9 +385,9 @@ class Run:
         st = q.note("pictures declined")
         lab = self.labels(q)
         self.shot(q, "09b-selector-cancelled", dialog=False)
-        self.verdict("8_selector_cancel_names", st["dlg"] == D_NONE and st["scr"] == S_SPACE and 0x111B in lab,
-                     "scr %d dlg %d; status 'Pictures need the program disk.' %s" % (
-                         st["scr"], st["dlg"], "shown" if 0x111B in lab else "NOT among the labels"))
+        why = [TX[i] for i in (0x111B, 0x111C) if i in lab]   # full / compact (round B, qa3-13)
+        self.verdict("8_selector_cancel_names", st["dlg"] == D_NONE and st["scr"] == S_SPACE and why,
+                     "scr %d dlg %d; reason shown: %r" % (st["scr"], st["dlg"], why))
         q.press("Escape")
         guest(m, 4)
         if q.word("_xu_scr") != S_EDIT:
@@ -407,7 +410,7 @@ class Run:
         lab = self.labels(q)
         self.shot(q, "09c-selector-pictures", dialog=False)
         self.verdict("8_selector_retry_pictures", again and st["dlg"] == D_NONE and st["scr"] == S_SPACE and
-                     0x111B not in lab and (d.get("reads", 0) if isinstance(d, dict) else 0) > 0,
+                     0x111B not in lab and 0x111C not in lab and (d.get("reads", 0) if isinstance(d, dict) else 0) > 0,
                      "asked again %s; dlg %d scr %d; fdc %s" % (again, st["dlg"], st["scr"], d))
         q.press("Escape")
         guest(m, 4)
