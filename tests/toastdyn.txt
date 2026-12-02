@@ -95,3 +95,4 @@ apps/weave/wovl.c ovl_info w_line  # the SHORT form 'ask NKB, N sections', 20 at
 apps/pagedesk/pdujob.c pdu_open_step m  # PDU_LADTEST's look only (PAGEDESK-SPEC 20.22.2.9; nothing shipped compiles it): 'dN cN xK rE fF', five numbers, 24 at the longest
 apps/byteopoly/bp_app.c ovl_bp_ap_say tb  # bp_err_text, the link's own message or a save/load result (SPEC 131.9.6), copied into 25 bytes so the toast never passes TOAST_MAX; the whole text goes to the log
 apps/inputchk/inputchk.asm mc_run buffer  # Save Report's "Saved " + the 8.3 name the user typed: 6 + 12 = 18 characters at most (SPEC.md 139.3)
+apps/xmascga/xc_main.c os88_onwake m==xc_m_refused?"XMASTREEwouldnotstart":m  # the reason the window would not start, chosen at run time by the loader's answer: one of ovl_xc_to_window's fixed texts (the longest, 'No SYSTEM\APPDATA folder', is 24) or the 24-character short form of the refusal

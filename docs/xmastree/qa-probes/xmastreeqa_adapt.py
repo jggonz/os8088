@@ -4,8 +4,8 @@
 xmastreeqa_adapt - QA 2's adapter/kernel session for Christmas Tree
 Decorator (XMASTREE.O88), driven from the INSTALLED disk set.
 
-    python3 tests/xmqa/xmastreeqa_adapt.py --env cga  [--out DIR] [--steps ...]
-    python3 tests/xmqa/xmastreeqa_adapt.py --env herc|ega|vga|vesa800|vesa1024|mega
+    python3 docs/xmastree/qa-probes/xmastreeqa_adapt.py --env cga  [--out DIR] [--steps ...]
+    python3 docs/xmastree/qa-probes/xmastreeqa_adapt.py --env herc|ega|vga|vesa800|vesa1024|mega
 
 One complete short session per environment, every step confirmed against the
 package's own state (xu_scr, xu_dlg, xt_nitems, xt_pt_reason) and every
@@ -38,7 +38,7 @@ import subprocess
 import sys
 import time
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 sys.path[:0] = [os.path.join(ROOT, "tools"), os.path.join(ROOT, "tests"),
                 os.path.join(ROOT, "tests", "xmrt"), os.path.dirname(os.path.abspath(__file__))]
 import os88marty as M  # noqa: E402

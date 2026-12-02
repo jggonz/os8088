@@ -15,7 +15,7 @@ import struct
 import sys
 import time
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 sys.path[:0] = [os.path.join(ROOT, "tools"), os.path.join(ROOT, "tests", "xmrt"), os.path.join(ROOT, "tests")]
 import os88marty as M  # noqa: E402
 import os88ui  # noqa: E402

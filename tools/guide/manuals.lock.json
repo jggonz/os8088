@@ -1576,17 +1576,17 @@
   "sources": [
    "apps/xmascga"
   ],
-  "stamped": "a72a9d1d7",
-  "strings": "54118ff640afdb83",
-  "why": "re-read: start from the program disk, CGA colour disk asked for"
+  "stamped": "15939d536",
+  "strings": "470e559ca0c55978",
+  "why": "Read against the frozen program: started from Decorate > Colour CGA Screen or from the program disk, XMCGA.XPK asked for by name, CGA/EGA/VGA, saves on the program disk, 640KB: all still as written. Changes since the stamp are fixes and rare-case messages below the page's level of detail (a scene opened in two steps, the program-disk prompt, a refused start's wording)."
  },
  "XMASTREE_O88": {
   "sources": [
    "apps/xmastree"
   ],
-  "stamped": "a72a9d1d7",
-  "strings": "9f81fc350d6db45a",
-  "why": "re-read: XMASCGA on program disks only; page true"
+  "stamped": "15939d536",
+  "strings": "a591e5df2fdf32ed",
+  "why": "Read against the frozen program: selectors (two pages of eight, Use This Space/Tree, Page, Back), toolbox tabs, radio routes, File menu, saves in SYSTEM\\APPDATA on the program disk, the insert-disk prompt, the hard-disk copy all still as written. Changes since the stamp are fixes and rare-case messages below the page's level of detail (program-disk prompts, a hidden-item refusal, key handling, repaint order)."
  },
  "XMEM_DRV": {
   "sources": [

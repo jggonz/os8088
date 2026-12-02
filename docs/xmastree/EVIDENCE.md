@@ -74,3 +74,88 @@ Seen on QEMU: both pickers with previews, placement with the valid and
 invalid frames, fire and snow, a named save, settings, help, the insert-disk
 prompt, and the scene handed to the windowed program and back. Not tested:
 the Hercules refusal, kern_small, kern_mega, EGA. Music not auditioned.
+
+## Gate E: the QA pass, four fix rounds and the final pass
+
+Three reviewers, each in its own worktree, worked from the installed disks
+in emulation: the windowed program on the 4.77 MHz VGA XT (MartyPC) and
+QEMU; every adapter and the colour CGA program (MartyPC CGA and Hercules,
+86Box EGA and a 286 with the protected-mode kernel, QEMU VGA and VESA);
+media, storage, audio and endurance (MartyPC with 1.44 MB, 720 KB and 360 KB
+sets, a hard disk, a Sound Blaster and an MPU-401). Every round was verified
+on a rebuild from nothing of one announced commit whose two package hashes
+matched the lead's. Their reports, with every step, are the reviewers'; the
+screenshots are in [evidence/](evidence/) and the drivers in
+[qa-probes/](qa-probes/) (manual probes, not gates).
+
+Shipping code: `6e1fe3663`. `XMASTREE.O88` sha256 `33f7b9575c804610...`,
+`XMASCGA.O88` `ebd0972edb5cb1ad...`. Resident image + bss 63,481 B and
+overlay 63,640 B (`XMASTREE`); 63,851 B and 29,680 B (`XMASCGA`); the format
+allows 65,024 B of each.
+
+### Findings
+
+62 findings were logged (5 as blockers, 23 major, 25 minor, 9 polish;
+several are one defect seen by two reviewers). The blockers are four
+distinct defects and all four are fixed and re-verified: a second New Scene refused for memory on a 640 KB XT; a room
+and a tree on different 360 KB disks asked for in turn for ever; a save
+written into a content disk left in the drive; a saved scene that could not
+be opened in the colour CGA program on the 360 KB set (and, on the way
+back, a scene lost). One major reported in the final pass was a harness
+artefact and was withdrawn by its reviewer. Left open, by ruling, are the
+minors and polish listed in the plan's open items.
+
+### Stories, on the final pass
+
+| story | verdict | instrument and evidence |
+|---|---|---|
+| US-01 start or resume | pass | VGA XT: Welcome, New Scene through both selectors to the editor, Cancel back, Continue and Load |
+| US-02 choose a space | pass | VGA XT: 16 rooms on two pages, all pixel-matched to their art; highlight 65 ms; a page turn's first pixel 288-293 ms. Open: a second page key during the read is queued |
+| US-03 choose a tree | pass | VGA XT: 16 trees pixel-matched; small toppers on the two small trees; Change Tree asks when something is placed |
+| US-04 decorate the tree | pass | VGA XT: every tree surface and its refusals; a click shows in 60-76 ms; Enter at the keyboard cursor reaches the status bar in about 340 ms |
+| US-05 decorate the room | pass | VGA XT: floor, wall and mantel rules, the 128-item limit, an item wholly behind the tree refused, no trail after a drag |
+| US-06 fire, snow, atmosphere | pass | VGA XT: fire inside the opening, snow behind the glass at three densities, exact restore; no whole-window repaint at any quality |
+| US-07 edit without losing work | pass | VGA XT: undo, redo, clear, move, a 24-step history; keyboard nudges drawn at once. Open: Shift within 0.3 s of the last step moves 1 px |
+| US-08 music | pass | PC speaker 15 of 16 checks (the sixteenth is the designed hold while a save uses the disk), FM / Auto 5 of 5, MIDI on the MPU-401 machine 5 of 5 with no held note; 17 guest minutes without a stop. Not listened to |
+| US-09 sound effects | pass | each effect inside the score's own rests |
+| US-10 save and reopen | pass | four slots, the prompts, a cold reboot with the saves decoded on the host; seven fault cases on real FAT12 volumes (missing folder, full, read-only, two generations, truncated, bit flip, newer version) |
+| US-11 celebrate | pass | VGA XT: the chrome hidden, the scene unchanged, Esc returns pixel-exact |
+| US-12 displays and sound hardware | pass | CGA, Hercules, EGA, VGA, VESA 800 and 1024, the 286 protected-mode kernel; the 128 KB kernel refuses both programs. Limit: on black-and-white CGA small ornaments are shapes, not detail |
+| US-13 install | pass | every disk set covers all 96 art records; 720 KB 17 of 17 rows, 360 KB 22 of 22, 360 KB black and white 15 of 15, 360 KB with two drives 13 of 13; a hard disk through the Disk window; the Wire archive verifies |
+
+The first and third reviewers' last checks ran on `0d8b10ed2`, one
+expression before the shipping code; that expression changes the page a
+selector opens on in the mid-size layout only (Hercules and EGA), which the
+second reviewer verified on the shipping code.
+
+### The 4.77 MHz XT, VGA, at the freeze
+
+| what | measured | target |
+|---|---|---|
+| placement, first pixel | 91 ms (first item), 76 ms (next) | 100 ms: met |
+| placement, fully drawn, the program's stopwatch | 563 ms (first item), 397 ms (next) | 600 ms: met |
+| the same, timed on the glass from the mouse packet | 702 ms (first item), 410-490 ms (next) | first item over |
+| selector highlight | first pixel 65 ms, finished 65-197 ms | 100 / 200 ms: met |
+| a typed letter with snow at its highest | visible by 100 ms, drained by 186 ms; one letter in eight 204 ms | 150 ms: met but for that one |
+| snow and fire at their highest, 12 s | 26 steps, no whole-window repaint, longest gap 0.62 s | no freeze: met (it was 7.3 s) |
+| music across disk work | one pause per operation, back 0.7-1.5 s after the last read | clean pause: met |
+| a dialog over a repainting screen | complete at 1.3 s and unchanged after | first: met |
+| held arrow | 61-85 px per second | 40: met |
+| stack, repaint / placement / load | 284 / 248 / 360 B | 368 B: met |
+| heap | 7 claims of the package's | 8: met |
+| full window repaint | 5.30 s (full screen 4.64 s) | 3.5 s: MISSED |
+| longest music-tick gap in a repaint | about 180 ms | 110 ms: MISSED |
+| one widget drawn (plain look) | button 80-197 ms, cell 74-117, tab 38-62, text bar 40-176 | 12-25 ms: MISSED |
+| Enter at the keyboard cursor to the status bar | about 340 ms | 100 ms: MISSED, recorded |
+
+### Suite rows
+
+Sixteen rows are registered for the package. Ten were there before the
+freeze (`xmdisk`, `xmjukespk`, `xmjukefm`, `xmjukemidi`, `xaudio`, `xmmus`,
+`xmastreedraw`, `xmascga4`, `xmastreehost`, `xmastreefiles`). Six were added
+at the freeze, each with a run that proves it can fail: `xmastreemem` (ten
+New Scenes at 640 KB), `xmastreesplit` (loads across disks on the 360 KB
+set), `xmastreefx` (snow at its highest, and full screen and back equal to a
+whole repaint), `xmastreeperf` (placement time, stack, claims),
+`xmastreetype` (typing under snow), `xmastreepause` (the music pause).
+
