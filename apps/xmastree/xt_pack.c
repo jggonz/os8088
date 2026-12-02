@@ -434,30 +434,72 @@ static void xp_swap_base(int room, int depth)
  * were never touched, and the next wake re-reads the old room (asking for
  * its disk if it must). The picture is ground until it does. */
 int xp_owed;                            /* a re-read is owed (the platform's wake) */
+
+/* FREE-THEN-LOAD (DECISIONS, qa1-01). The new claims beside the old ones are
+ * the safe way, and on a 640 KB XT the editor's ~380 KB leaves no room for
+ * a second base and tree beside the first. So a record refused for memory
+ * is tried once more after the art it REPLACES is dropped: the old base for
+ * a new room, the old tree for a new tree - both when both change (but never
+ * a base the MIDI route's split has already made current). The scene is never touched - it
+ * still names the old room and tree, and a dropped one with its name kept is
+ * exactly what xp_stale calls owed - so a load that then fails leaves the
+ * state a display change leaves, and the next wake re-reads the old art
+ * (asking for its disk if it must). The picture is ground until it does. */
+static int xp_drop_base(void)
+{
+    if (!xt_base) return 0;
+    os88_mem_free(xt_base);
+    xt_base = 0;
+    return 1;
+}
+
+static int xp_drop_tree(void)
+{
+    if (!xt_tree_seg) return 0;
+    os88_mem_free(xt_tree_seg);
+    xt_tree_seg = 0;
+    return 1;
+}
+
 int xp_load(int room, int tree)
 {
-    int depth, r, old_room, split;
+    int depth, r, old_room, split, owed;
     depth = xt_depth_mono();
     xp_err = XP_OK;
     xp_nb = 0; xp_nt = 0;
     old_room = xt_base_room;
+    owed = 0;
     split = room && tree && gkm_route_now() == GKM_MIDI;
     xt_pf_mark(XT_PF_LOAD);
     xp_op_begin((room ? XP_ROOM_EST : 0) + (tree ? XP_TREE_EST : 0));
     r = XP_OK;
-    if (room) r = xp_room_load(room, depth);
+    if (room) {
+        r = xp_room_load(room, depth);
+        if (r == XP_E_NOMEM && (xp_drop_base() | (tree && xp_drop_tree()))) {
+            owed = 1;
+            r = xp_room_load(room, depth);
+        }
+    }
     if (!r && split) xp_swap_base(room, depth);
-    if (!r && tree) r = xp_tree_load(tree, depth);
+    if (!r && tree) {
+        r = xp_tree_load(tree, depth);
+        if (r == XP_E_NOMEM && (xp_drop_tree() | (room && !split && xp_drop_base()))) {
+            owed = 1;
+            r = xp_tree_load(tree, depth);
+        }
+    }
     xp_op_end();
     xt_pf_span(XT_PF_LOAD, XT_PF_LOAD);
     if (r) {
         if (xp_nb) os88_mem_free(xp_nb);
         xp_nb = 0;
         if (split && xt_base_room == room) {    /* the half-done swap undone */
-            os88_mem_free(xt_base);
-            xt_base = 0;
+            xp_drop_base();
             xt_base_room = old_room;
-            xp_owed = 1;                        /* the old room, from the next wake */
+            owed = 1;
+        }
+        if (owed) {                             /* the old art, from the next wake */
+            xp_owed = 1;
             xt_dirty_room_all();
             xt_kick();
         }
@@ -471,7 +513,7 @@ int xp_load(int room, int tree)
         xt_room_meta_set(xp_rm, xp_rm_len);
     }
     if (tree) {
-        if (xt_tree_seg) os88_mem_free(xt_tree_seg);
+        xp_drop_tree();
         xt_tree_seg = xp_nt;
         os88_mem_movable(xt_tree_seg, 1);
         xt_tree_id = tree; xt_tree_depth = depth;
