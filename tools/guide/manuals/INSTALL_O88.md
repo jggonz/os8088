@@ -42,7 +42,7 @@ A second drive can hold the apps disk during installation. With one drive,
 wait for the swap prompt. Select the hard disk and partition, then review
 whether Setup will keep the existing files or erase the partition.
 
-The highlighted step at the left shows your progress. The filled button at
+The highlighted step at the left shows your progress. The double-outlined button at
 the bottom shows what Enter will do.
 
 The driver page reports the active display. Read each row from left to right
