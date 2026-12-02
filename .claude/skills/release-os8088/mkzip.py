@@ -1127,7 +1127,7 @@ def main():
     for item, files in packed:
         if item[0] == "setup":
             for _, name, _, _ in files:
-                if not name.startswith("mega") and stale(os.path.join(bd, name), "make"):
+                if not name.startswith("mega") and stale(os.path.join(bd, name), "make setup-media"):
                     return 1
 
     # kern_mega's SYSTEM disks carry ITS kernel, build/megak/kernel.sys: that
@@ -1144,8 +1144,9 @@ def main():
         mk_t = os.path.getmtime(mkern)
         for p in megas:
             if os.path.getmtime(p) < mk_t:
-                print("mkzip: %s is older than %s -- run `make mega` again."
-                      % (p, mkern), file=sys.stderr)
+                target = "make setup-media" if os.path.basename(p).startswith("megasetup") else "make mega"
+                print("mkzip: %s is older than %s -- run `%s` again."
+                      % (p, mkern, target), file=sys.stderr)
                 return 1
 
     # An extra rides only when the image it belongs to did. A licence for a
