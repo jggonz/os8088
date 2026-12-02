@@ -237,7 +237,10 @@ def rmissing(out, res):
             res["welcome_F_stayed"] = st
             print("from Welcome XMASCGA stayed: %s" % st, flush=True)
             if st["screen"] == 0:
-                key("ArrowUp", 4)                      # Back -> Help, Settings, Open, New (Continue is dead)
+                for _ in range(8):                     # to New scene, wherever the cursor is
+                    if cw_(cpk, "_xc_wsel") == 0:
+                        break
+                    key("ArrowUp")
                 M.guest_sleep(ui.m, 0.5)
                 shot(ui.m, out, "rm-welcome-cursor-up")
                 res["welcome_wsel_after_up"] = cw_(cpk, "_xc_wsel") if "_xc_wsel" in csym else None
