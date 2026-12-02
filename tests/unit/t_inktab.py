@@ -15,7 +15,7 @@ PAINT = os.path.join(ROOT, "apps", "paint", "paint.asm")
 
 
 def table(label, want_rows, path=PAINT):
-    """The `db` rows following `label:` in paint.asm, as lists of ints.
+    """Read a NASM byte table in groups of sixteen palette indices.
 
     `want_rows` is how many 16-byte halves the label is expected to carry -
     one for pt_cls16, two for each of the bit tables, which are laid out
@@ -25,24 +25,18 @@ def table(label, want_rows, path=PAINT):
     m = re.search(r"^%s:[^\S\n]*(?:;[^\n]*)?$" % label, src, re.M)
     if not m:
         sys.exit("t_inktab: %s has no `%s:` label" % (path, label))
-    rows, cur = [], []
+    values = []
     for line in src[m.end():].split("\n"):
         line = line.split(";")[0].strip()
         if not line:
             continue
         if not line.startswith("db "):
             break
-        cur = [int(t.strip(), 0) for t in line[3:].split(",")]
-        if len(cur) != 16:
-            sys.exit("t_inktab: %s has a db row of %d entries, wanted 16"
-                     % (label, len(cur)))
-        rows.append(cur)
-        if len(rows) == want_rows:
-            break
-    if len(rows) != want_rows:
-        sys.exit("t_inktab: %s carries %d rows of 16, wanted %d"
-                 % (label, len(rows), want_rows))
-    return rows
+        values.extend(int(token.strip(), 0) for token in line[3:].split(","))
+    if len(values) != 16 * want_rows:
+        sys.exit("t_inktab: %s carries %d bytes, wanted %d"
+                 % (label, len(values), 16 * want_rows))
+    return [values[i:i + 16] for i in range(0, len(values), 16)]
 
 
 def main():
