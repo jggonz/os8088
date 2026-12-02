@@ -48,11 +48,12 @@ def ms(units):
 
 
 class Perf:
-    def __init__(self, m, win, off, rows, rrows=None):
+    def __init__(self, m, win, off, rows, rrows=None, lng=None, nlng=None):
         self.m, self.win, self.off, self.rows, self.rrows = m, win, off, rows, rrows
+        self.lng, self.nlng = lng, nlng
 
     def read(self):
-        raw = M.pkg_read(self.m, self.win, self.off, 13 * 12)
+        raw = M.pkg_read(self.m, self.win, self.off, 14 * 12)
         out = {}
         for i, name in enumerate(SLOTS):
             mk, last, mx = struct.unpack_from("<III", raw, i * 12)
@@ -60,6 +61,14 @@ class Perf:
         for i, name in enumerate(ACCUM):
             mk, tot, n = struct.unpack_from("<III", raw, (9 + i) * 12)
             out[name] = {"sum_ms": ms(tot), "count": n}
+        mk, last, mx = struct.unpack_from("<III", raw, 13 * 12)
+        out["STRIP"] = {"max_ms": ms(mx)}
+        if self.lng is not None:
+            nl = struct.unpack("<h", M.pkg_read(self.m, self.win, self.nlng, 2))[0]
+            if nl > 0:
+                v = struct.unpack("<%dh" % (6 * nl), M.pkg_read(self.m, self.win, self.lng, 12 * nl))
+                out["long_strips"] = [dict(zip(("x", "y", "w", "rows", "chrome", "box"), v[i * 6:i * 6 + 6]))
+                                      for i in range(nl)]
         out["rows"] = struct.unpack("<H", M.pkg_read(self.m, self.win, self.rows, 2))[0]
         if self.rrows is not None:
             out["room_rows"] = struct.unpack("<H", M.pkg_read(self.m, self.win, self.rrows, 2))[0]
@@ -68,8 +77,10 @@ class Perf:
     def reset(self):
         """zero every last, max, sum and count (a paused write: os88marty's Pkg.write)"""
         pk = M.Pkg(self.m, self.win)
-        for i in range(13):
+        for i in range(14):
             pk.write(self.off + i * 12 + 4, b"\0" * 8)   # last (sum) and max (count)
+        if self.nlng is not None:
+            pk.write(self.nlng, b"\0\0")
         pk.write(self.rows, b"\0\0")
         if self.rrows is not None:
             pk.write(self.rrows, b"\0\0")
@@ -109,7 +120,8 @@ def main():
         ui.open_drive("B")
         h0 = heap(ui)
         w = ui.open("XMASTREE.O88")
-        P = Perf(m, w, pf, syms["_xt_pf_rows"], syms.get("_xt_pf_rrows"))
+        P = Perf(m, w, pf, syms["_xt_pf_rows"], syms.get("_xt_pf_rrows"),
+                 syms.get("_xt_pf_long"), syms.get("_xt_pf_nlong"))
         mo = Mouse(marty=m)
         D = Drive(ui, w, syms, mo)
         D.to_editor(1, 1)                       # New Scene, Kyiv, Classic Fir
