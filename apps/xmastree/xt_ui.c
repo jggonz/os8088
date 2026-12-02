@@ -335,14 +335,6 @@ void xt_ui_strip(int x, int y, int w, int h)
     if (xu_ready) xu_strip(x, y, w, h);
 }
 
-/* A chrome strip's height, cut on widget boundaries (xt_ui_cut, rt's seam):
- * n proposed by the slice budget, max what the band and the rect allow. */
-int xt_ui_cut(int x, int y, int w, int n, int max)
-{
-    if (!xu_ready || xt_lay < 0) return n < max ? n : max;
-    return xu_cut(x, y, w, n, max);
-}
-
 /* The pulse: the meter falls or follows the music; while a decoration is
  * picked or an item dragged, the pointer is polled and the preview follows
  * it - only when it moved. Never draws: it queues and kicks. */

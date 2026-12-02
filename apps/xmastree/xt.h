@@ -158,6 +158,8 @@ int  xt_to_display_y(int ly);
  * 0 not one (panels, the room, fills, hidden), -1 past the table's end.
  * Called under the lock once a slice; never draws or invalidates. Compiled
  * only when xt_ui.h defines XT_UI_HAS_BOX. */
+#define XT_UI_HAS_BOX           /* ui2: the UI provides xt_ui_box (xt_ui_w.c) */
+#define xt_ui_box ovl_xt_ui_box /* overlay code: the cutter calls it from the overlay */
 extern int xt_bx[4];
 int xt_ui_box(int i);
 

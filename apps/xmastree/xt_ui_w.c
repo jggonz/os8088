@@ -532,38 +532,24 @@ void xu_strip(int x, int y, int w, int h)
     }
 }
 
-/* The chrome strip's cut (xt_ui_cut): the rows to draw from y, 1..max, so
- * the strip's bottom line cuts no widget - each control composed once a
- * repaint (DECISIONS: perf ruling 1). Panels, flat fills and the room are
- * not cut-sensitive (a panel draws only the rules a strip touches). First
- * the nearest clean line at or below y + n, else the last one above it. */
-static int xu_cutby(int x, int x2, int l, int grow)
+/* The strip cutter's boxes (xt_ui_box, xt.h; the runtime's cutter): widget
+ * i's PAINTED extent - its rect and the margin its shadow and focus ring
+ * reach - so a strip holds whole widgets and each is composed once a
+ * repaint. Panels, flat fills and the room are not boxes (a panel draws
+ * only the rules a strip touches; the room is the runtime's); nor is a
+ * widget the open dialog's panel hides. 1 a box, 0 not one, -1 past the
+ * table. Called under the lock once a slice: never draws, never invalidates. */
+int xt_ui_box(int i)
 {
-    int i, g, t, b, k, moved;
-    for (k = 0; k < 6; k++) {
-        moved = 0;
-        for (i = 0; i < xu_nw; i++) {
-            if (xu_wk[i] == K_PANEL || xu_wk[i] == K_FILL || xu_wk[i] == K_ROOM) continue;
-            g = xu_mg(i);
-            t = xu_wy[i] - g;
-            b = xu_wy[i] + xu_wh[i] + g;
-            if (t >= l || b <= l || xu_wx[i] - g >= x2 || xu_wx[i] + xu_ww[i] + g <= x) continue;
-            l = grow ? b : t;
-            moved = 1;
-        }
-        if (!moved) return l;
-    }
-    return grow ? 32000 : -32000;
-}
-
-int xu_cut(int x, int y, int w, int n, int max)
-{
-    int l;
-    if (n >= max) n = max;
-    if (n < 1) n = 1;
-    l = xu_cutby(x, x + w, y + n, 1);
-    if (l <= y + max) return l - y;
-    l = xu_cutby(x, x + w, y + n, 0);
-    if (l > y) return l - y;
-    return n;
+    int g, k;
+    if (!xu_ready || xt_lay < 0 || i >= xu_nw) return -1;
+    k = xu_wk[i];
+    if (k == K_PANEL || k == K_FILL || k == K_ROOM || xu_ww[i] <= 0) return 0;
+    if (xu_dlg && i < xu_dlg0 && xu_wx[i] >= xu_dr[0] && xu_wy[i] >= xu_dr[1]
+        && xu_wx[i] + xu_ww[i] <= xu_dr[0] + xu_dr[2] && xu_wy[i] + xu_wh[i] <= xu_dr[1] + xu_dr[3])
+        return 0;
+    g = xu_mg(i);
+    xt_bx[0] = xu_wx[i] - g; xt_bx[1] = xu_wy[i] - g;
+    xt_bx[2] = xu_wx[i] + xu_ww[i] - 1 + g; xt_bx[3] = xu_wy[i] + xu_wh[i] - 1 + g;
+    return 1;
 }
