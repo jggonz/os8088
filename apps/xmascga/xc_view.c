@@ -287,9 +287,12 @@ static void xc_item(int slot)
     if (d->flags & XT_DF_SNAPBASE) { x = xt_tree_base_x(); y = xt_tree_base_y(); }
     else if (surf >= XT_S_TREE) { x += xt_tree_x(); y += xt_tree_y(); }
     var = xt_item[slot].var;
-    if (surf == XT_S_TOPPER && (xt_tm_b(XT_TM_FLAGS) & 1))
-        spr = d->spr0 + d->nvar * d->nframes + var;     /* the small topper */
-    else spr = d->spr0 + var * d->nframes + xc_fx_frame(slot, d->nframes);
+    if (surf == XT_S_TOPPER) {          /* its look on this tree: xt_look (qa1-12) */
+        xt_look(d, var, surf, x, y);
+        xc_lspr(xt_look_spr, xt_look_x, xt_look_y, 0);
+        return;
+    }
+    spr = d->spr0 + var * d->nframes + xc_fx_frame(slot, d->nframes);
     xc_lspr((unsigned)spr, x - d->px, y - d->py, 0);
 }
 
@@ -316,9 +319,10 @@ static void xc_overlay(void)
     if (xc_pv_on) {
         d = xt_def((XTWord)xc_pv_def);
         if (!d) return;
-        x1 = xc_pv_lx - d->px; y1 = xc_pv_ly - d->py;
-        xc_lspr(d->spr0 + xc_pv_var * d->nframes, x1, y1, 0);
-        x2 = XC_SX(x1 + d->w - 1) + 2; y2 = XC_SY(y1 + d->h - 1) + 1;
+        xt_look(d, xc_pv_var, -1, xc_pv_lx, xc_pv_ly);     /* qa1-12 */
+        x1 = xt_look_x; y1 = xt_look_y;
+        xc_lspr(xt_look_spr, x1, y1, 0);
+        x2 = XC_SX(x1 + xt_look_w - 1) + 2; y2 = XC_SY(y1 + xt_look_h - 1) + 1;
         x1 = XC_SX(x1) - 1; y1 = XC_SY(y1) - 1;
         if (xc_pv_valid) {
             xc_box(x1 - 1, y1 - 1, x2 + 1, y2 + 1, XC_BLACK, 0);
@@ -353,8 +357,8 @@ static void xc_dirty_pv(void)
     if (!xc_pv_on) return;
     d = xt_def((XTWord)xc_pv_def);
     if (!d) return;
-    xc_dirty_box(xc_pv_lx - d->px, xc_pv_ly - d->py,
-                 xc_pv_lx - d->px + d->w - 1, xc_pv_ly - d->py + d->h - 1);
+    xt_look(d, xc_pv_var, -1, xc_pv_lx, xc_pv_ly);
+    xc_dirty_box(xt_look_x, xt_look_y, xt_look_x + xt_look_w - 1, xt_look_y + xt_look_h - 1);
 }
 
 void xc_pv(int def, int var, int lx, int ly, int valid)

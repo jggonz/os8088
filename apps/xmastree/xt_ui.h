@@ -119,9 +119,14 @@
 #define G_BTNS  10
 #define G_OPT0  11              /* settings rows: G_OPT0 + row */
 
-#define XU_WMAX   64
+/* The widget table (qa1-04): a screen and the dialog over it share it.
+ * Under a dialog the screen gets at most XU_WMAX - XU_DRES, so the
+ * dialog's own controls - Settings is the largest, 30 - always fit and
+ * a dialog always keeps its way out. A full table counts in xu_wfull
+ * (a test reads it; XU_WDEBUG says it on the status line). */
+#define XU_WMAX   96
+#define XU_DRES   32
 #define XU_PALMAX 24            /* decorations on one tab */
-#define XU_GROW   3             /* a widget's dirty margin: drop shadow, focus ring */
 #define XU_MLEVELS 8            /* the radio meter's steps (xa_level: 0..8) */
 #define XU_MTICKS  6            /* ticks a meter step: 3 a second at most */
 #define XU_SWAP_TICKS 18        /* a handed-back scene is taken a second after launch */
@@ -158,6 +163,8 @@
 #define P_REDO     6
 #define P_BANK     7            /* the decoration bank */
 #define P_SWAP     8            /* a scene handed back by the colour CGA program */
+#define P_STAGET   9            /* stage tree xu_seltree (its meta read): from the wake */
+#define P_STAGER   10           /* stage room xu_selroom */
 
 /* ---- the catalog text record (tx-cat.txt: numbered lines) --------------- */
 #define XU_CAT_DEF    0         /* + def id: the decoration's name in a palette cell (7 characters) */
@@ -200,7 +207,8 @@ extern char xu_sb[64], xu_sq[2][64];
 #define xu_strip ovl_xu_strip
 #define xu_meter_to ovl_xu_meter_to
 #define xu_mend ovl_xu_mend
-#define xu_mg ovl_xu_mg
+#define xu_ext ovl_xu_ext
+#define xu_rule ovl_xu_rule
 #define xu_within ovl_xu_within
 #define xu_imap_for ovl_xu_imap_for
 #define xu_hit ovl_xu_hit
@@ -237,14 +245,18 @@ extern char xu_sb[64], xu_sq[2][64];
 #define xu_dlg_build ovl_xu_dlg_build
 #define xu_dlg_act ovl_xu_dlg_act
 #define xu_dlg_key ovl_xu_dlg_key
+#define xu_lkey ovl_xu_lkey
+#define xu_echo ovl_xu_echo
 #define xu_ask ovl_xu_ask
 #define xu_open ovl_xu_open
 #define xu_close_dlg ovl_xu_close_dlg
 #define xu_disk ovl_xu_disk
+#define xu_needprog ovl_xu_needprog
 #define xu_run_pend ovl_xu_run_pend
 #define xu_btn ovl_xu_btn
 #define xu_switch ovl_xu_switch
 #define xu_do_pend ovl_xu_do_pend
+#define xu_pend_cancel ovl_xu_pend_cancel
 #define xu_then_go ovl_xu_then_go
 #define xu_new_scene ovl_xu_new_scene
 #define xu_save_to ovl_xu_save_to
@@ -302,6 +314,7 @@ extern char xu_sb[64], xu_sq[2][64];
 #define xu_mono ovl_xu_mono
 #define xu_msg_def ovl_xu_msg_def
 #define xu_nudge ovl_xu_nudge
+#define xu_ed_move ovl_xu_ed_move
 #define xu_pal_grid ovl_xu_pal_grid
 #define xu_panel ovl_xu_panel
 #define xu_pivot ovl_xu_pivot
@@ -394,12 +407,17 @@ void xu_sel_use(void);
 void xu_dlg_build(void);
 void xu_dlg_act(int a, int n);
 int  xu_dlg_key(int ascii, int scan);
+int  xu_lkey(const char *s);
+int  xu_echo(int k0, int empty);    /* qa1-14: only the name changed */
+extern int xu_echoed;           /* the last key was such an echo: no build */
 void xu_ask(int kind, const char *l1, const char *l2);
 void xu_open(int dlg);
 void xu_close_dlg(void);
 void xu_disk(int code);
+void xu_needprog(int what);
 void xu_run_pend(void);
-void xu_do_pend(void);
+void xu_do_pend(int r);
+const char *xu_pend_cancel(void); /* drop xu_pend as Cancel does; what to say */
 void xu_then_go(void);
 void xu_new_scene(void);
 int  xu_save_to(int slot);

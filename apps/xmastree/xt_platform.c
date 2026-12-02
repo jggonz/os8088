@@ -65,6 +65,27 @@ const char *xt_route_text(void)
 /* ---- geometry and layout ------------------------------------------------------
  * The content box and its display, laid out again only when origin, size,
  * depth or the display moved. 0 = nothing shows (minimised). */
+/* The tallest content box this display gives a window: the desktop between
+ * the menu bar and the dock, less the title bar and the bottom frame. */
+static int xt_pf_dch(void)
+{
+    return xt_video.dock_top - OS88_MBAR_H - OS88_TITLE_H - 1;
+}
+
+/* The window refuses to shrink below the layout its DISPLAY gets (8.1,
+ * DECISIONS qa1-07): set at creation and again when a resize notice says
+ * the display changed (never from a paint: the cell re-applies the size). */
+static int xt_min_w, xt_min_h, xt_min_key;
+static void xt_pf_minsize(void)
+{
+    int key;
+    key = xt_video.w ^ (xt_video.h << 4) ^ xt_video.dock_top;
+    if (key == xt_min_key && xt_min_w) return;
+    xt_min_key = key;
+    xt_lay_min(xt_video.w, xt_video.h, xt_pf_dch(), &xt_min_w, &xt_min_h);
+    os88_wm_minsize(xt_win, xt_min_w + 2, xt_min_h + OS88_TITLE_H + 1);
+}
+
 static int xt_pf_geom(void)
 {
     static int rch;
@@ -72,7 +93,7 @@ static int xt_pf_geom(void)
     if (os88_wm_geom(xt_win, &xt_sz) != 0) return 0;
     os88_wm_display(xt_win, &xt_video);
     xt_bpp = xt_video.bpp;
-    if (xt_layout(xt_org.x, xt_org.y, xt_sz.w, xt_sz.h, xt_bpp, xt_video.w, xt_video.h, &rch)) {
+    if (xt_layout(xt_org.x, xt_org.y, xt_sz.w, xt_sz.h, xt_bpp, xt_video.w, xt_video.h, xt_pf_dch(), &rch)) {
         xr_setup((const int *)xt_rowmap, (const int *)xt_rowinv, (int)xt_rows);
         xr_view(xt_lr[XT_LR_ROOM][0], xt_lr[XT_LR_ROOM][1]);
         xt_invalidate_all();
@@ -110,7 +131,7 @@ void xt_flush(void)
 
 int xt_fx_visible(void)
 {
-    if (!xt_win || xt_closing || xt_about_up || !xt_ui_room_shown()) return 0;
+    if (!xt_win || xt_closing || xt_about_up || !xt_ui_room_shown() || xt_ui_modal()) return 0;
     if (os88_wm_geom(xt_win, &xt_sz) != 0 || os88_wm_obscured(xt_win)) return 0;
     return os88_wm_top() == xt_win;
 }
@@ -183,9 +204,13 @@ void xt_pf_reacquire(void)
 }
 
 /* ---- callbacks ------------------------------------------------------------------- */
+int xt_fx_quiet;
+static int xt_aside;                    /* the last wake stepped aside for input */
+
 static void xt_onkey(int ascii, int scan)
 {
     xt_perf_input();
+    xt_fx_quiet = 2;
     if (!ascii && scan == OS88_SCAN_ENTER) {                /* Alt+Enter, ascii 0 */
         xt_pf_fullscreen(!xt_full); return;
     }
@@ -210,6 +235,7 @@ void os88_onclick(int x, int y, void *win)
 {
     (void)win;
     xt_perf_input();
+    xt_fx_quiet = 2;
     xt_cbn++;
     if (xt_about_up) { xt_about_up = 0; xt_invalidate_all(); }
     else xt_ui_click(x, y);             /* the UI says what it dirtied */
@@ -235,6 +261,7 @@ void os88_onresize(int w, int h, void *win)
     if (xt_video.bpp != xt_bpp) { xt_bpp = xt_video.bpp; xt_setup_bpp = -1; }
     xt_queue_drop();
     xt_layout_forget();
+    xt_pf_minsize();                    /* another display: another floor */
 }
 
 /* One-shot: re-armed every tick. The music, then the effects (which only
@@ -243,7 +270,8 @@ void os88_ontimer(void *win)
 {
     if (xt_kicked && ++xt_kicked > XT_KICK_TICKS + 1) { xt_kicked = 0; if (xt_queue_busy()) xt_kick(); }
     xt_music_tick();
-    xt_fx_tick();
+    if (xt_fx_quiet) xt_fx_quiet--;     /* input first: no effects step within */
+    else xt_fx_tick();                  /* 2 ticks of a key or a click (qa1-14) */
     xt_tick();
     os88_wm_timer(win, 1);
 }
@@ -255,6 +283,11 @@ void os88_onwake(void *win)
     int more, n;
     xt_kicked = 0;                      /* this is it: the next kick posts */
     if (xt_closing || win != xt_win) return;
+    /* input before animation (qa1-14): a key or a click already queued is
+     * served first - this wake steps aside ONCE and is posted again behind
+     * it (once: a stream of mouse moves must not starve the drawing) */
+    if (!xt_aside && os88_evq_pending()) { xt_aside = 1; xt_fx_quiet = 2; xt_kick(); return; }
+    xt_aside = 0;
     if (xt_start_owed) {
         xt_start_owed = 0;
         xt_slice_start();
@@ -373,7 +406,7 @@ static void *ovl_xt_main(void)
     xt_win = os88_wm_create(0, OS88_MBAR_H, xt_video.w, xt_video.dock_top - OS88_MBAR_H,
         "Christmas Tree Decorator", &xt_class);
     if (!xt_win) { xa_done(); return 0; }
-    os88_wm_minsize(xt_win, XT_MIN_W, XT_MIN_H);
+    xt_pf_minsize();
     os88_menu_set(xt_win, &xt_ui_menus);
     xt_timer_ok = os88_wm_timer(xt_win, 1) == 0;
     xt_start_owed = 1;                  /* the first room: from the first wake,

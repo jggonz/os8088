@@ -97,8 +97,37 @@ names table (a def's name text id is its def id).
 
 Mono decorations are 1-bit ICONS (the `sprite` tonal plan): black for the
 darkest colours, a 50% checker for mid-dark ones, white otherwise, black line
-work where two colours meet, the silhouette ring always black, and a white
-halo outside it.
+work where two colours meet, the silhouette ring always black.
+
+The BANK adds the HALO (QA qa2-05, DECISIONS 2026-12-01) to every mono
+sprite of the tree and lights tabs and of the room tab except the flat
+FLOORBACK coverings (rug, tree skirt): the mask grows one pixel all round
+(8-neighbour) as WHITE ink, the old edge is the 1-px black outline, and the
+body is mostly white - its 50% checker cleared, its solid black features
+kept - so white ring / black line / white body reads on white, on black and
+on any dither (the tree's foliage, a patterned floor, a brick wall). A bulb
+is solid white lit and a black dot dim, ringed either way. The colour and CGA
+forms are only re-framed with key so every depth keeps one size and pivot:
+the def grows 2 rows (0 or 8 columns: a shift inside the width when it has
+the room) and its pivot by the same offset; sprite indices never move. A def
+that fits the 40-row palette cell only without those 2 rows and has no icon
+keeps its height and loses the top and bottom ring rows (the Nutcracker); the
+Angel instead uses its own small form as its palette icon (`icon = "@small"`).
+
+The PACK gives every MONO TREE the same treatment (QA qa2-09): a black
+outline round the colour silhouette and a white keyline outside it, each an
+ellipse `TREE_RING` = 2 columns x 3 logical rows thick, so it survives the
+row map (R = 140 keeps about 2 rows in 5, a step of 1 or 3 rows, and columns
+are never resampled). The mono art inside the silhouette is kept and the
+1-px halo of `Tnn-m.png` is replaced; the rings are clipped to the tree's
+own w x h, so pivot, stand line, anchors and metadata do not move. The
+committed `Tnn-m.png` is unchanged - the keyline is a build step.
+
+The FOUR-COLOUR bank (`XTDEC4.BIN`, QA qa2-12) gives every def sprite a 1-px
+black keyline (key pixels 8-touching the body; a body pixel on the sprite's
+own edge where there is no room outside), so a red gift reads on a red
+carpet. Effects (flames, snow dots) and the path stamps (tinsel, beads,
+bulbs: a pixel or two on the tree's green) are left as drawn.
 
 ## The row map
 

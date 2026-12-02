@@ -21,7 +21,7 @@ holds:
     ONE disk;
   * a set's program disk is a game on its own: some room and some tree in
     colour AND in black and white are on it (on 360KB, through XMSTART.XPK);
-    a file not built yet (XMASCGA.O88) is printed PENDING, not failed;
+    a file the plan names that is missing from the image FAILS (qa3-01);
   * "copy the whole set into one folder" holds every file name once, with
     identical bytes wherever a name repeats (XMDISK.TXT aside);
   * the generated labels apps/xmastree/xt_disks.txt are current and, once the
@@ -91,11 +91,21 @@ def main():
           "--markdown` prints",
           "the guide would tell a player to look for a disk that is not in the set")
 
-    pending = sorted({n for d in D.DISKS for n in d["files"]
-                      if not os.path.exists(D.src_path(n, BUILD))})
-    if pending:
-        print("t_xmdisk: PENDING (not built yet, estimated in the fit table): " +
-              " ".join(pending))
+    for d in D.DISKS:
+        if "XMASCGA.O88" in d["files"]:
+            check("XMASTREE.O88" in d["files"], "%s: XMASCGA.O88 is on program disks only" % d["img"],
+                  "started from a content disk it could not save and would take it for home")
+
+    # the images `make xmastreedisk` shipped, when they are there: each file the
+    # plan names for a disk is ON it (qa3-01: they shipped without XMASCGA.O88)
+    for d in D.DISKS:
+        shipped = os.path.join(BUILD, d["img"])
+        if os.path.exists(shipped):
+            have = set(F.Volume(open(shipped, "rb").read(), d["img"]).names())
+            lack = [n for n in d["files"] if n not in have]
+            check(not lack, "build/%s holds every file the plan lists" % d["img"],
+                  "a rebuilt-in-place disk missing a promised file; rebuild with "
+                  "`make xmastreedisk`", got=lack)
 
     with tempfile.TemporaryDirectory() as tmp:
         r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "os88xmdisk.py"),
@@ -115,16 +125,22 @@ def main():
                 continue
             vol = F.Volume(open(p, "rb").read(), d["img"])
             names = set(vol.names())
-            want = {n for n in d["files"] if os.path.exists(D.src_path(n, BUILD))}
+            want = set(d["files"])
             extra = names - want - {"ASSOC.DAT", "XMDISK.TXT"}
             got_files = {n for n in names if "/" not in n and "." in n}
             check(want <= got_files, "%s holds %s" % (d["img"], " ".join(sorted(want))),
                   got=sorted(got_files))
             check(not (extra - {n for n in names if n.startswith("SYSTEM")}),
                   "%s holds nothing the plan does not name" % d["img"], got=sorted(extra))
-            check(any(n.replace("\\", "/").startswith("SYSTEM/APPDATA") or n == "SYSTEM/APPDATA"
-                      for n in names) or "APPDATA" in " ".join(names),
-                  "%s has SYSTEM/APPDATA" % d["img"], got=sorted(names))
+            has_ad = any(n.replace("\\", "/").upper().startswith("SYSTEM/APPDATA") for n in names)
+            # independent of the tool's own predicate: a program disk is one
+            # that carries the program
+            if "XMASTREE.O88" in d["files"]:
+                check(has_ad, "%s (a program disk) has SYSTEM/APPDATA" % d["img"], got=sorted(names))
+            else:
+                check(not has_ad and not any(n.upper().startswith("SYSTEM") for n in names),
+                      "%s (a content disk) has NO SYSTEM/APPDATA" % d["img"],
+                      "a save could land on a swapped-in content disk (qa2-01)", got=sorted(names))
             blobs = {}
             for n in want:
                 b = vol.read(n)
@@ -194,7 +210,6 @@ def main():
             n_disks = sum(1 for d in D.DISKS if d["kb"] == kb)
             if kb in (1440, 1200):
                 check(n_disks == 1, "%s is ONE disk" % name)
-            # a set that includes a pending file is judged on what is built
             for kind, tab in (("room", tabs["room"]), ("tree", tabs["tree"])):
                 for i, (cpk, mpk) in enumerate(tab, 1):
                     for depth, pid in ((0, cpk), (1, mpk)):

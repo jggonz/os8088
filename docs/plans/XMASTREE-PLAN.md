@@ -18,6 +18,7 @@ at B or I.
 | 2026-12-01 | "For machines without a sound card, add PC speaker music." The speaker is a first-class route with its own arrangement of every track; music is on by default there. |
 | 2026-12-01 | "If there is a sound card, I prefer MIDI as the music tracks." Tracks are authored as real MIDI arrangements. |
 | 2026-12-01 | "Does Adlib music work for Adlib AND sound blaster compatible cards? Maybe that's what we want." Auto plays FM (AdLib-compatible) on any sound card; hardware MIDI is a manual choice. |
+| 2026-12-01 | "Can you build a full screen color CGA option?" A sibling program, `XMASCGA.O88`: 320 x 200 in four colours, the same scenes and saves, reached from Decorate > Colour CGA Screen (XMASTREE-SPEC 14). |
 
 ## Stories
 
@@ -95,9 +96,9 @@ Decorations: XMASTREE-SPEC 5.3 is the list; music: XMASTREE-SPEC 9 and
 |---|---|---|
 | A | discovery, contracts, a native skeleton that boots | done |
 | B | one vertical slice: Kyiv + Classic Fir with real art, an ornament, a gift, the cat, a wreath, snow behind glass, a heat source (London), undo, save/load, one track on FM and on the speaker; memory and XT responsiveness measured | done, two timing targets missed (evidence file) |
-| C | all sixteen rooms and trees, both selectors, every decoration category, effects, music library, settings, slots, celebrate | P |
-| D | mono and low-resolution layouts, fullscreen, low memory, the complete distribution in four geometries | P |
-| E | one independent QA pass in emulation, the fix round, the soak union and `test-full` once | P |
+| C | all sixteen rooms and trees, both selectors, every decoration category, effects, music library, settings, slots, celebrate | merged; verdict per story is Gate E's |
+| D | mono and low-resolution layouts, fullscreen, low memory, the complete distribution in four geometries | merged; verdict per story is Gate E's |
+| E | one independent QA pass in emulation, the fix round, the soak union and `test-full` once | QA pass done (three reviewers, 40 findings); fix round in progress |
 
 ## Lanes
 
@@ -113,8 +114,24 @@ The four scout reports this plan stands on are condensed in
 
 ## Disks
 
-Filled in from the built images (files per disk and free clusters per
-geometry) when Gate D lands.
+`python3 tools/os88xmdisk.py table` prints the files on each disk; the
+`xmdisk` row and `make xmastreefit` hold the fit. Clusters at the head that
+carries the black-and-white tree keyline (content stamp 0x3D00):
+
+| image | disk | used / data clusters | free |
+|---|---|---|---|
+| `xmastree.img` | 1.44 MB, everything | 2,117 / 2,847 | 730 |
+| `xmastree120.img` | 1.2 MB, everything | 2,117 / 2,371 | 254 |
+| `xmastree720.img` | 720 KB program disk | 615 / 713 | 98 |
+| `xmastree720b.img` | 720 KB rooms and CGA disk | 448 / 713 | 265 |
+| `xmastree360.img` | 360 KB program disk | 332 / 354 | 22 |
+| `xmastree360b.img` | 360 KB black and white, rooms 2-8 | 331 / 354 | 23 |
+| `xmastree360c.img` | 360 KB colour trees, rooms 9-16 | 312 / 354 | 42 |
+| `xmastree360d.img` | 360 KB CGA colour disk | 150 / 354 | 204 |
+
+Only a program disk carries `SYSTEM/APPDATA` and the two programs; a content
+disk carries packs and its label file. `XMASTREE.WPK` (under the 1 MB
+installer cap) leaves out `XMASCGA.O88` and `XMCGA.XPK`.
 
 ## Open items and limitations
 

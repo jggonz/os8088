@@ -42,10 +42,53 @@ int xt_sw_why(int ld)
 static const char xt_sw_name[] = "XMASSWAP.XMS";
 static struct os88_place xt_sw_back;
 static int xt_sw_have;                  /* a fresh hand-off is waiting */
+static XTByte xt_sw_probe[2];
+
+/* Is `pkg` in the launch folder `home`? XT_F_OK, XT_SW_MISSING, or
+ * XT_F_NOMEDIA (the folder cannot be reached: the program disk is out).
+ * CALL IT BEFORE RELEASING ANYTHING for the hand-off (qa2-11): a giver that
+ * frees its art and then finds no program has a window to rebuild. Stands
+ * in the folder for a one-byte read - "too big" is the file being there
+ * (xt_files.c's xt_prog_enter pattern) - and comes back. In the overlay of
+ * both programs: a menu command's path, not a keystroke's. */
+int ovl_xt_swap_ready(const char *pkg, const struct os88_place *home)
+{
+    int r;
+    os88_file_here(&xt_sw_back);
+    if (os88_file_goto_q_mark(home->clus, home->vol) != 0) return XT_F_NOMEDIA;
+    (void)os88_file_read(pkg, xt_sw_probe, 1);
+    r = os88_ferr() == OS88_FERR_BIG ? XT_F_OK : XT_SW_MISSING;
+    os88_file_goto_q_mark(xt_sw_back.clus, xt_sw_back.vol);
+    return r;
+}
+
+#ifndef XT_CGA4
+int xt_swap_give(const char *pkg, const struct os88_place *home);
+/* The window's whole way out (qa2-11): is the program there, then let the
+ * art go (it loads into that memory), then give. Refused after the release,
+ * the art is read back NOW, under this wake - so the caller's own status
+ * line, set after we return, is the last word and no "Loading..." outlives
+ * it - and the kicked wake repaints. Refused before it, nothing was let go.
+ * XT_F_OK = it started: close. Else the reason, as xt_swap_give's. */
+int ovl_xt_swap_out(const char *pkg, const struct os88_place *home)
+{
+    int r;
+    r = ovl_xt_swap_ready(pkg, home);
+    if (r) return r;
+    xt_pf_release();
+    r = xt_swap_give(pkg, home);
+    if (r == XT_F_OK) return r;
+    if (xt_bank_open() == 0 && xp_stale()) (void)xp_reload();
+    xt_pf_reacquire();
+    return r;
+}
+#endif
 
 /* Give the scene to `pkg` (an 8.3 name in the launch folder `home`). 0 = it
  * started (close now, without asking); else an XT_F_* reason and nothing
- * started: XT_SW_MISSING the program is not in that folder, XT_SW_NOMEM it
+ * started: XT_SW_MISSING the program is not in that folder (asked first,
+ * before the hand-off file is written - but ask ovl_xt_swap_ready yourself
+ * before freeing anything), XT_SW_NOMEM it
  * does not fit (free what you can BEFORE giving: the other program loads into
  * the same memory while you are still open), XT_SW_REFUSED any other refusal. */
 int xt_swap_give(const char *pkg, const struct os88_place *home)
@@ -54,6 +97,8 @@ int xt_swap_give(const char *pkg, const struct os88_place *home)
     int r;
     if (xt_scr_kind) return XT_F_BUSY;
     if (!xt_room || !xt_tree) return XT_F_BADARG;
+    r = ovl_xt_swap_ready(pkg, home);   /* no hand-off file for a program that is not there */
+    if (r) return r;
     len = xt_scene_encode(xt_scratch, XT_TREEMETA_MAX - XT_SW_TRAIL, 1);
     if (!len) return XT_F_IO;
     t = os88_ticks();

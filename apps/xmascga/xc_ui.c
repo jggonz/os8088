@@ -56,6 +56,7 @@ static int xc_retry;                    /* what Retry repeats: XC_R_* */
 #define XC_R_SLOT    2                  /* the slot load in xc_ask_arg */
 #define XC_R_PREVIEW 3                  /* a picker's preview */
 #define XC_R_OWED    4                  /* the room a split load owes */
+#define XC_R_SAVE    5                  /* ovl_xc_slot_do's save: the program disk was out */
 static int xc_ask, xc_ask_sel, xc_ask_nb, xc_ask_ret, xc_ask_arg;
 static const char *xc_ask_l1, *xc_ask_l2, *xc_ask_b[3];
 
@@ -90,7 +91,8 @@ static int xc_cat(int at, const char *s)
     return at;
 }
 
-static const char *xc_why(int r)
+/* in the overlay: its words are the only resident cost of a new code */
+static const char *ovl_xc_why(int r)
 {
     switch (r) {
     case XT_R_FULL: return "128 items: remove one first";
@@ -107,6 +109,7 @@ static const char *xc_why(int r)
     case XT_R_EDGE: return "Inside the room, please";
     case XT_R_NOHEAT: return "No fireplace in this room";
     case XT_R_NOTHING: return "Nothing to undo";
+    case XT_R_HIDDEN: return "The tree hides that";
     default: return "That cannot go there";
     }
 }
@@ -177,7 +180,7 @@ void ovl_xc_palette_build(void)
 static void xc_did(int r, int sfx)
 {
     if (r == XT_R_OK) { if (sfx >= 0) xa_sfx(sfx); xc_inval(0, XC_STAT_Y, XC_W - 1, XC_H - 1); }
-    else if (r != XT_R_NOOP) { xa_sfx(XA_SFX_INVALID); xc_status(xc_why(r)); }
+    else if (r != XT_R_NOOP) { xa_sfx(XA_SFX_INVALID); xc_status(ovl_xc_why(r)); }
 }
 
 static void xc_cmd_fx(int fx)
@@ -529,7 +532,7 @@ static void ovl_xc_slots(void)
         xc_tx(2, 20, "Type a name. Enter saves there.", XC_GREEN, XC_BLACK);
     } else xc_tx(2, 20, "Enter opens the chosen scene.", XC_GREEN, XC_BLACK);
     xc_tx(2, 21, "Up/Down choose a slot. Esc: back", XC_GREEN, XC_BLACK);
-    if (xt_dir_err) xc_tx(2, 23, xc_ferr(xt_dir_err), XC_RED, XC_BLACK);
+    if (xt_dir_err) xc_tx(2, 23, xc_ferr(xt_dir_err == XT_F_NEEDPROG ? XT_F_NOMEDIA : xt_dir_err), XC_RED, XC_BLACK);
 }
 
 #define XC_ST_N 7
@@ -688,13 +691,17 @@ static void ovl_xc_cfg_save(void)
 }
 
 /* A pack could not be read. Missing: the insert-disk prompt, naming the
- * pack's file, whose Retry repeats `retry`. Anything else: the status line. */
+ * pack's file, whose Retry repeats `retry`. Anything else: the status line.
+ * A negative `retry`: the program disk is out (XT_F_NEEDPROG) - the same
+ * prompt asks for it, in words already resident (the image is full). */
 static void ovl_xc_pack_fail(int retry)
 {
-    if (xp_err != XP_E_MISSING && xp_err != XP_E_NODISK) { xc_status(xc_perr()); xa_sfx(XA_SFX_INVALID); return; }
+    const char *l1;
+    l1 = "Insert the disk with XMCGA.XPK";
+    if (retry < 0) { retry = -retry; l1 = xc_ferr(XT_F_NOMEDIA); }   /* the program disk (XT_F_NEEDPROG) */
+    else if (xp_err != XP_E_MISSING && xp_err != XP_E_NODISK) { xc_status(xc_perr()); xa_sfx(XA_SFX_INVALID); return; }
     xc_retry = retry;
-    xc_ask_open(XC_A_DISK, "Insert the disk with XMCGA.XPK", "in any drive, then choose Retry.",
-                "Retry", "Cancel", 0);
+    xc_ask_open(XC_A_DISK, l1, "in any drive, then choose Retry.", "Retry", "Cancel", 0);
 }
 
 /* The room a split load had to give back (xt_pack.c's xp_owed): read it
@@ -711,6 +718,7 @@ static void ovl_xc_loaded(int r)
 {
     if (r == XT_F_OK) { ovl_xc_enter_editor(); xc_status("Scene opened"); return; }
     if (r == XT_F_SCENE) { ovl_xc_pack_fail(XC_R_SLOT); return; }
+    if (r == XT_F_NEEDPROG) { ovl_xc_pack_fail(-XC_R_SLOT); return; }   /* the program disk */
     xc_status(xc_ferr(r));
     xa_sfx(XA_SFX_INVALID);
 }
@@ -760,6 +768,7 @@ static void ovl_xc_leave(int after)
     xc_quit = 1;
 }
 
+static void ovl_xc_slot_do(void);
 static void ovl_xc_ask_answer(int b)
 {
     int kind, r;
@@ -796,8 +805,9 @@ static void ovl_xc_ask_answer(int b)
             if (xc_retry == XC_R_PICK) ovl_xc_use_pick();
             else if (xc_retry == XC_R_SLOT) ovl_xc_loaded(xt_files_load_slot((XTWord)xc_ask_arg));
             else if (xc_retry == XC_R_OWED) xt_kick();
+            else if (xc_retry == XC_R_SAVE) ovl_xc_slot_do();
             else xc_pk_shown = -1;          /* the tick asks for the preview again */
-        }
+        } else if (xc_retry == XC_R_SAVE) xc_status("Your scene is not saved.");
     } else if (kind == XC_A_WELCOME) {
         if (b == 0) { xc_preview_drop(); xc_wsel = 0; xc_go(XC_S_WELCOME); }
     }
@@ -827,6 +837,7 @@ static void ovl_xc_slot_do(void)
         xt_name_set(xc_sl_name);
         r = xt_files_save_slot((XTWord)xc_sl_sel);
         if (r == XT_F_OK) { xa_sfx(XA_SFX_SAVED); ovl_xc_cfg_save(); xc_go(xc_back); xc_status("Saved"); }
+        else if (r == XT_F_NEEDPROG) ovl_xc_pack_fail(-XC_R_SAVE);   /* asks for the program disk */
         else { xa_sfx(XA_SFX_INVALID); xc_status(xc_ferr(r)); xc_rows(23, 24); }
         return;
     }
@@ -878,7 +889,7 @@ static void ovl_xc_strip_do(int i)
     if (xc_tab == XC_T_SCENE) {
         switch (i) {
         case 0: if (xt_rm_b(XT_RM_FLAGS) & XT_RF_HEAT) xc_cmd_fx(xt_fx ^ XT_FX_FIRE);
-                else xc_status(xc_why(XT_R_NOHEAT)); break;
+                else xc_status(ovl_xc_why(XT_R_NOHEAT)); break;
         case 1: xc_cmd_fx(xt_fx ^ XT_FX_SNOW); break;
         case 2: f = (XT_FX_LIGHTS(xt_fx) + 1) % 3;
                 xc_cmd_fx((xt_fx & ~XT_FX_LIGHTS_MASK) | (f << XT_FX_LIGHTS_SHIFT)); break;
@@ -974,6 +985,9 @@ static void ovl_xc_key_panel(int a, int sc)
         return;
     }
     if (xc_screen == XC_S_SLOTS) {
+        /* the name takes a keypad digit as a digit (Num Lock on): the one
+         * place a keypad key is not navigation (DECISIONS, qa2-02) */
+        if (xc_sl_save && a >= '0' && a <= '9' && sc >= 0x47 && xc_sl_len < XT_NAME_LEN - 1) sc = 0;
         if (sc == XC_K_UP) { xc_sl_sel = (xc_sl_sel + 3) % 4; xc_rows(3, 17); }
         else if (sc == XC_K_DOWN) { xc_sl_sel = (xc_sl_sel + 1) % 4; xc_rows(3, 17); }
         else if (sc == XC_K_ENTER) ovl_xc_slot_do();
