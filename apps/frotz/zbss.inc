@@ -279,4 +279,19 @@ ZEXEC_SLACK  equ 1684                         ; 84
                                             ;   the name under it (SPEC.md
                                             ;   61.17)
 
-ZF_BSS_TOTAL equ 1811
+; Fullscreen scrollback. Only a single glyph row is staged; the document
+; stays in the existing history ring. DS and ES remain valid on kern_mega.
+%define zr_fsi        (os88_image_end + 1811)          ; FSI_SIZE
+%define zr_fontseg    (zr_fsi + FSI_SIZE)
+%define zr_font       (zr_fontseg + 2)
+%define zr_range      (zr_font + 2)
+%define zr_livelen    (zr_range + 2)
+%define zr_live       (zr_livelen + 2)                 ; ZW_MAXCOL bytes
+%define zr_top        (zr_live + ZW_MAXCOL)
+%define zr_last       (zr_top + 2)
+%define zr_origin     (zr_last + 2)
+%define zr_soft       (zr_origin + 2)
+%define zr_chars      (zr_soft + 1)                    ; ZR_COLS
+%define zr_band       (zr_chars + ZR_COLS)             ; ZR_COLS * 8
+
+%define ZF_BSS_TOTAL (1811 + FSI_SIZE + 8 + ZW_MAXCOL + 6 + 1 + ZR_COLS*9)

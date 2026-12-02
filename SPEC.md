@@ -120401,6 +120401,22 @@ keeps a **scrollback ring in a heap claim**, so the scroll bar is real and
 are taken before the input ring, so a story reading a character cannot swallow
 them.
 
+On a CGA with a text story and scrollback memory, **Story > Read Scrollback**
+(or Alt+Enter) opens the lower window's retained lines and current line in a
+640×200 exclusive reader. The interpreter pauses until Esc or Alt+Enter.
+The reader starts at the latest text, wraps stored lines wider than 80
+characters, and uses Up/Down for one text row, PgUp/PgDn for 25 rows and
+Home/End for the ends. Its position is independent of the window's scrollbar.
+
+In mode 06h, one arrow step presents four successive **two-scanline** moves.
+Each move writes the incoming 80-byte strip in each of the two 8 KiB banks,
+then sets the 6845 start address (R12:R13, in words) for vertical retrace.
+Both the origin and each strip wrap at the bank boundary, including a split
+inside a strip. F2 switches to fixed-origin redraw at the current position
+for cards with different wrap behaviour. Page jumps redraw at origin zero.
+Leaving the reader restores origin zero before §53 restores the desktop.
+
+
 **Nothing repaints more than it changed.** A new line is an `OSAPI_GFX_SCROLL`
 plus one repainted row, never a window repaint — `PERFORMANCE.md` Part 5 is the
 standing budget and a change that reintroduces a full repaint is a regression

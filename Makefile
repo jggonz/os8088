@@ -14095,7 +14095,7 @@ xt-lemmings: $(IMG360) $(BUILD)/lemmings360.img
 # os88disk.py has no long-name handling and fails hard rather than truncating.
 FROTZSRC := apps/frotz/frotz.asm apps/frotz/zbss.inc apps/frotz/zmem.inc \
             apps/frotz/ztext.inc apps/frotz/zobj.inc apps/frotz/zdict.inc \
-            apps/frotz/zwin.inc apps/frotz/zwin6.inc apps/frotz/zpic.inc \
+            apps/frotz/zwin.inc apps/frotz/zreader.inc apps/os88alt.inc apps/frotz/zwin6.inc apps/frotz/zpic.inc \
             apps/frotz/zsnd.inc apps/frotz/zio.inc apps/frotz/zexec.inc
 
 $(BUILD)/frotz.bin: $(FROTZSRC) apps/os88api.inc apps/os88ui.inc \
