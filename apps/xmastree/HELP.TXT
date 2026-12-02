@@ -49,8 +49,9 @@ the music plays:
   Auto      on a sound card's FM synthesizer (an AdLib or any Sound Blaster
             with the sound driver loaded), otherwise on the PC speaker
   FM        the sound card's FM synthesizer
-  Speaker   the PC speaker, which every PC has; each tune has its own
-            arrangement for it
+  Speaker   the one-voice arrangement for the PC speaker, which every PC
+            has; where the sound driver takes over the system's tones it
+            sounds through the sound card instead
   MIDI      a MIDI port, if the sound driver finds one
   Off       silence
 Music, sound effects, repeat, shuffle and effect quality can each be changed
@@ -85,10 +86,11 @@ CGA COLOUR
 XMASCGA.O88 is the full-screen four-colour CGA version of the same game. It
 reads its pictures from XMCGA.XPK. Choose Decorate > Colour CGA Screen and
 the game hands your scene over and closes; XMASCGA.O88 must be in the same
-folder or disk as XMASTREE.O88, and the game says "XMASCGA.O88 not found"
-if it is not. Start either program from the Program disk; when XMASCGA.O88 needs
-XMCGA.XPK and it is on another disk, insert the CGA colour disk when asked. Scenes saved in one open in the other. Leave takes you back to
-the desktop.
+folder or disk as XMASTREE.O88, and the game says "The colour CGA screen
+(XMASCGA.O88) is not here." if it is not. Start either program from the
+Program disk; when XMASCGA.O88 needs XMCGA.XPK and it is on another disk,
+insert the CGA colour disk when asked. Scenes saved in one open in the
+other. Leave takes you back to the desktop.
 
 HARD DISK
 Make a folder named XMASTREE on the hard disk and copy every file from every
