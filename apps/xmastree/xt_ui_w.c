@@ -627,19 +627,29 @@ void xu_draw(int i)
  * runtime repaints the window whole then), then draw what meets the strip -
  * every widget culled by its rect and margin BEFORE any drawing call.
  * Under an open dialog, a widget the dialog's panel covers is skipped. */
+/* The rebuild a moved layout owes (quietly: the runtime repaints the window
+ * whole then): 1 when it ran. The wake asks first (round 3 item 1: the
+ * build and the first strip each get a music tick of their own); the strip
+ * asks again, and finds it done. */
+int xt_ui_relayout(void)
+{
+    if (!xu_ready || (xt_lay == xu_lk[0] && xt_lr[XT_LR_CONT][0] == xu_lk[1] && xt_lr[XT_LR_CONT][1] == xu_lk[2]
+        && xt_lr[XT_LR_CONT][2] == xu_lk[3] && xt_lr[XT_LR_CONT][3] == xu_lk[4] && xt_bpp == xu_lk[5]))
+        return 0;
+    xu_lk[0] = xt_lay; xu_lk[1] = xt_lr[XT_LR_CONT][0]; xu_lk[2] = xt_lr[XT_LR_CONT][1];
+    xu_lk[3] = xt_lr[XT_LR_CONT][2]; xu_lk[4] = xt_lr[XT_LR_CONT][3]; xu_lk[5] = xt_bpp;
+    xu_quiet = 1;
+    xu_onw = 0; xu_nw = 0;
+    xu_build();
+    xu_focus_fix();
+    xu_quiet = 0;
+    return 1;
+}
+
 void xu_strip(int x, int y, int w, int h)
 {
     int i, x2, y2, g, k, rx, ry;
-    if (xt_lay != xu_lk[0] || xt_lr[XT_LR_CONT][0] != xu_lk[1] || xt_lr[XT_LR_CONT][1] != xu_lk[2]
-        || xt_lr[XT_LR_CONT][2] != xu_lk[3] || xt_lr[XT_LR_CONT][3] != xu_lk[4] || xt_bpp != xu_lk[5]) {
-        xu_lk[0] = xt_lay; xu_lk[1] = xt_lr[XT_LR_CONT][0]; xu_lk[2] = xt_lr[XT_LR_CONT][1];
-        xu_lk[3] = xt_lr[XT_LR_CONT][2]; xu_lk[4] = xt_lr[XT_LR_CONT][3]; xu_lk[5] = xt_bpp;
-        xu_quiet = 1;
-        xu_onw = 0; xu_nw = 0;
-        xu_build();
-        xu_focus_fix();
-        xu_quiet = 0;
-    }
+    xt_ui_relayout();
     x2 = x + w; y2 = y + h;
     xu_sx1 = x; xu_sy1 = y; xu_sx2 = x2 - 1; xu_sy2 = y2 - 1;
     rx = xt_lr[XT_LR_ROOM][0]; ry = xt_lr[XT_LR_ROOM][1];
@@ -678,6 +688,27 @@ void xu_strip(int x, int y, int w, int h)
  * table. Called under the lock once a slice: never draws, never invalidates. */
 /* qa1-14: the strip lies inside the open dialog's panel, which fills its
  * face - the renderer composes no room under it. Resident: once a strip. */
+/* round 3 item 5: the open dialog's panel drains first (xt_render.c) */
+int xt_ui_panel(int *r)
+{
+    int j;
+    if (!xu_dlg || !xu_ready) return 0;
+    for (j = 0; j < 4; j++) r[j] = xu_dr[j];
+    return 1;
+}
+
+/* round 3 item 2: the widget an input acted on - the one under a click
+ * (x >= 0), the focused one after a key - is the first rect drawn */
+void xu_prior(int x, int y)
+{
+    int i;
+    if (x < 0) i = xu_find(xu_fa, xu_fn);
+    else for (i = xu_nw - 1; i >= 0; i--)
+        if (x >= xu_wx[i] && y >= xu_wy[i] && x < xu_wx[i] + xu_ww[i] && y < xu_wy[i] + xu_wh[i]
+            && xu_wa[i] != A_NONE) break;
+    if (i >= 0) xt_prior(xu_wx[i], xu_wy[i], xu_ww[i], xu_wh[i]);
+}
+
 int xt_ui_covered(int x, int y, int w, int h)
 {
     return xu_dlg && xu_ready && x >= xu_dr[0] + 1 && y >= xu_dr[1] + 1

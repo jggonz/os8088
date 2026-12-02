@@ -276,28 +276,28 @@ static int xp_record_check(unsigned seg, unsigned off, unsigned len)
  * a 32 KB window is ~2 s between ticks on the XT), so the radio is PAUSED
  * across disk work - cleanly: xt_mus_hold, before an operation's first disk
  * call, takes every note off on every route (xa_pause: gkm_pause releases
- * all) when the radio plays; xt_mus_owe, at the operation's end, does NOT
- * resume - the timer resumes it once the operation is over (its repaint
- * drained, no selector or dialog of it still open: the choice that follows
- * a selector's thumbnail read, a question, an insert-disk prompt) and
- * XT_MUS_SETTLE more ticks have passed with no new disk work (xt_mus_tick):
- * the reads of one operation, a thumbnail read and the load a choice
- * starts, a room and its tree, sound no blip between them. A selector
- * that has sat 2 s (XT_MUS_BROWSE ticks) with no disk work and nothing
- * queued resumes it: the pick pauses it again for the load.
- * It resumes where it paused, at tempo: gkm_pause(0) restarts its clock, so
- * nothing is caught up. A screen that touches no disk never holds it.
- * XMASCGA has no such timer hook: there it resumes at the operation's end. */
+ * all) when the radio plays; xt_mus_owe, at the operation's end, sets a
+ * resume XT_MUS_SETTLE ticks on, which the music's next turn makes (the
+ * timer's or the one between two strips: xt_mus_tick) -
+ * whether or not the repaint is still draining: a repaint makes no disk
+ * call, and the music plays through it. A hold inside those ticks (the
+ * next read of one operation: a room and its tree) cancels them, so the
+ * reads of one operation sound no blip between them; separate operations
+ * (a selector's pictures, the load after the pick) are separate pauses.
+ * It resumes where it paused, at tempo: gkm_pause(0) restarts its clock,
+ * so nothing is caught up. XMASCGA has no such timer hook: there it
+ * resumes at the operation's end. (DECISIONS / RT-QUEUE section 5.) */
 #define XT_MUS_SETTLE 3
+#ifndef XT_CGA4
+extern int xu_pend;                     /* the UI's load still to run (xt_ui.c) */
+#endif
 static int xt_mus_held;                 /* the hold paused it (the user's pause is theirs) */
-int xt_mus_wait;                        /* drained ticks still to go before the resume */
-#define XT_MUS_BROWSE 36
-static int xt_mus_idle;                 /* a selector's idle ticks since the last disk work */
+int xt_mus_wait;                        /* a resume is owed, at xt_mus_due */
+static unsigned xt_mus_due;
 
 void xt_mus_hold(void)
 {
     xt_mus_wait = 0;
-    xt_mus_idle = 0;
     if (!xt_mus_held && xa_state() == XA_ST_PLAY) { xa_pause(1); xt_mus_held = 1; }
 }
 
@@ -306,21 +306,19 @@ void xt_mus_owe(void)
 #ifdef XT_CGA4
     if (xt_mus_held) { xt_mus_held = 0; xa_pause(0); }
 #else
-    if (xt_mus_held) xt_mus_wait = XT_MUS_SETTLE;
+    if (xt_mus_held) { xt_mus_wait = 1; xt_mus_due = os88_ticks() + XT_MUS_SETTLE; }
 #endif
 }
 
-/* A timer tick while a resume is owed. busy 1 (drawing, loading, a dialog
- * of the operation): nothing. busy 2 (a selector, idle): the radio resumes
- * once it has sat XT_MUS_BROWSE ticks with no disk work and nothing queued -
- * a quick pick stays one pause, a browse plays between its two (DECISIONS:
- * the dawdle adjustment). 0 (the operation is over): XT_MUS_SETTLE ticks. */
-void xt_mus_tick(int busy)
+void xt_mus_tick(void)                  /* the music's turn while a resume is owed:
+                                         * the timer's, or between two strips */
 {
-    if (busy == 1) { xt_mus_idle = 0; return; }
-    if (busy == 2) { if (++xt_mus_idle < XT_MUS_BROWSE) return; }
-    else if (--xt_mus_wait > 0) return;
-    xt_mus_idle = 0;
+    if ((int)(os88_ticks() - xt_mus_due) < 0) return;
+#ifndef XT_CGA4
+    /* more disk work is on its way - a click queued (the pick after a
+     * selection's read), a load the UI asked for: no blip before it */
+    if (os88_evq_pending() || xu_pend) return;
+#endif
     xt_mus_wait = 0;
     xt_mus_held = 0;
     xa_pause(0);                        /* from the same place, at tempo */
@@ -663,12 +661,13 @@ XTWord xt_hook_meta(XTWord kind, XTWord id, XTByte *dst, XTWord cap)
 {
     unsigned sc, n;
     int r;
+    xt_mus_hold();                      /* a stage's meta read is disk work too (qa3-09) */
     r = xp_locate((int)kind, (int)id, xt_depth_mono());
-    if (r) { xp_err = r; return 0; }
+    if (r) { xp_err = r; xt_mus_owe(); return 0; }
     n = XP_META_HEAD;
     if (n > xp_ent_len) n = xp_ent_len;
     sc = os88_mem_claim_p(XP_META_HEAD >> 4);
-    if (!sc) { xp_err = XP_E_NOMEM; return 0; }
+    if (!sc) { xp_err = XP_E_NOMEM; xt_mus_owe(); return 0; }
     r = xp_read_seg(xp_rd_pack, xp_ent_sec, sc, 0, n);
     n = 0;
     if (!r) {
@@ -681,6 +680,7 @@ XTWord xt_hook_meta(XTWord kind, XTWord id, XTByte *dst, XTWord cap)
         } else r = XP_E_DAMAGED;
     }
     os88_mem_free(sc);
+    xt_mus_owe();
     xp_err = r;
     return (XTWord)n;
 }
