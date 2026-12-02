@@ -97,8 +97,22 @@ names table (a def's name text id is its def id).
 
 Mono decorations are 1-bit ICONS (the `sprite` tonal plan): black for the
 darkest colours, a 50% checker for mid-dark ones, white otherwise, black line
-work where two colours meet, the silhouette ring always black, and a white
-halo outside it.
+work where two colours meet, the silhouette ring always black.
+
+The BANK adds the HALO (QA qa2-05, DECISIONS 2026-12-01) to every mono
+sprite of the tree and lights tabs and of the room tab except the flat
+FLOORBACK coverings (rug, tree skirt): the mask grows one pixel all round
+(8-neighbour) as WHITE ink, the old edge is the 1-px black outline, and the
+body is mostly white - its 50% checker cleared, its solid black features
+kept - so white ring / black line / white body reads on white, on black and
+on any dither (the tree's foliage, a patterned floor, a brick wall). A bulb
+is solid white lit and a black dot dim, ringed either way. The colour and CGA
+forms are only re-framed with key so every depth keeps one size and pivot:
+the def grows 2 rows (0 or 8 columns: a shift inside the width when it has
+the room) and its pivot by the same offset; sprite indices never move. A def
+that fits the 40-row palette cell only without those 2 rows and has no icon
+keeps its height and loses the top and bottom ring rows (the Nutcracker); the
+Angel instead uses its own small form as its palette icon (`icon = "@small"`).
 
 ## The row map
 
