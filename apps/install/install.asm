@@ -366,10 +366,12 @@ in_paintpage:
     add dx, IN_HY
     call in_heading
     call in_ink
-    call in_run
+    call in_type_heading
     pop dx
     push dx                         ; --- the rule under the heading ---------
-    mov bx, dx
+    xor bh, bh
+    mov bl, [in_headlift]
+    add bx, dx
     add bx, IN_RY
     mov dx, bx
     mov ax, cx
@@ -379,7 +381,10 @@ in_paintpage:
     call OSAPI_GFX_FILL             ; the pen is black: in_ink set it
     pop cx
     pop dx
-    add dx, IN_L0                   ; --- the body ----------------------------
+    xor ax, ax                      ; --- the body ----------------------------
+    mov al, [in_headlift]
+    add dx, ax
+    add dx, IN_L0
     mov si, in_lines
     mov di, IN_NL
 .line:
@@ -387,7 +392,7 @@ in_paintpage:
     mov si, [si]
     or si, si
     jz .blank
-    call in_run
+    call in_type_body
 .blank:
     pop si
     inc si
@@ -614,7 +619,7 @@ in_hint:
     or si, si
     jz .nohint
     call in_ink
-    call in_run
+    call in_type_body
 .nohint:
     pop si
     jmp in_btns
@@ -2309,8 +2314,8 @@ in_ended:
     add cx, IN_LX
     add dx, IN_HY
     push si
-    mov si, [in_head]               ; padded to one length: its own erase
-    call in_run
+    mov si, [in_head]
+    call in_type_heading
     pop si
     jmp in_btns
 .out:
@@ -2617,7 +2622,7 @@ in_picked:
     call in_bodyrow
     mov si, [in_lines+10]
     call in_ink
-    call in_run
+    call in_type_body
     pop si
 .h:
     jmp in_hint
@@ -2652,7 +2657,7 @@ in_newsp:
     mov si, in_s_blank
 .draw:
     call in_ink
-    call in_run
+    call in_type_body
     pop si
     add si, 2
     add dx, [in_linep]
@@ -3073,6 +3078,7 @@ in_ab3:     db 'Contributed by Jorge Gonzalez', 0
 %include "os88dec.inc"
 %define OS88UI_ABOUT
 %define OS88UI_RAD
+%define OS88UI_RAD_RUN in_type_radio
 %define OS88UI_NOGCHECK
 %include "os88ui.inc"
 %define OS88SOCK_STATE              ; ...and net_find asks NSTF_SOCK as well
@@ -3080,6 +3086,7 @@ in_ab3:     db 'Contributed by Jorge Gonzalez', 0
 %include "install/drivers.inc"
 
 IN_IBSZ     equ 44
+%include "install/setup-type.inc"
 %include "install/setup-face.inc"
 %include "install/setup-art-layout.inc"
 
@@ -3158,4 +3165,4 @@ in_step_p   equ in_steps_y + 2
 in_art_seg  equ in_step_p + 1
 in_focusmark equ in_art_seg + 2
 in_face_end equ in_focusmark + 1
-IN_BSS      equ in_face_end - os88_image_end
+IN_BSS      equ in_type_end - os88_image_end

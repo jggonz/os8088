@@ -148,7 +148,7 @@ class CopyWatch:
         # The log is an opaque run on each row of the work pane. Sample
         # those runs rather than the box's border or the heading.
         x = wz.word("in_workx") + self.LOG_LEFT
-        y = wz.word("in_worky") + self.LOG_TOP
+        y = wz.word("in_worky") + self.LOG_TOP + wz.byte("in_headlift")
         width = IW.LOGC * self.GLYPH
         pixels = b"".join(
             bytes(row[x:x + width])
