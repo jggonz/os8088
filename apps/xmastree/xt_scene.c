@@ -129,6 +129,16 @@ int xt_tree_canopy(XTInt lx, XTInt ly)
     return (VTB(XT_TM_GRID + (idx >> 3)) >> (idx & 7)) & 1;
 }
 
+/* The bounds in xt_bx1..by2 lie wholly inside the foliage profile: four corners and the middle (qa2-14). */
+int xt_item_hidden(void)
+{
+    XTInt tx = xt_tree_x(), ty = xt_tree_y(), x1, y1, x2, y2;
+    if (xt_bx2 < xt_bx1 || xt_by2 < xt_by1) return 0;
+    x1 = (XTInt)(xt_bx1 - tx); y1 = (XTInt)(xt_by1 - ty); x2 = (XTInt)(xt_bx2 - tx); y2 = (XTInt)(xt_by2 - ty);
+    return xt_tree_canopy(x1, y1) && xt_tree_canopy(x2, y1) && xt_tree_canopy(x1, y2) && xt_tree_canopy(x2, y2)
+        && xt_tree_canopy((XTInt)((x1 + x2) >> 1), (XTInt)((y1 + y2) >> 1));
+}
+
 XTInt xt_tree_x(void)
 {
     XTInt v = (XTInt)(xt_anchor_x(xt_anchor) - (XTInt)VTW(XT_TM_PIVX));
@@ -280,8 +290,9 @@ void xt_bounds_rec(const XTByte *r)
     } else {
         if (fl & XT_DF_SNAPBASE) { x = xt_tree_base_x(); y = xt_tree_base_y(); }
         else if (surf >= XT_S_TREE) { x = (XTInt)(x + tx); y = (XTInt)(y + ty); }
-        xt_bx1 = (XTInt)(x - px); xt_by1 = (XTInt)(y - py);
-        xt_bx2 = (XTInt)(xt_bx1 + (XTInt)w - 1); xt_by2 = (XTInt)(xt_by1 + (XTInt)h - 1);
+        xt_look(d, r[1], surf, x, y);   /* its look on this tree: a small topper (qa1-12) */
+        xt_bx1 = (XTInt)xt_look_x; xt_by1 = (XTInt)xt_look_y;
+        xt_bx2 = (XTInt)(xt_bx1 + xt_look_w - 1); xt_by2 = (XTInt)(xt_by1 + xt_look_h - 1);
     }
     if (xt_bx1 < 0) xt_bx1 = 0;
     if (xt_by1 < 0) xt_by1 = 0;
@@ -319,6 +330,7 @@ static XTInt xt_abs(XTInt v) { return v < 0 ? (XTInt)-v : v; }
 static XTInt xt_cx, xt_cy, xt_lx, xt_ly;
 static XTWord xt_occ[3];    /* used topper / drape / string indices */
 static XTByte xt_pfl;       /* def flags of the test in progress */
+static XTByte xt_ph;        /* its sprite height (a topper's reach above the tree) */
 
 static int xt_cheb(XTInt dx, XTInt dy)
 {
@@ -384,7 +396,7 @@ static int xt_try(XTByte s)
             if (d < best) { best = d; bi = (int)i; }
         }
         if (bi < 0) return XT_R_NOANCHOR;
-        if (xt_lx < 0 || xt_lx >= (XTInt)VTW(XT_TM_W) || xt_ly < 0 || xt_ly >= (XTInt)VTW(XT_TM_H)) return XT_R_FAR;
+        if (xt_lx < -16 || xt_lx >= (XTInt)VTW(XT_TM_W) + 16 || xt_ly < -(XTInt)xt_ph || xt_ly >= (XTInt)VTW(XT_TM_H)) return XT_R_FAR;   /* the box grown by the topper's height above and 16 px aside */
         xt_pt_x = (XTInt)VTW(XT_TM_TOPPER + 4 * (XTWord)bi);
         xt_pt_y = (XTInt)VTW(XT_TM_TOPPER + 4 * (XTWord)bi + 2);
         xt_pt_attach = (XTByte)(s | (bi << 4));
@@ -424,7 +436,7 @@ int xt_try_surface(XTWord def, XTByte s, XTInt x, XTInt y)
     XTDef *d = xt_def(def);
     int r;
     if (!d) return XT_R_NODEF;
-    xt_pfl = d->flags;
+    xt_pfl = d->flags; xt_ph = d->h;
     xt_cx = x; xt_cy = y; xt_lx = (XTInt)(x - xt_tree_x()); xt_ly = (XTInt)(y - xt_tree_y());
     xt_occ[0] = xt_occ[1] = xt_occ[2] = 0;
     r = xt_try(s);
@@ -454,7 +466,7 @@ int xt_place_test_ex(XTWord defid, XTInt x, XTInt y, XTInt ign)
     d = xt_def(defid);
     if (!d) { xt_pt_reason = XT_R_NODEF; return 0; }
     if (!xt_room || !xt_tree) { xt_pt_reason = XT_R_NOSCENE; return 0; }
-    surf = d->surf; xt_pfl = d->flags;
+    surf = d->surf; xt_pfl = d->flags; xt_ph = d->h;
     xt_cx = x; xt_cy = y; xt_lx = (XTInt)(x - xt_tree_x()); xt_ly = (XTInt)(y - xt_tree_y());
     pre = 0; same = 0;
     xt_occ[0] = xt_occ[1] = xt_occ[2] = 0;
@@ -486,6 +498,9 @@ int xt_place_test_ex(XTWord defid, XTInt x, XTInt y, XTInt ign)
     xt_bounds_rec(xt_pt_rec);
     xt_pt_bx1 = xt_bx1; xt_pt_by1 = xt_by1; xt_pt_bx2 = xt_bx2; xt_pt_by2 = xt_by2;
     xt_pt_room();
+    s = (XTByte)(xt_pt_attach & 7);
+    if (!xt_pt_reason && (s == XT_S_WALL || s == XT_S_FLOORBACK) && !(xt_pfl & XT_DF_SNAPBASE) && xt_item_hidden())
+        xt_pt_reason = XT_R_HIDDEN;
     if (pre) xt_pt_reason = pre;
     return xt_pt_reason == 0;
 }
@@ -529,13 +544,23 @@ int xt_activate(XTWord room, XTWord tree)
     return 0;
 }
 
+int xt_start_part;
+
 int xt_scene_start(XTWord room, XTWord tree, XTWord anchor)
 {
     XTWord s;
-    int r;
+    int r, part;
     if (room < 1 || room > 16 || tree < 1 || tree > 16) return XT_R_BADARG;
     r = xt_activate(room, tree);
-    if (r) return r;
+    if (r) {
+        /* two loads (DECISIONS qa2-08): the part that loaded is the new
+         * scene's now - a Retry asks only for the other, a Cancel keeps it */
+        part = 0;
+        if (room != xt_room && xt_art_have(1, room)) { xt_room = (XTByte)room; part |= 1; }
+        if (tree != xt_tree && xt_art_have(2, tree)) { xt_tree = (XTByte)tree; part |= 2; }
+        if (!part) return r;
+        xt_start_part |= part;
+    }
     for (s = 0; s < XT_ITEMS_MAX; s++) os88_memset(&xt_item[s], 0, sizeof(XTItem));
     xt_order_rebuild();
     xt_anchor = (XTByte)(anchor < VRB(XT_RM_NANCHOR) ? anchor : 0);
@@ -545,5 +570,6 @@ int xt_scene_start(XTWord room, XTWord tree, XTWord anchor)
     xt_scr_kind = 0;
     xt_rev = 0; xt_saved_rev = 0;
     xt_dirty_all();
-    return 0;
+    if (!r) xt_start_part = 0;
+    return r;
 }

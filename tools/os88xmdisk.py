@@ -31,11 +31,8 @@ words the program's "insert the disk" dialog uses) is the one file that differs
 disk to disk; copied over one another it is harmless. Pack files are raw,
 never CZ-wrapped: the program reads them by offset.
 
-FILES NOT BUILT YET are PENDING: the colour CGA sibling (XMASCGA.O88 and
-XMCGA.XPK, XMASTREE-SPEC 14) and the 360KB starter pack (XMSTART.XPK). A
-pending file is sized from an ESTIMATE written beside it and marked `est` in
-every table, so the plan stays honest while the lane that builds it catches up;
-`build` leaves a pending file off the image and says so.
+EVERY file the plan names must be built: a missing one is an error (a disk that
+silently shipped without a file the guide promises was a real defect).
 """
 import argparse
 import os
@@ -59,7 +56,7 @@ GEOM_NAME = {1440: "1.44 MB", 1200: "1.2 MB", 720: "720 KB", 360: "360 KB"}
 # ---------------------------------------------------------------- the files
 # name on the disk -> (source relative to the build dir, or "@" repo-relative;
 # the label the program shows in its insert-disk dialog; the estimate in bytes
-# when the file may still be pending; what it holds, in the player's words).
+# the (now unused) estimate in bytes; what it holds, in the player's words).
 FILES = {
     "XMASTREE.O88": ("xmastree.o88", None, None, "the program"),
     "HELP.TXT": ("@apps/xmastree/HELP.TXT", None, None, "the help text"),
@@ -71,7 +68,6 @@ FILES = {
                     "rooms 9 to 16 in colour"),
     "XMMONO.XPK": ("xmastree/XMMONO.XPK", "Black and white set", None,
                    "every room and every tree in black and white"),
-    # pending lanes (estimate = the lane's last built size, or a guess)
     "XMCGA.XPK": ("xmastree/XMCGA.XPK", "CGA colour set", None,
                   "every room and tree in four-colour CGA"),
     "XMASCGA.O88": ("xmascga.o88", None, None,
@@ -85,10 +81,10 @@ FILES = {
 # a complete game (every tree and Kyiv in colour, every room in black and
 # white) and a rooms disk. 360 KB: four disks; the program disk carries a
 # small starter pack so a first scene needs no swap on either kind of machine.
-# XMASCGA.O88 sits beside XMASTREE.O88 on every program disk (the windowed
-# program starts it BY NAME from its own folder, XMASTREE-SPEC 14) and again
-# beside XMCGA.XPK, so a CGA-colour player can also run it from the disk that
-# holds its pictures with no swap at all.
+# XMASCGA.O88 sits beside XMASTREE.O88 on every PROGRAM disk only (the windowed
+# program starts it BY NAME from its own folder, XMASTREE-SPEC 14, and a program
+# started from a content disk could not save and would take it for its home);
+# the content disks carry XMCGA.XPK, asked for by name.
 ALL = ["XMASTREE.O88", "HELP.TXT", "XMBASE.XPK", "XMROOM1.XPK", "XMROOM2.XPK",
        "XMMONO.XPK", "XMCGA.XPK", "XMASCGA.O88"]
 DISKS = [
@@ -100,7 +96,7 @@ DISKS = [
          files=["XMASTREE.O88", "HELP.TXT", "XMBASE.XPK", "XMMONO.XPK",
                 "XMASCGA.O88"]),
     dict(img="xmastree720b.img", kb=720, set=2, of=2, title="Rooms and CGA disk",
-         files=["XMROOM1.XPK", "XMROOM2.XPK", "XMCGA.XPK", "XMASCGA.O88"]),
+         files=["XMROOM1.XPK", "XMROOM2.XPK", "XMCGA.XPK"]),
     dict(img="xmastree360.img", kb=360, set=1, of=4, title="Program disk",
          files=["XMASTREE.O88", "HELP.TXT", "XMSTART.XPK", "XMASCGA.O88"]),
     dict(img="xmastree360b.img", kb=360, set=2, of=4,
@@ -110,8 +106,15 @@ DISKS = [
          title="Colour trees and rooms 9-16 disk",
          files=["XMBASE.XPK", "XMROOM2.XPK"]),
     dict(img="xmastree360d.img", kb=360, set=4, of=4, title="CGA colour disk",
-         files=["XMASCGA.O88", "XMCGA.XPK"]),
+         files=["XMCGA.XPK"]),
 ]
+
+
+def is_program(d):
+    """Only a disk that carries XMASTREE.O88 has SYSTEM/APPDATA: a save goes to
+    the disk the program was started from, so a content disk with the folder
+    could take one when swapped in (QA qa2-01 damaged one that way)."""
+    return "XMASTREE.O88" in d["files"]
 
 
 def build_dir(arg):
@@ -127,7 +130,7 @@ ASSUME = {}                     # name -> bytes: `--assume XMASTREE.O88=262144`
 
 
 def file_size(name, bdir):
-    """(bytes, estimated?) - the real size, or the estimate when pending."""
+    """(bytes, estimated?) - the real size (an --assume what-if is `estimated`)."""
     if name in ASSUME:
         return ASSUME[name], True
     p = src_path(name, bdir)
@@ -160,6 +163,8 @@ def disk_text(d):
     if d["of"] > 1 and d["set"] > 1:
         out.append("Play from the Program disk. The game asks for this")
         out.append("disk when you choose something that is kept on it.")
+    if not is_program(d):
+        out.append("Nothing is saved on this disk: scenes go to the Program disk.")
     out.append("To install on a hard disk, copy every file of every")
     out.append("disk of the set into one folder named XMASTREE.")
     return "\r\n".join(out) + "\r\n"
@@ -174,7 +179,7 @@ def plan(bdir):
         for n in d["files"]:
             sz, est = file_size(n, bdir)
             fl.append((n, sz, clusters(sz, cb), est))
-        fixed = 2 + clusters(len(disk_text(d)), cb)       # folders, XMDISK.TXT
+        fixed = (2 if is_program(d) else 0) + clusters(len(disk_text(d)), cb)  # folders, XMDISK.TXT
         if any(n.endswith(".O88") for n in d["files"]):
             fixed += 1                                    # ASSOC.DAT
         used = fixed + sum(c for _, _, c, _ in fl)
@@ -252,16 +257,14 @@ def build_one(d, bdir, out_dir):
     for n in d["files"]:
         p = src_path(n, bdir)
         if not os.path.exists(p):
-            if FILES[n][2] is not None:     # pending: leave it off, say so
-                missing.append(n)
-                continue
-            raise SystemExit("os88xmdisk: %s is not built (%s)" % (n, p))
+            raise SystemExit("os88xmdisk: %s is not built (%s): `make xmastree xmascga`"
+                             % (n, p))
         args.append(p)
     args.append(os.path.join(sd, "XMDISK.TXT"))
     img = os.path.join(out_dir, d["img"])
     disk = [sys.executable, os.path.join(ROOT, "tools", "os88disk.py")]
     r = subprocess.run(disk + ["-o", img, "--size", str(d["kb"])] + args +
-                       ["--folder", "SYSTEM/APPDATA"],
+                       (["--folder", "SYSTEM/APPDATA"] if is_program(d) else []),
                        capture_output=True, text=True, cwd=ROOT)
     txt = (r.stdout + r.stderr).strip()
     if r.returncode:
@@ -277,7 +280,7 @@ def build_one(d, bdir, out_dir):
         return 1
     used = int(m.group(1))
     free = nclus - used
-    note = "  [pending, not on the image: %s]" % " ".join(missing) if missing else ""
+    note = ""
     print("%s: %d of %d clusters, %d free%s" % (d["img"], used, nclus, free, note))
     if free < SPARE:
         print("os88xmdisk: %s keeps only %d clusters free (need %d). Move a file "
@@ -365,7 +368,7 @@ def cmd_stage(a):
     for n in BUNDLE_ORDER:
         p = src_path(n, bdir)
         if not os.path.exists(p):
-            continue
+            raise SystemExit("os88xmdisk: %s is not built (%s)" % (n, p))
         sz = os.path.getsize(p)
         if tot + sz > cap:
             left.append(n)

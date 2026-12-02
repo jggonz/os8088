@@ -19,13 +19,18 @@ static int xu_fcard;            /* a card's name font */
  * the input path (a disk read: never from a paint) and dropped when the
  * selector closes; a card draws its picture with xr_pic when the part is
  * here and fits the card, else its drawn stand-in. */
+static int xu_thumb_off;        /* the program disk was declined: cards go without pictures */
 void xu_thumb_need(void)
 {
     int kind, id;
-    if (xu_scr != XU_S_SPACE && xu_scr != XU_S_TREE) { xt_thumb_close(); return; }
+    if (xu_scr != XU_S_SPACE && xu_scr != XU_S_TREE) { xt_thumb_close(); xu_thumb_off = 0; return; }
+    if (xu_thumb_off || xu_dlg) return;
     kind = xu_scr == XU_S_SPACE ? XP_KIND_ROOM : XP_KIND_TREE;
     id = xu_spage * xu_cpp_sel + 1;
-    if (!xt_thumb_at(kind, id)) xt_thumb_open(kind, id);
+    /* the pictures' part is on the program disk: ask for it, never a
+     * silent stand-in (qa3-04); Cancel leaves the cards their names */
+    if (!xt_thumb_at(kind, id) && xt_thumb_open(kind, id) < 0
+        && (xp_err == XP_E_MISSING || xp_err == XP_E_NODISK)) xu_needprog(-2);
 }
 
 static unsigned char xu_th[4];
@@ -130,13 +135,14 @@ static void xu_welcome(int cx, int cy, int cw, int ch)
     yy += fb + 2;
     xu_add(K_LABEL, A_NONE, XT_C_WHITE, px + 6, yy, pw - 12, fh, TU_TAGLINE, F_CENTRE);
     yy += fh + (compact ? 4 : 12);
-    /* six buttons: one column, or two columns of three on COMPACT */
-    bw = compact ? (pw - 30) / 2 : 200;
+    /* six buttons: one column, or two columns of three on COMPACT - each
+     * in byte columns of its own (the strip cutter draws it once) */
+    bw = compact ? xu_row(px + 6, pw - 12, 2) : 200;
+    i = compact ? xu_rx : (px + (pw - bw) / 2) & ~7;
     for (k = 0; k < 6; k++) {
         col = compact ? k / 3 : 0;
-        xu_cg = G_BTNS; xu_add(K_BTN, A_NEW + k, 0,
-            compact ? px + 10 + col * (bw + 10) : px + (pw - bw) / 2,
-            yy + (compact ? k % 3 : k) * (bh + (compact ? 3 : 6)), bw, bh, TU_NEWSCENE + k,
+        xu_cg = G_BTNS; xu_add(K_BTN, A_NEW + k, 0, i + col * bw,
+            yy + (compact ? k % 3 : k) * (bh + (compact ? 3 : 6)), compact ? bw - 6 : bw, bh, TU_NEWSCENE + k,
             F_FOC | (k == 0 ? F_PRIM : 0) | (k == 1 && !xu_usable() ? F_DIS : 0));
     }
     yy += (compact ? 3 : 6) * (bh + (compact ? 3 : 6));
@@ -177,16 +183,16 @@ static void xu_selector(int cx, int cy, int cw, int ch)
     } else yy += fb + 3;
     /* the cards */
     cols = 4;
-    cw2 = (cw - 20) / cols;
+    cw2 = xu_row(cx + 10, cw - 20, cols);       /* a byte-column slot a card */
     bh = fh + (compact ? 4 : 10);
     cards_h = cy + ch - (compact ? 2 * (bh + 3) + 6 : bh + 14 + fh + 12 + 8) - yy;
     chh = xu_cpp_sel == 4 ? cards_h : cards_h / 2;
-    gx = cx + 10; gy = yy;
+    gx = xu_rx; gy = yy;
     first = xu_spage * xu_cpp_sel + 1;
     for (k = 0; k < xu_cpp_sel; k++) {
         n = first + k;
         xu_xk = n * 3 + (n == xu_sel_id() ? 1 : 0) + (xt_thumb_at(xu_scr == XU_S_SPACE ? XP_KIND_ROOM : XP_KIND_TREE, n) ? 64 : 0);
-        xu_cg = G_LIST; xu_add(K_CARD, A_CARD, k, gx + (k % cols) * cw2 + 2, gy + (k / cols) * chh + 2, cw2 - 4, chh - 4,
+        xu_cg = G_LIST; xu_add(K_CARD, A_CARD, k, gx + (k % cols) * cw2, gy + (k / cols) * chh + 2, cw2 - 4, chh - 4,
             xu_scr == XU_S_SPACE ? XU_CAT(XU_CAT_CITY + n) : XU_CAT(XU_CAT_TREE + n),
             F_FOC | (n == xu_sel_id() ? F_ON : 0));
     }
@@ -194,10 +200,11 @@ static void xu_selector(int cx, int cy, int cw, int ch)
     /* the page row */
     p = xu_cpy(xu_sq[1], TU_PAGE);
     xu_num(xu_cat(xu_num(p, xu_spage + 1), TU_OF), pages);
-    k = compact ? 70 : 130;
-    xu_cg = G_TABS; xu_add(K_BTN, A_PPREV, 0, cx + cw / 2 - k - 70, yy, k, bh, TU_PREVPAGE, F_FOC | (xu_spage ? 0 : F_DIS));
-    i = xu_add(K_LABEL, A_NONE, XT_C_WHITE, cx + cw / 2 - 66, yy, 132, bh, xu_sq[1], F_CENTRE);
-    xu_cg = G_TABS; xu_add(K_BTN, A_PNEXT, 0, cx + cw / 2 + 70, yy, k, bh, TU_NEXTPAGE,
+    k = compact ? 72 : 128;
+    i = (cx + cw / 2) & ~7;                     /* the row's middle, on the grid */
+    xu_cg = G_TABS; xu_add(K_BTN, A_PPREV, 0, i - 72 - k, yy, k - 6, bh, TU_PREVPAGE, F_FOC | (xu_spage ? 0 : F_DIS));
+    xu_add(K_LABEL, A_NONE, XT_C_WHITE, i - 64, yy, 128, bh, xu_sq[1], F_CENTRE);
+    xu_cg = G_TABS; xu_add(K_BTN, A_PNEXT, 0, i + 72, yy, k - 6, bh, TU_NEXTPAGE,
         F_FOC | (xu_spage + 1 < pages ? 0 : F_DIS));
     yy += bh + (compact ? 3 : 8);
     /* the radio, Back and Use This */
@@ -206,11 +213,13 @@ static void xu_selector(int cx, int cy, int cw, int ch)
         xu_add(K_PANEL, A_NONE, 0, cx + 14, by - 6, cw / 2 - 24, bh + 12, 0, 0);
         xu_radio_build(cx + 24, by, cw / 2 - 44, bh, 0);
     } else xu_radio_build(cx + 10, by, cw / 2 - 20, bh, 0);   /* one row with Back and Use */
-    k = compact ? (cw - 40) / 4 : 120;
-    xu_cg = G_BTNS; xu_add(K_IBTN, A_BACK, XT_S_UNDO, cx + cw - 2 * k - (compact ? 20 : 34), by,
-        compact ? k : k - 20, bh, TU_BACK, F_FOC);
-    xu_cg = G_BTNS; xu_add(K_IBTN, A_USE, XT_S_TREEIC, cx + cw - k - (compact ? 12 : 34) - (compact ? 0 : 40), by,
-        compact ? k : k + 40, bh, xu_scr == XU_S_SPACE ? TU_USESPACE : TU_USETREE, F_FOC | F_PRIM);
+    /* Back and Use This: right-aligned slots on the grid */
+    i = (cx + cw - (compact ? 10 : 24)) & ~7;
+    k = compact ? ((cw / 2 - 16) / 2) & ~7 : 168;
+    xu_cg = G_BTNS; xu_add(K_IBTN, A_BACK, XT_S_UNDO, i - k - (compact ? k : 112), by,
+        (compact ? k : 112) - 6, bh, TU_BACK, F_FOC);
+    xu_cg = G_BTNS; xu_add(K_IBTN, A_USE, XT_S_TREEIC, i - k, by,
+        k - 6, bh, xu_scr == XU_S_SPACE ? TU_USESPACE : TU_USETREE, F_FOC | F_PRIM);
 }
 
 /* the status line of a full-screen panel */
@@ -226,7 +235,11 @@ static void xu_scr_status(void)
         p = xu_num(xu_cat(xu_num(p, a), TU_DASHN), a + xu_cpp_sel - 1);
         xu_cat(p, TU_OF16);
         p = xu_sq[0];
+        if (xu_thumb_off) p = (char *)TU_NOPICS;     /* the program disk was declined (qa3-04) */
     }
+#ifdef XU_WDEBUG
+    p = xu_wdb;
+#endif
     xu_cf = xu_fsm; xu_add(K_TEXTBAR, A_NONE, XT_C_BLACK, xt_lr[XT_LR_STAT][0], xt_lr[XT_LR_STAT][1],
         xt_lr[XT_LR_STAT][2] - 16, xt_lr[XT_LR_STAT][3], p, 0);
 }
@@ -290,6 +303,26 @@ static void xu_begin(const char *msg)
     xu_say(msg);
 }
 
+/* a stage's counts as "N of M" into xu_sq[1]; the question's second line */
+static void xu_stage_line(const char *head, const char *tail)
+{
+    char *p;
+    p = xu_num(xu_cpy(xu_sq[1], head), xt_stage_removed());
+    p = xu_num(xu_cat(p, TU_OF), xt_stage_total());
+    xu_cat(p, tail);
+}
+
+/* A new scene has started: no slot's yet, named after its room */
+static void xu_start_done(const char *msg)
+{
+    xt_start_part = 0;
+    xt_cur_slot = 255;
+    xu_cpy(xu_sb, XU_CAT(XU_CAT_CITY + xt_room));
+    xt_name_set(xu_sb);
+    xt_scene_mark_saved();
+    xu_begin(msg);
+}
+
 /* Ask for the pending work (xu_pend): it runs from the next wake, on the
  * wake's shallow stack, never from inside the click or key that asked -
  * a room or tree load reached 416 of the UI task's 512 bytes from there
@@ -300,27 +333,40 @@ void xu_run_pend(void)
     xt_kick();
 }
 
-/* Run the work an insert-disk dialog may retry (from xt_wake only). */
-void xu_do_pend(void)
+/* Run the work an insert-disk dialog may retry (from xt_wake only); r is
+ * the answer of the load xt_wake already ran for P_START/TREE/ROOM/SLOT. */
+void xu_do_pend(int r)
 {
-    int r, p;
+    int p;
     p = xu_pend;
     xu_pend = P_NONE;
     switch (p) {
     case P_START:
-        xt_stage_cancel();
-        r = xt_scene_start((XTWord)xu_selroom, (XTWord)xu_seltree, 0);
         if (r == XT_R_NOMEDIA || r == XT_R_BADMETA) { xu_pend = P_START; xu_disk(xp_err); return; }
         if (r) { xu_say(xu_reason(r)); return; }
-        xt_cur_slot = 255;              /* a new scene is no slot's yet */
-        xu_cpy(xu_sb, XU_CAT(XU_CAT_CITY + xu_selroom));
-        xt_name_set(xu_sb);
-        xt_scene_mark_saved();
-        xu_begin(TU_NEWHINT);
+        xu_start_done(TU_NEWHINT);
+        return;
+    case P_STAGET:
+    case P_STAGER:                      /* the selector's choice, staged in the wake */
+        if (r) {
+            xt_stage_cancel();
+            if (r == XT_R_NOMEDIA || r == XT_R_BADMETA) { xu_pend = p; xu_disk(xp_err); }
+            else xu_say(xu_reason(r));
+            return;
+        }
+        xu_pmode = 0;
+        /* ask whenever something is placed there, so a reset is always on
+         * offer; a bare tree or room has nothing to ask (DECISIONS qa1-06) */
+        if (!xt_stage_total()) {
+            xu_pend = p == P_STAGET ? P_TREE : P_ROOM;
+            xu_run_pend();
+            return;
+        }
+        xu_stage_line(TU_STAGEHEAD, p == P_STAGET ? TU_STAGETREE : TU_STAGEROOM);
+        xu_ask(p == P_STAGET ? Q_TREE : Q_ROOM, p == P_STAGET ? TU_Q_TREE1 : TU_Q_ROOM1, xu_sq[1]);
         return;
     case P_TREE:
     case P_ROOM:
-        r = p == P_TREE ? xt_cmd_set_tree((XTByte)xu_pmode) : xt_cmd_set_room((XTByte)xu_pmode, 0);
         if (r == XT_R_NOMEDIA || r == XT_R_BADMETA) { xu_pend = p; xu_disk(xp_err); return; }
         xt_fx_reset();
         xt_select(-1);
@@ -328,9 +374,8 @@ void xu_do_pend(void)
         xu_ed_after(r, p == P_TREE ? TU_TREECHANGED : TU_ROOMCHANGED);
         return;
     case P_SLOT:
-        xt_stage_cancel();
-        r = xt_files_load_slot((XTWord)xu_parg);
         if (r == XT_F_SCENE) { xu_pend = P_SLOT; xu_disk(xp_err); return; }
+        if (r == XT_F_NEEDPROG) { xu_pend = P_SLOT; xu_needprog(-1); return; }  /* Retry loads again */
         if (r != XT_F_OK) { xu_fmsg(r); return; }
         xt_cfg[XT_CFG_SLOT] = (XTByte)xu_parg;
         xu_begin(TU_LOADED);
@@ -356,15 +401,6 @@ void xu_do_pend(void)
     }
 }
 
-/* a stage's counts as "N of M" into xu_sq[1]; the question's second line */
-static void xu_stage_line(const char *head, const char *tail)
-{
-    char *p;
-    p = xu_num(xu_cpy(xu_sq[1], head), xt_stage_removed());
-    p = xu_num(xu_cat(p, TU_OF), xt_stage_total());
-    xu_cat(p, tail);
-}
-
 /* Use This Space / Use This Tree */
 void xu_sel_use(void)
 {
@@ -372,21 +408,40 @@ void xu_sel_use(void)
     tree = xu_scr == XU_S_TREE;
     if (!xu_chg) {
         if (!tree) { xu_go(XU_S_TREE); return; }
+        xt_start_part = 0;              /* a new start, not a Retry of one */
         xu_pend = P_START;
         xu_run_pend();
         return;
     }
     if ((tree ? xu_seltree : xu_selroom) == (tree ? xt_tree : xt_room)) { xu_go(XU_S_EDIT); return; }
-    r = tree ? xt_stage_tree((XTWord)xu_seltree) : xt_stage_room((XTWord)xu_selroom);
-    if (r) { xt_stage_cancel(); xu_disk(xp_err); return; }
-    xu_pmode = 0;
-    if (!xt_stage_total() || !xt_stage_removed()) {      /* nothing would be lost: no question */
-        xu_pend = tree ? P_TREE : P_ROOM;
-        xu_run_pend();
-        return;
+    /* the stage reads the new meta off its disk: from the wake, where an
+     * insert-disk dialog's Retry finds it again (qa3-02) */
+    xu_pend = tree ? P_STAGET : P_STAGER;
+    xu_run_pend();
+}
+
+/* Cancel at an insert-disk dialog (or a memory refusal): xu_pend is
+ * dropped and whatever it had half done is settled - a new scene that has
+ * one of its two loads keeps it (DECISIONS qa2-08), any other change puts
+ * the art back to what the scene names. What to tell the player. */
+const char *xu_pend_cancel(void)
+{
+    int p, part;
+    p = xu_pend;
+    xu_pend = P_NONE;
+    if (p == P_TREE || p == P_ROOM || p == P_STAGET || p == P_STAGER) xt_stage_cancel();
+    part = p == P_START ? xt_start_part : 0;
+    xt_start_part = 0;
+    if (part && xt_room && xt_tree) {
+        xu_start_done(part & 1 ? TU_TREENOT : TU_SPACENOT);
+        return part & 1 ? TU_TREENOT : TU_SPACENOT;
     }
-    xu_stage_line(TU_STAGEHEAD, tree ? TU_STAGETREE : TU_STAGEROOM);
-    xu_ask(tree ? Q_TREE : Q_ROOM, tree ? TU_Q_TREE1 : TU_Q_ROOM1, xu_sq[1]);
+    if (part) {                         /* the very first scene: the other half is still owed */
+        xu_go(part & 1 ? XU_S_TREE : XU_S_SPACE);
+        return part & 1 ? TU_TREENOT : TU_SPACENOT;
+    }
+    xt_art_sync();
+    return TU_KEPT;
 }
 
 /* the selector's Back */

@@ -97,6 +97,7 @@ every disk of the set into one folder named `XMASTREE`.
 
 ## Good to know
 
-- Put the program disk back before you save a scene.
+- Scenes are saved only on the program disk; the other disks have no save
+  folder, and the game asks for the program disk when you save.
 - Every action works from the keyboard as well as the mouse.
 - It does not run on the small 128KB edition of os8088, and says so.

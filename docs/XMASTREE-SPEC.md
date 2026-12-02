@@ -30,7 +30,8 @@ kern_mega: no arithmetic on any claim segment (`os88_seg_sub` only).
 1.3 **Adapters.** VGA, EGA, CGA, Hercules and VESA through one renderer
 (section 3, section 7); four-colour CGA full screen is the sibling program of
 section 14. Colour is `bpp >= 4`; everything else is the mono path. The layout
-is chosen from the content box (section 8.1), never from the adapter's name.
+is chosen from the display's geometry (section 8.1), never from the adapter's
+name and never from how far a window was squeezed.
 
 1.4 **Names.** C symbols `xt_` (`ovl_xt_` in the overlay); renderer asm `xr_`;
 audio C `xa_`; pack reader `xp_`; host tools `tools/os88xm*.py`.
@@ -63,6 +64,17 @@ goes in `docs/HEAP-CLAIMS.md`.
 2.2 **Refusal is a normal path.** A load that cannot get its memory keeps the
 current scene and says why; a control that cannot work is greyed with the
 fact (no fire in this room, no MIDI port, read-only instance).
+
+2.2.1 **Free-then-load (qa1-01).** A room or tree load first claims beside
+the art it replaces and swaps on success. A record refused for memory is
+tried once more after the art it REPLACES is freed (the old base for a new
+room, the old tree for a new tree; both when both change, never a base the
+MIDI route's split already made current). The scene is not touched: it still
+names the old room and tree, and a freed one whose name is kept is what
+`xp_stale` calls owed, so a load that then fails leaves the old art to be
+re-read by the next wake (asking for its disk if it must). Measured on the
+640 KB VGA XT: ten New Scenes in a row, none refused, the package's claims
+identical on every revisit (`tests/xmrt/xmmem.py`).
 
 ## 3. Display model
 
@@ -328,6 +340,12 @@ re-snap by index; what cannot attach is removed and counted in the prompt.
 **Changing the room** offers Keep what fits / Start bare / Cancel: tree items
 always transfer; room items are re-tested at their coordinates and removed
 when invalid. Cancel leaves everything untouched; nothing ever floats.
+The question is asked whenever the tree (or the room) carries at least one
+decoration, with the count that would be removed - zero included - so an
+explicit reset is always on offer; a bare tree or room asks nothing
+(qa1-06). The new tree's or room's meta is read for the counts from the
+wake, never from the click, so an insert-disk dialog's Retry repeats it
+(qa3-02).
 
 ## 7. Rendering
 
@@ -339,6 +357,25 @@ placement preview with a valid/invalid outline); commit with
 `OSAPI_GFX_BLITP` (colour), BLIT1 (mono) or the band core's BLIT4 fallback.
 Nothing reads the glass. Chrome (toolbox, bars, dialogs, selectors) is drawn
 by the game kit into the same band.
+
+7.1.1 **An item's look** (qa1-12) is answered by one function, `xt_look`
+(xt_pack.c, shared with XMASCGA): which sprite, where and how big an item is
+on THIS tree. A topper on a tree whose meta sets bit0 (small toppers) is its
+small form, sprite `spr0 + nvar * nframes + var`, at its own record's size,
+with its pivot at the same place in it as the big form's (bottom-centre).
+Everything else is `spr0 + var * nframes` at the def's size. The renderer,
+the hit test, the scene's bounds (so the selection frame and every dirty
+rect), the placement preview and XMASCGA's topper and preview all ask it.
+
+7.1.2 **The overlay rect** (qa1-10): the selection frame and the preview
+with its outline cover the item's bounds grown by the frame's 2 px. One
+helper (`xt_ov_rect`) gives that rect to the draw and to the invalidation.
+The rect last invalidated is remembered. When the current one differs,
+both the OLD rect and the new one are dirtied (`xt_overlay_sync`). The
+current rect can change because the item was dragged, undone, deleted or
+re-looked on another tree, or because the selection or the preview changed.
+The sync runs on every selection or preview change and at the start of
+every slice, so nothing that moves an item needs to know about the frame.
 
 7.2 **Dirty rectangles** are logical, rounded out to 8 px in x, mapped to
 display rows by `xt_rowinv`. A command recomposes the union of old and new
@@ -357,17 +394,36 @@ cell per dot; fire steps a 3-frame flame; the cat idles every few seconds;
 twinkle toggles a few bulbs. Auto quality is Low on an 8088/8086
 (`OSAPI_CPU_INFO`), Normal otherwise.
 
+7.4.1 **Input before animation** (qa1-14). Snow, fire, the cat and twinkle
+stand still while a dialog or a selector is up (`xt_ui_modal`); the music
+plays on. No effects step runs within 2 timer ticks of a key or a click
+(`xt_fx_quiet`), and a wake that finds an event already queued steps aside
+once and is posted again behind it. A rect inside an open dialog's panel is
+neither cut at the room's edges nor composed over the room: the panel fills
+its face. A typed character in the Save dialog runs no UI build: the field's
+widget key moves by the new text, Save's by its grey at an empty name, and
+those are the only rects invalidated (`xu_echo`). XT target: key to echo
+<= 150 ms at any effects setting; nine letters at 5 keys/s lose none
+(`tests/xmrt/xmtype.py`).
+
 7.5 **Interfaces** the renderer gives the other lanes are in `xt.h` (section 13).
 
 ## 8. Interface and flows
 
-8.1 **Layouts** by content box (w x h): FULL (w >= 632, h >= 400: room
-448x336 left, 184-px toolbox right, action bar and status below), MID
-(h >= 240: EGA and Hercules; the same regions with the row-mapped room),
-COMPACT (below that: CGA windowed; room and toolbox only, actions in the
-toolbox and menus, native fullscreen recommended). Wider or taller boxes
-(VESA, fullscreen) centre the room and give the spare space to the toolbox.
-Below the minimum the window refuses to shrink (`os88_wm_minsize`).
+8.1 **Layouts** by DISPLAY: its width w and the tallest content box it can
+give a window h (the desktop between menu bar and dock, less the title bar):
+FULL (w >= 632, h >= 400: room 448x336 left, 184-px toolbox right, action
+bar and status below), MID (h >= 240: EGA and Hercules; the same regions with
+the row-mapped room), COMPACT (below that: CGA windowed; room and toolbox
+only, actions in the toolbox and menus, native fullscreen recommended).
+Wider or taller boxes (VESA, fullscreen) centre the room and give the spare
+space to the toolbox. The window refuses to shrink below that layout's
+minimum (`os88_wm_minsize`, set at creation and whenever the display
+changes, qa1-07): the whole room (R rows x 448 px, plus a byte of
+alignment), the toolbox at the 184 px its labels are laid out for, and the
+layout's bars - FULL at least 400 rows, MID at least 240 - capped at what
+the display can give. On VGA that leaves the window barely shrinkable, which
+is the point: a squeezed window never clips the room.
 
 8.2 **Screens**: Welcome (New Scene, Continue, Load, Settings, Help, Quit),
 Space selector, Tree selector (two pages of eight, thumbnail + name + label,
@@ -421,8 +477,14 @@ flushed to a MIDI port.
 
 ## 10. Persistence
 
-10.1 **Where.** `SYSTEM/APPDATA/` on the package's volume, through
-`apps/os88data.inc`. A missing or unwritable folder is survived in memory
+10.1 **Where.** `SYSTEM/APPDATA/` on the PROGRAM disk - the volume and folder
+the package was launched from - through `apps/os88data.inc`. Before any
+write, slot read or directory query the package stands in its launch folder
+again and confirms its own file is there (the disk in the drive IS the
+program disk), then walks root, `SYSTEM`, `APPDATA` afresh: no folder
+cluster is ever reused across calls, because the disk may have been changed.
+When the program disk is not in the drive the answer is "insert the program
+disk", with Retry and Cancel, and the scene stays in memory. A missing or unwritable folder is survived in memory
 with a plain message. File operations run on the UI task only, never from
 paint; a save is one `OSAPI_FS_OP` progress operation.
 
@@ -456,7 +518,22 @@ bracketed home with `os88_file_goto_q_mark`), then in the root of every other
 removable volume. A pack that is absent, of another build (stamp) or damaged
 raises the package's own dialog - "Insert the disk with <label>" - with Retry
 and Cancel; Cancel keeps the current scene. The program disk is asked for the
-same way when a thumbnail part, the decoration bank or a save needs it.
+same way when a thumbnail part, the decoration bank or a save needs it. A
+memory refusal is not a disk problem and is never shown as one: it is its
+own message with one OK, and the scene is unchanged (qa1-02).
+
+11.1.1 **A room and a tree are two loads** (qa2-08). On the 720 KB and 360 KB
+sets they can live on different disks, so a change of both (New Scene, a
+saved scene) loads each on its own - atomically, with 2.2.1's free-then-load -
+and a part that loaded stays loaded: whichever pack is reachable goes first,
+the prompt asks for the other, and Retry reads only that one. At most one
+prompt per missing disk. For a New Scene the loaded part is the new scene's
+at once; Cancel at the second prompt keeps the new scene with that part and
+the other one it had ("The tree was not changed." / "The space was not
+changed."), and from Welcome, with no other part to keep, returns to the
+selector for it. For any other change Cancel puts the art back to what the
+scene names (`xt_art_sync`, re-read from the next wake). Measured on the
+360 KB set (`tests/xmrt/xmsplit.py`).
 
 11.2 Everything the editor needs for the current scene is in memory before
 editing starts: steady editing, effects and music never touch a disk.
@@ -464,8 +541,9 @@ editing starts: steady editing, effects and music never touch a disk.
 11.3 **Distribution.** 1.44 MB and 1.2 MB: one disk. 720 KB and 360 KB: a
 program disk that is itself a complete usable scene set, plus content disks,
 each labelled by what it holds (the plan lists the files per disk and
-the measured free clusters). Every disk carries `SYSTEM/APPDATA`. The full
-set delivers all 16 rooms and 16 trees on both depths.
+the measured free clusters). Only a PROGRAM disk carries `SYSTEM/APPDATA`: a content disk has none, so a
+save can never be made on one. The full set delivers all 16 rooms and 16
+trees at every depth.
 
 ## 12. Lifecycle
 

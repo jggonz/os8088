@@ -13,6 +13,10 @@ unsigned char xu_wk[XU_WMAX], xu_wa[XU_WMAX], xu_wn[XU_WMAX], xu_wf[XU_WMAX];
 unsigned char xu_wfo[XU_WMAX], xu_wg[XU_WMAX];
 const char *xu_wl[XU_WMAX];
 static int xu_wkey[XU_WMAX];
+int xu_wfull, xu_wpeak;         /* widgets refused for a full table; the most built */
+#ifdef XU_WDEBUG
+static char xu_wdb[32];         /* the last build's count, shown in the status line */
+#endif
 int xu_nw, xu_dlg0, xu_fa, xu_fn;
 int xu_pa, xu_pn;               /* the control drawn pressed until mouse up */
 int xu_xk;                      /* content the next xu_add's key must cover */
@@ -77,19 +81,32 @@ char *xu_num(char *d, int n)
 }
 
 /* ---- the table ----------------------------------------------------------- */
-/* A widget's dirty margin: a control casts a shadow and carries a focus
- * ring outside its rect; text, fills, pictures and panels draw inside it.
- * The margin is what a strip must meet to redraw the widget, so a label
- * next to a button never pulls the button into its strip. */
-static int xu_mg(int i)
+/* The plain chrome (DECISIONS, round 2, ruling 3): on an 8086/8088 a
+ * control is one fill, a 1-px frame, its icon and its label - no bevel
+ * rings, no drop shadow, no tab lift, a panel's single rule. One flag,
+ * consulted where the bevel would be drawn; XU_FORCE_PLAIN shows it on a
+ * faster CPU (QEMU answers a 386). */
+static int xu_plain;
+
+/* A widget's PAINTED extent (x1 y1 x2 y2, inclusive) into xu_e: its rect,
+ * plus - beveled chrome only - a button's drop shadow right and down and a
+ * tab's lift. The focus ring is drawn INSIDE the rect. The cutter
+ * (xt_ui_box), the cull (xu_strip) and the invalidation all use it, and the
+ * layouts keep it inside the control's own byte columns (xu_row), so one
+ * control is one strip, composed once (rt's ruling-5 measure). */
+static int xu_e[4];
+static void xu_ext(int i)
 {
-    return ((xu_wf[i] & F_FOC) || xu_wk[i] == K_BTN || xu_wk[i] == K_IBTN || xu_wk[i] == K_TAB)
-        && xu_wk[i] != K_ROOM ? XU_GROW : 0;
+    int k, s;
+    k = xu_wk[i];
+    s = (k == K_BTN || k == K_IBTN) && !xu_plain ? GK_DROPW : 0;
+    xu_e[0] = xu_wx[i]; xu_e[1] = xu_wy[i] - (k == K_TAB && !xu_plain ? 2 : 0);
+    xu_e[2] = xu_wx[i] + xu_ww[i] - 1 + s; xu_e[3] = xu_wy[i] + xu_wh[i] - 1 + s;
 }
 
 static void xu_inv(int i)
 {
-    int x, y, x2, y2, g;
+    int x, y, x2, y2;
     if (xu_quiet || xu_ww[i] <= 0) return;
     x = xu_wx[i]; y = xu_wy[i]; x2 = x + xu_ww[i] - 1; y2 = y + xu_wh[i] - 1;
     if (xu_wk[i] == K_ROOM) {           /* the room redraws itself: only its focus ring */
@@ -99,8 +116,8 @@ static void xu_inv(int i)
         xt_invalidate(x2 - 1, y + 2, x2, y2 - 2);
         return;
     }
-    g = xu_mg(i);
-    xt_invalidate(x - g, y - g, x2 + g, y2 + g);
+    xu_ext(i);
+    xt_invalidate(xu_e[0], xu_e[1], xu_e[2], xu_e[3]);
 }
 
 static int xu_strkey(const char *s)
@@ -116,12 +133,15 @@ int xu_add(int kind, int act, int n, int x, int y, int w, int h, const char *lab
 {
     int i, key, k;
     i = xu_nw;
-    if (i >= XU_WMAX) return -1;
+    if (i >= (xu_dlg && xu_dlg0 == XU_WMAX ? XU_WMAX - XU_DRES : XU_WMAX)) {
+        xu_wfull++;                     /* never silent (qa1-04) */
+        return -1;
+    }
     if ((flags & F_FOC) && !(flags & F_DIS) && act == xu_fa && n == xu_fn) flags |= F_FOCUS;
     if (act && act == xu_pa && n == xu_pn && !(flags & F_DIS)) flags |= F_PRESS;
     /* the room's focus is shown by F_ON (its ring), never by F_FOCUS: a click
      * that focuses the room must not repaint it */
-    key = x + y * 3 + w * 5 + h * 7 + kind * 11 + (kind == K_ROOM ? flags & ~F_FOCUS : flags) * 13
+    key = x + y * 3 + w * 5 + h * 7 + kind * 11 + (kind == K_ROOM || !xu_bykey ? flags & ~F_FOCUS : flags) * 13
         + act * 17 + n * 19 + xu_strkey(label) * 23 + xu_xk;
     xu_xk = 0;
     k = xu_cf;
@@ -143,6 +163,11 @@ int xu_add(int kind, int act, int n, int x, int y, int w, int h, const char *lab
 static void xu_fonts(void)
 {
     xu_lay = xt_lay;
+#ifdef XU_FORCE_PLAIN
+    xu_plain = 1;
+#else
+    xu_plain = os88_cpu() == OS88_CPU_8086;
+#endif
     if (xt_lay == XT_LAY_FULL) { xu_fbig = XT_F_BIG16; xu_fbody = XT_F_TEXT13; xu_fsm = XT_F_TEXT10; }
     else if (xt_lay == XT_LAY_MID) { xu_fbig = XT_F_BIG12; xu_fbody = XT_F_TEXT10; xu_fsm = XT_F_TEXT08; }
     else { xu_fbig = XT_F_TEXT10; xu_fbody = XT_F_TEXT08; xu_fsm = XT_F_TEXT08; }
@@ -166,6 +191,15 @@ void xu_build(void)
         xu_dr[0] = xu_wx[xu_dlg0]; xu_dr[1] = xu_wy[xu_dlg0];
         xu_dr[2] = xu_ww[xu_dlg0]; xu_dr[3] = xu_wh[xu_dlg0];
     }
+    if (xu_nw > xu_wpeak) xu_wpeak = xu_nw;
+#ifdef XU_WDEBUG
+    {
+        char *p;
+        p = xu_num(xu_cpy(xu_wdb, "W "), xu_nw);
+        p = xu_num(xu_cat(p, " pk "), xu_wpeak);
+        xu_num(xu_cat(p, " full "), xu_wfull);
+    }
+#endif
     for (i = xu_nw; i < xu_onw; i++) xu_inv(i);
 }
 
@@ -208,12 +242,12 @@ static void xu_set_focus(int i)
     for (j = 0; j < xu_nw; j++)
         if (xu_wf[j] & F_FOCUS) {
             xu_wf[j] &= ~F_FOCUS;
-            if (xu_wk[j] != K_ROOM) { xu_wkey[j] -= F_FOCUS * 13; xu_inv(j); }
+            if (xu_wk[j] != K_ROOM && xu_bykey) { xu_wkey[j] -= F_FOCUS * 13; xu_inv(j); }
         }
     if (i < 0) { xu_fa = A_NONE; return; }
     xu_fa = xu_wa[i]; xu_fn = xu_wn[i];
     xu_wf[i] |= F_FOCUS;
-    if (xu_wk[i] != K_ROOM) { xu_wkey[i] += F_FOCUS * 13; xu_inv(i); }
+    if (xu_wk[i] != K_ROOM && xu_bykey) { xu_wkey[i] += F_FOCUS * 13; xu_inv(i); }
 }
 
 /* the focus must rest on a live control: keep it, else the first of its
@@ -300,15 +334,6 @@ static void xu_theme(int panel)
     else gk_theme(panel ? xu_rp : xu_rb);
 }
 
-/* a 1-px frame (four fills) */
-static void xu_ring(int x, int y, int w, int h, int c)
-{
-    bx_fill(x, y, x + w - 1, y, c);
-    bx_fill(x, y + h - 1, x + w - 1, y + h - 1, c);
-    bx_fill(x, y + 1, x, y + h - 2, c);
-    bx_fill(x + w - 1, y + 1, x + w - 1, y + h - 2, c);
-}
-
 /* The strip being composed (xu_strip): its rect, and 1 when its ground is
  * the navy every panel's face is (a chrome strip: the runtime's bx_new
  * ground outside the room), so a navy face or bar need not be filled. */
@@ -320,15 +345,37 @@ static int xu_within(int x1, int y1, int x2, int y2)
     return xu_sx1 >= x1 && xu_sy1 >= y1 && xu_sx2 <= x2 && xu_sy2 <= y2;
 }
 
-/* a navy panel with a gold double rule: on the navy ground only the rules,
- * and only where the strip reaches them (DECISIONS: perf ruling 2) */
-static void xu_panel(int x, int y, int w, int h)
+/* a fill only where the strip is: a rule the strip misses costs no call */
+static void xu_rule(int x1, int y1, int x2, int y2, int c)
 {
-    if (xu_gnd && xu_within(x + 4, y + 4, x + w - 5, y + h - 5)) return;
-    xu_theme(1);
-    gk_box(x, y, w, h, GK_FLAT | GK_ROUND, xu_gnd ? -1 : XT_C_NAVY);
-    if (w > 8 && h > 8) gk_box(x + 2, y + 2, w - 4, h - 4, GK_FLAT, -1);
-    xu_theme(0);
+    if (x2 < xu_sx1 || x1 > xu_sx2 || y2 < xu_sy1 || y1 > xu_sy2) return;
+    bx_fill(x1, y1, x2, y2, c);
+}
+
+/* a 1-px frame, its corners cut by `cut` px - only the sides the strip meets */
+static void xu_ring(int x, int y, int w, int h, int c, int cut)
+{
+    int x2, y2;
+    x2 = x + w - 1; y2 = y + h - 1;
+    xu_rule(x + cut, y, x2 - cut, y, c);
+    xu_rule(x + cut, y2, x2 - cut, y2, c);
+    xu_rule(x, y + cut, x, y2 - cut, c);
+    xu_rule(x2, y + cut, x2, y2 - cut, c);
+}
+
+/* a navy panel with a gold double rule (the kit's rounded flat box and a
+ * square one inside it, the same pixels): on the navy ground only the
+ * rules, and only the ones the strip reaches (DECISIONS: perf ruling 2;
+ * rt measured 34 strips at 6-10 ms each for the whole box) */
+static void xu_panel(int x, int y, int w, int h, int over)
+{
+    int c;
+    /* a dialog's panel (over) hides what is under it: its face is filled */
+    if (xu_gnd && !over && xu_within(x + 4, y + 4, x + w - 5, y + h - 5)) return;
+    c = (xu_mono() ? xu_rpm : xu_rp)[GK_R_OUTLINE];
+    if (!xu_gnd || over) bx_fill(x + 1, y + 1, x + w - 2, y + h - 2, XT_C_NAVY);
+    xu_ring(x, y, w, h, c, 1);
+    if (w > 8 && h > 8 && !xu_plain) xu_ring(x + 2, y + 2, w - 4, h - 4, c, 0);
 }
 
 static int xu_bstate(int f)
@@ -346,6 +393,22 @@ static int xu_bstate(int f)
 static void xu_btn(int x, int y, int w, int h, const char *l, int fo, int st)
 {
     int d;
+    const unsigned char *r;
+    if (xu_plain && !(st == GK_B_DISABLED && xu_mono())) {
+        /* plain: the frame, the face, the label - two fills and a text
+         * (pressed: the label one pixel down-right; 1 bpp disabled keeps
+         * the kit's screen door, the only readable grey there) */
+        r = xu_mono() ? xu_rbm : xu_rb;
+        bx_fill(x, y, x + w - 1, y + h - 1, r[GK_R_OUTLINE]);
+        bx_fill(x + 1, y + 1, x + w - 2, y + h - 2, r[st == GK_B_HILITE ? GK_R_HILITE : st == GK_B_FOCUS ? GK_R_FOCUS : GK_R_FACE]);
+        if (l != TU_EMPTY) {            /* a handle (131.10.7): never dereference it */
+            d = st == GK_B_PRESSED;
+            gk_textbox(x + 1 + d, y + d, w - 2, h, l,
+                r[st == GK_B_HILITE ? GK_R_HILITETX : st == GK_B_FOCUS ? GK_R_FOCUSTX : st == GK_B_DISABLED ? GK_R_DISABLED : GK_R_TEXT],
+                fo, GK_CENTRE | GK_FIT);
+        }
+        return;
+    }
     if (st == GK_B_PRESSED) { gk_button(x, y, w, h, l, fo, st); return; }   /* no shadow */
     gk_button(x, y, w, h, l, fo, st | GK_B_FLAT);
     d = (xu_mono() ? xu_rbm : xu_rb)[GK_R_DROP];
@@ -406,7 +469,7 @@ static void xu_meter(int i)
     int x, y, w, h, e, r, x2, y2;
     x = xu_wx[i]; y = xu_wy[i]; w = xu_ww[i]; h = xu_wh[i];
     x2 = x + w - 2; y2 = y + h - 2;
-    if (!xu_within(x + 1, y + 1, x2, y2)) {
+    if (!xu_plain && !xu_within(x + 1, y + 1, x2, y2)) {
         xu_theme(0);
         gk_box(x, y, w, h, GK_SUNKEN, -1);
     }
@@ -440,10 +503,12 @@ static void xu_switch(int x, int y, int w, int h, const char *l, int fo, int on)
     r = xu_mono() ? xu_rbm : xu_rb;
     x2 = x + w - 1; y2 = y + h - 1;
     bx_fill(x + 1, y + 1, x2 - 1, y2 - 1, r[on ? GK_R_HILITE : GK_R_FACE]);
+    if (xu_plain) goto word;            /* plain: the face says it */
     bx_fill(x + 1, y, x2 - 1, y, r[GK_R_OUTLINE]);
     bx_fill(x + 1, y2, x2 - 1, y2, r[GK_R_OUTLINE]);
     bx_fill(x, y + 1, x, y2 - 1, r[GK_R_OUTLINE]);
     bx_fill(x2, y + 1, x2, y2 - 1, r[GK_R_OUTLINE]);
+word:
     tw = bx_twidth(l, fo);
     bx_text(x + (w - tw) / 2, y + (h - bx_fonth(fo)) / 2, l, r[on ? GK_R_HILITETX : GK_R_TEXT], fo);
 }
@@ -472,7 +537,8 @@ static void xu_field(int i)
     int x, y, w, h, tx, fh;
     x = xu_wx[i]; y = xu_wy[i]; w = xu_ww[i]; h = xu_wh[i];
     xu_theme(0);
-    gk_box(x, y, w, h, GK_SUNKEN2, XT_C_WHITE);
+    if (xu_plain) { bx_fill(x, y, x + w - 1, y + h - 1, XT_C_BLACK); bx_fill(x + 1, y + 1, x + w - 2, y + h - 2, XT_C_WHITE); }
+    else gk_box(x, y, w, h, GK_SUNKEN2, XT_C_WHITE);
     fh = bx_fonth(xu_wfo[i]);
     tx = bx_text(x + 4, y + (h - fh) / 2, xu_name, XT_C_BLACK, xu_wfo[i]);
     if (xu_wf[i] & F_FOCUS) bx_fill(x + 5 + tx, y + 3, x + 5 + tx, y + h - 4, XT_C_BLACK);
@@ -484,7 +550,7 @@ void xu_draw(int i)
     x = xu_wx[i]; y = xu_wy[i]; w = xu_ww[i]; h = xu_wh[i]; f = xu_wf[i];
     k = xu_wk[i];
     switch (k) {
-    case K_PANEL: xu_panel(x, y, w, h); break;
+    case K_PANEL: xu_panel(x, y, w, h, i == xu_dlg0); break;
     case K_FILL:
         if (!xu_gnd || xu_wn[i] != XT_C_NAVY) bx_fill(x, y, x + w - 1, y + h - 1, xu_wn[i]);
         break;
@@ -503,7 +569,10 @@ void xu_draw(int i)
     case K_SPR: bx_spr(x, y, xu_wn[i]); break;
     case K_BTN: xu_btn(x, y, w, h, xu_wl[i], xu_wfo[i], xu_bstate(f)); break;
     case K_IBTN: xu_button(i); break;
-    case K_TAB: gk_tab(x, y, w, h, xu_wl[i], xu_wfo[i], (f & F_ON) ? 1 : 0); break;
+    case K_TAB:
+        if (xu_plain) xu_btn(x, y, w, h, xu_wl[i], xu_wfo[i], (f & F_ON) ? GK_B_HILITE : GK_B_NORMAL);
+        else gk_tab(x, y, w, h, xu_wl[i], xu_wfo[i], (f & F_ON) ? 1 : 0);
+        break;
     case K_CELL: xu_ed_cell(i); break;
     case K_SWATCH:      /* 1 bpp: no colour to show, so the variant's number, inverted when chosen */
         c = xu_mono() ? -1 : xu_ed_swatch_colour(xu_wn[i]);
@@ -518,11 +587,22 @@ void xu_draw(int i)
     case K_SLOT: xu_dlg_slot(i); break;
     case K_FIELD: xu_field(i); break;
     case K_ROOM:
-        if (f & F_ON) { xu_ring(x, y, w, h, XT_C_GOLD); xu_ring(x + 1, y + 1, w - 2, h - 2, XT_C_BLACK); }
+        if (f & F_ON) { xu_ring(x, y, w, h, XT_C_GOLD, 0); xu_ring(x + 1, y + 1, w - 2, h - 2, XT_C_BLACK, 0); }
         xu_ed_cursor(i);
         return;
     }
-    if ((f & F_FOCUS) && k != K_FIELD) xu_ring(x - 2, y - 2, w + 4, h + 4, xu_mono() ? XT_C_WHITE : XT_C_GOLD);
+    /* the focus ring: 2 px INSIDE the rect (its extent stays the control's
+     * own; a cell's inside its selection ring), and only while the keyboard
+     * drives - a click moves the focus without a redraw. Gold, as Help
+     * says; black on a gold face (primary, selected) and on a 1 bpp light
+     * face; white on a 1 bpp dark one. */
+    if ((f & F_FOCUS) && xu_bykey && k != K_FIELD && w > 10 && h > 10) {
+        m = (f & (F_ON | F_PRIM)) && k != K_CELL;
+        c = xu_mono() ? (m || k == K_CELL ? XT_C_BLACK : XT_C_WHITE) : m ? XT_C_BLACK : XT_C_GOLD;
+        if (k == K_CELL) { x += 2; y += 2; w -= 4; h -= 4; }
+        xu_ring(x, y, w, h, c, 0);
+        xu_ring(x + 1, y + 1, w - 2, h - 2, c, 0);
+    }
 }
 
 /* The strip seam's body: rebuild when the layout moved (quietly: the
@@ -531,7 +611,7 @@ void xu_draw(int i)
  * Under an open dialog, a widget the dialog's panel covers is skipped. */
 void xu_strip(int x, int y, int w, int h)
 {
-    int i, x2, y2, g, rx, ry;
+    int i, x2, y2, g, k, rx, ry;
     if (xt_lay != xu_lk[0] || xt_lr[XT_LR_CONT][0] != xu_lk[1] || xt_lr[XT_LR_CONT][1] != xu_lk[2]
         || xt_lr[XT_LR_CONT][2] != xu_lk[3] || xt_lr[XT_LR_CONT][3] != xu_lk[4] || xt_bpp != xu_lk[5]) {
         xu_lk[0] = xt_lay; xu_lk[1] = xt_lr[XT_LR_CONT][0]; xu_lk[2] = xt_lr[XT_LR_CONT][1];
@@ -557,9 +637,14 @@ void xu_strip(int x, int y, int w, int h)
     }
     xu_theme(0);
     for (i = 0; i < xu_nw; i++) {
-        g = xu_mg(i);
-        if (xu_wx[i] - g >= x2 || xu_wy[i] - g >= y2
+        k = xu_wk[i];                   /* xu_ext, inline: this runs a widget a strip */
+        g = (k == K_BTN || k == K_IBTN) && !xu_plain ? GK_DROPW : 0;
+        if (xu_wx[i] >= x2 || xu_wy[i] - (k == K_TAB && !xu_plain ? 2 : 0) >= y2
             || xu_wx[i] + xu_ww[i] + g <= x || xu_wy[i] + xu_wh[i] + g <= y) continue;
+        /* under an open dialog: nothing beneath draws in a strip the
+         * dialog's panel covers (qa2-03) */
+        if (xu_dlg && i < xu_dlg0 && xu_within(xu_dr[0], xu_dr[1], xu_dr[0] + xu_dr[2] - 1, xu_dr[1] + xu_dr[3] - 1))
+            continue;
         if (xu_dlg && i < xu_dlg0 && xu_wx[i] >= xu_dr[0] && xu_wy[i] >= xu_dr[1]
             && xu_wx[i] + xu_ww[i] <= xu_dr[0] + xu_dr[2] && xu_wy[i] + xu_wh[i] <= xu_dr[1] + xu_dr[3])
             continue;
@@ -568,23 +653,61 @@ void xu_strip(int x, int y, int w, int h)
 }
 
 /* The strip cutter's boxes (xt_ui_box, xt.h; the runtime's cutter): widget
- * i's PAINTED extent - its rect and the margin its shadow and focus ring
- * reach - so a strip holds whole widgets and each is composed once a
+ * i's PAINTED extent (xu_ext) - so a strip holds whole widgets and each is composed once a
  * repaint. Panels, flat fills and the room are not boxes (a panel draws
  * only the rules a strip touches; the room is the runtime's); nor is a
  * widget the open dialog's panel hides. 1 a box, 0 not one, -1 past the
  * table. Called under the lock once a slice: never draws, never invalidates. */
+/* qa1-14: the strip lies inside the open dialog's panel, which fills its
+ * face - the renderer composes no room under it. Resident: once a strip. */
+int xt_ui_covered(int x, int y, int w, int h)
+{
+    return xu_dlg && xu_ready && x >= xu_dr[0] + 1 && y >= xu_dr[1] + 1
+        && x + w <= xu_dr[0] + xu_dr[2] - 1 && y + h <= xu_dr[1] + xu_dr[3] - 1;
+}
+
+/* qa1-14: a typed character changed the Save dialog's name and nothing
+ * else but, at an empty name, whether Save is grey. The field's key moves
+ * by what the next build's xu_add will compute from the new text (k0:
+ * xu_lkey of the old one), Save's by its F_DIS, only they are invalidated,
+ * and no build runs: the echo is the field's strip. 0: build as before. */
+int xu_lkey(const char *s)
+{
+    return xu_strkey(s);
+}
+
+int xu_echo(int k0, int empty)
+{
+    int i, f, b;
+    if (xu_fa != A_FIELD || xu_pa == A_OK) return 0;
+    f = -1; b = -1;
+    for (i = xu_dlg0; i < xu_nw; i++) {
+        if (xu_wa[i] == A_FIELD) f = i;
+        else if (xu_wa[i] == A_OK) b = i;
+    }
+    if (f < 0 || b < 0) return 0;
+    xt_inv_keep = 1;                    /* no box moves */
+    xu_wkey[f] += (xu_strkey(xu_wl[f]) - k0) * 23;
+    xu_inv(f);
+    if (!empty != !(xu_wf[b] & F_DIS)) {
+        xu_wf[b] ^= F_DIS;
+        xu_wkey[b] += xu_wf[b] & F_DIS ? F_DIS * 13 : -(F_DIS * 13);
+        xu_inv(b);
+    }
+    xt_inv_keep = 0;
+    return 1;
+}
+
 int xt_ui_box(int i)
 {
-    int g, k;
+    int k;
     if (!xu_ready || xt_lay < 0 || i >= xu_nw) return -1;
     k = xu_wk[i];
     if (k == K_PANEL || k == K_FILL || k == K_ROOM || xu_ww[i] <= 0) return 0;
     if (xu_dlg && i < xu_dlg0 && xu_wx[i] >= xu_dr[0] && xu_wy[i] >= xu_dr[1]
         && xu_wx[i] + xu_ww[i] <= xu_dr[0] + xu_dr[2] && xu_wy[i] + xu_wh[i] <= xu_dr[1] + xu_dr[3])
         return 0;
-    g = xu_mg(i);
-    xt_bx[0] = xu_wx[i] - g; xt_bx[1] = xu_wy[i] - g;
-    xt_bx[2] = xu_wx[i] + xu_ww[i] - 1 + g; xt_bx[3] = xu_wy[i] + xu_wh[i] - 1 + g;
+    xu_ext(i);
+    xt_bx[0] = xu_e[0]; xt_bx[1] = xu_e[1]; xt_bx[2] = xu_e[2]; xt_bx[3] = xu_e[3];
     return 1;
 }

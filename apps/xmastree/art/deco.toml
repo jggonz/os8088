@@ -149,6 +149,8 @@ surfaces = ["TOPPER"]
 flags = ["unique"]
 sprite = "angel"
 small = "angel-s"
+# the halo (qa2-05) makes it 32 x 42, past the cell: its small form is the icon
+icon = "@small"
 variants = [""]
 tab = 2
 slot = 1

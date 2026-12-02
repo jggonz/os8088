@@ -55,6 +55,10 @@
 #define xt_cfg_check ovl_xt_cfg_check
 #define xt_cfg_apply ovl_xt_cfg_apply
 /* xt_files.c: the whole transport */
+#define xt_prog_enter ovl_xt_prog_enter
+#define xt_prog_back ovl_xt_prog_back
+#define xt_fenter ovl_xt_fenter
+#define xt_fleave ovl_xt_fleave
 #define xt_files_dir ovl_xt_files_dir
 #define xt_files_load_slot ovl_xt_files_load_slot
 #define xt_files_save_slot ovl_xt_files_save_slot
