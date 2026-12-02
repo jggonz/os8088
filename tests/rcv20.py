@@ -72,7 +72,7 @@ def check(disk, machine, native, syms):
             return bytes(m.read(seg * 16 + syms["_rc_ch"], 80 * 25))
 
         def wait_for(pred, what):
-            os88marty.until(m, lambda _: pred(), what, poll=0.1, guest=100)
+            os88marty.until(m, lambda _: pred(), what, guest=100)
 
         def alt(key):
             m.key("AltLeft", down=True, up=False)
@@ -84,6 +84,7 @@ def check(disk, machine, native, syms):
         wait_for(lambda: field("_rc_mode") == 3, "blocked CCP")
         banner = b"NEC V20/V30 (Alt-N: native 8080)" if native else b"CPU is 8086 native"
         assert banner in screen(), banner
+
         def vectors():
             return tuple(bytes(m.read(n * 4, 4)) for n in (6, 0x60, 0x61, 0x90))
 
