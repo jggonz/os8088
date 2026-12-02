@@ -68,8 +68,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 from harness import check, eq, done                       # noqa: E402
-sys.path.insert(0, os.path.join(ROOT, "tools"))
-from os88drv import image_unwrap                           # noqa: E402
 
 A_RDONLY, A_HIDDEN, A_SYSTEM, A_VOLID, A_DIR = 0x01, 0x02, 0x04, 0x08, 0x10
 
@@ -440,15 +438,6 @@ def main():
         check_chains(v)
         check_attrs(v, bool(is_system))
         mp3s += check_mp3(v)
-        if img == "os8088-360.img":
-            # These two drivers use the denser codec on 360 KB media. Their
-            # expanded images still have to match the larger system disks.
-            rows = {row[1]: row for row in v.walk() if row[0] == ""}
-            for name, key in (("sound.drv", b"SOUND   DRV"), ("ether.drv", b"ETHER   DRV")):
-                if check(key in rows, "%s: %s present" % (img, name)):
-                    eq(image_unwrap(file_bytes(v, rows[key])),
-                       image_unwrap(read(os.path.join(build, name))),
-                       "%s: %s expands to the standard driver" % (img, name))
         if img in SETUP_IMAGES:
             twin = SETUP_IMAGES[img]
             check_setup(v, Vol(read(os.path.join(build, twin)), twin))
