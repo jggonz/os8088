@@ -1117,6 +1117,7 @@ hd_inst_sys:
                                 ; Set 22's install, SPEC.md 52.10.10)
     mov si, hd_s_lboot
     call hd_ilog
+    call hd_icfg               ; stamp only the committed destination
 %ifdef INSTBENCH
     mov al, 1                   ; ...and the phase ends AT the commit now
     call hd_bn_take

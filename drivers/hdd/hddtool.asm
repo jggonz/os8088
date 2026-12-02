@@ -183,6 +183,7 @@ hd_tinit:
 %define OS88UI_NOGRADIO       ; check boxes only: no radio ring/dot (SPEC.md 13.15.3)
 %include "os88ui.inc"
 %include "ipkg.inc"             ; HDT_PKG (SPEC.md 117.4) - past the sector
+%include "drvchoice.inc"        ; dedicated setup driver choices
                                 ; buffers, where it costs no alignment
 
 ; -----------------------------------------------------------------------------

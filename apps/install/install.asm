@@ -1,5 +1,4 @@
-; =============================================================================
-; os8088 - apps/install/install.asm
+; ======================================================================; os8088 - apps/install/install.asm
 ;
 ; INSTALL (SPEC.md 117): puts os8088 on a hard disk, or upgrades the copy that
 ; is there, a page at a time - the hard-disk driver switched on, the drives
@@ -32,8 +31,7 @@
 ; the partitions, and keep-or-erase are each a group of one-of-many rows, and
 ; a row that cannot be chosen is greyed by the group's own bit with the reason
 ; in its label or under it (SPEC.md 47 rule 5).
-; =============================================================================
-
+; ======================================================================
 %include "os88api.inc"
 %include "hfpkg.inc"                ; HTTPFS.DRV's package door (SPEC.md 122.4)
 %include "netpkg.inc"               ; ...and the socket verbs, for the check
@@ -171,6 +169,7 @@ P_APPS      equ 5
 P_DONE      equ 6
 P_STOP      equ 7
 P_BUSY      equ 8                   ; drawn before a copy, never clicked on
+P_DRIVERS   equ 9
 
 ; --- what the network said (SPEC.md 117.10.3) ---------------------------------
 NET_NONE    equ 0                   ; no Ethernet driver is loaded
@@ -183,12 +182,10 @@ IN_VBUFSZ   equ 768                 ; the reply, headers and all: Apache's
                                     ; run to ~250 bytes before the file
 IN_NEWS     equ 4                   ; lines of what is new shown
 
-; =============================================================================
-; in_entry - package entry point (SPEC.md 20.2)
+; ======================================================================; in_entry - package entry point (SPEC.md 20.2)
 ; in:  DS = CS = ours, ES = KERNEL_SEG; gfx lock NOT held
 ; out: BX = window ptr, CF clear
-; =============================================================================
-in_entry:
+; ======================================================================in_entry:
     call OSAPI_FILE_HERE            ; where we were started: the floppy source
     mov [in_home], dx               ; comes back here (SPEC.md 117.10.5)
     mov [in_home+2], bl
@@ -339,10 +336,8 @@ in_press:
     pop cx
     jmp os88ui_btnclick
 
-; =============================================================================
-; DRAWING
-; =============================================================================
-
+; ======================================================================; DRAWING
+; ======================================================================
 ; -----------------------------------------------------------------------------
 ; in_paint - W_PAINT: the page as in_build left it, the About card last
 ; in:  SI = the window; content white-filled, gfx lock held
@@ -582,10 +577,8 @@ in_hint:
     pop si
     jmp in_btns
 
-; =============================================================================
-; THE PAGES
-; =============================================================================
-
+; ======================================================================; THE PAGES
+; ======================================================================
 ; -----------------------------------------------------------------------------
 ; in_build - what [in_page] shows: heading, lines, choices, button labels and
 ; greying. Pure: no drawing and no disk. clobbers AX, BX, CX, DX, SI, DI
@@ -618,6 +611,7 @@ in_build:
 in_ptab:
     dw in_b_welcome, in_b_drive, in_b_slot, in_b_mode
     dw in_b_confirm, in_b_apps, in_b_done, in_b_stop, in_b_busy
+    dw in_b_drivers
 
 ; in_text - copy a page's fixed lines into in_lines from SI (a 0-ended table of
 ; [line index, string] byte/word pairs). clobbers AX, BX, SI
@@ -900,6 +894,10 @@ in_b_done:
     je .all
     mov word [in_lines+12], in_s_skipped
 .all:
+    cmp byte [in_cap+HDIC_RESULT], 2
+    jne .buttons
+    mov word [in_lines+14], in_s_drvnotsaved
+.buttons:
     mov word [in_blbl+2], in_s_restart
     mov word [in_blbl+4], in_s_close
     or byte [in_bdis], 1 << IN_BBACK
@@ -925,10 +923,8 @@ in_b_stop:
     or byte [in_bdis], 1 << IN_BNEXT
     ret
 
-; =============================================================================
-; THE LABELS AND HINTS
-; =============================================================================
-
+; ======================================================================; THE LABELS AND HINTS
+; ======================================================================
 ; in_drvwhy - AL = a DRVE_* (or 0) -> SI = its words
 in_drvwhy:
     cmp al, IN_NWHY
@@ -1201,10 +1197,8 @@ in_modehint:
     mov [in_lines+14], si
     ret
 
-; =============================================================================
-; THE ACTIONS
-; =============================================================================
-
+; ======================================================================; THE ACTIONS
+; ======================================================================
 ; -----------------------------------------------------------------------------
 ; in_onup - W_ONMOUSEUP: a button fires here (SPEC.md 13.7)
 ; in:  CX/DX = the point (SCREEN), SI = the window; gfx lock held
@@ -1261,6 +1255,18 @@ in_back:
     mov al, P_MEDIA
     jmp in_go
 .stop:
+    cmp al, P_DRIVERS
+    je .mode
+    cmp al, P_CONFIRM
+    jne .stopped
+    cmp byte [in_setup], 0
+    je .prev
+    mov al, P_DRIVERS
+    jmp in_go
+.mode:
+    mov al, P_MODE
+    jmp in_go
+.stopped:
     cmp al, P_STOP
     jne .prev
     mov byte [in_inapps], 0
@@ -1282,6 +1288,8 @@ in_next:
     cmp al, P_SLOT
     je in_tomode
     cmp al, P_MODE
+    je .mode
+    cmp al, P_DRIVERS
     je .confirm
     cmp al, P_CONFIRM
     je in_install
@@ -1298,15 +1306,19 @@ in_next:
     cmp al, P_DONE
     je in_finish
     jmp in_go
+.mode:
+    cmp byte [in_setup], 0
+    je .confirm
+    call in_driver_scan
+    mov al, P_DRIVERS
+    jmp in_go
 .confirm:
     call in_cfline
     mov al, P_CONFIRM
     jmp in_go
 
-; =============================================================================
-; THE NETWORK (SPEC.md 117.10)
-; =============================================================================
-
+; ======================================================================; THE NETWORK (SPEC.md 117.10)
+; ======================================================================
 ; -----------------------------------------------------------------------------
 ; in_netck - [in_net] = what the published tree says about its release, and
 ; [in_news] its lines of what is new. Asks only when a DRVC_NET driver is up,
@@ -1930,6 +1942,7 @@ in_cfline:
 ; in_install - Confirm's Install: the busy page, then HDI_GO (SPEC.md 117.4)
 ; -----------------------------------------------------------------------------
 in_install:
+    mov byte [in_cap+HDIC_RESULT], 0
     mov byte [in_inapps], 0
     mov byte [in_skip], 0
     mov byte [in_logn], 0           ; a fresh run, a fresh log
@@ -1954,6 +1967,9 @@ in_install:
 .src:
     or ch, [in_wipe]                ; ...and bit 0 erase / keep
     mov cl, HDI_GO
+    cmp byte [in_setup], 0
+    je in_stage
+    call in_driver_args
     jmp short in_stage
 
 in_apps:
@@ -2389,10 +2405,8 @@ in_onclose:
     clc
     ret
 
-; =============================================================================
-; INPUT
-; =============================================================================
-
+; ======================================================================; INPUT
+; ======================================================================
 ; in_ondrag - W_ONDRAG: the pressed button follows the pointer
 in_ondrag:
     mov bx, in_btrec
@@ -2414,6 +2428,8 @@ in_onclick:
     mov bx, si
     call OSAPI_WM_CLIP_SET          ; a click dispatch arms no region
     jc .out
+    cmp byte [in_page], P_DRIVERS
+    je in_driver_click
     mov bx, in_rad
     call os88ui_radhit              ; CF = 0 ours; ZF = 1 the pick MOVED
     jc .out
@@ -2439,6 +2455,8 @@ in_picked:
     mov [in_wirepick], al
     ret
 .welcome:
+    cmp bl, P_DRIVERS
+    je in_driver_focus
     cmp bl, P_WELCOME
     jne .done
     mov [in_src], al
@@ -2540,6 +2558,11 @@ in_onkey:
     call OSAPI_WM_CLIP_SET
     pop ax
     jc .out
+    cmp al, 32
+    jne .buttons
+    cmp byte [in_page], P_DRIVERS
+    je in_driver_toggle
+.buttons:
     cmp al, 13
     je .enter
     cmp al, 27
@@ -2599,19 +2622,15 @@ in_onkey:
     pop si
     jmp in_picked
 
-; =============================================================================
-; 'About Install' - the standard card (SPEC.md 12.2, 20.5.1)
-; =============================================================================
-in_about:
+; ======================================================================; 'About Install' - the standard card (SPEC.md 12.2, 20.5.1)
+; ======================================================================in_about:
     mov byte [in_abon], 1
     mov bx, si
     mov si, in_ablines
     jmp os88ui_about
 
-; =============================================================================
-; TEXT HELPERS
-; =============================================================================
-
+; ======================================================================; TEXT HELPERS
+; ======================================================================
 ; in_cat - append the NUL string at SI to DI (DI left on the end, no NUL
 ; written). Keeps everything but DI
 in_cat:
@@ -2697,10 +2716,8 @@ in_hex2:
     inc di
     ret
 
-; =============================================================================
-; DATA
-; =============================================================================
-in_tpl:     dw 148, 24, IN_W, IN_H
+; ======================================================================; DATA
+; ======================================================================in_tpl:     dw 148, 24, IN_W, IN_H
             dw in_ttl, in_cls
 ; its CLASS (SPEC.md 11.104): every handler, and the flags it is born with
     OS88_CLASS in_cls, 0, PAINT, in_paint, ONKEY, in_onkey, \
@@ -2918,6 +2935,7 @@ in_ab3:     db 'Contributed by Jorge Gonzalez', 0
 %include "os88ui.inc"
 %define OS88SOCK_STATE              ; ...and net_find asks NSTF_SOCK as well
 %include "os88sock.inc"
+%include "install/drivers.inc"
 
 IN_IBSZ     equ 44
 %include "install/setup-face.inc"
@@ -2943,8 +2961,8 @@ in_hbl      equ os88_image_end + 12
 in_hdx      equ os88_image_end + 14
 in_devs     equ os88_image_end + 16             ; 4 * HDIV_SIZE
 in_slots    equ in_devs + 4 * HDIV_SIZE         ; 4 * HDIS_SIZE
-in_cap      equ in_slots + 4 * HDIS_SIZE        ; HDIB_SIZE: the HDI_GO block
-in_cap0     equ in_cap + HDIB_SIZE              ; 2 + HDI_CAPSZ
+in_cap      equ in_slots + 4 * HDIS_SIZE        ; HDIC_SIZE: install call block
+in_cap0     equ in_cap + HDIC_SIZE              ; 2 + HDI_CAPSZ
 in_ib       equ in_cap0 + 2 + HDI_CAPSZ         ; 4 * IN_IBSZ
 in_lb0      equ in_ib + 4 * IN_IBSZ             ; 48
 in_lb1      equ in_lb0 + 48                     ; 48
