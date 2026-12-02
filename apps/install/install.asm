@@ -1,4 +1,5 @@
-; ======================================================================; os8088 - apps/install/install.asm
+; =============================================================================
+; os8088 - apps/install/install.asm
 ;
 ; INSTALL (SPEC.md 117): puts os8088 on a hard disk, or upgrades the copy that
 ; is there, a page at a time - the hard-disk driver switched on, the drives
@@ -31,7 +32,8 @@
 ; the partitions, and keep-or-erase are each a group of one-of-many rows, and
 ; a row that cannot be chosen is greyed by the group's own bit with the reason
 ; in its label or under it (SPEC.md 47 rule 5).
-; ======================================================================
+; =============================================================================
+
 %include "os88api.inc"
 %include "hfpkg.inc"                ; HTTPFS.DRV's package door (SPEC.md 122.4)
 %include "netpkg.inc"               ; ...and the socket verbs, for the check
@@ -182,10 +184,12 @@ IN_VBUFSZ   equ 768                 ; the reply, headers and all: Apache's
                                     ; run to ~250 bytes before the file
 IN_NEWS     equ 4                   ; lines of what is new shown
 
-; ======================================================================; in_entry - package entry point (SPEC.md 20.2)
+; =============================================================================
+; in_entry - package entry point (SPEC.md 20.2)
 ; in:  DS = CS = ours, ES = KERNEL_SEG; gfx lock NOT held
 ; out: BX = window ptr, CF clear
-; ======================================================================in_entry:
+; =============================================================================
+in_entry:
     call OSAPI_FILE_HERE            ; where we were started: the floppy source
     mov [in_home], dx               ; comes back here (SPEC.md 117.10.5)
     mov [in_home+2], bl
@@ -336,8 +340,10 @@ in_press:
     pop cx
     jmp os88ui_btnclick
 
-; ======================================================================; DRAWING
-; ======================================================================
+; =============================================================================
+; DRAWING
+; =============================================================================
+
 ; -----------------------------------------------------------------------------
 ; in_paint - W_PAINT: the page as in_build left it, the About card last
 ; in:  SI = the window; content white-filled, gfx lock held
@@ -577,8 +583,10 @@ in_hint:
     pop si
     jmp in_btns
 
-; ======================================================================; THE PAGES
-; ======================================================================
+; =============================================================================
+; THE PAGES
+; =============================================================================
+
 ; -----------------------------------------------------------------------------
 ; in_build - what [in_page] shows: heading, lines, choices, button labels and
 ; greying. Pure: no drawing and no disk. clobbers AX, BX, CX, DX, SI, DI
@@ -923,8 +931,10 @@ in_b_stop:
     or byte [in_bdis], 1 << IN_BNEXT
     ret
 
-; ======================================================================; THE LABELS AND HINTS
-; ======================================================================
+; =============================================================================
+; THE LABELS AND HINTS
+; =============================================================================
+
 ; in_drvwhy - AL = a DRVE_* (or 0) -> SI = its words
 in_drvwhy:
     cmp al, IN_NWHY
@@ -1197,8 +1207,10 @@ in_modehint:
     mov [in_lines+14], si
     ret
 
-; ======================================================================; THE ACTIONS
-; ======================================================================
+; =============================================================================
+; THE ACTIONS
+; =============================================================================
+
 ; -----------------------------------------------------------------------------
 ; in_onup - W_ONMOUSEUP: a button fires here (SPEC.md 13.7)
 ; in:  CX/DX = the point (SCREEN), SI = the window; gfx lock held
@@ -1317,8 +1329,10 @@ in_next:
     mov al, P_CONFIRM
     jmp in_go
 
-; ======================================================================; THE NETWORK (SPEC.md 117.10)
-; ======================================================================
+; =============================================================================
+; THE NETWORK (SPEC.md 117.10)
+; =============================================================================
+
 ; -----------------------------------------------------------------------------
 ; in_netck - [in_net] = what the published tree says about its release, and
 ; [in_news] its lines of what is new. Asks only when a DRVC_NET driver is up,
@@ -2405,8 +2419,10 @@ in_onclose:
     clc
     ret
 
-; ======================================================================; INPUT
-; ======================================================================
+; =============================================================================
+; INPUT
+; =============================================================================
+
 ; in_ondrag - W_ONDRAG: the pressed button follows the pointer
 in_ondrag:
     mov bx, in_btrec
@@ -2622,15 +2638,19 @@ in_onkey:
     pop si
     jmp in_picked
 
-; ======================================================================; 'About Install' - the standard card (SPEC.md 12.2, 20.5.1)
-; ======================================================================in_about:
+; =============================================================================
+; 'About Install' - the standard card (SPEC.md 12.2, 20.5.1)
+; =============================================================================
+in_about:
     mov byte [in_abon], 1
     mov bx, si
     mov si, in_ablines
     jmp os88ui_about
 
-; ======================================================================; TEXT HELPERS
-; ======================================================================
+; =============================================================================
+; TEXT HELPERS
+; =============================================================================
+
 ; in_cat - append the NUL string at SI to DI (DI left on the end, no NUL
 ; written). Keeps everything but DI
 in_cat:
@@ -2716,8 +2736,10 @@ in_hex2:
     inc di
     ret
 
-; ======================================================================; DATA
-; ======================================================================in_tpl:     dw 148, 24, IN_W, IN_H
+; =============================================================================
+; DATA
+; =============================================================================
+in_tpl:     dw 148, 24, IN_W, IN_H
             dw in_ttl, in_cls
 ; its CLASS (SPEC.md 11.104): every handler, and the flags it is born with
     OS88_CLASS in_cls, 0, PAINT, in_paint, ONKEY, in_onkey, \
