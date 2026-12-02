@@ -220,6 +220,7 @@ static int xt_ov_rect(int k)
 void xt_overlay_sync(void)
 {
     int k, j, *o;
+    if (xt_sel < 0 && !xt_pv_on && xt_ov_r[0] > xt_ov_r[2] && xt_ov_r[5] > xt_ov_r[7]) return;  /* none, none drawn */
     for (k = 0; k < 2; k++) {
         o = xt_ov_r + k * 5;
         xt_ov_rect(k);
