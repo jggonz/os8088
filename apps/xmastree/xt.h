@@ -148,6 +148,19 @@ int  xt_to_display_y(int ly);
                                  * worth ~2-6 rows on the XT (xmperf) */
 #define XT_FIRST_UNIT  120u     /* pit units per byte column per row, a first
                                  * guess (a room row is ~5.5 ms on the XT) */
+
+#define XT_BOX_MAX     40       /* widget boxes the strip cutter keeps */
+#define XT_CUT_SIDE    24       /* a side part narrower than this rides with the box */
+#define XT_GROUND_BYTES 8192    /* a strip no box meets: at most this much band
+                                 * (~37 ms of bx_out on the XT) */
+/* ui -> rt, the strip cutter (DECISIONS, performance round, ruling 1): widget
+ * i's PAINTED extent into xt_bx (x1 y1 x2 y2, display, inclusive); 1 a box,
+ * 0 not one (panels, the room, fills, hidden), -1 past the table's end.
+ * Called under the lock once a slice; never draws or invalidates. Compiled
+ * only when xt_ui.h defines XT_UI_HAS_BOX. */
+extern int xt_bx[4];
+int xt_ui_box(int i);
+
 void xt_invalidate(int x1, int y1, int x2, int y2);
 void xt_invalidate_all(void);
 void xt_invalidate_region(int which);   /* XT_LR_* */
@@ -302,6 +315,7 @@ void xt_music_tick(void);       /* the music clock: gkm_tick, then xa_tick */
 extern unsigned xt_pf[78];      /* {mark lo hi, last lo hi, max lo hi} x 13 */
 void xt_pf_add(int i, int from);
 extern int xt_pf_rows;          /* rows composed (the perf row reads it) */
+extern int xt_pf_rrows;         /* ...of them inside the room */
 void xt_pf_mark(int i);
 void xt_pf_span(int i, int from);
 unsigned xt_pf_elapsed(int from);   /* since mark[from], <= 65535 (55 ms) */

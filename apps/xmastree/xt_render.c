@@ -23,7 +23,10 @@ static int xt_q[XT_Q_MAX][4];           /* x1, y1, x2, y2: display, inclusive */
 static int xt_qn;
 static int xt_pf_armed, xt_pf_full;     /* the stopwatch's open spans */
 static int xt_pf_gapon;
-int xt_pf_rows;
+#ifdef XT_UI_HAS_BOX
+static int xt_nbx, xt_bxroom, xt_bx_stale = 1;  /* the cutter's boxes (below) */
+#endif
+int xt_pf_rows, xt_pf_rrows;       /* rows composed; of them, room rows */
 static int xt_spent;
 int xt_win_hidden;                      /* 1 = nothing shows: nothing to draw */
 
@@ -106,6 +109,9 @@ void xt_invalidate(int x1, int y1, int x2, int y2)
     x1 &= ~7; x2 |= 7;
     xt_mx1 = xt_lr[XT_LR_ROOM][0]; xt_my1 = xt_lr[XT_LR_ROOM][1];
     xt_mx2 = xt_mx1 + XT_ROOM_W - 1; xt_my2 = xt_my1 + (int)xt_rows - 1;
+#ifdef XT_UI_HAS_BOX
+    if (xt_bxroom || !xt_in_room(x1, y1, x2, y2)) xt_bx_stale = 1;
+#endif
     if (!xt_meets_room(x1, y1, x2, y2) || xt_in_room(x1, y1, x2, y2)) {
         xt_inval1(x1, y1, x2, y2);
         return;
@@ -126,6 +132,9 @@ void xt_invalidate_all(void)
 {
     int ox, oy, rx, ry, rb, cb;
     xt_qn = 0;
+#ifdef XT_UI_HAS_BOX
+    xt_bx_stale = 1;
+#endif
     xt_pf_mark(XT_PF_FULL);
     xt_pf_full = 1;
     ox = xt_lr[XT_LR_CONT][0]; oy = xt_lr[XT_LR_CONT][1];
@@ -410,18 +419,132 @@ int xt_slice_bytes_max;                 /* the most band bytes a slice spent */
  * the two differ several-fold per byte column (the room composes a base, a
  * tree and items; chrome is fills and text). */
 static unsigned xt_unit[2] = {XT_FIRST_UNIT, XT_FIRST_UNIT};
+
+#ifdef XT_UI_HAS_BOX
+/* ---- the cutter: strips on WIDGET boundaries (DECISIONS, performance round,
+ * ruling 1) -----------------------------------------------------------------
+ * A widget costs nearly the same however few of its rows a strip holds (an
+ * action button 34-39 ms on the XT), so a strip that cuts a widget pays for
+ * it once a piece: a whole-window paint drew each widget about seven times.
+ * The UI names its widgets' painted extents (xt_ui_box, xt.h); they are
+ * copied here when the table may have changed (xt_bx_stale: any invalidation
+ * that is not wholly inside a room no box meets - a widget whose rect moved
+ * invalidated it), and each strip is one box's columns down to the box's
+ * bottom (bound by the band only: a slice may run one widget long) or rows
+ * no box meets (ground and panel borders: bound by the band and
+ * XT_GROUND_BYTES). Boxes are only a cost model: a stale list cuts badly,
+ * never wrongly, since every queued pixel is still composed. Flat arrays:
+ * the scan runs once a strip on an 8088. The cutter is overlay code (one far
+ * call a strip, ~47 us): the resident image has no room for it. */
+int xt_bx[4];
+static int xt_b1[XT_BOX_MAX], xt_b2[XT_BOX_MAX], xt_b3[XT_BOX_MAX], xt_b4[XT_BOX_MAX];
+static int xt_cut_box;                  /* this strip is one box's column */
+
+static void ovl_xt_boxes(void)
+{
+    int i, r;
+    xt_bx_stale = 0;
+    xt_nbx = 0; xt_bxroom = 0;
+    for (i = 0; xt_nbx < XT_BOX_MAX && (r = xt_ui_box(i)) >= 0; i++) {
+        if (!r || xt_bx[2] < xt_bx[0] || xt_bx[3] < xt_bx[1]) continue;
+        xt_b1[xt_nbx] = xt_bx[0]; xt_b2[xt_nbx] = xt_bx[1];
+        xt_b3[xt_nbx] = xt_bx[2]; xt_b4[xt_nbx] = xt_bx[3];
+        if (xt_meets_room(xt_bx[0], xt_bx[1], xt_bx[2], xt_bx[3])) xt_bxroom = 1;
+        xt_nbx++;
+    }
+}
+
+static void xt_qpush(int x1, int y1, int x2, int y2)
+{
+    xt_q[xt_qn][0] = x1; xt_q[xt_qn][1] = y1; xt_q[xt_qn][2] = x2; xt_q[xt_qn][3] = y2;
+    xt_qn++;
+}
+
+/* Cut the queue head on the boxes; returns the most rows its strip may take,
+ * 0 when no box meets the head. When no box starts within XT_MIN_ROWS of the
+ * head's top, the strip is the rows down to the first box (ground and panel
+ * borders only). Otherwise it is a BAND: the rows from the top to the lowest
+ * bottom of the boxes there, grown until no box straddles its bottom edge -
+ * so no widget is cut by a row edge - and of that band, the columns from the
+ * head's left to the right edge of its leftmost box, grown until no box
+ * straddles that edge (neighbours sharing a byte column ride together). The
+ * head becomes that piece; the band right of it and the rows below are
+ * queued again. A side part narrower than XT_CUT_SIDE rides with the piece:
+ * each strip pays bx_new, the seam's widget walk, bx_out and a gap. */
+static int ovl_xt_cut_head(int inroom)
+{
+    int i, t, x1, y1, x2, y2, yb, ce, bl, more;
+    xt_cut_box = 0;
+    if (inroom && !xt_bxroom) return 0;         /* the room, no dialog over it */
+    x1 = xt_q[0][0]; y1 = xt_q[0][1]; x2 = xt_q[0][2]; y2 = xt_q[0][3];
+    t = 32767; yb = -1;
+    for (i = 0; i < xt_nbx; i++) {
+        if (xt_b1[i] > x2 || xt_b3[i] < x1 || xt_b2[i] > y2 || xt_b4[i] < y1) continue;
+        if (xt_b2[i] < t) t = xt_b2[i];
+        if (xt_b2[i] < y1 + XT_MIN_ROWS && xt_b4[i] > yb) yb = xt_b4[i];
+    }
+    if (t == 32767) return 0;
+    if (yb < 0) return t - y1;                  /* rows no box meets */
+    do {                                        /* no box across the band's bottom */
+        more = 0;
+        if (yb >= y2) { yb = y2; break; }
+        for (i = 0; i < xt_nbx; i++)
+            if (xt_b1[i] <= x2 && xt_b3[i] >= x1 && xt_b2[i] <= yb && xt_b4[i] > yb) {
+                yb = xt_b4[i]; more = 1;
+            }
+    } while (more);
+    bl = 32767; ce = x2;
+    for (i = 0; i < xt_nbx; i++)                /* the band's leftmost box */
+        if (xt_b1[i] <= x2 && xt_b3[i] >= x1 && xt_b2[i] <= yb && xt_b4[i] >= y1 && xt_b1[i] < bl) {
+            bl = xt_b1[i]; ce = xt_b3[i] | 7;
+        }
+    do {                                        /* no box across its right edge */
+        more = 0;
+        if (ce >= x2) { ce = x2; break; }
+        for (i = 0; i < xt_nbx; i++)
+            if (xt_b2[i] <= yb && xt_b4[i] >= y1 && xt_b1[i] <= ce && xt_b3[i] > ce) {
+                ce = xt_b3[i] | 7; more = 1;
+            }
+    } while (more);
+    if (x2 - ce < XT_CUT_SIDE) ce = x2;
+    if (xt_qn + 2 > XT_Q_MAX) ce = x2;          /* full: the band's whole width */
+    else {
+        if (ce < x2) xt_qpush(ce + 1, y1, x2, yb);
+        if (yb < y2) xt_qpush(x1, yb + 1, x2, y2);
+        xt_q[0][2] = ce; xt_q[0][3] = yb;
+    }
+    xt_cut_box = 1;
+    return yb - y1 + 1;
+}
+#endif
+
 static int xt_render_strip(void)
 {
-    int x, y, w, h, n, rows, bpr, ground, inroom, cols, kind;
+    int x, y, w, h, n, rows, bpr, ground, inroom, cols, kind, learn, cutr;
     unsigned t0, left, per, cost;
     x = xt_q[0][0]; y = xt_q[0][1];
     w = xt_q[0][2] - x + 1; h = xt_q[0][3] - y + 1;
+    kind = !(x >= xt_lr[XT_LR_ROOM][0] && x + w <= xt_lr[XT_LR_ROOM][0] + XT_ROOM_W
+             && y >= xt_lr[XT_LR_ROOM][1] && y < xt_lr[XT_LR_ROOM][1] + (int)xt_rows);
+    cutr = 0;
+#ifdef XT_UI_HAS_BOX
+    cutr = ovl_xt_cut_head(!kind);
+    w = xt_q[0][2] - x + 1; h = xt_q[0][3] - y + 1;     /* a band's piece */
+#endif
     rows = bx_rows(x, y, w, h);
     if (rows <= 0) { xt_qn = 0; return 0; }
     cols = w >> 3;
     bpr = cols * (xt_lay_bpp >= 4 ? 4 : 1);
-    kind = !(x >= xt_lr[XT_LR_ROOM][0] && x + w <= xt_lr[XT_LR_ROOM][0] + XT_ROOM_W
-             && y >= xt_lr[XT_LR_ROOM][1] && y < xt_lr[XT_LR_ROOM][1] + (int)xt_rows);
+    learn = 0;
+#ifdef XT_UI_HAS_BOX
+    if (kind || xt_cut_box) {
+        /* a box whole, or rows no box meets as tall as XT_GROUND_BYTES */
+        n = xt_cut_box ? cutr : XT_GROUND_BYTES / bpr;
+        if (!xt_cut_box && cutr && n > cutr) n = cutr;
+        if (n < 1) n = 1;
+    } else
+#endif
+    {
     t0 = xt_pf_elapsed(XT_PF_SLICE);
     left = t0 < XT_SLICE_PIT ? XT_SLICE_PIT - t0 : 0;
     per = xt_unit[kind] < 65535u / (unsigned)cols ? xt_unit[kind] * (unsigned)cols : 65535u;
@@ -430,6 +553,10 @@ static int xt_render_strip(void)
     if (xt_spent && per > left / XT_MIN_ROWS) return -1;
     n = (int)(left / per);
     if (n < XT_MIN_ROWS) n = XT_MIN_ROWS;
+    if (cutr && n > cutr) n = cutr;             /* stop at a box (a dialog) */
+    learn = n >= XT_MIN_ROWS;                   /* tall enough to learn from */
+    }
+    t0 = xt_pf_elapsed(XT_PF_SLICE);
     if (n > h) n = h;
     if (n > rows) n = rows;
     xt_spent += n * bpr;
@@ -438,6 +565,7 @@ static int xt_render_strip(void)
     ground = inroom ? -1 : XT_C_NAVY;
     bx_new(x, y, w, n, ground);
     xt_pf_rows += n;
+    if (!kind) xt_pf_rrows += n;
     xt_pf_mark(XT_PF_PHASE);
     if (xt_ui_room_shown()) xt_room_compose(x, y, w, n);
     xt_pf_add(XT_PF_COMPOSE, XT_PF_PHASE);
@@ -447,7 +575,7 @@ static int xt_render_strip(void)
     xt_pf_mark(XT_PF_PHASE);
     bx_out();
     xt_pf_add(XT_PF_OUT, XT_PF_PHASE);
-    if (n >= XT_MIN_ROWS) {             /* tall enough to learn from */
+    if (learn) {
         cost = xt_pf_elapsed(XT_PF_SLICE) - t0;
         per = cost / (unsigned)n / (unsigned)cols + 1;
         xt_unit[kind] = (xt_unit[kind] >> 1) + (per >> 1) + 1;
@@ -470,6 +598,9 @@ int xt_render_slice(void)
     if (xt_pf_gapon) xt_pf_add(XT_PF_GAP, XT_PF_GAP);
     xt_pf_mark(XT_PF_SLICE);
     xt_pf_band();
+#ifdef XT_UI_HAS_BOX
+    if (xt_bx_stale) ovl_xt_boxes();        /* the table is fixed while a slice runs */
+#endif
     while (more > 0 && xt_pf_elapsed(XT_PF_SLICE) < XT_SLICE_PIT)
         more = xt_render_strip();       /* -1: the next strip opens the next slice */
     xt_pf_span(XT_PF_SLICE, XT_PF_SLICE);
@@ -493,7 +624,7 @@ void xt_perf_reset(void)
         xt_pf[i * 6 + 4] = 0; xt_pf[i * 6 + 5] = 0;
         if (i >= XT_PF_COMPOSE) { xt_pf[i * 6 + 2] = 0; xt_pf[i * 6 + 3] = 0; }
     }
-    xt_pf_rows = 0;
+    xt_pf_rows = 0; xt_pf_rrows = 0;
 }
 
 void xt_music_tick(void)
