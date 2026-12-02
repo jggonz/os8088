@@ -241281,8 +241281,11 @@ Local Setup offers a checklist after the source page. Its root `SETUP.CAT`
 lists application and subject floppies and individual everything-set disks
 packed for this edition and geometry. USB and CD use the matching 1.44 MB
 catalog. The normal companion APPS disk is covered by the source choice.
-Choices start clear and survive Back. After the base install, Setup prompts
-for each checked image in catalog order, with its path in the release ZIP.
+Each checkbox shows the disk title followed by its release filename in parentheses.
+The highlighted disk’s archive folder appears below the list. Choices start
+clear and survive Back. After the base install, Setup prompts for each checked
+image in catalog order. The heading names the image to insert, and the body
+shows its folder in the release ZIP.
 Continue checks A and, if present, B. A mismatch or unreadable disk can be
 retried or skipped without repeating the system install.
 

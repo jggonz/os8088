@@ -3130,6 +3130,10 @@ in_ab3:     db 'Contributed by Jorge Gonzalez', 0
 %include "install/library.inc"
 
 IN_IBSZ     equ 44
+; Each checklist label uses the full title and filename plus " ()" and NUL.
+%if LIB_ROWS * (LIB_DIR-LIB_TITLE-1 + LIB_SIZE-LIB_FILE-1 + 4) > 4 * IN_IBSZ
+  %error "release disk labels exceed the shared item buffer"
+%endif
 %include "install/setup-type.inc"
 %include "install/setup-face.inc"
 %include "install/setup-art-layout.inc"

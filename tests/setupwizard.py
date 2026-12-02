@@ -95,11 +95,16 @@ LIBRARY = (("WIN16144.IMG", "win16.img", "WIN16/WIN16.O88"),
            ("ARCAD144.IMG", "arcrel.img", "ARCADE.O88"))
 
 
+def expect_title(wiz, field, expected, offset=0):
+    at = wiz.seg * 16 + wiz.word(field, offset)
+    assert bytes(wiz.m.read(at, len(expected) + 1)) == expected + b"\0", expected
+
+
 def library_choices(ui, wiz):
     raw = os88lz.cz_unwrap(instdeep.Vol(SETUP.read_bytes()).read("SETUP.CAT"))
     assert raw[:4] == b"SLC1"
-    names = [record[-1].rstrip(b"\0").decode("ascii")
-             for record in os88setupcat.RECORD.iter_unpack(raw[4:])]
+    records = list(os88setupcat.RECORD.iter_unpack(raw[4:]))
+    names = [record[-1].rstrip(b"\0").decode("ascii") for record in records]
     indexes = [names.index(filename) for filename, _, _ in LIBRARY]
     assert indexes == sorted(indexes)
     for index in indexes:
@@ -111,6 +116,9 @@ def library_choices(ui, wiz):
             expect(wiz, "in_libbase", base + 3, "next group of disks")
         while wiz.byte("in_libfocus") < index - wiz.byte("in_libbase"):
             ui.press("KeyN")
+        _, title, _, filename = records[index]
+        expected = title.rstrip(b"\0") + b" (" + filename.rstrip(b"\0") + b")"
+        expect_title(wiz, "in_items", expected, 2 * wiz.byte("in_libfocus"))
         ui.press("KeyT")
         expect(wiz, "in_libchecked", 1, "library disk checked", add=index)
     return indexes
@@ -121,8 +129,9 @@ def copy_library(ui, wiz, root, indexes):
     ui.press("Enter")
     expect(wiz, "in_libfailed", 1, "wrong disk rejected")
     assert "wrong" in wiz.caption().lower(), wiz.caption()
-    for i, (_, image, _) in enumerate(LIBRARY):
+    for i, (filename, image, _) in enumerate(LIBRARY):
         expect(wiz, "in_libcurrent", indexes[i], "requested disk in catalog order")
+        expect_title(wiz, "in_head", b"Insert " + filename.encode("ascii"))
         disk = root / image
         shutil.copyfile(os88build.at("build/" + image), disk)
         # Exercise both a second drive and swapping out the Setup floppy.

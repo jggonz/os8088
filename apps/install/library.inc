@@ -67,6 +67,8 @@ in_b_library:
     mov word [in_head], in_lib_title
     mov word [in_lines], in_lib_help
     mov word [in_rady], IND_Y
+    push si
+    mov cx, in_ib                 ; pack visible labels into the shared item buffer
     xor bx, bx
 .row:
     mov al, [in_libbase]
@@ -74,14 +76,23 @@ in_b_library:
     cmp al, [in_libcount]
     jae .pager
     call in_lib_record
-    add di, LIB_TITLE
+    lea si, [di+LIB_TITLE]
+    mov di, cx
     shl bx, 1
     mov [in_items+bx], di
     shr bx, 1
+    call in_cat
+    mov word [di], ' ('
+    add di, 2
+    add si, LIB_FILE - LIB_TITLE
+    call in_cat
+    mov word [di], ')'            ; closing parenthesis and NUL
+    lea cx, [di+2]
     inc bx
     cmp bx, LIB_ROWS
     jb .row
 .pager:
+    pop si
     mov [in_librows], bl
     cmp byte [in_libcount], LIB_ROWS+1
     jbe .finish
@@ -149,7 +160,7 @@ in_lib_hint:
     jae .hint
     add al, [in_libbase]
     call in_lib_record
-    lea si, [di+LIB_FILE]
+    lea si, [di+LIB_DIR]
     mov di, in_lb2
 .hint:
     call in_cat
@@ -231,15 +242,22 @@ in_library_next:
     jmp in_finish
 
 in_b_libdisk:
-    mov word [in_head], in_lib_insert
+    mov word [in_head], in_lb0
     mov al, [in_libcurrent]
     call in_lib_record
     lea ax, [di+LIB_TITLE]
     mov [in_lines], ax
     lea ax, [di+LIB_DIR]
     mov [in_lines+4], ax
+    push si
     lea ax, [di+LIB_FILE]
-    mov [in_lines+6], ax
+    mov di, in_lb0
+    mov si, in_lib_insert
+    call in_cat
+    mov si, ax
+    call in_cat
+    mov byte [di], 0
+    pop si
     mov word [in_lines+10], in_lib_drive
     cmp byte [in_libfailed], 0
     je .buttons
@@ -295,7 +313,7 @@ in_lib_help:   db 'Check the disks to install after the system.', 0
 in_lib_more:   db 'More disks...', 0
 in_lib_wrap:   db 'Show the next group of disks.', 0
 in_lib_keys:   db 'T or click to select. Enter to continue.', 0
-in_lib_insert: db 'Insert the selected disk', 0
+in_lib_insert: db 'Insert ', 0
 in_lib_drive:  db 'Insert in A or B, then choose Continue.', 0
 in_lib_missed: db 'Some selected disks were skipped.', 0
 

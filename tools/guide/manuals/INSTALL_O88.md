@@ -44,15 +44,17 @@ wait for the swap prompt.
 **Choose application disks** lists the optional software floppies in your
 release for this disk size and processor edition. USB and CD Setup offer
 the matching 1.44 MB library. Use N/P to highlight a disk and T or a click
-to check or uncheck it. The filename appears below the list. Activate
+to check or uncheck it. Each disk title includes the image filename, and the
+highlighted disk’s release folder appears below the list. Activate
 **More disks...** to see the next group. Enter accepts all your checks.
 Leave every box clear to go straight to hard disk selection.
 
 Select the hard disk and partition and review whether Setup will keep the
 existing files or erase the partition. After the system and any companion
-apps are installed, Setup asks for each checked disk in order. It shows the
-release folder and filename. Insert that floppy in A or B, or mount its image
-in the emulator's floppy drive, and choose **Continue**. A wrong disk leaves
+apps are installed, Setup asks for each checked disk in order. The heading
+names the image to insert, and the release folder appears below it. Insert
+that floppy in A or B, or mount its image in the emulator's floppy drive,
+and choose **Continue**. A wrong disk leaves
 the prompt open. **Skip** moves to the next checked disk.
 
 Setup merges each disk's files and folders into the installed volume.

@@ -686,9 +686,9 @@
   "sources": [
    "apps/install"
   ],
-  "stamped": "1994c6304",
-  "strings": "53fa1a63e7d9ebf7",
-  "why": "Documented the release disk checklist and the prompts to copy each disk."
+  "stamped": "cda865ad3",
+  "strings": "2bacceba45febe65",
+  "why": "The checklist titles and insertion prompt name the release image. The focused row shows its archive folder."
  },
  "INTRO_MID": {
   "sources": [],
