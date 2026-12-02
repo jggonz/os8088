@@ -70,6 +70,8 @@ def on_disk(target, source, network):
         contents = source.read(name)
         assert contents, f"shipping setup has no {name}"
         assert vol.read(name) == contents, f"{name} differs on the installed disk"
+    assert source.read("SETUP.ART") and vol.read("SETUP.ART") is None, (
+        "dedicated installer artwork must stay on the source")
     assert source.read(SETUP_LINK), "shipping setup has no startup link"
     assert vol.read(SETUP_LINK) is None, "setup startup link leaked to destination"
     marker = MARKER if network else None

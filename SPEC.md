@@ -241095,7 +241095,7 @@ and without its parameter. `tests/install.py` (soak, MartyPC) plants
 
 ### 117.11 Dedicated graphical setup media
 
-Real-mode and protected-mode setup floppies boot their own matching kernel
+Real-mode and protected-mode Setup floppies, USB images and CDs boot their matching kernel
 and start the guided installer. Setup uses the live desktop geometry and
 native drawing services on CGA, Hercules, EGA, VGA and VESA. Controls must
 remain reachable with a keyboard on the shortest display. Formatting, target
@@ -241109,7 +241109,10 @@ Setup floppies carry the corresponding system payload. Real mode ships at
 360 KB, 720 KB, 1.2 MB and 1.44 MB. Protected mode uses its system disk
 geometries of 1.2 MB and 1.44 MB. The reserved boot link
 `AUTOSTRT/OSSETUP.LNK` starts the root `INSTALL.O88` on its own volume with
-the exact argument `SETUP` (§26.10.7). The installation copy omits that link.
+the exact argument `SETUP` (§26.10.7). The root file `SETUP.ART` carries the
+compressed monochrome illustration rasters. INSTALL reads the pack on
+fullscreen entry. Missing or invalid art leaves the stage names and all
+controls available. The installation copy omits the reserved link and art file.
 The normal desktop entry and the installed update link retain §117.1 and
 §117.10 behavior.
 

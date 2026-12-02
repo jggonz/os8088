@@ -612,17 +612,17 @@
   "sources": [
    "drivers/hdd"
   ],
-  "stamped": "40dfae985",
-  "strings": "dc8563f9b5fa154b",
-  "why": "Described saving startup driver choices when installing from dedicated Setup media."
+  "stamped": "ecae84f06",
+  "strings": "c9966ec8ed8f7ef2",
+  "why": "Describe USB and CD source protection and installed driver settings"
  },
  "HDD_DRV": {
   "sources": [
    "drivers/hdd"
   ],
-  "stamped": "40dfae985",
-  "strings": "dc8563f9b5fa154b",
-  "why": "Reviewed the Hard Drive panel and driver controls. The dedicated installer uses the existing disk driver and the manual covers the panel entry point."
+  "stamped": "ecae84f06",
+  "strings": "c9966ec8ed8f7ef2",
+  "why": "Reviewed HDD.DRV page. Setup device guarding is in the companion HDDTOOL and its manual"
  },
  "HELLO_O88": {
   "sources": [
@@ -686,9 +686,9 @@
   "sources": [
    "apps/install"
   ],
-  "stamped": "e181eda1e",
-  "strings": "b579373ea360faf8",
-  "why": "Documented the dedicated setup images, media selection, driver choices, keyboard controls, and The Wire handoff."
+  "stamped": "ecae84f06",
+  "strings": "21f6505840ba4f2d",
+  "why": "Manual covers the combined source, separate target and both release editions. Optional artwork leaves the workflow intact"
  },
  "INTRO_MID": {
   "sources": [],
@@ -1334,9 +1334,9 @@
   "sources": [
    "tools/os88imager.py"
   ],
-  "stamped": "e4576a70",
-  "strings": "844554cd614f4179",
-  "why": "first stamp: every page written and reviewed for the project guide, 2026-10-17"
+  "stamped": "ecae84f06",
+  "strings": "4335b21c7578448a",
+  "why": "Describe building Setup media from the first menu, release naming and target types"
  },
  "TOOL_PROXY": {
   "sources": [

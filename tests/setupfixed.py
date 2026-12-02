@@ -107,6 +107,8 @@ def run_case(root, source, cd=False, deny=False):
         data = expected.read(name)
         assert data and data == installed.read(name), f"{label}: wrong bytes for {name}"
     assert installed.read(SETUP_LINK) is None, "setup link leaked to the destination"
+    assert expected.read("SETUP.ART") and installed.read("SETUP.ART") is None, (
+        "dedicated installer artwork must stay on the source")
     choices = cfg_choices(installed)
     assert choices[DW] & choices[DA] & SOUND, "driver selection was not persisted"
 

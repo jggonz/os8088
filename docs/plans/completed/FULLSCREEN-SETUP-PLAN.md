@@ -8,9 +8,10 @@ The contract is §117.11. Record screenshots and observations in the existing
 - [x] Review observed hardware, select drivers and see the outcome on the installed system.
 - [x] Choose local media or available network sources and install optional software from The Wire.
 - [x] Verify disposable-disk installation, actual guest screenshots, release packing and installer upkeep.
+- [x] Build USB and El Torito CD installers for both editions, protect the running source drive, and create media through Imager.
 
 The guest captures, tested modes and disk verification are in the
 [installer diary](../../HOW-INSTALL-WAS-BUILT.md#dedicated-setup-floppies-2026-12-02).
 The structural gates compare each Setup floppy with its ordinary system
 disk. The `setupwizard` QEMU row exercises both media choices and verifies
-the installed files, settings and boot.
+the installed files, settings and boot. The `setupfixed` row installs from USB and CD, boots the result and forces a source-device write refusal.

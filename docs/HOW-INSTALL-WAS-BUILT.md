@@ -221,9 +221,8 @@ window's Restart caption and went with it.
 
 Booting a Setup disk passes `SETUP` to INSTALL through a self-volume startup
 link. Opening INSTALL from the desktop keeps the compact window. Both use
-HDDTOOL for discovery, partitioning, formatting and copying. A single
-reserved link is excluded from the installed copy so the first hard-disk
-boot reaches the desktop.
+HDDTOOL for discovery, partitioning, formatting and copying. Setup leaves its startup link on the source so the first hard-disk boot
+reaches the desktop.
 
 The [fullscreen design study](setup/design/fullscreen.png) uses the system
 chip, title stripes and inverse selection from the os8088 desktop. The
@@ -261,3 +260,26 @@ MartyPC exercised the 640×200 CGA and 720×348 Hercules layouts, 86Box the
 640×350 IBM EGA startup screen, and QEMU the 640×480 VGA and 1024×768 VESA
 layouts. On VESA, clicking the bottom driver row changed the ATAPI choice
 and its help text. The EGA check covered startup rendering. [CGA](setup/shots/cga.png) · [Hercules](setup/shots/hercules.png) · [EGA](setup/shots/ega.png) · [VESA](setup/shots/vesa.png)
+
+## Installing from USB and CD
+
+Each edition combines its Setup floppy and matching apps disk on a 32 MB
+FAT16 disk. The CD wraps that same disk in an El Torito hard-disk emulation
+catalog. The local wizard can install both sets in one pass. It disables
+the source drive in the disk list and checks the boot device's BIOS
+identity again when the user confirms a write.
+
+QEMU booted real-mode Setup from a USB storage controller and a read-only
+ATAPI CD. Each installed onto a second disk and booted from it with the
+source removed. A third run forced a confirmation against the source.
+The driver refused the write and both disk hashes stayed unchanged.
+The `setupfixed` regression repeats all three runs.
+
+The adapter rasters occupy 3,441 bytes in the compressed `SETUP.ART`
+file on dedicated media. Keeping this file off the ordinary system floppy
+leaves its 360 KB edition 16 free clusters and its Setup counterpart eight.
+The installed system omits the art pack and the reserved startup link.
+
+On macOS the Imager can build all ten Setup images from its opening menu,
+identify the edition in a build or an extracted release, and write the
+selected floppy, USB disk or optical medium. [Imager guide](IMAGER.md)
