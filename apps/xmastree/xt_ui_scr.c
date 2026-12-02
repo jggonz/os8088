@@ -286,7 +286,7 @@ void xu_go(int scr)
     xu_fa = A_NONE;
     if (scr == XU_S_WELCOME) { xu_fa = A_NEW; xu_fn = 0; }
     if (scr == XU_S_SPACE || scr == XU_S_TREE) {
-        xu_cpp_sel = xu_lay == XT_LAY_COMPACT ? 4 : 8;
+        xu_cpp_sel = xu_lay == XT_LAY_FULL ? 8 : 4;      /* as the selector lays out (qa2-23: MID is 4 a page) */
         xu_spage = (xu_sel_id() - 1) / xu_cpp_sel;
         xu_fa = A_CARD; xu_fn = (xu_sel_id() - 1) % xu_cpp_sel;
     }
