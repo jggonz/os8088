@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""xmastreeqa_hdd.py - qa3: XMASTREE installed on a hard disk by copying.
+"""MANUAL PROBE - not a gate. xmastreeqa_hdd.py - qa3: XMASTREE installed on a hard disk by copying.
 
-    python3 tests/xmastreeqa_hdd.py [--variant guide|root|none ...]
+    python3 tests/xmqa/xmastreeqa_hdd.py [--variant guide|root|none ...]
 
 The guide (docs/XMASTREE-GUIDE.md, "Installing on a hard disk") and HELP.TXT:
 copy every file of every disk into a folder XMASTREE, double-click

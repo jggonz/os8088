@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""xmastreeqa_storage.py - qa3: XMASTREE saves against real FAT12 faults.
+"""MANUAL PROBE - not a gate. xmastreeqa_storage.py - qa3: XMASTREE saves against real FAT12 faults.
 
-    python3 tests/xmastreeqa_storage.py [--case NAME ...]
+    python3 tests/xmqa/xmastreeqa_storage.py [--case NAME ...]
 
 Modelled on tests/boratype_storage_target.py: every case is a PRIVATE
 1.44 MB software disk built by os88disk from the shipped 1.44 MB plan

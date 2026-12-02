@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""xmastreeqa_audio.py - qa3: the Holiday Radio inside XMASTREE itself, captured.
+"""MANUAL PROBE - not a gate. xmastreeqa_audio.py - qa3: the Holiday Radio inside XMASTREE itself, captured.
 
-    python3 tests/xmastreeqa_audio.py --route spk    # os8088_xt_vga, no card
-    python3 tests/xmastreeqa_audio.py --route fm     # os8088_xt_vga_sb + SOUND.DRV (mixer360.img)
-    python3 tests/xmastreeqa_audio.py --route midi   # os8088_5150_herc_mpu_720_gla + midisys720.img
+    python3 tests/xmqa/xmastreeqa_audio.py --route spk    # os8088_xt_vga, no card
+    python3 tests/xmqa/xmastreeqa_audio.py --route fm     # os8088_xt_vga_sb + SOUND.DRV (mixer360.img)
+    python3 tests/xmqa/xmastreeqa_audio.py --route midi   # os8088_5150_herc_mpu_720_gla + midisys720.img
 
 The music lane proved the player in its jukebox gate (tests/xmjuke). This
 drives the REAL package from its installed program disk and checks, from
@@ -475,8 +475,10 @@ def analyse_fm(r):
             f0 = mk[name]["samples"].get(key, 0) // spt
             out[name] = round(float(np.sqrt(np.mean(rms[f0 + 10:f0 + 40] ** 2))), 5) if f0 + 40 < len(rms) else None
     r.res["fm_rms_after_route"] = out
+    # "Speaker" on a card whose driver takes the system's tones sounds through
+    # the card's tone tier (OPL channel 8) - ruled right (DECISIONS, qa3-08)
     r.check("fm_capture_follows_route", out.get("route-FM", 0) and out["route-FM"] > 0.005 and
-            (out.get("route-Speaker") or 0) < 0.002 and (out.get("route-Off") or 0) < 0.002 and
+            (out.get("route-Speaker") or 0) > 0.005 and (out.get("route-Off") or 0) < 0.002 and
             (out.get("route-FM again") or 0) > 0.005, "OPL RMS 0.5-2.2 s after each switch %s" % out)
 
 

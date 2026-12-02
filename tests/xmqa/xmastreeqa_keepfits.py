@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""xmastreeqa_keepfits.py - qa3-12 (round B) through the plain "Keep what fits"
+"""MANUAL PROBE - not a gate. xmastreeqa_keepfits.py - qa3-12 (round B) through the plain "Keep what fits"
 path, one drive, 720 KB set (MartyPC VGA XT, os8088_xt_vga_720b).
 
-    python3 tests/xmastreeqa_keepfits.py
+    python3 tests/xmqa/xmastreeqa_keepfits.py
 
 New Scene (Kyiv, Classic Fir) from the program disk; a gift on the floor;
 Change Space > Lviv (room 2, XMROOM1 on the Rooms disk): the insert-disk

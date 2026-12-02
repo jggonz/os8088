@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""xmastreeqa_hddcopy.py - qa3 (round A): the hard-disk install done with the
+"""MANUAL PROBE - not a gate. xmastreeqa_hddcopy.py - qa3 (round A): the hard-disk install done with the
 Disk window itself, as docs/XMASTREE-GUIDE.md "Installing on a hard disk" and
 HELP.TXT "HARD DISK" say.
 
-    python3 tests/xmastreeqa_hddcopy.py
+    python3 tests/xmqa/xmastreeqa_hddcopy.py
 
 MartyPC os8088_xt_hdd (XT-IDE, CGA 640x200). C: is an os8088 hard disk with
 \\SYSTEM\\APPDATA and nothing else of the game. The 360 KB set goes through

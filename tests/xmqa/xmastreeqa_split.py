@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""xmastreeqa_split.py - qa3: split media in use, from the INSTALLED images.
+"""MANUAL PROBE - not a gate. xmastreeqa_split.py - qa3: split media in use, from the INSTALLED images.
 
-    python3 tests/xmastreeqa_split.py --set 720      # os8088_xt_vga_720b, one drive (B:)
-    python3 tests/xmastreeqa_split.py --set 360      # os8088_xt_vga, colour, one drive
-    python3 tests/xmastreeqa_split.py --set 360mono  # os8088_5150_cga_gla (CGA mono window)
-    python3 tests/xmastreeqa_split.py --set 360two   # os8088_xt_vga, the content disk in A:
+    python3 tests/xmqa/xmastreeqa_split.py --set 720      # os8088_xt_vga_720b, one drive (B:)
+    python3 tests/xmqa/xmastreeqa_split.py --set 360      # os8088_xt_vga, colour, one drive
+    python3 tests/xmqa/xmastreeqa_split.py --set 360mono  # os8088_5150_cga_gla (CGA mono window)
+    python3 tests/xmqa/xmastreeqa_split.py --set 360two   # os8088_xt_vga, the content disk in A:
 
 Only the program disk is in B: at launch. Every step is confirmed against the
 package's own state (tests/xmastreeqa_lib.py) and logged with the dialog's
@@ -152,6 +152,18 @@ class Run:
         room = c["room"]
         q.menu("Decorate", "Change Space...")
         q.wait_scr(S_SPACE, "space selector (change)")
+        # a content disk left in (the tree came from one): the selector first
+        # asks for the program disk for its pictures (round A, qa3-04)
+        for _ in range(10):
+            if q.word("_xu_dlg") == D_DISK:
+                break
+            guest(m, 1)
+        if q.word("_xu_dlg") == D_DISK:
+            st = q.note("the selector's pictures prompt")
+            self.verdict("2a_pictures_prompt_first", st["dq"][0] == TX[0x1118], "dq %r" % st["dq"])
+            self.swap(q, drv, os.path.join(CAP, "disks", self.a.set + "-prog.img"), "prog-pictures")
+            q.answer(0, settle=3)
+            guest(m, 8)
         q.pick(room)
         q.settle_dlg()
         st = q.note("chose room %d" % room)

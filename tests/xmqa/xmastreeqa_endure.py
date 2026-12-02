@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""xmastreeqa_endure.py - qa3: one long session on the 4.77 MHz XT, captured.
+"""MANUAL PROBE - not a gate. xmastreeqa_endure.py - qa3: one long session on the 4.77 MHz XT, captured.
 
-    python3 tests/xmastreeqa_endure.py [--minutes 15] [--recheck DIR]
+    python3 tests/xmqa/xmastreeqa_endure.py [--minutes 15] [--high-minutes 5] [--recheck DIR]
 
 MartyPC's VGA XT with NO sound card (os8088_xt_vga_144: the radio plays on
 the PC speaker, MARTYPC_WAV captures it), XMASTREE from the 1.44 MB disk.
@@ -22,6 +22,10 @@ Every load event is MARKED with the capture's sample count. After the run:
     silence and the longest unchanged pitch while the radio plays, overall
     and inside each marked load window, against the longest rest and the
     longest note any track's speaker voice has (tools/os88xmmus.py Player).
+After the cycles (FINAL PASS): --high-minutes guest minutes with Effect
+quality = High and Snow + Fire ON, placing two decorations a minute (the
+music, the room-row counter and the placements are marked), then both off
+and the quality back to Auto before the end heap is read.
 Not auditioned: nobody listens to the capture here.
 """
 import argparse
@@ -79,6 +83,13 @@ class Run:
     def gsecs(self, q):
         return (q.m.status()["cycles"] - self.c0) / M.GUEST_HZ
 
+    def esc(self, q):
+        if getattr(self, "busy_ui", False):
+            q.m.key("Escape")                   # raw: with effects at High the UI task is never idle
+            guest(q.m, 1)
+        else:
+            q.press("Escape")
+
     def place(self, q, n, fast=False):
         cell, gift = q.gift_cell()
         q.click_at(cell["x"] + cell["w"] // 2, cell["y"] + cell["h"] // 2, 1 if fast else 2)
@@ -90,7 +101,7 @@ class Run:
             guest(q.m, 0.2 if fast else 0.6)
             q.mo.click(x, y)
             guest(q.m, 0.3 if fast else 2)
-        q.press("Escape")
+        self.esc(q)
         guest(q.m, 1)
 
     def remove_one(self, q):
@@ -199,6 +210,51 @@ class Run:
             if q.word("_xu_dlg") == D_ASK:
                 q.answer(0, settle=3)
 
+    def quality(self, q, ui, v):
+        """Settings > Effect quality: 0 Auto, 1 Low, 2 Normal, 3 High"""
+        ui.menu_pick("File", "Settings...")
+        q.wait_dlg(D_SET, "Settings", 40)
+        M.until(q.m, lambda _: q.find(A["OPT"], 5 * 8 + v) is not None, "the quality row", guest=40)
+        q.click(A["OPT"], 5 * 8 + v, settle=2)
+        q.click(A["OK"], settle=3)
+
+    def effects(self, q, on):
+        if q.find(A["SNOW"]) is None:
+            q.click(A["TAB"], 1, settle=2)      # the Room tab holds the effect switches
+        for act in ("SNOW", "FIRE"):
+            wd = q.find(A[act])
+            if wd is not None and bool(wd["f"] & 2) != on:
+                q.click(A[act], settle=2)
+
+    def high(self, q, ui):
+        m = q.m
+        self.quality(q, ui, 3)
+        self.effects(q, True)
+        self.busy_ui = True
+        h = {"room": q.b("_xt_room"), "start_s": round(self.gsecs(q), 1), "snow_fire": [bool((q.find(A[a]) or {}).get("f", 0) & 2)
+                                                             for a in ("SNOW", "FIRE")]}
+        a = self.mark(q, "high-start")
+        t_end = self.gsecs(q) + self.a.high_minutes * 60
+        placed = []
+        k = 0
+        while self.gsecs(q) < t_end:
+            n0 = q.b("_xt_nitems")
+            self.mark(q, "high-place-%d" % k)
+            self.place(q, 2)
+            placed.append(q.b("_xt_nitems") - n0)
+            guest(m, 25)
+            k += 1
+        b = self.mark(q, "high-end")
+        h.update(end_s=round(self.gsecs(q), 1), placements=placed, rrows=[a["rrows"], b["rrows"]],
+                 track=[a["gkm_cur"], b["gkm_cur"]], xa_st=b["xa_st"])
+        q.shot(os.path.join(OUT, "high.png"))
+        self.effects(q, False)
+        self.busy_ui = False
+        guest(m, 5)
+        self.quality(q, ui, 0)
+        self.rep["high"] = h
+        print("high stretch:", h, flush=True)
+
     def main(self):
         os.makedirs(OUT, exist_ok=True)
         for old in Path(OUT).glob("audio.*.wav"):
@@ -218,7 +274,7 @@ class Run:
                 M.until(ui.m, lambda _: q.find(A["NEW"]) is not None, "New Scene", guest=60)
                 q.click(A["NEW"])
                 q.wait_scr(1, "space")
-                q.pick(1)
+                q.pick(self.a.room)
                 q.wait_scr(2, "tree")
                 q.pick(1)
                 q.settle_dlg(150)
@@ -239,6 +295,15 @@ class Run:
                     print(traceback.format_exc(), flush=True)
                     q.shot(os.path.join(OUT, "zz-error.png"))
                 self.rep["cycles"] = cyc
+                self.rep["guest_s_cycles"] = round(self.gsecs(q), 1)
+                if self.a.high_minutes and "error" not in self.rep:
+                    try:
+                        self.high(q, ui)
+                    except BaseException as e:
+                        self.rep["error"] = repr(e)
+                        self.rep["traceback"] = traceback.format_exc()
+                        print(traceback.format_exc(), flush=True)
+                        q.shot(os.path.join(OUT, "zz-error-high.png"))
                 self.rep["guest_s"] = round(self.gsecs(q), 1)
                 # settle every dialog, then the heap again: same screen as minute 1
                 while q.word("_xu_dlg"):
@@ -361,8 +426,13 @@ def analyse(rep):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--minutes", type=float, default=15.0)
+    ap.add_argument("--high-minutes", type=float, default=5.0)
+    ap.add_argument("--room", type=int, default=1, help="the scene's room (3, Paris, has a fireplace)")
+    ap.add_argument("--out", default="endure", help="capture folder under qa3-captures/")
     ap.add_argument("--recheck", action="store_true")
     a = ap.parse_args()
+    global OUT
+    OUT = os.path.join(CAP, a.out)
     if a.recheck:
         rep = json.load(open(os.path.join(OUT, "report.json")))
         analyse(rep)

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""xmastreeqa_paint.py - qa3-11 (round C): the program-disk prompt's panel over
+"""MANUAL PROBE - not a gate. xmastreeqa_paint.py - qa3-11 (round C): the program-disk prompt's panel over
 a repainting selector, sampled from the frame buffer through the repaint.
 
-    python3 tests/xmastreeqa_paint.py
+    python3 tests/xmqa/xmastreeqa_paint.py
 
 MartyPC VGA XT (os8088_xt_vga_720b), 720 KB set, one drive. New Scene (Kyiv,
 Classic Fir); the Rooms disk in B:; Decorate > Change Space... : the selector

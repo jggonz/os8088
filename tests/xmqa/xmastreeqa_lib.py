@@ -1,4 +1,4 @@
-"""xmastreeqa_lib.py - shared helpers for the qa3 QA pass on XMASTREE.
+"""MANUAL PROBE - not a gate. xmastreeqa_lib.py - shared helpers for the qa3 QA pass on XMASTREE.
 
 Media, storage, audio and endurance (the QA brief's scope 3). Built on the
 runtime lane's tests/xmrt/xmdrive.py: every position comes from the
@@ -15,8 +15,8 @@ import struct
 import sys
 import time
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-sys.path[:0] = [os.path.join(ROOT, "tools"), os.path.join(ROOT, "tests", "xmrt")]
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+sys.path[:0] = [os.path.join(ROOT, "tools"), os.path.join(ROOT, "tests", "xmrt"), os.path.join(ROOT, "tests")]
 import os88marty as M  # noqa: E402
 import os88ui  # noqa: E402
 from os88mouse import Mouse  # noqa: E402

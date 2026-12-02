@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""xmastreeqa_pause.py - qa3-09 (round B): the radio across disk work, judged
+"""MANUAL PROBE - not a gate. xmastreeqa_pause.py - qa3-09 (round B): the radio across disk work, judged
 from the guest AND the speaker capture, on the 4.77 MHz VGA XT (1.44 MB disk).
 
-    python3 tests/xmastreeqa_pause.py
+    python3 tests/xmqa/xmastreeqa_pause.py
 
 Sampled every STEP_MS guest ms (m.advance): the radio state (_xa_st: PLAY 1,
 PAUSE 2), the speaker gate (port 61h bits 0-1), the FDC's read count, and,

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""xmastreeqa_probe.py - qa3 (round A): two short looks on the VGA XT.
+"""MANUAL PROBE - not a gate. xmastreeqa_probe.py - qa3 (round A): two short looks on the VGA XT.
 
   1  Settings opened from the EDITOR (File > Settings...): the Done button and
      the "route in effect" line are there (qa3-06), and Done closes it.

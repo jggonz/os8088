@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""xmastreeqa_newscenes.py - qa3 (round A, qa2-08): ten New Scenes across the
+"""MANUAL PROBE - not a gate. xmastreeqa_newscenes.py - qa3 (round A, qa2-08): ten New Scenes across the
 360 KB colour set, one drive, counting the disk prompts.
 
-    python3 tests/xmastreeqa_newscenes.py
+    python3 tests/xmqa/xmastreeqa_newscenes.py
 
 MartyPC VGA XT (os8088_xt_vga), the system disk in A:, the program disk in B:.
 Each scene: New Scene (Don't save), Choose Your Space, Choose Your Tree; every
