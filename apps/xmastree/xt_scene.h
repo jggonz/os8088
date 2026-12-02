@@ -125,6 +125,7 @@ typedef unsigned char XTByte;
 #define XT_R_NOSCENE 23         /* no room/tree loaded yet */
 #define XT_R_BADFX 24           /* impossible effects byte */
 #define XT_R_BADARG 25
+#define XT_R_HIDDEN 26          /* a wall / floor-back item wholly behind the tree (qa2-14): "The tree would hide that." */
 
 /* ---- the placed item (6.1) and the definition (5.3) ---------------------- */
 typedef struct {
@@ -257,6 +258,7 @@ void xt_order_rebuild(void);            /* after a bulk change */
 /* ---- geometry ----------------------------------------------------------------- */
 extern XTInt xt_bx1, xt_by1, xt_bx2, xt_by2;   /* result of xt_bounds_*, inclusive,
                                                    clipped to the room; empty = x2 < x1 */
+int xt_item_hidden(void);                        /* xt_bx1..by2 lies wholly in the tree's foliage (qa2-14) */
 void xt_bounds_rec(const XTByte *rec8);         /* bounds of a packed record */
 void xt_bounds_item(XTWord slot);
 /* placement test (6.5): the cursor position in room logical coordinates; the
