@@ -686,9 +686,9 @@
   "sources": [
    "apps/install"
   ],
-  "stamped": "1254b27bc",
-  "strings": "76b1f3d796e80a3f",
-  "why": "apps/install changed only in OS88VER.TXT (release 20261202's date and what-is-new lines); the page quotes neither, so it stands unchanged"
+  "stamped": "e181eda1e",
+  "strings": "b579373ea360faf8",
+  "why": "Documented the dedicated setup images, media selection, driver choices, keyboard controls, and The Wire handoff."
  },
  "INTRO_MID": {
   "sources": [],

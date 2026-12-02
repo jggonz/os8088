@@ -202,6 +202,14 @@ Count to 40 including the `* `; a longer line is cut at 40 on the glass, and
 a fifth line is never shown (`make nettree` warns on both). Ask the user for
 the points if the changes since the last release do not make them obvious.
 
+Before building, review the installer alongside the version stamp. Compare
+changes to the release archive inventory (`mkzip.py`'s `ITEMS` and `DEST`)
+and shipped drivers since the preceding release with the source choices,
+driver page and package instructions in `apps/install/`. Update the prompts,
+`tools/guide/manuals/INSTALL_O88.md` and the archive README wherever a disk,
+driver, package source or installation step changed. Include those edits in
+the release preparation PR. Record which editions and disk names you checked.
+
 **Then land it on `origin/main` through a short pull request, before step 2
 builds anything.** Never commit it straight onto `main`: the build number is
 the commit count (SPEC.md 14.2), so a local commit gives the release kernel
@@ -216,11 +224,11 @@ cd "$OS_REPO"
 git switch main && git pull --ff-only
 git switch -c "release/$VERSION-version"
 $EDITOR apps/install/OS88VER.TXT        # line 1 = the date, then what is new
-python3 tools/guidelock.py stamp INSTALL_O88 --why "apps/install changed only \
-  in OS88VER.TXT (release YYYYMMDD's date and what-is-new lines); the page \
-  quotes neither, so it stands unchanged"
-git commit -m "Release YYYYMMDD: version file" apps/install/OS88VER.TXT \
-  tools/guide/manuals.lock.json
+# Apply and stage any installer, manual or inventory edits identified above.
+python3 tools/guidelock.py stamp INSTALL_O88 --why "<what you checked or updated for this release>"
+git add apps/install/OS88VER.TXT tools/guide/manuals.lock.json
+git diff --cached --stat
+git commit -m "Prepare INSTALL for release YYYYMMDD"
 git push -u origin "release/$VERSION-version"
 gh pr create --title "Release YYYYMMDD: version file" \
   --body "The release stamp INSTALL checks (SPEC.md 117.10.1)."
@@ -237,14 +245,6 @@ next PR pays it, which #335 and the 20261104 follow-up both had to.
 With `--no-pr`, stop after the commit on the branch, build from it, and say
 in the report that `main` does not carry the release yet. Step 3a refuses to
 pack when line 1 is not this version's date.
-
-Before building, review the installer alongside the version stamp. Compare
-changes to the release archive inventory (`mkzip.py`'s `ITEMS` and `DEST`)
-and shipped drivers since the preceding release with the source choices,
-driver page and package instructions in `apps/install/`. Update the prompts,
-`tools/guide/manuals/INSTALL_O88.md` and the archive README wherever a disk,
-driver, package source or installation step changed. Include those edits in
-the release preparation PR. Record which editions and disk names you checked.
 
 ### 2. Build the images
 
@@ -269,7 +269,7 @@ ls -l build/os8088.img build/os8088-120.img build/os8088-720.img \
 ```
 
 The files listed above must exist -- step 3a refuses to pack without them. **`make mega`
-is not optional either** (the owner's, 2026-11-07: kern_mega ships): its ten
+is not optional either** (the owner's, 2026-11-07: kern_mega ships): its
 disks go in `1440K/286-PLUS/` and `1200K/286-PLUS/`, and `mkzip.py` refuses a
 kern_mega system disk older than `build/megak/kernel.sys`, or that kernel
 older than `build/kernel.sys` - so it runs after `make`.

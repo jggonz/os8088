@@ -39,8 +39,8 @@ whether Setup will keep the existing files or erase the partition.
 
 The driver page reports the active display and lists startup choices. Use
 N or P to select a row, and B to go back. A mouse or the arrow keys
-can also navigate when the OS routes them to the window. T or a click cycles through **Keep**, **On**
-and **Off**. **Keep** preserves the installed setting or the system default.
+can also navigate when the OS routes them to the window. T or a click
+cycles through **Keep**, **On** and **Off**. **Keep** preserves the installed setting or the system default.
 **Available** means the driver file is on your source disk. **Detected**
 means a running driver reported the hardware. The help line describes
 the hardware each driver supports.
@@ -52,7 +52,7 @@ you are ready to return to Install and restart. On the source page,
 **Look for an Ethernet card** asks the OS to try its Ethernet driver when
 one is not already running.
 
-## The pages
+## Installing from the desktop
 
 Each page has three buttons along the bottom. **Next** goes on, **Back**
 goes to the page before, and **Cancel** stops. Nothing is written to the hard
