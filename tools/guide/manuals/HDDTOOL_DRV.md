@@ -58,7 +58,8 @@ Each volume can be up to 32MB.
 **Install** starts [[INSTALL.O88]] from the disk the machine started from.
 It walks you through the install a page at a time: the disk, the partition,
 whether to keep the files already on it, then the copy. Its own page tells
-the whole story.
+the whole story. When you boot a dedicated Setup floppy, the same tool also
+saves the startup drivers you selected on the installed disk.
 
 To install from another drive, such as a network drive or a mounted disk
 image, open `INSTALL.O88` on that drive instead: it copies from wherever it

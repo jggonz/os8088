@@ -903,6 +903,12 @@ kind = "data"
 summary = "The link in the input debug disk's startup folder that opens Input Check, running its automatic script, as soon as the machine has started."
 short = "Opens Input Check at startup"
 
+["OSSETUP.LNK"]
+title = "Setup startup link"
+kind = "data"
+summary = "Opens Install in fullscreen when the machine boots from a Setup floppy. The installed hard disk starts at the desktop."
+short = "Starts the graphical installer"
+
 ["SNDDEBUG.TXT"]
 title = "Sound debug notes"
 kind = "document"

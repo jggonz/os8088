@@ -612,17 +612,17 @@
   "sources": [
    "drivers/hdd"
   ],
-  "stamped": "6f9f8a73d",
-  "strings": "12ae53aede3434e9",
-  "why": "Mount takes the logical drives in an extended partition (SPEC 52.4.1) - said in the Mount bullet; Format's unmount-first and the installer's Past BIOS Reach are below the page's detail (the reasons are examples, INSTALL says each greyed line says why)"
+  "stamped": "40dfae985",
+  "strings": "dc8563f9b5fa154b",
+  "why": "Described saving startup driver choices when installing from dedicated Setup media."
  },
  "HDD_DRV": {
   "sources": [
    "drivers/hdd"
   ],
-  "stamped": "6f9f8a73d",
-  "strings": "12ae53aede3434e9",
-  "why": "logical drives in an extended partition now mount, after the primaries, up to six: said in the opening paragraph (SPEC 52.4.1); LBA/packet-call reach is below the page's detail"
+  "stamped": "40dfae985",
+  "strings": "dc8563f9b5fa154b",
+  "why": "Reviewed the Hard Drive panel and driver controls. The dedicated installer uses the existing disk driver and the manual covers the panel entry point."
  },
  "HELLO_O88": {
   "sources": [
