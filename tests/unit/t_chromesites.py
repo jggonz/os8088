@@ -55,12 +55,12 @@ REG = {
     ("kernel/wm.inc", "wm_snap_want", 2): (DEF, "...and its message"),
     ("kernel/wm.inc", "wm_fullscreen", 0): (FULLONLY, "the latch's own setter"),
     ("kernel/wm.inc", "wm_hit", 0): (CHROMELESS, "every point is content: no title, no boxes"),
-    ("kernel/wm.inc", "wm_win_rect", 0): (CHROMELESS, "no drop shadow: the occupied rect is the frame"),
+    ("kernel/wm.inc", "wm_frame_rect", 0): (CHROMELESS, "occupied and clip bounds use the bare frame with no drop shadow"),
     ("kernel/wm.inc", "wm_dmg_shadowed", 0): (CHROMELESS, "no shadow to owe"),
     ("kernel/wm.inc", "wm_content", 0): (CHROMELESS, "the frame IS the content"),
     ("kernel/wm.inc", "wm_geom", 0): (CHROMELESS, "...and so is its size"),
     ("kernel/wm.inc", "wm_clip_set", 0): (CHROMELESS, "the region is seeded with the frame"),
-    ("kernel/wm.inc", "wm_seed_frame", 0): (CHROMELESS, "no shadow in the seed"),
+    ("kernel/wm.inc", "wm_dmg_vacate", 0): (CHROMELESS, "vacating a bare frame leaves no shadow to repair"),
     ("kernel/wm.inc", "wm_draw_title", 0): (CHROMELESS, "no title bar to draw"),
     ("kernel/wm.inc", "wm_chrome_relit_x", 0): (CHROMELESS, "no boxes to have lit"),
     ("kernel/wm.inc", "wm_title_set", 0): (CHROMELESS, "a retitle draws nothing"),
@@ -69,7 +69,6 @@ REG = {
     # widget's x+w column and y+h row were taken out of the dither and drawn
     # by nobody - the one class of site that names no WF_FULL to be found by
     ("kernel/wm.inc", "wm_clip_subl", 0): (CHROMELESS, "wm_occl_l's frame-and-L: no L to draw back, the frame alone"),
-    ("kernel/wm.inc", "wm_clip_sub", 0): (CHROMELESS, "the occupied rect is the frame: no shadow under it"),
     ("kernel/wm.inc", "wm_damage", 0): (FULLONLY, "FULL forces 'whole' because its fill ignores WF_OWNBG; a desk window is OWNBG and gets a sub-rect"),
     ("kernel/wm.inc", "wm_su_rect", 0): (CHROMELESS, "the content IS the frame: a desk window's and a fullscreen one's"),
     ("kernel/wm.inc", "wm_su_take", 0): (FULLONLY, "a desk window has no WF_SAVEU and never banks"),
