@@ -4197,7 +4197,7 @@ def _settle_spent(m, prog, budget, gate, seen, t0):
             "the os8088 desktop never appeared in %.0f GUEST seconds "
             "(%.0fs of host time) - the last screen was %s, against a "
             "desktop's lit menu field, dark rule and visible or auto-hidden dock. "
-            "so nothing below would mean what it says. The budget is "
+            "The budget is "
             "the guest's own clock, so this is not the box being busy. "
             "See the MartyPC log." % (spent, host, seen)) from None
     if saver_running(m):

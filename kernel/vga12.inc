@@ -5160,7 +5160,7 @@ thm_pen_dis     equ gfx_pen_dis
 %else
 thm_pen_live:                   ; the flag down, then thm_ink's own door for
     mov byte [gfx_dis], 0       ; the pen (kernel size pass 15: -4 against the
-    jmp short thm_ink           ; one word store into the adjacent pair). MOV
+    jmp thm_ink                 ; one word store into the adjacent pair). MOV
                                 ; and JMP write no flag, so neither routine
                                 ; touches the caller's
 thm_pen_dis:
