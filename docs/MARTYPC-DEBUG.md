@@ -1453,6 +1453,7 @@ is the client — a CLI, a REPL (address and no verb) and an importable
 | `disks` / `flush` | what is in each drive and where it was mounted from / write a drive's live image to a host file |
 | `snapshot` / `restore` | fork a holder process; wake it on a port, any number of times |
 | `key` | a keypress by MartyKey name — `KeyA`, `Enter`, `ArrowRight` |
+| `lightpen` | CGA mode 6 pen switch (`down` boolean). Supply desktop pixel `x` and `y` to deliver one optical pulse as the beam scans that position. |
 | `mouse` | one Microsoft packet: relative `dx`/`dy` and buttons. **To click a CONTROL use `tools/os88mouse.py`** |
 | `history` / `callstack` | the CPU's own instruction history |
 | `quit` | stop the emulator |

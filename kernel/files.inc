@@ -1388,19 +1388,15 @@ fmv_owner:
   %error "fmv_owner widens the slot with cbw"
 %endif
 %else
-    push ax
-    mov ax, [fm_vinst]
-    or ax, ax
-    jnz .have
-    mov bx, MEM_P_MSAVE         ; cannot happen: fm_vp_set fills fm_vinst
-    pop ax                      ; before anything reaches here
-    ret
-.have:
-    push di                     ; ...and the same arithmetic, said in the same
-    mov di, ax                  ; one place (ld_slot, `.cold` like this and
-    call ld_slot                ; banking CX itself)
-    pop di
-    pop ax
+    push di                     ; the instance in DI, where ld_slot reads it:
+    mov bx, MEM_P_MSAVE         ; no AX to bank, and one way out (kernel size
+    mov di, [fm_vinst]          ; pass 23, -5)
+    or di, di
+    jz .out                     ; cannot happen: fm_vp_set fills fm_vinst
+                                ; before anything reaches here
+    call ld_slot                ; ...and the same arithmetic, said in the same
+.out:                           ; one place (ld_slot, `.cold` like this and
+    pop di                      ; banking CX itself)
     ret
 %endif
 
@@ -4514,11 +4510,12 @@ fm_onkey_x:
     jl .sfol                    ; above the view: up by that many
     inc ax
     sub ax, [fm_fit]
-    jg .sfol                    ; below it: down until it is the last
-    xor ax, ax
-.sfol:
-    or ax, ax
-    jz .sbar
+    jle .sbar                   ; in the view: nothing scrolls. Below it:
+.sfol:                          ; down until it is the last. Either way here
+                                ; AX is NOT 0 (a `jl` or a `jg` brought it),
+                                ; and .sbar reads neither AX nor a flag: the
+                                ; `xor ax, ax` and the `or ax, ax / jz` that
+                                ; asked again went (kernel size pass 23, -6)
     call fm_scroll_by           ; the blit tier where it can (22.11)
     jc .redraw                  ; a clip region: the whole window
 .sbar:
@@ -5756,19 +5753,23 @@ fm_toast_si:
 ; -----------------------------------------------------------------------------
 fm_saycl:
     push bx
-    push cx
     mov bx, fm_clotab
-    mov cx, CLO_NERR
-    jmp short fm_saytab
+    jmp short fm_sayerr.tab
 
 ; fm_sayerr - ...and a FILE verdict, AL = its FERR_*, off fm_errtab. The four
 ; sites that said one inline were ten bytes each (size pass 8)
+;
+; THE TWO TABLES ARE ONE LENGTH, so the bound and CX's bank are said once,
+; after the join (kernel size pass 23, -4)
+%if CLO_NERR != FM_NERR
+  %error "fm_sayerr.tab bounds fm_clotab and fm_errtab with one count"
+%endif
 fm_sayerr:
     push bx
-    push cx
     mov bx, fm_errtab
+.tab:                           ; (a local: entered with BX banked, so the
+    push cx                     ; balance walker follows it from both entries)
     mov cx, FM_NERR
-fm_saytab:
     call ct_toast_say
     pop cx
     pop bx

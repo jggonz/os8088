@@ -7607,6 +7607,12 @@ SOAK = [
         "covered on the kernel that ships",
         needs=("qemu", "nasm"), serial=True, timeout=420,
         wants=("build/os8088.img", "build/apps.img", "build/vmmouse.img")),
+    Row("lightpen", "soak", py("tests/lightpen.py"), 15.7,
+        "A switched CGA pen opens and drags off a desktop menu, holds and "
+        "releases over dark phosphor, and leaves the keypad and serial mouse "
+        "available. Restart frees the RAM disk and pen worker. A Hercules "
+        "primary refuses the driver (SPEC.md 9.17).",
+        needs=("marty", "nasm"), wants=("build/os8088-360.img",)),
     Row("usbmouse", "soak", py("tests/usbmouse.py"), 40.0,
         "The CH375 USB mouse (SPEC.md 9.12), the Book8088's. NO EMULATOR HERE "
         "CARRIES A CH375, so `make usbmousetest` builds USBMOUSE.DRV a second "
@@ -13440,7 +13446,10 @@ SOAK = [
         "set' (the shown strip, not the stale buffer), the desktop is the "
         "reference tile in colour / 1bpp, and DESKWALL.WAL read back off "
         "the floppy on the host is os88wimp.py's bytes then zeros to "
-        "WL_FMAX. VGA also: Esc a guest second into a 480x360 decode "
+        "WL_FMAX; on VGA the wide page's Preview monitor is the imported "
+        "tile too (136.7.2's live slot: before it, 4,423 of the 4,608 "
+        "compared px were None's dither). VGA also: Esc a guest second "
+        "into a 480x360 decode "
         "closes the import window and leaves the desktop and DESKWALL.WAL "
         "unchanged. VERIFIED TO FAIL: WALLIMP_RED=ref compares with the "
         "other picture's reference, =esc expects Esc to change the file. "
@@ -24805,6 +24814,24 @@ SOAK = [
         "control register is left at x0Ch - idle, so a printer still prints. "
         "The VGA and EGA legs are QEMU's, by hand in Z6. UNMEASURED: written before ZIP.DRV existed, so the QA run (docs/plans/ZIP-PLAN.md Z6) is its first and the final pass measures `secs`",
         needs=("marty",), serial=True),
+    Row("zipfree", "soak", py("tests/zipfree.py"), 105.0,
+        "A FAT16 VOLUME'S FREE COUNT IS KEPT, NOT RE-COUNTED AFTER EVERY WRITE "
+        "(SPEC.md 18.4.10.1, 22.7). The user's case on os8088_xt_vga_zip0: "
+        "B:SKIES.O88 (44,516 bytes) pasted onto the IBM-formatted Zip 100 "
+        "(FAT16, a 192-sector FAT) - the bar finished and nothing moved for "
+        "~4.3 guest s while the re-list read the whole FAT again (207 "
+        "sectors). Asserts: the first count on opening D: is kept and is the "
+        "host's (tools/os88zip.py); after the paste the Zip reads NOTHING "
+        "from fm_measure on, the listing is up within a second of fcp_stop "
+        "and shows the file, and the kept count is the host's again "
+        "(dskw_setfat moved it by 22); Delete puts it back; a disk swapped "
+        "BY HAND for zip100b.img (the drive's 06h zaps the BPB bank) is "
+        "counted afresh, not carried. VERIFIED TO FAIL: without setfat's "
+        "adjustment the count after the paste is 22 high; without the bank "
+        "zap's forget the swapped disk shows the first disk's count. "
+        "Measured 57s alone, 105s in a lane of 7.",
+        needs=("marty",), serial=True,
+        wants=("build/zip/zip100.img", "build/zip/zip100b.img", "build/zip.drv")),
     Row("zipspeed-vpi0", "soak", py("tests/zipspeed.py", "--arm", "vpi0"), 300.0,
         "SPEC.md 138.9 / ZIP-PLAN claim 9: what a sector costs on the "
         "emulated 4.77 MHz XT (VPI0 nibble) - a 200,000-byte file copied off the Zip "

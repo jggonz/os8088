@@ -67,12 +67,11 @@ T_SP        equ 2               ; word: saved SP (frame above)
 T_WAKE      equ 4               ; word: [ticks] value to wake at
 T_INST      equ 6               ; byte: owning instance index (SPEC.md 29),
                                 ; 0xFF = none (the UI task)
-T_FLAGS     equ 7               ; byte (was padding): bit 0 = TF_SERVICE -
-                                ; set only by the driver-worker cell, read
-                                ; only by the fsx freeze (SPEC.md 53.2)
+T_FLAGS     equ 7               ; byte: TF_SERVICE and TF_FSX, set at driver spawn
 T_SIZE      equ 8               ; record stride
 
-TF_SERVICE  equ 1               ; survives the fullscreen-exclusive freeze:
+TF_SERVICE  equ 1               ; driver worker, included in the compaction park
+TF_FSX      equ 2               ; survives the fullscreen-exclusive freeze:
                                 ; a loaded driver's refill/drain worker is
                                 ; plumbing, not app work, and parking it
                                 ; would starve a Sound Blaster stream mid-
@@ -938,7 +937,9 @@ section .text
 ;           DX = argument word - lands in the new task's DX; DL is also
 ;                stored to T_INST (instance index, 0xFF = none)
 ; out:      CF = 1 if no free slot (task not created)
-;           CF = 0, AL = slot index (1..MAX_TASKS-1)
+;           CF = 0, AL = slot index (1..MAX_TASKS-1) - and AH = 0, which
+;           drv_task_x reads: it takes the slot as the word (kernel size
+;           pass 23)
 ; clobbers: AX (AL is an output), flags
 ; -----------------------------------------------------------------------------
 task_spawn:
@@ -2502,7 +2503,7 @@ sch_switch:
                                 ; one - kernel size pass 18, -2)
     cmp dl, [fsx_worker]        ; ...its kept worker (FSXF_KEEPWORKER)...
     je .pick
-    test byte [bx+sch_tasks+T_FLAGS], TF_SERVICE
+    test byte [bx+sch_tasks+T_FLAGS], TF_FSX
     jnz .pick                   ; ...and a driver's service worker may run
 .skip:
     dec dh

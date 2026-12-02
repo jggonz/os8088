@@ -14,7 +14,9 @@ holds the guest to it every run:
        picture twice over): after each the toast says "Wallpaper set", the
        desktop around the panel is the reference tile in colour, and
        SYSTEM\\APPDATA\\DESKWALL.WAL read back off the floppy on the host is
-       the reference's bytes then zeros out to WL_FMAX (136.4.1).
+       the reference's bytes then zeros out to WL_FMAX (136.4.1) - and the
+       page's Preview monitor shows that tile, not None's dither: an import
+       is no gallery card, so the page reads the live copy (136.7.2).
   cga  MartyPC CGA, the 360KB system disk with B: a scratch floppy carrying
        WALLIMP.O88 beside the pictures (the way util360.img carries it, D15):
        the same two imports through the compact page, judged on the 1bpp tile
@@ -90,13 +92,17 @@ def import_one(ui, face, pic, ref, other, least):
           w is not None and len(w) == wallui.WL_FMAX and
           not any(w[ref.size:]), len(w or b""))
     # the toast's window waits out its toast and then goes (136.12.6 step 9)
+    ui._wait(lambda: not ui.toast()[1], "the toast to go", 30.0)
+    ui.still()
+    wallui.park(ui)
     if face == "compact":
-        ui._wait(lambda: not ui.toast()[1], "the toast to go", 30.0)
-        ui.still()
-        wallui.park(ui)
         bad = preview_bad(ui, want)
         check("   the open panel's preview is the new tile (QA-12)", bad == 0,
               "%d bad px" % bad)
+    else:
+        bad, n = wide_preview_bad(ui, want)
+        check("   the wide page's monitor previews the imported tile "
+              "(%d px)" % n, bad == 0, "%d bad px" % bad)
     return st
 
 
@@ -121,6 +127,34 @@ def preview_bad(ui, want):
             exp = want.row_bits(y, w)
             bad += sum(rows[y][x] != exp[x] for x in range(px + 139, px + 213))
     return bad
+
+
+def wide_preview_bad(ui, want):
+    """Pixels of the wide page's monitor screen (SPEC.md 136.7.2: 96 x 72 at
+    the monitor's (+8, +8), the monitor 112 wide centred in the Preview
+    group, cpw_wal.inc's cpl_geo) that are not `want`'s colour tile laid 1:1
+    from the screen's own corner. The miniature menu bar (rows 0..5) and
+    window (rows 18..53, x 24..71, cpl_wtab) are left out. An import is no
+    gallery card, so before the live slot the screen was None's dither."""
+    w = wallui.panel_win(ui)
+    cw = w.w - 2
+    sty = 375 if cw < 700 else 487
+    gb = sty - 85
+    mx = 423 + (cw - 543) // 2
+    my = 64 + (gb - 170) // 2
+    ox, oy = w.content[:2]      # cw_wm_content's top left (cpw_org)
+    sx, sy = ox + mx + 8, oy + my + 8
+    _, _, rows = wallui.screen(ui)
+    bad = n = 0
+    for j in range(6, 72):
+        row = rows[sy + j]
+        for i in range(96):
+            if 18 <= j <= 53 and 24 <= i <= 71:
+                continue
+            n += 1
+            x = sx + i
+            bad += row[x * 3:x * 3 + 3] != bytes(wallui.PAL[want.idx(i, j)])
+    return bad, n
 
 
 def esc_leg(ui, face, pic, keep, st0):

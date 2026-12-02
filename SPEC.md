@@ -5335,8 +5335,8 @@ The design record is docs/plans/HMA-PLAN.md 5.
   gaining `DRV_HMA_ORG >> 8`, which it proves by relocating the loaded image and comparing
   it with nasm's copy. The tables ride COLDHMA.SYS keyed by a hash of the
   org-0 image. The shipped `.DRV` is the org-0 file it always was.
-- **`drv_hma_try`** is the last step of `drv_load`, after `drv_check` and
-  `drv_bss` and before a byte of the driver has run: `[rom_mfp]` ROMF_HPLACE
+- **`drv_hma_try`** is the last step of `drv_load`, after `drv_check` (and
+  the bss zeroing it ends in) and before a byte of the driver has run: `[rom_mfp]` ROMF_HPLACE
   hashes the image, finds its table, allocates, copies, READS BACK, relocates
   in the HMA and answers the segment. Then the row names it, `DRVR_PARA` is 0,
   `DRVR_DISP`/`DRVR_ENT` are offsets from `DRV_HMA_ORG`, and the claim is
@@ -14199,10 +14199,11 @@ spend, and their samples dominate.
   (byte: owning instance index, §29; 0xFF = none — the Task Manager
   resolves slot → instance → name through it), `T_FLAGS` at offset 7
   (byte, was padding; bit 0 = `TF_SERVICE`, set only by the 0x01C7
-  driver-worker cell — the §53.2 freeze whitelist reads it, and
+  driver-worker cell, bit 1 = `TF_FSX` for a service worker that runs
+  inside fullscreen exclusivity, and
   `task_spawn` zeroes the byte for everyone else). `T_SIZE equ 8`.
   When `[fsx_task]` is armed (§53.2), `sch_switch`'s scan passes only the
-  exclusive task, `[fsx_worker]` and `TF_SERVICE` tasks; nothing else in
+  exclusive task, `[fsx_worker]` and `TF_FSX` tasks; nothing else in
   the scheduler changes.
 - Timer: hook int 08h. Handler: push registers + DS/ES, load DS=KERNEL_SEG,
   chain to the saved BIOS vector first (`pushf` + far call), then
@@ -17417,12 +17418,14 @@ machine has one.
 `[mou_ptr]` is the second question, one byte, set by whichever backend proves
 itself — `MOU_SETTLE_STORES` beside `[mou_seen]`, for every backend's settle
 (§9.5.1.1), and `vmm_boot_x`'s own copy —
-and never cleared. The consumers that mean "is there a pointer" read it:
+and kept for that winner's session. The §9.17 pen also sets this byte for
+the duration of contact and restores it from `mou_seen` on lift. The
+consumers that mean "is there a pointer" read it:
 `kbm_key` (the adopted image's own test, for the passes between a settle and
 the drop), ui_task's `kbm_ui` call, `kbm_isr`'s two gates, `osapi_mouse`'s
-poll, `fm_drag`'s disambiguation (§9.6.1) - and, once at the boot's end,
-`kbm_adopt`, which is why it decides the adoption (§9.6.7): a mouse that
-answered identify but never sent a packet still needs the arrows. The serial
+poll and `fm_drag`'s disambiguation (§9.6.1). At boot, `kbm_adopt` checks
+`mou_seen` (§9.6.7) so a pen touching the CRT during boot still leaves the
+keyboard pointer available on lift. The serial
 contest keeps `[mou_seen]` and is untouched.
 
 **`[mou_ptr]` is still not `[mou_seen]` even though §9.9's backend enters
@@ -17456,7 +17459,8 @@ the mouse's byte is not ours to spend.
 `[mou_ptr]` is set the first time any pointing device proves itself — the
 serial contest settling (§9.5), the PS/2 aux port's first packet, a pointing
 driver's first report (§9.12) or the VMware backdoor (§9.11) — and **it is
-never cleared**.
+never cleared**, except that a held §9.17 light pen sets it for the contact
+and restores it from `[mou_seen]` on lift.
 `kbm_ui`'s whole body is behind `cmp byte [mou_ptr], 0 / jne`, so on a machine
 with a mouse it does nothing at all.
 
@@ -17492,7 +17496,7 @@ The pointer half is reached through three far slots, `KBFP` (`KBM_E_KEY`,
 `KBM_E_P5`, `KBM_E_UI`); `kbm_key` answers **CF = 0 for "mine"**, so an empty
 slot's `mod_gone` (CF = 1) is "not mine" and every key passes - which is what
 a machine with a mouse, and a machine whose half was dropped, both need
-(§2.8.8). The adoption is `kbm_adopt` at `kmain_o`'s end, on `[mou_ptr]` =
+(§2.8.8). The adoption is `kbm_adopt` at `kmain_o`'s end, on `[mou_seen]` =
 0; the drop is `mou_hotplug`'s `.have`, after `task_yield` until no task is
 inside the image (`[kbm_in]`, §2.8.8, R16).
 A machine whose serial mouse is not touched by the end of the boot holds the
@@ -19461,8 +19465,8 @@ a compare. Carried to `kern_big` that compare would be paid on every switch of
 every XT in the field, for a chip almost none of them have. So the driver
 brings its own context instead:
 
-- a **driver worker** (§51.7), spawned at `DRVV_READY`. Workers are
-  `TF_SERVICE`, so they stay eligible inside an exclusive bracket (§53.2) and
+- a **driver worker** (§51.7), spawned at `DRVV_READY`. USB mouse workers carry
+  `TF_FSX`, so they stay eligible inside an exclusive bracket (§53.2) and
   the pointer keeps working in a full-screen game;
 - a **drivers-only slot** that takes one relative report and applies it. The
   apply is `vmm_poll`'s relative arm to the instruction: `pushf`/`cli`,
@@ -19602,7 +19606,7 @@ remainder carried** (`UM_SHIFT` = 1): a USB mouse counts at 400-800 dpi against
 a serial mouse's ~200, so unscaled it crossed a 640-pixel screen in a finger's
 width. A report that moves nothing and changes no button is not fed.
 
-**`DRVV_DETACH`** sets the stop byte; `drv_unload` waits on `[drv_wcnt]`
+**`DRVV_DETACH`** sets the stop byte; `drv_unload` waits for this row’s worker
 (§51.7) while the worker feeds a release if a button is down, sends `ABORT_NAK`
 and **`RESET_ALL`** — the chip back in device mode as it powered up, so the
 BIOS after an `int 19h` finds what it expects — and exits. A detach with no
@@ -20389,6 +20393,50 @@ cost and stack use, the 8042 queued-byte case, and protected/real-mode
 transitions on mega. Publish four baseline/final size rows and screenshots
 of the tested head. Planned stories remain unchecked until their evidence
 exists.
+
+### 9.17 CGA light pen (`LIGHTPEN.DRV`)
+
+On a CGA primary display, a switched light pen can operate the desktop.
+Select **CGA Light Pen** on the Control Panel's Drivers page. Its optional
+`DRVC_POINT` row uses bit 15 of the existing driver settings word. It shares
+the publication slot with the USB and PC1 mouse drivers. The driver runs on
+kern_big and kern_emu (`DRV_PEN`). **kern_mega carries no pen row**, by the
+owner's decision: `drv_boot_x` runs before `mega_enter`, so a pen ticked in
+`SYSTEM.CFG` would start a worker that `mega_enterf` refuses to switch
+across, and a 286 with a CGA card would stay in real mode. Bit 15 stays
+reserved for the pen there, and kern_mega's disks do not carry the file. See
+§51.0 for kern_small's input devices.
+
+Attach checks the display kind and tests the CGA latch through ports 3DBh
+(clear), 3DCh (set) and status port 3DAh bit 1. It clears the test strobe
+before starting the worker. Once a tick on the CGA desktop, the worker samples
+the active-low pen switch (3DAh bit 2). A closed switch and a fresh latch
+start a left press or move the held pointer. An open switch releases a held
+press even over black phosphor. A missing light pulse while held preserves
+the last position. Each latched sample is acknowledged, including discarded
+samples. Leaving the CGA primary display or unloading releases a held press.
+
+In mode 6, CRTC registers 16 and 17 latch a word address. The driver uses the
+IBM BIOS correction of three character clocks and the desktop's page-zero
+origin. Each of the 100 pairs of scan lines has 40 addressable cells. The
+reported pixel is the cell's left edge on its even line. Out-of-display
+addresses are discarded. The worker submits the **position**, not a delta,
+through §9.12.1: for the pen's segment `OSAPI_MOUSE_FEED` takes AX and BX
+as the target pixel and subtracts `mouse_x`/`mouse_y` itself under its own
+`cli`. The worker never calls `OSAPI_MOUSE` while no pointer has won the
+contest, because that call polls the keyboard mouse (`int 16h` and
+`cur_move`) on the worker's 192-byte stack. It calls `OSAPI_MOUSE` only to
+release a held press, while the pen's `[mou_ptr]` is set. A repeated beam
+hit at the last fed position is not fed again.
+See the IBM PC BIOS `READ_LPEN` listing for the CGA address conversion.
+[IBM PC BIOS source](https://github.com/Gawlas/IBM-PC-BIOS/blob/master/IBM%20PC/PCBIOSV3.ASM)
+The pen worker parks with desktop tasks during fullscreen exclusivity so the
+exclusive owner controls its video ports. A pen held down when a bracket
+starts stays down until the bracket ends. While it is held, `osapi_mouse`'s
+bracket re-arm (§9.13) passes over the UART unless `[mou_seen]` is set,
+so the pen's `[mou_ptr]` never re-hooks a serial line no mouse settled. Pen
+input leaves the serial/PS/2 contest and keyboard fallback available after
+the pen is lifted or the driver unloaded.
 
 ## 10. events.inc
 
@@ -41451,6 +41499,121 @@ way, and its longest commit moved 62 -> 59 ms of host time. **+114 bytes
 of `.cold`**, resident, on `kern_big`; the WRITE_SEQ rows (`wseq*`, the
 full-volume `wseqfull` among them) and `tests/ftpkeep.py` are green on it.
 
+#### 18.4.10.1 …and the free COUNT is kept, not counted again after every write (`kern_big`, `kern_mega`)
+
+**What it was.** Every write re-lists the window that did it, and the
+re-list re-measures its status line (§22.7, `fm_measure` from `fmv_bcast`).
+The free figure is `dsk_free_clus_x`, which counts every entry in the FAT.
+A floppy's FAT is resident, so that count is CPU only. A FAT16 volume's FAT
+is paged through the nine-sector window (§18.8), so the count reads the
+WHOLE FAT again, after every write, to learn a number the write itself
+changed by a few clusters.
+
+Seen on a Zip disk (§138). An IBM-formatted Zip 100 is FAT16 with
+49,039 clusters and a **192-sector FAT**. A 44,516-byte paste from a floppy
+onto it, on MartyPC's 4.77 MHz XT with the VPI0 nibble drive:
+
+| | guest s | Zip commands | sectors read |
+|---|---:|---:|---:|
+| the paste, bar up (copy, flushes, entry) | 4.4 | 11 | 12 |
+| the re-list's mount and directory | 0.22 | 3 | 11 |
+| **the re-list's free count, nothing on screen moving** | **4.3** | **23** | **207** |
+
+The whole FAT, 23 window loads at ~187 ms each, after the bar had already
+finished. A hard disk pays the same reads at its own speed.
+
+**Measured after** (the same paste, breakpoints on `fcp_paste`, `fcp_stop`
+and `fm_measure.used`, guest cycles):
+
+| | before | after |
+|---|---:|---:|
+| Paste to the re-list's figure | 9.32 s | **4.84 s** |
+| the bar ending (`fcp_stop`) to the same point | 4.57 s | **0.23 s** |
+| Zip sectors read over the whole paste | 230 | **23** |
+| SCSI commands | 37 | **14** |
+
+The 0.23 s left is the re-list's own mount and directory read. The copy
+engine's room check (§22.5.2.1) answers from the kept count too, with no
+read. `tests/zipfree.py` is the row.
+
+**What it is now.** The kernel keeps ONE volume's free count, in three
+bytes of `.bss`: `[dsk_fcnt]` (the count) and `[dsk_fcvol]` (the volume it
+is kept for, PLUS ONE, so that `.bss`'s zero is "none" and needs no
+initialiser in the image).
+
+- **Kept** by `dsk_free_clus_x`'s FAT16 walk when it finishes the whole FAT,
+  on a volume whose head is banked for good (`[dsk_bpbok]` = 1, §18.9.2: a
+  fixed disk or a driver volume such as C: or the Zip). A walk that stopped
+  at `[dsk_fcgoal]` (§22.5.2.1) or at a window that would not load is not a
+  count, and is not kept. A floppy is FAT12 and is never kept: its count
+  reads nothing.
+- **Answered** from the cache whenever `[disk_drive]` is `[dsk_fcvol]`,
+  before the walk loads any window. That covers every caller: the status
+  line, `OSAPI_FILE_DFREE`, `OSAPI_VOL_STAT` (DOS's AH=36h), and the copy
+  engine's room check.
+- **Moved** by `dskw_setfat`'s FAT16 arm, the one writer of the FAT
+  (§18.8). When the volume being written is `[dsk_fcvol]`, an entry that goes
+  from 0 to non-zero takes one from the count and an entry that goes from
+  non-zero to 0 adds one. Every allocation, chain free, rollback free, held
+  stream and FSCK repair goes through it, so the count follows the in-memory
+  FAT exactly, including dirt that has not been flushed yet.
+- **Forgotten** (`[dsk_fcvol]` = 0) wherever the in-memory FAT and the
+  disk can part:
+  - `dsk_bpb_bank_zap`: any I/O error, which is how a Zip's 06h arrives
+    (§138.1), and a volume-table change (`dsk_vol_add`/`dsk_vol_del`, a
+    reformat between an unmount and a mount);
+  - `dskw_refat`: a rollback, which throws away FAT edits the count has
+    already moved for. The mount's own reset of the window is not a
+    rollback (the park before it has flushed), so it enters at
+    `dskw_refat0`, past the forget;
+  - `dws_hlose`: a held stream's banked dirt lost with its window
+    (§18.8.5);
+  - a resume (`hbm_wake`'s step 3, §87.4). The image was taken before the
+    hibernation file was written to the disk, and a kern_dos session (§96.49)
+    resumes the same way after a DOS program has written to it.
+
+  A floppy's batch-end zap (`dsk_bpb_flopzap`) is not on the list: it
+  forgets only batch-scoped rows, and a kept count is never one of those.
+
+**Why one volume and not one per volume.** `kern_mega`'s image rung had 4
+bytes left. One volume costs 3 bytes of `.bss` there; eight would have cost
+16. The
+case that matters is a copy between a floppy and one big volume, and a floppy
+is never kept, so it never pushes the big volume's count out. Two big volumes
+written alternately take turns, and each turn counts once, as it did before.
+
+**Why it is safe to trust.** The count is kept exactly as long as the BPB
+bank vouches for the volume. A Zip disk swapped by hand answers 06h, which
+is an I/O error, which zaps the bank and the count with it. A fixed disk is
+not swapped. The trust is the same one §18.9.2 already places in the banked
+head, and a wrong count could only misstate a free figure or let the room
+check pass a file that `fcp_undo` (§22.5.2) then removes. It cannot hand
+out a cluster: the allocator reads the FAT, never the count.
+
+**Where it is.** `DSK_FCC` (`kernel/disk.inc`) is defined for `kern_big`
+and `kern_mega`. Three kernels assemble without it, byte for byte as before:
+
+- `kern_small` has no driver volumes and no window worth keeping;
+- `kern_dos` runs the DOS program's writes through its own copy of this
+  layer, and the resume above forgets the kernel's count when it comes back;
+- `kern_emu` had 96 bytes left in its rung and this is 95 there, which
+  crossed it once alignment was counted. That kernel has no Zip drive
+  (§138.1), so it keeps counting its hard disks the old way. Taking it
+  later means paying the rung, or one of §138.1's two withdrawn folds.
+
+**What it cost** (`tools/kernsize.py`, against the tree before it):
+
+| kernel | `.cold` | `.bss` | rung left before → after |
+|---|---:|---:|---|
+| `kern_big` | +92 | +3 | kernel 176 → 81 |
+| `kern_mega` | +89 | +3 | image 4 → 1, `.cold` 222 → 133 |
+| `kern_emu`, `kern_small` | 0 | 0 | unchanged |
+
+`HIBER.DRV` grows by 3 bytes for the resume's forget. Every insertion in
+`disk.inc` is an even number of bytes (the `jmp near` in the cache test is
+the pad), so `dsk_xfer`, `dsk_runcap` and `dsk_next_clus_x` keep the parity
+they were measured at (`t_hotpar`).
+
 ### 18.4.7 `OSAPI_FILE_WRITE_AT` — the same offset, going the other way
 
 `OSAPI_FILE_READ_AT` gave a package a byte offset to read from and left the
@@ -41846,7 +42009,10 @@ as freely as it likes"* — did not follow from it, and was wrong.
 
 `dsk_free_clus_x` **counts every entry in the FAT**. The cost is
 O(clusters) of CPU: on the field's 20MB hard disk, on a 4.77 MHz 8088,
-**~105 ms a call**, measured. That is a fifth of a floppy seek and four
+**~105 ms a call**, measured. (On `kern_big` and `kern_mega` a FAT16
+volume's count is now kept after its first walk, §18.4.10.1, so a repeat
+call there is free - but the first one after a mount, a disk swap or an I/O
+error is still this walk, and a caller must still not loop on it.) That is a fifth of a floppy seek and four
 thousand times a `mov`, for a cell whose documentation said it was free.
 
 `apps/ftpd` read that sentence and asked it once per chunk. Its own instrument
@@ -58427,7 +58593,10 @@ whole design.**
   `fm_measure`, called from `fmv_load` and `fmv_bcast`, the two places a
   window's listing is replaced — and never from the painter. A repaint, a
   raise, a resize, a scroll and a selection all cost nothing, which is the
-  same rule §22.1 already applies to the listing itself.
+  same rule §22.1 already applies to the listing itself. **On a FAT16
+  volume "once per mount" was every write's re-list**, and the whole FAT
+  read again each time; §18.4.10.1 keeps the count instead, so after the
+  first walk a re-list's figure costs no read (`kern_big`, `kern_mega`).
 
 Both live in the window's `KD_POOL` block (`FS_FREE`, `FS_USED`), both are KB
 in a word, and both use **0xFFFF for "not known"**, drawn as `?`. A failed
@@ -109406,10 +109575,12 @@ workers reading a shared variable's second value.
    which is where a stream opens anyway.
 2. **`DRVV_DETACH` tells the workers to die, and the kernel waits for the
    deaths.** `drv_unload` waits, bounded at about five seconds of ticks, for
-   `[drv_wcnt]` — raised inside the spawn's IF=0 window, lowered inside
-   `task_exit`'s — to reach zero before it frees the image, so no task's CS
-   still points into it; a worker that never exits leaves the row loaded and
-   the image claimed, a leak rather than a free under a live CS.
+   live service tasks tagged with that driver's row (§53.2) to exit before
+   it frees the image. After detach, a worker may finish inside fullscreen
+   exclusivity so a suspend can unload the pen without polling the CRTC.
+   A pen waiting for input can stay loaded while another driver unloads.
+   The global `drv_wcnt` skips the scan when zero. A worker that never
+   exits leaves its row loaded and the image claimed.
    `sbl_detach` stops the stream and waits on its own liveness byte as well,
    but only to order the worker's last card access before its DSP reset;
    `USBMOUSE.DRV`'s detach only raises its stop byte.
@@ -110065,7 +110236,7 @@ and the byte means the same whatever list a build's page offers:
 is needed *before* the probe, and `osapi_drv_cfg` used to ask `drv_pub_seg`
 first — the spawn fence, which refuses a driver inside `DRVV_ATTACH` because a
 worker created there would outlive a refusal (§51.2.2). A blob read creates
-nothing. `drv_blob_of` already asks the right question, *which loaded row runs
+nothing. `drv_row_ix_of` already asks the right question, *which loaded row runs
 in this segment*, and `DRVR_SEG` is armed before the image is even read
 (§51.3), so the second test was the whole cost and it is gone. A package's
 segment is no row's, so it still gets `CF = 1`.
@@ -114351,8 +114522,12 @@ worker — the §51.7 hazard both snd.inc and the SB driver name. Instead:
 
 - **`T_FLAGS`** — the task record's byte at offset 7 (it was padding;
   `T_SIZE` stays 8). Bit 0 = `TF_SERVICE`: set on tasks spawned through
-  the driver-worker cell (0x01C7) and nowhere else; `task_spawn` zeroes
-  the byte for everyone else.
+  the driver-worker cell (0x01C7). Bit 1 = `TF_FSX`, set for service
+  workers that may run in a fullscreen bracket. The CGA pen (§9.17)
+  polls desktop video hardware and starts with bit 1 clear. Detach enables
+  bit 1 for the worker to finish (§51.7). `task_spawn` zeroes
+  the byte for other tasks. Bits 7..4 hold the service task’s driver row.
+  Detach waits for live workers bearing that row before freeing its image.
 - **`[fsx_task]`** — one `.bss` byte, 0xFF = off, else the exclusive
   task's slot. **`[fsx_worker]`** beside it: 0xFF, or the caller's own
   worker slot when `FSXF_KEEPWORKER` was passed and the instance has one.
@@ -114360,13 +114535,13 @@ worker — the §51.7 hazard both snd.inc and the SB driver name. Instead:
   first): an 8086 takes an interrupt only between instructions, so
   `sch_switch` never sees half a pair.
 - **One test in `sch_switch`'s scan**: a ready task is eligible iff fsx is
-  off, OR its slot is `[fsx_task]` or `[fsx_worker]`, OR its `TF_SERVICE`
+  off, OR its slot is `[fsx_task]` or `[fsx_worker]`, OR its `TF_FSX`
   bit is set. Nothing else in the scheduler changes.
 
 What keeps running, by construction: the int 08h chain to the BIOS (the
 floppy motor), `sch_account`, `snd_tick` (tones and FM sustain need no
 task), the wake scan (sleepers mark ready and wait unpicked — no new
-state, they run the moment the bracket ends), and `TF_SERVICE` workers —
+state, they run the moment the bracket ends), and `TF_FSX` workers —
 a Sound Blaster stream keeps playing across a mode switch. What freezes:
 every other instance's tasks, and the caller's own worker unless kept.
 
@@ -114420,7 +114595,7 @@ Three things are binding:
 
 - **It is scoped to the bracket, and would not be safe outside one.** The
   eligible task set is small and known (§53.2) — the exclusive task, its
-  kept worker, `TF_SERVICE` drivers — and the machine is otherwise frozen,
+  kept worker, `TF_FSX` drivers — and the machine is otherwise frozen,
   so nothing can be mid-anything when the quantum changes underneath it.
   There is no general "fast scheduler" here and this must not become one.
 - **`sch_account` pauses while it is armed** — the one thing that genuinely
@@ -114485,7 +114660,7 @@ tick), as `wm_pkgcall` would call it: through the package's dispatcher, with
   rate period makes no task switch: §34.11.3 says why.
 - **Any register may come back changed.** The ISR saved them all.
 - **The stack is whichever the IRQ0 interrupted**: task 0's, or a slice of
-  the kept worker or a `TF_SERVICE` driver (§53.2). A hook's own depth is
+  the kept worker or a `TF_FSX` driver (§53.2). A hook's own depth is
   billed to every one of them, so it is **48 bytes at most**.
 - **DF is the interrupted code's.** Nothing on the way in clears it, and a
   package may have been running with `std`; a hook that uses a string
@@ -152699,6 +152874,15 @@ MIDIRack opened on an empty playlist where every apps disk opens on ten songs
 folder is what `mrl_autoload` looks for: the everything-floppy carries no
 songs, and 27 clusters there would come out of RunCPM's `A/0` like everything
 else.
+
+**And `SYSTEM/WALLPAPR/` has the six built-in wallpapers (§136.3).** They
+are system-disk DATA rather than a package, so neither `$(ALLAPPSARGS)` nor
+the `SYSAPPS` difference above carried them, and the Control Panel's
+Wallpaper gallery on the live USB, the live CD and the browser's image
+offered `None` alone - `WALL.DRV` and `WALLIMP.O88` both rode the volume with
+nothing to choose. `$(LIVESYSARGS)` names the floppies' own
+`$(SYSWALLARGS)`, and `t_livefull` holds the live volume to every entry of
+it, at its path, in both halves.
 
 **`$(LIVEFOLDERS)` is derived too, and is not `$(ALLAPPSFOLDERS)`.**
 `getruncpm.py --folders` prices every folder directory at a cluster, and this
@@ -196175,7 +196359,7 @@ disk the field machine runs DOS from — beside the ~28-sector reload of
 `SOUND.DRV` the resume already paid.
 
 **The worker is why it works at all**, and it reads like a hazard before it
-reads like a mechanism: a driver's refill worker is `TF_SERVICE` (§53.2), so
+reads like a mechanism: a driver's refill worker carries `TF_FSX` (§53.2), so
 it **keeps running inside the bracket by design** — which is both the danger
 this call exists for and the reason the call can complete. `drv_unload` waits
 on that worker, and the wait can only finish because the freeze lets that one
@@ -196247,22 +196431,14 @@ the number of drivers that went — the bitmap of classes the first body also
 answered in `AX` is withdrawn, its one reader having stored it in a word
 nothing read back. `DQ_MAXREC` is published in `os88api.inc` so a
 caller can size that buffer without mirroring the kernel's own `DRV_MAX`.
-It is 14, the maximum table size: `kern_big` and `kern_mega` with the
-optional VESA and §125 `PCIETHER.DRV` rows, the PC1 mouse row and the appended
-§137 `JOYSTICK.DRV` and §138 `ZIP.DRV` rows; `kern_emu` has 13 (it has the
-absolute mouse and neither of the last two), and `kern_small` has four. It went
-from 13 to 14 when the joystick and the Zip drive met on one table, with no
-`PKG_FMT`/`DRV_VER` bump: a caller built against 13 still cannot be overrun,
-because the Zip drive and VESA are KEPT by the suspend sweep (§87, `HB_KEEPSET`)
-and `DRVC_NET`'s two rows are never suspended, so neither new row adds a record
-- not even the staged `DQ_CLASS` byte - to an older caller's buffer. The PC1 row does not implement
-`DRVV_HWINFO` today, but the public buffer bound follows the table maximum so
-a later driver implementation cannot overrun a caller's buffer. VESA is kept
-by the suspend sweep (§120.4) and `DRVC_NET` is never suspended (§96.23.6), so
-those rows do not add records to an older caller's buffer.
-The kernel asserts `DRV_MAX <= DQ_MAXREC` at assembly time, because a row
-added here without widening the SDK
-would write past the end of somebody's buffer.
+The published bound is 14 records. Including the §9.17 pen, the largest
+driver table has 15 rows on kern_big, 14 on kern_mega (no pen row, §9.17)
+and 14 on kern_emu. USB Mouse, PC1 Mouse and CGA Light Pen share one
+publication slot, so at least two of those rows are unloaded.
+The suspend sweep skips unloaded rows before writing even the staged
+`DQ_CLASS` byte. The assembler checks `DRV_MAX - DRV_LP <= DQ_MAXREC`. Older
+13-record callers also fit because the sweep keeps the Zip drive and VESA
+(§87, §120.4) and skips `DRVC_NET` (§96.23.6).
 
 #### 51.11.2.1 A refused probe left a plausible answer behind, and an AdLib machine advertised a Sound Blaster
 
@@ -262900,7 +263076,18 @@ and verifies every field of §136.2; `tests/unit/t_wall.py` is the fast-tier
 row that runs it over every shipped file.
 
 The built-ins ship in `SYSTEM\WALLPAPR\` on every system disk of the three
-kernels (§136.10 has the 360KB disk's numbers).
+kernels (§136.10 has the 360KB disk's numbers), **and on every hard-disk
+system volume this tree builds**: the live USB and CD and the browser's image
+(§80.6, §80.7, through `$(LIVESYSARGS)`), and the Video Player's demo disks,
+WaveRack's listening disk and RealDMG's (through `$(VIDDEMO_INSTALL)`). Each
+of those names the one `$(SYSWALLARGS)` list the floppies name, so a seventh
+design reaches all of them at once. They were missing from all of them until
+2026-12-01: those volumes are built from the apps disks' lists plus the
+system disk's PACKAGES, and the designs are system-disk DATA, so the Wallpaper
+page's gallery on the live media offered `None` and nothing else. The cost
+is seven clusters of 2KB a volume (six files and the folder); on the CGA
+Video Player disk, the tightest of them, it leaves 9 of 15,891 clusters
+free.
 
 #### 136.3.1 The converter's rules
 
@@ -263210,7 +263397,7 @@ both window sizes.
 | None's picture | the card's 64 x 64 | the THEME'S OWN ground in miniature: `thm_tab`'s desktop colour for `[thm_kind]` (Color and Windows wear the live Color row, as the Theme cards do, 135.11), `gfx_fill_gray` when it is the dither |
 | a file's picture | the card's 64 x 64 | the file's COLOUR tile tiled 1:1 into a 64 x 64 buffer (the tile repeats when `cw` < 64 or `ch` < 64) and put down in ONE `OSAPI_GFX_BLIT4` |
 | Preview group | x L + 294 .. R, y 52 .. GB | `cpk_group` titled "Preview" |
-| the monitor | 112 x 106, centred in the group's body | a bezel (light grey in a black outline: 8 fills), the 96 x 72 screen, a neck and a base (3 fills). The screen is ONE `OSAPI_GFX_BLIT4` of the selected tile tiled to 96 x 72 with a miniature menu bar and window (7 rects) composed into the same buffer, so no pixel is drawn under another. A monitor shows the wallpaper at 1:1 of a 640x480 desktop's detail, as the mockup does |
+| the monitor | 112 x 106, centred in the group's body | a bezel (light grey in a black outline: 8 fills), the 96 x 72 screen, a neck and a base (3 fills). The screen is ONE `OSAPI_GFX_BLIT4` of the selected tile tiled to 96 x 72 with a miniature menu bar and window (7 rects) composed into the same buffer, so no pixel is drawn under another. A monitor shows the wallpaper at 1:1 of a 640x480 desktop's detail, as the mockup does. **With no card selected** - the live wallpaper is none of the gallery's (a Browse answer, an import, 136.7.3) - the selected tile is the LIVE one: the page reads `SYSTEM\APPDATA\DESKWALL.WAL` (136.4) into the claim's live slot (136.7.5) once per live name and previews its colour tile the same way; None's ground stands only when that file cannot be read or is not a 136.2 `.WAL` |
 | File information group | x L .. R, y IT = STY - 77, 42 tall | "File information"; two lines at (L + 8, IT + 16) and (L + 8, IT + 28), each a 56-cell opaque run. File: `BRICKS.WAL - 64 x 64, 16 colours,` / `mono version included - 2.5K`; the size is the file's, in K to one decimal. None: `None` / `The desktop keeps its theme's ground.` |
 | **Apply** | x R - 79 .. R, y BT = STY - 28, 18 tall | `cpk_button`, the default look (`OS88UI_DEF`); greyed (`OS88UI_DIS`, a fact: nothing to commit) while the selected card is the live one |
 
@@ -263246,7 +263433,8 @@ page. **A repaint that finds the live wallpaper's NAME changed** - Browse's
 answer, or a package's import through the door (§136.12.4), neither of which
 is the page's own Apply - **selects afresh, as an entry does**: the live card if
 one has that name, else none, so the File information names the new wallpaper
-(`P1 - not in the gallery`), no card keeps the old choice's ring and Apply is
+(`P1 - not in the gallery`), the Preview shows that wallpaper's own tile
+(136.7.2), no card keeps the old choice's ring and Apply is
 greyed - what a reopened panel shows. `cpl_query` notices it as it copies the
 name (the name None leaves is a NUL, which no name holds). CF = 1 (a refusal, or a gate that has no BROWSE yet) toasts
 "Wallpaper unavailable" and leaves the page as it was. The button's label is
@@ -263256,8 +263444,8 @@ name (the name None leaves is a NUL, which no name holds). CF = 1 (a refusal, or
 
 On the page's FIRST paint after a panel open (`CPW_W_WON` = 0) the page claims
 one heap block (`MEM_K_MOD`, sized from the row count: 3,792 bytes of entry
-table and staging, 2,080 a file slot, 512 spare - **18.9 KB at 616x408,
-26.5 KB at 760x520**) and fills it once: the boot volume's `SYSTEM` then
+table and staging, 2,080 a file slot plus one more for the live wallpaper,
+512 spare - **20.9 KB at 616x408, 29.3 KB at 760x520**) and fills it once: the boot volume's `SYSTEM` then
 `WALLPAPR` folder (`dskw_stat` + `dsk_goto`, two folder reads), one
 `dsk_find_x` token walk (linear, 136.2's files are all in one directory), and
 **one `OSAPI_FILE_READ`-equivalent (`dskw_read_x`) per file, each straight into
@@ -263269,7 +263457,12 @@ is expected to serve the neighbours - a disk the user is standing over, once
 per panel open, and a gallery that arrives card by card: the page's frame
 is drawn FIRST and each card is drawn as its file is read. Leaving the page
 or closing the panel frees the claim; a repaint (Apply's, a `vid_switch`'s)
-while the page stays reuses it and reads nothing. **Not measured** in this
+while the page stays reuses it and reads nothing. The one exception is the
+live slot (136.7.2): while no card is selected the preview wants the live
+wallpaper's tile, which is read ONCE per live name - the root, `SYSTEM`,
+`APPDATA` and `DESKWALL.WAL`, the gallery walk's shape, about 3 calls - at the
+paint that first finds it (a fresh entry, or the repaint after a Browse
+answer); a later repaint finds the slot full and reads nothing. **Not measured** in this
 session (no MartyPC floppy timing was taken): the figures are the table's
 arithmetic and the final pass owns the measurement.
 
@@ -263292,7 +263485,15 @@ that is no card), `CPL_ROWS`, and the geometry words `cpt_geo`-style.
 The claim: entries at +0 (28 bytes each: `cw`, `ch`, the slot's OFFSET in
 the claim, the file's size, the 8-character name, the 8.3 file name), 3,456
 bytes of staging at +336 (the preview's 96 x 72, the thumbnail's 64 x 64),
-the slots from +3,792. A slot holds the WHOLE file, so a tile is read in place
+the gallery's slots from +3,792, and after the last of them the LIVE slot,
+whose offset is fixed in the page block (`CPL_LS`) when the claim is sized,
+so a resize that changes `CPL_ROWS` cannot move it past the claim; `CPL_LV`
+says whether it holds `CPL_LN`'s tile (0 unread, 1 held, 2 refused), and is
+cleared by a fresh entry and by `cpl_query` when the live name changes. The
+live slot's file is the active copy, `WL_FMAX` bytes padded past its tile
+(136.4.1), so its check takes a file LONGER than its header's sum; the
+gallery's stays exact. The live slot is read after the gallery, so the last
+gallery file's unused mono tail spilling into it costs nothing. A slot holds the WHOLE file, so a tile is read in place
 and never copied; slots are paragraph-aligned because a packed `.WAL` expands
 at a paragraph (20.13.5).
 
@@ -263300,7 +263501,7 @@ at a paragraph (20.13.5).
 adding paragraphs to `CPW_W_WSEG`.** On kern_mega a claim's value is an LDT
 selector (KERN-MEGA-MEMORY-PLAN MC7.4), so "claim + n paragraphs" names an
 unrelated descriptor and the `mov es` takes a #GP (QA-6, 2026-11-30: `FAULT
-0D` at the first slot). The claim is at most 27,184 bytes, so one selector
+0D` at the first slot). The claim is at most 29,264 bytes, so one selector
 reaches all of it; `dskw_read_x` takes the slot as ES:BX on every kernel, and
 on kern_mega a packed file read at a paragraph offset goes through the disk
 layer's own `SEG_SUB` (`dskw_subsrc`). A file is taken only if it is `*.WAL`, its length
@@ -263350,6 +263551,15 @@ Browse... (2026-11-30, 136.7.3): `CPWIDE.DRV` **31,222 bytes on kern_big,
 522 / 526 / 492 spare), no resident byte. Looked at on QEMU VGA 640x480 and
 VESA 1024x768: the button drawn left of Apply, its pressed look, and the
 "Wallpaper unavailable" toast on release while the gate has no BROWSE.
+The live slot (2026-12-01, 136.7.2: the preview of a wallpaper that is no
+card): `CPWIDE.DRV` **31,426 bytes on kern_big, 31,422 on kern_emu and 31,456
+on kern_mega** (image + bss, +188 on each; 318 / 322 / 288 left of 31,744),
+no resident byte, and the page's claim 2,080 bytes larger while it shows.
+Looked at on MartyPC VGA (`os8088_xt_vga_144`, the 616x408 face: FLOWER.JPG
+imported through Browse..., the monitor shows the flower, and again on a
+reopened panel) and QEMU VESA 1024x768 (the 760x520 face, a `DESKWALL.WAL`
+named MYTILE at boot). Not looked at on kern_mega (its rows run under Bochs);
+the slot is a claim offset as every gallery slot is (136.7.5).
 
 ### 136.8 The compact Control Panel's Wallpaper page (`kernel/ctrl.inc`)
 
@@ -264482,10 +264692,12 @@ untouched) and `os88_joy_state(rec)`, with `rec` a `static struct os88_joyrd`
 The driver's own settings blob (§51.9), a THIRD blob and a key of its own,
 `'JS'` (§51.9.1: a second claimant is a second key, not a bigger blob):
 `CFG_JBLOB`, `DRV_JBLOB_SZ` = **20 bytes** of `drv_cfg` on kern_big and
-kern_mega (not kern_emu, §137.1), routed to the game port's row by `drv_blob_of` - which names the row
-(`joy_row`) rather than indexing `drv_blob_map`, the row being the table's
-last and the map covering the first four (10 bytes of `.text` against 27 for
-a map grown to reach it). Versioned by its first byte, so a blob never
+kern_mega (not kern_emu, §137.1), routed to the game port's row by `osapi_drv_cfg` - which
+renumbers the row (`joy_row`, the table's last but one, `DRV_MAX - 2`) onto a
+`drv_blob_map` entry after the first four rows' and before the Zip drive's,
+with the Zip row's own renumbering: one `sub` and one `add` for both, and 3
+bytes of map (kernel size pass 23; it was a named compare of its own, 10
+bytes, when the stick's row was the table's last). Versioned by its first byte, so a blob never
 written (zeros) is the defaults:
 
 | offset | | |
@@ -264976,8 +265188,9 @@ unknown key is dropped (§51.5 rule 1). `kern_small` has no driver layer
   `DQ_MAXREC` is 14 once §137's joystick row is in the table too (§51.11.2).
 - **A port pin, key `ZP`** (`CFG_ZPIN`, appended after `CFG_KL`;
   `DRV_PBLOB_SZ`, §51.9.2's encoding). Its blob-map entry is the one AFTER
-  the four leading rows' entries, not in row order. `drv_blob_of`
-  renumbers row `DRV_MAX - 1` onto it, and an assertion holds the Zip row
+  the four leading rows' entries and the joystick's (§137.5), not in row
+  order. `osapi_drv_cfg` renumbers rows `DRV_MAX - 2` and `DRV_MAX - 1`
+  onto those two, and an assertion holds the joystick's and the Zip row
   last. Filler entries for the rows between would have cost three bytes
   each.
 - **DOS and hibernate keep it** (`hbm_sweep`'s skip list and `HB_KEEPSET`,

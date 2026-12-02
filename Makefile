@@ -3651,7 +3651,7 @@ DRIVERS += $(BUILD)/usbmouse.drv
 # ...and the Olivetti Prodest PC1's Yamaha V6335D mouse (SPEC.md 9.15).
 # It shares DRVC_POINT with USBMOUSE.DRV, so the two rows are alternatives;
 # attach's class fence refuses a second publisher. It is optional and unticked.
-DRIVERS += $(BUILD)/pc1mouse.drv
+DRIVERS += $(BUILD)/pc1mouse.drv $(BUILD)/lightpen.drv
 # ...and SPEC.md 137's JOYSTICK.DRV, the game port: a drv_tab row with
 # SYSTEM.CFG bit 13, not wanted by default (the boot's sniff ticks it as the
 # machine's default when a stick answers, SPEC.md 137.2). kern_big and
@@ -5092,6 +5092,13 @@ $(BUILD)/usbmouse.bin: drivers/usbmouse/usbmouse.asm drivers/usbmouse/ch375sim.i
 
 $(BUILD)/usbmouse.drv: $(BUILD)/usbmouse.bin tools/os88drv.py $(PKGZSTAMP)
 	$(OS88DRV) $(BUILD)/usbmouse.bin -o $@
+
+# LIGHTPEN.DRV - switched CGA light pen (SPEC.md 9.17)
+$(BUILD)/lightpen.bin: drivers/lightpen/lightpen.asm drivers/os88drv.inc apps/os88api.inc | $(BUILD)
+	$(NASM) -f bin -w+error -I drivers/ -I apps/ -o $@ $<
+
+$(BUILD)/lightpen.drv: $(BUILD)/lightpen.bin tools/os88drv.py $(PKGZSTAMP)
+	$(OS88DRV) $< -o $@
 
 # PC1MOUSE.DRV - the Olivetti PC1's Yamaha V6335D mouse (SPEC.md 9.15)
 $(BUILD)/pc1mouse.bin: drivers/pc1mouse/pc1mouse.asm drivers/os88drv.inc apps/os88api.inc | $(BUILD)
@@ -15538,8 +15545,11 @@ VIDDEMO_IMGS := $(foreach a,$(VIDDEMO_ADAPTERS),$(BUILD)/VIDDEMO-$(shell echo $(
 # has no network card. Its page in MEDIA goes with it - nothing else on the
 # disk opens a .HTM.
 VIDDEMO_CGA_OMIT = APPS:$(BUILD)/browser.o88 MEDIA:$(ZDATA)/BROWSER.HTM
+# The built-in wallpapers ($(SYSWALLARGS), SPEC.md 136.3) ride it as the
+# system disks carry them: the kernel here is kern_big with WALL.DRV, and
+# without them the Wallpaper page's gallery offers None alone.
 VIDDEMO_INSTALL = $(DRIVERS) $(SYSDOC) \
-	$(sort $(SYSAPPSARGS) $(SYSOPTIONALARGS) $(SYSROOTARG) $(COREAPPSARGS) $(SYSLOGOARG) \
+	$(sort $(SYSAPPSARGS) $(SYSWALLARGS) $(SYSOPTIONALARGS) $(SYSROOTARG) $(COREAPPSARGS) $(SYSLOGOARG) \
 	       $(FACESARG) $(SYSVIDARGS) \
 	       $(filter-out --folder SYSTEM/APPDATA,$(APPSARGS)))
 #> [Applications] viddemo :: the Video Player's demo hard disks, one per adapter
@@ -15572,7 +15582,7 @@ $(BUILD)/viddemo/%/system.cfg: $(BUILD)/video.o88 $(BUILD)/notepad.o88 \
 
 $(BUILD)/VIDDEMO-%-ST11R.VHD: $(BUILD)/mbr.bin $(BUILD)/boothd.bin $(KERNFILE) \
 	$(DRIVERS) $(SYSDOC) $(SYSAPPS) $(SYSOPTIONAL) $(SYSROOT) $(COREAPPS) $(SYSLOGO) \
-	$(FACES) $(FACELIC) $(LOGOVID) $(BUILD)/video.o88 $$(APPS) $(PX_SAMPLES) \
+	$(FACES) $(FACELIC) $(LOGOVID) $(BUILD)/video.o88 $$(APPS) $(PX_SAMPLES) $(SYSWALL) \
 	$$(BUILD)/viddemo/$$(shell echo $$* | tr A-Z a-z)/00-VIDS.TXT \
 	$$(BUILD)/viddemo/$$(shell echo $$* | tr A-Z a-z)/system.cfg \
 	$$(wildcard apps/video/demo/$$(shell echo $$* | tr A-Z a-z)/*.V88) \
@@ -15590,7 +15600,7 @@ $(BUILD)/VIDDEMO-%-ST11R.VHD: $(BUILD)/mbr.bin $(BUILD)/boothd.bin $(KERNFILE) \
 
 $(BUILD)/VIDDEMO-%-IDE.VHD: $(BUILD)/mbr.bin $(BUILD)/boothd.bin $(KERNFILE) \
 	$(DRIVERS) $(SYSDOC) $(SYSAPPS) $(SYSOPTIONAL) $(SYSROOT) $(COREAPPS) $(SYSLOGO) \
-	$(FACES) $(FACELIC) $(LOGOVID) $(BUILD)/video.o88 $$(APPS) $(PX_SAMPLES) \
+	$(FACES) $(FACELIC) $(LOGOVID) $(BUILD)/video.o88 $$(APPS) $(PX_SAMPLES) $(SYSWALL) \
 	$$(BUILD)/viddemo/$$(shell echo $$* | tr A-Z a-z)/00-VIDS.TXT \
 	$$(BUILD)/viddemo/$$(shell echo $$* | tr A-Z a-z)/system.cfg \
 	$$(wildcard apps/video/demo/$$(shell echo $$* | tr A-Z a-z)/*.V88) \
@@ -15623,7 +15633,7 @@ waverackhd: $(WRHD)
 	@ls -l $(WRHD)
 $(WRHD): $(BUILD)/mbr.bin $(BUILD)/boothd.bin $(KERNFILE) \
 	$(DRIVERS) $(SYSDOC) $(SYSAPPS) $(SYSOPTIONAL) $(SYSROOT) $(COREAPPS) $(SYSLOGO) \
-	$(FACES) $(FACELIC) $(LOGOVID) $$(APPS) $(WRDEMOWAVS) $(WRDEMO)/CREDITS.TXT \
+	$(FACES) $(FACELIC) $(LOGOVID) $$(APPS) $(WRDEMOWAVS) $(WRDEMO)/CREDITS.TXT $(SYSWALL) \
 	tools/wrsim.py tools/os88disk.py
 	rm -rf $(BUILD)/wrhd && mkdir -p $(BUILD)/wrhd/fx
 	python3 tools/wrsim.py --disk-fixtures $(BUILD)/wrhd
@@ -15656,7 +15666,7 @@ GBROMS ?=
 .PHONY: realdmghd
 realdmghd: $(BUILD)/mbr.bin $(BUILD)/boothd.bin $(KERNFILE) \
 	$(DRIVERS) $(SYSDOC) $(SYSAPPS) $(SYSROOT) $(COREAPPS) $(SYSLOGO) \
-	$(FACES) $(FACELIC) $(LOGOVID) $$(APPS) $(REALDMGDISK) \
+	$(FACES) $(FACELIC) $(LOGOVID) $$(APPS) $(REALDMGDISK) $(SYSWALL) \
 	tools/gbromdir.py tools/os88hdd.py
 	rm -rf $(BUILD)/realdmghd
 	mkdir -p $(BUILD)/realdmghd/games
@@ -17253,9 +17263,10 @@ MEGATOOLSARGS = SYSTEM:$(BUILD)/syscheck.o88 SYSTEM:$(MEGADIR)/fscheck.drv
 # on every big build, so kern_mega's disks take it from there like the rest.
 # The guard is what this list used to be: a mega disk that silently shipped
 # without the driver would pass every check and have no PCI card in it.
+# LIGHTPEN.DRV is filtered out: kern_mega has no pen row (SPEC.md 9.17).
 MEGADRIVERS = $(if $(filter $(BUILD)/pciether.drv,$(DRIVERS)),,$(error \
     MEGADRIVERS expects $(BUILD)/pciether.drv in DRIVERS - SPEC.md 125.6))$(filter-out \
-    %/coldhma.sys %/xmem.drv,$(DRIVERS))
+    %/coldhma.sys %/xmem.drv %/lightpen.drv,$(DRIVERS))
 $(BUILD)/mega.img: KMODDIR := $(MEGADIR)
 #
 # **ITS DOS.O88 IS kern_mega's OWN** - the same sources assembled with -DDOS_MEGA and kern_dos with
@@ -19817,8 +19828,15 @@ LIVEISO := $(BUILD)/os8088.iso
 # desktop whose Wire zone opened nothing. Derived as the difference between
 # the two lists, so a second SYSAPPS package lands here the day it lands
 # there and neither list is edited twice.
+# THE BUILT-IN WALLPAPERS (SPEC.md 136.3) are the same case one step over:
+# system-disk DATA rather than a package, so neither $(ALLAPPSARGS) nor the
+# SYSAPPS difference above carried them, and the Wallpaper page's gallery on
+# the live USB, CD and the browser's image offered None alone while WALL.DRV
+# and WALLIMP.O88 rode the volume. $(SYSWALLARGS) is the floppies' own list,
+# so a seventh design lands here the day it lands there.
 LIVESYSARGS := $(addprefix SYSTEM:,$(filter-out $(APPSYS),$(SYSAPPS))) \
-               $(STIKARGS) $(SYSTOOLSARGS) $(STIKNOTESARG) $(SYSWIMPARGS)
+               $(STIKARGS) $(SYSTOOLSARGS) $(STIKNOTESARG) $(SYSWIMPARGS) \
+               $(SYSWALLARGS)
 # THE FOUR PACKAGES THAT RIDE NO FLOPPY, AND THE DOCUMENTS MEDIA/ LACKED.
 # RECORDER (SPEC.md 35.1), HELLO (27.0), PACMAN (89) and SCRIBE (95) are built
 # by `all` and shipped nowhere, and every one of those decisions is an argument
@@ -19875,7 +19893,7 @@ LIVESYSARGS := $(addprefix SYSTEM:,$(filter-out $(APPSYS),$(SYSAPPS))) \
 # because the XMASTREE block that defines XMPACKS comes later in this file).
 XMLIVEFILES := $(addprefix $(BUILD)/xmastree/,XMBASE.XPK XMROOM1.XPK XMROOM2.XPK XMMONO.XPK) \
                $(BUILD)/xmastree/XMCGA.XPK $(BUILD)/xmascga.o88
-LIVEPKGDEPS := $(SYSOPTIONAL) $(SYSWIMP) $(BUILD)/recorder.o88 $(BUILD)/hello.o88 \
+LIVEPKGDEPS := $(SYSOPTIONAL) $(SYSWIMP) $(SYSWALL) $(BUILD)/recorder.o88 $(BUILD)/hello.o88 \
                $(BUILD)/byteoply.o88 $(TWOBROOT) $(TWOBDATA) \
                $(BUILD)/xmastree.o88 apps/xmastree/HELP.TXT $(XMLIVEFILES) \
                $(SCRIBEDISK) $(MEDIA_EXTRA) $(MIDISONGS) $(XTMP3MP3) \
@@ -20034,8 +20052,12 @@ $(EMUUSBIMG): LIVEKDIR := $(EMUDIR)
 # ...and kern_big's INSTALL out, kern_emu's $(EMUINST) in (SPEC.md 117.10.2)
 $(EMUUSBIMG): LIVENOTOOLS = $(SYSTOOLSARGS) $(SYSINST)
 $(EMUUSBIMG): LIVEDRVS = $(EMUDRIVERS) $(BUILD)/webcfg/system.cfg $(EMUINST)
+# ...and $(EMUDIR)/coldhma.sys, which $(EMUDRIVERS) names (HMAIMG, through
+# KMODDIR) and every other kern_emu sub-make here builds: without it a tree
+# that had not run `make emu` first failed with 'cannot read coldhma.sys'.
 $(EMUUSBIMG): LIVESUB = $(MAKE) BUILD=$(EMUDIR) KERN_EMU=1 \
-                        $(EMUDIR)/mbr.bin $(EMUDIR)/boothd.sys $(EMUDIR)/boot.bin
+                        $(EMUDIR)/mbr.bin $(EMUDIR)/boothd.sys $(EMUDIR)/boot.bin \
+                        $(EMUDIR)/coldhma.sys
 $(EMUUSBIMG): $(KERNEL_SRC) $(KERNEL_INC) $(BUILD)/vmmouse.drv \
               $(BUILD)/webcfg/system.cfg $(EMUINST)
 
@@ -20138,6 +20160,7 @@ $(BUILD)/livepayload.txt: Makefile livepayload-force | $(BUILD)
 	@{ printf 'LIVEARGS %s\n' $(LIVEARGS); \
 	   printf 'ALLAPPSARGS %s\n' $(ALLAPPSARGS); \
 	   printf 'LIVESYSARGS %s\n' $(LIVESYSARGS); \
+	   printf 'SYSWALLARGS %s\n' $(SYSWALLARGS); \
 	   printf 'LIVEPKGARGS %s\n' $(LIVEPKGARGS); \
 	   printf 'MEDIA_EXTRA %s\n' $(MEDIA_EXTRA); \
 	   printf 'APPSARGS %s\n' $(APPSARGS); } > $@.tmp

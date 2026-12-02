@@ -93,6 +93,15 @@ description = [
   "the Book8088 laptop or a compatible card.",
 ]
 
+["LIGHTPEN.DRV"]
+category = "INPUT"
+icon = "C_INP"
+name = "CGA Light Pen"
+description = [
+  "Point, click and drag with a switched light",
+  "pen on a CGA monitor.",
+]
+
 ["PC1MOUSE.DRV"]
 category = "INPUT"
 icon = "C_INP"

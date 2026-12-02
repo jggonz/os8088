@@ -112,7 +112,12 @@ DSK_B_HEADS  equ 26              ; BPB_NumHeads (word)
 %ifndef KERN_SMALL
   %define OS88_BIGVOL
   %define LBARES resd           ; an LBA variable: 32 bits...
-%else
+  %ifndef KD_BUILD
+   %ifndef KERN_EMU
+    %define DSK_FCC             ; ...and one FAT16 volume's free count KEPT
+   %endif                       ; (SPEC.md 18.4.10.1). kern_dos's writes are
+  %endif                        ; its own layer's, so it carries none; and
+%else                           ; kern_emu's rung had 96 bytes, this is 95
   %define LBARES resw           ; ...or the 16 it always was
 %endif
 %include "clu.inc"              ; OS88_FAT32 and the CLU_* macros
@@ -1036,7 +1041,15 @@ dsk_bpb_flopzap:
 dsk_bpb_bank_zap:
     pushf                       ; AX included: this is called at the TOP of
     push ax                     ; dsk_vol_add/del, where AL is an argument
+%ifdef DSK_FCC
+    xor ax, ax                  ; ...and THE KEPT FREE COUNT goes with the
+    mov [dsk_fcvol], al         ; bank that vouches for it (SPEC.md
+    inc ax                      ; 18.4.10.1): +4, EVEN, so dsk_xfer and the
+%else                           ; hot runs behind keep their parity (t_hotpar;
+                                ; kernel size pass 23, -2: AX and the flags
+                                ; are banked above, and AH is nobody's)
     mov al, 1                   ; ...and a bank of either kind is >= 1
+%endif
 dsk_bpb_zap:
     push bx
     push cx
@@ -4466,9 +4479,12 @@ disk_mount_x:
     inc ax                      ; sized it (SPEC.md 18.8)
     mov [dsk_rover], ax         ; ...and 2 is the allocator hint's first
                                 ; cluster
-    call dskw_refat             ; the FAT dirty range and the window's base,
+    call dskw_refat0            ; the FAT dirty range and the window's base,
                                 ; both of which mean "nothing" - diskw.inc's
-                                ; rollback stores exactly these three words
+                                ; rollback stores exactly these three words.
+                                ; Past the rollback's forget of the kept free
+                                ; count: the park has flushed, so nothing the
+                                ; count moved for is dropped (SPEC.md 18.4.10.1)
 
 %ifdef OS88_REDIR                   ; ...and kern_small CANNOT HAVE ONE EITHER
                                     ; (SPEC.md 62.9.2.3), for a reason one
@@ -7016,6 +7032,19 @@ dsk_free_clus_x:
 .w16:
     mov word [dsk_ch], 0        ; a FAT12/16 count is a word
 %endif
+%ifdef DSK_FCC
+    mov al, [disk_drive]        ; THE KEPT COUNT (SPEC.md 18.4.10.1), asked
+    inc ax                      ; (kept as the volume + 1)
+    cmp al, [dsk_fcvol]         ; before any window loads: on a FAT16 volume
+    mov ax, [dsk_fcnt]          ; the walk below is the WHOLE FAT read again.
+    je .fsok                    ; Only .f16's end keeps one, so the volume
+                                ; is FAT16, and dskw_setfat has moved it with
+                                ; every entry written since. (`mov` writes no
+                                ; flag, and the walk writes AX before it reads
+                                ; it; .fsok's `mov di, ax` is the redirected
+                                ; arm's way to .counted - kernel size pass 23,
+                                ; -4, even, so dsk_next_clus_x keeps its parity)
+%endif
     mov cx, [dsk_maxclus]       ; CX = the last cluster, held through the FAT12
     cmp si, cx                  ; walk and .slow (dsk_next_clus_x keeps it);
                                 ; .f16 spends CX and reads the word - pass 15
@@ -7125,6 +7154,18 @@ dsk_free_clus_x:
 %endif                          ; number nobody reads
     cmp si, [dsk_maxclus]
     jbe .f16
+%ifdef DSK_FCC
+    mov al, [disk_drive]        ; A WHOLE COUNT, AND IT IS KEPT (SPEC.md
+    cmp al, DVOL_MAX            ; 18.4.10.1) - for a volume whose head is
+    jae .counted                ; banked for good, [dsk_bpbok] = 1: a fixed
+    cbw                         ; disk or a driver's, which no hand swaps
+    xchg bx, ax                 ; unseen (a Zip's 06h zaps the bank, and
+    cmp byte [bx+dsk_bpbok], 1  ; this with it). The goal's early stop and a
+    jne .counted                ; window that would not load both jump past
+    inc bx                      ; here: neither is a count. (The volume + 1:
+    mov [dsk_fcvol], bl         ; 0 is "none". AL < DVOL_MAX, so `cbw` is
+    mov [dsk_fcnt], di          ; BH = 0, and .counted reloads AX - kernel
+%endif                          ; size pass 23, -2)
 .counted:
     mov ax, di
     SKIPF1                      ; test al, imm8 over .bad's stc: CF = 0, and
@@ -13026,6 +13067,13 @@ dsk_fatsz     equ dsk_bpb + DSK_B_FATSZ ; = FATSz16 (SPEC.md 18.2 rule 10
 dsk_nfats     equ dsk_bpb + DSK_B_NFATS ; 1 or 2
 dsk_fattype:  resb 1            ; 0 = FAT12, 1 = FAT16 (SPEC.md 19), 2 =
                                 ; FAT32 (kern_mega, SPEC.md 19.12)
+%ifdef DSK_FCC
+dsk_fcnt:     resw 1            ; [dsk_fcvol]'s free clusters (SPEC.md
+dsk_fcvol:    resb 1            ; 18.4.10.1), and the volume they are kept
+%endif                          ; for, PLUS ONE: .bss's zero is "none". (In
+                                ; .bss rather than an 0FFh in .text: a byte
+                                ; less of kern_mega's image rung, for an
+                                ; `inc` at each reader)
 %ifdef OS88_FAT32
 dsk_ch:       resw 1            ; A CLUSTER'S HIGH WORD, beside AX (19.12.3)
 dsk_vh:       resw 1            ; ...and dskw_setfat's VALUE's (19.12.7)
