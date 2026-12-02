@@ -535,9 +535,9 @@
   "sources": [
    "apps/frotz"
   ],
-  "stamped": "9deeee7d",
-  "strings": "d537d1f582955449",
-  "why": "Save/Restore Game greyed outside the story's own prompt; Story > Start/Stop Transcript works (stream 2, SCRIPT.TXT on Enter); .SAV double-click refusal; refusal under the splash"
+  "stamped": "bbdc466bf",
+  "strings": "a586fb99696a87b1",
+  "why": "Documented the CGA Read Scrollback action, navigation, return to the story and F2 redraw option."
  },
  "FSCHECK_DRV": {
   "sources": [
