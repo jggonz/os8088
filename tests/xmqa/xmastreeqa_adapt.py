@@ -297,8 +297,18 @@ def ours(before, after):
     if before is None or after is None:
         return "unreadable"
     old = set((c.seg, c.para, c.own) for c in before.claims)
-    return [{"seg": "%04X" % c.seg, "bytes": c.para * 16, "movable": not c.pinned}
-            for c in after.claims if (c.seg, c.para, c.own) not in old]
+    gone = [(c.para, c.own) for c in before.claims
+            if (c.seg, c.para, c.own) not in set((d.seg, d.para, d.own) for d in after.claims)]
+    out = []
+    for c in after.claims:
+        if (c.seg, c.para, c.own) in old:
+            continue
+        if (c.para, c.own) in gone:             # the same block, compacted to a new segment
+            gone.remove((c.para, c.own))
+            continue
+        out.append({"seg": "%04X" % c.seg, "bytes": c.para * 16, "movable": not c.pinned,
+                    "owner": heapmap.owner(c.own)})
+    return out
 
 
 def display(ui):
@@ -1098,6 +1108,91 @@ def selcheck(s, kind, target, answer_pics):
     s.say("selector %s: %s" % (kind, r))
 
 
+def pagecheck(s, kinds):
+    """qa2-23: with the current room / tree at #N, the selector opens on N's page
+    with N framed and focused; an arrow and a page turn from there. kinds is
+    [("room", [5, 9, 16]), ("tree", [...])]. The scene is moved to N through
+    the selector itself (change_to), pictures declined."""
+    s.decline_pics = True
+    cpp = 8 if s.state()["lay"] == "FULL" else 4
+    out = s.res.setdefault("pagecheck", {"layout": s.state()["lay"], "cpp": cpp, "rows": []})
+    for kind, ns in kinds:
+        item, scr = ("Change Space...", S_SPACE) if kind == "room" else ("Change Tree...", S_TREE)
+        sel = "_xu_selroom" if kind == "room" else "_xu_seltree"
+        for n in ns:
+            change_to(s, kind, n)
+            s.ui.menu_pick("Decorate", item)
+            s.until(lambda: s.word("_xu_scr") == scr and s.word("_xu_dlg") != D_DISK, "the %s selector" % kind)
+            s.settle("the selector at %s %d" % (kind, n), 120)
+            st = s.state()
+            framed = [w["n"] for w in s.widgets() if w["a"] == A["CARD"] and w["f"] & F_ON]
+            row = {"kind": kind, "n": n, "page": s.word("_xu_spage"), "want_page": (n - 1) // cpp,
+                   "focus": [st["fa"], st["fn"]], "want_focus": (n - 1) % cpp, "framed_card": framed,
+                   "sel": s.word(sel)}
+            s.shot("pc-%s-%02d-open" % (kind, n))
+            s.key("ArrowRight" if n < 16 else "ArrowLeft")
+            s.settle("after the arrow")
+            row["after_arrow"] = {"sel": s.word(sel), "page": s.word("_xu_spage"), "focus": s.state()["fn"]}
+            p0 = s.word("_xu_spage")
+            s.key("PageUp" if p0 > 0 else "PageDown")
+            s.g(0.5)
+            s.settle("after the page turn", 120)
+            row["after_page"] = {"sel": s.word(sel), "page": s.word("_xu_spage"), "from": p0}
+            s.shot("pc-%s-%02d-turned" % (kind, n))
+            row["ok"] = (row["page"] == row["want_page"] and row["focus"] == ["CARD", row["want_focus"]]
+                         and framed == [row["want_focus"]] and row["sel"] == n)
+            out["rows"].append(row)
+            s.say("pagecheck %s" % row)
+            s.click(A["BACK"])
+            s.until(lambda: s.word("_xu_scr") == S_EDIT, "the editor again")
+            s.settle("the editor", 120)
+
+
+def focusenter(s):
+    """after Cancel on the selector's pictures prompt: where is the keyboard
+    focus, and what does Enter do? (Change Tree..., the current tree #6)"""
+    r = s.res.setdefault("focusenter", {"inB": os.path.basename(s.inB), "tree": s.byte("_xt_tree")})
+    s.ui.menu_pick("Decorate", "Change Tree...")
+    s.until(lambda: s.word("_xu_scr") == S_TREE, "the tree selector")
+    for _ in range(40):                         # the pictures prompt comes from the wake (qa1-20)
+        if s.word("_xu_dlg") == D_DISK:
+            break
+        s.g(0.25)
+    r["prompt"] = s.word("_xu_dlg") == D_DISK
+    if r["prompt"]:
+        s.settle("the prompt")
+        s.key("Escape")                         # Cancel from the keyboard
+        s.g(1)
+        if s.word("_xu_dlg") == D_DISK:
+            r["escape_closed_it"] = False
+            s.click(A["ANS"], 1, settle=1.0)
+        else:
+            r["escape_closed_it"] = True
+    s.until(lambda: s.word("_xu_scr") == S_TREE and s.word("_xu_dlg") == 0, "the tree selector")
+    s.settle("the tree selector", 120)
+    st = s.state()
+    framed = [w["n"] for w in s.widgets() if w["a"] == A["CARD"] and w["f"] & F_ON]
+    r["before_enter"] = {"focus": [st["fa"], st["fn"]], "framed": framed, "seltree": s.word("_xu_seltree"),
+                         "page": s.word("_xu_spage")}
+    s.shot("fe-before-enter")
+    s.key("Enter")
+    s.g(1)
+    s.settle("after Enter", 120)
+    st = s.state()
+    r["after_enter"] = {"scr": s.word("_xu_scr"), "focus": [st["fa"], st["fn"]], "seltree": s.word("_xu_seltree"),
+                        "tree": s.byte("_xt_tree"), "dlg": s.word("_xu_dlg")}
+    s.shot("fe-after-enter")
+    s.say("focusenter %s" % r)
+    if s.word("_xu_scr") == S_TREE:
+        s.click(A["BACK"])
+    for _ in range(240):
+        s.g(0.5)
+        if s.word("_xu_dlg") == D_DISK:
+            s.answer_disk(tries=1)
+        if s.word("_xu_scr") == S_EDIT and s.word("_xu_dlg") == 0 and s.word("_xt_loading") == 0:
+            break
+
+
 def tour(s, cfg):
     """every room, then every tree, at full size: Decorate > Change ..."""
     for kind, item, scr, n in (("room", "Change Space...", S_SPACE, 16), ("tree", "Change Tree...", S_TREE, 16)):
@@ -1193,6 +1288,11 @@ def session(args, cfg, out):
         for hm in ("handoff", "handoffcc", "handoffcn"):
             if hm in steps:
                 handoff_step(s, {"handoff": "plain", "handoffcc": "cc", "handoffcn": "cn"}[hm])
+        if "focusenter" in steps:
+            focusenter(s)
+        if "pagecheck" in steps:
+            pagecheck(s, [("room", [int(x) for x in args.rooms.split(",")]),
+                          ("tree", [int(x) for x in args.trees.split(",")])])
         if "selcheck" in steps:
             selcheck(s, "room", 16, True)
             selcheck(s, "tree", 9, False)
