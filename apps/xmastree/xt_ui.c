@@ -46,9 +46,16 @@ static int xu_aheld;            /* an arrow is HELD (repeating): the cross moves
 /* ---- messages ---------------------------------------------------------- */
 void xu_say(const char *s) { xu_msg = s; }
 
+/* the refusal's words: TU_R0 + r, one text per XT_R_* code. The table must
+ * end at the scene's last code - a code past it would show whatever text
+ * follows (it showed "SAVE YOUR SCENE") - so a new code fails the build */
+#if XT_R_LAST != 26
+#error "XT_R_LAST moved: add its TU_R text in art/ui/tx-ui.txt after TU_R26 and raise this"
+#endif
 const char *xu_reason(int r)
 {
-    if (r < 0 || r > XT_R_BADARG) r = XT_R_SURFACE;
+    if (r < 0 || r > XT_R_LAST) r = XT_R_LAST + 1;      /* unknown: "That did not work." below */
+    if (r > XT_R_LAST) return TU_R25;
     if (r == XT_R_NOANCHOR && xt_vtm[XT_TM_NTOP] == 1) return TU_ONETOPPER;   /* qa1-03 */
     return TU_R0 + r;
 }
@@ -260,10 +267,8 @@ void xu_swap_go(void)
     /* this window's art goes back BEFORE the other program loads, so it
      * loads low and leaves one hole for this program to come back into
      * (it asks 140 KB free at its first wake); a refusal re-reads it */
-    xt_pf_release();
-    r = xt_swap_give("XMASCGA.O88", &xt_home);
+    r = ovl_xt_swap_out("XMASCGA.O88", &xt_home);  /* probe, release, give, reload (qa2-11) */
     if (r == XT_F_OK) { xu_quit(); return; }
-    xt_pf_reacquire();
     xu_say(TU_EMPTY);
     if (r == XT_SW_MISSING) xu_ask(Q_MSG, TU_CGAMISS1, TU_CGAMISS2);
     else if (r == XT_SW_NOMEM) xu_ask(Q_MSG, TU_CGANOMEM1, TU_CGANOMEM2);
@@ -321,10 +326,12 @@ int xt_ui_key(int ascii, int scan)
     if (!ascii && (scan == 0x48 || scan == 0x50 || scan == 0x4B || scan == 0x4D)
         && xu_scr == XU_S_EDIT && !xu_dlg && xu_fa == A_ROOM) {
         t = os88_ticks();
-        /* a repeat still buffered when its held key came up: not a press */
-        if (scan == xu_aend && t - xu_aendt < 10 && !os88_key_down(scan)) return 1;
-        xu_aend = 0;
-        if (scan != xu_ascan) { xu_ascan = scan; xu_at0 = t; }     /* a new press, not a repeat */
+        /* a repeat still buffered after its key came up is not a step: on
+         * the VGA XT the keyboard's backlog of a held arrow went on moving
+         * the cursor for a second after the release, and ate the next key */
+        if (((scan == xu_ascan && xu_aheld) || (scan == xu_aend && t - xu_aendt < 18)) && !os88_key_down(scan))
+            return 1;                   /* (a tap is never held: a late one still counts) */
+        if (scan != xu_ascan) { xu_ascan = scan; xu_at0 = t; xu_aend = 0; }   /* a new press */
         if (t - xu_at0 >= 9) xu_aheld = 1;      /* the typematic delay is past: it repeats */
         r = os88_key_down(0x2A) || os88_key_down(0x36) || xu_aheld ? 8 : 1;
         if (scan == 0x48) xu_ady -= r;
@@ -416,7 +423,7 @@ void xt_tick(void)
     if (!xu_locked) {                   /* the arrows since the last tick: one move */
         n = 0;
         if (xu_ascan && !os88_key_down(xu_ascan)) {
-            if (xu_aheld) { xu_aend = xu_ascan; xu_aendt = os88_ticks(); }
+            if (xu_aheld) { xu_aend = xu_ascan; xu_aendt = os88_ticks(); }     /* its backlog is stale */
             xu_ascan = 0; n = xu_aheld; xu_aheld = 0;
         }
         xu_arrows_go(n);
