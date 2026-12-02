@@ -243,7 +243,7 @@ extern int xt_loading;          /* a load is running */
 #define xt_mus_tick ovl_xt_mus_tick
 void xt_mus_hold(void);
 void xt_mus_owe(void);
-void xt_mus_tick(void);
+void xt_mus_tick(int busy);     /* 1 = drawing / loading / a dialog; 2 = a selector */
 extern int xt_mus_wait;
 extern struct os88_place xt_home;
 void xt_base_decimate(unsigned base, int planes, int rows);

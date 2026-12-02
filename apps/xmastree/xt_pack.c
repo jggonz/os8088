@@ -282,17 +282,22 @@ static int xp_record_check(unsigned seg, unsigned off, unsigned len)
  * a selector's thumbnail read, a question, an insert-disk prompt) and
  * XT_MUS_SETTLE more ticks have passed with no new disk work (xt_mus_tick):
  * the reads of one operation, a thumbnail read and the load a choice
- * starts, a room and its tree, sound no blip between them.
+ * starts, a room and its tree, sound no blip between them. A selector
+ * that has sat 2 s (XT_MUS_BROWSE ticks) with no disk work and nothing
+ * queued resumes it: the pick pauses it again for the load.
  * It resumes where it paused, at tempo: gkm_pause(0) restarts its clock, so
  * nothing is caught up. A screen that touches no disk never holds it.
  * XMASCGA has no such timer hook: there it resumes at the operation's end. */
 #define XT_MUS_SETTLE 3
 static int xt_mus_held;                 /* the hold paused it (the user's pause is theirs) */
 int xt_mus_wait;                        /* drained ticks still to go before the resume */
+#define XT_MUS_BROWSE 36
+static int xt_mus_idle;                 /* a selector's idle ticks since the last disk work */
 
 void xt_mus_hold(void)
 {
     xt_mus_wait = 0;
+    xt_mus_idle = 0;
     if (!xt_mus_held && xa_state() == XA_ST_PLAY) { xa_pause(1); xt_mus_held = 1; }
 }
 
@@ -305,9 +310,17 @@ void xt_mus_owe(void)
 #endif
 }
 
-void xt_mus_tick(void)                  /* a timer tick with the queue drained */
+/* A timer tick while a resume is owed. busy 1 (drawing, loading, a dialog
+ * of the operation): nothing. busy 2 (a selector, idle): the radio resumes
+ * once it has sat XT_MUS_BROWSE ticks with no disk work and nothing queued -
+ * a quick pick stays one pause, a browse plays between its two (DECISIONS:
+ * the dawdle adjustment). 0 (the operation is over): XT_MUS_SETTLE ticks. */
+void xt_mus_tick(int busy)
 {
-    if (--xt_mus_wait > 0) return;
+    if (busy == 1) { xt_mus_idle = 0; return; }
+    if (busy == 2) { if (++xt_mus_idle < XT_MUS_BROWSE) return; }
+    else if (--xt_mus_wait > 0) return;
+    xt_mus_idle = 0;
     xt_mus_wait = 0;
     xt_mus_held = 0;
     xa_pause(0);                        /* from the same place, at tempo */

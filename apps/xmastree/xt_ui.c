@@ -405,10 +405,13 @@ int xt_ui_may_close(void)
 
 int xu_echoed;
 
-/* qa1-14: a dialog or a selector is up - the effects stand still (music plays) */
+/* qa1-14: a dialog or a selector is up - the effects stand still (music
+ * plays). 1 = a dialog, 2 = a selector with no dialog over it (qa3-09) */
 int xt_ui_modal(void)
 {
-    return xu_ready && (xu_dlg || xu_scr == XU_S_SPACE || xu_scr == XU_S_TREE);
+    if (!xu_ready) return 0;
+    if (xu_dlg) return 1;
+    return xu_scr == XU_S_SPACE || xu_scr == XU_S_TREE ? 2 : 0;
 }
 
 int xt_ui_room_shown(void)
