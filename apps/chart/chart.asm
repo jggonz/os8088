@@ -196,6 +196,7 @@ ct_entry:
     mov si, ct_tpl
     call OSAPI_WM_CREATE                ; BX = window ptr, CF on table full
     jc .fail
+    mov [ct_win], bx
     ; OUR REGION MAY MOVE (SPEC.md 66.6.1). Here, where the window
     ; exists, and not beside any worker's declaration: a package with
     ; NO worker is the case that moves most easily, and putting it at
@@ -269,6 +270,10 @@ ct_paint:
     push es
     mov di, si                          ; the window, banked for the card:
     mov bx, si                          ; SI is spent on the blit below
+    call ch_set_radius                  ; a pie moved between CGA and another card
+    je .cached
+    call ct_render_cached
+.cached:
     call OSAPI_WM_CONTENT               ; ax=content x, dx=content y
     call ch_margin                      ; THE INTERIOR THE PICTURE DOES NOT
                                          ; COVER (SPEC.md 82.1.1, issue #142) -
@@ -312,6 +317,11 @@ ct_paint:
 ; (unlike Sheet, which stages the array in a separately claimed segment).
 ; -----------------------------------------------------------------------------
 ct_render:
+    push bx
+    mov bx, [ct_win]
+    call ch_set_radius
+    pop bx
+ct_render_cached:
     push ax
     push bx                             ; ch_draw's own header says it clobbers
     push cx                             ; ax-dx, si and di. BX was NOT banked
@@ -735,7 +745,8 @@ ct_read_by_ext:
 ; ct_expdlg - the Export dialog's completion proc. ES:DI = the name; gfx lock
 ; held.
 ;
-; THE CANVAS ALREADY IS THE FILE (SPEC.md 82.1): the 118-byte header and
+; After rendering a CGA pie with square pixels, use the canvas itself
+; for the file (SPEC.md 82.1): the 118-byte header and
 ; palette at 0, the pixels after - except that BMP keeps its rows bottom-up and
 ; the canvas is top-down for OSAPI_GFX_BLIT4. ch_bmp_write answers that by
 ; staging a reordered copy in a second 19KB segment; this turns the canvas's
@@ -755,7 +766,12 @@ ct_expdlg:
     mov si, di
     mov di, ct_ntxt                     ; NOT ct_name: that is the file being
     call ct_takename                    ; CHARTED, and Data > Column re-reads
-    mov es, [ct_chartseg]               ; it. ct_ntxt is ct_esatof's scratch,
+    xor bx, bx                          ; BMP uses square pixels on every display
+    call ch_set_radius
+    je .canonical
+    call ct_render_cached
+.canonical:
+    mov es, [ct_chartseg]               ; ct_ntxt holds the export name
     call ct_flip                        ; dead outside a read
     xor ax, ax
     call ct_pin                         ; pinned for the write (ct_pin)
@@ -2199,7 +2215,7 @@ TOASTSTR ct_s_noval, 'No numeric data found.'
 ; =============================================================================
 ; bss (loader-zeroed, SPEC.md 21 step 5)
 ; =============================================================================
-    OS88_BSS 758
+    OS88_BSS 762
     OS88_IMAGE_END
 
 ct_chartseg equ os88_image_end + 0  ; word: the offscreen canvas claim
@@ -2367,7 +2383,9 @@ fp_sw             equ fp_x2 + 10       ; where the status word lands.
                                        ; not here: FP_NO_POW above dropped
                                        ; fp_pow, the last routine naming them
 ct_abon     equ fp_sw + 2   ; byte: the About card is up (SPEC.md 20.5.1)
-ct_bss_end  equ ct_abon + 1
+ct_win      equ ct_abon + 1
+ch_pie_ry   equ ct_win + 2           ; cached vertical pie radius
+ct_bss_end  equ ch_pie_ry + 2
 
 ; -----------------------------------------------------------------------------
 ; The bss size above is a PLAIN LITERAL that nothing cross-checks, and setting

@@ -401,7 +401,7 @@ dk_ret:
 
 ; dk_aspect - [dk_ys] = the rows a pixel across, x256, of the display the
 ; clock is ON (OSAPI_WM_DISPLAY; the primary's, OSAPI_VIDEO, before the window
-; is made): 256 on VGA's square pixels, 107 on CGA's 640 x 200, 165 on
+; is made): 256 on VGA's square pixels, 106 on CGA's 640 x 200, 164 on
 ; Hercules. [dk_mono]. CF = 1 when [dk_ys] changed - the beat's cue to lay the
 ; clock out again for another display (SPEC.md 110.14.2)
 dk_aspect:
@@ -424,21 +424,7 @@ dk_aspect:
     inc cx
 .c:
     mov [dk_mono], cl
-    mov cx, ax
-    mov ax, bx
-    mov dx, 1024 / 4            ; h x 1024 / (3 w), in two steps for range:
-    mul dx                      ; h x 256 / (3 w / 4)
-    push ax
-    mov ax, cx
-    mov bx, 3
-    push dx
-    mul bx
-    shr ax, 1
-    shr ax, 1
-    mov bx, ax
-    pop dx
-    pop ax
-    div bx
+    call gfxe_aspect
     cmp ax, [dk_ys]
     mov [dk_ys], ax
     je .x                       ; CF = 0: the same aspect
@@ -1283,6 +1269,7 @@ DK_ITEM dk_t_s2,   'Large'
 %define OS88UI_MACROS           ; no os88ui control: the forms draw their
                                 ; own (dkset.inc) and About is a toast
 %include "os88ui.inc"
+%define GFXE_ASPECT
 %include "os88gfx.inc"
 %ifdef STIK_DESKONLY            ; the include's paint path (stik_paint ..
     DK_PARITY 0                 ; stik_desk) at its measured parity: what

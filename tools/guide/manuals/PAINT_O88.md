@@ -54,7 +54,8 @@ another.
 | Text | bottom right | Click where the text should start, then type |
 
 While you drag a box, an oval or a selection, an outline follows the pointer.
-The shape is drawn when you let go.
+The shape is drawn when you let go. Hold either Shift key as you start a
+rectangle or oval to draw a square or circle on the current display.
 
 ### Line width
 

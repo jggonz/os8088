@@ -7789,7 +7789,7 @@ $(EMUDIR)/apps/install.bin: apps/install/install.asm apps/os88api.inc apps/os88u
 $(EMUINST): $(EMUDIR)/apps/install.bin tools/os88pkg.py $(PKGZSTAMP)
 	$(OS88PKG) $(EMUDIR)/apps/install.bin -o $@
 
-$(BUILD)/bounce.bin: apps/bounce/bounce.asm apps/os88api.inc apps/os88ui.inc \
+$(BUILD)/bounce.bin: apps/bounce/bounce.asm apps/os88gfx.inc apps/os88api.inc apps/os88ui.inc \
                      | $(BUILD)
 	$(NASM) -f bin -w+error -I apps/ -o $@ apps/bounce/bounce.asm
 	@echo "bounce: $(call FILESIZE,$@) bytes"
@@ -7960,7 +7960,7 @@ $(DOSNETSTAMP): | $(BUILD)
 # an edit to os88chart.inc rebuilt CHART.O88 and left SHEET.O88 stale - which
 # presents as a fix that did not work, on a binary that never contained it.
 # Four other rules had the same hole and were fixed with this one.
-SHEET_SRC := apps/sheet/sheet.asm apps/os88api.inc \
+SHEET_SRC := apps/sheet/sheet.asm apps/os88gfx.inc apps/os88api.inc \
              apps/os88ui.inc apps/os88line.inc apps/os88text.inc apps/os88kbd.inc \
              apps/os88chart.inc apps/os88chartbss.inc \
              apps/os88chartovl.inc apps/os88fp.inc apps/os88dec.inc \
@@ -8056,7 +8056,7 @@ imgtestdisk: $(BUILD)/imgtest.o88
 
 # Chart: a standalone SYLK/DIF/BIFF bar-chart viewer, sharing its
 # rasterizer/BMP-writer with Sheet's own live chart window (os88chart.inc).
-$(BUILD)/chart.bin: apps/chart/chart.asm apps/os88api.inc apps/os88chart.inc \
+$(BUILD)/chart.bin: apps/chart/chart.asm apps/os88gfx.inc apps/os88api.inc apps/os88chart.inc \
                     apps/os88fp.inc apps/os88ui.inc apps/os88dec.inc | $(BUILD)
 	$(NASM) -f bin -w+error -I apps/ -o $@ apps/chart/chart.asm
 	@echo "chart:  $(call FILESIZE,$@) bytes"
@@ -9767,7 +9767,7 @@ $(BUILD)/fractal.o88: $(BUILD)/fractal.bin tools/os88pkg.py $(PKGZSTAMP)
 # BMP load/save through the Standard File dialog. Needs ~620KB of conventional
 # memory for its canvas (int 12h decides; a smaller machine gets a notice
 # window instead), so `make run-640` is the way to exercise it.
-$(BUILD)/paint.bin: apps/paint/paint.asm apps/os88api.inc apps/os88ui.inc \
+$(BUILD)/paint.bin: apps/paint/paint.asm apps/os88gfx.inc apps/os88api.inc apps/os88ui.inc \
                     apps/os88alt.inc apps/os88lzw.inc | $(BUILD)
 	$(NASM) -f bin -w+error -I apps/ -o $@ apps/paint/paint.asm
 	@echo "paint:  $(call FILESIZE,$@) bytes"
@@ -10122,7 +10122,7 @@ pxsgen:
 	rm -f $(BUILD)/pxslev.bin $(BUILD)/pxsart.bin
 	$(MAKE) $(BUILD)/pxslev.bin $(BUILD)/pxsart.bin
 
-$(BUILD)/arkanoid.bin: apps/arkanoid/arkanoid.asm apps/os88api.inc apps/os88ui.inc apps/os88joy.inc | $(BUILD)
+$(BUILD)/arkanoid.bin: apps/arkanoid/arkanoid.asm apps/os88gfx.inc apps/os88api.inc apps/os88ui.inc apps/os88joy.inc | $(BUILD)
 	$(NASM) -f bin -w+error $(STKLST) -I apps/ -o $@ apps/arkanoid/arkanoid.asm
 	@echo "arkanoid: $(call FILESIZE,$@) bytes"
 
@@ -17489,7 +17489,7 @@ $(SMALLAPPDIR)/notepad.bin: apps/notepad/notepad.asm apps/os88api.inc apps/os88k
 $(SMALLAPPDIR)/notepad.o88: $(SMALLAPPDIR)/notepad.bin tools/os88pkg.py $(PKGZSTAMP)
 	$(OS88PKG) $(SMALLAPPDIR)/notepad.bin -o $@
 
-$(SMALLAPPDIR)/paint.bin: apps/paint/paint.asm apps/os88api.inc \
+$(SMALLAPPDIR)/paint.bin: apps/paint/paint.asm apps/os88gfx.inc apps/os88api.inc \
                           apps/os88ui.inc $(SBSTAMP) | $(BUILD)
 	@mkdir -p $(SMALLAPPDIR)
 	$(NASM) -f bin -w+error -I apps/ -DAPP_SMALL $(PKGSBDEF) -o $@ \

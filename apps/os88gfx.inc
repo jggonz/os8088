@@ -44,6 +44,9 @@
 ;
 ; --- CAPABILITIES -----------------------------------------------------------
 ;
+;   GFXE_ASPECT   display geometry -> rows/column in Q8 (SPEC.md 5.12.10)
+;   GFXE_ROWS     horizontal extent -> matching vertical extent
+;   GFXE_COLS     vertical extent -> matching horizontal extent
 ;   GFXE_BAND     compose into your own 1bpp band and commit it with one
 ;                 OSAPI_GFX_BLIT1. The PIXEL primitive lives here - a bit-set,
 ;                 not a slot - and so does the running-bounds bookkeeping that
@@ -95,6 +98,61 @@
 ; machine this targets. Nothing here touches a segment register except
 ; gfxe_bput, which restores it.
 ; =============================================================================
+
+; Fixed extents for 640 columns and 200 rows on a 4:3 screen, rounded.
+%define GFXE_CGA_ROWS(n) (((n) * 5 + 6) / 12)
+%define GFXE_CGA_COLS(n) (((n) * 12 + 2) / 5)
+
+; Each shape helper can be used without a band or a drawing primitive.
+%ifdef GFXE_ASPECT
+; AX = display width, BX = height. Return floor(height*1024/(width*3)).
+gfxe_aspect:
+    push bx
+    push cx
+    push dx
+    mov cx, ax
+    shr cx, 1
+    shr cx, 1
+    sub ax, cx                      ; 3/4 width, exact on supported displays
+    xchg ax, bx                     ; height * 256 / (3/4 width)
+    mov dx, 256
+    mul dx
+    div bx
+    pop dx
+    pop cx
+    pop bx
+    ret
+%endif
+
+%ifdef GFXE_ROWS
+; AX = columns, CX = rows per column in Q8. Return nearest row count.
+gfxe_rows:
+    push dx
+    mul cx
+    add ax, 128
+    adc dx, 0
+    mov al, ah
+    mov ah, dl
+    pop dx
+    ret
+%endif
+
+%ifdef GFXE_COLS
+; AX = rows, CX = rows per column in Q8. Return nearest column count.
+gfxe_cols:
+    push bx
+    push dx
+    mov dx, 256
+    mul dx
+    mov bx, cx
+    shr bx, 1
+    add ax, bx
+    adc dx, 0
+    div cx
+    pop dx
+    pop bx
+    ret
+%endif
 
 %ifdef GFXE_BAND                        ; the band ASKED FOR BY NAME (or by a
   %define GFXE_BUTIL_                   ; line, below) brings its utilities;

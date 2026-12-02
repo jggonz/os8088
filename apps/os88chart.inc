@@ -1736,6 +1736,8 @@ ch_draw:
 %ifdef CH_OVERLAY
 section .text
 %endif
+%include "os88gfx.inc"
+
 ch_margin:
     push ax
     push bx
@@ -1795,6 +1797,38 @@ ch_margin:
     pop bx
     pop ax
     ret
+; The pie canvas caches a display-specific vertical radius. A zero window
+; requests the square-pixel export. ZF=0 means it needs rasterizing.
+; BX = the chart window (before WM_CONTENT). Preserves all registers.
+ch_set_radius:
+    cmp word [ch_type], CH_T_PIE
+    je .pie
+    cmp ax, ax                         ; another type has no pie to invalidate
+    ret
+.pie:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    mov ax, CH_PIE_R
+    or bx, bx
+    jz .set
+    call OSAPI_WM_DISPLAY
+    mov ax, CH_PIE_R
+    cmp dl, VID_CGA
+    jne .set
+    mov ax, GFXE_CGA_ROWS(CH_PIE_R)
+.set:
+    cmp ax, [ch_pie_ry]
+    mov [ch_pie_ry], ax
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
 %ifdef CH_OVERLAY
 section .modc
 %endif
@@ -2399,7 +2433,7 @@ ch_arcpt:
     pop ax
     push ax
     call ch_sin
-    mov cx, CH_PIE_R
+    mov cx, [ch_pie_ry]
     imul cx
     add ax, 128
     mov cl, 8
