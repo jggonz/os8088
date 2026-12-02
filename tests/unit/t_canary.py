@@ -57,6 +57,8 @@ import struct
 import sys
 from pathlib import Path
 
+from t_image import SETUP_IMAGES, MEGA_SETUP_IMAGES
+
 ROOT = Path(__file__).resolve().parents[2]
 BUILD = ROOT / "build"
 # (image, kernel tree under build/) - every SHIPPED system disk. The 128KB
@@ -71,14 +73,15 @@ IMAGES = [("os8088-360.img", ""), ("os8088-720.img", ""),
           ("debug-sound-360.img", ""), ("debug-sound-720.img", ""),
           ("debug-sound-120.img", ""), ("debug-sound.img", ""),
           ("debug-input-360.img", ""), ("debug-input-720.img", ""),
-          ("debug-input-120.img", ""), ("debug-input.img", "")]
+          ("debug-input-120.img", ""), ("debug-input.img", ""),
+          *((name, "") for name in SETUP_IMAGES)]
 # ...and kern_mega's and kern_emu's, which `make mega` and `make emu` build
 # and `all` does not: walked IN FULL when the image carries its tree's
 # current KERNEL.SYS, and named as stale otherwise - a tree that has run
 # `make` since its last `make mega` holds a mega image of an older kernel,
 # and that is not a defect of this one
 OPTIONAL = [("mega.img", "megak"), ("mega120.img", "megak"),
-            ("emu.img", "emuk")]
+            ("emu.img", "emuk"), *((name, "megak") for name in MEGA_SETUP_IMAGES)]
 KERNEL_SEG = 0x0060
 
 
