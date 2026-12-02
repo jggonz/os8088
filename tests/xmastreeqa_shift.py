@@ -3,9 +3,9 @@
 
 London + Classic Fir; the Room tab, Tab to the palette, Enter on the Gift box
 (the keyboard cursor appears in the room). Then Left, Shift+Left, Shift+Up,
-Right, Up, each reported as the cursor's (x, y). Key path (QA.chord): the
-Shift make code, ~0.1 guest s (2 ticks), the arrow's make and break, then
-Shift's break. NumLock is off (the BIOS default)."""
+Right, Up, each reported as the cursor's (x, y). Key path: the
+Shift make code, 0.25 guest s (4+ ticks), the arrow's make and break (the
+MartyPC 83-key keyboard: the keypad arrow scan codes), then Shift's break. NumLock is off (the BIOS default)."""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from xmastreeqa_lib import *  # noqa
@@ -21,8 +21,17 @@ with session() as (ui, D):
     print("tool", D.tool(), "cursor", D.word("_xu_kcur"), D.word("_xu_kx"), D.word("_xu_ky"), "focus", D.focus())
     for name, sh in (("ArrowLeft", False), ("ArrowLeft", True), ("ArrowUp", True), ("ArrowRight", False), ("ArrowUp", False)):
         x0, y0 = D.word("_xu_kx"), D.word("_xu_ky")
-        if sh:
-            D.chord("ShiftLeft", name, settle=0.3)
+        if sh:                          # Shift held 0.25 guest s (4+ ticks) BEFORE the arrow
+            m = D.m
+            m.key("ShiftLeft", down=True, up=False)
+            guest(m, 0.25)
+            m.pause(); fl = bytes(m.read(0x417, 1))[0]; m.run()
+            m.key(name)
+            guest(m, 0.3)
+            m.key("ShiftLeft", down=False, up=True)
+            guest(m, 0.3)
+            D.drain()
+            print("   BIOS shift flags 0040:0017 while Shift was down: %02X (NumLock %s)" % (fl, "on" if fl & 0x20 else "off"))
         else:
             D.key(name)
         x1, y1 = D.word("_xu_kx"), D.word("_xu_ky")
