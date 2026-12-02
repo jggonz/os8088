@@ -137394,8 +137394,16 @@ the image arena, and it is freed with the page's other arenas
   (`border`, `border`), and white to the cell past it.
 
 **The size.** The natural size is the GIF's logical screen. A declared width
-and height are taken as they are. With only one of them, the other is scaled
-to the picture's aspect. With neither, it is the natural size. The result is
+and height specify square-pixel dimensions. With only one of them, the other
+is scaled to the picture's aspect. With neither, it is the natural size.
+On the 640×200 CGA desktop the Browser gives each horizontal picture pixel
+two device columns, including declared widths. This leaves a 1.2:1 physical
+pixel and applies to all inline decoders and animated frames. Borders, alt
+text and text cells keep their desktop dimensions. Image-map x coordinates
+are measured in the displayed picture's square-pixel units. A move between
+CGA and another desktop display resizes the page's pictures. PiXEL already
+accounts for the full 12:5 ratio in its view and Fit calculations (§106.11).
+The result is
 cut, keeping the aspect, so that the box fits `BR_MAXCOL` and `BR_IMGRMAX`.
 If the box's COLS or ROWS differ from the record's, the UI task writes the
 new digits into the record and lays the page out again before the decode, so

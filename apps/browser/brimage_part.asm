@@ -3037,7 +3037,7 @@ bri_kput:
     mov [es:di + S_COLS], al
     mov al, [si+IT_ROWS]
     mov [es:di + S_ROWS], al
-    mov al, [bri_mono]
+    call bri_cachemode
     mov [es:di + S_MONO], al
     push bx
     mov cl, [br_ik]
@@ -3108,6 +3108,16 @@ bri_kput:
     or byte [br_icstate], ICS_OFF
     jmp short .ret
 
+; AL = the stored depth and aspect. Two small pictures can have the same
+; rounded cell box with different sample columns on CGA and Hercules.
+bri_cachemode:
+    mov al, [bri_mono]
+    cmp byte [br_pic_kind], VID_CGA
+    jne .out
+    or al, 2
+.out:
+    ret
+
 ; IE_CACHED - the kept copy (SPEC.md 71.28): the box sized from the slot's
 ; picture, as the header would size it, and, when it is the box the copy was
 ; made for, the entry IS_DISK on the file's copy, the record written and the
@@ -3135,7 +3145,7 @@ bri_ucached:
     mov al, [bri_br]
     cmp al, [es:di + S_ROWS]
     jne .fetch
-    mov al, [bri_mono]
+    call bri_cachemode
     cmp al, [es:di + S_MONO]
     jne .fetch
     cmp word [br_ibase], 0
@@ -3367,6 +3377,10 @@ bri_size:
     shl ax, 1
     mov bx, BRI_TWMAX
     sub bx, ax                      ; BX = the widest picture
+    cmp byte [br_pic_kind], VID_CGA
+    jne .width
+    shr bx, 1                       ; fit in logical pixels, before doubling:
+.width:                             ; even a saturated bri_tw cannot wrap
     mov cx, [bri_tw]
     cmp cx, bx
     jbe .wok
@@ -3377,6 +3391,10 @@ bri_size:
     mov [bri_th], ax
     mov [bri_tw], bx
 .wok:
+    cmp byte [br_pic_kind], VID_CGA
+    jne .height
+    shl word [bri_tw], 1            ; now bounded by the device-space maximum
+.height:
     mov al, [bri_bord]
     xor ah, ah
     shl ax, 1

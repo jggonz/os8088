@@ -1209,7 +1209,8 @@ def main():
             gifs.append(("LINK", brgifs.cases()["PLAIN"][0], "border=2",
                          True))
             mono = m.readseg(pseg, map_offset("br_bpp"), 1)[0] == 1
-            fails += brgifref.check(m, pseg, map_offset, mono, gifs, say)
+            fails += brgifref.check(m, pseg, map_offset, mono, gifs, say,
+                                    cga=a.video == "cga")
         nstate = m.readseg(pseg, browser_image_size + BR_NSTATE, 1)[0]
         nlines = u16(m.readseg(pseg, browser_image_size + BR_NLINES, 2))
         # This is deliberately the byte count the guest actually retained,

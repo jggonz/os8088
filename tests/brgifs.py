@@ -48,6 +48,8 @@ def cases():
                  'width=96', True)
     c["SMALL"] = (pixcorpus.gif(64, 48, ramp(64, 48, 16), gpal=p16),
                   'width=32', True)
+    c["HEIGHT"] = (pixcorpus.gif(18, 12, ramp(18, 12, 16), gpal=p16),
+                   'height=15 border=1', True)
     c["BORDER"] = (pixcorpus.gif(24, 24, ramp(24, 24, 16), gpal=p16),
                    'border=2', True)
     c["FRAME"] = (pixcorpus.gif(40, 30, ramp(20, 10, 16), gpal=p16, fw=20,

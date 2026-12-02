@@ -406,7 +406,7 @@ br_size:
     push si
     call OSAPI_VIDEO                ; AX = w, BX = h, CX = the dock's first row
     mov [br_bpp], dh                ; ...and DH = bits per pixel, which is the
-    mov [br_wbpp], dh               ; (the window's, until br_keeph can ask)
+    mov [br_wkind], dx              ; DL=kind, DH=bpp, until br_keeph can ask
     call br_cdefault                ; black on white until a <body> says not
     mov byte [br_mcol], CWHITE
                                     ; polarity br_paintstyled hands its band in
@@ -443,30 +443,15 @@ br_keeph:
     push cx
     push dx
     push si
-    push bx                         ; **BX IS THE WINDOW AND THE ANSWER COMES
-    call OSAPI_WM_DISPLAY           ; BACK IN IT**, so asking the adapter first
-    pop bx                          ; and passing BX afterwards hands WM_KEEPH
-    cmp [br_wbpp], dh               ; THE COLOUR DECISION FOLLOWS THE WINDOW
-    je .samebpp                     ; (71.34.16): a drag onto the other card
-    mov [br_wbpp], dh               ; is exactly when it changes. The page was
-    mov byte [br_cwant], 1          ; parsed under the other display's gates
-    call br_tkick                   ; - its pen, its records - so the UI
-.samebpp:                           ; task's next wake parses it again
-                                    ; the number 200 as a window pointer. It
-                                    ; cost one run: the window came back at the
-                                    ; band's 155 rows, which is exactly what a
-                                    ; KEEPH that never happened looks like.
-                                    ; ON THE STACK AND NOT IN SI, which is what
-                                    ; this used, because OSAPI_WM_DISPLAY
-                                    ; answers the band's top there.
-                                    ;
-                                    ; **AND IT IS THE CARD THIS WINDOW IS ON**
-                                    ; (SPEC.md 39.16.4), not the primary. The
-                                    ; whole question here is "am I on a CGA",
-                                    ; and on a two-card machine a drag across
-                                    ; the seam is exactly when the answer
-                                    ; changes - which is also when br_onresize
-                                    ; calls this
+    push bx                         ; WM_DISPLAY returns the height in BX
+    call OSAPI_WM_DISPLAY
+    pop bx                          ; WM_FLAG takes the window record
+    cmp [br_wkind], dx              ; DL = adapter kind, DH = depth
+    je .flag
+    mov [br_wkind], dx
+    mov byte [br_cwant], 1          ; reparse for this display on the UI task
+    call br_tkick
+.flag:
     mov ax, WFB_KEEPH * 256         ; **AND IT ANSWERS BOTH WAYS.** This used
     cmp dl, VID_CGA                 ; to return without touching the flag on
     jne .set                        ; anything but a CGA, which is correct
@@ -8408,6 +8393,8 @@ br_parse:
     mov word [br_lnkn], 0
     mov word [br_lnkw], 0
     mov word [br_imgn], 0
+    mov al, [br_wkind]              ; one aspect for the page and its ready copies
+    mov [br_pic_kind], al
     call br_cdefault                ; the page's colours are the page's
     mov word [br_mapcur], 0
     mov byte [br_arean], 0
@@ -10372,6 +10359,10 @@ br_image:
     jz .wnone
     mov [br_iw], ax
     and byte [br_iflg], ~IF_NOW & 0xFF
+    cmp byte [br_pic_kind], VID_CGA
+    jne .wcells
+    shl ax, 1                       ; at most 9999 logical pixels (br_imgnum)
+.wcells:
     call br_imgcells
     cmp ax, BR_MAXCOL
     jbe .wset
@@ -15125,7 +15116,7 @@ br_it_loc:  db 'Open Location...', 0
 br_it_save: db 'Save As...', 0
 br_it_downloads: db 'Downloads', 0
 br_m_bm:    db 'Bookmarks', 0
-br_it_bmnone: db '(empty)', 0
+br_it_bmnone equ br_it_none
 br_m_hist:  db 'History', 0
 br_it_none: db '(empty)', 0
 br_it_shortcuts: db 'Keyboard Shortcuts...', 0
@@ -15133,7 +15124,7 @@ br_m_go:    db 'Go', 0
 br_i_go:    dw br_it_top, br_it_bot, br_it_rel
 br_it_top:  db 'Top', 0
 br_it_bot:  db 'Bottom', 0
-br_it_rel:  db 'Reload', 0
+br_it_rel equ br_s_rel
 
 br_a_href:    db 'href', 0
 br_a_target:  db 'target', 0
@@ -16040,11 +16031,13 @@ br_lshare        equ br_cwant + 1      ; byte: the line table lives in the
                                        ; document's claim (71.34.11)
 br_tind          equ br_lshare + 1     ; byte: inlined tables the layout is in
 br_lgbusy        equ br_tind + 1       ; byte: the worker regrows the URL store
-br_wbpp          equ br_lgbusy + 1     ; byte: bits per pixel of the display
+br_wkind         equ br_lgbusy + 1     ; DL of WM_DISPLAY, adjacent to depth
+br_wbpp          equ br_wkind + 1      ; byte: bits per pixel of the display
                                        ; the WINDOW is on (71.34.16) - every
                                        ; colour decision's, where br_bpp stays
                                        ; the primary's: the image store's format
-br_parse_bss_end equ br_wbpp + 1
+br_pic_kind      equ br_wbpp + 1      ; display at the start of this parse
+br_parse_bss_end equ br_pic_kind + 1
 BR_BSS     equ (br_parse_bss_end - os88_image_end)
 
 ; --- what the code assumes about the layout above ----------------------------
