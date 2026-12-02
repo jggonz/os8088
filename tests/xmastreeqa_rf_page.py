@@ -5,9 +5,10 @@ on the space selector, each a timed tap (the 8th turns to page 2), then
 PgDn (nothing to do on page 2) and PgUp (back to page 1). Per key: the
 selected card, the page label, the first changed pixel and the last.
 Checks: a page turn's first pixel <= 300 ms; ordinary moves <= 100 ms. Then
-the second-key rule: on the last card of page 1, Right and, 0.3 guest s
-later (before the pictures are read), Right again: the second key is
-dropped - the selection ends on page 2's FIRST card."""
+the second-key rule: on the last card of page 1, Right (a page turn) and,
+0.3 guest s later (during the read), PgUp: the second page-turn key is
+dropped - the selection stays on page 2's first card. Right-then-Right is
+recorded (a card move, not a page turn)."""
 import json, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import xmastreeqa_rb_feedback as F  # noqa
@@ -43,19 +44,28 @@ with session() as (ui, D):
         elif before[0] != after[0]:
             check("%s #%d moves the selection; first pixel <= 100 ms" % (k, i + 1), first is not None and first <= 100,
                   (first, before, after))
-    # the second-key rule: back to page 1's last card, then Right, Right 0.3 s apart
-    for _ in range(8):
-        if where(D)[0] == ["Stockholm"]:
-            break
-        D.key("ArrowRight")
-    rep["second_key_start"] = where(D)
-    D.mo.to(620, 470); D.drain()
-    m.key("ArrowRight"); guest(m, 0.3); m.key("ArrowRight")
-    guest(m, 1.0); D.drain(120)
-    rep["second_key_end"] = where(D)
-    print("second key: from %s to %s" % (rep["second_key_start"], rep["second_key_end"]), flush=True)
-    check("a second Right during the page read is dropped (ends on New York, page 2's first card)",
-          rep["second_key_end"][0] == ["New York"] and rep["second_key_end"][1] == ["Page 2 of 2"], rep["second_key_end"])
+    # the second-key rule (DECISIONS 2026-12-02, qa1-20): a second PAGE-TURN key
+    # while the page's read is pending is dropped. Right from page 1's last
+    # card turns the page; 0.3 guest s later (the read runs ~2 s) PgUp.
+    def to_stockholm():
+        for _ in range(10):
+            if where(D)[0] == ["Stockholm"]:
+                return
+            D.key("PageUp" if where(D)[1] == ["Page 2 of 2"] else "ArrowRight")
+
+    for second in ("PageUp", "ArrowRight"):
+        to_stockholm()
+        start = where(D)
+        D.mo.to(620, 470); D.drain()
+        m.key("ArrowRight"); guest(m, 0.3); m.key(second)
+        guest(m, 1.0); D.drain(120)
+        end = where(D)
+        rep["second_key_" + second] = (start, end)
+        print("Right then %s 0.3 s later: from %s to %s" % (second, start, end), flush=True)
+    check("a second page-turn key (PgUp) during the page read is dropped (still page 2, New York)",
+          rep["second_key_PageUp"][1] == (["New York"], ["Page 2 of 2"]), rep["second_key_PageUp"][1])
+    # a card move (Right) during the read is not a page turn: recorded only (the
+    # merge note: a key pressed during the read is queued by the kernel and acts after it)
     D.shot("vga-rf-page-turned", box=(0, 0, 640, 480), evidence=True)
 rep["runs"] = F.rep["runs"]
 json.dump(rep, open(OUT, "w"), indent=1, default=str)
