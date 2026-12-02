@@ -323,9 +323,9 @@
   "sources": [
    "kernel/ctrl.inc"
   ],
-  "stamped": "d5425f212",
+  "stamped": "c3f78a768",
   "strings": "841ecd84ecac7f67",
-  "why": "Documented the Display page on a lone CGA, its Ink button and the session lifetime on a small kernel."
+  "why": "Checked the Dock page labels and controls and documented its initial CGA selections and saved choices."
  },
  "CWORD": {
   "sources": [],
@@ -391,9 +391,9 @@
   "sources": [
    "kernel/dockmod.inc"
   ],
-  "stamped": "e4576a70",
+  "stamped": "c3f78a768",
   "strings": "075d3ddf5a3a826e",
-  "why": "first stamp: every page written and reviewed for the project guide, 2026-10-17"
+  "why": "Checked CGA dock startup, saved edge and auto-hide choices, and module lifetime against the boot and Control Panel paths."
  },
  "DOCS": {
   "sources": [],

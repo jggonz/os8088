@@ -12,7 +12,7 @@
 ; every caller of a repainting routine already holds the gfx lock (SPEC 1.6).
 ; =============================================================================
 
-; --- window record, WIN_SIZE bytes (50 kern_big, 47 kern_small), fixed offsets
+; --- window record, WIN_SIZE bytes (52 kern_big, 49 kern_small), fixed offsets
 W_FLAGS equ 0                   ; word: bit0 = used, bit1 = visible,
                                 ; bit2 = resizable, bit3 = fullscreen,
                                 ; bit4 = WF_NOSNAP, content origin NOT kept
@@ -80,13 +80,15 @@ W_SUEXT  equ W_SIDE+22          ; 4: the raise cache's band extents (11.96.11)
 W_WKQ    equ W_SIDE+26          ; byte: WKQ_NONE / WKQ_RING / WKQ_EATEN
 %ifdef KERN_BIG
 W_PKIND  equ W_SIDE+27          ; byte: adapter kind last sized for (11.100.4)
-WIN_SIZE equ 50                 ; NOT a power of two: never shift, multiply.
-%if WIN_SIZE != W_PKIND + 1     ; A LITERAL, because tools/os88geom.py
+W_TITLEH equ W_PKIND+1          ; runtime framed title inset, word
+WIN_SIZE equ 52                 ; NOT a power of two: never shift, multiply.
+%if WIN_SIZE != W_TITLEH + 2     ; A LITERAL, because tools/os88geom.py
   %error "WIN_SIZE must end the record" ; mirrors it and t_mirror reads it
 %endif
 %else
-WIN_SIZE equ 47
-%if WIN_SIZE != W_WKQ + 1
+W_TITLEH equ W_WKQ+1
+WIN_SIZE equ 49
+%if WIN_SIZE != W_TITLEH + 2
   %error "WIN_SIZE must end the record"
 %endif
 %endif
@@ -127,6 +129,10 @@ WC_ONSIZE    equ 22             ; the resize negotiator (SPEC.md 11.1)
 WC_ONTIMER   equ 24             ; kern_big: the one-shot timer (SPEC.md 13.9)
 WC_ONDRAG    equ 26             ; kern_big: the armed press moved (13.8.2)
 WC_ONWHEEL   equ 28             ; kern_big: the wheel (SPEC.md 13.18)
+WC_LAYOUT     equ 30            ; optional class data, never a callback
+WC_LIVE_INSET equ 1
+TITLE_H_CGA   equ 16
+
 %ifdef KERN_BIG
 WC_NDISP     equ 30             ; what OSAPI_WM_CREATE answers in AL: every
 %else                           ; slot below it is dispatched here
@@ -676,6 +682,8 @@ wm_box:
 ; that will not fit the desktop band at all (SPEC.md 11.93).
 wm_fit:
     call kent_di                ; AX..DI: BX is the record, kept anyway
+    call wm_kind_now
+    call wm_title_metric
     call wm_box                 ; the five, for the display its origin is on
     sub cx, ax                  ; w = min(w, xe - x0) - and CX STAYS the band's
     cmp [bx+W_W], cx            ; WIDTH from here on: nothing below reads xe,
@@ -1247,10 +1255,9 @@ wm_nat_take_wh:
 ; A free slot is skipped rather than clamped: W_W/W_H are whatever the last
 ; owner left there, and wm_create fits the record it fills in anyway.
 ; -----------------------------------------------------------------------------
-; WM_REFIT %1, %2 - %1_refit, written once (KSW_SECT, kernel.asm): CTRL.DRV's
-; `wm` and the boot blob's `bvw`, %2 the hop a resident callee is reached
-; through. Its callers are vid_switch, the Display page's arrangement and the
-; Dock page's dock_reflow, and the boot's copies of the two of those
+; WM_REFIT %1, %2 - %1_refit in CTRL.DRV. %2 hops to resident callees.
+; Its callers are the live adapter switch, display arrangement and dock
+; reflow. The boot sets its initial geometry before any windows exist.
 ; WM_SZNOTE %1 - wm_sz_notify, WRITTEN OUT at each of its callers (kernel size
 ; pass 14): it had three, WM_REFIT's two expansions (CTRL.DRV, the blob) and
 ; EXTD.DRV's ui_drag_size, and nothing resident, so none of the three needs a
@@ -1766,6 +1773,34 @@ wm_kind_now:
     ret
 
 ; -----------------------------------------------------------------------------
+; AL = adapter selected for BX. Keep the inset in the record, so drawing,
+; clipping and hit testing all read the same value even across two cards.
+wm_title_metric:
+    mov word [bx+W_TITLEH], TITLE_H
+    cmp al, VID_CGA
+    jne .out
+    push bp
+    push si
+    mov si, bx
+    mov bp, WC_LAYOUT
+    call wm_hnd                 ; absent class word -> zero, BX still the window
+    test bp, WC_LIVE_INSET
+    jz .old
+    mov byte [bx+W_TITLEH], TITLE_H_CGA
+.old:
+    pop si
+    pop bp
+.out:
+    ret
+
+; Y of a title element from its offset in the original 18-row bar.
+%macro WM_TITLE_Y 3
+    mov %1, [%2+W_TITLEH]
+    shr %1, 1
+    add %1, [%2+W_Y]
+    add %1, %3 - TITLE_H / 2
+%endmacro
+
 ; wm_pref_now - take this window's preference for the adapter it is standing on
 ; in:  BX = window ptr
 ; out: CF = 0 and W_W/W_H written when a preference was declared for that
@@ -1854,6 +1889,7 @@ wm_kind_bank:
     pushf
     push ax
     call wm_kind_now            ; AL = the kind it is standing on
+    call wm_title_metric
     mov [bx+W_PKIND], al
     pop ax
     popf
@@ -3009,6 +3045,15 @@ wm_zoom:
                                 ; wm_resize's y clamp only ever pushes a window
                                 ; UP OFF the dock, never down off the bar, so
                                 ; this is the half it cannot do
+    test byte [bx+W_FLAGS], 2
+    jnz .visible
+    ; First-show zoom: fit just the hidden frame. Nothing is covered yet,
+    ; and the app's opening geometry is still its natural adapter size.
+    mov [bx+W_W], cx
+    mov [bx+W_H], dx
+    call wm_fit
+    jmp short .out
+.visible:
     call wm_resize_nb           ; ...and this is the half it can (the bank is
                                 ; ours, above)
 .out:
@@ -3348,6 +3393,21 @@ wm_show_b:
                                 ; already appended us to wm_zord, so once we
     test byte [bx+W_FLAGS], 2   ; are visible wm_top answers with US
     jnz .onglass                ; ...and for the same reason this is the last
+    ; While the zoom bank has no width, its height is free. Zero means
+    ; newly created. Consume it on *every* first show so later moves to
+    ; CGA, re-shows and restores cannot take the user's rectangle away.
+    cmp word [bx+W_ZOOMR+ZR_H], 0
+    jne .sized
+    inc word [bx+W_ZOOMR+ZR_H]
+    test byte [bx+W_FLAGS], WF_SIZABLE
+    jz .sized
+    WM_CHROMELESS bx
+    jnz .sized
+    call wm_kind_now
+    cmp al, VID_CGA
+    jne .sized
+    call wm_zoom
+.sized:
     call wm_su_precover         ; moment the windows we are about to land on
     or word [bx+W_FLAGS], 2     ; can be banked (SPEC.md 11.96.16). A window
 %ifdef WM_ANIM                  ; ALREADY on the glass is skipped: what it
@@ -4574,8 +4634,12 @@ wm_hit:
                                 ; content (SPEC.md 11.2)
     mov ax, dx                  ; hit: AX = dy within the frame
     sub ax, [bx+W_Y]
-    cmp ax, TITLE_H
+    cmp ax, [bx+W_TITLEH]
     jge .content
+    cmp word [bx+W_TITLEH], TITLE_H_CGA
+    jne .hit_title
+    inc ax                      ; buttons sit one row higher on the short bar
+.hit_title:
 %ifdef KERN_BIG
     call far [thv + THV_HIT]    ; AL = which part of the bar: winmod.inc's
     jmp .out                    ; door (SPEC.md 76.14.4), wm_hit_ttl_b at rest
@@ -5599,7 +5663,7 @@ wm_content:
     mov dx, [bx+W_Y]
     WM_CHROMELESS bx
     jnz .full
-    add dx, TITLE_H
+    add dx, [bx+W_TITLEH]
     call wm_flush               ; a window spanning the screen has no LEFT
     jc .full                    ; border, so its content starts at W_X and is
     inc ax                      ; aligned there (SPEC.md 11.95.2)
@@ -5629,7 +5693,8 @@ wm_geom:
     mov dx, [bx+W_H]
     WM_CHROMELESS bx
     jnz .vis                    ; fullscreen: the frame IS the content
-    sub dx, TITLE_H + 1         ; content rows y+TITLE_H .. y+h-2
+    sub dx, [bx+W_TITLEH]
+    dec dx                      ; content rows y+TITLE_H .. y+h-2
     push ax                     ; content cols x+b .. x+w-1-b, so the WIDTH is
     call wm_bord                ; w - 2b (SPEC.md 11) - and a window that SPANS
     sub cx, ax                  ; THE SCREEN has neither side border, so b is 0
@@ -5955,7 +6020,7 @@ wm_clip_set:
     WM_CHROMELESS bx
     jnz .seed                   ; fullscreen: the frame IS the content
     dec cx                      ; else x+1 .. x+w-2, y+TITLE_H .. y+h-2
-    add dx, TITLE_H
+    add dx, [bx+W_TITLEH]
     dec si
     call wm_bordr               ; ...or x+b .. x+w-1-b: with NO side borders an
     inc cx                      ; app may draw in both edge columns, which on a
@@ -6339,8 +6404,10 @@ wm_ttl_rect:
     add cx, [di+W_W]
     dec cx
     mov bx, [di+W_Y]
-    lea dx, [bx+TITLE_H-1]      ; (`lea` for `mov` + `add`, and no caller reads
-    ret                         ; a flag here: kernel size pass 21, -2)
+    mov dx, [di+W_TITLEH]
+    add dx, bx
+    dec dx
+    ret
 
 ; wm_seed_frame - BX = window: seed the list with its FRAME, drop shadow
 ; included - x .. x+w and y .. y+h, one short each way on a fullscreen
@@ -7443,6 +7510,8 @@ wm_title_band:
     push cx
     push dx
     push es
+    cmp word [di+W_TITLEH], TITLE_H
+    jne .no                     ; 16-row band occupies a full-height interior
     cmp word [bnd_seg], 0       ; no buffer, no composer (SPEC.md 5.9.2): band_
     je .no                      ; open_x would refuse anyway, but the two ragged
                                 ; ends below would have been drawn first and
@@ -7542,9 +7611,7 @@ wm_title_band:
 ; -----------------------------------------------------------------------------
 wm_tbox:
     call thm_tbg
-    mov bx, [di+W_Y]
-    inc bx
-    inc bx                      ; the break: left .. left+14, W_Y+2 .. W_Y+16
+    WM_TITLE_Y bx, di, 2        ; the break: left .. left+14, W_Y+2 .. W_Y+16
     mov cx, ax
     add cx, 14
     lea dx, [bx+14]
@@ -7619,8 +7686,10 @@ wm_draw_title:                  ; Windows, and this body otherwise
                                 ; through it (SPEC.md 11.95.3)
     mov bx, [di+W_Y]
     inc bx
-    lea dx, [bx+TITLE_H-3]      ; = W_Y + TITLE_H-2. BX = W_Y + 1 holds down
-    call gfx_fill               ; to the stripes: nothing between writes it
+    mov dx, [di+W_TITLEH]
+    add dx, bx
+    sub dx, 3
+    call gfx_fill
 
     cmp di, bp                  ; pinstripes + close box: frontmost only
     jne .title
@@ -7634,7 +7703,7 @@ wm_draw_title:                  ; Windows, and this body otherwise
                                 ; machine's time, so this is a skip and not a
 %endif                          ; recolour. Only Color sets it, so only
                                 ; kern_big can ever take the branch
-    lea dx, [bx+2]              ; 6 stripes, rows y+3,5,7,9,11,13
+    WM_TITLE_Y dx, di, 3        ; six stripes, two rows apart
     mov bx, [di+W_X]            ; inset 3px from each side - once, outside the
     lea ax, [bx+3]              ; loop: gfx_hline preserves every register
     add bx, [di+W_W]            ; (`lea` off BX for `mov` + `add`: kernel size
@@ -7703,9 +7772,7 @@ wm_draw_title:                  ; Windows, and this body otherwise
     add ax, 5
     xchg ax, cx                 ; AX = text left, CX = gap right
     sub ax, 6                   ; AX = gap left
-    mov bx, [di+W_Y]
-    inc bx
-    inc bx
+    WM_TITLE_Y bx, di, 2
     lea dx, [bx+13]             ; = W_Y + 15
 %ifdef KHP_CAPTION
     cmp di, bp                  ; THE GAP IS THE FRONT BAR'S ALONE (SPEC.md
@@ -7758,7 +7825,8 @@ wm_draw_title:                  ; Windows, and this body otherwise
     call wm_bar_span            ; SPEC.md 11.95.3: x+b .. x+w-1-b
     mov bx, cx                  ; ...and gfx_hline wants x2 in BX, which is
     mov dx, [di+W_Y]            ; why the window pointer had to be done with
-    add dx, TITLE_H-1
+    add dx, [di+W_TITLEH]
+    dec dx
     call gfx_hline
 .out:
     pop si
@@ -8023,7 +8091,7 @@ wmt_barrect:
 ; flags - the 8086 idiom, and the alternative is a push and a pop.
 ; -----------------------------------------------------------------------------
 wm_chrome_rect_x:
-    mov bx, [si+W_Y]
+    WM_TITLE_Y bx, si, 0
     lea dx, [bx+13]             ; rows W_Y+5 .. W_Y+13 for both boxes (`lea`
     add bx, 5                   ; for `mov` + `add`: kernel size pass 21, -2)
     cmp ah, 3
@@ -9120,14 +9188,11 @@ wm_su_rect:
 .ord:
     call wm_bar_span
     mov bx, [di+W_Y]
-    add bx, TITLE_H
-    mov dx, bx                  ; y2 = W_Y + W_H - 2, off y1 rather than a
-    add dx, [di+W_H]            ; second load of W_Y (kernel size pass 21:
-    sub dx, TITLE_H + 2         ; -1, and a register move under a load)
+    mov dx, bx
+    add bx, [di+W_TITLEH]
+    add dx, [di+W_H]
+    sub dx, 2
     ret
-%if TITLE_H + 2 > 127
-  %error "wm_su_rect subtracts TITLE_H + 2 as an imm8"
-%endif
 
 ; --- SPEC.md 11.96.11.1: the cached region as up to FOUR FRAGMENTS ----------
 ;

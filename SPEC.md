@@ -4778,8 +4778,9 @@ hand-down), kern_emu's `vmm_boot_x` (§9.11.2), and the Dock's boot geometry
 with its own `bvw_` pair) and its one-byte `drv_boot_x` rung. The adapter
 switch reaches the one probe body it shares with the first tick, `bvs_apply`,
 by `B2CALL` in VSW_SWITCH's and VSW_DISP's `bvs` arms (through a 4-byte blob
-door `bvs_apply_f` until BOOT3-PLAN 16.17 gave the body its own `retf`); `drv_boot_x` and `ovc_load` reach `bvs_switch`,
-`bdk_apply` and `xm_boot_x` by `B3CALL` and `bvs_disp_init` near. `kmain_o`
+door `bvs_apply_f` until BOOT3-PLAN 16.17 gave the body its own `retf`). The
+boot calls `bvs_switch` and `xm_boot_x` by `B3CALL` and `bvs_disp_init` near.
+It applies the initial dock directly (§30.5), before any windows exist. `kmain_o`
 `B2CALL`s what it still calls in the blob: `vid_init`, `splf_step`, the
 mouse and drive captions and `spl_finish`. `SPLGATE`/`SPLGATE1`/`SPLSTUB` and
 `spl_gate` went with their last sites (§2.9.5.2): **−22 bytes of `.text`**
@@ -20780,7 +20781,7 @@ drag, a fullscreen bracket) is applied when it next runs.
 
 ## 11. wm.inc — windows
 
-Window record, `WIN_SIZE` bytes (50 on kern_big, 47 on kern_small), fixed offsets.
+Window record, `WIN_SIZE` bytes (52 on kern_big, 49 on kern_small), fixed offsets.
 **Kernel size pass 19 (R14) took every handler word out of it**: they are the
 window's CLASS's, in the window's own segment (§11.104), and the record keeps
 the one pointer.
@@ -20831,7 +20832,8 @@ W_SUEXT  equ W_SIDE+22 ; 4 bytes: the raise cache's band extents (§11.96.11)
 W_WKQ    equ W_SIDE+26 ; byte: WKQ_NONE / WKQ_RING / WKQ_EATEN (§74.1)
 W_PKIND  equ W_SIDE+27 ; byte, KERN_BIG only: adapter kind last sized for
                        ; (§11.100.4)
-WIN_SIZE equ 50  ; on kern_big, 47 on kern_small (which stops at W_WKQ).
+W_TITLEH         ; final word on either kernel: effective framed title height (§11.95)
+WIN_SIZE equ 52  ; on kern_big, 49 on kern_small.
                  ; `apps/os88api.inc` publishes no WIN_SIZE at all: the
                  ; stride differs between the two shipping kernels and no
                  ; package may stride this table. Asserted <= 127, so every
@@ -23702,6 +23704,22 @@ could not fit a CGA at all. TeXPad, the Browser and Word are the three, and
 all three do.
 
 ### 11.95 Double-clicking a title bar zooms a resizable window
+
+On a CGA display, the first show of a resizable, framed window opens it
+at the negotiated standard rectangle. The kernel banks its fitted opening
+rectangle for the ordinary title-bar restore. It fits the hidden record
+before taking any save-under or painting, so a new window appears once.
+A raise or restore from the dock keeps the user's current rectangle.
+
+The class may append a layout word at byte 30, after all thirteen callback
+slots. Bit 0 (`WC_LIVE_INSET`) declares that this window uses
+`OSAPI_WM_CONTENT` and `OSAPI_WM_GEOM` for its actual client geometry.
+The framed title inset for such a window is 16 pixels on CGA and 18 on the
+other displays. A missing layout word reads as zero. Old kernels dispatch
+only through byte 28, so a package can use the declaration on either
+kernel. `TITLE_H` remains 18 for classes that omit the declaration.
+Disk, Notepad, Word and Frotz use the live inset for their document windows.
+The caption and buttons stay centered in the bar, including hit feedback.
 
 **Two presses on the same title bar inside `UI_TDBLT` (9) ticks toggle that
 window between the two states the Macintosh names**: the **standard state**,
@@ -27149,6 +27167,7 @@ WC_ONSIZE    equ 22  ; the resize negotiator (11.1)
 WC_ONTIMER   equ 24  ; kern_big's: 13.9
 WC_ONDRAG    equ 26  ; kern_big's: 13.8.2
 WC_ONWHEEL   equ 28  ; kern_big's: 13.18
+WC_LAYOUT    equ 30  ; optional data word: WC_LIVE_INSET (§11.95)
 ```
 
 A slot at or past `WC_LEN`, or a 0, is "no handler", so a class names only
@@ -73782,6 +73801,12 @@ DOCK_P_RIGHT  equ 2
 DOCK_F_AUTO   equ 4             ; bit 2: hide it (30.6)
 ```
 
+With no saved `DK` choice, a CGA primary starts with the bottom Dock
+auto-hidden, reserving one scan line. Other primaries start with the bottom
+strip visible. The boot reader resolves this after the saved display
+selection. An explicit `DK` value wins, including a saved zero. If the
+module cannot load, the basic visible bottom strip remains usable.
+
 Advanced Dock behavior lives in optional `DOCK.DRV`, using §2.8's loader,
 build/layout validation and pinned module claim. Bottom placement without
 auto-hide needs no Dock module. Applying a non-default setting loads it once;
@@ -82995,8 +83020,7 @@ the adapter under it, so the arithmetic is resident - `desk_rowcalc_x`, in
 nothing resident ever called it, so it is desk.inc's `DESK_ROWCALC` macro,
 expanded where its callers are - `wm_rowcalc` in `CTRL.DRV` (Set Primary,
 the Dock page, the arrangement row) and `bvw_rowcalc` for the boot (kmain_o,
-after `desk_init` returns and again after `drv_boot`, the blob's `bvs_switch`
-and `bdk_reflow`). On kern_big and kern_emu the boot's GEOMETRY half is
+after `desk_init` returns and again after `drv_boot`, and the boot's `bvs_switch`). On kern_big and kern_emu the boot's GEOMETRY half is
 `cfx_grid` in `.boot3`, past `b3_live` (the blob had nine bytes), and
 `bvw_rowcalc` is a far call to it followed by the reflow; kern_mega's blob
 took the whole copy until BOOT3-PLAN wave 1, and since then is kern_big's
@@ -83019,12 +83043,10 @@ pass 15 carries its own copy, `wm_rowcalc`).
 docs/plans/completed/ksp13/dispsw.md). Setting a new PRIMARY is the Display
 page's alone at run time; the other caller is the BOOT, where `drv_boot`
 applies `SYSTEM.CFG`'s adapter and Dock setting and `kmain_o` arranges the
-displays. So `vid_switch`, `vid_blank`, `vid_avail_test`, `vid_disp_init`,
-`vid_disp_other`, `wm_refit` and the Dock page's `dock_apply`/`dock_reflow`
-(§30.5) are each written once as a macro and expanded twice - into the
-panel's image, and into the boot blob (`bvs_`/`bvw_`/`bdk_`, given back at
-`mem_unblob`), each copy reaching the kernel through its own `KGO_PAIR` hop
-- which is `DRV_ATTACH`'s trade (§51). `vid_equip` and `vid_desk_union` have
+displays. The switch, blank, availability, and dual-display routines have a boot
+expansion in `.boot3`. The boot only installs the selected dock, publishes
+its geometry and recalculates the drive grid. Window refit and cache
+invalidation are live Control Panel operations. `vid_equip` and `vid_desk_union` have
 a THIRD caller that may not need the panel - EXTD.DRV's restore when a
 fullscreen program leaves an extended desktop (§39.18) - so they are
 expanded a third time, into EXTD.DRV (`ext_`). 399 resident bytes for a
@@ -146212,10 +146234,8 @@ disk.
 
 **It qualifies on ONDEMAND-PLAN §1's own test.** The pick happens on the
 Theme page, which is itself `CTRL.DRV` module code read off the system disk
-when the panel opened; and at boot the settings reader calls `thm_set` where
-it calls `bdk_apply` and `bxf_sync` (the boot's `DOCK_APPLY` and
-`EXF_SYNC` instances, the blob's and `.boot3`'s since BOOT3-PLAN wave 2),
-with the boot volume mounted.
+when the panel opened. The boot also applies the theme, dock and display
+settings with the boot volume mounted.
 
 **A refusal is `CF = 1` out of `thm_set`, and something else stands.** When
 the module cannot be mounted — no system disk, no heap, an image from another

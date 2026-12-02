@@ -96,7 +96,6 @@ ovl_spl_msg_boot    drv_boot_x only (B2CALL from `.boot3`), inside kmain_o, befo
 # ovl_cfg_load was here for the same reason and has left for the same one: its
 # only caller moved into the section with it.
 ovl_sc_load         ovc_load only (CFG_BOOT's expansion, which IS `.boot3` since BOOT3-PLAN wave 2, `.boot2` before it - the macro is merely DEFINED under `.modc`, where the reader cannot tell a definition from an emission). ovc_load's one caller is ovl_cfg_load, drv_boot_x's, inside kmain_o: the desktop shortcuts' boot read, SPEC.md 26.8.6
-bdk_apply           ovc_load only (CFG_BOOT's expansion, which IS `.boot3` since wave 2, as the row above says - the macro is DEFINED under `.modc`), by B3CALL - the boot's own dock_apply (DOCK_APPLY bdk, driver.inc) is `.boot3`'s too since wave 4, applied to the settings just read
 # ...and the rest of what drv_boot_x's cone still reaches in the blob, each a
 # B2CALL out of `.boot3` (BOOT3-PLAN wave 2), each inside drv_boot_x, inside
 # kmain_o, before spl_finish. (xm_boot_x, bvs_switch and bvs_disp_init's far

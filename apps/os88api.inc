@@ -176,7 +176,7 @@ APP_MAX_SIZE equ 0xFE00     ; image + bss budget: 63.5KB (SPEC.md 20.1.1).
 SCREEN_W     equ 640
 SCREEN_H     equ 480
 MBAR_H       equ 20         ; menu bar height, px
-TITLE_H      equ 18         ; window title bar height, px
+TITLE_H      equ 18         ; standard framed inset; WC_LIVE_INSET uses WM_CONTENT
 
 ; --- colours (standard EGA/VGA 16-colour indices) ------------------------------
 CBLACK    equ 0
@@ -4429,7 +4429,9 @@ WC_MAXLEN    equ 30
 ; ONCLICK, ABOUT, ONWAKE, ONCLOSE, ONMOUSEUP, ONRESIZE, ONRCLICK, ONSIZE,
 ; ONTIMER, ONDRAG, ONWHEEL), in any order; the macro lays them out in WC_*
 ; order, fills the gaps with 0 and stops the length at the last one named.
-; Name a slot with 0 to reserve it for a run-time write.
+; Name a slot with 0 to reserve it for a run-time write. An optional
+; LAYOUT, WC_LIVE_INSET pair declares that this window uses the live client
+; metrics. It emits a data word after all thirteen callback slots (§11.95).
 ;
 ;     OS88_CLASS mn_cls, WF_SAVEU | WF_KEEPH, PAINT, mn_paint, \
 ;                ONKEY, mn_onkey, ONCLICK, mn_onclick, ABOUT, mn_about
@@ -4446,6 +4448,8 @@ WC_MAXLEN    equ 30
 %define OS88_WC_ONTIMER   10
 %define OS88_WC_ONDRAG    11
 %define OS88_WC_ONWHEEL   12
+%define OS88_WC_LAYOUT    13    ; optional data word after the callback slots
+WC_LIVE_INSET equ 1             ; client uses WM_CONTENT / WM_GEOM (§11.95)
 %macro OS88_CLASS 2-*
   %if (%0 % 2) != 0
     %error "OS88_CLASS: a label, a style, then SLOT, proc PAIRS"
@@ -4505,10 +4509,10 @@ WC_MAXLEN    equ 30
     %xdefine %$v_ONWHEEL 0
   %endif
     dw 4 + 2 * %$n, %$st
-  OS88_CLASS_EMIT PAINT, ONKEY, ONCLICK, ABOUT, ONWAKE, ONCLOSE, ONMOUSEUP, ONRESIZE, ONRCLICK, ONSIZE, ONTIMER, ONDRAG, ONWHEEL
+  OS88_CLASS_EMIT PAINT, ONKEY, ONCLICK, ABOUT, ONWAKE, ONCLOSE, ONMOUSEUP, ONRESIZE, ONRCLICK, ONSIZE, ONTIMER, ONDRAG, ONWHEEL, LAYOUT
   %pop
 %endmacro
-%macro OS88_CLASS_EMIT 13           ; (OS88_CLASS's: the slots in WC_* order)
+%macro OS88_CLASS_EMIT 14           ; (OS88_CLASS's: the slots in WC_* order)
   %rep %$n
     dw %$v_%1
     %rotate 1
