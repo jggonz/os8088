@@ -43,17 +43,21 @@ def tree_disk(t):
 
 
 def expected(cur, room, tree):
-    """the prompts a one-drive player should see, in order"""
+    """the prompts a one-drive player should see, in order.
+
+    The selectors need the program disk for their pictures, so it is in the
+    drive when the tree is picked, and the starter content on it (Kyiv;
+    trees 1, 5, 8, 16 in XMSTART.XPK) is read then at no cost: only the
+    CONTENT disks the room and the tree need are asked for after that, each
+    once, room first. (Round A/B's model asked for the program disk again
+    after a content disk for a starter tree; the game rightly does not.)"""
     out = []
     if cur != "prog":
         out.append("prog")                      # the selectors' pictures
-        cur = "prog"
     for d in (room_disk(room), tree_disk(tree)):
-        if d != cur and d not in out[1 if out[:1] == ["prog"] else 0:]:
+        if d != "prog" and d not in out:
             out.append(d)
-            cur = d
     return out
-
 
 class Run:
     def __init__(self):

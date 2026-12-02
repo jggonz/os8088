@@ -13,7 +13,7 @@ The PC speaker is captured (MARTYPC_WAV) and mapped to the samples by cycles.
      open + close - the radio must NEVER pause, the FDC must not read
   B  Change Space, 3 s on the selector, pick room 9 (another pack): the load
   C  Change Tree, pick tree 12: the load
-  D  F3 Load, Cancel (a disk read of the slots)
+  D  Save to slot 1; a change; F3, Don't save, slot 1 (a saved scene loaded)
 
 For B, C, D:
   - notes off BEFORE the first read: at the first sample whose FDC count has
@@ -25,7 +25,9 @@ For B, C, D:
   - one pause per operation (no PLAY run under BLIP_MS between two pauses)
   - resume at position: the voice records and the track at the last paused
     sample equal those at the first
-The LENGTH of the pause is round C's (DECISIONS 23:00); it is reported.
+Round C (DECISIONS 00:45): the hold ends with the disk work - every stage
+with a read has ONE pause ending within LAG_MS of its last read command; a
+stage with no read has none. D saves to slot 1 and loads it back with F3.
 """
 import os
 import struct
@@ -36,10 +38,10 @@ from pathlib import Path
 
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__))]
 from xmastreeqa_lib import (QA, M, os88ui, Mouse, symbols, guest, copy_img, dump, CAP, BUILD,  # noqa: E402
-                            S_WELCOME, S_SPACE, S_TREE, S_EDIT, D_NONE, D_SET, D_HELP, D_LOAD, A, open_app)
+                            S_WELCOME, S_SPACE, S_TREE, S_EDIT, D_NONE, D_SET, D_HELP, D_LOAD, D_SAVE, A, open_app)
 from xmjuke_target import wav_samples, finish_wav, load_wav  # noqa: E402
 
-OUT = os.path.join(CAP, "pause-B")
+OUT = os.path.join(CAP, "pause-C")
 PLAY, PAUSE = 1, 2
 STEP_MS = 10
 BLIP_MS = 600
@@ -84,65 +86,54 @@ class Sampler:
         return {"name": name, "rows": rows, "c0": st0, "w0": w0}
 
 
+LAG_MS = 1250            # round C: the hold ends with the disk work (rt: 505-745 ms after the last read)
+
+
 def judge(rec, expect_pause, rate=None, data=None):
+    """round C: a stage that reads the disk has ONE pause, from before its
+    first read to within LAG_MS of its last read, nothing sounding inside it
+    and the music back where it stopped; a stage with no read has no pause"""
     rows = rec["rows"]
     out = {"name": rec["name"], "samples": len(rows), "secs": round(len(rows) * STEP_MS / 1000, 1)}
-    runs = []
-    for r in rows:
-        if runs and runs[-1][0] == r["st"]:
-            runs[-1][1] += 1
-        else:
-            runs.append([r["st"], 1])
-    pauses = [ln * STEP_MS for s, ln in runs if s == PAUSE]
-    inner_play = [ln * STEP_MS for k, (s, ln) in enumerate(runs) if s == PLAY and 0 < k < len(runs) - 1]
-    blips = [x for x in inner_play if x < BLIP_MS]
-    first_read = next((r for r in rows if r["reads"] > 0), None)
-    out.update(pauses_ms=pauses, play_runs_between_ms=inner_play, blips=blips,
-               reads=rows[-1]["reads"] if rows else 0, ends=rows[-1]["st"] if rows else None)
-    paused = [r for r in rows if r["st"] == PAUSE]
-    out["gate_on_in_pause"] = sum(1 for r in paused if r["gate"] == 3)
-    if first_read:
-        prev = rows[first_read["i"] - 1] if first_read["i"] else None
-        out["at_first_read"] = {"i": first_read["i"], "st": first_read["st"], "gate": first_read["gate"],
-                                "st_before": prev and prev["st"]}
-    # resume at position: compare the voice records across each pause stretch
-    pos = []
+    spans = []
     k = 0
     while k < len(rows):
         if rows[k]["st"] == PAUSE:
             j = k
             while j + 1 < len(rows) and rows[j + 1]["st"] == PAUSE:
                 j += 1
-            pos.append({"from": k, "to": j, "same_voices": rows[k]["v"] == rows[j]["v"],
-                        "same_track": rows[k]["cur"] == rows[j]["cur"], "track": rows[k]["cur"]})
+            spans.append((k, j))
             k = j + 1
         else:
             k += 1
-    out["pause_position"] = pos
-    # the capture over the paused stretches
+    total = rows[-1]["reads"] if rows else 0
+    first = next((r["i"] for r in rows if r["reads"] > 0), None)
+    last = next((r["i"] for r in rows if r["reads"] == total), None) if total else None
+    out.update(reads=total, first_read_ms=first and first * STEP_MS, last_read_ms=last and last * STEP_MS,
+               pauses=[(a * STEP_MS, (b + 1) * STEP_MS) for a, b in spans], ends=rows[-1]["st"] if rows else None)
+    paused = [r for r in rows if r["st"] == PAUSE]
+    out["gate_on_in_pause"] = sum(1 for r in paused if r["gate"] == 3)
+    out["pause_position"] = [{"same_voices": rows[a]["v"] == rows[b]["v"], "same_track": rows[a]["cur"] == rows[b]["cur"]}
+                             for a, b in spans]
     if data is not None and paused:
         import numpy as np
-        sounding = []
-        for p in pos:
-            a = rec["w0"] + int((rows[p["from"]]["cyc"] - rec["c0"]) * rate / M.GUEST_HZ)
-            b = rec["w0"] + int((rows[p["to"]]["cyc"] - rec["c0"]) * rate / M.GUEST_HZ)
-            seg = data[a:b]
+        snd = 0
+        for a, b in spans:
+            wa = rec["w0"] + int((rows[a]["cyc"] - rec["c0"]) * rate / M.GUEST_HZ)
+            wb = rec["w0"] + int((rows[b]["cyc"] - rec["c0"]) * rate / M.GUEST_HZ)
+            seg = data[wa:wb]
             spt = int(rate / 100)
-            for f in range(0, max(0, len(seg) - spt), spt):
-                if np.sqrt(np.mean(seg[f:f + spt] ** 2)) >= 0.003:
-                    sounding.append(round((a + f - rec["w0"]) / rate, 2))
-        out["capture_sounding_in_pause_s"] = sounding[:40]
-        out["capture_sounding_in_pause_frames"] = len(sounding)
-    if expect_pause is None:
-        ok = not pauses and out["ends"] == PLAY
-        out["note"] = "no disk read in this stage"
-    elif expect_pause:
-        ok = (len(pauses) >= 1 and not blips and out["gate_on_in_pause"] == 0 and out["ends"] == PLAY and
-              first_read is not None and first_read["st"] == PAUSE and first_read["gate"] != 3 and
-              all(p["same_voices"] and p["same_track"] for p in pos) and
-              not out.get("capture_sounding_in_pause_frames"))
+            snd += sum(1 for f in range(0, max(0, len(seg) - spt), spt)
+                       if np.sqrt(np.mean(seg[f:f + spt] ** 2)) >= 0.003)
+        out["capture_sounding_in_pause_frames"] = snd
+    if total:
+        a, b = spans[0] if spans else (None, None)
+        out["lag_after_last_read_ms"] = (b + 1 - last) * STEP_MS if spans else None
+        ok = (len(spans) == 1 and a <= first and (b + 1 - last) * STEP_MS <= LAG_MS and
+              out["gate_on_in_pause"] == 0 and not out.get("capture_sounding_in_pause_frames") and
+              all(p["same_voices"] and p["same_track"] for p in out["pause_position"]) and out["ends"] == PLAY)
     else:
-        ok = not pauses and out["ends"] == PLAY
+        ok = not spans and out["ends"] == PLAY
     out["pass"] = ok
     return out
 
@@ -193,11 +184,11 @@ def main():
 
                 def card(n):
                     wd = q.find(A["CARD"], n)
-                    q.mo.click(wd["x"] + wd["w"] // 2, wd["y"] + wd["h"] // 2)
+                    q.mo.click(wd["x"] + wd["w"] // 2, wd["y"] + wd["h"] // 2, settle=0)
 
                 def use():
                     wd = q.find(A["USE"])
-                    q.mo.click(wd["x"] + wd["w"] // 2, wd["y"] + wd["h"] // 2)
+                    q.mo.click(wd["x"] + wd["w"] // 2, wd["y"] + wd["h"] // 2, settle=0)
                 recs.append(smp.run("B-selector-open", 15,
                                     act=lambda: ui.menu_pick("Decorate", "Change Space...")))
                 recs.append(smp.run("B-select-room-1", 4, act=lambda: card(0)))
@@ -212,9 +203,30 @@ def main():
                 recs.append(smp.run("C-use-tree-4", 150, act=use, until=editor_idle))
                 res["after_C"] = q.state()
                 guest(m, 4)
-                # D: Load dialog, Cancel
-                recs.append(smp.run("D-load-dialog", 15, act=lambda: q.press("F3")))
-                recs.append(smp.run("D-load-cancel", 10, act=lambda: q.click(A["CANCEL"], settle=0.3)))
+                # D: save to slot 1, change something, F3 > Don't save > slot 1
+                def at(act, n=None):
+                    wd = q.find(A[act], n)
+                    q.mo.click(wd["x"] + wd["w"] // 2, wd["y"] + wd["h"] // 2, settle=0)
+                recs.append(smp.run("D-save-dialog", 6, act=lambda: q.press("F2")))
+
+                def save1():
+                    at("SLOT", 0)
+                    at("OK")
+                saved = lambda: (q.word("_xu_dlg") == D_NONE and q.w("_xt_saved_rev") == q.w("_xt_rev") and  # noqa
+                                 (q.word("_xa_st") & 0xFF) == PLAY)
+                recs.append(smp.run("D-save-slot-1", 60, act=save1, until=saved))
+                res["after_save"] = q.state()
+                q.click(A["TAB"], 1, settle=2)         # the Room tab: the fire switch
+                q.click(A["FIRE"], settle=3)
+                q.click(A["FIRE"], settle=3)            # effects stay at Auto (qa1-17)
+                res["changed"] = q.w("_xt_rev") != q.w("_xt_saved_rev")
+                recs.append(smp.run("D-F3", 6, act=lambda: q.press("F3")))
+                recs.append(smp.run("D-dont-save", 8, act=lambda: q.answer(1, settle=0.3)
+                                    if q.word("_xu_dlg") == 5 else None))
+                loaded = lambda: (q.word("_xu_dlg") == D_NONE and q.word("_xu_scr") == S_EDIT and  # noqa: E731
+                                  q.w("_xu_pend") == 0 and (q.word("_xa_st") & 0xFF) == PLAY)
+                recs.append(smp.run("D-load-slot-1", 120, act=lambda: at("SLOT", 0), until=loaded))
+                res["after_load"] = q.state()
                 q.shot(os.path.join(OUT, "end.png"))
             except BaseException:
                 res["error"] = traceback.format_exc()
@@ -231,21 +243,14 @@ def main():
         data, rate = load_wav(Path(os.path.join(OUT, sp[0])))
     verdicts = []
     for rec in recs:
-        # the selectors' pictures and the loads read the disk; selecting a card
-        # alone must not pause; the Load dialog reads the slots
-        exp = rec["name"] in ("B-selector-open", "B-use-room-1", "C-tree-selector-open", "C-use-tree-4",
-                              "D-load-dialog")
-        if rec["rows"] and rec["rows"][-1]["reads"] == 0 and exp:
-            exp = None                          # no read in this stage: nothing to pause for
-        v = judge(rec, exp, rate, data)
-        v["expect_pause"] = exp
+        v = judge(rec, None, rate, data)
         verdicts.append(v)
-        print("%-22s %s  pauses %s ms, between %s, gate-on in pause %d, first read %s, position %s, "
-              "capture in pause %s, ends %s" % (
-                  v["name"], "PASS" if v["pass"] else "FAIL", v["pauses_ms"], v["play_runs_between_ms"],
-                  v["gate_on_in_pause"], v.get("at_first_read"),
-                  [(p["same_voices"], p["same_track"]) for p in v["pause_position"]],
-                  v.get("capture_sounding_in_pause_frames"), v["ends"]), flush=True)
+        print("%-20s %s  reads %d (first %s, last %s ms), pauses %s ms, lag %s ms, gate-on %d, capture %s, "
+              "position %s, ends %s" % (
+                  v["name"], "PASS" if v["pass"] else "FAIL", v["reads"], v["first_read_ms"], v["last_read_ms"],
+                  v["pauses"], v.get("lag_after_last_read_ms"), v["gate_on_in_pause"],
+                  v.get("capture_sounding_in_pause_frames"),
+                  [(p["same_voices"], p["same_track"]) for p in v["pause_position"]], v["ends"]), flush=True)
     res["verdicts"] = verdicts
     res["host_s"] = round(time.time() - t0)
     res["listening"] = "not auditioned"
