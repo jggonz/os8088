@@ -20780,7 +20780,7 @@ drag, a fullscreen bracket) is applied when it next runs.
 
 ## 11. wm.inc — windows
 
-Window record, `WIN_SIZE` bytes (50 on kern_big, 47 on kern_small), fixed offsets.
+Window record, `WIN_SIZE` bytes (52 on kern_big, 49 on kern_small), fixed offsets.
 **Kernel size pass 19 (R14) took every handler word out of it**: they are the
 window's CLASS's, in the window's own segment (§11.104), and the record keeps
 the one pointer.
@@ -20831,7 +20831,8 @@ W_SUEXT  equ W_SIDE+22 ; 4 bytes: the raise cache's band extents (§11.96.11)
 W_WKQ    equ W_SIDE+26 ; byte: WKQ_NONE / WKQ_RING / WKQ_EATEN (§74.1)
 W_PKIND  equ W_SIDE+27 ; byte, KERN_BIG only: adapter kind last sized for
                        ; (§11.100.4)
-WIN_SIZE equ 50  ; on kern_big, 47 on kern_small (which stops at W_WKQ).
+W_TITLEH         ; final word on either kernel: effective framed title height (§11.95)
+WIN_SIZE equ 52  ; on kern_big, 49 on kern_small.
                  ; `apps/os88api.inc` publishes no WIN_SIZE at all: the
                  ; stride differs between the two shipping kernels and no
                  ; package may stride this table. Asserted <= 127, so every
@@ -23702,6 +23703,22 @@ could not fit a CGA at all. TeXPad, the Browser and Word are the three, and
 all three do.
 
 ### 11.95 Double-clicking a title bar zooms a resizable window
+
+On a CGA display, the first show of a resizable, framed window opens it
+at the negotiated standard rectangle. The kernel banks its fitted opening
+rectangle for the ordinary title-bar restore. It fits the hidden record
+before taking any save-under or painting, so a new window appears once.
+A raise or restore from the dock keeps the user's current rectangle.
+
+The class may append a layout word at byte 30, after all thirteen callback
+slots. Bit 0 (`WC_LIVE_INSET`) declares that this window uses
+`OSAPI_WM_CONTENT` and `OSAPI_WM_GEOM` for its actual client geometry.
+The framed title inset for such a window is 16 pixels on CGA and 18 on the
+other displays. A missing layout word reads as zero. Old kernels dispatch
+only through byte 28, so a package can use the declaration on either
+kernel. `TITLE_H` remains 18 for classes that omit the declaration.
+Disk, Notepad, Word and Frotz use the live inset for their document windows.
+The caption and buttons stay centered in the bar, including hit feedback.
 
 **Two presses on the same title bar inside `UI_TDBLT` (9) ticks toggle that
 window between the two states the Macintosh names**: the **standard state**,
@@ -27149,6 +27166,7 @@ WC_ONSIZE    equ 22  ; the resize negotiator (11.1)
 WC_ONTIMER   equ 24  ; kern_big's: 13.9
 WC_ONDRAG    equ 26  ; kern_big's: 13.8.2
 WC_ONWHEEL   equ 28  ; kern_big's: 13.18
+WC_LAYOUT    equ 30  ; optional data word: WC_LIVE_INSET (§11.95)
 ```
 
 A slot at or past `WC_LEN`, or a 0, is "no handler", so a class names only
@@ -73781,6 +73799,12 @@ DOCK_P_LEFT   equ 1
 DOCK_P_RIGHT  equ 2
 DOCK_F_AUTO   equ 4             ; bit 2: hide it (30.6)
 ```
+
+With no saved `DK` choice, a CGA primary starts with the bottom Dock
+auto-hidden, reserving one scan line. Other primaries start with the bottom
+strip visible. The boot reader resolves this after the saved display
+selection. An explicit `DK` value wins, including a saved zero. If the
+module cannot load, the basic visible bottom strip remains usable.
 
 Advanced Dock behavior lives in optional `DOCK.DRV`, using §2.8's loader,
 build/layout validation and pinned module claim. Bottom placement without

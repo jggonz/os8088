@@ -285,7 +285,9 @@ wn_title:
     WNK wm_bar_span             ; AX = x1, CX = x2 (both edge columns on a
     mov bx, [di+W_Y]            ; window with no side borders, 11.95.3)
     inc bx
-    lea dx, [bx+TITLE_H-3]
+    mov dx, [di+W_TITLEH]
+    add dx, bx
+    sub dx, 3
     call KERNEL_SEG:cw_gfx_fill
 
     ; --- the three buttons --------------------------------------------------
@@ -327,8 +329,7 @@ wn_title:
     mov si, wn_cap
     mov cx, [di+W_X]
     add cx, WN_CAPX
-    mov dx, [di+W_Y]
-    add dx, WN_CAPY
+    WM_TITLE_Y dx, di, WN_CAPY
     mov ax, [cs:wn_pair]
     xchg al, ah                 ; font_run: AL = ink, AH = ground
     WNK font_run_x              ; ONE opaque pass (SPEC.md 6.1)
@@ -340,7 +341,8 @@ wn_title:
     WNK wm_bar_span
     mov bx, cx
     mov dx, [di+W_Y]
-    add dx, TITLE_H-1
+    add dx, [di+W_TITLEH]
+    dec dx
     call KERNEL_SEG:cw_gfx_hline
 
     ; --- a button being HELD DOWN stays down across a repaint (13.8.1) -------
@@ -422,13 +424,11 @@ wn_bx:
     ret
 ; wn_by - BX = the buttons' top y
 wn_by:
-    mov bx, [di+W_Y]
-    add bx, WN_BTY
+    WM_TITLE_Y bx, di, WN_BTY
     ret
 ; wn_hl - AX = x1, BX = x2: the buttons' top row, in [gfx_color]
 wn_hl:
-    mov dx, [di+W_Y]
-    add dx, WN_BTY
+    WM_TITLE_Y dx, di, WN_BTY
     push cx                         ; the line cell clobbers AX..DX (SPEC.md
     call KERNEL_SEG:cw_gfx_hline    ; 5.7.3); wn_buttons keeps CX across this
     pop cx
@@ -624,8 +624,7 @@ wn_crect:
     inc ax                      ; x1: inside the lit column
     mov cx, ax
     add cx, WNB_W - 2           ; x2: inside the dark one
-    mov bx, [si+W_Y]
-    add bx, WN_BTY + 1
+    WM_TITLE_Y bx, si, WN_BTY + 1
     lea dx, [bx+WN_BTH - 3]
     ret
 

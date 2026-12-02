@@ -383,7 +383,8 @@ ext_e_dead:
     push dx
     push si
     mov si, bx                  ; SI, because vid_disp_find wants BX = y and
-    mov dx, TITLE_H - 1         ; an 8086 addresses through BX/BP/SI/DI only
+    mov dx, [si+W_TITLEH]
+    dec dx
 .pt:
     mov ax, [si+W_X]
     mov bx, [si+W_Y]
@@ -396,8 +397,11 @@ ext_e_dead:
     mov [si+W_X], ax
     mov [si+W_Y], bx
 .next:
-    sub dx, TITLE_H - 1         ; 17 -> 0: ZF, once more for the origin;
-    jz .pt                      ; 0 -> -17: done
+    or dx, dx
+    jz .done
+    xor dx, dx                  ; then check the top edge
+    jmp short .pt
+.done:
     pop si
     pop dx
     pop cx

@@ -931,7 +931,7 @@ zf_tpl:
   %define ZF_C_UP 0                 ; "not at the same time"
   %define ZF_C_DRAG 0
 %endif
-    OS88_CLASS zf_cls, WF_SIZABLE, PAINT, zf_paint, ONKEY, zf_onkey, \
+    OS88_CLASS zf_cls, WF_SIZABLE, LAYOUT, WC_LIVE_INSET, PAINT, zf_paint, ONKEY, zf_onkey, \
                ONCLICK, zf_onclick, ABOUT, zf_abouth, ONWAKE, zf_onwake, \
                ONMOUSEUP, ZF_C_UP, ONRESIZE, zf_onresize, \
                ONTIMER, ZF_C_TIMER, ONDRAG, ZF_C_DRAG, ONWHEEL, zf_onwheel

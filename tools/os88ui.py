@@ -557,6 +557,11 @@ class UI:
         if top is not None and top.i == w.i:
             return w
         pt, how = self._raise_point(w)
+        if (how == "dock tile" and geom.ARM == "big"
+                and self._byte("dock_side") == 0 and self._word("dock_thk") == 1):
+            self.mo.to(pt[0], self._word("vid_ph") - 1)
+            self._wait(lambda: self._byte("dock_up"), "the bottom Dock to open",
+                       limit)
         self.mo.click(pt[0], pt[1], settle=0)
         self._wait(lambda: (lambda f: f is not None and f.i == w.i)(self.front()),
                    "window %r to come to the front (clicked its %s at %r)"
@@ -580,7 +585,7 @@ class UI:
             over = z[z.index(w.i) + 1:]
             byslot = {o.i: o for o in self.windows()}
             above = [byslot[i] for i in over if i in byslot and byslot[i].visible]
-        y = w.y + geom.TITLE_H // 2
+        y = w.y + w.title_h // 2
         # ...between the two boxes, and stepped in 4s from the middle
         # outwards, so a bar that is only partly covered is still hit near
         # its centre where a stray pixel of a neighbour cannot matter.
@@ -716,7 +721,7 @@ class UI:
             vx1 = None
         want = (geom.snapx(x, bool(w.flags & geom.WF_NOSNAP), span, vx1), y)
         gx = w.x + w.w // 2
-        gy = w.y + geom.TITLE_H // 2
+        gy = w.y + w.title_h // 2
         self._grab(w, gx, gy)
         self.mo.to(gx + (x - w.x), gy + (y - w.y), l=True)
         # **THE OUTLINE HAS TO CATCH THE POINTER BEFORE THE RELEASE**, as an
@@ -1498,7 +1503,7 @@ class UI:
     def row_xy(self, win, row):
         """The centre of visible row `row` in a Disk window (SPEC.md 22)."""
         return (win.x + 1 + FM_ROW_X,
-                win.y + geom.TITLE_H + 1 + geom.FM_ROW_Y0
+                win.y + win.title_h + 1 + geom.FM_ROW_Y0
                 + row * geom.FM_ROW_H + geom.FM_ROW_H // 2)
 
     def open(self, name, expect="auto", limit=None, win=None):
@@ -1728,7 +1733,7 @@ class UI:
         CH_DRIVE (SPEC.md 38.3) - fm_rgt + 5, 20px apart, off the window."""
         w = win if win is not None else self.chooser()
         cx = w.x + 1
-        cy = w.y + geom.TITLE_H + 1
+        cy = w.y + w.title_h + 1
         rgt = cx + (w.w - 2 - geom.FM_CHCOLW) - 1
         return (rgt + 5 + geom.FM_BTN_W // 2,
                 cy + 2 + 20 * k + geom.FM_BTN_H // 2)

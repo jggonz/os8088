@@ -5268,17 +5268,6 @@ section .modc                   ; **THE MACROS BELOW ARE IMAGE CODE, AND THIS
 %%ansok:                        ; its answers, and every other row is the
 %endif                          ; machine's to decide (_load's sentinel)
     call %1 %+ _want_set
-%ifdef DOCK_OPT
-    B3CALL bdk_apply            ; (the boot's own dock_apply, FAR-bodied as
-                                ; the Dock page's is - KSW_SECT, kernel.asm;
-                                ; this reader `.boot3`'s since wave 2, the
-                                ; apply since wave 4)
-                                ; the map above stored [dock_cfg]; the band,
-                                ; the strip and the drive column are DERIVED
-                                ; from it (SPEC.md 30.5), which is not a store.
-                                ; No window exists yet, so the refit inside it
-                                ; walks an empty table
-%endif
     mov bp, ss_mins2idle        ; (wm_cbd: the boot's reader holds nothing
     call COLD_SEG:wm_cbd        ; in BP) the map above stored [ss_mins]; the
                                 ; TICKS blk_pass compares against are derived
@@ -6167,6 +6156,11 @@ drv_boot_x:
                                 ; every register is kept
  %endif
 %endif
+%ifdef DOCK_OPT
+    ; _pack seeds absent records from the live defaults. Reserve an invalid
+    ; edge byte until the saved display selection has finished below.
+    mov byte [dock_cfg], 0FFh
+%endif
     call ovl_cfg_load       ; CF = 1: no file, so every default stands -
     jc .load                    ; and every default is now "not wanted", so
     call ovl_fdd_apply          ; the Floppy page OVER desk_init's detection
@@ -6267,6 +6261,17 @@ drv_boot_x:
     call bvs_disp_init          ; (the boot's own, KSW_SECT, kernel.asm:
 %endif                          ; `.boot3` with this since wave 4, so NEAR)
 .load:
+%ifdef DOCK_OPT
+    cmp byte [dock_cfg], 0FFh
+    jne .dock_apply
+    mov byte [dock_cfg], DOCK_P_BOTTOM
+    cmp byte [vid_kind], VID_CGA
+    jne .dock_done              ; vid_init already installed the basic strip
+    mov byte [dock_cfg], DOCK_F_AUTO | DOCK_P_BOTTOM
+.dock_apply:
+    B3CALL bdk_apply            ; includes fallback if DOCK.DRV is unavailable
+.dock_done:
+%endif
 %ifdef KERN_BIG
     call bpc1_probe
     jc .nopc1
