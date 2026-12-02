@@ -279,10 +279,15 @@ with M.launch("build/os8088-360.img", apps=DISK, machine=a.machine, boot=False) 
     # wd_seecaret runs AFTER the drawing now, so a scroll it decides on lands
     # on rows this pass has already drawn. wd_scrollpaint's precondition is
     # that the tables describe the glass, and after one pass they do.
-    click_row(rw("wd_rowsn") - 1, col=10)
+    # Start on an ordinary text line. A partially visible formatted row can
+    # put its glyph baseline below the text box. Walk at most one viewport
+    # to make the first caret-follow scroll, then compare that exact screen.
+    click_row(1, col=10)
     top_before = rw("wd_top")
-    for _ in range(3):
+    for _ in range(vrows + 1):
         key("ArrowDown")
+        if rw("wd_top") != top_before:
+            break
     scrolled = rw("wd_top") != top_before
     mo.to(4, 4); still()
     afterscroll = shot(m)
