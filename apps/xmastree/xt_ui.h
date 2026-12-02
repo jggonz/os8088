@@ -165,6 +165,7 @@
 #define P_SWAP     8            /* a scene handed back by the colour CGA program */
 #define P_STAGET   9            /* stage tree xu_seltree (its meta read): from the wake */
 #define P_STAGER   10           /* stage room xu_selroom */
+#define P_THUMB    11           /* the page's pictures: from the wake, after the page row (qa1-20) */
 
 /* ---- the catalog text record (tx-cat.txt: numbered lines) --------------- */
 #define XU_CAT_DEF    0         /* + def id: the decoration's name in a palette cell (7 characters) */
