@@ -57,6 +57,7 @@ static int xc_retry;                    /* what Retry repeats: XC_R_* */
 #define XC_R_PREVIEW 3                  /* a picker's preview */
 #define XC_R_OWED    4                  /* the room a split load owes */
 #define XC_R_SAVE    5                  /* ovl_xc_slot_do's save: the program disk was out */
+#define XC_R_WINDOW  6                  /* Back to the window: the program disk was out (qa2-22) */
 static int xc_ask, xc_ask_sel, xc_ask_nb, xc_ask_ret, xc_ask_arg;
 static const char *xc_ask_l1, *xc_ask_l2, *xc_ask_b[3];
 
@@ -792,6 +793,7 @@ static void ovl_xc_use_pick(void)
                 "Move them", "Take off", "Cancel");
 }
 
+static int xc_left_from;
 static void ovl_xc_leave(int after)
 {
     int r;
@@ -800,11 +802,10 @@ static void ovl_xc_leave(int after)
      * where you were, scene and all, with the reason */
     if (after == 1) {
         r = ovl_xt_swap_ready("XMASTREE.O88", &xt_home);
-        if (r) {
-            xa_sfx(XA_SFX_INVALID);
-            xc_status(r == XT_SW_MISSING ? "XMASTREE.O88 not found" : xc_ferr(XT_F_NOMEDIA));
-            return;
-        }
+        /* not even our own file there: a content disk is in (qa2-22) */
+        if (r == XT_F_NEEDPROG || r == XT_F_NOMEDIA) { ovl_xc_pack_fail(-XC_R_WINDOW); return; }
+        if (r) { xa_sfx(XA_SFX_INVALID); xc_status("XMASTREE.O88 not found"); return; }
+        xc_left_from = xc_screen;       /* where a late refusal brings you back (qa2-21) */
     }
     if (xt_room && xt_scene_dirty() && after == 0 && !xt_readonly) {
         xc_ask_arg = after;
@@ -854,6 +855,7 @@ static void ovl_xc_ask_answer(int b)
                 ovl_xc_loaded(xc_img ? ovl_xc_apply() : ovl_xc_read_slot(xc_ask_arg));
             else if (xc_retry == XC_R_OWED) xt_kick();
             else if (xc_retry == XC_R_SAVE) ovl_xc_slot_do();
+            else if (xc_retry == XC_R_WINDOW) ovl_xc_leave(1);
             else xc_pk_shown = -1;          /* the tick asks for the preview again */
         } else if (xc_retry == XC_R_SAVE) xc_status("Your scene is not saved.");
         else if (xc_retry == XC_R_SLOT) {   /* the scene that was live, its art back */
@@ -1311,11 +1313,12 @@ void ovl_xc_begin(void)
     xc_inval_all();
     if (xa_music() && !xt_readonly) xa_start();
     xc_wsel = xc_welcome_ok(1) ? 1 : 0;
-    if (xc_back_msg) {                  /* the window would not start: back in the editor */
-        ovl_xc_enter_editor();
+    if (xc_back_msg) {                  /* the window would not start: back where you were */
+        if (xt_room && xc_left_from != XC_S_WELCOME) ovl_xc_enter_editor();
+        else xc_go(XC_S_WELCOME);       /* qa2-21: not an empty editor */
         xc_status(xc_back_msg);
         xc_back_msg = 0;
-        xt_kick();                      /* its art, freed for the window, is owed */
+        if (xt_room) xt_kick();         /* its art, freed for the window, is owed */
         return;
     }
     if (xc_img) { ovl_xc_loaded(ovl_xc_apply()); return; }        /* the hand-off's step 2 */

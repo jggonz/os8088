@@ -275,6 +275,7 @@ void xu_swap_go(void)
      * (it asks 140 KB free at its first wake); a refusal re-reads it */
     r = ovl_xt_swap_out("XMASCGA.O88", &xt_home);  /* probe, release, give, reload (qa2-11) */
     if (r == XT_F_OK) { xu_quit(); return; }
+    if (r == XT_F_NEEDPROG) { xu_needprog(-3); xu_sync(); return; }    /* a content disk is in (qa2-22) */
     xu_say(TU_EMPTY);
     if (r == XT_SW_MISSING) xu_ask(Q_MSG, TU_CGAMISS1, TU_CGAMISS2);
     else if (r == XT_SW_NOMEM) xu_ask(Q_MSG, TU_CGANOMEM1, TU_CGANOMEM2);

@@ -113,6 +113,9 @@ static int xu_usable(void)
 {
     int k;
     for (k = 0; k < XT_SLOTS; k++) if (xt_dir_st[k] == XT_SLOT_USED) return 1;
+#ifdef XT_SW_MISSING
+    if (xt_sw_seg) return 1;            /* a handed-back scene is still held (qa2-17) */
+#endif
     return 0;
 }
 
@@ -468,6 +471,9 @@ static void xu_sel_back(void)
 static void xu_continue(void)
 {
     int k, s;
+#ifdef XT_SW_MISSING
+    if (xt_sw_seg) { xu_pend = P_SWAP; xu_run_pend(); return; }   /* the held hand-off first */
+#endif
     s = xt_cfg[XT_CFG_SLOT];
     if (s < XT_SLOTS && xt_dir_st[s] == XT_SLOT_BAD) { xu_ask(Q_DAMAGED, TU_Q_DMG1, TU_Q_DMG2); return; }
     if (s >= XT_SLOTS || xt_dir_st[s] != XT_SLOT_USED)
