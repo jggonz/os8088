@@ -3686,9 +3686,9 @@ SOAK = [
     Row("xmastreefx", "soak", py("tests/xmrt/xmfx.py", "--q", "3"), 150.0,
         "XMASTREE qa1-17 (XMASTREE-SPEC 7.4.0): Snow and Fire at HIGH quality "
         "(the default on a 286 or better) for 12 guest s - at least 20 effect "
-        "steps, no more than 0.6 s between two (sampled every 20 ms; 0.56 s "
-        "measured - the queue's earlier 0.5 s was a round number a 0.1 s "
-        "sampler could not tell from it), and NO "
+        "steps, no more than 0.75 s between two (sampled every 20 ms: 0.46-0.48 s "
+        "is usual and 0.62 s the worst seen in four runs; a skipped step is "
+        "about 0.9 s; the first 0.5 s figure was a round number), and NO "
         "whole-window repaint (a full render queue absorbs into its nearest "
         "entry, a snow step dirties one box). Then qa1-21: a gift, Lights "
         "Steady, the radio paused - after F/Esc and after Alt+Enter twice, once "
