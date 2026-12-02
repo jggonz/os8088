@@ -35,6 +35,7 @@ static struct os88_mouse xu_mouse;
 static int xu_mx = -1, xu_my = -1, xu_mt;
 static int xu_lx, xu_ly;
 static int xu_bykey;            /* the last input was a key: focus rings show */
+static int xu_aheld;            /* an arrow is HELD (repeating): the cross moves alone */
 
 #include "xt_ui_w.c"
 #include "xt_ui_au.c"
@@ -276,22 +277,32 @@ void xu_swap_go(void)
 }
 
 /* ======================= the resident seams (xt.h) ======================= */
-/* Held arrows in the room (qa1-11): each repeat only adds its step here;
- * while more events wait behind it nothing moves, and the sum moves the
- * cursor (or nudges) ONCE, with one preview draw. A run of repeats of one
- * arrow steps 1 px for its first half second, then 8; Shift steps 8. */
-static int xu_adx, xu_ady, xu_ascan;
-static unsigned xu_at0, xu_alast;
-static void xu_arrows_go(void)
+/* Held arrows in the room (qa1-11): a key event only adds its step here -
+ * a few far calls, so the typematic repeats never back up behind a draw -
+ * and the tick moves the cursor (or nudges) ONCE for everything that came
+ * since, with one preview draw. A run is one arrow held: it ends at the
+ * first tick that reads the key up. It steps 1 px for its first half
+ * second (the typematic delay), then 8; Shift steps 8. MartyPC 5150 before
+ * this: 19 px in a 3-second hold. */
+static int xu_adx, xu_ady, xu_ascan, xu_aend;
+static unsigned xu_at0, xu_aendt;
+static void xu_arrows_go(int pv)
 {
     int dx, dy;
     dx = xu_adx; dy = xu_ady;
-    if (!dx && !dy) return;
+    if (!dx && !dy && !pv) return;
     xu_adx = 0; xu_ady = 0;
     xu_locked = 1;
     xu_bykey = 1;
-    if (xu_scr == XU_S_EDIT && !xu_dlg && xu_fa == A_ROOM) xu_ed_move(dx, dy);
-    xu_sync();
+    if (xu_scr == XU_S_EDIT && !xu_dlg && xu_fa == A_ROOM) {
+        if (dx || dy) xu_ed_move(dx, dy);
+        if (pv) xu_ed_kpreview();       /* the keys stopped: the sprite where they left it */
+    }
+    /* a cursor move changes no widget: its own rect is invalidated, and a
+     * rebuild each tick would eat the time the repeats need (a nudge does
+     * change the scene: it syncs) */
+    if (xu_tool && xt_sel < 0) xt_kick();
+    else xu_sync();
     xu_locked = 0;
 }
 
@@ -310,17 +321,19 @@ int xt_ui_key(int ascii, int scan)
     if (!ascii && (scan == 0x48 || scan == 0x50 || scan == 0x4B || scan == 0x4D)
         && xu_scr == XU_S_EDIT && !xu_dlg && xu_fa == A_ROOM) {
         t = os88_ticks();
-        if (scan != xu_ascan || t - xu_alast > 3) xu_at0 = t;     /* a new press, not a repeat */
-        xu_ascan = scan; xu_alast = t;
-        r = os88_key_down(0x2A) || os88_key_down(0x36) || t - xu_at0 >= 9 ? 8 : 1;
+        /* a repeat still buffered when its held key came up: not a press */
+        if (scan == xu_aend && t - xu_aendt < 10 && !os88_key_down(scan)) return 1;
+        xu_aend = 0;
+        if (scan != xu_ascan) { xu_ascan = scan; xu_at0 = t; }     /* a new press, not a repeat */
+        if (t - xu_at0 >= 9) xu_aheld = 1;      /* the typematic delay is past: it repeats */
+        r = os88_key_down(0x2A) || os88_key_down(0x36) || xu_aheld ? 8 : 1;
         if (scan == 0x48) xu_ady -= r;
         else if (scan == 0x50) xu_ady += r;
         else if (scan == 0x4B) xu_adx -= r;
         else xu_adx += r;
-        if (!os88_evq_pending()) xu_arrows_go();
-        return 1;
+        return 1;                       /* the tick moves it */
     }
-    xu_arrows_go();                     /* what a run left, before anything else */
+    xu_arrows_go(0);                    /* what a run left, before anything else */
     xu_locked = 1;
     r = xu_key(ascii, scan);
     xu_sync();
@@ -331,7 +344,7 @@ int xt_ui_key(int ascii, int scan)
 int xt_ui_click(int x, int y)
 {
     if (!xu_ready || xu_pend_go) return 0;
-    xu_arrows_go();
+    xu_arrows_go(0);
     xu_locked = 1;
     xu_click(x, y);
     xu_sync();
@@ -391,7 +404,14 @@ void xt_tick(void)
 {
     int ok, n, d;
     if (!xu_ready) return;
-    if (!xu_locked) xu_arrows_go();     /* a run's last repeats, when no key followed */
+    if (!xu_locked) {                   /* the arrows since the last tick: one move */
+        n = 0;
+        if (xu_ascan && !os88_key_down(xu_ascan)) {
+            if (xu_aheld) { xu_aend = xu_ascan; xu_aendt = os88_ticks(); }
+            xu_ascan = 0; n = xu_aheld; xu_aheld = 0;
+        }
+        xu_arrows_go(n);
+    }
     if (xu_swap_wait && --xu_swap_wait == 0) { xu_swap_due = 1; xt_kick(); }
     /* the meter: at most three steps a second, each queueing only the span
      * of the bar that changed (a fill or two on the XT) */
