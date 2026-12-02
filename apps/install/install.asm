@@ -148,14 +148,13 @@ IN_FY1      equ IN_LOGY + IN_LOGN * IN_LOGP + 1
 %endif
 
 ; The desktop window and the fullscreen work pane share the same page grid.
-IN_RAILW    equ 160
-IN_RAILGAP  equ 16
-IN_CANVASW  equ IN_RAILW + IN_RAILGAP + IN_CW
 IN_TITLEH   equ 18
+IN_ACCENTH  equ 5
+IN_SHEETH   equ 15
+IN_WORKY    equ IN_TITLEH + IN_ACCENTH + IN_SHEETH
 IN_FOOTERH  equ 18
 IN_STEPS    equ 6
 IN_STEPP    equ 12
-IN_STEPY    equ 56
 
 IN_BBACK    equ 0                   ; the three buttons
 IN_BNEXT    equ 1
@@ -373,7 +372,8 @@ in_paintpage:
     mov dx, bx
     mov ax, cx
     push cx
-    add cx, IN_CW - 2 * IN_LX - 1
+    add cx, [in_workw]
+    sub cx, 2 * IN_LX + 1
     call OSAPI_GFX_FILL             ; the pen is black: in_ink set it
     pop cx
     pop dx
@@ -390,7 +390,7 @@ in_paintpage:
     pop si
     inc si
     inc si
-    add dx, IN_LP
+    add dx, [in_linep]
     dec di
     jnz .line
     cmp byte [in_page], P_BUSY          ; --- the log -------------------------
@@ -439,14 +439,22 @@ in_run:
 ; -----------------------------------------------------------------------------
 in_layout:
     cmp byte [in_full], 0
-    je .rects
+    jne .full
+    mov word [in_workw], IN_CW
+    mov word [in_eraseh], IN_CH
+    mov word [in_buttony], IN_BY
+    mov word [in_linep], IN_LP
+    mov word [in_rad+OS88UI_RD_PITCH], IN_RPITCH
+    jmp short .rects
+.full:
     call in_canvas
 .rects:
     call in_work           ; AX = left, DX = top
     push ax
     push dx
-    add ax, IN_BX0
-    add dx, IN_BY
+    add ax, [in_workw]
+    sub ax, IN_CW - IN_BX0
+    add dx, [in_buttony]
     mov cx, dx
     add cx, IN_BH - 1
     mov di, in_rects
@@ -464,18 +472,29 @@ in_layout:
     pop ax
     add ax, IN_LX                   ; the radio group: its rows from in_rady,
     mov [in_rad+OS88UI_RD_RECT+0], ax   ; the band to the right margin
-    add ax, IN_CW - 2 * IN_LX - 1
+    add ax, [in_workw]
+    sub ax, 2 * IN_LX + 1
     mov [in_rad+OS88UI_RD_RECT+4], ax
     add dx, [in_rady]
+    mov cx, [in_rad+OS88UI_RD_N]
+    jcxz .out
+    ; The model names the row on the compact grid and any pixel inset.
+    ; Add the extra line spacing for each full row before the first choice.
+    mov ax, [in_rady]
+    sub ax, IN_L0
+    mov cl, IN_LP
+    div cl
+    mov cx, [in_linep]
+    sub cx, IN_LP
+    mul cl
+    add dx, ax
     mov [in_rad+OS88UI_RD_RECT+2], dx
     mov ax, [in_rad+OS88UI_RD_N]
-    mov cx, IN_RPITCH
-    push dx
-    mul cx
-    pop dx
+    mul byte [in_rad+OS88UI_RD_PITCH]
     add dx, ax
     dec dx
     mov [in_rad+OS88UI_RD_RECT+6], dx
+.out:
     ret
 
 ; -----------------------------------------------------------------------------
@@ -542,11 +561,18 @@ in_redraw:
     call in_work
     mov bx, dx
     mov cx, ax
-    add cx, IN_CW - 1
-    add dx, IN_CH - 1
+    add cx, [in_workw]
+    dec cx
+    add dx, [in_eraseh]
+    dec dx
     call OSAPI_GFX_FILL
     cmp byte [in_full], 0
     je .page
+    mov ax, [in_rects]
+    mov bx, [in_rects+2]
+    mov cx, [in_rects+8*(IN_NB-1)+4]
+    mov dx, [in_rects+6]
+    call OSAPI_GFX_FILL
     call in_steps
     call in_activity
 .page:
@@ -566,11 +592,8 @@ in_hint:
     call in_work
     mov cx, ax
     add cx, IN_LX
-    mov ax, [in_hline]              ; which body line is the hint
-    mov bl, IN_LP
-    mul bl
-    add ax, IN_L0
-    add dx, ax
+    mov ax, [in_hline]
+    call in_bodyrow
     mov bx, [in_hline]
     shl bx, 1
     push si
@@ -2137,7 +2160,8 @@ in_logbox:
     add ax, IN_FX0
     add bx, IN_FY0
     mov cx, si
-    add cx, IN_FX1
+    add cx, [in_workw]
+    sub cx, IN_CW - IN_FX1
     add dx, IN_FY1
     call OSAPI_GFX_FRAME
     pop si
@@ -2516,7 +2540,8 @@ in_picked:
     call in_work
     mov cx, ax
     add cx, IN_LX
-    add dx, IN_L0 + 5 * IN_LP
+    mov al, 5
+    call in_bodyrow
     mov si, [in_lines+10]
     call in_ink
     call in_run
@@ -2534,7 +2559,8 @@ in_newsp:
     call in_work
     mov cx, ax
     add cx, IN_LX
-    add dx, IN_L0 + 4 * IN_LP
+    mov al, 4
+    call in_bodyrow
     mov si, in_lines + 8
     cmp word [si], 0
     je .blank
@@ -2550,7 +2576,7 @@ in_newsp:
     pop si
     inc si
     inc si
-    add dx, IN_LP
+    add dx, [in_linep]
     dec di
     jnz .l
     pop si
@@ -2560,8 +2586,14 @@ in_newsp:
     call OSAPI_SET_COLOR
     mov bx, dx
     mov ax, cx
-    add cx, IN_CW - 2 * IN_LX - 1
-    add dx, IN_NEWS * IN_LP - 1
+    add cx, [in_workw]
+    sub cx, 2 * IN_LX + 1
+    push ax
+    mov al, IN_NEWS
+    mul byte [in_linep]
+    add dx, ax
+    dec dx
+    pop ax
     call OSAPI_GFX_FILL
     pop si
     ret
@@ -3051,5 +3083,14 @@ in_screenw  equ in_screeny + 2
 in_screenh  equ in_screenw + 2
 in_oldstep  equ in_screenh + 2
 in_anim_drawn equ in_oldstep + 1
-in_face_end equ in_anim_drawn + 1
+in_railw    equ in_anim_drawn + 1
+in_workw    equ in_railw + 2
+in_buttony  equ in_workw + 2
+in_eraseh   equ in_buttony + 2
+in_linep    equ in_eraseh + 2
+in_art_y    equ in_linep + 2
+in_art_h    equ in_art_y + 2
+in_steps_y  equ in_art_h + 2
+in_step_p   equ in_steps_y + 2
+in_face_end equ in_step_p + 1
 IN_BSS      equ in_face_end - os88_image_end

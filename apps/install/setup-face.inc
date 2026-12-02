@@ -1,30 +1,73 @@
-; Dedicated setup chrome. The page grid inside the white pane is shared with
-; the desktop wizard, including the button, radio, and log hit rectangles.
+; The white sheet spans the fullscreen window. One layout supplies all
+; painting, hit rectangles, and damage, with wider spacing on tall displays.
 in_canvas:
-    push bx
-    push si
     call OSAPI_WM_GEOM
     mov [in_screenw], cx
     mov [in_screenh], dx
     call OSAPI_WM_CONTENT
     mov [in_screenx], ax
     mov [in_screeny], dx
+    mov [in_railx], ax
     mov cx, [in_screenw]
-    sub cx, IN_CANVASW
+    shr cx, 1
     shr cx, 1
     and cx, -8
+    mov [in_railw], cx
     add ax, cx
-    mov [in_railx], ax
-    add ax, IN_RAILW + IN_RAILGAP
     mov [in_workx], ax
-    mov cx, [in_screenh]
-    sub cx, IN_CH
-    shr cx, 1
-    add cx, 6                       ; center the framed sheet and its title
-    add dx, cx
+    neg cx
+    add cx, [in_screenw]
+    mov [in_workw], cx
+
+    add dx, IN_WORKY
     mov [in_worky], dx
-    pop si
-    pop bx
+    add dx, 4
+    mov [in_art_y], dx
+    mov ax, [in_screenh]
+    sub ax, IN_WORKY + IN_FOOTERH + IN_BH + 6
+    mov [in_buttony], ax
+
+    xor ax, ax                      ; extra line spacing, art height, rail pitch
+    mov cx, 48
+    mov dl, IN_STEPP
+    cmp word [in_screenh], 240
+    jbe .spacing
+    mov al, 2
+    mov cl, 112
+    mov dl, 16
+    cmp word [in_screenh], 399
+    jbe .spacing
+    mov al, 4
+    mov cl, 144
+    mov dl, 18
+    cmp word [in_screenh], 599
+    jbe .spacing
+    mov al, 7
+    mov cl, 176
+.spacing:
+    mov [in_art_h], cx
+    add cx, [in_art_y]
+    add cx, 5
+    mov [in_steps_y], cx
+    mov [in_step_p], dl
+    mov cx, ax
+    add cx, IN_RPITCH
+    mov [in_rad+OS88UI_RD_PITCH], cx
+    mov cx, ax
+    add cx, IN_LP
+    mov [in_linep], cx
+    mov cl, IN_NL
+    mul cl
+    add ax, IN_BY
+    mov [in_eraseh], ax
+    ret
+
+; Add the top of body row AL to DX. One layout supplies both live text and
+; its selection-only repaint.
+in_bodyrow:
+    mul byte [in_linep]
+    add dx, IN_L0
+    add dx, ax
     ret
 
 ; Same coordinate contract as OSAPI_WM_CONTENT, with the grid inset in setup.
@@ -71,83 +114,17 @@ in_heading:
 
 in_chrome:
     push si
-    ; Four disjoint strips expose the theme's desktop between the title
-    ; and status bars. The WM supplies white paper underneath the sheet.
-    mov ax, [in_screenx]
+    mov ax, [in_screenx]             ; thin desktop-pattern accent
+    mov cx, ax
+    add cx, [in_screenw]
+    dec cx
     mov bx, [in_screeny]
     add bx, IN_TITLEH
-    mov cx, ax
-    add cx, [in_screenw]
-    dec cx
-    mov dx, [in_worky]
-    sub dx, 18
-    call in_desktop_strip
-    mov bx, [in_worky]
-    add bx, IN_CH + 5
-    mov dx, [in_screeny]
-    add dx, [in_screenh]
-    sub dx, IN_FOOTERH + 1
-    call in_desktop_strip
-    mov bx, [in_worky]
-    sub bx, 17
-    mov dx, [in_worky]
-    add dx, IN_CH + 4
-    mov cx, [in_railx]
-    sub cx, 9
-    call in_desktop_strip
-    mov ax, [in_workx]
-    add ax, IN_CW + 9
-    mov cx, [in_screenx]
-    add cx, [in_screenw]
-    dec cx
-    call in_desktop_strip
-
-    mov al, CBLACK
-    call OSAPI_SET_COLOR
-    mov ax, [in_railx]
-    sub ax, 8
-    mov cx, [in_workx]
-    add cx, IN_CW + 8
-    call OSAPI_GFX_FRAME
-
-    ; The front window's pinstriped title, with an opaque caption centred
-    ; over the stripes. Keep the long horizontal rules thin on 200-line CGA.
-    inc ax
-    dec cx
     mov dx, bx
-    add dx, 4
-    mov di, 4
-.stripe:
-    push ax
-    push bx
-    push cx
-    push dx
-    mov bx, cx
-    call OSAPI_GFX_HLINE
-    pop dx
-    pop cx
-    pop bx
-    pop ax
-    add dx, 2
-    dec di
-    jnz .stripe
-    add bx, 14
-    mov dx, bx
-    call OSAPI_GFX_FILL
-    mov ax, [in_workx]
-    sub ax, IN_RAILGAP / 2
-    mov cx, ax
-    inc bx
-    mov dx, [in_worky]
-    add dx, IN_CH + 3
-    call OSAPI_GFX_FILL
-    mov cx, [in_railx]
-    add cx, (IN_CANVASW - 21 * 8) / 2
-    mov dx, [in_worky]
-    sub dx, 13
-    mov si, in_sheet_caption
-    call in_run
+    add dx, IN_ACCENTH - 1
+    call OSAPI_GFX_DESK
 
+    call in_ink
     mov ax, [in_screenx]
     mov cx, ax
     add cx, [in_screenw]
@@ -156,11 +133,40 @@ in_chrome:
     add bx, IN_TITLEH - 1
     mov dx, bx
     call OSAPI_GFX_FILL
-    mov bx, [in_screeny]
-    add bx, [in_screenh]
-    sub bx, IN_FOOTERH
+    mov bx, [in_worky]
+    sub bx, IN_SHEETH
     mov dx, bx
     call OSAPI_GFX_FILL
+    mov dx, [in_worky]
+    dec dx
+    mov bx, dx
+    call OSAPI_GFX_FILL
+
+    ; Four native-style title stripes with an opaque caption centred over them.
+    mov dx, [in_worky]
+    sub dx, 11
+    mov di, 4
+.stripe:
+    mov ax, [in_screenx]
+    mov bx, cx
+    push cx
+    push dx
+    call OSAPI_GFX_HLINE
+    pop dx
+    pop cx
+    add dx, 2
+    dec di
+    jnz .stripe
+    mov cx, [in_screenw]
+    sub cx, (in_sheet_caption_end - in_sheet_caption - 1) * 8
+    shr cx, 1
+    and cx, -8
+    add cx, [in_screenx]
+    mov dx, [in_worky]
+    sub dx, 11
+    mov si, in_sheet_caption
+    call in_run
+
     mov cx, [in_screenx]
     add cx, 32
     mov dx, [in_screeny]
@@ -172,63 +178,46 @@ in_chrome:
     sub cx, 8 * (in_edition_end - in_edition)
     mov si, in_edition
     call in_run
+
+    mov dx, [in_screeny]
+    add dx, [in_screenh]
+    sub dx, IN_FOOTERH
+    mov bx, dx
+    mov ax, [in_screenx]
+    mov cx, ax
+    add cx, [in_screenw]
+    dec cx
+    call OSAPI_GFX_FILL              ; status band
+    mov ax, [in_workx]
+    dec ax
+    mov cx, ax
+    mov bx, [in_worky]
+    dec dx
+    call OSAPI_GFX_FILL              ; rail divider
+    mov ax, [in_workx]
+    mov cx, ax
+    add cx, [in_workw]
+    dec cx
+    mov bx, [in_worky]
+    add bx, [in_buttony]
+    sub bx, 6
+    mov dx, bx
+    call OSAPI_GFX_FILL              ; button band
+
     mov cx, [in_railx]
+    add cx, IN_LX
     mov dx, [in_screeny]
     add dx, [in_screenh]
     sub dx, 13
     mov si, in_keys
     call in_run
 
-    push es
-    push bp
-    push ds
-    pop es
-    mov ax, (CWHITE << 8) | CBLACK
-    call OSAPI_GFX_BLIT1_PEN
-    mov si, in_chip
-    mov bp, 2
-    mov ax, [in_screenx]
-    add ax, 8
-    mov bx, [in_screeny]
-    add bx, 4
-    mov cx, 16
-    mov dx, 10
-    call OSAPI_GFX_BLIT1
-    mov si, setup_floppy
-    mov bp, 8
-    mov ax, [in_railx]
-    add ax, (IN_RAILW - 64) / 2
-    mov bx, [in_worky]
-    add bx, 4
-    mov cx, 64
-    mov dx, 48
-    call OSAPI_GFX_BLIT1
-    pop bp
-    pop es
-
+    call in_art
     mov byte [in_oldstep], 0xff
     call in_steps
     mov byte [in_anim_drawn], 0
     call in_activity
     pop si
-    ret
-
-; Bounds are inclusive. A short screen can put a sheet against a bar.
-in_desktop_strip:
-    cmp bx, dx
-    ja .out
-    cmp ax, cx
-    ja .out
-    push ax
-    push bx
-    push cx
-    push dx
-    call OSAPI_GFX_DESK
-    pop dx
-    pop cx
-    pop bx
-    pop ax
-.out:
     ret
 
 ; Repaint the two affected labels when a page crosses a stage.
@@ -269,10 +258,8 @@ in_step_label:
     mov bx, ax
     shl bx, 1
     mov si, [in_step_names+bx]
-    mov ah, IN_STEPP
-    mul ah
-    mov dx, [in_worky]
-    add dx, IN_STEPY
+    mul byte [in_step_p]
+    mov dx, [in_steps_y]
     add dx, ax
     mov cx, [in_railx]
     add cx, 8
@@ -311,12 +298,12 @@ in_activity:
     mov byte [in_anim_drawn], 0
     mov si, in_activity_idle
 .draw:
-    mov cx, [in_workx]
-    add cx, IN_CW - 11 * 8
+    mov cx, [in_screenx]
+    add cx, [in_screenw]
+    sub cx, 12 * 8
     mov dx, [in_screeny]
     add dx, [in_screenh]
     sub dx, 13
-    add cx, 32
     call in_run
 .out:
     pop ax
@@ -324,6 +311,7 @@ in_activity:
     ret
 
 in_sheet_caption: db ' Hard Disk Installer ', 0
+in_sheet_caption_end:
 %ifdef PKG_MEGA
 in_edition: db '286+ protected mode   ', IN_REL, 0
 %else
