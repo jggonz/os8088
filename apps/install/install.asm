@@ -275,39 +275,31 @@ in_entry:
     call os88ui_btninit             ; radio rows, or the About card
     xchg ax, bx                     ; (the PRESS is OURS, in front of the
                                     ; library's: in_cls names in_press)
-    cmp byte [in_setup], 0
-    jne .timer
+    ; The loader shows our window after entry returns. Reserve its fullscreen
+    ; geometry now, so even the first paint uses the whole display.
+    call OSAPI_GFX_LOCK
+    mov al, 1
+    call OSAPI_FULLSCREEN
+    jc .occupied
+    mov byte [in_full], 1
+    call OSAPI_GFX_UNLOCK
     cmp byte [in_net], NET_LOOK
-    jne .noask
-.timer:
-    mov ax, 1                       ; enter fullscreen or ask the network
-    call OSAPI_WM_TIMER             ; after the loader shows the window
-.noask:
+    jne .ready
+    mov ax, 1
+    call OSAPI_WM_TIMER
+.ready:
     clc
+    ret
+.occupied:
+    call OSAPI_WM_DESTROY
+    call OSAPI_GFX_UNLOCK
+    call in_art_drop
+    stc
 in_ret:
     ret
 
-; in_ontimer - dedicate the display first, then ask the network if present
-; in:  SI = the window, the gfx lock held (W_ONCLICK's environment)
+; W_ONTIMER runs with the graphics lock held.
 in_ontimer:
-    cmp byte [in_setup], 0
-    je .network
-    cmp byte [in_full], 0
-    jne .network
-    mov bx, si
-    mov byte [in_full], 1           ; fullscreen paints before it returns
-    mov al, 1
-    call OSAPI_FULLSCREEN
-    jnc .later
-    mov byte [in_full], 0           ; the desktop window is still usable
-    jmp short .network
-.later:
-    cmp byte [in_net], NET_LOOK
-    jne in_ret
-    mov ax, 1
-    call OSAPI_WM_TIMER
-    ret
-.network:
     cmp byte [in_net], NET_LOOK
     jne in_ret
     call in_netck
@@ -1308,6 +1300,7 @@ in_fire:
     ; --- Cancel, Skip or Close ---
     cmp byte [in_page], P_APPS
     je in_skipapps
+in_close_setup:
     call in_release
     mov bx, si
     call OSAPI_WM_CLOSE             ; DEFERRED, and the negotiator is not asked
@@ -2854,7 +2847,7 @@ in_hex2:
 in_tpl:     dw 148, 24, IN_W, IN_H
             dw in_ttl, in_cls
 ; its CLASS (SPEC.md 11.104): every handler, and the flags it is born with
-    OS88_CLASS in_cls, 0, PAINT, in_paint, ONKEY, in_onkey, \
+    OS88_CLASS in_cls, WF_NOANIM, PAINT, in_paint, ONKEY, in_onkey, \
                ONCLICK, in_press, ABOUT, in_about, ONCLOSE, in_onclose, \
                ONMOUSEUP, in_onup, ONTIMER, in_ontimer, ONDRAG, in_ondrag, \
                ONWAKE, in_wire_wake

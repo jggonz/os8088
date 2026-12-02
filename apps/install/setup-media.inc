@@ -106,7 +106,6 @@ in_b_wire:
 in_wire_next:
     cmp byte [in_wirepick], 0
     je .done
-    call in_leave_full
     mov byte [in_wirepost], 1
     mov bx, si
     call OSAPI_WM_WAKE              ; PKG_START takes the gfx lock itself.
@@ -137,7 +136,7 @@ in_wire_wake:
     call in_gohome
     popf
     pop si
-    jnc .out
+    jnc in_close_setup            ; transfer to the catalog, release the fullscreen owner
     mov byte [in_wirefail], 1
     mov byte [in_wirepick], 0
     call OSAPI_GFX_LOCK
@@ -180,7 +179,7 @@ in_wire_intro:    db 'The Wire lists optional os8088 packages.', 0
 in_wire_skip:     db 'Finish setup', 0
 in_wire_open:     db 'Open The Wire', 0
 in_wire_how:      db 'Use Add to Disk and pick your hard disk.', 0
-in_wire_return:   db 'Close The Wire to return and restart.', 0
+in_wire_return:   db 'When done, choose Restart in System.', 0
 in_wire_error:    db 'Could not start The Wire. Retry or finish.', 0
 in_wire_system:   db 'SYSTEM', 0
 in_wire_client:   db 'THEWIRE.O88', 0

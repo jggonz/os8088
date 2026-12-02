@@ -4223,7 +4223,9 @@ wm_fullscreen:
                                 ; (SPEC.md 39.17.1), which is the primary on a
                                 ; machine with one
     or word [bx+W_FLAGS], WF_FULL
-                                ; Raise it AND draw it WHOLE. Not wm_front:
+    test byte [bx+W_FLAGS], 2   ; A hidden entry window has no pixels yet.
+    jz .armed                   ; Its first wm_show draws the full surface.
+                                ; Raise a visible window AND draw it WHOLE. Not wm_front:
                                 ; that asks wm_obscured whether anything was
                                 ; on top of us and draws only the title bar
                                 ; when nothing was - a question about the rect
@@ -4239,6 +4241,7 @@ wm_fullscreen:
     call wm_top_dbp             ; BP = the outgoing front (may be us)
     mov al, 1                   ; a new frame has no pixels on screen
     call wm_raise
+.armed:
     pop di
     pop bp
     jmp short .ok

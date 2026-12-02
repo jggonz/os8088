@@ -82,23 +82,6 @@ in_work:
     call OSAPI_WM_CONTENT
     ret
 
-; SI = the wizard, lock held. The fullscreen paint reads in_full immediately.
-in_leave_full:
-    push ax
-    push bx
-    cmp byte [in_full], 0
-    je .out
-    mov byte [in_full], 0
-    mov bx, si
-    xor al, al
-    call OSAPI_FULLSCREEN
-    jnc .out
-    mov byte [in_full], 1
-.out:
-    pop bx
-    pop ax
-    ret
-
 in_heading:
     mov si, [in_head]
     cmp byte [in_full], 0

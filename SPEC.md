@@ -21143,7 +21143,9 @@ entire screen and reports "covered" to everyone beneath it.
   W_X/W_Y/W_W/W_H into `wm_fs_save` (4 words, .bss), store BX in `wm_fs`
   (word, .bss, 0 = none — **the** fullscreen latch), set the frame to
   (0, 0, `[vid_w]`, `[vid_h]`), set WF_FULL, `wm_front` (raises + repaints
-  under the held lock). Re-entering with the same window is CF=0 no-op.
+  under the held lock). A hidden window reserves the display and its full
+  geometry without painting. The loader's normal show performs the first
+  paint after registering the instance. Re-entering with the same window is CF=0 no-op.
 - **Exit** (AL=0, BX = win ptr): `[wm_fs]` zero → CF=0 no-op. `[wm_fs]`
   non-zero and ≠ BX → **CF=1, nothing changes** — the screen is somebody
   else's and is not yours to put down. Else restore the saved geometry into
@@ -241122,13 +241124,18 @@ in HDI_GO, so even a mounted apps floppy is skipped. Network installation
 uses the existing release tree. After installation, Setup can open The Wire's
 installed catalog client when the network driver offers sockets. The user
 chooses packages and their destination with the client's Add to Disk action.
+A successful handoff closes Setup and leaves System > Restart available
+when package installation is complete.
 
 #### 117.11.2 Fullscreen wizard layout
 
-`INSTALL.O88` opens the dedicated face when its shortcut passes the exact
-`SETUP` argument. The first window timer requests fullscreen through §11.2.
-If the request is refused, the same pages fit in the desktop installer window.
-Plain launches and `CHECK` keep the desktop face.
+Every interactive entry into `INSTALL.O88` reserves the display under the
+graphics lock, while its newly created window is still hidden (§11.2).
+Its first visible paint covers the whole viewport. Another fullscreen owner
+keeps its display, and the installer releases its hidden window and returns.
+The `SETUP` argument enables the dedicated media and driver choices. Desktop
+and Control Panel launches keep their ordinary install or upgrade workflow.
+A `CHECK` that has nothing to install still exits before opening a window.
 
 The fullscreen sheet spans the live viewport. Its left quarter holds the
 illustration and stage list. The page, divider, bottom action row and key
@@ -241136,8 +241143,9 @@ hints anchor to the remaining space. Art is fitted inside the rail before
 packing. CGA (640 × 200), Hercules (720 × 348) and EGA (640 × 350) have
 separate rasters for their 4:3 CRT pixel shapes. VGA and VESA use
 square-pixel cuts. Monochrome cards receive their native bit polarity.
-The white sheet uses the desktop's patterned ground, System chip, pinstriped
-title, inverse selection and standard buttons.
+One header carries the System chip and kernel edition. Each page uses its
+own heading, inverse selections and standard action buttons. The fullscreen
+owner supplies the surface from the first visible frame.
 
 N/P select a row, B goes back, and Enter takes the default action. Cursor
 keys also work when the OS passes them to the application. T or a click
