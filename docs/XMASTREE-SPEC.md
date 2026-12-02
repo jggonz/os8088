@@ -394,6 +394,29 @@ cell per dot; fire steps a 3-frame flame; the cat idles every few seconds;
 twinkle toggles a few bulbs. Auto quality is Low on an 8088/8086
 (`OSAPI_CPU_INFO`), Normal otherwise.
 
+7.4.0 **A full queue and the snow** (qa1-17).
+- **A full queue is never the whole window.** When all `XT_Q_MAX` entries
+  are taken, the new rect absorbs the queued entry of its own side whose
+  union with it grows least (`ovl_xt_q_absorb`). A chrome union may not
+  meet the room. `xt_invalidate_all` is left only for a side with no
+  entry at all.
+- **One rect per snow step.** A step dirties the bounding box of the dots
+  it moved, old and new places, in the room's single glass pane, named in
+  display space. The dots are spread over the whole pane, so bands would
+  not reduce the area.
+- **No step behind its own last.** While the last step's box is still
+  queued, the next step waits.
+- **Strip culling.** `xr_dots` skips a dot's rows outside the strip before
+  `xr_gplot`'s glass-mask multiply. Before this, every small strip ran all
+  40 dots through it, and the learned strip shrank to 8 rows.
+- **XT measurement, Snow and Fire** (`tests/xmrt/xmfx.py`, 12 s):
+
+  | quality | steps | whole-window repaints | longest still | tick gap |
+  |---|---|---|---|---|
+  | High | 26 | 0 | 0.5 s | 78 ms |
+  | Normal | 29 | 0 | 0.5 s | 71 ms |
+  | High, at the old head | 2 | 2 | 7.3 s | 333 ms |
+
 7.4.1 **Input before animation** (qa1-14). Snow, fire, the cat and twinkle
 stand still while a dialog or a selector is up (`xt_ui_modal`); the music
 plays on. No effects step runs within 2 timer ticks of a key or a click

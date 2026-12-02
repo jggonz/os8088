@@ -832,6 +832,11 @@ _xr_dots:
 .dy:
     cmp dx,[xr_rows]
     jae .nx
+    mov bx,dx                       ; qa1-17: a row outside the strip is skipped
+    add bx,[xr_vy]                  ; here, before xr_gplot's glass-mask MUL
+    sub bx,[bx_y0]                  ; (a small strip ran all 40 dots through it)
+    cmp bx,[bx_h]
+    jae .ndy
     push ax
     mov cl,[bp+8]
 .dx:
@@ -840,6 +845,7 @@ _xr_dots:
     dec cl
     jnz .dx
     pop ax
+.ndy:
     inc dx
     dec ch
     jnz .dy
