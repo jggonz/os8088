@@ -7,8 +7,8 @@ The wizard is the only face the install engine has (SPEC.md 52.10.4.4), so
 every row that installs drives it - the ones that START it from the Control
 Panel's Install button through tests/instdeep.py's open_installer, and
 tests/install.py, which double-clicks the file. One copy of its geometry and
-its page numbers, read out of apps/install/install.asm and the package's own
-map, rather than one per row that can drift.
+its page numbers, live button rectangles and window flags, read from the
+assembly and the package's own map.
 
 Every page is read out of the package's own memory ([in_page], through the
 window record's segment and build/install.map), so a click that did not land
@@ -42,8 +42,6 @@ P = {n: const(n) for n in ("P_WELCOME", "P_DRIVE", "P_SLOT", "P_MODE",
                             "P_CONFIRM", "P_APPS", "P_DONE", "P_STOP",
                             "P_BUSY", "P_DRIVERS", "P_MEDIA", "P_WIRE")}
 NAMES = {v: k for k, v in P.items()}
-BX0, BW, BGAP, BY, BH = (const(n) for n in
-                         ("IN_BX0", "IN_BW", "IN_BGAP", "IN_BY", "IN_BH"))
 LOGN, LOGC = const("IN_LOGN"), const("IN_LOGC")
 BACK, NEXT, CANCEL = 0, 1, 2
 
@@ -92,8 +90,8 @@ class Wizard(object):
         self.m, self.click, self.i, self.x, self.y = m, click, i, x, y
         self.until = until or marty_until(m)
         self.key = key or m.key
-        base = (sym or m.sym)("wm_wins") + i * geom.WIN_SIZE
-        self.seg = struct.unpack("<H", bytes(m.read(base + geom.W_SEG, 2)))[0]
+        self.base = (sym or m.sym)("wm_wins") + i * geom.WIN_SIZE
+        self.seg = struct.unpack("<H", bytes(m.read(self.base + geom.W_SEG, 2)))[0]
 
     def mem(self, name, n, add=0):
         # the region is a SELECTOR on kern_mega (docs/BOCHS.md): m.lin
@@ -114,9 +112,15 @@ class Wizard(object):
     def caption(self):
         return self.mem("in_cap", 48).split(b"\0")[0].decode("latin-1")
 
+    def fullscreen(self):
+        flags, = struct.unpack("<H", bytes(self.m.read(self.base + geom.W_FLAGS, 2)))
+        return bool(flags & geom.WF_FULL)
+
     def button(self, n):
-        x0, y0 = self.x + 1, self.y + geom.TITLE_H
-        self.click(x0 + BX0 + n * (BW + BGAP) + BW // 2, y0 + BY + BH // 2)
+        left, top, right, bottom = struct.unpack("<4H", self.mem("in_rects", 8, n * 8))
+        if left >= right or top >= bottom:
+            raise AssertionError(f"INSTALL button {n} has no live rectangle")
+        self.click((left + right) // 2, (top + bottom) // 2)
 
     def wait(self, want, what, limit=60.0):
         def ok():

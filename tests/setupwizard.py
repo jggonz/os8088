@@ -17,6 +17,7 @@ sys.path.insert(0, "tools")
 import instdeep
 import instwiz
 import os88build
+import os88geom
 import os88marty
 import os88ui
 
@@ -157,15 +158,19 @@ def run_case(root, network):
         if network:
             ui.press("KeyN")
             expect(wiz, "in_wirepick", 1, "Open The Wire to be selected")
+            # This fixture has one fixed disk. Setup frees its package after
+            # launching The Wire, so resolve the target before taking the handoff.
+            assert os88geom.drive_ordinal(ui.m, "C") is not None, "target C: is missing"
+            target_drive = ord("C") - ord("A")
             ui.press("Enter", done=False)
             wire = ui.wait_window("The Wire", limit=90)
-            wiz.wait(P["P_DONE"], "after opening The Wire")
-            expect(wiz, "in_full", 0, "Setup to leave fullscreen for The Wire")
+            wiz.until(lambda: "Install os8088" not in ui.titles(),
+                      "Setup to close after opening The Wire", 30)
             slot = ui.m.read(ui.m.sym("wm_owner") + wire.i, 1)[0]
             wire_drive = ui.m.read(ui.m.sym("inst_fdrv") + slot, 1)[0]
             wire_folder, = struct.unpack("<H", bytes(ui.m.read(
                 ui.m.sym("inst_fcwd") + 2 * slot, 2)))
-            assert wire_drive == wiz.byte("in_tdrv"), "Wire launched off the setup disk"
+            assert wire_drive == target_drive, "Wire launched off the setup disk"
         assert Path(ui.m.flush()["path"]).read_bytes() == source_bytes, (
             "installation modified the running setup disk")
 

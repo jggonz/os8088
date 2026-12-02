@@ -95,18 +95,9 @@ class Wizard(IW.Wizard):
     def __init__(self, ui, w):
         self.ui = ui
         IW.Wizard.__init__(self, ui.m, ui.mo.click, w.i, w.x, w.y)
-        self.w = w
 
-    def install(self, want, what, limit=900.0, move=False):
-        """Install, from Confirm: the Installing page writes its log while
-        the verb runs and STAYS when it answers, Next live (SPEC.md 117.1),
-        until Next goes on to the page the answer named.
-
-        `move` DRAGS THE WINDOW before that Next. A drag is replayed from the
-        drag cache with no W_PAINT (SPEC.md 11.96.12.0), so a wizard that
-        laid its buttons out only when it painted hit-tested the press
-        against where the window USED to be: "Finished - click Next", and
-        Next did nothing until a minimize and restore repainted it."""
+    def install(self, want, what, limit=900.0):
+        """Watch the fullscreen copy and advance using the live Next button."""
         if getattr(self.m, "bochs", False):
             # kern_mega under Bochs copies both disks in seconds: the click's
             # own guest-paced settle would spend the copy before the first
@@ -122,14 +113,7 @@ class Wizard(IW.Wizard):
         bar = BarWatch(self.m)
         lines = self.ended(what, limit=limit, sample=bar.sample)
         bar.verdict(what)
-        if move:
-            x0, y0 = self.w.x, self.w.y
-            self.w = self.ui._refresh(self.ui.drag_window(self.w, 48, 24))
-            self.x, self.y = self.w.x, self.w.y
-            print("  MOVED      the window %d,%d -> %d,%d, no repaint"
-                  % (x0, y0, self.w.x, self.w.y))
-        self.next(want, "after Next on the log" + (" - at the window's NEW "
-                  "place" if move else ""))
+        self.next(want, "after Next on the log")
         return lines
 
 
@@ -260,6 +244,7 @@ def main():
         ui.ready()                               # ...and the saver OFF: an
         wz = launch_wizard(ui, "A:/INSTALL.O88") # install is minutes untouched
         wz.wait(P["P_WELCOME"], "on launch")
+        assert wz.fullscreen(), "the desktop installer is not fullscreen"
         if wz.byte("in_sysboot"):
             sys.exit("install: FAIL - a floppy-booted machine was offered an "
                      "UPGRADE (OSAPI_VOL_SYS, SPEC.md 117.5)")
@@ -281,8 +266,7 @@ def main():
                 "the Down key to pick Erase", limit=20.0)
         print("  MODE       Down picked Erase")
         wz.next(P["P_CONFIRM"], "after keep or erase")
-        log = wz.install(P["P_DONE"], "after Install: both disks copied",
-                         move=True)
+        log = wz.install(P["P_DONE"], "after Install: both disks copied")
         sums = [ln for ln in log if ln.startswith("Copied ")]
         m_ = re.match(r"Copied (\d+) files, (\d+) KB", sums[0]) if sums \
             else None
@@ -359,6 +343,7 @@ def main():
         ui.ready()
         wz = launch_wizard(ui, "C:/INSTALL.O88")
         wz.wait(P["P_WELCOME"], "on launch, from C:")
+        assert wz.fullscreen(), "the desktop installer is not fullscreen"
         if not wz.byte("in_sysboot"):
             sys.exit("install: FAIL - booted from C: and not offered an "
                      "UPGRADE (SPEC.md 117.5)")
