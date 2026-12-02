@@ -7756,8 +7756,8 @@ xtmp3: x3xt
 
 # INSTALL (SPEC.md 117): the setup wizard, in the root of every kern_big
 # system disk ($(SYSINST)). It installs nothing itself - OSAPI_DRV_USE and
-# HDD.DRV's HDV_TOOL reach the Control Panel's own engine - so its only
-# dependencies are the SDK and the two shared includes.
+# HDD.DRV's HDV_TOOL reach the Control Panel's own engine - so the package supplies
+# the pages, artwork and input handling for that engine.
 #
 # THE RELEASE is the first line of apps/install/OS88VER.TXT (SPEC.md 117.10.1),
 # which the release skill writes, and INURL is where the published tree is
@@ -7775,7 +7775,7 @@ INURLBASE := http://os8088.com/net/
 INURL := $(INURLBASE)big/
 INMEGAURL := $(INURLBASE)mega/
 INEMUURL := $(INURLBASE)emu/
-IN_SRC := apps/install/install.asm $(filter-out apps/install/setup-art.inc,$(wildcard apps/install/*.inc))
+IN_SRC := apps/install/install.asm $(wildcard apps/install/*.inc)
 IN_INC := -I apps/install/ -I apps/ -I drivers/httpfs/ -I drivers/net/
 
 $(BUILD)/install.bin: $(IN_SRC) apps/os88api.inc apps/os88ui.inc \
