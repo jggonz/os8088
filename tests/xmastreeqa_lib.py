@@ -127,6 +127,19 @@ class QA(Drive):
     def dlg(self):
         return self.word("_xu_dlg")
 
+    def widgets(self):
+        """the package's widget table (xmdrive's copy stops at 64; since fix
+        round A the table is 96 entries - qa1-04)"""
+        nw = self.word("_xu_nw")
+        if not 0 < nw <= 96:
+            return []
+        x, y = self.words("_xu_wx", nw), self.words("_xu_wy", nw)
+        w, h = self.words("_xu_ww", nw), self.words("_xu_wh", nw)
+        k, a = self.bytes_("_xu_wk", nw), self.bytes_("_xu_wa", nw)
+        n, f = self.bytes_("_xu_wn", nw), self.bytes_("_xu_wf", nw)
+        return [dict(i=i, x=x[i], y=y[i], w=w[i], h=h[i], k=k[i], a=a[i], n=n[i], f=f[i])
+                for i in range(nw)]
+
     def labels(self):
         out = []
         for wd in self.widgets():

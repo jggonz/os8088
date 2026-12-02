@@ -59,6 +59,31 @@ def change(D, what, card, page=0):
     D.click(A_CARD, card, settle=0.5)
 
 
+def chg(D, what, id_, ans):
+    """Decorate > Change <what>... -> card id_ (1-based, any page) -> answer
+    the question if one comes; returns the question's lines (None if none)"""
+    from xmastreeqa_tour import goto_page
+    D.drain()
+    D.ui.menu_pick("Decorate", "Change %s..." % what)
+    D.wait(lambda: D.find(A_CARD) is not None, "the selector", 60)
+    D.drain()
+    goto_page(D, (id_ - 1) // 8)
+    scr = D.scr()
+    D.click(A_CARD, (id_ - 1) % 8, settle=0.8)
+    guest(D.m, 1)
+    if D.scr() == scr and D.dlg() == D_NONE and D.find(A_CARD, (id_ - 1) % 8) is not None:
+        D.click(A_CARD, (id_ - 1) % 8, settle=0.5)   # the first click selected it: the second uses it
+    guest(D.m, 3)
+    q = None
+    if D.dlg() == D_ASK:
+        q = D.question()
+        answer(D, ans)
+    if not ans.lower().startswith("cancel"):
+        D.wait_scr(S_EDIT, "editor", 180)
+        D.drain(180)
+    return q
+
+
 def main():
     with session() as (ui, D):
         m = D.m
