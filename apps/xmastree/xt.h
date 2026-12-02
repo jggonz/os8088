@@ -177,6 +177,10 @@ int  xt_queue_big(void);        /* 1 = a large repaint is in flight */
 int  xt_render_slice(void);     /* lock held, clip armed: 1 = more remains */
 void xt_kick(void);             /* post a wake: the queue drains from onwake */
 void xt_flush(void);            /* lock-held callbacks: draw a slice NOW */
+int  xt_flush_room(void);       /* the UI's click, before its rebuild: the room
+                                 * rect it changed as ONE strip (round 2 (a)) */
+extern int xt_one;              /* that flush: one strip, a room rect to XT_ONE_ROWS */
+#define XT_ONE_ROWS    96
 extern int xt_slice_bytes_max;  /* measurement: the largest slice spent */
 
 /* ---- the editor overlay (7.1): selection and placement preview ---------- */
@@ -339,6 +343,8 @@ void xt_pf_mark(int i);
 void xt_pf_span(int i, int from);
 unsigned xt_pf_elapsed(int from);   /* since mark[from], <= 65535 (55 ms) */
 void xt_perf_input(void);       /* UI: call where an input starts work */
+void xt_perf_input_up(void);    /* a mouse-up: only when no input is still drawing */
+void xt_perf_settle(void);      /* an input's callback ends: drained -> DONE */
 void xt_perf_reset(void);       /* zero every max */
 
 /* ---- SEAMS: each lane's module defines these; xt_stub.c holds the bodies

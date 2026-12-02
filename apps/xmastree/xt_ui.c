@@ -361,6 +361,9 @@ int xt_ui_click(int x, int y)
     xu_arrows_go(0);
     xu_locked = 1;
     xu_click(x, y);
+    /* a placed item, before the rebuild (round 2 (a)) - the editor's own
+     * click only: a selector's or a dialog's (a load) keeps the stack shallow */
+    if (xu_scr == XU_S_EDIT && !xu_dlg && !xu_pend_go && !xt_loading) xt_flush_room();
     xu_sync();
     xu_locked = 0;
     return 0;

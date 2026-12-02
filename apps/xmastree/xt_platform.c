@@ -241,12 +241,13 @@ void os88_onclick(int x, int y, void *win)
     else xt_ui_click(x, y);             /* the UI says what it dirtied */
     xt_cbn--;
     xt_flush();
+    xt_perf_settle();
 }
 
 void os88_onmouseup(int x, int y, void *win)
 {
     (void)win;
-    xt_perf_input();
+    xt_perf_input_up();
     xt_ui_mouseup(x, y);
     xt_flush();
 }

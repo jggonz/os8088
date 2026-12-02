@@ -406,6 +406,17 @@ those are the only rects invalidated (`xu_echo`). XT target: key to echo
 <= 150 ms at any effects setting; nine letters at 5 keys/s lose none
 (`tests/xmrt/xmtype.py`).
 
+7.4.2 **The click's own strip first** (round 2 (a)). An editor click that
+changed the room (a placement, a selection, a preview going off) draws the
+room rect it queued as ONE strip, a placed item whole (`XT_ONE_ROWS`), from
+inside the click, before the widget rebuild (`xt_flush_room`, in
+`xt_ui_click`). The chrome the click changed follows in the click's slice and
+the wakes. A selector's or a dialog's click does not flush early: its load
+keeps the stack shallow. A mouse-up restarts the stopwatch only when no
+input is still drawing (`xt_perf_input_up`). The click's room strip is not
+its DONE (`xt_perf_settle` at the callback's end). XT: placement first
+feedback 73-91 ms (`tests/xmrt/xmperf.py`, `xmprof.py --place`).
+
 7.5 **Interfaces** the renderer gives the other lanes are in `xt.h` (section 13).
 
 ## 8. Interface and flows
