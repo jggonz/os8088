@@ -185,6 +185,27 @@ class QA(Drive):
         self.ui.press(key)
 
 
+def quit_app(q, ui, secs=90):
+    """Ctrl+Q; answer an unsaved-changes question with Don't save; wait until
+    the window is gone. Returns the question's lines if one was asked."""
+    asked = None
+    q.m.ctrl("KeyQ")
+    guest(q.m, 2)
+    gone = lambda: not [w for w in ui.windows() if "Decorator" in str(w)]  # noqa: E731
+    for _ in range(int(secs)):
+        if gone():
+            break
+        try:
+            if q.word("_xu_dlg") == D_ASK:
+                asked = [q.cstr("_xu_dq", 0), q.cstr("_xu_dq", 64)]
+                q.answer(1, settle=2)           # Don't save
+                continue
+        except Exception:
+            pass
+        guest(q.m, 1)
+    return asked
+
+
 def open_app(ui, name="B:/XMASTREE.O88", limit=180):
     ui.open_drive(name[0])
     return ui.path(name, limit=limit)
