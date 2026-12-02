@@ -46,7 +46,9 @@ def save(D, slot, name, expect_replace=False, replace_answer="Replace"):
     # clear the name field and type ours
     for _ in range(16):
         D.key("Backspace", settle=0.05, drain=False)
-    D.ui.type(name, done=False)
+    for ch in name:                     # one key at a time, with guest time to take it
+        D.m.type_text(ch)
+        guest(D.m, 0.15)
     D.drain()
     field = D.find(A_FIELD)
     D.click(A_OK, settle=2)
@@ -97,7 +99,7 @@ def session_a():
         mid = sorted(cells, key=lambda c: abs(c[0] - gw / 2) + abs(c[1] - gh / 2))
         place(D, 1, tx + mid[0][0] * 4 + 2, ty + mid[0][1] * 4 + 1, var=3)
         place(D, 6, tx + mid[30][0] * 4 + 2, ty + mid[30][1] * 4 + 1)
-        place(D, 10, tx + tm["tops"][0][0], ty + tm["tops"][0][1] - 4)
+        place(D, 10, tx + tm["tops"][0][0], ty + tm["tops"][0][1] + 2)
         grid = D.surface()
         fl = [(cx * 8 + 4, cy * 8 + 4) for cy in range(34, 41) for cx in range(36, 54) if grid[cy][cx] == 2]
         wl = [(cx * 8 + 4, cy * 8 + 4) for cy in range(4, 14) for cx in range(30, 52) if grid[cy][cx] == 1]
@@ -118,8 +120,9 @@ def session_a():
         D.shot("vga-saved-status", box=(0, 438, 640, 16), zoom=2, evidence=True)
         # slot 2: the tree changes, decorations removed
         change(D, "Tree", 7)
-        ask(D)
-        answer(D, "Remove")
+        guest(m, 3)
+        if D.dlg() == D_ASK:
+            answer(D, "Remove")
         D.wait_scr(S_EDIT, "editor", 120)
         D.drain(180)
         D.click(A_TAB, 1)
@@ -136,8 +139,9 @@ def session_a():
         saved[2] = save(D, 2, "Pine Snow")
         # slot 3: the room changes, start bare
         change(D, "Space", 0)
-        ask(D)
-        answer(D, "Start bare")
+        guest(m, 3)
+        if D.dlg() == D_ASK:
+            answer(D, "Start bare")
         D.wait_scr(S_EDIT, "editor", 120)
         D.drain(180)
         grid = D.surface()

@@ -145,7 +145,9 @@ class QA(Drive):
         return self.b("_xu_sb", 64).split(b"\0")[0].decode("latin-1")
 
     def question(self):
-        return [self.b("_xu_sq", 64, i * 64).split(b"\0")[0].decode("latin-1") for i in range(2)]
+        """the open question's two lines (xu_dq; xu_sq is the selector's scratch)"""
+        nm = "_xu_dq" if "_xu_dq" in self.S else "_xu_sq"
+        return [self.b(nm, 64, i * 64).split(b"\0")[0].decode("latin-1") for i in range(2)]
 
     def focus(self):
         return self.word("_xu_fa"), self.word("_xu_fn")
@@ -173,6 +175,22 @@ class QA(Drive):
         guest(m, 0.2)
         m.key(mod, down=False, up=True)
         guest(m, settle)
+        self.drain()
+
+    def slow_drag(self, x0, y0, x1, y1, steps=6, dwell=0.25):
+        """a player's drag: press, move in steps with guest time between them
+        (the package polls the pointer from its timer), release"""
+        mo, m = self.mo, self.m
+        mo.to(x0, y0)
+        guest(m, 0.3)
+        mo._sep()
+        mo._edge(True)
+        guest(m, dwell)
+        for k in range(1, steps + 1):
+            mo.to(x0 + (x1 - x0) * k // steps, y0 + (y1 - y0) * k // steps, l=True)
+            guest(m, dwell)
+        mo._edge(False)
+        guest(m, 0.5)
         self.drain()
 
     def wait(self, cond, what, secs=60):

@@ -29,6 +29,7 @@ def grab(D):
 
 
 def frames(D, secs, step=0.5):
+    D.mo.to(620, 470)
     out = []
     for _ in range(int(secs / step)):
         guest(D.m, step)
@@ -65,7 +66,10 @@ def set_quality(D, v):
     D.drain()
     D.click(A_OPT, 40 + v)
     q = D.word("_xt_quality")
-    D.click(A_OK)
+    if D.find(A_OK) is not None:
+        D.click(A_OK)
+    else:                                   # qa1-04: no Done button in the editor; Esc closes it
+        D.key("Escape")
     D.wait_dlg(D_NONE, "Settings closed")
     return q
 
@@ -86,12 +90,13 @@ def main():
         # a light string and a gift, so twinkle has bulbs and snow has an item to avoid
         place(D, 15, tx + tm["w"] // 2, ty + tm["h"] // 2, label="light string")
         D.key("Escape")
+        D.click(A_TAB, 1)                       # focus leaves the room (its focus ring is in the room)
+        D.mo.to(620, 470)                       # the pointer parked on the dock
         guest(m, 2)
         D.drain()
         base = grab(D)
         sc0 = D.scene()
         # ---------------- fire ----------------
-        D.click(A_TAB, 1)
         fire = D.find(A_FIRE)
         check("London: Fire is enabled and off", fire and not fire["f"] & F_DIS and not fire["f"] & F_ON, fire)
         D.click(A_FIRE)

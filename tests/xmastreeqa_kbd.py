@@ -41,21 +41,30 @@ def focused(D):
 
 
 def cursor_to(D, lx, ly):
-    """walk the keyboard cursor to room point (lx, ly): Shift+arrows by 8, arrows by 1"""
-    for _ in range(80):
+    """walk the keyboard cursor to room point (lx, ly). Shift+arrow (the
+    8-px step) does nothing on the XT's 83-key keyboard (qa1-09), so a long
+    way is walked the way a player would: HOLD the arrow (typematic repeat),
+    then single presses for the last pixels."""
+    m = D.m
+    rep.setdefault("cursor_walks", [])
+    for _ in range(6):
         cx, cy = D.word("_xu_kx"), D.word("_xu_ky")
         dx, dy = lx - cx, ly - cy
         if dx == 0 and dy == 0:
             return True
-        if abs(dx) >= 8:
-            k(D, "ArrowRight" if dx > 0 else "ArrowLeft", shift=True)
-        elif dx:
-            k(D, "ArrowRight" if dx > 0 else "ArrowLeft", abs(dx))
-        if abs(dy) >= 8:
-            k(D, "ArrowDown" if dy > 0 else "ArrowUp", shift=True)
-        elif dy:
-            k(D, "ArrowDown" if dy > 0 else "ArrowUp", abs(dy))
-    return False
+        for d, pos, neg in ((dx, "ArrowRight", "ArrowLeft"), (dy, "ArrowDown", "ArrowUp")):
+            if abs(d) > 6:
+                c0 = int(m.status()["cycles"])
+                m.key(pos if d > 0 else neg, down=True, up=False)
+                guest(m, 0.5 + (abs(d) - 3) / 10.0)
+                m.key(pos if d > 0 else neg, down=False, up=True)
+                guest(m, 0.3)
+                D.drain()
+                rep["cursor_walks"].append((d, round((int(m.status()["cycles"]) - c0) / M.GUEST_HZ, 1),
+                                            (D.word("_xu_kx"), D.word("_xu_ky"))))
+            elif d:
+                k(D, pos if d > 0 else neg, abs(d))
+    return (D.word("_xu_kx"), D.word("_xu_ky")) == (lx, ly)
 
 
 def tab_to(D, act, n=None, limit=14):
@@ -204,7 +213,9 @@ def main():
         D.wait_dlg(D_SAVE, "Save by Ctrl+S")
         for _ in range(16):
             D.key("Backspace", settle=0.05, drain=False)
-        ui.type("Keys Only", done=False)
+        for ch in "Keys Only":
+            m.type_text(ch)
+            guest(m, 0.15)
         D.drain()
         k(D, "Enter")
         M.until(m, lambda _: D.dlg() == D_NONE and D.idle(), "save", guest=120)

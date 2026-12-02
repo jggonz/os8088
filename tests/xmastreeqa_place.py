@@ -42,6 +42,7 @@ def hover(D, lx, ly):
 
 def place(D, def_, lx, ly, expect=True, label=None, var=None):
     """pick def (if not the tool), hover, click at room-logical (lx, ly)"""
+    place.prev = D.scene()["items"]
     if D.tool() != def_:
         D.pick(def_)
     if var is not None:
@@ -54,7 +55,8 @@ def place(D, def_, lx, ly, expect=True, label=None, var=None):
     guest(D.m, 0.4)
     D.drain()
     sc = D.scene()
-    new = [it for it in sc["items"] if it["slot"] not in [i["slot"] for i in place.prev]] if sc["n"] > n0 else []
+    key = lambda i: (i["slot"], i["def_"], i["var"], i["x"], i["y"], i["attach"])  # noqa: E731
+    new = [it for it in sc["items"] if key(it) not in [key(i) for i in place.prev]] if sc["n"] > n0 else []
     place.prev = sc["items"]
     nm = label or deco(def_)["name"]
     if expect:
@@ -142,7 +144,9 @@ def main():
         it, pv, msg = place(D, 13, tx + tm["w"] // 2, ty + tm["h"] // 2, label="tinsel garland")
         if it:
             check("tinsel is on a DRAPE path", it["attach"] & 15 == S_DRAPE_B, it)
-        it, pv, msg = place(D, 14, tx + tm["w"] // 2, ty + tm["h"] // 3, label="bead garland")
+        it, pv, msg = place(D, 14, tx + tm["w"] // 2, ty + tm["h"] // 3, label="bead garland",
+                            expect=tm["ndrape"] > 1)
+        rep["bead_msg"] = msg
         if it:
             check("beads are on a DRAPE path", it["attach"] & 15 == S_DRAPE_B, it)
         it, pv, msg = place(D, 15, tx + tm["w"] // 2, ty + tm["h"] // 2, label="light string")
@@ -159,6 +163,8 @@ def main():
                     x, y = cx * 8 + 4, cy * 8 + 4
                     if all(0 <= cy + dy < 42 and 0 <= cx + dx < 56 and grid[cy + dy][cx + dx] == kind
                            for dy in range(-(h // 2), h - h // 2) for dx in range(-(w // 2), w - w // 2)):
+                        if not 48 <= x <= 400:
+                            continue
                         if tb[0] - 40 <= x <= tb[2] + 40 and tb[1] - 30 <= y <= tb[3] + 20:
                             continue
                         if any(abs(x - a) < 70 and abs(y - b) < 50 for a, b in avoid):
@@ -249,9 +255,14 @@ def main():
             check("] brings it to the front of its layer", seqs2[s] == max(seqs2[k] for k in fl), (seqs[s], seqs2[s], {k: seqs2[k] for k in fl}))
             check("[ sends it to the back", seqs3[s] == min(seqs3[k] for k in fl), (seqs3[s], {k: seqs3[k] for k in fl}))
             D.shot("vga-order", box="room")
+            # the swatch took the focus (arrows would walk the swatches): give
+            # the room the focus again by clicking the selected item
+            rep["focus_after_swatch"] = D.focus()
+            D.click_at(*item_centre(D, it2))
+            check("clicking the item again keeps it selected and focuses the room",
+                  D.word("_xt_sel") == s and D.focus()[0] == A_ROOM, (D.word("_xt_sel"), D.focus()))
             u0 = D.word("_xt_hc")
             x0 = it2["x"]
-            D.click(A_ROOM) if False else None
             D.key("ArrowRight")
             it3 = [i for i in D.scene()["items"] if i["slot"] == s][0]
             check("Right nudges it 1 px", it3["x"] == x0 + 1, (x0, it3["x"], D.focus(), D.msg()))
@@ -262,8 +273,7 @@ def main():
             check("two nudges are two undo steps", u1 == u0 + 2, (u0, u1))
             # drag 40 px right: one move command however many mouse events
             px0, py0 = item_centre(D, it4)
-            D.mo.drag(px0, py0, px0 + 40, py0, settle=1.5) if hasattr(D.mo, "drag") else None
-            D.drain()
+            D.slow_drag(px0, py0, px0 + 40, py0)
             it5 = [i for i in D.scene()["items"] if i["slot"] == s][0]
             u2 = D.word("_xt_hc")
             check("a drag moves it (one command)", it5["x"] != it4["x"] and u2 == u1 + 1,

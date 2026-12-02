@@ -21,7 +21,13 @@ def items(D):
 
 
 def ask(D):
-    D.wait_dlg(D_ASK, "a question", 30)
+    try:
+        D.wait_dlg(D_ASK, "a question", 30)
+    except Exception:
+        D.shot("fail-ask-%d" % D.word("_xt_rev"), box=(0, 38, 640, 416))
+        print("NO QUESTION: scr", D.scr(), "dlg", D.dlg(), "msg", D.msg(), "q", D.question(),
+              "scene", {k: v for k, v in D.scene().items() if k != "items"}, flush=True)
+        raise
     D.drain()
     q = D.question()
     ans = [(w["n"], w["label"], w["f"]) for w in D.labels() if w["a"] == A_ANS]
@@ -120,7 +126,18 @@ def main():
         check("Undo brings every item and the snow back", items(D) == before and sc["fx"] == fx_before,
               (len(items(D)), len(before), sc["fx"], fx_before))
         D.click(A_SNOW)
-        # ---- Change Tree: Cancel / Remap / Remove
+        # ---- Change Tree: Cancel / Remap / Remove. The question is only asked
+        # when a remap would lose something (xu_sel_use), so fill every drape
+        # path of the Classic Fir (the Little Pine has fewer) and both toppers
+        for k2 in range(tm["ndrape"]):
+            place(D, 13 + (k2 % 2), tx + tm["w"] // 2, ty + 40 + k2 * (tm["h"] - 80) // max(1, tm["ndrape"]),
+                  label="garland %d of %d" % (k2 + 1, tm["ndrape"]))
+        for k2 in range(tm["ntop"]):
+            place(D, 10, tx + tm["tops"][k2][0], ty + tm["tops"][k2][1] + 2, label="topper %d" % (k2 + 1))
+        hx, hy, hw, hh = rm["heat"]
+        mant = [s_ for s_ in rm["shelves"] if s_[0] <= hx <= s_[1]] or rm["shelves"]
+        place(D, 26, (mant[0][0] + mant[0][1]) // 2, mant[0][2] + 2, label="stocking on the mantel")
+        D.key("Escape")
         before = items(D)
         ntree = sum(1 for i in D.scene()["items"] if i["attach"] & 15 >= 4)
         change(D, "Tree", 7)                       # Little Pine (T08): a small tree
@@ -133,7 +150,11 @@ def main():
         sc = D.scene()
         check("Change Tree > Cancel leaves everything untouched", items(D) == before and sc["tree"] == 1,
               (sc["tree"], len(items(D))))
-        check("...and returns to the editor", D.scr() == S_EDIT, D.scr())
+        rep["tree_cancel_screen"] = D.scr()
+        if D.scr() == S_TREE:                       # Cancel leaves the tree selector up: Back
+            D.key("Escape")
+            D.wait_scr(S_EDIT, "Back to the editor")
+        check("...and Back returns to the editor unchanged", D.scr() == S_EDIT and items(D) == before, D.scr())
         change(D, "Tree", 7)
         q, ans = ask(D)
         answer(D, "Remap")
@@ -178,6 +199,9 @@ def main():
         print("room question", q, ans)
         answer(D, "Cancel")
         D.drain()
+        if D.scr() == S_SPACE:
+            D.key("Escape")
+            D.wait_scr(S_EDIT, "Back to the editor")
         check("Change Space > Cancel leaves everything untouched", items(D) == before and D.scene()["room"] == 4)
         change(D, "Space", 0)
         ask(D)

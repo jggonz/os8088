@@ -29,7 +29,9 @@ def snapsc(D):
 def room_px(D, img=None):
     img = grab(D) if img is None else img
     rx, ry, rw, rh = D.room()
-    return img[ry:ry + rh, rx:rx + rw].copy()
+    # the room's own focus ring (2 px, drawn inside the room when the room
+    # has the keyboard focus) is not scene content: leave a 3-px border out
+    return img[ry + 3:ry + rh - 3, rx + 3:rx + rw - 3].copy()
 
 
 def settle_pic(D, secs=2):
@@ -54,7 +56,7 @@ def main():
         mid = sorted(cells, key=lambda c: abs(c[0] - gw / 2) + abs(c[1] - gh / 2))
         place(D, 1, tx + mid[0][0] * 4 + 2, ty + mid[0][1] * 4 + 1)
         place(D, 15, tx + tm["w"] // 2, ty + tm["h"] // 2)
-        place(D, 10, tx + tm["tops"][0][0], ty + tm["tops"][0][1] - 4)
+        place(D, 10, tx + tm["tops"][0][0], ty + tm["tops"][0][1] + 2)
         grid = D.surface()
         fl = [(cx * 8 + 4, cy * 8 + 4) for cy in range(36, 41) for cx in range(36, 54) if grid[cy][cx] == 2]
         place(D, 21, *fl[0])
@@ -71,8 +73,7 @@ def main():
         D.key("Escape")
         it = [i for i in D.scene()["items"] if i["def_"] == 20][0]
         x0, y0 = item_centre(D, it)
-        D.mo.drag(x0, y0, x0 - 60, y0 - 4, settle=1.5)
-        D.drain()
+        D.slow_drag(x0, y0, x0 - 60, y0 - 4)
         D.key("Delete")
         settle_pic(D)
         d = changed(room_px(D), ed_room)
@@ -86,6 +87,9 @@ def main():
         d = changed(room_px(D), ed_room)
         check("undo x3 (delete, move, place) leaves no trail either", d.sum() == 0 and snapsc(D)[5] == sc0[5], int(d.sum()))
         # ---- Celebrate
+        settle_pic(D)
+        ed_room = room_px(D)
+        sc0 = snapsc(D)
         D.click(A_CELEB, settle=2)
         D.wait_scr(S_CELEB, "Celebrate")
         settle_pic(D)
@@ -159,6 +163,17 @@ def main():
         D.mo.drag(gx, gy, w.x + w.w - 4, w.y + w.h - 4, settle=3)
         settle_pic(D, 3)
         w3 = ui.window("Christmas Tree Decorator")
+        for _ in range(2):                  # the drag can land a few pixels short: finish it
+            if (w3.w, w3.h) == (w.w, w.h):
+                break
+            gx, gy = w3.x + w3.w - 4, w3.y + w3.h - 4
+            D.mo.drag(gx, gy, gx + (w.x + w.w) - (w3.x + w3.w), gy + (w.y + w.h) - (w3.y + w3.h), settle=3)
+            settle_pic(D, 3)
+            w3 = ui.window("Christmas Tree Decorator")
+        if (w3.x, w3.y) != (w.x, w.y):
+            ui.move_window(w3, w.x, w.y)
+            settle_pic(D, 3)
+            w3 = ui.window("Christmas Tree Decorator")
         rep["window_restored"] = (w3.x, w3.y, w3.w, w3.h)
         restored = grab(D)
         d = changed(restored[38:454, 0:640], before_win[38:454, 0:640])
