@@ -241103,6 +241103,23 @@ validation, copying and boot preparation use the §117.4 installer engine.
 Hardware guidance distinguishes a successful probe from an available driver.
 Media choices and release instructions track the files the release ships.
 
+#### 117.11.1 Boot and source disks
+
+Setup floppies carry the corresponding system payload. Real mode ships at
+360 KB, 720 KB, 1.2 MB and 1.44 MB. Protected mode uses its system disk
+geometries of 1.2 MB and 1.44 MB. The reserved boot link
+`AUTOSTRT/OSSETUP.LNK` starts the root `INSTALL.O88` on its own volume with
+the exact argument `SETUP` (§26.10.7). The installation copy omits that link.
+The normal desktop entry and the installed update link retain §117.1 and
+§117.10 behavior.
+
+The local source choice offers the system disk alone or the system and apps
+pair from the same edition and disk size. System-only names the setup volume
+in HDI_GO, so even a mounted apps floppy is skipped. Network installation
+uses the existing release tree. After installation, Setup can open The Wire's
+installed catalog client when the network driver offers sockets. The user
+chooses packages and their destination with the client's Add to Disk action.
+
 ## 118. SYSCHECK — System Check, the installed system's health (`apps/syscheck/`)
 
 `SYSCHECK.O88`, in `SYSTEM/` on every kern_big system disk and on the live

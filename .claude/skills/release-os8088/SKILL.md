@@ -238,6 +238,14 @@ With `--no-pr`, stop after the commit on the branch, build from it, and say
 in the report that `main` does not carry the release yet. Step 3a refuses to
 pack when line 1 is not this version's date.
 
+Before building, review the installer alongside the version stamp. Compare
+changes to the release archive inventory (`mkzip.py`'s `ITEMS` and `DEST`)
+and shipped drivers since the preceding release with the source choices,
+driver page and package instructions in `apps/install/`. Update the prompts,
+`tools/guide/manuals/INSTALL_O88.md` and the archive README wherever a disk,
+driver, package source or installation step changed. Include those edits in
+the release preparation PR. Record which editions and disk names you checked.
+
 ### 2. Build the images
 
 ```bash
@@ -260,11 +268,16 @@ ls -l build/os8088.img build/os8088-120.img build/os8088-720.img \
       build/arcrelmega.img build/arcrelmega120.img
 ```
 
-All thirty-two must exist -- step 3a refuses to pack without them. **`make mega`
+The files listed above must exist -- step 3a refuses to pack without them. **`make mega`
 is not optional either** (the owner's, 2026-11-07: kern_mega ships): its ten
 disks go in `1440K/286-PLUS/` and `1200K/286-PLUS/`, and `mkzip.py` refuses a
 kern_mega system disk older than `build/megak/kernel.sys`, or that kernel
 older than `build/kernel.sys` - so it runs after `make`.
+
+Build the dedicated installer floppies with `make setup-media`. The release
+zip carries `SETUP360.IMG`, `SETUP720.IMG`, `SETUP120.IMG` and `SETUP144.IMG`
+in their real-mode size folders, and the latter two also under `286-PLUS/`.
+Check those six paths in the unpacked zip in step 3a.
 
 **And the published tree** INSTALL upgrades from (SPEC.md 117.10.2):
 
@@ -456,6 +469,15 @@ menu bar across the top with the chip glyph, then Locator, File and Builtins;
 a Disk A and a Disk B icon down the right-hand side; the mouse pointer.
 If the screen is blank or garbled, stop -- do not publish. Delete the two
 scratch files afterwards; `build/` is gitignored, but leave it tidy.
+
+Boot each Setup image and verify that it opens the wizard directly. For
+each kernel edition, use a disposable hard disk, select a partition and
+check the format summary before confirming. Use the matching apps disk,
+review driver detection, and check the network option with and without a
+supported card. Boot the resulting hard disk with the floppies removed.
+Record the source filenames, installer version, result and adapter in the
+release evidence. Repeat the layout check on a monochrome or CGA screen
+when installer copy or graphics changed.
 
 **Then boot the emulator disk** -- `emu.img` with `apps.img`, the README's own
 QEMU line with no mouse on it:
