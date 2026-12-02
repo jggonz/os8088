@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""xmastreeqa_adapt - QA 2's adapter/kernel session for Christmas Tree
+"""MANUAL PROBE - not a gate.
+
+xmastreeqa_adapt - QA 2's adapter/kernel session for Christmas Tree
 Decorator (XMASTREE.O88), driven from the INSTALLED disk set.
 
     python3 tests/xmastreeqa_adapt.py --env cga  [--out DIR] [--steps ...]
@@ -427,6 +429,7 @@ def walk_valid(s, moves, what, pre=()):
     reason is OK"""
     for k in pre:
         s.m.key("ShiftLeft", up=False)
+        s.g(0.1)                      # a person's Shift leads the arrow (qa2-16's sampled Shift)
         s.ui.press(k, done=False)
         s.m.key("ShiftLeft", down=False)
         s.g(0.1)
@@ -436,6 +439,7 @@ def walk_valid(s, moves, what, pre=()):
         if r == 0:
             break
         s.m.key("ShiftLeft", up=False)
+        s.g(0.1)
         s.ui.press(k, done=False)
         s.m.key("ShiftLeft", down=False)
         s.g(0.15)
@@ -656,6 +660,36 @@ def shiftprobe(s):
     s.res["shiftprobe"] = rows
     s.key("Escape")
     s.g(1)
+
+
+def shiftgap(s):
+    """the remembered Shift (qa2-16's fix samples Shift once per timer tick while
+    no arrow is down): Shift down, a gap, then Up; the step seen, per gap (ms).
+    Three tries per gap - the tick phase differs each time."""
+    idx = palette_index(s, TAB_TREE, DEC_BAUBLE)
+    focus_cell(s, idx)
+    s.key("Enter")
+    s.until(lambda: s.word("_xu_tool") == DEC_BAUBLE, "bauble picked")
+    s.g(0.5)
+    rows = []
+    for gap in (0, 20, 40, 60, 80, 120, 250):
+        got = []
+        for _ in range(3):
+            y0 = s.word("_xu_ky")
+            s.m.key("ShiftLeft", up=False)
+            if gap:
+                s.g(gap / 1000.0)
+            s.m.key("ArrowUp")
+            s.g(0.25)
+            s.m.key("ShiftLeft", down=False)
+            s.g(0.4)
+            got.append(y0 - s.word("_xu_ky"))
+            s.m.key("ArrowDown")                # back down 1 px so the cursor stays on the room
+            s.g(0.3)
+        rows.append([gap, got])
+        s.say("shift gap %d ms: steps %s" % (gap, got))
+    s.res["shiftgap"] = rows
+    s.key("Escape")
 
 
 def resolve_dialogs(s, tag, secs=180):
@@ -940,6 +974,53 @@ def items_of(s):
     return out
 
 
+def fxgate(s, secs=12.0):
+    """qa1-17 (DECISIONS final pass) on a FAST machine, run after "high" (Snow +
+    Fire at High): sample every 0.1 guest s the effects phase and the package's
+    own composed-row counters (xt_pf_rows all rows, xt_pf_rrows room rows). Per
+    effects step: the rows composed, and how many of them were chrome (outside
+    the room). A whole-window repaint composes the window's full height with
+    chrome; a snow/fire step should compose room rows only. The control: one
+    Settings open/close (a known whole-window repaint) measured the same way."""
+    cont = s.state()["lr"][0]
+    room = s.state()["lr"][1]
+
+    def rd():
+        return s.word("_xt_fx_phase"), s.word("_xt_pf_rows") & 0xFFFF, s.word("_xt_pf_rrows") & 0xFFFF
+    s.ui.mo.to(s.ui._word("vid_w") - 8, s.ui._word("vid_h") - 8)   # the pointer off the room
+    s.g(2)
+    samples = [rd()]
+    for _ in range(int(secs * 10)):
+        s.g(0.1)
+        samples.append(rd())
+    steps, per = 0, []
+    acc_rows = acc_room = 0
+    for (p0, r0, rr0), (p1, r1, rr1) in zip(samples, samples[1:]):
+        acc_rows += (r1 - r0) & 0xFFFF
+        acc_room += (rr1 - rr0) & 0xFFFF
+        if p1 != p0:
+            steps += 1
+            per.append([acc_rows, acc_rows - acc_room])
+            acc_rows = acc_room = 0
+    whole = sum(1 for a, ch in per if a >= cont[3] and ch > room[3] // 4)
+    p0, r0, rr0 = rd()
+    s.ui.menu_pick("File", "Settings...")
+    s.until(lambda: s.word("_xu_dlg") == D_SET, "the Settings dialog (control)")
+    s.settle("Settings (control)")
+    s.click(A["OK"], 0, settle=1.0)
+    s.until(lambda: s.word("_xu_dlg") == D_NONE, "Settings closed (control)")
+    s.settle("after Settings (control)", 60)
+    p1, r1, rr1 = rd()
+    ctl = [(r1 - r0) & 0xFFFF, ((r1 - r0) - (rr1 - rr0)) & 0xFFFF]
+    mx = max(per, key=lambda x: x[0]) if per else [0, 0]
+    s.res["fxgate"] = {"window_rows": cont[3], "room_rows": room[3], "steps": steps,
+                       "rows_per_step_max": mx[0], "chrome_rows_at_max": mx[1],
+                       "rows_per_step_median": sorted(a for a, _ in per)[len(per) // 2] if per else 0,
+                       "whole_window_steps": whole, "control_settings_rows": ctl[0],
+                       "control_settings_chrome_rows": ctl[1], "per_step": per[:40]}
+    s.say("fxgate: %s" % {k: v for k, v in s.res["fxgate"].items() if k != "per_step"})
+
+
 def tour(s, cfg):
     """every room, then every tree, at full size: Decorate > Change ..."""
     for kind, item, scr, n in (("room", "Change Space...", S_SPACE, 16), ("tree", "Change Tree...", S_TREE, 16)):
@@ -1026,6 +1107,8 @@ def session(args, cfg, out):
         s.shot("editor-bare")
         if "shiftprobe" in steps:
             shiftprobe(s)
+        if "shiftgap" in steps:
+            shiftgap(s)
         if "hidden" in steps:
             hidden_check(s)
         if "candle" in steps:
@@ -1091,6 +1174,8 @@ def session(args, cfg, out):
             s.shot("high-fire-snow")
             s.g(0.5)
             s.shot("high-fire-snow-2")
+        if "fxgate" in steps:                    # qa1-17 on a fast machine: rows composed per effects step
+            fxgate(s)
         if "blitpath" in steps:                  # the band core's commit: bx_nop 0 = BLITP, 1 = BLIT4 fallback
             seen = {}
             if s.find(A["SNOW"]) is not None:

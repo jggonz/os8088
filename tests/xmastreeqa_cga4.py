@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""xmastreeqa_cga4 - QA 2's session for XMASCGA.O88, the full-screen colour
+"""MANUAL PROBE - not a gate.
+
+xmastreeqa_cga4 - QA 2's session for XMASCGA.O88, the full-screen colour
 CGA program (XMASTREE-SPEC 14), from the INSTALLED disk set.
 
     python3 tests/xmastreeqa_cga4.py --env cga|vga|mega|herc [--steps ...]

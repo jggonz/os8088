@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""xmastreeqa_misc - QA 2's short checks around the two programs.
+"""MANUAL PROBE - not a gate.
+
+xmastreeqa_misc - QA 2's short checks around the two programs.
 
     python3 tests/xmastreeqa_misc.py handoff   # QEMU VGA, the 1.44 MB disk
     python3 tests/xmastreeqa_misc.py missing   # QEMU VGA, a disk without XMASCGA.O88
