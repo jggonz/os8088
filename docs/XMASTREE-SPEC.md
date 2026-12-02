@@ -30,7 +30,8 @@ kern_mega: no arithmetic on any claim segment (`os88_seg_sub` only).
 1.3 **Adapters.** VGA, EGA, CGA, Hercules and VESA through one renderer
 (section 3, section 7); four-colour CGA full screen is the sibling program of
 section 14. Colour is `bpp >= 4`; everything else is the mono path. The layout
-is chosen from the content box (section 8.1), never from the adapter's name.
+is chosen from the display's geometry (section 8.1), never from the adapter's
+name and never from how far a window was squeezed.
 
 1.4 **Names.** C symbols `xt_` (`ovl_xt_` in the overlay); renderer asm `xr_`;
 audio C `xa_`; pack reader `xp_`; host tools `tools/os88xm*.py`.
@@ -378,13 +379,20 @@ twinkle toggles a few bulbs. Auto quality is Low on an 8088/8086
 
 ## 8. Interface and flows
 
-8.1 **Layouts** by content box (w x h): FULL (w >= 632, h >= 400: room
-448x336 left, 184-px toolbox right, action bar and status below), MID
-(h >= 240: EGA and Hercules; the same regions with the row-mapped room),
-COMPACT (below that: CGA windowed; room and toolbox only, actions in the
-toolbox and menus, native fullscreen recommended). Wider or taller boxes
-(VESA, fullscreen) centre the room and give the spare space to the toolbox.
-Below the minimum the window refuses to shrink (`os88_wm_minsize`).
+8.1 **Layouts** by DISPLAY: its width w and the tallest content box it can
+give a window h (the desktop between menu bar and dock, less the title bar):
+FULL (w >= 632, h >= 400: room 448x336 left, 184-px toolbox right, action
+bar and status below), MID (h >= 240: EGA and Hercules; the same regions with
+the row-mapped room), COMPACT (below that: CGA windowed; room and toolbox
+only, actions in the toolbox and menus, native fullscreen recommended).
+Wider or taller boxes (VESA, fullscreen) centre the room and give the spare
+space to the toolbox. The window refuses to shrink below that layout's
+minimum (`os88_wm_minsize`, set at creation and whenever the display
+changes, qa1-07): the whole room (R rows x 448 px, plus a byte of
+alignment), the toolbox at the 184 px its labels are laid out for, and the
+layout's bars - FULL at least 400 rows, MID at least 240 - capped at what
+the display can give. On VGA that leaves the window barely shrinkable, which
+is the point: a squeezed window never clips the room.
 
 8.2 **Screens**: Welcome (New Scene, Continue, Load, Settings, Help, Quit),
 Space selector, Tree selector (two pages of eight, thumbnail + name + label,
