@@ -146,7 +146,7 @@ xt_ask_done:
 ; where work arises and takes spans where it ends; a host reader (MartyPC
 ; pkg_read of _xt_pf) reads last and max without pausing anything. Cheap
 ; enough to stay in the shipped build: a span is one pit_now and a compare.
-XT_PF_N equ 13
+XT_PF_N equ 14
 ; void xt_pf_mark(int i)
 _xt_pf_mark:
     push bp

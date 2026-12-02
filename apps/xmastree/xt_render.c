@@ -26,6 +26,9 @@ static int xt_pf_gapon;
 #ifdef XT_UI_HAS_BOX
 static int xt_nbx, xt_bxroom, xt_bx_stale = 1;  /* the cutter's boxes (below) */
 #endif
+#ifdef XT_PF_LONGSTRIPS
+int xt_pf_long[XT_PF_LONGN][6], xt_pf_nlong;  /* the long strips, for xmperf */
+#endif
 int xt_pf_rows, xt_pf_rrows;       /* rows composed; of them, room rows */
 static int xt_spent;
 int xt_win_hidden;                      /* 1 = nothing shows: nothing to draw */
@@ -133,7 +136,7 @@ void xt_invalidate_all(void)
     int ox, oy, rx, ry, rb, cb;
     xt_qn = 0;
 #ifdef XT_UI_HAS_BOX
-    xt_bx_stale = 1;
+    xt_bx_stale = 2;    /* a new layout's table is built by the first strip's seam */
 #endif
     xt_pf_mark(XT_PF_FULL);
     xt_pf_full = 1;
@@ -443,7 +446,7 @@ static int xt_cut_box;                  /* this strip is one box's column */
 static void ovl_xt_boxes(void)
 {
     int i, r;
-    xt_bx_stale = 0;
+    xt_bx_stale = xt_bx_stale == 2;     /* 2: the table may be rebuilt by the next strip */
     xt_nbx = 0; xt_bxroom = 0;
     for (i = 0; xt_nbx < XT_BOX_MAX && (r = xt_ui_box(i)) >= 0; i++) {
         if (!r || xt_bx[2] < xt_bx[0] || xt_bx[3] < xt_bx[1]) continue;
@@ -475,6 +478,7 @@ static int ovl_xt_cut_head(int inroom)
 {
     int i, t, x1, y1, x2, y2, yb, ce, bl, more;
     xt_cut_box = 0;
+    if (xt_bx_stale) ovl_xt_boxes();
     if (inroom && !xt_bxroom) return 0;         /* the room, no dialog over it */
     x1 = xt_q[0][0]; y1 = xt_q[0][1]; x2 = xt_q[0][2]; y2 = xt_q[0][3];
     t = 32767; yb = -1;
@@ -485,14 +489,7 @@ static int ovl_xt_cut_head(int inroom)
     }
     if (t == 32767) return 0;
     if (yb < 0) return t - y1;                  /* rows no box meets */
-    do {                                        /* no box across the band's bottom */
-        more = 0;
-        if (yb >= y2) { yb = y2; break; }
-        for (i = 0; i < xt_nbx; i++)
-            if (xt_b1[i] <= x2 && xt_b3[i] >= x1 && xt_b2[i] <= yb && xt_b4[i] > yb) {
-                yb = xt_b4[i]; more = 1;
-            }
-    } while (more);
+    if (yb > y2) yb = y2;
     bl = 32767; ce = x2;
     for (i = 0; i < xt_nbx; i++)                /* the band's leftmost box */
         if (xt_b1[i] <= x2 && xt_b3[i] >= x1 && xt_b2[i] <= yb && xt_b4[i] >= y1 && xt_b1[i] < bl) {
@@ -518,10 +515,23 @@ static int ovl_xt_cut_head(int inroom)
 }
 #endif
 
+/* The room before the chrome: a placement's first feedback is the room
+ * (DECISIONS: first feedback <= 100 ms), and a status bar or a button that
+ * changed with it waits for the next strip. */
+static void ovl_xt_room_first(void)
+{
+    int i, j, t;
+    for (i = 0; i < xt_qn; i++)
+        if (xt_in_room(xt_q[i][0], xt_q[i][1], xt_q[i][2], xt_q[i][3])) break;
+    if (i == 0 || i == xt_qn) return;
+    for (j = 0; j < 4; j++) { t = xt_q[0][j]; xt_q[0][j] = xt_q[i][j]; xt_q[i][j] = t; }
+}
+
 static int xt_render_strip(void)
 {
     int x, y, w, h, n, rows, bpr, ground, inroom, cols, kind, learn, cutr;
     unsigned t0, left, per, cost;
+    if (xt_qn > 1) ovl_xt_room_first();
     x = xt_q[0][0]; y = xt_q[0][1];
     w = xt_q[0][2] - x + 1; h = xt_q[0][3] - y + 1;
     kind = !(x >= xt_lr[XT_LR_ROOM][0] && x + w <= xt_lr[XT_LR_ROOM][0] + XT_ROOM_W
@@ -563,6 +573,7 @@ static int xt_render_strip(void)
     /* a strip wholly inside the room is covered by the base: no ground fill */
     inroom = xt_base && !kind && y + n <= xt_lr[XT_LR_ROOM][1] + (int)xt_rows;
     ground = inroom ? -1 : XT_C_NAVY;
+    xt_pf_mark(XT_PF_STRIP);
     bx_new(x, y, w, n, ground);
     xt_pf_rows += n;
     if (!kind) xt_pf_rrows += n;
@@ -575,6 +586,17 @@ static int xt_render_strip(void)
     xt_pf_mark(XT_PF_PHASE);
     bx_out();
     xt_pf_add(XT_PF_OUT, XT_PF_PHASE);
+    xt_pf_span(XT_PF_STRIP, XT_PF_STRIP);
+#ifdef XT_PF_LONGSTRIPS                  /* a measurement build: the strips of 55 ms+ */
+    if (xt_pf_nlong < XT_PF_LONGN && xt_pf_elapsed(XT_PF_STRIP) == 65535u) {
+        cost = (unsigned)xt_pf_nlong++;
+        xt_pf_long[cost][0] = x; xt_pf_long[cost][1] = y; xt_pf_long[cost][2] = w;
+        xt_pf_long[cost][3] = n; xt_pf_long[cost][4] = kind;
+#ifdef XT_UI_HAS_BOX
+        xt_pf_long[cost][5] = xt_cut_box;
+#endif
+    }
+#endif
     if (learn) {
         cost = xt_pf_elapsed(XT_PF_SLICE) - t0;
         per = cost / (unsigned)n / (unsigned)cols + 1;
@@ -599,7 +621,6 @@ int xt_render_slice(void)
     xt_pf_mark(XT_PF_SLICE);
     xt_pf_band();
 #ifdef XT_UI_HAS_BOX
-    if (xt_bx_stale) ovl_xt_boxes();        /* the table is fixed while a slice runs */
 #endif
     while (more > 0 && xt_pf_elapsed(XT_PF_SLICE) < XT_SLICE_PIT)
         more = xt_render_strip();       /* -1: the next strip opens the next slice */
@@ -620,7 +641,10 @@ void xt_perf_input(void) { xt_pf_mark(XT_PF_INPUT); xt_pf_armed = 2; }
 void xt_perf_reset(void)
 {
     int i;
-    for (i = 0; i < 13; i++) {
+#ifdef XT_PF_LONGSTRIPS
+    xt_pf_nlong = 0;
+#endif
+    for (i = 0; i < 14; i++) {
         xt_pf[i * 6 + 4] = 0; xt_pf[i * 6 + 5] = 0;
         if (i >= XT_PF_COMPOSE) { xt_pf[i * 6 + 2] = 0; xt_pf[i * 6 + 3] = 0; }
     }
