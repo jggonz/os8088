@@ -104,13 +104,16 @@ def change_tree(D, m, ui, tree):
     for _ in range(3):
         if D.word("_xu_spage") == (tree - 1) // 8:
             break
-        D.click(A_PNEXT, settle=2)
+        D.click(A_PNEXT, settle=0)
+        guest(D.m, 2)
     if D.word("_xu_seltree") != tree:
         D.click(7, (tree - 1) % 8)
-    D.click(7, (tree - 1) % 8, settle=2)
+    D.click(7, (tree - 1) % 8, settle=0)
+    guest(D.m, 2)
     M.until(m, lambda _: D.word("_xu_dlg") == 5 or D.scr() == S_EDIT, "the question or the editor", guest=60)
     if D.word("_xu_dlg") == 5:
-        D.click(A_ANS, 0, settle=2)            # Remap
+        D.click(A_ANS, 0, settle=0)
+        guest(D.m, 2)            # Remap
     D.wait_scr(S_EDIT, "the editor")
     quiet(D, m, 120)
 

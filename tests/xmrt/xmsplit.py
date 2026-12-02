@@ -95,11 +95,13 @@ def answer(D, m, S, log, cancel_at=None, limit=6):
         if n > limit:
             raise SystemExit("more than %d prompts: a ping-pong" % limit)
         if cancel_at == n:
-            D.click(A_ANS, 1, settle=1)
+            D.click(A_ANS, 1, settle=0)
+            guest(D.m, 1)
             quiet(D, m, 120)
             return n
         S.put("a" if NEGATIVE else DISK_OF_PACK.get(pk, "a"))   # --negative: the wrong disk
-        D.click(A_ANS, 0, settle=1)
+        D.click(A_ANS, 0, settle=0)
+        guest(D.m, 1)
 
 
 def pictures(D, m, S):
@@ -127,7 +129,8 @@ def change(D, m, S, ui, room, tree, cancel_at=None):
     cur = D.word("_xu_seltree")
     if cur != tree:
         D.click(7, tree - 1)
-    D.click(7, tree - 1, settle=1)             # use it: the start runs from the wake
+    D.click(7, tree - 1, settle=0)
+    guest(D.m, 1)             # use it: the start runs from the wake
     n = answer(D, m, S, log, cancel_at)
     guest(m, 8)
     return n, log
@@ -160,7 +163,8 @@ def editor_change(D, m, S, ui, what, card, log, cancel_at=None, disk=None):
     sel = "_xu_selroom" if D.scr() == S_SPACE else "_xu_seltree"
     if D.word(sel) != card:
         D.click(7, card - 1)
-    D.click(7, card - 1, settle=1)
+    D.click(7, card - 1, settle=0)
+    guest(D.m, 1)
     return answer(D, m, S, log, cancel_at)
 
 
@@ -199,7 +203,8 @@ def edit_cases(D, m, S, ui, rep, fails):
     asked = D.word("_xu_dlg") == 5 and D.word("_xu_qkind") == 3     # Q_ROOM
     rep["qa1_06"] = dict(items=n_items, asked=asked, dlg=D.word("_xu_dlg"), q=D.word("_xu_qkind"))
     if asked:
-        D.click(A_ANS, 2, settle=2)            # Cancel: nothing changes
+        D.click(A_ANS, 2, settle=0)
+        guest(D.m, 2)            # Cancel: nothing changes
     st = state(D)
     ok = n_items >= 1 and asked and st["room"] == room0 and st["items"] == n_items and not log
     rep["qa1_06"].update(state=st, ok=ok)

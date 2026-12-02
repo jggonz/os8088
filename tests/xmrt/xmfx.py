@@ -101,9 +101,11 @@ def exits(ui, D, m, mo, negative=False):
     if D.word("_xt_fx") & 0x03:                 # snow / fire still on: off, for a still picture
         D.click(A_TAB, TAB_ROOM)
         if D.word("_xt_fx") & 0x02 and D.find(A_SNOW) is not None:
-            D.click(A_SNOW, settle=1)
+            D.click(A_SNOW, settle=0)
+            guest(D.m, 1)
         if D.word("_xt_fx") & 0x01 and D.find(A_FIRE) is not None:
-            D.click(A_FIRE, settle=1)
+            D.click(A_FIRE, settle=0)
+            guest(D.m, 1)
     cell, _ = D.gift_cell()
     D.click_at(cell["x"] + cell["w"] // 2, cell["y"] + cell["h"] // 2, 1)
     fx, fy = D.floor()
@@ -184,9 +186,11 @@ def main():
         M.until(m, lambda _: D.word("_xt_qn") == 0, "the editor's repaint", guest=120)
         D.click(A_TAB, TAB_ROOM)
         M.Pkg(m, w).write(S["_xt_quality"], bytes([a.q, 0]))
-        D.click(A_SNOW, settle=1)
+        D.click(A_SNOW, settle=0)
+        guest(D.m, 1)
         if D.find(A_FIRE) is not None:
-            D.click(A_FIRE, settle=1)
+            D.click(A_FIRE, settle=0)
+            guest(D.m, 1)
         mo.to(620, 470)
         guest(m, 3)
         P.reset()

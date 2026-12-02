@@ -125,6 +125,9 @@ class Drive:
         return None
 
     def click_at(self, x, y, settle=1.0):
+        """`settle` is GUEST seconds after the click (m.advance), not
+        os88ui's host-paced settle; a caller that wants another wait passes
+        settle=0 and waits with guest() itself (tests/unit/t_hostwait.py)"""
         self.mo.to(x, y)
         guest(self.m, 0.3)
         self.mo.click(x, y)
@@ -150,7 +153,8 @@ class Drive:
         cur = self.word("_xu_selroom" if self.scr() == S_SPACE else "_xu_seltree")
         if cur != card_id:
             self.click(A_CARD, card_id - 1)
-        self.click(A_CARD, card_id - 1, settle=0.5)
+        self.click(A_CARD, card_id - 1, settle=0)
+        guest(self.m, 0.5)
         self.wait_scr(scr_after, "the screen after the selector")
 
     def to_editor(self, room=1, tree=1):

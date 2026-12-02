@@ -99,13 +99,15 @@ def run(apps, machine, syms=None):
         ui.menu_pick("Decorate", "Change Space..."); D.wait_scr(S_SPACE, "the space selector")
         guest(m, 8)
         D.click(7, 1)                     # select London; the next click uses it
-        D.click(7, 1, settle=1.5)
+        D.click(7, 1, settle=0)
+        guest(D.m, 1.5)
         # the room carries the gift: the change asks first (qa1-06) - Remap
         # loads it, from the wake, once answered
         M.until(m, lambda _: D.word("_xu_dlg") == 5 or D.scr() == S_EDIT, "the question", guest=60)
         fill()
         if D.word("_xu_dlg") == 5:
-            D.click(33, 0, settle=0.5)    # A_ANS 0: Remap
+            D.click(33, 0, settle=0)
+            guest(D.m, 0.5)    # A_ANS 0: Remap
         D.wait_scr(S_EDIT, "London"); guest(m, 20); water("load")
     print("high water: %d of %d bytes" % (max(out.values()), size))
     out["size"] = size

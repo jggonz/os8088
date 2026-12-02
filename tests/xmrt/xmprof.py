@@ -97,7 +97,8 @@ def main():
         if a.snow:
             D.click(A_TAB, TAB_ROOM)
             M.Pkg(m, w).write(S["_xt_quality"], bytes([3, 0]))
-            D.click(A_SNOW, settle=4)
+            D.click(A_SNOW, settle=0)
+            guest(D.m, 4)
         if a.idle:
             a.keys = "-"
         elif a.place:

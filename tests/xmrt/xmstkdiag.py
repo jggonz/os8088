@@ -216,7 +216,7 @@ def main():
         D.wait_scr(S_SPACE, "the space selector")
         guest(m, 8)
         D.click(7, 1)
-        armed("load (London)", lambda: D.click(7, 1, settle=0.5), 25, 400)
+        armed("load (London)", lambda: (D.click(7, 1, settle=0), guest(m, 0.5)), 25, 400)
 
 
 

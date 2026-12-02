@@ -195,7 +195,8 @@ def main():
         guest(m, 1)
         P.reset()
         if D.find(A_SNOW) is not None:
-            D.click(A_SNOW, settle=6)            # snow on (Low tier on an 8088)
+            D.click(A_SNOW, settle=0)
+            guest(D.m, 6)            # snow on (Low tier on an 8088)
             rep["snow_6s"] = P.read()
         else:
             rep["snow_6s"] = "no Snow toggle on this layout's tab"
