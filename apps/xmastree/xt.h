@@ -255,6 +255,7 @@ int  xt_bank_ok(void);          /* the bank(s) for this depth are open */
  * next callback (parts move between callbacks, never inside one) */
 unsigned xt_spr_at(unsigned spr);
 extern unsigned xt_spr_seg;
+/* xt_look (an item's sprite and box on this tree, qa1-12): xt_scene.h */
 /* Thumbnails (4.7; the UI's selectors). xt_thumb_open fetches the part that
  * holds (kind, id) at this depth - a DISK read, so from a command, never a
  * paint - and drops any other thumbnail part (one at a time: they share the

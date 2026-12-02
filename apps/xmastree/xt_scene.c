@@ -290,8 +290,9 @@ void xt_bounds_rec(const XTByte *r)
     } else {
         if (fl & XT_DF_SNAPBASE) { x = xt_tree_base_x(); y = xt_tree_base_y(); }
         else if (surf >= XT_S_TREE) { x = (XTInt)(x + tx); y = (XTInt)(y + ty); }
-        xt_bx1 = (XTInt)(x - px); xt_by1 = (XTInt)(y - py);
-        xt_bx2 = (XTInt)(xt_bx1 + (XTInt)w - 1); xt_by2 = (XTInt)(xt_by1 + (XTInt)h - 1);
+        xt_look(d, r[1], surf, x, y);   /* its look on this tree: a small topper (qa1-12) */
+        xt_bx1 = (XTInt)xt_look_x; xt_by1 = (XTInt)xt_look_y;
+        xt_bx2 = (XTInt)(xt_bx1 + xt_look_w - 1); xt_by2 = (XTInt)(xt_by1 + xt_look_h - 1);
     }
     if (xt_bx1 < 0) xt_bx1 = 0;
     if (xt_by1 < 0) xt_by1 = 0;

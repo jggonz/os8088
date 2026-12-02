@@ -173,6 +173,16 @@ void xt_dirty(XTInt x1, XTInt y1, XTInt x2, XTInt y2)
     h_dirty_n++;
 }
 int xt_px_opaque(XTWord slot, XTInt x, XTInt y) { (void)x; (void)y; return (int)slot != h_opaque_off; }
+/* xt_pack.c's xt_look without a bank: every item at its def's size */
+unsigned xt_look_spr;
+int xt_look_x, xt_look_y, xt_look_w, xt_look_h;
+int xt_look(XTDef *d, int var, int surf, int x, int y)
+{
+    (void)surf;
+    xt_look_spr = d->spr0 + (unsigned)(var * d->nframes);
+    xt_look_x = x - d->px; xt_look_y = y - d->py; xt_look_w = d->w; xt_look_h = d->h;
+    return 0;
+}
 static int h_noprog, h_prog_depth, h_prog_checks;
 int xt_prog_enter(void) { h_prog_checks++; if (h_noprog) return XT_F_NEEDPROG; h_prog_depth++; return 0; }
 void xt_prog_back(void) { h_prog_depth--; }
