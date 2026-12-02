@@ -794,6 +794,18 @@ static void ovl_xc_use_pick(void)
 
 static void ovl_xc_leave(int after)
 {
+    int r;
+    /* qa2-19: back to the window only when the window is there - asked
+     * BEFORE anything is torn down, so a missing XMASTREE.O88 leaves you
+     * where you were, scene and all, with the reason */
+    if (after == 1) {
+        r = ovl_xt_swap_ready("XMASTREE.O88", &xt_home);
+        if (r) {
+            xa_sfx(XA_SFX_INVALID);
+            xc_status(r == XT_SW_MISSING ? "XMASTREE.O88 not found" : xc_ferr(XT_F_NOMEDIA));
+            return;
+        }
+    }
     if (xt_room && xt_scene_dirty() && after == 0 && !xt_readonly) {
         xc_ask_arg = after;
         xc_ask_open(XC_A_QUIT, "Your scene is not saved.", 0, "Save", "Leave", "Cancel");
@@ -1299,6 +1311,13 @@ void ovl_xc_begin(void)
     xc_inval_all();
     if (xa_music() && !xt_readonly) xa_start();
     xc_wsel = xc_welcome_ok(1) ? 1 : 0;
+    if (xc_back_msg) {                  /* the window would not start: back in the editor */
+        ovl_xc_enter_editor();
+        xc_status(xc_back_msg);
+        xc_back_msg = 0;
+        xt_kick();                      /* its art, freed for the window, is owed */
+        return;
+    }
     if (xc_img) { ovl_xc_loaded(ovl_xc_apply()); return; }        /* the hand-off's step 2 */
     if (xc_img_lost) { xc_img_lost = 0; xc_status(xc_ferr(XT_F_CORRUPT)); }
 }
