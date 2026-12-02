@@ -236,6 +236,7 @@ class Sess:
         self.m.run()
         self.say("swapped B: %s -> %s" % (os.path.basename(self.inB), os.path.basename(img)))
         self.inB = img
+        self.swaps = getattr(self, "swaps", 0) + 1
         self.g(2.5)                    # no change line: the motor must stop first
 
     def answer_disk(self, tries=4):
@@ -711,6 +712,175 @@ def mono(s, rooms, trees):
             s.res.setdefault("mono", []).append([r, t, s.byte("_xt_nitems")])
 
 
+def orn6(s):
+    """qa2-05 round B: the six small tree ornaments on the scene's tree (Classic
+    Fir by --tree 1), spread over the canopy; one shot before, one after"""
+    s.settle("the editor before the ornaments")
+    s.shot("orn-before")
+    spots = (["ArrowUp"] * 2, ["ArrowLeft"] * 3, ["ArrowRight"] * 3,
+             ["ArrowDown"] * 2 + ["ArrowLeft"] * 2, ["ArrowDown"] * 2 + ["ArrowRight"] * 2, ["ArrowDown"] * 4)
+    names = ("bauble", "cane", "cookie", "flake", "bow", "bell")
+    got = []
+    for d, pre, nm in zip(range(1, 7), spots, names):
+        ok = place_by_keys(s, TAB_TREE, d, ["ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight"] * 3,
+                           nm + " on the tree", pre)
+        got.append([nm, ok])
+        s.settle("after the " + nm)
+    s.res["orn6"] = got
+    s.shot("orn-after")
+    items = []
+    for i in range(int(s.byte("_xt_nitems"))):
+        b = s.rd("_xt_item", 8, i * 8)
+        items.append([b[0], b[2] | (b[3] << 8), b[4] | (b[5] << 8)])
+    s.res["orn6_items"] = items
+    s.say("ornaments: %s items %s" % (got, items))
+
+
+def pics15(s):
+    """qa2-15: with a content disk in B:, Change Space... still asks for the
+    program disk for the pictures (the wanted prompt); Cancel, Esc"""
+    s.res["pics15_inB"] = os.path.basename(s.inB)
+    s.ui.menu_pick("Decorate", "Change Space...")
+    asked = None
+    for _ in range(60):
+        s.g(0.25)
+        if s.word("_xu_dlg") == D_DISK and s.word("_xu_dcode") == 99:
+            asked = s.word("_xu_npwhat")
+            break
+        if s.word("_xu_scr") == S_SPACE and s.word("_xt_qn") == 0 and s.word("_xt_loading") == 0:
+            break
+    s.res["pics15_change_space_prompt"] = asked
+    s.shot("pics15-change-space")
+    s.say("Change Space with %s in B: program-disk prompt npwhat=%s" % (s.res["pics15_inB"], asked))
+    if asked is not None:
+        s.click(A["ANS"], 1, settle=1.0)        # Cancel: the cards bare
+        s.settle("the bare selector")
+        s.shot("pics15-after-cancel")
+    s.key("Escape")
+    s.until(lambda: s.word("_xu_scr") == S_EDIT, "the editor after Change Space")
+    s.settle("the editor")
+
+
+def handoff_step(s):
+    """qa2-17 round B on the 360 KB set: the hand-off with a scene - XMASTREE's
+    Decorate > Colour CGA Screen, XMASCGA's editor, F back. Every prompt and
+    swap counted per direction."""
+    import struct as _st
+    import xmascga4
+    import xmastreeqa_cga4 as C4
+    csym = xmascga4.symbols()
+    place_by_keys(s, TAB_TREE, DEC_BAUBLE, ["ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight"] * 3,
+                  "bauble for the hand-off", ["ArrowUp"])
+    s.settle("before the hand-off")
+    h = s.res.setdefault("handoff", {})
+    h["items_before"] = s.byte("_xt_nitems")
+    h["inB_before"] = os.path.basename(s.inB)
+    swaps0 = getattr(s, "swaps", 0)
+    s.ui.menu_pick("Decorate", "Colour CGA Screen")
+    asked_win = []
+    cw = None
+    s.g(3)
+    if s.word("_xu_dlg") == 5 and not any("colour" in t for t in s.ui.titles()):
+        h["note_with_content_disk_in"] = os.path.basename(s.inB)
+        s.shot("handoff-note")
+        s.say("hand-off: a NOTE with %s in B: - OK, insert the program disk, try again" % h["note_with_content_disk_in"])
+        s.click(A["ANS"], 0, settle=1.0)
+        s.swap_to(s.disks[s.dset["prog"]])
+        s.ui.menu_pick("Decorate", "Colour CGA Screen")
+    for i in range(120):
+        s.g(0.5)
+        if any("colour" in t for t in s.ui.titles()):
+            break
+        if i in (4, 20, 60):
+            s.shot("handoff-wait-%d" % i)
+            s.say("hand-off wait %d: dlg %d state %s titles %s" % (i, s.word("_xu_dlg"), s.state(), s.ui.titles()))
+        try:
+            if s.word("_xu_dlg") == D_DISK:
+                asked_win += s.answer_disk()
+        except M.MartyError:
+            pass
+    h["to_cga_window_prompts"] = asked_win
+    cw = s.ui.wait_window("Tree Decorator: colour", limit=60)
+    c = C4.C(s.ui, csym, s.out, s.dset, s.disks)
+    c.win, c.inB, c.res = cw, s.inB, h
+    c.until(lambda: c.word("_xc_vseg") == -0x4800, "XMASCGA's bracket", 120)
+    for _ in range(240):
+        c.g(0.5)
+        if c.word("_xc_ask") == 7:
+            c.disk_prompt("handoff-in")
+        if c.word("_xc_screen") == C4.S_EDIT and c.word("_xc_ask") == 0:
+            break
+    c.drained("XMASCGA's editor", 120)
+    h["cga_screen"] = c.word("_xc_screen")
+    h["cga_items"] = c.word("_xt_nitems") & 0xFF
+    h["cga_unsaved"] = c.word("_xt_rev") != c.word("_xt_saved_rev")
+    h["swaps_in"] = getattr(s, "swaps", 0) - swaps0 + c.swaps
+    h["inB_in_cga"] = os.path.basename(c.inB)
+    c.shot("handoff-in-cga")
+    s.say("hand-off in: %s" % {k: v for k, v in h.items() if k != "prompts"})
+    # back: F; with a content disk in, XMASCGA says what it needs and stays
+    c.swaps = 0
+    back_msgs = []
+    for attempt in range(3):
+        c.key("KeyF")
+        m = ""
+        for _ in range(12):
+            c.g(0.25)
+            if not any("colour" in t for t in s.ui.titles()):
+                break
+            p = M.pkg_read(c.m, c.win, csym["_xc_msg"], 2)
+            p = p[0] | (p[1] << 8)
+            m = M.pkg_read(c.m, c.win, p, 48).split(b"\0")[0].decode("latin-1") if p else ""
+            if m:
+                c.shot("handoff-back-msg-%d" % attempt)
+                break
+        if not any("colour" in t for t in s.ui.titles()):
+            break
+        back_msgs.append([os.path.basename(c.inB), m])
+        s.say("hand-off back: F with %s in B: says %r" % (os.path.basename(c.inB), m))
+        if m:
+            c.swap_to(s.disks[s.dset["prog"]])
+        else:                                   # leaving: never press F again into a quitting program
+            for _ in range(120):
+                c.g(0.5)
+                if not any("colour" in t for t in s.ui.titles()):
+                    break
+            break
+    h["back_msgs"] = back_msgs
+    s.inB = c.inB
+    sw_c = c.swaps
+    s.swaps = 0
+    ww = s.ui.wait_window("Christmas Tree Decorator", limit=90)
+    s.win = ww
+    asked_back = []
+    for _ in range(360):
+        s.g(0.5)
+        try:
+            if s.word("_xu_dlg") == D_DISK:
+                s.say("back: a disk prompt on screen %d (pend %d) with %s in B:" % (
+                    s.word("_xu_scr"), s.word("_xu_pend"), os.path.basename(s.inB)))
+                asked_back += s.answer_disk()
+            if s.word("_xu_scr") == 0 and s.word("_xu_dlg") == 0 and s.word("_xt_qn") == 0 \
+                    and s.word("_xt_loading") == 0 and s.byte("_xt_room") == 0:
+                welcome_seen = getattr(s, "_ws", 0) + 1
+                s._ws = welcome_seen
+                if welcome_seen > 20:
+                    s.say("back: XMASTREE settled on Welcome with no scene")
+                    break
+            if s.word("_xu_scr") == S_EDIT and s.byte("_xt_nitems") >= 1 and s.word("_xu_dlg") != D_DISK \
+                    and s.word("_xt_loading") == 0 and s.word("_xt_qn") == 0:
+                break
+        except M.MartyError:
+            pass
+    s.settle("the window again", 180)
+    h["back_prompts"] = asked_back
+    h["swaps_back"] = sw_c + s.swaps
+    h["window_items"] = s.byte("_xt_nitems")
+    h["window_unsaved"] = s.word("_xt_rev") != s.word("_xt_saved_rev")
+    s.shot("handoff-back-in-window")
+    s.say("hand-off back: %s" % {k: v for k, v in h.items() if k != "prompts"})
+
+
 def tour(s, cfg):
     """every room, then every tree, at full size: Decorate > Change ..."""
     for kind, item, scr, n in (("room", "Change Space...", S_SPACE, 16), ("tree", "Change Tree...", S_TREE, 16)):
@@ -801,6 +971,12 @@ def session(args, cfg, out):
             hidden_check(s)
         if "candle" in steps:
             candle_check(s)
+        if "handoff" in steps:
+            handoff_step(s)
+        if "orn6" in steps:
+            orn6(s)
+        if "pics15" in steps:
+            pics15(s)
         if "mono" in steps:
             mono(s, [int(x) for x in args.rooms.split(",")], [int(x) for x in args.trees.split(",")])
         if "tour" in steps:

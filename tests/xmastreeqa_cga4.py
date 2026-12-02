@@ -54,6 +54,7 @@ class C:
         self.ui, self.m, self.sym, self.out = ui, ui.m, sym, out
         self.dset, self.disks, self.inB = dset, disks, disks[dset["prog"]]
         self.win = None
+        self.swaps = 0
         self.res, self.log = {}, []
 
     def say(self, msg):
@@ -116,12 +117,13 @@ class C:
         self.m.run()
         self.say("swapped B: %s -> %s" % (os.path.basename(self.inB), os.path.basename(img)))
         self.inB = img
+        self.swaps += 1
         self.g(2.5)
 
     def disk_prompt(self, tag):
         """the ask box is the insert-disk prompt: shoot, insert, Retry"""
         n = 0
-        while self.word("_xc_ask") == 7 and n < (8 if tag == "reload" else 3):      # XC_A_DISK
+        while self.word("_xc_ask") == 7 and n < (8 if tag.startswith(("reload", "b17")) else 3):      # XC_A_DISK
             n += 1
             self.drained("the prompt")
             self.shot("disk-prompt-%s-%d" % (tag, n))
@@ -148,6 +150,9 @@ def leave(c, ui, out, before_desk, h0, tag):
     gone = False
     for _ in range(40):
         try:
+            if not any("colour" in t for t in (ui.titles() or [])):
+                gone = True
+                break
             if c.word("_xc_ask") != 0:
                 break
         except M.MartyError:
@@ -415,6 +420,44 @@ def main():
                         M.write_png_rgb(os.path.join(out, "relaunch-%d-refused.png" % attempt), ww, hh, dd)
                         M.guest_sleep(ui.m, 4)
                 c.say("relaunch: %s" % rl)
+            if "shiftprobe" in steps:                  # qa2-16: XMASCGA reads 0040:0017 per key
+                c.key("Enter")                          # the bauble picked: the pointer moves
+                c.drained("the strip hiding")
+                c.mouse_to(160, 100)
+                c.g(0.5)
+                rows = []
+
+                def one(label, keyname, shift):
+                    y0 = c.word("_xc_py")
+                    if shift:
+                        c.m.key("ShiftLeft", up=False)
+                        c.g(0.25)
+                    f = c.m.read(0x417, 1)[0]
+                    c.m.key(keyname)
+                    c.g(0.25)
+                    if shift:
+                        c.m.key("ShiftLeft", down=False)
+                    c.g(0.4)
+                    y1 = c.word("_xc_py")
+                    r = {"probe": label, "bios_flags": "%02X" % f, "dy": y1 - y0}
+                    rows.append(r)
+                    c.say("cga shiftprobe %s" % r)
+
+                for nl in (False, True):
+                    tag = "NumLock on" if nl else "NumLock off"
+                    if nl:
+                        c.m.key("NumLock")
+                        c.g(0.4)
+                    one(tag + ": Up", "ArrowUp", False)
+                    one(tag + ": Shift+Up", "ArrowUp", True)
+                    one(tag + ": Down", "ArrowDown", False)
+                    one(tag + ": Shift+Down", "ArrowDown", True)
+                    if nl:
+                        c.m.key("NumLock")
+                        c.g(0.4)
+                res["shiftprobe"] = rows
+                c.key("Escape")
+                c.drained("unpick")
             if "place" in steps:
                 c.shot("strip-tree")                    # the strip is up, focus on the bauble
                 n0 = c.word("_xt_nitems") & 0xFF
@@ -517,6 +560,82 @@ def main():
                     except Exception as e:
                         res["appdata"][img] = "unreadable: %s" % e
                     c.say("%s APPDATA %s" % (img, res["appdata"][img]))
+            if "b17" in steps:                         # qa2-17 round B: open, Continue, Cancel on the 360 set
+                b = res.setdefault("b17", {})
+
+                def relaunch(tag):
+                    M.guest_sleep(ui.m, 3)
+                    refreshed = False
+                    if c.inB != disks[dset["prog"]]:
+                        c.swap_to(disks[dset["prog"]])
+                        ui.open_drive("B")
+                        ui.menu_pick("Nav", "Refresh")      # the guide's step after a swap (qa2-18)
+                        M.guest_sleep(ui.m, 3)
+                        refreshed = True
+                    else:
+                        ui.open_drive("B")
+                    c.win = ui.open("XMASCGA.O88")
+                    c.until(lambda: c.word("_xc_vseg") == -0x4800, "the bracket (%s)" % tag, 120)
+                    c.until(lambda: c.word("_xc_screen") == S_WELCOME, "Welcome (%s)" % tag, 60)
+                    c.drained("Welcome " + tag)
+                    c.shot("b17-%s-welcome" % tag)
+                    return refreshed
+
+                def opened(tag):
+                    n0 = len(res.get("prompts", []))
+                    swaps0 = c.swaps
+                    c.g(3)
+                    c.disk_prompt("b17-" + tag)
+                    c.g(2)
+                    ph = {"prompts": [p[1] for p in res.get("prompts", [])[n0:]], "swaps": c.swaps - swaps0,
+                          "screen": c.word("_xc_screen")}
+                    if ph["screen"] == S_EDIT:
+                        c.drained("the scene " + tag, 120)
+                        ph["items"] = c.word("_xt_nitems") & 0xFF
+                        ph["room_tree"] = [c.word("_xt_room") & 0xFF, (c.word("_xt_room") >> 8) & 0xFF]
+                        ph["unsaved"] = c.word("_xt_rev") != c.word("_xt_saved_rev")
+                    c.shot("b17-%s-result" % tag)
+                    ph["inB"] = os.path.basename(c.inB)
+                    b[tag] = ph
+                    c.say("qa2-17 %s: %s" % (tag, ph))
+
+                leave(c, ui, out, before_desk, h0, "-b17a")
+                b["slot_refreshed"] = relaunch("slot")
+                c.key("ArrowDown", 1)                   # Open a saved scene (cursor on Continue)
+                c.key("Enter")
+                c.until(lambda: c.word("_xc_screen") == S_SLOTS, "the open slots")
+                c.drained("the open slots")
+                c.key("Enter")                          # slot 1
+                opened("slot")
+                leave(c, ui, out, before_desk, h0, "-b17b")
+                b["continue_refreshed"] = relaunch("continue")
+                c.key("Enter")                          # Continue my scene
+                opened("continue")
+                leave(c, ui, out, before_desk, h0, "-b17c")
+                b["cancel_refreshed"] = relaunch("cancel")
+                c.key("ArrowDown", 1)
+                c.key("Enter")
+                c.until(lambda: c.word("_xc_screen") == S_SLOTS, "the open slots (cancel)")
+                c.drained("the open slots")
+                c.key("Enter")
+                c.until(lambda: c.word("_xc_ask") == 7 or c.word("_xc_screen") == S_EDIT, "the art prompt", 60)
+                if c.word("_xc_ask") == 7:
+                    c.drained("the art prompt")
+                    pp = M.pkg_read(c.m, c.win, sym["_xc_ask_l1"], 2)
+                    b["cancel_prompt"] = M.pkg_read(c.m, c.win, pp[0] | (pp[1] << 8), 64).split(b"\0")[0].decode("latin-1")
+                    c.shot("b17-cancel-prompt")
+                    c.key("ArrowRight")                 # Cancel
+                    c.key("Enter")
+                    c.g(2)
+                    c.drained("after Cancel")
+                    b["cancel"] = {"screen": c.word("_xc_screen"), "ask": c.word("_xc_ask"),
+                                   "room": c.word("_xt_room") & 0xFF, "items": c.word("_xt_nitems") & 0xFF}
+                    c.shot("b17-cancel-after")
+                    c.say("qa2-17 cancel at %r: %s" % (b["cancel_prompt"], b["cancel"]))
+                else:
+                    b["cancel"] = "no art prompt: the scene opened (screen %d)" % c.word("_xc_screen")
+                    c.say("qa2-17 cancel: " + b["cancel"])
+                leave(c, ui, out, before_desk, h0, "-b17d")
             if "reload" in steps:
                 M.guest_sleep(ui.m, 3)
                 if cfg["emu"] == "marty":

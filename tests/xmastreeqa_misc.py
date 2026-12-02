@@ -182,7 +182,16 @@ def rmissing(out, res):
     img = os.path.join(out, "xmastree-nowin.img")
     shutil.copyfile(os.path.join(ROOT, "build/xmastree.img"), img)
     v = Fat12(img)
-    v.delete("XMASTREE.O88")
+    if "corrupt" in sys.argv:              # qa2-19's late refusal: the probe finds it, the loader refuses it
+        data = bytearray(v.read("XMASTREE.O88"))
+        data[0:4] = b"QA2!"
+        bad = os.path.join(out, "XMASTREE.BAD")
+        open(bad, "wb").write(data)
+        v.delete("XMASTREE.O88")
+        v.add(bad, "XMASTREE.O88")
+        res["corrupt"] = "XMASTREE.O88's first 4 bytes overwritten (%d bytes)" % len(data)
+    else:
+        v.delete("XMASTREE.O88")
     v.save()
     csym = xmascga4.symbols()
     with os88ui.boot(os.path.join(ROOT, "build/os8088.img"), apps=img, machine="os8088_xt_vga",
@@ -222,10 +231,44 @@ def rmissing(out, res):
         key("Enter")
         res["from_welcome"] = watch("rm-welcome-after")
         print("from Welcome: %s" % res["from_welcome"], flush=True)
-        res["claims_after_welcome"] = ours(h0, heap(ui))
-        cpk = launch()
+        if any("colour" in t for t in ui.titles()):    # round B: XMASCGA stays
+            st = {"screen": cw_(cpk, "_xc_screen"), "room": cw_(cpk, "_xt_room") & 0xFF,
+                  "tree": cw_(cpk, "_xt_tree") & 0xFF}
+            res["welcome_F_stayed"] = st
+            print("from Welcome XMASCGA stayed: %s" % st, flush=True)
+            if st["screen"] == 0:
+                key("ArrowUp", 4)                      # Back -> Help, Settings, Open, New (Continue is dead)
+                M.guest_sleep(ui.m, 0.5)
+                shot(ui.m, out, "rm-welcome-cursor-up")
+                res["welcome_wsel_after_up"] = cw_(cpk, "_xc_wsel") if "_xc_wsel" in csym else None
+            if st["screen"] != 0:                      # not on Welcome: where did it put us?
+                shot(ui.m, out, "rm-welcome-F-landed")
+                key("Escape")
+                M.guest_sleep(ui.m, 1.5)
+                res["welcome_F_after_esc"] = cw_(cpk, "_xc_screen")
+                shot(ui.m, out, "rm-welcome-F-esc")
+                ui.m.key("ControlLeft", up=False)
+                ui.press("KeyQ", done=False)
+                ui.m.key("ControlLeft", down=False)
+                M.guest_sleep(ui.m, 2)
+                if any("colour" in t for t in ui.titles()) and cw_(cpk, "_xc_ask"):
+                    shot(ui.m, out, "rm-welcome-F-leave-ask")
+                    key("ArrowRight"); key("Enter")
+                M.guest_sleep(ui.m, 6)
+                res["claims_after_welcome"] = ours(h0, heap(ui))
+                cpk = launch()
+        else:
+            res["claims_after_welcome"] = ours(h0, heap(ui))
+            cpk = launch()
         key("Enter")                                   # New scene
-        M.until(ui.m, lambda _: cw_(cpk, "_xc_screen") == 1, "the room picker", guest=60)
+        try:
+            M.until(ui.m, lambda _: cw_(cpk, "_xc_screen") == 1, "the room picker", guest=20)
+        except M.MartyError:
+            shot(ui.m, out, "rm-no-room-picker")
+            res["no_room_picker"] = {"screen": cw_(cpk, "_xc_screen"), "ask": cw_(cpk, "_xc_ask"),
+                                     "titles": ui.titles(), "front": str(ui.front())}
+            print("no room picker: %s" % res["no_room_picker"], flush=True)
+            raise
         M.guest_sleep(ui.m, 3)
         key("Enter")
         M.until(ui.m, lambda _: cw_(cpk, "_xc_screen") == 2, "the tree picker", guest=60)
@@ -253,7 +296,44 @@ def rmissing(out, res):
         res["from_editor"] = watch("rm-editor-after")
         print("from the editor (items %d, unsaved %s): %s" % (res["editor_items"], res["editor_dirty"],
                                                             res["from_editor"]), flush=True)
+        try:
+            res["after_F_state"] = {"screen": cw_(cpk, "_xc_screen"), "items": cw_(cpk, "_xt_nitems") & 0xFF,
+                                    "unsaved": cw_(cpk, "_xt_rev") != cw_(cpk, "_xt_saved_rev"),
+                                    "windows": ui.titles()}
+            ptr = struct.unpack("<H", cpk.read(csym["_xc_msg"], 2))[0]
+            res["after_F_status"] = cpk.read(ptr, 48).split(b"\0")[0].decode("latin-1") if ptr else ""
+        except Exception as e:
+            res["after_F_state"] = "XMASCGA gone: %s" % e
+        print("after F: %s %r" % (res["after_F_state"], res.get("after_F_status")), flush=True)
+        if isinstance(res["after_F_state"], dict) and res["after_F_state"]["screen"] == 3:
+            n1 = cw_(cpk, "_xt_nitems") & 0xFF
+            key("Enter"); M.guest_sleep(ui.m, 1)
+            for (x, y) in [(x, y) for y in range(100, 60, -8) for x in range(80, 180, 12)]:
+                ui.mo.to(x * vw // 320, y * vh // 200)
+                M.guest_sleep(ui.m, 0.3)
+                ui.mo.click(*ui.mo.where())
+                M.guest_sleep(ui.m, 0.8)
+                if (cw_(cpk, "_xt_nitems") & 0xFF) > n1:
+                    break
+            key("Escape")
+            M.guest_sleep(ui.m, 2)
+            res["after_F_placed_more"] = (cw_(cpk, "_xt_nitems") & 0xFF) - n1
+            shot(ui.m, out, "rm-editor-still-works")
+            ui.m.key("ControlLeft", up=False)          # leave without saving
+            ui.press("KeyQ", done=False)
+            ui.m.key("ControlLeft", down=False)
+            M.guest_sleep(ui.m, 2)
+            if cw_(cpk, "_xc_ask"):
+                shot(ui.m, out, "rm-leave-ask")
+                key("ArrowRight"); key("Enter")
+            M.guest_sleep(ui.m, 6)
         res["claims_after_editor"] = ours(h0, heap(ui))
+        if any("colour" in t for t in ui.titles()):
+            ui.m.key("ControlLeft", up=False); ui.press("KeyQ", done=False); ui.m.key("ControlLeft", down=False)
+            M.guest_sleep(ui.m, 2)
+            if any("colour" in t for t in ui.titles()) and cw_(cpk, "_xc_ask"):
+                key("ArrowRight"); key("Enter")
+            M.guest_sleep(ui.m, 6)
         cpk = launch()                                 # is the scene still anywhere?
         shot(ui.m, out, "rm-relaunch-welcome")
         res["relaunch_room_tree_items"] = [cw_(cpk, "_xt_room") & 0xFF, cw_(cpk, "_xt_tree") & 0xFF,
@@ -264,6 +344,59 @@ def rmissing(out, res):
         ui.m.key("ControlLeft", down=False)
         M.guest_sleep(ui.m, 6)
         res["claims_after"] = ours(h0, heap(ui))
+
+
+def rstuck(out, res):
+    """after a refused Back to the window on the start screen (XMASTREE.O88
+    missing): do keys and the mouse still reach XMASCGA?"""
+    os.environ["OS88_EMU"] = "qemu"
+    from os88fat import Fat12
+    img = os.path.join(out, "xmastree-nowin.img")
+    shutil.copyfile(os.path.join(ROOT, "build/xmastree.img"), img)
+    v = Fat12(img)
+    v.delete("XMASTREE.O88")
+    v.save()
+    csym = xmascga4.symbols()
+    with os88ui.boot(os.path.join(ROOT, "build/os8088.img"), apps=img, machine="os8088_xt_vga",
+                     quick=True) as ui:
+        ui.open_drive("B")
+        cw = ui.open("XMASCGA.O88")
+        cpk = M.Pkg(ui.m, cw)
+
+        def w(n):
+            return struct.unpack("<h", cpk.read(csym[n], 2))[0]
+
+        def key(k):
+            ui.press(k, done=False)
+            M.guest_sleep(ui.m, 0.3)
+        M.until(ui.m, lambda _: w("_xc_vseg") == -0x4800 and w("_xc_screen") == 0, "Welcome", guest=120)
+        M.guest_sleep(ui.m, 3)
+        seq = []
+        key("ArrowDown"); seq.append(["Down (before F)", w("_xc_wsel")])
+        key("ArrowUp"); seq.append(["Up (before F)", w("_xc_wsel")])
+        for _ in range(4):
+            key("ArrowDown")
+        seq.append(["Down x4", w("_xc_wsel")])
+        key("Enter")                                   # Back to the window: refused
+        M.guest_sleep(ui.m, 4)
+        seq.append(["Enter on Back, +4 s", w("_xc_wsel"), w("_xc_screen")])
+        for t in (0, 5, 20):
+            M.guest_sleep(ui.m, t)
+            key("ArrowUp"); seq.append(["Up after %d s more" % t, w("_xc_wsel")])
+        key("KeyF"); M.guest_sleep(ui.m, 1); seq.append(["F", w("_xc_wsel"), w("_xc_screen")])
+        vw, vh = ui._word("vid_w"), ui._word("vid_h")
+        ui.mo.to(180 * vw // 320, 60 * vh // 200)      # New scene's row (row 7, 8-px rows)
+        M.guest_sleep(ui.m, 0.5)
+        ui.mo.click(*ui.mo.where()); M.guest_sleep(ui.m, 0.8)
+        seq.append(["mouse click on New scene", w("_xc_wsel"), w("_xc_screen")])
+        ui.mo.click(*ui.mo.where()); M.guest_sleep(ui.m, 2)
+        seq.append(["second click", w("_xc_wsel"), w("_xc_screen")])
+        shot(ui.m, out, "rstuck-after")
+        key("Escape"); M.guest_sleep(ui.m, 1)
+        seq.append(["Esc", w("_xc_screen")])
+        res["seq"] = seq
+        for r in seq:
+            print(r, flush=True)
 
 
 def osswap(out, res):
@@ -388,12 +521,13 @@ def small(out, res):
 
 def main():
     what = sys.argv[1]
-    out = os.path.join(ROOT, "build", "xmqa2", "misc-" + what + ("-refresh" if "refresh" in sys.argv else ""))
+    out = os.path.join(ROOT, "build", "xmqa2", "misc-" + what + ("-refresh" if "refresh" in sys.argv else "")
+                       + ("-corrupt" if "corrupt" in sys.argv else ""))
     os.makedirs(out, exist_ok=True)
     os.chdir(ROOT)
     res = {"what": what}
     try:
-        {"handoff": handoff, "missing": missing, "herc": herc, "small": small, "rmissing": rmissing, "osswap": osswap}[what](out, res)
+        {"handoff": handoff, "missing": missing, "herc": herc, "small": small, "rmissing": rmissing, "osswap": osswap, "rstuck": rstuck}[what](out, res)
         res["status"] = "COMPLETED"
     finally:
         with open(os.path.join(out, "result.json"), "w") as f:
