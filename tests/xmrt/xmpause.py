@@ -5,13 +5,11 @@ The radio's state (xa_st: PLAY 1 / PAUSE 2) is sampled every 5 guest ms
 while the editor:
   1. changes nothing on disk - switches the palette tabs, opens and closes
      Settings: the radio must never pause;
-  2. opens Change Space (the thumbnail read) and, 3 s later, picks a room
-     (the load after the choice): one pause, no "blip" - no PLAY run shorter
-     than BLIP_MS between two pauses - and the radio back at the end;
-  3. does the same with a dawdle (the selector left open 20 s): still ONE
-     pause - the selector's thumbnail read and the load its choice starts
-     are one operation, and the radio resumes when the load's repaint has
-     drained.
+  2. opens Change Space: the pictures' read is ONE pause, and the radio is
+     back within ~0.3 s of the read's end (not after the repaint);
+  3. picks a room: the load's reads are ONE pause - no "blip", no PLAY run
+     shorter than BLIP_MS between two pauses - back within ~0.3 s of the
+     last read (RT-QUEUE section 5).
 DECISIONS qa3-09: clean pause, no blips, resume at position, no pause on a
 no-disk screen change.
 
@@ -30,8 +28,13 @@ from os88mouse import Mouse  # noqa: E402
 from xmdrive import Drive, symbols, guest, A_TAB, S_SPACE, S_EDIT  # noqa: E402
 
 PLAY, PAUSE = 1, 2
+busy = []                               # per sample: drawing or loading
+owe = []                                # per sample: a resume is owed (the disk work ended)
+ldg = []                                # per sample: a pack load runs
 STEP_MS = 5
 BLIP_MS = 600
+LAG_MS = 800        # 3 ticks + the strip in flight (a selector card is ~380 ms on the XT)
+                    # + one dispatch when input is queued
 
 
 def sample(D, m, secs, log, until=None):
@@ -44,6 +47,9 @@ def sample(D, m, secs, log, until=None):
     while i < n:
         m.advance(cycles=cyc)
         log.append(D.word("_xa_st") & 0xFF)
+        busy.append(D.word("_xt_qn") != 0 or D.word("_xt_loading") != 0)
+        owe.append(D.word("_xt_mus_wait") != 0)
+        ldg.append(D.word("_xt_loading") != 0)
         i += 1
         if until and i % 40 == 0 and until():
             until = None
@@ -69,16 +75,39 @@ def runs(seq):
     return out
 
 
-def verdict(name, seq, expect_pause):
+def verdict(name, seq, expect_pause, one=False):
     r = runs(seq)
     pauses = sum(1 for s_, _ in r if s_ == PAUSE)
     inner = [ln for i, (s_, ln) in enumerate(r) if s_ == PLAY and 0 < i < len(r) - 1]
     blips = [ln for ln in inner if ln < BLIP_MS]
     end = seq[-1] if seq else None
     ok = (pauses >= 1 if expect_pause else pauses == 0) and not blips and end == PLAY
-    print("  %-26s pauses %d, play runs between pauses %s ms, blips %s, ends %s: %s"
-          % (name, pauses, inner, blips, {1: "PLAY", 2: "PAUSE"}.get(end, end), "OK" if ok else "FAIL"))
-    return dict(runs=r, pauses=pauses, blips=blips, end=end, ok=ok)
+    # the resume's lag behind the disk work's end: the start of the last owed
+    # run to the first PLAY after it; and whether the music came back while
+    # the repaint was still draining (RT-QUEUE section 5: not after it)
+    lag, early = None, None
+    o = owe[len(owe) - len(seq):]
+    bz = busy[len(busy) - len(seq):]
+    k = None
+    for i in range(1, len(o)):
+        if o[i] and not o[i - 1]:
+            k = i
+    if o and o[0] and k is None:
+        k = 0
+    if k is not None:
+        j = next((i for i in range(k, len(seq)) if seq[i] == PLAY), None)
+        if j is not None:
+            lag = (j - k) * STEP_MS
+            early = any(bz[j:])
+    if one:
+        ok = ok and pauses == 1 and lag is not None and lag <= LAG_MS and early
+    print("  %-26s pauses %d, play runs between pauses %s ms, blips %s, ends %s, back %s ms after the disk work: %s"
+          % (name, pauses, inner, blips, {1: "PLAY", 2: "PAUSE"}.get(end, end),
+             "%s (during the repaint: %s)" % (lag, early), "OK" if ok else "FAIL"))
+    bzr = runs([int(x) for x in bz])
+    ow = runs([int(x) for x in o])
+    lg = runs([int(x) for x in ldg[len(ldg) - len(seq):]])
+    return dict(runs=r, busy_runs=bzr, owe_runs=ow, load_runs=lg, during_repaint=early, pauses=pauses, blips=blips, end=end, resume_lag_ms=lag, ok=ok)
 
 
 def main():
@@ -108,40 +137,30 @@ def main():
         m.key("Escape")
         sample(D, m, 3, log)
         rep["no_disk"] = verdict("no disk (tabs, Settings)", log, False)
-        # 2. Change Space, a choice 3 s later: the thumbnail read and the load
+        # 2. Change Space: the selector's pictures are one operation, one pause,
+        #    and the radio is back within ~0.3 s of the read's end - not
+        #    after the selector's repaint
         log = []
+        del busy[:], owe[:], ldg[:]
         ui.menu_pick("Decorate", "Change Space...")
-        sample(D, m, 30, log, until=lambda: D.scr() == S_SPACE and D.find(7, 0) is not None)
+        sample(D, m, 30, log, until=lambda: D.scr() == S_SPACE and D.find(7, 0) is not None and D.word("_xt_qn") == 0)
+        rep["selector_open"] = verdict("Change Space opens", log, True, one=True)
+        # 3. the pick: the load's reads are one pause, back within ~0.3 s of
+        #    the last read
+        log = []
+        del busy[:], owe[:], ldg[:]
         cur = D.word("_xu_selroom")
         card = 2 if cur != 3 else 3
-        click_card(D, mo, card)
+        click_card(D, mo, card)                 # select (its stage read may pause)
         sample(D, m, 0.3, log)
-        click_card(D, mo, card)
+        wd = D.find(7, card)
+        mo.to(wd["x"] + wd["w"] // 2, wd["y"] + wd["h"] // 2)
+        mo._edge(True)                          # use: the press starts the load...
         sample(D, m, 120, log, until=lambda: D.scr() == S_EDIT and D.word("_xt_qn") == 0)
-        sample(D, m, 3, log)
-        rep["change_quick"] = verdict("Change Space, quick pick", log, True)
-        # 3. a dawdle: the selector open 20 s, then a pick
-        log = []
-        ui.menu_pick("Decorate", "Change Space...")
-        sample(D, m, 20, log)
-        if D.word("_xu_selroom") == 1:
-            click_card(D, mo, 1)              # (room 1 is current: pick another)
-            sample(D, m, 0.3, log)
-            click_card(D, mo, 1)
-        else:
-            click_card(D, mo, 0)
-            sample(D, m, 0.3, log)
-            click_card(D, mo, 0)
-        sample(D, m, 120, log, until=lambda: D.scr() == S_EDIT and D.word("_xt_qn") == 0)
-        sample(D, m, 3, log)
-        v = verdict("Change Space, a dawdle", log, True)
-        r = v["runs"]
-        # the selector's thumbnail read and the load its choice starts are one
-        # operation: no resume while the selector waits for the choice
-        v["held_while_open"] = v["pauses"] == 1
-        print("  %-26s one pause from the thumbnail read to the load's repaint: %s" % ("", v["held_while_open"]))
-        v["ok"] = v["ok"] and v["held_while_open"]
-        rep["change_dawdle"] = v
+        mo._edge(False)                         # ...sampled, not inside a click's wait
+        rep["pick_load"] = verdict("the pick's load", log, True, one=True)
+        rep["pick_load"]["room"] = (cur, card, D.bytes_("_xt_room", 1)[0], D.scr(), D.word("_xu_dlg"))
+        print("  room before/card/after/scr/dlg", rep["pick_load"]["room"])
         m.pause()
     fails = [k for k, v in rep.items() if not v["ok"]]
     rep["fails"] = fails

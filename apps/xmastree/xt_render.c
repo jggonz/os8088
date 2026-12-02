@@ -558,9 +558,50 @@ int xt_flush_room(void)
     return 1;
 }
 
+/* Round 3 items 2 + 5: ONE priority rule. The rect that drains first is an
+ * open dialog's panel (the modal over a screen still repainting beneath
+ * it: qa3-11), else the widget the last input acted on (xt_prior: a
+ * selector's card, the focused field), else the room (a placement). The
+ * first queued rect that meets it is cut to the part inside, which goes
+ * to the head; the rest of it is queued behind. With nothing queued there
+ * any more, the acted-on rect is spent. */
+static int xt_pri[4], xt_pri_on, xt_pr[4];
+
+void xt_prior(int x, int y, int w, int h)
+{
+    xt_pri[0] = x; xt_pri[1] = y; xt_pri[2] = x + w - 1; xt_pri[3] = y + h - 1;
+    xt_pri_on = 1;
+}
+
+static int ovl_xt_pri_first(void)
+{
+    int i, j, t, a, b;
+    if (xt_ui_panel(xt_pr)) { xt_pr[2] += xt_pr[0] - 1; xt_pr[3] += xt_pr[1] - 1; }
+    else if (xt_pri_on) for (j = 0; j < 4; j++) xt_pr[j] = xt_pri[j];
+    else return 0;
+    xt_pr[0] &= ~7; xt_pr[2] |= 7;              /* whole bytes, like every queued rect */
+    for (i = 0; i < xt_qn; i++)
+        if (xt_q[i][0] <= xt_pr[2] && xt_pr[0] <= xt_q[i][2] && xt_q[i][1] <= xt_pr[3] && xt_pr[1] <= xt_q[i][3])
+            break;
+    if (i == xt_qn) { xt_pri_on = 0; return 0; }
+    if (xt_qn + 4 <= XT_Q_MAX) {                /* the part inside first, the rest behind */
+        a = xt_q[i][1] > xt_pr[1] ? xt_q[i][1] : xt_pr[1];
+        b = xt_q[i][3] < xt_pr[3] ? xt_q[i][3] : xt_pr[3];
+        if (xt_q[i][1] < a) ovl_xt_qpush(xt_q[i][0], xt_q[i][1], xt_q[i][2], a - 1);
+        if (xt_q[i][3] > b) ovl_xt_qpush(xt_q[i][0], b + 1, xt_q[i][2], xt_q[i][3]);
+        if (xt_q[i][0] < xt_pr[0]) { ovl_xt_qpush(xt_q[i][0], a, xt_pr[0] - 1, b); xt_q[i][0] = xt_pr[0]; }
+        if (xt_q[i][2] > xt_pr[2]) { ovl_xt_qpush(xt_pr[2] + 1, a, xt_q[i][2], b); xt_q[i][2] = xt_pr[2]; }
+        xt_q[i][1] = a; xt_q[i][3] = b;
+    }
+    if (i) for (j = 0; j < 4; j++) { t = xt_q[0][j]; xt_q[0][j] = xt_q[i][j]; xt_q[i][j] = t; }
+    return 1;
+}
+
 static void ovl_xt_room_first(void)
 {
     int i, j, t;
+    if (ovl_xt_pri_first()) return;
+    if (xt_qn < 2) return;
     for (i = 0; i < xt_qn; i++)
         if (xt_in_room(xt_q[i][0], xt_q[i][1], xt_q[i][2], xt_q[i][3])) break;
     if (i == 0 || i == xt_qn) return;
@@ -571,7 +612,7 @@ static int xt_render_strip(void)
 {
     int x, y, w, h, n, rows, bpr, ground, inroom, cols, kind, learn, cutr, shown;
     unsigned t0, left, per, cost;
-    if (xt_qn > 1) ovl_xt_room_first();
+    ovl_xt_room_first();
     x = xt_q[0][0]; y = xt_q[0][1];
     w = xt_q[0][2] - x + 1; h = xt_q[0][3] - y + 1;
     kind = !(x >= xt_lr[XT_LR_ROOM][0] && x + w <= xt_lr[XT_LR_ROOM][0] + XT_ROOM_W
@@ -656,9 +697,17 @@ static int xt_render_strip(void)
     return xt_qn != 0;
 }
 
+int xt_slice_long;
+static XTByte xt_kbq[4];
+static int ovl_xt_input_pending(void)
+{
+    os88_seg_get(xt_kbq, 0x40, 0x1A, 4);        /* the ROM's type-ahead head, tail */
+    return xt_kbq[0] != xt_kbq[2] || xt_kbq[1] != xt_kbq[3] || os88_evq_pending();
+}
+
 int xt_render_slice(void)
 {
-    int more;
+    int more, n;
     if (xt_lay >= 0 && !xt_closing) xt_overlay_sync();     /* qa1-10: a moved item's frame */
     xt_spent = 0;
     more = xt_qn != 0;
@@ -668,9 +717,17 @@ int xt_render_slice(void)
     xt_pf_band();
 #ifdef XT_UI_HAS_BOX
 #endif
-    while (more > 0 && xt_pf_elapsed(XT_PF_SLICE) < XT_SLICE_PIT) {
+    n = 0;
+    while (more > 0) {
         more = xt_render_strip();       /* -1: the next strip opens the next slice */
         if (xt_one) break;              /* the click's flush: its first strip only */
+        if (xt_pf_elapsed(XT_PF_SLICE) < XT_SLICE_PIT) continue;
+        /* round 3 item 3: the wake's slice goes on past its 40 ms - under the
+         * same lock, the music's turn between strips - until input waits
+         * (a key in the ROM's buffer, a click in the kernel's queue) or
+         * XT_SLICE_RUN strips have run (the cursor and the timer's turn) */
+        if (!xt_slice_long || ++n >= XT_SLICE_RUN || more < 0 || ovl_xt_input_pending()) break;
+        xt_music_tick();
     }
     xt_pf_span(XT_PF_SLICE, XT_PF_SLICE);
     if (xt_spent > xt_slice_bytes_max) xt_slice_bytes_max = xt_spent;
@@ -707,6 +764,7 @@ void xt_perf_reset(void)
 
 void xt_music_tick(void)
 {
+    if (xt_mus_wait) xt_mus_tick();     /* qa3-09: 3 ticks after the disk work */
     xt_pf_span(xt_loading ? XT_PF_TICKLOAD : XT_PF_TICK, XT_PF_TICK);
     xt_pf_mark(XT_PF_TICK);
     gkm_tick();

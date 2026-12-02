@@ -275,6 +275,7 @@ void xu_swap_go(void)
      * (it asks 140 KB free at its first wake); a refusal re-reads it */
     r = ovl_xt_swap_out("XMASCGA.O88", &xt_home);  /* probe, release, give, reload (qa2-11) */
     if (r == XT_F_OK) { xu_quit(); return; }
+    if (r == XT_F_NEEDPROG) { xu_needprog(-3); xu_sync(); return; }    /* a content disk is in (qa2-22) */
     xu_say(TU_EMPTY);
     if (r == XT_SW_MISSING) xu_ask(Q_MSG, TU_CGAMISS1, TU_CGAMISS2);
     else if (r == XT_SW_NOMEM) xu_ask(Q_MSG, TU_CGANOMEM1, TU_CGANOMEM2);
@@ -312,9 +313,12 @@ static void xu_arrows_go(int pv)
     /* a cursor move changes no widget: its own rect is invalidated, and a
      * rebuild each tick would eat the time the repeats need (a nudge does
      * change the scene: it syncs) */
-    if (xu_tool && xt_sel < 0) xt_kick();
-    else xu_sync();
+    if (!(xu_tool && xt_sel < 0)) xu_sync();
     xu_locked = 0;
+    /* qa1-16: this runs from the TICK as well as from a key, and xu_sync does
+     * not kick while locked - so whatever it queued (a nudged item's rect)
+     * waited for the next input. Kick here, in both cases. */
+    if (xt_queue_busy()) xt_kick();
 }
 
 int xt_ui_key(int ascii, int scan)
@@ -350,7 +354,9 @@ int xt_ui_key(int ascii, int scan)
     xu_locked = 1;
     r = xu_key(ascii, scan);
     if (xu_echoed) xu_echoed = 0;       /* the field's text alone (qa1-14) */
-    else xu_sync();
+    else if (r) { xu_sync(); xu_prior(-1, 0); }     /* the focused widget, first; a key
+                                         * the UI passes on (F, Ctrl+Q) changed nothing
+                                         * of it: no ~100 ms build (round 3) */
     xu_locked = 0;
     return r;                           /* 1: consumed, the platform does not see it */
 }
@@ -365,6 +371,7 @@ int xt_ui_click(int x, int y)
      * click only: a selector's or a dialog's (a load) keeps the stack shallow */
     if (xu_scr == XU_S_EDIT && !xu_dlg && !xu_pend_go && !xt_loading) xt_flush_room();
     xu_sync();
+    xu_prior(x, y);                     /* the widget it acted on, first (round 3 item 2) */
     xu_locked = 0;
     return 0;
 }
@@ -385,6 +392,7 @@ void xt_ui_cmd(int item, int menu, void *win)
     xu_locked = 1;
     xu_cmd(item, menu);
     xu_sync();
+    xt_music_tick();                    /* round 3 item 1: between the build and the slice */
     xt_flush();
     xu_locked = 0;
 }

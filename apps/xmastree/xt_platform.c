@@ -211,12 +211,13 @@ static void xt_onkey(int ascii, int scan)
 {
     xt_perf_input();
     xt_fx_quiet = 2;
+    xt_music_tick();                    /* round 3 item 1: before the input's work */
     if (!ascii && scan == OS88_SCAN_ENTER) {                /* Alt+Enter, ascii 0 */
         xt_pf_fullscreen(!xt_full); return;
     }
     if (xt_about_up) { xt_about_up = 0; xt_invalidate_all(); xt_flush(); return; }
     /* the UI first: a key it consumed is not the platform's */
-    if (xt_ui_key(ascii, scan)) { xt_flush(); return; }
+    if (xt_ui_key(ascii, scan)) { xt_music_tick(); xt_flush(); return; }    /* build, tick, slice */
     if (ascii == 17) { xt_pf_quit(); return; }              /* Ctrl+Q */
     if (ascii == 'f' || ascii == 'F') { xt_pf_fullscreen(!xt_full); return; }
     if (ascii == 27 && xt_full) { xt_pf_fullscreen(0); return; }
@@ -236,10 +237,12 @@ void os88_onclick(int x, int y, void *win)
     (void)win;
     xt_perf_input();
     xt_fx_quiet = 2;
+    xt_music_tick();                    /* round 3 item 1: before the input's work */
     xt_cbn++;
     if (xt_about_up) { xt_about_up = 0; xt_invalidate_all(); }
     else xt_ui_click(x, y);             /* the UI says what it dirtied */
     xt_cbn--;
+    xt_music_tick();                    /* ...and between its build and its slice */
     xt_flush();
     xt_perf_settle();
 }
@@ -270,10 +273,6 @@ void os88_onresize(int w, int h, void *win)
 void os88_ontimer(void *win)
 {
     if (xt_kicked && ++xt_kicked > XT_KICK_TICKS + 1) { xt_kicked = 0; if (xt_queue_busy()) xt_kick(); }
-    /* qa3-09: the radio resumes once the operation is over - its repaint
-     * drained and no selector or dialog of it (the choice, a question, an
-     * insert-disk prompt) still open */
-    if (xt_mus_wait && !xt_queue_busy() && !xt_loading && !xt_ui_modal()) xt_mus_tick();
     xt_music_tick();
     if (xt_fx_quiet) xt_fx_quiet--;     /* input first: no effects step within */
     else xt_fx_tick();                  /* 2 ticks of a key or a click (qa1-14) */
@@ -308,6 +307,11 @@ void os88_onwake(void *win)
         xt_invalidate_all();
     }
     xt_wake();
+    /* round 3 item 1: the music's turn first (a kernel repaint of the
+     * screen may have run since), then a moved layout's widget build as its
+     * own step, with another turn before the first strip */
+    xt_music_tick();
+    if (xt_lay >= 0 && xt_ui_relayout()) xt_music_tick();
     /* Slices back to back while nothing else is queued for us: a posted wake
      * is not served until the next pass, and that gap (~20 ms on the XT)
      * after every 40 ms slice cost a third of a long repaint. Each slice is
@@ -320,7 +324,9 @@ void os88_onwake(void *win)
         os88_gfx_lock();
         if (os88_wm_geom(xt_win, &xt_sz) != 0 || os88_wm_clip_set(xt_win) != 0) xt_queue_drop();
         else {
+            xt_slice_long = 1;
             more = xt_render_slice();
+            xt_slice_long = 0;
             if (!more && xt_about_up) os88_about_card_d(xt_win, xt_about_lines);
             os88_wm_grow(xt_win);
         }
@@ -371,6 +377,7 @@ static void ovl_xt_about(void *win)
 
 static void ovl_xt_oncmd(int item, int menu, void *win)
 {
+    xt_music_tick();                    /* round 3 item 1: before the command's work */
     xt_cbn++;
     xt_ui_cmd(item, menu, win);
     xt_cbn--;

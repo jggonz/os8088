@@ -421,8 +421,10 @@ static void xu_status(int x, int y, int w, int h)
     w -= 16;                            /* the window's grow box sits in the corner */
     cw = (w / 5) & ~7;                  /* the message takes the middle three fifths; */
     i = (x + w - cw) & ~7;              /* each bar in bytes of its own */
-    xu_cf = xu_fsm; xu_add(K_TEXTBAR, A_NONE, XT_C_BLACK, x, y, cw, h, xu_sq[0], 0);
-    xu_cf = xu_fsm; xu_add(K_TEXTBAR, A_NONE, XT_C_BLACK, x + cw, y, i - x - cw, h, xu_msg, 0);
+    /* the counter, and the message from the tab on: one widget, so a
+     * placement (both change) draws one ground and one strip */
+    xu_xk = xu_strkey(xu_msg);
+    xu_cf = xu_fsm; xu_add(K_TEXTBAR, A_NONE, cw >> 3, x, y, i - x, h, xu_sq[0], 0);
     if (xt_readonly) p = (char *)TU_READONLY;
     else if (xt_scene_dirty()) p = (char *)TU_UNSAVED;
     else if (xt_cur_slot < XT_SLOTS && xt_name[0]) p = xt_name;
