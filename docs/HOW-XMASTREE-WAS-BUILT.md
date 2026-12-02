@@ -124,3 +124,64 @@ assemble to the same bytes as before. Ten arrangements came to 11,751 bytes.
 On the XT with no sound card all 215 notes of the ten speaker voices were at
 the scored pitch, and the speaker gate was off after stop and after close.
 Nobody has listened to any of it.
+
+## A second program for four colours
+
+The owner asked for a full-screen colour CGA option after the windowed
+program was planned. A 320 by 200 four-colour screen cannot share the
+windowed program's planar room buffer or its interface, and neither program
+had the bytes to carry both, so it became a sibling: `XMASCGA.O88`, inside
+the fullscreen bracket, reading the same scene files and its own pack. The
+windowed program hands the scene over through a small file and closes; the
+other hands it back. Its resident image ended 927 bytes under the format's
+65,024, and every later addition went into its overlay.
+
+## Three reviewers and a floppy
+
+One QA pass ran after every feature was merged: three reviewers, each in
+its own worktree, working from the installed disks in emulation and writing
+each defect to a shared list the moment they found it. They logged forty
+findings, three of them blockers, and none of the three could have been
+found on a fast machine with one big disk.
+
+On a 640 KB XT the second New Scene of a session was refused for memory: the
+new room and tree were claimed beside the old ones. A load now tries that
+first and, when it does not fit, frees the old art and loads the new,
+reading the old back if the load fails. Ten New Scenes in a row then held
+the same seven claims.
+
+On the 360 KB set a room on one disk and a tree on another asked for each
+disk in turn, for ever, because the two loads were one transaction and each
+swap removed the other half. They became two committed loads, the disk in
+the drive first, one prompt per missing disk.
+
+The third was a save. With a content disk in the drive the program said
+"Saved" and wrote two directory entries into that disk, at the cluster
+number where the program disk keeps its save folder; on one disk that
+cluster was a text file's slack, by luck. The shared helper that finds the
+save folder remembers its cluster across calls. The package now walks to the
+folder afresh every time and refuses to write unless its own program file is
+in the folder it was started from; the content disks lost their save folder;
+the interface asks for the program disk. The helper itself was left alone
+and reported to the owner.
+
+The keyboard finding took two reviewers to pin down. One reported that
+Shift with an arrow did nothing on the 83-key keyboard; the other first
+agreed, then retracted, then measured both Num Lock states and found each
+dead in a different half: the program read the character the key produced
+and not the key. The arrows are now read by scan code.
+
+Black and white needed a second art pass. Ornaments on a dithered tree were
+grey discs, and at CGA's 140 rows four of the sixteen trees were stray
+pixels on the floor. Sprites and trees got a black outline and a white
+keyline, the trees' two columns by three rows thick so the row map cannot
+drop it. The pack came out 512 bytes smaller.
+
+The lead made the pass harder than it needed to be. To save build time the
+reviewers' worktrees were seeded with a copied build directory whose files
+all carried one timestamp, so `make` skipped the compiled C as well as the
+products. Two reviewers ran their first pass one or two commits behind the
+head they reported; one of them found it, proved a half-clean rebuild would
+have shown 181 strings with the wrong text, and reran everything on a clean
+build. No finding had to be withdrawn. Worktrees build from scratch now.
+
