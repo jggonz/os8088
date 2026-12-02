@@ -33,7 +33,7 @@ import os88ui  # noqa: E402
 import heapmap  # noqa: E402
 from os88mouse import Mouse  # noqa: E402
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__))]
-from xmdrive import Drive, symbols, guest, need, APPS, S_SPACE, S_TREE, S_EDIT  # noqa: E402
+from xmdrive import Drive, symbols, out_path, guest, need, APPS, S_SPACE, S_TREE, S_EDIT  # noqa: E402
 from xmperf import heap, ours  # noqa: E402
 
 
@@ -66,7 +66,7 @@ def main():
     ap.add_argument("--machine", default="os8088_xt_vga_sb_144")
     ap.add_argument("--n", type=int, default=10)
     ap.add_argument("--claims-max", type=int, default=8)
-    ap.add_argument("--out")
+    ap.add_argument("--out", default=out_path("xmmem.json"))
     a = ap.parse_args()
     os.chdir(ROOT)
     need()

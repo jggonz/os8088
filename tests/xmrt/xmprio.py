@@ -25,13 +25,13 @@ sys.path[:0] = [os.path.join(ROOT, "tools"), os.path.dirname(os.path.abspath(__f
 import os88marty as M  # noqa: E402
 import os88ui  # noqa: E402
 from os88mouse import Mouse  # noqa: E402
-from xmdrive import Drive, symbols, guest, A_CARD, S_SPACE, S_EDIT  # noqa: E402
+from xmdrive import Drive, symbols, out_dir, guest, A_CARD, S_SPACE, S_EDIT  # noqa: E402
 from xmperf import Perf  # noqa: E402
 
 XU_D_DISK = 6
 K_TEXTBAR = 15
 STEP_MS = 5
-EVID = os.path.expanduser("~/Repos/xmastree-logs")
+EVID = out_dir()                        # build/xmrt (in the tree), or the folder $XMRT_OUT names
 
 
 def queue(D):

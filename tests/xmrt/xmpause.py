@@ -33,7 +33,7 @@ sys.path[:0] = [os.path.join(ROOT, "tools"), os.path.dirname(os.path.abspath(__f
 import os88marty as M  # noqa: E402
 import os88ui  # noqa: E402
 from os88mouse import Mouse  # noqa: E402
-from xmdrive import Drive, symbols, guest, need, APPS, A_TAB, S_SPACE, S_EDIT  # noqa: E402
+from xmdrive import Drive, symbols, out_path, guest, need, APPS, A_TAB, S_SPACE, S_EDIT  # noqa: E402
 
 PLAY, PAUSE = 1, 2
 busy = []                               # per sample: drawing or loading
@@ -151,7 +151,7 @@ def main():
     ap.add_argument("--machine", default="os8088_xt_vga_144")
     ap.add_argument("--apps", default=APPS)
     ap.add_argument("--negative", action="store_true", help="un-pause the sequencer inside a pause: must FAIL")
-    ap.add_argument("--out")
+    ap.add_argument("--out", default=out_path("xmpause.json"))
     a = ap.parse_args()
     os.chdir(ROOT)
     need()

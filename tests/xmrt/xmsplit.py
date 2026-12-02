@@ -33,7 +33,7 @@ import os88build  # noqa: E402
 import os88ui  # noqa: E402
 from os88mouse import Mouse  # noqa: E402
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__))]
-from xmdrive import Drive, symbols, guest, need, S_SPACE, S_TREE, S_EDIT, A_NEW  # noqa: E402
+from xmdrive import Drive, symbols, out_path, guest, need, S_SPACE, S_TREE, S_EDIT, A_NEW  # noqa: E402
 from xmperf import heap, ours  # noqa: E402
 
 A_ANS = 33
@@ -218,7 +218,7 @@ def main():
     ap.add_argument("--no-edit", action="store_true")
     ap.add_argument("--negative", action="store_true",
                     help="answer every prompt with the program disk: one prompt per disk breaks, must FAIL")
-    ap.add_argument("--out")
+    ap.add_argument("--out", default=out_path("xmsplit.json"))
     a = ap.parse_args()
     global NEGATIVE
     NEGATIVE = a.negative
