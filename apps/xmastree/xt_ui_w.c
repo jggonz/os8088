@@ -13,6 +13,10 @@ unsigned char xu_wk[XU_WMAX], xu_wa[XU_WMAX], xu_wn[XU_WMAX], xu_wf[XU_WMAX];
 unsigned char xu_wfo[XU_WMAX], xu_wg[XU_WMAX];
 const char *xu_wl[XU_WMAX];
 static int xu_wkey[XU_WMAX];
+int xu_wfull, xu_wpeak;         /* widgets refused for a full table; the most built */
+#ifdef XU_WDEBUG
+static char xu_wdb[32];         /* the last build's count, shown in the status line */
+#endif
 int xu_nw, xu_dlg0, xu_fa, xu_fn;
 int xu_pa, xu_pn;               /* the control drawn pressed until mouse up */
 int xu_xk;                      /* content the next xu_add's key must cover */
@@ -129,7 +133,10 @@ int xu_add(int kind, int act, int n, int x, int y, int w, int h, const char *lab
 {
     int i, key, k;
     i = xu_nw;
-    if (i >= XU_WMAX) return -1;
+    if (i >= (xu_dlg && xu_dlg0 == XU_WMAX ? XU_WMAX - XU_DRES : XU_WMAX)) {
+        xu_wfull++;                     /* never silent (qa1-04) */
+        return -1;
+    }
     if ((flags & F_FOC) && !(flags & F_DIS) && act == xu_fa && n == xu_fn) flags |= F_FOCUS;
     if (act && act == xu_pa && n == xu_pn && !(flags & F_DIS)) flags |= F_PRESS;
     /* the room's focus is shown by F_ON (its ring), never by F_FOCUS: a click
@@ -184,6 +191,15 @@ void xu_build(void)
         xu_dr[0] = xu_wx[xu_dlg0]; xu_dr[1] = xu_wy[xu_dlg0];
         xu_dr[2] = xu_ww[xu_dlg0]; xu_dr[3] = xu_wh[xu_dlg0];
     }
+    if (xu_nw > xu_wpeak) xu_wpeak = xu_nw;
+#ifdef XU_WDEBUG
+    {
+        char *p;
+        p = xu_num(xu_cpy(xu_wdb, "W "), xu_nw);
+        p = xu_num(xu_cat(p, " pk "), xu_wpeak);
+        xu_num(xu_cat(p, " full "), xu_wfull);
+    }
+#endif
     for (i = xu_nw; i < xu_onw; i++) xu_inv(i);
 }
 

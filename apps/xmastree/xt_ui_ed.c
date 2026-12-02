@@ -415,6 +415,9 @@ static void xu_status(int x, int y, int w, int h)
     char *p;
     p = xu_cpy(xu_sq[0], TU_ITEMS);
     xu_num(p, xt_nitems);
+#ifdef XU_WDEBUG
+    xu_cpy(xu_sq[0], xu_wdb);
+#endif
     w -= 16;                            /* the window's grow box sits in the corner */
     cw = (w / 5) & ~7;                  /* the message takes the middle three fifths; */
     i = (x + w - cw) & ~7;              /* each bar in bytes of its own */
@@ -430,6 +433,7 @@ static void xu_status(int x, int y, int w, int h)
 /* COMPACT (CGA windowed): the toolbox is pages - Tree / Room / Light items,
  * and More: the effects, the actions and the radio - and the message line
  * at its foot; every action stays one click (or the menus) away. */
+static char xu_ml[2][64];              /* COMPACT's message, as one or two lines */
 static void xu_tool_compact(int x, int y, int w, int h)
 {
     int i, k, th, tw, yy, rh, fh;
@@ -454,7 +458,31 @@ static void xu_tool_compact(int x, int y, int w, int h)
         xu_radio_build(x + 2, yy, w - 4, rh, 0);
         yy += rh + 2;
     }
-    xu_cf = XT_F_TEXT08; xu_add(K_LABEL, A_NONE, XT_C_WHITE, x + 2, y + h - fh, w - 20, fh, xu_msg, 0);   /* clear of the grow box */
+    /* the message, clear of the grow box: wider than the toolbox, it breaks
+     * at the last space that fits onto a second line above (qa2-07) */
+    xu_cpy(xu_ml[0], xu_msg ? xu_msg : TU_EMPTY);
+#ifdef XU_WDEBUG
+    xu_cpy(xu_ml[0], xu_wdb);
+#endif
+    xu_ml[1][0] = 0;
+    w -= 20;
+    if (yy + 2 * fh <= y + h && bx_twidth(xu_ml[0], XT_F_TEXT08) > w) {
+        rh = -1;
+        for (k = 0; xu_ml[0][k]; k++)
+            if (xu_ml[0][k] == ' ') {
+                xu_ml[0][k] = 0;
+                i = bx_twidth(xu_ml[0], XT_F_TEXT08);
+                xu_ml[0][k] = ' ';
+                if (i > w) break;
+                rh = k;
+            }
+        if (rh > 0) { xu_ml[0][rh] = 0; xu_cpy(xu_ml[1], xu_ml[0] + rh + 1); }
+    }
+    k = xu_ml[1][0] != 0;
+    if (yy + 2 * fh <= y + h) {         /* the upper line, empty while one does */
+        xu_cf = XT_F_TEXT08; xu_add(K_LABEL, A_NONE, XT_C_WHITE, x + 2, y + h - 2 * fh, w, fh, k ? xu_ml[0] : TU_EMPTY, 0);
+    }
+    xu_cf = XT_F_TEXT08; xu_add(K_LABEL, A_NONE, XT_C_WHITE, x + 2, y + h - fh, w, fh, xu_ml[k], 0);
 }
 
 static void xu_tool_full(int x, int y, int w, int h)

@@ -231,6 +231,9 @@ static void xu_scr_status(void)
         xu_cat(p, TU_OF16);
         p = xu_sq[0];
     }
+#ifdef XU_WDEBUG
+    p = xu_wdb;
+#endif
     xu_cf = xu_fsm; xu_add(K_TEXTBAR, A_NONE, XT_C_BLACK, xt_lr[XT_LR_STAT][0], xt_lr[XT_LR_STAT][1],
         xt_lr[XT_LR_STAT][2] - 16, xt_lr[XT_LR_STAT][3], p, 0);
 }

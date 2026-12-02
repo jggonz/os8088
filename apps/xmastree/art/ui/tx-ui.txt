@@ -304,3 +304,6 @@ TU_SV28 "High"
 TU_SV29 ""
 TU_SV30 "General MIDI"
 TU_SV31 "MT-32"
+
+# qa1-03: a tree with one topper spot
+TU_ONETOPPER "The topper spot is taken."

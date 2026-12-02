@@ -119,7 +119,13 @@
 #define G_BTNS  10
 #define G_OPT0  11              /* settings rows: G_OPT0 + row */
 
-#define XU_WMAX   64
+/* The widget table (qa1-04): a screen and the dialog over it share it.
+ * Under a dialog the screen gets at most XU_WMAX - XU_DRES, so the
+ * dialog's own controls - Settings is the largest, 30 - always fit and
+ * a dialog always keeps its way out. A full table counts in xu_wfull
+ * (a test reads it; XU_WDEBUG says it on the status line). */
+#define XU_WMAX   96
+#define XU_DRES   32
 #define XU_PALMAX 24            /* decorations on one tab */
 #define XU_MLEVELS 8            /* the radio meter's steps (xa_level: 0..8) */
 #define XU_MTICKS  6            /* ticks a meter step: 3 a second at most */
