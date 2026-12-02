@@ -679,7 +679,7 @@ def claims(m, S):
 
 def map_offset(name):
     """A Browser symbol's offset in its segment, out of NASM's map."""
-    with open("build/browser.map", encoding="ascii") as f:
+    with open(os88build.at("build/browser.map"), encoding="ascii") as f:
         for line in f:
             fields = line.split()
             if len(fields) >= 3 and fields[-1] == name:
@@ -695,7 +695,7 @@ def browser_state(m, pseg, img):
     # it from NASM's map instead of pinning a second copy of its moving offset
     # in this test.
     offsets = {}
-    with open("build/browser.map", encoding="ascii") as f:
+    with open(os88build.at("build/browser.map"), encoding="ascii") as f:
         for line in f:
             fields = line.split()
             if len(fields) >= 3 and fields[-1] in (
@@ -721,7 +721,7 @@ def browser_state(m, pseg, img):
     link_count = word(offsets["br_lnkn"])
     link_segment = word(offsets["br_lnkseg"])
     root_base_offset = None
-    with open("build/browser.map", encoding="ascii") as f:
+    with open(os88build.at("build/browser.map"), encoding="ascii") as f:
         for line in f:
             fields = line.split()
             if len(fields) >= 3 and fields[-1] == "br_rootbaseoff":
@@ -906,7 +906,8 @@ def main():
     # row beside it. os88qemu.make_test boots a private COPY instead, so the
     # built image is never dirtied by anybody and the row declares it in
     # `wants=` (docs/plans/SOAK-PARALLEL.md 17).
-    os88fixture.need("build/ether360.img", "build/brtest360.img")
+    if not a.video:                     # the private adapter tree built both above
+        os88fixture.need("build/ether360.img", "build/brtest360.img")
     img, src = (os88build.at("build/brtest360.img"),
                 os88build.at("build/browser.o88"))
     if not os.path.exists(img):
@@ -1242,7 +1243,7 @@ def main():
                 fails.append("target metadata fixture loaded %d documents, expected frameset+child"
                              % len(srv.requests))
             target_syms = {}
-            with open("build/browser.map", encoding="ascii") as f:
+            with open(os88build.at("build/browser.map"), encoding="ascii") as f:
                 for line in f:
                     fields = line.split()
                     if len(fields) >= 3 and fields[-1] in ("br_tfocus", "br_tlinkidx"):
@@ -1347,7 +1348,7 @@ def main():
                 fails.append("multi-frame fixture did not load both children: %r"
                              % request_lines)
             target_syms = {}
-            with open("build/browser.map", encoding="ascii") as f:
+            with open(os88build.at("build/browser.map"), encoding="ascii") as f:
                 for line in f:
                     fields = line.split()
                     if len(fields) >= 3 and fields[-1] in ("br_tfocus", "br_tlinkidx"):
@@ -1383,7 +1384,7 @@ def main():
                         msgptr = u16(m.readseg(pseg, browser_image_size + BR_NMSG, 2))
                         msg = m.readseg(pseg, msgptr, 48).split(b"\0", 1)[0]
                         debug_syms = {}
-                        with open("build/browser.map", encoding="ascii") as f:
+                        with open(os88build.at("build/browser.map"), encoding="ascii") as f:
                             for line in f:
                                 fields = line.split()
                                 if len(fields) >= 3 and fields[-1] in (
@@ -1511,7 +1512,7 @@ def main():
             # Locate its actual document line and cell from the Browser's line
             # arena, then click through the normal GUI path.
             browser_offsets = {}
-            with open("build/browser.map", encoding="ascii") as f:
+            with open(os88build.at("build/browser.map"), encoding="ascii") as f:
                 for line in f:
                     fields = line.split()
                     if len(fields) >= 3 and fields[-1] in (
@@ -1575,7 +1576,7 @@ def main():
             names = ("br_subs", "br_flds", "br_fn", "br_subn", "br_fcur",
                      "br_lseg", "br_cx", "br_cy", "br_top")
             offsets = {}
-            with open("build/browser.map", encoding="ascii") as f:
+            with open(os88build.at("build/browser.map"), encoding="ascii") as f:
                 for line in f:
                     fields = line.split()
                     if len(fields) >= 3 and fields[-1] in names:
@@ -1687,7 +1688,7 @@ def main():
             names = ("br_flds", "br_fn", "br_subs", "br_subn", "br_lseg",
                      "br_lbuf", "br_cx", "br_cy", "br_top")
             offsets = {}
-            with open("build/browser.map", encoding="ascii") as f:
+            with open(os88build.at("build/browser.map"), encoding="ascii") as f:
                 for line in f:
                     fields = line.split()
                     if len(fields) >= 3 and fields[-1] in names:
@@ -1764,7 +1765,7 @@ def main():
                     else:
                         fails.append("password field is outside the visible line records")
         if a.password_get_fixture:
-            with open("build/browser.map", encoding="ascii") as f:
+            with open(os88build.at("build/browser.map"), encoding="ascii") as f:
                 fn_offset = next((int(line.split()[0], 16) - browser_image_size
                                   for line in f if line.split()[-1:] == ["br_fn"]), None)
             if fn_offset is None:
