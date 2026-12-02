@@ -686,9 +686,9 @@
   "sources": [
    "apps/install"
   ],
-  "stamped": "a1974b601",
+  "stamped": "c4ba080cf",
   "strings": "2b255ac4ffcc0585",
-  "why": "Document borderless startup from media and desktop, and how to restart after The Wire"
+  "why": "Verify N, P and B navigate the borderless installer from every entry"
  },
  "INTRO_MID": {
   "sources": [],
