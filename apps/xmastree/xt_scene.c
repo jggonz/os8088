@@ -129,6 +129,16 @@ int xt_tree_canopy(XTInt lx, XTInt ly)
     return (VTB(XT_TM_GRID + (idx >> 3)) >> (idx & 7)) & 1;
 }
 
+/* The bounds in xt_bx1..by2 lie wholly inside the foliage profile: four corners and the middle (qa2-14). */
+int xt_item_hidden(void)
+{
+    XTInt tx = xt_tree_x(), ty = xt_tree_y(), x1, y1, x2, y2;
+    if (xt_bx2 < xt_bx1 || xt_by2 < xt_by1) return 0;
+    x1 = (XTInt)(xt_bx1 - tx); y1 = (XTInt)(xt_by1 - ty); x2 = (XTInt)(xt_bx2 - tx); y2 = (XTInt)(xt_by2 - ty);
+    return xt_tree_canopy(x1, y1) && xt_tree_canopy(x2, y1) && xt_tree_canopy(x1, y2) && xt_tree_canopy(x2, y2)
+        && xt_tree_canopy((XTInt)((x1 + x2) >> 1), (XTInt)((y1 + y2) >> 1));
+}
+
 XTInt xt_tree_x(void)
 {
     XTInt v = (XTInt)(xt_anchor_x(xt_anchor) - (XTInt)VTW(XT_TM_PIVX));
@@ -487,6 +497,9 @@ int xt_place_test_ex(XTWord defid, XTInt x, XTInt y, XTInt ign)
     xt_bounds_rec(xt_pt_rec);
     xt_pt_bx1 = xt_bx1; xt_pt_by1 = xt_by1; xt_pt_bx2 = xt_bx2; xt_pt_by2 = xt_by2;
     xt_pt_room();
+    s = (XTByte)(xt_pt_attach & 7);
+    if (!xt_pt_reason && (s == XT_S_WALL || s == XT_S_FLOORBACK) && !(xt_pfl & XT_DF_SNAPBASE) && xt_item_hidden())
+        xt_pt_reason = XT_R_HIDDEN;
     if (pre) xt_pt_reason = pre;
     return xt_pt_reason == 0;
 }
