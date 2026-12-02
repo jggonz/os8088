@@ -80,6 +80,10 @@ ENVS = {
                 room=4, tree=6, want=(640, 350, 4)),
     "vga": dict(emu="qemu", machine="os8088_xt_vga", image="os8088.img", set=SET144,
                 room=4, tree=11, want=(640, 480, 4)),
+    "xtvga": dict(emu="marty", machine="os8088_xt_vga_144", image="os8088.img", set=SET144,
+                  room=1, tree=1, want=(640, 480, 4)),
+    "herc720": dict(emu="marty", machine="os8088_5150_herc_mpu_720_gla", image="os8088-720.img", set=SET720,
+                    room=1, tree=1, want=(720, 348, 1)),
     "qcga": dict(emu="qemu", machine="os8088_xt_vga", image="os8088.img", set=SET144, knob="VIDEO=cga",
                  room=1, tree=1, want=(640, 200, 1)),
     "qherc": dict(emu="qemu", machine="os8088_xt_vga", image="os8088.img", set=SET144, knob="VIDEO=herc",
@@ -101,6 +105,7 @@ class Sess:
         self.win = None
         self.log = []
         self.res = {}
+        self.steps = []
 
     # ---- guest reads -------------------------------------------------------
     def rd(self, name, n, off=0):
@@ -277,6 +282,7 @@ def display(ui):
 # ---- the steps ---------------------------------------------------------------
 def pick_card(s, cid):
     """page to the card's page, click it (select), click it again (use)"""
+    s.until(lambda: any(w["a"] == A["CARD"] for w in s.widgets()), "the selector's cards", 120)
     per = len([w for w in s.widgets() if w["a"] == A["CARD"]])
     page = (cid - 1) // per
     for _ in range(6):
@@ -298,6 +304,24 @@ def pick_card(s, cid):
 
 
 def selector_pages(s, tag):
+    if "thumbs" in s.steps:                      # every page, then back to the first
+        s.settle(tag + " page 1", 120)
+        npg = 1
+        while True:
+            s.shot("%s-all-p%d" % (tag, npg))
+            nx = s.find(A["PNEXT"])
+            if nx is None or nx["f"] & F_DIS or npg >= 8:
+                break
+            cur = s.word("_xu_spage")
+            s.click(A["PNEXT"])
+            s.until(lambda: s.word("_xu_spage") != cur, tag + " next page")
+            s.settle(tag + " page", 120)
+            npg += 1
+        while s.word("_xu_spage") != 0:
+            cur = s.word("_xu_spage")
+            s.click(A["PPREV"])
+            s.until(lambda: s.word("_xu_spage") != cur, tag + " previous page")
+        s.settle(tag + " page 1", 120)
     s.settle(tag + " page 1", 120)
     s.shot("%s-p1" % tag)
     s.res[tag + "_p1_widgets"] = len(s.widgets())
@@ -406,7 +430,9 @@ def place_by_keys(s, tab, defid, moves, what, pre=()):
     s.g(0.4)
     k1 = (s.word("_xu_kx"), s.word("_xu_ky"))
     s.m.key("ShiftLeft", up=False)
+    s.g(0.3)                          # Shift held well before and after the arrow
     s.ui.press("ArrowUp", done=False)
+    s.g(0.3)
     s.m.key("ShiftLeft", down=False)
     s.g(0.4)
     k2 = (s.word("_xu_kx"), s.word("_xu_ky"))
@@ -497,6 +523,58 @@ def toggle(s, action, what):
     return "%02X->%02X" % (fx0, fx1)
 
 
+def shiftprobe(s):
+    """qa2-02 / qa1-09, DECISIONS batch 5: Shift held >= 2 ticks, then the
+    arrow make code; (a) NumLock off, (b) NumLock on. BIOS flags at 0040:0017
+    are read while Shift is down so the key path is stated, not assumed."""
+    idx = palette_index(s, TAB_TREE, DEC_BAUBLE)
+    focus_cell(s, idx)
+    s.key("Enter")
+    s.until(lambda: s.word("_xu_tool") == DEC_BAUBLE, "bauble picked")
+    s.g(0.5)
+    rows = []
+
+    def cur():
+        return (s.word("_xu_kx"), s.word("_xu_ky"))
+
+    def flags():
+        return s.m.read(0x417, 1)[0]
+
+    def one(label, keyname, shift):
+        k0 = cur()
+        if shift:
+            s.m.key("ShiftLeft", up=False)
+            s.g(0.25)                         # >= 2 guest ticks (55 ms each)
+        f = flags()
+        s.m.key(keyname)
+        s.g(0.25)
+        if shift:
+            s.m.key("ShiftLeft", down=False)
+        s.g(0.4)
+        k1 = cur()
+        r = {"probe": label, "key": keyname, "shift": shift, "bios_flags": "%02X" % f,
+             "numlock": bool(f & 0x20), "shift_down": bool(f & 0x03),
+             "from": k0, "to": k1, "dy": k1[1] - k0[1]}
+        rows.append(r)
+        s.say("shiftprobe %s" % r)
+
+    for nl in (False, True):
+        tag = "b NumLock on" if nl else "a NumLock off"
+        if nl:
+            s.m.key("NumLock")
+            s.g(0.4)
+        one(tag + ": Up", "ArrowUp", False)
+        one(tag + ": Shift+Up", "ArrowUp", True)
+        one(tag + ": Down", "ArrowDown", False)
+        one(tag + ": Shift+Down", "ArrowDown", True)
+        if nl:
+            s.m.key("NumLock")
+            s.g(0.4)
+    s.res["shiftprobe"] = rows
+    s.key("Escape")
+    s.g(1)
+
+
 def tour(s, cfg):
     """every room, then every tree, at full size: Decorate > Change ..."""
     for kind, item, scr, n in (("room", "Change Space...", S_SPACE, 16), ("tree", "Change Tree...", S_TREE, 16)):
@@ -556,6 +634,7 @@ def session(args, cfg, out):
         s.say("welcome %s" % s.res["welcome_state"])
         s.shot("welcome")
         steps = args.steps.split(",")
+        s.steps = steps
         if "help" in steps:
             s.click(A["HELP"], settle=1.0)
             s.settle("help")
@@ -580,6 +659,8 @@ def session(args, cfg, out):
         s.res["editor_state"] = st = s.state()
         s.say("editor %s" % st)
         s.shot("editor-bare")
+        if "shiftprobe" in steps:
+            shiftprobe(s)
         if "tour" in steps:
             tour(s, cfg)
         if "place" in steps:

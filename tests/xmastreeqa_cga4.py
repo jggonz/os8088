@@ -225,7 +225,9 @@ def main():
                 res["claims_after"] = ours(h0, heap(ui))
                 return
             c.win = ui.open("XMASCGA.O88")
-            c.until(lambda: c.word("_xc_vseg") == -0x4800, "the CGA 320x200 bracket", 120)
+            c.until(lambda: c.word("_xc_vseg") == -0x4800 or (cfg.get("mega") and c.word("_xc_vseg") != 0),
+                    "the CGA 320x200 bracket", 120)      # kern_mega: a selector, not B800
+            res["vseg"] = "%04X" % (c.word("_xc_vseg") & 0xFFFF)
             c.until(lambda: c.word("_xc_screen") == S_WELCOME, "Welcome", 60)
             c.drained("Welcome")
             ww, hh, cols = c.shot("welcome")
@@ -402,7 +404,7 @@ def main():
                 c.until(lambda: c.word("_xc_screen") == S_WELCOME, "Welcome again", 60)
                 c.drained("Welcome again")
                 c.shot("welcome-2")
-                c.key("ArrowDown", 2)                   # Open a saved scene
+                c.key("ArrowDown", 1)                   # Open a saved scene (the cursor starts on Continue)
                 c.key("Enter")
                 c.until(lambda: c.word("_xc_screen") == S_SLOTS, "the open slots")
                 c.drained("the open slots")
