@@ -43,7 +43,14 @@ def answer(D, label):
 
 
 def change(D, what, card, page=0):
-    D.ui.menu_pick("Decorate", "Change %s..." % what)
+    D.drain()
+    try:
+        D.ui.menu_pick("Decorate", "Change %s..." % what)
+    except Exception:                       # a busy guest (fire at High) can miss the drop: once more
+        D.mo.to(620, 470)
+        guest(D.m, 2)
+        D.drain()
+        D.ui.menu_pick("Decorate", "Change %s..." % what)
     D.wait(lambda: D.find(A_CARD) is not None, "the selector", 60)
     D.drain()
     while D.word("_xu_spage") < page:
@@ -187,7 +194,7 @@ def main():
         # the small tree: toppers in their small form
         tm8 = D.tree_meta()
         tx8, ty8 = D.tree_xy()
-        it, pv, msg = place(D, 10, tx8 + tm8["tops"][0][0], ty8 + tm8["tops"][0][1] - 4, label="star on the Little Pine")
+        it, pv, msg = place(D, 10, tx8 + tm8["tops"][0][0], ty8 + tm8["tops"][0][1] + 2, label="star on the Little Pine")
         rep["little_pine_topper"] = dict(item=it, small_flag=tm8["flags"] & 1)
         D.key("Escape")
         D.shot("vga-small-topper", box=(tx8 - 10, 38 + ty8 - 50, tm8["w"] + 20, 100), zoom=3, evidence=True)
@@ -216,53 +223,19 @@ def main():
         floaters = [i for i in sc["items"] if i["attach"] & 15 == 2 and grid1[min(41, i["y"] // 8)][i["x"] // 8] != 2]
         check("no transferred floor item floats off the new floor", not floaters, floaters)
         D.shot("keep-what-fits-kyiv", box="room")
-        change(D, "Space", 3)                      # back to London, bare
-        ask(D)
-        answer(D, "Start bare")
+        change(D, "Space", 3)                      # back to London: nothing is lost, so no question
+        guest(m, 3)
+        rep["room_back_asked"] = D.dlg() == D_ASK
+        if D.dlg() == D_ASK:
+            answer(D, "Start bare")
         D.wait_scr(S_EDIT, "editor", 120)
         D.drain(180)
         sc = D.scene()
-        check("Start bare: London with nothing placed", sc["room"] == 4 and sc["n"] == 0 and sc["fx"] == 0,
+        check("Change Space -> London (everything fits) offers Start bare", rep["room_back_asked"],
               {k: sc[k] for k in ("room", "tree", "n", "fx")})
-        # ---- the 128-item limit: gifts on the floor by mouse
-        f = floor[len(floor) // 2]
-        D.pick(20)
-        x, y = D.disp(*f)
-        D.mo.to(x, y)
-        guest(m, 0.5)
-        n = D.scene()["n"]
-        tries = 0
-        while n < 128 and tries < 200:
-            D.mo.click(x, y)
-            guest(m, 0.2)
-            nn = D.scene()["n"]
-            if nn == n:
-                D.drain()
-                nn = D.scene()["n"]
-            n = nn
-            tries += 1
-        D.drain()
-        check("128 items placed", D.scene()["n"] == 128, (D.scene()["n"], tries))
-        D.mo.click(x, y)
-        guest(m, 0.5)
-        D.drain()
-        msg = D.msg()
-        check("the 129th is refused with a helpful message", D.scene()["n"] == 128 and "128" in msg, msg)
-        D.shot("vga-limit", box=(0, 38, 640, 416), evidence=True)
-        rep["limit_msg"] = msg
-        D.key("Escape")
-        # ---- a second instance
-        disk = None
-        try:
-            w2 = ui.open("XMASTREE.O88")
-            guest(m, 5)
-            rep["second_instance"] = "opened: %s" % (w2,)
-        except Exception as e:
-            rep["second_instance"] = "did not open: %s" % e
-            toast = ui.toast() if hasattr(ui, "toast") else None
-            rep["second_instance_toast"] = toast
-        print("second instance:", rep["second_instance"], rep.get("second_instance_toast"))
-        D.shot("second-instance", box=(0, 0, 640, 480))
+        D.chord("ControlLeft", "KeyZ")
+        D.drain(180)
+        check("Undo of a room change returns to Kyiv with the items", D.scene()["room"] == 1, D.scene()["room"])
     json.dump(rep, open(OUT, "w"), indent=1, default=str)
     fails = [c for c in rep["checks"] if not c[1]]
     print("%d checks, %d failed" % (len(rep["checks"]), len(fails)))

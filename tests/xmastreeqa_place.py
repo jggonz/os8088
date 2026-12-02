@@ -45,7 +45,7 @@ def place(D, def_, lx, ly, expect=True, label=None, var=None):
     place.prev = D.scene()["items"]
     if D.tool() != def_:
         D.pick(def_)
-    if var is not None:
+    if var is not None and D.find(A_SWATCH, var) is not None:
         D.click(A_SWATCH, var)
     n0 = D.scene()["n"]
     hover(D, lx, ly)

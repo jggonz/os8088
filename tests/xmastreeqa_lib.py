@@ -200,7 +200,12 @@ class QA(Drive):
         self.wait(lambda: self.dlg() == want, what, secs)
 
     def idle(self):
-        return self.word("_xt_qn") == 0 and self.word("_xu_locked") == 0 and self.word("_xt_loading") == 0
+        """nothing queued, nothing loading - or, with an effect animating
+        (its cells are queued every step), no more than a few cells queued"""
+        qn = self.word("_xt_qn")
+        if self.word("_xu_locked") or self.word("_xt_loading"):
+            return False
+        return qn == 0 or (self.u8("_xt_fx") != 0 and qn <= 6)
 
     def drain(self, secs=60):
         """until the render queue is empty and nothing is loading, twice 0.3 s apart"""

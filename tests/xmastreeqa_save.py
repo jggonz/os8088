@@ -42,14 +42,38 @@ def save(D, slot, name, expect_replace=False, replace_answer="Replace"):
     D.click(A_SAVE)
     D.wait_dlg(D_SAVE, "the Save dialog")
     D.drain()
+    trace = [("open", D.dlg(), D.focus())]
     D.click(A_SLOT, slot - 1)
-    # clear the name field and type ours
-    for _ in range(16):
-        D.key("Backspace", settle=0.05, drain=False)
-    for ch in name:                     # one key at a time, with guest time to take it
-        D.m.type_text(ch)
-        guest(D.m, 0.15)
     D.drain()
+    trace.append(("slot", D.dlg(), D.focus(), D.word("_xu_dslot") if "_xu_dslot" in D.S else None))
+    # clear the name field and type ours: the BIOS ring holds 15 keys, so never
+    # more than a few ahead of a busy guest
+    for i in range(16):
+        D.key("Backspace", settle=0.1, drain=(i % 4 == 3))
+        if D.dlg() != D_SAVE:
+            trace.append(("lost at backspace", i, D.dlg(), D.scr()))
+            break
+    for i, ch in enumerate(name):
+        D.m.type_text(ch)
+        guest(D.m, 0.2)
+        if i % 4 == 3:
+            D.drain()
+    D.drain()
+    # the guest takes the typed keys at its own pace (fire + snow at High on
+    # the XT is slow to read the keyboard): wait until the field shows them
+    c0 = int(D.m.status()["cycles"])
+    want = name.encode()
+    try:
+        M.until(D.m, lambda _: bytes(D.b("_xu_name", 16)).split(b"\0")[0] == want, "the name typed", guest=60)
+    except Exception:
+        pass
+    trace.append(("caught up s", round((int(D.m.status()["cycles"]) - c0) / M.GUEST_HZ, 2)))
+    trace.append(("typed", D.dlg(), D.b("_xu_name", 16)))
+    rep.setdefault("save_trace", []).append(trace)
+    print("SAVE TRACE", trace, flush=True)
+    if D.dlg() != D_SAVE:
+        D.shot("save-lost-%d" % slot, box=(0, 38, 640, 416))
+    rep.setdefault("typed", []).append((name, D.b("_xu_name", 16) if "_xu_name" in D.S else None))
     field = D.find(A_FIELD)
     D.click(A_OK, settle=2)
     if expect_replace:

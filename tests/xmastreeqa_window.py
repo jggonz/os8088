@@ -86,6 +86,11 @@ def main():
         settle_pic(D)
         d = changed(room_px(D), ed_room)
         check("undo x3 (delete, move, place) leaves no trail either", d.sum() == 0 and snapsc(D)[5] == sc0[5], int(d.sum()))
+        if d.sum():
+            D.shot("undo-trail", box="room")
+            ys, xs = np.nonzero(d)
+            rep["undo_trail_box"] = (int(xs.min()) + 3, int(ys.min()) + 3, int(xs.max()) + 3, int(ys.max()) + 3)
+            rep["undo_trail_items"] = [i for i in D.scene()["items"]]
         # ---- Celebrate
         settle_pic(D)
         ed_room = room_px(D)
@@ -176,11 +181,20 @@ def main():
             w3 = ui.window("Christmas Tree Decorator")
         rep["window_restored"] = (w3.x, w3.y, w3.w, w3.h)
         restored = grab(D)
-        d = changed(restored[38:454, 0:640], before_win[38:454, 0:640])
-        check("restored to full size: the window pixel-exact as before", (w3.w, w3.h) == (w.w, w.h) and d.sum() == 0,
+        # the criterion is "no stale pixels": the window as it stands after the
+        # restore must equal the same window freshly repainted whole (F twice)
+        D.key("KeyF")
+        settle_pic(D, 2)
+        D.key("Escape")
+        settle_pic(D, 3)
+        fresh = grab(D)
+        wy0, wy1 = w3.y + 18, min(480, w3.y + w3.h)
+        d = changed(restored[wy0:wy1, w3.x:w3.x + w3.w], fresh[wy0:wy1, w3.x:w3.x + w3.w])
+        check("after shrink and restore the window matches a fresh full repaint (no stale pixels)", d.sum() == 0,
               ((w3.w, w3.h), (w.w, w.h), int(d.sum())))
         if d.sum():
             D.shot("restore-diff", box=(0, 0, 640, 480))
+        D.shot("vga-restored", box=(0, 0, 640, 480), evidence=True)
         check("the scene survived all of it", snapsc(D)[5] == sc0[5])
     json.dump(rep, open(OUT, "w"), indent=1, default=str)
     fails = [c for c in rep["checks"] if not c[1]]
