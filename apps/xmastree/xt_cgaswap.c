@@ -210,12 +210,20 @@ int xt_swap_take(void)
     if (!xt_sw_seg && !xt_sw_have) return XT_F_EMPTY;
     if (xt_scr_kind) return XT_F_BUSY;
     len = ovl_xt_sw_get();
-    if (!len) { ovl_xt_sw_done(); return XT_F_CORRUPT; }
+    /* the held copy is let go BEFORE the art load claims anything: a load
+     * peaks at MEM_OWNER_MAX (8) on its own (HEAP-CLAIMS.md, XMASTREE) */
+    ovl_xt_sw_done();
+    if (!len) return XT_F_CORRUPT;
     e = xt_scene_apply(xt_scratch, len);
-    if (e == XT_R_NOMEDIA || e == XT_R_BADMETA) return XT_F_SCENE;
-    if (e) { ovl_xt_sw_done(); return XT_F_CORRUPT; }
+    if (e == XT_R_NOMEDIA || e == XT_R_BADMETA) {
+        /* refused, its claims freed: held again from the scratch, which the
+         * apply left whole, for the Retry or a Continue */
+        xt_sw_seg = os88_mem_claim_p((len + XT_SW_TRAIL + 15) >> 4);
+        if (xt_sw_seg) { os88_seg_put(xt_sw_seg, 0, xt_scratch, len + XT_SW_TRAIL); xt_sw_len = len; }
+        return XT_F_SCENE;
+    }
+    if (e) return XT_F_CORRUPT;
     xt_cur_slot = xt_scratch[len];
     if (xt_scratch[len + 1]) xt_saved_rev = (XTWord)(xt_rev + 1);   /* still unsaved */
-    ovl_xt_sw_done();
     return XT_F_OK;
 }
