@@ -2446,13 +2446,18 @@ fn grab(machine: &mut Machine, idx: usize, sel: usize) -> Result<(u32, u32, Vec<
                 _ => 1,
             };
             let pitch = card.display_extents().row_stride;
-            // Only the VGA publishes a palette (its DAC is the guest's to
-            // program). CGA, MDA and EGA answer None, because their colours
-            // are fixed and the GUI frontend's own renderer holds the table -
-            // which a headless build does not link. So the standard IBM 16
-            // live here, and on the two 1bpp adapters only entries 0 and 15
-            // are ever reached anyway.
-            let pal = card.palette().unwrap_or_else(|| IBM16.to_vec());
+            // VGA supplies its DAC. The EGA raster already contains the
+            // monitor's six-bit colours, including 14h for RGBI brown.
+            let pal = card.palette().unwrap_or_else(|| match card.render_depth() {
+                RenderBpp::Six => (0..64u8)
+                    .map(|index| {
+                        let gun = |bit: u8| ((index >> bit) & 1) * 170
+                            + ((index >> (bit + 3)) & 1) * 85;
+                        [gun(2), gun(1), gun(0), 255]
+                    })
+                    .collect(),
+                _ => IBM16.to_vec(),
+            });
             let buf = card.display_buf();
             if bpp == 1 && pal.is_empty() {
                 return Err("indexed framebuffer but the card published no palette".to_string());
