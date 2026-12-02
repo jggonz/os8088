@@ -454,7 +454,7 @@ static void ovl_xt_boxes(void)
     }
 }
 
-static void xt_qpush(int x1, int y1, int x2, int y2)
+static void ovl_xt_qpush(int x1, int y1, int x2, int y2)
 {
     xt_q[xt_qn][0] = x1; xt_q[xt_qn][1] = y1; xt_q[xt_qn][2] = x2; xt_q[xt_qn][3] = y2;
     xt_qn++;
@@ -509,8 +509,8 @@ static int ovl_xt_cut_head(int inroom)
     if (x2 - ce < XT_CUT_SIDE) ce = x2;
     if (xt_qn + 2 > XT_Q_MAX) ce = x2;          /* full: the band's whole width */
     else {
-        if (ce < x2) xt_qpush(ce + 1, y1, x2, yb);
-        if (yb < y2) xt_qpush(x1, yb + 1, x2, y2);
+        if (ce < x2) ovl_xt_qpush(ce + 1, y1, x2, yb);
+        if (yb < y2) ovl_xt_qpush(x1, yb + 1, x2, y2);
         xt_q[0][2] = ce; xt_q[0][3] = yb;
     }
     xt_cut_box = 1;
