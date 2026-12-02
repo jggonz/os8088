@@ -503,8 +503,8 @@ section .cold                   ; cold code (SPEC.md 2.6): resident, but in a
 ; was `desk_rowcalc_x`, a resident `.cold` far body, and nothing resident ever
 ; called it. Its callers are the BOOT - kmain_o (which runs it right after
 ; desk_init returns, where desk_init used to far-call it as its last step from
-; the overlay, and again after drv_boot), the boot's bvs_switch and
-; bdk_reflow - and CTRL.DRV: Set Primary's vid_switch, the Dock page's
+; the overlay, and again after drv_boot), the boot's bvs_switch
+; and CTRL.DRV: Set Primary's vid_switch, the Dock page's
 ; dock_reflow and the arrangement row. So it is `bvw_rowcalc` in `.boot3`
 ; (driver.inc on kern_big, below on kern_small; the blob's until BOOT3-PLAN
 ; wave 4) and `wm_rowcalc` in CTRL.DRV

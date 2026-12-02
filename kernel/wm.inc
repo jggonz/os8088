@@ -1255,10 +1255,9 @@ wm_nat_take_wh:
 ; A free slot is skipped rather than clamped: W_W/W_H are whatever the last
 ; owner left there, and wm_create fits the record it fills in anyway.
 ; -----------------------------------------------------------------------------
-; WM_REFIT %1, %2 - %1_refit, written once (KSW_SECT, kernel.asm): CTRL.DRV's
-; `wm` and the boot blob's `bvw`, %2 the hop a resident callee is reached
-; through. Its callers are vid_switch, the Display page's arrangement and the
-; Dock page's dock_reflow, and the boot's copies of the two of those
+; WM_REFIT %1, %2 - %1_refit in CTRL.DRV. %2 hops to resident callees.
+; Its callers are the live adapter switch, display arrangement and dock
+; reflow. The boot sets its initial geometry before any windows exist.
 ; WM_SZNOTE %1 - wm_sz_notify, WRITTEN OUT at each of its callers (kernel size
 ; pass 14): it had three, WM_REFIT's two expansions (CTRL.DRV, the blob) and
 ; EXTD.DRV's ui_drag_size, and nothing resident, so none of the three needs a
