@@ -290,9 +290,18 @@ static void xu_begin(const char *msg)
     xu_say(msg);
 }
 
-/* Run the work an insert-disk dialog may retry. 0 = done (or refused for a
- * reason already said), 1 = the dialog is up again. */
+/* Ask for the pending work (xu_pend): it runs from the next wake, on the
+ * wake's shallow stack, never from inside the click or key that asked -
+ * a room or tree load reached 416 of the UI task's 512 bytes from there
+ * (DECISIONS, the stack ruling). Input waits until it has run. */
 void xu_run_pend(void)
+{
+    xu_pend_go = 1;
+    xt_kick();
+}
+
+/* Run the work an insert-disk dialog may retry (from xt_wake only). */
+void xu_do_pend(void)
 {
     int r, p;
     p = xu_pend;

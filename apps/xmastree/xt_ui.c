@@ -23,6 +23,8 @@ static int xu_swap_pend;        /* Colour CGA Screen was chosen: the wake gives 
 static int xu_swap_wait;        /* ticks until a handed-back scene is taken */
 static int xu_swap_due;         /* ...and now: the wake takes it */
 static int xu_swap_tries;      /* takes refused for memory so far */
+static int xu_pend_go;          /* xu_pend waits for the wake (xu_run_pend) */
+static int xu_inwake;           /* ...and runs there, the gfx lock free */
 const char *xu_msg = 0;
 static int xu_quit_ok;
 
@@ -274,6 +276,7 @@ int xt_ui_key(int ascii, int scan)
 {
     int r;
     if (!xu_ready) return 0;
+    if (xu_pend_go) return 1;           /* a load is asked for: it runs first */
     xu_locked = 1;
     r = xu_key(ascii, scan);
     xu_sync();
@@ -283,7 +286,7 @@ int xt_ui_key(int ascii, int scan)
 
 int xt_ui_click(int x, int y)
 {
-    if (!xu_ready) return 0;
+    if (!xu_ready || xu_pend_go) return 0;
     xu_locked = 1;
     xu_click(x, y);
     xu_sync();
@@ -383,18 +386,28 @@ void xt_tick(void)
 /* the wake (no gfx lock): the UI's deferred file work */
 void xt_wake(void)
 {
+    if (!xu_ready) return;
     if (xu_swap_pend) xu_swap_go();
-    if (xu_swap_due) { xu_swap_due = 0; xu_pend = P_SWAP; xu_run_pend(); xu_sync(); }
+    if (xu_swap_due) { xu_swap_due = 0; xu_pend = P_SWAP; xu_pend_go = 1; }
+    if (xu_pend_go) {
+        xu_pend_go = 0;
+        xu_inwake = 1;
+        xu_do_pend();
+        xu_inwake = 0;
+        xu_sync();
+    }
 }
 void xt_alertdone(int button) { (void)button; }
 
-/* a long load starts: say so where the user is looking, and draw it now
- * when a click or key holds the lock (the kernel's progress bar does the rest) */
+/* a long load starts: say so where the user is looking, and draw it now -
+ * under the click's or key's lock, or the wake's own (xu_do_pend); the
+ * kernel's progress bar does the rest */
 void xt_busy_hook(int on)
 {
     if (!on || !xu_ready) return;
     xu_say(TU_LOADING);
     if (xu_locked) { xu_sync(); xt_flush(); }
+    else if (xu_inwake) { os88_gfx_lock(); xu_sync(); xt_flush(); os88_gfx_unlock(); }
 }
 
 /* a load the runtime made itself failed (a display change's reload) */
