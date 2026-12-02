@@ -1,0 +1,9 @@
+kind: sprite
+canvas: portrait 2:3 (1024x1536)
+ref: tree-T12.png | the owner's concept of this tree in its selector card: match its silhouette, colours and character closely, ignoring the navy card background
+---
+ONE single bare Christmas tree sprite for a retro pixel-art decorating game, centred, standing upright, seen straight-on from the side at eye level, its full height (including the stand or pot) filling about 90 percent of the image height with the base near the bottom edge.
+
+Tree: "Long-Legged Fir". A comical tree with a LONG BARE brown lower trunk (the bottom half of the tree has no branches at all) and a small, scruffy, rounded green crown of branches clustered only at the top; about 0.5 times as wide as tall; dark green metal stand.
+
+The tree is BARE: NO lights, NO ornaments, NO star or topper, NO garland, NO tinsel, NO gifts, NO ground or floor.

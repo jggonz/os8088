@@ -733,6 +733,49 @@ overlays = [
     irq = 7
     dsp_version = [2, 1]
 
+# ...and that XT at 4.77MHz with 1.44MB drives: os8088_xt_vga_sb with the
+# floppy overlay replaced the way os8088_xt_vga_144 replaces os8088_xt_vga's.
+# The 640KB VGA XT with SOUND.DRV loaded is the arena XMASTREE's memory
+# acceptance names (DECISIONS qa1-01, tests/xmrt/xmmem.py), and its test disk
+# is a 1.44MB image.
+[[machine]]
+name = "os8088_xt_vga_sb_144"
+type = "Ibm5160"
+rom_set = "glabios_xt"
+speaker = true
+overlays = [
+    "pcxt_2_serial_ports",
+    "us_modelf_keyboard",
+    "microsoft_serial_mouse_com1",
+]
+
+    [machine.memory]
+    conventional.size = 0xA0000
+    conventional.wait_states = 0
+
+    [machine.fdc]
+    bus_type = "ISA"
+    type = "IbmNec"
+        [[machine.fdc.drive]]
+        type = "1.44m"
+        [[machine.fdc.drive]]
+        type = "1.44m"
+
+    [[machine.video]]
+    bus_type = "ISA"
+    type = "VGA"
+    clock_mode = "Default"
+
+    [[machine.sound]]
+    type = "AdLib"
+    io_base = 0x388
+
+    [[machine.sound]]
+    type = "SoundBlaster"
+    io_base = 0x220
+    irq = 7
+    dsp_version = [2, 1]
+
 # ...and the HARD DISK machine, for SPEC.md 52's driver.
 #
 # THE CONTROLLER IS XT-IDE AND NOT THE IBM/XEBEC, for one reason: MartyPC's

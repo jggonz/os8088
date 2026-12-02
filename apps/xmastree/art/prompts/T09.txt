@@ -1,0 +1,9 @@
+kind: sprite
+canvas: portrait 2:3 (1024x1536)
+ref: tree-T09.png | the owner's concept of this tree in its selector card: match its silhouette, colours and character closely, ignoring the navy card background
+---
+ONE single bare Christmas tree sprite for a retro pixel-art decorating game, centred, standing upright, seen straight-on from the side at eye level, its full height filling about 90 percent of the image height with the stand near the bottom edge.
+
+Tree: "Scrawny Spruce". A pitiful but lovable spruce: a very thin straight brown trunk running all the way up, with five or six widely separated whorls of short, thin, sparse green branches that droop slightly at their tips, and lots of bare empty space between the whorls. The lowest whorl is the widest (about half as wide as the tree is tall), the upper whorls get shorter, and the top is a thin wispy leader. Standing in a simple wooden cross-plank stand. It must look clearly thin and sparse, not a full tree.
+
+The tree is BARE: NO lights, NO ornaments, NO star or topper, NO garland, NO tinsel, NO snow, NO gifts, NO ground.

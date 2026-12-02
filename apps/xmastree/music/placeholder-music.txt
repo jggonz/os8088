@@ -1,0 +1,23 @@
+# XMASTREE placeholder song bank (skeleton). ORIGINAL, written for this
+# skeleton so gkm_init has a valid bank to find; the Music lane replaces this
+# file with the real arranged library (XMASTREE-SPEC, audio section).
+# OS tick = 18.2065 Hz. Voice 1 is the melody the PC speaker plays.
+patch bell
+ mod 20=02 40=28 60=F5 80=85 E0=00
+ car 20=01 40=18 60=D5 80=85 E0=00
+ c0 02
+end
+patch bass
+ mod 20=01 40=20 60=F4 80=75 E0=00
+ car 20=01 40=14 60=F4 80=75 E0=00
+ c0 06
+end
+
+song placeholder
+ beat 10
+ time 3/4
+ voice 1 bell
+ voice 2 bass
+ 1: % G5:4 E5:4 C5:4 | D5:4 G4:2 | A4:4 C5:4 F5:4 | E5:2. | F5:4 D5:4 B4:4 | C5:4 E5:4 G5:4 | A5:4 G5:4 D5:4 | C5:2. |
+ 2: % C3:2. | G2:2. | F2:2. | C3:2. | G2:2. | C3:2. | F2:4 G2:2 | C3:2. |
+end

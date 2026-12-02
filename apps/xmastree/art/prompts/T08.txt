@@ -1,0 +1,9 @@
+kind: sprite
+canvas: square (1024x1024)
+ref: tree-T08.png | the owner's concept of this tree in its selector card: match its silhouette, colours and character closely, ignoring the navy card background
+---
+ONE single bare Christmas tree sprite for a retro pixel-art decorating game, centred, standing upright, seen straight-on from the side at eye level, its full height (including the stand or pot) filling about 90 percent of the image height with the base near the bottom edge.
+
+Tree: "Little Pine". A SMALL, sparse, slightly CROOKED young pine sapling: a thin brown trunk that leans and bends a little, four or five short scraggly green branches with small needle clusters, a little crooked top, standing on a humble cross of two small wooden planks. Simple and chunky: drawn with big pixels, so it stays readable when shrunk to about 96 x 120 pixels. About 0.8 times as wide as tall.
+
+The tree is BARE: NO lights, NO ornaments, NO star or topper, NO garland, NO tinsel, NO gifts, NO ground or floor.

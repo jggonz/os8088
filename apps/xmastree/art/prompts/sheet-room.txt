@@ -1,0 +1,14 @@
+kind: sprite
+canvas: square (1024x1024)
+ref: editor-decorated-room.png | the owner's concept of a decorated room: match the look and colours of its ornaments, gifts and room decorations
+---
+A sprite SHEET of 9 separate pixel-art objects for a Christmas decorating game, arranged in a grid of 3 rows by 3 columns. Each object is centred in its own grid cell, seen straight-on from the front, and drawn LARGE so it fills most of its cell; between objects and around the image edge there are wide gaps of plain flat magenta background - no object touches another object or the edge. Every object is a single clean item with a strong dark outline and simple bold shapes that stay readable when shrunk to about 16-50 pixels. The objects, in reading order (left to right, top to bottom):
+1. three white CANDLES of different heights in a small gold holder, each with a small yellow flame;
+2. a SNOW GLOBE: a glass dome with a tiny snowy house and fir inside, on a red wooden base;
+3. a red POINSETTIA plant in a small gold pot;
+4. a small black metal LANTERN with a glowing candle inside;
+5. a wooden NUTCRACKER soldier: red coat, black hat, white beard, standing;
+6. a toy TRAIN: a small red steam engine pulling one green carriage, side view (wide);
+7. a brown TEDDY BEAR sitting, with a red ribbon bow at its neck;
+8. a hanging paper WINDOW STAR: an eight-pointed golden-yellow star lamp with a short cord on top;
+9. a small brass CANDLE flame close-up is NOT wanted here: instead draw a pine cone (brown) - simple.

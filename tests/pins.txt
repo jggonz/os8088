@@ -437,6 +437,17 @@ D apps/midirack/mrout.inc mrb_seg        # the external ring, page-safe: claimed
 D apps/midirack/mrout.inc mrk_seg        # the speaker/Covox ring, filled by the
                                          # ISR for one session and freed at its end
                                          # (SPEC.md 105.8.3)
+X apps/cc/gkmus.inc gkm_pin              # GKM_V2's MIDI claim (SPEC.md 133.8.6),
+                                         # 512 bytes: SOUND.DRV keys MPU-401
+                                         # ownership on the CALLER'S SEGMENT
+                                         # (mpu_own, 34.13) and a C package's
+                                         # region moves, so every MIDOPEN, MIDW and
+                                         # MIDCLOSE goes through DRV_CALL_AT with
+                                         # ES = this claim, which is also the
+                                         # batch MIDW reads. It must not move while
+                                         # the route is open; claimed at acquire,
+                                         # freed at every release (stop, pause,
+                                         # re-route, song end, refusal, close)
 C apps/wallimp/wallimp.asm @wi_claimd   # WALLIMP's import claims (SPEC.md
                                          # 136.12.6): the head (steps 2-4), the
                                          # file's, the scratch and the work claim
@@ -730,3 +741,31 @@ N apps/pagedesk/pduslot.inc @pd_claimhi# PageDesk's one claim door (20.22.2):
 N apps/pagedesk/pdusel.c pdu_cpseg0    # Copy's text buffer (up to 32KB), held
                                          # across the copy job's slices and
                                          # freed when the clipboard has it
+C apps/xmastree/xt_pack.c xt_hook_meta:sc  # a record's head (1.5KB) for the
+                                         # scene's meta read, claimed and freed
+                                         # inside the one call
+C apps/xmastree/xt_pack.c xp_nb      # the NEW room base while xp_load reads
+                                         # its record into the claim's tail by
+                                         # int 13h and decodes it; swapped into
+                                         # xt_base and declared movable before
+                                         # the call returns, freed on refusal
+C apps/xmastree/xt_pack.c xp_nt      # the NEW tree claim, the same: its record
+                                         # is read into its tail by int 13h, so
+                                         # it is pinned only inside the load
+C apps/xmascga/xc_load.c xp_nb       # XMASCGA's NEW room picture while
+                                         # xc_room_load reads its record into
+                                         # the claim's tail by int 13h and
+                                         # decodes it head-ward; shrunk and
+                                         # swapped in, or freed, before the
+                                         # call returns (as xt_pack.c's)
+C apps/xmascga/xc_load.c xp_nt       # XMASCGA's NEW tree, the same, inside
+                                         # xc_tree_load only
+C apps/xmastree/xt_cgaswap.c xt_sw_seg   # the scene handed over by XMASCGA
+                                         # (about 1.1KB, one 512-byte step
+                                         # over): read once at launch while
+                                         # the program disk is in, FREED by
+                                         # the take before the art load claims
+                                         # anything; it outlives that only
+                                         # when the art prompt is cancelled,
+                                         # until Continue or another scene.
+                                         # A relocation proc would retire it

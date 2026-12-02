@@ -1,0 +1,9 @@
+kind: sprite
+canvas: square (1024x1024)
+ref: tree-T16.png | the owner's concept of this tree in its selector card: match its silhouette, colours and character closely, ignoring the navy card background
+---
+ONE single bare Christmas tree sprite for a retro pixel-art decorating game, centred, standing upright, seen straight-on from the side at eye level, its full height (including the stand or pot) filling about 90 percent of the image height with the base near the bottom edge.
+
+Tree: "Tabletop Tree". A TINY sparse evergreen sapling - a thin brown stem with four or five little green branch sprigs - planted in a small white and blue CERAMIC pot with a simple blue pattern band. The pot is about a third of the total height. Simple and chunky: drawn with big pixels, so it stays readable when shrunk to about 64 x 80 pixels. About 0.8 times as wide as tall.
+
+The tree is BARE: NO lights, NO ornaments, NO star or topper, NO garland, NO tinsel, NO gifts, NO ground or floor.

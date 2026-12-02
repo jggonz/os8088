@@ -1,0 +1,83 @@
+# XMASTREE's OPL2 instruments (SPEC.md 133.8.3's 11 bytes: 20 40 60 80 E0 of
+# the modulator, the same of the carrier, then C0). ORIGINAL: each began as a
+# family template of tools/os88midi.py's original fm_bank() and was retuned
+# here against the host preview (tools/os88xmmus.py render). A voice's
+# `fmtl=+N` in a song makes it N x 0.75 dB quieter without a second patch
+# block. Register reminders: 20 = AM VIB EGT KSR MULT, 40 = KSL TL,
+# 60 = attack decay, 80 = sustain release, C0 = feedback<<1 | additive.
+
+patch flute                      # the melody: breathy, soft attack, vibrato
+  mod 20=61 40=28 60=81 80=16 E0=00
+  car 20=61 40=00 60=82 80=15 E0=00
+  c0  04
+end
+patch recorder                   # a plainer melody, for gentle carols
+  mod 20=21 40=2A 60=A1 80=16 E0=00
+  car 20=61 40=00 60=A1 80=16 E0=00
+  c0  02
+end
+patch clarinet                   # reedy counter-melody
+  mod 20=62 40=1A 60=A1 80=16 E0=00
+  car 20=21 40=02 60=A2 80=16 E0=00
+  c0  06
+end
+patch oboe                       # a brighter reed melody
+  mod 20=63 40=1C 60=91 80=16 E0=00
+  car 20=21 40=02 60=92 80=16 E0=00
+  c0  06
+end
+patch horn                       # warm brass melody
+  mod 20=61 40=1C 60=72 80=25 E0=00
+  car 20=21 40=02 60=72 80=16 E0=00
+  c0  08
+end
+patch celesta                    # bells: a bright strike that rings away
+  mod 20=04 40=26 60=F3 80=84 E0=00
+  car 20=01 40=02 60=F2 80=95 E0=00
+  c0  00
+end
+patch glock                      # higher, harder bell
+  mod 20=07 40=22 60=F4 80=93 E0=00
+  car 20=02 40=04 60=F3 80=94 E0=00
+  c0  00
+end
+patch musicbox                   # a tinkling pluck for ostinati
+  mod 20=05 40=24 60=F4 80=A3 E0=00
+  car 20=01 40=02 60=F4 80=A4 E0=00
+  c0  00
+end
+patch harp                       # plucked arpeggios
+  mod 20=02 40=22 60=F3 80=94 E0=00
+  car 20=01 40=02 60=F2 80=95 E0=00
+  c0  04
+end
+patch epiano                     # soft struck chords
+  mod 20=01 40=26 60=F3 80=74 E0=00
+  car 20=01 40=02 60=F2 80=75 E0=00
+  c0  02
+end
+patch strings                    # the pad: slow bow, sustained
+  mod 20=61 40=1A 60=62 80=14 E0=00
+  car 20=61 40=04 60=62 80=14 E0=00
+  c0  0A
+end
+patch organ                      # a church organ pad (additive)
+  mod 20=21 40=10 60=F0 80=05 E0=00
+  car 20=22 40=08 60=F0 80=05 E0=00
+  c0  01
+end
+patch bass                       # acoustic bass, plucked
+  mod 20=01 40=18 60=F4 80=86 E0=00
+  car 20=01 40=00 60=F3 80=66 E0=00
+  c0  06
+end
+patch tuba                       # a round, sustained bass
+  mod 20=21 40=1C 60=71 80=16 E0=00
+  car 20=21 40=00 60=71 80=17 E0=00
+  c0  06
+end
+patch harpsi                     # a bright pluck for the old carols
+  mod 20=04 40=18 60=F4 80=83 E0=00
+  car 20=01 40=02 60=F3 80=93 E0=00
+  c0  0A
+end

@@ -1,0 +1,5 @@
+# XMASTREE placeholder effects (skeleton). ORIGINAL. The Music lane replaces
+# this file; the order of the file is the effect numbers.
+sfx chime
+ E6:1 G6:1 C7:2
+end
