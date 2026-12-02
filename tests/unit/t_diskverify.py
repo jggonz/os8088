@@ -23,6 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 from harness import check, done                           # noqa: E402
+from t_image import SETUP_IMAGES, MEGA_SETUP_IMAGES       # noqa: E402
 
 IMAGES = ["os8088.img", "os8088-120.img", "os8088-720.img", "os8088-360.img",
           "apps.img", "apps120.img", "apps720.img", "apps360.img",
@@ -48,7 +49,7 @@ IMAGES = ["os8088.img", "os8088-120.img", "os8088-720.img", "os8088-360.img",
           "debug-input-360.img"]
 # ON-DEMAND images, verified when they have been built: PageDesk's own disks
 # (`make pagedeskdisk`), the 360KB pair among them (PAGEDESK-SPEC 20.22.2.8)
-OPTIONAL = ["pagedesk.img", "pagedesk120.img", "pagedesk720.img",
+OPTIONAL = [*MEGA_SETUP_IMAGES, "pagedesk.img", "pagedesk120.img", "pagedesk720.img",
             "pagedesk360.img", "pagedesk360b.img",
             # ...and Christmas Tree Decorator's (`make xmastreedisk`)
             "xmastree.img", "xmastree120.img", "xmastree720.img", "xmastree720b.img",

@@ -24,6 +24,9 @@ THE MAIN ZIP IS LAID OUT BY DISK SIZE (approved for v1.0.20261026):
                       licence beside it when it is not the project's own;
                       PIXEL/ holds the 1.44MB disk alone, for its gallery
 
+Each desktop system disk has a SETUPnnn.IMG alongside it if that kernel and
+geometry support hard-disk setup.
+
 EVERY IMAGE AND FOLDER NAME IS 8.3, so the unpacked tree can be copied onto
 an os8088 volume and every disk in it mounted there. DEST and PROGRAMS below
 are where each image goes, and the script refuses a name that is not 8.3
@@ -127,6 +130,12 @@ pair, change the two file names. Other emulators have their own way of
 attaching a mouse; the project's site has the current recipe and the 86Box
 machine files. In an emulator, the emulator disk below is usually the better
 choice for drive A."""),
+
+    ("setup", "Install on a hard disk", """\
+Write the setup image for your floppy drive and processor to a disk and boot
+it in drive A. Setup opens automatically. It guides you through the source,
+hard disk and driver choices. The protected-mode images require a 286 or
+later, with at least 1MB of RAM."""),
 
     ("xt", "More software disks for a 360KB machine", """\
 A 360KB floppy holds a quarter of what a 1.44MB one does, so at that size the
@@ -287,6 +296,14 @@ ITEMS = [
      "larger. Some programs do not fit at this size; the next section has "
      "the disks that carry them.",
      [("os8088-360.img", "360KB", ""), ("apps360.img", "360KB", "")]),
+
+    ("setup", "Real-mode setup", True,
+     "Boots the real-mode system and opens the installer.",
+     [("setup.img", "1.44MB", ""), ("setup-120.img", "1.2MB", ""),
+      ("setup-720.img", "720KB", ""), ("setup-360.img", "360KB", "")]),
+    ("setup", "Protected-mode setup", True,
+     "Boots the protected-mode system and opens the installer.",
+     [("megasetup.img", "1.44MB", ""), ("megasetup120.img", "1.2MB", "")]),
 
     ("xt", "Music disk", True,
      "The music programs and what they play: MIDIRack with its ten songs, "
@@ -626,6 +643,12 @@ DEST = {
     "emu360.img": "360K/EMU360.IMG",
     "util360.img": "360K/UTIL360.IMG",
     "small360.img": "360K/128K-RAM/OS88-360.IMG",
+    "setup.img": "1440K/SETUP144.IMG",
+    "setup-120.img": "1200K/SETUP120.IMG",
+    "setup-720.img": "720K/SETUP720.IMG",
+    "setup-360.img": "360K/SETUP360.IMG",
+    "megasetup.img": "1440K/286-PLUS/SETUP144.IMG",
+    "megasetup120.img": "1200K/286-PLUS/SETUP120.IMG",
     "mega.img": "1440K/286-PLUS/OS88-144.IMG",
     "megaapps.img": "1440K/286-PLUS/APPS-144.IMG",
     "megaxtmp3.img": "1440K/286-PLUS/PROGRAMS/XTMP3/XTMP3144.IMG",
@@ -1087,12 +1110,19 @@ def main():
               "refusing to pack a partial release.", file=sys.stderr)
         return 1
 
+    for item, files in packed:
+        if item[0] == "setup":
+            for _, name, _, _ in files:
+                if not name.startswith("mega") and stale(os.path.join(bd, name), "make"):
+                    return 1
+
     # kern_mega's SYSTEM disks carry ITS kernel, build/megak/kernel.sys: that
     # must be this tree's (no older than kern_big's), and each system disk no
     # older than it. Its software disks carry no kernel, as APPS-144 does not
     mkern = os.path.join(bd, "megak", KERNFILE)
-    megas = [os.path.join(bd, n) for it, fs in packed if it[0] == "mega"
-             for _, n, _, _ in fs if n in ("mega.img", "mega120.img")]
+    mega_boot = {"mega.img", "mega120.img", "megasetup.img", "megasetup120.img"}
+    megas = [os.path.join(bd, n) for _, fs in packed
+             for _, n, _, _ in fs if n in mega_boot]
     if megas:
         if not os.path.isfile(mkern) or stale(mkern, "make mega"):
             return 1
