@@ -715,7 +715,14 @@ in_b_welcome:
     mov di, in_lb2
     call in_cat
     call in_pad
-    mov word [in_lines+6], in_lb2
+    mov bx, [in_hline]
+    cmp word [in_rad+OS88UI_RD_N], 3
+    jne .placehint
+    inc bx                          ; leave the optional Ethernet probe row clear
+    mov [in_hline], bx
+.placehint:
+    shl bx, 1
+    mov word [in_lines+bx], in_lb2
     cmp byte [in_src], 0            ; ...and what is new, whatever release it
     jne .out                        ; is, while the network is the pick: .why
                                     ; moved the pick off a row with no answer

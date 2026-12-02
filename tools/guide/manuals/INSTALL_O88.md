@@ -23,6 +23,34 @@ Install needs a hard disk, and either the system disk and the apps disk or a
 network connection: the Ethernet driver ([[ETHER.DRV]]) loaded with a working
 card. It runs on any machine whose system disk carries it.
 
+## Booting the graphical Setup disk
+
+Put the `SETUP` image for your floppy size in drive A and boot it. For
+example, use `1440K/SETUP144.IMG` for the 8088 edition or
+`1440K/286-PLUS/SETUP144.IMG` for the protected-mode edition on a 286 or
+later with at least 1 MB. Both start directly in Setup. Leave the disk in A
+until Setup asks you to swap it or restart.
+
+Choose the Setup disk alone for the core system, or add the `APPS` disk
+from the same release folder. The media page gives its exact filename.
+A second drive can hold the apps disk during installation. With one drive,
+wait for the swap prompt. Select the hard disk and partition, then review
+whether Setup will keep the existing files or erase the partition.
+
+The driver page reports the active display and lists startup choices. Use
+the arrows to select a row. Space or a click cycles through **Keep**, **On**
+and **Off**. **Keep** preserves the installed setting or the system default.
+**Available** means the driver file is on your source disk. **Detected**
+means a running driver reported the hardware. The help line describes
+the hardware each driver supports.
+
+With a network driver and working sockets, Setup also offers **The Wire**
+after copying the system. Choose **Open The Wire**, select a package, choose
+**Add to Disk**, then choose your installed hard disk. Close The Wire when
+you are ready to return to Install and restart. On the source page,
+**Look for an Ethernet card** asks the OS to try its Ethernet driver when
+one is not already running.
+
 ## The pages
 
 Each page has three buttons along the bottom. **Next** goes on, **Back**
