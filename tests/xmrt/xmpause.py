@@ -169,7 +169,8 @@ def main():
         # 1. no disk: tabs and a dialog
         log = []
         for t in (1, 2, 0):
-            D.click(A_TAB, t, settle=0.2)
+            D.click(A_TAB, t, settle=0)
+            guest(D.m, 0.2)
             sample(D, m, 1.5, log)
         ui.menu_pick("File", "Settings...")
         sample(D, m, 3, log)
