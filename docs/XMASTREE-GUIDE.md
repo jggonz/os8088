@@ -192,3 +192,7 @@ copy those two from the floppy set if you want that screen.
 - Undo goes back 24 steps.
 - On the smaller floppies a room or tree on another disk costs a disk change.
 - Full-screen four-colour CGA is a separate program, `XMASCGA.O88`; it needs `XMCGA.XPK` (see Colour CGA above).
+- In a window on a black-and-white CGA screen the room's bottom three rows are hidden; full screen (F) shows the whole room.
+- The music waits while the disk turns: a floppy read stops the tune and it carries on from the same note afterwards.
+- On a PC or XT, if a program will not open after you have changed disks ("Load failed"), choose Refresh in the Disk window and open it again. The desktop has not yet noticed the new disk.
+- With a sound driver that takes over the system's tones, the Speaker choice sounds through the sound card.

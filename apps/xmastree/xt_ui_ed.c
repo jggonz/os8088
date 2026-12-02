@@ -899,7 +899,7 @@ int xu_ed_key(int ascii, int scan)
         if (ascii == 27 || ascii == 13) { xu_go(XU_S_EDIT); return 1; }
         return 0;
     }
-    shift = os88_key_down(0x2A) || os88_key_down(0x36);
+    shift = xu_shf;                     /* remembered from before the key (qa2-16) */
     step = shift ? 8 : 1;
     i = xu_find(xu_fa, xu_fn);
     switch (ascii) {

@@ -141,6 +141,27 @@ int xt_swap_arg(void)
     return xt_sw_have;
 }
 
+#ifdef XT_CGA4
+/* XMASCGA's step 1 of two (qa2-17): the hand-off read AND DELETED before any
+ * art is asked for - so an insert-disk prompt for the art never needs this
+ * file, or the disk it is on, again. Its image length in xt_scratch (0 =
+ * none or not fresh); the trailer's slot and unsaved flag kept here. Step 2
+ * is the caller's xt_scene_apply, repeatable on its own. */
+XTByte xt_sw_slot, xt_sw_dirty;
+unsigned ovl_xt_swap_fetch(void)
+{
+    unsigned len;
+    if (!xt_sw_have) return 0;
+    xt_sw_have = 0;
+    len = xt_sw_read();
+    if (!len) return 0;
+    xt_sw_slot = xt_scratch[len];
+    xt_sw_dirty = xt_scratch[len + 1];
+    if (xt_data_enter() == 0) { os88_file_delete(xt_sw_name); xt_data_back(); }
+    return len;
+}
+#endif
+
 /* Read the hand-off and make it the live scene (room and tree loaded, items
  * validated, history reset): XT_F_OK, or a reason and the scene untouched.
  * Taken, the file is deleted - a second launch never takes it again. */
