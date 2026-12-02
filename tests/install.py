@@ -46,6 +46,7 @@ import tempfile
 
 sys.path.insert(0, "tools")
 sys.path.insert(0, "tests")
+import os88geom                                              # noqa: E402
 import os88marty as M                                       # noqa: E402
 import os88ui                                               # noqa: E402
 import instdeep as ID                                       # noqa: E402
@@ -168,7 +169,29 @@ class BarWatch(object):
 
 
 def launch_wizard(ui, path):
-    w = ui.path(path)
+    m = ui.m
+    if type(m) is M.Marty:
+        # wm_draw_win receives BX before its branch to fullscreen or window
+        # chrome. Inspect the first installer hit while the guest is paused.
+        wins = m.sym("wm_wins")
+        end = wins + os88geom.MAX_WIN * os88geom.WIN_SIZE
+
+        def installer_flags(mm, stop):
+            at = (os88geom.KERNEL_SEG << 4) + stop["regs"]["bx"]
+            if not wins <= at < end:
+                return None
+            raw = mm.read(at, os88geom.WIN_SIZE)
+            win = os88geom.Win(mm, 0, raw)
+            return win.flags if win.title == "Install os8088" else None
+
+        with M.bp_trace(m, "wm_draw_win", regs=True, on_hit=installer_flags) as tr:
+            w = ui.path(path)
+            M.ui_done(m, "the installer's first draw")
+        first = next((hit["hit"] for hit in tr.hits if hit["hit"] is not None), None)
+        assert first is not None, "no installer paint in the launch trace"
+        assert first & os88geom.WF_FULL, f"first paint had window flags {first:04x}"
+    else:
+        w = ui.path(path)
     if not w.title.upper().startswith("INSTALL"):
         sys.exit("install: %s opened %r, not the wizard" % (path, w.title))
     return Wizard(ui, w)

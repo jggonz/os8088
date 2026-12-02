@@ -15163,9 +15163,10 @@ SOAK = [
         needs=("marty",), serial=True, timeout=900),
     Row("install", "soak", py("tests/install.py"), 400.0,
         "SPEC.md 117: the INSTALL WIZARD, the install engine's only face "
-        "(52.10.4.4). On MartyPC's XT-IDE XT it launches A:\\INSTALL.O88, walks "
-        "every page by its own buttons (reading the page out of the "
-        "package's memory after each click), picks ERASE over DOS with the "
+        "(52.10.4.4). On MartyPC's XT-IDE XT it launches A:\\INSTALL.O88, asserts "
+        "WF_FULL at the first draw and walks every page by its own buttons "
+        "(reading the page out of package memory after each click), picks "
+        "ERASE over DOS with the "
         "Down key, installs both disks - with the progress widget required ON "
         "THE GLASS while it copies, read off the CGA framebuffer (SPEC.md "
         "12.8.6: the wizard's clip region used to hide it) and presses its live "
