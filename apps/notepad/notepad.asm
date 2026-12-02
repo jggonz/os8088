@@ -1647,11 +1647,15 @@ np_pixelrow:
 np_doc_run:
     cmp word [np_pitch], 7
     jne .normal
+%ifdef APP_SMALL
+    jmp os7_run                     ; the small package only draws plain spans
+%else
     push ax
     xor ax, ax
     call os7_run
     pop ax
     ret
+%endif
 .normal:
     call OSAPI_FONT_RUN
     ret
@@ -11201,6 +11205,9 @@ TOASTSTR np_e_cbig, 'Too big to copy'   ; over CLIP_MAXKB, or the heap could
 %endif
 %define OS88UI_1BPP             ; OSAPI_SAVEU_1BPP: a greyed caption keeps its ink (SPEC.md 13.8.11)
 %include "os88ui.inc"
+%ifdef APP_SMALL
+%define OS7_SMALL_PLAIN
+%endif
 %include "os88font7.inc"
 %include "os88kbd.inc"          ; optional provider, never called by a painter
 
@@ -11580,6 +11587,14 @@ np_kbd_recheck:
                             ; sized for 'Loaded ' + an 8.3 name and would take
                             ; this one to the byte
 
+%ifdef OS7_SMALL_PLAIN
+    NPVAR os7_x, 2
+    NPVAR os7_y, 2
+    NPVAR os7_n, 2
+    NPVAR os7_last, 1
+    NPVAR os7_band, OS7_COLS*7
+    NPVAR os7_shifted, OS7_COLS*4   ; one row of packed pixels for BLIT4
+%endif
 %assign NP_BSS_TOTAL NPB
 
     OS88_BSS NP_BSS_TOTAL

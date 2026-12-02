@@ -1,7 +1,11 @@
 ; CGA document text (SPEC.md 6.1). The caller owns the graphics lock.
 ; DS:SI = NUL string, CX/DX = x/y. AX bits 0/1/2 = reverse/bold/italic.
 ; Scratch is local to the package and only lives for this paint.
+%ifdef OS7_SMALL_PLAIN
+OS7_COLS equ 20                 ; four bands span an 80-column CGA line
+%else
 OS7_COLS equ 16
+%endif
 os7_run:
     push ax
     push bx
@@ -13,10 +17,12 @@ os7_run:
     push es
     mov [os7_x], cx
     mov [os7_y], dx
+%ifndef OS7_SMALL_PLAIN
     mov [os7_style], al
     and al, 1
     dec al
     mov [os7_paper], al
+%endif
     push si
     mov al, KBDV_GLYPHS
     call OSAPI_KEYBOARD
@@ -41,9 +47,14 @@ os7_run:
     xor al, al
 .glyph:
     xor ah, ah
+%ifdef OS7_SMALL_PLAIN
+    mov cl, 3
+    shl ax, cl
+%else
     shl ax, 1
     shl ax, 1
     shl ax, 1
+%endif
     mov bx, bp
     add bx, ax
     mov al, [es:bx]
@@ -51,6 +62,9 @@ os7_run:
     or al, [es:bx]              ; accent and first capital scanline share a row
     mov cx, 7
 .row:
+%ifdef OS7_SMALL_PLAIN
+    not al                      ; black plain letters on white
+%else
     test byte [os7_style], 4
     jz .weight
     cmp cl, 4
@@ -64,6 +78,7 @@ os7_run:
     or al, ah
 .ink:
     xor al, [os7_paper]
+%endif
     mov [di], al
     add di, OS7_COLS
     dec cx
@@ -101,12 +116,19 @@ os7_put:
     pop es
     sub di, os7_band
     mov [os7_n], di
+%ifndef OS7_SMALL_PLAIN
     mov ax, CWHITE | (CBLACK << 8)
-    call OSAPI_GFX_BLIT1_PEN
+    call OSAPI_GFX_BLIT1_PEN    ; CGA's mono blitter consumes lit/unlit directly
+%endif
     mov ax, [os7_x]
     mov bx, [os7_y]
     mov si, os7_band
     mov bp, OS7_COLS
+%ifdef OS7_SMALL_PLAIN
+    mov cl, 3
+    shl di, cl
+    mov cx, di
+%else
     mov cx, ax
     and cx, 7
     jz .put
@@ -145,13 +167,20 @@ os7_put:
     shl cx, 1
     shl cx, 1
     shl cx, 1
+%endif
     add [os7_x], cx
     mov dx, 7
+%ifdef OS7_SMALL_PLAIN
+    test al, 7                  ; small's aligned BLIT1 has no head mask
+    jnz .fallback
+%endif
     call OSAPI_GFX_BLIT1
     jnc .out
     ; kern_small only accepts an aligned x. Expand one row of the
     ; original band at a time. os7_shifted is free after BLIT1 refuses.
+%ifndef OS7_SMALL_PLAIN
     mov si, os7_band
+%endif
 .fallback:
     push ax
     push bx
@@ -199,6 +228,7 @@ os7_put:
     pop si
     ret
 
+%ifndef OS7_SMALL_PLAIN
 os7_x: dw 0
 os7_y: dw 0
 os7_n: dw 0
@@ -207,3 +237,4 @@ os7_style: db 0
 os7_paper: db 0
 os7_band: times OS7_COLS*7 db 0
 os7_shifted: times (OS7_COLS+1)*7 db 0
+%endif
