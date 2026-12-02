@@ -58,6 +58,8 @@ MUTATIONS = [
      "                     xt_fletcher16(xt_scratch, (XTWord)(len - 2)) == sum;\n",
      "                ok = 1; (void)got; (void)gen; (void)sum;\n",
      "files", "read-back verification removed"),
+    ("xt_files.c", "    r = xt_fenter();\n    if (r) return r;\n    op = xt_opbegin(4);", "    r = 0; xt_data_enter();\n    op = xt_opbegin(4);",
+     "files", "save skips the program-disk check"),
     ("xt_files.c", "    if (xt_readonly) return XT_F_READONLY;\n", "",
      "files", "read-only instance still saves"),
     ("xt_files.c", "        if (xt_fst[ab] == XT_FS_IOERR) return xt_fhard;\n", "",

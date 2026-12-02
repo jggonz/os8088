@@ -10,6 +10,7 @@ section .text
 ; From apps/boratype/bt_native.inc:5-11 (_bt_data_enter/_bt_data_back).
 ; 0 = standing in APPDATA, -1 = it could not be reached (nothing moved).
 _xt_data_enter:
+    mov byte [od_gen],0             ; qa2-01: never reuse a banked folder cluster (a disk may have been swapped)
     call od_enter
     sbb ax,ax
     ret
