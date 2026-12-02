@@ -22613,6 +22613,12 @@ SOAK = [
         "Fixed in the same commit; restoring it fails 8 alone",
         needs=("marty",), serial=True,
         wants=("build/chart.o88", "build/os8088-360.img")),
+    Row("cgashapes", "soak", py("tests/cgashapes.py"), 128.4,
+        "CGA physical shape bounds on the glass (§5.12.10). Drag with both "
+        "Shift keys and freehand in Paint, display a pie in Chart and read "
+        "back its exported square-pixel BMP. A base Chart gives 138x133 "
+        "visible ink in the test area and fails the displayed-height check.",
+        needs=("marty",), wants=("build/chart.o88", "build/paint.o88", "build/os8088-360.img")),
     Row("chartgal", "soak", py("tests/chartgal.py"), 45.0,
         "SPEC.md 82.4/82.6: the Gallery actually DRAWS seven different "
         "charts - THE FIRST CHART ROW THAT LOOKS AT PIXELS. chartname and "

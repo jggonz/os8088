@@ -10249,6 +10249,40 @@ refusing without a band. The Desk Calendar set it (§110.6.2), 208 bytes of
 image, and needs no line for it now; WIREFRAME and PiXEL use the bounds and
 the commit and cannot.
 
+#### 5.12.10 Physical shape extents on a 4:3 display
+
+Packages can request three independent routines from `apps/os88gfx.inc`.
+`GFXE_ASPECT` enables `gfxe_aspect`. Given AX = display width and BX =
+display height from §39.16.4, it returns in AX the number of rows per
+column in units of 1/256, truncated as in Desk Clock. For 640×200 that is
+106 (5/12 row per column), for 720×348 it is 164, for 640×350 it is 186,
+and for 640×480 it is 256. Display dimensions must be positive and the
+width a multiple of four. The display the window occupies supplies the
+geometry. Cache the scale across drawing operations.
+
+`GFXE_ROWS` enables `gfxe_rows`. AX = horizontal length, CX = scale.
+AX returns the equivalent vertical length rounded to nearest.
+`GFXE_COLS` enables `gfxe_cols`, the inverse with the same register
+layout. Extents are unsigned, the scale is positive, and the result must
+fit a word. Each routine preserves all other registers. Convert an
+ellipse or arc's vertical radius once before sampling it. For a square
+convert its side length. Callers that need a visible mark clamp a
+zero-row rounded result to one. For fixed CGA extents,
+`GFXE_CGA_ROWS(n)` and `GFXE_CGA_COLS(n)` use the exact 5/12 and 12/5
+ratios at assembly time with nearest-integer rounding. No raster or kernel storage is required.
+
+Paint samples either Shift key at the start of a Rectangle or Oval drag.
+The preview and committed shape fit the physical square inside the dragged
+box on the window's display. The press anchors the same corner in all four
+directions. A plain drag sizes both axes independently, including for the
+selection marquee. The bitmap stores the committed canvas pixels.
+
+Chart and Sheet give the pie's 68-column radius 28 rows on CGA. Their
+screen cache follows the chart window across displays. A BMP export
+renders the pie at the square-pixel file's 68-row radius. Arkanoid's
+three-row CGA ball spans seven columns, including for collision, parking
+and damage. Bounce's square spans nineteen columns by eight rows. Desk Clock uses the same screen metric for its dial and hands.
+
 ### 5.13 `gfx_pixel` and `gfx_points` — which to reach for
 
 `OSAPI_GFX_PIXEL` costs **640.87 µs** on the field machine and `OSAPI_GFX_POINTS`
@@ -235296,8 +235330,8 @@ frame grows for them and shrinks back after.
 | Large | 152 | 176 | the face's |
 
 A dial is as tall as it is wide **to the eye**: its rows are its width times
-the screen's aspect (`[dk_ys]`, 256 on VGA's square pixels, 186 on EGA, 165 on
-Hercules, 107 on CGA), so every circle stays round on every adapter. The
+the screen's aspect (`[dk_ys]`, 256 on VGA's square pixels, 186 on EGA, 164 on
+Hercules, 106 on CGA), so every circle stays round on every adapter. The
 aspect is the display the clock is ON (`OSAPI_WM_DISPLAY`, §39.16.4), asked
 again every beat: dropped on a display of another aspect, the clock is laid
 out again for it at the next beat (`dk_relay`, `stik_resize`, which keeps it
@@ -235921,7 +235955,7 @@ two apart.
 ## 112. BOUNCE — the square (`apps/bounce/bounce.asm`)
 
 The kernel's Bounce kind (§14) as a package since §14.8: `BOUNCE.O88`, in
-`APPS/` on every apps disk, 885 bytes of image and 14 of bss, the ball icon
+`APPS/` on every apps disk, the ball icon
 in its header, label prefix `bn_`. §14.5's draw-then-subtract and §11.3's
 unconditional step hold, and this section says only what is different about
 being a package.
@@ -235930,7 +235964,8 @@ being a package.
 
 150×130 at (300, 150), the kind's position (a second one opens on the first,
 §111.1's reason); content 148×111,
-the square 8×8 at (4,4) with velocity (3,2) — the kind's seed, set in the
+the square 19×8 on CGA and 8×8 elsewhere (§5.12.10), at (4,4) with
+velocity (3,2) — the kind's seed, set in the
 entry proc rather than a KD_INIT. The `%error` that holds a step under the
 square's width, which is what keeps `bn_wipe` two strips, is the kind's.
 

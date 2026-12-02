@@ -583,11 +583,7 @@ pt_entry:
     ; the spawn left exactly those runs declaring nothing - measured,
     ; by the row that reads MC_RLOC back out of the kernel's own table.
     OS88_REGION_MOVABLE_NOKEEP pt_wait.nowait   ; (a lone `ret`)
-%ifdef PTF_FSX
-    OS88_ALTENTER_ARM               ; SPEC.md 11.2.1.1: nothing tracks a
-                                    ; scancode until something asks, and both
-                                    ; halves of the chord ride on that map
-%endif
+    OS88_ALTENTER_ARM               ; arm KEY_DOWN for Shift-drag and Alt+Enter
     call pt_sucache                 ; (no flags to keep across it or the next:
                                     ; the proc SAYS its CF at the bottom)
     cmp byte [pt_mode], PT_M_LIVE
@@ -7507,7 +7503,20 @@ pt_canvas_click:
     mov byte [pt_ink], CWHITE
     jmp pt_stroke
 .shape:
+    mov al, 0x2A                    ; left Shift, then right Shift
+    call OSAPI_KEY_DOWN
+    jc .constrain
+    mov al, 0x36
+    call OSAPI_KEY_DOWN
+    jnc .drag
+.constrain:
+    mov ax, [pt_scrw]
+    mov bx, [pt_scrh]
+    call gfxe_aspect
+    mov [pt_shape_scale], ax
+.drag:
     call pt_rubber
+    mov word [pt_shape_scale], 0     ; the marquee uses pt_rubber as well
     jmp pt_shape_commit
 %ifdef PTF_CLIP
 .sel:
@@ -9262,6 +9271,52 @@ pt_rb_norm:
 .yok:
     mov [pt_shy1], ax
     mov [pt_shy2], bx
+    cmp word [pt_shape_scale], 0
+    je .done
+    push cx
+    push dx
+    mov cx, [pt_shape_scale]
+    mov ax, [pt_shx2]
+    sub ax, [pt_shx1]
+    inc ax                          ; inclusive width and height of the drag
+    call gfxe_rows
+    or ax, ax
+    jnz .height
+    inc ax
+.height:
+    mov dx, [pt_shy2]
+    sub dx, [pt_shy1]
+    inc dx
+    cmp ax, dx
+    ja .fit_height
+    dec ax                          ; width limits the square: trim in y
+    mov bx, [pt_anchy]
+    cmp bx, [pt_cury]
+    ja .up
+    add bx, ax
+    mov [pt_shy2], bx
+    jmp short .fitted
+.up:
+    sub bx, ax
+    mov [pt_shy1], bx
+    jmp short .fitted
+.fit_height:
+    mov ax, dx
+    call gfxe_cols
+    dec ax
+    mov bx, [pt_anchx]
+    cmp bx, [pt_curx]
+    ja .left
+    add bx, ax
+    mov [pt_shx2], bx
+    jmp short .fitted
+.left:
+    sub bx, ax
+    mov [pt_shx1], bx
+.fitted:
+    pop dx
+    pop cx
+.done:
     pop bx
     pop ax
     ret
@@ -16592,6 +16647,11 @@ pt_gif_out:
 ; Data
 ; =============================================================================
 
+%define GFXE_ASPECT
+%define GFXE_ROWS
+%define GFXE_COLS
+%include "os88gfx.inc"
+
 pt_s_title:                         ; the window's title...
 pt_appname:  db 'Paint', 0          ; ...and the menu bar's app label (SPEC.md
                                     ; 12.2): one string, nothing writes it
@@ -17290,6 +17350,7 @@ pt_ic_text:
     PTWORD pt_needp                 ; pt_alloc scratch: paragraphs per canvas
     PTWORD pt_obase                 ; pt_resize: the canvas claim being replaced
     PTWORD pt_osrc                  ; ...the segment pt_orowset reads through
+    PTWORD pt_shape_scale           ; Shift at the press, zero for a free drag
     PTWORD pt_scrw                  ; screen width, for centring the window
 %ifdef PTF_UNDO
     PTWORD pt_unseg                 ; the undo image's base segment

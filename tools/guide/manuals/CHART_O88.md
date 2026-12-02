@@ -86,8 +86,9 @@ middle and draws them downwards.
 
 **File > Export as BMP...** opens the Save dialog with the name
 `CHART.BMP`. Change the name if you like and save. Chart says `Chart
-exported.` The picture is the chart exactly as the window shows it, 240 by
-160 pixels in 16 colours, and [[PAINT.O88]] and [[PIXEL.O88]] can open it. If no file is
+exported.` The picture is 240 by 160 pixels in 16 colours. A pie uses square
+pixels in the file and fits the shape of the pixels on a CGA screen.
+[[PAINT.O88]] and [[PIXEL.O88]] can open the picture. If no file is
 open yet, Chart says `No chart to export.`
 
 ## The menus

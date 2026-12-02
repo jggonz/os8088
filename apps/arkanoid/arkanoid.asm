@@ -429,6 +429,9 @@ ARK_BALLCOL equ CWHITE
 ; not published our instance yet, so OSAPI_TASK_SPAWN would simply refuse
 ; (SPEC.md 20.6) - the first W_PAINT hires the worker instead.
 ; -----------------------------------------------------------------------------
+%include "os88gfx.inc"                 ; compile-time CGA shape extents
+ARK_CGA_BALL_H equ 3
+
 ark_entry:
     push si
     push di
@@ -654,6 +657,7 @@ ark_scale:
 ; clobbers: AX, CX, SI, DI
 ; -----------------------------------------------------------------------------
 ark_metrics:
+    push dx                         ; DL = display kind from VIDEO/WM_DISPLAY
     mov si, ark_met_big
     cmp bx, 300
     jae .metric
@@ -679,6 +683,13 @@ ark_metrics:
     inc di
     loop .each
 
+    pop dx
+    mov ax, [ark_bsz]
+    cmp dl, VID_CGA
+    jne .ball_width
+    mov ax, GFXE_CGA_COLS(ARK_CGA_BALL_H)
+.ball_width:
+    mov [ark_ballw], ax
     mov ax, [ark_pw0]               ; the widest an Expand can make it
     add ax, 24
     mov [ark_pwmax], ax
@@ -1622,7 +1633,7 @@ ark_park:
     mov bx, [ark_pw]
     shr bx, 1
     add ax, bx
-    mov bx, [ark_bsz]
+    mov bx, [ark_ballw]
     shr bx, 1
     sub ax, bx
     mov [ark_bx], ax
@@ -1857,7 +1868,7 @@ ark_move1:
     jl .bouncex
     mov ax, [ark_cwid]
     sub ax, [ark_rail]
-    sub ax, [ark_bsz]
+    sub ax, [ark_ballw]
     cmp cx, ax
     jg .bouncex
     cmp dx, [ark_status]
@@ -1880,7 +1891,7 @@ ark_move1:
     cmp dx, bx
     jge .nopad
     mov ax, cx
-    add ax, [ark_bsz]
+    add ax, [ark_ballw]
     dec ax
     cmp ax, [ark_px]
     jl .nopad
@@ -1970,7 +1981,7 @@ ark_padbounce:
     mov [ark_bvy], ax
 
     mov ax, [ark_bx]                ; the ball's centre, paddle-relative
-    mov bx, [ark_bsz]
+    mov bx, [ark_ballw]
     shr bx, 1
     add ax, bx
     sub ax, [ark_px]
@@ -2096,7 +2107,7 @@ ark_hit_brick:
     push bx
     push cx
     push dx
-    mov bx, [ark_bsz]               ; BX = the ball's far edge, as an offset:
+    mov bx, [ark_ballw]             ; BX = the ball's far edge, as an offset:
     dec bx                          ; ark_cell keeps CX and DX, so the four
                                     ; corners are walked by adding and taking it
                                     ; back rather than by re-reading all three
@@ -2106,7 +2117,8 @@ ark_hit_brick:
     call ark_cell
     jnc .got
     sub cx, bx
-    add dx, bx                      ; (nx, ny+s-1)...
+    add dx, [ark_bsz]
+    dec dx                      ; (nx, ny+s-1)...
     call ark_cell
     jnc .got
     add cx, bx                      ; ...(nx+s-1, ny+s-1)
@@ -3135,7 +3147,7 @@ ark_draw_ball:
     mov ax, [ark_bx]
     mov bx, [ark_by]
     mov cx, ax
-    add cx, [ark_bsz]
+    add cx, [ark_ballw]
     dec cx
     mov dx, bx
     add dx, [ark_bsz]
@@ -3163,7 +3175,7 @@ ark_move_ball:
                                     ; erasing first writes that overlap
                                     ; background-then-white where the glass can
                                     ; catch it (SPEC.md 44.10)
-    mov cx, [ark_bsz]               ; CX = the far edge's offset, once
+    mov cx, [ark_ballw]             ; horizontal far edge
     dec cx
     mov ax, [ark_obx]
     mov [ark_sol], ax
@@ -3171,7 +3183,8 @@ ark_move_ball:
     mov [ark_sor], ax
     mov ax, [ark_oby]
     mov [ark_sot], ax
-    add ax, cx
+    add ax, [ark_bsz]
+    dec ax
     mov [ark_sob], ax
     mov ax, [ark_bx]
     mov [ark_snl], ax
@@ -3179,7 +3192,8 @@ ark_move_ball:
     mov [ark_snr], ax
     mov ax, [ark_by]
     mov [ark_snt], ax
-    add ax, cx
+    add ax, [ark_bsz]
+    dec ax
     mov [ark_snb], ax
     call ark_rsub
     mov ax, [ark_oby]               ; did the erase reach the paddle's lane?
@@ -4189,7 +4203,7 @@ ark_heartbits:
 ark_met_big:                        ; VGA 640x480 and Hercules 720x348
     ARK_SB ARK_BW_BIG, 10, 6, ARK_RAIL_BIG, 14, 10, 44, 6, 4, 18, ARK_CHW_BIG - ARK_CHWBIAS, 100
 ark_met_sml:                        ; CGA 640x200: 137 rows of content, all in
-    ARK_SB ARK_BW_SML,  7, 5, ARK_RAIL_SML, 11,  5, 34, 4, 3, 13, ARK_CHW_SML - ARK_CHWBIAS,  37
+    ARK_SB ARK_BW_SML,  7, 5, ARK_RAIL_SML, 11,  5, 34, 4, ARK_CGA_BALL_H, 13, ARK_CHW_SML - ARK_CHWBIAS,  37
 
 ; --- the shared controls (SPEC.md 20.5.1) -------------------------------------
 %define OS88UI_ABOUT            ; the standard About card, and NOTHING else: a
@@ -4315,6 +4329,7 @@ ark_met_sml:                        ; CGA 640x200: 137 rows of content, all in
     ABYTE ark_olaser                ; whether the bat on the glass has muzzles
 
 ; --- the ball -----------------------------------------------------------------
+    AWORD ark_ballw                 ; displayed width and horizontal collision extent
     AWORD ark_bx
     AWORD ark_by
     AWORD ark_bvx

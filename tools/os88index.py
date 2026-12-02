@@ -287,7 +287,8 @@ INCLUDES = [
      "band at any x - normal or inverse, x1/x2/x3, bold - plus a rectangle "
      "fill, and `%define GFXE_BITS` a 16-wide bit record (a tick, a bell): "
      "a whole card composed and put down in one BLIT1, nothing drawn twice "
-     "(§5.12.8)."),
+     "(§5.12.8). `GFXE_ASPECT`, `GFXE_ROWS` and `GFXE_COLS` convert physical "
+     "shape extents using the window display's pixel aspect (§5.12.10)."),
     ("os88dec.inc", "20.5.2",
      "Number -> decimal text, 0 resident: `dec_u16`/`dec_s16`/`dec_u32` at "
      "DS:DI, NUL-ended with DI left on the NUL so the next piece appends, "

@@ -53,8 +53,8 @@ BN_W        equ 150                 ; frame
 BN_H        equ 130
 BN_CW       equ BN_W - 2            ; content: 148 x 111
 BN_CH       equ BN_H - TITLE_H - 1
+%include "os88gfx.inc"              ; compile-time CGA shape extents
 BN_SQ       equ 8                   ; the square
-BN_XMAX     equ BN_CW - BN_SQ       ; the square's far positions, content-relative
 BN_YMAX     equ BN_CH - BN_SQ
 BN_VX0      equ 3                   ; the opening velocity...
 BN_VY0      equ 2
@@ -81,6 +81,8 @@ bn_entry:
     call OSAPI_WM_CREATE            ; BX = window ptr, CF on table full
     jc .out
     mov [bn_win], bx
+    mov si, bx
+    call bn_metrics
     OS88_REGION_MOVABLE             ; SPEC.md 66.6.1: the worker declares
                                     ; itself restartable at its spawn
     mov ax, BN_X0                   ; fresh Bounce: the square at (4,4) going
@@ -91,6 +93,35 @@ bn_entry:
     clc                             ; the CF the loader is owed
 .out:
     pop si
+    ret
+
+; The display can change at a window resize or when it crosses displays.
+; Keep the position inside the new wall before the window is repainted.
+bn_metrics:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    mov bx, si
+    call OSAPI_WM_DISPLAY
+    mov ax, BN_SQ
+    cmp dl, VID_CGA
+    jne .width
+    mov ax, GFXE_CGA_COLS(BN_SQ)
+.width:
+    mov [bn_width], ax
+    mov bx, BN_CW
+    sub bx, ax
+    cmp [bn_pos], bx
+    jbe .out
+    mov [bn_pos], bx
+.out:
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
     ret
 
 ; -----------------------------------------------------------------------------
@@ -192,7 +223,8 @@ bn_step:
     push bx
     push dx
     xor bx, bx                      ; x: offset 0
-    mov dx, BN_XMAX
+    mov dx, BN_CW
+    sub dx, [bn_width]
     call .axis
     mov bx, 2                       ; y: offset 2
     mov dx, BN_YMAX
@@ -234,7 +266,8 @@ bn_fill:
     add dx, [bn_pos+2]
     mov bx, dx                      ; y1
     mov cx, ax
-    add cx, BN_SQ - 1               ; x2
+    add cx, [bn_width]
+    dec cx               ; x2
     add dx, BN_SQ - 1               ; y2
     call OSAPI_GFX_FILL
     pop dx
@@ -295,10 +328,11 @@ bn_wipe:
     dec cx                          ; moved right: from the old left edge
     or si, si                       ; ...and the TEST is of ddx, not of the
     jg .colgo                       ; edge just computed
-    add ax, BN_SQ
+    add ax, [bn_width]
     add ax, si                      ; moved left: from the far side back
     mov cx, di
-    add cx, BN_SQ - 1
+    add cx, [bn_width]
+    dec cx
 .colgo:
     mov bx, [bn_oldy]
     mov dx, bx
@@ -310,7 +344,8 @@ bn_wipe:
     jz .out
     mov ax, di
     mov cx, ax
-    add cx, BN_SQ - 1
+    add cx, [bn_width]
+    dec cx
     or si, si
     jz .ry
     jg .rright
@@ -395,7 +430,7 @@ bn_tpl:     dw 300, 150, BN_W, BN_H
             dw bn_ttl, bn_cls
 ; its CLASS (SPEC.md 11.104): every handler, and the flags it is born with
     OS88_CLASS bn_cls, 0, PAINT, bn_paint, ONCLICK, bn_abdismiss, \
-               ABOUT, bn_about
+               ABOUT, bn_about, ONRESIZE, bn_metrics
 
 bn_ttl:     db 'Bounce', 0
 
@@ -415,10 +450,11 @@ bn_abn:     db 'Jorge Gonzalez', 0
 %define OS88UI_ABDISMISS        ; ...and takes the card down with os88ui_abdismiss
 %include "os88ui.inc"
 
-    OS88_BSS 14
+    OS88_BSS 16
     OS88_IMAGE_END
 
 ; --- loader-zeroed bss (SPEC.md 21 step 5) --------------------------------------
+bn_width    equ os88_image_end + 14 ; displayed width including for erase and bounce
 bn_win      equ os88_image_end + 0  ; word: our window
 bn_pos      equ os88_image_end + 2  ; 2 words: the square, content-relative x, y
 bn_vel      equ os88_image_end + 6  ; 2 words: its velocity

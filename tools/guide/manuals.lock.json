@@ -264,9 +264,9 @@
   "sources": [
    "apps/chart"
   ],
-  "stamped": "6d53446d",
+  "stamped": "79f0ab835",
   "strings": "865c1b184df0f478",
-  "why": "checked against apps/chart/chart.asm: Data menu offers a file's named ranges (SYLK and BIFF), first sheet of a workbook, .XLS not read, Sheet's save formats named; no capture run"
+  "why": "CGA pie presentation and the square-pixel 240 by 160 BMP export."
  },
  "CITY_PCX": {
   "sources": [],
@@ -932,9 +932,9 @@
   "sources": [
    "apps/paint"
   ],
-  "stamped": "7b1a6345d",
+  "stamped": "79f0ab835",
   "strings": "7cfd240aa47f9824",
-  "why": "Document the sixteen CGA/Hercules patterns, narrow-window ink keys, colour storage and memory refusal."
+  "why": "Rectangle and Oval accept Shift when the drag starts."
  },
  "PAPER_TEX": {
   "sources": [],

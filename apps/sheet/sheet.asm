@@ -4441,16 +4441,8 @@ sh_repaint:
     mov bx, [sh_chartwin]              ; byte, so a selection move, an edit
     call OSAPI_WM_OBSCURED              ; keystroke or a scroll (which change no
     jc .chartobscured                   ; cell) skips the re-scan and the whole
-    call sh_chart_scan                  ; 240x160 re-raster. Skipped too while
-    call sh_chart_render                ; nobody can see it (also covers
-    mov si, [sh_chartwin]               ; "hidden via its own close box", which
-    call sh_chart_paint                 ; only hides it - see sh_docmd_chart's
-    mov byte [sh_chartdirty], 0         ; window-lifecycle comment); the byte
-                                         ; then STAYS set, so the first repaint
-                                         ; with the chart visible resyncs it.
-                                         ; sh_chart_scan is what re-reads the
-                                         ; charted column's current values;
-                                         ; sh_chart_render re-rasterizes them.
+    mov si, [sh_chartwin]
+    call sh_chart_paint                 ; consumes the dirty flag and does one scan/render
 .chartobscured:
     pop bx
 .nochart:
@@ -11613,6 +11605,7 @@ sh_docmd_chart:
     mov bx, [sh_chartwin]
     call OSAPI_WM_SHOW
     call sh_chart_render
+    mov byte [sh_chartdirty], 0         ; already scanned and rendered above
     mov si, [sh_chartwin]
     call sh_chart_paint
                                         ; sh_chart_render owns [sh_msg] now:
@@ -11642,6 +11635,11 @@ sh_docmd_chart:
 ; caller's own bss stays reachable via the normal, unchanged DS throughout
 ; (see ch_bars_draw's own header comment for why that matters).
 sh_chart_render:
+    push bx
+    mov bx, [sh_chartwin]
+    call ch_set_radius
+    pop bx
+sh_chart_render_cached:
     push ax
     push cx
     push dx
@@ -11688,12 +11686,16 @@ sh_chart_paint:
     push di
     push bp
     push es
-    cmp byte [sh_chartdirty], 0         ; sh_repaint's hook leaves the byte SET
-    je .clean                           ; while this window is obscured, so a
-    call sh_chart_scan                  ; raise is the first paint that can
-    call sh_chart_render                ; show the change - Chart Gallery's
-    mov byte [sh_chartdirty], 0         ; type, or a cell edited meanwhile -
-.clean:                                 ; and it re-reads before it blits
+    cmp byte [sh_chartdirty], 0         ; while covered, the chart accumulates changes
+    jne .render
+    mov bx, si
+    call ch_set_radius                  ; the cached pie may be for another display
+    je .clean
+.render:
+    call sh_chart_scan                  ; re-read cells after an edit or a display change
+    call sh_chart_render
+    mov byte [sh_chartdirty], 0
+.clean:
     mov bx, si
     call OSAPI_WM_CONTENT               ; ax=content x, dx=content y
     mov [ch_bx1], ax                    ; borrow this scratch - safe here,
@@ -12516,12 +12518,20 @@ sh_chartexp_ondlg:
     jnz .copy
     mov byte [di], 0
 .copied:
+    xor bx, bx
+    call ch_set_radius                  ; export with square pixels
+    je .canonical
+    call sh_chart_scan                  ; staging is shared with other commands
+    call sh_chart_render_cached
+    jc .error
+.canonical:
     mov es, [sh_chartseg]
     mov bx, [sh_stgseg]
     mov si, sh_chart_name
     CHMOD bmp_write                     ; a module that will not load returns
                                         ; CF=1 too, so the export's own error
     jnc .ok                             ; path already covers it
+.error:
     mov word [sh_msg], sh_s_experr
     jmp .draw
 .ok:
@@ -57544,7 +57554,7 @@ section .text                          ; fragment, so nothing lands after this
 ; bss (loader-zeroed, SPEC.md 21 step 5) - small now: the grid itself lives
 ; in claimed heap segments, not here.
 ; =============================================================================
-    OS88_BSS 9501                     ; +4 for os88ui_centre's vector (75.3.4); +1 for 81.120's sh_prom; +4 for SHK keyboard's vector (83.7, os88kbd.inc's HOLD from the chart module); +2 for sh_m2dseg, the macro module as DATA under kern_mega (MC7); +3 for KERN-MEGA-MEMORY-PLAN MC7: OP_BSS grew by op_at's second window and op_seg's verb; +102 for 82.16.12: the parts standard's own OP_BSS, at the chain's head (the two modules are parts of SHEET.O88 now); +48 for 82.16.11: twelve vectors, CHOUT and the SHK kernel slots; +2 for sh_df_dirty, the Data Form's typed-in flag (81.71.5); +2 for sh_pstk0, the parser's stack anchor (81.3); +2 for ch_ovfail, the chart module's failure latch (82.16.5); +38 for 81.118's ask-before-discard (sh_modified, sh_pend and sh_askmsg's OS88UI_AMAX+2); +4 at the 2026-10-20 merge for 13.18's sh_v_os88ui_sbwheel (the Paste list's wheel is in the chart module, so it reaches the resident bar library through a shim); +9 for 81.114.10 (sh_tbl_isres, sh_tbl_idx and the 7-byte DATATABLE-written bitmap); +1 for 81.114.8's re-entrancy guard; +30 for 81.114.7 (the table list, the selection and table rectangles sh_tbl_overlap compares, and sh_prot_blocked's two bytes); +67 for 81.114 Data > Table; +8 at the 2026-10-14 merge for ch_v_dec_s16/ch_v_dec_u16, os88dec.inc being resident here now (20.5.2); 81.111: Find left the vectors, sh_btfix joined; +24 for 81.108's Reference scratch;
+    OS88_BSS 9503                     ; +4 for os88ui_centre's vector (75.3.4); +1 for 81.120's sh_prom; +4 for SHK keyboard's vector (83.7, os88kbd.inc's HOLD from the chart module); +2 for sh_m2dseg, the macro module as DATA under kern_mega (MC7); +3 for KERN-MEGA-MEMORY-PLAN MC7: OP_BSS grew by op_at's second window and op_seg's verb; +102 for 82.16.12: the parts standard's own OP_BSS, at the chain's head (the two modules are parts of SHEET.O88 now); +48 for 82.16.11: twelve vectors, CHOUT and the SHK kernel slots; +2 for sh_df_dirty, the Data Form's typed-in flag (81.71.5); +2 for sh_pstk0, the parser's stack anchor (81.3); +2 for ch_ovfail, the chart module's failure latch (82.16.5); +38 for 81.118's ask-before-discard (sh_modified, sh_pend and sh_askmsg's OS88UI_AMAX+2); +4 at the 2026-10-20 merge for 13.18's sh_v_os88ui_sbwheel (the Paste list's wheel is in the chart module, so it reaches the resident bar library through a shim); +9 for 81.114.10 (sh_tbl_isres, sh_tbl_idx and the 7-byte DATATABLE-written bitmap); +1 for 81.114.8's re-entrancy guard; +30 for 81.114.7 (the table list, the selection and table rectangles sh_tbl_overlap compares, and sh_prot_blocked's two bytes); +67 for 81.114 Data > Table; +8 at the 2026-10-14 merge for ch_v_dec_s16/ch_v_dec_u16, os88dec.inc being resident here now (20.5.2); 81.111: Find left the vectors, sh_btfix joined; +24 for 81.108's Reference scratch;
                                        ; +1 for 81.107's own-RETURN byte;
                                        ; +1 for 81.106's check-box kind;
                                        ; +21 for 81.103's window caption;
@@ -59031,7 +59041,8 @@ sh_tbl_wdone      equ sh_tbl_idx + 1   ; 81.114.10: one bit a table, "its
                                        ; SH_TBL_CAP is 56, so seven bytes
 sh_prom           equ sh_tbl_wdone + ((SH_TBL_CAP + 7) / 8) ; byte: WF_SAVEU
                                        ; as the kernel was last told (81.120)
-sh_bss_end        equ sh_prom + 1
+ch_pie_ry         equ sh_prom + 1    ; vertical radius of the current pie raster
+sh_bss_end        equ ch_pie_ry + 2
 
 ; -----------------------------------------------------------------------------
 ; The bss size above is a PLAIN LITERAL and nothing in the toolchain checks it
