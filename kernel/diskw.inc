@@ -2483,7 +2483,7 @@ dskw_xclus:
     mov [dskw_take], ax
     mov cx, ax
     call dskw_last_p            ; ZF=1 if this take ends in a partial sector,
-    jnz .addrun                 ; and CF=0 on both of its answers
+    jnz .addrun                 ; (its CF is nobody's: dskw_runadd sets it)
     dec cx
 .addrun:
     call dskw_runadd            ; the whole sectors of this take, appended to
