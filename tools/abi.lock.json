@@ -1,6 +1,6 @@
 {
  "DRV_VER": {
-  "fingerprint": "8b4ef219a1cd8bfae9f99e54c60fa83df6fdc68a222e2234415c96d27f92eee8",
+  "fingerprint": "76268695ed096f3b9c1f354bf689b6a895535093d6feb64b44c3e381aec14460",
   "version": 14
  },
  "HD_ABI_VER": {
@@ -8,7 +8,7 @@
   "version": 7
  },
  "PKG_FMT": {
-  "fingerprint": "fd3255641b70e715156abdb7fcf2ccdf715ae35b8abae388244ca745fccfcdb9",
+  "fingerprint": "f0a2e7bf50a6d6c36c11beece165c120d8a4b7ce138616bf35bf5001ab9f80e7",
   "version": 13
  },
  "VX_ABI_VER": {
@@ -2707,6 +2707,20 @@
    "from": 14,
    "guard": "DRV_VER",
    "reason": "OSAPI_DRV_USE: DRVC_WALL applies a .WAL (SPEC 136.12.4) - an equate added, no cell moved",
+   "to": 14
+  },
+  {
+   "fingerprint": "f0a2e7bf50a6d6c36c11beece165c120d8a4b7ce138616bf35bf5001ab9f80e7",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "Publish the NEC XT-family signature in CPU_INFO AH bit 5, preserving the CPU tier.",
+   "to": 13
+  },
+  {
+   "fingerprint": "76268695ed096f3b9c1f354bf689b6a895535093d6feb64b44c3e381aec14460",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "Publish the NEC XT-family signature in CPU_INFO AH bit 5, preserving the CPU tier.",
    "to": 14
   }
  ]
