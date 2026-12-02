@@ -821,7 +821,7 @@ STAGES = [
          take=dict(phases=["dsk_boot_from_x", "far [10]", "cpu_detect",
                            "xm_sniff", "dsk_dpt_init_x", "sched_init",
                            "sch_idle_start", "clk_init", "vid_init",
-                           "vid_ctx_init", "vid_probe_avail", "vid_disp_init"])),
+                           "vid_probe_avail", "vid_disp_init"])),
     # THE SLIDE EXISTS ONLY ON A MACHINE WITH NEITHER A VGA NOR AN EGA
     # (SPEC.md 2.10.9), and only when no ROM has taken `.cold` already.
     # assign() drops it when the walk saw no `cfx_slide`, as it drops the
@@ -1907,8 +1907,6 @@ NOTES = {
         'dimensions - three are supported and one binary drives all of '
         'them, so almost nothing in the kernel may assume a size. The '
         'loading screen stays up and keeps ticking.',
-    'vid_ctx_init':
-        "Record that geometry as the first display's.",
     'vid_probe_avail':
         'Which OTHER adapters are fitted. It runs AFTER the mode is '
         'set, and that is the whole correctness argument: a colour card '
@@ -2119,7 +2117,6 @@ TITLES = {
     "sch_idle_start": "Create the idle task",
     "clk_init": "Read the clock",
     "vid_init": "Identify the display",
-    "vid_ctx_init": "Record the display's geometry",
     "vid_probe_avail": "Look for other display cards",
     "vid_disp_init": "Programme the second monitor",
     "cfx_slide": "Slide the second block of code down",

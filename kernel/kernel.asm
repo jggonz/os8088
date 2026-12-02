@@ -4875,12 +4875,12 @@ kmain_o:
                                 ; ticking until spl_finish below (15.3)
     MARKW 8
 %ifdef KERN_BIG
-    B3CALL   vid_ctx_init       ; ...and bank that geometry as display 0's
-                                ; (SPEC.md 39.12). AFTER vid_apply and never
-                                ; FROM it: vid_apply runs from the splash while
-                                ; the rest of the kernel is still coming off
-                                ; the floppy, and a call from there into
-                                ; vidsel.inc executes what has not loaded yet
+    ; The probe below reads hardware and vid_kind. bvs_disp_init, immediately
+    ; after it, captures display 0 with the freshly probed geometry. Only its
+    ; record's origin must be initialized here (vid_ndisp/cur/ox/oy have
+    ; fixed initializers in the loaded image).
+    and word [vid_ctx+VID_CTX_VX], byte 0
+    and word [vid_ctx+VID_CTX_VY], byte 0
 %endif
     MARKW 9
     OVBCALL   vid_probe_avail    ; ...and which OTHER adapters this machine has
@@ -7216,9 +7216,6 @@ cw_drv_pkg_call equ apic_drv_pkg_call ; ...and its PAINT, which is the same
 %ifdef KERN_BIG
 ; vidsel.inc's whole dual-display half is inside one %ifdef KERN_BIG, so these
 ; bodies do not exist in the small build.
-; (cw_vid_ctx_capture went in kernel size pass 14: vid_ctx_init in the boot
-; overlay reaches vid_ctx_capture through spw_near's `call bp`, as it already
-; reached vid_ctx_ptr, and EXTD.DRV's Extend through its own EXK hop)
 ; ...and EXTD.DRV's one hop that is on OSAPI_WM_DISPLAY's path (wm_disp_now's
 ; one-display arm, SPEC.md 39.19.6.2). Four bytes here where the image carried
 ; a twelve-byte stub of its own, and a near call + RETF where the stub built

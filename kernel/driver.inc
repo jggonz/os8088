@@ -6518,7 +6518,6 @@ VSW_AVAIL bvs
 VSW_EQUIP bvs
 VSW_SWITCH bvs, BSWK, bvw
 VSW_DISP bvs, BSWK
-VSW_UNION bvs, BSWK
 bvw_rowcalc:                    ; ...and the desktop grid's (desk.inc): the
     B3CALL cfx_grid             ; geometry (cfx_grid, boot3.inc) and the
     BSWC desk_reflow            ; reflow - desk_rowcalc's two halves, in its

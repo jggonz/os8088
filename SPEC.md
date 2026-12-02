@@ -660,7 +660,7 @@ excludes are ones that could not reach a desktop.
 §2.5.1 bought the *lifetime*; §2.9.12 bought the *room*. What went in with it is
 `docs/plans/LAST-DROP-BYTES.md`, a register of boot-only bodies moved out of `.text`
 and `.cold` — `sched_init`, `font_init`, `wm_init`, `dock_init`, `menu_init`,
-`inst_init`, `vid_detect`/`vid_init`/`vid_ctx_init`, the vidsel probe trio,
+`inst_init`, `vid_detect`/`vid_init`, the vidsel probe trio,
 `sch_idle_start`, `drv_boot_x` and the `_x` initialisers of the disk, driver,
 memory, loader, module and file layers. Each row carries the caller that makes
 it boot-only, the closure walk that proved there is no other, and its measured
@@ -4139,7 +4139,12 @@ call after the bar (`t_blobruns.py --tail 1`; 1.2MB has 15 to spare, 1.44MB
 The head costs one extra `int 13h` where it does not end on a run boundary,
 and it buys an animated loading screen through the long read.
 
-**No block produces more than `KZ_BLK` (61,440) bytes**, so the decoder never
+**No block produces more than `KZ_BLK` bytes.** Stage 2 sets a 28,672-byte
+stride on kern_big and kern_emu, and a 61,440-byte stride on kern_small
+and kern_mega. The packer reads this value from the matching assembly map.
+Both strides keep the packed source and expanded output in one segment.
+The shorter stride gives the big kernels more dictionary space on the 720 KB
+boot-transfer boundary. With the original stride the decoder never
 leaves a segment and needs none of §20.14.5's crossing machinery. Measured:
 one stream is 73,832 bytes and two blocks are 74,908, so that simplification
 costs **1,076 bytes — two sectors of the forty it saves**. Machine code
@@ -4752,7 +4757,7 @@ CS's.
 the owner's "move related things together", BOOT3-PLAN 15 q8): the clock
 ladder WHOLE - `clk_init`, `clk_probe`, `clk_commit`, every rung's probe and
 read and `clk_bcd`, one contiguous run of `.ovl` (§37.90) - with
-`sch_idle_start` (§8.1.2), `vid_ctx_init` (§39.12; `KERN_BIG` builds),
+`sch_idle_start` (§8.1.2),
 `mem_init_x` (§50) and, from the blob, `wm_init` (§9.9.8). Each was `.ovl`'s
 or the blob's for one caller in `kmain_o`, before the mount, and each is
 called by `B3CALL` or `OVSCALL` (§2.5.3.2) at the same site for the same
@@ -35024,7 +35029,7 @@ kern_big, §60) → `dsk_dpt_init` (§18.92) → `sched_init` → `sch_idle_star
 → `clk_init` (§37 — the RTC probe, before the mode set so a machine without
 one is dated from the fallback constants from the first paint onward) →
 `vid_init` (§39 — re-runs the splash's probe and apply, and **skips the mode
-set while the splash is live**, §15.3) → `vid_ctx_init` → `vid_probe_avail`
+set while the splash is live**, §15.3) → `vid_probe_avail` → `bvs_disp_init`
 → `mem_init` (§50) → the module slots (§2.8) → `font_init` → `wm_init` →
 `menu_init` → `inst_init` → `mouse_init` → `desk_init` → `dock_init` →
 `files_init` → `drv_init` → `drv_sniff` → `snd_init` (§34.7 — publishes
@@ -83256,9 +83261,8 @@ changes** — drawing is spatially coherent, so the steady state is
 |---|---|
 | `[vid_ndisp]` | displays the kernel has **brought up** — 2 after §39.13, 1 for ever on a one-card machine. Not the same question as how far the *desktop* spans, which is `[vid_w]`/`[vid_h]` and is still one display's until docs/plans/completed/DUAL-DISPLAY-PLAN.md step 6 |
 | `[vid_cur]` | which display's geometry is in the live block |
-| `vid_ctx_capture` | AL = display; bank the live geometry into that record. Not resident since kernel size pass 15: vidsel.inc's `VID_CTXCAP` macro, expanded in each of its callers' images - `vid_ctxcap` (CTRL.DRV), `ext_ctxcap` (EXTD.DRV), `cfx_ctxcap` (`.boot3`, the boot's on kern_big, kern_emu and - since BOOT3-PLAN wave 1, where it was the blob's `bvs_ctxcap` - kern_mega) - and written into the boot overlay's `vid_ctx_init` |
+| `vid_ctx_capture` | AL = display; bank the live geometry into that record. Not resident since kernel size pass 15: vidsel.inc's `VID_CTXCAP` macro, expanded in each of its callers' images - `vid_ctxcap` (CTRL.DRV), `ext_ctxcap` (EXTD.DRV), `cfx_ctxcap` (`.boot3`, the boot's on kern_big, kern_emu and - since BOOT3-PLAN wave 1, where it was the blob's `bvs_ctxcap` - kern_mega) |
 | `vid_ctx_act` | AL = display; make it current, **returning immediately if it already is** |
-| `vid_ctx_init` | one display, at the virtual origin, holding what is on screen now |
 
 Each record carries the display's origin in the virtual desktop at
 `VID_CTX_VX`/`VID_CTX_VY`, **after** the copied words, so the swap stays one
@@ -83271,7 +83275,8 @@ Five things are load-bearing:
   a loop bound while `[vid_cur]` is an index into the array. `cur_sptr` and `dsk_fatwc`
   are the two this tree has already been caught by. The records themselves are
   `.bss` — written before they are read.
-- **`vid_ctx_init` is called from `kmain`, and never from `vid_apply`.**
+- **`kmain` sets display 0's origin before the adapter probe. `bvs_disp_init`
+  captures the live primary geometry once the probe returns.**
   `vid_apply` runs from the splash on its first tick, while the
   rest of the kernel is still coming off the floppy (§15.3), so a call from
   there into `vidsel.inc` executes what has not been loaded yet: black screen,
@@ -83362,9 +83367,7 @@ Three things about the restore are load-bearing:
   AX=0007h) programmes the CGA instead of the MDA: a machine that reboots to a
   dead mono monitor. It is called *after* `[vid_kind]` is restored, because it
   reads it.
-- **Display 0 is re-captured**, which is a no-op today — `vid_apply` has just
-  republished the same numbers `vid_ctx_init` banked — and is §39.12's own
-  rule followed mechanically rather than reasoned about instance by instance.
+- **Display 0 is captured** from the live geometry published by `vid_apply`.
 
 **Called from `kmain`, immediately after `vid_probe_avail`**, which is where
 `[vid_avail]` is filled and therefore the earliest this can run. That puts it

@@ -112,10 +112,16 @@ KZ_MARGIN   equ 64              ; what os88kz.py refuses a kernel over. This
                                 ; the standard ending, so it is the one stream
                                 ; on the machine that still needs an in-place
                                 ; margin; kernel/lz.inc has none
-KZ_BLK      equ 0xF000          ; ...and BLK in that tool: the most one block
-                                ; may produce, so kz_expand never leaves a
-                                ; segment. 61,440 and not 65,536 because the
-                                ; destination advances by whole paragraphs
+; os88kz reads this symbol from this build's map for BOTH packing passes.
+; Shorter big/emu blocks leave more of the 64 KB segment for the dictionary
+; and keep the 720 KB disk's stage-2 reads within their transfer budget.
+%ifdef KERN_SMALL
+KZ_BLK      equ 0xF000
+%elifdef KERN_MEGA
+KZ_BLK      equ 0xF000
+%else
+KZ_BLK      equ 0x7000
+%endif
 %endif
 
 boot2_entry:

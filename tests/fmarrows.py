@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """SPEC.md 22.26: in a Disk window the arrows move a SELECTION (kern_big).
 
-Driven in B:\\APPS, which holds more packages than the window shows rows, so
+Driven in B:\\APPS, on a fixture with more folders than the window shows rows, so
 the view has to FOLLOW:
 
   1. with nothing selected Down SCROLLS, as it always did;
@@ -33,6 +33,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 "..", "tools"))
+from fmlistdisk import paging_disk
 import os88geom as geom                                     # noqa: E402
 import os88ui                                               # noqa: E402
 from os88mouse import DBL_TICKS                             # noqa: E402
@@ -94,8 +95,8 @@ def bands(ui, w, fit):
     return out
 
 
-with os88ui.boot("build/os8088-360.img", apps="build/apps360.img",
-                 quick=True) as ui:
+with paging_disk() as disk, os88ui.boot("build/os8088-360.img", apps=disk,
+                                        quick=True) as ui:
     ui.still(0)     # booted on STATE; the first paint done (SOAK-SPEED 4)
     m = ui.m
     w = ui.path("B:/APPS")

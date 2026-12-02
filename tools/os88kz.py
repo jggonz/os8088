@@ -54,6 +54,8 @@ what it has not read yet.
 import argparse
 import json
 import os
+from pathlib import Path
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -65,15 +67,21 @@ def fail(msg):
 
 
 HDR = 6                         # word packed, word D + unpacked, word D/16
-BLK = 0xF000                    # KZ_BLK in boot/boot2.asm: the most one block
-                                # may produce, so the decoder stays inside one
-                                # segment. 61,440 rather than 65,536 because
-                                # the destination advances by whole paragraphs
-                                # and a block ending AT the boundary would put
-                                # the next one's base at the segment after
 
 
-def stage2(packed: bytes, blob: int, head: int, r: int, nblk: int) -> bytes:
+def block_size(kernel_map: Path) -> int:
+    """Read the matching loader's landing stride from its assembly map."""
+    match = re.search(r"^([0-9A-F]+)\s+KZ_BLK\s*$",
+                      kernel_map.read_text(errors="replace"), re.M)
+    if not match:
+        fail(f"{kernel_map} lists no KZ_BLK for the loader")
+    size = int(match[1], 16)
+    if not 16 <= size <= 0xFFF0 or size % 16:
+        fail(f"{kernel_map} has an invalid KZ_BLK of {size}")
+    return size
+
+
+def stage2(packed: bytes, blob: int, head: int, r: int, nblk: int, blk: int) -> bytes:
     """What boot/boot2.asm's kz_all leaves at KERNEL_SEG, simulated IN PLACE
     on one array: the plain head at 0, the packed blocks R above its end,
     each block read through its own header (`packed, D + unpacked, D/16`)
@@ -92,7 +100,7 @@ def stage2(packed: bytes, blob: int, head: int, r: int, nblk: int) -> bytes:
     would copy those writes, and here it copies 0xCC instead and fails.
     Returns the expanded TAIL alone."""
     body = packed[blob + head:]
-    mem = bytearray(max(head + r + len(body), head + nblk * BLK) + 16)
+    mem = bytearray(max(head + r + len(body), head + nblk * blk) + 16)
     mem[:head] = b"\xCC" * head
     src = head + r
     mem[src:src + len(body)] = body
@@ -124,11 +132,11 @@ def stage2(packed: bytes, blob: int, head: int, r: int, nblk: int) -> bytes:
             for _k in range(n + 4):
                 mem[es + di] = mem[es + di - off]; di += 1
         src += (zlen + HDR + 15) & ~15
-        land += BLK
+        land += blk
     return bytes(mem[head:land])
 
 
-def build(image: bytes, blob: int, head: int, margin: int):
+def build(image: bytes, blob: int, head: int, margin: int, blk: int):
     """(the packed file, the numbers stage 2 needs)."""
     if len(image) <= blob + head:
         fail(f"the image is {len(image)} bytes, which is not past the blob "
@@ -138,8 +146,8 @@ def build(image: bytes, blob: int, head: int, margin: int):
     tail = image[blob + head:]
 
     body, worst, need, blocks, sizes, dicts = bytearray(), 0, 0, [], [], []
-    for at in range(0, len(tail), BLK):
-        raw = tail[at:at + BLK]
+    for at in range(0, len(tail), blk):
+        raw = tail[at:at + blk]
         # THE DICTIONARY (SPEC.md 2.9.13.6): the tail's own bytes below the
         # landing, as many as keep D + unpacked inside the segment kz_expand
         # addresses, in whole paragraphs because ES carries it - and NONE for
@@ -177,7 +185,7 @@ def build(image: bytes, blob: int, head: int, margin: int):
         # did, 56 bytes to 58, after the merge of two size passes. That is
         # legitimate: what in-place expansion needs is the GAP, and R is ours
         # to set, so the deficit is added to it below (kern_mega size pass 1)
-        if len(z) + HDR >= len(raw) and at + BLK < len(tail):
+        if len(z) + HDR >= len(raw) and at + blk < len(tail):
             fail(f"block at {at} does not get smaller ({len(z)} vs {len(raw)})")
         start = len(body)
         body += (len(z).to_bytes(2, "little")
@@ -219,7 +227,7 @@ def build(image: bytes, blob: int, head: int, margin: int):
     r = (len(tail) - len(body) + margin + extra + 511) & ~511
     out = image[:blob + head] + bytes(body)
     try:
-        got = stage2(out, blob, head, r, len(blocks))
+        got = stage2(out, blob, head, r, len(blocks), blk)
     except IndexError:          # a header or a match that left the array
         got = b""
     if got[:len(tail)] != tail:
@@ -238,6 +246,7 @@ def build(image: bytes, blob: int, head: int, margin: int):
         "blocks": blocks,
         "dicts": dicts,
         "nblk": len(blocks),
+        "blk": blk,
         "margin": worst,
         "r": r,
         "rpara": r // 16,
@@ -265,7 +274,9 @@ def main():
                     help="print the nasm -D line instead of a report")
     a = ap.parse_args()
 
-    out, n = build(open(a.input, "rb").read(), a.blob, a.head, a.margin)
+    src = Path(a.input)
+    out, n = build(src.read_bytes(), a.blob, a.head, a.margin,
+                   block_size(src.with_name("kernel.map")))
     open(a.output, "wb").write(out)
     if a.json:
         json.dump(n, open(a.json, "w"), indent=1)

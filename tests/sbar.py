@@ -19,7 +19,7 @@ Two claims, and they need different instruments.
   the arrows step one row, the track pages, and a press ON THE THUMB grabs.
 
 A Disk window needs more entries than fit to have a thumb at all, which
-B:\\APPS has (11 packages on the apps disk against 7 rows in a default window).
+the Disk fixture supplies even with seven-row spacing on a zoomed window.
 """
 import sys
 import time
@@ -28,6 +28,7 @@ sys.path.insert(0, "tools")
 sys.path.insert(0, "tests")             # dispcp - the by-name Disk navigation
 import os88marty as M
 from os88mouse import Mouse
+from fmlistdisk import paging_disk
 import os88geom                                              # noqa: E402
 from os88geom import WIN_SIZE, MAX_WIN
 import dispcp                                            # noqa: E402
@@ -35,7 +36,6 @@ import dispcp                                            # noqa: E402
 ARG = sys.argv[1] if len(sys.argv) > 1 else "os8088_5150_cga_gla"
 DLG = ARG == "dlg"
 MACHINE = "os8088_5150_cga_gla" if DLG else ARG
-TITLE_H = 18
 FM_SB_W, FM_ROW_Y0 = 14, 22
 
 # os88ui.inc's derivation, mirrored deliberately - a gate that asks the kernel
@@ -60,7 +60,7 @@ def disk_win(m):
     for i in range(MAX_WIN):
         r = b[i * WIN_SIZE:(i + 1) * WIN_SIZE]
         if _u16(r, 0) & 2 and _u16(r, 8) > 60:
-            return tuple(_u16(r, o) for o in (2, 4, 6, 8))
+            return tuple(_u16(r, o) for o in (2, 4, 6, 8, WIN_SIZE - 2))
     return None
 
 
@@ -133,7 +133,7 @@ if DLG:
         ui.open("..", expect="nav", win=w)          # MEDIA -> B:\
         ui.open("APPS", expect="nav", win=w)        # ...a folder that pages
         ui.settle()
-        cx, cy = w.x + 1, w.y + TITLE_H
+        cx, cy = w.x + 1, w.y + w.title_h
         listb = int.from_bytes(m.read(m.sym("fm_listb"), 2), "little")
         x2 = cx + (w.w - 2 - os88geom.FM_CHCOLW) - 1
         x1, y1, y2 = x2 - (FM_SB_W - 1), cy + FM_ROW_Y0, cy + listb - 1
@@ -176,8 +176,8 @@ if DLG:
     sys.exit(0)
 
 
-with M.launch("build/os8088-360.img", apps="build/apps360.img",
-              machine=MACHINE, boot=False) as m:
+with paging_disk() as disk, M.launch("build/os8088-360.img", apps=disk,
+                                     machine=MACHINE, boot=False) as m:
     m.run()
     M.kernel_up(m)          # the boot gate on STATE (SOAK-SPEED 4)
     M.no_saver(m)
@@ -200,17 +200,14 @@ with M.launch("build/os8088-360.img", apps="build/apps360.img",
         sys.exit("no window")
 
     # the bar, computed the way fm_sbset does
-    cx, cy = w[0] + 1, w[1] + TITLE_H
+    cx, cy = w[0] + 1, w[1] + w[4]
     listb = int.from_bytes(m.read(m.sym("fm_listb"), 2), "little")
     x2 = cx + (w[2] - 2) - 1
     x1, y1, y2 = x2 - (FM_SB_W - 1), cy + FM_ROW_Y0, cy + listb - 1
     print(f"  bar {x1},{y1} .. {x2},{y2}")
 
-    # INTO A FOLDER WITH ENOUGH FILES TO PAGE. B:\'s own root has fewer
-    # entries than rows, so its maximum scroll is 0 - and an arrow gives 0
-    # too, so every assertion below would pass on a bar that does nothing.
-    # B:\APPS has seventeen; A:\APPS has six, which is the whole reason the
-    # drive above is now asked for by letter.
+    # The fixture has 32 directory entries under APPS, enough to page even
+    # when a zoomed CGA window uses seven scanlines per row.
     #
     # **BY NAME, NOT BY ROW** (docs/WRITING-TESTS.md 6). This was
     # `mo.dblclick(cx + 40, cy + FM_ROW_Y0 + 8 + 16)` - row 1, which was APPS
@@ -222,7 +219,7 @@ with M.launch("build/os8088-360.img", apps="build/apps360.img",
     dispcp.open_named(m, mo, m.sym, M.settle, w[0], w[1], "APPS")
     M.settle(m)
     w = disk_win(m)
-    cx, cy = w[0] + 1, w[1] + TITLE_H
+    cx, cy = w[0] + 1, w[1] + w[4]
     listb = int.from_bytes(m.read(m.sym("fm_listb"), 2), "little")
     x2 = cx + (w[2] - 2) - 1
     x1, y1, y2 = x2 - (FM_SB_W - 1), cy + FM_ROW_Y0, cy + listb - 1

@@ -434,11 +434,6 @@ VSW_AVAIL vid
 ; on, this writes 40:10 bits 5:4 where vid_cga_equip deliberately leaves them
 ; alone - a claim in the BDA that the boot path was said not to make.
 ;
-; The line above used to say "Only vid_switch calls it, so the boot path is
-; untouched". vid_ctx_init a few hundred lines down carries a scar of exactly
-; this shape with the polarity the other way round; this one DENIED a caller
-; that exists, which is the harder half to notice, because the code reads
-; consistent with the comment right up until you grep.
 ; -----------------------------------------------------------------------------
 ; VSW_EQUIP %1 - %1_equip, written once: CTRL.DRV's `vid` (vid_switch's),
 ; the boot blob's `bvs` (driver.inc) and EXTD.DRV's `ext` (extmod.inc - the
@@ -1035,7 +1030,9 @@ section .text
     call %1 %+ _avail_test
     jc .refuse
 
-    %2 cur_unlazy               ; 1. the cursor's save-under is the old
+%ifnidn %1, bvs                 ; no desktop cursor has been painted during boot
+    %2 cur_unlazy
+%endif
     call %1 %+ _blank           ; geometry's - and so is the tube we are
 %ifnidn %1, bvs                 ; walking away from. No window exists on boot.
  %ifdef KERN_SMALL
@@ -1062,10 +1059,12 @@ section .text
                                 ; 39.13/39.16). Before desk_rowcalc and
                                 ; wm_refit, which read what it publishes
 %endif
+%ifnidn %1, bvs                 ; bvs_disp_init has already set dock geometry
 %ifdef DOCK_OPT
     %2 dock_geom                ; ...and the strip on its edge, which on this
                                 ; adapter may not be the edge it was on
                                 ; (SPEC.md 30.5.1)
+%endif
 %endif
     call %3 %+ _rowcalc         ; 4. the two things vid_apply does not own
 %ifnidn %1, bvs
@@ -1084,6 +1083,7 @@ section .text
                                 ; also re-forces the two painters, which the
                                 ; pair below wanted anyway
 %endif
+%ifnidn %1, bvs                 ; the first desktop paint draws both chrome strips
     %2 menu_force               ; ...and the two the CHROME does not: setmode
     %2 dock_force               ; cleared the framebuffer, so the bar's logo
                                 ; and rule and the whole dock strip are gone,
@@ -1093,6 +1093,7 @@ section .text
                                 ; it used to inherit them from wm_paint_all,
                                 ; which no longer forces either, because
                                 ; nothing IN wm_paint_all destroys them
+%endif
 .already:
     clc
 .refuse:                        ; (`jc` arrives with CF = 1)
@@ -1408,15 +1409,15 @@ VID_CTX_SZ   equ VID_CTX_W*2+5
 %endif
 
 ; .text with REAL INITIALISERS, not .bss: [vid_ndisp] rests at 1, which
-; .bss's load-time zero cannot give, and both are read before vid_ctx_init
-; runs on any path that ever grows one - [vid_ndisp] is a loop bound and
+; .bss's load-time zero cannot give, and both are read before the boot probe
+; has captured the primary display - [vid_ndisp] is a loop bound and
 ; [vid_cur] a display index into the array. cur_sptr and dsk_fatwc's
 ; 0xFFFF neighbours are the non-zero defaults this tree has been caught by.
 vid_ndisp   db 1                ; displays the kernel has brought up. 1 for
                                 ; ever on a machine with one card
 vid_cur     db 0                ; which display's geometry is in the live block
 %if vid_cur - vid_ndisp != 1
-  %error "vid_ndisp/vid_cur must stay adjacent, ndisp first: vid_disp_init and vid_ctx_init reset the pair to 1 display, display 0 in ONE word store"
+  %error "vid_ndisp/vid_cur must stay adjacent, ndisp first: vid_disp_init resets the pair to 1 display, display 0 in ONE word store"
 %endif
 vid_ox      dw 0                ; ...and its ORIGIN in the virtual desktop,
 vid_oy      dw 0                ; which is what every 39.14 hook subtracts.
@@ -1442,7 +1443,7 @@ vid_dmode   db 0                ; 0 = Single, 1 = Extend
 vid_dlay    db VID_L_RIGHT      ; where display 1 sits when extended
 
 section .bss
-; The records themselves are scratch - written by vid_ctx_init before anything
+; The records themselves are scratch - written by the boot display probe before anything
 ; reads them - so they cost the image nothing and live here.
 vid_ctx     resb VID_NDISP_MAX * VID_CTX_SZ
 section .text
@@ -1529,8 +1530,8 @@ vid_ctx_ptr:
 ; was a resident `.text` body nothing resident called. Its callers are the
 ; Control Panel's vid_disp_init (`vid_ctxcap`, CTRL.DRV), EXTD.DRV's Extend
 ; (`ext_ctxcap`), the boot's bvs_disp_init (`cfx_ctxcap`, in `.boot3` beside
-; it since BOOT3-PLAN wave 4, on kern_big, kern_emu and kern_mega alike) and
-; the boot overlay's vid_ctx_init, which writes it in. %1 is the label, %2
+; it since BOOT3-PLAN wave 4, on kern_big, kern_emu and kern_mega alike).
+; %1 is the label, %2
 ; the return (`ret`, or `retf` in `.boot3`). The vid_ctx_pre it shared with
 ; vid_ctx_act is written into vid_ctx_act now, its one caller left.
 ; -----------------------------------------------------------------------------
@@ -1666,67 +1667,6 @@ vid_ctx_act:
 %endif                          ; encloses it (a kern_small pad, size pass 15)
 
 ; -----------------------------------------------------------------------------
-; vid_ctx_init - one display, at the origin, holding what is on screen now
-;
-; in:       the live geometry, already published by vid_apply
-; out:      [vid_ndisp] = 1, [vid_cur] = 0, display 0 captured at (0,0)
-; clobbers: flags, BP (spw_near's target, left in it)
-;
-; Called from kmain beside vid_probe_avail and NOT from vid_apply - which is the
-; trap this module already carries a scar from. vid_apply runs from the SPLASH,
-; on its first tick, while the rest of the kernel is still coming off the floppy
-; (SPEC.md 15.3), so a call from there into this file executes whatever has not
-; been loaded yet: black screen, no clue. viddet.inc's header says so about
-; cur_unlazy for the same reason.
-;
-; **THE LINE ABOVE USED TO SAY "and from vid_switch" AND IT WAS NOT TRUE** -
-; vid_switch calls vid_avail_test, cur_unlazy, vid_blank, wm_su_drop_all,
-; vid_equip, vid_apply, vid_setmode, vid_disp_init and desk_rowcalc, and none of
-; them is this. kmain's B3CALL is the only edge in the repository, which is what
-; puts this body in the BOOT OVERLAY (SPEC.md 2.5.2,
-; docs/plans/LAST-DROP-BYTES.md row 13) - and a stale comment naming a runtime caller
-; is exactly how a later session would add the one that breaks it silently.
-; `.boot3` since BOOT3-PLAN wave 3 (SPEC.md 2.9.15), `.ovl` until then.
-;
-; Its two outbound calls go through spw_near's `call bp`, which is `.boot2`'s
-; discipline unchanged from `.cold`'s: CS is the boot home's, DS is still
-; KERNEL_SEG, so the body reads [vid_ndisp] and [vid_ox] exactly as it did.
-; -----------------------------------------------------------------------------
-B3SECT
-vid_ctx_init:
-    push ax
-    push di
-    push es
-    push ds                     ; ES = DS = KERNEL_SEG (real mode: the boot),
-    pop es                      ; and nothing here touches CX (kernel size
-                                ; pass 14, which needed the bytes)
-    mov word [vid_ndisp], 1     ; one display, display 0 current (a pair)
-    xor al, al
-    mov bp, vid_ctx_ptr         ; (spw_near's `call bp`: kmain_o, the one
-    call KERNEL_SEG:spw_near    ; caller, holds nothing in BP)
-    xor ax, ax                  ; display 0 sits at the virtual origin
-    mov [es:di+VID_CTX_VX], ax
-    mov [es:di+VID_CTX_VY], ax
-    mov [vid_ox], ax            ; ...and it is current, so vid_ctx_act - which
-    mov [vid_oy], ax            ; is what normally publishes these - never runs
-    push cx                     ; ...and capture display 0, written in
-    push si                     ; (kernel size pass 15: vid_ctx_capture is
-    push di                     ; VID_CTXCAP now, and DI is display 0's
-    mov si, vid_seg             ; record already, ES = DS = KERNEL_SEG)
-    mov cx, VID_CTX_W
-    cld
-    rep movsw
-    pop di
-    mov cl, [vid_kind]
-    mov [di+VID_CTX_KIND], cl
-    pop si
-    pop cx
-    pop es
-    pop di
-    pop ax
-    retf                        ; FAR: kmain_o reaches this through B3CALL
-section .text
-
 ; (vid_fsx_enter/leave/unblank: EXTD.DRV's EXT_FSX, kernel/extmod.inc -
 ; SPEC.md 39.19.6. The three bytes below stay: fsx.inc reads none of them,
 ; but a resident home costs nothing the image would not.)
@@ -2101,7 +2041,7 @@ vid_dual_ok:
     ; reached. The paragraph above fixes exactly this staleness for the
     ; ndisp = 2 case and stops one machine short of the commonest one: a box
     ; with a SINGLE adapter never reaches .single, so display 0's vid_ctx kept
-    ; whatever vid_ctx_init captured at boot, for the life of the machine.
+    ; the geometry captured at boot, for the life of the machine.
     ;
     ; vid_ctx is the per-display copy of the sixteen live geometry words and
     ; the adapter kind, and one display reads it as well as two: wm_dmg_bands
@@ -2139,7 +2079,11 @@ vid_dual_ok:
 %else
     call %1 %+ _ctxcap
 %endif
-    call %1 %+ _desk_union      ; ...and BANK BEFORE UNION, the extend path's
+%ifnidn %1, bvs
+    call %1 %+ _desk_union
+%endif                          ; at boot VID_APPLY already published the size
+                                ; of the single display. EXT_EXTEND publishes
+                                ; its own union for an extended arrangement.
 .jout:
     jmp short .out              ; order: the union reads display 0's record,
                                 ; which is stale until the capture when a
