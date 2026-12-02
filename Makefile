@@ -7718,7 +7718,8 @@ INURLBASE := http://os8088.com/net/
 INURL := $(INURLBASE)big/
 INMEGAURL := $(INURLBASE)mega/
 INEMUURL := $(INURLBASE)emu/
-$(BUILD)/install.bin: apps/install/install.asm apps/os88api.inc apps/os88ui.inc \
+$(BUILD)/install.bin: apps/install/install.asm apps/install/setup-face.inc apps/install/setup-art.inc \
+                      apps/os88api.inc apps/os88ui.inc \
                       apps/os88dec.inc apps/os88link.inc apps/os88data.inc \
                       drivers/httpfs/hfpkg.inc drivers/net/netpkg.inc \
                       apps/os88sock.inc apps/install/OS88VER.TXT | $(BUILD)
@@ -7732,7 +7733,8 @@ $(BUILD)/install.bin: apps/install/install.asm apps/os88api.inc apps/os88ui.inc 
 # ONE RECIPE, TWO FILES: the map is a row's want (tests/netinst.py), and as a
 # side product with no rule of its own a tree build that named it before the
 # .o88 stopped on "No rule to make target" (tools/os88soak.py's frozen tree).
-$(BUILD)/install-gate.bin $(BUILD)/install-gate.map &: apps/install/install.asm apps/os88api.inc apps/os88ui.inc \
+$(BUILD)/install-gate.bin $(BUILD)/install-gate.map &: apps/install/install.asm apps/install/setup-face.inc apps/install/setup-art.inc \
+                      apps/os88api.inc apps/os88ui.inc \
                            apps/os88dec.inc apps/os88link.inc apps/os88data.inc \
                            drivers/httpfs/hfpkg.inc drivers/net/netpkg.inc \
                            apps/os88sock.inc apps/install/OS88VER.TXT | $(BUILD)
@@ -7777,7 +7779,8 @@ $(BUILD)/install.o88: $(BUILD)/install.bin tools/os88pkg.py $(PKGZSTAMP)
 
 # ...and kern_emu's (SPEC.md 117.10.2), $(MEGAINST)'s shape: the same source
 # asking the emu tree, in a folder of its own so it lands as INSTALL.O88
-$(EMUDIR)/apps/install.bin: apps/install/install.asm apps/os88api.inc apps/os88ui.inc \
+$(EMUDIR)/apps/install.bin: apps/install/install.asm apps/install/setup-face.inc apps/install/setup-art.inc \
+                      apps/os88api.inc apps/os88ui.inc \
                             apps/os88dec.inc apps/os88link.inc apps/os88data.inc \
                             drivers/httpfs/hfpkg.inc drivers/net/netpkg.inc \
                             apps/os88sock.inc apps/install/OS88VER.TXT | $(BUILD)
@@ -17104,7 +17107,8 @@ $(MEGAAPPDIR)/midirack.o88: $(MEGAAPPDIR)/midirack.bin $(BUILD)/mrfaces.bin tool
 # mega tree. Not an arm in $(MEGAPKGS)'s sense - nothing in it is -DPKG_MEGA,
 # only the address differs - so it rides the system disks' roots by name
 MEGAINST := $(MEGAAPPDIR)/install.o88
-$(MEGAAPPDIR)/install.bin: apps/install/install.asm apps/os88api.inc apps/os88ui.inc \
+$(MEGAAPPDIR)/install.bin: apps/install/install.asm apps/install/setup-face.inc apps/install/setup-art.inc \
+                      apps/os88api.inc apps/os88ui.inc \
                            apps/os88dec.inc apps/os88link.inc apps/os88data.inc \
                            drivers/httpfs/hfpkg.inc drivers/net/netpkg.inc \
                            apps/os88sock.inc apps/install/OS88VER.TXT | $(BUILD)

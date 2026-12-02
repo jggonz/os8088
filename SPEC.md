@@ -241103,6 +241103,22 @@ validation, copying and boot preparation use the §117.4 installer engine.
 Hardware guidance distinguishes a successful probe from an available driver.
 Media choices and release instructions track the files the release ships.
 
+#### 117.11.2 Fullscreen wizard layout
+
+`INSTALL.O88` opens the dedicated face when its shortcut passes the exact
+`SETUP` argument. The first window timer requests fullscreen through §11.2.
+If the request is refused, the same pages fit in the desktop installer window.
+Plain launches and `CHECK` keep the desktop face.
+
+The fullscreen frame uses live window geometry. The rail and work pane are
+laid out together, with the title and key hints anchored to the display edges.
+The work pane uses the existing 344 × 136 page grid, including on 640 × 200
+CGA. The rail uses the active display's depth for its colour and mono palettes.
+Up/Down select, Left activates Back, and Enter activates the default button.
+Escape activates the enabled Cancel, Close or Skip button as on the desktop.
+During a copy the engine's log callbacks advance the indicator while leaving
+the page and its step rail in place.
+
 ## 118. SYSCHECK — System Check, the installed system's health (`apps/syscheck/`)
 
 `SYSCHECK.O88`, in `SYSTEM/` on every kern_big system disk and on the live
