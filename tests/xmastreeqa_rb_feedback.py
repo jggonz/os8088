@@ -46,6 +46,7 @@ def follow(D, name, t0, base, limit=4.0, quiet=0.4, btn=False, P=None):
     """advance paused; return the timings (ms from t0)"""
     m = D.m
     btn_at = None
+    steps, last_any = [], None
     R = regions(D)
     first = first_room = None
     last = {k: None for k in R}
@@ -58,6 +59,11 @@ def follow(D, name, t0, base, limit=4.0, quiet=0.4, btn=False, P=None):
         img = fb(m)
         d = (img != prev).any(-1)
         if d[20:454].any():
+            ys_, xs_ = np.nonzero(d[20:454])
+            if len(steps) < 80:
+                steps.append((round(t, 1), int(xs_.min()), int(ys_.min()) + 20, int(xs_.max()), int(ys_.max()) + 20,
+                              int(d[20:454].sum())))
+            last_any = round(t, 1)
             if first is None:
                 first = round(t, 1)
             for k, (x, y, w, h) in R.items():
@@ -78,7 +84,7 @@ def follow(D, name, t0, base, limit=4.0, quiet=0.4, btn=False, P=None):
     chrome = max([last[k] for k in ("panel", "toolbar", "status") if last[k] is not None] or [0]) or None
     pf = P.read() if P else {}
     r = dict(name=name, first_ms=first, first_room_ms=first_room, last=last, chrome_done_ms=chrome,
-             idle_ms=idle_at, kernel_btn_ms=btn_at,
+             idle_ms=idle_at, kernel_btn_ms=btn_at, last_any_ms=last_any, steps=steps,
              pkg_first_ms=pf.get("FIRST", {}).get("last_ms"), pkg_done_ms=pf.get("DONE", {}).get("last_ms"))
     rep["runs"].append(r)
     print("%-34s first %6s  room %6s  room-done %6s  chrome-done %6s  idle %6s  btn %6s  pkgFIRST %6s pkgDONE %6s  %s" % (

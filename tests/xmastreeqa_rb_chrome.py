@@ -27,17 +27,34 @@ with session() as (ui, D):
     gw, gh, cells = D.canopy()
     spots = sorted(cells, key=lambda c: abs(c[0] - gw / 2) + abs(c[1] - gh * 0.6))
     for i, c in enumerate([spots[0], spots[40], spots[80]]):
-        D.pick(1)
+        if D.tool() != 1:
+            D.pick(1)
         x, y = D.disp(tx + c[0] * 4 + 2, ty + c[1] * 4 + 2)
         r = F.click(D, "first bauble #%d" % (i + 1), x, y)
         r["n"] = D.scene()["n"]
         D.chord("ControlLeft", "KeyZ"); D.drain(180)
     for i, fx in enumerate((60, 330, 390)):
-        D.pick(20)
+        if D.tool() != 20:
+            D.pick(20)
         x, y = D.disp(fx, 300)
         r = F.click(D, "first gift #%d" % (i + 1), x, y)
         r["n"] = D.scene()["n"]
         D.chord("ControlLeft", "KeyZ"); D.drain(180)
+    # the NEXT item: the room already holds one (Undo / Clear Room already on)
+    if D.tool() != 20:
+        D.pick(20)
+    x, y = D.disp(100, 300)
+    F.click(D, "seed gift (not counted)", x, y)
+    for i, fx in enumerate((200, 330, 390)):
+        x, y = D.disp(fx, 300)
+        r = F.click(D, "next gift #%d" % (i + 1), x, y)
+        r["n"] = D.scene()["n"]
+    if D.tool() != 1:
+        D.pick(1)
+    for i, c in enumerate([spots[10], spots[50], spots[90]]):
+        x, y = D.disp(tx + c[0] * 4 + 2, ty + c[1] * 4 + 2)
+        r = F.click(D, "next bauble #%d" % (i + 1), x, y)
+        r["n"] = D.scene()["n"]
 json.dump(F.rep, open(OUT, "w"), indent=1, default=str)
 for r in F.rep["runs"]:
     tb = [r["last"][k] for k in ("toolbar", "status") if r["last"][k] is not None]
