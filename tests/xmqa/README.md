@@ -1,0 +1,5 @@
+# tests/xmqa - Christmas Tree Decorator QA probes
+
+These are the QA reviewers' drivers for XMASTREE.O88 and XMASCGA.O88: MartyPC, QEMU and 86Box sessions from the installed disk sets (adapters, the colour CGA program, split media and disk swaps, storage faults, audio routes, endurance, the hard-disk install). Their screenshots are in `docs/xmastree/evidence/`.
+They are MANUAL PROBES, not gates: no suite row runs them, and a run is judged by a person reading its output and shots. Some write captures to a scratch folder named at the top of the script; point it where you like.
+Run one from the repository root after `make xmastree xmascga xmastreedisk` (and `make marty` for the MartyPC ones), e.g. `python3 tests/xmqa/xmastreeqa_adapt.py --env vga --steps place,save,quit`, `python3 tests/xmqa/xmastreeqa_media.py` (host only) or `python3 tests/xmqa/xmastreeqa_split.py --set 720`. Each script's docstring lists its environments and steps. The registered rows for this package are the `xmastree*`, `xm*` and `xaudio` rows in `tests/suite.py`.

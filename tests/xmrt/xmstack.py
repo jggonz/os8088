@@ -24,7 +24,7 @@ import os88sym  # noqa: E402
 import os88ui  # noqa: E402
 from os88mouse import Mouse  # noqa: E402
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__))]
-from xmdrive import Drive, symbols, S_SPACE, S_EDIT  # noqa: E402
+from xmdrive import Drive, symbols, need, APPS, S_SPACE, S_EDIT  # noqa: E402
 
 FILL = 0xCC
 MARGIN = 64
@@ -36,12 +36,9 @@ def guest(m, secs):
     m.run()
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--apps", default="build/xmsynth/xmtest-good.img")
-    ap.add_argument("--machine", default="os8088_xt_vga_144")
-    a = ap.parse_args()
-    os.chdir(ROOT)
+def run(apps, machine, syms=None):
+    """{phase: deepest bytes} for repaint / placement / load (the row
+    `xmastreeperf` calls this after xmperf.py's own run)"""
     eq = os88sym.equates()
     low = eq["LOW_SEG"] * 16
     bot = low + eq["KLOW_SIZE"]
@@ -49,13 +46,13 @@ def main():
     size = eq["STK0_SIZE"]
     lo, hi = bot + 2, top - MARGIN
     out = {}
-    with os88ui.boot("build/os8088.img", apps=a.apps, machine=a.machine) as ui:
+    with os88ui.boot("build/os8088.img", apps=apps, machine=machine, quick=True) as ui:
         m = ui.m
         S = ui._S
         ui.open_drive("B")
         w = ui.open("XMASTREE.O88")
         mo = Mouse(marty=m)
-        D = Drive(ui, w, symbols(), mo)
+        D = Drive(ui, w, syms or symbols(), mo)
         D.to_editor(1, 1)
         guest(m, 40)                      # the first load and paint
 
@@ -111,6 +108,18 @@ def main():
             D.click(33, 0, settle=0.5)    # A_ANS 0: Remap
         D.wait_scr(S_EDIT, "London"); guest(m, 20); water("load")
     print("high water: %d of %d bytes" % (max(out.values()), size))
+    out["size"] = size
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--apps", default=APPS)
+    ap.add_argument("--machine", default="os8088_xt_vga_144")
+    a = ap.parse_args()
+    os.chdir(ROOT)
+    need()
+    run(a.apps, a.machine)
 
 
 if __name__ == "__main__":
