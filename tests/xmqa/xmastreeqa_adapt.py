@@ -1022,6 +1022,82 @@ def fxgate(s, secs=12.0):
     s.say("fxgate: %s" % {k: v for k, v in s.res["fxgate"].items() if k != "per_step"})
 
 
+def selcheck(s, kind, target, answer_pics):
+    """the last head's selectors (qa1-20: the page row first, the pictures from
+    the wake): open with the content disk in (the pictures prompt - answered with
+    the program disk, or Cancelled), arrows within the page, a page turn each
+    way, the pick. Every shot after the queue is empty."""
+    item, scr = ("Change Space...", S_SPACE) if kind == "room" else ("Change Tree...", S_TREE)
+    sel = "_xu_selroom" if kind == "room" else "_xu_seltree"
+    r = s.res.setdefault("sel_" + kind, {"inB_at_open": os.path.basename(s.inB)})
+    s.decline_pics = False
+    s.ui.menu_pick("Decorate", item)
+    s.until(lambda: s.word("_xu_scr") == scr or s.word("_xu_dlg") == D_DISK, "the %s selector" % kind)
+    asked = None
+    for _ in range(40):
+        if s.word("_xu_dlg") == D_DISK:
+            asked = [s.word("_xu_dcode"), s.word("_xu_npwhat")]
+            break
+        if s.word("_xu_scr") == scr and s.word("_xt_qn") == 0 and s.word("_xu_pend") == 0:
+            break
+        s.g(0.25)
+    r["pictures_prompt"] = asked
+    if asked:
+        s.settle("the pictures prompt")
+        s.shot("sel-%s-pictures-prompt" % kind)
+        if answer_pics:
+            r["pictures_answer"] = "program disk + Retry"
+            s.answer_disk(tries=1)
+        else:
+            r["pictures_answer"] = "Cancel"
+            s.click(A["ANS"], 1, settle=1.0)
+    s.until(lambda: s.word("_xu_scr") == scr and s.word("_xu_dlg") == 0, "the %s selector up" % kind)
+    s.settle("the selector", 120)
+    s.shot("sel-%s-open" % kind)
+    r["open"] = {"page": s.word("_xu_spage"), "sel": s.word(sel)}
+    moves = []
+    for k in ("ArrowRight", "ArrowRight", "ArrowDown", "ArrowLeft"):
+        a = (s.word(sel), s.state()["fa"], s.state()["fn"])
+        s.key(k)
+        s.settle("after " + k)
+        b = (s.word(sel), s.state()["fa"], s.state()["fn"])
+        moves.append([k, a, b])
+    s.shot("sel-%s-after-arrows" % kind)
+    r["arrows"] = moves
+    pages = []
+    for k in ("PageDown", "PageUp"):
+        p0 = s.word("_xu_spage")
+        s.key(k)
+        s.g(0.5)
+        s.settle("after " + k, 120)
+        pages.append([k, p0, s.word("_xu_spage"), s.word("_xu_dlg")])
+        s.shot("sel-%s-%s" % (kind, k))
+    r["pages"] = pages
+    if not any(p1 != p0 for _, p0, p1, _d in pages):    # the keys did not turn: the buttons
+        for btn in ("PNEXT", "PPREV"):
+            p0 = s.word("_xu_spage")
+            s.click(A[btn])
+            s.g(0.5)
+            s.settle("after " + btn, 120)
+            pages.append([btn, p0, s.word("_xu_spage"), s.word("_xu_dlg")])
+            s.shot("sel-%s-%s" % (kind, btn))
+    pick_card(s, target)
+    for _ in range(480):
+        s.g(0.5)
+        if s.word("_xu_dlg") == D_DISK:
+            r.setdefault("pick_prompts", []).extend(s.answer_disk(tries=1))
+        if s.word("_xu_dlg") == D_ASK:
+            s.click(A["ANS"], 0, settle=1.0)          # Remap / Keep what fits: the first answer
+        if s.word("_xu_scr") == S_EDIT and s.byte("_xt_room" if kind == "room" else "_xt_tree") == target \
+                and s.word("_xu_dlg") == 0 and s.word("_xt_loading") == 0 and s.word("_xt_qn") == 0:
+            break
+    s.settle("the picked %s" % kind, 180)
+    r["picked"] = s.byte("_xt_room" if kind == "room" else "_xt_tree")
+    r["items"] = s.byte("_xt_nitems")
+    s.shot("sel-%s-picked" % kind)
+    s.say("selector %s: %s" % (kind, r))
+
+
 def tour(s, cfg):
     """every room, then every tree, at full size: Decorate > Change ..."""
     for kind, item, scr, n in (("room", "Change Space...", S_SPACE, 16), ("tree", "Change Tree...", S_TREE, 16)):
@@ -1117,6 +1193,9 @@ def session(args, cfg, out):
         for hm in ("handoff", "handoffcc", "handoffcn"):
             if hm in steps:
                 handoff_step(s, {"handoff": "plain", "handoffcc": "cc", "handoffcn": "cn"}[hm])
+        if "selcheck" in steps:
+            selcheck(s, "room", 16, True)
+            selcheck(s, "tree", 9, False)
         if "orn6" in steps:
             orn6(s)
         if "pics15" in steps:
