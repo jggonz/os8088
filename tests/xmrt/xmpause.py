@@ -8,10 +8,10 @@ while the editor:
   2. opens Change Space (the thumbnail read) and, 3 s later, picks a room
      (the load after the choice): one pause, no "blip" - no PLAY run shorter
      than BLIP_MS between two pauses - and the radio back at the end;
-  3. does the same with a dawdle (the selector left open 20 s): still ONE
-     pause - the selector's thumbnail read and the load its choice starts
-     are one operation, and the radio resumes when the load's repaint has
-     drained.
+  3. does the same with a dawdle (the selector left open 20 s): the
+     thumbnail read pauses, the radio resumes once the selector has sat
+     about 2 s idle (DECISIONS: the dawdle adjustment), and the pick pauses
+     it once more for the load - two pauses with music between.
 DECISIONS qa3-09: clean pause, no blips, resume at position, no pause on a
 no-disk screen change.
 
@@ -30,6 +30,7 @@ from os88mouse import Mouse  # noqa: E402
 from xmdrive import Drive, symbols, guest, A_TAB, S_SPACE, S_EDIT  # noqa: E402
 
 PLAY, PAUSE = 1, 2
+busy = []                               # per sample: drawing or loading (the dawdle check)
 STEP_MS = 5
 BLIP_MS = 600
 
@@ -44,6 +45,7 @@ def sample(D, m, secs, log, until=None):
     while i < n:
         m.advance(cycles=cyc)
         log.append(D.word("_xa_st") & 0xFF)
+        busy.append(D.word("_xt_qn") != 0 or D.word("_xt_loading") != 0)
         i += 1
         if until and i % 40 == 0 and until():
             until = None
@@ -122,6 +124,7 @@ def main():
         rep["change_quick"] = verdict("Change Space, quick pick", log, True)
         # 3. a dawdle: the selector open 20 s, then a pick
         log = []
+        del busy[:]
         ui.menu_pick("Decorate", "Change Space...")
         sample(D, m, 20, log)
         if D.word("_xu_selroom") == 1:
@@ -136,11 +139,23 @@ def main():
         sample(D, m, 3, log)
         v = verdict("Change Space, a dawdle", log, True)
         r = v["runs"]
-        # the selector's thumbnail read and the load its choice starts are one
-        # operation: no resume while the selector waits for the choice
-        v["held_while_open"] = v["pauses"] == 1
-        print("  %-26s one pause from the thumbnail read to the load's repaint: %s" % ("", v["held_while_open"]))
-        v["ok"] = v["ok"] and v["held_while_open"]
+        # a browse: the selector's thumbnail read pauses, the radio resumes
+        # once the selector has sat 2 s (36 ticks) idle after its repaint,
+        # the pick pauses it once more for the load
+        b = busy[len(busy) - len(log):]
+        k = next((i for i in range(1, len(log)) if log[i - 1] == PAUSE and log[i] == PLAY), None)
+        idle_ms = None
+        if k is not None:
+            j = k - 1
+            while j >= 0 and not b[j]:
+                j -= 1
+            idle_ms = (k - 1 - j) * STEP_MS
+        play = next((ln for s_, ln in r[1:-1] if s_ == PLAY), 0)
+        v["resume_after_idle_ms"], v["browse_play_ms"] = idle_ms, play
+        v["browse_ok"] = v["pauses"] == 2 and idle_ms is not None and 1800 <= idle_ms <= 2600 and play >= 5000
+        print("  %-26s resumed %s ms after the selector went idle, music while browsing %d ms, 2 pauses: %s"
+              % ("", idle_ms, play, v["browse_ok"]))
+        v["ok"] = v["ok"] and v["browse_ok"]
         rep["change_dawdle"] = v
         m.pause()
     fails = [k for k, v in rep.items() if not v["ok"]]

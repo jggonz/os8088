@@ -271,9 +271,9 @@ void os88_ontimer(void *win)
 {
     if (xt_kicked && ++xt_kicked > XT_KICK_TICKS + 1) { xt_kicked = 0; if (xt_queue_busy()) xt_kick(); }
     /* qa3-09: the radio resumes once the operation is over - its repaint
-     * drained and no selector or dialog of it (the choice, a question, an
-     * insert-disk prompt) still open */
-    if (xt_mus_wait && !xt_queue_busy() && !xt_loading && !xt_ui_modal()) xt_mus_tick();
+     * drained and no dialog of it (a question, an insert-disk prompt) open;
+     * a selector that has sat idle 2 s resumes it too (xt_mus_tick) */
+    if (xt_mus_wait) xt_mus_tick(xt_queue_busy() || xt_loading ? 1 : xt_ui_modal());
     xt_music_tick();
     if (xt_fx_quiet) xt_fx_quiet--;     /* input first: no effects step within */
     else xt_fx_tick();                  /* 2 ticks of a key or a click (qa1-14) */

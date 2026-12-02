@@ -506,7 +506,11 @@ dialog is the choice after a selector's thumbnail read, a question, or an
 insert-disk prompt. So the reads of one operation, a thumbnail read and the
 load its choice starts, and a room and its tree sound no blip between them.
 It resumes where it paused, at tempo: `gkm_pause(0)` restarts the clock, so
-nothing is caught up. A screen that touches no disk never pauses it. That
+nothing is caught up. A selector that has sat 2 s (36 ticks) with no disk
+work and nothing queued resumes it, and the pick pauses it again for the
+load. A quick pick is one pause; a browse is two, with music between. On the
+XT the music returns about 2 s after the selector's repaint finishes. A
+screen that touches no disk never pauses it. That
 includes paging a selector whose pictures are in memory, tabs and dialogs.
 Settings writes SYSTEM.CFG only when a setting changed. XMASCGA resumes at
 the operation's end. Check: `tests/xmrt/xmpause.py`.
