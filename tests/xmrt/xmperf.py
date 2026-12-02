@@ -49,7 +49,7 @@ import os88ui  # noqa: E402
 import heapmap  # noqa: E402
 from os88mouse import Mouse  # noqa: E402
 sys.path[:0] = [os.path.dirname(os.path.abspath(__file__))]
-from xmdrive import Drive, symbols, need, APPS, S_SPACE, S_EDIT, A_SNOW  # noqa: E402
+from xmdrive import Drive, symbols, out_path, need, APPS, S_SPACE, S_EDIT, A_SNOW  # noqa: E402
 
 PIT_NS = 838.0965
 SLOTS = ("INPUT", "FIRST", "DONE", "SLICE", "TICK", "FULL", "LOAD", "TICKLOAD")
@@ -123,7 +123,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--apps", default=APPS)
     ap.add_argument("--machine", default="os8088_xt_vga_144")
-    ap.add_argument("--out")
+    ap.add_argument("--out", default=out_path("xmperf.json"))
     ap.add_argument("--stack", action="store_true", help="xmstack.py's phases after, and gate them")
     ap.add_argument("--first-ms", type=float, default=100.0)
     ap.add_argument("--done-ms", type=float, default=600.0)
@@ -246,8 +246,10 @@ def gate(rep, a):
         if not 0 < done <= a.done_ms:
             fails.append("%s: drained after %.1f ms, limit %.0f" % (what, done, a.done_ms))
     n = len(rep["package_claims"])
-    print("the package's claims: %d (limit %d), %d bytes; %d new claims in all"
-          % (n, a.claims_max, sum(c["bytes"] for c in rep["package_claims"]), len(rep["claims"])))
+    sysc = [c for c in rep["claims"] if c not in rep["package_claims"]]
+    print("the package's claims: %d (limit %d), %d bytes" % (n, a.claims_max, sum(c["bytes"] for c in rep["package_claims"])))
+    print("the system's, made meanwhile (not gated): %d - %s" % (len(sysc), ", ".join(
+        "%s %d B owner %s" % (c["seg"], c["bytes"], c["owner"]) for c in sysc) or "none"))
     if not 0 < n <= a.claims_max:
         fails.append("the package holds %d claims, limit %d" % (n, a.claims_max))
     full = rep["full_repaint_window"]["FULL"]["last_ms"]
