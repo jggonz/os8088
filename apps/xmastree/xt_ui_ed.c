@@ -14,7 +14,6 @@ int xu_drag = -1, xu_dgx, xu_dgy, xu_dpx, xu_dpy, xu_dmoved, xu_dnx, xu_dny;
 int xu_mi = -1;                 /* the meter's widget, -1 none */
 static int xu_swdef;            /* the def the swatches show, 0 none */
 static int xu_cellh, xu_cellw;
-static int xu_bykey;            /* the action came from the keyboard */
 int xu_ri = -1, xu_rclear;      /* the room widget; no other widget meets the room */
 
 /* ---- the palette: the bank's defs of this tab, in slot order ----------- */

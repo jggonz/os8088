@@ -34,6 +34,7 @@ void xu_quit(void);
 static struct os88_mouse xu_mouse;
 static int xu_mx = -1, xu_my = -1, xu_mt;
 static int xu_lx, xu_ly;
+static int xu_bykey;            /* the last input was a key: focus rings show */
 
 #include "xt_ui_w.c"
 #include "xt_ui_au.c"
