@@ -2743,50 +2743,12 @@ wm_rz_paint:
 %endif                          ; below puts a pixel anywhere
 
     mov si, bx                  ; SI = the window from here down
-    mov ax, [wm_rz_ox]          ; --- where it was, and where it is: the old
-    mov bx, [wm_rz_oy]          ; rect, one pixel wide at the far edges as the
-    mov cx, ax                  ; new one is, grown to cover the new - which
-    add cx, [wm_rz_ow]          ; is what a shrink owes, and it is the new
-    mov dx, bx                  ; rect EXACTLY when the new rect swallowed the
-    add dx, [wm_rz_oh]          ; old one
-    call wm_dmg_union           ; AX,BX,CX,DX = the union, shadow included
-%ifdef KERN_BIG
-    cmp byte [vid_ndisp], 1
-    jbe .contain
-    cmp ax, [wm_rz_ox]          ; an old fringe at the union's left edge?
-    jne .contain
-    cmp ax, [si+W_X]
-    jne .contain
-    ; Growing across a stacked seam can withdraw the old fringe even at
-    ; the same x. Compare the actual left columns before taking the fast
-    ; containment path. DI is scratch in wm_rz_paint.
-    push ax
     push si
-    mov si, wm_rz_ox - W_X      ; old geometry only, no flags in this record
-    call wm_record_left
-    mov di, ax
+    mov si, wm_rz_ox - W_X      ; the old xywh, including its outside stroke
+    call wm_win_rect
     pop si
-    call wm_record_left
-    cmp di, ax
-    pop ax
-    jb .dmg
-.contain:
-%endif
-    cmp ax, [si+W_X]            ; --- did the new rect swallow the old one?
-    jne .dmg
-    cmp bx, [si+W_Y]
-    jne .dmg
-    push ax
-    add ax, [si+W_W]
-    cmp ax, cx
-    pop ax
-    jne .dmg
-    push bx
-    add bx, [si+W_H]
-    cmp bx, dx
-    pop bx
-    jne .dmg
-
+    call wm_dmg_union           ; CF: some old pixel is outside the new rect
+    jc .dmg
     call wm_top                 ; --- and is there nothing above it? BX = the
     cmp bx, si                  ; frontmost visible window
     mov bx, si
@@ -2808,8 +2770,7 @@ wm_rz_paint:
 
 .dmgy:
     mov bx, [si+W_Y]
-.dmg:                           ; --- otherwise: the union, through the damage
-    call wm_motion_left
+.dmg:                           ; --- otherwise: the physical union, through damage
     call wm_paint_dmg           ; repaint
 .out:
     jmp kret_di
@@ -4750,8 +4711,7 @@ wm_win_rect_bx:
     mov si, bx
 wm_win_rect:
     call wm_frame_rect
-    WM_CHROMELESS si
-    jnz .out
+    jnc .out                    ; chromeless windows have no shadow
     inc cx                      ; include the usual (+1,+1) drop shadow
     inc dx
 .out:
@@ -4768,8 +4728,15 @@ wm_frame_rect:
     mov dx, bx
     add dx, [si+W_H]
     dec dx
+    cmp si, wm_rz_ox - W_X
+    je .fringe                  ; old geometry without a flags field
     WM_CHROMELESS si
-    jnz wm_frame_left.out
+    jnz .out                    ; TEST cleared carry
+.fringe:
+    call wm_frame_left
+    stc                         ; the frame carries the usual drop shadow
+.out:
+    ret
 
 ; AX/BX = logical frame origin, DX = last frame row. Return the drawn left
 ; column in AX. Every other register survives. The left border cannot
@@ -4780,44 +4747,12 @@ wm_frame_left:
 %ifdef KERN_BIG
     cmp byte [vid_ndisp], 1
     jbe .primary
-    push cx
-    mov cx, ax
-    dec ax
-    call vid_span_one           ; columns x-1 and x, from the top to the foot
-    pop cx
-    jc .undo
-    push ax
-    call vid_disp_of
-    call vid_kind_of
-    cmp al, VID_CGA
-    pop ax
-    je .out
-.undo:
-    inc ax
+    EXTCALL EXT_FRAME           ; CF clear after the unsigned count > 1
     ret
 .primary:
 %endif
     cmp byte [vid_kind], VID_CGA
     jne .out
-    dec ax
-.out:
-    ret
-
-; A move/resize can leave a column on the other display or across a seam.
-; Include one extra column in its damage on any two-card desktop. Frame
-; subtraction still uses the exact drawn area independently for each window.
-wm_motion_left:
-    WM_CHROMELESS si
-    jnz .out
-    or ax, ax
-    jle .out
-%ifdef KERN_BIG
-    cmp byte [vid_ndisp], 1
-    ja .wide
-%endif
-    cmp byte [vid_kind], VID_CGA
-    jne .out
-.wide:
     dec ax
 .out:
     ret
@@ -4838,7 +4773,7 @@ wm_dmg_hit:
 ; wm_dmg_vacate - the rect a moved window is LEAVING (SPEC.md 11.91.2)
 ; in:  AX = x1, BX = y1, CX = x2, DX = y2 - where the window WAS, drop shadow
 ;      included; SI = the window
-; out: nothing (all registers preserved)
+; out: AX = the first occupied column, other registers preserved
 ;
 ; A window that MOVED damages the union of where it was and where it is, and
 ; wm_dmg_wins marked everything overlapping that union - so dragging a window
@@ -4858,11 +4793,14 @@ wm_dmg_hit:
 ; this pass. ui_drag can say it, because a drag is only reached after a raise.
 ; -----------------------------------------------------------------------------
 wm_dmg_vacate:
-    push ax
-    call wm_motion_left
-    call rect_put               ; <- AX..DX, four adjacent words
+    WM_CHROMELESS si
+    jnz .save
+    dec dx                      ; callers supply the extra shadow row
+    call wm_frame_left
+    inc dx
+.save:
+    call rect_put
     dw wm_dmg_st1
-    pop ax
     mov [wm_dmg_stwin], si
     ret
 
@@ -5106,28 +5044,28 @@ wm_rgrow:
 ; and this runs BEFORE there is one.
 ; -----------------------------------------------------------------------------
 wm_dmg_union:
-    push di
-    mov di, [si+W_X]            ; X FIRST AND THEN Y, so each origin is loaded
-    cmp di, ax                  ; once and the far edge is the `add` on top of
-    jge .x1                     ; it (kernel size pass 15, -6: the four
-    mov ax, di                  ; updates are independent, so their order is
-.x1:                            ; free)
-    add di, [si+W_W]            ; the drop shadow's own column
-    cmp di, cx
-    jle .x2
-    mov cx, di
-.x2:
-    mov di, [si+W_Y]
-    cmp di, bx
-    jge .y1
-    mov bx, di
-.y1:
-    add di, [si+W_H]
-    cmp di, dx
-    jle .y2
-    mov dx, di
-.y2:
-    pop di
+    call rect_put
+    dw wm_cl_ox1                ; both callers run before a damage pass/clip walk
+    call wm_win_rect            ; the current window's physical bounds
+    push si
+    mov si, wm_cl_ox1
+    call wm_runion              ; the scratch now covers both
+    cmp ax, [si]                ; grow-in-place can use the single-window redraw
+    jne .outside
+    cmp bx, [si+2]
+    jne .outside
+    cmp cx, [si+4]
+    jne .outside
+    cmp dx, [si+6]
+    jne .outside
+    clc
+    jmp short .out
+.outside:
+    stc
+.out:
+    pop si
+    call rect_get               ; preserves CF
+    dw wm_cl_ox1
     ret
 
 ; -----------------------------------------------------------------------------
@@ -5275,10 +5213,8 @@ wm_paint_dmg:
     jg .chrome                  ; nothing was uncovered, but a caller with an
     cmp bx, dx                  ; empty rect is still telling us SOMETHING
     jg .chrome                  ; changed - the dock's tiles, the bar's owner
-    mov [wm_dmg_x1], ax
-    mov [wm_dmg_y1], bx
-    mov [wm_dmg_x2], cx
-    mov [wm_dmg_y2], dx
+    call rect_put
+    dw wm_dmg_x1
 
     cmp byte [wm_dmg_fs], 0
 %ifdef KERN_BIG
@@ -5742,75 +5678,30 @@ wm_win_over:
 ; thing wm_win_over's header says must not exist.
 ; -----------------------------------------------------------------------------
 wm_ovl:
-    push ax
-    mov ax, [bx+W_X]            ; B's last occupied (or exclusive) column
-    add ax, [bx+W_W]
-    sub ax, dx
-    cmp [di+W_X], ax
-    jle .leftb
-    inc ax                      ; only an immediately adjacent pair can
-    cmp [di+W_X], ax            ; overlap through the CGA's outside column
-    jne .no
-    push si
-    mov si, di
-    call wm_edge_overlap
-    pop si
-    je .no
-.leftb:
-    mov ax, [di+W_X]
-    add ax, [di+W_W]
-    cmp ax, [bx+W_X]
-    jge .ys
-    inc ax
-    cmp ax, [bx+W_X]
-    jne .no
-    push si
+    call kent_bp
+    mov bp, dx                  ; k = 1 means B's far edges exclude its shadow
     mov si, bx
-    call wm_edge_overlap
-    pop si
-    je .no
-.ys:
-    mov ax, [bx+W_Y]            ; A.top past B's bottom edge?
-    add ax, [bx+W_H]
-    sub ax, dx
-    cmp [di+W_Y], ax
-    jg .no
-    mov ax, [di+W_Y]            ; A's bottom edge + shadow short of B.top?
-    add ax, [di+W_H]
-    cmp ax, [bx+W_Y]
-    jl .no
-    CLC_OR_STC .no              ; (kernel size pass 17: -2 against two exits;
-    pop ax                      ; only CF is the answer) - a pop touches no flag
-    ret
-
-; AX = [SI+W_X] at a one-column gap. ZF clear when the left
-; stroke occupies the gap. This is off the normal overlap path.
-wm_edge_overlap:
-%ifndef REDRAWFULL
-    cmp si, [wm_su_pcrp]        ; precover can pass a geometry-only record
-    je .look                    ; (a conservative overlap only asks to bank)
-%endif
-    WM_CHROMELESS si
-    jnz .thin
-.look:
-    call wm_record_left         ; the caller reloads AX after the comparison
-.thin:
-    cmp ax, [si+W_X]
-    ret
-
-; Only x/y/height are read, so this is valid for wm_rz_ox - W_X too.
-wm_record_left:
+    call wm_frame_rect
+    sub bp, 1
+    sub cx, bp
+    sub dx, bp
+    push dx                     ; stack-private for an unlocked WM_OBSCURED
+    push cx
     push bx
-    push dx
-    mov ax, [si+W_X]
-    mov bx, [si+W_Y]
-    mov dx, bx
-    add dx, [si+W_H]
-    dec dx
-    call wm_frame_left
-    pop dx
-    pop bx
-    ret
+    push ax
+    mov si, di
+    call wm_frame_rect
+    inc cx                      ; A has always included its far shadow edges
+    inc dx
+    mov si, sp
+    push ds
+    push ss
+    pop ds                      ; gfx_rect_hit reads only DS:SI
+    call gfx_rect_hit
+    pop ds
+    lea sp, [si+8]              ; drop B's rectangle without changing carry
+    cmc
+    jmp kret_bp
 
 ; -----------------------------------------------------------------------------
 ; wm_obscured - is anything covering this window? (SPEC.md 11.3.1)
@@ -6656,10 +6547,8 @@ wm_clip_subg:
 .occupied:
     call wm_win_rect
 .store:
-    mov [wm_cl_ox1], ax
-    mov [wm_cl_oy1], bx
-    mov [wm_cl_ox2], cx
-    mov [wm_cl_oy2], dx
+    call rect_put
+    dw wm_cl_ox1
     pop si
     pop dx
     pop cx
@@ -8789,10 +8678,8 @@ wm_su_owed:
     call wm_win_rect            ; this window, shadow included...
     mov si, wm_dmg_zb           ; ...against the desktop zones this pass drew
     call gfx_rect_hit           ; WHOLE (CF = 1: one was under it) - the
-    mov ax, [wm_dmg_x1]         ; marking's own test, so the two cannot come
-    mov bx, [wm_dmg_y1]         ; to disagree (SPEC.md 11.91). `mov` writes no
-    mov cx, [wm_dmg_x2]         ; flag
-    mov dx, [wm_dmg_y2]
+    call rect_get
+    dw wm_dmg_x1
     jnc .nozone
     call wm_rgrow               ; it owes the zones too, as a WIDENING - and
 .nozone:                        ; only this window does, which is the point
@@ -9038,10 +8925,8 @@ wm_cov_rect:
 ; out: nothing (all registers preserved)
 ; -----------------------------------------------------------------------------
 wm_su_sub:
-    mov [wm_su_sx1], ax
-    mov [wm_su_sy1], bx
-    mov [wm_su_sx2], cx
-    mov [wm_su_sy2], dx
+    call rect_put
+    dw wm_su_sx1
     mov word [wm_su_son], 1
     ret
 
@@ -9101,75 +8986,37 @@ wm_su_sub:
 ; seam or along the desktop's own boundary and never along both.
 ; -----------------------------------------------------------------------------
 wm_su_vset:
-    push ax
-    push bx
-    push cx
-    push dx
-    push si
-    push di
+    call kent_di
 %ifdef KERN_BIG
-    mov si, ax                  ; SI = x1; vid_disp_of ANSWERS in AL
-    call vid_disp_of
-    call vid_ctx_ptr            ; DI = the display holding (x1, y1)
-    mov ax, [di+VID_CTX_VX]
-    cmp si, ax
-    jb .no                      ; the dead zone: see above
-    cmp bx, [di+VID_CTX_VY]
-    jb .no
-    add ax, [di+VID_CTX_CW]
-    dec ax                      ; AX = the last legal x on this display
-    cmp cx, ax
-    jle .xok
-    push ax                     ; ...and what is one column past it? BX is
-    inc ax                      ; still y1, which the near-edge test above has
-    call vid_disp_find          ; already proved is a row THIS display has - so
-    pop ax                      ; a hit is a seam and a miss is the desktop's
-    jnc .no                     ; own edge (a pop touches no flag, so CF lives)
-    mov cx, ax
-.xok:
-    mov ax, [di+VID_CTX_VY]
-    add ax, [di+VID_CTX_CH]
-    dec ax
-    cmp dx, ax
-    jle .yok
-    push ax                     ; ...the same question one row further down,
-    push bx                     ; at x1 - which is this display's by the same
-    mov bx, ax                  ; test. vid_disp_find takes the point in AX/BX
-    inc bx                      ; and answers in AL, so x has to be put there
-    mov ax, si
-    call vid_disp_find
-    pop bx
-    pop ax
-    jnc .no
-    mov dx, ax
-.yok:
-    mov ax, si                  ; x1 BACK: the bounds arithmetic above spent AX
-%else
+    cmp byte [vid_ndisp], 1
+    jbe .single
+    stc                         ; clip/save on the two-display desktop
+    EXTCALL EXT_FRAME
+    jc .no
+    jmp short .valid
+.single:
+%endif
     or ax, ax                   ; the same two questions where there is only
     js .no                      ; ever one display
     or bx, bx
     js .no
-    mov si, [vid_cw]
-    dec si
+    mov si, [vid_wm1]           ; single-display desktop bounds
     cmp cx, si
     jle .xok
     mov cx, si
 .xok:
-    mov si, [vid_ch]
-    dec si
+    mov si, [vid_hm1]
     cmp dx, si
     jle .yok
     mov dx, si
 .yok:
-%endif
+.valid:
     cmp ax, cx                  ; ...and an empty intersection is a refusal
     jg .no                      ; again, because there is nothing to put back
     cmp bx, dx
     jg .no
-    mov [wm_su_vx1], ax
-    mov [wm_su_vy1], bx
-    mov [wm_su_vx2], cx
-    mov [wm_su_vy2], dx
+    call rect_put
+    dw wm_su_vx1
     mov word [wm_su_von], 1
     CLC_OR_STC .no              ; (kernel size pass 15: both callers read CF
 .out:                           ; alone)
@@ -9181,10 +9028,8 @@ wm_su_vset:
 ;      CF = 1 nothing of it is owed. Clobbers SI: wm_su_try, its one caller,
 ;      holds nothing there across it (kernel size pass 17, -6 with the tail)
 wm_su_srect:
-    mov ax, [wm_su_x1]
-    mov bx, [wm_su_y1]
-    mov cx, [wm_su_x2]
-    mov dx, [wm_su_y2]
+    call rect_get
+    dw wm_su_x1
     cmp word [wm_su_son], 0
     jne .named
     cmp word [wm_su_von], 0     ; ...the display clip ALONE is still a sub-rect
@@ -9338,10 +9183,8 @@ wm_su_flay:
     push di
     push bp
     call wm_su_rect
-    mov [wm_su_x1], ax
-    mov [wm_su_y1], bx
-    mov [wm_su_x2], cx
-    mov [wm_su_y2], dx
+    call rect_put
+    dw wm_su_x1
     sub dx, bx
     inc dx                      ; DX = the content's height...
     sub cx, ax
@@ -10470,10 +10313,8 @@ wm_su_try:
     jc wm_su_tno                ; them against the claim's own header, and
                                 ; answers AX = the claim
     mov es, ax
-    mov ax, [wm_su_x1]          ; ...AND WHATEVER OF IT IS ON THE GLASS
-    mov bx, [wm_su_y1]          ; (SPEC.md 11.96.14). This was vid_span_one and
-    mov cx, [wm_su_x2]          ; a refusal, which is right for a rect whose
-    mov dx, [wm_su_y2]          ; DISPLAY moved under it (39.14.8.1) and wrong
+    call rect_get
+    dw wm_su_x1
     call wm_su_vset             ; for a window DRAGGED off the bottom: the
     jc wm_su_tno                ; pixels are banked and correct and only some
                                 ; of them are headed off the screen, so the

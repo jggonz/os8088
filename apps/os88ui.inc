@@ -681,6 +681,9 @@ OS88UI_BT_SIZE   equ 18
     push di
     push bp
 %endif
+%ifndef OS88UI_KERNEL
+; Packages pass an indexed button record. Kernel callers already pass
+; BX = the individual rect, SI = its caption, DI = its current flags.
 %ifdef OS88UI_BIMG
 %ifndef OS88UI_KERNEL
     push word [bx+OS88UI_BT_WIN] ; the window UI_ISMONO asks about (13.8.9.1)
@@ -781,6 +784,7 @@ OS88UI_BT_SIZE   equ 18
     jmp .out                    ; flags, which is the whole of its contract
 .std:
 %endif
+%endif                          ; package record resolution
     ; BX is the resolved rect, SI its caption or image. Measure the content
     ; once for both the inset and the centred position.
 %ifdef OS88UI_KERNEL
@@ -928,6 +932,7 @@ OS88UI_BT_SIZE   equ 18
     ror bp, 1                   ; CF = OS88UI_DIS (bit 0), and the rol puts BP
     rol bp, 1                   ; back with CF still that bit: CDGRAY *and*
     UI_PEN                      ; [gfx_dis] together, SPEC.md 47 rule 1 in one
+%ifndef OS88UI_KERNEL            ; kernel callers use standard state pens
     test bp, OS88UI_INK         ; call. A disabled control has had its INK
     jz .rect                    ; struck: state outranks decoration
     push ax
@@ -935,6 +940,7 @@ OS88UI_BT_SIZE   equ 18
     mov al, ah
     UI_INK
     pop ax
+%endif
 .rect:                          ; ...and the FRAME is drawn with that pen. A
                                 ; down button's frame is therefore still black
                                 ; (DOWN sets no ink), which is what keeps the
@@ -1397,7 +1403,7 @@ os88ui_bwin: dw 0               ; the button's window, for UI_ISMONO
 %endmacro
 %ifndef OS88UI_KBTNIMG
  %ifdef OS88UI_KERNEL
-OS88UI_BTN_BODY os88ui_btn, bp         ; kern_big's, in .cold (OS88UI_KCOLD)
+OS88UI_BTN_BODY os88ui_kbtn, bp         ; kern_big's, in .cold (OS88UI_KCOLD)
  %else
 OS88UI_BTN_BODY os88ui_btn
  %endif
@@ -6793,33 +6799,6 @@ section .bss
 ; -----------------------------------------------------------------------------
 os88ui_bedge: resw 1            ; standard button side width under the gfx lock
 os88ui_krect: resw 4
-section .text                   ; ...and the one control's staging, which is
-os88ui_krlbl: dw 0              ; NOT .bss: it is DS-addressed as the rect is,
-os88ui_krflg: dw 0              ; but four of its words never change, so they
-os88ui_krec:                    ; are assembled in rather than stored by
-    dw 0                        ; os88ui_kbtn on every button (kernel size
-    dw os88ui_krlbl             ; pass 21: -24 a copy of that body, data
-    dw os88ui_krflg             ; bytes the same, only their section moved).
-    dw 1                        ; The kernel cannot use OS88UI_BTNREC - that
-    dw 0                        ; macro is in apps/os88api.inc, which the
-    dw 0                        ; kernel does not include - so this record is
-    dw 0                        ; laid out here up to the place proc, which is
-    dw 0                        ; a package's (OS88UI_PLACE, 20.5.1.3.5), and
-                                ; os88ui_kbtn aims its RECTS at the call. It
-                                ; is ONE record for os88ui_krect's own reason:
-                                ; every kernel user is the UI task under the
-                                ; gfx lock, and a gesture is one press and one
-                                ; release. Nothing in the kernel writes LABELS,
-                                ; FLAGS, N or DOWN: the record's writers
-                                ; (os88ui_btninit, _btnpress, _btndrag,
-                                ; _btnup) are packages' alone, %ifndef
-                                ; OS88UI_KERNEL
-%if ($ - os88ui_krec) != OS88UI_BT_PLACE || OS88UI_BT_RECTS != 0 || OS88UI_BT_LABELS != 2 || OS88UI_BT_FLAGS != 4 || OS88UI_BT_N != 6 || OS88UI_BT_DOWN != 10
-  %error "os88ui_krec's assembled words must be OS88UI_BT_RECTS .. the place proc, in order"
-%endif
-section .bss
-
-
 %ifdef OS88UI_SCROLL
 ; -----------------------------------------------------------------------------
 ; os88ui_ksb - THE kernel's scroll-bar block, and there is one for the same
@@ -6860,37 +6839,10 @@ section .cold
 
 ; -----------------------------------------------------------------------------
 ; -----------------------------------------------------------------------------
-; os88ui_kbtn - the kernel's ONE-BUTTON staging for os88ui_btn (20.5.1.3)
-; in:  BX = the rect, SI = the label, DI = the flags; the gfx lock is held
-; out: nothing; all registers preserved
-;
-; The kernel's buttons are staged one at a time through os88ui_krect rather
-; than described as a contiguous group, and its gesture is its own arm
-; (SPEC.md 13.8.3) rather than the record's - so this aims the record at
-; whichever rect was staged and draws it. It exists so that os88ui_btnraw
-; could be DELETED: there is one way to draw a button and this is the kernel
-; reaching it, not a second control.
-; -----------------------------------------------------------------------------
-; (OS88UI_KBTN_BODY <label>, <its os88ui_btn>: kern_small expands it into
-; CTRL.DRV and FDLG.DRV beside their own button - OS88UI_KBTNIMG - and has no
-; resident copy and no os88ui_btn_f; the record stays in .bss, read through DS)
-%macro OS88UI_KBTN_BODY 2
-%1:
-    push ax
-    push bx
-    mov [os88ui_krlbl], si
-    mov [os88ui_krflg], di
-    mov [os88ui_krec+OS88UI_BT_RECTS], bx ; (LABELS, FLAGS, N = 1 and DOWN = 0
-    mov bx, os88ui_krec                   ; are the record's assembled words)
-    mov al, 1
-    call %2
-    pop bx
-    pop ax
-    ret
-%endmacro
+; os88ui_kbtn draws one already-resolved rect. Its shared drawing body
+; is expanded above on kern_big, and inside the two caller images on small.
+; BX = rect, SI = caption, DI = state flags. Every register is preserved.
 %ifndef OS88UI_KBTNIMG
-OS88UI_KBTN_BODY os88ui_kbtn, os88ui_btn
-
 ; -----------------------------------------------------------------------------
 ; the far entries (SPEC.md 2.6) - and of all those this file once held, only
 ; os88ui_arm_f below is left

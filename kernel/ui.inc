@@ -78,7 +78,11 @@ UI_TDBLT    equ 9               ; title-bar double-click window, ticks - the
 ; -----------------------------------------------------------------------------
 ; The window painter precedes this entry. Keep its measured instruction
 ; parity on the 16-bit bus (tests/unit/t_hotpar.py). No code falls through.
-    db 90h
+%ifdef KERN_BIG
+    times (($-$$) & 1) nop
+%else
+    times ((($-$$) + 1) & 1) nop
+%endif
 ui_task:
 .loop:
 %ifdef KFZTRACE
@@ -2069,7 +2073,6 @@ ui_drag:
                                 ; It is what makes dragging a window ACROSS
                                 ; another one cost the other one nothing
     call wm_dmg_union           ; ...grown to cover where it is now
-    call wm_motion_left
 %ifdef KERN_BIG
     mov byte [wm_dmg_npro], 1   ; A DRAG PROMOTES NOBODY (SPEC.md 11.103.6): it
 %endif                          ; never changes which window is front. An

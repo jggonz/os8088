@@ -49980,8 +49980,8 @@ the library. `docs/plans/BUTTON-GESTURE-PLAN.md` is the design record.
 | `OS88UI_BT_NEXT` 14 | **the library's**: the next record on the package's list (§20.5.1.3.3) |
 | `OS88UI_BT_PLACE` 16 | **yours**: a near proc that lays the rects out from where the window IS, or 0; run before every hit test (§20.5.1.3.5) |
 
-`OS88UI_BT_SIZE` is 18 (the kernel's own record, `os88ui_krec`, stops at
-`OS88UI_BT_PLACE`: its dialogs place their rects at every pass). The record is the caller's data and there may be one
+`OS88UI_BT_SIZE` is 18. Kernel dialogs place one button at a time and
+pass its rectangle, caption and state straight to the shared painter. The record is the caller's data and there may be one
 per button GROUP rather than one per window, which is the shape the tree has:
 Sheet's ten buttons are five dialog pairs.
 
@@ -86261,6 +86261,7 @@ every register kept (§2.8.1) — and every call site is either behind a
 | 13 | `EXT_BCUT` — `ext_bcut`, §39.14.7.2's blit cut | `gfx_blit4`, GATED (`[vid_ndisp]` > 1, a straddle) | never reached; CF = 1 (and an ODD cut) is §39.14.7's run-splitting path |
 | 14 | `EXT_B1CUT` — `ext_b1cut`, §39.14.7.3's band row cut | `gfx_blit1_x`, GATED (`[vid_ndisp]` > 1, `vid_span_wh` refused) | never reached; CF = 1 (Right, or no crossing row) is §5.4.2 step 4's per-column path |
 | 15 | `EXT_SCUT` — `ext_scut`, §39.14.7.4's scroll cut | `gfx_scroll`, UNGATED (a refusal) | CF = 1, every register kept: the refusal stands and the caller repaints |
+| 16 | `EXT_FRAME`, bounds for a window frame or save-under on two displays | `wm_frame_left` (CF clear), `wm_su_vset` (CF set), both gated | the single-display painter and bounds check run locally |
 
 `mod_init_x` rests the slots on `mod_gone` before `wm_init`, which is before
 the first of these can run; the early `vid_disp_init` in `kmain_o`, before

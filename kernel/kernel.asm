@@ -6418,6 +6418,7 @@ EXT_PHASE   equ 10              ; ui_drag_phase's arm, UNGATED: registers kept
 EXT_YLOW    equ 11              ; ui_ylow's arm, behind its caller's gate
                                 ; (12 and 13 are the seam cuts, font.inc and
                                 ; vga12.inc: the last two entries)
+EXT_FRAME   equ 16              ; CGA window fringe or a clipped save-under
 %macro EXTCALL 1
     call far [EXFP + %1*4]
 %endmacro
