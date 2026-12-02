@@ -11,6 +11,7 @@
 %define CC_PKG_NAME 'XMASTREE'
 %define CC_ICON "xmastree/icon.inc"
 %define CC_STACK_CLASS OS88_HIGH | OS88_HIGHMEM
+%define CC_HAS_FSX                  ; os88_fsx_caps: Colour CGA Screen greys by it
 %define CC_HAS_ONKEY
 %define CC_HAS_ONCLICK
 %define CC_HAS_ONMOUSEUP
