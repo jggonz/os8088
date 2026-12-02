@@ -17,6 +17,15 @@ below were read off the tool at the last bless.
 
 ## The rules — THREE sentences, THREE quantities (and kern_mega's own)
 
+The optional CGA light pen (§9.17) occupies one 512-byte driver claim when
+enabled and uses the existing driver task stack. Against `d54f9d558`,
+`tools/kernsize.py --json -DKERN_BIG` measures 49 additional bytes of
+`.text` (including the driver row and filename) and 73 of `.cold`. The
+rounded resident size stays at 94,720 bytes. The same change crosses a
+512-byte boundary on kern_emu (94,720 to 95,232 bytes) and kern_mega
+(61,440 to 61,952 conventional bytes after the switch). The pen is absent
+from kern_small.
+
 PC1 refresh selection (SPEC.md 31.10.5) adds one staged byte to `drv_cfg`
 on the big/emu/mega builds. Its executable code is shared source expanded in
 the temporary boot overlay and on-demand `CTRL.DRV`; no resident driver,

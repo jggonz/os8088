@@ -7434,6 +7434,12 @@ SOAK = [
         "covered on the kernel that ships",
         needs=("qemu", "nasm"), serial=True, timeout=420,
         wants=("build/os8088.img", "build/apps.img", "build/vmmouse.img")),
+    Row("lightpen", "soak", py("tests/lightpen.py"), 15.7,
+        "A switched CGA pen opens and drags off a desktop menu, holds and "
+        "releases over dark phosphor, and leaves the keypad and serial mouse "
+        "available. Restart frees the RAM disk and pen worker. A Hercules "
+        "primary refuses the driver (SPEC.md 9.17).",
+        needs=("marty", "nasm"), wants=("build/os8088-360.img",)),
     Row("usbmouse", "soak", py("tests/usbmouse.py"), 40.0,
         "The CH375 USB mouse (SPEC.md 9.12), the Book8088's. NO EMULATOR HERE "
         "CARRIES A CH375, so `make usbmousetest` builds USBMOUSE.DRV a second "

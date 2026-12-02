@@ -14199,10 +14199,11 @@ spend, and their samples dominate.
   (byte: owning instance index, §29; 0xFF = none — the Task Manager
   resolves slot → instance → name through it), `T_FLAGS` at offset 7
   (byte, was padding; bit 0 = `TF_SERVICE`, set only by the 0x01C7
-  driver-worker cell — the §53.2 freeze whitelist reads it, and
+  driver-worker cell, bit 1 = `TF_FSX` for a service worker that runs
+  inside fullscreen exclusivity, and
   `task_spawn` zeroes the byte for everyone else). `T_SIZE equ 8`.
   When `[fsx_task]` is armed (§53.2), `sch_switch`'s scan passes only the
-  exclusive task, `[fsx_worker]` and `TF_SERVICE` tasks; nothing else in
+  exclusive task, `[fsx_worker]` and `TF_FSX` tasks; nothing else in
   the scheduler changes.
 - Timer: hook int 08h. Handler: push registers + DS/ES, load DS=KERNEL_SEG,
   chain to the saved BIOS vector first (`pushf` + far call), then
@@ -17417,12 +17418,14 @@ machine has one.
 `[mou_ptr]` is the second question, one byte, set by whichever backend proves
 itself — `MOU_SETTLE_STORES` beside `[mou_seen]`, for every backend's settle
 (§9.5.1.1), and `vmm_boot_x`'s own copy —
-and never cleared. The consumers that mean "is there a pointer" read it:
+and kept for that winner's session. The §9.17 pen also sets this byte for
+the duration of contact and restores it from `mou_seen` on lift. The
+consumers that mean "is there a pointer" read it:
 `kbm_key` (the adopted image's own test, for the passes between a settle and
 the drop), ui_task's `kbm_ui` call, `kbm_isr`'s two gates, `osapi_mouse`'s
-poll, `fm_drag`'s disambiguation (§9.6.1) - and, once at the boot's end,
-`kbm_adopt`, which is why it decides the adoption (§9.6.7): a mouse that
-answered identify but never sent a packet still needs the arrows. The serial
+poll and `fm_drag`'s disambiguation (§9.6.1). At boot, `kbm_adopt` checks
+`mou_seen` (§9.6.7) so a pen touching the CRT during boot still leaves the
+keyboard pointer available on lift. The serial
 contest keeps `[mou_seen]` and is untouched.
 
 **`[mou_ptr]` is still not `[mou_seen]` even though §9.9's backend enters
@@ -19461,8 +19464,8 @@ a compare. Carried to `kern_big` that compare would be paid on every switch of
 every XT in the field, for a chip almost none of them have. So the driver
 brings its own context instead:
 
-- a **driver worker** (§51.7), spawned at `DRVV_READY`. Workers are
-  `TF_SERVICE`, so they stay eligible inside an exclusive bracket (§53.2) and
+- a **driver worker** (§51.7), spawned at `DRVV_READY`. USB mouse workers carry
+  `TF_FSX`, so they stay eligible inside an exclusive bracket (§53.2) and
   the pointer keeps working in a full-screen game;
 - a **drivers-only slot** that takes one relative report and applies it. The
   apply is `vmm_poll`'s relative arm to the instruction: `pushf`/`cli`,
@@ -19602,7 +19605,7 @@ remainder carried** (`UM_SHIFT` = 1): a USB mouse counts at 400-800 dpi against
 a serial mouse's ~200, so unscaled it crossed a 640-pixel screen in a finger's
 width. A report that moves nothing and changes no button is not fed.
 
-**`DRVV_DETACH`** sets the stop byte; `drv_unload` waits on `[drv_wcnt]`
+**`DRVV_DETACH`** sets the stop byte; `drv_unload` waits for this row’s worker
 (§51.7) while the worker feeds a release if a button is down, sends `ABORT_NAK`
 and **`RESET_ALL`** — the chip back in device mode as it powered up, so the
 BIOS after an `int 19h` finds what it expects — and exits. A detach with no
@@ -20389,6 +20392,35 @@ cost and stack use, the 8042 queued-byte case, and protected/real-mode
 transitions on mega. Publish four baseline/final size rows and screenshots
 of the tested head. Planned stories remain unchecked until their evidence
 exists.
+
+### 9.17 CGA light pen (`LIGHTPEN.DRV`)
+
+On a CGA primary display, a switched light pen can operate the desktop.
+Select **CGA Light Pen** on the Control Panel's Drivers page. Its optional
+`DRVC_POINT` row uses bit 15 of the existing driver settings word. It shares
+the publication slot with the USB and PC1 mouse drivers. The driver runs on
+kern_big, kern_emu and kern_mega. See §51.0 for kern_small's input devices.
+
+Attach checks the display kind and tests the CGA latch through ports 3DBh
+(clear), 3DCh (set) and status port 3DAh bit 1. It clears the test strobe
+before starting the worker. Once a tick on the CGA desktop, the worker samples
+the active-low pen switch (3DAh bit 2). A closed switch and a fresh latch
+start a left press or move the held pointer. An open switch releases a held
+press even over black phosphor. A missing light pulse while held preserves
+the last position. Each latched sample is acknowledged, including discarded
+samples. Leaving the CGA primary display or unloading releases a held press.
+
+In mode 6, CRTC registers 16 and 17 latch a word address. The driver uses the
+IBM BIOS correction of three character clocks and the desktop's page-zero
+origin. Each of the 100 pairs of scan lines has 40 addressable cells. The
+reported pixel is the cell's left edge on its even line. Out-of-display
+addresses are discarded. The worker submits the difference from the current
+desktop pointer through §9.12.1 with interrupts held across the read and feed.
+See the IBM PC BIOS `READ_LPEN` listing for the CGA address conversion.
+[IBM PC BIOS source](https://github.com/Gawlas/IBM-PC-BIOS/blob/master/IBM%20PC/PCBIOSV3.ASM)
+The pen worker parks with desktop tasks during fullscreen exclusivity so the
+exclusive owner controls its video ports. Pen input leaves the serial/PS/2 contest and keyboard fallback available
+after the pen is lifted or the driver unloaded.
 
 ## 10. events.inc
 
@@ -109406,10 +109438,12 @@ workers reading a shared variable's second value.
    which is where a stream opens anyway.
 2. **`DRVV_DETACH` tells the workers to die, and the kernel waits for the
    deaths.** `drv_unload` waits, bounded at about five seconds of ticks, for
-   `[drv_wcnt]` — raised inside the spawn's IF=0 window, lowered inside
-   `task_exit`'s — to reach zero before it frees the image, so no task's CS
-   still points into it; a worker that never exits leaves the row loaded and
-   the image claimed, a leak rather than a free under a live CS.
+   live service tasks tagged with that driver's row (§53.2) to exit before
+   it frees the image. After detach, a worker may finish inside fullscreen
+   exclusivity so a suspend can unload the pen without polling the CRTC.
+   A pen waiting for input can stay loaded while another driver unloads.
+   The global `drv_wcnt` skips the scan when zero. A worker that never
+   exits leaves its row loaded and the image claimed.
    `sbl_detach` stops the stream and waits on its own liveness byte as well,
    but only to order the worker's last card access before its DSP reset;
    `USBMOUSE.DRV`'s detach only raises its stop byte.
@@ -114351,8 +114385,12 @@ worker — the §51.7 hazard both snd.inc and the SB driver name. Instead:
 
 - **`T_FLAGS`** — the task record's byte at offset 7 (it was padding;
   `T_SIZE` stays 8). Bit 0 = `TF_SERVICE`: set on tasks spawned through
-  the driver-worker cell (0x01C7) and nowhere else; `task_spawn` zeroes
-  the byte for everyone else.
+  the driver-worker cell (0x01C7). Bit 1 = `TF_FSX`, set for service
+  workers that may run in a fullscreen bracket. The CGA pen (§9.17)
+  polls desktop video hardware and starts with bit 1 clear. Detach enables
+  bit 1 for the worker to finish (§51.7). `task_spawn` zeroes
+  the byte for other tasks. Bits 7..4 hold the service task’s driver row.
+  Detach waits for live workers bearing that row before freeing its image.
 - **`[fsx_task]`** — one `.bss` byte, 0xFF = off, else the exclusive
   task's slot. **`[fsx_worker]`** beside it: 0xFF, or the caller's own
   worker slot when `FSXF_KEEPWORKER` was passed and the instance has one.
@@ -114360,13 +114398,13 @@ worker — the §51.7 hazard both snd.inc and the SB driver name. Instead:
   first): an 8086 takes an interrupt only between instructions, so
   `sch_switch` never sees half a pair.
 - **One test in `sch_switch`'s scan**: a ready task is eligible iff fsx is
-  off, OR its slot is `[fsx_task]` or `[fsx_worker]`, OR its `TF_SERVICE`
+  off, OR its slot is `[fsx_task]` or `[fsx_worker]`, OR its `TF_FSX`
   bit is set. Nothing else in the scheduler changes.
 
 What keeps running, by construction: the int 08h chain to the BIOS (the
 floppy motor), `sch_account`, `snd_tick` (tones and FM sustain need no
 task), the wake scan (sleepers mark ready and wait unpicked — no new
-state, they run the moment the bracket ends), and `TF_SERVICE` workers —
+state, they run the moment the bracket ends), and `TF_FSX` workers —
 a Sound Blaster stream keeps playing across a mode switch. What freezes:
 every other instance's tasks, and the caller's own worker unless kept.
 
@@ -114420,7 +114458,7 @@ Three things are binding:
 
 - **It is scoped to the bracket, and would not be safe outside one.** The
   eligible task set is small and known (§53.2) — the exclusive task, its
-  kept worker, `TF_SERVICE` drivers — and the machine is otherwise frozen,
+  kept worker, `TF_FSX` drivers — and the machine is otherwise frozen,
   so nothing can be mid-anything when the quantum changes underneath it.
   There is no general "fast scheduler" here and this must not become one.
 - **`sch_account` pauses while it is armed** — the one thing that genuinely
@@ -114485,7 +114523,7 @@ tick), as `wm_pkgcall` would call it: through the package's dispatcher, with
   rate period makes no task switch: §34.11.3 says why.
 - **Any register may come back changed.** The ISR saved them all.
 - **The stack is whichever the IRQ0 interrupted**: task 0's, or a slice of
-  the kept worker or a `TF_SERVICE` driver (§53.2). A hook's own depth is
+  the kept worker or a `TF_FSX` driver (§53.2). A hook's own depth is
   billed to every one of them, so it is **48 bytes at most**.
 - **DF is the interrupted code's.** Nothing on the way in clears it, and a
   package may have been running with `std`; a hook that uses a string
@@ -196175,7 +196213,7 @@ disk the field machine runs DOS from — beside the ~28-sector reload of
 `SOUND.DRV` the resume already paid.
 
 **The worker is why it works at all**, and it reads like a hazard before it
-reads like a mechanism: a driver's refill worker is `TF_SERVICE` (§53.2), so
+reads like a mechanism: a driver's refill worker carries `TF_FSX` (§53.2), so
 it **keeps running inside the bracket by design** — which is both the danger
 this call exists for and the reason the call can complete. `drv_unload` waits
 on that worker, and the wait can only finish because the freeze lets that one
@@ -196247,22 +196285,13 @@ the number of drivers that went — the bitmap of classes the first body also
 answered in `AX` is withdrawn, its one reader having stored it in a word
 nothing read back. `DQ_MAXREC` is published in `os88api.inc` so a
 caller can size that buffer without mirroring the kernel's own `DRV_MAX`.
-It is 14, the maximum table size: `kern_big` and `kern_mega` with the
-optional VESA and §125 `PCIETHER.DRV` rows, the PC1 mouse row and the appended
-§137 `JOYSTICK.DRV` and §138 `ZIP.DRV` rows; `kern_emu` has 13 (it has the
-absolute mouse and neither of the last two), and `kern_small` has four. It went
-from 13 to 14 when the joystick and the Zip drive met on one table, with no
-`PKG_FMT`/`DRV_VER` bump: a caller built against 13 still cannot be overrun,
-because the Zip drive and VESA are KEPT by the suspend sweep (§87, `HB_KEEPSET`)
-and `DRVC_NET`'s two rows are never suspended, so neither new row adds a record
-- not even the staged `DQ_CLASS` byte - to an older caller's buffer. The PC1 row does not implement
-`DRVV_HWINFO` today, but the public buffer bound follows the table maximum so
-a later driver implementation cannot overrun a caller's buffer. VESA is kept
-by the suspend sweep (§120.4) and `DRVC_NET` is never suspended (§96.23.6), so
-those rows do not add records to an older caller's buffer.
-The kernel asserts `DRV_MAX <= DQ_MAXREC` at assembly time, because a row
-added here without widening the SDK
-would write past the end of somebody's buffer.
+The published bound is 14 records. Including the §9.17 pen, the largest
+driver table has 15 rows on kern_big/mega and 14 on kern_emu. PC1 Mouse and
+CGA Light Pen share one publication slot, so at least one row is unloaded.
+The suspend sweep skips unloaded rows before writing even the staged
+`DQ_CLASS` byte. The assembler checks `DRV_MAX - 1 <= DQ_MAXREC`. Older
+13-record callers also fit because the sweep keeps the Zip drive and VESA
+(§87, §120.4) and skips `DRVC_NET` (§96.23.6).
 
 #### 51.11.2.1 A refused probe left a plausible answer behind, and an AdLib machine advertised a Sound Blaster
 

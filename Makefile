@@ -3651,7 +3651,7 @@ DRIVERS += $(BUILD)/usbmouse.drv
 # ...and the Olivetti Prodest PC1's Yamaha V6335D mouse (SPEC.md 9.15).
 # It shares DRVC_POINT with USBMOUSE.DRV, so the two rows are alternatives;
 # attach's class fence refuses a second publisher. It is optional and unticked.
-DRIVERS += $(BUILD)/pc1mouse.drv
+DRIVERS += $(BUILD)/pc1mouse.drv $(BUILD)/lightpen.drv
 # ...and SPEC.md 137's JOYSTICK.DRV, the game port: a drv_tab row with
 # SYSTEM.CFG bit 13, not wanted by default (the boot's sniff ticks it as the
 # machine's default when a stick answers, SPEC.md 137.2). kern_big and
@@ -5092,6 +5092,13 @@ $(BUILD)/usbmouse.bin: drivers/usbmouse/usbmouse.asm drivers/usbmouse/ch375sim.i
 
 $(BUILD)/usbmouse.drv: $(BUILD)/usbmouse.bin tools/os88drv.py $(PKGZSTAMP)
 	$(OS88DRV) $(BUILD)/usbmouse.bin -o $@
+
+# LIGHTPEN.DRV - switched CGA light pen (SPEC.md 9.17)
+$(BUILD)/lightpen.bin: drivers/lightpen/lightpen.asm drivers/os88drv.inc apps/os88api.inc | $(BUILD)
+	$(NASM) -f bin -w+error -I drivers/ -I apps/ -o $@ $<
+
+$(BUILD)/lightpen.drv: $(BUILD)/lightpen.bin tools/os88drv.py $(PKGZSTAMP)
+	$(OS88DRV) $< -o $@
 
 # PC1MOUSE.DRV - the Olivetti PC1's Yamaha V6335D mouse (SPEC.md 9.15)
 $(BUILD)/pc1mouse.bin: drivers/pc1mouse/pc1mouse.asm drivers/os88drv.inc apps/os88api.inc | $(BUILD)

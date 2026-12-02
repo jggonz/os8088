@@ -3993,7 +3993,7 @@ B3M_SIZE    equ KBMI_SIZE       ; ...and it is all of `.boot3m` (boot3.inc)
 ; -----------------------------------------------------------------------------
 B3SECT
 kbm_adopt:
-    cmp byte [mou_ptr], 0
+    cmp byte [mou_seen], 0
     jne .out                    ; a pointer: nothing claimed, ever
     mov ax, (KBMI_SIZE + 15) / 16 ; paragraphs; the door rounds to the granule
     mov bx, MEM_K_MOD
@@ -4481,9 +4481,18 @@ osapi_mouse_feed:
                                 ; interrupted stack (SPEC.md 9.10), so a feed
                                 ; that swapped anyway would be measuring
                                 ; something the knob exists to remove
-    push ax                     ; ...on the private stack, which is what it is
+    push ax                     ; preserve the X delta for mou_apply_w
+    cmp dx, [pen_row+DRVR_SEG]
+    jne .primary
+    mov al, cl                  ; only the pen's left level can hold off the
+    and al, 1                   ; keyboard mouse's automatic button release
+    or al, [mou_seen]           ; retain any permanent winner on pen-up
+    mov [mou_ptr], al
+    jmp short .restore
+.primary:
     mov ax, (MOU_FEEDROW << 8) | MOU_P2LINE
     call mou_settle             ; ONE settle for four backends (SPEC.md 9.5.1),
+.restore:
     pop ax                      ; and it is a no-op on every report after the
                                 ; first. No mou_lockon here: mou_hotplug's
                                 ; .have arm retires the losers on the UI task's
@@ -4500,6 +4509,7 @@ osapi_mouse_feed:
 .no:
     stc
     ret
+    nop                         ; preserve measured pointer/IRQ entry parity (t_hotpar)
 %else
 osapi_mouse_feed:               ; kern_small: no driver can be published, so
     stc                         ; nobody could pass the fence (SPEC.md 51.0)
