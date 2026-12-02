@@ -64099,8 +64099,8 @@ file this kernel writes is a file every older shortcut-reading kernel reads.
   that; `.boot3` since BOOT3-PLAN wave 2, §2.9.15, beside its one caller
   `ovc_load`, with the buffer `ovc_buf` it copies the head into through CS),
   so it costs no resident byte and no disk read. `ovl_sc_load` runs before `ovc_load`'s own read and passes it through
-  untouched for a file of `CFG_FBUF` or less, which is every file with no
-  trailer. A bigger file is read whole into the shortcut claim; a valid
+  untouched for a file of `CFG_SC_MIN` bytes or less (the pre-CGA-ink
+  settings head). A bigger file is read whole into the shortcut claim; a valid
   trailer's rows move down to the claim's base with every string
   force-terminated, and the pins block and each row's cell go into
   `[desk_zpin]`, taken from the `SX` block's `DZ` record when the file has
@@ -75469,15 +75469,16 @@ but the dots and the button's pen — the caption is drawn once, inline in
 `cp_vid_paint`, on ground `cp_page` has already erased, and `cp_vid_click`
 does not redraw it.
 
-#### 31.10.1 One adapter is not a choice, so the page is not shown
+#### 31.10.1 Display page availability on single-adapter machines
 
 A machine with a single adapter got a page with one row, a dead button and a
 caption explaining that there was nothing to do. That is a page whose entire
 content is an apology, and §47's reasoning about *controls* applies to a
 whole *page* the same way: the honest answer to "there is nothing here" is
 not to draw it. So `[cp_nst]` — the number of static rows the list is
-showing — is `CP_ITEMS` normally and one fewer when `[vid_avail]` has a
-single bit set.
+showing — is `CP_ITEMS` normally and one fewer on a lone adapter without
+a display setting. CGA has the ink selector (§31.10.4), and an identified
+PC1 has a refresh-rate selector (§31.10.5).
 
 **ANY row here may be hidden, and its position does not matter.** That is a
 change: the Display item had to be LAST, because hiding a row in the *middle*
@@ -75651,6 +75652,15 @@ Date/Time page's split, so a press edge redraws the glyph and not the words.
 The caption — "Switches now, and is kept" — is true of the tick; the un-tick
 is the one exception, §39.30 says why, and it is not spent a line of a page
 that has none to spare.
+
+**CGA ink.** When the compact page has the running CGA selected, the button
+reads **Ink: White** (or the selected colour). Press it to cycle through
+white, green and amber, then the other visible RGBI colours. The colour
+changes immediately, including the pointer and the panel. Selecting another
+adapter restores the Set Primary button. A machine with CGA as its only
+display offers the page for this setting. Closing the panel saves the choice
+in `SYSTEM.CFG` on kernels that load settings. On `kern_small` it lasts for
+the session (§51.0).
 
 #### 31.10.5 PC1 refresh rate — 50 Hz / 60 Hz (PC1)
 
@@ -82421,6 +82431,19 @@ respectively. VGA and EGA then get the same explicit A000 plane clear (§39.23
 from a mode-10h constant of its own, because a 480-row `rep stosw` runs past
 a 128KB EGA's 32KB-per-plane RAM (and, like the VGA arm, it stays on
 constants rather than `[vid_ch]`/`[vid_stride]` for `SPL_RESIDENT`'s reason).
+In mode 6 the lit bit uses the compact Display page's RGBI ink (§31.10.4).
+The default is white (15). A native CGA writes the four-bit colour to 3D9h.
+An EGA or VGA BIOS answering the EGA information call sets the nonzero attribute
+palette entries through INT 10h AX=1000h (including the lit-pixel aliases). In 200-line modes intensity occupies bit 4 of
+the palette value. Register 0 remains black. Force Color uses the RGBI DAC
+table while BIOS mode 6 is active, including brown at low-intensity index 6.
+Every desktop mode-6 entry,
+including return from fullscreen, restores the choice. A live change writes
+no framebuffer pixels. `SYSTEM.CFG` key `CI`, version 1, holds one byte
+(1..15). Missing, zero and out-of-range values select white. The key follows the
+existing records. The shortcut trailer reader still accepts sparse settings
+heads written before this five-byte addition (§26.8.6).
+
 Hercules has no BIOS mode at all:
 
 ```

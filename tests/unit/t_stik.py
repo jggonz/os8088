@@ -470,7 +470,8 @@ def main():
         # ...and the trailer's encoding (SPEC.md 26.8.6.1): the frozen v2
         # reader --selfcheck holds the host's writer to (leg A) is only a
         # gate while the host writes what CTRL.DRV writes
-        same = {"CFG_FBUF": "CFG_FBUF", "DESK_SC0": "DESK_SC0",
+        same = {"CFG_FBUF": "CFG_FBUF", "CFG_SC_MIN": "CFG_SC_MIN",
+                "DESK_SC0": "DESK_SC0",
                 "SC_VER": "SC_VER", "SC_DZVER": "SC_DZVER",
                 "SC_V2MAX": "V2MAX", "SC_V2PIN": "DSL_PIN"}
         try:

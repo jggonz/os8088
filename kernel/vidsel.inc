@@ -273,6 +273,8 @@ vid_probe_avail:
     ; fixed for the life of the machine, so both bytes below are written once
     ; (kern_big's drv_boot_x un-hides the page on a PC1: SPEC.md 31.10.5).
     mov al, [vid_avail]
+    cmp al, VID_A_CGA           ; even one CGA has a choice of desktop ink
+    je .done
     dec al
     and al, [vid_avail]         ; x & (x-1) == 0: exactly one bit set
     jnz .done

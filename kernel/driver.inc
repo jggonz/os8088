@@ -969,7 +969,8 @@ CFG_WP      equ CFG_PC1 + 1     ; db: the wallpaper, 0 none / 1 shown (SPEC.md
                                 ; blob, the Zip pin and the PC1 refresh byte
                                 ; (main's keys keep their place, the
                                 ; wallpaper's follows them)
-CFG_NB      equ CFG_WP + 1      ; (SPEC.md 31.16, 9.16.4, 137.5, 138.1, 31.10.5,
+CFG_CGAINK  equ CFG_WP + 1      ; saved mode-6 RGBI, independent of the adapter
+CFG_NB      equ CFG_CGAINK + 1      ; (SPEC.md 31.16, 9.16.4, 137.5, 138.1, 31.10.5,
                                 ; 136.4)
 %if DRV_PBLOB_SZ != 1
   %error "driver: ctrl.inc's cp_ppin finds the sound row's pin ONE byte under the Ethernet row's"
@@ -1011,6 +1012,10 @@ CFG_NB      equ CFG_THMC + 5    ; no RAM disk here, so no second
 ; DS = KERNEL_SEG (SPEC.md 2.5/2.8), so `mov di, [cs:si+1]` then `mov [di], al`
 ; is the same pair of stores it always was. Only the TABLE moved.
 %1 %+ _map:
+%ifdef KERN_BIG
+    db CFG_CGAINK
+    dw vid_cgaink
+%endif
     db CFG_RT
     dw snd_route
     db CFG_H12
@@ -1044,10 +1049,8 @@ CFG_NB      equ CFG_THMC + 5    ; no RAM disk here, so no second
 %ifdef DOCK_OPT
     db CFG_DOCK
     dw dock_cfg
-DRV_CFG_MAPN equ 15
-%else
-DRV_CFG_MAPN equ 8
 %endif
+DRV_CFG_MAPN equ ($ - %1 %+ _map) / 3
 
 %endmacro
 
@@ -1144,16 +1147,18 @@ DRV_CFG_MAPN equ 8
                                 ; of a big kernel's file: it ends inside 'JS'
     dw 'WP'                     ; WallPaper shown (SPEC.md 136.4): its own key,
     db 1, 1, CFG_WP             ; 'TP''s and 'DK''s reason - no record grows
+    dw 'CI'                     ; mode-6 desktop ink (39.6)
+    db 1, 1, CFG_CGAINK
 %ifdef OS88_ZIP
  %ifdef DRV_JOY
-CFG_NKEY    equ 20              ; Neither 'JS' nor 'ZP' is kern_emu's, which
+CFG_NKEY    equ 21              ; Neither 'JS' nor 'ZP' is kern_emu's, which
  %else                          ; DROPS an unknown key (51.5 rule 1): a big
-CFG_NKEY    equ 19              ; disk's stick settings and Zip pin do not
+CFG_NKEY    equ 20              ; disk's stick settings and Zip pin do not
  %endif                         ; survive a save there
 %elifdef DRV_JOY
-CFG_NKEY    equ 19
+CFG_NKEY    equ 20
 %else
-CFG_NKEY    equ 18              ; ...and 'DK' (DOCK_OPT is kern_big's); 'VC'
+CFG_NKEY    equ 19              ; ...and 'DK' (DOCK_OPT is kern_big's); 'VC'
                                 ; went into 'VM' (CFG_VGCB)
 %endif
 %else
@@ -1176,6 +1181,7 @@ CFG_KESZ    equ 5               ; bytes per table entry
 ; expression anyone can evaluate is just .bss nothing can use - which, with
 ; KERN_CODE_MAX as tight as it now is, is memory somebody else needs.
 CFG_FBUF    equ CFG_REC0 + CFG_NKEY * CFR_HDR + CFG_NB + 2
+CFG_SC_MIN  equ CFG_FBUF - (CFR_HDR + 1) ; the smallest old trailer cleared the pre-CI head
 ; BOOT2_RES WAS HERE: the heap's floor while stage 2 lives, the blob's sectors
 ; plus, past them, SYSTEM.CFG's file buffer ovc_buf rounded up to a sector
 ; (kernel size pass 14). BOOT3-PLAN wave 2 took the buffer's readers into
@@ -4944,9 +4950,22 @@ section .modc                   ; **THE MACROS BELOW ARE IMAGE CODE, AND THIS
     out dx, al
     inc dx                      ; 3C9h, auto-incrementing R, G, B
 %%ent:
+    mov bh, bl                  ; 10h/12h use the full six-bit EGA palette
+    cmp byte [0x449], 6         ; the BIOS mode (DS still addresses the BDA)
+    jne %%guns
+    and bh, 7                   ; mode 6 uses RGB plus intensity on bit 4
+    test bl, 0x10
+    jz %%dim
+    or bh, 0x38                 ; bright RGBI adds one third to every gun
+    jmp short %%guns
+%%dim:
+    cmp bh, 6
+    jne %%guns
+    mov bh, 0x14                ; IBM RGBI brown: full red, half-strength green
+%%guns:
     mov cl, 3                   ; red: bits 2 and 5, then green, then blue
 %%gun:
-    mov ah, bl
+    mov ah, bh
     shr ah, cl                  ; CF = the 2/3 bit (bit CL-1), and the 1/3
     sbb al, al                  ; bit (CL+2) lands on bit 2
     and al, 0x2A
@@ -6098,6 +6117,19 @@ drv_boot_x:
                                 ; banks the flags, which swallows this answer
                                 ; whole (SPEC.md 2.9.5.4)
 %ifdef KERN_BIG
+    mov al, [vid_cgaink]        ; an invisible ink must never blank the desktop
+    dec al
+    cmp al, 15
+    jb .inkvalid
+    mov byte [vid_cgaink], 15
+.inkvalid:
+    cmp byte [vid_kind], VID_CGA
+    jne .inkdone
+    cmp byte [vid_cgaink], 15   ; already the mode-set default
+    je .inkdone
+    call b3_kgo                 ; vid_switch won't reset an already-running CGA
+    dw vid_ink_apply
+.inkdone:
     test byte [drv_cfg+CFG_VGC], CFG_VGCB ; Force Color (SPEC.md 39.28), BEFORE the
     jz .novgc                   ; adapter switch below, so a switch onto the
     mov ax, (SC_OP_VGC << 8) | MOD_SETS ; VGA finds the BIOS's record colour

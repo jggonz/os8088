@@ -1620,7 +1620,7 @@ FAST = [
         "invalid preference refusal; includes a wrong-frequency mutation",
         needs=("nasm", "unicorn")),
     Row("pc1refresh", "soak", py("tests/pc1refresh.py", "--shots", "build/pc1-evidence"), 10.0,
-        "SPEC.md 31.10.5: compact CGA Display controls 60/50/60, deferred P1 "
+        "SPEC.md 31.10.4/31.10.5: CGA ink on the glass, PC1 refresh 60/50/60, CI and P1 "
         "record write and reboot round trip. A synthetic identity stub ONLY "
         "in the loaded panel exposes the face on a non-PC1 emulator; the "
         "unpatched reboot preserves the choice but hides the controls. "
