@@ -12,11 +12,11 @@ In the windowed game choose **Decorate > Colour CGA Screen**: it hands your scen
 over and closes, so you carry on where you were. `XMASCGA.O88` must be in the
 same folder or disk as `XMASTREE.O88` for that.
 
-You can also start it yourself from the program disk; only a program disk can
+You can also start it yourself, from the program disk; only a program disk can
 save scenes.
 
 The program is `XMASCGA.O88`. It reads its pictures from `XMCGA.XPK`, which
-must be in the same folder or on the same disk. Double-click
+the game asks for by name when it is on another disk. Double-click
 it to start. It works on a CGA screen and on EGA and VGA cards that can show
 the CGA mode. Escape from the top level, or the key you used to start full
 screen, returns to the desktop.

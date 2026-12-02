@@ -97,11 +97,11 @@ pack files (`XM*.XPK`) next to the program. Every disk has a plain-text
 | 1.44 MB | the whole game on one disk | XMASTREE.O88, HELP.TXT, XMBASE.XPK, XMROOM1.XPK, XMROOM2.XPK, XMMONO.XPK, XMCGA.XPK, XMASCGA.O88 |
 | 1.2 MB | the whole game on one disk | XMASTREE.O88, HELP.TXT, XMBASE.XPK, XMROOM1.XPK, XMROOM2.XPK, XMMONO.XPK, XMCGA.XPK, XMASCGA.O88 |
 | 720 KB | 1 of 2: Program disk | XMASTREE.O88, HELP.TXT, XMBASE.XPK, XMMONO.XPK, XMASCGA.O88 |
-| 720 KB | 2 of 2: Rooms and CGA disk | XMROOM1.XPK, XMROOM2.XPK, XMCGA.XPK, XMASCGA.O88 |
+| 720 KB | 2 of 2: Rooms and CGA disk | XMROOM1.XPK, XMROOM2.XPK, XMCGA.XPK |
 | 360 KB | 1 of 4: Program disk | XMASTREE.O88, HELP.TXT, XMSTART.XPK, XMASCGA.O88 |
 | 360 KB | 2 of 4: Black and white and rooms 2-8 disk | XMMONO.XPK, XMROOM1.XPK |
 | 360 KB | 3 of 4: Colour trees and rooms 9-16 disk | XMBASE.XPK, XMROOM2.XPK |
-| 360 KB | 4 of 4: CGA colour disk | XMASCGA.O88, XMCGA.XPK |
+| 360 KB | 4 of 4: CGA colour disk | XMCGA.XPK |
 <!-- /xmdisk:table -->
 
 What each pack holds:
@@ -112,7 +112,7 @@ What each pack holds:
 | `XMROOM1.XPK` | rooms 2 to 8 in colour |
 | `XMROOM2.XPK` | rooms 9 to 16 in colour |
 | `XMMONO.XPK` | every room and every tree in black and white |
-| `XMCGA.XPK` | every room and tree in four-colour CGA, for `XMASCGA.O88` |
+| `XMCGA.XPK` | every room and tree in four-colour CGA, for `XMASCGA.O88` (which is on the program disk) |
 | `XMSTART.XPK` | a starter room and trees, so a 360 KB program disk works alone |
 
 **On a 1.44 MB or 1.2 MB floppy** everything is on the one disk.
@@ -127,7 +127,8 @@ CGA screen in its two-colour mode) needs the Program disk and the "Black and
 white and rooms 2-8" disk. A colour machine wants the "Colour trees and rooms
 9-16" disk (all the colour trees) and the "Black and white and rooms 2-8" disk
 (rooms 2 to 8). The "CGA colour" disk holds the
-full-screen four-colour version with its pictures.
+four-colour pictures for the full-screen version, which starts from the
+Program disk.
 
 ### Changing disks
 
@@ -152,8 +153,9 @@ your scene to `XMASCGA.O88` and closes, and the scene, its slot and whether it
 has unsaved changes carry over. `XMASCGA.O88` has to be in the same folder or
 disk as `XMASTREE.O88`, so it is on every program disk; if it is not there the
 game says "XMASCGA.O88 not found" and nothing changes. `XMASCGA.O88` reads its
-pictures from `XMCGA.XPK`, so that file has to be there too. You can also start it
-yourself from the Program disk (only a program disk can save), and **Leave** returns to the desktop. A
+pictures from `XMCGA.XPK`. Start either program from the
+Program disk, and insert the CGA colour disk when `XMASCGA.O88` asks for it. A
+content disk has no save folder.  **Leave** returns to the desktop. A
 scene saved in one program opens in the other.
 
 ## Installing on a hard disk

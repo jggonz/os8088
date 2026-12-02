@@ -81,10 +81,10 @@ FILES = {
 # a complete game (every tree and Kyiv in colour, every room in black and
 # white) and a rooms disk. 360 KB: four disks; the program disk carries a
 # small starter pack so a first scene needs no swap on either kind of machine.
-# XMASCGA.O88 sits beside XMASTREE.O88 on every program disk (the windowed
-# program starts it BY NAME from its own folder, XMASTREE-SPEC 14) and again
-# beside XMCGA.XPK, so a CGA-colour player can also run it from the disk that
-# holds its pictures with no swap at all.
+# XMASCGA.O88 sits beside XMASTREE.O88 on every PROGRAM disk only (the windowed
+# program starts it BY NAME from its own folder, XMASTREE-SPEC 14, and a program
+# started from a content disk could not save and would take it for its home);
+# the content disks carry XMCGA.XPK, asked for by name.
 ALL = ["XMASTREE.O88", "HELP.TXT", "XMBASE.XPK", "XMROOM1.XPK", "XMROOM2.XPK",
        "XMMONO.XPK", "XMCGA.XPK", "XMASCGA.O88"]
 DISKS = [
@@ -96,7 +96,7 @@ DISKS = [
          files=["XMASTREE.O88", "HELP.TXT", "XMBASE.XPK", "XMMONO.XPK",
                 "XMASCGA.O88"]),
     dict(img="xmastree720b.img", kb=720, set=2, of=2, title="Rooms and CGA disk",
-         files=["XMROOM1.XPK", "XMROOM2.XPK", "XMCGA.XPK", "XMASCGA.O88"]),
+         files=["XMROOM1.XPK", "XMROOM2.XPK", "XMCGA.XPK"]),
     dict(img="xmastree360.img", kb=360, set=1, of=4, title="Program disk",
          files=["XMASTREE.O88", "HELP.TXT", "XMSTART.XPK", "XMASCGA.O88"]),
     dict(img="xmastree360b.img", kb=360, set=2, of=4,
@@ -106,7 +106,7 @@ DISKS = [
          title="Colour trees and rooms 9-16 disk",
          files=["XMBASE.XPK", "XMROOM2.XPK"]),
     dict(img="xmastree360d.img", kb=360, set=4, of=4, title="CGA colour disk",
-         files=["XMASCGA.O88", "XMCGA.XPK"]),
+         files=["XMCGA.XPK"]),
 ]
 
 

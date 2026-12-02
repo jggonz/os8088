@@ -91,6 +91,11 @@ def main():
           "--markdown` prints",
           "the guide would tell a player to look for a disk that is not in the set")
 
+    for d in D.DISKS:
+        if "XMASCGA.O88" in d["files"]:
+            check("XMASTREE.O88" in d["files"], "%s: XMASCGA.O88 is on program disks only" % d["img"],
+                  "started from a content disk it could not save and would take it for home")
+
     # the images `make xmastreedisk` shipped, when they are there: each file the
     # plan names for a disk is ON it (qa3-01: they shipped without XMASCGA.O88)
     for d in D.DISKS:
@@ -128,7 +133,9 @@ def main():
             check(not (extra - {n for n in names if n.startswith("SYSTEM")}),
                   "%s holds nothing the plan does not name" % d["img"], got=sorted(extra))
             has_ad = any(n.replace("\\", "/").upper().startswith("SYSTEM/APPDATA") for n in names)
-            if D.is_program(d):
+            # independent of the tool's own predicate: a program disk is one
+            # that carries the program
+            if "XMASTREE.O88" in d["files"]:
                 check(has_ad, "%s (a program disk) has SYSTEM/APPDATA" % d["img"], got=sorted(names))
             else:
                 check(not has_ad and not any(n.upper().startswith("SYSTEM") for n in names),

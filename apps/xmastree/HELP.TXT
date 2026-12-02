@@ -86,8 +86,8 @@ XMASCGA.O88 is the full-screen four-colour CGA version of the same game. It
 reads its pictures from XMCGA.XPK. Choose Decorate > Colour CGA Screen and
 the game hands your scene over and closes; XMASCGA.O88 must be in the same
 folder or disk as XMASTREE.O88, and the game says "XMASCGA.O88 not found"
-if it is not. You can also start XMASCGA.O88 yourself, from the Program disk
-(it saves only there). Scenes saved in one open in the other. Leave takes you back to
+if it is not. Start either program from the Program disk; when XMASCGA.O88 needs
+XMCGA.XPK and it is on another disk, insert the CGA colour disk when asked. Scenes saved in one open in the other. Leave takes you back to
 the desktop.
 
 HARD DISK
