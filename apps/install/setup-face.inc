@@ -47,6 +47,10 @@ in_canvas:
     mov dl, 43
 .spacing:
     mov [in_art_h], cx
+    cmp word [in_art_seg], 0
+    jne .step_top
+    xor cx, cx                       ; an art-free launch starts with the steps
+.step_top:
     add cx, [in_art_y]
     add cx, 5
     mov [in_steps_y], cx
@@ -174,6 +178,13 @@ in_step_label:
     mov bx, ax
     shl bx, 1
     mov si, [in_step_names+bx]
+    cmp byte [in_setup], 0
+    jne .position
+    cmp al, 2                       ; desktop installs skip driver choices
+    jb .position
+    je .out
+    dec ax
+.position:
     mul byte [in_step_p]
     mov dx, [in_steps_y]
     add dx, ax
