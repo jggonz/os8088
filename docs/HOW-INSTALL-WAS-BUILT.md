@@ -216,3 +216,48 @@ wizard, so they changed by a line each and now also test the button. The
 wizard driver that `tests/install.py` had grown became `tests/instwiz.py`,
 transport-neutral so the two QEMU rows share it. `instrest` was about the
 window's Restart caption and went with it.
+
+## Dedicated Setup floppies (2026-12-02)
+
+Booting a Setup disk passes `SETUP` to INSTALL through a self-volume startup
+link. Opening INSTALL from the desktop keeps the compact window. Both use
+HDDTOOL for discovery, partitioning, formatting and copying. A single
+reserved link is excluded from the installed copy so the first hard-disk
+boot reaches the desktop.
+
+The [fullscreen design study](setup/design/fullscreen.png) uses the system
+chip, title stripes and inverse selection from the os8088 desktop. The
+[floppy artwork converter](../apps/install/art/convert.py) fits the source
+silhouette to the physical dimensions of the available rail on each adapter.
+The selected source and [prompts](setup/design/prompts.md) travel with the
+code. INSTALL blits the resulting tiles at their designed size. The copy
+indicator advances on actual file activity and touches only its own band.
+
+The hardware page shows the live video adapter, which drivers are present
+on the source and which devices a running driver actually found. Keep, On
+and Off apply to the installed system. A blank disk booted with the selected
+Sound setting in both QEMU and Bochs. The [VGA capture](setup/shots/vga.png)
+shows an ISA network card that answered the optional probe. The
+[Bochs capture](setup/shots/protected-mode.png) shows detected sound hardware.
+
+QEMU copied a system-only install and a system-plus-apps install to separate
+32 MB disks. After the second install, The Wire listed 62 packages from the
+public catalog. Add to Disk wrote Hello into the installed disk's MEDIA
+folder. All 633 bytes matched the published package. Both disks booted with
+the floppies removed. [The Wire after adding Hello](setup/shots/wire-installed.png)
+
+Bochs exposed a disk fault while verifying the 286+ install. The first FAT
+was intact and the second contained unrelated data starting at cluster 256.
+The same install on unchanged main reproduced the mismatch. At the two FAT
+writes, the LBA, count and offset were correct. The temporary transfer through
+low memory had left ES pointing at the wrong buffer. Saving and restoring ES
+at the protected transfer boundary made both copies agree. The host verified
+129 files, their chain lengths and the absence of loops or cross-links after
+the install. The installed kernel matched the floppy and the disk booted
+independently. The existing `megainst` regression now checks the whole disk.
+[Protected-mode desktop after setup](setup/shots/installed-desktop.png)
+
+MartyPC exercised the 640×200 CGA and 720×348 Hercules layouts, 86Box the
+640×350 IBM EGA startup screen, and QEMU the 640×480 VGA and 1024×768 VESA
+layouts. On VESA, clicking the bottom driver row changed the ATAPI choice
+and its help text. The EGA check covered startup rendering. [CGA](setup/shots/cga.png) · [Hercules](setup/shots/hercules.png) · [EGA](setup/shots/ega.png) · [VESA](setup/shots/vesa.png)
