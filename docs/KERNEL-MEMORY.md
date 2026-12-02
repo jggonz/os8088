@@ -1120,6 +1120,12 @@ segment. Every migration has to be checked for three shapes — field accesses,
 bare dereferences of an advanced pointer, and string operations whose segment
 came from DS.
 
+§39.4’s five monochrome tones use the existing two 256-byte packed-blit
+tables in `.lowbss`. The even-x and odd-x results occupy opposite ends of
+each table entry. Against `7b1a6345d`, `.text` grows by 56 bytes on big
+and 36 on small. The rounded footprints stay at 94,720 and 56,832 bytes
+respectively. Small’s heap still starts at `0x0E40`.
+
 **A diagnostic buffer belongs in `.lowbss` on the first day.** The disk trace
 ring (`dsk_dbg_trc`, §18.94.4) is 1,600 bytes of zeros written at two sites
 and read by nobody in the kernel; in `.text` it was 1,600 bytes of

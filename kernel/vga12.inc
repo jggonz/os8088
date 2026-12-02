@@ -1449,9 +1449,6 @@ gfx_points:
 .rows:
 %endif
     mov [gfx_pt_rows], ax
-%ifndef KERN_SMALL
-    mov al, [bx + gfx_inktab]   ; even byte distinguishes black/pattern/white
-%endif
     mov bp, si                  ; SPEC.md 5.6.9.1: the box is RESOLVED for the
     mov dx, [es:bp+2]           ; FIRST point here, while DS is still ours, so
     mov si, [es:bp]             ; it cannot match whatever the last caller left
@@ -1459,13 +1456,7 @@ gfx_points:
                                 ; rather than a guaranteed trip down the miss
                                 ; arm (size pass 9: it was an EMPTY box stored
                                 ; here, which forced that trip on every call).
-                                ; gfx_ls_box keeps AX, CX and DI and spends BX,
-                                ; which GFXPT_RTAB below reloads - so AL is
-                                ; STILL the class here, banked in a register
-                                ; across the two segment loads below. (It was
-                                ; reloaded from [gfx_ln_ink] here: three bytes
-                                ; and a memory read a call, kernel size pass
-                                ; 21)
+                                ; gfx_ls_box preserves both row bytes in AX.
     mov [gfx_pt_cseg], es       ; ...and the array's segment, which the miss
     mov dx, es                  ; path reloads DS from
     mov bx, [vid_rseg]          ; BX = the framebuffer's
@@ -1485,13 +1476,13 @@ gfx_points:
     ; E9 xx xx`, the jump-around-a-near-jmp an 8086 needs past rel8). Since
     ; size pass 9 shared the loops' miss arm (gfx_pt_miss) each expansion is
     ; short enough that, with the ink loop FIRST, every conditional reaches.
-    cmp al, 0xFF
-    jne .notink                 ; INK FIRST (size pass 9): every branch here is
-    GFXPT_LOOP 1                ; now short but one, and the classes pay 4 (ink,
-    jmp .done                   ; 15 less than it did), 20 (dither, the same)
-.notink:                        ; and 32 (paper, the same) clocks to reach their
-    or al, al                   ; loop. The one NEAR jump is this `jmp .done`
-    jz .paper                   ; above, over two expansions
+    cmp ax, -1                  ; both rows white
+    jne .notink
+    GFXPT_LOOP 1
+    jmp .done
+.notink:
+    cmp ax, 0                   ; both rows black
+    je .paper
     GFXPT_LOOP 3
     jmp .done
 .paper:

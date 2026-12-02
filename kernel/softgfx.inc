@@ -833,13 +833,11 @@ sw_pairbuild:
     and ax, 0x2142              ; left even at bit 1, left odd at 6;
     or al, ah                   ; right odd at 0 and right even at 5
     mov dl, al
-    and al, 0x60
-    shl al, 1                   ; move the odd-x pair to bits 7:6
-    and dl, 3
-    or dl, al
+    and al, 0x60                ; adding just the high pair doubles it into
+    add dl, al                  ; bits 7:6 and leaves the low pair in place
     ret
 
-%ifdef KERN_SMALL
+%ifdef KERN_BIG
     db 0                        ; keep the following font/input hot paths at measured parity
 %endif
 
