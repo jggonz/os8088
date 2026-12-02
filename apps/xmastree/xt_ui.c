@@ -312,9 +312,12 @@ static void xu_arrows_go(int pv)
     /* a cursor move changes no widget: its own rect is invalidated, and a
      * rebuild each tick would eat the time the repeats need (a nudge does
      * change the scene: it syncs) */
-    if (xu_tool && xt_sel < 0) xt_kick();
-    else xu_sync();
+    if (!(xu_tool && xt_sel < 0)) xu_sync();
     xu_locked = 0;
+    /* qa1-16: this runs from the TICK as well as from a key, and xu_sync does
+     * not kick while locked - so whatever it queued (a nudged item's rect)
+     * waited for the next input. Kick here, in both cases. */
+    if (xt_queue_busy()) xt_kick();
 }
 
 int xt_ui_key(int ascii, int scan)
