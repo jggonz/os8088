@@ -18,7 +18,9 @@ existing images. Discovery is recursive and checks image headers and sizes,
 so application disks, alternate kernel builds and test images are included
 alongside the system disks. Invalid or unrelated `.img`/`.iso` files are omitted.
 The tool offers existing files; it does not build or download images.
-Run `make` for the standard floppies, or `make live` for USB and CD images.
+Run `make setup-media` for the guided Setup installer on floppy, USB or CD.
+Use `make` for the standard desktop floppies or `make live` for the live
+desktop USB and CD images.
 `make live` automatically sets up its missing C compiler and RunCPM data;
 the first build needs network access, Git and a host C compiler. These
 prerequisites are local to each worktree.
@@ -28,6 +30,21 @@ prerequisites are local to each worktree.
 | Floppy | FAT floppy images matching the inserted disk's capacity: 360 KiB, 720 KiB, 1200 KiB or 1440 KiB | `make`, `make small`, `make worddisk`, `make allapps` |
 | USB flash drive | Partitioned images with an active FAT16 type-04 partition, including `os8088-usb.img`, that fit the device | `make usb` or `make live` |
 | Writable CD | ISO9660 `.iso` images, including `os8088.iso` | `make iso` or `make live` |
+
+The inventory and write confirmation identify recognized images as **Setup
+installer** or **Live desktop**, with their kernel edition. Setup boots into
+the installer. The live images boot to the desktop. Choose the 8088 real-mode
+or 286+ protected-mode Setup edition for the machine that will boot it.
+
+| Medium | Setup build names | Unpacked release names |
+| --- | --- | --- |
+| Floppy | `setup.img`, `setup-120.img`, `setup-720.img`, `setup-360.img`, `megasetup.img`, `megasetup120.img` | `SETUP144.IMG`, `SETUP120.IMG`, `SETUP720.IMG`, `SETUP360.IMG` in the matching size folders. Protected-mode variants are in `1440K/286-PLUS/` and `1200K/286-PLUS/`. |
+| USB | `setup-usb.img`, `megasetup-usb.img` | `LIVE/SETUPUSB.IMG`, `LIVE/286-PLUS/SETUPUSB.IMG` |
+| CD | `setup.iso`, `megasetup.iso` | `LIVE/SETUP.ISO`, `LIVE/286-PLUS/SETUP.ISO` |
+
+Use `--images` with the unpacked release folder to include all its media
+and both kernel editions. Image compatibility still comes from the file
+headers and sizes.
 
 Choose a numbered device, then a numbered image. `r` refreshes the inventory;
 `q` goes back or quits. Before writing, the tool shows the full image path,
@@ -114,6 +131,6 @@ the displayed target before confirming. Linux and Windows device backends
 are not implemented.
 
 Run hardware-free tests with `python3 tests/unit/t_imager.py`. They exercise
-inventory, media matching, boot-disk exclusions, cancellation, burner targeting
+inventory, build and release Setup media, boot-disk exclusions, cancellation, burner targeting
 and write/read-back behavior using fixtures and temporary files. Physical
 writes require testing with actual disposable media.

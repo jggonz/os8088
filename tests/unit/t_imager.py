@@ -55,6 +55,13 @@ def floppy(path, size=1440 * 1024):
     return path
 
 
+def cd_image(path):
+    with path.open('wb') as out:
+        out.seek(16 * 2048)
+        out.write(b'\x01CD001\x01')
+    return path
+
+
 def fat16(path):
     hdd(path, 20000)
     data = bytearray(path.read_bytes())
@@ -75,7 +82,7 @@ class ImagerTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
+        self.root = Path(self.temp.name).resolve()
 
     def test_catalog_all_floppy_geometries_nested_and_iso_usb(self):
         for size in imager.FLOPPY_SIZES:
@@ -83,10 +90,7 @@ class ImagerTests(unittest.TestCase):
         sub = self.root / 'small'
         sub.mkdir()
         floppy(sub / 'apps.img')
-        iso = self.root / 'os8088.iso'
-        with iso.open('wb') as out:
-            out.seek(32768)
-            out.write(b'\x01CD001\x01')
+        cd_image(self.root / 'os8088.iso')
         usb = self.root / 'os8088-usb.img'
         header = bytearray(512)
         header[510:] = b'\x55\xaa'
@@ -102,6 +106,61 @@ class ImagerTests(unittest.TestCase):
         catalog, errors = imager.images(self.root)
         self.assertEqual(errors, [])
         self.assertEqual(sorted(i['kind'] for i in catalog), ['cd'] + ['floppy'] * 5 + ['usb'])
+
+    def test_setup_build_and_release_catalog(self):
+        media = {
+            'setup.img': ('floppy', 1440, False),
+            'setup-120.img': ('floppy', 1200, False),
+            'setup-720.img': ('floppy', 720, False),
+            'setup-360.img': ('floppy', 360, False),
+            'megasetup.img': ('floppy', 1440, True),
+            'megasetup120.img': ('floppy', 1200, True),
+            'setup-usb.img': ('usb', None, False),
+            'megasetup-usb.img': ('usb', None, True),
+            'setup.iso': ('cd', None, False),
+            'megasetup.iso': ('cd', None, True),
+            '1440K/SETUP144.IMG': ('floppy', 1440, False),
+            '1200K/SETUP120.IMG': ('floppy', 1200, False),
+            '720K/SETUP720.IMG': ('floppy', 720, False),
+            '360K/SETUP360.IMG': ('floppy', 360, False),
+            '1440K/286-PLUS/SETUP144.IMG': ('floppy', 1440, True),
+            '1200K/286-PLUS/SETUP120.IMG': ('floppy', 1200, True),
+            'LIVE/SETUPUSB.IMG': ('usb', None, False),
+            'LIVE/SETUP.ISO': ('cd', None, False),
+            'LIVE/286-PLUS/SETUPUSB.IMG': ('usb', None, True),
+            'LIVE/286-PLUS/SETUP.ISO': ('cd', None, True),
+        }
+        for name, (kind, size, _) in media.items():
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if kind == 'floppy':
+                floppy(path, size * 1024)
+            elif kind == 'usb':
+                hdd(path)
+            else:
+                cd_image(path)
+        hdd(self.root / 'LIVE/LIVEUSB.IMG')
+        cd_image(self.root / 'LIVE/OS8088.ISO')
+        invalid = self.root / 'invalid/SETUPUSB.IMG'
+        invalid.parent.mkdir()
+        invalid.write_bytes(b'no disk header')
+
+        catalog, errors = imager.images(self.root)
+        self.assertFalse(errors)
+        by_name = {Path(item['path']).relative_to(self.root).as_posix(): item
+                   for item in catalog}
+        self.assertEqual(set(by_name), set(media) | {'LIVE/LIVEUSB.IMG', 'LIVE/OS8088.ISO'})
+        for name, (kind, size, protected) in media.items():
+            with self.subTest(name=name):
+                item = by_name[name]
+                self.assertEqual(item['kind'], kind)
+                edition = '286+ protected mode' if protected else '8088 real mode'
+                self.assertEqual(item['label'], 'Setup installer, ' + edition)
+                if size:
+                    self.assertTrue(imager.compatible({'kind': 'floppy', 'size': size * 1024}, item))
+                    self.assertFalse(imager.compatible({'kind': 'floppy', 'size': size * 1024 + 512}, item))
+        for name in ('LIVE/LIVEUSB.IMG', 'LIVE/OS8088.ISO'):
+            self.assertEqual(by_name[name]['label'], 'Live desktop, 8088 real mode')
 
     def test_missing_catalog(self):
         catalog, errors = imager.images(self.root / 'missing')
@@ -194,15 +253,13 @@ class ImagerTests(unittest.TestCase):
             call.assert_not_called()
 
     def test_selected_burner_and_verify_flag(self):
-        path = self.root / 'live.iso'
-        with path.open('wb') as out:
-            out.seek(32768)
-            out.write(b'\x01CD001\x01')
+        path = cd_image(self.root / 'SETUP.ISO')
+        catalog, _ = imager.images(self.root)
         device = {'id': '2', 'kind': 'cd', 'name': 'second burner'}
         with patch('builtins.input', return_value='2'), patch.object(imager, 'revalidate'), \
                 patch.object(imager.subprocess, 'call', return_value=0) as call, \
                 contextlib.redirect_stdout(io.StringIO()):
-            imager.perform(device, {'path': str(path), 'kind': 'cd', 'size': path.stat().st_size})
+            imager.perform(device, catalog[0])
         self.assertEqual(call.call_args.args[0], ['drutil', '-drive', '2', 'burn', '-verify', str(path)])
 
     def test_stream_verifies_actual_bytes_and_preserves_trailing_capacity(self):
@@ -212,6 +269,32 @@ class ImagerTests(unittest.TestCase):
         with target_path.open('r+b', buffering=0) as target, contextlib.redirect_stdout(io.StringIO()):
             imager.stream_and_verify(io.BytesIO(payload), target, len(payload), hashlib.sha256(payload).hexdigest())
         self.assertEqual(target_path.read_bytes(), payload + b'X' * 512)
+
+    def test_setup_raw_writes_and_readback_use_selected_image(self):
+        setup_floppy = floppy(self.root / 'SETUP720.IMG', 720 * 1024)
+        setup_usb = hdd(self.root / 'SETUPUSB.IMG')
+        for path, geometry in ((setup_floppy, None), (setup_usb, (64, 63))):
+            with self.subTest(name=path.name):
+                payload = path.read_bytes()
+                device = imager.disk_device(disk(TotalSize=len(payload)) if geometry is None
+                                            else disk(), {'disk0'})
+                target = self.root / 'target'
+                target.write_bytes(b'X' * len(payload))
+                open_file = imager.os.open
+                with patch.object(imager, 'revalidate') as revalidate, \
+                        patch.object(imager, 'command') as command, \
+                        patch.object(imager.os, 'open', side_effect=lambda *_: open_file(
+                            target, imager.os.O_RDWR)), \
+                        patch.object(imager.stat, 'S_ISCHR', return_value=True), \
+                        contextlib.redirect_stdout(io.StringIO()) as out:
+                    imager.write_disk(path, device, imager.digest_file(path), geometry)
+                self.assertEqual(revalidate.call_count, 2)
+                self.assertEqual([call.args[0][1] for call in command.call_args_list],
+                                 ['unmountDisk', 'eject'])
+                self.assertIn('Verified: SHA-256 match.', out.getvalue())
+                want = os88disk.hdd_retarget(payload, *geometry) if geometry else payload
+                self.assertEqual(target.read_bytes(), want)
+                self.assertEqual(path.read_bytes(), payload)
 
     def test_zero_write_does_not_loop(self):
         class Stalled(io.BytesIO):
@@ -275,13 +358,14 @@ class ImagerTests(unittest.TestCase):
         raw_open.assert_not_called()
 
     def test_menu_rescan_selection_and_cancel(self):
-        path = floppy(self.root / 'system.img')
+        path = floppy(self.root / 'SETUP720.IMG', 720 * 1024)
         device = imager.disk_device(disk(TotalSize=path.stat().st_size), {'disk0'})
         with patch.object(imager.sys, 'platform', 'darwin'), \
                 patch.object(imager, 'detect', return_value=([device], [])) as scan, \
                 patch('builtins.input', side_effect=['r', '1', '1', 'cancel', 'q']), \
-                patch.object(imager.subprocess, 'call') as call, contextlib.redirect_stdout(io.StringIO()):
+                patch.object(imager.subprocess, 'call') as call, contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(imager.main(['--images', str(self.root)]), 0)
+        self.assertIn('SETUP720.IMG (720 KiB, Setup installer, 8088 real mode)', out.getvalue())
         self.assertEqual(scan.call_count, 3)
         call.assert_not_called()
 
