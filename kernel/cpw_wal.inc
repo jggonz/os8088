@@ -82,7 +82,11 @@ CPL_K       equ CPW_W_PAGE + 22 ; db ... its index
 CPL_FULL    equ CPW_W_PAGE + 23 ; db 1 = its picture too
 CPL_E       equ CPW_W_PAGE + 24 ; 28 bytes: the entry in hand (cpl_getent)
 CPL_LN      equ CPW_W_PAGE + 52 ; 9 bytes: the live wallpaper's name
-%if CPL_LN + 9 > CPW_W_PAGE + CPW_W_PAGEN
+CPL_LV      equ CPW_W_PAGE + 61 ; db the live slot: 0 unread, 1 holds CPL_LN's
+                                ; tile, 2 refused (SPEC.md 136.7.2, cpl_lv)
+CPL_LS      equ CPW_W_PAGE + 62 ; dw ...its offset in the claim, fixed when the
+                                ; claim is sized (a resize moves CPL_ROWS)
+%if CPL_LS + 2 > CPW_W_PAGE + CPW_W_PAGEN
   %error "cpw_wal: the Wallpaper page outgrew the page's working bytes"
 %endif
 
@@ -168,6 +172,7 @@ cpw_wal_paint:
     jne .have
     mov byte [es:CPW_W_WON], 1  ; --- a fresh entry: the live one is selected,
     mov byte [es:CPL_N], 0      ; the None card goes up at once and the files
+    mov byte [es:CPL_LV], 0     ; (the live slot is read when it is wanted)
     mov al, [es:CPL_LIVE]       ; are read - each drawn as it arrives
     mov [es:CPL_SEL], al
     call cpl_claim              ; (the staging buffer the cards are built in)
@@ -227,6 +232,7 @@ cpl_query:
     cmp [es:di], al
     je .k
     mov byte [es:CPL_SEL], CPL_UNK  ; another wallpaper: select afresh
+    mov byte [es:CPL_LV], 0     ; ...and its tile is read again
 .k:
     mov [es:di], al
     inc di
@@ -653,16 +659,21 @@ cpl_monitor:
     ret
 
 ; cpl_preview - the monitor's screen: the selected tile 1:1, a miniature menu
-; bar and window composed into the same buffer, ONE blit
+; bar and window composed into the same buffer, ONE blit. No card selected
+; (CPL_UNK: the live wallpaper is none of them) is the LIVE tile (cpl_lv), and
+; None's ground only when that cannot be read
 cpl_preview:
+    cmp word [es:CPW_W_WSEG], 0
+    je .z
     mov al, [es:CPL_SEL]
     cmp al, CPL_UNK
     jne .g
+    call cpl_lv
+    jnc .e
     xor al, al
 .g:
-    cmp word [es:CPW_W_WSEG], 0
-    je .z
     call cpl_getent
+.e:
     mov bx, CPL_SW
     mov dx, CPL_SH
     call cpl_stg
@@ -704,6 +715,58 @@ cpl_preview:
     mov bp, CPL_SW
     jmp cpl_put
 .z:
+    ret
+
+; cpl_lv - the live wallpaper as the entry in hand, for a preview of no card:
+; [CPL_E] = its cw, ch and the LIVE SLOT's offset, CF = 0; CF = 1 it cannot be
+; read. The slot is the claim's last (cpl_claim takes one past the gallery's)
+; and holds SYSTEM\APPDATA\DESKWALL.WAL (SPEC.md 136.4), read ONCE per name
+; that cpl_query sees (CPL_LV), so a repaint reads nothing
+cpl_lv:
+    mov bx, [es:CPL_LS]         ; BX = the slot's offset
+    cmp byte [es:CPL_LV], 0
+    jne .have
+    mov byte [es:CPL_LV], 2     ; refused, unless the read below lands
+    push bx
+    CPWC drv_vol_bank
+    CPWC drv_mounted
+    jc .back
+    mov si, cpl_s_sys
+    call cpl_cd
+    jc .back
+    mov si, cpl_s_app
+    call cpl_cd
+    jc .back
+    mov si, cpl_s_dw
+    call cpw_stage              ; SI = cp_sbuf
+    pop bx
+    push bx
+    mov es, [es:CPW_W_WSEG]     ; ES:BX = the slot, an OFFSET (QA-6)
+    mov cx, CPL_SLOTSZ + CPL_SLACK
+    xor dx, dx
+    CPWC dskw_read_x            ; AX = the bytes
+    jc .back
+    call cpl_chkp               ; the active copy is padded to WL_FMAX
+    jc .back
+    mov es, [cs:cpw_dseg]
+    mov byte [es:CPL_LV], 1
+.back:
+    CPWC drv_vol_back
+    mov es, [cs:cpw_dseg]
+    pop bx
+.have:
+    cmp byte [es:CPL_LV], 1
+    jne .no
+    mov [es:CPL_E + 2], bx
+    push ds
+    mov ds, [es:CPW_W_WSEG]
+    mov ax, [bx + 6]            ; cw, ch
+    pop ds
+    mov [es:CPL_E], ax
+    clc
+    ret
+.no:
+    stc
     ret
 
 ; -----------------------------------------------------------------------------
@@ -1057,7 +1120,9 @@ cpl_claim:
     dec ax                      ; the files that fit
     mov cx, CPL_SLOTSZ
     mul cx
-    add ax, CPL_SLOT0 + CPL_SLACK
+    add ax, CPL_SLOT0
+    mov [es:CPL_LS], ax         ; ...and the live slot past them (cpl_lv)
+    add ax, CPL_SLOTSZ + CPL_SLACK
     CPWC mem_bytes_gp_x         ; AX = paragraphs
     mov bx, MEM_K_MOD
     CPWC mem_claimp_hi_x        ; DX = the claim, top-down
@@ -1186,8 +1251,15 @@ cpl_cd:
 
 ; cpl_chk - ES:BX = a file of AX bytes: CF = 0 when it is a SPEC.md 136.2
 ; file exactly (magic, version 1, flags 0, widths 8..64 a power of two,
-; heights 1..64, and the length the header adds up to). Keeps BX
+; heights 1..64, and the length the header adds up to). Keeps BX.
+; cpl_chkp: the same, but a file LONGER than its header's sum is taken - the
+; active copy, which wl_save pads to WL_FMAX (SPEC.md 136.4.1)
+cpl_chkp:
+    mov di, 1
+    jmp short cpl_chk.go
 cpl_chk:
+    xor di, di
+.go:
     mov dx, ax
     cmp word [es:bx], 'WA'
     jne .bad
@@ -1217,8 +1289,11 @@ cpl_chk:
     mov cl, 3
     shr ax, cl
     add ax, si
-    cmp ax, dx
+    cmp dx, ax
+    jb .bad                     ; shorter than its header: never
     je .r
+    or di, di                   ; longer: only the padded active copy
+    jnz .r
 .bad:
     stc
 .r:
@@ -1342,6 +1417,8 @@ cpl_s_apl:  db 'Apply', 0
 cpl_s_brw:  db 'Browse...', 0
 cpl_s_sys:  db 'SYSTEM', 0
 cpl_s_dir:  db 'WALLPAPR', 0
+cpl_s_app:  db 'APPDATA', 0
+cpl_s_dw:   db 'DESKWALL.WAL', 0
 cpl_s_none: db 'None    '
 cpl_s_d1:   db ' - ', 0
 cpl_s_x:    db ' x ', 0
