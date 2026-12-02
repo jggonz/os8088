@@ -2677,8 +2677,19 @@ class _Screen(object):
         if (self.w, self.h) != (640, 200):
             return False
         lit = self._band()
-        return (lit[-1] < self.w * 0.1 and
-                all(self.w * 0.4 < row < self.w * 0.6 for row in lit[-4:-1]))
+        if lit[-1] >= self.w * 0.1:
+            return False
+        if all(self.w * 0.4 < row < self.w * 0.6 for row in lit[-4:-1]):
+            return True
+        # An autostarted window or wallpaper can cover the dither. Keep the
+        # on-glass menu and last-row tests, and confirm the actual band edge
+        # and bottom auto-hide setting on the running kernel in that case.
+        try:
+            m = self._m
+            return (m.read(m.sym("vid_dock_y0"), 2) == b"\xc7\x00" and
+                    m.read(m.sym("dock_cfg"), 1) == b"\x04")
+        except (AttributeError, KeyError, OSError, RuntimeError, MartyError):
+            return False
 
     def __repr__(self):
         return ("menu field %.0f%% lit, its rule %.0f%%, dock strip %.0f%%"
