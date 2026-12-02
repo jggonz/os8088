@@ -39,6 +39,7 @@ sys.path[:0] = [os.path.join(ROOT, "tools")]
 import os88marty as M  # noqa: E402
 import os88ui  # noqa: E402
 import heapmap  # noqa: E402
+import os88build  # noqa: E402
 
 PIT_NS = 838.0965
 SLOTS = ("INPUT", "FIRST", "DONE", "SLICE", "TICK", "FULL", "LOAD", "TICKLOAD")
@@ -54,7 +55,7 @@ def symbols():
         subprocess.run(["nasm", "-f", "bin", "-w+error", "-I", "apps/", "-I", "build/",
                         "--before", "[map all %s]" % mp, "-o", binary,
                         "apps/xmascga/xmascga.asm"], cwd=ROOT, check=True)
-        with open(binary, "rb") as a, open(os.path.join(ROOT, "build/xmascga.bin"), "rb") as b:
+        with open(binary, "rb") as a, open(os.path.join(ROOT, os88build.at("build/xmascga.bin")), "rb") as b:
             assert a.read() == b.read(), "the map describes a different build/xmascga.bin"
         out = {}
         for line in open(mp).read().splitlines():

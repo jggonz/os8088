@@ -185,3 +185,72 @@ head they reported; one of them found it, proved a half-clean rebuild would
 have shown 181 strings with the wrong text, and reran everything on a clean
 build. No finding had to be withdrawn. Worktrees build from scratch now.
 
+## Four rounds of fixes
+
+The fix round was meant to be one round. It became four, each re-verified by
+the same three reviewers on a rebuilt-from-nothing copy of one announced
+commit, checked against two reference hashes before any emulator ran.
+
+Round A closed thirty-three findings and the three blockers. It also showed
+what a fix costs: the prompt that asks for the program disk when a selector
+cannot read its pictures began firing in the editor after every load from
+another disk, and two reviewers found it the same hour. A keyboard change
+left a nudged item undrawn until the next input, because the code that moves
+it had moved from a key handler to the timer and nothing woke the renderer
+after it.
+
+The colour CGA program produced a fourth blocker of its own. On the 360 KB
+set a saved scene could not be opened: the scene file lives on the program
+disk and the art on another, and its loader asked for each in turn for ever,
+exactly the fault that had just been fixed in the windowed program. Then the
+way back lost the scene, because the window re-read the hand-off file from
+whichever disk was now in the drive. Both ends now read the file once, at a
+moment the program disk is known to be in, and keep the scene in memory.
+
+Two findings were the operating system's and were left there. A 101-key
+keyboard sends invisible shift codes around its grey arrow keys, and the
+kernel's key map records them as the real Shift; the package now decides the
+step from the Shift state it remembered before the arrow went down. After a
+disk swap on an XT the loader can refuse a program until the disk window is
+refreshed; the guide says so. Both went to the owner with a reviewer's
+minimal reproduction.
+
+## What the XT got, and what it did not
+
+Three performance rounds ran against the 4.77 MHz emulation. The numbers at
+the freeze, all on a VGA XT:
+
+- a placement shows its first pixel in 92 ms and is fully drawn in 561 ms
+  (the first item in a scene) or 395 ms (any later one);
+- a typed letter echoes in about 100 ms with snow at its highest setting; it
+  had been over thirty seconds, because forty snow cells were queued ahead
+  of the text field on every tick;
+- music stops once for each disk operation and is back about a second after
+  the last read; it had been twenty-one seconds, because the pause waited
+  for the repaint;
+- a dialog over a repainting screen is complete in 1.3 seconds and does not
+  change after; stale pixels had sat in it for thirteen;
+- a held arrow key moves the cursor 65 to 85 pixels a second; it had been
+  two to four.
+
+Three targets were missed and stay missed. A full repaint of the window
+takes 5.3 seconds against a target of 3.5: a sampling profile put 2.2 of them
+in drawing the interface's own widgets, and the plain flat look given to an
+8088 did not move that as hoped. The longest gap between music ticks during
+a repaint is about 180 ms against 110. And the per-widget targets set in the
+second round - fifteen milliseconds for a button - were never realistic for
+widgets composed in bands and cut into strips; a button costs 80 to 197.
+
+The size ceilings were raised three times and the last one was overrun by 77
+bytes when two approved fixes landed together. The format's own limit was
+never approached by less than 1,400 bytes.
+
+## The gate that was not there
+
+At the freeze the runtime lane was asked which of its emulator tests were
+registered suite rows. None were: a dozen scripts had measured every fix,
+and the suite itself would not have started the program on an emulated
+machine. Six became soak rows - ten new scenes at 640 KB, loads across
+disks, snow at its highest setting, placement time and stack depth, typing
+under snow, the music pause - each with a run that proves it can fail.
+
