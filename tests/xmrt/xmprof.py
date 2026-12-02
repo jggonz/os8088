@@ -1,0 +1,169 @@
+#!/usr/bin/env python3
+"""xmprof.py - a sampling profile of ONE key typed into XMASTREE's Save
+dialog on the 4.77 MHz VGA XT (qa1-14's "where does the time go").
+
+The guest is advanced 0.5 ms at a time from the key to its echo (the name
+holds the letter and the queue has drained); at each stop CS:IP is named
+(the package's resident image or overlay from NASM's map, the kernel from
+its own map) and the stack is walked for every return address into our
+code. Self time is the leaf; inclusive time is every function on the stack.
+
+    python3 tests/xmrt/xmprof.py [--snow] [--step-us 500] [--top 30]
+"""
+import argparse
+import collections
+import os
+import re
+import struct
+import subprocess
+import sys
+import tempfile
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+sys.path[:0] = [os.path.join(ROOT, "tools"), os.path.dirname(os.path.abspath(__file__))]
+import os88marty as M  # noqa: E402
+import os88sym  # noqa: E402
+import os88ui  # noqa: E402
+from os88mouse import Mouse  # noqa: E402
+from xmdrive import Drive, symbols, guest, A_SNOW, A_TAB, TAB_ROOM  # noqa: E402
+from xmperf import Perf  # noqa: E402
+
+XU_D_SAVE = 1
+
+
+def maps():
+    with tempfile.TemporaryDirectory() as tmp:
+        subprocess.run(["nasm", "-f", "bin", "-w+error", "-I", "apps/", "-I", "build/",
+                        "--before", "[map all %s/map]" % tmp, "-o", tmp + "/x.bin",
+                        "apps/xmastree/xmastree.asm"], cwd=ROOT, check=True)
+        rows = [re.fullmatch(r"\s*([0-9A-F]+)\s+([0-9A-F]+)\s+(\w+)\s*", ln)
+                for ln in open(tmp + "/map").read().splitlines()]
+    return rows
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--machine", default="os8088_xt_vga_144")
+    ap.add_argument("--snow", action="store_true")
+    ap.add_argument("--step-us", type=int, default=500)
+    ap.add_argument("--top", type=int, default=30)
+    ap.add_argument("--keys", default="ab")
+    ap.add_argument("--queue", action="store_true", help="log every queue state")
+    a = ap.parse_args()
+    os.chdir(ROOT)
+    S = symbols()
+    rows = maps()
+    code = lambda k: not k.startswith("L") and not k.startswith("..")  # noqa: E731
+    inv_pkg = sorted({(int(r[1], 16), r[3]) for r in rows if r and r[1] == r[2] and code(r[3])
+                      and int(r[1], 16) < S["cc_modc_beg"]})
+    inv_ovl = sorted({(int(r[2], 16), r[3]) for r in rows if r and r[1] != r[2] and code(r[3])})
+    ksy = os88sym.syms()
+    inv_k = sorted((v & 0xFFFF, k) for k, v in ksy.items() if isinstance(v, int) and not k.startswith("."))
+    img = open(os.path.join(ROOT, "build/xmastree.bin"), "rb").read()
+    mod0 = S["cc_modc_beg"]
+    eq = os88sym.equates()
+    top = eq["LOW_SEG"] * 16 + eq["STK0_TOP"] + 2
+
+    def nm(inv, off):
+        import bisect
+        i = bisect.bisect_right(inv, (off, "\xff")) - 1
+        return inv[i][1] if i >= 0 else "?%04X" % off
+
+    def called(off):
+        return 0 < off < len(img) and (
+            (off >= 3 and img[off - 3] == 0xE8) or (off >= 2 and img[off - 2] == 0xFF)
+            or (off >= 3 and img[off - 3] == 0xFF) or (off >= 5 and img[off - 5] == 0x9A))
+
+    with os88ui.boot("build/os8088.img", apps="build/xmsynth/xmtest-good.img", machine=a.machine) as ui:
+        m = ui.m
+        ui.open_drive("B")
+        w = ui.open("XMASTREE.O88")
+        D = Drive(ui, w, S, Mouse(marty=m))
+        D.to_editor(1, 1)
+        guest(m, 20)
+        if a.snow:
+            D.click(A_TAB, TAB_ROOM)
+            M.Pkg(m, w).write(S["_xt_quality"], bytes([3, 0]))
+            D.click(A_SNOW, settle=4)
+        ui.menu_pick("File", "Save Scene...")
+        M.until(m, lambda _: D.word("_xu_dlg") == XU_D_SAVE, "the Save dialog", guest=30)
+        guest(m, 6)
+        P = Perf(m, w, S["_xt_pf"], S["_xt_pf_rows"], S.get("_xt_pf_rrows"))
+        pseg = M.pkg_seg(m, w)
+        kseg = eq.get("KERNEL_SEG", 0x60)
+        cyc = int(M.GUEST_HZ * a.step_us / 1e6)
+        for key in a.keys:
+            name0 = D.bytes_("_xu_name", 16).split(b"\0")[0]
+            m.pause()
+            P.reset()
+            m.key("Key" + key.upper(), up=False)    # the make code; the clock starts now
+            selfc, incl = collections.Counter(), collections.Counter()
+            n = 0
+            qseen, qlog = None, []
+            while True:
+                m.advance(cycles=cyc)
+                r = m.regs()
+                cs, ip = r["cs"], r["ip"]
+                if cs == pseg:
+                    leaf = "pkg:" + nm(inv_pkg, ip) if ip < mod0 else "pkg?:%04X" % ip
+                elif cs == kseg:
+                    leaf = "kern:" + nm(inv_k, ip)
+                else:
+                    leaf = "ovl:" + nm(inv_ovl, ip)
+                selfc[leaf] += 1
+                seen = {leaf}
+                sp = r["ss"] * 16 + r["sp"]
+                if 0 < top - sp < 600:
+                    # the BP chain only: a scan of every word reads dead frames
+                    blob = m.read(sp, top - sp)
+                    bp, hops = r["bp"], 0
+                    while hops < 40:
+                        o = r["ss"] * 16 + bp - sp
+                        if not 0 <= o < len(blob) - 3:
+                            break
+                        v = blob[o + 2] | blob[o + 3] << 8
+                        if called(v) and v < mod0:
+                            seen.add("pkg:" + nm(inv_pkg, v))
+                        elif called(mod0 + v) and mod0 + v < len(img):
+                            seen.add("ovl:" + nm(inv_ovl, v))
+                        nb = blob[o] | blob[o + 1] << 8
+                        if nb <= bp:
+                            break
+                        bp, hops = nb, hops + 1
+                for s in seen:
+                    incl[s] += 1
+                if a.queue:
+                    pk = M.Pkg(m, w)
+                    qn = pk.word(S["_xt_qn"])
+                    raw = pk.read(S["_xt_q"], 8 * min(qn, 48)) if qn else b""
+                    q = tuple(struct.unpack("<%dh" % (4 * qn), raw)) if qn else ()
+                    if q != qseen:
+                        qlog.append((n, q))
+                        qseen = q
+                n += 1
+                if n == 40:
+                    m.key("Key" + key.upper(), down=False)   # the break, 20 ms on
+                if n % 20 == 0:
+                    if P.read()["DONE"]["last_ms"] > 0:     # the stopwatch: input -> drained
+                        break
+                    if n * a.step_us > 30e6:
+                        print("   gave up after 30 s")
+                        break
+            ms = a.step_us / 1000.0
+            p = P.read()
+            print("== key %s: %d samples, %.1f ms sampled; stopwatch: first %.1f done %.1f, rows %d"
+                  % (key, n, n * ms, p["FIRST"]["last_ms"], p["DONE"]["last_ms"], p["rows"]))
+            for t, q in qlog:
+                print("   @%6.1f ms queue %s" % (t * ms, [q[i:i + 4] for i in range(0, len(q), 4)]))
+            print("   SELF")
+            for k, c in selfc.most_common(a.top):
+                print("   %7.1f ms  %s" % (c * ms, k))
+            print("   INCLUSIVE")
+            for k, c in incl.most_common(a.top):
+                print("   %7.1f ms  %s" % (c * ms, k))
+            m.run()
+            guest(m, 2)
+
+
+if __name__ == "__main__":
+    main()

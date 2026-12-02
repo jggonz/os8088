@@ -13,6 +13,10 @@ unsigned char xu_wk[XU_WMAX], xu_wa[XU_WMAX], xu_wn[XU_WMAX], xu_wf[XU_WMAX];
 unsigned char xu_wfo[XU_WMAX], xu_wg[XU_WMAX];
 const char *xu_wl[XU_WMAX];
 static int xu_wkey[XU_WMAX];
+int xu_wfull, xu_wpeak;         /* widgets refused for a full table; the most built */
+#ifdef XU_WDEBUG
+static char xu_wdb[32];         /* the last build's count, shown in the status line */
+#endif
 int xu_nw, xu_dlg0, xu_fa, xu_fn;
 int xu_pa, xu_pn;               /* the control drawn pressed until mouse up */
 int xu_xk;                      /* content the next xu_add's key must cover */
@@ -129,7 +133,10 @@ int xu_add(int kind, int act, int n, int x, int y, int w, int h, const char *lab
 {
     int i, key, k;
     i = xu_nw;
-    if (i >= XU_WMAX) return -1;
+    if (i >= (xu_dlg && xu_dlg0 == XU_WMAX ? XU_WMAX - XU_DRES : XU_WMAX)) {
+        xu_wfull++;                     /* never silent (qa1-04) */
+        return -1;
+    }
     if ((flags & F_FOC) && !(flags & F_DIS) && act == xu_fa && n == xu_fn) flags |= F_FOCUS;
     if (act && act == xu_pa && n == xu_pn && !(flags & F_DIS)) flags |= F_PRESS;
     /* the room's focus is shown by F_ON (its ring), never by F_FOCUS: a click
@@ -184,6 +191,15 @@ void xu_build(void)
         xu_dr[0] = xu_wx[xu_dlg0]; xu_dr[1] = xu_wy[xu_dlg0];
         xu_dr[2] = xu_ww[xu_dlg0]; xu_dr[3] = xu_wh[xu_dlg0];
     }
+    if (xu_nw > xu_wpeak) xu_wpeak = xu_nw;
+#ifdef XU_WDEBUG
+    {
+        char *p;
+        p = xu_num(xu_cpy(xu_wdb, "W "), xu_nw);
+        p = xu_num(xu_cat(p, " pk "), xu_wpeak);
+        xu_num(xu_cat(p, " full "), xu_wfull);
+    }
+#endif
     for (i = xu_nw; i < xu_onw; i++) xu_inv(i);
 }
 
@@ -576,10 +592,14 @@ void xu_draw(int i)
         return;
     }
     /* the focus ring: 2 px INSIDE the rect (its extent stays the control's
-     * own), and only while the keyboard drives - a click moves the focus
-     * without a redraw. White; black on a 1 bpp cell's white face. */
-    if ((f & F_FOCUS) && xu_bykey && k != K_FIELD && w > 6 && h > 6) {
-        c = xu_mono() && k == K_CELL ? XT_C_BLACK : XT_C_WHITE;
+     * own; a cell's inside its selection ring), and only while the keyboard
+     * drives - a click moves the focus without a redraw. Gold, as Help
+     * says; black on a gold face (primary, selected) and on a 1 bpp light
+     * face; white on a 1 bpp dark one. */
+    if ((f & F_FOCUS) && xu_bykey && k != K_FIELD && w > 10 && h > 10) {
+        m = (f & (F_ON | F_PRIM)) && k != K_CELL;
+        c = xu_mono() ? (m || k == K_CELL ? XT_C_BLACK : XT_C_WHITE) : m ? XT_C_BLACK : XT_C_GOLD;
+        if (k == K_CELL) { x += 2; y += 2; w -= 4; h -= 4; }
         xu_ring(x, y, w, h, c, 0);
         xu_ring(x + 1, y + 1, w - 2, h - 2, c, 0);
     }
@@ -638,6 +658,46 @@ void xu_strip(int x, int y, int w, int h)
  * only the rules a strip touches; the room is the runtime's); nor is a
  * widget the open dialog's panel hides. 1 a box, 0 not one, -1 past the
  * table. Called under the lock once a slice: never draws, never invalidates. */
+/* qa1-14: the strip lies inside the open dialog's panel, which fills its
+ * face - the renderer composes no room under it. Resident: once a strip. */
+int xt_ui_covered(int x, int y, int w, int h)
+{
+    return xu_dlg && xu_ready && x >= xu_dr[0] + 1 && y >= xu_dr[1] + 1
+        && x + w <= xu_dr[0] + xu_dr[2] - 1 && y + h <= xu_dr[1] + xu_dr[3] - 1;
+}
+
+/* qa1-14: a typed character changed the Save dialog's name and nothing
+ * else but, at an empty name, whether Save is grey. The field's key moves
+ * by what the next build's xu_add will compute from the new text (k0:
+ * xu_lkey of the old one), Save's by its F_DIS, only they are invalidated,
+ * and no build runs: the echo is the field's strip. 0: build as before. */
+int xu_lkey(const char *s)
+{
+    return xu_strkey(s);
+}
+
+int xu_echo(int k0, int empty)
+{
+    int i, f, b;
+    if (xu_fa != A_FIELD || xu_pa == A_OK) return 0;
+    f = -1; b = -1;
+    for (i = xu_dlg0; i < xu_nw; i++) {
+        if (xu_wa[i] == A_FIELD) f = i;
+        else if (xu_wa[i] == A_OK) b = i;
+    }
+    if (f < 0 || b < 0) return 0;
+    xt_inv_keep = 1;                    /* no box moves */
+    xu_wkey[f] += (xu_strkey(xu_wl[f]) - k0) * 23;
+    xu_inv(f);
+    if (!empty != !(xu_wf[b] & F_DIS)) {
+        xu_wf[b] ^= F_DIS;
+        xu_wkey[b] += xu_wf[b] & F_DIS ? F_DIS * 13 : -(F_DIS * 13);
+        xu_inv(b);
+    }
+    xt_inv_keep = 0;
+    return 1;
+}
+
 int xt_ui_box(int i)
 {
     int k;
