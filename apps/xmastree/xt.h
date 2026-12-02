@@ -342,13 +342,15 @@ int  xt_ui_room_shown(void);
 /* platform verbs the UI may call (xt_platform.c) */
 void xt_pf_quit(void);
 void xt_pf_fullscreen(int on);
-/* XMASTREE-SPEC 14.5, the hand-off with XMASCGA.O88 (rt's side of it):
- * xt_swapped - XMASCGA handed us its scene at launch: once the bank is open
- * the UI calls xt_swap_take() (XT_F_OK: straight to the editor);
- * xt_pf_to_cga() - Decorate > Colour CGA Screen: the next wake, lock free,
- * gives the scene to XMASCGA.O88 and closes without asking. */
+/* XMASTREE-SPEC 14.5, the hand-off with XMASCGA.O88: the UI takes
+ * (xt_swap_take once its bank is open) and gives (from xt_wake); rt's side:
+ * xt_swapped - xt_swap_arg's answer, first in the entry proc (a launch BY a
+ * hand-off skips the memory refusal: the giver is still alive);
+ * xt_pf_release - free every art claim now, just before the give;
+ * xt_pf_reacquire - the give was refused: all of it is owed to the next wake. */
 extern int xt_swapped;
-void xt_pf_to_cga(void);
+void xt_pf_release(void);
+void xt_pf_reacquire(void);
 extern int xt_full;
 void os88_about(void *win);
 /* the 18.2 Hz pulse, after gkm_tick (never draws, never blocks). */
