@@ -177,6 +177,7 @@ int  xt_queue_busy(void);
 int  xt_queue_big(void);        /* 1 = a large repaint is in flight */
 #define XT_BIG_ROWS    64       /* ...more rows than this queued */
 int  xt_render_slice(void);     /* lock held, clip armed: 1 = more remains */
+int  xt_queue_meets(int x1, int y1, int x2, int y2);    /* a queued rect meets it */
 void xt_kick(void);             /* post a wake: the queue drains from onwake */
 void xt_flush(void);            /* lock-held callbacks: draw a slice NOW */
 int  xt_flush_room(void);       /* the UI's click, before its rebuild: the room

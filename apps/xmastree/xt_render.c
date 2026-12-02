@@ -62,12 +62,45 @@ static int xt_in_room(int x1, int y1, int x2, int y2)
  * every queued entry of the SAME side it overlaps - never a merge whose
  * union would straddle the room's edge, so a room strip never carries
  * chrome and a chrome strip never copies the room. */
+/* qa1-17: the queue is full - the new rect (xt_nr) absorbs the queued entry
+ * of the same side whose union with it grows least (by half perimeter: no
+ * long), never one whose chrome union would meet the room. 0: none. */
+static int xt_nr[4];
+static int ovl_xt_q_absorb(int in)
+{
+    int i, g, bg, a0, a1, a2, a3;
+    int *p, *best;
+    best = 0; bg = 32767;
+    for (i = 0; i < xt_qn; i++) {
+        p = xt_q[i];
+        a0 = p[0]; a1 = p[1]; a2 = p[2]; a3 = p[3];
+        if (xt_in_room(a0, a1, a2, a3) != in) continue;
+        g = a0 + a1 - a2 - a3;                  /* minus its half perimeter... */
+        if (xt_nr[0] < a0) a0 = xt_nr[0];
+        if (xt_nr[1] < a1) a1 = xt_nr[1];
+        if (xt_nr[2] > a2) a2 = xt_nr[2];
+        if (xt_nr[3] > a3) a3 = xt_nr[3];
+        if (!in && xt_meets_room(a0, a1, a2, a3)) continue;
+        g += a2 + a3 - a0 - a1;                 /* ...plus the union's: the growth */
+        if (g < bg) { bg = g; best = p; }
+    }
+    if (!best) return 0;
+    if (best[0] < xt_nr[0]) xt_nr[0] = best[0];
+    if (best[1] < xt_nr[1]) xt_nr[1] = best[1];
+    if (best[2] > xt_nr[2]) xt_nr[2] = best[2];
+    if (best[3] > xt_nr[3]) xt_nr[3] = best[3];
+    p = xt_q[--xt_qn];
+    best[0] = p[0]; best[1] = p[1]; best[2] = p[2]; best[3] = p[3];
+    return 1;
+}
+
+#define nr xt_nr
 static void xt_inval1(int x1, int y1, int x2, int y2)
 {
     int i, j, in, ov, u0, u1, u2, u3;
-    static int nr[4];
     nr[0] = x1; nr[1] = y1; nr[2] = x2; nr[3] = y2;
     in = xt_in_room(x1, y1, x2, y2);
+again:
     i = 0;
     while (i < xt_qn) {
         ov = xt_q[i][0] <= nr[2] && nr[0] <= xt_q[i][2]
@@ -88,13 +121,27 @@ static void xt_inval1(int x1, int y1, int x2, int y2)
         }
         i++;
     }
-    if (xt_qn == XT_Q_MAX) {            /* full: the whole window, once */
-        xt_qn = 0;
+    if (xt_qn == XT_Q_MAX) {            /* full (qa1-17): never the whole window - */
+        if (ovl_xt_q_absorb(in)) goto again;    /* the entry it grows least joins it */
+        xt_qn = 0;                      /* (none on its side) */
         xt_invalidate_all();
         return;
     }
     for (j = 0; j < 4; j++) xt_q[xt_qn][j] = nr[j];
     xt_qn++;
+}
+
+#undef nr
+
+/* qa1-17 (3): does any queued rect meet this one? */
+int xt_queue_meets(int x1, int y1, int x2, int y2)
+{
+    int i, *p;
+    for (i = 0; i < xt_qn; i++) {
+        p = xt_q[i];
+        if (p[0] <= x2 && x1 <= p[2] && p[1] <= y2 && y1 <= p[3]) return 1;
+    }
+    return 0;
 }
 
 /* Add a display rect; x1/x2 are rounded out to whole bytes, the rect is cut
