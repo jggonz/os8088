@@ -323,9 +323,9 @@
   "sources": [
    "kernel/ctrl.inc"
   ],
-  "stamped": "d5425f212",
+  "stamped": "c3f78a768",
   "strings": "841ecd84ecac7f67",
-  "why": "Documented the Display page on a lone CGA, its Ink button and the session lifetime on a small kernel."
+  "why": "Checked the Dock page labels and controls and documented its initial CGA selections and saved choices."
  },
  "CWORD": {
   "sources": [],
@@ -391,9 +391,9 @@
   "sources": [
    "kernel/dockmod.inc"
   ],
-  "stamped": "e4576a70",
+  "stamped": "c3f78a768",
   "strings": "075d3ddf5a3a826e",
-  "why": "first stamp: every page written and reviewed for the project guide, 2026-10-17"
+  "why": "Checked CGA dock startup, saved edge and auto-hide choices, and module lifetime against the boot and Control Panel paths."
  },
  "DOCS": {
   "sources": [],
@@ -535,9 +535,9 @@
   "sources": [
    "apps/frotz"
   ],
-  "stamped": "9deeee7d",
-  "strings": "d537d1f582955449",
-  "why": "Save/Restore Game greyed outside the story's own prompt; Story > Start/Stop Transcript works (stream 2, SCRIPT.TXT on Enter); .SAV double-click refusal; refusal under the splash"
+  "stamped": "bbdc466bf",
+  "strings": "a586fb99696a87b1",
+  "why": "Documented the CGA Read Scrollback action, navigation, return to the story and F2 redraw option."
  },
  "FSCHECK_DRV": {
   "sources": [
@@ -1088,9 +1088,9 @@
   "sources": [
    "apps/runcpm"
   ],
-  "stamped": "35b8a2a59",
-  "strings": "e01101ca9b8aaf81",
-  "why": "Internal only: the raise-cache promise (SPEC 74.7) and its host test. No menu, message or behaviour a user reads changed"
+  "stamped": "c68da4582",
+  "strings": "5349b1451f956fca",
+  "why": "Checked the V20/V30 banner and Alt-N native .COM loader against the shipped RunCPM disk and documented both launch paths."
  },
  "SALES_SLK": {
   "sources": [],

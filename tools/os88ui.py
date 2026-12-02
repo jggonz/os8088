@@ -557,6 +557,11 @@ class UI:
         if top is not None and top.i == w.i:
             return w
         pt, how = self._raise_point(w)
+        if (how == "dock tile" and geom.ARM == "big"
+                and self._byte("dock_side") == 0 and self._word("dock_thk") == 1):
+            self.mo.to(pt[0], self._word("vid_ph") - 1)
+            self._wait(lambda: self._byte("dock_up"), "the bottom Dock to open",
+                       limit)
         self.mo.click(pt[0], pt[1], settle=0)
         self._wait(lambda: (lambda f: f is not None and f.i == w.i)(self.front()),
                    "window %r to come to the front (clicked its %s at %r)"
@@ -580,7 +585,7 @@ class UI:
             over = z[z.index(w.i) + 1:]
             byslot = {o.i: o for o in self.windows()}
             above = [byslot[i] for i in over if i in byslot and byslot[i].visible]
-        y = w.y + geom.TITLE_H // 2
+        y = w.y + w.title_h // 2
         # ...between the two boxes, and stepped in 4s from the middle
         # outwards, so a bar that is only partly covered is still hit near
         # its centre where a stray pixel of a neighbour cannot matter.
@@ -716,7 +721,7 @@ class UI:
             vx1 = None
         want = (geom.snapx(x, bool(w.flags & geom.WF_NOSNAP), span, vx1), y)
         gx = w.x + w.w // 2
-        gy = w.y + geom.TITLE_H // 2
+        gy = w.y + w.title_h // 2
         self._grab(w, gx, gy)
         self.mo.to(gx + (x - w.x), gy + (y - w.y), l=True)
         # **THE OUTLINE HAS TO CATCH THE POINTER BEFORE THE RELEASE**, as an
@@ -1061,7 +1066,7 @@ class UI:
     # =========================================================================
     # drives, folders and files (SPEC.md 19, 22, 26)
     # =========================================================================
-    def _fsblk(self, w):
+    def _fsblk(self, w, kind=None):
         """The linear address of a window's own KD_POOL state block, or None.
 
         window slot -> wm_owner -> instance -> I_SPTR, which is the route the
@@ -1075,6 +1080,8 @@ class UI:
         if inst == 0xFF:
             return None
         rec = self._S("inst_tab") + inst * geom.I_RECSZ
+        if kind is not None and self.m.read(rec + geom.I_KIND, 1)[0] != kind:
+            return None
         blk = _u16(self.m.read(rec + geom.I_SPTR, 2))
         return None if not blk else (geom.KERNEL_SEG << 4) + blk
 
@@ -1097,7 +1104,7 @@ class UI:
         instance -> I_SPTR, which is that kind's KD_POOL block (FS_SIZE
         wide for the Disk kind).
         """
-        base = self._fsblk(w)
+        base = self._fsblk(w, kind=geom.KIND_FILES)
         if base is None:
             return None
         b = self.m.read(base + geom.FS_CWD, geom.FS_MOK - geom.FS_CWD + 1)
@@ -1179,7 +1186,7 @@ class UI:
 
 
     def open_drive(self, letter="B", limit=T_WINDOW):
-        """Double-click drive `letter`'s desktop zone; answer its Disk window.
+        """Open the root by its desktop zone, or raise it if the zone is covered.
 
         BY LETTER, NEVER BY ORDINAL. A zone's position is its volume's place
         among the SHOWN ones, so a machine whose B: was retired by SPEC.md
@@ -1245,9 +1252,34 @@ class UI:
         # same hazard `raise_window` handles for title bars, one layer down,
         # and it is worth naming rather than timing out: rdmove met it with a
         # "Heap Compaction" window over the RAM disk's zone.
-        over = [w for w in self.windows()
-                if w.visible and w.covers(x, y)]
-        if over and not there():
+        wins = self.windows()
+        over = [w for w in wins if w.visible and w.covers(x, y)]
+        if over:
+            # The already-open root has its own title and dock tile. Raising
+            # it keeps other instances alive and never clicks through a window.
+            folders = []
+            for w in wins:
+                fs = self.fs_of(w)
+                if fs is not None and fs[0] == drv and fs[2]:
+                    if fs[1] == 0:
+                        return self.raise_window(w, limit=limit)
+                    folders.append(w)
+            if folders:
+                # The drive is open in a subfolder. Its normal parent entries
+                # lead to the root even when its own window covers the icon.
+                w = self.raise_window(folders[0], limit=limit)
+                seen = set()
+                fs = self.fs_of(w)
+                while fs is not None and fs[0] == drv and fs[2]:
+                    if fs[1] == 0:
+                        return w
+                    if fs[1] in seen:
+                        break
+                    seen.add(fs[1])
+                    w = self.open("..", expect="nav", win=w, limit=limit)
+                    fs = self.fs_of(w)
+                raise UIError("the parent links did not reach drive %s:'s root"
+                              % letter.upper())
             raise UIError(
                 "drive %s:'s desktop zone at (%d,%d) is COVERED by %r, so a "
                 "double-click there goes to that window and the drive cannot "
@@ -1498,7 +1530,7 @@ class UI:
     def row_xy(self, win, row):
         """The centre of visible row `row` in a Disk window (SPEC.md 22)."""
         return (win.x + 1 + FM_ROW_X,
-                win.y + geom.TITLE_H + 1 + geom.FM_ROW_Y0
+                win.y + win.title_h + 1 + geom.FM_ROW_Y0
                 + row * geom.FM_ROW_H + geom.FM_ROW_H // 2)
 
     def open(self, name, expect="auto", limit=None, win=None):
@@ -1673,7 +1705,7 @@ class UI:
         else:
             w = self.disk_window()
         for p in parts:
-            w = self.open(p, limit=limit)
+            w = self.open(p, limit=limit, win=w)
         return w
 
     # =========================================================================
@@ -1728,7 +1760,7 @@ class UI:
         CH_DRIVE (SPEC.md 38.3) - fm_rgt + 5, 20px apart, off the window."""
         w = win if win is not None else self.chooser()
         cx = w.x + 1
-        cy = w.y + geom.TITLE_H + 1
+        cy = w.y + w.title_h + 1
         rgt = cx + (w.w - 2 - geom.FM_CHCOLW) - 1
         return (rgt + 5 + geom.FM_BTN_W // 2,
                 cy + 2 + 20 * k + geom.FM_BTN_H // 2)

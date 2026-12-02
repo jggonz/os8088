@@ -4778,8 +4778,9 @@ hand-down), kern_emu's `vmm_boot_x` (§9.11.2), and the Dock's boot geometry
 with its own `bvw_` pair) and its one-byte `drv_boot_x` rung. The adapter
 switch reaches the one probe body it shares with the first tick, `bvs_apply`,
 by `B2CALL` in VSW_SWITCH's and VSW_DISP's `bvs` arms (through a 4-byte blob
-door `bvs_apply_f` until BOOT3-PLAN 16.17 gave the body its own `retf`); `drv_boot_x` and `ovc_load` reach `bvs_switch`,
-`bdk_apply` and `xm_boot_x` by `B3CALL` and `bvs_disp_init` near. `kmain_o`
+door `bvs_apply_f` until BOOT3-PLAN 16.17 gave the body its own `retf`). The
+boot calls `bvs_switch` and `xm_boot_x` by `B3CALL` and `bvs_disp_init` near.
+It applies the initial dock directly (§30.5), before any windows exist. `kmain_o`
 `B2CALL`s what it still calls in the blob: `vid_init`, `splf_step`, the
 mouse and drive captions and `spl_finish`. `SPLGATE`/`SPLGATE1`/`SPLSTUB` and
 `spl_gate` went with their last sites (§2.9.5.2): **−22 bytes of `.text`**
@@ -20780,7 +20781,7 @@ drag, a fullscreen bracket) is applied when it next runs.
 
 ## 11. wm.inc — windows
 
-Window record, `WIN_SIZE` bytes (50 on kern_big, 47 on kern_small), fixed offsets.
+Window record, `WIN_SIZE` bytes (52 on kern_big, 49 on kern_small), fixed offsets.
 **Kernel size pass 19 (R14) took every handler word out of it**: they are the
 window's CLASS's, in the window's own segment (§11.104), and the record keeps
 the one pointer.
@@ -20831,7 +20832,8 @@ W_SUEXT  equ W_SIDE+22 ; 4 bytes: the raise cache's band extents (§11.96.11)
 W_WKQ    equ W_SIDE+26 ; byte: WKQ_NONE / WKQ_RING / WKQ_EATEN (§74.1)
 W_PKIND  equ W_SIDE+27 ; byte, KERN_BIG only: adapter kind last sized for
                        ; (§11.100.4)
-WIN_SIZE equ 50  ; on kern_big, 47 on kern_small (which stops at W_WKQ).
+W_TITLEH         ; final word on either kernel: effective framed title height (§11.95)
+WIN_SIZE equ 52  ; on kern_big, 49 on kern_small.
                  ; `apps/os88api.inc` publishes no WIN_SIZE at all: the
                  ; stride differs between the two shipping kernels and no
                  ; package may stride this table. Asserted <= 127, so every
@@ -23704,6 +23706,22 @@ could not fit a CGA at all. TeXPad, the Browser and Word are the three, and
 all three do.
 
 ### 11.95 Double-clicking a title bar zooms a resizable window
+
+On a CGA display, the first show of a resizable, framed window opens it
+at the negotiated standard rectangle. The kernel banks its fitted opening
+rectangle for the ordinary title-bar restore. It fits the hidden record
+before taking any save-under or painting, so a new window appears once.
+A raise or restore from the dock keeps the user's current rectangle.
+
+The class may append a layout word at byte 30, after all thirteen callback
+slots. Bit 0 (`WC_LIVE_INSET`) declares that this window uses
+`OSAPI_WM_CONTENT` and `OSAPI_WM_GEOM` for its actual client geometry.
+The framed title inset for such a window is 16 pixels on CGA and 18 on the
+other displays. A missing layout word reads as zero. Old kernels dispatch
+only through byte 28, so a package can use the declaration on either
+kernel. `TITLE_H` remains 18 for classes that omit the declaration.
+Disk, Notepad, Word and Frotz use the live inset for their document windows.
+The caption and buttons stay centered in the bar, including hit feedback.
 
 **Two presses on the same title bar inside `UI_TDBLT` (9) ticks toggle that
 window between the two states the Macintosh names**: the **standard state**,
@@ -27151,6 +27169,7 @@ WC_ONSIZE    equ 22  ; the resize negotiator (11.1)
 WC_ONTIMER   equ 24  ; kern_big's: 13.9
 WC_ONDRAG    equ 26  ; kern_big's: 13.8.2
 WC_ONWHEEL   equ 28  ; kern_big's: 13.18
+WC_LAYOUT    equ 30  ; optional data word: WC_LIVE_INSET (§11.95)
 ```
 
 A slot at or past `WC_LEN`, or a 0, is "no handler", so a class names only
@@ -73784,6 +73803,12 @@ DOCK_P_RIGHT  equ 2
 DOCK_F_AUTO   equ 4             ; bit 2: hide it (30.6)
 ```
 
+With no saved `DK` choice, a CGA primary starts with the bottom Dock
+auto-hidden, reserving one scan line. Other primaries start with the bottom
+strip visible. The boot reader resolves this after the saved display
+selection. An explicit `DK` value wins, including a saved zero. If the
+module cannot load, the basic visible bottom strip remains usable.
+
 Advanced Dock behavior lives in optional `DOCK.DRV`, using §2.8's loader,
 build/layout validation and pinned module claim. Bottom placement without
 auto-hide needs no Dock module. Applying a non-default setting loads it once;
@@ -82997,8 +83022,7 @@ the adapter under it, so the arithmetic is resident - `desk_rowcalc_x`, in
 nothing resident ever called it, so it is desk.inc's `DESK_ROWCALC` macro,
 expanded where its callers are - `wm_rowcalc` in `CTRL.DRV` (Set Primary,
 the Dock page, the arrangement row) and `bvw_rowcalc` for the boot (kmain_o,
-after `desk_init` returns and again after `drv_boot`, the blob's `bvs_switch`
-and `bdk_reflow`). On kern_big and kern_emu the boot's GEOMETRY half is
+after `desk_init` returns and again after `drv_boot`, and the boot's `bvs_switch`). On kern_big and kern_emu the boot's GEOMETRY half is
 `cfx_grid` in `.boot3`, past `b3_live` (the blob had nine bytes), and
 `bvw_rowcalc` is a far call to it followed by the reflow; kern_mega's blob
 took the whole copy until BOOT3-PLAN wave 1, and since then is kern_big's
@@ -83021,12 +83045,10 @@ pass 15 carries its own copy, `wm_rowcalc`).
 docs/plans/completed/ksp13/dispsw.md). Setting a new PRIMARY is the Display
 page's alone at run time; the other caller is the BOOT, where `drv_boot`
 applies `SYSTEM.CFG`'s adapter and Dock setting and `kmain_o` arranges the
-displays. So `vid_switch`, `vid_blank`, `vid_avail_test`, `vid_disp_init`,
-`vid_disp_other`, `wm_refit` and the Dock page's `dock_apply`/`dock_reflow`
-(§30.5) are each written once as a macro and expanded twice - into the
-panel's image, and into the boot blob (`bvs_`/`bvw_`/`bdk_`, given back at
-`mem_unblob`), each copy reaching the kernel through its own `KGO_PAIR` hop
-- which is `DRV_ATTACH`'s trade (§51). `vid_equip` and `vid_desk_union` have
+displays. The switch, blank, availability, and dual-display routines have a boot
+expansion in `.boot3`. The boot only installs the selected dock, publishes
+its geometry and recalculates the drive grid. Window refit and cache
+invalidation are live Control Panel operations. `vid_equip` and `vid_desk_union` have
 a THIRD caller that may not need the panel - EXTD.DRV's restore when a
 fullscreen program leaves an extended desktop (§39.18) - so they are
 expanded a third time, into EXTD.DRV (`ext_`). 399 resident bytes for a
@@ -120204,6 +120226,15 @@ Only `cpu_info` stays in `.text` — it is API slot 0x0101, an inline cell
 that IS the one word read (§20.3), and answers all
 session.
 
+On tier zero, the boot overlay tests `AAD 16` with AH=1 and AL=0.
+Intel multiplies AH by the operand and returns 16. The NEC V20/V30 uses
+radix ten and returns 10. In the latter case `OSAPI_CPU_INFO` reports
+`CPU_F_NEC` (AH bit 5, 20h). AL stays `CPU_8086`. The bit identifies the
+NEC family among the supported XT processors.
+The probe uses 8086 instructions and needs neither a timer interrupt nor a
+writable vector. A consumer requiring 8080 execution must also establish
+that the processor implements the mode. Some later NEC cores omit it.
+
 ### 60.2 The tier is INFORMATION, not permission (binding)
 
 Nothing branches on `[cpu_tier]` to decide whether the store above 1MB is
@@ -120402,6 +120433,22 @@ keeps a **scrollback ring in a heap claim**, so the scroll bar is real and
 `PgUp`/`PgDn` work. Those two keys belong to the interpreter at all times and
 are taken before the input ring, so a story reading a character cannot swallow
 them.
+
+On a CGA with a text story and scrollback memory, **Story > Read Scrollback**
+(or Alt+Enter) opens the lower window's retained lines and current line in a
+640×200 exclusive reader. The interpreter pauses until Esc or Alt+Enter.
+The reader starts at the latest text, wraps stored lines wider than 80
+characters, and uses Up/Down for one text row, PgUp/PgDn for 25 rows and
+Home/End for the ends. Its position is independent of the window's scrollbar.
+
+In mode 06h, one arrow step presents four successive **two-scanline** moves.
+Each move writes the incoming 80-byte strip in each of the two 8 KiB banks,
+then sets the 6845 start address (R12:R13, in words) for vertical retrace.
+Both the origin and each strip wrap at the bank boundary, including a split
+inside a strip. F2 switches to fixed-origin redraw at the current position
+for cards with different wrap behaviour. Page jumps redraw at origin zero.
+Leaving the reader restores origin zero before §53 restores the desktop.
+
 
 **Nothing repaints more than it changed.** A new line is an `OSAPI_GFX_SCROLL`
 plus one repainted row, never a window repaint — `PERFORMANCE.md` Part 5 is the
@@ -143610,7 +143657,7 @@ surface names ONE RunCPM file:
 
 | what | from |
 |---|---|
-| the boot banner, the exit text, the load sequence — the banner's `Built` line is the pinned upstream commit's date, **`e698e8ab59c2de915b23be7f5b146a5c621f5c76` (2026-07-21 20:43:19 −0400)**, not `__DATE__`/`__TIME__` (a build stamp would break the byte-for-byte rebuild); `tools/getruncpm.py`'s pin is the same hash, so the two cannot drift. **Four stated deviations**: that `Built` line; `CPU is 8086 native` (this core's own `CPU_IS`); the clock estimate's two decimals and smaller burst; and **`FILEBASE is ./` is not printed** — every desktop build defines `FILEBASE` (`abstraction_posix.h` `"./"`, `abstraction_windows.h` `".\"`) and `main.c` 96–99 prints it after the CCP line, but the base here is the launch folder and a package has no path string to name it by | `RunCPM/main.c` (66–105, 125–137), `cpu_mhz.h` |
+| the boot banner, the exit text, the load sequence — the banner's `Built` line is the pinned upstream commit's date, **`e698e8ab59c2de915b23be7f5b146a5c621f5c76` (2026-07-21 20:43:19 −0400)**, not `__DATE__`/`__TIME__` (a build stamp would break the byte-for-byte rebuild); `tools/getruncpm.py`'s pin is the same hash, so the two cannot drift. **Four stated deviations**: that `Built` line; `CPU is 8086 native` (this core's own `CPU_IS`) or `CPU is NEC V20/V30 (Alt-N: native 8080)` after a verified mode switch; the clock estimate's two decimals and smaller burst; and **`FILEBASE is ./` is not printed** — every desktop build defines `FILEBASE` (`abstraction_posix.h` `"./"`, `abstraction_windows.h` `".\"`) and `main.c` 96–99 prints it after the CCP line, but the base here is the launch folder and a package has no path string to name it by | `RunCPM/main.c` (66–105, 125–137), `cpu_mhz.h` |
 | version, CCPHEAD, the memory layout constants (TPA 60K, BDOS 0xEC00 = TPASIZE×1024−1024, BIOS 0xFE00, CCP 0xE400 = BDOS−0x800) | `RunCPM/globals.h` |
 | page zero, the BIOS/BDOS jump pages, RST 08h/10h handoff, DPB/DPH | `RunCPM/cpm.h` `_PatchBIOS`/`_PatchCPM` |
 | BIOS entries BOOT..SECTRAN and their register answers | `RunCPM/cpm.h` `_Bios` |
@@ -144076,6 +144123,34 @@ by `os88_onkey`. Every callback that can run (paint, key, click —
 so a wake `os88_wm_wake` refused with −1 (the 16-record event ring full of
 other events, nothing posted) cannot park a running machine past the next
 paint, key or click.
+
+#### Native 8080 transient programs on the NEC V20/V30
+
+Alt+N at an idle or blocked prompt loads a named 8080 .COM through the
+same A/0 and launch-folder search as Alt+L. It requires the §60.1
+`CPU_F_NEC` signature and a package-local BRKEM/RETEM round trip which
+exchanges two registers in 8080 mode. Ordinary CCP commands and Alt+L
+run the Z80 core.
+Warm boot restores the Z80 CCP. Choosing an 8080 binary is explicit since a
+.COM has no CPU tag and the two processors differ even on arithmetic flags.
+
+RunCPM copies bounded straight-line guest instructions to its own code
+segment. The NEC fetches them there and accesses data and the guest stack
+through the 64 KB guest segment. A memory write ends the block so the next
+fetch sees self-modified code. Control transfers, console and disk handoffs,
+virtual ports and interrupt enables stay under RunCPM's control. An
+undocumented opcode ends the transient with its address. Each UI wake runs
+at most 64 blocks. A read-only loop of up to six bytes followed by a
+conditional jump to its start can execute eight iterations per block.
+The package restores x86 execution before re-enabling interrupts.
+The package saves and restores the software vectors it borrows under that
+same interrupt mask. No borrowed vector or cached physical address survives a slice.
+
+`tests/rcv20.py` runs an 8,192-iteration arithmetic loop through both loaders,
+checks the result, and copies a .COM with Digital Research PIP. On MartyPC's
+4.77 MHz V20 profile the loop took 495 ms in 8080 mode and 1,155 ms in the
+Z80 interpreter, timed by BDOS 248 in 55 ms ticks. Physical V20 timing
+remains unmeasured.
 
 ### 74.1 The kernel additions: a UI-task wake, and a quiet goto that moves the instance
 
@@ -146177,10 +146252,8 @@ disk.
 
 **It qualifies on ONDEMAND-PLAN §1's own test.** The pick happens on the
 Theme page, which is itself `CTRL.DRV` module code read off the system disk
-when the panel opened; and at boot the settings reader calls `thm_set` where
-it calls `bdk_apply` and `bxf_sync` (the boot's `DOCK_APPLY` and
-`EXF_SYNC` instances, the blob's and `.boot3`'s since BOOT3-PLAN wave 2),
-with the boot volume mounted.
+when the panel opened. The boot also applies the theme, dock and display
+settings with the boot volume mounted.
 
 **A refusal is `CF = 1` out of `thm_set`, and something else stands.** When
 the module cannot be mounted — no system disk, no heap, an image from another

@@ -2670,6 +2670,27 @@ class _Screen(object):
         lit = self._band()
         return sum(lit[self.h - DOCK_H:]) / float(self.w * DOCK_H)
 
+    @property
+    def hidden_cga_dock(self):
+        # On the 200-line desktop, the closed dock is one black scan line.
+        # The three rows above show desktop dither (half their pixels lit).
+        if (self.w, self.h) != (640, 200):
+            return False
+        lit = self._band()
+        if lit[-1] >= self.w * 0.1:
+            return False
+        if all(self.w * 0.4 < row < self.w * 0.6 for row in lit[-4:-1]):
+            return True
+        # An autostarted window or wallpaper can cover the dither. Keep the
+        # on-glass menu and last-row tests, and confirm the actual band edge
+        # and bottom auto-hide setting on the running kernel in that case.
+        try:
+            m = self._m
+            return (m.read(m.sym("vid_dock_y0"), 2) == b"\xc7\x00" and
+                    m.read(m.sym("dock_cfg"), 1) == b"\x04")
+        except (AttributeError, KeyError, OSError, RuntimeError, MartyError):
+            return False
+
     def __repr__(self):
         return ("menu field %.0f%% lit, its rule %.0f%%, dock strip %.0f%%"
                 % (100 * self.field, 100 * self.rule, 100 * self.dock))
@@ -2905,11 +2926,12 @@ def desktop_up(s):
 
         POST text     0.26  0.25  0.25      (the rule is what rejects this)
         splash        0.00  0.00  0.00
-        CGA desktop   0.93  0.00  0.96
+        CGA, dock up  0.93  0.00  0.96
+        CGA, hidden   0.93  0.00  0.48  (last row black, desktop above)
         Herc desktop  0.94  0.00  0.96
         VGA desktop   1.00  0.00  0.96
     """
-    return s.field > 0.8 and s.rule < 0.1 and s.dock > 0.8
+    return s.field > 0.8 and s.rule < 0.1 and (s.dock > 0.8 or s.hidden_cga_dock)
 
 
 # `desktop_up` IS the public name - it was `bar_up`, and it is a predicate
@@ -4185,8 +4207,8 @@ def _settle_spent(m, prog, budget, gate, seen, t0):
         raise MartyError(
             "the os8088 desktop never appeared in %.0f GUEST seconds "
             "(%.0fs of host time) - the last screen was %s, against a "
-            "desktop's 93+/0/96. This machine never finished booting, "
-            "so nothing below would mean what it says. The budget is "
+            "desktop's lit menu field, dark rule and visible or auto-hidden dock. "
+            "The budget is "
             "the guest's own clock, so this is not the box being busy. "
             "See the MartyPC log." % (spent, host, seen)) from None
     if saver_running(m):

@@ -1037,18 +1037,13 @@ section .text
 
     %2 cur_unlazy               ; 1. the cursor's save-under is the old
     call %1 %+ _blank           ; geometry's - and so is the tube we are
-%ifdef KERN_SMALL               ; walking away from, and so is every raise
- %ifnidn %1, bvs                ; (the boot's bvs is kern_big's alone: said
-    KSWN wm_su_drop_all         ; so os88ovlchk's B4, which keeps both arms
- %endif                         ; of a %ifdef, sees no `.boot3` near call
-%else                           ; to `.text`) in this image on kern_small
-    %2 wm_su_drop_all           ; (resident on kern_big: OSAPI_THM_SET's too)
+%ifnidn %1, bvs                 ; walking away from. No window exists on boot.
+ %ifdef KERN_SMALL
+    KSWN wm_su_drop_all
+ %else
+    %2 wm_su_drop_all           ; the live windows have old-adapter save-unders
+ %endif
 %endif
-                                ; cache (SPEC.md 39.14.8.1): wm_su_ck compares
-                                ; RECTS, and a window small enough to fit both
-                                ; geometries does not move while the pixels
-                                ; behind it change card, stride and possibly
-                                ; plane count
 
     mov [vid_kind], al          ; 2. republish the geometry
     call %1 %+ _equip           ; (this image's own: VSW_EQUIP)
@@ -1073,7 +1068,9 @@ section .text
                                 ; (SPEC.md 30.5.1)
 %endif
     call %3 %+ _rowcalc         ; 4. the two things vid_apply does not own
-    call %3 %+ _refit           ; (desk.inc's DESK_ROWCALC: this image's own)
+%ifnidn %1, bvs
+    call %3 %+ _refit           ; the live Control Panel switch re-fits open windows
+%endif                          ; the boot switch precedes the first window
 %ifdef KERN_BIG
     push ax                     ; ...and the THEME, which can be a fact about
     mov al, [thm_kind]          ; the adapter: SPEC.md 76.12's Color theme is

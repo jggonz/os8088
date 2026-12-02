@@ -10989,7 +10989,7 @@ np_tpl:
 %else
   %define NP_C_WHEEL 0
 %endif
-    OS88_CLASS np_cls, WF_SIZABLE | WF_SAVEU | WF_1BPP, PAINT, np_paint, \
+    OS88_CLASS np_cls, WF_SIZABLE | WF_SAVEU | WF_1BPP, LAYOUT, WC_LIVE_INSET, PAINT, np_paint, \
                ONKEY, np_onkey, ONCLICK, np_onclick, ABOUT, NP_C_ABOUT, \
                ONWAKE, np_onwake, ONCLOSE, np_onclose, ONMOUSEUP, NP_C_UP, \
                ONTIMER, NP_C_TIMER, ONDRAG, NP_C_DRAG, ONWHEEL, NP_C_WHEEL

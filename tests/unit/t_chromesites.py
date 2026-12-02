@@ -48,19 +48,20 @@ REG = {
     ("kernel/wm.inc", None, 0): (DEF, "WF_FULL's own equ"),
     ("kernel/wm.inc", None, 1): (DEF, "WM_CHROMELESS's kern_big arm: the word test of WF_FULL | WF_DESK"),
     ("kernel/wm.inc", None, 2): (DEF, "WM_CHROMELESS's kern_small arm: the byte test, unchanged"),
-    ("kernel/wm.inc", "%1_refit", 0): (FULLONLY, "the latch's refit to its display (WM_REFIT: wm_refit and the boot's bvw_refit)"),
+    ("kernel/wm.inc", "%1_refit", 0): (FULLONLY, "the latch's refit to its display (Control Panel wm_refit)"),
     ("kernel/wm.inc", "wm_raise", 0): (FULLONLY, "the INCOMING window covers the screen; a desk window is never raised"),
     ("kernel/wm.inc", "wm_snap_want", 0): (FULLONLY, "a desk window KEEPS the 8-pixel snap: W_X = 7 mod 8 puts its face on the byte grid"),
     ("kernel/wm.inc", "wm_snap_want", 1): (DEF, "the one-byte-test assertion"),
     ("kernel/wm.inc", "wm_snap_want", 2): (DEF, "...and its message"),
     ("kernel/wm.inc", "wm_fullscreen", 0): (FULLONLY, "the latch's own setter"),
     ("kernel/wm.inc", "wm_hit", 0): (CHROMELESS, "every point is content: no title, no boxes"),
-    ("kernel/wm.inc", "wm_frame_rect", 0): (CHROMELESS, "occupied and clip bounds use the bare frame with no drop shadow"),
+    ("kernel/wm.inc", "wm_show_b", 0): (CHROMELESS, "only framed windows get the initial CGA title-bar zoom"),
+    ("kernel/wm.inc", "wm_frame_rect", 0): (CHROMELESS, "a chromeless window has no outside frame stroke"),
     ("kernel/wm.inc", "wm_dmg_shadowed", 0): (CHROMELESS, "no shadow to owe"),
     ("kernel/wm.inc", "wm_content", 0): (CHROMELESS, "the frame IS the content"),
     ("kernel/wm.inc", "wm_geom", 0): (CHROMELESS, "...and so is its size"),
     ("kernel/wm.inc", "wm_clip_set", 0): (CHROMELESS, "the region is seeded with the frame"),
-    ("kernel/wm.inc", "wm_dmg_vacate", 0): (CHROMELESS, "vacating a bare frame leaves no shadow to repair"),
+    ("kernel/wm.inc", "wm_dmg_vacate", 0): (CHROMELESS, "a chromeless window vacates only its frame"),
     ("kernel/wm.inc", "wm_draw_title", 0): (CHROMELESS, "no title bar to draw"),
     ("kernel/wm.inc", "wm_chrome_relit_x", 0): (CHROMELESS, "no boxes to have lit"),
     ("kernel/wm.inc", "wm_title_set", 0): (CHROMELESS, "a retitle draws nothing"),
@@ -85,7 +86,7 @@ REG = {
 
 LABEL = re.compile(r"^([A-Za-z_][\w]*):")
 # ...and a label a MACRO pastes (`%1 %+ _refit:` - wm.inc's WM_REFIT, written
-# once for CTRL.DRV's wm_refit and the boot blob's bvw_refit): the routine is
+# for CTRL.DRV's wm_refit): the routine is
 # named `%1` plus its suffix, which is every expansion of it at once
 TLABEL = re.compile(r"^%1\s*%\+\s*(\w+):")
 MACRO_USE = re.compile(r"^\s*WM_CHROMELESS\s+(\w+)\s*$")

@@ -103,8 +103,18 @@ def run(machine):
     with os88ui.boot(os.path.join(BDIR, "os8088-360.img"),
                      apps=os.path.join(BDIR, "apps360.img"),
                      machine=machine, quick=True) as ui:
-        ui.open_drive("A")
-        w = ui.open_drive("B")
+        def open_window(letter):
+            win = ui.open_drive(letter)
+            if win.x == 0 and win.w == ui._word("vid_pw"):
+                ui.mo.dblclick(win.x + 60, win.y + win.title_h // 2)
+                ui._wait(lambda: ui._rect(win.i)[2] < win.w,
+                         "the CGA Disk to restore its fitted rectangle", 15.0)
+                ui.still()
+                return ui._refresh(win)
+            return win
+
+        open_window("A")
+        w = open_window("B")
         # move_window waits for the drag to FINISH and not just for the record
         # to read the drop: wm_dc_take puts the record back at the old place
         # for the length of its pixel save (SPEC.md 11.96.12), and a soak once

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v20boot - os8088 boots and runs on a NEC V20, and calls it an 8086.
+"""v20boot - os8088 boots and runs on a NEC V20, and publishes its NEC signature at tier zero.
 
 The V20 is the classic XT upgrade: the same socket, bus and clock as the
 8088, faster microcode, the 80186 instructions, and one thing an 8088 does not
@@ -18,7 +18,7 @@ and this row is its gate: take the patch out and step 1 reads tier 2.
 
 Three steps, each a positive control for the next:
   1. the V20 profile boots to a settled desktop with `[cpu_tier]` = CPU_8086
-     and MD still set in the live FLAGS;
+     with CPU_F_NEC in the feature byte and MD still set in the live FLAGS;
   2. the machine RUNS - the tick advances and a package opens off B:;
   3. the CPU really is a V20: `shl ax, 4` (C1 E0 04, an 80186 form) is
      executed on it. An 8088 aliases C1 to RET and leaves AX alone, so a
@@ -63,6 +63,8 @@ def main():
             fail("cpu_tier is %d on a V20, want 0 (CPU_8086): the FLAGS "
                  "probe saw bits 12-15 move, so MD is not write-protected - "
                  "is tools/martypc/patches/07 applied?" % tier)
+        if not m.read(m.sym("cpu_feat"), 1)[0] & 0x20:
+            fail("CPU_INFO did not publish the NEC signature")
         if not flags & MODE:
             fail("FLAGS %04X has MD clear: the V20 is in 8080 mode" % flags)
 

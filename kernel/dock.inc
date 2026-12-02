@@ -206,8 +206,8 @@ DK_NENT       equ 2             ; DOCK.DRV's mod_fp entries: hook, unhook
 %endmacro
 
                                 ; entry 0 is dkx_hook and entry 1 dkx_unhook
-                                ; (SPEC.md 30.5), and DOCK_APPLY (dock_apply,
-                                ; bdk_apply) is their only caller -
+                                ; (SPEC.md 30.5), used by the runtime Dock page
+                                ; and the initial setting at boot -
                                 ; mod_disarm rests both on mod_gone,
                                 ; so calling one with nothing mounted refuses
 

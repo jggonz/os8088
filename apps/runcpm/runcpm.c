@@ -173,6 +173,10 @@ static void rc_boot(void);
  * shim. Near cdecl; the register file is rc_z (rccpm.c). The host harness
  * models them in C. */
 int  rc_run(int n);
+int  rc_run8080(int n);
+int  rc_has8080(void);
+static int rc_native;                        /* current transient only */
+static int rc_ldnative;                      /* requested loader, until success */
 int  rc_rd(unsigned a);
 int  rc_rd16(unsigned a);
 void rc_wr(unsigned a, int v);
@@ -353,11 +357,9 @@ static void rc_banner(void)
     rc_puts("\033[2J\033[H"                  /* _clrscr (abstraction_runvt.h) */
             "  CP/M Emulator v" RC_VERSION " by Marcelo Dantas\r\n"
             "      Built Jul 21 2026 - 20:43:19\r\n"     /* upstream e698e8a */
-            "----------------------------------------\r\n"
-            "CPU is "
-            "8086 native"                    /* CPU_IS: not cpu1.h's 'Model 1' */
-            "\r\n");                        /* ONE call: the lines are one
-                                              * literal */
+            "----------------------------------------\r\n");
+    rc_puts(rc_has8080() ? "CPU is NEC V20/V30 (Alt-N: native 8080)\r\n"
+                         : "CPU is 8086 native\r\n");
     /* Z80estimateClock() prints its two lines here - measured in slices
      * (rc_clock_step), so the rest of the banner follows from there */
 }
@@ -562,6 +564,7 @@ static int rc_clock_step(void)
  * ========================================================================*/
 static void rc_boot(void)
 {
+    rc_native = 0;                           /* the CCP always uses the Z80 */
     rc_puts(RC_CCPHEAD);
     ovl_patch_cpm();                         /* cold: IOBYTE and DSKByte too.
                                               * The module is an eager part
@@ -617,12 +620,22 @@ static void rc_program_end(void)
  * slice ended early (blocked, program end, HALT). */
 static int rc_slice(void)
 {
-    int n = rc_slice_n, r;
+    /* Native credits count blocks of up to eight loop iterations. Keep a
+     * native wake bounded independently of the interpreter's learned budget. */
+    int n = rc_native ? 64 : rc_slice_n, r;
     while (n > 0) {
-        r = rc_run(n);
+        r = rc_native ? rc_run8080(n) : rc_run(n);
         n = rc_z.cnt;
         if (r == RC_RUN_SLICE)
             return 1;
+        if (r == RC_RUN_BAD8080) {
+            rc_puts("\r\nUnsupported 8080 opcode at ");
+            rc_puthex16(rc_z.pc);
+            rc_crlf();
+            rc_status = RC_ST_RESTART;
+            rc_program_end();
+            return 0;
+        }
         if (r == RC_RUN_HALT) {
             /* cpu1.h 0x76: Status = STATUS_EXIT, exactly as BIOS BOOT - so
              * main.c's exit path follows (the "\r\n", wave 3's self-close);
@@ -821,6 +834,7 @@ static int ovl_load_go(void)                 /* module code: 0 = the module
     }
     rc_zzcopy_in(0x0100, rc_zseg, off, n);   /* down to the TPA: dst < src,
                                               * ascending, overlap-safe */
+    rc_native = rc_ldnative;
     rc_run_program();
     return 1;
 }
@@ -860,7 +874,7 @@ static void rc_load_prompt(void)
     rc_ldlen = 0;
     rc_ldmode = RC_LD_PROMPT;
     rc_ldprev = rc_mode;
-    rc_puts("\r\nLoad .COM: ");
+    rc_puts(rc_ldnative ? "\r\nLoad 8080 .COM: " : "\r\nLoad .COM: ");
 }
 
 /* does the machine want the next wake? (SPEC.md 74.1: only while it works -
@@ -992,7 +1006,7 @@ void os88_onwake(void *win)
         else
             ex = rc_slice();
         dt = os88_ticks() - t;
-        if (!ex) {
+        if (!ex || rc_native) {
             /* an early end says nothing about the machine's speed */
         } else if (dt == 0) {
             if (++rc_sl_fast >= 4) {
@@ -1128,6 +1142,7 @@ void os88_paint(void *win)
  * owns F and Esc); Alt+L the debug loader. */
 #define RC_SCAN_ALT_F 0x21
 #define RC_SCAN_ALT_L 0x26
+#define RC_SCAN_ALT_N 0x31
 #define RC_SCAN_ALT_C 0x2E                  /* the flush counters, toasted
                                              * (docs/plans/completed/RUNCPM-PORT-PLAN.md
                                              * 'Verification': calls / cells /
@@ -1214,12 +1229,17 @@ void os88_onkey(int ascii, int scan, void *win)
         }
         return;
     }
-    if (ascii == 0 && scan == RC_SCAN_ALT_L) {
+    if (ascii == 0 && (scan == RC_SCAN_ALT_L || scan == RC_SCAN_ALT_N)) {
         /* the debug loader: when nothing runs, or the machine waits for a
          * key (the CCP at its prompt - the .COM runs in its place and a
          * RET warm-boots back to it), and no read is pending */
         if ((rc_mode == RC_M_IDLE || rc_mode == RC_M_BLOCKED) && rc_ldmode == 0) {
-            rc_load_prompt();
+            rc_ldnative = scan == RC_SCAN_ALT_N;
+            if (rc_ldnative && !rc_has8080()) {
+                rc_say("Needs NEC V20/V30");
+            } else {
+                rc_load_prompt();
+            }
             rc_flush(win);                  /* the lock is held here */
         }
         return;

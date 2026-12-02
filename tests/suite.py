@@ -4581,6 +4581,11 @@ SOAK = [
         "withdrawal taken out (the region moves under the prompt and the "
         "transcript gains a line). 163s measured, two boots",
         needs=("marty",), serial=True, wants=("build/zrestart360.img",)),
+    Row("zreadercga", "soak", py("tests/unit/t_zreadercga.py"), 0.8,
+        "Frotz fullscreen scrollback (61.5): execute each reachable CGA "
+        "bank offset in the package, check every framebuffer byte and the "
+        "6845 start-address port writes against independent mod-8192 rings",
+        needs=("nasm", "unicorn")),
     Row("zbig", "soak", py("tests/zbig.py", "-q"), 60.0,
         "KERN-MEGA-MEMORY-PLAN MC7: Frotz walks a story by 32KB PAGE "
         "through a table of OSAPI_SEG SEG_SUB answers (apps/frotz/zmem.inc), "
@@ -7343,7 +7348,7 @@ SOAK = [
         "its five private trees warm; building them cold is minutes more",
         needs=("marty",), serial=True, timeout=1200),
     Row("v20boot", "soak", py("tests/v20boot.py"), 40.0,
-        "A NEC V20 boots, runs and reads CPU_8086. MartyPC's V20 let POPF "
+        "A NEC V20 boots, runs and reads CPU_8086 with CPU_F_NEC. MartyPC's V20 let POPF "
         "and IRET write FLAGS bit 15 (MD, the mode flag), which a real V20 "
         "write-protects outside BRKEM - so cpu_detect's FLAGS probe called "
         "it a 386, the kernel ran AT probes on an XT and the machine stopped "
@@ -8258,6 +8263,13 @@ SOAK = [
         "[ch_seg] stale and the move count at 0. Needs `cc`",
         needs=("marty", "cc"), serial=True,
         wants=("build/cmemmove360.img",)),
+    Row("rcv20", "soak", py("tests/rcv20.py"), 55.0,
+        "RunCPM's two loaders on a V20 and a stock 8088: native parity, "
+        "self-modifying code, bounded loops, restored vectors, blocked BDOS, "
+        "PIP file copy and warm boot. Skipping BRKEM must refuse the native "
+        "loader even on the V20. Measured 50s on MartyPC.",
+        needs=("marty", "cc"), wants=("build/os8088-360.img",
+                                     "build/runcpm.o88", "build/runcpm-src.stamp")),
     Row("rcbig", "soak", py("tests/rcbig.py"), 40.0,
         "SPEC.md 74.3.3 (MEGA-HUGE-PLAN 3): RUNCPM's open files past 64KB, "
         "each ONE os88_mem_huge claim. MartyPC's 5150 (720KB): `pip "
