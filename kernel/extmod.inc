@@ -99,7 +99,7 @@ section .modx
     call exk_go
     dw %1
 %endmacro
-EXT_NENT    equ 16
+EXT_NENT    equ 17
 modx_hdr:
     dw 0x384F                   ; MOD_H_MAGIC
     db MOD_VER, MOD_EXT         ; MOD_H_VER, MOD_H_ID
@@ -141,8 +141,9 @@ modx_hdr:
 %endif
     dw ext_b1cut                ; EXT_B1CUT  gfx_blit1's row cut (39.14.7.3)
     dw ext_scut                 ; EXT_SCUT   gfx_scroll's column cut (39.14.7.4)
-%if EXT_DEAD != 3 || EXT_PHASE != 10 || EXT_YLOW != 11 || EXT_B1CUT != 14 || EXT_SCUT != 15 || EXT_NENT != 16
-  %error "extmod: EXT_DEAD is entry 3, EXT_PHASE 10, EXT_YLOW 11, EXT_FCUT and EXT_BCUT 12 and 13, EXT_B1CUT 14, EXT_SCUT 15, the last (kernel.asm, vga12.inc)"
+    dw ext_frame                ; EXT_FRAME: frame geometry on two displays
+%if EXT_DEAD != 3 || EXT_PHASE != 10 || EXT_YLOW != 11 || EXT_B1CUT != 14 || EXT_SCUT != 15 || EXT_FRAME != 16 || EXT_NENT != 17
+  %error "extmod: EXT_DEAD is entry 3, EXT_PHASE 10, EXT_YLOW 11, EXT_FCUT and EXT_BCUT 12 and 13, EXT_B1CUT 14, EXT_SCUT 15, EXT_FRAME 16, the last (kernel.asm, vga12.inc)"
 %endif
 %ifdef SEAMCUT
  %if EXT_FCUT != 12
@@ -177,6 +178,69 @@ modx_hdr:
 ; that list and are EXT_DEAD and EXT_PHASE now (kernel size pass 14): both run
 ; ONCE, at a drag's release, so the far call they cost a one-display machine
 ; is mod_gone's few dozen clocks against the repaint the release starts anyway.
+
+ext_frame:
+    jc .clip                    ; save-under: cut at outer edges, reject seams
+    ; CF clear: return the left stroke of a CGA window, if x-1..x over
+    ; the full frame height fits a single display. Other registers survive.
+    push cx
+    mov cx, ax
+    dec ax
+    EXK vid_span_one           ; columns x-1 and x, from the top to the foot
+    pop cx
+    jc .undo
+    push ax
+    EXK vid_disp_of
+    call ext_kind_of
+    cmp al, VID_CGA
+    pop ax
+    je .done
+.undo:
+    inc ax
+.done:
+    retf
+.clip:
+    mov si, ax                  ; SI = x1; vid_disp_of ANSWERS in AL
+    EXK vid_disp_of
+    call ext_ctx_ptr            ; DI = the display holding (x1, y1)
+    mov ax, [di+VID_CTX_VX]
+    cmp si, ax
+    jb .refuse                      ; the dead zone: see above
+    cmp bx, [di+VID_CTX_VY]
+    jb .refuse
+    add ax, [di+VID_CTX_CW]
+    dec ax                      ; AX = the last legal x on this display
+    cmp cx, ax
+    jle .xok
+    push ax                     ; ...and what is one column past it? BX is
+    inc ax                      ; still y1, which the near-edge test above has
+    EXK vid_disp_find          ; already proved is a row THIS display has - so
+    pop ax                      ; a hit is a seam and a miss is the desktop's
+    jnc .refuse                     ; own edge (a pop touches no flag, so CF lives)
+    mov cx, ax
+.xok:
+    mov ax, [di+VID_CTX_VY]
+    add ax, [di+VID_CTX_CH]
+    dec ax
+    cmp dx, ax
+    jle .yok
+    push ax                     ; ...the same question one row further down,
+    push bx                     ; at x1 - which is this display's by the same
+    mov bx, ax                  ; test. vid_disp_find takes the point in AX/BX
+    inc bx                      ; and answers in AL, so x has to be put there
+    mov ax, si
+    EXK vid_disp_find
+    pop bx
+    pop ax
+    jnc .refuse
+    mov dx, ax
+.yok:
+    mov ax, si                  ; x1 BACK: the bounds arithmetic above spent AX
+    clc
+    retf
+.refuse:
+    stc
+    retf
 
 ext_e_strads:                   ; EXT_STRADS: CF = 1 not straddling, which is
     jc .apply                   ; also mod_gone's answer and the one-display

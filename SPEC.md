@@ -23920,6 +23920,16 @@ is right on every machine anybody tests on and wrong on the one nobody does.
 
 ### 11.95.3 ...and it has no right border either
 
+On a 640×200 CGA the outlined window gains a column immediately to the
+left of its frame. The right outline already touches the drop shadow's
+right column. This makes both sides two columns wide across the window
+body, while keeping the published content origin, snapped width, title
+controls, hit rectangle and document layout. The added column belongs to
+the window for damage, clipping and coverage. A border flush with a display
+edge cannot extend onto the neighbouring monitor. On a multi-display
+desktop the left stroke widens only when its full height fits the CGA.
+Fullscreen, screen-spanning and desk windows retain their border rules.
+
 §11.95.2's argument is one sentence — *a border separates a window from what
 is beside it, and at the screen's left edge there is nothing beside it* — and
 it is word for word the argument for the **right** edge. What it actually did
@@ -31369,6 +31379,13 @@ control that is going to refuse. `OS88UI_DOWN` therefore yields to
 `OS88UI_DIS` exactly as `OS88UI_INK` does — §47 rule 1 again, state over
 decoration — while still performing the erase, because the ground it is being
 drawn over is a pressed button.
+
+On the 640×200 CGA, a standard push button has two columns of ink on
+each side and one row at the top and bottom. The button keeps its hit
+rectangle, caption centre, disabled pen and pressed ground. A caption or
+16-column icon with less than two spare columns on each side retains the
+one-column edge. The thin default ring remains a separate focus cue.
+A package-supplied face owns its drawing as before (§13.8.10).
 
 #### 13.8.1 The chrome boxes track the pointer, and the tracking is a PASS
 
@@ -49997,8 +50014,8 @@ the library. `docs/plans/BUTTON-GESTURE-PLAN.md` is the design record.
 | `OS88UI_BT_NEXT` 14 | **the library's**: the next record on the package's list (§20.5.1.3.3) |
 | `OS88UI_BT_PLACE` 16 | **yours**: a near proc that lays the rects out from where the window IS, or 0; run before every hit test (§20.5.1.3.5) |
 
-`OS88UI_BT_SIZE` is 18 (the kernel's own record, `os88ui_krec`, stops at
-`OS88UI_BT_PLACE`: its dialogs place their rects at every pass). The record is the caller's data and there may be one
+`OS88UI_BT_SIZE` is 18. Kernel dialogs place one button at a time and
+pass its rectangle, caption and state straight to the shared painter. The record is the caller's data and there may be one
 per button GROUP rather than one per window, which is the shape the tree has:
 Sheet's ten buttons are five dialog pairs.
 
@@ -86278,6 +86295,7 @@ every register kept (§2.8.1) — and every call site is either behind a
 | 13 | `EXT_BCUT` — `ext_bcut`, §39.14.7.2's blit cut | `gfx_blit4`, GATED (`[vid_ndisp]` > 1, a straddle) | never reached; CF = 1 (and an ODD cut) is §39.14.7's run-splitting path |
 | 14 | `EXT_B1CUT` — `ext_b1cut`, §39.14.7.3's band row cut | `gfx_blit1_x`, GATED (`[vid_ndisp]` > 1, `vid_span_wh` refused) | never reached; CF = 1 (Right, or no crossing row) is §5.4.2 step 4's per-column path |
 | 15 | `EXT_SCUT` — `ext_scut`, §39.14.7.4's scroll cut | `gfx_scroll`, UNGATED (a refusal) | CF = 1, every register kept: the refusal stands and the caller repaints |
+| 16 | `EXT_FRAME`, bounds for a window frame or save-under on two displays | `wm_frame_left` (CF clear), `wm_su_vset` (CF set), both gated | the single-display painter and bounds check run locally |
 
 `mod_init_x` rests the slots on `mod_gone` before `wm_init`, which is before
 the first of these can run; the early `vid_disp_init` in `kmain_o`, before

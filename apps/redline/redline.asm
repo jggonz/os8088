@@ -1345,7 +1345,6 @@ rl_facts_end:
     OS88_ABUF ru_rects, RU_NBTN*8
     OS88_ABUF ru_scores, RL_ROWS*4
     OS88_ABUF cs_lines, CS_LINES*CS_LW  ; the Chipset report (chipset.inc)
-    OS88_ABUF cs_sw_ref, 1024           ; Tune's references (csweep.inc)
     OS88_ABUF cs_bt, 2*CS_BTW           ; the BIOS's text (chipset.inc)
     OS88_ABUF ri_opbss, OP_BSS          ; the parts standard's own (20.12)
 ; ...then benchlib's, whose first buffer is the 512-aligned one int 13h moves
@@ -1355,6 +1354,10 @@ rl_facts_end:
 ; (rl_key refuses every key while rl_busy), and bl_out is live only inside
 ; bl_save. 8,192 bytes of bss that were never both in use.
     OS88_BSS_ALIGNED rl_sect, BL_BSS_SIZE
+; Tune and the workload run are synchronous UI actions. During Tune the
+; first two sectors of bl_out serve its DMA comparison. The next two hold
+; the screen and ROM reference reads, until the sweep returns.
+cs_sw_ref equ rl_sect + 1024
 rl_src equ rl_sect
 rl_dst equ rl_src + 2048
 rl_pixels equ rl_dst + 2048

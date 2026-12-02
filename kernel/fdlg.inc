@@ -1336,20 +1336,18 @@ section .cold                   ; far entries (SPEC.md 2.6): the resident
 ; 14, at the owner's word: CTRL.DRV's claim 5 KB -> 6 KB) ---------------------
 ; Nothing resident draws a button on kern_small: the callers are the Control
 ; Panel and its shutdown card (CTRL.DRV) and this dialog (FDLG.DRV). So
-; os88ui.inc's button, its one-button staging and (this image's alone) its hit
+; os88ui.inc's button and (this image's alone) its hit
 ; test are expanded HERE, once per image, with OS88UI_KFAR's far primitives,
 ; and resident `.cold` carries none of them - nor os88ui_btn_f. The include is
 ; still assembled once; what is assembled twice is OS88UI_BTN_BODY, which is
 ; how pass 13's "the include cannot be assembled twice into one image pair"
-; is answered. os88ui_krect and the staging record stay in `.bss`: the body
+; is answered. os88ui_krect stays in `.bss`: the body
 ; reads them through DS, which is KERNEL_SEG in both images.
 section .modu
  %define OS88UI_KFAR
-OS88UI_BTN_BODY os88ui_btn             ; CTRL.DRV's: cp_bemit, sd_button
-OS88UI_KBTN_BODY os88ui_kbtn, os88ui_btn
+OS88UI_BTN_BODY os88ui_kbtn            ; CTRL.DRV: cp_bemit, sd_button
 section .modd
-OS88UI_BTN_BODY fdb_btn                ; FDLG.DRV's: fdlg_drawbtn
-OS88UI_KBTN_BODY fdb_kbtn, fdb_btn
+OS88UI_BTN_BODY fdb_kbtn               ; FDLG.DRV: fdlg_drawbtn
 OS88UI_BHIT_BODY fdb_bhit              ; ...and fdlg_h_click/fdlg_h_up's test
  %undef OS88UI_KFAR
 section .cold

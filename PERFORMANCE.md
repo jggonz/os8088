@@ -1376,6 +1376,30 @@ emulator, a visible flashing corner at 33 ms a keystroke on hardware. And
 counter on `wm_paint_all` and watching a single click take it from 4 to 6.
 Both are the same lesson: the emulator will not tell you.
 
+### CGA window and push-button outlines
+
+MartyPC, IBM 5150, 4.77 MHz, 640×200 CGA, kern_big. Before changing
+the painter, a 153-row, one-column side of the 322×155 Disk window
+took 23,114 clocks in `gfx_fill`. Two adjacent columns in that same
+VRAM byte also took 23,114. Across a byte boundary they took 44,684.
+That priced the placement: widen left into the two columns immediately
+before the byte-aligned client and use the existing shadow at the right.
+Each outline still takes four disjoint strips. Button labels, focus rings
+and the number of glyph cells in a repaint stay the same.
+
+| Forced repaint, median of three guest cycle counts | One-column base | CGA sides | Change at 4.77 MHz |
+|---|---:|---:|---:|
+| Disk, 322×155, `wm_draw_win.chrome` to `.shadow` (exclusive) | 61,766 | 58,563 | −0.67 ms |
+| Chooser default Open, disabled, complete `os88ui_kbtn` call | 63,324 | 62,940 | −0.081 ms |
+| Same button, enabled | 63,172 | 62,788 | −0.081 ms |
+
+Execution breakpoints bracket ordinary desktop paint after setting
+`cp_dirty`. Disk includes clip setup and excludes the shadow and client.
+Button timing runs from entry through return to the caller and includes
+its caption and default ring. A CGA drag was also
+compared with a forced full repaint after release, on both the bare
+desktop and over Note Pad. The vacated columns matched.
+
 ---
 
 ## Part 6 — The rules that fall out

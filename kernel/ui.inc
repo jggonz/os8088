@@ -76,6 +76,13 @@ UI_TDBLT    equ 9               ; title-bar double-click window, ticks - the
 ; out: never returns
 ; clobbers: everything (it is a task entry, not a callable routine)
 ; -----------------------------------------------------------------------------
+; The window painter precedes this entry. Keep its measured instruction
+; parity on the 16-bit bus (tests/unit/t_hotpar.py). No code falls through.
+%ifdef KERN_BIG
+    times (($-$$) & 1) nop
+%else
+    times ((($-$$) + 1) & 1) nop
+%endif
 ui_task:
 .loop:
 %ifdef KFZTRACE
