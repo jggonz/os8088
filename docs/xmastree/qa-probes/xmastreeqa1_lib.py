@@ -16,7 +16,7 @@ import struct
 import sys
 import zlib
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 sys.path[:0] = [os.path.join(ROOT, "tools"), os.path.join(ROOT, "tests", "xmrt")]
 import os88marty as M  # noqa: E402
 import os88ui  # noqa: E402
@@ -31,7 +31,7 @@ SHOTS = os.path.join(CAP, "qa1", "shots")
 
 def qa1_out(name):
     """where a qa1 probe writes its JSON / scratch: $XMQA_CAPTURES/qa1 (default
-    build/xmqa-captures/qa1, as tests/xmqa/xmastreeqa_lib.py)"""
+    build/xmqa-captures/qa1, as docs/xmastree/qa-probes/xmastreeqa_lib.py)"""
     d = os.path.join(CAP, "qa1")
     os.makedirs(d, exist_ok=True)
     return os.path.join(d, name)

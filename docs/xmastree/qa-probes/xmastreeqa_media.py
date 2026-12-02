@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """MANUAL PROBE - not a gate (host only; the registered row for disk contents is xmdisk). xmastreeqa_media.py - qa3: the INSTALLED disk sets and the WPK, on the host.
 
-    python3 tests/xmqa/xmastreeqa_media.py [--faults]
+    python3 docs/xmastree/qa-probes/xmastreeqa_media.py [--faults]
 
 Reads every shipped image under build/ with os88flush.Volume (independent of
 os88disk and of os88xmdisk's own gate), and for each geometry's set:
@@ -26,7 +26,7 @@ import subprocess
 import sys
 import tempfile
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 sys.path[:0] = [os.path.join(ROOT, "tools")]
 from os88flush import Volume  # noqa: E402
 import os88xmpack as XP  # noqa: E402

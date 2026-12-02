@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """MANUAL PROBE - not a gate. xmastreeqa_endure.py - qa3: one long session on the 4.77 MHz XT, captured.
 
-    python3 tests/xmqa/xmastreeqa_endure.py [--minutes 15] [--high-minutes 5] [--recheck DIR]
+    python3 docs/xmastree/qa-probes/xmastreeqa_endure.py [--minutes 15] [--high-minutes 5] [--recheck DIR]
 
 MartyPC's VGA XT with NO sound card (os8088_xt_vga_144: the radio plays on
 the PC speaker, MARTYPC_WAV captures it), XMASTREE from the 1.44 MB disk.

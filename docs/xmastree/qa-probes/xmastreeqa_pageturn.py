@@ -17,8 +17,8 @@ Cases (program disk = the apps disk in B:):
                 program disk -> the prompt; Cancel
   out-after     PgUp after the Cancel: no prompt, names, reason
 
-    python3 tests/xmqa/xmastreeqa_pageturn.py --set 360       # VGA XT
-    python3 tests/xmqa/xmastreeqa_pageturn.py --set 360mono   # 5150 CGA
+    python3 docs/xmastree/qa-probes/xmastreeqa_pageturn.py --set 360       # VGA XT
+    python3 docs/xmastree/qa-probes/xmastreeqa_pageturn.py --set 360mono   # 5150 CGA
 """
 import argparse
 import os

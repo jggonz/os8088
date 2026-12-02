@@ -752,3 +752,20 @@ C apps/xmastree/xt_pack.c xp_nb      # the NEW room base while xp_load reads
 C apps/xmastree/xt_pack.c xp_nt      # the NEW tree claim, the same: its record
                                          # is read into its tail by int 13h, so
                                          # it is pinned only inside the load
+C apps/xmascga/xc_load.c xp_nb       # XMASCGA's NEW room picture while
+                                         # xc_room_load reads its record into
+                                         # the claim's tail by int 13h and
+                                         # decodes it head-ward; shrunk and
+                                         # swapped in, or freed, before the
+                                         # call returns (as xt_pack.c's)
+C apps/xmascga/xc_load.c xp_nt       # XMASCGA's NEW tree, the same, inside
+                                         # xc_tree_load only
+C apps/xmastree/xt_cgaswap.c xt_sw_seg   # the scene handed over by XMASCGA
+                                         # (about 1.1KB, one 512-byte step
+                                         # over): read once at launch while
+                                         # the program disk is in, FREED by
+                                         # the take before the art load claims
+                                         # anything; it outlives that only
+                                         # when the art prompt is cancelled,
+                                         # until Continue or another scene.
+                                         # A relocation proc would retire it

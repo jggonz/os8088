@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """MANUAL PROBE - not a gate. xmastreeqa_split.py - qa3: split media in use, from the INSTALLED images.
 
-    python3 tests/xmqa/xmastreeqa_split.py --set 720      # os8088_xt_vga_720b, one drive (B:)
-    python3 tests/xmqa/xmastreeqa_split.py --set 360      # os8088_xt_vga, colour, one drive
-    python3 tests/xmqa/xmastreeqa_split.py --set 360mono  # os8088_5150_cga_gla (CGA mono window)
-    python3 tests/xmqa/xmastreeqa_split.py --set 360two   # os8088_xt_vga, the content disk in A:
+    python3 docs/xmastree/qa-probes/xmastreeqa_split.py --set 720      # os8088_xt_vga_720b, one drive (B:)
+    python3 docs/xmastree/qa-probes/xmastreeqa_split.py --set 360      # os8088_xt_vga, colour, one drive
+    python3 docs/xmastree/qa-probes/xmastreeqa_split.py --set 360mono  # os8088_5150_cga_gla (CGA mono window)
+    python3 docs/xmastree/qa-probes/xmastreeqa_split.py --set 360two   # os8088_xt_vga, the content disk in A:
 
 Only the program disk is in B: at launch. Every step is confirmed against the
 package's own state (tests/xmastreeqa_lib.py) and logged with the dialog's

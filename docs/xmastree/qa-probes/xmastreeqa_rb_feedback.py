@@ -20,7 +20,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from xmastreeqa1_lib import *  # noqa
 from xmastreeqa_tour import choose  # noqa
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "xmrt"))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "tests", "xmrt"))
 from xmperf import Perf  # noqa: E402
 
 OUT = qa1_out("qa1-rb-feedback.json")

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """MANUAL PROBE - not a gate. xmastreeqa_audio.py - qa3: the Holiday Radio inside XMASTREE itself, captured.
 
-    python3 tests/xmqa/xmastreeqa_audio.py --route spk    # os8088_xt_vga, no card
-    python3 tests/xmqa/xmastreeqa_audio.py --route fm     # os8088_xt_vga_sb + SOUND.DRV (mixer360.img)
-    python3 tests/xmqa/xmastreeqa_audio.py --route midi   # os8088_5150_herc_mpu_720_gla + midisys720.img
+    python3 docs/xmastree/qa-probes/xmastreeqa_audio.py --route spk    # os8088_xt_vga, no card
+    python3 docs/xmastree/qa-probes/xmastreeqa_audio.py --route fm     # os8088_xt_vga_sb + SOUND.DRV (mixer360.img)
+    python3 docs/xmastree/qa-probes/xmastreeqa_audio.py --route midi   # os8088_5150_herc_mpu_720_gla + midisys720.img
 
 The music lane proved the player in its jukebox gate (tests/xmjuke). This
 drives the REAL package from its installed program disk and checks, from
