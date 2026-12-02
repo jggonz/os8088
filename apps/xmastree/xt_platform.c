@@ -157,6 +157,39 @@ void xt_music(int play)
     if (play && xa_state() != XA_ST_PLAY) xa_start();
 }
 
+/* ---- the hand-off to XMASCGA.O88 (XMASTREE-SPEC 14.5) ---------------------------
+ * OSAPI_PKG_START wants the UI task with the gfx lock free: the menu item
+ * only asks, and the next wake gives. Given, the scene goes on there - this
+ * window closes without the unsaved question (xt_gone). */
+int xt_swapped;
+static int xt_give_owed, xt_gone;
+
+void xt_pf_to_cga(void)
+{
+    if (xt_readonly) { os88_toast("Read-only copy", 0); return; }
+    xt_give_owed = 1;
+    xt_kicked = 0;                      /* a wake now, even if one is queued */
+    xt_kick();
+}
+
+static void ovl_xt_give(void)
+{
+    static struct os88_place here;
+    int r;
+    xt_give_owed = 0;
+    if (xt_room && xt_tree) r = xt_swap_give("XMASCGA.O88", &xt_home);
+    else {                              /* nothing to carry: just start it */
+        os88_file_here(&here);
+        if (os88_file_goto_q_mark(xt_home.clus, xt_home.vol) != 0) r = XT_F_NOMEDIA;
+        else r = xt_pkg_start("XMASCGA.O88", 0) ? XT_SW_MISSING : XT_F_OK;
+        os88_file_goto_q_mark(here.clus, here.vol);
+    }
+    if (r == XT_F_OK) { xt_gone = 1; os88_wm_close(xt_win); return; }
+    os88_toast(r == XT_SW_MISSING ? "XMASCGA.O88 not found"
+        : r == XT_F_NOFOLDER ? "No SYSTEM\\APPDATA folder"
+        : r == XT_F_NOMEDIA ? "Insert the program disk" : "Cannot pass the scene", 0);
+}
+
 /* ---- callbacks ------------------------------------------------------------------- */
 static void xt_onkey(int ascii, int scan)
 {
@@ -230,6 +263,7 @@ void os88_onwake(void *win)
     int more, n;
     xt_kicked = 0;                      /* this is it: the next kick posts */
     if (xt_closing || win != xt_win) return;
+    if (xt_give_owed) { ovl_xt_give(); if (xt_gone) return; }
     if (xt_start_owed) {
         xt_start_owed = 0;
         xt_slice_start();
@@ -271,7 +305,8 @@ void os88_onwake(void *win)
 int os88_onclose(void *win)
 {
     if (xt_closing) return 1;
-    if (!xt_ui_may_close()) return 0;   /* the UI asked first (unsaved work) */
+    if (!xt_gone && !xt_ui_may_close()) return 0;   /* the UI asked first (unsaved
+                                         * work) - not after a hand-off */
     xt_closing = 1;
     xt_queue_drop();
     os88_wm_timer(win, 0);
@@ -316,6 +351,7 @@ static void ovl_xt_oncmd(int item, int menu, void *win)
 
 static void *ovl_xt_main(void)
 {
+    xt_swapped = xt_swap_arg();         /* first: os88_arg_file is read-and-clear */
     /* kern_small's 128KB machine (and a crowded heap) refuses here, in plain
      * words, before anything is claimed (XMASTREE-SPEC 1.2). */
     if (os88_mem_total_kb() < XT_MIN_FREE_KB) { os88_toast("Needs more free memory", 0); return 0; }

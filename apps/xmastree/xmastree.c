@@ -12,6 +12,13 @@
 #include "xt_undo.c"
 #include "xt_codec.c"
 #include "xt_files.c"
+/* the hand-off to and from XMASCGA.O88 (SPEC 14.5): once a launch or a menu
+ * item, so overlay code here (XMASCGA keeps it resident) */
+#define xt_swap_give ovl_xt_swap_give
+#define xt_swap_take ovl_xt_swap_take
+#define xt_swap_arg ovl_xt_swap_arg
+#define xt_sw_read ovl_xt_sw_read
+#include "xt_cgaswap.c"
 #include "xt_layout.c"
 #ifndef XT_HOST
 #include "xt_pack.c"
