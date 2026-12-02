@@ -49,6 +49,8 @@ def main():
     ap.add_argument("--top", type=int, default=30)
     ap.add_argument("--keys", default="ab")
     ap.add_argument("--queue", action="store_true", help="log every queue state")
+    ap.add_argument("--repaint", action="store_true",
+                    help="profile the windowed full repaint (F to full screen, F back) instead of keys")
     a = ap.parse_args()
     os.chdir(ROOT)
     S = symbols()
@@ -85,9 +87,14 @@ def main():
             D.click(A_TAB, TAB_ROOM)
             M.Pkg(m, w).write(S["_xt_quality"], bytes([3, 0]))
             D.click(A_SNOW, settle=4)
-        ui.menu_pick("File", "Save Scene...")
-        M.until(m, lambda _: D.word("_xu_dlg") == XU_D_SAVE, "the Save dialog", guest=30)
-        guest(m, 6)
+        if a.repaint:
+            ui.press("KeyF")
+            guest(m, 12)
+            a.keys = "f"                        # back to the window: the editor repainted whole
+        else:
+            ui.menu_pick("File", "Save Scene...")
+            M.until(m, lambda _: D.word("_xu_dlg") == XU_D_SAVE, "the Save dialog", guest=30)
+            guest(m, 6)
         P = Perf(m, w, S["_xt_pf"], S["_xt_pf_rows"], S.get("_xt_pf_rrows"))
         pseg = M.pkg_seg(m, w)
         kseg = eq.get("KERNEL_SEG", 0x60)
@@ -144,9 +151,10 @@ def main():
                 if n == 40:
                     m.key("Key" + key.upper(), down=False)   # the break, 20 ms on
                 if n % 20 == 0:
-                    if P.read()["DONE"]["last_ms"] > 0:     # the stopwatch: input -> drained
-                        break
-                    if n * a.step_us > 30e6:
+                    p_ = P.read()
+                    if (p_["FULL"]["last_ms"] if a.repaint else p_["DONE"]["last_ms"]) > 0:
+                        break                   # the stopwatch: input -> drained (or the full repaint)
+                    if n * a.step_us > 60e6:
                         print("   gave up after 30 s")
                         break
             ms = a.step_us / 1000.0

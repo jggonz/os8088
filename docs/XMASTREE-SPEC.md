@@ -416,14 +416,23 @@ FULL (w >= 632, h >= 400: room 448x336 left, 184-px toolbox right, action
 bar and status below), MID (h >= 240: EGA and Hercules; the same regions with
 the row-mapped room), COMPACT (below that: CGA windowed; room and toolbox
 only, actions in the toolbox and menus, native fullscreen recommended).
-Wider or taller boxes (VESA, fullscreen) centre the room and give the spare
-space to the toolbox. The window refuses to shrink below that layout's
+Wider or taller boxes (VESA, more than 64 spare rows) and any fullscreen box
+centre the room, at an EVEN row offset (the row map's dither and an
+interleaved card's banks keep their parity; CGA 640x200: 30 rows above and
+below, qa2-13), and give the spare space to the toolbox; the bands above and
+below are painted once, by the full repaint's room-column gaps. The window refuses to shrink below that layout's
 minimum (`os88_wm_minsize`, set at creation and whenever the display
 changes, qa1-07): the whole room (R rows x 448 px, plus a byte of
 alignment), the toolbox at the 184 px its labels are laid out for, and the
 layout's bars - FULL at least 400 rows, MID at least 240 - capped at what
 the display can give. On VGA that leaves the window barely shrinkable, which
-is the point: a squeezed window never clips the room.
+is the point: a squeezed window never clips the room. The exception is CGA
+windowed: the tallest content box the desktop gives is 137 rows, 3 short of
+R = 140 (R stays 140: the row map is the display's). COMPACT has no bar or
+margin to give the rows - the room is its only occupant of that column - so
+the window shows the room's top 137 rows and the floor's last 3 rows are
+cut; the native fullscreen (Full Screen, or the Colour CGA Screen) shows the
+room whole.
 
 8.2 **Screens**: Welcome (New Scene, Continue, Load, Settings, Help, Quit),
 Space selector, Tree selector (two pages of eight, thumbnail + name + label,
