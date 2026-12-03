@@ -1,6 +1,6 @@
 {
  "DRV_VER": {
-  "fingerprint": "8b4ef219a1cd8bfae9f99e54c60fa83df6fdc68a222e2234415c96d27f92eee8",
+  "fingerprint": "257e5a00337c44895745c977c4ff39f67694413aef2c64e497230c8edbcf8dd0",
   "version": 14
  },
  "HD_ABI_VER": {
@@ -8,7 +8,7 @@
   "version": 8
  },
  "PKG_FMT": {
-  "fingerprint": "fd3255641b70e715156abdb7fcf2ccdf715ae35b8abae388244ca745fccfcdb9",
+  "fingerprint": "74b795cb3268de05767d20bab5e61cd12ed8d9ad68c8e69d5942228bfe34b7de",
   "version": 13
  },
  "VX_ABI_VER": {
@@ -2715,6 +2715,20 @@
    "guard": "HD_ABI_VER",
    "reason": "HD_ABI_VER 8: HSV_DETECT (verb 14), the Hard Drive page's Detect button asks the resident for the probe's geometry (SPEC.md 52.13.5.2); a 7 resident does not know the verb",
    "to": 8
+  },
+  {
+   "fingerprint": "74b795cb3268de05767d20bab5e61cd12ed8d9ad68c8e69d5942228bfe34b7de",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "DRVM_CEIL_NET/_NET_PCI 34/39 -> 40: ETHER.DRV carries the RTL8139 as a backend (SPEC.md 72.25); a constant re-derived, nothing built before stops running",
+   "to": 13
+  },
+  {
+   "fingerprint": "257e5a00337c44895745c977c4ff39f67694413aef2c64e497230c8edbcf8dd0",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "DRVM_CEIL_NET/_NET_PCI 34/39 -> 40: ETHER.DRV carries the RTL8139 as a backend (SPEC.md 72.25); a constant re-derived, nothing built before stops running",
+   "to": 14
   }
  ]
 }

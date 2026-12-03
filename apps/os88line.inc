@@ -71,7 +71,7 @@
 ; --- OS88LINE_NORESYNC - the field WITHOUT os88line_resync -------------------
 ; The same opt-out for the other end: a client that only ever fills its
 ; buffer through os88line_set never re-derives one written behind its back.
-; ETHER.DRV and PCIETHER.DRV's Setup window (drivers/ether/ethcfg.inc) carried
+; ETHER.DRV's Setup window (drivers/ether/ethcfg.inc) carried
 ; its 43 bytes unreached (SPEC.md 51.2.5's trim). Removes the SYMBOL, as above.
 ; =============================================================================
 

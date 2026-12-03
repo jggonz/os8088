@@ -1000,7 +1000,9 @@ in docs/TESTING.md, per capability.
   build rules, and `ccsmoke` as the worked example.
 - `drivers/` — loadable drivers (§51): same format, but `.DRV`, header version
   4, no instance record, bss shipped inside the image. `drivers/ether/` is the NIC
-  and the TCP/IP stack (§72) — the largest of them, and QEMU-only to test.
+  and the TCP/IP stack (§72) — the largest of them, every card a backend in
+  one file (§72.25). QEMU tests the NE2000 and the RTL8139; the 3Com cards
+  are 86Box's alone (`box-ethernet-3c503`, `-3c509`).
 - `dostools/` — MS-DOS programs that ship for the machine at the OTHER end
   of a disk walk: `os88cz.asm` is `OS88CZ.COM`, the split set's DOS end
   (§20.17.4), and `%include`s `kernel/lz.inc` as it is.

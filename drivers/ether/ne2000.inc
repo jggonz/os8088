@@ -174,6 +174,10 @@ ne_in:
 ; read the data window that many times. **BYTE AT A TIME**, per the header.
 ; -----------------------------------------------------------------------------
 ne_dma_read:
+%ifdef NE_EL2
+    cmp byte [eth_el2], 0       ; a 3c503's remote DMA is not wired: its
+    jne el2_read                ; gate array's FIFO instead (el2.inc)
+%endif
     push ax
     push bx
     push cx
@@ -272,6 +276,10 @@ ne_dma_read:
 ; clobbers: flags. SI advances.
 ; -----------------------------------------------------------------------------
 ne_dma_write:
+%ifdef NE_EL2
+    cmp byte [eth_el2], 0       ; ...and the same for a write
+    jne el2_write
+%endif
     push ax
     push bx
     push cx
@@ -919,6 +927,9 @@ ne_tx_i:
     stc
     jmp short .out
 .free:
+%ifdef NE_EL2
+    call el2_txchk              ; a 3c503 whose last frame lost its carrier
+%endif                          ; tries its other connector (el2.inc)
     mov si, eth_txb
     mov bh, [eth_txpg]
     xor bl, bl

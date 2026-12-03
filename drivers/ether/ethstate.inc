@@ -51,8 +51,7 @@ eth_cslot:  db 0xFF             ; the slot inside the current verb, which
 %endif
     NIC_STATE                   ; the backend's own words, LAST of the
                                 ; non-zero ones because the 8390's are and
-                                ; the RTL8139's are not (nicne2k.inc,
-                                ; pciether.asm)
+                                ; the RTL8139's are not (nicslot.inc)
 
 eth_base:   dw 0                ; the card's I/O base, 0 = none
 eth_up:     db 0                ; ne_init has run
@@ -206,9 +205,14 @@ eth_users:  dw 0                ; a bit per instance slot using the network:
                                 ; all odd; this holds them even whatever
                                 ; moves next (driver size pass 2)
 sk_tab:     times NET_SOCKS * SK_SZ db 0
+%ifndef NIC_STORE                ; ETHER.DRV keeps these three at the END,
+                                ; where the file carries the stored card
+                                ; backends instead of their zeros (SPEC.md
+                                ; 72.25, nicslot.inc's NIC_STORE_OPEN)
 eth_rxh:    times 4 db 0        ; the card's own four-byte receive header
 eth_rxb:    times NIC_FRAME + 4 db 0
 eth_txb:    times NIC_FRAME + 4 db 0
+%endif
 %ifndef ETH_NORAW
 ; --- a package's UDP port and its queue (SPEC.md 72.24, ethsock.inc) ---------
 ; ALL ZERO AT LOAD, so they are the tail of the trailing zeros and not a run

@@ -64,7 +64,8 @@ and on any of them, what the name says is added:
     _ne2k         an NE2000 at 300h on IRQ 10 on an AT, an NE1000 at 300h on
                   IRQ 3 on an XT, on slirp ($OS88_BOCHS_NE2K too)
     _ne1k         the XT's NE1000 alone: a network card WITHOUT taking the AT
-                  (`_ne2k` picks the AT, its card being 16-bit)
+                  (`_ne2k` picks the AT, its card being 16-bit);
+                  $OS88_86BOX_NIC=3c503|3c509b puts a 3Com card in its place
     _ems          a Lo-tech 2 MB EMS board at 260h, frame E000h - MartyPC's
                   os8088_5150_cga_lpt_ems board, which EMS.DRV finds first
     _hdd          the row's own fixed disk: on the AT's IDE controller, on an
@@ -298,6 +299,17 @@ def machine_config(machine, mega=False, images=()):
                      ("Network", "net_01_link", "0"),
                      ("Novell NE1000 #1", "base", "0300"),
                      ("Novell NE1000 #1", "irq", "3")]
+        # $OS88_86BOX_NIC: the same slot and slirp, another of ETHER.DRV's
+        # cards (SPEC.md 72.25-72.27) - `3c503` (the EtherLink II, 300h on
+        # IRQ 3) or `3c509b` (the EtherLink III, found through its ID port,
+        # at the 300h its EEPROM names)
+        nic = os.environ.get("OS88_86BOX_NIC", "")
+        if nic == "3c503":
+            sets += [("Network", "net_01_card", "3c503"),
+                     ("3Com EtherLink II #1", "base", "0300"),
+                     ("3Com EtherLink II #1", "irq", "3")]
+        elif nic:
+            sets += [("Network", "net_01_card", nic)]
     if "_ems" in n:
         # A LO-TECH EMS BOARD, vm/286-mega-ems's (260h, frame E000h, 2 MB),
         # added to the machine the name picks - the kern_mega port's seeded

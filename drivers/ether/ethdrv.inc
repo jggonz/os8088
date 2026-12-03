@@ -1,33 +1,15 @@
 ; =============================================================================
 ; os8088 - ethdrv.inc: the body of a TCP/IP network driver, shared as SOURCE
 ;
-; This is what ETHER.DRV (ether.asm) and PCIETHER.DRV (drivers/pciether/
-; pciether.asm) have in common: the service table, attach/ready/detach, the
+; ETHER.DRV's card-independent body (ether.asm includes it; until SPEC.md
+; 72.25 PCIETHER.DRV included it too): the service table, attach/ready/detach, the
 ; DHCP wait, and the package door. It was ether.asm's own body until SPEC.md
 ; 125.2 split it, and ETHER.DRV assembles BYTE-IDENTICAL across the split.
 ;
-; The includer defines, BEFORE including this file (SPEC.md 125.2):
-;   NIC_BACKEND            the card's source file, "%include"d in place
-;   nic_init, nic_stop     routines: bring the card up / stop it, cannot fail.
-;                          nic_init may spend AX, BX, CX, SI and DI and keeps
-;                          DX (eth_attach banks the five); nic_stop may spend
-;                          any register (eth_detach has banked them all)
-;   nic_sleep              optional: DRVV_SLEEP's stop - the card silenced
-;                          and its memory KEPT for the wake (PCIETHER's ring,
-;                          rtl8139.inc's rt_halt); nic_stop when undefined
-;   nic_rx, nic_tx         the stack's two verbs (nic_rx: CF=1 = empty, CX =
-;                          the length in eth_rxb; nic_tx: CX bytes of eth_txb)
-;   NIC_FRAME              the largest frame, bytes
-;   NIC_DATA               macro: card-specific tables placed after the service
-;   NIC_ATTACH_FIND f, n   macro: find the card: falls into f, or jumps to n
-;   NIC_STATE              macro: the backend's state words in ethstate.inc
-;   NIC_UI_CARD/_STRINGS   macros: the card's row on the Control Panel page
-;   NIC_RING_CONSTS        macro: NIC_RINGSZ, NIC1_RINGSZ, SK_RINGSLK + proof
+; The card is reached through nicslot.inc's SLOT (SPEC.md 72.25): nic_find,
+; nic_wake, nic_init, nic_rx, nic_tx, nic_stop, nic_sleep and nic_ui are fixed
+; addresses in it, and whichever backend attach chose is the one there.
 ; =============================================================================
-
- %ifndef nic_sleep
-  %define nic_sleep nic_stop    ; the 8390 holds no memory of its own
- %endif
 
 DHCP_WAIT   equ 110             ; ticks - six seconds for the whole exchange,
                                 ; which is four DISCOVERs at DHCP_TMO
@@ -75,8 +57,6 @@ eth_svc:
 eth_name:                       ; the sink name and the page name are ONE
 eth_cpname: db 'Ethernet', 0    ; string (kernel size pass 18: nine bytes)
 
-    NIC_DATA                    ; the backend's own tables (nicne2k.inc: the
-                                ; I/O bases an ISA card is jumpered to)
 
 %define WZ_CLASS DRVC_NET       ; ...and the desktop icon the Wire is reached
 %include "wirezone.inc"         ; by (SPEC.md 26.7). EVERY BYTE OF IT IS OURS:
@@ -128,7 +108,7 @@ eth_sleep:
 ; -----------------------------------------------------------------------------
 ; DRVV_WAKE - the same card, where SLEEP left it, or CF = 1 (SPEC.md 51.2.5)
 ;
-; Found again at the place attach found it (NIC_WAKE_FIND: [eth_base] for the
+; Found again at the place attach found it (nic_wake: [eth_base] for the
 ; 8390, the PCI bus for the RTL8139 - whose BAR a POST may move, and whose
 ; ring SLEEP kept, so rt_claim finds it held), brought up, and its MAC held against the one the
 ; picture knew: another card is a refusal, and the kernel then detaches us and
@@ -144,7 +124,8 @@ eth_wake:
     mov si, eth_mac             ; the picture's MAC, banked over dhcp_off and
     mov di, dhcp_off            ; half of dhcp_srv: both are written before
     call mem_cp6                ; they are read again, the first below
-    NIC_WAKE_FIND .gone
+    call nic_wake               ; the same card, where attach found it
+    jc  .gone
     call nic_init               ; ...which reads the card's MAC into eth_mac
     mov si, eth_mac             ; (and keeps neither register: rt_init
     mov di, dhcp_off            ; walks SI over the MAC)
@@ -191,9 +172,8 @@ eth_attach:
     push bx
     push cx
     push di
-    NIC_ATTACH_FIND .found, .none ; the backend finds its card and FALLS INTO
-                                ; .found; no card jumps to .none (nicne2k.inc)
-.found:
+    call eth_find               ; each backend in turn (nicslot.inc)
+    jc  .none
     call nic_init                ; NO RINGS YET (SPEC.md 72.13.4): the pool is
     mov byte [eth_up], 1        ; claimed when a package first speaks to us,
                                 ; so a card nobody uses costs no heap and
@@ -240,6 +220,8 @@ eth_attach:
     pop bx
     pop ax                      ; ...AL the kernel's DRVV_ATTACH again, which
     ret                         ; a refusal's AL reads as no DRVE_* (51.2)
+
+    NIC_FIND_CODE               ; eth_find: the slot, then the store
 
 ; -----------------------------------------------------------------------------
 ; DRVV_READY - our services are published, so the API will take our calls
@@ -605,7 +587,6 @@ eth_v_state:
 
 %include "ethsock.inc"          ; NETV_OPEN..ACCEPT, SHARED with the
                                 ; DOS end of the cable (62.11.1)
-%include NIC_BACKEND         ; the card: ne2000.inc, or the PCI backend
 %include "inet.inc"
 %include "tcp.inc"
 %include "dns.inc"
@@ -642,7 +623,10 @@ eth_v_state:
     ETHUI_ZSTATE                ; ...and the page's and the Setup window's,
     ETHCFG_ZSTATE               ; zero at load: the tail of the trailing
                                 ; zeros (etherui.inc, ethcfg.inc)
-    OS88_DRV_END
+    NIC_STORE_OPEN              ; ...and LAST, the frames - which the FILE
+                                ; fills with the stored card backends
+    times -(OS88_DRV_SIZE > 40 * 1024) db 0 ; DRV_MAX_KB (os88drv.inc's
+                                ; OS88_DRV_END, whose label the store moves)
 
 ; --- the published frame bounds against the real ones ------------------------
 ; netpkg.inc publishes NET_FRAME and NET_EHSIZE so a RAW consumer can build a

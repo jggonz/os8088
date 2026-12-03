@@ -447,11 +447,12 @@
  },
  "ETHER_DRV": {
   "sources": [
-   "drivers/ether"
+   "drivers/ether",
+   "drivers/pciether"
   ],
-  "stamped": "8daadd34",
-  "strings": "417c6be5594b43d5",
-  "why": "Checked: SLEEP/WAKE across hibernate, unknown-verb refusals, the MAC check and INIT-REBOOT lease reuse are below the page's level; the page's 'switched off/on around hibernate' and 'asks the network for an address' still hold; size still about 34K"
+  "stamped": "6a5a2c8",
+  "strings": "bfb3f96ccc9e992b",
+  "why": "Rewritten for SPEC 72.25-72.27: four card families (NE1000/2000, 3c503, 3c509, RTL8139) as backends of one file, the probe order, the PCI row loading the same driver, the Buf cap per card, up to 40K; PCIETHER.DRV's page merged in"
  },
  "EXTD_DRV": {
   "sources": [
@@ -949,14 +950,6 @@
   "stamped": "29e9848e7",
   "strings": "075d3ddf5a3a826e",
   "why": "row title PC1 Mouse, every system disk carries it, the session-long button codes"
- },
- "PCIETHER_DRV": {
-  "sources": [
-   "drivers/pciether"
-  ],
-  "stamped": "1f75e2ed6",
-  "strings": "0ef54d5f4cc8dcd6",
-  "why": "new page, written from drivers/pciether/ and SPEC 125: the RTL8139 card line, the Buf clamp (sk_cardcap), DRVE_CLASS, the boot order verify-kmega confirmed, 39K, MEMP_CONV"
  },
  "PIANO_O88": {
   "sources": [

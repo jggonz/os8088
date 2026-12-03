@@ -70,8 +70,8 @@ eth_cp_paint:
 
     ; --- the card ------------------------------------------------------------
     mov bx, EU_Y0
-    NIC_UI_CARD                 ; the backend names its card, and an ISA one
-                                ; also its I/O base (nicne2k.inc)
+    call nic_ui                 ; the backend names its card, and an ISA one
+                                ; also its I/O base (nicslot.inc; BX kept)
 
     ; --- and its address, which is a fact about the hardware -----------------
     ; eth_mac as twelve hex digits in eu_buf - eu_macstr until driver size
@@ -462,6 +462,22 @@ EU_H        equ 131             ; ...and its LAST ROW: a short clear leaves a
 ; -----------------------------------------------------------------------------
 ; the little drawing helpers - netui.inc's, one page over
 ; -----------------------------------------------------------------------------
+; eu_card - SI = a card's name: it, and [eth_base] as four hex digits after
+; it, on the card's row (BX). A backend's nic_ui ends here (nicslot.inc);
+; the PCI one shows its name alone. Spends AX, CX, SI and DI; BX is kept
+eu_card:
+    call eu_val
+    mov ax, [eth_base]
+    mov di, eu_buf
+    xchg al, ah
+    call eu_hexb
+    xchg al, ah
+    call eu_hexb
+    mov byte [di], 0
+    mov si, eu_buf
+    mov cx, EU_VX + 64
+    jmp eu_txt
+
 eu_lab:
     push cx
     mov cx, EU_LX
@@ -638,7 +654,6 @@ eu_s_name:  db 'Name', 0       ; last two fields are these: ethcfg.inc)
             db 'Rx', 0
 EU_NLAB     equ 7
 eu_s_tx:    db 'Tx', 0
-    NIC_UI_STRINGS
 eu_s_none:  db 'none', 0
 eu_dhs:     dw eu_s_idle        ; DH_IDLE      - the Dhcp row's word, by state
             dw eu_s_asking      ; DH_DISCOVER

@@ -41,7 +41,7 @@
 ; happens.
 ; =============================================================================
 
-%ifdef KERN_BIG                 ; PCIETHER.DRV's row (SPEC.md 125.1): on every
+%ifdef KERN_BIG                 ; the PCI Ethernet row (SPEC.md 125.1): on every
 %define DRV_PCIETH              ; big build - kern_big, kern_emu, kern_mega -
 %endif                          ; and not kern_small. Unticked by default, so a
                                 ; machine with no PCI bus pays the row's bytes
@@ -55,7 +55,7 @@ DRV_VX      equ 0               ; the absolute mouse's, with a SYSTEM.CFG bit
                                 ; tests/unit/t_drvmem.py's expression reader
                                 ; can evaluate DRV_MAX
 %ifdef DRV_PCIETH
-DRV_PX      equ 1               ; ...plus PCIETHER.DRV's row (SPEC.md 125.5),
+DRV_PX      equ 1               ; ...plus the PCI Ethernet row (SPEC.md 125.5),
 %else                           ; next-to-last on every big build (kern_mega's alone
 DRV_PX      equ 0               ; until 125.1 widened it); kern_small
 %endif                          ; assembles without it
@@ -1393,12 +1393,6 @@ drv_f_joy:   db 'JOYSTICK.DRV', 0 ; SPEC.md 137's game port (not kern_emu's)
 drv_f_zip:   db 'ZIP.DRV', 0     ; SPEC.md 138's parallel-port Zip drive
 %endif
 %endif
-%ifdef DRV_PCIETH
-drv_f_pcieth: db 'PCI'          ; SPEC.md 125's PCI NICs: the big builds'.
-%endif                          ; 'PCIETHER.DRV' - ITS TAIL IS THE NEXT NAME,
-                                ; DRV_TITLES' 'PCI Ethernet' shape: ten bytes
-                                ; (kernel size pass 18). Nothing may come
-                                ; between the two lines
 drv_f_eth:   db 'ETHER.DRV', 0   ; ...and the card's, on BOTH builds: the store
                                 ; a RAM disk is made of is what kern_small has
                                 ; none of, and a network card is not
@@ -1788,8 +1782,11 @@ vesa_row:                       ; ...a label for vx_boot_x (vidext.inc) and
     db 0
 %endif
 %ifdef DRV_PCIETH
-    dw PKG_DISP, 0              ; PCIETHER.DRV (SPEC.md 125.5), on every
-    dw drv_f_pcieth, DRVT_PCIETH ; big build. DRVC_NET - ETHER.DRV's class - so
+    dw PKG_DISP, 0              ; PCI Ethernet (SPEC.md 125.5), on every
+    dw drv_f_eth, DRVT_PCIETH   ; big build - and ETHER.DRV's FILE (SPEC.md
+                                ; 72.25: the RTL8139 is one of its backends,
+                                ; so the row loads the same driver).
+                                ; DRVC_NET - ETHER.DRV's class - so
     dw 0, 0                     ; packages, net_find and the DOS packet layer
     db DRVC_NET                 ; need no change; the two are ALTERNATIVES,
                                 ; since a class is one publication slot, and
@@ -1915,7 +1912,7 @@ DRVM_IMG_SND equ 22             ; ceil(build/sound.drv / 512) - t_drvmem
                                 ; the tail back, with a mixer or without -
                                 ; SPEC.md 34.15.1)
 DRVM_IMG_HDD equ 9              ; ceil(build/hdd.drv / 512)   checks
-DRVM_IMG_ETH equ 35             ; ceil(build/ether.drv / 512)   every one
+DRVM_IMG_ETH equ 36             ; ceil(build/ether.drv / 512)   every one
 DRVM_IMG_RAM equ 11              ; ceil(build/ramdisk.drv / 512)   of these
 DRVM_IMG_NET equ 9              ; ceil(build/net.drv / 512) - 4.5K
                                 ; since SPEC.md 62.11.3's size pass, the
@@ -1933,12 +1930,6 @@ DRVM_IMG_EMS equ 2              ; ceil(build/ems.drv / 512)
 DRVM_IMG_CD  equ 17              ; ceil(build/cdrom.drv / 512)
 DRVM_IMG_HTTP equ 11             ; ceil(build/httpfs.drv / 512)
 DRVM_IMG_VESA equ 15             ; ceil(build/vesa.drv / 512)
-DRVM_IMG_PCIETH equ 34           ; ceil(build/pciether.drv / 512): 17,233 (driver size pass 2; 17,432 with SPEC.md 72.24's UDP unsized)
-                                ; (ETHER.DRV's SLEEP/WAKE crossed ITS rung,
-                                ; 17,345 -> 17,510, and the size pass that
-                                ; paid it back took both to 17,389 / 17,058;
-                                ; the ring kept across a SLEEP is +16 here:
-                                ; SPEC.md 51.2.5)
 
 DRVM_SND     equ DRVM_IMG_SND + 16*2      ; SBL_PLAYKB: what it holds PLAYING -
                                 ; a 16KB ring the card reads in place, and no
@@ -1953,16 +1944,6 @@ DRVM_HDD     equ DRVM_IMG_HDD ; the hard disk claims NOTHING while doing its
                                 ; - and SPEC.md 22.6 retired the donation, so
                                 ; a mounted partition costs this driver a row
                                 ; of its own bss and not a byte of heap
-DRVM_ETH     equ DRVM_IMG_ETH + 33        ; THE RING POOL at its top rung, not
-                                ; one ring per socket (SPEC.md 72.21): the bulk
-                                ; pair plus three lean ones is 16,896 bytes
-                                ; where a pair per slot was 36,864 (13,824
-                                ; until the send ring held a window, 72.4.3).
-                                ; sk_claim is a ladder down to SK_RXCAP0 and
-                                ; this is its top - 33 HALVES, not 34, since
-                                ; sk_try claims it in paragraphs (SPEC.md
-                                ; 50.3.7): 16.5KB is a whole number of
-                                ; granules and the KB door's 17 was not it
 DRVM_RAM     equ (DRVM_IMG_RAM + 13 + 8*2) | DRVM_PLUS
                                 ; RD_TABMAXB (the directory AND the chain
                                 ; table, one claim since SPEC.md 62.9.13.1 -
@@ -1977,7 +1958,7 @@ DRVM_RAM     equ (DRVM_IMG_RAM + 13 + 8*2) | DRVM_PLUS
                                 ; paths are exclusive - conventional takes an
                                 ; arena instead of a bounce - so this is the
                                 ; larger, and the arena is what the '+' is
-DRVM_RT_PCIETH equ 23           ; PCIETHER.DRV's rt_claim, held from attach to
+DRVM_RT_PCIETH equ 23           ; the RTL8139 backend's rt_claim, attach to
                                 ; detach: the RTL8139's 8KB receive ring, its
                                 ; 16 of slack, the 1,536-byte overrun and one
                                 ; transmit buffer - RT_CLAIM, 11,280 bytes,
@@ -1987,10 +1968,14 @@ DRVM_SK_PCIETH equ 21           ; ...and ETHER.DRV's socket pool, but at the
                                 ; ring less SK_RINGSLK (8,192 - 1,536), so
                                 ; SK_RXMAX is never taken on this card -
                                 ; 4,096 + 2,048 + the lean rings' 4,608
-DRVM_PCIETH  equ DRVM_IMG_PCIETH + DRVM_RT_PCIETH + DRVM_SK_PCIETH
-                                ; (SPEC.md 125.5; t_drvmem re-derives all three
-                                ; terms from drivers/pciether/). The big
-                                ; builds' row, and an equ costs nothing elsewhere
+DRVM_ETH     equ DRVM_IMG_ETH + DRVM_RT_PCIETH + DRVM_SK_PCIETH
+                                ; ETHER.DRV at its LARGEST backend (SPEC.md
+                                ; 72.25): an RTL8139's ring and the middle
+                                ; rung (44 halves) weigh more than an
+                                ; NE2000's ring pool at the top rung (33 -
+                                ; the bulk pair plus three lean ones, 72.21)
+DRVM_PCIETH  equ DRVM_ETH       ; the PCI row loads the same file
+                                ; (t_drvmem re-derives the terms)
 DRVM_VMM     equ DRVM_IMG_VMM   ; the absolute mouse claims nothing either: it
                                 ; hooks no vector, owns no port and keeps no
                                 ; buffer. The image IS the whole footprint
@@ -2046,7 +2031,7 @@ drv_memk:                       ; one word per drv_tab row, in the same order
     dw DRVM_VESA                ; ...until VESA.DRV (SPEC.md 120)
 %endif
 %ifdef DRV_PCIETH
-    dw DRVM_PCIETH              ; ...and PCIETHER.DRV (SPEC.md 125)
+    dw DRVM_PCIETH              ; ...and the PCI row (SPEC.md 125, 72.25)
 %endif
     dw DRVM_PC1
 %ifdef DRV_PEN
@@ -2086,8 +2071,8 @@ section .text
 ; is not a number and the SDK cannot see DRVM_HDD. The %if is what makes the
 ; literal safe, and it is the half a package could never have had.
 DRVM_CEIL_DISK equ 5            ; MIRRORED in apps/os88api.inc - t_mirror
-DRVM_CEIL_NET  equ 34           ; ...ditto: ETHER.DRV's row alone (the %if)
-DRVM_CEIL_NET_PCI equ 39        ; ...and DRVC_NET's on every big build
+DRVM_CEIL_NET  equ 40           ; ...ditto: ETHER.DRV's row alone (the %if)
+DRVM_CEIL_NET_PCI equ 40        ; ...and DRVC_NET's on every big build
                                 ; (SPEC.md 125.5): ETHER.DRV and PCIETHER.DRV
                                 ; are ALTERNATIVES in one publication slot, so
                                 ; it is the LARGER of the two rows, not their
@@ -2101,7 +2086,7 @@ DRVM_CEIL_NET_PCI equ 39        ; ...and DRVC_NET's on every big build
 %endif
 %if DRVM_PCIETH > DRVM_ETH
   %if DRVM_CEIL_NET_PCI != (DRVM_PCIETH + 1) / 2
-    %error "the big builds' DRVC_NET ceiling has drifted from PCIETHER.DRV's row - apps/os88api.inc too"
+    %error "the big builds' DRVC_NET ceiling has drifted from the PCI row - apps/os88api.inc too"
   %endif
 %elif DRVM_CEIL_NET_PCI != DRVM_CEIL_NET
   %error "the big builds' DRVC_NET ceiling has drifted from ETHER.DRV's row - apps/os88api.inc too"

@@ -141387,6 +141387,156 @@ DNS). What these verbs add is a **package's port** and a queue for it.
 
 WireArena is the first user (docs/plans/completed/WIREARENA-NET-PLAN.md 3).
 
+### 72.25 One `ETHER.DRV`, every card a backend in a SLOT (`drivers/ether/nicslot.inc`)
+
+*Pinned 2026-12-03, the owner's ask: support the 3Com EtherLink II and III
+without a third and fourth copy of the stack on the disk, and slim down what
+is there.*
+
+**The duplication it removes.** The TCP/IP stack (§72.3-72.24) is ~16KB of
+image and ~10KB of LZ4-packed file. `ETHER.DRV` carried it in front of the
+8390 and `PCIETHER.DRV` (§125) carried it again in front of the RTL8139 — two
+files of 11,098 and 10,867 bytes whose card code was ~1.1KB and ~0.9KB of
+image. A card family is now a **backend** of the one driver, and
+`PCIETHER.DRV` is gone as a file. `NET.DRV` (§62) shares nothing here at run
+time and is untouched: its stack is the DOS end's (`OS88NET.COM`), which
+already shares `inet.inc`, `tcp.inc`, `ethsock.inc` and `ethstate.inc` with
+this driver as SOURCE (§62.11.1), and its own 3.5KB is the cable.
+
+**The slot.** `NIC_SLOTSZ` bytes at `NIC_SLOT` = 32, straight after the
+driver header. A backend begins with a jump table at fixed offsets —
+`NICJ_FIND`, `_WAKE`, `_INIT`, `_RX`, `_TX`, `_STOP`, `_HALT`, `_UI`, three
+bytes each, then `NICJ_LEN`, its length — and the stack's `nic_*` names are
+the absolute addresses `NIC_SLOT + NICJ_*`. The hot path pays one `jmp` a
+frame, which the RTL8139 already paid through `pce_vt`. Every backend is
+assembled AT `NIC_SLOT` (a NASM section with `vstart=NIC_SLOT`), so the one
+copied into the slot runs where it was assembled to run: no relocation and
+nothing position-independent. Each closes with `NIC_TAIL`, which fails the
+build when it outgrows the slot.
+
+**The store.** The backends not in the slot are carried in the FILE where
+`eth_rxh`, `eth_rxb` and `eth_txb` are in MEMORY — `NIC_STORESZ` = 3,040
+bytes at the end of the image (`NIC_STORE_OPEN`, and `ethstate.inc` leaves the
+three out under `NIC_STORE`). Nothing reads a frame before a card is up, so
+`eth_find` tries the slot's backend, copies the next stored one over it
+(`NICJ_LEN` bytes, so the copy never reads past the image), tries again, and
+**zeroes the store** once a card answers. The backends nobody chose cost no
+resident byte - in the heap, in the HMA or above 1MB alike. A stored backend
+is recognised by its first byte (`E9h`, its first `jmp near`); a second
+`DRVV_ATTACH` into the same image finds a zeroed store and tries the slot
+alone. The resident cost of the design is the slot (the largest backend) and
+nothing else.
+
+**The order is a safety order**, least invasive first: PCI in the slot (BIOS
+calls, and only on a 386 - `pci_probe`'s head); the EtherLink III (its ID
+port, §72.27); the 8390 family last, whose sweep WRITES to what answers - and
+whose probe reads the PROM into `eth_rxb`, which is the store, so nothing may
+be stored after it. **A pinned machine** (§51.9.2: the Ports page's pin is an
+ISA base) asks the 8390 family at that one address and nothing else: the PCI
+and EtherLink III finds refuse at once when `os88_pin` answers.
+
+**What the card can absorb** is a word, `[eth_rcap]`, set by `nic_init`:
+`sk_cardcap` (§72.13.3) answers it instead of computing it from `[eth_word]`.
+Each backend proves at build time that the rungs it offers fit: an NE2000
+offers all three, an NE1000, a 3c503 and an RTL8139 the middle one, a 3c509
+the floor.
+
+**The rows.** `ETHER.DRV`'s row (2) and the big builds' PCI row (bit 11,
+§125.5) both load `ETHER.DRV` now (`drv_f_eth`), so a `SYSTEM.CFG` that wanted
+either keeps working. They stay alternatives in one class: when both are
+wanted the first to attach owns it and the second reads `Class already in
+use`, as before. Retiring the PCI row is a separate decision (a `SYSTEM.CFG`
+bit, `DRV_MAX` and the Drivers page's rows move with it). The Drivers page
+prices both rows the same, at the largest backend: `DRVM_ETH` =
+`DRVM_PCIETH` = the image + the RTL8139's ring (23 half-KB) + the middle rung
+(21), which outweighs the NE2000's top rung (33); `DRVM_CEIL_NET` and
+`DRVM_CEIL_NET_PCI` are both 40 KB.
+
+**`ETHPROF`** still builds: its wrappers sit in the stack and call the 8390
+backend's bodies, so a profile is taken when the 8390 is the card found.
+
+**Measured** (this commit, PKGZ=lz4): `ETHER.DRV` is **12,987 bytes** on the
+disk, against `ETHER.DRV` 11,098 + `PCIETHER.DRV` 10,867 = 21,965 before - a
+system disk carries ~9KB less and drives two more cards. In memory the image
+is 17,936 bytes plus 416 of bss (`DRVM_IMG_ETH` 36 half-KB, 35 before): the
+slot is 1,728 bytes where the NE2000's code was ~1,080 in place, the price of
+holding the largest backend. The backends: PCI + RTL8139 866 bytes, the
+EtherLink III 610, the 8390 family with the EtherLink II 1,724.
+
+### 72.26 The 3Com EtherLink II (3c503) — the 8390 with a gate array (`drivers/ether/el2.inc`)
+
+A 3c503 is a DP8390 at its base, the sixteen registers `ne2000.inc` drives,
+and a 3Com gate array at base + 400h. It is a variant inside the 8390
+backend, not a backend of its own: `[eth_el2]` = 1 and two of the core's
+routines hand off.
+
+- **Bases.** The jumper offers 300h, 310h, 330h, 350h, 250h, 280h, 2A0h and
+  2E0h, swept before the NE sweep (`el2_sweep`), as Linux orders them; a pin
+  asks the 3c503 first, then an NE, at its one base.
+- **Probe, reads first.** IDCFR (+408h) is not FFh, BCFR (+403h) has exactly
+  one bit set, PCFR (+404h) at most one. Only then is CNTRL (+406h) written:
+  reset with the thin transceiver on, released, then SAPROM to map the
+  station PROM over the 8390's window; six bytes read; the 8390 mapped back.
+  A prefix other than 3Com's `02 60 8C` or `00 20 AF` restores CNTRL as found
+  and refuses.
+- **Memory map.** The card's 8KB is pages 20h-3Fh, the NE1000's map: TX at
+  20h, the ring 26h-40h, `[eth_word]` = 0, the middle rung.
+- **Moving bytes: the FIFO, always.** The 8390's remote DMA is not wired on
+  this card. `ne_dma_read` and `ne_dma_write` hand off to `el2_read` and
+  `el2_write`: the card address into DAMSB/DALSB (+409h/+40Ah), CNTRL START
+  (and OUTPUT for a write), then the FIFO (+40Eh) a byte at a time, STATUS's
+  DPRDY (+407h bit 7) asked once per eight, bounded. The shared-memory
+  window is never used: it needs a free 8KB below 1MB, which is an
+  EMS/UMB collision on a real machine and a selector on kern_mega.
+- **Gate array init** (`el2_init`, before `ne_init`): its PSTR/PSPR copies of
+  the ring, DQTR 8, GACFR C8h (interrupts off, no shared memory), IDCFR 0 (no
+  IRQ, no DMA channel), the vector pointer at FFFF0h.
+- **BNC or AUI.** CNTRL bit 1 (THIN) selects the on-board transceiver. It
+  starts on BNC; `el2_txchk`, called by `ne_tx_i` once the previous transmit
+  is done, flips it whenever TSR reports carrier sense lost (bit 4), so a
+  card cabled on AUI is on AUI by DHCP's second DISCOVER.
+- **The page** names it `3c503` with its base.
+
+### 72.27 The 3Com EtherLink III (3c509, 3c509B) (`drivers/ether/el3.inc`)
+
+A backend of its own: a 3Com ASIC with transmit and receive FIFOs behind
+sixteen ports paged into windows by a command register at +0Eh. Polled, the
+interrupt mask 0.
+
+- **Find, by the ID port.** Plug and Play back to Wait for Key (02h to 279h
+  and A79h); the first ID port from 110h up that reads FFh; two zeros and
+  the 255-byte LFSR sequence from FFh (`x<<1`, XOR CFh when bit 7 was set);
+  D0h (tags cleared); EEPROM word 7 must be 6D50h; words 0-2 the station
+  address, high byte first; word 8's low five bits the base (200h + 10h * n,
+  1Fh = EISA, refused); `E0h | n` activates it there; window 0's ID must then
+  read 6D50h. An EEPROM read waits 400 reads of port 61h (162 us is the
+  minimum) - **never of the ID port**, every read of which shifts the word
+  being read out by a bit (86Box's model is what showed it).
+  Only ISA activation is supported: the EISA 3c579 and the MCA 3c529 are not.
+- **Wake.** The card still active at `[eth_base]` (a DOS trip), or found
+  again by the ID port at the same base (a power cycle forgot the
+  activation); elsewhere is another card.
+- **Init.** TX and RX reset; window 0 enable; the station address into
+  window 2; the transceiver from window 0's address configuration (15:14):
+  BNC starts the coax transceiver, twisted pair sets link beat and jabber
+  guard in window 4; window 1; RX filter ours + broadcast; interrupt mask 0;
+  status enable FFh; ack all; RX and TX enabled.
+- **Receive.** RX status (+08h): incomplete means nothing yet; an error or a
+  frame over 1,514 bytes is discarded (`eth_ndrop`); otherwise its length in
+  words from the FIFO, then RX Discard and wait for the command to finish.
+  Word I/O: on an 8088 it is two byte cycles at +0 and +1, which is how a
+  286 bus controller splits it for an 8-bit slot too.
+- **Transmit.** Padded to 60; TX free (+0Ch) waited for (bounded) until it
+  holds the length rounded to a dword plus the 4-byte preamble; the preamble
+  (length, then a reserved word); the frame to a whole dword. The TX status
+  stack (+0Bh) only ever holds errors, since completion is not asked for:
+  jabber or underrun resets the transmitter, any error re-enables it, and
+  each entry is popped.
+- **What it can absorb**: the floor rung, `SK_RXCAP0`. The 3c509's receive
+  FIFO is 2KB; a 3c509B's is part of 8KB as its EEPROM partitions it.
+  Reading window 3's partition to offer the middle rung on a 3c509B is open.
+- **The page** names it `3c509` with the base it activated at.
+
 ## 73. The C toolchain — compiling C into an `.o88` package
 
 Everything in this OS is hand-written assembly, and that is a choice rather
@@ -255215,11 +255365,30 @@ the ones named in `AddItem`. A desktop already holding 15 shortcuts
   "92" this note gave before was stale: the arm had 533 when it was
   written over.
 
-## 125. PCIETHER.DRV — PCI network cards for the big builds (`drivers/pciether/`)
+## 125. PCI network cards for the big builds: ETHER.DRV's RTL8139 backend (`drivers/pciether/`)
 
 *Design record and story list: docs/plans/PCIETHER-PLAN.md. Status per story
 is in the plan; this section is the contract and says per item whether it is
 pinned or shipped.*
+
+**There is no `PCIETHER.DRV` FILE any more (§72.25).** The PCI BIOS walk, the
+family table and the RTL8139 are `drivers/pciether/nicpci.inc`, the FIRST
+backend of `ETHER.DRV`'s card slot, and the stack this section shared as
+source is shared as one image. What stays as written below is the CONTRACT:
+the card, the claim (§125.4), the row and its bit 11 (§125.5), the gates
+(§125.6). What moved, and overrides the text below wherever they meet:
+
+- the row's FILE is `ETHER.DRV` (`drv_f_eth`); the row keeps its title, its
+  class and `SYSTEM.CFG` bit 11, so a settings file that ticked PCI Ethernet
+  still means a card. Row 2 finds the same RTL8139 too, so the two rows are
+  the same driver offered twice, and still alternatives in `DRVC_NET`;
+- the price: `DRVM_PCIETH` = `DRVM_ETH` = `DRVM_IMG_ETH` (36) +
+  `DRVM_RT_PCIETH` (23) + `DRVM_SK_PCIETH` (21) = 80 half-KB, the file at
+  its LARGEST backend, and both `DRVC_NET` ceilings are 40 KB;
+- the disks: every disk that carries `ETHER.DRV` carries the RTL8139, the
+  360KB one included, at no cluster of its own (§72.25);
+- the gate: `tests/pciether.py` finds the row by its title (`drvt_pcieth`)
+  and reads `ETHER.DRV`'s map.
 
 `PCIETHER.DRV` is the PCI half of §72: the SAME TCP/IP stack and socket verbs
 as `ETHER.DRV`, in front of a card found on the PCI bus instead of at an ISA

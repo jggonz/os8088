@@ -573,7 +573,7 @@ The tree's own worked examples. When a convention is unclear, the shortest packa
 | 122 | HTTPFS.DRV — a read-only drive over HTTP (`drivers/httpfs/`) |
 | 123 | WaveRack — a sound recorder, WAV player and waveform editor (`apps/waverack/`, `WAVERACK.O88`) |
 | 124 | WIN16 — Windows 3.x programs in an os8088 window (`apps/win16/`, `WIN16.O88`) |
-| 125 | PCIETHER.DRV — PCI network cards for the big builds (`drivers/pciether/`) |
+| 125 | PCI network cards for the big builds: ETHER.DRV's RTL8139 backend (`drivers/pciether/`) |
 | 126 | VIDEO BATTLE — a battle played as joined video clips (`apps/vbattle/`, `VBATTLE.O88`, `.VBT`) |
 | 127 | Debug disks — a boot floppy per subsystem that shows what the driver found (`apps/snddiag/`, `drivers/sound/snddiag.inc`) |
 | 128 | Wire Arena — a text-mode arena shooter (`apps/wirearena/`, `WIRERENA.O88`) |

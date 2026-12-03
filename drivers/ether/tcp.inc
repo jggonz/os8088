@@ -904,22 +904,13 @@ sk_reclaim:
 ; 8192 and nothing changes, an NE1000's 6,656 yields 5,120 and the ladder
 ; takes 4096 - three in-flight frames with a fourth's room behind them.
 ;
-; [eth_word] is ne_probe's answer and ne_probe runs BEFORE sk_claim
-; (ether.asm), so the card is known by the time this is asked. It cannot read
-; [eth_pstart]/[eth_pstop] - ne_init sets those, and it runs after.
+; [eth_rcap] is the backend's answer (nicslot.inc): nic_init sets it, and
+; nic_init runs at attach, before any package can reach sk_claim. Each
+; backend proves at build time that the rungs its card offers fit its buffer
+; (nic8390.inc, nicpci.inc, el3.inc).
 ; -----------------------------------------------------------------------------
-    NIC_RING_CONSTS             ; the backend's: NIC_RINGSZ, NIC1_RINGSZ and
-                                ; SK_RINGSLK, and the build-time proof that
-                                ; the rungs it offers fit its ring
-                                ; (nicne2k.inc, pciether.asm)
-
 sk_cardcap:
-    mov ax, NIC_RINGSZ
-    cmp byte [eth_word], 0
-    jne .got
-    mov ax, NIC1_RINGSZ
-.got:
-    sub ax, SK_RINGSLK
+    mov ax, [eth_rcap]
     ret
 
 ; --- sk_try - BX = an RX size: claim it, or CF=1 ----------------------------

@@ -540,9 +540,9 @@ dos_mck_place:
     mov di, dos_mhddk               ; a call (SPEC.md 51.12.1): the slot used
     call SPH(dos_mem_num2)               ; to walk a table of build-time figures to
     mov ax, DRVM_CEIL_NET_PCI       ; add them up, and the SDK carries the sum
-                                    ; (every kernel DOS runs on has
-                                    ; PCIETHER.DRV's row, the class's larger
-                                    ; one: SPEC.md 125.5. kern_small, whose
+                                    ; (every kernel DOS runs on has the
+                                    ; PCI row, SPEC.md 125.5 - ETHER.DRV
+                                    ; again, 72.25. kern_small, whose
                                     ; ceiling is DRVM_CEIL_NET, has no DOS)
     mov di, dos_mnetk               ; that walk was producing
     call SPH(dos_mem_num2)

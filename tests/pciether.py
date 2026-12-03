@@ -184,13 +184,10 @@ class MQemu(eth.Qemu):
 
 
 def pciether_syms():
-    """drivers/pciether/pciether.asm's symbols through tests/ethernet.py's own
-    reader - REFUSED unless the assembly is byte-identical to
-    build/pciether.bin. The Makefile's rule passes no -D (ETHER.DRV's knobs
-    do not reach it), so $PCIETHER_DEFINES is empty unless one is added."""
-    return eth.ether_syms("drivers/pciether/pciether.asm", "build/pciether.bin",
-                          incs=("drivers/pciether/",),
-                          defs=os.environ.get("PCIETHER_DEFINES", "").split())
+    """ETHER.DRV's symbols (the RTL8139 is its PCI backend since SPEC.md
+    72.25) through tests/ethernet.py's own reader - REFUSED unless the
+    assembly is byte-identical to build/ether.bin."""
+    return eth.ether_syms()
 
 
 def main():
@@ -203,12 +200,12 @@ def main():
          "make pcibigtest") if BIG else
         ("build/pciethertest.img", "build/megak/kernel.map", "build/mega.img",
          "make pciethertest"))
-    os88fixture.need(disk, "build/brtest.img", kmap, "build/pciether.bin",
-                     "build/browser.map", "build/pciether.drv",
+    os88fixture.need(disk, "build/brtest.img", kmap, "build/ether.bin",
+                     "build/browser.map", "build/ether.drv",
                      ksys, "build/browser.o88")
     # A DISK OLDER THAN WHAT IT CARRIES tests the previous binary and reports
     # on this one (tests/ethernet.py's `stale` check, one disk further)
-    for img, src, how in ((disk, "build/pciether.drv", how),
+    for img, src, how in ((disk, "build/ether.drv", how),
                           (disk, ksys, how),
                           ("build/brtest.img", "build/browser.o88",
                            "make browsertest")):
@@ -241,34 +238,36 @@ def main():
     m = eth.Qemu() if BIG else MQemu()
     try:
         # --- 1: a card, and an address ------------------------------------
-        # THE ROW IS FOUND BY ITS FILE NAME, not by being the last one live:
-        # kernel/driver.inc's row names `drv_f_pcieth` (SPEC.md 125.5), so a
-        # kernel without the row is refused HERE, in words, rather than some
-        # other driver's segment being read as this one's
+        # THE ROW IS FOUND BY ITS TYPE, not by being the last one live: both
+        # DRVC_NET card rows load ETHER.DRV (SPEC.md 72.25), and the PCI one
+        # is the row whose DRVR_TITLE is DRVT_PCIETH (SPEC.md 125.5), so a
+        # kernel without the row is refused HERE, in words
         ksyms = os88sym.syms()
-        if "drv_f_pcieth" not in ksyms:
+        if not {"drv_f_eth", "drvt_pcieth", "drvt_base"} <= set(ksyms):
             m.quit()
-            sys.exit("pciether: %s's kernel has no drv_f_pcieth - %s without "
-                     "PCIETHER.DRV's drv_tab row (SPEC.md 125.5)"
-                     % (kmap, KNAME))
+            sys.exit("pciether: %s's kernel has no PCI Ethernet row - %s "
+                     "without drvt_pcieth (SPEC.md 125.5)" % (kmap, KNAME))
         # the row's layout is the kernel's own (kernel/driver.inc's DRVR_*
         # equates), never a mirror of it in this file
         eq = os88sym.equates()
         nrows = int(eq["DRV_MAX"])
-        DRVR_SZ, DRVR_SEG, DRVR_FILE, DRVR_WANT, DRVR_ERR = (
+        DRVR_SZ, DRVR_SEG, DRVR_FILE, DRVR_WANT, DRVR_ERR, DRVR_TITLE = (
             int(eq[n]) for n in ("DRVR_SIZE", "DRVR_SEG", "DRVR_FILE",
-                                 "DRVR_WANT", "DRVR_ERR"))
+                                 "DRVR_WANT", "DRVR_ERR", "DRVR_TITLE"))
         # ...read once the kernel IS in memory: before POST hands over,
         # drv_tab is zeros and no row would name anything
         if not os88qemu.kernel_up(m, S, secs=180):
             m.quit()
             sys.exit("pciether: %s never reached the desktop" % KNAME)
         raw = m.read(S("drv_tab"), nrows * DRVR_SZ)
+        ttab = ksyms["drvt_pcieth"] - ksyms["drvt_base"]
         hits = [i for i in range(nrows)
-                if u16(raw, i * DRVR_SZ + DRVR_FILE) == ksyms["drv_f_pcieth"]]
+                if u16(raw, i * DRVR_SZ + DRVR_FILE) == ksyms["drv_f_eth"]
+                and u16(raw, i * DRVR_SZ + DRVR_TITLE) == ttab]
         if len(hits) != 1:
             m.quit()
-            sys.exit("pciether: %d drv_tab rows name PCIETHER.DRV" % len(hits))
+            sys.exit("pciether: %d drv_tab rows are the PCI Ethernet row"
+                     % len(hits))
         row = hits[0]
 
         def rows():
@@ -301,7 +300,7 @@ def main():
                 if i == row:
                     continue
                 r = raw[i * DRVR_SZ:(i + 1) * DRVR_SZ]
-                kbase = S("drv_f_pcieth") - ksyms["drv_f_pcieth"]
+                kbase = S("drv_f_eth") - ksyms["drv_f_eth"]
                 fn = m.read(kbase + u16(r, DRVR_FILE), 13)
                 names.append("row %d %s want %d err %d" % (
                     i, fn.split(b"\0")[0].decode("ascii", "replace"),

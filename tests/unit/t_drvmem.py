@@ -64,13 +64,11 @@ SOURCES = [
     "kernel/memory.inc",            # MEM_GRAN, for a claim in paragraphs
 ]
 
-# ...and PCIETHER.DRV's, which only exist where its driver does: the row is
-# kern_mega's (SPEC.md 125.5) and its claim terms live in its own sources. A
-# tree WITHOUT drivers/pciether/ (the kernel row landed before the driver)
-# skips that one row's claim check and says so; a tree with it must resolve.
+# ...and the PCI backend's, which ETHER.DRV carries since SPEC.md 72.25 merged
+# PCIETHER.DRV into it: the RTL8139's claim and the slot's ring slack
 PCIETH_SOURCES = [
     "drivers/pciether/rtl8139.inc",     # RT_RING, RT_CLAIM: rt_claim's claim
-    "drivers/pciether/pciether.asm",    # NIC_RINGSZ, SK_RINGSLK: sk_cardcap's
+    "drivers/ether/nicslot.inc",        # SK_RINGSLK: sk_cardcap's [eth_rcap]
 ]
 
 # row -> (the DRVM_ constant, the DRVM_IMG_ term, the built image). The ORDER
@@ -98,10 +96,9 @@ ROWS = [
     # SPEC.md 120's VESA.DRV: the second DRVC_OVL row, LAST on both big
     # builds, with a SYSTEM.CFG bit (8) and a Drivers-page price like the rest
     ("VESA Display", "DRVM_VESA", "DRVM_IMG_VESA", "vesa.drv"),
-    # SPEC.md 125's PCIETHER.DRV: DRVC_NET like ETHER.DRV, LAST and on
-    # kern_mega ALONE (the rest of this table is kern_big's superset, which the
-    # %ifdef-blind regexes above read whole), SYSTEM.CFG bit 11
-    ("PCI Ethernet", "DRVM_PCIETH", "DRVM_IMG_PCIETH", "pciether.drv"),
+    # SPEC.md 125's PCI row: DRVC_NET like ETHER.DRV, SYSTEM.CFG bit 11, on
+    # every big build - and since SPEC.md 72.25 it loads ETHER.DRV itself
+    ("PCI Ethernet", "DRVM_PCIETH", "DRVM_IMG_ETH", "ether.drv"),
     # SPEC.md 9.15's PC1 mouse: another DRVC_POINT row after all optional rows
     ("PC1 Mouse", "DRVM_PC1", "DRVM_IMG_PC1", "pc1mouse.drv"),
     ("CGA Light Pen", "DRVM_PEN", "DRVM_IMG_PEN", "lightpen.drv"),
@@ -271,10 +268,6 @@ def main():
         # of the claim, and multiplying them together is what made two more
         # handles cost 18KB. NET_SOCKS must NOT appear here - if it comes back,
         # the weld is back.
-        "DRVM_ETH": s["DRVM_IMG_ETH"]
-                    + ceil_gran(s["SK_RXMAX"] + s["SK_TXMAX"]        # the bulk pair
-                              + s["SK_NLEAN"] * (s["SK_LEANRX"]      # ...and the lean
-                                                 + s["SK_LEANTX"])), # ones beside it
         "DRVM_RAM": (s["DRVM_IMG_RAM"]
                      + ceil_gran(s["RD_TABMAXB"])           # the chain table
                      + 2 * s["RD_EXTMAXKB"]) | plus,        # ...and the bounce
@@ -308,35 +301,38 @@ def main():
         # and its state is bss (SPEC.md 138.3, 138.9)
         "DRVM_ZIP": s["DRVM_IMG_ZIP"],
     }
-    # PCIETHER.DRV (SPEC.md 125.4, 125.5) shares ETHER.DRV's stack as source,
-    # and claims TWO things: rt_claim's ring + transmit buffer, from attach to
-    # detach, and the socket pool - at the largest rung sk_cardcap lets the
-    # card's ring hold (NIC_RINGSZ - SK_RINGSLK), which on the RTL8139's 8KB
-    # ring is NOT the pool's top. Pricing it at SK_RXMAX, as ETHER.DRV's row
-    # is, both counts a rung the card never takes and leaves out the ring.
-    pcieth = os.path.isdir(os.path.join(ROOT, "drivers/pciether"))
-    if pcieth:
-        p = symbols(PCIETH_SOURCES, s)
-        cap = p["NIC_RINGSZ"] - p["SK_RINGSLK"]
-        rung = [rx for rx in (s["SK_RXMAX"], s["SK_RXMID"], s["SK_RXCAP0"])
-                if rx <= cap]
-        check(bool(rung), "PCIETHER.DRV's ring holds at least the floor rung",
-              "sk_cardcap refuses every rung, so the pool is never claimed")
-        rx = rung[0] if rung else s["SK_RXCAP0"]
-        want["DRVM_RT_PCIETH"] = ceil_gran(p["RT_CLAIM"])
-        want["DRVM_SK_PCIETH"] = ceil_gran(rx + rx // 2
-                                           + s["SK_NLEAN"] * (s["SK_LEANRX"]
-                                                              + s["SK_LEANTX"]))
-        want["DRVM_PCIETH"] = (s["DRVM_IMG_PCIETH"] + want["DRVM_RT_PCIETH"]
-                               + want["DRVM_SK_PCIETH"])
-        for n in ("DRVM_RT_PCIETH", "DRVM_SK_PCIETH"):
-            eq(s.get(n), want[n], "PCI Ethernet: %s is the driver's own claim" % n,
-               "kernel/driver.inc copies drivers/pciether/'s arithmetic "
-               "(SPEC.md 31.6.2, 125.5): the ring is RT_CLAIM at the heap's "
-               "granule and the pool is the rung sk_cardcap allows")
-    else:
-        print("t_drvmem: no drivers/pciether/ in this tree - PCI Ethernet's "
-              "claim terms are not re-derived")
+    # ETHER.DRV (SPEC.md 72.21, 72.25) is priced at its LARGEST backend. On
+    # the 8390 family it claims the socket pool at the top rung; on the PCI
+    # backend it claims rt_claim's ring + transmit buffer AND the pool at the
+    # largest rung the card's ring holds (RT_RING - SK_RINGSLK, [eth_rcap]),
+    # which on the RTL8139's 8KB ring is NOT the pool's top.
+    #
+    # **THE POOL, NOT ONE RING A SLOT** (SPEC.md 72.21). NET_SOCKS must NOT
+    # appear here - if it comes back, the weld is back.
+    p = symbols(PCIETH_SOURCES, s)
+    ne_pool = ceil_gran(s["SK_RXMAX"] + s["SK_TXMAX"]
+                        + s["SK_NLEAN"] * (s["SK_LEANRX"] + s["SK_LEANTX"]))
+    cap = p["RT_RING"] - p["SK_RINGSLK"]
+    rung = [rx for rx in (s["SK_RXMAX"], s["SK_RXMID"], s["SK_RXCAP0"])
+            if rx <= cap]
+    check(bool(rung), "the PCI backend's ring holds at least the floor rung",
+          "sk_cardcap refuses every rung, so the pool is never claimed")
+    rx = rung[0] if rung else s["SK_RXCAP0"]
+    want["DRVM_RT_PCIETH"] = ceil_gran(p["RT_CLAIM"])
+    want["DRVM_SK_PCIETH"] = ceil_gran(rx + rx // 2
+                                       + s["SK_NLEAN"] * (s["SK_LEANRX"]
+                                                          + s["SK_LEANTX"]))
+    pci = want["DRVM_RT_PCIETH"] + want["DRVM_SK_PCIETH"]
+    check(pci >= ne_pool, "ETHER.DRV's largest backend is the PCI one",
+          "DRVM_ETH is written as the PCI backend's claims; if the 8390 "
+          "family's pool ever weighs more, the row must take that instead")
+    want["DRVM_ETH"] = s["DRVM_IMG_ETH"] + max(pci, ne_pool)
+    want["DRVM_PCIETH"] = want["DRVM_ETH"]
+    for n in ("DRVM_RT_PCIETH", "DRVM_SK_PCIETH"):
+        eq(s.get(n), want[n], "Ethernet: %s is the PCI backend's claim" % n,
+           "kernel/driver.inc copies the backend's arithmetic (SPEC.md "
+           "31.6.2, 72.25): the ring is RT_CLAIM at the heap's granule and "
+           "the pool is the rung sk_cardcap allows")
     for title, total, _img, _drv in ROWS:
         if total not in want:
             continue
