@@ -5829,7 +5829,7 @@ deliberately not a plane-parallel fast path: going through `gfx_hline` means
 it works on all three adapters and inside a clip region without one line of
 adapter-specific code, because
 `gfx_fill` already does. Colour reduction on a 1bpp adapter happens per run
-in `gfx_fill` (§39.4), so a 16-colour picture reads as five tones
+in `gfx_fill` (§39.4), so a 16-colour picture reads as black/dither/white
 exactly as the rest of the UI does. `[gfx_color]` is UNSPECIFIED afterwards (a
 run path leaves the last run's colour, the §5.4.1.1 and §5.4.1.3 decoders the
 caller's); every register is preserved.
@@ -5939,7 +5939,7 @@ Measured, PERFORMANCE.md Set 43.
 §5.4.1 took the per-CALL floor off a run and left ~371 µs of per-RUN work. This
 takes the runs out: `sw_blit_row` walks the DESTINATION byte by byte, and a
 source byte — two pixels — maps through §39.4's reduction to a **two-bit**
-destination pattern that depends only on its value and the x and y parity. So a
+destination pattern that depends only on its value and one parity bit. So a
 256-byte table answers it outright and the loop is `lodsb`, `cs xlat`, two
 shifts and an `or` per two pixels. **It costs the same whatever is in the row.**
 
@@ -5957,11 +5957,10 @@ going 132 → 517 ms, and the property bought is that a blit has ONE cost.
 
 Five things are load-bearing:
 
-- **Two 256-byte tables, selected by y parity.** Each entry holds the two
-  bits for an even x origin in bits 1–0 and for an odd origin in bits 7–6.
-  The first three pairs of an aligned output byte shift their high bits out.
-  The fourth needs one mask. Odd-aligned loads shift the two high bits into
-  the carry accumulator. `sw_pairbuild` derives both from §39.4. The tables
+- **Two tables, picked by `(x + y) & 1`.** The two pixels of a pair are always
+  opposite parities, so one bit selects the table and the 50% dither then costs
+  the inner loop nothing at all. They are built at run time by `sw_pairbuild`
+  from `gfx_inktab`, so the reduction stays written down in one place. They
   live in **`.lowbss`** since §5.4.1.3 spent the segment, and are read
   `ss xlat` where they were read `cs xlat` — the same one prefix byte.
   **A table read through the wrong segment is 256 bytes of whatever else is
@@ -5973,10 +5972,10 @@ Five things are load-bearing:
   and not Hercules: MartyPC's MDA aperture is offset (−16, +2) from the guest
   origin, so a comparison in guest coordinates there is sampling the wrong
   pixels — 15,054 differ, and it looks exactly like a reduction bug.)
-- **The 50% dither lights pixels with even x + y.** Dark grey shares the
-  checkerboard’s even rows and clears the odd rows. Light grey lights the
-  odd rows. The left pixel is the high bit of each pair.
-
+- **The dither bit is `parity XOR 1`**, not `parity`: `sw_ink.dither`'s `0xAA` has
+  its bit SET at x = 0 of an even row and bit 7 is the leftmost pixel. Getting
+  it the other way round inverts every dithered pixel and nothing else, which
+  is 20,532 differing pixels and looks like a much deeper bug than it is.
 - **Three segments at once** — the source is the caller's (`ES` on entry), the
   framebuffer is `[vid_rseg]`, the table is the kernel's — so `DS` becomes the
   source for `lodsb`, `ES` the framebuffer, and the table is read `cs xlat`,
@@ -73298,7 +73297,8 @@ frontmost visible window (`wm_top` → `inst_win_owner`, resolved once per
 `dock_paint` into `[dock_act]`) — doubles the tile's border instead. They
 are mutually exclusive in practice, since a minimized window is not visible
 and so cannot be frontmost, but nothing depends on that; and a heavier
-border remains distinct on a one-bit display (§39.4).
+border survives the reduction to three inks (§39.4) where a second colour
+would not.
 
 **A desk instance has no tile** (§11.103, `IF_DESK`): `db_key` answers 0 for
 it - I_STATE and I_FLAGS read as one word, so "live and not a widget" is one
@@ -76429,8 +76429,8 @@ turn the run on.
 RAM has no latches and no Set/Reset, so these routines do the VGA ALU's work
 with plain CPU instructions, one plane at a time:
 
-  * `SWM_SOLID` — `sw_ink` stages the current row byte and the XOR between
-    even and odd rows for §39.4’s five tones; edges are one store, `dest ^= (pat ^ dest) & mask`
+  * `SWM_SOLID` — `sw_ink` reduces `[gfx_color]` through `gfx_inktab` to 00h,
+    FFh or the 50% dither; edges are one store, `dest ^= (pat ^ dest) & mask`
     (§39.25.1), interiors are `rep stosw` and an odd tail byte.
   * `SWM_GRAY` — one AA/55 pattern for all planes, toggled each row via
     `[sw_altm]`; same edge arithmetic.
@@ -80009,7 +80009,8 @@ timed replay, and three embedded public-domain songs. Prefix `pn_`,
 embedded piano-keys icon (flags bit 0). Directory order on the apps disks
 stays pinned: mines, hello, notepad — **piano is appended
 fifth** so the earlier indices hold. Drawing uses colors beyond 0/15 —
-on a 1bpp adapter the keyboard uses the tones in §39.4.
+supported and expected; on a 1bpp adapter they reduce to §39.4's three
+inks.
 
 - Window: "Piano", 224×177 at (250,100) → content 222×158 — the authored
   frame, which `wm_fit` clamps onto the live screen (§39.7), so at 640x200
@@ -82470,27 +82471,22 @@ macro's `call` is near (§2.6).
 
 ### 39.4 Colour reduction at 1bpp
 
-On CGA and Hercules, shapes reduce each 16-colour index to a repeating
-2×2 tile. The bytes below repeat horizontally, bit 7 at x = 0. The phase
-uses display-local pixel coordinates. Clipping, splitting a shape into
-spans and odd-aligned packed blits preserve the pattern.
+`gfx_ink` maps a 16-colour index to `00h` black, `FFh` white, or `01h` — the
+50% dither class, which costs nothing extra because `sw_rect` has already
+computed the row-parity AA/55 byte for `SWM_GRAY`; arming `[sw_altm]` is the
+whole implementation.
 
-| Colour indices | Tone | Even row | Odd row |
-|---|---|---|---|
-| 0–6 | Black | 00h | 00h |
-| 8 (dark grey) | 25% | AAh | 00h |
-| 9–11, 13 | 50% | AAh | 55h |
-| 7 (light grey) | 75% | AAh | FFh |
-| 12, 14, 15 | White | FFh | FFh |
+```
+0..6 -> black      7,8,9,10,11,13 -> dither      12,14,15 -> white
+```
 
-Minesweeper's covered tiles, bevel shadows and open cells therefore retain
-distinct grounds. An explicit `gfx_fill_gray` still requests the 50%
-checkerboard. Rectangles and spans select the starting row byte and the
-XOR between the two row bytes once per primitive. The packed blitter
-selects its pair table once per row.
-
-A one-bit bitmap can store a 50% checkerboard as alternating black and
-white pixels. Paint's palette and bitmap storage are specified in §42.23.1.
+Chosen so every distinction the shipped UI carries in colour survives:
+Minesweeper's covered `CLGRAY` against its open `CWHITE`, its exploded
+`CLRED` mine against the `CLGRAY` ones, Piano's pressed `CLBLUE` key against
+an idle `CWHITE` one.
+**Accepted losses:** light grey and dark grey are indistinguishable, and
+Piano's decorative sharp glyph (`CLRED` on white) disappears — no flat map
+can give it black while the black-key core needs white.
 
 Glyphs round to black rather than dithering — a dithered glyph costs half its
 strokes, and Piano's coloured letters want contrast, not texture — **with one
@@ -125250,7 +125246,7 @@ An 8088 in its 40-pin DIP, on the desktop's 50% dither, with `os8088`
 knocked out of the package in white. The chip is this OS's own iconography
 already: it is what the System menu draws and what About shows.
 
-It uses three of the tones in §39.4 — black, white and the 50%
+Every mark in it is one of §39.4's three classes — black, white, or the 50%
 checkerboard — so **nothing in it has to survive a colour reduction**; the
 picture a VGA shows and the picture a Hercules shows are the same bits, not
 two roundings of a third thing. The package is drawn on a white keyline for
@@ -146055,25 +146051,26 @@ What that reduction makes of the Color row is not "Bright with extra steps":
 
 | | index | on a 1bpp secondary |
 |---|---|---|
-| chrome ground | `CLGRAY` | 75% lit |
-| chrome ink | `CBLACK` | solid black glyph on the light grey ground |
-| disabled chrome ink | `CDGRAY` | stippled glyph (§47) on the light grey ground |
+| chrome ground | `CLGRAY` | the **50% dither** |
+| chrome ink | `CBLACK` | black — so a caption is **black on the dither**, which is pixel-for-pixel what §47 draws a *disabled* control as |
+| disabled chrome ink | `CDGRAY` | the dither — a checkerboarded glyph on a dithered ground |
 | active title | `CBLUE` / `CWHITE` | black / white, which is fine |
 | desktop | `CTEAL` | black, which is arguably better than the dither |
 
-**Before and after §39.4’s five-tone reduction**, measured on `os8088_xt_vga_herc` — a VGA primary and a Hercules secondary,
+**Measured** on `os8088_xt_vga_herc` — a VGA primary and a Hercules secondary,
 extended Right — with a Disk window dragged onto the Hercules and its title-bar
 ground sampled as *what fraction of horizontally adjacent pixels differ*, which
 is ~0 for a solid ground and ~1 for the dither:
 
-| Theme | Adjacent pairs differing, before | After | Lit pixels, before | After |
-|---|---:|---:|---:|---:|
-| Bright | 0.09 | 0.09 | 421 / 480 | 421 / 480 |
-| Dark | 0.09 | 0.09 | 59 / 480 | 59 / 480 |
-| Color | 0.88 | 0.45 | 211 / 480 | 321 / 480 |
+| theme | adjacent pairs differing | lit |
+|---|---:|---:|
+| Bright | 0.09 | 421 / 480 |
+| Dark | 0.09 | 59 / 480 |
+| **Color** | **0.88** | 211 / 480 |
 
-Bright and Dark have solid grounds. Color uses the light-grey tile in §39.4.
-`tests/dispthm.py` measures the title bar and writes one capture per theme.
+The two 1bpp themes are solid grounds either way up; Color's is the dither, and
+the caption on it is barely legible. `tests/dispthm.py` is the measurement and
+writes one capture per theme.
 
 **Nothing else about the theme meets the extended desktop badly.** It is one
 machine-wide setting with no per-window state, `vid_switch` already re-asserts
@@ -146098,7 +146095,7 @@ under every one of them.
 
 **What would change the answer** is a report that some particular control is
 not merely dithered but unreadable — a greyed caption on a dithered ground is
-the candidate because disabled text is stippled over a patterned ground —
+the candidate, `CDGRAY` and `CLGRAY` both reducing to the same 50% pattern —
 because that is a legibility fact rather than a preference, and §47 rule 1's
 own failure.
 

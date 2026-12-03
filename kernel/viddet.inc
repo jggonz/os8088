@@ -414,15 +414,16 @@ vid_6845t   db 0x61, 0x50, 0x52, 0x0F, 0x19, 0x06
             db 0x19, 0x19, 0x02, 0x0D, 0x20, 0x00
 %endif
 
-; Screen-aligned 2x2 tiles for shapes at 1bpp (SPEC.md 39.4). Only the
-; solid-white class has FFh on the even row: glyphs, icons and 1bpp bands
-; use that same test for their solid pen.
-gfx_inktab:                     ; even y
-    db 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xAA
-    db 0xAA, 0xAA, 0xAA, 0xAA, 0xFF, 0xAA, 0xFF, 0xFF
-gfx_inkodd:                     ; odd y
-    db 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF
-    db 0x00, 0x55, 0x55, 0x55, 0xFF, 0x55, 0xFF, 0xFF
+; Colour -> ink for the 1bpp adapters (SPEC.md 39.4). 00h = black, FFh =
+; white, 01h = the 50% dither class, which reuses the machinery gfx_fill_gray
+; already has. The mapping is chosen so that every distinction the shipped UI
+; relies on survives: Minesweeper's covered CLGRAY against its open CWHITE,
+; its exploded CLRED mine against the CLGRAY ones, Piano's pressed CLBLUE key
+; against an idle CWHITE one, and Recorder's CDGRAY disabled text on white.
+; Accepted loss: light gray and dark gray both become the dither.
+gfx_inktab:
+    db 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01
+    db 0x01, 0x01, 0x01, 0x01, 0xFF, 0x01, 0xFF, 0xFF
 
 ; SPEC.md 39.3.1 - gfx_rowbase's table. 348 rows, WHICH IS EVERY ROW OF A
 ; HERCULES and therefore every row of both 1bpp adapters: a CGA is 200 and a
@@ -1804,7 +1805,7 @@ gfx_prevrow:
 ; -----------------------------------------------------------------------------
 ; gfx_ink - reduce a 16-colour index to a 1bpp ink (SPEC.md 39.4)
 ; in:       AL = colour 0..15
-; out:      AL = even-row byte: 00h black, FFh white, AAh patterned
+; out:      AL = 0x00 black, 0xFF white, 0x01 the 50% dither class
 ; clobbers: flags. AH IS PRESERVED again since size pass 10 - it was
 ;           "AX" while the body was `cbw`/`xchg ax, bx`, and every one of the
 ;           six call sites was checked then and reads only AL after the call
