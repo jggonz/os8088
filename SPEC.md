@@ -111622,8 +111622,9 @@ Four things about it are load-bearing:
   over it. The field record that travelled between the 5150s was `mounted` and
   not `TYPED`, so it still loses. What is left, and stated rather than closed:
   a **typed** record travelling on an install floppy is still applied on the
-  next machine, and greying the fields on a probed drive (§47 rule 2) is the
-  decision that would close it.
+  next machine. Since §52.13.5.2 the page shows it (`Set by hand`) and one
+  click takes it back (Detect); greying the fields on a probed drive (§47
+  rule 2) is the decision that would close it outright.
 - **A record exists only for a drive worth remembering** — one whose geometry
   the user typed in, or one that was mounted. There is nothing to save about a
   drive the probe describes correctly and nobody mounted. The blob is
@@ -114324,6 +114325,53 @@ emptied by Backspace holds 0 and is an unusable geometry until the next
 digit, which greys the buttons exactly as any unusable geometry does.
 Still a `kern_big`/`kern_mega` affair: `kern_small` has no panel key
 handler (§62.9.15).
+
+#### 52.13.5.2 Detect: a hand-set geometry can be taken back (2026-12-03)
+
+**A typed geometry was for ever.** The editor sets `HDD_FLAGS` bit 1, the
+settings blob records it `TYPED`, and §52.6 restores a `TYPED` record over
+the probe at every boot - with nothing on the page that clears it. Typing
+the probe's numbers back in left them typed. And §52.6's open case - a typed
+record on a system disk carried to another machine, where `BIOS/80h/0`
+matches the other machine's drive - had no remedy on the page either.
+
+**The page's own row for it**, between the editor and the button row:
+
+```
+y  4  Hard Drive
+  17  the device rows (four of 11)
+  63  C [cyl  ]  H [hd ]  S [spt]          [-] [+]
+  78  Set by hand                         [ Detect ]
+  98  [ Format ] [ Install ]              [ Mount  ]
+ 119  the caption
+```
+
+- **The line at the left says where the geometry came from** - `Set by hand`
+  (bit 1), `As detected` (bit 0 alone) or `Not detected` - which is the fact
+  Detect's greying stands on, lettered beside it (§47 rules 4 and 5).
+- **Detect** (`HDP_CDETECT`, Mount's column and width) is live exactly when
+  bit 1 is set. It puts back what the PROBE said, clears bit 1, tells the
+  drive (`hd_geom_push`), captions `Geometry as detected` (`HDM_DETECTED`) and
+  stages the blob - which then holds no geometry for that drive, so the next
+  boot uses the probe's too.
+- **What the probe said is banked by the resident**: `hd_pgeom`, four bytes a
+  device (cylinders, heads, sectors; all 0 when the probe could not say),
+  written at the end of `hd_twins` - after a taken twin's cylinders
+  (§52.1.7), before `hd_cfg_apply` lays a saved geometry over the row. The
+  snapshot code is attach-only and sits in the `align 512` pad; the table and
+  `HSV_DETECT` (verb 14, which hands it to the page) are resident: **+68
+  bytes** of resident span, 3,212 → 3,280 of the 3,584 the 4KB image allows.
+  `HD_ABI_VER` 7 → 8.
+- **The fields were re-measured with it**: the cylinder field is 46px for five
+  digits (a row with `HDF_XCYL` takes up to 65,535), heads and sectors 30, and
+  `-`/`+` end on Mount's right edge, 218. The button row moved 82 → 98 and the
+  caption 104 → 119; the pane is 132.
+
+`HDDTOOL.DRV` +291 bytes of span for this (and +140 for §52.13.5.1), which
+crossed one `align 512` step of `hdsec.inc`: image 16,350 → 16,862. It is the
+page's image, loaded with the page and dropped with it. `hddcp` types 512 over
+the probe's count, presses Detect, and reads the probe's count and bit 1
+clear out of the driver; `drvup` and `instdeep` follow the moved rows.
 
 #### 52.13.6 The code that runs once IS the partition buffer
 

@@ -4,8 +4,8 @@
   "version": 14
  },
  "HD_ABI_VER": {
-  "fingerprint": "beb2409210c773233d4634fd4d3bd96f6a43d6a11202ee6cf9219265e856eeca",
-  "version": 7
+  "fingerprint": "f4f499145db588c2eacb4a4c79a5cc1d4d67a4cf56af9a70562f91265b30c761",
+  "version": 8
  },
  "PKG_FMT": {
   "fingerprint": "fd3255641b70e715156abdb7fcf2ccdf715ae35b8abae388244ca745fccfcdb9",
@@ -2708,6 +2708,13 @@
    "guard": "DRV_VER",
    "reason": "OSAPI_DRV_USE: DRVC_WALL applies a .WAL (SPEC 136.12.4) - an equate added, no cell moved",
    "to": 14
+  },
+  {
+   "fingerprint": "f4f499145db588c2eacb4a4c79a5cc1d4d67a4cf56af9a70562f91265b30c761",
+   "from": 7,
+   "guard": "HD_ABI_VER",
+   "reason": "HD_ABI_VER 8: HSV_DETECT (verb 14), the Hard Drive page's Detect button asks the resident for the probe's geometry (SPEC.md 52.13.5.2); a 7 resident does not know the verb",
+   "to": 8
   }
  ]
 }

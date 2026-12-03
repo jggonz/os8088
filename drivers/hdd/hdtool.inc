@@ -506,9 +506,9 @@ hd_svc_tab:
     dw hd_svc_unk               ; 7 HSV_CTRS: INSTBENCH=1's alone
 %endif
     dw hd_svc_sel, hd_svc_geom, hd_svc_mountdev, hd_svc_unmountdev ; 8..11
-    dw hd_svc_state, hd_svc_volof                             ; 12, 13
-HSV_LAST     equ 13
-%if HSV_RAW != 0 || HSV_SYNC != 1 || HSV_MOUNT != 2 || HSV_UNMOUNT != 3 || HSV_CFGMARK != 4 || HSV_MSG != 5 || HSV_PAGE != 6 || HSV_CTRS != 7 || HSV_SEL != 8 || HSV_GEOM != 9 || HSV_MOUNTDEV != 10 || HSV_UNMOUNTDEV != 11 || HSV_STATE != 12 || HSV_VOLOF != HSV_LAST
+    dw hd_svc_state, hd_svc_volof, hd_svc_detect              ; 12..14
+HSV_LAST     equ 14
+%if HSV_RAW != 0 || HSV_SYNC != 1 || HSV_MOUNT != 2 || HSV_UNMOUNT != 3 || HSV_CFGMARK != 4 || HSV_MSG != 5 || HSV_PAGE != 6 || HSV_CTRS != 7 || HSV_SEL != 8 || HSV_GEOM != 9 || HSV_MOUNTDEV != 10 || HSV_UNMOUNTDEV != 11 || HSV_STATE != 12 || HSV_VOLOF != 13 || HSV_DETECT != HSV_LAST
     %error "hd_svc_tab is indexed by the HSV_* numbers"
 %endif
 
@@ -630,6 +630,7 @@ hd_svc_cfgmark:
     call hd_cfg_mark
     jmp short hd_svc_ok
 
+
 hd_svc_msg:
     cmp ah, HDM_N               ; ANY code now, and RANGE-CHECKED: it arrives
     jb .ok                      ; from the other image, so it is input
@@ -690,6 +691,32 @@ hd_svc_out:
     pop cx
     pop bx
     ret
+
+; --- HSV_DETECT: what the probe said, for the page's Detect button ----------
+; hd_pgeom is hd_twins' snapshot, taken before hd_cfg_apply put a saved
+; geometry over it, so it is the one answer about the drive that no typing
+; and no SYSTEM.CFG has touched (SPEC.md 52.13.5.2). The PAGE writes it back
+; with HSV_GEOM, exactly as it writes a typed one.
+hd_svc_detect:
+    mov al, [es:si+HRQ_DEV]
+    call hd_dev_row_ck          ; RANGE-CHECKED: the index crosses an image
+    jnc .row                    ; boundary
+    jmp hd_svc_out
+.row:
+    mov bl, al
+    xor bh, bh
+    shl bx, 1
+    shl bx, 1                   ; four bytes a device
+    mov ax, [hd_pgeom+bx]
+    mov [es:si+HRQ_CYL], ax
+    mov ax, [hd_pgeom+bx+2]     ; AL = heads, AH = sectors
+    mov [es:si+HRQ_HEADS], al
+    mov [es:si+HRQ_SPT], ah
+    xor al, al
+    mov [es:si+HRQ_HEADS+1], al
+    mov [es:si+HRQ_SPT+1], al
+    jmp hd_svc_ok               ; (it sits PAST hd_svc_out: before it, the
+                                ; verbs' short jumps there fall out of reach)
 
 %ifdef INSTBENCH
 ; --- HSV_CTRS: the DEVICE counters (SPEC.md 52.10.9) -------------------------

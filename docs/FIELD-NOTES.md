@@ -4533,3 +4533,8 @@ the take skipped. The fields take digits, Backspace, `-` and `+` (SPEC.md
 **To close:** boot the rebuilt system disk on that 386. The Hard Drive page
 should list IDE 0 at 3148x16x63, about 1,549MB. Typing a number into a
 field should replace it, and Backspace should drop a digit.
+
+**Follow-on, the same day:** a typed geometry could not be taken back - it
+was saved TYPED and restored over the probe at every boot. The page now
+says where its geometry came from and has a Detect button that restores the
+probe's answer and forgets the typed one (SPEC.md 52.13.5.2).
