@@ -110796,6 +110796,35 @@ must mount through device row 0 (the BIOS's, `HDF_EBIOS`), once, and launch
 
 **The two sections' cost**, with §52.4.1's: see there.
 
+#### 52.1.7 A drive rung 1 takes keeps the DRIVE's cylinder count past 1,024 (2026-12-03)
+
+**A BIOS that predates large-disk translation reports a big drive in ten bits
+of cylinder.** A field 386 with a 1.6GB drive typed in as 3,148/16/63 (its
+setup shows the size as `***`) answers AH=08h with 75 cylinders - 3,148 less
+its reserved one, modulo 1,024 - at 16 heads and 63 sectors. `hd_at_dup`
+pairs that row with the IDE unit (the heads and sectors are equal, 75 is no
+larger than IDENTIFY's 3,148), `hd_twins` proves it the same disk, and rung 1
+then carried the BIOS's geometry (§52.1.1): one IDE row, no BIOS row, 36MB.
+
+- **`hd_at_dup` banks IDENTIFY's word 1 per BIOS row it pairs**, in
+  `hd_idcyl` (`HD_MAXDEV` words in `hd_mbr`'s run, next to `hd_idbuf`):
+  `hd_twins` runs at `DRVV_READY`, long after `hd_idbuf` holds another unit.
+- **`hd_twins`, on a proved pairing, takes that count when it is past 1,024**,
+  and sets `HDF_XCYL` (§52.1.5) on the row. Both are sound for the same reason
+  `HDF_XCYL` exists: the pairing is the only BIOS row that could be this disk,
+  and its heads and sectors are the drive's own, so the sector numbering is
+  unchanged - only how far it runs. At or under 1,024 the BIOS's count stands,
+  so a BIOS's reserved diagnostic cylinder stays reserved, and a failed proof
+  leaves the BIOS row exactly as it was.
+- **It does not change the installer's reach** (`Past BIOS Reach`, §52.1.5): a
+  BIOS that reports 75 cylinders may still read 1,023 of them, and that test
+  was never the row's own count.
+
+`hdextlba` is the gate: its drive is IDENTIFY's 2,080/16/63 with SeaBIOS
+reporting 1,024/16/63, and row 0 must now carry 2,080 cylinders and
+`HDF_XCYL`; its disk runs past IDENTIFY's 2,080 cylinders so the partition
+there is still reachable only in LBA mode.
+
 ### 52.2 The disk tool — one window, one button
 
 Partitioning and formatting are **one operation to the user and one window in
@@ -114269,14 +114298,32 @@ which write both sides.
 forwards `HDT_KEY` and does not load the image — a key reaches this page only
 after a paint, and a paint is what loads it. Up and Down move the drive
 highlight and Left and Right the C/H/S field, the two selections a click
-makes. Nothing a key does writes: the geometry is still changed with `-` and
-`+`. `HDT_KEY` carries no pane origin, so the page draws at the one its last
+makes. Nothing a key did write, until §52.13.5.1 made the fields typeable.
+`HDT_KEY` carries no pane origin, so the page draws at the one its last
 paint banked, `rp_key`'s arrangement (the panel does not move its pane under
 a key). A tool image older than the resident refuses the verb and the key is
 dropped, which is what it was before. +136 bytes of `HDDTOOL.DRV`, absorbed
 by `hdsec.inc`'s `align 512`, so `HDTOOL_KB` is unchanged; the thunk is in
 §52.1's +56. `kern_small` has no panel key handler (§62.9.15), so there the
 page is mouse-only as before.
+
+#### 52.13.5.1 The C/H/S fields take typed digits (2026-12-03)
+
+**A cylinder count of 3,148 is three thousand clicks of `+`**, which is what
+§52.13.5's "nothing a key does writes" asked of a user whose BIOS reported a
+geometry wrongly. `hd_page_key` now takes, for the selected field: digits
+(the first after any other key or a click REPLACES the value, `[hd_ftyped]`;
+the rest append), Backspace (drops the last digit), and `-` and `+` (or `=`),
+which step it as the buttons do. Every write is the buttons' own,
+`hd_page_store` - the row, `hd_geom_push` to the drive, `HDM_TYPED`, and the
+staged settings blob - so a typed value and a clicked one are the same
+event. A digit that would pass the field's ceiling (`hd_page_ceil`: 1,024
+cylinders, or 65,535 on a row with `HDF_XCYL`; 16 heads on an IDE row and
+255 on a BIOS one; 63 sectors) is refused and the value stays. A field
+emptied by Backspace holds 0 and is an unusable geometry until the next
+digit, which greys the buttons exactly as any unusable geometry does.
+Still a `kern_big`/`kern_mega` affair: `kern_small` has no panel key
+handler (§62.9.15).
 
 #### 52.13.6 The code that runs once IS the partition buffer
 

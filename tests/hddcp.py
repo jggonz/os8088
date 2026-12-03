@@ -55,6 +55,9 @@ CP_IDRV = 2                        # SPEC.md 31.3
 HDP_BY, HDP_BH = 82, 16            # page.inc: the Disks page's button row
 HDP_B0X, HDP_BW0 = 2, 64           # ...Format, which OPENS the partition tool
 HDP_B2X, HDP_BW2 = 74, 64          # ...Install, the MIDDLE of the three
+HDP_F0X, HDP_FW = 10, 38           # cppage.inc: the cylinders field
+HDP_EY, HDP_FH = 63, 11            # ...and the C/H/S editor's row
+HDD_CYL = 4                        # hddabi.inc: a device row's cylinders
                                    #    (SPEC.md 52.4)
 DRVR_SZ, DRVR_SEG = 16, 2          # driver.inc: 0 = not loaded
 HDD_ROW = 1                        # drv_tab row 1 is the hard disk
@@ -154,6 +157,44 @@ with M.launch(IMG, apps="build/apps360.img", machine=MACHINE) as m:
     cpface.select(m, mo, m.sym, x0, y0, nst, "hddcp")   # scrolled to (31.1.5)
     quiet(m)
     grab(cp, "disks")
+
+    # --- SPEC.md 52.13.5.1: the C/H/S fields take TYPED digits -------------
+    # The row is read out of the driver's own segment (hd_devs, row 0's
+    # HDD_CYL), so this is memory rather than a picture. A click on the
+    # cylinders field selects it, the first digit REPLACES and the rest
+    # append, Backspace drops one, and a digit past the ceiling (1,024 on
+    # this BIOS row) is refused. The original count is typed back last.
+    import os88drvsym
+    import os88geom as geom
+    dsyms = os88drvsym.symbols("hdd.bin")
+
+    def cyl():
+        b = geom.drv_base(hdd_seg(m)) + dsyms["hd_devs"]
+        return struct.unpack("<H", m.read(b + HDD_CYL, 2))[0]
+
+    def keys(*names):
+        for k in names:
+            m.key(k)
+            quiet(m, 4.0)
+
+    was = cyl()
+    mo.click(x0 + CP_RX + HDP_F0X + HDP_FW // 2, y0 + HDP_EY + HDP_FH // 2)
+    quiet(m)
+    seen = []
+    keys("Digit3", "Digit0", "Digit0")
+    seen.append(cyl())                          # 300: replaced, then appended
+    keys("Backspace")
+    seen.append(cyl())                          # 30
+    keys("Digit9", "Digit9")
+    seen.append(cyl())                          # 309: the 9th digit refused
+    keys("ArrowRight", "ArrowLeft")             # another key: starts afresh
+    keys(*["Digit" + c for c in str(was)])
+    seen.append(cyl())
+    print(f"  typed cylinders: {seen} (was {was})")
+    if seen != [300, 30, 309, was]:
+        bad.append(f"typing into the cylinders field gave {seen}, "
+                   f"want [300, 30, 309, {was}] (SPEC.md 52.13.5.1)")
+        print("  !! " + bad[-1])
 
     # --- and the two WINDOWS behind it -------------------------------------
     # Format and Install both just OPEN a window - Format the tool's own,
