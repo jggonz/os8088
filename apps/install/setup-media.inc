@@ -150,9 +150,9 @@ in_wire_wake:
 
 in_local_fixed:   db 'Install from this Setup USB or CD', 0
 in_fixed_title:   db 'Use the Setup USB or CD', 0
-in_fixed_media:   db 'The system and apps are on this medium.', 0
+in_fixed_media:   db 'Install all software and media.', 0
 in_fixed_target:  db 'Next, choose a separate hard disk.', 0
-in_fixed_confirm: db 'Source: this USB or CD, including apps', 0
+in_fixed_confirm: db 'Source: USB or CD, full software library', 0
 in_fixed_restart: db 'Remove the USB or CD, then Restart.', 0
 in_setup_source_disk:  db 'Setup media (protected)', 0
 in_setup_unknown_disk: db 'BIOS disk identity unknown', 0

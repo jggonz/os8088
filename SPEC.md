@@ -240702,7 +240702,7 @@ What it costs is measured in §117.9.
 now, and still no sector: **`HDV_TOOL`** (3) forwards to `HDDTOOL.DRV` (§52.11)
 — loaded off the system volume if it is not already in — as one new tool verb,
 `HDT_PKG` (10), with **CL = an `HDI_*`** and ES = the calling package's
-segment, which is where every buffer below is. `HD_ABI_VER` is **7** for it:
+segment, which is where every buffer below is. `HD_ABI_VER` introduced this verb in **7**:
 an older tool beside this resident is refused, as every pairing across a
 version is (§52.11, `hddabi.inc`).
 
@@ -241256,28 +241256,35 @@ and its Drivers page can set the choice.
 
 #### 117.11.4 Combined USB and CD sources
 
-The USB Setup image combines the matching system and apps files in one
-bootable FAT16 partition. Its El Torito CD image uses hard-disk emulation
-of the same partitioned disk. The startup link still passes `SETUP`.
+The USB Setup image carries the edition's system files, companion apps and
+the full live software library (§80.6) in one bootable FAT16 partition.
+The library includes program data in its installed folders, the full story
+and CP/M collections, and the release's Video Battle player and three demo
+battles. The 286+ image uses the protected-mode system and package variants.
+Each El Torito CD boots its corresponding USB image using hard-disk emulation.
+The startup link still passes `SETUP`.
 When Setup boots from a fixed volume, the local path names that volume
-as a complete source. It copies both sets without asking for another
-disk. The operator can still select the network source.
+as a complete source. The local install copies the entire tree directly to
+the target without a disk checklist, floppy swaps or a network connection.
+The operator can still select the network source.
 
 `HDI_SETUP_DEVS = 6` uses the `HDI_DEVS` record buffer and adds two
 `HDIV_GEOM` results. Value 2 marks the entire boot device as protected.
 Value 3 means the device cannot be distinguished from the source by its
-BIOS identity. Both disable target selection. The tool matches the boot
-volume against the partition base and BIOS drive in its device table.
+BIOS identity. Both disable target selection. At `HDT_INIT`, HDD.DRV passes
+its code segment in DX for far calls and its data segment in SI for callbacks
+that claim disk buffers under its ownership. This requires `HD_ABI_VER` 8.
+HDDTOOL identifies the boot volume by partition base and BIOS drive.
 `HDI_SETUP_GO = 7` uses the `HDI_GO_CFG` block and repeats the same guard
 before unmounting or writing any target, even for a network source.
 If the boot device cannot be established, Setup refuses the install.
 
 #### 117.11.5 Release disk library
 
-Local Setup offers a checklist after the source page. Its root `SETUP.CAT`
+Floppy Setup offers a checklist after the source page. Its root `SETUP.CAT`
 lists application and subject floppies and individual everything-set disks
-packed for this edition and geometry. USB and CD use the matching 1.44 MB
-catalog. The normal companion APPS disk is covered by the source choice.
+packed for this edition and geometry. Fixed Setup media omit the catalog.
+The normal companion APPS disk is covered by the source choice.
 Each checkbox shows the disk title followed by its release filename in parentheses.
 The highlighted disk’s archive folder appears below the list. Choices start
 clear and survive Back. After the base install, Setup prompts for each checked

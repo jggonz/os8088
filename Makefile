@@ -5529,17 +5529,8 @@ $(SETUPLNK): tools/os88lnk.py | $(BUILD)
 #> [Build] setup-media :: bootable setup floppies, USB and CD images for real and protected mode
 setup-media: $(SETUPIMGS) $(MEGASETUPIMGS) $(SETUPUSB) $(SETUPISO) $(MEGASETUPUSB) $(MEGASETUPISO)
 
-# The fixed boot source contains both disks' payloads. As with the live CD
-# (§80.2), El Torito emulates the partitioned USB image through BIOS INT 13h.
-SETUPDISK_TOOLS := tools/os88setupdisk.py tools/os88disk.py tools/os88ship.py \
-                   tools/os88fat.py tools/os88httpdrv.py tools/os88nettree.py tools/os88lnk.py
-
-$(SETUPUSB): $(SETUPIMG) $(APPSIMG) $(BUILD)/mbr.bin $(SETUPDISK_TOOLS)
-	python3 tools/os88setupdisk.py -o $@ --setup $(SETUPIMG) --apps $(APPSIMG) --mbr $(BUILD)/mbr.bin
-
-$(MEGASETUPUSB): $(MEGASETUPIMG) $(BUILD)/megaapps.img $(BUILD)/mbr.bin $(SETUPDISK_TOOLS)
-	python3 tools/os88setupdisk.py -o $@ --setup $(MEGASETUPIMG) --apps $(BUILD)/megaapps.img --mbr $(BUILD)/mbr.bin
-
+# Fixed Setup adds the full live software tree after the edition-specific disks.
+# The rules follow USBIMG and MEGAPKGS so make tracks their actual prerequisites.
 $(SETUPISO): $(SETUPUSB) $(SYSDOCRAW) tools/os88iso.py
 	python3 tools/os88iso.py -o $@ --boot-image $(SETUPUSB) --file README.TXT=$(SYSDOCRAW)
 
@@ -20097,6 +20088,25 @@ livelist-missing:
 ifeq ($(KNOBS),)
 test-fast: $(if $(wildcard $(USBIMG)),$(USBIMG))
 endif
+
+# The live tree supplies the full-size story, CP/M and artwork collections.
+# These release-disk extras sit beside their software in the installed layout.
+SETUP_EXTRAS := $(addprefix VBATTLE:$(BUILD)/,vbattle.o88 vbattled.o88 BATTLE.VBT \
+                    vbvga/BATTLEV.VBT vbherc/BATTLEH.VBT) \
+                BORATYPE:apps/boratype/HELP.TXT DOCS/1942:apps/1942/README.TXT \
+                MEDIA:$(WRDEMO)/CREDITS.TXT WEAVE:$(BUILD)/wcat/1440/CATALOG.TXT
+SETUPDISK_TOOLS := tools/os88setupdisk.py tools/os88disk.py tools/os88ship.py \
+                   tools/os88fat.py tools/os88httpdrv.py tools/os88nettree.py \
+                   tools/os88lnk.py tools/os88flush.py
+$(SETUPUSB): $(SETUPIMG) $(APPSIMG)
+$(SETUPUSB): SETUP_BASE := $(SETUPIMG) --apps $(APPSIMG)
+$(MEGASETUPUSB): $(MEGASETUPIMG) $(BUILD)/megaapps.img $(MEGAPKGS)
+$(MEGASETUPUSB): SETUP_BASE := $(MEGASETUPIMG) --apps $(BUILD)/megaapps.img
+$(MEGASETUPUSB): SETUP_VARIANTS := $(addprefix --variant ,$(MEGAPKGS))
+$(SETUPUSB) $(MEGASETUPUSB): $(USBIMG) $(BUILD)/mbr.bin $(SETUPDISK_TOOLS) \
+                              $(foreach f,$(SETUP_EXTRAS),$(word 2,$(subst :, ,$(f))))
+	python3 tools/os88setupdisk.py -o $@ --setup $(SETUP_BASE) --live $(USBIMG) \
+		--mbr $(BUILD)/mbr.bin $(SETUP_VARIANTS) $(SETUP_EXTRAS)
 
 # --- THE BROWSER'S IMAGE: THE SAME VOLUME ON kern_emu (SPEC.md 80.7) ----------
 # build/os8088-emu-usb.img is $(USBIMG) with three things changed and nothing

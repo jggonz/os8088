@@ -561,6 +561,12 @@ kind = "program"
 summary = "Plays full-motion .V88 videos, in a window or full screen, with sound on a Sound Blaster or the PC speaker."
 short = "Plays .V88 videos"
 
+["VBATTLE/"]
+title = "Video Battle"
+kind = "folder"
+summary = "The Video Battle player, its diagnostic version and the demo battles for colour and monochrome displays."
+short = "Video Battle and demo battles"
+
 ["VBATTLE.O88"]
 title = "Video Battle"
 kind = "program"
@@ -1154,6 +1160,12 @@ summary = "A ten-second original demo song as an MP3, 11,025 Hz mono at 24 kbps:
 short = "XTMP3 demo for the XT"
 
 # --- the one-program disks, the everything set and the demo drives ------------
+
+["1942/"]
+title = "1942 instructions"
+kind = "folder"
+summary = "The README for 1942 explains the controls, two-player mode and display options."
+short = "1942 controls and display options"
 
 ["1942.O88"]
 title = "1942"

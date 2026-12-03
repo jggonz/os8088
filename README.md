@@ -227,8 +227,8 @@ strip](docs/screenshot.png)
 To install os8088 on a hard disk, run `make imager` on a Mac and choose
 **Build Setup installer images for floppy, USB and CD**. Select a writer,
 then choose the Setup image for the machine's kernel edition. USB and CD
-include the matching apps disk. Boot the medium and pick a separate hard
-disk in the fullscreen wizard. [Setup media guide](docs/LIVE-MEDIA.md)
+include the full software library and supporting media for offline installation.
+Boot the medium and pick a separate hard disk in the fullscreen wizard. [Setup media guide](docs/LIVE-MEDIA.md)
 
 `make imager` is the one tool for putting any built image on any real medium
 from a Mac ([docs/IMAGER.md](docs/IMAGER.md)). It scans what is plugged in,
