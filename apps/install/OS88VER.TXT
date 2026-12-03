@@ -1,5 +1,5 @@
-20261203
+20261204
+* USB and CD Setup add full library
+* Offline install, no disk swapping
 * Setup now boots straight to graphics
-* Setup installs the app disks you pick
 * Better CGA desktop, shapes and photos
-* RunCPM runs 8080 code on NEC V20/V30

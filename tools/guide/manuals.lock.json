@@ -686,9 +686,9 @@
   "sources": [
    "apps/install"
   ],
-  "stamped": "f99255e52",
-  "strings": "f65dccb5bdf61ab9",
-  "why": "The manual covers offline USB and CD installation of the full software library and the optional disk checklist on floppy."
+  "stamped": "cac147255",
+  "strings": "82260420a1ef1e7a",
+  "why": "Release 20261204: checked the manual's USB/CD full-library and floppy checklist text against #444's setup-media.inc strings; only OS88VER.TXT changed besides"
  },
  "INTRO_MID": {
   "sources": [],
