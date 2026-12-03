@@ -2105,6 +2105,10 @@ vp_canplay:
     pop ax                          ; (the two banked words)
     pop ax
     mov bl, [vp_fskind]
+    cmp bl, 5                       ; an MCGA plays in its CGA modes
+    jne .onk                        ; (SPEC.md 39.35)
+    mov bl, 2
+.onk:
     and bx, 3
     shl bx, 1
     mov ax, [vp_s_ontab+bx]         ; "Plays full screen on the CGA"
@@ -2610,7 +2614,7 @@ vp_thpic:
 .one:
     call vp_dinfo                   ; THE SET: on a VGA's desktop colour if
     xor bl, bl                      ; it is there, on one bit black and white
-    cmp byte [vp_dlay], 2           ; if it is - else the other
+    cmp byte [vp_dgc], 1            ; if it is - else the other
     je .wc
     test dl, TH_MONO
     jz .kd
@@ -15365,6 +15369,16 @@ vp_dinfo:
     mov ax, 0xA000
     inc bl
 .s:
+    push ax                         ; [vp_dgc]: layout 2 drawn THROUGH a
+    xor al, al                      ; Graphics Controller - mode 12h's. An
+    cmp bl, 2                       ; MCGA's mode 11h is the same linear
+    jne .g                          ; image with no GC at all (SPEC.md
+    cmp dl, 5                       ; 39.35: VID_MCGA), so its masks are
+    je .g                           ; read-modify-writes, as on the CGA,
+    inc ax                          ; and its thumbnails the mono set
+.g:
+    mov [vp_dgc], al
+    pop ax
 %ifdef PKG_MEGA
     xchg ax, dx                     ; A WINDOW over it in protected mode,
     xor cx, cx                      ; whose identity map ends at the kernel's
@@ -17141,7 +17155,7 @@ vp_wmove:
     mov ax, [bx+2]                  ; AL = the mask, AH = its white bits
     pushf                           ; A BYTE at a time with IF = 0 - its read
     cli                             ; and write (and the Bit Mask) are one step
-    cmp byte [vp_dlay], 2           ; against the pointer's ISR - and no more:
+    cmp byte [vp_dgc], 1            ; against the pointer's ISR - and no more:
                                     ; a sample ISR (SPEC.md 34.11) loses a
                                     ; pulse to every 864 cycles held
     je .ev
@@ -17167,7 +17181,7 @@ vp_wmove:
     pop cx
     inc si
     loop .row
-    cmp byte [vp_dlay], 2           ; mode 12h: every bit writable again
+    cmp byte [vp_dgc], 1            ; mode 12h: every bit writable again
     jne .d
     mov dx, 0x3CE
     mov ax, 0xFF08
@@ -17269,7 +17283,7 @@ vp_winv:
     rep movsw
     cli
     mov es, [vp_dseg]
-    cmp byte [vp_dlay], 2
+    cmp byte [vp_dgc], 1
     jne .g
     mov dx, 0x3CE                   ; the GC's function: XOR
     mov ax, 0x1803
@@ -17315,7 +17329,7 @@ vp_winv:
     mov dx, bx
 .m:
     and al, ah
-    cmp byte [vp_dlay], 2
+    cmp byte [vp_dgc], 1
     je .vga
     xor [es:di], al
     jmp short .nx
@@ -17335,7 +17349,7 @@ vp_winv:
     inc si
     jmp short .row
 .d:
-    cmp byte [vp_dlay], 2           ; mode 12h: a plain store, every bit
+    cmp byte [vp_dgc], 1            ; mode 12h: a plain store, every bit
     jne .o
     mov dx, 0x3CE
     mov ax, 0x0003
@@ -25110,6 +25124,7 @@ vp_fslay:     db 0                  ; the full screen's layout, mode, and
 vp_fsmode:    db 0                  ; whether through the shadow
 vp_fsshd:     db 0
 vp_dlay:      db 0                  ; the desktop's layout (vp_dinfo)
+vp_dgc:       db 0                  ; 1: ...drawn through a VGA/EGA GC
 vp_kdir:      db 0
 vp_dtok:      db 0                  ; [vp_dt] is taken
 vp_nowin:     db 0                  ; 1: never in the window (a gate's)

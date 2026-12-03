@@ -66,12 +66,15 @@ app_about_s3c:  db 'cooperative', 0
 app_about_vid:  dw app_about_v0, app_about_v1, app_about_v2
 %ifdef GFX_VGA                  ; the EGA row is kern_big's alone - a build
                 dw app_about_v3 ; with no VGA renderer never detects one
+                dw 0            ; VESA (4) is composed below, never indexed
+                dw app_about_v5 ; ...and MCGA (5), SPEC.md 39.35
 %endif
 app_about_v0:   db 'VGA - 640x480 - 16 colors', 0
 app_about_v1:   db 'Hercules - 720x348 - mono', 0
 app_about_v2:   db 'CGA - 640x200 - mono', 0
 %ifdef GFX_VGA
 app_about_v3:   db 'EGA - 640x350 - 16 colors', 0
+app_about_v5:   db 'MCGA - 640x480 - mono', 0
 %endif
 %ifdef VID_EXT                  ; ...and VID_VESA, kind 4, is COMPOSED from the
                                 ; mode VESA.DRV chose (SPEC.md 14): it has no
@@ -147,7 +150,7 @@ app_about_paint_x:
     xchg si, ax                 ; string anyway, rather than borrowing BX -
     add si, si                  ; that is the window ptr app_about_center
     mov si, [si + app_about_vid]   ; wants. cbw is safe because [vid_kind] is
-.line4:                            ; 0..3 here (kernel/viddet.inc). xchg, not
+.line4:                            ; 0..5 here (kernel/viddet.inc). xchg, not
     call app_about_center_x        ; mov: AX is the helper's to write next
                                    ; (kernel size pass 17, -1)
 

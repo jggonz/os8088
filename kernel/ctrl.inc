@@ -3946,6 +3946,10 @@ cp_thmv_fname: db 'THMPAL.DRV', 0   ; staged into cp_sbuf above (ss_fname's
 cp_thm_colgrey:
     push ax
     mov al, [vid_kind]
+    cmp al, VID_MCGA            ; MCGA is 1bpp (SPEC.md 39.35) and `dec` would
+    jne .notmcga                ; take it to 4: folded onto HERC first
+    mov al, VID_HERC
+.notmcga:
     dec ax                      ; VGA -> FF, HERC -> 0, CGA -> 1, EGA -> 2,
     cmp al, 2                   ; VESA -> 3: CF = 1 on 1bpp, and pop keeps it
     pop ax
@@ -5790,8 +5794,8 @@ cp_vid_btn:
 ; SPEC.md 47 rule 1's one predicate: the label's pen, the glyph's DIS and the
 ; click's refusal all read it. [vid_avail] is a fact fixed at boot (39.11.1).
 ; -----------------------------------------------------------------------------
-%if VID_KIND_MAX > VID_VESA
-  %error "cp_vid_fcok: kind >= VID_VESA must be exactly the VESA desktop"
+%if VID_KIND_MAX > VID_MCGA
+  %error "cp_vid_fcok: kind >= VID_VESA must be exactly the VESA desktop - or the MCGA, which never reaches the compare (no VGA bit in [vid_avail], SPEC.md 39.35)"
 %endif
 cp_vid_fcok:
     test byte [vid_avail], VID_A_VGA
@@ -9103,6 +9107,7 @@ CPS cp_s_vherc, 'Hercules 720x348'
 CPS cp_s_vcga,  'Cga 640x200'
 %ifdef GFX_VGA
 CPS cp_s_vega,  'Ega 640x350'
+CPS cp_s_vmcga, 'Mcga 640x480'  ; SPEC.md 39.35: the SIXTH row, kind 5
 %else
 ; kern_small has no planar renderer (kernel.asm, GFX_VGA), so vid_detect never
 ; answers VID_VGA or VID_EGA and vid_probe_avail never sets either bit: those
@@ -9118,6 +9123,7 @@ cp_s_vega   equ cp_s_vcga
 ; into every machine's resident .text.
 %ifdef VID_EXT
 cp_vidnam:  dw cp_s_vvga, cp_s_vherc, cp_s_vcga, cp_s_vega, cp_vvesa_buf
+            dw cp_s_vmcga       ; kind 5 (SPEC.md 39.35), after VESA's
 cp_vvesa_buf: db 'Vesa '         ; ...and the FIFTH is COMPOSED (SPEC.md 120.6):
             times 12 db 0        ; 'Vesa 1024x768x16' at the longest, space-
                                 ; padded to that length, written by
@@ -9128,6 +9134,9 @@ cp_vvesa_buf: db 'Vesa '         ; ...and the FIFTH is COMPOSED (SPEC.md 120.6):
                                 ; with the driver)
 %else
 cp_vidnam:  dw cp_s_vvga, cp_s_vherc, cp_s_vcga, cp_s_vega
+ %ifdef GFX_VGA                 ; NOVIDEXT: VESA's slot is never indexed
+            dw 0, cp_s_vmcga    ; (no driver, no bit), MCGA's is
+ %endif
 %endif
 CPS cp_s_vact,  'Set Primary'
 

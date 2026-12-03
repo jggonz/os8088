@@ -240,8 +240,11 @@ px_display:
     call OSAPI_WM_DISPLAY           ; DL = kind, DH = bits per pixel
     mov [px_bpp], dh
     cmp dl, VID_VESA                ; a VESA display is the VGA's row in every
-    jne .nv                         ; table here: square pixels, colour chrome
-    mov dl, VID_VGA                 ; (SPEC.md 106.27); only the depth differs
+    je .vr                          ; table here: square pixels, colour chrome
+    cmp dl, VID_MCGA                ; (SPEC.md 106.27); only the depth differs.
+    jne .nv                         ; SO IS AN MCGA's mode 11h (SPEC.md 39.35):
+.vr:                                ; 640x480, square, and its depth is DH's
+    mov dl, VID_VGA
 .nv:
     mov [px_rkind], dl              ; (the pixel's aspect wants EGA's own)
     mov byte [px_half], 0

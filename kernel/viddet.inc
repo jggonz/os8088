@@ -61,7 +61,7 @@
 ; 4-plane kind (SPEC.md 39.24), driven by the same renderer, and forcing it
 ; here set mode 10h, loaded the A000 row and then took every primitive's
 ; no-VGA arm through a planar [vid_rseg] of 0 - the IVT.
-%if VID_FORCE == 1 || VID_FORCE == 4
+%if VID_FORCE == 1 || VID_FORCE == 4 || VID_FORCE == 6
  %ifndef GFX_VGA
 %error "VIDEO=vga/ega needs a build with a VGA renderer in it - kern_small has none (docs/plans/MONO-RECLAIM-PLAN.md 2). Auto-detect drives a VGA or EGA card as a CGA there; VIDEO=cga forces the same thing."
  %endif
@@ -116,8 +116,18 @@ VID_VESA    equ 4              ; A PACKED-PIXEL FRAMEBUFFER DRAWN BY A DRIVER
                                ; `kind-1 >= 2` planar), which is right: it is
                                ; the same VGA card in another mode
 
-%ifdef VID_EXT
-VID_KIND_MAX equ VID_VESA       ; the highest kind there is - vid_avail_test's
+VID_MCGA    equ 5              ; AN IBM MCGA IN MODE 11h (SPEC.md 39.35): the
+                               ; PS/2 Model 25/30's card, 640x480 at ONE bit a
+                               ; pixel, LINEAR at A000 - the VGA's row of
+                               ; vid_tab at the mono renderer's depth. A kind
+                               ; only where GFX_VGA is (kern_small runs an MCGA
+                               ; as a CGA in mode 6, as it runs every VGA). It
+                               ; is 1bpp to every depth test: the `dec`
+                               ; class maps it to 4, so each of those tests
+                               ; names it beside the 1bpp pair
+
+%ifdef GFX_VGA
+VID_KIND_MAX equ VID_MCGA       ; the highest kind there is - vid_avail_test's
 %else
 VID_KIND_MAX equ VID_EGA        ; the highest kind there is - vid_avail_test's
 %endif
@@ -193,6 +203,13 @@ VID_LIVE_W  equ 9               ; words in the live block below
     ;   adapter test, exactly as on VGA (SPEC.md 39.3/39.24). 349*80 = 27,920,
     ;   well inside one 0x8000 plane, so nothing here needs the intra-bank
     ;   assertion the two mono rows do.
+    dw VGA_SEG,      80,    0,     0,     80,       0,      0, 640, 480
+    ; ^ VID_MCGA (SPEC.md 39.35): the VGA's row exactly - mode 11h is 640x480
+    ;   at A000 with an 80-byte stride and no banks - but it sits in the
+    ;   FIFTH slot of this macro and is kind 5: VESA's row is the kernel's
+    ;   (vid_vxrow) and is reached before the index is taken, so an image's
+    ;   copy folds kind 5 down onto this slot (VID_APPLY, below). The
+    ;   DEPTH is vid_depth_set's, and there it is 1bpp
 %endif
 %endmacro
 %ifdef VID_TAB_RES
@@ -217,7 +234,12 @@ vid_vxrow:                      ; row VID_VESA: vid_tab's fifth where the table
     ;   nothing rather than something. RESIDENT on every kernel: the driver
     ;   rewrites it whenever the depth changes (vesa.asm's vx_geom)
 %ifdef VID_TAB_RES
-%if vid_vxrow - vid_tab != VID_VESA * VID_REC
+%ifdef GFX_VGA
+ %define VID_VXSLOT (VID_VESA + 1) ; MCGA's row is the macro's fifth (39.35)
+%else
+ %define VID_VXSLOT VID_VESA
+%endif
+%if vid_vxrow - vid_tab != VID_VXSLOT * VID_REC
   %error "vid_vxrow must be vid_tab's row VID_VESA where the table is resident"
 %endif
 %endif
@@ -557,7 +579,7 @@ vid_detect:                     ; in it - the splash's first tick, and vid_init
 %if VID_FORCE != 0              ; SPEC.md 39.1: the override is applied at
     mov al, VID_FORCE - 1       ; ASSEMBLY time, so a shipped kernel carries
     jmp short .set              ; neither the test nor a byte to test. The
-%endif                          ; 1/2/3/4 the Makefile passes are
+%endif                          ; 1/2/3/4/6 the Makefile passes are
 .probe:                         ; VID_VGA/VID_HERC/VID_CGA/VID_EGA
 %ifdef GFX_VGA
     mov ax, 0x1A00              ; VGA/MCGA: read Display Combination Code.
@@ -640,9 +662,12 @@ vid_detect:                     ; in it - the splash's first tick, and vid_init
 .vga:
     sub bl, 0x0A                ; BL = the ACTIVE display's code: 0Ah..0Ch is
     cmp bl, 3                   ; an MCGA (PS/2 Models 25 and 30) - no mode
-    jb .equip                   ; 12h, no GC or Sequencer - which runs as a
-                                ; CGA in mode 6 (SPEC.md 39.1, BR-55). Below
-                                ; 0Ah wraps high: every other code is a VGA
+    mov al, VID_MCGA            ; 12h, no GC or Sequencer - which runs mode
+    jb .set                     ; 11h on the 1bpp renderer (SPEC.md 39.35;
+                                ; it was a CGA in mode 6 until then, 39.1,
+                                ; BR-55). `mov` sets no flag, so the compare
+                                ; still decides. Below 0Ah wraps high: every
+                                ; other code is a VGA
     mov al, VID_VGA
 %endif
 .set:
@@ -745,6 +770,10 @@ vid_depth_set:
 .notext:
 %endif
 %ifdef GFX_VGA                  ; **CF IS THE ANSWER AND IT SURVIVES TO THE
+    cmp al, VID_MCGA            ; (an MCGA is 1bpp - SPEC.md 39.35 - and `dec`
+    jne .notmcga                ; would map it to 4, past the 1bpp pair: so
+    mov al, VID_HERC            ; it is named, and folded onto HERC, which
+.notmcga:                       ; `dec` takes to 0 and the `jb` calls mono)
     dec al                      ; `jb` BELOW**. WITHOUT A VGA RENDERER THERE
     cmp al, 2                   ; IS NO QUESTION AT ALL: kern_small's kind is a
                                 ; CGA or a Hercules on every machine (SPEC.md
@@ -828,6 +857,17 @@ vid_depth_set:
 
 %ifdef VID_TAB_RES
     mov al, [vid_kind]          ; AL * 18 -> the record. AH is 0 after the
+%ifdef GFX_VGA
+    cmp al, VID_MCGA            ; VID_TAB_ROWS' FIFTH row is MCGA's (SPEC.md
+    jne %%rk                    ; 39.35) and vid_vxrow follows the macro, so
+    dec ax                      ; the resident table holds kind 5 at slot 4
+    jmp short %%rv              ; and VESA (4) at slot 5: a swap, one dec
+%%rk:                           ; one way and one inc the other. AH is
+    cmp al, VID_VESA            ; dead (the mul below writes it), and 4 and
+    jne %%rv                    ; 5 move inside AL, so the word forms are
+    inc ax                      ; the byte ones a byte cheaper
+%%rv:
+%endif
     mov bl, VID_REC             ; mul (3 * 18 = 54 at worst), so the two
     mul bl                      ; accumulator forms below are the whole
     add ax, vid_tab             ; index: `add ax, imm16` is 3 bytes where
@@ -846,6 +886,12 @@ vid_depth_set:
     cmp al, VID_VESA            ; kind keeps DS. Not `cs rep movsw`: an
     je %%src                    ; interrupt inside a prefixed rep loses the
 %endif                          ; prefix on an 8086
+%ifdef GFX_VGA
+    cmp al, VID_MCGA            ; kind 5 is the macro's FIFTH row, slot 4:
+    jne %%nm                    ; VESA has none here (it took the branch
+    dec ax                      ; above), so the slot is free (SPEC.md 39.35)
+%%nm:
+%endif
     mov bl, VID_REC
     mul bl
     add ax, %1 %+ _vtab
@@ -1304,6 +1350,12 @@ vid_setmode:
                                 ; is why every colour-primary machine is
                                 ; unaffected by moving it up
 %ifdef GFX_VGA
+    cmp al, VID_MCGA            ; MCGA: mode 11h, 640x480 at ONE bit a pixel,
+    mov ah, 0                   ; linear at A000 (SPEC.md 39.35). Its own clear
+    jne .notmcga                ; is below, after the mode set - A000 is not
+    mov al, 0x11                ; the text screen, so there is nothing on the
+    jmp short .bios             ; tube to hide while it runs. `mov` sets no
+.notmcga:                       ; flag, so the compare decides; AL survives it
     cmp al, VID_CGA             ; BEFORE the mov - `mov` sets no flags, and the
     mov ax, 0x0012              ; mov is what destroys AL. AL survives
     jne .bios                   ; vid_cga_equip above: that routine opens on
@@ -1347,9 +1399,13 @@ vid_setmode:
     ; 0x1A where IBM's writes 0x1E differs in the composite colour-burst bit,
     ; and the machine this was reported off has a composite CGA in it.
 %ifdef GFX_VGA                  ; ...and only for the CGA. Without a planar
-    cmp byte [vid_kind], VID_CGA    ; renderer in the build [vid_kind] can only
-    jne .nocga                  ; be VID_HERC or VID_CGA and the mono arm
-%endif                          ; branched away above, so .bios IS the CGA
+    mov al, [vid_kind]          ; renderer in the build [vid_kind] can only
+    cmp al, VID_CGA             ; be VID_HERC or VID_CGA and the mono arm
+    je .cgabank                 ; branched away above, so .bios IS the CGA.
+    cmp al, VID_MCGA            ; ...AND THE MCGA: it keeps the CGA's 3D8h and
+    jne .nocga                  ; its video-enable bit in mode 11h, so the
+.cgabank:                       ; blank is the CGA's arm (SPEC.md 39.35)
+%endif                          ; and needs the same shadow
     xor ax, ax                  ; there and the test is dead weight.
 %ifdef KERN_MEGA
     MEGA_SEG0 es                  ; segment 0 is the NULL selector
@@ -1360,6 +1416,10 @@ vid_setmode:
                                 ; (0000:0465 = 0040:0065, segment 0 being a byte
                                 ; cheaper to load - size pass 9)
     mov [vid_cgamode], al       ; vid_wipe each load their own
+%ifdef GFX_VGA
+    cmp byte [vid_kind], VID_MCGA ; no desktop ink on an MCGA (39.35) - and
+    je .mcgawipe                ; its framebuffer is ours to clear
+%endif
     cmp byte [vid_cgaink], 15   ; the BIOS just installed white
     je .nocga
     call vid_ink_apply
@@ -1378,7 +1438,8 @@ vid_setmode:
     mov al, [vid_kind]
     dec al
     cmp al, 2
-    jb .nowipe
+    jb .nowipe                  ; (MCGA, 5 -> 4, never reaches here: it
+                                ; branched to .mcgawipe off the bank above)
     mov cx, SCREEN_H * ROW_BYTES / 2
     jne .wipego                     ; ZF is still the cmp's - `mov cx, imm16`
     mov cx, EGA_H * ROW_BYTES / 2   ; sets no flags.  EGA: 350 rows, not 480.
@@ -1454,6 +1515,13 @@ vid_setmode:
     out dx, ax
     VSEG ax, VGA_SEG             ; ...and CX is the count .wipego settled
     call vid_wipe
+    jmp short .nowipe
+.mcgawipe:                      ; MODE 11h's 38,400 bytes, cleared OURSELVES
+    mov cx, SCREEN_H * ROW_BYTES / 2 ; for 39.23's reason: no ROM's clear is
+    VSEG ax, VGA_SEG             ; trusted. NO port write - an MCGA has no
+    call vid_wipe               ; Sequencer and no Graphics Controller, and
+                                ; mode 11h is one plane: every CPU byte is
+                                ; eight pixels (SPEC.md 39.35)
                                 ; ~110 ms on a 4.77MHz 8088, ONCE: vid_init
                                 ; skips the mode set while [spl_live] is up,
                                 ; and every later caller owes a full repaint

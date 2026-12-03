@@ -1266,7 +1266,7 @@ FDLG_SAVE  equ 1                 ; coming back
                                  ; BX = height, CX = the first row the dock
                                  ; owns (so the usable desktop is rows MBAR_H
                                  ; .. CX-1), DL = 0 VGA / 1 Hercules / 2 CGA /
-                                 ; 3 EGA / 4 VESA, DH = bits per pixel: 4 or 1,
+                                 ; 3 EGA / 4 VESA / 5 MCGA, DH = bits per pixel: 4 or 1,
                                  ; and 8 or 16 on a VESA display (SPEC.md 120),
                                  ; whose desktop is still the sixteen colours
                                  ; - OSAPI_GFX_BLITD is the one way past them.
@@ -1288,6 +1288,12 @@ VID_VESA  equ 4             ; a packed VESA display (SPEC.md 120): square
                             ; pixels, 8 or 16 bits each; the desktop is
                             ; still sixteen colours and OSAPI_GFX_BLITD is
                             ; the way to the rest
+VID_MCGA  equ 5             ; an IBM MCGA (PS/2 Model 25/30, SPEC.md 39.35):
+                            ; 640x480 at 1bpp (DH = 1). NOT a CGA - no 6845
+                            ; to retime or scroll - and NOT a VGA: of the
+                            ; FSX modes it has the CGA's four and VGA13,
+                            ; which OSAPI_FSX_CAPS says (DL = 5 there too,
+                            ; even when the desktop is in mode 6)
 ;
 ; On a 1bpp adapter every colour you pass is reduced to black, white or a
 ; 50% dither (SPEC.md 39.4): 0..6 go black, 12/14/15 go white, and 7..11

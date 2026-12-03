@@ -1040,6 +1040,8 @@ dd_depth_of:
     je .one
     cmp al, VID_CGA
     je .one
+    cmp al, VID_MCGA                ; mode 11h, 1bpp (SPEC.md 39.35)
+    je .one
     mov al, 4
     ret
 .one:

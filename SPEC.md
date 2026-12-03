@@ -81876,8 +81876,10 @@ Probe order is binding, and the equipment word is consulted **last**:
    `AL = 1Ah` means VGA. → `VID_VGA`. **Except an MCGA** (PS/2 Models 25
    and 30, 8086 machines in the target class): BL, the active display's
    code, is 0Ah..0Ch, and an MCGA has no mode 12h and no Graphics Controller
-   or Sequencer, so the planar renderer would draw garbage. It goes on to
-   step 3 and runs as a CGA in mode 6, which the MCGA emulates. Every other
+   or Sequencer, so the planar renderer would draw garbage. → `VID_MCGA`,
+   mode 11h on the 1bpp renderer (§39.35). On `kern_small`, which has no
+   VGA renderer and so asks no DCC at all, it reaches step 3 and runs as a
+   CGA in mode 6, which the MCGA emulates. Every other
    code stays `VID_VGA` - in particular 01h, a VGA with a mono card beside it,
    which a wider test would have sent to the Hercules (BR-55).
 2. `int 10h AH=12h BL=10h` (EGA "get EGA info"). An EGA or VGA BIOS
@@ -85967,6 +85969,74 @@ a **monochrome display** (§39.1's scope cut — mode 0Fh is the right
 answer and is a second setup), and a 64KB EGA as `VID_EGA` (§39.1 step 2
 sends it to the CGA path instead). (The Colour system theme
 *is* supported on EGA — §76.12, a depth capability now.)
+
+### 39.35 `VID_MCGA` — 640x480 as a third setup of the 1bpp path (`kern_big`)
+
+**The machine is the IBM PS/2 Model 25 and Model 30** (8086, 1987): an
+**MCGA**, which is neither a CGA nor a VGA. It has the CGA's modes 0–6, two
+modes of its own — **11h, 640x480 with 2 colours** and **13h, 320x200 with
+256** — a 256-entry DAC, and **none** of the VGA's Sequencer, Graphics
+Controller or Attribute Controller. Its CRTC is its own register set, not the
+VGA's: there is no planar memory, no Mode X, no line compare, no pel panning,
+and IBM documents that the DAC's pel mask (3C6h) is not supported.
+
+Until this section an MCGA was driven as a CGA in mode 6 (§39.1). That works
+and stays the answer on `kern_small`, which has no VGA renderer and runs every
+VGA as a CGA too (§39.27). On a kernel with `GFX_VGA` the MCGA gets the
+**VGA's resolution without its colours**: mode 11h is a 640x480, 1 bit per
+pixel framebuffer at `A000:0000`, **linear** — one bank, stride 80, 38,400
+bytes — and §39.3's parameterized software renderer already draws exactly
+that shape. The `vid_tab` row is the VGA's row; only the DEPTH differs.
+
+`VID_MCGA` = **5**, the next kind after `VID_VESA` (4). It is a value on every
+kernel (`OSAPI_VIDEO`'s DL, `SYSTEM.CFG`'s adapter byte) and a kind only where
+`GFX_VGA` is defined: `kern_small`'s `vid_detect` never produces it and
+`vid_avail_test` refuses it there.
+
+| | VGA | MCGA |
+|---|---|---|
+| `vid_detect` | DCC (`AX=1A00h`) answers, BL is not 0Ah..0Ch | DCC answers, BL (the active display) is **0Ah, 0Bh or 0Ch** → `VID_MCGA` |
+| `vid_tab` row | `A000,80,0,0,80,0,0,640,480` | identical. `bmask = bshift = wrapbit = 0`, so `gfx_rowbase` is `y*80` and `gfx_nextrow` `add di,80`, as on VGA; 480 rows × 80 = 38,400 bytes inside one segment, so the intra-bank assertion has nothing to say |
+| `vid_depth_set` | colour: `[vid_mono]=0`, `[vid_planes]=4` | **1bpp**: `[vid_mono]=1`, `[vid_planes]=1`, `[vid_rseg]` = `A000` — the software renderer draws straight into the framebuffer, as on Hercules and CGA |
+| `vid_setmode` | `int 10h AX=0012h`, then the GC/Sequencer writes and the A000 clear | `int 10h AX=`**`0011h`**, then the A000 clear of 19,200 words and **no** GC or Sequencer write (the card has neither). 40:65h is banked into `[vid_cgamode]` exactly as the CGA arm banks it |
+| the idle **blank** (§64) | the Attribute Controller (`vid_ac_pal`) | **3D8h bit 3, from `[vid_cgamode]`** — the CGA's arm. The MCGA keeps the CGA's mode control register and its video-enable bit in every mode; it has no AC to write, and its pel mask is documented as unsupported, so the DAC cannot be the blank either |
+| desktop **ink** (the CGA's 3D9h foreground) | — | not offered: `cp_vid_inkok` asks for `VID_CGA`, and the MCGA's mode 11h colour is the BIOS's |
+| `vid_probe_avail` | VGA + CGA (mode 6), unprobed | **MCGA + CGA**, unprobed: mode 6 is a mode the MCGA BIOS sets, and B800 on an MCGA is an alias into the same 64KB, so `vid_memchk` there would write the screen. The Hercules probe still runs: a Model 30 has ISA slots |
+| `vid_dual_ok` | — | refuses: `VID_MCGA` is never half of a per-display pair. `[vid_avail]` holding `VID_A_MCGA` is not the `HERC`+`CGA` mask the pairing accepts, so an MCGA switched to mode 6 does not offer one either |
+| `OSAPI_VIDEO` | DL = 0, DH = 4 | DL = **5**, DH = **1**; AX = 640, BX = 480 |
+| `OSAPI_WM_PREFER` kind index | 0 | clamped to 0 with EGA and VESA: 640x480 is the VGA's row |
+| `OSAPI_FSX_CAPS` | `0x01EF` | **`0x004F`** — ids 0–3 (the CGA modes) and **6 (`FSXM_VGA13`)**; never 5, 7 or 8, which need the VGA's planar hardware. DL = `VID_MCGA` |
+
+**The FSX answer names the CARD, not the desktop.** An MCGA whose user has
+switched the desktop to mode 6 is running `VID_CGA`, and `fsx_caps` and
+`fsx_mode` still answer `VID_MCGA` and the MCGA row whenever `[vid_avail]`
+holds `VID_A_MCGA`. The reason is in the packages: four of them (Skies,
+Pixelstein, Pixel, the video player) offer **C160** — a 160x100 mode made by
+reprogramming a real CGA's 6845 — when the kind is `VID_CGA`, and two (1942,
+Excitebike) scroll a CGA mode by moving the CRTC start address and relying on
+the CGA's 16KB wrap. An MCGA has neither the 6845's timing registers at those
+values nor that wrap, so a package told "CGA" there drives the wrong card.
+Told "MCGA", each of them refuses that mode or falls to a plain CGA mode.
+
+**Mode 13h is a VGA13 bracket on an MCGA, and nothing else is.** `fsx_mtab`'s
+`FSXM_VGA13` row (A000, 320x200, stride 320, linear, one page) is already the
+MCGA's mode 13h byte for byte. A package that writes the DAC (3C8h/3C9h) in
+that mode gets what it would on a VGA; one that writes 3C4h, 3CEh or 3C0h is
+writing to nothing, which is why the caps row withholds every id that needs
+them. `fsx_page` refuses as it does for every mode but Mode X and Hercules
+(§53.10).
+
+**Testing.** `make VIDEO=mcga` forces the kind (§39.9): a VGA's BIOS sets mode
+11h as a single-plane 640x480 framebuffer at A000 that the CPU reads and writes
+byte for byte like the MCGA's, so QEMU and MartyPC's VGA machines draw the
+desktop. They do not exercise the detection or the 3D8h blank (a VGA does not
+decode 3D8h). `vm/ps2-m30` does: 86Box's IBM PS/2 Model 30 with its own
+BIOS and MCGA, booting the 720KB images.
+
+**Out of scope**, recorded so the next reader does not re-open it: the
+desktop ink on an MCGA (mode 11h's foreground is a palette entry, not 3D9h on
+every MCGA); `VID_MCGA` in a two-display arrangement; and the MCGA as anything
+on `kern_small`, which keeps it in mode 6.
 
 ## 40. apps/fractal — the progressive renderer and its restore cache
 

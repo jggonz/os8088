@@ -60,6 +60,9 @@ VID_KIND_HERC equ 1
 VID_KIND_CGA  equ 2
 VID_KIND_EGA  equ 3
 VID_KIND_VESA equ 4
+VID_KIND_MCGA equ 5            ; an MCGA in mode 11h (SPEC.md 39.35)...
+W16D_MCGA     equ 4            ; ...which is [w16_disp] 4: VESA maps to VGA's
+                               ; row below, so slot 4 of every table is free
 
 ; --- the face part (SPEC.md 124.7.1, tools/w16font.py) -------------------------
 W16F_ROWS   equ 0
@@ -1011,6 +1014,9 @@ w16_dispinit:
     mov al, VID_KIND_VGA            ; a VESA display is VGA's to a Windows
     cmp dl, VID_KIND_VESA           ;   program: its desktop is the sixteen
     je .k
+    mov al, W16D_MCGA               ; an MCGA has a row of its own (SPEC.md
+    cmp dl, VID_KIND_MCGA           ; 39.35): kind 5 would index past the
+    je .k                           ; four-row tables below
     mov al, dl
 .k:
     mov [w16_disp], al
@@ -1021,6 +1027,8 @@ w16_dispinit:
 w16_facepart:
     mov al, W16P_SYS16
     cmp byte [w16_disp], VID_KIND_VGA
+    je .out
+    cmp byte [w16_disp], W16D_MCGA  ; 640x480 too: VGA's resolution class
     je .out
     mov al, W16P_SYS08
     cmp byte [w16_disp], VID_KIND_CGA
@@ -1090,8 +1098,12 @@ w16_gdiinfo:
     dw 0x300, 1, 225, 145, 720, 348, 1, 1, 77, 10, 0, 0, 2, 35, 0, 34, 8, 8196, 0, 665, 11, 16, 19
     dw 0x300, 1, 240, 180, 640, 200, 1, 1, 77, 8, 0, 0, 2, 35, 0, 34, 8, 8196, 0, 665, 5, 12, 13
     dw 0x300, 1, 240, 175, 640, 350, 1, 4, 0xFFFF, 80, 0, 0, 16, 35, 0, 34, 8, 8708, 1, 1753, 38, 48, 61
+    ; W16D_MCGA (SPEC.md 39.35): NOT read off a Windows 3.0 driver - the
+    ; VGA's geometry and aspect (square pixels, 640x480) with the
+    ; monochrome drivers' depth fields (1 plane, 2 colours, 77 brushes)
+    dw 0x300, 1, 208, 156, 640, 480, 1, 1, 77, 10, 0, 0, 2, 35, 0, 34, 8, 8196, 0, 665, 36, 36, 51
 w16_logpy:
-    db 96, 72, 48, 72               ; LOGPIXELSY; LOGPIXELSX is 96 on all four
+    db 96, 72, 48, 72, 96           ; LOGPIXELSY; LOGPIXELSX is 96 on all five
 
 ; =============================================================================
 ; The objects

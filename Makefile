@@ -453,7 +453,7 @@ VM386WEAVE := $(CURDIR)/vm/386-weave
 # under MartyPC.
 VMXTWEAVE256 := $(CURDIR)/vm/xt-weave-256
 
-#> [Knobs] VIDEO=cga|herc|vga|ega :: force an adapter instead of probing
+#> [Knobs] VIDEO=cga|herc|vga|ega|mcga :: force an adapter instead of probing
 # VIDEO=cga|herc|vga|ega forces the adapter instead of probing for it (SPEC.md
 # 39.1). The shipped images are always built without it, so they auto-detect;
 # this exists because QEMU emulates no CGA and no Hercules card, and forcing
@@ -463,11 +463,15 @@ VMXTWEAVE256 := $(CURDIR)/vm/xt-weave-256
 # geometry: mode 10h's framebuffer is byte-compatible with the planar path
 # (SPEC.md 39.24), so a VGA under QEMU renders the shorter desktop and every
 # clip/fit/chrome path can be checked. Drive it with
-# `tools/mouse.py --screen 640x350`.
+# `tools/mouse.py --screen 640x350`. VIDEO=mcga forces mode 11h (SPEC.md
+# 39.35): a VGA's BIOS sets it as one 640x480 plane at A000 that the CPU
+# reads and writes exactly as an MCGA's, so the 1bpp desktop at 480 rows runs
+# under QEMU and MartyPC - but neither the DCC probe nor the 3D8h blank does.
 VIDFORCE_vga  := 1
 VIDFORCE_herc := 2
 VIDFORCE_cga  := 3
 VIDFORCE_ega  := 4
+VIDFORCE_mcga := 6
 ifneq ($(VIDEO),)
 VIDDEF := -DVID_FORCE=$(VIDFORCE_$(VIDEO))
 endif

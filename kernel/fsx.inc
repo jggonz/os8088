@@ -165,13 +165,33 @@ fsx_caps:
 %endif                          ; for "neither VGA nor CGA" and drew planar
                                 ; onto the packed desktop. The depth is
                                 ; OSAPI_VIDEO's and OSAPI_WM_DISPLAY's DH
+%ifdef GFX_VGA
+    call fsx_kcard              ; the CARD, not the desktop (SPEC.md 39.35)
+%endif
     mov bl, dl
     xor bh, bh
-    shl bx, 1                   ; (CF = 0: BX is a kind, 0..4)
+    shl bx, 1                   ; (CF = 0: BX is a kind, 0..5)
     mov ax, [bx+fsx_capstab]
 .out:
     pop bx                      ; `pop` writes no flag: either answer's CF
     ret
+
+%ifdef GFX_VGA
+; fsx_kcard - DL = a display's kind -> DL = the kind of the CARD (SPEC.md
+; 39.35). One answer differs: a VID_CGA desktop on an MCGA, whose user chose
+; mode 6, is still an MCGA to a bracket - so it gets the MCGA's row (13h, and
+; none of a real CGA's) and DL = VID_MCGA, which keeps a package's 6845
+; programming (C160, a start-address scroll) off a card that has no 6845.
+; Flags spent; every register but DL kept.
+fsx_kcard:
+    cmp dl, VID_CGA
+    jne .r
+    test byte [vid_avail], VID_A_MCGA
+    jz .r
+    mov dl, VID_MCGA
+.r:
+    ret
+%endif
 
 fsx_capstab:                    ; indexed by VID_* (VGA 0, HERC 1, CGA 2, EGA 3)
 %ifdef GFX_VGA
@@ -201,6 +221,16 @@ fsx_capstab:                    ; indexed by VID_* (VGA 0, HERC 1, CGA 2, EGA 3)
                                ; from a VBE mode, and fsx_leave's vid_setmode
                                ; takes the VESA arm back. WITHOUT THIS ROW the
                                ; table was indexed past its end by kind 4
+%elifdef GFX_VGA
+    dw 0                        ; (NOVIDEXT: kind 4 never runs - no driver)
+%endif
+%ifdef GFX_VGA
+    dw 0x004F                   ; MCGA (SPEC.md 39.35): 0,1,2,3 - its CGA
+                               ; modes - and 6, its own mode 13h, which is
+                               ; fsx_mtab's VGA13 row byte for byte. NEVER 5,
+                               ; 7 or 8: 0Dh, 12h and Mode X need the
+                               ; Sequencer and Graphics Controller an MCGA
+                               ; does not have
 %endif
 
 ; -----------------------------------------------------------------------------
@@ -629,6 +659,9 @@ fsx_mode:
                                 ; second fsx_mode call keeps BL - as does one
                                 ; display, mod_gone's answer. AH is free: the
                                 ; id is AL, and AX is restored at .out
+    xchg bx, dx                 ; ...and the CARD's row, fsx_caps' own map
+    call fsx_kcard              ; (SPEC.md 39.35): DX is kent_di's to
+    xchg bx, dx                 ; restore, and the swap puts it back
     xor bh, bh
     shl bx, 1
     mov bx, [bx+fsx_capstab]    ; the mask itself, in BX...

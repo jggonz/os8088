@@ -940,7 +940,7 @@ cpv_slot:
     dec cl
     js .out                     ; (CF = 0 off the `test`)
 .s:
-    cmp si, cpv_aord + 10
+    cmp si, cpv_aord + 12
     jb .n
     stc
 .out:
@@ -953,6 +953,7 @@ cpv_slot:
 cpv_aord:   CPVKIND VID_VGA
             CPVKIND VID_VESA
             CPVKIND VID_EGA
+            CPVKIND VID_MCGA    ; SPEC.md 39.35: an MCGA machine's own row
             CPVKIND VID_HERC
             CPVKIND VID_CGA
 
@@ -1206,7 +1207,8 @@ cpv_geo:
     pop bx
     ret
 cpv_ptab:   dw 640, 480,  720, 348,  640, 200,  640, 350    ; VGA HERC CGA EGA
-cpv_pdep:   db 4, 1, 1, 4
+            dw 0, 0,      640, 480     ; (VESA answers above) MCGA, 39.35
+cpv_pdep:   db 4, 1, 1, 4, 0, 1
 %if VID_VGA != 0 || VID_HERC != 1 || VID_CGA != 2 || VID_EGA != 3
   %error "cpw_vid: cpv_ptab and cpv_pdep are in VID_* order"
 %endif
@@ -1224,6 +1226,7 @@ cpv_name:
     pop bx
     ret
 cpv_anam:   dw cpv_s_vga, cpv_s_herc, cpv_s_cga, cpv_s_ega, cpv_s_vesa
+            dw cpv_s_mcga
 
 ; -----------------------------------------------------------------------------
 ; cpv_mode - "<adapter> WxH, <n> colours" onto ES:DI for kind AL, record BL.
@@ -2094,6 +2097,7 @@ cpv_s_gkeep:    db ' Keep this mode?', 0
 cpv_s_vga:      db 'VGA', 0
 cpv_s_herc:     db 'Hercules', 0
 cpv_s_cga:      db 'CGA', 0
+cpv_s_mcga:     db 'MCGA', 0
 cpv_s_ega:      db 'EGA', 0
 cpv_s_vesa:     db 'VESA', 0
 cpv_s_running:  db ', running', 0

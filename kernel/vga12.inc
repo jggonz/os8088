@@ -7194,6 +7194,13 @@ thm_set:
 .ready:
     mov ah, [vid_kind]          ; COLOUR IS A FACT ABOUT THE ADAPTER, and it is
     dec ah                      ; refused HERE rather than at the two callers
+    cmp ah, VID_MCGA - 1        ; (an MCGA is 1bpp, SPEC.md 39.35: folded
+    jne .notmcga                ; onto HERC's 0 before the compare that
+    sub ah, VID_MCGA - 1         ; answers, since `dec` takes it to 4). SUB
+                                ; and not `mov ah, 0`: three bytes, so the
+                                ; arm is EVEN and the hot .cold routines
+                                ; after it keep their parity (t_hotpar)
+.notmcga:
     cmp ah, 2                   ; (SPEC.md 76.12.1). The test is the DEPTH of
     sbb bh, bh                  ; the PRIMARY: VID_VGA and VID_EGA are the two
                                 ; 4-plane kinds, HERC and CGA are 1bpp - and

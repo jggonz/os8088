@@ -356,6 +356,8 @@ typedef char os88__sz_find[sizeof(struct os88_find)    == 24 ? 1 : -1];
 #define OS88_VID_EGA   3                         /* 640x350x16 - VGA's planar
                                                   * path, so test .bpp >= 4
                                                   * for "colour", never this */
+#define OS88_VID_MCGA  5                         /* 640x480 MONO, mode 11h (SPEC.md
+                                                  * 39.35): .bpp is 1 */
 
 #define OS88_CPU_8086  0                         /* os88_cpu() - the target */
 #define OS88_CPU_286   1
