@@ -686,9 +686,9 @@
   "sources": [
    "apps/install"
   ],
-  "stamped": "4e26f0933",
+  "stamped": "7f10612a4",
   "strings": "7490e872eded6e5c",
-  "why": "Release 20261203: manual covers graphical Setup (#438) and application disk choices (#440); checked against mkzip ITEMS/DEST and the setup catalog lists, no prompt changes"
+  "why": "Keep/erase labels corrected to what the installer shows"
  },
  "INTRO_MID": {
   "sources": [],
