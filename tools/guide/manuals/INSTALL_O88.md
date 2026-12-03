@@ -106,12 +106,12 @@ cannot use is greyed, and its line says why. The line under the list tells
 you what will happen to the one you picked, and says when os8088 is already
 on it.
 
-On Step 3, **Keep them, and upgrade os8088** replaces the system and the
-programs and leaves your own files and settings alone. **Erase it and install
-fresh** deletes everything on the partition first. If there is nothing on
-the partition, only Erase is offered. If the machine started from that
-partition, only Keep is offered: start from the floppy if you want to erase
-it.
+On Step 3, **Keep files and upgrade os8088** replaces the system and the
+programs and leaves your own files and settings alone. **Format for a fresh
+install** deletes everything on the partition first. If there is nothing on
+the partition, only the fresh install is offered. If the machine started from
+that partition, only keeping the files is offered: start from the floppy if
+you want to erase it.
 
 ![Step 3, for a partition that holds files.](shot:install-mode){right}
 

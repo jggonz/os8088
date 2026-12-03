@@ -2226,3 +2226,9 @@ title = "Values"
 kind = "document"
 summary = "A table of numbers to add to a pack in 2BRES."
 short = "Sample numbers"
+
+["ABDOS.64K"]
+title = "ABDOS"
+kind = "data"
+summary = "An alternative disk system for CP/M, from the RunCPM master disk. You can leave it alone."
+short = "Alternative CP/M disk system"
