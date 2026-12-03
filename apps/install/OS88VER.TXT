@@ -1,5 +1,5 @@
-20261202
-* Christmas Tree Decorator, a new game
-* CGA light pen works on the desktop
-* Clearer greys and patterns on CGA
-* Faster saves on large FAT16 disks
+20261203
+* Setup now boots straight to graphics
+* Setup installs the app disks you pick
+* Better CGA desktop, shapes and photos
+* RunCPM runs 8080 code on NEC V20/V30
