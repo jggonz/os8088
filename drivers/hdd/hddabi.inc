@@ -30,7 +30,7 @@
 ; to a private interface, for the same reason and not by analogy.
 ; =============================================================================
 
-HD_ABI_VER   equ 7              ; bumped whenever a verb changes meaning -
+HD_ABI_VER   equ 8              ; bumped whenever a verb changes meaning -
                                 ; or a row field does: 5 is HDD_BIOS set on
                                 ; EVERY row the ROM reads, which a 4 tool's
                                 ; hd_kvol would not know a BIOS row by; 6 is
@@ -38,7 +38,8 @@ HD_ABI_VER   equ 7              ; bumped whenever a verb changes meaning -
                                 ; which a 5 tool took to be PKG_DISP and
                                 ; is not from the HMA (SPEC.md 2.10.8);
                                 ; 7 is HDT_PKG, the installer's package verb
-                                ; (SPEC.md 117.4), which a 6 tool refuses
+                                ; (SPEC.md 117.4), which a 6 tool refuses; 8 gives HDT_INIT
+                                ; separate code and data segments (117.11.4)
 HD_TOOLFILE  equ 0              ; (the name itself is in the resident: a
                                 ; string is not an ABI number)
 
@@ -186,7 +187,8 @@ HP_MAXLO     equ 0xFED0         ; largest FAT16 there is: 65,524 clusters of
 ; image, runs through the header into its own `retf` byte, and returns having
 ; done nothing - no crash, no window, and nothing on screen to say so.
 ; =============================================================================
-HDT_INIT     equ 0              ; in: DX = the resident's segment, BX = hd_svc's
+HDT_INIT     equ 0              ; in: DX = resident code segment, SI = its data
+                                ; segment, BX = hd_svc's
                                 ; offset in it, CX = its DISPATCHER's offset
                                 ; in it (DRV_ORG + PKG_DISP: C00Ch from the
                                 ; HMA). DX and not AX, because AL is

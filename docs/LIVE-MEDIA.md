@@ -22,8 +22,11 @@ keeps them like a real hard disk (§80.3).
 ## Installing on a separate hard disk
 
 Boot a dedicated **Setup** image to install os8088 on another disk. USB
-and CD each carry the system and matching apps together. Choose the edition
-your machine can run and use legacy BIOS USB or CD boot.
+and CD each carry the full offline installation for their kernel edition,
+including the applications, story library, CP/M software, sample pictures,
+music and Video Battle demos. Choose the edition your machine can run and
+use legacy BIOS USB or CD boot. The separately released 86Box video showcase
+contains about 380 MiB of additional movies in three adapter-specific disk images.
 
 | Edition | USB image in the main release zip | CD image in the main release zip |
 |---|---|---|
@@ -63,8 +66,7 @@ make live             # build/os8088-usb.img + build/os8088.iso
 three payloads, all of them pinned by SHA-256 and none of them committed:
 RunCPM's command processor and master disk (`make runcpm-src`), the CP/M
 software collection (`make cpmsw`, from Google Drive) and the Z-machine story
-library Frotz plays (`make stories`). **All three go on the live image in
-full** — it is the one image here whose premise is completeness, so it carries
+library Frotz plays (`make stories`). **All three go on the live and fixed Setup images in full.** Each carries
 every one of RunCPM's 77 master-disk files, all nine areas of the CP/M
 collection and all fifteen stories, where a floppy takes a subset chosen to
 fit. A tree behind a proxy that blocks any of the three stops there.

@@ -686,9 +686,9 @@
   "sources": [
    "apps/install"
   ],
-  "stamped": "7f10612a4",
-  "strings": "7490e872eded6e5c",
-  "why": "Keep/erase labels corrected to what the installer shows"
+  "stamped": "f99255e52",
+  "strings": "f65dccb5bdf61ab9",
+  "why": "The manual covers offline USB and CD installation of the full software library and the optional disk checklist on floppy."
  },
  "INTRO_MID": {
   "sources": [],

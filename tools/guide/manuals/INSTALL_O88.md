@@ -2,8 +2,8 @@
 
 Install puts os8088 on a hard disk, so the machine starts without a floppy.
 On a machine that already starts from its hard disk, it upgrades the copy
-there and keeps your own files. It installs from your floppies, or, on a
-machine with a network card, straight from the os8088 website.
+there and keeps your own files. You can install from USB, CD or floppies.
+Machines with a network card can also install from the os8088 website.
 
 It walks you through one page at a time: it asks where to install from,
 switches the hard disk driver on, finds the disks, asks which partition to
@@ -19,9 +19,9 @@ Double-click **INSTALL.O88** in the root of the system disk, or click
 disk the machine started from. It is also in the root of a hard disk that
 Install has set up, which is where you start an upgrade from.
 
-Install needs a hard disk, and either the system disk and the apps disk or a
-network connection: the Ethernet driver ([[ETHER.DRV]]) loaded with a working
-card. It runs on any machine whose system disk carries it.
+Install needs a destination hard disk and local installation media or a
+network connection through the Ethernet driver ([[ETHER.DRV]]). It runs on
+any machine whose system disk carries it.
 
 ## Booting graphical Setup
 
@@ -33,18 +33,20 @@ until Setup asks you to swap it or restart.
 
 A legacy BIOS can also start Setup from a USB drive or CD. For real mode,
 write `LIVE/SETUPUSB.IMG` to the USB drive or burn `LIVE/SETUP.ISO` to
-a CD. The protected-mode versions are in `LIVE/286-PLUS/`. Both already
-contain the apps. Pick a separate hard disk for the installation.
+a CD. The protected-mode versions are in `LIVE/286-PLUS/`. Choose
+**Install from this Setup USB or CD** to copy the full software library,
+including the story collection, CP/M software, music, pictures and demo battles.
+Pick a separate hard disk for the installation. Setup copies everything in one
+pass, with no floppy swaps or network connection.
 
 On a floppy, choose the Setup disk alone for the core system, or add the `APPS` disk
 from the same release folder. The media page gives its exact filename.
 A second drive can hold the apps disk during installation. With one drive,
 wait for the swap prompt.
 
-**Choose application disks** lists the optional software floppies in your
-release for this disk size and processor edition. USB and CD Setup offer
-the matching 1.44 MB library. Use N/P to highlight a disk and T or a click
-to check or uncheck it. Each disk title includes the image filename, and the
+On a floppy, **Choose application disks** lists the optional software disks
+in your release for this disk size and processor edition. Use N/P to highlight
+a disk and T or a click to check or uncheck it. Each disk title includes the image filename, and the
 highlighted disk’s release folder appears below the list. Activate
 **More disks...** to see the next group. Enter accepts all your checks.
 Leave every box clear to go straight to hard disk selection.

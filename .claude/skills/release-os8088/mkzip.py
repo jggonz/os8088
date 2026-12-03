@@ -135,11 +135,12 @@ choice for drive A."""),
 Choose the installer for your processor and boot medium. For a floppy,
 write the matching SETUP image and boot it in drive A. For USB, write
 SETUPUSB.IMG as a whole disk. For CD, burn SETUP.ISO as an image. The USB
-and CD installers include the companion software. Boot the installer using
-legacy BIOS, then select a separate hard disk. Setup opens automatically. It guides you through the source,
-hard disk and driver choices. Check any optional application disks you want. Setup asks for each
-checked image by folder and filename after the base copy. The protected-mode images require a 286 or
-later, with at least 1MB of RAM."""),
+and CD installers carry the full software library and its media. Boot the
+installer using legacy BIOS, then select a separate hard disk. Setup opens
+automatically and guides you through the source, hard disk and driver choices.
+USB and CD copy the whole library in one pass. On floppy, check the optional
+disks you want and insert each when prompted. The protected-mode images
+require a 286 or later with at least 1MB of RAM."""),
 
     ("xt", "More software disks for a 360KB machine", """\
 A 360KB floppy holds a quarter of what a 1.44MB one does, so at that size the

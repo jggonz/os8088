@@ -15204,19 +15204,20 @@ SOAK = [
         wants=("build/setup.img", "build/apps.img", "build/install.bin",
                "build/win16.img", "build/arcrel.img"),
         timeout=300),
-    Row("setupfixed", "soak", py("tests/setupfixed.py"), 20.0,
+    Row("setupfixed", "soak", py("tests/setupfixed.py"), 158.0,
         "SPEC.md 117.11.4: SeaBIOS boots Setup from a USB storage device and "
         "a read-only El Torito hard-disk emulation CD. Setup protects the "
         "whole source device and writes a separate IDE target. Bypass the "
         "greyed USB drive row at Confirm and require the engine's refusal "
         "and unchanged source and target hashes. On both successful paths "
-        "check the combined payload and driver settings, confirm no Setup "
-        "link was copied, and boot the target with the source removed. "
-        "Measured 13s warm. A private HDDTOOL that stops reporting the "
-        "boot disk as protected fails at the drive page.",
+        "compare installed files and folders and check driver settings. Confirm "
+        "the Setup link stayed on the source, then boot with the source removed. "
+        "Repeat with the protected-mode edition. Measured 158s. A private HDDTOOL "
+        "that stops reporting the boot disk as protected fails at the drive page.",
         needs=("qemu", "nasm"),
-        wants=("build/setup-usb.img", "build/setup.iso", "build/install.bin"),
-        timeout=360),
+        wants=("build/setup-usb.img", "build/setup.iso", "build/install.bin",
+               "build/megasetup-usb.img", "build/megasetup.iso"),
+        timeout=600),
     Row("instkeep", "soak", py("tests/instkeep.py"), 160.0,
         "SPEC.md 52.10.15: an install that KEEPS the volume's files. The "
         "fixture is MartyPC's DOS 3.3 partition with two holes punched and a "

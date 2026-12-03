@@ -23,7 +23,9 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, os.path.join(ROOT, "tools"))
 sys.path.insert(0, HERE)
+from os88flush import vhd_volume                         # noqa: E402
 from harness import check, done                           # noqa: E402
 from t_image import SETUP_IMAGES, MEGA_SETUP_IMAGES       # noqa: E402
 from t_livefull import Hdd                               # noqa: E402
@@ -115,6 +117,20 @@ def check_fixed_setup(usb, iso):
     files = dict(volume.walk())
     for name in ("KERNEL.SYS", "INSTALL.O88", "BOOTHD.SYS", "AUTOSTRT/OSSETUP.LNK"):
         check(name in files, f"{usb.name} carries {name}")
+    check("SETUP.CAT" not in files, f"{usb.name} uses the built-in library")
+    library = Hdd(usb.with_name("os8088-usb.img").read_bytes())
+    expected = {path for path, _ in library.walk() if "/" in path}
+    missing = sorted(expected - files.keys())
+    check(not missing, f"{usb.name} includes every live library path", got=missing)
+    for name in ("VBATTLE/VBATTLE.O88", "VBATTLE/VBATTLED.O88", "VBATTLE/BATTLE.VBT",
+                 "VBATTLE/BATTLEV.VBT", "VBATTLE/BATTLEH.VBT", "BORATYPE/HELP.TXT",
+                 "DOCS/1942/README.TXT", "MEDIA/CREDITS.TXT", "WEAVE/CATALOG.TXT"):
+        check(files.get(name, 0) > 0, f"{usb.name} carries {name}")
+    if usb.name == "megasetup-usb.img":
+        disk = vhd_volume(usb)
+        for name in ("APPS/XTMP3.O88", "WIN16/WIN16.O88", "ARCADE/ARCADE.O88"):
+            variant = usb.parent / "megak" / "apps" / Path(name).name.lower()
+            check(disk.read(name) == variant.read_bytes(), f"{usb.name} uses the 286+ {name}")
     if iso.exists():
         check_setup_iso(iso, raw)
 
