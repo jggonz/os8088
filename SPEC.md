@@ -140505,6 +140505,9 @@ lock restamp; nothing built before stops running). QEMU's `ne2k_isa` and
 the 3c503 and the PicoMEM's model stay byte-wide (`box-ethernet-3c503`,
 `picomem`).
 
+**Field**: the UM9003 board on the owner's 386 under kern_mega receives with
+it, and FTPD took an upload at **460 KB/s** (2026-12-04).
+
 ### 72.3 Big-endian is the wire's and little-endian is ours
 
 `drivers/ether/inet.inc` — Ethernet framing, ARP, IP, ICMP echo, UDP and the
