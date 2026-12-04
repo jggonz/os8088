@@ -266,13 +266,13 @@ in_drvstates:  dw .keep, .on, .off
 
 in_drvlabels: dw .sound, .ether, .ems, .cd
 .sound: db 'Sound           ', 0
-.ether: db 'ISA Ethernet    ', 0
+.ether: db 'Ethernet        ', 0
 .ems:   db 'Expanded memory ', 0
 .cd:    db 'ATAPI CD-ROM    ', 0
 
 in_drvhints: dw .sound, .ether, .ems, .cd
 .sound: db 'Sound Blaster, AdLib or compatible.      ', 0
-.ether: db 'NE1000/NE2000; configure in Drivers.      ', 0
+.ether: db 'NE1000/2000, 3Com or PCI RTL8139 card.    ', 0
 .ems:   db 'For LIM expanded-memory boards.          ', 0
 .cd:    db 'For an IDE/ATAPI CD-ROM drive.            ', 0
 

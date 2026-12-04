@@ -1,5 +1,5 @@
-20261204
-* USB and CD Setup add full library
-* Offline install, no disk swapping
-* Setup now boots straight to graphics
-* Better CGA desktop, shapes and photos
+20261205
+* Ethernet on 3Com 3c503 and 3c509
+* One ETHER.DRV covers every card
+* Big IDE disks sized right, old BIOS
+* Type hard disk geometry by hand
