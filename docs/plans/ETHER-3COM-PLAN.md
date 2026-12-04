@@ -56,6 +56,10 @@ used are thrown away at attach (SPEC.md 72.25).
 - [ ] **S8. Field run on the owner's cards** (docs/FIELD-MACHINES.md): a
   3c503 and a 3c509 on real ISA, DHCP and a Browser page on each. The
   emulator runs below are 86Box's models of the cards, not the cards.
+  **The 3c509 half is done** (2026-12-04): the owner's 3C509B-TPO on a 386
+  under kern_mega receives, and the page reads `Buf 4K` - the 1:3
+  partition and the middle rung hold on the real card (O3). The 3c503
+  is still to run.
 
 ## Measured (2026-12-03, this tree, PKGZ=lz4)
 
@@ -107,8 +111,10 @@ bit. The card was never found. The wait now reads port 61h.
   `el3_init` sets the RAM partition TX:RX 1:3 and caps the rung from
   RxFree: 6KB receive gives the middle rung on a 3c509B. Real-card check
   is S8's.
-- **O5. The owner's 3C509B-TPO on the 386 (2026-12-04): found, `Tx 8`,
-  `Rx 0`, DHCP `No server`.** `make ETHDIAG=1` is the field instrument: on a
+- [x] **O5. The owner's 3C509B-TPO on the 386 (2026-12-04): found, `Tx 8`,
+  `Rx 0`, DHCP `No server`.** CLOSED: a faulty switch, not the driver or
+  the cable; with the line live the card received and took the 4K rung.
+  The readout below stays as the instrument for the next card. `make ETHDIAG=1` is the field instrument: on a
   3c509 the page's Router and Name rows read `M` media status (0800h = link
   beat), `S` receive status, `F` receive FIFO free, `C` the internal
   configuration's high word (the partition), `D` drops and `T` the last
