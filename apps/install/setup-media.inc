@@ -242,9 +242,9 @@ in_art_load:
     mov di, in_art_vesa
     jmp short .mode
 .mono:
-    cmp dl, VID_HERC
-    jne .mode
-    mov di, in_art_herc
+    cmp dl, VID_CGA                 ; the Hercules cut on an MCGA too: its
+    je .mode                        ; pixels are square (SPEC.md 39.35), and
+    mov di, in_art_herc             ; CGA's are 2.4 times taller than wide
 .mode:
     pop ax
     cmp ax, IN_ART_SIZE
@@ -326,10 +326,12 @@ in_art:
     push ds
     pop es
     call OSAPI_VIDEO
-    mov si, in_mark_vga              ; square pixels on VGA and VESA
+    mov si, in_mark_vga              ; square pixels on VGA, VESA and MCGA
     cmp dl, VID_VGA
     je .mark
     cmp dl, VID_VESA
+    je .mark
+    cmp dl, VID_MCGA
     je .mark
     mov si, in_mark_ega
     cmp dl, VID_EGA

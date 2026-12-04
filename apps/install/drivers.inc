@@ -276,12 +276,13 @@ in_drvhints: dw .sound, .ether, .ems, .cd
 .ems:   db 'For LIM expanded-memory boards.          ', 0
 .cd:    db 'For an IDE/ATAPI CD-ROM drive.            ', 0
 
-in_drvvids: dw .vga, .herc, .cga, .ega, .vesa
+in_drvvids: dw .vga, .herc, .cga, .ega, .vesa, .mcga   ; by OSAPI_VIDEO's kind
 .vga:  db 'Display detected: VGA', 0
 .herc: db 'Display detected: Hercules', 0
 .cga:  db 'Display detected: CGA', 0
 .ega:  db 'Display detected: EGA', 0
 .vesa: db 'Display detected: VESA', 0
+.mcga: db 'Display detected: MCGA', 0
 
 %macro IN_DRIVER_NAMES 4
 in_drvnames: dw .sound, .ether, .ems, .cd
