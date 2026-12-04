@@ -18,9 +18,15 @@ list.
 
 The page lists each disk with its size, and its cylinders, heads and sectors
 in the **C**, **H** and **S** boxes. A disk whose shape is unknown says
-`Geometry unknown: type it`; type the numbers or use `-` and `+`. Pick a
-disk, then a button:
+`Geometry unknown: type it`. Click a box, or move between them with the
+Left and Right arrows, and type the number (Backspace takes off a digit),
+or step it with `-` and `+`. The line under the boxes says where the
+geometry came from: `Set by hand`, `As detected` or `Not detected`. Pick a
+disk with the mouse or the Up and Down arrows, then a button:
 
+- **Detect** puts back the geometry the driver found for a disk you set by
+  hand, and says `Geometry as detected`. It is grey unless the geometry was
+  set by hand.
 - **Format** opens the Format window.
 - **Install** starts [[INSTALL.O88]], the installer, from the system disk.
 - **Mount** gives each usable partition a drive letter and a desktop icon

@@ -613,17 +613,17 @@
   "sources": [
    "drivers/hdd"
   ],
-  "stamped": "6f9f8a73d",
-  "strings": "12ae53aede3434e9",
-  "why": "Mount takes the logical drives in an extended partition (SPEC 52.4.1) - said in the Mount bullet; Format's unmount-first and the installer's Past BIOS Reach are below the page's detail (the reasons are examples, INSTALL says each greyed line says why)"
+  "stamped": "7e93d2e45",
+  "strings": "225ff631d90fee7a",
+  "why": "typed digits, Backspace and the arrow keys on the page (SPEC 52.13.5, 52.13.5.1), the geometry-source line and the Detect button (52.13.5.2): said in Reaching it and its button list"
  },
  "HDD_DRV": {
   "sources": [
    "drivers/hdd"
   ],
-  "stamped": "6f9f8a73d",
-  "strings": "12ae53aede3434e9",
-  "why": "logical drives in an extended partition now mount, after the primaries, up to six: said in the opening paragraph (SPEC 52.4.1); LBA/packet-call reach is below the page's detail"
+  "stamped": "7e93d2e45",
+  "strings": "225ff631d90fee7a",
+  "why": "C/H/S boxes take typed digits (SPEC 52.13.5.1) and the Set by hand/As detected line with its Detect button (52.13.5.2): said in the page's C/H/S paragraph; IDENTIFY's cylinders past 1,024 (52.1.7) are below the page's detail"
  },
  "HELLO_O88": {
   "sources": [
