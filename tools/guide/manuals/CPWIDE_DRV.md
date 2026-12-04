@@ -132,6 +132,11 @@ picture on its desktop. The card of the wallpaper in use is marked.
 whether it has a black and white version, and its size in K. For None it says
 **The desktop keeps its theme's ground.**
 
+If the gallery shows only **None**, **File information** says why: not enough
+free memory, the system disk could not be read, there is no
+**SYSTEM\WALLPAPR** folder, or no wallpapers were found in it. After putting
+it right, leave the page and come back.
+
 Nothing changes on the desktop until you press **Apply**, which is greyed
 while the selected card is the one in use. **None** returns the desktop to the
 ground of the theme. If the file cannot be used, the menu bar says **Not a

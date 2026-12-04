@@ -264003,6 +264003,26 @@ calls, the monitor (11 fills + 1 blit), two info runs and two buttons: about
 run density on VGA, 5.4.1.3). A card press is 12 fills, 2 runs, 1 blit and 2
 runs: about **20 calls, 15 ms**. A press that changes nothing draws nothing.
 
+#### 136.7.4.1 An empty gallery says why
+
+A gallery of None alone is a legal page, and without a word it reads as the
+wallpapers having vanished. The page records why in its page block
+(`CPL_ERR`) and the File information group says it, on its first line with the
+second blank, in place of the selection's, **while the selection is None or no
+card** (a file's card keeps its own information). It is information, not an
+alert: no toast, nothing greyed beyond what 136.7.3 already greys. One line a
+case, because `CPWIDE.DRV` is close to `MOD_MAX_KB`.
+
+| `CPLE_*` | when | the line |
+|---|---|---|
+| `MEM` 1 | the heap claim was refused | `Not enough memory to list them. Close an app.` |
+| `DISK` 2 | the boot volume did not mount, a folder's stat or move failed with anything but `FERR_NOENT`, or the walk ended with anything but `FERR_NOENT` (cards already read stay) | `Cannot read the system disk.` |
+| `DIR` 3 | `SYSTEM` or `WALLPAPR` is absent, or is not a folder | `No SYSTEM\WALLPAPR folder on the boot disk.` |
+| `NONE` 4 | the walk finished and no file was taken (none there, or none that reads and passes 136.2) | `No wallpapers found in SYSTEM\WALLPAPR.` |
+
+The reason lasts as long as the claim's visit: leaving the page and coming
+back, or reopening the panel, looks again.
+
 #### 136.7.5 The page's bytes
 
 `CPW_W_WON` (`CPW_W_KEEP` + 3) is 1 while a claim is held and
