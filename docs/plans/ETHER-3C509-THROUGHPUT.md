@@ -73,5 +73,15 @@ ticks**:
   `ftpkeep`, `pcibig`, `pciether`, `box-ethernet-3c509` - all ok. Field:
   `mega-prof-wndfix.img` with the default MSS should now run near the
   1024 run's 360 KB/s; the PicoMEM's 8K ring may gain too.
-- [ ] **T3. Only if T2 falls short**: the announced segment size fitted to
+  Field (2026-12-04): **82 KB/s** - T2 is correct but was not the cause.
+  The second capture, read packet by packet: Windows sends ONE segment per
+  ACK (2636 then 1176), os8088 ACKs each 3.2 ms later - but only for the
+  first 5-10 ms after each tick, then nothing until the next tick. FTPD's
+  worker napped a tick on any pass that found the card empty, and the next
+  segment is always ~1.3 ms behind our ACK.
+- [ ] **T4. FTPD's STOR polls** (SPEC.md 77.55): a quiet pass during a
+  STOR yields rather than naps until `FD_RXHOLD` (2) ticks pass with
+  nothing moved. Rows: `ftpd`, `ftpdflick`, `ftpdfocus`, `ftpdpix`,
+  `ftpkeep` - ok. Field: the 386 with the fixed FTPD.
+- [ ] **T3. Only if T2 and T4 fall short**: the announced segment size fitted to
   the ring (`ETHRMSS`'s A/B made a default).

@@ -150918,6 +150918,32 @@ land exactly there. CGA's figure is smaller (the window is clamped to a
 that is the arrival cost showing, not a difference in the walk. **Large** is
 there to push past the tick and watch the number in the strip move.
 
+
+### 77.55 A STOR polls for its next segment, too
+
+§77.34 took the tick off a pass that moved bytes and §77.51 off a RETR
+waiting on its ACK; a STOR's pass that found the card empty still napped a
+whole tick. That is right for an idle server and wrong for an upload whose
+sender is held to **one segment per ACK** - which a 4096-byte ring does to
+Windows (1460-byte segments: one leaves 2636, the next would leave 1176,
+which it will not send into, §72.4.4). Its next segment leaves the moment
+our ACK lands and is on 10 Mb/s wire for ~1.3 ms; the pass after the drain
+looks sooner than that, finds nothing, and sleeps through it.
+
+Captured on the client against the owner's 3c509B (2026-12-04,
+`tools/os88tcptrace.py`): an ACK 3.2 ms after each segment for the first
+5-10 ms after every tick, then nothing until the next - the stalls fall
+exactly on tick boundaries, 54.5, 109, 164, 219 ms - and **82 KB/s**, where
+the 3.2 ms exchange alone is ~450 KB/s. The same machine with a 1024-byte
+MSS announced ran 360 KB/s, because three segments fit the window and the
+ring was never seen empty.
+
+So `fd_worker` stamps the tick each pass that moves bytes (`fd_xtick`), and
+a quiet pass during a STOR yields rather than naps until **`FD_RXHOLD` (2)
+ticks** pass with nothing moved. An upload that has ended naps again within
+two ticks; one that is running polls at the scheduler's rate, the same
+trade §77.51 made for the send side.
+
 ### 78.1 It erases with lines, and that is a choice
 
 A `gfx_fill` of the figure's bounding box is **cheaper** — roughly 10 ms
