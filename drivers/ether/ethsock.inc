@@ -202,12 +202,32 @@ eth_v_recv:
     ; segment it then sends is acknowledged with the space that opened after
     ; it - so nothing is lost by not repeating ourselves.
     ; -----------------------------------------------------------------------
+    ; **...OR WHEN THE PEER WAS TOLD TOO LITTLE TO SEND** (SPEC.md 72.4.4).
+    ; A sender will not put a segment into a window smaller than one segment
+    ; and smaller than half the largest it has seen (RFC 1122 4.2.3.4), so a
+    ; window our last ACK left below T = min(the MSS we announced, half the
+    ; ring) has STOPPED it - and a drain that never crossed half (one 1460
+    ; byte segment in a 4096 ring, then 1176 advertised) said nothing, and
+    ; the transfer waited a tick for something else to: 72 KB/s on the
+    ; owner's 3c509B where the same ring with 1024-byte segments ran 360.
     mov ax, [bx+SKO_RXC]        ; ...and half of ITS ring, not the driver's
     shr ax, 1                   ; (AX is the handle the pops below restore,
     cmp dx, ax                  ; so it is free here) was it at or above half...
-    jb  .out
+    jb  .stall
     cmp [bx+SKO_RXN], ax                ; ...and is it below half now?
-    jae .out
+    jb  .upd
+.stall:
+    cmp ax, TCP_RMSS                    ; T = min(half the ring, the MSS
+    jbe .t                              ; the SYN announced - itself clamped
+    mov ax, TCP_RMSS                    ; to the ring, so half is the less)
+.t:
+    cmp [bx+SKO_AWND], ax
+    jae .out                            ; the peer had room to send: no news
+    mov si, [bx+SKO_RXC]
+    sub si, [bx+SKO_RXN]
+    cmp si, ax
+    jb  .out                            ; ...and still none worth a segment
+.upd:
     call tcp_ack                        ; (which keeps CX, the answer)
 .out:
     pop si

@@ -123,7 +123,8 @@ def segments(path):
             continue
         ihl = (ip[0] & 15) * 4
         tot = struct.unpack(">H", ip[2:4])[0] or len(ip)
-        tcp = ip[ihl:tot]
+        tcp = ip[ihl:tot]               # possibly SNAPPED (pktmon keeps 128
+                                        # bytes): the length is the header's
         if len(tcp) < 20:
             continue
         sport, dport, seq, ack, offf, flags, win = struct.unpack(
@@ -144,8 +145,12 @@ def segments(path):
             if k == 2 and ln == 4:
                 mss = struct.unpack(">H", tcp[o + 2:o + 4])[0]
             o += max(ln, 2)
+        # tot 0 is a LARGE SEND OFFLOAD packet, captured (pktmon, --comp nics)
+        # before the card cut it into segments: its size is unknown here and
+        # is taken from the next sequence number in its flow below (-1)
+        lso = struct.unpack(">H", ip[2:4])[0] == 0
         s = Seg(t, ip[12:16], ip[16:20], sport, dport, seq, ack, flags, win,
-                len(tcp) - thl, mss)
+                -1 if lso else max(tot - ihl - thl, 0), mss)
         # pktmon records one packet at several points of the stack: the same
         # segment twice within a millisecond is one segment
         key = (s.src, s.dst, sport, dport, seq, ack, flags, win, s.data)
@@ -156,6 +161,16 @@ def segments(path):
             seen = {key}
         out.append(s)
     out.sort(key=lambda s: s.t)
+    nxt = {}
+    for i in range(len(out) - 1, -1, -1):          # an LSO packet's size is
+        s = out[i]                                  # the distance to the next
+        k = (s.src, s.dst, s.sport, s.dport)        # new sequence number
+        if s.data == -1:
+            d = (nxt.get(k, s.seq) - s.seq) & 0xFFFFFFFF
+            out[i] = s._replace(data=d if 0 < d < 0x10000 else 0)
+        if out[i].data > 0 and not (k in nxt and (
+                (nxt[k] - s.seq) & 0xFFFFFFFF) > 0x7FFFFFFF):
+            nxt[k] = s.seq
     return out
 
 

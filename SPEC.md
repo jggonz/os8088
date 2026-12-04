@@ -140912,6 +140912,34 @@ twice, exact. Every lost segment costs one `TCP_RTO0` (half a second) and a
 go-back-N resend, which is the slowdown, and nothing desynchronised.
 `tests/ftpd.py`'s thirteen assertions pass unchanged on slirp.
 
+#### 72.4.4 The window update: on the crossing, OR when the peer was told too little
+
+Every in-order segment is acknowledged with the ring's free space, and a
+drain sends one more ACK when it opens the window (`eth_v_recv`). Until
+2026-12-04 the drain's rule was one test - **the ring WAS at or above half
+and IS now below** - chosen because an update per read had been 2.32 frames
+out per data frame in (the comment at the rule). That test alone stalls a
+transfer whenever the ring is drained before it reaches half.
+
+A sender will not put a segment into a window that is smaller than a
+segment and smaller than half the largest window it has seen (RFC 1122
+4.2.3.4). On the owner's 3c509B (`Buf 4K`, a 4096 ring) Windows sent
+1460-byte segments: one segment left 2636, a second left **1176**, and
+FTPD drained each before the ring held half - so no crossing, no update,
+and Windows waited for the next ACK something else sent, about a tick
+later. Captured on the client (`tools/os88tcptrace.py`), the gaps between
+bursts were the receiver's for 100% of the time, 48.5 ms median: **72.6
+KB/s**. The same machine and ring with a 1024-byte MSS announced
+(`ETHRMSS=1024`), whose every ACK left room for a whole segment: **360
+KB/s**, no retransmits.
+
+So `tcp_out` records the window every segment advertises (`SKO_AWND`), and
+the drain also sends an update when that window was below **T = min(the
+MSS the SYN announced, half the ring)** - the peer was stopped - and the
+free space is now at least T. That is RFC 1122's receiver rule, kept beside
+the crossing rather than replacing it: an update still goes only when one
+changes what the peer may do.
+
 ### 72.5 DHCP is the only way in, and that is a consequence of §51.9
 
 `drivers/ether/dns.inc` carries DHCP and DNS together because they are the same

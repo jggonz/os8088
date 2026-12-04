@@ -53,11 +53,25 @@ ticks**:
 
 ## Stories
 
-- [ ] **T1. Measure**: the field run above, analysed with
-  `os88tcptrace.py`.
-- [ ] **T2. Fix what it shows**: candidates, in order of cost - the
-  announced segment size fitted to the ring; the window update sent sooner
-  (on the 1176 crossing rather than half); the drain cadence; a receive ISR
-  that moves frames off the card into host memory (lifts the 4K cap the
-  card's 6KB FIFO sets, but departs from SPEC.md 72.2.1's "polls and hooks
-  nothing" and needs the owner's decision).
+- [x] **T1. Measure** (2026-12-04, the owner's 386, `cap.pcapng` and two
+  NETBENCH reports). The profiler build ran **72.6 KB/s** (the 30 KB/s
+  before it is unexplained; it was not captured), the receiver's for 100%
+  of the time between bursts, 48.5 ms median - one tick. Windows got 1176
+  and 2636 windows, and FTPD drained before the ring reached half, so the
+  half-crossing update never fired. `ETHRMSS=1024`: **360 KB/s**, no
+  retransmits, every ACK leaving room for a whole segment. NETBENCH: the
+  driver is 11% (72 KB/s run) and 28% (360 KB/s run) of ACTIVE; the
+  3c509's `card` stage ~0.67 ms/KB, so the card is not the ceiling.
+  `os88tcptrace.py` learned two things from the capture: pktmon snaps at
+  128 bytes (lengths come from the IP header) and records Windows' Large
+  Send Offload packets before the card cuts them (IP length 0; the size
+  comes from the next sequence number).
+- [ ] **T2. The window update** (SPEC.md 72.4.4): the drain also updates
+  when the last advertised window (`SKO_AWND`, new) was below min(MSS,
+  half the ring) and there is room for a segment now - RFC 1122's receiver
+  rule, beside the crossing. Rows: `ethernet`, `telnet`, `ftpd`,
+  `ftpkeep`, `pcibig`, `pciether`, `box-ethernet-3c509` - all ok. Field:
+  `mega-prof-wndfix.img` with the default MSS should now run near the
+  1024 run's 360 KB/s; the PicoMEM's 8K ring may gain too.
+- [ ] **T3. Only if T2 falls short**: the announced segment size fitted to
+  the ring (`ETHRMSS`'s A/B made a default).
