@@ -86018,6 +86018,12 @@ the CGA's 16KB wrap. An MCGA has neither the 6845's timing registers at those
 values nor that wrap, so a package told "CGA" there drives the wrong card.
 Told "MCGA", each of them refuses that mode or falls to a plain CGA mode.
 
+**The Control Panel is the compact face on an MCGA.** §135.2's predicate
+(`cpg_open`) admits a `VID_VGA` or `VID_VESA` primary only, and an MCGA
+shares its machine with no other card (`vid_dual_ok`, above), so the wide
+face's Display page never lists one: `CPWIDE.DRV` carries no MCGA row, and
+`CTRL.DRV`'s compact Display page names it (`cp_vidnam`).
+
 **Mode 13h is a VGA13 bracket on an MCGA, and nothing else is.** `fsx_mtab`'s
 `FSXM_VGA13` row (A000, 320x200, stride 320, linear, one page) is already the
 MCGA's mode 13h byte for byte. A package that writes the DAC (3C8h/3C9h) in

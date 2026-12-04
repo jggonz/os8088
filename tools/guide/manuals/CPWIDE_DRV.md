@@ -28,7 +28,7 @@ for windows, the screen less the menu bar and the dock, is at least 632 pixels
 wide and 408 tall. The window is 616x408 on a 640x480 screen and 760x520 on
 an 800x600 or larger one.
 
-Otherwise it opens in its compact layout: on EGA, Hercules or CGA, on a VESA
+Otherwise it opens in its compact layout: on EGA, MCGA, Hercules or CGA, on a VESA
 640x400 screen, and on a 640x480 screen with the dock on its left or right
 edge. A hidden dock leaves room. The compact layout also opens, with no
 message, when `CPWIDE.DRV` is not on the system disk or there is not enough

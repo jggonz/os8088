@@ -315,9 +315,9 @@
    "kernel/cpw_vid.inc",
    "kernel/cpw_thm.inc"
   ],
-  "stamped": "52a344c85",
-  "strings": "0c56c48b990e126e",
-  "why": "added the Wallpaper page (gallery, preview, file information, Apply, toasts); no Browse"
+  "stamped": "29d4b85dc",
+  "strings": "8cca4e1eca289726",
+  "why": "MCGA added to the screens that get the compact layout (cpg_open admits VGA/VESA only); the string merges change no text a user reads; upstream's Drivers/Theme changes since the last stamp were checked against the page's level of detail"
  },
  "CTRL_DRV": {
   "sources": [
@@ -687,9 +687,9 @@
   "sources": [
    "apps/install"
   ],
-  "stamped": "45a13a34d",
-  "strings": "d363b1e1f817654c",
-  "why": "Release 20261205: driver row relabelled Ethernet and its help line names the cards ETHER.DRV covers; the manual's wording needs no change"
+  "stamped": "29d4b85dc",
+  "strings": "65c9f7ab98aa5f9d",
+  "why": "Setup names an MCGA on the driver page and picks its art cut by adapter; the page already says the driver page reports the active display and does not list adapters or describe the art, so no words change"
  },
  "INTRO_MID": {
   "sources": [],

@@ -1470,7 +1470,8 @@ cpl_e_non:  db 'No wallpapers found in SYSTEM\WALLPAPR.', 0
 cpl_s_gal:  db 'Gallery', 0
 cpl_s_pre:  db 'Preview', 0
 cpl_s_inf:  db 'File information', 0
-cpl_s_apl:  db 'Apply', 0
+cpl_s_apl   equ cpv_s_apply     ; the Display page's 'Apply': one copy in
+                                ; CPWIDE.DRV, which sits at MOD_MAX_KB
 cpl_s_brw:  db 'Browse...', 0
 cpl_s_sys:  db 'SYSTEM', 0
 cpl_s_dir:  db 'WALLPAPR', 0

@@ -940,7 +940,7 @@ cpv_slot:
     dec cl
     js .out                     ; (CF = 0 off the `test`)
 .s:
-    cmp si, cpv_aord + 12
+    cmp si, cpv_aord + 10
     jb .n
     stc
 .out:
@@ -953,7 +953,6 @@ cpv_slot:
 cpv_aord:   CPVKIND VID_VGA
             CPVKIND VID_VESA
             CPVKIND VID_EGA
-            CPVKIND VID_MCGA    ; SPEC.md 39.35: an MCGA machine's own row
             CPVKIND VID_HERC
             CPVKIND VID_CGA
 
@@ -1207,8 +1206,10 @@ cpv_geo:
     pop bx
     ret
 cpv_ptab:   dw 640, 480,  720, 348,  640, 200,  640, 350    ; VGA HERC CGA EGA
-            dw 0, 0,      640, 480     ; (VESA answers above) MCGA, 39.35
-cpv_pdep:   db 4, 1, 1, 4, 0, 1
+cpv_pdep:   db 4, 1, 1, 4       ; (no MCGA: cpg_open's VGA-or-VESA test keeps
+                                ; this page off an MCGA desktop, and an MCGA
+                                ; shares its machine with no other card -
+                                ; vid_dual_ok, SPEC.md 39.35)
 %if VID_VGA != 0 || VID_HERC != 1 || VID_CGA != 2 || VID_EGA != 3
   %error "cpw_vid: cpv_ptab and cpv_pdep are in VID_* order"
 %endif
@@ -1226,7 +1227,6 @@ cpv_name:
     pop bx
     ret
 cpv_anam:   dw cpv_s_vga, cpv_s_herc, cpv_s_cga, cpv_s_ega, cpv_s_vesa
-            dw cpv_s_mcga
 
 ; -----------------------------------------------------------------------------
 ; cpv_mode - "<adapter> WxH, <n> colours" onto ES:DI for kind AL, record BL.
@@ -2097,7 +2097,6 @@ cpv_s_gkeep:    db ' Keep this mode?', 0
 cpv_s_vga:      db 'VGA', 0
 cpv_s_herc:     db 'Hercules', 0
 cpv_s_cga:      db 'CGA', 0
-cpv_s_mcga:     db 'MCGA', 0
 cpv_s_ega:      db 'EGA', 0
 cpv_s_vesa:     db 'VESA', 0
 cpv_s_running:  db ', running', 0
@@ -2119,10 +2118,10 @@ cpv_s_auto:     db 'Auto', 0
 cpv_s_best:     db '(best)', 0
 cpv_s_mcur:     db 'current', 0
 cpv_s_mrec:     db 'recommended', 0
-cpv_s_mstart:   db 'startup', 0
 cpv_s_tall:     db 'All', 0
 cpv_s_t8:       db '256', 0, '32,768', 0, '65,536', 0
-cpv_s_start:    db ' Use mode at startup', 0
+cpv_s_start:    db ' Use mode at '  ; ...running on into cpv_s_mstart's
+cpv_s_mstart:   db 'startup', 0     ; word, one copy of it in the image
 cpv_s_fc:       db ' Force Color', 0
 cpv_s_apply:    db 'Apply', 0
 cpv_s_test:     db 'Test...', 0

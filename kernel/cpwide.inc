@@ -1314,7 +1314,8 @@ cpw_cat:
 %include "cpw_drv.inc"
 
 ; --- the image's strings ------------------------------------------------------
-cpw_s_h0:   db 'SYSTEM', 0
+cpw_s_h0    equ cpl_s_sys       ; the Wallpaper page's 'SYSTEM': one copy
+                                ; in the image, at its MOD_MAX_KB
 cpw_s_h1:   db 'HARDWARE', 0
 cpw_s_h2:   db 'APPEARANCE', 0
 cpw_s_dsch: db 'How programs share the processor.', 0
