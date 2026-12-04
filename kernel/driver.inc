@@ -5206,17 +5206,6 @@ section .modc                   ; **THE MACROS BELOW ARE IMAGE CODE, AND THIS
 %%nopci:                        ; Ethernet row, answered. The next save
 %endif                          ; writes bit 4 alone, and 11 stays unused
     call %1 %+ _want_set
-%ifdef DOCK_OPT
-    B3CALL bdk_apply            ; (the boot's own dock_apply, FAR-bodied as
-                                ; the Dock page's is - KSW_SECT, kernel.asm;
-                                ; this reader `.boot3`'s since wave 2, the
-                                ; apply since wave 4)
-                                ; the map above stored [dock_cfg]; the band,
-                                ; the strip and the drive column are DERIVED
-                                ; from it (SPEC.md 30.5), which is not a store.
-                                ; No window exists yet, so the refit inside it
-                                ; walks an empty table
-%endif
     mov bp, ss_mins2idle        ; (wm_cbd: the boot's reader holds nothing
     call COLD_SEG:wm_cbd        ; in BP) the map above stored [ss_mins]; the
                                 ; TICKS blk_pass compares against are derived
@@ -6063,7 +6052,7 @@ section .cold                   ; ...and back to cold code: drv_boot and
 ; blob's CS - so the titles stay too, and drv_boot_x hands over a BLOB
 ; offset) and the loader's b2_cylok (ovl_fdd_cylok's door). Each is B2CALL
 ; from here. xm_boot_x and the adapter switch's instance (bvs_switch,
-; bvs_disp_init, bdk_apply) followed in wave 4, with kmain_o, and are
+; bvs_disp_init) followed in wave 4, with kmain_o, and are
 ; B3CALL or near calls now.
 ; =============================================================================
 B3SECT
@@ -6104,6 +6093,11 @@ drv_boot_x:
                                 ; needs the mount just made and nothing else;
                                 ; every register is kept
  %endif
+%endif
+%ifdef DOCK_OPT
+    ; _pack seeds absent records from the live defaults. Reserve an invalid
+    ; edge byte until the saved display selection has finished below.
+    mov byte [dock_cfg], 0FFh
 %endif
     call ovl_cfg_load       ; CF = 1: no file, so every default stands -
     jc .load                    ; and every default is now "not wanted", so
@@ -6205,6 +6199,30 @@ drv_boot_x:
     call bvs_disp_init          ; (the boot's own, KSW_SECT, kernel.asm:
 %endif                          ; `.boot3` with this since wave 4, so NEAR)
 .load:
+%ifdef DOCK_OPT
+    mov al, [dock_cfg]
+    cmp al, 0FFh
+    jne .dock_set
+    mov al, DOCK_P_BOTTOM
+    cmp byte [vid_kind], VID_CGA
+    jne .dock_set
+    mov al, DOCK_F_AUTO | DOCK_P_BOTTOM
+.dock_set:
+    mov [dock_cfg], al
+    test al, DOCK_P_MASK | DOCK_F_AUTO
+    jz .dock_done               ; vid_init already installed the basic strip
+    mov al, MOD_DOCK
+    call b3_cgo
+    dw mod_need
+    jnc .dock_hook
+    mov byte [dock_cfg], DOCK_P_BOTTOM
+    jmp short .dock_done
+.dock_hook:
+    call far [DKFP]             ; dkx_hook installs DOCK.DRV's entry points
+    call b3_kgo
+    dw dock_geom                ; kmain_o recalculates the desktop grid after drivers
+.dock_done:
+%endif
 %ifdef KERN_BIG
     call bpc1_probe
     jc .nopc1
@@ -6415,10 +6433,9 @@ EXF_SYNC bxf, B3SWC             ; EXTD.DRV's sync (extmod.inc), drv_boot_x's
 KGO_PAIR b3                     ; ovlchk: B3 hand-down - the far return's CS (`mov [bp+10], cs`), spent by the hop's own retf before the call it builds returns
 %ifdef KERN_BIG
 ; ...AND THE BOOT'S ADAPTER SWITCH, the same trade (KSW_SECT, kernel.asm): the
-; Display page's vid_switch, vid_disp_init and wm_refit and the Dock page's
-; dock_apply are CTRL.DRV's, and the boot is the one caller they have outside
-; the panel - drv_boot applies SYSTEM.CFG's adapter and Dock setting, kmain_o
-; arranges the displays. So the boot carries its own expansion of each, `bvs_`,
+; Display page's vid_switch and vid_disp_init also run at boot to apply
+; SYSTEM.CFG's adapter and display arrangement. Windows start later, so the
+; boot copy needs no refit, save-under purge or live dock reflow. So the boot carries its own expansion of each, `bvs_`,
 ; reaching the kernel through BSWK/BSWC, given back at mem_unblob with the rest
 ; of it. The text is the panel's, macro for macro. In `.boot3` beside its
 ; callers (drv_boot_x, kmain_o, vx_boot_x) since BOOT3-PLAN wave 4 - the blob's
@@ -6440,10 +6457,6 @@ VSW_EQUIP bvs
 VSW_SWITCH bvs, BSWK, bvw
 VSW_DISP bvs, BSWK
 VSW_UNION bvs, BSWK
-WM_REFIT bvw, BSWK
-%ifdef DOCK_OPT
-DOCK_APPLY bdk, BSWK, BSWC, bvw
-%endif
 bvw_rowcalc:                    ; ...and the desktop grid's (desk.inc): the
     B3CALL cfx_grid             ; geometry (cfx_grid, boot3.inc) and the
     BSWC desk_reflow            ; reflow - desk_rowcalc's two halves, in its

@@ -4911,18 +4911,6 @@ pt_swatch:
     jmp pt_cwell.frame
 
 pt_swell:
-    ; A one-bit document stores its grey brush as a 50% checkerboard.
-    ; Show that very brush in the palette and current-colour wells.
-    cmp byte [pt_pen], CLGRAY
-    jne .well
-    cmp byte [pt_mono], 0
-    je .well
-%ifndef PT_ONEBIT
-    cmp byte [pt_1bpp], 0
-    je .well
-%endif
-    mov byte [pt_pen], CLBLUE       ; §39.4's 50% shape ink
-.well:
     mov bx, [pt_stripy]
     inc bx
     mov dx, PT_BW - 1

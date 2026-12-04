@@ -554,6 +554,12 @@ kind = "program"
 summary = "Plays full-motion .V88 videos, in a window or full screen, with sound on a Sound Blaster or the PC speaker."
 short = "Plays .V88 videos"
 
+["VBATTLE/"]
+title = "Video Battle"
+kind = "folder"
+summary = "The Video Battle player, its diagnostic version and the demo battles for colour and monochrome displays."
+short = "Video Battle and demo battles"
+
 ["VBATTLE.O88"]
 title = "Video Battle"
 kind = "program"
@@ -565,6 +571,12 @@ title = "Video Battle, with a play record"
 kind = "program"
 summary = "Video Battle built to write a record of each play, VBPROF1.DAT, beside itself, for finding out why a battle stutters on a machine."
 short = "Video Battle that logs each play"
+
+["SETUP.ART"]
+summary = "Artwork used by the fullscreen hard disk installer on dedicated Setup media."
+
+["SETUP.CAT"]
+summary = "Lists the release application disks that can be selected in fullscreen Setup."
 
 ["INSTALL.O88"]
 title = "Install"
@@ -896,6 +908,12 @@ kind = "data"
 summary = "The link in the input debug disk's startup folder that opens Input Check, running its automatic script, as soon as the machine has started."
 short = "Opens Input Check at startup"
 
+["OSSETUP.LNK"]
+title = "Setup startup link"
+kind = "data"
+summary = "Opens Install in fullscreen when the machine boots from a Setup floppy. The installed hard disk starts at the desktop."
+short = "Starts the graphical installer"
+
 ["SNDDEBUG.TXT"]
 title = "Sound debug notes"
 kind = "document"
@@ -1135,6 +1153,12 @@ summary = "A ten-second original demo song as an MP3, 11,025 Hz mono at 24 kbps:
 short = "XTMP3 demo for the XT"
 
 # --- the one-program disks, the everything set and the demo drives ------------
+
+["1942/"]
+title = "1942 instructions"
+kind = "folder"
+summary = "The README for 1942 explains the controls, two-player mode and display options."
+short = "1942 controls and display options"
 
 ["1942.O88"]
 title = "1942"
@@ -2207,3 +2231,9 @@ title = "Values"
 kind = "document"
 summary = "A table of numbers to add to a pack in 2BRES."
 short = "Sample numbers"
+
+["ABDOS.64K"]
+title = "ABDOS"
+kind = "data"
+summary = "An alternative disk system for CP/M, from the RunCPM master disk. You can leave it alone."
+short = "Alternative CP/M disk system"

@@ -1,5 +1,5 @@
-20261202
-* Christmas Tree Decorator, a new game
-* CGA light pen works on the desktop
-* Clearer greys and patterns on CGA
-* Faster saves on large FAT16 disks
+20261204
+* USB and CD Setup add full library
+* Offline install, no disk swapping
+* Setup now boots straight to graphics
+* Better CGA desktop, shapes and photos

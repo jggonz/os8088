@@ -4778,8 +4778,9 @@ hand-down), kern_emu's `vmm_boot_x` (§9.11.2), and the Dock's boot geometry
 with its own `bvw_` pair) and its one-byte `drv_boot_x` rung. The adapter
 switch reaches the one probe body it shares with the first tick, `bvs_apply`,
 by `B2CALL` in VSW_SWITCH's and VSW_DISP's `bvs` arms (through a 4-byte blob
-door `bvs_apply_f` until BOOT3-PLAN 16.17 gave the body its own `retf`); `drv_boot_x` and `ovc_load` reach `bvs_switch`,
-`bdk_apply` and `xm_boot_x` by `B3CALL` and `bvs_disp_init` near. `kmain_o`
+door `bvs_apply_f` until BOOT3-PLAN 16.17 gave the body its own `retf`). The
+boot calls `bvs_switch` and `xm_boot_x` by `B3CALL` and `bvs_disp_init` near.
+It applies the initial dock directly (§30.5), before any windows exist. `kmain_o`
 `B2CALL`s what it still calls in the blob: `vid_init`, `splf_step`, the
 mouse and drive captions and `spl_finish`. `SPLGATE`/`SPLGATE1`/`SPLSTUB` and
 `spl_gate` went with their last sites (§2.9.5.2): **−22 bytes of `.text`**
@@ -5828,7 +5829,7 @@ deliberately not a plane-parallel fast path: going through `gfx_hline` means
 it works on all three adapters and inside a clip region without one line of
 adapter-specific code, because
 `gfx_fill` already does. Colour reduction on a 1bpp adapter happens per run
-in `gfx_fill` (§39.4), so a 16-colour picture reads as five tones
+in `gfx_fill` (§39.4), so a 16-colour picture reads as black/dither/white
 exactly as the rest of the UI does. `[gfx_color]` is UNSPECIFIED afterwards (a
 run path leaves the last run's colour, the §5.4.1.1 and §5.4.1.3 decoders the
 caller's); every register is preserved.
@@ -5938,7 +5939,7 @@ Measured, PERFORMANCE.md Set 43.
 §5.4.1 took the per-CALL floor off a run and left ~371 µs of per-RUN work. This
 takes the runs out: `sw_blit_row` walks the DESTINATION byte by byte, and a
 source byte — two pixels — maps through §39.4's reduction to a **two-bit**
-destination pattern that depends only on its value and the x and y parity. So a
+destination pattern that depends only on its value and one parity bit. So a
 256-byte table answers it outright and the loop is `lodsb`, `cs xlat`, two
 shifts and an `or` per two pixels. **It costs the same whatever is in the row.**
 
@@ -5956,11 +5957,10 @@ going 132 → 517 ms, and the property bought is that a blit has ONE cost.
 
 Five things are load-bearing:
 
-- **Two 256-byte tables, selected by y parity.** Each entry holds the two
-  bits for an even x origin in bits 1–0 and for an odd origin in bits 7–6.
-  The first three pairs of an aligned output byte shift their high bits out.
-  The fourth needs one mask. Odd-aligned loads shift the two high bits into
-  the carry accumulator. `sw_pairbuild` derives both from §39.4. The tables
+- **Two tables, picked by `(x + y) & 1`.** The two pixels of a pair are always
+  opposite parities, so one bit selects the table and the 50% dither then costs
+  the inner loop nothing at all. They are built at run time by `sw_pairbuild`
+  from `gfx_inktab`, so the reduction stays written down in one place. They
   live in **`.lowbss`** since §5.4.1.3 spent the segment, and are read
   `ss xlat` where they were read `cs xlat` — the same one prefix byte.
   **A table read through the wrong segment is 256 bytes of whatever else is
@@ -5972,10 +5972,10 @@ Five things are load-bearing:
   and not Hercules: MartyPC's MDA aperture is offset (−16, +2) from the guest
   origin, so a comparison in guest coordinates there is sampling the wrong
   pixels — 15,054 differ, and it looks exactly like a reduction bug.)
-- **The 50% dither lights pixels with even x + y.** Dark grey shares the
-  checkerboard’s even rows and clears the odd rows. Light grey lights the
-  odd rows. The left pixel is the high bit of each pair.
-
+- **The dither bit is `parity XOR 1`**, not `parity`: `sw_ink.dither`'s `0xAA` has
+  its bit SET at x = 0 of an even row and bit 7 is the leftmost pixel. Getting
+  it the other way round inverts every dithered pixel and nothing else, which
+  is 20,532 differing pixels and looks like a much deeper bug than it is.
 - **Three segments at once** — the source is the caller's (`ES` on entry), the
   framebuffer is `[vid_rseg]`, the table is the kernel's — so `DS` becomes the
   source for `lodsb`, `ES` the framebuffer, and the table is read `cs xlat`,
@@ -20780,7 +20780,7 @@ drag, a fullscreen bracket) is applied when it next runs.
 
 ## 11. wm.inc — windows
 
-Window record, `WIN_SIZE` bytes (50 on kern_big, 47 on kern_small), fixed offsets.
+Window record, `WIN_SIZE` bytes (52 on kern_big, 49 on kern_small), fixed offsets.
 **Kernel size pass 19 (R14) took every handler word out of it**: they are the
 window's CLASS's, in the window's own segment (§11.104), and the record keeps
 the one pointer.
@@ -20831,7 +20831,8 @@ W_SUEXT  equ W_SIDE+22 ; 4 bytes: the raise cache's band extents (§11.96.11)
 W_WKQ    equ W_SIDE+26 ; byte: WKQ_NONE / WKQ_RING / WKQ_EATEN (§74.1)
 W_PKIND  equ W_SIDE+27 ; byte, KERN_BIG only: adapter kind last sized for
                        ; (§11.100.4)
-WIN_SIZE equ 50  ; on kern_big, 47 on kern_small (which stops at W_WKQ).
+W_TITLEH         ; final word on either kernel: effective framed title height (§11.95)
+WIN_SIZE equ 52  ; on kern_big, 49 on kern_small.
                  ; `apps/os88api.inc` publishes no WIN_SIZE at all: the
                  ; stride differs between the two shipping kernels and no
                  ; package may stride this table. Asserted <= 127, so every
@@ -21143,7 +21144,9 @@ entire screen and reports "covered" to everyone beneath it.
   W_X/W_Y/W_W/W_H into `wm_fs_save` (4 words, .bss), store BX in `wm_fs`
   (word, .bss, 0 = none — **the** fullscreen latch), set the frame to
   (0, 0, `[vid_w]`, `[vid_h]`), set WF_FULL, `wm_front` (raises + repaints
-  under the held lock). Re-entering with the same window is CF=0 no-op.
+  under the held lock). A hidden window reserves the display and its full
+  geometry without painting. The loader's normal show performs the first
+  paint after registering the instance. Re-entering with the same window is CF=0 no-op.
 - **Exit** (AL=0, BX = win ptr): `[wm_fs]` zero → CF=0 no-op. `[wm_fs]`
   non-zero and ≠ BX → **CF=1, nothing changes** — the screen is somebody
   else's and is not yours to put down. Else restore the saved geometry into
@@ -23702,6 +23705,22 @@ could not fit a CGA at all. TeXPad, the Browser and Word are the three, and
 all three do.
 
 ### 11.95 Double-clicking a title bar zooms a resizable window
+
+On a CGA display, the first show of a resizable, framed window opens it
+at the negotiated standard rectangle. The kernel banks its fitted opening
+rectangle for the ordinary title-bar restore. It fits the hidden record
+before taking any save-under or painting, so a new window appears once.
+A raise or restore from the dock keeps the user's current rectangle.
+
+The class may append a layout word at byte 30, after all thirteen callback
+slots. Bit 0 (`WC_LIVE_INSET`) declares that this window uses
+`OSAPI_WM_CONTENT` and `OSAPI_WM_GEOM` for its actual client geometry.
+The framed title inset for such a window is 16 pixels on CGA and 18 on the
+other displays. A missing layout word reads as zero. Old kernels dispatch
+only through byte 28, so a package can use the declaration on either
+kernel. `TITLE_H` remains 18 for classes that omit the declaration.
+Disk, Notepad, Word and Frotz use the live inset for their document windows.
+The caption and buttons stay centered in the bar, including hit feedback.
 
 **Two presses on the same title bar inside `UI_TDBLT` (9) ticks toggle that
 window between the two states the Macintosh names**: the **standard state**,
@@ -27149,6 +27168,7 @@ WC_ONSIZE    equ 22  ; the resize negotiator (11.1)
 WC_ONTIMER   equ 24  ; kern_big's: 13.9
 WC_ONDRAG    equ 26  ; kern_big's: 13.8.2
 WC_ONWHEEL   equ 28  ; kern_big's: 13.18
+WC_LAYOUT    equ 30  ; optional data word: WC_LIVE_INSET (§11.95)
 ```
 
 A slot at or past `WC_LEN`, or a 0, is "no handler", so a class names only
@@ -73277,7 +73297,8 @@ frontmost visible window (`wm_top` → `inst_win_owner`, resolved once per
 `dock_paint` into `[dock_act]`) — doubles the tile's border instead. They
 are mutually exclusive in practice, since a minimized window is not visible
 and so cannot be frontmost, but nothing depends on that; and a heavier
-border remains distinct on a one-bit display (§39.4).
+border survives the reduction to three inks (§39.4) where a second colour
+would not.
 
 **A desk instance has no tile** (§11.103, `IF_DESK`): `db_key` answers 0 for
 it - I_STATE and I_FLAGS read as one word, so "live and not a widget" is one
@@ -73781,6 +73802,12 @@ DOCK_P_LEFT   equ 1
 DOCK_P_RIGHT  equ 2
 DOCK_F_AUTO   equ 4             ; bit 2: hide it (30.6)
 ```
+
+With no saved `DK` choice, a CGA primary starts with the bottom Dock
+auto-hidden, reserving one scan line. Other primaries start with the bottom
+strip visible. The boot reader resolves this after the saved display
+selection. An explicit `DK` value wins, including a saved zero. If the
+module cannot load, the basic visible bottom strip remains usable.
 
 Advanced Dock behavior lives in optional `DOCK.DRV`, using §2.8's loader,
 build/layout validation and pinned module claim. Bottom placement without
@@ -76402,8 +76429,8 @@ turn the run on.
 RAM has no latches and no Set/Reset, so these routines do the VGA ALU's work
 with plain CPU instructions, one plane at a time:
 
-  * `SWM_SOLID` — `sw_ink` stages the current row byte and the XOR between
-    even and odd rows for §39.4’s five tones; edges are one store, `dest ^= (pat ^ dest) & mask`
+  * `SWM_SOLID` — `sw_ink` reduces `[gfx_color]` through `gfx_inktab` to 00h,
+    FFh or the 50% dither; edges are one store, `dest ^= (pat ^ dest) & mask`
     (§39.25.1), interiors are `rep stosw` and an odd tail byte.
   * `SWM_GRAY` — one AA/55 pattern for all planes, toggled each row via
     `[sw_altm]`; same edge arithmetic.
@@ -79982,7 +80009,8 @@ timed replay, and three embedded public-domain songs. Prefix `pn_`,
 embedded piano-keys icon (flags bit 0). Directory order on the apps disks
 stays pinned: mines, hello, notepad — **piano is appended
 fifth** so the earlier indices hold. Drawing uses colors beyond 0/15 —
-on a 1bpp adapter the keyboard uses the tones in §39.4.
+supported and expected; on a 1bpp adapter they reduce to §39.4's three
+inks.
 
 - Window: "Piano", 224×177 at (250,100) → content 222×158 — the authored
   frame, which `wm_fit` clamps onto the live screen (§39.7), so at 640x200
@@ -82443,27 +82471,22 @@ macro's `call` is near (§2.6).
 
 ### 39.4 Colour reduction at 1bpp
 
-On CGA and Hercules, shapes reduce each 16-colour index to a repeating
-2×2 tile. The bytes below repeat horizontally, bit 7 at x = 0. The phase
-uses display-local pixel coordinates. Clipping, splitting a shape into
-spans and odd-aligned packed blits preserve the pattern.
+`gfx_ink` maps a 16-colour index to `00h` black, `FFh` white, or `01h` — the
+50% dither class, which costs nothing extra because `sw_rect` has already
+computed the row-parity AA/55 byte for `SWM_GRAY`; arming `[sw_altm]` is the
+whole implementation.
 
-| Colour indices | Tone | Even row | Odd row |
-|---|---|---|---|
-| 0–6 | Black | 00h | 00h |
-| 8 (dark grey) | 25% | AAh | 00h |
-| 9–11, 13 | 50% | AAh | 55h |
-| 7 (light grey) | 75% | AAh | FFh |
-| 12, 14, 15 | White | FFh | FFh |
+```
+0..6 -> black      7,8,9,10,11,13 -> dither      12,14,15 -> white
+```
 
-Minesweeper's covered tiles, bevel shadows and open cells therefore retain
-distinct grounds. An explicit `gfx_fill_gray` still requests the 50%
-checkerboard. Rectangles and spans select the starting row byte and the
-XOR between the two row bytes once per primitive. The packed blitter
-selects its pair table once per row.
-
-A one-bit bitmap can store a 50% checkerboard as alternating black and
-white pixels. Paint's palette and bitmap storage are specified in §42.23.1.
+Chosen so every distinction the shipped UI carries in colour survives:
+Minesweeper's covered `CLGRAY` against its open `CWHITE`, its exploded
+`CLRED` mine against the `CLGRAY` ones, Piano's pressed `CLBLUE` key against
+an idle `CWHITE` one.
+**Accepted losses:** light grey and dark grey are indistinguishable, and
+Piano's decorative sharp glyph (`CLRED` on white) disappears — no flat map
+can give it black while the black-key core needs white.
 
 Glyphs round to black rather than dithering — a dithered glyph costs half its
 strokes, and Piano's coloured letters want contrast, not texture — **with one
@@ -82995,8 +83018,7 @@ the adapter under it, so the arithmetic is resident - `desk_rowcalc_x`, in
 nothing resident ever called it, so it is desk.inc's `DESK_ROWCALC` macro,
 expanded where its callers are - `wm_rowcalc` in `CTRL.DRV` (Set Primary,
 the Dock page, the arrangement row) and `bvw_rowcalc` for the boot (kmain_o,
-after `desk_init` returns and again after `drv_boot`, the blob's `bvs_switch`
-and `bdk_reflow`). On kern_big and kern_emu the boot's GEOMETRY half is
+after `desk_init` returns and again after `drv_boot`, and the boot's `bvs_switch`). On kern_big and kern_emu the boot's GEOMETRY half is
 `cfx_grid` in `.boot3`, past `b3_live` (the blob had nine bytes), and
 `bvw_rowcalc` is a far call to it followed by the reflow; kern_mega's blob
 took the whole copy until BOOT3-PLAN wave 1, and since then is kern_big's
@@ -83019,12 +83041,10 @@ pass 15 carries its own copy, `wm_rowcalc`).
 docs/plans/completed/ksp13/dispsw.md). Setting a new PRIMARY is the Display
 page's alone at run time; the other caller is the BOOT, where `drv_boot`
 applies `SYSTEM.CFG`'s adapter and Dock setting and `kmain_o` arranges the
-displays. So `vid_switch`, `vid_blank`, `vid_avail_test`, `vid_disp_init`,
-`vid_disp_other`, `wm_refit` and the Dock page's `dock_apply`/`dock_reflow`
-(§30.5) are each written once as a macro and expanded twice - into the
-panel's image, and into the boot blob (`bvs_`/`bvw_`/`bdk_`, given back at
-`mem_unblob`), each copy reaching the kernel through its own `KGO_PAIR` hop
-- which is `DRV_ATTACH`'s trade (§51). `vid_equip` and `vid_desk_union` have
+displays. The switch, blank, availability, and dual-display routines have a boot
+expansion in `.boot3`. The boot only installs the selected dock, publishes
+its geometry and recalculates the drive grid. Window refit and cache
+invalidation are live Control Panel operations. `vid_equip` and `vid_desk_union` have
 a THIRD caller that may not need the panel - EXTD.DRV's restore when a
 fullscreen program leaves an extended desktop (§39.18) - so they are
 expanded a third time, into EXTD.DRV (`ext_`). 399 resident bytes for a
@@ -114361,7 +114381,7 @@ y  4  Hard Drive
   snapshot code is attach-only and sits in the `align 512` pad; the table and
   `HSV_DETECT` (verb 14, which hands it to the page) are resident: **+68
   bytes** of resident span, 3,212 → 3,280 of the 3,584 the 4KB image allows.
-  `HD_ABI_VER` 7 → 8.
+  `HD_ABI_VER` 8 → 9 (8 is §117.11.4's split `HDT_INIT`).
 - **The fields were re-measured with it**: the cylinder field is 46px for five
   digits (a row with `HDF_XCYL` takes up to 65,535), heads and sectors 30, and
   `-`/`+` end on Mount's right edge, 218. The button row moved 82 → 98 and the
@@ -120297,6 +120317,15 @@ Only `cpu_info` stays in `.text` — it is API slot 0x0101, an inline cell
 that IS the one word read (§20.3), and answers all
 session.
 
+On tier zero, the boot overlay tests `AAD 16` with AH=1 and AL=0.
+Intel multiplies AH by the operand and returns 16. The NEC V20/V30 uses
+radix ten and returns 10. In the latter case `OSAPI_CPU_INFO` reports
+`CPU_F_NEC` (AH bit 5, 20h). AL stays `CPU_8086`. The bit identifies the
+NEC family among the supported XT processors.
+The probe uses 8086 instructions and needs neither a timer interrupt nor a
+writable vector. A consumer requiring 8080 execution must also establish
+that the processor implements the mode. Some later NEC cores omit it.
+
 ### 60.2 The tier is INFORMATION, not permission (binding)
 
 Nothing branches on `[cpu_tier]` to decide whether the store above 1MB is
@@ -120495,6 +120524,22 @@ keeps a **scrollback ring in a heap claim**, so the scroll bar is real and
 `PgUp`/`PgDn` work. Those two keys belong to the interpreter at all times and
 are taken before the input ring, so a story reading a character cannot swallow
 them.
+
+On a CGA with a text story and scrollback memory, **Story > Read Scrollback**
+(or Alt+Enter) opens the lower window's retained lines and current line in a
+640×200 exclusive reader. The interpreter pauses until Esc or Alt+Enter.
+The reader starts at the latest text, wraps stored lines wider than 80
+characters, and uses Up/Down for one text row, PgUp/PgDn for 25 rows and
+Home/End for the ends. Its position is independent of the window's scrollbar.
+
+In mode 06h, one arrow step presents four successive **two-scanline** moves.
+Each move writes the incoming 80-byte strip in each of the two 8 KiB banks,
+then sets the 6845 start address (R12:R13, in words) for vertical retrace.
+Both the origin and each strip wrap at the bank boundary, including a split
+inside a strip. F2 switches to fixed-origin redraw at the current position
+for cards with different wrap behaviour. Page jumps redraw at origin zero.
+Leaving the reader restores origin zero before §53 restores the desktop.
+
 
 **Nothing repaints more than it changed.** A new line is an `OSAPI_GFX_SCROLL`
 plus one repainted row, never a window repaint — `PERFORMANCE.md` Part 5 is the
@@ -125296,7 +125341,7 @@ An 8088 in its 40-pin DIP, on the desktop's 50% dither, with `os8088`
 knocked out of the package in white. The chip is this OS's own iconography
 already: it is what the System menu draws and what About shows.
 
-It uses three of the tones in §39.4 — black, white and the 50%
+Every mark in it is one of §39.4's three classes — black, white, or the 50%
 checkerboard — so **nothing in it has to survive a colour reduction**; the
 picture a VGA shows and the picture a Hercules shows are the same bits, not
 two roundings of a third thing. The package is drawn on a white keyline for
@@ -143860,7 +143905,7 @@ surface names ONE RunCPM file:
 
 | what | from |
 |---|---|
-| the boot banner, the exit text, the load sequence — the banner's `Built` line is the pinned upstream commit's date, **`e698e8ab59c2de915b23be7f5b146a5c621f5c76` (2026-07-21 20:43:19 −0400)**, not `__DATE__`/`__TIME__` (a build stamp would break the byte-for-byte rebuild); `tools/getruncpm.py`'s pin is the same hash, so the two cannot drift. **Four stated deviations**: that `Built` line; `CPU is 8086 native` (this core's own `CPU_IS`); the clock estimate's two decimals and smaller burst; and **`FILEBASE is ./` is not printed** — every desktop build defines `FILEBASE` (`abstraction_posix.h` `"./"`, `abstraction_windows.h` `".\"`) and `main.c` 96–99 prints it after the CCP line, but the base here is the launch folder and a package has no path string to name it by | `RunCPM/main.c` (66–105, 125–137), `cpu_mhz.h` |
+| the boot banner, the exit text, the load sequence — the banner's `Built` line is the pinned upstream commit's date, **`e698e8ab59c2de915b23be7f5b146a5c621f5c76` (2026-07-21 20:43:19 −0400)**, not `__DATE__`/`__TIME__` (a build stamp would break the byte-for-byte rebuild); `tools/getruncpm.py`'s pin is the same hash, so the two cannot drift. **Four stated deviations**: that `Built` line; `CPU is 8086 native` (this core's own `CPU_IS`) or `CPU is NEC V20/V30 (Alt-N: native 8080)` after a verified mode switch; the clock estimate's two decimals and smaller burst; and **`FILEBASE is ./` is not printed** — every desktop build defines `FILEBASE` (`abstraction_posix.h` `"./"`, `abstraction_windows.h` `".\"`) and `main.c` 96–99 prints it after the CCP line, but the base here is the launch folder and a package has no path string to name it by | `RunCPM/main.c` (66–105, 125–137), `cpu_mhz.h` |
 | version, CCPHEAD, the memory layout constants (TPA 60K, BDOS 0xEC00 = TPASIZE×1024−1024, BIOS 0xFE00, CCP 0xE400 = BDOS−0x800) | `RunCPM/globals.h` |
 | page zero, the BIOS/BDOS jump pages, RST 08h/10h handoff, DPB/DPH | `RunCPM/cpm.h` `_PatchBIOS`/`_PatchCPM` |
 | BIOS entries BOOT..SECTRAN and their register answers | `RunCPM/cpm.h` `_Bios` |
@@ -144326,6 +144371,34 @@ by `os88_onkey`. Every callback that can run (paint, key, click —
 so a wake `os88_wm_wake` refused with −1 (the 16-record event ring full of
 other events, nothing posted) cannot park a running machine past the next
 paint, key or click.
+
+#### Native 8080 transient programs on the NEC V20/V30
+
+Alt+N at an idle or blocked prompt loads a named 8080 .COM through the
+same A/0 and launch-folder search as Alt+L. It requires the §60.1
+`CPU_F_NEC` signature and a package-local BRKEM/RETEM round trip which
+exchanges two registers in 8080 mode. Ordinary CCP commands and Alt+L
+run the Z80 core.
+Warm boot restores the Z80 CCP. Choosing an 8080 binary is explicit since a
+.COM has no CPU tag and the two processors differ even on arithmetic flags.
+
+RunCPM copies bounded straight-line guest instructions to its own code
+segment. The NEC fetches them there and accesses data and the guest stack
+through the 64 KB guest segment. A memory write ends the block so the next
+fetch sees self-modified code. Control transfers, console and disk handoffs,
+virtual ports and interrupt enables stay under RunCPM's control. An
+undocumented opcode ends the transient with its address. Each UI wake runs
+at most 64 blocks. A read-only loop of up to six bytes followed by a
+conditional jump to its start can execute eight iterations per block.
+The package restores x86 execution before re-enabling interrupts.
+The package saves and restores the software vectors it borrows under that
+same interrupt mask. No borrowed vector or cached physical address survives a slice.
+
+`tests/rcv20.py` runs an 8,192-iteration arithmetic loop through both loaders,
+checks the result, and copies a .COM with Digital Research PIP. On MartyPC's
+4.77 MHz V20 profile the loop took 495 ms in 8080 mode and 1,155 ms in the
+Z80 interpreter, timed by BDOS 248 in 55 ms ticks. Physical V20 timing
+remains unmeasured.
 
 ### 74.1 The kernel additions: a UI-task wake, and a quiet goto that moves the instance
 
@@ -146230,25 +146303,26 @@ What that reduction makes of the Color row is not "Bright with extra steps":
 
 | | index | on a 1bpp secondary |
 |---|---|---|
-| chrome ground | `CLGRAY` | 75% lit |
-| chrome ink | `CBLACK` | solid black glyph on the light grey ground |
-| disabled chrome ink | `CDGRAY` | stippled glyph (§47) on the light grey ground |
+| chrome ground | `CLGRAY` | the **50% dither** |
+| chrome ink | `CBLACK` | black — so a caption is **black on the dither**, which is pixel-for-pixel what §47 draws a *disabled* control as |
+| disabled chrome ink | `CDGRAY` | the dither — a checkerboarded glyph on a dithered ground |
 | active title | `CBLUE` / `CWHITE` | black / white, which is fine |
 | desktop | `CTEAL` | black, which is arguably better than the dither |
 
-**Before and after §39.4’s five-tone reduction**, measured on `os8088_xt_vga_herc` — a VGA primary and a Hercules secondary,
+**Measured** on `os8088_xt_vga_herc` — a VGA primary and a Hercules secondary,
 extended Right — with a Disk window dragged onto the Hercules and its title-bar
 ground sampled as *what fraction of horizontally adjacent pixels differ*, which
 is ~0 for a solid ground and ~1 for the dither:
 
-| Theme | Adjacent pairs differing, before | After | Lit pixels, before | After |
-|---|---:|---:|---:|---:|
-| Bright | 0.09 | 0.09 | 421 / 480 | 421 / 480 |
-| Dark | 0.09 | 0.09 | 59 / 480 | 59 / 480 |
-| Color | 0.88 | 0.45 | 211 / 480 | 321 / 480 |
+| theme | adjacent pairs differing | lit |
+|---|---:|---:|
+| Bright | 0.09 | 421 / 480 |
+| Dark | 0.09 | 59 / 480 |
+| **Color** | **0.88** | 211 / 480 |
 
-Bright and Dark have solid grounds. Color uses the light-grey tile in §39.4.
-`tests/dispthm.py` measures the title bar and writes one capture per theme.
+The two 1bpp themes are solid grounds either way up; Color's is the dither, and
+the caption on it is barely legible. `tests/dispthm.py` is the measurement and
+writes one capture per theme.
 
 **Nothing else about the theme meets the extended desktop badly.** It is one
 machine-wide setting with no per-window state, `vid_switch` already re-asserts
@@ -146273,7 +146347,7 @@ under every one of them.
 
 **What would change the answer** is a report that some particular control is
 not merely dithered but unreadable — a greyed caption on a dithered ground is
-the candidate because disabled text is stippled over a patterned ground —
+the candidate, `CDGRAY` and `CLGRAY` both reducing to the same 50% pattern —
 because that is a legibility fact rather than a preference, and §47 rule 1's
 own failure.
 
@@ -146427,10 +146501,8 @@ disk.
 
 **It qualifies on ONDEMAND-PLAN §1's own test.** The pick happens on the
 Theme page, which is itself `CTRL.DRV` module code read off the system disk
-when the panel opened; and at boot the settings reader calls `thm_set` where
-it calls `bdk_apply` and `bxf_sync` (the boot's `DOCK_APPLY` and
-`EXF_SYNC` instances, the blob's and `.boot3`'s since BOOT3-PLAN wave 2),
-with the boot volume mounted.
+when the panel opened. The boot also applies the theme, dock and display
+settings with the boot volume mounted.
 
 **A refusal is `CF = 1` out of `thm_set`, and something else stands.** When
 the module cannot be mounted — no system disk, no heap, an image from another
@@ -240785,12 +240857,9 @@ committed and is not undone); on Done it closes without restarting.
 
 ### 117.2 Drawing
 
-The window is **344 × 136 content** (346 × 155 with its frame), which fits
-CGA's 640 × 157 desktop band between the menu bar and the dock, and sits on the 8-pixel grid (`OSAPI_WM_SNAP`,
-§11.94) so every `OSAPI_FONT_RUN` takes §6.1's single-store path on the mono
-adapters. Black on white, which says the same thing on all three adapters
-(§39.4); greyed rows and choices are `[gfx_dis]` text, which on a 1bpp
-adapter is the checkerboard §47 expects to be looked at there.
+The live viewport supplies the installer bounds (§117.11.2). Content starts
+on the 8-pixel grid so opaque glyph runs can take §6.1's single-store
+path on monochrome adapters. Disabled choices use the §47 checkerboard.
 
 - **A page change repaints the content once**; a selection change repaints the
   two rows that changed and the buttons whose greying flipped, and nothing
@@ -240885,7 +240954,7 @@ What it costs is measured in §117.9.
 now, and still no sector: **`HDV_TOOL`** (3) forwards to `HDDTOOL.DRV` (§52.11)
 — loaded off the system volume if it is not already in — as one new tool verb,
 `HDT_PKG` (10), with **CL = an `HDI_*`** and ES = the calling package's
-segment, which is where every buffer below is. `HD_ABI_VER` is **7** for it:
+segment, which is where every buffer below is. `HD_ABI_VER` introduced this verb in **7**:
 an older tool beside this resident is refused, as every pairing across a
 version is (§52.11, `hddabi.inc`).
 
@@ -241344,6 +241413,154 @@ when the class is down, and the arrow keys' radio redraw:
 apps disk in B: that must NOT be copied - the link and the boot check with
 and without its parameter. `tests/install.py` (soak, MartyPC) plants
 `OSCHECK.LNK` on the volume it upgrades and asserts the Done page keeps it.
+
+### 117.11 Dedicated graphical setup media
+
+Real-mode and protected-mode Setup floppies, USB images and CDs boot their matching kernel
+and start the guided installer. Setup uses the live desktop geometry and
+native drawing services on CGA, Hercules, EGA, VGA and VESA. Controls must
+remain reachable with a keyboard on the shortest display. Formatting, target
+validation, copying and boot preparation use the §117.4 installer engine.
+Hardware guidance distinguishes a successful probe from an available driver.
+Media choices and release instructions track the files the release ships.
+
+#### 117.11.1 Boot and source disks
+
+Setup floppies carry the corresponding system payload. Real mode ships at
+360 KB, 720 KB, 1.2 MB and 1.44 MB. Protected mode uses its system disk
+geometries of 1.2 MB and 1.44 MB. The reserved boot link
+`AUTOSTRT/OSSETUP.LNK` starts the root `INSTALL.O88` on its own volume with
+the exact argument `SETUP` (§26.10.7). The root file `SETUP.ART` carries the
+individually compressed illustration rasters. Dedicated Setup reads the pack
+on fullscreen entry and decodes the active display’s cut. Colour displays use
+the standard 16-colour palette. One-bit displays use an independent
+monochrome cut. Missing or invalid art leaves the stage names and all
+controls available. The installation copy omits the reserved link and art file.
+The normal desktop entry and the installed update link retain §117.1 and
+§117.10 behavior.
+
+The local source choice offers the system disk alone or the system and apps
+pair from the same edition and disk size. System-only names the setup volume
+in HDI_GO, so even a mounted apps floppy is skipped. Network installation
+uses the existing release tree. After installation, Setup can open The Wire's
+installed catalog client when the network driver offers sockets. The user
+chooses packages and their destination with the client's Add to Disk action.
+A successful handoff closes Setup and leaves System > Restart available
+when package installation is complete.
+
+#### 117.11.2 Fullscreen wizard layout
+
+Every interactive entry into `INSTALL.O88` reserves the display under the
+graphics lock, while its newly created window is still hidden (§11.2).
+Its first visible paint covers the whole viewport. Another fullscreen owner
+keeps its display, and the installer releases its hidden window and returns.
+The `SETUP` argument enables the dedicated media and driver choices. Desktop
+and Control Panel launches keep their ordinary install or upgrade workflow.
+A `CHECK` that has nothing to install still exits before opening a window.
+
+The fullscreen sheet spans the live viewport. The left rail shows the
+physical-aspect-correct illustration and the current installation stage.
+The work area groups the page heading, available choices and contextual
+help. The bottom actions and their hit rectangles track the live bounds.
+The package embeds the os8088 wordmark and uses the active 8×8 glyphs to
+compose one opaque proportional band per enlarged line. Heading/body heights
+are 12/8 pixels on CGA, 16/12 on Hercules and EGA, and 24/16 on VGA and
+VESA. Driver names, detection and startup settings share column stops. The 200-line
+layout keeps the complete page, help and actions on-screen.
+
+The illustration has separate 4:3 CRT cuts for CGA (640×200), Hercules
+(720×348) and EGA (640×350), and square-pixel cuts for VGA and VESA.
+On a color drawing surface the jacket, label and highlights use the native
+palette. A one-bit surface uses a dedicated high-contrast raster. A
+selection remains recognizable by shape or inverse text on either display.
+Setup reads the source-only `SAR2` pack, decompresses the selected tile into
+a movable claim and frees the input buffer. The 360 KB pack reuses the VGA
+cut on square-pixel VESA displays.
+
+N/P select a row, B goes back, and Enter takes the default action. Cursor
+keys also work when the OS passes them to the application. T or a click
+cycles a driver choice. Escape activates Cancel, Close or Skip as shown.
+Copy-log callbacks advance the activity indicator during real transfers.
+
+#### 117.11.3 Driver selection
+
+Dedicated setup offers Sound, ISA Ethernet (NE1000/NE2000), EMS and ATAPI
+CD-ROM. The current display comes from the active video API. Setup reports
+which driver files are on the chosen source and uses the current driver
+state as evidence of detection. A missing observation leaves hardware
+unverified. A click or Space cycles the focused row through its existing
+setting, enabled at boot and disabled at boot. Enter continues and Back
+retains choices. The ordinary desktop installer keeps its existing flow.
+
+The wizard uses `HDI_GO_CFG = 5` only when the operator has chosen an explicit
+setting. The verb has the `HDI_GO` arguments and result, with an additional
+wanted word and answered word at `HDIB_SIZE` and `HDIB_SIZE+2` respectively
+in the caller's block. The following byte is the result (0 no choice,
+1 saved, 2 unsaved). Only bits 0, 4, 7 and 8 are eligible (§51.5).
+An answered bit replaces that driver's startup choice (the matching wanted
+bit determines whether it is enabled), and all other settings are preserved.
+An enabled driver must exist in the installed volume. HDDTOOL applies the
+records in the committed destination's root during the system phase, using
+the same destination index as the copy. It makes no driver setting changes
+on the source or running system. An unwritable or malformed configuration
+leaves a message in the copy log. The installed system can still start,
+and its Drivers page can set the choice.
+
+#### 117.11.4 Combined USB and CD sources
+
+The USB Setup image carries the edition's system files, companion apps and
+the full live software library (§80.6) in one bootable FAT16 partition.
+The library includes program data in its installed folders, the full story
+and CP/M collections, and the release's Video Battle player and three demo
+battles. The 286+ image uses the protected-mode system and package variants.
+Each El Torito CD boots its corresponding USB image using hard-disk emulation.
+The startup link still passes `SETUP`.
+When Setup boots from a fixed volume, the local path names that volume
+as a complete source. The local install copies the entire tree directly to
+the target without a disk checklist, floppy swaps or a network connection.
+The operator can still select the network source.
+
+`HDI_SETUP_DEVS = 6` uses the `HDI_DEVS` record buffer and adds two
+`HDIV_GEOM` results. Value 2 marks the entire boot device as protected.
+Value 3 means the device cannot be distinguished from the source by its
+BIOS identity. Both disable target selection. At `HDT_INIT`, HDD.DRV passes
+its code segment in DX for far calls and its data segment in SI for callbacks
+that claim disk buffers under its ownership. This requires `HD_ABI_VER` 8.
+HDDTOOL identifies the boot volume by partition base and BIOS drive.
+`HDI_SETUP_GO = 7` uses the `HDI_GO_CFG` block and repeats the same guard
+before unmounting or writing any target, even for a network source.
+If the boot device cannot be established, Setup refuses the install.
+
+#### 117.11.5 Release disk library
+
+Floppy Setup offers a checklist after the source page. Its root `SETUP.CAT`
+lists application and subject floppies and individual everything-set disks
+packed for this edition and geometry. Fixed Setup media omit the catalog.
+The normal companion APPS disk is covered by the source choice.
+Each checkbox shows the disk title followed by its release filename in parentheses.
+The highlighted disk’s archive folder appears below the list. Choices start
+clear and survive Back. After the base install, Setup prompts for each checked
+image in catalog order. The heading names the image to insert, and the body
+shows its folder in the release ZIP.
+Continue checks A and, if present, B. A mismatch or unreadable disk can be
+retried or skipped without repeating the system install.
+
+The catalog is a transparent §20.14 data file. Its unpacked form is the
+four ASCII bytes SLC1 followed by up to 48 fixed records. Each record holds
+the four-byte FAT volume serial at boot-sector offset 39, a 32-byte title,
+a 32-byte archive folder and a 13-byte filename. The strings are ASCII and NUL-padded.
+Record zero identifies the companion APPS disk and follows the source-page
+choice. Setup can copy it immediately when it is already in a drive.
+Setup omits this source-only file from the installed root.
+
+`HDI_LIBRARY = 8` takes the §117.4 log block with the expected serial at
+HDIC_RESULT+1, DL = device and DH = partition slot. A committed installation
+on that device and slot is required. The tool reads the floppy boot sector
+before writing, then uses the apps phase's recursive copy and system-file
+exclusions. It merges the selected disk at the installed volume's root.
+A later disk can replace a same-name application file. The verb returns
+HDG_DONE on success or HDG_FAIL with a caption for Retry or Skip. It never
+formats a disk or writes boot records.
 
 ## 118. SYSCHECK — System Check, the installed system's health (`apps/syscheck/`)
 

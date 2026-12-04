@@ -216,3 +216,121 @@ wizard, so they changed by a line each and now also test the button. The
 wizard driver that `tests/install.py` had grown became `tests/instwiz.py`,
 transport-neutral so the two QEMU rows share it. `instrest` was about the
 window's Restart caption and went with it.
+
+## Dedicated Setup floppies (2026-12-02)
+
+Booting a Setup disk passes `SETUP` to INSTALL through a self-volume startup
+link. Desktop and Control Panel launches open the same borderless surface. Both use
+HDDTOOL for discovery, partitioning, formatting and copying. Setup leaves its startup link on the source so the first hard-disk boot
+reaches the desktop.
+
+The [fullscreen design study](setup/design/fullscreen.png) uses the system
+chip and inverse selection from the os8088 desktop. The final face uses a
+single brand and edition line above the page heading. The
+[floppy artwork converter](../apps/install/art/convert.py) fits the source
+silhouette to the physical dimensions of the available rail on each adapter.
+The selected source and [prompts](setup/design/prompts.md) travel with the
+code. INSTALL blits the resulting tiles at their designed size. The copy
+indicator advances on actual file activity and touches only its own band.
+
+The hardware page shows the live video adapter, which drivers are present
+on the source and which devices a running driver actually found. Keep, On
+and Off apply to the installed system. A blank disk booted with the selected
+Sound setting in both QEMU and Bochs. The [VGA capture](setup/shots/vga.png)
+shows an ISA network card that answered the optional probe. The
+[Bochs capture](setup/shots/protected-mode.png) shows detected sound hardware.
+
+QEMU copied a system-only install and a system-plus-apps install to separate
+32 MB disks. After the second install, The Wire listed 62 packages from the
+public catalog. Add to Disk wrote Hello into the installed disk's MEDIA
+folder. All 633 bytes matched the published package. Both disks booted with
+the floppies removed. [The Wire after adding Hello](setup/shots/wire-installed.png)
+
+Bochs exposed a disk fault while verifying the 286+ install. The first FAT
+was intact and the second contained unrelated data starting at cluster 256.
+The same install on unchanged main reproduced the mismatch. At the two FAT
+writes, the LBA, count and offset were correct. The temporary transfer through
+low memory had left ES pointing at the wrong buffer. Saving and restoring ES
+at the protected transfer boundary made both copies agree. The host verified
+129 files, their chain lengths and the absence of loops or cross-links after
+the install. The installed kernel matched the floppy and the disk booted
+independently. The existing `megainst` regression now checks the whole disk.
+[Protected-mode desktop after setup](setup/shots/installed-desktop.png)
+
+MartyPC exercised the 640×200 CGA and 720×348 Hercules layouts, 86Box the
+640×350 IBM EGA display, and QEMU the 640×480 VGA and 1024×768 VESA
+layouts. On VESA, clicking the bottom driver row changed the ATAPI choice
+and its help text. On an IBM XT with EGA and an MFM disk, Setup copied 44 files (355 KB)
+and saved the selected EMS driver setting. [CGA](setup/shots/cga.png) · [Hercules](setup/shots/hercules.png) · [EGA](setup/shots/ega.png) · [VESA](setup/shots/vesa.png)
+
+## Installing from USB and CD
+
+Each edition combines its Setup floppy and matching apps disk on a 32 MB
+FAT16 disk. The CD wraps that same disk in an El Torito hard-disk emulation
+catalog. The local wizard can install both sets in one pass. It disables
+the source drive in the disk list and checks the boot device's BIOS
+identity again when the user confirms a write.
+
+QEMU booted real-mode Setup from a USB storage controller and a read-only
+ATAPI CD. Each installed onto a second disk and booted from it with the
+source removed. A third run forced a confirmation against the source.
+The driver refused the write and both disk hashes stayed unchanged.
+The `setupfixed` regression repeats all three runs.
+
+The adapter rasters occupy 3,441 bytes in the compressed `SETUP.ART`
+file on dedicated media. Keeping this file off the ordinary system floppy
+leaves its 360 KB edition 16 free clusters and its Setup counterpart eight.
+The installed system omits the art pack and the reserved startup link.
+
+On macOS the Imager can build all ten Setup images from its opening menu,
+identify the edition in a build or an extracted release, and write the
+selected floppy, USB disk or optical medium. [Imager guide](IMAGER.md)
+
+The original timer-based implementation exposed the ordinary installer
+before taking over the screen. Bochs stopped at the first paint on that
+build and recorded a 346×155 window at (143, 24) on a 640×480 display.
+Setup now reserves fullscreen geometry while its window is still hidden.
+The loader registers the instance before showing it. Desktop and Control
+Panel launches follow the same path. Once a successful installation hands
+off to The Wire, Setup closes and the user can restart from the System menu.
+
+With the borderless launch in place, the first real-mode CGA draw started
+at (0, 0) and covered 640×200 pixels. Both captures came from CGA memory
+immediately after the first draw. [Earlier first frame](setup/shots/cga-first-before.png) ·
+[Borderless first frame](setup/shots/cga-first.png)
+
+The first Bochs protected-mode paint
+on each floppy, USB-HDD and CD started at (0, 0) and covered 640×480
+pixels with the opening animation disabled. The protected USB and CD each
+installed 128 files on a separate disk and booted it with the source
+removed. Both FAT copies matched. The package and kernel bytes on the
+destination matched their sources. [Booted from CD](setup/shots/cd-installer.png) ·
+[USB install complete](setup/shots/usb-finish.png)
+
+### Type, color and spacing on the installer screens
+
+The first driver page used the same 8×8 cell for its title, choices and help.
+The revised face trims each active system glyph to its ink and gives it a
+proportional advance. Setup composes each enlarged line in package RAM and
+submits one opaque blit. The 200-line page uses a 12-pixel title and an
+8-pixel body. EGA and Hercules use 16 and 12 pixels. VGA and VESA use 24
+and 16 pixels. Driver names, probe results and startup settings have their
+own column positions. The default button and the selected choice retain
+visible outlines in monochrome. [CGA](setup/shots/cga.png) ·
+[EGA](setup/shots/ega-drivers.png) · [VESA](setup/shots/vesa.png)
+
+The package carries the desktop wordmark in four physical-aspect cuts.
+ImageGen supplied the color floppy illustration. The host converter fits
+it to each display, maps it to seven hardware palette entries, and keeps the
+one-bit illustration for CGA and Hercules. Only the selected floppy tile
+stays in memory. The compact 3,802-byte pack on 360 KB media uses the VGA
+cut on square-pixel VESA. Larger media carry the 5,674-byte pack with a
+larger VESA cut. The system and Setup 360 KB images retain 17 and 8 free
+512-byte clusters respectively. [Artwork prompts](setup/design/prompts.md) ·
+[VGA driver page](setup/shots/vga.png) · [Hercules media page](setup/shots/hercules.png)
+
+On MartyPC both a Setup boot and a desktop launch first painted at
+(0,0,640,200). 86Box exercised the 640×350 EGA driver page through Review.
+On QEMU VESA the last driver row responded to a mouse click at (302,245).
+On QEMU VGA an ISA Ethernet probe reported Detected, and the installed
+system used The Wire to add the 633-byte Hello package to the target disk.

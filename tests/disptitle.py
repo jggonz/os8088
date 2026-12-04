@@ -56,9 +56,9 @@ import os88marty                                            # noqa: E402
 import os88mouse                                            # noqa: E402
 import os88sym                                              # noqa: E402
 import dispcp                                               # noqa: E402
+import os88geom                                              # noqa: E402
 from os88geom import VID_CTX_SZ, VID_CTX_VX, VID_CTX_CW     # noqa: E402
 
-TITLE_H = 18
 S = os88sym.linear
 
 
@@ -202,10 +202,13 @@ def main(argv):
         def rect():
             return dispcp.win_rect(m, S, win)
 
+        def title_height():
+            return next(w.title_h for w in os88geom.windows(m, S) if w.i == win)
+
         def move(to, card):
             x, y, ww, wh = rect()
-            mo.drag(x + ww // 2, y + TITLE_H // 2, to + ww // 2,
-                    y + TITLE_H // 2)
+            title_y = y + title_height() // 2
+            mo.drag(x + ww // 2, title_y, to + ww // 2, title_y)
             os88marty.settle(m, card=card)
             x, y, ww, wh = rect()
             # ...and the ARROW off the bar before anything is counted: it is
@@ -220,7 +223,7 @@ def main(argv):
         say("Disk window at (%d,%d) %dx%d" % (x, y, ww, wh))
         # The bar's INTERIOR: wm_draw_title fills y+1 .. y+TITLE_H-2 between
         # the frame's two columns, and everything outside that is border.
-        rows = lambda yy: (yy + 1, yy + TITLE_H - 2)        # noqa: E731
+        rows = lambda yy: (yy + 1, yy + title_height() - 2)        # noqa: E731
 
         # --- 1. wholly on the primary: what its bar looks like THERE --------
         x, y, ww, wh = move((seam - ww - 40) & ~7, pri["idx"])

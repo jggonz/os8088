@@ -1867,7 +1867,7 @@ ui_drag:
     ; EXT_DEAD's to lift, title bar's last row first
     mov ax, [ui_cury]
     mov si, [vid_h]
-    sub si, TITLE_H
+    sub si, [bx+W_TITLEH]
     cmp ax, si
     jle .y_high_ok
     xchg ax, si                 ; (SI dead: 1 byte where `mov ax, si` is 2)

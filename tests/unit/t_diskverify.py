@@ -16,13 +16,19 @@ tree's own fsck, which knows things a re-implementation should not have to
 they disagree in different directions, which is the point of having two.
 """
 import os
+from pathlib import Path
+import struct
 import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, os.path.join(ROOT, "tools"))
 sys.path.insert(0, HERE)
+from os88flush import vhd_volume                         # noqa: E402
 from harness import check, done                           # noqa: E402
+from t_image import SETUP_IMAGES, MEGA_SETUP_IMAGES       # noqa: E402
+from t_livefull import Hdd                               # noqa: E402
 
 IMAGES = ["os8088.img", "os8088-120.img", "os8088-720.img", "os8088-360.img",
           "apps.img", "apps120.img", "apps720.img", "apps360.img",
@@ -48,11 +54,85 @@ IMAGES = ["os8088.img", "os8088-120.img", "os8088-720.img", "os8088-360.img",
           "debug-input-360.img"]
 # ON-DEMAND images, verified when they have been built: PageDesk's own disks
 # (`make pagedeskdisk`), the 360KB pair among them (PAGEDESK-SPEC 20.22.2.8)
-OPTIONAL = ["pagedesk.img", "pagedesk120.img", "pagedesk720.img",
+OPTIONAL = [*MEGA_SETUP_IMAGES, "pagedesk.img", "pagedesk120.img", "pagedesk720.img",
             "pagedesk360.img", "pagedesk360b.img",
             # ...and Christmas Tree Decorator's (`make xmastreedisk`)
             "xmastree.img", "xmastree120.img", "xmastree720.img", "xmastree720b.img",
             "xmastree360.img", "xmastree360b.img", "xmastree360c.img", "xmastree360d.img"]
+
+
+FIXED_SETUP = {"setup-usb.img": "setup.iso", "megasetup-usb.img": "megasetup.iso"}
+CD_BLOCK = 2048
+
+
+def check_setup_iso(path, raw):
+    """The BIOS catalog and ISO directory point to the same complete image."""
+    iso = path.read_bytes()
+    pvd = iso[16 * CD_BLOCK:17 * CD_BLOCK]
+    brvd = iso[17 * CD_BLOCK:18 * CD_BLOCK]
+    if not check(len(brvd) == CD_BLOCK and pvd[:7] == b"\x01CD001\x01" and
+                 brvd[:7] == b"\x00CD001\x01" and
+                 brvd[7:39].rstrip(b"\0") == b"EL TORITO SPECIFICATION",
+                 f"{path.name} has ISO9660 and El Torito descriptors"):
+        return
+    catalog_lba, = struct.unpack_from("<I", brvd, 0x47)
+    offset = catalog_lba * CD_BLOCK
+    catalog = iso[offset:offset + 64]
+    if not check(len(catalog) == 64 and catalog[:2] == b"\x01\x00" and
+                 catalog[30:32] == b"\x55\xaa" and
+                 sum(struct.unpack_from("<16H", catalog)) & 0xFFFF == 0 and
+                 catalog[32:34] == b"\x88\x04",
+                 f"{path.name} has a valid bootable x86 hard-disk catalog entry"):
+        return
+    image_lba, = struct.unpack_from("<I", catalog, 40)
+    data = memoryview(iso)[image_lba * CD_BLOCK: image_lba * CD_BLOCK + len(raw)]
+    check(data == raw, f"{path.name} boots the matching USB image byte for byte")
+
+    root_lba, = struct.unpack_from("<I", pvd, 158)
+    size, = struct.unpack_from("<I", pvd, 166)
+    directory = iso[root_lba * CD_BLOCK:root_lba * CD_BLOCK + size]
+    offset = 0
+    while offset < len(directory) and directory[offset] >= 34:
+        entry = directory[offset:offset + directory[offset]]
+        if entry[33:33 + entry[32]] == b"OS8088HD.IMG;1":
+            extent, = struct.unpack_from("<I", entry, 2)
+            length, = struct.unpack_from("<I", entry, 10)
+            check((extent, length) == (image_lba, len(raw)),
+                  f"{path.name} lists the catalog's USB image in its root")
+            return
+        offset += len(entry)
+    check(False, f"{path.name} lists OS8088HD.IMG in its root")
+
+
+def check_fixed_setup(usb, iso):
+    r = subprocess.run([sys.executable, "tools/os88disk.py", "--verify-hdd", usb],
+                       cwd=ROOT, capture_output=True, text=True)
+    if not check(r.returncode == 0, f"{usb.name} passes hard-disk fsck",
+                 got=r.stderr, want="verify-hdd OK"):
+        return
+    raw = usb.read_bytes()
+    check(raw[446] == 0x80 and raw[450] == 0x04,
+          f"{usb.name} has an active FAT16 partition")
+    volume = Hdd(raw)
+    files = dict(volume.walk())
+    for name in ("KERNEL.SYS", "INSTALL.O88", "BOOTHD.SYS", "AUTOSTRT/OSSETUP.LNK"):
+        check(name in files, f"{usb.name} carries {name}")
+    check("SETUP.CAT" not in files, f"{usb.name} uses the built-in library")
+    library = Hdd(usb.with_name("os8088-usb.img").read_bytes())
+    expected = {path for path, _ in library.walk() if "/" in path}
+    missing = sorted(expected - files.keys())
+    check(not missing, f"{usb.name} includes every live library path", got=missing)
+    for name in ("VBATTLE/VBATTLE.O88", "VBATTLE/VBATTLED.O88", "VBATTLE/BATTLE.VBT",
+                 "VBATTLE/BATTLEV.VBT", "VBATTLE/BATTLEH.VBT", "BORATYPE/HELP.TXT",
+                 "DOCS/1942/README.TXT", "MEDIA/CREDITS.TXT", "WEAVE/CATALOG.TXT"):
+        check(files.get(name, 0) > 0, f"{usb.name} carries {name}")
+    if usb.name == "megasetup-usb.img":
+        disk = vhd_volume(usb)
+        for name in ("APPS/XTMP3.O88", "WIN16/WIN16.O88", "ARCADE/ARCADE.O88"):
+            variant = usb.parent / "megak" / "apps" / Path(name).name.lower()
+            check(disk.read(name) == variant.read_bytes(), f"{usb.name} uses the 286+ {name}")
+    if iso.exists():
+        check_setup_iso(iso, raw)
 
 
 def main():
@@ -71,7 +151,14 @@ def main():
               got=(r.stdout + r.stderr).strip().splitlines()[-1:] or "no output",
               want="verify OK")
         seen += 1
-    print("t_diskverify: %d images" % seen)
+    for usb, iso in FIXED_SETUP.items():
+        p = Path(ROOT, "build", usb)
+        cd = p.with_name(iso)
+        if p.exists():
+            check_fixed_setup(p, cd)
+        elif cd.exists():
+            check(False, f"{iso} has its corresponding USB image {usb}")
+    print("t_diskverify: %d floppy images" % seen)
     done("t_diskverify")
 
 

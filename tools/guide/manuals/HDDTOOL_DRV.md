@@ -64,7 +64,9 @@ Each volume can be up to 32MB.
 **Install** starts [[INSTALL.O88]] from the disk the machine started from.
 It walks you through the install a page at a time: the disk, the partition,
 whether to keep the files already on it, then the copy. Its own page tells
-the whole story.
+the whole story. Dedicated Setup media let you choose startup drivers and application
+disks. After the system copy, insert each checked disk when Setup asks for it. When you start Setup from USB or CD, the
+source drive is marked unavailable in the destination list.
 
 To install from another drive, such as a network drive or a mounted disk
 image, open `INSTALL.O88` on that drive instead: it copies from wherever it

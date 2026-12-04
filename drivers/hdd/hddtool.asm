@@ -97,8 +97,8 @@ hd_tentry:
 
 ; -----------------------------------------------------------------------------
 ; hd_tinit - HDT_INIT: who loaded us, and how to call back
-; in:  DX = the resident's segment, BX = hd_svc's offset in it, CX = its
-;      dispatcher's offset in it
+; in:  DX = resident code segment, SI = resident data segment,
+;      BX = hd_svc offset, CX = dispatcher offset
 ; out: CF = 0
 ;
 ; CX IS NOT PKG_DISP and is not to be assumed: a resident running from the
@@ -113,7 +113,7 @@ hd_tentry:
 ; once and then used for the life of the image.
 ; -----------------------------------------------------------------------------
 hd_tinit:
-    mov [hd_rseg], dx
+    mov [hd_rseg], si
     mov [hd_rsvc], bx
     mov [hd_rdisp], cx
     mov [hd_rdisp+2], dx
@@ -183,6 +183,7 @@ hd_tinit:
 %define OS88UI_NOGRADIO       ; check boxes only: no radio ring/dot (SPEC.md 13.15.3)
 %include "os88ui.inc"
 %include "ipkg.inc"             ; HDT_PKG (SPEC.md 117.4) - past the sector
+%include "drvchoice.inc"        ; dedicated setup driver choices
                                 ; buffers, where it costs no alignment
 
 ; -----------------------------------------------------------------------------

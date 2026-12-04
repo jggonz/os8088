@@ -23,8 +23,8 @@
 ; THIS MODULE HAS NO %ifdef IN IT - it is in both builds, entire.
 ;
 ; [cpu_tier] is one of CPU_8086 / CPU_286 / CPU_386 and [cpu_feat] carries the
-; five feature bits (SPEC.md 84.6.2): xmem.inc writes the three memory
-; bits, this module's probe writes CPU_F_X87, and kern_mega writes CPU_F_PM -
+; feature bits (SPEC.md 84.6.2): xmem.inc writes the three memory
+; bits, this module probes CPU_F_X87 and CPU_F_NEC, and kern_mega writes CPU_F_PM -
 ; mega_enterf (mega_enter's .cold body) sets it with CPU_F_A20 at the
 ; switch, and fsx.inc clears and re-sets it round its real-mode bracket -
 ; and this module publishes
@@ -63,7 +63,7 @@ CPU_F_HMA       equ 0x02
 CPU_F_UNREAL    equ 0x04
 CPU_F_X87       equ 0x08
 CPU_F_PM        equ 0x10            ; kern_mega in protected mode (mega_enter)
-
+CPU_F_NEC       equ 0x20            ; NEC XT-family AAD signature (V20/V30)
 
 cpu_tier        db CPU_8086     ; the published tier (SPEC.md 41.1). .text,
                                 ; not .bss: the floor machine's answer must
@@ -152,12 +152,7 @@ cpu_detect:
     pop ax
     and ax, 0xF000
     cmp ax, 0xF000
-    mov al, CPU_8086            ; (a mov leaves the flags alone, so each
-    je .store                   ; verdict is loaded AHEAD of the jump that
-                                ; takes it: four bytes of `.ovl` against the
-                                ; two jumps-to-a-load this was, which SPEC.md
-                                ; 9.7.2's int 15h question spent) - they came
-                                ; back set: nothing can clear them
+    je .xt                      ; upper nibble fixed on Intel and NEC XTs
     mov ax, cx
     or ax, 0xF000               ; try to set bits 12..15
     push ax
@@ -167,11 +162,18 @@ cpu_detect:
     and ax, 0xF000
     mov al, CPU_286             ; the verdict travels in AL and is stored ONCE
     jz .store                   ; - all four forced to zero: 286 in real mode.
-    mov al, CPU_386             ; Three `mov byte [cpu_tier], imm8` were 5
-.store:                         ; bytes each where `mov al, imm8` is 2. AL is
-                                ; the caller's and is popped at .out; nothing
-                                ; between here and the pad write reads it
-    mov [cpu_tier], al          ; A2 disp16, the accumulator form
+    mov al, CPU_386
+    jmp short .store
+.xt:
+    mov ax, 0100h
+    aad 16                      ; Intel: AH * 16 + AL. NEC fixes radix at ten.
+    cmp al, 10
+    jne .xt_done
+    or byte [cpu_feat], CPU_F_NEC
+.xt_done:
+    mov al, CPU_8086
+.store:
+    mov [cpu_tier], al
 
     ; --- is a coprocessor socketed? (SPEC.md 41.1) ---------------------------
     ; A 5150 shipped with an EMPTY 8087 socket, and plenty were filled later,

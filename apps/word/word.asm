@@ -21342,7 +21342,7 @@ wd_tpl:
   %define WD_C_UP 0
   %define WD_C_DRAG 0
 %endif
-    OS88_CLASS wd_cls, WF_SIZABLE | WF_SAVEU, PAINT, wd_paint, \
+    OS88_CLASS wd_cls, WF_SIZABLE | WF_SAVEU, LAYOUT, WC_LIVE_INSET, PAINT, wd_paint, \
                ONKEY, wd_onkey, ONCLICK, wd_onclick, ABOUT, wd_habout, \
                ONWAKE, wd_onwake, ONMOUSEUP, WD_C_UP, ONTIMER, WD_C_TIMER, \
                ONDRAG, WD_C_DRAG, ONWHEEL, wd_onwheel

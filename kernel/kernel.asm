@@ -6261,12 +6261,9 @@ osapi_seed:  dw 0                ; PRNG state (inline data: .bss takes no init)
 ; source and evaluates no %if, files them as the `.text` they are on kern_big.
 ;
 ; kern_big followed (docs/plans/completed/ksp13/dispsw.md): vid_switch,
-; vid_blank, vid_avail_test, vid_disp_init, vid_disp_other, wm_refit and the
-; Dock page's dock_apply/dock_reflow are `.modu` there too, written ONCE as a
-; macro each (VSW_AVAIL, VSW_SWITCH, VSW_DISP, WM_REFIT, DOCK_APPLY) because
-; the BOOT reaches them as well - drv_boot applies SYSTEM.CFG's adapter and
-; Dock setting and kmain_o arranges the displays - and so the boot carries a
-; second expansion of each (driver.inc, `bvs_`), reaching the kernel through
+; vid_blank, vid_avail_test, vid_disp_init and vid_disp_other also run at
+; boot. The display switch macros have a second expansion in .boot3
+; (driver.inc, bvs_), reaching the kernel through
 ; BSWK/BSWC: the same hop, `.boot3`'s KGO_PAIR b3 (b3_kgo/b3_cgo). It was the
 ; blob's, with a pair of its own (KGO_PAIR bvs), until BOOT3-PLAN wave 4; only
 ; bvs_apply, the splash's first tick's, stays there. DRV_ATTACH's

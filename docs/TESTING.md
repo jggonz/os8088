@@ -1234,6 +1234,23 @@ only part needing `frotz` and `pyte` installed, and each golden is two takes
 so a story that rolls its epigraph still measures. Do not make it send keys:
 `PgUp`/`PgDn` left `DREAMHLD.Z8` with no further prompt every time.
 
+#### Physical CGA scrollback wrap
+
+Boot a CGA machine with the system disk and a `make zdisk` story floppy.
+Open a non-v6 story such as Mini-Zork and type `look` until the history
+contains at least 55 text lines. Pick **Story > Read Scrollback**, press Home,
+and tap Down 26 times. The 26th text step crosses the 8 KiB origin in both
+banks. Inspect both edges of the text for a torn or duplicated strip. Press
+F2 and compare the same letters at the same position. F2 redraws the view
+from the story at address zero and gives a reference on the card itself.
+Press F2 again, tap Up once, then Down once. This crosses the seam in the
+opposite direction and returns to the reference view. Press Esc and enter
+another story command to check keyboard ownership and desktop restoration.
+
+Record the card make, model, CRTC markings, monitor, and whether the hardware
+view matches fixed-origin redraw in both directions. A photo pair showing a
+mismatch is especially useful. An emulator pass leaves the clone result open.
+
 ### Benchmarks
 
 `fontbench` prices the primitive (SPEC.md §6.1.1), `typebench` the keystroke

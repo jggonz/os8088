@@ -1175,11 +1175,23 @@ PT_2ND      equ 2               ; ...and the second pass has been spent
     add di, ax                  ; NOT on kern_small: one display, and no
                                 ; [vid_ox] in that assembly at all
 %if %1 == 3 || %1 == 0
+    mov ax, si                  ; DITHER: lit where (x+y) is even - and the
+    xor ax, dx                  ; parity is taken BEFORE si is masked below
+    and al, 1
+    dec al                      ; 00 or FF
     and si, 7
-    mov ah, [cs:si + gfx_bitset]
-    mov si, dx
-    and si, 1
-    mov al, [cs:si + gfx_pt_rows]
+    mov ah, [cs:si + gfx_bitset]    ; the mask - in AH, not BL: BX is the row
+%if %1 == 0                         ; table's base now and may not be touched
+    cmp byte [cs:gfx_ln_ink], 1     ; ONE LOOP: kern_small asks the class per
+    je %%solid                      ; POINT and keeps the general commit
+    mov al, [cs:gfx_ln_ink]         ; ...not a dither, so the CLASS ITSELF is
+                                    ; the mask: FF ink, 00 paper. It was
+                                    ; `mov al, 0xFF`, which is right for ink
+                                    ; and draws PAPER AS INK - so on the one
+                                    ; build that takes this loop no app-side
+                                    ; erase erased (SPEC.md 5.6.9.3.1)
+%%solid:
+%endif
     and al, ah
     not ah
     and ah, [es:di]
@@ -1273,7 +1285,19 @@ gfx_pt_miss:
     ret
 
 %endif
-
+%ifdef KERN_SMALL
+    nop                         ; PARITY, never executed (both kernels end a
+                                ; `ret` above). Kernel size pass 21 took an odd
+                                ; 9 from here to gfx_blit4 on kern_small - the
+                                ; dead line stub's 2 above, gfx_points' empty
+                                ; test (3) and its ink reload (3) below, and the
+                                ; nop that stood here for gfx_points' hide - so
+                                ; this byte keeps gfx_blit4 and every hot routine
+                                ; after it at their parity (t_hotpar). kern_big
+                                ; takes an even 10 over the same span, its
+                                ; gfx_disp_run's `kret_bp` above being the tenth,
+                                ; and needs no pad
+%endif
 
 ; -----------------------------------------------------------------------------
 ; gfx_points - draw a set of pixels the CALLER computed (SPEC.md 5.6.9)
@@ -1438,17 +1462,10 @@ gfx_points:
     and byte [gfx_pt_f], ~PT_OOB & 0xFF     ; ...and nothing off it seen yet
 %endif
     ; --- EVERYTHING THE LOOP NEEDS, resolved once, while DS is still ours ---
-    mov bl, [gfx_color]
-    and bx, 15
-    mov al, [bx + gfx_inktab]
-    mov ah, [bx + gfx_inkodd]
-%ifdef KERN_BIG
-    test byte [vid_oy], 1       ; loop tests virtual y, patterns are local
-    jz .rows
-    xchg al, ah
-.rows:
-%endif
-    mov [gfx_pt_rows], ax
+    mov al, [gfx_color]         ; [gfx_ln_ink] = 00 paper / FF ink / 01
+    call gfx_ink                ; dither: [gfx_color] resolved to the 1bpp
+    mov [gfx_ln_ink], al        ; class once. This was gfx_ls_ink, its one
+                                ; call (kernel size pass 16, -4)
     mov bp, si                  ; SPEC.md 5.6.9.1: the box is RESOLVED for the
     mov dx, [es:bp+2]           ; FIRST point here, while DS is still ours, so
     mov si, [es:bp]             ; it cannot match whatever the last caller left
@@ -1456,7 +1473,13 @@ gfx_points:
                                 ; rather than a guaranteed trip down the miss
                                 ; arm (size pass 9: it was an EMPTY box stored
                                 ; here, which forced that trip on every call).
-                                ; gfx_ls_box preserves both row bytes in AX.
+                                ; gfx_ls_box keeps AX, CX and DI and spends BX,
+                                ; which GFXPT_RTAB below reloads - so AL is
+                                ; STILL the class here, banked in a register
+                                ; across the two segment loads below. (It was
+                                ; reloaded from [gfx_ln_ink] here: three bytes
+                                ; and a memory read a call, kernel size pass
+                                ; 21)
     mov [gfx_pt_cseg], es       ; ...and the array's segment, which the miss
     mov dx, es                  ; path reloads DS from
     mov bx, [vid_rseg]          ; BX = the framebuffer's
@@ -1476,13 +1499,13 @@ gfx_points:
     ; E9 xx xx`, the jump-around-a-near-jmp an 8086 needs past rel8). Since
     ; size pass 9 shared the loops' miss arm (gfx_pt_miss) each expansion is
     ; short enough that, with the ink loop FIRST, every conditional reaches.
-    cmp ax, -1                  ; both rows white
-    jne .notink
-    GFXPT_LOOP 1
-    jmp .done
-.notink:
-    cmp ax, 0                   ; both rows black
-    je .paper
+    cmp al, 0xFF
+    jne .notink                 ; INK FIRST (size pass 9): every branch here is
+    GFXPT_LOOP 1                ; now short but one, and the classes pay 4 (ink,
+    jmp .done                   ; 15 less than it did), 20 (dither, the same)
+.notink:                        ; and 32 (paper, the same) clocks to reach their
+    or al, al                   ; loop. The one NEAR jump is this `jmp .done`
+    jz .paper                   ; above, over two expansions
     GFXPT_LOOP 3
     jmp .done
 .paper:
@@ -1799,7 +1822,7 @@ vga_b4out:
 ;
 ; Colour reduction on a 1bpp adapter is the pair tables' (sw_pairbuild builds
 ; them from gfx_inktab), or gfx_fill's per run for a block off the screen in
-; x (SPEC.md 39.4) - so a 16-colour picture reads as five tones there
+; x (SPEC.md 39.4) - so a 16-colour picture reads as black/dither/white there
 ; exactly as the rest of the UI does.
 ;
 ; ...and a DISPLAY SPLIT is THREE cases now, not one, and the paragraph that
@@ -2126,10 +2149,12 @@ gfx_blit4:
     cmp byte [gfx_blit_fst], 1  ; the pair table below is sw_blit_row's ALONE,
     jne .rowd                   ; so the planar paths skip it (kernel hot-paths
                                 ; pass 1: ~100 clocks a row, the same bytes)
-    mov dx, gfx_pairtab0
-    test bl, 1                  ; each row table holds both x phases
-    jz .par
-    mov dx, gfx_pairtab1
+    mov dx, bx                  ; ...and this row's pair table: the two pixels
+    add dx, [gfx_blit_x]        ; of a pair are always opposite parities, so
+    shr dx, 1                   ; (x + y) & 1 picks the table and the dither
+    mov dx, gfx_pairtab0        ; then costs the loop nothing (SPEC.md 39.4).
+    jnc .par                    ; CF is the parity: `mov` writes no flag, and
+    mov dx, gfx_pairtab1        ; AX is the caller's x again already
 .par:
     mov [gfx_blit_tb], dx
     call sw_blit_row            ; THE WHOLE ROW, no run scan at all
@@ -5160,7 +5185,7 @@ thm_pen_dis     equ gfx_pen_dis
 %else
 thm_pen_live:                   ; the flag down, then thm_ink's own door for
     mov byte [gfx_dis], 0       ; the pen (kernel size pass 15: -4 against the
-    jmp short thm_ink           ; one word store into the adjacent pair). MOV
+    jmp thm_ink                 ; one word store into the adjacent pair). MOV
                                 ; and JMP write no flag, so neither routine
                                 ; touches the caller's
 thm_pen_dis:
@@ -5815,8 +5840,8 @@ gfx_blit_pok:resb 1             ; path - which is also the first run's minimum
 %endif
 gfx_u_blt:
 %ifdef KERN_BIG                 ; ...and never smaller than the largest of the
-GFX_U_FLOOR equ 23              ; OTHER sets, which is laid down below it and
-%else                           ; cannot size this block: gfx_points' 23 bytes
+GFX_U_FLOOR equ 22              ; OTHER sets, which is laid down below it and
+%else                           ; cannot size this block: gfx_points' 22 bytes
 GFX_U_FLOOR equ 20              ; on kern_big. On kern_small the largest is
 %endif                          ; gfx_scroll's 16 - cur_move_mono's set is 12
 %if gfx_u_blt - gfx_u < GFX_U_FLOOR ; since kernel hot-paths pass 1, where it
@@ -5831,7 +5856,10 @@ GFX_U_FLOOR equ 20              ; on kern_big. On kern_small the largest is
 gfx_u_end:
 
 absolute gfx_u                  ; gfx_points (SPEC.md 5.6.9)
-gfx_pt_rows     resw 1          ; row byte for even and odd virtual y
+gfx_ln_ink      resb 1          ; gfx_ls_ink's answer: gfx_ink's 00 / FF / 01.
+                                ; ALL that is left of gfx_line's working set
+                                ; (SPEC.md 5.12.7) - gfx_points is the one
+                                ; reader now
 gfx_ls_bx1      resw 1          ; the clip rect the walk is inside, re-resolved
 gfx_ls_by1      resw 1          ; only when a pixel steps out of it - a step is
 gfx_ls_bx2      resw 1          ; a handful of pixels, so this is one list walk
@@ -6917,7 +6945,7 @@ gfx_blit1_x:
     cmp byte [gfx_b1adp], 0
     je .pdone
     mov bl, [gfx_b1ink]         ; gfx_inktab (SPEC.md 39.4): FFh = this colour
-    and bl, 15                  ; lights the pixel; 00h and every patterned ink
+    and bl, 15                  ; lights the pixel; 00h and the 01h dither class
     xor bh, bh                  ; are both UNLIT to a band, which cannot dither
     mov bl, [bx + gfx_inktab]
     cmp bl, 0FFh
@@ -7297,8 +7325,18 @@ section .lowbss                 ; LOW_SEG (SPEC.md 2.1), and not .bss for
                                 ; LOW_SEG in all kernel code, where DS is the
                                 ; caller's source in sw_blit_row and VGABUF_SEG
                                 ; in the planar decoder (SPEC.md 5.4.1.3)
-gfx_pairtab0 resb 256           ; even y: even-x pair low, odd-x pair high
-gfx_pairtab1 resb 256           ; odd y: same packing, read with SS XLAT
+gfx_pairtab0 resb 256           ; SPEC.md 5.4.1.1's pair tables, built once from
+gfx_pairtab1 resb 256           ; gfx_inktab by sw_pairbuild - and here rather
+                                ; than in .bss for 39.3.1's reason, which came
+                                ; due when 5.4.1.3 below spent the segment: 512
+                                ; bytes is the largest pair of objects the
+                                ; kernel's own 64KB was carrying for this
+                                ; primitive, they are read `ss xlat` where they
+                                ; were read `cs xlat` - the same one prefix
+                                ; byte, sw_blit_row having moved DS already -
+                                ; and the move is KERN_BUDGET-NEUTRAL: the
+                                ; image rung gives back exactly the step the
+                                ; low rung takes
 %ifdef GFX_PLANE
 vga_p4tab    equ gfx_pairtab0   ; **A UNION** (SPEC.md 39.22.1): the decode
                                 ; table is 256 words over BOTH pair tables.

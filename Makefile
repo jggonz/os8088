@@ -154,6 +154,20 @@ ARCRELIMG120  := $(BUILD)/arcrel120.img
 ARCRELIMG720  := $(BUILD)/arcrel720.img
 ARCRELIMG360  := $(BUILD)/arcrel360.img
 
+# Dedicated INSTALL boot floppies (SPEC.md 117.11.1).
+SETUPIMG      := $(BUILD)/setup.img
+SETUPIMG120   := $(BUILD)/setup-120.img
+SETUPIMG720   := $(BUILD)/setup-720.img
+SETUPIMG360   := $(BUILD)/setup-360.img
+SETUPIMGS     := $(SETUPIMG) $(SETUPIMG120) $(SETUPIMG720) $(SETUPIMG360)
+MEGASETUPIMG  := $(BUILD)/megasetup.img
+MEGASETUP120  := $(BUILD)/megasetup120.img
+MEGASETUPIMGS := $(MEGASETUPIMG) $(MEGASETUP120)
+SETUPUSB      := $(BUILD)/setup-usb.img
+SETUPISO      := $(BUILD)/setup.iso
+MEGASETUPUSB  := $(BUILD)/megasetup-usb.img
+MEGASETUPISO  := $(BUILD)/megasetup.iso
+
 # ...and every one of them in one list, because it appeared in FOUR places (`all`
 # and the three tiers) and each of those had to be edited by hand the first
 # time a disk was added. A shipped image that is in `all` and in none of the
@@ -166,7 +180,7 @@ SHIPIMGS := $(IMG) $(IMG120) $(IMG720) $(IMG360) \
             $(SMALLIMG360) $(SMALLIMG720) \
             $(WIN16IMG) $(WIN16IMG120) $(WIN16IMG720) $(WIN16IMG360) \
             $(ARCRELIMG) $(ARCRELIMG120) $(ARCRELIMG720) $(ARCRELIMG360) \
-            $(DEBUGIMGS)
+            $(DEBUGIMGS) $(SETUPIMGS)
 
 # ...and each of them SIGNS IN A SLOT OF ITS OWN (SPEC.md 18.8.2.2): os88disk.py
 # reads this list (tools/os88ship.py) and steers every member's boot-sector
@@ -2036,7 +2050,7 @@ OS88PKGB := python3 tools/os88pkg.py $(if $(PKGZ),--compress-if=$(PKGZBFMT))
 # stamp's name carries a checksum of it, so adding a name rebuilds the set.
 # TAKING ONE OFF does not rebuild that package (its rule no longer names the
 # stamp): `rm build/<pkg>.o88` once, by hand.
-LZBPKGS := artful audio browser calc chart gorillas telnet thewire wirechat cyclone dotdel missile sheet \
+LZBPKGS := hddtool artful audio browser calc chart gorillas install telnet thewire wirechat cyclone dotdel missile sheet \
            tank texpad wireball smallapp/calc smallapp/tank
 PKGZBSTAMP := $(BUILD)/.pkgzb$(if $(PKGZ),-$(PKGZ)-$(PKGZBFMT))-$(shell printf '%s' '$(LZBPKGS)' | cksum | cut -d' ' -f1)
 
@@ -4573,8 +4587,10 @@ $(SNDSTAMP): | $(BUILD)
 	@rm -f $(BUILD)/.sound-*
 	@touch $@
 
-$(BUILD)/sound.drv: $(BUILD)/sound.bin tools/os88drv.py $(PKGZSTAMP)
-	$(OS88DRV) $(BUILD)/sound.bin -o $@
+# Use the denser supported codec on every geometry, keeping System Check's
+# stored-byte manifest identical on hard disks installed from any source.
+$(BUILD)/sound.drv: $(BUILD)/sound.bin tools/os88drv.py $(PKGZSTAMP) $(PKGZBSTAMP) Makefile
+	python3 tools/os88drv.py $(if $(PKGZ),--compress-if=$(PKGZBFMT)) $< -o $@
 
 # ...and the SOUND DEBUG DISK's (SPEC.md 127.3): the same source and the same
 # knobs, with -DSNDDIAG - the probes and the stream keep a record, and one more
@@ -4982,6 +4998,7 @@ $(BUILD)/hddtool.bin: drivers/hdd/hddtool.asm apps/os88ui.inc drivers/hdd/hddabi
                   drivers/hdd/hdcom.inc drivers/hdd/hdsvc.inc drivers/hdd/hdsec.inc \
                   drivers/hdd/partw.inc drivers/hdd/fmt.inc drivers/hdd/tool.inc \
                   drivers/hdd/inst.inc drivers/hdd/cppage.inc drivers/hdd/ipkg.inc \
+                  drivers/hdd/drvchoice.inc apps/install/drvchoice.inc \
                   drivers/os88drv.inc apps/os88api.inc apps/os88rseq.inc \
                   $(BUILD)/mbr.bin | $(BUILD)
 	$(NASM) -f bin -w+error $(DRVDEF) $(HDBLOBDEF) -I drivers/hdd/ -I drivers/ -I apps/ -I $(BUILD) \
@@ -5006,8 +5023,10 @@ $(BUILD)/hddtool.bin: drivers/hdd/hddtool.asm apps/os88ui.inc drivers/hdd/hddabi
 # other driver (SPEC.md 20.13.5.1), tests/unit/t_pkg.py asserts it is packed
 # whenever the rest are - a plain tool beside compressed drivers is this rule
 # falling back - and tests/hddcp.py opens Format and Install off it.
-$(BUILD)/hddtool.drv: $(BUILD)/hddtool.bin tools/os88drv.py $(PKGZSTAMP)
-	$(OS88DRV) $(BUILD)/hddtool.bin -o $@
+# The on-demand install tool saves three 512-byte clusters on the 360 KB disk
+# with LZB. Honor unpacked and LZ4-only builds just like INSTALL itself.
+$(BUILD)/hddtool.drv: $(BUILD)/hddtool.bin tools/os88drv.py $(PKGZSTAMP) $(PKGZBSTAMP)
+	python3 tools/os88drv.py $(if $(PKGZ),--compress-if=$(PKGZBFMT)) $< -o $@
 
 # -DHDTOOL_PARA is the claim HDD.DRV makes for the tool, in PARAGRAPHS
 # (SPEC.md 50.3.7, so the granule and not a whole KB is what rounds it), and
@@ -5405,8 +5424,8 @@ $(BUILD)/ether.bin: drivers/ether/ether.asm drivers/ether/ne2000.inc \
 
 $(BUILD)/ether.bin: $(ETHSTAMP)
 
-$(BUILD)/ether.drv: $(BUILD)/ether.bin tools/os88drv.py $(PKGZSTAMP)
-	$(OS88DRV) $(BUILD)/ether.bin -o $@
+$(BUILD)/ether.drv: $(BUILD)/ether.bin tools/os88drv.py $(PKGZSTAMP) $(PKGZBSTAMP) Makefile
+	python3 tools/os88drv.py $(if $(PKGZ),--compress-if=$(PKGZBFMT)) $< -o $@
 
 
 # IT CARRIES THE WHOLE TCP/IP STACK NOW (SPEC.md 62.11.1): /N serves sockets,
@@ -5454,11 +5473,59 @@ $(IMG) $(IMG120) $(IMG720) $(IMG360) \
 $(APPSIMG) $(APPSIMG120) $(APPSIMG720) $(APPSIMG360) $(MOREIMG720) \
 $(SMALLIMG360) $(SMALLIMG720): Makefile
 
-$(IMG): $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSWIMP) $(SYSOPTIONAL) $(STIKAPPS) $(SYSTOOLS) $(STIKNOTESTXT) $(SYSROOT) $(SYSINST) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(LOGOVID) $(BUILD)/video.o88 $(SYSWALL) tools/os88disk.py
+# The setup twins use the same payload and boot layout as the ordinary
+# systems. Only setup images include the reserved autostart link and art.
+SETUPLNK := $(BUILD)/setup/OSSETUP.LNK
+SETUPART := $(BUILD)/setup/SETUP.ART
+SETUPART360 := $(BUILD)/setup/compact/SETUP.ART
+SETUPART_FOR = $(if $(filter $(BUILD)/setup-360.img,$@),$(SETUPART360),$(SETUPART))
+SETUPARG = $(if $(filter $@,$(SETUPIMGS) $(MEGASETUPIMGS)),AUTOSTRT:$(SETUPLNK) $(SETUPART_FOR) $(SETUPCAT))
+
+# Recheck optional release disks after on-demand builds. The generator keeps
+# the catalog timestamp when its contents match, so the image stays current.
+.PHONY: setup-catalog-check
+define setup_catalog
+$(1): SETUPCAT := $(BUILD)/setup/$(2)/SETUP.CAT
+$(1): $(BUILD)/setup/$(2)/SETUP.CAT
+$(BUILD)/setup/$(2)/SETUP.CAT: setup-catalog-check $(3)
+	python3 tools/os88setupcat.py $(BUILD) $(2) $$@
+endef
+$(eval $(call setup_catalog,$(SETUPIMG),144,$(APPSIMG) $(WIN16IMG) $(ARCRELIMG)))
+$(eval $(call setup_catalog,$(SETUPIMG120),120,$(APPSIMG120) $(WIN16IMG120) $(ARCRELIMG120)))
+$(eval $(call setup_catalog,$(SETUPIMG720),720,$(APPSIMG720) $(WIN16IMG720) $(ARCRELIMG720) $(MOREIMG720)))
+$(eval $(call setup_catalog,$(SETUPIMG360),360,$(APPSIMG360) $(WIN16IMG360) $(ARCRELIMG360) $(MEDIAIMG360) $(OFFICEIMG360) $(NETWORKIMG360) $(GAMESIMG360) $(GAMES2IMG360) $(EMUIMG360) $(UTILIMG360)))
+$(eval $(call setup_catalog,$(MEGASETUPIMG),mega144,$(addprefix $(BUILD)/,megaapps.img megawin16.img megaxtmp3.img arcrelmega.img)))
+$(eval $(call setup_catalog,$(MEGASETUP120),mega120,$(addprefix $(BUILD)/,megaapps120.img megawin16-120.img megaxtmp3-120.img arcrelmega120.img)))
+
+$(SETUPIMGS) $(MEGASETUPIMGS): $(SETUPLNK) Makefile
+$(filter-out $(BUILD)/setup-360.img,$(SETUPIMGS)) $(MEGASETUPIMGS): $(SETUPART)
+$(BUILD)/setup-360.img: $(SETUPART360)
+
+$(SETUPART) $(SETUPART360): apps/install/setup-art.inc | $(BUILD)
+	@mkdir -p $(@D)
+	$(NASM) -f bin -w+error $(if $(filter $(SETUPART360),$@),-DSETUP_ART_COMPACT) -o $@ $<
+
+$(SETUPLNK): tools/os88lnk.py | $(BUILD)
+	@mkdir -p $(@D)
+	python3 tools/os88lnk.py $@ INSTALL.O88 --arg SETUP
+
+.PHONY: setup-media
+#> [Build] setup-media :: bootable setup floppies, USB and CD images for real and protected mode
+setup-media: $(SETUPIMGS) $(MEGASETUPIMGS) $(SETUPUSB) $(SETUPISO) $(MEGASETUPUSB) $(MEGASETUPISO)
+
+# Fixed Setup adds the full live software tree after the edition-specific disks.
+# The rules follow USBIMG and MEGAPKGS so make tracks their actual prerequisites.
+$(SETUPISO): $(SETUPUSB) $(SYSDOCRAW) tools/os88iso.py
+	python3 tools/os88iso.py -o $@ --boot-image $(SETUPUSB) --file README.TXT=$(SYSDOCRAW)
+
+$(MEGASETUPISO): $(MEGASETUPUSB) $(SYSDOCRAW) tools/os88iso.py
+	python3 tools/os88iso.py -o $@ --boot-image $(MEGASETUPUSB) --file README.TXT=$(SYSDOCRAW)
+
+$(IMG) $(SETUPIMG): $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSWIMP) $(SYSOPTIONAL) $(STIKAPPS) $(SYSTOOLS) $(STIKNOTESTXT) $(SYSROOT) $(SYSINST) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(LOGOVID) $(BUILD)/video.o88 $(SYSWALL) tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 1440 \
 		--boot $(BUILD)/boot.bin --kernel $(KERNFILE) \
 		$(DRIVERS) $(SYSAPPSARGS) $(SYSWIMPARGS) $(SYSWALLARGS) $(SYSOPTIONALARGS) $(STIKARGS) $(SYSTOOLSARGS) $(STIKNOTESARG) $(SYSROOTARG) $(SYSINST) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
-		$(SYSVIDARGS) $(APPDATAFOLDER) $(AUTOFOLDER) $(STIKNOTESOPT)
+		$(SYSVIDARGS) $(SETUPARG) $(APPDATAFOLDER) $(AUTOFOLDER) $(STIKNOTESOPT)
 
 # The 720KB 3.5" DD disk (SPEC.md 19). It is the geometry the machines
 # BETWEEN the two shipped ones have: an XT or AT fitted with a 3.5" DD drive,
@@ -5469,11 +5536,11 @@ $(IMG): $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSWIMP) $(SYSOPTI
 #
 # Same boot sector as the 360KB disk (see boot360.bin above): 9 spt, 2 heads,
 # 80 cylinders instead of 40, and the boot sector never counts cylinders.
-$(IMG720): $(BUILD)/boot360.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSWIMP) $(SYSOPTIONAL) $(STIKAPPS) $(SYSTOOLS) $(STIKNOTESTXT) $(SYSROOT) $(SYSINST) $(COREAPPS720) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(LOGOVID) $(BUILD)/video.o88 $(SYSWALL) tools/os88disk.py
+$(IMG720) $(SETUPIMG720): $(BUILD)/boot360.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSWIMP) $(SYSOPTIONAL) $(STIKAPPS) $(SYSTOOLS) $(STIKNOTESTXT) $(SYSROOT) $(SYSINST) $(COREAPPS720) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(LOGOVID) $(BUILD)/video.o88 $(SYSWALL) tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 720 \
 		--boot $(BUILD)/boot360.bin --kernel $(KERNFILE) \
 		$(DRIVERS) $(SYSAPPSARGS) $(SYSWIMPARGS) $(SYSWALLARGS) $(filter-out $(addprefix SYSTEM:,$(SYS720OMIT)),$(SYSOPTIONALARGS)) $(STIKARGS) $(SYSTOOLSARGS) $(STIKNOTESARG) $(SYSROOTARG) $(SYSINST) $(COREAPPSARGS720) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
-		$(SYSVIDARGS) $(APPDATAFOLDER) $(AUTOFOLDER) $(STIKNOTESOPT)
+		$(SYSVIDARGS) $(SETUPARG) $(APPDATAFOLDER) $(AUTOFOLDER) $(STIKNOTESOPT)
 
 # The 1.2MB 5.25" HD disk (SPEC.md 19). The geometry of the machine the 720KB
 # note above describes from the other side: an AT-class box - 286 and up, or a
@@ -5496,11 +5563,11 @@ $(IMG720): $(BUILD)/boot360.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSWIMP) $(S
 # Its OWN boot sector, unlike the pair above it: 15 spt is a different track
 # shape, and boot/boot.asm's whole knowledge of a disk is SPT and HEADS. See
 # build/boot120.bin's rule for why that is three sectors and not four.
-$(IMG120): $(BUILD)/boot120.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSWIMP) $(SYSOPTIONAL) $(STIKAPPS) $(SYSTOOLS) $(STIKNOTESTXT) $(SYSROOT) $(SYSINST) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(LOGOVID) $(BUILD)/video.o88 $(SYSWALL) tools/os88disk.py
+$(IMG120) $(SETUPIMG120): $(BUILD)/boot120.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSWIMP) $(SYSOPTIONAL) $(STIKAPPS) $(SYSTOOLS) $(STIKNOTESTXT) $(SYSROOT) $(SYSINST) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(LOGOVID) $(BUILD)/video.o88 $(SYSWALL) tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 1200 \
 		--boot $(BUILD)/boot120.bin --kernel $(KERNFILE) \
 		$(DRIVERS) $(SYSAPPSARGS) $(SYSWIMPARGS) $(SYSWALLARGS) $(SYSOPTIONALARGS) $(STIKARGS) $(SYSTOOLSARGS) $(STIKNOTESARG) $(SYSROOTARG) $(SYSINST) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
-		$(SYSVIDARGS) $(APPDATAFOLDER) $(AUTOFOLDER) $(STIKNOTESOPT)
+		$(SYSVIDARGS) $(SETUPARG) $(APPDATAFOLDER) $(AUTOFOLDER) $(STIKNOTESOPT)
 
 # ETHERTEST - the system disk with a SYSTEM.CFG that already asks for the
 # Ethernet driver (SPEC.md 72.9). Nothing is ticked by hand, which is what
@@ -6759,7 +6826,7 @@ $(BUILD)/ftpapps.img: $(FTPDFILES) tools/os88disk.py
 # clusters that geometry has do not hold MINES.O88 and JETBRAIN.F88 as well as
 # SPEC.md 70.9's parser, and §24.3 carries the arithmetic.
 #
-# SYS360SPC IS THE ONE SHIPPED IMAGE OFF THE IBM CLUSTER SIZE (SPEC.md
+# SYS360SPC gives the 360KB system and setup images smaller clusters (SPEC.md
 # 19.3.2): 512-byte clusters, a 3-sector FAT and the data area at LBA 14, which
 # takes this disk - the only full one - from 11KB free to 22KB by halving the
 # slack each of its files pays. IBM DOS 3.30 reads it correctly, because it
@@ -6768,11 +6835,11 @@ $(BUILD)/ftpapps.img: $(FTPDFILES) tools/os88disk.py
 # is what fails if this flag is lost, and autostart360.img below takes it too
 # because it is this disk plus four files.
 SYS360SPC := --spc 1
-$(IMG360): $(BUILD)/boot360.bin $(KERNFILE) $(DRIVERS360) $(SYSAPPS) $(STIKAPPS) $(STIKNOTESTXT) $(SYSROOT360) $(SYSINST) $(COREAPPS360) $(SYSLOGO) $(FACES360) $(FACELIC) $(SYSWALL360) tools/os88disk.py
+$(IMG360) $(SETUPIMG360): $(BUILD)/boot360.bin $(KERNFILE) $(DRIVERS360) $(SYSAPPS) $(STIKAPPS) $(STIKNOTESTXT) $(SYSROOT360) $(SYSINST) $(COREAPPS360) $(SYSLOGO) $(FACES360) $(FACELIC) $(SYSWALL360) tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 360 $(SYS360SPC) \
 		--boot $(BUILD)/boot360.bin --kernel $(KERNFILE) \
 		$(DRIVERS360) $(SYSAPPSARGS) $(SYSWALL360ARGS) $(STIKARGS) $(STIKNOTESARG) $(SYSROOTARG360) $(SYSINST) $(COREAPPSARGS360) $(SYSLOGOARG) $(FACESARG360) \
-		$(APPDATAFOLDER) $(AUTOFOLDER) $(STIKNOTESOPT)
+		$(SETUPARG) $(APPDATAFOLDER) $(AUTOFOLDER) $(STIKNOTESOPT)
 
 # AUTOSTARTTEST - the LINKS and AUTOSTART gate's disk (SPEC.md 26.10): the
 # shipped 360KB system disk plus \AUTOSTRT holding a link to the Task Manager
@@ -7683,8 +7750,8 @@ xtmp3: x3xt
 
 # INSTALL (SPEC.md 117): the setup wizard, in the root of every kern_big
 # system disk ($(SYSINST)). It installs nothing itself - OSAPI_DRV_USE and
-# HDD.DRV's HDV_TOOL reach the Control Panel's own engine - so its only
-# dependencies are the SDK and the two shared includes.
+# HDD.DRV's HDV_TOOL reach the Control Panel's own engine - so the package supplies
+# the pages, artwork and input handling for that engine.
 #
 # THE RELEASE is the first line of apps/install/OS88VER.TXT (SPEC.md 117.10.1),
 # which the release skill writes, and INURL is where the published tree is
@@ -7702,12 +7769,15 @@ INURLBASE := http://os8088.com/net/
 INURL := $(INURLBASE)big/
 INMEGAURL := $(INURLBASE)mega/
 INEMUURL := $(INURLBASE)emu/
-$(BUILD)/install.bin: apps/install/install.asm apps/os88api.inc apps/os88ui.inc \
+IN_SRC := apps/install/install.asm $(wildcard apps/install/*.inc)
+IN_INC := -I apps/install/ -I apps/ -I drivers/httpfs/ -I drivers/net/
+
+$(BUILD)/install.bin: $(IN_SRC) apps/os88api.inc apps/os88ui.inc \
                       apps/os88dec.inc apps/os88link.inc apps/os88data.inc \
                       drivers/httpfs/hfpkg.inc drivers/net/netpkg.inc \
                       apps/os88sock.inc apps/install/OS88VER.TXT | $(BUILD)
 	$(NASM) -f bin -w+error --before "[map all $(BUILD)/install.map]" \
-		-I apps/ -I drivers/httpfs/ -I drivers/net/ -D"IN_REL='$(INREL)'" \
+		$(IN_INC) -D"IN_REL='$(INREL)'" \
 		-D"IN_URL='$(INURL)'" -o $@ apps/install/install.asm
 	@echo "install: $(call FILESIZE,$@) bytes"
 
@@ -7716,12 +7786,12 @@ $(BUILD)/install.bin: apps/install/install.asm apps/os88api.inc apps/os88ui.inc 
 # ONE RECIPE, TWO FILES: the map is a row's want (tests/netinst.py), and as a
 # side product with no rule of its own a tree build that named it before the
 # .o88 stopped on "No rule to make target" (tools/os88soak.py's frozen tree).
-$(BUILD)/install-gate.bin $(BUILD)/install-gate.map &: apps/install/install.asm apps/os88api.inc apps/os88ui.inc \
+$(BUILD)/install-gate.bin $(BUILD)/install-gate.map &: $(IN_SRC) apps/os88api.inc apps/os88ui.inc \
                            apps/os88dec.inc apps/os88link.inc apps/os88data.inc \
                            drivers/httpfs/hfpkg.inc drivers/net/netpkg.inc \
                            apps/os88sock.inc apps/install/OS88VER.TXT | $(BUILD)
 	$(NASM) -f bin -w+error --before "[map all $(BUILD)/install-gate.map]" \
-		-I apps/ -I drivers/httpfs/ -I drivers/net/ \
+		$(IN_INC) \
 		-D"IN_REL='$(INREL)'" -D"IN_URL='http://10.0.2.2:8096/net/'" \
 		-o $(BUILD)/install-gate.bin apps/install/install.asm
 
@@ -7756,18 +7826,18 @@ $(BUILD)/nettree/emu/OS88.IDX: $(BUILD)/emu.img $(APPSIMG) $(WIN16IMG) apps/inst
 	python3 tools/os88nettree.py $(BUILD)/emu.img $(APPSIMG) $(WIN16IMG) \
 		apps/install/OS88VER.TXT $(BUILD)/nettree/emu
 
-$(BUILD)/install.o88: $(BUILD)/install.bin tools/os88pkg.py $(PKGZSTAMP)
-	$(OS88PKG) $(BUILD)/install.bin -o $@
+$(BUILD)/install.o88: $(BUILD)/install.bin tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP)
+	$(OS88PKGB) $(BUILD)/install.bin -o $@
 
 # ...and kern_emu's (SPEC.md 117.10.2), $(MEGAINST)'s shape: the same source
 # asking the emu tree, in a folder of its own so it lands as INSTALL.O88
-$(EMUDIR)/apps/install.bin: apps/install/install.asm apps/os88api.inc apps/os88ui.inc \
+$(EMUDIR)/apps/install.bin: $(IN_SRC) apps/os88api.inc apps/os88ui.inc \
                             apps/os88dec.inc apps/os88link.inc apps/os88data.inc \
                             drivers/httpfs/hfpkg.inc drivers/net/netpkg.inc \
                             apps/os88sock.inc apps/install/OS88VER.TXT | $(BUILD)
 	@mkdir -p $(EMUDIR)/apps
 	$(NASM) -f bin -w+error --before "[map all $(EMUDIR)/apps/install.map]" \
-		-I apps/ -I drivers/httpfs/ -I drivers/net/ -D"IN_REL='$(INREL)'" \
+		$(IN_INC) -D"IN_REL='$(INREL)'" \
 		-D"IN_URL='$(INEMUURL)'" -o $@ apps/install/install.asm
 
 $(EMUINST): $(EMUDIR)/apps/install.bin tools/os88pkg.py $(PKGZSTAMP)
@@ -12205,7 +12275,7 @@ RUNCPMDIR := $(BUILD)/runcpm-disk
 # so no later wave adds a file the build does not know.
 RUNCPMSRC := apps/runcpm/rcterm.c apps/runcpm/rccpm.c apps/runcpm/rcfs.c \
              apps/runcpm/rcabout.c
-RUNCPMINC := apps/runcpm/rcz80.inc apps/runcpm/rcmem.inc apps/runcpm/rcband.inc
+RUNCPMINC := apps/runcpm/rc8080.inc apps/runcpm/rcz80.inc apps/runcpm/rcmem.inc apps/runcpm/rcband.inc
 RUNCPMHOST := apps/runcpm/build.sh apps/runcpm/hosttest/os88.h \
               apps/runcpm/hosttest/rcuitest.c apps/runcpm/hosttest/rcfstest.c \
               apps/runcpm/hosttest/rcmemtest.asm \
@@ -14079,7 +14149,7 @@ xt-lemmings: $(IMG360) $(BUILD)/lemmings360.img
 # os88disk.py has no long-name handling and fails hard rather than truncating.
 FROTZSRC := apps/frotz/frotz.asm apps/frotz/zbss.inc apps/frotz/zmem.inc \
             apps/frotz/ztext.inc apps/frotz/zobj.inc apps/frotz/zdict.inc \
-            apps/frotz/zwin.inc apps/frotz/zwin6.inc apps/frotz/zpic.inc \
+            apps/frotz/zwin.inc apps/frotz/zreader.inc apps/os88alt.inc apps/frotz/zwin6.inc apps/frotz/zpic.inc \
             apps/frotz/zsnd.inc apps/frotz/zio.inc apps/frotz/zexec.inc
 
 $(BUILD)/frotz.bin: $(FROTZSRC) apps/os88api.inc apps/os88ui.inc \
@@ -17001,7 +17071,7 @@ MEGAPKGS := $(MEGAAPPDIR)/video.o88 $(MEGAAPPDIR)/audio.o88 \
             $(MEGAAPPDIR)/realdmg.o88 $(MEGAAPPDIR)/taskmgr.o88 \
             $(MEGAAPPDIR)/arcade.o88 $(MEGAAPPDIR)/win16.o88 \
             $(MEGAAPPDIR)/sheet.o88 $(MEGAAPPDIR)/waverack.o88 \
-            $(MEGAAPPDIR)/wallimp.o88
+            $(MEGAAPPDIR)/wallimp.o88 $(MEGAAPPDIR)/install.o88
 MEGABASE = $(patsubst $(MEGAAPPDIR)/%,$(BUILD)/%,$(MEGAPKGS))
 # ...and the substitution, ONE IDIOM for every list a kern_mega disk names
 # (SMALLSUB's): the mega arm of any package that has one, everything else as
@@ -17085,19 +17155,19 @@ $(MEGAAPPDIR)/midirack.o88: $(MEGAAPPDIR)/midirack.bin $(BUILD)/mrfaces.bin tool
 	$(OS88PKG) $(MEGAAPPDIR)/midirack.bin -o $@ --part $(BUILD)/mrfaces.bin
 
 # ...and kern_mega's INSTALL (SPEC.md 117.10.2): the same source, asking the
-# mega tree. Not an arm in $(MEGAPKGS)'s sense - nothing in it is -DPKG_MEGA,
-# only the address differs - so it rides the system disks' roots by name
+# mega tree and naming matching software media. It rides the system disks'
+# roots by name.
 MEGAINST := $(MEGAAPPDIR)/install.o88
-$(MEGAAPPDIR)/install.bin: apps/install/install.asm apps/os88api.inc apps/os88ui.inc \
+$(MEGAAPPDIR)/install.bin: $(IN_SRC) apps/os88api.inc apps/os88ui.inc \
                            apps/os88dec.inc apps/os88link.inc apps/os88data.inc \
                            drivers/httpfs/hfpkg.inc drivers/net/netpkg.inc \
-                           apps/os88sock.inc apps/install/OS88VER.TXT | $(BUILD)
+                           apps/os88sock.inc apps/install/OS88VER.TXT Makefile | $(BUILD)
 	@mkdir -p $(MEGAAPPDIR)
 	$(NASM) -f bin -w+error --before "[map all $(MEGAAPPDIR)/install.map]" \
-		-I apps/ -I drivers/httpfs/ -I drivers/net/ -D"IN_REL='$(INREL)'" \
-		-D"IN_URL='$(INMEGAURL)'" -o $@ apps/install/install.asm
+		$(IN_INC) -D"IN_REL='$(INREL)'" \
+		-DPKG_MEGA -D"IN_URL='$(INMEGAURL)'" -o $@ apps/install/install.asm
 
-$(MEGAINST): $(MEGAAPPDIR)/install.bin tools/os88pkg.py $(PKGZSTAMP)
+$(MEGAAPPDIR)/install.o88: $(MEGAAPPDIR)/install.bin tools/os88pkg.py $(PKGZSTAMP)
 	$(OS88PKG) $(MEGAAPPDIR)/install.bin -o $@
 
 # XTMP3's arm (SPEC.md 121): the PC speaker's and the Covox's protected-mode
@@ -17219,7 +17289,7 @@ MEGASRC := $(KERNEL_SRC) $(KERNEL_INC) kerndos/kdos.asm $(KERNDOS_INC) \
 # bytes, which failed `mega-dispseam`'s private tree in a whole-tier soak -
 # and no budget binds a knob build (the KERN_BUDGET note above $(KNOBS))
 #> [Kernels] mega :: kern_mega (286+ protected mode) and its system and apps disks into build/megak/
-mega: $(BUILD)/mega.img $(BUILD)/mega120.img $(BUILD)/megaapps.img $(BUILD)/megaapps120.img \
+mega: $(BUILD)/mega.img $(BUILD)/mega120.img $(MEGASETUPIMGS) $(BUILD)/megaapps.img $(BUILD)/megaapps120.img \
       $(BUILD)/megawin16.img $(BUILD)/megawin16-120.img $(BUILD)/megaxtmp3.img $(BUILD)/megaxtmp3-120.img \
       $(BUILD)/arcrelmega.img $(BUILD)/arcrelmega120.img \
       $(BUILD)/kernel.bin tests/megaseg.txt tools/os88megaseg.py
@@ -17249,40 +17319,42 @@ MEGATOOLSARGS = SYSTEM:$(BUILD)/syscheck.o88 SYSTEM:$(MEGADIR)/fscheck.drv
 MEGADRIVERS = $(if $(filter $(BUILD)/ether.drv,$(DRIVERS)),,$(error \
     MEGADRIVERS expects $(BUILD)/ether.drv in DRIVERS - SPEC.md 72.25))$(filter-out \
     %/coldhma.sys %/xmem.drv %/lightpen.drv,$(DRIVERS))
-$(BUILD)/mega.img: KMODDIR := $(MEGADIR)
+$(BUILD)/mega.img $(MEGASETUPIMG): KMODDIR := $(MEGADIR)
+# The ordinary images assemble the shared kernel/boot/DOS inputs; the setup
+# twins wait for that build and reuse its outputs.
+$(MEGASETUPIMG): $(BUILD)/mega.img
 #
 # **ITS DOS.O88 IS kern_mega's OWN** - the same sources assembled with -DDOS_MEGA and kern_dos with
 # -DKD_MEGA, into $(MEGADIR)/kdos/, so the shipped $(SYSROOT) stays
 # byte-identical and a copy carried to the other kernel refuses in a sentence.
-$(BUILD)/mega.img: $(MEGADRIVERS) $(MEGAINST) $(call MEGASUB,$(SYSAPPS) $(SYSWIMP)) $(call MEGASUB,$(SYSOPTIONAL)) $(STIKAPPS) $(STIKNOTESTXT) $(call MEGASUB,$(COREAPPS)) $(SYSDOC) $(SYSLOGO) \
+$(BUILD)/mega.img $(MEGASETUPIMG): $(MEGADRIVERS) $(MEGAINST) $(call MEGASUB,$(SYSAPPS) $(SYSWIMP)) $(call MEGASUB,$(SYSOPTIONAL)) $(STIKAPPS) $(STIKNOTESTXT) $(call MEGASUB,$(COREAPPS)) $(SYSDOC) $(SYSLOGO) \
                    $(FACES) $(FACELIC) $(SYSWALL) tools/os88disk.py $(MEGASRC)
-	@$(MAKE) BUILD=$(MEGADIR) KERN_MEGA=1 $(if $(NOKZIP),NOKZIP=1) $(MEGADIR)/boot.bin $(MEGADIR)/boothd.sys \
-		$(MEGADIR)/kdos/DOS.O88
-	@$(MAKE) KMODDIR=$(BUILD) $(BUILD)/syscheck.o88
+	@$(if $(SETUPARG),:,$(MAKE) BUILD=$(MEGADIR) KERN_MEGA=1 $(if $(NOKZIP),NOKZIP=1) $(MEGADIR)/boot.bin $(MEGADIR)/boothd.sys $(MEGADIR)/kdos/DOS.O88)
+	@$(if $(SETUPARG),:,$(MAKE) KMODDIR=$(BUILD) $(BUILD)/syscheck.o88)
 	python3 tools/os88disk.py -o $@ --size 1440 \
 		--boot $(MEGADIR)/boot.bin --kernel $(MEGADIR)/$(KERNNAME) \
 		$(MEGADRIVERS) $(MEGATOOLSARGS) $(MEGASYSAPPSARGS) $(addprefix SYSTEM:,$(call MEGASUB,$(SYSWIMP))) $(SYSWALLARGS) $(MEGASYSOPTARGS) $(STIKARGS) $(STIKNOTESARG) $(MEGAINST) APPS:$(MEGADIR)/kdos/DOS.O88 $(MEGACOREARGS) $(SYSDOC) \
-		$(SYSLOGOARG) $(FACESARG) $(APPDATAFOLDER) $(AUTOFOLDER) $(STIKNOTESOPT)
+		$(SYSLOGOARG) $(FACESARG) $(SETUPARG) $(APPDATAFOLDER) $(AUTOFOLDER) $(STIKNOTESOPT)
 
 # ...and the 1.2MB 5.25" HD twin (kern_mega's
 # system disk is 1.2MB and 1.44MB only - every machine that can run it has an
 # AT's 500 kbps controller, and a 360KB or 720KB disk would leave a protected-
 # mode program no room). The same files; its own boot sector, 15 spt being a
 # different track (build/boot120.bin's rule)
-$(BUILD)/mega120.img: KMODDIR := $(MEGADIR)
+$(BUILD)/mega120.img $(MEGASETUP120): KMODDIR := $(MEGADIR)
+$(MEGASETUP120): $(BUILD)/mega120.img
 # ORDER-ONLY on the 1.44MB disk: both recipes run a sub-make into the same
 # $(MEGADIR), and two of them at once under -j race on one DOS.O88 (os88pkg
 # reading a file the other is still writing reads it as 0 bytes)
 $(BUILD)/mega120.img: | $(BUILD)/mega.img
-$(BUILD)/mega120.img: $(MEGADRIVERS) $(MEGAINST) $(call MEGASUB,$(SYSAPPS) $(SYSWIMP)) $(call MEGASUB,$(SYSOPTIONAL)) $(STIKAPPS) $(STIKNOTESTXT) $(call MEGASUB,$(COREAPPS)) $(SYSDOC) $(SYSLOGO) \
+$(BUILD)/mega120.img $(MEGASETUP120): $(MEGADRIVERS) $(MEGAINST) $(call MEGASUB,$(SYSAPPS) $(SYSWIMP)) $(call MEGASUB,$(SYSOPTIONAL)) $(STIKAPPS) $(STIKNOTESTXT) $(call MEGASUB,$(COREAPPS)) $(SYSDOC) $(SYSLOGO) \
                    $(FACES) $(FACELIC) $(SYSWALL) tools/os88disk.py $(MEGASRC)
-	@$(MAKE) BUILD=$(MEGADIR) KERN_MEGA=1 $(if $(NOKZIP),NOKZIP=1) $(MEGADIR)/boot120.bin $(MEGADIR)/boothd.sys \
-		$(MEGADIR)/kdos/DOS.O88
-	@$(MAKE) KMODDIR=$(BUILD) $(BUILD)/syscheck.o88
+	@$(if $(SETUPARG),:,$(MAKE) BUILD=$(MEGADIR) KERN_MEGA=1 $(if $(NOKZIP),NOKZIP=1) $(MEGADIR)/boot120.bin $(MEGADIR)/boothd.sys $(MEGADIR)/kdos/DOS.O88)
+	@$(if $(SETUPARG),:,$(MAKE) KMODDIR=$(BUILD) $(BUILD)/syscheck.o88)
 	python3 tools/os88disk.py -o $@ --size 1200 \
 		--boot $(MEGADIR)/boot120.bin --kernel $(MEGADIR)/$(KERNNAME) \
 		$(MEGADRIVERS) $(MEGATOOLSARGS) $(MEGASYSAPPSARGS) $(addprefix SYSTEM:,$(call MEGASUB,$(SYSWIMP))) $(SYSWALLARGS) $(MEGASYSOPTARGS) $(STIKARGS) $(STIKNOTESARG) $(MEGAINST) APPS:$(MEGADIR)/kdos/DOS.O88 $(MEGACOREARGS) $(SYSDOC) \
-		$(SYSLOGOARG) $(FACESARG) $(APPDATAFOLDER) $(AUTOFOLDER) $(STIKNOTESOPT)
+		$(SYSLOGOARG) $(FACESARG) $(SETUPARG) $(APPDATAFOLDER) $(AUTOFOLDER) $(STIKNOTESOPT)
 
 # MEGACDTEST - kern_mega's CD-ROM machine disks (SPEC.md 119.7):
 # build/mega.img's files with a SYSTEM.CFG that wants SOUND.DRV (bit
@@ -19999,6 +20071,25 @@ ifeq ($(KNOBS),)
 test-fast: $(if $(wildcard $(USBIMG)),$(USBIMG))
 endif
 
+# The live tree supplies the full-size story, CP/M and artwork collections.
+# These release-disk extras sit beside their software in the installed layout.
+SETUP_EXTRAS := $(addprefix VBATTLE:$(BUILD)/,vbattle.o88 vbattled.o88 BATTLE.VBT \
+                    vbvga/BATTLEV.VBT vbherc/BATTLEH.VBT) \
+                BORATYPE:apps/boratype/HELP.TXT DOCS/1942:apps/1942/README.TXT \
+                MEDIA:$(WRDEMO)/CREDITS.TXT WEAVE:$(BUILD)/wcat/1440/CATALOG.TXT
+SETUPDISK_TOOLS := tools/os88setupdisk.py tools/os88disk.py tools/os88ship.py \
+                   tools/os88fat.py tools/os88httpdrv.py tools/os88nettree.py \
+                   tools/os88lnk.py tools/os88flush.py
+$(SETUPUSB): $(SETUPIMG) $(APPSIMG)
+$(SETUPUSB): SETUP_BASE := $(SETUPIMG) --apps $(APPSIMG)
+$(MEGASETUPUSB): $(MEGASETUPIMG) $(BUILD)/megaapps.img $(MEGAPKGS)
+$(MEGASETUPUSB): SETUP_BASE := $(MEGASETUPIMG) --apps $(BUILD)/megaapps.img
+$(MEGASETUPUSB): SETUP_VARIANTS := $(addprefix --variant ,$(MEGAPKGS))
+$(SETUPUSB) $(MEGASETUPUSB): $(USBIMG) $(BUILD)/mbr.bin $(SETUPDISK_TOOLS) \
+                              $(foreach f,$(SETUP_EXTRAS),$(word 2,$(subst :, ,$(f))))
+	python3 tools/os88setupdisk.py -o $@ --setup $(SETUP_BASE) --live $(USBIMG) \
+		--mbr $(BUILD)/mbr.bin $(SETUP_VARIANTS) $(SETUP_EXTRAS)
+
 # --- THE BROWSER'S IMAGE: THE SAME VOLUME ON kern_emu (SPEC.md 80.7) ----------
 # build/os8088-emu-usb.img is $(USBIMG) with three things changed and nothing
 # else: the kernel and its two boot sectors are $(EMUDIR)'s, the drivers are
@@ -20150,8 +20241,12 @@ $(BUILD)/livepayload.txt: Makefile livepayload-force | $(BUILD)
 
 # Discover built images and attached floppy/USB/CD media without building.
 .PHONY: imager
+# The macOS writer reads diskutil's plist output. A third-party Python with
+# missing expat bindings cannot inventory devices, so try the system Python.
 imager:
-	@python3 tools/os88imager.py --images "$(BUILD)"
+	@imager_py=python3; \
+	if ! "$$imager_py" -c 'import plistlib' >/dev/null 2>&1 && [ -x /usr/bin/python3 ]; then imager_py=/usr/bin/python3; fi; \
+	exec "$$imager_py" tools/os88imager.py --offer-build --images "$(BUILD)"
 
 # `make combo` -> build/combo.img: ONE 360KB bootable disk with the system,
 # every application AND the four benchmarks on it.

@@ -18,8 +18,8 @@ modk_hdr:
 
 ; -----------------------------------------------------------------------------
 ; dkx_hook / dkx_unhook - take dock.inc's dkv over, and give it back
-; in:  nothing; the graphics lock is held by dock_apply's caller (bdk_apply's
-;      is the boot), so no operation can be executing while the table is
+; in:  nothing; called during boot or with the graphics lock held by dock_apply's
+;      caller, so no operation can be executing while the table is
 ;      rewritten (SPEC.md 30.5)
 ; out: CF = 0; every register preserved
 ;

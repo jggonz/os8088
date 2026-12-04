@@ -185,23 +185,13 @@ hd_tool_need:
     mov ax, [es:6]              ; the entry the dispatcher will call
     mov [hd_tent], ax
 
-    push cs                     ; HDT_INIT: WHO WE ARE - our own segment, not
-    pop dx                      ; [hd_tseg], which is the segment we have just
-    mov cx, DRV_ORG + PKG_DISP  ; ...and where OUR dispatcher is in it, which
-                                ; is not PKG_DISP when this image runs from
-                                ; the HMA: assembled at DRV_ORG = C000h there
-                                ; (SPEC.md 2.10.8), so it is C00Ch. A tool
-                                ; that assumed 000Ch called into the pool's
-                                ; next block down on its first service call -
-                                ; the Hard Disk page's freeze on a 286
-    mov bx, hd_svc              ; filled and is the tool's. Getting that wrong
-    mov al, HDT_INIT            ; is silent: the tool builds a far pointer to
-    call hd_tool_call           ; ITSELF, every service call lands on its own
-    jc .freefail                ; dispatcher with hd_svc's offset in BP, runs
-                                ; whatever is at that offset in ITS image, and
-                                ; returns. No fault, no hang - just a device
-                                ; table that never syncs and a window that
-                                ; never opens
+    mov dx, cs                  ; HDT_INIT: the far dispatcher runs in CS
+    mov si, ds                  ; callbacks and their heap claims use DS
+    mov cx, DRV_ORG + PKG_DISP  ; the resident dispatcher is C00Ch in the HMA
+    mov bx, hd_svc
+    mov al, HDT_INIT
+    call hd_tool_call
+    jc .freefail
 
     call hd_tool_back
     clc

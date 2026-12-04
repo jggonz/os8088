@@ -2,8 +2,8 @@
 
 Install puts os8088 on a hard disk, so the machine starts without a floppy.
 On a machine that already starts from its hard disk, it upgrades the copy
-there and keeps your own files. It installs from your floppies, or, on a
-machine with a network card, straight from the os8088 website.
+there and keeps your own files. You can install from USB, CD or floppies.
+Machines with a network card can also install from the os8088 website.
 
 It walks you through one page at a time: it asks where to install from,
 switches the hard disk driver on, finds the disks, asks which partition to
@@ -19,13 +19,74 @@ Double-click **INSTALL.O88** in the root of the system disk, or click
 disk the machine started from. It is also in the root of a hard disk that
 Install has set up, which is where you start an upgrade from.
 
-Install needs a hard disk, and either the system disk and the apps disk or a
-network connection: the Ethernet driver ([[ETHER.DRV]]) loaded with a working
-card. It runs on any machine whose system disk carries it.
+Install needs a destination hard disk and local installation media or a
+network connection through the Ethernet driver ([[ETHER.DRV]]). It runs on
+any machine whose system disk carries it.
 
-## The pages
+## Booting graphical Setup
 
-Each page has three buttons along the bottom. **Next** goes on, **Back**
+Put the `SETUP` image for your floppy size in drive A and boot it. For
+example, use `1440K/SETUP144.IMG` for the 8088 edition or
+`1440K/286-PLUS/SETUP144.IMG` for the protected-mode edition on a 286 or
+later with at least 1 MB. Both start directly in Setup. Leave the disk in A
+until Setup asks you to swap it or restart.
+
+A legacy BIOS can also start Setup from a USB drive or CD. For real mode,
+write `LIVE/SETUPUSB.IMG` to the USB drive or burn `LIVE/SETUP.ISO` to
+a CD. The protected-mode versions are in `LIVE/286-PLUS/`. Choose
+**Install from this Setup USB or CD** to copy the full software library,
+including the story collection, CP/M software, music, pictures and demo battles.
+Pick a separate hard disk for the installation. Setup copies everything in one
+pass, with no floppy swaps or network connection.
+
+On a floppy, choose the Setup disk alone for the core system, or add the `APPS` disk
+from the same release folder. The media page gives its exact filename.
+A second drive can hold the apps disk during installation. With one drive,
+wait for the swap prompt.
+
+On a floppy, **Choose application disks** lists the optional software disks
+in your release for this disk size and processor edition. Use N/P to highlight
+a disk and T or a click to check or uncheck it. Each disk title includes the image filename, and the
+highlighted disk’s release folder appears below the list. Activate
+**More disks...** to see the next group. Enter accepts all your checks.
+Leave every box clear to go straight to hard disk selection.
+
+Select the hard disk and partition and review whether Setup will keep the
+existing files or erase the partition. After the system and any companion
+apps are installed, Setup asks for each checked disk in order. The heading
+names the image to insert, and the release folder appears below it. Insert
+that floppy in A or B, or mount its image in the emulator's floppy drive,
+and choose **Continue**. A wrong disk leaves
+the prompt open. **Skip** moves to the next checked disk.
+
+Setup merges each disk's files and folders into the installed volume.
+If two disks contain a file with the same path, the later disk's copy wins.
+The system and boot files use the installer’s usual protections.
+
+The highlighted step at the left shows your progress. The double-outlined button at
+the bottom shows what Enter will do.
+
+The driver page reports the active display. Read each row from left to right
+for the hardware name, what Setup found, and its startup setting. Use
+N or P to select a row, and B to go back. A mouse or the arrow keys
+can also navigate when the OS routes them to the window. T or a click
+cycles through **Keep**, **On** and **Off**. **Keep** preserves the installed setting or the system default.
+**Available** means the driver file is on your source disk. **Detected**
+means a running driver reported the hardware. The help line describes
+the hardware each driver supports.
+
+With a network driver and working sockets, Setup also offers **The Wire**
+after copying the system. Choose **Open The Wire**, select a package, choose
+**Add to Disk**, then choose your installed hard disk. Setup closes when The Wire opens. When
+you are ready to boot the installed system, choose **Restart** from the
+System menu. On the source page,
+**Look for an Ethernet card** asks the OS to try its Ethernet driver when
+one is not already running.
+
+## Installing from the desktop
+
+The installer also fills the screen when opened from the desktop or Control
+Panel. Each page has three buttons along the bottom. **Next** goes on, **Back**
 goes to the page before, and **Cancel** stops. Nothing is written to the hard
 disk until you click **Install** on the last of the four steps.
 
@@ -47,12 +108,12 @@ cannot use is greyed, and its line says why. The line under the list tells
 you what will happen to the one you picked, and says when os8088 is already
 on it.
 
-On Step 3, **Keep them, and upgrade os8088** replaces the system and the
-programs and leaves your own files and settings alone. **Erase it and install
-fresh** deletes everything on the partition first. If there is nothing on
-the partition, only Erase is offered. If the machine started from that
-partition, only Keep is offered: start from the floppy if you want to erase
-it.
+On Step 3, **Keep files and upgrade os8088** replaces the system and the
+programs and leaves your own files and settings alone. **Format for a fresh
+install** deletes everything on the partition first. If there is nothing on
+the partition, only the fresh install is offered. If the machine started from
+that partition, only keeping the files is offered: start from the floppy if
+you want to erase it.
 
 ![Step 3, for a partition that holds files.](shot:install-mode){right}
 
@@ -117,9 +178,12 @@ machine starts skips it once.
 
 | Key | What it does |
 |---|---|
-| Enter | The same as the default button, **Next** |
+| Enter | Activate the highlighted action |
 | Esc | **Cancel** |
-| Up, Down | Move the choice on the pages that have one |
+| N, P | Select the next or previous choice |
+| B | Go back one page |
+| T | Cycle the selected startup driver setting |
+| Up, Down | Move the choice when the OS passes arrow keys to Install |
 
 ## Good to know
 

@@ -80,7 +80,7 @@ INCLUDE = re.compile(r'^\s*%include\s+"([^"]+)"')
 LABEL = re.compile(r"^[A-Za-z_.$@?][\w.$@?#~]*:\s*")
 MINREASON = 30
 MEGA_IMGS = ("megaapps.img", "megaapps120.img")
-SYSTEM_DISKS = ("mega.img", "mega120.img")
+SYSTEM_DISKS = ("mega.img", "mega120.img", "megasetup.img", "megasetup120.img")
 # An arm whose shipped build rides a floppy of ITS OWN rides kern_mega's twin
 # of it instead of megaapps: ARCADE's release disks are arcrel*.img, and the
 # owner chose a twin for the arm (2026-11-05, ARCADE-MEGA-PLAN 2.1); WIN16
@@ -90,6 +90,7 @@ SYSTEM_DISKS = ("mega.img", "mega120.img")
 OWN_DISKS = {"ARCADE.O88": ("arcrelmega.img", "arcrelmega120.img"),
              "WIN16.O88": ("megawin16.img", "megawin16-120.img"),
              "XTMP3.O88": ("megaxtmp3.img", "megaxtmp3-120.img"),
+             "INSTALL.O88": SYSTEM_DISKS,
              "WALLIMP.O88": SYSTEM_DISKS}  # SYSTEM/WALLIMP.O88 (§136.12.8)
 
 
@@ -525,7 +526,7 @@ def disks(megapkgs):
         if os.path.isfile(a):
             nm = (p[:8] + ".O88").upper()
             want[nm] = (read_bytes(a), os.path.getmtime(a))
-    for img in MEGA_IMGS + tuple(i for t in OWN_DISKS.values() for i in t):
+    for img in dict.fromkeys(MEGA_IMGS + tuple(i for t in OWN_DISKS.values() for i in t)):
         path = os.path.join(ROOT, BUILD, img)
         if not os.path.isfile(path) or not want:
             continue
@@ -538,14 +539,13 @@ def disks(megapkgs):
             continue                    # stale: `make mega` decides
         with open(path, "rb") as f:
             v = Vol(f.read(), img)
-        required_folder = "SYSTEM/" if img in SYSTEM_DISKS else ""
         found = set()
         for folder, name11, attr, clus, size in v.walk():
             nm = (name11[:8].decode("ascii", "replace").strip() + "." +
                   name11[8:].decode("ascii", "replace").strip()).upper()
             if nm not in want or (own and nm not in own):
                 continue
-            if required_folder and folder != required_folder:
+            if img in SYSTEM_DISKS and folder != ("" if nm == "INSTALL.O88" else "SYSTEM/"):
                 continue
             found.add(nm)
             eq(contents(v, clus)[:size], want[nm][0],
@@ -555,7 +555,7 @@ def disks(megapkgs):
             if not own and nm in OWN_DISKS:
                 continue                # (on its twin, checked there)
             check(nm in found,
-                  "megapkg: %s carries no %s%s" % (img, required_folder, nm),
+                  "megapkg: %s carries no %s in its designated folder" % (img, nm),
                   why="the package must be available on its designated kern_mega disk",
                   got="absent", want="the arm")
 

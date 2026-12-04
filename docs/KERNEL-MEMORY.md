@@ -17,6 +17,20 @@ below were read off the tool at the last bless.
 
 ## The rules — THREE sentences, THREE quantities (and kern_mega's own)
 
+The CGA desktop defaults (§11.95 and §30.5) keep one inset word per
+window so paint, hit testing and damage can read the live geometry while
+the system disk is out. Against `82e81d2c5`, big adds 126 bytes of
+`.text`, nine of `.cold` and 24 of window records. Small adds 142, one
+and 12 bytes respectively. The resident footprints remain 95,232 bytes on
+big and emu, 56,832 on small and 61,952 on mega. Initial dock selection
+runs in the transient boot overlay before any windows exist. Live window
+refitting on a settings change stays in the Control Panel.
+
+NEC XT-family recognition (§60.1) adds 16 bytes to the temporary boot
+overlay. Against `82e81d2c5`, `kernsize.py --json -DKERN_BIG` gives
+2,082 → 2,098 overlay bytes and the same 95,232 resident bytes. The
+capability uses a spare bit in the existing CPU feature byte.
+
 The CGA window and standard button side strokes (§11.95.3 and §13.8)
 share a resident four-strip painter. The displayed window owns an extra
 column outside the snapped client, so drag damage and clipping need the
@@ -1146,12 +1160,6 @@ was set with `push ds / pop es`. Both assemble and both write the wrong
 segment. Every migration has to be checked for three shapes — field accesses,
 bare dereferences of an advanced pointer, and string operations whose segment
 came from DS.
-
-§39.4’s five monochrome tones use the existing two 256-byte packed-blit
-tables in `.lowbss`. The even-x and odd-x results occupy opposite ends of
-each table entry. Against `7b1a6345d`, `.text` grows by 56 bytes on big
-and 36 on small. The rounded footprints stay at 94,720 and 56,832 bytes
-respectively. Small’s heap still starts at `0x0E40`.
 
 **A diagnostic buffer belongs in `.lowbss` on the first day.** The disk trace
 ring (`dsk_dbg_trc`, §18.94.4) is 1,600 bytes of zeros written at two sites

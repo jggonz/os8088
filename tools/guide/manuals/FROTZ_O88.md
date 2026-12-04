@@ -77,6 +77,20 @@ for a single key.
 
 You can resize the Frotz window. New text wraps to the new width at once.
 
+## Reading scrollback on CGA
+
+Choose **Story > Read Scrollback** or press `Alt+Enter` to read the story
+text across the whole CGA screen. The story pauses and the reader opens at
+the latest text. Press the up or down arrow to move one line, `Page Up` or
+`Page Down` to move 25 lines, and `Home` or `End` to reach the oldest or
+latest text. Press `Esc` or `Alt+Enter` to resume playing. The window keeps
+its place.
+
+If text tears or repeats as you scroll on a CGA-compatible card, press
+`F2` to have Frotz redraw the same text. Press `F2` again to switch back
+to hardware scrolling. The reader is available for story versions 1–5, 7
+and 8 when Frotz has enough memory to keep the scrollback.
+
 ## Saving and restoring a game
 
 Save and restore with the story's own commands.
@@ -127,6 +141,7 @@ close the window.
 | Item | What it does |
 |---|---|
 | Start Transcript / Stop Transcript | Starts or stops a written copy of the game in `SCRIPT.TXT` |
+| Read Scrollback (CGA) | Pauses the story and opens the full-screen reader |
 
 Many stories have a `script` command that keeps a written copy of the game,
 which on old computers went to the printer, and `unscript` to stop it.

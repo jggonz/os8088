@@ -2355,10 +2355,9 @@ fm_cls:     dw fm_cls_end - fm_cls, WF_SIZABLE
             dw fm_ondrag_x          ; tells the two apart off [ui_armw]
             dw fm_onwheel_x         ; the wheel scrolls it (SPEC.md 13.18.3)
 %endif
+            times (WC_LAYOUT - ($-fm_cls)) / 2 dw 0
+            dw WC_LIVE_INSET
 fm_cls_end:
-%if fm_cls_end - fm_cls > 30
-  %error "a class is 4 + 2 x 13 slots at most"
-%endif
 %ifdef KERN_SMALL
 fdlg_cls:   dw fdlg_cls_end - fdlg_cls, WF_SIZABLE  ; THE CHOOSER'S (SPEC.md
             dw fm_paint_x, fm_onkey_x, fm_onclick_x ; 38.3): this build's
@@ -3216,8 +3215,9 @@ fm_layout:
     add dx, ax
     dec dx                      ; DX = fm_rgt, content right, absolute inclusive
     mov ax, [bx+W_H]
-    sub ax, TITLE_H+1
-    stosw                       ; fm_ch = W_H - TITLE_H - 1
+    sub ax, [bx+W_TITLEH]
+    dec ax
+    stosw                       ; fm_ch, down to the bottom frame line
     xchg ax, dx
     stosw                       ; fm_rgt
     xchg ax, dx

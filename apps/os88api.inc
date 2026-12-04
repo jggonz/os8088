@@ -176,7 +176,7 @@ APP_MAX_SIZE equ 0xFE00     ; image + bss budget: 63.5KB (SPEC.md 20.1.1).
 SCREEN_W     equ 640
 SCREEN_H     equ 480
 MBAR_H       equ 20         ; menu bar height, px
-TITLE_H      equ 18         ; window title bar height, px
+TITLE_H      equ 18         ; standard framed inset; WC_LIVE_INSET uses WM_CONTENT
 
 ; --- colours (standard EGA/VGA 16-colour indices) ------------------------------
 CBLACK    equ 0
@@ -2101,6 +2101,7 @@ CPU_386             equ 2        ; tier 2: the above, plus unreal mode
 ; so they are spelled once here rather than three times. NONE OF THEM IS THE
 ; THING TO BRANCH ON: a package asks OSAPI_XMEM_CAPS for KB, always, because
 ; these say what the machine can do and that one says what is actually there.
+CPU_F_NEC           equ 0x20     ; NEC XT-family radix-10 AAD signature (V20/V30), tier 0
 CPU_F_A20           equ 0x01     ; the A20 line VERIFIED open - by a
                                  ; wraparound read, never by "we wrote to the
                                  ; gate" (SPEC.md 41.2)
@@ -3039,7 +3040,7 @@ KIND_PKG   equ 0x80             ; SSI_KIND bit 7: this instance is a package
                                  ; CPU_F_* below): bit 0 A20 verified open,
                                  ; bit 1 HMA claimed, bit 2 unreal mode armed,
                                  ; bit 3 an x87 is in the socket, bit 4
-                                 ; protected mode (kern_mega only). Preserves
+                                 ; protected mode (kern_mega only), bit 5 NEC XT-family signature. Preserves
                                  ; every register but AX. Any context - it
                                  ; reads two bytes.
 %define OSAPI_XMEM_CAPS     KERNEL_SEG:0x0106   ; no inputs; out AX = extended-
@@ -4427,7 +4428,9 @@ WC_MAXLEN    equ 30
 ; ONCLICK, ABOUT, ONWAKE, ONCLOSE, ONMOUSEUP, ONRESIZE, ONRCLICK, ONSIZE,
 ; ONTIMER, ONDRAG, ONWHEEL), in any order; the macro lays them out in WC_*
 ; order, fills the gaps with 0 and stops the length at the last one named.
-; Name a slot with 0 to reserve it for a run-time write.
+; Name a slot with 0 to reserve it for a run-time write. An optional
+; LAYOUT, WC_LIVE_INSET pair declares that this window uses the live client
+; metrics. It emits a data word after all thirteen callback slots (§11.95).
 ;
 ;     OS88_CLASS mn_cls, WF_SAVEU | WF_KEEPH, PAINT, mn_paint, \
 ;                ONKEY, mn_onkey, ONCLICK, mn_onclick, ABOUT, mn_about
@@ -4444,6 +4447,8 @@ WC_MAXLEN    equ 30
 %define OS88_WC_ONTIMER   10
 %define OS88_WC_ONDRAG    11
 %define OS88_WC_ONWHEEL   12
+%define OS88_WC_LAYOUT    13    ; optional data word after the callback slots
+WC_LIVE_INSET equ 1             ; client uses WM_CONTENT / WM_GEOM (§11.95)
 %macro OS88_CLASS 2-*
   %if (%0 % 2) != 0
     %error "OS88_CLASS: a label, a style, then SLOT, proc PAIRS"
@@ -4503,10 +4508,10 @@ WC_MAXLEN    equ 30
     %xdefine %$v_ONWHEEL 0
   %endif
     dw 4 + 2 * %$n, %$st
-  OS88_CLASS_EMIT PAINT, ONKEY, ONCLICK, ABOUT, ONWAKE, ONCLOSE, ONMOUSEUP, ONRESIZE, ONRCLICK, ONSIZE, ONTIMER, ONDRAG, ONWHEEL
+  OS88_CLASS_EMIT PAINT, ONKEY, ONCLICK, ABOUT, ONWAKE, ONCLOSE, ONMOUSEUP, ONRESIZE, ONRCLICK, ONSIZE, ONTIMER, ONDRAG, ONWHEEL, LAYOUT
   %pop
 %endmacro
-%macro OS88_CLASS_EMIT 13           ; (OS88_CLASS's: the slots in WC_* order)
+%macro OS88_CLASS_EMIT 14           ; (OS88_CLASS's: the slots in WC_* order)
   %rep %$n
     dw %$v_%1
     %rotate 1

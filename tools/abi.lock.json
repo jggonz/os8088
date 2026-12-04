@@ -1,14 +1,14 @@
 {
  "DRV_VER": {
-  "fingerprint": "257e5a00337c44895745c977c4ff39f67694413aef2c64e497230c8edbcf8dd0",
+  "fingerprint": "4d1f8f1534da739693c69ffb3f3f9319ad6dc95ae6d24f8fe37c696831ec1b5b",
   "version": 14
  },
  "HD_ABI_VER": {
   "fingerprint": "f4f499145db588c2eacb4a4c79a5cc1d4d67a4cf56af9a70562f91265b30c761",
-  "version": 8
+  "version": 9
  },
  "PKG_FMT": {
-  "fingerprint": "74b795cb3268de05767d20bab5e61cd12ed8d9ad68c8e69d5942228bfe34b7de",
+  "fingerprint": "44ca4cd2aa577292292e0eb6d387c5aa3db1d7958446851a5c896e0f0dcb460c",
   "version": 13
  },
  "VX_ABI_VER": {
@@ -2710,25 +2710,74 @@
    "to": 14
   },
   {
-   "fingerprint": "f4f499145db588c2eacb4a4c79a5cc1d4d67a4cf56af9a70562f91265b30c761",
-   "from": 7,
-   "guard": "HD_ABI_VER",
-   "reason": "HD_ABI_VER 8: HSV_DETECT (verb 14), the Hard Drive page's Detect button asks the resident for the probe's geometry (SPEC.md 52.13.5.2); a 7 resident does not know the verb",
-   "to": 8
-  },
-  {
-   "fingerprint": "74b795cb3268de05767d20bab5e61cd12ed8d9ad68c8e69d5942228bfe34b7de",
+   "fingerprint": "f0a2e7bf50a6d6c36c11beece165c120d8a4b7ce138616bf35bf5001ab9f80e7",
    "from": 13,
    "guard": "PKG_FMT",
-   "reason": "DRVM_CEIL_NET/_NET_PCI 34/39 -> 40: ETHER.DRV carries the RTL8139 as a backend (SPEC.md 72.25); a constant re-derived, nothing built before stops running",
+   "reason": "Publish the NEC XT-family signature in CPU_INFO AH bit 5, preserving the CPU tier.",
    "to": 13
   },
   {
-   "fingerprint": "257e5a00337c44895745c977c4ff39f67694413aef2c64e497230c8edbcf8dd0",
+   "fingerprint": "76268695ed096f3b9c1f354bf689b6a895535093d6feb64b44c3e381aec14460",
    "from": 14,
    "guard": "DRV_VER",
-   "reason": "DRVM_CEIL_NET/_NET_PCI 34/39 -> 40: ETHER.DRV carries the RTL8139 as a backend (SPEC.md 72.25); a constant re-derived, nothing built before stops running",
+   "reason": "Publish the NEC XT-family signature in CPU_INFO AH bit 5, preserving the CPU tier.",
    "to": 14
+  },
+  {
+   "fingerprint": "2e04badec3779ce77c2e03be5825f9de8cb03cf41b4d89d8a02743f80a0052b6",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "Optional class layout word after all existing callbacks allows CGA title insets for live-geometry windows. Old classes keep 18 pixels and old kernels ignore the tail.",
+   "to": 13
+  },
+  {
+   "fingerprint": "d265f623978237acefdaae46b63ffd156cbaa3372298dc9ca0d9da7f293427e1",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "Optional class layout word after all existing callbacks allows CGA title insets for live-geometry windows. Old classes keep 18 pixels and old kernels ignore the tail.",
+   "to": 14
+  },
+  {
+   "fingerprint": "2133ebcfdac42e98553afafb2080c7e6763256ebd01ee044faed859fa88b7d0a",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "Combine the optional CGA window class layout word and NEC XT-family CPU_INFO bit 5 without changing existing package or driver versions.",
+   "to": 13
+  },
+  {
+   "fingerprint": "f3e4ac134b5535119d6d0fd3666cbf23748f2a5683418c5785586ee06c534de8",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "Combine the optional CGA window class layout word and NEC XT-family CPU_INFO bit 5 without changing existing package or driver versions.",
+   "to": 14
+  },
+  {
+   "fingerprint": "beb2409210c773233d4634fd4d3bd96f6a43d6a11202ee6cf9219265e856eeca",
+   "from": 7,
+   "guard": "HD_ABI_VER",
+   "reason": "HDT_INIT passes the resident data segment separately from its code segment so protected-mode Setup can identify its boot disk.",
+   "to": 8
+  },
+  {
+   "fingerprint": "44ca4cd2aa577292292e0eb6d387c5aa3db1d7958446851a5c896e0f0dcb460c",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "Merge of PR #446 with main: HD_ABI_VER 9 (main's 8 is HDT_INIT's split code/data segments, 117.11.4; the PR's HSV_DETECT verb 14, 52.13.5.2, takes 9). DRVM_CEIL_NET/_NET_PCI re-derived for ETHER.DRV's RTL8139 backend (SPEC.md 72.25); nothing built before stops running, so PKG_FMT and DRV_VER do not move",
+   "to": 13
+  },
+  {
+   "fingerprint": "4d1f8f1534da739693c69ffb3f3f9319ad6dc95ae6d24f8fe37c696831ec1b5b",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "Merge of PR #446 with main: HD_ABI_VER 9 (main's 8 is HDT_INIT's split code/data segments, 117.11.4; the PR's HSV_DETECT verb 14, 52.13.5.2, takes 9). DRVM_CEIL_NET/_NET_PCI re-derived for ETHER.DRV's RTL8139 backend (SPEC.md 72.25); nothing built before stops running, so PKG_FMT and DRV_VER do not move",
+   "to": 14
+  },
+  {
+   "fingerprint": "f4f499145db588c2eacb4a4c79a5cc1d4d67a4cf56af9a70562f91265b30c761",
+   "from": 8,
+   "guard": "HD_ABI_VER",
+   "reason": "Merge of PR #446 with main: HD_ABI_VER 9 (main's 8 is HDT_INIT's split code/data segments, 117.11.4; the PR's HSV_DETECT verb 14, 52.13.5.2, takes 9). DRVM_CEIL_NET/_NET_PCI re-derived for ETHER.DRV's RTL8139 backend (SPEC.md 72.25); nothing built before stops running, so PKG_FMT and DRV_VER do not move",
+   "to": 9
   }
  ]
 }

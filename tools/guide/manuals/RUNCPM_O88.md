@@ -39,6 +39,12 @@ On a 286 or 386 RunCPM is fast and comfortable to use. Nothing slows it down
 to a real machine's speed, so on a fast machine an arcade game can run too
 fast to play. Most of those games have a speed setting of their own.
 
+On a NEC V20 or V30, press **Alt-N** at the prompt and enter the name of
+an Intel 8080 program from `A/0` or the launch folder. For example, enter
+`PIP` to use the disk’s file-copy utility. RunCPM uses the chip’s 8080
+mode until the program exits. Programs started at `A>` still run on the Z80
+interpreter, which also supplies the banner’s clock estimate.
+
 ## Using CP/M
 
 Type a command at the `A>` prompt and press `Enter`. Some commands to start
@@ -134,6 +140,7 @@ keys send what a VT100 terminal sends for them:
 | `Ctrl-2` | NUL (character 0) |
 | `Alt-F` or `Alt-Enter` | Fill the screen, or go back to a window (RunCPM itself) |
 | `Alt-L` | Ask for the name of a `.COM` program and run it straight away (RunCPM itself) |
+| `Alt-N` | On a NEC V20 or V30, load an Intel 8080 .COM by name and run it using the chip’s 8080 mode. Use the ordinary prompt or Alt-L for Z80 programs. |
 | `Alt-C` | Show a count of screen updates on the menu bar, a tool for developers (RunCPM itself) |
 
 When you type a command line, CP/M's line editor understands these keys:

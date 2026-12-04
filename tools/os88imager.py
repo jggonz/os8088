@@ -161,6 +161,26 @@ def image_kind(path):
     return None
 
 
+def image_label(path):
+    """Describe published names independently of media compatibility."""
+    name = path.name.lower()
+    protected = any(part.lower() == '286-plus' for part in path.parent.parts)
+    if name in {'setup.img', 'setup-360.img', 'setup-720.img', 'setup-120.img',
+                'setup-usb.img', 'setupusb.img', 'setup.iso',
+                'setup360.img', 'setup720.img', 'setup120.img', 'setup144.img'}:
+        purpose = 'Setup installer'
+    elif name in {'megasetup.img', 'megasetup120.img',
+                  'megasetup-usb.img', 'megasetup.iso'}:
+        purpose, protected = 'Setup installer', True
+    elif name in {'os8088-usb.img', 'liveusb.img', 'os8088.iso'}:
+        purpose = 'Live desktop'
+    elif name == 'os8088-emu-usb.img':
+        return 'Live desktop, emulator build'
+    else:
+        return ''
+    return '%s, %s' % (purpose, '286+ protected mode' if protected else '8088 real mode')
+
+
 def images(directory):
     found, errors = [], []
     if not directory.is_dir():
@@ -172,7 +192,7 @@ def images(directory):
             kind = image_kind(path)
             if kind:
                 found.append({'path': str(path.resolve()), 'kind': kind,
-                              'size': path.stat().st_size})
+                              'size': path.stat().st_size, 'label': image_label(path)})
         except OSError as exc:
             errors.append('%s: %s' % (path, exc))
     return found, errors
@@ -524,11 +544,18 @@ def size_label(size):
     return '%.0f KiB' % (size / 1024) if size < 2 * 1024**2 else '%.1f MiB' % (size / 1024**2)
 
 
+def image_description(image):
+    details = [size_label(image['size'])]
+    if image.get('label'):
+        details.append(image['label'])
+    return '%s (%s)' % (image['path'], ', '.join(details))
+
+
 def perform(device, image):
     path = Path(image['path'])
     expected_hash = digest_file(path)
-    print('\nImage: %s (%s)\nTarget: %s — %s' %
-          (path, size_label(image['size']), device['id'], device['name']))
+    print('\nImage: %s\nTarget: %s — %s' %
+          (image_description(image), device['id'], device['name']))
     print('SHA-256: %s' % expected_hash)
     geometry = ask_geometry(device, image)
     if geometry == 'q':
@@ -572,6 +599,8 @@ def main(argv=None):
     parser.add_argument('--scan', action='store_true', help='list devices and images without writing')
     parser.add_argument('--images', type=Path, default=ROOT / 'build',
                         help='search this directory recursively (default: build/)')
+    parser.add_argument('--offer-build', action='store_true',
+                        help='offer to build Setup media in the selected build directory')
     parser.add_argument('--_write', nargs=4, help=argparse.SUPPRESS)
     parser.add_argument('--_preserve-settings', action='store_true', help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
@@ -603,16 +632,26 @@ def main(argv=None):
                       (' and insert a floppy' if kind == 'floppy' else ''))
             for item in catalog:
                 if item['kind'] == kind:
-                    print('    Image: %s (%s)' % (item['path'], size_label(item['size'])))
+                    print('    Image: ' + image_description(item))
             if not any(i['kind'] == kind for i in catalog):
-                print('    No built images. Build floppies with make; USB/CD with make live.')
+                print('    No built images. Use make setup-media for installers, make for desktop floppies, '
+                      'or make live for live USB/CD.')
         if args.scan:
             return 1 if errors or image_errors else 0
-        selected = choose('\nChoose a device',
-                          ['%s: %s — %s' % (LABELS[d['kind']], d['id'], d['name']) for d in devices])
+        actions = ['%s: %s — %s' % (LABELS[d['kind']], d['id'], d['name']) for d in devices]
+        if args.offer_build:
+            actions.append('Build Setup installer images for floppy, USB and CD')
+        selected = choose('\nChoose a device or build images' if args.offer_build else '\nChoose a device',
+                          actions)
         if selected == 'q':
             return 0
         if selected == 'r':
+            continue
+        if args.offer_build and selected == len(devices):
+            result = subprocess.run(['make', 'BUILD=%s' % args.images.expanduser(), 'setup-media'],
+                                    cwd=ROOT)
+            if result.returncode:
+                print('Setup media build failed. See the build output above.')
             continue
         device = devices[selected]
         matches = [i for i in catalog if compatible(device, i)]
@@ -620,7 +659,7 @@ def main(argv=None):
             print('No images fit this medium. Floppy image and disk capacities must match exactly.')
             continue
         selected = choose('Choose an image',
-                          ['%s (%s)' % (i['path'], size_label(i['size'])) for i in matches])
+                          [image_description(i) for i in matches])
         if isinstance(selected, int):
             try:
                 perform(device, matches[selected])

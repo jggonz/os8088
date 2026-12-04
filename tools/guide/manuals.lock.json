@@ -323,9 +323,9 @@
   "sources": [
    "kernel/ctrl.inc"
   ],
-  "stamped": "d5425f212",
+  "stamped": "c3f78a768",
   "strings": "841ecd84ecac7f67",
-  "why": "Documented the Display page on a lone CGA, its Ink button and the session lifetime on a small kernel."
+  "why": "Checked the Dock page labels and controls and documented its initial CGA selections and saved choices."
  },
  "CWORD": {
   "sources": [],
@@ -391,9 +391,9 @@
   "sources": [
    "kernel/dockmod.inc"
   ],
-  "stamped": "e4576a70",
+  "stamped": "c3f78a768",
   "strings": "075d3ddf5a3a826e",
-  "why": "first stamp: every page written and reviewed for the project guide, 2026-10-17"
+  "why": "Checked CGA dock startup, saved edge and auto-hide choices, and module lifetime against the boot and Control Panel paths."
  },
  "DOCS": {
   "sources": [],
@@ -450,9 +450,9 @@
    "drivers/ether",
    "drivers/pciether"
   ],
-  "stamped": "f054327",
+  "stamped": "6c7f47371",
   "strings": "bfb3f96ccc9e992b",
-  "why": "PCI Ethernet row retired (one tick box), 3c509B Buf cap 4K from its re-partitioned FIFO"
+  "why": "merge of PR #446 with main: PCI Ethernet row retired (one tick box), 3c509B Buf cap 4K; the PR's page, unchanged by main"
  },
  "EXTD_DRV": {
   "sources": [
@@ -536,9 +536,9 @@
   "sources": [
    "apps/frotz"
   ],
-  "stamped": "9deeee7d",
-  "strings": "d537d1f582955449",
-  "why": "Save/Restore Game greyed outside the story's own prompt; Story > Start/Stop Transcript works (stream 2, SCRIPT.TXT on Enter); .SAV double-click refusal; refusal under the splash"
+  "stamped": "bbdc466bf",
+  "strings": "a586fb99696a87b1",
+  "why": "Documented the CGA Read Scrollback action, navigation, return to the story and F2 redraw option."
  },
  "FSCHECK_DRV": {
   "sources": [
@@ -613,17 +613,17 @@
   "sources": [
    "drivers/hdd"
   ],
-  "stamped": "7e93d2e45",
-  "strings": "225ff631d90fee7a",
-  "why": "typed digits, Backspace and the arrow keys on the page (SPEC 52.13.5, 52.13.5.1), the geometry-source line and the Detect button (52.13.5.2): said in Reaching it and its button list"
+  "stamped": "6c7f47371",
+  "strings": "42aa7f8f4ac781e4",
+  "why": "merge of PR #446 with main: typed digits, Backspace, arrows, geometry source and Detect said beside main's release disk checklist and prompts"
  },
  "HDD_DRV": {
   "sources": [
    "drivers/hdd"
   ],
-  "stamped": "7e93d2e45",
-  "strings": "225ff631d90fee7a",
-  "why": "C/H/S boxes take typed digits (SPEC 52.13.5.1) and the Set by hand/As detected line with its Detect button (52.13.5.2): said in the page's C/H/S paragraph; IDENTIFY's cylinders past 1,024 (52.1.7) are below the page's detail"
+  "stamped": "6c7f47371",
+  "strings": "42aa7f8f4ac781e4",
+  "why": "merge of PR #446 with main: C/H/S boxes take typed digits (SPEC 52.13.5.1) and the geometry-source line with Detect (52.13.5.2), both said in the page; main's Setup disk note unchanged"
  },
  "HELLO_O88": {
   "sources": [
@@ -687,9 +687,9 @@
   "sources": [
    "apps/install"
   ],
-  "stamped": "1254b27bc",
-  "strings": "76b1f3d796e80a3f",
-  "why": "apps/install changed only in OS88VER.TXT (release 20261202's date and what-is-new lines); the page quotes neither, so it stands unchanged"
+  "stamped": "cac147255",
+  "strings": "82260420a1ef1e7a",
+  "why": "Release 20261204: checked the manual's USB/CD full-library and floppy checklist text against #444's setup-media.inc strings; only OS88VER.TXT changed besides"
  },
  "INTRO_MID": {
   "sources": [],
@@ -1081,9 +1081,9 @@
   "sources": [
    "apps/runcpm"
   ],
-  "stamped": "35b8a2a59",
-  "strings": "e01101ca9b8aaf81",
-  "why": "Internal only: the raise-cache promise (SPEC 74.7) and its host test. No menu, message or behaviour a user reads changed"
+  "stamped": "c68da4582",
+  "strings": "5349b1451f956fca",
+  "why": "Checked the V20/V30 banner and Alt-N native .COM loader against the shipped RunCPM disk and documented both launch paths."
  },
  "SALES_SLK": {
   "sources": [],
@@ -1327,9 +1327,9 @@
   "sources": [
    "tools/os88imager.py"
   ],
-  "stamped": "e4576a70",
-  "strings": "844554cd614f4179",
-  "why": "first stamp: every page written and reviewed for the project guide, 2026-10-17"
+  "stamped": "ecae84f06",
+  "strings": "4335b21c7578448a",
+  "why": "Describe building Setup media from the first menu, release naming and target types"
  },
  "TOOL_PROXY": {
   "sources": [
