@@ -1,6 +1,6 @@
 {
  "DRV_VER": {
-  "fingerprint": "4d1f8f1534da739693c69ffb3f3f9319ad6dc95ae6d24f8fe37c696831ec1b5b",
+  "fingerprint": "2496f316a6ef33a50f980ed1e62063b70ce531b56d5fb70af2234c6e0c95bde2",
   "version": 14
  },
  "HD_ABI_VER": {
@@ -8,7 +8,7 @@
   "version": 9
  },
  "PKG_FMT": {
-  "fingerprint": "44ca4cd2aa577292292e0eb6d387c5aa3db1d7958446851a5c896e0f0dcb460c",
+  "fingerprint": "8de21f6a837527a0caf1a7ac3f917af03f1ade249e9d7a6e83ea439fa97cb0ce",
   "version": 13
  },
  "VX_ABI_VER": {
@@ -2778,6 +2778,20 @@
    "guard": "HD_ABI_VER",
    "reason": "Merge of PR #446 with main: HD_ABI_VER 9 (main's 8 is HDT_INIT's split code/data segments, 117.11.4; the PR's HSV_DETECT verb 14, 52.13.5.2, takes 9). DRVM_CEIL_NET/_NET_PCI re-derived for ETHER.DRV's RTL8139 backend (SPEC.md 72.25); nothing built before stops running, so PKG_FMT and DRV_VER do not move",
    "to": 9
+  },
+  {
+   "fingerprint": "8de21f6a837527a0caf1a7ac3f917af03f1ade249e9d7a6e83ea439fa97cb0ce",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "DRVM_CEIL_NET and DRVM_CEIL_NET_PCI 40 -> 41 KB: ETHER.DRV's image grew past a 512-byte step for NE2000 word mode (SPEC.md 72.2.2). A ceiling raised by one KB; a package built against 40 still runs, so no PKG_FMT bump",
+   "to": 13
+  },
+  {
+   "fingerprint": "2496f316a6ef33a50f980ed1e62063b70ce531b56d5fb70af2234c6e0c95bde2",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "DRVM_CEIL_NET and DRVM_CEIL_NET_PCI 40 -> 41 KB: ETHER.DRV's image grew past a 512-byte step for NE2000 word mode (SPEC.md 72.2.2). A ceiling raised by one KB; a package built against 40 still runs, so no PKG_FMT bump",
+   "to": 14
   }
  ]
 }

@@ -85,6 +85,7 @@ NE_MAR0     equ 0x08
 ; --- and the two ports outside the register file -----------------------------
 NE_DATA     equ 0x10            ; the remote DMA window
 NE_RESET    equ 0x1F
+NE_DCRW     equ 0x49            ; DCR: word-wide, normal, FIFO 8 (eth_wide)
 
 ; --- CR bits -----------------------------------------------------------------
 NE_STP      equ 0x01
@@ -183,6 +184,11 @@ ne_dma_read:
     push cx
     push dx
     mov cx, ax
+    cmp byte [eth_wide], 0      ; WORDS: the count rounded up to even for
+    je  .bc                     ; RBCR, as Linux and Crynwr do (SPEC.md
+    inc cx                      ; 72.2.3)
+    and cl, 0xFE
+.bc:
     ; --- THE CARD'S ADDRESS, HELD ONCE (SPEC.md 72.16.1) ---------------------
     ; This used to be six `call ne_out`, and each one recomputed base+register
     ; from scratch behind a push/pop pair. DX walks the register file instead:
@@ -216,6 +222,19 @@ ne_dma_read:
     push ds                     ; byte, where `mov [di],al / inc di` is three -
     pop es                      ; and on an 8088 the instruction fetch is half
     cld                         ; the cost of a loop this tight (72.16)
+    cmp byte [eth_wide], 0
+    je  .bytes
+    shr cx, 1                   ; a word per bus cycle (a 286 or better: an
+.w:                             ; 8088 has no 16-bit I/O cycle, which is why
+    in  ax, dx                  ; eth_wide is never set there)
+    stosw
+    loop .w
+    mov bx, sp                  ; the caller's count (pushed AX, under BX,
+    test byte [ss:bx+8], 1      ; CX, DX and ES) odd: a byte was read past
+    jz  .rdone                  ; it, so DI back to one past the count
+    dec di
+    jmp short .rdone
+.bytes:
     ; --- EIGHT AT A TIME (SPEC.md 72.16.5) ---------------------------------
     ; `loop` is SEVENTEEN CLOCKS against `in al,dx` + `stosb`'s nineteen, so
     ; the bookkeeping was very nearly half of this loop - and this loop is
@@ -285,6 +304,11 @@ ne_dma_write:
     push cx
     push dx
     mov cx, ax
+    cmp byte [eth_wide], 0      ; WORDS, the count rounded up to even: the
+    je  .bc                     ; byte past it is the buffer's, and the card
+    inc cx                      ; sends TBCR's length, not this one
+    and cl, 0xFE
+.bc:
     mov dx, [eth_base]              ; ne_dma_read's walk, and for its reasons
     mov al, NE_STA | NE_RD_ABORT    ; DX = base + NE_CR (0)
     out dx, al
@@ -312,6 +336,19 @@ ne_dma_write:
                                 ; on the way in: one byte and twelve clocks
                                 ; against `mov al,[si] / inc si`'s three and
                                 ; fifteen, and DS:SI is what both address
+    cmp byte [eth_wide], 0
+    je  .wbytes
+    shr cx, 1
+.ww:
+    lodsw
+    out dx, ax
+    loop .ww
+    mov bx, sp                  ; the caller's count (pushed AX, three words
+    test byte [ss:bx+6], 1      ; up) odd: SI back to one past it
+    jz  .wait
+    dec si
+    jmp short .wait
+.wbytes:
     mov bx, cx                  ; ...and the same unroll (SPEC.md 72.16.5):
     and cx, 7                   ; BX carried the card address above and is
     jz  .woct                   ; spent
@@ -469,6 +506,9 @@ ne_probe:
 .same:
     add si, 2
     loop .pair
+    mov al, [eth_word]                  ; DOUBLED IS A BUS FACT and the map
+    mov [eth_dbl], al                   ; below may change [eth_word] without
+                                        ; it: ne8_init's word-mode question
 
     mov si, eth_rxb                     ; the address, doubled or not
     mov di, eth_mac
@@ -592,6 +632,13 @@ ne_init:
 
     mov si, ne_t_setup                  ; ne_probe's six: stopped, monitoring
     call ne_outs                        ; and in loopback while the ring is set
+    cmp byte [eth_wide], 0              ; ...and a 16-bit card on a 16-bit
+    je  .byte                           ; bus moves WORDS (WTS): byte-wide
+    push ax                             ; through a real NE2000's data port
+    mov ax, (NE_DCRW << 8) | NE_DCR     ; is not a mode the clones honour
+    call ne_out                         ; (SPEC.md 72.2.3)
+    pop ax
+.byte:
     mov bx, ax                          ; (ne_outs and ne_out keep AX, BX and
     mov ah, bl                          ; CX: BL = the transmit page, BH =
     mov al, NE_TPSR                     ; PSTART and CH = PSTOP from here on,

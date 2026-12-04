@@ -1873,7 +1873,7 @@ DRVM_IMG_SND equ 22             ; ceil(build/sound.drv / 512) - t_drvmem
                                 ; the tail back, with a mixer or without -
                                 ; SPEC.md 34.15.1)
 DRVM_IMG_HDD equ 9              ; ceil(build/hdd.drv / 512)   checks
-DRVM_IMG_ETH equ 36             ; ceil(build/ether.drv / 512)   every one
+DRVM_IMG_ETH equ 37             ; ceil(build/ether.drv / 512)   every one
 DRVM_IMG_RAM equ 11              ; ceil(build/ramdisk.drv / 512)   of these
 DRVM_IMG_NET equ 9              ; ceil(build/net.drv / 512) - 4.5K
                                 ; since SPEC.md 62.11.3's size pass, the
@@ -2030,8 +2030,8 @@ section .text
 ; is not a number and the SDK cannot see DRVM_HDD. The %if is what makes the
 ; literal safe, and it is the half a package could never have had.
 DRVM_CEIL_DISK equ 5            ; MIRRORED in apps/os88api.inc - t_mirror
-DRVM_CEIL_NET  equ 40           ; ...ditto: ETHER.DRV's row alone (the %if)
-DRVM_CEIL_NET_PCI equ 40        ; ...and the one DOS.O88 quotes, which was
+DRVM_CEIL_NET  equ 41           ; ...ditto: ETHER.DRV's row alone (the %if)
+DRVM_CEIL_NET_PCI equ 41        ; ...and the one DOS.O88 quotes, which was
                                 ; the larger of ETHER.DRV's row and the PCI
                                 ; row's (SPEC.md 125.5). The PCI row is gone
                                 ; (72.25), so it equals DRVM_CEIL_NET; the

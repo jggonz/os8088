@@ -28,6 +28,8 @@ ep_di:
 res_flags:  dw 0
 eth_base:   dw 0x300
 eth_word:   db 0
+eth_dbl:    db 0
+eth_wide:   db 0
 eth_mac:    times 6 db 0
 eth_pstart: db NE_PSTART
 eth_pstop:  db NE_PSTOP
@@ -38,8 +40,6 @@ eth_novw:   dw 0
 eth_ntx:    dw 0
 eth_rxh:    times 4 db 0
 eth_txb:    times NE_FRAME db 0
-ne_ring_read equ ne_ring_read_i
-ne_tx        equ ne_tx_i
 entry_tx:
     mov cx, 100
     call ne_tx

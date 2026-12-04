@@ -140344,15 +140344,15 @@ because what a package is asking is *do you speak sockets* — and the thing it
 has to be told apart from is RAMDISK.DRV, which shares `DRVC_FILE` and has a
 verb 1 of its own that upper-cases a string where ours opens a socket.
 
-### 72.2 The 8390 is one core, and both cards are driven 8-BIT
+### 72.2 The 8390 is one core, driven 8-BIT on an 8088
 
 `drivers/ether/ne2000.inc`. National Semiconductor's DP8390 is the chip in
 both; the difference is the bus around it — an NE1000 is 8-bit with 8KB of
-buffer, an NE2000 16-bit with 16KB. **Every transfer here is byte-wide on
-both**, and that is §52's rung-1 lesson in a second place rather than a
-simplification to be improved on later: an 8088's `in ax, dx` is two 8-bit bus
-cycles at the same port, so the high half of every word is lost — and it
-assembles, runs, and delivers a frame with every other byte wrong.
+buffer, an NE2000 16-bit with 16KB. **Every transfer is byte-wide on an
+8088**, and that is §52's rung-1 lesson in a second place: an 8088's
+`in ax, dx` is two 8-bit bus cycles at the same port, so the high half of
+every word is lost — and it assembles, runs, and delivers a frame with every
+other byte wrong. A 16-bit card on a 286 or better moves words (§72.2.3).
 
 The card's width is still read, because the ring layout depends on it (8KB at
 page 0x20 against 16KB at 0x40) and because it is free: an NE2000 asked for 32
@@ -140475,6 +140475,35 @@ Three things sit outside it, each for its own reason:
 machine (PERFORMANCE.md rule 3): ~9 ms and ~92 ms, two orders of headroom over
 what an 8390 needs, and a tenth of a second per frame rather than 1.6 seconds
 when the card has gone away.
+
+
+#### 72.2.3 A 16-bit card on a 16-bit bus moves WORDS
+
+The byte-wide rule was written for the 8088 and then applied everywhere,
+and no real 16-bit NE2000 had met it: the field's NE2000 was the PicoMEM's,
+an 8-bit card whose PROM reads single. The owner's UMC UM9003 board
+(2026-12-04, a 1993 NE2000 clone: UM9003F, UM9095L, 16KB) was found, gave
+its address, counted transmits - and received nothing. Linux `ne.c` and the
+Crynwr packet driver never drive a 16-bit NE2000 byte-wide: they read the
+PROM byte-wide, see it doubled, and set DCR's WTS for everything after.
+
+So `ne_probe` records the doubling as a bus fact (`[eth_dbl]`, apart from
+`[eth_word]`, which the PicoMEM's memory test can set without it), and
+`ne8_init` sets **`[eth_wide]`** when it is set AND `OSAPI_CPU_INFO`
+answers a 286 or better - an 8088 cannot make a 16-bit I/O cycle, and a
+16-bit card in an XT's slot is jumpered 8-bit anyway. `ne_init` then writes
+DCR `49h`, and `ne_dma_read` / `ne_dma_write` move `in ax, dx` /
+`out dx, ax` words with the count rounded up to even, as both reference
+drivers do; DI or SI is wound back by the odd byte, so callers see the
+count they asked for.
+
+**Cost**: the 8390 backend grew 119 bytes and with it the slot every card
+holds (§72.25: 1,728 to 1,843), which took the file past a 512-byte step:
+`DRVM_IMG_ETH` 36 to 37 and the `DRVC_NET` ceilings 40 to 41 KB (an ABI
+lock restamp; nothing built before stops running). QEMU's `ne2k_isa` and
+86Box's NE2000 on the mr286 run the word path (`ethernet`, `box-ethernet`);
+the 3c503 and the PicoMEM's model stay byte-wide (`box-ethernet-3c503`,
+`picomem`).
 
 ### 72.3 Big-endian is the wire's and little-endian is ours
 
@@ -141528,7 +141557,7 @@ rows after the retired one keep theirs. `DRVE_CLASS` and its string went
 with the row; `DRVM_CEIL_NET_PCI` stays in the SDK, equal to
 `DRVM_CEIL_NET`. The Drivers page prices row 2 at the largest backend:
 `DRVM_ETH` = the image + the RTL8139's ring (23 half-KB) + the middle rung
-(21), which outweighs the NE2000's top rung (33); both ceilings are 40 KB.
+(21), which outweighs the NE2000's top rung (33); both ceilings are 41 KB.
 
 **`ETHPROF`** still builds: its wrappers sit in the stack and call the 8390
 backend's bodies, so a profile is taken when the 8390 is the card found.
@@ -141536,10 +141565,12 @@ backend's bodies, so a profile is taken when the 8390 is the card found.
 **Measured** (this commit, PKGZ=lz4): `ETHER.DRV` is **12,987 bytes** on the
 disk, against `ETHER.DRV` 11,098 + `PCIETHER.DRV` 10,867 = 21,965 before - a
 system disk carries ~9KB less and drives two more cards. In memory the image
-is 17,936 bytes plus 416 of bss (`DRVM_IMG_ETH` 36 half-KB, 35 before): the
-slot is 1,728 bytes where the NE2000's code was ~1,080 in place, the price of
+was 17,936 bytes plus 416 of bss (`DRVM_IMG_ETH` 36 half-KB, 35 before) and is
+37 since §72.2.3's word mode: the slot is 1,843 bytes (1,728 until then)
+where the NE2000's code was ~1,080 in place, the price of
 holding the largest backend. The backends: PCI + RTL8139 866 bytes, the
-EtherLink III 610, the 8390 family with the EtherLink II 1,724.
+EtherLink III 610, the 8390 family with the EtherLink II 1,724 (1,843 with
+§72.2.3).
 
 ### 72.26 The 3Com EtherLink II (3c503) — the 8390 with a gate array (`drivers/ether/el2.inc`)
 
@@ -255672,8 +255703,8 @@ the card, the claim (§125.4), the row and its bit 11 (§125.5), the gates
   §125.5's row, its title and `DRVE_CLASS` are gone. Its `SYSTEM.CFG` bit 11
   is read as row 2's at boot and never written again;
 - the price: row 2's `DRVM_ETH` = `DRVM_IMG_ETH` (36) + `DRVM_RT_PCIETH`
-  (23) + `DRVM_SK_PCIETH` (21) = 80 half-KB, the file at its LARGEST
-  backend, and both `DRVC_NET` ceilings are 40 KB;
+  (23) + `DRVM_SK_PCIETH` (21) = 80 half-KB (81 with §72.2.3's 37), the file
+  at its LARGEST backend, and both `DRVC_NET` ceilings are 40 KB (41);
 - the disks: every disk that carries `ETHER.DRV` carries the RTL8139, the
   360KB one included, at no cluster of its own (§72.25);
 - the gate: `tests/pciether.py` finds ETHER.DRV's one row and reads its

@@ -3636,9 +3636,9 @@ PKGV_IDENT   equ 0              ; **VERB 0 OF EVERY PACKAGE DOOR IS IDENTIFY**
 ; the ANSWER here and derives nothing, which is what makes it different from
 ; the per-driver copy 51.12.1 refuses.
 DRVM_CEIL_DISK equ 5           ; DRVC_DISK's ceiling, in KB
-DRVM_CEIL_NET  equ 40          ; ...and DRVC_NET's: ETHER.DRV at its largest
+DRVM_CEIL_NET  equ 41          ; ...and DRVC_NET's: ETHER.DRV at its largest
                                 ; backend, an RTL8139's (SPEC.md 72.25)
-DRVM_CEIL_NET_PCI equ 40       ; ...the same on kern_big, kern_emu and
+DRVM_CEIL_NET_PCI equ 41       ; ...the same on kern_big, kern_emu and
                                 ; kern_mega, which once had a PCI row of
                                 ; their own: DOS.O88 quotes this one
 DRVC_SOUND   equ 1

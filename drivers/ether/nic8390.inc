@@ -112,6 +112,21 @@ ne8_init:
 %ifdef NE_EL2
     call el2_init               ; the gate array first: nothing, on an NE
 %endif
+    ; --- WORDS, on a 16-bit card on a 16-bit bus (SPEC.md 72.2.3) -----------
+    ; The PROM read doubled (ne_probe's [eth_dbl]) and the CPU can make a
+    ; 16-bit I/O cycle: an 8088's `in ax, dx` is two byte cycles at one port,
+    ; so it stays byte-wide there, as does the PicoMEM's 8-bit NE2000, whose
+    ; PROM reads single.
+    mov byte [eth_wide], 0
+    cmp byte [eth_dbl], 0
+    je  .nw
+    push ax
+    call OSAPI_CPU_INFO         ; AL = the CPU, every other register kept
+    cmp al, CPU_286
+    pop ax
+    jb  .nw
+    mov byte [eth_wide], 1
+.nw:
     call ne_init
     mov word [eth_rcap], NE2_CAP
     cmp byte [eth_word], 0
