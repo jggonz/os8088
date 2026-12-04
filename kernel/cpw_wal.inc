@@ -86,9 +86,16 @@ CPL_LV      equ CPW_W_PAGE + 61 ; db the live slot: 0 unread, 1 holds CPL_LN's
                                 ; tile, 2 refused (SPEC.md 136.7.2, cpl_lv)
 CPL_LS      equ CPW_W_PAGE + 62 ; dw ...its offset in the claim, fixed when the
                                 ; claim is sized (a resize moves CPL_ROWS)
-%if CPL_LS + 2 > CPW_W_PAGE + CPW_W_PAGEN
+CPL_ERR     equ CPW_W_PAGE + 64 ; db why the gallery is empty or short, a
+                                ; CPLE_* (SPEC.md 136.7.4.1); 0 = nothing
+%if CPL_ERR + 1 > CPW_W_PAGE + CPW_W_PAGEN
   %error "cpw_wal: the Wallpaper page outgrew the page's working bytes"
 %endif
+
+CPLE_MEM    equ 1               ; the claim was refused
+CPLE_DISK   equ 2               ; the system disk did not read
+CPLE_DIR    equ 3               ; no SYSTEM\WALLPAPR
+CPLE_NONE   equ 4               ; ...or nothing in it that loads
 
 CPL_ID_APL  equ CPW_ID0 + 1     ; Apply's armed id
 CPL_ID_BRW  equ CPW_ID0 + 2     ; Browse...'s
@@ -173,6 +180,7 @@ cpw_wal_paint:
     mov byte [es:CPW_W_WON], 1  ; --- a fresh entry: the live one is selected,
     mov byte [es:CPL_N], 0      ; the None card goes up at once and the files
     mov byte [es:CPL_LV], 0     ; (the live slot is read when it is wanted)
+    mov byte [es:CPL_ERR], 0
     mov al, [es:CPL_LIVE]       ; are read - each drawn as it arrives
     mov [es:CPL_SEL], al
     call cpl_claim              ; (the staging buffer the cards are built in)
@@ -775,6 +783,13 @@ cpl_lv:
 cpl_info:
     mov di, CPW_W_STR
     mov al, [es:CPL_SEL]
+    cmp byte [es:CPL_ERR], 0    ; why there are no cards (136.7.4.1), while
+    je .sel                     ; no file's card is the selection
+    or al, al
+    jz .why
+    cmp al, CPL_UNK
+    je .why
+.sel:
     cmp al, CPL_UNK
     je .unk
     call cpl_getent
@@ -834,6 +849,17 @@ cpl_info:
     call cpl_line
     mov di, CPW_W_STR
     mov si, cpl_s_n2
+    jmp short .l2
+.why:
+    mov bl, [es:CPL_ERR]
+    xor bh, bh
+    shl bx, 1
+    mov si, [cs:cpl_etab + bx - 2]
+    call cpw_strcat
+    xor dx, dx
+    call cpl_line
+    mov di, CPW_W_STR
+    mov si, cpl_s_x + 3         ; the second line blank (a NUL)
     jmp short .l2
 .unk:
     mov si, CPL_LN              ; a wallpaper that is no card
@@ -1127,9 +1153,11 @@ cpl_claim:
     mov bx, MEM_K_MOD
     CPWC mem_claimp_hi_x        ; DX = the claim, top-down
     mov es, [cs:cpw_dseg]
-    jc .r
+    jc .no
     mov [es:CPW_W_WSEG], dx
-.r:
+    ret
+.no:
+    mov byte [es:CPL_ERR], CPLE_MEM
     ret
 
 cpl_load:
@@ -1137,13 +1165,13 @@ cpl_load:
     je .r
     CPWC drv_vol_bank
     CPWC drv_mounted
-    jc .back
+    jc .disk
     mov si, cpl_s_sys
     call cpl_cd
-    jc .back
+    jc .nodir
     mov si, cpl_s_dir
     call cpl_cd
-    jc .back
+    jc .nodir
     xor ax, ax
     push ax                     ; the walk's token (SPEC.md 19.7.1.1)
 .next:
@@ -1160,7 +1188,7 @@ cpl_load:
     mov ax, 0x0100
     call COLD_SEG:dsk_find_x
     push cx
-    jc .done
+    jc .end
     test byte [es:di + 13], 0x10
     jnz .next
     mov si, di
@@ -1217,8 +1245,28 @@ cpl_load:
     mov ah, 1
     call cpl_card
     jmp .next
+.end:                           ; the walk's CF: the end, or a read that failed
+    cmp al, FERR_NOENT
+    je .done
+    mov es, [cs:cpw_dseg]
+    mov byte [es:CPL_ERR], CPLE_DISK
 .done:
     pop ax
+    mov es, [cs:cpw_dseg]
+    cmp byte [es:CPL_N], 0
+    jne .back
+    cmp byte [es:CPL_ERR], 0
+    jne .back
+    mov byte [es:CPL_ERR], CPLE_NONE
+    jmp short .back
+.nodir:                         ; AL = cpl_cd's reason
+    mov es, [cs:cpw_dseg]
+    mov byte [es:CPL_ERR], CPLE_DIR
+    cmp al, FERR_NOENT
+    je .back
+.disk:
+    mov es, [cs:cpw_dseg]
+    mov byte [es:CPL_ERR], CPLE_DISK
 .back:
     CPWC drv_vol_back
     mov es, [cs:cpw_dseg]
@@ -1246,6 +1294,7 @@ cpl_cd:
 .r:
     ret
 .no:
+    mov al, FERR_NOENT          ; not a folder is as good as absent
     stc
     ret
 
@@ -1409,6 +1458,14 @@ cpl_wtab:
     db 18, 53, 12, 12, 0x00
     db 18, 53, 35, 35, 0x00
     db 0xFF
+
+; why the gallery has no cards: the information line of each CPLE_*, in its
+; order. Said as information: an empty folder is the user's own business
+cpl_etab:   dw cpl_e_mem, cpl_e_dsk, cpl_e_dir, cpl_e_non
+cpl_e_mem:  db 'Not enough memory to list them. Close an app.', 0
+cpl_e_dsk:  db 'Cannot read the system disk.', 0
+cpl_e_dir:  db 'No SYSTEM\WALLPAPR folder on the boot disk.', 0
+cpl_e_non:  db 'No wallpapers found in SYSTEM\WALLPAPR.', 0
 
 cpl_s_gal:  db 'Gallery', 0
 cpl_s_pre:  db 'Preview', 0
