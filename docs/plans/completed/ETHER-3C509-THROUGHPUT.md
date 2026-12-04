@@ -1,5 +1,10 @@
 # ETHER-3C509-THROUGHPUT: why an upload to the 3c509B runs at 30 KB/s
 
+*COMPLETED 2026-12-04: ~330 KB/s, merged to `elendilon`. Open, and
+minor: an upload on the PicoMEM's NE2000 with the FTPD fix (T4 applies to
+every card), and the ~2% retransmits the second capture showed (ETHDIAG's
+`O` says whether the card's FIFO refused them).*
+
 *Opened 2026-12-04 at the owner's request. Follows
 [ETHER-3COM-PLAN](completed/ETHER-3COM-PLAN.md).*
 
@@ -66,7 +71,7 @@ ticks**:
   128 bytes (lengths come from the IP header) and records Windows' Large
   Send Offload packets before the card cuts them (IP length 0; the size
   comes from the next sequence number).
-- [ ] **T2. The window update** (SPEC.md 72.4.4): the drain also updates
+- [x] **T2. The window update** (SPEC.md 72.4.4): the drain also updates
   when the last advertised window (`SKO_AWND`, new) was below min(MSS,
   half the ring) and there is room for a segment now - RFC 1122's receiver
   rule, beside the crossing. Rows: `ethernet`, `telnet`, `ftpd`,
@@ -79,9 +84,14 @@ ticks**:
   first 5-10 ms after each tick, then nothing until the next tick. FTPD's
   worker napped a tick on any pass that found the card empty, and the next
   segment is always ~1.3 ms behind our ACK.
-- [ ] **T4. FTPD's STOR polls** (SPEC.md 77.55): a quiet pass during a
+- [x] **T4. FTPD's STOR polls** (SPEC.md 77.55): a quiet pass during a
   STOR yields rather than naps until `FD_RXHOLD` (2) ticks pass with
   nothing moved. Rows: `ftpd`, `ftpdflick`, `ftpdfocus`, `ftpdpix`,
-  `ftpkeep` - ok. Field: the 386 with the fixed FTPD.
-- [ ] **T3. Only if T2 and T4 fall short**: the announced segment size fitted to
+  `ftpkeep` - ok. **Field: ~330 KB/s** on the 386 (the owner, 2026-12-04),
+  from 30 KB/s at the start - eleven times. The owner also confirmed the
+  timing reading: before T4 the same build ran 30 KB/s alone and 70-80
+  with NETBENCH open, an extra runnable task making the scheduler's round
+  long enough for the next segment to arrive before the worker looked.
+- [ ] **T3. NOT TAKEN** (T4 reached 330 KB/s against the 1024-MSS
+  run's 360): only if T2 and T4 fall short: the announced segment size fitted to
   the ring (`ETHRMSS`'s A/B made a default).
