@@ -137,8 +137,10 @@ hd_cfg_mark:
     mov si, di                  ; DI is the WRITE CURSOR and hd_dev_row
     call hd_dev_row             ; answers in it, so the two trade places:
     xchg si, di                 ; SI = the row, DI = the cursor again
-    test byte [si+HDD_FLAGS], 2 ; typed in by hand?
-    jz .probed
+    mov al, [si+HDD_FLAGS]      ; typed in by hand, AND USABLE? A number
+    and al, 3                   ; left half typed is never a record the
+    cmp al, 3                   ; next boot would lay over the probe
+    jne .probed
     or dl, HDC_F_TYPED          ; ...and the RECORD has to say so, or the
     jmp short .write            ; restore cannot tell a geometry the user
 .probed:                        ; typed from one the probe answered with

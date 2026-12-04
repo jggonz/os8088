@@ -905,9 +905,10 @@ sk_reclaim:
 ; takes 4096 - three in-flight frames with a fourth's room behind them.
 ;
 ; [eth_rcap] is the backend's answer (nicslot.inc): nic_init sets it, and
-; nic_init runs at attach, before any package can reach sk_claim. Each
-; backend proves at build time that the rungs its card offers fit its buffer
-; (nic8390.inc, nicpci.inc, el3.inc).
+; nic_init runs at attach, before any package can reach sk_claim. The 8390
+; family and the RTL8139 prove at build time that the rungs their cards offer
+; fit the buffer (nic8390.inc, ether.asm); the 3c509 sets the word at run
+; time from its receive FIFO (el3_init).
 ; -----------------------------------------------------------------------------
 sk_cardcap:
     mov ax, [eth_rcap]

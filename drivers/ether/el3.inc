@@ -334,6 +334,7 @@ el3_rx:
     cmp ax, NIC_FRAME
     ja  .drop
     mov cx, ax
+    jcxz .drop                  ; 0 would be `loop` 65,536 times
     push cx
     inc cx
     shr cx, 1                   ; words, rounding up
@@ -401,6 +402,10 @@ el3_tx:
     jae .go
     dec si
     jnz .room
+    mov ax, EC_TXRST            ; no room in all that: a transmitter stopped
+    call el3_cmd                ; with the FIFO full is never reached by the
+    mov ax, EC_TXEN             ; status loop below, so recover it here
+    call el3_cmd
     stc
     jmp short .out
 .go:

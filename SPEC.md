@@ -108830,17 +108830,12 @@ since `DRVR_CLASS` is the row's own expectation and `drv_check` holds the
 header to it - it compares `[drv_owner]` for the row's class against the row
 itself: a slot held by a *different* row is refused, no image is claimed
 or read, and the row says so beside its own name on the Drivers page - in
-the words below, since `DRVE_TWICE`'s `Attached twice (bug)` is only the
-`%else` of an `%ifdef DRV_PCIETH` every build with a driver layer takes. (It sat immediately before the attach until kernel size pass
-11; ahead of the read it costs no disk work, and from there the five
-refusals after it reach their answers with two-byte jumps.)
-**The big builds word it differently** (§125.5): the same refusal, at the
-same place, banks `DRVE_CLASS` = 9 (kern_big's, kern_emu's and kern_mega's;
-`DRVE_NERR` is 10 there) and the row reads `Class already in use`, because
-`ETHER.DRV` and `PCIETHER.DRV` are alternatives the user chose between and
-"bug" is the wrong word for it. `drivers/os88drv.inc` does not carry the code:
-no driver returns it. kern_small has no driver layer at all (§51.0), so every
-build that assembles this refusal banks `DRVE_CLASS`.
+`DRVE_TWICE`'s words, `Attached twice (bug)`. (It sat immediately before the
+attach until kernel size pass 11; ahead of the read it costs no disk work, and
+from there the five refusals after it reach their answers with two-byte
+jumps.) The big builds once banked a code of their own here, `DRVE_CLASS`, for
+the PCI Ethernet row; it was retired with that row (§72.25) and `DRVE_NERR`
+is 9 on every build.
 Without that test `drv_publish` overwrites the slot unconditionally — the
 first driver's volumes stay mounted and browsable while every verb on them
 dispatches into the SECOND driver, which is this section's own bug one level
@@ -108893,7 +108888,7 @@ then `cmp al, DRVV_ATTACH` / `jne .refuse`, so an unrecognised verb answers
 way.** `CF = 0` means *I did it*, and the kernel acts on it: `DRVV_TIER`'s
 re-publishes SI as the service table, and `DRVV_HWINFO`'s is written into
 `OSAPI_DRV_SUSPEND`'s record as the hardware's three words and counted.
-`ETHER.DRV`/`PCIETHER.DRV` (one `ethdrv.inc`), `NET.DRV`, `RAMDISK.DRV` and
+`ETHER.DRV`, `NET.DRV`, `RAMDISK.DRV` and
 `USBMOUSE.DRV` ended their dispatch in a bare `clc` (*"a verb we do not
 implement is not an error"*), so DOS's suspend through them got a `DRVC_NET`
 record of whatever AX/BX/CX held; `CDROM.DRV`, `EMS.DRV` and `HTTPFS.DRV`
@@ -109096,7 +109091,7 @@ memory of its own, so its `nic_sleep` is `nic_stop`.
 
 | driver | SLEEP | WAKE |
 |---|---|---|
-| `ETHER.DRV`, `PCIETHER.DRV` (one `ethdrv.inc`) | the card's mutex HELD, every socket RST (`eth_dropall`), the card stopped (`nic_stop`: the RTL8139's bus master off, its ring claim freed) | the card found again at `[eth_base]` (NE2000) or on the PCI bus with its ring claimed afresh (RTL8139, whose BAR may move across a POST), `nic_init`, the MAC compared (another card is CF=1), the ARP cache forgotten, the mutex freed - and **the lease kept**: one non-blocking RFC 2131 INIT-REBOOT `DHCPREQUEST` for the address it holds (§72.5.3). An ACK keeps it, a NAK starts the ordinary DISCOVER, and silence keeps it |
+| `ETHER.DRV` | the card's mutex HELD, every socket RST (`eth_dropall`), the card stopped (`nic_stop`: the RTL8139's bus master off, its ring claim freed) | the card found again at `[eth_base]` (NE2000) or on the PCI bus with its ring claimed afresh (RTL8139, whose BAR may move across a POST), `nic_init`, the MAC compared (another card is CF=1), the ARP cache forgotten, the mutex freed - and **the lease kept**: one non-blocking RFC 2131 INIT-REBOOT `DHCPREQUEST` for the address it holds (§72.5.3). An ACK keeps it, a NAK starts the ordinary DISCOVER, and silence keeps it |
 | `USBMOUSE.DRV`, the PicoMEM path (§9.12.7) | `um_pmdetach`: the card's mouse off, int 33h given back | `um_pmattach`: the card detected, int 33h hooked, the mouse on; a refusal leaves DETACH touching nothing |
 | `USBMOUSE.DRV`, the CH375 path (§9.12.3) | DETACH's stop byte, then the wait `drv_unload` would do: the WORKER EXITS at a transaction boundary (a held button released, `ABORT_NAK`, `RESET_ALL` - device mode, bus released) and brings the byte back down under the IF = 0 that carries it into `drv_task`'s exit, so the picture holds no task in the image and a chip with nothing in flight. Nothing hooks a vector on this path | a FULL re-init whatever came between: `ABORT_NAK`, `CHECK_EXIST` as the identity, and attach's own question - a device the chip calls READY was configured by somebody (a BIOS serving a boot flash drive), so CF = 1 and the reload's attach reads its descriptor and decides. Then `US_IDLE` with a fresh set of enumerations and a NEW worker, which sets host mode and enumerates. A refusal leaves `[um_alive]` 1 and no worker, so DETACH touches nothing |
 | `HTTPFS.DRV` (§122) | nothing: no hardware | its kept connection FORGOTTEN, not aborted - the card's sleep reset every socket and its slot may be somebody else's now. The index, the volume and the folder the user stands in stay: dropping the index would put the driver at the root under a window standing in a folder (`hf_fetch` starts there, and the kernel moves inside a volume without a chdir) |
@@ -109143,7 +109138,6 @@ DRVE_HW     it loaded and found no hardware
 DRVE_BUSY   ...or found it and cannot have it: port or IRQ in use
 DRVE_TWICE  it was asked to attach while already attached
 DRVE_NOVOL  it came up and found nothing to do (a READY answer, §51.3.2)
-DRVE_CLASS  kern_mega only: another row already owns this row's class (§125.5)
 ```
 
 **`DRVE_TWICE` is the only one that blames the software**, and that is why it
@@ -109157,14 +109151,7 @@ and before the first port write, so the live ring, the hooked vector and the
 running DSP are all exactly as they were. **The kernel raises it in one place
 too** — a load into a class whose publication slot another row already holds
 (§51.2.1) — and it is the same sentence: the machine is fine, and the
-software is asking for something a class-keyed slot cannot do. **Except on
-the big builds** (kern_big, kern_emu, kern_mega), which bank `DRVE_CLASS`
-(`Class already in use`) for that one case instead, because there two rows of
-one class — `ETHER.DRV` and `PCIETHER.DRV` — are alternatives the user chose
-between (§125.5). It is a kernel-only code: `drivers/os88drv.inc` does not
-carry it, and a driver that answered 9 anyway would be banked as it on a big
-build and as `DRVE_HW` on kern_small (`DRVE_NERR` is 10 there and 9 on
-kern_small).
+software is asking for something a class-keyed slot cannot do.
 
 Two plumbing details make it *arrive*, and without either the refusal is
 correct and silent. `drv_attach` **keeps an attach refusal's `AL`** — it
@@ -110844,6 +110831,14 @@ then carried the BIOS's geometry (§52.1.1): one IDE row, no BIOS row, 36MB.
 reporting 1,024/16/63, and row 0 must now carry 2,080 cylinders and
 `HDF_XCYL`; its disk runs past IDENTIFY's 2,080 cylinders so the partition
 there is still reachable only in LBA mode.
+
+**`DSV_GEOM` answers only for a volume int 13h can reach whole.** Such a row
+keeps its BIOS drive number, so its volumes can end past cylinder 1,023, and
+the hibernate and `kern_dos` resume stubs have ten bits of cylinder and no
+check of their own: they would read another cylinder and take it for the
+file. `hd_geom` answers CF = 1 when `HDV_BASE + HDV_LEN` exceeds
+1,024 x heads x sectors/track, which treats the volume as one the ROM cannot
+read for the caller. A volume ending at or under that line is unaffected.
 
 ### 52.2 The disk tool — one window, one button
 
@@ -114343,6 +114338,12 @@ cylinders, or 65,535 on a row with `HDF_XCYL`; 16 heads on an IDE row and
 255 on a BIOS one; 63 sectors) is refused and the value stays. A field
 emptied by Backspace holds 0 and is an unusable geometry until the next
 digit, which greys the buttons exactly as any unusable geometry does.
+An unusable value goes to the resident as a usable one does - the repaint's
+`hd_sync` reads the resident's row back, so a value held only in the page
+would be undone - but the drive is not told of it (`hd_geom_push`), and the
+settings blob marks a record `TYPED` only when the geometry is usable, so a
+number left half typed never replaces the probe at the next boot. A number
+also starts afresh when the Control Panel paints the page (`HDT_PAINT`).
 Still a `kern_big`/`kern_mega` affair: `kern_small` has no panel key
 handler (§62.9.15).
 
@@ -141482,9 +141483,10 @@ and EtherLink III finds refuse at once when `os88_pin` answers.
 
 **What the card can absorb** is a word, `[eth_rcap]`, set by `nic_init`:
 `sk_cardcap` (§72.13.3) answers it instead of computing it from `[eth_word]`.
-Each backend proves at build time that the rungs it offers fit: an NE2000
-offers all three, an NE1000, a 3c503 and an RTL8139 the middle one, a 3c509
-the floor.
+The 8390 family and the RTL8139 prove at build time that the rungs they offer
+fit: an NE2000 offers all three, an NE1000, a 3c503 and an RTL8139 the middle
+one. A 3c509 sets the word at run time from its receive FIFO (§72.27): the
+middle rung on a re-partitioned 3c509B, the floor otherwise.
 
 **The row.** `ETHER.DRV`'s row (2) is the only network-card row. The big
 builds' PCI Ethernet row (§125.5) is RETIRED: it loaded this same file, so
@@ -141568,7 +141570,7 @@ interrupt mask 0.
   guard in window 4; window 1; RX filter ours + broadcast; interrupt mask 0;
   status enable FFh; ack all; RX and TX enabled.
 - **Receive.** RX status (+08h): incomplete means nothing yet; an error or a
-  frame over 1,514 bytes is discarded (`eth_ndrop`); otherwise its length in
+  frame over 1,514 bytes, or of no length, is discarded (`eth_ndrop`); otherwise its length in
   words from the FIFO, then RX Discard and wait for the command to finish.
   Word I/O: on an 8088 it is two byte cycles at +0 and +1, which is how a
   286 bus controller splits it for an 8-bit slot too.
@@ -141577,7 +141579,9 @@ interrupt mask 0.
   (length, then a reserved word); the frame to a whole dword. The TX status
   stack (+0Bh) only ever holds errors, since completion is not asked for:
   jabber or underrun resets the transmitter, any error re-enables it, and
-  each entry is popped.
+  each entry is popped. When the room never comes the frame is refused and
+  the transmitter is reset and re-enabled, since a stopped transmitter with a
+  full FIFO would otherwise never reach that loop.
 - **What it can absorb**: what the card says. `el3_init` writes window 3's
   RAM partition (internal configuration bits 17:16) to TX:RX 1:3 before the
   TX and RX resets, keeping the activation-select bits as read, so a
@@ -197046,18 +197050,12 @@ The literal is what makes the mirror possible: `t_mirror` compares the text
 when a value is not a number, and the SDK cannot see `DRVM_HDD`. So the kernel
 carries `equ 32` and the `%if` is what makes `32` safe.
 
-**One ceiling is per KERNEL: `DRVM_CEIL_NET_PCI`** (§125.5; the owner's
-decision of 2026-11-04, widened from kern_mega to every big build the same
-day, §125.1). kern_big, kern_emu and kern_mega have a second `DRVC_NET` row,
-`PCIETHER.DRV`, and the two are ALTERNATIVES in one publication slot
-(`drv_load_at` refuses whichever attaches second), so their ceiling is the
-**larger** of the two rows and not their sum: 39 KB against `ETHER.DRV`'s 34.
-Every kernel `DOS.O88` runs on has the row, so every `DOS.O88` - the shipped
-one and kern_mega's `-DDOS_MEGA` copy (§96, KERN-MEGA-DOS-PLAN 12.1 item 4)
-alike - quotes `DRVM_CEIL_NET_PCI`; `DRVM_CEIL_NET` is kern_small's, which has
-no PCI row and no `DOS.O88`. `t_drvmem` holds each to the rows its own kernel
-has, and the `%if` pins the big builds' one to whichever of the two rows is
-larger.
+**`DRVM_CEIL_NET_PCI` is `DRVM_CEIL_NET`.** Every kernel has one `DRVC_NET`
+row, `ETHER.DRV`, priced at its largest backend, the RTL8139's (§72.25), and
+both ceilings are 40 KB. The big builds once had a second row,
+`PCIETHER.DRV`, with a ceiling of its own; the SDK keeps the name,
+`DOS.O88` still quotes it, and the `%if` in `kernel/driver.inc` holds the two
+equal.
 
 **On `kern_small` the caption now says `Up to 32K` where the slot used to make
 it say `Up to  0K`**, and that is the fix arriving on one more machine rather
@@ -241498,7 +241496,9 @@ wanted word and answered word at `HDIB_SIZE` and `HDIB_SIZE+2` respectively
 in the caller's block. The following byte is the result (0 no choice,
 1 saved, 2 unsaved). Only bits 0, 4, 7 and 8 are eligible (§51.5).
 An answered bit replaces that driver's startup choice (the matching wanted
-bit determines whether it is enabled), and all other settings are preserved.
+bit determines whether it is enabled), and all other settings are preserved,
+except that answering Ethernet also clears wanted bit 11, the retired PCI
+Ethernet row's, which the kernel would read as Ethernet wanted (§72.25).
 An enabled driver must exist in the installed volume. HDDTOOL applies the
 records in the committed destination's root during the system phase, using
 the same destination index as the copy. It makes no driver setting changes
@@ -262564,7 +262564,7 @@ The resident `cpf_*` thunks are unchanged. `cp_list` (the list's membership
 changed - a driver came up or went) sends `CWV_LIST` instead of drawing.
 
 **Not on the 360KB system disk (the owner's decision, 2026-11-22).**
-`CPWIDE.DRV` is in `$(SYS360OMITDRV)` beside CDROM.DRV and PCIETHER.DRV
+`CPWIDE.DRV` is in `$(SYS360OMITDRV)` beside CDROM.DRV
 (with `CPWIDE.DAT` until that became part of it): with the three wide pages
 the disk needed 708 clusters of 706. A machine booted from the 360KB system
 disk therefore opens the compact face, by this section's own refusal path -
@@ -262958,10 +262958,10 @@ description - a new driver works before anyone writes its entry.
 `drv_tab` row of any kernel without an entry, an entry whose file is no
 row's, a line over its limit, or an icon outside the palette.
 
-**The 13 entries (2026-11-21)** are every file `drv_tab` names on any kernel:
+**The 15 entries** are every file `drv_tab` names on any kernel:
 SOUND.DRV, HDD.DRV, ETHER.DRV, RAMDISK.DRV, NET.DRV, VMMOUSE.DRV (kern_emu),
-USBMOUSE.DRV, EMS.DRV, CDROM.DRV, HTTPFS.DRV, VESA.DRV, PCIETHER.DRV and
-PC1MOUSE.DRV. A file that is not a `drv_tab` row - THMPAL.DRV, HDDTOOL.DRV,
+USBMOUSE.DRV, EMS.DRV, CDROM.DRV, HTTPFS.DRV, VESA.DRV, PC1MOUSE.DRV,
+LIGHTPEN.DRV, JOYSTICK.DRV and ZIP.DRV. A file that is not a `drv_tab` row - THMPAL.DRV, HDDTOOL.DRV,
 the on-demand modules - has no entry and needs none. Each entry says what the
 driver does and what hardware it needs in plain words; the page shows the
 description in its details box. The file's header comment is the recipe for a

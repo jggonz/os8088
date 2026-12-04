@@ -264,7 +264,9 @@ hd_bn_hit:
 ; in:  AH = our volume handle
 ; out: CF = 0 and DL = the int 13h drive, CX:BX = the partition's first LBA,
 ;      SI = sectors per track, DI = heads; CF = 1 no such volume, or a device
-;      on rung 1 (the task file), which the ROM cannot read for the caller
+;      on rung 1 (the task file), which the ROM cannot read for the caller,
+;      or a volume that runs past cylinder 1,023, which int 13h's ten bits
+;      cannot name (SPEC.md 52.1.7)
 ; clobbers: the outputs, flags
 ; -----------------------------------------------------------------------------
 hd_geom:
@@ -279,6 +281,19 @@ hd_geom:
     cmp dl, 1                   ; row's the ROM ALSO reads - rung 1 took it
     jc .no                      ; from the BIOS (52.1.1), and the ROM is the
                                 ; caller's reader. None: CF = 1 off 0 - 1
+    push dx                     ; DL, and DH is not ours to change
+    mov ax, [di+HDD_HEADS]      ; 1,024 cylinders of this row, in sectors:
+    mul word [di+HDD_SPT]       ; the stubs that read by this answer have
+    mov bx, 1024                ; ten bits of cylinder and no check, so the
+    mul bx                      ; WHOLE volume must end under it
+    sub ax, [si+HDV_BASE]
+    sbb dx, [si+HDV_BASE+2]
+    jc .far
+    sub ax, [si+HDV_LEN]
+    sbb dx, [si+HDV_LEN+2]      ; CF = 1: it runs past
+.far:
+    pop dx
+    jc .no
     mov bx, [si+HDV_BASE]
     mov cx, [si+HDV_BASE+2]
     mov si, [di+HDD_SPT]
