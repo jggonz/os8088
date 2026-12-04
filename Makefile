@@ -3696,14 +3696,8 @@ DRIVERS += $(BUILD)/httppage.drv
 # it is wanted, and the tick needs the file to be there. kern_small filters
 # it back out with the rest ($(SMALLDRIVERS)).
 DRIVERS += $(BUILD)/vesa.drv
-# PCIETHER.DRV - PCI network cards, the RTL8139 first (SPEC.md 125). A drv_tab
-# row with SYSTEM.CFG bit 11 on every big build since 125.1 widened it from
-# kern_mega, not wanted by default: its probe asks the PCI BIOS and is refused
-# below a 386 before that, so a disk that carries it costs a machine with no
-# PCI bus one directory slot and nothing read. Not on the 360KB system disk
-# ($(SYS360OMITDRV)): no XT has a PCI bus. kern_small filters it back out
-# ($(SMALLDRIVERS) is a restatement that never held it)
-DRIVERS += $(BUILD)/pciether.drv
+# PCIETHER.DRV is gone as a FILE (SPEC.md 72.25): its RTL8139 is a backend of
+# ETHER.DRV, and the big builds' PCI row (bit 11) loads ETHER.DRV.
 # ZIP.DRV - SPEC.md 138's Iomega Zip drive on a parallel port. A drv_tab row
 # with SYSTEM.CFG bit 14, not wanted by default (attach writes the connect
 # sequence to a printer port). On every driver kernel's system disks, the
@@ -4388,9 +4382,8 @@ COREAPPS360 := $(CORE_TOOLS360) $(CORE_GAMES360)
 # 286 has. 22 of the 706 512-byte clusters, taken off so the disk keeps 10KB
 # free with a 5KB driver still to come. A 286 booting from a 360KB drive is
 # possible and odd; the 720KB, 1.44MB and 1.2MB system disks keep all three.
-# PCIETHER.DRV (SPEC.md 125.6) is the FOURTH for the same reason one bus
-# along: it refuses below a 386 and no XT has a PCI slot, and at 22 clusters
-# it would take two thirds of what the disk has left.
+# PCIETHER.DRV was the FOURTH until SPEC.md 72.25 made its card a backend of
+# ETHER.DRV, which every system disk carries anyway.
 # System Check's manifest marks them OPTIONAL (118.2.3), so a hard disk
 # installed from this disk is not reported as missing them.
 # The WIDE CONTROL PANEL (SPEC.md 135.2) is the FIFTH, the owner's decision
@@ -4404,7 +4397,7 @@ COREAPPS360 := $(CORE_TOOLS360) $(CORE_GAMES360)
 # 2026-11-30: with ZIP.DRV (SPEC.md 138) on the disk too, the two drivers took
 # it to 706 of 706 clusters and a 360KB machine could not write SYSTEM.CFG.
 # The game port's 17 clusters came off; 720KB and larger system disks keep it.
-SYS360OMITDRV = $(BUILD)/cdrom.drv $(HMAIMG) $(BUILD)/xmem.drv $(BUILD)/pciether.drv \
+SYS360OMITDRV = $(BUILD)/cdrom.drv $(HMAIMG) $(BUILD)/xmem.drv \
                 $(KMODDIR)/cpwide.drv $(BUILD)/joystick.drv
 DRIVERS360 = $(if $(filter $(BUILD)/cdrom.drv,$(DRIVERS)),,$(error \
     DRIVERS360 filters $(BUILD)/cdrom.drv out of DRIVERS and it is not \
@@ -5383,10 +5376,23 @@ endif
 ifeq ($(ETHPROF),1)
 ETHDEF += -DETHPROF
 endif
+# ETHDIAG=1 is a FIELD build (docs/plans/completed/ETHER-3COM-PLAN.md S8): on a 3c509
+# the page's Router and Name rows read the card's own registers instead - M
+# media status (0800h = link beat seen), S receive status, F receive FIFO
+# free, C the internal configuration's high word (bits 1:0 the RAM
+# partition), D frames dropped, T the last transmit status. EL3NOSPLIT=1
+# leaves the RAM partition as the EEPROM set it, the A/B against SPEC.md
+# 72.27's 1:3. Neither ships.
+ifeq ($(ETHDIAG),1)
+ETHDEF += -DETHDIAG
+endif
+ifeq ($(EL3NOSPLIT),1)
+ETHDEF += -DEL3_NOSPLIT
+endif
 # There WAS an ETHPUMP=1 here - a driver-side worker that drained the ring
 # instead of every socket verb draining it on the caller's task. It was built,
 # measured on the 5150 and removed: SPEC.md 72.19 is the record.
-ETHSTAMP := $(BUILD)/.ether-$(if $(ETHBASE),$(ETHBASE),auto)-$(if $(ETHIP),$(ETHIP),dhcp)-$(if $(ETHPROF),prof,noprof)
+ETHSTAMP := $(BUILD)/.ether-$(if $(ETHBASE),$(ETHBASE),auto)-$(if $(ETHIP),$(ETHIP),dhcp)-$(if $(ETHPROF),prof,noprof)-$(if $(ETHDIAG),diag,nodiag)-$(if $(EL3NOSPLIT),nosplit,split)
 $(shell mkdir -p $(BUILD); \
         [ -f $(ETHSTAMP) ] || { rm -f $(BUILD)/.ether-* $(BUILD)/ether.bin \
                                       $(BUILD)/ether.drv; \
@@ -5398,7 +5404,11 @@ $(shell mkdir -p $(BUILD); \
 # did nothing; the profiler's own symbol reader is what caught it, because it
 # re-assembles the source and refuses a build/ether.bin that does not match.
 $(BUILD)/ether.bin: drivers/ether/ether.asm drivers/ether/ne2000.inc \
-                    drivers/ether/ethdrv.inc drivers/ether/nicne2k.inc \
+                    drivers/ether/ethdrv.inc drivers/ether/nicslot.inc \
+                    drivers/ether/nic8390.inc drivers/ether/el2.inc \
+                    drivers/ether/el3.inc \
+                    drivers/pciether/nicpci.inc drivers/pciether/pci.inc \
+                    drivers/pciether/rtl8139.inc \
                     drivers/ether/inet.inc drivers/ether/tcp.inc \
                     drivers/ether/dns.inc drivers/ether/etherui.inc \
                     drivers/ether/ethcfg.inc drivers/ether/ethprof.inc \
@@ -5408,8 +5418,8 @@ $(BUILD)/ether.bin: drivers/ether/ether.asm drivers/ether/ne2000.inc \
                     drivers/wirezone.inc \
                     apps/os88api.inc apps/os88ui.inc apps/os88line.inc \
                     | $(BUILD)
-	$(NASM) -f bin -w+error $(ETHDEF) -I drivers/ether/ -I drivers/net/ \
-	        -I drivers/ -I apps/ -o $@ $<
+	$(NASM) -f bin -w+error $(ETHDEF) -I drivers/ether/ -I drivers/pciether/ \
+	        -I drivers/net/ -I drivers/ -I apps/ -o $@ $<
 	@echo "ether:  $(call FILESIZE,$@) bytes"
 
 $(BUILD)/ether.bin: $(ETHSTAMP)
@@ -5417,32 +5427,6 @@ $(BUILD)/ether.bin: $(ETHSTAMP)
 $(BUILD)/ether.drv: $(BUILD)/ether.bin tools/os88drv.py $(PKGZSTAMP) $(PKGZBSTAMP) Makefile
 	python3 tools/os88drv.py $(if $(PKGZ),--compress-if=$(PKGZBFMT)) $< -o $@
 
-# PCIETHER.DRV (SPEC.md 125): the PCI half of the above, every big build's. It is
-# ether.asm's body (ethdrv.inc) and the stack's includes SHARED AS SOURCE over
-# a PCI backend, so every file the stack is made of is a prerequisite, and
-# ETHER.DRV's knobs (ETHDEF: a baked-in base or address, the stage timers) are
-# NOT passed - none of them means anything on a PCI bus. It rides $(DRIVERS),
-# so every big system disk but the 360KB one carries it (SPEC.md 125.6).
-$(BUILD)/pciether.bin: drivers/pciether/pciether.asm drivers/pciether/pcifamily.inc \
-                       drivers/pciether/pci.inc drivers/pciether/rtl8139.inc \
-                       drivers/ether/ethdrv.inc \
-                       drivers/ether/inet.inc drivers/ether/tcp.inc \
-                       drivers/ether/dns.inc drivers/ether/etherui.inc \
-                       drivers/ether/ethcfg.inc drivers/ether/ethprof.inc \
-                       drivers/ether/ethstate.inc drivers/ether/ethsock.inc \
-                       drivers/ether/ethusr.inc \
-                       drivers/net/netpkg.inc drivers/os88drv.inc \
-                       drivers/wirezone.inc \
-                       apps/os88api.inc apps/os88ui.inc apps/os88line.inc \
-                       | $(BUILD)
-	$(NASM) -f bin -w+error -I drivers/pciether/ -I drivers/ether/ \
-	        -I drivers/net/ -I drivers/ -I apps/ -o $@ $<
-	@echo "pciether: $(call FILESIZE,$@) bytes"
-
-$(BUILD)/pciether.drv: $(BUILD)/pciether.bin tools/os88drv.py $(PKGZSTAMP)
-	$(OS88DRV) $(BUILD)/pciether.bin -o $@
-
-all: $(BUILD)/pciether.drv
 
 # IT CARRIES THE WHOLE TCP/IP STACK NOW (SPEC.md 62.11.1): /N serves sockets,
 # and the stack it serves them with is drivers/ether's own, over a packet
@@ -17329,13 +17313,11 @@ MEGATOOLSARGS = SYSTEM:$(BUILD)/syscheck.o88 SYSTEM:$(MEGADIR)/fscheck.drv
 # NO COLDHMA.SYS and no XMEM.DRV: the HMA and everything above it are
 # kern_mega's own (kernel/mega.inc), and xm_sniff never asks for either.
 #
-# PCIETHER.DRV (SPEC.md 125.1, 125.6) rides $(DRIVERS) since 125.1 put its row
-# on every big build, so kern_mega's disks take it from there like the rest.
-# The guard is what this list used to be: a mega disk that silently shipped
-# without the driver would pass every check and have no PCI card in it.
+# The PCI row loads ETHER.DRV (SPEC.md 72.25), which every disk carries: the
+# guard is that a mega disk cannot ship without it.
 # LIGHTPEN.DRV is filtered out: kern_mega has no pen row (SPEC.md 9.17).
-MEGADRIVERS = $(if $(filter $(BUILD)/pciether.drv,$(DRIVERS)),,$(error \
-    MEGADRIVERS expects $(BUILD)/pciether.drv in DRIVERS - SPEC.md 125.6))$(filter-out \
+MEGADRIVERS = $(if $(filter $(BUILD)/ether.drv,$(DRIVERS)),,$(error \
+    MEGADRIVERS expects $(BUILD)/ether.drv in DRIVERS - SPEC.md 72.25))$(filter-out \
     %/coldhma.sys %/xmem.drv %/lightpen.drv,$(DRIVERS))
 $(BUILD)/mega.img $(MEGASETUPIMG): KMODDIR := $(MEGADIR)
 # The ordinary images assemble the shared kernel/boot/DOS inputs; the setup
@@ -17416,11 +17398,11 @@ megacdtest: $(BUILD)/megacdtest.img $(BUILD)/megacdsim.img $(BUILD)/cdfix.iso $(
 # shape on kern_mega: build/mega.img's files with a SYSTEM.CFG that already
 # wants PCIETHER.DRV, so the card is up and DHCP has run before the first paint
 # and tests/pciether.py reads state instead of clicking. **THE BIT IS THE
-# KERNEL'S AND NOT THIS FILE'S**: kernel/driver.inc's drv_cfgbit assigns it
-# (SPEC.md 125.5, 125.8 item 2), and PCIETHER_CFGBIT is the one place this tree
-# names it for a disk - 11 being the first bit after HTTPFS.DRV's 10. It is a
-# variable so that the kernel agent's choice is one edit; `make pciethertest
-# PCIETHER_CFGBIT=<n>` overrides it, and the disk is rebuilt when it changes.
+# KERNEL'S AND NOT THIS FILE'S**. 11 was the PCI Ethernet row's (SPEC.md
+# 125.5); that row is retired (72.25) and CFG_BOOT reads bit 11 as the
+# Ethernet row's bit 4, so this disk is DELIBERATELY the old settings file -
+# the card coming up is the compatibility path working. `make pciethertest
+# PCIETHER_CFGBIT=4` is the plain Ethernet bit; the disk rebuilds when it changes.
 # Boot it on QEMU with an RTL8139 (`make run-pciether`, tests/pciether.py):
 # Bochs has no 8139 and MartyPC no NIC at all (docs/TESTING.md).
 PCIETHER_CFGBIT ?= 11
@@ -17458,10 +17440,10 @@ $(BUILD)/megaether.img: $(BUILD)/mega.img $(BUILD)/system.cfg
 		$(MEGADRIVERS) $(MEGASYSAPPSARGS) $(MEGASYSOPTARGS) $(STIKARGS) $(MEGAINST) APPS:$(MEGADIR)/kdos/DOS.O88 $(MEGACOREARGS) $(SYSDOC) \
 		$(SYSLOGOARG) $(FACESARG) $(BUILD)/system.cfg $(APPDATAFOLDER)
 
-#> [Gate disks] pciethertest :: kern_mega with PCIETHER.DRV already wanted in SYSTEM.CFG (QEMU's RTL8139)
+#> [Gate disks] pciethertest :: kern_mega with the PCI Ethernet row already wanted in SYSTEM.CFG (QEMU's RTL8139)
 .PHONY: pciethertest
 pciethertest: $(BUILD)/pciethertest.img
-	@echo "pciethertest: build/pciethertest.img - kern_mega, PCIETHER.DRV already wanted"
+	@echo "pciethertest: build/pciethertest.img - kern_mega, the PCI Ethernet row already wanted"
 	@echo "              (SYSTEM.CFG bit $(PCIETHER_CFGBIT)). Pair it with build/megaapps.img."
 	@echo "              Run it with: python3 tests/pciether.py"
 	@echo "              Look at it: make run-pciether (QEMU, an RTL8139 on slirp);"
@@ -17478,10 +17460,10 @@ $(BUILD)/pcibigtest.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(S
 		$(DRIVERS) $(SYSAPPSARGS) $(SYSROOTARG) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
 		$(BUILD)/pciethercfg/system.cfg --folder SYSTEM/APPDATA
 
-#> [Gate disks] pcibigtest :: the same PCIETHER.DRV gate on kern_big's 1.44MB system disk
+#> [Gate disks] pcibigtest :: the same PCI Ethernet gate on kern_big's 1.44MB system disk
 .PHONY: pcibigtest
 pcibigtest: $(BUILD)/pcibigtest.img
-	@echo "pcibigtest: build/pcibigtest.img - kern_big, PCIETHER.DRV already wanted"
+	@echo "pcibigtest: build/pcibigtest.img - kern_big, the PCI Ethernet row already wanted"
 	@echo "            (SYSTEM.CFG bit $(PCIETHER_CFGBIT)). Pair it with build/apps.img."
 	@echo "            Run it with: python3 tests/pciether.py --big"
 	@echo "            Look at it: make run-pcibig (QEMU, an RTL8139 on slirp)"

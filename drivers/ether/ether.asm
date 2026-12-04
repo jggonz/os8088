@@ -18,7 +18,10 @@
 ; none of them about Ethernet.
 ;
 ; --- WHAT IS IN HERE --------------------------------------------------------
-;   ne2000.inc  the 8390: probe, ring, transmit         (SPEC.md 72.2)
+;   nicslot.inc the card SLOT: one driver, every card a backend (72.25)
+;   nicpci.inc  PCI: the PCI BIOS and the RTL8139        (SPEC.md 125)
+;   el3.inc     the 3Com EtherLink III, the 3c509        (SPEC.md 72.27)
+;   nic8390.inc the 8390: NE1000, NE2000 and the 3c503   (SPEC.md 72.2, 72.26)
 ;   inet.inc    ARP, IP, ICMP echo, UDP, checksums      (SPEC.md 72.3)
 ;   tcp.inc     TCP, windowed, NET_SOCKS connections    (SPEC.md 72.4)
 ;   dns.inc     DHCP for our address, DNS for theirs    (SPEC.md 72.5)
@@ -47,12 +50,35 @@
                                 ; (KERN-MEGA-PLAN item 82: no paragraph
                                 ; arithmetic on its own segment, no BIOS or
                                 ; DMA buffer in it)
-%include "nicne2k.inc"           ; ...the NIC seam, as the 8390 (SPEC.md 125.2)
-
+%define NIC_STORE                ; the frames at the END, over the stored
+                                ; card backends (SPEC.md 72.25)
+%define NE_EL2                   ; the 3Com EtherLink II in the 8390 backend
 %define OS88_DRV_WAKES           ; SLEEP/WAKE: kept across a hibernate (51.2.5)
 %include "os88drv.inc"
 %include "netpkg.inc"
+%include "nicslot.inc"
 
     OS88_DRIVER 'ether', DRVC_NET, eth_entry
-%include "ethdrv.inc"            ; ...the rest of the driver, SHARED with
-                                ; PCIETHER.DRV (SPEC.md 125.2)
+
+; --- THE SLOT, and the backend assembled in it: PCI, tried first -------------
+    NIC_SLOT_OPEN
+%include "nicpci.inc"
+    times NIC_SLOTSZ - ($ - pce_base) db 0
+
+%include "ethdrv.inc"            ; ...the rest of the driver: the stack, its
+                                ; state, and at its end NIC_STORE_OPEN
+
+; --- THE STORE: the other backends, assembled at the slot, kept in the frames
+; In the order they are tried (nicslot.inc): the 8390's sweep LAST.
+section .nicel3 follows=.text vstart=NIC_SLOT align=1
+%include "el3.inc"
+section .nic8390 follows=.nicel3 vstart=NIC_SLOT align=1
+%include "nic8390.inc"
+NIC_STORED  equ (el3_end - el3_base) + (ne8_end - ne8_base)
+section .nicpad follows=.nic8390 vstart=0 align=1
+    times NIC_STORESZ - NIC_STORED db 0 ; "TIMES value negative": the stored
+                                ; backends no longer fit the frames
+%if SK_RXMID > RT_RING - SK_RINGSLK
+    %error "SK_RXMID no longer fits the RTL8139's receive ring"
+%endif
+section .text                   ; (asmrules: every file ends in .text)

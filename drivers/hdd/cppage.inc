@@ -50,14 +50,19 @@ HDP_ROWH     equ 11
 HDP_LX       equ 2
 HDP_EY       equ 63             ; the C/H/S editor's row
 HDP_FH       equ 11
-HDP_F0X      equ 10             ; the three field boxes
-HDP_F1X      equ 66
-HDP_F2X      equ 114
-HDP_FW       equ 38
-HDP_MX       equ 158            ; '-' and '+'
-HDP_PX       equ 186
+HDP_F0X      equ 12             ; the three field boxes, each its own width:
+HDP_F0W      equ 46             ; FIVE digits of cylinder, because a drive
+HDP_F1X      equ 72             ; with HDF_XCYL takes the task file's sixteen
+HDP_F1W      equ 30             ; bits (SPEC.md 52.1.5, 52.13.5.2); three of
+HDP_F2X      equ 116            ; heads and two of sectors
+HDP_F2W      equ 30
+HDP_MX       equ 166            ; '-' and '+', their right edge on Mount's
+HDP_PX       equ 194            ; and Detect's, 218
 HDP_BTW      equ 24
-HDP_BY       equ 82             ; the button row
+HDP_DY       equ 78             ; the GEOMETRY's own row (SPEC.md 52.13.5.2):
+HDP_DX       equ 146            ; where it came from, lettered at the left,
+HDP_DW       equ 72             ; and Detect under Mount's column
+HDP_BY       equ 98             ; the button row
 HDP_BH       equ 16
 ; The button row reads Format, Install, Mount, evenly spaced (SPEC.md 52.4):
 ; 64 + 8 + 64 + 8 + 72 from x=2 ends at 218, inside the 221px pane, with the
@@ -80,11 +85,12 @@ HDP_CMOUNT   equ 2
 HDP_CINSTALL equ 3
 HDP_CMINUS   equ 4
 HDP_CPLUS    equ 5
+HDP_CDETECT  equ 6              ; LAST, so hd_page_paint's loop reaches it
 
 HDP_BW2      equ 64             ; Install's; the row's right edge is Mount's,
                                 ; 146 + 72 = 218, inside the 221px pane - the
                                 ; same arithmetic the caption column obeys
-HDP_CAPY     equ 104
+HDP_CAPY     equ 119
 
 ; -----------------------------------------------------------------------------
 ; hd_page_paint - DSV_CPPAINT
@@ -93,7 +99,9 @@ HDP_CAPY     equ 104
 ; out: nothing
 ; clobbers: whatever it likes - it is a callback
 ; -----------------------------------------------------------------------------
-hd_page_paint:
+hd_page_enter:                  ; the KERNEL's paint (HDT_PAINT): the page may
+    mov byte [hd_ftyped], 0     ; be coming back from another one, so a number
+hd_page_paint:                  ; starts afresh. Our own repaints come here
     call os88_ent
     call hd_sync                ; **THE FIRST THING, AND IT IS NOT A NICETY.**
                                 ; hd_devs, [hd_ndev], [hd_sel], [hd_msgc] and
@@ -161,15 +169,17 @@ hd_page_paint:
     xor bx, bx                  ; BL = the field
 .field:
     mov al, bl
-    call hd_page_fieldx         ; AX = the box's pane-relative x
+    call hd_page_fieldx         ; AX = the box's pane-relative x, DX its width
+    push dx                     ; the width and the x, for the value and the
+    push ax                     ; ring
     push bx
     mov cx, ax
-    add cx, HDP_FW - 1
+    add cx, dx
+    dec cx
     mov bx, HDP_EY
     mov dx, HDP_EY + HDP_FH - 1
     call hd_frame
     pop bx
-    push ax                     ; the box's x, for the value and the ring
     mov al, bl
     call hd_page_fieldv         ; AX = the value
     push di
@@ -180,12 +190,16 @@ hd_page_paint:
     mov si, hd_line
     call OSAPI_FONT_WIDTH       ; right-aligned in the box, so a 3-digit and
     pop cx                      ; a 4-digit value read as the same field
+    pop dx
+    push dx
     push cx
-    add cx, HDP_FW - 4
+    add cx, dx
+    sub cx, 4
     sub cx, ax
     mov dx, HDP_EY + 2
     call hd_wrun
-    pop ax
+    pop ax                      ; AX = the box's x
+    pop dx                      ; DX = its width
 
     ; --- the SELECTED field's inner frame, ON TOP OF the value -------------
     ; It used to be drawn before it, and with a transparent value that was
@@ -199,7 +213,8 @@ hd_page_paint:
     jne .fnext
     inc ax                      ; a second frame just inside the first, which
     mov cx, ax                  ; is how the Date/Time page says "this one"
-    add cx, HDP_FW - 3
+    add cx, dx
+    sub cx, 3
     push bx
     mov bx, HDP_EY + 1
     mov dx, HDP_EY + HDP_FH - 2
@@ -210,12 +225,24 @@ hd_page_paint:
     cmp bl, 3
     jb .field
 
-    ; --- the +/- pair and the three buttons: each is hd_ctlpaint's, by id ---
+    ; --- where the geometry came from (SPEC.md 52.13.5.2) -------------------
+    ; The fact Detect's greying stands on, lettered beside it (SPEC.md 47 rule
+    ; 5: a greyed control explains itself). Padded to one width, so the three
+    ; replace one another in one opaque run and nothing is drawn twice
+    cmp byte [hd_ndev], 0
+    je .nosrc
+    call hd_geom_src            ; SI = the line
+    mov cx, HDP_LX
+    mov dx, HDP_DY + 4
+    call hd_wrun
+.nosrc:
+
+    ; --- the +/- pair, the three buttons and Detect: hd_ctlpaint's, by id ---
     mov al, HDP_CFORMAT
 .ctl:
     call hd_ctlpaint
     inc ax
-    cmp al, HDP_CPLUS
+    cmp al, HDP_CDETECT
     jbe .ctl
 
     ; --- and the caption, which is where the truth goes ----------------------
@@ -327,6 +354,8 @@ hd_ctlpaint:
     jne .up                     ; DIS is added to below for the three framed
     mov cl, OS88UI_DOWN         ; buttons and never for the pair
 .up:
+    cmp al, HDP_CDETECT
+    je .det
     cmp al, HDP_CMINUS
     jb .btn
     mov si, hd_s_minus          ; the +/- pair, always live. `mov` keeps the
@@ -379,6 +408,15 @@ hd_ctlpaint:
     call hd_btn_draw16          ; tool.inc: one tail for the image's four
 .out:
     jmp os88_r_bp
+.det:
+    call hd_det_ok              ; ONE PREDICATE again: greyed, refused and
+    adc cl, 0                   ; explained by the same test (SPEC.md 47)
+    mov si, hd_s_detect
+    lea ax, [di+HDP_DX]
+    mov bx, HDP_DW
+    lea dx, [bp+HDP_DY]
+    call hd_btn_draw16
+    jmp short .out
 
 ; -----------------------------------------------------------------------------
 ; hd_setdown - AL becomes the control drawn pressed (0 = none), and it DRAWS
@@ -453,9 +491,11 @@ hd_page_drag:
 ; out: CF = 0 we took it; CF = 1 we did not, and the panel drops it
 ;
 ; Up and Down move the drive highlight, Left and Right the C/H/S field - the
-; two selections a click on this page makes, and nothing that writes: the
-; geometry itself is still changed with - and +, so no keystroke can retype a
-; drive's cylinder count behind the user's back. Every other key is not ours.
+; two selections a click on this page makes. DIGITS TYPE INTO THE SELECTED
+; FIELD (SPEC.md 52.13.5.1): the first after any other key or a click replaces
+; the value and the rest append, Backspace drops the last digit, and - and +
+; step it as the two buttons do. A digit that would pass the field's ceiling
+; is refused and the value stays. Every other key is not ours.
 ;
 ; The pane origin is the one hd_page_paint banked, which is sound for
 ; rp_key's reason: a key can only arrive at a page that has been painted, and
@@ -470,6 +510,21 @@ hd_page_key:
     call os88_ent
     call hd_sync                ; the resident's [hd_ndev] and [hd_sel], for
                                 ; hd_page_paint's reason
+    mov al, 1                   ; AL = the step, for - and +
+    cmp bl, '+'
+    je .step
+    cmp bl, '='                 ; + without the shift
+    je .step
+    mov al, -1
+    cmp bl, '-'
+    je .step
+    mov al, bl
+    sub al, '0'
+    cmp al, 9
+    jbe .digit
+    cmp bl, 8
+    je .bksp
+    mov byte [hd_ftyped], 0     ; any other key: the next digit starts afresh
     cmp bh, HDP_K_UP
     je .up
     cmp bh, HDP_K_DOWN
@@ -513,6 +568,38 @@ hd_page_key:
 .took:
     clc
     jmp os88_r_bp
+.step:
+    mov byte [hd_ftyped], 0
+    call hd_page_adjust         ; the buttons' own path
+    jmp short .repaint
+.digit:
+    cbw
+    xchg ax, cx                 ; CX = the digit
+    call hd_page_cur            ; AX = the value, DI = the row, BL = field
+    jc .took
+    cmp byte [hd_ftyped], 0
+    jne .append
+    xor ax, ax                  ; the first digit REPLACES
+.append:
+    mov si, 10
+    mul si
+    jc .took                    ; past sixteen bits: refused
+    add ax, cx
+    jc .took
+    call hd_page_ceil           ; DX = the field's ceiling
+    cmp ax, dx
+    ja .took                    ; ...and so is past it: the value stays
+.typed:
+    mov byte [hd_ftyped], 1
+    call hd_page_store
+    jmp short .repaint
+.bksp:
+    call hd_page_cur
+    jc .took
+    xor dx, dx
+    mov cx, 10
+    div cx
+    jmp short .typed
 
 ; -----------------------------------------------------------------------------
 ; hd_btn_ok - may this button be clicked? (module internal)
@@ -568,21 +655,24 @@ hd_mounted:
 ; -----------------------------------------------------------------------------
 ; hd_page_fieldx / hd_page_fieldv - the C/H/S editor's three fields
 ; in:  AL = field (0 = cylinders, 1 = heads, 2 = sectors)
-; out: hd_page_fieldx: AX = the box's pane-relative x
+; out: hd_page_fieldx: AX = the box's pane-relative x, DX = its width
 ;      hd_page_fieldv: AX = the selected device's value for it
-; clobbers: AX (the output), flags
+; clobbers: AX (and hd_page_fieldx's DX: the outputs), flags
 ; -----------------------------------------------------------------------------
 hd_page_fieldx:
     cmp al, 1
     je .f1
     ja .f2
     mov ax, HDP_F0X
+    mov dx, HDP_F0W
     ret
 .f1:
     mov ax, HDP_F1X
+    mov dx, HDP_F1W
     ret
 .f2:
     mov ax, HDP_F2X
+    mov dx, HDP_F2W
     ret
 
 hd_page_fieldv:
@@ -608,32 +698,15 @@ hd_page_fieldv:
 ; out: nothing
 ; clobbers: flags
 ;
-; The bounds are CHS addressing's own: 1..1024 cylinders, 1..255 heads, 1..63
-; sectors. A value outside them is not a geometry, so the field simply stops.
+; The bounds are hd_page_ceil's, and the floor is 1. A value outside them is
+; not a geometry, so the field simply stops.
 ; -----------------------------------------------------------------------------
 hd_page_adjust:
     call os88_ent
-    cmp byte [hd_ndev], 0
-    je .out
     mov cl, al                  ; CL = the step
-    mov al, [hd_sel]
-    call hd_dev_row
-    mov bl, [hd_field]
-    mov al, bl
-    call hd_page_fieldv         ; AX = the value now
-    mov dx, 1024                ; DX = its ceiling
-    cmp bl, 1
-    jb .have
-    mov dx, 255
-    je .heads
-    mov dx, 63
-    jmp short .have
-.heads:
-    cmp byte [di+HDD_KIND], HDK_IDE
-    jne .have
-    mov dx, 16                  ; the task file has four bits of head: the
-.have:                          ; field STOPS there rather than accepting a
-                                ; number hd_geom_ok would then refuse
+    call hd_page_cur            ; AX = the value now, DI the row, BL the field
+    jc .out
+    call hd_page_ceil           ; DX = its ceiling
     cmp cl, 1
     jne .down
     cmp ax, dx
@@ -645,6 +718,70 @@ hd_page_adjust:
     jb .out
     dec ax
 .store:
+    call hd_page_store
+.out:
+    jmp os88_r_bp
+
+; -----------------------------------------------------------------------------
+; hd_page_cur - the selected device's row and the selected field's value
+; in:  [hd_sel], [hd_field]
+; out: CF = 0: DI = the row, BL = the field, AX = its value; CF = 1 no device
+; clobbers: AX, BX, DI (the outputs), flags
+; -----------------------------------------------------------------------------
+hd_page_cur:
+    cmp byte [hd_ndev], 1
+    jc .out                     ; no device: nothing to edit
+    mov al, [hd_sel]
+    call hd_dev_row
+    mov bl, [hd_field]
+    mov al, bl
+    call hd_page_fieldv
+    clc
+.out:
+    ret
+
+; -----------------------------------------------------------------------------
+; hd_page_ceil - the most the selected field may hold
+; in:  DI = the row, BL = the field
+; out: DX = the ceiling
+; clobbers: DX (the output), flags
+;
+; CHS addressing's own bounds: 1,024 cylinders, 255 heads, 63 sectors - but
+; 16 heads on an IDE row, the task file having four bits of head, and the
+; task file's whole sixteen bits of cylinder on a row with HDF_XCYL (SPEC.md
+; 52.1.5), which is a drive no BIOS row can be. The field STOPS at the
+; ceiling rather than accepting a number hd_geom_ok would then refuse.
+; -----------------------------------------------------------------------------
+hd_page_ceil:
+    mov dx, 1024
+    cmp bl, 1
+    jb .cyl
+    mov dx, 255
+    je .heads
+    mov dx, 63
+    ret
+.heads:
+    cmp byte [di+HDD_KIND], HDK_IDE
+    jne .out
+    mov dx, 16
+.out:
+    ret
+.cyl:
+    test byte [di+HDD_FLAGS], HDF_XCYL
+    jz .out
+    mov dx, 0xFFFF
+    ret
+
+; -----------------------------------------------------------------------------
+; hd_page_store - write a field's new value: the row, the drive, the settings
+; in:  DI = the row, BL = the field, AX = the value
+; out: nothing
+; clobbers: AX, BX, flags
+;
+; A value of 0 is stored too - it is where Backspace or a first 0 leaves a
+; field mid-typing - and is simply not a usable geometry until the next digit.
+; -----------------------------------------------------------------------------
+hd_page_store:
     xor bh, bh                  ; hd_page_fieldv's three consecutive words
     shl bx, 1
     mov [di+bx+HDD_CYL], ax
@@ -652,17 +789,113 @@ hd_page_adjust:
     and byte [di+HDD_FLAGS], 0xFE   ; typed in by hand is still KNOWN, as
     or byte [di+HDD_FLAGS], 2       ; long as it is usable - which is the
     call hd_geom_ok                 ; whole point of the editor. Bit 1 says
-    jc .mark                        ; the USER set it, which is what makes it
-    or byte [di+HDD_FLAGS], 1       ; worth a record in the blob (SPEC.md 52.6)
-    call hd_geom_push               ; ...and the DRIVE is told, or it keeps
-                                    ; translating with the one the probe left
-    mov al, HDM_TYPED               ; both sides, for .devrow's reason: the
-    call hd_say                     ; repaint's hd_sync reads the resident's
+    pushf                           ; the USER set it, which is what makes it
+    jc .push                        ; worth a record in the blob (SPEC.md 52.6)
+    or byte [di+HDD_FLAGS], 1
+.push:
+    call hd_geom_push               ; USABLE OR NOT: the repaint's hd_sync
+    popf                            ; reads the resident's row back, so a
+    jc .mark                        ; value held only here is undone. The
+    mov al, HDM_TYPED               ; DRIVE is told only of a usable one.
+    call hd_say                     ; Both sides, for .devrow's reason
 .mark:
-    call hd_cfg_mark                ; staged on every click and written on
+    jmp hd_cfg_mark                 ; staged on every edit and written on
                                     ; none: the panel's teardown spends it
+
+; -----------------------------------------------------------------------------
+; hd_det_ok - may Detect be clicked? (module internal)
+; in:  [hd_sel]
+; out: CF = 0 yes, CF = 1 = disabled
+; clobbers: flags
+;
+; A FACT, SPEC.md 47 rule 4: the selected device's geometry was set by hand
+; (HDD_FLAGS bit 1 - typed on this page, or restored from SYSTEM.CFG's TYPED
+; record). Anything else is already the probe's answer, and Detect would put
+; back what is there.
+; -----------------------------------------------------------------------------
+hd_det_ok:
+    push ax
+    push bx
+    push di
+    call hd_page_cur            ; DI = the row; CF = 1 no device
+    jc .out
+    test byte [di+HDD_FLAGS], 2
+    jnz .out                    ; (test clears CF)
+    stc
 .out:
-    jmp os88_r_bp
+    pop di
+    pop bx
+    pop ax
+    ret
+
+; -----------------------------------------------------------------------------
+; hd_geom_src - the line that says where the geometry came from
+; in:  [hd_sel] (a device exists)
+; out: SI = a string, every one HDP_DX - HDP_LX px or less
+; clobbers: SI (the output), flags
+; -----------------------------------------------------------------------------
+hd_geom_src:
+    push ax
+    push bx
+    push di
+    call hd_page_cur
+    mov si, hd_s_srchand
+    test byte [di+HDD_FLAGS], 2
+    jnz .out
+    mov si, hd_s_srcprobe
+    test byte [di+HDD_FLAGS], 1
+    jnz .out
+    mov si, hd_s_srcnone
+.out:
+    pop di
+    pop bx
+    pop ax
+    ret
+
+; -----------------------------------------------------------------------------
+; hd_page_detect - the Detect button: the probe's geometry back, the hand-set
+; one forgotten (SPEC.md 52.13.5.2)
+; in:  [hd_sel], and hd_det_ok said yes
+; out: nothing
+; clobbers: AX, BX, flags - NOT DI, which is the ladder's pane left: its
+;      repaint draws from it (a first cut clobbered it, and the page was
+;      repainted at the device row's offset)
+;
+; The resident banked what the probe said before SYSTEM.CFG's record or any
+; typing replaced it (hd_pgeom), and HSV_DETECT hands it over. From there it
+; is the editor's own path: the row, hd_geom_push to the resident and the
+; drive, the caption, and the staged settings - with bit 1 CLEARED, so
+; hd_cfg_mark writes no geometry for this drive and the next boot uses the
+; probe's. A probe that could not say gives zeroes, which is "Not detected"
+; on the page and an unusable geometry, exactly what a boot would have left.
+; -----------------------------------------------------------------------------
+hd_page_detect:
+    push di
+    call hd_page_cur            ; DI = the row
+    jc .out
+    call hd_dev_ix
+    mov [hd_req+HRQ_DEV], al
+    mov al, HSV_DETECT
+    call hd_svc_req
+    jc .out                     ; a resident that does not know the verb
+    mov ax, [hd_req+HRQ_CYL]    ; (HD_ABI_VER refuses that pair at load)
+    mov [di+HDD_CYL], ax
+    mov ax, [hd_req+HRQ_HEADS]
+    mov [di+HDD_HEADS], ax
+    mov ax, [hd_req+HRQ_SPT]
+    mov [di+HDD_SPT], ax
+    and byte [di+HDD_FLAGS], 0xFC   ; not typed, and usable only if it is
+    call hd_geom_ok
+    jc .push
+    or byte [di+HDD_FLAGS], 1
+.push:
+    call hd_geom_push           ; stored and told to the drive, as the
+    mov al, HDM_DETECTED        ; editor's are
+    call hd_say
+    call hd_cfg_mark
+.out:
+    pop di
+    ret
 
 ; -----------------------------------------------------------------------------
 ; hd_dev_line - one device row's line, into hd_line (module internal)
@@ -730,6 +963,7 @@ hd_dev_line:
 ; -----------------------------------------------------------------------------
 hd_page_ladder:
     call os88_ent
+    mov byte [hd_ftyped], 0     ; a click ends a typed number
     mov bp, dx
     mov dx, bx                  ; DX = the relative y, for the tests below;
                                 ; CX stays the relative x down every rung
@@ -738,8 +972,10 @@ hd_page_ladder:
     jl .done0
     cmp dx, HDP_EY - 2
     jl .devrow
-    cmp dx, HDP_BY - 2
+    cmp dx, HDP_DY - 2
     jl .editor
+    cmp dx, HDP_BY - 2
+    jl .detect
     cmp dx, HDP_BY + HDP_BH
     jl .buttons
 .done0:                         ; .done's own jump, here as well: every early
@@ -791,10 +1027,10 @@ hd_page_ladder:
     xor bl, bl
 .fscan:
     mov al, bl
-    call hd_page_fieldx
+    call hd_page_fieldx         ; (DX, the y, is spent: the band is known)
     cmp cx, ax
     jl .fnext
-    add ax, HDP_FW
+    add ax, dx
     cmp cx, ax
     jge .fnext
     mov [hd_field], bl
@@ -804,6 +1040,19 @@ hd_page_ladder:
     cmp bl, 3
     jb .fscan
     jmp .done
+
+.detect:
+    cmp cx, HDP_DX              ; the row's one control; the line beside it is
+    jl .done                    ; lettering
+    cmp cx, HDP_DX + HDP_DW
+    jge .done
+    mov al, HDP_CDETECT
+    call hd_ctl
+    jc .done
+    call hd_det_ok              ; greyed: the line beside it already says why
+    jc .done                    ; (SPEC.md 47 rule 5), so nothing to add
+    call hd_page_detect
+    jmp .repaint
 
 .buttons:
     ; LEFT TO RIGHT, which is 0, 2, 1: the row reads Format, Install, Mount and
@@ -1068,6 +1317,8 @@ hd_s_page:   db 'Hard Drive', 0 ; THE PAGE'S HEADING, and the resident keeps
 ; hdcom.inc's and so exist in both images already, which is what makes
 ; hd_sync a copy rather than an ABI.
 hd_field:    db 0               ; the C/H/S field the page has selected
+hd_ftyped:   db 0               ; 1 = a digit was typed into it since the
+                                ; last other key or click: the next appends
 hd_ppx:      dw 0               ; the pane origin the last paint drew at, which
 hd_ppy:      dw 0               ; is all a KEY has to draw with (hd_page_key)
 
@@ -1123,6 +1374,7 @@ hd_msg_tab:
     dw hd_s_mfull               ; HDM_MFULL
     dw hd_s_unmounted           ; HDM_UNMOUNTED
     dw 0                        ; HDM_MOUNTED is BUILT, never looked up
+    dw hd_s_detected            ; HDM_DETECTED
 %if ($ - hd_msg_tab) / 2 != HDM_N
   %error "hd_msg_tab has drifted from hddabi.inc's HDM_* - one word per code, in order"
 %endif
@@ -1147,6 +1399,11 @@ hd_s_pick:    db 'Pick a drive, then a button', 0
 hd_s_nodev:   db 'No hard disk found', 0
 hd_s_nogeom:  db 'Geometry unknown: type it', 0
 hd_s_typed:   db 'Geometry set by hand', 0
+hd_s_detected: db 'Geometry as detected', 0
+hd_s_detect:  db 'Detect', 0
+hd_s_srchand: db 'Set by hand ', 0   ; ONE WIDTH, so each paints over the
+hd_s_srcprobe: db 'As detected ', 0  ; last in one opaque run (SPEC.md
+hd_s_srcnone: db 'Not detected', 0   ; 6.6: nothing drawn twice)
 hd_s_mounted: db 'Mounted ', 0
 hd_s_mnofat:  db 'No FAT partition on it', 0
 hd_s_mhave:   db 'Already mounted', 0

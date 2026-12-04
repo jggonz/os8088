@@ -62,13 +62,13 @@ DRVC_OVL = 0x40
 
 # The kern_big drv_tab drivers. Listed rather than globbed: build/ also holds
 # overlays, tool halves and whatever a gate target left there
-DRIVERS = ["sound.drv", "hdd.drv", "ether.drv", "pciether.drv", "net.drv",
+DRIVERS = ["sound.drv", "hdd.drv", "ether.drv", "net.drv",
            "ramdisk.drv", "usbmouse.drv", "ems.drv", "cdrom.drv",
            "httpfs.drv", "pc1mouse.drv", "lightpen.drv", "joystick.drv"]
 
 # the drivers that declare OS88_DRV_WAKES (SPEC.md 51.2.5, B4). SOUND does
 # not, by decision (docs/plans/B4-WAKE-PLAN.md)
-WAKES = {"ether.drv", "pciether.drv", "usbmouse.drv", "httpfs.drv"}
+WAKES = {"ether.drv", "usbmouse.drv", "httpfs.drv"}
 
 # what each class implements beyond ATTACH/DETACH/READY, which every driver
 # gets and this row does not ask about

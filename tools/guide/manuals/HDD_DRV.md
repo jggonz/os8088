@@ -56,9 +56,12 @@ disk, then a button:
 | **Mount** | Mounts every FAT partition on the disk as a drive. It reads **Unmount** while the disk is mounted, and then takes all of them off the desktop |
 
 The **C**, **H** and **S** boxes show the disk's geometry. If the driver
-cannot learn it (the page says **Geometry unknown: type it**), set the
-cylinders, heads and sectors with **-** and **+**. A typed geometry is
-remembered.
+cannot learn it (the page says **Geometry unknown: type it**), or learned it
+wrongly, type the cylinders, heads and sectors into the boxes or step them
+with **-** and **+**. A typed geometry is remembered. The line below the
+boxes says **Set by hand**, **As detected** or **Not detected**, and
+**Detect** beside it puts back what the driver found, for a disk whose
+geometry was set by hand.
 
 The line at the bottom reports what happened, such as **Mounted 1 volume**,
 **No FAT partition on it**, **No partition table yet** or **Partition is

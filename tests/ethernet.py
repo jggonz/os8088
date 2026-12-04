@@ -162,11 +162,10 @@ def ether_defines(*names):
 
 def ether_syms(asm="drivers/ether/ether.asm", built="build/ether.bin",
                incs=(), defs=None):
-    """The driver's labels. PCIETHER.DRV (SPEC.md 125, tests/pciether.py) is
-    the same stack over another card, so it is the same reader with its own
-    source, its own built image and its backend's include directory in front
-    - one copy of the byte-identity rule, not two. `defs` None is ETHER.DRV's
-    knob set (ether_defines)."""
+    """The driver's labels, at their RUN-TIME offsets: a backend stored in the
+    file (SPEC.md 72.25) is assembled at the slot's address, which is the
+    map's VIRTUAL column, and is where its code runs once eth_find copies it
+    in. `defs` None is ETHER.DRV's knob set (ether_defines)."""
     with tempfile.TemporaryDirectory() as d:
         src = os.path.join(d, "e.asm")
         mp = os.path.join(d, "e.map")
@@ -177,7 +176,8 @@ def ether_syms(asm="drivers/ether/ether.asm", built="build/ether.bin",
         subprocess.run(["nasm", "-f", "bin", "-w+error"]
                        + ["-D" + n for n in (_ETHDEF if defs is None else defs)]
                        + [a for i in incs for a in ("-I", i)]
-                       + ["-I", "drivers/ether/", "-I", "drivers/net/",
+                       + ["-I", "drivers/ether/", "-I", "drivers/pciether/",
+                          "-I", "drivers/net/",
                           "-I", "drivers/", "-I", "apps/", "-o", out, src],
                        check=True)
         if open(out, "rb").read() != open(os88build.at(built), "rb").read():
@@ -188,7 +188,7 @@ def ether_syms(asm="drivers/ether/ether.asm", built="build/ether.bin",
             m = re.match(r"^\s+([0-9A-Fa-f]+)\s+([0-9A-Fa-f]+)\s+(\S+)\s*$",
                          line)
             if m:
-                syms[m.group(3)] = int(m.group(1), 16)
+                syms[m.group(3)] = int(m.group(2), 16)
         return syms
 
 
@@ -1866,15 +1866,27 @@ def main():
         if not users():
             fails.append("eth_users is 0 with the browser open: its verbs "
                          "were not counted, so the pool rests on a ring alone")
-        if rxcap != SK_RXMAX:
+        # ...CAPPED BY THE CARD: sk_cardcap answers the backend's [eth_rcap]
+        # (SPEC.md 72.25), what its own receive ring can absorb - an NE2000's
+        # 16KB holds the top rung, an NE1000's or a 3c503's 8KB the middle
+        # one, a 3c509's FIFO the floor. The top rung that fits is right
+        rcap = dw("eth_rcap")
+        want = max([r for r in (SK_RXMAX, 4096, 1024)   # tcp.inc's three
+                    if r <= rcap] or [1024])                # rungs, top down
+        if rxcap != want:
             fails.append("the receive ring is %d and not %d on a machine with "
-                         "the heap empty at attach: the ladder stepped down "
-                         "for a reason that is not memory (SPEC.md 72.13.2)"
-                         % (rxcap, SK_RXMAX))
-        if txcap != SK_TXMAX:
+                         "the heap empty at attach (the card holds %d): the "
+                         "ladder stepped down for a reason that is not memory "
+                         "(SPEC.md 72.13.2)" % (rxcap, want, rcap))
+        pin = os.environ.get("OS88_ETH_RXRUNG")     # a port line's: the rung
+        if pin and rxcap != int(pin):               # THIS card must reach,
+            fails.append("the receive ring is %d and not %d, the rung this "  # so
+                         "card is registered for (box86port.txt): its "      # a
+                         "[eth_rcap] %d fell" % (rxcap, int(pin), rcap))      # cap
+        if txcap != want // 2:
             fails.append("the send ring is %d and not %d: the TX size follows "
                          "the RX rung and these two have come apart"
-                         % (txcap, SK_TXMAX))
+                         % (txcap, want // 2))
 
         # --- 1c. ...AND THE POOL DECLARED ITSELF MOVABLE (SPEC.md 66.4.1) --
         # docs/plans/HEAP-UNPIN-PLAN.md 5.1. This is the largest single block

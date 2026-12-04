@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PCIETHER.DRV: an RTL8139 on kern_mega or kern_big, a stack, and the
+"""ETHER.DRV's PCI backend (SPEC.md 72.25, once PCIETHER.DRV): an RTL8139 on kern_mega or kern_big, a stack, and the
 browser over it (SPEC.md 125, docs/plans/PCIETHER-PLAN.md S8).
 
     make mega && make pciethertest browsertest && python3 tests/pciether.py
@@ -184,13 +184,10 @@ class MQemu(eth.Qemu):
 
 
 def pciether_syms():
-    """drivers/pciether/pciether.asm's symbols through tests/ethernet.py's own
-    reader - REFUSED unless the assembly is byte-identical to
-    build/pciether.bin. The Makefile's rule passes no -D (ETHER.DRV's knobs
-    do not reach it), so $PCIETHER_DEFINES is empty unless one is added."""
-    return eth.ether_syms("drivers/pciether/pciether.asm", "build/pciether.bin",
-                          incs=("drivers/pciether/",),
-                          defs=os.environ.get("PCIETHER_DEFINES", "").split())
+    """ETHER.DRV's symbols (the RTL8139 is its PCI backend since SPEC.md
+    72.25) through tests/ethernet.py's own reader - REFUSED unless the
+    assembly is byte-identical to build/ether.bin."""
+    return eth.ether_syms()
 
 
 def main():
@@ -203,12 +200,12 @@ def main():
          "make pcibigtest") if BIG else
         ("build/pciethertest.img", "build/megak/kernel.map", "build/mega.img",
          "make pciethertest"))
-    os88fixture.need(disk, "build/brtest.img", kmap, "build/pciether.bin",
-                     "build/browser.map", "build/pciether.drv",
+    os88fixture.need(disk, "build/brtest.img", kmap, "build/ether.bin",
+                     "build/browser.map", "build/ether.drv",
                      ksys, "build/browser.o88")
     # A DISK OLDER THAN WHAT IT CARRIES tests the previous binary and reports
     # on this one (tests/ethernet.py's `stale` check, one disk further)
-    for img, src, how in ((disk, "build/pciether.drv", how),
+    for img, src, how in ((disk, "build/ether.drv", how),
                           (disk, ksys, how),
                           ("build/brtest.img", "build/browser.o88",
                            "make browsertest")):
@@ -234,23 +231,22 @@ def main():
     # SYSTEM.CFG wants bit 11 alone - against SPEC.md 51.3.1's "a settings
     # file that deserialises always wins", and not this feature's to settle
     # (docs/plans/PCIETHER-PLAN.md, open). The gate's machine is the card and
-    # nothing else, so "PCIETHER.DRV is the only driver up" stays an assertion
+    # nothing else, so "ETHER.DRV is the only driver up" stays an assertion
     os88qemu.make_test("PCIETHER=1", "NOCARD=1",
                        "TESTIMG=" + disk,
                        "TESTAPPS=build/brtest.img")
     m = eth.Qemu() if BIG else MQemu()
     try:
         # --- 1: a card, and an address ------------------------------------
-        # THE ROW IS FOUND BY ITS FILE NAME, not by being the last one live:
-        # kernel/driver.inc's row names `drv_f_pcieth` (SPEC.md 125.5), so a
-        # kernel without the row is refused HERE, in words, rather than some
-        # other driver's segment being read as this one's
+        # THE ROW IS FOUND BY ITS FILE NAME: the one drv_tab row naming
+        # ETHER.DRV (drv_f_eth). The PCI Ethernet row is retired (SPEC.md
+        # 72.25) and this disk's SYSTEM.CFG still sets ITS bit 11 alone, so
+        # the card coming up here is also CFG_BOOT reading bit 11 as row 2's
         ksyms = os88sym.syms()
-        if "drv_f_pcieth" not in ksyms:
+        if "drv_f_eth" not in ksyms:
             m.quit()
-            sys.exit("pciether: %s's kernel has no drv_f_pcieth - %s without "
-                     "PCIETHER.DRV's drv_tab row (SPEC.md 125.5)"
-                     % (kmap, KNAME))
+            sys.exit("pciether: %s's kernel has no drv_f_eth - %s without "
+                     "ETHER.DRV's drv_tab row" % (kmap, KNAME))
         # the row's layout is the kernel's own (kernel/driver.inc's DRVR_*
         # equates), never a mirror of it in this file
         eq = os88sym.equates()
@@ -265,10 +261,11 @@ def main():
             sys.exit("pciether: %s never reached the desktop" % KNAME)
         raw = m.read(S("drv_tab"), nrows * DRVR_SZ)
         hits = [i for i in range(nrows)
-                if u16(raw, i * DRVR_SZ + DRVR_FILE) == ksyms["drv_f_pcieth"]]
+                if u16(raw, i * DRVR_SZ + DRVR_FILE) == ksyms["drv_f_eth"]]
         if len(hits) != 1:
             m.quit()
-            sys.exit("pciether: %d drv_tab rows name PCIETHER.DRV" % len(hits))
+            sys.exit("pciether: %d drv_tab rows name ETHER.DRV - the PCI "
+                     "row is retired (SPEC.md 72.25)" % len(hits))
         row = hits[0]
 
         def rows():
@@ -279,13 +276,13 @@ def main():
             return m.read(S("drv_tab") + row * DRVR_SZ + off, 1)[0]
 
         os88qemu.acted(m, lambda: rows()[row] != 0, secs=90,
-                       what="PCIETHER.DRV's drv_tab row", poll=0.4)
+                       what="ETHER.DRV's drv_tab row", poll=0.4)
         seg = os88qemu.quiesce(m, lambda: rows()[row], secs=0.5, stable=3,
-                               what="PCIETHER.DRV's segment")
+                               what="ETHER.DRV's segment")
         if not seg:
             want, err = rowbyte(DRVR_WANT), rowbyte(DRVR_ERR)
             m.quit()
-            sys.exit("pciether: PCIETHER.DRV never attached (row %d: wanted "
+            sys.exit("pciether: ETHER.DRV never attached (row %d: wanted "
                      "%d, DRVE_* %d). Wanted 0 is SYSTEM.CFG's bit not being "
                      "the kernel's (make pciethertest PCIETHER_CFGBIT=<n>); "
                      "DRVE_NOHW is no RTL8139 found by the PCI BIOS - or no "
@@ -301,15 +298,15 @@ def main():
                 if i == row:
                     continue
                 r = raw[i * DRVR_SZ:(i + 1) * DRVR_SZ]
-                kbase = S("drv_f_pcieth") - ksyms["drv_f_pcieth"]
+                kbase = S("drv_f_eth") - ksyms["drv_f_eth"]
                 fn = m.read(kbase + u16(r, DRVR_FILE), 13)
                 names.append("row %d %s want %d err %d" % (
                     i, fn.split(b"\0")[0].decode("ascii", "replace"),
                     r[DRVR_WANT], r[DRVR_ERR]))
             fails.append("drv_tab rows %s hold a segment (%s): the gate disk "
-                         "asks for PCIETHER.DRV (row %d) alone"
+                         "asks for ETHER.DRV (row %d) alone"
                          % (live, "; ".join(names), row))
-        say("PCIETHER.DRV: row %d, selector/segment %04X, base %06X"
+        say("ETHER.DRV: row %d, selector/segment %04X, base %06X"
             % (row, seg, m.lin(seg)))
 
         def db(n):

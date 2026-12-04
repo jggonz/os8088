@@ -173,7 +173,8 @@ through rather than stopping in setup, and the kern_mega port takes it as
 `vm/pentium-pciether` (`make pentium-pciether`, SPEC.md 125.6) is `vm/pentium`'s
 PCI board (`p54tp4xe`, 16 MB) with 86Box's Realtek RTL8139C+ (`net_01_card =
 rtl8139c+`, SLiRP) booting kern_mega's `make pciethertest` disk with
-`megaapps.img` in B: - the one profile where PCIETHER.DRV meets a period PCI
+`megaapps.img` in B: - the one profile where ETHER.DRV's PCI backend (SPEC.md
+72.25) meets a period PCI
 BIOS instead of SeaBIOS's. The card's internal name `rtl8139c+` (UI string
 "Realtek RTL8139C+") is `src/network/net_rtl8139.c`'s `.internal_name` at the
 commit `tools/86box/UPSTREAM` pins, and the installed app's agrees. The link
@@ -189,6 +190,15 @@ with the tick already made.
 nothing else changed - the one machine here that gives kern_mega expanded
 memory - and `tests/vidrmbems.py` (SPEC.md 107.8) is its row. Like
 `vm/286-hma` it has no make target: its row builds its own disks.
+
+**The 3Com cards** (SPEC.md 72.26, 72.27) are 86Box's alone - QEMU has
+neither. `$OS88_86BOX_NIC=3c503` or `=3c509b` puts one in the slot a
+served row's `_ne2k` machine would give an NE2000 (`tools/os88box86api.py`),
+so `OS88_EMU=86box OS88_86BOX_NIC=3c509b python3 tests/ethernet.py` is the
+whole ethernet row - attach, DHCP, the browser's GET, the rings freed - on
+an EtherLink III. The 86Box tree's own 3c509B model is what found that
+reading the ID port SHIFTS the EEPROM word out, so a wait there must read
+some other port.
 
 ### `to` and `pointer`: why the pointer is closed-loop
 

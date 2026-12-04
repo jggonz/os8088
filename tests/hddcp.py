@@ -52,9 +52,13 @@ CP_I0Y, CP_IROWH = 6, 14           # ctrl.inc: the item list
 CP_DIVX, CP_RX = 88, 96            # ...the divider, and the pane's left edge
 CP_DBY1, CP_DROWH = 20, 26         # ...the Drivers page's hit bands
 CP_IDRV = 2                        # SPEC.md 31.3
-HDP_BY, HDP_BH = 82, 16            # page.inc: the Disks page's button row
+HDP_BY, HDP_BH = 98, 16            # cppage.inc: the Disks page's button row
 HDP_B0X, HDP_BW0 = 2, 64           # ...Format, which OPENS the partition tool
 HDP_B2X, HDP_BW2 = 74, 64          # ...Install, the MIDDLE of the three
+HDP_F0X, HDP_FW = 12, 46           # cppage.inc: the cylinders field
+HDP_EY, HDP_FH = 63, 11            # ...and the C/H/S editor's row
+HDP_DY, HDP_DX, HDP_DW = 78, 146, 72   # ...and Detect (SPEC.md 52.13.5.2)
+HDD_FLAGS, HDD_CYL = 2, 4          # hddabi.inc: a device row's flags, cylinders
                                    #    (SPEC.md 52.4)
 DRVR_SZ, DRVR_SEG = 16, 2          # driver.inc: 0 = not loaded
 HDD_ROW = 1                        # drv_tab row 1 is the hard disk
@@ -155,6 +159,66 @@ with M.launch(IMG, apps="build/apps360.img", machine=MACHINE) as m:
     quiet(m)
     grab(cp, "disks")
 
+    # --- SPEC.md 52.13.5.1: the C/H/S fields take TYPED digits -------------
+    # The row is read out of the driver's own segment (hd_devs, row 0's
+    # HDD_CYL), so this is memory rather than a picture. A click on the
+    # cylinders field selects it, the first digit REPLACES and the rest
+    # append, Backspace drops one, and a digit past the ceiling (1,024 on
+    # this BIOS row) is refused. Then a fresh number is typed over it, and
+    # DETECT (52.13.5.2) must put the probe's count back and clear the
+    # set-by-hand bit - which is what keeps it out of SYSTEM.CFG.
+    import os88drvsym
+    import os88geom as geom
+    dsyms = os88drvsym.symbols("hdd.bin")
+
+    def cyl():
+        b = geom.drv_base(hdd_seg(m)) + dsyms["hd_devs"]
+        return struct.unpack("<H", m.read(b + HDD_CYL, 2))[0]
+
+    def flags():
+        b = geom.drv_base(hdd_seg(m)) + dsyms["hd_devs"]
+        return m.read(b + HDD_FLAGS, 1)[0]
+
+    def keys(*names):
+        for k in names:
+            m.key(k)
+            quiet(m, 4.0)
+
+    was = cyl()
+    mo.click(x0 + CP_RX + HDP_F0X + HDP_FW // 2, y0 + HDP_EY + HDP_FH // 2)
+    quiet(m)
+    seen = []
+    keys("Digit3", "Digit0", "Digit0")
+    seen.append(cyl())                          # 300: replaced, then appended
+    keys("Backspace")
+    seen.append(cyl())                          # 30
+    keys("Digit9", "Digit9")
+    seen.append(cyl())                          # 309: the 9th digit refused
+    keys("ArrowRight", "ArrowLeft")             # another key: starts afresh
+    keys("Digit5", "Digit1", "Digit2")
+    seen.append(cyl())                          # 512
+    keys("Backspace", "Backspace", "Backspace")
+    seen.append(cyl())                          # 0: EMPTIED, and it stays so
+    keys("Digit7")
+    seen.append(cyl())                          # 7, not the old number's 57
+    hand = flags() & 2
+    grab(cp, "disks_typed")                     # 'Set by hand', Detect live
+    mo.click(x0 + CP_RX + HDP_DX + HDP_DW // 2, y0 + HDP_DY + 8)
+    quiet(m)
+    seen.append(cyl())                          # Detect: the probe's again
+    grab(cp, "disks_detected")                  # 'As detected', Detect grey
+    print(f"  typed cylinders, then Detect: {seen} (probe {was}), "
+          f"set-by-hand bit {hand >> 1} -> {(flags() & 2) >> 1}")
+    if seen != [300, 30, 309, 512, 0, 7, was]:
+        bad.append(f"typing into the cylinders field, then Detect, gave "
+                   f"{seen}, want [300, 30, 309, 512, 0, 7, {was}] (SPEC.md "
+                   f"52.13.5.1, 52.13.5.2)")
+        print("  !! " + bad[-1])
+    if not hand or flags() & 2:
+        bad.append("the set-by-hand bit was not set by typing and cleared "
+                   "by Detect (SPEC.md 52.13.5.2)")
+        print("  !! " + bad[-1])
+
     # --- and the two WINDOWS behind it -------------------------------------
     # Format and Install both just OPEN a window - Format the tool's own,
     # Install the INSTALL.O88 wizard's (SPEC.md 52.10.4.4), a POSTED launch
@@ -198,8 +262,8 @@ with open(OUT, "wb") as f:
         t = tag.encode()
         f.write(struct.pack("<BHHI", len(t), W, H, len(px)) + t + px)
 print(f"wrote {OUT}: {len(shots)} captures")
-if len(shots) != 5:
-    bad.append(f"{len(shots)} capture(s), not 5")
+if len(shots) != 7:
+    bad.append(f"{len(shots)} capture(s), not 7")
 if bad:
     sys.exit("hddcp FAILED: " + "; ".join(bad))
-print("hddcp: all five surfaces drew")
+print("hddcp: all seven surfaces drew")

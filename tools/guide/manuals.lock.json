@@ -447,11 +447,12 @@
  },
  "ETHER_DRV": {
   "sources": [
-   "drivers/ether"
+   "drivers/ether",
+   "drivers/pciether"
   ],
-  "stamped": "8daadd34",
-  "strings": "417c6be5594b43d5",
-  "why": "Checked: SLEEP/WAKE across hibernate, unknown-verb refusals, the MAC check and INIT-REBOOT lease reuse are below the page's level; the page's 'switched off/on around hibernate' and 'asks the network for an address' still hold; size still about 34K"
+  "stamped": "6c7f47371",
+  "strings": "bfb3f96ccc9e992b",
+  "why": "merge of PR #446 with main: PCI Ethernet row retired (one tick box), 3c509B Buf cap 4K; the PR's page, unchanged by main"
  },
  "EXTD_DRV": {
   "sources": [
@@ -612,17 +613,17 @@
   "sources": [
    "drivers/hdd"
   ],
-  "stamped": "1994c6304",
-  "strings": "233a23b99bbdbdc1",
-  "why": "Documented the release disk checklist and the prompts to copy each disk."
+  "stamped": "6c7f47371",
+  "strings": "42aa7f8f4ac781e4",
+  "why": "merge of PR #446 with main: typed digits, Backspace, arrows, geometry source and Detect said beside main's release disk checklist and prompts"
  },
  "HDD_DRV": {
   "sources": [
    "drivers/hdd"
   ],
-  "stamped": "1994c6304",
-  "strings": "233a23b99bbdbdc1",
-  "why": "Checked the Hard Drive page and Install button. The release disk checklist belongs to dedicated Setup media."
+  "stamped": "6c7f47371",
+  "strings": "42aa7f8f4ac781e4",
+  "why": "merge of PR #446 with main: C/H/S boxes take typed digits (SPEC 52.13.5.1) and the geometry-source line with Detect (52.13.5.2), both said in the page; main's Setup disk note unchanged"
  },
  "HELLO_O88": {
   "sources": [
@@ -949,14 +950,6 @@
   "stamped": "29e9848e7",
   "strings": "075d3ddf5a3a826e",
   "why": "row title PC1 Mouse, every system disk carries it, the session-long button codes"
- },
- "PCIETHER_DRV": {
-  "sources": [
-   "drivers/pciether"
-  ],
-  "stamped": "1f75e2ed6",
-  "strings": "0ef54d5f4cc8dcd6",
-  "why": "new page, written from drivers/pciether/ and SPEC 125: the RTL8139 card line, the Buf clamp (sk_cardcap), DRVE_CLASS, the boot order verify-kmega confirmed, 39K, MEMP_CONV"
  },
  "PIANO_O88": {
   "sources": [

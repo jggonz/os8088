@@ -51,10 +51,10 @@ description = [
 ["ETHER.DRV"]
 category = "NET"
 icon = "C_NET"
-name = "Ethernet (NE2000)"
+name = "Ethernet"
 description = [
-  "NE1000 and NE2000 network cards with a",
-  "TCP/IP stack. Needs an ISA network card.",
+  "NE1000/2000, 3Com 3c503 and 3c509, or a",
+  "PCI RTL8139, with a TCP/IP stack.",
 ]
 
 ["RAMDISK.DRV"]
@@ -154,15 +154,6 @@ name = "VESA Display"
 description = [
   "800x600 and 1024x768 desktops in many",
   "colours. Needs a VBE graphics card.",
-]
-
-["PCIETHER.DRV"]
-category = "NET"
-icon = "C_NET"
-name = "PCI Ethernet (RTL8139)"
-description = [
-  "Realtek RTL8139 PCI network cards with a",
-  "TCP/IP stack. Needs a PCI bus and a 386.",
 ]
 
 ["ZIP.DRV"]

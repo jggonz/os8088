@@ -72,7 +72,7 @@ def capture(ui, shot):
     shot("hddtool-drv-page", window="Control Panel", pad=8)
 
     w = ui.window("Control Panel")
-    ui.mo.click(w.x + 127, w.y + 107)       # Format
+    ui.mo.click(w.x + 127, w.y + 123)       # Format
     ui.wait_window("Format", limit=60)
     _wait(ui, 4)
     ui.mo.to(600, 420)

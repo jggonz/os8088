@@ -1,14 +1,14 @@
 {
  "DRV_VER": {
-  "fingerprint": "f3e4ac134b5535119d6d0fd3666cbf23748f2a5683418c5785586ee06c534de8",
+  "fingerprint": "4d1f8f1534da739693c69ffb3f3f9319ad6dc95ae6d24f8fe37c696831ec1b5b",
   "version": 14
  },
  "HD_ABI_VER": {
-  "fingerprint": "beb2409210c773233d4634fd4d3bd96f6a43d6a11202ee6cf9219265e856eeca",
-  "version": 8
+  "fingerprint": "f4f499145db588c2eacb4a4c79a5cc1d4d67a4cf56af9a70562f91265b30c761",
+  "version": 9
  },
  "PKG_FMT": {
-  "fingerprint": "2133ebcfdac42e98553afafb2080c7e6763256ebd01ee044faed859fa88b7d0a",
+  "fingerprint": "44ca4cd2aa577292292e0eb6d387c5aa3db1d7958446851a5c896e0f0dcb460c",
   "version": 13
  },
  "VX_ABI_VER": {
@@ -2757,6 +2757,27 @@
    "guard": "HD_ABI_VER",
    "reason": "HDT_INIT passes the resident data segment separately from its code segment so protected-mode Setup can identify its boot disk.",
    "to": 8
+  },
+  {
+   "fingerprint": "44ca4cd2aa577292292e0eb6d387c5aa3db1d7958446851a5c896e0f0dcb460c",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "Merge of PR #446 with main: HD_ABI_VER 9 (main's 8 is HDT_INIT's split code/data segments, 117.11.4; the PR's HSV_DETECT verb 14, 52.13.5.2, takes 9). DRVM_CEIL_NET/_NET_PCI re-derived for ETHER.DRV's RTL8139 backend (SPEC.md 72.25); nothing built before stops running, so PKG_FMT and DRV_VER do not move",
+   "to": 13
+  },
+  {
+   "fingerprint": "4d1f8f1534da739693c69ffb3f3f9319ad6dc95ae6d24f8fe37c696831ec1b5b",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "Merge of PR #446 with main: HD_ABI_VER 9 (main's 8 is HDT_INIT's split code/data segments, 117.11.4; the PR's HSV_DETECT verb 14, 52.13.5.2, takes 9). DRVM_CEIL_NET/_NET_PCI re-derived for ETHER.DRV's RTL8139 backend (SPEC.md 72.25); nothing built before stops running, so PKG_FMT and DRV_VER do not move",
+   "to": 14
+  },
+  {
+   "fingerprint": "f4f499145db588c2eacb4a4c79a5cc1d4d67a4cf56af9a70562f91265b30c761",
+   "from": 8,
+   "guard": "HD_ABI_VER",
+   "reason": "Merge of PR #446 with main: HD_ABI_VER 9 (main's 8 is HDT_INIT's split code/data segments, 117.11.4; the PR's HSV_DETECT verb 14, 52.13.5.2, takes 9). DRVM_CEIL_NET/_NET_PCI re-derived for ETHER.DRV's RTL8139 backend (SPEC.md 72.25); nothing built before stops running, so PKG_FMT and DRV_VER do not move",
+   "to": 9
   }
  ]
 }

@@ -81,7 +81,7 @@ hd_tentry:
     cmp al, HDT_BUSY
     je hd_tbusy
     cmp al, HDT_PAINT
-    je hd_page_paint            ; the page is ours now (SPEC.md 52.13), and
+    je hd_page_enter            ; the page is ours now (SPEC.md 52.13), and
     cmp al, HDT_CLICK           ; the kernel's own registers came through
     je hd_page_click            ; hd_tool_call untouched - so these are the
     cmp al, HDT_UP              ; kernel's cells reached one image further

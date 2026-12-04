@@ -278,7 +278,7 @@ def drv_tab_files(path=DRIVER_INC):
     because one source assembles all of them and ifdefs choose per kernel.
     A row is `dw drv_f_<x>, DRVT_<X>` between `drv_tab:` and the %error that
     closes the table; <x> is a label of `drv_f_<x>: db 'NAME.DRV', 0`, and a
-    name that is split across two labels (PCIETHER.DRV's) is joined."""
+    name that is split across two labels is joined."""
     src = open(path, encoding="utf-8").read().splitlines()
     labels, order = {}, []
     for i, ln in enumerate(src):

@@ -75,7 +75,7 @@ CP_RX = 96                         # ...and the pane's left edge
 CP_DBY1, CP_DROWH = 20, 26         # ...the Drivers page's hit bands
 CP_IDRV = 2
 TITLE_H = 18
-HDP_BY, HDP_BH = 82, 16            # page.inc: the button row
+HDP_BY, HDP_BH = 98, 16            # cppage.inc: the button row
 HDP_B1X, HDP_BW1 = 146, 72         # ...Mount / Unmount, LAST on the row
                                    #    (SPEC.md 52.4)
 HDP_R0Y, HDP_ROWH = 17, 11         # ...the device rows
@@ -312,7 +312,7 @@ with M.launch(IMG, apps="build/apps360.img", machine=MACHINE,
     # the same trap tests/fmbtn.py sprang, and the reason that one now
     # measures a halving rather than a difference.
     ed = (cx + CP_RX, cy + HDP_EY - 2, cx + CP_RX + 200, cy + HDP_EY + 12)
-    mo.to(cx + CP_RX + 100, cy + HDP_EY + 4)     # the second/third field
+    mo.to(cx + CP_RX + 84, cy + HDP_EY + 4)      # the second (heads) field
     quiet(m)
     before = band(m, mono, ed)
     mo._edge(True)

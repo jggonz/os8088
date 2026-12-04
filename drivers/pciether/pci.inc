@@ -1,5 +1,5 @@
 ; =============================================================================
-; os8088 - pci.inc: the PCI layer of PCIETHER.DRV (SPEC.md 125.3)
+; os8088 - pci.inc: the PCI layer of ETHER.DRV's PCI backend (SPEC.md 125.3, 72.25)
 ;
 ; Configuration space is reached through the PCI BIOS, `int 1Ah` AH=B1h, with
 ; 16-bit registers only. The image stays `cpu 8086`.

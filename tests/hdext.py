@@ -22,10 +22,12 @@ EXTENDED partition. Each volume carries a marker file named for where it is.
 --loop    the same disk with the second record's link pointing BACK at the
           first: the walk must stop (a forward-only chain), and the two
           logical drives must be mounted ONCE each - three volumes, not more.
---lba     rung 1 past 504MB (52.1.5): a 1GB drive whose BIOS reports
-          1,024/16/63, so rung 1 TAKES it with the BIOS's geometry (52.1.1)
-          and the one partition, past cylinder 1,023, is reachable only in
-          LBA mode. Row 0 must be IDE with HDF_LBA, and CALC.O88 launch.
+--lba     rung 1 past 504MB (52.1.5, 52.1.7): a 1GB drive whose BIOS
+          reports 1,024/16/63, so rung 1 TAKES it (52.1.1) - and with
+          IDENTIFY's 2,080 cylinders, not the BIOS's ten bits, so HDF_XCYL.
+          The disk runs past those 2,080 cylinders and the one partition is
+          there, reachable only in LBA mode. Row 0 must be IDE with HDF_LBA,
+          HDF_XCYL and 2,080 cylinders, and CALC.O88 launch.
 --ebios   rung 0 past 8GB (52.1.6): a 9GB drive SeaBIOS TRANSLATES to
           1,024/255/63, so rung 1 cannot pair it and its IDE row must stay
           unusable (no HDF_XCYL: the double-mount guard); the partition past
@@ -38,7 +40,8 @@ EXTENDED partition. Each volume carries a marker file named for where it is.
 Break on purpose: hd_mount's call to hd_mount_chain taken out, and the default
 leg finds one volume; the forward test in the link taken out, and --loop mounts
 the logical drives again; hd_xfer_ide's LBA arm refused, and --lba lists
-nothing; hd_at_dup's count of unspent BIOS rows sharing the sectors per track
+nothing; hd_twins' take of IDENTIFY's cylinders skipped, and --lba's row 0
+has 1,024; hd_at_dup's count of unspent BIOS rows sharing the sectors per track
 skipped (HDF_XCYL on every new IDE row), and --ebios mounts the volume twice.
 """
 import atexit
@@ -61,7 +64,7 @@ import xmcheck                                                # noqa: E402
 import os88drvsym                                             # noqa: E402
 
 SECTOR = 512
-HDD_SIZE, HDD_KIND, HDD_FLAGS, HDD_BIOS = 12, 0, 2, 3
+HDD_SIZE, HDD_KIND, HDD_FLAGS, HDD_BIOS, HDD_CYL = 12, 0, 2, 3, 4
 HDK_BIOS, HDK_IDE = 1, 2
 HDF_LBA, HDF_EBIOS, HDF_XCYL = 0x04, 0x08, 0x10
 HDV_SIZE, HDV_USED, HDV_PART, HDV_BASE, HDV_PARENT = 16, 0, 3, 4, 11
@@ -454,8 +457,8 @@ def main():
             if letter:
                 launch(q, ui, S, bad, letter, "2.")
         elif leg == "--lba":
-            far = 1100000                   # past 1,024 x 16 x 63
-            hd = far_disk(tmp, far, 2080 * 16 * 63)
+            far = 2200000                   # past 2,080 x 16 x 63: past
+            hd = far_disk(tmp, far, 2300000)  # every cylinder IDENTIFY names
             q = boot(tmp, hd, (2080, 16, 63), (1024, 16, 63))
             S = xmcheck.sym
             base = drv_at(q, S)
@@ -467,6 +470,12 @@ def main():
             if r is None or r[HDD_KIND] != HDK_IDE or r[HDD_BIOS] != 0x80 \
                     or not r[HDD_FLAGS] & HDF_LBA:
                 bad.append("row 0 is not rung 1's take with HDF_LBA")
+            elif not r[HDD_FLAGS] & HDF_XCYL or \
+                    struct.unpack_from("<H", r, HDD_CYL)[0] != 2080:
+                bad.append("row 0 has %d cylinders (flags %02x), not "
+                           "IDENTIFY's 2,080 with HDF_XCYL (52.1.7)"
+                           % (struct.unpack_from("<H", r, HDD_CYL)[0],
+                              r[HDD_FLAGS]))
             if len(devs) != 1:
                 bad.append("%d device rows for one disk, not 1" % len(devs))
             if [(v[0], v[2]) for v in vols] != [(0, far)]:

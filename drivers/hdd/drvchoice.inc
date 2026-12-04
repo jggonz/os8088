@@ -158,6 +158,10 @@ hd_icfg_patch:
     not si
     and ax, si
     or ax, [hd_icfgwant]
+    test byte [hd_icfgans], 1 << 4  ; Ethernet answered: the retired PCI
+    jz .keep11                  ; row's bit 11, which the kernel reads as
+    and ah, 0xF7                ; Ethernet, must not override it (72.25)
+.keep11:
     or bx, bx
     jnz .want
     push cx
