@@ -141506,7 +141506,9 @@ calls, and only on a 386 - `pci_probe`'s head); the EtherLink III (its ID
 port, §72.27); the 8390 family last, whose sweep WRITES to what answers - and
 whose probe reads the PROM into `eth_rxb`, which is the store, so nothing may
 be stored after it. **A pinned machine** (§51.9.2: the Ports page's pin is an
-ISA base) asks the 8390 family at that one address and nothing else: the PCI
+ISA base) asks the 8390 family at that one address and nothing else - and
+inside the family the NE sweep runs before the EtherLink II's, because a
+READ can hang an ISA bus too (§72.26). The PCI
 and EtherLink III finds refuse at once when `os88_pin` answers.
 
 **What the card can absorb** is a word, `[eth_rcap]`, set by `nic_init`:
@@ -141547,8 +141549,18 @@ backend, not a backend of its own: `[eth_el2]` = 1 and two of the core's
 routines hand off.
 
 - **Bases.** The jumper offers 300h, 310h, 330h, 350h, 250h, 280h, 2A0h and
-  2E0h, swept before the NE sweep (`el2_sweep`), as Linux orders them; a pin
-  asks the 3c503 first, then an NE, at its one base.
+  2E0h, swept AFTER the NE sweep (`el2_sweep`); a pin asks the 3c503 first,
+  then an NE, at its one base.
+- **Why after, though its probe only reads.** The gate array is at base +
+  400h, and an ISA clone that decodes ten address bits answers there as at
+  base: an NE2000 clone at 300h reads the 310h probe's +403h and +404h
+  (713h, 714h) as 313h and 314h - its data port - and a data-port read with
+  no remote DMA set up holds the bus for ever on such a card. The owner's
+  UMC UM9003 board (2026-12-04) froze at "Loading drivers" until the order
+  turned. An NE probe at a 3c503's base is harmless: CR answers, but the
+  reset port and data port are not the 3c503's (FFh, a multicast MAC,
+  refused). A pin is safe either way round: at one base the gate array's
+  aliases are the 8390's own registers, +3, +4 and +8.
 - **Probe, reads first.** IDCFR (+408h) is not FFh, BCFR (+403h) has exactly
   one bit set, PCFR (+404h) at most one. Only then is CNTRL (+406h) written:
   reset with the thin transceiver on, released, then SAPROM to map the
