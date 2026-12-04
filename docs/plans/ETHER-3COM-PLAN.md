@@ -107,6 +107,13 @@ bit. The card was never found. The wait now reads port 61h.
   `el3_init` sets the RAM partition TX:RX 1:3 and caps the rung from
   RxFree: 6KB receive gives the middle rung on a 3c509B. Real-card check
   is S8's.
+- **O5. The owner's 3C509B-TPO on the 386 (2026-12-04): found, `Tx 8`,
+  `Rx 0`, DHCP `No server`.** `make ETHDIAG=1` is the field instrument: on a
+  3c509 the page's Router and Name rows read `M` media status (0800h = link
+  beat), `S` receive status, `F` receive FIFO free, `C` the internal
+  configuration's high word (the partition), `D` drops and `T` the last
+  transmit status. `EL3NOSPLIT=1` leaves the EEPROM's partition alone, the
+  A/B against O3. On 86Box's 3c509B: `MA8C0 S8000 F1800`, `C0001 D0000 T00`.
 - **O4. The 3c503 on a real XT** with an 8-bit slot and a slow gate array:
   check `E2_SPIN` against the field run's counters.
 

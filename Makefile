@@ -5357,10 +5357,23 @@ endif
 ifeq ($(ETHPROF),1)
 ETHDEF += -DETHPROF
 endif
+# ETHDIAG=1 is a FIELD build (docs/plans/ETHER-3COM-PLAN.md S8): on a 3c509
+# the page's Router and Name rows read the card's own registers instead - M
+# media status (0800h = link beat seen), S receive status, F receive FIFO
+# free, C the internal configuration's high word (bits 1:0 the RAM
+# partition), D frames dropped, T the last transmit status. EL3NOSPLIT=1
+# leaves the RAM partition as the EEPROM set it, the A/B against SPEC.md
+# 72.27's 1:3. Neither ships.
+ifeq ($(ETHDIAG),1)
+ETHDEF += -DETHDIAG
+endif
+ifeq ($(EL3NOSPLIT),1)
+ETHDEF += -DEL3_NOSPLIT
+endif
 # There WAS an ETHPUMP=1 here - a driver-side worker that drained the ring
 # instead of every socket verb draining it on the caller's task. It was built,
 # measured on the 5150 and removed: SPEC.md 72.19 is the record.
-ETHSTAMP := $(BUILD)/.ether-$(if $(ETHBASE),$(ETHBASE),auto)-$(if $(ETHIP),$(ETHIP),dhcp)-$(if $(ETHPROF),prof,noprof)
+ETHSTAMP := $(BUILD)/.ether-$(if $(ETHBASE),$(ETHBASE),auto)-$(if $(ETHIP),$(ETHIP),dhcp)-$(if $(ETHPROF),prof,noprof)-$(if $(ETHDIAG),diag,nodiag)-$(if $(EL3NOSPLIT),nosplit,split)
 $(shell mkdir -p $(BUILD); \
         [ -f $(ETHSTAMP) ] || { rm -f $(BUILD)/.ether-* $(BUILD)/ether.bin \
                                       $(BUILD)/ether.drv; \

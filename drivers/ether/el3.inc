@@ -232,6 +232,10 @@ el3_wake:
 ; -----------------------------------------------------------------------------
 el3_init:
     push dx
+%ifdef ETHDIAG
+    mov byte [eth_del3], 1
+%endif
+%ifndef EL3_NOSPLIT
     mov al, 3                   ; window 3: the RAM partition (17:16 of the
     call el3_win                ; internal configuration) to TX:RX 1:3, so a
     add dx, EL3_W3_IC + 2       ; 3c509B's 8KB gives the receive FIFO 6KB and
@@ -239,6 +243,7 @@ el3_init:
     and al, 0xFC                ; and a frame. Written before the two resets,
     or  al, 1                   ; which is when it takes effect; activation
     out dx, ax                  ; select (19:18) is kept as read
+%endif
     mov ax, EC_TXRST
     call el3_cmd
     mov ax, EC_RXRST
@@ -417,6 +422,9 @@ el3_tx:
     mov cx, 4                   ; the status stack holds only errors (no
 .st:                            ; completion was asked for): pop them
     in  al, dx
+%ifdef ETHDIAG
+    mov [eth_dtx], al
+%endif
     or  al, al
     jz  .done
     test al, 0x30               ; jabber or underrun: the transmitter reset

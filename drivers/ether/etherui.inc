@@ -96,6 +96,12 @@ eth_cp_paint:
     call eu_ip
     mov si, eth_dns
     call eu_ip
+%ifdef ETHDIAG
+    cmp byte [eth_del3], 0
+    je  .nodiag
+    call eu_diag
+.nodiag:
+%endif
 
     ; --- how it got there ----------------------------------------------------
     add bx, EU_ROW
@@ -458,6 +464,77 @@ eth_cp_pane:
 EU_W        equ 221             ; the pane, as ctrl.inc lays it out...
 EU_H        equ 131             ; ...and its LAST ROW: a short clear leaves a
                                 ; stale strip along the bottom
+
+%ifdef ETHDIAG
+; -----------------------------------------------------------------------------
+; eu_diag - ETHDIAG=1's field readout over the Router and Name rows (BX = the
+; Name row, kept): `M.... S.... F....` and `C.... D.... T..`. The window
+; switch and the reads are one critical section, and window 1 is put back,
+; so a nic_rx on another task never meets window 3 or 4
+; -----------------------------------------------------------------------------
+eu_diag:
+    push bx
+    sub bx, EU_ROW
+    mov di, eu_buf
+    pushf
+    cli
+    mov al, 4
+    call el3_win
+    add dx, EL3_W4_MED
+    in  ax, dx
+    mov cl, 'M'
+    call eu_dw
+    mov al, 1
+    call el3_win
+    add dx, EL3_W1_RXST
+    in  ax, dx
+    mov cl, 'S'
+    call eu_dw
+    mov al, 3
+    call el3_win
+    add dx, EL3_W3_RXFREE
+    in  ax, dx
+    mov cl, 'F'
+    call eu_dw
+    sub dx, EL3_W3_RXFREE - (EL3_W3_IC + 2)
+    in  ax, dx
+    push ax
+    mov al, 1
+    call el3_win
+    pop ax
+    popf
+    mov byte [di-1], 0
+    mov si, eu_buf
+    call eu_val
+    add bx, EU_ROW
+    mov di, eu_buf
+    mov cl, 'C'
+    call eu_dw
+    mov ax, [eth_ndrop]
+    mov cl, 'D'
+    call eu_dw
+    mov byte [di], 'T'
+    inc di
+    mov al, [eth_dtx]
+    call eu_hexb
+    mov byte [di], 0
+    mov si, eu_buf
+    call eu_val
+    pop bx
+    ret
+
+; eu_dw - CL then AX as four hex digits then a space, at DI
+eu_dw:
+    mov [di], cl
+    inc di
+    xchg al, ah
+    call eu_hexb
+    xchg al, ah
+    call eu_hexb
+    mov byte [di], ' '
+    inc di
+    ret
+%endif
 
 ; -----------------------------------------------------------------------------
 ; the little drawing helpers - netui.inc's, one page over

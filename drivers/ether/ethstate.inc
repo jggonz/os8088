@@ -120,6 +120,10 @@ eth_nrawtx: dw 0
 eth_nrx:    dw 0
 eth_ntx:    dw 0
 eth_ndrop:  dw 0
+%ifdef ETHDIAG
+eth_del3:   db 0                ; a 3c509 is in the slot (ETHDIAG=1, Makefile)
+eth_dtx:    db 0                ; ...and its last transmit status byte
+%endif
 eth_novw:   dw 0
 eth_nping:  dw 0
 eth_nseg:   dw 0
