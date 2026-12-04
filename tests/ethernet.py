@@ -1878,6 +1878,11 @@ def main():
                          "the heap empty at attach (the card holds %d): the "
                          "ladder stepped down for a reason that is not memory "
                          "(SPEC.md 72.13.2)" % (rxcap, want, rcap))
+        pin = os.environ.get("OS88_ETH_RXRUNG")     # a port line's: the rung
+        if pin and rxcap != int(pin):               # THIS card must reach,
+            fails.append("the receive ring is %d and not %d, the rung this "  # so
+                         "card is registered for (box86port.txt): its "      # a
+                         "[eth_rcap] %d fell" % (rxcap, int(pin), rcap))      # cap
         if txcap != want // 2:
             fails.append("the send ring is %d and not %d: the TX size follows "
                          "the RX rung and these two have come apart"

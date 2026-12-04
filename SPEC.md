@@ -141441,16 +141441,17 @@ Each backend proves at build time that the rungs it offers fit: an NE2000
 offers all three, an NE1000, a 3c503 and an RTL8139 the middle one, a 3c509
 the floor.
 
-**The rows.** `ETHER.DRV`'s row (2) and the big builds' PCI row (bit 11,
-§125.5) both load `ETHER.DRV` now (`drv_f_eth`), so a `SYSTEM.CFG` that wanted
-either keeps working. They stay alternatives in one class: when both are
-wanted the first to attach owns it and the second reads `Class already in
-use`, as before. Retiring the PCI row is a separate decision (a `SYSTEM.CFG`
-bit, `DRV_MAX` and the Drivers page's rows move with it). The Drivers page
-prices both rows the same, at the largest backend: `DRVM_ETH` =
-`DRVM_PCIETH` = the image + the RTL8139's ring (23 half-KB) + the middle rung
-(21), which outweighs the NE2000's top rung (33); `DRVM_CEIL_NET` and
-`DRVM_CEIL_NET_PCI` are both 40 KB.
+**The row.** `ETHER.DRV`'s row (2) is the only network-card row. The big
+builds' PCI Ethernet row (§125.5) is RETIRED: it loaded this same file, so
+it was a second tick box for one choice. Its `SYSTEM.CFG` bit 11 is still
+READ - `CFG_BOOT`'s unpack sets row 2's bit 4, wanted and answered, when a
+file has bit 11 set - and never written, so the next save converts the file.
+`drv_cfgbit` gives every row its bit by table rather than by index, so the
+rows after the retired one keep theirs. `DRVE_CLASS` and its string went
+with the row; `DRVM_CEIL_NET_PCI` stays in the SDK, equal to
+`DRVM_CEIL_NET`. The Drivers page prices row 2 at the largest backend:
+`DRVM_ETH` = the image + the RTL8139's ring (23 half-KB) + the middle rung
+(21), which outweighs the NE2000's top rung (33); both ceilings are 40 KB.
 
 **`ETHPROF`** still builds: its wrappers sit in the stack and call the 8390
 backend's bodies, so a profile is taken when the 8390 is the card found.
@@ -141532,9 +141533,15 @@ interrupt mask 0.
   stack (+0Bh) only ever holds errors, since completion is not asked for:
   jabber or underrun resets the transmitter, any error re-enables it, and
   each entry is popped.
-- **What it can absorb**: the floor rung, `SK_RXCAP0`. The 3c509's receive
-  FIFO is 2KB; a 3c509B's is part of 8KB as its EEPROM partitions it.
-  Reading window 3's partition to offer the middle rung on a 3c509B is open.
+- **What it can absorb**: what the card says. `el3_init` writes window 3's
+  RAM partition (internal configuration bits 17:16) to TX:RX 1:3 before the
+  TX and RX resets, keeping the activation-select bits as read, so a
+  3c509B's 8KB receives into 6KB rather than the EEPROM default's 5KB. After
+  the resets it reads RxFree (window 3, +0Ah) off the empty FIFO and sets
+  `[eth_rcap]` to that less `SK_RINGSLK`: 6,144 - 1,536 = 4,608 offers the
+  MIDDLE rung (~29 KB/s against the floor's ~7, §72.13). A 3c509 with its
+  own 2KB, a card that keeps its partition (5,120 - 1,536 = 3,584), or an
+  RxFree above 8000h gets the floor, `SK_RXCAP0`.
 - **The page** names it `3c509` with the base it activated at.
 
 ## 73. The C toolchain — compiling C into an `.o88` package
@@ -255378,17 +255385,17 @@ source is shared as one image. What stays as written below is the CONTRACT:
 the card, the claim (§125.4), the row and its bit 11 (§125.5), the gates
 (§125.6). What moved, and overrides the text below wherever they meet:
 
-- the row's FILE is `ETHER.DRV` (`drv_f_eth`); the row keeps its title, its
-  class and `SYSTEM.CFG` bit 11, so a settings file that ticked PCI Ethernet
-  still means a card. Row 2 finds the same RTL8139 too, so the two rows are
-  the same driver offered twice, and still alternatives in `DRVC_NET`;
-- the price: `DRVM_PCIETH` = `DRVM_ETH` = `DRVM_IMG_ETH` (36) +
-  `DRVM_RT_PCIETH` (23) + `DRVM_SK_PCIETH` (21) = 80 half-KB, the file at
-  its LARGEST backend, and both `DRVC_NET` ceilings are 40 KB;
+- **the row is RETIRED** (§72.25): Ethernet (row 2) finds the RTL8139, so
+  §125.5's row, its title and `DRVE_CLASS` are gone. Its `SYSTEM.CFG` bit 11
+  is read as row 2's at boot and never written again;
+- the price: row 2's `DRVM_ETH` = `DRVM_IMG_ETH` (36) + `DRVM_RT_PCIETH`
+  (23) + `DRVM_SK_PCIETH` (21) = 80 half-KB, the file at its LARGEST
+  backend, and both `DRVC_NET` ceilings are 40 KB;
 - the disks: every disk that carries `ETHER.DRV` carries the RTL8139, the
   360KB one included, at no cluster of its own (§72.25);
-- the gate: `tests/pciether.py` finds the row by its title (`drvt_pcieth`)
-  and reads `ETHER.DRV`'s map.
+- the gate: `tests/pciether.py` finds ETHER.DRV's one row and reads its
+  map, off a gate disk whose `SYSTEM.CFG` sets bit 11 alone - so the card
+  coming up there is the compatibility read working.
 
 `PCIETHER.DRV` is the PCI half of §72: the SAME TCP/IP stack and socket verbs
 as `ETHER.DRV`, in front of a card found on the PCI bus instead of at an ISA

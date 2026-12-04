@@ -450,9 +450,9 @@
    "drivers/ether",
    "drivers/pciether"
   ],
-  "stamped": "6a5a2c8",
+  "stamped": "f054327",
   "strings": "bfb3f96ccc9e992b",
-  "why": "Rewritten for SPEC 72.25-72.27: four card families (NE1000/2000, 3c503, 3c509, RTL8139) as backends of one file, the probe order, the PCI row loading the same driver, the Buf cap per card, up to 40K; PCIETHER.DRV's page merged in"
+  "why": "PCI Ethernet row retired (one tick box), 3c509B Buf cap 4K from its re-partitioned FIFO"
  },
  "EXTD_DRV": {
   "sources": [

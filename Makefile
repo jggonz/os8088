@@ -17313,11 +17313,11 @@ megacdtest: $(BUILD)/megacdtest.img $(BUILD)/megacdsim.img $(BUILD)/cdfix.iso $(
 # shape on kern_mega: build/mega.img's files with a SYSTEM.CFG that already
 # wants PCIETHER.DRV, so the card is up and DHCP has run before the first paint
 # and tests/pciether.py reads state instead of clicking. **THE BIT IS THE
-# KERNEL'S AND NOT THIS FILE'S**: kernel/driver.inc's drv_cfgbit assigns it
-# (SPEC.md 125.5, 125.8 item 2), and PCIETHER_CFGBIT is the one place this tree
-# names it for a disk - 11 being the first bit after HTTPFS.DRV's 10. It is a
-# variable so that the kernel agent's choice is one edit; `make pciethertest
-# PCIETHER_CFGBIT=<n>` overrides it, and the disk is rebuilt when it changes.
+# KERNEL'S AND NOT THIS FILE'S**. 11 was the PCI Ethernet row's (SPEC.md
+# 125.5); that row is retired (72.25) and CFG_BOOT reads bit 11 as the
+# Ethernet row's bit 4, so this disk is DELIBERATELY the old settings file -
+# the card coming up is the compatibility path working. `make pciethertest
+# PCIETHER_CFGBIT=4` is the plain Ethernet bit; the disk rebuilds when it changes.
 # Boot it on QEMU with an RTL8139 (`make run-pciether`, tests/pciether.py):
 # Bochs has no 8139 and MartyPC no NIC at all (docs/TESTING.md).
 PCIETHER_CFGBIT ?= 11

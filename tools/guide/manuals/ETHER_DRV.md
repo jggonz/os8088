@@ -49,9 +49,6 @@ arrows if two cards could be confused. A chosen address is asked for an
 EtherLink II or an NE1000/NE2000 and nothing else. The choice applies at the
 next start. The Sound driver's page describes the Ports view with a picture.
 
-The Drivers page also lists **PCI Ethernet**. It loads this same driver,
-so tick one or the other.
-
 ## The Ethernet page
 
 Once the driver is loaded, an **Ethernet** page appears in the Control
@@ -77,8 +74,8 @@ Three buttons sit under it:
   **Buf 1K**, **Buf 4K** or **Buf 8K**, or **Buf --** if there was not
   enough. Clicking it steps through automatic, 1K, 4K and 8K. Bigger is
   faster. It is greyed while a program has a connection open. A card whose
-  own receive buffer is small caps it: an NE1000, an EtherLink II or an
-  RTL8139 gives at most 4K, an EtherLink III 1K.
+  own receive buffer is small caps it: an NE1000, an EtherLink II, an
+  RTL8139 or a 3c509B gives at most 4K, an original 3c509 1K.
 
 ## Setting the address by hand
 

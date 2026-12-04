@@ -94,16 +94,19 @@ bit. The card was never found. The wait now reads port 61h.
 
 ## Open
 
-- **O1. The PCI row is redundant now.** Row 2 (`Ethernet`) already finds the
-  RTL8139. Retiring bit 11 frees a `drv_tab` row, its title and its price.
-  That moves `SYSTEM.CFG` and the Drivers page, so it is the owner's
-  decision.
+- [x] **O1. The PCI row retired** (the owner, 2026-12-04: "no point in
+  confusing people with an extra driver to tick"). Row 2 finds the RTL8139;
+  `SYSTEM.CFG` bit 11 is read as row 2's at boot, never written. ~20
+  resident bytes saved (text 39,376 -> 39,360, boot2 3,243 -> 3,239).
 - **O2. The slot's resident +650 B.** Options: order the store so that the
   smallest backend that answers is not padded to the slot, or shrink the
   heap claim after attach to the chosen backend's `NICJ_LEN`. The second
   needs the slot moved to the END of the resident image.
-- **O3. 3c509B middle rung.** Read window 3's RAM partition and offer 4KB
-  where the EEPROM gives the receive side enough.
+- [x] **O3. 3c509B middle rung** (the owner asked, 2026-12-04, if the 1KB
+  floor would bottleneck - it does: ~7 KB/s against ~29, SPEC.md 72.13).
+  `el3_init` sets the RAM partition TX:RX 1:3 and caps the rung from
+  RxFree: 6KB receive gives the middle rung on a 3c509B. Real-card check
+  is S8's.
 - **O4. The 3c503 on a real XT** with an 8-bit slot and a slow gate array:
   check `E2_SPIN` against the field run's counters.
 

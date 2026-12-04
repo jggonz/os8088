@@ -31,11 +31,10 @@
 ; back as nothing. A PINNED machine (SPEC.md 51.9.2) skips all of it.
 ;
 ; --- WHAT IT CAN ABSORB -----------------------------------------------------
-; The 3c509's receive FIFO is 2KB; the 3c509B's is part of 8KB, split as its
-; EEPROM says. Either holds one whole frame and the floor rung's window
-; (SPEC.md 72.13.3) behind it, and that is the rung this backend offers: a
-; peer invited to send more would be invited to overflow the FIFO, and the
-; stop-and-wait TCP (72.4) gains nothing from a wider window it cannot use.
+; The receive FIFO less one frame (SPEC.md 72.13.3), read off the card: the
+; 3c509B's 8KB is re-partitioned TX:RX 1:3 at init, so 6KB receives and the
+; MIDDLE rung fits (~29 KB/s against the floor's ~7, 72.13). The 3c509's own
+; 2KB, or a card that will not take the partition, gets the floor.
 ; =============================================================================
 
 EL3_CMD     equ 0x0E            ; command (write) / status (read), every window
@@ -47,6 +46,9 @@ EL3_W1_RXST equ 0x08            ; ...receive status
 EL3_W1_TXST equ 0x0B            ; ...transmit status, a byte, a small stack
 EL3_W1_FREE equ 0x0C            ; ...bytes free in the transmit FIFO
 EL3_W4_MED  equ 0x0A            ; window 4: media type and status
+EL3_W3_IC   equ 0x00            ; window 3: the internal configuration, a dword
+EL3_W3_RXFREE equ 0x0A          ; ...bytes free in the receive FIFO
+EL3_RXSANE  equ 0x8000          ; RxFree above this is not a FIFO: the floor
 
 EC_SELWIN   equ 1 << 11         ; commands: the window in bits 2:0
 EC_COAX     equ 2 << 11         ; start the BNC transceiver
@@ -230,6 +232,13 @@ el3_wake:
 ; -----------------------------------------------------------------------------
 el3_init:
     push dx
+    mov al, 3                   ; window 3: the RAM partition (17:16 of the
+    call el3_win                ; internal configuration) to TX:RX 1:3, so a
+    add dx, EL3_W3_IC + 2       ; 3c509B's 8KB gives the receive FIFO 6KB and
+    in  ax, dx                  ; not 5 - room for the middle rung's window
+    and al, 0xFC                ; and a frame. Written before the two resets,
+    or  al, 1                   ; which is when it takes effect; activation
+    out dx, ax                  ; select (19:18) is kept as read
     mov ax, EC_TXRST
     call el3_cmd
     mov ax, EC_RXRST
@@ -280,7 +289,22 @@ el3_init:
     call el3_cmd
     mov ax, EC_TXEN
     call el3_cmd
-    mov word [eth_rcap], EL3_CAP
+    mov al, 3                   ; ...and what it can absorb is what the
+    call el3_win                ; empty receive FIFO says it holds, less a
+    add dx, EL3_W3_RXFREE       ; frame (SPEC.md 72.13.3): RxFree, read once
+    in  ax, dx                  ; the reset has emptied it
+    cmp ax, EL3_RXSANE          ; a figure no 3c509 has: the floor
+    ja  .floor
+    sub ax, SK_RINGSLK
+    jb  .floor
+    cmp ax, EL3_CAP
+    jae .cap
+.floor:
+    mov ax, EL3_CAP             ; never below the floor: the 3c509's own
+.cap:                           ; 2KB holds the floor's window and a frame
+    mov [eth_rcap], ax
+    mov al, 1
+    call el3_win                ; back to window 1, where it runs
     pop dx
     ret
 

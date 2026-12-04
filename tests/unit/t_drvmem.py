@@ -96,9 +96,8 @@ ROWS = [
     # SPEC.md 120's VESA.DRV: the second DRVC_OVL row, LAST on both big
     # builds, with a SYSTEM.CFG bit (8) and a Drivers-page price like the rest
     ("VESA Display", "DRVM_VESA", "DRVM_IMG_VESA", "vesa.drv"),
-    # SPEC.md 125's PCI row: DRVC_NET like ETHER.DRV, SYSTEM.CFG bit 11, on
-    # every big build - and since SPEC.md 72.25 it loads ETHER.DRV itself
-    ("PCI Ethernet", "DRVM_PCIETH", "DRVM_IMG_ETH", "ether.drv"),
+    # (SPEC.md 125's PCI Ethernet row sat here until 72.25 made the RTL8139
+    # an ETHER.DRV backend; its SYSTEM.CFG bit 11 is read as row 2's)
     # SPEC.md 9.15's PC1 mouse: another DRVC_POINT row after all optional rows
     ("PC1 Mouse", "DRVM_PC1", "DRVM_IMG_PC1", "pc1mouse.drv"),
     ("CGA Light Pen", "DRVM_PEN", "DRVM_IMG_PEN", "lightpen.drv"),
