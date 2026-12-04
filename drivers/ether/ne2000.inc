@@ -710,7 +710,7 @@ ne_t_ovw2:  db 3                                ; ...and once the ring has
 ; This is the split the header names. The card's remote DMA walks straight
 ; past PSTOP; the frame it is carrying does not.
 ; -----------------------------------------------------------------------------
-ne_ring_read_i:
+ne_ring_read:
     push ax
     push bx
     push cx
@@ -895,7 +895,7 @@ ne_overflow:
 ; transmit rather than this one: nothing here needs the completion, and
 ; waiting for it costs a millisecond of a machine that has 209 of them a tick.
 ; -----------------------------------------------------------------------------
-ne_tx_i:
+ne_tx:
     push ax
     push bx
     push cx

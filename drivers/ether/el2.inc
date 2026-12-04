@@ -353,7 +353,7 @@ el2_rdy:
 
 ; -----------------------------------------------------------------------------
 ; el2_txchk - the previous transmit lost its carrier: try the other connector.
-; Called by ne_tx_i once the 8390 says that transmit is done. Every register
+; Called by ne_tx once the 8390 says that transmit is done. Every register
 ; kept.
 ; -----------------------------------------------------------------------------
 el2_txchk:

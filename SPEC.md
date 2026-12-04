@@ -148839,14 +148839,14 @@ its entry and its exit, each accumulating three numbers:
 | stage | what it is |
 |---|---|
 | `pump` | `eth_pump` — the card drained, budget and timers |
-| `card` | `ne_ring_read` — the card's ring into our frame buffer |
+| `card` | `nic_rx` — one frame off the card into our frame buffer, whichever backend is in the slot (§72.25); a poll that finds nothing is a call with no bytes |
 | `frame` | `eth_frame` — one received frame dispatched, whole |
 | `cksum` | `ip_ck_part` — the ones-complement sum |
 | `rxput` | `sk_rxput` — frame payload into the socket ring |
 | `rxget` | `sk_rxget` — the socket ring into the caller's buffer |
 | `txin` | `ring_in` — the caller's buffer into the send ring |
 | `txout` | `ring_out` — the send ring into a transmit frame |
-| `tx` | `ne_tx` — our frame into the card |
+| `tx` | `nic_tx` — our frame into the card, whichever backend |
 | `verb` | `eth_pkg` — one socket verb, whole |
 
 Time, bytes and calls. Divide the first by the second and the answer is

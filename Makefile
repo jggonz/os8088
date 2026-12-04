@@ -5379,8 +5379,8 @@ endif
 # ETHDIAG=1 is a FIELD build (docs/plans/completed/ETHER-3COM-PLAN.md S8): on a 3c509
 # the page's Router and Name rows read the card's own registers instead - M
 # media status (0800h = link beat seen), S receive status, F receive FIFO
-# free, C the internal configuration's high word (bits 1:0 the RAM
-# partition), D frames dropped, T the last transmit status. EL3NOSPLIT=1
+# free, D frames dropped, T the last transmit status, O the receive
+# overruns the card counted (its FIFO full). EL3NOSPLIT=1
 # leaves the RAM partition as the EEPROM set it, the A/B against SPEC.md
 # 72.27's 1:3. Neither ships.
 ifeq ($(ETHDIAG),1)
@@ -5389,10 +5389,17 @@ endif
 ifeq ($(EL3NOSPLIT),1)
 ETHDEF += -DEL3_NOSPLIT
 endif
+# ETHRMSS=<n> announces n as the segment size we receive instead of a whole
+# frame's payload (SPEC.md 72.4.1) - the A/B for a ring a 1460-byte segment
+# does not divide: 4096 takes two and leaves 1176, which a sender's
+# silly-window rule will not fill. Off by default; nothing ships with it.
+ifneq ($(ETHRMSS),)
+ETHDEF += -DETH_RMSS=$(ETHRMSS)
+endif
 # There WAS an ETHPUMP=1 here - a driver-side worker that drained the ring
 # instead of every socket verb draining it on the caller's task. It was built,
 # measured on the 5150 and removed: SPEC.md 72.19 is the record.
-ETHSTAMP := $(BUILD)/.ether-$(if $(ETHBASE),$(ETHBASE),auto)-$(if $(ETHIP),$(ETHIP),dhcp)-$(if $(ETHPROF),prof,noprof)-$(if $(ETHDIAG),diag,nodiag)-$(if $(EL3NOSPLIT),nosplit,split)
+ETHSTAMP := $(BUILD)/.ether-$(if $(ETHBASE),$(ETHBASE),auto)-$(if $(ETHIP),$(ETHIP),dhcp)-$(if $(ETHPROF),prof,noprof)-$(if $(ETHDIAG),diag,nodiag)-$(if $(EL3NOSPLIT),nosplit,split)-$(if $(ETHRMSS),$(ETHRMSS),fmss)
 $(shell mkdir -p $(BUILD); \
         [ -f $(ETHSTAMP) ] || { rm -f $(BUILD)/.ether-* $(BUILD)/ether.bin \
                                       $(BUILD)/ether.drv; \

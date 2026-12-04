@@ -215,7 +215,11 @@ TCP_MSS     equ 1024            ; the largest segment we send. It was SK_TXMAX
 ; can take one. tcp_out clamps it to [sk_rxcap] as well - at the floor rung
 ; the ring is 1024, and a peer told 1460 would have every segment half-refused
 ; by sk_rxput and retransmitted, which is worse than the 536 it replaces.
+%ifdef ETH_RMSS
+TCP_RMSS    equ ETH_RMSS        ; ETHRMSS=<n>, the field A/B (Makefile)
+%else
 TCP_RMSS    equ NIC_FRAME - IP_PAY - TC_HLEN
+%endif
 
 ; =============================================================================
 ; THE RING POOL (SPEC.md 72.21)
