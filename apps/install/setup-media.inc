@@ -158,7 +158,7 @@ in_setup_source_disk:  db 'Setup media (protected)', 0
 in_setup_unknown_disk: db 'BIOS disk identity unknown', 0
 in_setup_target_hint:  db 'Choose a different BIOS hard disk.', 0
 in_local_label:   db 'Install from this Setup disk', 0
-in_probe_help:    db 'Try the ISA Ethernet driver on this PC.', 0
+in_probe_help:    db 'Try the Ethernet driver on this PC.', 0
 in_welcome_review: db 'You will review changes before writing.', 0
 in_media_title:   db 'Choose installation disks', 0
 in_media_prompt:  db 'What should Setup copy to the hard disk?', 0

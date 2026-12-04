@@ -687,9 +687,9 @@
   "sources": [
    "apps/install"
   ],
-  "stamped": "cac147255",
-  "strings": "82260420a1ef1e7a",
-  "why": "Release 20261204: checked the manual's USB/CD full-library and floppy checklist text against #444's setup-media.inc strings; only OS88VER.TXT changed besides"
+  "stamped": "45a13a34d",
+  "strings": "d363b1e1f817654c",
+  "why": "Release 20261205: driver row relabelled Ethernet and its help line names the cards ETHER.DRV covers; the manual's wording needs no change"
  },
  "INTRO_MID": {
   "sources": [],
