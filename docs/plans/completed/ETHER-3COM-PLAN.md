@@ -1,5 +1,8 @@
 # ETHER-3COM-PLAN: one network driver, every card a backend; the 3Com EtherLink II and III
 
+*COMPLETED 2026-12-04: merged to `elendilon`. What remains is field work
+only - the 3c503 on a live coax segment (S8) and on a real XT (O4).*
+
 *Opened 2026-12-03 at the owner's request. The contract is SPEC.md 72.25
 (the slot), 72.26 (the 3c503) and 72.27 (the 3c509). This file holds the
 stories, what was measured and what is still open.*
@@ -58,8 +61,10 @@ used are thrown away at attach (SPEC.md 72.25).
   emulator runs below are 86Box's models of the cards, not the cards.
   **The 3c509 half is done** (2026-12-04): the owner's 3C509B-TPO on a 386
   under kern_mega receives, and the page reads `Buf 4K` - the 1:3
-  partition and the middle rung hold on the real card (O3). The 3c503
-  is still to run.
+  partition and the middle rung hold on the real card (O3). The owner's
+  3c503 is DETECTED on real ISA, but it is BNC-only and no coax segment
+  was to hand, so its receive and transmit stay 86Box's evidence alone
+  until one is.
 
 ## Measured (2026-12-03, this tree, PKGZ=lz4)
 
@@ -102,7 +107,9 @@ bit. The card was never found. The wait now reads port 61h.
   confusing people with an extra driver to tick"). Row 2 finds the RTL8139;
   `SYSTEM.CFG` bit 11 is read as row 2's at boot, never written. ~20
   resident bytes saved (text 39,376 -> 39,360, boot2 3,243 -> 3,239).
-- **O2. The slot's resident +650 B.** Options: order the store so that the
+- [x] **O2. The slot's resident +650 B.** ACCEPTED as it stands (the
+  owner, 2026-12-04: "probably fine, for the combo network driver"). Kept
+  for the record: Options: order the store so that the
   smallest backend that answers is not padded to the slot, or shrink the
   heap claim after attach to the chosen backend's `NICJ_LEN`. The second
   needs the slot moved to the END of the resident image.

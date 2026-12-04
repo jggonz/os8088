@@ -2,7 +2,7 @@
 
 > **2026-12-03: `PCIETHER.DRV` is no longer a file.** Its PCI layer and the
 > RTL8139 are the first backend of `ETHER.DRV` (SPEC.md 72.25,
-> docs/plans/ETHER-3COM-PLAN.md). The row, the bit, the claim and the gates
+> docs/plans/completed/ETHER-3COM-PLAN.md). The row, the bit, the claim and the gates
 > below stand. Where this plan names `pciether.asm`, `pciether.drv` or the
 > `stknosave-pciether` row, read `ether.asm`, `ether.drv` and `stknosave`.
 

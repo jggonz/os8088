@@ -5357,7 +5357,7 @@ endif
 ifeq ($(ETHPROF),1)
 ETHDEF += -DETHPROF
 endif
-# ETHDIAG=1 is a FIELD build (docs/plans/ETHER-3COM-PLAN.md S8): on a 3c509
+# ETHDIAG=1 is a FIELD build (docs/plans/completed/ETHER-3COM-PLAN.md S8): on a 3c509
 # the page's Router and Name rows read the card's own registers instead - M
 # media status (0800h = link beat seen), S receive status, F receive FIFO
 # free, C the internal configuration's high word (bits 1:0 the RAM
