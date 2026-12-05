@@ -23,6 +23,10 @@
 ;      VK_PREND  vp_prend   (VP_DIAG: the profile written)
 ;      VK_RQGET  vp_rqget   (VP_RQ: the bracket's reflection counts)
 ;      VK_RPREP  vp_rprep   (the door PREPARED, SPEC.md 53.2.3.1)
+;      VK_DEEPQ  vp_deepq   (the Preview at depth, SPEC.md 120.23: may this
+;      VK_V8DEEP vp_v8deep   poster be the indexes, make it, and put it up -
+;      VK_PDRAW  vp_pdraw    three routines of apps/video/vcold.asm whose
+;                            stubs in the image far-call them)
 ; A vector a build does not carry is 0, and its stub is not assembled.
 ; =============================================================================
 VK_SIGVAL   equ 0x4356              ; 'VC'
@@ -37,4 +41,7 @@ VK_PRBEG    equ 3
 VK_PREND    equ 4
 VK_RQGET    equ 5
 VK_RPREP    equ 6
-VK_N        equ 7
+VK_DEEPQ    equ 7
+VK_V8DEEP   equ 8
+VK_PDRAW    equ 9
+VK_N        equ 10

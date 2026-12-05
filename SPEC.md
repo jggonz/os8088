@@ -218016,8 +218016,9 @@ nothing is cleared, the rest of the desktop frozen and the pointer gone for
 as long as it lasts. It is taken when the picture is shown at the video's own
 size (98.4.1), the window is uncovered (`OSAPI_WM_OBSCURED`) and the
 picture's rect is whole on the screen, and when the bracket owns the primary
-display (`OSAPI_FSX_SURF` at (0,0)) - else the play goes full screen, as
-before. **Play shows Pause** while it plays there, drawn before the bracket
+display (`OSAPI_FSX_SURF` at (0,0)) **on a desktop that is the framebuffer the
+decoder writes - never a packed VESA one** (`vp_canwin`, 120.23) - else the
+play goes full screen, as before. **Play shows Pause** while it plays there, drawn before the bracket
 takes the screen: there is no pointer to click it with, and the window's
 click that pauses is anywhere, polled off `OSAPI_MOUSE`.
 - **The decoder writes the desktop's own framebuffer.** CGA's desktop is mode
@@ -221212,6 +221213,9 @@ table, lights a pixel when it is GREATER than the 4 × 4 Bayer cell over it
 there it is a one-bit picture like any other, halved in place where the
 layout says so. `tools/os88vid.py`'s `vga8_lum16` and `vga8_mono` are the
 reference, and `tests/vidvga8.py` holds the player to them bit for bit.
+**On a 16bpp VESA desktop the poster is the canvas's colours instead**
+(120.23): the palette indexes, put up through the palette's RGB565 words with
+`OSAPI_GFX_BLITD`; the dither is every other desktop's.
 
 #### 98.4.5 A sixteen-colour poster
 
@@ -245165,6 +245169,134 @@ on either emulator. Its `mega-` port (`mega-vesaext`) is not in
 `tests/megaport.txt`: Bochs has no Hercules either and is not installed in
 the container this was built in, so the row has not run under
 `OS88_MEGA=1`.
+
+### 120.23 The Video player at depth (`apps/video/`, plan P5, refusal R23)
+
+**What a 256-colour file shows on a window today, and on which displays.** A
+`PF_VGA8` file (Mode X, VGA13: the only 256-colour layouts the format has,
+320 x 240 and 320 x 200, 98.1.2) has no in-window play at all: `vp_canwin`
+refuses it (98.3.7), the desktop being sixteen colours and a bracket in the
+window decoding into the desktop's own framebuffer. So the Video window's
+256-colour output is **the Preview's poster**, a still of a keyframe (98.4),
+and 98.4.4 made it the luma dithered to ONE BIT on every desktop. **Playing**
+takes the full screen in the file's own mode - Mode X or mode 13h - which a
+VESA desktop offers too (`OSAPI_FSX_CAPS` there is the VGA's, 120.16), so a
+256-colour clip is full colour in its bracket on every VGA-class desktop
+already.
+
+**The defect (the audit's "check that path works at all").** 120.16 F1 made
+`OSAPI_FSX_SURF` succeed on a packed desktop, and `vp_canwin` had no depth
+test, so a file the window CAN host - one-bit, or VGA4 on mode 12h's planes,
+decoded IN PLACE into "the desktop's own framebuffer" at A000h - was taken
+into the window on a VESA desktop, where A000h is a banked window and not
+planes. Measured on QEMU `-vga std` (base build, `tests/videodepth.py`'s `v4`
+leg): Play from the Preview wrote a band of noise across the desktop at the
+box's row and the picture never moved. **`vp_canwin` now answers no on
+`OSAPI_VIDEO`'s DL = `VID_VESA`**, at either depth: Play is the full screen,
+exactly as it was before F1, with no hosted window. (The depth bracket - the
+decode into the shadow and the copy through `OSAPI_GFX_BLITD` - is costed
+below and not built.)
+
+**The poster at depth (built).** On a display `OSAPI_WM_DISPLAY` for the
+window says is `VID_VESA` with DH = 16, a `PF_VGA8` poster at the video's own
+size (`[vp_ps]` 1, no stored desktop posters, 98.1.3.11) is **the canvas's
+palette INDEXES, a byte a pixel**, dense in the poster's claim
+(`vp_v8deep`; Mode X's planes interleaved by the MCGA arm's `vp_mrowx`, VGA13's
+rows copied), instead of `vp_v8mono`'s bits. `vp_deepq` decides once per claim
+(`[vp_pdeep]`, set by `vp_psize` with the claim's size - eight times the
+one-bit one - and read by `vp_mkpic` and `vp_pposter`, so a flag and its claim
+never disagree). Every paint then builds the file's 256 RGB565 words from the
+palette claim (`[vp_p8seg]`: `(r6 & 3Eh) << 10 | g6 << 5 | b6 >> 1`, in the
+page-table scratch `vp_d565`, 512 bytes over the half-scaler's tables, which
+only `vp_mkpic` uses) and puts each row up - indexes through the table into
+`vp_v4buf` - with one `OSAPI_GFX_BLITD` (120.7), **the window's clip walked by
+the kernel** (120.11.3): a window over part of the picture is not painted
+over. A refusal (the window was dragged to a display that is not at depth)
+draws the box black where the picture would be, as a refused BLIT1 does. At
+ps > 1 (the layout halves a picture the screen has no room for) the poster is
+the one-bit dither as before. `tools/os88vid.py`'s `vga8_mono` still
+describes the one-bit poster; the depth one is exact, and the row holds it to
+the canvas.
+
+**Where it does NOT apply, and nothing changes there.** At 8bpp (DH = 8) the
+DAC's entries 16..255 are one palette no window arbitrates, so the Preview
+stays the dither - a fullscreen bracket owns the DAC, a window does not.
+Plain VGA, EGA, MCGA, CGA, Hercules: the same bytes on the glass as before
+(`tests/videodepth.py`'s A/B: the 640 x 480 VGA desktop and the 800 x 600 x 8
+one, 0 pixels differ below the menu bar against the build before).
+
+**FSXM_VBE8 (id 9), decided: not used.** The question was whether any
+content kind is better served by 640 x 480 x 256 than by what it plays in.
+Mode X's 320 x 240 shown 2 x 2 in 640 x 480 is the same colours at four
+times the bytes through 64KB bank switches (307,200 against 76,800 a frame),
+and 320 x 200 in 13h already is the card's own mode; the format has no
+256-colour layout larger than 320 x 240 (VGA12 is 16 colours and mode 12h
+shows it as itself). So nothing gains; the cost and the risk (kern_mega's
+real-mode bracket refuses id 9, 120.16) are not spent.
+
+**The windowed PLAY at depth, costed and not built.** A 256-colour in-window
+play would be a same-mode bracket whose decode goes into the shadow (98.3.2,
+which VGA8 already uses for the full screen) and whose copy stage, `vp_blit`,
+is `OSAPI_GFX_BLITD` through a palette table per dirty band instead of a
+store into A000h; 53.7 allows drawing slots in a bracket that never sets a
+mode. What it needs beyond the poster's routines: `vp_canwin` admitting
+`PF_VGA8` at depth, the band converter (`vp_blit`'s depth arm, ~200 bytes),
+the bracket's direct-framebuffer writers made depth-aware or skipped
+(`vp_wthumb`, `vp_winv`, the prefill meter, the keeper's put and get, ~8 sites
+at 6 to 25 bytes), the exit picture (free: `vp_sesspic` is `vp_mkpic`), and the
+test of a play on the glass. About 700 bytes of package, over the ~1.5KB bar
+the owner set for a depth arm only if one counts the part machinery the
+package would need on top: **the shipped build has 7 bytes of `APP_MAX_SIZE`
+left after the poster and the kern_mega arm 93**, so a second arm would need a
+part (98.3.24.1's shape) in both builds. Not built; the Preview at depth, the
+full-colour bracket and the fix above are what ships.
+
+**Cost, counted (a prediction: no 486 ran it).** A 160 x 96 poster is 15,360
+pixels, 30,720 bytes at 16bpp; a 320 x 240 one is 153,600, about two and a half
+64KB windows. Per `docs/reports/VESA-BENCH-486-2026-10-22.md` the depth blit
+runs at the fill's rate (10.7 MB/s on the bench's VL bus: 153,600 bytes is
+~14 ms, plus ~9 us of `4F05h` per window crossing) and one `OSAPI_GFX_BLIT4`
+of the same rows is 5.3 times it, so a depth poster repaints **faster** than the
+sixteen-colour BLIT4 one would, before the row loop's own cost: ~60 cycles a
+pixel for the index-to-word lookup on a 386, ~9.2M cycles for 320 x 240 (~0.37 s
+at 25MHz) a full repaint, ~0.1 s for the 160 x 96 box; a repaint under a
+partly covering window pays for the exposed fragments only. The heap at depth:
+the poster claim is 76,800 bytes for 320 x 240 (9,600 as the one-bit poster):
++67,200 bytes of heap while a 256-colour file is open on a 16bpp desktop, a
+machine that has the megabytes; a claim that fails leaves the box black as it
+always did. Resident kernel bytes: none.
+
+**kern_mega.** The VESA desktop on a 286/386/486 is where depth matters.
+The package's mega arm has 93 bytes of `APP_MAX_SIZE` left, so the depth
+routines live in the arm's cold part there (see the report): see 120.23.1.
+
+#### 120.23.1 kern_mega's arm
+
+**The arm has 68 bytes of `APP_MAX_SIZE` left** (it had ~153 before this
+section's hooks in `vp_psize`, `vp_mkpic`, `vp_pposter` and `vp_canwin`
+cost 60; the shipped build has 7), so the three routines of the poster at depth
+- `vp_deepq`, `vp_v8deep`, `vp_pdraw` - are **the arm's cold part's**
+(98.3.24.1, `apps/video/vcold.asm`): three more vectors (`VK_DEEPQ`,
+`VK_V8DEEP`, `VK_PDRAW`, `VK_N` 7 -> 10) and, in the image, three 8-byte stubs
+that set the vector and join `vp_cpcall`, plus `vp_wdisp`, a 4-byte wrapper
+for `OSAPI_WM_DISPLAY` (an `int` door: the part asks through the player, as it
+does for `OSAPI_SND_CAPS`). The part is 1,462 bytes against about 1,061 before
+(+401: the three routines are 383, the vectors and their wrappers 18; 1,354
+packed): a part is not counted against `APP_MAX_SIZE`. On a
+kernel where a claim is an LDT selector the routines read and write only
+through ES and DS selectors the player holds - the poster claim (`[vp_pseg]`),
+the keyframe's four planes (`vp_plset` fills `vp_mxseg` with their selectors,
+as `vp_v8mono`'s arm does), the palette claim (`[vp_p8seg]`) - and store
+nothing through their own CS; `OSAPI_GFX_BLITD` is a far call to the kernel's
+cell as everywhere. **A part that will not come** (`vp_cpget`: not fetched,
+or built against another image) leaves `[vp_pdeep]` 0 and the poster the
+one-bit dither as before - the card says nothing, the picture is the 98.4.4
+one. Mode X is interleaved by the part's own plane loop (the shipped build's
+is `vp_mrowx`, the MCGA arm's, which the arm does not carry: 39.35.6's note).
+Measured on Bochs's VBE (800x600x16, the only VESA mode its BIOS offers
+above 640x480): the Preview of the row's clip is `[vp_pdeep]` 1 and its 256
+colours exact to the 565 word. `mega-videodepth` is the port of the row (the
+poster legs: the window and bracket legs drive QEMU's 1024x768).
 
 ## 121. XTMP3 — an adaptive MP3 player (`apps/xtmp3/`, `XTMP3.O88`)
 
