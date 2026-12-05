@@ -733,9 +733,8 @@ dskw_dfree_x:
     add dx, cx                  ; ...DX:AX = the free sectors
     jc .clamp
     cmp dx, 0x80                ; bytes past 2^32 - 1: clamped there, as
-    jae .clamp                  ; OSAPI_VOL_STAT clamps its counts
-    jmp short .sh9
-.clamp:
+    jb .sh9                     ; OSAPI_VOL_STAT clamps its counts (one jcc
+.clamp:                         ; inverted - kern_mega size pass 3, -2)
     or ax, -1                   ; (`or` clears CF)
     cwd
     pop cx

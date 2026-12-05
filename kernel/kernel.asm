@@ -6328,17 +6328,18 @@ osapi_seed:  dw 0                ; PRNG state (inline data: .bss takes no init)
 %1 %+ _cgo:                     ; ovlchk: builds its own far frame
     push ax                     ; STKBALANCE-OK: a far frame built by hand, its
     push ax                     ; four slots spent by the RETF below and by the
-    push ax                     ; target's own return through cold_kretf
-    push ax
-    push bp
-    mov bp, sp                  ; [bp+2] offset, [bp+4] segment, [bp+6] the
-    push bx                     ; near return, [bp+8] the far return's offset
-%ifdef ROM_ADOPT                ; and [bp+10] the call's own return, which
-    push word [api_coldseg]     ; becomes the far return's CS. WHERE `.cold`
-    pop word [bp+4]             ; RUNS NOW and not COLD_SEG: CTRL.DRV and
-%else                           ; HIBER.DRV expand this, and a module names
-    mov word [bp+4], COLD_SEG   ; `.cold` only through a far call's segment,
-%endif                          ; which mod_cfix finds (MOVABLE-COLD-PLAN 4)
+%ifdef ROM_ADOPT                ; target's own return through cold_kretf. The
+    push word [api_coldseg]     ; SEGMENT slot, [bp+4], is pushed WHERE `.cold`
+%else                           ; RUNS NOW and not COLD_SEG: CTRL.DRV and
+    push ax                     ; HIBER.DRV expand this, and a module names
+%endif                          ; `.cold` only through a far call's segment,
+    push ax                     ; which mod_cfix finds (MOVABLE-COLD-PLAN 4) -
+    push bp                     ; straight into its slot, where a push and a
+    mov bp, sp                  ; pop put it (kern_mega size pass 3, -4)
+    push bx                     ; [bp+2] offset, [bp+4] segment, [bp+6] the
+%ifndef ROM_ADOPT               ; near return, [bp+8] the far return's offset
+    mov word [bp+4], COLD_SEG   ; and [bp+10] the call's own return, which
+%endif                          ; becomes the far return's CS
     mov bx, cold_kretf
     jmp short %%t
 %1 %+ _kgo:                     ; ovlchk: builds its own far frame

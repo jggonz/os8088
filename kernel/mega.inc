@@ -3080,11 +3080,13 @@ mega_pcin_n:
     xor bh, bh
     add bx, bx
     mov [bp+18], bx                 ; frame +8 the task
-    push word [ss:bx+mega_pcj]
-    pop word [bp+10]                ; frame +0 the previous catch
-    add bp, 10                      ; the catch: SP once the retf is done
-    mov [ss:bx+mega_pcj], bp        ; (BP and FLAGS come back below)
-    pop bx
+    add bp, 10                      ; the catch: SP once the retf is done,
+    xchg bp, [ss:bx+mega_pcj]       ; swapped for the previous catch...
+    mov bx, sp                      ; ...which goes to frame +0, at SP + 10
+    mov [ss:bx+10], bp              ; (BP, BX and FLAGS come back below: one
+    pop bx                          ; xchg for a push/pop pair and a store -
+                                    ; kern_mega size pass 3, -2, and fewer
+                                    ; clocks on the 8088 and the 286 alike)
     pop bp
     popf
     retf

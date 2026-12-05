@@ -1101,10 +1101,8 @@ cpl_sysd:
     call cpl_cd
 .o:
     pop si
-    jc .r
-    jmp short cpl_cd
-.r:
-    ret
+    jnc cpl_cd                  ; (one jcc inverted - kern_mega size pass
+    ret                         ; 3, -2)
 
 ; cpl_cd - stand in the folder SI (an image string) of the current directory:
 ; stage, stat (a FOLDER), go (stm_gohome's step). out CF = 1 not there

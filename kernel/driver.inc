@@ -6602,6 +6602,15 @@ cpc_buf:    resb CFG_FBUF       ; own BSS (docs/plans/MODULE-SELFCONTAIN-PLAN.md
                                 ; is inside that claim on either load (SPEC.md
                                 ; 2.8.7), though that read stops short of it
 section .modc
+; [CSEG x] carries NO prefix in this block on kern_mega (kern_mega size pass
+; 3, -3): its CSDO sites run with DS = the image already, a non-BP operand's
+; default, so kernel.asm's `ds:` was a 3Eh byte each. None has a BP base,
+; which would fall to SS (tests/unit/t_cswrite.py refuses one). kernel.asm's
+; definition comes back at the block's foot
+%ifdef KERN_MEGA
+ %xdefine DRV_CSEGK CSEG
+ %define CSEG
+%endif
 
 ; =============================================================================
 ; The Floppy page's Cylinder, at the save (SPEC.md 31.14)
@@ -6901,6 +6910,9 @@ cp_cfg_save:
                                 ; SPEC.md 2.6's fourth rule refuses, which is a
                                 ; `jmp` to a cw_ shim whose retf would then pop
                                 ; a near return address
+%ifdef KERN_MEGA                ; kernel.asm's [CSEG x] again (the block
+ %xdefine CSEG DRV_CSEGK        ; head's override)
+%endif
 
 section .text
 
