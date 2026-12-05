@@ -278,8 +278,30 @@ worktree, and were integrated one at a time:
 - the Wallpaper and Theme pages, with shared button tracking: -558 / -282;
 - the Display page: -122 / -76.
 
-Earlier, the kit's pass had taken -252 / -175. `MOD_MAX_KB`, which the
-cherry-pick had pushed to 32, is back at 31. One rule held throughout:
+Earlier, the kit's pass had taken -252 / -175, and a fourth agent later
+took the shell itself (`cpwide.inc`): -176 / -76. It found that the module's
+file is packed with LZB, an aPLib-style coder, not LZ4. Repeated code
+already costs LZB only a few bits, so folding a duplicate saves far less on
+the disk than in the image, and it measured every change against the disk
+figure. `MOD_MAX_KB`, which the cherry-pick had pushed to 32, is back at 31.
+
+The speed work spent some of that back on purpose: the planar path and its
+table, the aligned layouts, and a fourth agent's byte-grid pass over the
+Display, Theme and Wallpaper pages. Where it all landed:
+
+| | after the bands | final |
+|---|---:|---:|
+| `CPWIDE.DRV` on the disk | 19,797 | 19,154 |
+| image + bss | 32,430 | 29,160 (256 of it the plane table, built at open) |
+
+**How much smaller could it be?** Not much, without changing what it
+looks like. Every icon uses 5 to 14 colours, so a palette per icon cannot
+beat 4 bits a pixel. A run-length block and planar storage both packed
+worse. The agents' lists of savings seen but not taken add up to roughly
+100 bytes of code on the disk. The one large lever left is the art: the
+fourteen 32x32 icons pack to about 2.4KB (7KB in RAM). Drawing the 16x16
+icons doubled instead would bring the file to about 17KB, at the cost of
+blocky headers. That is the owner's choice to make, not a size pass's. One rule held throughout:
 the pixels are the specification. Every pass was checked by a QEMU tour
 of every page against a build of its base, and only the clock and the
 free-memory figure were allowed to differ.
