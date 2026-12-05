@@ -7708,8 +7708,10 @@ SOAK = [
         "transport buttons, 10+ grey pixels in WireChat's status LED, 500+ "
         "grey pixels in RealDMG's frame. Broken on purpose: gfx_blitp's "
         "`jb .no` made `jne .no` reads 0, 113, 0 and 0 and the row FAILS "
-        "(measured). QEMU by name, vesa's reason",
-        needs=("qemu", "nasm"), serial=True, timeout=600,
+        "(measured). QEMU by name, vesa's reason - and `qemuvt`, the "
+        "patched build: stock QEMU 8.2/9.2 send RealDMG's recompiled jumps "
+        "64KB low (tools/qemu9/jmp16-wrap.patch)",
+        needs=("qemu", "qemuvt", "nasm"), serial=True, timeout=600,
         wants=("build/os8088.img", "build/apps.img",
                "build/vesafaces-isotron.img", "build/vesafaces-midirack.img",
                "build/vesafaces-wirechat.img", "build/vesafaces-realdmg.img")),
@@ -7722,8 +7724,12 @@ SOAK = [
         "no EGA-grey pixel. Broken on purpose: rw_dtab's last two words "
         "swapped fails the strip at shades 2 and 3 (measured); the depth "
         "arm's `jne .c0` made unconditional draws the four planes' greys and "
-        "fails with no ramp pixel (the second not run). QEMU by name, vesa's reason",
-        needs=("qemu", "nasm"), serial=True, timeout=500,
+        "fails with no ramp pixel (the second not run). QEMU by name, vesa's "
+        "reason - and `qemuvt`, the patched build: on stock QEMU 8.2/9.2 a "
+        "recompiled block's rel16 jump that wraps below offset 0 (the cache "
+        "at 2040:0010 to its tail at FC28) runs 64KB LOW, and the guest hung "
+        "in the core with interrupts off (tools/qemu9/jmp16-wrap.patch)",
+        needs=("qemu", "qemuvt", "nasm"), serial=True, timeout=500,
         wants=("build/os8088.img", "build/apps.img",
                "build/vesafaces-realdmg.img")),
     Row("vesaclip", "soak", py("tests/vesaclip.py"), 30.0,

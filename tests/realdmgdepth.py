@@ -21,7 +21,15 @@ Broken on purpose (measured): rw_dtab's last two words swapped fails the strip
 (shade 2 and shade 3 trade places); `cmp dh, 16` / `jne .c0` made an
 unconditional jump draws the four planes' greys again and the row fails with
 no ramp pixel at all (that second break was not run). QEMU by name, vesa's reason.
-"""
+
+THE PATCHED QEMU (`qemuvt`, tools/qemu9/jmp16-wrap.patch): stock QEMU 8.2.2
+and 9.2.4 run a 16-bit `jmp rel16` that wraps below offset 0 at the WRONG
+place when the untruncated target shares the jump's page - and RealDMG's
+recompiler jumps from its cache's first block (CS:0010) to its LY tail at
+CS:FC28 that way. On stock QEMU the guest hung in the core with interrupts
+off; it "passed" only while 97011d841's menu overrun happened to leave 0FFh
+bytes 64KB under the cache, a #UD whose 16-bit IRET put IP right again.
+
 import os
 import sys
 import time
