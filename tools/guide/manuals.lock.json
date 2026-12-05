@@ -315,9 +315,9 @@
    "kernel/cpw_vid.inc",
    "kernel/cpw_thm.inc"
   ],
-  "stamped": "29d4b85dc",
-  "strings": "8cca4e1eca289726",
-  "why": "MCGA added to the screens that get the compact layout (cpg_open admits VGA/VESA only); the string merges change no text a user reads; upstream's Drivers/Theme changes since the last stamp were checked against the page's level of detail"
+  "stamped": "94cbae3d2",
+  "strings": "ef671ca4f36601b8",
+  "why": "Checked against the wide speed/size round: OK/error/warning marks are no longer stored (icon size pass), Window animations is a check box, the image is ~29KB; layout pixel moves, damage-gated repaint, planar icons and the size passes are below the page's level of detail"
  },
  "CTRL_DRV": {
   "sources": [

@@ -262830,6 +262830,119 @@ Everything else follows the origin, as the hosted pages already do:
   after its page name, fetched by `CPG_LINE` (opcode 22, §31.9.4). Every
   other driver page keeps `Settings this driver publishes.`
 
+#### 135.3.2 The chrome is a cached BAND, and a paint draws only its damage
+
+Reported by the owner: *"control panel wide is not using the drag
+cache/saveunder, and it could on any panel except the clock probably."*
+
+**It was not, and the reason was size, not the clock.** The wide face's
+content is 614×389 (616×408) or 758×501 (760×520), which at four planes is
+about 121KB or 191KB of save-under - past `wm_su_take`'s 64,512-byte claim,
+so §11.96's raise cache and §11.96.12's drag cache (which banks through the
+same routine) were refused at every raise and every move, and the panel
+repainted everything. No promise could fix that, so the face does what Paint
+does (§11.96.11): it names its FURNITURE as bands and repaints the rest.
+
+| band | edge | extent | what is in it | banked at 640×480 |
+|---|---|---|---|---:|
+| left | 0 | 128 (`CPW_BANDL`: `CPW_LW` + 1 rounded up to a byte) | the page list, its rule and the body's first 7 columns | ~24KB |
+| top | 2 | 44 (`CPW_HDRH`) | the header strip (and the list's first 44 rows) | ~14KB |
+
+**The left band ends on a byte.** A band whose inner edge is mid-byte costs
+every restore `wm_su_edge`'s merge down its whole height (§11.96.8); at 121
+that was two `gfx_save`s and ~100ms of a move on the XT. The seven body columns
+it takes are the page's ground, and the body repaint covers them whenever it
+runs.
+
+Measured on MartyPC (`os8088_xt_vga_144`, 1.44MB disk), the panel on its
+Drivers page moved 8 rows by its title bar, from the release to the last
+drawing call: **1,816 ms** before (487 drawing calls, 44 icon blits), **1,571
+ms** with the bands at 121 (two `gfx_restore`s and four `gfx_save`s), **1,469
+ms** at 128 (two of each). What is left is the Drivers page body, and
+135.3.3 is what was done to it.
+
+**The status line is not a band**: its free-memory figure moves when another
+program claims memory while the panel is covered, and nothing would redraw
+it. It is one run and three fills.
+
+Three things make it correct:
+
+- **`WF_OWNBG`** (§11.90.1): `cpw_open` writes it into `cp_cls`'s style word
+  before the window is made and `cpw_close` takes it out, so the compact face
+  is born exactly as before. `wm_band` refuses a band without it, because the
+  kernel's white fill would wipe a restored band. The wide face already laid
+  every pixel - the list in spans, the rule, the header's ground, the hosted
+  page's ground right of and under its rect (§135.3), every wide page its own
+  area (§135.3.1), the status band - so the fill it no longer gets was a
+  whole-content double draw on every paint.
+- **The promise on EVERY page.** `cpw_paint` makes it (`wm_flag`,
+  `WFB_SAVEU`) after naming the bands, and `cp_promise` no longer withdraws
+  it for the Date & Time page while `[cp_wide]` is 1: the clock is in the
+  body, which is never banked, so §11.96.1's disqualifier does not reach the
+  part that is. The wallpaper door's withdrawal (§136.12.4) still drops the
+  cache, and the repaint it is followed by makes the promise again.
+- **Each region is drawn only where the damage reaches it.** `cpw_paint` asks
+  `OSAPI_WM_DAMAGE` (§11.90.2), keeps it content-relative in `CPW_W_DMG`, and
+  `cpw_dhit` gates the list with its rule, the header, the page body and the
+  status line separately. A raise from the cache, a move, or a window slid
+  off part of the panel therefore repaints only the regions it uncovered;
+  with no cache (no heap, a band refused) the damage is the whole content
+  and the paint is what it always was. The list is LAID OUT at every paint
+  whatever is drawn, because the clicks read it.
+
+
+#### 135.3.3 Drawing the body: on a byte, in planes, over a fresh ground
+
+The speed pass that followed the bands (the owner: *"another control panel
+drawing speed optimization pass"*). Three rules, each a measured cost on the
+XT rather than a style:
+
+- **Every run starts on a byte.** `font_run` has a single-store path only
+  when its x is a multiple of 8 (§6.1.1), and the content origin always is
+  (§11.94), so a content-relative x on a byte is a screen x on one. The
+  Drivers page drew all 50 of its runs off one. Its table's left is
+  `CPW_PX` + 11, so the name (`CPD_NX` 28), badge, memory and box columns
+  fall on bytes; a tab is 8 a character and 8 (`cpk_tabs`: 4px before the
+  label, 3 after, the 1px gap); a DETAILS button's label is 8px in from its
+  left; the status text starts at 8; the page list's names at 24 and the
+  header's title at `CPW_PX` + 47. A new wide control lays its text on a
+  byte the same way.
+- **An icon on a byte goes down planar.** `cpw_icond` probes
+  `OSAPI_GFX_BLITP` (DI bit 15, with bit 14's clip walk) for an icon whose
+  x is on a byte; when the planes take it, `cpw_iplan` builds the icon's
+  planes straight from the stored 4bpp bytes and one BLITP copies them -
+  priced by its bytes, where BLIT4 is priced by its colour runs (§5.4.3).
+  Off a byte, or refused (a VESA desktop, a block off the screen), it is
+  BLIT4 as before. The Drivers row icon is at `CPD_XL` + 4, the DETAILS
+  icon at + 12 and the header's at `CPW_PX` + 7; the page list's (x 5)
+  stays BLIT4. The conversion is by table (135.6).
+- **A fresh ground owes no padding.** A padded run exists to replace the
+  text under it. While `cpd_paint` draws over the white ground it has just
+  laid (`[CPW_W_GND]` = 1, held across the table and DETAILS), there is
+  none: a white row's name and memory runs (`cpd_lean`) and `cpk_text`'s
+  lines on white paper carry no padding cells, and a white row's ground
+  spans are not drawn twice (135.3.2's damage still gates which rows run).
+
+Measured the same way as 135.3.2 (the Drivers page moved 8 rows; and
+raised from under a Disk window, pixel-exact against before the raise):
+
+| step | move | raise |
+|---|---:|---:|
+| the bands at 128 (135.3.2) | 1,469 ms | 1,270 ms |
+| damage gating per region | 1,376 ms | 1,104 ms |
+| lean white rows | 1,338 ms | 1,070 ms |
+| every run on a byte | 1,179 ms | 925 ms |
+| icons on a byte, planar | 918 ms | 689 ms |
+| unpadded DETAILS lines, planes by table | 844 ms | 621 ms |
+
+Of the 844 ms, about 260 are the kernel's band `gfx_save`/`gfx_restore`
+and the window frame; 200 `gfx_fill`s and 50 runs are most of the rest.
+The other wide pages, every run on a byte too (135.9.2, 135.11, 136.7.2),
+moved the same way: Display 587 ms, Theme 594 ms, Wallpaper 2,055 ms - of
+which sixteen BLIT4s of dithered card pictures are about 1.4 s. Those stay
+BLIT4: a 64x64 picture is composed in the page's own claim, and planes by
+table would cost ~64 ms of the ~90 ms a card saves before the copy.
+
 ### 135.4 The gate - how the two images call each other
 
 Shipped by S3. Two entries, one each way:
@@ -262923,16 +263036,15 @@ after a run (VESA.DRV does): a proc sets `[gfx_color]` before every fill.
 | `cpw_fill` | AX/BX/CX/DX = left/top/right/bottom, inclusive; `[gfx_color]` | - | one filled rect |
 | `cpw_run` | CX/DX = x/y; SI = a string in segment BL; AL = ink, AH = paper | CX = the x past it (8 a cell) | one opaque run: DS set to the string's segment for the one `OSAPI_FONT_RUN` call (an X cell reads through the caller's DS), so no copy whatever its length |
 | `cpw_runp` | `cpw_run`'s | `cpw_run`'s; pen = paper | the run, and its paper to the content's right edge on its 8 rows: a shorter line replaces a longer one in one pass |
-| `cpw_icon` | AL = a `CWI16_*`/`CWI32_*`, AH = 0 16×16 / 1 32×32, BL = the ground, CX/DX = x/y | - | the icon's pixels copied into the working area with every transparent nibble (mask bit 0, §135.6) made the ground, and ONE `OSAPI_GFX_BLIT4` - no ground under it, any ground colour |
-| `cpk_group` | AX/BX/CX/DX = the box; SI = its title | - | a group box: a 12-row light grey title band (black words) laid in five spans round the run, and a black frame - left, right, bottom - under it. The body is the page's ground |
+| `cpw_icon` | AL = a `CWI16_*`/`CWI32_*`, AH = 0 16×16 / 1 32×32, BL = the ground, CX/DX = x/y | - | the icon's pixels copied into the working area with every transparent nibble (a 0 nibble, §135.6) made the ground and the icon's key XORed out, and ONE `OSAPI_GFX_BLIT4` - no ground under it, any ground colour |
+| `cpk_group` | AX/BX/CX/DX = the box; SI = its title | - | a group box: a 12-row light grey title band (black words, from the first byte at least 4 px in from the box's left - `font_run`'s single store, §6.1.1, the content origin being on a byte) laid in five spans round the run, and a black frame - left, right, bottom - under it. The body is the page's ground |
 | `cpk_button` | AX/BX/CX/DX = the rect; SI = the label; DI = `OS88UI_DIS`/`OS88UI_DEF`/0 | - | §20.5.1.3's button, through `os88ui_kbtn` (the rect staged absolute in `os88ui_krect`, the label in `cp_sbuf`). A page arms it with an id from `CPW_ID0` (0C000h) and acts on the release |
-| `cpk_inrect` | SI = 4 words in the image (a rect); CX/DX = a point | CF = 0 inside | the hit test for a page's own rect tables |
 | `cpk_tabs` | CX/DX = the strip's left/top; SI = its labels (NUL strings, an empty one last); AL = the chosen | CX = past the last tab | a tab / filter strip, 14 rows: each tab its label with 4 px either side, the chosen white on blue, the rest black on light grey, a 1 px white gap after each |
 | `cpk_tabhit` | SI = the labels; CX = x from the strip's left | AL = the tab, CF = 0; CF = 1 none | its hit test |
 | `cpk_table` | BX = its block in the working area | - | a scrolling table: the visible rows through the page's ROW PAINTER, then `os88ui_sbar` (§13.10) with the block copied absolute into `os88ui_ksb` |
 | `cpk_tbrows` | BX = the block | - | the rows alone (a scroll) |
-| `cpk_tbclick` | BX = the block; CX/DX = a press | CF = 1 outside; CF = 0, AX = the row pressed, or 0FFFFh for the bar - ACTED ON: an arrow is one row, the track a page, the view redrawn by its rows and `os88ui_sbmove` | the table's press |
-| `cpk_badge` | CX/DX; AL = `CPK_OK`/`CPK_ERR`/`CPK_WARN`; AH = the ground; SI = a label or 0 | CX = past it | a status badge: the 16×16 mark (`CWI16_OK` + AL) and a black label on its middle rows |
+| `cpk_tbclick` | BX = the block; CX/DX = a press | CF = 1 outside; CF = 0, AX = the row pressed, or 0FFFFh for the bar - ACTED ON: an arrow is one row, the track a page, the view redrawn by its rows and `os88ui_sbmove`; the THUMB is taken (`os88ui_sbgrab`, §13.10.5) | the table's press |
+| `cpk_tbdrag` / `cpk_tbdrop` | BX = the block; DX = the pointer's y, SCREEN | - | a thumb drag's movement and release (`os88ui_sbtrack` / `os88ui_sbdrop`): the element moves the thumb under the hand, and the view FOLLOWS LIVE at `CPK_SBRATE` = 1 tick - the Disk window's rate - by its rows alone; the release lands it where the hand stopped. `cpk_tbsb` ends in `os88ui_sbfix`, so a repaint mid-drag draws the thumb where the hand is. `cpw_edge` routes a drag and a release here while `os88ui_sbdragging` says one is live, and `cpw_click` clears a live record a lost release left (§13.10.5.7's net) |
 | `cpk_text` | CX/DX; SI = a string in segment BL; DI = a width in cells (1-95); AX = ink/paper | DX = the row under the last line | long text: lines broken at the last space that fits (hard at the width when a word is longer), each padded with spaces to the full width - one opaque run a line, 10 px apart |
 
 **The table block** (`CPKT_*`, 18 bytes in the working area): x, y, width
@@ -262967,7 +263079,7 @@ writes. Before this rule the Drivers page kept its filter and selection at
 page + 18 and + 20, which the Theme page's `CPT_B` and the Display page's
 `CPV_FLT`/`CPV_ASEL` also wrote, and coming back to Drivers showed an empty
 table or another page's filter. A new page adds its row here, its kept
-bytes in `CPW_W_KEEP` (13 of its 16 are spare; it grows by whole paragraphs), and a
+bytes in `CPW_W_KEEP` (12 of its 16 are spare; it grows by whole paragraphs), and a
 fresh-entry flag of its own if it keeps anything in the block across
 repaints.
 
@@ -262983,7 +263095,8 @@ repaints.
 | 320 | `CPW_W_DFLT` | the Drivers page's filter (0 All, else a `CWC_*`) | the open |
 | 321 | `CPW_W_DSEL` | the Drivers page's selected `drv_tab` row (0 at the open: row 0 if it is listed, else the first row) | the open |
 | 322 | `CPW_W_DON` (`CPW_D_ON`) | 1 while the page block is the Drivers page's; `cpw_page` clears it before drawing any other page (§135.8) | the open |
-| 323-335 | - | spare kept bytes (the file stays on a paragraph) | - |
+| 323 | `CPW_W_LIT` | the chrome: 1 while the armed wide control is DRAWN pressed - set by its press, followed by every drag (`cpw_lit`), 0 at the release and at every press | one gesture |
+| 324-335 | - | spare kept bytes (the file stays on a paragraph) | - |
 | 336-847 | `CPW_W_ICON` | the icon staging buffer | one blit |
 
 `cpwide.inc` refuses to assemble if the kept bytes leave the gap between the
@@ -263008,7 +263121,7 @@ and every offset the format holds is from there. Little-endian:
 
 ```
 +0   db 'CW'          magic
-+2   db 2             version (2: 16x16 slots, 44-byte records)
++2   db 3             version (3: no masks, a key colour an icon)
 +3   db n16           16x16 icons (slots)
 +4   db n32           32x32 icons
 +5   db ncat          catalog entries (§135.7)
@@ -263017,33 +263130,63 @@ and every offset the format holds is from there. Little-endian:
 +10  dw offcat        offset of the catalog
 +12  dw size          the file's length
 +14  dw offstr        offset of the description string block (§135.7)
-16x16 icon, 160 bytes: 128 bytes 4bpp (stride 8, high nibble leftmost,
-         §5.4) + 16 mask words (bit 15 = leftmost pixel, 1 = opaque)
-32x32 icon, 640 bytes: 512 bytes 4bpp (stride 16) + 32 mask dwords
-         (two words a row, left word first, same bit order)
++16  db keys[n16+n32] each icon's KEY, the 16x16 slots' then the 32x32s'
+16x16 icon, 128 bytes: 4bpp (stride 8, high nibble leftmost, §5.4),
+         every nibble the pixel XOR the icon's key; no mask
+32x32 icon, 512 bytes: the same, stride 16
 ```
 
 **Exact layout.** The header is 16 bytes (`CWD_HDR`); then, back to back, the
-27 16×16 slots at `off16` (= 16; 4,320 bytes), the 13 32×32 icons at `off32`
-(= 4,336; 8,320 bytes), the catalog at `offcat` (= 12,656; `ncat` × 44 bytes)
+39 keys at `CWD_OFFKEY` (= 16), the 14 32×32 icons at `off32` (= 55; 7,168
+bytes), the 25 16×16 slots at `off16` (= 7,223; 3,200 bytes) - the large
+block first, because the module's file packs 107 bytes smaller that way than
+small-first (size pass) - the catalog at `offcat` (= 10,423; `ncat` × 44
+bytes)
 and the description strings at `offstr` (NUL-terminated, in catalog order, line
 1 before line 2). Every offset in the file is from the file's start, and the
-three block offsets are fixed by the counts: `kernel/cpwfmt.inc` carries them
-as `CWD_OFF16`, `CWD_OFF32` and `CWD_OFFCAT`, the module reads the blocks at
-those constants (never through the header), and `cpwdat.py` refuses a file
-whose header disagrees. A 16×16 icon's mask is 16 words, one a row, bit 15
-the leftmost pixel; a 32×32's is 32 rows of two words, the left 16 pixels
-first. (A mask word before each sixteen pixels read faster still and packed
-310 bytes worse, so the pixels-then-mask layout stayed: `cpw_icon`'s copy is
-`es lodsb` / `stosb` over it, driver size pass 2.) A pixel is opaque (mask bit 1) or
-transparent (mask bit 0, nibble 0); colour nibbles are indices into the sixteen
+block offsets are fixed by the counts: `kernel/cpwfmt.inc` carries them
+as `CWD_OFFKEY`, `CWD_OFF16`, `CWD_OFF32` and `CWD_OFFCAT`, the module reads
+the blocks at those constants (never through the header, which has no key
+field), and `cpwdat.py` refuses a file whose header disagrees.
+
+**No masks: a key colour an icon (the CPWIDE size pass, version 3).** An icon's
+KEY is the lowest colour none of its opaque pixels uses - every icon leaves at
+least three of the sixteen, and `cpwdat.py` refuses one that uses all sixteen
+- and every nibble is stored as the pixel XOR the key, the transparent pixel
+counting as the key itself. So a stored 0 nibble is transparent and an opaque
+pixel is never 0. `cpw_icon` (`cpw_icond` in `cpwide.inc`) stages each byte as
+`(byte OR the ground XOR key into each 0 nibble) XOR key-in-both-nibbles`,
+which is every opaque pixel exactly and every transparent one the ground, and
+puts it down in one `OSAPI_GFX_BLIT4` as before. Against version 2's masks
+(16 words a 16×16, 32 dword rows a 32×32, 2,688 bytes in all) it is 2,646
+bytes smaller in the image and the module's file 246 bytes smaller on the
+disk, and the copy does fewer instructions a byte (no mask word to fetch
+every eight bytes, no shifts) than the masked one did - estimated 87 cycles
+an opaque byte and 69 a transparent one against about 88 and 78. Per-row opaque SPANS, the other way to drop the
+mask, were exact on only 31 of the then 42 icons and packed 60 bytes worse than
+the keys even ignoring the rest; a PackBits run-length block saved another
+4KB of image but packed 580 bytes worse, and the file on the disk is the
+first goal.
+
+**On a byte, the same key goes on PLANES** (135.3.3). `cpw_iplan` reads four
+stored bytes (eight pixels) at a time: `cpw_tp`, a 256-byte table built in
+the image's bss at open (`cpw_tbuild`), gives a byte's two pixels as four
+2-bit fields, plane 0's highest; four of those are a 4x4 matrix of fields,
+and two swaps (the 2x2 blocks, then inside each) transpose it into the eight
+pixels' four plane bytes. The key then goes on whole planes: with m = the OR
+of the four (a stored 0 nibble is transparent), plane p is itself ^ G ^
+(D & m), G the ground's bit p and D the ground's XOR the key's, each as
+00h/FFh (`cpw_tpm`). The planes go out plane-major, one `OSAPI_GFX_BLITP`.
+STORED planar the icons would need no transpose, but they pack 950 bytes
+worse (6,199 against 5,245 for the data), so the 4bpp file stays and the
+draw pays about 0.6k cycles a group. Colour nibbles, once the key is XORed out, are indices into the sixteen
 EGA/VGA colours in their usual order - black, blue, green, cyan, red, magenta,
 brown, light grey, dark grey, light blue, light green, light cyan, light red,
 light magenta, yellow, white - which are the sheets' RGB values `#000000`,
 `#0000AA`, `#00AA00`, `#00AAAA`, `#AA0000`, `#AA00AA`, `#AA5500`, `#AAAAAA`,
 `#555555`, `#5555FF`, `#55FF55`, `#55FFFF`, `#FF5555`, `#FF55FF`, `#FFFF55`,
-`#FFFFFF`; the key `#FF00FF` is the transparent pixel and anything else is a
-build error (`tools/cpwdat.py` names the file, cell and pixel).
+`#FFFFFF`; the sheets' own key colour `#FF00FF` (not an icon's KEY) is the
+transparent pixel and anything else is a build error (`tools/cpwdat.py` names the file, cell and pixel).
 
 **Measured (2026-11-21, 13 catalog entries): 14,642 bytes** - header
 16, icons 12,800, catalog 832, strings 994 - 5,290 bytes packed (LZ4) when it
@@ -263055,6 +263198,14 @@ description strings; the image's bound is `MOD_MAX_KB` (`kernel/mod.inc`), which
 **With the joystick (§137, 2026-11-30, 15 catalog entries with §138's Zip
 drive): 14,466 bytes** - icons 12,640 (the joystick's 16×16 cell, distinct, is
 slot 26; its 32×32 is the thirteenth, +800), catalog 660, strings 1,150.
+**The CPWIDE size pass (2026-12-05, version 3): 12,211 bytes** - keys 39,
+icons 10,368 (the masks gone, -2,688; the three status marks no longer
+stored, -387 with their keys), catalog 660, strings 1,128 (with the
+Wallpaper's cells, 25 slots and 14 large icons). `CPWIDE.DRV`'s image went
+from 32,178 bytes to 29,144 and its file from 19,622 to 19,037 (measured one
+at a time: the masks -246, the large block first -107, the three marks about
+230); the key choice is the lowest free colour,
+which a greedy search for the best-packing key per icon beat by 14 bytes.
 
 **One file, one read (the owner, driver size pass 2).** *"We have a policy
 against required sidecars, so if that is true then as part of this work
@@ -263072,18 +263223,24 @@ before the 360KB omission (2026-11-21), it cost 11 of that disk's 706
 512-byte clusters and one root directory slot. §135.12 has what the merge
 moved.
 
-A transparent pixel's colour nibble is 0 and means nothing; the drawer
-substitutes the ground. The sheets' cells are row-major: 16×16 cells 0-15
+A transparent pixel is a stored 0 nibble; the drawer substitutes the
+ground. The sheets' cells are row-major: 16×16 cells 0-15
 are page icons (Scheduler, Date/Time, Keyboard, Floppy, Drivers, Display,
 Sound, Theme, Dock, Hard disk, Network, Debug monitor, generic driver page,
 Mouse, Memory, Ports) and 16-31 the driver categories and status marks
 (Display, Sound, Storage, CD-ROM, RAM disk, Network card, Input, Memory,
 System, Screen saver, USB, Virtual machine, Unknown, OK, Error, Warning).
+**Cells 29-31, the OK, Error and Warning marks, are stored in no slot**
+(`CWD_S16_SKIP` / `CWD_S16_SKN`, the CPWIDE size pass): their one reader,
+the kit's `cpk_badge`, went when nothing called it, and the Drivers page's
+status column is text. The art stays on the sheet; giving a mark back a slot
+is a `CWI16_*` name in `cpwfmt.inc` and shorter skip.
 **A 16×16 index is a SLOT, not a cell**: six category cells are pixel for
 pixel a page icon (Display, Sound, Storage, Input, Memory and System are the
 Display, Sound, Hard disk, Mouse, Memory and gear pages'), so the block
-stores each distinct cell once, in sheet order - 26 slots; those six names
-are the earlier cell's slot and CD-ROM .. Warning are slots 16-25.
+stores each distinct stored cell once, in sheet order - 25 slots; those six
+names are the earlier cell's slot, CD-ROM .. Unknown are slots 16-22 and the
+joystick and the Wallpaper 23 and 24.
 `cpwfmt.inc` writes each name's cell after it (`; cell N`), and `cpwdat.py`
 and `t_cpwdat` both refuse a name whose slot does not hold its cell, or a
 sheet whose distinct cells are not `CWI16_N`. 32×32 indices 0-11 are the
@@ -263101,8 +263258,9 @@ Wallpaper's, 136.7.6, and cells 34-47 are the key colour and unused), and
 the Wallpaper's), both drawn by Codex from
 `docs/joystick/MOCKUP-PROMPT.md` and converted like the rest. The cell is
 distinct, so under driver size pass 2's one-slot-a-distinct-cell rule it is
-slot `CWI16_JOY` = 26 (with the Wallpaper's cell after it, 136.7.6,
-`CWD_S16_N` is 34 cells, `CWI16_N` 28 slots and `CWI32_N` 14). The wide face's class-to-icon pick (§135.3) maps `DRVC_JOY` (11)
+slot `CWI16_JOY` - 26 then, 23 since the status marks lost their slots
+(with the Wallpaper's cell after it, 136.7.6, `CWD_S16_N` is 34 cells,
+`CWI16_N` 25 slots and `CWI32_N` 14). The wide face's class-to-icon pick (§135.3) maps `DRVC_JOY` (11)
 to them.
 
 ### 135.7 The driver catalog - what a driver IS, outside the kernel
@@ -263191,9 +263349,13 @@ to a second opinion: green **Loaded**; grey **Off** (Not loaded); red **No
 hardware** (`DRVE_HW`); yellow **Error** (every other refusal). The DETAILS
 box says the full sentence. The **memory** is `drv_memk`'s figure through
 `CPG_DRVMEM` with §31.6.2's rules (`~`, the half KB, `+`). The **check box**
-shows the row's WANT bit (`DRVR_WANT`): a press on the boot column toggles it
-through `CPG_DRVWANT` - the want bit alone, answered and owed (§31.8), nothing
-loaded or unloaded - and repaints that one row.
+is the system's (`os88ui_glyph` through `CPG_GLYPH`, §13.15 - the solid
+square, never a private bitmap) and shows the row's WANT bit (`DRVR_WANT`). It
+behaves as every check box does (§13.8): a press on the boot column arms
+`CPW_ID0` + 8 + the list row and draws the box pressed, a drag off it draws it
+up and back on draws it down, and only a release over the same row toggles
+the bit through `CPG_DRVWANT` - the want bit alone, answered and owed (§31.8),
+nothing loaded or unloaded - and repaints that one row.
 
 **DETAILS** is the selected row's: the category's header icon (Display,
 Sound, Storage and Network have theirs; any other the gear), the long name, the
@@ -263210,9 +263372,12 @@ Four buttons (x 52, 116, 188, 300 from the box's left, 18 rows, the box's last
 | **Settings...** (+2) | the driver is loaded and publishes a page (§31.9: its class is among `drv_cp_class`'s) | selects that page in the list (`cpw_select`) |
 | **Ports...** (+3) | always | hosts the compact page's Ports view (§31.15): `[cp_dview]` = 1 and the hosted paint; its own Back (a hosted release) brings this page back whole (`cpw_dsync`) |
 
-A button arms `CPW_ID0` + its number on the press and is drawn down; the
-release draws it up and acts only if the pointer is still over it (§13.8.3).
-A greyed button arms nothing.
+A button arms `CPW_ID0` + its number on the press and is drawn down; a drag
+TRACKS it (§13.8.2: up while the pointer is off it, down again when it comes
+back, drawn only on a change - `[CPW_W_LIT]`); the release draws it up and
+acts only if the pointer is still over it (§13.8.3). A greyed button arms
+nothing. Every wide page's controls track the same way (`cpw_edge`, then the
+page's `*_drag`).
 
 **What each action redraws** (CLAUDE.md, Performance rules 1-2): a **tab** the
 two tabs whose look changed (the rest of the strip is stepped past at its
@@ -263273,7 +263438,7 @@ driver that answers that verb gets this page for nothing.
 | the desktop line | `Desktop` and three radios, Single / Right / Below (§31.10.2), on the group's last line - drawn only where `vid_dual_ok` allows a pairing, exactly as the compact page, and applied on the spot through `CPG_VIDARR` |
 | **Mode preview** group | a monitor drawn to the SELECTED mode's aspect - the screen in cyan inside a dark grey bezel, fitted to a 64×40 box (five fills, and the ground in four spans round it) - and two lines beside it: the resolution and the colours |
 | **Modes** group | for the VESA adapter: a filter strip (`All`, then one tab per colour depth the card offers - `256`, `32,768`, `65,536` - built from the records, never fixed), a header line, and a scrolling table (`cpk_table`) with the columns Resolution, Colours, Memory (the record's framebuffer KB) and Status. Status carries `current` (the running record, §120.10's `CH`), `recommended` (Auto's pick, `SI`) and `startup` (the record whose class is the `VE` byte; the Auto row when it is 0). The table's first row is **Auto** - "the recommended mode", the class byte 0. For any other adapter the group says what that adapter is in one line (it has one mode, §31.10); with the VESA adapter selected and no answer from the verb (an older `VESA.DRV`, CF = 1) the table is the Auto row alone and a line says so |
-| **Use mode at startup** | a check box (the Drivers page's tick box, §135.8, when live; the gate's glyph when greyed or pressed): ticked when the `VE` byte (`CFG_VE`, §120.2.3) is the selected row's class (Auto: 0). Ticking writes that class, un-ticking writes 0 (Auto), owed through `CPG_WDSET` - **the byte alone**; nothing switches. Greyed off the VESA adapter, and on the Auto row while it is ticked (there is nothing to un-tick to) |
+| **Use mode at startup** | a check box (the system's glyph through `CPG_GLYPH` in every state, §13.15): ticked when the `VE` byte (`CFG_VE`, §120.2.3) is the selected row's class (Auto: 0). Ticking writes that class, un-ticking writes 0 (Auto), owed through `CPG_WDSET` - **the byte alone**; nothing switches. Greyed off the VESA adapter, and on the Auto row while it is ticked (there is nothing to un-tick to) |
 | **Force Color** | §31.10.4's box through `CPG_VGC`, greyed without a VGA **and while `[vid_kind]` = `VID_VESA`**: Force Color is a VGA BIOS power-on setting (§39.30) and its live half reloads DAC 0..63 with the EGA table, which on a packed 8bpp desktop is the desktop's palette (QA-4) - a fact (§47), through `cp_vid_fcok`, so the compact page's box greys alike. The bit is set from a planar display and is owed for the next start |
 | **Apply** | switch now and keep: Set Primary's meaning (§31.10, §120.6) through `CPG_VIDSET` - AL = the selected adapter, CL = the selected row's class (Auto 0); the VESA kind has the driver pick first and leaves and comes back when it is already on the VBE. Greyed when the selection is what is running: the adapter is the running one and, for VESA, the row's record is the running record (Auto's is the recommended one) |
 | **Test...** | Apply for 15 seconds (§135.9.3). Greyed with Apply |
@@ -263298,20 +263463,24 @@ only the records `vx_find` would answer. On QEMU that is seven rows and Auto:
 #### 135.9.2 Geometry - one layout, two window sizes
 
 CONTENT-relative, from the content box, so the 616×408 and the 760×520
-window (§135.2) are the same arithmetic; `L` = `CPW_PX` + 4 = 125 and `R` =
-the content width - 5. Every text line is a 12-row ROW (`cpv_row`): two rows
+window (§135.2) are the same arithmetic; `L` = `CPW_PX` + 6 = 127 and `R` =
+the content width - 7. Every text line is a 12-row ROW (`cpv_row`): two rows
 of paper, one opaque run padded with spaces to the row's width in cells, two
 rows of paper, and the paper in the last few columns the cells do not reach -
-four primitives, and nothing written twice.
+four primitives, and nothing written twice. **Every run starts on a byte**
+(`font_run`'s single store, §6.1.1): a row inside a group starts at its
+frame + 1, so `L` + 1, `L` + 273 + 80 (the preview's lines) and `L` + 217
+(the right group's) are bytes, and the filter labels, the check boxes' and
+radios' labels and every button's centred words are laid to land on one.
 
 | block | rows | x |
 |---|---|---|
 | ground | 44..47, and the 3 rows above the status rule | the page area |
-| Adapter | 48..122: band, four row slots (60, 72, 84, 96), the desktop line (108), 2 rows of paper | `L`..`L`+255 |
-| Mode preview | 48..122: the picture in an 80×62 zone, its two lines beside it | `L`+260..`R` |
+| Adapter | 48..122: band, four row slots (60, 72, 84, 96), the desktop line (108: 'Desktop' 68 px, the radios at `L`+69, +141, +205, each label's row 12 past its glyph), 2 rows of paper | `L`..`L`+267 |
+| Mode preview | 48..122: the picture in an 80×62 zone, its two lines beside it | `L`+272..`R` |
 | Modes | 127..`C0`-5: band; the filter strip at +14 (14 rows, its row's paper round it); the header line at +30; the table from +42, `NV` = whole 12-row rows to 2 above the frame | `L`..`R` |
-| controls | `C0` = the status top - 54, 50 rows: the two check boxes (12-row glyph + row, 2 rows apart), then Apply and Test... (64×18, 4 apart) at `C0`+32 | `L`..`L`+211 |
-| Running mode / Keep this mode? | `C0`..`C0`+49 | `L`+216..`R` |
+| controls | `C0` = the status top - 54, 50 rows, from `L`+5 (5 columns of paper left of them): the two check boxes (12-row glyph + row, 2 rows apart), then Apply and Test... (64×18, 8 apart) at `C0`+32 | `L`..`L`+211 |
+| Running mode / Keep this mode? | `C0`..`C0`+49; Keep this mode?'s blue title row inside its frame, Keep and Revert (64×18, 8 apart) 9 in | `L`+216..`R` |
 
 At 616×408 the table holds 12 rows, at 760×520 21. The list's ground, rules,
 header strip and status line are the chrome's (§135.3) and never redrawn by
@@ -263395,7 +263564,7 @@ REVERT:  IDLE, [cp_tickp] = CP_ITIME;
 - **A test into a smaller desktop**: after any switch `wm_refit` clamps the
   window, and a content box under the face's 616×408 is §135.2's small
   state. On the Display page during a test that state is the **Keep this
-  mode?** group alone, at content (4, 4), 264×50 - so a test of 640x400, of
+  mode?** group alone, at content (7, 7), 264×50 - so a test of 640x400, of
   a Hercules (720×348) or of a CGA (640×200) can still be kept or reverted
   with the mouse, and Esc and the countdown need nothing visible. Kept, the
   panel shows §135.2's line until it is closed and opened again; reverted,
@@ -263477,9 +263646,9 @@ R = content width - 9; "extra" = content height - 389, so 0 at 616x408 and
 
 | element | where | what |
 |---|---|---|
-| four cards | y 52 (`CPT_TOP`), x = L + i x (w + 8), i = 0..3 = `THM_BRIGHT`, `THM_DARK`, `THM_COLOR`, `THM_WIN`; w = (content width - 161) / 4 (113 / 149); h = 84 + extra / 2 (84 / 140) | a miniature desktop, menu bar, window and title bar, drawn from a table of rects (`cpt_tab`) in the THEME'S OWN pens: the row is `thm_tab`'s Bright / Dark row, and for Color and Windows the live Color row `THM_CROW` (a Windows card wears the Color row, §76.14.13, with a bevelled grey window), so a changed preset previews truthfully; a dithered desktop (`THM_DITHER`) is `gfx_fill_gray`. Under it its name, centred. The LIVE theme (`[thm_kind]`) has a 2 px blue ring and its name on a blue bar; the rest a 1 px black ring |
+| four cards | y 52 (`CPT_TOP`), x = L + i x (w + 8), i = 0..3 = `THM_BRIGHT`, `THM_DARK`, `THM_COLOR`, `THM_WIN`; w = (content width - 161) / 4 (113 / 149); h = 84 + extra / 2 (84 / 140) | a miniature desktop, menu bar, window and title bar, drawn from a table of rects (`cpt_tab`) in the THEME'S OWN pens: the row is `thm_tab`'s Bright / Dark row, and for Color and Windows the live Color row `THM_CROW` (a Windows card wears the Color row, §76.14.13, with a bevelled grey window), so a changed preset previews truthfully; a dithered desktop (`THM_DITHER`) is `gfx_fill_gray`. Under it its name, centred to the nearest byte (`font_run`'s single store, §6.1.1 - as is every run on the page: the Window animations label, Customize... 4 px further left and Settings... 4 px further right than they were). The LIVE theme (`[thm_kind]`) has a 2 px blue ring and its name on a blue bar; the rest a 1 px black ring |
 | COLOR PRESETS | group at y = 52 + h + 8, 60 tall, x L..R | the eight rows of `drivers/thmpal/thmrows.inc` (the same macro `THM_PRESET_ROWS`, so THMPAL.DRV and this page cannot disagree about a colour) as 28x32 swatches at x = L + 14 + 38 i: the title colour (row byte 3) over the desktop colour (byte 5) in a black outline; the live preset (the 'TP' byte, `[drv_cfg + CFG_THMP]`), while the theme is Color or Windows, has a 3 px blue ring. **Customize...** right-aligned in the group |
-| Effects | group at y = presets + 68, 56 tall, x L, half the width | "Window animations" and an On / Off tab strip (`cpk_tabs`) over `[wm_animon]`. §11.99's zoom IS this setting (the compact page's second group, `CFG_ANIM`), so the mockup's separate "Desktop zoom" box is not drawn: it would be a second control for the same byte |
+| Effects | group at y = presets + 68, 56 tall, x L, half the width | "Window animations", the system's CHECK BOX (`CPG_GLYPH`, §13.15) over `[wm_animon]` - it was an On / Off tab strip, which no other on/off setting in the system is. §11.99's zoom IS this setting (the compact page's second group, `CFG_ANIM`), so the mockup's separate "Desktop zoom" box is not drawn: it would be a second control for the same byte |
 | Screen Saver | group beside it, x L + half + 8 .. R | a 96x34 black picture with ten stars (primitives, no bitmap) and **Settings...** |
 
 **Acting.** A card or a swatch acts on the PRESS, as the compact radio does
@@ -263487,12 +263656,13 @@ R = content width - 9; "extra" = content height - 389, so 0 at 616x408 and
 nothing drawn). **A click draws no card and no swatch itself**: `cp_thm_apply`
 asks `cp_repost`, `ui_task` repaints every window - this one included, through
 `CWV_PAINT` - so the frame moves with the world, once, and nothing is drawn
-twice. The animation strip acts on the press, writes `[wm_animon]`, owes
-`SYSTEM.CFG` (`CPG_WDSET`) and redraws the one strip (nothing else is on
-screen to repaint). **Customize...** (`CPG_THMCUST`) and **Settings...**
-(`CPG_SAVER`) are armed (`CPW_ID0` + 1 and + 2, the pressed look drawn at
-once) and fire on the release, only if it lands inside the same rect - the
-compact page's rule (§13.7).
+twice. The **Window animations** box (with its label one target) is armed
+(`CPW_ID0` + 3), drawn pressed, tracked, and on a release over it toggles
+`[wm_animon]`, owes `SYSTEM.CFG` (`CPG_WDSET`) and redraws the one box
+(nothing else is on screen to repaint). **Customize...** (`CPG_THMCUST`) and
+**Settings...** (`CPG_SAVER`) are armed (`CPW_ID0` + 1 and + 2, the pressed
+look drawn at once), track the pointer (§13.8.2) and fire on the release,
+only if it lands inside the same rect - the compact page's rule (§13.7).
 
 **Presets: the decision.** A preset is applied with ONE click and no driver
 ABI change (`THMV_ABI_VER` and THMPAL.DRV are untouched; the dialog stays
@@ -264081,7 +264251,7 @@ kern_mega, behind `%define WAL_PAGE` (set in `ctrl.inc` beside the
 #### 136.7.1 The sidebar row, the header and the record
 
 `cpw_lay`'s APPEARANCE group becomes Theme, **Wallpaper**, Dock. Its 16x16
-icon is `CWI16_WALL` (slot 27, cell 33) and its header icon `CWI32_WALL` (13), a framed
+icon is `CWI16_WALL` (slot 24 since the CPWIDE size pass, cell 33) and its header icon `CWI32_WALL` (13), a framed
 landscape in the sheets' style; the description line is "Cover the desktop with
 a repeating picture." The record (`CP_IWAL`) is a `cp_items` row of
 `ctrl.inc`; the wide face names it only through `cpw_lay` and `cpw_rtab`. At
@@ -264098,14 +264268,14 @@ both window sizes.
 
 | element | where | what |
 |---|---|---|
-| Gallery group | x L .. L + 285, y 52 (`CPL_GY`) .. GB, GB = STY - 85 (290 / 402) | `cpk_group` titled "Gallery" |
-| a card | column c = k mod 4 at x = L + 4 + 70 c; row r = k / 4 at y = 68 + 82 r; 68 x 80 | k = 0 is **None**, k = 1.. are the files in directory order. The picture is 64 x 64 at (+2, +2); under it a 12-row label band (y + 66 .. + 77) with the 8-character name centred in one `font_run` (64 px, exactly the picture's width) between a 2-row pad above and below; the ring is the outer 2 px. A **selected** card has a 2 px blue ring and white on blue; the **live** one (the wallpaper in force, `CPG_WALL` AL = 0) a 2 px black ring; any other a 1 px black ring over 1 px white. Rows: (GB - 72) / 82 but at most 3, so 2 at 616x408 and 3 at 760x520: the gallery holds `4 rows - 1` = **7 / 11 files** and a directory with more shows the first 7 / 11 |
+| Gallery group | x L .. L + 293, y 52 (`CPL_GY`) .. GB, GB = STY - 85 (290 / 402) | `cpk_group` titled "Gallery" |
+| a card | column c = k mod 4 at x = L + 5 + 72 c (the picture and its label's run at + 2: a byte); row r = k / 4 at y = 68 + 82 r; 68 x 80 | k = 0 is **None**, k = 1.. are the files in directory order. The picture is 64 x 64 at (+2, +2); under it a 12-row label band (y + 66 .. + 77) with the 8-character name centred in one `font_run` (64 px, exactly the picture's width) between a 2-row pad above and below; the ring is the outer 2 px. A **selected** card has a 2 px blue ring and white on blue; the **live** one (the wallpaper in force, `CPG_WALL` AL = 0) a 2 px black ring; any other a 1 px black ring over 1 px white. Rows: (GB - 72) / 82 but at most 3, so 2 at 616x408 and 3 at 760x520: the gallery holds `4 rows - 1` = **7 / 11 files** and a directory with more shows the first 7 / 11 |
 | None's picture | the card's 64 x 64 | the THEME'S OWN ground in miniature: `thm_tab`'s desktop colour for `[thm_kind]` (Color and Windows wear the live Color row, as the Theme cards do, 135.11), `gfx_fill_gray` when it is the dither |
 | a file's picture | the card's 64 x 64 | the file's COLOUR tile tiled 1:1 into a 64 x 64 buffer (the tile repeats when `cw` < 64 or `ch` < 64) and put down in ONE `OSAPI_GFX_BLIT4` |
-| Preview group | x L + 294 .. R, y 52 .. GB | `cpk_group` titled "Preview" |
+| Preview group | x L + 302 .. R, y 52 .. GB | `cpk_group` titled "Preview" |
 | the monitor | 112 x 106, centred in the group's body | a bezel (light grey in a black outline: 8 fills), the 96 x 72 screen, a neck and a base (3 fills). The screen is ONE `OSAPI_GFX_BLIT4` of the selected tile tiled to 96 x 72 with a miniature menu bar and window (7 rects) composed into the same buffer, so no pixel is drawn under another. A monitor shows the wallpaper at 1:1 of a 640x480 desktop's detail, as the mockup does. **With no card selected** - the live wallpaper is none of the gallery's (a Browse answer, an import, 136.7.3) - the selected tile is the LIVE one: the page reads `SYSTEM\APPDATA\DESKWALL.WAL` (136.4) into the claim's live slot (136.7.5) once per live name and previews its colour tile the same way; None's ground stands only when that file cannot be read or is not a 136.2 `.WAL` |
-| File information group | x L .. R, y IT = STY - 77, 42 tall | "File information"; two lines at (L + 8, IT + 16) and (L + 8, IT + 28), each a 56-cell opaque run. File: `BRICKS.WAL - 64 x 64, 16 colours,` / `mono version included - 2.5K`; the size is the file's, in K to one decimal. None: `None` / `The desktop keeps its theme's ground.` |
-| **Apply** | x R - 79 .. R, y BT = STY - 28, 18 tall | `cpk_button`, the default look (`OS88UI_DEF`); greyed (`OS88UI_DIS`, a fact: nothing to commit) while the selected card is the live one |
+| File information group | x L .. R, y IT = STY - 77, 42 tall | "File information"; two lines at (L + 7, IT + 16) and (L + 7, IT + 28) - a byte - each a 56-cell opaque run. File: `BRICKS.WAL - 64 x 64, 16 colours,` / `mono version included - 2.5K`; the size is the file's, in K to one decimal. None: `None` / `The desktop keeps its theme's ground.` |
+| **Apply** | x R - 83 .. R - 4 (its word on a byte), y BT = STY - 28, 18 tall | `cpk_button`, the default look (`OS88UI_DEF`); greyed (`OS88UI_DIS`, a fact: nothing to commit) while the selected card is the live one |
 
 #### 136.7.3 What a click does
 
@@ -264126,8 +264296,8 @@ characters, the compact face's toast too, 136.8.4) for any other reason, and
 leaves the page as it was.
 
 **Browse...** (D13, D14; the compact face's twin is 136.8.5, the gate's verb is
-136.12) is a `cpk_button` in the normal look, x R - 163 .. R - 84 at y BT, 18
-tall, the 5 px left of Apply's default ring; it is never greyed, since a file
+136.12) is a `cpk_button` in the normal look, x R - 171 .. R - 92 at y BT, 18
+tall (its word on a byte), 6 px left of Apply's default ring; it is never greyed, since a file
 can always be asked for. It is armed with `CPW_ID0` + 2, drawn pressed, and
 fires on the release inside the same rect, like Apply. The release is
 `CPG_WALL` AL = 5 (BROWSE), which opens the Standard File dialog on the panel
@@ -264251,7 +264421,7 @@ drawn over the third row's first spare key cell) and the 32x32 sheet grows
 to 448x32; no existing index moves. Since main's driver size pass 2
 (§135.6) the assets are assembled into `CPWIDE.DRV`'s image and the 16x16
 block stores each DISTINCT cell once: the Wallpaper cell is distinct, so it
-is slot 27 (`CWI16_WALL`, `; cell 33`, `CWD_S16_N` 34, `CWI16_N` 28) and the
+was slot 27 (`CWI16_WALL`, `; cell 33`, `CWD_S16_N` 34, `CWI16_N` 28; 24 of 25 since the CPWIDE size pass) and the
 32x32 one `CWI32_WALL` 13 (`CWI32_N` 14). The two cost `CPWIDE.DRV` 160 +
 640 = 800 bytes of image. (Before the joystick merged, 2026-11-30, the
 Wallpaper held cell 32 / slot 26 and cell 12 on a re-laid 11 x 3 sheet.)

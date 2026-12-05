@@ -27,7 +27,7 @@ the sheets unchanged: both already used only palette colours and the key.
 ## The Wallpaper icons (2026-11-23, SPEC.md 136.7.6)
 
 Cell 33 of `cp-icons-16.png` (row 2, col 1, right after the joystick) and cell
-13 of `cp-icons-32.png` are the Wallpaper page, `CWI16_WALL` (slot 27,
+13 of `cp-icons-32.png` are the Wallpaper page, `CWI16_WALL` (slot 24 since the CPWIDE size pass,
 `; cell 33`) / `CWI32_WALL`. They are drawn as pixel art by `addwall.py` in the
 sheets' own palette, not generated. The script first ran before the joystick
 landed and re-laid the 16x16 sheet 11 x 3 with the Wallpaper at cell 32; when

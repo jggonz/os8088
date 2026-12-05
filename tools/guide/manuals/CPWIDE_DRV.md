@@ -12,8 +12,7 @@ wide Drivers, Display and Theme pages. Every other page comes from the
 Control Panel itself ([[CTRL.DRV]]).
 
 It also holds the pictures and the words the wide layout shows: a small icon
-for each page and each kind of driver, the OK, error and warning marks, a
-large icon for each page's header, and the driver catalog - for each driver
+for each page and each kind of driver, a large icon for each page's header, and the driver catalog - for each driver
 the system knows, its kind, its icon, the name the Drivers page shows, such as
 **Sound Cards** or **VESA Display**, and two lines saying what it does and
 what it needs.
@@ -119,7 +118,7 @@ to use that theme.
 Bright or Dark changes to Color, and Windows stays Windows in the preset's colours.
 **Customize...** opens the Color Theme window.
 
-**Effects** turns **Window animations** **On** or **Off**. **Screen Saver**
+**Effects** has the **Window animations** check box. **Screen Saver**
 has **Settings...**, which opens the screen saver's settings window.
 
 ## Wallpaper
@@ -161,4 +160,4 @@ are the Control Panel's pages, shown in the wide window: see [[CTRL.DRV]].
 - It is on the 720KB, 1.2MB and 1.44MB system disks, the emulator disk and
   the live media. A machine started from the 360KB system disk, or from a
   small system disk for 128KB machines, opens the compact layout.
-- While it is open, it takes about 26KB of memory.
+- While it is open, it takes about 29KB of memory.
