@@ -85,14 +85,18 @@ with os88ui.boot("build/os8088-360.img", apps="build/apps360.img",
         return u16(m.read(S("wm_su_segs") + i * 2, 2))
 
     def claim(seg):
-        """the claim `seg` names: (paragraphs, owner). Through heapmap.Map,
-        which knows a kern_mega claim's name is its LDT selector"""
+        """the claim `seg` names: (paragraphs, owner, where). Through
+        heapmap.Map, which knows a kern_mega claim's name is its LDT selector
+        and reads kern_mega's POOL above 1MB, which mem_tab never sees"""
         mp = heapmap.Map(m, {n: S(n) for n in ("mem_base", "mem_top",
                                                 "spl_live", "mem_tab")})
+        for c in mp.pool:
+            if c.sel == seg:
+                return c.para, c.own, "pool"
         for c in mp.claims:
             if c.sel == seg or c.seg == seg:
-                return c.para, c.own
-        return None, None
+                return c.para, c.own, "conventional"
+        return None, None, None
 
     def bank(slot, what):
         try:
@@ -140,16 +144,41 @@ with os88ui.boot("build/os8088-360.img", apps="build/apps360.img",
     # --- BANK --------------------------------------------------------------
     C = ui.path("B:/APPS/CALC.O88")
     seg = bank(B.i, "the maximised Disk window's cache to publish")
-    paras, own = claim(seg)
+    paras, own, where = claim(seg)
     hdr = m.read(m.lin(seg), WSU_IMG)
     x1, y1, x2, y2 = (u16(hdr, k) for k in (0, 2, 4, 6))
     pw = u16(hdr, WSU_PW)
     bands, bpr, kb = layout(x1, y1, x2, y2, pw)
     wins = bands[-1][0] + 1
-    print("BANK    : cache %04X, %s bytes (%s), header %r x%d planes -> %d "
-          "bands in %d windows, %dKB by the layout"
-          % (seg, paras and paras * 16, paras and heapmap.owner(own),
+    print("BANK    : cache %04X, %s bytes (%s, %s), header %r x%d planes -> "
+          "%d bands in %d windows, %dKB by the layout"
+          % (seg, paras and paras * 16, paras and heapmap.owner(own), where,
              (x1, y1, x2, y2), pw, len(bands), wins, kb))
+    # SPEC.md 11.96.19: kern_mega takes a cache ABOVE 1MB first, at any
+    # size, and conventional memory only when the pool refuses - which on a
+    # machine with no pool (OS88_BOCHS_MEGS=1, mega-bigsave-1m) it always does
+    if getattr(m, "bochs", False):
+        pooled = int.from_bytes(m.read(S("xm_kb"), 2), "little") != 0
+        want = "pool" if pooled else "conventional"
+        print("        : kern_mega, %s - the cache belongs in %s memory"
+              % ("a pool of %dKB above 1MB"
+                 % int.from_bytes(m.read(S("xm_kb"), 2), "little")
+                 if pooled else "no pool", want))
+        if where != want:
+            fails.append("BANK: the cache is %s and belongs in %s memory "
+                         "(SPEC.md 11.96.19)" % (where, want))
+        run = []
+        if where == "pool":                 # a RUN: selector k at 8 a
+            b0 = m.selector(seg)            # window, its base 64KB x k on
+            for k in range(wins):           # and the last ending at the end
+                d = m.selector(seg + 8 * k)
+                run.append(d)
+                end = min(65536, paras * 16 - 65536 * k) - 1
+                if not d or not b0 or d != (b0[0] + 65536 * k, end):
+                    fails.append("BANK: the run's selector %04X is %r and "
+                                 "window %d of a block at %r wants (%#x, %#x)"
+                                 % (seg + 8 * k, d, k, b0,
+                                    (b0 or (0,))[0] + 65536 * k, end))
     if paras is None:
         fails.append("BANK: wm_su_segs names %04X and no claim has that base"
                      % seg)
@@ -258,6 +287,36 @@ with os88ui.boot("build/os8088-360.img", apps="build/apps360.img",
         fails.append("POISON: two windows' rows came back the SAME colour, "
                      "so the restore read one window for both")
     repaint()                                   # ...and the glass honest again
+
+    # --- FREED (kern_mega's pool) ---------------------------------------------
+    # The run is the block's: closing the window frees the cache (wm_su_drop
+    # -> mem_free -> mega_hifree -> mx_unsel), and every selector of it goes
+    # with the block. A run that outlived it would leak an LDT entry a window
+    # past the first for every big window ever covered
+    if getattr(m, "bochs", False) and where == "pool":
+        # (the repaint above lifted the promise, so the cache is taken
+        # afresh: the Calculator over the Disk window once more)
+        ui.open("CALC.O88", win=[w for w in ui.windows() if w.i == B.i][0])
+        seg = bank(B.i, "the cache to be held a third time")
+        run = [m.selector(seg + 8 * k) for k in range(wins)]
+        if None in run:
+            fails.append("FREED: the run under %04X has a hole before the "
+                         "close: %r" % (seg, run))
+        ui.close([w for w in ui.windows() if w.i == B.i][0])
+        os88marty.settle(m, limit=120)
+        mp = heapmap.Map(m, {n: S(n) for n in ("mem_base", "mem_top",
+                                                "spl_live", "mem_tab")})
+        left = [k for k in range(wins)
+                if m.selector(seg + 8 * k) == run[k]]
+        print("FREED   : the Disk window closed - its pool block %s, the "
+              "run's selectors still live: %s"
+              % ("STILL HELD" if any(c.sel == seg for c in mp.pool)
+                 else "gone", left or "none"))
+        if any(c.sel == seg for c in mp.pool):
+            fails.append("FREED: the pool block outlived its window")
+        if left:
+            fails.append("FREED: window(s) %s of the run kept their "
+                         "selectors after the block was freed" % left)
 
 print()
 if fails:

@@ -6197,6 +6197,120 @@ mega_hugef:
     retf
 
 ; -----------------------------------------------------------------------------
+; mega_hicachef - FAR (wm_su_take, SPEC.md 11.96.19): in protected mode, a kernel
+; CACHE past one selector, ABOVE 1MB - AX = its KB (63 or less, or real mode:
+; CF = 1 at once), BX = its MEM_P_* tag (a
+; raise cache's: purgeable, so BH is the level it sheds at) -> CF = 0 and DX =
+; the first of a RUN of selectors, one per 64KB at a step of 8, the last
+; ending at the claim's end; CF = 1 nothing taken (no pool, no room after the
+; pool's own shed, no run of LDT entries), and the caller goes to the
+; conventional heap. DS = KDATA. Every other register kept
+;
+; It is mega_hiclaim's cache and mega_hugef's run in one block. mx_alloc
+; takes it as the kernel's (MX_KOWN) at the tag's level, so it sheds only
+; caches it outranks; the run is the block's MX_SEL with MX_FHUGE, so
+; mx_unsel frees all of it however the block goes; and MX_FPURGE with the tag
+; in MX_AUX makes it a cache the next claim may take back (mx_shedf), which
+; forgets the holder's word first (mem_pg_forget). A SEG_SUB would not do:
+; mx_dfree frees a block's SUBs for a program's or a driver's block and never
+; for the kernel's own. The compactor rebases the run with the block
+; -----------------------------------------------------------------------------
+mega_hicachef:
+    cmp ax, 63                      ; 63KB and less: mem_claim_x's own pool
+    jbe .no0                        ; door, one selector
+    cmp byte [ss:mega_pm], 0        ; (real mode: the conventional heap)
+    jne .go
+.no0:
+    stc
+    retf
+.go:
+    push ax
+    push bx
+    push cx
+    push si
+    push di
+    push bp
+    push es
+    mov si, ax                      ; SI = KB
+    mov bp, bx                      ; BP = the tag
+    mov bl, MX_KOWN                 ; (BH = the tag's level, mx_alloc's rank)
+    inc byte [sch_lock]             ; the base is aimed before any other task
+    call mega_kbc                   ; can compact it away. DX:AX = bytes
+    call MEGA_SEL_CODE:mx_allocf    ; DX:AX = the block's base
+    jc .nol
+    mov cx, si
+    call mega_hgcnt                 ; CX = its selectors, one per 64KB
+    mov di, MEGA_SEL_LDTD
+    mov es, di
+    pushf
+    cli                             ; the scan and the claim are one step
+    call mega_hgfree                ; DI = a run of CX free entries
+    jc .full
+    push bx
+    mov bx, si
+    call mega_hgfill                ; ...a 64KB window each
+    pop bx
+    popf
+    lea cx, [di+4]                  ; CX = the first selector (TI = 1)
+    MXT_ES                          ; (the caller's ES is banked)
+    call mega_mxat                  ; DI = the block's entry
+    mov [es:di+MX_SEL], cx
+    mov [es:di+MX_AUX], bp
+    or byte [es:di+MX_FL], MX_FHUGE | MX_FPURGE
+    mov dx, cx
+    clc
+    jmp short .out
+.full:
+    popf                            ; no run: the block goes back
+    call MEGA_SEL_CODE:mx_freef
+.nol:
+    stc
+.out:
+    dec byte [sch_lock]             ; (dec leaves CF)
+    pop es
+    pop bp
+    pop di
+    pop si
+    pop cx
+    pop bx
+    pop ax
+    retf
+
+;-----------------------------------------------------------------------------
+; mega_suwinf - FAR (wm_su_bes, SPEC.md 11.96.19): DX = a raise cache's claim,
+; AX = a window past its first in paragraphs (1000h a window) -> CF = 0 and
+; DX = that window: in real mode the segment AX paragraphs on; in protected
+; mode, for a POOL claim (mega_hicachef's run) its selector at 8 a window, for
+; a CONVENTIONAL one an OSAPI_SEG SUB of the claim (tied to it and freed with
+; it). CF = 1 no LDT entry for the SUB. Clobbers AX, CX
+mega_suwinf:
+    cmp byte [ss:mega_pm], 0
+    jne .pm
+    add dx, ax                      ; (CF = 0: below 1MB)
+    retf
+.pm:
+    push ax
+    mov ax, dx
+    call MEGA_SEL_CODE:mega_ishif   ; CF = 0 a pool selector
+    pop ax
+    jc .sub
+    mov cl, 9
+    shr ax, cl                      ; AX = 8 a window
+    add dx, ax                      ; (CF = 0: an LDT index cannot carry)
+    retf
+.sub:
+    push bx
+    xor cx, cx                      ; to the claim's end, 64KB at most
+    mov bl, SEG_SUB
+    call MEGA_SEL_CODE:mega_segf    ; DX = a selector based there
+    pop bx
+    retf
+    nop                             ; (the pair is 155 bytes: one more keeps
+                                    ; every `.cold` routine after it at its
+                                    ; parity, a 286's 16-bit bus - PERFORMANCE.md
+                                    ; Part 7, tools/os88rdiff.py)
+
+; -----------------------------------------------------------------------------
 ; mega_hugeqf - FAR: OSAPI_MEM_HUGE's QUERY in protected mode (KERN-MEGA-
 ; MEMORY-PLAN MC5, D6): AX = the largest CONVENTIONAL claim (mem_avail_lvl_x's
 ; answer), BX = the claim's shape (the caller's BX), ES = the caller -> AX =

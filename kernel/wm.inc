@@ -9577,10 +9577,11 @@ wm_su_band:
 
 ; wm_su_bes - ES = window [wm_su_bw] of the claim [wm_su_cseg]: its segment
 ;             plus 1000h paragraphs a window. [wm_su_cseg] = 0 (sizing): ES is
-;             left alone. CF = 1 only on kern_mega in protected mode, where a
-;             window past the first is an OSAPI_SEG SUB of the claim (SPEC.md
+;             left alone. On kern_mega in protected mode a window past the
+;             first is selector k of a POOL claim's run (mega_hicachef, a step
+;             of 8), or for a CONVENTIONAL claim an OSAPI_SEG SUB of it (SPEC.md
 ;             50.6.11: tied to the claim, the same one for the same offset
-;             next time, freed with it) and no LDT entry was free.
+;             next time, freed with it) - CF = 1 only there, no LDT entry free.
 ; preserves every register but ES
 wm_su_bes:
     push ax
@@ -9594,18 +9595,12 @@ wm_su_bes:
     shl ax, cl                  ; AX = its offset in paragraphs
 %ifdef KERN_MEGA
     jz .set                     ; window 0 is the claim itself
-    cmp byte [ss:mega_pm], 0
-    je .add
-    push bx
-    xor cx, cx                  ; to the claim's end, 64KB at most
-    mov bl, SEG_SUB
-    call MEGA_SEL_CODE:mega_segf ; DX = a selector based there
-    pop bx
+    call COLD_SEG:mega_suwinf   ; DX = the window's segment or selector
     jnc .set
     jmp short .out
-.add:
-%endif
+%else
     add dx, ax                  ; (CF = 0: real mode, below 1MB)
+%endif
 .set:
     mov es, dx
 .out:
@@ -10050,9 +10045,14 @@ wm_su_take:
     shl dx, cl
     add ax, dx                  ; ...and 64 for each window before it
     call wm_su_slot_di          ; SI = its wm_su_segs word, BX = its own tag
+%ifdef KERN_MEGA
+    call COLD_SEG:mega_hicachef ; kern_mega in protected mode: ABOVE 1MB first
+    jnc .got                    ; at any size (SPEC.md 11.96.19); the
+%endif                          ; conventional heap when the pool refuses
     call mem_claim              ; DX = segment
     jc .out                     ; refused: no cache, and the raise repaints -
                                 ; which is what it did before this existed
+.got:
     mov es, dx
     push si                     ; the header first: the content rect and the
     mov si, wm_su_x1            ; four extents go WITH the pixels, so nothing
