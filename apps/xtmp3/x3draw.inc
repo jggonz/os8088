@@ -807,6 +807,8 @@ x3d_dmake:
     pop bx
     pop ax
     ret
+    nop                             ; (never run: what follows keeps the
+                                    ; even shift it had, for a 286's words)
 
 ; -----------------------------------------------------------------------------
 ; x3d_bout - put the band down, x3d_bw x x3d_bh, at AX, BX (content)

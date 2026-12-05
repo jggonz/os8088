@@ -2376,6 +2376,8 @@ tui_draw_all:
     call tui_draw_top
     call tui_draw_pat
     jmp .about
+    nop                             ; (never run: what follows keeps the
+                                    ; even shift it had, for a 286's words)
 .win:
     call tw_redraw                  ; the windowed face (trkwin.inc, 45.21)
 .about:
