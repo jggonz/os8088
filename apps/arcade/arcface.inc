@@ -856,8 +856,7 @@ af_paint:
                                     ;   door
     call af_screen
     call af_card
-    call af_door
-    ret
+    jmp af_door
 
 ; af_rows - every row of the list
 af_rows:
@@ -963,8 +962,7 @@ af_row:
     mov cx, ax
     mov dx, [di+L_LBW]
     pop ax
-    call af_bout
-    ret
+    jmp af_bout
 
 ; af_rowpen - [af_ri]'s row: [af_rpen] = ink, paper (roles)
 af_rowpen:
@@ -1030,8 +1028,7 @@ af_screen:
     mov cx, [di+L_SY]
     mov dx, [di+L_SW]
     mov ax, (R_SCREEN << 8) | R_PHOS
-    call af_bout
-    ret
+    jmp af_bout
 .pic:
     mov dx, [di+L_SH]               ; the glass round the picture: above,
     sub dx, AF_PICH                 ;   below, either side
@@ -1164,8 +1161,7 @@ af_card:
     mov cx, [di+L_CY]
     mov dx, [di+L_CW]
     mov ax, (R_BODY << 8) | R_TEXT
-    call af_bout
-    ret
+    jmp af_bout
 
 ; af_door - the coin door: three caps and the counter
 af_door:
@@ -1198,8 +1194,7 @@ af_door:
     mov cx, [di+L_BY]
     mov dx, AF_LEDW
     mov ax, (R_BODY << 8) | R_LED
-    call af_bout
-    ret
+    jmp af_bout
 
 ; af_cap - SI = a button: its cap, one band - a frame and the legend
 ; centred, in the cap's colours
@@ -1257,8 +1252,7 @@ af_cap:
     jnz .out
     mov ax, (R_BTNOFF << 8) | R_TEXT
 .out:
-    call af_bout
-    ret
+    jmp af_bout
 
 ; =============================================================================
 ; af_move - AL = the game to select: the two rows, the screen and the card
@@ -1552,7 +1546,7 @@ af_snap:
     jne .lof
     inc bx
     loop .lo
-    jmp .r                          ; (a black screen: no picture)
+    ret                             ; (a black screen: no picture)
 .lof:
     mov [af_x0], bx
     mov bx, [ar_fsi+FSI_STRIDE]

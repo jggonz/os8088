@@ -619,7 +619,7 @@ MCGA's own and works as on a VGA.
 |---|---|---|
 | Space Invaders, Part II, Lunar Rescue | mode 11h, a SAME-MODE bracket (`ar_m11`) | no `OSAPI_FSX_MODE`: `inv_setup` builds `ar_fsi` (A000 from `OSAPI_SEG` `SEG_WIN`, 640 x 480, stride 80, BPP 1, MODE `FSXM_VGA12` so the geometry tests agree), clears the plane, and `ar_vinit` takes the VGA's row table and `ar_put_vga` with NO cellophane: plane 0 is the whole card, white on black |
 | Gun Fight, Sea Wolf | mode 11h, the same | `ar_vinitl`'s VGA geometry (512 x 448 from (64, 16)), `ar_cellh_vga`, no DAC write; Sea Wolf's lamps are `sw_lamprow`'s VGA rows |
-| Pac-Man, Q\*bert | `FSXM_VGA13`, `ar_m13` | 7.7.1, 10.4.1 |
+| Pac-Man, Q\*bert | `FSXM_VGA13` (`ar_fsi`'s BPP 8) | 7.7.1, 10.4.1 |
 
 An MCGA whose desktop is mode 6 (`OSAPI_VIDEO` DL = `VID_CGA`) plays the
 Invaders family as CGA640 (`inv_setup`'s `.bymode`), 200 rows, as before.
@@ -850,10 +850,11 @@ board's frame rate holds with no frame dropped in play.
 #### 7.7.1 Pac-Man on an MCGA: mode 13h
 
 Where `OSAPI_FSX_CAPS` has no `FSXM_VGA12` and has `FSXM_VGA13`, `pm_setup`
-sets 13h (`ar_m13` = 1). Everything up to and including each box's
+sets 13h (`ar_mode` walks the board's list, 12h then 13h), and `ar_fsi`'s
+BPP of 8 is what every later step asks. Everything up to and including each box's
 composition in planes is the VGA's, unchanged (7.7: tile cache, sprite
 boxes, the write list). Only the last step differs: `pm_put` jumps to
-`pm_put13`, which hands the box to `a13_put` (arc13.inc): each group of eight
+`pm_put13`, which hands the box to `a13_box` (arc13.inc): each group of eight
 pixels is four plane bytes; the pair of words they make is compared with the
 group's SHADOW (this path's own layout, a word pair a group, the same 32,256
 bytes the planar shadows use) and a changed group becomes eight chunky
@@ -1183,10 +1184,10 @@ of it changed. No pixel is written twice (PERFORMANCE.md rule 2).
 #### 10.4.1 On an MCGA: mode 13h
 
 The same box, composed in the same planes; `qb_put` jumps to `qb_put13` and
-`a13_put` (7.7.1) draws it: 240 columns from column 40, the 256 rows into 200
+`a13_box` (7.7.1) draws it: 240 columns from column 40, the 256 rows into 200
 (25 of every 32 kept), the 16 colours into DAC registers 0-15 (`qb_palette`
 loads register `bl` there, not `ar_acmap[bl]`). The shadow is the planar
-path's 30,720 bytes in `a13_put`'s word-pair layout. A cube's three faces
+path's 30,720 bytes in `a13_box`'s word-pair layout. A cube's three faces
 and Q\*bert's sprites are all two or more rows of every tile, so the dropped
 row never removes a feature, only thins a line.
 
