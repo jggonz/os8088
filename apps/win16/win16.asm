@@ -940,7 +940,6 @@ W16_TRN equ 256                    ;   arm's its one data segment. Raise it
     W16BSS w16_ddmaj, 1         ; ...1 = x is the major axis
     W16BSS w16_ddfn, 4          ; ...the callback
     W16BSS w16_ddat, 4          ; ...and its lpData
-    W16BSS w16_gpix, 4          ; GetPixel's one screen pixel, a byte a plane
     W16BSS w16_kl, 2            ; w16_wclip's answer, screen, inclusive
     W16BSS w16_kt, 2
     W16BSS w16_kr, 2
@@ -1229,7 +1228,6 @@ W16_TRN equ 256                    ;   arm's its one data segment. Raise it
     W16BSS w16b_brop, 1         ; 1 = w16_bm2bm combines through w16_ropt
     W16BSS w16_ropt, 256        ; ...its answer, source * 16 + screen
     W16BSS w16x_rec, 66         ; TRANSPARENT text: a chunk's ICON_DRAW
-    W16BSS w16x_sv, 8           ; ...a cut row read back (four planes of 2)
     W16BSS w16x_nib, 8          ; ...and as colours
     W16BSS w16x_l, 2            ; ...the run's columns
     W16BSS w16x_r, 2
@@ -1239,7 +1237,7 @@ W16_TRN equ 256                    ;   arm's its one data segment. Raise it
     W16BSS w16x_c, 2            ; ...its first screen column
     W16BSS w16x_i, 2            ; ...a cut chunk's row
     W16BSS w16x_ink, 1          ; ...the ink
-    W16BSS w16b_pl, 1           ; ...the screen's planes, read from it
+    W16BSS w16b_pl, 1           ; ...the screen's planes, read from it (a packed display's DH, 8 or 16)
     W16BSS w16b_bw, 2           ; ...the screen bytes a row a plane
     W16BSS w16b_sxs, 2          ; ...the screen rect read, inclusive
     W16BSS w16b_sxe, 2
