@@ -2714,7 +2714,14 @@ dskw_norm:
     mov cl, 4
     shr ax, cl                  ; whole paragraphs of the offset...
 %ifdef KERN_MEGA
+    cmp byte [mega_on], 0       ; (REAL MODE - an 8088's kern_mega: whole
+    je .rmp                     ; paragraphs as every other kernel, 0..15 -
+                                ; a granule's 0..127 left a packed file's
+                                ; paragraph-aligned buffer an offset, which
+                                ; dskw_rbody refuses FERR_IO: the wallpaper
+                                ; gallery read nothing. fix8088)
     and al, 0xF8                ; ...in kern_mega, whole 128-byte GRANULES
+.rmp:
     add [dskw_seg], ax          ; only, so the segment stays an identity
     shl ax, cl                  ; selector (kernel/mega.inc) and the offset
     sub [dskw_src], ax          ; is 0..127. offset + 512 still cannot carry
@@ -2915,13 +2922,14 @@ dskw_hinext:
     jz dskw_wsel
 cpu 286
     lsl ax, [dskw_wseg]         ; the window's end, from its base
-cpu 8086
     inc ax
     jz .w                       ; 64KB: a whole window on
-    push cx
-    mov cl, 4
-    shr ax, cl                  ; ...in paragraphs (a window's end is on
-    pop cx                      ; one: its base and the cut both are)
+    shr ax, 4                   ; ...in paragraphs (a window's end is on
+cpu 8086                        ; one: its base and the cut both are).
+                                ; PROTECTED MODE ONLY, as the lsl is: BX is
+                                ; not 0 only past dskw_hin1's [dskw_hi] test,
+                                ; which dskw_hiseg leaves 0 in real mode
+                                ; (fix8088: D5's follow-on, -3)
     call dskw_hisub
     jmp short .x
 .w:
@@ -3160,6 +3168,8 @@ dskw_hiseg:
     push ax
     mov ax, es                  ; (both callers' ES, into [dskw_seg] here:
     mov byte [dskw_hi], 1       ; msp3) AX and every other register kept
+    cmp byte [ss:mega_pm], 0    ; REAL MODE - an 8088's kern_mega: ES is a
+    je .gdt                     ; segment, whatever its bit 2 (fix8088: D5)
     test al, 4                  ; AN ALLOCATOR SELECTOR, wherever its base:
     jz .gdt                     ; every claim is one in protected mode (KERN-
     cmp ax, MEGA_LDT_FREE0 * 8  ; MEGA-MEMORY-PLAN MC7.4), and only the

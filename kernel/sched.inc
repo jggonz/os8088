@@ -656,6 +656,11 @@ sch_rhook:
     sub word [sch_rbusy], 0x0101
 .skip:
     ret
+%ifdef KERN_MEGA
+    db 0                        ; PARITY PAD, never executed: MEGA_PCALL
+%endif                          ; went from 37 bytes to 4 here (fix8088: D3),
+                                ; and sch_isr, sch_switch and wm_paint_all
+                                ; behind it keep an EVEN shift
 %endif
 
 ; -----------------------------------------------------------------------------
