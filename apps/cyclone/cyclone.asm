@@ -7794,7 +7794,9 @@ cy_fsx_main:
     mov word [cy_needlay], CY_LAYFULL ; two-card machine drew the whole game
                                     ; onto the monitor we were not on
 .nosurf:                            ; (CF=1 is impossible here - we ARE the
-                                    ; bracket - and leaves what cy_entry banked)
+                                    ; bracket, and since SPEC.md 120.16 the
+                                    ; packed VESA desktop answers too - and
+                                    ; leaves what cy_entry banked)
     OS88_ALTENTER_SEED              ; ...and the Alt+Enter that got us here is
                                     ; the same thought one key along: still
                                     ; held, and a level read cannot tell that

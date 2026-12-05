@@ -1,6 +1,6 @@
 {
  "DRV_VER": {
-  "fingerprint": "86fef901e8f0d935346c4c4e63aa303cad68128e04ae2d309d9ff2369b131fc1",
+  "fingerprint": "595bbac293e2ef524c2f4fe4877c17ef531a9d7e66646fcb4ba7b9b16b53097a",
   "version": 14
  },
  "HD_ABI_VER": {
@@ -8,11 +8,11 @@
   "version": 9
  },
  "PKG_FMT": {
-  "fingerprint": "d46a90d6749372823f452d8d37413b211d3145749056b3717a8fa0d5b80bee27",
+  "fingerprint": "04b1f982a7c4fcdae2f0ef3dc2e2d7468ffd2c61561a433399c8fbd17fdee421",
   "version": 13
  },
  "VX_ABI_VER": {
-  "fingerprint": "ee81b0cbdb41411a43e970d6aa6d78bf8c91e807361912715b8562f7a028e259",
+  "fingerprint": "54e3a0fc20f7683f92c40d4acb71a777515359ad31e933e1d18f5f9d52b09806",
   "version": 6
  },
  "XM_ABI_VER": {
@@ -2806,6 +2806,27 @@
    "guard": "DRV_VER",
    "reason": "OS88_VID_MCGA added to os88.h: a new constant, nothing moved (SPEC.md 39.35)",
    "to": 14
+  },
+  {
+   "fingerprint": "04b1f982a7c4fcdae2f0ef3dc2e2d7468ffd2c61561a433399c8fbd17fdee421",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "FSXM_VBE8 + FSIF_WINDOW appended to the SDK; VXV_FSX 0x46 appended to vxabi.inc (additive, SPEC.md 120.16)",
+   "to": 13
+  },
+  {
+   "fingerprint": "595bbac293e2ef524c2f4fe4877c17ef531a9d7e66646fcb4ba7b9b16b53097a",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "FSXM_VBE8 + FSIF_WINDOW appended to the SDK; VXV_FSX 0x46 appended to vxabi.inc (additive, SPEC.md 120.16)",
+   "to": 14
+  },
+  {
+   "fingerprint": "54e3a0fc20f7683f92c40d4acb71a777515359ad31e933e1d18f5f9d52b09806",
+   "from": 6,
+   "guard": "VX_ABI_VER",
+   "reason": "FSXM_VBE8 + FSIF_WINDOW appended to the SDK; VXV_FSX 0x46 appended to vxabi.inc (additive, SPEC.md 120.16)",
+   "to": 6
   }
  ]
 }

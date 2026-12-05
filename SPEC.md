@@ -115548,6 +115548,13 @@ not a guess, §47:
 | 6  | 320x200x256 (13h)       | int 10h AX=0013          | Y | – | – | – |
 | 7  | 640x480x16 (12h)        | int 10h AX=0012          | Y | – | – | – |
 | 8  | 320x240x256 "Mode X"    | 13h + the unchain/retime sequence | Y | – | – | – |
+| 9  | 640x480x256 packed, banked (`FSXM_VBE8`) | VBE 4F02h, a mode VESA.DRV published (120.16) | Y* | – | – | – |
+
+`*` id 9 is offered only where VESA.DRV is attached and its mode table holds
+a 640x480x8 record (`kern_big`, `kern_emu` and `kern_mega`; `kern_small` has
+no VESA). It is the one id whose bit is not a function of `[vid_kind]` alone:
+`fsx_caps` adds bit 9 to the VGA and VESA rows while the kernel's `fsx_vbe`
+cell is non-zero - the fact `vx_boot_x` publishes at attach (SPEC.md 120.16).
 
 The EGA column is the **CGA-compatible modes only** (§39.24). Its own mode
 10h has no `FSXM_*` id — a fullscreen mode the desktop is already in buys
@@ -115557,7 +115564,8 @@ than pass 1.
 `fsx_caps` (a door cell) — out AX = the bitmask of settable ids (bit n =
 id n), DL = `vid_kind`; callable from any context, lock held or not (the
 `osapi_video` precedent), so an app can grey its mode menu per §47
-*before* entering. The masks: VGA 0x1EF, CGA 0x00F, HERC 0x011, EGA 0x00F.
+*before* entering. The masks: VGA 0x1EF (0x3EF with VESA.DRV attached and a 640x480x8 mode in
+its table, 120.16), CGA 0x00F, HERC 0x011, EGA 0x00F.
 On kern_small, which has no VGA renderer and never answers `VID_VGA` (a VGA
 card runs there as a CGA), the table's VGA slot holds the CGA's 0x00F, so no
 kind offers ids 5-8 and `fsx_mode`'s row and BIOS-mode tables stop at id 4
@@ -115589,6 +115597,16 @@ FSI_MODE   equ 14  ; byte: the FSXM_* id, echoed back
 FSI_RSVD   equ 15  ; byte: 0
 FSI_SIZE   equ 16
 ```
+
+**`FSXM_VBE8` (id 9) fills a block the other ids do not**: `FSI_FLAGS` =
+`FSIF_BANKED | FSIF_WINDOW` (8), `FSI_SEG` = window A (A000h; on kern_mega
+the selector over it), `FSI_BPP` = 8, `FSI_STRIDE` = the card's
+BytesPerScanLine, `FSI_BANKS` = how many 64KB pages the surface spans, and
+`FSI_BSTEP` is **not bytes here**: it is the DX that `int 10h AX=4F05h BH=0
+BL=0` wants for ONE 64KB page (the granularity step - 1 on a 64KB-granule
+card, 2 on Bochs's 32KB). Byte offset `o` of the surface is page `o >> 16`,
+window `(o >> 16) * FSI_BSTEP`, offset `o & FFFFh` in `FSI_SEG`. Full contract
+in 120.16.
 
 Three per-adapter fixups, applied after the row copy: id 4's segment is
 read from `[vid_seg]`, not a constant — that is what lets a `HERCSEG=`
@@ -115896,6 +115914,22 @@ Four properties make it cheap to adopt:
   record and was already right. This is that same answer for the consumers
   that deliberately take no §11.2 surface (§42.7's measured reason).
 
+**On a packed desktop it succeeds too (120.16, 2026-12).** The VESA desktop
+(`[vid_kind]` = `VID_VESA`) used to be refused, CF = 1, because a same-mode
+caller was assumed to write planar VGA at A000h. No caller of this slot does:
+every one draws through `OSAPI_GFX_*` (Tracker, Dot Delirium, Cyclone,
+Gorillas, PiXEL, isoTron's EGA arm, Paint, WIN16's viewer) or sets a mode of
+its own first (PixelStein, Lemmings), and the refusal made Dot Delirium keep
+its WINDOW's box for "full screen" and PiXEL refuse the bracket. So the slot
+answers the display's box there as everywhere, **and the contract that makes
+that safe is the one this section already had: a same-mode bracket draws
+through the kernel's calls, and a caller that wants VRAM sets a mode with
+`fsx_mode` and reads `FSI_SEG`.** What a same-mode caller has at A000h on
+this desktop is a packed, banked window, not a framebuffer; `OSAPI_VIDEO`'s
+DH (8 or 16) says so, and `FSI_*` is not published for the desktop's own mode.
+No register is added to the answer: SI, DI and BP are untouched, so no caller
+changes. CF = 1 now means exactly one thing - not in a bracket.
+
 **The DEPTH is a second question with the same shape.** `osapi_video`
 answers about the primary (§39.2.1), and the two cards of a mixed machine
 disagree: a bracket on the Hercules of a VGA-primary desktop is 1bpp while
@@ -115929,8 +115963,10 @@ onto a 350-row Hercules loses its bottom third.
                   wait; CF=1 refused, nothing written.
 0x0304 fsx_surf   no inputs. Bracket-only. CF=0 with AX = x, BX = y,
                   CX = w, DX = h: the rect this bracket owns, in the
-                  coordinates the drawing slots take (§53.7.1). CF=1
-                  outside a bracket, registers untouched.
+                  coordinates the drawing slots take (§53.7.1) - on a
+                  packed (VESA) desktop too, where the surface is drawn
+                  through OSAPI_GFX_* only. CF=1 outside a bracket,
+                  registers untouched.
 ```
 
 `apps/os88api.inc` publishes `OSAPI_FSX_CAPS`/`RUN`/`MODE`/`WAIT`/`SURF`,
@@ -243582,7 +243618,8 @@ the display cannot be suspended out from under the desktop.
 | `OSAPI_WM_PREFER`'s three-entry table | takes VGA's row, as EGA does. **`wm_pref_take` folds every kind past CGA** (`jb`): its EGA-only `jne` let kind 4 read 16 bytes past the package's table, and nine packages opened at the sizes it found there - Gorillas, isoTron and Dot Delirium as a strip the width of the screen, Solitaire and Arkanoid a hundred pixels wide |
 | `fsx_capstab` (§53) | VESA's row is VGA's (`0x01EF`): it is the same card, and a bracket's `int 10h` mode set is legal from any VBE mode. `fsx_leave` restores through `vid_setmode`'s arm. **Without the row the table was indexed past its end by kind 4** |
 | `OSAPI_FSX_CAPS`'s DL (§53.4) | **`VID_VGA`**, not 4: the kind that names the BIOS modes a bracket may set, which is what every package asks it for - Gorillas read 4 as "neither VGA nor CGA", took the native surface and drew planar onto the packed desktop. The depth is `OSAPI_VIDEO`'s and `OSAPI_WM_DISPLAY`'s DH |
-| `OSAPI_FSX_SURF` (§53.7.1) | **refused, CF = 1, on a VESA display with no foreign mode up** (`[fsx_cur]` = FFh): the desktop's own surface is packed pixels and a same-mode caller writes planar VGA. With a foreign mode set the surface is that mode's, as before |
+| `OSAPI_FSX_SURF` (§53.7.1) | **answers the display's box, as on every kernel and adapter** (120.16: it was refused, CF = 1, on a VESA display with no foreign mode up, and the refusal broke Dot Delirium's full screen and PiXEL's). The desktop's own surface is packed pixels, so a same-mode caller draws through `OSAPI_GFX_*` - which every caller of the slot already did |
+| `fsx_capstab`'s VESA and VGA rows, bit 9 (§53.4) | `FSXM_VBE8`, 640x480x256 packed, when VESA.DRV is attached and its table has the mode (120.16) |
 | the disk widget (§12.8) and the clock | **`MENU_BCMAX` is sized for the widest primary there is** - 123 cells under `VID_EXT`, `(1024 - 8 - MENU_TXT_X0) / 8`, where it was Hercules' 85 - so a 1024-wide bar's widget and clock are composed cells like any other bar's and the composition's opaque run is their erase (`fpg_hide` whitened the band past cell 85 itself until kernel size pass 14). The 85 was a **defect**, not only a reach: a 1024 bar's clock field starts at cell 98, so every composition wrote the clock, its padding and the toast strip up to 34 cells past `menu_bcell`'s 86 bytes - over `[menu_bn]`..`[menu_blast]` in the middle of the pass, whose bytes the emit then lettered as glyphs where the widget had been (`tests/vesa.py`'s *chrome still on the bar*, failing at the pass's base), and on into the `.bss` after them, which happened to be a scratch buffer until that pass gave it back and the About cell's name read `  10:54`. +38 bytes of `.bss` on `kern_big`/`kern_emu`/`kern_mega`; `kern_small` has no `VID_EXT` and keeps 85 |
 | `vid_text` (§39.20), shutdown, reboot | `int 10h AX=0003h`, unchanged: a VBE card returns to text from any mode |
 | `vid_blank`/`vid_unblank` | the colour arms; a VESA primary is a VGA to them |
@@ -243781,6 +243818,118 @@ with this change, which is a clarification of the contract and not a bump
 
 **Cost.** `VESA.DRV` image (bss included) 7,421 -> 7,542 bytes (+121); no
 resident kernel byte.
+
+### 120.16 A bracket's VBE mode - `FSXM_VBE8`, and `OSAPI_FSX_SURF` on the packed desktop
+
+Two refusals of the VIDEO-COMPLETE plan's wave 4 (R8/D6 and R9), one section.
+
+**F1 - `OSAPI_FSX_SURF` succeeds on a packed desktop.** The decision and why
+it is safe are in 53.7.1: no caller of the slot writes VRAM directly in a
+same-mode bracket, the slot adds no output register, and the check was made
+caller by caller (`grep OSAPI_FSX_SURF apps/`). Dot Delirium's
+`dd_geom_fsx` therefore gets the display's box instead of keeping the
+window's (its own refusal fallback is now `(0, 0)` + `OSAPI_VIDEO`'s size,
+the answer Paint gives); Cyclone's "CF = 1 is impossible here" is now true.
+The kernel loses the `VID_VESA` test and its `[fsx_cur]` compare (`fsx_surf`
+is 14 bytes smaller). One caller reads differently now: the Video Player's
+WINDOWED bracket (`vp_winm`) takes `OSAPI_FSX_SURF`'s CF = 0 and (0, 0) as "the
+decoder may draw the window" and used to be refused to its full-screen mode
+on a VESA desktop; it draws through `OSAPI_GFX_BLIT4`, which VESA.DRV
+hooks, but the row that proves it is Video's owner's.
+
+**F2 - `FSXM_VBE8` (id 9), 640x480 at 8bpp packed, 256 colours.** `fsx_capstab`'s
+VGA and VESA rows were `0x01EF`, so a fullscreen package on a card that does
+1024x768x16 could ask for nothing better than Mode X's 320x240x256. Id 9 is
+the first VBE mode a bracket can take; the others (800x600, 16bpp) are
+later ids and their own question (the FSI block would need a direct-colour
+description, and a package that wants depth at a window size has
+`OSAPI_GFX_BLITD`).
+
+*The fact.* VESA.DRV's mode table is the card's, filtered (120.2.2); the
+kernel cannot read it, so the driver answers. **`VXV_FSX` (0x46,
+`kernel/vxabi.inc`, additive - `VX_ABI_VER` stays 6)**: CL = 0 ASKS, CL = 1
+SETS. Both walk the table for the first record of 640x480 at 8bpp and answer
+CF = 0 with **AX = the VBE mode number**, **DX = its BytesPerScanLine**,
+**SI = the window step** (the DX of `4F05h` for one 64KB page, `1 << VM_WSH`)
+and **CL = the 64KB pages the surface spans**; CF = 1 when the table has no
+such record, or - SETS only - when `4F02h` fails, with the desktop's mode
+still set (or the image predates the verb: `vx_entry`'s `.no`). SETS then
+issues `4F02h` for that mode with bits 14 and 15 clear (banked, and the BIOS
+clears the screen) through `vx_int10` - **on the image's own stack, which is
+why the kernel does not make the call itself**: a VBE BIOS is a deep call
+(120.3.4), and the bracket's task stack is the 512 bytes that measured
+overwrote the heap - and resets the driver's window cache and cursor state as
+`VX_SETMODE` does. BX, BP, DI and ES are kept.
+`vx_boot_x` (`.boot3`, so no resident byte) sends the ASK after `VXV_INIT` and
+stores the answers in `fsx_vbe` (`.bss`, 7 bytes, VID_EXT builds only: mode,
+stride, step words and the pages byte; the mode word is the flag and is 0 at
+rest). A driver attached later by the run-time attach path (120.14) goes
+through `vx_boot_x` and so publishes the same.
+
+*The mode set.* `fsx_mode` id 9: the caps bit - `[vid_avail]`'s `VID_A_VESA`
+(lit while the image is attached, cleared by its detach) **and** `fsx_vbe` non-zero -
+then the ordinary preamble (the extended-desktop collapse, the progress widget),
+then `VXV_FSX` SETS through `drv_call` on `vesa_row`. A refusal is CF = 1 and
+the desktop's mode intact. The block is `fsx_mtab`'s row 9 - A000h, 640, 480,
+flags `FSIF_BANKED | FSIF_WINDOW`, 8bpp, 1 page - with `FSI_STRIDE`, `FSI_BANKS`
+and `FSI_BSTEP` replaced by `fsx_vbe`'s (53.4). Pages: one (`FSI_PAGES` = 1);
+`OSAPI_FSX_PAGE` refuses it. **kern_mega, bracket in REAL mode
+(`FSXF_REAL`, 53.2.3): id 9 refuses (CF = 1)** - the image is reached through
+an LDT selector pair that real mode cannot load, and the kernel's own `4F02h`
+would run on the task stack above. This is a GAP and not a design: closing it
+is a real-mode hop for the call (the driver's `vx_stktop` idiom in `.text`)
+and a real segment for the image, which M7 (the image above 1MB) will have to
+build anyway. A package that wants id 9 on kern_mega calls `OSAPI_FSX_RUN`
+without `FSXF_REAL`, or retries without it when id 9 answers CF = 1.
+
+*How a package reaches the banks (the part the FSI block carries).* The
+surface is 307,200 bytes and the window 64KB, so a package picks the window
+itself, with **`int 10h AX=4F05h BH=0 BL=0 DX=page*FSI_BSTEP`** - legal in a
+bracket (53.7 forbids int 10h MODE SETS only), and the same instruction on
+every kernel:
+
+- `kern_big`/`kern_emu`: a plain BIOS call, window A at A000h.
+- `kern_mega`, bracket in REAL mode: id 9 is refused (above), so there is no
+  such bracket; were it lifted, the call would be native.
+- `kern_mega`, bracket in PROTECTED mode: `FSI_SEG` is the SELECTOR over
+  A000h that `mega_vfixall` already makes of every row's segment word
+  (`fsx_mtab` is in `mega_vwalk`'s list, `FSXM_COUNT` rows), the window
+  function is a reflection of `4F05h` (the kernel reflects every BIOS service
+  a protected-mode bracket calls, 53.2.3 - slow on a 286, a CPU reset each),
+  and **BP is not preserved across it** (120.3.4's measured 916Dh): the
+  package saves its own BP around the call. No far pointer to the driver's
+  bank routine is handed out: that routine writes a Bochs/QEMU card's bank
+  register directly in protected mode and goes through `4F05h` anywhere else,
+  so a package gains nothing from it that the reflection does not give, and a
+  far pointer into an image that M7 will move above 1MB would be a promise
+  nobody keeps.
+
+*What leaving does.* `fsx_leave`'s existing step: `vid_setmode` for the
+desktop's own kind. A VESA desktop takes its `VX_SETMODE` arm (4F02h of the
+desktop's mode, the driver's window cache and cursor state reset, the sixteen
+desktop colours back in the DAC); a VGA desktop with the driver attached
+takes the BIOS mode. The DAC the package loaded is the package's to leave: the
+mode sets on both arms reload the desktop's palette (the BIOS defaults, and
+VX_SETMODE's 16 at 8bpp).
+
+*The DAC and the gate.* The mode is 256-colour: the package loads the DAC
+(ports 3C8h/3C9h, 6-bit components) itself, which a bracket may (53.7).
+`tests/vesafsx8/` is the gate package: it enters id 9, loads a 256-colour ramp,
+draws vertical bars spanning all five windows, waits a key and leaves; its key
+`s` is F1's gate (a same-mode bracket blacks the whole rect `OSAPI_FSX_SURF`
+answers on the packed desktop). Row `vesafsx8` reads the screendumps and the
+restored desktop.
+
+*What Video needs to use it* (`apps/video` is `f3vid`'s): its 256-colour
+formats (`PF_VGA8`) take Mode X or mode 13h at 320x240/320x200 now; a 640x480
+256-colour picture would take `FSXM_VBE8` where `OSAPI_FSX_CAPS` has bit 9, copy
+`vp`'s rows into window A page by page with the `4F05h` call above, and use
+`FSI_BSTEP`, never a literal 1. Video's `vp_rowbank` idiom for Hercules'
+interleave does not apply: this is a run of 64KB pages, not two banks.
+
+**Budget.** Resident on `kern_big`: see the report; one 14-byte table row,
+about 40 bytes of `fsx_mode` and `fsx_caps`, 7 bytes `.bss`, and -14 in
+`fsx_surf`. `VESA.DRV` grows by the verb. `.boot3` carries the publish.
 
 ## 121. XTMP3 — an adaptive MP3 player (`apps/xtmp3/`, `XTMP3.O88`)
 

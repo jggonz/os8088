@@ -73,6 +73,14 @@ VXV_INFO    equ 0x44            ; the wide Display page's read (SPEC.md
                                 ; DI = the VBE mode number; CL >= count and not
                                 ; 0FFh: CF = 1. SI and DI are CLOBBERED.
                                 ; ADDITIVE like VXV_PM, so VX_ABI_VER stays
+VXV_FSX     equ 0x46            ; a fullscreen bracket's VBE mode (SPEC.md 120.16):
+                                ; CL = 0 ASKS, CL = 1 SETS the first 640x480x8
+                                ; record: out CF = 0, AX = the VBE mode, DX =
+                                ; its BytesPerScanLine, SI = the 4F05h step of
+                                ; one 64KB page, CL = the pages the surface
+                                ; spans; CF = 1 no such record (SETS: or 4F02h
+                                ; failed, the mode untouched). BX, BP, DI, ES
+                                ; kept. ADDITIVE, so VX_ABI_VER stays
 
 ; --- a mode CLASS: the user's name for a mode, a card's number being the
 ; card's (SPEC.md 120.2.3). ONE BYTE, because SYSTEM.CFG's buffer was boot

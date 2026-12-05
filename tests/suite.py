@@ -7512,6 +7512,20 @@ SOAK = [
         needs=("qemu", "nasm"), serial=True, timeout=400,
         wants=("build/os8088.img", "build/apps.img", "build/vesafsx.img",
                "build/gorillas.o88")),
+    Row("vesafsx8", "soak", py("tests/vesafsx8.py"), 25.0,
+        "FSXM_VBE8, a bracket in a VBE mode (SPEC.md 120.16, 53.4): "
+        "build/vesafsx8.img is vesa.img plus an AUTOSTRT link to VESAFSX8.O88 "
+        "on build/vxfsx8.img. The kernel's fsx_vbe cell must carry VESA.DRV's "
+        "VXV_FSX answer (mode 0101h, stride 640, five pages); key g takes the "
+        "bracket, the screendump must be 640x480 and every sampled pixel the "
+        "colour the package's formula and DAC ramp name - the picture crosses "
+        "all five 64KB windows, moved with int 10h 4F05h and FSI_BSTEP, so a "
+        "window that is not switched repeats the wrong rows - and the key "
+        "brings the 1024x768x16 desktop and its checkerboard margin back. "
+        "QEMU by name, vesa's reason",
+        needs=("qemu", "nasm"), serial=True, timeout=400,
+        wants=("build/os8088.img", "build/apps.img", "build/vesafsx8.img",
+               "build/vxfsx8.img")),
     Row("vesapref", "soak", py("tests/vesapref.py"), 10.0,
         "A package's OS88_PREFER on the packed display (SPEC.md 120.5, "
         "11.100.1): build/vesapref.img is vesa.img plus an AUTOSTRT link to "
