@@ -1314,13 +1314,17 @@ vid_setmode:
 %ifdef VID_EXT
     cmp al, VID_VESA            ; SPEC.md 120.4: the driver sets its VBE mode
     jne .notvx                  ; and loads the DAC's first sixteen; the
-    call far [vx_ep]            ; caller owes the repaint as on every kind.
-    db VX_SETMODE | VX_CONT     ; (VXCALL's two lines: vidext.inc is
-    jmp .done                   ; included after this file.) The driver COMES
-                                ; BACK HERE - the pushes and
-.notvx:                         ; the spl_busy count above are still ours to
-%endif                          ; undo, at .done. Twelve bytes, even
-                                ; (tests/unit/t_hotpar.py)
+    call vid_cga_equip          ; caller owes the repaint as on every kind.
+    call far [vx_ep]            ; (VXCALL's two lines: vidext.inc is
+    db VX_SETMODE | VX_CONT     ; included after this file.) The driver COMES
+    jmp .done                   ; BACK HERE - the pushes and the spl_busy
+    nop                         ; count above are still ours to undo, at
+.notvx:                         ; .done. 40:10 COLOUR FIRST (SPEC.md 120.22),
+%endif                          ; as for mode 12h below: a VESA display 1 of
+                                ; a Hercules primary is set with the flag
+                                ; saying mono, and a VGA BIOS's mode set reads
+                                ; it (39.19.4). Sixteen bytes, even - the nop
+                                ; is never executed (tests/unit/t_hotpar.py)
     cmp al, VID_HERC            ; AL is idle until `mov ax, 0x0010`, and
     je .herc                    ; `cmp reg,imm8` is 2 bytes where
 %ifdef GFX_VGA                  ; `cmp byte [mem],imm8` is 5

@@ -2055,6 +2055,11 @@ vid_dual_ok:
     mov al, VID_HERC            ; on a colour card: the other one is the mono
     cmp byte [vid_kind], VID_HERC   ; card, the only second card 39.13 admits
     jne .out
+%ifdef VID_EXT                  ; on the mono card with VESA.DRV attached: the
+    mov al, VID_VESA            ; colour card AS the driver drives it - its
+    test byte [vid_avail], VID_A_VESA   ; packed display, not mode 12h
+    jnz .out                    ; (SPEC.md 120.22). Asked FIRST: the VGA bit
+%endif                          ; is lit on the same card
     mov al, VID_CGA             ; on the mono card: the colour one - and a VGA
     test byte [vid_avail], VID_A_VGA    ; wears the CGA bit as well, so the VGA
 %ifdef GFX_VGA                          ; bit has to be asked about FIRST

@@ -5917,7 +5917,9 @@ mega_rmaskf:
 ; display drawn on LAST - the Hercules' 1 while the arrow sits on the packed
 ; display, whose hook real mode would far-call as a paragraph. [vid_kind] is
 ; VESA on every arrangement with a packed display in it (a bracket on the
-; Hercules moves it to HERC and darks the other), and the same seven bytes
+; Hercules moves it to HERC and darks the other), and the same seven bytes.
+; ...EXCEPT a Hercules PRIMARY's (SPEC.md 120.22): there the packed display
+; is DISPLAY 1 and [vid_kind] is HERC, so display 1's record is asked too
 mega_vrm:
     cmp byte [vid_kind], VID_VESA
     je .no
@@ -5927,6 +5929,10 @@ mega_vrm:
     je .no
     cmp byte [vid_ndisp], 1
     jbe .live
+    cmp byte [vid_ctx + VID_CTX_SZ + VID_CTX_KIND], VID_VESA
+    je .no                          ; ...and a packed DISPLAY 1 (a Hercules
+                                    ; primary's, SPEC.md 120.22): the arrow
+                                    ; can cross onto it inside the reflection
     push ax                         ; (the live word was asked first and is
     mov ax, [vid_ctx]               ; one of these two: each is a card's
     call COLD_SEG:mega_s2segc     ; aperture, below 1MB, so neither can

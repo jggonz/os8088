@@ -186,6 +186,9 @@ vx_b1:
 %if font_span - font_last != 1
   %error "VXB_FONTLIM reads font_last then font_span"
 %endif
+%if vid_oy - vid_ox != 2
+  %error "VXB_ORG reads vid_ox then vid_oy (SPEC.md 120.22)"
+%endif
 %endmacro
 
 ; -----------------------------------------------------------------------------
@@ -273,6 +276,15 @@ vx_boot_x:
     mov [fsx_vbe+6], cl
 .nofsx:
     or byte [vid_avail], VID_A_VESA
+    cmp byte [vid_kind], VID_HERC   ; A HERCULES PRIMARY STAYS ONE (SPEC.md
+    jne .sw                     ; 120.22) - the settings file chose it, or a
+    cmp byte [drv_cfg+CFG_VID], VID_VESA    ; mono machine's probe did and
+    je .sw                      ; the file never named VESA - and the packed
+    call bvs_disp_init          ; display is its OTHER one: drv_boot_x
+    call bvw_rowcalc            ; arranged the desktop before the bit was lit,
+    jmp short .out              ; onto mode 12h, so it is arranged again (both
+                                ; `.boot3`'s, near; the first paint follows)
+.sw:
     mov al, VID_VESA
     B3CALL bvs_switch           ; the boot's own vid_switch (KSW_SECT); the
                                 ; caller owes the repaint and kmain makes it
@@ -340,6 +352,7 @@ vx_boot_x:
     dw vx_kret                      ; VXB_KRET (an address, not a cell)
     dw vx_null                      ; VXB_NULL (likewise)
     dw font_last                    ; VXB_FONTLIM (font_span follows)
+    dw vid_ox                       ; VXB_ORG (vid_oy follows; 120.22)
 %endmacro
 vx_blk:
     VX_BLKTAB

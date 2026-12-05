@@ -244103,7 +244103,7 @@ same ground: the display cannot be suspended out from under the desktop.
 | the disk widget (§12.8) and the clock | **`MENU_BCMAX` is sized for the widest primary there is** - 123 cells under `VID_EXT`, `(1024 - 8 - MENU_TXT_X0) / 8`, where it was Hercules' 85 - so a 1024-wide bar's widget and clock are composed cells like any other bar's and the composition's opaque run is their erase (`fpg_hide` whitened the band past cell 85 itself until kernel size pass 14). The 85 was a **defect**, not only a reach: a 1024 bar's clock field starts at cell 98, so every composition wrote the clock, its padding and the toast strip up to 34 cells past `menu_bcell`'s 86 bytes - over `[menu_bn]`..`[menu_blast]` in the middle of the pass, whose bytes the emit then lettered as glyphs where the widget had been (`tests/vesa.py`'s *chrome still on the bar*, failing at the pass's base), and on into the `.bss` after them, which happened to be a scratch buffer until that pass gave it back and the About cell's name read `  10:54`. +38 bytes of `.bss` on `kern_big`/`kern_emu`/`kern_mega`; `kern_small` has no `VID_EXT` and keeps 85 |
 | `vid_text` (§39.20), shutdown, reboot | `int 10h AX=0003h`, unchanged: a VBE card returns to text from any mode |
 | `vid_blank`/`vid_unblank` | **SR01's screen-off** (§120.12.4): the planar arm's AC plane mask never reaches a packed pixel |
-| the extended desktop (§39.19) | **a VESA primary extends onto a Hercules** (§120.12): the depth swaps with the display, so nothing was owed but deleting `ext_extend_b`'s refusal. VESA as the OTHER display of a Hercules primary is pinned only (§120.12.5): `vid_disp_other` still answers mode 12h there |
+| the extended desktop (§39.19) | **a VESA primary extends onto a Hercules** (§120.12): the depth swaps with the display, so nothing was owed but deleting `ext_extend_b`'s refusal. **and a Hercules primary extends onto the packed display** (§120.22): `vid_disp_other` answers `VID_VESA` there while the driver is attached |
 | the screen saver (§79) and blanker (§64) | draw through the hooked primitives; `SAVER.DRV`'s own VRAM writes, if any, are a plan story |
 | the splash (§15) | runs before `drv_boot`, on VGA, always |
 | hibernate (§87) and the DOS handoff (§96.40) | **carried, not refused** (§120.13): the image holds the VESA desktop, the pointer names the card under it (`VID_VGA`), and the wake re-enters the mode through the driver - or, on a machine whose card will not take it, leaves for the VGA |
@@ -245153,8 +245153,8 @@ does a 1KB one, which is a window number of `page << 6`.
 **Shipped for a VESA PRIMARY (VIDEO-COMPLETE-PLAN E2, R1, D2): the packed
 display is display 0, at the virtual origin, and a Hercules is display 1,
 Right or Below, exactly as a VGA and a Hercules extend (§39.19).** VESA as
-the OTHER display of a Hercules primary (E3, R2) is **pinned only**: 120.12.5
-is its list, and none of it is built.
+the OTHER display of a Hercules primary (E3, R2) was pinned here as 120.12.5's
+list and is **built in 120.22**.
 
 #### 120.12.1 What the refusal was, and why it was not the hardware's
 
@@ -245188,7 +245188,7 @@ honest without a line of `ctrl.inc` or `cpw_vid.inc` changing.
 | the arrow across the seam | 120.12.3 |
 | `vid_blank`/`vid_unblank` per display | 120.12.4 |
 | the fsx collapse | `vid_fsx_enter`/`vid_fsx_leave` move `[vid_kind]` with the bracket and back through `ext_kapply`/`ext_kapply_eq`. On display 0 the Hercules is darked and the bracket is §120.5's: `fsx_restore`'s `vid_setmode` runs BEFORE `vid_fsx_leave`, with `[vid_kind]` still VESA, so it is `VX_SETMODE`. On display 1 the VGA is darked IN its VBE mode and never re-set: `ext_kapply_eq` is `vid_apply` and not `vid_setmode`, so the packed display's mode survives the bracket and only its signal was gated |
-| hibernate | **still greyed** (`hb_ok`, §120.4): `[vid_kind]` is `VID_VESA` on every arrangement this section ships |
+| hibernate | **carried, not greyed** (§120.13): the image holds the arrangement; a packed DISPLAY 1 (a Hercules primary's) is set again and checked at the wake, §120.22.5 |
 | the Display page | nothing: `vid_dual_ok`'s yes is now the truth on both faces |
 
 #### 120.12.3 The hand-over at the seam, from the mouse ISR
@@ -245257,9 +245257,11 @@ so on the fixture this is built and read and not seen; 86Box's SVGA core is
 where the bit's effect can be looked at. +32 resident bytes (31 and a
 never-executed parity byte, `tests/unit/t_hotpar.py`).
 
-#### 120.12.5 VESA as the other display of a Hercules primary - pinned only
+#### 120.12.5 VESA as the other display of a Hercules primary - the list 120.22 answers
 
-E3 is **not built**. `vid_disp_other` still answers mode 12h's VGA for a
+**Built since: 120.22 is the section, and says item by item what each of
+the seven below turned out to need** (item 4's greying was not needed; item
+7's nest cannot happen). The list as it was written, before the build: E3 was **not built**. `vid_disp_other` still answers mode 12h's VGA for a
 Hercules primary whatever `VID_A_VESA` says, so a machine with the driver
 loaded and the Hercules primary extends onto a sixteen-colour 640x480 and
 nothing here can reach the packed display as display 1. What it owes, so the
@@ -245405,6 +245407,245 @@ the number of pictures.
 this desktop): dragging the Browser's window on a 1024x768x16 desktop leaves
 the pictures' rectangles mostly blank until the next paint; tests/browserdepth.py
 therefore does not drag.
+
+### 120.22 VESA as the OTHER display of a Hercules primary (plan E3, refusal R2)
+
+**Shipped: a Hercules primary extends onto the packed display.** 120.12
+built the arrangement one way round - the packed display as display 0, at
+the virtual origin, and a Hercules beside it. This section is the other way
+round: the Hercules is display 0 and the VESA card's packed mode is display 1,
+at `(720, MBAR_H)` Right or `(0, 348)` Below. Until it,
+`vid_disp_other` answered mode 12h's VGA for a Hercules primary whatever
+`VID_A_VESA` said, so a machine with the driver attached and the Hercules
+primary extended onto a sixteen-colour 640x480. 120.12.5's list was written
+from reading; every item was checked against the code, and what each turned
+out to need is below.
+
+#### 120.22.1 Which display is the other one
+
+`vid_disp_other` (`VSW_DISP`, so `CTRL.DRV`'s and `.boot3`'s copies - no
+resident byte) answers **`VID_VESA` for a Hercules primary while
+`VID_A_VESA` is lit**, asked before the VGA bit because both are lit on the
+same card. Loading the driver is the user's statement that the colour card
+is to be driven by it; a machine that wants mode 12h beside the Hercules
+unticks the driver. Nothing else in the arrangement changed: `ext_extend_b`
+was already per display (120.12.1) - `ext_kapply` copies `vid_tab` row 4,
+which the driver filled, `vid_setmode` takes its `VID_VESA` arm, and the
+record banks the depth. A VESA primary's other display is the Hercules
+either way, so E2 is untouched.
+
+**`vid_setmode`'s VESA arm calls `vid_cga_equip` first** (item 3): on a
+Hercules primary 40:10 says mono, and §39.19.4 measured what an
+equipment-driven BIOS does with a mode set while it does. `ext_kapply_eq`
+puts the flag back to the primary's kind afterwards, as it always has for
+mode 12h. +4 resident bytes (3 and a never-executed parity byte).
+
+#### 120.22.2 When the bit changes under a desktop that is already extended
+
+The bit is lit after the arrangement was made, twice, and cleared once:
+
+- **At boot** `drv_boot_x` arranges the desktop (onto mode 12h: the driver
+  is not attached yet) and `vx_boot_x` attaches it afterwards. `vx_boot_x`
+  used to switch the desktop onto the packed display unconditionally. **A
+  Hercules primary now stays one** - when `[vid_kind]` is `VID_HERC` and the
+  settings file's adapter byte (`CFG_VID`) is not `VID_VESA` - and the
+  boot's `bvs_disp_init` and `bvw_rowcalc` run again instead, so display 1
+  comes up packed. That is the motherboard switch saying mono, or a file
+  saved on this arrangement (its `CFG_VID` is the Hercules). A file saved on
+  a VESA primary names `VID_VESA` and still boots onto it. `.boot3`, given
+  back at `mem_unblob`.
+- **The Drivers page's tick** (`cp_drv_on`, 120.14) calls `cp_vx_rearr`
+  after `cp_vx_attach` answers: on an extended Hercules primary it re-runs
+  the arrangement as it stands (`cp_vid_arr` with `[vid_dlay]` + 1), so the
+  second monitor goes from mode 12h to the packed mode at once. **The
+  simpler honest behaviour was chosen over "until the user re-applies"**:
+  the Display page shows no "other display" field at all, so there is no
+  state in which it could say one thing while the glass shows another.
+- **The untick** (`cp_drv_off`) switched the PRIMARY to the VGA before the
+  detach whatever the primary was - on a Hercules primary that moved the
+  primary, a defect already there before this section. It does that only
+  when `[vid_kind]` is `VID_VESA` now. Otherwise it clears `VID_A_VESA`
+  FIRST and calls `cp_vx_rearr`, so display 1 comes back as mode 12h while
+  the driver can still put its arrow's save-under back (`cur_unlazy` first),
+  and only then detaches.
+
+`cp_vx_rearr` is nothing on one display and nothing on a VESA primary.
+`CTRL.DRV`, no resident byte.
+
+#### 120.22.3 The arrow in display-local coordinates
+
+`VX_CURPUT` and `VX_CURMOVE` read `cur_drawn_x`/`y`, which are VIRTUAL, and
+treated them as the display's own - true only at the origin (120.12.3). The
+block gains **`VXB_ORG`, a pointer to `vid_ox`/`vid_oy`** (appended at offset
+60: additive, `VX_ABI_VER` stays 6), and `vx_curcell` subtracts the origin
+after the hot spot - the subtraction the kernel's `cur_geom` makes. The mouse
+ISR has made the arrow's display current before any hook runs
+(`cur_move_multi`), so `[vid_ox]` is that display's. Six driver bytes and a
+pointer word.
+
+**Every other body was checked for the same assumption, and the cursor was
+the only one that reads a virtual coordinate itself.** The drawing hooks sit
+below `GFXDISP` or behind the whole-shape enter (`gfx_disp_enter`): fill,
+grey, pattern, save, restore, the glyph, the run, the icon, `gfx_blit4`,
+`gfx_blit1`, `gfx_blitp` and the scroll all arrive display-local; `gfx_spans`
+refuses on two displays. **`OSAPI_GFX_BLITD` was the exception**:
+`gfx_blitd` asked the live `[vid_planes]` - the display drawn LAST, which on
+this arrangement is usually the Hercules - and handed the driver the
+package's virtual x/y. A package told by `OSAPI_WM_DISPLAY` that its window
+is on the 16bpp display (PiXEL, §106.27) was refused, and drew nothing. On
+two displays it now resolves the block's display: the rect form takes
+`gfx_disp_enter` on its anchor (a whole shape, as `gfx_blit4`'s hook does)
+and `gfx_dleave` after; the palette form, which has no anchor, makes the
+packed display current by kind (display 1 when it is the VESA one). The
+packed test is then asked of THAT display. The clip walk stays above it, in
+virtual coordinates, and `gfx_bdpiece` sizes a source pixel from
+`[vx_bpp]` rather than `[vid_planes]` for the same reason. One display pays
+one compare more.
+
+#### 120.22.4 The row table under the mouse ISR's stack
+
+`vid_rowtab` lies directly under `mou_pstack` (§120.3.3) on the argument that
+nothing reads a row while the display is packed. On this arrangement the
+table is LIVE: `vid_apply` builds it for `[vid_kind]`, the Hercules, and the
+Hercules draws through it. So the question is whether the arrow's path on
+the packed display 1 can now run below the 128 bytes.
+
+**It cannot, and the argument is the gates rather than a margin.** The deep
+part of that path is a VBE BIOS call - the arrow's own `4F05h` window
+switches - and `vx_int10` takes it onto the image's own stack (898 bytes)
+unless a call is already out on that stack (`vx_onstk`). For the mouse ISR
+to run a driver body while a task is inside `vx_int10`:
+
+- the task's call must run with IF = 1 - `vx_int10` restores the caller's
+  flags for the BIOS call, so a call made under `cli` (cursor_show and
+  cursor_hide's sections, every ISR) cannot be interrupted at all;
+- and the ISR must be drawing (§9's gate, `mouse.inc` `.move`): the gfx lock
+  FREE, no progress widget armed and `[cur_level]` >= 0 - or its own task
+  parked in `int 13h`, which is not `int 10h`. Every hooked body runs under
+  the lock (fprog, the one unlocked painter, closes the gate itself); the
+  verbs (`VXV_*`) are sent from the Control Panel's pages and the wake,
+  under the lock; `VX_SETMODE` runs behind `cur_unlazy` (`vid_switch`), under
+  the panel's lock (the arrangement) or before the arrow is shown (the boot).
+
+What the ISR's frame itself takes on the mouse stack before the hop is the
+same path a VESA primary's arrow takes - `cur_move_multi`, `vid_ctx_act`,
+`cur_move_1`, the driver's register frame - which E2 has run since 120.12.
+`tests/vesaext2.py` reads the whole of `vid_rowtab` before and after
+walking the arrow round display 1 and across the seam both ways, and
+requires it unchanged. **On `kern_mega`** a protected-mode `int 10h` is
+reflected onto the reflection's own stack and never touches the mouse
+stack; the reflection's line is masked for a packed display either way
+(120.22.6).
+
+#### 120.22.5 Hibernate and the DOS handoff with a packed display 1
+
+`HBP_VID` names the primary - the Hercules - so the head's compare is the
+ordinary one, and step 4's `vid_setmode` re-enters the Hercules' mode. Display
+1's card was set by nothing: on the reboot route it is in the booting
+machine's text mode (P1) or mode 12h (P2, `drv_boot_x` having arranged the
+desktop before the bit was lit), and on the live route a DOS program may
+have touched it. **Step 4v (`hbm_vxchk`, HIBER.DRV) now covers display 1**:
+with `[vid_kind]` not VESA but display 1's record `VID_VESA`, it runs
+EXTD.DRV's Extend arm again (`EXT_EXTEND`, AL = `VID_VESA`, AH = the
+primary - the image carried EXTD.DRV, which is mounted for as long as Extend
+is), which sets display 1's mode through the driver and banks it where it
+was, and then asks the same question 120.13 asks of a VESA primary: the
+driver's running VBE number against `4F03h`. Anything else - EXTD.DRV gone,
+the driver's answer refused, a card with no VBE or without that mode -
+leaves through `hbm_vxoff`, which on this arrangement asks `CTRL.DRV`'s
+`CPE_VIDSW` for **SINGLE** (AL = 0FFh, `cp_vidsw_e`: `cp_vid_arr` 0) rather
+than for the VGA, and then detaches the driver as before. Single rather than
+mode 12h because a card that took no VBE mode is not one to trust with mode
+12h either; the settings file is not touched, so the machine with the card
+comes back extended at its next boot. No greying: hibernate is offered on
+this arrangement as on every other.
+
+#### 120.22.6 kern_mega
+
+The same code. `mega_vrm` refused a real-mode reflection's open pointer line
+for `[vid_kind]` = `VID_VESA` (120.12.3); on this arrangement the primary is
+the Hercules, so it now **also refuses for display 1's record** - the arrow
+may be on the packed display, or cross onto it, inside the reflection, and
+its hook is a protected-mode selector real mode would far-call as a
+paragraph (+7 `.mega` bytes). `vx_curcell` reads `vid_ox` through
+`[vx_kseg]`, the kernel's data selector. The arrangement's `4F02h` is
+reflected; `vid_cga_equip` writes 40:10 through `MEGA_SEG0`. The run-time
+tick on kern_mega keeps its restart (120.14.4) - agent `megatick`'s
+120.21 makes that attach, and `cp_vx_rearr` sits after `cp_vx_attach` so it
+follows whatever that arm answers; the untick, the boot and the wake are
+assembled there already.
+
+#### 120.22.7 What else was checked, and needed nothing
+
+- **The blanker** walks the records' kinds (`vid_kind_of`), so display 1's
+  `VID_VESA` takes `vid_bk`'s SR01 arm (120.12.4).
+- **The fsx collapse**: a bracket on display 1 moves `[vid_kind]` to
+  `VID_VESA`, and `fsx_restore`'s `vid_setmode` is `VX_SETMODE` with 40:10
+  colour (120.22.1); a bracket on the Hercules darks display 1 through SR01
+  and the unblank clears it - the VBE mode itself is never re-set
+  (`ext_kapply_eq` is `vid_apply`).
+- **Single from this arrangement**: `vid_disp_init`'s Single arm darks
+  `vid_disp_other`'s answer, the packed display, through SR01.
+- **The Display page**: the adapter list already lists the Hercules, the
+  VGA and the Vesa row; Set Primary on the Vesa row is `vid_switch`
+  (`VID_VESA`), whose `vid_disp_init` then names the Hercules as the other
+  display - 120.12's arrangement - and Set Primary on the Hercules from a
+  VESA primary arrives here. The compact face is the Hercules' face.
+
+#### 120.22.8 Cost and testing
+
+**Resident, measured against the tree before it** (`tools/kernsize.py
+--json`, both trees built; spans in `build/kernel.map`): `kern_big` and
+`kern_emu` **`.text` +52** - `vid_setmode`'s arm +4 (`vid_setmode.notvx`
+moved from 536h to 53Ah) and `gfx_blitd` +48 (51 bytes to 99, its
+never-executed parity byte included; `gfx_blit4` moved by an even 52, and
+`vga_b4out` moved under it so its `jz`s stay rel8). Every other resident
+section 0; the boot's `.boot3` +32 (`vx_boot_x`), given back at
+`mem_unblob`. `kern_mega` the same `.text` and +7 `.mega` bytes for
+`mega_vrm`; `MEGA_RESIDENT` unmoved at 61,952. `KERN_SIZE` 95,232 on
+`kern_big` (`make budget-check` green on all four). `kern_small` assembles
+none of it and is byte-identical but the build number (three bytes, `cmp
+-l` against a private base build). Modules, packed: `CTRL.DRV` +85
+(`cp_vx_rearr`, `cp_vidsw_e`, the untick), `HIBER.DRV` +45 (step 4v's
+display-1 arm), `EXTD.DRV` 0; `VESA.DRV` +12 image bytes, +4 packed (4,069:
+under `setup-360.img`'s 4,096-byte cluster).
+
+**`tests/vesaext2.py` (soak, `vesaext2`)** is the gate, on QEMU by name
+(VBE), vesaext's fixture: the Hercules bit poked, Right through the Display
+page, then Set Primary on the Hercules - the arrangement, the arrow in
+display 1's own coordinates at three places, the seam both ways with 0 px
+left on the packed glass, the row table unchanged, Below, the swap both
+ways, Single. Broken on purpose: `vx_curcell`'s subtraction out (the arrow's
+pixels at (1020,320)-(1023,330), cut at the card's edge, where (300, 300)
+was asked); `vid_disp_other`'s arm out (display 1 kind 0, `[vid_w]` 1360).
+**Seen on 86Box** (386, Cirrus GD5428 ISA + Hercules as `gfxcard_2`,
+`build/vesa.img`): the Hercules made primary from the Display page with
+the Cirrus at 1024x768x16 beside it, Right and Below; the arrow drawn at
+display 1's local position and gone again across the seam both ways; the
+Control Panel dragged across the seam (drawn on both cards) and onto the
+packed display; Gorillas' fullscreen bracket on the packed display (mode
+12h, the Hercules dark) and back (the VBE mode and both desktops repainted,
+40:10 mono again); the Drivers page's untick (display 1 back to mode 12h,
+the primary still the Hercules) and tick (packed again); Single; the swap
+to a VESA primary and back; and a settings file saved on this arrangement
+BOOTING into it (`vx_boot_x`'s arm). After walking display 1 under the
+Cirrus BIOS the row table was the same 696 bytes and the mouse stack's
+deepest byte 86 of 128. **And on `kern_mega` in protected mode** (the
+same machine, vesa.img's kern_mega twin and `megaapps.img`, `[cpu_feat]`
+with `CPU_F_PM`): Right, the Hercules made primary, the arrow at display
+1's local position and off it again (the same 37 px), the panel across the
+seam, and the untick bringing display 1 back as mode 12h with the arrow
+drawn there. **86Box does not model SR01 bit 5**: Single from
+this arrangement left the Cirrus showing a 128-pixel-wide recalculation of
+its old frame rather than a dark screen - an emulator limit, the same blank
+120.12.4 could not see on QEMU. A popup menu asked for on display 1 opens on
+the PRIMARY (`menu_popup` clamps to `[vid_pw]`), as it does on every
+extended desktop. Not driven anywhere: the hibernate and DOS wakes of
+120.22.5 (QEMU has no Hercules for the head's compare; no 86Box fixture with
+a fixed disk was built), and `OSAPI_GFX_BLITD` on display 1 (no package was
+opened at depth there). Existing rows it reaches: `vesaext`, `vesa*`,
+`vesatick`, `vesahiber`, `vesados`, `dispcp`, `dispseam`, `dispsave`,
+`dispfsx`, `dispfsxherc`, `extdmod`, `pixel*` (BLITD), and `mega-vesa*`.
 
 ## 121. XTMP3 — an adaptive MP3 player (`apps/xtmp3/`, `XTMP3.O88`)
 

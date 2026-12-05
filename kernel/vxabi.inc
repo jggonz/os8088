@@ -162,7 +162,13 @@ VXB_FONTLIM equ 58              ; -> font_last (db), font_span (db): the LIVE
                                 ;    glyph bounds - 126/94 on the ROM face,
                                 ;    255/223 while KEYBOARD.DRV's CP850 table
                                 ;    is bound (SPEC.md 6.7)
-VXB_SIZE    equ 60
+VXB_ORG     equ 60              ; -> vid_ox, vid_oy (2 dw): the CURRENT
+                                ;    display's origin in the virtual desktop,
+                                ;    which the arrow's cell subtracts from
+                                ;    cur_drawn (SPEC.md 120.22: a packed
+                                ;    display 1 sits at (720, MBAR_H) or (0,
+                                ;    348)). ADDITIVE, so VX_ABI_VER stays
+VXB_SIZE    equ 62
 
 ; font_char's first glyph, which the run body indexes from; the LAST one is
 ; live, through VXB_FONTLIM. The kernel's FONT_FIRST, asserted equal in
