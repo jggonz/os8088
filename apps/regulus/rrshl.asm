@@ -902,7 +902,8 @@ sh_notet:                           ; a note's time is up
 ; state and checkpoints -> an .RRC in sh_sbuf -> FLIGHTnn.RRC
 ; =============================================================================
 
-; sh_ckready - CF=0 when every checkpoint the ring has passed is worked out
+; sh_ckready - CF=0 when every checkpoint the ring has passed is worked out,
+; or the ring is FULL (nothing more will be: sh_save truncates such a ring)
 sh_ckready:
     mov es, [rr_ctx + RRC_STATE]
     test byte [es:RRST_REC + RRSR_FLAGS], RRSRF_FULL
@@ -930,10 +931,10 @@ sh_save:
     mov byte [sh_fck], 0            ; the final CRC: the block's own
     or ax, ax
     jz .none
-    call sh_ckready
-    jnc .all
     test byte [es:RRST_REC + RRSR_FLAGS], RRSRF_FULL
-    jnz .trunc
+    jnz .trunc                      ; FULL: the recording stopped and the sim
+    call sh_ckready                 ; ran on, so the block is past the last
+    jnc .all                        ; record - its CRC is no final one
     cmp byte [sh_swait], 0
     je .trunc
     mov ax, SV_PEND

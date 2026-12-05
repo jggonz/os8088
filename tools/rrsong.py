@@ -526,6 +526,7 @@ class Player:
         self.spk_mhz = [0, 0]
         self.tone = None                   # (hz, ticks) last call
         self.calls = 0
+        self.wrote = False                 # the last service sent a batch
 
     def wr(self, code, val, ch):
         if code == 0xB0:
@@ -579,7 +580,7 @@ class Player:
         ch = FX_CH0 + g
         self.keyoff(ch)
         self.patch(ch, s.patch)
-        self.fx[g] = [s.fmc, 0, 0, s.prio]
+        self.fx[g] = [s.fmc, 0, 0, s.prio, True, False]   # first, chained
 
     def tone_call(self, hz, ticks):
         self.calls += 1
@@ -672,6 +673,11 @@ class Player:
             if hz:
                 self.tone_call(hz, (ticks + 1) >> 1)
             return
+        # THE CHATTER RULE (REGULUS-SPEC 14.3): a ONE-TICK step that is
+        # neither its effect's first nor its last is POSTPONED when the last
+        # service sent a batch: its writes go out on the next tick, in front
+        # of the step due then, in the same batch. A glide's run of one-tick
+        # steps is heard at every other step, and costs half its batches.
         for g in range(NGROUP):
             f = self.fx[g]
             if f is None:
@@ -681,15 +687,25 @@ class Player:
                 if f[2]:
                     continue
             ch = FX_CH0 + g
-            if f[1] >= len(f[0]):
-                self.keyoff(ch)
-                self.fx[g] = None
-                continue
-            ticks, w = f[0][f[1]]
-            f[1] += 1
-            f[2] = ticks
-            for code, val in w:
-                self.wr(code, val, ch)
+            while True:
+                if f[1] >= len(f[0]):
+                    self.keyoff(ch)
+                    self.fx[g] = None
+                    break
+                ticks, w = f[0][f[1]]
+                if (not f[5] and not f[4] and ticks == 1 and self.wrote
+                        and f[1] + 1 < len(f[0])):
+                    f[5] = True                # postponed to the next tick
+                    f[2] = 1
+                    break
+                f[1] += 1
+                f[2] = ticks
+                f[4] = False
+                for code, val in w:
+                    self.wr(code, val, ch)
+                if not f[5]:
+                    break
+                f[5] = False                   # ...and the step due now
 
     def tick(self):
         """one SERVICE: what was queued since the last (a start's patch
@@ -698,6 +714,7 @@ class Player:
         self.fx_tick()
         self.music_tick()
         out, self.out = self.out, []
+        self.wrote = bool(out)
         return out, self.tone
 
 

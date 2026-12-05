@@ -50,7 +50,7 @@ RR_NWORD        equ RR_NSLOT + RR_NSEG      ; data segment words we hold
 %macro RR_TAP 1                 ; a tap: a not-taken branch with nobody home
     test byte [rr_dbg + RRDB_FLAGS], RRDF_DBG | RRDF_REC
     jz %%no
-    mov al, %1
+    mov ax, %1                  ; (AH = 0: no stage)
     call rr_tap
 %%no:
 %endmacro
@@ -194,6 +194,15 @@ rr_fly:
     mov [rr_caps], ax
     xor dh, dh
     mov [rr_kind], dx
+    mov [rr_info + RRI_KIND], dl
+    mov bl, MEMP_AVAIL          ; the heap as it stands, for the debugger: the
+    call OSAPI_MEM_P            ; game claims nothing after launch
+    jnc .av
+    xor ax, ax
+    xor bx, bx
+.av:
+    mov [rr_info + RRI_FREE], bx
+    mov [rr_info + RRI_LARGE], ax
     call rr_sndprobe            ; what sound there is (RRSV_SNDINFO's answer)
     mov word [rr_swseg], 0FFFFh ; no wake word until SND's INIT names one
     xor al, al
@@ -256,6 +265,7 @@ rr_hook:
     je .n
     add [rr_periods], ax
     add [rr_sper], ax           ; (the sound ticks owed: rr_sndpt)
+    add [rr_clk], ax            ; (the clock's periods: rr_clock)
 .n:
     ret
 
@@ -379,6 +389,11 @@ rr_run:
     inc byte [rr_tapn]
     test byte [rr_dbg + RRDB_FLAGS], RRDF_DBG | RRDF_REC
     jz .nt
+    mov si, [rr_lp]             ; AH = the stage just run: slot << 4 | verb
+    mov ah, [si - 2]
+    mov cl, 4
+    shl ah, cl
+    or ah, [si - 1]
     call rr_tap
 .nt:
     cmp word [rr_sper], 0       ; BETWEEN STAGES: a sound tick, if one is owed
@@ -416,6 +431,11 @@ rr_sndpt:
     dec word [rr_ssleep]
     jmp short .x
 .call:
+    test byte [rr_dbg + RRDB_FLAGS], RRDF_DBG
+    jz .c1                      ; the debugger's clock: the service is timed
+    call rr_clock               ; and kept out of the stage it follows
+    mov [rr_ts0], ax            ; (REGULUS-SPEC 9; one is far under 55 ms,
+.c1:                            ; so the low words are enough)
     xor ax, ax
     xchg ax, [rr_sskip]         ; AX = the ticks since its last call
     mov dx, [rr_dbg + RRDB_TICKS]
@@ -426,19 +446,45 @@ rr_sndpt:
     xor ax, ax
 .s:
     mov [rr_ssleep], ax
+    test byte [rr_dbg + RRDB_FLAGS], RRDF_DBG
+    jz .x
+    call rr_clock
+    sub ax, [rr_ts0]
+    add [rr_tsnd], ax
 ..@rr_sndpt_done:               ; (a measurement's mark: every way out)
 .x:
     ret
 
-; rr_tap - AL = an RRT_*: X1's and X2's tap verbs, when they are home
+; rr_tap - AL = an RRT_*, AH = the stage (or 0): X1's and X2's tap verbs,
+; when they are home. X1's is TIMED (REGULUS-SPEC 9): it is handed the PIT
+; counts since its previous call returned, less the sound service's (SI low,
+; DI high) and the sound service's (CX), and its own time goes to RRI_TDBG
 rr_tap:
-    cbw
     mov [rr_tapv], ax
     test byte [rr_dbg + RRDB_FLAGS], RRDF_DBG
     jz .rec
+    call rr_clock
+    mov [rr_tnow], ax
+    mov [rr_tnow + 2], dx
+    sub ax, [rr_tout]
+    sbb dx, [rr_tout + 2]
+    xor cx, cx
+    xchg cx, [rr_tsnd]
+    sub ax, cx
+    sbb dx, 0
+    xchg ax, si
+    mov di, dx
+    mov ax, [rr_tapv]
     mov dx, [rr_dbg + RRDB_TICKS]
     mov bx, RRS_X1 | (RRV_X1_TAP << 8)
     call rr_mcall
+    call rr_clock
+    mov [rr_tout], ax
+    mov [rr_tout + 2], dx
+    sub ax, [rr_tnow]
+    sbb dx, [rr_tnow + 2]
+    add [rr_info + RRI_TDBG], ax
+    adc [rr_info + RRI_TDBG + 2], dx
 .rec:
     test byte [rr_dbg + RRDB_FLAGS], RRDF_REC
     jz .x
@@ -447,6 +493,52 @@ rr_tap:
     mov bx, RRS_X2 | (RRV_X2_TAP << 8)
     call rr_mcall
 .x:
+    ret
+
+; rr_clock - DX:AX = the bracket's clock in PIT counts (838 ns): the rate
+; hook's periods x RR_RATE_DIV and channel 0's count into the period, which
+; FSXF_RATE runs in mode 2 from RR_RATE_DIV down (REGULUS-SPEC 9). Read as
+; apps/os88pit.inc reads its pair - whose pit_now is wrong in this bracket:
+; the word before and after the latch, and the PIC's IRR for a reload the
+; hook has not counted yet. Clobbers AX, DX and the flags
+rr_clock:
+    push cx
+.again:
+    mov dx, [rr_clk]
+    pushf
+    cli
+    mov al, 0
+    out 0x43, al                ; latch counter 0 (a read: nothing reloads)
+    jmp short $+2
+    in al, 0x40
+    mov cl, al
+    jmp short $+2
+    in al, 0x40
+    mov ch, al
+    mov al, 0x0A                ; OCW3: the next read of 0x20 is the IRR
+    out 0x20, al
+    jmp short $+2
+    in al, 0x20
+    popf
+    cmp dx, [rr_clk]
+    jne .again
+    neg cx
+    add cx, RR_RATE_DIV         ; CX = counts into the period, 0..DIV-1
+    test al, 1
+    jz .c
+    cmp cx, RR_RATE_DIV / 2     ; IRQ0 pending and under half a period in:
+    jae .c                      ; the reload came before the latch
+    inc dx
+.c:
+%if RR_RATE_DIV != 32768
+ %error "rr_clock: the periods are a shift of 15"
+%endif
+    mov ax, dx                  ; DX:AX = periods << 15 | CX
+    shr dx, 1
+    ror ax, 1
+    and ax, 0x8000
+    or ax, cx
+    pop cx
     ret
 
 ; rr_input - sample the keys: the HELD keys into the input word (one
@@ -484,6 +576,8 @@ rr_input:
     jz .x
     xor ah, ah
     int 16h
+    cmp ax, 4400h               ; F10: the debugger in or out, in every mode
+    je .f10                     ; (REGULUS-SPEC 6.2, 16), never queued
     mov bl, [rr_dbg + RRDB_MODE]
     xor bh, bh                  ; a mode that takes the keys (RRMF_KEYS) gets
     test byte [rr_modeflg + bx], RRMF_KEYS  ; every one, Esc included, from
@@ -497,22 +591,19 @@ rr_input:
     shl bx, 1
     mov [rr_kq + bx], ax
     jmp short .ring
+.f10:
+    mov ax, 3 << 8
+    call rr_reqput
+    jmp short .ring
 .esc:
     cmp al, 27                  ; Esc leaves (SPEC.md 53.7, 11.2.1)
-    jne .m
+    jne .x
     mov byte [rr_quit], 1
 .x:
     ret
-.m:
-    or al, 0x20
-    cmp al, 'm'                 ; M: slot X1's stub in, or out - a load, an
-    jne .x                      ; unload and a reload at run time (Wave 0)
-    mov ax, (1 << 8) | RRM_TX1
-    cmp byte [rr_slnv + RRS_X1 * 2 + 1], 0
-    je rr_reqput
-    mov ax, (1 << 8) | RRQ_UNLOAD | RRS_X1
 ; rr_reqput - AX = a request (AH = 1 a module: AL its id, or RRQ_UNLOAD | a
-; slot; AH = 2 a mode: AL its row), queued for the frame's end. CF=1 = full
+; slot; AH = 2 a mode: AL its row; AH = 3 the debugger in or out), queued for
+; the frame's end. CF=1 = full
 rr_reqput:
     push bx
     mov bl, [rr_nreq]
@@ -546,10 +637,33 @@ rr_requests:
 rr_doreq:
     cmp ah, 2
     je rr_setmode
+    cmp ah, 3
+    je rr_dbgtog
     test al, RRQ_UNLOAD
     jz rr_mload
     and al, 0x7F
     jmp rr_munload
+
+; rr_dbgtog - F10: DBG into slot X1, or out (rr_dbgoff). rr_dbgoff - X1
+; emptied, and inside the bracket the video mode set afresh: the overlay
+; drew over VID's console and SHL's screen, and a new geometry generation is
+; what makes both draw whole again (REGULUS-SPEC 16)
+rr_dbgtog:
+    cmp byte [rr_slnv + RRS_X1 * 2 + 1], 0
+    jne rr_dbgoff
+    mov al, RRM_DBG
+    jmp rr_mload
+rr_dbgoff:
+    mov al, RRS_X1
+    call rr_munload
+    test byte [rr_dbg + RRDB_FLAGS], RRDF_BRACKET
+    jz .x
+    call rr_video
+    jnc .x
+    mov byte [rr_quit], 1
+.x:
+    clc
+    ret
 
 ; rr_mailbox - the host's command (rrabi.inc RRMB_*), at the frame's end
 rr_mailbox:
@@ -563,7 +677,7 @@ rr_mailbox:
     jnz .x                      ; DBG's: it answers at its own tap
 .none:
     mov ax, RRMB_NONE
-    jmp short .done
+    jmp .done
 .mine:
     cmp al, RRMB_PING
     jne .q
@@ -588,6 +702,11 @@ rr_mailbox:
     jne .md
     cmp al, RR_NSLOT
     jae .none
+    cmp al, RRS_X1
+    jne .ul1
+    call rr_dbgoff
+    jmp short .ok
+.ul1:
     call rr_munload
     jmp short .ok
 .md:
@@ -1056,7 +1175,7 @@ rr_svtab:
     dw rr_sv_fread, rr_sv_fwrite, rr_sv_modreq, rr_sv_modereq, rr_sv_tone
     dw rr_sv_rand, rr_sv_trace, rr_sv_panic, rr_sv_quit, rr_sv_glyphs
     dw rr_sv_sndinfo, rr_sv_fmclaim, rr_fmoff, rr_sv_oplw, rr_sv_sndwake
-    dw rr_sv_key, rr_sv_setinp
+    dw rr_sv_key, rr_sv_setinp, rr_sv_info
 %if ($ - rr_svtab) != RRSV_COUNT * 2
  %error "rr_svtab has one entry per RRSV_*"
 %endif
@@ -1155,6 +1274,10 @@ rr_sv_key:                      ; the oldest key rr_input queued for the
     mov cx, RR_NKEY - 1
     rep movsw
 .x:
+    clc
+    ret
+rr_sv_info:                     ; the INFO record's offset (REGULUS-SPEC 5.2)
+    mov ax, rr_info
     clc
     ret
 rr_sv_setinp:                   ; BX = the input word for the rest of the tick
@@ -1345,7 +1468,7 @@ RR_TXTN     equ 4
 rr_help:
     db 'Regulus Run               ', 0
     db 'Enter, or Game - Fly      ', 0
-    db 'Esc at the title returns  ', 0
+    db 'Esc returns, F10 debugs   ', 0
     db 'F9 saves a flight (.RRC)  ', 0
 rr_about_t:
     db 'Regulus Run               ', 0
@@ -1374,7 +1497,7 @@ rr_slotkb:
 rr_mdir:
     db RRM_VID, RRS_V,  RR_ROW_MOD + 0
     db RRM_R3D, RRS_W2, RR_ROW_MOD + 1
-    db RRM_TX1, RRS_X1, RR_ROW_MOD + 2
+    db RRM_DBG, RRS_X1, RR_ROW_MOD + 2
     db RRM_FLT, RRS_W1, RR_ROW_MOD + 3
     db RRM_SND, RRS_S,  RR_ROW_MOD + 4
     db RRM_SHL, RRS_M1, RR_ROW_MOD + 5
@@ -1500,7 +1623,7 @@ rr_rlist_bank:
       OS88_PART OP_ASSET, OP_ZERO, RR_MODELS_KB     ; 11 MODELS
       OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 12 build/rrvid.bin
       OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 13 build/rr3d.bin
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 14 build/rrstub.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 14 build/rrdbg.bin
       OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 15 build/rrflt.bin
       OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 16 build/rrsnd.bin
       OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 17 build/rrshl.bin
@@ -1527,8 +1650,14 @@ RRVAR rr_ssleep, 2              ; ...the ones it said it may sleep through
 RRVAR rr_swseg, 2               ; its WAKE WORD: rr_segd's offset of the
 RRVAR rr_swoff, 2               ;   segment (0FFFFh none), the word's offset
 RRVAR rr_wptr, 4                ; ...and as a far pointer (rr_wakeptr)
-RRVAR rr_sndf, 1                ; RRSNI_*: what sound there is, and the claim
-RRVAR rr_fmkind, 1              ; SND_OPL2 / SND_OPL3
+RRVAR rr_info, RRI_SIZE         ; THE INFO RECORD (RRSV_INFO): the door's
+rr_sndf     equ rr_info + RRI_SND   ; RRSNI_*: what sound there is, the claim
+rr_fmkind   equ rr_info + RRI_FM    ; SND_OPL2 / SND_OPL3
+RRVAR rr_clk, 2                 ; the rate hook's periods, for rr_clock
+RRVAR rr_tout, 4                ; the clock when X1's last tap returned
+RRVAR rr_tnow, 4                ; ...and when this one was called
+RRVAR rr_tsnd, 2                ; the sound service's counts since that
+RRVAR rr_ts0, 2                 ; ...and the clock's low word as one began
 RRVAR rr_inp, 2                 ; the tick's input word
 RRVAR rr_kn, 1                  ; keys queued for the mode module (RRSV_KEY)
 RRVAR rr_kq, RR_NKEY * 2

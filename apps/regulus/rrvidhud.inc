@@ -314,11 +314,16 @@ vid_hreset:
 
 ; -----------------------------------------------------------------------------
 ; RRV_V_HUD - DX = ticks, CX = frames (REGULUS-SPEC 4.2). At most one
-; instrument redrawn.
+; instrument redrawn - and none while slot X1 is home: the debugger's overlay
+; owns the console then, and its unload sets the mode afresh (REGULUS-SPEC
+; 13.3, 16)
 ; -----------------------------------------------------------------------------
 vid_hud:
     cmp word [vid_ph], 0
     je .out
+    mov es, [rr_ctx + RRC_SDS]
+    test byte [es:RR_DBG_OFF + RRDB_FLAGS], RRDF_DBG
+    jnz .out
     cmp byte [vid_fon], 0           ; the frame rate: frames in a window of
     jne .f1                         ; VID_FPSWIN ticks
     mov byte [vid_fon], 1
