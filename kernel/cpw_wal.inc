@@ -965,6 +965,7 @@ cpw_wal_click:
     jc .na
     mov di, OS88UI_DOWN
     call cpk_button
+    mov byte [es:CPW_W_LIT], 1
     mov ax, CPL_ID_BRW
     CPWC os88ui_arm
     ret
@@ -976,6 +977,7 @@ cpw_wal_click:
     jc .nb
     mov di, OS88UI_DOWN
     call cpk_button
+    mov byte [es:CPW_W_LIT], 1
     mov ax, CPL_ID_APL
     CPWC os88ui_arm
     ret
@@ -1032,6 +1034,42 @@ cpl_select:
     call cpl_info
     call cpl_btn
     jmp cpk_button
+.r:
+    ret
+
+; -----------------------------------------------------------------------------
+; cpw_wal_drag - the pointer moved with Browse... or Apply pressed: drawn down
+; over it, up off it (SPEC.md 13.8.2), only on a change (cpw_lit)
+; in:  AX = what was armed, CX/DX = the point, content-relative
+; -----------------------------------------------------------------------------
+cpw_wal_drag:
+    mov di, cpl_bbtn
+    cmp ax, CPL_ID_BRW
+    je .g
+    mov di, cpl_btn
+    cmp ax, CPL_ID_APL
+    jne .r
+.g:
+    mov [es:CPL_PX], cx
+    mov [es:CPL_PY], dx
+    call cpl_geo
+    call di                     ; AX..DX = its rect, SI/DI = its look
+    push ax
+    call cpl_hit
+    mov al, 0
+    jc .l
+    inc ax
+.l:
+    call cpw_lit
+    jz .z                       ; the glass already shows it
+    test al, al
+    pop ax
+    jz .d
+    mov di, OS88UI_DOWN
+.d:
+    jmp cpk_button
+.z:
+    pop ax
 .r:
     ret
 
