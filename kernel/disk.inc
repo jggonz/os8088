@@ -7316,9 +7316,10 @@ dsk_next_clus_x:
     call dsk_f32_next
     jmp short .out
 .w16:
-    and word [dsk_ch], 0        ; a FAT12/16 answer's high word is 0 (`and`:
-                                ; the `cmp` below writes the flags it does -
-                                ; kern_mega size pass 3, -1)
+    mov word [dsk_ch], 0        ; a FAT12/16 answer's high word is 0 (a `mov`
+                                ; and not the byte-shorter `and`: this runs
+                                ; per cluster, and `and` is the slower store
+                                ; - kern_mega size pass 3)
 %endif
     cmp ax, 2
     jb .bad
