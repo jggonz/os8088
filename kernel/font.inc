@@ -1699,9 +1699,9 @@ font_run_x:
 ; WHERE THE UNALIGNED RUN KEEPS ITS STATE. DS is the glyphs' segment and ES the
 ; framebuffer's for the whole walk, so the stores below go through CS - which
 ; kern_mega cannot do, code being read-only in protected mode (KERN-MEGA-PLAN
-; 2.4). There the edge rows live in .lowbss and go through SS instead, and the 16
-; edge bytes are copied into font_rn_le/font_rn_re once the walk is done, for
-; fnt_rn_edge to read through DS as it always has. It ASSUMES SS = LOW_SEG,
+; 2.4). There the edge rows live in .lowbss and go through SS instead, and
+; fnt_rn_edge reads them there (FRN_LODSB: kern_mega size pass 3 - they were
+; copied into font_rn_le/font_rn_re first). It ASSUMES SS = LOW_SEG,
 ; which is the SDK's rule for EVERY kernel call (apps/os88api.inc's
 ; environment note) and not this routine's alone: gfx_rowbase's row table and
 ; the claim map are reached through SS on every kernel. Every caller keeps
@@ -1714,7 +1714,12 @@ font_run_x:
  %define FRN_SEG ss
  %define FRN_LE font_rn_lem
  %define FRN_RE (font_rn_lem + 8)
+ %define FRN_LODSB ss lodsb      ; fnt_rn_edge reads them where they were
+                                ; built (kern_mega size pass 3: they were
+                                ; copied into the .bss pair first, a 16-byte
+                                ; loop per unaligned run and 17 bytes)
 %else
+ %define FRN_LODSB lodsb
  %define FRN_SEG cs
  %define FRN_LE font_rn_le
  %define FRN_RE font_rn_re
@@ -1780,23 +1785,13 @@ font_run_x:
     ; --- the two edge columns, each with its mask set ONCE ------------------
     KDS                         ; DS the kernel's again: the columns read the
                                 ; edge bytes out of .bss
-%ifdef KERN_MEGA
-    push bx                     ; kern_mega: the edges were built in .lowbss
-    mov bx, 15                  ; (FRN_SEG, above) - into the .bss pair
-.megacp:                        ; fnt_rn_edge reads. AL is free: the next
-    mov al, [ss:font_rn_lem + bx] ; thing below loads it
-    mov [font_rn_le + bx], al
-    dec bx
-    jns .megacp
-    pop bx
-%endif
     pop di                      ; back to the run's first byte
     mov al, 0xFF
     shr al, cl                  ; AL = the LEFT byte's mask: our (8-k) low bits
     mov dl, al
     push di
-    mov si, font_rn_le
-    call fnt_rn_edge
+    mov si, FRN_LE              ; (kern_mega: .lowbss's, which fnt_rn_edge
+    call fnt_rn_edge            ; reads through SS - kern_mega size pass 3)
     pop di
     add di, [font_rn_n]         ; ...and the right byte sits n bytes along
     not dl                      ; THE RIGHT BYTE'S MASK IS THE LEFT'S
@@ -1807,7 +1802,13 @@ font_run_x:
                                 ; VGA arm DESTROYS DL inside (it loads the GC
                                 ; port into DX), so that restore is
                                 ; load-bearing here and not incidental
-    mov si, font_rn_re
+%ifndef KERN_MEGA
+    mov si, FRN_RE
+%endif                          ; (kern_mega: SI is FRN_RE already - the left
+                                ; column's eight lodsb end there, FRN_RE being
+                                ; FRN_LE + 8. True on every kernel; kept
+                                ; elsewhere for hot-routine parity - kern_mega
+                                ; size pass 3)
     call fnt_rn_edge
 .jout:
     jmp .out
@@ -2071,7 +2072,7 @@ fnt_rn_edge:
     out dx, ax                  ; register: DX is the port the line after
     mov cx, 8                   ; a fixed eight rows: `loop` is 2 bytes and 17
 .vrow:                          ; clocks where `inc bp / cmp bp,8 / jb` is 6
-    lodsb                       ; and ~22, and FONT_RN_NEXTROW touches only DI
+    FRN_LODSB                   ; and ~22, and FONT_RN_NEXTROW touches only DI
                                 ; and the flags. (`lodsb`: DS is the kernel's,
                                 ; the caller's push cs / pop ds, and DF = 0)
     xchg [es:di], al            ; the latches (the read), then AL (the write):
@@ -2090,7 +2091,7 @@ fnt_rn_edge:
     not bl                      ; BL = the bits that are NOT ours
     mov cx, 8                   ; ...and the same eight here
 .mrow:
-    lodsb
+    FRN_LODSB
     and al, dl
     mov ah, [es:di]
     and ah, bl
