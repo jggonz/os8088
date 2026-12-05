@@ -1253,9 +1253,9 @@ snd_ringhif:
     mov al, [es:si+MX_FL]
     and al, MX_FDMA | MX_FPIN
     cmp al, MX_FDMA | MX_FPIN
-    jne .no
-    stc                         ; (a DMA door's, pinned: taken)
-    jmp short .r
+    je .ok                      ; (a DMA door's, pinned: taken - CF = 0 from
+    jmp short .no               ; the compare, past .r's inversion: kern_mega
+                                ; size pass 3)
 .n:
     add si, MX_BLKSZ
     cmp si, mx_tab_end
@@ -1264,6 +1264,7 @@ snd_ringhif:
     clc                         ; (refused: inverted at .r)
 .r:
     cmc                         ; CF = 1 refused
+.ok:
     pop es
     pop si
     pop ax
