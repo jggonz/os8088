@@ -278,7 +278,7 @@ in_driver_args:
     ret
 
 in_s_drvnotsaved: db 'Set unsaved driver choices in Drivers.', 0
-in_s_drivers:  db 'Startup drivers: click or press T', 0
+in_s_drivers:  db 'Drivers: click or press T', 0
 in_s_drvfound: db 'Detected   ', 0
 in_s_drvavail: db 'Available  ', 0
 in_s_drvmiss:  db 'Missing    ', 0
