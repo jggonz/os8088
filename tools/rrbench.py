@@ -54,8 +54,11 @@ RATE = 36.41
 
 
 # ---------------------------------------------------------------- snapshot
-SNAPFILES = ["regulus.lst", "rr3dh.lst", "rr3dc.lst", "rr3dp.lst", "rrflt.lst", "rrvid.lst",
+SNAPFILES = ["regulus.lst", "rr3dh.lst", "rr3dc.lst", "rr3dp.lst", "rr3dk.lst", "rrflt.lst", "rrvid.lst",
              "rrvp.lst", "regulus360.img", "os8088-360.img"]
+# the R3D build in slot W2 (RRDB_SLOTID) -> its listing: R3DH (rr3dk) on a lone
+# Hercules since REGULUS-SPEC 8.4, R3D (rr3dh) beside a colour card
+R3BYID = {3: "build/rr3dh.lst", 14: "build/rr3dc.lst", 15: "build/rr3dp.lst", 16: "build/rr3dk.lst"}
 
 
 def snap(tag, src=REPO):
@@ -63,6 +66,8 @@ def snap(tag, src=REPO):
     shutil.rmtree(d, ignore_errors=True)
     os.makedirs(os.path.join(d, "build"))
     for f in SNAPFILES:
+        if f == "rr3dk.lst" and not os.path.exists(os.path.join(src, "build", f)):
+            continue                    # (a tree before REGULUS-SPEC 8.4)
         shutil.copy(os.path.join(src, "build", f), os.path.join(d, "build", f))
     os.symlink(os.path.realpath(os.path.join(src, "build", "martypc")), os.path.join(d, "build", "martypc"))
     print("snapshot", d)
@@ -194,8 +199,13 @@ def run(machine, tag, area, nfr=240):
                 off = struct.unpack("<H", bytes(m.read(m.lin(seg, K["RRH_VERBS"] + 2 * v), 2)))[0]
                 bp(seg, off, "v:" + nm)
         w2 = b["slots"]["W2"][0]
-        for s in ["dust", "erase", "dplot", "raster", "mesh", "lines", "list", "end"]:
-            bp(w2, lstoff(r3lst, "r3_t_" + s), "s:" + s)
+        r3lst = R3BYID.get(b["slots"]["W2"][1], r3lst)
+        print("W2: module 0x%02X, %s" % (b["slots"]["W2"][1], r3lst), flush=True)
+        for s in ["dust", "latch", "erase", "dplot", "raster", "mesh", "lines", "list", "end"]:
+            try:
+                bp(w2, lstoff(r3lst, "r3_t_" + s), "s:" + s)
+            except KeyError:
+                assert s == "latch", s      # (R3DP's alone: RRSV_LATCH, 8.3)
         m.breakpoints(bps)
         mb = m.lin(spine, K["RR_DBG_OFF"])
         stl = m.lin(state, 0)
@@ -380,11 +390,13 @@ def run_all(tag, jobs=3, nfr=240, ms="h,c,v", areas="0,5,6,7,8", opts=None, snap
 
 # ---------------------------------------------------------------- reports
 ROWS = [("2 sim ticks", "tick"), ("W1.FRAME", "frame"), ("W2.DRAW", "draw"),
-        ("  transform", "r3.xform"), ("  dust step", "r3.dust"), ("  erase", "r3.erase"),
+        ("  transform", "r3.xform"), ("  dust step", "r3.dust"), ("  latch wait", "r3.latch"),
+        ("  erase", "r3.erase"),
         ("  dust plot", "r3.dplot"), ("  backdrop", "r3.raster"), ("  meshes", "r3.mesh"),
         ("  lines", "r3.lines"), ("  list/end", "r3.list"), ("V.PRESENT", "present"),
         ("M1.FRAME", "shl"), ("V.HUD", "hud"), ("sound", "sound")]
-STG = [("tick", "sim"), ("frame", "W1.F"), ("r3.xform", "xform"), ("r3.dust", "dust"), ("r3.erase", "erase"),
+STG = [("tick", "sim"), ("frame", "W1.F"), ("r3.xform", "xform"), ("r3.dust", "dust"), ("r3.latch", "latch"),
+       ("r3.erase", "erase"),
        ("r3.dplot", "dplot"), ("r3.raster", "bdrop"), ("r3.mesh", "mesh"), ("r3.lines", "lines"),
        ("r3.list", "list"), ("present", "V.P"), ("work", "FRAME")]
 

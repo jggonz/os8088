@@ -224,6 +224,21 @@ class Frame:
                             out[p][i] |= m
         return [bytes(o) for o in out]
 
+    def card(self, vy=16, vxb=17, bank=0x2000, row=90):
+        """1bpp: the view as a HERCULES PAGE holds it (REGULUS-SPEC 8.4) - a
+        list of (offset in the page, the view row's bytes), row y of the view
+        at screen row VY + y: bank (VY + y) & 3 at 2000h each, (VY + y) >> 2
+        rows of 90 bytes in, from the view's card byte VXB. R3DH draws these
+        bytes, every one of them, into the hidden page (page 0 at B000:0, page
+        1 at B800:0 - the same offsets), as planes() is planar16's."""
+        assert self.fmt == "1bpp"
+        out = []
+        for y in range(self.h):
+            s = vy + y
+            out.append(((s & 3) * bank + (s >> 2) * row + vxb,
+                        bytes(self.buf[y * self.stride:(y + 1) * self.stride])))
+        return out
+
     def pixel(self, x, y):
         """Displayed colour index of a pixel (1bpp 0/1, 2bpp 0..3, planar16 role)."""
         base = y * self.stride

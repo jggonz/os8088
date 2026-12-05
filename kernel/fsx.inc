@@ -98,6 +98,13 @@ FSXW_FRAME  equ 2               ; the next IRQ0: the sub-tick while FASTTICK is
                                 ; armed, the tick otherwise - and it YIELDS,
                                 ; so a kept worker gets the time (53.5.1)
 
+; --- fsx_page's flag and fsx_caps's (SPEC.md 53.10.1, 53.10.2; mirrored in
+; apps/os88api.inc) -----------------------------------------------------------
+FSXP_NOW    equ 80h             ; fsx_page AL bit 7: select the page and
+                                ; return, no retrace wait
+FSXC_PAGE1  equ 8000h           ; fsx_caps AX bit 15: the Hercules graphics
+                                ; mode's page 1 is this display's to flip to
+
 ; --- the info block fsx_mode fills (SPEC.md 53.4) ----------------------------
 FSI_SEG    equ 0                ; word: framebuffer segment
 FSI_W      equ 2                ; word: width  - pixels; COLUMNS in text
@@ -185,16 +192,25 @@ fsx_caps:
     mov ax, [bx+fsx_capstab]
 %ifdef VID_EXT
     test dl, dl                 ; FSXM_VBE8 (SPEC.md 120.16) sits in VGA's and
-    jnz .out                    ; VESA's rows - DL is VGA for both - and is
+    jnz .nv                     ; VESA's rows - DL is VGA for both - and is
     test byte [vid_avail], VID_A_VBE8   ; struck from the answer unless the
-    jnz .out                    ; driver is attached AND its table has the
+    jnz .nv                     ; driver is attached AND its table has the
     mov ah, FSX_CAPS_VGA >> 8 & 0xFD    ; mode: ONE bit, lit by the attach's
-%endif                          ; VXV_FSX ask and cleared by the detach with
-.out:                           ; VID_A_VESA. Bit 9 off by a `mov`: AH is
-    pop bx                      ; the VGA row's whatever DL named (`test`
-    ret                         ; left CF = 0, `pop` writes no flag)
+.nv:                            ; VXV_FSX ask and cleared by the detach with
+%endif                          ; VID_A_VESA. Bit 9 off by a `mov`: AH is
+                                ; the VGA row's whatever DL named
                                 ; (fsx_vbeok and the 7-byte fsx_vbe it read
                                 ; went in size pass vsp1 round 2: -11, -7)
+%ifdef KERN_BIG                 ; FSXC_PAGE1 (SPEC.md 53.10.2): the Hercules
+    test al, 1 << FSXM_HERC     ; row, and no colour card beside it - the
+    jz .out                     ; question fsx_page's refusal asks, asked
+    call vid_dual_ok            ; BEFORE the bracket, so a package can pick
+    jnc .out                    ; its renderer at the door. `test` and the
+    or ah, FSXC_PAGE1 >> 8      ; pair's CF = 0 leave CF = 0; so does `or`
+%endif                          ; (kern_small: its row carries the bit)
+.out:
+    pop bx                      ; `pop` writes no flag: either answer's CF
+    ret                         ; is 0 (`test` cleared it on every path)
 
 %ifdef GFX_VGA
 ; fsx_kcard - DL = a display's kind -> DL = the kind of the CARD (SPEC.md
@@ -230,7 +246,11 @@ fsx_capstab:                    ; indexed by VID_* (VGA 0, HERC 1, CGA 2, EGA 3)
                                 ; fsx_mtab and fsx_bmodes stop at id 4 there
                                 ; (kernel size pass 21, -61 on kern_small)
 %endif
+%ifdef KERN_BIG
     dw 0x0011                   ; HERC: 0 (mode 7 text) + 4 (its own graphics)
+%else                           ; ...and kern_small's fsx_page never refuses
+    dw 0x0011 | FSXC_PAGE1      ; page 1, so its row says so (SPEC.md 53.10.2)
+%endif
     dw 0x000F                   ; CGA:  0,1,2,3
 %ifdef GFX_VGA                  ; the EGA row is kern_big's alone
     dw 0x002F                   ; EGA:  0,1,2,3 + 5 - the CGA-compatible modes,
@@ -1106,7 +1126,11 @@ fsx_wait:
     cmp bx, [sch_subs]
     je .fw
     jmp short .ok
-.vsync:
+.pgtail:                        ; fsx_page's tail (SPEC.md 53.10.1): FSXP_NOW
+    mov bx, sp                  ; in the AL it pushed - the frame is AX, BX,
+    test byte [ss:bx + 4], FSXP_NOW ; DX - returns at once, CF = 0 (.ok's
+    jnz .ok                     ; skip byte), with the page selected; else
+.vsync:                         ; the retrace wait that latches it
     mov dx, 0x3DA               ; the port by the CURRENT mode: on a Hercules
     cmp byte [vid_kind], VID_HERC ; machine every settable mode is the 3BAh
     jne .pa                     ; family, on VGA/CGA every one is 3DAh - so
@@ -1170,13 +1194,13 @@ fsx_page:
     jne .door                       ; (the start-address modes: below the
 %endif                              ; Hercules arm, whose own tail jump must
                                     ; stay in short reach of fsx_wait)
-    cmp al, 2                       ; the Hercules arm
-    jae fsx_wait.fail
+    test al, ~(FSXP_NOW | 1) & 0FFh ; the Hercules arm: page 0 or 1, the
+    jnz fsx_wait.fail               ; FSXP_NOW bit aside (SPEC.md 53.10.1)
     mov bx, 0x030A                  ; graphics + video, both lone-Hercules pages
 %ifdef KERN_BIG
     call vid_dual_ok                ; **AND THE SECOND PAGE IS REFUSED ON A
     jc .single                      ; (AX survives it, vid_dual_ok's contract)
-    or al, al
+    test al, 1
     jnz fsx_wait.fail               ; MACHINE THAT HAS A COLOUR CARD TOO**
     mov bh, 1                       ; dual-card page 0 must not decode B8000h,
 .single:                            ; and AL = 0 takes the `jz .h0` below
@@ -1192,7 +1216,7 @@ fsx_page:
                                     ; NOT [vid_ndisp]: vid_fsx_enter has
                                     ; already forced that to 1 by the time any
                                     ; call can reach here
-    or al, al
+    test al, 1
     jz .h0
     or bl, 0x80                     ; ...and page 1, whose decode BH = 3
 .h0:                                ; already allows (kernel size pass 13, -6)
@@ -1203,7 +1227,7 @@ fsx_page:
     mov al, bl                      ; to (3B8h: DH is still 3)
     out dx, al
                                     ; the latch happens at the retrace, so the
-    jmp short fsx_wait.vsync        ; page is only really shown after one -
+    jmp short fsx_wait.pgtail       ; page is only really shown after one -
                                     ; and fsx_wait's own timeout means a dead
                                     ; status port cannot hang this. A TAIL
                                     ; JUMP into its retrace wait: the frame is
@@ -1261,6 +1285,7 @@ section .vga
 ; -----------------------------------------------------------------------------
 fsx_page_v:
     ; STKBALANCE-OK: entered by fsx_page's jump with fsx_page's three pushes (AX, BX, DX) on the stack and left by tail jumps into fsx_wait, whose exit pops exactly those three - fsx_wait.fail is CLC_OR_STC's label, which a static walk cannot see the depth of
+    and al, ~FSXP_NOW & 0FFh        ; the index (the flag is in the pushed AL)
     cmp al, bl
  %ifdef COLD_SLIDE
     jae .no
@@ -1277,7 +1302,7 @@ fsx_page_v:
     inc ax                          ; (AL = 0Dh: no carry out of the low byte)
     mov ah, bl
     out dx, ax                      ; ...and low, which is not 0 in mode 0Dh
-    jmp fsx_wait.vsync              ; the latch is at the retrace: wait for it
+    jmp fsx_wait.pgtail             ; the latch is at the retrace: wait for it
  %ifdef COLD_SLIDE
 .no:
     jmp fsx_wait.fail

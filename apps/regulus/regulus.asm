@@ -228,7 +228,10 @@ rr_fly:
     inc byte [rr_vp]
     jmp short .r3
 .nvp:                           ; else the format VID's PICK takes first:
-    mov byte [rr_r3id], RRM_R3D ; Hercules where the kernel offers it (its
+    mov byte [rr_r3id], RRM_R3DH ; a LONE Hercules - the kernel will flip to
+    test word [rr_caps], FSXC_PAGE1 ; its page 1 (SPEC.md 53.10.2) - draws
+    jnz .r3                     ; the hidden page (REGULUS-SPEC 8.4); a
+    mov byte [rr_r3id], RRM_R3D ; Hercules beside a colour card COMPOSE (its
     test word [rr_caps], 1 << FSXM_HERC ; vid_cand), the 1bpp R3D;
     jnz .r3                     ; else CGA's 320x200, the 2bpp one
     mov byte [rr_r3id], RRM_R3DC
@@ -237,8 +240,10 @@ rr_fly:
     je .od                      ; (5.3) - backdrops interlaced on Hercules,
     mov byte [rr_opt + RRO_DEFS], 0 ; whole on the colour cards
     xor al, al
-    cmp byte [rr_r3id], RRM_R3D
-    jne .o1
+    cmp byte [rr_r3id], RRM_R3DC ; (1bpp: R3D and R3DH, Hercules both)
+    je .o1
+    cmp byte [rr_r3id], RRM_R3DP
+    je .o1
     inc ax
 .o1:
     mov [rr_opt + RRO_ILACE], al
@@ -335,6 +340,9 @@ rr_main:
     mov [rr_quit], al
     mov [rr_nreq], al
     mov [rr_cross], al
+    mov [rr_lpend], al          ; no flip pending, no retrace period known
+    mov [rr_vnone], al          ; (RRSV_LATCH measures it in this bracket)
+    mov [rr_vper], ax
     mov al, RRDF_BRACKET
     mov bx, cs                  ; a package's CS and DS are one paragraph in
     cmp bx, [rr_sds]            ; real mode (SPEC.md 53.1) and two selectors
@@ -1350,7 +1358,7 @@ rr_svtab:
     dw rr_sv_rand, rr_sv_trace, rr_sv_panic, rr_sv_quit, rr_sv_glyphs
     dw rr_sv_sndinfo, rr_sv_fmclaim, rr_fmoff, rr_sv_oplw, rr_sv_sndwake
     dw rr_sv_key, rr_sv_setinp, rr_sv_info, rr_sv_page, rr_sv_segat
-    dw rr_sv_sndpoll, rr_sv_optset
+    dw rr_sv_sndpoll, rr_sv_optset, rr_sv_latch
 %if ($ - rr_svtab) != RRSV_COUNT * 2
  %error "rr_svtab has one entry per RRSV_*"
 %endif
@@ -1434,9 +1442,141 @@ rr_sv_sndpoll:                  ; the service point from a module's long loop
     pop bp
     clc
     ret
-rr_sv_page:                     ; AL = a display page (REGULUS-SPEC 8.3)
+rr_sv_page:                     ; AL = a display page (REGULUS-SPEC 8.3),
+    push ax                     ; | RRP_NOW: no wait (SPEC.md 53.10.1)
     call OSAPI_FSX_PAGE
+    pop ax
+    jc .x
+    test al, RRP_NOW
+    jz .x                       ; (CF = 0: TEST's)
+    cmp byte [rr_kind], VID_HERC ; a Hercules shows it at once; a CRTC at
+    je .x                       ; the next retrace: RRSV_LATCH's to wait for
+    call rr_clock
+    mov [rr_lflip], ax
+    mov [rr_lflip + 2], dx
+    mov byte [rr_lpend], 1
+    clc
+.x:
     ret
+
+; rr_sv_latch - the last RRP_NOW flip has LATCHED (REGULUS-SPEC 8.3): a CRTC
+; takes a start address at the next vertical retrace, and until then the page
+; left is still on the glass. Nothing tells us when that was, so the spine
+; PREDICTS it: the retrace period (rr_vper, PIT counts, measured over
+; RR_VMEAS retraces the first time it is asked) and one retrace's time
+; (rr_vt) put the latch at the first retrace after the flip; if the clock is
+; past it by RR_VMARGIN the page is ours, else FSXW_VSYNC - which returns as
+; the retrace begins, the latch itself - and that retrace re-anchors rr_vt and
+; refines the period over the whole span since the last. The prediction errs
+; LATE (rr_vt is taken after the poll that saw the retrace), so it only ever
+; waits when it need not, never the reverse; a span past RR_VSPAN x 64K
+; counts (0.9 s) is not trusted and waits. A machine whose retrace is not a
+; steady period (rr_vnone) waits every time - the flip's old cost
+RR_VMEAS    equ 8               ; retraces the first measurement spans
+RR_VMARGIN  equ 600             ; counts the prediction must be past (0.5 ms)
+RR_VSPAN    equ 16              ; 64K counts the prediction may run from rr_vt
+rr_sv_latch:
+    cmp byte [rr_lpend], 0
+    je .ok                      ; no flip pending
+    mov byte [rr_lpend], 0
+    cmp byte [rr_vnone], 0
+    jne .wait
+    mov cx, [rr_vper]
+    or cx, cx
+    jnz .pred
+    jmp .meas                   ; no period yet
+.pred:
+    mov ax, [rr_lflip]          ; d = the flip less the anchor
+    mov dx, [rr_lflip + 2]
+    sub ax, [rr_vt]
+    sbb dx, [rr_vt + 2]
+    cmp dx, RR_VSPAN
+    jae .wait                   ; too far: not trusted (and DIV's bound)
+    div cx                      ; DX = d mod the period
+    sub cx, dx                  ; CX = the flip to its retrace...
+    add cx, RR_VMARGIN          ; ...and the margin
+    call rr_clock               ; how long since the flip
+    sub ax, [rr_lflip]
+    sbb dx, [rr_lflip + 2]
+    jnz .ok                     ; (64K counts and more: long past)
+    cmp ax, cx
+    jae .ok                     ; past it: latched
+.wait:
+    mov al, FSXW_VSYNC          ; not yet: the retrace that latches it
+    call OSAPI_FSX_WAIT
+    cmp byte [rr_vnone], 0
+    jne .ok
+    call rr_clock               ; THE ANCHOR, and the period refined over
+    push ax                     ; the span since the last: k = the periods
+    push dx                     ; in it, rounded, and span / k if that is
+    sub ax, [rr_vt]             ; within 1/64 of the period we had
+    sbb dx, [rr_vt + 2]
+    cmp dx, RR_VSPAN
+    jae .anc
+    mov cx, [rr_vper]
+    mov bx, ax                  ; (the span: DX:BX)
+    mov si, dx
+    mov di, cx
+    shr di, 1
+    add ax, di
+    adc dx, 0
+    div cx                      ; AX = k
+    cmp ax, 2
+    jb .anc
+    xchg ax, cx                 ; CX = k
+    mov ax, bx
+    mov dx, si
+    div cx                      ; AX = span / k
+    mov dx, ax
+    sub dx, [rr_vper]
+    jns .ab
+    neg dx
+.ab:
+    mov cl, 6
+    mov bx, [rr_vper]
+    shr bx, cl
+    cmp dx, bx
+    jae .anc
+    mov [rr_vper], ax
+.anc:
+    pop dx
+    pop ax
+    mov [rr_vt], ax
+    mov [rr_vt + 2], dx
+.ok:
+    clc
+    ret
+.meas:                          ; THE PERIOD: RR_VMEAS retraces, once a
+    mov al, FSXW_VSYNC          ; bracket (a few tenths of a second)
+    call OSAPI_FSX_WAIT
+    call rr_clock
+    push ax
+    push dx
+    mov al, FSXW_VSYNC
+    mov cx, RR_VMEAS
+.m:
+    call OSAPI_FSX_WAIT         ; (AL = FSXW_VSYNC: every register kept)
+    loop .m
+    call rr_clock
+    mov [rr_vt], ax
+    mov [rr_vt + 2], dx
+    pop cx
+    pop bx
+    sub ax, bx
+    sbb dx, cx
+    mov cx, RR_VMEAS
+    cmp dx, cx
+    jae .none
+    div cx
+    cmp ax, 8000                ; 6.7 .. 25 ms: a refresh. Anything else
+    jb .none                    ; (a status port that never changes, which
+    cmp ax, 30000               ; FSXW_VSYNC times out on) is no period
+    ja .none
+    mov [rr_vper], ax
+    jmp short .ok
+.none:
+    mov byte [rr_vnone], 1
+    jmp short .ok
 rr_sv_segat:                    ; BX = a segment, CX = paragraphs -> AX: a
     mov dx, [bp - 14]           ; segment based there (REGULUS-SPEC 5.2) -
     mov ax, [bp - 12]           ; OSAPI_SEG's SEG_AT re-aiming our one window
@@ -1793,8 +1933,8 @@ rr_mapid:
     ret
 
 ; rr_mine - AL = a directory id: ZF=1 when THIS machine loads it. A module
-; with no alternate always; of slot V's two (VID, VP) and slot W2's three
-; (R3D, R3DC, R3DP) the one rr_mapid answers with. What the module cache
+; with no alternate always; of slot V's two (VID, VP) and slot W2's four
+; (R3D, R3DC, R3DP, R3DH) the one rr_mapid answers with. What the module cache
 ; holds (rr_cfill). A new alternate is a line in rr_mapid; a new SET of
 ; alternates one more first id here. Keeps AL
 rr_mine:
@@ -1805,6 +1945,8 @@ rr_mine:
     mov al, RRM_VID
 .v:
     cmp al, RRM_R3DC
+    je .w
+    cmp al, RRM_R3DH
     je .w
     cmp al, RRM_R3DP
     jne .m
@@ -1829,6 +1971,7 @@ rr_mdir:
     db RRM_VP,  RRS_V,  RR_ROW_MOD + 6
     db RRM_R3DC, RRS_W2, RR_ROW_MOD + 7
     db RRM_R3DP, RRS_W2, RR_ROW_MOD + 8
+    db RRM_R3DH, RRS_W2, RR_ROW_MOD + 9
 RR_NMOD     equ ($ - rr_mdir) / 3   ; (rr_cdir: a cache entry a row)
     db 0
 
@@ -1897,9 +2040,9 @@ rr_mflight:                     ; the fight: the simulation, the renderer,
     db 0FFh
     db RRS_W1, RRV_W1_FRAME
     db RRS_W2, RRV_W2_DRAW
-    db RRS_V, RRV_V_PRESENT
-    db RRS_M1, RRV_M_FRAME
-    db RRS_V, RRV_V_HUD
+    db RRS_V, RRV_V_HUD         ; (before the present: on a mode that flips
+    db RRS_V, RRV_V_PRESENT     ; it draws the hidden page, shown with the
+    db RRS_M1, RRV_M_FRAME      ; frame, never the page just left - 8.3)
     db 0FFh
 rr_mresult:                     ; the result: the view frozen, SHL's text
     RR_ALL
@@ -1913,9 +2056,9 @@ rr_mdemo:                       ; the attract demo: a fight whose inputs SHL
     db 0FFh
     db RRS_W1, RRV_W1_FRAME
     db RRS_W2, RRV_W2_DRAW
-    db RRS_V, RRV_V_PRESENT
-    db RRS_M1, RRV_M_FRAME
-    db RRS_V, RRV_V_HUD
+    db RRS_V, RRV_V_HUD         ; (before the present: on a mode that flips
+    db RRS_V, RRV_V_PRESENT     ; it draws the hidden page, shown with the
+    db RRS_M1, RRV_M_FRAME      ; frame, never the page just left - 8.3)
     db 0FFh
 
 ; os88real.inc's list: every word below that holds a segment, and its bank
@@ -1937,7 +2080,7 @@ rr_rlist_bank:
 ; THE PART TABLE (SPEC.md 20.12). The carve is the slots and the shared
 ; segments - all scratch, so launch reads no part at all and a refusal costs
 ; no disk - and every module is a lazy row the spine reads for itself.
-    OS88_PARTS_BEGIN RR_ROW_MOD + 9
+    OS88_PARTS_BEGIN RR_ROW_MOD + 10
       OS88_PART OP_SEG, OP_ZERO, RRS_V_KB           ; 0  slot V
       OS88_PART OP_SEG, OP_ZERO, RRS_W1_KB          ; 1  slot W1
       OS88_PART OP_SEG, OP_ZERO, RRS_W2_KB          ; 2  slot W2
@@ -1960,6 +2103,7 @@ rr_rlist_bank:
       OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 19 build/rrvp.bin
       OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 20 build/rr3dc.bin
       OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 21 build/rr3dp.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 22 build/rr3dk.bin
     OS88_PARTS_END
 
 ; --- bss: the parts standard's words first, ours after them ------------------
@@ -2025,6 +2169,11 @@ RRVAR rr_caps, 2
 RRVAR rr_vp, 1                  ; slot V is VP (a VGA or an EGA: rr_mapid)
 RRVAR rr_r3id, 1                ; slot W2's R3D build, by format (rr_mapid)
 RRVAR rr_pwin, 2                ; RRSV_SEGAT's window (kern_mega PM), 0 none
+RRVAR rr_lflip, 4               ; RRSV_LATCH: the clock at the last RRP_NOW
+RRVAR rr_vt, 4                  ; flip, a retrace's (the anchor), the period
+RRVAR rr_vper, 2                ; (0 not measured), none to be had, and a
+RRVAR rr_vnone, 1               ; flip pending
+RRVAR rr_lpend, 1
 RRVAR rr_cfor, 1                ; the cache was filled for this rr_r3id; 0 empty
 RRVAR rr_cdir, RR_NMOD * 4      ; per rr_mdir row: dw its paragraph in the
                                 ; cache (0FFFFh not held), dw its length

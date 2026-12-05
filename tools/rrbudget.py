@@ -17,7 +17,7 @@ non-zero when
   * a module's listing shows a direct far call - a kernel cell: every kernel
     call is the spine's (REGULUS-SPEC 3);
   * the images ONE MACHINE caches - every module, paragraph-rounded, but of
-    an ALTERNATE set (ALT_SLOTS: slot V's VID and VP, slot W2's three R3D
+    an ALTERNATE set (ALT_SLOTS: slot V's VID and VP, slot W2's four R3D
     builds, which rr_mapid picks between) only the largest - pass
     RR_CACHE_KB, or that is over 64KB, the
     one segment the cache is (REGULUS-SPEC 7.4).
@@ -40,7 +40,8 @@ SLOT_NAMES = ("V", "W1", "W2", "M1", "S", "X1", "X2")
 # the spine's rr_mapid - so the module cache holds only one of them. A slot
 # whose occupants a machine loads in turn (M1's mode modules) is not here.
 # The bound is the largest of each set, which no machine pairs (VID's is with
-# R3D or R3DC, VP's with R3DP): safe by at most the difference, and one line.
+# R3D, R3DH or R3DC, VP's with R3DP): safe by at most the difference, and one
+# line.
 ALT_SLOTS = ("V", "W2")
 
 

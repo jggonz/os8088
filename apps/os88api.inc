@@ -5788,7 +5788,16 @@ OS88_BSS_SIZE equ 0
                                                 ; BIOS's 4KB convention rather
                                                 ; than this table's stride x
                                                 ; height. Preserves every
-                                                ; register (SPEC.md 53.10)
+                                                ; register (SPEC.md 53.10).
+                                                ; AL | FSXP_NOW: select the
+                                                ; page and RETURN, no wait
+                                                ; (53.10.1) - a Hercules
+                                                ; shows it at once; a CRTC
+                                                ; start address shows at the
+                                                ; NEXT retrace, so the page
+                                                ; left is still on the glass
+                                                ; until then: do not draw on
+                                                ; it before one has passed
 %define OSAPI_FSX_SURF      KERNEL_SEG:0x0172   ; THE RECT YOUR BRACKET OWNS
                                                 ; (SPEC.md 53.7.1). No inputs;
                                                 ; out CF=0 with AX = x, BX =
@@ -7103,6 +7112,17 @@ FSXF_KEEPWORKER equ 1           ; OSAPI_FSX_RUN CX bit 0: your worker stays
                                 ; or call a drawing slot: it parks safely on
                                 ; the held lock, but a parked feeder is a
                                 ; starved ring (SPEC.md 53.2).
+
+; --- OSAPI_FSX_PAGE's flag and OSAPI_FSX_CAPS's (SPEC.md 53.10.1, 53.10.2) ---
+FSXP_NOW    equ 80h             ; OSAPI_FSX_PAGE AL bit 7: select, no retrace
+                                ; wait. CF=0 means SELECTED, not yet latched
+                                ; on a CRTC (Mode X, mode 0Dh)
+FSXC_PAGE1  equ 8000h           ; OSAPI_FSX_CAPS AX bit 15: this display's
+                                ; Hercules graphics mode will flip to page 1
+                                ; (no colour card beside it decodes B8000h) -
+                                ; asked before the bracket, so the door can
+                                ; pick a renderer. Not a mode id: mask it off
+                                ; before counting modes
 
 ; --- OSAPI_FSX_WAIT's clock (SPEC.md 53.5/53.5.1) ---------------------------
 FSXW_TICK   equ 0               ; the next [ticks] change - 18.2 Hz, hlt

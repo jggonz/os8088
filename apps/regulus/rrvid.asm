@@ -25,8 +25,8 @@
         RR_VERB vid_ok              ; 1 EXIT
         RR_VERB vid_info            ; 2 INFO
         RR_VERB vid_ok              ; 3 SELFTEST
-        RR_VERB vid_present         ; 4 RRV_V_PRESENT
-        RR_VERB vid_hud             ; 5 RRV_V_HUD (rrvidhud.inc)
+        RR_VERB vid_vpresent        ; 4 RRV_V_PRESENT
+        RR_VERB vid_vhud            ; 5 RRV_V_HUD (rrvidhud.inc)
         RR_VERB vid_pick            ; 6 RRV_V_PICK
         RR_VERB vid_setup           ; 7 RRV_V_SETUP
     RR_VERBS_END
@@ -59,6 +59,9 @@ vid_info:
 ; RRV_V_PICK - AX = the FSX caps mask, DX = the VID_* kind, CX = the attempt:
 ; the CX'th candidate this adapter offers, best first. CF=1 = no more.
 vid_pick:
+    mov bl, ah                      ; FSXC_PAGE1: a lone Hercules' page 1 is
+    and bl, FSXC_PAGE1 >> 8         ; ours to flip to (SPEC.md 53.10.2) - the
+    mov [vid_p1], bl                ; bit the door picked R3DH by (8.4)
     mov bp, ax
     mov di, cx
     mov si, vid_cand
@@ -150,7 +153,35 @@ vid_setup:
 .nf:
     shr al, 1                       ; 1, 2, 4 banks -> a shift of 0, 1, 2
     mov [vid_bsh], al
-    mov word [G(RRG_VSEG1)], 0      ; one page
+    mov word [G(RRG_VSEG1)], 0      ; one page...
+    mov ax, [G(RRG_VSEG)]
+    mov [vid_dseg], ax              ; (the HUD's card writes: page 0)
+    mov [vid_seg0], ax
+    mov [vid_seg1], ax
+    mov byte [vid_flip], 0
+    cmp byte [vid_p1], 0            ; ...but a LONE HERCULES flips (8.4): R3DH
+    je .np                          ; draws the hidden page, PRESENT shows it
+    cmp byte [G(RRG_MODE)], FSXM_HERC
+    jne .np
+    mov byte [vid_flip], 1
+    mov word [vid_pg1], 1 | (RRP_NOW << 8)  ; (a Hercules shows it at once:
+    or byte [G(RRG_FLAGS)], RRGF_FLIP       ; no wait, SPEC.md 53.10.1)
+    xchg ax, bx                     ; page 1: B800h, a SEGMENT the spine works
+    mov cx, 800h                    ; out (REGULUS-SPEC 3 rule 4) - so both
+    RR_SVC RRSV_SEGAT               ; pages have the same offsets (R3HSTEP)
+    jc .p1                          ; (none: one page, vid_pgstart)
+    mov [vid_seg1], ax
+    mov al, RRP_NOW                 ; page 0, which is on the glass: the flip
+    RR_SVC RRSV_PAGE                ; that turns page 1's DECODE on (3BFh, SPEC.md
+    jc .p1                          ; 53.10) before anything is copied there
+    mov ax, [vid_seg1]
+    mov [G(RRG_VSEG1)], ax
+    jmp short .np
+.p1:
+    mov byte [G(RRG_PAGES)], 1      ; ONE PAGE, page 0 (vid_pgstart), and
+    mov ax, [vid_seg0]              ; nothing copied anywhere else: B800h may
+    mov [vid_seg1], ax              ; be a colour card's after all
+.np:
     cmp word [G(RRG_VH)], VID_VH_MAX
     ja .bad
     ; the row table: card offset of each view row's first byte
@@ -208,8 +239,50 @@ vid_setup:
     dec bp
     jnz .fl
 .done:
+    cmp byte [vid_flip], 0
+    je .x
+    call vid_hcopy                  ; the cockpit on page 1 too...
+    cmp word [vid_ph], 0
+    je .nc
+    call vid_pgcache                ; ...every cache true of both...
+.nc:
+    call vid_pgstart                ; ...page 1 hidden, or ONE page
+.x:
     clc
     retf
+
+; vid_hcopy - page 0 to page 1, the whole 32KB (the mode set cleared page 0
+; and nothing page 1, SPEC.md 53.10), a sound poll every 4KB
+vid_hcopy:
+    xor si, si
+.c:
+    push ds
+    mov di, si
+    mov cx, 2048
+    mov es, [vid_seg1]
+    mov ax, [vid_seg0]
+    mov ds, ax
+    rep movsw
+    pop ds
+    RR_SNDPOLL                      ; (the sound keeps time, 14.2)
+    cmp si, 8000h
+    jb .c
+    ret
+
+; RRV_V_PRESENT and RRV_V_HUD - a lone Hercules flips (rrvidhud.inc's two
+; pages, REGULUS-SPEC 8.4); else COMPOSE's dirty list, and the HUD on the card
+vid_vpresent:
+    cmp byte [vid_flip], 0
+    je vid_present
+    cmp byte [G(RRG_MODE)], RRG_NOMODE
+    je vid_present
+    jmp vid_fpresent
+vid_vhud:
+    cmp byte [vid_flip], 0
+    je vid_hud
+    cmp word [vid_ph], 0
+    je vid_hud
+    jmp vid_fhud
 
 ; vid_lineoff - AX = a screen line -> AX = the card offset of its first byte.
 ; Clobbers BX, CX, DX.
@@ -624,7 +697,28 @@ VVAR vid_dg, 4
 VVAR vid_iv, RRSI_SIZE + RRSI_NOTESZ ; SCENE's INSTRUMENT block and NOTE
 VVAR vid_tb, RP_TEXTMAX         ; a field's new characters
 VVAR vid_tz, RP_TEXTMAX         ; a label's (zero) cache
-VVAR vid_ic, RP_MAXINST * RP_CACHE
+VVAR vid_ic, RP_MAXINST * RP_CACHE  ; the instruments' caches: a page's...
+VVAR vid_ic2, RP_MAXINST * RP_CACHE ; ...and the other's (a lone Hercules)
+VVAR vid_p1, 1                  ; PICK: the kernel flips to page 1 here
+VVAR vid_flip, 1                ; SETUP: this mode presents by flipping
+VVAR vid_hid, 1                 ; the hidden page: 0, 1 (rrvidhud's two pages)
+VVAR vid_hown, 1                ; the page the live HUD state is
+VVAR vid_one, 1                 ; one page: no flip (vid_single)
+VVAR vid_pg1, 1                 ; page 1's index...
+VVAR vid_pnow, 1                ; ...and RRP_NOW (one word with it)
+%ifdef RR_FLIPTEST
+VVAR vid_flips, 1
+%endif
+VVAR vid_seg0, 2                ; the two pages' segments
+VVAR vid_seg1, 2
+VVAR vid_hseg, 2                ; the hidden one's
+VVAR vid_dseg, 2                ; the one the HUD writes
+VVAR vid_krr, 1                 ; THE PARKED PAGE's HUD state (vid_hswap)
+VVAR vid_kclean, 1
+VVAR vid_kisp, 2
+VVAR vid_kicp, 2
+VVAR vid_kicb, 2
+VVAR vid_icb, 2                 ; the live page's caches
 VVAR vid_glyph, RR_GLYPH_BYTES  ; the kernel's 8x8 glyphs, 32..95
 VVAR vid_scan, 1408             ; the scanner's background (rrpanel SCAN_SAVE)
 VID_BSS     equ (vid_dl - rr_image_end) + VB
