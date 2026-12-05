@@ -244795,9 +244795,15 @@ frame, through task 0's 512-byte stack and into `mem_tab`'s tail, and the
 next compaction called a "relocation proc" at a pushed register. `vx_int10`
 hops SS:SP onto the scroll's 2KB bounce while attach probes - 1,662 bytes
 of it, the `4F01h` block and the mode list's copy sitting at its foot - and
-after it onto 898 bytes of its own: the attach-only code (`vx_once`) and
-the `4F00h` buffer, zeroed once attach has chosen (driver size pass 1;
-the probe's two buffers were that stack's 768 bytes before). It is not nested (a hook that
+after it onto 898 bytes of its own: the attach-only code (`vx_once`),
+zeroed once attach has chosen (driver size pass 1; the probe's two buffers
+were that stack's 768 bytes before). The `4F00h` buffer was that region's
+tail until size pass vsp1; it is now the 488 bytes of buffers under the
+bounce (`vx_patbuf`, `vx_pal16`, `vx_cursave_b`, `vx_modes`, each written
+before it is read and none live while `4F00h` answers) and the bounce's
+first 24, which leaves `4F00h` 2,024 bytes of the bounce for its stack and
+lets kern_mega's arm keep its 288-byte chip identification (§120.20) inside
+the same 898. It is not nested (a hook that
 arrives inside a hop runs on the stack it has) and it does not hop in
 protected mode, where the reflection has a stack of its own. The kernel
 already treats a foreign SS as a ROM's: `sch_switch` will not switch tasks
@@ -245624,7 +245630,9 @@ register write does both:
   BIOS sets with `BL=1` must land on the very value the driver writes. A
   chip that proves nothing keeps the reflected pair, which is correct and
   slow. `vx_chtab` has two more rows and `vx_ident` two more probes; the
-  arm's stack region `VX_STK` grew 124 -> 230 bytes for them.
+  arm's stack region `VX_STK` grew 124 -> 230 bytes for them (and went back
+  to 898 on both arms in size pass vsp1, when the `4F00h` buffer left the
+  region - §120.3.4).
 - **No second selector**: the read half is the same aperture, so the one
   selector `VXV_PM` hands over reads and writes.
 

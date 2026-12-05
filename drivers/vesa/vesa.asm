@@ -361,19 +361,16 @@ vx_publish:
     mov [vx_tab+VXS_MODE], ax
     lodsw                       ; VM_BPSL
     mov [vx_bpsl], ax
-    lodsw                       ; VM_X
-    mov [vx_tab+VXS_X], ax
-    mov [vx_x], ax
-    lodsw                       ; VM_Y
-    mov [vx_tab+VXS_Y], ax
-    mov [vx_y], ax
+    lodsw                       ; VM_X (vx_x IS vx_tab's VXS_X: the answer
+    mov [vx_x], ax              ; and the geometry this image draws by are one
+    lodsw                       ; word, as VXS_Y is vx_y and VXS_BPP vx_bpp -
+    mov [vx_y], ax              ; size pass vsp1)
     lodsw                       ; VM_BPP, VM_WSH: the mode's own depth (8,
     mov [vx_depth], ax          ; 15 or 16) and the window shift, one word
     cmp al, 8
     je .d8
     mov al, 16                  ; ...and what the kernel is told: 15 draws as 16
 .d8:
-    mov [vx_tab+VXS_BPP], al
     mov [vx_bpp], al
     jmp vx_mkpal                ; the 16-entry RGB table for a direct mode
 
@@ -767,16 +764,12 @@ vx_fsx:
     mov ax, [si+VM_MODE]
     mov si, bx
     mov cl, ch                  ; CL = pages
-    pop es
-    pop di
-    pop bx
-    clc
-    ret
+    db 0xA8                     ; test al, imm8 - the stc below: CF = 0...
 .no:
-    pop es
+    stc                         ; ...and a jump here is CF = 1
+    pop es                      ; (pops write no flag)
     pop di
     pop bx
-    stc
     ret
 
 ; =============================================================================
@@ -1142,24 +1135,21 @@ vx_m64w:                        ; Mach64: MEM_VGA_WP_SEL and MEM_VGA_RP_SEL, two
     ret
 vx_m64r:                        ; AL = WP0 + 3*WP1, AH = RP0 + 3*RP1 (a weighted
     mov dx, 0x56EC              ; sum: a swap of the halves, a stale half, any
-    in al, dx                   ; one byte wrong shows)
+    call .pair                  ; one byte wrong shows)
     mov bl, al
-    mov dl, 0xEE
-    in al, dx
-    mov ah, al
-    add al, al
-    add al, ah
-    add bl, al
     mov dx, 0x5AEC
-    in al, dx
-    mov bh, al
-    mov dl, 0xEE
+    call .pair
+    mov ah, al
+    mov al, bl
+    ret
+.pair:                          ; DX = xxECh -> AL = [xxECh] + 3*[xxEEh]
     in al, dx
     mov ah, al
+    mov dl, 0xEE
+    in al, dx
+    add ah, al
     add al, al
     add al, ah
-    add bh, al
-    mov ax, bx
     ret
 vx_w64p:                        ; ET4000/W32 and Mach64 count in 64KB windows:
     mov al, [vx_wsh]            ; a smaller granularity is refused (the BIOS's
@@ -1260,14 +1250,11 @@ vx_bkchk:
     mov dx, [vx_crtp]
     in al, dx
     push ax
-    mov bl, [vx_chip]           ; SI -> the chip's row (6 bytes)
-    xor bh, bh
-    dec bx
-    mov si, bx
-    shl bx, 1
-    add si, bx
-    add si, si
-    add si, vx_chtab
+    mov al, [vx_chip]           ; SI -> the chip's row (6 bytes)
+    mov ah, 6
+    mul ah
+    xchg ax, si
+    add si, vx_chtab - 6
     mov ax, [si+2]
     mov [vx_bkw], ax
     mov ax, [si+4]
@@ -1794,20 +1781,17 @@ vxp_gray:
     push ax                     ; (vx_addr keeps BX and CX)
     call vx_addr
     pop ax
+    push ax                     ; x, for the next row
+    add al, bl                  ; bit 0 = the first pixel's parity:
+    and al, 1                   ; even -> 15, odd -> 0
+    dec ax
+    and al, 15
     mov cx, [vx_w]
-    mov dx, ax
-    add dx, bx                  ; DL bit 0 = the first pixel's parity
 .px:
-    push ax
-    mov al, 15
-    test dl, 1
-    jz .white
-    xor al, al
-.white:
-    call vx_px
+    call vx_px                  ; (AX kept)
+    xor al, 15                  ; the parity flips a pixel (size pass vsp1:
+    loop .px                    ; the colour was decided again each pixel)
     pop ax
-    inc dx
-    loop .px
     inc bx
     dec word [vx_rows]
     jnz .row
@@ -1839,28 +1823,22 @@ vxp_pat:
     push ax                     ; (vx_addr keeps BX and CX)
     call vx_addr
     pop ax
-    mov cx, [vx_w]
     mov si, bx
     and si, 7
-    mov dh, [vx_patbuf+si]      ; this row's byte
-    mov dl, al
-    and dl, 7                   ; the first pixel's bit position
+    mov dh, [vx_patbuf+si]      ; this row's byte...
+    mov cx, ax
+    and cl, 7
+    rol dh, cl                  ; ...turned so bit 7 is the first pixel's
+    mov cx, [vx_w]
 .px:
-    push cx
-    mov cl, dl
-    mov ch, 0x80
-    shr ch, cl
-    test dh, ch
-    pop cx
     push ax
     mov al, 15
-    jnz .white
-    xor al, al
+    rol dh, 1                   ; CF = this pixel's bit; eight on, the byte is
+    jc .white                   ; where it started (size pass vsp1: a shift
+    xor al, al                  ; built the bit's mask a pixel)
 .white:
     call vx_px
     pop ax
-    inc dl
-    and dl, 7
     loop .px
     inc bx
     dec word [vx_rows]
@@ -2047,14 +2025,16 @@ vx_sr_setup:
     mov si, [cs:vx_p_pn]
     mov cl, [si]                ; vga_pn: the planes a save walks
     pop ds
-    mov byte [vx_one], 0
-    mov al, [vx_bpp]
+    xor ax, ax
     cmp cl, 1
     jne .full
-    mov byte [vx_one], 1
-    mov al, 1
+    inc ax                      ; the one-plane arm: [vx_one] = 1, scale 1
+    mov [vx_one], al
+    jmp short .sc
 .full:
-    xor ah, ah
+    mov [vx_one], al            ; full depth: [vx_one] = 0, scale the bpp
+    mov al, [vx_bpp]
+.sc:
     mov [vx_sc1], ax
     mov ax, [vx_x1]             ; the clipped x1, on the grid (a clip to 0 is)
     clc
@@ -2088,9 +2068,8 @@ vxp_fontchar:
     mov ax, cx
     mov bx, dx
 .row:
-    push ax                     ; (vx_addr keeps BX and CX)
+    push ax                     ; x, for the next row (vx_addr keeps BX, CX)
     call vx_addr
-    pop ax
     push ds
     mov ds, [vx_fseg]
     mov si, [cs:vx_glyph]
@@ -2102,15 +2081,14 @@ vxp_fontchar:
 .px:
     shl dl, 1
     jnc .skip
-    push ax
-    mov al, [vx_ink+1]
+    mov al, [vx_ink+1]          ; (AL is free: the row's x is on the stack)
     call vx_px
-    pop ax
     jmp short .n
 .skip:
     call vx_skip
 .n:
     loop .px
+    pop ax
     inc bx
     dec byte [vx_rows+1]
     jnz .row
@@ -2126,27 +2104,25 @@ vxp_fontchar:
 ;           right edge (SPEC.md 25). y is already clipped by the kernel
 ; -----------------------------------------------------------------------------
 vxp_icon:
-    push es                     ; the kernel's cells through ES, so DS stays
-    mov es, [vx_kseg]           ; ours for the stores
-    mov si, [vx_p_icog]
-    mov ax, [es:si]             ; ico_ww
-    mov [vx_iww], ax
-    mov ax, [es:si+4]           ; ico_rows
-    mov [vx_irows], ax
-    mov si, [vx_p_icoxy]
-    mov ax, [es:si]             ; ico_x
-    mov [vx_ix], ax
-    mov ax, [es:si+2]           ; ico_y
-    mov [vx_iy], ax
-    mov si, [vx_p_icop]
-    mov ax, [es:si]             ; ico_maskp
-    mov [vx_ip], ax
-    mov ax, [es:si+2]           ; ico_datap
-    mov [vx_ip2], ax
-    mov si, [vx_p_icoc]
-    mov ax, [es:si]             ; c1, c2
+    push ds                     ; the kernel's cells copied with `movsw` into
+    pop es                      ; vx_iww..vx_ip2 in their order (ES = ours,
+    mov di, vx_iww              ; DS the kernel's, the pointers through CS;
+    mov ds, [vx_kseg]           ; DF is clear on every body's entry)
+    mov si, [cs:vx_p_icog]
+    movsw                       ; ico_ww
+    lodsw
+    movsw                       ; ico_rows (past the word between)
+    mov si, [cs:vx_p_icoxy]
+    movsw                       ; ico_x
+    movsw                       ; ico_y
+    mov si, [cs:vx_p_icop]
+    movsw                       ; ico_maskp
+    movsw                       ; ico_datap
+    mov si, [cs:vx_p_icoc]
+    lodsw                       ; c1, c2
+    push es
+    pop ds                      ; DS = ours again
     mov [vx_ink], ax
-    pop es
     cmp word [vx_irows], 0
     je .out
     mov al, [vx_ink]
@@ -2270,8 +2246,6 @@ vx_curcell:
     jns .y
     xor bx, bx
 .y:
-    mov [vx_cx], ax
-    mov [vx_cy], bx
     mov cx, [vx_x]
     sub cx, ax                  ; columns left of the right edge
     jle .none
@@ -2279,16 +2253,18 @@ vx_curcell:
     jbe .w
     mov cx, CUR_GW
 .w:
-    mov [vx_cw], cx
-    mov cx, [vx_y]
-    sub cx, bx
+    mov dx, [vx_y]
+    sub dx, bx
     jle .none
-    cmp cx, CUR_GH
+    cmp dx, CUR_GH
     jbe .h
-    mov cx, CUR_GH
+    mov dx, CUR_GH
 .h:
-    mov [vx_ch], cx
-    clc
+    mov [vx_cx], ax             ; ...stored only now, the four together: they
+    mov [vx_cy], bx             ; are ALSO the save-under's cell (vx_currest),
+    mov [vx_cw], cx             ; which a cell wholly off the display leaves
+    mov [vx_ch], dx             ; alone (size pass vsp1: vx_cursave copied the
+    clc                         ; four into a second set of words)
     ret
 .none:
     stc
@@ -2328,28 +2304,20 @@ vx_cursave:
     inc bx
     dec dx
     jnz .row
-    mov byte [vx_cursaved], 1
-    mov ax, [vx_cx]
-    mov [vx_scx], ax
-    mov ax, [vx_cy]
-    mov [vx_scy], ax
-    mov ax, [vx_cw]
-    mov [vx_scw], ax
-    mov ax, [vx_ch]
-    mov [vx_sch], ax
-    ret
+    mov byte [vx_cursaved], 1   ; (the cell stays in vx_cx..vx_ch, which only
+    ret                         ; the next cell to go down overwrites)
 
 vx_currest:
     mov si, vx_cursave_b
-    mov bx, [vx_scy]
-    mov dx, [vx_sch]
+    mov bx, [vx_cy]
+    mov dx, [vx_ch]
 .row:
-    mov ax, [vx_scx]
+    mov ax, [vx_cx]
     push dx                     ; (vx_addr keeps BX)
     push si
     call vx_addr                ; ES:DI = VRAM
     pop si
-    mov cx, [vx_scw]
+    mov cx, [vx_cw]
     cmp byte [vx_bpp], 8
     jne .w
 .b:
@@ -3043,8 +3011,7 @@ vxp_fontrun:
     add bx, bx                  ; own lookup, once a run
     mov di, [vx_pal16+bx]
     mov [vx_fw], di
-    mov bl, ah
-    xor bh, bh
+    mov bl, ah                  ; (BH is still 0: AL is a colour, under 128)
     add bx, bx
     mov di, [vx_pal16+bx]
     mov [vx_bw], di
@@ -3164,17 +3131,19 @@ vx_dac16:
 ; =============================================================================
 vx_tab:                         ; the attach answer (VXS_*)
     dw vx_prim                  ; VXS_ENT
-    db 8                        ; VXS_BPP
+vx_bpp:                         ; what the kernel is told: 8 or 16 - THE
+    db 8                        ; VXS_BPP the attach answers with, one byte
     db 0
-    dw 0                        ; VXS_X
-    dw 0                        ; VXS_Y
+vx_x:                           ; the chosen mode's geometry - VXS_X and VXS_Y,
+    dw 0                        ; the same words the attach answers with
+vx_y:                           ; (vx_publish wrote both copies alike until
+    dw 0                        ; size pass vsp1)
     dw 0                        ; VXS_MODE
-%if $ - vx_tab != VXS_SIZE
+%if $ - vx_tab != VXS_SIZE || vx_bpp - vx_tab != VXS_BPP || vx_x - vx_tab != VXS_X || vx_y - vx_tab != VXS_Y
   %error "vx_tab has drifted from vxabi.inc's VXS_* layout"
 %endif
 
 vx_win      dw 0xFFFF           ; the window 4F05h last set (none)
-vx_bpp      db 8                ; what the kernel is told: 8 or 16
 vx_wsel     dw VX_WSEG          ; window A as the CPU loads it: A000h, or the
                                 ; selector kern_mega hands VXV_PM
 vx_split    db 0                ; 1: a split-window card (120.11.1): every
@@ -3213,11 +3182,9 @@ vx_stktop   dw vx_rowbuf + 2048 ; ...whose top: the bounce while attach
 ; scroll's bounce, whose top is the stack the probe's int 10h calls hop onto
 ; (1,662 bytes of it): the bounce holds nothing until a mode is set.
 ; =============================================================================
-%ifdef PKG_MEGA
-VX_STK      equ 898 + 230        ; kern_mega's arm: the identification (120.20) is
-%else                           ; longer than the one byte attach had left
-VX_STK      equ 898
-%endif
+VX_STK      equ 898             ; on both arms: the attach code alone is under
+                                ; it, 4F00h's buffer below the bounce (size pass
+                                ; vsp1 - kern_mega's arm was 898 + 230)
 vx_once:
 ; -----------------------------------------------------------------------------
 ; vx_attach - DRVV_ATTACH: is there a VBE, and which of its modes is ours?
@@ -3256,6 +3223,7 @@ vx_attach:
     mov [vx_vver], ax           ; zeroed buffer
     mov ax, [si+VI_MEM]
     mov [vx_vmem], ax
+    cld                         ; (vx_ident's scan, and the copy below)
 %ifdef PKG_MEGA
 %ifndef VXNOBANK
     call vx_ident               ; which chip, if one whose bank register is
@@ -3269,7 +3237,6 @@ vx_attach:
     lds si, [si+VI_MODES]       ; DS:SI = the BIOS's list
     mov di, vx_list             ; ES:DI = our copy (ES = CS)
     mov cx, VX_LISTMAX
-    cld
 .lcopy:
     lodsw
     stosw
@@ -3367,13 +3334,13 @@ vx_offer:
     cmp ax, 0x0610
     jne .no
 .depthok:
-    mov dx, [vx_minfo+MI_XRES]  ; DX = the bytes a row needs (AL = the depth)
-    cmp al, 8
+    cmp al, 8                   ; (AL = the depth)
+    mov ax, [vx_minfo+MI_XRES]
+    mov dx, ax                  ; DX = the bytes a row needs
     je .bpsl8
     add dx, dx                  ; two bytes a pixel
 .bpsl8:
     ; the geometry
-    mov ax, [vx_minfo+MI_XRES]
     test al, 7
     jnz .no                     ; a multiple of 8 (SPEC.md 11.94)
     sub ax, VX_XMIN
@@ -3424,7 +3391,7 @@ vx_offer:
 ;            value written and 3CBh's bits 0 and 4 do); 5 = ATI Mach64GX
 ;            (CONFIG_CHIP_ID, port 6EECh, reads D7h). Every register and
 ;            index it touched is put back as found
-; clobbers: nothing
+; clobbers: DI (vx_attach loads it after)
 ; -----------------------------------------------------------------------------
 vx_ident:
     push ax
@@ -3485,16 +3452,11 @@ vx_ident:
     dec dx
     mov al, ch
     out dx, al
+    mov al, bl                  ; the five Trident IDs (ES = ours: attach's)
+    mov di, vx_tvids
+    mov cx, 5
+    repne scasb
     mov al, 2
-    cmp bl, 0x23
-    je .tv
-    cmp bl, 0x33
-    je .tv
-    cmp bl, 0x93
-    je .tv
-    cmp bl, 0xD3
-    je .tv
-    cmp bl, 0xE3
     je .tv
     mov dx, 0x03CC              ; S3: unlock, read CRTC 30h, put 38h/39h back
     in al, dx
@@ -3592,17 +3554,17 @@ vx_ident:
     pop bx
     pop ax
     ret
+vx_tvids    db 0x23, 0x33, 0x93, 0xD3, 0xE3
 %endif
 %endif
 
 vx_once_end:
 
     OS88_STATE
-vx_vbe      times 512 db 0      ; 4F00h's buffer while attach runs (above)
             times VX_STK - ($ - vx_once) db 0
 vx_stkend:
 %if vx_stkend - vx_once != VX_STK || (VX_STK & 1)
-  %error "vx_once's code and vx_vbe outgrew VX_STK"
+  %error "vx_once's code outgrew VX_STK"
 %endif
 vx_oss      dw 0                ; vx_int10's banked SS:SP and FLAGS
 vx_osp      dw 0
@@ -3646,9 +3608,7 @@ vx_p_org    dw 0                ; vid_ox, vid_oy: the current display's
 %if $ - vx_p_tabrow != VXB_SIZE - 2
   %error "the pointer bank has drifted from vxabi.inc's VXB_* layout"
 %endif
-vx_x        dw 0                ; the chosen mode's geometry
-vx_y        dw 0
-vx_bpsl     dw 0
+vx_bpsl     dw 0                ; the chosen mode's stride (X and Y: vx_tab)
 vx_depth    db 0                ; the mode's own depth: 8, 15 or 16 } ONE WORD:
 vx_wsh      db 0                ; ...and the window shift          } vx_publish
 %if vx_wsh != vx_depth + 1 || VM_WSH != VM_BPP + 1
@@ -3679,14 +3639,13 @@ vx_ix       dw 0
 vx_iy       dw 0
 vx_ip       dw 0
 vx_ip2      dw 0
+%if vx_irows != vx_iww + 2 || vx_ix != vx_irows + 2 || vx_iy != vx_ix + 2 || vx_ip != vx_iy + 2 || vx_ip2 != vx_ip + 2
+  %error "vxp_icon copies vx_iww..vx_ip2 with movsw, in this order"
+%endif
 vx_cx       dw 0
 vx_cy       dw 0
 vx_cw       dw 0
 vx_ch       dw 0
-vx_scx      dw 0
-vx_scy      dw 0
-vx_scw      dw 0
-vx_sch      dw 0
 vx_ctab     dw 0
 vx_x1       dw 0
 vx_bx0      dw 0                ; the S2 bodies' scratch
@@ -3698,7 +3657,6 @@ vx_bpstep   dw 0                ; VX_BLITP's plane step,
 vx_by       dw 0                ; its row's y
 vx_bph      db 0                ; and its left mask: x AND 7
 vx_bmask    db 0
-vx_b1adp    db 0
 vx_b1hm     db 0
 vx_fspan    db 0                ; VX_FONTRUN's copy of [font_span]
 vx_sstep    dw 0
@@ -3713,7 +3671,25 @@ vx_modes    times VX_NMODES * VM_SIZE db 0
 vx_rowbuf   times 2048 db 0     ; one row at the widest and deepest mode, the
                                 ; scroll's bounce - and while attach runs,
 vx_minfo    equ vx_rowbuf       ; 4F01h's 256 bytes at its foot,
-vx_list     equ vx_rowbuf + 256 ; the mode list's copy over them (vx_once)
+vx_list     equ vx_rowbuf + 256 ; the mode list's copy over them (vx_once),
+vx_vbe      equ vx_rowbuf - 488 ; and 4F00h's 512 bytes UNDER the bounce, over
+                                ; the four buffers below it and the bounce's
+                                ; first 24 (size pass vsp1). Each is written
+                                ; before it is read and none is live while
+                                ; 4F00h answers: vx_patbuf (VX_PAT), vx_pal16
+                                ; (vx_mkpal, from vx_attok), vx_cursave_b (the
+                                ; arrow), vx_modes (vx_offer, after the list is
+                                ; copied out) and vx_minfo (4F01h, after it).
+                                ; The 4F00h buffer was the once region's tail,
+                                ; which kern_mega's arm then had to lengthen
+                                ; by 230 bytes for vx_ident; 4F00h keeps the
+                                ; bounce above vx_rowbuf + 24 for its stack
+%if vx_vbe != vx_patbuf || vx_pal16 != vx_patbuf + 8 || vx_cursave_b != vx_pal16 + 32 || vx_modes != vx_cursave_b + CUR_GW * CUR_GH * 2 || vx_rowbuf != vx_modes + VX_NMODES * VM_SIZE
+  %error "4F00h's buffer is vx_patbuf..vx_modes and the bounce's foot, in this order"
+%endif
+%if vx_vbe + 512 > vx_minfo + 256 || vx_vbe + 512 > vx_list
+  %error "4F00h's buffer must end under the list's copy (its source may lie in the buffer)"
+%endif
 %if (vx_list + (VX_LISTMAX + 1) * 2) - vx_rowbuf > 2048 - 1024
   %error "the probe's buffers leave the attach's int 10h too little of the bounce"
 %endif
