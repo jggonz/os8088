@@ -7490,11 +7490,10 @@ dsk_f32_win:
     clc                         ; `jae` falls through exactly when it is SET
     jmp .out
 .load:
-    push ax                     ; the sector asked for, for the index
-    push dx
-    call dskw_flush_x           ; anything dirty goes back before the window
+    push ax                     ; the sector asked for, for the index (DX
+    call dskw_flush_x           ; is kept: kern_mega size pass 3, -2) -
+                                ; anything dirty goes back before the window
                                 ; moves (18.4), as dsk_fat_window does
-    pop dx
     pop ax
     mov si, ax                  ; DX:SI = the start, first the sector itself
     mov di, dx
