@@ -158,12 +158,12 @@ cpv_rbox:
     push dx
     push ax
     mov al, ah
-    xor ah, ah
-    call cpw_utoa
+    cbw                         ; (VBE's major and minor are small numbers:
+    call cpw_utoa               ; 1..3 and 0..2, under 128 - vsp1, -2)
     mov al, '.'
     stosb
     pop ax
-    xor ah, ah
+    cbw
     call cpw_utoa
     mov si, cpv_s_comma
     call cpw_strcat
@@ -1225,8 +1225,8 @@ cpv_geo:
     ret
 .planar:
     push bx
-    mov bl, al
-    xor bh, bh
+    cbw                         ; (a kind: under 128, and AX is an output)
+    xchg ax, bx
     mov cl, [cs:bx + cpv_pdep]  ; VGA and EGA 16 colours, the mono two
     shl bx, 1
     shl bx, 1
@@ -1405,12 +1405,11 @@ cpv_adap:
 ; its label). Keeps the rest
 cpv_arect:
     push bx
-    mov bl, al
-    xor bh, bh
+    cbw                         ; (a radio, 0..2)
+    xchg ax, bx
     mov ax, [cs:bx + cpv_arx]   ; AL = its left, AH = the next's
-    mov cl, ah
-    xor ah, ah
-    xor ch, ch
+    xor cx, cx
+    xchg cl, ah
     add ax, CPV_L + 16
     add cx, CPV_L + 16 - 1
     pop bx
@@ -2137,8 +2136,6 @@ cpv_s_test:     db 'Test...', 0
 cpv_s_keep:     db 'Keep', 0
 cpv_s_revert:   db 'Revert', 0
 cpv_s_novx:     db 'VESA Display is not loaded', 0
-%ifndef KERN_MEGA                   ; (SPEC.md 120.21: not on kern_mega)
-%endif
 cpv_s_nolist:   db 'No mode list from the driver', 0
 cpv_s_vbe:      db 'VBE ', 0
 cpv_s_mb:       db ' MB', 0

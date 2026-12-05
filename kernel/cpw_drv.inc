@@ -644,11 +644,9 @@ cpd_row:
     xor bp, bp
     jmp short .ic
 .rec:
-    mov al, [es:di + CWD_C_ICON]
-    cmp al, CWI16_N
-    jb .ic
-    mov al, CWI16_GEAR
-.ic:
+    mov al, [es:di + CWD_C_ICON]    ; (a slot: tools/cpwdat.py refuses a
+.ic:                                ; record whose icon is not one, and the
+                                    ; catalog is this image's own - vsp1)
     mov cx, CPD_XL + 4          ; (on a byte: cpw_icon's planar path)
     mov dx, [es:CPK_S_Y]
     inc dx
@@ -856,14 +854,10 @@ cpd_det:
     je .ic
     call cpw_cat
     jc .ic
-    mov bp, di
-.ic:
-    xor al, al                  ; --- the icon: the category's header icon
-    or bp, bp
-    jz .i1
-    mov al, [es:bp + CWD_C_CAT]
-    cmp al, CWC_N
-    jb .i1
+    mov bp, di                  ; --- the icon: the category's header icon
+    mov al, [es:di + CWD_C_CAT] ; (a CWC_* under CWC_N: tools/cpwdat.py
+    jmp short .i1               ; refuses any other, and the catalog is this
+.ic:                            ; image's own - vsp1)
     xor al, al
 .i1:
     mov bx, cpd_c32
