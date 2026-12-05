@@ -1190,12 +1190,12 @@ hbm_stage:
     push si
     push di
     dec cx                      ; room for the NUL
+    cld
 .copy:
-    mov al, [cs:si]
+    cs lodsb
     mov [di], al
     or al, al
     jz .done
-    inc si
     inc di
     loop .copy
     mov byte [di], 0
@@ -2212,14 +2212,14 @@ hbm_tty:
     push ax
     push bx
     push si
+    cld
 .ch:
-    mov al, [cs:si]
+    cs lodsb
     or al, al
     jz .out
     mov ah, 0x0E
     mov bx, 0x0007
     int 0x10
-    inc si
     jmp short .ch
 .out:
     pop si
@@ -2392,10 +2392,12 @@ hbm_hfree:
 ; nothing for it. It is MODULE data, so the whole feature is resident-free.
 hbm_sweep:
     mov word [si], 0
-    CSDO mov byte [CSEG hbm_swn], 0
+    CSDO_ON
+    mov byte [CSEG hbm_swn], 0
 %ifdef HBM_KEEPS
-    CSDO mov word [CSEG hbm_kept], 0 ; ...and nothing kept yet (51.2.5)
+    mov word [CSEG hbm_kept], 0 ; ...and nothing kept yet (51.2.5)
 %endif
+    CSDO_OFF
     xor cx, cx
 .row:
     mov al, cl
@@ -3219,12 +3221,15 @@ hbm_dosrun:
     mov si, hbm_dosrec + KDH_NAME
     mov di, api_name
     mov cx, 13
+    push ds                     ; ES = the kernel's (nothing below reads ES
+    pop es                      ; as the image's: step 3c is done)
+    cld
 .nm:
-    mov al, [cs:si]             ; ...and BYTE BY BYTE, not `movsb`: a module's
-    mov [di], al                ; own data is CS-relative (SPEC.md 2.8.6) and
-    inc si                      ; a repeated string op with a segment override
-    inc di                      ; loses the prefix to an interrupt on an 8086
-    loop .nm
+    cs movsb                    ; ...and ONE BYTE A TURN, not `rep cs movsb`:
+    loop .nm                    ; a module's own data is CS-relative (SPEC.md
+                                ; 2.8.6) and a REPEATED string op with a
+                                ; segment override loses the prefix to an
+                                ; interrupt on an 8086
     mov si, api_name
     mov bp, dskw_stat_x         ; ...and BY NAME off the directory (SPEC.md
     call hbm_cb                 ; 18.4), not out of the global listing: one

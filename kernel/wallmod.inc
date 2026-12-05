@@ -1309,10 +1309,10 @@ wl_walk:
 wl_cd:
     push di
     mov di, cp_sbuf + 15
+    cld
 .c:
-    mov al, [cs:si]
+    cs lodsb
     mov [di], al
-    inc si
     inc di
     or al, al
     jnz .c

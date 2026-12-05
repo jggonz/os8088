@@ -474,13 +474,13 @@ stm_take:
 .room:
     mov al, [cs:stm_n]
     call stm_ent                ; CS:DI = the next entry
-    mov al, [cs:stm_vol]
-    CSDO mov [CSEG di+STE_VOL], al ; (STE_RUN is stm_census's)
     push si
     push di
     push es                     ; the 8.3 name: image to image
     PUSH_CSDATA
     pop es
+    mov al, [cs:stm_vol]
+    mov [es:di+STE_VOL], al     ; (STE_RUN is stm_census's)
     mov si, stm_find
     add di, STE_FILE
     mov cx, 13
@@ -565,10 +565,10 @@ stm_kname:
     push ax
     push di
     mov di, assoc_doc
+    cld
 .c:
-    mov al, [cs:si]
+    cs lodsb
     mov [di], al
-    inc si
     inc di
     or al, al
     jnz .c
@@ -713,21 +713,21 @@ stm_layout:
     jae .wok
     mov dl, al
 .wok:
+    mov dh, 0                   ; DX = the stride
+    mov ax, dx                  ; the save-under's row: the panel's bytes,
+    inc ax                      ; the shadow's and the misalignment byte,
+    inc ax                      ; every plane - read FIRST, so that one run
+    push dx                     ; stores all four
+    mul word [vid_planes_w]
+    pop dx
     CSDO_ON
     mov [CSEG stm_stride], dl
-    mov dh, 0
     mov [CSEG stm_stridew], dx
+    mov [CSEG stm_rowb], ax
     mov cl, 3
     shl dx, cl
     mov [CSEG stm_w], dx
     CSDO_OFF
-    push dx
-    mov ax, [cs:stm_stridew]    ; the save-under's row: the panel's bytes,
-    inc ax                      ; the shadow's and the misalignment byte,
-    inc ax                      ; every plane
-    mul word [vid_planes_w]
-    CSDO mov [CSEG stm_rowb], ax
-    pop dx
     ; --- x: under the title, on the byte grid, inside the primary --------------
     mov ax, [cs:stm_cellx]
     and al, 0xF8
@@ -778,10 +778,8 @@ stm_layout:
     ja .page                    ; more than fit: a pager, and a page
     cmp ah, STM_PGMAX
     ja .page
-    CSDO_ON
-    mov [CSEG stm_shown], ah    ; all of them, and no pager
-    mov byte [CSEG stm_paged], 0
-    CSDO_OFF
+    mov al, ah                  ; all of them...
+    mov ah, 0                   ; ...and no pager
     jmp short .nok
 .page:
     xchg ax, bx                 ; the rows again, less the pager's
@@ -800,12 +798,11 @@ stm_layout:
     jnz .pone
     inc ax                      ; never a page of none
 .pone:
+    mov ah, 1                   ; ...and a pager
+.nok:                           ; AL = the Apps shown, AH = whether paged
     CSDO_ON
     mov [CSEG stm_shown], al
-    mov byte [CSEG stm_paged], 1
-    CSDO_OFF
-.nok:
-    CSDO_ON
+    mov [CSEG stm_paged], ah
     mov byte [CSEG stm_top], 0
     ; --- the slabs, top down --------------------------------------------------
     mov di, stm_sl
@@ -889,10 +886,9 @@ stm_len:
 ; DX = its y: write it, DI and DX past it; AH = 0 on the way out.
 ; clobbers AX, BX
 stm_addsl:
-    CSDO_ON
+    CSDO_ON                     ; (one run: nothing below reads DS)
     mov [CSEG di+SL_KIND], ax   ; SL_KIND, then SL_PARAM
     mov [CSEG di+SL_FLAGS], ch
-    CSDO_OFF
     mov bx, [cs:stm_ly]
     mov ah, 0
     cmp al, SK_PAGE
@@ -901,7 +897,6 @@ stm_addsl:
 .ht:
     add bx, ax
     mov al, [cs:bx+LY_HT]
-    CSDO_ON
     mov [CSEG di+SL_H], al
     mov [CSEG di+SL_Y], dx
     CSDO_OFF
@@ -1058,6 +1053,8 @@ stm_drawall:
 ; inside the frame when highlighted, then put in the pen's polarity.
 ; preserves every register
 ; -----------------------------------------------------------------------------
+STM_SHI     equ 15              ; the pushed AX's high byte, off SP below:
+                                ; eight pushes, AX the first
 stm_slab:
     push ax
     push bx
@@ -1066,21 +1063,22 @@ stm_slab:
     push si
     push di
     push bp
-    push es
-    CSDO mov [CSEG stm_hi], ah
+    push es                     ; (AH, the highlight, is read off this
+                                ; frame at .framed: STM_SHI)
     mov ah, SL_SIZE
     mul ah
     add ax, stm_sl
     xchg bx, ax                 ; CS:BX = the slab
     PUSH_CSDATA
-    pop es                      ; ES = the image, for every stosb below
+    pop es                      ; ES = the image, for every stos below
     mov al, [cs:bx+SL_H]
     mul byte [cs:stm_stride]
-    xchg cx, ax                 ; CX = the band's bytes
-    CSDO mov [CSEG stm_bn], cx
+    cld
+    mov di, stm_bn
+    stosw                       ; [stm_bn] = the band's bytes...
+    xchg cx, ax                 ; ...and CX
     mov di, stm_band
     xor al, al
-    cld
     rep stosb
     mov si, [cs:stm_ly]         ; CS:SI = the layout, for every composer
     mov al, [cs:bx+SL_KIND]
@@ -1090,8 +1088,10 @@ stm_slab:
     call [cs:di+stm_ctab]       ; the slab's composer, by SK_*
 .framed:
     call stm_frame              ; the frame's two columns, every row
-    cmp byte [cs:stm_hi], 0
-    je .pol
+    mov bp, sp                  ; the caller's AH, in the frame pushed at
+    cmp byte [bp+STM_SHI], 0    ; the head (BP is free until .blit sets it):
+    je .pol                     ; a byte cell written at every slab for this
+                                ; one read was dropped (kern_mega size pass 3)
     mov cx, [cs:stm_bn]         ; highlighted: invert INSIDE the frame
     mov di, stm_band
     CSDO_ON
@@ -1489,11 +1489,11 @@ stm_text:
     dec cx
     sub cx, dx                  ; CX = the cells left
     jbe .out
+    cld
 .ch:
-    mov al, [cs:si]
+    cs lodsb
     or al, al
     jz .out
-    inc si
     sub al, 32
     cmp al, 126 - 32
     jbe .gl
@@ -1559,21 +1559,22 @@ stm_count:
     inc di
 .one:
     mov si, stm_s_act
-    call stm_cat
-    CSDO mov byte [CSEG di], 0
+    call stm_cat                ; ...and its NUL ends the line
     pop di
     mov si, stm_cnt
 .r:
     ret
 
-; stm_cat - append the image's string at SI to DI (no NUL). clobbers AL, SI
+; stm_cat - append the image's string at SI to DI, its NUL too, and leave DI
+; ON the NUL: the next append writes over it, and the last one's ends the
+; line. clobbers AL, SI
 stm_cat:
     CSDO_ON
 .c:
     mov al, [cs:si]
+    mov [CSEG di], al
     or al, al
     jz .r
-    mov [CSEG di], al
     inc si
     inc di
     jmp short .c
@@ -1602,20 +1603,15 @@ stm_cat:
 ; clobbers: AX, BX, CX, DX, SI
 ; -----------------------------------------------------------------------------
 stm_loop:
+    mov al, [mouse_btn]         ; AL = 1 when the button is released already:
+    and al, 1                   ; wait for the click, and drain it when the
+    xor al, 1                   ; menu closes; 0 when it is still down
     CSDO_ON
     mov word [CSEG stm_sel], 0xFFFF
     mov word [CSEG stm_lastx], 0xFFFF ; nowhere: the first pass tracks
-    xor ax, ax
     mov [CSEG stm_stk], al
     mov [CSEG stm_stky], al
     CSDO_OFF
-    test byte [mouse_btn], 1
-    jnz .arrow
-    CSDO_ON
-    inc byte [CSEG stm_stk]     ; released already: wait for the click
-    inc byte [CSEG stm_stky]    ; ...and drain it when the menu closes
-    CSDO_OFF
-.arrow:
     SMK cur_unlazy              ; any deferred hide spent, then the arrow
     SMK cursor_show             ; drawn where the pointer is
 .poll:
@@ -2165,7 +2161,6 @@ stm_ndesk:  db 0                ; ...and stm_nvis, the word stm_census writes
 stm_nvis:   db 0
 stm_nsl:    db 0
 stm_vol:    db 0
-stm_hi:     db 0
 stm_stk:    db 0
 stm_stky:   db 0                ; the stay-up click happened: drain it
 stm_lastx:  dw 0                ; where the arrow was last drawn

@@ -114,12 +114,26 @@ ascw_flush_x:
 
     ; --- 2. where the user is, banked, and the volume's root ---------------
     mov al, [disk_drive]
+%ifdef KERN_MEGA                ; kern_mega: read first, then ONE run (a CSDO
+    mov cx, [dsk_cwd]           ; is a far call there; CX and DX are dead:
+ %ifdef OS88_FAT32              ; nothing reads either before it is written)
+    mov dx, [dsk_cwd+2]         ; ...whole (SPEC.md 19.12.3)
+ %endif
+    CSDO_ON
+    mov [CSEG bp+asw_udrv-asw_v], al
+    mov [CSEG bp+asw_ucwd-asw_v], cx
+ %ifdef OS88_FAT32
+    mov [CSEG bp+asw_ucwh-asw_v], dx
+ %endif
+    CSDO_OFF
+%else
     CSDO mov [CSEG bp+asw_udrv-asw_v], al
     mov ax, [dsk_cwd]
     CSDO mov [CSEG bp+asw_ucwd-asw_v], ax
-%ifdef OS88_FAT32
+ %ifdef OS88_FAT32
     mov ax, [dsk_cwd+2]         ; ...whole (SPEC.md 19.12.3)
     CSDO mov [CSEG bp+asw_ucwh-asw_v], ax
+ %endif
 %endif
     mov ax, ASW_KB              ; --- 3. the work claim ---
     mov bx, MEM_K_ASC

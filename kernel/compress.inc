@@ -175,6 +175,31 @@ ksg_es_MEGA_SEL_K5:
     mov es, ax
     pop di
     ret
+; KSEGD's doors (diskops.inc): one `KSEG es, src, slot` each, for a src
+; loaded at three sites or more. AX, DI and FLAGS kept
+ksg_es_clo:                     ; KSEG es, [clo_seg], MEGA_SEL_K4
+    push ax
+    mov ax, [clo_seg]
+    jmp short ksg_es_k4d
+ksg_es_cmzb:                    ; KSEG es, [cs:cmz_b], MEGA_SEL_K4
+    push ax
+    mov ax, [cs:cmz_b]
+ksg_es_k4d:
+    call ksg_es_MEGA_SEL_K4
+    pop ax
+    ret
+ksg_es_jwin:                    ; KSEG es, [cs:cmz_jwin], MEGA_SEL_K0
+    push ax
+    mov ax, [cs:cmz_jwin]
+    call ksg_es_MEGA_SEL_K0
+    pop ax
+    ret
+ksg_es_cmzo:                    ; KSEG es, [cs:cmz_o], MEGA_SEL_K1
+    push ax
+    mov ax, [cs:cmz_o]
+    call ksg_es_MEGA_SEL_K1
+    pop ax
+    ret
     KSG_ROW ds, MEGA_SEL_K0
     KSG_ROW ds, MEGA_SEL_K1
     KSG_ROW ds, MEGA_SEL_K4
@@ -682,7 +707,7 @@ cmz_tio:
     mov ax, es                  ; through MEGA_SEL_K3, the output's own K1
     KPARA                       ; coming back off the stack unmoved
     sub ax, 8
-    KSEG es, ax, MEGA_SEL_K3
+    KSEGX es, MEGA_SEL_K3       ; (AX: the pop below)
     pop ax
 %else
     mov si, es
@@ -755,7 +780,7 @@ cmz_move:
     jcxz .d
     mov ax, si
     call .norm
-    KSEG ds, ax, MEGA_SEL_K0
+    KSEGX ds, MEGA_SEL_K0       ; (AX: two lines down)
     mov si, dx
     mov ax, es
     push ds
@@ -763,7 +788,7 @@ cmz_move:
     mov ax, di
     call .norm
     pop ds
-    KSEG es, ax, MEGA_SEL_K1
+    KSEGX es, MEGA_SEL_K1       ; (AX: two lines down)
     mov di, dx
     mov ax, cx
     cmp ax, 0x8000
@@ -944,7 +969,7 @@ cmz_oslide:
     push ax                     ; kern_mega: ES:-8 as a granule back, 120 on,
     KPARA                       ; through MEGA_SEL_K3 - and K1 itself back
     sub ax, 8                   ; off the stack, never re-aimed
-    KSEG es, ax, MEGA_SEL_K3
+    KSEGX es, MEGA_SEL_K3       ; (AX: the pop below)
     mov di, 120
     rep movsb
     pop ax
@@ -1700,7 +1725,7 @@ cmz_compress:
     ; --- a PACKAGE keeps a clear prefix (SPEC.md 22.22.1) ------------------
     cmp word [fm_ftype], 1
     jne .notpkg
-    KSEG es, [cs:cmz_b], MEGA_SEL_K4
+    KSEGD es, [cs:cmz_b], MEGA_SEL_K4, ksg_es_cmzb
     call cmz_pkg                ; CF=1 with AX = the string; else [cs:cmz_x]
     jc .rsay
 .notpkg:
@@ -2081,7 +2106,7 @@ cmz_uncomp:
     CSDO mov [CSEG cmz_b], dx
     call cmz_uread              ; a package is not a container, so this is the
     jc .rferr                   ; same transparent read doing a plain one
-    KSEG es, [cs:cmz_b], MEGA_SEL_K4
+    KSEGD es, [cs:cmz_b], MEGA_SEL_K4, ksg_es_cmzb
     mov al, [es:LD_H_FLAGS]
     test al, 8
     jz .rplain                  ; ...and this is where a plain package leaves
@@ -2189,7 +2214,7 @@ cmz_uread:
     mov ax, 1024                ; the claim as a 32-BIT byte count: 66 KB is
     mul word [cs:cmz_k]         ; over 64K and the capacity test is 32-bit
     xchg cx, ax
-    KSEG es, [cs:cmz_b], MEGA_SEL_K4
+    KSEGD es, [cs:cmz_b], MEGA_SEL_K4, ksg_es_cmzb
     xor bx, bx                  ; a compressed file wants seg:0 and every
                                 ; caller in the tree hands over a claim's base
     mov si, fm_onam
@@ -2630,22 +2655,22 @@ cmz_jloop:
     jne .dec
     push ds                     ; STORED: copied into the output block and
     push es                     ; written from there, NOT out of the window -
-    KSEG ds, ax, MEGA_SEL_K0    ; a record starts anywhere in the window, and a
-    KSEG es, [cs:cmz_o], MEGA_SEL_K1 ; write is DMA from a 512-aligned base or it
+    KSEGX ds, MEGA_SEL_K0       ; a record starts anywhere in the window, and a
+    KSEGD es, [cs:cmz_o], MEGA_SEL_K1, ksg_es_cmzo ; write is DMA from a 512-aligned base or it
     xor di, di                  ; can straddle a 64KB page (CMZ_JHP's note).
     mov cx, [cs:cmz_jnn]        ; 32KB of rep movsb is ~0.1s against the
     cld                         ; floppy's seconds
     rep movsb
     pop es
-    pop ds
-    jmp short .out
+    pop ds                      ; (AX, which KSEGX spent, is next written by
+    jmp short .out              ; .out's cmz_jsum, which reads none)
 .bad:                           ; HERE, in the middle of the eleven jumps to
     jmp cmz_jbad                ; it, so every one of them is a short jcc
 .dec:
     CMZ_TRACK 1                 ; the decode draws nothing
     push ds
     KSEG ds, ax, MEGA_SEL_K0
-    KSEG es, [cs:cmz_o], MEGA_SEL_K1
+    KSEGD es, [cs:cmz_o], MEGA_SEL_K1, ksg_es_cmzo
     xor di, di                  ; lz_decomp_x's precondition
     xor bx, bx
     mov cx, [cs:cmz_js]
@@ -2669,7 +2694,7 @@ cmz_jloop:
     cmp dx, [es:di+8]
     jne .bad                    ; a damaged copy
     CMZ_GO dst                  ; --- out it goes ------------------------
-    KSEG es, [cs:cmz_o], MEGA_SEL_K1
+    KSEGD es, [cs:cmz_o], MEGA_SEL_K1, ksg_es_cmzo
     xor bx, bx
     mov cx, [cs:cmz_jnn]
     mov si, fm_ebuf
@@ -2859,17 +2884,17 @@ cmz_jcp13:
 ; cmz_cs13 - 13 bytes from CS:SI to DS:DI: a name of this image's out to where
 ;            the file layer or the file dialog reads it. clobbers: SI DI
 cmz_cs13:
-    push ax
     push cx
+    push es
+    push ds
+    pop es
     mov cx, 13
+    cld
 .c:
-    mov al, [cs:si]
-    inc si
-    mov [di], al
-    inc di
-    loop .c
+    cs movsb                    ; a byte a turn: `rep` with a segment override
+    loop .c                     ; loses the prefix to an interrupt on an 8086
+    pop es
     pop cx
-    pop ax
     ret
 
 ; cmz_jname - the result's name must be free, and so must the temporary's;
@@ -2981,7 +3006,7 @@ cmz_jslice:
 ; cmz_jat - ES:DI = the input window at its read position ([cmz_jwin]:
 ;           [cmz_jpos]). clobbers: ES, DI
 cmz_jat:
-    KSEG es, [cs:cmz_jwin], MEGA_SEL_K0
+    KSEGD es, [cs:cmz_jwin], MEGA_SEL_K0, ksg_es_jwin
     mov di, [cs:cmz_jpos]
     ret
 
@@ -3006,7 +3031,7 @@ cmz_jneed:
     push ds
     mov cx, [cs:cmz_javl]
     mov si, [cs:cmz_jpos]
-    KSEG es, [cs:cmz_jwin], MEGA_SEL_K0
+    KSEGD es, [cs:cmz_jwin], MEGA_SEL_K0, ksg_es_jwin
     push es
     pop ds
     mov di, cx                  ; what is left moves to the floor - but so that
@@ -3033,7 +3058,7 @@ cmz_jneed:
     cmp byte [cs:cmz_jeof], 0
     jne .short
     CMZ_GO src
-    KSEG es, [cs:cmz_jwin], MEGA_SEL_K0
+    KSEGD es, [cs:cmz_jwin], MEGA_SEL_K0, ksg_es_jwin
     mov bx, [cs:cmz_jpos]
     add bx, [cs:cmz_javl]       ; a multiple of 512, by the compaction
     mov cx, CMZ_JRD
@@ -3149,8 +3174,7 @@ cmz_jmsg:
     pop es
     mov di, cmz_buf
 .p:
-    mov al, [cs:si]
-    inc si
+    cs lodsb                    ; (DF clear: the stosb below needs it so)
     or al, al
     jz .n
     stosb
@@ -3243,7 +3267,7 @@ cmz_jsusp:
 cmz_jsave:
     push ds
     push es
-    KSEG es, [cs:cmz_b], MEGA_SEL_K4
+    KSEGD es, [cs:cmz_b], MEGA_SEL_K4, ksg_es_cmzb
     PUSH_CSDATA
     pop ds
     mov si, cmz_jst
@@ -3454,7 +3478,7 @@ cmz_jline:
     or al, al
     mov si, cmz_s_jkeys
     jnz .one
-    KSEG es, [clo_seg], MEGA_SEL_K4
+    KSEGD es, [clo_seg], MEGA_SEL_K4, ksg_es_clo
     mov si, cmz_s_put
     call clo_cat
     mov si, CMZ_HSEL   ; the part's name, with the missing one's
@@ -3804,7 +3828,7 @@ cmz_hdr:
     and bx, 0FE00h
     add bx, ax                  ; R + file
     jc .no
-    KSEG es, [cs:cmz_b], MEGA_SEL_K4
+    KSEGD es, [cs:cmz_b], MEGA_SEL_K4, ksg_es_cmzb
     mov cx, [es:LD_H_IMG]
     add cx, [es:LD_H_BSS]       ; cmz_pkg proved this is under
     add cx, 511                 ; APP_MAX_SIZE, so neither add can carry
