@@ -430,15 +430,13 @@ mega_enterf:
     ; (MEM_K_MTBL), laid out exactly as above 1MB - the GDT at its base, the
     ; LDT on it, the IDT after. No pool and `.cold` stays low: mega_xminit and
     ; mega_coldupf already refuse a machine this small. It was mega_tlowf's,
-    ; far-called from the gate (kern_mega size pass 2)
-    push bx
-    push bp
+    ; far-called from the gate (kern_mega size pass 2). BX and BP are not
+    ; kept: nothing below reads either before writing it, and mega_enter's
+    ; contract loses both (kern_mega size pass 3)
     mov ax, [mega_tblkb]            ; (mega_layoutf sized it, refusing)
     mov bx, MEM_K_MTBL
     mov bp, mem_claim_hi_x          ; TOP-DOWN, pinned
     call COLD_SEG:wm_cbd            ; DX = the block
-    pop bp
-    pop bx
     jc .tmem                        ; (no room: nothing changed)
     mov ax, dx                      ; DX:AX = its linear base
     shl ax, 4
@@ -893,9 +891,8 @@ mega_swc:                           ; ovlchk: builds its own far frame
                                     ;   with the label os88ovlchk wants named
                                     ;   (size pass 18: it was a `sub` of
                                     ;   mega_swv then a read at +mega_swv, -6)
-    mov bx, MEGA_SEL_LOW0
+    mov bx, MEGA_SEL_LOW0           ; (BH = 0 with it)
     mov ds, bx
-    xor bh, bh
     mov bl, al
     shl bx, 2
     mov si, [bx + 2]                ; SI:BX = the IVT's
@@ -921,10 +918,9 @@ mega_swc:                           ; ovlchk: builds its own far frame
     mov di, sp
     push ss
     pop es
-    mov bx, MEGA_SEL_KDATA
+    mov bx, MEGA_SEL_KDATA          ; (BH = 0 with it)
     mov ds, bx
     mov bl, al
-    xor bh, bh
     call COLD_SEG:mega_idt_gatef    ; (clobbers AX, CX, DX, SI)
     pop bx                          ; the gate's offset...
     pop si                          ; ...and its selector: SI:BX, as above
@@ -935,6 +931,9 @@ mega_swc:                           ; ovlchk: builds its own far frame
     pop cx
     jmp short .st                   ; (size pass 18: popped, not read, and
                                     ;   one store pair for both arms: -15)
+%if MEGA_SEL_LOW0 > 0xFF || MEGA_SEL_KDATA > 0xFF
+ %error "mega_swc takes BH = 0 from the selector it loads into BX"
+%endif
 
 ; mega_i21 - IDT 21h (SPEC.md 124.31.2, (d1)): IRQ1 when the master PIC has
 ; it in service or the kernel raised it (mega_kwd); else a package's own
@@ -999,9 +998,9 @@ mega_swok:
     and si, 0xFFF8
     mov ax, MEGA_SEL_LDTD
     mov ds, ax
-    mov ax, [si + 4]
-    and ah, 0x98                    ; present, a segment, executable
-    cmp ah, 0x98
+    mov al, [si + 5]
+    and al, 0x98                    ; present, a segment, executable
+    cmp al, 0x98
     pop si
     pop ax
     pop ds                          ; (POP writes no flag: the compare's
@@ -1302,15 +1301,12 @@ mega_kdrain:
 ; for IRQ12. 40:97's low bits follow, as the ROM keeps them.
 section .mega                   ; protected mode only (KERN-MEGA-SEGMENTS-PLAN)
 mega_leds:
-    mov al, [0x17]
-    shr al, 4
-    and al, 7
-    mov ah, al
-    mov al, [0x97]
-    and al, 0xF8
-    or al, ah
-    mov [0x97], al
-    call mm_kbw
+    mov ax, [0x16]                  ; (AH = 40:17, which is all it wants)
+    shr ah, 4
+    and ah, 7
+    and byte [0x97], 0xF8
+    or [0x97], ah
+    call mm_kbw                     ; (AL is not its input)
     jnz .out
     mov al, 0xED
     out 0x60, al
@@ -2027,8 +2023,29 @@ mega_i16:
     cmp bl, 0x02
     je .shift
     cmp ah, 0x05                    ; (05h only - 15h is no function here)
-    je .put
-    jmp .out
+    jne .out                        ; (the store falls in, and the readers
+                                    ; follow the iret: kern_mega size pass 3)
+.put:
+    mov bx, [0x1C]
+    mov si, bx
+    inc si
+    inc si
+    cmp si, [0x82]
+    jb .pw
+    mov si, [0x80]
+.pw:
+    cmp si, [0x1A]
+    mov al, 1                       ; AL = 1: full
+    je .out
+    mov [bx], cx
+    mov [0x1C], si
+    xor al, al
+.out:
+    pop ds
+    pop si
+    pop bx
+    pop bp
+    iret
 .get:
     cli
     mov bx, [0x1A]
@@ -2070,27 +2087,6 @@ mega_i16:
     jne .out
     mov ah, [0x18]
     jmp .out
-.put:
-    mov bx, [0x1C]
-    mov si, bx
-    inc si
-    inc si
-    cmp si, [0x82]
-    jb .pw
-    mov si, [0x80]
-.pw:
-    cmp si, [0x1A]
-    mov al, 1                       ; AL = 1: full
-    je .out
-    mov [bx], cx
-    mov [0x1C], si
-    xor al, al
-.out:
-    pop ds
-    pop si
-    pop bx
-    pop bp
-    iret
 
 ; -----------------------------------------------------------------------------
 ; the BIOS's software services, 10h-1Fh: sixteen stubs of five bytes, each
@@ -2564,10 +2560,10 @@ mega_fkill:
     cmp bx, 16
     jae .ret
     mov cl, bl
-    mov ax, MEGA_FKVEC
+    inc cx                          ; (CL = BL + 1, at most 16: the vector's
+    mov ax, MEGA_FKVEC              ; bit is the last one out, into CF)
     shr ax, cl
-    test al, 1
-    jz .ret
+    jnc .ret
 .vok:
     cmp word [sch_rbusy], 0         ; the rate hook in flight, or the
     jne .ret                        ; scheduler locked ([sch_lock], the next)
@@ -2869,15 +2865,12 @@ mega_fown:
     test byte [di+I_KIND], KIND_PKG
     jz .n
     cmp [di+I_SPTR], dx
-    je .y
+    je .ok
 .n:
     add di, I_RECSZ
     cmp di, inst_tab + INST_MAX * I_RECSZ
     jb .l
     stc
-    ret
-.y:
-    clc
     ret
 
 ; mega_fkmsg_mk - the toast, "NAME vv at cccc:iiii", into mega_fkmsg, and
@@ -2917,7 +2910,8 @@ mega_fkmsg_mk:
     stosb
     mov ax, [bp+24]
     call mega_bhex4
-    mov byte [es:di], 0
+    xor al, al
+    stosb
     mov byte [es:mega_fktm], 1
 %ifdef MEGA_E9
     mov si, mega_mclo
