@@ -294,7 +294,10 @@ vx_boot_x:
 ; that call returns, and mem_unblob gives it back with the rest of `.boot3`.
 ; It reaches the driver as DX:SI, DX being B3_SEG (CS there).
 ; -----------------------------------------------------------------------------
-vx_blk:
+; VX_BLKTAB - the table's words, written once and expanded twice: here in
+; `.boot3` for the boot's attach, and in CTRL.DRV (ctrl.inc's cp_vx_blk) for
+; the run-time one (SPEC.md 120.14). Neither copy is resident.
+%macro VX_BLKTAB 0
     dw VX_ABI_VER                   ; VXB_VER
     dw vid_vxrow                    ; VXB_TABROW (viddet.inc: vid_tab's row 4)
     dw vx_ep                        ; VXB_EP (vx_bpp follows it)
@@ -325,6 +328,9 @@ vx_blk:
     dw vx_kret                      ; VXB_KRET (an address, not a cell)
     dw vx_null                      ; VXB_NULL (likewise)
     dw font_last                    ; VXB_FONTLIM (font_span follows)
+%endmacro
+vx_blk:
+    VX_BLKTAB
 %if $ - vx_blk != VXB_SIZE
   %error "vx_blk has drifted from vxabi.inc's VXB_* layout"
 %endif
