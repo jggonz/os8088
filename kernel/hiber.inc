@@ -5276,6 +5276,32 @@ hbm_wake:
     and al, 0xFF & ~MOU_P2KIRQ  ; desktop never runs with its keyboard masked
     out 0x21, al
     popf
+%ifndef KERN_MEGA
+    ; --- ...AND THE 8086 PS/2'S MOUSE, THROUGH ITS ROM (SPEC.md 9.9.10). The
+    ; image's [mou_p2bio] is from before step 6's mouse_unhook, whose C200 BH=0
+    ; stopped it, and a DOS program may have named a handler of its own since:
+    ; so the ROM is told again, the whole of mou_p2bi's sequence (`.ovl`, gone
+    ; by now). A refusal leaves the keyboard mouse's road, as at boot
+    cmp byte [mou_p2bio], 1
+    jne .nobio
+    mov ax, 0xC205
+    mov bh, 3
+    int 0x15
+    jc .biofail
+    mov ax, KERNEL_SEG
+    mov es, ax
+    mov bx, mou_p2_cb
+    mov ax, 0xC207
+    int 0x15
+    jc .biofail
+    mov ax, 0xC200
+    mov bh, 1
+    int 0x15
+    jnc .nobio
+.biofail:
+    mov byte [mou_p2bio], 2
+.nobio:
+%endif
     cmp byte [mou_p2], 0
     je .nop2
     ; **IRQ12 MASKED AT THE SLAVE FOR THE WHOLE RE-ARM** (KERN-MEGA-PLAN
