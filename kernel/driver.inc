@@ -5432,32 +5432,28 @@ section .modc                   ; **THE MACROS BELOW ARE IMAGE CODE, AND THIS
     mov di, %1 %+ _buf
     mov cx, CFG_SIGN
 %%sig:
-    mov al, [cs:si]
+    cs lodsb                    ; (`cs`: the image's, as above)
     stosb
-    inc si
     loop %%sig
     mov ax, CFG_GEN_V
     stosw
     mov si, %1 %+ _keys
     mov dx, CFG_NKEY
-%%rec:
-    mov ax, [cs:si]             ; key
+%%rec:                          ; CH = 0 throughout: every loop runs CX out
+    cs lodsw                    ; key
     stosw
-    mov al, [cs:si+2]           ; ver
-    stosb
-    mov al, [cs:si+3]           ; len
-    stosb
-    mov bl, [cs:si+4]           ; ...and the bytes themselves, which ARE the
-    xor bh, bh                  ; kernel's: drv_cfg is .bss and stays
+    cs lodsw                    ; AL = ver, AH = len
+    stosw
+    mov bl, [cs:si]             ; ...and the bytes themselves (+4), which ARE
+    xor bh, bh                  ; the kernel's: drv_cfg is .bss and stays
     add bx, drv_cfg
-    mov cl, [cs:si+3]
-    xor ch, ch
+    mov cl, ah
 %%cp:
     mov al, [bx]
     stosb
     inc bx
     loop %%cp
-    add si, CFG_KESZ
+    add si, CFG_KESZ - 4        ; (the two lodsw took four)
     dec dx
     jnz %%rec
     xor ax, ax
@@ -6753,6 +6749,42 @@ cp_fdnop:  dw cp_s_fdno         ; ...through this, which cp_flush_x reads cs:
 ; loader's canary still decides at every boot. So does a heap that cannot
 ; spare 18..36KB.
 ; -----------------------------------------------------------------------------
+%ifdef KERN_MEGA
+; cpc_k1dx / cpc_k0di - KSEG's kern_mega body, written once for cpc_fdtest's
+; three: AX = a selector over paragraph DX through MEGA_SEL_K1, or over DI
+; through K0. Every register but AX kept, FLAGS included (mega_kaimf's own
+; contract); a site is `push ax / call / mov sreg, ax / pop ax`, 7 bytes for
+; KSEG's 16 (kern_mega size pass 3)
+cpc_k1dx:
+    push di
+    mov ax, dx
+    mov di, MEGA_SEL_K1
+    jmp short cpc_kgo
+cpc_k0di:
+    push di
+    mov ax, di
+    mov di, MEGA_SEL_K0
+cpc_kgo:
+    call COLD_SEG:mega_kaimf
+    pop di
+    ret
+; CPC_KSEG sreg, k0di|k1dx - KSEG through the two above (KSEG itself off mega)
+%macro CPC_KSEG 2
+    push ax
+    call cpc_ %+ %2
+    mov %1, ax
+    pop ax
+%endmacro
+%else
+%macro CPC_KSEG 2
+  %ifidni %2, k1dx
+    mov %1, dx
+  %else
+    mov %1, di
+  %endif
+%endmacro
+%endif
+
 cpc_fdret:                      ; the five early refusals' `ret`, in short
     ret                         ; reach of them (it was 230 bytes away)
 cpc_fdtest:
@@ -6802,7 +6834,7 @@ cpc_fdtest:
     add dx, bx                  ; the track buffer after the cylinder
 .read:
     inc byte [dsk_rah_busy]
-    KSEG es, di, MEGA_SEL_K0    ; (kern_mega: the cylinder through K0)
+    CPC_KSEG es, k0di           ; (kern_mega: the cylinder through K0)
     xor bx, bx
     mov byte [dsk_ioerr], 0     ; written only by a FAILED int 13h, so it is
                                 ; how a crossing that ERRORS is seen at all:
@@ -6828,7 +6860,7 @@ cpc_fdtest:
     jc .done                    ; no answer: the pick stands
     cmp byte [dsk_ioerr], 0
     jne .no                     ; it answered by falling back: no crossing
-    KSEG es, dx, MEGA_SEL_K1    ; ES:0 = the track buffer (kern_mega: K1)
+    CPC_KSEG es, k1dx           ; ES:0 = the track buffer (kern_mega: K1)
     mov cx, [disk_spt]
     CSDO mov byte [CSEG cp_fdn], 2
 .trk:
@@ -6838,7 +6870,7 @@ cpc_fdtest:
     push si
     push di
     push ds
-    KSEG ds, di, MEGA_SEL_K0    ; DS:0 = this track's half of the cylinder run
+    CPC_KSEG ds, k0di           ; DS:0 = this track's half of the cylinder run
     xor si, si
     xor di, di
     mov ch, cl

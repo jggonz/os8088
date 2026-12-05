@@ -143,6 +143,15 @@ CP_PRGT   equ CP_CW - CP_RX - 1 ; ...and its LAST COLUMN, as an offset from
     call cp_stage
 %endmacro
 
+; CPOFF <label>, <reg> - an image offset into a register, for a reader that
+; names CS itself (ES = CS through PUSH_CSDATA, or a `cs:` operand): a
+; `mov`, three bytes, where the `lea reg, [cs:label]` it replaces was five
+; only so the gate could see the CS (kern_mega size pass 3). The third
+; sanctioned way to name an image label, and the gate's list says so
+%macro CPOFF 2
+    mov %2, %1
+%endmacro
+
 CP_PMX    equ 2                 ; left margin for the heading and the caption
 CP_PHY    equ 6                 ; 'Scheduler' heading text row
 CP_PGX    equ 4                 ; radio glyph left edge
@@ -252,6 +261,12 @@ CPH_CCUST equ 8                             ; 7 is the Screen Saver's
 CP_B0Y1   equ CP_PR0Y - 4                     ; 22: row 0 (Pre-emptive) top
 CP_B0Y2   equ CP_PR0Y + CP_GW + 3             ; 41: row 0 bottom = row 1 top-1
 CP_B1Y2   equ CP_PR0Y + CP_PROWH + CP_GW + 3  ; 61: row 1 (Cooperative) bottom
+
+; CP_SKIPNC1 - jc rel8 over ONE byte, where CF = 0 is PROVED: SKIPCY1's
+; mirror (kernel.asm's SKIP bytes), never taken, writing nothing
+%macro CP_SKIPNC1 0
+    db 0x72
+%endmacro
 
 ; --- CPXK / CPXC - the panel image's own way back into the kernel -----------
 ; A kernel routine only this image calls needs no resident shim: `CPXK x` is a
@@ -1957,11 +1972,10 @@ cp_onup_x:
     CPXC os88ui_fire             ; AX = what the press armed, and it is CLEARED
     or ax, ax
     jz .done
-    mov bx, ax                  ; BL = the armed control
-    push bx
-    xor al, al
+    mov bx, ax                  ; BL = the armed control (cp_setdown keeps
+    xor al, al                  ; every register)
     call cp_setdown             ; ...upright FIRST and unconditionally, before
-    pop bx                      ; anything acts (SPEC.md 13.8.2)
+                                ; anything acts (SPEC.md 13.8.2)
     mov al, 1                   ; AL = what the RELEASE is over, and nothing
     call cp_pgprobe             ; on the page may act from inside it
     cmp al, bl
@@ -2321,14 +2335,13 @@ cp_v2r:
     push cx                     ; pass 2, -2 and two push pairs off its rows)
     mov ch, al                  ; CH = the ordinal wanted
     xor bx, bx                  ; BL = the record, BH = ordinals counted
+    mov cl, [cp_hide]           ; CL = the hidden bits, record BL's lowest
 .scan:
     cmp bl, CP_ITEMS
     jae .hit                    ; the terminator (see above)
-    mov cl, bl
-    mov al, 1
-    shl al, cl                  ; records 8+ are always visible (31.16)
-    test [cp_hide], al
-    jnz .next                   ; hidden: it takes no ordinal
+    shr cl, 1                   ; records 8+ are always visible (31.16): by
+    jc .next                    ; then CL has shifted out to 0. Hidden: it
+                                ; takes no ordinal
     cmp bh, ch
     je .hit
     inc bh
@@ -2775,10 +2788,9 @@ cp_dwide:
     test byte [es:bx + DRV_H_WAKES], DRV_CPW_BIT
     jz .no
     stc
-    jmp short .r
+    SKIPCY1                     ; (over the clc: CF = 1 just set)
 .no:
     clc
-.r:
     pop es
     pop bx
     pop ax
@@ -2963,10 +2975,9 @@ cp_pick:
     cmp bh, al
     jae .miss                   ; below the last one: no item
     mov al, bh
-    add al, [cp_ltop]           ; ...and the ORDINAL that row shows
-    clc
-    jmp short .done
-.miss:
+    add al, [cp_ltop]           ; ...and the ORDINAL that row shows: a row
+    CP_SKIPNC1                  ; and a top under 256 carry nothing, so
+.miss:                          ; CF = 0 here and the skip steps over stc
     stc
 .done:
     pop dx
@@ -2980,13 +2991,11 @@ cp_pick:
 ; -----------------------------------------------------------------------------
 cp_lvis:
     call cp_nitems
-    cmp al, CP_LALL
-    ja .scroll
-    clc
-    ret
-.scroll:
-    mov al, CP_LVIS
-    stc
+    cmp al, CP_LALL + 1         ; CF = 1 it all fits...
+    cmc                         ; ...so CF = 1 it scrolls
+    jnc .ret
+    mov al, CP_LVIS             ; (a mov writes no flags)
+.ret:
     ret
 
 ; cp_lrow - list ORDINAL AL -> the ROW it is drawn on; CF = 1 off the screen.
@@ -3013,12 +3022,11 @@ cp_lfix:
     push ax
     push bx
     call cp_nitems
-    cmp al, CP_LALL
-    ja .scroll
-    mov byte [cp_ltop], 0       ; it fits: nothing is scrolled
-    jmp short .sel
+    sub al, CP_LVIS             ; AL = the largest top there can be, SIGNED
+    cmp al, CP_LALL - CP_LVIS   ; (the list is far short of 128 rows)...
+    jg .scroll
+    xor al, al                  ; ...or it fits: nothing is scrolled
 .scroll:
-    sub al, CP_LVIS             ; AL = the largest top there can be
     cmp [cp_ltop], al
     jbe .sel
     mov [cp_ltop], al           ; a driver went away under the scroll
@@ -3078,12 +3086,11 @@ cp_lscroll:
     add [cp_ltop], al
     call cp_list
 .yes:
-    pop ax
     stc
-    ret
+    SKIPCY1                     ; (over the clc: CF = 1 just set)
 .no:
-    pop ax
     clc
+    pop ax                      ; (a pop writes no flags)
     ret
 
 ; cp_larrowok - may list arrow AL (0 up / 1 down) be used? CF = 1 no.
@@ -4812,8 +4819,7 @@ cp_key_sample:
     inc bx
     loop .pad
     mov byte [bx], 0
-    xor bx, bx
-    xor cx, cx
+    xor bx, bx                  ; (CH is 0 already: .pad's loop ran CX out)
     mov cl, [cs:cp_key_len]
     jcxz .draw
 .copy:
@@ -5213,19 +5219,18 @@ cp_fdstg:
     mov di, cp_sbuf
     xor si, si
     mov cx, CPF_MDN
-    mov bh, 4
-    cmp bl, 4
+    mov al, 4                   ; AL = the count, and the row it starts at
+    cmp bl, al
     jb .c
     mov si, CPF_MRO
     mov cx, CPF_MRN
-    mov bh, 3
+    mov al, 3
 .c:
-    mov al, [cs:si + cp_fdmd]
-    mov [di], al
+    mov ah, [cs:si + cp_fdmd]
+    mov [di], ah
     inc si
     inc di
     loop .c
-    mov al, bh
     cbw
     mov bx, cp_sbuf
     pop di
@@ -5285,7 +5290,7 @@ cp_sched_click:
     mov al, 1                   ; lower band = Cooperative
     cmp dx, CP_B0Y2
     jg .set
-    mov al, 0                   ; upper band = Pre-emptive
+    dec ax                      ; upper band = Pre-emptive (AL 1 -> 0)
 .set:                           ; AL = the mode this row selects...
 %ifdef KERN_BIG
     call cp_ctli                ; ...and it IS the control: id 1 or 2
@@ -5880,15 +5885,9 @@ cp_pc1_glyphs:
     lea cx, [di+CPV_P1X0]
     lea dx, [bp+CPV_P1Y]
     mov bh, 6
-    cmp byte [drv_cfg+CFG_PC1], 60
-    jne .fifty
-    mov bl, 60
-    jmp short .first
-.fifty:
-    mov bl, 50                  ; no override: documented BIOS default
-.first:
-    cmp bl, 50
-    call cp_rad
+    cmp byte [drv_cfg+CFG_PC1], 60  ; 50 Hz is ON unless the override says
+    mov ax, OS88UI_GRADIO       ; 60 - no override is the documented BIOS
+    call cp_gnz                 ; default - so it is the radio set on NZ
     lea cx, [di+CPV_P1X1]
     lea dx, [bp+CPV_P1Y]
     mov bh, 7
@@ -6372,8 +6371,9 @@ cp_time_click:
     jc .done
 %endif
     xor byte [clk_h12], 1       ; row 0: 12-hour clock. The hour field reads
-    cmp byte [clk_h12], 0       ; differently now, and the meridiem field
-    jne .oredraw                ; comes or goes with it - so if it was the
+                                ; differently now (the xor's ZF is the new
+    jnz .oredraw                ; flag's), and the meridiem field
+                                ; comes or goes with it - so if it was the
     cmp byte [cp_tsel], 6       ; selected one and just went away, the
     jb .oredraw                 ; selection has to come back inside the table
     mov byte [cp_tsel], 0
@@ -8133,10 +8133,9 @@ cp_drv_mempar:
     jbe .num
     mov [cp_dmnw], cl
 .num:
-    pop si                      ; the ROW INDEX again, for drv_memk
-    push si
-    shl si, 1
-    mov ax, [cs:drv_memk + si]
+    pop ax                      ; the ROW INDEX again, for drv_memk
+    push ax
+    call cpg_drvmem             ; (the wide face's: AX = the word, BX kept)
     and ah, 0x7F                ; DRVM_PLUS is a flag, not a digit
     or ax, ax
     jz .next                    ; a row with no figure at all
@@ -8254,10 +8253,10 @@ cp_drv_memstr:
 ; -----------------------------------------------------------------------------
 cp_drv_mem1:
     call kentm_si                ; KENT: push ax..si
-    mov bl, al
-    xor bh, bh
-    shl bx, 1
-    mov bx, [cs:drv_memk + bx]
+    push ax
+    call cpg_drvmem             ; (the wide face's: AX = the word)
+    xchg bx, ax
+    pop ax                      ; AL = the row again
     or bx, bx
     jz .out                     ; a row with no figure says nothing rather
                                 ; than '~0K'
@@ -8910,23 +8909,17 @@ cp_drv_linex:
     or si, si
     jz .clear                   ; no string: the whole line is the tail
 
-    push bx
-    push dx
     mov cx, bx                  ; ...the string first, opaque, and THE INK
     call cp_brun                ; SET BEFORE THE RUN (cp_brun). cp_run takes
                                 ; it from [gfx_color] and the wipe this
                                 ; replaced left it CBLACK on its way past -
                                 ; so drawing the text first, without this,
                                 ; letters the line in whatever pen the last
-                                ; caller happened to leave behind
-    pop dx
-    pop bx
-
-    push bx
-    push dx
+                                ; caller happened to leave behind. BX and DX
+                                ; need no saving across it or font_width:
+                                ; font_run keeps every register (clobbers
+                                ; flags and the pen), font_width all but AX
     call KERNEL_SEG:font_width  ; AX = 8 * length (it sets its own ES)
-    pop dx
-    pop bx
     add bx, ax                  ; BX = one past the string's last column
 .clear:
     pop cx
