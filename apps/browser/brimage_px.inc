@@ -441,6 +441,12 @@ bri_pxprep:
     mov cl, 4
     shr ax, cl
     mov [es:bri_pxrp], ax
+%ifdef BR_DEPTH
+    mov ax, [cs:bri_pxdp]           ; the copy at depth, when it fits (120.24)
+    add ax, [cs:bri_pxrp]
+    jc .none
+    call bri_dtry
+%endif
     call bri_rxpar                  ; the store: the file, the scratch, the
                                     ; row buffer and the copy
     add ax, [cs:bri_pxdp]
@@ -621,6 +627,12 @@ bri_sv_pal:
     jc .ab
     call bri_pxplans
     jc .ab
+%ifdef BR_DEPTH
+    cmp byte [bri_dep], 0
+    je .nodp
+    call bri_pxdpal                 ; the copy's palette (120.24)
+.nodp:
+%endif
     pop ds
     clc
     retf
@@ -1017,6 +1029,12 @@ bri_pplot:
     pop es
     ret
 .ordered:
+%ifdef BR_DEPTH
+    cmp byte [bri_dep], 0
+    je .ord
+    jmp bri_dpix                    ; depth: the index itself (120.24)
+.ord:
+%endif
     push ax
     push bx
     push cx
@@ -1224,6 +1242,89 @@ bri_pxplans:
     ret
 
 bri_lv6:    db 0, 51, 102, 153, 204, 255
+
+%ifdef BR_DEPTH
+; bri_pxdpal - a decoder's palette as RGB565 words, the copy's first 512
+; bytes (120.24): [px_spal]'s entries, the 256 greys or the cube's 216 points
+; by [bri_plantype]; black past them; 254 and 255 are white and black. DS =
+; the Browser's. All kept
+bri_pxdpal:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push es
+    mov es, [bri_news]
+    xor di, di
+    xor bx, bx
+    cld
+.e:
+    mov al, [cs:bri_plantype]
+    cmp al, RF_IDX
+    jne .grey
+    cmp bx, [cs:px_k + PXK_NPAL]
+    jae .blk
+    mov si, bx
+    shl si, 1
+    add si, bx
+    add si, px_spal
+    mov al, [cs:si]
+    mov ah, [cs:si+1]
+    mov dl, [cs:si+2]
+    jmp short .rgb
+.grey:
+    cmp al, RF_GREY
+    jne .cube
+    mov al, bl
+    mov ah, bl
+    mov dl, bl
+    jmp short .rgb
+.cube:
+    cmp bx, 216
+    jae .blk
+    mov ax, bx
+    mov cl, 36
+    div cl                          ; AL = R's place, AH = the rest
+    push ax
+    mov al, ah
+    xor ah, ah
+    mov cl, 6
+    div cl                          ; AL = G's place, AH = B's
+    mov dl, ah
+    xor dh, dh
+    mov si, dx
+    mov dl, [cs:bri_lv6 + si]       ; B
+    xor ah, ah
+    mov si, ax
+    mov ch, [cs:bri_lv6 + si]       ; G
+    pop ax
+    xor ah, ah
+    mov si, ax
+    mov al, [cs:bri_lv6 + si]       ; R
+    mov ah, ch
+.rgb:
+    call bri_rgb565
+    jmp short .put
+.blk:
+    xor ax, ax
+.put:
+    stosw
+    inc bx
+    cmp bx, 256
+    jb .e
+    mov word [es:508], 0FFFFh
+    mov word [es:510], 0
+    pop es
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+%endif
 
 ; a channel's place in the cube: the level below, and 64 x what is past it
 ; (SPEC.md 71.30), made by the assembler

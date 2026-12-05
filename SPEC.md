@@ -245324,6 +245324,88 @@ on either emulator. Its `mega-` port (`mega-vesaext`) is not in
 the container this was built in, so the row has not run under
 `OS88_MEGA=1`.
 
+### 120.24 The Browser's pictures at real depth (VIDEO-COMPLETE-PLAN P5, refusal R23)
+
+**Status: built, tested and NOT SHIPPED - the Browser's resident segment is
+full.** The arm is assembled only under `BRDEPTH=1` (`-DBR_DEPTH`); the
+shipped Browser is byte for byte what it was (`browser.bin`, the image part
+and `BROWSER.O88` compare equal to the tree before this section). The numbers
+that make it so: `BROWSER.O88`'s image + BSS + the parts runtime's `OP_BSS`
+(105) must fit `APP_MAX_SIZE` (0xFE00, §20.1.1); the Browser left **15 bytes**
+of it, and the resident half of the arm is **120 bytes** of code (BSS: none).
+`tests/browserdepth.py` runs it under `BRDEPTH=test`, which also trims
+`BR_LNKMAX` 400 -> 300 (400 bytes of BSS) to make the room, and that build is
+not shipped. Shipping the arm is therefore a decision about 105 bytes of the
+Browser, not about this design.
+
+On a 16bpp VESA desktop (`OSAPI_VIDEO` DL = 4, DH = 16: the Browser's
+`[br_wkind]`) a still picture is kept and drawn in the colours the decoder
+already chose for it, rather than dithered to sixteen. **One decoder, one
+reduction, a second OUTPUT stage**: every decoder path of §71.26 and §71.30
+already reduces a picture to an INDEX of at most 256 entries (a GIF's
+palette, PiXEL's palette, the 256 greys, or the 216-point cube a truecolour
+source is ordered-dithered onto); the sixteen-colour path then turns the
+index into a two-colour dither by the plan (`c1`, `c2`, `t`). The depth arm
+keeps the index.
+
+**The ready copy at depth** is `1,280 + COLS x ROWS x 64` bytes (at most
+`BR_IRMAX`, 65,520, so at most 1,003 cells): the picture's 256-entry RGB565
+palette (words, the format `OSAPI_GFX_BLITD` takes, §120.7), a 768-byte strip
+the paint composes into, then one BYTE a pixel, a row `COLS x 8` bytes. It is
+twice the sixteen-colour copy (`COLS x ROWS x 32`) plus 1,280 bytes: a
+320x200 picture (1,000 cells) is 65,280 bytes against 32,000. Indices 254 and
+255 are the copy's white ground and black border; a source index of 254 or
+255 (a picture using all 256 entries) is drawn as 253. The box, the border,
+the header-first sizing and the record are §71.26's. `IT_FLG` bit 7
+(`IF_DEPTH`) says an entry's copy is a depth one; the border it shares those
+bits with is therefore 0..15 (it was 0..16) in a `BR_DEPTH` build.
+
+**When it is made.** `bri_dtry` (part 1), after the box is final and the
+picture is known not to animate: the display is 16bpp VESA, the adapter is
+not 1bpp, the depth copy fits (1,003 cells), the page's depth copies stay
+under `BRI_DEPCAP` paragraphs (12,288, 192KB: they are pinned, below), and
+the store grows **without spilling anything** (`bri_grow` alone: never a copy
+sent to EMS or the file, never an animation let go, for a better picture).
+Any refusal leaves `bri_dep` clear and the image takes today's path
+unchanged, so an image shown today is still shown - at sixteen colours when
+depth does not fit. An animation, a 1bpp adapter, a 15bpp or 8bpp mode and
+every other adapter never reach it: 8bpp keeps the sixteen-colour path
+because the DAC's entries 16..255 are one palette no window arbitrates.
+
+**What it does not do.** A depth copy is not spilt to EMS or the cache file
+(`bri_spillable` answers "held", as for an animation's copy; §71.27's paint
+windows are 2KB and a depth slice is 5.7KB), is not kept for Back and Forward
+(`bri_kput` skips it; a revisit decodes it again, at depth) and does not
+animate. It is pinned in the store until the page goes, which is why it is
+capped: a page of many pictures shows the first ones at depth and the rest at
+sixteen colours.
+
+**The paint** (`br_imgblits`, resident). The slice is made as it always was,
+with the row stride `COLS x 8` and DI negated to say so; `.deep` then
+composes strips of up to 48 pixels x the slice's eight rows through the
+copy's palette into the copy's own strip buffer (`lodsb`, a palette word,
+`stosw`) and puts each up with ONE `OSAPI_GFX_BLITD` of eight rows. The kernel
+walks an armed clip region (§120.11.3), so a picture scrolled half out of the
+view draws only where it shows. A refused blit leaves the box drawn as §71.25
+does.
+
+**kern_mega.** The copy is read through `br_imgsub`'s segment as the
+sixteen-colour copy is (a selector there) and the strip is written into the
+same copy: no store goes through a code selector. `PKG_MEGA` has no arm here.
+
+**Cost** (counted, a 320x200 picture). The part grows 722 bytes (35,077 against
+34,355); the resident arm is 120. A full repaint writes 128,000 bytes through
+BLITD (11.7 MB/s on the 486 bench, docs/reports/VESA-BENCH-486-2026-10-22.md:
+about 11 ms) after composing 64,000 pixels (about 450,000 instructions),
+in 25 slices x 7 strips = 175 BLITD calls rather than 1,400 a row at a time. The copy is
+2.04x the sixteen-colour copy's heap, and it is the only cost that scales with
+the number of pictures.
+
+**Observed, not caused by this arm** (the baseline Browser does the same on
+this desktop): dragging the Browser's window on a 1024x768x16 desktop leaves
+the pictures' rectangles mostly blank until the next paint; tests/browserdepth.py
+therefore does not drag.
+
 ## 121. XTMP3 — an adaptive MP3 player (`apps/xtmp3/`, `XTMP3.O88`)
 
 **XTMP3 plays MP3 files at the best quality the machine and its audio device

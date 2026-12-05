@@ -24264,6 +24264,21 @@ SOAK = [
         needs=("86box",), serial=True, timeout=3000,
         wants=("build/brtest360.img", "build/etherems360.img",
                "build/browser.o88")),
+    Row("browserdepth", "soak", py("tests/browserdepth.py", "--tree"), 900.0,
+        "SPEC.md 120.24: the Browser's pictures at real depth on a 16bpp "
+        "VESA desktop (QEMU -vga std 1024x768x16, ETHER.DRV + NE2000, the "
+        "page and a 256-colour GIF served from the host). The depth arm is "
+        "assembled only under BRDEPTH (the resident segment has no room for "
+        "it), so this builds a private tree with BRDEPTH=test: the picture "
+        "on the glass is the host's own RGB565 reduction of the GIF, pixel "
+        "for pixel, with far more than sixteen colours; scrolled partly "
+        "out of the view its visible rows are the picture's rows and the "
+        "chrome above the view is untouched; the shared build's Browser "
+        "(the control) shows the sixteen-colour dither; and at 800x600x8 "
+        "the sixteen-colour path stays. QEMU by name: MartyPC has no NIC "
+        "and no VBE.",
+        needs=("qemu", "nasm"), serial=True, timeout=3600,
+        wants=("build/brtest360.img",), locks=("port:8090",)),
     Row("pciether", "soak", py("tests/pciether.py"), 20.0,
         "SPEC.md 125 (docs/plans/PCIETHER-PLAN.md S8), 72.25: ETHER.DRV's "
         "PCI backend, through the PCI row, on "
