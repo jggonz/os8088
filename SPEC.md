@@ -245354,9 +245354,58 @@ assembled there already.
 
 #### 120.22.8 Cost and testing
 
-COSTS_HERE
+**Resident, measured against the tree before it** (`tools/kernsize.py
+--json`, both trees built; spans in `build/kernel.map`): `kern_big` and
+`kern_emu` **`.text` +52** - `vid_setmode`'s arm +4 (`vid_setmode.notvx`
+moved from 536h to 53Ah) and `gfx_blitd` +48 (51 bytes to 99, its
+never-executed parity byte included; `gfx_blit4` moved by an even 52, and
+`vga_b4out` moved under it so its `jz`s stay rel8). Every other resident
+section 0; the boot's `.boot3` +32 (`vx_boot_x`), given back at
+`mem_unblob`. `kern_mega` the same `.text` and +7 `.mega` bytes for
+`mega_vrm`; `MEGA_RESIDENT` unmoved at 61,952. `KERN_SIZE` 95,232 on
+`kern_big` (`make budget-check` green on all four). `kern_small` assembles
+none of it and is byte-identical but the build number (three bytes, `cmp
+-l` against a private base build). Modules, packed: `CTRL.DRV` +85
+(`cp_vx_rearr`, `cp_vidsw_e`, the untick), `HIBER.DRV` +45 (step 4v's
+display-1 arm), `EXTD.DRV` 0; `VESA.DRV` +12 image bytes, +4 packed (4,069:
+under `setup-360.img`'s 4,096-byte cluster).
 
-ROWS_HERE
+**`tests/vesaext2.py` (soak, `vesaext2`)** is the gate, on QEMU by name
+(VBE), vesaext's fixture: the Hercules bit poked, Right through the Display
+page, then Set Primary on the Hercules - the arrangement, the arrow in
+display 1's own coordinates at three places, the seam both ways with 0 px
+left on the packed glass, the row table unchanged, Below, the swap both
+ways, Single. Broken on purpose: `vx_curcell`'s subtraction out (the arrow's
+pixels at (1020,320)-(1023,330), cut at the card's edge, where (300, 300)
+was asked); `vid_disp_other`'s arm out (display 1 kind 0, `[vid_w]` 1360).
+**Seen on 86Box** (386, Cirrus GD5428 ISA + Hercules as `gfxcard_2`,
+`build/vesa.img`): the Hercules made primary from the Display page with
+the Cirrus at 1024x768x16 beside it, Right and Below; the arrow drawn at
+display 1's local position and gone again across the seam both ways; the
+Control Panel dragged across the seam (drawn on both cards) and onto the
+packed display; Gorillas' fullscreen bracket on the packed display (mode
+12h, the Hercules dark) and back (the VBE mode and both desktops repainted,
+40:10 mono again); the Drivers page's untick (display 1 back to mode 12h,
+the primary still the Hercules) and tick (packed again); Single; the swap
+to a VESA primary and back; and a settings file saved on this arrangement
+BOOTING into it (`vx_boot_x`'s arm). After walking display 1 under the
+Cirrus BIOS the row table was the same 696 bytes and the mouse stack's
+deepest byte 86 of 128. **And on `kern_mega` in protected mode** (the
+same machine, vesa.img's kern_mega twin and `megaapps.img`, `[cpu_feat]`
+with `CPU_F_PM`): Right, the Hercules made primary, the arrow at display
+1's local position and off it again (the same 37 px), the panel across the
+seam, and the untick bringing display 1 back as mode 12h with the arrow
+drawn there. **86Box does not model SR01 bit 5**: Single from
+this arrangement left the Cirrus showing a 128-pixel-wide recalculation of
+its old frame rather than a dark screen - an emulator limit, the same blank
+120.12.4 could not see on QEMU. A popup menu asked for on display 1 opens on
+the PRIMARY (`menu_popup` clamps to `[vid_pw]`), as it does on every
+extended desktop. Not driven anywhere: the hibernate and DOS wakes of
+120.22.5 (QEMU has no Hercules for the head's compare; no 86Box fixture with
+a fixed disk was built), and `OSAPI_GFX_BLITD` on display 1 (no package was
+opened at depth there). Existing rows it reaches: `vesaext`, `vesa*`,
+`vesatick`, `vesahiber`, `vesados`, `dispcp`, `dispseam`, `dispsave`,
+`dispfsx`, `dispfsxherc`, `extdmod`, `pixel*` (BLITD), and `mega-vesa*`.
 
 ## 121. XTMP3 — an adaptive MP3 player (`apps/xtmp3/`, `XTMP3.O88`)
 
