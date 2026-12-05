@@ -18079,7 +18079,7 @@ SOAK = [
         "lines, blink off through the BIOS",
         needs=("marty", "nasm"), serial=True,
         wants=("build/video.o88",)),
-    Row("videomcga", "soak", py("tests/videomcga.py"), 150.0,
+    Row("videomcga", "soak", py("tests/videomcga.py"), 60.0,
         "SPEC.md 39.35.6: the Video player on an MCGA (VIDEO=mcga forces "
         "VID_MCGA on QEMU's VGA, a private tree with build/mcgavid.img's "
         "rule: the system disk plus an AUTOSTRT link to the clip on B:). "
