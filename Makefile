@@ -8302,7 +8302,7 @@ $(BUILD)/vcold.bin: apps/video/vcold.asm apps/video/vcold.inc apps/video/vprof.i
 # (VPDIAG=1 builds VIDEOD as VIDEO.O88 itself, which has none: VP_NOCOLD)
 VCOLDPART = $(if $(VPDIAG),,$(BUILD)/vcold.bin)
 $(BUILD)/video.o88: $(BUILD)/video.bin $(BUILD)/vblk.bin $(VCOLDPART) tools/os88pkg.py $(PKGZSTAMP)
-	$(OS88PKG) $(BUILD)/video.bin -o $@ $(VBLKPARTS) $(addprefix --part ,$(VCOLDPART))
+	$(OS88PKG) $(BUILD)/video.bin -o $@ $(VBLKPARTS) $(if $(VPDIAG),,--part $(BUILD)/vcold.bin)
 
 # WIREFRAME (SPEC.md 78): a rotating solid drawn with nothing but
 # OSAPI_GFX_LINE, and a frame-rate readout, so 5.6.4.1's walk can be SEEN
