@@ -525,14 +525,47 @@ dk_gsample:
     pop es
     mov di, dk_gsv
     call OSAPI_GFX_SAVE         ; plane-major: plane 0's two rows, then 1..
+%ifndef APP_SMALL                ; (kern_small has no packed display)
+    jc .sv
+    test byte [dk_dbpp], 8 | 16 ; ...but PIXELS on a packed display (SPEC.md
+    jz .sv                      ; 110.14.4, 120.19): as planes first. TEST
+                                ; leaves CF clear for the `jc` below
+    ; dk_gsv holds the byte column's two rows as pixels, row-major, a byte
+    ; each at 8bpp and a word at 16bpp. Its two sampled pixels (column
+    ; [dk_gsx] AND 7) become the layout the planar path reads - plane-major,
+    ; plane p's two rows - every bit of a plane's byte the pixel's. ES = DS
+    ; still, for .ix's SCASW and the STOSW; no register here is live after
+    mov bx, [dk_gsx]
+    and bx, 7
+    lea si, [dk_gsv + bx]
+    mov dx, 8                   ; a row's bytes at 8bpp...
+    cmp byte [dk_dbpp], dl
+    je .b8
+    add si, bx
+    add dx, dx                  ; ...and at 16
+.b8:
+    call .ix                    ; the top pixel's index...
+    xchg ax, bx                 ; (.ix keeps BX; it writes all of AX)
+    add si, dx
+    call .ix                    ; ...and the one under it
+    mov ah, al
+    mov al, bl                  ; AL = row 0's, AH = row 1's
+    mov di, dk_gsv
+    mov cx, 4
+.gpl:
+    shr al, 1                   ; CF = this plane's bit, row 0...
+    sbb bl, bl
+    shr ah, 1                   ; ...and row 1
+    sbb bh, bh
+    xchg ax, bx
+    stosw
+    xchg ax, bx
+    loop .gpl
+    clc                         ; the sample was taken
+.sv:
+%endif
     pop es
     jc .none
-%ifndef APP_SMALL                ; (kern_small has no packed display)
-    cmp byte [dk_dbpp], 4       ; ...but PIXELS on a packed display (SPEC.md
-    jbe .planar                 ; 110.14.4, 120.19): as planes first
-    call dk_gpack
-.planar:
-%endif
     mov al, [dk_dbpp]           ; its planes: the display's
     mov ah, 1
     cmp al, 1
@@ -596,79 +629,25 @@ dk_gsample:
     pop ax
     ret
 %ifndef APP_SMALL
-; -----------------------------------------------------------------------------
-; dk_gpack - the sample on a PACKED display (SPEC.md 110.14.4): dk_gsv holds
-; the byte column's two rows as pixels, row-major, a byte each at 8bpp and a
-; word at 16bpp. Its two sampled pixels (column [dk_gsx] AND 7) become the
-; layout the planar path reads - plane-major, plane p's two rows - every bit
-; of a plane's byte the pixel's. Keeps everything
-; -----------------------------------------------------------------------------
-dk_gpack:
-    push ax
-    push bx
-    push cx
-    push dx
-    push si
-    push di
-    mov bx, [dk_gsx]
-    and bx, 7
-    mov si, dk_gsv
-    mov dx, 8                   ; a row's bytes at 8bpp...
-    cmp byte [dk_dbpp], 8
-    je .b8
-    add bx, bx
-    add dx, dx                  ; ...and at 16
-.b8:
-    add si, bx
-    call .ix                    ; the top pixel's index...
-    mov ah, al
-    add si, dx
-    call .ix                    ; ...and the one under it
-    xchg al, ah                 ; AL = row 0's, AH = row 1's
-    mov di, dk_gsv
-    mov cx, 4
-.pl:
-    shr al, 1                   ; CF = this plane's bit, row 0...
-    sbb bl, bl
-    shr ah, 1                   ; ...and row 1
-    sbb bh, bh
-    mov [di], bx
-    inc di
-    inc di
-    loop .pl
-    pop di
-    pop si
-    pop dx
-    pop cx
-    pop bx
-    pop ax
-    ret
-; .ix - [SI] -> AL = the pixel's colour index. Clobbers BX, CX, DI
+; .ix - [SI] -> AL = the pixel's colour index: the byte's low four bits at
+; 8bpp; at 16bpp the word's place in dk_565, white (15) when it is none of
+; the sixteen - SCASW leaves CX = 15 - the place, and 0 on a miss. DX = the
+; row's bytes, 8 at 8bpp. ES = DS. Clobbers CX, DI
 .ix:
-    mov al, [si]
-    cmp byte [dk_dbpp], 8
+    mov ax, [si]
+    cmp dl, 8
     je .i8
-    mov bx, [si]
     mov di, dk_565
     mov cx, 16
-.f:
-    cmp bx, [di]
-    je .hit
-    inc di
-    inc di
-    loop .f
-    mov di, dk_565 + 30         ; none of the sixteen: white
-.hit:
-    mov ax, di
-    sub ax, dk_565
-    shr al, 1
+    repne scasw
+    mov al, 15
+    sub al, cl
 .i8:
     and al, 15
     ret
 ; the sixteen desktop colours as RGB565, VESA.DRV's vx_mkpal of its vx_dac16
 dk_565:     dw 00000h, 00015h, 00540h, 00555h, 0A800h, 0A815h, 0AAA0h, 0AD55h
             dw 052AAh, 052BFh, 057EAh, 057FFh, 0FAAAh, 0FABFh, 0FFEAh, 0FFFFh
-
 %endif
 
 dk_gcand:   dw 0, 0, 1, 0       ; left top, right top...

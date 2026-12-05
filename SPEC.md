@@ -237218,13 +237218,14 @@ in their 1bpp renderings. Nothing is written to the glass twice.
   hands' boxes - and decoded as planes it was a colour the desktop never had:
   EGA magenta behind the Classic dial at 16bpp, where mode 12h shows the
   desktop's dither running on through the corners. `dk_gsv` is 32 bytes and
-  `dk_gpack` turns the two sampled pixels back into the four planes' bytes
-  first: at 8bpp the byte IS the index (the DAC's sixteen, §120.15); at
+  `dk_gsample`'s packed arm turns the two sampled pixels back into the four
+  planes' bytes first: at 8bpp the byte IS the index (the DAC's sixteen, §120.15); at
   16bpp the word is matched against the sixteen desktop colours' RGB565
   words, the ones `VESA.DRV`'s `vx_mkpal` makes from the same DAC table; a
   word that is none of them (a 15bpp mode's 555) is white, the ground a
-  window gets. 144 bytes of package image (its 32-byte table included;
-  DESKCLOK 16,688 -> 16,832 unpacked) and 24 of `.bss`; kern_small's build
+  window gets. 112 bytes of package image (its 32-byte table included;
+  DESKCLOK 16,688 -> 16,800 unpacked, size pass vsp1 having written the arm
+  in at its one call and matched the word with `SCASW`) and 24 of `.bss`; kern_small's build
   (`APP_SMALL`, no packed display there) assembles none of it.
 - **THE FACE CACHE.** Everything a program draws before `OP_DYN` - the ground
   at its corners, the panel under a dial, the bezel, the dial, its ticks and
