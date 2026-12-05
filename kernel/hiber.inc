@@ -3467,9 +3467,8 @@ hbm_dosrun:
     lea di, [bx+KDL_CLK]        ; two of them are clk_rtc and clk_dirty and
     mov cx, 10                  ; nothing over there can know them
 .hbclk:                         ; (kernel/clock.inc)
-    mov al, [si]
+    lodsb                       ; ovlchk: lods DS = the kernel (clk_sec)
     mov [cs:di], al
-    inc si
     inc di
     loop .hbclk
     ; --- ...AND THE TICK THOSE TEN BYTES WERE TRUE AT (SPEC.md 96.49.5) -----
@@ -4933,17 +4932,11 @@ hbm_vxchk:
     cmp byte [vid_kind], VID_VESA   ; for the card to refuse
     jne .ret
 .ask:
-    mov bx, vesa_row
-    mov al, VXV_INFO
     mov cl, 0xFF                ; the card: CH = the running record's index
-    call hbg_cgo
-    dw drv_call_ent
+    call .info
     jc hbm_vxoff
-    mov bx, vesa_row            ; (re-established: the driver's to keep)
-    mov cl, ch
-    mov al, VXV_INFO            ; ...and that record: DI = its VBE number
-    call hbg_cgo
-    dw drv_call_ent
+    mov cl, ch                  ; ...and that record: DI = its VBE number
+    call .info
     jc hbm_vxoff
     push bp
     mov ax, 0x4F03              ; the mode the card is in, BX
@@ -4957,6 +4950,13 @@ hbm_vxchk:
 %endif
 .ret:
     ret
+%ifdef VID_EXT
+.info:                          ; VXV_INFO record CL (BX re-established each
+    mov bx, vesa_row            ; time: the driver's to keep) - size pass vsp1
+    mov al, VXV_INFO
+    HBGC drv_call_ent
+    ret
+%endif
 %endif                          ; KERN_BIG
 
 %ifdef VID_EXT
@@ -4970,8 +4970,11 @@ hbm_vxoff:
     call hbg_cgo
     dw mod_need
     jc .out                     ; no panel: nothing else here can do it
-    mov al, VID_VGA
-    cmp byte [vid_kind], VID_VESA
+    mov al, [vid_kind]
+    sub al, VID_VESA            ; a VESA primary: AL = 0, VID_VGA...
+%if VID_VGA != 0
+  %error "hbm_vxoff reads VID_VGA as vid_kind - VID_VESA"
+%endif
     je .sw
     mov al, 0FFh                ; display 1's (SPEC.md 120.22): SINGLE, on the
 .sw:                            ; Hercules - a card that took no VBE mode is
@@ -5093,9 +5096,8 @@ hbm_wake:
     mov di, clk_sec
     mov cx, 10
 .clk:
-    mov al, [es:si]
+    es lodsb                    ; (one byte a turn: no `rep` under an override)
     mov [di], al
-    inc si
     inc di
     loop .clk
     mov ax, [ticks]
