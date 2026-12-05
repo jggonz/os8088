@@ -4791,6 +4791,15 @@ section .boot3
 ; =============================================================================
 B3SECT
 kmain_o:
+%ifdef KERN_MEGA
+    and word [ss:mega_seg0], 0  ; low memory is segment 0 (MEGA_SEG0)
+                                ; (`and`, flags dead: a byte under `mov`)
+    mov byte [ss:mega_pm], 0    ; real mode, for .cold's KDATAR_C (mega.inc):
+                                ; nothing promises .lowbss is zero at boot.
+                                ; HERE, in `.boot3`, before any `.cold` runs,
+                                ; and not in kmain's resident head (vsp1):
+                                ; kmain reads neither before this call
+%endif
     OVLCALL  dsk_boot_from_x    ; WHICH VOLUME DID WE COME OFF? (SPEC.md
                                 ; 52.10.3) DL and BX:CX are the boot sector's
                                 ; handoff and nothing above touches them - the
@@ -5350,12 +5359,8 @@ kmain:
     mov ss, ax                  ; stacks sit in their own segment just above
     mov sp, STK0_TOP            ; the image, so a stack offset stays small and
     sti                         ; the kernel's own 64KB window stays for code
-%ifdef KERN_MEGA
-    and word [ss:mega_seg0], 0  ; ...and low memory is segment 0 (MEGA_SEG0)
-                                ; (`and`, flags dead: a byte under `mov`)
-    mov byte [ss:mega_pm], 0    ; real mode, for .cold's KDATAR_C (mega.inc):
-%endif                          ; nothing promises .lowbss is zero at boot
-    cld
+    cld                         ; (kern_mega's two .lowbss words: kmain_o's
+                                ; first lines, `.boot3`'s - vsp1, -12 `.text`)
 
 %ifdef BOOT_MARK
     call mark_prev              ; what the PREVIOUS boot reached, if this machine

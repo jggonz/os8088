@@ -2948,18 +2948,8 @@ drv_fs_hi:
     jnz .in                     ; READAT (12) have it, WRITE (8) and APPEND
                                 ; (10) do not - one test for the two
                                 ; compares, here and twice below
-    push ds                     ; a write: the piece into the scratch first
-    push es
-    mov si, [dfh_buf]
-    push ss
-    pop es
-    mov di, dsk_secbuf
-    mov ds, [dfh_sel]
-    cld
-    rep movsb
-    pop es
-    pop ds
-    mov cx, [dfh_n]
+    call .mv                    ; a write: the piece into the scratch first
+                                ; (CF = 0 out of the `test`)
     mov si, [dfh_name]
     xor di, di                  ; (WRITE's DI:CX)
     cmp byte [dfh_nf], 0
@@ -2982,18 +2972,8 @@ drv_fs_hi:
     jz .adv                     ; a write: the whole piece went
     mov cx, ax                  ; a read: what it delivered (512 at most)
     jcxz .done
-    push ds
-    push es
-    mov di, [dfh_buf]
-    mov es, [dfh_sel]
-    push ss
-    pop ds
-    mov si, dsk_secbuf
-    cld
-    rep movsb
-    pop es
-    pop ds
-    mov cx, ax
+    stc                         ; ...out of the scratch into the buffer
+    call .mv
 .adv:
     add [dfh_buf], cx
     add [dfh_off], cx
@@ -3018,6 +2998,33 @@ drv_fs_hi:
     pop si
     pop cx
     pop bx
+    ret
+
+; .mv - CX bytes between the buffer ([dfh_sel]:[dfh_buf]) and the scratch
+; (SS:dsk_secbuf): CF = 0 into the scratch (a write's), CF = 1 out of it (a
+; read's). CX and AX kept; SI, DI clobbered. The two directions' copies were
+; written out twice (vsp1, -7)
+.mv:
+    push cx
+    push ds
+    push es
+    mov si, [dfh_buf]           ; (both words read while DS is the kernel's)
+    mov di, dsk_secbuf
+    push ss
+    pop es
+    mov ds, [dfh_sel]
+    jnc .mvgo
+    xchg si, di                 ; a read: the other way round - DS:SI the
+    push ds                     ; scratch, ES:DI the buffer
+    push es
+    pop ds
+    pop es
+.mvgo:
+    cld
+    rep movsb
+    pop es
+    pop ds
+    pop cx
     ret
 
 section .bss
@@ -4568,15 +4575,15 @@ drv_hi_move:
     call drv_hi_ivt             ; (the vectors a real-mode attach hooked)
     mov bx, es                  ; every holder: the old segment -> the pair
     mov bp, mem_region_reloc
-    call KERNEL_SEG:cw_mem_disp
+    call ct_cw_mem_disp         ; (the `.cold` door, vsp1, -2)
     pop bp
 %ifdef VID_EXT
     lea ax, [bx-8]              ; VESA.DRV's hook names the image's CODE half
     cmp ax, [vx_ep+2]           ; (mega_vxpm), which the walk - asked about
     jne .novx                   ; the DATA half - never matches: it follows
-    mov ax, dx                  ; here, inside the boot's cli (SPEC.md 120.17)
-    sub ax, 8                   ; DX = the new pair's DATA half
-    mov [vx_ep+2], ax
+    xchg ax, dx                 ; here, inside the boot's cli (SPEC.md 120.17)
+    sub ax, 8                   ; DX = the new pair's DATA half, spent: the
+    mov [vx_ep+2], ax           ; `mov dx, bx` below reloads it (vsp1, -1)
 .novx:
 %endif
     mov dx, bx                  ; ...and the claim it was read into, which
@@ -6051,10 +6058,11 @@ drv_boot_x:
                                 ; whole (SPEC.md 2.9.5.4)
 %ifdef KERN_BIG
     mov al, [vid_cgaink]        ; an invisible ink must never blank the desktop
-    dec al
-    cmp al, 15
-    jb .inkvalid
-    mov byte [vid_cgaink], 15
+    dec al                      ; 1..14 is an ink to apply; 0 and 16 up are
+    cmp al, 14                  ; made 15, and 15 is the mode-set default
+    jb .inkvalid                ; already - so all three skip the apply here
+    mov byte [vid_cgaink], 15   ; (one compare where a range check and a
+    jmp short .inkdone          ; `cmp [vid_cgaink], 15` were two, vsp1, -5)
 .inkvalid:
     mov al, [vid_kind]
     cmp al, VID_CGA
@@ -6062,8 +6070,6 @@ drv_boot_x:
     cmp al, VID_MCGA            ; an MCGA's mode 11h has the ink too (39.35.2)
     jne .inkdone
 .inkchk:
-    cmp byte [vid_cgaink], 15   ; already the mode-set default
-    je .inkdone
     call b3_kgo                 ; vid_switch won't reset an already-running CGA
     dw vid_ink_apply
 .inkdone:

@@ -1092,18 +1092,19 @@ mod_free_row:
 .nolib:                         ; both arms: a descriptor of its own, whose
 %endif                          ; free reads neither the block nor DX
                                 ; (kern_mega size pass 3, -11)
-    call mem_ishidx             ; ABOVE 1MB (mod_hi): a selector, whose
-    jc .conv                    ; block and pair go back to the pool
-    xchg ax, dx
-    call MEGA_SEL_CODE:mega_hifreef
-    clc                         ; CF = 0, mem_free_x's answer on the other
-    ret                         ; path: mod_drop's flags ARE its callers'
-                                ; (fm_cldrop's success CF, which Disk >
-                                ; Unmount Image reads) - and this path left
-                                ; the `cmp` above in them, CF = 1 for every
-                                ; module whose row is under DESK.DRV's
-                                ; (KERN-MEGA-PLAN 14.82)
-.conv:
+                                ; ABOVE 1MB (mod_hi) the image is a selector,
+                                ; whose block and pair go back to the pool -
+                                ; and that is mem_free_x's own first arm
+                                ; (mem_hipool: a pool selector AND a kernel
+                                ; tag, which MEM_K_MOD is), mega_hifreef with
+                                ; CF = 0 out, so it is not written out here
+                                ; again (vsp1, -13). CF = 0 matters: mod_drop's
+                                ; flags ARE its callers' (fm_cldrop's success
+                                ; CF, which Disk > Unmount Image reads,
+                                ; KERN-MEGA-PLAN 14.82)
+%if MEM_K_MOD >> 8 < MEM_PG_MIN
+  %error "mod_free_row hands a pool image to mem_free_x, whose mem_hipool wants a kernel tag"
+%endif
 %endif
     mov bx, MEM_K_MOD           ; old segment and the word is left 0. NO bank
     jmp mem_free_x              ; round BX either: neither caller reads it
@@ -1113,6 +1114,11 @@ mod_free_row:
                                 ; A TAIL: mem_free_x's ret is ours, and the
                                 ; held-nothing `ret` is mod_disarm's, just
                                 ; above (kernel size pass 20, -1)
+%ifdef KERN_MEGA
+    nop                         ; PARITY, never executed: the arm above went
+%endif                          ; at -13, and the dsk_* hot routines after
+                                ; this want an even shift (t_hotpar's list;
+                                ; vsp1)
 
 ; -----------------------------------------------------------------------------
 ; mod_drop - the feature is finished with its module (SPEC.md 2.8.3)

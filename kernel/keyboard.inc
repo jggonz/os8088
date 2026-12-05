@@ -180,7 +180,7 @@ kl_boot_x:
     or ah, ah
     jz .out
     mov al, KBDV_SET
-    call COLD_SEG:kl_control_x
+    COLDCALL kl_control_x       ; (both `.cold`: vsp1, -1)
 .out:
     retf
 %endif

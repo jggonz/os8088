@@ -225,13 +225,13 @@ vx_boot_x:
     cmp word [bx+DRVR_SEG], 0
     je .out                     ; not wanted, or the load failed and the row
                                 ; already carries the DRVE_*
-    mov bp, [bx+DRVR_ENT]
     mov cl, [drv_cfg+CFG_VE]    ; the class SYSTEM.CFG asks for (SPEC.md
                                 ; 120.2.3), 0 = Auto, which a fresh file
                                 ; carries
     mov ax, (VX_ABI_VER << 8) | DRVV_ATTACH ; AH: the ABI the image checks
     call b3_cgo                 ; SI = the VXS_* table in the driver's segment
-    dw drv_call
+    dw drv_call_ent             ; (BP off the row, there: each of the four
+                                ; calls here, vsp1, -3 each)
     jc .refuse
     mov bx, vesa_row            ; RE-ESTABLISHED, vmm_boot_x's reason: the
                                 ; callee is asked to keep BX and this does
@@ -247,28 +247,25 @@ vx_boot_x:
     pop es                      ; ES = KERNEL_SEG for the verb (SPEC.md 51.2):
                                 ; drv_call hands the driver the caller's ES,
                                 ; and the line above pointed it at the image
-    mov bp, [bx+DRVR_ENT]
     mov si, vx_blk
     mov dx, cs                  ; ovlchk: B3 hand-down - VXV_INIT copies the block's words before it returns (vx_blk's header), so B3_SEG outlives nothing
     mov al, VXV_INIT
     call b3_cgo                 ; the driver banks the block and fills row 4
-    dw drv_call
+    dw drv_call_ent
     jc .refuse
 %ifdef KERN_MEGA
     mov bx, vesa_row            ; kern_mega switches into protected mode at
-    mov bp, [bx+DRVR_ENT]       ; the end of kmain, and mega_vxpm hands the
-    xor dx, dx                  ; image its selectors there (KERN-MEGA-PLAN
-    mov al, VXV_PM              ; 14.115): an image that cannot take them
-    call b3_cgo                 ; refuses this QUESTION, here, while the
-    dw drv_call
+    xor dx, dx                  ; the end of kmain, and mega_vxpm hands the
+    mov al, VXV_PM              ; image its selectors there (KERN-MEGA-PLAN
+    call b3_cgo                 ; 14.115): an image that cannot take them
+    dw drv_call_ent             ; refuses this QUESTION, here, while the
     jc .refuse                  ; desktop is still the VGA's
 %endif
     mov bx, vesa_row            ; FSXM_VBE8's fact (SPEC.md 120.16): the
-    mov bp, [bx+DRVR_ENT]       ; driver says whether its table has a
-    xor cx, cx                  ; 640x480x8 record - CL = 0 asks, sets nothing
-    mov al, VXV_FSX
+    xor cx, cx                  ; driver says whether its table has a
+    mov al, VXV_FSX             ; 640x480x8 record - CL = 0 asks, sets nothing
     call b3_cgo
-    dw drv_call
+    dw drv_call_ent
     jc .nofsx                   ; (an image that predates the verb: no mode,
     mov [fsx_vbe], ax           ; and fsx_vbe's zero at rest says so)
     mov [fsx_vbe+2], dx
