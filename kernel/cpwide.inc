@@ -110,7 +110,7 @@ CPW_LIX     equ 5               ; a row's 16x16 icon x (its y is the top + 2)
 CPW_LTX     equ 24              ; ...and its name's x (the top + 6), on a byte
 
 ; --- the header strip (SPEC.md 135.3), x from CPW_PX --------------------------
-CPW_HIX     equ 8               ; the 32x32 icon, PX + 8
+CPW_HIX     equ 7               ; the 32x32 icon, PX + 7 (a byte)
 CPW_HIY     equ 5
 CPW_HTX     equ 47              ; the title and the description, PX + 47 (a byte)
 CPW_HTY     equ 10
@@ -1626,9 +1626,97 @@ cpw_icond:
     add ax, [es:CPW_W_OX]
     add bx, [es:CPW_W_OY]
     mov si, CPW_W_ICON          ; ES:SI = the staged pixels
+    test al, 7                  ; --- on a byte, and the planes take it? one
+    jnz .b4                     ; OSAPI_GFX_BLITP: a copy, not BLIT4's run
+    mov di, 0C000h              ; a colour, ~4x quicker on the XT (135.6)
+    call KERNEL_SEG:api_gfx_blitp   ; (the PROBE, walking a clip: CF only)
+    jc .b4
+    call cpw_iplan              ; DI = the plane step, the staging planes
+    call KERNEL_SEG:api_gfx_blitp
+    jmp short .out
+.b4:
     call KERNEL_SEG:api_gfx_blit4
+.out:
     pop bp
     pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+; cpw_iplan - the staged icon (CPW_W_ICON, 4bpp, CX = its side, BP = its
+; stride) turned into PLANES where it lies, for OSAPI_GFX_BLITP: each row's
+; 8-pixel groups become its plane 0 bytes, then plane 1's, 2's and 3's, so
+; a row is still BP bytes and a plane's row is side / 8 of them.
+; out: DI = 4000h + side / 8, the plane step with the clip walk asked for;
+;      every other register kept
+; In place, a row at a time: a group's four planes are built in BL BH DL
+; DH and pushed, and only when the row is read are they written back to it.
+; -----------------------------------------------------------------------------
+cpw_iplan:
+    ; STKBALANCE-LOOP: a row's groups are pushed (two words each) and popped in its .put loop; CX counts both
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push bp
+    mov si, CPW_W_ICON
+    mov bp, cx
+    shr bp, 1
+    shr bp, 1
+    shr bp, 1                   ; BP = G, a row's groups
+.row:
+    push cx                     ; (the rows to go)
+    mov cx, bp
+.grp:
+    mov ah, 4                   ; a group is four bytes, two pixels each,
+.byt:                           ; the left one high: a pixel's bit 3 is
+    es lodsb                    ; plane 3's (DH), its bit 0 plane 0's (BL)
+    shl al, 1
+    rcl dh, 1
+    shl al, 1
+    rcl dl, 1
+    shl al, 1
+    rcl bh, 1
+    shl al, 1
+    rcl bl, 1
+    shl al, 1
+    rcl dh, 1
+    shl al, 1
+    rcl dl, 1
+    shl al, 1
+    rcl bh, 1
+    shl al, 1
+    rcl bl, 1
+    dec ah
+    jnz .byt
+    push bx
+    push dx
+    loop .grp
+    lea di, [si-1]              ; DI = plane 3's byte of the row's last group
+    mov cx, bp
+.put:
+    pop dx
+    pop bx
+    mov [es:di], dh
+    sub di, bp
+    mov [es:di], dl
+    sub di, bp
+    mov [es:di], bh
+    sub di, bp
+    mov [es:di], bl
+    add di, bp                  ; (to plane 3's byte of the group before)
+    add di, bp
+    add di, bp
+    dec di
+    loop .put
+    pop cx
+    loop .row
+    lea di, [bp + 4000h]
+    pop bp
     pop si
     pop dx
     pop cx

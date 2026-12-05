@@ -66,13 +66,13 @@ CPD_BTY     equ CPD_DH - 22             ; its buttons' top, box-relative
 CPD_TXC     equ 52                      ; its text column, box-relative
 CPD_ROWMIN  equ 465                     ; a row's width at 616x408 (no bar)
 
-; a row's columns, row-relative: 2 icon, 20 name (22 cells), 196 badge
+; a row's columns, row-relative: 4 icon, 28 name (21 cells), 196 badge
 ; (12 cells), 292 memory (8), 356 Start at boot (13). The window's width above
 ; 616 is shared out among the badge, memory and boot columns in whole cells:
 ; K = 8 x [CPD_KC] px each, so the badge is at SX + K, the memory at MX + 2K
 ; and the box's column at BXC + 3K.
-CPD_NX      equ 20
-CPD_NW      equ 22
+CPD_NX      equ 28
+CPD_NW      equ 21
 CPD_SX      equ CPD_NX + CPD_NW * 8
 CPD_MX      equ CPD_SX + 96
 CPD_BXC     equ CPD_MX + 64
@@ -84,9 +84,9 @@ CPD_IDCK    equ 8                       ; a box's arm: CPW_ID0 + 8 + its list
 ; on every row), worked out once a paint by cpd_paint rather than once a span.
 ; The slots, as byte offsets into it:
 CPD_XL0     equ 0                       ; XL          the row's left
-CPD_XL1     equ 2                       ; XL + 1
-CPD_XN0     equ 4                       ; XL + 18     the air before the name
-CPD_XN1     equ 6                       ; XL + 19
+CPD_XL1     equ 2                       ; XL + 3
+CPD_XN0     equ 4                       ; XL + 20     the air before the name
+CPD_XN1     equ 6                       ; XL + 27
 CPD_XBM     equ 8                       ; the badge - 1 (the name run's last)
 CPD_XB      equ 10                      ; the badge (SX + K)
 CPD_XBE     equ 12                      ; the badge + 95
@@ -160,11 +160,11 @@ cpd_paint:
     mov [es:CPD_TB + CPKT_NV], ax
     mov ax, CPD_XL              ; --- CPD_XA, slot by slot
     stosw
-    inc ax
+    mov al, CPD_XL + 3
     stosw
-    mov al, CPD_XL + 18
+    mov al, CPD_XL + 20
     stosw
-    inc ax
+    mov al, CPD_XL + CPD_NX - 1
     stosw
     lea ax, [bx + CPD_XL + CPD_SX - 1]
     stosw                       ; the badge - 1
@@ -604,8 +604,8 @@ cpd_ckhit:
 ;      has every x of it. out: nothing; every register kept
 ;
 ; The whole row, opaque, in the spans AROUND its runs: nothing is written
-; twice. Row-relative: row 0 and 17 the ground; 1-16 the icon (2..17), the
-; name (20), the badge (12 cells: its paper over rows 3-14, the label on 5-12),
+; twice. Row-relative: row 0 and 17 the ground; 1-16 the icon (4..19, on a
+; byte: OSAPI_GFX_BLITP), the name (28), the badge (12 cells: its paper over rows 3-14, the label on 5-12),
 ; the memory, and the Start at boot check box (12x12 at rows 3-14). The ground
 ; is twelve spans (cpd_rtg) and the badge's paper two (cpd_rtp); a wide
 ; window's air between the name and the badge and between the badge and the
@@ -647,7 +647,7 @@ cpd_row:
     jb .ic
     mov al, CWI16_GEAR
 .ic:
-    mov cx, CPD_XL + 2
+    mov cx, CPD_XL + 4          ; (on a byte: cpw_icon's planar path)
     mov dx, [es:CPK_S_Y]
     inc dx
     xor ah, ah
@@ -871,7 +871,7 @@ cpd_det:
     mov [es:CPD_DIC], al
     mov ah, 1
     mov bl, CWHITE
-    mov cx, CPD_XL + 8
+    mov cx, CPD_XL + 12         ; (on a byte: cpw_icon's planar path)
     mov dx, [es:CPD_GT]
     add dx, CPK_BANDH + 4
     call cpw_icon
