@@ -8510,6 +8510,51 @@ SOAK = [
         needs=("86box", "nasm"),
         wants=("build/vesa8.img", "build/megaapps.img", "build/mega.img",
                "build/megak/kernel.map", "build/megak/vesa.drv")),
+    Row("megabank-trident", "soak", py("tests/megabank.py", "--chip", "trident"), 55.0,
+        "megabank for a TRIDENT TVGA 8900CL/D (GR0F bit 2: the BIOS writes the page port 3D8h) (SPEC.md 120.20): the arm identifies the chip "
+        "(vx_chip), PROVES its register is the BIOS's 4F05h write for three "
+        "windows (vx_bkone) and the pictures are pixel-identical to the "
+        "VXNOBANK driver's. RED: --red formula (the self-check falls back, "
+        "vx_dispi 0) and --red both (a wrong picture)",
+        needs=("86box", "nasm"),
+        wants=("build/vesa.img", "build/megaapps.img", "build/mega.img",
+               "build/megak/kernel.map", "build/megak/vesa.drv")),
+    Row("megabank-tvga9000", "soak", py("tests/megabank.py", "--chip", "tvga9000"), 45.0,
+        "megabank for a TRIDENT TVGA 9000B (SR0Eh in the new mode, bit 1 inverted), 800x600x8 (SPEC.md 120.20): the arm identifies the chip "
+        "(vx_chip), PROVES its register is the BIOS's 4F05h write for three "
+        "windows (vx_bkone) and the pictures are pixel-identical to the "
+        "VXNOBANK driver's. RED: --red formula (the self-check falls back, "
+        "vx_dispi 0) and --red both (a wrong picture)",
+        needs=("86box", "nasm"),
+        wants=("build/vesa.img", "build/megaapps.img", "build/mega.img",
+               "build/megak/kernel.map", "build/megak/vesa.drv")),
+    Row("megabank-tgui", "soak", py("tests/megabank.py", "--chip", "tgui"), 55.0,
+        "megabank for a TRIDENT TGUI 9440AGi (VLB, on vm/486-vlb: the ALi M1429 486DX2 board) (SPEC.md 120.20): the arm identifies the chip "
+        "(vx_chip), PROVES its register is the BIOS's 4F05h write for three "
+        "windows (vx_bkone) and the pictures are pixel-identical to the "
+        "VXNOBANK driver's. RED: --red formula (the self-check falls back, "
+        "vx_dispi 0) and --red both (a wrong picture)",
+        needs=("86box", "nasm"),
+        wants=("build/vesa.img", "build/megaapps.img", "build/mega.img",
+               "build/megak/kernel.map", "build/megak/vesa.drv")),
+    Row("megabank-s3", "soak", py("tests/megabank.py", "--chip", "s3"), 60.0,
+        "megabank for a S3 86C928 ISA, 4MB (CRTC 35h + 51h bits 3..2 behind the 38h/39h unlock), 1024x768x16 (SPEC.md 120.20): the arm identifies the chip "
+        "(vx_chip), PROVES its register is the BIOS's 4F05h write for three "
+        "windows (vx_bkone) and the pictures are pixel-identical to the "
+        "VXNOBANK driver's. RED: --red formula (the self-check falls back, "
+        "vx_dispi 0) and --red both (a wrong picture)",
+        needs=("86box", "nasm"),
+        wants=("build/vesa.img", "build/megaapps.img", "build/mega.img",
+               "build/megak/kernel.map", "build/megak/vesa.drv")),
+    Row("megabank-attach", "soak", py("tests/megabank.py", "--attach"), 70.0,
+        "a RUN-TIME tick of VESA Display on kern_mega with the direct-bank "
+        "arm (SPEC.md 120.21 + 120.20): the driver is armed while the display "
+        "is still VGA 12h, so no self-check may run (vx_moded) - the glass "
+        "must keep changing and vx_dispi stay 0. RED: --red arming (the "
+        "check back at the arming: the glass freezes, 0 pixels change)",
+        needs=("86box", "nasm"),
+        wants=("build/mega.img", "build/megaapps.img",
+               "build/megak/kernel.map", "build/megak/vesa.drv")),
     Row("officetrap-sheet", "soak", py("tests/officetrap.py", "--leg",
                                        "sheet"), 35.0,
         "SHEET IN REAL USE UNDER kern_mega, NO STORE THROUGH CS (KERN-MEGA-PLAN "

@@ -138,6 +138,15 @@ def build_driver(tmp, nobank, red):
                          % (pat, seg.count(pat)))
                 i = lo + seg.index(pat)
                 img[i:i + 4] = b"\x90\x90\x90\x90"
+    if red == "arming":
+        # the fix reverted: the self-check back at VXV_PM's arming
+        dm = syms["vx_moded"].to_bytes(2, "little")
+        old = b"\x80\x3E" + dm + b"\x00\x74\x03\xE8"
+        i = img.find(old)
+        if i < 0 or img.count(old) != 1:
+            fail("the arming patch matches %d places" % img.count(old))
+        img[i:i + 5] = b"\x90" * 5       # the flag test gone: it checks
+        img[i + 5:i + 7] = b"\x90\x90"  # ...unconditionally
     open(binp, "wb").write(bytes(img))
     drv = os.path.join(tmp, "vesa.drv")
     subprocess.check_call(["python3", "tools/os88drv.py",
@@ -212,6 +221,68 @@ def boot_and_drive(tag, a_img, w, tmp, syms, keep_shots):
         bx.cmd("quit")
 
 
+def attach_case(red, tmp):
+    """A RUN-TIME tick of VESA Display on the Drivers page (SPEC.md 120.21):
+    the driver is attached and armed while the display is still VGA mode 12h.
+    The self-check must NOT run then (no VBE mode of ours is up: its BIOS call
+    and register writes would leave mode 12h writing off-screen): the glass
+    must keep changing, and vx_dispi must be 0 until a mode set proves it."""
+    drv, syms = build_driver(_mk(tmp, "att"), False, red)
+    a = os.path.join(tmp, "a-att.img")
+    twin("build/mega.img", drv, a)
+    bx = os88box.launch(VM, name="megabank-att", a=a, b="build/megaapps.img",
+                        sets=["Video.gfxcard=" + GFX], hold=True, fresh=True,
+                        turbo=True, kmap=os.path.join(ROOT, "build/megak/kernel.map"))
+    def click(x, y):
+        bx.to(x, y); bx.pause(100); bx.click(1); bx.pause(400)
+    try:
+        t = 0
+        while True:
+            bx.pause(3000); t += 3000
+            tx = bx.screen_text() or ""
+            if "F1" in tx and "Press" in tx:
+                bx.tap("f1")
+            try:
+                if bx.memr(bx.sym("ticks"), 2) != b"\0\0" and t >= 40000:
+                    break
+            except Exception:
+                pass
+            if t > 200000:
+                fail("no desktop")
+        bx.cmd("memw 0x%X 00" % bx.sym("mod_f_cpw"))
+        bx.to(12, 8); bx.pause(150); bx.mouse(0, 0, 1); bx.pause(300)
+        bx.to(40, 44, buttons=1); bx.pause(300); bx.mouse(0, 0, 0); bx.pause(500)
+        bx.pause(3000)
+        click(190, 187); bx.pause(800)
+        for i in range(6):
+            click(463, 263)
+        click(266, 256); bx.pause(6000)
+        p1 = os.path.join(tmp, "att-ticked.png")
+        bx.shot(p1)
+        click(190, 202); bx.pause(1500)
+        p2 = os.path.join(tmp, "att-display.png")
+        bx.shot(p2)
+        ep = bx.memr(bx.sym("vx_ep"), 4)
+        sel = ep[2] | ep[3] << 8
+        dispi = -1
+        if sel > 0x40:
+            base = bx.lin(sel + 8)
+            dispi = bx.memr(base + syms["vx_dispi"], 1)[0]
+        n, _, _ = below_bar_diff(p1, p2)
+        print("megabank: attach: vx_dispi %d, %d pixels changed after the "
+              "click on the Display page" % (dispi, n))
+        fails = []
+        if dispi != 0:
+            fails.append("the direct arm is on (vx_dispi %d) before any VBE "
+                         "mode was set" % dispi)
+        if n < 500:
+            fails.append("the glass is FROZEN after the run-time tick (%d "
+                         "pixels changed)" % n)
+        return fails
+    finally:
+        bx.cmd("quit")
+
+
 def below_bar_diff(pa, pb):
     from PIL import Image, ImageChops
     a = Image.open(pa).convert("RGB")
@@ -228,9 +299,28 @@ def main():
     global CHIP, GFX, SETS, EXPECT
     CHIP = args[args.index("--chip") + 1] if "--chip" in args else "cirrus"
     GFX, SETS, EXPECT, _ = CHIPS[CHIP]
+    global VM
+    if CHIP == "tgui" and "OS88_BANK_VM" not in os.environ:
+        VM = "486-vlb"                  # a VLB card on a VLB board (vm/486-vlb)
     mode = int(args[args.index("--mode") + 1]) if "--mode" in args else 16
     red = args[args.index("--red") + 1] if "--red" in args else None
     keep = "--keep" in args
+    if "--attach" in args:
+        for p in ("build/mega.img", "build/megaapps.img",
+                  "build/megak/kernel.map", "build/megak/vesa.drv"):
+            need(p)
+        tmp = tempfile.mkdtemp(prefix="megabank-")
+        try:
+            fails = attach_case(red, tmp)
+        finally:
+            if not keep:
+                shutil.rmtree(tmp, True)
+        for f in fails:
+            print("megabank: FAIL: " + f)
+        if not fails:
+            print("megabank: ok - a run-time tick on VGA leaves the glass "
+                  "alive and the BIOS's 4F05h in use")
+        return 1 if fails else 0
     img = "build/vesa.img" if mode == 16 else "build/vesa8.img"
     w = 1024 if mode == 16 else 800     # (the width is read off the picture)
     for p in (img, "build/megaapps.img", "build/megak/kernel.map",

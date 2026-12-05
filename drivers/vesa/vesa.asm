@@ -522,11 +522,11 @@ vx_pm:
     pop dx
     pop ax
 %ifdef PKG_MEGA
-    cmp byte [vx_dispi], 2      ; the direct register is proved IN A VBE MODE
-    jne .ok                     ; and only VX_SETMODE proves it (120.20): at
-    mov byte [vx_dispi], 0      ; the arming no mode of ours may be up (a
-%endif                          ; run-time attach: still VGA 12h), so no
-.ok:                            ; check, and the BIOS's 4F05h until one passes
+    cmp byte [vx_moded], 0      ; the direct register is proved IN A VBE MODE
+    je .ok                      ; of ours (120.20): at the arming of a boot
+    call vx_bkchk               ; one is up (vxp_setmode ran in real mode), at
+%endif                          ; a RUN-TIME attach the display is still VGA
+.ok:                            ; 12h and no check may touch the chip
     clc
     ret
 
@@ -1188,10 +1188,17 @@ vx_bkchk:
     shl dx, cl                  ; window 3 pages up, in 4F05h's units
     call vx_bkone
     jc .no
-    mov ax, [vx_vmem]
-    cmp ax, 5
-    jb .done                    ; (a card of 256KB: the one window is the proof)
-    dec ax                      ; AX = the card's last 64KB: every high bit set
+    mov ax, [vx_y]              ; the last window the SCREEN reaches (a window
+    mul word [vx_bpsl]          ; past the mode's own memory is not one the BIOS
+    mov ax, dx                  ; is bound to express: a Cirrus's 4KB unit
+    mov bx, [vx_vmem]           ; overflows GR09's byte beyond 1MB), and no
+    dec bx                      ; further than the card
+    cmp ax, bx
+    jbe .lw
+    mov ax, bx
+.lw:
+    cmp ax, 4
+    jb .done                    ; (a screen of 256KB: the one window is the proof)
     mov dx, ax
     mov cl, [vx_wsh]
     shl dx, cl
@@ -2295,6 +2302,7 @@ vxp_setmode:
     mov word [vx_win], 0xFFFF
     mov byte [vx_cursaved], 0
 %ifdef PKG_MEGA
+    mov byte [vx_moded], 1
     call vx_bkchk               ; the new mode's GR0B (120.20): protected mode
                                 ; only, and only on an identified Cirrus
 %endif
@@ -3060,6 +3068,7 @@ vx_bkw      dw 0                ; the proven chip's window writer and reader
 vx_bkr      dw 0                ; (vx_bkchk, from vx_chtab)
 vx_crtp     dw 0                ; the CRTC's index port: 3D4h, or 3B4h
 vx_bkt      dw 0                ; vx_bkone's window
+vx_moded    db 0                ; 1 once vxp_setmode has entered a VBE mode
 %endif
 vx_onstk    db 0                ; 1: an int 10h is out on our stack (vx_int10)
 vx_stktop   dw vx_rowbuf + 2048 ; ...whose top: the bounce while attach

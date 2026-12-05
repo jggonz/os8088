@@ -244741,14 +244741,49 @@ board maker writes as it likes and which is not read):
   `98h`). The sequencer and CRTC index registers and SR6 are put back as found.
   This is the probe XFree86 makes on every VGA it meets.
 
-**What is not shipped, and why.** Tseng ET4000 (3CDh), Trident 8900/9000
-(3C4h index 0Eh with its XOR-2 quirk), S3 (CRTC 35h/51h under the 38h/39h
-unlock) and the ATI 28800 (1CEh index B2h) are NOT in this driver: this tree has
-no machine on which to prove any of them (the cards 86Box offers here that boot
-a VBE 1.2 desktop are the Cirrus), and **an unverified chipset is not shipped**
-- it keeps the reflected `4F05h`, which costs speed and never a picture. Each is
-one more arm in `vx_ident` and one more register in `vx_setwin` the day a
-machine exists to prove it.
+**The families (round 2: `bank2`, 86Box is the model's truth; Bochs/QEMU's
+`dispi` is §120.17's).** Each row is one line of `vx_ident` (the chip's own ID,
+attach-only) and one writer/reader pair in `vx_chtab`, reached through
+`[vx_bkw]`/`[vx_bkr]`; `vx_bkchk` proves each at run time (below), so a wrong
+formula costs speed and never a picture. **Verified** = `tests/megabank.py
+--chip` green, pixel-identical to the BIOS's picture, and RED both ways.
+
+| family (`vx_chip`) | 86Box device (`Video.gfxcard`) | VBE in ROM | modes the driver takes | bank register | verified |
+|---|---|---|---|---|---|
+| Cirrus GD542x/543x (1) | `cl_gd5428_isa` (+ `_migrated_vlb`) | 1.2 | 1024x768x16, 800x600x8 | GR09 (4KB/16KB units by GR0B) | yes |
+| Trident TVGA 8900CL/D, 9000B (2) | `tvga8900` (bios `tvga8900d`/`dr`), `tvga9000b` | 1.2 | 1024x768x8 (1MB), 800x600x8 (512KB) | GR0F bit 2 set: page port 3D8h (3B8h); clear: SR0E in the new mode (read of SR0B), bit 1 inverted | yes |
+| Trident TGUI 9400CXi/9440AGi (2) | `tgui9400cxi_vlb`, `tgui9440_vlb` | 1.2 | 1024x768x8 (9440), 16bpp (9400) | page port 3D8h (GR0F = 06) | yes (9440 on `vm/486-vlb` and on the 386; 9400 attaches and is proved by the same self-check, no row) |
+| S3 86C928 / 801 / 805 (3) | `s3_86c928_isa`, `s3_86c801_isa`, `s3_86c805_isa` | 1.2 | 1024x768x16 (+8bpp) | CRTC 35h bits 3..0 and 51h bits 3..2 (window bits 5..4), behind the 38h/39h unlock written every time (the BIOS's 4F05h locks again) | yes (928; 801 and 805 attach and pass the self-check) |
+| S3 86C911 / 924 | `s3_86c911_isa`, `s3_86c924_isa` | **1.0** | none (VESA.DRV needs 1.2) | - | not served |
+| Tseng ET4000AX (every BIOS 86Box has) | `et4000ax` | **none** (`4F00h` unanswered: a TSR on real cards) | none | - | not served |
+| Tseng ET4000/W32, W32i | `et4000w32`, `et4000w32i`, `_vlb` | 1.2 | **none: window A is write-only** (A attr 05, B read-only, both at A000h) | (3CDh/3CBh) | not served: VESA.DRV reads through A (§120.2.2) |
+| ATI 28800 (all), 18800, Mach8, Mach32 | `ati28800*`, `ati18800*`, `mach8_vga_isa`, `mach32_*` | **none** | none | - | not served |
+| ATI Mach64GX | `mach64gx_isa`, `_vlb` | 1.2 | **none: A write-only, B read-only at A000h** | (1CEh index B2h) | not served |
+| Oak OTI-037/067/077, Paradise PVGA1A/WD90C11, Headland HT216/V7 | | none | none | - | not served |
+| Paradise WD90C30/31 | `wd90c30`, `wd90c31` | **1.1** | none | - | not served |
+
+**Which register is the Trident's** is read from the card, not assumed: the
+BIOS of the 8900CL/D and the TGUIs turns the page port on (GR0F bit 2) at its
+first `4F05h`, the 9000B's keeps GR0F clear and writes SR0E, so `vx_tvp` has the
+BIOS bank once and then reads GR0F (bit 0, a separate read page, is refused -
+unproven). SR0E is written read-modify-write with the high nibble kept and the
+low nibble XOR 2.
+
+**The proof is stronger than the first one** (the check of the Cirrus alone
+compared a formula): `vx_bkone` runs, for a window W, R0 = the register after
+the BIOS set window 0; the driver writes W (R2); the BIOS sets window 0 again
+(R3 must equal R0: **the BIOS drives this very register** - without that a
+register the BIOS never touches reads back the driver's own write and passes);
+the BIOS sets W (R1 = R2, and R1 != R0). Windows tried: 3 pages up, the card's
+last 64KB (every high bit) and the highest bit ALONE (a bit that lands in the
+wrong place when all are set lands right anyway - the S3's CRTC 51h shift was
+exactly that). **The check runs only once a VBE mode of the driver's is up**
+(`vx_moded`, set by `vxp_setmode`): at `VXV_PM`'s arming on a boot the mode is
+already set and the check runs there; at a RUN-TIME attach (§120.21) the
+display is still VGA 12h and neither the BIOS call nor the register writes may
+touch the chip - the arming leaves `vx_dispi` 0 and the first `VX_SETMODE`
+proves it. `tests/megabank.py --attach` is that case (red with the check back
+at the arming: the glass freezes).
 
 **The register, and the proof that it is the BIOS's.** The window is graphics
 controller register `09h` (offset 0), a byte, in 4KB units, or 16KB units when
@@ -244790,8 +244825,8 @@ bytes, 4,321 packed, still 16 units of 512. The attach probe therefore never
 runs on `kern_big`. `VESA.DRV`'s sizes are in
 `docs/reports/VESA-MEGA-BANK-DIRECT-2026-12-05.md`; no resident kernel byte on
 any kernel, and `MEGA_RESIDENT` is unchanged.
-**Testing:** `tests/megabank.py` (86Box, kern_mega, `cl_gd5428_isa`); the seven
-`mega-vesa*` rows prove the `dispi` arm was not disturbed.
+**Testing:** `tests/megabank.py` (86Box, kern_mega): `megabank`, `megabank8` (Cirrus), `megabank-trident`, `-tvga9000`, `-tgui`, `-s3` and `megabank-attach`; the seven
+`mega-vesa*` rows prove the `dispi` arm was not disturbed. **Cost:** the arm's image is 8,711 bytes (4,821 packed; the shipped driver stays 7,689 / 4,104), which is 18 loader units of 512 where the Cirrus alone was 16 - it lives above 1MB (§120.17); `MEGA_RESIDENT` is unchanged at 61,952.
 
 ### 120.13 Hibernate and the DOS handoff — the image carries the VESA desktop
 
