@@ -277,4 +277,10 @@
 #             `mov reg, ds` (-3 or -2 each on kern_mega, the same size
 #             elsewhere), and vid_ctx_act no longer reloads or banks the DS
 #             every caller already has (-9 on kern_mega, -6 on kern_big)
-3763
+# 2026-12-05: -289, to 3,474, kern_mega size pass 3 (docs/plans/completed/
+#             msp3/): the pass's .text and .bss work on kern_mega's arms -
+#             pmsw's GDT and switch, pmsvc's doors, bootonce's init tail
+#             under the park's scratch, shmem's 286 forms on PM-only paths -
+#             less fix8088's real-mode 8086 fixes (k_kcode, api_coldseg and
+#             three parity pads, all kern_mega-only)
+3474
