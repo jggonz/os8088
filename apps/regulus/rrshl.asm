@@ -627,21 +627,15 @@ sh_t_hull:
 sh_v_hull:
     mov ax, [si + FSS_hull_max]
     ret
-sh_v_turn:                          ; the duty's bits, shifted as the turn is:
-    mov al, [si + FSS_turn_duty]    ; bits << (5 - turn_k)
-    xor cx, cx
-.p:
-    shl al, 1
-    adc cl, 0
-    or al, al
-    jnz .p
-    mov ax, cx
-    mov cl, 5
-    sub cl, [si + FSS_turn_k]
-    jns .s
-    xor cl, cl
-.s:
-    shl ax, cl
+sh_v_turn:                          ; turn_rate x 3 >> (turn_k + 1): a
+    mov al, [si + FSS_turn_rate]    ; held axis's rate, the scale the phase
+    xor ah, ah                      ; rule's duty bits << (5 - turn_k) had
+    mov cx, ax
+    add ax, ax
+    add ax, cx
+    mov cl, [si + FSS_turn_k]
+    inc cx
+    shr ax, cl
     ret
 sh_t_turn:
     mov ax, 26

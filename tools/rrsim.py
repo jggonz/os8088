@@ -59,10 +59,29 @@ Arithmetic (SAR = arithmetic shift right, floor):
                draw per random decision, at the points marked DRAW
 
 The phase. `ph` cycles 0, 1, 2 (one tick each) and `cyc` counts completed
-cycles (mod 256). Phase 0 turns pitch, phase 1 yaw, phase 2 roll: ONE axis
-a tick, so three held axes cost what one does. An axis turns when its
-input is held and bit (cyc & 7) of the ship's turn_duty is set; the shift
-is turn_k. Pairs (the first named is the one shifted first):
+cycles (mod 256). The ENEMY's work is spread over the phases (below); its
+turns use bit (cyc & 7) of its turn_duty and the shift turn_k.
+
+The player's turn (RR_SIMVER 6). An axis is HELD when exactly one of its two
+input bits is; n is the count of held axes. At most ONE player turn a tick,
+so three held axes cost what one does. The ship OWES turn_rate / 256 half
+steps a tick per held axis (`tacc`, u8, carries the fraction):
+    owed = tacc + n * turn_rate                 (0 .. 1020)
+    pay  = min(owed >> 8, 2)                    0 none, 1 a half step
+                                                (shift turn_k + 1), 2 a
+                                                whole step (shift turn_k)
+    tacc = min(owed - (pay << 8), 255)
+and with nothing held tacc = 0 (a one-frame tap always turns the same).
+A paid turn goes to the first HELD axis at or after `tnext` (0 pitch,
+1 yaw, 2 roll, cyclically), and tnext becomes the axis after it: a round
+robin among the held axes. One held axis owes at most one half step a tick,
+so it turns in half steps on 2 ticks of 3 (the fighter, the gunship) or 1
+of 2 (the raider), evenly spread: never the whole-cycle pauses of the
+phase rule before it (RR_SIMVER 5 and earlier: an axis turned only on its
+own phase, a third of the ticks, in whole steps, so a frame of two or three
+ticks held one step or none). Each held axis turns at the ship's rate
+whether one, two or three are held. Pairs (the first named is the one
+shifted first):
     pitch +1 (nose up)     rot3(y, z)       pitch -1  rot3(z, y)
     yaw   +1 (nose right)  rot3(x, z)       yaw   -1  rot3(z, x)
     roll  +1 (right down)  rot3(x, y)       roll  -1  rot3(y, x)
@@ -82,7 +101,7 @@ phase 1 turns its yaw and takes its view of the player, T; phase 2 decides
 The tick, in order (tick() is the authority, and its comments number these):
   0  result != 0: tick += 1, nothing else (a finished fight is frozen)
   1  events = 0; input &= 0x07FF
-  2  player turn, this phase's axis
+  2  player turn: tacc, the round robin (above)
   4  thrust: up alone +accel to speed_max; down alone -accel to -rev_max
   5  phase 2: the enemy decides (decide(), unless flags bit 0)
   6  phases 0, 1, if bit (cyc & 7) of the enemy duty: phase 0 its pitch
@@ -132,11 +151,14 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 5           # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 6           # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
                         #    (cosmetic: FLT's, REGULUS-SPEC 12.6)
+                        # 5: 4 and the size curve's third tuning, merged
+                        # 6: the player's turn: one a tick to a HELD axis,
+                        #    round robin, half steps by turn_rate (tacc)
 MAX_BOLTS = 4
 
 # ---------------------------------------------------------------------------
@@ -327,7 +349,8 @@ STAT = [('speed_max', 's16'), ('rev_max', 's16'), ('accel', 'u16'),
         ('energy_rech', 'u8'), ('hit_radius', 'u8'),
         ('w', WEAPON, 2),
         ('bump', 'u8'),        # x2 hu; bump range = (player + enemy) * 2
-        ('model', 'u8'), ('profile', 'u8'), ('spare', 'u8')]
+        ('model', 'u8'), ('profile', 'u8'),
+        ('turn_rate', 'u8')]   # flown by the player: half steps a tick, /256
 PROFILE = [('attack_r', 'u8'),   # x64 hu: APPROACH -> ATTACK inside this
            ('break_r', 'u8'),    # x8 hu: ATTACK/CIRCLE -> BREAK inside this
            ('hold_r', 'u8'),     # x64 hu: CIRCLE closes to this
@@ -348,13 +371,13 @@ STATE = [('tick', 'u16'), ('seed', 'u16'), ('result', 'u8'),
          ('flags', 'u8'),       # bit0: AI frozen (DBG pins a pose)
          ('events', 'u16'), ('range', 'u16'), ('far_timer', 'u16'),
          ('bump_cool', 'u8'),
-         ('ph', 'u8'),          # tick phase 0 pitch, 1 yaw, 2 roll/decide
+         ('ph', 'u8'),          # tick phase: the enemy's 0 pitch, 1 yaw, 2 decide
          ('cyc', 'u8'),         # count of completed phase cycles, wraps
-         ('spare0', 'u8'),
+         ('tnext', 'u8'),       # the player's round robin: next axis 0..2
          # player
          ('pspeed', 's16'), ('pshield', 'u16'), ('phull', 'u16'),
          ('penergy', 'u16'), ('pcool', 'u8', 2), ('pdelay', 'u8'),
-         ('pspare', 'u8'),
+         ('tacc', 'u8'),        # the player's turn owed, 1/256 half step
          # enemy
          ('P', 'p24', 3), ('espare', 'u8'),
          ('X', 's16', 3), ('Y', 's16', 3), ('Z', 's16', 3),
@@ -528,10 +551,19 @@ def W(kind, dmg, cool, energy, rng, speed=0, life=0, lead=0):
 # Six presets (REGULUS-COMBAT-PLAN 6.2): three the player flies, three the
 # enemy flies. Same hulls, tuned apart: the AI aims in coarse steps every
 # third tick, so its ships hit harder and the player's last longer.
+#
+# Turning (RR_SIMVER 6). The player's ship turns by turn_rate: half steps
+# (shift turn_k + 1) a tick per held axis, /256; turn_duty is the ENEMY's
+# rule only (a turn on its phase when bit cyc & 7 is set, shift turn_k) and
+# a player preset leaves it 0. A turn_rate of 64/3 x the duty's bits is the
+# same rate as a duty: 171 is every cycle, 128 six bits in eight, 107 five
+# (degrees a second per axis, a held axis: the fighter 43.5, the gunship
+# 21.8, the raider 32.6 - as the phase rule's 43.5, 21.7, 32.6). An enemy
+# preset carries the turn_rate its duty equals, for SHL's bar only.
 SHIPS = {
     # fast, fragile, quick beam
     'fighter': dict(speed_max=3100, rev_max=800, accel=48, turn_k=4,
-                    turn_duty=0xFF, shield_max=150, shield_rech=2,
+                    turn_duty=0, turn_rate=171, shield_max=150, shield_rech=2,
                     shield_delay=110, hull_max=120, energy_max=400,
                     energy_rech=3, hit_radius=20,
                     w=[W(WK_BEAM, 2, 12, 8, 22),
@@ -539,7 +571,7 @@ SHIPS = {
                     bump=75, model=0, profile=0),
     # slow, tough, bolts first
     'gunship': dict(speed_max=2000, rev_max=600, accel=24, turn_k=5,
-                    turn_duty=0xFF, shield_max=220, shield_rech=3,
+                    turn_duty=0, turn_rate=171, shield_max=220, shield_rech=3,
                     shield_delay=130, hull_max=220, energy_max=600,
                     energy_rech=4, hit_radius=30,
                     w=[W(WK_BOLT, 18, 24, 20, 40, 32, 150, 5),
@@ -547,7 +579,7 @@ SHIPS = {
                     bump=75, model=1, profile=1),
     # fastest, weakest, turns between the two
     'raider': dict(speed_max=3600, rev_max=900, accel=60, turn_k=4,
-                   turn_duty=0xEE, shield_max=120, shield_rech=2,
+                   turn_duty=0, turn_rate=128, shield_max=120, shield_rech=2,
                    shield_delay=90, hull_max=100, energy_max=360,
                    energy_rech=3, hit_radius=18,
                    w=[W(WK_BEAM, 2, 12, 8, 20),
@@ -556,15 +588,15 @@ SHIPS = {
 }
 ENEMY_SHIPS = {
     # out-turns the player's fighter (65 deg/s against 43) and hits harder
-    'fighter': dict(SHIPS['fighter'], turn_k=3, turn_duty=0xEE,
+    'fighter': dict(SHIPS['fighter'], turn_k=3, turn_duty=0xEE, turn_rate=128,
                     shield_max=200, hull_max=160,
                     w=[W(WK_BEAM, 5, 9, 8, 22),
                        W(WK_BOLT, 18, 30, 30, 40, 36, 140, 5)]),
-    'gunship': dict(SHIPS['gunship'], turn_k=4, turn_duty=0xB6,
+    'gunship': dict(SHIPS['gunship'], turn_k=4, turn_duty=0xB6, turn_rate=107,
                     shield_max=260, hull_max=260,
                     w=[W(WK_BOLT, 19, 21, 20, 40, 32, 150, 5),
                        W(WK_BEAM, 5, 12, 12, 18)]),
-    'raider': dict(SHIPS['raider'], turn_k=3, turn_duty=0xB6,
+    'raider': dict(SHIPS['raider'], turn_k=3, turn_duty=0xB6, turn_rate=107,
                    shield_max=150, hull_max=130,
                    w=[W(WK_BEAM, 5, 9, 8, 20),
                       W(WK_BOLT, 16, 32, 26, 36, 38, 120, 5)]),
@@ -725,6 +757,50 @@ def player_turn(st, a, d, k):
         if b.life:
             rot_bolt(b.pos, i, j, k)
             rot_vel(b.vel, i, j, k)
+
+
+TURN_LOG = None         # host-only: a list the ticks append (a, d, k) to
+
+
+def held_axes(inp):
+    """-> [d0, d1, d2]: each axis's direction, +1, -1 or 0 (neither bit or
+    both). Pitch's first bit is +1 (nose up); yaw's and roll's first bit
+    is the LEFT one, so -1."""
+    out = []
+    for a in range(3):
+        d = ((inp >> (2 * a)) & 1) - ((inp >> (2 * a + 1)) & 1)
+        out.append(-d if a else d)
+    return out
+
+
+def turn_rule(st, inp):
+    """Step 2: the player's turn (RR_SIMVER 6, the header's rule). Returns
+    (axis, d, k) of the turn made, or None."""
+    ps = st.pstat
+    ds = held_axes(inp)
+    n = 3 - ds.count(0)
+    C(alu=6, shi=1)
+    if not n:
+        st.tacc = 0
+        C(mem=1, alu=1)
+        return None
+    owed = st.tacc + n * ps.turn_rate
+    pay = min(owed >> 8, 2)
+    st.tacc = min(owed - (pay << 8), 255)
+    C(mem=4, alu=14 + n)
+    if not pay:
+        return None
+    a = st.tnext
+    while not ds[a]:
+        a = a + 1 if a < 2 else 0
+        C(alu=7, shi=1, shb=2 * a)
+    st.tnext = a + 1 if a < 2 else 0
+    k = ps.turn_k + (2 - pay)
+    C(mem=2, alu=16, shi=3, shb=4 * a + 2)
+    if TURN_LOG is not None:
+        TURN_LOG.append((a, ds[a], k))
+    player_turn(st, a, ds[a], k)
+    return a, ds[a], k
 
 
 def damage(st, who, dmg):
@@ -1032,14 +1108,8 @@ def tick(st, inp):
     ps, es = st.pstat, st.estat
     ev = 0
 
-    # 2 player turning: this tick's axis only (0 pitch, 1 yaw, 2 roll)
-    sh = 2 * ph
-    d = ((inp >> sh) & 1) - ((inp >> (sh + 1)) & 1)
-    if ph:
-        d = -d                    # yaw and roll: the LEFT bit comes first
-    C(alu=10, mem=2, shi=2, shb=2)
-    if d and ps.turn_duty & duty_bit:
-        player_turn(st, ph, d, ps.turn_k)
+    # 2 player turning: one turn at most, to a held axis (RR_SIMVER 6)
+    turn_rule(st, inp)
 
     # 4 thrust
     C(alu=8, mem=4)
@@ -1437,27 +1507,20 @@ class WorldTrace:
         self.pos = [0.0, 0.0, 0.0]
         self.pts = []
 
-    def step(self, st_before_tick, inp, st):
-        t = st_before_tick
-        ps = st.pstat
-        dirs = (((inp >> 0) & 1) - ((inp >> 1) & 1),
-                ((inp >> 3) & 1) - ((inp >> 2) & 1),
-                ((inp >> 5) & 1) - ((inp >> 4) & 1))
+    def step(self, turns, st):
+        """turns: the (axis, d, k) the tick made (TURN_LOG)."""
         M = self.M
-        ph, cyc = t
-        for a in (ph,):
-            d = dirs[a]
-            if d and (ps.turn_duty >> (cyc & 7)) & 1:
-                ang = d * 2 * math.atan(1.0 / (2 << ps.turn_k))
-                c, s = math.cos(ang), math.sin(ang)
-                i, j = {0: (2, 1), 1: (2, 0), 2: (1, 0)}[a]
-                # pitch: nose toward up; yaw: nose toward right;
-                # roll: up toward right (right wing down)
-                ci = [M[r][i] for r in range(3)]
-                cj = [M[r][j] for r in range(3)]
-                for r in range(3):
-                    M[r][i] = ci[r] * c + cj[r] * s
-                    M[r][j] = cj[r] * c - ci[r] * s
+        for a, d, k in turns:
+            ang = d * 2 * math.atan(1.0 / (2 << k))
+            c, s = math.cos(ang), math.sin(ang)
+            i, j = {0: (2, 1), 1: (2, 0), 2: (1, 0)}[a]
+            # pitch: nose toward up; yaw: nose toward right;
+            # roll: up toward right (right wing down)
+            ci = [M[r][i] for r in range(3)]
+            cj = [M[r][j] for r in range(3)]
+            for r in range(3):
+                M[r][i] = ci[r] * c + cj[r] * s
+                M[r][j] = cj[r] * c - ci[r] * s
         sp = st.pspeed / 256.0
         for r in range(3):
             self.pos[r] += M[r][2] * sp
@@ -1532,6 +1595,7 @@ def draw_trace(path, wt, title=''):
 
 def fight(player, enemy, seed, ticks, skill=1, trace_png=None, ascii_every=0,
           out=None):
+    global TURN_LOG
     st = new_state(player, enemy, seed)
     start = st.copy()
     stats = Stats()
@@ -1542,12 +1606,13 @@ def fight(player, enemy, seed, ticks, skill=1, trace_png=None, ascii_every=0,
         if st.result:
             break
         inp = bot(st)
-        t0 = (st.ph, st.cyc)
+        TURN_LOG = [] if wt else None
         ev = tick(st, inp)
         inputs.append(inp)
         stats.add(st, ev)
         if wt:
-            wt.step(t0, inp, st)
+            wt.step(TURN_LOG, st)
+        TURN_LOG = None
         if ascii_every and st.tick % ascii_every == 0:
             print(ascii_line(st))
     if trace_png and wt.pts:
@@ -1698,7 +1763,7 @@ def ops_report(quiet=False):
         b.life = 250
         b.flags = n & 1
         b.dmg = 10
-    st.pstat.turn_duty = 0xFF
+    st.pstat.turn_rate = 255
     st.estat.turn_duty = 0xFF
     inp = (IN_PITCH_UP | IN_YAW_R | IN_ROLL_L | IN_FIRE1 | IN_FIRE2)
     per = {}
@@ -1734,7 +1799,7 @@ def ops_report(quiet=False):
             b.pos = [(n * 500 - 1200) << 8, 900 << 8, (1500 + n * 100) << 8]
             b.vel = [300, -200, 9000]
             b.flags = n & 1
-        st2.pstat.turn_duty = st2.estat.turn_duty = 0xFF
+        st2.pstat.turn_rate, st2.estat.turn_duty = 255, 0xFF
         w2 = tot = 0
         for n in range(240):
             st2.tpitch = st2.tyaw = 1

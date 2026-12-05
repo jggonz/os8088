@@ -771,33 +771,82 @@ fl_sim:
     mov dl, 1
     shl dl, cl
     mov [SC_dbit], dl
-    ; --- 2 the player turns: this phase's axis --------------------------
-    mov bl, [FS_ph]
-    mov cl, bl
-    shl cl, 1
-    shr ax, cl                      ; AL bit 0: the first bit, bit 1: the second
-    and al, 3
-    jz .s4                          ; neither...
-    cmp al, 3
-    je .s4                          ; ...or both: d = 0
-    test [FS_pstat + FSS_turn_duty], dl
-    jz .s4
-    shl bl, 1
-    add bl, al
-    dec bl                          ; fl_turns row: 2 ph + which bit - 1
-    xor bh, bh
-    shl bx, 1
-    mov cl, [FS_pstat + FSS_turn_k] ; the dust's share: this turn's angle
-    mov ax, FL_TURNU
-    shr ax, cl
-    xor ax, [es:fl_dsgn + bx]
-    sub ax, [es:fl_dsgn + bx]
-    mov si, [es:fl_dacc + bx]
-    add [si], ax
-    push bx
+    ; --- 2 the player turns (RR_SIMVER 6): at most one turn, to a HELD
+    ; axis, round robin from tnext; half steps owed by turn_rate (tacc) ---
+    mov dh, al                      ; DH: the six turn bits, kept
+    mov dl, al
+    shr dl, 1
+    xor dl, al
+    and dl, 15h                     ; DL bits 0, 2, 4: pitch, yaw, roll held
+    jnz .tn
+    mov [FS_tacc], dl               ; nothing held: tacc = 0
+    jmp .s4
+.tn:
+    mov al, [FS_pstat + FSS_turn_rate]
+    xor ah, ah
+    mov bl, [FS_tacc]
+    xor bh, bh                      ; owed = tacc + n * turn_rate
+    test dl, 1
+    jz .t1
+    add bx, ax
+.t1:
+    test dl, 4
+    jz .t2
+    add bx, ax
+.t2:
+    test dl, 10h
+    jz .t3
+    add bx, ax
+.t3:
     mov al, [FS_pstat + FSS_turn_k]
-    call fl_kset
-    pop bx
+    cmp bh, 1
+    jb .tk                          ; under a half step: no turn
+    je .th                          ; one: a half step, shift k + 1
+    cmp bh, 3
+    jb .tw                          ; two: a whole step, shift k
+    mov bl, 0FFh                    ; three: what is left clamps at 255
+    jmp short .tw
+.tk:
+    mov [FS_tacc], bl
+    jmp .s4
+.th:
+    inc ax
+.tw:
+    mov [FS_tacc], bl
+    mov ah, [FS_tnext]
+.ta:                                ; the first held axis at or after tnext
+    mov cl, ah
+    shl cl, 1
+    mov ch, dl
+    shr ch, cl
+    test ch, 1
+    jnz .tf
+    inc ah
+    cmp ah, 3
+    jb .ta
+    mov ah, 0
+    jmp short .ta
+.tf:
+    inc ah
+    cmp ah, 3
+    jb .tx
+    mov ah, 0
+.tx:
+    mov [FS_tnext], ah
+    mov bl, dh
+    shr bl, cl
+    and bx, 3                       ; which bit of the pair: 1 or 2
+    add bl, cl
+    dec bx                          ; fl_turns row: 2 axis + which bit - 1
+    shl bx, 1
+    mov cl, al                      ; the dust's share: this turn's angle
+    mov dx, FL_TURNU
+    shr dx, cl
+    xor dx, [es:fl_dsgn + bx]
+    sub dx, [es:fl_dsgn + bx]
+    mov si, [es:fl_dacc + bx]
+    add [si], dx
+    call fl_kset                    ; AL = the shift (keeps BX)
     call [es:fl_turns + bx]
     ; --- 4 thrust ------------------------------------------------------
 .s4:

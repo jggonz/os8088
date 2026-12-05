@@ -1061,18 +1061,21 @@ block identical to `rrsim.pack()` after every tick: the CRC-16 checkpoints
 of a recording agree. The block's layout, the constants, the range table
 and the ship and AI presets are written once, in rrsim.py: `rrsim.py emit`
 generates `build/rrgen/rrsim.inc` for the assembler (never committed).
-`RR_SIMVER` 4: the rules of 12.5 (3: the enemy's work spread over the
-three phases of a cycle, a bolt moving on every other tick, and turns that
-are three shears on 16 bits), and the four backdrop directions OUT of the
-block - they were never turned or read by a tick, and the backdrops are
-cosmetic (12.6). (2: four bolts, the backdrop directions not turned by the
-tick, one loop that moves each bolt and then tests its hit.)
+`RR_SIMVER` 6: the player's turn of 12.5.1 - one turn a tick at most, to
+a HELD axis, round robin, in half steps owed by the ship's `turn_rate`. (5:
+4 and the size curve's third tuning, merged. 4: the rules of 12.5 - 3: the
+enemy's work spread over the three phases of a cycle, a bolt moving on
+every other tick, and turns that are three shears on 16 bits - and the
+four backdrop directions OUT of the block: they were never turned or read
+by a tick, and the backdrops are cosmetic, 12.6. 2: four bolts, the
+backdrop directions not turned by the tick, one loop that moves each bolt
+and then tests its hit.)
 
 ### 12.3 STATE's map (`RRST_*`)
 
 | offset | what |
 |---|---|
-| 0 `RRST_SIM` | rrsim's state block (252 bytes at `RR_SIMVER` 4; room for 512) |
+| 0 `RRST_SIM` | rrsim's state block (252 bytes at `RR_SIMVER` 6; room for 512) |
 | 512 `RRST_SCEN` | the scenario INIT sets up: db player ship, db enemy ship (0 fighter, 1 gunship, 2 raider), dw seed, db `RRSNF_SET`, db `RRSN_AREA` (12.6; cosmetic, in no recording). Clear (a zeroed STATE): fighter v fighter, seed 1, the default area. `RRSNF_NEW`: FLT's next TICK sets it up afresh and ticks nothing; `RRSNF_LOAD`: the same, then the block is the one at `RRST_RSTART` (15.3) |
 | 520 `RRST_CKTICK`, 522 `RRST_CKCRC`, 524 `RRST_CKN` | the checkpoint: every 256 ticks the sim's tick and rrsim's `checksum()` of the block, and a count. FLT copies the block at the tick and works the CRC out 16 bytes a tick, so the three change 18 ticks later |
 | 526 `RRST_FIGHTS` | fights begun since INIT |
@@ -1100,8 +1103,9 @@ compiled model's frame are y DOWN - and the range.
 **The dust.** `RRSC_NDUST` is 16, and each packet carries what the ticks
 since the last one did: `RRSC_MOVE` = the sum of `pspeed` over those ticks
 >> 8 (half-metres), and `RRSC_YAW`, `RRSC_PITCH`, `RRSC_ROLL` = the turns
-the player made, each `10430 >> turn_k` (a radian in 1/65536 turn, shifted
-like the turn itself), positive for nose right, nose up and right wing down.
+the player made, each `10430 >> k` for the shift `k` that turn used
+(`turn_k` for a whole step, `turn_k + 1` for a half, 12.5.1: a radian in
+1/65536 turn, shifted like the turn itself), positive for nose right, nose up and right wing down.
 The tick accumulates them in FLT's scratch (`SC_dmov`, `SC_dyaw`, ...),
 OUTSIDE the simulation block and its CRC; FRAME publishes and clears them,
 and leaves `RRSC_DUST` and `RRSC_DSEED` alone.
@@ -1176,6 +1180,75 @@ addresses as immediates, one copy per pair of components; an aim with no
 free bolt is not worked out; a bolt whose four samples are all past the hit
 radius on one axis is ruled out without them; the checkpoint CRC is spread
 over 18 ticks (12.3).
+
+### 12.5.1 The player's turn (`RR_SIMVER` 6)
+
+The owner's report: holding a turn, the dust "jumps, jumps, pauses,
+jumps". Up to `RR_SIMVER` 5 an axis turned only on its own phase - pitch on
+phase 0, yaw on 1, roll on 2 - in whole steps (`2^-turn_k` rad), so a held
+axis turned on a third of the ticks, and a frame of two or three ticks held
+one step or none: measured on CGA at 15.2 frames a second (the real 2-3
+tick mix), a held yaw published 2,2,2,2,0 half steps frame after frame, a
+zero every fifth frame.
+
+The rule now (rrsim.py's header and `turn_rule()` are the authority):
+
+- An axis is HELD when exactly one of its two bits is; `n` axes are held.
+  With none, `tacc` = 0.
+- The ship OWES `n x turn_rate / 256` half steps a tick: `owed = tacc + n
+  x turn_rate`; it PAYS `min(owed >> 8, 2)` - one half step (shift
+  `turn_k + 1`) or, with two owed, one whole step (shift `turn_k`) - and
+  keeps `tacc = min(owed - pay x 256, 255)`.
+- A paid turn goes to the first held axis at or after `tnext`, and `tnext`
+  becomes the axis after it: a round robin among the held axes.
+
+So there is still at most ONE player turn a tick - the worst case (all
+three held) is the turn every tick it always was - and the enemy's phase
+spread is untouched. A single held axis turns in half steps on two ticks
+of three (the fighter, the gunship) or one of two (the raider), evenly
+spread; two held axes owe 4/3 half steps a tick between them (the raider
+1) and are paid in half and whole steps alternately; three are paid whole
+steps every tick (the raider 1.5 half steps). Every held axis turns at the
+ship's rate however many are held, as before. `turn_rate` is 64/3 x the
+bits the old duty had set: the same rate.
+
+| ship (player) | `turn_k` | was: duty | deg/s per axis | now: `turn_rate` | deg/s per axis |
+|---|---|---|---|---|---|
+| fighter | 4 | `FFh` | 43.45 | 171 | 43.54 |
+| gunship | 5 | `FFh` | 21.73 | 171 | 21.77 |
+| raider | 4 | `EEh` | 32.59 | 128 | 32.59 |
+
+`turn_duty` is the ENEMY's rule only (a player preset leaves it 0); an
+enemy preset carries the `turn_rate` its duty equals (128, 107, 107) for
+SHL's bar. The two state bytes are the old spares: `tnext` at 15, `tacc` at
+27; `turn_rate` is the stat block's last byte.
+
+Measured on MartyPC (os8088_5150_cga_gla, fighter v gunship, the 6.5 bench
+host-stepping 2-3 ticks a frame as the game's 15.2 frames a second do, a
+held yaw, 120 frames; half steps a frame):
+
+| | frames of 0 / 1 / 2 / 3 half steps | per tick of the frame: mean, spread |
+|---|---|---|
+| `RR_SIMVER` 5 | 24 / 0 / 96 / 0 (2,2,2,2,0 ...) | 0.668, 55% |
+| `RR_SIMVER` 6 | 0 / 48 / 71 / 1 (2,2,1,2,1 ...) | 0.669, 28% |
+
+Pitch and yaw held together: no zero frames on either axis (before: one in
+five on each), spread 34-39% (55%). What it costs, the 6.5 bench on CGA
+with the EMPTY area, two ticks a frame (thousands of cycles a frame, mean /
+worst tenth):
+
+| input | 2 ticks: before | after | a frame: before | after |
+|---|---|---|---|---|
+| yaw held, both mounts | 14.4 | 17.5 | 312.4 / 380.2 | 315.4 / 386.7 |
+| three axes, both mounts | 18.9 | 19.6 | 321.9 / 383.4 | 322.5 / 385.7 |
+| the bad scene's input (6.5) | 16.2 | 19.2 | 318.7 / 382.9 | 320.2 / 388.3 |
+
+A single held axis now turns on twice as many ticks (+1.6k cycles a tick
+while it is held: the turns themselves, inherent in turning more often);
+the rule's own code is ~370 cycles a tick with any axis held (three axes,
+which turned every tick before too: +0.7k a frame). About 1% of a frame at
+the mean, under 2% in the worst tenth. `rrsim.py ops`' worst-case tick
+estimate: 12,928 -> 13,288.
 
 ### 12.6 Areas and their backdrops
 
@@ -1575,7 +1648,8 @@ and a fixed tilt of 14/256 turn that shows its back, no backdrop, no lines,
 16 dust drifting forward 3 hu a packet. The title shows the three ships in
 turn (512 ticks each); `SETUP` the selected row's. Its bars come from
 rrsim's presets (`rrsim.inc`'s `fs_pship*`, `fs_eship*`): speed
-(`speed_max`, of 3,800), turn (the duty's bits << (5 - `turn_k`), of 26),
+(`speed_max`, of 3,800), turn (`turn_rate` x 3 >> (`turn_k` + 1), of 26: the scale the duty's bits
+<< (5 - `turn_k`) had before 12.5.1, the same bar for every preset),
 shield and hull (of 280), guns (the two mounts' `dmg` x 256 / `cool`, of
 360).
 
