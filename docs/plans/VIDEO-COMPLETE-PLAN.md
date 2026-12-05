@@ -94,21 +94,25 @@ take the arithmetic" can.
 - **Measured and declined, not refused**: a direct bank register in real mode
   — `4F05h` is 0.2% of a fill on the 486 (§120.8).
 
-### 2.4 The owner's to decide — not planned until answered
+### 2.4 Decided by the owner, 2026-12-05
 
-1. **A 256-colour (or deeper) DESKTOP.** `[gfx_color]` is a nibble through the
-   kernel and the SDK; lifting it is a rewrite, not a story. This plan assumes
-   the sixteen stay and depth reaches the glass through packages (R23).
-2. **MCGA mode 11h on kern_small.** It is 1bpp, so only a `vid_tab` row and a
-   mode arm are missing (about 150 resident bytes) — against the 64KB rule.
-3. **R12, planar SVGA.** Large, and it puts bytes in the planar bodies of
-   every kern_big. Worth it only if 256KB/512KB cards are machines we mean to
-   serve. D5 says it is a NEW renderer: there is nothing to restore.
-4. **R22, a "large" `OSAPI_WM_PREFER` row.** Additive to the SDK, but every
-   package then owes a fourth size.
-5. **R16 against R17 on kern_mega**: the LFB on a 386+ makes banking go away;
-   a 286 keeps the reset per switch unless per-chipset registers are written.
-   The plan takes the LFB first and chipset registers only on a field report.
+1. **The desktop stays sixteen colours.** Depth reaches the glass through
+   packages (`OSAPI_GFX_BLITD`, wave 5).
+2. **No MCGA mode 11h on kern_small.** A 128KB PS/2 is an oddity; it keeps
+   mode 6 there.
+3. **Planar SVGA (R12) is OPEN**: `VBE.DRV` may be a contributor's work the
+   owner can ask after. What it would buy is in M5.
+4. **A larger preferred size only where it makes sense**, which is not most
+   packages (P6).
+5. **The linear framebuffer on kern_mega is taken if it is faster** - M6
+   measures first and says so.
+6. **More colours and higher resolutions only if cheap.** The target tops
+   out around a 486 on kern_mega. So modes above 1024x768 (R10) and
+   24/32bpp (R11) are DECLINED: the first needs the desk's cell index
+   widened and the second a third and fourth packing through a 64KB window,
+   and neither is a mode a card of that era lacks an alternative to.
+7. **DOS must work from a VESA desktop**, switching modes on the way in and
+   out if it has to (S0).
 
 ## 3. Stories
 
@@ -130,8 +134,6 @@ soak union and `test-full` run once, after the last wave.
   moved out, so they stop reading as shipped.
 - [ ] **T3 The filter tells the truth.** Window A must be readable, or the
   mode is not offered (D3). Driver only.
-- [ ] **T4 DOS handoff from VESA** is driven once and either gets a row or a
-  guard with the reason (D9).
 - [ ] **T5 Interim honesty**: the arrangement radios grey on a VESA primary
   until E2 lands (D2). Dropped if E2 is in the same PR.
 
@@ -152,6 +154,11 @@ soak union and `test-full` run once, after the last wave.
 
 ### Wave 2 — the system's own refusals
 
+- [ ] **S0 DOS from the VESA desktop** (decision 7). The full-machine
+  handoff (`UI_RBQ_DOSRUN`) and the DOS window both work with VESA primary:
+  leave for the VGA before the park if the park cannot carry kind 4, come
+  back to the same class on return - S2's mechanism, built once for both.
+  Rows: `vesados`, `mega-vesados`. (D9)
 - [ ] **S1 Run-time attach.** The attach moves out of `.boot3` into the
   module that owns the Drivers page; a tick brings the VESA row up without a
   restart. Setup offers the tick when `4F00h` answers. (R5)
@@ -170,14 +177,28 @@ soak union and `test-full` run once, after the last wave.
 - [ ] **M1 The class names any mode**: the `VM` record carries the mode's
   geometry and depth rather than a four-by-four code; `VX_NMODES` grows.
   A `VM` record version step (§120.2.3's story once more). (R13)
-- [ ] **M2 Above 1024x768**: `VXG_*`, `MENU_BCMAX`, the desk cell index
-  (`DESK_CMAX` fails at 1280x1024), the driver's row buffers. (R10)
-- [ ] **M3 32bpp, then 24bpp**: a third and fourth packing. (R11)
+- **M2 above 1024x768 and M3 24/32bpp: declined** (decision 6).
 - [ ] **M4 Odd windows**: `WinSize`, a window not at A000h, any
   granularity. Untestable in the emulators here — a unicorn model, as driver
   size pass 2 used, and a field request. (R14)
-- [ ] **M5 Planar SVGA** — only on decision 3.
-- [ ] **M6 kern_mega: the linear framebuffer on a 386+.** `PhysBasePtr`,
+- [ ] **M5 Planar SVGA** - open (decision 3). What it buys: 800x600 on a
+  256KB card and 1024x768 on a 512KB one, which have NO packed mode at
+  those sizes; VBE 1.0/1.1 cards; and a desktop drawn by the kernel's own
+  planar bodies, where a fill touches an eighth of the bytes an 8bpp fill
+  does - on an ISA card behind a 286 or 386 that is the faster desktop.
+  The speed is arithmetic, not a measurement. What it costs: resident
+  bytes in every kern_big's planar bodies, where `VESA.DRV` costs a
+  machine without the card nothing.
+- [ ] **M6 kern_mega: the linear framebuffer on a 386+ - MEASURE FIRST**
+  (decision 5). In real mode a bank switch is 7 us and 0.2% of a fill
+  (§120.8), so the LFB buys nothing there. On kern_mega a card that is not
+  Bochs/QEMU pays a reflected `int 10h` per switch - a round trip through
+  real mode - and pays it from the mouse ISR; that cost has never been
+  measured. So: time a reflected `4F05h` on 86Box's 386 and 486 with a
+  Cirrus card (`vesabench`'s first row, on kern_mega). If it is the tens
+  of microseconds it is in real mode, M6 is dropped and recorded; if it is
+  hundreds or more, build it. It needs VBE 2.0 and a card that maps the
+  buffer, which an ISA card usually does not. `PhysBasePtr`,
   selectors over it, no banking in protected mode — which removes R17's cost
   there and the ISR's `int 10h`. Row: `mega-vesalfb` on Bochs and 86Box's
   386. (R16)
@@ -205,6 +226,11 @@ soak union and `test-full` run once, after the last wave.
 - [ ] **P3 WIN16 reads the packed display.** (D7)
 - [ ] **P4 `OSAPI_GFX_BLITD` honours the clip region**, and a 15bpp mode's
   packing is published. Prerequisite of P5. (R15)
+- [ ] **P6 A larger preferred size, for the few it suits** (decision 4):
+  an additive fourth `OSAPI_WM_PREFER` row a package may omit. Candidates
+  are the ones whose content is bounded by the window - Word, Scribe,
+  Notepad, TexPad, Sheet, Paint, PiXEL, Video, DOS and Telnet (more
+  columns and rows). Games and device faces keep their size. (R22)
 - [ ] **P5 Depth consumers**, in the order a user would notice: Video,
   the browser's images, wallpaper, WIN16 DIBs, RealDMG's shades, Fractal,
   C64 and Apple II windowed. Each is its own wave and may be its own PR.
@@ -214,7 +240,7 @@ soak union and `test-full` run once, after the last wave.
 
 Wave 0 is owed now and is small. Wave 1 is the feature asked for by name.
 Waves 2 and 5 (P1–P3) remove every refusal a user meets on the machines the
-suite can already reach. Wave 3's M6 is the largest single improvement to
+suite can already reach. Wave 3's M6, if its measurement says so, is the largest improvement to
 kern_mega. Waves 4 and P5 are where "could do" is longest and should be
 taken a package at a time.
 
@@ -222,8 +248,8 @@ taken a package at a time.
 
 1. D5: does the owner have §39.29's `VBE.DRV` on a branch or machine this
    clone cannot see? No fetched ref carries it.
-2. D9: is the DOS handoff safe from a VESA desktop today?
+2. M6's measurement.
 3. Does an MCGA BIOS carry the mono-sense record Force Color cures?
-4. The five decisions of 2.4.
+4. M5: does the contributor's `VBE.DRV` exist, and is it wanted?
 5. No real VBE card and no real MCGA has run any of this (VESA-PLAN S8).
    `docs/FIELD-MACHINES.md` is where that request goes.
