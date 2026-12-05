@@ -69,7 +69,12 @@ vo_setup:
     mov [vo_kind], ax               ; vo_kind, vo_pz, vo_toast, vo_skp,
     mov [vo_toast], ax              ; vo_clip, vo_dir)
     mov [vo_clip], ax
-    cmp byte [vp_winm], 0
+%ifdef VP_MCGA
+    cmp byte [vp_mcga], 0           ; AN MCGA's copy (SPEC.md 39.35.6): the
+    jne .r0                         ; screen is not the file's layout, which
+    nop                             ; (parity: what follows keeps the one it had)
+%endif
+    cmp byte [vp_winm], 0           ; every renderer here draws - no text
     je .g
 .r0:
     ret                             ; (a ret in a short jump's reach: the
