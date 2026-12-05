@@ -233,7 +233,6 @@ cpu 286
                                     ; KDS/KES - lives beside the API table in
                                     ; kernel.asm (its note says why)
 mega_on     db 0                    ; 1 = the CPU is in protected mode
-mega_extkb  dw 0                    ; xm_sniff's int 15h AH=88h answer
 mega_bgdt:                          ; THE BOOTSTRAP GDT, six entries. Entry 0
     dw 6*8 - 1                      ; doubles as lgdt's pseudo-descriptor,
                                     ; which the CPU never reads as an entry.
@@ -243,7 +242,8 @@ mega_bgdt:                          ; THE BOOTSTRAP GDT, six entries. Entry 0
                                     ; size pass 3: mega_enterf stored it)
     dw ((KERNEL_SEG << 4) + (mega_bgdt - $$)) & 0xFFFF
     dw ((KERNEL_SEG << 4) + (mega_bgdt - $$)) >> 16
-    dw 0
+mega_extkb  dw 0                    ; xm_sniff's int 15h AH=88h answer, in
+                                    ; the two bytes lgdt does not read
     dw 0x04FF, 0x0000               ; 0x08 LOW0: data, base 0 - the IVT and
                                     ; the BDA and NOT ONE BYTE MORE, so a store
                                     ; meant for the kernel that arrives with a
@@ -254,10 +254,10 @@ mega_bgdt:                          ; THE BOOTSTRAP GDT, six entries. Entry 0
     dw 0xFFFF, KERNEL_SEG << 4      ; 0x10 KDATA: data, base 0x600
     db (KERNEL_SEG >> 12), 0x92
     dw 0
-mega_bz8:                           ; (EIGHT ZEROS nothing writes: the real
-    dw 0, 0, 0, 0                   ; 0x18 (the LDT, in the real GDT only)
-                                    ; GDT's empty entries, and the 286's
-                                    ; null IDT, mega_nullidt, read them)
+mega_ldtd:                          ; 0x18 the LDT's descriptor (its base
+    dw 0, 0                         ; and limit: mega_tset), for the real GDT:
+    db 0, 0x82                      ; the bootstrap never loads 0x18, so it
+    dw 0                            ; can sit in this table
 mega_bwin:
     dw 0xFFFF, 0                    ; 0x20 WIN: data, base moved per table -
     db 0, 0x92                      ; the GDT's first (mega_tset)
@@ -265,6 +265,15 @@ mega_bwin:
     dw 0xFFFF, (COLD_SEG << 4) & 0xFFFF ; 0x28 BCODE: code, base COLD_SEG's
     db (COLD_SEG >> 12), 0x9A       ; (mega_enterf runs in `.cold`)
     dw 0
+mega_bz8:                           ; 0x30 ODD's: EIGHT ZEROS nothing writes,
+    dw 0, 0, 0, 0                   ; past lgdt's limit (ODD is aimed per use,
+                                    ; and the 286's null IDT, mega_nullidt,
+                                    ; reads six of them)...
+mega_idtd   dw 256*8 - 1, 0         ; 0x38 ...and the IDT as DATA, for
+            db 0, 0x92              ; mega_ivt_sync (mega_tset). So the real
+            dw 0                    ; GDT's 08h-38h are this table's, copied
+                                    ; whole (kern_mega size pass 3: the LDT's,
+                                    ; ODD's and the IDT's were apart)
 mega_gdtr   dw MEGA_GDT_N*8 - 1     ; the real tables, aimed by mega_tset:
             dw 0, 0                 ; at the top of extended memory or in
 mega_idtr   dw 256*8 - 1            ; the conventional claim mega_tlowf takes
@@ -568,16 +577,10 @@ mega_enterf:
     shl cx, 2                       ; (words)
     rep stosw
     push di                         ; the IDT, after the LDT's last entry
-    mov di, 8                       ; 08h-28h: the bootstrap's own (its 18h
-    mov si, mega_bgdt + 8           ; is zeros: the LDT's goes there below)
-    mov cx, 5*4
+    mov di, 8                       ; 08h-38h: the bootstrap's own, the LDT's
+    mov si, mega_bgdt + 8           ; (18h), ODD's zeros (30h) and the IDT's
+    mov cx, 7*4                     ; alias (38h)
     rep movsw
-    mov si, mega_idtd               ; 38h the IDT's alias (30h is ODD's,
-    mov di, MEGA_SEL_IDT            ; written per use)
-    movsw
-    movsw
-    movsw
-    movsw
     mov bx, (MEGA_SEL_IDT >> 3) + 1 ; DI = its entry
 .gid:                               ; IDENTITY, up to `.cold`'s entry: base
     mov ax, 0xFFFF                  ; BX x 128
@@ -600,21 +603,15 @@ mega_enterf:
     inc bx
     cmp bx, MEGA_GDT_ID
     jb .gid
-    mov si, mega_ldtd               ; 18h the LDT...
-    mov di, MEGA_SEL_LDT
-    movsw
-    movsw
-    movsw
-    movsw
-    mov si, mega_ldtd               ; ...and LDTD, the LDT as DATA, for its
+    mov si, mega_ldtd               ; LDTD, the LDT as DATA, for its
     mov di, MEGA_SEL_LDTD           ; allocator: a descriptor of exactly the
     movsw                           ; table (mega_tset's limit and base), so
     movsw                           ; nothing written through it can reach
     movsw                           ; the IDT or `.cold` beyond it
     movsw
     mov byte [es:di-3], 0x92
-%if MEGA_SEL_IDT != 7*8 || MEGA_SEL_LDT != 3*8
-  %error "mega_enterf copies the bootstrap's 08h-28h whole and the IDT's alias to 38h"
+%if MEGA_SEL_IDT != 7*8 || MEGA_SEL_LDT != 3*8 || MEGA_SEL_ODD != 6*8 || mega_idtd - mega_bgdt != 7*8 || mega_ldtd - mega_bgdt != 3*8
+  %error "mega_enterf copies the bootstrap's 08h-38h whole: the LDT's at 18h, ODD's zeros at 30h, the IDT's alias at 38h"
 %endif
     pop di
 
@@ -15225,14 +15222,6 @@ MEGA_FB_C   equ 32
 MEGA_FB_I   equ 37
 MEGA_FB_S   equ 45
 
-mega_zero8  dw 0, 0, 0, 0
-mega_idtd   dw 256*8 - 1, 0         ; the IDT as DATA (GDT entry 7), for
-            db 0, 0x92                          ; mega_ivt_sync (mega_tset)
-            dw 0
-mega_ldtd:                          ; the LDT's descriptor (GDT entry 3)
-    dw 0, 0                         ; (its base and limit: mega_tset)
-    db 0, 0x82
-    dw 0
 %ifdef MEGA_E9
 mega_mrm    db "kern_mega: ", 0     ; ...the debug port's line is the toast's
 %endif
