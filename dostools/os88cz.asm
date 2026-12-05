@@ -1770,6 +1770,8 @@ rec:        resb REC_HDR
 hin:        resw 1
 hout:       resw 1
 k:          resw 1              ; the part being read or written
+                                ; (k..setid+2 are ONE run, copied into the
+                                ; header by newpart: keep this order)
 nparts:     resw 1
 total:      resd 1              ; the original's size
 done:       resd 1              ; ...and how much of it is through
