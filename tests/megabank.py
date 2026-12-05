@@ -2,7 +2,7 @@
 """kern_mega: A CIRRUS'S BANK SWITCH IS ITS OWN REGISTER, AND THE PICTURE IS THE
 BIOS'S (SPEC.md 120.20, plan M6 / refusal R17).
 
-    python3 tests/megabank.py [--chip cirrus|trident|tvga9000|tgui|s3] [--mode 16|8]
+    python3 tests/megabank.py [--chip cirrus|trident|tvga9000|tgui|s3|w32|mach64] [--mode 16|8]
                               [--red formula|both] [--keep]
 
 On kern_mega a card that is not Bochs/QEMU's `dispi` banks by a REFLECTED
@@ -79,6 +79,21 @@ CHIPS = {
     "s3": ("s3_86c928_isa", [], 3,
            (b"\xD0\xEC\xD0\xEC\x80\xE4\x0C", b"\x90\x90\x90\x90\x80\xE4\x0C",
             None)),
+    # the SPLIT-WINDOW cards (SPEC.md 120.11.1: window A write-only, B read-only,
+    # both at A000h - the driver sets both banks, and the direct register
+    # writes both halves). Tseng ET4000/W32: 3CDh = write nibble | read nibble
+    # << 4 (3CBh adds bit 4 of each). The red patch writes the same nibble to
+    # one half only (`mov ah,11h / mul ah` -> `mov ah,01h`): the read bank
+    # never follows, the BIOS pair's register differs from the formula
+    "w32": ("et4000w32", [], 4,
+            (b"\xB4\x11\xF6\xE4\xBA\xCD\x03", b"\xB4\x01\xF6\xE4\xBA\xCD\x03",
+             None)),
+    # ATI Mach64GX: MEM_VGA_WP_SEL/RP_SEL (I/O 56ECh/56EEh and 5AECh/5AEEh),
+    # a 64KB window W = the 32KB pages 2W and 2W+1 for the write halves and the
+    # read halves. The red patch leaves the read pair's second half at 2W
+    "mach64": ("mach64gx_isa", [], 5,
+               (b"\xBA\xEC\x5A\xEE\xB2\xEE\xFE\xC0\xEE\xC3",
+                b"\xBA\xEC\x5A\xEE\xB2\xEE\x90\x90\xEE\xC3", None)),
 }
 GFX = "cl_gd5428_isa"
 SETS = []
@@ -208,9 +223,10 @@ def boot_and_drive(tag, a_img, w, tmp, syms, keep_shots):
         bx.cmd("step 200")
         bx.mouse(0, 0, 1)
         bx.cmd("step 200")
+        hh = Image.open(shots["desk"]).size[1]
         for (x, y) in [(300, 150), (400, 260), (520, 380), (640, 470),
                        (700, 560)]:
-            bx.to(x, y, buttons=1)
+            bx.to(min(x, w - 8), min(y, hh - 8), buttons=1)
             bx.cmd("step 150")
         bx.mouse(0, 0, 0)
         bx.cmd("step 8000")

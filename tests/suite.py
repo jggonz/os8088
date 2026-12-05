@@ -8612,6 +8612,37 @@ SOAK = [
         needs=("86box", "nasm"),
         wants=("build/vesa.img", "build/megaapps.img", "build/mega.img",
                "build/megak/kernel.map", "build/megak/vesa.drv")),
+    Row("vesasplit", "soak", py("tests/vesasplit.py"), 60.0,
+        "kern_big, REAL MODE, on 86Box: the two VBE 1.2 cards whose BIOS reports window A write-only and window B read-only at the SAME segment "
+        "(Tseng ET4000/W32 and ATI Mach64GX) are SERVED (SPEC.md 120.2.2, 120.11.1): vx_offer takes the pair, vx_setwin sets both windows "
+        "(4F05h BL=0 then BL=1). The shipped build/vesa8.img on each card: the arrow swept across every window edge, the File menu dropped and "
+        "closed, and a list scrolled down 22 rows and back must each leave the picture exactly as it was (the same boot against itself: a "
+        "card's ROM font is its own). RED: --red pair (vx_setwin's second 4F05h removed: 1,800 / 1,900 / 14,900 wrong pixels on W32)",
+        needs=("86box", "nasm"),
+        wants=("build/vesa8.img", "build/apps.img", "build/kernel.map")),
+    Row("megabank-w32", "soak", py("tests/megabank.py", "--chip", "w32"), 80.0,
+        "megabank for a TSENG ET4000/W32 (a SPLIT-WINDOW card: window A write-only, B read-only, both at A000h; SPEC.md 120.11.1 + 120.20), "
+        "1024x768x8: the arm identifies the chip (vx_chip 4: 3CDh/3CBh take every "
+        "value written), PROVES 3CDh (write nibble | read nibble << 4) and 3CBh "
+        "bit 0/4 are what the BIOS's PAIR of 4F05h calls (BL=0 then BL=1) write, "
+        "for three windows (vx_bkone), and the pictures are pixel-identical to the "
+        "VXNOBANK driver's (the reflected pair). RED: --red formula (the read "
+        "nibble never follows: the self-check falls back, vx_dispi 0) and --red "
+        "both (a wrong picture)",
+        needs=("86box", "nasm"),
+        wants=("build/vesa.img", "build/megaapps.img", "build/mega.img",
+               "build/megak/kernel.map", "build/megak/vesa.drv")),
+    Row("megabank-mach64", "soak", py("tests/megabank.py", "--chip", "mach64"), 80.0,
+        "megabank for an ATI MACH64GX ISA (a SPLIT-WINDOW card: A write-only, B read-only, both at A000h; SPEC.md 120.11.1 + 120.20), 640x480x16: "
+        "the arm identifies the chip by CONFIG_CHIP_ID (vx_chip 5), PROVES that "
+        "MEM_VGA_WP_SEL/RP_SEL (I/O 56ECh/56EEh, 5AECh/5AEEh, the 32KB halves "
+        "2W and 2W+1) are what the BIOS's pair of 4F05h calls write, and the "
+        "pictures are pixel-identical to the VXNOBANK driver's. RED: --red "
+        "formula (a read half left stale: falls back, vx_dispi 0) and --red "
+        "both (a wrong picture)",
+        needs=("86box", "nasm"),
+        wants=("build/vesa.img", "build/megaapps.img", "build/mega.img",
+               "build/megak/kernel.map", "build/megak/vesa.drv")),
     Row("megabank-attach", "soak", py("tests/megabank.py", "--attach"), 70.0,
         "a RUN-TIME tick of VESA Display on kern_mega with the direct-bank "
         "arm (SPEC.md 120.21 + 120.20): the driver is armed while the display "

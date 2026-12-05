@@ -64,9 +64,11 @@ VI_MODES    equ 14              ; dd: far pointer to the mode list (0FFFFh ends)
 ; the mode information block
 MI_ATTR     equ 0               ; dw: bit 0 supported, 3 colour, 4 graphics
 MI_WINA     equ 2               ; db: window A: bit 0 exists, 1 readable, 2 writable
+MI_WINB     equ 3               ; db: window B, the same bits (a split pair, 120.11.1)
 MI_GRAN     equ 4               ; dw: window granularity, KB
 MI_WSIZE    equ 6               ; dw: window size, KB
 MI_SEGA     equ 8               ; dw: window A's segment
+MI_SEGB     equ 10              ; dw: window B's
 MI_BPSL     equ 16              ; dw: bytes per scan line
 MI_XRES     equ 18              ; dw
 MI_YRES     equ 20              ; dw
@@ -904,6 +906,12 @@ vx_setwin:
     mov ax, VBE_WIN
     xor bx, bx                  ; BH = 0 set, BL = 0 window A
     call vx_int10
+    cmp byte [vx_split], 0
+    je .done
+    mov ax, VBE_WIN             ; the split pair: window B (the read one) to
+    mov bx, 1                   ; the same page - one aperture, two banks
+    mov dx, [vx_win]            ; (the BIOS may have spent DX)
+    call vx_int10
 .done:
     pop ds
     pop dx
@@ -1088,6 +1096,77 @@ vx_s3r:
     mov ax, bx                  ; BL (CRTC 35h) in AL, BH (51h) in AH
     ret
 
+vx_etw:                         ; Tseng ET4000/W32: 3CDh = the write bank in its
+    mov bx, dx                  ; low nibble and the read bank in its high one
+    mov al, bl                  ; (the split pair: BOTH, equal), 3CBh bits 0 and
+    and al, 0x0F                ; 4 the same two banks' bit 4 - read-modify-write
+    mov ah, 0x11                ; so the register's other bits stay
+    mul ah                      ; AL = the nibble in both halves
+    mov dx, 0x03CD
+    out dx, al
+    mov al, bl
+    and al, 0x10
+    jz .z
+    mov al, 0x11
+.z: mov ah, al
+    mov dl, 0xCB
+    in al, dx
+    and al, 0xEE
+    or al, ah
+    out dx, al
+    ret
+vx_etr:                         ; AL = 3CDh, AH = 3CBh's bits 0 and 4
+    mov dx, 0x03CB
+    in al, dx
+    and al, 0x11
+    mov ah, al
+    mov dl, 0xCD
+    in al, dx
+    ret
+
+vx_m64w:                        ; Mach64: MEM_VGA_WP_SEL and MEM_VGA_RP_SEL, two
+    mov ax, dx                  ; 32KB halves each (I/O 56ECh/56EEh, 5AECh/
+    add ax, ax                  ; 5AEEh): a 64KB window W is the pages 2W, 2W+1
+    mov bl, al                  ; for the write halves and again for the read
+    mov dx, 0x56EC              ; ones - the split pair set together
+    out dx, al
+    mov dl, 0xEE
+    inc al
+    out dx, al
+    mov al, bl
+    mov dx, 0x5AEC
+    out dx, al
+    mov dl, 0xEE
+    inc al
+    out dx, al
+    ret
+vx_m64r:                        ; AL = WP0 + 3*WP1, AH = RP0 + 3*RP1 (a weighted
+    mov dx, 0x56EC              ; sum: a swap of the halves, a stale half, any
+    in al, dx                   ; one byte wrong shows)
+    mov bl, al
+    mov dl, 0xEE
+    in al, dx
+    mov ah, al
+    add al, al
+    add al, ah
+    add bl, al
+    mov dx, 0x5AEC
+    in al, dx
+    mov bh, al
+    mov dl, 0xEE
+    in al, dx
+    mov ah, al
+    add al, al
+    add al, ah
+    add bh, al
+    mov ax, bx
+    ret
+vx_w64p:                        ; ET4000/W32 and Mach64 count in 64KB windows:
+    mov al, [vx_wsh]            ; a smaller granularity is refused (the BIOS's
+    cmp al, 1                   ; 4F05h keeps it)
+    cmc
+    ret
+
 ; -----------------------------------------------------------------------------
 ; The per-chip preparation, in protected mode, after the mode is set: CF = 1
 ; refuses the chip (it keeps 4F05h for the life of the mode). May clobber AX..DX.
@@ -1138,6 +1217,8 @@ vx_chtab:                       ; by [vx_chip] - 1: prepare, write, read
     dw vx_clp, vx_clw, vx_clr
     dw vx_tvp, vx_tvw, vx_tvr
     dw vx_s3p, vx_s3w, vx_s3r
+    dw vx_w64p, vx_etw, vx_etr
+    dw vx_w64p, vx_m64w, vx_m64r
 
 ; -----------------------------------------------------------------------------
 ; vx_bkchk - in protected mode on an identified chip: prepare it, then PROVE
@@ -1287,11 +1368,19 @@ vx_bkone:
 .bad:
     stc
     ret
-vx_bkbios:                      ; the BIOS sets window DX (reflected, once)
-    push dx
+vx_bkbios:                      ; the BIOS sets window DX (reflected, once - or
+    push dx                     ; twice on a split pair, A then B)
     xor bx, bx
     mov ax, VBE_WIN
     call vx_int10
+    cmp byte [vx_split], 0
+    je .bk1
+    pop dx                      ; (the BIOS may have spent DX)
+    push dx
+    mov ax, VBE_WIN
+    mov bx, 1
+    call vx_int10
+.bk1:
     pop dx
     ret
 
@@ -3080,11 +3169,13 @@ vx_win      dw 0xFFFF           ; the window 4F05h last set (none)
 vx_bpp      db 8                ; what the kernel is told: 8 or 16
 vx_wsel     dw VX_WSEG          ; window A as the CPU loads it: A000h, or the
                                 ; selector kern_mega hands VXV_PM
+vx_split    db 0                ; 1: a split-window card (120.11.1): every
+                                ; switch sets window A, then window B
 vx_dispi    db 0                ; 1: banked through the dispi port (vx_pm); 2: a
                                 ; Cirrus's GR09 (vx_bkchk, 120.20); 0: 4F05h
 %ifdef PKG_MEGA
 vx_chip     db 0                ; the chip vx_ident named at attach: 1 Cirrus,
-                                ; 2 Trident, 3 S3
+                                ; 2 Trident, 3 S3, 4 Tseng ET4000/W32, 5 Mach64
 vx_bsh      db 0                ; the Cirrus's GR09 shift for a window (signed)
 vx_bkw      dw 0                ; the proven chip's window writer and reader
 vx_bkr      dw 0                ; (vx_bkchk, from vx_chtab)
@@ -3115,7 +3206,7 @@ vx_stktop   dw vx_rowbuf + 2048 ; ...whose top: the bounce while attach
 ; (1,662 bytes of it): the bounce holds nothing until a mode is set.
 ; =============================================================================
 %ifdef PKG_MEGA
-VX_STK      equ 898 + 124        ; kern_mega's arm: the identification (120.20) is
+VX_STK      equ 898 + 230        ; kern_mega's arm: the identification (120.20) is
 %else                           ; longer than the one byte attach had left
 VX_STK      equ 898
 %endif
@@ -3222,11 +3313,22 @@ vx_offer:
     and al, 0x19                ; supported, colour, graphics
     cmp al, 0x19
     jne .no
+    xor bx, bx                  ; BL = 1: the split pair (120.11.1)
     mov al, [vx_minfo+MI_WINA]
     and al, 0x07                ; window A exists, is READABLE and writable:
     cmp al, 0x07                ; every read body reads through it (SPEC.md
-                                ; 120.11.1) - a split-window card is refused
+    je .wina                    ; 120.11.1) - or A writes and B, at the SAME
+    cmp al, 0x05                ; segment, reads: both are banked together
     jne .no
+    mov al, [vx_minfo+MI_WINB]
+    and al, 0x03
+    cmp al, 0x03
+    jne .no
+    mov ax, [vx_minfo+MI_SEGB]
+    cmp ax, [vx_minfo+MI_SEGA]
+    jne .no
+    inc bx
+.wina:
     cmp word [vx_minfo+MI_SEGA], VX_WSEG
     jne .no
     cmp word [vx_minfo+MI_WSIZE], 64
@@ -3298,6 +3400,7 @@ vx_offer:
     movsw                       ; VM_GSIZE, VM_GPOS
     movsw                       ; VM_BSIZE, VM_BPOS
     inc byte [vx_nmodes]
+    or [vx_split], bl           ; (BL: the pair, above)
     ret
 
 %ifdef PKG_MEGA
@@ -3309,8 +3412,10 @@ vx_offer:
 ;            GD542x/543x (SR6 takes 12h, CRTC 27h's ID in 88h..BCh); 2 =
 ;            Trident TVGA 9000/8900CL-D, TGUI (SR0Bh reads 23h, 33h, 93h, D3h
 ;            or E3h); 3 = S3 86C801/805/928 (CRTC 30h, behind the 38h/39h
-;            unlock, reads 90h..AFh). Every register and index it touched is
-;            put back as found
+;            unlock, reads 90h..AFh); 4 = Tseng ET4000/W32 (3CDh takes every
+;            value written and 3CBh's bits 0 and 4 do); 5 = ATI Mach64GX
+;            (CONFIG_CHIP_ID, port 6EECh, reads D7h). Every register and
+;            index it touched is put back as found
 ; clobbers: nothing
 ; -----------------------------------------------------------------------------
 vx_ident:
@@ -3424,11 +3529,55 @@ vx_ident:
     out dx, al
     mov al, 3
     cmp bl, 0x90
-    jb .out
+    jb .more
     cmp bl, 0xB0
-    jae .out
+    jae .more
 .tv:
     mov [vx_chip], al
+    jmp short .out
+.more:                          ; Tseng ET4000/W32: the segment select registers
+    mov dx, 0x03CD              ; are plain read/write bytes (3CDh, and 3CBh's
+    in al, dx                   ; bits 0 and 4), which no other VGA here has
+    mov bl, al                  ; BL = 3CDh as found
+    mov dl, 0xCB
+    in al, dx
+    mov bh, al                  ; BH = 3CBh as found
+    xor cx, cx                  ; CH accumulates every difference
+    mov al, 0x11
+    out dx, al
+    in al, dx
+    and al, 0x11
+    xor al, 0x11
+    or ch, al
+    mov al, 0
+    out dx, al
+    in al, dx
+    and al, 0x11
+    or ch, al
+    mov al, bh
+    out dx, al                  ; 3CBh back
+    mov dl, 0xCD
+    mov al, 0x55
+    out dx, al
+    in al, dx
+    xor al, 0x55
+    or ch, al
+    mov al, 0xAA
+    out dx, al
+    in al, dx
+    xor al, 0xAA
+    or ch, al
+    mov al, bl
+    out dx, al                  ; 3CDh back
+    mov al, 4
+    or ch, ch
+    jz .tv
+    mov dx, 0x6EEC              ; ATI Mach64: CONFIG_CHIP_ID's low byte, D7h on
+    in al, dx                   ; the GX (I/O select 1Bh at the 2ECh base)
+    cmp al, 0xD7
+    jne .out
+    mov al, 5
+    jmp short .tv
 .out:
     pop dx
     pop cx
