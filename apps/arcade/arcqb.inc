@@ -533,13 +533,20 @@ qb_irq:
 ; -----------------------------------------------------------------------------
 qb_setup:
     mov ax, [ar_fscaps]             ; the target's modes (ar_play, 53.1.2.1)
+    mov byte [ar_m13], 0
+    mov dl, FSXM_VGA12
     test ax, 1 << FSXM_VGA12
     jnz .vga
+    mov dl, FSXM_VGA13              ; an MCGA's mode 13h (39.35.5, arc13.inc)
+    test ax, 1 << FSXM_VGA13
+    jnz .m13
     mov word [ar_err], ar_s_qbvga
     stc
     ret
+.m13:
+    mov byte [ar_m13], 1
 .vga:
-    mov al, FSXM_VGA12
+    mov al, dl
     push es
     push ds
     pop es
@@ -553,6 +560,15 @@ qb_setup:
     mov ax, [ar_fsi+FSI_SEG]
     mov [ar_vidseg], ax
     call ar_dblinit
+    cmp byte [ar_m13], 0
+    je .v12rows
+    mov ax, 32                      ; mode 13h: 32 tile rows into 200 rows
+    mov cx, 4                       ;   (arc13.inc)
+    mov si, a13_qbset
+    xor dx, dx
+    call a13_init
+    jmp short .shadow
+.v12rows:
     xor bx, bx                      ; the row table: row r at screen row
     mov di, qb_yoff                 ;   r x 15 / 8, so 256 rows fill 480
 .row:
@@ -569,6 +585,7 @@ qb_setup:
     inc bx
     cmp bx, 257
     jb .row
+.shadow:
     mov es, [qb_shseg]              ; the shadow: the mode set left the
     xor di, di                      ;   glass black
     mov cx, QB_SHPL * 2
@@ -710,6 +727,10 @@ qb_palette:
 .dac:
     mov dx, 0x3C8
     mov al, [ar_acmap+bx]
+    cmp byte [ar_m13], 0
+    je .dacr
+    mov al, bl                      ; mode 13h: a pixel's value is its register
+.dacr:
     out dx, al
     inc dx
     shl bx, 1
@@ -1394,6 +1415,10 @@ qb_sprrow:
 %endmacro
 
 qb_put:
+    cmp byte [ar_m13], 0
+    je .v12
+    jmp qb_put13                    ; an MCGA: the same box onto mode 13h
+.v12:
     mov ax, [qb_cth]                ; rows = tiles down x 8
     mov cl, 3
     shl ax, cl
@@ -1462,3 +1487,25 @@ qb_put:
     mov ax, 0x0F02
     out dx, ax
     ret
+
+; qb_put13 - qb_pl's box onto mode 13h: 240 columns from 40, 256 rows into
+; 200 (arc13.inc's a13_put does the groups); the shadow is qb_shseg's
+QB13_X0     equ 40
+qb_put13:
+    mov word [a13_pl], qb_pl
+    mov ax, [qb_shseg]
+    mov [a13_shseg], ax
+    mov word [a13_tw], 30
+    mov ax, [qb_ctx]
+    mov [a13_bx], ax
+    mov cl, 3
+    shl ax, cl
+    add ax, QB13_X0
+    mov [a13_xd], ax
+    mov ax, [qb_cty]
+    mov [a13_by], ax
+    mov ax, [qb_ctw]
+    mov [a13_bw], ax
+    mov ax, [qb_cth]
+    mov [a13_bh], ax
+    jmp a13_put
