@@ -1,0 +1,239 @@
+# VANCE - the player's pilot (a prototype: REGULUS-COMBAT-PLAN Wave 7,
+# "Portraits"). tools/rrface.py converts this file; the style guide is in
+# that plan section. Light comes from the upper LEFT.
+#
+# Silhouette: a round flight helmet with its visor pushed UP (a cyan band
+# across the brow), ear cups, and a microphone boom across the right cheek.
+# Channel ground: steel (the player's own side).
+
+pilot VANCE
+faction player
+side 0
+
+# ---- 320x200 (CGA and mode 0Dh): 24 x 28, Regulus-16 role letters -------
+#  . black  a grey1  b grey2  c grey3  v violet2  s steel1  S steel2
+#  r red1   R red2   o orange y yellow g green1   G green2  C cyan
+#  u violet1  W white          _ (in an overlay) = the base pixel
+box lo eyes 7 8 10 3
+box lo mouth 8 13 8 4
+
+grid lo base
+ssssssssssssssssssssssss
+ssssssss........ssssssss
+ssssss..cccbbbbb..ssssss
+sssss.cccbbbbbbbba.sssss
+ssss.cWCCCCCCCCCCCa.ssss
+ssss.bCCCCCCCCCCCSa.ssss
+ssss.b............a.ssss
+ssss.b.yoooooooor.a.ssss
+ssss.b.o...oo...r.a.ssss
+ssss.c.oW.WyoW.Wr.a.ssss
+ssss.b.yoooyrooor.a.ssss
+ssss.b.oooyyroooraa.ssss
+ssss.b.ooooorrroocc.ssss
+ssss.a.ooooooooocr.assss
+ssss.a.oo.rrrr.oc.a.ssss
+ssss.a.rooooooo.r.a.ssss
+ssss.a.rrooooorrr.a.ssss
+ssss.....rrooor.....ssss
+sssssssss.rroo.sssssssss
+sssss.SSS.rrro.SSS.sssss
+sss..cSSSS....SSSSa..sss
+ss.ccSSSSSS..SSSSSSaa.ss
+s.cyyyySSSSaaSSSSSSSaa.s
+s.cyRRySSSaSSaSSSSSSSa.s
+.ccyyyySSaSSSSaSSSSSSaa.
+.cSSSSSSaSSSSSSaSSSSSSa.
+.cSSSSSaSSSSSSSSaSSSSSa.
+.cSSSSaSSSSSSSSSSaSSSSa.
+
+grid lo eyes:left
+__________
+_.WW___.WW
+__________
+
+grid lo eyes:right
+__________
+_WW.___WW.
+__________
+
+grid lo eyes:shut
+_oooooooo_
+_...___...
+__________
+
+grid lo eyes:squint
+_..oooo..r
+_r..___..r
+__________
+
+grid lo eyes:smug
+_ooooo...r
+_...___..r
+__________
+
+grid lo mouth:open
+_____o__
+o.....o_
+or...ro_
+_orrrr._
+
+grid lo mouth:half
+________
+o.rrrr.o
+_o....o_
+________
+
+grid lo mouth:grit
+_____o__
+..WWWW..
+_.rrrr.o
+________
+
+grid lo mouth:smirk
+________
+oooo..._
+_oorrr._
+________
+
+frame neutral
+frame left    eyes=left
+frame right   eyes=right
+frame blink   eyes=shut
+frame grimace eyes=squint mouth=grit
+frame talka   mouth=open
+frame talkb   mouth=half
+frame taunt   eyes=smug mouth=smirk
+
+cga . 0 a 1 b 3 c 3 v 2 s 0 S 1 r 2 R 3 o 2 y 3 g 1 G 1 C 1 u 2 W 3
+
+# ---- Hercules: 48 x 44 at 720x348's tall pixels, 1bpp ------------------
+# Tone letters name 8x4 patterns (phased on the portrait's own pixels, so
+# an overlay lines up with the base under it):  . black  W white
+hpat W FF FF FF FF
+hpat h 77 DD 77 DD
+hpat m AA 55 AA 55
+hpat l 88 22 88 22
+hpat d 80 00 08 00
+hpat = FF 00 FF 00
+box herc eyes 15 15 18 7
+box herc mouth 18 26 13 5
+
+grid herc base
+................................................
+..................WWWWWWWWWWWW..................
+................WWWWWWWWWWWWWWhh................
+..............WWWWWWWWWWWWWWWWWhhh..............
+.............WWWWWWWWWWWWWWWWWWWhhh.............
+............WWWWWWWWWWWWWWWWWWWWWhhh............
+................................................
+...........W.======================.h...........
+..........W.=WWW====================.h..........
+..........W.==WW====================.h..........
+.........W.==========================.h.........
+.........W.==========================.h.........
+................................................
+........WWWWWWWWWWWWWWWWWWWWWWWWWWWWhhhh........
+.......WWWWWWW....................WWWhhhh.......
+.......WWWWWWW.WWWWWWWWWWWWWWWWhh.WWWhhhh.......
+.......WW...WW.W......WWWW......h.WW...hh.......
+.......W.mmm.W.WWWWWWWWWWWWWWWWhh.W.mmm.h.......
+.......W.mmm.W.WW....WWWWWW....hh.W.mmm.h.......
+.......W.mmm.W.WWW..WWWWWhWW..Whh.W.mmm.h.......
+.......W.mmm.W.WWW..WWWWWhWW..Whh.W.mmm.h.......
+.......W.mmm.W.WWlWWlWWWWhWlWWlhh.W.mmm.h.......
+.......W.mmm.W.WWWWWWWWWmhWWWWWhh.W.mmm.h.......
+.......W.mmm.W.WWWWWWWWWmmWWWWWhh.W.mmm.h.......
+.......W.mmm.W.WWWWWWW.Wmm.WWWWhh.W.mmm.h.......
+.......W.mmm.W.WWWWWWWhhhhWWWWWhh.W.mmm.h.......
+.......W.mmm.W.WWWWWWWWWWWWWWWWhh.W.mmm.h.......
+.......WW...WW.WWWWW........WWWhh.WW...hh.......
+.......WWWWWWW.WWWWWWhhhhhhWWWWhhWWWWhhhh.......
+........WWWWWW..WWWWWWWWWWWW......hhhhhh........
+..........WWWW...WWWWWWWWWWW......hhhh..........
+..................WWWWhhhhWWhh..................
+...................WWWWWWWWhh...................
+....................lllllWWm....................
+....................llllllmm....................
+..................WWWWWWWWWWWW..................
+.............hhm.W..........W.mmmmm.............
+...........hhmmmm.WWWWWWWWWWWW.mmmmmm...........
+.............mmmmm............mmmmmmmmm.........
+......WWWWWW.mmmmmmmmmmmmmmmmmmmmmmmmmmmm.......
+......W.WW.W.mmmmmmmmmmmmmmmmmmmmmmmmmmmmmm.....
+...hh.WW..WW.mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm...
+.hhmm.WWWWWW.mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm.
+hmmmm........mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm
+
+grid herc eyes:left
+__________________
+__________________
+__________________
+__________________
+__._W_______._W___
+__._W_______._W___
+__________________
+
+grid herc eyes:right
+__________________
+__________________
+__________________
+__________________
+___W_._______W_.__
+___W_._______W_.__
+__________________
+
+grid herc eyes:shut
+__________________
+__________________
+__________________
+__WWWW______WWWW__
+__.__.______.__.__
+___WW________WW___
+__W__W______W_hh__
+
+grid herc eyes:squint
+__________________
+____WWW____WWW____
+___....____....___
+__WWWW______WWWW__
+__.__.______.__.__
+__________________
+_l_l__________l_l_
+
+grid herc eyes:smug
+___________......_
+_WWWWWW____WWWWWW_
+__________________
+__WWWW____________
+__.__.____________
+__________________
+__________________
+
+grid herc mouth:open
+___......____
+_____________
+__.mmmmmm.___
+___......____
+____hhhh_____
+
+grid herc mouth:half
+_____________
+_____________
+___......____
+____hhhh_____
+_____________
+
+grid herc mouth:grit
+_..........__
+_.WW_WW_WW.__
+_..........__
+__hhhhhh_____
+_____________
+
+grid herc mouth:smirk
+________..___
+________WW___
+_____________
+_____________
+_____________

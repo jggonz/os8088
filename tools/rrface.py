@@ -1,0 +1,713 @@
+#!/usr/bin/env python3
+"""rrface.py - Regulus Run's pilot PORTRAITS: the art source's converter
+(docs/plans/REGULUS-COMBAT-PLAN.md Wave 7, "Portraits"; a PROTOTYPE - no
+module reads these assets yet).
+
+    python3 tools/rrface.py --emit DIR      one asset per pilot per adapter (DIR/<PILOT>.<adp>)
+    python3 tools/rrface.py --png DIR       contact sheets (every frame, 1x and 4x) + frame strips
+    python3 tools/rrface.py --selfcheck     parse, size-check, pack, unpack and compare
+    python3 tools/rrface.py --sizes         bytes per pilot per adapter, raw and RLE
+    python3 tools/rrface.py --mock DIR --shot vga=P --shot cga=P --shot herc=P
+                                             cockpit mock-ups and 2 fps GIFs (needs PIL)
+
+THE ART IS apps/regulus/art/pilots/*.face - hand-placed pixels, one grid per
+adapter: Regulus-16 role letters for the 320x200 portrait (mode 0Dh takes the
+role as it is; CGA takes a per-pilot role -> colour map, with a patch grid for
+the pixels the map gets wrong), and a separate 1bpp grid for Hercules at its
+own size and aspect, whose tone letters name 8x4 patterns the file chooses.
+Nothing here is auto-thresholded: the converter only maps and packs.
+
+A portrait is a BASE face plus small OVERLAY rectangles (an eyes box and a
+mouth box), and a FRAME is a base with at most one overlay per box. The eight
+frames every pilot has, in this order:
+
+    neutral  left  right  blink  grimace  talka  talkb  taunt
+
+The asset (little-endian; REGULUS-COMBAT-PLAN Wave 7 "Portraits"):
+
+    0  'RF'                    magic
+    2  db 1                    version
+    3  db adapter              0 Hercules, 1 CGA, 2 mode 0Dh (planar)
+    4  db width, db height     pixels, rows
+    6  db phase                the screen x MOD pixels-a-byte the data is shifted to
+    7  db bytes a row          (a plane row, planar)
+    8  db planes               1, or 4
+    9  db overlays             N
+    10 db frames               8
+    11 db 0
+    12 frames: 8 x (db eyes overlay, db mouth overlay)   0FFh = the base's own
+    28 overlays: N x (db box 0 eyes 1 mouth, db byte x, db row y, db bytes,
+                      db rows, db 0, dw data offset)
+       the base (rows x bytes, plane by plane), then each overlay's data
+
+Overlays are byte-aligned on the SCREEN (the phase), so a frame change is a
+straight copy of whole bytes. Standard library only for everything but --mock.
+"""
+import argparse
+import glob
+import os
+import struct
+import sys
+import zlib
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+import rrtables as RT  # noqa: E402
+
+SRCDIR = os.path.join(ROOT, "apps", "regulus", "art", "pilots")
+FRAMES = ["neutral", "left", "right", "blink", "grimace", "talka", "talkb", "taunt"]
+BOXES = ["eyes", "mouth"]
+
+# The role letters of a 320x200 grid (Regulus-16, tools/rrtables.py ROLES).
+ROLE_KEY = {
+    ".": "black", "a": "grey1", "b": "grey2", "c": "grey3", "v": "violet2",
+    "s": "steel1", "S": "steel2", "r": "red1", "R": "red2", "o": "orange",
+    "y": "yellow", "g": "green1", "G": "green2", "C": "cyan", "u": "violet1",
+    "W": "white",
+}
+
+# Where each portrait goes on the screen (the proposed layout: Wave 7's
+# section in REGULUS-COMBAT-PLAN.md), and the card's pixels a byte.
+ADP = {
+    "herc": dict(code=0, grid="herc", ppb=8, planes=1, bpp=1,
+                 at=((48, 120), (624, 120))),
+    "cga": dict(code=1, grid="lo", ppb=4, planes=1, bpp=2,
+                at=((4, 22), (292, 22))),
+    "p16": dict(code=2, grid="lo", ppb=8, planes=4, bpp=4,
+                at=((4, 22), (292, 22))),
+}
+SIZE = {"lo": (24, 28), "herc": (48, 44)}
+
+CGA_RGB = RT.CGA_RGB
+DAC_RGB = [tuple(v * 255 // 63 for v in rgb) for rgb in RT.DAC]
+HERC_RGB = ((0, 0, 0), (255, 255, 255))
+
+
+class FaceError(Exception):
+    pass
+
+
+# =====================================================================
+# the source
+# =====================================================================
+class Pilot:
+    def __init__(self, path):
+        self.path = path
+        self.name = None
+        self.faction = None
+        self.side = 0
+        self.grids = {}          # (kind, part) -> list of str; kind lo|cga|herc
+        self.boxes = {}          # (grid, box) -> (x, y, w, h)
+        self.cgamap = {}         # role letter -> cga colour 0..3
+        self.hpat = {}           # herc tone letter -> (4 bytes)
+        self.frames = {}         # frame -> {box: part}
+        self.parse()
+
+    def err(self, n, msg):
+        raise FaceError("%s:%d: %s" % (os.path.relpath(self.path, ROOT), n, msg))
+
+    def parse(self):
+        with open(self.path) as f:
+            lines = f.read().split("\n")
+        i = 0
+        while i < len(lines):
+            n = i + 1
+            line = lines[i].split("#", 1)[0].strip() if not lines[i].startswith("grid") else lines[i].strip()
+            i += 1
+            if not line:
+                continue
+            w = line.split()
+            if w[0] == "pilot":
+                self.name = w[1]
+            elif w[0] == "faction":
+                self.faction = w[1]
+            elif w[0] == "side":
+                self.side = int(w[1])
+            elif w[0] == "box":                 # box GRID NAME x y w h
+                if w[1] not in SIZE or w[2] not in BOXES:
+                    self.err(n, "box: grid lo|herc and eyes|mouth")
+                self.boxes[(w[1], w[2])] = tuple(int(v) for v in w[3:7])
+            elif w[0] == "cga":                 # cga LETTER COLOUR ...
+                for k in range(1, len(w), 2):
+                    if w[k] not in ROLE_KEY:
+                        self.err(n, "cga: %r is no role letter" % w[k])
+                    self.cgamap[w[k]] = int(w[k + 1])
+            elif w[0] == "hpat":                # hpat LETTER b0 b1 b2 b3
+                self.hpat[w[1]] = tuple(int(v, 16) for v in w[2:6])
+            elif w[0] == "frame":               # frame NAME eyes=PART mouth=PART
+                d = {}
+                for kv in w[2:]:
+                    k, v = kv.split("=")
+                    if k not in BOXES:
+                        self.err(n, "frame: eyes= or mouth=")
+                    d[k] = v
+                self.frames[w[1]] = d
+            elif w[0] == "grid":                # grid KIND PART, rows to a blank line
+                kind, part = w[1], w[2]
+                rows = []
+                while i < len(lines) and lines[i].strip() and not lines[i].startswith("#"):
+                    rows.append(lines[i].rstrip())
+                    i += 1
+                self.grids[(kind, part)] = (rows, n)
+            else:
+                self.err(n, "unknown keyword %r" % w[0])
+        self.check()
+
+    def size_of(self, kind, part):
+        g = "herc" if kind == "herc" else "lo"
+        if part == "base":
+            return SIZE[g]
+        box = part.split(":")[0]
+        x, y, w, h = self.boxes[(g, box)]
+        return w, h
+
+    def check(self):
+        if not self.name or not self.faction:
+            raise FaceError("%s: pilot and faction are required" % self.path)
+        for (kind, part), (rows, n) in self.grids.items():
+            w, h = self.size_of(kind, part)
+            if len(rows) != h:
+                self.err(n, "grid %s %s: %d rows, want %d" % (kind, part, len(rows), h))
+            for k, r in enumerate(rows):
+                if len(r) != w:
+                    self.err(n + 1 + k, "grid %s %s row %d: %d wide, want %d" % (kind, part, k, len(r), w))
+                for ch in r:
+                    if kind == "lo" and ch not in ROLE_KEY and ch != "_":
+                        self.err(n + 1 + k, "role letter %r" % ch)
+                    if kind == "cga" and ch not in "0123_":
+                        self.err(n + 1 + k, "cga colour %r" % ch)
+                    if kind == "herc" and ch not in self.hpat and ch not in "._":
+                        self.err(n + 1 + k, "herc tone %r has no hpat" % ch)
+        for kind in ("lo", "herc"):
+            if (kind, "base") not in self.grids:
+                raise FaceError("%s: no grid %s base" % (self.path, kind))
+        for f in FRAMES:
+            if f not in self.frames:
+                raise FaceError("%s: frame %s missing" % (self.path, f))
+            for box, part in self.frames[f].items():
+                for kind in ("lo", "herc"):
+                    if (kind, box + ":" + part) not in self.grids:
+                        raise FaceError("%s: frame %s wants grid %s %s:%s" % (self.path, f, kind, box, part))
+        for (kind, part) in self.grids:
+            if kind == "cga" and (("lo", part) not in self.grids):
+                raise FaceError("%s: grid cga %s patches no lo grid" % (self.path, part))
+        for ch in ROLE_KEY:
+            if ch not in self.cgamap and any(ch in "".join(r) for (k, _), (r, _n) in self.grids.items() if k == "lo"):
+                raise FaceError("%s: role %r is used but has no cga colour" % (self.path, ch))
+
+    def parts(self, box):
+        """The overlay parts of a box, in the order frames first name them."""
+        out = []
+        for f in FRAMES:
+            p = self.frames[f].get(box)
+            if p and p not in out:
+                out.append(p)
+        return out
+
+
+# =====================================================================
+# pixels: a part as a 2D list of adapter pixel values
+# =====================================================================
+def part_pixels(p, adp, part):
+    """part = "base" or "eyes:left"; the box's pixels in the adapter's values.
+    An overlay's '_' is the base's pixel under it."""
+    A = ADP[adp]
+    if A["grid"] == "herc":
+        rows, _ = p.grids[("herc", part)]
+        base = None
+        if part != "base":
+            bx, by, _w, _h = p.boxes[("herc", part.split(":")[0])]
+            base = part_pixels(p, adp, "base")
+        out = []
+        for y, r in enumerate(rows):
+            line = []
+            for x, ch in enumerate(r):
+                if ch == "_":
+                    line.append(base[by + y][bx + x])
+                    continue
+                if ch == ".":
+                    line.append(0)
+                    continue
+                # tone pattern, phased by the BOX-LOCAL position of the whole
+                # portrait (so an overlay lines up with the base under it)
+                gx = x + (bx if base else 0)
+                gy = y + (by if base else 0)
+                line.append((p.hpat[ch][gy & 3] >> (7 - (gx & 7))) & 1)
+            out.append(line)
+        return out
+    rows, _ = p.grids[("lo", part)]
+    patch = p.grids.get(("cga", part), (None, 0))[0] if adp == "cga" else None
+    base = None
+    if part != "base":
+        bx, by, _w, _h = p.boxes[("lo", part.split(":")[0])]
+        base = part_pixels(p, adp, "base")
+    out = []
+    for y, r in enumerate(rows):
+        line = []
+        for x, ch in enumerate(r):
+            if patch and patch[y][x] != "_":
+                line.append(int(patch[y][x]))
+            elif ch == "_":
+                line.append(base[by + y][bx + x])
+            elif adp == "cga":
+                line.append(p.cgamap[ch])
+            else:
+                line.append(RT.ROLE[ROLE_KEY[ch]])
+        out.append(line)
+    return out
+
+
+def frame_pixels(p, adp, frame):
+    A = ADP[adp]
+    img = [row[:] for row in part_pixels(p, adp, "base")]
+    for box, part in p.frames[frame].items():
+        x0, y0, w, h = p.boxes[(A["grid"], box)]
+        ov = part_pixels(p, adp, box + ":" + part)
+        for y in range(h):
+            for x in range(w):
+                img[y0 + y][x0 + x] = ov[y][x]
+    return img
+
+
+# =====================================================================
+# packing
+# =====================================================================
+def pack_rect(img, x0, y0, w, h, adp, phase):
+    """Bytes of the rectangle (portrait-local x0..x0+w) at the screen phase,
+    widened to whole card bytes; planar: plane by plane. Pixels outside the
+    portrait (the phase's slack) are 0 - the runtime masks them."""
+    A = ADP[adp]
+    ppb, bpp = A["ppb"], A["bpp"]
+    sx0 = x0 + phase
+    b0 = sx0 // ppb
+    b1 = (sx0 + w - 1) // ppb
+    nb = b1 - b0 + 1
+    out = bytearray()
+    planes = range(4) if A["planes"] == 4 else [None]
+    for pl in planes:
+        for y in range(y0, y0 + h):
+            for b in range(b0, b1 + 1):
+                v = 0
+                for q in range(ppb):
+                    sx = b * ppb + q
+                    x = sx - phase
+                    px = img[y][x] if 0 <= x < len(img[0]) and x0 <= x < x0 + w else 0
+                    if pl is None:
+                        v |= (px & ((1 << bpp) - 1)) << (8 - bpp * (q + 1))
+                    else:
+                        v |= ((px >> pl) & 1) << (7 - q)
+                out.append(v)
+    return bytes(out), b0, nb
+
+
+def build_asset(p, adp):
+    A = ADP[adp]
+    g = A["grid"]
+    W, H = SIZE[g]
+    phase = A["at"][p.side][0] % A["ppb"]
+    base = part_pixels(p, adp, "base")
+    bdata, _b0, nb = pack_rect(base, 0, 0, W, H, adp, phase)
+    ovs, index = [], {}
+    for bi, box in enumerate(BOXES):
+        x, y, w, h = p.boxes[(g, box)]
+        for part in p.parts(box):
+            img = [row[:] for row in base]
+            ov = part_pixels(p, adp, box + ":" + part)
+            for yy in range(h):
+                for xx in range(w):
+                    img[y + yy][x + xx] = ov[yy][xx]
+            # the overlay is the card bytes its box touches, whole
+            data, b0, obn = pack_rect(img, x, y, w, h, adp, phase)
+            # widen to whole bytes: re-pack those bytes from the composed image
+            lo = b0 * A["ppb"] - phase
+            hi = (b0 + obn) * A["ppb"] - phase
+            data, b0, obn = pack_rect(img, max(0, lo), y, min(W, hi) - max(0, lo), h, adp, phase)
+            index[(box, part)] = len(ovs)
+            ovs.append((bi, b0, y, obn, h, data))
+    hdr = bytearray(b"RF")
+    hdr += bytes([1, A["code"], W, H, phase, nb, A["planes"], len(ovs), len(FRAMES), 0])
+    for f in FRAMES:
+        d = p.frames[f]
+        hdr += bytes([index[("eyes", d["eyes"])] if "eyes" in d else 0xFF,
+                      index[("mouth", d["mouth"])] if "mouth" in d else 0xFF])
+    off = len(hdr) + 8 * len(ovs) + len(bdata)
+    recs = bytearray()
+    for bi, b0, y, obn, h, data in ovs:
+        recs += struct.pack("<BBBBBBH", bi, b0, y, obn, h, 0, off)
+        off += len(data)
+    return bytes(hdr + recs + bdata + b"".join(o[5] for o in ovs)), bdata, ovs
+
+
+def unpack_frame(asset, frame_no):
+    """Decode an asset back to pixels: base, then the frame's overlays."""
+    code, W, H, phase, nb, planes, nov, nfr = asset[3], asset[4], asset[5], asset[6], asset[7], asset[8], asset[9], asset[10]
+    adp = [k for k, v in ADP.items() if v["code"] == code][0]
+    A = ADP[adp]
+    ppb, bpp = A["ppb"], A["bpp"]
+    recs = [struct.unpack_from("<BBBBBBH", asset, 28 + 8 * k) for k in range(nov)]
+    base_off = 28 + 8 * nov
+    screen = {}          # (sx, y) -> value, in screen-phase x
+
+    def put(off, b0, y0, obn, h):
+        for pl in range(planes):
+            for y in range(h):
+                for b in range(obn):
+                    v = asset[off + (pl * h + y) * obn + b]
+                    for q in range(ppb):
+                        sx = (b0 + b) * ppb + q
+                        if planes == 4:
+                            bit = (v >> (7 - q)) & 1
+                            old = screen.get((sx, y0 + y), 0)
+                            screen[(sx, y0 + y)] = (old & ~(1 << pl)) | (bit << pl)
+                        else:
+                            screen[(sx, y0 + y)] = (v >> (8 - bpp * (q + 1))) & ((1 << bpp) - 1)
+    put(base_off, 0, 0, nb, H)
+    for k in (asset[12 + 2 * frame_no], asset[13 + 2 * frame_no]):
+        if k != 0xFF:
+            bi, b0, y, obn, h, _z, off = recs[k]
+            put(off, b0, y, obn, h)
+    return [[screen[(x + phase, y)] for x in range(W)] for y in range(H)]
+
+
+def rle(data):
+    """PackBits: 0nnnnnnn = n+1 literal bytes follow; 1nnnnnnn b = n+2 copies (2..129)."""
+    out = bytearray()
+    i, n = 0, len(data)
+    lit = bytearray()
+    while i < n:
+        j = i
+        while j < n and j - i < 129 and data[j] == data[i]:
+            j += 1
+        if j - i >= 3 or (j - i == 2 and not lit):
+            while lit:
+                out.append(min(len(lit), 128) - 1)
+                out += lit[:128]
+                lit = lit[128:]
+            out += bytes([0x80 | (j - i - 2), data[i]])
+            i = j
+        else:
+            lit.append(data[i])
+            i += 1
+    while lit:
+        out.append(min(len(lit), 128) - 1)
+        out += lit[:128]
+        lit = lit[128:]
+    return bytes(out)
+
+
+def unrle(data):
+    out, i = bytearray(), 0
+    while i < len(data):
+        c = data[i]
+        if c & 0x80:
+            out += bytes([data[i + 1]]) * ((c & 0x7F) + 2)
+            i += 2
+        else:
+            out += data[i + 1:i + 2 + c]
+            i += c + 2
+    return bytes(out)
+
+
+COMMS = os.path.join(ROOT, "apps", "regulus", "art", "comms.txt")
+TRIGGERS = ["START", "TOOK_HIT", "GAVE_HIT", "MY_SHIELDS", "YOUR_SHIELDS", "MISSILE",
+            "INCOMING", "FLARE_OK", "FLEE", "THEY_FLEE", "KILL", "DEATH"]
+MSG_CELLS = 20          # rrpanel.py TEXTLEN[TS_MSG]: the message line, every adapter
+
+
+def comms():
+    """{voice: [(trigger, text)]} from apps/regulus/art/comms.txt, checked
+    against the message line's width and VID's glyphs (32..95)."""
+    out, voice = {}, None
+    with open(COMMS) as f:
+        for n, raw in enumerate(f, 1):
+            line = raw.rstrip("\n")
+            if not line.strip() or line.startswith("#"):
+                continue
+            where = "%s:%d" % (os.path.relpath(COMMS, ROOT), n)
+            if line.startswith("voice "):
+                voice = line.split()[1]
+                out[voice] = []
+                continue
+            parts = line.split(None, 1)
+            if voice is None or len(parts) != 2 or parts[0] not in TRIGGERS:
+                raise FaceError("%s: want TRIGGER  TEXT under a voice" % where)
+            text = parts[1].strip()
+            if len(text) > MSG_CELLS:
+                raise FaceError("%s: %r is %d characters, the line has %d" % (where, text, len(text), MSG_CELLS))
+            bad = [c for c in text if not 32 <= ord(c) < 96]
+            if bad:
+                raise FaceError("%s: %r has no glyph" % (where, bad[0]))
+            out[voice].append((parts[0], text))
+    return out
+
+
+def pilots():
+    return [Pilot(f) for f in sorted(glob.glob(os.path.join(SRCDIR, "*.face")))]
+
+
+def sizes(ps):
+    rows = []
+    for p in ps:
+        for adp in ADP:
+            asset, bdata, ovs = build_asset(p, adp)
+            hdr = 28 + 8 * len(ovs)
+            raw = len(asset)
+            packed = hdr + len(rle(bdata)) + sum(len(rle(o[5])) for o in ovs)
+            rows.append((p.name, adp, len(bdata), sum(len(o[5]) for o in ovs), len(ovs), hdr, raw, packed))
+    return rows
+
+
+# =====================================================================
+# pictures (stdlib PNG)
+# =====================================================================
+def to_rgb(adp, img):
+    pal = HERC_RGB if adp == "herc" else CGA_RGB if adp == "cga" else DAC_RGB
+    return [[pal[v] for v in row] for row in img]
+
+
+def write_png(path, rgb):
+    h, w = len(rgb), len(rgb[0])
+    raw = b"".join(b"\x00" + bytes(v for px in rgb[y] for v in px) for y in range(h))
+
+    def chunk(t, d):
+        c = struct.pack(">I", len(d)) + t + d
+        return c + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+    with open(path, "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+                + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
+
+
+def zoom(rgb, sx, sy):
+    return [[px for px in row for _ in range(sx)] for row in rgb for _ in range(sy)]
+
+
+def canvas(w, h, c=(40, 40, 48)):
+    return [[c] * w for _ in range(h)]
+
+
+def paste(dst, src, x, y):
+    for yy, row in enumerate(src):
+        dst[y + yy][x:x + len(row)] = row
+
+
+# the aspect a portrait is SEEN at: 320x200 pixels are 1.2 times as tall as
+# wide on a 4:3 tube, Hercules' 720x348 about 1.55. Zooms that show it:
+VIEWZOOM = {"lo": (5, 6), "herc": (4, 6)}
+
+
+def contact_sheet(p):
+    """Every frame on every adapter: a row at 1x, a row at 4x, and a row at
+    the screen's own aspect (5x6 for 320x200, 4x6 for Hercules)."""
+    pad = 8
+    strips = []
+    for adp in ("p16", "cga", "herc"):
+        g = ADP[adp]["grid"]
+        W, H = SIZE[g]
+        for zx, zy in ((1, 1), (4, 4), VIEWZOOM[g]):
+            row = [zoom(to_rgb(adp, frame_pixels(p, adp, f)), zx, zy) for f in FRAMES]
+            strips.append(row)
+    width = max(sum(len(im[0]) + pad for im in s) for s in strips) + pad
+    height = sum(len(s[0]) + pad for s in strips) + pad
+    cv = canvas(width, height)
+    y = pad
+    for s in strips:
+        x = pad
+        for im in s:
+            paste(cv, im, x, y)
+            x += len(im[0]) + pad
+        y += len(s[0]) + pad
+    return cv
+
+
+def emit(outdir):
+    os.makedirs(outdir, exist_ok=True)
+    for p in pilots():
+        for adp in ADP:
+            asset, _b, _o = build_asset(p, adp)
+            with open(os.path.join(outdir, "%s.%s" % (p.name, adp)), "wb") as f:
+                f.write(asset)
+
+
+def pngs(outdir):
+    os.makedirs(outdir, exist_ok=True)
+    for p in pilots():
+        write_png(os.path.join(outdir, "sheet-%s.png" % p.name.lower()), contact_sheet(p))
+
+
+def selfcheck():
+    ps = pilots()
+    if not ps:
+        raise FaceError("no pilots under %s" % SRCDIR)
+    for p in ps:
+        for adp in ADP:
+            asset, bdata, ovs = build_asset(p, adp)
+            again, _b, _o = build_asset(p, adp)
+            if asset != again:
+                raise FaceError("%s %s: not deterministic" % (p.name, adp))
+            for k, f in enumerate(FRAMES):
+                if unpack_frame(asset, k) != frame_pixels(p, adp, f):
+                    raise FaceError("%s %s %s: the asset does not decode to the art" % (p.name, adp, f))
+            for blk in [bdata] + [o[5] for o in ovs]:
+                if unrle(rle(blk)) != blk:
+                    raise FaceError("%s %s: RLE does not round-trip" % (p.name, adp))
+    c = comms()
+    print("rrface: %d pilots, %d frames x %d adapters each decode to their art; "
+          "%d comm lines in %d voices fit the %d-cell line"
+          % (len(ps), len(FRAMES), len(ADP), sum(len(v) for v in c.values()), len(c), MSG_CELLS))
+
+
+# =====================================================================
+# mock-ups (PIL): portraits over the shortened OWN/TGT bars, and GIFs
+# =====================================================================
+def mock(outdir, shots, taunt):
+    from PIL import Image
+    import rrpanel
+    glyphs = rrpanel.font()
+    os.makedirs(outdir, exist_ok=True)
+    ps = pilots()
+    you = [p for p in ps if p.side == 0][0]
+    foe = [p for p in ps if p.side == 1][0]
+
+    def img_of(adp, p, frame):
+        rgb = to_rgb(adp, frame_pixels(p, adp, frame))
+        im = Image.new("RGB", (len(rgb[0]), len(rgb)))
+        im.putdata([px for row in rgb for px in row])
+        return im
+
+    def text(im, x, y, s, fg, bg):
+        for k, ch in enumerate(s):
+            o = ord(ch.upper())
+            gl = glyphs.get(o if 32 <= o < 96 else 63, [0] * 8)
+            for r in range(8):
+                for q in range(8):
+                    im.putpixel((x + k * 8 + q, y + r), fg if gl[r] >> (7 - q) & 1 else bg)
+
+    for key, path in shots.items():
+        src = Image.open(path).convert("RGB")
+        if key in ("vga", "cga"):
+            sx, sy = src.size[0] // 320, src.size[1] // 200
+            im = src.resize((320, 200), Image.NEAREST) if (sx, sy) != (1, 1) else src.copy()
+            adp = "p16" if key == "vga" else "cga"
+            pal = DAC_RGB if adp == "p16" else CGA_RGB
+            panel = im.getpixel((2, 60)) if adp == "p16" else None
+            for side, p in ((0, you), (1, foe)):
+                px, py = ADP[adp]["at"][side]
+                # the panel under the portrait and its frame: rows 20..52
+                x0 = px - 2
+                for y in range(20, 53):
+                    for x in range(x0, x0 + 28):
+                        if adp == "p16":
+                            im.putpixel((x, y), panel)
+                        else:   # CGA's frame2: cyan dither, from the panel's own pixels
+                            im.putpixel((x, y), im.getpixel((x, 70 + (y & 3))))
+                # a sunken well round the portrait, and the gauges' new top
+                for x in range(px - 1, px + 25):
+                    im.putpixel((x, py - 1), pal[0])
+                    im.putpixel((x, py + 28), pal[3] if adp == "cga" else pal[15])
+                for y in range(py - 1, py + 29):
+                    im.putpixel((px - 1, y), pal[0])
+                    im.putpixel((px + 24, y), pal[3] if adp == "cga" else pal[15])
+                im.paste(img_of(adp, p, "talka" if side == 1 else "neutral"), (px, py))
+                for k in range(2):           # the gauge wells' new top edge, row 53
+                    gx = (4 if side == 0 else 292) + k * 12
+                    for x in range(gx - 1, gx + 9):
+                        im.putpixel((x, 53), pal[0])
+            msg = taunt.center(20)
+            text(im, 32 + 128 - 80, 137 + 6, msg, pal[15] if adp == "p16" else pal[3], pal[0])
+            im1 = im
+            big = im.resize((960, 720), Image.NEAREST)
+            im1.save(os.path.join(outdir, "mock-%s-1x.png" % key))
+            big.save(os.path.join(outdir, "mock-%s.png" % key))
+        else:
+            # MartyPC's Hercules capture starts 16 pixels into the card's
+            # row (its view rim is at 119, the card's at 135): DX moves the
+            # card's coordinates onto the capture
+            DX = -16
+            im = src.crop((0, 0, 720, 348)).copy()
+            tile = im.crop((56 + DX, 120, 64 + DX, 124))
+            for side, p in ((0, you), (1, foe)):
+                px, py = ADP["herc"]["at"][side]
+                px += DX
+                # cover the panel's inside from under the label well to row 167
+                xa, xb = ((12, 124) if side == 0 else (596, 708))
+                for y in range(119, 168):
+                    for x in range(xa + DX, xb + DX):
+                        im.putpixel((x, y), tile.getpixel(((x - DX) & 7, (y - 120) & 3)))
+                for x in range(px - 2, px + 50):
+                    im.putpixel((x, py - 2), (0, 0, 0))
+                    im.putpixel((x, py + 45), (255, 255, 255))
+                for y in range(py - 2, py + 46):
+                    im.putpixel((px - 2, y), (0, 0, 0))
+                    im.putpixel((px + 49, y), (255, 255, 255))
+                for y in (py - 1, py + 44):
+                    for x in range(px - 1, px + 49):
+                        im.putpixel((x, y), (0, 0, 0))
+                for y in range(py - 1, py + 45):
+                    im.putpixel((px - 1, y), (0, 0, 0))
+                    im.putpixel((px + 48, y), (0, 0, 0))
+                im.paste(img_of("herc", p, "talka" if side == 1 else "neutral"), (px, py))
+                # the gauge wells' new top edge
+                bx = (16 if side == 0 else 720 - 16 - 104) + DX
+                for k in range(2):
+                    gx = bx + 8 + k * 56
+                    for x in range(gx - 4, gx + 28):
+                        im.putpixel((x, 168), (255, 255, 255))
+                        im.putpixel((x, 169), (0, 0, 0))
+            msg = taunt.center(20)
+            text(im, 136 + 224 - 80 + DX, 16 + 208 + 16 + 4 + 3, msg, (255, 255, 255), (0, 0, 0))
+            im.save(os.path.join(outdir, "mock-herc-1x.png"))
+            im.resize((1440, 1080), Image.NEAREST).save(os.path.join(outdir, "mock-herc.png"))
+
+    # 2 fps animations: a pilot on the three adapters side by side, at the
+    # screen's aspect
+    seq = ["neutral", "neutral", "left", "neutral", "right", "blink", "neutral",
+           "talka", "talkb", "talka", "talkb", "neutral", "grimace", "grimace",
+           "neutral", "taunt", "taunt", "blink"]
+    for p in ps:
+        frames = []
+        for f in seq:
+            cv = Image.new("RGB", (5 * 24 * 2 + 4 * 48 + 40, 6 * 44 + 20), (40, 40, 48))
+            x = 10
+            for adp in ("p16", "cga", "herc"):
+                g = ADP[adp]["grid"]
+                zx, zy = VIEWZOOM[g]
+                W, H = SIZE[g]
+                cv.paste(img_of(adp, p, f).resize((W * zx, H * zy), Image.NEAREST), (x, 10))
+                x += W * zx + 10
+            frames.append(cv)
+        frames[0].save(os.path.join(outdir, "anim-%s.gif" % p.name.lower()), save_all=True,
+                       append_images=frames[1:], duration=500, loop=0)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--emit", metavar="DIR")
+    ap.add_argument("--png", metavar="DIR")
+    ap.add_argument("--selfcheck", action="store_true")
+    ap.add_argument("--sizes", action="store_true")
+    ap.add_argument("--mock", metavar="DIR")
+    ap.add_argument("--shot", action="append", default=[], metavar="ADP=PNG")
+    ap.add_argument("--taunt", default="YOUR CARGO OR YOUR LIFE"[:20])
+    a = ap.parse_args()
+    try:
+        if a.selfcheck:
+            selfcheck()
+        if a.emit:
+            emit(a.emit)
+        if a.png:
+            pngs(a.png)
+        if a.sizes:
+            print("pilot      adapter  base  overlays(n)  header  asset  asset+RLE")
+            for name, adp, b, o, n, h, raw, packed in sizes(pilots()):
+                print("%-10s %-7s %5d  %5d (%2d)    %4d   %5d  %5d" % (name, adp, b, o, n, h, raw, packed))
+        if a.mock:
+            mock(a.mock, dict(s.split("=", 1) for s in a.shot), a.taunt)
+    except FaceError as e:
+        print("rrface: %s" % e, file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

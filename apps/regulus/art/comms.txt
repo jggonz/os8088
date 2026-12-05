@@ -1,0 +1,95 @@
+# Regulus Run - combat COMMUNICATIONS: the first prototype set
+# (docs/plans/REGULUS-COMBAT-PLAN.md Wave 7, "Taunts and communications").
+# Nothing reads this file yet; `python3 tools/rrface.py --selfcheck` checks it.
+#
+# LIMITS (checked): a line is at most 20 characters - the cockpit's message
+# line is 20 cells on every adapter (rrpanel.py TS_MSG, REGULUS-SPEC 13.3) -
+# and uses only the glyphs VID copies, ASCII 32..95 (REGULUS-SPEC 13.4):
+# upper case, digits and  ! " # $ % & ' ( ) * + , - . / : ; < = > ? @ [ ] ^ _
+# Tone: terse, pulpy space opera; no profanity; no real-world names or slang.
+#
+# FORMAT: "voice NAME" opens a pool; then one line each: TRIGGER, two or
+# more spaces, the text. Triggers are from the SPEAKER's side:
+#   START        the fight begins          TOOK_HIT     the speaker was hit hard
+#   GAVE_HIT     the speaker hit hard      MY_SHIELDS   the speaker's shields fell
+#   YOUR_SHIELDS the other's shields fell  MISSILE      the speaker fired a missile
+#   INCOMING     a missile is on the speaker   FLARE_OK the speaker's flare drew it
+#   FLEE         the speaker runs          THEY_FLEE    the other side runs
+#   KILL         the speaker won           DEATH        the speaker's last words
+#
+# THE RULES (a PROPOSAL, not an implementation):
+#  1. Pools: a line is drawn from the speaker PILOT's own pool first, then its
+#     FACTION's (raider, military, ...), then a generic pool; COMPUTER is the
+#     player's ship and speaks only events, never banter, with no portrait.
+#  2. Status beats chatter: the result and the warnings (TARGET DESTROYED,
+#     HULL CRITICAL, SHIELDS DOWN ...) own the line; a comm line shows only
+#     when none is due and a new one cuts it off - except KILL and DEATH,
+#     which speak first for 2 s and then give the line to the result.
+#  3. One speaker at a time; a line stays up at least 2 s (36 ticks) and its
+#     portrait's mouth alternates TALKA/TALKB at 2-4 Hz while it is up.
+#  4. Cooldowns: a global gap of ~4 s between lines, ~10 s per trigger, and
+#     a pilot never repeats one of its last N lines (a shuffle bag per pool,
+#     so every line is used before any comes round again).
+#  5. Chance per trigger (START and KILL always; GAVE_HIT about 1 in 3) so a
+#     long fight is not a monologue; the seed is the flight's own, so a
+#     recording replays the same lines (REGULUS-SPEC: replays are exact).
+
+voice RAIDER
+# the raiders: KRAG and his kind - greedy, loud, cowardly when it turns
+START         NICE SHIP. MINE NOW.
+START         CUT ENGINES, GRUB.
+TOOK_HIT      MY PAINT! YOU'LL PAY
+TOOK_HIT      LUCKY SHOT, GRUB!
+GAVE_HIT      HOW'S THAT FEEL?
+GAVE_HIT      OPEN WIDE!
+MY_SHIELDS    WHO NEEDS SHIELDS?
+YOUR_SHIELDS  NAKED AS A BABY NOW
+MISSILE       HAVE A PRESENT!
+INCOMING      SHAKE IT! SHAKE IT!
+FLARE_OK      HAH! MISSED ME!
+FLEE          THIS AIN'T OVER!
+KILL          SALVAGE IS MINE.
+KILL          SCRAP. GRAB THE LOOT
+DEATH         NOT LIKE THIS--!
+
+voice MILITARY
+# a disciplined patrol: clipped, by the book, never personal
+START         HEAVE TO AND COMPLY.
+START         WEAPONS FREE.
+TOOK_HIT      HULL BREACH. HOLDING
+GAVE_HIT      TARGET STRUCK.
+GAVE_HIT      SOLID HIT. PRESS ON.
+MY_SHIELDS    SHIELDS FAILING.
+YOUR_SHIELDS  HIS SHIELDS ARE DOWN
+MISSILE       TRACKER AWAY.
+INCOMING      EVADING. DECOYS UP.
+FLARE_OK      DECOY EFFECTIVE.
+FLEE          DISENGAGING.
+THEY_FLEE     LET HIM RUN. LOG IT.
+KILL          TARGET NEUTRALIZED.
+DEATH         FOR THE DIRECTORATE!
+
+voice PILOT
+# the player's own pilot: VANCE - dry, quick, a little cocky
+START         HERE WE GO.
+START         COME AND GET IT.
+TOOK_HIT      OOF! THAT ONE HURT.
+GAVE_HIT      GOT YOU!
+GAVE_HIT      RIGHT ON THE NOSE!
+YOUR_SHIELDS  HIS SHIELDS ARE OUT!
+MISSILE       MISSILE AWAY!
+FLARE_OK      NOT TODAY!
+THEY_FLEE     YEAH, YOU RUN!
+KILL          THAT'S A KILL.
+KILL          SCRATCH ONE.
+DEATH         EJECTING--!
+
+voice COMPUTER
+# the player's ship: flat, no portrait, events only (rule 1)
+START         COMBAT MODE ENGAGED
+TOOK_HIT      HULL DAMAGE
+INCOMING      INCOMING MISSILE
+INCOMING      MISSILE LOCK ON US
+FLARE_OK      MISSILE DECOYED
+THEY_FLEE     TARGET DISENGAGING
+DEATH         EJECT. EJECT. EJECT.

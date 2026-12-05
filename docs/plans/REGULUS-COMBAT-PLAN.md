@@ -741,6 +741,102 @@ flares, ammunition - `tools/rrsim.py` then `rrflt.asm`), then what is drawn
 (the flash, the missile, the small font and readouts, the portraits), each
 measured on the bad scene (REGULUS-SPEC 6.5) with its options-off cost.
 
+#### Wave 7 prototypes: two portraits and a first set of comms (2026-12-05)
+
+Host-side ART and DATA only: no module reads them yet, and the cockpit is
+unchanged (the mock-ups below paste the portraits over screenshots). Two
+pilots - VANCE (the player) and KRAG (a raider) - stand for "a handful of
+pilots per faction, each with their own art" later.
+
+**The box, measured off `tools/rrpanel.py`'s layouts.** The 320x200 side
+posts are only **31 pixels wide** (the view starts at x 32), so the portrait
+is **24 x 28** (24 x 33.6 in square units at 320x200's 1.2:1 pixels), not
+the 40-48 first guessed: at (4,22) left and (292,22) right, a 1-pixel frame
+round it, the OWN/TGT label left where it is. The gauges then run from row
+54 instead of 22: **97 rows become 65** (a third shorter). Hercules' side
+consoles are 116 wide and its pixels 1.55:1, so its portrait is **48 x 44**
+(the same 0.70 aspect as the LO one), byte-aligned at (48,120) and
+(624,120) under the label well; its gauges run from row 170 instead of 122:
+**101 rows become 53**.
+
+**The frames.** A BASE face plus OVERLAY rectangles - an eyes box (brows and
+eyes) and a mouth box - and a frame is the base with at most one overlay per
+box: `neutral left right blink grimace talka talkb taunt`. Each pilot has
+five eye overlays and four mouth overlays (nine). A frame change copies at
+most two small rectangles of whole card bytes.
+
+**Bytes per pilot** (`tools/rrface.py --sizes`; base + 9 overlays + a
+100-byte header of frame table and overlay records):
+
+| adapter | base | overlays | asset | with PackBits RLE |
+|---|---|---|---|---|
+| Hercules 48x44 1bpp | 264 | 180-200 | 544-564 | 525-567 |
+| CGA 24x28 2bpp | 168 | 92 | 360 | 352-356 |
+| mode 0Dh 24x28 planar | 448 | 248 | 796 | 766-793 |
+
+RLE buys nothing on art this dense (0-4%), so the assets are stored raw;
+the disk's own packing (`PKGZ`) is the place to win bytes. Mode 0Dh's rows
+are pre-shifted to the screen's byte phase (x mod 8 = 4 on both posts), so a
+24-pixel row is 4 bytes a plane; stored unshifted the base would be 336
+and the blit would shift. All three renditions of one pilot are **~1.7 KB**; a
+fight needs two pilots on one adapter, **at most ~1.6 KB** of a 16-24 KB
+module slot; twenty pilots in all three renditions are ~34 KB of a 360 KB
+disk.
+
+**Style guide** (for the next pilots of each faction):
+
+1. Palette roles: skin is `orange` lit, `yellow` highlight, `red1` shadow
+   (Regulus-16 has no skin tone; bronze is the house look); `black` lines.
+2. Head about 16 of 24 pixels wide (Hercules 28-34 of 48), crown in the
+   top rows, shoulders in the bottom eight (twelve); eyes on row 9 (18-20).
+3. Light from the upper LEFT, as the cockpit art (rrpanel's hilite edges).
+4. Lines are 1 pixel and black; outline the silhouette against the ground.
+5. The CHANNEL GROUND names the faction: player steel1 (CGA black,
+   Hercules black), raider violet1 (CGA cyan, Hercules sparse dot).
+6. One strong silhouette break per pilot (helmet and boom, crest, ...) and
+   one face mark (scar, implant, patch) that reads at 1x.
+7. CGA (palette 1): skin magenta, highlights and teeth white, the faction's
+   gear in cyan or white, black for lines - by the pilot's `cga` map, with
+   a `grid cga` patch for any pixel the map gets wrong.
+8. Hercules is drawn, not converted: white skin, black lines, `h` (75%)
+   for shade, `m`/`l` for cloth and texture, `=` for glass.
+9. Eyes and mouth stay inside their boxes; an overlay draws only what moves
+   (`_` = the base) so a pilot's overlays are small.
+10. Every frame is looked at 1x and at the screen's aspect before it ships.
+
+**Files.** `apps/regulus/art/pilots/<name>.face` is a pilot's whole art:
+`pilot`, `faction`, `side` (0 own, 1 target), `box lo|herc eyes|mouth x y w
+h`, `grid lo PART` (Regulus-16 role letters, 24 x 28 or the box), `grid cga
+PART` (optional CGA patches, digits 0-3 and `_`), `cga LETTER COLOUR ...`
+(the CGA map), `hpat LETTER b0 b1 b2 b3` (an 8x4 Hercules pattern), `grid
+herc PART` (tone letters, 48 x 44 or the box) and `frame NAME eyes=PART
+mouth=PART`. The asset `rrface.py --emit` writes is described in its
+docstring (`RF`, version 1: header, frame table, overlay records, the base,
+the overlays; planar data plane by plane). `apps/regulus/art/comms.txt` is
+the comms: `voice NAME` pools of `TRIGGER  TEXT` lines - RAIDER, MILITARY,
+PILOT and COMPUTER, 48 lines over twelve triggers - each line at most **20
+characters** (the message line's 20 cells on every adapter) in VID's 32..95
+glyphs, both checked by `--selfcheck`. Its header carries the rules proposal:
+pools by pilot then faction, status messages own the line (KILL and DEATH
+speak first), one speaker at a time with TALKA/TALKB while a line is up,
+cooldowns and a shuffle bag so lines do not repeat, a chance per trigger,
+and the flight's own seed so a recording replays the same lines.
+
+**Regenerating everything** (nothing is in `make` yet; the converter is
+standard library only, the mock-ups need PIL):
+
+```
+python3 tools/rrface.py --selfcheck            # every frame decodes to its art; comms fit
+python3 tools/rrface.py --sizes                # the table above
+python3 tools/rrface.py --emit build/rrgen/faces   # <PILOT>.herc / .cga / .p16
+python3 tools/rrface.py --png DIR              # sheet-<pilot>.png: 1x, 4x, screen aspect
+python3 tools/rrface.py --mock DIR --shot vga=VGA.png --shot cga=CGA.png \
+        --shot herc=HERC.png [--taunt TEXT]    # mock-<adp>.png + anim-<pilot>.gif (2 fps)
+```
+
+The `--shot` images are MartyPC flight captures (`vga` 640x400, `cga`
+640x200, `herc` 720x350, whose capture starts 16 pixels into the card's row).
+
 ## 11. Suite rows (named now, written with their waves)
 
 **These rows belong to the trailing test agent** (overall plan, 10.1): they

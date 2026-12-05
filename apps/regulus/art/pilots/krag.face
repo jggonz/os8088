@@ -1,0 +1,241 @@
+# KRAG - a raider pilot (a prototype: REGULUS-COMBAT-PLAN Wave 7,
+# "Portraits"). tools/rrface.py converts this file; the style guide is in
+# that plan section. Light comes from the upper LEFT.
+#
+# Silhouette: a shaved skull under a tall red crest, a cyber-eye in a metal
+# plate over his right eye (screen left), a scar down the other cheek, a
+# heavy stubbled jaw, a ring in his ear and a spiked pauldron.
+# Channel ground: violet (the raiders).
+
+pilot KRAG
+faction raider
+side 1
+
+box lo eyes 6 8 11 3
+box lo mouth 8 13 8 4
+
+grid lo base
+uuuuuuuuuuu.Ro.uuuuuuuuu
+uuuuuuuuuu.RRo.uuuuuuuuu
+uuuuuuuuu.RRRo.uuuuuuuuu
+uuuuuuu...RRRo...uuuuuuu
+uuuuuu.yoo.RR.oor.uuuuuu
+uuuuu.yooo.RR.ooor.uuuuu
+uuuu.yooooooooooorr.uuuu
+uuuu.yoooooooooooRr.uuuu
+uuuu.ocbbbao....Rrr.uuuu
+uuuu.ocaRyaooW.WRrr.uuuu
+uuuu.ocbaabyrooRorr.uuuu
+uuuu.oobbbyyrooRorr.cuuu
+uuuu.ooooorrrooRorr.yuuu
+uuuu.rooo....oo.orr.uuuu
+uuuu.ro.rrrrrr.oorr.uuuu
+uuuu.ror.......rorr.uuuu
+uuuu.rrororororrrr.uuuuu
+uuuuu.rrrororrrrr.uuuuuu
+uuuuuu.rrrrrrrrr.uuuuuuu
+uuu....RrrrrrrrR....uuuu
+uu.cc..aRRrrrrRRa...uuuu
+u.cWbc.aaaRRRRaaaaa..uuu
+.cbbbbc.aaaaaaaaaaaaa.uu
+.bbbbb.aaa.aaaaa.aaaaa.u
+.abbba.aaaa.aaa.aaaaaaa.
+..aaa.aaaaa.aaa.aaaaaaa.
+.u...aaaaaa.aaa.aaaaaaa.
+.u.c.aaaaaa.aaa.aaaaaaa.
+
+grid lo eyes:left
+___________
+__aRy_.WW__
+___________
+
+grid lo eyes:right
+___________
+__ayR_WW.__
+___________
+
+grid lo eyes:shut
+___________
+__arr_o....
+___________
+
+grid lo eyes:squint
+____.o.....
+__aRy_or.r_
+___________
+
+grid lo eyes:smug
+____ooo.R__
+__aRy_....R
+___________
+
+grid lo mouth:open
+_.......
+_.rWWWW.
+_.r...r.
+__.rr.__
+
+grid lo mouth:half
+_.......
+_..WWW..
+__.rrr._
+________
+
+grid lo mouth:grit
+_.WWWWWW
+_.W.W.W.
+_.WWWWWW
+________
+
+grid lo mouth:smirk
+______..
+.WWyWW._
+_......_
+________
+
+frame neutral
+frame left    eyes=left
+frame right   eyes=right
+frame blink   eyes=shut
+frame grimace eyes=squint mouth=grit
+frame talka   mouth=open
+frame talkb   mouth=half
+frame taunt   eyes=smug mouth=smirk
+
+cga . 0 a 0 b 3 c 3 v 2 s 0 S 1 r 2 R 3 o 2 y 3 g 1 G 1 C 1 u 1 W 3
+
+# ---- Hercules: 48 x 44 at 720x348's tall pixels, 1bpp ------------------
+# Tone letters name 8x4 patterns (phased on the portrait's own pixels):
+#  . black  W white; the raiders' channel ground is a sparse dot (d)
+hpat W FF FF FF FF
+hpat h 77 DD 77 DD
+hpat m AA 55 AA 55
+hpat l 88 22 88 22
+hpat d 00 00 00 80
+hpat = FF 00 FF 00
+box herc eyes 12 14 23 8
+box herc mouth 17 25 14 5
+
+grid herc base
+ddddddddddddddddddddddd.WWm.dddddddddddddddddddd
+dddddddddddddddddddddd.WWmmm.ddddddddddddddddddd
+ddddddddddddddddddddd.WWmmmm.ddddddddddddddddddd
+ddddddddddddddddddddd.WWmmmm.ddddddddddddddddddd
+dddddddddddddddddd...WWmmmmm..dddddddddddddddddd
+ddddddddddddddddd.WW.WWmmmmm.W.ddddddddddddddddd
+ddddddddddddddd..WWW.WWmmmmm.WW..ddddddddddddddd
+dddddddddddddd.WWWWW.WWmmmmm.WWWW.dddddddddddddd
+ddddddddddddd.WWWWWW.WWmmmmm.WWWWW.ddddddddddddd
+ddddddddddddd.WWWWWWW.WWmmm.WWWWWW.ddddddddddddd
+dddddddddddd.WWWWWWWWW.WWm.WWWWWWWh.dddddddddddd
+ddddddddddd.WWWWWWWWWWWWWWWWWWWWWWhh.ddddddddddd
+ddddddddddd.WWWWWWWWWWWWWWWWWWWWWWhh.ddddddddddd
+ddddddddddd.WWWWWWWWWWWWWWWWWWWWWWhh.ddddddddddd
+dddddddddd.WWW......WWWWWWWWWWWWWWhhh.dddddddddd
+dddddddddd.WW..mmmm..WWWWW........hhh.dddddddddd
+dddddddddd.W.mmmmmmmm.WWW........Whhh.dddddddddd
+dddddddddd.WWmm....mm.WWWWWWWWWWW.hhh.dddddddddd
+dddddddddd.Wmm..WW..mm..WWW....W...hhW.ddddddddd
+dddddddddd.W.m..WW..m.WWWhWW..WW.WhhhW.ddddddddd
+dddddddddd.W.mml...mm.WWWhWW..WW.WhhhW.ddddddddd
+dddddddddd.WW..mmmm..WWWWhWWWWW.W.hhhW.ddddddddd
+ddddddddddd.WW......WWWWWhWWWWW.WWhh.W.ddddddddd
+ddddddddddd.WWWWWWWWWWWWWmWWWW.Whhhh.W.ddddddddd
+ddddddddddd.WWWWWWWWW.WWmm.WW...hhhh.W.ddddddddd
+dddddddddd.hhhhhhhhhhhhhhhhhhhhhhhhhh.WWdddddddd
+dddddddddd.hhhhhhhhWWWWWWWWWWhhhhhhhhW..Wddddddd
+dddddddddd.hhhhhhhh..........hhhhhhhhW..Wddddddd
+dd.dddd.dd.h.hhhhh.WWWWWWWWWW.hhhhhhh.WWdddddddd
+d.W.dd.W.d..W.hhhhhhhhhhhhhhhhhhhhhhh.dddddddddd
+d.W.dd.W.d..W.hhhhhhhhhhhhhhhhmmmmmmm.dddddddddd
+.WWh..WWh..WWh.hhhhhhhhhhhhhhhmmmmmm.ddddddddddd
+.WWh..WWh..WWh.hhhhhhhhhhhhhhhmmmmm.dddddddddddd
+WWWhhWWWhhWWWhhhhhhhhhhhhhhhhhmmm..ddddddddddddd
+WWWWWWWWWWW.ddd..hhhhhhhhhhhhhh..ddddddddddddddd
+WWWWWWWWWWWW.ddd.hhhhhhhhhhhhhh.dddddddddddddddd
+WWWWWWWWWhhhh...mmmm.llll.mmmm..lllddddddddddddd
+...............mmmm.llllll.mmmm.lllllddddddddddd
+mmmWmmmmWmmmmm.mmm.llllllll.mmm.lllllllddddddddd
+................llllllll.llllllllllllllllddddddd
+WWWWWWWWWhhhhhh.llllllll.llllllllllllllllllddddd
+WWWWWWWWWhhhhhh.llllllll.llllllllllllllllllllddd
+WWWWWWWWWhhhhhh.llllllll.lllllllllllllllllllllld
+WWWWWWWWWhhhhh.lllllllll.lllllllllllllllllllllll
+
+grid herc eyes:left
+_______________________
+_______________________
+_______________________
+_______________________
+___W_._________________
+___W_._________._W_____
+_______________._W_____
+_______________________
+
+grid herc eyes:right
+_______________________
+_______________________
+_______________________
+_______________________
+____._W________________
+____._W_________W_.____
+________________W_.____
+_______________________
+
+grid herc eyes:shut
+_______________________
+_______________________
+_______________________
+_______________________
+____mm_________WWWW____
+____mm_________.__.____
+________________WW_____
+_______________________
+
+grid herc eyes:squint
+_______________________
+______________WWWWWWWW_
+_______________________
+___WWWW_______......___
+__WW__WW_______________
+__WW__WW_______________
+___WWWW_________WW_____
+_______________________
+
+grid herc eyes:smug
+______________........_
+_____________._________
+_____________WWWWWWWW__
+_______________________
+_______________________
+_______________________
+________________WW_____
+_______________________
+
+grid herc mouth:open
+______________
+___........___
+___WWWWWWWW___
+__..........__
+___........___
+
+grid herc mouth:half
+______________
+______________
+______________
+___........___
+______________
+
+grid herc mouth:grit
+______________
+_..........___
+_.W_WW_WW_WW._
+__..........__
+______________
+
+grid herc mouth:smirk
+______________
+_.__________._
+___WWWmWWWW___
+___........___
+______________
