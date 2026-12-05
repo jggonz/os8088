@@ -669,6 +669,12 @@ vp_v8deep:
     push di
     push bp
     push es
+    mov ax, [vp_pwb]
+    mov cl, 3
+    shl ax, cl
+    mov [vp_pbw], ax
+    mov [vp_ppx], ax
+    xchg bp, ax                     ; BP = a row's pixels (vp_pbw)
     mov es, [vp_pseg]
     xor di, di
     cld
@@ -700,10 +706,6 @@ vp_v8deep:
     mov ax, dx
     mov cl, [vp_rs]
     shr ax, cl                      ; AX = the canvas row
-    mov bp, [vp_pwb]
-    shl bp, 1
-    shl bp, 1
-    shl bp, 1                       ; BP = the row's pixels
     push dx
     cmp byte [vp_layout], LAY_MODEX
     je .mx
@@ -749,11 +751,6 @@ vp_v8deep:
     inc dx
     jmp .row
 .done:
-    mov ax, [vp_pwb]
-    mov cl, 3
-    shl ax, cl
-    mov [vp_pbw], ax
-    mov [vp_ppx], ax
     pop es
     pop bp
     pop di

@@ -242,22 +242,18 @@ tui_track:
     cmp dx, 480                     ; a surface bigger than the 640x480 design
     jbe .fsbox                      ; in BOTH ways (a VESA desktop's, SPEC.md
     cmp cx, 640                     ; 45.6): the layout is drawn centred in it
-    jbe .fsbox                      ; and tui_fsclr blacks the margin round it
+    jbe .fsbox                      ; and tui_draw_all blacks the margin round it
     mov [tui_fsx], ax
     mov [tui_fsy], bx
     mov [tui_fsw], cx
     mov [tui_fsh], dx
-    push cx
-    sub cx, 640
-    shr cx, 1
+    sub cx, 640                     ; (the w and h just kept are not read
+    shr cx, 1                       ; again here: both become the layout's)
     add ax, cx
-    pop cx
     mov cx, 640
-    push dx
     sub dx, 480
     shr dx, 1
     add bx, dx
-    pop dx
     mov dx, 480
 .fsbox:
     mov [tui_ox], ax
@@ -2320,34 +2316,6 @@ tui_draw_top:
 ; The two exported redraws
 ; =============================================================================
 
-; tui_fsclr - a surface bigger than the centred layout (SPEC.md 45.6): black
-;              the whole of it once, before the frame is drawn over the middle
-;              ([tui_fsw] is 0 when the layout fills the surface; the box is
-;              repainted in full by tui_draw_all right after). Preserves all
-tui_fsclr:
-    cmp word [tui_fsw], 0
-    je .none
-    push ax
-    push bx
-    push cx
-    push dx
-    TSETC TC_BG
-    mov ax, [tui_fsx]
-    mov bx, [tui_fsy]
-    mov cx, ax
-    add cx, [tui_fsw]
-    dec cx
-    mov dx, bx
-    add dx, [tui_fsh]
-    dec dx
-    call OSAPI_GFX_FILL
-    pop dx
-    pop cx
-    pop bx
-    pop ax
-.none:
-    ret
-
 ; -----------------------------------------------------------------------------
 ; tui_draw_all - full redraw for the current mode; lock held by the caller
 ; (W_PAINT, a key/menu/completion handler - never the worker)
@@ -2365,7 +2333,20 @@ tui_draw_all:
     call tui_track
     cmp byte [trk_fs], 0
     je .win
-    call tui_fsclr                  ; a surface bigger than the layout: its margin
+    cmp word [tui_fsw], 0           ; a surface bigger than the centred layout
+    je .fsin                        ; (SPEC.md 45.6; [tui_fsw] 0 when the layout
+    mov al, TC_BG                   ; fills it): black the whole of it once, the
+    call tui_setcol                 ; frame is drawn over the middle below. Every
+    mov ax, [tui_fsx]               ; register it takes is reloaded after it
+    mov bx, [tui_fsy]
+    mov cx, ax
+    add cx, [tui_fsw]
+    dec cx
+    mov dx, bx
+    add dx, [tui_fsh]
+    dec dx
+    call OSAPI_GFX_FILL
+.fsin:
     test byte [tui_lay + TL_FLAGS], TLF_CMPCT
     jnz .cbg
     xor ax, ax                      ; desktop band, then the black pattern
@@ -2395,6 +2376,8 @@ tui_draw_all:
     call tui_draw_top
     call tui_draw_pat
     jmp .about
+    nop                             ; (never run: what follows keeps the
+                                    ; even shift it had, for a 286's words)
 .win:
     call tw_redraw                  ; the windowed face (trkwin.inc, 45.21)
 .about:
