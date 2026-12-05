@@ -367,7 +367,7 @@ The tree's own worked examples. When a convention is unclear, the shortest packa
 | BROWSER | `apps/browser/browser.asm` | §71 | yes |
 | BYTEOPOLY | `apps/byteopoly/byteoply.asm` | §131 | no |
 | Bounce | `apps/bounce/bounce.asm` | §112 | yes |
-| C64 | `apps/c64/c64.asm` | `docs/C64-SPEC.md` | yes |
+| C64 | `apps/c64/c64.asm` | §120.27 | yes |
 | CALCULATOR | `apps/calc/calc.asm` | §65 | yes |
 | CDRack | `apps/cdrack/cdrack.asm` | §119 | no |
 | CHART | `apps/chart/chart.asm` | §82 | yes |
@@ -406,7 +406,7 @@ The tree's own worked examples. When a convention is unclear, the shortest packa
 | PiXEL | `apps/pixel/pixel.asm` | §106 | yes |
 | Pixelstein 3D | `apps/pixelstein/pxgame.asm` | §97 | no |
 | Pixelstein 3D | `apps/pixelstein/pxstein.asm` | §97 | yes |
-| REALDMG | `apps/realdmg/realdmg.asm` | `docs/REALDMG-SPEC.md` | yes |
+| REALDMG | `apps/realdmg/realdmg.asm` | §120.27 | yes |
 | RECORDER | `apps/recorder/recorder.asm` | §35 | no |
 | REDLINE | `apps/redline/redline.asm` | §103 | yes |
 | RLAPPLY | `apps/rlapply/rlapply.asm` | §103.6.5 | yes |

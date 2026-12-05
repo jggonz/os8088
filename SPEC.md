@@ -245166,6 +245166,47 @@ on either emulator. Its `mega-` port (`mega-vesaext`) is not in
 the container this was built in, so the row has not run under
 `OS88_MEGA=1`.
 
+### 120.27 Packages at depth, and the faces they got for free (RealDMG, Fractal, C64, Apple II; plan P5, R7, R23)
+
+The depth rule is the owner's: **a 16-colour desktop is fine, with packages
+getting access to more colours - only where it is cheap.** At **16bpp**
+(`OSAPI_VIDEO` DL = 4, DH = 16) a package draws real colour with
+`OSAPI_GFX_BLITD`, RGB565 words (120.7, 120.11.3; PiXEL is the worked
+example, 106.27). At **8bpp** the DAC's entries 16..255 are one palette
+nobody arbitrates between windows, so a WINDOWED package keeps its
+sixteen-colour path there. Everywhere else - VGA, EGA, MCGA, CGA, Hercules -
+nothing changes by a byte. A depth arm is a second OUTPUT stage, never a
+second renderer, and is held to about 1.5KB of package code.
+
+#### 120.27.1 The six that probed `gfx_blitp` (plan R7) - nothing to fix
+
+Round 1 made the driver draw `gfx_blitp` on a packed display and its probe
+answer yes (120.11.2). Six packages had no colour fallback of their own and
+showed a mono face on a colour display; none needed a change. Each was read
+for a SECOND reason to pick mono - a kind test, a depth `== 4` test, a table
+indexed by kind - and none has one:
+
+| package | selection | on VESA |
+|---|---|---|
+| isoTron (`itwin.inc` `it_surf_ck`) | `OSAPI_WM_DISPLAY` DH >= 4, then the probe (DI = 0C000h) | colour surface |
+| RealDMG (`rw_present`, `rw_blit`) | DH > 1, then BLITP's own CF (`rw_nobp`) | four-plane frame |
+| MIDIRack (`mrui.inc`) | BLITP's CF; the bevel is the refusal's draw | icons drawn |
+| WireChat (`wcband.inc` `wc_led`) | BLITP's CF (kept through the pops); outline on refusal | shaded LEDs |
+| Desk Clock, PiXEL's tool art | seen in round 1 | colour |
+
+**Every other `gfx_blitp` prober goes planar on VESA with them** - Paint's
+canvas, PACCMAN, the front screens of Dr. Marco, Excitebike and 1942 - and
+was looked at against the same picture on VGA: the same colours, one count
+for one (Dr. Marco's 14 colours and their pixel counts are identical; the
+values differ only by 565 against the VGA DAC's 6 bits). RealDMG's frame is
+the desktop's four greys (EGA 15, 7, 8, 0), not a dither. **Gate:**
+`tests/vesafaces.py` (soak, `vesafaces`), QEMU by name, one boot per package
+from `build/vesafaces-<pkg>.img`; each face is a count of reference pixels
+(isoTron 47k of EGA magenta and blue; MIDIRack 500 dark-grey icon pixels;
+WireChat 30 grey LED pixels; RealDMG 1,888 grey frame pixels). Broken on
+purpose - `gfx_blitp`'s `jb .no` back to `jne .no` - the four counts read
+0, 113, 0 and 0 and the row FAILS.
+
 ## 121. XTMP3 — an adaptive MP3 player (`apps/xtmp3/`, `XTMP3.O88`)
 
 **XTMP3 plays MP3 files at the best quality the machine and its audio device
