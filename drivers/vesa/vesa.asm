@@ -1851,21 +1851,33 @@ vxp_save:
 ;              Honours the SUB-RECT restore (SPEC.md 5.8): the kernel's
 ;              [gfx_sub_st]/[gfx_sub_rs] are in bytes of its 1bpp-per-plane
 ;              layout, so they scale by the bytes a saved byte column takes
-;              here - [vx_bpp] at full depth, 1 on the one-plane arm
+;              here - [vx_bpp] at full depth, 1 on the one-plane arm.
+;              ...and DISARMS it, as the planar body's exit (gfx_sub_off)
+;              does and this hook replaces: a sub-rect is ONE restore. Read
+;              and zeroed BEFORE the clip, so an empty rect disarms too. Left
+;              armed, the next WHOLE restore - a menu's save-under - was put
+;              back from a stale offset and row step: noise (SPEC.md 5.8)
 ; -----------------------------------------------------------------------------
 vxp_restore:
-    call vx_sr_setup
-    jc .out
-    mov si, [bp+F_SI]
-    ; --- the sub-rect offsets, scaled ----------------------------------------------
-    push bx                     ; (BX is y1 from here to the row loop)
+    push bx                     ; (BX is y1 into vx_sr_setup)
     push ds
     mov ds, [vx_kseg]
     mov bx, [cs:vx_p_sub]
-    mov cx, [bx]                ; gfx_sub_st
-    mov dx, [bx+2]              ; gfx_sub_rs
+    xor si, si
+    mov [bx+4], si              ; gfx_sub_ps (the planar plane skip: unused
+    xchg si, [bx]               ; here), gfx_sub_st...
+    xor di, di
+    xchg di, [bx+2]             ; ...and gfx_sub_rs, each taken and zeroed
     pop ds
     pop bx
+    push si                     ; vx_sr_setup spends SI
+    push di
+    call vx_sr_setup
+    pop dx                      ; DX = rs, CX = st (pops keep CF)
+    pop cx
+    jc .out
+    mov si, [bp+F_SI]
+    ; --- the sub-rect offsets, scaled ----------------------------------------------
     mov ax, dx
     mul word [vx_sc1]           ; AX = rs * scale ([vx_sc1] is vx_sr_setup's)
     mov [vx_rs], ax

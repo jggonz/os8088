@@ -7863,6 +7863,21 @@ SOAK = [
         needs=("qemu", "nasm"), serial=True,
         wants=("build/os8088.img", "build/apps.img", "build/vesablitd.img",
                "build/vxpics.img", "build/pixel.o88")),
+    Row("vesamenu2", "soak", py("tests/vesamenu2.py"), 60.0,
+        "a menu's save-under puts back exactly what was under it on the "
+        "packed desktop with TWO windows open (SPEC.md 5.8, 120.3.1 "
+        "selector 4): build/vesamenu2.img (1024x768x16) and "
+        "build/vesamenu2-8.img (800x600x8) open Notepad and Calc at boot; "
+        "every menu of the live bar and the dock's pop-up is dropped and "
+        "closed without a pick, and the screen must equal the screen before, "
+        "pixel for pixel outside the clock, with no sub-rect restore left "
+        "armed. VESA.DRV's VX_RESTORE honoured gfx_sub_st/rs and never "
+        "disarmed them, so the window cache's first sub-rect restore turned "
+        "every later menu's restore into stripes (QA's D3); one window never "
+        "arms one. QEMU by name, vesa's reason. Measured 28 s",
+        needs=("qemu", "nasm"), serial=True,
+        wants=("build/os8088.img", "build/apps.img", "build/vesamenu2.img",
+               "build/vesamenu2-8.img")),
     Row("vesabench", "soak", py("tests/vesabench.py"), 150.0,
         "VESABENCH's correctness run (SPEC.md 120.8): build/vesabench.img "
         "and build/vesabnc8.img each open VESABNCH.O88 off build/vxbench.img "

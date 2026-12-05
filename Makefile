@@ -5700,7 +5700,7 @@ $(BUILD)/vesa.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSROOT
 
 VFACEPKGS := isotron midirack wirechat realdmg
 .PHONY: vesatest
-vesatest: $(BUILD)/vesa.img $(BUILD)/vesa8.img $(BUILD)/vesablitd.img $(BUILD)/vxpics.img $(BUILD)/vesablit4.img $(BUILD)/vesafsx.img $(BUILD)/vesapref.img $(BUILD)/vesagrow.img $(BUILD)/vesapx.img $(BUILD)/vesapx8.img $(BUILD)/vesadib.img $(BUILD)/vesadib8.img $(BUILD)/vesafsx8.img $(BUILD)/vxfsx8.img $(BUILD)/vesablitp.img $(BUILD)/vesaclip.img $(BUILD)/vesavid.img $(BUILD)/vesavid8.img $(BUILD)/vgavid.img $(foreach p,$(VFACEPKGS),$(BUILD)/vesafaces-$(p).img) $(BUILD)/walldepth.img $(BUILD)/walldepth0.img $(BUILD)/walldepthv.img $(BUILD)/walldepthv0.img $(BUILD)/walldepth8.img
+vesatest: $(BUILD)/vesa.img $(BUILD)/vesa8.img $(BUILD)/vesamenu2.img $(BUILD)/vesamenu2-8.img $(BUILD)/vesablitd.img $(BUILD)/vxpics.img $(BUILD)/vesablit4.img $(BUILD)/vesafsx.img $(BUILD)/vesapref.img $(BUILD)/vesagrow.img $(BUILD)/vesapx.img $(BUILD)/vesapx8.img $(BUILD)/vesadib.img $(BUILD)/vesadib8.img $(BUILD)/vesafsx8.img $(BUILD)/vxfsx8.img $(BUILD)/vesablitp.img $(BUILD)/vesaclip.img $(BUILD)/vesavid.img $(BUILD)/vesavid8.img $(BUILD)/vgavid.img $(foreach p,$(VFACEPKGS),$(BUILD)/vesafaces-$(p).img) $(BUILD)/walldepth.img $(BUILD)/walldepth0.img $(BUILD)/walldepthv.img $(BUILD)/walldepthv0.img $(BUILD)/walldepth8.img
 	@echo "vesatest: build/vesa.img - VESA.DRV already wanted (SPEC.md 120.9);"
 	@echo "          build/vesa8.img the same with a 'VM' class byte asking 800x600x8;"
 	@echo "          build/vesablitd.img the same plus \\AUTOSTRT opening B:CITY.PCX,"
@@ -5726,6 +5726,32 @@ $(BUILD)/vesablitd.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SY
 		--boot $(BUILD)/boot.bin --kernel $(KERNFILE) \
 		$(DRIVERS) $(SYSAPPSARGS) $(SYSWALLARGS) $(SYSROOTARG) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
 		$(BUILD)/vxcfg/system.cfg AUTOSTRT:$(BUILD)/vxbd/CITY.LNK
+
+# ...and the menu save-under's pair (SPEC.md 5.8, 120.3.1 selector 4;
+# tests/vesamenu2.py): the vesa.img and vesa8.img system disks with TWO
+# windows opened at boot - \AUTOSTRT\NOTE.LNK, Notepad off A:, and
+# \AUTOSTRT\CALC.LNK, Calc off B: (build/apps.img) - because the defect it
+# was written against needs a window-cache SUB-RECT restore to have run first,
+# and one window never does one
+$(BUILD)/vxm2/NOTE.LNK: tools/os88lnk.py | $(BUILD)
+	@mkdir -p $(BUILD)/vxm2
+	python3 tools/os88lnk.py $@ 'APPS\NOTEPAD.O88'
+
+$(BUILD)/vxm2/CALC.LNK: tools/os88lnk.py | $(BUILD)
+	@mkdir -p $(BUILD)/vxm2
+	python3 tools/os88lnk.py $@ 'APPS\CALC.O88' --vol B
+
+$(BUILD)/vesamenu2.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSROOT) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(BUILD)/vxcfg/system.cfg $(BUILD)/vxm2/NOTE.LNK $(BUILD)/vxm2/CALC.LNK $(SYSWALL) tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size 1440 \
+		--boot $(BUILD)/boot.bin --kernel $(KERNFILE) \
+		$(DRIVERS) $(SYSAPPSARGS) $(SYSWALLARGS) $(SYSROOTARG) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
+		$(BUILD)/vxcfg/system.cfg AUTOSTRT:$(BUILD)/vxm2/NOTE.LNK AUTOSTRT:$(BUILD)/vxm2/CALC.LNK
+
+$(BUILD)/vesamenu2-8.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSROOT) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(BUILD)/vx8cfg/system.cfg $(BUILD)/vxm2/NOTE.LNK $(BUILD)/vxm2/CALC.LNK $(SYSWALL) tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size 1440 \
+		--boot $(BUILD)/boot.bin --kernel $(KERNFILE) \
+		$(DRIVERS) $(SYSAPPSARGS) $(SYSWALLARGS) $(SYSROOTARG) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
+		$(BUILD)/vx8cfg/system.cfg AUTOSTRT:$(BUILD)/vxm2/NOTE.LNK AUTOSTRT:$(BUILD)/vxm2/CALC.LNK
 
 # ...the wallpaper at depth's (SPEC.md 120.25, tests/walldepth.py): the vesa.img
 # system disk with SYSTEM.CFG's 'WP' = 1 and SYSTEM\APPDATA\DESKWALL.WAL a

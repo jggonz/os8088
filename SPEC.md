@@ -9114,7 +9114,10 @@ The two insertion points, and both of them need a `cs:` override:
 
 **A sub-rect is ONE restore, and it is disarmed by the body rather than by the
 caller** — `wm_dmg_dk`'s rule, so the value a forgetful caller inherits is the
-safe one. In `sw_xfer` that clear is gated on `[sw_dir]`: `.done` is the
+safe one. **Every body** means every one: a `VIDEXT` driver's `VX_RESTORE`
+replaces `vga_restore_vram`'s body and so owes its disarm too (§120.3.1,
+selector 4) - VESA.DRV's did not until 2026-12-05, and a stale arm turned the
+next menu's whole restore into noise. In `sw_xfer` that clear is gated on `[sw_dir]`: `.done` is the
 **save** path's exit too, and an ungated clear there would disarm a sub-rect
 whenever a `gfx_save` ran between the arm and the restore. `wm_su_edge` is
 exactly that, twice — so the gate is what lets it run **after** the arm, which
@@ -244027,7 +244030,7 @@ numbers are `kernel/vxabi.inc`'s, shared as source with the driver):
 | 1 `VX_GRAY` | `gfx_fill_gray_raw` | the rect; (x+y) even white, odd black | S1 |
 | 2 `VX_PAT` | `gfx_fill_pat_raw` | the rect, the eight bytes at `[gfx_pat]`, a set bit white | S1 |
 | 3 `VX_SAVE` | `vga_save_vram` | the rect, ES:DI the buffer; DI advanced. Row-major at full depth when `[vga_pn]` is the depth, **one bit a pixel** when it is 1 (§11.96.17's one-plane window: only colours 0 and 15) | S1 |
-| 4 `VX_RESTORE` | `vga_restore_vram` | the inverse, ES:SI; `[gfx_sub_st]`/`[gfx_sub_rs]` honoured, scaled from the kernel's 1bpp-per-plane bytes by the bytes a saved byte column takes here | S1 |
+| 4 `VX_RESTORE` | `vga_restore_vram` | the inverse, ES:SI; `[gfx_sub_st]`/`[gfx_sub_rs]` honoured, scaled from the kernel's 1bpp-per-plane bytes by the bytes a saved byte column takes here - **and DISARMED**: the driver zeroes `[gfx_sub_st]`, `[gfx_sub_rs]` and `[gfx_sub_ps]` as it reads them, because the hook replaces the planar body whose exit calls `gfx_sub_off` (§5.8: a sub-rect is ONE restore). Until 2026-12-05 it did not, so the first window-cache sub-rect restore (§11.96, two overlapping windows) left the arm standing and every later whole restore - the next menu's save-under above all - was put back from the wrong offset with the wrong row step: the menu's rect filled with stripes of its own buffer (`vesamenu2`) | S1 |
 | 5 `VX_FONTCHAR` | `font_char`'s `.vram` arm | CX = x, DX = y + r0, SI = glyph row r0 in `[font_seg]`, `[wm_clip_r0]` (r0, rows), `[wm_clip_cm]`, `[gfx_color]` | S1 |
 | 6 `VX_ICON` | `ico_core`'s planar arm | the `ico_*` cells: rows of words, MSB leftmost, mask rows in `ico_c1` then data rows in `ico_c2`, x signed | S1 |
 | 7 `VX_CURPUT` | `cur_put_1` | save under and draw the arrow at `cur_drawn_x/y` − the hot spot | S1 |
