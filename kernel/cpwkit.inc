@@ -94,11 +94,22 @@ cpw_fill:
 ; out: CX = the x just past the run (8 a character: the font is a fixed
 ;      8x8); every other register kept
 ;
+; 1bpp (SPEC.md 39.35.3): a run reduces its paper like its ink, so black words
+; on a grey paper would be black on black - black ink gets WHITE paper there
+; (the caller's AX comes back as it went in)
+;
 ; OSAPI_FONT_RUN's cell reads the string through the CALLER's DS (an X cell,
 ; SPEC.md 20.3), so a run is drawn from wherever its string is by setting DS
 ; for the one call - no copy into a kernel buffer, whatever its length.
 ; -----------------------------------------------------------------------------
 cpw_run:
+    push ax                     ; (the paper below is changed for the call
+    cmp al, CBLACK              ; alone: the caller's AX comes back)
+    jne .k1
+    cmp byte [vid_mono], 1      ; 1bpp (SPEC.md 39.35.3): a run's paper is
+    jne .k1                     ; reduced like its ink (39.4), a grey one to
+    mov ah, CWHITE              ; BLACK - so black words on a grey band were
+.k1:                            ; black on black. White paper under them
     push bx
     push dx
     push si
@@ -134,6 +145,7 @@ cpw_run:
     pop si
     pop dx
     pop bx
+    pop ax
     ret
 
 ; -----------------------------------------------------------------------------

@@ -1516,15 +1516,18 @@ cpg_open:
     xor ax, ax                  ; refused it)
     mov [cp_down], al
     call COLD_SEG:os88ui_arm_f
-%ifdef VID_EXT                  ; VID_VGA or VID_VESA: the kinds 0 and 4,
-  %if VID_VGA != 0 || VID_VESA != 4 ; the two bytes with no bit but bit 2 -
-    %error "cpg_open: VGA and VESA must be the kinds 0 and 4"
+%ifdef VID_EXT                  ; VID_VGA, VID_VESA or VID_MCGA (SPEC.md
+  %if VID_VGA != 0 || VID_VESA != 4 || VID_MCGA != 5 ; 135.2 step 4): the kinds
+    %error "cpg_open: VGA, VESA and MCGA must be the kinds 0, 4 and 5"
   %endif
-    test byte [vid_kind], ~4 & 0FFh ; so one test (driver size pass 2: -4)
+    mov al, [vid_kind]          ; 0, 4 and 5 pass; Hercules, CGA and EGA
+    dec al                      ; (1, 2, 3) are 0..2 here: one test
+    cmp al, 3
+    jb .out
 %else
     cmp byte [vid_kind], VID_VGA
-%endif
     jnz .out
+%endif
     mov ax, [vid_band_xe]       ; THE WORK AREA, not the screen (SPEC.md 135.2
     sub ax, [vid_band_x0]       ; step 4): the band wm_fit clamps every window
     cmp ax, CPW_W1 + CPW_FITX   ; to, less a side Dock's columns - so a Dock on

@@ -583,7 +583,7 @@ The tree's own worked examples. When a convention is unclear, the shortest packa
 | 132 | 2BASIC — a BASIC interpreter and its resource editor (`apps/2basic/`, `2BASIC.O88`, `2BRES.O88`) |
 | 133 | The C game kit - 3D widgets, scenes and music for C packages (`apps/cc/gk.h`) |
 | 134 | Borat Teaches Typing (`apps/boratype/`) |
-| 135 | The wide Control Panel - a second face for VGA and VESA (`kernel/cpw*.inc`, `CPWIDE.DRV`) |
+| 135 | The wide Control Panel - a second face for VGA, VESA and MCGA (`kernel/cpw*.inc`, `CPWIDE.DRV`) |
 | 136 | Desktop wallpaper - a tiled picture as the desktop's ground (`WALL.DRV`, `kernel/wall*.inc`, `*.WAL`) |
 | 137 | JOYSTICK.DRV - the game port, one driver for every game (`drivers/joy/`, `apps/os88joy.inc`) |
 | 138 | ZIP.DRV — an Iomega Zip drive on the parallel port (`drivers/zip/`) |

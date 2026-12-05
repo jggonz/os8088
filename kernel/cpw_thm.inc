@@ -635,5 +635,5 @@ cpt_s_eff:  db 'Effects', 0
 cpt_s_anim: db 'Window animations', 0
 cpt_s_tabs: db 'On', 0, 'Off', 0, 0
 cpt_s_sav:  db 'Screen Saver', 0
-cpt_s_set:  db 'Settings...', 0
+cpt_s_set   equ cpd_b2      ; the Drivers page's 'Settings...': one copy
 %endif
