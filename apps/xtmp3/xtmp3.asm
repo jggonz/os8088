@@ -1599,9 +1599,9 @@ x3_flcdm:   dw x3art_lcdm_ix, x3art_lcdm            ; ...MID's
 x3_ds%1:    dw x3art_%1_tab, x3art_%1_col, X3ART_%2_GAP, X3ART_%2_W
             dw X3ART_%2_H, X3ART_%2_CW
   %if %3
-            dw x3art_%1_sl, x3art_%1_tl, X3ART_%2_SW
+            dw x3art_%1_sl, x3art_%1_tl, X3ART_%2_SW, x3art_dcn
   %else
-            dw 0, 0, 0
+            dw 0, 0, 0, x3art_dct
   %endif
 %endmacro
     X3DSET tf, TF, 0

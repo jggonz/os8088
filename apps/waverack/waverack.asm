@@ -2681,6 +2681,9 @@ WRB_SIZE0   equ 240 + WR_NB * 10 + WF_NKEYS * 2 + WD_BANDSZ
     WRV wd_tseg, 2                  ; wrdraw.inc: wd_bor's target band...
     WRV wd_tbase, 2
     WRV wd_tst, 2                   ; ...and its stride
+    WRV wd_dset, 2                  ; wrdraw.inc: the digit set wd_dig holds...
+    WRV wd_dsz, 1                   ; ...a record's bytes...
+    WRV wd_dig, 12 * WRART_DSLOT    ; ...and its twelve digits, made
     WRV wf_bdis, 1                  ; wrface.inc: a greyed key on one bit
     WRV wr_argpend, 1               ; OSAPI_ARG_FILE's document, pending
     WRV wr_argvol, 1

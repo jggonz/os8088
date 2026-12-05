@@ -98883,7 +98883,7 @@ across the whole width. When the surface is both wider than 640 and taller
 than 480 the arm now takes a 640x480 box centred in it (origin moved by half
 the difference, `tui_vw`/`tui_vh`/`tui_cw`/`tui_ch` = 640/480); the real
 surface is kept in `tui_fsx/y/w/h` and `tui_draw_all` first blacks the
-whole surface with `tui_fsclr` (one fill, once per full redraw: a margin of four
+whole surface (one fill, once per full redraw: a margin of four
 strips was 60 bytes more and `build/apps.img` has no cluster to spare). Any surface at or under 640x480 in either
 dimension (VGA, EGA, Hercules 720x348, CGA, 640x400) takes the unchanged
 path, so those adapters are byte-for-byte what they were.
@@ -247836,7 +247836,13 @@ the two status fields. A key is an `os88ui` record (Play and Pause latch), ONE
 band and ONE blit in any state, and `x3_bok` is the one predicate for a
 key's greying, its menu item and its keystroke. **The art is a part** (row 1,
 §121.3) whose segment is banked once at entry; every composer loads ES from
-it once a call, never once a byte. The identity check (an incremental paint
+it once a call, never once a byte. **A digit set ships as its SEVEN
+SEGMENTS** (each a picture of the digit's whole size) and `x3art_dsegm`'s
+twelve masks; `x3d_dmake` ORs them into the set's cache - two runs of zeros at
+the part's end, `x3art_dct` for the time sets and `x3art_dcn` for the thin
+ones, each led by the set it holds - once a set, so a digit costs the band
+what a stored one did (the generator proves every digit the OR of its
+segments, bit for bit). The identity check (an incremental paint
 equals a full repaint, pixel for pixel) passed on FULL and C2 in colour and
 black and white on QEMU's VGA, MID on `VIDEO=ega` and on Hercules, and C1 on
 the CGA, and again at 70323ad3 on FULL colour, MID black and white and C1.
@@ -250076,7 +250082,12 @@ colour face is unchanged: a greyed key's ink is the dark grey role there.
 script, CDRack's shape (§119.6.3): three seven-segment digit sets made
 natively, `df` FULL's (18 x 32, mitre), `dm` MID's (14 x 24, BLOCK - a mitred
 24-row set's `1` inked 12 of 24 rows and the selfcheck refused it) and `dc`
-COMPACT's (14 x 16, block), each with the colon and the decimal point; a
+COMPACT's (14 x 16, block), each with the colon and the decimal point -
+a set ships as its SEVEN SEGMENTS, each a picture of the digit's whole size,
+and `wrart_dsegm`'s twelve masks; `wd_dmake` ORs them into the twelve digits
+in the bss (`wd_dig`, once a set: the generator proves every digit is the OR
+of its segments, bit for bit), so the disk carries seven pictures a set
+rather than twelve and drawing a digit costs what a stored one did; a
 5 x 7 small-caps face with `( ) + , - . / :`; the `WaveRack` logo at 2x; the
 key pictures (record, stop, pause, play, open, save, minus, plus) at 13 rows
 and at the CGA's 7; the VOLUME speaker, the slider's quiet and loud ends,
