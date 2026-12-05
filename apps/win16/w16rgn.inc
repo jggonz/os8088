@@ -383,12 +383,10 @@ w16d_hdr:
     pop cx                          ; (CL = the bit count: not kept by it)
     pop si
     pop es
-    cmp dl, 4
-    jne .no
-    cmp dh, 16
+    cmp dx, 16 * 256 + 4            ; a VESA display (DL 4) at 16bpp (DH)
     jne .no
     mov ax, [es:si + 4]
-    mov [w16_dwid], ax
+    mov [w16_dwid], ax              ; (AX = the width, below)
     mov dx, [es:si + 8]
     mov [w16_dhgt], dx
     mov [w16_dbpp], cl
@@ -397,11 +395,9 @@ w16d_hdr:
     add si, [es:si]                 ; 8 bits: the palette's quads, kept as a
     mov [w16_dmap], si              ;   far pointer (the 4bpp map is unused)
     mov [w16_dmap + 2], es
-    mov ax, [w16_dwid]
     jmp short .sd
 .st:
-    mov ax, [w16_dwid]              ; 24 bits: three bytes a pixel
-    mov cx, ax
+    mov cx, ax                      ; 24 bits: three bytes a pixel
     shl ax, 1
     add ax, cx
 .sd:
@@ -419,29 +415,12 @@ w16d_hdr:
     pop si
     ret
 
-; w16d_565 - AL red, AH green, DL blue -> AX the RGB565 word. Keeps all else
-w16d_565:
-    push cx
-    push dx
-    mov cl, 3
-    shr dl, cl                      ; blue's five bits
-    and al, 0F8h                    ; red's five, already at bits 7..3
-    mov dh, al
-    mov al, ah
-    and al, 1Ch                     ; green's bits 4..2: the low byte's top
-    mov cl, 5
-    shr ah, cl                      ; green's top three: the high byte's low
-    or ah, dh
-    mov cl, 3
-    shl al, cl
-    or al, dl
-    pop dx
-    pop cx
-    ret
-
 ; w16d_row - w16_dibrow's for a depth DIB: screen row DX of it as RGB565
 ; words at DS:DI, [w16_dvw] of them from [w16_rl]. CF=1: lpBits has not that
-; row. Keeps all but AX, BX.
+; row. Keeps all but AX, BX. A pixel's blue, green and red are three bytes at
+; ES:BP: the pixel's own (24 bits), or its index's quad in the palette's
+; segment (8 bits) - and each is made the word OSAPI_GFX_BLITD takes, red's
+; and blue's top five bits and green's six (the RGB565 step, written in here)
 w16d_row:
     push cx
     push dx
@@ -461,64 +440,49 @@ w16d_row:
     mul bx
     les si, [w16_dbits]
     add si, ax
-    mov cx, [w16_rl]
-    sub cx, [w16_dx0]
-    add cx, [w16_dsx]
-    cmp byte [w16_dbpp], 24
-    je .t24
-    add si, cx                      ; 8 bits: the row's indices, copied to the
-    mov cx, [w16_dvw]               ;   row's upper half, then each one's
-    mov bx, di                      ;   quad read from the palette's segment
-    add di, cx                      ;   into the word that precedes it
-    cld
-.c8:
-    mov al, [es:si]
-    inc si
-    mov [di], al
-    inc di
-    loop .c8
-    mov si, bx
-    add si, [w16_dvw]               ; DS:SI the indices, DS:BX their words
-    mov di, bx
-    mov bx, [w16_dmap]
-    mov es, [w16_dmap + 2]
-    mov cx, [w16_dvw]
-.p8:
-    xor ax, ax
-    mov al, [si]
-    inc si
-    shl ax, 1
-    shl ax, 1
-    add ax, bx
-    mov bp, ax
-    mov dl, [es:bp]
-    mov ah, [es:bp + 1]
-    mov al, [es:bp + 2]
-    call w16d_565
-    mov [di], ax
-    inc di
-    inc di
-    loop .p8
-    jmp short .ok
-.t24:
-    mov ax, cx
-    shl ax, 1
-    add ax, cx
+    mov ax, [w16_rl]
+    sub ax, [w16_dx0]
+    add ax, [w16_dsx]               ; AX = the first pixel's, in the row
     add si, ax
-    mov cx, [w16_dvw]
+    cmp byte [w16_dbpp], 24
+    jne .n8
+    add si, ax                      ; (24 bits: three bytes a pixel)
+    add si, ax
+.n8:
+    mov bx, [w16_dvw]               ; BX = the pixels
+    mov cl, 3
+.px:
+    mov bp, si                      ; 24 bits: the pixel's own three bytes
+    push es
+    cmp byte [w16_dbpp], 24
+    je .q
+    mov al, [es:si]                 ; 8 bits: its index's quad, through the
+    inc si                          ;   palette's segment
+    xor ah, ah
+    shl ax, 1
+    shl ax, 1
+    add ax, [w16_dmap]
+    xchg ax, bp
+    mov es, [w16_dmap + 2]
+    jmp short .rd
 .q:
-    mov dl, [es:si]
-    mov ah, [es:si + 1]
-    mov al, [es:si + 2]
     add si, 3
-    call w16d_565
+.rd:
+    mov ah, [es:bp + 2]             ; red
+    mov al, [es:bp + 1]             ; green
+    mov dl, [es:bp]                 ; blue
+    pop es
+    shr ah, cl                      ; red's top five, three bits low ...
+    and al, 0FCh                    ; ... green's six ...
+    shl ax, cl                      ; ... both into place
+    shr dl, cl
+    or al, dl                       ; blue's five (and CF = 0)
     mov [di], ax
     inc di
     inc di
-    loop .q
-.ok:
-    clc
-    jmp short .out
+    dec bx
+    jnz .px
+    jmp short .out                  ; (CF = 0 from the OR)
 .none:
     stc
 .out:

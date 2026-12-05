@@ -993,8 +993,8 @@ w16_pal16:
 
 %ifdef W16_TRACE                   ; kern_mega's TRACE build is APP_MAX_SIZE's
 %ifdef PKG_MEGA                    ;   tightest: it leaves out the packed-display
-%define W16_NOPK                   ;   decode (the 229 bytes SPEC.md 120.19 added
-%endif                             ;   to the image: w16_pk565, w16_pk16, w16_pkrow)
+%define W16_NOPK                   ;   decode (the 206 bytes SPEC.md 120.19 added
+%endif                             ;   to the image: w16_pk565, w16_pkrow)
 %endif                             ;   and reads such a screen as no colour (SPEC.md 124.17.4)
 %ifndef W16_NOPK
 ; The sixteen as the VESA driver's DAC holds them (vx_dac16, 6-bit guns) and
@@ -2893,14 +2893,63 @@ w16_cliprect:
     ret
 
 %ifndef W16_NOPK
-; w16_pk16 - AX = an RGB565 pixel: AL = the nearest of w16_pk565's sixteen
-; (SPEC.md 120.19). An image routine: w16_pkrow calls it. Keeps every other register
-w16_pk16:
+; w16_pkrow - a packed saved row (SPEC.md 120.19) decoded to colours: DS:SI =
+; the byte column's first byte, AL = the first pixel's x (its low three bits), CX = pixels,
+; ES:DI = where the nibbles go, from the half BL says (1 low; in place is
+; fine: a nibble never passes the pixel it came from), [w16b_pl] = DH, 8 or
+; 16. 8bpp: the byte, black above 15 (a depth blit's); 16bpp: the nearest of
+; w16_pk565's sixteen to the RGB565 word, by the smallest sum of the guns'
+; differences, the lowest entry on a tie (w16_pk16, written in here).
+; An image routine, ICALLed by the library part. Keeps every register
+w16_pkrow:
+    push ax
     push bx
     push cx
     push dx
     push di
-    push bp
+    push si
+    and ax, 7
+    cmp byte [w16b_pl], 16
+    jb .b
+    add al, al                      ; (a word a pixel)
+.b:
+    add si, ax
+.px:
+    cmp byte [w16b_pl], 16
+    jae .w
+    lodsb
+    cmp al, 16
+    jb .st
+    xor al, al
+.st:
+    mov ah, 0F0h                    ; the low half: keep the high
+    or bl, bl
+    jnz .lo
+    shl al, 1
+    shl al, 1
+    shl al, 1
+    shl al, 1
+    mov ah, 0Fh
+.lo:
+    and [es:di], ah
+    or [es:di], al
+    xor bl, 1
+    jnz .n
+    inc di                          ; (the low half written: the next byte)
+.n:
+    loop .px
+    pop si
+    pop di
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+.w:
+    lodsw                           ; --- w16_pk16: AX = an RGB565 pixel ---
+    push bx
+    push cx
+    push di
     mov dx, ax
     mov cl, 11
     shr dx, cl                      ; DL = red's five bits
@@ -2911,7 +2960,7 @@ w16_pk16:
     mov bh, bl                      ; BH = green's top five
     and al, 31
     mov bl, al                      ; BL = blue's five
-    mov bp, 0xFFF0                  ; BP = the best (distance, index)
+    mov dh, 0FFh                    ; DH = the best distance, CH its entry
     mov di, w16_pk565
     xor cx, cx                      ; CL = the entry
 .e:
@@ -2928,85 +2977,24 @@ w16_pk16:
     add al, ah
     mov ah, [di + 2]
     sub ah, bl
-    jns .b
+    jns .gb
     neg ah
-.b:
+.gb:
     add al, ah                      ; AL = the sum of the guns' differences
-    xor ah, ah
-    shl ax, 1
-    shl ax, 1
-    shl ax, 1
-    shl ax, 1
-    or al, cl                       ; AX = distance * 16 + entry
-    cmp ax, bp
-    jae .n
-    mov bp, ax
-.n:
+    cmp al, dh                      ;   (93 at most), the first entry kept on
+    jae .nx                         ;   a tie
+    mov dh, al
+    mov ch, cl
+.nx:
     add di, 3
     inc cl
     cmp cl, 16
     jb .e
-    mov ax, bp
-    and al, 15
-    pop bp
+    mov al, ch
     pop di
-    pop dx
     pop cx
     pop bx
-    ret
-
-; w16_pkrow - a packed saved row (SPEC.md 120.19) decoded to colours: DS:SI =
-; the byte column's first byte, AL = the first pixel's x (its low three bits), CX = pixels,
-; ES:DI = where the nibbles go, from the half BL says (1 low; in place is
-; fine: a nibble never passes the pixel it came from), [w16b_pl] = DH, 8 or
-; 16. 8bpp: the byte, black above 15 (a depth blit's); 16bpp: w16_pk16.
-; An image routine, ICALLed by the library part. Keeps every register
-w16_pkrow:
-    push ax
-    push bx
-    push cx
-    push di
-    push si
-    and ax, 7
-    cmp byte [w16b_pl], 16
-    jb .b
-    add al, al                      ; (a word a pixel)
-.b:
-    add si, ax
-.px:
-    cmp byte [w16b_pl], 16
-    jb .8
-    lodsw
-    call w16_pk16
     jmp short .st
-.8:
-    lodsb
-    cmp al, 16
-    jb .st
-    xor al, al
-.st:
-    or bl, bl
-    jnz .lo
-    shl al, 1
-    shl al, 1
-    shl al, 1
-    shl al, 1
-    and byte [es:di], 0x0F
-    or [es:di], al
-    jmp short .n
-.lo:
-    and byte [es:di], 0xF0
-    or [es:di], al
-    inc di
-.n:
-    xor bl, 1
-    loop .px
-    pop si
-    pop di
-    pop cx
-    pop bx
-    pop ax
-    ret
 %else
 w16_pkrow:                     ; (the trace build: nothing decoded)
     ret

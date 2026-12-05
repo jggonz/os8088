@@ -2500,12 +2500,13 @@ w16_cputest:
 ; part is whether its handler was declared W16LIB - which nasm can only know
 ; once the library part's files have been read.
 section .w16ld
-w16_exports:
+; The rows are COLUMNS (SPEC.md 124.19.1): each field of every row, then the
+; next field - the ordinal as its low bytes then its high bytes, the handler
+; (a label, so not split) as words: the same facts as rows of seven bytes,
+; which lz4 packed some 1,350 bytes worse. A row is its index in every
+; column (w16x_*), twice it in w16x_proc.
 %assign k 0
 %rep W16NX
-    db w16x_m_%[k]
-    dw w16x_o_%[k]
-    db w16x_a_%[k]
   %ifdef w16lib_%[w16x_p_%[k]]
     %assign w16pt W16P_LIB
   %elifdef w16sys_%[w16x_p_%[k]]
@@ -2531,9 +2532,28 @@ w16_exports:
   %ifdef w16mdc_%[w16x_p_%[k]]
     %assign w16pt w16pt | W16B_MDC
   %endif
-    db w16pt
-    dw w16x_p_%[k]
+  %assign w16x_t_%[k] w16pt
 %assign k k + 1
+%endrep
+%macro W16XCOL 3                ; label, field (w16x_<field>_k), shift
+%1:
+  %assign k 0
+  %rep W16NX
+    db (w16x_%2_%[k] >> %3) & 0FFh
+    %assign k k + 1
+  %endrep
+%endmacro
+w16_exports:
+    W16XCOL w16x_mod, m, 0
+    W16XCOL w16x_ordl, o, 0
+    W16XCOL w16x_ordh, o, 8
+    W16XCOL w16x_argb, a, 0
+    W16XCOL w16x_part, t, 0
+w16x_proc:                      ; (a handler is a label: a word column)
+%assign k 0
+%rep W16NX
+    dw w16x_p_%[k]
+  %assign k k + 1
 %endrep
 %ifdef PKG_MEGA
     W16PM_PART l, none              ; part 5's W16SEG thunks (124.31.3), before

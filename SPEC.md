@@ -245200,7 +245200,8 @@ same `w16_gbuf` bands, the same `OSAPI_GFX_BLIT4` to put a row back.
   sixteen are DAC entries 0..15 (§120.2.2). A value above 15 can only come
   from a depth blit (§120.7) and reads as **black** (index 0).
 - **16bpp**: every mode this driver offers is RGB565 (§120.7), so the word is
-  matched (`w16_pk16`) to `w16_pk565`, the driver's own sixteen guns
+  matched (`w16_pk16`, written into `w16_pkrow` since size pass vsp1) to
+  `w16_pk565`, the driver's own sixteen guns
   (`vx_dac16`, 6-bit) halved to five bits, by the smallest sum of per-gun
   differences; the colours WIN16 itself draws match exactly. No driver verb is
   needed and none was added. A 15bpp card (none seen) would read each colour
@@ -245235,13 +245236,15 @@ DL = 4, DH = 16).
   `biCompression` is 0 and whose bit count is 8 or 24, top-down DIBs (a
   negative `biHeight`) refused. For 8 bits it keeps a far pointer to the
   palette's quads in `w16_dmap` (the 4bpp map, unused here) and `w16d_row`
-  copies a row's indices into the upper half of the row's buffer and expands
-  each in place into a word, reading its quad through the palette's own
-  segment - **no 256-word table**: kern_mega's arm of WIN16 has under 128
+  reads each index from `lpBits` and its quad through the palette's own
+  segment (ES swapped for the three reads; until size pass vsp1 the row's
+  indices were first copied into the buffer's upper half) - **no 256-word
+  table**: kern_mega's arm of WIN16 has under 128
   bytes of bss left under `APP_MAX_SIZE` (a 512-byte table did not assemble
   there, a measured shortfall of more than 384), and the lookup per pixel is
   three byte reads, not a second pass. An index past `biClrUsed` reads
-  whatever follows the palette, as it would in any renderer.   24-bit pixels are converted one at a time (`w16d_565`: red and blue five
+  whatever follows the palette, as it would in any renderer.   24-bit pixels are converted one at a time (`w16d_565`, written into
+  `w16d_row`'s loop since size pass vsp1: red and blue five
   bits, green six, the word `OSAPI_GFX_BLITD` takes - §120.7). The rectangle,
   the clip (`w16_cliprect`), the rows' bottom-up arithmetic (`ySrc`,
   `uStartScan`, `cScanLines`) and the bands are the 4bpp path's own - the
@@ -252268,7 +252271,7 @@ DS, not `cs:`, which on kern_mega is a #GP and a kernel fixup a call.
 
 **kern_mega's trace build leaves the packed-display decode out** (2026-12-05).
 SPEC.md 120.19's `w16_pk565`, `w16_pk16` and `w16_pkrow` are 229 bytes of the
-resident image, which took the trace arm 149 bytes past APP_MAX_SIZE even
+resident image (206 since size pass vsp1 wrote `w16_pk16` into `w16_pkrow`), which took the trace arm 149 bytes past APP_MAX_SIZE even
 with a two-entry ring. Under `-DW16_TRACE -DPKG_MEGA` (`W16_NOPK`,
 w16gdi.inc) the table and the two decoders are not assembled and `w16_pkrow`
 is a bare `ret`: GetPixel and the cut-row reads on a packed display return no
@@ -252477,10 +252480,21 @@ is added only when the first reaches 64 KB.
 #### 124.19.1 The bind table
 
 The export table moves into the loader part (part 5, §124.18.7), where the
-loader and the census are its only readers. Its rows keep their shape:
+loader and the census are its only readers. Its rows keep their fields:
 module, ordinal, argument bytes, and the handler. The handler is now an
 offset together with **the part it is in** (0 for the image, 3 for the
 library part).
+
+**The rows are stored as columns** *(size pass vsp1)*: every row's module
+byte (`w16x_mod`), then every ordinal's low byte (`w16x_ordl`) and high
+byte (`w16x_ordh`), the argument bytes (`w16x_argb`), the part bytes
+(`w16x_part`), and last the handlers as words (`w16x_proc`, a label being
+no byte nasm can split). A row is its index in every column, twice it in
+`w16x_proc`. The same 4,830 bytes as 690 rows of seven, and the loader part
+packs 1,372 bytes smaller (lz4: 14,539 to 13,167), because a column of like
+values is what lz4 finds matches in; `w16_findexp` and `w16_bindrow` index
+by the row and no longer multiply by seven. `tests/unit/t_w16xsec.py` reads
+the part and handler columns.
 
 At load, the loader gives each distinct import of the program the next
 **bind slot** and writes the slot's entry into the image's bss:

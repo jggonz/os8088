@@ -1003,19 +1003,17 @@ W16LIB w16g_getpixel
     jc .inv
     cmp si, 0x0800                  ; a packed display (DH 8 or 16): the
     jb .planar                      ;   pixel is the byte column's (x AND 7)th
-    mov ax, si
+    xchg ax, si
     mov [w16b_pl], ah
     mov al, cl                      ; the pixel (x AND 7) of the byte column,
-                                    ;   decoded in place to a nibble
+                                    ;   decoded in place to the low nibble
     mov cx, 1
     mov si, w16_gbuf
     mov di, si
-    xor bl, bl
+    mov bl, 1
     ICALL w16_pkrow
     mov al, [w16_gbuf]
-    mov cl, 4
-    shr al, cl
-    jmp .rgb
+    jmp .lo                         ; (its AND takes the high nibble off)
 .planar:
     and cl, 7                       ; its bit: 7 is the byte's leftmost
     mov ah, 0x80
