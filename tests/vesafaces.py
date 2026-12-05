@@ -17,9 +17,12 @@ the root, an AUTOSTRT link, and for RealDMG its demo cartridge):
             is the bare bevel and a label: 113);
   WireChat  the status LED is the shaded planar picture: 10+ grey pixels
             inside its 16x14 box (the fallback is a hollow outline: 0);
-  RealDMG   Machine > Load Game > GBDEMO.GB, then the frame is its FOUR
-            shades: 500+ pixels of the two greys in the 160x144 picture (the
-            dither is black and white only: 0).
+  RealDMG   Machine > Load Game > GBDEMO.GB, then the frame is the
+            handheld's FOUR-GREEN ramp (SPEC.md 120.27.2, rw_dtab: 9BBC0F
+            8BAC0F 306230 0F380F as RGB565): 500+ pixels of those four
+            colours in the 160x144 picture, and every one of the four
+            present (the dither is black and white only: 0; the pre-120.27.2
+            four greys: 0 - the desktop owns no such green).
 
 Broken on purpose (measured): gfx_blitp's `jb .no` made `jne .no` (the
 pre-120.11.2 refusal) fails all four. QEMU by name, vesa's reason.
@@ -40,6 +43,9 @@ import vesablit4                                            # noqa: E402
 
 G_DARK = (82, 85, 82)       # EGA 8 as the card renders 565
 G_LIGHT = (173, 170, 173)   # EGA 7
+# RealDMG's rw_dtab (09DE1h 08D61h 03306h 009C1h) as the card renders 565
+# (each field's top bits replicated into the low ones), lightest first
+RAMP = ((156, 190, 8), (140, 174, 8), (49, 97, 49), (8, 56, 8))
 CHROMA = {(173, 0, 173), (0, 0, 173)}    # EGA 5 and 1: the surface's, not the
                                        # mono face's cyan pen (EGA 11)
 
@@ -107,10 +113,15 @@ def dmg(q, wait=True):
     for _ in range(30):                     # the notice, then the first frame
         time.sleep(3)                       # host: the worker's first frames
         w, _, pix = shot(q)
-        n = count(pix, w, (160, 80, 320, 222), {G_DARK, G_LIGHT})
-        if n >= 500:
+        per = [count(pix, w, (160, 80, 320, 222), {c}) for c in RAMP]
+        n = sum(per)
+        if n >= 500 and min(per) > 0:
             break
-    return n, 500, "grey frame pixels"
+    print("vesafaces: realdmg ramp pixels by shade (lightest first): %r"
+          % (per,))
+    if min(per) == 0:                       # a shade missing is not the ramp
+        n = min(n, 499)
+    return n, 500, "green-ramp frame pixels"
 
 
 CASES = (("isotron", iso), ("midirack", midi), ("wirechat", wchat),
@@ -143,7 +154,7 @@ def main():
             vesa.kill_stale()
         print("vesafaces: %-8s %6d %s (want >= %d)" % (pkg, n, what, want))
         if n < want:
-            bad.append("%s: %d %s, want >= %d - the mono face was drawn"
+            bad.append("%s: %d %s, want >= %d - the mono face (or the old greys) was drawn"
                        % (pkg, n, what, want))
     if bad:
         print("vesafaces: FAIL")
