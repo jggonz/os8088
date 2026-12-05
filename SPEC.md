@@ -86030,6 +86030,12 @@ face's Display page never lists an MCGA: `CPWIDE.DRV` carries no MCGA row, and
 `CTRL.DRV`'s compact Display page names it (`cp_vidnam`) - and, on a machine
 with a Hercules beside the MCGA, draws the arrangement radios (§39.35.1).
 
+**The Control Panel is the WIDE face on an MCGA** (§39.35.3). §135.2's
+predicate (`cpg_open`) admits `VID_VGA`, `VID_VESA` and `VID_MCGA`; the
+desktop is 640x480, the wide face's 616x408 fits it, and the face is drawn
+for one bit a pixel by §39.35.3's rule. An MCGA that the user has switched to
+CGA mode 6 is a `VID_CGA` desktop (640x200) and keeps the compact face.
+
 **Mode 13h is a VGA13 bracket on an MCGA, and nothing else is.** `fsx_mtab`'s
 `FSXM_VGA13` row (A000, 320x200, stride 320, linear, one page) is already the
 MCGA's mode 13h byte for byte. A package that writes the DAC (3C8h/3C9h) in
@@ -86424,6 +86430,61 @@ real Hercules beside it. That exercises the kernel-side arrangement - kinds,
 records, geometry, the two framebuffers - and not the MCGA BIOS or the
 3D8h blank, which need a PS/2 Model 30 with an ISA Hercules (a `vm/` 86Box
 profile that does not exist yet). The row is `mcgaext`.
+
+### 39.35.3 The wide Control Panel on an MCGA
+
+The owner's completeness pass (docs/plans/VIDEO-COMPLETE-PLAN.md, S5 / R19)
+removed the refusal that gave an MCGA the compact face: nothing in an MCGA
+makes the wide face impossible. The window is 616x408 on a 640x480 desktop
+and the kit draws through the 1bpp renderer like every other window; what a
+colour face assumes is that a 16-colour pen is a colour, and on one bit it is
+one of three things (§39.4: black, the 50% dither, white).
+
+**What changed, and the three bytes of how.**
+
+| piece | where | change |
+|---|---|---|
+| the predicate | `cpg_open`, `kernel/ctrl.inc` | `VID_MCGA` (5) joins 0 and 4: `[vid_kind]` - 1 below 3 refuses (Hercules, CGA, EGA), one `dec`/`cmp`/`jb` for the old `test`. **+2 resident bytes** (the `cpg_open` span, 0x4B to 0x4D) on kern_big, kern_emu and kern_mega (kern_small never assembles it) |
+| the Display page's adapter list | `cpv_aord`/`cpv_ptab`/`cpv_pdep`/`cpv_anam`, `kernel/cpw_vid.inc` | an MCGA row, 640x480 and one bit: an MCGA machine lists **MCGA, CGA (mode 6), and a Hercules when one is present** - exactly `[vid_avail]` (§39.35's `vid_probe_avail`). The row is the one commit 33356f6 removed, 14 bytes net of the string sharing below |
+| a run's paper | `cpw_run`, `kernel/cpwkit.inc` | **on a 1bpp display a black-ink run's paper is white** (15 bytes; `[vid_mono]` is 1) |
+
+**Why the paper.** `font_run` reduces its background exactly as it reduces
+its ink (`font.inc`, `gfx_inktab`: only pure white lights a pixel), so the
+kit's black words on a LIGHT GREY band - a group box's title, a tab or filter
+strip, a column heading, a status badge - were black on black: invisible, on
+the Drivers page the tab labels, the table's Status cells and the status
+line, on every page the group titles. A dithered paper is not a thing a run
+can draw (§39.4 spends the dither on shapes and on a disabled glyph only), so
+the run takes the nearest legible answer: white paper, black words. The
+bands keep their dither where the kit lays them as FILLS - a title band is the
+dithered rows above and below a white text row, a badge a dithered rim round
+white words - so a group's heading still reads as a heading, and nothing
+else changed. The caller's AX is returned as it went in (`cpw_runp` pads with
+the paper it passed, not the one the run drew).
+
+**Everything else is as the renderer gives it, and was looked at**
+(docs/plans/VIDEO-COMPLETE-PLAN.md S5's screenshots, every page of the wide
+face on a `make VIDEO=mcga` kernel): the selection is white on a black bar
+(blue maps to black - the selected row and tab never rely on a colour
+distinction); a disabled button or check box is the §47 checkerboard (the
+Display page's Apply and Test... greyed); the 16x16 and 32x32 icons are 4bpp
+bitmaps whose colours the 1bpp blit reduces per pixel, which the line-art
+sheets survive; the Theme page's colour swatches and the Wallpaper page's
+thumbnails are the reductions of colours and are illustrative only on 1bpp.
+No second set of art, and no resident or module bytes for one.
+
+**Module cost** (CPWIDE.DRV image, uncompressed): kern_big 31,688 to 31,702
+bytes, kern_mega 31,718 to 31,732, against `MOD_MAX_KB` = 31,744 (the
+ceiling is not raised): +2 resident in `ctrl.inc`. Three strings the image
+held twice now have one copy - `'All'`, `'Settings...'`, and `'MCGA'` shares the
+`'CGA'` after its `'M'` - which paid for the row and the remap.
+
+**Not changed, and a note.** The Display page's Test... on an MCGA reverts to
+a VGA when the revert switch itself is refused (`cpv_revert`'s last resort);
+an MCGA has none, so that leaves the machine where it is, which is the safe
+answer. Rows that open the Control Panel on a `VIDEO=mcga` kernel now open the
+WIDE face (`cpwmcga` is the row for it); one that clicks the compact panel's
+coordinates there pins the compact face as `tests/cpface.py` does for VGA.
 
 ## 40. apps/fractal — the progressive renderer and its restore cache
 
@@ -263141,7 +263202,7 @@ runtime (§73), band core (§130.6), game kit (§133), native fullscreen
 latch (§11.2), and the exclusive bracket (§53) for CGA color gameplay.
 No new resident kernel memory or API slot is allocated.
 
-## 135. The wide Control Panel - a second face for VGA and VESA (`kernel/cpw*.inc`, `CPWIDE.DRV`)
+## 135. The wide Control Panel - a second face for VGA, VESA and MCGA (`kernel/cpw*.inc`, `CPWIDE.DRV`)
 
 **Status: the plan is `docs/plans/CPWIDE-PLAN.md`; each story there says
 whether a subsection below is pinned only or shipped.** Until a story is
@@ -263176,7 +263237,7 @@ image generation, kept with their prompts as source (`docs/cpwide/`,
 |---|---|
 | what | a second FACE of the same Control Panel: the same `KIND_CTRL` window, the same settings, the same `SYSTEM.CFG` bytes, the same close-time flush (§31.8) - drawn as a large two-pane window with icons, grouped page list, a header strip and a status line |
 | where | **`kern_big`, `kern_emu` and `kern_mega` only.** `kern_small` has no VGA renderer (§39.27) and no driver layer (§51.0); it never assembles a byte of this section and its `CTRL.DRV` is byte for byte unchanged |
-| when | at OPEN, when the primary display is a colour display whose WORK AREA holds the 616×408 face: `[vid_kind]` is `VID_VGA` or `VID_VESA`, and the band `wm_fit` places windows in is at least 632 wide and 408 high (§135.2 step 4) - so EGA's 640×350, VESA's 640×400, Hercules, CGA, and a 640×480 VGA with the Dock on its left or right edge keep the compact face. The decision is taken once per open; a `vid_switch` while the panel is open does not change face until it is closed and opened again (§135.2) |
+| when | at OPEN, when the primary display is a VGA, a VESA framebuffer or an MCGA whose WORK AREA holds the 616×408 face: `[vid_kind]` is `VID_VGA`, `VID_VESA` or `VID_MCGA` (the last drawn in black and white, §39.35.3), and the band `wm_fit` places windows in is at least 632 wide and 408 high (§135.2 step 4) - so EGA's 640×350, VESA's 640×400, Hercules, CGA, and a 640×480 VGA with the Dock on its left or right edge keep the compact face. The decision is taken once per open; a `vid_switch` while the panel is open does not change face until it is closed and opened again (§135.2) |
 | how it loads | `CTRL.DRV` is loaded exactly as today, and then `CPWIDE.DRV` - a second on-demand module (§2.8), `MOD_CPW` - beside it. `CTRL.DRV` keeps ALL the panel's logic and every compact page; `CPWIDE.DRV` carries only the wide chrome, the shared widget kit of §135.5 and the three pages drawn natively wide (Drivers §135.8, Display §135.9, Theme §135.11). The two call each other through slot blocks (§135.4). Nothing is assembled twice |
 | assets | `CPWIDE.DAT`, the icon sheets as 4bpp + mask and the driver catalog (§135.6, §135.7), assembled INTO `CPWIDE.DRV`'s image: one file and one read, no sidecar (the owner's rule, driver size pass 2). It was a data file of its own beside `CTRL.DRV` until then, read at every open into a heap claim of its own |
 | refusal | **a refusal is a normal path, and it is the compact face.** `CPWIDE.DRV` missing, refused by `mod_check`, or a heap that cannot fund it: the panel opens compact, exactly as before this section existed, with no message. The wide face is an improvement, never a requirement |
@@ -263205,7 +263266,8 @@ Shipped by story S1. The pieces, and who owns each:
    (§13.8.3) - is done here, in the image: every launch of `KIND_CTRL` is
    `cp_open_x`'s, and the 13 resident bytes of `cp_kinit` paid for the row.
 4. The predicate: `[vid_kind]` is `VID_VGA` or (kernels with `VID_EXT`)
-   `VID_VESA`, and **the work area, not the screen, holds the face**: the
+   `VID_VESA` or `VID_MCGA` (§39.35.3: kinds 0, 4 and 5 - Hercules, CGA and
+   EGA, kinds 1 to 3, are the three refused, one `dec`/`cmp`), and **the work area, not the screen, holds the face**: the
    band `wm_fit` clamps every window to (§11, §30.5) is at least
    `CPW_W1` + `CPW_FITX` = 632 wide (`[vid_band_xe]` - `[vid_band_x0]`) and
    at least `CPW_H1` = 408 high (`[vid_dock_y0]` - `MBAR_H` - 1, the height
@@ -266197,7 +266259,7 @@ DH below 4 is 1bpp). On 1bpp the lines, dot and bars are black, a caption
 strip and the calibration banner are white on black, a lamp is black when
 lit and an outlined disc when not, and a greyed label is the pen's
 checkerboard (§47, §39.4). Every layout is laid out from the pane's size, so
-EGA, CGA and Hercules get the compact face and VGA/VESA the wide one.
+EGA, CGA and Hercules get the compact face and VGA, VESA and MCGA the wide one.
 
 #### 137.6.9 Cost, measured (J5)
 

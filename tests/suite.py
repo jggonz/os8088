@@ -7479,6 +7479,16 @@ SOAK = [
         "drives the wide face - the compact rows are pinned (tests/cpface.py)",
         needs=("qemu", "nasm"), timeout=180,
         wants=("build/os8088.img", "build/apps.img")),
+    Row("cpwmcga", "soak", py("tests/cpwmcga.py"), 60.0,
+        "The wide Control Panel on an MCGA (SPEC.md 39.35.3, 135.2): a "
+        "VIDEO=mcga kernel in a private tree on QEMU's mode 11h; vid_kind 5 "
+        "and 1bpp, the panel opens 618x408 WIDE, every page of the list "
+        "selects, the Display page's selected adapter is the MCGA (white "
+        "words on a black bar) and a group title and the status line carry "
+        "both colours - black words on a grey paper were black on black "
+        "until cpw_run's 1bpp paper rule. QEMU by name: the renderer on a "
+        "VGA's mode 11h is the MCGA's framebuffer (39.35 Testing)",
+        needs=("qemu", "nasm"), timeout=900),
     Row("vesacp", "soak", py("tests/vesacp.py"), 60.0,
         "Choosing a VESA mode on the Display page (SPEC.md 120.6): on the "
         "1024x768x16 desktop, the Control Panel's Display page lists the "
