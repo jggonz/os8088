@@ -227,42 +227,36 @@ def C(mem=0, alu=0, shi=0, shb=0, mul=0):
 # the range -> apparent-size table (REGULUS-COMBAT-PLAN 5.5)
 # ---------------------------------------------------------------------------
 # Normalised view units: u = x / z * 1024, so the view's half-height is 512
-# units on every adapter (53 degrees of vertical field); only the renderer
-# maps units to pixels. A(r) is the apparent radius, in view units, of a
-# reference hull of radius HR_REF hu at true range r. Honest 1/r through
-# the fight band, a ceiling near the bump, a slow fall through the stretch
-# band to the definition floor, flat beyond.
+# units on every adapter; only the renderer maps units to pixels. A(r) is the
+# apparent radius, in view units, of a reference hull of radius HR_REF hu at
+# true range r: half the REF_LATTICE length's share of the view height, read
+# out of tools/rrtables.py's RANGE table - THE SAME QUANTISED SCALE the
+# renderer draws with, so what you see is what you hit, and the two tables
+# cannot disagree (one curve, one set of constants: rrtables.CEIL_FRAC,
+# FIGHT_FRAC, FLOOR_FRAC, R_BUMP, R_FIGHT, R_STRETCH).
 #
 # Two zones: r < 5120 indexed r >> 5 (160 words), then (r - 5120) >> 8,
-# clamped to the last of 92 words. TO UNIFY with tools/rrtables.py's
-# range-to-scale table: one generator, imported by both.
+# clamped to the last of 92 words; each word is A at its step's midpoint.
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import rrtables as RT   # noqa: E402
 
 HR_REF = 32          # hu: the reference radius A() is quoted for
-A_REF_R = 5000       # hu: end of the fight band (2.5 km)
-A_REF = 85           # view units at A_REF_R: a sixth of the view height
-A_CEIL = 160         # view units: about a third of the view height
-A_FLOOR = 64         # view units: an eighth of the view height
-R_BUMP = 300         # 150 m
-R_FIGHT = 5000       # 2.5 km
-R_BREAK = 24000      # 12 km
+R_BUMP = RT.R_BUMP   # 150 m
+R_FIGHT = RT.R_FIGHT  # 2.5 km
+R_BREAK = RT.R_STRETCH  # 12 km: the floor, and the break band beyond it
 FENCE = 28000        # any |int| at or past this ends the contact at once
 BREAK_TICKS = 182    # 5 s
 
 
+def _a_of(r):
+    S = RT.scale_for_range(r)
+    return RT.rnd(S * RT.REF_LATTICE * 512 / ((1 << 19) * RT.VIEW_TAN_H))
+
+
 def build_atab():
-    tab = []
-    for i in range(160):
-        rc = i * 32 + 16
-        rc = max(rc, R_BUMP)
-        tab.append(min(A_CEIL, (A_REF * A_REF_R + rc // 2) // rc))
-    a0 = tab[-1]
-    for j in range(92):
-        r = 5120 + j * 256 + 128
-        if r >= R_BREAK:
-            v = A_FLOOR
-        else:
-            v = a0 - ((a0 - A_FLOOR) * (r - 5120) + (R_BREAK - 5120) // 2) // (R_BREAK - 5120)
-        tab.append(v)
+    tab = [_a_of(i * 32 + 16) for i in range(160)]
+    tab += [_a_of(5120 + j * 256 + 128) for j in range(92)]
     return tab
 
 

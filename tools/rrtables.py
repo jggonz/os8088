@@ -36,13 +36,19 @@ import sys
 # Tunables - the levers of COMBAT-PLAN 2 and 5. Change here, nowhere else.
 # =====================================================================
 
+# The size curve: the REF_LATTICE ship's length as a fraction of the view
+# HEIGHT at the three ranges that define it (COMBAT-PLAN 5.2). The owner's
+# second tuning (2026-12-05): a CEILING near the bump, a higher floor.
+CEIL_FRAC = 1.0 / 2     # at R_BUMP (150 m): the largest a ship is ever drawn
+FIGHT_FRAC = 1.0 / 3    # at R_FIGHT (2.5 km)
+FLOOR_FRAC = 1.0 / 4    # at R_STRETCH (12 km) and beyond: the definition floor
+CEIL_SOFT = 2           # the ceiling's knee: f = (C^-p + (K/r)^-p)^(-1/p)
+
 TAN_V = 0.40            # vertical half-angle of every view, as a tangent
 R_BUMP = 300            # 150 m: nothing is nearer (half-metres)
-R_FIGHT = 5000          # 2.5 km: end of the honest 1/r band
+R_FIGHT = 5000          # 2.5 km: end of the fight band
 R_STRETCH = 24000       # 12 km: the definition floor is reached here
 REF_LATTICE = 30        # the reference ship length in lattice units (-15..15)
-FIGHT_FRAC = 1.0 / 6    # REF_LATTICE ship spans this much of the view HEIGHT at R_FIGHT
-FLOOR_FRAC = 1.0 / 8    # ... and never less than this (at R_STRETCH and beyond)
 FIGHT_SHIFT = 3         # fight-band step: 8 half-metres (4 m)
 STRETCH_SHIFT = 8       # stretch-band step: 256 half-metres (128 m)
 
@@ -115,11 +121,17 @@ RECIP = [0, 0] + [rnd(65536 / dy) for dy in range(2, RECIP_MAX + 1)]
 #   else:           i = N_FIGHT + min((r - R_FIGHT) >> STRETCH_SHIFT, N_STRETCH)
 #   S = RANGE[i]
 #
-# Fight entries are honest K/r at the step's midpoint; stretch entries follow
-# f(r) = FLOOR + (FIGHT-FLOOR) * (R_FIGHT/r - R_FIGHT/R_STRETCH)
-#                              / (1 - R_FIGHT/R_STRETCH)
-# (apparent size as a fraction of view height), reaching the floor exactly
-# at R_STRETCH; the last entry (index N_FIGHT + N_STRETCH) IS the floor.
+# The curve (apparent REF_LATTICE length as a fraction of view height), one
+# smooth monotone function of r, evaluated at each step's midpoint:
+#
+#   fight band   f(r) = (C^-p + (K/r)^-p)^(-1/p),  p = CEIL_SOFT
+#                honest K/r where it is well under the ceiling C, bending
+#                smoothly onto C toward the bump. C and K are solved so that
+#                f(R_BUMP) = CEIL_FRAC and f(R_FIGHT) = FIGHT_FRAC.
+#   stretch band f(r) = FLOOR + (FIGHT - FLOOR) * (u^q - u1^q) / (1 - u1^q),
+#                u = R_FIGHT / r, u1 = R_FIGHT / R_STRETCH; q is solved so the
+#                slope at R_FIGHT equals the fight band's (C1 there).
+#   beyond       FLOOR_FRAC; the last entry (index N_FIGHT + N_STRETCH) IS it.
 # =====================================================================
 
 FIGHT_STEP = 1 << FIGHT_SHIFT
@@ -129,15 +141,58 @@ N_STRETCH = -(-(R_STRETCH - R_FIGHT) // STRETCH_STEP)
 VIEW_TAN_H = 2 * TAN_V                      # view height in tangent units
 
 
+def _bisect(fn, lo, hi):
+    """The root of a monotone fn on [lo, hi] (deterministic: 200 halvings)."""
+    flo = fn(lo)
+    for _ in range(200):
+        mid = (lo + hi) / 2
+        if (fn(mid) > 0) == (flo > 0):
+            lo, flo = mid, fn(mid)
+        else:
+            hi = mid
+    return (lo + hi) / 2
+
+
+def _fight_curve(C, K, r):
+    p = CEIL_SOFT
+    return (C ** -p + (r / K) ** p) ** (-1.0 / p)
+
+
+def _solve_fight():
+    # for a ceiling C, K is fixed by f(R_FIGHT) = FIGHT_FRAC; then C by f(R_BUMP)
+    def K_of(C):
+        p = CEIL_SOFT
+        return R_FIGHT / (FIGHT_FRAC ** -p - C ** -p) ** (1.0 / p)
+    C = _bisect(lambda c: _fight_curve(c, K_of(c), R_BUMP) - CEIL_FRAC,
+                CEIL_FRAC, 4 * CEIL_FRAC)
+    return C, K_of(C)
+
+
+CEIL_C, CEIL_K = _solve_fight()
+
+
+def _solve_q():
+    p = CEIL_SOFT
+    f = FIGHT_FRAC
+    slope = -f ** (p + 1) * R_FIGHT ** (p - 1) / CEIL_K ** p      # df/dr at R_FIGHT
+    u1 = R_FIGHT / R_STRETCH
+    return _bisect(lambda q: -(FIGHT_FRAC - FLOOR_FRAC) * q / R_FIGHT / (1 - u1 ** q) - slope,
+                   0.05, 8.0)
+
+
+STRETCH_Q = _solve_q()
+
+
 def size_frac(r):
     """Apparent REF_LATTICE length as a fraction of view height (float model)."""
+    r = max(r, R_BUMP)
     if r <= R_FIGHT:
-        return FIGHT_FRAC * R_FIGHT / max(r, R_BUMP)
+        return _fight_curve(CEIL_C, CEIL_K, r)
     if r >= R_STRETCH:
         return FLOOR_FRAC
-    a = R_FIGHT / r - R_FIGHT / R_STRETCH
-    b = 1 - R_FIGHT / R_STRETCH
-    return FLOOR_FRAC + (FIGHT_FRAC - FLOOR_FRAC) * a / b
+    q = STRETCH_Q
+    u, u1 = R_FIGHT / r, R_FIGHT / R_STRETCH
+    return FLOOR_FRAC + (FIGHT_FRAC - FLOOR_FRAC) * (u ** q - u1 ** q) / (1 - u1 ** q)
 
 
 def _scale_of_frac(f):
@@ -375,11 +430,20 @@ CGA_PIN = {
 }
 
 HERC_LEVEL = [_herc_level(i) for i in range(16)]
+
+# Hercules has one colour, so a material whose identity is its HUE gets a
+# TEXTURE instead of an ordered dither. Engines ("glow") are orange and yellow,
+# which round to 75-100% - as bright as a lit nose - and a ship's facing then
+# does not read. As horizontal scanlines (the dither level's share of the four
+# rows, at least one and at most two) the engines are a grille no hull face
+# can be. Patterns by row & 3.
+HERC_TEXTURE = {"glow": lambda level: [0xFF, 0x00, 0xFF if level >= 8 else 0x00, 0x00]}
 CGA_CHOICE = [CGA_PIN.get(ROLES[i][0]) or _cga_choice(i) for i in range(16)]
 
 # Ink tables, indexed by ink = material * 8 + shade.
 INK_P16 = [RAMP[m][s] for m in range(NMAT) for s in range(8)]                  # 1 byte
-INK_HERC = [_herc_pattern(HERC_LEVEL[RAMP[m][s]]) for m in range(NMAT) for s in range(8)]  # 4 bytes
+INK_HERC = [(HERC_TEXTURE[MATERIALS[m][0]] if MATERIALS[m][0] in HERC_TEXTURE else _herc_pattern)
+            (HERC_LEVEL[RAMP[m][s]]) for m in range(NMAT) for s in range(8)]             # 4 bytes
 INK_CGA = [_cga_pattern(*CGA_CHOICE[RAMP[m][s]]) for m in range(NMAT) for s in range(8)]  # 4 bytes
 
 
@@ -454,9 +518,21 @@ def selfcheck():
     assert disc_u(1, 0) == 222 and disc_u(64, 0) == 255
     assert SHADE_RAMP == sorted(SHADE_RAMP) and SHADE_RAMP[0] == 0 and SHADE_RAMP[-1] == 7
     # the floor and the fight end, as fractions of view height
+    fc = RANGE[0] * REF_LATTICE / (1 << 19) / VIEW_TAN_H
     fh = RANGE[range_index(R_FIGHT)] * REF_LATTICE / (1 << 19) / VIEW_TAN_H
     ff = RANGE[-1] * REF_LATTICE / (1 << 19) / VIEW_TAN_H
-    assert abs(fh - FIGHT_FRAC) < 0.01 and abs(ff - FLOOR_FRAC) < 0.002, (fh, ff)
+    assert abs(fc - CEIL_FRAC) < 0.01 and abs(fh - FIGHT_FRAC) < 0.01 \
+        and abs(ff - FLOOR_FRAC) < 0.002, (fc, fh, ff)
+    # the float curve: monotone, and C1 at R_FIGHT (no visible knee)
+    prev = None
+    for r in range(R_BUMP, R_STRETCH + 1, 4):
+        f = size_frac(r)
+        assert prev is None or f <= prev + 1e-12, r
+        prev = f
+    e = 1.0
+    dl = (size_frac(R_FIGHT) - size_frac(R_FIGHT - e)) / e
+    dr = (size_frac(R_FIGHT + e) - size_frac(R_FIGHT)) / e
+    assert abs(dl - dr) < 0.02 * abs(dl), (dl, dr)
     print("rrtables: selfcheck ok (%d range entries, %d materials, P max %s)"
           % (len(RANGE), NMAT, ", ".join("%s %d" % (k, max_P(g)) for k, g in ADAPTERS.items())))
 
@@ -519,7 +595,8 @@ def dump():
     for k, g in ADAPTERS.items():
         print("%-9s view %dx%d stride %d fx16 %d fy16 %d  P max %d" % (
             k, g["w"], g["h"], g["stride"], g["fx16"], g["fy16"], max_P(g)))
-    for r in (300, 2000, 5000, 12000, 24000):
+    print("curve: ceiling C %.4f, K %.1f, stretch q %.3f" % (CEIL_C, CEIL_K, STRETCH_Q))
+    for r in (300, 1000, 2000, 3000, 5000, 8000, 12000, 24000):
         S = scale_for_range(r)
         print("r %5d (%5.2f km): S %5d  ref length %.3f of view height" % (
             r, r / 2000, S, S * REF_LATTICE / (1 << 19) / VIEW_TAN_H))
