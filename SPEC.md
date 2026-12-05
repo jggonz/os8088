@@ -242168,8 +242168,8 @@ Copy-log callbacks advance the activity indicator during real transfers.
 
 #### 117.11.3 Driver selection
 
-Dedicated setup offers Sound, ISA Ethernet (NE1000/NE2000), EMS and ATAPI
-CD-ROM. The current display comes from the active video API. Setup reports
+Dedicated setup offers Sound, ISA Ethernet (NE1000/NE2000), EMS, ATAPI
+CD-ROM and the VESA display (§120.14.5). The current display comes from the active video API. Setup reports
 which driver files are on the chosen source and uses the current driver
 state as evidence of detection. A missing observation leaves hardware
 unverified. A click or Space cycles the focused row through its existing
@@ -242180,7 +242180,7 @@ The wizard uses `HDI_GO_CFG = 5` only when the operator has chosen an explicit
 setting. The verb has the `HDI_GO` arguments and result, with an additional
 wanted word and answered word at `HDIB_SIZE` and `HDIB_SIZE+2` respectively
 in the caller's block. The following byte is the result (0 no choice,
-1 saved, 2 unsaved). Only bits 0, 4, 7 and 8 are eligible (§51.5).
+1 saved, 2 unsaved). Only bits 0, 4, 7, 8 and 9 (VESA.DRV) are eligible (§51.5).
 An answered bit replaces that driver's startup choice (the matching wanted
 bit determines whether it is enabled), and all other settings are preserved,
 except that answering Ethernet also clears wanted bit 11, the retired PCI
@@ -244051,6 +244051,8 @@ would call them is hooked — and `[vid_rowmax]` is cleared so the table of
 §39.3.1 is never consulted. A 16-bit row offset is meaningless above 64 KB
 and nothing in the kernel computes one for this display.
 
+**In, at run time** (§120.14): the Drivers page's tick runs `cp_vx_attach`, the same attach from `CTRL.DRV`, without the switch.
+
 **In, at boot**: `vx_boot_x` (`kernel/vidext.inc`) is `vmm_boot_x`'s shape —
 `drv_boot_x` read the row and stopped at `drv_check`, and this is the owner
 that attaches it: ATTACH, arm `vx_ep`/`vx_bpp`, `VXV_INIT`, light
@@ -244108,7 +244110,7 @@ The adapter radio list gains a row whose label is **composed** at paint:
 `Vesa ` then the class the settings file asks for, else the mode running when
 the display is the VESA one, else `auto` — `Vesa 1024x768x16`,
 `Vesa 800x600x8`, `Vesa auto`. It appears only when `VID_A_VESA` is lit — the
-driver must be loaded (the Drivers page's `VESA Display` tick) before the
+driver must be loaded (the Drivers page's `VESA Display` tick, which attaches it on the spot, §120.14) before the
 Display page can offer it, which is §51.3's "nothing probes unless asked"
 applied to a card that is always there. With it the page has **four rows at
 a 12-pixel pitch** (`CPV_NROWS`, `CPV_ROWH`; three at 16 without the
@@ -244727,6 +244729,76 @@ yet: `tests/megaport.txt` takes a line only once the port has passed, and
 `tests/os88qmpmega.py`'s Bochs does not give it - `vesados`' live-route arm
 is the mechanical one (on `kern_mega` every DOS program is a trip already,
 megaport.txt's `doscom`).
+
+### 120.14 Attaching at run time - the Drivers page's tick, and Setup's offer
+
+**Story S1, refusal R5.** Until this section a tick on `VESA Display` loaded
+the image and told the user to restart (`Restart to use VESA Display`),
+because the attach lived in `.boot3`, which is given back at `mem_unblob`.
+Nothing about a VBE card needs a restart.
+
+#### 120.14.1 The attach, in `CTRL.DRV`
+
+`cp_drv_on` (`ctrl.inc`) - the one routine both faces' tick reaches (the
+compact page's click through `cp_drv_tog`, the wide face's `CPG_DRVON`) -
+calls `cp_vx_attach` after `cdl_load` when the row is `vesa_row`. It is
+`vx_boot_x`'s steps through this image's hops: `DRVV_ATTACH` (AH =
+`VX_ABI_VER`, CL = `CFG_VE`'s class), arm `vx_ep`/`vx_bpp` from `VXS_*`,
+`VXV_INIT` with a block, then `or [vid_avail], VID_A_VESA`. **It does not
+switch the display**: the user's next step is the Display page, which now
+offers the Vesa row (§120.6), and Set Primary. The block is `vidext.inc`'s
+`VX_BLKTAB` macro expanded a second time, as `cp_vx_blk` in `CTRL.DRV`, with
+DX = the module's CS; the boot's copy stays in `.boot3`. **No resident byte**:
+the code and the table are the module's, on disk.
+
+A refusal (no VBE, the image refuses `VXV_INIT`) is the boot's refusal: the
+row reads `DRVE_HW`, `vx_ep`'s segment is cleared and the image is released.
+
+#### 120.14.2 Tick, untick, tick
+
+The untick path is unchanged (§120.4 *Out*): `vid_switch AL=VID_VGA`, then
+`drv_unload_x`, whose detach points `vx_ep` at `vx_null` and clears
+`VID_A_VESA`, and frees the claim. A second tick loads and attaches afresh, so
+the sequence leaks nothing (`vesatick` unticks and re-ticks and compares
+the free heap).
+
+#### 120.14.3 The boot is unchanged
+
+A `SYSTEM.CFG` that wants `VESA.DRV` still attaches in `vx_boot_x` and
+`bvs_switch`es at boot. The Display page's `Restart to use VESA Display`
+text survives only for a loaded-but-unattached row, which on the shipped
+kernels cannot occur after this section (kern_mega: below).
+
+#### 120.14.4 kern_mega keeps the restart
+
+On kern_mega the Drivers page runs in protected mode. The attach's probe is
+the driver's own real-mode `int 10h` `4F00h`/`4F01h` with buffers in the
+image's and kernel's segments; the reflection (`mega_svc`) maps DS/ES
+selectors to segments but the image itself may sit above 1MB (M7), `VXV_INIT`
+reads the block through `DX:SI` as a selector with a data alias, and
+`VXV_PM` must arm the image with the selector pair in the same breath - none
+of which `vx_boot_x`'s real-mode order provides, and no emulator here runs the
+sequence (Bochs's CPU is a 386 and `mega-vesa*` boot the attach in real
+mode). The tick on kern_mega therefore still loads the image and shows
+`Restart to use VESA Display`; `cp_vx_attach` is not assembled there
+(`%ifndef KERN_MEGA`). This is a gap for the owner, not a design.
+
+#### 120.14.5 Setup offers it
+
+The graphical Setup (§117.11.3) has a fifth Drivers row, `VESA display`
+(bit 9 of the startup bitmaps; `VESA.DRV` in the source's file test and the
+destination's `hd_icfg_files`). On entering the page it probes the machine's
+card with `int 10h AX=4F00h`: `AX = 004Fh`, the `VESA` signature and a version
+>= 1.2 mark the row **Detected**, the same word every other found driver gets.
+The probe's 256-byte block is the run log's (empty before the copy), and it is
+skipped under `CPU_F_PM` (a reflected BIOS call's buffer would be a selector).
+**The default is `Keep`, not `On`**: a ticked VESA row makes every boot of the
+installed system probe the BIOS and read an image it will not switch to (the
+tick wants the driver, the display stays the VGA until Set Primary), and every
+other detected row ships `Keep` too. The operator turns it On or Off like any
+row, and since §120.14.1 the installed system's own tick needs no restart. The
+page's `Click or press T` line made room for the fifth radio row: its words
+are the heading's now.
 
 ## 121. XTMP3 — an adaptive MP3 player (`apps/xtmp3/`, `XTMP3.O88`)
 
@@ -264224,7 +264296,7 @@ driver that answers that verb gets this page for nothing.
 | **Force Color** | §31.10.4's box through `CPG_VGC`, greyed without a VGA - a fact (§47), through `cp_vid_fcok`, so the compact page's box greys alike. It is live on a VESA primary too (§120.15): its live DAC half would have overwritten the 8bpp desktop's palette, so the driver reloads its sixteen (`VXV_DAC16`); the BIOS record it sets is what a return to mode 12h, text or DOS reads |
 | **Apply** | switch now and keep: Set Primary's meaning (§31.10, §120.6) through `CPG_VIDSET` - AL = the selected adapter, CL = the selected row's class (Auto 0); the VESA kind has the driver pick first and leaves and comes back when it is already on the VBE. Greyed when the selection is what is running: the adapter is the running one and, for VESA, the row's record is the running record (Auto's is the recommended one) |
 | **Test...** | Apply for 15 seconds (§135.9.3). Greyed with Apply |
-| **Running mode** group | two lines: the running adapter and mode (`VESA 1024x768, 65,536 colours`), and the card (`VBE 3.0, 16 MB video memory` - the version word as major.minor, memory in MB from 1MB up, else KB; `VESA Display is not loaded` without the driver, `Restart to use VESA Display` when `vesa_row` is loaded but `VID_A_VESA` is not lit - VESA attaches at boot only, §120.4; the one-mode line under Modes says the same). The startup mode is the table's `startup` mark, not a line here. During a test this group's place is the **Keep this mode?** group |
+| **Running mode** group | two lines: the running adapter and mode (`VESA 1024x768, 65,536 colours`), and the card (`VBE 3.0, 16 MB video memory` - the version word as major.minor, memory in MB from 1MB up, else KB; `VESA Display is not loaded` without the driver, `Restart to use VESA Display` when `vesa_row` is loaded but `VID_A_VESA` is not lit - since §120.14 the tick attaches at once, so this survives on kern_mega only (§120.14.4); the one-mode line under Modes says the same). The startup mode is the table's `startup` mark, not a line here. During a test this group's place is the **Keep this mode?** group |
 
 Colours are named from the depth (8 → 256, 15 → 32,768, 16 → 65,536) and,
 for the planar adapters, from the kind (VGA and EGA 16, Hercules and CGA 2).

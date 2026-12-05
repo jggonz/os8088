@@ -687,9 +687,9 @@
   "sources": [
    "apps/install"
   ],
-  "stamped": "29d4b85dc",
-  "strings": "65c9f7ab98aa5f9d",
-  "why": "Setup names an MCGA on the driver page and picks its art cut by adapter; the page already says the driver page reports the active display and does not list adapters or describe the art, so no words change"
+  "stamped": "859e9ff77",
+  "strings": "5bc69cdb825cc308",
+  "why": "Drivers page gains a VESA display row; Detected wording for it"
  },
  "INTRO_MID": {
   "sources": [],

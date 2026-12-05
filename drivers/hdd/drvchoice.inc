@@ -214,14 +214,16 @@ hd_icfg_insert:
     pop ax
     ret
 
-%macro HD_CFG_TABLE 4
+%macro HD_CFG_TABLE 5
 hd_icfgtab:
     dw .sound, (1 << 0), .ether, (1 << 4), .ems, (1 << 7), .cd, (1 << 8)
+    dw .vesa, (1 << 9)
 hd_icfgtabend:
 hd_icfgtab.sound: db %1, 0
 hd_icfgtab.ether: db %2, 0
 hd_icfgtab.ems:   db %3, 0
 hd_icfgtab.cd:    db %4, 0
+hd_icfgtab.vesa:  db %5, 0
 %endmacro
 HD_CFG_TABLE IN_DRIVER_FILES
 

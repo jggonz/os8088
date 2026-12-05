@@ -8845,12 +8845,88 @@ cp_drv_on:
     mov byte [bx+DRVR_WANT], 1  ; wanted first, so a failed load still
                                 ; persists the intent: put the disk in and
     call cdl_load               ; the next boot picks it up
+%ifdef VID_EXT
+ %ifndef KERN_MEGA              ; (kern_mega keeps its restart: SPEC.md 120.14.4)
+    jc cp_drv_ans
+    cmp bx, vesa_row            ; VESA.DRV IS ATTACHED NOW, NOT AT THE NEXT
+    jne cp_drv_ans              ; BOOT (SPEC.md 120.14): the row stops at
+    call cp_vx_attach           ; drv_check, so nothing else would
+ %endif
+%endif
 cp_drv_ans:
     mov byte [bx+DRVR_ANS], 1   ; a click is an ANSWER, on or off: from here
                                 ; the file keeps this row's want and no sniff
                                 ; second-guesses it (SPEC.md 51.5.4)
     jmp cp_wdset                ; ...and SYSTEM.CFG is OWED, not written: the
                                 ; close pays it (SPEC.md 31.8)
+
+%ifdef VID_EXT
+%ifndef KERN_MEGA
+; -----------------------------------------------------------------------------
+; cp_vx_attach - vx_boot_x's attach, at run time (SPEC.md 120.14)
+; in:  BX = vesa_row, just loaded (DRVR_SEG, DRVR_ENT live, nothing called);
+;      gfx lock held
+; out: CF = 0 attached and VID_A_VESA lit - the display is NOT switched, that
+;      is Set Primary's; CF = 1 the card has no VBE or the image refused: the
+;      row reads DRVE_HW and is released, as the boot's refusal leaves it.
+;      BX preserved
+;
+; vx_boot_x's steps through this image's hops: ATTACH, arm vx_ep/vx_bpp,
+; VXV_INIT with cp_vx_blk, light the bit. The table is the boot's macro
+; expanded here (vidext.inc's VX_BLKTAB) and costs the kernel nothing.
+; -----------------------------------------------------------------------------
+cp_vx_attach:
+    push ax
+    push cx
+    push dx
+    push si
+    push di                     ; the page's pane origin, which cp_drv_click
+    push bp                     ; reads after the tick
+    push es
+    mov bp, [bx+DRVR_ENT]
+    mov cl, [drv_cfg+CFG_VE]
+    mov ax, (VX_ABI_VER << 8) | DRVV_ATTACH
+    CPXC drv_call               ; SI = the VXS_* table in the driver's segment
+    jc .refuse
+    mov bx, vesa_row
+    mov es, [bx+DRVR_SEG]
+    mov ax, [es:si+VXS_ENT]
+    mov [vx_ep], ax
+    mov [vx_ep+2], es
+    mov al, [es:si+VXS_BPP]
+    xor ah, ah
+    mov [vx_bpp], ax
+    push ds
+    pop es                      ; ES = KERNEL_SEG for the verb (SPEC.md 51.2)
+    mov bp, [bx+DRVR_ENT]
+    mov si, cp_vx_blk
+    mov dx, cs                  ; the driver copies the words before it returns
+    mov al, VXV_INIT
+    CPXC drv_call
+    mov bx, vesa_row
+    jc .refuse
+    or byte [vid_avail], VID_A_VESA
+    clc
+    jmp short .out
+.refuse:
+    mov bx, vesa_row
+    mov byte [bx+DRVR_ERR], DRVE_HW ; 'No hardware found': no VBE here
+    mov word [vx_ep+2], 0
+    CPXC drv_release
+    stc
+.out:
+    pop es
+    pop bp
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop ax
+    ret
+cp_vx_blk:
+    VX_BLKTAB
+%endif
+%endif
 
 ; -----------------------------------------------------------------------------
 ; cp_drv_line1 - redraw the reason under one driver row

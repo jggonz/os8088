@@ -3102,7 +3102,7 @@ in_rad:     dw 0, 0, 0, 0           ; OS88UI_RD_RECT, filled by in_layout
             dw 0                    ; OS88UI_RD_SEL
             dw IN_RPITCH            ; OS88UI_RD_PITCH
             dw 0                    ; OS88UI_RD_DIS
-in_items:   dw 0, 0, 0, 0
+in_items:   dw 0, 0, 0, 0, 0
 in_lines:   times IN_NL dw 0
 in_head:    dw 0
 in_hline:   dw 0
