@@ -623,12 +623,8 @@ bri_sv_pal:
     mov ds, [cs:bri_prim]
     call bri_gchk
     jc .ab
-    call bri_pxplans
+    call bri_pxplans                ; (and, at depth, the copy's palette: 120.24)
     jc .ab
-    cmp byte [bri_dep], 0
-    je .nodp
-    call bri_pxdpal                 ; the copy's palette (120.24)
-.nodp:
     pop ds
     clc
     retf
@@ -1219,7 +1215,11 @@ bri_pxplans:
     mov [es:bri_pkey], ah           ; (RF_IDX: none kept)
 .made:
     mov byte [es:bri_planed], 1
-    clc
+    cmp byte [bri_dep], 0
+    je .nodp
+    call bri_pxdpal                 ; a depth copy's palette (120.24), made with the
+.nodp:                              ; plans: a decoder that sends no K_PAL (JPEG, BMP
+    clc                             ; ...) reaches the first K_EMIT without one
     jmp short .out
 .stop:
     pop ax
