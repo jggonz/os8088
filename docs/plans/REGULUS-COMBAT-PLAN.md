@@ -393,8 +393,22 @@ True range r, in half-metre units. All values are tunables in one table.
 |---|---|---|
 | **bump** | below 150 m | shields repel: the ships are pushed apart along the line between them and both take a little shield damage. Nothing is ever nearer than this |
 | **fight** | 150 m to 2.5 km | size follows 1/r exactly. All the gunnery happens here |
-| **stretch** | 2.5 km to 12 km | size falls slowly toward the floor; the ship stays about 10 pixels or more |
+| **stretch** | 2.5 km to 12 km | size falls slowly toward the **definition floor**; the ship never loses its shape (below) |
 | **break** | beyond 12 km for 5 seconds | contact is lost: the enemy jumps out, or the player has escaped |
+
+**The definition floor (the owner's concern, and the first thing tuned on a
+playable build).** A ship at 2.5 km must not be a small dot, and Wire Arena
+is the warning: its figures lose definition halfway across a small arena.
+So the floor is set by *readability*, not by a pixel count picked in
+advance: a locked target is never drawn smaller than the size at which its
+silhouette, its facing and its hull shading still read, and it never drops
+to the far level of detail. The starting value is about a sixth of the
+view's height at the end of the fight band and about an eighth at the
+floor; both are table entries. The first playable build puts each ship at
+150 m, 1 km, 2.5 km and 12 km on every adapter, side by side, and the
+owner looks. If honest 1/r inside the fight band makes 2.5 km too small,
+the fight band is compressed too: the curve is one table and nothing else
+depends on its shape.
 
 ### 5.3 Why it reads as real
 
@@ -690,6 +704,10 @@ once, after Wave 6.
 ---
 
 ## 11. Suite rows (named now, written with their waves)
+
+**These rows belong to the trailing test agent** (overall plan, 10.1): they
+are written a step or two behind the work, not by the agents building it,
+and any of them may be reshaped or dropped as the design moves.
 
 Every row is written to docs/WRITING-TESTS.md: registered in the right tier
 with a measured `secs`, driven through `tools/os88ui.py` and `rrprobe.py`,

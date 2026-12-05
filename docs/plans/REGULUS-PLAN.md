@@ -573,6 +573,28 @@ draft PR, by CLAUDE.md's *Building an app or game in waves*.
 Phase 0 and Phase 1 are planned in the combat plan's waves. Later phases
 each get a plan of their own before work starts.
 
+### 10.1 How we work until the merge (the owner's pattern, 2026-12-05)
+
+**Nothing is shipped until the game merges.** Until then:
+
+- No old format, old test or old content is maintained. A recording
+  format, a model format or a module ABI that is superseded is deleted, not
+  versioned, and whatever depended on it is regenerated or dropped.
+- Agents doing the work do **not** write a long-running row for every bug
+  they fix. They verify on the host, with the reference tools, and by one
+  boot to look. Soaks and emulator rows are not part of an iteration.
+- Test work is done by **a separate agent that trails the work by a step or
+  two**, so it tests what has settled rather than baking in a prototype.
+  The rows named in the combat plan's section 11 are that agent's list, and
+  it may drop or reshape any of them as the design moves.
+- The fast budget gate (4.6) is the exception: it is the wall this
+  architecture exists to avoid, and it runs from the first build.
+- The full pass (soak union, `test-full`, the measurements) still happens
+  once, before the merge.
+- Fable agents take the short, critical pieces (contracts, the spine,
+  kernel changes); Opus 5.5 agents take the rest, in parallel where the
+  files do not overlap.
+
 ---
 
 ## 11. Kernel and SDK work (we own it, and resident bytes are still forever)
