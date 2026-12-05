@@ -1897,7 +1897,7 @@ br_cookiebyte:
     je .pathqvalue
     cmp al, ';'
     je .attrstart
-    cmp bl, 0
+    test bl, bl
     je .seekpath
     cmp bl, 4
     je .pathsep
@@ -2875,14 +2875,17 @@ br_s_contenttype: db 'content-type:', 0
 br_s_clen:     db 'content-length:'
 BR_S_CLENN     equ $ - br_s_clen
                db 0                    ; ...and NUL-ended for the Download Manager's prefix match
-br_s_text_html: db 'text/html', 0
+br_s_text_html: db 'text/'
+br_dl_ext_html: db 'html', 0          ; the Download Manager's extension too
 br_s_xhtml: db 'application/xhtml+xml', 0
 br_s_cookiehdr: db 13, 10, 'Cookie: ', 0
 br_s_redirect: db 'Too many redirects', 0
 br_s_redirbad: db 'Redirect failed', 0
 br_s_framebad: db 'Frame URL invalid', 0
 br_s_linklim: db 'Links limited', 0
-br_s_nomem:  db 'Not enough memory', 0
+; 'Not enough memory' is the parts runtime's op_s_mem (os88partsbody.inc),
+; the same bytes: br_s_nomem names it (size pass vsp1)
+br_s_nomem equ op_s_mem
 
 ; --- br_hreset - a response's header state, before its first byte: the
 ; status line's column and state, the line state, Content-Type's and
