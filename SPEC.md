@@ -199858,7 +199858,12 @@ the contract is:
   says *"The machine was restarted while it ran."* and gives its prompt. The
   stub's sum is the judge: a park the reset or
   the ROM damaged is refused in the stub's sentence and restarts into an
-  ordinary boot. A ROM whose warm boot clears extended memory leaves no
+  ordinary boot. After a reset the header's own KB and base are all there is
+  to pass, so a park's wake also compares its cells with the second copy
+  `mega_dosparkf` banks inside the sum (`MPS_PCHK`, the bank's first six
+  bytes at `MPK_SAVE`): a header shrunk in both places is refused the same
+  way, where it used to be restored short and fault (kern_mega size pass 3:
+  the compare was there, and no wake reached it). A ROM whose warm boot clears extended memory leaves no
   anchor, and boots as before.
 
 #### 96.40.9.1 An EXEPACK program is unpacked by the loader

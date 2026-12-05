@@ -74,22 +74,20 @@ mpk_stub:
     cmp word [MPK_C_WAKE + 2], MEGA_SEL_CODE ; ...and where it jumps: one of the
     jne .badc                       ; two ways back in, and nothing else
     mov ax, [MPK_C_WAKE]
-    cmp ax, mega_dwake
-    je .cells
-    cmp ax, mega_hbwake
-    je .cells0
+    cmp ax, mega_dwake              ; a PARK's wake: the check below
+    je .pchk
+    cmp ax, mega_hbwake             ; a resume's: no park, so nothing banked
+    je .cells                       ; at MPK_SAVE to check against
 .badc:
     jmp .bad
-.cells0:
-    cmp word [MPK_NREG], 0          ; a PARK (a resume sums nothing) keeps the
-    je .cells                       ; KB and the base inside the sum as well,
-    mov ax, [MPK_C_PKB]             ; so a header shrunk in BOTH places - W7's
-    cmp ax, [MPK_SAVE]              ; probe has no other copy to pass - still
-    jne .badc                       ; differs from what was parked
-    mov ax, [MPK_C_PBASE]
-    cmp ax, [MPK_SAVE + 2]
-    jne .badc
-    mov ax, [MPK_C_PBASE + 2]
+.pchk:                              ; a PARK keeps the KB and the base inside
+    mov ax, [MPK_C_PKB]             ; the sum as well (MPS_PCHK), so a header
+    cmp ax, [MPK_SAVE]              ; shrunk in BOTH places - W7's probe has
+    jne .badc                       ; no other copy to pass - still differs
+    mov ax, [MPK_C_PBASE]           ; from what was parked (kern_mega size
+    cmp ax, [MPK_SAVE + 2]          ; pass 3: a park's wake jumped past this,
+    jne .badc                       ; and a resume's skipped it on NREG = 0,
+    mov ax, [MPK_C_PBASE + 2]       ; so it never ran)
     cmp ax, [MPK_SAVE + 4]
     jne .badc
 .cells:
