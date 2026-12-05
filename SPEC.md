@@ -139492,6 +139492,45 @@ A picture is decoded four planes or one by it (`bri_csize`, `bri_plans`),
 and a store that changed format under a drag would be read at the wrong
 stride.
 
+### 71.34.17 Browser — a resident size pass, for the depth arm
+
+The Browser's resident segment is its image plus its BSS plus the parts
+runtime's `OP_BSS` (105), at most `APP_MAX_SIZE` (0xFE00, §20.1.1). Before
+this pass **15 bytes** of it were free (image 50,637, BSS with `OP_BSS`
+14,372: 65,009), and §120.24's depth arm needs 115. The pass took **182
+bytes** of the image and **no BSS**, and nothing a user or a page can reach:
+`BR_LNKMAX`, the history, the tabs, the field and cookie limits and the image
+counts are what they were.
+
+* **The request's strings are written once.** The Download Manager (part 0)
+  kept its own `GET `, ` HTTP/1.0`, `Host: `, User-Agent, `Connection: close`,
+  `content-length:` and `location:` in the resident segment beside the
+  fetch's (`brdownload.inc`'s `br_dl_s_*`), because a part reads its strings
+  through `DS` = the package. It now sends `br_s_get`, `br_s_http` (which
+  already ends in `Host: `) and `br_s_tail` (the two header lines and the
+  blank line, the same wire bytes), and matches `br_s_clen` - which got a
+  NUL for it, one byte - and `br_s_location`. **-106 bytes.**
+* **A POST's headers lead with the two it owns and END with `br_s_tail`**,
+  rather than carrying the User-Agent and Connection lines a second time
+  (`br_r_posttail`, `br_r_endbody`). HTTP does not order headers; the bytes
+  on the wire are the same set. The room check for the Cookie header is now
+  `BR_R_POSTN + 3 + BR_S_TAILN` (one byte more than it was). **-56 bytes.**
+* **`(empty)` and `Reload` are one string each** (the History and Bookmarks
+  menus; the toolbar and the Go menu): -15.
+* **Three shorter encodings**: two `mov bx, 0` ahead of a `sub` are
+  `xor bx, bx`; `mov ax, 0` / `jc` / `inc ax` in `br_imapset` is
+  `sbb ax, ax` / `inc ax`. -5.
+
+Not part of the 182, but of the arm's size: **`IF_NOW` is gone** (`IT_FLG` bit
+0, "no width given"): it was written and cleared and never read, so its bit
+is `IF_DEPTH`'s and the border keeps `IT_FLG` bits 3..7 and its whole range
+0..16 - the arm's resident half is 115 bytes rather than the 120 it was with
+the flag in bit 7 and the border capped at 15.
+
+After the pass 197 bytes were free; with the arm on (§120.24) the image is
+50,570 and **82 are**. `kern_mega` runs the same package bytes (no `PKG_MEGA`
+arm in the Browser).
+
 ### 71.35 Browser 1.8 — tall headings
 
 `<h1>`, `<h2>` and `<h3>` are set **two rows tall** (16 pixels) where the
@@ -245366,17 +245405,14 @@ the container this was built in, so the row has not run under
 
 ### 120.24 The Browser's pictures at real depth (VIDEO-COMPLETE-PLAN P5, refusal R23)
 
-**Status: built, tested and NOT SHIPPED - the Browser's resident segment is
-full.** The arm is assembled only under `BRDEPTH=1` (`-DBR_DEPTH`); the
-shipped Browser is byte for byte what it was (`browser.bin`, the image part
-and `BROWSER.O88` compare equal to the tree before this section). The numbers
-that make it so: `BROWSER.O88`'s image + BSS + the parts runtime's `OP_BSS`
-(105) must fit `APP_MAX_SIZE` (0xFE00, §20.1.1); the Browser left **15 bytes**
-of it, and the resident half of the arm is **120 bytes** of code (BSS: none).
-`tests/browserdepth.py` runs it under `BRDEPTH=test`, which also trims
-`BR_LNKMAX` 400 -> 300 (400 bytes of BSS) to make the room, and that build is
-not shipped. Shipping the arm is therefore a decision about 105 bytes of the
-Browser, not about this design.
+**Status: shipped, in the Browser as built.** There is no knob (`BRDEPTH`
+and `-DBR_DEPTH` are gone). The arithmetic that held it back: `BROWSER.O88`'s
+image + BSS + the parts runtime's `OP_BSS` (105) must fit `APP_MAX_SIZE`
+(0xFE00, §20.1.1); the Browser left **15 bytes** of it, and the resident half
+of the arm is **115 bytes** of code (BSS: none). §71.34.17's size pass took
+182 bytes of the image and no limit a user or a page can reach (`BR_LNKMAX`
+stays 400), so the arm now leaves **82 bytes free** (image 50,570 of 65,024
+less 14,372 of BSS). `tests/browserdepth.py` tests that build.
 
 On a 16bpp VESA desktop (`OSAPI_VIDEO` DL = 4, DH = 16: the Browser's
 `[br_wkind]`) a still picture is kept and drawn in the colours the decoder
@@ -245396,9 +245432,9 @@ twice the sixteen-colour copy (`COLS x ROWS x 32`) plus 1,280 bytes: a
 320x200 picture (1,000 cells) is 65,280 bytes against 32,000. Indices 254 and
 255 are the copy's white ground and black border; a source index of 254 or
 255 (a picture using all 256 entries) is drawn as 253. The box, the border,
-the header-first sizing and the record are §71.26's. `IT_FLG` bit 7
-(`IF_DEPTH`) says an entry's copy is a depth one; the border it shares those
-bits with is therefore 0..15 (it was 0..16) in a `BR_DEPTH` build.
+the header-first sizing and the record are §71.26's. `IT_FLG` bit 0
+(`IF_DEPTH`, the bit `IF_NOW` had: written, never read) says an entry's copy
+is a depth one; the border keeps bits 3..7 and its range 0..16.
 
 **When it is made.** `bri_dtry` (part 1), after the box is final and the
 picture is known not to animate: the display is 16bpp VESA, the adapter is
@@ -245433,18 +245469,44 @@ does.
 sixteen-colour copy is (a selector there) and the strip is written into the
 same copy: no store goes through a code selector. `PKG_MEGA` has no arm here.
 
-**Cost** (counted, a 320x200 picture). The part grows 722 bytes (35,077 against
-34,355); the resident arm is 120. A full repaint writes 128,000 bytes through
+**Cost** (counted, a 320x200 picture). The part grows 720 bytes (35,075 against
+34,355); the resident arm is 115. `BROWSER.O88` packed is 114,116 bytes against
+113,586 (+530): one more 512-byte cluster on the 1.44MB `apps.img`, which is
+now full (2,847 of 2,847; it had one free), and 180 of 354 on `network360.img`
+(was 179). A full repaint writes 128,000 bytes through
 BLITD (11.7 MB/s on the 486 bench, docs/reports/VESA-BENCH-486-2026-10-22.md:
 about 11 ms) after composing 64,000 pixels (about 450,000 instructions),
 in 25 slices x 7 strips = 175 BLITD calls rather than 1,400 a row at a time. The copy is
 2.04x the sixteen-colour copy's heap, and it is the only cost that scales with
 the number of pictures.
 
-**Observed, not caused by this arm** (the baseline Browser does the same on
-this desktop): dragging the Browser's window on a 1024x768x16 desktop leaves
-the pictures' rectangles mostly blank until the next paint; tests/browserdepth.py
-therefore does not drag.
+**A decoder that sends no palette.** `bri_sv_pal` (K_PAL) was where the
+copy's RGB565 palette was made, and only a GIF or a PNG calls it: a JPEG, BMP,
+PCX or TGA reaches its first K_EMIT without one, and its depth copy came out
+with the right indices and an all-black palette (a solid black box). The
+palette is now made with the plans (`bri_pxplans`'s `.made`), which both
+services pass through; `tests/browserdepth.py` carries a JPEG for it.
+
+**Tested beyond the row, on 1024x768x16 in QEMU:** a truecolour PNG (216 colours
+on the glass, mean channel error 16.6 of 255 against the source) and JPEG (144
+colours, error 30.9: JPEG's own); a 328x200 picture (1,025 cells) takes the
+sixteen-colour path (15 colours; its copy is spilt to the cache file as before);
+a page of six 320x200 GIFs shows the first three at depth (3 x 65,280 bytes
+fits 196,608), the 4th and 5th at sixteen colours; Back and Forward re-decode
+at depth, pixel-exact; a covering window leaves nothing of the picture over it.
+At 640x480 VGA a page with a picture compares pixel-for-pixel equal to the
+build before this section (0 differing pixels outside the clock).
+
+**Observed, not caused by this arm** (the baseline Browser, BLITP, does the
+same): on a 1024x768x16 desktop a picture **repainted under a clip** is wrong
+where the first paint was right. After a window covers part of the Browser and
+is moved off, or the Browser window itself is dragged, the picture's rectangle
+is blank (depth) or junk (BLITP); a scroll repaint leaves the bottom two
+slices drawn to 56 of 160 pixels. The ready copy is intact (its bytes were
+read back and are the source's), the first paint and a scroll that only
+shifts rows are right, and VGA is not affected: the fault is in what a
+clipped `OSAPI_GFX_BLITD` / `OSAPI_GFX_BLITP` draws on the packed display,
+not in the Browser's repaint. It is reported to whoever owns §120.11.3's walk.
 
 ### 120.22 VESA as the OTHER display of a Hercules primary (plan E3, refusal R2)
 

@@ -186,9 +186,9 @@
   "sources": [
    "apps/browser"
   ],
-  "stamped": "eb98bddb5",
-  "strings": "7932a94cf472f150",
-  "why": "Verified monochrome still, animation, and window and full-screen dither choices against the displays."
+  "stamped": "7e88617c3",
+  "strings": "343f82248aba5390",
+  "why": "checked against the size pass and the depth arm: the only reader-visible change is pictures in their own colours on a 16-bit VESA desktop, now in the manual; the request-string and POST-header edits and the border/flag bit move change no label or message"
  },
  "BYTEOPLY_O88": {
   "sources": [
