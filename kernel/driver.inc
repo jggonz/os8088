@@ -6947,8 +6947,12 @@ cpc_fdbs:
     call COLD_SEG:dskf_disk_write   ; CX and BX survive: dsk_xfer is KENT
     jc .err
 .done:
-    mov byte [cp_fdbsd], 0
-    clc
+    and byte [cp_fdbsd], 0      ; cleared, and CF = 0 with it. (`mov` + `clc`
+                                ; made the `jc` above `72 08` - which IS
+                                ; kern_emu's COLD_SEG, 0872h, three bytes
+                                ; after a far call's 9Ah: mod_cfix's scan
+                                ; would have re-pointed it, and os88rom's
+                                ; proof refused the build, MOVABLE-COLD-PLAN 4)
     jmp short .out
 .err:
     mov ax, FERR_IO             ; [cp_wdirty] stays set and so does this, so

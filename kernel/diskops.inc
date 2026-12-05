@@ -3449,7 +3449,12 @@ clo_mruns:
 .done:                          ; CF = 0, off the `jae`
     mov [es:di], si             ; the sentinel
     mov [es:IMG_END], di
-    ret
+clo_mhret:                      ; clo_mhost's refusal returns through here: a
+    ret                         ; `jc` FORWARD over its two instructions was
+                                ; `72 08`, kern_emu's COLD_SEG (0872h) three
+                                ; bytes after a far call's 9Ah, and mod_cfix's
+                                ; scan would have re-pointed it (os88rom's
+                                ; proof refuses that build, MOVABLE-COLD-PLAN 4)
 
 ; clo_mhost - the image's HOST current again, and the file's entry staged.
 ; out: CF as dskw_stat answered, BX = the file's first cluster (its output),
@@ -3460,10 +3465,9 @@ clo_mhost:
     mov al, [es:0]
     mov bx, [es:IMG_M_DIR]
     call COLD_SEG:dskf_dsk_goto
-    jc .out
+    jc clo_mhret
     mov si, clo_fnbuf
     call COLD_SEG:dwf_dskw_stat
-.out:
     ret
 
 ; clo_mstore - the staged entry back to its sector, and the caches told
