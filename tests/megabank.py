@@ -234,7 +234,7 @@ def boot_and_drive(tag, a_img, w, tmp, syms, keep_shots):
         bx.shot(shots["drag"])
         return st, shots
     finally:
-        bx.cmd("quit")
+        bx.quit()
 
 
 def attach_case(red, tmp):
@@ -296,7 +296,7 @@ def attach_case(red, tmp):
                          "pixels changed)" % n)
         return fails
     finally:
-        bx.cmd("quit")
+        bx.quit()
 
 
 def below_bar_diff(pa, pb):
