@@ -100,14 +100,55 @@ def wchat(q):
         "grey LED pixels"
 
 
+def root_row(name):
+    """Where the Open dialog lists `name` in kern_mega's twin root (folders
+    first, then files, each by name), read off the image itself: the twin's
+    root carries mega.img's own files above the cartridge."""
+    import os88fat
+    fat = os88fat.Fat12(vesa.launch.srv.a_img)
+    dirs, files = [], []
+    for _, _, e in fat.entries():
+        if e[11] & 0x0A or e[0] == 0x2E:        # the label, hidden files
+            continue                            #   (the drivers), "." ".."
+        (dirs if e[11] & 0x10 else files).append(fat.pretty(e[:11]))
+    return (sorted(dirs) + sorted(files)).index(name)
+
+
+def dmg_load_mega(m):
+    """Machine > Load Game > GBDEMO.GB on kern_mega's twin: the cartridge is
+    further down the list, scrolled into view by the list's down arrow
+    (tests/realdmgdepth.py's dmg_mega, the same flow)."""
+    m.press(147, 9)
+    m.release_at(170, 28)
+    time.sleep(4)                           # host: the dialog opening
+    m.dblclick(143, 128)                    # ".." to the root
+    time.sleep(4)                           # host: the listing
+    row = root_row("GBDEMO.GB")
+    for _ in range(max(0, row - 7)):
+        m.click(344, 254)
+        time.sleep(1)
+    m.dblclick(170, 128 + 16 * min(row, 7))
+
+
 def dmg(q, wait=True):
     m = vesa.Mouse()
+    if os88qemu.MEGA:
+        dmg_load_mega(m)
+    else:
+        dmg_load_std(m)
+    return dmg_wait(q, wait)
+
+
+def dmg_load_std(m):
     m.press(147, 9)                         # Machine > Load Game...
     m.release_at(170, 28)
     time.sleep(3)                           # host: the dialog opening
     m.dblclick(143, 128)                    # ".." out of MEDIA
     time.sleep(3)                           # host: the listing
     m.dblclick(170, 208)                    # GBDEMO.GB
+
+
+def dmg_wait(q, wait):
     if not wait:
         return 0, 0, ""
     for _ in range(30):                     # the notice, then the first frame
