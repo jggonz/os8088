@@ -99,6 +99,7 @@ start:
     jne .use
     jmp do_unpack
 .use:
+usage:
     mov dx, s_usage
     jmp fatal
 
@@ -137,8 +138,7 @@ parse:
     mov byte [fpause], 1
     jmp short .skip
 .bad:
-    mov dx, s_usage
-    jmp fatal
+    jmp usage
 .word:
     or bp, bp
     jnz .arg
@@ -198,8 +198,7 @@ do_join:
     mov si, [args]
     or si, si
     jnz .have
-    mov dx, s_usage
-    jmp fatal
+    jmp usage
 .have:
     mov di, ppath               ; the part's path, whose digits get rewritten
     call strcpy
@@ -568,8 +567,7 @@ do_split:
     mov si, [args]
     or si, si
     jnz .have
-    mov dx, s_usage
-    jmp fatal
+    jmp usage
 .have:
     mov dx, si
     mov ax, 0x3D00
@@ -624,8 +622,7 @@ do_split:
     call sizekb                 ; 360 / 720 / 1200 / 1440 -> bytes
     jmp short .capd
 .sz:
-    mov dx, s_usage
-    jmp fatal
+    jmp usage
 .d720:
     mov ax, 720
     xor dx, dx
@@ -897,23 +894,10 @@ newpart:
     mov [hout], ax
     mov word [hdr], 'CS'        ; the header (SPEC.md 20.17.1)
     mov word [hdr+2], 1
-    mov ax, [k]
-    mov [hdr+4], ax
-    mov ax, [nparts]
-    mov [hdr+6], ax
-    mov ax, [total]
-    mov [hdr+8], ax
-    mov ax, [total+2]
-    mov [hdr+10], ax
-    mov ax, [done]
-    mov [hdr+12], ax
-    mov ax, [done+2]
-    mov [hdr+14], ax
-    mov ax, [setid]
-    mov [hdr+16], ax
-    mov ax, [setid+2]
-    mov [hdr+18], ax
-    mov di, hdr+20
+    mov si, k                   ; k, nparts, total, done and setid are
+    mov di, hdr+4               ; declared in the header's own order (the
+    mov cx, 8                   ; .bss below), so eight words go in one move
+    rep movsw                   ; and DI is left at hdr+20
     mov si, sname
     mov cx, 12
 .nm:
@@ -1254,8 +1238,7 @@ do_unpack:
     cmp word [args+2], 0
     jnz .have
 .use:
-    mov dx, s_usage
-    jmp fatal
+    jmp usage
 .have:
     mov dx, si
     mov ax, 0x3D00
