@@ -86006,7 +86006,7 @@ kernel (`OSAPI_VIDEO`'s DL, `SYSTEM.CFG`'s adapter byte) and a kind only where
 | `vid_depth_set` | colour: `[vid_mono]=0`, `[vid_planes]=4` | **1bpp**: `[vid_mono]=1`, `[vid_planes]=1`, `[vid_rseg]` = `A000` — the software renderer draws straight into the framebuffer, as on Hercules and CGA |
 | `vid_setmode` | `int 10h AX=0012h`, then the GC/Sequencer writes and the A000 clear | `int 10h AX=`**`0011h`**, then the A000 clear of 19,200 words and **no** GC or Sequencer write (the card has neither). 40:65h is banked into `[vid_cgamode]` exactly as the CGA arm banks it |
 | the idle **blank** (§64) | the Attribute Controller (`vid_ac_pal`) | **3D8h bit 3, from `[vid_cgamode]`** — the CGA's arm. The MCGA keeps the CGA's mode control register and its video-enable bit in every mode; it has no AC to write, and its pel mask is documented as unsupported, so the DAC cannot be the blank either |
-| desktop **ink** (the CGA's 3D9h foreground) | — | not offered: `cp_vid_inkok` asks for `VID_CGA`, and the MCGA's mode 11h colour is the BIOS's |
+| desktop **ink** (the CGA's 3D9h foreground) | the AC palette (`AX=1000h`) | **offered** (§39.35.2): mode 11h's foreground is the colour-select register's DAC entry, the CGA's own 3D9h; `cp_vid_inkok` accepts `VID_MCGA` |
 | `vid_probe_avail` | VGA + CGA (mode 6), unprobed | **MCGA + CGA**, unprobed: mode 6 is a mode the MCGA BIOS sets, and B800 on an MCGA is an alias into the same 64KB, so `vid_memchk` there would write the screen. The Hercules probe still runs: a Model 30 has ISA slots |
 | `vid_dual_ok` | — | refuses: `VID_MCGA` is never half of a per-display pair. `[vid_avail]` holding `VID_A_MCGA` is not the `HERC`+`CGA` mask the pairing accepts, so an MCGA switched to mode 6 does not offer one either |
 | `OSAPI_VIDEO` | DL = 0, DH = 4 | DL = **5**, DH = **1**; AX = 640, BX = 480 |
@@ -86045,10 +86045,57 @@ desktop. They do not exercise the detection or the 3D8h blank (a VGA does not
 decode 3D8h). `vm/ps2-m30` does: 86Box's IBM PS/2 Model 30 with its own
 BIOS and MCGA, booting the 720KB images.
 
-**Out of scope**, recorded so the next reader does not re-open it: the
-desktop ink on an MCGA (mode 11h's foreground is a palette entry, not 3D9h on
-every MCGA); `VID_MCGA` in a two-display arrangement; and the MCGA as anything
-on `kern_small`, which keeps it in mode 6.
+**Out of scope**, recorded so the next reader does not re-open it:
+`VID_MCGA` in a two-display arrangement (the desktop ink is §39.35.2's now);
+and the MCGA as anything on `kern_small`, which keeps it in mode 6.
+
+#### 39.35.2 The desktop ink on an MCGA
+
+**An MCGA's 1-bit foreground in modes 6 and 11h is DAC entry `3D9h & 0Fh`.**
+Both 2-colour modes are the CGA's 1bpp mode with the card's DAC behind it
+rather than a fixed RGBI monitor: a 1 bit selects the colour-select register's
+low nibble as an index into DAC entries 0..15, which the BIOS loads with the
+CGA's sixteen colours, and a 0 bit selects entry 0. The register is therefore
+the same 3D9h the CGA ink writes (§39.6), and the ink is the same RGBI value
+(`vid_cgaink`, 1..15, `CI`), with nothing to program in the DAC: the
+default entries ARE the ink table. (One caveat: with the mode-control
+register's B/W bit (3D8h bit 2) set the foreground is entry 7, light grey,
+whatever 3D9h says.) **Source**: this is read from 86Box's `vid_mcga.c`
+(`mcga_render_mode11` and `mcga_render_cga6` take `border & 0Fh`, or 07h with
+the B/W bit, as the foreground DAC index), a model written against IBM's
+PS/2 Model 25/30 reference, which is not in this tree. **It has not been
+checked against a real MCGA**; if a card selects another entry, the one
+place to change is `vid_ink_apply`'s 3D9h arm.
+
+**Mode 6 on an MCGA** (`VID_CGA` on an MCGA card, the §39.35 switch) already
+had the ink - it is the same register, and `cp_vid_inkok` accepted
+`VID_CGA` - and 86Box's mode-6 renderer reads the same nibble.
+
+**Which path `vid_ink_apply` takes** is decided by its existing probe (`int 10h
+AX=1200h BL=10h`, the EGA information call): an MCGA's BIOS has no such call
+so BL stays 10h and the 3D9h arm runs; a VGA - which is what `make VIDEO=mcga`
+forces on QEMU and MartyPC - answers it, and takes the attribute-palette arm
+(`AX=1000h`, entries 1..15), which is the same one a VGA in mode 6 uses. The
+VGA decodes no 3D9h, so a forced VGA proves the apply PATH and the picture
+(the palette's aliasing, the mode set re-applying the choice) but says nothing
+about a real MCGA's DAC; that is `vm/ps2-m30`'s (86Box) to show.
+
+**What changed**: `cp_vid_inkok` accepts `VID_MCGA` when it is the running and
+the pending adapter (a pending CGA - the switch to mode 6 - is Set Primary's);
+`vid_setmode`'s CGA bank re-applies the ink after an MCGA mode set instead of
+skipping it (every desktop entry, fullscreen returns included); and `drv_boot_x`
+applies the saved `CI` to a running MCGA as to a CGA. Resident cost on
+`kern_big`: none (below).
+
+**Testing**: `tests/mcgaink.py` (`soak -k mcgaink`): a private `VIDEO=mcga` tree
+on QEMU's VGA - the ink button is on the Display page, a press steps
+`[vid_cgaink]` (15 to 10) and the screendump follows (the desktop's lit pixels
+turn green). It proves the path on a VGA and nothing about a real MCGA's DAC.
+**Cost**: resident `kern_big` 0 bytes (every section of `kernsize`'s line is
+byte-identical to the commit before: the CGA bank's MCGA test moved below the
+ink apply, `cp_vid_inkok` is CTRL.DRV's, the boot apply is `.boot3`'s);
+`CTRL.DRV` 18,592 -> 18,601 with 120.15's. `kern_small` is untouched (every
+change is `GFX_VGA`/`KERN_BIG`).
 
 #### 39.35.4 Excitebike on an MCGA (F3, `apps/excitebike/`)
 
@@ -244084,6 +244131,51 @@ same `w16_gbuf` bands, the same `OSAPI_GFX_BLIT4` to put a row back.
   planar path's (one save and one blit a row).
 - Rows: `win16vesa` (soak).
 
+### 120.15 Force Color on a VESA desktop - `VXV_DAC16`
+
+Force Color (§39.30, §31.10.4) was greyed while `[vid_kind]` was `VID_VESA`,
+for one reason: its live half loads DAC entries 0..63 with the EGA table, and
+at 8bpp DAC 0..15 **is** the desktop's palette (§120.1, `vx_dac16`), so a tick
+would have recoloured the running desktop. That was a refusal of a side
+effect, not of a hardware capability, and it is lifted.
+
+**What Force Color cures, and when.** It rewrites the BIOS's *record* of a
+monochrome verdict (`40:87h` bit 1, `40:88h`, `40:89h` bits 1 and 2, the DCC
+and the summing flag) so that a LATER BIOS mode set loads colour. While the
+VBE mode is up the record changes nothing on the glass: the driver programs
+DAC 0..15 through ports, which no summing flag touches (`vxp_setmode`), and a
+15/16bpp mode has no DAC in its path at all. The record matters on the way
+OUT - a `vid_switch` back to mode 12h, text, a DOS program (§96) - so the box
+is a standing setting on a VESA primary exactly as on a planar one, and
+`CFG_VGCB` is written and read as ever. It stays greyed only where it was a
+fact before: no VGA in the machine (`[vid_avail]` has no `VID_A_VGA`). At
+15/16bpp the box is therefore live and its DAC half is simply absent.
+
+**The one verb.** `VXV_DAC16` = `0x45`, the last of `kernel/vxabi.inc`'s list
+and of `vx_entry`'s chain: at 8bpp it loads DAC 0..15 with `vx_dac16`, at any
+other depth it does nothing. No input; CF = 0, every register kept. It is the
+body `vxp_setmode` already ran after the mode set, now shared (`vx_dac16v`),
+so the driver image does not grow by a second loop. Ports only - no store
+through CS - so it is the same code in kern_mega's protected mode and reaches
+the driver through `drv_call` like every verb (`cp_vid_vxcall`). Additive:
+`VX_ABI_VER` stays; an image that predates it refuses the verb (CF = 1) and
+the desktop keeps what Force Color loaded until the next mode set.
+
+**Where it is called.** `cp_vgc_tog`, CTRL.DRV's tick path (the compact page's
+box and the wide page's `CPG_VGC` alike): after `cp_vgc_force`, when
+`[vid_kind]` = `VID_VESA`. The boot application needs none - `vgcf`'s call is
+ahead of the adapter switch (§39.30), so a VESA mode set that follows loads
+its own sixteen. Resident cost: none (CTRL.DRV 18,592 -> 18,601 bytes, with
+§39.35.2's; `VESA.DRV` file 3,765 -> 3,781); `cp_vid_fcok` lost its VESA
+compare and is smaller. Measured `tests/vesafc.py`: green, and RED with the
+`cp_vgc_tog` call removed (white 272,779 -> 0 pixels, `(168,168,255)` on the
+glass, the EGA table's entry 15).
+
+**Testing**: `tests/vesafc.py` (`soak -k vesafc`): `make vesatest`'s 8bpp image,
+tick the box with the desktop up, read DAC 0..15 back (the desktop's sixteen,
+not the EGA table's) and a white pixel stays white; red with the driver verb
+taken out.
+
 ## 121. XTMP3 — an adaptive MP3 player (`apps/xtmp3/`, `XTMP3.O88`)
 
 **XTMP3 plays MP3 files at the best quality the machine and its audio device
@@ -263576,7 +263668,7 @@ driver that answers that verb gets this page for nothing.
 | **Mode preview** group | a monitor drawn to the SELECTED mode's aspect - the screen in cyan inside a dark grey bezel, fitted to a 64×40 box (five fills, and the ground in four spans round it) - and two lines beside it: the resolution and the colours |
 | **Modes** group | for the VESA adapter: a filter strip (`All`, then one tab per colour depth the card offers - `256`, `32,768`, `65,536` - built from the records, never fixed), a header line, and a scrolling table (`cpk_table`) with the columns Resolution, Colours, Memory (the record's framebuffer KB) and Status. Status carries `current` (the running record, §120.10's `CH`), `recommended` (Auto's pick, `SI`) and `startup` (the record whose class is the `VE` byte; the Auto row when it is 0). The table's first row is **Auto** - "the recommended mode", the class byte 0. For any other adapter the group says what that adapter is in one line (it has one mode, §31.10); with the VESA adapter selected and no answer from the verb (an older `VESA.DRV`, CF = 1) the table is the Auto row alone and a line says so |
 | **Use mode at startup** | a check box (the Drivers page's tick box, §135.8, when live; the gate's glyph when greyed or pressed): ticked when the `VE` byte (`CFG_VE`, §120.2.3) is the selected row's class (Auto: 0). Ticking writes that class, un-ticking writes 0 (Auto), owed through `CPG_WDSET` - **the byte alone**; nothing switches. Greyed off the VESA adapter, and on the Auto row while it is ticked (there is nothing to un-tick to) |
-| **Force Color** | §31.10.4's box through `CPG_VGC`, greyed without a VGA **and while `[vid_kind]` = `VID_VESA`**: Force Color is a VGA BIOS power-on setting (§39.30) and its live half reloads DAC 0..63 with the EGA table, which on a packed 8bpp desktop is the desktop's palette (QA-4) - a fact (§47), through `cp_vid_fcok`, so the compact page's box greys alike. The bit is set from a planar display and is owed for the next start |
+| **Force Color** | §31.10.4's box through `CPG_VGC`, greyed without a VGA - a fact (§47), through `cp_vid_fcok`, so the compact page's box greys alike. It is live on a VESA primary too (§120.15): its live DAC half would have overwritten the 8bpp desktop's palette, so the driver reloads its sixteen (`VXV_DAC16`); the BIOS record it sets is what a return to mode 12h, text or DOS reads |
 | **Apply** | switch now and keep: Set Primary's meaning (§31.10, §120.6) through `CPG_VIDSET` - AL = the selected adapter, CL = the selected row's class (Auto 0); the VESA kind has the driver pick first and leaves and comes back when it is already on the VBE. Greyed when the selection is what is running: the adapter is the running one and, for VESA, the row's record is the running record (Auto's is the recommended one) |
 | **Test...** | Apply for 15 seconds (§135.9.3). Greyed with Apply |
 | **Running mode** group | two lines: the running adapter and mode (`VESA 1024x768, 65,536 colours`), and the card (`VBE 3.0, 16 MB video memory` - the version word as major.minor, memory in MB from 1MB up, else KB; `VESA Display is not loaded` without the driver, `Restart to use VESA Display` when `vesa_row` is loaded but `VID_A_VESA` is not lit - VESA attaches at boot only, §120.4; the one-mode line under Modes says the same). The startup mode is the table's `startup` mark, not a line here. During a test this group's place is the **Keep this mode?** group |

@@ -7476,6 +7476,24 @@ SOAK = [
         "by name, vesa's reason",
         needs=("qemu", "nasm"), serial=True, timeout=300,
         wants=("build/os8088.img", "build/apps.img", "build/vesa.img")),
+    Row("vesafc", "soak", py("tests/vesafc.py"), 60.0,
+        "Force Color on a VESA 8bpp desktop (SPEC.md 120.15): the box is no "
+        "longer greyed on a packed display - a click on it takes (CFG_VGCB "
+        "set in drv_cfg) - and its live DAC load (the EGA table over DAC "
+        "0..63, which is the 8bpp desktop's own sixteen) is put right by "
+        "VXV_DAC16: the screendump after the tick has the same colours as "
+        "before it and white is still white (entry 15 would be 2Ah,2Ah,3Fh). "
+        "800x600x8 on build/vesa8.img. QEMU by name, vesa's reason",
+        needs=("qemu", "nasm"), serial=True, timeout=300,
+        wants=("build/os8088.img", "build/apps.img", "build/vesa8.img")),
+    Row("mcgaink", "soak", py("tests/mcgaink.py"), 90.0,
+        "The desktop ink on an MCGA (SPEC.md 39.35.2): a private VIDEO=mcga "
+        "tree on QEMU's VGA (mode 11h, [vid_kind] = VID_MCGA); the compact "
+        "Display page offers the ink button there (cp_vid_inkok accepts "
+        "VID_MCGA), a press steps [vid_cgaink] and the glass follows - "
+        "vid_ink_apply's attribute-palette arm on a VGA. Says plainly what it "
+        "does NOT prove: a real MCGA's 3D9h/DAC path (vm/ps2-m30's)",
+        needs=("qemu", "nasm"), serial=True, timeout=600),
     Row("vesashut", "soak", py("tests/vesashut.py"), 40.0,
         "Shut Down on a VESA desktop draws its turn-off screen (SPEC.md "
         "120.4, 12.3.2): drv_shutdown_x detaches VESA.DRV first, so the "

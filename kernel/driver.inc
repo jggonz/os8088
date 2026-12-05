@@ -6118,8 +6118,12 @@ drv_boot_x:
     jb .inkvalid
     mov byte [vid_cgaink], 15
 .inkvalid:
-    cmp byte [vid_kind], VID_CGA
+    mov al, [vid_kind]
+    cmp al, VID_CGA
+    je .inkchk
+    cmp al, VID_MCGA            ; an MCGA's mode 11h has the ink too (39.35.2)
     jne .inkdone
+.inkchk:
     cmp byte [vid_cgaink], 15   ; already the mode-set default
     je .inkdone
     call b3_kgo                 ; vid_switch won't reset an already-running CGA

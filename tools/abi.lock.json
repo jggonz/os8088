@@ -12,7 +12,7 @@
   "version": 13
  },
  "VX_ABI_VER": {
-  "fingerprint": "ee81b0cbdb41411a43e970d6aa6d78bf8c91e807361912715b8562f7a028e259",
+  "fingerprint": "ab97d04ad695b4c1995676384b32f0b1de330af36d198917e0ea8d5dd7c6d1b0",
   "version": 6
  },
  "XM_ABI_VER": {
@@ -2808,17 +2808,24 @@
    "to": 14
   },
   {
+   "fingerprint": "ab97d04ad695b4c1995676384b32f0b1de330af36d198917e0ea8d5dd7c6d1b0",
+   "from": 6,
+   "guard": "VX_ABI_VER",
+   "reason": "VXV_DAC16 (0x45): additive VESA.DRV verb for Force Color on an 8bpp desktop (SPEC.md 120.15)",
+   "to": 6
+  },
+  {
    "fingerprint": "d347215f945953d640350dc28e9b687c6cd4c8e070fee6afedc63d0c63cff17e",
    "from": 13,
    "guard": "PKG_FMT",
-   "reason": "OS88_PREFER_GROW: a package-side macro in os88api.inc (SPEC.md 120.18); no cell moved, nothing built before changes",
+   "reason": "merge vc/cpfix: additive SDK changes from both sides",
    "to": 13
   },
   {
    "fingerprint": "bf10a9d41fe1bdd9d670dde69f0895ead21ad55edcd96b327e9a9860e47e93fa",
    "from": 14,
    "guard": "DRV_VER",
-   "reason": "OS88_PREFER_GROW: a package-side macro in os88api.inc (SPEC.md 120.18); no cell moved, nothing built before changes",
+   "reason": "merge vc/cpfix: additive SDK changes from both sides",
    "to": 14
   }
  ]
