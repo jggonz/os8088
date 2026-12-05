@@ -136,8 +136,8 @@ deskclip secs=90   # a desktop cell is drawn only where it shows (VGA legs; a bo
 dmgcull secs=70   # a marked window does not paint under the mover (the Task Manager's PKG_MEGA arm read off its own map)
 zoomsave secs=170   # a zoom over another window banks it, the reveal comes off the cache
 clipkeep secs=70   # a wholly covered window keeps its raise cache when it arms a clip
-bigsave secs=45   # a raise cache past 64KB in bands, ABOVE 1MB: one pool block under a run of selectors, 8 a window (SPEC.md 11.96.19); red with the pool door refused, the cache then conventional
-bigsave@1m secs=45 @OS88_BOCHS_MEGS=1   # ...and with no pool, CONVENTIONAL: windows past the first are SEG_SUBs of the claim; red (it hangs) with the SUB replaced by the claim's own selector
+bigsave secs=45   # a raise cache past 64KB in bands, ABOVE 1MB through the huge claim's kernel entry (mega_hugekf): a run of selectors, 8 a window, every one freed on close (SPEC.md 11.96.19); red with MX_FHUGE left off (two selectors leaked)
+bigsave@1m secs=45 @OS88_BOCHS_MEGS=1   # ...and with no pool, CONVENTIONAL - a run all the same (mega_hugec), checked selector by selector and freed with the claim; red with the run left off (no cache)
 uidrdis secs=90   # a drop-down drawn disabled takes no press (two boots: Bochs runs patched code stale; --clobber-dis goes red)
 gfxlk secs=70   # nothing draws or banks with the arrow on the glass (a GFXAUDIT=1 kern_mega in a tree of its own)
 thm95 secs=240 +--legs +ACDE   # the Windows theme: buttons pixel by pixel, menus, the module's doors (no Hercules leg B; the title bar's 8088 cost skipped)

@@ -9488,8 +9488,7 @@ wm_su_b0:
 ;      and [wm_su_scr] its edge scratch, both offsets in ES - which is the
 ;      band's window when [wm_su_cseg] is not 0 and untouched when it is.
 ;      [wm_su_bw]:[wm_su_bo] = the end of the layout so far.
-;      CF = 1: no band left ([wm_su_fn] = 4) - or, on kern_mega, no selector
-;      for the band's window ([wm_su_fn] < 4, wm_su_bes)
+;      CF = 1: no band left ([wm_su_fn] = 4)
 ; preserves SI, DI and BP
 wm_su_band:
     push si
@@ -9570,18 +9569,17 @@ wm_su_band:
     pop cx                      ; (the fragment's last row: spent)
     pop cx
     pop ax
-    call wm_su_bes              ; ES = its window (CF = 1 none, kern_mega)
+    call wm_su_bes              ; ES = its window (CF = 0)
     pop di
     pop si
     ret
 
 ; wm_su_bes - ES = window [wm_su_bw] of the claim [wm_su_cseg]: its segment
 ;             plus 1000h paragraphs a window. [wm_su_cseg] = 0 (sizing): ES is
-;             left alone. On kern_mega in protected mode a window past the
-;             first is selector k of a POOL claim's run (mega_hicachef, a step
-;             of 8), or for a CONVENTIONAL claim an OSAPI_SEG SUB of it (SPEC.md
-;             50.6.11: tied to the claim, the same one for the same offset
-;             next time, freed with it) - CF = 1 only there, no LDT entry free.
+;             left alone. On kern_mega in protected mode the claim is a RUN
+;             of selectors whichever heap it came from (mem_claim_x's arm:
+;             OSAPI_MEM_HUGE's claim, SPEC.md 11.96.19), so a window is the
+;             first selector plus 8 a window. CF = 0 always.
 ; preserves every register but ES
 wm_su_bes:
     push ax
@@ -9594,14 +9592,13 @@ wm_su_bes:
     mov cl, 12
     shl ax, cl                  ; AX = its offset in paragraphs
 %ifdef KERN_MEGA
-    jz .set                     ; window 0 is the claim itself
-    call COLD_SEG:mega_suwinf   ; DX = the window's segment or selector
-    jnc .set
-    jmp short .out
-%else
-    add dx, ax                  ; (CF = 0: real mode, below 1MB)
+    cmp byte [ss:mega_pm], 0    ; kern_mega in protected mode: the claim is a
+    je .add                     ; RUN of selectors, 8 a window (mem_claim_x's
+    mov cl, 9                   ; arm, SPEC.md 11.96.19)
+    shr ax, cl
+.add:
 %endif
-.set:
+    add dx, ax                  ; (CF = 0: no window carries)
     mov es, dx
 .out:
     pop dx
@@ -10045,14 +10042,10 @@ wm_su_take:
     shl dx, cl
     add ax, dx                  ; ...and 64 for each window before it
     call wm_su_slot_di          ; SI = its wm_su_segs word, BX = its own tag
-%ifdef KERN_MEGA
-    call COLD_SEG:mega_hicachef ; kern_mega in protected mode: ABOVE 1MB first
-    jnc .got                    ; at any size (SPEC.md 11.96.19); the
-%endif                          ; conventional heap when the pool refuses
-    call mem_claim              ; DX = segment
-    jc .out                     ; refused: no cache, and the raise repaints -
+    call mem_claim              ; DX = segment (on kern_mega in protected
+    jc .out                     ; mode the first of a RUN, SPEC.md 11.96.19)
+                                ; refused: no cache, and the raise repaints -
                                 ; which is what it did before this existed
-.got:
     mov es, dx
     push si                     ; the header first: the content rect and the
     mov si, wm_su_x1            ; four extents go WITH the pixels, so nothing
@@ -10076,15 +10069,6 @@ wm_su_take:
     call gfx_save
     jmp short .band
 .bdone:
-%ifdef KERN_MEGA
-    cmp word [wm_su_fn], 4      ; the walk ended SHORT: a window past the
-    jae .pub                    ; first had no selector (wm_su_bes). Half a
-    mov dx, [wm_su_cseg]        ; cache is never published, so the claim
-    call wm_su_slot_di          ; goes straight back
-    call mem_free
-    jmp short .out
-.pub:
-%endif
     mov ax, [wm_su_cseg]
     mov [si], ax                ; PUBLISHED LAST, so a cache that was only
                                 ; half taken can never be tried
@@ -10545,12 +10529,7 @@ wm_su_try:
     jb .piece
     jmp short .frag
 .fdone:
-%ifdef KERN_MEGA
-    cmp word [wm_su_fn], 4      ; ...ENDED SHORT: no selector for a window
-    jb .no                      ; past the first, so draw it (CF = 0 below
-%else                           ; from the compare that said it did not)
     clc                         ; (the walk's end is CF = 1, and so is a miss)
-%endif
 %ifndef REDRAWFULL
     mov byte [wm_su_bok], 1     ; the bands are on the glass again - including
 %endif                          ; when nothing was put back, which says the

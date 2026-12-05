@@ -10476,7 +10476,7 @@ and `hb_ask` refuses a different adapter kind or memory size.
 (docs/plans/KERN-MEGA-PLAN.md 14.120). `font_init` runs in real mode before
 `mega_enter`, so the claim is made exactly as above - and then
 `mem_hicaches_f`, which already moves the icon store, copies it into a 1KB
-pool block under a selector of its own (`mega_hiclaimf`, tag `MEM_K_FONT`,
+pool block under a selector of its own (`mega_hugekf`, tag `MEM_K_FONT`,
 pinned in the pool and moved by its compactor like any block there), swaps
 `[font_seg]` with interrupts off and frees the low claim. Every use of the
 table is a segment-register load, so nothing else changes; a ROM pointer or
@@ -27640,7 +27640,7 @@ several rects. So `wm_su_band` walks each fragment (§11.96.11.1) in row
 |---|---|
 | a band | rows of ONE fragment: its image (`rows × bytes-a-row × depth`, the same arithmetic `gfx_save` writes), then §11.96.2's two edge-scratch columns for **its own** rows (`2 × rows × depth`) |
 | where it goes | back to back in a **64KB window** of the claim, the first starting at `WSU_IMG`, just past the header — and **never across the end of a window**: a band is cut to the rows that fit what is left, and the rest start the next window at byte 0 |
-| a window | the claim's segment + `1000h` paragraphs per window (`wm_su_bes`). On kern_mega in protected mode (`mega_suwinf`): for a cache ABOVE 1MB, selector k of the run it was claimed under, a step of 8 (below); for a conventional one, an `OSAPI_SEG` `SEG_SUB` of the claim (§50.6.11): tied to the claim, the same one for the same offset next time, rebased and freed with it. Either way a cache costs one LDT entry per window past its first and leaks none |
+| a window | the claim's segment + `1000h` paragraphs per window (`wm_su_bes`). On kern_mega in protected mode the claim is a RUN of LDT selectors whichever heap it came from (below), so a window is its first selector + 8 per window - `OSAPI_MEM_HUGE`'s step (§50.3.5). One LDT entry per window past the first, freed with the claim |
 | its size | 64KB a window before the last, plus the last's bytes rounded up to a KB; asked for exactly that |
 
 The primitives, the sub-rect restore (§5.8) and the edge merge learned
@@ -27660,11 +27660,6 @@ That costs `2 × depth` bytes per row of every fragment but the tallest - a
 few hundred bytes of heap on a cache of several fragments, none on a cache of
 one - and it buys a scratch address nothing has to derive.
 
-**Half a cache is never published.** The walk can end short on kern_mega
-alone, when no LDT entry is free for a conventional cache's `SEG_SUB`: `wm_su_take` then
-frees the claim instead of writing `wm_su_segs`, and `wm_su_try` answers CF = 1
-and the window draws. Real-mode kernels always get a window.
-
 **What a big cache costs is memory, and the heap already prices it.** The
 claim is `MEM_P_WSAVE` like every raise cache (§50.6), counted as free by
 `mem_avail` and shed the moment anything else needs the room, so a maximised
@@ -27674,43 +27669,53 @@ first (§66.4) — the path a 63KB cache already took — and the window draws
 as it did before.
 
 **On kern_mega a cache goes ABOVE 1MB first, at any size, and to the
-conventional heap only when the pool refuses.** 63KB and less is
-`mem_claim_x`'s pool door (KERN-MEGA-PLAN item 84), one selector. Past that,
-`wm_su_take` asks `mega_hicachef` (`.cold`) first: ONE pool block, the
-kernel's own (`MX_KOWN`) at the cache's purge level, under a RUN of LDT
-selectors, one per 64KB at a step of 8, the last ending at the claim's end -
-`OSAPI_MEM_HUGE`'s shape (§50.3.5) on a kernel cache. The block carries
-`MX_FHUGE` and `MX_FPURGE` with its tag in `MX_AUX`, so everything that
-already handles one of those handles it: the pool's shed takes it back like
-any cache above 1MB (`mx_shedf`, after `mem_pg_forget` has cleared
-`wm_su_segs`), `mx_unsel` frees the whole run however the block goes - the
-window's own drop, a shed, `mem_hicaches_f` - and the compactor moves it and
-rebases the run. A `SEG_SUB` would not do there: `mx_dfree` frees a block's
-SUBs for a program's or a driver's block and never for the kernel's own. The
-pool refuses when it has no room after its own shed, or no run of free LDT
-entries, and then the claim is conventional and its windows are SUBs, as on
-a machine with no pool at all. `mega_suwinf` (`.cold`) tells the two apart by
-the selector's base (`mega_ishif`), so nothing records which door a cache
-came through.
+conventional heap only when the pool refuses - and either way it is the
+HUGE claim.** There is no claimer of the cache's own. `wm_su_take` calls
+`mem_claim` as every raise cache always has, and `mem_claim_x`'s kern_mega
+arm (KERN-MEGA-PLAN item 84, every `mem_hitag` tag) asks `OSAPI_MEM_HUGE`'s
+claim through its KERNEL entry, `mega_hugekf`: `mega_hugef`'s body with the
+owner the kernel (`MX_KOWN`) instead of the calling package, the tag's purge
+level as its rank in the pool's shed, and the tag kept - `MX_FPURGE` with
+the tag in `MX_AUX` (§107's rule), so `mx_shedf` takes it back like any
+cache above 1MB, after `mem_pg_forget` has cleared `wm_su_segs`. Past 64KB
+it is a RUN, one selector per 64KB at a step of 8, the last ending at the
+claim's end, and `MX_FHUGE`, so `mx_unsel` frees every selector with the
+block however it goes; 64KB and less it is one selector and not
+`MX_FHUGE` - the block the kernel's pool claims always were, so their
+regrow (`mega_kregrowf`'s one-selector arm) is untouched. When the pool
+refuses (no room after its own shed, no run of LDT entries) the claim is
+conventional, and past 64KB `mega_hugec` - `OSAPI_MEM_HUGE`'s own
+conventional arm - makes it a run too, freed and rebased with the claim
+(`mega_mpfreef`, `mega_mpmovef`); no run of LDT entries free, and the claim
+goes back and the window draws. So `wm_su_bes` knows one shape: a step of 8
+in protected mode, `1000h` paragraphs in real mode.
+
+`mega_hugekf` is also the read-ahead store's door (`dsk_rah_wanthi`) and
+`mem_hicaches_f`'s, so `mega_hiclaim` - the kernel's one-selector pool claim,
+a claimer of its own beside the huge one - is gone. On the way to one claim
+on kern_mega, with conventional-only as its parameter for what really needs
+it, this is a step: the kernel's caches and the packages' huge claims are
+one body with two owners.
 
 **Cost, measured as routine spans (`tools/os88rdiff.py kernel`): `.text`
-+36 on kern_big, +48 on kern_small, +86 on kern_mega**, all resident - the
++36 on kern_big, +48 on kern_small, +48 on kern_mega**, all resident - the
 walk, `wm_su_b0`, `wm_su_band`, `wm_su_bes` and one more cell, against
 `wm_su_bytes`, `wm_su_scrset` and the two fragment loops they replace.
-kern_mega's extra is its two far calls (`mega_hicachef`, `mega_suwinf`) and
-`wm_su_take`'s free of a half-laid claim, plus **156 bytes of `.cold`**,
-which kern_mega runs ABOVE 1MB and so spends no conventional byte on; one of
-them is a `nop` that keeps every `.cold` routine after the pair at its
-parity on a 286's 16-bit bus. kern_small's extra is that the routines it
+kern_mega's `.text` is kern_big's plus `wm_su_bes`'s step; above 1MB, where
+kern_mega spends no conventional byte, `.cold` is +94 (`mega_hugekf`, the
+arm's conventional run and its callers' KB) and `.mega` -112 (`mega_hiclaim`
+gone). Two of those bytes keep every routine after them at its parity on a
+286's 16-bit bus: a three-byte `mov bx, 0` in the arm and a `nop` where
+`mega_hiclaim` was (`tools/os88rdiff.py`). kern_small's extra is that the routines it
 lost were smaller there (no depth multiply) while the band walk is nearly
 the same size.
 `tests/bigsave.py` is the row: a maximised Disk window on MartyPC's VGA,
 banked as three windows of one claim, restored byte-identical across the
 window boundary, and each window's bytes poisoned to prove the restore reads
 the window it was written to. Its kern_mega ports ask where the cache went:
-`mega-bigsave` (16MB) wants the POOL, checks the run selector by selector,
-and closes the window to see the block and every selector of the run freed;
-`mega-bigsave-1m` (no pool) wants the conventional heap and its SUBs.
+`mega-bigsave` (16MB) wants the POOL and `mega-bigsave-1m` (no pool) the
+conventional heap; each checks the run selector by selector and closes the
+window to see the claim and every selector of the run freed.
 
 ### 11.97 A window below does not draw chrome where something above will cover it
 
@@ -107564,12 +107569,14 @@ this section none of them was ever shed: a program's claim could be refused
 with caches standing that kern_big would have dropped, and the Task Manager
 billed them to System. Now the pool follows §50.6.4 exactly:
 
-- **The tag is kept.** `mega_hiclaim` takes the claim's tag in BX (every
-  caller passes one: `mem_claim_x`'s kern_mega arm, `mem_hicaches_f`'s icon
-  store, `dsk_rah_wanthi`'s read-ahead store as `MEM_P_DIRW`). A purgeable tag
+- **The tag is kept.** `mega_hugekf`, the huge claim's kernel entry (§11.96.19;
+  `mega_hiclaim` until then), takes the claim's tag in BX (every caller passes
+  one: `mem_claim_x`'s kern_mega arm, `mem_hicaches_f`'s icon store,
+  `dsk_rah_wanthi`'s read-ahead store as `MEM_P_DIRW`). A purgeable tag
   marks the `mx_tab` entry `MX_FPURGE` with the tag in `MX_AUX`, a word added
-  to the record (`MX_BLKSZ` 8 -> 10: +192 bytes of `.lowbss`). The block's one
-  selector is its `MX_SEL`, so `mx_free` gives both back.
+  to the record (`MX_BLKSZ` 8 -> 10: +192 bytes of `.lowbss`). The block's
+  selector - the first of its run past 64KB - is its `MX_SEL`, so `mx_free`
+  gives them all back.
 - **The shed.** `mx_alloc`'s two refusals - no run, and no free entry - call
   `mx_shedf` (`.cold`) after the compaction they already try: the cheapest
   `MX_FPURGE` block strictly below the claimant's rank (`mem_rank_bh`, the

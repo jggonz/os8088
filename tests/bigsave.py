@@ -168,9 +168,11 @@ with os88ui.boot("build/os8088-360.img", apps="build/apps360.img",
             fails.append("BANK: the cache is %s and belongs in %s memory "
                          "(SPEC.md 11.96.19)" % (where, want))
         run = []
-        if where == "pool":                 # a RUN: selector k at 8 a
-            b0 = m.selector(seg)            # window, its base 64KB x k on
-            for k in range(wins):           # and the last ending at the end
+        if where:                           # a RUN, from either heap
+            b0 = m.selector(seg)            # (mem_claim_x's arm): selector
+            for k in range(wins):           # k at 8 a window, its base 64KB
+                                            # x k on, the last ending at the
+                                            # claim's end
                 d = m.selector(seg + 8 * k)
                 run.append(d)
                 end = min(65536, paras * 16 - 65536 * k) - 1
@@ -288,12 +290,12 @@ with os88ui.boot("build/os8088-360.img", apps="build/apps360.img",
                      "so the restore read one window for both")
     repaint()                                   # ...and the glass honest again
 
-    # --- FREED (kern_mega's pool) ---------------------------------------------
-    # The run is the block's: closing the window frees the cache (wm_su_drop
-    # -> mem_free -> mega_hifree -> mx_unsel), and every selector of it goes
-    # with the block. A run that outlived it would leak an LDT entry a window
+    # --- FREED (kern_mega) -----------------------------------------------------
+    # The run is the claim's: closing the window frees the cache (wm_su_drop
+    # -> mem_free: mega_hifree -> mx_unsel above 1MB, mega_mpfreef below),
+    # and every selector of it goes with the claim. A run that outlived it would leak an LDT entry a window
     # past the first for every big window ever covered
-    if getattr(m, "bochs", False) and where == "pool":
+    if getattr(m, "bochs", False) and where:
         # (the repaint above lifted the promise, so the cache is taken
         # afresh: the Calculator over the Disk window once more)
         ui.open("CALC.O88", win=[w for w in ui.windows() if w.i == B.i][0])
@@ -308,12 +310,12 @@ with os88ui.boot("build/os8088-360.img", apps="build/apps360.img",
                                                 "spl_live", "mem_tab")})
         left = [k for k in range(wins)
                 if m.selector(seg + 8 * k) == run[k]]
-        print("FREED   : the Disk window closed - its pool block %s, the "
+        held_on = any(c.sel == seg for c in mp.pool + mp.claims)
+        print("FREED   : the Disk window closed - its %s claim %s, the "
               "run's selectors still live: %s"
-              % ("STILL HELD" if any(c.sel == seg for c in mp.pool)
-                 else "gone", left or "none"))
-        if any(c.sel == seg for c in mp.pool):
-            fails.append("FREED: the pool block outlived its window")
+              % (where, "STILL HELD" if held_on else "gone", left or "none"))
+        if held_on:
+            fails.append("FREED: the claim outlived its window")
         if left:
             fails.append("FREED: window(s) %s of the run kept their "
                          "selectors after the block was freed" % left)
