@@ -527,8 +527,9 @@ vid_reboot:
     jne .out                    ; does not drive - and on a VGA machine the CGA
                                 ; row IS the VGA doing mode 6, so vid_text has
                                 ; already given that case its mode 3
-    test byte [vid_avail], VID_A_VGA
-    jz .out                     ; no VGA: int 10h drove the primary already
+    test byte [vid_avail], VID_A_VGA | VID_A_MCGA
+    jz .out                     ; no VGA or MCGA: int 10h drove the primary
+                                ; already (SPEC.md 39.35.1)
     call vid_cga_equip          ; 40:10 -> colour, or the ROM's mode set can
     mov ax, 0x0003              ; refuse on a machine flagged mono
     int 0x10
@@ -975,8 +976,9 @@ section .text
 ; ...AND VID_MCGA (5) IS ADMITTED BECAUSE EVERY ONE OF THOSE NAMES IT (SPEC.md
 ; 39.35): `dec` maps it to 4, PLANAR to the `>= 2` test, which it is not - it
 ; is a CGA to vid_bk (the 3D8h arm), 1bpp to vid_depth_set, thm_set,
-; cp_thm_colgrey and vid_disp_planes, and never half of a pair to
-; vid_dual_ok. A SIXTH kind owes each of them the same arm.
+; cp_thm_colgrey and vid_disp_planes, and half of a pair with a Hercules
+; (SPEC.md 39.35.1: vid_disp_other names it). A SIXTH kind owes each of them
+; the same arm.
 ; ...AND VID_VESA (4) IS ADMITTED ON THE STRENGTH OF EXACTLY THAT TEST
 ; (SPEC.md 120.5): `dec` maps it to 3, so it is PLANAR to vid_bk - which
 ; blanks through the Attribute Controller, the right thing for what is the
@@ -1979,10 +1981,6 @@ vid_dual_ok:
                                     ; still gets one desktop; switching the
                                     ; primary to CGA re-opens the HERC|CGA
                                     ; case, which this then allows as before
-%ifdef GFX_VGA
-    test byte [vid_avail], VID_A_MCGA ; an MCGA is never half of a pair, in
-    jnz .no                     ; mode 11h or 6 (SPEC.md 39.35)
-%endif
     test byte [vid_avail], VID_A_HERC
     jz .no                      ; nothing to extend ONTO...
     test byte [vid_avail], VID_A_VGA | VID_A_CGA
@@ -1991,6 +1989,11 @@ vid_dual_ok:
 .no:
     stc
     ret
+%ifdef GFX_VGA
+    nop                         ; PARITY, never executed: the MCGA refusal's
+%endif                          ; seven bytes went (SPEC.md 39.35.1), and an
+                                ; ODD cut ahead of the hot routines costs each
+                                ; a second bus cycle per word (t_hotpar)
 
 ; -----------------------------------------------------------------------------
 ; vid_disp_other - which adapter is the display that is NOT the primary?
@@ -2028,8 +2031,18 @@ vid_dual_ok:
     jne .out
     mov al, VID_CGA             ; on the mono card: the colour one - and a VGA
     test byte [vid_avail], VID_A_VGA    ; wears the CGA bit as well, so the VGA
-    jz .out                             ; bit has to be asked about FIRST
+%ifdef GFX_VGA                          ; bit has to be asked about FIRST
+    jz .m                               ; ...and so does an MCGA, in its mode 11h
+    mov al, VID_VGA                     ; and not its mode 6 (SPEC.md 39.35.1)
+    ret
+.m:
+    test byte [vid_avail], VID_A_MCGA   ; a separate, adjacent test: extvesa's
+    jz .out                             ; VESA arm goes beside it
+    mov al, VID_MCGA
+%else
+    jz .out
     mov al, VID_VGA
+%endif
 .out:
     ret
 
