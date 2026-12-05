@@ -35,7 +35,6 @@ RRM_GAL         equ 9           ; slot M1  (Phase 3)
 RRM_STN         equ 10          ; slot M1  (Phase 4)
 RRM_OUT         equ 11          ; slot M1  (Phase 4)
 RRM_MIS         equ 12          ; slot M1  (Phase 5)
-RRM_TW2         equ 0x70        ; slot W2  Wave 0's throwaway compose test
 RRM_TX1         equ 0x71        ; slot X1  Wave 0's throwaway load/unload stub
 
 ; --- slots: where a module is loaded, one occupant each ----------------------
@@ -78,8 +77,64 @@ RR_NSEG         equ 5
 RR_STATE_KB     equ 8           ; INTERIOR RESERVED: defined with the
 RR_SCENE_KB     equ 2           ; simulation (Wave 1+), in this file, by the
 RR_TABLES_KB    equ 8           ; agents that own those modules. Until then
-RR_MODELS_KB    equ 16          ; nothing may assume a byte of them
-RR_COMPOSE_KB   equ 16
+RR_MODELS_KB    equ 16          ; nothing may assume a byte of them. (SCENE
+RR_COMPOSE_KB   equ 16          ; is defined below: REGULUS-SPEC 11)
+
+; --- SCENE: the simulation -> renderer packet (REGULUS-SPEC 11) --------------
+; tools/rrrender.py's scene dict as bytes; rrrender.pack_scene/unpack_scene
+; read these equs, so this is the one place the layout is written. View
+; space: x right, y DOWN, z forward. Lengths in half-metres, unit vectors in
+; s2.14, an ink is material * 8 + shade (tools/rrtables.py).
+RRSC_FLAGS      equ 0           ; db RRSF_*
+RRSC_NOBJ       equ 1           ; db objects in RRSC_OBJ, 0..RRSC_MAXOBJ
+RRSC_SEQ        equ 2           ; dw the producer bumps it with every packet
+RRSC_DRAWN      equ 4           ; dw R3D: the SEQ it last drew (RRSF_EXT)
+RRSC_LIGHT      equ 6           ; 3 x dw, s2.14, pointing TOWARD the light
+RRSC_OBJ        equ 12          ; RRSC_MAXOBJ x RRSO_SIZE
+RRSC_MAXOBJ     equ 2
+RRSO_MODEL      equ 0           ;   db RRMDL_*
+RRSO_LEVEL      equ 1           ;   db 0 near, 1 mid, 2 far
+RRSO_CENTRE     equ 2           ;   3 x dw, half-metres, int16
+RRSO_BASIS      equ 8           ;   9 x dw: the model's X axis (x, y, z) in
+                                ;   view space, then Y, then Z; s2.14
+RRSO_RANGE      equ 26          ;   dw half-metres, u16 (the sim's length)
+RRSO_SIZE       equ 28
+RRSC_BD         equ RRSC_OBJ + RRSC_MAXOBJ * RRSO_SIZE  ; the backdrop
+RRSB_KIND       equ 0           ;   db RRBD_*
+RRSB_NBLOB      equ 1           ;   db blobs used (sun, planet 1; nebula 1..6)
+RRSB_NIGHTX     equ 2           ;   db planet: night offset, s.7 of the
+RRSB_NIGHTY     equ 3           ;   db   radius
+RRSB_NIGHTINK   equ 4           ;   db planet: the night side's ink
+RRSB_BLOB       equ 8           ;   RRSB_MAXBLOB x RRSD_SIZE
+RRSB_MAXBLOB    equ 6
+RRSD_DIR        equ 0           ;     3 x dw s2.14
+RRSD_RADIUS     equ 6           ;     dw tangent 4.12
+RRSD_INK        equ 8           ;     db
+RRSD_SIZE       equ 10
+RRSB_SIZE       equ RRSB_BLOB + RRSB_MAXBLOB * RRSD_SIZE
+RRSC_NDUST      equ RRSC_BD + RRSB_SIZE                 ; db
+RRSC_NLINE      equ RRSC_NDUST + 1                      ; db
+RRSC_DUST       equ RRSC_NLINE + 1  ; RRSC_MAXDUST x (dw x, dw y, db ink, db 0)
+RRSC_MAXDUST    equ 32
+RRSC_DUSTSZ     equ 6
+RRSC_LINE       equ RRSC_DUST + RRSC_MAXDUST * RRSC_DUSTSZ
+RRSC_MAXLINE    equ 8           ; x (dw x0, y0, x1, y1 view pixels, db ink, db 0)
+RRSC_LINESZ     equ 10
+RRSC_SIZE       equ RRSC_LINE + RRSC_MAXLINE * RRSC_LINESZ
+%if RRSC_SIZE > RR_SCENE_KB * 1024
+ %error "rrabi: the SCENE packet outgrew its segment"
+%endif
+RRSF_EXT        equ 1           ; a producer (FLT, or the host) owns the
+                                ; packet. Clear: R3D's demo writes it itself
+RRBD_NONE       equ 0
+RRBD_SUN        equ 1
+RRBD_PLANET     equ 2
+RRBD_NEBULA     equ 3
+RRMDL_FIGHTER   equ 0           ; the models R3D carries, in this order
+RRMDL_GUNSHIP   equ 1
+RRMDL_RAIDER    equ 2
+RRMDL_STATION   equ 3
+RRMDL_COUNT     equ 4
 
 ; --- the module header: offset 0 of every module (overall plan 4.4) ----------
 RRH_MAGIC       equ 0           ; db 'RRM1'

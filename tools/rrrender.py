@@ -272,6 +272,32 @@ def mesh_transform(obj, g):
     return dict(L=L, sv=sv, zt=zt, lo=lo)
 
 
+BOX_MARGIN = 3         # pixels: a mesh's box is its VERTICES' box widened by this
+
+
+def mesh_box(t, g):
+    """A mesh's dirty box (COMBAT-PLAN 4.10): the bounding box of ALL its
+    projected vertices, not of the spans drawn - R3D knows it before the
+    raster and pays nothing a row for it. In view pixels:
+        px  = (x256 + 128) >> 8 for every vertex
+        x0  = min px - BOX_MARGIN,  x1 = max px + BOX_MARGIN   (x1 exclusive)
+        r0  = min row,              r1 = max row               (r1 exclusive:
+                                                    polygon() draws y < ybot)
+    clamped to the view, then to card bytes: (x0 // ppb, r0, ceil(x1 / ppb),
+    r1). None when empty. The margin covers the edge walk's overshoot: a
+    RECIP entry rounded up steps at most a/8192 of 1/256 px a row too far
+    (a = |dx16|), < 2.4 px over 255 rows for the largest ship herc draws;
+    selfcheck() proves the box holds every span over the sheet's poses."""
+    ppb = {"1bpp": 8, "2bpp": 4, "planar16": 8}[g["fmt"]]
+    xs = [(s[1] + 128) >> 8 for s in t["sv"]]
+    rs = [s[2] for s in t["sv"]]
+    x0, x1 = max(min(xs) - BOX_MARGIN, 0), min(max(xs) + BOX_MARGIN, g["w"])
+    r0, r1 = max(min(rs), 0), min(max(rs), g["h"])
+    if x0 >= x1 or r0 >= r1:
+        return None
+    return (x0 // ppb, r0, -(-x1 // ppb), r1)
+
+
 def draw_mesh(fr, t):
     L, sv, zt, lo = t["L"], t["sv"], t["zt"], t["lo"]
     bits = 0
@@ -524,12 +550,12 @@ def render(scene, adapter, prev=None):
     boxes = []
     scratch = Frame(g)
     for kind, it in order:
-        scratch.begin()
         if kind == "mesh":
-            draw_mesh(scratch, it)
+            r = mesh_box(it, g)
         else:
+            scratch.begin()
             {"sun": draw_sun, "planet": draw_planet, "nebula": draw_nebula}[it["kind"]](scratch, it, g)
-        r = scratch.end()
+            r = scratch.end()
         if r:
             boxes.append(r)
     for r in scratch.rects:
@@ -544,9 +570,10 @@ def render(scene, adapter, prev=None):
     # 2. backdrop, then meshes far to near
     for kind, it in order:
         if kind == "mesh":
-            fr.begin()
             draw_mesh(fr, it)
-            fr.end()
+            r = mesh_box(it, g)
+            if r:
+                fr.rects.append(r)
         else:
             {"sun": draw_sun, "planet": draw_planet, "nebula": draw_nebula}[it["kind"]](fr, it, g)
     # 3. lines
@@ -630,6 +657,121 @@ def unit(v):
 
 
 DEFAULT_LIGHT = unit((-0.45, -0.75, -0.5))     # up, left, behind the viewer
+
+
+# =====================================================================
+# The SCENE packet (REGULUS-SPEC 11): the scene dict as the guest's bytes.
+# The layout is read out of apps/regulus/rrabi.inc's RRSC_*/RRSO_*/... equs,
+# so it is written in one place.
+# =====================================================================
+
+MODEL_IDS = ["fighter", "gunship", "raider", "station"]    # RRMDL_* order
+BD_KINDS = {None: 0, "sun": 1, "planet": 2, "nebula": 3}
+
+
+def abi_equs():
+    import re
+    out = {}
+    path = os.path.join(HERE, "..", "apps", "regulus", "rrabi.inc")
+    for line in open(path, encoding="utf-8"):
+        m = re.match(r"^(\w+)\s+equ\s+([^;]+?)\s*(;.*)?$", line)
+        if m:
+            try:
+                out[m.group(1)] = int(eval(m.group(2), {"__builtins__": {}}, out))
+            except Exception:                               # noqa: BLE001
+                pass
+    return out
+
+
+def _ink_of(m, s):
+    return T.ink(_mat(m), s)
+
+
+def pack_scene(scene, flags=1, seq=0):
+    """scene dict -> RRSC_SIZE bytes. flags defaults to RRSF_EXT (a producer
+    owns the packet). Models by name (MODEL_IDS) or id."""
+    K = abi_equs()
+    b = bytearray(K["RRSC_SIZE"])
+    objs = scene.get("objects", [])[:K["RRSC_MAXOBJ"]]
+    b[K["RRSC_FLAGS"]] = flags
+    b[K["RRSC_NOBJ"]] = len(objs)
+    struct.pack_into("<H", b, K["RRSC_SEQ"], seq & 0xFFFF)
+    struct.pack_into("<3h", b, K["RRSC_LIGHT"], *scene.get("light", (0, 0, -16384)))
+    for i, o in enumerate(objs):
+        p = K["RRSC_OBJ"] + i * K["RRSO_SIZE"]
+        mid = o["model"] if isinstance(o["model"], int) else MODEL_IDS.index(o["model"])
+        b[p + K["RRSO_MODEL"]] = mid
+        b[p + K["RRSO_LEVEL"]] = o.get("level", 0)
+        struct.pack_into("<3h", b, p + K["RRSO_CENTRE"], *o["centre"])
+        struct.pack_into("<9h", b, p + K["RRSO_BASIS"], *[c for ax in o["basis"] for c in ax])
+        struct.pack_into("<H", b, p + K["RRSO_RANGE"], o["range"])
+    bd = scene.get("backdrop")
+    p = K["RRSC_BD"]
+    if bd:
+        b[p + K["RRSB_KIND"]] = BD_KINDS[bd["kind"]]
+        blobs = bd["blobs"][:K["RRSB_MAXBLOB"]] if bd["kind"] == "nebula" else [bd]
+        b[p + K["RRSB_NBLOB"]] = len(blobs)
+        if bd["kind"] == "planet":
+            b[p + K["RRSB_NIGHTX"]] = bd["night"][0] & 255
+            b[p + K["RRSB_NIGHTY"]] = bd["night"][1] & 255
+            b[p + K["RRSB_NIGHTINK"]] = _ink_of(bd.get("nightmat", "night"), bd.get("nightshade", 0))
+        for j, d in enumerate(blobs):
+            q = p + K["RRSB_BLOB"] + j * K["RRSD_SIZE"]
+            struct.pack_into("<3hH", b, q + K["RRSD_DIR"], *(list(d["dir"]) + [d["radius"]]))
+            b[q + K["RRSD_INK"]] = _ink_of(d["mat"], d.get("shade", 5 if bd["kind"] == "planet" else 7))
+    dust = scene.get("dust", [])[:K["RRSC_MAXDUST"]]
+    lines = scene.get("lines", [])[:K["RRSC_MAXLINE"]]
+    b[K["RRSC_NDUST"]] = len(dust)
+    b[K["RRSC_NLINE"]] = len(lines)
+    for j, (x, y, m, s) in enumerate(dust):
+        struct.pack_into("<hhB", b, K["RRSC_DUST"] + j * K["RRSC_DUSTSZ"], x, y, _ink_of(m, s))
+    for j, (x0, y0, x1, y1, m, s) in enumerate(lines):
+        struct.pack_into("<4hB", b, K["RRSC_LINE"] + j * K["RRSC_LINESZ"], x0, y0, x1, y1, _ink_of(m, s))
+    return bytes(b)
+
+
+def unpack_scene(b):
+    """RRSC_SIZE bytes -> (scene dict, flags, seq, drawn). Inks come back as
+    (material id, shade) pairs, which render() takes as well as names."""
+    K = abi_equs()
+    sc = {"light": list(struct.unpack_from("<3h", b, K["RRSC_LIGHT"])), "objects": []}
+    for i in range(min(b[K["RRSC_NOBJ"]], K["RRSC_MAXOBJ"])):
+        p = K["RRSC_OBJ"] + i * K["RRSO_SIZE"]
+        bs = struct.unpack_from("<9h", b, p + K["RRSO_BASIS"])
+        sc["objects"].append({
+            "model": MODEL_IDS[b[p + K["RRSO_MODEL"]]], "level": b[p + K["RRSO_LEVEL"]],
+            "centre": list(struct.unpack_from("<3h", b, p + K["RRSO_CENTRE"])),
+            "basis": [list(bs[0:3]), list(bs[3:6]), list(bs[6:9])],
+            "range": struct.unpack_from("<H", b, p + K["RRSO_RANGE"])[0]})
+    p = K["RRSC_BD"]
+    kind = {v: k for k, v in BD_KINDS.items()}[b[p + K["RRSB_KIND"]]]
+    sc["backdrop"] = None
+    if kind:
+        blobs = []
+        for j in range(b[p + K["RRSB_NBLOB"]]):
+            q = p + K["RRSB_BLOB"] + j * K["RRSD_SIZE"]
+            x, y, z, r = struct.unpack_from("<3hH", b, q + K["RRSD_DIR"])
+            ink_ = b[q + K["RRSD_INK"]]
+            blobs.append({"dir": [x, y, z], "radius": r, "mat": ink_ >> 3, "shade": ink_ & 7})
+        if kind == "nebula":
+            sc["backdrop"] = {"kind": kind, "blobs": blobs}
+        else:
+            sc["backdrop"] = dict(blobs[0], kind=kind)
+            if kind == "planet":
+                sb = lambda v: v - 256 if v > 127 else v   # noqa: E731
+                ni = b[p + K["RRSB_NIGHTINK"]]
+                sc["backdrop"].update(night=[sb(b[p + K["RRSB_NIGHTX"]]), sb(b[p + K["RRSB_NIGHTY"]])],
+                                      nightmat=ni >> 3, nightshade=ni & 7)
+    sc["dust"] = []
+    for j in range(min(b[K["RRSC_NDUST"]], K["RRSC_MAXDUST"])):
+        x, y, i_ = struct.unpack_from("<hhB", b, K["RRSC_DUST"] + j * K["RRSC_DUSTSZ"])
+        sc["dust"].append([x, y, i_ >> 3, i_ & 7])
+    sc["lines"] = []
+    for j in range(min(b[K["RRSC_NLINE"]], K["RRSC_MAXLINE"])):
+        x0, y0, x1, y1, i_ = struct.unpack_from("<4hB", b, K["RRSC_LINE"] + j * K["RRSC_LINESZ"])
+        sc["lines"].append([x0, y0, x1, y1, i_ >> 3, i_ & 7])
+    return (sc, b[K["RRSC_FLAGS"]], struct.unpack_from("<H", b, K["RRSC_SEQ"])[0],
+            struct.unpack_from("<H", b, K["RRSC_DRAWN"])[0])
 
 
 # =====================================================================
@@ -782,7 +924,37 @@ def selfcheck():
                     assert bbox(a) is not None
                     assert len(a.dirty) <= MAX_DIRTY
                     n += 1
-    print("rrrender: selfcheck ok (%d model renders, %.1fs)" % (n, time.time() - t0))
+    # 4. a mesh's box (mesh_box) holds every span it draws, at every range
+    #    step's extremes, every sheet pose, every adapter, off every edge
+    nb = 0
+    if have:
+        for ship in SHEET_SHIPS:
+            for ad, g in T.ADAPTERS.items():
+                for r in (300, 301, 2000, 5000, 24000):
+                    for pose in SHEET_POSES + [("roll", 37, 90, 200)]:
+                        for off in ((0, 0), (r, 0), (-r, r // 3), (0, -r // 3), (r // 2, r // 5)):
+                            sc = ship_scene(ship, r, pose, 0, off)
+                            t = mesh_transform(dict(sc["objects"][0], light=sc["light"]), g)
+                            if t is None:
+                                continue
+                            fr = Frame(g)
+                            draw_mesh(fr, t)
+                            bx = mesh_box(t, g)
+                            for row, x0, x1, _ in fr.spans:
+                                assert bx and bx[0] * fr.ppb <= x0 and x1 <= bx[2] * fr.ppb \
+                                    and bx[1] <= row < bx[3], (ship, ad, r, pose, off, bx, row, x0, x1)
+                            nb += 1
+    # 5. the SCENE packet round-trips
+    sc = ship_scene("raider", 1234, SHEET_POSES[2], 1, (40, -30))
+    sc["objects"].append(dict(sc["objects"][0], model="station", range=4000, centre=(5, 6, 4000)))
+    sc["backdrop"] = {"kind": "planet", "dir": [100, -200, 16000], "radius": 600, "mat": 2,
+                      "shade": 5, "night": [40, -20], "nightmat": 9, "nightshade": 0}
+    sc["dust"] = [[5, 5, 11, 7]]
+    sc["lines"] = [[0, 0, 40, -17, 10, 7]]
+    u = unpack_scene(pack_scene(sc, seq=7))
+    assert u[1:3] == (1, 7)
+    assert render(u[0], "cga").buf == render(sc, "cga").buf
+    print("rrrender: selfcheck ok (%d model renders, %d boxes proved, %.1fs)" % (n, nb, time.time() - t0))
 
 
 def main():

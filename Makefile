@@ -23671,13 +23671,25 @@ wireballtest: wireballdisk $(IMG)
 #> [Applications] regulus :: REGULUS.O88, Regulus Run's spine and modules, with the module budget table (docs/REGULUS-SPEC.md)
 #> [Applications] regulusdisk :: its own floppies, regulus{,720,120,360}.img
 .PHONY: regulus regulusdisk
-RRMODS := rrvid rrtest rrstub
+RRMODS := rrvid rr3d rrstub
 RRMODBINS := $(RRMODS:%=$(BUILD)/%.bin)
+# R3D's tables and models are GENERATED into $(RRGEN) (never committed):
+# tools/rrtables.py and tools/rrmodel.py are normative and the module copies
+# what they emit. The model order is RRMDL_* in rrabi.inc.
+RRGEN := $(BUILD)/rrgen
+RRMODELS := $(addprefix apps/regulus/models/,fighter.rrm gunship.rrm raider.rrm station.rrm)
+RRGENINC := $(RRGEN)/rrtables.inc $(RRGEN)/rrinks.inc $(RRGEN)/rrgeom.inc $(RRGEN)/rrmodels.inc
 regulus: $(BUILD)/regulus.o88
 $(BUILD)/regulus.bin: apps/regulus/regulus.asm apps/regulus/rrabi.inc apps/os88api.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88real.inc apps/os88pinto.inc | $(BUILD)
 	$(NASM) -f bin -w+error -I apps/ -I apps/regulus/ -l $(BUILD)/regulus.lst -o $@ $<
 $(RRMODBINS): $(BUILD)/%.bin: apps/regulus/%.asm apps/regulus/rrabi.inc apps/os88api.inc | $(BUILD)
-	$(NASM) -f bin -w+error -I apps/ -I apps/regulus/ -l $(BUILD)/$*.lst -o $@ $<
+	$(NASM) -f bin -w+error -I apps/ -I apps/regulus/ -I $(RRGEN)/ -l $(BUILD)/$*.lst -o $@ $<
+$(BUILD)/rr3d.bin: $(RRGENINC)
+$(RRGEN)/rrtables.inc: tools/rrtables.py | $(BUILD)
+	python3 tools/rrtables.py --emit $(RRGEN)
+$(RRGEN)/rrinks.inc $(RRGEN)/rrgeom.inc: $(RRGEN)/rrtables.inc
+$(RRGEN)/rrmodels.inc: $(RRMODELS) tools/rrmodel.py tools/rrtables.py | $(BUILD)
+	python3 tools/rrmodel.py build $(RRMODELS) --emit $(RRGEN) > $(RRGEN)/rrmodels.txt
 $(BUILD)/regulus.o88: $(BUILD)/regulus.bin $(RRMODBINS) tools/rrbudget.py tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP)
 	python3 tools/rrbudget.py --spine $(BUILD)/regulus.bin $(RRMODBINS)
 	$(OS88PKGB) $< -o $@ $(addprefix --part ,$(RRMODBINS)) --part-compress $(PKGZBFMT)

@@ -1011,7 +1011,7 @@ rr_slotkb:
 ; line in $(RRMODS) - REGULUS-SPEC 7 is the checklist.
 rr_mdir:
     db RRM_VID, RRS_V,  RR_ROW_MOD + 0
-    db RRM_TW2, RRS_W2, RR_ROW_MOD + 1
+    db RRM_R3D, RRS_W2, RR_ROW_MOD + 1
     db RRM_TX1, RRS_X1, RR_ROW_MOD + 2
     db 0
 
@@ -1020,8 +1020,8 @@ rr_mdir:
 ; 0FFh. A stage whose slot is empty costs a compare.
 RR_NMODE    equ 1
 rr_modetab: dw rr_mode0
-rr_mode0:                       ; Wave 0: the compose test, presented
-    db RRM_VID, 0, RRM_TW2, 0, 0, 0, 0
+rr_mode0:                       ; Wave 0: the renderer (its demo), presented
+    db RRM_VID, 0, RRM_R3D, 0, 0, 0, 0
     db RRS_W1, RRV_W1_TICK
     db 0FFh
     db RRS_W1, RRV_W1_FRAME
@@ -1063,7 +1063,7 @@ rr_rlist_bank:
       OS88_PART OP_ASSET, OP_ZERO, RR_TABLES_KB     ; 10 TABLES
       OS88_PART OP_ASSET, OP_ZERO, RR_MODELS_KB     ; 11 MODELS
       OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 12 build/rrvid.bin
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 13 build/rrtest.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 13 build/rr3d.bin
       OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 14 build/rrstub.bin
     OS88_PARTS_END
 

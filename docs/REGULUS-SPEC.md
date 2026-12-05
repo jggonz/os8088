@@ -13,7 +13,7 @@ says only what is pinned. Cited as `REGULUS-SPEC N`. SPEC.md has no section
 for the game yet.
 
 What is NOT pinned yet, and is reserved for the agents that own it: the
-interiors of STATE, SCENE, TABLES and MODELS, the input word's bits, the
+interiors of STATE, TABLES and MODELS (SCENE is section 11), the input word's bits, the
 recording format, the ship stat block and Regulus-16's values.
 
 ---
@@ -30,9 +30,9 @@ recording format, the ship stat block and Regulus-16's values.
 | the budget gate | `tools/rrbudget.py` | run by `make regulus` before the package is stitched |
 | the host probe | `tools/rrprobe.py` | reads the debug block and drives its mailbox on MartyPC |
 
-Wave 0's modules: `rrvid.asm` (VID, slot V) and two throwaways,
-`rrtest.asm` (a compose test in slot W2) and `rrstub.asm` (a stub in slot
-X1). Both throwaways are deleted when R3D and DBG land.
+The modules so far: `rrvid.asm` (VID, slot V), `rr3d.asm` (R3D, slot W2:
+section 11) and one throwaway, `rrstub.asm` (a stub in slot X1), deleted
+when DBG lands.
 
 ## 2. Memory: slots and budgets
 
@@ -276,8 +276,7 @@ frame:
 
 A **mode** is a row of the spine's mode table: an occupant per slot (0 =
 leave the slot as it is), a list of TICK stages and a list of FRAME stages,
-each stage a (slot, verb) pair. Wave 0 has one row: VID in V, the compose
-test in W2; stages `W1.TICK` / `W1.FRAME`, `W2.DRAW`, `V.PRESENT`, `V.HUD`.
+each stage a (slot, verb) pair. Wave 0 has one row: VID in V, R3D in W2; stages `W1.TICK` / `W1.FRAME`, `W2.DRAW`, `V.PRESENT`, `V.HUD`.
 
 Wave 0's input is the BIOS key ring, for the spine's two keys: **Esc**
 leaves, **M** loads or unloads slot X1's stub. The input word passed to
@@ -445,3 +444,68 @@ to answer at its own tap; with X1 empty they answer `RRMB_NONE` (FFFFh).
 `tools/os88pkg.py --part`, compressed. `make regulusdisk` puts it on a disk
 of its own in the four geometries (`build/regulus{,720,120,360}.img`). The
 package is on demand: it is not in `all` and on no shipped disk.
+
+## 11. SCENE and the renderer (R3D)
+
+### 11.1 The packet (`RRSC_*`, at offset 0 of SCENE)
+
+`tools/rrrender.py`'s scene dict as bytes. `rrrender.pack_scene` and
+`unpack_scene` read the layout out of `rrabi.inc`, so it is written once.
+View space: x right, y down, z forward; lengths in half-metres, unit vectors
+in s2.14; an ink is `material * 8 + shade` (`tools/rrtables.py`).
+
+| offset | field |
+|---|---|
+| 0 `RRSC_FLAGS` | db `RRSF_EXT` 1: a producer owns the packet |
+| 1 `RRSC_NOBJ` | db objects, 0..`RRSC_MAXOBJ` (2) |
+| 2 `RRSC_SEQ` | dw the producer bumps it with every packet it writes |
+| 4 `RRSC_DRAWN` | dw R3D writes the `RRSC_SEQ` it drew |
+| 6 `RRSC_LIGHT` | 3 x dw, s2.14, toward the light |
+| 12 `RRSC_OBJ` | 2 x `RRSO_SIZE` (28): db `RRSO_MODEL` (`RRMDL_*`), db `RRSO_LEVEL` (0 near, 1 mid, 2 far), 3 x dw `RRSO_CENTRE`, 9 x dw `RRSO_BASIS` (the model's X axis x, y, z in view space, then Y, then Z), dw `RRSO_RANGE` (u16) |
+| 68 `RRSC_BD` | the backdrop, `RRSB_SIZE` (68): db `RRSB_KIND` (`RRBD_NONE`, `_SUN`, `_PLANET`, `_NEBULA`), db `RRSB_NBLOB`, db `RRSB_NIGHTX`/`NIGHTY` (s.7 of the radius), db `RRSB_NIGHTINK`, then 6 blobs of `RRSD_SIZE` (10): 3 x dw direction, dw radius (tangent 4.12), db ink |
+| 136 `RRSC_NDUST`, 137 `RRSC_NLINE` | db counts |
+| 138 `RRSC_DUST` | 32 x (dw x, dw y view pixels, db ink, db 0) |
+| 330 `RRSC_LINE` | 8 x (dw x0, y0, x1, y1 view pixels, db ink, db 0) |
+
+`RRSC_SIZE` is 410 of SCENE's 2KB. The models R3D carries are `RRMDL_FIGHTER`
+0, `GUNSHIP` 1, `RAIDER` 2, `STATION` 3.
+
+### 11.2 Who writes it
+
+- **With `RRSF_EXT` clear** nobody has claimed the packet, and R3D's draw
+  verb writes it itself from the tick counter before drawing it (the
+  DEMO: a model turning on two axes, its range sweeping 150 m to 2.5 km and
+  back, the model changing every 512 ticks).
+- **With `RRSF_EXT` set** (FLT, or a host through the debugger) R3D draws the
+  packet when `RRSC_SEQ` differs from `RRSC_DRAWN`, and otherwise writes an
+  empty dirty list and draws nothing: COMPOSE then stands still, which is how
+  a host pins a pose and reads COMPOSE back.
+
+### 11.3 What R3D guarantees
+
+- For the same packet, COMPOSE's pixels and its dirty list are
+  **byte-identical** to `rrrender.render(scene, adapter, prev)` on the
+  1bpp (Hercules) and 2bpp (CGA) formats. On VID's planar stub R3D draws its
+  1bpp core at 256x128, stride 32, with the planar16 focal lengths, and is
+  identical to `render` given that geometry.
+- A mesh's dirty box is the bounding box of ALL its projected vertices,
+  widened by `rrrender.BOX_MARGIN` (3) pixels, clamped, in card bytes
+  (`rrrender.mesh_box`): known before the raster, nothing a row. Each frame
+  blacks out last frame's boxes and lists the union of both frames' boxes
+  (`rrrender._merge`).
+- The view R3D draws is the `tools/rrtables.py` geometry row of the
+  format, and it refuses to draw (no list written) when the geometry
+  record's view or stride differ from that row. **VID's `RRG_FX`/`RRG_FY` are
+  not used**: the tables' `fx16`/`fy16` are the focal lengths (D3 tunes them
+  there).
+- Discs, dust and lines are in the packet and in the reference, and are not
+  drawn by R3D yet.
+
+### 11.4 Where the tables and models live
+
+In R3D's own image, generated at build time into `build/rrgen/` by
+`tools/rrtables.py --emit` and `tools/rrmodel.py build --emit` and never
+committed; TABLES and MODELS stay unassigned. R3D is their only reader, and
+DS-relative tables keep every hot read free of an override. INIT converts the
+model blobs in place into ready indices, once a load.
+

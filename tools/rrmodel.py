@@ -606,7 +606,7 @@ def level_bytes(L):
 
 def model_bytes(m):
     lv = [level_bytes(L) for L in m["levels"]]
-    hdr = 10
+    hdr = 12                    # 'RM', version, levels, 3 dw, radius, 0
     offs = [hdr, hdr + len(lv[0]), hdr + len(lv[0]) + len(lv[1])]
     out = bytearray(b"RM" + bytes([1, 3]))
     for o in offs:
@@ -778,6 +778,9 @@ auto hull
                 mm = compile_file(os.path.join(here, fn))
                 b = model_bytes(mm)
                 assert b[:2] == b"RM"
+                for li, L in enumerate(mm["levels"]):        # the offsets land
+                    o = b[4 + 2 * li] | b[5 + 2 * li] << 8   # on their records
+                    assert b[o:o + len(level_bytes(L))] == level_bytes(L), (fn, li)
                 n += 1
     print("rrmodel: selfcheck ok (%d shipped models proved, %.1fs)" % (n, time.time() - t0))
 
