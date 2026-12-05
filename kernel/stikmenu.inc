@@ -33,6 +33,16 @@
 ; through resident far entries, `wm_cbd` for a cold near body, and SMK - this
 ; image's copy of extmod.inc's EXK - for a .text near one.
 ; =============================================================================
+; [CSEG x] carries NO prefix in this file on kern_mega (kern_mega size pass
+; 3): a CSDO or a CSDO_ON run has DS = the image already, which is a non-BP
+; operand's default, so kernel.asm's `ds:` was a 3Eh byte spent at every site.
+; Its one need is a BP base, which would fall to SS - this file has none, and
+; tests/unit/t_cswrite.py refuses one under this override. kernel.asm's
+; definition comes back at the foot of the file.
+%ifdef KERN_MEGA
+ %xdefine STM_CSEGK CSEG
+ %define CSEG
+%endif
 
 ; --- the card, as this menu reads it (SPEC.md 110.12). tools/os88pkg.py's
 ; STIK_* are the same numbers and tests/unit/t_stikcard.py holds them equal.
@@ -253,11 +263,16 @@ stm_scan:
     je .scan
     repe cmpsb
     je .kept                    ; nothing written: the list stands
-.scan:
-    CSDO mov byte [CSEG stm_kok], 1 ; kept - unless stm_scanvol says a read
-%endif                          ; failed, which is no answer to keep
-    CSDO mov byte [CSEG stm_n], 0
-    CSDO mov byte [CSEG stm_over], 0
+.scan:                          ; ES = ours, stm_kgw's, either way in
+    mov di, stm_kok             ; (DF = 0: its cld)
+    mov al, 1                   ; kept - unless stm_scanvol says a read
+    stosb                       ; failed, which is no answer to keep
+    mov di, stm_n
+    xor ax, ax
+    stosw                       ; stm_n and stm_over, one word
+%else
+    CSDO mov word [CSEG stm_n], 0
+%endif
     call COLD_SEG:drvf_drv_vol_bank
     call COLD_SEG:dkf_dsk_batch_begin ; ONE BPB VALIDATION PER VOLUME for
                                 ; the walk (SPEC.md 18.9.3, 110.12.2): the
@@ -922,22 +937,26 @@ stm_open:
     call stm_rect
     SMK gfx_save
 .nosave:
+    PUSH_CSDATA                 ; ES = ours: stm_pol, then stm_pens, stm_hole
+    pop es                      ; and stm_clipn in one run (kern_mega size
+    cld                         ; pass 3: a CSDO a store was 7 bytes there)
+    mov di, stm_pol
+    xor ax, ax
+    stosb
+    mov di, stm_pens
+    mov ax, [gfx_b1ink]         ; gfx_b1ink, then gfx_b1pap
+    stosw
     xor ax, ax                  ; a menu over an open dock draws whole
     xchg ax, [gfx_hole]         ; (SPEC.md 30.6.1)
-    CSDO mov [CSEG stm_hole], ax
+    stosw
     xor ax, ax
     xchg ax, [wm_clip_n]
-    CSDO mov [CSEG stm_clipn], ax
+    stosw
     ; --- the pens: the band is composed 1 = INK, and the blit's SET bit is
     ; whatever the pen says (SPEC.md 5.4.2.4). Bright and Windows keep the
     ; default pen - set = white, the fast path - and invert the band; every
     ; other theme gets the pair on VGA; and on a 1bpp adapter, where no pen
     ; is asked, the band is inverted when the theme's ink is a dark colour.
-    mov ax, [gfx_b1ink]         ; gfx_b1ink, then gfx_b1pap
-    CSDO_ON
-    mov [CSEG stm_pens], ax
-    mov byte [CSEG stm_pol], 0
-    CSDO_OFF
     mov al, [thm_inkc]
     cmp byte [vid_planes], 1
     je .mono
@@ -945,7 +964,10 @@ stm_open:
     jne .pens
     cmp byte [thm_bgc], CWHITE
     jne .pens
-    CSDO mov byte [CSEG stm_pol], 0xFF
+.inv:
+    mov di, stm_pol             ; (ES = ours still, from the run above)
+    mov al, 0xFF
+    stosb
     ret
 .pens:
     mov ah, [thm_bgc]
@@ -953,9 +975,7 @@ stm_open:
     ret
 .mono:
     cmp al, CLGRAY
-    jae .r                      ; a light ink lights the pixel: set = ink
-    CSDO mov byte [CSEG stm_pol], 0xFF
-.r:
+    jb .inv                     ; a light ink lights the pixel: set = ink
     ret
 
 ; stm_rect - AX..DX = the panel and its shadow
@@ -974,11 +994,13 @@ stm_rect:
 ; land between the title's two XORs). clobbers: AX, BX, CX, DX, SI, ES
 ; -----------------------------------------------------------------------------
 stm_shut:
-    mov ax, [cs:stm_pens]
+    mov si, stm_pens            ; stm_open's run, read back (CS-relative:
+    cld                         ; SPEC.md 2.8.6 - one lods each, no `rep`)
+    cs lodsw
     mov [gfx_b1ink], ax
-    mov ax, [cs:stm_hole]
+    cs lodsw                    ; stm_hole
     mov [gfx_hole], ax
-    mov ax, [cs:stm_clipn]
+    cs lodsw                    ; stm_clipn
     mov [wm_clip_n], ax
     mov ax, [menu_sseg]         ; shed while the menu was down: the
     or ax, ax                   ; whole rect repaints
@@ -2174,6 +2196,12 @@ stm_band:   times STM_STRMAX * STM_SLABMAX db 0
 %if STE_SIZE > 255 || STM_MAX * STE_SIZE > 0xFFFF
   %error "stm_ent multiplies STE_SIZE by a byte"
 %endif
+%if stm_hole - stm_pens != 2 || stm_clipn - stm_hole != 2
+  %error "stm_open stores (and stm_shut reads) stm_pens, stm_hole and stm_clipn as one run"
+%endif
+%if stm_over - stm_n != 1
+  %error "stm_scan zeroes stm_n and stm_over as one word"
+%endif
 %if stm_nvis - stm_ndesk != 1
   %error "stm_census writes stm_ndesk and stm_nvis as one word"
 %endif
@@ -2182,3 +2210,6 @@ stm_band:   times STM_STRMAX * STM_SLABMAX db 0
 %endif
 section .text
 %endif                          ; KERN_BIG
+%ifdef KERN_MEGA                ; kernel.asm's [CSEG x] again (the head's
+ %xdefine CSEG STM_CSEGK        ; override)
+%endif

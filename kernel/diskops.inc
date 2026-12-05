@@ -36,6 +36,16 @@
 ; prompt is armed after `mod_need` succeeds and `fm_edit_end` drops the image
 ; when it ends. The strings it stages are resident, because they are data.
 ; =============================================================================
+; [CSEG x] carries NO prefix in this file on kern_mega (kern_mega size pass
+; 3): a CSDO or a CSDO_ON run has DS = the image already, which is a non-BP
+; operand's default, so kernel.asm's `ds:` was a 3Eh byte spent at every site.
+; Its one need is a BP base, which would fall to SS - this file has none, and
+; tests/unit/t_cswrite.py refuses one under this override. kernel.asm's
+; definition comes back at the foot of the file.
+%ifdef KERN_MEGA
+ %xdefine DOP_CSEGK CSEG
+ %define CSEG
+%endif
 
 ; --- the error codes, indexed into fm_clotab (files.inc) ---------------------
 CERR_IO      equ 1              ; unrecoverable read or write
@@ -3625,3 +3635,6 @@ clo_drop:
                                 ; or to kernel.asm's far thunks.
 
 section .text
+%ifdef KERN_MEGA                ; kernel.asm's [CSEG x] again (the head's
+ %xdefine CSEG DOP_CSEGK        ; override)
+%endif

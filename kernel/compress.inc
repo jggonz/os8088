@@ -37,6 +37,16 @@
 ; first byte is hashed. The verb claims one block and slices it, and the WINDOW
 ; is its dial: it drops until the claim fits, so a 128KB machine runs the same
 ; encoder over less history rather than a different one.
+; [CSEG x] carries NO prefix in this file on kern_mega (kern_mega size pass
+; 3): a CSDO or a CSDO_ON run has DS = the image already, which is a non-BP
+; operand's default, so kernel.asm's `ds:` was a 3Eh byte spent at every site.
+; Its one need is a BP base, which would fall to SS - this file has none, and
+; tests/unit/t_cswrite.py refuses one under this override. kernel.asm's
+; definition comes back at the foot of the file.
+%ifdef KERN_MEGA
+ %xdefine CMZ_CSEGK CSEG
+ %define CSEG
+%endif
 
 CMZ_HBITS   equ 12              ; head[] - 4,096 entries, 8KB, at the block's
 CMZ_HSIZE   equ 1 << CMZ_HBITS  ; offset 0
@@ -261,21 +271,26 @@ cmz_pack:
     push ds
     push es
     push bp
-%ifdef CMZ_STREAM
-    CSDO_SP cmz_sp              ; where a failed streamed read or write
-%endif                          ; unwinds to, from however deep (cmz_ioerr)
     mov bp, ax                  ; the source segment, out of AX's way: the
     cld                         ; head clear below wants AX for the fill
-    CSDO mov [CSEG cmz_mask], di
 %ifdef KERN_MEGA
     push ax                     ; kern_mega: the tables through MEGA_SEL_K2,
-    mov ax, bx                  ; aimed ONCE - cmz_probe and cmz_fill load
-    mov di, MEGA_SEL_K2         ; [cmz_tseg] at every position, so it holds
-    call COLD_SEG:mega_kaimf    ; the selector (DI is reloaded below). The
-    mov bx, ax                  ; source is K0 and the output K1 (KSEG,
-    pop ax                      ; KERN-MEGA-MEMORY-PLAN MC7.6)
+    push di                     ; aimed ONCE - cmz_probe and cmz_fill load
+    mov ax, bx                  ; [cmz_tseg] at every position, so it holds
+    mov di, MEGA_SEL_K2         ; the selector. The source is K0 and the
+    call COLD_SEG:mega_kaimf    ; output K1 (KSEG, KERN-MEGA-MEMORY-PLAN
+    mov bx, ax                  ; MC7.6). FIRST, so that the frame's SP, the
+    pop di                      ; mask and the three segments are one run
+    pop ax                      ; (kern_mega size pass 3)
 %endif
     CSDO_ON
+%ifdef CMZ_STREAM
+    mov [CSEG cmz_sp], sp       ; where a failed streamed read or write
+ %ifdef KERN_MEGA               ; unwinds to, from however deep (cmz_ioerr):
+    add word [CSEG cmz_sp], 2   ; CSDO_SP's body - the run's `push ds` is
+ %endif                         ; under SP here, so the frame is two above.
+%endif                          ; No flag is live across it
+    mov [CSEG cmz_mask], di
     mov [CSEG cmz_tseg], bx
     mov [CSEG cmz_oseg], dx
     mov [CSEG cmz_sseg], ax
@@ -420,10 +435,13 @@ cmz_pack:
     cmp si, [cs:cmz_nextp]      ; ...and the bar, on the same boundary
     jb .noprog
     call cmz_prog
-    CSDO add word [CSEG cmz_nextp], CMZ_PSTEP
-    jnc .noprog
-    CSDO mov word [CSEG cmz_nextp], 0xFFFF ; a 64KB source runs the counter off the
-.noprog:                        ; end; parking it here costs one extra report
+    CSDO_ON
+    add word [CSEG cmz_nextp], CMZ_PSTEP
+    jnc .prog
+    mov word [CSEG cmz_nextp], 0xFFFF ; a 64KB source runs the counter off the
+.prog:                          ; end; parking it here costs one extra report
+    CSDO_OFF
+.noprog:
                                 ; where a wrap would report at every position
     cmp si, [cs:cmz_nchk]
     jae .send                   ; the end - or 32KB, and a slide
@@ -795,11 +813,12 @@ cmz_move:
 ; -----------------------------------------------------------------------------
 cmz_sarm:
     mov ax, 0xFFFF
+    CSDO_ON                     ; (every read between is CS's)
     cmp word [cs:cmz_rn+2], 0
     jne .have
     mov ax, [cs:cmz_rn]
 .have:
-    CSDO mov [CSEG cmz_n], ax
+    mov [CSEG cmz_n], ax
     mov ax, 0x8000
     cmp word [cs:cmz_rstop+2], 0
     jne .chk
@@ -807,7 +826,8 @@ cmz_sarm:
     jae .chk
     mov ax, [cs:cmz_rstop]
 .chk:
-    CSDO mov [CSEG cmz_nchk], ax
+    mov [CSEG cmz_nchk], ax
+    CSDO_OFF
     ret
 
 cmz_oarm:
@@ -4030,3 +4050,6 @@ cmz_jtok:   dw 0                ; the result's WRITE_SEQ token (18.4.9).
 %endif
 
 section .text
+%ifdef KERN_MEGA                ; kernel.asm's [CSEG x] again (the head's
+ %xdefine CSEG CMZ_CSEGK        ; override)
+%endif
