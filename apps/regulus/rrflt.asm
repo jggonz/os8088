@@ -50,6 +50,7 @@
         RR_VERB fl_ok               ; 3 SELFTEST
         RR_VERB fl_tick             ; 4 RRV_W1_TICK
         RR_VERB fl_frame            ; 5 RRV_W1_FRAME
+        RR_VERB fl_opts             ; 6 RRV_W1_OPTS
     RR_VERBS_END
 
 %include "rrsim.inc"                ; GENERATED: the block's map, the presets
@@ -161,6 +162,7 @@ fl_exit:
 ; INIT - the CRC table, then the scenario of RRST_SCEN
 ; =============================================================================
 fl_init:
+    call fl_optap                   ; the options, as they stand (5.4)
     xor di, di                      ; CRC-16/CCITT-FALSE, a table of 256
 .t:
     mov ax, di
@@ -198,6 +200,34 @@ fl_init:
 .d:
     call fl_setup
     jmp short fl_ok
+
+; =============================================================================
+; THE OPTIONS (REGULUS-SPEC 5.3, 5.4) - applied when they change, never read
+; by a frame: fl_optap writes the record's choices into FRAME's own
+; immediates (through DS: our image), at INIT and at RRV_W1_OPTS, which the
+; spine calls between two frames after an RRSV_OPTSET. Cosmetic: no tick and
+; no recording reads either. Clobbers AX, ES
+; =============================================================================
+fl_opts:
+    call fl_optap
+    clc
+    retf
+fl_optap:
+    mov es, [rr_ctx + RRC_SDS]
+    mov ax, [es:RR_OPT_OFF + RRO_ILACE] ; AL = interlace, AH = the dust's 12
+    or al, al
+    mov al, RRSF_EXT
+    jz .f
+    mov al, RRSF_EXT | RRSF_ILACE
+.f:
+    mov [..@fl_oflg], al
+    or ah, ah
+    mov al, FL_NDUST
+    jz .d
+    mov al, FL_NDUST12
+.d:
+    mov [..@fl_ondu], al
+    ret
 
 ; fl_setup - rrsim new_state(player AL, enemy AH, seed DX). DS = this module,
 ; ES = STATE. Also resets the recorder ring and the restart count.
@@ -2294,21 +2324,14 @@ fl_frame:
     jne .g
     xor ax, ax                      ; no view yet: no lines
 .g:
-    mov es, [rr_ctx + RRC_SDS]      ; THE OPTIONS (REGULUS-SPEC 5.3), read in
-    mov si, [es:RR_OPT_OFF + RRO_ILACE] ; place: SI low = interlace, high =
-    mov es, [rr_ctx + RRC_SCENE]    ; the dust's 12 (cosmetic: no tick and
-    mov ds, [rr_ctx + RRC_STATE]    ; no recording reads either)
+    mov es, [rr_ctx + RRC_SCENE]
+    mov ds, [rr_ctx + RRC_STATE]
     mov [SC_vw], ax
     mov [SC_vh], bx
     mov [SC_fx], cx
     mov [SC_fy], dx
-    mov ax, si
-    mov bl, RRSF_EXT                ; the backdrop interlaced, or whole
-    or al, al
-    jz .f
-    mov bl, RRSF_EXT | RRSF_ILACE
-.f:
-    mov [es:RRSC_FLAGS], bl
+    mov byte [es:RRSC_FLAGS], RRSF_EXT  ; PATCHED by fl_optap (the options,
+..@fl_oflg     equ $ - 1                   ; 5.4): | RRSF_ILACE, the backdrop's
     inc word [es:RRSC_SEQ]
     mov word [es:RRSC_LIGHT], FL_LIGHT0
     mov word [es:RRSC_LIGHT + 2], FL_LIGHT1
@@ -2316,12 +2339,8 @@ fl_frame:
     mov word [es:RRSC_BD + RRSB_KIND], RRBD_NONE   ; and no blobs
     ; --- the dust: R3D's particles, moved by what the ticks since the
     ; last packet flew and turned
-    mov al, FL_NDUST                ; 16 particles, or 12 (the option)
-    or ah, ah
-    jz .d
-    mov al, FL_NDUST12
-.d:
-    mov [es:RRSC_NDUST], al
+    mov byte [es:RRSC_NDUST], FL_NDUST  ; PATCHED by fl_optap: 16 particles,
+..@fl_ondu     equ $ - 1                   ; or FL_NDUST12
     xor ax, ax
     xchg ax, [SC_dmov]
     mov cl, 8

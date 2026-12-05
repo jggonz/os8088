@@ -699,10 +699,36 @@ rr_doreq:
     je rr_setmode
     cmp ah, 3
     je rr_dbgtog
+    cmp ah, 4
+    je rr_optgo
     test al, RRQ_UNLOAD
     jz rr_mload
     and al, 0x7F
     jmp rr_munload
+
+; rr_optgo - THE OPTIONS CHANGED (REGULUS-SPEC 5.4): each slot class that
+; has an options verb is told, here, between two frames - its module applies
+; the record to its own code and tables, so no frame tests an option. An
+; empty slot or a module without the verb costs rr_mcall's compare
+rr_optgo:
+    mov byte [rr_optq], 0
+    mov si, rr_optv
+.l:
+    mov bx, [si]                ; BL = a slot, BH = its options verb
+    inc si
+    inc si
+    cmp bl, 0FFh
+    je .x
+    push si
+    call rr_mcall
+    pop si
+    jmp short .l
+.x:
+    clc
+    ret
+rr_optv:    db RRS_W1, RRV_W1_OPTS      ; FLT: the packet's flag, the dust
+            db RRS_S, RRV_S_OPTS        ; SND: sound, music
+            db 0FFh, 0FFh
 
 ; rr_dbgtog - F10: DBG into slot X1, or out (rr_dbgoff). rr_dbgoff - X1
 ; emptied, and inside the bracket the video mode set afresh: the overlay
@@ -736,8 +762,7 @@ rr_mailbox:
     test byte [rr_dbg + RRDB_FLAGS], RRDF_DBG
     jnz .x                      ; DBG's: it answers at its own tap
 .none:
-    mov ax, RRMB_NONE
-    jmp .done
+    jmp .opt                    ; (RRMB_OPT, or nobody's)
 .mine:
     cmp al, RRMB_PING
     jne .q
@@ -808,6 +833,17 @@ rr_mailbox:
     inc byte [rr_dbg + RRMB_SEQ]
 .x:
     ret
+.opt:
+    cmp byte [rr_dbg + RRMB_CMD], RRMB_OPT  ; an option, as RRSV_OPTSET sets
+    jne .on                     ; one but not marked for the file: ARG0 = it,
+    mov bx, [rr_dbg + RRMB_ARG0] ; ARG1 = its value
+    mov al, [rr_dbg + RRMB_ARG1]
+    call rr_optset
+    jc .on
+    jmp .ok
+.on:
+    mov ax, RRMB_NONE           ; nobody answers that command
+    jmp .done
 
 ; rr_video - VID picks a mode, the kernel sets it, VID draws its frame and
 ; fills the geometry record, which then goes to every module. CF=1 = none.
@@ -1357,12 +1393,31 @@ rr_svtab:
 
 rr_sv_optset:                   ; BL = an option, AL = its value (5.3)
     mov bx, [bp - 14]           ; (the caller's BX)
+    call rr_optset
+    jc .x
+    mov word [rr_opt + RRO_DIRTY], 1    ; (DIRTY, and DEFS cleared: a choice)
+.x:
+    ret
+; rr_optset - BX = an option, AL = its value: into the record, RRO_GEN
+; bumped, and ONE request queued for the frame's end (rr_optgo) however many
+; options a frame sets. The request has a place of its own past the queue's
+; RR_NREQ (rr_optq: at most one is ever pending), so it is never dropped.
+; CF=1: no such option. Keeps every register but BX
+rr_optset:
     cmp bx, RRO_NOPT
     cmc
     jc .x
     mov [rr_opt + bx], al
     inc byte [rr_opt + RRO_GEN]
-    mov word [rr_opt + RRO_DIRTY], 1    ; (DIRTY, and DEFS cleared: a choice)
+    cmp byte [rr_optq], 0
+    jne .x                      ; (CF = 0)
+    inc byte [rr_optq]
+    mov bl, [rr_nreq]
+    xor bh, bh
+    shl bx, 1
+    mov word [rr_req + bx], 4 << 8
+    inc byte [rr_nreq]
+    clc
 .x:
     ret
 
@@ -2030,7 +2085,8 @@ RRVAR rr_cdir, RR_NMOD * 4      ; per rr_mdir row: dw its paragraph in the
                                 ; cache (0FFFFh not held), dw its length
 RRVAR rr_kind, 2
 RRVAR rr_seed, 2
-RRVAR rr_req, RR_NREQ * 2
+RRVAR rr_req, (RR_NREQ + 1) * 2   ; (and rr_optset's one, 5.4)
+RRVAR rr_optq, 1                ; an options request is queued
 RRVAR rr_fsi, FSI_SIZE
 RRVAR rr_fname, 13
 RRVAR rr_kmap, KEYMAP_BYTES     ; OSAPI_KEY_MAP's answer, a tick at a time

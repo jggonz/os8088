@@ -290,7 +290,11 @@ with os88ui.boot("build/os8088-360.img", apps=os.environ.get("RRIMG", "build/reg
         IL = K["RRDR_ILACE"]           # an interlaced rectangle: y even, h rows
         gotd = [(dl[RR+4*k], dl[RR+1+4*k], dl[RR+4*k]+(dl[RR+2+4*k] & ~IL), dl[RR+1+4*k]+2*dl[RR+3+4*k]-1, 1)
                 if dl[RR+2+4*k] & IL else
-                (dl[RR+4*k], dl[RR+1+4*k], dl[RR+4*k]+dl[RR+2+4*k], dl[RR+1+4*k]+dl[RR+3+4*k]) for k in range(dl[0])]
+                (dl[RR+4*k], dl[RR+1+4*k], dl[RR+4*k]+dl[RR+2+4*k], dl[RR+1+4*k]+dl[RR+3+4*k])
+                for k in range(dl[0] & ~K["RRDN_ILACE"])]
+        # RRDN_ILACE in the count: exactly when the list ends with interlaced
+        # rectangles (VID's door to its interlaced pass, REGULUS-SPEC 5.4, 8.2)
+        nflag = P16 or bool(dl[0] & K["RRDN_ILACE"]) == any(len(r) == 5 for r in gotd)
         gotdots = [(dl[RDU+2*k+1], dl[RDU+2*k]) for k in range(dl[1])]
         if prev is not None and not P16:
             NL = K.get("RRD_NLRECT")
@@ -304,7 +308,7 @@ with os88ui.boot("build/os8088-360.img", apps=os.environ.get("RRIMG", "build/reg
                     info += "  LINES BAD got %s want %s" % (gotl[:8], fr.ldirty[:8])
             else:
                 lok = True
-            dok = lok and gotd == [tuple(r) for r in fr.dirty] and gotdots == list(fr.dots)
+            dok = lok and nflag and gotd == [tuple(r) for r in fr.dirty] and gotdots == list(fr.dots)
             ok = ok and dok
             info += "  list %s" % ("OK" if dok else "BAD got %s %s want %s %s" % (gotd, gotdots[:6], fr.dirty, fr.dots[:6]))
         if sa.get("dust"):

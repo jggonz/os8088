@@ -140,7 +140,8 @@ r3_pbeg:
 r3_hswap:
     mov si, r3_prv
     mov di, r3_kprv
-    mov cx, R3_HSZ / 2
+    mov cx, R3_NSLOT * 2            ; (R3_HSZ / 2 while interlace-aware)
+..@r3_ilp_h    equ $ - 2
 .b:
     mov ax, [si]
     xchg ax, [di]
@@ -375,20 +376,28 @@ r3p_patch:
 .sb:
     add bx, byte 0                  ; STRIDE (the card's)
     cmp bx, [r3_bend]
-    je .e
-.p1:
-    jmp strict near .p              ; PATCHED: .k while interlaced (r3_lace)
-.k:
-    add dh, [r3_le + E_DF]          ; a row stepped past, not drawn
-    adc si, [r3_le + E_DI]
-    add dl, [r3_re + E_DF]
+ %if %3
+.pj:
+    jne .p                          ; PATCHED (r3_lace): its displacement to .k
+ %else                              ; while an interlaced backdrop is drawn
+    je .e                           ; (the EGA's row is too long for a short)
+.pj:
+    jmp strict near .p              ; PATCHED likewise: its operand
+ %endif
+.e:
+    jmp r3p_segend
+.k:                                 ; INTERLACED (11.3.1): the row after a
+    add dh, [r3_le + E_DF]          ; drawn one, stepped past and not drawn -
+    adc si, [r3_le + E_DI]          ; and where a segment that starts on an
+    add dl, [r3_re + E_DF]          ; odd row enters (r3_cvtt, r3_lace)
     adc bp, [r3_re + E_DI]
     add bx, [r3_stride]
     cmp bx, [r3_bend]
     je .e
     jmp .p
-.e:
-    jmp r3p_segend
+ %if %3 && (.k - (.pj + 2)) > 127
+  %error "R3PCORE: .k is out of the row's short jump"
+ %endif
 %endmacro
 
     R3PCORE r3p_vclip, 1, 1
@@ -396,27 +405,43 @@ r3p_patch:
     R3PCORE r3p_eclip, 1, 0
     R3PCORE r3p_efree, 0, 0
 
-; r3_lace - BX = 2: INTERLACE ON, every core's .p1 aimed at its .k; BX = 4:
-; OFF, back at its row (r3_lctab: the JMP's operand, then the two aims).
-; Clobbers AX, CX, SI, DI
+; r3_lace - BX = 2: INTERLACE ON - the card's two cores' row-end jumps (.pj)
+; aimed at their .k, and an odd row's entry (r3_cvtt) there too; BX = 4: OFF,
+; the jumps back at their row and the entries at the cores, as they are in
+; every frame with no interlaced backdrop: a row then pays nothing for the
+; option (REGULUS-SPEC 5.4). r3_lctab: a core's patched word, its two values,
+; its two odd-row entries. Clobbers AX, SI, DI
 r3_lace:
     mov si, r3_lctab
-    mov cx, 4
-.l:
-    mov di, [si]
+    cmp byte [r3_vga], 0
+    jne .v
+    add si, 2 * R3_LCSZ             ; (an EGA's cores)
+.v:
+    mov di, [si]                    ; the clamping core...
     mov ax, [si + bx]
     mov [di], ax
-    add si, 6
-    loop .l
+    mov ax, [si + bx + 4]
+    mov [r3_cvtt + 2], ax
+    mov di, [si + R3_LCSZ]          ; ...and the free one
+    mov ax, [si + bx + R3_LCSZ]
+    mov [di], ax
+    mov ax, [si + bx + R3_LCSZ + 4]
+    mov [r3_cvtt + 6], ax
     ret
-%macro R3PLACE 1
-            dw %1.p1 + 1, %1.k - (%1.p1 + 3), %1.p - (%1.p1 + 3)
+R3_LCSZ     equ 10
+%macro R3PLACE 2                    ; %2 = 1: a VGA's (a short jump's byte and
+ %if %2                             ; the opcode after it)
+            dw %1.pj + 1, 0E900h | (%1.k - (%1.pj + 2)), 0E900h | ((%1.p - (%1.pj + 2)) & 0FFh)
+ %else
+            dw %1.pj + 1, %1.k - (%1.pj + 3), %1.p - (%1.pj + 3)
+ %endif
+            dw %1.k, %1
 %endmacro
 r3_lctab:
-    R3PLACE r3p_vclip
-    R3PLACE r3p_vfree
-    R3PLACE r3p_eclip
-    R3PLACE r3p_efree
+    R3PLACE r3p_vclip, 1
+    R3PLACE r3p_vfree, 1
+    R3PLACE r3p_eclip, 0
+    R3PLACE r3p_efree, 0
 
 ; r3_spanpl - r3_span's contract on the page: DX = the row, [AX, CX) the
 ; pixels, SI -> the colour (a line's row, r3_lpat), clamped to the view.
