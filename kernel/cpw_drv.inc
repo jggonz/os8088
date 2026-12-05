@@ -387,38 +387,14 @@ cpd_hdr:
 .nx:
     add dx, [es:CPD_KC]
     jmp short .h
-.band:
-    mov byte [gfx_color], CLGRAY
-    mov ax, CPD_XL                  ; the band round the run
-    mov bx, CPD_HDRY
+.band:                              ; the band round the run: a group box's
+    mov ax, CPD_XL                  ; title band (cpk_band)
+    mov dx, CPD_HDRY
     mov cx, [es:CPD_XA + CPD_XTR]
-    mov dx, bx
-    inc dx
-    call cpw_fill
-    add bx, CPD_HDRH - 2
-    add dx, CPD_HDRH - 2
-    call cpw_fill
-    sub bx, CPD_HDRH - 4
-    mov dx, bx
-    add dx, 7
-    mov cx, CPD_XL + CPD_NX - 1
-    call cpw_fill
-    mov cx, CPD_XL + CPD_NX
-    mov dx, bx
+    mov di, CPD_XL + CPD_NX
     mov si, CPW_W_STR
-    mov ax, (CLGRAY << 8) | CBLACK
     mov bl, 2
-    call cpw_run                    ; CX = past it
-    mov ax, cx
-    mov cx, [es:CPD_XA + CPD_XTR]
-    cmp ax, cx
-    jg .r
-    mov byte [gfx_color], CLGRAY
-    mov bx, dx
-    add dx, 7
-    jmp cpw_fill
-.r:
-    ret
+    jmp cpk_band
 
 ; cpd_cpyn - SI = a string in segment BL (0 CS, 1 DS, 2 ES): at most CX of its
 ; characters at ES:DI, DI advanced past them (no NUL written). CX SI spent
@@ -508,24 +484,30 @@ cpd_memstr:
 ; cpd_ck - list row AX's Start at boot box, if the row is showing; CL = 1
 ; drawn pressed. Keeps all
 cpd_ck:
-    push ax
     push dx
+    call cpd_rtop               ; DX = the row's top
+    jc .o
+    call cpd_ckat
+.o:
+    pop dx
+    ret
+
+; cpd_rtop - list row AX's top: CF = 0 and DX = it when the row is showing,
+; CF = 1 when it is not (0FFFFh, none, never is). Keeps the rest
+cpd_rtop:
     mov dx, ax
     sub dx, [es:CPD_TB + CPKT_TOP]
-    jl .o
-    cmp dx, [es:CPD_TB + CPKT_NV]
-    jge .o
+    cmp dx, [es:CPD_TB + CPKT_NV]   ; (unsigned: above the top wraps)
+    cmc
+    jc .o
     push ax
     xchg ax, dx
     mov dl, CPD_RH
     mul dl
-    add ax, CPD_ROWY
-    xchg ax, dx                 ; DX = the row's top
+    add ax, CPD_ROWY            ; (CF = 0)
+    xchg ax, dx
     pop ax
-    call cpd_ckat
 .o:
-    pop dx
-    pop ax
     ret
 
 ; cpd_ckat - the box itself: AX = the list row, DX = its row's top, CL = 1
@@ -766,22 +748,13 @@ cpd_rects:
 ; in:  AX = the list's row (0FFFFh none). out: nothing; BX CX DX spent
 ; -----------------------------------------------------------------------------
 cpd_row1:
-    mov cx, ax
-    sub cx, [es:CPD_TB + CPKT_TOP]
-    jl .o
-    cmp cx, [es:CPD_TB + CPKT_NV]
-    jge .o
+    call cpd_rtop               ; DX = its top
+    jc .o
     mov bl, CWHITE
     cmp ax, [es:CPD_TB + CPKT_SEL]
     jne .g
     mov bl, CBLUE
 .g:
-    xchg ax, cx
-    mov dl, CPD_RH
-    mul dl
-    add ax, CPD_ROWY
-    xchg ax, dx                 ; DX = its top
-    xchg ax, cx                 ; AX = the row again
     jmp cpd_row
 .o:
     ret
@@ -836,8 +809,7 @@ cpd_setsel:
 ; -----------------------------------------------------------------------------
 cpd_det:
     xor bp, bp                  ; BP = the catalog record, 0 = none
-    mov al, [es:CPD_SELR]
-    cmp al, 0FFh
+    call cpd_sp                 ; AL = the row
     je .ic
     call cpw_cat
     jc .ic
@@ -988,7 +960,7 @@ cpd_page:
 ; cpd_bflags - DI = OS88UI_DIS, or 0 when button AL is live: Load on a row
 ; that is down, Unload on one that is up or wanted (the compact page's "stop
 ; asking", SPEC.md 31.6), Settings... on a loaded driver that publishes a page,
-; Ports... always. Keeps the rest
+; Ports... always. SI spent; keeps the rest
 cpd_bflags:
     push ax
     push bx
@@ -996,8 +968,7 @@ cpd_bflags:
     mov ah, al                  ; AH = the button
     cmp ah, 3
     je .en
-    mov al, [es:CPD_SELR]
-    cmp al, 0FFh
+    call cpd_sp                 ; AL = the row
     je .r
     call cpd_rowp
     cmp word [bx + DRVR_SEG], 0
@@ -1049,8 +1020,7 @@ cpd_btn:
     add ax, cpd_bt
     xchg ax, si
     mov ax, [cs:si]
-    mov cx, ax
-    add cx, [cs:si + 2]
+    mov cx, [cs:si + 2]
     mov bx, [es:CPD_GT]
     add bx, CPD_BTY
     mov dx, bx
@@ -1077,10 +1047,11 @@ cpd_bhit:
     mov si, cpd_bt
     xor cl, cl
 .l:
-    mov dx, ax
-    sub dx, [cs:si]
-    cmp dx, [cs:si + 2]
-    jbe .hit
+    cmp ax, [cs:si]
+    jl .nx
+    cmp ax, [cs:si + 2]
+    jle .hit
+.nx:
     add si, 6
     inc cx
     cmp cl, 4
@@ -1351,13 +1322,14 @@ cpd_rtg:
 cpd_rtp:
     db CPD_XB,  CPD_XBE, 3, 4           ; the badge's paper over its label
     db CPD_XB,  CPD_XBE, 13, 14         ; ...and under it
-    db 0FFh + 0 * (1 / (CPKT_X == 0 && CPKT_Y == 2 && CPKT_W == 4 && CPKT_RH == 6))
+    db 0FFh + 0 * (1 / (CPKT_X == 0 && CPKT_Y == 2 && CPKT_W == 4 && CPKT_RH == 6 && CPD_HDRH == CPK_BANDH))
     ; (...and a check that costs no byte: cpd_paint lays the table block's
-    ; CPKT_X, Y, W and RH out with stosw, in that order, and nasm stops on a
-    ; division by zero here if cpwkit.inc ever moves them - an %if cannot see
-    ; them, the kit being %included after this file)
+    ; CPKT_X, Y, W and RH out with stosw, in that order, and cpd_hdr's band
+    ; is cpk_band's height, and nasm stops on a division by zero here if
+    ; cpwkit.inc ever moves them - an %if cannot see them, the kit being
+    ; %included after this file)
 cpd_s_det:  db 'DETAILS', 0
-cpd_s_sp:   db ' ', 0
+cpd_s_sp    equ cpd_pl + 11             ; ' ': the Loaded badge's last cell
 cpd_s_mem:  db 'Memory: ', 0
 cpd_cn:     dw cpd_s_all, cpd_n1, cpd_n2, cpd_n3, cpd_n4, cpd_n5, cpd_n6, cpd_n7
 cpd_s_all:  db 'All', 0, 0              ; (All, then CWC_DISP..SYS)
@@ -1391,11 +1363,12 @@ cpd_pl:     db '   Loaded   ', 0, CPD_GRN
 ; a category's 32x32 header icon, by CWC_*
 cpd_c32:    db CWI32_GEAR, CWI32_DISP, CWI32_SOUND, CWI32_HDD, CWI32_NET
             db CWI32_GEAR, CWI32_GEAR, CWI32_GEAR
-; the buttons: x content-relative, width less one, label
-cpd_bt:     dw CPD_XL + CPD_TXC,       56 - 1, cpd_b0
-            dw CPD_XL + CPD_TXC + 64,  64 - 1, cpd_b1
-            dw CPD_XL + CPD_TXC + 136, 104 - 1, cpd_b2
-            dw CPD_XL + CPD_TXC + 248, 80 - 1, cpd_b3
+; the buttons: left and right, content-relative and inclusive, and label
+CPD_BX      equ CPD_XL + CPD_TXC
+cpd_bt:     dw CPD_BX,       CPD_BX + 56 - 1,  cpd_b0
+            dw CPD_BX + 64,  CPD_BX + 128 - 1, cpd_b1
+            dw CPD_BX + 136, CPD_BX + 240 - 1, cpd_b2
+            dw CPD_BX + 248, CPD_BX + 328 - 1, cpd_b3
 cpd_b0:     db 'Load', 0
 cpd_b1:     db 'Unload', 0
 cpd_b2:     db 'Settings...', 0
