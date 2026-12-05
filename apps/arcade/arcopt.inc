@@ -166,6 +166,12 @@ ar_ovbox:
     mov ax, [ar_ovy]
     add ax, bp
     call ar_ovaddr                  ; ES:DI = the row's first byte
+    cmp byte [ar_fsi+FSI_BPP], 8    ; a byte a pixel (mode 13h): the row is
+    jne .rowset                     ;   made in ar_ovrow and expanded after
+    push ds
+    pop es
+    mov di, ar_ovrow
+.rowset:
     mov ax, bp                      ; which line, and which of its rows
     sub ax, 4
     jb .edge
@@ -233,6 +239,10 @@ ar_ovbox:
     mov al, 0x01
     stosb
 .next:
+    cmp byte [ar_fsi+FSI_BPP], 8
+    jne .nx
+    call ar_ov8put                  ; (arc13.inc)
+.nx:
     inc bp
     cmp bp, [ar_ovh]
     jb .row

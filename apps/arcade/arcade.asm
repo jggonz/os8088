@@ -1067,14 +1067,39 @@ ar_play:
     ; VGA beside it. Asked here, on the desktop: the board's setup reads
     ; [ar_fscaps] inside a bracket that has collapsed onto that display
     mov bx, [ar_bd]
-    mov dx, 1 << FSXM_VGA12
-    cmp word [bx+BD_SETUP], inv_setup
-    jne .mask
+    mov dx, (1 << FSXM_VGA12) | (1 << FSXM_VGA13)   ; Pac-Man, Q*bert: a
+    cmp word [bx+BD_SETUP], inv_setup               ;   VGA's 12h, or an
+    jne .mask                                       ;   MCGA's 13h (39.35.5)
     mov dx, (1 << FSXM_VGA12) | (1 << FSXM_HERC) | (1 << FSXM_CGA640)
 .mask:
     mov bx, [ar_win]
     call fsxw_pick                  ; AX = the target's modes (0: none, and
     mov [ar_fscaps], ax             ; the setup refuses with its reason),
+    mov byte [ar_m11], 0
+    jc .nom11
+    cmp dl, VID_MCGA                ; ...DL = its card. An MCGA whose desktop
+    jne .nom11                      ;   is mode 11h plays Invaders ON it
+    mov bx, [ar_bd]                 ;   (SPEC.md 39.35.5): the same-mode
+    cmp word [bx+BD_SETUP], inv_setup ; bracket, A000 a 640 x 480 1bpp plane
+    jne .nom11
+    push cx
+    call OSAPI_VIDEO                ; (the desktop's own kind: mode 6 is a
+    cmp dl, VID_MCGA                ;   CGA's 640 x 200, FSXM_CGA640's)
+    pop cx
+    jne .nom11
+    mov dx, 0xA000                  ; the glass: a selector on kern_mega
+    mov ax, [ar_m11win]
+    push cx
+    xor cx, cx
+    mov bl, SEG_WIN
+    call OSAPI_SEG
+    pop cx
+    jc .nom11
+    mov [ar_m11win], dx
+    mov [ar_m11seg], dx
+    mov byte [ar_m11], 1
+.nom11:
+    mov bx, [ar_win]                ; (the bracket's: our window)
     mov ax, ar_fsx                  ; CH = its display
     mov cl, 0
     call OSAPI_FSX_RUN
@@ -1110,6 +1135,36 @@ ar_fsx:
 
 ; inv_setup - Space Invaders' picture: VGA, Hercules or CGA. SI = the window
 inv_setup:
+    cmp byte [ar_m11], 0
+    je .bymode
+    push es                         ; the MCGA's mode 11h, as the desktop has
+    push ds                         ;   it (39.35.5): no FSX mode to set, the
+    pop es                          ;   block built here and the glass cleared
+    mov di, ar_fsi
+    mov ax, [ar_m11seg]
+    stosw
+    mov ax, 640
+    stosw
+    mov ax, 480
+    stosw
+    mov ax, 80
+    stosw
+    mov ax, 1 << 8                  ; FLAGS 0, BPP 1
+    stosw
+    mov ax, 1 | (1 << 8)            ; BANKS 1, PAGES 1
+    stosw
+    xor ax, ax                      ; BSTEP 0
+    stosw
+    mov ax, FSXM_VGA12              ; MODE: the VGA's geometry, one plane
+    stosw
+    mov es, [ar_m11seg]
+    xor di, di
+    mov cx, 19200
+    xor ax, ax
+    rep stosw
+    pop es
+    jmp short .set
+.bymode:
     mov ax, [ar_fscaps]             ; the target's modes (ar_play)
     mov dl, FSXM_VGA12
     test ax, 1 << FSXM_VGA12
@@ -1610,6 +1665,8 @@ ar_vinit:
     cmp al, FSXM_VGA12
     jne .out
     mov word [ar_put], ar_put_vga
+    cmp byte [ar_m11], 0            ; an MCGA's one plane: no cellophane, no
+    jne .out                        ;   colour board's DAC and planes (39.35.5)
     mov si, [ar_bx]
     cmp byte [si+X_COLOUR], 0
     je ar_overlay
@@ -2278,6 +2335,7 @@ ar_shift:
 %include "arcimp.inc"
 %include "arcface.inc"
 %include "arcopt.inc"
+%include "arc13.inc"                    ; the MCGA's picture (39.35.5)
 %include "arc6502.inc"
 %include "arcqbs.inc"
 %include "arcart.inc"
@@ -2411,8 +2469,8 @@ ar_l5:      db 'Arrows: move    Space: fire', 0
 ar_l6:      db 'Esc: back here, the game held', 0
 ar_l7:      db 0
 ar_l8:      db 'Game > Reset: power the board off', 0
-TOASTSTR ar_s_vgaonly, 'Pac-Man needs a VGA'
-TOASTSTR ar_s_qbvga, 'Q*bert needs a VGA'
+TOASTSTR ar_s_vgaonly, 'Pac-Man needs VGA/MCGA'
+TOASTSTR ar_s_qbvga, 'Q*bert needs VGA/MCGA'
 
 ; One line for every game's owner, not one per machine: the card is sized to
 ; the window's content box (os88ui_about_d clamps), and the list of boards
@@ -2727,6 +2785,31 @@ AR_VAR ar_fsi, FSI_SIZE
 AR_VAR ar_bx, 2                     ; the 8080 board's wiring (X_*)
 AR_VAR ar_cfirst, 2                 ;   ...its speaker cues' first
 AR_VAR ar_cmode, 1                  ; a colour board on VGA: its cells' colours
+AR_VAR ar_m11, 1                    ; 1: Invaders on an MCGA's mode 11h (39.35.5)
+AR_VAR ar_m11win, 2                 ;   ...its window over A000, kept
+AR_VAR ar_m11seg, 2                 ;   ...and the segment or selector it is
+AR_VAR ar_m13, 1                    ; 1: Pac-Man / Q*bert on mode 13h (arc13.inc)
+AR_VAR ar_ovrow, AR_OVC + 2         ; the pause box's row, before it is pixels
+AR_VAR a13_per, 2                   ; the 13h picture: a pattern's period,
+AR_VAR a13_tr, 36 * 8               ;   each tile row's place and pattern,
+AR_VAR a13_nt, 256                  ;   the nibble -> pixels table,
+AR_VAR a13_t, 2                     ;   and a_put's walk: the tile row,
+AR_VAR a13_tleft, 2
+AR_VAR a13_pt, 2
+AR_VAR a13_dst0, 2
+AR_VAR a13_orow, 2
+AR_VAR a13_nrow, 1
+AR_VAR a13_pat, 2
+AR_VAR a13_dl, 2
+AR_VAR a13_pl, 2                    ;   the box (arc13.inc a13_put's inputs)
+AR_VAR a13_shseg, 2
+AR_VAR a13_tw, 2
+AR_VAR a13_bx, 2
+AR_VAR a13_by, 2
+AR_VAR a13_bw, 2
+AR_VAR a13_bh, 2
+AR_VAR a13_xd, 2
+AR_VAR a13_dst, 2
 AR_VAR ar_cbase, 2                  ;   ...the colour map in the ROM part
 AR_VAR ar_cred, 1                   ;   ...the screen turned red
 AR_VAR ar_cstate, 1                 ;   ...the two, as last drawn

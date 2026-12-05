@@ -14,8 +14,8 @@ Q*bert, whose CPU is an 8088 already, so its program runs as it is.
     Sea Wolf                Midway (1976): sink the ships through the
                             periscope.
     Q*bert                  Gottlieb (1982), its own 8088 program. VGA
-                            only.
-    Pac-Man                 Namco's Z80 board (1980). VGA only: a
+                            or MCGA only.
+    Pac-Man                 Namco's Z80 board (1980). VGA or MCGA: a
                             frame or two a second on an XT, most of
                             its speed on a 16 MHz 286.
 
@@ -56,7 +56,7 @@ not found when you play it, ARCADE says so - "QBERT.ROM: not found", or
 THE CABINET
 -----------
 Open ARCADE.O88: a cabinet with every game in a list, each marked READY,
-ROM NEEDED or NEEDS VGA. Up and Down (or a click, or a game's first
+ROM NEEDED or VGA OR MCGA. Up and Down (or a click, or a game's first
 letter) choose one; its card says how it is played. The first time you
 leave a game, ARCADE keeps a picture of its screen, and shows it there
 from then on (as <SET>.PIC beside the .ROM).

@@ -86044,6 +86044,54 @@ desktop ink on an MCGA (mode 11h's foreground is a palette entry, not 3D9h on
 every MCGA); `VID_MCGA` in a two-display arrangement; and the MCGA as anything
 on `kern_small`, which keeps it in mode 6.
 
+#### 39.35.5 ARCADE on an MCGA (F3, refusal R21)
+
+"Needs a VGA" is true of ARCADE's PLANAR renderer (mode 12h, four planes
+through the Sequencer's map mask), and of nothing else in it. An MCGA runs
+every one of the games, each on the cheapest surface that is correct, and
+NOTHING on that path writes 3C4h, 3CEh or 3C0h. The surface is chosen from
+`OSAPI_FSX_CAPS`' answer (DL = `VID_MCGA`, mask 0x004F), never from a guess:
+
+| game | on a VGA (unchanged) | on an MCGA |
+|---|---|---|
+| Pac-Man | `FSXM_VGA12`, 448 x 432 | **`FSXM_VGA13`**: 224 x 200 chunky at column 48; the portrait's 288 rows into 200 (a source row is kept when it begins a new output row, 25 of every 36), the 16 colours straight into DAC registers 0-15 |
+| Q\*bert | `FSXM_VGA12`, 480 x 480 | **`FSXM_VGA13`**: 240 x 200 at column 40; 256 rows into 200 (25 of 32), the board's 16 colours into DAC 0-15 |
+| the Space Invaders boards | `FSXM_VGA12` + cellophane; Hercules; CGA640 | **a same-mode bracket on mode 11h**: no `OSAPI_FSX_MODE`, A000:0000 as a 640 x 480 1bpp linear plane (stride 80), the VGA's own 448 x 432 geometry in plane 0 without its colour overlay (the card has one plane and 2 colours). CGA640 stays the answer when the user has switched the desktop to mode 6 (`OSAPI_VIDEO` DL = `VID_CGA`) |
+
+**Why 13h and not 640 x 480 mono for the two portrait games.** Both are weighed,
+and the colour surface wins on what the games ARE. Q\*bert's play is cube
+colours changing and Pac-Man's four ghosts are told apart by colour; 1bpp
+would need a dither of 16 palette entries that collapses cubes of like
+luminance. Mode 13h's 200 rows are fewer than either screen, so the picture is
+SQUASHED vertically (0.69 and 0.78) rather than cropped: nothing the player
+must see goes off the glass and there is no scroll to follow. A 320 x 200
+mode is shown on a 4:3 monitor with pixels 1.2 times as tall as wide, which
+already stretches a row to 1.2, so the squash lands within 17% of the
+cabinet's proportions for Pac-Man (0.69 x 1.2 = 0.83) and within 7% for
+Q\*bert (0.78 x 1.2 = 0.94). The cost is that a one-pixel line of a tile can
+be one of the dropped rows; a pellet (two rows) never loses both.
+
+**The surface is `FSXM_VGA13`'s, as §39.35 already says it is**: A000, 320 x
+200, stride 320, linear, ONE page, a working DAC. There is no page flip, so
+each frame composes the changed boxes in RAM (ARCADE-SPEC 7.7, 10.4) and
+writes only the 8-pixel groups whose four plane bytes differ from a SHADOW of
+the glass kept in the same layout (a word pair a group), after the board's
+own frame clock. `OSAPI_FSX_WAIT`/`FSXW_VSYNC` is not used: the games run
+on the PC's clock (ARCADE-SPEC 5) and a retrace wait on a machine that is
+already late is a frame lost. The pause box, drawn in 1bpp bytes, is
+expanded to chunky pixels on this surface.
+
+**A same-mode bracket and the segment**: ARCADE asks `OSAPI_SEG` `SEG_WIN`
+for physical paragraph A000 before the bracket (so it is a selector on
+`kern_mega` and the paragraph itself everywhere else) and builds the
+`FSI_*` block itself; mode 11h has no `FSXM_*` id. The bracket is the
+desktop's own mode, so the leave is the desktop's repaint and no mode set.
+
+**The launcher's refusal is the fact**: `NEEDS VGA` is shown only when the
+display can set neither `FSXM_VGA12` nor `FSXM_VGA13` - a plain CGA, an EGA, a
+Hercules - and says `VGA OR MCGA`. `kern_small` runs a VGA or an MCGA as a
+CGA (§39.27, §39.35) and answers neither mode, so it keeps the refusal there.
+
 ## 40. apps/fractal — the progressive renderer and its restore cache
 
 The reference §20.6 worker, and the first shipped package whose window is

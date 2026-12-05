@@ -6022,6 +6022,20 @@ SOAK = [
     Row("arcfacecga", "soak", py("tests/arcface.py", "--machine", "os8088_5150_cga_gla"), 14.0,
         "ARCADE's frontend (ARCADE-SPEC 11) on MartyPC's CGA 5150 (the compact layout): opening is a look - every game's state read out of the package, Pac-Man and Q*bert NEEDS VGA; Down, End, Home, a letter and a click move the selection, ADD ROMS opens the chooser; a move redraws with no pixel changed twice (m.flicker); the incremental face is pixel for pixel a whole repaint; Space Invaders played and left gets its picture, INVADERS.PIC written. Red (120 rows) when a move did not redraw the row it left",
         needs=("marty",), wants=("build/arcade720.img", "build/arcade.o88", "build/os8088-360.img")),
+    Row("arcademcga", "soak", py("tests/arcademcga.py"), 240.0,
+        "ARCADE plays on an MCGA (SPEC.md 39.35.5, ARCADE-SPEC 4.7, 7.7.1, "
+        "10.4.1) on QEMU's VGA under a VIDEO=mcga kernel (private tree; "
+        "OSAPI_FSX_CAPS answers 0x004F there): Pac-Man and Q*bert each in "
+        "FSXM_VGA13 ([fsx_cur] = 6) - the maze's blue, Pac-Man's yellow and "
+        "the pause box on a 640x400 dump, the pyramid's four colours, each "
+        "inside its columns - and Space Invaders in a same-mode bracket on "
+        "mode 11h ([fsx_cur] = FFh, 640x480, the desktop under it cleared), "
+        "every game left with Esc to the launcher and the desktop back. "
+        "The disk is `make arcadedisk`'s: the user's ROMs, fetched, never "
+        "committed. Red with ar_play's mask back to VGA12 alone: no bracket "
+        "for Pac-Man and Q*bert",
+        needs=("qemu", "nasm"), serial=True, timeout=600,
+        wants=("build/arcade720.img", "build/arcade.o88")),
     Row("arcopt", "soak", py("tests/arcopt.py"), 22.0,
         "ARCADE's settings, scores, pause and help (ARCADE-SPEC 12) on MartyPC's "
         "VGA XT: SETTINGS turns Space Invaders' BASES to 5, kept in ARCADE.DAT and "

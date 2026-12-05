@@ -153,17 +153,17 @@ af_vga:     db 0, 0, 0, 0, 0, 1, 1, 1
 
 af_s_ready: db 'READY', 0
 af_s_norom: db 'ROM NEEDED', 0
-af_s_novga: db 'NEEDS VGA', 0
+af_s_novga: db 'VGA OR MCGA', 0
 af_tags:    dw af_s_ready, af_s_norom, af_s_novga, af_s_novga
 af_s_play:  db 'PRESS ENTER TO PLAY', 0
 af_s_add:   db 'ADD ITS ROM SET', 0
-af_s_vga:   db 'NEEDS A VGA DISPLAY', 0
+af_s_vga:   db 'NEEDS VGA OR MCGA', 0
 af_hints:   dw af_s_play, af_s_add, af_s_vga, af_s_vga
 af_s_cnt:   db 'READY '
 af_s_cntn:  db '0 OF '
 af_s_cntt:  db '0', 0
 TOASTSTR af_s_tnorom, 'Arcade: add its ROM set'
-TOASTSTR af_s_tnovga, 'Arcade: it needs VGA'
+TOASTSTR af_s_tnovga, 'Arcade: needs VGA/MCGA'
 af_s_pic:   db 'XXXXXXXX.PIC', 0, 0, 0
 
 ; =============================================================================
@@ -322,8 +322,8 @@ af_disp:
 ; kept with it. AX, BX, CX, DX spent
 af_vgamark:
     mov bx, [ar_win]
-    mov dx, 1 << FSXM_VGA12
-    call fsxw_pick                  ; AX: 0 = no VGA on the machine
+    mov dx, (1 << FSXM_VGA12) | (1 << FSXM_VGA13)   ; 12h, or an MCGA's 13h
+    call fsxw_pick                  ; AX: 0 = neither on the machine
     xor bx, bx
 .v:
     cmp bl, [af_n]
