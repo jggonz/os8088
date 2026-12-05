@@ -111,11 +111,24 @@ PATS = {
         "track":  (0x00, 0x00, 0x04, 0x00),
         "vtrack": (0x00, 0x14, 0x00, 0x00),
     },
+    # mode 0Dh: a Regulus-16 ROLE by row & 3 (the planar bar is a colour a
+    # row: a pattern across a row would cost a mask a byte). The LO layout's
+    # names, so its records serve both; "mag" is the target's colour, orange
+    "p16": {
+        "cyan":   ("cyan",) * 4,
+        "white":  ("white",) * 4,
+        "mag":    ("orange",) * 4,
+        "segw":   ("white", "white", "white", "grey1"),    # a segmented gauge
+        "track":  ("black", "black", "grey1", "black"),
+        "vtrack": ("black", "steel1", "black", "black"),
+    },
 }
 # text colour combos: Hercules an XOR byte; CGA (fg, bg) 2-bit colours
 COMBOS = {
     "herc": [("norm", 0x00), ("inv", 0xFF)],
     "cga": [("cyan", (1, 0)), ("white", (3, 0)), ("mag", (2, 0)), ("inv", (0, 1))],
+    "p16": [("cyan", ("cyan", "black")), ("white", ("white", "black")),
+            ("mag", ("orange", "black")), ("inv", ("black", "cyan"))],
 }
 # the scanner's dot: front (the enemy ahead of the nose) and back, as rows of
 # pixels ('#'), coloured. Hercules distinguishes them by SHAPE (solid, ring),
@@ -123,6 +136,7 @@ COMBOS = {
 DOTS = {
     "herc": [(["######", "######", "######"], 1), (["######", "#....#", "######"], 1)],
     "cga": [(["###", "###", "###"], 3), (["###", "#.#", "###"], 2)],
+    "p16": [(["###", "###", "###"], "yellow"), (["###", "#.#", "###"], "red2")],
 }
 
 
@@ -425,6 +439,23 @@ def pixel_value(adapter, m, x, y):
     return RT.ROLE[role]
 
 
+def logical_rows(c):
+    """p16: a role a pixel, every row (what instrument_values draws into)."""
+    return [bytearray(pixel_value("p16", m, x, y) for x, m in enumerate(c.px[y]))
+            for y in range(c.h)]
+
+
+def planes_of(rows, stride=40):
+    """p16's logical rows -> four lists of card rows, a plane each."""
+    planes = [[bytearray(stride) for _ in rows] for _ in range(4)]
+    for y, r in enumerate(rows):
+        for x, v in enumerate(r):
+            for p in range(4):
+                if v >> p & 1:
+                    planes[p][y][x >> 3] |= 0x80 >> (x & 7)
+    return planes
+
+
 def card_rows(adapter, c):
     """[row][byte]: the screen in card byte order (no banks), every row.
     For p16, four lists of rows (one per plane)."""
@@ -587,10 +618,17 @@ def font():
     return g
 
 
+def vbar_bytes(adapter, i):
+    """A gauge's width: card bytes, but in PIXELS on mode 0Dh, whose gauge is
+    a span a row like a bar's (the LO layout's gauges are CGA bytes, 4 pixels,
+    and not on an 8-pixel byte)."""
+    return i["w"] * 4 if adapter == "p16" else i["w"]
+
+
 def scan_box(adapter, s):
     """The scanner's save box: bytes and rows a dot can ever touch."""
     A = ADAPTERS[adapter]
-    ppb = 8 // A["bpp"]
+    ppb = 8 if adapter == "p16" else 8 // A["bpp"]
     dh = max(len(d[0]) for d in DOTS[adapter])
     dw = max(len(d[0][0]) for d in DOTS[adapter])
     px0 = s["x"] - s["len"] - dw
@@ -623,6 +661,7 @@ def emit(outdir):
          "TS_MSG equ %d" % TS_MSG, "TS_FPS equ %d" % TS_FPS,
          "RP_MAXINST equ 16", "RP_TEXTMAX equ 22"]
     sizes = {}
+    L.append("%ifndef VID_P16                     ; VID's (VP assembles rp_p16 alone)")
     for adapter, fmt in (("herc", 1), ("cga", 2)):
         A = ADAPTERS[adapter]
         c, inst, labels = build(adapter)
@@ -700,16 +739,76 @@ def emit(outdir):
         L.append("%s_art:" % pfx)
         for i in range(0, len(stream), 24):
             L.append("    db " + ", ".join(str(b) for b in stream[i:i + 24]))
-    # the planar asset: generated now, drawn later (VID's planar present is a stub)
-    c, inst, labels = build("p16")
-    planes = card_rows("p16", c)
+    L.append("%else")
+    # mode 0Dh (VP, REGULUS-SPEC 8.3, 13): the same records; the art is four
+    # plane streams one after another (rrvp.asm expands each with the map
+    # mask and read map select on its plane), patterns and combinations are
+    # roles, a dot's fill is its role
+    adapter = "p16"
+    A = ADAPTERS[adapter]
+    c, inst, labels = build(adapter)
+    # text sits on an 8-pixel byte here (the LO layout places it on CGA's 4):
+    # the nearest
+    for i in inst:
+        if i["type"] == IT_TEXT:
+            i["x"] = (i["x"] + 4) // 8 * 8
+    labels = [((x + 4) // 8 * 8, y, cmb, t) for x, y, cmb, t in labels]
+    lrows = logical_rows(c)
+    instrument_values(adapter, inst, ZERO, lrows, {})
+    planes = planes_of(lrows, A["stride"])
+    pfx = "rp_p16"
+    pnames = list(PATS[adapter])
+    cnames = [n for n, _ in COMBOS[adapter]]
+    scan = [i for i in inst if i["type"] == IT_SCAN][0]
+    sbx, sby, sbw, sbh = scan_box(adapter, scan)
+    assert 4 * sbw * sbh <= SCAN_SAVE_P16, (adapter, sbw, sbh)
+    L.append("%s:" % pfx)
+    L.append("    dw %s_art, %s_inst, %s_lab, %s_pat, %s_cmb, %s_dot" % ((pfx,) * 6))
+    L.append("    dw %d, %d, %d, %d" % (sbx, sby, sbw, sbh))
+    L.append("    db %d, %d, %d, %d" % (len(inst), 3, 1, A["stride"]))
+    L.append("    dw %d, %d" % A["view"][:2])
+    L.append("%s_inst:" % pfx)
+    for i in inst:
+        t = i["type"]
+        if t in (IT_HBAR, IT_VBAR):
+            aux = i["h"] if t == IT_HBAR else vbar_bytes(adapter, i)
+            rec = (t, i["src"], i["x"], i["y"], i["len"], aux,
+                   pnames.index(i["fill"]), pnames.index(i["track"]))
+        elif t == IT_TEXT:
+            assert i["x"] % 8 == 0, (adapter, i)
+            rec = (t, i["src"], i["x"], i["y"], TEXTLEN[i["src"]], cnames.index(i["combo"]), 0, 0)
+        else:
+            rec = (t, 0, i["x"], i["y"], i["len"], i["ry"], 0, 0)
+        L.append("    db %d, %d\n    dw %d, %d, %d\n    db %d, %d, %d, 0" % rec)
+    L.append("%s_lab:" % pfx)
+    for x, y, cmb, text in labels:
+        assert x % 8 == 0, (adapter, text)
+        L.append("    dw %d, %d\n    db %d, %d, '%s'" % (x, y, cnames.index(cmb), len(text), text))
+    L.append("    dw 0FFFFh")
+    L.append("%s_pat:" % pfx)
+    for n in pnames:
+        L.append("    db %s    ; %s" % (", ".join(str(RT.ROLE[r]) for r in PATS[adapter][n]), n))
+    L.append("%s_cmb:" % pfx)                 # db fg, bg
+    for n, (fg, bg) in COMBOS[adapter]:
+        L.append("    db %d, %d    ; %s" % (RT.ROLE[fg], RT.ROLE[bg], n))
+    L.append("%s_dot:" % pfx)
+    for rows_, col in DOTS[adapter]:
+        assert len(rows_) <= 5 and len(rows_[0]) <= 8
+        data = [sum(0x80 >> k for k, ch in enumerate(r) if ch == "#") for r in rows_]
+        data += [0] * (5 - len(data))
+        L.append("    db %d, %d, %d, %s" % (len(rows_), len(rows_[0]), RT.ROLE[col],
+                                             ", ".join("0x%02X" % b for b in data)))
+    L.append("%s_art:" % pfx)
     blob = bytearray()
     for p in range(4):
-        s = encode(planes[p], view_keep_out("p16"))
-        blob += struct.pack("<H", len(s)) + s
-    with open(os.path.join(outdir, "rrpanel_p16.bin"), "wb") as f:
-        f.write(blob)
+        st = encode(planes[p], view_keep_out(adapter))
+        dec, used = decode(st, A["stride"], A["h"])
+        assert used == len(st) and dec == planes[p], (adapter, p)
+        blob += st
+    for i in range(0, len(blob), 24):
+        L.append("    db " + ", ".join(str(b) for b in blob[i:i + 24]))
     sizes["p16"] = len(blob)
+    L.append("%endif")
     L.append("; sizes: " + ", ".join("%s %d" % kv for kv in sorted(sizes.items())))
     path = os.path.join(outdir, "rrpanel.inc")
     with open(path + ".tmp", "w") as f:
@@ -726,6 +825,7 @@ CGA_RGB = RT.CGA_RGB
 DAC_RGB = [tuple(v * 255 // 63 for v in rgb) for rgb in RT.DAC]
 
 SCAN_SAVE = 1408     # rrvid's vid_scan: the scanner's saved background
+SCAN_SAVE_P16 = 1600  # rrvp's: four planes of it
 ZERO = dict(speed=(0, 1), energy=(0, 1), shield=(0, 1), hull=(0, 1), eshield=(0, 1),
             ehull=(0, 1), text=" " * 24, dot=None)
 SAMPLE = dict(speed=(1900, 3100), energy=(260, 400), shield=(55, 180), hull=(120, 120),
@@ -736,17 +836,23 @@ SAMPLE = dict(speed=(1900, 3100), energy=(260, 400), shield=(55, 180), hull=(120
 def instrument_values(adapter, inst, s, rows, glyphs):
     """Draw the instruments into card rows the way rrvid.asm draws them."""
     A = ADAPTERS[adapter]
-    ppb = 8 // A["bpp"]
+    p16 = adapter == "p16"
+    ppb = 8 if p16 else 8 // A["bpp"]
     bpp = A["bpp"]
     pats = list(PATS[adapter].values())
 
     def setpx(x, y, v):
+        if p16:                     # (logical rows: a role a pixel)
+            rows[y][x] = v
+            return
         b = x // ppb
         sh = 8 - bpp * (x % ppb + 1)
         mask = ((1 << bpp) - 1) << sh
         rows[y][b] = (rows[y][b] & ~mask) | ((v << sh) & mask)
 
     def patpx(p, x, y):
+        if p16:
+            return RT.ROLE[pats[p][y & 3]]
         b = pats[p][y & 3]
         sh = 8 - bpp * (x % ppb + 1)
         return (b >> sh) & ((1 << bpp) - 1)
@@ -768,6 +874,10 @@ def instrument_values(adapter, inst, s, rows, glyphs):
             p = list(PATS[adapter])
             for y in range(i["y"], i["y"] + i["len"]):
                 fill = y >= i["y"] + i["len"] - L
+                if p16:
+                    for x in range(i["x"], i["x"] + vbar_bytes(adapter, i)):
+                        setpx(x, y, patpx(p.index(i["fill"] if fill else i["track"]), x, y))
+                    continue
                 for xb in range(i["x"] // ppb, i["x"] // ppb + i["w"]):
                     rows[y][xb] = pats[p.index(i["fill"] if fill else i["track"])][y & 3]
         elif t == IT_TEXT:
@@ -783,6 +893,8 @@ def instrument_values(adapter, inst, s, rows, glyphs):
             spr, col = DOTS[adapter][0 if front else 1]
             px = i["x"] + int(dx * i["len"]) - len(spr[0]) // 2
             py = i["y"] + int(dy * i["ry"]) - len(spr) // 2
+            if p16:
+                col = RT.ROLE[col]
             for r, line in enumerate(spr):
                 for k, ch in enumerate(line):
                     if ch == "#":
@@ -800,6 +912,10 @@ def draw_text(adapter, rows, x, y, text, combo, glyphs):
             bits = g[r]
             if adapter == "herc":
                 rows[y + r][x // 8 + k] = bits ^ cmb
+            elif adapter == "p16":
+                fg, bg = cmb
+                for q in range(8):
+                    rows[y + r][x + k * 8 + q] = RT.ROLE[fg if bits >> (7 - q) & 1 else bg]
             else:
                 fg, bg = cmb
                 for q in range(8):

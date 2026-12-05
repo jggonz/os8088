@@ -292,7 +292,9 @@ def shade_of(d):
 
 
 # =====================================================================
-# Regulus-16: the palette of roles. VGA DAC 6-bit RGB.
+# Regulus-16: the palette of roles. VGA DAC 6-bit RGB. A role's INDEX is the
+# pixel value in mode 0Dh: black is 0 and white 15, so a plain byte written to
+# all four planes (the graphics controller at rest, REGULUS-SPEC 8.3) is white.
 # =====================================================================
 
 ROLES = [
@@ -300,7 +302,7 @@ ROLES = [
     ("grey1",       (17, 18, 21)),
     ("grey2",       (31, 32, 35)),
     ("grey3",       (46, 47, 49)),
-    ("white",       (63, 63, 63)),
+    ("violet2",     (45, 26, 60)),
     ("steel1",      (10, 18, 33)),
     ("steel2",      (24, 37, 56)),
     ("red1",        (36, 5, 5)),
@@ -311,7 +313,7 @@ ROLES = [
     ("green2",      (20, 57, 22)),
     ("cyan",        (18, 56, 62)),
     ("violet1",     (24, 9, 36)),
-    ("violet2",     (45, 26, 60)),
+    ("white",       (63, 63, 63)),      # 15: a byte written to all four planes
 ]
 ROLE = {n: i for i, (n, _) in enumerate(ROLES)}
 DAC = [rgb for _, rgb in ROLES]
@@ -479,7 +481,8 @@ def _geom(name, fmt, screen, view, origin, aspect, png_scale):
     fx = fy / aspect                       # aspect = pixel width / height
     fx16, fy16 = rnd(fx * 16), rnd(fy * 16)
     bpp = {"1bpp": 1, "2bpp": 2, "planar16": 4}[fmt]
-    stride = w * bpp // 8 if fmt != "planar16" else w // 8
+    # planar16 draws on the CARD (REGULUS-SPEC 8.3): its stride is the card's
+    stride = w * bpp // 8 if fmt != "planar16" else screen[0] // 8
     return dict(name=name, fmt=fmt, screen=screen, w=w, h=h, origin=origin,
                 stride=stride, fx16=fx16, fy16=fy16, F7x=fx16 << 3, F7y=fy16 << 3,
                 aspect=aspect, png_scale=png_scale)
@@ -595,6 +598,11 @@ def emit(d):
     L += _rows("rr_dot_cga", "db", DOT_CGA, per=8)
     with open(os.path.join(d, "rrinks.inc"), "w") as f:
         f.write("\n".join(L) + "\n")
+    L = list(hdr)                   # VP's (REGULUS-SPEC 8.3): the palettes alone
+    L += _rows("rr_pal_dac", "db", [c for rgb in DAC for c in rgb], per=12)
+    L += _rows("rr_pal_ega", "db", EGA_PALREG)
+    with open(os.path.join(d, "rrpal.inc"), "w") as f:
+        f.write("\n".join(L) + "\n")
     L = list(hdr)
     L.append("; geometry record: w, h, stride, origin x, origin y, fx16, fy16, F7x, F7y")
     for k, g in ADAPTERS.items():
@@ -603,7 +611,7 @@ def emit(d):
             g["fx16"], g["fy16"], g["F7x"], g["F7y"]))
     with open(os.path.join(d, "rrgeom.inc"), "w") as f:
         f.write("\n".join(L) + "\n")
-    print("rrtables: wrote rrtables.inc, rrinks.inc, rrgeom.inc in", d)
+    print("rrtables: wrote rrtables.inc, rrinks.inc, rrpal.inc, rrgeom.inc in", d)
 
 
 def dump():

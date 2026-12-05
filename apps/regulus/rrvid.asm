@@ -8,12 +8,11 @@
 ; one a frame at most, when their values move (rrvidhud.inc, REGULUS-SPEC 13).
 ;
 ;   Hercules  FSXM_HERC    720x348 1bpp, 4 banks   view 448x208, 56 bytes a row
-;   CGA, EGA  FSXM_CGA320  320x200 2bpp, 2 banks   view 256x128, 64 bytes a row
-;   VGA       FSXM_VGA0D   320x200 planar          view 256x128, 32 bytes a row
+;   CGA       FSXM_CGA320  320x200 2bpp, 2 banks   view 256x128, 64 bytes a row
 ;
-; THE PLANAR PATH IS A STUB: one visible page, COMPOSE read as a 1bpp mask and
-; written to all four planes (white on black). The planar core draws into the
-; hidden page and flips (kernel item K3a); nothing here is that yet.
+; A VGA or an EGA with mode 0Dh gets VP (rrvp.asm) in this slot instead: the
+; door loads it in VID's place (REGULUS-SPEC 8.3). Anything else with a
+; CGA-compatible mode takes the CGA row here.
 ;
 ; A module calls no OSAPI_*: os88api.inc is here for the FSI_*, FSXM_* and
 ; VID_* constants, and tools/rrbudget.py fails the build on a kernel call.
@@ -72,11 +71,6 @@ vid_pick:
     shl bx, cl
     test bp, bx
     jz .l                           ; the kernel does not offer it here
-    cmp al, FSXM_VGA0D
-    jne .ok
-    cmp dx, VID_VGA                 ; (an EGA takes the CGA path for now)
-    jne .l
-.ok:
     or di, di
     jz .take
     dec di
@@ -87,7 +81,7 @@ vid_pick:
 .none:
     stc
     retf
-vid_cand:   db FSXM_VGA0D, FSXM_HERC, FSXM_CGA320, 0FFh
+vid_cand:   db FSXM_HERC, FSXM_CGA320, 0FFh
 
 ; RRV_V_SETUP - the mode is set and the screen is clear. DX:SI -> the FSI_*
 ; block. Fills the geometry record in OUR context block (the spine copies it
@@ -156,7 +150,7 @@ vid_setup:
 .nf:
     shr al, 1                       ; 1, 2, 4 banks -> a shift of 0, 1, 2
     mov [vid_bsh], al
-    mov word [G(RRG_RSVD)], 0
+    mov word [G(RRG_PSTEP)], 0      ; one page
     cmp word [G(RRG_VH)], VID_VH_MAX
     ja .bad
     ; the row table: card offset of each view row's first byte
@@ -242,7 +236,7 @@ vid_lineoff:
 ; cells through CS (a module's CS is its DS). A rectangle costs its setup
 ; once and a row loop picked by the card's interleave (vid_rowt), a whole
 ; number of WORDS a line: the Hercules' four banks of 90 and the CGA's two of 80 step in
-; registers, anything else (VID's planar stub) goes through the row table.
+; registers, anything else goes through the row table.
 vid_present:
     cmp byte [G(RRG_MODE)], RRG_NOMODE
     je .out
@@ -466,8 +460,6 @@ vid_geo:
     dw 136, 16, 448, 208, 56, 448, 289, 17
     db FSXM_CGA320, RRF_2BPP
     dw 32, 8, 256, 128, 64, 256, 213, 8
-    db FSXM_VGA0D, RRF_PLANAR16
-    dw 32, 8, 256, 128, 32, 256, 213, 4
     db 0FFh
 
 %include "rrvidhud.inc"

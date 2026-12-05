@@ -23,8 +23,9 @@
 ; R3D's and VID's and never touched here), opaque, from a 1bpp row buffer: a
 ; screen is drawn whole when it is entered and afterwards only what changed
 ; (a selection, the blinking prompt, a message). Hercules (1bpp, 4 banks),
-; CGA (2bpp, 2 banks) and VID's planar stub (taken as 1bpp, one bank: the
-; kernel's map mask writes all four planes) are one code path.
+; CGA (2bpp, 2 banks) and VP's mode 0Dh (taken as 1bpp, one bank, on both
+; display pages: REGULUS-SPEC 8.3, 15.2; the
+; graphics controller at rest writes all four planes) are one code path.
 ;
 ; A module calls no OSAPI_*: os88api.inc is here for FERR_*.
 ; =============================================================================
@@ -1317,6 +1318,15 @@ sh_lineoff:
     add di, ax
     ret
 
+; sh_page2 - ES = the second display page (RRG_VSEG + RRG_PSTEP)
+sh_page2:
+    push ax
+    mov ax, [G(RRG_VSEG)]
+    add ax, [G(RRG_PSTEP)]
+    mov es, ax
+    pop ax
+    ret
+
 ; sh_cellx - DI += DX cells. Clobbers AX
 sh_cellx:
     mov ax, dx
@@ -1328,12 +1338,23 @@ sh_cellx:
     ret
 
 ; sh_clr - AX = the first row, CX = rows, DX = the first cell, BX = cells:
-; black
+; black. On a mode that flips (RRG_PSTEP, REGULUS-SPEC 8.3) on both pages.
 sh_clr:
+    mov es, [G(RRG_VSEG)]
+    cmp word [G(RRG_PSTEP)], 0
+    je sh_clr1
+    push ax
+    push cx
+    push dx
+    call sh_clr1
+    pop dx
+    pop cx
+    pop ax
+    call sh_page2
+sh_clr1:
     or bx, bx
     jz .x
     jcxz .x
-    mov es, [G(RRG_VSEG)]
 .r:
     push ax
     push cx
@@ -1359,8 +1380,24 @@ sh_clr:
 ; sh_put - one row: AX = y, DX = the first cell, CX = cells, SI -> the INK
 ; mask (a bit a pixel), BP -> a second ink's mask (0 = none). Each pixel is
 ; sh_ink where the first is set, else sh_ink2 where the second is, else the
-; paper. Clobbers every register but DS
+; paper. Clobbers every register but DS. Both pages on a mode that flips.
 sh_put:
+    mov es, [G(RRG_VSEG)]
+    cmp word [G(RRG_PSTEP)], 0
+    je sh_put1
+    push ax
+    push cx
+    push dx
+    push si
+    push bp
+    call sh_put1
+    pop bp
+    pop si
+    pop dx
+    pop cx
+    pop ax
+    call sh_page2
+sh_put1:
     push cx
     push dx
     call sh_lineoff
@@ -1368,7 +1405,6 @@ sh_put:
     call sh_cellx
     pop cx
     jcxz .x
-    mov es, [G(RRG_VSEG)]
     cld
 .cell:
     lodsb                           ; AL = the ink mask

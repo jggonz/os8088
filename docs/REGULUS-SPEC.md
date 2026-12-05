@@ -31,7 +31,8 @@ section 12) and Regulus-16's values. The recording's file is tools/rrsim.py's .R
 | the host probe | `tools/rrprobe.py` | reads the debug block and drives its mailbox on MartyPC |
 | the cockpit's art | `tools/rrpanel.py` | the cockpit's art SOURCE and its converter to per-adapter assets (section 13) |
 
-The modules so far: `rrvid.asm` (VID, slot V), `rr3d.asm` (R3D, slot W2:
+The modules so far: `rrvid.asm` (VID, slot V: Hercules and CGA), `rrvp.asm`
+(VP, slot V on a VGA or an EGA: section 8.3), `rr3d.asm` (R3D, slot W2:
 section 11), `rrflt.asm` (FLT, slot W1: section 12), `rrsnd.asm` (SND, slot
 S: section 14), `rrshl.asm` (SHL, slot M1: section 15) and `rrdbg.asm` (DBG,
 slot X1: section 16), which is loaded only when it is asked for.
@@ -241,6 +242,7 @@ flags.** A service never calls a module.
 | 15 | `RRSV_KEY` | - | AX = the oldest key queued for the mode module (int 16h's AX), 0 none (section 15.1) |
 | 16 | `RRSV_SETINP` | BX = an input word | every later TICK stage of this tick receives it (the demo, 15.3) |
 | 17 | `RRSV_INFO` | - | AX = the offset of the spine's INFO record (`RRI_*`, below) in its data segment (`RRC_SDS`). No kernel call |
+| 18 | `RRSV_PAGE` | AL = a display page | `OSAPI_FSX_PAGE`: that page on the glass once the retrace has latched it (SPEC.md 53.10); CF=1 refused (section 8.3) |
 
 The INFO record is what the spine learnt at the door and what it keeps for
 the debugger, read in place (`RRI_SIZE` 12 bytes):
@@ -392,6 +394,39 @@ The tenth of frames that cost most (the enemy filling the view) run at 10.2
 and 7.7. The target is 15 and 12; the raster and the present are what stand
 between, and the dust is 45,000 cycles of either.
 
+**Again with mode 0Dh (8.3)**, the same fight and the same host-stepped
+input on MartyPC's `os8088_xt_vga` (an XT at 4.77 MHz with a VGA), against
+the 5150 twins re-measured by the same script on the same tree (the CGA and
+Hercules columns moved since the table above: the frame-cost pass). VGA is
+VP's write-mode-3 path; "EGA" is its bit-mask path run on the same VGA
+(`RR_EGATEST`), which an EGA runs - MartyPC models no EGA:
+
+| stage | CGA | Hercules | VGA | EGA path |
+|---|---|---|---|---|
+| two simulation ticks | 15,143 | 15,167 | 15,098 | 15,144 |
+| `W1.FRAME` | 7,229 | 7,245 | 7,216 | 7,239 |
+| `W2.DRAW`: transform | 30,842 | 30,803 | 30,774 | 30,887 |
+| dust step | 19,707 | 19,864 | 19,758 | 19,550 |
+| erase | 16,027 | 23,263 | 14,257 | 14,212 |
+| dust plot | 2,464 | 2,499 | 3,028 | 3,531 |
+| raster | 144,959 | 194,108 | 139,209 | 160,351 |
+| lines | 16,986 | 23,263 | 16,630 | 19,289 |
+| dirty list (planar: the controller at rest) | 8,422 | 9,668 | 915 | 908 |
+| `V.PRESENT` (planar: the flip's retrace wait) | 37,172 | 56,551 | 36,458 | 35,633 |
+| `V.HUD` | 7,393 | 7,701 | 11,405 | 11,390 |
+| sound | 1,876 | 1,880 | 1,686 | 1,895 |
+| the spine, the keys, the mailbox | 13,436 | 13,845 | 13,395 | 13,564 |
+| **a frame** | **321,721** | **405,928** | **309,897** | **333,657** |
+| frames a second (mean frame; median; the heaviest tenth) | 14.7; 14.8; 11.9 | 11.5; 11.6; 8.9 | 15.3; 14.8; 13.3 | 14.1; 13.9; 11.4 |
+
+The CGA and Hercules frames are the base tree's to within 0.13% (321,652
+and 405,423 there): the planar path costs them four per-frame tests. The
+planar frame has no copy, and spends what the copy cost waiting for the
+retrace the flip latches on (a 70 Hz refresh: half of 14.3 ms on average);
+that wait is the lever left (a flip that did not wait, with the wait moved
+to R3D's first write, would buy it back: most of a frame's first 70,000
+cycles touch no page).
+
 ## 7. The module manager
 
 ### 7.1 Loading
@@ -437,7 +472,7 @@ never reads it.
 |---|---|
 | 0 `RRG_MODE` | db the `FSXM_*` id; `RRG_NOMODE` (FFh) before a mode is set |
 | 1 `RRG_FMT` | db `RRF_1BPP` 1, `RRF_2BPP` 2, `RRF_PLANAR16` 4 |
-| 2 `RRG_FLAGS` | db `RRGF_FLIP` = presents by page flip (never set yet) |
+| 2 `RRG_FLAGS` | db `RRGF_FLIP` 1 = presents by page flip; `RRGF_VGA` 2 = the card has write mode 3 and a DAC (clear on an EGA) |
 | 3 `RRG_GEN` | db bumped at every mode set |
 | 4 `RRG_VSEG` | dw the card's frame buffer segment |
 | 6 `RRG_SW`, 8 `RRG_SH`, 10 `RRG_SSTRIDE` | dw the screen in pixels, card bytes a row |
@@ -447,6 +482,7 @@ never reads it.
 | 22 `RRG_FX`, 24 `RRG_FY` | dw focal lengths in pixels; FY/FX is the pixel aspect |
 | 26 `RRG_VXB` | dw the view's origin in card bytes from a row's start |
 | 28 `RRG_BANKS`, 29 `RRG_PAGES` | db |
+| 30 `RRG_PSTEP` | dw paragraphs from one display page to the next when `RRGF_FLIP` (mode 0Dh: 1F4h, 8,000 bytes); 0 = one page |
 
 Wave 0's rows (start values; the combat plan's D3 tunes them):
 
@@ -454,12 +490,13 @@ Wave 0's rows (start values; the combat plan's D3 tunes them):
 |---|---|---|---|---|---|
 | Hercules | `FSXM_HERC` | 1bpp | 448x208 at (136, 16) | 56 | 448, 289 |
 | CGA, EGA | `FSXM_CGA320` | 2bpp | 256x128 at (32, 8) | 64 | 256, 213 |
-| VGA | `FSXM_VGA0D` | planar | 256x128 at (32, 8) | 32 | 256, 213 |
+| VGA, EGA | `FSXM_VGA0D` | planar | 256x128 at (32, 8) | 40 (the card's) | 256, 213 |
 
-**The planar path is a stub**: one visible page, and COMPOSE read as a 1bpp
-mask written to all four planes. The planar core will draw to the hidden
-page and flip, which needs kernel item K3a; `RRF_PLANAR16` then means "no
-COMPOSE pixels". An EGA takes the CGA row until K3a offers it mode 0Dh.
+The first two rows are VID's; the third is VP's (8.3), which the door loads
+into slot V in VID's place on a VGA or an EGA that offers mode 0Dh. On that
+row `RRF_PLANAR16` means **no COMPOSE pixels**: `RRG_VSTRIDE` is the card's
+stride and `RRG_VXB` the view's first byte in a row, because R3D draws
+straight onto the card.
 
 ### 8.2 COMPOSE and the dirty list
 
@@ -482,6 +519,61 @@ byte on its left as well (on its right at the view's left edge - the stride
 is even). That is harmless because COMPOSE holds the whole frame, so any
 byte of the view copies true; and VID steps the CGA's and the Hercules'
 interleave a bank cycle at a time, with no test a line.
+
+### 8.3 The planar present (VP, mode 0Dh)
+
+Mode 0Dh has eight 8,000-byte pages on a VGA and two on an EGA (SPEC.md
+53.4, 53.10). The game uses pages 0 and 1: segments `RRG_VSEG` and `RRG_VSEG`
++ `RRG_PSTEP` (1F4h). One is on the glass, the other is HIDDEN.
+
+- **COMPOSE carries no pixels and no list.** Its header holds VP's
+  `RRD_HSEG` (dw at 252: the hidden page's segment) and `RRD_DREW` (db at
+  254). R3D's `DRAW` draws the frame into `RRD_HSEG` and sets `RRD_DREW`;
+  VP's `PRESENT` then calls `RRSV_PAGE` for that page, makes the other page
+  the hidden one and clears `RRD_DREW`. A frame R3D did not draw (a pinned
+  packet already drawn, 11.2) is not flipped to, so the glass never goes
+  back a frame.
+- **Each page keeps its own history** (CLAUDE.md, *Damage history belongs to
+  each VRAM page*): R3D erases on the hidden page what IT showed - its
+  boxes, line pieces and dust from two frames ago - not last frame's. R3D
+  keeps two sets of that history and swaps them when `RRD_HSEG` is not the
+  page the live set belongs to. VP's instruments keep a cache set a page in
+  the same way, and redraw on the hidden page after the flip (13.3).
+- **Everything outside the view is on both pages.** VP puts the cockpit art
+  on page 0 and copies it to page 1 with write mode 1 at the mode set; SHL
+  draws its screens at `RRG_VSEG` and again at `RRG_VSEG` + `RRG_PSTEP`
+  (15.2).
+- **The graphics controller's resting state** between verbs is write mode
+  0, read mode 0, set/reset disabled, bit mask FFh, map mask 0Fh, so a byte
+  written to the card is colour 15 (white) where its bits are set: SHL's
+  1bpp drawing needs nothing more. A verb that changes the state restores
+  it before it returns.
+- **Colour.** A pixel is a Regulus-16 role (`tools/rrtables.py`); white is
+  role 15 and black 0. On a VGA, VP sets the attribute controller's sixteen
+  palette registers to 0..15 and the DAC's first sixteen entries to
+  Regulus-16; on an EGA the palette registers take each role's nearest of
+  the card's sixteen (`rr_pal_ega`). A face's ink (material x 8 + shade) is
+  the role `rrtables.INK_P16` names: the models' materials ARE their 16-colour
+  palette, so no model carries a second one.
+- **The span.** A solid span's middle bytes are one `REP STOSB` with the
+  colour in set/reset: one write covers eight pixels in all four planes. Its
+  end bytes are masked: on a VGA in write mode 3 (the byte written is the
+  mask; the colour is set/reset), on an EGA through the bit mask register
+  (write mode 0). `RRGF_VGA` picks the path; the EGA one runs on a VGA too.
+- **D6, measured** (COMBAT-PLAN 2.1; MartyPC's cycle counter, 72 pinned
+  poses of the four ships at 150 m to 6 km, the raster stage fitted to
+  rrrender's counts): a VGA's row costs **476 cycles**, a middle byte 41, a
+  polygon 5,000 and an object's set-up 18,800; the EGA path's row **621**
+  (its three port writes) and its middle byte 57. The CGA core's row,
+  writing COMPOSE in RAM, is 472 and its middle byte 28 (over three times
+  as many). So the planar core's raster is the CGA one's within 4%, with no
+  copy after it, and **Tier A's colour is 16** (the 4-colour fallback is
+  not needed): a mean frame of 15.3 a second on the VGA, 14.1 on the EGA
+  path (6.4).
+- **Not yet run on kern_mega** (6.3): `RRSV_PAGE` is `OSAPI_FSX_PAGE`, and
+  whether the real-mode bracket's table keeps it is to be checked with
+  kern_mega's rows; R3D's planar path also patches its own call sites
+  through DS (11.3).
 
 ## 9. The debug block, the taps and the mailbox
 
@@ -597,9 +689,10 @@ in s2.14; an ink is `material * 8 + shade` (`tools/rrtables.py`).
 
 - For the same packet, COMPOSE's pixels and its dirty list are
   **byte-identical** to `rrrender.render(scene, adapter, prev)` on the
-  1bpp (Hercules) and 2bpp (CGA) formats. On VID's planar stub R3D draws its
-  1bpp core at 256x128, stride 32, with the planar16 focal lengths, and is
-  identical to `render` given that geometry.
+  1bpp (Hercules) and 2bpp (CGA) formats. On the planar format the VIEW of
+  the page R3D drew - four planes, 32 bytes a row, at `RRG_VXB` of each of
+  the view's rows - is byte-identical to `rrrender.planes(render(...))`
+  (there is no list: 8.3).
 - For a drawn packet R3D first ADVANCES its dust in place
   (`rrrender.advance`: the forward push, the roll, the turn, respawns from
   `RRSC_DSEED`, all integer and R3D's exactly) and writes the new dust and
@@ -637,7 +730,8 @@ in s2.14; an ink is `material * 8 + shade` (`tools/rrtables.py`).
   there).
 - **R3D writes its own code.** A face's four ink pattern bytes and the view
   width and stride are patched into the raster cores' immediates through
-  DS (a table operand instead costs about 15% of the row loop). That is
+  DS (and, at the mode set, the format's call sites: `r3_cpat`, the planar
+  path's spans, lines and walks) (a table operand instead costs about 15% of the row loop). That is
   correct wherever DS addresses the bytes CS runs - every real-mode
   bracket, which 6.3 asks for - and is the one thing R3D needs of a
   protected-mode bracket beyond the rest of the spine: a DS that is a
@@ -794,9 +888,9 @@ over 18 ticks (12.3).
 The 3D view is a rectangle of the screen (8.1); the rest is the cockpit: a
 canopy frame round the view with struts, side consoles, and a console below
 it. It is mostly static ART put on the card once at the mode set, and
-INSTRUMENTS that redraw only when what they show changes. Hercules and CGA
-draw it; the planar stub draws only the 8.1 frame (its asset is generated,
-13.2, and drawn when the planar core lands).
+INSTRUMENTS that redraw only when what they show changes. VID draws it on
+Hercules and CGA, VP in mode 0Dh (8.3) - the same instruments, the same
+source (`rrvidhud.inc`, assembled into both with `VID_P16` for VP).
 
 ### 13.1 The INSTRUMENT block (`RRSI_*`, at `RRSI` = 512 of SCENE)
 
@@ -841,8 +935,9 @@ reduction, the one the inks use. Mode 0Dh's asset is the role itself.
 format a header (`RPH_*`), the instrument records (`RPI_*`, 12 bytes), the
 static labels, the bar patterns, the text colour combinations, the
 scanner's two dot sprites, and the art STREAM; and
-`build/rrgen/rrpanel_p16.bin`, the four planes of the 16-colour asset (not
-yet shipped). The instruments' resting state (empty bars on their tracks,
+the planar format's records and art: four plane streams, each
+expanded with the map mask and read map select on its plane, so UP and ROW
+read the plane they write. The instruments' resting state (empty bars on their tracks,
 blank fields, no dot) is part of the art, so VID's caches start true.
 `--png` writes previews with sample values; `--selfcheck` decodes every
 stream again.
@@ -859,15 +954,16 @@ skipped:
 | UP | `11nnnnnn` r (n+1 <= 63) | n+1 bytes copied from the same columns r rows up |
 | ROW | `FF` r | at a row's start: the whole row is the row r up |
 
-The assets ride INSIDE VID's image (Hercules 3,314 bytes, CGA 1,066), so a
-real-mode bracket on kern_mega needs no file read to draw them (6.3).
+The assets ride INSIDE the module's image (VID: Hercules 3,314 bytes, CGA
+1,058; VP: mode 0Dh's four planes), so a real-mode bracket on kern_mega
+needs no file read to draw them (6.3).
 
 ### 13.3 The instruments and the HUD verb
 
 | kind | draws |
 |---|---|
 | `IT_HBAR` | a horizontal bar: length = value x len / maximum, the FILL pattern left of it, the TRACK right |
-| `IT_VBAR` | a vertical gauge, byte aligned, filling from the bottom |
+| `IT_VBAR` | a vertical gauge filling from the bottom: byte aligned on VID; on VP a span a row like a bar's, its width in pixels (`RPI_AUX`) |
 | `IT_TEXT` | a field: `TS_RANGE` ("1.23KM" below 10 km, "12.3KM" above), `TS_NAME`, `TS_MSG` (centred, 20 cells), `TS_FPS` ("nn.n", frames in the last 73 ticks x 5) |
 | `IT_SCAN` | the scanner: the enemy's unit direction (x, y) scaled to the disc, Elite's compass; a solid dot ahead, a ring behind |
 
@@ -900,6 +996,19 @@ budget is 8,000). A redraw, including the pass around it: a gauge 5,000-7,000, a
 horizontal bar 8,000-10,000, the range 6,500-9,500, the scanner
 10,000-12,000, the 20-cell message about 25,000 (a field changes a few
 cells; the message changes rarely).
+
+**VP (mode 0Dh)** runs the same pass on the HIDDEN page, right after the
+flip, with that page's caches: two sets of the 32-byte caches, and the
+round robin's place and the clean count for each, traded when the hidden
+page changes. A change of the block or the frame rate makes BOTH pages'
+counts stale, so a value that moves is drawn on each page in turn - two
+redraws, two frames apart. A bar is a colour a row (`rp_p16_pat`: a role by
+row & 3) through set/reset and the bit mask, a field a plane at a time
+through the map mask (each plane's byte is `(glyph AND fg^bg) XOR bg` of
+that plane), the scanner's background saved per plane. The cockpit is laid
+out by the LO layout with its text moved onto 8-pixel bytes. Measured with
+the frame (6.4): **11,400 cycles a frame** on average over the recorded
+fight, against VID's 7,400 on CGA - the second page's redraws.
 
 ### 13.4 The glyphs
 
@@ -1108,8 +1217,9 @@ line). Text is the kernel's 8x8 glyphs (`RRSV_GLYPHS`, at INIT), scaled
 whole pixels across and down (the title 2x2 on 200 lines, 4x3 on Hercules'
 348); a row of a glyph line is built as a 1bpp mask and put as cells - a
 byte on 1bpp, two on CGA through a pixel loop - with an ink, a second ink
-and a paper. VID's planar stub is taken as 1bpp with one bank (the kernel's
-map mask writes all four planes: white). The layout is a table by screen
+and a paper. Mode 0Dh is taken as 1bpp with one bank: the graphics
+controller's resting state (8.3) writes the byte to all four planes, white
+on black; and with `RRGF_FLIP` every write is made on both pages. The layout is a table by screen
 height (`sh_lcga`, `sh_lherc`).
 
 The SCENE in `TITLE` and `SETUP`: `RRSF_EXT`, one object 270 hu

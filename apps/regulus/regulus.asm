@@ -203,6 +203,16 @@ rr_fly:
 .av:
     mov [rr_info + RRI_FREE], bx
     mov [rr_info + RRI_LARGE], ax
+    mov byte [rr_vp], 0         ; a VGA or an EGA with mode 0Dh: slot V's
+    test ax, 1 << FSXM_VGA0D    ; occupant is VP, not VID (rr_mapid;
+    jz .nvp                     ; REGULUS-SPEC 8.3)
+    cmp dl, VID_VGA
+    je .vp
+    cmp dl, VID_EGA
+    jne .nvp
+.vp:
+    inc byte [rr_vp]
+.nvp:
     call rr_sndprobe            ; what sound there is (RRSV_SNDINFO's answer)
     mov word [rr_swseg], 0FFFFh ; no wake word until SND's INIT names one
     xor al, al
@@ -862,6 +872,7 @@ rr_setmode:
     mov al, [si + bx]           ; the occupant this row wants (0 = as it is)
     or al, al
     jz .l
+    call rr_mapid
     shl bx, 1
     cmp al, [rr_slnv + bx + 1]
     je .l
@@ -893,6 +904,7 @@ rr_setmode:
 ; INIT it. The slot's occupant is EXITed first. CF=1 = AL an RRE_* (and
 ; RRDB_ERR), and the slot is empty. Clobbers everything but DS.
 rr_mload:
+    call rr_mapid
     mov si, rr_mdir
 .f:
     mov ah, [si]
@@ -1175,10 +1187,14 @@ rr_svtab:
     dw rr_sv_fread, rr_sv_fwrite, rr_sv_modreq, rr_sv_modereq, rr_sv_tone
     dw rr_sv_rand, rr_sv_trace, rr_sv_panic, rr_sv_quit, rr_sv_glyphs
     dw rr_sv_sndinfo, rr_sv_fmclaim, rr_fmoff, rr_sv_oplw, rr_sv_sndwake
-    dw rr_sv_key, rr_sv_setinp, rr_sv_info
+    dw rr_sv_key, rr_sv_setinp, rr_sv_info, rr_sv_page
 %if ($ - rr_svtab) != RRSV_COUNT * 2
  %error "rr_svtab has one entry per RRSV_*"
 %endif
+
+rr_sv_page:                     ; AL = a display page (REGULUS-SPEC 8.3)
+    call OSAPI_FSX_PAGE
+    ret
 
 rr_sv_name:                     ; the caller's DS:SI name -> ours (the file
     push ds                     ; cells read a name in the CALLER's segment,
@@ -1491,6 +1507,17 @@ rr_opie:    db RRE_READ, RRE_FIT, RRE_READ, RRE_STREAM  ; by OPI_E_* - 1
 rr_slotkb:
     db RRS_V_KB, RRS_W1_KB, RRS_W2_KB, RRS_M1_KB, RRS_S_KB, RRS_X1_KB, RRS_X2_KB
 
+; rr_mapid - AL = a module id -> the one this machine loads for it: VID is VP
+; on a VGA or an EGA that offers mode 0Dh (the door's rr_vp)
+rr_mapid:
+    cmp al, RRM_VID
+    jne .x
+    cmp byte [rr_vp], 0
+    je .x
+    mov al, RRM_VP
+.x:
+    ret
+
 ; THE MODULE DIRECTORY: db id, slot, the part's row. A new module is a line
 ; here, a row in the part table below, a --part in the Makefile's rule and a
 ; line in $(RRMODS) - REGULUS-SPEC 7 is the checklist.
@@ -1501,6 +1528,7 @@ rr_mdir:
     db RRM_FLT, RRS_W1, RR_ROW_MOD + 3
     db RRM_SND, RRS_S,  RR_ROW_MOD + 4
     db RRM_SHL, RRS_M1, RR_ROW_MOD + 5
+    db RRM_VP,  RRS_V,  RR_ROW_MOD + 6
     db 0
 
 ; THE HELD KEYS: db a make scancode, dw its bit in the input word (RRIN_*)
@@ -1608,7 +1636,7 @@ rr_rlist_bank:
 ; THE PART TABLE (SPEC.md 20.12). The carve is the slots and the shared
 ; segments - all scratch, so launch reads no part at all and a refusal costs
 ; no disk - and every module is a lazy row the spine reads for itself.
-    OS88_PARTS_BEGIN RR_ROW_MOD + 6
+    OS88_PARTS_BEGIN RR_ROW_MOD + 7
       OS88_PART OP_SEG, OP_ZERO, RRS_V_KB           ; 0  slot V
       OS88_PART OP_SEG, OP_ZERO, RRS_W1_KB          ; 1  slot W1
       OS88_PART OP_SEG, OP_ZERO, RRS_W2_KB          ; 2  slot W2
@@ -1627,6 +1655,7 @@ rr_rlist_bank:
       OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 15 build/rrflt.bin
       OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 16 build/rrsnd.bin
       OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 17 build/rrshl.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 18 build/rrvp.bin
     OS88_PARTS_END
 
 ; --- bss: the parts standard's words first, ours after them ------------------
@@ -1690,6 +1719,7 @@ RRVAR rr_ltick, 2
 RRVAR rr_lframe, 2
 RRVAR rr_vtry, 2
 RRVAR rr_caps, 2
+RRVAR rr_vp, 1                  ; slot V is VP (a VGA or an EGA: rr_mapid)
 RRVAR rr_kind, 2
 RRVAR rr_seed, 2
 RRVAR rr_req, RR_NREQ * 2

@@ -23686,7 +23686,7 @@ wireballtest: wireballdisk $(IMG)
 #> [Applications] regulus :: REGULUS.O88, Regulus Run's spine and modules, with the module budget table (docs/REGULUS-SPEC.md)
 #> [Applications] regulusdisk :: its own floppies, regulus{,720,120,360}.img
 .PHONY: regulus regulusdisk
-RRMODS := rrvid rr3d rrdbg rrflt rrsnd rrshl
+RRMODS := rrvid rr3d rrdbg rrflt rrsnd rrshl rrvp
 RRMODBINS := $(RRMODS:%=$(BUILD)/%.bin)
 # R3D's tables and models are GENERATED into $(RRGEN) (never committed):
 # tools/rrtables.py and tools/rrmodel.py are normative and the module copies
@@ -23699,10 +23699,13 @@ $(BUILD)/regulus.bin: apps/regulus/regulus.asm apps/regulus/rrabi.inc apps/os88a
 	$(NASM) -f bin -w+error -I apps/ -I apps/regulus/ -I drivers/sound/ -l $(BUILD)/regulus.lst -o $@ $<
 $(RRMODBINS): $(BUILD)/%.bin: apps/regulus/%.asm apps/regulus/rrabi.inc apps/os88api.inc | $(BUILD)
 	$(NASM) -f bin -w+error -I apps/ -I apps/regulus/ -I $(RRGEN)/ -l $(BUILD)/$*.lst -o $@ $<
-$(BUILD)/rr3d.bin: $(RRGENINC)
+$(BUILD)/rr3d.bin: $(RRGENINC) apps/regulus/rr3dp.inc
 # VID's cockpit: the art and the instrument layout, generated from the art's
 # source by tools/rrpanel.py (REGULUS-SPEC 13; never committed)
 $(BUILD)/rrvid.bin: apps/regulus/rrvidhud.inc $(RRGEN)/rrpanel.inc
+# VP (REGULUS-SPEC 8.3): mode 0Dh on a VGA or an EGA - the same instruments
+# (rrvidhud.inc with VID_P16), its own cockpit art and the palettes
+$(BUILD)/rrvp.bin: apps/regulus/rrvidhud.inc $(RRGEN)/rrpanel.inc $(RRGEN)/rrpal.inc
 $(RRGEN)/rrpanel.inc: tools/rrpanel.py tools/rrtables.py | $(BUILD)
 	python3 tools/rrpanel.py --emit $(RRGEN)
 # FLT's view of the reference simulator: the state block's offsets, the
@@ -23725,7 +23728,7 @@ $(RRGEN)/rrsimeq.inc: $(RRGEN)/rrsim.inc
 	grep -E '^[A-Za-z_0-9]+ equ ' $< > $@
 $(RRGEN)/rrtables.inc: tools/rrtables.py | $(BUILD)
 	python3 tools/rrtables.py --emit $(RRGEN)
-$(RRGEN)/rrinks.inc $(RRGEN)/rrgeom.inc: $(RRGEN)/rrtables.inc
+$(RRGEN)/rrinks.inc $(RRGEN)/rrgeom.inc $(RRGEN)/rrpal.inc: $(RRGEN)/rrtables.inc
 $(RRGEN)/rrmodels.inc: $(RRMODELS) tools/rrmodel.py tools/rrtables.py | $(BUILD)
 	python3 tools/rrmodel.py build $(RRMODELS) --emit $(RRGEN) > $(RRGEN)/rrmodels.txt
 $(BUILD)/regulus.o88: $(BUILD)/regulus.bin $(RRMODBINS) tools/rrbudget.py tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP)
