@@ -29,6 +29,8 @@ section 12) and Regulus-16's values. The recording's file is tools/rrsim.py's .R
 | the loader | `apps/os88pinto.inc` | `op_into`: one lazy part read and expanded into a segment the caller names (an SDK include, new with this game) |
 | the budget gate | `tools/rrbudget.py` | run by `make regulus` before the package is stitched |
 | the host probe | `tools/rrprobe.py` | reads the debug block and drives its mailbox on MartyPC |
+| the bad-scene benchmark | `tools/rrbench.py` | 6.5's measurement: snapshots a build, runs the host-stepped fight on MartyPC's three machines, reports per stage |
+| the exactness harness | `tools/rrexact.py` | 11.3's check: pins packets through SCENE and diffs what R3D drew against `rrrender` |
 | the cockpit's art | `tools/rrpanel.py` | the cockpit's art SOURCE and its converter to per-adapter assets (section 13) |
 
 The modules so far: `rrvid.asm` (VID, slot V: Hercules and CGA), `rrvp.asm`
@@ -531,45 +533,62 @@ backdrop (EMPTY: all of them); "worst 10%" is the mean of the costliest
 tenth of frames. The targets: 318,182 cycles (15 a second) on CGA and VGA,
 397,727 (12) on Hercules - with two ticks a frame in the figure.
 
+**The harness is `tools/rrbench.py`** (`snap` freezes a build's listings
+and 360KB disks into `$RRBENCH`, default `build/rrbench/`; `all TAG -a
+0,6,7` runs the three machines over those areas, `-j` at a time; `report`
+and `summary` print the tables below; `SHOTS` with `SHOTWHEN=beams` writes
+the glass of frames that drew a player's beam). It is a measurement, not a
+suite row: a run is 240 frames, some four minutes. **`tools/rrexact.py`**
+is 11.3's byte-for-byte check against `rrrender` (72 pinned scenes); both
+run on MartyPC's 5150 twins and `os8088_xt_vga`.
+
+The scene as measured now: the size curve's third tuning (the gunship 0.45
+of the view's height at 250 m, 0.41 at 400 m). "Before" is that tree;
+"after" is the unrolled line walks of 11.3 (the lever (f) below):
+
 | adapter | backdrop | before: mean | worst 10% | after: mean | worst 10% | target |
 |---|---|---|---|---|---|---|
-| Hercules | none | 428k | 531k | 427k | 530k | 398k |
-| Hercules | sun | 449k | 562k | 450k | 567k | 398k |
-| Hercules | planet | 509k | 731k | 476k | 632k | 398k |
-| Hercules | nebula | 521k | 728k | 505k | 697k | 398k |
-| Hercules | station | 476k | 643k | 475k | 642k | 398k |
-| CGA | none | 339k | 408k | 337k | 405k | 318k |
-| CGA | sun | 357k | 434k | 357k | 439k | 318k |
-| CGA | planet | 396k | 530k | 377k | 480k | 318k |
-| CGA | nebula | 416k | 542k | 406k | 533k | 318k |
-| CGA | station | 386k | 506k | 383k | 504k | 318k |
-| VGA | none | 332k | 404k | 328k | 387k | 318k |
-| VGA | sun | 343k | 412k | 347k | 414k | 318k |
-| VGA | planet | 388k | 503k | 363k | 446k | 318k |
-| VGA | nebula | 409k | 540k | 390k | 496k | 318k |
-| VGA | station | 375k | 480k | 373k | 477k | 318k |
+| Hercules | none | 395k | 490k | 390k | 471k | 398k |
+| Hercules | planet | 444k | 595k | 440k | 581k | 398k |
+| Hercules | nebula | 473k | 659k | 468k | 647k | 398k |
+| CGA | none | 319k | 384k | 316k | 375k | 318k |
+| CGA | planet | 359k | 458k | 356k | 452k | 318k |
+| CGA | nebula | 388k | 509k | 385k | 504k | 318k |
+| VGA | none | 317k | 365k | 316k | 357k | 318k |
+| VGA | planet | 353k | 426k | 348k | 423k | 318k |
+| VGA | nebula | 379k | 487k | 375k | 481k | 318k |
 
-"Before" is the areas of 12.6 drawn by the disc renderer that preceded
-11.3's polygons (a row of spans through `r3_span`: some 2,500 cycles a
-planet row, fitted over the run) and six-blob nebulae; "after" is this
-tree. Where the cycles go, after (thousands a frame, mean / worst 10%):
+Where the cycles go, after (thousands a frame, mean / worst 10%; the dust
+plot is 2.5-3.2k and the dirty list 8-10k on CGA and Hercules, under 1k on
+VGA, in every row):
 
 | adapter | backdrop | 2 ticks | W1.FRAME | transform | dust | erase | backdrop raster | meshes | lines | V.PRESENT |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Hercules | none | 16.3/15.2 | 7.7/9.9 | 31.0/31.1 | 22.8/22.3 | 23.8/25.7 | - | 207/241 | 18.7/57.2 | 63.3/84.8 |
-| Hercules | planet | 16.0/16.0 | 11.8/13.1 | 35.6/36.1 | 22.8/25.4 | 26.8/37.3 | 32.7/89.6 | 204/229 | 18.4/38.2 | 70.3/101 |
-| Hercules | nebula | 16.1/16.7 | 17.4/18.9 | 45.5/47.0 | 22.8/25.3 | 25.8/35.5 | 49.3/154 | 204/224 | 18.4/34.0 | 68.0/93.8 |
-| CGA | none | 16.2/15.1 | 7.7/8.9 | 30.9/30.9 | 22.8/23.4 | 16.3/20.8 | - | 154/177 | 14.3/32.8 | 41.1/56.2 |
-| CGA | planet | 15.9/16.0 | 11.9/13.9 | 35.9/36.4 | 22.7/25.0 | 18.3/25.6 | 25.2/62.5 | 152/168 | 14.0/25.4 | 45.8/66.9 |
-| CGA | station | 16.1/16.0 | 11.5/12.6 | 44.7/57.3 | 22.8/24.2 | 17.4/25.3 | (a mesh) | 179/241 | 14.0/24.1 | 43.5/61.4 |
-| VGA | planet | 16.0/16.6 | 11.8/13.7 | 35.8/35.9 | 23.0/24.7 | 17.7/21.8 | 24.8/59.4 | 153/172 | 14.5/20.8 | 35.7/46.0 |
+| Hercules | none | 16.2/16.0 | 7.6/8.8 | 31.0/31.1 | 22.8/22.9 | 20.8/31.1 | - | 187/212 | 13.7/26.6 | 54.9/77.9 |
+| Hercules | planet | 16.0/16.9 | 11.8/12.9 | 35.8/36.8 | 23.0/25.3 | 23.6/36.3 | 32.6/91.8 | 184/198 | 13.7/22.5 | 62.1/95.0 |
+| Hercules | nebula | 15.9/16.7 | 17.4/18.2 | 45.4/46.5 | 22.7/25.4 | 22.8/32.9 | 49.3/153 | 185/200 | 13.5/23.1 | 59.3/85.1 |
+| CGA | none | 16.2/16.3 | 7.7/9.4 | 30.9/31.2 | 22.5/23.3 | 14.5/23.6 | - | 142/159 | 11.6/18.7 | 36.3/52.8 |
+| CGA | planet | 16.1/17.3 | 11.9/13.7 | 35.7/36.6 | 22.8/26.0 | 16.6/24.2 | 25.3/65.4 | 140/149 | 11.4/17.9 | 41.1/61.2 |
+| CGA | nebula | 15.9/16.4 | 17.4/19.5 | 45.5/46.8 | 22.7/24.6 | 16.0/22.1 | 41.2/108 | 140/150 | 11.4/19.7 | 39.8/56.5 |
+| VGA | none | 16.3/17.3 | 7.7/9.0 | 31.1/31.4 | 22.3/23.1 | 14.8/17.1 | - | 142/157 | 12.3/14.5 | 38.9/51.6 |
+| VGA | planet | 16.0/17.5 | 11.8/12.8 | 35.8/36.2 | 22.8/26.1 | 16.5/21.0 | 24.7/69.5 | 140/143 | 12.1/14.2 | 37.6/48.1 |
+| VGA | nebula | 16.1/17.0 | 17.3/17.2 | 45.6/47.0 | 22.8/25.8 | 16.0/20.3 | 39.5/108 | 140/154 | 12.0/11.5 | 34.9/43.6 |
 
-**How far off**: even with NO backdrop the bad scene misses on every
-adapter - CGA by 6% at the mean and 27% in the worst tenth, Hercules by 7%
-and 33%, VGA by 3% and 22% - and the gunship's raster (150-240k) is most of
-it. A backdrop adds 10-80k at the mean and 30-170k in the worst tenth; the
-nebula is the dearest kind (four overlapping discs and their transforms),
-the planet next. The levers, each measured in this scene:
+**How far off**: with NO backdrop the mean now meets the target on all
+three (Hercules 2% under, CGA and VGA at it) and the worst tenth misses by
+18% (Hercules), 18% (CGA) and 12% (VGA). A planet adds 50k on Hercules at
+the mean (11% over) and 110k in the worst tenth (46% over); CGA 12% and
+42%, VGA 9% and 33%. The nebula is the dearest kind: 18-21% over at the
+mean, 51-63% in the worst tenth. The worst tenth was the beam frames (a
+player's beam is drawn in 15% of the scene's frames, and a two-beam frame
+cost 466k on Hercules before this pass, 438k after): with no backdrop 19
+of the 24 costliest Hercules frames drew a beam before, 12 after - the
+other 12 are the frames that follow one, erasing it and copying its pieces
+to the card again. The gunship's raster (140-212k) is still the
+largest item of every frame: a row is ~430 cycles (the 8088's fetch of its
+~87 bytes of code), a face's set-up ~6,400 (an edge ~950, a segment ~660,
+the polygon ~960), and a gunship draws 7.8 faces and 241 rows a frame on
+Hercules, 144 on CGA. The levers, each measured in this scene:
 
 | lever | saving in the bad scene | visual cost | status |
 |---|---|---|---|
@@ -577,11 +596,24 @@ the planet next. The levers, each measured in this scene:
 | 4 nebula blobs, not 6, shifted once in FLT | W1.FRAME -7k, transform -5k on a nebula frame | a smaller cluster | ADOPTED |
 | W's re-orthonormalisation every 4th frame | W1.FRAME -1.7k on every frame | none (drift is cosmetic and slow) | ADOPTED |
 | (a) a hard size cap | the separation rule (12.6) already caps a planet at 7.2 degrees: 66 x 102 px on Hercules, 40 x 48 on CGA; the polygon path costs ~1,000 an edge plus ~430-800 a row and VID ~45 a row + 40 a word for its rectangle, so each 10 rows off a planet are ~10k on Hercules | smaller bodies | the rule is the cap; `DISC_RMAX` 127 is the structural one |
-| (b) interlace: even rows only | priced, not built: half the backdrop's rows of raster, erase and present - the planet's rectangle alone is 32.6k of Hercules' V.PRESENT a frame (18.3k on CGA: VID fitted at ~50 a row + 40 a word), the erase ~11k, the raster ~30k: about 35-40k on Hercules, 20-25k on CGA, 15k on VGA (no present) in a planet frame | scan-lined bodies (look sheets in the wave's report): fine on Hercules' dither, visibly striped on CGA's solid colours | NOT BUILT: the owner's call on the look; the cores' stride is a byte immediate (128 on CGA does not fit) and VID needs an every-other-row copy |
+| (b) interlace: even rows only | priced from this table, not built: half of the backdrop raster's rows (~3/4 of it; the edges stay), half of what a planet adds to the erase and to `V.PRESENT`: about 17k at the mean and 45k in the worst tenth on Hercules in a planet frame, 13k and 29k on CGA, 10k and 28k on VGA (no present); a nebula about 22k and 60k on Hercules | scan-lined bodies (look sheets in the backdrop wave's report): fine on Hercules' dither, visibly striped on CGA's solid colours | NOT BUILT: the owner's call on the look; the cores' stride is a byte immediate (128 on CGA does not fit) and VID needs an every-other-row copy |
 | (c) scroll-friendly spans | the interior a moving disc keeps saves bytes, not rows; a row costs ~430+ while a byte costs 28-41, so two edge spans cost MORE than the one span they replace | none | REJECTED by the arithmetic |
 | (d) no backdrop under the ship | the same: rows split, bytes saved, ~3-5k at best | none | REJECTED |
-| (e) 12 dust particles, not 16 | -5.3k (dust step) -0.6k (plot) on every frame: 1.5-2% | fewer stars | not adopted (`FL_NDUST`, one constant: the owner's call) |
-| (f) the beams | the lines stage's worst tenth is 33-57k (two long player beams walked a pixel at a time) | - | found, not addressed |
+| (e) 12 dust particles, not 16 (`FL_NDUST`) | measured (a throwaway FLT): -7.6k Hercules, -7.4k CGA, -10k VGA at the mean with no backdrop (the dust step -5.1k, its plot -0.6k, the rest in erase, list and present), -8k on a planet frame; the worst tenth -7k, -9k, -1k | fewer stars | not adopted: one constant, the owner's call |
+| (f) the beams: lines wholly in the view walked UNROLLED, pieces reckoned (11.3) | a two-beam frame's lines -40% on Hercules (67k -> 41k), -34% CGA (48k -> 32k), -30% VGA (48k -> 34k); the frame -27k, -18k, -13k; the lines' worst tenth 58k -> 27k, 38k -> 19k, 23k -> 15k; the scene's worst tenth -19k, -9k, -8k with no backdrop. A beam pixel ~55-70 cycles (was ~115), a piece's box ~550 (was ~850) | none: byte-exact | ADOPTED |
+| (g) the gunship's body without its two side faces (model economy) | measured (a throwaway `gunship.rrm`, the body's four other faces explicit): meshes -24k Hercules (187k -> 164k), -18k CGA, -17k VGA at the mean; the frame -24k / -25k worst on Hercules, -18k / -19k CGA, -21k / -7k VGA - 31 rows and one face a frame | the side shows between the body and a pod only from above or below at an angle: no pixel differs in half the frames, a mean 26 and at most 209 on Hercules (a black slot where a steel-blue strip was) | not adopted: the owner's look |
+| (h) skip a face a nearer hull covers (the body's sides behind the pods) | exact only as a run-time test (the face's projected corners inside the pod's projected face, 16 cross products ~6k a test): it skips 35% of the side faces drawn, ~6.9k a frame on Hercules, so it nets about nothing; a test on the normal alone (no projection) has no safe threshold: the enemy sits up to 27 degrees off the view axis on Hercules and the rear of the side is covered only within 18 degrees | none | REJECTED by the arithmetic |
+| (i) a cheaper row where neither edge changed its byte or mask | 9.6% of the gunship's rows on Hercules (11.9% CGA) repeat the row above's x0 and x1, so the test a row would cost more than it saves | none | REJECTED by the arithmetic |
+
+**The next levers**, in order: (g) the body's side faces (~20k, the
+owner's look); (b) interlaced backdrops (~10-17k at the mean of a planet
+frame, ~30-45k in its worst tenth, the owner's look); (e) 12 dust
+particles (~8k); then the face set-up (~6,400 a face: the edges' IMUL and
+the four slope immediates patched into the core, the segment's end
+immediates, the vertex scan) - some 50k of a Hercules frame, the one large
+item left that changes no pixel; and the lines' pieces as VID copies them
+(a two-beam frame still adds ~22k to Hercules' present: a diagonal piece's
+box is two words a row where the line touches one).
 
 ## 7. The module manager
 
@@ -972,9 +1004,19 @@ in s2.14; an ink is `material * 8 + shade` (`tools/rrtables.py`).
   view and held in card bytes, in a SLOT: the backdrop, objects 0 and 1
   (packet order). A line's are its PIECES (`rrrender.line_pieces`): its walk
   cut every K = max(16, ceil(n / 8)) steps, each piece the box of its two
-  boundary points, which the walk records as it goes - a diagonal's box is
-  mostly black, and a shot's moves, so a box and its union with last
-  frame's copied several times the bytes the line touches. Each frame
+  boundary points - a diagonal's box is mostly black, and a shot's moves,
+  so a box and its union with last frame's copied several times the bytes
+  the line touches. A walk that may leave the view records its boundary
+  points as it goes; a line WHOLLY IN THE VIEW (both ends: the walk is
+  monotone between them) whose plot is an OR - a lit dot in COMPOSE - or
+  a VGA's latch write is walked UNROLLED (R3UX, R3UY: every pixel of a
+  byte its own step with its mask an immediate, no test and no count a
+  step; x major forward a byte at a time to the end's byte and backward
+  from the end to it - Bresenham run backward from the end with err'' =
+  e0 - dmaj is exact - y major a column a block) and its boundary points
+  are RECKONED (`r3_lapc`: the minor coordinate at step i gains
+  floor((i dmin + dmaj - 1 - e0) / dmaj), carried from piece to piece by a
+  remainder, one MUL and one DIV a line). Each frame
   blacks out last frame's boxes, pieces and dust bytes (whole words and
   whole bytes: once the erase is done every byte of COMPOSE is black, so
   more is harmless - but R3DP, whose rows are the CARD's, blacks a box to
@@ -1038,13 +1080,15 @@ After it (image + bss of W2's 32KB):
 
 | build | image | bss | total | of the slot |
 |---|---|---|---|---|
-| R3D | 14,504 | 6,002 | 20,506 | 62.6% |
-| R3DC | 14,530 | 4,690 | 19,220 | 58.7% |
-| R3DP | 15,226 | 5,181 | 20,407 | 62.3% |
+| R3D | 15,996 | 6,025 | 22,021 | 67.2% |
+| R3DC | 15,580 | 4,713 | 20,293 | 61.9% |
+| R3DP | 16,883 | 5,204 | 22,087 | 67.4% |
 
 (The split alone left them at 69.9%, 65.9% and 67.4%; the raster pass of 6.4
 spent 1-3%; the polygon discs of 11.3 gave back 8%: 16,786, 16,812 and
-17,516 bytes of image before them.) On the disk the three are some 12KB each packed, so
+17,516 bytes of image before them; the unrolled line walks of 11.3 spent
+741, 287 and 889 bytes of image - 15,255, 15,293 and 15,994 before them -
+2.3%, 0.9% and 2.7% of the slot.) On the disk the three are some 12KB each packed, so
 `REGULUS.O88` went from 44,386 bytes to 66,541 (66,764 with kern_mega's
 work, 6.3): 66 of a 360KB disk's 354
 clusters, from 44.

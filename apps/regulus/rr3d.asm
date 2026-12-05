@@ -84,6 +84,12 @@
  %error "R3_FMT is not an RRF_* this renderer draws"
 %endif
 %assign R3_P16 (R3_FMT == RRF_PLANAR16)
+%if R3_FMT == RRF_2BPP               ; a card byte's pixels: x >> R3_SH, x & R3_PM
+ %assign R3_SH 2
+%else
+ %assign R3_SH 3
+%endif
+%assign R3_PM (1 << R3_SH) - 1
 %if R3_P16                          ; the format's cores, pattern patchers,
  %define R3_CVT r3_cvtt             ; span (a line's row) and line: the
  %define R3_PATV r3_patv            ; planar ones are a VGA's or an EGA's,
@@ -3071,6 +3077,8 @@ r3_span:
 ; [r3_lnc]. The walk records its boundary points (every K-th step and the
 ; last) at r3_lbpt as it goes; the horizontal and vertical fast paths reckon
 ; theirs (r3_lbhv). A piece is two neighbouring points' box, px_box-clamped.
+; A line wholly in the view is walked unrolled (R3UX, R3UY), which reckons
+; its pieces' boxes itself (r3_lapc) and says so in [r3_lfast].
 ; =============================================================================
 R3_LMAXP    equ 8                   ; rrrender LINE_MAXPIECE
 R3_LPIECE   equ 16                  ; rrrender LINE_PIECE
@@ -3099,6 +3107,9 @@ r3_lndraw:
     push si
     push di
     push bx
+    mov [r3_lfdst], di              ; (the unrolled walks reckon their
+    mov [r3_lfcnt], bx              ; pieces: r3_lapc)
+    mov byte [r3_lfast], 0
     mov word [r3_lbq], r3_lbpt
     mov bl, [si + 8]
     xor bh, bh
@@ -3112,6 +3123,8 @@ r3_lndraw:
     pop bx                          ; BX -> its count, DI -> its boxes
     pop di
     push di
+    cmp byte [r3_lfast], 0
+    jne .pd
     ; the boundary points -> the pieces
     mov si, r3_lbpt
     mov byte [bx], 0
@@ -3142,6 +3155,7 @@ r3_lndraw:
     lea ax, [si + 4]
     cmp ax, [r3_lbq]
     jb .pc
+.pd:
     pop di
     pop si
     pop cx
@@ -3336,9 +3350,25 @@ r3_line:
 .x:
     ret
 .gen:
+    mov [r3_lnx1], cx               ; (the end: r3_lapc's and R3UX's)
+    mov [r3_lny1], dx
     mov si, ax                      ; SI = x, BP = y
     mov bp, bx
     xor bx, bx                      ; BX = the walk's kind (r3_lwalk)
+    cmp ax, [r3_w]                  ; both ends in the view (the walk is
+    jae .o                          ; monotone between them): the walks with
+    cmp cx, [r3_w]                  ; no test (R3UX, R3UY), when the plot is an
+    jae .o                          ; OR (a lit dot in COMPOSE) or a VGA's
+    cmp bp, [r3_h]                  ; latch write (an EGA's table repeats
+    jae .o                          ; its tested walks there)
+    cmp dx, [r3_h]
+    jae .o
+%if R3_P16 == 0
+    cmp byte [r3_lsol], 0FFh
+    jne .o
+%endif
+    mov bl, 8
+.o:
     sub cx, ax
     jge .g1
     neg cx
@@ -3663,12 +3693,378 @@ r3_line:
     add di, bp                      ; a row
     loop .%1
 %endmacro
+; THE UNROLLED WALKS - a line WHOLLY IN THE VIEW (r3_line's .gen picks them:
+; both ends in the view - the walk is monotone between them - and the plot
+; an OR, a lit dot in COMPOSE, or a VGA's latch write). rrrender.line's
+; pixels exactly, with no test a pixel and no state kept a step but the
+; err: each pixel of a byte is its own step with its own mask an IMMEDIATE,
+; so a step is the plot, the err's SUB and a jump over the minor step - no
+; mask register to rotate and no count a step (x major: one a byte). DS is
+; the target and ES ours for the walk; SI and BX are the err's two deltas,
+; BP the row step. The pieces are reckoned, not recorded (r3_lapc), so the
+; walk keeps no boundary points.
+;   x major: FORWARD from x0 a whole byte at a time to x1's byte, then
+;     BACKWARD from x1 to its byte's first pixel (in the walk's direction):
+;     both halves end at a byte's edge, so neither counts its steps.
+;     Bresenham backward from the end is exact with err'' = e0 - dmaj: add
+;     the minor's delta a step, a minor step back when it reaches 0 (the
+;     forward err after the last step is e0 again). x0 and x1 in ONE byte:
+;     the tested walk (a short line).
+;   y major: a column of the byte a block, LOOP over the steps, the x step
+;     falling into the next column's block.
+; %4 bits a pixel (1, 2), %3 the plot (3 an OR, 1 a VGA's: a read for the
+; latches, the mask written), %2 x's direction, %5 the tested walk.
+%macro R3UDOT 2
+ %if %1 == 3
+    or byte [di], %2
+ %else
+    mov al, [di]
+    mov byte [di], %2
+ %endif
+%endmacro
+%define R3UM(b, k) ((((1 << (b)) - 1) << (8 - (b) * ((k) + 1))) & 0FFh)
+%macro R3SWAP 0                     ; DS <-> ES
+    push es
+    push ds
+    pop es
+    pop ds
+%endmacro
+
+%macro R3UX 5                       ; x major
+ %assign %%ppb 8 / %4
+%1:
+    mov cl, [r3_sh]
+    mov ax, [r3_lnx1]
+    shr ax, cl
+    mov dx, si
+    shr dx, cl
+    sub ax, dx                      ; whole bytes before x1's
+ %if %2 < 0
+    neg ax
+ %endif
+    jnz .go
+    jmp %5                          ; (one byte: the tested walk)
+.go:
+    call r3_lapc                    ; the pieces
+    push ax
+    mov ax, [r3_ldy]                ; x1's byte: DI + sy dy stride + sx bytes
+    imul word [r3_lst]
+    add ax, di
+    pop cx                          ; CX = the bytes
+ %if %2 > 0
+    add ax, cx
+ %else
+    sub ax, cx
+ %endif
+    push ax
+    mov bl, [r3_pm]                 ; the backward half's first step, by
+    and bl, [r3_lnx1]               ; x1's pixel
+    xor bh, bh
+    shl bx, 1
+    push word [bx + .bt]
+    mov bl, [r3_pm]                 ; the forward half's, by x0's
+    and bx, si
+    shl bx, 1
+    mov ax, [bx + .ft]
+    mov si, [r3_ldy]                ; SI = dy, BX = dx, DX = err
+    mov bx, [r3_ldx]
+    mov dx, bx
+    shr dx, 1
+    mov bp, [r3_lst]
+    R3SWAP
+    jmp ax
+ %assign %%p 0
+ %rep %%ppb
+  %if %2 > 0
+   %assign %%k %%p
+  %else
+   %assign %%k %%ppb - 1 - %%p
+  %endif
+.f%[%%p]:
+    R3UDOT %3, R3UM(%4, %%k)
+    sub dx, si
+  %assign %%p %%p + 1
+    jge .f%[%%p]
+    add dx, bx
+    add di, bp
+ %endrep
+.f%[%%ppb]:
+ %if %2 > 0
+    inc di
+ %else
+    dec di
+ %endif
+    loop .f0
+    pop ax                          ; the backward half: err'' = e0 - dx, the
+    pop di                          ; row step back
+    mov dx, bx
+    shr dx, 1
+    sub dx, bx
+    neg bp
+    jmp ax
+ %assign %%p 0
+ %rep %%ppb
+  %if %2 > 0
+   %assign %%k %%ppb - 1 - %%p
+  %else
+   %assign %%k %%p
+  %endif
+.b%[%%p]:
+    R3UDOT %3, R3UM(%4, %%k)
+  %assign %%p %%p + 1
+  %if %%p < %%ppb
+    add dx, si
+    jl .b%[%%p]
+    sub dx, bx
+    add di, bp
+  %endif
+ %endrep
+    R3SWAP
+    ret
+.ft:                                ; by the pixel: its step
+ %assign %%k 0
+ %rep %%ppb
+  %if %2 > 0
+   %assign %%q %%k
+  %else
+   %assign %%q %%ppb - 1 - %%k
+  %endif
+    dw .f%[%%q]
+  %assign %%k %%k + 1
+ %endrep
+.bt:
+ %assign %%k 0
+ %rep %%ppb
+  %if %2 > 0
+   %assign %%q %%ppb - 1 - %%k
+  %else
+   %assign %%q %%k
+  %endif
+    dw .b%[%%q]
+  %assign %%k %%k + 1
+ %endrep
+%endmacro
+
+%macro R3UY 4                       ; y major
+ %assign %%ppb 8 / %4
+%1:
+    call r3_lapc                    ; the pieces
+    mov bl, [r3_pm]                 ; the first column, by x0's pixel
+    and bx, si
+    shl bx, 1
+    mov ax, [bx + .ct]
+    mov cx, [r3_ldy]                ; CX = the steps, SI = dx, BX = dy
+    mov si, [r3_ldx]
+    mov bx, cx
+    mov dx, cx
+    shr dx, 1                       ; DX = err
+    mov bp, [r3_lst]
+    R3SWAP
+    jmp ax
+ %assign %%p 0
+ %rep %%ppb
+  %if %2 > 0
+   %assign %%k %%p
+   %assign %%kn %%p + 1
+  %else
+   %assign %%k %%ppb - 1 - %%p
+   %assign %%kn %%ppb - 2 - %%p
+  %endif
+  %if %%p == %%ppb - 1
+   %if %2 > 0
+    %assign %%kn 0
+   %else
+    %assign %%kn %%ppb - 1
+   %endif
+  %endif
+.c%[%%p]:
+    R3UDOT %3, R3UM(%4, %%k)
+    add di, bp
+    sub dx, si
+    jl .x%[%%p]
+    loop .c%[%%p]
+    R3UDOT %3, R3UM(%4, %%k)        ; the last point
+    jmp .e
+.x%[%%p]:
+    add dx, bx
+  %if %%p == %%ppb - 1
+   %if %2 > 0
+    inc di
+   %else
+    dec di
+   %endif
+    dec cx
+    jz .z
+    jmp .c0
+.z:
+  %else
+   %assign %%q %%p + 1
+    loop .c%[%%q]
+  %endif
+    R3UDOT %3, R3UM(%4, %%kn)
+    jmp .e
+  %assign %%p %%p + 1
+ %endrep
+.e:
+    R3SWAP
+    ret
+.ct:
+ %assign %%k 0
+ %rep %%ppb
+  %if %2 > 0
+   %assign %%q %%k
+  %else
+   %assign %%q %%ppb - 1 - %%k
+  %endif
+    dw .c%[%%q]
+  %assign %%k %%k + 1
+ %endrep
+%endmacro
+
+; r3_lapc - the pieces of a line walked by R3UX / R3UY (rrrender.line_pieces),
+; RECKONED: the walk's minor coordinate at step i is the start's plus
+; floor((i dmin + dmaj - 1 - e0) / dmaj), e0 = dmaj >> 1 (Bresenham's err
+; stays in [0, dmaj)), so from one boundary (i = jK) to the next it gains
+; Q or Q + 1, K dmin = Q dmaj + R, by a remainder carried from piece to
+; piece - one MUL and one DIV a line. A piece is its two boundary points'
+; box (r3_pxbox's rule, nothing to clamp in the view), into r3_lndraw's
+; [r3_lfdst], the count at [r3_lfcnt]; [r3_lfast] says they are made. The
+; remainder lives in BX, the boundary in (SI, BP); some 250 cycles a piece.
+; In: SI = x0, BP = y0, the line's r3_l* set by .gen. Keeps every register.
+r3_lapc:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push bp
+    mov ax, [r3_ldx]                ; AX = dmaj, CX = dmin
+    mov cx, [r3_ldy]
+    mov bx, [r3_lk]                 ; BX = K signed as the major runs, DX =
+    mov dx, 1                       ; the minor's sign
+    cmp [r3_lnx1], si
+    jge .px
+    neg dx
+.px:
+    mov byte [r3_lay], 0
+    cmp cx, ax
+    jbe .xm
+    xchg ax, cx                     ; y major: the minor is x (DX), the
+    cmp word [r3_lsy], 0            ; major y
+    jge .py
+    neg bx
+.py:
+    mov byte [r3_lay], 1
+    jmp short .st
+.xm:
+    or dx, dx                       ; x major: the major is x, the minor y
+    jge .pz
+    neg bx
+.pz:
+    mov dx, [r3_lsy]
+.st:
+    mov [r3_lagk], bx
+    mov [r3_lac], dx
+    mov [r3_lamj], ax
+    mov bx, [r3_lk]                 ; pieces: ceil(n / K)
+    push ax
+    add ax, bx
+    dec ax
+    xor dx, dx
+    div bx
+    mov [r3_lnch], al
+    mov bx, [r3_lfcnt]
+    mov [bx], al
+    mov ax, [r3_lk]                 ; K dmin = Q dmaj + R (Q signed)
+    mul cx
+    div word [r3_lamj]
+    cmp word [r3_lac], 0
+    jge .pq
+    neg ax
+.pq:
+    mov [r3_laq], ax
+    mov [r3_laR], dx
+    pop bx                          ; BX = r = dmaj - 1 - e0
+    mov ax, bx
+    shr ax, 1
+    sub bx, ax
+    dec bx
+    mov di, [r3_lfdst]
+    mov byte [r3_lfast], 1
+.p:
+    dec byte [r3_lnch]              ; the last piece ends at the end
+    jnz .m
+    mov cx, [r3_lnx1]
+    mov dx, [r3_lny1]
+    call .box
+    pop bp
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+.m:
+    mov ax, [r3_laq]                ; the minor's gain, Q or Q + 1 (signed)
+    add bx, [r3_laR]
+    cmp bx, [r3_lamj]
+    jb .r
+    sub bx, [r3_lamj]
+    add ax, [r3_lac]
+.r:
+    mov cx, si                      ; (CX, DX) = the next boundary
+    mov dx, bp
+    cmp byte [r3_lay], 0
+    jne .y
+    add cx, [r3_lagk]
+    add dx, ax
+    jmp short .b
+.y:
+    add cx, ax
+    add dx, [r3_lagk]
+.b:
+    call .box
+    jmp short .p
+.box:                               ; (SI, BP) .. (CX, DX) -> [DI], the next
+    mov ax, si                      ; start; keeps BX
+    mov si, cx
+    cmp ax, cx
+    jle .c
+    xchg ax, cx
+.c:
+ %rep R3_SH
+    shr ax, 1
+ %endrep
+    mov [di], al
+    add cx, R3_PM + 1
+ %rep R3_SH
+    shr cx, 1
+ %endrep
+    mov [di + 2], cl
+    mov ax, bp
+    mov bp, dx
+    cmp ax, dx
+    jle .d
+    xchg ax, dx
+.d:
+    mov [di + 1], al
+    inc dx
+    mov [di + 3], dl
+    add di, 4
+    ret
+
 %if R3_P16 == 0                    ; COMPOSE's, at the format's bits a pixel
     R3WALKX r3_lw0, R3_FMT, 1       ; (the planar walks are rr3dp.inc's)
     R3WALKX r3_lw1, R3_FMT, -1
     R3WALKY r3_lw2, R3_FMT, 1
     R3WALKY r3_lw3, R3_FMT, -1
-r3_lwalk:   dw r3_lw0, r3_lw1, r3_lw2, r3_lw3
+    R3UX r3_lu0, 1, 3, R3_FMT, r3_lw0
+    R3UX r3_lu1, -1, 3, R3_FMT, r3_lw1
+    R3UY r3_lu2, 1, 3, R3_FMT
+    R3UY r3_lu3, -1, 3, R3_FMT
+r3_lwalk:   dw r3_lw0, r3_lw1, r3_lw2, r3_lw3, r3_lu0, r3_lu1, r3_lu2, r3_lu3
 
 ; =============================================================================
 ; r3_dirty - rrrender.dirty_list and line_dirty: slot by slot (the
@@ -4264,6 +4660,19 @@ R3VAR r3_lnc, 2
 R3VAR r3_lnp, 2
 R3VAR r3_lbpt, 4 * (R3_LMAXP + 1)  ; a line's boundary points, as it is walked
 R3VAR r3_lbq, 2
+R3VAR r3_lnx1, 2                    ; the unrolled walks: the line's end,
+R3VAR r3_lny1, 2
+R3VAR r3_lfdst, 2                   ; ...where its pieces and their count go,
+R3VAR r3_lfcnt, 2
+R3VAR r3_lfast, 1                   ; ...that they are made
+R3VAR r3_lnch, 1                    ; r3_lapc: pieces left, y major,
+R3VAR r3_lay, 1
+R3VAR r3_lamj, 2                    ; ...the major's delta, the remainder,
+R3VAR r3_lar, 2
+R3VAR r3_laq, 2                     ; ...K dmin's quotient (signed) and
+R3VAR r3_laR, 2                     ; remainder, the major's step a piece
+R3VAR r3_lagk, 2                    ; and the minor's sign
+R3VAR r3_lac, 2
 R3VAR r3_lk, 2                      ; ...its steps a piece
 R3VAR r3_lrem, 2                    ; ...and steps left
 R3VAR r3_lki, 2
