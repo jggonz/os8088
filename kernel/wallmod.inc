@@ -63,7 +63,8 @@ WLR_BAD     equ 3               ; not a SPEC.md 136.2 .WAL
 WLR_SAVE    equ 4               ; DESKWALL.WAL could not be written
 WLR_OP      equ 5               ; an AL past WLG_BROWSE at the gate
 WL_HDR      equ 20              ; SPEC.md 136.2's header
-WL_FMAX     equ WL_HDR + 64 * 64 / 2 + 64 * 64 / 8  ; 2,580: the largest file
+WL_PAL      equ 32              ; SPEC.md 120.25: flags bit 0's 16 RGB565 words
+WL_FMAX     equ WL_HDR + 64 * 64 / 2 + 64 * 64 / 8 + WL_PAL ; 2,612: the largest file
 
 %ifdef OS88_WALL
 
@@ -116,6 +117,8 @@ wl_code     equ wl_scr          ; ...and the other renderers' COMPILED ROW
   %error "wallmod: wl_scr must sit on a paragraph - a packed .WAL expands only there"
 %endif
 wl_name:    resb 8              ; the shown tile's display name (SPEC.md 136.2)
+wl_pal:     resb WL_PAL         ; the file's palette (SPEC.md 120.25), valid
+wl_hp:      resb 1              ; ...when this is 1; wl_take sets both
 wl_ch:      resw 1              ; rows in wl_pl (1..64; 0 = nothing loaded)
 wl_mh:      resw 1              ; ...and in wl_mo
 wl_len:     resw 1              ; the bytes wl_scr holds, as read
@@ -902,16 +905,25 @@ wl_vesa:
     shr cx, 1                   ; CX = bytes a row
     PUSH_CSDATA
     pop es                      ; ES = the image: the row and the source
+    xor al, al                  ; a 16bpp display and a file with a palette:
+    cmp byte [vid_planes], 16   ; its own colours (SPEC.md 120.25). 8bpp and
+    jne .m                      ; a file with none keep the EGA sixteen
+    mov al, [cs:wl_hp]
+.m:
+    mov [es:wl_jh], al          ; (lock-held scratch: the planar renderer's)
 .row:
     push cx
     push dx
     push si
+    cmp byte [es:wl_jh], 0
+    jne .dp
     call wl_vrow
     push bp
     mov bp, cx                  ; the stride (one row: never stepped)
     call far [vx_ep]            ; VX_BLIT4: BX = y, the block, ES:[sv]
     db VX_BLIT4 | VX_CONT
     pop bp
+.rn:
     pop si
     pop dx
     pop cx
@@ -923,6 +935,65 @@ wl_vesa:
 .tr:
     dec dx
     jnz .row
+    ret
+.dp:
+    call wl_vdrow
+    jmp .rn
+
+; wl_vdrow - one row in the file's palette (SPEC.md 120.25): BX = y, BP = the
+; tile row, SI = the first pixel's column, [gfx_blit_x]/[gfx_blit_w] the piece.
+; wl_vrow's 64 packed pixels, each nibble looked up in wl_pal to 64 RGB565
+; words at ES:wl_scr+64, that period replicated to the width by one overlapping
+; forward `rep movsw` (the tile is replicated to 64 pixels whatever `cw` is),
+; and one VX_BLITD. Clobbers AX, CX, DX, SI, DI
+wl_vdrow:
+    push bx
+    mov cx, 32
+    call wl_vrow
+    mov si, wl_scr + 32
+    mov di, wl_scr + 64
+    mov cx, 32
+    xor bh, bh
+.ex:
+    es lodsb                    ; two pixels, the high nibble leftmost
+    mov dl, al
+    mov bl, al
+    shr bl, 1
+    shr bl, 1
+    shr bl, 1
+    shr bl, 1
+    add bl, bl
+    mov ax, [cs:wl_pal + bx]
+    stosw
+    mov bl, dl
+    and bl, 15
+    add bl, bl
+    mov ax, [cs:wl_pal + bx]
+    stosw
+    loop .ex
+    mov cx, [gfx_blit_w]
+    cmp cx, 64
+    jbe .go
+    sub cx, 64                  ; the rest is the period again
+    mov si, wl_scr + 64
+    push ds
+    push es
+    pop ds
+    cld
+    rep movsw
+    pop ds
+.go:
+    pop bx
+    mov ax, [gfx_blit_x]
+    mov cx, [gfx_blit_w]
+    mov dx, 1
+    mov si, wl_scr + 64
+    push bp
+    mov bp, cx
+    add bp, bp                  ; the stride (one row: never stepped)
+    call far [vx_ep]            ; VX_BLITD: ES:SI, BP, AX/BX, CX/DX
+    db VX_BLITD | VX_CONT
+    pop bp
     ret
 
 ; wl_vrow - tile row BP as CX packed bytes from pixel SI at ES:wl_scr+32,
@@ -1378,8 +1449,11 @@ wl_check:
     jne .bad
     cmp word [cs:wl_scr+2], 'LP'
     jne .bad
-    cmp word [cs:wl_scr+4], 1   ; version 1 and flags 0, one word
+    mov ax, [cs:wl_scr+4]       ; version 1; flags 0, or 1 = a palette follows
+    cmp al, 1                   ; the mono tile (SPEC.md 120.25)
     jne .bad
+    cmp ah, 1
+    ja .bad
     cmp word [cs:wl_scr+18], 0  ; reserved
     jne .bad
     mov bx, [cs:wl_scr+6]       ; BL = cw, BH = ch
@@ -1399,6 +1473,10 @@ wl_check:
     shr ax, 1                   ; ...and the mono tile's
     add ax, cx
     add ax, WL_HDR
+    cmp byte [cs:wl_scr+5], 0
+    je .np
+    add ax, WL_PAL              ; ...and the palette's 16 words
+.np:
     cmp ax, [cs:wl_len]
     ja .bad                     ; SHORTER than the header's sum. Longer is
     xchg di, ax                 ; padding (SPEC.md 136.2): DESKWALL.WAL is
@@ -1458,6 +1536,7 @@ wl_take:
     mov [es:wl_ch], ax          ; nothing draws from a half-built tile (the
                                 ; lock is held; this is the statement of it)
     mov [es:wl_rot], ax         ; wl_rot and wl_mrot: stored unturned
+    mov [es:wl_hp], al          ; no palette until the tile is built
     mov si, wl_scr + 10
     mov di, wl_name
     mov cx, 8
@@ -1555,6 +1634,18 @@ wl_take:
     xor ah, ah
     add si, ax
     loop .mrow
+    cmp byte [cs:wl_scr+5], 0   ; the palette (SI is just past the mono tile)
+    je .nopal
+    mov di, wl_pal
+    mov cx, WL_PAL / 2
+.pl:
+    mov ax, [cs:si]
+    stosw
+    inc si
+    inc si
+    loop .pl
+    mov byte [es:wl_hp], 1
+.nopal:
     mov al, [cs:wl_scr+7]
     xor ah, ah
     mov [es:wl_ch], ax          ; ...and every ground rect from here is ours

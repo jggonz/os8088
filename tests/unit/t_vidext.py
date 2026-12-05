@@ -96,8 +96,10 @@ def main():
     # driver body, not a second body - so it is listed here with its reason
     # and held to exactly that: the selector must still have its one kernel
     # hook, and the image may issue nothing else.
-    REUSE = {"wallmod.inc": ("VX_BLIT4",)}  # WALL.DRV lays a VESA row with
-    #   gfx_blit4's own selector and block (SPEC.md 136.6): no VX_ABI_VER move
+    REUSE = {"wallmod.inc": ("VX_BLIT4", "VX_BLITD")}  # WALL.DRV lays a VESA
+    #   row with gfx_blit4's own selector and block (SPEC.md 136.6), and a
+    #   16bpp row in the file's palette with OSAPI_GFX_BLITD's (120.25): no
+    #   VX_ABI_VER move
     reused = {}
     for f in sorted(os.listdir(os.path.join(ROOT, "kernel"))):
         if not f.endswith(".inc"):
