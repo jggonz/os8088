@@ -6599,6 +6599,20 @@ SOAK = [
         "to `make test`, so it cannot share the tree",
         needs=("qemu", "nasm"), serial=True, timeout=300,
         wants=("build/excitebike360.img", "build/os8088-360.img")),
+    Row("excitebikemcga", "soak", py("tests/excitebike_mcga.py"), 150.0,
+        "EXCITEBIKE on an MCGA (SPEC.md 39.35.4): a private VIDEO=mcga kernel makes "
+        "OSAPI_FSX_CAPS answer VID_MCGA (QEMU's VGA runs mode 4 and B800 byte for byte as "
+        "the MCGA's CGA mode does), and the game that refused a Model 25/30 PLAYS - the CGA "
+        "scroll engine over a 16KB RAM ring with a software present and no 6845 start "
+        "address. Asserts the front end plays (xb_fskind = VID_MCGA), the bracket sets BIOS "
+        "mode 4 with the MCGA arm, the card's two banks are the ring's window at the shown "
+        "column byte for byte after a jump and a scroll, the picture is the reference "
+        "renderer's (tools/exbsim.py) pixel for pixel with two sprites on it - scrolled, and "
+        "then with only the sprites moved (the boxes-only present, old footprints erased) - "
+        "that CRTC R12/R13 were never written, and that Esc restores the 640x480 desktop. "
+        "A real Model 25/30 (vm/ps2-m30) is NOT run; see 39.35.4 for what is unverified",
+        needs=("qemu", "nasm"), timeout=600,
+        wants=("build/excitebike360.img",)),
     Row("excitebikeperf", "soak", py("tests/excitebike_perf.py", "--scroll", "--governor"), 80.0,
         "EXCITEBIKE wave 2 frame rate on MartyPC's 4.77 MHz XT (SPEC.md 102.6, "
         "PERFORMANCE.md Set 148): a scripted 3.4 px/step scroll under one bike, "

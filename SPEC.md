@@ -86044,6 +86044,65 @@ desktop ink on an MCGA (mode 11h's foreground is a palette entry, not 3D9h on
 every MCGA); `VID_MCGA` in a two-display arrangement; and the MCGA as anything
 on `kern_small`, which keeps it in mode 6.
 
+#### 39.35.4 Excitebike on an MCGA (F3, `apps/excitebike/`)
+
+Excitebike refused an MCGA (`VGA, CGA OR HERC ONLY`: `xb_frontpick` knew three
+kinds and a kind-5 display matched none). It plays now, and this is the design
+and the reasons it is not mode 13h.
+
+**Mode and kind.** `xb_frontpick` accepts `DL = VID_MCGA` when
+`FSXM_CGA320` is in the mask (§53.4's MCGA row has it: id 2), and the bracket
+sets `FSXM_CGA320` - BIOS mode 4, 320x200x4, two banks 2000h apart at B800 -
+with `[xb_mcga]` = 1 beside `[xb_cga]` = 1. Every CGA path that is not a card
+address (the dictionary, the boxes, the poses, the footprints, the frame, the
+menus' text and the colour-select palette at 3D9h) runs unchanged, so a real
+CGA, a Hercules and a VGA are byte-for-byte the code they were.
+
+**Why not 13h.** Counted, not guessed. Mode 13h would be 64,000 bytes a
+screen. The scroll engine's world is 2 bits a pixel (`EXBC.GFX`, four colours),
+so 13h could only show those four colours at four times the bytes; the 16-colour
+art (`EXBV.GFX`) is planar for the 0Dh engine, and drawing it needs a new 8bpp
+world, box composer and pose blitter (cga.inc is 1,570 lines of 2bpp
+structure). Priced at the CGA's measured ~60 clocks a VRAM word (cga.inc's
+header) a whole-window write is 31,200 words in 13h (~1.9M clocks, 230 ms at a
+Model 30's 8 MHz) against 8,000 words in mode 4 (~0.5M clocks, 60 ms). Mode 4
+is the MCGA's own, native mode and the caps row offers it (§39.35, "falls to a
+plain CGA mode"); a 13h engine is a separate project, recorded here rather
+than half-built.
+
+**What an MCGA cannot do, and the replacement.** The CGA engine scrolls by
+moving the 6845 start address over a 16KB ring that wraps in hardware. An MCGA
+keeps neither (B800 is an alias into one 64KB; §39.35). So on `[xb_mcga]`:
+
+* the engine's ring is a **RAM claim of 16KB** (`xm_rseg`), and `[xc_vseg]`
+  points at it: every entering column, HUD cell and box the engine writes
+  lands there, with the ring arithmetic it always had;
+* the 6845 start address is never written (`xc_t2`, `xc_menu`): the screen
+  always shows B800 offset 0;
+* the window is the contiguous 8,000 bytes of each bank starting at ring
+  offset `2S mod 8192` (rows are 80 bytes and a column is 2, so a 100-row
+  window is linear in the ring), so **presenting** a scrolled frame is two
+  wrapped word copies - `xm_span`, in chunks of 256 words with the sub-tick
+  clock sampled between (a copy is longer than a sub-tick);
+* a frame that did not scroll presents only its boxes (`xm_boxes`: each box
+  rectangle, line by line, from the ring to the screen column `ux0 - S`) and
+  the HUD's four rows; the old footprints are still erased by the boxes that
+  cover them, so no erased state is shown and nothing is written twice;
+* the retrace wait is the CGA's (3DAh bit 3, which an MCGA keeps).
+
+The sim is time-based (`XB_STEPS_MAX`), so a slow present slows the picture,
+not the rules. Memory: +16KB heap claim on this machine alone, refused as
+`NOT ENOUGH MEMORY` like the other claims. kern_mega: an MCGA is an 8086 and
+never runs it; the arm writes no variable through CS and loads the ring through
+its claim selector like `xc_dseg`, so it would assemble and run there too.
+
+**Not verified here** (§47): a real MCGA's 3D9h colour-select register in mode
+4 (IBM documents it; no MCGA is in any emulator here) and its frame rate on a
+Model 25/30. QEMU's VGA runs the identical byte paths when the desktop is
+forced (`make VIDEO=mcga`, which makes `OSAPI_FSX_CAPS` answer `VID_MCGA`);
+`vm/ps2-m30` is the real machine and is unrun for this. The row is
+`excitebikemcga` (soak).
+
 ## 40. apps/fractal — the progressive renderer and its restore cache
 
 The reference §20.6 worker, and the first shipped package whose window is
@@ -222934,7 +222993,8 @@ a plane, stride 40, `FSI_SEG` = A000. CGA runs `FSXM_CGA320`: 320 x 200 x 4,
 stride 80, two banks 2000h apart. The mode is chosen from `OSAPI_FSX_CAPS`
 (§53.4), not guessed: the game is **playable** iff DL = `VID_VGA` and bit
 `FSXM_VGA0D` is set, or DL = `VID_CGA` and bit `FSXM_CGA320` is set, or (wave 6, 102.7)
-DL = `VID_HERC` and bit `FSXM_HERC` is set. **EGA is
+DL = `VID_HERC` and bit `FSXM_HERC` is set, or (§39.35.4) DL = `VID_MCGA` and bit
+`FSXM_CGA320` is set (the CGA engine over a RAM ring, no start address). **EGA is
 refused** although §53.4 gives it the CGA modes: nothing here has
 proved the CGA path on an EGA card, and a guessed answer is not a fact (§47);
 wave 7 decided it and the refusal stays (102.8.5). A refused adapter still gets the whole splash
@@ -224180,8 +224240,8 @@ line) do not apply and would have to be compiled for the (45, 4) pair.
 `xb_frontpick` decides where the race plays, following §53.1.2.1. It asks
 the display the window is mostly on first. If that one cannot play, it asks
 each display in turn with `OSAPI_FSX_CAPS` BX = 1, 2, ... (DrMarco's walk).
-The predicate is unchanged: a VGA with 0Dh, a real CGA with 320x200x4, a
-Hercules. An EGA alone is not playable.
+The predicate is a VGA with 0Dh, a real CGA with 320x200x4, a
+Hercules, or (§39.35.4) an MCGA with 320x200x4. An EGA alone is not playable.
 
 `[xb_fskind]` is the kind `xb_fullscreen` sets its mode for, read instead of
 asking again inside the bracket. `[xb_fsdisp]` is the CH that `xb_launch`
