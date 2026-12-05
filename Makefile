@@ -5695,7 +5695,7 @@ $(BUILD)/vesa.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSROOT
 		$(BUILD)/vxcfg/system.cfg
 
 .PHONY: vesatest
-vesatest: $(BUILD)/vesa.img $(BUILD)/vesa8.img $(BUILD)/vesablitd.img $(BUILD)/vxpics.img $(BUILD)/vesablit4.img $(BUILD)/vesafsx.img $(BUILD)/vesapref.img $(BUILD)/vesagrow.img $(BUILD)/vesapx.img $(BUILD)/vesapx8.img $(BUILD)/vesafsx8.img $(BUILD)/vxfsx8.img
+vesatest: $(BUILD)/vesa.img $(BUILD)/vesa8.img $(BUILD)/vesablitd.img $(BUILD)/vxpics.img $(BUILD)/vesablit4.img $(BUILD)/vesafsx.img $(BUILD)/vesapref.img $(BUILD)/vesagrow.img $(BUILD)/vesapx.img $(BUILD)/vesapx8.img $(BUILD)/vesafsx8.img $(BUILD)/vxfsx8.img $(BUILD)/vesablitp.img $(BUILD)/vesaclip.img
 	@echo "vesatest: build/vesa.img - VESA.DRV already wanted (SPEC.md 120.9);"
 	@echo "          build/vesa8.img the same with a 'VM' class byte asking 800x600x8;"
 	@echo "          build/vesablitd.img the same plus \\AUTOSTRT opening B:CITY.PCX,"
@@ -5778,6 +5778,39 @@ $(BUILD)/vesafsx8.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYS
 
 $(BUILD)/vxfsx8.img: $(BUILD)/vesafsx8.o88 tools/os88disk.py | $(BUILD)
 	python3 tools/os88disk.py -o $@ --size 1440 $(BUILD)/vesafsx8.o88
+# ...and the plane blit's (SPEC.md 120.11.2, tests/vesablitp.py): Desk Clock,
+# whose colour face is four planes put down with OSAPI_GFX_BLITP and which
+# probed it, was refused on a packed display and drew its MONO face there
+$(BUILD)/vxbd/DKCLOK.LNK: tools/os88lnk.py | $(BUILD)
+	@mkdir -p $(BUILD)/vxbd
+	python3 tools/os88lnk.py $@ 'STIKAPPS\DESKCLOK.O88'
+
+$(BUILD)/vesablitp.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSROOT) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(BUILD)/vxcfg/system.cfg $(BUILD)/vxbd/DKCLOK.LNK $(SYSWALL) $(STIKAPPS) tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size 1440 \
+		--boot $(BUILD)/boot.bin --kernel $(KERNFILE) \
+		$(DRIVERS) $(SYSAPPSARGS) $(SYSWALLARGS) $(SYSROOTARG) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) $(STIKARGS) \
+		$(BUILD)/vxcfg/system.cfg AUTOSTRT:$(BUILD)/vxbd/DKCLOK.LNK
+
+# ...and the depth blit's clip gate (SPEC.md 120.11.3, tests/vesaclip.py):
+# tests/vesaclip/vesaclip.asm, a one-window package whose TIMER blits a block
+# with OSAPI_GFX_BLITD every 165 ms, on the vesa.img system disk at its root
+# and opened at boot by \\AUTOSTRT\\VCLIP.LNK
+$(BUILD)/vesaclip.bin: tests/vesaclip/vesaclip.asm apps/os88api.inc | $(BUILD)
+	$(NASM) -f bin -w+error -I apps/ -o $@ tests/vesaclip/vesaclip.asm
+	@echo "vesaclip: $(call FILESIZE,$@) bytes"
+
+$(BUILD)/vesaclip.o88: $(BUILD)/vesaclip.bin tools/os88pkg.py $(PKGZSTAMP)
+	$(OS88PKG) $(BUILD)/vesaclip.bin -o $@
+
+$(BUILD)/vxbd/VCLIP.LNK: tools/os88lnk.py | $(BUILD)
+	@mkdir -p $(BUILD)/vxbd
+	python3 tools/os88lnk.py $@ 'VESACLIP.O88'
+
+$(BUILD)/vesaclip.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSROOT) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(BUILD)/vxcfg/system.cfg $(BUILD)/vxbd/VCLIP.LNK $(BUILD)/vesaclip.o88 $(SYSWALL) tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size 1440 \
+		--boot $(BUILD)/boot.bin --kernel $(KERNFILE) \
+		$(DRIVERS) $(SYSAPPSARGS) $(SYSWALLARGS) $(SYSROOTARG) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
+		$(BUILD)/vxcfg/system.cfg $(BUILD)/vesaclip.o88 AUTOSTRT:$(BUILD)/vxbd/VCLIP.LNK
 
 $(BUILD)/vesapref.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSROOT) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(BUILD)/vxcfg/system.cfg $(BUILD)/vxbd/SOLIT.LNK $(SYSWALL) tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 1440 \

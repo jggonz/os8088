@@ -1858,7 +1858,35 @@ gfx_blitd:
     cmp byte [vid_planes], 4    ; a packed display (vidext.inc's VIDEXT)
     jbe .no
     call cur_unlazy             ; off the clip list (SPEC.md 11.3): 7.1.4
+    or cx, cx
+    jz .go                      ; the palette form has no rectangle
+    CLIPQ                       ; A REGION IS ARMED: WALK IT (SPEC.md 120.11.3),
+    je .go                      ; every fragment a blit of its own with the
+    push ax                     ; region disarmed - gfx_blit4's walk (5.4.1.5),
+    push bx                     ; which clobbers all it is handed
+    push cx
+    push dx
+    push si
+    push di
+    push bp
+    push es
+    call COLD_SEG:gfx_bdwalk
+    pop es
+    pop bp
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    jnc .done                   ; walked (CF = 1: nested in an outer hook, not)
+.go:
     VXGO VX_BLITD               ; the driver's whole, back to our caller
+.done:
+    ret
+    db 0                        ; PARITY, never executed: the walk is an odd
+                                ; number of bytes and every hot routine after
+                                ; it keeps its entry parity (t_hotpar.py)
 %endif
 .no:                            ; ...and THE refusal (CF = 1, nothing else
     stc                         ; touched) for the slots a build has no body
@@ -2940,15 +2968,16 @@ gfx_blitp_v:
     ; today, so both spellings assemble, and this one stays right if that ever
     ; stops being true.
 %ifdef VID_EXT
-    cmp byte [vid_planes], 4    ; FOUR PLANES OR NOTHING: a 1bpp display is 1
-    jne .no                     ; and a packed one its depth, 8 or 16, and both
-                                ; refuse (SPEC.md 120.3.1) - the source is a
-                                ; plane layout neither display has, and Paint
-                                ; keeps its gfx_blit4 fallback for exactly this
-                                ; answer. vid_depth_set writes the bytes
-                                ; together, so this is "not 1bpp" and "not
-                                ; packed" in one compare (kernel size pass 14:
-                                ; VIDEXTR's seven bytes and a parity pad, -8)
+    cmp byte [vid_planes], 4    ; FOUR PLANES OR MORE: a 1bpp display is 1 and
+    jb .no                      ; refuses (SPEC.md 120.3.1) - four planes mean
+                                ; nothing to it - and a packed one its depth, 8
+                                ; or 16, which VESA.DRV draws by translating the
+                                ; planes to pixels (VX_BLITP, SPEC.md 120.11.2,
+                                ; at the hook below the probe). It was `jne`:
+                                ; both refused, and Paint kept its gfx_blit4
+                                ; fallback for the answer. vid_depth_set writes
+                                ; the bytes together, so this is "not 1bpp" in
+                                ; one compare (kernel size pass 14)
 %else
     cmp byte [vid_mono], 0
     jne .no
@@ -2977,6 +3006,14 @@ gfx_blitp_v:
                                 ; 39.16.4.2 resolves one by usable BAND rather
                                 ; than by colour, so a window across a 640-wide
                                 ; VGA and a 720-wide Hercules reads as the VGA
+%ifdef VID_EXT
+    cmp byte [vid_planes], 4    ; A PACKED DISPLAY (SPEC.md 120.11.2): every
+    jbe .vgap                   ; guard and the probe have been answered, and
+    pop ax                      ; nothing has touched a port - the driver
+    VXCALL VX_BLITP             ; draws the planes as pixels, AX = x again,
+    jmp .out                    ; CF its answer, through the common teardown
+.vgap:
+%endif
     mov [ss:vga_pr_ps], di      ; the plane step and the row stride, banked
     mov [ss:vga_pr_rs], bp      ; - and DI and BP are free from here
     pop bp                      ; BP = x
@@ -7063,6 +7100,12 @@ gfx_bpwalk:
 ; through kret_bp, so what it clobbers does not matter - or CF = 1 NESTED in an
 ; outer hook, whose x is display-local where wm_clip_tab is virtual, and
 ; nothing was touched
+gfx_bdwalk:                     ; ...and gfx_blitd's (SPEC.md 120.11.3), the
+    cmp byte [gfx_dnest], 0     ; same walk with gfx_bdpiece for its piece
+    stc
+    jne gfx_walk.out
+    mov word [gfx_bpfn], gfx_bdpiece
+    jmp short gfx_walk
 gfx_b4walk:
     cmp byte [gfx_dnest], 0
     stc
@@ -7089,6 +7132,23 @@ gfx_bppiece:
     call KERNEL_SEG:api_gfx_blitp
     ret
 %endif
+
+; gfx_bdpiece - one piece of gfx_blitd's walk (SPEC.md 120.11.3). AX/BX/CX/DX
+; = the piece, BP = the stride, ES = the source, DI = the source's row at the
+; piece's y: the column is the pixels into the block, at the display's depth
+; in bytes (8 or 16). The piece is a gfx_blitd of its own, the region being
+; disarmed. Clobbers SI, which .frags allows
+gfx_bdpiece:
+    mov si, ax
+    sub si, [gfx_cl_x1]
+    cmp byte [vid_planes], 8
+    je .b8
+    add si, si
+.b8:
+    add si, di
+    call KERNEL_SEG:api_gfx_blitd
+    ret
+    nop                         ; PARITY, never executed (t_hotpar.py)
 
 ; gfx_b4piece - one piece of gfx_blit4's walk (SPEC.md 5.4.1.5). AX/BX/CX/DX
 ; = the piece, BP = the stride, ES = the source, DI = the source's row at the

@@ -3517,6 +3517,7 @@ apic_thm_desk:                    ; (cw_thm_desk's door, size pass 13)
                                   ;          display; [gfx_color] is the theme's
                                   ;          after on Dark/Color/Windows. kern_small's
                                   ;          thm_desk IS gfx_fill_gray
+api_gfx_blitd:                    ; (named: SPEC.md 120.11.3's clip walk far-calls it)
     OSAPI_SLOT gfx_blitd          ; 0x0224 - A PACKAGE'S BLOCK AT THE DISPLAY'S
                                   ;          DEPTH (SPEC.md 120.7): ES:SI the
                                   ;          pixels as the mode packs them, BP

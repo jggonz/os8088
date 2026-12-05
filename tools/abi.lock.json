@@ -12,7 +12,7 @@
   "version": 13
  },
  "VX_ABI_VER": {
-  "fingerprint": "0bed4d8b120b30ec86cb2cf14f6687c4aec7ab887cf91250a125bc081f4b5ec3",
+  "fingerprint": "fc860602f8ab4501d0ee72858d94a96a0c1dcae5cdcaccc0af2a2238bc716698",
   "version": 6
  },
  "XM_ABI_VER": {
@@ -2808,45 +2808,31 @@
    "to": 14
   },
   {
-   "fingerprint": "04b1f982a7c4fcdae2f0ef3dc2e2d7468ffd2c61561a433399c8fbd17fdee421",
-   "from": 13,
-   "guard": "PKG_FMT",
-   "reason": "FSXM_VBE8 + FSIF_WINDOW appended to the SDK; VXV_FSX 0x46 appended to vxabi.inc (additive, SPEC.md 120.16)",
-   "to": 13
-  },
-  {
-   "fingerprint": "595bbac293e2ef524c2f4fe4877c17ef531a9d7e66646fcb4ba7b9b16b53097a",
-   "from": 14,
-   "guard": "DRV_VER",
-   "reason": "FSXM_VBE8 + FSIF_WINDOW appended to the SDK; VXV_FSX 0x46 appended to vxabi.inc (additive, SPEC.md 120.16)",
-   "to": 14
-  },
-  {
-   "fingerprint": "54e3a0fc20f7683f92c40d4acb71a777515359ad31e933e1d18f5f9d52b09806",
+   "fingerprint": "83c93b8ebef554c26c51a1b1cc0610db869e236bfa98ab28273136218188f63d",
    "from": 6,
    "guard": "VX_ABI_VER",
-   "reason": "FSXM_VBE8 + FSIF_WINDOW appended to the SDK; VXV_FSX 0x46 appended to vxabi.inc (additive, SPEC.md 120.16)",
+   "reason": "VX_BLITP = 17 appended to kernel/vxabi.inc's selectors (additive: a stale VESA.DRV refuses a selector past its table, a stale kernel never sends it); VX_ABI_VER stays 6",
    "to": 6
   },
   {
    "fingerprint": "7d7cec17c3a6b5abbf43f00bd8a87ec8e2f55f706ccda10b6a09b20b9869deb9",
    "from": 13,
    "guard": "PKG_FMT",
-   "reason": "merge vc/fsx: additive verbs from both sides",
+   "reason": "merge vc/drv: additive SDK changes from both sides",
    "to": 13
   },
   {
    "fingerprint": "403ecb12e8d6f96823f874446955290c6508dc767954bd3ed8a32d7dd04ef1b7",
    "from": 14,
    "guard": "DRV_VER",
-   "reason": "merge vc/fsx: additive verbs from both sides",
+   "reason": "merge vc/drv: additive SDK changes from both sides",
    "to": 14
   },
   {
-   "fingerprint": "0bed4d8b120b30ec86cb2cf14f6687c4aec7ab887cf91250a125bc081f4b5ec3",
+   "fingerprint": "fc860602f8ab4501d0ee72858d94a96a0c1dcae5cdcaccc0af2a2238bc716698",
    "from": 6,
    "guard": "VX_ABI_VER",
-   "reason": "merge vc/fsx: additive verbs from both sides",
+   "reason": "merge vc/drv: additive SDK changes from both sides",
    "to": 6
   }
  ]

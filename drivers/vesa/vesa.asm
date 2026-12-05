@@ -63,7 +63,7 @@ VI_MODES    equ 14              ; dd: far pointer to the mode list (0FFFFh ends)
 
 ; the mode information block
 MI_ATTR     equ 0               ; dw: bit 0 supported, 3 colour, 4 graphics
-MI_WINA     equ 2               ; db: window A: bit 0 exists, 2 writable
+MI_WINA     equ 2               ; db: window A: bit 0 exists, 1 readable, 2 writable
 MI_GRAN     equ 4               ; dw: window granularity, KB
 MI_WSIZE    equ 6               ; dw: window size, KB
 MI_SEGA     equ 8               ; dw: window A's segment
@@ -845,6 +845,7 @@ vx_jt:
     dw vxp_spans                ; VX_SPANS
     dw vxp_fontrun              ; VX_FONTRUN
     dw vxp_blitd                ; VX_BLITD
+    dw vxp_blitp                ; VX_BLITP
 %if ($ - vx_jt) / 2 != VX_NSEL
   %error "vx_jt has drifted from vxabi.inc's selectors"
 %endif
@@ -2088,7 +2089,23 @@ vxp_blitd:
 .cb:
     push ds
     mov ds, [bp+F_ES]           ; DS:SI = the source row
+    cmp byte [cs:vx_depth], 15
+    je .r15
     call vx_rowcopy             ; one rep to the edge, the next window, the rest
+    jmp short .rdone
+.r15:                           ; a 15bpp mode: the package's 565 -> 555 (120.11.3)
+    shr cx, 1                   ; pixels
+.p15:
+    lodsw
+    mov dx, ax
+    shr ax, 1
+    and ax, 0x7FE0              ; red and green one bit down...
+    and dx, 0x001F              ; ...blue where it was
+    or ax, dx
+    stosw
+    VXW
+    loop .p15
+.rdone:
     pop ds
     mov ax, [vx_bstride]
     add [vx_bsrc], ax
@@ -2134,6 +2151,95 @@ vxp_blitd:
     ret
 .refuse:
     stc
+    ret
+
+; -----------------------------------------------------------------------------
+; VX_BLITP - gfx_blitp (SPEC.md 120.11.2): a block of PLANES, drawn as packed
+;            pixels. AX = x (any: a region piece's left edge is a mask), BX =
+;            y (signed), CX = pixels a row, DX = rows, ES:SI = plane 0's byte
+;            for the first row at the byte column x is in (bit 7 of it is
+;            pixel x AND NOT 7), DI = the plane step, BP (the caller's) = the
+;            row stride within a plane. The kernel has answered every guard
+;            and the probe; the block is on the display in x, and a row whose
+;            y is not is skipped. A pixel's colour index is p0 | p1<<1 |
+;            p2<<2 | p3<<3, vx_px's own - the same index VX_BLIT4's nibble is
+; -----------------------------------------------------------------------------
+vxp_blitp:
+    cld
+    mov [vx_bx0], ax
+    mov [vx_bpstep], di
+    mov [vx_bsrc], si
+    mov [vx_rows], dx
+    mov [vx_w], cx
+    mov [vx_by], bx
+    and al, 7
+    mov [vx_bph], al            ; the left mask: bits of the first byte to skip
+    mov ax, [bp]                ; the CALLER's BP: the plane row stride
+    mov [vx_bstride], ax
+.row:
+    mov bx, [vx_by]
+    cmp bx, [vx_y]
+    jae .next                   ; off the display (UNSIGNED: above it too)
+    mov ax, [vx_bx0]
+    call vx_addr                ; ES:DI = (x, y)
+    mov si, [vx_bsrc]
+    mov cx, [vx_w]
+    push ds
+    mov ds, [bp+F_ES]           ; DS:SI = plane 0, the row's first byte
+    call .load
+    mov ah, 8
+    mov al, [cs:vx_bph]
+    or al, al
+    jz .px
+    sub ah, al                  ; bits left of the first byte
+.sh:
+    shl dl, 1                   ; ...the masked ones shifted out unseen
+    shl dh, 1
+    shl bl, 1
+    shl bh, 1
+    dec al
+    jnz .sh
+.px:
+    xor al, al
+    shl bh, 1
+    rcl al, 1
+    shl bl, 1
+    rcl al, 1
+    shl dh, 1
+    rcl al, 1
+    shl dl, 1
+    rcl al, 1                   ; AL = p3 p2 p1 p0
+    call vx_px                  ; (AX kept)
+    dec cx
+    jz .rdone
+    dec ah
+    jnz .px
+    call .load                  ; the next byte column
+    mov ah, 8
+    jmp short .px
+.rdone:
+    pop ds
+.next:
+    mov ax, [vx_bstride]
+    add [vx_bsrc], ax
+    inc word [vx_by]
+    dec word [vx_rows]
+    jnz .row
+    clc
+    ret
+.load:                          ; DL, DH, BL, BH = the four planes' byte at
+    push si                     ; DS:SI; SI on to the next column. Clobbers AL
+    mov bx, [cs:vx_bpstep]
+    mov dl, [si]
+    add si, bx
+    mov dh, [si]
+    add si, bx
+    mov al, [si]
+    add si, bx
+    mov bh, [si]
+    mov bl, al
+    pop si
+    inc si
     ret
 
 ; -----------------------------------------------------------------------------
@@ -2650,8 +2756,9 @@ vx_offer:
     cmp al, 0x19
     jne .no
     mov al, [vx_minfo+MI_WINA]
-    and al, 0x05                ; window A exists and is writable
-    cmp al, 0x05
+    and al, 0x07                ; window A exists, is READABLE and writable:
+    cmp al, 0x07                ; every read body reads through it (SPEC.md
+                                ; 120.11.1) - a split-window card is refused
     jne .no
     cmp word [vx_minfo+MI_SEGA], VX_WSEG
     jne .no
@@ -2823,6 +2930,9 @@ vx_bxs      dw 0
 vx_bsrc     dw 0
 vx_bstride  dw 0
 vx_bnb      dw 0
+vx_bpstep   dw 0                ; VX_BLITP's plane step,
+vx_by       dw 0                ; its row's y
+vx_bph      db 0                ; and its left mask: x AND 7
 vx_bmask    db 0
 vx_b1adp    db 0
 vx_b1hm     db 0

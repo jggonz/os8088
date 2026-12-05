@@ -243737,9 +243737,9 @@ A mode is **offered** when every one of these holds:
 | field | requirement | why |
 |---|---|---|
 | ModeAttributes | bit 0 (supported), bit 3 (colour) and bit 4 (graphics) set | a text or mono mode is not a desktop |
-| WinAAttributes | bit 0 (exists) and bit 2 (writable) set; WinASegment = `A000h` | the driver writes through window A only |
-| WinSize | 64 (KB) | the row arithmetic below assumes a 64KB window |
-| WinGranularity | a power of two, 1..64 (KB) | the bank number is a shift of the 32-bit offset |
+| WinAAttributes | bits 0 (exists), 1 (**readable**) and 2 (writable) all set; WinASegment = `A000h` | the driver reads AND writes through window A only: the save-under, the scroll's source, the XOR fill and the arrow's save-under all READ it (§120.11.1) |
+| WinSize | 64 (KB) | the row arithmetic below assumes a 64KB window: a window edge is the 16-bit offset carrying (§120.11.4) |
+| WinGranularity | a power of two, 1..64 (KB) | the bank number is a shift of the 32-bit offset (every one of the seven is held by §120.11.4's model) |
 | BitsPerPixel / MemoryModel | 8 with model 4; or 15 or 16 with model 6 | §120.1's depth row |
 | XResolution | multiple of 8, 640 ≤ X ≤ 1024 | §11.94 snaps a window's content origin to 8; the chrome is laid out in 8px cells |
 | YResolution | 400 ≤ Y ≤ 768 | the user's ceiling; `vid_tab`'s tallest row was 480 |
@@ -243886,7 +243886,8 @@ numbers are `kernel/vxabi.inc`'s, shared as source with the driver):
 | 13 `VX_SCROLL` | `gfx_scroll` at `.disp`, to `.ok` | the six `vgas_*` words: left byte column, bytes a row, signed dy, first destination row, step, rows; each row through a bounce buffer | S2 |
 | 14 `VX_SPANS` | `gfx_spans`, before its row base, to `.done` | AX = the first row (clipped), the `gfx_sp_*` list, `[gfx_color]` | S2 |
 | 15 `VX_FONTRUN` | `font_run`'s `.planar`, to `.out` | CX = x, DX = y, ES:SI the string, `font_rn_fg`/`bg`; **only with no region armed and the text not disabled** - either takes `.slow`, the pair, both halves the driver's, because the per-cell clip and the stipple are the kernel's. Leaves `[gfx_color]` at the foreground | S2 |
-| — | `gfx_blitp` | **refused on every wave**: the source is a plane layout this display does not have, and Paint keeps its `gfx_blit4` fallback | — |
+| 16 `VX_BLITD` | `gfx_blitd` (`VXGO`) | ES:SI = pixels at the depth, BP = stride, AX/BX = x/y, CX/DX = w/h; CX = 0 is the palette form (§120.7) | S6 |
+| 17 `VX_BLITP` | `gfx_blitp` (`VXCALL`, past its guards and its probe, to `.out`) | the block's plane-major rows translated to packed pixels (§120.11.2) | P1 |
 
 The splash's VRAM writers are not hooked: they run before any driver can
 load, on the VGA, always.
@@ -244132,19 +244133,17 @@ the class running (`vx_class`, the driver's live record, published beside
 
 One appended cell, `0x04AB`, a plain `OSAPI_SLOT` (ES is the caller's, as
 `OSAPI_GFX_BLIT4`'s is). **The blit form**: ES:SI = pixels **at the
-display's depth** — bytes at 8bpp, words at 15/16bpp in the mode's own
-packing, which is what `OSAPI_VIDEO`'s DH says and §120.2.2's rule makes
-RGB565 on every mode this driver offers (a 15bpp mode is drawn through its
-own packing by the driver; a package writes 565 and the driver does not
-translate, so a 15bpp card shows a 565 block with its green's low bit as
-blue's high — a limitation stated, not a path taken: QEMU offers no 15bpp
-mode and no 15bpp card has been seen) — BP = the source stride in bytes,
+display's depth** — bytes at 8bpp, words at 15/16bpp, **RGB565 whichever of
+the two the mode is** (which is what `OSAPI_VIDEO`'s DH says, 16 for a
+15bpp mode too: §120.11.3) — BP = the source stride in bytes,
 AX/BX = the destination x/y (signed), CX/DX = width/height in pixels. The
-driver clips it to the display in both axes, as `gfx_blit4`'s body does;
-§11.3's region is NOT consulted (`gfx_blit4`'s clip walk is the kernel's
-and this call never enters it), so a package draws inside its own content
-rect on a window it knows to be in front, which is where PiXEL's canvas
-lives. **The palette form** is `CX = 0`: ES:SI = DX RGB triples (a byte a
+driver clips it to the display in both axes, as `gfx_blit4`'s body does, and
+**the kernel walks an armed clip region first** (§11.3, §120.11.3): each
+fragment of the block that is visible is one call of the driver with the
+source advanced, so a window that is not in front - a timer's blit, a
+repaint behind another window - draws only where it shows. **A 15bpp mode
+takes 565 as well**: the driver converts each word to 5:5:5 as it copies, so
+a package keeps ONE format. **The palette form** is `CX = 0`: ES:SI = DX RGB triples (a byte a
 gun, 0..255), loaded into DAC entries AX .. AX+DX−1, AX ≥ 16 and
 AX+DX ≤ 256 — entries 0..15 stay the desktop's sixteen — and it is refused
 at 16bpp, where there is no DAC to load. **CF = 1** on any display that is
@@ -244799,6 +244798,194 @@ other detected row ships `Keep` too. The operator turns it On or Off like any
 row, and since §120.14.1 the installed system's own tick needs no restart. The
 page's `Click or press T` line made room for the fifth radio row: its words
 are the heading's now.
+
+### 120.11 Completeness: window, pixel translation and clip (`VESA.DRV`, `kernel/vga12.inc`)
+
+Four items of `docs/plans/VIDEO-COMPLETE-PLAN.md` that make the driver stop
+refusing what the card can do. Each states the contract it changes in place
+(§120.2.2, §120.3.1, §120.7) and its own rule here.
+
+#### 120.11.1 Window A must be readable (plan T3, defect D3)
+
+§120.2.2 used to accept a mode on `WinAAttributes & 05h` - exists and
+writable - and never looked at bit 1. Every body that READS the framebuffer
+reads it through window A: `VX_SAVE`, `VX_SCROLL`'s source, the XOR fill and
+the arrow's save-under, and the driver has no second window. A card whose
+window A is write-only (the *split-window* arrangement of VBE 1.2, window A
+write-only and window B read-only, one of them at the same segment) was
+therefore offered and then read garbage: a menu's save-under came back as
+whatever the read window last showed.
+
+**The rule: a mode is offered only when `WinAAttributes & 07h = 07h`.**
+Reading through window B is NOT taken, and that is stated as a fact about
+this work and not about hardware: a split card needs both windows banked to
+the same page on every `vx_setwin` (a second `4F05h` with `BL` = 1), a
+different segment for every READ site (six of them, each of which takes its
+source segment from the write window today), and on `kern_mega` a second
+selector over window B that `VXV_PM` has no argument to receive. That is a
+change to every read body of the driver and to the kernel's protected-mode
+handshake, for a card no emulator here can present; it is **not contained**,
+so the mode is refused instead, and the refusal is **untested-by-design**
+rather than a hardware limit - a card that is read-write through B alone has
+never been seen by this project. QEMU's and Bochs's VBE report window A as
+`07h` and are unaffected. `tests/vesamodel.py` runs the shipped `vx_offer`
+under an x86 core against a model of the mode information block and holds
+the rule: `07h` is offered, `05h` (not readable), `03h` (not writable) and
+`01h` are not.
+
+**Cost.** `VESA.DRV` only; no resident kernel byte.
+
+#### 120.11.2 `gfx_blitp` drawn by the driver - `VX_BLITP` (plan P1, refusal R7)
+
+`gfx_blitp` (§5.4.3) copies a block that is ALREADY framebuffer bytes - four
+planes, a plane step apart - and was **refused on a packed display**, the
+source being a layout that display does not have. Six packages probe it with
+their first call and, refused, have only a MONO face to fall back on: Desk
+Clock, isoTron's window, RealDMG, MIDIRack's transport art, WireChat's LEDs
+and PiXEL's tool art. A colour VESA desktop therefore showed them in black
+and white. The cure is one translation in the driver rather than six
+fallbacks: **selector `VX_BLITP` = 17** draws a plane-major block as packed
+pixels.
+
+**Where the hook sits.** In `gfx_blitp`, after every guard AND after the
+probe test (§5.4.3.2), before the first write to a VGA port. So everything §5.4.3 says
+the routine owns still applies and still happens first - a 1bpp adapter, a
+negative or off-screen-right block, an empty or negative width, a clip region
+armed without bit 14, the display nest of §39.14.7 - and the driver sees only
+a block that would have been drawn on a planar display. **The probe answers
+yes on a packed display now** (it is asked before the hook), which is the
+point: Paint (§42.13.1) and the six keep their planes and call.
+
+| in (the hook's registers) | |
+|---|---|
+| `AX` | destination x, **any** (the kernel's guards leave the block wholly inside the display in x; a multiple of 8 except for a §5.4.3.6 piece, whose left edge is a mask) |
+| `BX` / `CX` / `DX` | y (signed) / width in pixels (> 0) / rows (> 0) |
+| `ES:SI` | plane 0's byte for the block's first row **at the byte column x is in** - bit 7 of it is pixel `x AND NOT 7`, so the block's first pixel is bit `7 - (x AND 7)` |
+| `DI` | the plane step in bytes (bits 14 and 15 already clear) |
+| `BP` | the row stride within a plane |
+| out | CF = 0 drawn; the driver does not refuse |
+
+**The translation.** Each pixel's colour index is `p0 | p1<<1 | p2<<2 | p3<<3`,
+`pk` its bit in plane k - the index a VGA's Map Mask planes make and
+`gfx_blit4`'s nibble, so the driver puts it through the same `vx_px` as
+`VX_BLIT4`: a DAC index at 8bpp, the mode's 16-entry RGB word table at
+15/16bpp. **The masks of §5.4.3 are the clip**: the leading `x AND 7` bits of
+the first byte are not drawn (a piece's left mask), exactly `CX` pixels are
+(the right mask), and a row whose y is not on the display is skipped, as the
+planar body skips it. The region is never the driver's: a region is walked by
+the kernel into pieces before the driver sees one (§5.4.3.6, `gfx_bpwalk`),
+each drawn with the region disarmed, so a covered window draws correctly.
+No `OSAPI_GFX_BLITP` change is visible to a package: the slot, its register
+contract and its probe are the ones §5.4.3 documents, and the probe now says
+yes where it said no.
+
+**ABI.** The selector is appended after `VX_BLITD` and is ADDITIVE in
+`VXV_PM`'s sense: a kernel that predates it never sends it, and a driver that
+predates it refuses a selector past its table (`vx_prim`'s `.refuse`, CF = 1)
+- so a new kernel beside a stale `VESA.DRV` has `gfx_blitp` refuse as it did.
+`VX_ABI_VER` stays 6. (Selector 18 of the two reserved is not used; it stays
+free for the next one.)
+
+**Cost, measured.** Kernel (`kern_big`, `tools/kernsize.py`): the compare
+above the geometry is `jb` where it was `jne` (0 bytes) and the hook is
+`cmp / jbe / pop ax / VXCALL / jmp .out`, **16 bytes of `.vga`** and nothing
+else (`.text` +0, `.cold` +0, `kern_small` byte for byte unchanged).
+`VESA.DRV` image with its bss 7,639 -> 7,816 (+177: the body and 5
+bytes of state), the packed `.drv` file 3,765 -> 3,903; `DRVM_IMG_VESA` (the claim the loader makes for it, kernel/driver.inc)
+15 -> 16 units of 512 bytes, which is a heap claim on a VESA machine and no
+resident byte. kern_mega: the
+body stores through `DS` = `vx_dsel` and the window is `vx_wsel` like every
+other body (§120.3.4); it reads the caller's planes through the frame's ES.
+
+#### 120.11.3 `OSAPI_GFX_BLITD` honours the clip region, and 15bpp is converted (plan P4, refusal R15)
+
+§120.7 said the depth blit clipped to the display only, so a package could use
+it only on a window it knew to be in front, and that a 15bpp mode showed a 565
+block wrong. Both are lifted.
+
+**The clip region.** `gfx_blitd` is the driver's whole body plus the kernel's
+`cur_unlazy`; it now opens, past the palette form (`CX = 0`, which has no
+rectangle), with `gfx_blit4`'s own question: is a region armed
+(`wm_clip_n`)? If so it hands the block to **the same fragment walk**
+(§5.4.1.5, `gfx_blit1_x.frags` by way of `gfx_bdwalk` in `.cold`): every
+fragment the block meets is one piece, re-entering the slot with the region
+DISARMED, the piece's source `DI` = the row at the piece's y and the column
+the pixels into the block times the depth's bytes (8 or 16 - `gfx_bdpiece`
+reads `[vid_planes]`). The driver's body is untouched by it: it is still
+clipped to the display and still one `VX_BLITD`, called once a fragment. A
+nested call (`gfx_dnest`, an outer hook that owns the translation) is not
+walked, as `gfx_blit4`'s is not: the walk answers CF = 1 and the block goes
+through unwalked. A package may therefore blit at depth from a window that is
+not frontmost - a timer, a repaint with a window above it - which is what
+`tests/vesaclip.py` boots (`tests/vesaclip/vesaclip.asm`, a package whose
+timer blits a block every 165 ms) and looks at the covering Disk window of:
+before this section every tick painted the block across it.
+
+**The 15bpp case is CONVERTED, not published** (the choice §120.7 left open):
+a package writes RGB565 on every packed mode that is not 8bpp and the driver
+turns each word into 5:5:5 as it copies when the record's depth is 15
+(`(w >> 1) AND 7FE0h OR w AND 001Fh`), so no package has to ask the mode's
+packing and `OSAPI_VIDEO`'s DH keeps saying 16. The cost is one compare per
+ROW (`vx_depth` against 15) and, on a 15bpp mode only, a word loop in place
+of the `rep movsw` - no 15bpp card has been seen by this project, and the
+conversion is held by `tests/vesamodel.py`'s blitd leg against a banked
+model, not by an emulator. The palette form stays refused at 16bpp as it was.
+
+**Cost, measured** (`kern_big`, `tools/kernsize.py`; `kern_small` is byte for
+byte unchanged). The slot's arm is `.text` +34 (an odd count of bytes, one
+never-executed pad among them) and the walk's entry and `gfx_bdpiece` are
+`.cold` +40 (a pad there too): **74 resident bytes**, and 90 with §120.11.2's
+16 of `.vga`. `VESA.DRV` image with its bss 7,816 -> 7,854 (+38, the 15bpp
+row loop); the packed `.drv` file 3,903 -> 3,933.
+
+#### 120.11.4 Odd windows: what is held, and what stays refused (plan M4, refusal R14)
+
+§120.2.2 refuses three things about a card's window that a card may do:
+`WinSize` other than 64KB, a window A that is not at `A000h`, and a
+granularity that is not a power of two. No emulator here presents any of
+them - QEMU's and Bochs's VBE are one 64KB window at `A000h`, 64KB or 32KB
+granular - so each was refused as a fact about what the project can see, not
+about the card. This section is the audit, and its answer is **no new mode
+is offered**: what is cheap to prove was already working and is now
+proven, and what is not stays refused and is stated as such.
+
+**Held, by a model.** `tests/vesamodel.py` assembles the shipped driver and
+runs it under an x86 core against a model of the card: the mode information
+block, and `4F05h` through the `int 10h` hook as a banked 64KB window over
+a 4MB framebuffer. For every granularity the filter accepts - **1, 2, 4,
+8, 16, 32 and 64KB, the window shift `6 - log2(granularity)`** - the filter
+keeps the shift in the record, and the blit bodies (`VX_BLITD`, `VX_BLITP`)
+draw exactly the pixels a flat framebuffer would hold, across window edges
+that fall mid-row (strides 1,100, 2,048 and 2,100 bytes, 8 and 16 bpp),
+clipped on every side. (QEMU's 64KB and Bochs's 32KB were the only two
+ever executed before.) A 32KB-granular 64KB window therefore works, and so
+does a 1KB one, which is a window number of `page << 6`.
+
+**Refused, and why each stays so.**
+
+- **`WinSize` other than 64KB** (and a window B standing in for the rest of
+  a 32KB pair). Every wrap in the driver is the 16-bit offset carrying -
+  `vx_rowfill`, `vx_rowcopy`, `VXW` - which is a window edge only if the
+  window is 64KB. A 32KB window needs every one of those tests rewritten as
+  a compare against the window's size and a different window step in
+  `vx_nextwin`; none of that is exercised by any card or emulator this
+  project has, and a wrong edge is a row of garbage on a real machine. Not
+  taken: **untested by design**, not a hardware limit.
+- **Window A not at `A000h`.** The driver's side is only a segment word
+  (`vx_wsel`), but the word is also the kernel's `[vid_seg]` through the
+  `vid_tab` row, `kern_mega`'s selector over `A000h` (`VXV_PM`, §120.3.4,
+  which `vx_int10` also tells a protected-mode image by), and every consumer
+  of the framebuffer's address - the hibernate image of the screen, the
+  fullscreen bracket's surface, DOS's hand-back - none of which was audited
+  for a segment other than `A000h` and which other work is changing as this
+  is written. Proving the whole set is a kernel-wide audit for a card that
+  has never been reported; refused until one is. (`A800h` and `B000h` among them.)
+- **A granularity that is not a power of two**, or past 64KB. The bank is
+  `page << shift`, a shift; a 48KB granularity wants a division, a window
+  that starts at a multiple of 48KB, and so an in-window offset that is not
+  `offset AND FFFFh` - every body again. Not taken, same reason.
+
+**Cost.** None resident; `VESA.DRV` is byte for byte what §120.11.3 left.
 
 ## 121. XTMP3 — an adaptive MP3 player (`apps/xtmp3/`, `XTMP3.O88`)
 

@@ -1,0 +1,444 @@
+#!/usr/bin/env python3
+"""VESA.DRV's own code against a MODEL of a VBE card no emulator here has.
+
+    python3 tests/vesamodel.py [offer|...]
+
+QEMU's and Bochs's VBE report one window, readable and writable, 64KB, at
+A000h, and that is the only card this project can boot. Every refusal in
+VESA.DRV's mode filter (SPEC.md 120.2.2, 120.11) is therefore invisible to
+every other row. This one assembles drivers/vesa/vesa.asm AS IT SHIPS and
+runs routines of it under an x86 core (unicorn) over a model of the card's
+mode information block and of 4F05h's bank register, the way tests/picomem.py
+does for the PicoMEM.
+
+  offer  vx_offer against a mode information block built field by field:
+         the window attributes (SPEC.md 120.11.1: exists, READABLE, writable
+         must all be set - a split-window card's write-only window A is not
+         offered), the window size, segment and granularity, the depth and
+         model, and the geometry. One good block is offered; each field then
+         broken alone is refused.
+
+  blitp  VX_BLITP (SPEC.md 120.11.2) through vx_prim - the kernel's own hook
+         shape, a far return onto a selector byte - against a BANKED
+         framebuffer (4F05h modelled through the int 10h hook, 64KB and 32KB
+         granularity, a stride that puts a window edge mid-row): random
+         plane-major blocks at aligned and unaligned x, rows above and below
+         the display, 8 and 16bpp, compared pixel for pixel with the colour
+         index the four planes spell, and every pixel OUTSIDE the block
+         untouched.
+
+  blitd  VX_BLITD (SPEC.md 120.7, 120.11.4) through the same model: 16bpp rows
+         copied as the package wrote them, 8bpp bytes, and on a 15bpp mode
+         (vx_depth 15, published to the kernel as 16) the package's RGB565
+         words converted to 5:5:5 - clipped on every side, the window edge
+         crossed mid-row, nothing outside the block touched.
+
+Broken on purpose (each measured): taking the readable bit out of vx_offer's
+mask (`and al, 0x05 / cmp al, 0x05`, the old test) makes the "window A not
+readable" cases FAIL - the mode is offered; swapping two planes in vxp_blitp's
+.px composition makes every blitp case FAIL.
+
+Needs nasm and the `unicorn` Python module (pip install unicorn).
+"""
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+
+try:
+    from unicorn import Uc, UC_ARCH_X86, UC_MODE_16, UC_HOOK_INSN, \
+        UC_HOOK_INTR
+    from unicorn.x86_const import UC_X86_REG_SP, UC_X86_REG_CS, \
+        UC_X86_REG_DS, UC_X86_REG_ES, UC_X86_REG_SS, UC_X86_REG_AX, \
+        UC_X86_REG_BX, UC_X86_REG_CX, UC_X86_REG_DX, UC_X86_REG_SI, \
+        UC_X86_REG_DI, UC_X86_REG_BP
+except ImportError:
+    print("SKIP: the unicorn module is not installed (pip install unicorn)")
+    sys.exit(0)
+
+SEG = 0x1000                    # the image's CS=DS=ES=SS: org 0 at SEG:0
+BASE = SEG << 4
+FAILS = []
+
+
+def check(cond, what):
+    print(("  ok    " if cond else "  FAIL  ") + what)
+    if not cond:
+        FAILS.append(what)
+
+
+def assemble(tmp):
+    mapf = os.path.join(tmp, "vesa.map")
+    out = os.path.join(tmp, "vesa.bin")
+    wrap = os.path.join(tmp, "vesa_w.asm")
+    with open(wrap, "w") as f:
+        f.write("[map symbols %s]\n%%include \"%s\"\n"
+                % (mapf, os.path.join(ROOT, "drivers", "vesa", "vesa.asm")))
+    subprocess.run(["nasm", "-f", "bin", "-w+error",
+                    "-I", os.path.join(ROOT, "drivers") + "/",
+                    "-I", os.path.join(ROOT, "apps") + "/",
+                    "-I", os.path.join(ROOT, "kernel") + "/",
+                    "-o", out, wrap], check=True)
+    syms = {}
+    for line in open(mapf):
+        m = re.match(r"\s*([0-9A-F]+)\s+([0-9A-F]+)\s+(\S+)\s*$", line)
+        if m:
+            syms[m.group(3)] = int(m.group(2), 16)
+    return open(out, "rb").read(), syms
+
+
+class Card:
+    """The driver image in memory with CS=DS=ES=SS=SEG, and a way to call a
+    near routine of it and read its state back."""
+
+    def __init__(self, image, syms):
+        self.syms = syms
+        self.mu = Uc(UC_ARCH_X86, UC_MODE_16)
+        self.mu.mem_map(0, 0x200000)
+        self.mu.mem_write(BASE, image)
+        self.mu.hook_add(UC_HOOK_INTR, lambda uc, n, ud: None)
+
+    def call(self, name, **regs):
+        mu = self.mu
+        for r in (UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_ES, UC_X86_REG_SS):
+            mu.reg_write(r, SEG)
+        sp = 0xFF00
+        stop = 0xFFF0               # a `hlt` the routine's `ret` lands on
+        mu.mem_write(BASE + stop, b"\xf4")
+        mu.mem_write(BASE + sp, stop.to_bytes(2, "little"))
+        mu.reg_write(UC_X86_REG_SP, sp)
+        for k, v in regs.items():
+            mu.reg_write({"ax": UC_X86_REG_AX, "bx": UC_X86_REG_BX,
+                          "cx": UC_X86_REG_CX, "dx": UC_X86_REG_DX,
+                          "si": UC_X86_REG_SI, "di": UC_X86_REG_DI,
+                          "bp": UC_X86_REG_BP}[k], v)
+        mu.emu_start(BASE + self.syms[name], BASE + stop, count=2_000_000)
+
+    def b(self, name, off=0):
+        return self.mu.mem_read(BASE + self.syms[name] + off, 1)[0]
+
+    def w(self, name, off=0):
+        return int.from_bytes(
+            self.mu.mem_read(BASE + self.syms[name] + off, 2), "little")
+
+    def put(self, name, data, off=0):
+        self.mu.mem_write(BASE + self.syms[name] + off, bytes(data))
+
+
+# --- the mode information block ------------------------------------------------
+def minfo(**kw):
+    """A good 1024x768x8 block, with any field overridden."""
+    f = dict(attr=0x009B, wina=0x07, gran=64, wsize=64, sega=0xA000,
+             bpsl=1024, x=1024, y=768, bpp=8, model=4)
+    f.update(kw)
+    blk = bytearray(256)
+
+    def w(o, v):
+        blk[o:o + 2] = int(v).to_bytes(2, "little")
+    w(0, f["attr"])
+    blk[2] = f["wina"]
+    w(4, f["gran"])
+    w(6, f["wsize"])
+    w(8, f["sega"])
+    w(16, f["bpsl"])
+    w(18, f["x"])
+    w(20, f["y"])
+    blk[25] = f["bpp"]
+    blk[27] = f["model"]
+    return bytes(blk)
+
+
+def offered(card, mode=0x105, **kw):
+    card.put("vx_minfo", minfo(**kw))
+    card.put("vx_nmodes", b"\x00")
+    card.call("vx_offer", cx=mode)
+    return card.b("vx_nmodes")
+
+
+def leg_offer(card):
+    check(offered(card) == 1, "a good 1024x768x8 block is offered")
+    check(offered(card, wina=0x07, bpp=16, model=6, bpsl=2048) == 1,
+          "a good 1024x768x16 block is offered")
+    # SPEC.md 120.11.1: window A exists + readable + writable, all three
+    for wina, what in ((0x05, "not readable (write-only: a split-window card)"),
+                       (0x03, "not writable"),
+                       (0x01, "exists only"),
+                       (0x06, "does not exist"),
+                       (0x00, "absent")):
+        check(offered(card, wina=wina) == 0,
+              "window A attributes %02Xh (%s) is refused" % (wina, what))
+    check(offered(card, wina=0x0F) == 1,
+          "window A attributes 0Fh (extra bits: relocatable) is offered")
+    # the rest of the filter, each field broken alone
+    check(offered(card, wsize=32) == 0, "a 32KB window is refused")
+    check(offered(card, gran=48) == 0, "a granularity that is not a power of "
+          "two is refused")
+    check(offered(card, gran=32) == 1, "a 32KB granularity is offered")
+    # SPEC.md 120.11.4: the granularity is a power of two, 1..64KB, and the
+    # window shift stored is 6 - log2(granularity): a 64KB page's number
+    # shifted up is the window number 4F05h wants
+    for g in (1, 2, 4, 8, 16, 32, 64):
+        n = offered(card, gran=g)
+        wsh = card.b("vx_modes", 9)       # VM_WSH of the record just kept
+        check(n == 1 and wsh == 6 - g.bit_length() + 1,
+              "granularity %dKB is offered with window shift %d" % (g, 6 -
+              g.bit_length() + 1))
+    for g in (0, 3, 6, 12, 24, 48, 96, 128, 65):
+        check(offered(card, gran=g) == 0,
+              "granularity %dKB (not a power of two, or 0, or past 64) is "
+              "refused" % g)
+    # ...the window's own geometry: only a 64KB window at A000h is drawn
+    for sega in (0xB000, 0xA800, 0x0000, 0xC000):
+        check(offered(card, sega=sega) == 0,
+              "window A at segment %04Xh is refused (SPEC.md 120.11.4)" % sega)
+    for ws in (16, 32, 48, 128):
+        check(offered(card, wsize=ws) == 0,
+              "a %dKB window is refused (SPEC.md 120.11.4)" % ws)
+    check(offered(card, attr=0x0083) == 0, "a text mode (no graphics bit) "
+          "is refused")
+    check(offered(card, x=1028) == 0, "a width off the 8px grid is refused")
+    check(offered(card, bpsl=512) == 0, "a stride shorter than a row is "
+          "refused")
+
+
+# =============================================================================
+# a banked framebuffer: 4F05h through the int 10h hook
+# =============================================================================
+WIN = 0xA0000
+
+
+class Fb:
+    """The card's memory behind window A (64KB at A000h). The window IS the
+    CPU's memory at A0000h; a bank switch writes it back and loads the new
+    page, which is what the hardware's address decode does."""
+
+    def __init__(self, card, gran_kb=64, size=4 << 20):
+        self.card, self.gran = card, gran_kb
+        self.mem = bytearray(size)
+        self.cur = 0
+        self.switches = 0
+        card.mu.mem_write(WIN, bytes(self.mem[0:0x10000]))
+        self.h = card.mu.hook_add(UC_HOOK_INTR, self.hint)
+
+    def hint(self, uc, intno, ud):
+        if intno != 0x10:
+            return
+        ax = uc.reg_read(UC_X86_REG_AX)
+        bx = uc.reg_read(UC_X86_REG_BX)
+        if ax == 0x4F05 and (bx >> 8) == 0:
+            self.flush()
+            self.cur = uc.reg_read(UC_X86_REG_DX) * self.gran * 1024
+            uc.mem_write(WIN, bytes(self.mem[self.cur:self.cur + 0x10000]))
+            self.switches += 1
+        uc.reg_write(UC_X86_REG_AX, 0x004F)
+
+    def close(self):
+        self.card.mu.hook_del(self.h)
+
+    def flush(self):
+        self.mem[self.cur:self.cur + 0x10000] = \
+            bytes(self.card.mu.mem_read(WIN, 0x10000))
+
+
+def prime(card, fb, w=1024, h=768, bpp=8, bpsl=1100, gran=64):
+    """The driver's state as an attach to that mode would have left it."""
+    wsh = 6 - gran.bit_length() + 1      # log2(64 / gran): 64KB -> 0 ... 1KB -> 6
+    card.put("vx_x", w.to_bytes(2, "little"))
+    card.put("vx_y", h.to_bytes(2, "little"))
+    card.put("vx_bpsl", bpsl.to_bytes(2, "little"))
+    card.put("vx_bpp", bytes([bpp]))
+    card.put("vx_wsh", bytes([wsh]))
+    card.put("vx_win", (0).to_bytes(2, "little"))
+    card.put("vx_stktop", (0xE000).to_bytes(2, "little"))
+    card.put("vx_pal16", b"".join((0x1000 + i * 0x111).to_bytes(2, "little")
+                                  for i in range(16)))
+
+
+def prim(card, sel, ds_seg, **regs):
+    """Enter vx_prim the way the kernel's `call far [vx_ep] / db sel` does."""
+    mu = card.mu
+    mu.mem_write(BASE + 0xF000, bytes([sel | 0x80, 0xF4]))
+    sp = 0xFF00
+    mu.mem_write(BASE + sp, (0xF000).to_bytes(2, "little") +
+                 SEG.to_bytes(2, "little"))
+    for r in (UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_SS):
+        mu.reg_write(r, SEG)
+    mu.reg_write(UC_X86_REG_ES, ds_seg)
+    mu.reg_write(UC_X86_REG_SP, sp)
+    for k, v in regs.items():
+        mu.reg_write({"ax": UC_X86_REG_AX, "bx": UC_X86_REG_BX,
+                      "cx": UC_X86_REG_CX, "dx": UC_X86_REG_DX,
+                      "si": UC_X86_REG_SI, "di": UC_X86_REG_DI,
+                      "bp": UC_X86_REG_BP}[k], v)
+    mu.emu_start(BASE + card.syms["vx_prim"], BASE + 0xF001,
+                 count=20_000_000)
+
+
+def pix(fb, bpp, bpsl, x, y):
+    o = y * bpsl + x * (1 if bpp == 8 else 2)
+    return fb.mem[o] if bpp == 8 else fb.mem[o] | fb.mem[o + 1] << 8
+
+
+def leg_blitp(card):
+    import random
+    rnd = random.Random(88)
+    SRC = 0x3000                          # the caller's planes
+    for bpp, gran, bpsl in ((8, 64, 1100), (16, 64, 2100), (8, 32, 1100),
+                            (16, 16, 2100), (8, 1, 1100), (16, 4, 2048)):
+        fb = Fb(card, gran)
+        prime(card, fb, bpp=bpp, bpsl=bpsl, gran=gran)
+        bad = 0
+        bg = 0x5A if bpp == 8 else 0xA5A5
+        for t in range(40):
+            # a fresh card each time: every byte a known ground
+            fb.mem[:] = (bytes([bg]) if bpp == 8 else
+                         bg.to_bytes(2, "little")) * (len(fb.mem) //
+                                                      (1 if bpp == 8 else 2))
+            fb.cur = 0
+            card.mu.mem_write(WIN, bytes(fb.mem[0:0x10000]))
+            card.put("vx_win", (0).to_bytes(2, "little"))
+            x = rnd.choice([0, 8, 16, 24, 3, 5, 13, 1000, 1017])
+            w = rnd.choice([1, 3, 7, 8, 9, 16, 21, 40, 129])
+            w = min(w, 1024 - x)
+            h = rnd.choice([1, 2, 5, 17])
+            y = rnd.choice([0, 10, 700, 764, -1, -3, 30, 31, 32, 760, 766])
+            ph = x & 7
+            cols = (ph + w + 7) // 8
+            stride = cols + rnd.choice([0, 3, 17])
+            step = stride * h + rnd.choice([0, 5])
+            planes = [bytes(rnd.randrange(256) for _ in range(step))
+                      for _ in range(4)]
+            blob = b"".join(planes)
+            card.mu.mem_write((SRC << 4), blob + bytes(64))
+            prim(card, 17, SRC, ax=x, bx=y & 0xFFFF, cx=w, dx=h, si=0,
+                 di=step, bp=stride)
+            fb.flush()
+            drawn = 0
+            for r in range(h):
+                for c in range(1024 if False else w):
+                    bit = ph + c
+                    idx = 0
+                    for k in range(4):
+                        idx |= ((planes[k][r * stride + bit // 8]
+                                 >> (7 - bit % 8)) & 1) << k
+                    yy = y + r
+                    if 0 <= yy < 768:
+                        want = idx if bpp == 8 else 0x1000 + idx * 0x111
+                        got = pix(fb, bpp, bpsl, x + c, yy)
+                        if got != want:
+                            bad += 1
+                            if bad == 1:
+                                print("    first bad: pixel %d,%d (row %d "
+                                      "col %d) got %X want %X" %
+                                      (x + c, yy, r, c, got, want))
+                        drawn += 1
+            # nothing outside the block moved: count non-ground bytes
+            nonbg = 0
+            unit = 1 if bpp == 8 else 2
+            for yy in range(max(0, y - 1), min(768, y + h + 1)):
+                for xx in range(max(0, x - 8), min(1024, x + w + 8)):
+                    inside = (y <= yy < y + h) and (x <= xx < x + w)
+                    if not inside and pix(fb, bpp, bpsl, xx, yy) != \
+                            (bg if bpp == 8 else bg):
+                        nonbg += 1
+            if bad or nonbg:
+                check(False, "blitp %dbpp gran %d x=%d y=%d w=%d h=%d: %d "
+                      "pixels wrong, %d outside moved" %
+                      (bpp, gran, x, y, w, h, bad, nonbg))
+                fb.close()
+                break
+        else:
+            check(True, "blitp %dbpp, %dKB granularity, stride %d: 40 random "
+                  "blocks pixel-exact, none outside (%d bank switches)" %
+                  (bpp, gran, bpsl, fb.switches))
+        fb.close()
+
+
+def leg_blitd(card):
+    import random
+    rnd = random.Random(15)
+    SRC = 0x3000
+    for depth, gran, bpsl in ((16, 64, 2100), (15, 64, 2100), (8, 32, 1100),
+                              (15, 32, 2048), (16, 8, 2100), (8, 2, 1100)):
+        bpp = 8 if depth == 8 else 16
+        unit = 1 if bpp == 8 else 2
+        fb = Fb(card, gran)
+        prime(card, fb, bpp=bpp, bpsl=bpsl, gran=gran)
+        card.put("vx_depth", bytes([depth]))
+        bg = 0x5A if bpp == 8 else 0xA5A5
+        bad = 0
+        for t in range(40):
+            fb.mem[:] = (bytes([bg]) if bpp == 8 else
+                         bg.to_bytes(2, "little")) * (len(fb.mem) // unit)
+            fb.cur = 0
+            card.mu.mem_write(WIN, bytes(fb.mem[0:0x10000]))
+            card.put("vx_win", (0).to_bytes(2, "little"))
+            x = rnd.choice([0, 7, 100, 1000, -5, -40, 1010, 1023, 1030])
+            w = rnd.choice([1, 3, 16, 33, 130, 300])
+            h = rnd.choice([1, 2, 9, 40])
+            y = rnd.choice([0, 10, 31, 32, 33, 700, 760, 767, -2, -20, 770])
+            stride = w * unit + rnd.choice([0, 6])
+            src = bytes(rnd.randrange(256) for _ in range(stride * h))
+            card.mu.mem_write(SRC << 4, src + bytes(64))
+            prim(card, 16, SRC, ax=x & 0xFFFF, bx=y & 0xFFFF, cx=w, dx=h,
+                 si=0, bp=stride)
+            fb.flush()
+            for r in range(h):
+                for c in range(w):
+                    xx, yy = x + c, y + r
+                    o = r * stride + c * unit
+                    if bpp == 8:
+                        want = src[o]
+                    else:
+                        v = src[o] | src[o + 1] << 8
+                        want = v if depth == 16 else \
+                            ((v >> 1) & 0x7FE0) | (v & 0x1F)
+                    if 0 <= xx < 1024 and 0 <= yy < 768:
+                        if pix(fb, bpp, bpsl, xx, yy) != want:
+                            bad += 1
+                    # untouched: the ground just outside the clipped block
+            # the ground beside the block
+            for yy in range(max(0, y - 1), min(768, y + h + 1)):
+                for xx in range(max(0, x - 3), min(1024, x + w + 3)):
+                    if (y <= yy < y + h) and (x <= xx < x + w):
+                        continue
+                    if pix(fb, bpp, bpsl, xx, yy) != bg:
+                        bad += 1
+            if bad:
+                check(False, "blitd depth %d gran %d x=%d y=%d w=%d h=%d: "
+                      "%d pixels wrong" % (depth, gran, x, y, w, h, bad))
+                break
+        else:
+            check(True, "blitd depth %d, %dKB granularity, stride %d: 40 "
+                  "random clipped blocks exact (%d bank switches)" %
+                  (depth, gran, bpsl, fb.switches))
+        fb.close()
+        card.put("vx_depth", bytes([8]))
+
+
+def main():
+    which = sys.argv[1:] or ["offer", "blitp", "blitd"]
+    with tempfile.TemporaryDirectory() as tmp:
+        image, syms = assemble(tmp)
+    card = Card(image, syms)
+    if "offer" in which:
+        print("leg offer")
+        leg_offer(card)
+    if "blitp" in which:
+        print("leg blitp")
+        leg_blitp(card)
+    if "blitd" in which:
+        print("leg blitd")
+        leg_blitd(card)
+    if FAILS:
+        print("FAIL: %d check(s)" % len(FAILS))
+        sys.exit(1)
+    print("vesamodel: ok")
+
+
+if __name__ == "__main__":
+    main()
