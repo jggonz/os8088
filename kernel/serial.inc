@@ -161,10 +161,6 @@ srl_body:
     mov [es:bx+1], dl
     clc
     ret
-.empty:
-    mov ax, 6
-    stc
-    ret
 ; ...and the cold half of the dispatch, laid where the head's short jumps
 ; reach it: Open and Close, and the refusals. A jump to a far target was a
 ; jcc over a near jmp, which the hot verbs paid as a TAKEN jump at each
@@ -173,16 +169,18 @@ srl_body:
     jmp srl_open
 .close:
     jmp srl_close
-.full:
-    mov ax, 7
-    stc
-    ret
+.empty:                         ; THE REFUSALS AS ONE CHAIN (kern_mega size
+    mov al, 6                   ; pass 3): each code's `mov al` skips the next
+    SKIPF2                      ; (`test ax`, flags only), and .busy's tail
+.full:                          ; makes AX = the code with CF = 1
+    mov al, 7
+    SKIPF2
 .bad:
-    mov ax, 5
-    stc
-    ret
+    mov al, 5
+    SKIPF2
 .busy:
-    mov ax, 1
+    mov al, 1
+    cbw
     stc
     ret
 .other:
@@ -227,8 +225,8 @@ srl_body:
     mov bp, cx
     jcxz .wout
     push ds
-    mov ax, es
-    mov ds, ax                  ; (DS = ES: the region, for the movsb)
+    push es                     ; (DS = ES in two bytes, not four)
+    pop ds                      ; (DS = ES: the region, for the movsb)
     mov dl, [bx+3]
 .wrun:
     xor dh, dh
@@ -261,8 +259,8 @@ srl_body:
     mov bp, cx
     jcxz .rend
     push ds
-    mov ax, es
-    mov ds, ax
+    push es
+    pop ds
     mov dl, [bx+1]
 .rrun:
     xor dh, dh
@@ -350,20 +348,26 @@ srl_open:
     cmp bp, 8
     jb .bda
     pop es
-    mov ax, 9                   ; a UART the BIOS does not list (115.1)
-    stc
-    ret
+    mov al, 9                   ; a UART the BIOS does not list (115.1)
+    SKIPF2                      ; (srl_body's chain, again: each `mov al`
 ; THE REFUSALS, HERE AND NOT AT THE END (driver size pass 2): after the
 ; first `ret` the open meets, so that every test above and the contest's
 ; three exits to .take below reach them with a short jump. The open's own
 ; busy and bad answers too, where srl_body's had been out of reach since the
 ; dispatch laid its own in its middle
-.busy:
-    mov ax, 1
-    stc
-    ret
+.busy:                          ; skips the next, .fail makes AX the code
+    mov al, 1                   ; with CF = 1 - kern_mega size pass 3)
+    SKIPF2
 .bad:
-    mov ax, 5
+    mov al, 5
+    SKIPF2
+.mouse:
+    mov al, 3
+    SKIPF2
+.absent:
+    mov al, 4
+.fail:
+    cbw
     stc
     ret
 .unsettled:                     ; no mouse has spoken yet (115.1.1): this
@@ -383,17 +387,8 @@ srl_open:
     test dl, 0xa0
     pop dx
     jnz .take
-    mov ax, 2
-    stc
-    ret
-.mouse:
-    mov ax, 3
-    stc
-    ret
-.absent:
-    mov ax, 4
-    stc
-    ret
+    mov al, 2
+    jmp short .fail
 .listed:
     pop es
     cmp byte [mou_hpst], 2
@@ -401,20 +396,21 @@ srl_open:
     cmp bl, [mou_port]
     je .mouse
 .take:
-    CSDO_ON
-    mov [CSEG srl_base], ax
-    mov [CSEG srl_seg], es
-    mov [CSEG srl_buf], si
+    mov cl, [mou_seen]          ; settled or not, as the lease begins: what
+                                ; srl_close asks of the contest. Both kernel
+    mov dl, [bx+mou_masks]      ; bytes are read BEFORE the run (on kern_mega
+    CSDO_ON                     ; DS is the image's inside it), and srl_api
+    mov [CSEG srl_base], ax     ; holds IF clear, so the store order below
+    mov [CSEG srl_seg], es      ; is nobody's to see (kern_mega size pass 3:
+    mov [CSEG srl_buf], si      ; one run for four)
     mov [CSEG srl_owner], dh
-    CSDO_OFF
-    mov dl, [mou_seen]          ; settled or not, as the lease begins: what
-    CSDO mov [CSEG srl_seen], dl ; srl_close asks of the contest
-    mov [ser_row], bx
-    mov dl, [bx+mou_masks]
-    CSDO mov [CSEG srl_mask], dl
+    mov [CSEG srl_seen], cl
+    mov [CSEG srl_mask], dl
     in al, 0x21
     and al, dl
-    CSDO mov [CSEG srl_pic], al
+    mov [CSEG srl_pic], al
+    CSDO_OFF
+    mov [ser_row], bx
     in al, 0x21
     not dl
     and al, dl
@@ -424,15 +420,16 @@ srl_open:
     xor ax, ax
     cld
     rep stosb
-    mov dx, [cs:srl_base]
-    add dx, 3
+    CSDO_ON                     ; the UART's own five, saved as it is set:
+    mov dx, [CSEG srl_base]     ; one run, port I/O and the image alone
+    add dx, 3                   ; (kern_mega size pass 3)
     in al, dx
-    CSDO mov [CSEG srl_lcr], al
+    mov [CSEG srl_lcr], al
     and al, 0x7f
     out dx, al
     sub dx, 2
     in al, dx
-    CSDO mov [CSEG srl_ier], al
+    mov [CSEG srl_ier], al
     xor al, al
     out dx, al
     add dx, 2
@@ -440,12 +437,12 @@ srl_open:
     out dx, al
     sub dx, 3
     in al, dx
-    CSDO mov [CSEG srl_dll], al
-    mov al, [cs:srl_div]       ; 115200/divisor: 12 = 9600, 48 = 2400
+    mov [CSEG srl_dll], al
+    mov al, [CSEG srl_div]     ; 115200/divisor: 12 = 9600, 48 = 2400
     out dx, al
     inc dx
     in al, dx
-    CSDO mov [CSEG srl_dlm], al
+    mov [CSEG srl_dlm], al
     xor al, al
     out dx, al
     add dx, 2
@@ -453,7 +450,8 @@ srl_open:
     out dx, al
     inc dx
     in al, dx
-    CSDO mov [CSEG srl_mcr], al
+    mov [CSEG srl_mcr], al
+    CSDO_OFF
     and al, 0xe7
     or al, 0x0b                ; DTR/RTS/OUT2, no loopback
     out dx, al
