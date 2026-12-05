@@ -1027,8 +1027,7 @@ rw_load0:
     mov byte [rw_ntc], 1
     pop si
     call rw_hire
-    call rw_repaint
-    ret
+    jmp rw_repaint
 .refuse1:
     push si
     mov dx, [rw_romseg]
@@ -4029,50 +4028,38 @@ rw_present:
     call OSAPI_WM_DISPLAY           ; DH = bits per pixel
     push ds
     pop es
-    cmp dh, 1
-    jbe .mono
-    cmp byte [rw_nobp], 0
-    jne .mono
-    cmp dh, 16                      ; a 16bpp display (120.27.2): the shades
-    jne .c0                         ;   as RGB565 words, no planes at all
-    cmp byte [rw_pfmt], 16
-    je .d1
+    mov bl, 1                       ; BL = the format the buffer must hold: 1
+    cmp dh, 1                       ;   the dither (a monochrome display, or
+    jbe .fmt                        ;   BLITP refused us), 4 the planes (colour)
+    cmp byte [rw_nobp], 0           ;   or 16 the shades as RGB565 words on a
+    jne .fmt                        ;   16bpp display (120.27.2)
+    mov bl, 4
+    cmp dh, 16
+    jne .fmt
+    mov bl, 16
+.fmt:
+    push bx
+    cmp [rw_pfmt], bl               ; a buffer of the other format: every
+    je .f1                          ;   line again
     call rw_renderw
-    jmp short .d2
-.d1:
-    call rw_render
-.d2:
-    mov byte [rw_pfmt], 16
-    or ax, ax
-    jz .none
-    jmp short .show
-.c0:
-    cmp byte [rw_pfmt], 4           ; colour: the changed lines, as the
-    je .c1                          ;   four planes BLITP reads (a buffer of
-    call rw_renderw                 ;   the other format: every line again)
-    jmp short .c2
-.c1:
-    call rw_render
-.c2:
-    mov byte [rw_pfmt], 4
-    or ax, ax
-    jz .none
-    call rw_planes
-    jmp short .show
-.mono:
-    cmp byte [rw_pfmt], 1           ; the buffer held the other format:
-    je .m1                          ;   every line again
-    call rw_renderw
-    jmp short .m3
-.m1:
+    jmp short .f2
+.f1:
     call rw_render                  ; AX = the lines that changed
-.m3:
-    mov byte [rw_pfmt], 1
+.f2:
+    pop bx
+    mov [rw_pfmt], bl
     or ax, ax
-    jnz .m2
+    jnz .some
 .none:
     mov byte [rw_incore], 0         ; nothing did: nothing to put up
     ret
+.some:
+    cmp bl, 16
+    je .show
+    cmp bl, 4
+    jne .m2
+    call rw_planes
+    jmp short .show
 .m2:
     call rw_dither
 .show:
@@ -4123,8 +4110,7 @@ rw_blit:
     jbe .mono
     cmp byte [rw_pfmt], 16          ; the depth frame (120.27.2): every line
     jne .p4                         ;   again from the shade planes
-    xor dh, dh
-    mov dl, RW_CONT_H
+    mov dx, RW_CONT_H
     call rw_dband
     jnc .r
     jmp short .white                ; refused: dithered from the next frame
@@ -4193,8 +4179,7 @@ rw_dither:
     mov bh, 0AAh                    ;   quarter on even columns
     test dl, 1
     jz .ev
-    mov bl, 055h                    ; odd rows: the other half, no quarter
-    xor bh, bh
+    mov bx, 055h                    ; odd rows: the other half, no quarter
 .ev:
     mov cx, 20
 .b:
@@ -4420,21 +4405,19 @@ rw_dconv:
     push cx
     mov cx, 20
 .col:
-    mov al, [si]                    ; bit 0
-    mov ah, [si + 20]               ; bit 1
+    mov dl, [si]                    ; bit 0
+    mov dh, [si + 20]               ; bit 1
     push cx
     mov cx, 8
 .px:
     xor bx, bx
-    shl ah, 1
+    shl dh, 1
     rcl bx, 1
-    shl al, 1
+    shl dl, 1
     rcl bx, 1                       ; BX = the shade, 0 .. 3
     shl bx, 1
-    mov dx, [cs:rw_dtab + bx]
-    mov [es:di], dx
-    inc di
-    inc di
+    mov ax, [cs:rw_dtab + bx]
+    stosw                           ; (the package's DF is clear throughout)
     loop .px
     pop cx
     inc si
@@ -4451,7 +4434,7 @@ rw_dconv:
 rw_dband:
 .l:
     cmp dh, dl
-    jae .ok
+    jae .r                          ; (taken: CF = 0, the answer is 'drawn')
     push dx
     mov al, dl
     sub al, dh                      ; the lines left
@@ -4462,13 +4445,13 @@ rw_dband:
     xor ah, ah
     push ax                         ; the band's lines
     mov bl, dh
+    xor bh, bh
     mov cx, ax
+    push bx                         ; the band's first line, the saved DH
     call rw_dconv
     mov bx, [rw_win]
     call OSAPI_WM_CONTENT           ; AX = left, DX = top
-    mov bp, sp
-    mov bl, [ss:bp + 3]             ; the band's first line, the saved DH
-    xor bh, bh
+    pop bx
     add bx, dx                      ; BX = its row on the screen
     pop dx                          ; DX = its lines
     mov es, [rw_pseg]
@@ -4481,8 +4464,6 @@ rw_dband:
     jc .r
     add dh, al
     jmp short .l
-.ok:
-    clc
 .r:
     ret
 

@@ -43,8 +43,7 @@ rw_fmopen:
     jz .r
     or bl, bl                       ; the Control Panel's speaker route
     jz .r
-    mov bh, DRVC_SOUND              ; ASK IT FIRST (SPEC.md 20.11.1)
-    mov bl, SNDV_IDENT
+    mov bx, (DRVC_SOUND << 8) | SNDV_IDENT   ; ASK IT FIRST (SPEC.md 20.11.1)
     call OSAPI_DRV_CALL
     jc .r
     cmp ax, SND_SIG
@@ -94,8 +93,7 @@ rw_fmsend:
     push es
     push ds
     pop es
-    mov bh, DRVC_SOUND
-    mov bl, SNDV_OPLW
+    mov bx, (DRVC_SOUND << 8) | SNDV_OPLW
     call OSAPI_DRV_CALL
     pop es
     pop bx
