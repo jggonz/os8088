@@ -3066,32 +3066,28 @@ mega_pcin_x:
     call wm_nest_pushd
 mega_pcin_n:
     ; STKBALANCE-NET: +5 - leaves the catch frame on the CALLER's stack; mega_pcout_* takes it off
-    push ax                         ; five words for the frame
-    push ax
-    push ax
+    push word [es:gfx_lock_flag]    ; frame +4 the gfx lock, +2 SI, and three
+    push si                         ; words: the previous catch (frame +0) and
+    push ax                         ; the return's two, moved down to them
     push ax
     push ax
     pushf
     push bp
     push bx
     mov bp, sp                      ; +0 BX +2 BP +4 F, +16 IP +18 CS
-    mov bx, [ss:bp+16]
-    mov [ss:bp+6], bx               ; the return to the top
-    mov bx, [ss:bp+18]
-    mov [ss:bp+8], bx
-    mov [ss:bp+12], si              ; frame +2 SI
-    mov bx, [es:gfx_lock_flag]
-    mov [ss:bp+14], bx              ; frame +4 the lock
-    mov bx, ds
-    mov [ss:bp+16], bx              ; frame +6 the image
+    mov bx, [bp+16]
+    mov [bp+6], bx                  ; the return to the top
+    mov bx, [bp+18]
+    mov [bp+8], bx
+    mov [bp+16], ds                 ; frame +6 the image
     mov bl, [es:sch_cur]
     xor bh, bh
     add bx, bx
-    mov [ss:bp+18], bx              ; frame +8 the task
+    mov [bp+18], bx                 ; frame +8 the task
     push word [ss:bx+mega_pcj]
-    pop word [ss:bp+10]             ; frame +0 the previous catch
-    mov [ss:bx+mega_pcj], bp
-    add word [ss:bx+mega_pcj], 10   ; the catch: SP once the retf is done
+    pop word [bp+10]                ; frame +0 the previous catch
+    add bp, 10                      ; the catch: SP once the retf is done
+    mov [ss:bx+mega_pcj], bp        ; (BP and FLAGS come back below)
     pop bx
     pop bp
     popf
@@ -3102,27 +3098,21 @@ mega_pcout_x:
     call wm_nest_pop
 mega_pcout_n:
     ; STKBALANCE-NET: -5 - takes mega_pcin_*'s catch frame off the caller's stack
-    pushf
-    push bp
-    push bx
-    mov bp, sp                      ; +0 BX +2 BP +4 F +6 IP +8 CS, +10 frame
-    mov bx, [ss:bp+18]              ; the task
-    push word [ss:bp+10]
+    push bp                         ; (nothing here writes FLAGS: mov, push,
+    mov bp, sp                      ;   pop and lea, so none is saved)
+    push bx                         ; +0 BP +2 IP +4 CS, +6 frame
+    mov bx, [bp+14]                 ; the task
+    push word [bp+6]
     pop word [ss:bx+mega_pcj]       ; its previous catch back
-    mov bx, [ss:bp+8]               ; ...and everything up ten bytes
-    mov [ss:bp+18], bx
-    mov bx, [ss:bp+6]
-    mov [ss:bp+16], bx
-    mov bx, [ss:bp+4]
-    mov [ss:bp+14], bx
-    mov bx, [ss:bp+2]
-    mov [ss:bp+12], bx
-    mov bx, [ss:bp]
-    mov [ss:bp+10], bx
-    lea sp, [bp+10]
+    mov bx, [bp]                    ; BP, IP and CS up ten bytes, over the
+    mov [bp+10], bx                 ; frame
+    mov bx, [bp+2]
+    mov [bp+12], bx
+    mov bx, [bp+4]
+    mov [bp+14], bx
     pop bx
+    lea sp, [bp+10]
     pop bp
-    popf
     retf
 ; mega_fkivt - DI = the record a fault close is closing (mega_fkill, the
 ; incident's first fault, FAR): each IVT cell mega_ivts holds whose segment
@@ -3216,27 +3206,27 @@ mega_tlog:
     call mm_putc
     mov al, ' '
     call mm_putc
-    mov ax, [ss:bp+22]              ; the error code
+    mov ax, [bp+22]                 ; the error code
     call mm_hex4
     mov al, ' '
     call mm_putc
-    mov ax, [ss:bp+26]              ; CS
+    mov ax, [bp+26]                 ; CS
     call mm_hex4
     mov al, ':'
     call mm_putc
-    mov ax, [ss:bp+24]              ; IP
+    mov ax, [bp+24]                 ; IP
     call mm_hex4
     mov al, ' '
     call mm_putc
-    mov ax, [ss:bp+2]               ; DS
+    mov ax, [bp+2]                  ; DS
     call mm_hex4
     mov al, ' '
     call mm_putc
-    mov ax, [ss:bp+0]               ; ES
+    mov ax, [bp+0]                  ; ES
     call mm_hex4
     mov al, ' '
     call mm_putc
-    mov ax, [ss:bp+26]
+    mov ax, [bp+26]
     call mega_cs2ds                 ; AX = the image's data segment
     jc .anon
     mov es, ax
@@ -3312,7 +3302,32 @@ mega_svc:
     cmp bx, [es:mega_rsseg]
     je .nest                        ; on the lent stack already
     cmp word [es:mega_rsseg], 0
-    jne mega_svc_lend
+    je .none
+                                    ; THE CALLER IS ON A STACK THAT IS NOT
+                                    ; LOW_SEG'S AND A STACK IS LENT (SEG_LEND):
+                                    ; its frame moved onto the lent stack under
+                                    ; one that returns to mega_svc_fb, and the
+                                    ; reflection goes on there
+    ; STKBALANCE-OK: a STACK SWITCH - the caller's frame is copied onto the stack SEG_LEND lent and mega_svc.low goes on there; mega_svc_fb switches back
+    cli
+    mov ax, [es:mega_rsseg]
+    mov bx, [es:mega_rstop]
+    push ss
+    pop es                          ; ES:BX = the caller's frame, once
+    xchg bx, sp                     ;   SS:SP is the lent stack's top
+    mov ss, ax
+    push es                         ; under everything: the caller's SS:SP,
+    push bx                         ;   for mega_svc_fb
+    push word [es:bx + 14]          ; the caller's FLAGS (its IF)
+    push MEGA_SEL_CODE
+    push mega_svc_fb
+    push word [es:bx + 8]           ; the vector
+    mov ax, [es:bx + 2]
+    mov ds, [es:bx + 4]
+    push word [es:bx + 6]
+    mov bx, [es:bx]
+    pop es
+    jmp short .low
 .none:
     mov bx, sp
     cmp byte [ss:bx + 9], 0         ; an IRQ the ROM owns (mega_irqrom)
@@ -3337,7 +3352,7 @@ mega_svc:
     mov bp, sp                      ; +0 ES +2 DS +4..+18 DI..AX +20 vector
     mov ax, MEGA_SEL_KDATA          ; +22 IP +24 CS +26 FLAGS
     mov ds, ax
-    cmp byte [ss:bp+20], 0x19       ; int 19h: nothing to come back to - the
+    cmp byte [bp+20], 0x19          ; int 19h: nothing to come back to - the
     jne .refl                       ; 8042's reset line, with the CMOS
     mov al, 0x0F                    ; shutdown byte cleared so the POST is a
     out 0x70, al                    ; whole one
@@ -3354,10 +3369,11 @@ mega_svc:
     hlt
     jmp .hang
 .refl:
-    cmp byte [ss:bp+20], 0x13       ; a floppy transfer, natively if it can
+    cmp byte [bp+20], 0x13          ; a floppy transfer, natively if it can
     jne .refl1                      ; be (mega_fd13)
     call mega_fd13
     jc .refl1
+.fdone:                             ; (and the bounce's, below)
     pop es
     pop ds
     popa
@@ -3365,13 +3381,13 @@ mega_svc:
     iret
 .refl1:
 %ifdef MEGA_E9
-    cmp byte [ss:bp+20], 0x13       ; a FIXED disk's int 13h, reflected: said
+    cmp byte [bp+20], 0x13          ; a FIXED disk's int 13h, reflected: said
     jne .refl2                      ; once on port E9, because HDD.DRV's rung 1
-    test byte [ss:bp+14], 0x80      ; is meant to leave a BIOS-known drive
+    test byte [bp+14], 0x80         ; is meant to leave a BIOS-known drive
     jz .refl2                       ; nothing to reflect (SPEC.md 52.1.1) and a
-    cmp byte [ss:bp+19], 0x02       ; field run should be able to see which it
+    cmp byte [bp+19], 0x02          ; field run should be able to see which it
     jb .refl2                       ; got. Transfers only (02h/03h), not the
-    cmp byte [ss:bp+19], 0x03       ; one-off questions
+    cmp byte [bp+19], 0x03          ; one-off questions
     ja .refl2
     cmp byte [mega_hdsaid], 0
     jne .refl2
@@ -3382,34 +3398,30 @@ mega_svc:
     pop si
 %endif
 .refl2:
-    mov ax, [ss:bp+0]               ; ES and DS as SEGMENTS
+    mov ax, [bp+0]                  ; ES and DS as SEGMENTS
     mov [mega_ses], ax
     call COLD_SEG:mega_s2segc
-    mov [ss:bp+0], ax
+    mov [bp+0], ax
     mov [mega_res], ax
     cmp ax, 0xFFFF                  ; ES above 1MB: no real-mode address
     jne .esok                       ; reaches it, and a BIOS transfer there
-    cmp word [ss:bp+18], 0x0200     ; would land wherever FFFF:BX wraps to.
+    cmp word [bp+18], 0x0200        ; would land wherever FFFF:BX wraps to.
     jb .esok                        ; A transfer (int 13h 02h/03h) BOUNCES
-    cmp word [ss:bp+18], 0x0400     ; through a buffer below 1MB, a run at a
+    cmp word [bp+18], 0x0400        ; through a buffer below 1MB, a run at a
     jae .esok                       ; time (KERN-MEGA-PLAN 14.1 answer 11):
-    cmp byte [ss:bp+20], 0x13       ; it used to be refused 09h, as the 8237
+    cmp byte [bp+20], 0x13          ; it used to be refused 09h, as the 8237
     jne .esok                       ; would refuse it
     mov ax, [mega_ses]
-    mov [ss:bp+0], ax
+    mov [bp+0], ax
     call MEGA_SEL_CODE:mega_hibnc        ; .mega: the segment has no room for it
-    pop es
-    pop ds
-    popa
-    add sp, 2
-    iret
+    jmp short .fdone
 .esok:
-    mov ax, [ss:bp+2]
+    mov ax, [bp+2]
     mov [mega_sds], ax
     call COLD_SEG:mega_s2segc
-    mov [ss:bp+2], ax
+    mov [bp+2], ax
     mov [mega_rds], ax
-    mov ax, [ss:bp+20]
+    mov ax, [bp+20]
     mov [mega_rv], al
     mov [mega_irqr], ah             ; 1: an option ROM's IRQ (mega_irqrom)
 %ifdef MEGA_DIAG
@@ -3423,12 +3435,11 @@ mega_svc:
     call mega_pit                   ; ...and when it started (mega_rfsec)
     mov [mega_rft0], ax             ; (a PicoMEM's state is read in the real-
 %endif                              ; mode half: mega_pmpre)
-    push es
-    push word MEGA_BDA
-    pop es
-    mov ax, [es:0x6C]               ; the tick, so the ones the BIOS takes
-    pop es                          ; while it holds the CPU are credited
-    mov [mega_t0], ax
+    push word MEGA_BDA              ; (ES is free from here: the frame holds
+    pop es                          ; the caller's, and mega_svc_lo sets its
+    mov ax, [es:0x6C]               ; own on both ways down) The tick, so the
+    mov [mega_t0], ax               ; ones the BIOS takes while it holds the
+                                    ; CPU are credited
     in al, 0x21                     ; every IRQ but the BIOS's own masked:
     mov [mega_imr1], al             ; 0 tick, 1 keyboard, 2 cascade, 6 floppy
     in al, 0xA1                     ; on the master, 14 and 15 (the disks) on
@@ -3461,11 +3472,11 @@ mega_svc:
 .nospk:
 %ifdef MEGA_DIAG
     mov byte [mega_fdmko], 0        ; the reflection marks (14.125): a FLOPPY
-    cmp byte [ss:bp+20], 0x13       ; int 13h only
+    cmp byte [bp+20], 0x13          ; int 13h only
     jne .nofdmk
     cmp byte [mega_irqr], 0
     jne .nofdmk
-    test byte [ss:bp+14], 0x80
+    test byte [bp+14], 0x80
     jnz .nofdmk
     mov byte [mega_fdmko], 1
     mov al, 1
@@ -3474,41 +3485,14 @@ mega_svc:
 %endif
     mov ax, ss                      ; THE STACK BOTH WAYS: the selector for
     mov [mega_pss], ax              ; mega_up and the segment for real mode -
-    push es                         ; one value on LOW_SEG, two on a lent
-    push word LOW_SEG               ; stack, whose selector is not on the
-    pop es                          ; identity map
-    cmp ax, [es:mega_rsseg]
+    push word LOW_SEG               ; one value on LOW_SEG, two on a lent
+    pop es                          ; stack, whose selector is not on the
+    cmp ax, [es:mega_rsseg]         ; identity map
     jne .rssok
     mov ax, [es:mega_rspar]
 .rssok:
-    pop es
     mov [mega_rss], ax
     jmp KERNEL_SEG:mega_svc_lo      ; ...and down into the window real mode
-
-; mega_svc_lend - mega_svc's caller is on a stack that is not LOW_SEG's and a
-; stack is lent (SEG_LEND): its frame moved onto the lent stack under one
-; that returns to mega_svc_fb, and the reflection goes on there
-mega_svc_lend:
-    ; STKBALANCE-OK: a STACK SWITCH - the caller's frame is copied onto the stack SEG_LEND lent and mega_svc.low goes on there; mega_svc_fb switches back
-    cli
-    mov ax, [es:mega_rsseg]
-    mov bx, [es:mega_rstop]
-    push ss
-    pop es                          ; ES:BX = the caller's frame, once
-    xchg bx, sp                     ;   SS:SP is the lent stack's top
-    mov ss, ax
-    push es                         ; under everything: the caller's SS:SP,
-    push bx                         ;   for mega_svc_fb
-    push word [es:bx + 14]          ; the caller's FLAGS (its IF)
-    push MEGA_SEL_CODE
-    push mega_svc_fb
-    push word [es:bx + 8]           ; the vector
-    mov ax, [es:bx + 2]
-    mov ds, [es:bx + 4]
-    push word [es:bx + 6]
-    mov bx, [es:bx]
-    pop es
-    jmp mega_svc.low
 
 ; mega_svc_fb - a lent stack's way back (mega_svc): every register the
 ; BIOS's answer, SP four bytes under the lent stack's top, where the caller's
@@ -3841,7 +3825,7 @@ mega_svc_back:
     call mega_rfclk                 ; the IRQ0s the ROM took meanwhile
     xor si, si                      ; ES, then DS, back: its own selector if
 .sr:                                ; the BIOS left it alone, and a selector
-    mov ax, [ss:bp+si]              ; for the real segment it handed back if
+    mov ax, [bp+si]                 ; for the real segment it handed back if
     cmp ax, [mega_res+si]           ; it did not (mega_rseg). The frame's ES
     jne .srnew                      ; and DS are +0 and +2, and so are
     mov ax, [mega_ses+si]           ; mega_ses/mega_sds against mega_res/
@@ -3849,17 +3833,17 @@ mega_svc_back:
 .srnew:
     call mega_rseg
 .srput:
-    mov [ss:bp+si], ax
+    mov [bp+si], ax
     inc si
     inc si
     cmp si, 4
     jb .sr
     cmp byte [mega_irqr], 0         ; an IRQ: the interrupted code's flags
     jne .irqx                       ; are its own, not the ROM's answer
-    mov ax, [ss:bp+20]              ; the BIOS's arithmetic flags into the
+    mov ax, [bp+20]                 ; the BIOS's arithmetic flags into the
     and ax, 0x08D5                  ; caller's FLAGS: OF SF ZF AF PF CF
-    and word [ss:bp+28], ~0x08D5
-    or [ss:bp+28], ax
+    and word [bp+28], ~0x08D5
+    or [bp+28], ax
     cmp byte [mega_fdpend], 0       ; a native floppy fallback: did the BIOS
     je .rh0                         ; do what it could not? (mega_fdjudge)
     call mega_fdjudge
@@ -3897,8 +3881,12 @@ mega_svc_back:
     jmp short .out                  ; on a kernel line meanwhile
 
 ; mega_rfclk - the IRQ0s the ROM took while a reflection held the CPU, given
-; to the kernel's clocks. DS = KDATA; clobbers AX BX CX DX (mega_svc_back's
-; frame restores every register).
+; to the kernel's clocks. DS = KDATA; clobbers AX BX CX DX SI and ES, which is
+; the BDA's after it (mega_svc_back's frame restores every register, and
+; nothing after the call there reads ES unset: mega_rseg, mega_fdjudge,
+; mega_replay's mega_m33go and sch_rhook load their own, an IRQ replayed
+; through the IDT is an ISR's, and a MEGA_DIAG build reached it with ES the
+; BDA's already).
 ;
 ; The ROM's handler counts each one at 40:6C, so the difference from mega_t0
 ; is EXACTLY how many periods channel 0 delivered - and outside a bracket, or
@@ -3914,7 +3902,6 @@ mega_svc_back:
 ; - or, under FASTTICK, counted down [sch_fcnt] - and the BIOS's clock is
 ; taken back to the ticks they really were.
 mega_rfclk:
-    push es
     push word MEGA_BDA
     pop es
     mov ax, [es:0x6C]
@@ -3953,7 +3940,6 @@ mega_rfclk:
 .ticks:
     add [ticks], ax
 .out:
-    pop es
     ret
 
 section .text
@@ -4168,8 +4154,8 @@ mega_hzmap:
     jmp short .o
 .lin:
     mov dx, ax
+    xor ax, ax
     shr dx, 1                   ; DX:AX = X x 32KB
-    mov ax, 0
     rcr ax, 1
     add ax, [ss:si]
     adc dx, [ss:si + 2]
@@ -4238,12 +4224,19 @@ mega_gdtaim:
     pop es                          ; mode, so a 286's push)
     pushf                           ; one descriptor, written whole: an ISR
     cli                             ; that reloads this selector mid-write
-    mov word [es:di], 0xFFFF        ; (its push/pop of DS) would read half of
-    mov [es:di+2], ax               ; each base
-    mov dh, 0x92
-    mov [es:di+4], dx
-    mov word [es:di+6], 0
+    cld                             ; (its push/pop of DS) would read half of
+    push ax                         ; each base. DF is the caller's again at
+    mov ax, 0xFFFF                  ; the popf
+    stosw                           ; the limit...
+    pop ax
+    stosw                           ; ...base 15:0...
+    xchg ax, dx
+    mov ah, 0x92
+    stosw                           ; ...base 23:16, data, present...
+    xor ax, ax
+    stosw                           ; ...and the 386's word, 0
     popf
+    sub di, 8
     mov ax, di
     pop es
     ret
@@ -4405,32 +4398,76 @@ section .mega                   ; protected mode only (KERN-MEGA-SEGMENTS-PLAN)
 mega_gpfix:
     ; STKBALANCE-OK: rewrites the fault frame in place - SP comes back from BP,
     ; moved by the bytes the emulated CALL pushed or RETF popped
-    mov ax, [ss:bp+22]              ; the error code: S, TI and EXT clear
+    mov ax, [bp+22]                 ; the error code: S, TI and EXT clear
     or ax, ax
     jz mega_gpw                     ; #GP(0): a WRITE through a code segment
     test al, 0x1F                   ; ...512-aligned (and so TI = EXT = 0)
-    jnz .pairq
+    jz .gp1                         ; else a pair's selector, or a stale one
+.pairq:                             ; A PACKAGE PLACED ABOVE 1MB (KERN-MEGA-
+    test al, 3                      ; PLAN 13.3 step 4) far-transferring
+    jnz .rep                        ; through its own DS: the error code is
+    test al, 4                      ; its pair's DATA selector, and only one
+    jz .rep                         ; mega_codesel calls a pair's data half
+    mov dx, ax                      ; is taken (DX is spent: .gpok sets it)
+    call mega_codesel
+    jc .stale
+    cmp ax, [bp+22]
+    je .rep                         ; a code selector answered as itself
+    mov ax, [bp+22]
+    jmp short .gpok
+.stale:                             ; A FREED SELECTOR POPPED BACK: a claim's
+    test al, 4                      ; (an LDT one only - a GDT index read as
+    jz .rep                         ; an LDT one ran off its alias and faulted
+    push word LOW_SEG               ; in here, KERN-MEGA-PLAN 14.14).
+    pop es                          ; LOW_SEG by name, not SS: this #GP may
+    cmp ax, [es:mega_ldte]          ;   be on a program's own stack
+    jae .rep                        ;   (SPEC.md 20.18.2)
+    and ax, 0xFFF8                  ; (OS88_HIGHMEM) or a window's, given back
+    cmp ax, MEGA_LDT_FREE0 * 8      ; while DS or ES still held it - which
+    jb .rep                         ; real mode lets a program do, the segment
+    mov di, ax                      ; being only a number there. A `pop es` or
+    push word MEGA_SEL_LDTD         ; `pop ds` of exactly that selector, its
+    pop es                          ; entry free, gets the NULL selector
+    cmp byte [es:di+5], 0           ; instead: it loads, and a use of it is
+    jne .rep                        ; #GP(0) naming the use, not the pop
+    mov es, [bp+26]
+    mov si, [bp+24]
+    mov al, [es:si]
+    cmp al, 0x07                    ; pop es
+    je .snull
+    cmp al, 0x1F                    ; pop ds
+    jne .rep
+.snull:
+    mov ax, [bp+30]                 ; the word the pop is taking
+    and ax, 0xFFF8
+    cmp ax, di
+    jne .rep
+    mov word [bp+30], 0
+    jmp .resume
+.rep:                               ; (the refusals above come through here)
+    jmp mega_report
+.gp1:
     cmp ax, 0xA000                  ; a heap image, not the ROM or video
-    jae mega_report
+    jae .rep
 .gpok:
     mov [mega_gps], ax
-    mov es, [ss:bp+26]              ; ES:SI = the faulting instruction (a code
-    mov si, [ss:bp+24]              ; selector is readable)
-    mov dx, [ss:bp+2]               ; DX = its data segment: DS unless told
+    mov es, [bp+26]                 ; ES:SI = the faulting instruction (a code
+    mov si, [bp+24]                 ; selector is readable)
+    mov dx, [bp+2]                  ; DX = its data segment: DS unless told
     xor bx, bx                      ; BL = 1 once a prefix named one
     mov cx, 4                       ; prefixes, at most
 .pfx:
     mov al, [es:si]
-    mov di, [ss:bp+0]
+    mov di, [bp+0]
     cmp al, 0x26                    ; ES:
     je .seg
-    mov di, [ss:bp+26]
+    mov di, [bp+26]
     cmp al, 0x2E                    ; CS:
     je .seg
     mov di, ss
     cmp al, 0x36                    ; SS:
     je .seg
-    mov di, [ss:bp+2]
+    mov di, [bp+2]
     cmp al, 0x3E                    ; DS:
     jne .op
 .seg:
@@ -4438,10 +4475,39 @@ mega_gpfix:
     mov bl, 1
     inc si
     loop .pfx
+.repx:                              ; (the refusals below come through here)
     jmp mega_report
-.op:
-    cmp al, 0xFF
-    je .ff
+.imm:                               ; 9A/EA ptr16:16
+    mov cx, [es:si+1]               ; CX = the offset
+    mov di, [es:si+3]               ; DI = the segment
+    add si, 5                       ; SI = the next instruction
+    cmp al, 0x9A
+    jmp .target                     ; ZF = 1: a call
+.retf:                              ; CB / CA iw: [T] = IP, [T+2] = CS
+    mov cx, [bp+30]
+    mov di, [bp+32]
+    cmp di, [mega_gps]
+    jne .repx
+    mov dx, 4                       ; DX = the bytes the retf takes away
+    cmp al, 0xCA
+    jne .rup
+    add dx, [es:si+1]
+.rup:
+    call .alias
+    mov [bp+24], cx
+    mov [bp+26], ax
+    mov si, 28                      ; the frame UP by DX, top word first
+.up:
+    mov di, [bp+si]
+    push si
+    add si, dx
+    mov [bp+si], di
+    pop si
+    sub si, 2
+    jns .up
+    add bp, dx
+    jmp .resume
+.op:                                ; FF falls through into .ff
     cmp al, 0x9A
     je .imm
     cmp al, 0xEA
@@ -4450,14 +4516,8 @@ mega_gpfix:
     je .retf
     cmp al, 0xCA
     je .retf
-    jmp mega_report
-.imm:                               ; 9A/EA ptr16:16
-    mov cx, [es:si+1]               ; CX = the offset
-    mov di, [es:si+3]               ; DI = the segment
-    add si, 5                       ; SI = the next instruction
-    mov ah, al
-    cmp ah, 0x9A
-    jmp .target                     ; ZF = 1: a call
+    cmp al, 0xFF
+    jne .repx
 .ff:                                ; FF /3 or /5 [mem]
     mov ah, [es:si+1]               ; AH = modrm
     mov al, ah
@@ -4465,13 +4525,13 @@ mega_gpfix:
     cmp al, 0x18                    ; /3: call far
     je .modrm
     cmp al, 0x28                    ; /5: jmp far
-    jne mega_report
+    jne .repx
 .modrm:
-    mov [mega_gpop], al
+    mov bh, al                      ; BH = the /reg, for .ea (BL is the flag)
     mov al, ah
     shr al, 6                       ; mod
     cmp al, 3
-    je mega_report                  ; a register is not a far pointer
+    je .repx                        ; a register is not a far pointer
     mov cl, ah
     and cl, 7                       ; CL = rm
     xor di, di                      ; DI = the effective address
@@ -4493,10 +4553,10 @@ mega_gpfix:
     je .rbp
     test cl, 2                      ; 0,1: BX+..; 2,3: BP+..
     jnz .bp2
-    add di, [ss:bp+12]
+    add di, [bp+12]
     jmp short .idx
 .bp2:
-    add di, [ss:bp+8]
+    add di, [bp+8]
     or bl, bl
     jnz .idx
     mov dx, ss                      ; BP-based: SS, unless overridden
@@ -4504,16 +4564,16 @@ mega_gpfix:
     test cl, 1
     jnz .rdi
 .rsi:
-    add di, [ss:bp+6]
+    add di, [bp+6]
     jmp short .disp
 .rdi:
-    add di, [ss:bp+4]
+    add di, [bp+4]
     jmp short .disp
 .rbx:
-    add di, [ss:bp+12]
+    add di, [bp+12]
     jmp short .disp
 .rbp:
-    add di, [ss:bp+8]
+    add di, [bp+8]
     or bl, bl
     jnz .disp
     mov dx, ss
@@ -4539,7 +4599,7 @@ mega_gpfix:
     mov cx, [di]                    ; CX = the offset
     mov di, [di+2]                  ; DI = the segment
     pop ds
-    cmp byte [mega_gpop], 0x18
+    cmp bh, 0x18
 .target:                            ; ZF = 1 a call, 0 a jmp; CX:DI the target
     pushf
     cmp di, [mega_gps]
@@ -4548,23 +4608,23 @@ mega_gpfix:
     popf
     jnz .jmp
     ; --- CALL: the frame down four bytes, the return address above it -----
-    mov dx, [ss:bp+26]              ; the caller's CS
+    mov dx, [bp+26]                 ; the caller's CS
     mov bx, si                      ; BX = the return IP
     xor si, si
     sub sp, 4                       ; SP over the moved frame: an NMI (IF = 0
                                     ; does not stop one) pushes below it
 .dn:
-    mov di, [ss:bp+si]
-    mov [ss:bp+si-4], di
+    mov di, [bp+si]
+    mov [bp+si-4], di
     add si, 2
     cmp si, 30
     jb .dn
     sub bp, 4
-    mov [ss:bp+30], bx              ; the return IP...
-    mov [ss:bp+32], dx              ; ...and CS, where the call put them
+    mov [bp+30], bx                 ; the return IP...
+    mov [bp+32], dx                 ; ...and CS, where the call put them
 .jmp:
-    mov [ss:bp+24], cx
-    mov [ss:bp+26], ax
+    mov [bp+24], cx
+    mov [bp+26], ax
 .resume:
     mov sp, bp
     pop es
@@ -4574,6 +4634,7 @@ mega_gpfix:
     iret
 .nottarget:
     popf
+.rep2:
     jmp mega_report
 .alias:                             ; AX = DI's code selector: its pair's
     mov ax, di                      ; code half - every image is a pair since
@@ -4583,78 +4644,22 @@ mega_gpfix:
     ret
 .anone:                             ; a GDT selector: no image's, reported
     mov sp, bp
-    jmp mega_report
-.pairq:                             ; A PACKAGE PLACED ABOVE 1MB (KERN-MEGA-
-    test al, 3                      ; PLAN 13.3 step 4) far-transferring
-    jnz mega_report                 ; through its own DS: the error code is
-    test al, 4                      ; its pair's DATA selector, and only one
-    jz mega_report                  ; mega_codesel calls a pair's data half
-    push dx                         ; is taken
-    mov dx, ax
-    call mega_codesel
-    pop dx
-    jc .stale
-    cmp ax, [ss:bp+22]
-    je mega_report                  ; a code selector answered as itself
-    mov ax, [ss:bp+22]
-    jmp .gpok
-.stale:                             ; A FREED SELECTOR POPPED BACK: a claim's
-    test al, 4                      ; (an LDT one only - a GDT index read as
-    jz mega_report                  ; an LDT one ran off its alias and faulted
-    push es                         ; in here, KERN-MEGA-PLAN 14.14).
-    push bx                         ; LOW_SEG by name, not SS: this #GP may
-    mov bx, LOW_SEG                 ;   be on a program's own stack
-    mov es, bx                      ;   (SPEC.md 20.18.2)
-    cmp ax, [es:mega_ldte]
-    pop bx
-    pop es
-    jae mega_report
-    and ax, 0xFFF8                  ; (OS88_HIGHMEM) or a window's, given back
-    cmp ax, MEGA_LDT_FREE0 * 8      ; while DS or ES still held it - which
-    jb mega_report                  ; real mode lets a program do, the segment
-    mov di, ax                      ; being only a number there. A `pop es` or
-    mov ax, MEGA_SEL_LDTD           ; `pop ds` of exactly that selector, its
-    mov es, ax                      ; entry free, gets the NULL selector
-    cmp byte [es:di+5], 0           ; instead: it loads, and a use of it is
-    jne mega_report                 ; #GP(0) naming the use, not the pop
-    mov es, [ss:bp+26]
-    mov si, [ss:bp+24]
-    mov al, [es:si]
-    cmp al, 0x07                    ; pop es
-    je .snull
-    cmp al, 0x1F                    ; pop ds
-    jne mega_report
-.snull:
-    mov ax, [ss:bp+30]              ; the word the pop is taking
-    and ax, 0xFFF8
-    cmp ax, di
-    jne mega_report
-    mov word [ss:bp+30], 0
-    jmp .resume
-.retf:                              ; CB / CA iw: [T] = IP, [T+2] = CS
-    mov cx, [ss:bp+30]
-    mov di, [ss:bp+32]
-    cmp di, [mega_gps]
-    jne mega_report
-    mov dx, 4                       ; DX = the bytes the retf takes away
-    cmp al, 0xCA
-    jne .rup
-    add dx, [es:si+1]
-.rup:
-    call .alias
-    mov [ss:bp+24], cx
-    mov [ss:bp+26], ax
-    mov si, 28                      ; the frame UP by DX, top word first
-.up:
-    mov di, [ss:bp+si]
-    push si
-    add si, dx
-    mov [ss:bp+si], di
-    pop si
-    sub si, 2
-    jns .up
-    add bp, dx
-    jmp .resume
+    jmp short .rep2
+
+mega_strcal_gp:                     ; the probe's #GP: record and skip it
+    ; STKBALANCE-OK: returns by iret from the fault frame, never by ret
+    mov ax, [bp+6]
+    mov [mega_scsi], ax
+    mov ax, [bp+4]
+    mov [mega_scdi], ax
+    mov ax, [bp+16]
+    mov [mega_sccx], ax
+    mov ax, [bp+24]
+    mov [mega_scfip], ax            ; where the CPU says it faulted
+    mov ax, [mega_scip]
+    mov [bp+24], ax                 ; resume after it, at a LABEL: nothing
+    mov byte [mega_scal], 0x80      ; written, and no length assumed
+    jmp mega_gpfix.resume
 
 ; -----------------------------------------------------------------------------
 ; mega_gpw - #GP(0) from a WRITE through a code segment, done as the code meant
@@ -4681,27 +4686,24 @@ mega_gpw:
     mov al, [mega_scal]             ; mega_strcal's own fault: measure, skip
     test al, 0x7F
     jnz mega_strcal_gp
-    mov word [mega_tcs], 0          ; no prefix yet: a REPORTED fault left the
-                                    ; last one set, .copied being its only reset
-    mov ax, [ss:bp+26]              ; AX = the image's data segment, from CS
+    mov ax, [bp+26]                 ; AX = the image's data segment, from CS
     call mega_cs2ds                 ; (.cold's CS has none: DX = 0, and only
     jnc .dsok                       ; the CS: arm needs one)
     xor ax, ax
 .dsok:
     mov dx, ax
-    mov es, [ss:bp+26]              ; ES:SI = the instruction
-    mov si, [ss:bp+24]
+    mov es, [bp+26]                 ; ES:SI = the instruction
+    mov si, [bp+24]
     mov cx, 4                       ; prefixes, at most
-    xor bx, bx                      ; BX = where the CS: prefix is, +1
+    xor bx, bx                      ; BX = the prefixes' count so far
+    xor di, di                      ; DI = where the CS: prefix is, +1; 0 none
 .pfx:
     mov al, [es:si+bx]
     cmp al, 0x2E
     je .csp
-    cmp al, 0x26
-    je .np
-    cmp al, 0x36
-    je .np
-    cmp al, 0x3E
+    mov ah, al                      ; 26h, 36h, 3Eh: ES:, SS:, DS: (2Eh is
+    and ah, 0xE7                    ;   taken above)
+    cmp ah, 0x26
     je .np
     cmp al, 0xF3
     je .np
@@ -4709,31 +4711,29 @@ mega_gpw:
     je .np
     cmp al, 0xF0
     jne .op
+    jmp short .np
+.csp:
+    lea di, [bx+1]
 .np:
     inc bx
     loop .pfx
-    jmp mega_report
-.csp:
-    mov [mega_tcs], bx
-    inc word [mega_tcs]
-    inc bx
-    loop .pfx
+.rep:                               ; (every refusal below comes through here)
     jmp mega_report
 .op:
-    cmp word [mega_tcs], 0
-    jne .tramp
+    or di, di
+    jnz .tramp
     ; --- no CS: prefix - a code selector in DS or ES -----------------------
-    mov cx, 0                       ; CX = registers fixed
-    mov ax, [ss:bp+2]
+    xor cx, cx                      ; CX = registers fixed
+    mov ax, [bp+2]
     call mega_cs2dsw
     jc .es
-    mov [ss:bp+2], ax
+    mov [bp+2], ax
     inc cx
 .es:
-    mov ax, [ss:bp+0]
+    mov ax, [bp+0]
     call mega_cs2dsw
     jc .fixed
-    mov [ss:bp+0], ax
+    mov [bp+0], ax
     inc cx
     call mega_strfix                ; a MOVS/STOS: the 286 has moved on
 .fixed:
@@ -4744,20 +4744,17 @@ mega_gpw:
 .tramp:
     ; --- a CS: write: BX = prefix bytes, AL = the opcode -------------------
     or dx, dx
-    jz mega_report                  ; a CS: write from .cold
+    jz .rep                         ; a CS: write from .cold
+    mov [mega_tcs], di              ; (for the copy, below)
     mov di, bx                      ; DI = the instruction's length so far
     inc di                          ; ...with the opcode
     mov ah, 0                       ; AH = the immediate's bytes
-    cmp al, 0xA2
-    je .moffs
-    cmp al, 0xA3
-    je .moffs
     mov cl, al                      ; ALU r/m,reg: 00-3F with low bits 0/1
     cmp al, 0x40
     jae .grp
     and cl, 0x06
-    jnz mega_report                 ; (a reg,r/m or AL,imm form: no write)
-    jmp .modrm
+    jnz .rep                        ; (a reg,r/m or AL,imm form: no write)
+    jmp short .modrm
 .grp:
     cmp al, 0x80
     je .ib
@@ -4776,15 +4773,19 @@ mega_gpw:
     cmp al, 0xC1
     je .ib
     cmp al, 0x86
-    jb mega_report
+    jb .rep3
     cmp al, 0x89
     jbe .modrm                      ; xchg, mov r/m,reg
     cmp al, 0x8C
     je .modrm
     cmp al, 0x8F
     je .modrm
+    cmp al, 0xA2                    ; A2/A3: a 16-bit address, no modrm
+    je .moffs
+    cmp al, 0xA3
+    je .moffs
     cmp al, 0xD0
-    jb mega_report
+    jb .rep3
     cmp al, 0xD3
     jbe .modrm
     cmp al, 0xFE
@@ -4793,51 +4794,39 @@ mega_gpw:
     je .modrm
     cmp al, 0xF7
     je .modrm
+.rep3:
     jmp mega_report
 .iw:
     inc ah
 .ib:
     inc ah
 .modrm:
-    push bx
-    mov bl, [es:si+bx+1]            ; the modrm byte, after the opcode
+    mov cl, [es:si+bx+1]            ; the modrm byte, after the opcode
     inc di
-    mov bh, bl
-    and bh, 0xC0
-    cmp bh, 0xC0
-    je .bad                         ; a register: no memory written
-    cmp bh, 0x40
-    je .d1
-    cmp bh, 0x80
-    je .d2
-    and bl, 7                       ; mod 0: only rm 6 has a displacement
-    cmp bl, 6
+    cmp cl, 0xC0
+    jae .rep3                       ; a register: no memory written
+    cmp cl, 0x80
+    jae .d2
+    cmp cl, 0x40
+    jae .d1
+    and cl, 7                       ; mod 0: only rm 6 has a displacement
+    cmp cl, 6
     jne .dn
 .d2:
     inc di
 .d1:
     inc di
 .dn:
-    pop bx
-    mov al, [es:si+bx]              ; F6/F7 /0 and /1 (TEST) carry an immediate
-    cmp al, 0xF6
+    cmp al, 0xF6                    ; F6/F7 /0 and /1 (TEST) carry an immediate
     je .test
     cmp al, 0xF7
     jne .len
 .test:
-    push bx
-    mov bl, [es:si+bx+1]
-    test bl, 0x30
-    pop bx
+    test byte [es:si+bx+1], 0x30
     jnz .len
-    mov ah, 1
-    cmp al, 0xF6
-    je .len
-    inc ah
+    mov ah, al                      ; F6: one byte, F7: two
+    sub ah, 0xF5
     jmp short .len
-.bad:
-    pop bx
-    jmp mega_report
 .moffs:
     add di, 2                       ; A2/A3: a 16-bit address
 .len:
@@ -4845,14 +4834,14 @@ mega_gpw:
     xor ah, ah
     add di, ax                      ; DI = the whole length
     cmp di, MEGA_TRN - 2            ; (- 2: room for 8C's immediate, below)
-    ja mega_report
+    ja .rep3
     ; --- copy it, CS: made DS:, NOPs after --------------------------------
     push bx                         ; the opcode's index, for 8C below
     push ds
     pop es                          ; ES = the kernel's data, for the copy
     mov cx, di
     push ds
-    mov ds, [ss:bp+26]              ; DS:SI = the instruction, through CS's
+    mov ds, [bp+26]                 ; DS:SI = the instruction, through CS's
     xor bx, bx                      ; selector (readable)
 .cp:
     mov al, [si+bx]
@@ -4878,10 +4867,10 @@ mega_gpw:
     mov al, [mega_tramp+si+1]       ; the modrm byte
     mov ah, al
     and ah, 0x38                    ; ...its reg field
-    mov cx, [ss:bp+2]               ; reg 3: the caller's DS
+    mov cx, [bp+2]                  ; reg 3: the caller's DS
     cmp ah, 0x18
     je .sreg
-    mov cx, [ss:bp+26]              ; reg 1: the caller's CS
+    mov cx, [bp+26]                 ; reg 1: the caller's CS
     cmp ah, 0x08
     jne .nop
 .sreg:
@@ -4898,23 +4887,22 @@ mega_gpw:
     inc bx
     jmp short .nop
 .copied:
-    mov word [mega_tcs], 0
-    mov ax, [ss:bp+24]              ; back to just past it
+    mov ax, [bp+24]                 ; back to just past it
     add ax, di
     mov [mega_tret], ax
-    mov ax, [ss:bp+26]
+    mov ax, [bp+26]
     mov [mega_tret+2], ax
-    mov ax, [ss:bp+2]               ; DS as it was, put back after
+    mov ax, [bp+2]                  ; DS as it was, put back after
     mov [mega_tds], ax
-    mov [ss:bp+2], dx               ; ...and the image's for the instruction
+    mov [bp+2], dx                  ; ...and the image's for the instruction
     mov byte [mega_tif], 0x90       ; IF: back on after, if it was on
-    test byte [ss:bp+29], 0x02
+    test byte [bp+29], 0x02
     jz .noif
     mov byte [mega_tif], 0xFB       ; sti
 .noif:
-    and byte [ss:bp+29], 0xFD       ; ...and off while it runs
-    mov word [ss:bp+24], mega_tramp
-    mov word [ss:bp+26], KERNEL_SEG
+    and byte [bp+29], 0xFD          ; ...and off while it runs
+    mov word [bp+24], mega_tramp
+    mov word [bp+26], KERNEL_SEG
     jmp mega_gpfix.resume
 
 ; mega_cs2dsw - mega_cs2ds for a selector a WRITE is about to go through: DS
@@ -4969,14 +4957,14 @@ mega_cs2ds:
 mega_null0:
     ; STKBALANCE-OK: returns by iret from the fault frame, never by ret
     xor al, al                      ; AL = what mega_db puts back: 1 DS, 2 ES,
-    cmp word [ss:bp+2], 0           ; 4 IF was on
+    cmp word [bp+2], 0              ; 4 IF was on
     jne .es
-    mov word [ss:bp+2], MEGA_SEL_LOW0
+    mov word [bp+2], MEGA_SEL_LOW0
     or al, 1
 .es:
-    cmp word [ss:bp+0], 0
+    cmp word [bp+0], 0
     jne .any
-    mov word [ss:bp+0], MEGA_SEL_LOW0
+    mov word [bp+0], MEGA_SEL_LOW0
     or al, 2
     call mega_strfix                ; a STOS/MOVS into segment 0: the same
 .any:                               ; 286 restart as mega_gpw's
@@ -4984,13 +4972,13 @@ mega_null0:
     jz .no                          ; neither: a #GP(0) of some other kind
     cmp byte [mega_n0], 0
     jne .no                         ; already stepping one: never nests
-    test byte [ss:bp+29], 0x02
+    test byte [bp+29], 0x02
     jz .noif
     or al, 4
 .noif:
     mov [mega_n0], al
-    and byte [ss:bp+29], 0xFD       ; IF off for the step...
-    or byte [ss:bp+29], 0x01        ; ...and TF on
+    and byte [bp+29], 0xFD          ; IF off for the step...
+    or byte [bp+29], 0x01           ; ...and TF on
     jmp mega_gpfix.resume
 .no:
     jmp mega_report
@@ -5001,29 +4989,27 @@ mega_db:
     ; STKBALANCE-OK: returns by iret from the fault frame, never by ret
     mov al, [mega_n0]
     or al, al
-    jz .rep
+    jz mega_null0.no                ; (its `jmp mega_report`, just above)
     mov byte [mega_n0], 0
     test al, 1
     jz .es
-    cmp word [ss:bp+2], MEGA_SEL_LOW0 ; ...unless the instruction loaded DS
+    cmp word [bp+2], MEGA_SEL_LOW0    ; ...unless the instruction loaded DS
     jne .es                         ; itself (LDS from the IVT)
-    mov word [ss:bp+2], 0
+    mov word [bp+2], 0
 .es:
     test al, 2
     jz .f
-    cmp word [ss:bp+0], MEGA_SEL_LOW0
+    cmp word [bp+0], MEGA_SEL_LOW0
     jne .f
-    mov word [ss:bp+0], 0
+    mov word [bp+0], 0
 .f:
-    and byte [ss:bp+29], 0xFE       ; TF off
+    and byte [bp+29], 0xFE          ; TF off
     test al, 4
     jz .sync
-    or byte [ss:bp+29], 0x02        ; IF back
+    or byte [bp+29], 0x02           ; IF back
 .sync:
     call mega_ivt_sync
     jmp mega_gpfix.resume
-.rep:
-    jmp mega_report
 
 ; -----------------------------------------------------------------------------
 ; mega_ivt_sync - the IRQ vectors, IVT to IDT, when they have changed
@@ -5174,10 +5160,10 @@ mega_tif:   nop                     ; sti, when the caller's IF was on
     jmp far [cs:mega_tret]
 mega_tds    dw 0
 mega_tret   dw 0, 0
-mega_tcs    dw 0                    ; the CS: prefix's index + 1, 0 = none
+mega_tcs    dw 0                    ; the CS: prefix's index + 1 (mega_gpw's
+                                    ; copy reads it; DI holds it before)
 
 mega_gps    dw 0                    ; mega_gpfix's S
-mega_gpop   db 0                    ; ...and FF's /reg
 
 ; -----------------------------------------------------------------------------
 ; THE 286 RESTARTS A FAULTED STRING WRITE ONE ELEMENT LATE (KERN-MEGA-PLAN
@@ -5211,21 +5197,6 @@ MEGA_SCCNT  equ 8                   ; ...and its CX: room for an advance of
                                     ; more than one element to be SEEN
 
 section .mega                   ; protected mode only (KERN-MEGA-SEGMENTS-PLAN)
-mega_strcal_gp:                     ; the probe's #GP: record and skip it
-    ; STKBALANCE-OK: returns by iret from the fault frame, never by ret
-    mov ax, [ss:bp+6]
-    mov [mega_scsi], ax
-    mov ax, [ss:bp+4]
-    mov [mega_scdi], ax
-    mov ax, [ss:bp+16]
-    mov [mega_sccx], ax
-    mov ax, [ss:bp+24]
-    mov [mega_scfip], ax            ; where the CPU says it faulted
-    mov ax, [mega_scip]
-    mov [ss:bp+24], ax              ; resume after it, at a LABEL: nothing
-    mov byte [mega_scal], 0x80      ; written, and no length assumed
-    jmp mega_gpfix.resume
-
 ; mega_strcal - measure it (mega_enter, protected mode, DS = KDATA) into
 ; mega_sdr / mega_sdp; a MEGA_E9 build also says it on E9, as `kern_mega:
 ; string restart r<si><di><cx><ip> p...`.
@@ -5338,8 +5309,8 @@ mega_strfix:
     push dx
     push si
     push es
-    mov es, [ss:bp+26]              ; ES:SI = the instruction
-    mov si, [ss:bp+24]
+    mov es, [bp+26]                 ; ES:SI = the instruction
+    mov si, [bp+24]
     mov bx, mega_sdp                ; BX = the figures: plain, until a REP
     mov cx, 4
 .pfx:
@@ -5348,13 +5319,9 @@ mega_strfix:
     je .rep
     cmp al, 0xF2
     je .rep
-    cmp al, 0x26
-    je .np
-    cmp al, 0x2E
-    je .np
-    cmp al, 0x36
-    je .np
-    cmp al, 0x3E
+    mov ah, al                      ; 26h, 2Eh, 36h, 3Eh: a segment's
+    and ah, 0xE7
+    cmp ah, 0x26
     je .np
     cmp al, 0xF0
     jne .op
@@ -5365,46 +5332,42 @@ mega_strfix:
     inc si
     loop .pfx
     jmp short .out
-.op:
-    xor dx, dx
-    mov dl, 1                       ; DX = one element, signed by DF
+.op:                                ; (CH = 0: CX is what the walk left, 1-4)
+    mov dx, 1                       ; DX = one element, signed by DF
     test al, 1
     jz .b
     inc dx
 .b:
     and al, 0xFE
+    mov ah, 1                       ; AH = 1: SI is the instruction's too
     cmp al, 0xA4                    ; MOVSB/MOVSW
     je .dir
+    dec ah                          ; (STOS: SI is not its)
     cmp al, 0xAA                    ; STOSB/STOSW
     jne .out
-    mov byte [mega_sdtmp], 0        ; (STOS: SI is not its)
-    jmp short .dir2
 .dir:
-    mov byte [mega_sdtmp], 1
-.dir2:
-    test byte [ss:bp+29], 0x04      ; DF
+    test byte [bp+29], 0x04         ; DF
     jz .fwd
     neg dx
 .fwd:
     mov cl, [bx+1]                  ; DI back, by the elements it moved
-    mov ch, 0
     jcxz .nodi
 .di:
-    sub [ss:bp+4], dx
+    sub [bp+4], dx
     loop .di
 .nodi:
-    cmp byte [mega_sdtmp], 0
-    je .nosi
+    or ah, ah
+    jz .nosi
     mov cl, [bx]                    ; SI back, the same
     jcxz .nosi
 .si:
-    sub [ss:bp+6], dx
+    sub [bp+6], dx
     loop .si
 .nosi:
     cmp bx, mega_sdr
     jne .out
     mov cl, [bx+2]                  ; ...and CX up by what it was taken down
-    add [ss:bp+16], cx              ; (CH is 0)
+    add [bp+16], cx                 ; (CH is 0)
 .out:
     pop es
     pop si
@@ -5415,7 +5378,6 @@ mega_strfix:
     pop ax
     ret
 section .text                   ; (KERN-MEGA-SEGMENTS-PLAN: back from .mega)
-mega_sdtmp  db 0
 
 ; -----------------------------------------------------------------------------
 ; mega_dsimg / mega_csdata - an image's own DATA segment, for PUSH_CSDATA and
@@ -5431,7 +5393,9 @@ mega_dsimg:                         ; out: DS = the caller's image, as data
     mov bp, sp
     pushf
     push ax
-    mov ax, [ss:bp+4]               ; the caller's CS
+    mov ax, [ss:bp+4]               ; the caller's CS (the prefix kept: a
+                                    ; parity byte for csdata and the .text
+                                    ; after it, size pass 3)
     cmp word [cs:k_dsel], KERNEL_SEG
     je .rm
     and al, 0xF8
@@ -5454,12 +5418,12 @@ mega_csdata:                        ; the word under the return address - the
     pushf
     cmp word [cs:k_dsel], KERNEL_SEG
     je .rm
-    and byte [ss:bp+6], 0xF8
-    cmp word [ss:bp+6], MEGA_LDT_FREE0 * 8
+    and byte [bp+6], 0xF8
+    cmp word [bp+6], MEGA_LDT_FREE0 * 8
     jae .pair                       ; an image: the pair's data half...
-    mov word [ss:bp+6], MEGA_SEL_KDATA - (8 | 4) ; ...or the kernel's own
+    mov word [bp+6], MEGA_SEL_KDATA - (8 | 4)    ; ...or the kernel's own
 .pair:                              ; data, through the same add (-3, as
-    add word [ss:bp+6], 8 | 4       ; mega_dsimg's)
+    add word [bp+6], 8 | 4          ; mega_dsimg's)
 .rm:
     jmp short mega_dsimg.tail       ; popf / pop bp / retf
 
@@ -5583,38 +5547,30 @@ mega_s2segc:
     je .ret                         ; (mega_oddsegc's note)
     or ax, ax
     jz .ret                         ; the null selector: 0, as it was
-    test al, 4
-    jz .gdt
-    push es                         ; LDT: its descriptor, through LDTD (the
-    push bx                         ; GDT's own entries below the allocator's
-    and al, 0xF8                    ; range, MC7's step 6)
-    mov bx, ax
-    mov ax, MEGA_SEL_LDTD
-    jmp short .rd
-.ret:
-    retf
-.gdt:
     push es
     push bx
-    and al, 0xF8
     mov bx, ax
-    mov ax, MEGA_SEL_WIN            ; the GDT, as data
-.rd:
+    mov ax, MEGA_SEL_WIN            ; the GDT, as data...
+    test bl, 4
+    jz .rd
+    mov ax, MEGA_SEL_LDTD           ; ...or an LDT descriptor, through LDTD
+.rd:                                ; (the GDT's own entries below the
+    and bl, 0xF8                    ; allocator's range, MC7's step 6)
     mov es, ax
-    mov ax, [es:bx+2]               ; base 15:0
-    mov bl, [es:bx+4]               ; base 23:16
-    cmp bl, 0x0F
+    mov ax, [es:bx+3]               ; AX = base 23:8
+    mov bl, [es:bx+2]               ; BL = base 7:0
+    cmp ah, 0x0F
     ja .high
-    shr ax, 4
-    mov bh, bl
-    shl bh, 4                       ; base 23:16 is segment 15:12
-    or ah, bh
+    shl ax, 4                       ; the base over 16: 23:8 up a nibble,
+    shr bl, 4                       ; and 7:4 into the low one
+    or al, bl
     jmp short .out
 .high:
     mov ax, 0xFFFF
 .out:
     pop bx
     pop es
+.ret:
     retf
 
 %ifdef MEGA_E9
@@ -5824,7 +5780,7 @@ section .cold
 section .mega                   ; protected mode only (KERN-MEGA-SEGMENTS-PLAN)
 mega_rmaskf:
     mov bx, 0x3FB8
-    cmp byte [ss:bp+20], 0x10
+    cmp byte [ss:bp+20], 0x10       ; (the prefix kept: a parity byte, size pass 3)
     je .out
 .nv:                                ; (far, BX = 3FB8h: the real-mode bracket's
     cmp byte [mou_seen], 0          ; entry, which has no vector - fsx_rdownf)
@@ -5932,12 +5888,11 @@ mega_vrm:
     mov [mega_vsw+6], ax            ; ...and record 1's
     pop ax
 .live:
-    push word [vid_seg]
-    pop word [mega_vsw]
-    mov [vid_seg], ax
-    push word [k_vsa]
-    pop word [mega_vsw+2]
-    mov word [k_vsa], VGA_SEG       ; (mega_vfixall's own source for it)
+    xchg ax, [vid_seg]
+    mov [mega_vsw], ax
+    mov ax, VGA_SEG                 ; (mega_vfixall's own source for it)
+    xchg ax, [k_vsa]
+    mov [mega_vsw+2], ax
     clc
     ret
 .no:
@@ -5977,12 +5932,12 @@ mega_hibnc:
     mov di, 1 << 8
 .have:
     mov es, ax
-    mov ax, [ss:bp+18]              ; DI = the cap (high) and the caller's
+    mov ax, [bp+18]                 ; DI = the cap (high) and the caller's
     xor ah, ah                      ; sectors left (low)
     or di, ax
-    mov si, [ss:bp+12]              ; SI = where in the caller's buffer
-    mov cx, [ss:bp+16]              ; CX = the CHS the run is asked with
-    mov dx, [ss:bp+14]              ; DL = the drive, DH = the head: a run is
+    mov si, [bp+12]                 ; SI = where in the caller's buffer
+    mov cx, [bp+16]                 ; CX = the CHS the run is asked with
+    mov dx, [bp+14]                 ; DL = the drive, DH = the head: a run is
                                     ; carried across heads and cylinders here
                                     ; (.adv). The int 13h is bracketed by
                                     ; pusha/push es, so a ROM that spends
@@ -6006,21 +5961,21 @@ mega_hibnc:
     jbe .nk                         ; left, by the geometry the caller's CHS
     mov al, ah                      ; was made with ([disk_spt]); a sector
 .nk:                                ; past it leaves the old cap alone
-    cmp byte [ss:bp+19], 3
+    cmp byte [bp+19], 3
     jne .xfer
     call .copy                      ; a write: the caller's run down first
 .xfer:
-    mov ah, [ss:bp+19]
+    mov ah, [bp+19]
     push ax                         ; [this run's sectors]
     pusha                           ; the loop's state is in BX CX DX SI DI
     push es                         ; and ES, so they are banked rather than
     int 0x13                        ; trusted to the ROM (14.135); native or
     pop es                          ; reflected, the landing low. CF is read,
     jnc .ixok                       ; and on a failure AH is too: the ROM's
-    push bp                         ; status goes into the banked run word,
-    mov bp, sp                      ; under the pusha frame, before popa
-    mov [ss:bp+19], ah              ; throws AX away (mov, push and pop
-    pop bp                          ; write no flag)
+    mov si, sp                      ; status goes into the banked run word,
+    mov [ss:si+17], ah              ; under the pusha frame, before popa
+                                    ; throws AX away - and SI with it, its
+                                    ; own (mov writes no flag)
 .ixok:
     popa
     jc .err
@@ -6054,17 +6009,17 @@ mega_hibnc:
     jmp .run
 .ok:
     xor ah, ah
-    and byte [ss:bp+26], 0xFE
+    and byte [bp+26], 0xFE
     jmp short .ans
 .err:
     pop ax                          ; AH = the ROM's status (.xfer), AL this
                                     ; run's sectors: not moved
-    or byte [ss:bp+26], 1
+    or byte [bp+26], 1
 .ans:
-    mov al, [ss:bp+18]              ; AL = the sectors moved: the caller's
+    mov al, [bp+18]                 ; AL = the sectors moved: the caller's
     mov cx, di                      ; less those left
     sub al, cl
-    mov [ss:bp+18], ax
+    mov [bp+18], ax
     retf
 ; AL = the run's sectors; [ss:bp+19] = 3 the caller's buffer to the low one,
 ; else back. Preserves every register
@@ -6076,8 +6031,8 @@ mega_hibnc:
     xor cl, cl
     mov di, bx
     mov dx, es                      ; DX = the landing
-    mov bx, [ss:bp+0]               ; BX = the caller's selector
-    cmp byte [ss:bp+19], 3
+    mov bx, [bp+0]                  ; BX = the caller's selector
+    cmp byte [bp+19], 3
     jne .back
     mov ds, bx                      ; (ES is the landing already)
     jmp short .mv
@@ -6145,8 +6100,8 @@ mega_hugef:
     jc .nol
     mov cx, bp
     call mega_hgcntx                ; CX = the selectors for SI's step
-    mov di, MEGA_SEL_LDTD
-    mov es, di
+    push word MEGA_SEL_LDTD
+    pop es
     pushf
     cli                             ; the scan and the claim are one step
     call mega_hgfree                ; DI = a run of CX free entries
@@ -6173,7 +6128,7 @@ mega_hugef:
     mov al, MX_FHUGE | MX_FH16
 .met:
     mov bp, sp
-    mov word [ss:bp+8], 0           ; the caller's BX: 0, the ask was met
+    mov word [bp+8], 0              ; the caller's BX: 0, the ask was met
 .ok:
     or [es:di+MX_FL], al
     jmp short .out
@@ -6287,7 +6242,11 @@ mega_hugebf:
     cmp bx, 0x4000
     je .no0
     cmp bx, 0x8000
-    je .no0
+    jne .go
+.no0:
+    stc
+    retf
+.go:
     push ax
     push bx
     push si
@@ -6331,7 +6290,17 @@ mega_hugebf:
     call mega_kbc
     mov bl, [mega_bfown]
     call MEGA_SEL_CODE:mx_allocf    ; DX:AX = its base
-    jc .noc
+    jnc .gp
+.noc:
+    dec byte [sch_lock]
+    mov dx, [mega_bfc]              ; the heap's piece back
+    mov bp, sp
+    mov es, [bp]                    ; (the caller's ES, for its ownership)
+    call COLD_SEG:mmf_osapi_mem_free
+.no:
+    stc
+    jmp mega_hugef.o                ; (its epilogue: the same six pushes)
+.gp:
     mov [mega_bfbase], ax
     mov [mega_bfbase + 2], dx
     mov cx, [mega_bfp]
@@ -6340,8 +6309,8 @@ mega_hugebf:
     mov cx, bp
     call mega_hgcnt                 ; CX = the heap's
     add cx, si
-    mov di, MEGA_SEL_LDTD
-    mov es, di
+    push word MEGA_SEL_LDTD
+    pop es
     pushf
     cli
     call mega_hgfree                ; DI = a run of CX free entries
@@ -6368,7 +6337,7 @@ mega_hugebf:
     mov ax, [mega_bfbase]
     mov dx, [mega_bfbase + 2]
     mov bl, [mega_bfown]            ; (mega_mxat matches on the owner too)
-    MXT_ES                          ; (the caller's ES is banked: .out)
+    MXT_ES                          ; (the caller's ES is banked: hugef.o)
     call mega_mxat                  ; DI = the pool block's entry
     mov [es:di+MX_SEL], bp
     or byte [es:di+MX_FL], MX_FHUGE | MX_FBRIDGE
@@ -6379,28 +6348,33 @@ mega_hugebf:
     mov cx, 8
     mov ax, [mega_bfp]              ; WHERE THE CUT IS (14.169): the caller's
     shr ax, 6                       ; BX = the pool piece's windows, so window
-    mov di, sp                      ; BX (DX + 8 x BX) is the conventional
-    mov [ss:di+8], ax               ; piece's first
+    mov bp, sp                      ; BX (DX + 8 x BX) is the conventional
+    mov [bp+8], ax                  ; piece's first (BP: .out pops the caller's)
     clc
-    jmp short .out
+    jmp mega_hugef.o                ; (.out's own jump: no hop through it)
 .full:
     popf
     mov ax, [mega_bfbase]
     mov dx, [mega_bfbase + 2]
     call MEGA_SEL_CODE:mx_freef
-.noc:
-    dec byte [sch_lock]
-    mov dx, [mega_bfc]              ; the heap's piece back
-    mov bp, sp
-    mov es, [ss:bp]                 ; (the caller's ES, for its ownership)
-    call COLD_SEG:mmf_osapi_mem_free
-.no:
-    stc
-.out:
-    jmp mega_hugef.o                ; (its epilogue: the same six pushes)
-.no0:
-    stc
-    retf
+    jmp .noc
+
+; mega_hgcntx - CX = KB, SI = the ask (8000h a window every 32KB, 4000h
+; every 16KB, else 64KB) -> CX = the run's selectors. Clobbers nothing else
+mega_hgcntx:
+    cmp si, 0x8000
+    je .c32
+    cmp si, 0x4000
+    jne mega_hgcnt
+    add cx, 15                      ; one per 16KB
+    rcr cx, 1
+    shr cx, 3
+    ret
+.c32:
+    add cx, 31                      ; ...or one per 32KB
+    rcr cx, 1
+    shr cx, 4
+    ret
 
 ; mega_hgcnt - CX = KB -> CX = a run's selectors, one per 64KB
 mega_hgcnt:
@@ -6447,8 +6421,8 @@ mega_hugec:
     push dx                         ; [the old data selector]
     mov di, dx
     and di, 0xFFF8
-    mov ax, MEGA_SEL_LDTD
-    mov es, ax
+    push word MEGA_SEL_LDTD
+    pop es
     mov ax, [es:di+2]
     mov dl, [es:di+4]
     xor dh, dh                      ; DX:AX = the claim's base
@@ -6485,7 +6459,7 @@ mega_hugec:
     jne .ok
 .met:
     mov bp, sp
-    mov word [ss:bp+8], 0           ; the caller's BX: 0, the ask was met
+    mov word [bp+8], 0              ; the caller's BX: 0, the ask was met
 .ok:
     clc
     jmp short .o
@@ -6503,31 +6477,6 @@ mega_hugec:
     pop bx
     pop ax
     ret
-
-; mega_hgcntx - CX = KB, SI = the ask (8000h a window every 32KB, 4000h
-; every 16KB, else 64KB) -> CX = the run's selectors. Clobbers nothing else
-mega_hgcntx:
-    cmp si, 0x8000
-    je .c32
-    cmp si, 0x4000
-    jne mega_hgcnt
-    add cx, 15                      ; one per 16KB
-    rcr cx, 1
-    shr cx, 3
-    ret
-.c32:
-    add cx, 31                      ; ...or one per 32KB
-    rcr cx, 1
-    shr cx, 4
-    ret
-
-; mega_hgfillx - mega_hgfill at SI's step (mega_hgcntx's). Clobbers nothing
-mega_hgfillx:
-    cmp si, 0x8000
-    je mega_hgfill32
-    cmp si, 0x4000
-    je mega_hgfill16
-    jmp mega_hgfill
 
 ; mega_hgchk - ES = MEGA_SEL_LDTD, DI = an entry's offset, CX = a count ->
 ; CF = 0 the CX entries from DI are all free (DI and CX kept); CF = 1 one is
@@ -6547,7 +6496,7 @@ mega_hgchk:
     clc
     ret
 .no:
-    add sp, 2
+    pop cx                          ; (the DI it was asked from, dropped)
     pop cx
     stc
     ret
@@ -6616,6 +6565,17 @@ mega_hugergf:
     mov es, [bp]                    ; again as one run, copied and freed
     call mega_hugek
     jmp short .o
+.no:
+    stc
+.o:
+    pop es
+    pop bp
+    pop di
+    pop si
+    pop cx
+    pop bx
+    pop ax
+    retf
 .br:
     mov di, [es:si+MX_AUX]          ; DI = the conventional piece's value
     cmp ax, cx
@@ -6649,7 +6609,7 @@ mega_hugergf:
     mov bx, ax
     pop cx
     pop ax
-    jc .bcno
+    jc .bcok                        ; (CF = 1 there: refused, nothing changed)
     push cx
     mov cx, bx                      ; CX = the piece's KB now
     call mega_hgcpr                 ; regrown, and its windows refitted
@@ -6664,21 +6624,7 @@ mega_hugergf:
 .bcok:
     pop dx                          ; (the claim's first selector: kept)
     pop ax
-    jmp short .o                    ; (CF = 0: the jnc)
-.bcno:
-    pop dx
-    pop ax
-.no:
-    stc
-.o:
-    pop es
-    pop bp
-    pop di
-    pop si
-    pop cx
-    pop bx
-    pop ax
-    retf
+    jmp short .o                    ; (CF as the jnc or the jc left it)
 
 ; mega_hugecrgf - FAR (osapi_mem_regrow's conventional arm, `.cold`): DX = a
 ; conventional claim's value, AX = the new KB, ES = the caller. A claim over
@@ -6706,8 +6652,8 @@ mega_hugecrgf:
     push dx
     mov ax, dx
     call MEGA_SEL_CODE:mega_selbasef ; DX:AX = window 0's base
-    mov di, sp
-    mov di, [ss:di]
+    pop di                          ; (the claim, still banked)
+    push di
     and di, 0xFFF8                  ; DI = window 0's entry
     push es
     push word MEGA_SEL_LDTD
@@ -6949,10 +6895,11 @@ mega_hugek:
     mov es, [bp]
     call COLD_SEG:osapi_mem_movable_x
 .nd:
-    add sp, 2
+    pop cx                          ; (the old claim's word: CX is the
+    clc                             ;   frame's at .o)
     jmp short .o
 .no:
-    add sp, 2
+    pop cx                          ; (the MC_RLOC word)
     pop dx
     stc
 .o:
@@ -6971,8 +6918,12 @@ mega_hugek:
 ; window each and the last ending at the claim's end. SI = 8000h: a window
 ; every 32KB from mega_hgfill32 instead, each still 64KB long (OSAPI_XMEM_RUN's
 ; shape, KERN-MEGA-PLAN 14.41). Clobbers nothing
-mega_hgfill16:
-    pusha
+mega_hgfillx:                       ; mega_hgfill at SI's step (mega_hgcntx's)
+    cmp si, 0x8000
+    je mega_hgfill32
+    cmp si, 0x4000
+    jne mega_hgfill
+    pusha                           ; (a window every 16KB)
     mov bp, 16                      ; BP = the step, in KB
     jmp short mega_hgfill.go
 mega_hgfill32:
@@ -6983,20 +6934,27 @@ mega_hgfill:
     pusha
     mov bp, 64
 .go:
+    pushf
+    cld
 .fill:
-    mov word [es:di], 0xFFFF        ; a whole 64KB...
+    push ax
+    mov ax, 0xFFFF                  ; a whole 64KB...
     cmp bx, 64
     jae .lim
-    push bx                         ; ...or the claim's end
-    shl bx, 10
-    dec bx
-    mov [es:di], bx
-    pop bx
+    mov ax, bx                      ; ...or the claim's end
+    shl ax, 10
+    dec ax
 .lim:
-    mov [es:di+2], ax
-    mov [es:di+4], dl
-    mov byte [es:di+5], 0x92        ; data, present: taken
-    mov word [es:di+6], 0
+    stosw
+    pop ax
+    stosw                           ; base 15:0
+    push ax
+    mov al, dl
+    mov ah, 0x92                    ; base 23:16, data, present: taken
+    stosw
+    xor ax, ax
+    stosw
+    pop ax
     mov si, bp                      ; the next window: the base on by the
     shl si, 10                      ; step - 4000h, 8000h, or (64KB) 0 and
     add ax, si                      ; the carry into DL by hand
@@ -7004,8 +6962,8 @@ mega_hgfill:
     cmp si, 1                       ; (CF = 1: SI = 0, the 64KB step)
     adc dl, 0
     sub bx, bp
-    add di, 8
     loop .fill
+    popf
     popa
     ret
 
@@ -7064,8 +7022,25 @@ mega_xmrunf:
     push es
     cmp byte [mega_on], 0           ; (real mode: none, AX = 1)
     jne .on
+.one:
     mov ax, 1
-    jmp .fail
+    jmp short .fail
+.notl:
+    dec byte [sch_lock]
+    jmp short .not
+.notp:
+    pop dx
+.not:
+    mov ax, 2
+.fail:
+    stc
+.out:
+    pop es
+    pop bp
+    pop di
+    pop si
+    pop bx
+    retf
 .on:
     test ax, 0x03FF                 ; a block's base is a whole KB
     jnz .not
@@ -7103,11 +7078,10 @@ mega_xmrunf:
     add dx, MEGA_XPOOL >> 16
     mov bx, [es:di+MX_KB]           ; BX = KB
     mov cx, bx
-    add cx, 31
-    shr cx, 5                       ; CX = the selectors, one per 32KB
+    call mega_hgcntx.c32            ; CX = the selectors, one per 32KB
     push di
-    mov si, MEGA_SEL_LDTD
-    mov es, si
+    push word MEGA_SEL_LDTD
+    pop es
     pushf
     cli                             ; the scan and the claim are one step
     call mega_hgfree                ; DI = a run of CX free entries
@@ -7123,29 +7097,12 @@ mega_xmrunf:
     dec byte [sch_lock]
     mov cx, 8
     clc
-    jmp short .out
+    jmp .out
 .full:
     popf
     pop di
     dec byte [sch_lock]
-    mov ax, 1                       ; no run of free entries
-    jmp short .fail
-.notl:
-    dec byte [sch_lock]
-    jmp short .not
-.notp:
-    pop dx
-.not:
-    mov ax, 2
-.fail:
-    stc
-.out:
-    pop es
-    pop bp
-    pop di
-    pop si
-    pop bx
-    retf
+    jmp .one                        ; no run of free entries
 ; mx_runcntf - FAR, for mx_unsel: AX = an OSAPI_XMEM_RUN's MX_SEL (bit 0
 ; set), SI = its entry, ES = the tail -> AX = the first selector, CX = the
 ; run's length, one per 32KB of the block
