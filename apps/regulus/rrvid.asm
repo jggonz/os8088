@@ -1,11 +1,11 @@
 ; =============================================================================
 ; os8088 - apps/regulus/rrvid.asm - REGULUS RUN, module VID (slot V)
 ;
-; Wave 0's minimum (docs/REGULUS-SPEC.md 8; the combat plan's section 3 is
-; where it is going): pick the mode for the adapter, describe it in the
-; geometry record, frame and clear the 3D view, and PRESENT - copy COMPOSE's
-; dirty rectangles and dust bytes to the card through a table of card row
-; offsets. The bank interleave lives in that table and nowhere else.
+; Pick the mode for the adapter, describe it in the geometry record, PRESENT -
+; copy COMPOSE's dirty rectangles and dust bytes to the card through a table
+; of card row offsets (docs/REGULUS-SPEC.md 8) - and THE COCKPIT round the
+; view: its art put on the card at the mode set and its instruments redrawn,
+; one a frame at most, when their values move (rrvidhud.inc, REGULUS-SPEC 13).
 ;
 ;   Hercules  FSXM_HERC    720x348 1bpp, 4 banks   view 448x208, 56 bytes a row
 ;   CGA, EGA  FSXM_CGA320  320x200 2bpp, 2 banks   view 256x128, 64 bytes a row
@@ -27,17 +27,27 @@
         RR_VERB vid_info            ; 2 INFO
         RR_VERB vid_ok              ; 3 SELFTEST
         RR_VERB vid_present         ; 4 RRV_V_PRESENT
-        RR_VERB vid_ok              ; 5 RRV_V_HUD
+        RR_VERB vid_hud             ; 5 RRV_V_HUD (rrvidhud.inc)
         RR_VERB vid_pick            ; 6 RRV_V_PICK
         RR_VERB vid_setup           ; 7 RRV_V_SETUP
     RR_VERBS_END
 
 %define G(x) (rr_ctx + RRC_GEOM + (x))
-VID_VER     equ 0x0001
+VID_VER     equ 0x0002
 VID_VH_MAX  equ 208                 ; rows vid_rows holds
 
 vid_init:
     mov byte [G(RRG_MODE)], RRG_NOMODE
+    mov word [vid_ph], 0
+    push ds                         ; the kernel's glyphs, while the desktop's
+    pop es                          ; mode stands (REGULUS-SPEC 13.4): INIT
+    mov di, vid_glyph               ; runs at the door
+    RR_SVC RRSV_GLYPHS
+    mov al, 0
+    jc .ng
+    inc ax
+.ng:
+    mov [vid_glf], al
 vid_ok:
     xor ax, ax                      ; (CF = 0)
     retf
@@ -163,7 +173,9 @@ vid_setup:
     inc si
     cmp si, [G(RRG_VH)]
     jb .r
-    ; the frame, one pixel outside the view all round
+    call vid_panel                  ; the cockpit (Hercules, CGA)...
+    jnc .done
+    ; ...or the plain frame, one pixel outside the view all round
     mov es, [G(RRG_VSEG)]
     mov si, [G(RRG_VY)]
     dec si                          ; SI = the screen line
@@ -196,6 +208,7 @@ vid_setup:
     inc si
     dec bp
     jnz .fl
+.done:
     clc
     retf
 
@@ -394,6 +407,8 @@ vid_geo:
     dw 32, 8, 256, 128, 32, 256, 213, 4
     db 0FFh
 
+%include "rrvidhud.inc"
+
 ; --- bss ---------------------------------------------------------------------
 vid_fsi     equ rr_image_end + 0            ; the kernel's FSI_* block
 vid_lmask   equ vid_fsi + FSI_SIZE          ; db left, db right (one word)
@@ -408,5 +423,73 @@ vid_skip    equ vid_h + 2
 vid_fast    equ vid_skip + 2                ; db 4 / 2: a fast present (vid_present)
 vid_rows    equ vid_fast + 2                ; VID_VH_MAX words
 vid_dl      equ vid_rows + VID_VH_MAX * 2   ; the dirty list, copied
-VID_BSS     equ (vid_dl - rr_image_end) + RR_COMP_PIX
+%assign VB 0                                ; the cockpit's, after the list
+%macro VVAR 2
+%1 equ vid_dl + RR_COMP_PIX + VB
+ %assign VB VB + (%2)
+%endmacro
+VVAR vid_ph, 2                  ; the panel's header (rrpanel.inc), 0 = none
+VVAR vid_pps, 1                 ; pixels a byte as a shift
+VVAR vid_bpp, 1                 ; bits a pixel
+VVAR vid_glf, 1                 ; the glyphs came
+VVAR vid_hx, 1                  ; Hercules: the text's XOR byte
+VVAR vid_wrap, 2                ; banks x the bank step (VNEXT)
+VVAR vid_back, 2                ; ...less a row
+VVAR vid_sbw, 2                 ; the scanner's save box, bytes a row
+VVAR vid_y, 2
+VVAR vid_x, 2
+VVAR vid_cnt, 2
+VVAR vid_lx, 2
+VVAR vid_ly, 2
+VVAR vid_tn, 2                  ; a field's cells
+VVAR vid_ct, 2                  ; CGA: the nibble table
+VVAR vid_tch, 1                 ; a field: a cell changed
+VVAR vid_r, 2
+VVAR vid_rr, 1                  ; the round robin: the next to look at first
+VVAR vid_fon, 1
+VVAR vid_clean, 1               ; instruments checked since the copy moved
+VVAR vid_ni, 1
+VVAR vid_left, 1
+VVAR vid_ii, 1                  ; the one being looked at (a probe reads it)
+VVAR vid_ib, 2                  ; the first record
+VVAR vid_isp, 2                 ; the round robin's record...
+VVAR vid_icp, 2                 ; ...and its cache
+VVAR vid_msg, 1                 ; the message's number (vid_derive)
+VVAR vid_tgt, 1                 ; there is a target
+VVAR vid_fps, 2                 ; frames a second x 10, the last window
+VVAR vid_fpsd, 2                ; ...as the last pass saw it
+VVAR vid_ft0, 2
+VVAR vid_ff0, 2
+VVAR vid_a, 2
+VVAR vid_b, 2
+VVAR vid_p0, 2
+VVAR vid_nb, 2
+VVAR vid_h2, 2
+VVAR vid_pp, 2
+VVAR vid_row0, 2
+VVAR vid_lm, 1
+VVAR vid_rm, 1
+VVAR vid_spr, 2                 ; the scanner: the new dot's sprite...
+VVAR vid_sty, 2
+VVAR vid_ddx, 2
+VVAR vid_ddy, 2
+VVAR vid_tmp, 2
+VVAR vid_od, 2                  ; ...the old dot...
+VVAR vid_od2, 2
+VVAR vid_npx, 2                 ; ...and the new one, ready to lay
+VVAR vid_ndy, 2
+VVAR vid_ndh, 2
+VVAR vid_ndc, 2
+VVAR vid_ndk, 1
+VVAR vid_bmode, 1
+VVAR vid_ndh2, 2
+VVAR vid_ndm, 10                ; 5 rows x (column 0, column 1) masks
+VVAR vid_dg, 4
+VVAR vid_iv, RRSI_SIZE          ; SCENE's INSTRUMENT block, as last seen
+VVAR vid_tb, RP_TEXTMAX         ; a field's new characters
+VVAR vid_tz, RP_TEXTMAX         ; a label's (zero) cache
+VVAR vid_ic, RP_MAXINST * RP_CACHE
+VVAR vid_glyph, RR_GLYPH_BYTES  ; the kernel's 8x8 glyphs, 32..95
+VVAR vid_scan, 1408             ; the scanner's background (rrpanel SCAN_SAVE)
+VID_BSS     equ (vid_dl - rr_image_end) + RR_COMP_PIX + VB
     RR_MODULE_END VID_BSS

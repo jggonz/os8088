@@ -23700,6 +23700,11 @@ $(BUILD)/regulus.bin: apps/regulus/regulus.asm apps/regulus/rrabi.inc apps/os88a
 $(RRMODBINS): $(BUILD)/%.bin: apps/regulus/%.asm apps/regulus/rrabi.inc apps/os88api.inc | $(BUILD)
 	$(NASM) -f bin -w+error -I apps/ -I apps/regulus/ -I $(RRGEN)/ -l $(BUILD)/$*.lst -o $@ $<
 $(BUILD)/rr3d.bin: $(RRGENINC)
+# VID's cockpit: the art and the instrument layout, generated from the art's
+# source by tools/rrpanel.py (REGULUS-SPEC 13; never committed)
+$(BUILD)/rrvid.bin: apps/regulus/rrvidhud.inc $(RRGEN)/rrpanel.inc
+$(RRGEN)/rrpanel.inc: tools/rrpanel.py tools/rrtables.py | $(BUILD)
+	python3 tools/rrpanel.py --emit $(RRGEN)
 # FLT's view of the reference simulator: the state block's offsets, the
 # constants, ATAB and the presets (tools/rrsim.py is normative; REGULUS-SPEC 12)
 $(BUILD)/rrflt.bin: $(RRGEN)/rrsim.inc

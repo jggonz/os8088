@@ -2292,6 +2292,37 @@ fl_frame:
 .ld:
     mov al, [SC_nl]
     mov [es:RRSC_NLINE], al
+    ; --- the INSTRUMENT block (REGULUS-SPEC 13.1): raw copies, VID does
+    ; the rest. (VID's cockpit owns this block; keep it a list of copies.)
+%macro FL_I 2                       ; RRSI word %1 = state word %2
+    mov ax, [%2]
+    mov [es:RRSI + (%1)], ax
+%endmacro
+    mov al, [FS_result]
+    mov ah, [FS_estat + FSS_model]
+    mov [es:RRSI + RRSI_RESULT], ax         ; (and RRSI_MODEL)
+    mov al, [FS_ai]
+    mov ah, RRSIF_LIVE
+    mov [es:RRSI + RRSI_AI], al
+    mov [es:RRSI + RRSI_FLAGS], ah
+    FL_I RRSI_SPEED, FS_pspeed
+    FL_I RRSI_SPEED + 2, FS_pstat + FSS_speed_max
+    FL_I RRSI_ENERGY, FS_penergy
+    FL_I RRSI_ENERGY + 2, FS_pstat + FSS_energy_max
+    FL_I RRSI_SHIELD, FS_pshield
+    FL_I RRSI_SHIELD + 2, FS_pstat + FSS_shield_max
+    FL_I RRSI_HULL, FS_phull
+    FL_I RRSI_HULL + 2, FS_pstat + FSS_hull_max
+    FL_I RRSI_ESHIELD, FS_eshield
+    FL_I RRSI_ESHIELD + 2, FS_estat + FSS_shield_max
+    FL_I RRSI_EHULL, FS_ehull
+    FL_I RRSI_EHULL + 2, FS_estat + FSS_hull_max
+    FL_I RRSI_RANGE, FS_range
+    FL_I RRSI_POS, FS_P + 1
+    FL_I RRSI_POS + 2, FS_P + 4
+    FL_I RRSI_POS + 4, FS_P + 7
+    FL_I RRSI_FAR, FS_far_timer
+    FL_I RRSI_EVENTS, FS_events
     jmp fl_ok
 
 ; fl_proj - a sim-frame point (AX, BX, CX = x, y up, z; half-metres) -> the

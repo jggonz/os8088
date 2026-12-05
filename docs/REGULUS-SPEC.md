@@ -29,6 +29,7 @@ section 12), the recording format's file side, and Regulus-16's values.
 | the loader | `apps/os88pinto.inc` | `op_into`: one lazy part read and expanded into a segment the caller names (an SDK include, new with this game) |
 | the budget gate | `tools/rrbudget.py` | run by `make regulus` before the package is stitched |
 | the host probe | `tools/rrprobe.py` | reads the debug block and drives its mailbox on MartyPC |
+| the cockpit's art | `tools/rrpanel.py` | the cockpit's art SOURCE and its converter to per-adapter assets (section 13) |
 
 The modules so far: `rrvid.asm` (VID, slot V), `rr3d.asm` (R3D, slot W2:
 section 11) and one throwaway, `rrstub.asm` (a stub in slot X1), deleted
@@ -141,7 +142,7 @@ whichever module occupies the slot answers them.
 | slot | verb | in | out |
 |---|---|---|---|
 | V | `RRV_V_PRESENT` 4 | - | COMPOSE's dirty list copied to the card |
-| V | `RRV_V_HUD` 5 | - | at most one instrument (nothing in Wave 0) |
+| V | `RRV_V_HUD` 5 | - | at most one instrument redrawn (section 13.3) |
 | V | `RRV_V_PICK` 6 | AX = FSX caps mask, DX = `VID_*` kind, CX = attempt | AL = an `FSXM_*` to try; CF=1 no more |
 | V | `RRV_V_SETUP` 7 | DX:SI -> the kernel's `FSI_*` block | `RRC_GEOM` of its own context filled; CF=1 cannot |
 | W1 | `RRV_W1_TICK` 4 | AX = the input word | one simulation tick |
@@ -230,6 +231,7 @@ flags.** A service never calls a module.
 | 6 | `RRSV_TRACE` | BX = a word | left in `RRDB_TRACE` |
 | 7 | `RRSV_PANIC` | AL = an error | recorded in `RRDB_ERR`; the game leaves the bracket |
 | 8 | `RRSV_QUIT` | - | the game leaves the bracket after this frame |
+| 9 | `RRSV_GLYPHS` | ES:DI = `RR_GLYPH_BYTES` (512) | the kernel's 8x8 glyphs for 32..95 (`OSAPI_FONT_GLYPHS`), copied; CF=1 none. Asked at INIT, before a foreign mode |
 
 Files resolve in the folder the game was started from. Files and the tone
 are refused inside a real-mode bracket on kern_mega (section 6).
@@ -560,7 +562,7 @@ with `RRMB_STEP`, reading the block between steps.
 ### 12.4 What FRAME publishes
 
 Every frame: `RRSF_EXT` set, `RRSC_SEQ` bumped, the light, no backdrop, no
-dust. Object 0 is the enemy (none once it is destroyed or has jumped out):
+dust, and the INSTRUMENT block (13.1). Object 0 is the enemy (none once it is destroyed or has jumped out):
 its model, a level of detail by range (near below 2,500 hu, mid below
 8,000), its centre `(x, -y, z)` and basis `(X.x, -X.y, X.z)`, `-(Y.x, -Y.y,
 Y.z)`, `(Z.x, -Z.y, Z.z)` - the simulation's frame is y UP and view space and
@@ -569,4 +571,120 @@ crosshair (two, at the view's centre, ink hull 7), then each live bolt
 inside the view as a line from its head to where it was two ticks before
 (glow for the player's, red for the enemy's), projected with VID's focal
 lengths. R3D does not draw lines yet (11.3).
+
+## 13. The cockpit and its instruments (VID)
+
+The 3D view is a rectangle of the screen (8.1); the rest is the cockpit: a
+canopy frame round the view with struts, side consoles, and a console below
+it. It is mostly static ART put on the card once at the mode set, and
+INSTRUMENTS that redraw only when what they show changes. Hercules and CGA
+draw it; the planar stub draws only the 8.1 frame (its asset is generated,
+13.2, and drawn when the planar core lands).
+
+### 13.1 The INSTRUMENT block (`RRSI_*`, at `RRSI` = 512 of SCENE)
+
+The simulation's FRAME copies its values here, RAW: no pixels, no strings,
+no scaling. VID owns every decision about how a value looks. A zeroed block
+(`RRSIF_LIVE` clear: no FLT) shows empty bars and no target.
+
+| offset | field |
+|---|---|
+| 0 `RRSI_FLAGS` | db `RRSIF_LIVE` 1: a producer wrote it |
+| 1 `RRSI_RESULT` | db rrsim's `RES_*`: 0 fighting, 1 won, 2 lost, 3 the enemy escaped, 4 the player did |
+| 2 `RRSI_MODEL` | db the enemy's `RRMDL_*` |
+| 3 `RRSI_AI` | db the enemy's AI state (rrsim `AI_*`; 5 is FLEE) |
+| 4 `RRSI_SPEED` | dw the player's speed (signed), dw its maximum |
+| 8 `RRSI_ENERGY`, 12 `RRSI_SHIELD`, 16 `RRSI_HULL` | the player's: dw value, dw maximum |
+| 20 `RRSI_ESHIELD`, 24 `RRSI_EHULL` | the enemy's: dw value, dw maximum |
+| 28 `RRSI_RANGE` | dw the TRUE range, half-metres (u16) |
+| 30 `RRSI_POS` | 3 x dw the enemy from the player, the sim's frame (x right, y UP, z forward), half-metres |
+| 36 `RRSI_FAR` | dw rrsim's `far_timer` |
+| 38 `RRSI_EVENTS` | dw the last tick's `EV_*` word |
+
+`RRSI_SIZE` is 40. FLT writes it at the end of its FRAME, a list of copies
+(`fl_frame`, `FL_I`), and nothing else depends on it.
+
+What VID derives from it: there is a TARGET unless the result is 1 or 3. The
+message line shows, in this priority: the result (TARGET DESTROYED, SHIP
+DESTROYED, TARGET JUMPED OUT, CONTACT BROKEN), HULL CRITICAL (hull under a
+quarter), SHIELDS DOWN, ENERGY LOW (under an eighth), TARGET SHIELDS DOWN,
+TARGET RUNNING (AI FLEE), CONTACT FADING (`RRSI_FAR` > 0), or nothing.
+
+### 13.2 The art: source, conversion, asset
+
+`tools/rrpanel.py` is the art. Each layout (HERC 720x348; LO 320x200 for CGA
+and mode 0Dh) is a short list of drawing calls - rectangles, bevels,
+polygons, lines, ellipses - in MATERIALS. A material names a Regulus-16 ROLE
+(the colour truth, `tools/rrtables.py`), a HERCULES pattern chosen by hand
+(the monochrome face is designed, not a dither of the colour) and optionally
+a CGA pin (two colours and a level); otherwise CGA takes rrtables' role
+reduction, the one the inks use. Mode 0Dh's asset is the role itself.
+
+`rrpanel.py --emit` writes `build/rrgen/rrpanel.inc` (never committed): per
+format a header (`RPH_*`), the instrument records (`RPI_*`, 12 bytes), the
+static labels, the bar patterns, the text colour combinations, the
+scanner's two dot sprites, and the art STREAM; and
+`build/rrgen/rrpanel_p16.bin`, the four planes of the 16-colour asset (not
+yet shipped). The instruments' resting state (empty bars on their tracks,
+blank fields, no dot) is part of the art, so VID's caches start true.
+`--png` writes previews with sample values; `--selfcheck` decodes every
+stream again.
+
+The stream is expanded straight onto the card at the mode set, in screen
+row order (`vid_art`); no op crosses a row's end, and the 3D view is always
+skipped:
+
+| op | bytes | meaning |
+|---|---|---|
+| LIT | `00nnnnnn` + n+1 bytes | literal bytes |
+| FILL | `01nnnnnn` b | n+1 copies of b |
+| SKIP | `10nnnnnn` | n+1 bytes left as the mode set cleared them |
+| UP | `11nnnnnn` r (n+1 <= 63) | n+1 bytes copied from the same columns r rows up |
+| ROW | `FF` r | at a row's start: the whole row is the row r up |
+
+The assets ride INSIDE VID's image (Hercules 3,314 bytes, CGA 1,066), so a
+real-mode bracket on kern_mega needs no file read to draw them (6.3).
+
+### 13.3 The instruments and the HUD verb
+
+| kind | draws |
+|---|---|
+| `IT_HBAR` | a horizontal bar: length = value x len / maximum, the FILL pattern left of it, the TRACK right |
+| `IT_VBAR` | a vertical gauge, byte aligned, filling from the bottom |
+| `IT_TEXT` | a field: `TS_RANGE` ("1.23KM" below 10 km, "12.3KM" above), `TS_NAME`, `TS_MSG` (centred, 20 cells), `TS_FPS` ("nn.n", frames in the last 73 ticks x 5) |
+| `IT_SCAN` | the scanner: the enemy's unit direction (x, y) scaled to the disc, Elite's compass; a solid dot ahead, a ring behind |
+
+Each instrument has a 32-byte cache: its RAW key (the values it reads), its
+DISPLAY key (a bar's length in pixels, a field's characters, a dot's place
+and shape) and its card row. `RRV_V_HUD`:
+
+1. compares the block with the copy the last pass took. Unchanged, the
+   frame rate unchanged, and every instrument checked since the copy last
+   moved: return - **the IDLE pass**;
+2. otherwise looks at the next `VID_CHECKS` (3) instruments in ROUND ROBIN.
+   An unchanged raw key costs a compare; a changed one computes the display
+   key, and only a changed display key redraws - and **the first redraw
+   ends the pass**. At most one instrument a frame, every one looked at
+   within N / 3 frames.
+
+A redraw writes each pixel once: a bar only the pixels between its old and
+new length (masked end bytes), a field only the cells whose character
+changed, from the glyphs `RRSV_GLYPHS` copied at INIT, opaque; the scanner
+the saved background with the new dot over the old dot's box, then over the
+new one's (bytes both share are written the same value twice).
+
+Measured on MartyPC's cycle counter (the 5150, Hercules and CGA, a fight with
+keys held, about 380 frames each): the idle pass **1,034 cycles**; a pass
+that redraws nothing about 4,400; a frame's average **5,800 to 7,500** (the
+budget is 8,000). A redraw, including the pass around it: a gauge 5,000-7,000, a
+horizontal bar 8,000-10,000, the range 6,500-9,500, the scanner
+10,000-12,000, the 20-cell message about 25,000 (a field changes a few
+cells; the message changes rarely).
+
+### 13.4 The glyphs
+
+A module may not call the kernel, and the desktop's drawing slots are
+illegal in a foreign mode (SPEC.md 53.7), so the spine's `RRSV_GLYPHS`
+copies `OSAPI_FONT_GLYPHS`' table for 32..95 into VID's bss at INIT, which
+runs at the door. Lower case is drawn as upper case; anything else as `?`.
 
