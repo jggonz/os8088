@@ -40,6 +40,12 @@
 ; refuses a near call either way across the boundary (its MODS list names
 ; `.modx`).
 ; =============================================================================
+%ifdef KERN_MEGA                ; [CSEG x] is bare in this file, as in
+ %xdefine EXM_CSEGK CSEG        ; hiber.inc: `ds:` is a non-BP operand's
+ %define CSEG
+%endif                          ; default already, and no [CSEG x] here has
+                                ; a BP base (t_cswrite checks; kern_mega
+                                ; size pass 3)
 %ifdef KERN_BIG
 ; -----------------------------------------------------------------------------
 ; EXF_SYNC prefix, CALLMAC - EXTD.DRV follows [vid_dmode] (near, `%1_sync`)
@@ -2098,4 +2104,7 @@ exk_go:                         ; ovlchk: builds its own far frame
     pop bp
     retf
 section .text
+%endif
+%ifdef KERN_MEGA                ; kernel.asm's [CSEG x] again (the head's
+ %xdefine CSEG EXM_CSEGK        ; override)
 %endif

@@ -1116,7 +1116,10 @@ cpl_cd:
     jz .no
 %ifdef OS88_FAT32
     mov ax, bx                  ; BX:[dsk_ch] - a folder at k x 10000h is not
-    CLU_TAX                     ; cluster 0 (19.12.3)
+    or ax, [dsk_ch]             ; cluster 0 (19.12.3)
+                                ; - CLU_TAX as one OR
+                                ; (AX is 0 on .no as it was, and AL is
+                                ; reloaded: kern_mega size pass 3, -5)
     jz .no
 %else
     or bx, bx

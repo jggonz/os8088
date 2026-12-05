@@ -1,5 +1,11 @@
 ; Desktop serial lease, SPEC.md 115. On-demand SERIAL.DRV, both kernels.
 ; Resident: one routed mouse row, API/lifetime thunks, three far entries.
+%ifdef KERN_MEGA                ; [CSEG x] is bare in this file, as in
+ %xdefine SRL_CSEGK CSEG        ; hiber.inc: `ds:` is a non-BP operand's
+ %define CSEG
+%endif                          ; default already, and no [CSEG x] here has
+                                ; a BP base (t_cswrite checks; kern_mega
+                                ; size pass 3)
 SER_NENT equ 3
 SER_API equ 0
 SER_IRQ equ 4
@@ -643,3 +649,6 @@ srl_seen: db 0                 ; [mou_seen] when the lease was taken
 mods_ser_end:
 SER_IMAGE_SIZE equ mods_ser_end - $$
 section .text
+%ifdef KERN_MEGA                ; kernel.asm's [CSEG x] again (the head's
+ %xdefine CSEG SRL_CSEGK        ; override)
+%endif

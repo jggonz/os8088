@@ -50,6 +50,12 @@
 ; =============================================================================
 
 ; --- content geometry, content-relative (pinned in SPEC.md 31.1) -------------
+%ifdef KERN_MEGA                ; [CSEG x] is bare in this file, as in
+ %xdefine CTL_CSEGK CSEG        ; hiber.inc: `ds:` is a non-BP operand's
+ %define CSEG
+%endif                          ; default already, and no [CSEG x] here has
+                                ; a BP base (t_cswrite checks; kern_mega
+                                ; size pass 3)
 CP_CW     equ 318               ; content width  (frame 320 - 2 borders)
 CP_CH     equ 132               ; content height (frame 151 - border - title;
                                 ; the frame grew from 120 when the Date/Time
@@ -4634,7 +4640,9 @@ cp_wal_cd:
     jz .no                      ; a FILE of that name
 %ifdef OS88_FAT32
     mov ax, bx
-    CLU_TAX
+    or ax, [dsk_ch]             ; CLU_TAX as one OR
+                                ; (AX is 0 on .no as it was, and AL is
+                                ; reloaded: kern_mega size pass 3, -5)
 %else
     or bx, bx
 %endif
@@ -9605,3 +9613,6 @@ cp_open_need:
     ret
 
 section .text
+%ifdef KERN_MEGA                ; kernel.asm's [CSEG x] again (the head's
+ %xdefine CSEG CTL_CSEGK        ; override)
+%endif

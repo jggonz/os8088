@@ -6,6 +6,12 @@
 ; index to carry and no BP to bank - and the kernel keeps neither a second
 ; copy of the basic table nor a per-operation trampoline, which is where
 ; SPEC.md 30.5's routing bytes went.
+%ifdef KERN_MEGA                ; [CSEG x] is bare in this file, as in
+ %xdefine DKX_CSEGK CSEG        ; hiber.inc: `ds:` is a non-BP operand's
+ %define CSEG
+%endif                          ; default already, and no [CSEG x] here has
+                                ; a BP base (t_cswrite checks; kern_mega
+                                ; size pass 3)
 %ifdef DOCK_OPT                 ; kern_big only (SPEC.md 30.5)
 section .modk
 modk_hdr:
@@ -1700,4 +1706,7 @@ dkk_wm_top:
     push word [cs:dkx_kretf]
     jmp KERNEL_SEG:wm_top
 section .text
+%endif
+%ifdef KERN_MEGA                ; kernel.asm's [CSEG x] again (the head's
+ %xdefine CSEG DKX_CSEGK        ; override)
 %endif

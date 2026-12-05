@@ -174,6 +174,19 @@ DSK_R_CLHI   equ 20            ; FstClusHI: FAT32's first cluster's high word
     call dskw_rawsthi
   %endif
 %endmacro
+; CLU_STV var: CLU_ST var, and DX:[dsk_vh] = the same cluster, AX kept - the
+; high word moved once, through AX (kern_mega size pass 3, -5 a site; the
+; `mov dx, ax` both builds had)
+%macro CLU_STV 1
+    mov [%1], ax
+    mov dx, ax
+  %ifdef OS88_FAT32
+    mov ax, [dsk_ch]
+    mov [%1+2], ax
+    mov [dsk_vh], ax
+    mov ax, dx
+  %endif
+%endmacro
 
 DSKW_EOC12   equ 0x0FFF        ; end-of-chain marks: >= the spec's EOC floor
 DSKW_EOC16   equ 0xFFFF        ; (0FF8h / 0FFF8h), so a host fsck walks the
@@ -687,7 +700,7 @@ dskw_dfree_x:
     mov bl, [dsk_spc]           ; (SPEC.md 22.7), so the two cannot disagree.
     xor bh, bh                  ; BX is this routine's own output and `mul dx`
 %ifdef OS88_FAT32
-    cmp byte [dsk_fattype], 2   ; FAT32: AX:[dsk_ch] clusters, and the bytes
+    call dsk_is32               ; FAT32: AX:[dsk_ch] clusters, and the bytes
     je .f32                     ; can pass 4GB (SPEC.md 19.12.8)
 %endif
     mov dx, bx                  ; writes DX:AX only, so one load serves both
@@ -760,7 +773,7 @@ dwf_dskw_vstat:                 ; THE FAR ENTRY IS THE BODY (SPEC.md 2.6.1):
     call dsk_free_clus_x        ; AX = free clusters; CF=1 = no volume - and
     jc .bad                     ; it banks every other register itself
 %ifdef OS88_FAT32
-    cmp byte [dsk_fattype], 2
+    call dsk_is32
     je .v32
     clc                         ; FAT12/16 is 0/1 here, so that `cmp` BORROWED:
                                 ; CF=1 with every output valid, and every
@@ -1025,12 +1038,9 @@ dskw_mkclus:
                                 ; a half-marked cluster must not survive in RAM
                                 ; to be flushed by a later unrelated write
 .haveclus:
-    CLU_ST dskw_first
-    mov dx, ax                  ; ...and in DX, which survives to the `ret`
-%ifdef OS88_FAT32
-    push word [dsk_ch]          ; ...with [dsk_vh] its high word: DX:[dsk_vh]
-    pop word [dsk_vh]           ; is the value dskw_dirgrow links to it
-%endif
+    CLU_STV dskw_first          ; ...and in DX, which survives to the `ret`,
+                                ; with [dsk_vh] its high word: DX:[dsk_vh]
+                                ; is the value dskw_dirgrow links to it
     call dsk_clus2lba_x         ; when BP is dskw_zerobuf. AX = its first LBA
     jc dskw_mkbody.badclus
     DSKW_CLBA_SET               ; ...in the data walk's own cursor, which
@@ -1202,7 +1212,7 @@ dskw_dotents:
                                 ; the two clusters were stores of their own)
     mov byte [es:dsk_secbuf+33], '.'   ; the second dot
 %ifdef OS88_FAT32
-    cmp byte [dsk_fattype], 2   ; FAT32: both carry FstClusHI, and '..' is 0
+    call dsk_is32               ; FAT32: both carry FstClusHI, and '..' is 0
     jne .d16                    ; - the root - when [dsk_cwd] is (19.12.5)
     xchg ax, dx                 ; (DX = [dsk_cwd]'s low word, just stored)
     mov ax, [dskw_first+2]
@@ -1494,7 +1504,7 @@ dskw_rawsthi:
 dskw_czlget:
     pushf
     mov ax, [dskw_raw+DSK_R_CZL]
-    cmp byte [dsk_fattype], 2
+    call dsk_is32
     jne .s
     mov ax, [dskw_czl]
 .s:
@@ -1821,15 +1831,21 @@ dskw_wdata:
     jz .ioerr                   ; allocator's refusal, and 'Disk full' is the
     jmp dskw_mkbody.nospace     ; one thing it certainly is not
 .haveclus:
-    CLU_ST dskw_cur
-    mov dx, ax
 %ifdef OS88_FAT32
-    push word [dsk_ch]          ; DX:[dsk_vh] = this one, the link's value
-    pop word [dsk_vh]
-%endif
+    mov [dskw_cur], ax          ; CLU_STV dskw_cur - DX:[dsk_vh] = this one,
+    mov dx, ax                  ; the link's value - and CLU_TST dskw_first
+    mov ax, [dsk_ch]            ; as one: AX carries the high word, then the
+    mov [dskw_cur+2], ax        ; head's two words OR'd, then DX back
+    mov [dsk_vh], ax            ; (kern_mega size pass 3, -5)
+    mov ax, [dskw_first]
+    or ax, [dskw_first+2]
+    mov ax, dx
+%else
+    CLU_STV dskw_cur            ; DX:[dsk_vh] = this one, the link's value
     CLU_TST dskw_first
+%endif
     jne .link
-    CLU_ST dskw_first           ; the chain's head
+    CLU_STX dskw_first          ; the chain's head (.lba reloads AX)
     jmp short .lba
 .link:
     CLU_LD dskw_prev
@@ -1837,8 +1853,7 @@ dskw_wdata:
     jc .ioerr                   ; a link that never landed leaves a chain that
                                 ; stops short of its own data
 .lba:
-    CLU_LD dskw_cur
-    CLU_ST dskw_prev
+    CLU_CP dskw_prev, dskw_cur
     jmp dskw_xclus              ; the take, the run and the tail: dskw_rdata's
                                 ; own body, which is this one's
 .ioerr:
@@ -3907,7 +3922,7 @@ dwr_hot32:
     push cx
     push es
     and word [dsk_ch], 0
-    cmp byte [dsk_fattype], 2
+    call dsk_is32
     jne .ok
     mov ax, [dsk_mgen]
     cmp ax, [dwr_shg]
@@ -3918,8 +3933,8 @@ dwr_hot32:
     call dwr_shset
     repe cmpsw
     jne .no
-    push word [dwr_curh]
-    pop word [dsk_ch]
+    mov ax, [dwr_curh]          ; (AX is clobbered: through it, kern_mega
+    mov [dsk_ch], ax            ; size pass 3)
 .ok:
     clc
     jmp short .r
@@ -3983,7 +3998,7 @@ dwf_dskw_read_seq:
     pop cx
     pop si
 %ifdef OS88_FAT32
-    cmp byte [dsk_fattype], 2   ; FAT32: a run is word pairs, so RUN and MAP
+    call dsk_is32               ; FAT32: a run is word pairs, so RUN and MAP
     jne .r16                    ; are refused (SPEC.md 19.12.8)
     test byte [DWC(FSEQ_FLG)], FSEQF_RUN | FSEQF_MAP
     jz .r16
@@ -4692,7 +4707,7 @@ dskw_wabody:
     push word [dsk_ch]
     call dsk_next_clus_x        ; ...the first one freed, or the end mark
     jc .tcor2
-    CLU_ST dskw_oldclus         ; ...which dskw_relold frees once the entry
+    CLU_STX dskw_oldclus        ; ...which dskw_relold frees once the entry
     pop word [dsk_ch]           ; has landed
     pop ax
     mov dx, 0xFFFF              ; the chain ENDS here
@@ -4708,7 +4723,7 @@ dskw_wabody:
 .tbad:
     jmp .badarg
 .tnone:
-    CLU_ST dskw_oldclus         ; the whole chain, and the entry owns none:
+    CLU_STX dskw_oldclus        ; the whole chain, and the entry owns none:
     xor ax, ax                  ; @26 and FstClusHI both 0
     mov [dsk_ch], ax
     RAW_CLU_ST ax
@@ -4922,7 +4937,7 @@ dskw_wabody:
                                 ; the same load and answers the same way
 %ifdef OS88_FAT32
     call dskw_firstdx           ; DX:[dsk_vh] = the sub-chain's head
-    CLU_TAX or
+    CLU_TAXC or
     jnz .grown
     push word [dsk_vh]          ; the file was empty: the ENTRY takes the head,
     pop word [dsk_ch]           ; FstClusHI with it...
@@ -5040,8 +5055,8 @@ dskw_wabody:
 %endif
     call dskw_setfat            ; unreachable, so any flush of it is harmless
     jc .lnkio                   ; (and no sync: nothing the disk shows moved)
-    CLU_LD dws_hfirst           ; ...and the record goes on naming the HELD
-    CLU_ST dskw_first           ; chain's head, not this call's
+    CLU_CP dskw_first, dws_hfirst   ; ...and the record goes on naming the
+                                ; HELD chain's head, not this call's
 
     ; --- THE RECORD, after a WRITE_SEQ call that wrote (SPEC.md 18.4.9) ---
     ; the entry's head and size, where it lives, the last cluster, and the
@@ -5138,7 +5153,7 @@ dskw_commit:
                                 ; (kernel size pass 21). AH is still 0
 %endif
 %ifdef OS88_FAT32
-    cmp byte [dsk_fattype], 2   ; FAT32: @12/@13 cleared and NO hint (SPEC.md
+    call dsk_is32               ; FAT32: @12/@13 cleared and NO hint (SPEC.md
     jne .czgo                   ; 19.12.6) - @20 is FstClusHI, written here,
     mov ax, [dskw_first+2]      ; after the clear
     mov [dskw_raw+DSK_R_CLHI], ax
@@ -5218,7 +5233,7 @@ dskw_commit:
 ; -----------------------------------------------------------------------------
 dskw_czknow:
 %ifdef OS88_FAT32
-    cmp byte [dsk_fattype], 2   ; FAT32: @12/@13 are not a hint there (SPEC.md
+    call dsk_is32               ; FAT32: @12/@13 are not a hint there (SPEC.md
     jne .k16                    ; 19.12.6) - the file is always asked
     and word [dskw_raw+DSK_R_CZM], 0
     jmp short .sniff
@@ -5307,7 +5322,7 @@ dskw_czhdr:
     mov cx, [es:bx+4]
 %ifdef OS88_FAT32
     mov [dskw_czl], cx          ; U's low word where FAT32 can hold it: @20
-    cmp byte [dsk_fattype], 2   ; is FstClusHI there (19.12.6), so the hint
+    call dsk_is32               ; is FstClusHI there (19.12.6), so the hint
     je .nolo                    ; cell is left alone and dskw_czlget reads
 %endif                          ; this one
     mov [dskw_raw+DSK_R_CZL], cx
@@ -5854,7 +5869,7 @@ dskw_alloc32:
 dskw_free_chain:
     call kentc_di               ; KENT: push ax..di
 %ifdef OS88_FAT32
-    cmp byte [dsk_fattype], 2   ; FAT32: AX:[dsk_ch], whose high word is kept
+    call dsk_is32               ; FAT32: AX:[dsk_ch], whose high word is kept
     jne .f16                    ; as AX is (SPEC.md 19.12.3), and a dword
     push word [dsk_ch]          ; bound: a chain can outgrow 65,535 - in
     mov cx, [dsk_maxclus]       ; BX:CX, and the cluster in DI:SI, all four

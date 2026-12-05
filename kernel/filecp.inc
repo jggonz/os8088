@@ -710,7 +710,9 @@ fcp_run2:
     FCPX dsk_dotdot_x
     jc .selfok
 %ifdef OS88_FAT32
-    CLU_ST dsk_cwd              ; AX:[dsk_ch], dsk_up's answer
+    CLU_STX dsk_cwd             ; AX:[dsk_ch], dsk_up's answer (.selfup
+                                ; reloads AX, and .loop_err sets the AL that
+                                ; fcp_stop reads)
 %else
     mov [dsk_cwd], ax
 %endif
@@ -2423,11 +2425,12 @@ fcp_chi:
 %endif
 %ifdef OS88_FAT32
 fcp_gosrc:                      ; BX:[dsk_ch], dsk_goto's (SPEC.md 19.12.3),
-    mov bx, [fcp_cwd]           ; at each of the four: the record's folder and
-    push word [fcp_cwh]         ; its high word are not adjacent (FCP_CBSZ's
-    pop word [dsk_ch]           ; layout), the other three are dwords and
+    mov ax, [fcp_cwh]           ; at each of the four: the record's folder and
+    mov [dsk_ch], ax            ; its high word are not adjacent (FCP_CBSZ's
+    mov bx, [fcp_cwd]           ; layout), the other three are dwords and
     mov al, [fcp_drv]           ; share one load through BX (kern_mega size
-    jmp short fcp_god.go        ; pass 3, -15)
+    jmp short fcp_god.go        ; pass 3, -15; the high word through AX before
+                                ; AL, as dsk_goto reads no AH: -2)
 fcp_gofs:
     mov bx, fcp_fsclus
     mov al, [fcp_drv]

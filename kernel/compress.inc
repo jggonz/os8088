@@ -2474,13 +2474,13 @@ cmz_jstart:
     cld
 %ifdef KERN_BIG
     mov bl, al
+%ifdef OS88_FAT32
+    mov ax, [dsk_cwd+2]         ; the folder's high word in [dsk_ch], as
+    mov [dsk_ch], ax            ; cmz_jwhere takes it (SPEC.md 19.12.3),
+%endif                          ; through AX first (kern_mega size pass 3)
     mov al, [disk_drive]        ; source and target are this one folder, so
     mov ah, al                  ; every hop is a word (dsk_goto's quiet arm)
     mov dx, [dsk_cwd]
-%ifdef OS88_FAT32
-    push word [dsk_cwd+2]       ; ...and its high word in [dsk_ch], as
-    pop word [dsk_ch]           ; cmz_jwhere takes it (SPEC.md 19.12.3)
-%endif
     call cmz_jwhere
     call COLD_SEG:dkf_dsk_batch_begin
 %else
@@ -2852,14 +2852,14 @@ cmz_jrmtmp:
 %ifdef KERN_BIG
     push ax                     ; NOT `CMZ_GO dst`: this runs INSIDE cmz_jerr,
     push bx                     ; and cmz_go's failure path IS cmz_jerr - so a
-    mov al, [cs:cmz_jtgtd]      ; hop that failed here went back round with
-    mov bx, [cs:cmz_jtgtc]      ; [cmz_jwrote] still set, for ever (SPEC.md
 %ifdef OS88_FAT32
-    push word [cs:cmz_jtgth]    ; (BX:[dsk_ch], SPEC.md 19.12.3)
-    pop word [dsk_ch]
-%endif
-    call COLD_SEG:dskf_dsk_goto ; 22.23.6.1). A target it cannot reach keeps
-    pop bx                      ; its CMPRESS~.TMP, as a failed rename does
+    mov ax, [cs:cmz_jtgth]      ; hop that failed here went back round with
+    mov [dsk_ch], ax            ; [cmz_jwrote] still set, for ever (SPEC.md
+%endif                          ; 22.23.6.1). A target it cannot reach keeps
+    mov al, [cs:cmz_jtgtd]      ; its CMPRESS~.TMP, as a failed rename does.
+    mov bx, [cs:cmz_jtgtc]      ; (BX:[dsk_ch], SPEC.md 19.12.3: the high word
+    call COLD_SEG:dskf_dsk_goto ; through AX, whose AH dsk_goto never reads -
+    pop bx                      ; kern_mega size pass 3)
     pop ax
     jc .no
 %endif
@@ -3203,22 +3203,22 @@ cmz_jmsg:
 cmz_gosrc:
     push ax
     push bx
-    mov al, [cs:cmz_jsrcd]
-    mov bx, [cs:cmz_jsrcc]
 %ifdef OS88_FAT32
-    push word [cs:cmz_jsrch]    ; BX:[dsk_ch], the folder whole (SPEC.md
-    pop word [dsk_ch]           ; 19.12.3)
-%endif
+    mov ax, [cs:cmz_jsrch]      ; BX:[dsk_ch], the folder whole (SPEC.md
+    mov [dsk_ch], ax            ; 19.12.3), the high word through AX: AL is
+%endif                          ; loaded next and dsk_goto reads no AH
+    mov al, [cs:cmz_jsrcd]      ; (kern_mega size pass 3)
+    mov bx, [cs:cmz_jsrcc]
     jmp short cmz_go
 cmz_godst:
     push ax
     push bx
+%ifdef OS88_FAT32
+    mov ax, [cs:cmz_jtgth]
+    mov [dsk_ch], ax
+%endif
     mov al, [cs:cmz_jtgtd]
     mov bx, [cs:cmz_jtgtc]
-%ifdef OS88_FAT32
-    push word [cs:cmz_jtgth]
-    pop word [dsk_ch]
-%endif
 cmz_go:
     call COLD_SEG:dskf_dsk_goto
     jc .err
