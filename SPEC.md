@@ -86037,12 +86037,30 @@ them. `fsx_page` refuses as it does for every mode but Mode X and Hercules
 byte for byte like the MCGA's, so QEMU and MartyPC's VGA machines draw the
 desktop. They do not exercise the detection or the 3D8h blank (a VGA does not
 decode 3D8h). `vm/ps2-m30` does: 86Box's IBM PS/2 Model 30 with its own
-BIOS and MCGA, booting the 720KB images.
+BIOS and MCGA, booting the 720KB images. The rows are §39.35.8's.
 
 **Out of scope**, recorded so the next reader does not re-open it: the
 desktop ink on an MCGA (mode 11h's foreground is a palette entry, not 3D9h on
 every MCGA); `VID_MCGA` in a two-display arrangement; and the MCGA as anything
 on `kern_small`, which keeps it in mode 6.
+
+#### 39.35.8 The MCGA rows
+
+`VID_MCGA` shipped with no row anywhere (docs/plans/VIDEO-COMPLETE-PLAN.md D1).
+Three soak rows now stand behind it, each registered with the red arm it was
+seen to go red on (docs/WRITING-TESTS.md 1), and `t_buildmatrix` keeps the knob
+assembling:
+
+| row | machine | what it holds |
+|---|---|---|
+| `mcga` (`tests/mcga.py`) | MartyPC `os8088_xt_vga`, a private `VIDEO=mcga` tree | `[vid_kind]` 5, `[vid_mono]` 1, `[vid_planes]` 1, 640x480; `osapi_video`'s body answers AX 640, BX 480, DL 5, DH 1; the card's rendering equals the 38,400 bytes at A000:0000 bit for bit; a Disk window's frame and a dropped menu draw and the menu leaves no ghost; the Display page's Set Primary to the CGA row is mode 6 (640x200) and back to MCGA redraws the desktop |
+| `mcgahiber` (`tests/mcgahiber.py`) | MartyPC `os8088_xt_vga_hdd`, the same tree's kernel and HIBER.DRV on a VHD | Hibernate... and the wake on the mode 11h desktop: `[hb_resumes]` 1, the About box back, kind 5 / 640x480 / mono, the framebuffer equal to the one before to within the pointer's footprint, the glass equal to it |
+| `box-mcga` (`tests/box86port.txt`: `tests/mcga.py --detect` on 86Box's `ps2_m30`) | `vm/ps2-m30`, the SHIPPED kern_big on the Model 30's own MCGA BIOS | `[vid_kind]` 5 out of `vid_detect`'s DCC query (BL 0Ah..0Ch), not a forced knob, then the same desktop checks, and `vid_blank_kind` / `vid_unblank_kind` taking the tube dark and lit through 3D8h bit 3 |
+| `video-mcga` (`tests/unit/t_buildmatrix.py`) | the host | `make VIDEO=mcga` still assembles |
+
+What none of them can say is whether a real IBM MCGA's analogue stage shows
+mode 11h as 86Box's does; no real Model 25 or 30 has run this (docs/plans/
+VIDEO-COMPLETE-PLAN.md, unknown 5).
 
 ## 40. apps/fractal — the progressive renderer and its restore cache
 

@@ -164,6 +164,9 @@ KNOBS = [
     ("video-cga",   ["VIDEO=cga"]),
     ("video-herc",  ["VIDEO=herc", "HERCSEG=0x7000"]),
     ("video-ega",   ["VIDEO=ega"]),
+    # VIDEO=mcga forces VID_MCGA (SPEC.md 39.35): mode 11h at 1bpp through the
+    # mono renderer. It had no row until the plan's T1; tests/mcga.py boots it.
+    ("video-mcga",  ["VIDEO=mcga"]),
     ("rtc-bios",    ["RTC=bios"]),
     ("rtc-none",    ["RTC=none"]),
     ("rtc-ns",      ["RTC=ns"]),

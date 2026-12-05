@@ -151,6 +151,10 @@ TAG = "os88box86api"
 XT_PROFILE = "xt640"
 AT_PROFILE = "at286-port"
 PS2_PROFILE = "386-ps2"
+# the IBM PS/2 Model 30 (8086, 8MHz, 640KB, 3.5" 720KB) with ITS OWN MCGA and
+# the MCGA BIOS on the planar - the one place VID_MCGA's DCC detection
+# (0Ah..0Ch) and the 3D8h blank run against real MCGA firmware (SPEC.md 39.35)
+M30_PROFILE = "ps2-m30"
 MEGA_PROFILE = "at286-port"
 
 
@@ -206,7 +210,7 @@ def scancode(name):
 # 86Box's card -> (MartyPC's `type`, the 1bpp kind `vram` takes or None)
 _CARDS = {"cga": ("cga", "cga"), "hercules": ("mda", "herc"), "vga": ("vga", None),
           "mda": ("mda", "herc"), "oti067": ("vga", None),
-          "ega": ("ega", None)}
+          "ega": ("ega", None), "internal": ("vga", None)}
 
 # the CPUs whose machines have no CMOS and an XT's floppy controller
 _XT_CPUS = ("8088", "8086", "v20", "v30", "8088_europc")
@@ -225,6 +229,8 @@ def is_at(profile):
 
 
 def _cards_of(n):
+    if "_m30" in n:                     # the planar's MCGA: the profile's own
+        return ["internal"]
     if "both" in n:                     # `_mono`: the Hercules is primary
         return ["hercules", "cga"] if "mono" in n else ["cga", "hercules"]
     if "vga_herc" in n:
@@ -244,6 +250,8 @@ def pick_profile(machine, images=()):
     """THE vm/ PROFILE a kern_big or kern_small row's machine name is run on
     (see the module note): an XT unless the name or a floppy needs an AT."""
     n = (machine or "").lower()
+    if "_m30" in n:
+        return M30_PROFILE
     if "_ps2" in n or "at386" in n or "_386" in n:
         return PS2_PROFILE
     if "at286" in n or "_286" in n or "_ne2k" in n:

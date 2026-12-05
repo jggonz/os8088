@@ -15136,6 +15136,31 @@ SOAK = [
         "on os8088_5150_herc_hdd_gla, the same 29 its CGA twin passes. Same "
         "body as `hibernate`, one argument apart. MartyPC.",
         needs=("marty",), serial=True, timeout=1500),
+    Row("mcga", "soak", py("tests/mcga.py"), 120.0,
+        "SPEC.md 39.35 VID_MCGA, which had NO row in any tier (VIDEO-COMPLETE-"
+        "PLAN D1): a private VIDEO=mcga kern_big tree (tools/os88build.py) on "
+        "MartyPC's os8088_xt_vga, whose BIOS sets mode 11h as the MCGA's own "
+        "single-plane 640x480 framebuffer. [vid_kind] 5, [vid_mono] 1, "
+        "[vid_planes] 1, 640x480, [vid_avail] MCGA+CGA; osapi_video's body "
+        "answers DL 5 / DH 1; the card's rendering equals A000:0000 bit for "
+        "bit; a Disk window's frame and a dropped menu draw, and the menu "
+        "leaves NO ghost (byte-identical framebuffer after); then the Display "
+        "page's Set Primary to the CGA row (mode 6, 640x200) and back to MCGA "
+        "redraws the desktop. NOT here, because a VGA is not an MCGA: DCC "
+        "detection and the 3D8h blank - box-mcga, 86Box's PS/2 Model 30. "
+        "RED when --break kind (the shipped VGA kernel), mono (poke "
+        "[vid_mono]) or vram (a flipped framebuffer byte). MartyPC.",
+        needs=("marty", "nasm"), serial=True),
+    Row("mcgahiber", "soak", py("tests/mcgahiber.py"), 150.0,
+        "SPEC.md 87 + 39.35: Hibernate... and the wake on the MCGA desktop - a "
+        "private VIDEO=mcga tree's kernel, HIBER.DRV and CTRL.DRV on a "
+        "VHD (tests/hibernate.py's own fixture and driving) on os8088_xt_vga_hdd: "
+        "[hb_resumes] 1, the About box back, [vid_kind] 5 / 640x480 / mono, "
+        "the 38,400-byte framebuffer equal to the one before to within the "
+        "pointer's footprint, and the glass equal to it. RED when --break kind "
+        "(the shipped VGA kernel) or wipe (a zeroed framebuffer after the "
+        "wake). MartyPC.",
+        needs=("marty", "nasm"), serial=True, timeout=1500),
     Row("hibsumok", "soak", py("tests/hibernate.py", "--sum", "clean"),
         35.0,
         "SPEC.md 87.4.1's POSITIVE CONTROL: Mines is open across the "
