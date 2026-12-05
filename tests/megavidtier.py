@@ -64,7 +64,7 @@ def build_pkg(tmp):
     lk, vc = os.path.join(tmp, "vclink.inc"), os.path.join(tmp, "vcold.bin")
     subprocess.run([sys.executable, "tools/os88plink.py", b,
                     os.path.join(tmp, "video.map"), "apps/video/vcold.asm",
-                    "-o", lk], check=True, cwd=ROOT)
+                    "-DPKG_MEGA", "-o", lk], check=True, cwd=ROOT)
     subprocess.run(["nasm", "-f", "bin", "-w+error", "-I", "apps/", "-I",
                     tmp + "/", "-DPKG_MEGA", "-o", vc,
                     "apps/video/vcold.asm"], check=True, cwd=ROOT)

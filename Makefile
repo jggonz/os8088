@@ -8290,8 +8290,19 @@ VBLKPARTS = --part $(BUILD)/vblk.bin
 # shipped VIDEO.O88 includes os88spkfx.inc as it always did. Assembled
 # -DPKG_MEGA into $(MEGAAPPDIR), the arm's own
 
-$(BUILD)/video.o88: $(BUILD)/video.bin $(BUILD)/vblk.bin tools/os88pkg.py $(PKGZSTAMP)
-	$(OS88PKG) $(BUILD)/video.bin -o $@ $(VBLKPARTS)
+# THE SHIPPED PLAYER'S COLD PART (SPEC.md 120.23.1): part 1, the MCGA's copy of
+# the band into mode 13h and the Preview poster at 16bpp, LINKED to the player
+# it ships in exactly as the kern_mega arm's is (below) - the same source,
+# apps/video/vcold.asm, assembled without -DPKG_MEGA. Fetched the first time
+# a machine needs it, from the package's own file
+$(BUILD)/vclink.inc: $(BUILD)/video.bin apps/video/vcold.asm tools/os88plink.py
+	python3 tools/os88plink.py $(BUILD)/video.bin $(BUILD)/video.map apps/video/vcold.asm $(VPDEF) -o $@
+$(BUILD)/vcold.bin: apps/video/vcold.asm apps/video/vcold.inc apps/video/vprof.inc $(BUILD)/vclink.inc apps/os88api.inc | $(BUILD)
+	$(NASM) -f bin -w+error -I apps/ -I $(BUILD)/ $(VPDEF) -o $@ apps/video/vcold.asm
+# (VPDIAG=1 builds VIDEOD as VIDEO.O88 itself, which has none: VP_NOCOLD)
+VCOLDPART = $(if $(VPDIAG),,$(BUILD)/vcold.bin)
+$(BUILD)/video.o88: $(BUILD)/video.bin $(BUILD)/vblk.bin $(VCOLDPART) tools/os88pkg.py $(PKGZSTAMP)
+	$(OS88PKG) $(BUILD)/video.bin -o $@ $(VBLKPARTS) $(addprefix --part ,$(VCOLDPART))
 
 # WIREFRAME (SPEC.md 78): a rotating solid drawn with nothing but
 # OSAPI_GFX_LINE, and a frame-rate readout, so 5.6.4.1's walk can be SEEN
@@ -15782,6 +15793,7 @@ VID486_CYLS ?= 250
 VID486CLIPS ?=
 $(BUILD)/videodiag.bin: apps/video/video.asm apps/video/vdec.inc apps/video/vosd.inc apps/video/vfx.inc apps/video/vprof.inc apps/video/vcold.inc apps/os88spk.inc apps/os88spkfx.inc apps/os88spkfx_t.inc apps/os88api.inc apps/os88alt.inc apps/os88ui.inc apps/os88rseq.inc apps/os88la.inc apps/os88xgap.inc apps/os88parts.inc apps/os88partsbody.inc apps/video/vblk.inc apps/os88mega.inc | $(BUILD)
 	$(NASM) -f bin -w+error -I apps/ -DVP_DIAG -o $@ apps/video/video.asm
+# (VIDEOD has no cold part: video.asm's VP_NOCOLD, SPEC.md 120.23.1)
 $(BUILD)/videodiag.o88: $(BUILD)/videodiag.bin $(BUILD)/vblk.bin tools/os88pkg.py $(PKGZSTAMP)
 	$(OS88PKG) $(BUILD)/videodiag.bin -o $@ $(VBLKPARTS)
 # VIDEOR.O88: VIDEOD with the READ LOG (SPEC.md 98.3.22.2) - every chunk the
@@ -17485,7 +17497,7 @@ $(MEGAAPPDIR)/vfx.bin: apps/video/vfx.asm apps/video/vfx.inc apps/os88spkfx.inc 
 # assembly wrote ($(STKLST)), so it is rebuilt with the player and with its
 # defines ($(VPDEF): a diag player's part carries the profile)
 $(MEGAAPPDIR)/vclink.inc: $(MEGAAPPDIR)/video.bin apps/video/vcold.asm tools/os88plink.py
-	python3 tools/os88plink.py $(MEGAAPPDIR)/video.bin $(MEGAAPPDIR)/video.map apps/video/vcold.asm $(VPDEF) -o $@
+	python3 tools/os88plink.py $(MEGAAPPDIR)/video.bin $(MEGAAPPDIR)/video.map apps/video/vcold.asm $(VPDEF) -DPKG_MEGA -o $@
 $(MEGAAPPDIR)/vcold.bin: apps/video/vcold.asm apps/video/vcold.inc apps/video/vprof.inc $(MEGAAPPDIR)/vclink.inc apps/os88api.inc | $(BUILD)
 	$(NASM) -f bin -w+error -I apps/ -I $(MEGAAPPDIR)/ $(VPDEF) -DPKG_MEGA -o $@ apps/video/vcold.asm
 $(MEGAAPPDIR)/video.o88: $(MEGAAPPDIR)/video.bin $(BUILD)/vblk.bin $(BUILD)/vblkpm.bin $(MEGAAPPDIR)/vfx.bin $(MEGAAPPDIR)/vcold.bin tools/os88pkg.py $(PKGZSTAMP)

@@ -28,29 +28,38 @@
 
 %include "os88api.inc"
 %include "video/vcold.inc"
-%ifdef VP_DIAG
+%ifdef PKG_MEGA
+ %ifdef VP_DIAG
 %define VP_RQ                       ; (the arm's diag: video.asm's own rule)
-%endif
+ %endif
+%else
+%define VP_MCGA                     ; (video.asm's own rule: the shipped
+%endif                              ; player's MCGA copy is this part's)
 %include "vclink.inc"               ; (GENERATED: the player's names)
 
-;@data vp_rasked vp_pm vp_lsess vp_livem vp_resid vp_xems vp_xbank vp_einp
-;@data vp_xip vp_snd vp_v2 vp_shadow vp_lysplt vp_lybkb vp_rlst vp_rlst_bank
-;@data vp_rwhy vp_xbase vp_xrun vp_nkeys vp_skscr vp_kekb vp_audio vp_nosnd
-;@data vp_aseg vp_spkpwm vp_rlbuf vp_name vp_rran vp_rpic vp_rxo vp_ptgt
-;@data vp_ptfp VP_SPK VP_RL vp_rbkb vp_main vp_win
-;@call os88real_prep vp_mclaim vp_scaps vp_fxget vp_ringkb vp_mfree vp_bset
-;@call vp_fxbind vp_sesspic vp_fmt
-;@data:VP_DIAG vp_prseg vp_prn vp_prnl vp_prbd vp_prna vp_frames vp_pr61
-;@data:VP_DIAG vp_pitdiv vp_pitper0 vp_flip vp_lbk vp_late vp_ditab
-;@data:VP_DIAG vp_ditab_end vp_ring vp_rclm vp_prfn VP_PRMAX VP_PRH VP_DIL
-;@data:VP_DIAG VP_DIN VP_RLMAX
-;@call:VP_DIAG vp_mmov
-;@data:VP_RDTIME vp_prlp
+;@data:PKG_MEGA vp_rasked vp_pm vp_lsess vp_livem vp_xems vp_xbank vp_einp
+;@data:PKG_MEGA vp_xip vp_snd vp_v2 vp_lysplt vp_lybkb vp_rlst vp_rlst_bank
+;@data:PKG_MEGA vp_rwhy vp_xbase vp_xrun vp_nkeys vp_skscr vp_kekb vp_audio vp_nosnd
+;@data:PKG_MEGA vp_aseg vp_spkpwm vp_rlbuf vp_name vp_rran vp_rpic vp_rxo
+;@data:PKG_MEGA VP_SPK VP_RL vp_rbkb vp_main vp_win
+;@call:PKG_MEGA os88real_prep vp_mclaim vp_scaps vp_fxget vp_ringkb vp_mfree vp_bset
+;@call:PKG_MEGA vp_fxbind vp_sesspic vp_fmt
+;@data:VP_DIAG+PKG_MEGA vp_prseg vp_prn vp_prnl vp_prbd vp_prna vp_frames vp_pr61
+;@data:VP_DIAG+PKG_MEGA vp_pitdiv vp_pitper0 vp_flip vp_lbk vp_late vp_ditab
+;@data:VP_DIAG+PKG_MEGA vp_ditab_end vp_ring vp_rclm vp_prfn VP_PRMAX VP_PRH VP_DIL
+;@data:VP_DIAG+PKG_MEGA VP_DIN VP_RLMAX
+;@call:VP_DIAG+PKG_MEGA vp_mmov
+;@data:VP_RDTIME+PKG_MEGA vp_prlp
 ;@data vp_pdeep vp_pixfmt vp_ps vp_thn vp_layout vp_kshd vp_pseg vp_pwb vp_ph
 ;@data vp_rs vp_mxseg vp_pbw vp_ppx vp_p8seg vp_qseg vp_qbw vp_v4ax vp_v4by
-;@data vp_v4cw vp_v4rl vp_v4buf vp_d565 LAY_MODEX PF_VGA8
-;@call vp_wdisp vp_plset
-;@data:VP_DIAG vp_rqd
+;@data vp_v4cw vp_v4rl vp_v4buf vp_d565 LAY_MODEX PF_VGA8 vp_ptgt vp_ptfp
+;@data:!PKG_MEGA VP_MXPL vp_dy0 vp_dy1 vm_y vm_n vp_vseg vp_mps vp_shseg
+;@data:!PKG_MEGA vp_plsp vp_mcga vp_mx200 vp_mtb vp_wb vp_h vp_std16 LAY_C160
+;@data:!PKG_MEGA PF_C160 vp_mbuf vp_s_nocol vp_flive vp_planar vp_flip vp_caps
+;@data:!PKG_MEGA FSXM_VGA13
+;@data vp_resid vp_shadow
+;@call:PKG_MEGA vp_wdisp vp_plset
+;@data:VP_DIAG+PKG_MEGA vp_rqd
 
 ; VPC - a call to the PLAYER's routine %1, every register and flag its own
 %macro VPC 1
@@ -66,26 +75,40 @@
     dw VK_LINKIMG                   ; +2 the player this part was linked to
     db VK_N                         ; +4
     db 0
+%ifdef PKG_MEGA
     dw vc_rdoor                     ; +6 VK_RDOOR
     dw vc_rpost                     ;    VK_RPOST
     dw vc_rline                     ;    VK_RLINE
-%ifdef VP_DIAG
+ %ifdef VP_DIAG
     dw vc_prbeg                     ;    VK_PRBEG
     dw vc_prend                     ;    VK_PREND
-%else
+ %else
     dw 0, 0
-%endif
-%ifdef VP_RQ
+ %endif
+ %ifdef VP_RQ
     dw vc_rqget                     ;    VK_RQGET
-%else
+ %else
     dw 0
-%endif
+ %endif
     dw vc_rprep                     ;    VK_RPREP
     dw vc_deepq                     ;    VK_DEEPQ
+%else
+    dw 0, 0, 0, 0, 0, 0, 0, 0       ; +6 the arm's eight: not the shipped part's
+%endif
     dw vc_v8deep                    ;    VK_V8DEEP
     dw vc_pdraw                     ;    VK_PDRAW
+%ifdef VP_MCGA
+    dw vc_mblit                     ;    VK_MBLIT (39.35.6)
+    dw vc_morg                      ;    VK_MORG
+    dw vc_mdac                      ;    VK_MDAC
+    dw vc_mcch                      ;    VK_MCCH
+    dw vc_mcnote                    ;    VK_MCNOTE
+%else
+    dw 0, 0, 0, 0, 0
+%endif
 
 ; the vectors: each a near routine below, far-called
+%ifdef PKG_MEGA
 vc_rdoor:
     call vp_rdoor
     retf
@@ -101,12 +124,31 @@ vc_rprep:
 vc_deepq:
     call vp_deepq
     retf
+%endif
 vc_v8deep:
     call vp_v8deep
     retf
 vc_pdraw:
     call vp_pdraw
     retf
+%ifdef VP_MCGA
+vc_mblit:
+    call vp_mblit
+    retf
+vc_morg:
+    call vp_morg
+    retf
+vc_mdac:
+    call vp_mdac
+    retf
+vc_mcch:
+    call vp_mcch
+    retf
+vc_mcnote:
+    call vp_mcnote
+    retf
+%endif
+%ifdef PKG_MEGA
 %ifdef VP_DIAG
 vc_prbeg:
     call vp_prbeg
@@ -120,6 +162,8 @@ vc_rqget:
     call vp_rqget
     retf
 %endif
+%endif                              ; (PKG_MEGA)
+%ifdef PKG_MEGA                     ; THE ARM'S bracket routines:
 
 VPR_LIVE    equ 0x11                ; the player's reasons, [vp_rwhy] (the
 VPR_SPK     equ 0x12                ; kernel's are FSXR_*, 1-9)
@@ -577,14 +621,18 @@ vp_prlin:
     ret
 %endif
 
+%endif                              ; (PKG_MEGA)
+
 ; =============================================================================
-; THE PREVIEW AT DEPTH (SPEC.md 120.23, 120.23.1): the three routines of the
-; poster at 16bpp, here because the arm has 93 bytes of APP_MAX_SIZE left and
-; the shipped build keeps the same three in its image (video.asm, where the
-; Mode X interleave is the MCGA arm's vp_mrowx - the arm has none). Every
-; word they write goes through ES, a claim's selector; the part stores nothing
-; through its own CS
+; THE PREVIEW AT DEPTH (SPEC.md 120.23, 120.23.1): the poster at 16bpp. The
+; arm's part carries all three routines (it has 93 bytes of APP_MAX_SIZE left);
+; the shipped player asks the question itself (vp_deepq: it is what keeps a
+; machine that is not a 16bpp VESA desktop from fetching this part) and the
+; part holds the two that make and put up the picture. Every word they write
+; goes through ES, a claim's selector; the part stores nothing through its own
+; CS
 ; =============================================================================
+%ifdef PKG_MEGA
 ; vp_deepq - [vp_pdeep] 1 when this VGA8 poster can be made at depth (the
 ; picture at its own size, no stored desktop posters, the window's display
 ; a 16bpp VESA one), else 0. Spends AX, CX, DX; BX kept
@@ -608,6 +656,7 @@ vp_deepq:
 .ret:
     ret
 
+%endif
 ; vp_v8deep - the VGA8 canvas in [vp_kshd] as bytes, dense, into [vp_pseg]:
 ; output row y is canvas row y >> [vp_rs], [vp_pwb] x 8 pixels. LIN320's rows
 ; are copied; Mode X's four planes (selectors, vp_plset) interleaved. Sets
@@ -625,12 +674,24 @@ vp_v8deep:
     cld
     cmp byte [vp_layout], LAY_MODEX
     jne .l
+%ifdef PKG_MEGA
     push es
     mov es, [vp_kshd]
     mov di, vp_mxseg
     VPC vp_plset                    ; (the four planes' segments, or selectors)
     pop es
     xor di, di
+%else
+    mov ax, [vp_kshd]               ; the planes: VP_MXPL paragraphs apart
+    mov bx, vp_mxseg
+    mov cx, 4
+.ps:
+    mov [bx], ax
+    add ax, VP_MXPL
+    inc bx
+    inc bx
+    loop .ps
+%endif
 .l:
     xor dx, dx                      ; DX = the output row
 .row:
@@ -784,6 +845,309 @@ vp_pdraw:
     pop bx
     pop ax
     ret
+
+
+%ifdef VP_MCGA
+; =============================================================================
+; AN MCGA'S COPY (SPEC.md 39.35.6, 120.23.1): the shadow's band [vp_dy0,
+; vp_dy1), in the FILE's layout, onto mode 13h's linear 320 x 200 - C160's
+; cells 2 x 2, Mode X's four planes interleaved with every sixth row dropped
+; (a 320 x 200 one 1:1). The decode is the shadow's own; only this is new. It
+; was in the player's image until the player had 7 bytes of APP_MAX_SIZE
+; left: the player's three stubs (vp_mblit, vp_morg, vp_mdac) far-call it.
+; A band is one far call, not one a row
+; =============================================================================
+; vp_mcch - the choice of the copy, which vp_canp1's .mc asks once the part is
+; here: the card has mode 13h (FSXM_VGA13) and the file is one page, not row
+; doubled, and (Mode X) not resident or Live - else CF=1 and AX = the reason,
+; in vp_mbuf, or vp_s_nocol where the card has no mode 13h. CF=0: [vp_mcga]
+; and [vp_shadow] set. Keeps the registers it does not answer in
+vp_mcch:
+    test byte [vp_caps], 1 << FSXM_VGA13
+    jz .nocol
+    mov si, vc_s_flip
+    cmp byte [vp_flip], 0           ; (one page: no flipped file)
+    jne .say
+    mov si, vc_s_rs
+    cmp byte [vp_rs], 0             ; (no CRTC row doubling)
+    jne .say
+    cmp byte [vp_planar], 0         ; C160: the shadow it always had
+    je .ok
+    mov si, vc_s_res                ; Mode X: four planes in RAM, which a
+    mov al, [vp_flive]              ; resident or Live canvas is not
+    or al, [vp_resid]
+    jnz .say
+.ok:
+    mov byte [vp_mcga], 1
+    mov byte [vp_shadow], 1
+    clc
+    ret
+.nocol:
+    mov ax, vp_s_nocol
+    stc
+    ret
+.say:
+    call vc_cpmsg
+    stc
+    ret
+
+; vp_mcnote - AX = what the copy is, in vp_mbuf (CF=0)
+vp_mcnote:
+    mov si, vc_s_c16
+    cmp byte [vp_layout], LAY_C160
+    je .s
+    mov si, vc_s_mx
+.s:
+    call vc_cpmsg
+    clc
+    ret
+
+; vc_cpmsg - SI = a NUL-ended line of ours: copied to the player's vp_mbuf (its
+; room, 40 bytes, is 3 over the longest), AX = vp_mbuf. Flags spent
+vc_cpmsg:
+    push si
+    push di
+    push es
+    push ds
+    pop es                          ; ES = the player's
+    mov di, vp_mbuf
+    push ds
+    push cs
+    pop ds                          ; DS = ours: the text is code-side
+.l:
+    lodsb
+    stosb
+    or al, al
+    jnz .l
+    pop ds
+    pop es
+    pop di
+    pop si
+    mov ax, vp_mbuf
+    ret
+
+vc_s_c16:   db 'CGA colour: via 256 colours', 0
+vc_s_mx:    db 'Mode X: via 320 x 200', 0
+vc_s_flip:  db 'Needs two pages: not an MCGA', 0
+vc_s_rs:    db 'Row doubling: needs a VGA', 0
+vc_s_res:   db '256 colours: not as a resident file', 0
+
+; vp_mblit - the dirty band onto the glass; the band empty again
+vp_mblit:
+    mov ax, [vp_dy0]
+    mov cx, [vp_dy1]
+    sub cx, ax
+    jbe .d
+    mov [vm_y], ax
+    mov [vm_n], cx
+    mov es, [vp_vseg]
+    cld
+    mov ax, [vp_shseg]              ; plane k's segment: the sums
+    mov bx, vp_mps
+    mov cx, [vp_plsp]
+    mov dx, 4
+.ps:
+    mov [bx], ax
+    add ax, cx
+    inc bx
+    inc bx
+    dec dx
+    jnz .ps
+.r:
+    mov bx, [vm_y]
+    cmp byte [vp_layout], LAY_C160
+    je .c
+    mov ax, bx                      ; MODEX: the output row, y less y / 6,
+    cmp byte [vp_mx200], 0          ; and none for the sixth of each six
+    jne .o
+    xor dx, dx
+    mov cx, 6
+    div cx
+    cmp dx, 5
+    je .n
+    sub bx, ax                      ; (BX = the output row)
+    mov ax, bx
+    mov bx, [vm_y]
+.o:
+    mov cx, 320
+    mul cx
+    add ax, [vp_mtb]
+    mov di, ax
+    mov ax, 80
+    mul bx
+    mov si, ax
+    call vp_mrowx
+    jmp short .n
+.c:                                 ; C160: output rows 2y and 2y + 1
+    mov ax, 640
+    mul bx
+    add ax, [vp_mtb]
+    mov di, ax
+    mov ax, 80
+    mul bx
+    mov si, ax
+    call vp_mrowc
+.n:
+    inc word [vm_y]
+    dec word [vm_n]
+    jnz .r
+.d:
+    mov word [vp_dy0], 0xFFFF       ; the band is empty again (vp_blit's .d)
+    mov word [vp_dy1], 0
+    ret
+
+; vp_mrowx - one Mode X canvas row: SI = its byte in a plane, DI = the 13h
+; offset of its first pixel. Plane k's byte j is pixel 4j + k, so each plane
+; is a pass that moves a byte and steps the target by four. Every register
+; spent but ES
+vp_mrowx:
+    xor bx, bx
+.p:
+    push si
+    push di
+    mov ax, bx
+    shr ax, 1
+    add di, ax                      ; (plane k: pixels 4j + k)
+    mov cx, [vp_wb]
+    shr cx, 1                       ; (a canvas is a multiple of 8 pixels:
+    jcxz .nx                        ; an even number of plane bytes - and a
+    push ds                         ; hostile header's 1 is none)
+    mov ax, [vp_mps+bx]             ; plane k's image
+    mov ds, ax
+.b:
+    movsb
+    add di, 3
+    movsb
+    add di, 3
+    loop .b
+    pop ds
+.nx:
+    pop di
+    pop si
+    inc bx
+    inc bx
+    cmp bx, 8
+    jb .p
+    ret
+
+; vp_mrowc - one C160 canvas row: SI = its byte in the packed image, DI = the
+; 13h offset of the first of its two output rows. A byte is two pixels, the
+; left the high nibble (98.1.3.3), each shown twice across and down: four
+; output bytes in each of two rows
+vp_mrowc:
+    mov cx, [vp_wb]
+    push ds
+    mov ds, [vp_shseg]
+    xor bh, bh
+.b:
+    lodsb
+    mov bl, al
+    and bl, 15
+    shl bx, 1
+    mov dx, [cs:vp_m16 + bx]        ; the right pixel, twice
+    mov bl, al
+    shr bl, 1
+    shr bl, 1
+    shr bl, 1
+    shr bl, 1
+    shl bx, 1
+    mov ax, [cs:vp_m16 + bx]        ; the left
+    mov [es:di], ax
+    mov [es:di + 2], dx
+    mov [es:di + 320], ax
+    mov [es:di + 322], dx
+    add di, 4
+    loop .b
+    pop ds
+    ret
+
+; vp_morg - the canvas's first 13h pixel, centred ([vp_mtb]): C160 is 4 x 2
+; output pixels a byte and row, Mode X's 4 x 1 less its sixth rows. A no-op
+; but for the MCGA's copy
+vp_morg:
+    cmp byte [vp_mcga], 0
+    je .r
+    push ax
+    push cx
+    push dx
+    mov cx, [vp_h]
+    cmp byte [vp_layout], LAY_C160
+    jne .mx
+    shl cx, 1                       ; C160: every row twice
+    jmp short .y
+.mx:
+    cmp byte [vp_mx200], 0
+    jne .y
+    mov ax, cx
+    xor dx, dx
+    mov cx, 6
+    div cx
+    mov cx, [vp_h]
+    sub cx, ax                      ; (every sixth gone)
+.y:
+    mov ax, 200
+    sub ax, cx
+    shr ax, 1
+    mov cx, 320
+    mul cx
+    mov cx, [vp_wb]
+    shl cx, 1
+    mov dx, 160
+    sub dx, cx                      ; x0 = 160 - 2 wb: the bytes' 4 pixels
+    add ax, dx
+    mov [vp_mtb], ax
+    pop dx
+    pop cx
+    pop ax
+.r:
+    ret
+
+; vp_mdac - the MCGA's copy once the bracket has set the mode: the screen
+; black (the mode is set without the clear, and the desktop's 38 KB are in
+; the 64 KB the copy leaves bare round a canvas), and C160's sixteen into the
+; DAC's first sixteen (the BIOS's own are the CGA's, but the card is told). A
+; Mode X file's 256 are vp_dac's. Preserves all
+vp_mdac:
+    cmp byte [vp_mcga], 0
+    je .r
+    push ax
+    push cx
+    push dx
+    push si
+    push di
+    push es
+    mov es, [vp_vseg]
+    xor di, di
+    xor ax, ax
+    mov cx, 32000
+    cld
+    rep stosw
+    pop es
+    pop di
+    cmp byte [vp_pixfmt], PF_C160
+    jne .e
+    mov dx, 0x3C8
+    xor al, al
+    out dx, al
+    inc dx
+    mov si, vp_std16
+    mov cx, 48
+.l:
+    lodsb
+    out dx, al
+    loop .l
+.e:
+    pop si
+    pop dx
+    pop cx
+    pop ax
+.r:
+    ret
+
+vp_m16:                             ; a nibble, twice: a pixel two across
+    dw 0x0000, 0x0101, 0x0202, 0x0303, 0x0404, 0x0505, 0x0606, 0x0707
+    dw 0x0808, 0x0909, 0x0A0A, 0x0B0B, 0x0C0C, 0x0D0D, 0x0E0E, 0x0F0F
+%endif
 
 %ifdef VP_RQ
 ; vp_rqget - DI -> 4 words: 0040:00F0's, through a window in protected mode.
