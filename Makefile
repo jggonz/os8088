@@ -23686,7 +23686,7 @@ wireballtest: wireballdisk $(IMG)
 #> [Applications] regulus :: REGULUS.O88, Regulus Run's spine and modules, with the module budget table (docs/REGULUS-SPEC.md)
 #> [Applications] regulusdisk :: its own floppies, regulus{,720,120,360}.img
 .PHONY: regulus regulusdisk
-RRMODS := rrvid rr3d rrstub rrflt
+RRMODS := rrvid rr3d rrstub rrflt rrsnd
 RRMODBINS := $(RRMODS:%=$(BUILD)/%.bin)
 # R3D's tables and models are GENERATED into $(RRGEN) (never committed):
 # tools/rrtables.py and tools/rrmodel.py are normative and the module copies
@@ -23695,8 +23695,8 @@ RRGEN := $(BUILD)/rrgen
 RRMODELS := $(addprefix apps/regulus/models/,fighter.rrm gunship.rrm raider.rrm station.rrm)
 RRGENINC := $(RRGEN)/rrtables.inc $(RRGEN)/rrinks.inc $(RRGEN)/rrgeom.inc $(RRGEN)/rrmodels.inc
 regulus: $(BUILD)/regulus.o88
-$(BUILD)/regulus.bin: apps/regulus/regulus.asm apps/regulus/rrabi.inc apps/os88api.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88real.inc apps/os88pinto.inc | $(BUILD)
-	$(NASM) -f bin -w+error -I apps/ -I apps/regulus/ -l $(BUILD)/regulus.lst -o $@ $<
+$(BUILD)/regulus.bin: apps/regulus/regulus.asm apps/regulus/rrabi.inc apps/os88api.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88real.inc apps/os88pinto.inc drivers/sound/sndpkg.inc | $(BUILD)
+	$(NASM) -f bin -w+error -I apps/ -I apps/regulus/ -I drivers/sound/ -l $(BUILD)/regulus.lst -o $@ $<
 $(RRMODBINS): $(BUILD)/%.bin: apps/regulus/%.asm apps/regulus/rrabi.inc apps/os88api.inc | $(BUILD)
 	$(NASM) -f bin -w+error -I apps/ -I apps/regulus/ -I $(RRGEN)/ -l $(BUILD)/$*.lst -o $@ $<
 $(BUILD)/rr3d.bin: $(RRGENINC)
@@ -23705,6 +23705,15 @@ $(BUILD)/rr3d.bin: $(RRGENINC)
 $(BUILD)/rrflt.bin: $(RRGEN)/rrsim.inc
 $(RRGEN)/rrsim.inc: tools/rrsim.py | $(BUILD)
 	python3 tools/rrsim.py emit $(RRGEN)
+# SND (REGULUS-SPEC 13): the patches, effects and songs compiled out of
+# apps/regulus/music/*.rrs by tools/rrsong.py, and rrsim's block map and event
+# bits without its tables (the equs alone: SND reads STATE, it carries no sim)
+RRMUSIC := $(addprefix apps/regulus/music/,sfx.rrs title.rrs combat.rrs)
+$(BUILD)/rrsnd.bin: $(RRGEN)/rrsnd.inc $(RRGEN)/rrsimeq.inc
+$(RRGEN)/rrsnd.inc: $(RRMUSIC) tools/rrsong.py | $(BUILD)
+	python3 tools/rrsong.py emit $(RRGEN) $(RRMUSIC)
+$(RRGEN)/rrsimeq.inc: $(RRGEN)/rrsim.inc
+	grep -E '^[A-Za-z_0-9]+ equ ' $< > $@
 $(RRGEN)/rrtables.inc: tools/rrtables.py | $(BUILD)
 	python3 tools/rrtables.py --emit $(RRGEN)
 $(RRGEN)/rrinks.inc $(RRGEN)/rrgeom.inc: $(RRGEN)/rrtables.inc
