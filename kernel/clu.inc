@@ -20,11 +20,11 @@
   %define CLURES resw
 %endif
 %macro CLU_LD 1                 ; AX:[dsk_ch] = the cluster held at %1
+  %ifdef OS88_FAT32             ; (the high word through AX, its destination
+    mov ax, [%1+2]              ; anyway: 2 bytes a site under push/pop, and
+    mov [dsk_ch], ax            ; flags still untouched; %1 is never dsk_ch
+  %endif                        ; itself - kern_mega size pass 3)
     mov ax, [%1]
-  %ifdef OS88_FAT32
-    push word [%1+2]
-    pop word [dsk_ch]
-  %endif
 %endmacro
 %macro CLU_ST 1                 ; ...and stored there
     mov [%1], ax
@@ -32,6 +32,27 @@
     push word [dsk_ch]
     pop word [%1+2]
   %endif
+%endmacro
+%macro CLU_STX 1                ; CLU_ST where AX is DEAD after it: the high
+    mov [%1], ax                ; word through AX, 2 bytes under push/pop a
+  %ifdef OS88_FAT32             ; direct site (flags untouched; kern_mega
+    mov ax, [dsk_ch]            ; size pass 3)
+    mov [%1+2], ax
+  %endif
+%endmacro
+%macro CLU_CP 2                 ; CLU_LD %2 and CLU_ST %1 as one: AX:[dsk_ch]
+  %ifdef OS88_FAT32             ; = the cluster at %2, and %1 holds it too
+    mov ax, [%2+2]              ; (each word moved once, through AX: 5 bytes
+    mov [dsk_ch], ax            ; under the pair a direct site; flags
+    mov [%1+2], ax              ; untouched; kern_mega size pass 3)
+  %endif
+    mov ax, [%2]
+    mov [%1], ax
+%endmacro
+%macro CLU_HI0R 1               ; CLU_HI0 out of a register that holds 0: a
+  %ifdef OS88_FAT32             ; `mov` of it, 2 or 3 bytes under the
+    mov [dsk_ch], %1            ; immediate's (flags untouched; kern_mega
+  %endif                        ; size pass 3)
 %endmacro
 %macro CLU_HI0 0                ; AX holds a cluster that is a WORD by
   %ifdef OS88_FAT32             ; construction (0, the root, a FAT12/16
@@ -76,10 +97,18 @@
 ; ...and the Disk window's folder (files.inc's FS_CWD, FS_CWDH its high word
 ; on kern_mega) moved the same way: %1 the register, %2 the block's base
 %macro FS_CWD_LD 2
-    mov %1, [%2+FS_CWD]
   %ifdef OS88_FAT32
+   %ifidni %1, ax               ; AX the destination: the high word through
+    mov ax, [%2+FS_CWDH]        ; it first, as CLU_LD (kern_mega size pass 3)
+    mov [dsk_ch], ax
+    mov ax, [%2+FS_CWD]
+   %else
+    mov %1, [%2+FS_CWD]
     push word [%2+FS_CWDH]
     pop word [dsk_ch]
+   %endif
+  %else
+    mov %1, [%2+FS_CWD]
   %endif
 %endmacro
 %macro FS_CWD_ST 2

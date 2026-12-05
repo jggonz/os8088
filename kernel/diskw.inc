@@ -174,6 +174,19 @@ DSK_R_CLHI   equ 20            ; FstClusHI: FAT32's first cluster's high word
     call dskw_rawsthi
   %endif
 %endmacro
+; CLU_STV var: CLU_ST var, and DX:[dsk_vh] = the same cluster, AX kept - the
+; high word moved once, through AX (kern_mega size pass 3, -5 a site; the
+; `mov dx, ax` both builds had)
+%macro CLU_STV 1
+    mov [%1], ax
+    mov dx, ax
+  %ifdef OS88_FAT32
+    mov ax, [dsk_ch]
+    mov [%1+2], ax
+    mov [dsk_vh], ax
+    mov ax, dx
+  %endif
+%endmacro
 
 DSKW_EOC12   equ 0x0FFF        ; end-of-chain marks: >= the spec's EOC floor
 DSKW_EOC16   equ 0xFFFF        ; (0FF8h / 0FFF8h), so a host fsck walks the
@@ -1025,12 +1038,9 @@ dskw_mkclus:
                                 ; a half-marked cluster must not survive in RAM
                                 ; to be flushed by a later unrelated write
 .haveclus:
-    CLU_ST dskw_first
-    mov dx, ax                  ; ...and in DX, which survives to the `ret`
-%ifdef OS88_FAT32
-    push word [dsk_ch]          ; ...with [dsk_vh] its high word: DX:[dsk_vh]
-    pop word [dsk_vh]           ; is the value dskw_dirgrow links to it
-%endif
+    CLU_STV dskw_first          ; ...and in DX, which survives to the `ret`,
+                                ; with [dsk_vh] its high word: DX:[dsk_vh]
+                                ; is the value dskw_dirgrow links to it
     call dsk_clus2lba_x         ; when BP is dskw_zerobuf. AX = its first LBA
     jc dskw_mkbody.badclus
     DSKW_CLBA_SET               ; ...in the data walk's own cursor, which
@@ -1821,15 +1831,10 @@ dskw_wdata:
     jz .ioerr                   ; allocator's refusal, and 'Disk full' is the
     jmp dskw_mkbody.nospace     ; one thing it certainly is not
 .haveclus:
-    CLU_ST dskw_cur
-    mov dx, ax
-%ifdef OS88_FAT32
-    push word [dsk_ch]          ; DX:[dsk_vh] = this one, the link's value
-    pop word [dsk_vh]
-%endif
+    CLU_STV dskw_cur            ; DX:[dsk_vh] = this one, the link's value
     CLU_TST dskw_first
     jne .link
-    CLU_ST dskw_first           ; the chain's head
+    CLU_STX dskw_first          ; the chain's head (.lba reloads AX)
     jmp short .lba
 .link:
     CLU_LD dskw_prev
@@ -1837,8 +1842,7 @@ dskw_wdata:
     jc .ioerr                   ; a link that never landed leaves a chain that
                                 ; stops short of its own data
 .lba:
-    CLU_LD dskw_cur
-    CLU_ST dskw_prev
+    CLU_CP dskw_prev, dskw_cur
     jmp dskw_xclus              ; the take, the run and the tail: dskw_rdata's
                                 ; own body, which is this one's
 .ioerr:
@@ -4692,7 +4696,7 @@ dskw_wabody:
     push word [dsk_ch]
     call dsk_next_clus_x        ; ...the first one freed, or the end mark
     jc .tcor2
-    CLU_ST dskw_oldclus         ; ...which dskw_relold frees once the entry
+    CLU_STX dskw_oldclus        ; ...which dskw_relold frees once the entry
     pop word [dsk_ch]           ; has landed
     pop ax
     mov dx, 0xFFFF              ; the chain ENDS here
@@ -4708,7 +4712,7 @@ dskw_wabody:
 .tbad:
     jmp .badarg
 .tnone:
-    CLU_ST dskw_oldclus         ; the whole chain, and the entry owns none:
+    CLU_STX dskw_oldclus        ; the whole chain, and the entry owns none:
     xor ax, ax                  ; @26 and FstClusHI both 0
     mov [dsk_ch], ax
     RAW_CLU_ST ax
@@ -4922,7 +4926,7 @@ dskw_wabody:
                                 ; the same load and answers the same way
 %ifdef OS88_FAT32
     call dskw_firstdx           ; DX:[dsk_vh] = the sub-chain's head
-    CLU_TAX or
+    CLU_TAXC or
     jnz .grown
     push word [dsk_vh]          ; the file was empty: the ENTRY takes the head,
     pop word [dsk_ch]           ; FstClusHI with it...
@@ -5040,8 +5044,8 @@ dskw_wabody:
 %endif
     call dskw_setfat            ; unreachable, so any flush of it is harmless
     jc .lnkio                   ; (and no sync: nothing the disk shows moved)
-    CLU_LD dws_hfirst           ; ...and the record goes on naming the HELD
-    CLU_ST dskw_first           ; chain's head, not this call's
+    CLU_CP dskw_first, dws_hfirst   ; ...and the record goes on naming the
+                                ; HELD chain's head, not this call's
 
     ; --- THE RECORD, after a WRITE_SEQ call that wrote (SPEC.md 18.4.9) ---
     ; the entry's head and size, where it lives, the last cluster, and the

@@ -31,6 +31,12 @@
 ; gestures and the SYSTEM.CFG trailer CTRL.DRV carries.
 ; =============================================================================
 
+%ifdef KERN_MEGA                ; [CSEG x] is bare in this file, as in
+ %xdefine DSC_CSEGK CSEG        ; hiber.inc: `ds:` is a non-BP operand's
+ %define CSEG
+%endif                          ; default already, and no [CSEG x] here has
+                                ; a BP base (t_cswrite checks; kern_mega
+                                ; size pass 3)
 %ifdef OS88_SHORTCUTS
 
 ; --- the record (SPEC.md 26.8.1) - the claim's row AND the file's, verbatim --
@@ -179,7 +185,7 @@ sc_walk:
     xchg ax, bp                 ; BP holds both for the walk
     call drv_vol_bank
     xor bx, bx                  ; the volume's ROOT first
-    CLU_HI0
+    CLU_HI0R bx
 .dir:
     mov ax, bp
     call dsk_goto               ; CF = no disk, or no such folder
@@ -2124,7 +2130,7 @@ ovl_sc_load:
                                 ; and could write the disk under the image
                                 ; (SPEC.md 26.10.5, 87.5; stik_boot's test)
     xor bx, bx
-    CLU_HI0                     ; (SPEC.md 19.12.3)
+    CLU_HI0R bx                 ; (SPEC.md 19.12.3)
     call .go                    ; the boot volume's ROOT
     jc .out
 %ifdef KERN_MEGA
@@ -2233,7 +2239,7 @@ ovl_sc_load:
 %endif
 .root:
     xor bx, bx                  ; ...and the boot volume's root again, where
-    CLU_HI0                     ; (SPEC.md 19.12.3)
+    CLU_HI0R bx                 ; (SPEC.md 19.12.3)
     call .go                    ; the boot left it
 .out:
     retf
@@ -2303,3 +2309,6 @@ sc_tcnt     SCR_B
 section .text
 
 %endif                          ; OS88_SHORTCUTS
+%ifdef KERN_MEGA                ; kernel.asm's [CSEG x] again (the head's
+ %xdefine CSEG DSC_CSEGK        ; override)
+%endif

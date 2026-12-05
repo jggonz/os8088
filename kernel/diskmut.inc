@@ -335,12 +335,12 @@ dmo_rt_scan:
 
 ; Recover the child name by first cluster after returning to its parent.
 dmo_rt_byclus:
+%ifdef OS88_FAT32
+    mov ax, [dskw_rt_clus+2]    ; DX:[dsk_vh] = the cluster sought, its high
+    mov [dsk_vh], ax            ; word through AX before CLU_LD loads it
+%endif                          ; (kern_mega size pass 3, -2)
     CLU_LD dsk_cwd
     mov dx, [dskw_rt_clus]
-%ifdef OS88_FAT32
-    push word [dskw_rt_clus+2]  ; DX:[dsk_vh] = the cluster sought
-    pop word [dsk_vh]
-%endif
     DMO_CALL dsk_byclus_x
     jc dmo_rt_scan.ret
     mov di, dskw_raw

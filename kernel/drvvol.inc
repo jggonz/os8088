@@ -52,7 +52,7 @@ drv_mounted:
                                 ; installed PARTITION on a machine that boots
                                 ; from its hard disk (SPEC.md 52.10.3)
     xor ax, ax                  ; ...at its root, which is where 19.6 puts
-    CLU_HI0
+    CLU_HI0R ax
                                 ; KERNEL.SYS, SYSTEM.CFG and every *.DRV
     call dsk_chdir_q_x            ; QUIET (SPEC.md 18.9): all three callers here
                                 ; read or write a file BY NAME - drv_find is

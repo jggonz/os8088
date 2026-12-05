@@ -1263,7 +1263,7 @@ wl_walk:
     add si, 3
     CSDO mov [CSEG wl_vol], al
     xor bx, bx                  ; its root
-    CLU_HI0
+    CLU_HI0R bx
     call COLD_SEG:dskf_dsk_goto
     jc .r
 .comp:

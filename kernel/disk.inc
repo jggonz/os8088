@@ -5164,11 +5164,11 @@ disk_mount_x:
                                 ; so it cannot count down far enough to wrap:
                                 ; two mounts of 1,024 entries is the most one
                                 ; listing ever asks of it
-    mov ax, [si+18]             ; first cluster - or, on a redirected volume,
 %ifdef OS88_FAT32
-    push word [si+14]           ; ...whose high word is the name's +14 on
-    pop word [dsk_ch]           ; FAT32 and 0 everywhere else (19.12.6)
-%endif
+    mov ax, [si+14]             ; the first cluster's high word, the name's
+    mov [dsk_ch], ax            ; +14 on FAT32 and 0 everywhere else
+%endif                          ; (19.12.6), through AX (kern_mega size pass 3)
+    mov ax, [si+18]             ; first cluster - or, on a redirected volume,
                                 ; THE DRIVER'S OPAQUE HANDLE, which is what
                                 ; rd_stage puts at @18 and what FSV_READAT
                                 ; takes (SPEC.md 62.9.1)
@@ -7046,7 +7046,8 @@ dsk_free_clus_x:
     jne .w16                    ; AX:[dsk_ch], a window sector at a time
     jmp .f32
 .w16:
-    mov word [dsk_ch], 0        ; a FAT12/16 count is a word
+    mov [dsk_ch], di            ; a FAT12/16 count is a word (DI = 0: kern
+                                ; mega size pass 3, -2)
 %endif
 %ifdef DSK_FCC
     mov al, [disk_drive]        ; THE KEPT COUNT (SPEC.md 18.4.10.1), asked
@@ -7202,9 +7203,9 @@ dsk_free_clus_x:
     mov [dsk_fcih], ax
     mov [dsk_fcnh], ax
 .f32s:
+    mov ax, [dsk_fcih]          ; (the high word through AX: kern_mega size
+    mov [dsk_ch], ax            ; pass 3)
     mov ax, si
-    push word [dsk_fcih]
-    pop word [dsk_ch]
     call dsk_f32_ent            ; ES:BX = cluster SI's entry, its sector in
     jc .f32n                    ; the window
     inc byte [sch_lock]         ; .f16's bank, for .f16's reason
@@ -7250,9 +7251,9 @@ dsk_free_clus_x:
     cmp si, [dsk_maxclus]
     jbe .f32s
 .f32n:
-    push word [dsk_fcnh]        ; the count's high word, and .counted's
-    pop word [dsk_ch]           ; AX = DI, CF = 0 (pass 3, -3)
-    jmp .counted
+    mov ax, [dsk_fcnh]          ; the count's high word, and .counted's
+    mov [dsk_ch], ax            ; AX = DI, CF = 0 (pass 3, -3; through AX,
+    jmp .counted                ; which .counted reloads: -2)
 %endif
 
 ; .slow - the per-cluster fallback: a windowed FAT12 bigger than DSK_FAT_SECS,
@@ -10697,12 +10698,11 @@ dsk_read_chain_x:
     ; test for both, and dsk_clus2lba_x's (with its multiply) was FAT12/16's.
     ; The FAT12/16 walk and FAT32's own copy were two (kern_mega size pass 3)
     mov si, ax
-    cmp byte [dsk_fattype], 2
-    je .w32
-    mov word [dsk_ch], 0        ; FAT12/16: AX names it alone
-.w32:
     xor cx, cx                  ; CX = run_len (0 = no pending run)
-.n32:
+    cmp byte [dsk_fattype], 2
+    je .n32
+    mov [dsk_ch], cx            ; FAT12/16: AX names it alone (CX's 0:
+.n32:                           ; kern_mega size pass 3, -2)
     mov ax, si
     call dskw_clok              ; [2, dsk_maxclus], AX:[dsk_ch]: corruption
     jc .fail2                   ; outside it

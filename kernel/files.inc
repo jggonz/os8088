@@ -1740,7 +1740,7 @@ fmv_load:
     mov ax, [dsk_cwd]
     mov [di+FS_CWD], ax
 %ifdef KERN_BIG
-    CLU_TAX or                  ; AT A ROOT - asked for, or fallen back to by
+    CLU_TAXC or                 ; AT A ROOT - asked for, or fallen back to by
     jnz .haspath                ; a failed mount (SPEC.md 19.2) - so whatever
     lea bx, [di+FS_PATH]        ; this window remembers walking down through,
                                 ; it is not in it. THE ONLY CLEAR SITE: every

@@ -710,7 +710,9 @@ fcp_run2:
     FCPX dsk_dotdot_x
     jc .selfok
 %ifdef OS88_FAT32
-    CLU_ST dsk_cwd              ; AX:[dsk_ch], dsk_up's answer
+    CLU_STX dsk_cwd             ; AX:[dsk_ch], dsk_up's answer (.selfup
+                                ; reloads AX, and .loop_err sets the AL that
+                                ; fcp_stop reads)
 %else
     mov [dsk_cwd], ax
 %endif

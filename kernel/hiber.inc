@@ -467,7 +467,7 @@ hb_probe_x:
     call COLD_SEG:drvf_drv_vol_bank
     mov dl, al
     xor ax, ax                  ; the root
-    CLU_HI0                     ; ...and its high word (SPEC.md 19.12.3)
+    CLU_HI0R ax                 ; ...and its high word (SPEC.md 19.12.3)
     call COLD_SEG:dkf_dsk_chdir_q
     jc .back
     mov si, hb_s_ptr
@@ -1625,7 +1625,7 @@ hbm_root:
     push dx
     mov dl, [hb_vol]
     xor ax, ax                  ; the root: both files live in it (87.3)
-    CLU_HI0
+    CLU_HI0R ax
     mov bp, dsk_chdir_x         ; ...through the one far entry (SPEC.md 2.6)
     call hbm_cb         
 %ifdef OS88_FAT32

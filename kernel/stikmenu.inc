@@ -382,7 +382,7 @@ stm_scanvol:
 stm_gohome:
     mov al, [cs:stm_vol]
     xor bx, bx
-    CLU_HI0                     ; the root's high word too (SPEC.md 19.12.3)
+    CLU_HI0R bx                 ; the root's high word too (SPEC.md 19.12.3)
     call COLD_SEG:dskf_dsk_goto
     jc .r
     mov si, stm_s_dir
