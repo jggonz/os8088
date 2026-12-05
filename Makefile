@@ -7623,6 +7623,21 @@ $(BUILD)/vgaprobe.o88: $(BUILD)/vgaprobe.bin tools/os88pkg.py
 $(BUILD)/vgaprobe.img: $(BUILD)/vgaprobe.o88 tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 1440 $(BUILD)/vgaprobe.o88
 
+# PAGE0D (tests/page0d/page0d.asm): a LOOK at OSAPI_FSX_PAGE in mode 0Dh
+# (SPEC.md 53.10) - two pages, two pictures, a key flips. On demand, never
+# shipped and not a suite row: `make page0d` gives build/page0d.o88 on a
+# 1.44MB floppy and on the 360KB twin every MartyPC machine here can read.
+.PHONY: page0d
+page0d: $(BUILD)/page0d.img $(BUILD)/page0d360.img
+$(BUILD)/page0d.bin: tests/page0d/page0d.asm apps/os88api.inc | $(BUILD)
+	$(NASM) -f bin -w+error -I apps/ -o $@ tests/page0d/page0d.asm
+$(BUILD)/page0d.o88: $(BUILD)/page0d.bin tools/os88pkg.py
+	python3 tools/os88pkg.py $(BUILD)/page0d.bin -o $@
+$(BUILD)/page0d.img: $(BUILD)/page0d.o88 tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size 1440 $(BUILD)/page0d.o88
+$(BUILD)/page0d360.img: $(BUILD)/page0d.o88 tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size 360 $(BUILD)/page0d.o88
+
 $(BUILD)/fsxtest.bin: tests/fsxtest/fsxtest.asm apps/os88api.inc | $(BUILD)
 	$(NASM) -f bin -w+error -I apps/ -o $@ tests/fsxtest/fsxtest.asm
 	@echo "fsxtest: $(call FILESIZE,$@) bytes"

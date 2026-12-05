@@ -5775,8 +5775,14 @@ OS88_BSS_SIZE equ 0
                                                 ; Bracket-only, exclusive task
                                                 ; only, and only in a GRAPHICS
                                                 ; mode that has more than one
-                                                ; page - Mode X (3) and
-                                                ; Hercules (2). Everything else
+                                                ; page - Mode X (3), mode 0Dh
+                                                ; (FSXM_VGA0D: 8 on a VGA, 2
+                                                ; on an EGA) and Hercules (2).
+                                                ; PAGE n IS AT BYTE OFFSET
+                                                ; n x FSI_STRIDE x FSI_H of
+                                                ; each plane (19,200 in Mode
+                                                ; X, 8,000 in 0Dh), never the
+                                                ; BIOS's 2000h. Everything else
                                                 ; refuses, including the text
                                                 ; modes, whose pages are the
                                                 ; BIOS's 4KB convention rather
@@ -7121,7 +7127,9 @@ FSXM_TEXT40 equ 1               ; 40x25 text        VGA CGA
 FSXM_CGA320 equ 2               ; 320x200x4         VGA CGA
 FSXM_CGA640 equ 3               ; 640x200x2         VGA CGA
 FSXM_HERC   equ 4               ; 720x348 mono           HERC
-FSXM_VGA0D  equ 5               ; 320x200x16 planar VGA
+FSXM_VGA0D  equ 5               ; 320x200x16 planar VGA EGA (53.4: an EGA has
+                                ; NO DAC and 2 pages - test DL = VID_VGA beside
+                                ; the bit before programming 3C8h or the CRTC)
 FSXM_VGA13  equ 6               ; 320x200x256       VGA
 FSXM_VGA12  equ 7               ; 640x480x16        VGA
 FSXM_MODEX  equ 8               ; 320x240x256, 3 pages, planar addressing VGA

@@ -22,7 +22,7 @@ FSXM_TEXT40 equ 1               ; 40x25 text        VGA CGA      (mode 01h)
 FSXM_CGA320 equ 2               ; 320x200x4         VGA CGA      (mode 04h)
 FSXM_CGA640 equ 3               ; 640x200x2         VGA CGA      (mode 06h)
 FSXM_HERC   equ 4               ; 720x348 mono              HERC (vid_setmode)
-FSXM_VGA0D  equ 5               ; 320x200x16 planar VGA          (mode 0Dh)
+FSXM_VGA0D  equ 5               ; 320x200x16 planar VGA EGA      (mode 0Dh)
 FSXM_VGA13  equ 6               ; 320x200x256       VGA          (mode 13h)
 FSXM_VGA12  equ 7               ; 640x480x16        VGA          (mode 12h)
 FSXM_MODEX  equ 8               ; 320x240x256       VGA  (13h + unchain/retime)
@@ -116,6 +116,8 @@ FSIF_TEXT   equ 1
 FSIF_PLANAR equ 2
 FSIF_BANKED equ 4
 FSIF_WINDOW equ 8               ; FSXM_VBE8: banked by a 64KB window (120.16)
+
+FSX_EGA0DP  equ 2               ; mode 0Dh's FSI_PAGES on an EGA (SPEC.md 53.4)
 
 ; -----------------------------------------------------------------------------
 ; fsx_caps - which FSXM ids a window's display can set (SPEC.md 53.8, 0x022F)
@@ -231,10 +233,11 @@ fsx_capstab:                    ; indexed by VID_* (VGA 0, HERC 1, CGA 2, EGA 3)
     dw 0x0011                   ; HERC: 0 (mode 7 text) + 4 (its own graphics)
     dw 0x000F                   ; CGA:  0,1,2,3
 %ifdef GFX_VGA                  ; the EGA row is kern_big's alone
-    dw 0x000F                   ; EGA:  0,1,2,3 - the CGA-compatible modes only,
-                               ; which an EGA BIOS all has. Its own mode 10h
-                               ; has no FSXM id, and mode 0Dh (native, planar)
-                               ; is a safe later addition, not pass 1
+    dw 0x002F                   ; EGA:  0,1,2,3 + 5 - the CGA-compatible modes,
+                               ; which an EGA BIOS all has, and its own mode
+                               ; 0Dh (SPEC.md 53.4: the same planes as a
+                               ; VGA's, NO DAC behind them, two pages). Mode
+                               ; 10h has no FSXM id - the desktop is in it
                                ; (SPEC.md 39.24, docs/plans/completed/EGA-PLAN.md 7)
 %endif
 %ifdef VID_EXT
@@ -852,19 +855,29 @@ fsx_mode:
 %if FSI_RSVD != FSI_MODE + 1 || FSI_SIZE != FSI_MODE + 2
   %error "fsx_mode stosw's FSI_MODE and FSI_RSVD as one word and leaves DI at FSI_SIZE"
 %endif
-    ; the three per-adapter fixups (SPEC.md 53.4)
+    ; the four per-adapter fixups (SPEC.md 53.4)
     cmp ch, FSXM_HERC
     jne .f1
     mov ax, [vid_seg]           ; NOT a constant: a HERCSEG= test build
     mov [es:di+FSI_SEG-FSI_SIZE], ax ; (SPEC.md 39.9) flows through to the app,
     jmp short .f3               ; or hercshot could never see an fsx frame
 .f1:
-    or ch, ch                  ; FSXM_TEXT80 is 0, so the compare is a test
-    jne .f3
     mov al, [vid_kind]          ; read ONCE, accumulator form - AL is spent
-    cmp al, VID_HERC            ; here (the mul's product went into SI four
-    jne .f2                     ; instructions above) and the caller's AX is
+                                ; here (the mul's product went into SI four
+                                ; instructions above) and the caller's AX is
                                 ; on the stack - and so is AH, below
+%ifdef GFX_VGA
+    mov ah, ch                  ; MODE 0Dh ON AN EGA IS TWO PAGES, where the
+    cmp ax, (FSXM_VGA0D << 8) | VID_EGA ; row says a VGA's eight (SPEC.md
+    je .fe                      ; 53.4): 16KB a plane is the least an EGA that
+%endif                          ; sets the mode has, and 2 x 8,000 fits it.
+                                ; The id and the kind as ONE word compare.
+                                ; [vid_kind] is the bracket's display by now
+                                ; (the collapse above)
+    or ch, ch                   ; FSXM_TEXT80 is 0, so the compare is a test
+    jne .f3
+    cmp al, VID_HERC
+    jne .f2
 %ifdef KERN_MEGA
     mov ax, [k_vsb]             ; kern_mega: the row holds B800h's SELECTOR
                                 ; (VSEG's word through DS, which is the
@@ -882,6 +895,11 @@ fsx_mode:
     cmp al, VID_CGA
     jne .f3
     mov ah, 4
+%ifdef GFX_VGA
+    SKIPF2                      ; (`test ax, imm16` over the two bytes below:
+.fe:                            ; flags alone, and .f3 reads none)
+    mov ah, FSX_EGA0DP
+%endif
 .fp:
     mov [es:di+FSI_PAGES-FSI_SIZE], ah
 .f3:
@@ -1123,8 +1141,9 @@ fsx_wait:
 ;
 ; WHY THIS IS A SLOT AND NOT FOLKLORE. FSI_PAGES has been published since
 ; SPEC.md 53.4 and until now there was no supported way to act on it: the
-; mechanism is different on every adapter that offers one - Mode X moves the
-; CRTC start address in BYTES, a Hercules does not move it at all but flips
+; mechanism is different on every adapter that offers one - Mode X and mode
+; 0Dh (a VGA's and an EGA's) move the CRTC start address in BYTES, a page
+; being FSI_STRIDE x FSI_H of them (fsx_page_v), a Hercules does not move it at all but flips
 ; bit 7 of 3B8h, and that bit does nothing until 3BFh bit 1 allows it, which
 ; vid_setmode deliberately leaves clear (SPEC.md 39.6). None of that is
 ; derivable from the info block, so every app that page-flips would rediscover
@@ -1145,25 +1164,13 @@ fsx_page:
     jne fsx_wait.fail
     mov ah, [fsx_cur]
     cmp ah, FSXM_HERC
-    je .herc
-    cmp ah, FSXM_MODEX
-    jne fsx_wait.fail
-    cmp al, 3                       ; Mode X: three pages of 19,200 bytes,
-    jae fsx_wait.fail                       ; and 3 x 19,200 still fits a segment
-%if 19200 % 256 || 2 * (19200 / 256) > 255
-  %error "fsx_page writes Mode X's start address as an 8-bit page product in the HIGH byte and 0 in the low"
-%endif
-    mov ah, 19200 / 256             ; 19,200 is 4B00h: the start address's
-    mul ah                          ; LOW byte is 0 on every page, so the high
-    mov ah, al                      ; one is the page x 4Bh, an 8-bit product
-    mov al, 0x0C                    ; (at most 96h) - one byte mul, no DX
-    mov dx, 0x3D4
-    out dx, ax                      ; start address high...
-    mov ax, 0x000D                  ; ...and low, always 0
-    out dx, ax
-    jmp short fsx_wait.vsync
-.herc:
-    cmp al, 2
+%ifndef GFX_VGA
+    jne fsx_wait.fail               ; no VGA renderer: no ids 5..8 (fsx_capstab),
+%else                               ; and the Hercules page is the only one
+    jne .door                       ; (the start-address modes: below the
+%endif                              ; Hercules arm, whose own tail jump must
+                                    ; stay in short reach of fsx_wait)
+    cmp al, 2                       ; the Hercules arm
     jae fsx_wait.fail
     mov bx, 0x030A                  ; graphics + video, both lone-Hercules pages
 %ifdef KERN_BIG
@@ -1205,6 +1212,78 @@ fsx_page:
                                     ; passed above, and its exit is CF = 0 and
                                     ; the same three pops. So are the
                                     ; refusals', at fsx_wait.fail
+
+%ifdef GFX_VGA
+.door:
+    ; **THE VGA RUNG'S DOOR** (SPEC.md 2.10.9, tests/vgarefs.txt): ids 8 and
+    ; 5 pass and NOTHING else does - not 0xFF, "no fsx_mode call yet", which
+    ; is the value every machine holds at rest. fsx_capstab gives those ids
+    ; to a VGA, an EGA and a VESA display alone, and [fsx_cur] is stored only
+    ; by an fsx_mode call that passed that table - so a machine whose `.cold`
+    ; slid over the rung cannot get past these two compares.
+    ;
+    ; A page is FSI_STRIDE x FSI_H bytes of each plane and the CRTC counts
+    ; bytes in both modes (CR17 = E3h, byte mode: the BIOS's 0Dh on a VGA and
+    ; on an EGA, and fsx_xcrtc), so DX x the page IS the start address. BL is
+    ; the page count that keeps it inside a VGA's 64KB plane.
+    mov dx, 19200                   ; Mode X: three pages of 19,200 bytes
+    mov bl, 3
+    cmp ah, FSXM_MODEX
+    je .v
+    mov dx, 8000                    ; mode 0Dh: 40 x 200 a plane, eight of
+    mov bl, 8                       ; them - ON A VGA. An EGA is told 2
+    cmp ah, FSXM_VGA0D              ; (FSI_PAGES, fsx_mode's fixup) and is NOT
+    jne fsx_wait.fail               ; held to it here: a package is trusted
+.v:                                 ; with its own page index (SPEC.md
+                                    ; 34.11.1), and what page 2 shows on an
+                                    ; EGA is what that card's memory holds
+ %ifdef COLD_SLIDE
+    jmp fsx_page_v
+section .vga
+ %endif
+; -----------------------------------------------------------------------------
+; fsx_page_v - the CRTC START ADDRESS arm: Mode X and mode 0Dh (SPEC.md 53.10)
+;
+; in:       AL = the page, DX = a page's bytes, BL = the mode's page count;
+;           fsx_page's frame on the stack - AX, BX, DX pushed, in that order
+; out:      by tail jump: fsx_wait.vsync with the start address written (CF=0
+;           after the retrace that latches it), or fsx_wait.fail (CF=1,
+;           nothing written). Both pop that frame.
+;
+; AN EGA IS REACHED HERE AND NEEDS NOTHING OF ITS OWN: its CRTC is at 3D4h in
+; a colour mode, CR0C/CR0D are the same two registers (write-only there, and
+; this only writes), and its vertical retrace is 3DAh bit 3 - fsx_wait.vsync's
+; test for every kind but a Hercules.
+;
+; kern_mega: 3D4h is an I/O port, the same in protected mode, and nothing
+; here names a segment - so no arm of its own, and no rung either (it has no
+; slide): the body is inline in `.text` there and its refusals are short.
+; -----------------------------------------------------------------------------
+fsx_page_v:
+    ; STKBALANCE-OK: entered by fsx_page's jump with fsx_page's three pushes (AX, BX, DX) on the stack and left by tail jumps into fsx_wait, whose exit pops exactly those three - fsx_wait.fail is CLC_OR_STC's label, which a static walk cannot see the depth of
+    cmp al, bl
+ %ifdef COLD_SLIDE
+    jae .no
+ %else
+    jae fsx_wait.fail
+ %endif
+    cbw                             ; AL < 8: AH = 0
+    mul dx                          ; AX = the start address (DX = 0: it fits)
+    xchg ax, bx                     ; BH:BL = high:low
+    mov dx, 0x3D4
+    mov al, 0x0C
+    mov ah, bh
+    out dx, ax                      ; start address high...
+    inc ax                          ; (AL = 0Dh: no carry out of the low byte)
+    mov ah, bl
+    out dx, ax                      ; ...and low, which is not 0 in mode 0Dh
+    jmp fsx_wait.vsync              ; the latch is at the retrace: wait for it
+ %ifdef COLD_SLIDE
+.no:
+    jmp fsx_wait.fail
+section .text
+ %endif
+%endif
 
 %if (fsx_task - sch_cur) != 1
   %error "fsx_mine reads [sch_cur] and [fsx_task] as ONE word: they must stay adjacent in sched.inc's .bss, sch_cur first"

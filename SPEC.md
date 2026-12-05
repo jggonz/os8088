@@ -117714,7 +117714,7 @@ not a guess, §47:
 | 2  | 320x200x4 (CGA)         | int 10h AX=0004          | Y | Y | – | Y |
 | 3  | 640x200x2 (CGA)         | int 10h AX=0006          | Y | Y | – | Y |
 | 4  | 720x348 mono (Herc gfx) | `vid_setmode` (the 6845 body + 32KB clear) | – | – | Y | – |
-| 5  | 320x200x16 planar (0Dh) | int 10h AX=000D          | Y | – | – | – |
+| 5  | 320x200x16 planar (0Dh) | int 10h AX=000D          | Y | – | – | Y |
 | 6  | 320x200x256 (13h)       | int 10h AX=0013          | Y | – | – | – |
 | 7  | 640x480x16 (12h)        | int 10h AX=0012          | Y | – | – | – |
 | 8  | 320x240x256 "Mode X"    | 13h + the unchain/retime sequence | Y | – | – | – |
@@ -117727,16 +117727,38 @@ no VESA). It is the one id whose bit is not a function of `[vid_kind]` alone:
 `VID_A_VBE8` is lit - the fact `vx_boot_x` publishes at attach (SPEC.md
 120.16).
 
-The EGA column is the **CGA-compatible modes only** (§39.24). Its own mode
-10h has no `FSXM_*` id — a fullscreen mode the desktop is already in buys
-nothing — and 0Dh, which the card does have, is a safe later addition rather
-than pass 1.
+The EGA column is the **CGA-compatible modes and its own mode 0Dh**
+(§39.24). Mode 10h has no `FSXM_*` id — a fullscreen mode the desktop is
+already in buys nothing. **Id 5 is the same BIOS mode on both cards and NOT
+the same machine behind it**, and bit 5 of the caps mask therefore no longer
+means "a VGA":
+
+- the framebuffer, stride, planes and the sequencer's map mask (3C4h index
+  2) are identical, and so is `fsx_page` (§53.10);
+- **an EGA has no DAC.** Its sixteen colours are the BIOS's default
+  attribute-controller palette (the CGA sixteen), and a write to 3C8h/3C9h
+  goes nowhere. An app that wants other colours programs the sixteen
+  palette registers (3C0h, or `int 10h AX=1000h`/`1002h`), each a 6-bit
+  rgbRGB value;
+- **an EGA's registers are write-only and its CRTC is not a VGA's.** VGA
+  timing values written to it (a retimed 0Dh, a line-compare split) are
+  wrong for the card and for its monitor;
+- `FSI_PAGES` is **2** there and 8 on a VGA (below).
+
+So a consumer that programs the DAC or retimes the CRTC tests `fsx_caps`'s
+`DL = VID_VGA` beside the bit, as VBATTLE, EXCITEBIKE and isoTron always
+did; RealDMG, the Video Player and Lemmings, which read the bit alone,
+mask it off on `VID_EGA` and keep the four-colour path they had there
+until each grows an EGA palette of its own. The exit (§53.6) is
+`vid_setmode`'s EGA arm — `int 10h AX=0010h`, which reprograms the whole
+CRTC, the start address with it, and puts the default palette back — so
+nothing a 0Dh bracket did to an EGA outlives it.
 
 `fsx_caps` (a door cell) — out AX = the bitmask of settable ids (bit n =
 id n), DL = `vid_kind`; callable from any context, lock held or not (the
 `osapi_video` precedent), so an app can grey its mode menu per §47
 *before* entering. The masks: VGA 0x1EF (0x3EF with VESA.DRV attached and a 640x480x8 mode in
-its table, 120.16), CGA 0x00F, HERC 0x011, EGA 0x00F.
+its table, 120.16), CGA 0x00F, HERC 0x011, EGA 0x02F.
 On kern_small, which has no VGA renderer and never answers `VID_VGA` (a VGA
 card runs there as a CGA), the table's VGA slot holds the CGA's 0x00F, so no
 kind offers ids 5-8 and `fsx_mode`'s row and BIOS-mode tables stop at id 4
@@ -117779,12 +117801,18 @@ card, 2 on Bochs's 32KB). Byte offset `o` of the surface is page `o >> 16`,
 window `(o >> 16) * FSI_BSTEP`, offset `o & FFFFh` in `FSI_SEG`. Full contract
 in 120.16.
 
-Three per-adapter fixups, applied after the row copy: id 4's segment is
+Four per-adapter fixups, applied after the row copy: id 4's segment is
 read from `[vid_seg]`, not a constant — that is what lets a `HERCSEG=`
 test build (§39.9) flow through to the app, and without it
 `tools/hercshot.py` could never see an fsx frame; id 0 on Hercules is
 segment B000 with 1 page; id 0 on CGA is 4 pages (16KB of card, 4KB per
-80-column page). Mode X's stride is 80 — bytes per *plane* row — with
+80-column page); id 5 on an EGA is **2 pages** where the row says 8. A
+VGA has 64KB a plane and eight 8,000-byte pages fit it; the smallest EGA
+that can set the mode at all has 16KB a plane, which holds two, and the
+kernel does not carry the card's memory size past `vid_detect` — so the
+field is the number that is true of every EGA rather than of the one in
+front of it (`VID_EGA` itself is 128KB or more, §39.1, so the two are
+always there). Mode X's stride is 80 — bytes per *plane* row — with
 3 pages and `FSI_BPP` = 8: the four-pixels-per-address planar layout is
 what the unchaining buys, and the pages with it.
 
@@ -118194,7 +118222,7 @@ offsets.
 `fsx_page` (slot 0x01CF) — in AL = a page index; out CF=0 with that page on
 the glass, CF=1 refused with nothing written. Bracket-only, exclusive task
 only, and only in a **graphics** mode that offers more than one page: Mode X
-(3) and Hercules (2).
+(3), mode 0Dh (`FSXM_VGA0D`: 8 on a VGA, 2 on an EGA) and Hercules (2).
 
 **§53.4 has published `FSI_PAGES` since it was written and nothing could act
 on it.** The field says 3, 2, 4 or 8 depending on the mode, and the mechanism
@@ -118202,6 +118230,17 @@ behind each of those numbers is different in kind:
 
 - **Mode X** moves the CRTC start address, in bytes, through 3D4h index
   0x0C/0x0D.
+- **Mode 0Dh** moves the same register pair, on a VGA and on an EGA alike
+  (an EGA's CRTC is at 3D4h in its colour modes, and its vertical retrace
+  is 3DAh bit 3, the VGA's own). **Page n is at byte offset n × 8,000 in
+  each plane** — `FSI_STRIDE` × `FSI_H`, this table's own convention and
+  Mode X's, NOT the BIOS's 2000h a page (`int 10h AH=05h`), which is why the
+  low byte of the start address is written as well. The refusal is past
+  the **VGA's** eight: an EGA is told 2 in `FSI_PAGES` and is not held to it
+  here, a package being trusted with its own page index (§34.11.1) — what
+  page 2 shows on an EGA is whatever that card's memory holds (four pages
+  fit a 128KB card, eight a 256KB one, and past the plane the address
+  wraps).
 - **A Hercules does not move the start address at all.** Its second page is
   bit 7 of the display-mode register at 3B8h — and that bit does nothing
   until bit 1 of the configuration register at 3BFh allows it, which
@@ -118248,7 +118287,41 @@ kernel spends no resident byte on a page only a flipping app reads. So page
 1 holds whatever the LAST program to flip left there, and an app that
 spends it initialises it, as every page-flipping consumer here does
 (WireBall's court on every page; the Video Player's black, §98.3.8.3).
-Mode X has no such page: its arm clears all 256KB.
+Mode X has no such page: its arm clears all 256KB. **Mode 0Dh is the
+BIOS's mode set and the BIOS's clear** - every VGA and EGA BIOS met so far
+clears the whole of the planes, but that is the ROM's behaviour and not this
+contract's, so a flipping app paints every page it will show before the
+first flip, exactly as on a Hercules. The start address is 0 after the mode
+set: page 0 is on the glass until the first call says otherwise.
+
+**WHERE THE CODE IS** (§2.10.9). The start-address arm - Mode X's and mode
+0Dh's, one body - is in the VGA rung on kern_big and kern_emu, entered from
+`fsx_page` on `[fsx_cur]` = 8 or 5 alone: ids `fsx_capstab` gives to a VGA, an
+EGA or a VESA display and to nothing else, and `[fsx_cur]` is written only by
+an `fsx_mode` call that passed that table. A machine with neither card can
+therefore not reach it, and `tests/vgarefs.txt` registers the door
+(`fsx_page_v`). kern_mega has no rung to slide and keeps the arm in `.text`;
+kern_small has no ids 5-8 and assembles no arm at all, so there
+`fsx_page` is the Hercules flip and a refusal.
+
+**What mode 0Dh's flip and the EGA's row cost, in bytes by symbol span**
+(build 2e22671 + this change; `tools/kernsize.py`'s section sums agree):
+
+| kernel | `fsx_mode` | `fsx_page` (`.text`) | `fsx_page_v` | resident |
+|---|---|---|---|---|
+| kern_big, kern_emu | 213 → 223 | 82 → 78 | 26, in `.vga` | **+32** on a VGA or EGA machine (`.text` +6, `.vga` +26); **+6** where `.cold` slid over the rung |
+| kern_mega | +10 | 82 → 98 (the arm inline) | – | **+26** of `.text`, conventional |
+| kern_small | 0 | 71 → 44 | – | **−27**: Mode X's arm was assembled there, for a mode no row of its caps table offers |
+
+The 10 in `fsx_mode` is the EGA's page-count fixup (the id and the kind as
+one word compare, then a `SKIPF2` into the shared store). `fsx_page`'s
+`.text` half is the door - two exact compares with the page size and count
+loaded beside them - and the rung holds the multiply and the two CRTC
+writes. `tests/page0d/` (`make page0d`) is the package that shows it: SEEN
+on MartyPC's `os8088_xt_vga` (FSI_PAGES 8) and on 86Box's IBM EGA in an XT
+(`xt_ega`, FSI_PAGES 2) - page 0 and page 1 each whole, flipped both ways,
+page 8 refused, and the desktop back in mode 12h / mode 10h after it - and
+on kern_mega, 86Box's 286 with a VGA (`at286_vga`), the same.
 
 **TANK ATTACK (§85) is the consumer that asked for it**, and it is the first
 thing in this tree to page-flip at all. Its Mode X backend draws into the
@@ -242663,12 +242736,15 @@ shadow-plus-dirty-span backend TANK ATTACK established (§85.3, §85.3.1): one
 is drawn in a 640x200 box centred at (40,74) on Hercules, with horizontal pixel
 doubling.
 
-**EGA is not a fourth backend.** `kernel/fsx.inc:117` gives the EGA row
-`0x000F` — the CGA-compatible modes only — so mode 0Dh has no `FSXM_*` id
-there and an EGA machine runs the CGA raster. Adding `FSXM_VGA0D` to that row
-is a kernel change (§39.24) and is deliberately outside this port's scope; the
-Mode row states the fact, greyed on the same `fsx_caps` bit that `fsx_mode`
-would refuse on (§47).
+**EGA is not a fourth backend.** When this port was written
+`kernel/fsx.inc`'s EGA row was `0x000F` — the CGA-compatible modes only — so
+mode 0Dh had no `FSXM_*` id there and an EGA machine ran the CGA raster.
+**The row is `0x02F` now** (§53.4: the kernel offers an EGA mode 0Dh, with no
+DAC behind it), **and the EGA still runs the CGA raster**: the level palettes
+are DAC values, so `lem_probe_mode` takes bit 5 off an EGA's answer and the
+Mode row states the fact, greyed on the bit Play reads (§47). An EGA backend —
+the VGA raster with the sixteen palette registers loaded instead of the DAC —
+is this port's to add, and that mask is the one line that then goes.
 
 Colour on the two paletteless adapters is by **colour CLASS**, and WHICH WAY
 ROUND is the whole of it: the level's palette is **0..7 the lemmings' and the

@@ -1019,7 +1019,8 @@ int os88_fsx_wait(int kind);                     /* ...and it is the PRESENT
 #define OS88_FSXM_CGA320 2
 #define OS88_FSXM_CGA640 3                       /* 640x200x2   CGA/VGA */
 #define OS88_FSXM_HERC   4                       /* 720x348     HERC */
-#define OS88_FSXM_VGA0D  5
+#define OS88_FSXM_VGA0D  5                       /* 320x200x16  VGA, EGA (no
+                                                  * DAC there, 2 pages) */
 #define OS88_FSXM_VGA13  6                       /* 320x200x256 VGA */
 #define OS88_FSXM_VGA12  7
 #define OS88_FSXM_MODEX  8
@@ -1055,7 +1056,10 @@ int os88_fsx_page(int page);                     /* show FSI_PAGES' page n,
                                                   * waited for (53.10): 0 =
                                                   * on the glass, -1 = no
                                                   * bracket, no mode, or one
-                                                  * page */
+                                                  * page. Mode X 3, mode 0Dh
+                                                  * 8 (2 on an EGA), HERC 2;
+                                                  * page n is at n * stride *
+                                                  * height in each plane */
 int os88_fsx_surf(struct os88_rect *r);          /* the rect the bracket
                                                   * OWNS (53.7.1), inclusive
                                                   * like every rect here - on

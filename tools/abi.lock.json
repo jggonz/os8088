@@ -1,6 +1,6 @@
 {
  "DRV_VER": {
-  "fingerprint": "e024ec91613c799863d00ac0569796518ec3a44b8cbadc6f39eaf606fa07f33d",
+  "fingerprint": "1942979fd0febf3efa9b2d83029a59813ab4ab6ccf3693fe33974189e813691f",
   "version": 14
  },
  "HD_ABI_VER": {
@@ -8,7 +8,7 @@
   "version": 9
  },
  "PKG_FMT": {
-  "fingerprint": "95d961fa85f235588ed6ab24c8d7f7a72b6a2f044570383aba42c1867ebb850e",
+  "fingerprint": "220862f6f4e851739613c9215615f3b855e7c626decf501829b61811ae0d4ba2",
   "version": 13
  },
  "VX_ABI_VER": {
@@ -2710,34 +2710,6 @@
    "to": 14
   },
   {
-   "fingerprint": "ffc9352855bfc92b664aa6cb534789f1ecd6cf46722b82259eb784c4c0b023aa",
-   "from": 13,
-   "guard": "PKG_FMT",
-   "reason": "OSAPI_DECOMP takes DI as a preset dictionary's length (SPEC.md 20.13.3, 20.12.7.7): a contract widened, DI = 0 means what it always did, so everything built before still runs; an older kernel refuses DI != 0",
-   "to": 13
-  },
-  {
-   "fingerprint": "e44efa1e550d2010b626de01cdab7d26134a7bf84d9cf2db16124c5f8021051c",
-   "from": 14,
-   "guard": "DRV_VER",
-   "reason": "OSAPI_DECOMP takes DI as a preset dictionary's length (SPEC.md 20.13.3, 20.12.7.7): a contract widened, DI = 0 means what it always did, so everything built before still runs; an older kernel refuses DI != 0",
-   "to": 14
-  },
-  {
-   "fingerprint": "f648f0ba33aa0884315ebbcfddbee0adc3505355b16c0eb7dee39fa2408dbb9d",
-   "from": 13,
-   "guard": "PKG_FMT",
-   "reason": "merge of bounce-bonanza's OSAPI_DECOMP preset-dictionary contract (SPEC.md 20.13.3) with elendilon's ZIP and WALL equates (SPEC.md 138, 136.12.4): both no-bump changes, together still nothing built before stops running, no bump",
-   "to": 13
-  },
-  {
-   "fingerprint": "cdecb987cfd1f13c03de90581dd89f14bf96c500a90f2be4f018ca803f5d899d",
-   "from": 14,
-   "guard": "DRV_VER",
-   "reason": "merge of bounce-bonanza's OSAPI_DECOMP preset-dictionary contract (SPEC.md 20.13.3) with elendilon's ZIP and WALL equates (SPEC.md 138, 136.12.4): both no-bump changes, together still nothing built before stops running, no bump",
-   "to": 14
-  },
-  {
    "fingerprint": "f0a2e7bf50a6d6c36c11beece165c120d8a4b7ce138616bf35bf5001ab9f80e7",
    "from": 13,
    "guard": "PKG_FMT",
@@ -2806,6 +2778,48 @@
    "guard": "HD_ABI_VER",
    "reason": "Merge of PR #446 with main: HD_ABI_VER 9 (main's 8 is HDT_INIT's split code/data segments, 117.11.4; the PR's HSV_DETECT verb 14, 52.13.5.2, takes 9). DRVM_CEIL_NET/_NET_PCI re-derived for ETHER.DRV's RTL8139 backend (SPEC.md 72.25); nothing built before stops running, so PKG_FMT and DRV_VER do not move",
    "to": 9
+  },
+  {
+   "fingerprint": "6c888f021be86c261c8ca8203af9156be955f627fbbbfa7434fcc1874530695a",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "OSAPI_FSX_PAGE flips FSXM_VGA0D (mode 0Dh: page n at n*8000 in each plane) and the EGA is offered that mode; contract comments only, no cell moved and nothing built before stops running (SPEC.md 53.4, 53.10)",
+   "to": 13
+  },
+  {
+   "fingerprint": "de321679a964b3bf7ec5ff97443c6b37b70d1e3f9356ef279e7e679a5d16d58b",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "OSAPI_FSX_PAGE flips FSXM_VGA0D (mode 0Dh: page n at n*8000 in each plane) and the EGA is offered that mode; contract comments only, no cell moved and nothing built before stops running (SPEC.md 53.4, 53.10)",
+   "to": 14
+  },
+  {
+   "fingerprint": "ffc9352855bfc92b664aa6cb534789f1ecd6cf46722b82259eb784c4c0b023aa",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "OSAPI_DECOMP takes DI as a preset dictionary's length (SPEC.md 20.13.3, 20.12.7.7): a contract widened, DI = 0 means what it always did, so everything built before still runs; an older kernel refuses DI != 0",
+   "to": 13
+  },
+  {
+   "fingerprint": "e44efa1e550d2010b626de01cdab7d26134a7bf84d9cf2db16124c5f8021051c",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "OSAPI_DECOMP takes DI as a preset dictionary's length (SPEC.md 20.13.3, 20.12.7.7): a contract widened, DI = 0 means what it always did, so everything built before still runs; an older kernel refuses DI != 0",
+   "to": 14
+  },
+  {
+   "fingerprint": "f648f0ba33aa0884315ebbcfddbee0adc3505355b16c0eb7dee39fa2408dbb9d",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "merge of bounce-bonanza's OSAPI_DECOMP preset-dictionary contract (SPEC.md 20.13.3) with elendilon's ZIP and WALL equates (SPEC.md 138, 136.12.4): both no-bump changes, together still nothing built before stops running, no bump",
+   "to": 13
+  },
+  {
+   "fingerprint": "cdecb987cfd1f13c03de90581dd89f14bf96c500a90f2be4f018ca803f5d899d",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "merge of bounce-bonanza's OSAPI_DECOMP preset-dictionary contract (SPEC.md 20.13.3) with elendilon's ZIP and WALL equates (SPEC.md 138, 136.12.4): both no-bump changes, together still nothing built before stops running, no bump",
+   "to": 14
   },
   {
    "fingerprint": "8de21f6a837527a0caf1a7ac3f917af03f1ade249e9d7a6e83ea439fa97cb0ce",
@@ -3078,6 +3092,20 @@
    "from": 14,
    "guard": "DRV_VER",
    "reason": "Music Wire leaves the OS disks for The Wire (SPEC 147.9/147.10): the desktop NETWORK link and OSAPI_NET_MARK (#505) are withdrawn. No bump: only ETHER.DRV, rebuilt with the kernel, ever set the mark, and a row that still carried 'N' is stored as 0 - an ordinary link.",
+   "to": 14
+  },
+  {
+   "fingerprint": "220862f6f4e851739613c9215615f3b855e7c626decf501829b61811ae0d4ba2",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "replayed onto main's squash (elendilon-next): the Regulus branch's SDK beside main's, recomputed; nothing built before stops running, no bump",
+   "to": 13
+  },
+  {
+   "fingerprint": "1942979fd0febf3efa9b2d83029a59813ab4ab6ccf3693fe33974189e813691f",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "replayed onto main's squash (elendilon-next): the Regulus branch's SDK beside main's, recomputed; nothing built before stops running, no bump",
    "to": 14
   }
  ]

@@ -56,6 +56,13 @@ cur_saveu             cur_put_1 / cur_move_1: VIDEXTM VX_CURPUT / VX_CURMOVE, [v
 cur_draw              cur_put_1 / cur_move_1: VIDEXTM VX_CURPUT / VX_CURMOVE, [vid_planes] = 4
 cur_restoreu          cur_get_1 / cur_move_1: VIDEXTM VX_CURGET / VX_CURMOVE, [vid_planes] = 4
 
+# --- fsx_page's start-address arm (fsx.inc) ---------------------------------
+# Mode X's and mode 0Dh's page flip. [fsx_cur] is stored only by an fsx_mode
+# call that passed fsx_capstab, which gives ids 5..8 to VID_VGA, VID_EGA and
+# VID_VESA alone - and 0xFF, its resting value on every machine, is neither
+# (the door is two exact compares)
+fsx_page_v            fsx_page: [fsx_cur] = 8 or 5 exactly, ids only a VGA, an EGA or a VESA display can set
+
 # --- icons (icons.inc) --------------------------------------------------------
 ico_core_v            ico_core: VIDEXTM VX_ICON, [vid_planes] = 4
 gfx_scroll_v          gfx_scroll: [vid_planes] = 4 (below 4 is the mono copy, above it the driver)
