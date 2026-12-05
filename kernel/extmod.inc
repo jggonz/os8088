@@ -2071,12 +2071,12 @@ ext_refuse:                     ; a knob-compiled-out cut: CF = 1, the drop
 ; ext_e_menu - EXT_MENU (SPEC.md 12.4): a dropped menu on the display under
 ;              its anchor. UNGATED; CF IN is the selector, EXT_STRADS' shape:
 ;
-;   CF = 0 in: menu_popup's clamp - AX = the menu's width, BX = CX = the
+;   CF = 1 in: menu_popup's clamp - AX = the menu's width, BX = CX = the
 ;          anchor x, DX = the anchor y, [menu_cnt] its items. Out CF = 0,
 ;          BX/DX = x1/y1 shifted wholly onto the display holding the anchor
 ;          (the primary for a point in the dead zone, 39.2.1), SI = the
 ;          width, AX and CX kept
-;   CF = 1 in: menu_item_xor's highlight - AX..DX = the rect, virtual. Out
+;   CF = 0 in: menu_item_xor's highlight - AX..DX = the rect, virtual. Out
 ;          CF = 0, the XOR drawn on each display it touches (the menu is on
 ;          one, so that is one), every register kept
 ;
@@ -2093,7 +2093,9 @@ ext_refuse:                     ; a knob-compiled-out cut: CF = 1, the drop
 ; they cost a one-display machine is mod_gone's few dozen clocks.
 ; -----------------------------------------------------------------------------
 ext_e_menu:
-    jc .xor                     ; (read before anything writes CF)
+    jnc .xor                    ; (read before anything writes CF; CF = 0
+                                ; is the highlight, whose caller has it 0
+                                ; already - size pass vsp1, -1 resident)
     call ext_one
     jb .r                       ; CF = 1: one display
     push ax

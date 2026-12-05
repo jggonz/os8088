@@ -6454,8 +6454,8 @@ EXT_YLOW    equ 11              ; ui_ylow's arm, behind its caller's gate
                                 ; (12 and 13 are the seam cuts, font.inc and
                                 ; vga12.inc: the last two entries)
 EXT_FRAME   equ 16              ; CGA window fringe or a clipped save-under
-EXT_MENU    equ 17              ; menu_popup's clamp (CF = 0 in) and
-                                ; menu_item_xor's highlight (CF = 1 in) on
+EXT_MENU    equ 17              ; menu_popup's clamp (CF = 1 in) and
+                                ; menu_item_xor's highlight (CF = 0 in) on
                                 ; the display under the menu (SPEC.md 12.4)
 %macro EXTCALL 1
     call far [EXFP + %1*4]

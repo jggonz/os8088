@@ -27727,7 +27727,7 @@ several rects. So `wm_su_band` walks each fragment (§11.96.11.1) in row
 |---|---|
 | a band | rows of ONE fragment: its image (`rows × bytes-a-row × depth`, the same arithmetic `gfx_save` writes), then §11.96.2's two edge-scratch columns for **its own** rows (`2 × rows × depth`) |
 | where it goes | back to back in a **64KB window** of the claim, the first starting at `WSU_IMG`, just past the header — and **never across the end of a window**: a band is cut to the rows that fit what is left, and the rest start the next window at byte 0 |
-| a window | the claim's segment + `1000h` paragraphs per window (`wm_su_bes`). On kern_mega in protected mode the claim is a RUN of LDT selectors whichever heap it came from (below), so a window is its first selector + 8 per window - `OSAPI_MEM_HUGE`'s step (§50.3.5). One LDT entry per window past the first, freed with the claim |
+| a window | the claim's segment + `1000h` paragraphs per window (`wm_su_band`'s tail). On kern_mega in protected mode the claim is a RUN of LDT selectors whichever heap it came from (below), so a window is its first selector + 8 per window - `OSAPI_MEM_HUGE`'s step (§50.3.5). One LDT entry per window past the first, freed with the claim |
 | its size | 64KB a window before the last, plus the last's bytes rounded up to a KB; asked for exactly that |
 
 The primitives, the sub-rect restore (§5.8) and the edge merge learned
@@ -27774,7 +27774,7 @@ refuses (no room after its own shed, no run of LDT entries) the claim is
 conventional, and past 64KB `mega_hugec` - `OSAPI_MEM_HUGE`'s own
 conventional arm - makes it a run too, freed and rebased with the claim
 (`mega_mpfreef`, `mega_mpmovef`); no run of LDT entries free, and the claim
-goes back and the window draws. So `wm_su_bes` knows one shape: a step of 8
+goes back and the window draws. So `wm_su_band`'s ES knows one shape: a step of 8
 in protected mode, `1000h` paragraphs in real mode.
 
 The same entry is the read-ahead store's door (`dsk_rah_wanthi`) and
@@ -27786,9 +27786,9 @@ pool's first.
 
 **Cost, measured as routine spans (`tools/os88rdiff.py kernel`): `.text`
 +36 on kern_big, +48 on kern_small, +48 on kern_mega**, all resident - the
-walk, `wm_su_b0`, `wm_su_band`, `wm_su_bes` and one more cell, against
+walk, `wm_su_b0`, `wm_su_band`, `wm_su_bes` (written into `wm_su_band` since; size pass vsp1) and one more cell, against
 `wm_su_bytes`, `wm_su_scrset` and the two fragment loops they replace.
-kern_mega's `.text` is kern_big's plus `wm_su_bes`'s step; above 1MB, where
+kern_mega's `.text` is kern_big's plus that ES's step; above 1MB, where
 kern_mega spends no conventional byte, `.cold` is +94 (`mega_hugekf` as it was then, the
 arm's conventional run and its callers' KB) and `.mega` -112 (`mega_hiclaim`
 gone). Two of those bytes keep every routine after them at its parity on a
@@ -29658,16 +29658,18 @@ A popup MAY sit over the dock strip (§30) — the save-under puts it back.
 in virtual coordinates - so a right-press on a window on display 1 dropped
 its menu at the primary's right edge (qa-ext D1, on every pair: VESA,
 mode 12h and the Hercules alike). So on `kern_big` `menu_popup` first asks
-EXTD.DRV's `EXT_MENU` (CF = 0 in), which shifts the rect wholly onto the
+EXTD.DRV's `EXT_MENU` (CF = 1 in), which shifts the rect wholly onto the
 display holding the anchor - x into `[VX, VX + CW - width]`, y into
 `[max(VY, MBAR_H), VY + CH - height]`, the primary for a point in the dead
 zone (§39.2.1) - so a menu never straddles a seam and its save-under is one
-display's. The same entry with CF = 1 in draws `menu_item_xor`'s highlight,
+display's. The same entry with CF = 0 in draws `menu_item_xor`'s highlight,
 which is VRAM-direct (`vga_xor_fill_vram`, below every display hook), through
 `gfx_disp_run` - GFXDISP's second arm by hand - so it lands on the display
 the menu is on. One display answers `mod_gone`'s CF = 1 and the old bodies
-run byte for byte; the resident cost is the two call sites, `clc`/`stc` +
-`EXTCALL` + `jnc`, 14 bytes of `.text` and the slot's 4 of `.bss`, and the
+run byte for byte; the resident cost is the two call sites, `stc` +
+`EXTCALL` + `jnc` and `EXTCALL` + `jnc` (the highlight's CF = 0 is what the
+cell's row arithmetic leaves: size pass vsp1), 13 bytes of `.text` and the
+slot's 4 of `.bss`, and the
 entry is 101 bytes of EXTD.DRV's image. The arrow is hidden while a menu is
 held on EVERY display - the bar's pull-downs included - which is the
 lock's, not this clamp's. Rows: `vesaext2` (leg 4b).
@@ -87258,7 +87260,7 @@ every register kept (§2.8.1) — and every call site is either behind a
 | 14 | `EXT_B1CUT` — `ext_b1cut`, §39.14.7.3's band row cut | `gfx_blit1_x`, GATED (`[vid_ndisp]` > 1, `vid_span_wh` refused) | never reached; CF = 1 (Right, or no crossing row) is §5.4.2 step 4's per-column path |
 | 15 | `EXT_SCUT` — `ext_scut`, §39.14.7.4's scroll cut | `gfx_scroll`, UNGATED (a refusal) | CF = 1, every register kept: the refusal stands and the caller repaints |
 | 16 | `EXT_FRAME`, bounds for a window frame or save-under on two displays | `wm_frame_left` (CF clear), `wm_su_vset` (CF set), both gated | the single-display painter and bounds check run locally |
-| 17 | `EXT_MENU` — `ext_e_menu`: CF = 0 in, a popup's rect shifted onto the display under its anchor; CF = 1 in, a menu item's XOR highlight through each display it touches (§12.4) | `menu_popup` (CF = 0), `menu_item_xor` (CF = 1), UNGATED (a press, an item crossed) | CF = 1, every register kept: the primary's clamp and the VRAM-direct XOR run as before |
+| 17 | `EXT_MENU` — `ext_e_menu`: CF = 1 in, a popup's rect shifted onto the display under its anchor; CF = 0 in, a menu item's XOR highlight through each display it touches (§12.4) | `menu_popup` (CF = 1), `menu_item_xor` (CF = 0), UNGATED (a press, an item crossed) | CF = 1, every register kept: the primary's clamp and the VRAM-direct XOR run as before |
 
 `mod_init_x` rests the slots on `mod_gone` before `wm_init`, which is before
 the first of these can run; the early `vid_disp_init` in `kmain_o`, before
