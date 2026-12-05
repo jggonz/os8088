@@ -76,6 +76,15 @@ def check(ok, what, **kw):
         fails.append(what)
 
 
+def shot(m, path):
+    """The card's rendering as a PNG, for the eye (the assertions are reads)."""
+    try:
+        w, h, rgb = m.fbuf()
+        M.write_png_rgb(path, w, h, rgb)
+    except Exception as e:                       # noqa: BLE001 - not a check
+        print("shot %s: %s" % (path, e))
+
+
 def u8(m, name):
     return m.read(m.sym(name), 1)[0]
 
@@ -131,7 +140,7 @@ def call_near(m, name, **in_regs):
             "flags")
     m.cmd(cmd="park", cs=geom.KERNEL_SEG, ip=m.sym(name) - (geom.KERNEL_SEG << 4))
     for r in regs:
-        m.setreg(r, in_regs.get(r, saved[r]))
+        m.setreg(r, in_regs.get(r, saved[r] & ~0x200 if r == "flags" else saved[r]))
     m.setreg("ds", geom.KERNEL_SEG)
     sp = (saved["sp"] - 2) & 0xFFFF
     m.setreg("sp", sp)
@@ -140,12 +149,10 @@ def call_near(m, name, **in_regs):
     m.run()
     assert m.wait_stop(30) == "breakpoint", name + " never returned"
     out = m.regs()
-    for r in regs:
-        m.setreg(r, saved[r])
-    m.cmd(cmd="park", cs=saved["cs"], ip=saved["ip"])
-    for r in regs:
-        m.setreg(r, saved[r])
-    m.run()
+    for r in regs:                      # the stop IS the return address, so
+        m.setreg(r, saved[r])           # CS:IP is already where we left it
+    m.bp_exec()                         # ...and the set is cleared, or the
+    m.run()                             # next stop reads as a hang
     return out
 
 
@@ -184,7 +191,7 @@ def blank(ui, eq, VID_MCGA):
     lit1 = glass_ink(m)
     check(lit1 > 2000, "vid_unblank_kind: the desktop is back on the glass",
           lit=lit1)
-    m.shot(os.path.join(SHOTS, "mcga-unblanked.png"))
+    shot(m, os.path.join(SHOTS, "mcga-unblanked.png"))
 
 
 def glass_ink(m):
@@ -221,7 +228,7 @@ def mode6_and_back(ui, eq, VID_MCGA):
     check((u16(m, "vid_w"), u16(m, "vid_h")) == (640, 200),
           "...mode 6 is 640 x 200", got=(u16(m, "vid_w"), u16(m, "vid_h")))
     check(u8(m, "vid_mono") == 1, "...and 1bpp")
-    m.shot(os.path.join(SHOTS, "mcga-mode6.png"))
+    shot(m, os.path.join(SHOTS, "mcga-mode6.png"))
     slot = avail_slot(u8(m, "vid_avail"), VID_MCGA)
     for _ in range(3):
         dispcp.set_primary(m, mo, S, settle, slot)
@@ -233,6 +240,15 @@ def mode6_and_back(ui, eq, VID_MCGA):
     check((u16(m, "vid_w"), u16(m, "vid_h")) == (640, 480),
           "...640 x 480 again", got=(u16(m, "vid_w"), u16(m, "vid_h")))
     check(u8(m, "vid_planes") == 1, "...[vid_planes] = 1")
+    # the card re-times at the mode set and its rendered frame follows by a
+    # frame or two: wait for the raster to be 640x480 again, then compare
+    try:
+        M.until(m, lambda mm: mm.fbuf()[:2] == (640, 480),
+                "the card's raster to be 640x480 again", poll=0.05, guest=5.0)
+    except M.MartyError:
+        pass
+    check(m.fbuf()[:2] == (640, 480), "the card's raster is 640x480 again",
+          got=m.fbuf()[:2])
     v = vram(m)
     bad, first, pol = glass_equals_vram(m, v)
     check(bad == 0, "the desktop is redrawn: the glass equals the framebuffer "
@@ -240,7 +256,7 @@ def mode6_and_back(ui, eq, VID_MCGA):
     check(sum(bin(b).count("1") for b in v) > 2000,
           "...and it is not blank")
     dispcp.close_panel(m, mo, S, settle)
-    m.shot(os.path.join(SHOTS, "mcga-back.png"))
+    shot(m, os.path.join(SHOTS, "mcga-back.png"))
 
 
 def main():
@@ -304,7 +320,7 @@ def main():
               "the menu bar (rows 0..%d) carries both colours" % (MBAR_H - 1))
         check(sum(bin(b).count("1") for b in v) > 2000,
               "the desktop is not blank (ink in the framebuffer)")
-        m.shot(os.path.join(SHOTS, "mcga-desktop.png"))
+        shot(m, os.path.join(SHOTS, "mcga-desktop.png"))
 
         # ---- 4. a window
         print("4. a Disk window", flush=True)
@@ -312,19 +328,20 @@ def main():
         ui.still()
         x, y, ww, hh = ui._rect(w.i)
         v = vram(m)
+        # mode 11h: a SET bit is white, so the frame's black ink is bit 0
         top = [bit(v, xx, y) for xx in range(x, x + ww)]
         left = [bit(v, x, yy) for yy in range(y, y + hh)]
-        check(all(top) or sum(1 - t for t in top) <= 2,
-              "the window's top edge is ink all along %d px" % ww,
-              rect=(x, y, ww, hh), unlit=sum(1 - t for t in top))
-        check(sum(left) >= hh - 2, "...and its left edge, %d rows" % hh,
-              unlit=hh - sum(left))
+        check(sum(top) <= 2,
+              "the window's top edge is black ink all along %d px" % ww,
+              rect=(x, y, ww, hh), white=sum(top))
+        check(sum(left) <= 2, "...and its left edge, %d rows" % hh,
+              white=sum(left))
         inner = [bit(v, xx, yy) for yy in range(y + 24, y + hh - 2)
                  for xx in range(x + 2, x + ww - 2)]
         check(0 < sum(inner) < len(inner),
               "the content area has both colours (icons and ground)",
               ink=sum(inner), of=len(inner))
-        m.shot(os.path.join(SHOTS, "mcga-disk.png"))
+        shot(m, os.path.join(SHOTS, "mcga-disk.png"))
 
         # ---- 5. a menu, and no ghost
         print("5. a menu dropped and closed", flush=True)
@@ -341,17 +358,21 @@ def main():
             M.until(m, lambda mm: u16(mm, "menu_y1") and u8(mm, "menu_dropd"),
                     "the %s menu to drop" % title, poll=0.05, guest=10.0)
             mx0, my0 = u16(m, "menu_x1"), u16(m, "menu_y1")
-            ui.still()
+            # menu_track polls the button, so the UI is never idle while the
+            # menu is down: wait on the framebuffer itself to stop changing
+            M.quiesce(m, lambda: vram(m), guest=0.2,
+                      what="the pull-down to finish drawing")
             down = vram(m)
             changed = [i for i in range(FBLEN) if before[i] != down[i]]
-            rows = sorted({i // 80 for i in changed})
-            check(len(changed) > 100, "the %s menu is on the screen (%d bytes "
-                  "differ from the closed desktop)" % (title, len(changed)))
-            check(rows and rows[-1] > my0 and rows[0] >= MBAR_H - 2,
-                  "...and the difference lies under the bar, from the "
-                  "pull-down's top (menu_y1 = %d)" % my0,
-                  rows=(rows[0], rows[-1]) if rows else None)
-            m.shot(os.path.join(SHOTS, "mcga-menu.png"))
+            # the pointer moved from the park to the bar, so the two ends of
+            # the picture differ by it: the pull-down is the part under the bar
+            ph = geom.MENU_ITEM_H * max(len(items), 1) + 4
+            under = [i for i in changed if my0 <= i // 80 < my0 + ph]
+            rows = sorted({i // 80 for i in under})
+            check(len(under) > 100,
+                  "...and the pull-down's own rows (from menu_y1 = %d, %d "
+                  "items) carry it" % (my0, len(items)), differing=len(under))
+            shot(m, os.path.join(SHOTS, "mcga-menu.png"))
             ui.mo.to(*park, l=True)     # off every item
         finally:
             ui.mo._edge(False)
@@ -367,7 +388,7 @@ def main():
         bad, first, pol = glass_equals_vram(m, after)
         check(bad == 0, "...and the glass still equals the framebuffer",
               differing=bad)
-        m.shot(os.path.join(SHOTS, "mcga-after-menu.png"))
+        shot(m, os.path.join(SHOTS, "mcga-after-menu.png"))
 
         mode6_and_back(ui, eq, VID_MCGA)
         if A.detect:

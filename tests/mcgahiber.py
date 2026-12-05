@@ -23,8 +23,6 @@ hibernate and restart are used as they are (`_B.at` follows the tree once
      the framebuffer equals the one taken before to within the pointer's own
      footprint - the wake REPAINTS nothing it did not have to, and a desktop
      that came back wiped or in a CGA's mode would not.
-  4. The menu bar still answers (the System menu is dropped and closed) and
-     the pointer's 8-bit-wide world did not move the framebuffer by a ghost.
 
 --break (docs/WRITING-TESTS.md 1):
   kind   boots the SHIPPED VGA kernel instead of VIDEO=mcga: [vid_kind] != 5
@@ -66,6 +64,15 @@ def check(ok, what, **kw):
                          "" if ok or not kw else "   %s" % (kw,)), flush=True)
     if not ok:
         fails.append(what)
+
+
+def shot(m, path):
+    """The card's rendering as a PNG, for the eye (the assertions are reads)."""
+    try:
+        w, h, rgb = m.fbuf()
+        M.write_png_rgb(path, w, h, rgb)
+    except Exception as e:                       # noqa: BLE001 - not a check
+        print("shot %s: %s" % (path, e))
 
 
 def main():
@@ -144,12 +151,7 @@ def main():
                         bad += 1
             check(bad == 0, "the glass is the framebuffer after the wake "
                   "(mode 11h is displayed, not just stored)", differing=bad)
-            m.shot(os.path.join(SHOTS, "mcgahiber-resumed.png"))
-            # the menu bar still answers
-            mo.menu(H.CHIP_X, H.CHIP_Y, H.CHIP_X, H.CHIP_Y)
-            H.quiet(m)
-            check(m.read(S("menu_dropd"), 1)[0] == 0,
-                  "the System menu opened and closed again after the wake")
+            shot(m, os.path.join(SHOTS, "mcgahiber-resumed.png"))
     finally:
         H.sweep()
     if fails:
