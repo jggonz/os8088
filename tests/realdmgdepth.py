@@ -29,7 +29,7 @@ recompiler jumps from its cache's first block (CS:0010) to its LY tail at
 CS:FC28 that way. On stock QEMU the guest hung in the core with interrupts
 off; it "passed" only while 97011d841's menu overrun happened to leave 0FFh
 bytes 64KB under the cache, a #UD whose 16-bit IRET put IP right again.
-
+"""
 import os
 import sys
 import time
