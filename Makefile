@@ -23653,6 +23653,44 @@ $(BUILD)/wireball360.img: $(BUILD)/wireball.o88 apps/wireball/README.TXT tools/o
 wireballtest: wireballdisk $(IMG)
 	python3 tests/wireball.py
 
+# ---- Regulus Run (docs/REGULUS-SPEC.md, docs/plans/REGULUS-PLAN.md) ----
+# REGULUS.O88 is a SPINE and its MODULES: regulus.bin is the primary - the
+# identity, the fullscreen bracket, the module manager - and every module is a
+# separately assembled part of the same file, a lazy row the spine reads into
+# a fixed slot of its launch claim. $(RRMODS) is the modules IN THE ORDER OF
+# the lazy rows of regulus.asm's part table (and its rr_mdir): a new module is
+# a name here, a row and a directory line there.
+#
+# tools/rrbudget.py IS THE WALL THIS ARCHITECTURE EXISTS TO AVOID (overall
+# plan 4.6): it prints every module's image + bss against its slot on every
+# build and FAILS at 90%, at a spine over 12KB, at an ABI that differs from
+# the spine's, and at a module that calls the kernel.
+#
+# ON DEMAND: not in `all`, on no shipped disk. The game lives on a disk of its
+# own, in the four geometries (overall plan 13).
+#> [Applications] regulus :: REGULUS.O88, Regulus Run's spine and modules, with the module budget table (docs/REGULUS-SPEC.md)
+#> [Applications] regulusdisk :: its own floppies, regulus{,720,120,360}.img
+.PHONY: regulus regulusdisk
+RRMODS := rrvid rrtest rrstub
+RRMODBINS := $(RRMODS:%=$(BUILD)/%.bin)
+regulus: $(BUILD)/regulus.o88
+$(BUILD)/regulus.bin: apps/regulus/regulus.asm apps/regulus/rrabi.inc apps/os88api.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88real.inc apps/os88pinto.inc | $(BUILD)
+	$(NASM) -f bin -w+error -I apps/ -I apps/regulus/ -l $(BUILD)/regulus.lst -o $@ $<
+$(RRMODBINS): $(BUILD)/%.bin: apps/regulus/%.asm apps/regulus/rrabi.inc apps/os88api.inc | $(BUILD)
+	$(NASM) -f bin -w+error -I apps/ -I apps/regulus/ -l $(BUILD)/$*.lst -o $@ $<
+$(BUILD)/regulus.o88: $(BUILD)/regulus.bin $(RRMODBINS) tools/rrbudget.py tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP)
+	python3 tools/rrbudget.py --spine $(BUILD)/regulus.bin $(RRMODBINS)
+	$(OS88PKGB) $< -o $@ $(addprefix --part ,$(RRMODBINS)) --part-compress $(PKGZBFMT)
+regulusdisk: $(BUILD)/regulus.img $(BUILD)/regulus720.img $(BUILD)/regulus120.img $(BUILD)/regulus360.img
+$(BUILD)/regulus.img: $(BUILD)/regulus.o88 tools/os88disk.py
+	python3 tools/os88disk.py --size 1440 -o $@ $<
+$(BUILD)/regulus720.img: $(BUILD)/regulus.o88 tools/os88disk.py
+	python3 tools/os88disk.py --size 720 -o $@ $<
+$(BUILD)/regulus120.img: $(BUILD)/regulus.o88 tools/os88disk.py
+	python3 tools/os88disk.py --size 1200 -o $@ $<
+$(BUILD)/regulus360.img: $(BUILD)/regulus.o88 tools/os88disk.py
+	python3 tools/os88disk.py --size 360 -o $@ $<
+
 # Native WireBall art is reproducible from the committed imagegen source.
 apps/wireball/art/wbfront.inc: apps/wireball/art/splash-source.png tools/wbfront.py
 	python3 tools/wbfront.py

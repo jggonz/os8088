@@ -262,10 +262,10 @@ rr_main:
     mov [rr_quit], al
     mov [rr_nreq], al
     mov [rr_cross], al
-    call OSAPI_CPU_INFO         ; AH = the feature byte
     mov al, RRDF_BRACKET
-    test ah, CPU_F_PM
-    jz .real
+    mov bx, cs                  ; a package's CS and DS are one paragraph in
+    cmp bx, [rr_sds]            ; real mode (SPEC.md 53.1) and two selectors
+    je .real                    ; in kern_mega's protected mode
     or al, RRDF_PM
 .real:
     and byte [rr_dbg + RRDB_FLAGS], ~(RRDF_BRACKET | RRDF_PM) & 0xFF
@@ -848,6 +848,7 @@ rr_mcall:
     xchg ax, bx
     push word [RRH_VERBS + bx]  ; (the module's DS: its own verb table)
     mov ax, bp
+    cld                         ; a verb is entered with DF = 0
     retf
 .no:
     add sp, 4

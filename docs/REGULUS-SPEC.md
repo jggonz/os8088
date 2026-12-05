@@ -1,0 +1,447 @@
+# REGULUS-SPEC - Regulus Run's binding contract
+
+**Status: Wave 0 (the walking skeleton).** This is the contract between the
+spine and its modules. `apps/regulus/rrabi.inc` is the same contract as
+constants and macros; the two change together, and `RR_ABI` is bumped when
+they do. Until the game merges nothing old is kept: a bump means "rebuild
+everything" (docs/plans/REGULUS-PLAN.md 10.1).
+
+The plans say why: [REGULUS-PLAN.md](plans/REGULUS-PLAN.md) (the whole game,
+section 4 for this architecture) and
+[REGULUS-COMBAT-PLAN.md](plans/REGULUS-COMBAT-PLAN.md) (Phase 1). This file
+says only what is pinned. Cited as `REGULUS-SPEC N`. SPEC.md has no section
+for the game yet.
+
+What is NOT pinned yet, and is reserved for the agents that own it: the
+interiors of STATE, SCENE, TABLES and MODELS, the input word's bits, the
+recording format, the ship stat block and Regulus-16's values.
+
+---
+
+## 1. The pieces
+
+| piece | file | what it is |
+|---|---|---|
+| the SPINE | `apps/regulus/regulus.asm` | segment 0 of `REGULUS.O88`: the identity, the launch claim, the module manager, the services, the one fullscreen bracket and its frame loop, the debug block. The only code that calls the kernel |
+| a MODULE | `apps/regulus/rr*.asm` | one separately assembled part: code and the private data its loops run over, with a header and a verb table. Loaded into a SLOT |
+| a SHARED SEGMENT | - | data only: STATE, SCENE, COMPOSE, TABLES, MODELS |
+| the contract | `apps/regulus/rrabi.inc` | assembled into the spine and every module |
+| the loader | `apps/os88pinto.inc` | `op_into`: one lazy part read and expanded into a segment the caller names (an SDK include, new with this game) |
+| the budget gate | `tools/rrbudget.py` | run by `make regulus` before the package is stitched |
+| the host probe | `tools/rrprobe.py` | reads the debug block and drives its mailbox on MartyPC |
+
+Wave 0's modules: `rrvid.asm` (VID, slot V) and two throwaways,
+`rrtest.asm` (a compose test in slot W2) and `rrstub.asm` (a stub in slot
+X1). Both throwaways are deleted when R3D and DBG land.
+
+## 2. Memory: slots and budgets
+
+Everything is granted **once, at launch**, as the parts standard's carve
+(SPEC.md 20.12): seven slots and five shared segments, every one an
+`OP_ZERO` row of the spine's part table, so launch reads no part and a
+refusal costs no disk and is said in a toast. After launch the game asks the
+kernel for no memory. Rows, in order:
+
+| row | what | KB | constant |
+|---|---|---|---|
+| 0 | slot **V** - `VID` | 16 | `RRS_V` |
+| 1 | slot **W1** - world simulation (`FLT`) | 28 | `RRS_W1` |
+| 2 | slot **W2** - world renderer (`R3D`) | 32 | `RRS_W2` |
+| 3 | slot **M1** - mode module (`SHL`, later `NAV`, `GAL`, ...) | 24 | `RRS_M1` |
+| 4 | slot **S** - `SND` | 12 | `RRS_S` |
+| 5 | slot **X1** - `DBG` | 16 | `RRS_X1` |
+| 6 | slot **X2** - `REC` | 8 | `RRS_X2` |
+| 7 | STATE | 8 | `RRSEG_STATE` |
+| 8 | SCENE | 2 | `RRSEG_SCENE` |
+| 9 | COMPOSE | 16 | `RRSEG_COMPOSE` |
+| 10 | TABLES | 8 | `RRSEG_TABLES` |
+| 11 | MODELS | 16 | `RRSEG_MODELS` |
+| 12.. | the modules, `OP_SEG, OP_LAZY \| OP_COMP \| OP_SELF` | - | - |
+
+The launch claim is **186KB** plus the spine. The ceiling for the whole game
+is 448KB (a budget); the module cache of the overall plan's 4.3 is not built
+yet and is not in that figure.
+
+**A slot's size is its occupant's budget**, and a slot holds one module at a
+time. `tools/rrbudget.py` prints the table on every `make regulus` and fails
+the build when:
+
+- a module's image + bss passes **90%** of its slot (it warns from 75%);
+- a module's IMAGE exceeds its slot less `RR_LOAD_ROOM` (1,536 bytes): the
+  slot is the loader's read buffer (section 7.2);
+- the spine's image + bss passes `RR_SPINE_MAX`, **12KB** (also an `%error`
+  in `regulus.asm`);
+- a module's `abi` differs from `RR_ABI`, or its header is malformed;
+- a module's listing shows a direct far call, which is a kernel cell.
+
+A module that passes 75% is split by the overall plan's 4.7 playbook. The
+spine holds nothing game-specific: a routine that knows what a ship is does
+not go there.
+
+## 3. The five rules a module lives by
+
+1. **No `OSAPI_*`.** Every kernel call is the spine's. A module asks the
+   spine (section 5). `os88api.inc` may be included for constants.
+2. **No module-to-module call.** The spine sequences modules; they meet only
+   in the shared segments. Any module can therefore be absent or replaced.
+3. **Nothing through CS.** No `cs:` override, read or write, anywhere. Under
+   kern_mega's protected mode a module's code and data are two selectors.
+4. **No banked segment.** A segment is read from the context block at the
+   moment of use (`mov es, [rr_ctx + RRC_COMPOSE]`). The spine rewrites
+   every loaded module's block whenever a segment could have changed, and a
+   real-mode bracket on kern_mega changes all of them (section 6).
+5. **No boundary in a loop.** A far call across a boundary is ~280 cycles
+   (derived in docs/plans/completed/WIREARENA-PARTS-PLAN.md). The budget is
+   16 crossings a frame; `RRDB_CROSS` counts them.
+
+## 4. A module
+
+### 4.1 The header (`RRH_*`), at offset 0 of the module's segment
+
+```
++0   db 'RRM1'      magic
++4   db id          RRM_*
++5   db abi         RR_ABI
++6   db slot        RRS_*: the slot it must be loaded into
++7   db nverbs
++8   dw image       bytes of image: exactly the part's length
++10  dw bss         bytes the loader zeroes after the image
++12  dw ds_cell     WRITTEN BY THE SPINE: the module's own data segment
++14  dw ctx         offset of the context block
++16  dw verb...     near offsets, nverbs of them
+```
+
+A module is assembled with `org 0` and no relocation. Its source:
+
+```nasm
+    cpu 8086                        ; in the file itself: t_asmrules reads it
+%include "rrabi.inc"
+    RR_MODULE RRM_VID, RRS_V        ; id, slot
+        RR_VERB vid_init            ; 0 INIT
+        RR_VERB vid_exit            ; 1 EXIT
+        RR_VERB vid_info            ; 2 INFO
+        RR_VERB vid_selftest        ; 3 SELFTEST
+        RR_VERB vid_present         ; 4.. the slot class's verbs
+    RR_VERBS_END                    ; emits rr_ctx, the context block
+    ...code and data...
+my_var  equ rr_image_end + 0        ; bss: an equ chain off rr_image_end
+    RR_MODULE_END 2                 ; bytes of bss
+```
+
+### 4.2 Verbs
+
+Verbs 0-3 are every module's: `RRV_INIT` (after every load; CF=1 refuses and
+the slot is emptied), `RRV_EXIT` (before the slot is reused and when the
+bracket ends), `RRV_INFO` (AX = the module's version word), `RRV_SELFTEST`
+(CF=0 passed).
+
+Verbs from `RRV_FIRST` (4) belong to the **slot class**, not to a module:
+whichever module occupies the slot answers them.
+
+| slot | verb | in | out |
+|---|---|---|---|
+| V | `RRV_V_PRESENT` 4 | - | COMPOSE's dirty list copied to the card |
+| V | `RRV_V_HUD` 5 | - | at most one instrument (nothing in Wave 0) |
+| V | `RRV_V_PICK` 6 | AX = FSX caps mask, DX = `VID_*` kind, CX = attempt | AL = an `FSXM_*` to try; CF=1 no more |
+| V | `RRV_V_SETUP` 7 | DX:SI -> the kernel's `FSI_*` block | `RRC_GEOM` of its own context filled; CF=1 cannot |
+| W1 | `RRV_W1_TICK` 4 | AX = the input word | one simulation tick |
+| W1 | `RRV_W1_FRAME` 5 | - | the SCENE packet written |
+| W2 | `RRV_W2_DRAW` 4 | - | COMPOSE and its dirty list written |
+| M1 | `RRV_M_TICK` 4, `RRV_M_FRAME` 5 | as W1's | a menu or map |
+| S | `RRV_S_SERVICE` 4 | - | a sound tick (not called yet) |
+| X1, X2 | `RRV_X1_TAP`, `RRV_X2_TAP` 4 | AX = an `RRT_*` | - |
+
+Every verb the frame loop calls also receives **DX = the tick counter (low
+word) and CX = the frame counter (low word)**.
+
+### 4.3 The register contract of a verb (binding)
+
+On entry, by FAR call from the spine:
+
+- **DS = the module's own data segment** (its image at DS:0, its bss after).
+- **CS = the module's code segment.** In real mode it equals DS. Under
+  kern_mega's protected mode it is a different selector with the same base.
+- **SS:SP = the UI task's stack, and SS is not DS.** `[bp+n]` addresses the
+  stack; a stack address is never dereferenced through DS. Keep frames
+  small: the stack is the kernel's task stack with the bracket on it.
+- **ES is undefined.** Load it from the context block.
+- AX, CX, DX, SI and DI are the verb's arguments. **BX and BP are not
+  passed** and are undefined.
+- DF = 0, interrupts on.
+
+On exit: `RETF`, with SS:SP as entered and DF = 0. AX and the flags are the
+verb's answer. Every other register, ES included, is the module's to
+clobber; the spine restores its own DS.
+
+A verb never calls a verb, and never changes the mode or loads a module
+itself: it queues a request (`RRSV_MODREQ`, `RRSV_MODEREQ`) that the spine
+carries out between frames.
+
+### 4.4 Calling a module: `rr_mcall` (spine only)
+
+`BL` = a slot, `BH` = a verb; AX, CX, DX, SI, DI pass through. Out: the
+verb's AX and flags; BX, CX, DX, SI, DI, BP and ES are clobbered; DS is the
+spine's again. **CF=1 with AX = `RRE_NOVERB`** when the slot is empty or has
+no such verb, so a stage whose module is absent costs a compare.
+
+It is addressed by SLOT, not by module id (a deviation from the plan's
+wording): the loop's stages are slot-class verbs, and a module id is only
+what the loader is asked for.
+
+The transfer is built as push/push/`RETF`, Wire Arena's `wa_rcall`: the
+verb's offset is read through the module's own DS, the code segment through
+the spine's DS, and nothing through CS.
+
+## 5. The context block and the services
+
+### 5.1 The context block (`RRC_*`, `RRC_SIZE` bytes at `rr_ctx`)
+
+Zeros in the module's image; filled by the spine after a load, after the
+mode set, and first thing inside the bracket.
+
+| offset | field |
+|---|---|
+| `RRC_STATE` 0, `RRC_SCENE` 2, `RRC_COMPOSE` 4, `RRC_TABLES` 6, `RRC_MODELS` 8 | dw: the shared segments |
+| `RRC_SVC` 10 | dd: the spine's service entry (offset, segment) |
+| `RRC_SDS` 14 | dw: the spine's data segment |
+| `RRC_GEOM` 16 | `RRG_SIZE` (32) bytes: the adapter geometry record |
+
+`RRC_SDS` is also how DBG reaches the debug block: `RR_DBG_OFF` in that
+segment.
+
+### 5.2 Services
+
+```nasm
+    RR_SVC RRSV_TONE        ; mov ah, n / push [rr_ctx+RRC_SDS] / call far [rr_ctx+RRC_SVC]
+```
+
+DS must be the module's own at the call. AH is the service number, so a
+byte argument rides in AL. **A service keeps every register but AX and the
+flags.** A service never calls a module.
+
+| n | service | in | out |
+|---|---|---|---|
+| 0 | `RRSV_FREAD` | DS:SI = a NUL 8.3 name, ES:DI = a buffer, CX = its bytes | CF=0 AX = bytes read (the whole file); CF=1 AX = `FERR_*` |
+| 1 | `RRSV_FWRITE` | DS:SI = a name, ES:DI = bytes, CX = count | creates or replaces; CF=1 AX = `FERR_*` |
+| 2 | `RRSV_MODREQ` | AL = a module id, or `RRQ_UNLOAD` \| a slot | queued for the frame's end; CF=1 queue full |
+| 3 | `RRSV_MODEREQ` | AL = a mode row | queued likewise |
+| 4 | `RRSV_TONE` | BX = Hz (0 off), CX = ticks | CF=1 refused |
+| 5 | `RRSV_RAND` | - | AX = a COSMETIC random word (the spine's own generator; never feeds STATE) |
+| 6 | `RRSV_TRACE` | BX = a word | left in `RRDB_TRACE` |
+| 7 | `RRSV_PANIC` | AL = an error | recorded in `RRDB_ERR`; the game leaves the bracket |
+| 8 | `RRSV_QUIT` | - | the game leaves the bracket after this frame |
+
+Files resolve in the folder the game was started from. Files and the tone
+are refused inside a real-mode bracket on kern_mega (section 6).
+
+## 6. The bracket, the loop, and kern_mega
+
+### 6.1 The door and the bracket
+
+The window's Enter key and the Game menu's Fly reach `rr_fly`, **the door**,
+which does before `OSAPI_FSX_RUN` everything a real-mode bracket could not:
+
+1. asks the parts standard for every slot's and shared segment's word
+   (`op_seg`) and every slot's code selector (`op_cseg`);
+2. asks `OSAPI_FSX_CAPS` for the adapter;
+3. loads mode 0's modules from the disk and calls their INIT;
+4. `os88real_prep`: every one of those words' real-mode twin, banked.
+
+Then one bracket: `OSAPI_FSX_RUN` with `FSXF_RATE` (divisor 32,768, 36.41
+Hz) and `FSXF_REAL`, no `FSXL_` list. The rate hook adds its period count to
+one word and does nothing else. Inside, `rr_main`:
+
+1. `os88real_swap`; takes its own CS and DS afresh (SPEC.md 53.2.3);
+   rewrites every loaded module's cells;
+2. video: VID's `PICK` names a mode, the spine sets it with
+   `OSAPI_FSX_MODE`, VID's `SETUP` fills the geometry record and draws; the
+   spine copies that record into every context block;
+3. the frame loop;
+4. on the way out: every loaded module's EXIT, `os88real_swap`, return.
+   **Every slot is empty outside the bracket.**
+
+### 6.2 The frame loop
+
+```
+frame:
+    n = rate periods since the last frame      (none: FSXW_FRAME and retry)
+    n = min(n, RR_TICKCAP = 4)
+    n times:  sample input; tap RRT_TICK_IN; ticks += 1;
+              the mode's TICK stages; tap RRT_TICK_OUT
+    the mode's FRAME stages, tap RRT_STAGE + i after the i'th
+    frames += 1; tap RRT_FRAME_END
+    the mailbox; the queued module and mode requests
+    until quit
+```
+
+A **mode** is a row of the spine's mode table: an occupant per slot (0 =
+leave the slot as it is), a list of TICK stages and a list of FRAME stages,
+each stage a (slot, verb) pair. Wave 0 has one row: VID in V, the compose
+test in W2; stages `W1.TICK` / `W1.FRAME`, `W2.DRAW`, `V.PRESENT`, `V.HUD`.
+
+Wave 0's input is the BIOS key ring, for the spine's two keys: **Esc**
+leaves, **M** loads or unloads slot X1's stub. The input word passed to
+`TICK` is 0 until the sampler lands with the simulation.
+
+### 6.3 kern_mega (the K4 decision)
+
+kern_mega is a shipped kernel and the design includes it. What is decided,
+and what is not yet verified:
+
+- **The bracket asks for real mode** and runs correctly in either. In a
+  real-mode bracket the spine runs in a copy of its region and every claim's
+  word is exchanged for its paragraph by `apps/os88real.inc`; that is why
+  rule 4 forbids a module banking a segment. Where real mode cannot be had
+  (or a word has no real-mode twin) the same bracket runs in protected mode:
+  segments are selectors, a slot's code is entered through its code
+  selector, and nothing is read or written through CS.
+- **A module load inside a real-mode bracket is refused by the kernel**
+  (SPEC.md 53.2.3: `OSAPI_FILE_READ_AT` and `OSAPI_DECOMP` are not in the
+  real-mode table). The load fails cleanly: `RRE_READ` in the debug block,
+  the slot left empty, the game running. **So for now every module a flight
+  needs is loaded at the door**, on every kernel, and that is the rule a
+  mode's row is written to. On kern_big, and in kern_mega's protected-mode
+  bracket, a load inside the bracket works and is what the M key exercises.
+- **The route to loads inside a real-mode bracket** (not built): the module
+  cache of the overall plan's 4.3 filled at the door, expanded by a decoder
+  the spine carries as source (`kernel/lz.inc`), so a load is no kernel call
+  at all. A cache miss can then be read with `OSAPI_FILE_READ_SEQ` by
+  naming `REGULUS.O88` in the bracket's `FSXL_` list.
+- **Also refused in a real-mode bracket**: `RRSV_FREAD`, `RRSV_FWRITE` (a
+  recording is buffered and written after the bracket) and `RRSV_TONE`
+  (`OSAPI_SND_TONE` is not in the table: SND goes through `SOUND.DRV`
+  carried low, decided with the SND wave).
+- The package declares `OS88_HIGH | OS88_HIGHMEM`. The launch claim is over
+  64KB, so it is conventional memory.
+- **Nothing here has run on kern_mega yet.** Its rows are named with the
+  first wave that has a test agent.
+
+## 7. The module manager
+
+### 7.1 Loading
+
+`rr_mload` (AL = a module id) finds the id in the spine's directory
+(`rr_mdir`: id, slot, part row), EXITs the slot's occupant, reads the part
+into the slot with `op_into`, and then checks, in this order: the magic, the
+id, the slot, `image` = the part's length (`RRE_MAGIC`); the abi
+(`RRE_ABI`); image + bss within the slot (`RRE_SIZE`). It zeroes the bss,
+writes `ds_cell` and the context block, and calls INIT (`RRE_INIT` if that
+refuses). A failure leaves the slot empty and the code in `RRDB_ERR`.
+
+### 7.2 `op_into` (`apps/os88pinto.inc`)
+
+`op_self`'s read (SPEC.md 20.12.9.1) without a claim: DS:SI = the part's
+row, DS:DI = the file's name, AL = the table's format, ES = the destination
+segment, DX = its capacity in bytes; out CX = the part's length at ES:0, or
+CF=1 with AX = `OPI_E_*`. The packed stream is read into the top of the
+destination and expanded down onto offset 0, so the destination must hold
+the part's length plus 1,536 bytes. It reads whole sectors (SPEC.md
+18.4.4.2), so it is for kern_big and kern_mega; kern_small is refused at
+launch in words.
+
+### 7.3 Adding a module
+
+1. `apps/regulus/rr<name>.asm`, with `RR_MODULE`; an id in `rrabi.inc` if
+   it is new.
+2. `regulus.asm`: a lazy row at the end of the part table (and the count in
+   `OS88_PARTS_BEGIN`), and a line in `rr_mdir` naming its slot and row.
+3. `Makefile`: its name in `$(RRMODS)`, **in the part table's order**.
+4. A mode row that names it, or a request that loads it.
+
+Nothing else changes, because modules never call each other.
+
+## 8. Video
+
+### 8.1 The geometry record (`RRG_*`, 32 bytes)
+
+Filled by VID at `RRV_V_SETUP`, copied to every module. The simulation
+never reads it.
+
+| offset | field |
+|---|---|
+| 0 `RRG_MODE` | db the `FSXM_*` id; `RRG_NOMODE` (FFh) before a mode is set |
+| 1 `RRG_FMT` | db `RRF_1BPP` 1, `RRF_2BPP` 2, `RRF_PLANAR16` 4 |
+| 2 `RRG_FLAGS` | db `RRGF_FLIP` = presents by page flip (never set yet) |
+| 3 `RRG_GEN` | db bumped at every mode set |
+| 4 `RRG_VSEG` | dw the card's frame buffer segment |
+| 6 `RRG_SW`, 8 `RRG_SH`, 10 `RRG_SSTRIDE` | dw the screen in pixels, card bytes a row |
+| 12 `RRG_VX`, 14 `RRG_VY` | dw the 3D view's origin on the screen, pixels |
+| 16 `RRG_VW`, 18 `RRG_VH` | dw the view, pixels and rows |
+| 20 `RRG_VSTRIDE` | dw COMPOSE bytes a view row |
+| 22 `RRG_FX`, 24 `RRG_FY` | dw focal lengths in pixels; FY/FX is the pixel aspect |
+| 26 `RRG_VXB` | dw the view's origin in card bytes from a row's start |
+| 28 `RRG_BANKS`, 29 `RRG_PAGES` | db |
+
+Wave 0's rows (start values; the combat plan's D3 tunes them):
+
+| adapter | mode | format | view | VSTRIDE | FX, FY |
+|---|---|---|---|---|---|
+| Hercules | `FSXM_HERC` | 1bpp | 448x208 at (136, 16) | 56 | 448, 289 |
+| CGA, EGA | `FSXM_CGA320` | 2bpp | 256x128 at (32, 8) | 64 | 256, 213 |
+| VGA | `FSXM_VGA0D` | planar | 256x128 at (32, 8) | 32 | 256, 213 |
+
+**The planar path is a stub**: one visible page, and COMPOSE read as a 1bpp
+mask written to all four planes. The planar core will draw to the hidden
+page and flip, which needs kernel item K3a; `RRF_PLANAR16` then means "no
+COMPOSE pixels". An EGA takes the CGA row until K3a offers it mode 0Dh.
+
+### 8.2 COMPOSE and the dirty list
+
+```
++0    db nrect                 RRD_NRECT, 0..8
++1    db ndust                 RRD_NDUST, 0..96
++2    8 x (db xb, y, wb, h)    RRD_RECT: x and width in COMPOSE BYTES, y and h in rows
++34   96 x (db xb, y)          RRD_DUST: single bytes
++256  the pixels               RR_COMP_PIX: row y at 256 + y * RRG_VSTRIDE
+```
+
+The renderer **rewrites** the list every frame. VID copies each listed
+rectangle and byte from COMPOSE to the card through a table of card row
+offsets (the bank interleave lives there and nowhere else) and leaves the
+list alone. Coordinates are in the view and are trusted: the renderer is
+ours.
+
+## 9. The debug block, the taps and the mailbox
+
+**64 bytes at offset `RR_DBG_OFF` (96) of the spine's segment**, right after
+the header and the icon, so a host tool finds it through the package's
+window with no symbol map.
+
+| offset | field |
+|---|---|
+| 0 | db `'RRDB'` |
+| 4 `RRDB_ABI`, 5 `RRDB_MODE`, 6 `RRDB_FLAGS`, 7 `RRDB_ERR` | db; flags are `RRDF_BRACKET` 1, `RRDF_DBG` 2, `RRDF_REC` 4, `RRDF_PM` 8; the error is the last `RRE_*` |
+| 8 `RRDB_TICKS`, 12 `RRDB_FRAMES` | dd, since the bracket began |
+| 16 `RRDB_SPINE` | dw the spine's data segment |
+| 18 `RRDB_SEGS` | 5 x dw: STATE, SCENE, COMPOSE, TABLES, MODELS |
+| 28 `RRDB_SLOTSEG` | 7 x dw: a slot's data segment, 0 when empty |
+| 42 `RRDB_SLOTID` | 7 x db: its occupant's id |
+| 49 `RRDB_FSXM` | db the mode, FFh outside the bracket |
+| 50 `RRDB_CROSS`, 51 `RRDB_NTICK` | db: crossings and ticks of the last frame |
+| 52 `RRMB_CMD`, 53 `RRMB_SEQ`, 54 `RRMB_ARG0`, 56 `RRMB_ARG1`, 58 `RRMB_RES0`, 60 `RRMB_RES1` | the mailbox |
+| 62 `RRDB_TRACE` | dw |
+
+**Taps.** While slot X1 or X2 is occupied the loop calls their tap verb with
+AX = `RRT_TICK_IN` 0, `RRT_TICK_OUT` 1, `RRT_STAGE` + i (2..) after the i'th
+frame stage, `RRT_FRAME_END` 15. With both empty a tap is a test and a
+not-taken branch.
+
+**The mailbox.** The host writes the arguments, then a non-zero `RRMB_CMD`.
+The guest runs it at the frame's end, writes the results, zeroes `RRMB_CMD`
+and increments `RRMB_SEQ`; the host waits for `RRMB_SEQ` to change, on the
+guest's tick counter. It answers inside the bracket only. Commands below
+`RRMB_DBG0` (16) are the spine's: `RRMB_PING` 1 (RES0 = ARG0 + 1, RES1 =
+ticks), `RRMB_QUIT` 2, `RRMB_LOAD` 3 (ARG0 = a module id; RES0 = 0 or an
+`RRE_*`), `RRMB_UNLOAD` 4 (ARG0 = a slot), `RRMB_MODE` 5. The rest are DBG's
+to answer at its own tap; with X1 empty they answer `RRMB_NONE` (FFFFh).
+
+`tools/rrprobe.py` is the host side: `Probe(m).block()`, `.text()`,
+`.wait_ticks(n)`, `.command("ping", 41)`, and the same from a shell.
+
+## 10. Building
+
+`make regulus` assembles the spine and each module separately, runs
+`tools/rrbudget.py`, and stitches `build/regulus.o88` with
+`tools/os88pkg.py --part`, compressed. `make regulusdisk` puts it on a disk
+of its own in the four geometries (`build/regulus{,720,120,360}.img`). The
+package is on demand: it is not in `all` and on no shipped disk.
