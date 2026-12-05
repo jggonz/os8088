@@ -139687,6 +139687,44 @@ this OS is for. **And on a VGA too, now**: it declares two colours as well
 §11.96.17.1 fixed — so the claim is 23,513 bytes at one plane where four
 planes would have been 94,010 and `wm_su_kb` would have refused it.
 
+#### 71.11.1 …and a page with PICTURES is not two colours
+
+**The two-colour claim is false the moment a picture is drawn in colour**, and
+for as long as the claim and the pictures coexisted that was a visible defect
+rather than a theory: on a VGA, and on the VESA desktop (§120.11.2), a window
+moved off a finished page with GIF pictures put the page back from the
+one-plane cache (§11.96.17) - every exposed picture pixel black or white
+(blank at depth, §120.24) - while a scroll, which repaints, showed them
+right. It was reported as
+`gfx_blitp`'s region walk (§5.4.3.6) dropping three planes, because that is
+the path the pictures take; `tests/blitpwalk.py` drives the walk itself under
+a covering window on VGA, 16bpp and 8bpp, and it is exact. The walk was never
+reached: the raise cache stood in for `W_PAINT`.
+
+**The claim sizes EVERY cache of the window, not only the promised one**: a
+window dragged by its title is replayed from §11.96.12's drag cache, which
+every window takes, and `wm_su_flay` makes that one plane on `WF_1BPP` alone -
+so dragging the Browser blanked its pictures (the VGA's "first drag after
+load"; later drags replayed a cache taken after a repaint) whether or not a
+promise stood. Withdrawing the promise was therefore not the fix; the CLAIM
+is. `br_promise` - already called at every transition that can change it (a
+fetch starting, the image engine starting and ending, a page settling) - now
+re-states `WFB_1BPP` first, on every call: **set while the page has no image
+(`[br_imgn]` = 0), clear while it has any**, then the promise exactly as
+before. With the claim gone a cache is taken at the display's own depth or,
+where `wm_su_kb` refuses that (the Browser's default size on a VGA is 94,010
+bytes at four planes, above), not taken - and the exposure is a `W_PAINT`,
+which draws the pictures through `gfx_blitp`'s walk or `gfx_blitd`'s. A page
+with no picture keeps its one-plane cache exactly as before.
+
+It is asked on `[br_imgn]` alone, not on the depth: on a 1bpp adapter the
+cache is one plane whatever the claim says (`vid_disp_planes`), so the test
+buys nothing there, and leaving it out is what let the change fit the
+resident segment's 15 free bytes - 13 bytes of package code (`cmp`, `sbb`,
+one `OSAPI_WM_FLAG` door). An image that failed and shows its frame still
+withdraws the claim: a cache that could have been one plane is deeper, which
+is speed, never the picture.
+
 ### 71.12 The page that SHIPS is the manual; the testbed stays a fixture
 
 `DEMO.HTM` was written to stress the renderer while the renderer was being
