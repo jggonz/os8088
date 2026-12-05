@@ -244697,8 +244697,8 @@ Two kernel lines make that true:
 - **A run-time attach stays low.** `drv_hi` moves a driver at LOAD, before
   it has run; for `vesa_row` that would put `vx_attach`'s probe buffers above
   1MB, so `drv_hi` skips that row. An image attached at run time in protected
-  mode runs where it was loaded until a restart (or until its attach path
-  calls `drv_hi_move` once `vx_ep` is armed).
+  mode is attached low and then moved by its attach path, which calls
+  `drv_hi_move` once `vx_ep` is armed (§120.21).
 
 A real-mode fullscreen bracket already replaces the hook with `vx_null`
 (`fsx.inc`), and the class-driver lending of `mega_drvlow` never meets an
@@ -244956,21 +244956,20 @@ the free heap).
 A `SYSTEM.CFG` that wants `VESA.DRV` still attaches in `vx_boot_x` and
 `bvs_switch`es at boot. The Display page's `Restart to use VESA Display`
 text survives only for a loaded-but-unattached row, which on the shipped
-kernels cannot occur after this section (kern_mega: below).
+kernels cannot occur after this section (kern_mega: §120.21, which drops the
+text there).
 
-#### 120.14.4 kern_mega keeps the restart
+#### 120.14.4 kern_mega attaches too (§120.21)
 
-On kern_mega the Drivers page runs in protected mode. The attach's probe is
-the driver's own real-mode `int 10h` `4F00h`/`4F01h` with buffers in the
-image's and kernel's segments; the reflection (`mega_svc`) maps DS/ES
-selectors to segments but the image itself may sit above 1MB (M7), `VXV_INIT`
-reads the block through `DX:SI` as a selector with a data alias, and
-`VXV_PM` must arm the image with the selector pair in the same breath - none
-of which `vx_boot_x`'s real-mode order provides, and no emulator here runs the
-sequence (Bochs's CPU is a 386 and `mega-vesa*` boot the attach in real
-mode). The tick on kern_mega therefore still loads the image and shows
-`Restart to use VESA Display`; `cp_vx_attach` is not assembled there
-(`%ifndef KERN_MEGA`). This is a gap for the owner, not a design.
+On kern_mega the Drivers page runs in protected mode, where the attach's
+probe cannot (its `int 10h` hops onto the image's own stack and it reads the
+BIOS's mode list through a real-mode far pointer). Until round 2 the tick
+there loaded the image and showed `Restart to use VESA Display`. §120.21 is
+how it attaches now: `cp_vx_attach`'s kern_mega arm sends ATTACH down to real
+mode through the reflection kern_mega already makes of a BIOS service, then
+INIT, `VXV_PM` and the hook in protected mode, then moves the image above
+1MB as the boot does. The restart text is gone from kern_mega's Display
+page.
 
 #### 120.14.5 Setup offers it
 
@@ -246019,6 +246018,161 @@ through its data segment as the module already does, and the driver's
 `.WAL` as the active wallpaper shows its OWN sixteen RGB565 colours on the
 glass, a window dragged across leaves the restored desktop identical to the
 one before the drag, and a file with no palette is unchanged.
+
+### 120.21 kern_mega - the run-time attach, through the reflection's own drop to real mode
+
+**Round 2's S1 on kern_mega** (VIDEO-COMPLETE-PLAN section 6; it closes the
+gap §120.14.4 recorded). A tick on `VESA Display` on kern_mega's Drivers
+page - either Control Panel face - now loads, attaches and arms the driver
+with no restart, as on kern_big; `Restart to use VESA Display` is gone from
+kern_mega's Display page with the state that showed it. `cp_vx_attach`
+(`ctrl.inc`, `CTRL.DRV`) has a kern_mega arm; nothing in `VESA.DRV` changed
+and no verb was added (0x47 stays unused).
+
+#### 120.21.1 What needs real mode, and what does not
+
+Of the boot's four calls (`vx_boot_x`, §120.3.2, §120.3.4) only **ATTACH**
+needs real mode. Its `4F00h`/`4F01h` hop SS onto the image's own bounce
+(`vx_int10`), which `mega_svc` refuses in protected mode (a software int on a
+stack that is not `LOW_SEG`'s with none lent is the caller's stack fault), and
+it reads the BIOS's mode list through `lds si, [si+VI_MODES]` - a real-mode
+far pointer, a #GP as a selector. **INIT, `VXV_PM` and the arm do not**:
+`VXV_INIT` reads its block through DX as a data selector (the module's DATA
+half, `mega_cs2dsf` of `CTRL.DRV`'s CS) and writes the kernel through ES =
+KDATA; `VXV_PM` is the boot's arm; both are plain `drv_call`s in protected
+mode, as `VXV_PICK` and `VXV_INFO` always were.
+
+#### 120.21.2 ATTACH in real mode: `int 18h` onto a trampoline
+
+The kernel already has one way down to real mode and back that keeps the
+whole machine - PIC masks, the speaker's rate, the ROM's ticks credited, the
+mouse ISR's `k_dsel` and frame buffer (`mega_vrm`/`mega_vback`), the 286's
+CMOS-0Ah reset and `mega_r286`, DS and ES handed down as segments and given
+back as selectors: **the reflection of a BIOS service**, `mega_svc` (vectors
+10h-1Fh but 16h are `mega_ss` stubs). The attach borrows it whole rather
+than building a second excursion:
+
+1. The image must be below 1MB, and is: `drv_hi` skips `vesa_row` at a
+   run-time load (§120.17). `mega_selbasef` checks it (a base at or above
+   1MB is the refusal below: `mega_s2segc` would hand the trampoline FFFFh).
+2. A 1KB **conventional** claim (`mmf_mem_claim`, `MEM_K_DRV`, which
+   `mem_hitag` never sends to the pool) gets `cpm_tr`, twelve bytes copied
+   out of `CTRL.DRV`:
+   ```
+   push cs / call .c / retf 2      ; the dispatcher's retf comes back here,
+   .c: push ds / push PKG_DISP / retf  ; and retf 2 is the int's iret less FLAGS
+   ```
+   so DS - the segment `mega_svc` made of the image's data selector - is the
+   far target, exactly `drv_pkg_disp`'s synthesised frame in real mode.
+3. IVT 18h (`MEGA_SEG0`: the ROM's "no boot device" vector, which nothing
+   raises while the system runs, and whose IDT gate is a fixed `mega_ss` stub
+   that no `mega_ivt_sync` rebuilds) is banked and pointed at the claim's
+   paragraph : 0.
+4. `int 18h` with the boot's registers - AX = `(VX_ABI_VER << 8) |
+   DRVV_ATTACH`, CL = `CFG_VE`'s class, BP = `DRVR_ENT`, DS = the image,
+   ES = KDATA (which `mega_s2segc` hands down as `KERNEL_SEG`). In real mode
+   the attach runs exactly as at boot, its `int 10h` calls on its own stack
+   going straight to the BIOS; its CF comes back in the reflection's FLAGS
+   and SI is the `VXS_*` offset.
+5. IVT 18h is put back and the claim freed **before CF is read**, so a
+   refusal leaks neither.
+
+The alternative - reflecting each probe from protected mode with bounce
+buffers below 1MB - needs the driver's probe changed (its stack hop, its
+`lds` of a real pointer, its 4F01h loop) and a `VESA.DRV` verb; this needs
+neither, and on a 286 costs one CPU reset (the reflection's) for the whole
+probe rather than one per mode.
+
+#### 120.21.3 INIT, arm, move - in protected mode
+
+6. `VXV_INIT` (DX = `CTRL.DRV`'s data half, SI = `cp_vx_blk`, ES = KDATA):
+   the driver banks `vx_kseg` = KDATA and fills row 4 - with A000h for its
+   segment, the image's `vx_wsel` still being real mode's.
+7. `VXV_PM` with DX = `mega_useg(A000h)` (the same selector `mega_vfixall`
+   made at the switch and `mega_vxpm` hands at boot), IF = 0 from here to
+   the arm. A refusal - an image that predates the verb - is the boot's
+   refusal: `DRVE_HW`, released (its detach finds `vx_kseg` set, points
+   `vx_ep` at `vx_null` and clears the bit).
+8. Row 4's segment word (`vid_vxrow`) := the window selector, what
+   `mega_vfixall` makes of the boot's A000h; `[vx_ep]` := `VXS_ENT`,
+   `[vx_ep+2]` := `DRVR_SEG` - 8, the pair's CODE half, as `mega_vxpm` leaves
+   it; `vx_bpp` from `VXS_BPP`. IF back as it was.
+9. **The image goes above 1MB** as the boot's does (§120.17): with
+   `OS88_DRV_HIGHOK` in its header and `mem_can_move` agreeing,
+   `drv_hi_move` under `cli` - which re-points `[vx_ep+2]` at the new pair's
+   code half itself. No room in the pool leaves it where it is, which draws
+   the same.
+10. `VID_A_VESA` lit. The display is not switched: Set Primary does that,
+    through `vid_switch` as from a boot-time attach, so the desktop it gives
+    is the boot's.
+
+**Tick, untick, tick.** The untick is §120.4's: `vid_switch` to the VGA when
+the desktop is VESA, then `drv_unload_x`, whose detach points `vx_ep` at
+`vx_null` : `VX_KCODE` (0060h, the kernel's code selector) and whose release
+gives the pool block and its selector pair back (`mega_drvhifree`) - or the
+conventional claim, when the pool had no room. So each tick leaves one image
+and one pair, each untick none, and a re-tick may land on the same pair or
+another freed one.
+
+#### 120.21.4 Cost and testing
+
+**No resident byte**: the arm is `CTRL.DRV`'s (`%ifdef KERN_MEGA`), and the
+kernel routines it reaches - `mega_selbasef`, `mega_cs2dsf`, `mega_bpcall`
+(onto `mega_useg`), `mmf_mem_claim`/`mmf_mem_free`, `mem_find_own`,
+`mem_can_move`, `drv_hi_move`, the IDT's `int 18h` stub - all exist.
+`MEGA_RESIDENT` is unchanged; `kern_big`, `kern_emu` and `kern_small` are
+byte-identical. `CPWIDE.DRV` on kern_mega SHRINKS (88 bytes, §120.21.5):
+the Display page's two restart strings and their two arms are `%ifndef
+KERN_MEGA` (they remain on kern_big, where since §120.14 they can no longer
+be reached either).
+
+**`mega-vesatick`** (soak, Bochs, `tests/megaport.txt`) is `vesatick`
+(§120.14) under `OS88_MEGA=1`: tick -> `DRVR_SEG` set, `VID_A_VESA` lit,
+`[vx_ep]` the image's code selector : `VXS_ENT` and still the VGA; untick ->
+`vx_ep` on `vx_null`, bit dark; re-tick; the Display page offers Vesa; Set
+Primary lands on the VBE mode (Bochs's VBE tops out at 800x600). Its runs,
+green and red, are §120.21.5's.
+
+#### 120.21.5 Measured, and what is not done
+
+**Bytes** (`build/megak/kernel.map`, `os88mod`'s image sizes): `CTRL.DRV`
+on kern_mega **18,848 -> 19,264 (+416)** - `cp_vx_attach`'s kern_mega arm
+332 bytes (`cp_vx_attach` to `cpm_tr`), `cpm_tr` 13, `cp_vx_blk` 60 (the
+table kern_big's arm already carried), `cp_drv_on`'s call 11. `CPWIDE.DRV`
+on kern_mega **31,732 -> 31,644 (-88)**. kern_mega's `.text` 45,386, `.bss`
+5,228, `.lowbss` 5,604 and resident 61,952 are the base's to the byte;
+kern_big's `kernel.bin`, `CTRL.DRV` and `CPWIDE.DRV` are the base's to the
+byte.
+
+**Runs, Bochs** (`OS88_MEGA=1 python3 tests/vesatick.py`): green - tick
+lit with `[vx_ep]` = the moved image's code half : `vx_prim`, untick back to
+`vx_null` : 0060h with every claim and pool block as before, re-tick lit
+and armed again, Set Primary on 800x600x16 with the desktop drawn; red with
+`--break` (the trampoline answers `stc / retf 2`: ATTACH refused, the row
+`No hardware found`, the image released, the machine running on - every
+later step fails); red with the `VXV_PM` arm taken out of the build (a test
+edit, reverted): the tick lights the bit, and Set Primary stops the machine
+- the image draws through A000h as a selector. The first green run was red
+for a real defect this found: `VXV_INIT` spends CX, where the hook's offset
+was held, so `[vx_ep]` named the row buffer and Set Primary ended in #UD at
+`10A4:1860`; the offset rides the stack now and the row compares the hook's
+first six bytes with `vx_prim`'s. `mega-vesa`, `-vesa8`, `-vesacp`,
+`-vesablit4`, `-vesafsx`, `-vesashut` and `-vesakbd` ran green beside it,
+unchanged.
+
+**Seen on 86Box, the 286 path** (Bochs's CPU is a 386, docs/BOCHS.md blind
+spot 2): the same script under `OS88_MEGA_EMU=86box` on `vm/at286-port`
+(MR BIOS 286, 4MB) with a Cirrus GD5428 (VBE 1.2) in place of the row
+name's OTI-067 - a scratch override, not a registered row. ATTACH went down
+through the reflection's CPU reset and `mega_r286` and came back: the tick
+lit with the hook on the code half : `vx_prim`, the image above 1MB, the
+untick left every claim as it was, the re-tick armed again, and Set Primary
+drew the desktop at the Cirrus's 1024x768x16 (the script's one failure was
+that it expects Bochs's 800x600). `VXV_FSX`'s fact
+(`fsx_vbe`, §120.16) is published by `vx_boot_x` only; neither kernel's
+run-time attach asks it, so `FSXM_VBE8` is offered after a boot-time attach
+and not after a tick until the next boot. The wide face's `CPG_DRVON`
+reaches the same `cp_drv_on`, but `mega-vesatick` drives the compact face.
 
 ## 121. XTMP3 — an adaptive MP3 player (`apps/xtmp3/`, `XTMP3.O88`)
 
@@ -265516,7 +265670,7 @@ driver that answers that verb gets this page for nothing.
 | **Force Color** | §31.10.4's box through `CPG_VGC`, greyed without a VGA - a fact (§47), through `cp_vid_fcok`, so the compact page's box greys alike. It is live on a VESA primary too (§120.15): its live DAC half would have overwritten the 8bpp desktop's palette, so the driver reloads its sixteen (`VXV_DAC16`); the BIOS record it sets is what a return to mode 12h, text or DOS reads |
 | **Apply** | switch now and keep: Set Primary's meaning (§31.10, §120.6) through `CPG_VIDSET` - AL = the selected adapter, CL = the selected row's class (Auto 0); the VESA kind has the driver pick first and leaves and comes back when it is already on the VBE. Greyed when the selection is what is running: the adapter is the running one and, for VESA, the row's record is the running record (Auto's is the recommended one) |
 | **Test...** | Apply for 15 seconds (§135.9.3). Greyed with Apply |
-| **Running mode** group | two lines: the running adapter and mode (`VESA 1024x768, 65,536 colours`), and the card (`VBE 3.0, 16 MB video memory` - the version word as major.minor, memory in MB from 1MB up, else KB; `VESA Display is not loaded` without the driver, `Restart to use VESA Display` when `vesa_row` is loaded but `VID_A_VESA` is not lit - since §120.14 the tick attaches at once, so this survives on kern_mega only (§120.14.4); the one-mode line under Modes says the same). The startup mode is the table's `startup` mark, not a line here. During a test this group's place is the **Keep this mode?** group |
+| **Running mode** group | two lines: the running adapter and mode (`VESA 1024x768, 65,536 colours`), and the card (`VBE 3.0, 16 MB video memory` - the version word as major.minor, memory in MB from 1MB up, else KB; `VESA Display is not loaded` without the driver, `Restart to use VESA Display` when `vesa_row` is loaded but `VID_A_VESA` is not lit - since §120.14 the tick attaches at once, so that state cannot occur, and since §120.21 kern_mega's face does not carry the text at all; the one-mode line under Modes says the same). The startup mode is the table's `startup` mark, not a line here. During a test this group's place is the **Keep this mode?** group |
 
 Colours are named from the depth (8 → 256, 15 → 32,768, 16 → 65,536) and,
 for the planar adapters, from the kind (VGA and EGA 16, Hercules and CGA 2).

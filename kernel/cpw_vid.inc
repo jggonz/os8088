@@ -141,9 +141,11 @@ cpv_rbox:
     test byte [vid_avail], VID_A_VESA
     jnz .vx
 %ifdef VID_EXT                  ; NOVIDEXT: no VESA.DRV row, so never loaded
-    cmp word [vesa_row + DRVR_SEG], 0
+ %ifndef KERN_MEGA              ; (kern_mega's tick attaches, SPEC.md 120.21:
+    cmp word [vesa_row + DRVR_SEG], 0 ; a loaded row is a lit one there)
     je .c
     mov si, cpv_s_novl          ; loaded at run time: it attaches at boot
+ %endif
 %endif
     jmp short .c
 .vx:
@@ -1628,9 +1630,11 @@ cpv_modesc:                     ; ...its inside alone, for the adapter press
     jnz .l2
     mov si, cpv_s_load          ; ...and where more come from, or that the
 %ifdef VID_EXT                  ; driver IS loaded and attaches at the next
-    cmp word [vesa_row + DRVR_SEG], 0   ; start (SPEC.md 120.4, 135.9.1).
-    je .ld                      ; NOVIDEXT has no VESA.DRV row to load
+ %ifndef KERN_MEGA              ; start (SPEC.md 120.4, 135.9.1; never on
+    cmp word [vesa_row + DRVR_SEG], 0   ; kern_mega, whose tick attaches -
+    je .ld                      ; 120.21). NOVIDEXT has no VESA.DRV row
     mov si, cpv_s_rst
+ %endif
 %endif
 .ld:
     call cpw_strcat
@@ -2130,8 +2134,10 @@ cpv_s_test:     db 'Test...', 0
 cpv_s_keep:     db 'Keep', 0
 cpv_s_revert:   db 'Revert', 0
 cpv_s_novx:     db 'VESA Display is not loaded', 0
+%ifndef KERN_MEGA                   ; (SPEC.md 120.21: not on kern_mega)
 cpv_s_novl:     db 'Restart to use VESA Display', 0
 cpv_s_rst:      db ' Restart to use the VESA Display modes.', 0
+%endif
 cpv_s_nolist:   db 'No mode list from the driver', 0
 cpv_s_vbe:      db 'VBE ', 0
 cpv_s_mb:       db ' MB', 0

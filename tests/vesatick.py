@@ -22,6 +22,16 @@ Control Panel's compact Drivers page:
 `cp_vx_attach`'s first byte, found by its code in the heap) and the row must
 then FAIL at step 2: that is the red-on-break proof (docs/WRITING-TESTS.md 1).
 
+UNDER $OS88_MEGA it is `mega-vesatick` (tests/megaport.txt, SPEC.md 120.21):
+Bochs's VBE behind the same socket (tests/vesa.py's launch), kern_mega's
+attach in PROTECTED MODE. Step 2 also wants `[vx_ep]` on the image's code
+half : vx_prim, the image moved above 1MB (DRVR_PARA 0) and row 4's segment
+a selector; step 3 every claim and pool block as before the tick and the
+hook on vx_null : 0060h; step 4 the same pair again or the first one freed;
+step 5 Bochs's best, 800x600x16, with the desktop's dither on the glass.
+`--break` there makes CTRL.DRV's real-mode trampoline (cpm_tr) answer
+`stc / retf 2`, so ATTACH is refused and step 2 fails.
+
 QEMU by name on CLAUDE.md's closed list (tests/vesa.py's reason): a VBE BIOS
 is what the attach probes, and only QEMU's VGA has one here. Nothing is a time.
 """
@@ -48,7 +58,22 @@ from os88geom import MBAR_H, MENU_ITEM_H, TITLE_H, VID_VESA             # noqa: 
 
 VID_VGA = 0
 CP_IDRV = 2                     # kernel/ctrl.inc: the Drivers record
-DRVR_SZ, DRVR_SEG = 16, 2
+DRVR_SZ, DRVR_SEG, DRVR_PARA = 16, 2, 8
+MEGA = os88qemu.MEGA
+# kern_mega's cpm_tr (kernel/ctrl.inc, SPEC.md 120.21): sti / push cs /
+# call +3 / retf 2 - the trampoline ATTACH runs through in real mode
+# the first bytes of VESA.DRV's vx_prim, VXS_ENT: push bp / mov bp, sp /
+# push ds / push es / push ax
+VX_PRIM = bytes([0x55, 0x89, 0xE5, 0x1E, 0x06, 0x50])
+TRAMP = bytes([0xFB, 0x0E, 0xE8, 0x03, 0x00, 0xCA, 0x02, 0x00, 0x1E, 0x68])
+
+
+def claims():
+    """Every claim and pool block (kern_mega), to see a tick leave nothing."""
+    if not MEGA:
+        return []
+    import os88qmpmega
+    return os88qmpmega.claims()
 
 
 def main():
@@ -58,18 +83,23 @@ def main():
         pngdir = sys.argv[sys.argv.index("--png-dir") + 1]
         os.makedirs(pngdir, exist_ok=True)
     img, apps = "build/os8088.img", "build/apps.img"
-    os88fixture.need(img, apps)
     vesa.kill_stale()
-    em = "qemu" + "-system-i386"
-    os88qemu.start(
-        em + " -machine pc,vmport=off -vga std"
-        " -drive file=%s,format=raw,if=floppy,snapshot=on -boot a"
-        " -drive file=%s,format=raw,if=floppy,index=1,snapshot=on"
-        " -serial msmouse"
-        " -display none -qmp unix:%s,server,nowait -daemonize -pidfile %s"
-        % (_B.at(img), _B.at(apps), vesa.SOCK, vesa.PIDFILE),
-        cwd=ROOT, shell=True, check=True)
-    os88qemu.own(vesa.PIDFILE, vesa.SOCK)
+    if MEGA:
+        # mega-vesatick (tests/megaport.txt): Bochs behind the same socket,
+        # on build/mega.img - the shipped system disk, VESA.DRV not wanted
+        vesa.launch(img, apps)
+    else:
+        os88fixture.need(img, apps)
+        em = "qemu" + "-system-i386"
+        os88qemu.start(
+            em + " -machine pc,vmport=off -vga std"
+            " -drive file=%s,format=raw,if=floppy,snapshot=on -boot a"
+            " -drive file=%s,format=raw,if=floppy,index=1,snapshot=on"
+            " -serial msmouse"
+            " -display none -qmp unix:%s,server,nowait -daemonize -pidfile %s"
+            % (_B.at(img), _B.at(apps), vesa.SOCK, vesa.PIDFILE),
+            cwd=ROOT, shell=True, check=True)
+        os88qemu.own(vesa.PIDFILE, vesa.SOCK)
     q = heapmap.Qmp(vesa.SOCK)
     q.sock = vesa.SOCK
     q.readseg = lambda seg, off, n: q.read((seg << 4) + off, n)
@@ -162,7 +192,25 @@ def main():
     cx, cy = wx + 1, wy + TITLE_H
     look("1-drivers.png")
 
-    if brk:
+    if brk and MEGA:
+        # kern_mega's arm (SPEC.md 120.21): CTRL.DRV's trampoline - the code
+        # ATTACH runs through in real mode - made `stc / retf 2`, wherever
+        # the panel's image is (above 1MB once mod_hi moved it): every copy
+        hits = []
+        for base in list(range(0x10000, 0xA0000, 0x10000)) + \
+                list(range(0x100000, 0x1000000, 0x100000)):
+            n = 0x10000 if base < 0x100000 else 0x100000
+            blk = q.read(base, n + 16)
+            i = blk.find(TRAMP)
+            while i >= 0:
+                hits.append(base + i)
+                i = blk.find(TRAMP, i + 1)
+        if not hits:
+            print("vesatick: --break could not find cpm_tr in CTRL.DRV")
+            return 2
+        for a in sorted(set(hits)):
+            os88qemu.poke(q.hmp, a, b"\xF9\xCA\x02\x00")
+    elif brk:
         # find cp_vx_attach by its first instructions in the heap and make
         # it a `ret`: push ax / cx / dx / si / di / bp / es, mov bp,[bx+DRVR_ENT]
         pat = bytes([0x50, 0x51, 0x52, 0x56, 0x57, 0x55, 0x06, 0x8B, 0x6F, 0x0A])
@@ -189,6 +237,7 @@ def main():
         mo.click(cx + dispcp.CP_RX + 8, dispcp.drv_row_y(cy, vis))
 
     # --- 2. TICK -----------------------------------------------------------
+    before = claims()
     click_row()
     os88qemu.acted(q, lambda: seg() != 0 and lit(), 30.0,
                    "VESA.DRV loaded and VID_A_VESA lit")
@@ -204,6 +253,22 @@ def main():
     if b("vid_kind") != VID_VGA:
         fails.append("tick: the display left the VGA (kind %d): the attach "
                      "must not switch" % b("vid_kind"))
+    if MEGA and lit():
+        # armed as mega_vxpm arms it at boot, and moved above 1MB as the
+        # boot's drv_hiboot_f moves it (SPEC.md 120.21.3)
+        if ep != (seg() - 8) & 0xFFFF:
+            fails.append("tick: [vx_ep+2] %04x is not the image's code half "
+                         "(%04x - 8)" % (ep, seg()))
+        elif q.read(os88qemu.lin(seg()) + w("vx_ep"), 6) != VX_PRIM:
+            fails.append("tick: [vx_ep] %04x is not the image's VXS_ENT "
+                         "(vx_prim)" % w("vx_ep"))
+        if os88qemu.lin(seg()) < 0x100000 or w("vesa_row", DRVR_PARA):
+            fails.append("tick: the image stayed at %06x, DRVR_PARA %d - "
+                         "want it moved above 1MB" % (
+                             os88qemu.lin(seg()), w("vesa_row", DRVR_PARA)))
+        if w("vid_vxrow") == 0xA000:
+            fails.append("tick: vid_tab row 4's segment is A000h, a real "
+                         "segment - want the window's selector")
     seg1 = seg()
     look("2-ticked.png")
 
@@ -215,6 +280,15 @@ def main():
     if seg() or lit():
         fails.append("untick: row seg %04x, VID_A_VESA %s - want both down"
                      % (seg(), lit()))
+    if MEGA:
+        if (w("vx_ep"), w("vx_ep", 2)) != (os88sym.syms()["vx_null"],
+                                           0x0060):
+            fails.append("untick: vx_ep %04x:%04x - want vx_null on the "
+                         "kernel's code selector" % (w("vx_ep", 2), w("vx_ep")))
+        after = claims()
+        if after != before:
+            fails.append("untick: the heap and pool are not as before the "
+                         "tick - %s leaked" % sorted(set(after) - set(before)))
 
     # --- 4. TICK again: the same block ------------------------------------
     click_row()
@@ -223,9 +297,19 @@ def main():
     settle()
     if not lit():
         fails.append("re-tick: VID_A_VESA is dark")
-    if lit() and seg() != seg1:
+    if MEGA:
+        # a selector PAIR now: the same one again, or another while the
+        # first is free (drv_release gave it back - SPEC.md 120.21.3)
+        if lit() and seg() != seg1 and seg1 in [c[0] for c in claims()]:
+            fails.append("re-tick: image at %04x, first %04x still held"
+                         % (seg(), seg1))
+        if lit() and (w("vx_ep", 2) != (seg() - 8) & 0xFFFF or q.read(
+                os88qemu.lin(seg()) + w("vx_ep"), 6) != VX_PRIM):
+            fails.append("re-tick: [vx_ep] %04x:%04x is not the image's "
+                         "code half : vx_prim" % (w("vx_ep", 2), w("vx_ep")))
+    elif lit() and seg() != seg1:
         fails.append("re-tick: image at %04x, first at %04x - the first was "
-                     "not freed" % (seg(), seg1))
+                         "not freed" % (seg(), seg1))
 
     # --- 5. the Display page offers it, and Set Primary switches ----------
     close_panel()
@@ -246,13 +330,36 @@ def main():
              wy + TITLE_H + 1 + dispcp.CPV_BTNY + 9)
     os88qemu.acted(q, lambda: b("vid_kind") == VID_VESA, 30.0,
                    "vid_kind = VID_VESA")
-    os88qemu.pace(q, 2.0)
-    screen[0] = "1024x768"
+    try:
+        settle()                # the switch's repaint, on the guest's clock
+    except os88qemu.GuestStopped as e:
+        why = str(e)
+        if MEGA:                # ...and kern_mega's fatal line, if one
+            import os88qmpmega
+            try:
+                why = os88qmpmega.live().m.box.fault() or why
+            except Exception:       # (the stopped machine's state, if any)
+                pass
+        print("vesatick: FAIL")
+        print("  Set Primary: the machine stopped - %s" % why)
+        return 1
+    os88qemu.pace(q, 3.0)
+    screen[0] = "%dx%d" % (vesa.WANT_W, vesa.WANT_H)
+    want = (vesa.WANT_W, vesa.WANT_H, vesa.WANT_BPP)
     if b("vid_kind") != VID_VESA:
         fails.append("Set Primary: kind %d, want VID_VESA" % b("vid_kind"))
-    elif (w("vid_cw"), w("vid_ch"), b("vid_planes")) != (1024, 768, 16):
-        fails.append("Set Primary: %dx%dx%d, want 1024x768x16"
-                     % (w("vid_cw"), w("vid_ch"), b("vid_planes")))
+    elif (w("vid_cw"), w("vid_ch"), b("vid_planes")) != want:
+        fails.append("Set Primary: %dx%dx%d, want %dx%dx%d"
+                     % ((w("vid_cw"), w("vid_ch"), b("vid_planes")) + want))
+    else:
+        # DRAWN, through the hook the tick armed: the desktop's dither is on
+        # the packed glass (a hook left on vx_null draws nothing)
+        sw, sh, pix = vesa.screendump(q, os.path.join(ROOT, "build",
+                                                      "vesatick-shot"))
+        if (sw, sh) != want[:2] or not vesa.dither_at(
+                pix, sw, sw // 2 & ~1, sh - 40):
+            fails.append("Set Primary: the glass is %dx%d with no desktop "
+                         "dither at its foot - nothing was drawn" % (sw, sh))
     look("4-vesa.png")
 
     if fails:
@@ -261,7 +368,9 @@ def main():
             print("  " + f)
         return 1
     print("vesatick: ok - tick attached at %04x with no restart, untick/tick "
-          "reused it, Set Primary landed on 1024x768x16" % seg1)
+          "%s, Set Primary landed on %dx%dx%d" % (
+              (seg1, "left every claim as it was" if MEGA else "reused it")
+              + want))
     return 0
 
 
