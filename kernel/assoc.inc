@@ -887,11 +887,11 @@ assoc_go:
 ; callers spelt at the call (kernel size pass 14: it falls into the body)
 assoc_try_ix:
     shl bx, 1
-    mov ax, [assoc_clus+bx]
 %ifdef OS88_FAT32
-    push word [assoc_cluh+bx]   ; AX:[dsk_ch]
-    pop word [dsk_ch]
+    mov ax, [assoc_cluh+bx]     ; AX:[dsk_ch], the high word through AX
+    mov [dsk_ch], ax
 %endif
+    mov ax, [assoc_clus+bx]
 assoc_try:
     call kentc_di               ; KENT: push ax..di
     call assoc_go               ; QUIET (SPEC.md 18.9): the question here is
@@ -926,7 +926,9 @@ assoc_tryfold:
 .named:
     push si
     xor ax, ax                  ; the volume's root first
-    CLU_HI0
+%ifdef OS88_FAT32
+    mov [dsk_ch], ax
+%endif
     call assoc_go               ; quiet, for assoc_try's reason
     pop si
     jc .no
@@ -978,10 +980,14 @@ assoc_tryfold:
 ; -----------------------------------------------------------------------------
 assoc_tryvol:
     xor ax, ax
-    CLU_HI0
+%ifdef OS88_FAT32
+    mov [dsk_ch], ax
+%endif
     call assoc_try              ; the volume's root - and AX is still 0 after
     jnc .out                    ; it, assoc_try restoring AX on both exits
-    CLU_HI0                     ; (but not [dsk_ch]: the stat set it)
+%ifdef OS88_FAT32
+    mov [dsk_ch], ax            ; (but not [dsk_ch]: the stat set it)
+%endif
     call assoc_go               ; standing on it - a word, being where the
                                 ; root's miss left us - or it would not mount
     jc .fold
@@ -1015,7 +1021,9 @@ assoc_tryvol:
 ; -----------------------------------------------------------------------------
 assoc_tryext:
     xor ax, ax
-    CLU_HI0
+%ifdef OS88_FAT32
+    mov [dsk_ch], ax
+%endif
     call assoc_go               ; the volume's root
     jc .out
     call asc_use_x
@@ -1154,12 +1162,12 @@ assoc_locate:
 
     ; --- rung 2: the document's own directory -----------------------------
 .rung2:
+%ifdef OS88_FAT32
+    mov ax, [assoc_dcluh]
+    mov [dsk_ch], ax
+%endif
     mov dl, [assoc_ddrv]
     mov ax, [assoc_dclus]
-%ifdef OS88_FAT32
-    push word [assoc_dcluh]
-    pop word [dsk_ch]
-%endif
     call assoc_try
     jnc .found
 
@@ -1262,8 +1270,8 @@ assoc_run_x:
                                 ; its own cache (SPEC.md 22.1)
 .curvol:
 %ifdef OS88_FAT32
-    push word [dsk_cwd+2]       ; DX:[dsk_ch], as fmv_here answers
-    pop word [dsk_ch]
+    mov ax, [dsk_cwd+2]         ; DX:[dsk_ch], as fmv_here answers
+    mov [dsk_ch], ax
 %endif
     mov dx, [dsk_cwd]           ; no poster and no locator, so the
     mov al, [disk_drive]        ; volume the machine is on IS the home
@@ -1275,8 +1283,8 @@ assoc_run_x:
                                 ; behind this on an EVEN shift, t_hotpar):
     mov [assoc_dclus], dx       ; every volume may be asked, once (assoc_go) -
 %ifdef OS88_FAT32
-    push word [dsk_ch]
-    pop word [assoc_dcluh]
+    mov ax, [dsk_ch]            ; (AX: .home's lnk_is reads none, and the
+    mov [assoc_dcluh], ax       ; `pop ax` below is the rung's)
 %endif
                                 ; ONCE A RUN and not once a locate, so an
                                 ; empty drive the search below found empty is
@@ -1510,11 +1518,11 @@ assoc_ownex:
 ; found on the document's own volume, coming back is a folder move inside a
 ; volume that is still spinning, and that is a word rather than a remount.
 assoc_back:
-    mov bx, [assoc_dclus]
 %ifdef OS88_FAT32
-    push word [assoc_dcluh]     ; BX:[dsk_ch], dsk_goto's
-    pop word [dsk_ch]
+    mov ax, [assoc_dcluh]       ; BX:[dsk_ch], dsk_goto's
+    mov [dsk_ch], ax
 %endif
+    mov bx, [assoc_dclus]
     mov al, [assoc_ddrv]
     jmp dsk_goto                ; QUIET (SPEC.md 18.9/54.9): this restores the
                                 ; volume so the app can READ ITS DOCUMENT, and

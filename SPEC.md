@@ -48171,8 +48171,8 @@ the FAT's whole size read, which is why the copy engine's room test keeps its
 early stop (`[dsk_fcgoal]`, which is a dword here). The Disk window's status line
 (§22.7) keeps that count in **KB** on a FAT32 volume rather than bytes - a
 free 4GB is past a dword of bytes and not of KB under the 2TB ceiling - and
-prints it with a third unit, `G`, after K and M (`fm_szfig_kb`); every other
-volume's figure is the bytes it was.
+prints it with a third unit, `G`, after K and M (`fm_szfig_free`'s KB arm of
+`fm_szfig_k`); every other volume's figure is the bytes it was.
 
 #### 19.12.8 The API: `OSAPI_FILE_PLACE`, and the 0FFFFh rule
 
