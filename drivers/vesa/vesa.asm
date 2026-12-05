@@ -141,6 +141,8 @@ vx_entry:
     je vx_pm
     cmp al, VXV_INFO
     je vx_info
+    cmp al, VXV_DAC16
+    je vx_dac16v
     cmp ax, (VX_ABI_VER << 8) | DRVV_ATTACH
     jne .no                     ; ATTACH from a kernel of this vintage (AH),
     cmp byte [vx_nmodes], 0     ; ONCE PER IMAGE: a successful attach leaves
@@ -1804,9 +1806,25 @@ vxp_setmode:
     call vx_int10
     mov word [vx_win], 0xFFFF
     mov byte [vx_cursaved], 0
+                                ; ...and fall into VXV_DAC16's body
+
+; -----------------------------------------------------------------------------
+; vx_dac16v - VXV_DAC16 (SPEC.md 120.15): load DAC 0..15 with the desktop's
+;             sixteen (vx_dac16) at 8bpp; nothing at 15/16bpp, which have no
+;             DAC in their path. Force Color's live half had just loaded the
+;             EGA table over them. Preserves every register; CF = 0 always.
+;             Ports only - nothing is stored, so it is as good in kern_mega's
+;             protected mode as in real mode
+; -----------------------------------------------------------------------------
+vx_dac16v:
     cmp byte [vx_depth], 8
     jne .out
+    push ax
+    push cx
+    push dx
+    push si
     pushf
+    cld
     cli
     mov dx, 0x3C8
     xor al, al
@@ -1819,6 +1837,10 @@ vxp_setmode:
     out dx, al
     loop .d
     popf
+    pop si
+    pop dx
+    pop cx
+    pop ax
 .out:
     clc
     ret

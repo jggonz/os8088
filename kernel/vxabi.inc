@@ -73,6 +73,10 @@ VXV_INFO    equ 0x44            ; the wide Display page's read (SPEC.md
                                 ; DI = the VBE mode number; CL >= count and not
                                 ; 0FFh: CF = 1. SI and DI are CLOBBERED.
                                 ; ADDITIVE like VXV_PM, so VX_ABI_VER stays
+VXV_DAC16   equ 0x45            ; Force Color's live half (SPEC.md 120.15): at
+                                ; 8bpp load DAC 0..15 with the desktop's
+                                ; sixteen again (nothing at 15/16bpp). In: none.
+                                ; Out: CF = 0, every register kept. ADDITIVE
 
 ; --- a mode CLASS: the user's name for a mode, a card's number being the
 ; card's (SPEC.md 120.2.3). ONE BYTE, because SYSTEM.CFG's buffer was boot

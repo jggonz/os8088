@@ -5739,9 +5739,18 @@ cp_vid_mode:
 ; ZF set when the button changes a live mode-6 ink. Both paint and hit
 ; testing use the resolved pending adapter the radio walk published.
 cp_vid_inkok:
+%ifdef GFX_VGA
+    mov al, [vid_kind]          ; the running adapter, if it is the pending one
+    cmp al, [cp_vsel]           ; and a 1bpp one whose foreground is 3D9h's:
+    jne .out                    ; the CGA, or an MCGA's mode 11h (39.35.2)
+    cmp al, VID_CGA
+    je .out
+    cmp al, VID_MCGA
+%else
     cmp byte [vid_kind], VID_CGA
     jne .out
     cmp byte [cp_vsel], VID_CGA
+%endif
 .out:
     ret
 
@@ -5787,23 +5796,20 @@ cp_vid_btn:
 ; -----------------------------------------------------------------------------
 ; cp_vid_fcok - is Force Color available here? (SPEC.md 31.10.4, module
 ;               internal)
-; out: CF = 0 yes, CF = 1 greyed - there is no VGA in this machine, or the
-;      desktop is the VESA renderer's (its DAC is not the BIOS's)
+; out: CF = 0 yes, CF = 1 greyed - there is no VGA in this machine
 ; clobbers: nothing (flags)
 ;
 ; SPEC.md 47 rule 1's one predicate: the label's pen, the glyph's DIS and the
 ; click's refusal all read it. [vid_avail] is a fact fixed at boot (39.11.1).
+; A VESA desktop is NOT greyed (SPEC.md 120.15): the box sets the BIOS's
+; record, which the return to mode 12h, text and DOS read, and its live DAC
+; load is put right by cp_vgc_tog
 ; -----------------------------------------------------------------------------
-%if VID_KIND_MAX > VID_MCGA
-  %error "cp_vid_fcok: kind >= VID_VESA must be exactly the VESA desktop - or the MCGA, which never reaches the compare (no VGA bit in [vid_avail], SPEC.md 39.35)"
-%endif
 cp_vid_fcok:
-    test byte [vid_avail], VID_A_VGA
-    stc
-    jz .r                               ; no VGA: greyed
-    cmp byte [vid_kind], VID_VESA       ; a VESA desktop's DAC 0..63 is its
-    cmc                                 ; own palette (SPEC.md 135.9.1): the
-.r:                                     ; highest kind, so CF = 1 is VESA
+    test byte [vid_avail], VID_A_VGA    ; (TEST clears CF)
+    jnz .r
+    stc                                 ; no VGA: greyed
+.r:
     ret
 
 ; -----------------------------------------------------------------------------
@@ -5941,6 +5947,12 @@ cp_vgc_tog:
     call cp_wdset               ; remembered on close (SPEC.md 31.8) - the
     jz .r                       ; door writes no flags, so ZF is the test's: an
     call cp_vgc_force           ; UN-tick waits for the next start (39.28)
+%ifdef VID_EXT
+    cmp byte [vid_kind], VID_VESA       ; ...which loaded DAC 0..63, the 8bpp
+    jne .r                              ; desktop's palette: the driver puts
+    mov al, VXV_DAC16                   ; its sixteen back (120.15; 16bpp has
+    call cp_vid_vxcall                  ; no DAC in its path - a no-op there)
+%endif
 .r:
     ret
 %endif

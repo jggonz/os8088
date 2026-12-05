@@ -1416,13 +1416,14 @@ vid_setmode:
                                 ; (0000:0465 = 0040:0065, segment 0 being a byte
                                 ; cheaper to load - size pass 9)
     mov [vid_cgamode], al       ; vid_wipe each load their own
+    cmp byte [vid_cgaink], 15   ; the BIOS just installed white
+    je .inkdone
+    call vid_ink_apply          ; an MCGA's mode 11h takes the ink from 3D9h
+.inkdone:                       ; too (39.35.2), so the CGA's call serves it
 %ifdef GFX_VGA
-    cmp byte [vid_kind], VID_MCGA ; no desktop ink on an MCGA (39.35) - and
+    cmp byte [vid_kind], VID_MCGA
     je .mcgawipe                ; its framebuffer is ours to clear
 %endif
-    cmp byte [vid_cgaink], 15   ; the BIOS just installed white
-    je .nocga
-    call vid_ink_apply
 .nocga:
 %ifdef GFX_VGA
     ; THE TWO PLANAR ARMS CLEAR A0000 THEMSELVES (SPEC.md 39.23) - the ROM's
