@@ -98,9 +98,17 @@ def main():
         dims = []
 
         def drawn():                        # the first frame is on the glass
+            # ...WHOLE: the panel's grey ground goes down first and the grid's
+            # row numbers last, and a dump between the two met the panel test
+            # alone and then failed the gutter (QEMU under a loaded soak,
+            # 2026-12-05: 1 run in 2). So the wait wants the gutter too; an
+            # old-layout frame, which never puts it there, times out into
+            # the gutter failure below as before
             d = vesa.screendump(q, os.path.join(ROOT, "build", "vesa-shot"))
             dims[:] = [d]
-            return vesa.nonblack_share(d[2], d[0], BX0, BY0, BX0 + 400, BY0 + 160) > 0.2
+            return (vesa.nonblack_share(d[2], d[0], BX0, BY0, BX0 + 400, BY0 + 160) > 0.2
+                    and vesa.nonblack_share(d[2], d[0], BX0 + BW - 40, BY0 + 320,
+                                            BX0 + BW, BY0 + BH) >= 0.02)
         os88qemu.acted(q, drawn, secs=20.0, what="Tracker's first frame",
                        poll=0.25)
         sw2, sh2, pix2 = dims[0]
