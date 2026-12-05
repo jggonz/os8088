@@ -244643,8 +244643,16 @@ overwrote the heap - and resets the driver's window cache and cursor state as
 `vx_boot_x` (`.boot3`, so no resident byte) sends the ASK after `VXV_INIT` and
 stores the answers in `fsx_vbe` (`.bss`, 7 bytes, VID_EXT builds only: mode,
 stride, step words and the pages byte; the mode word is the flag and is 0 at
-rest). A driver attached later by the run-time attach path (120.14) goes
-through `vx_boot_x` and so publishes the same.
+rest). A driver attached later by the run-time attach path (120.14) publishes
+the same: `cp_vx_attach`, both arms, calls `cp_vx_fsx` (`CTRL.DRV`, 0 resident
+bytes) right after `VXV_INIT` (kern_mega: after `VXV_PM`, before the image is
+moved above 1MB), which sends the same ASK and stores the same seven bytes -
+or zeroes the mode word when the image predates the verb. Until that call a
+tick lit `VID_A_VESA` and left `fsx_vbe` at 0, so id 9 was not offered until
+the next boot. `fsx_vbe` needs no clear on detach: `fsx_vbeok` requires
+`VID_A_VESA`, which the detach clears, and the next attach rewrites it.
+`tests/vesatick.py` (`vesatick`, `mega-vesatick`) asserts `fsx_vbe` = mode
+0101h, stride 640, five pages after the tick and zero before.
 
 *The mode set.* `fsx_mode` id 9: the caps bit - `[vid_avail]`'s `VID_A_VESA`
 (lit while the image is attached, cleared by its detach) **and** `fsx_vbe` non-zero -

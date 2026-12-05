@@ -18,6 +18,14 @@ Control Panel's compact Drivers page:
   5. the Display page lists the Vesa row; selecting it and Set Primary puts
      the desktop on `VID_VESA` at the card's 1024x768x16.
 
+  2b. FSXM_VBE8 (SPEC.md 120.16) is offered at once: the attach asks the
+     driver's VXV_FSX as the boot's vx_boot_x does, so `fsx_vbe` (zero before
+     the tick, and while VID_A_VESA is dark `fsx_vbeok` strikes id 9 whatever
+     it holds) carries mode 0101h, stride 640, five 64KB pages after it -
+     what OSAPI_FSX_CAPS' bit 9 is made of. Before this the 640x480x256
+     bracket was not offered until the next boot. The red is the call to
+     cp_vx_fsx removed from cp_vx_attach (either arm).
+
 `--break` neuters the attach in the running guest (a `ret` over
 `cp_vx_attach`'s first byte, found by its code in the heap) and the row must
 then FAIL at step 2: that is the red-on-break proof (docs/WRITING-TESTS.md 1).
@@ -237,6 +245,9 @@ def main():
         mo.click(cx + dispcp.CP_RX + 8, dispcp.drv_row_y(cy, vis))
 
     # --- 2. TICK -----------------------------------------------------------
+    if vesa.word(q, "fsx_vbe"):
+        fails.append("start: fsx_vbe is already %04X with VESA not attached"
+                     % vesa.word(q, "fsx_vbe"))
     before = claims()
     click_row()
     os88qemu.acted(q, lambda: seg() != 0 and lit(), 30.0,
@@ -271,6 +282,21 @@ def main():
                          "segment - want the window's selector")
     seg1 = seg()
     look("2-ticked.png")
+    # FSXM_VBE8 offered NOW (120.16): fsx_vbeok's two tests, read as the
+    # kernel reads them - VID_A_VESA lit and [fsx_vbe] >= 1 - and the answer
+    # VXV_FSX gave: mode 0101h, BytesPerScanLine 640, five 64KB pages
+    vbe = q.read(S("fsx_vbe"), 7)
+    fmode, fstride = vbe[0] | vbe[1] << 8, vbe[2] | vbe[3] << 8
+    print("vesatick: after the tick fsx_vbe = mode %04X stride %d step %d "
+          "pages %d, VID_A_VESA %s" % (fmode, fstride, vbe[4] | vbe[5] << 8,
+                                       vbe[6], lit()))
+    if not (lit() and fmode >= 1):
+        fails.append("tick: FSXM_VBE8 (id 9) is not offered: VID_A_VESA %s, "
+                     "fsx_vbe mode word %04X - the attach did not ask VXV_FSX "
+                     "(only the boot does)" % (lit(), fmode))
+    elif (fmode, fstride, vbe[6]) != (0x0101, 640, 5):
+        fails.append("tick: fsx_vbe is mode %04X stride %d pages %d, want "
+                     "0101h, 640, 5" % (fmode, fstride, vbe[6]))
 
     # --- 3. UNTICK ---------------------------------------------------------
     click_row()
