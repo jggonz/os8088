@@ -21661,7 +21661,9 @@ SOAK = [
         "the hole - then reads every chunk back through the original token, "
         "in place through OSAPI_XMEM_SEL, through the file layer and through "
         "a package's own int 13h. The failing case is mx_canmove pinning "
-        "token blocks (MEGAXM: no 42). 25s is 16 measured",
+        "token blocks (MEGAXM: no 42), and an unwind whose `add sp` "
+        "clears a refusal's CF (SEG_AIM's bad 5B, SEG_LOW's bad 66). 25s "
+        "is 16 measured",
         needs=("bochs", "nasm"),
         wants=("build/mega.img", "build/megarun.o88", "build/mbr.bin",
                "build/megaxm.o88")),

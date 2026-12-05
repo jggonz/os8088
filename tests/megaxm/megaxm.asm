@@ -37,7 +37,9 @@
 ;                              SEG_AIM, refused 5 past the block's end, and
 ;                              freed; an OSAPI_MEM_HUGE claim of 96KB BELOW
 ;                              1MB as a run of selectors 16KB apart, a byte
-;                              read through two windows - and on a
+;                              read through two windows; SEG_LOW
+;                              of a selector not our region refused
+;                              with CF = 1, AX = 3 - and on a
 ;                              real-mode kernel the SUB and
 ;                              the SUBC are the caller's own segment + AX
 ;                              and SEG_AIM is refused
@@ -553,6 +555,14 @@ mz_sel:
     call OSAPI_MEM_FREE
     mov cl, 0x5F
     jc .refused
+    xor ax, ax                  ; --- SEG_LOW of a selector that is NOT our
+    mov dx, [mz_xsel]           ; region: refused, CF = 1 and AX = 3 (66) -
+    mov bl, SEG_LOW             ; kern_mega size pass 3's one unwind ended
+    call OSAPI_SEG              ; in an `add sp`, and every refusal answered
+    mov cl, 0x66                ; CF = 0
+    jnc .wrong
+    cmp ax, 3
+    jne .wrong
 .say:
     mov si, mz_s_sel
     call mz_say
