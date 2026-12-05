@@ -1004,8 +1004,8 @@ assoc_tryvol:
     cmp di, ASSOC_NDEF          ; a built-in looks nowhere else: CF = 1 is
     jb .out                     ; the miss, AX the folder's answer
     mov bl, 2                   ; ...and a declared one tries GAMES too
-    call assoc_tryfold
-.out:                           ; the CF both rungs answer in
+    jmp short assoc_tryfold     ; (its CF and AX are the answer: a tail call,
+.out:                           ; size pass vsp1) - the CF both rungs answer in
     ret
 
 ; -----------------------------------------------------------------------------
@@ -1150,8 +1150,10 @@ assoc_locate:
 .fno:
     mov word [di], '.O'
     mov word [di+2], '88'
-    mov byte [di+4], 0
-    mov di, bx                  ; DI = the slot, wanted after the shifts
+    mov [di+4], ch              ; the NUL: CX counted down from 8 and stops at
+    mov di, bx                  ; 0..8, so CH is 0 either way out of the loop
+                                ; (size pass vsp1, -1). DI = the slot, wanted
+                                ; after the shifts
 
     ; --- rung 1: the hint, if this program has ever been seen -------------
     mov dl, [assoc_drv+bx]

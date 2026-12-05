@@ -358,6 +358,19 @@ DVK_FILE     equ 2               ; a REDIRECTED volume (SPEC.md 62.9): its
                                  ; rather than falling back, because a caller
                                  ; that reaches it is a bug
 DVK_FREE     equ 0xFF
+; [dsk_vkind] - the mounted volume's transport - is READ only by a driver's
+; volume (OS88_DRIVERS: dsk_xfer's cache gate) and a redirected one
+; (OS88_REDIR: every DVK_FILE test). A build with neither - kern_small - had
+; the byte and its two stores at the mount and nothing that ever looked at
+; them (size pass vsp1: -6 kern_small `.cold`, -1 `.bss`); assembling the
+; cell only where a reader is means a new reader that forgets the gate fails
+; the build rather than reading a byte nobody wrote
+%ifdef OS88_DRIVERS
+  %define DSK_VKIND 1
+%endif
+%ifdef OS88_REDIR
+  %define DSK_VKIND 1
+%endif
 %ifdef OS88_IMG
 ; --- a MOUNTED IMAGE (SPEC.md 18.101) ----------------------------------------
 ; A DVK_DRV row of this PSEUDO-class: like DRVC_OVL (0x40) it lies outside
@@ -4267,9 +4280,10 @@ dsk_fat_window:
     call kentc_di               ; KENT: push ax..di (SI, DI for the rung)
     push es
     mov ax, [dsk_fatw0]
-    cmp ax, 0xFFFF
-    je .load                    ; nothing resident
-    cmp dx, ax
+    inc ax                      ; 0xFFFF: nothing resident - `inc / jz / dec`
+    jz .load                    ; where `cmp ax, 0xFFFF` was: a byte less and
+    dec ax                      ; no slower, and .load reloads AX from DX
+    cmp dx, ax                  ; (size pass vsp1, -1)
     jb .load
     mov bx, ax
     add bx, [dsk_fatwn]
@@ -4361,7 +4375,9 @@ disk_mount_x:
                                 ; in nothing, and dsk_vol_row_x below spends
                                 ; AX for its own reasons whichever way it goes
     xor ax, ax
+%ifdef DSK_VKIND
     mov [dsk_vkind], al         ; what the BPB rules are checked against
+%endif
     mov [dsk_vsecs], ax         ; (SPEC.md 18.2/18.7)
     inc ax
     mov [dsk_vflop], al
@@ -4378,7 +4394,9 @@ disk_mount_x:
     mov ax, [bx+DV_SECS]
     mov [dsk_vsecs], ax
     mov al, [bx+DV_KIND]
+%ifdef DSK_VKIND
     mov [dsk_vkind], al
+%endif
     ; --- IS IT A FLOPPY? which is not the same question as DV_KIND ----------
     ; Four of the BPB rules below are floppy limits - a FAT of at most
     ; DSK_FAT_SECS, the two geometry whitelists, and the total-sectors bound -
@@ -6796,10 +6814,13 @@ dsk_fatw_demote:
 
 ; dsk_fatw_home - the PIN is the live window again, with nothing resident in
 ; it: the two stores dsk_fatw_demote and dsk_fatw_drop both end on. Word
-; stores and nothing else, so it is legal inside mem_shed_one's cli.
+; stores and nothing else, so it is legal inside mem_shed_one's cli. The
+; flags are nobody's: dsk_fatw_drop's next instruction is a `cmp` and
+; dsk_fatw_demote's caller (mem_pg_forget) ends in a `popf`, so the 0xFFFF is
+; an `or` (size pass vsp1, -1; `or` leaves IF alone)
 dsk_fatw_home:
     mov word [dsk_fatseg], FAT_SEG
-    mov word [dsk_fatw0], 0xFFFF
+    or word [dsk_fatw0], -1
     ret
 
 ; -----------------------------------------------------------------------------
@@ -7524,9 +7545,11 @@ dsk_f32_win:
     mov di, cx
     cmp si, 0xFFFF              ; ...and a CLAMPED start of 0FFFFh moves UP:
     jne .rd                     ; down would drop the FAT's last sector, the
-    add si, 1                   ; one it was clamped for. The sector past
-    adc di, 0                   ; the end is read and never addressed (rule
-    jmp short .rd               ; 16 puts no entry in it)
+    inc si                      ; one it was clamped for: 0FFFFh + 1 is 0
+    inc di                      ; and the carry into DI, said as two `inc`s
+    jmp short .rd               ; (size pass vsp1, -4). The sector past the
+                                ; end is read and never addressed (rule 16
+                                ; puts no entry in it)
 .st:
     cmp si, 0xFFFF
     jne .rd
@@ -7646,8 +7669,9 @@ dsk_f32_fsi:
 ; -----------------------------------------------------------------------------
 dkf_dsk_chdir16:
     CLU_HI0
-    cmp ax, 0xFFFF
-    je dsk_no16
+    inc ax                      ; 0FFFFh, refused: dsk_no16 answers its own AX
+    jz dsk_no16                 ; (`inc / jz / dec`: size pass vsp1, -1)
+    dec ax
     call dsk_chdir_x            ; dkf_dsk_chdir's body: a `jmp` to it across
     retf                        ; `.cold` would not settle (nasm's passes)
 dskf_dsk_goto16:
@@ -13129,8 +13153,10 @@ dsk_fatwn:    resw 1            ; ...and how many are resident. On a floppy
 dsk_vcls:     resb 1            ; the class osapi_vol_fence matched, for
                                 ; dsk_vol_add to stamp into DV_CLASS
 %endif
+%ifdef DSK_VKIND
 dsk_vkind:    resb 1            ; the mounted volume's DVK_* (SPEC.md 18.7):
                                 ; its TRANSPORT, which is what dsk_xfer needs
+%endif
 dsk_vflop:    resb 1            ; ...and whether it is a FLOPPY, which is what
                                 ; BPB rules 10..13 need and is no longer the
                                 ; same question (SPEC.md 52.10.3): a boot
