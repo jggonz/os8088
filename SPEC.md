@@ -86079,12 +86079,17 @@ the pending adapter (a pending CGA - the switch to mode 6 - is Set Primary's);
 `vid_setmode`'s CGA bank re-applies the ink after an MCGA mode set instead of
 skipping it (every desktop entry, fullscreen returns included); and `drv_boot_x`
 applies the saved `CI` to a running MCGA as to a CGA. Resident cost on
-`kern_big`: see the section's report line below.
+`kern_big`: none (below).
 
-**Testing**: `tests/mcgaink.py` (`soak -k mcgaink`): `make VIDEO=mcga`, the ink
-button is offered on the Display page and a press changes the attribute
-palette (read back with `int 10h`'s DAC-reading registers is not possible
-from the host, so the row reads the framebuffer's rendered colour).
+**Testing**: `tests/mcgaink.py` (`soak -k mcgaink`): a private `VIDEO=mcga` tree
+on QEMU's VGA - the ink button is on the Display page, a press steps
+`[vid_cgaink]` (15 to 10) and the screendump follows (the desktop's lit pixels
+turn green). It proves the path on a VGA and nothing about a real MCGA's DAC.
+**Cost**: resident `kern_big` 0 bytes (every section of `kernsize`'s line is
+byte-identical to the commit before: the CGA bank's MCGA test moved below the
+ink apply, `cp_vid_inkok` is CTRL.DRV's, the boot apply is `.boot3`'s);
+`CTRL.DRV` 18,592 -> 18,601 with 120.15's. `kern_small` is untouched (every
+change is `GFX_VGA`/`KERN_BIG`).
 
 ## 40. apps/fractal — the progressive renderer and its restore cache
 
@@ -243858,8 +243863,11 @@ the desktop keeps what Force Color loaded until the next mode set.
 box and the wide page's `CPG_VGC` alike): after `cp_vgc_force`, when
 `[vid_kind]` = `VID_VESA`. The boot application needs none - `vgcf`'s call is
 ahead of the adapter switch (§39.30), so a VESA mode set that follows loads
-its own sixteen. Resident cost: none (CTRL.DRV); `cp_vid_fcok` lost its VESA
-compare and is smaller.
+its own sixteen. Resident cost: none (CTRL.DRV 18,592 -> 18,601 bytes, with
+§39.35.2's; `VESA.DRV` file 3,765 -> 3,781); `cp_vid_fcok` lost its VESA
+compare and is smaller. Measured `tests/vesafc.py`: green, and RED with the
+`cp_vgc_tog` call removed (white 272,779 -> 0 pixels, `(168,168,255)` on the
+glass, the EGA table's entry 15).
 
 **Testing**: `tests/vesafc.py` (`soak -k vesafc`): `make vesatest`'s 8bpp image,
 tick the box with the desktop up, read DAC 0..15 back (the desktop's sixteen,
