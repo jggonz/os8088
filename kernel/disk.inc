@@ -12700,8 +12700,8 @@ dsk_fdd_probe:
     mov al, [si+FDU_ST0]
     and al, 3                   ; ...and it is THIS unit's result, not one the
     cmp al, [fdd_unit]          ; queue was still holding (18.97.1's whole
-    jne .keepst0                ; lesson - the drain makes it ours, this proves
-    jmp short .lastchance       ; ...and NOT straight to .gone: the motor has
+    je .lastchance              ; lesson - the drain makes it ours, this proves
+                                ; ...and NOT straight to .gone: the motor has
                                 ; not had its say yet, and this is the one
                                 ; path that reaches it (SPEC.md 18.97.5)
 .keepst0:
@@ -12836,8 +12836,7 @@ fdd_st3:
     jc .bad
     mov al, [fdd_unit]          ; this unit, head 0
     call fdd_put
-    jc .bad
-    jmp short fdd_get           ; ...whose CF and AL are ours
+    jnc fdd_get                 ; ...whose CF and AL are ours
 .bad:
     stc
     ret

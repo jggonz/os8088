@@ -188,8 +188,7 @@ wl_ent:
     jmp wl_cmd
 .c1:
     cmp byte [cs:wl_phase], 0
-    jne .frag
-    jmp wl_gnd
+    je wl_gnd                   ; (kern_mega size pass 3, x286: one jump, -2)
 .frag:
     push ax
     push bx
@@ -269,8 +268,7 @@ wl_gnd:
 ; (wl_piece's tail); both callers have saved them all
 wl_split:
     cmp byte [vid_ndisp], 1
-    ja .multi
-    jmp wl_piece                ; one display: virtual IS local (origin 0)
+    jbe wl_piece                ; one display: virtual IS local (origin 0)
 .multi:
     mov bp, [cs:wl_phase]       ; (a byte; the high half is put back whole)
     CSDO mov byte [CSEG wl_phase], 2

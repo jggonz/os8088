@@ -2018,12 +2018,12 @@ mega_wrprobe:
     xor bx, bx                      ; BL = 0: read
     call .mv
     jc .out
-    cmp word [ss:bp-64], MPK_ANCHOR1
+    cmp word [bp-64], MPK_ANCHOR1
     jne .out
-    cmp word [ss:bp-62], MPK_ANCHOR2
+    cmp word [bp-62], MPK_ANCHOR2
     jne .out
-    mov si, [ss:bp-60]              ; SI:DI = the park
-    mov di, [ss:bp-58]
+    mov si, [bp-60]                 ; SI:DI = the park
+    mov di, [bp-58]
     push di
     lea di, [bp-64]                 ; ...and the anchor CLEARED, before
     push ss                         ; anything is decided
@@ -2042,9 +2042,9 @@ mega_wrprobe:
     mov cx, 2
     call .mvp
     jc .out
-    cmp word [ss:bp-64], 'PA'
+    cmp word [bp-64], 'PA'
     jne .out
-    cmp word [ss:bp-62], 'RK'
+    cmp word [bp-62], 'RK'
     jne .out
     mov ax, MPK_C_PSUM              ; ...and the sum and the KB for the stub's
     mov cx, 3                       ; check, which after a reset nothing but
@@ -2125,20 +2125,20 @@ mega_wrprobe:
     out 0x70, al
     add si, MPK_GDT
     adc di, 0
-    mov word [ss:bp-8], 47
-    mov [ss:bp-6], si
-    mov [ss:bp-4], di
+    mov word [bp-8], 47
+    mov [bp-6], si
+    mov [bp-4], di
 cpu 286
-    lgdt [ss:bp-8]
+    lgdt [bp-8]
     smsw ax
     or al, 1
     lmsw ax
     sub si, MPK_GDT                 ; SI:DI = the park, as the stub takes it
     sbb di, 0
     xchg si, di
-    mov bx, [ss:bp-64]              ; DX:BX the sum, CX the KB
-    mov dx, [ss:bp-62]
-    mov cx, [ss:bp-60]
+    mov bx, [bp-64]                 ; DX:BX the sum, CX the KB
+    mov dx, [bp-62]
+    mov cx, [bp-60]
     db 0xEA                         ; jmp far 08h:0 - the stub, above 1MB
     dw 0, 0x08
 .out:

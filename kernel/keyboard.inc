@@ -194,15 +194,18 @@ mods_kl_header:
     dw 0                       ; no kept cache: activation fills the font image
     dw klm_scan, klm_control
 
-; ES = this image's writable alias. SMSW is only in the mega build, whose
-; CPU is >=286, and distinguishes native PM from the real reflection's IRQ.
+; ES = this image's writable alias. On kern_mega the image's CODE selector in
+; protected mode is the code half of an LDT pair, so bit 2 (the TI bit) is
+; set and its data half is 8 above; in real mode - an 8086-class CPU, a 286
+; that declined protected mode, or the reflection's IRQ entering through
+; kl_rfp - CS is the claim's paragraph, 512-byte aligned like every claim,
+; so bit 2 is clear. That bit is the mode test: SMSW was the 286's and is
+; POP CS on an 8088 (kern_mega size pass 3, x286: a defect on an 8086-class
+; CPU, and -2 a site, AX no longer spent)
 %macro KLM_DATA 0
     mov bx, cs
 %ifdef KERN_MEGA
-    cpu 286
-    smsw ax
-    cpu 8086
-    test al, 1
+    test bl, 4
     jz %%real
     add bx, 8
 %%real:
@@ -210,17 +213,17 @@ mods_kl_header:
     mov es, bx
 %endmacro
 
+; ES = the BIOS data area: segment 40h in real mode and MEGA_BDA, the identity
+; selector 40h whose base is 400h, in protected mode - the same value, so no
+; mode test (kern_mega size pass 3, x286: the SMSW this asked with is POP CS
+; on an 8088, and -10 a site)
+%ifdef KERN_MEGA
+%if MEGA_BDA != 0x40
+ %error "KLM_BDA loads 40h in both modes: MEGA_BDA must be the identity 40h"
+%endif
+%endif
 %macro KLM_BDA 0
     mov bx, 0x40
-%ifdef KERN_MEGA
-    cpu 286
-    smsw ax
-    cpu 8086
-    test al, 1
-    jz %%real
-    mov bx, MEGA_BDA
-%%real:
-%endif
     mov es, bx
 %endmacro
 
@@ -291,9 +294,6 @@ klm_control:
     push es
     mov di, ax                 ; the verb, which klm_status reads again
     KLM_DATA
-%ifdef KERN_MEGA
-    mov ax, di                 ; (SMSW took AX)
-%endif
     cmp al, KBDV_QUERY
     je klm_status
     cmp al, KBDV_SET
@@ -423,7 +423,7 @@ klm_scan:
     push bx
     push bp
     push es
-    mov bp, ax                 ; BP = the scan as it arrived (SMSW takes AX)
+    mov bp, ax                 ; BP = the scan as it arrived
     KLM_DATA
     cmp byte [es:klm_layout], 1
     jb klm_off                 ; CF = 1: BIOS input
@@ -531,7 +531,7 @@ klm_scan:
     test byte [es:0x18], 8     ; BIOS Pause: its resume key goes to the ROM
     pop es
     jnz klm_special
-    mov bx, bp                 ; KLM_BDA took BX (and AX on mega)
+    mov bx, bp                 ; KLM_BDA took BX
     cmp bl, KLM_IDX_N
     jae klm_special
     mov bl, [cs:klm_idx+bx]    ; the key's index + 1, KLM_BS, or 0
@@ -673,13 +673,7 @@ klm_single:
     mov dx, bp
     mov ah, dl
 klm_store:
-%ifdef KERN_MEGA
-    push ax                    ; first word while BDA alias macro uses AX
-%endif
     KLM_BDA
-%ifdef KERN_MEGA
-    pop ax
-%endif
     mov bx, [es:0x1c]
     lea si, [bx-KBD_BUFB]
     cmp si, KBD_BUFE-KBD_BUFB

@@ -504,9 +504,9 @@ wn_blit:
     jnz .row
     pop ax                      ; x, and the rest as the caller passed them
     mov bp, sp
-    mov bx, [ss:bp+10]          ; y (the stack: bp di si dx cx bx ax)
-    mov cx, [ss:bp+8]           ; width
-    mov dx, [ss:bp+6]           ; rows
+    mov bx, [bp+10]             ; y (the stack: bp di si dx cx bx ax)
+    mov cx, [bp+8]              ; width
+    mov dx, [bp+6]              ; rows
     mov si, wn_tmp
     mov bp, 3
     call COLD_SEG:gbz_gfx_blit1 ; CF = refused: an argument error, and these
