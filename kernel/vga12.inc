@@ -1866,28 +1866,19 @@ gfx_blitd:
     jbe .no
 .two:
     call cur_unlazy             ; off the clip list (SPEC.md 11.3): 7.1.4
-    or cx, cx
-    jz .go                      ; the palette form has no rectangle
+    jcxz .go                    ; the palette form has no rectangle
     CLIPQ                       ; A REGION IS ARMED: WALK IT (SPEC.md 120.11.3),
     je .go                      ; every fragment a blit of its own with the
-    push ax                     ; region disarmed - gfx_blit4's walk (5.4.1.5),
-    push bx                     ; which clobbers all it is handed
-    push cx
-    push dx
-    push si
-    push di
-    push bp
-    push es
-    call COLD_SEG:gfx_bdwalk
-    pop es
-    pop bp
-    pop di
-    pop si
-    pop dx
-    pop cx
-    pop bx
-    pop ax
+    call COLD_SEG:gfx_bdwalk    ; region disarmed - gfx_blit4's walk (5.4.1.5).
     jnc .done                   ; walked (CF = 1: nested in an outer hook, not)
+                                ; NOTHING BANKED ROUND IT: .frags keeps AX..DI
+                                ; (its head's six pushes, .pcout's pops), a
+                                ; piece keeps BP and ES (gfx_bdpiece's
+                                ; api_gfx_blitd keeps all), and gfx_bdwalk's
+                                ; own two writes are memory - so every register
+                                ; comes back as it went, walked or nested. The
+                                ; eight pushes and pops that stood here were
+                                ; gfx_blit4's habit (size pass vsp1: -18)
 .go:
     cmp byte [vid_ndisp], 1     ; one display: packed, asked at the top - the
     jbe .gtest                  ; driver's (the one emission of the selector)
@@ -7139,21 +7130,23 @@ gfx_bpwalk:
 ; nothing was touched
 %ifdef VID_EXT                  ; (the walk's only caller is gfx_blitd's packed arm)
 gfx_bdwalk:                     ; ...and gfx_blitd's (SPEC.md 120.11.3), the
-    cmp byte [gfx_dnest], 0     ; same walk with gfx_bdpiece for its piece
-    stc
-    jne gfx_walk.out
-    mov word [gfx_bpfn], gfx_bdpiece
-    jmp short gfx_walk
+    mov word [gfx_bpfn], gfx_bdpiece    ; same walk with gfx_bdpiece for its
+    jmp short gfx_b4walk.nest   ; piece, and the same nesting test
 %endif
 gfx_b4walk:
-    cmp byte [gfx_dnest], 0
-    stc
-    jne gfx_walk.out
-    mov word [gfx_bpfn], gfx_b4piece
+    mov word [gfx_bpfn], gfx_b4piece    ; THE PIECE FIRST, then the test, so
+.nest:                          ; both entries share it and its refusal: a
+    cmp byte [gfx_dnest], 0     ; NESTED call (CF = 1, not walked) puts
+    stc                         ; [gfx_bpfn] back on its way out, as the walk
+    jne gfx_walk.back           ; does. Nothing reads the word between: no
+                                ; walk is running when either entry is called
+                                ; (a piece's region is disarmed, so it never
+                                ; reaches one) and an ISR draws no blit
+                                ; (size pass vsp1, -8)
 gfx_walk:
-    call gfx_blit1_x.frags
-    mov word [gfx_bpfn], gfx_blit1_x    ; ...and back (CF = 0: drawn)
-.out:
+    call gfx_blit1_x.frags      ; (CF = 0: drawn)
+.back:
+    mov word [gfx_bpfn], gfx_blit1_x    ; ...and back; `mov` keeps CF
     retf
 
 %ifdef GFX_PLANE

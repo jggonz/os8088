@@ -1648,12 +1648,12 @@ vid_wipe:
 vid_cga_equip:
     push ax
     push ds
-    xor ax, ax                  ; the BIOS data area, by segment 0 and the
 %ifdef KERN_MEGA
-    MEGA_SEG0 ds                  ; segment 0 is the NULL selector
-%else
-    mov ds, ax                  ; LINEAR offset (0040:0010 = 0000:0410, a byte
-%endif
+    MEGA_SEG0 ds                ; segment 0 is the NULL selector (and no
+%else                           ; `xor`: AL is loaded below, AH read by
+    xor ax, ax                  ; nobody - size pass vsp1, -2). The BIOS data
+    mov ds, ax                  ; area, by segment 0 and the LINEAR offset
+%endif                          ; (0040:0010 = 0000:0410, a byte
     mov al, [0x0410]            ; cheaper than mov ax, 40h - size pass 9):
     and al, 0x30                ; equipment flag, bits 5:4 = the display
     cmp al, 0x30                ; 11b = monochrome at B000

@@ -415,20 +415,28 @@ MOU_PSTK    equ 128             ; 2.4x the 54 the chain measures on the deepest
                                 ; against an unknown
 
 mou_lowss   dw LOW_SEG          ; `mov ss` takes memory and no register
+%macro MOUPRIV_BANKM 0           ; kern_mega's half of ENTER under the data
+    mov [mou_psave], sp         ; alias: the SP banked is the one from BEFORE
+    add word [mou_psave], 2     ; its `push ds`, which is what LEAVE must
+    mov [mou_pss], ss           ; restore. `add` writes FLAGS, and at an ISR's
+%endmacro                       ; first instructions nobody's FLAGS are live
+%macro MOUPRIV_SWAP 0           ; ...and SS:SP become LOW_SEG:mou_pstack
+    mov ss, [cs:mou_lowss]
+    mov sp, mou_pstack + MOU_PSTK
+%endmacro
 %macro MOUPRIV_ENTER 0
  %ifdef KERN_MEGA                ; kern_mega: code is read-only, so through the
-    push ds                     ; data alias - and the SP banked is the one
-    mov ds, [cs:k_dsel]         ; from BEFORE this push, which is what LEAVE
-    mov [mou_psave], sp         ; must restore. `add` writes FLAGS, and at an
-    add word [mou_psave], 2     ; ISR's first instructions nobody's FLAGS are
-    mov [mou_pss], ss           ; live: the interrupted code's are on the stack
+    push ds                     ; data alias (mou_isr and mou_isr3 split
+    mov ds, [cs:k_dsel]         ; this: they stamp through the alias first
+    MOUPRIV_BANKM               ; and enter at MOUPRIV_BANKM - size pass vsp1)
     pop ds
+    MOUPRIV_SWAP
  %else
     mov [cs:mou_psave], sp      ; the interrupted SS:SP, banked with no
     mov [cs:mou_pss], ss        ; register (SPEC.md 9.10.1)...
- %endif
     mov ss, [cs:mou_lowss]      ; ...and SS:SP become LOW_SEG:mou_pstack,
     mov sp, mou_pstack + MOU_PSTK   ; whatever SS was. It is LOW_SEG for every
+ %endif
 %endmacro                       ; os8088 context (SPEC.md 1/2.1) - but not
                                 ; inside a ROM service that switched stacks,
                                 ; and the kernel calls two with IF=1: int 13h
@@ -449,6 +457,10 @@ mou_lowss   dw LOW_SEG          ; `mov ss` takes memory and no register
 %endmacro
 %else
 %macro MOUPRIV_ENTER 0
+%endmacro
+%macro MOUPRIV_BANKM 0
+%endmacro
+%macro MOUPRIV_SWAP 0
 %endmacro
 %macro MOUPRIV_LEAVE 0
 %endmacro
@@ -4265,28 +4277,32 @@ kbd_ovn     db 0                ; SPEC.md 9.8: beeps this overrun burst has
 ; -----------------------------------------------------------------------------
 mou_isr:                        ; IRQ4, and...
 %ifdef KERN_MEGA
-    push ds                     ; kern_mega: through the data alias
-    mov ds, [cs:k_dsel]
-    mov byte [mou_lfired], MOU_L4
-    pop ds
-%else
-    mov byte [cs:mou_lfired], MOU_L4 ; ...the ONE thing the two entries
-%endif
-    jmp short mou_isr_body      ; disagree about: which LINE fired. Not which
-mou_isr3:                       ; PORT has the byte - that is scanned for
-%ifdef KERN_MEGA
-    push ds                     ; kern_mega: through the data alias
+    push ds                     ; kern_mega: through the data alias, which
+    mov ds, [cs:k_dsel]         ; MOUPRIV_BANKM goes on using - loaded
+    mov byte [mou_lfired], MOU_L4 ; ONCE an IRQ, not twice (size pass vsp1:
+%else                           ; -8, and a `pop ds`/`push ds`/`mov ds` fewer
+    mov byte [cs:mou_lfired], MOU_L4 ; on both doors). ...the ONE thing the
+%endif                          ; two entries disagree about: which LINE
+    jmp short mou_isr_body      ; fired. Not which PORT has the byte - that
+mou_isr3:                       ; is scanned for below - but nothing else
+%ifdef KERN_MEGA                ; can tell mou_lockon that
+    push ds
     mov ds, [cs:k_dsel]
     mov byte [mou_lfired], MOU_L3
-    pop ds
 %else
-    mov byte [cs:mou_lfired], MOU_L3 ; below - but nothing else can tell
+    mov byte [cs:mou_lfired], MOU_L3
 %endif
-                                ; mou_lockon that. STAMPED FIRST, through CS
+                                ; STAMPED FIRST, through CS
                                 ; and with no register, so the private-stack
                                 ; switch below is ONE copy for both doors
-mou_isr_body:
+mou_isr_body:                   ; (kern_mega: DS = the alias, pushed, here)
+%ifdef KERN_MEGA
+    MOUPRIV_BANKM               ; MOUPRIV_ENTER past its own `push ds` and
+    pop ds                      ; alias load, which both doors above made
+    MOUPRIV_SWAP
+%else
     MOUPRIV_ENTER               ; docs/plans/completed/STACK-SLOTS-PLAN.md 4.2:
+%endif
 .priv:
     push bx                     ; onto a private stack, before anything is
     push ax                     ; pushed

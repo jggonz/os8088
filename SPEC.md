@@ -16724,7 +16724,9 @@ Four things are worth stating:
 - **`[mou_lfired]` is stamped FIRST, through CS and with no register**
   (`mov byte [cs:mou_lfired], MOU_L4`), so the private-stack swap after it
   is one copy for both doors (§9.10). kern_mega, whose code selector is not
-  writable, stamps it through the data alias instead.
+  writable, stamps it through the data alias instead - and the private-stack
+  swap goes on using that alias, the door's `push ds` its own, so the alias is
+  loaded once an IRQ rather than twice.
 - **Both cross-wirings are covered, not just this one.** A mouse at 0x3F8
   driving IRQ3 is the mirror image and was broken identically;
   `make test MOUSEPORT=com1irq3` is that case and `com2irq4` is the Compaq.

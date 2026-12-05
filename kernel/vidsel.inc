@@ -539,10 +539,13 @@ vid_reboot:
 .other:                         ; A COLOUR PRIMARY WITH A HERCULES BESIDE IT
     test byte [vid_avail], VID_A_HERC   ; (SPEC.md 39.20.1): the colour card
     jz .out                     ; prints, and the mono one was left scanning
-    jmp vid_blank_kind          ; a frozen graphics desktop - extended - into
+                                ; a frozen graphics desktop - extended - into
                                 ; the next boot. Dark it: 3B8h's video bit,
-                                ; the mode left alone. AL = VID_HERC
-%endif
+                                ; the mode left alone. AL = VID_HERC, and
+vid_reboot_bk:                  ; INTO vid_blank_kind, which is the next
+%endif                          ; `.text` byte (nothing between assembles
+                                ; there): the `jmp` that stood here was EB 00
+                                ; (size pass vsp1, -2; asserted at the label)
 
 ; =============================================================================
 ; THE BOOT STATUS LINE (SPEC.md 15.6) - ENTIRELY IN THE BOOT OVERLAY
@@ -1215,6 +1218,11 @@ section .text
 ; same SR01 with bit 5 put back down.
 ; -----------------------------------------------------------------------------
 vid_blank_kind:
+%ifdef GFX_VGA
+%if vid_blank_kind != vid_reboot_bk
+  %error "vid_reboot falls into vid_blank_kind: nothing may assemble between"
+%endif
+%endif
     push dx                     ; DX FIRST, and the bit goes STRAIGHT into DH:
     xor dh, dh                  ; AH IS LIVE ACROSS THIS CALL at
     jmp short vid_bk            ; vid_disp_init's SINGLE arm, which banks the
@@ -1245,10 +1253,6 @@ vid_bk:
     cmp al, VID_MCGA            ; THE MCGA IS THE CGA'S ARM (SPEC.md 39.35):
     je .cga                     ; 3D8h's video enable, no AC to write
     dec al                      ; is never VID_VGA or VID_EGA and vid_disp_set
-%ifdef VID_EXT
-    cmp al, VID_VESA - 1        ; A PACKED DISPLAY (SPEC.md 120.12.4): its
-    je .seq                     ; pixels never pass the planes the AC masks
-%endif
     cmp al, 2                   ; is inside %ifdef KERN_BIG, so no caller can
     jae .planar                 ; pass either. ONE compare for both planar
 %endif                          ; kinds: dec maps VGA -> FF, HERC -> 0,
@@ -1301,6 +1305,21 @@ vid_bk:
     out dx, al
 %ifdef GFX_VGA                  ; (without the planar arm .out is the next
     jmp short .out              ; instruction, and the jump is not assembled)
+%ifdef VID_EXT
+.seq:                           ; A PACKED DISPLAY (SPEC.md 120.12.4), off
+    cmp al, 1                   ; .planar's head - AL = DH, the flags pushed,
+    sbb ah, ah                  ; IF = 0: its pixels never pass the planes
+    and ah, 0x20                ; the AC masks, so it is the Sequencer's
+    mov dx, 0x3C4               ; SCREEN OFF, SR01 bit 5, which gates the
+    mov al, 1                   ; video signal in every mode a VGA-class card
+    out dx, al                  ; has: Color Plane Enable reaches the 4bpp
+    inc dx                      ; path alone, and a 15/16bpp pixel bypasses
+    in al, dx                   ; the AC entirely. AH = 20h dark / 0 lit; the
+    and al, 0xDF                ; other bits kept. Index and data under one
+    or al, ah                   ; cli, as ext_seqblank's (the arrow's planar
+    out dx, al                  ; paths write 3C4h too). HERE, above
+    jmp short .pf               ; .planar, so .pf falls into .out (size pass
+%endif                          ; vsp1: -6, the parity pad with it)
 .planar:                        ; BOTH planar kinds blank the same way - the
                                 ; Attribute Controller's Color Plane Enable,
                                 ; which an EGA and a VGA both have (vid_ac_pal
@@ -1311,12 +1330,18 @@ vid_bk:
                                 ; banks both already, -8). It reads the
                                 ; direction byte as ZERO / NONZERO, so 0 dark,
                                 ; 8 lit is already the argument
-    mov al, dh
+%ifdef VID_EXT
+    cmp al, VID_VESA - 1        ; ...and the packed one, its own arm (.seq)
+%endif
+    mov al, dh                  ; (`mov`, `pushf` and `cli` keep ZF)
+    pushf
+    cli
+%ifdef VID_EXT
+    je .seq
+%endif
     neg al                      ; 0 -> 0, CF=0; nonzero -> CF=1
     sbb ah, ah                  ; AH = 0x00 dark / 0xFF lit...
     and ah, 0x0F                ; ...and the four planes are the low nibble
-    pushf
-    cli
     mov dx, 0x3DA               ; Input Status 1: latch to INDEX...
     in al, dx
     mov dl, 0xC0                ; (3C0h: DH is 3 from the move above)
@@ -1328,27 +1353,6 @@ vid_bk:
     in al, dx                   ; it, INDEX, and not mid-pair
 .pf:
     popf
-%ifdef VID_EXT
-    jmp short .out
-.seq:                           ; ...so it is the Sequencer's SCREEN OFF,
-    cmp dh, 1                   ; SR01 bit 5, which gates the video signal in
-    sbb ah, ah                  ; every mode a VGA-class card has: Color Plane
-    and ah, 0x20                ; Enable reaches the 4bpp path alone, and a
-    pushf                       ; 15/16bpp pixel bypasses the AC entirely.
-    cli                         ; AH = 20h dark / 0 lit; the other bits kept.
-    mov dx, 0x3C4               ; Index and data under one cli, as
-    mov al, 1                   ; ext_seqblank's (the arrow's planar paths
-    out dx, al                  ; write 3C4h too)
-    inc dx
-    in al, dx
-    and al, 0xDF
-    or al, ah
-    out dx, al
-    jmp short .pf
-    db 0                        ; PARITY, never executed: the arm is 31 bytes,
-                                ; and every hot entry after it in .text keeps
-                                ; the parity tests/unit/t_hotpar.py pins
-%endif
 %endif
 .out:
     pop ax
