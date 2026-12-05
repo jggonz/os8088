@@ -52842,7 +52842,7 @@ nothing. The conventional keep goes back to the heap at once.
 
 **A keep OVER 4,095 paragraphs** (docs/plans/KERN-MEGA-PLAN.md 14.48,
 PIXELSTEIN 3D's 139KB) is ONE pool block too, owned `80h | slot`, the copy
-32KB a call (`ld_hisi`, `mega_imghuge`) - but its pair covers the PROGRAM'S
+32KB a call (`ld_hisi`, `mega_pkghif`) - but its pair covers the PROGRAM'S
 OWN image + bss alone (`[ld_need]`, I_SIZE), not 64KB of the keep. A part
 past it is named by `OSAPI_MEM_SUBSEG` (§50.3.6), a selector based at the
 part's first byte and as long as the part, which the program asks for at
@@ -106148,11 +106148,11 @@ kernel answers the sum (0x04D1, appended - additive, no `PKG_FMT`; 0x04BD until 
 - **A region in CONVENTIONAL memory is answered too** since
   docs/plans/completed/KERN-MEGA-MEMORY-PLAN.md MC7.4: in protected mode every claim
   is named by its pair's DATA selector (§50.6.12), so the sum is as wrong
-  below 1MB as above it. The block is the region's claim (`mega_rgnconv`
+  below 1MB as above it. The block is the region's claim (`mega_subsegf`
   finds it by its selector).
 
 The selectors live and die with the region: `mega_pkghifree` frees every LDT
-descriptor whose base is inside the block (`mega_rgnsubfree`) besides the
+descriptor whose base is inside the block (its own walk) besides the
 pair itself, and `mx_cpmove` already rebases every descriptor inside a block
 it moves, so a compaction moves them too. A conventional region's go with
 its claim (`mega_mpfreef`, data and code alike) and move with it
