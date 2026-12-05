@@ -12385,6 +12385,20 @@ SOAK = [
     Row("dispherc1", "soak", py("tests/dispherc1.py"), 30.0,
         "HERCULES PRIMARY, VGA SECOND (SPEC.md 39.19.2's other arrangement)",
         needs=("marty",), serial=True),
+    Row("mcgaext", "soak", py("tests/mcgaext.py"), 150.0,
+        "MCGA + HERCULES, THE EXTENDED DESKTOP (SPEC.md 39.35.1): a private "
+        "VIDEO=mcga kernel tree (mode 11h forced on a VGA, the MCGA's "
+        "framebuffer byte for byte) on MartyPC's os8088_xt_vga_herc, which "
+        "has a real Hercules beside the VGA. vid_dual_ok must accept (it "
+        "refused every MCGA until 39.35.1): MCGA primary + Hercules Right "
+        "gives ndisp 2, display 1 the Hercules at (640, MBAR_H) and a "
+        "640+720 desktop; a HERCULES primary names the MCGA in mode 11h "
+        "(kind 5, 640x480) as the other display and NOT its mode-6 CGA row "
+        "(vid_disp_other's MCGA arm); the MCGA switched to mode 6 with the "
+        "Hercules is the existing HERC+CGA pair, offered; both cards carry a "
+        "desktop. Cannot show the MCGA BIOS or the 3D8h blank (a VGA has "
+        "neither): that is a Model 30 with a Hercules, a vm/ profile owed",
+        needs=("marty", "nasm"), serial=True),
     Row("dispmcfs", "soak", py("tests/dispmcfs.py"), 120.0,
         "SPEC.md 11.2 fullscreen with the window's CENTRE on the second"
         "display"

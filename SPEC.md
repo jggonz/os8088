@@ -86008,7 +86008,7 @@ kernel (`OSAPI_VIDEO`'s DL, `SYSTEM.CFG`'s adapter byte) and a kind only where
 | the idle **blank** (§64) | the Attribute Controller (`vid_ac_pal`) | **3D8h bit 3, from `[vid_cgamode]`** — the CGA's arm. The MCGA keeps the CGA's mode control register and its video-enable bit in every mode; it has no AC to write, and its pel mask is documented as unsupported, so the DAC cannot be the blank either |
 | desktop **ink** (the CGA's 3D9h foreground) | the AC palette (`AX=1000h`) | **offered** (§39.35.2): mode 11h's foreground is the colour-select register's DAC entry, the CGA's own 3D9h; `cp_vid_inkok` accepts `VID_MCGA` |
 | `vid_probe_avail` | VGA + CGA (mode 6), unprobed | **MCGA + CGA**, unprobed: mode 6 is a mode the MCGA BIOS sets, and B800 on an MCGA is an alias into the same 64KB, so `vid_memchk` there would write the screen. The Hercules probe still runs: a Model 30 has ISA slots |
-| `vid_dual_ok` | — | refuses: `VID_MCGA` is never half of a per-display pair. `[vid_avail]` holding `VID_A_MCGA` is not the `HERC`+`CGA` mask the pairing accepts, so an MCGA switched to mode 6 does not offer one either |
+| `vid_dual_ok` | — | **accepts exactly as for a VGA**, since 39.35.1: an MCGA with a Hercules beside it is a two-display machine (the HERC bit answers, the CGA bit is the MCGA's unprobed mode 6). `VID_A_MCGA` is no longer a refusal; an MCGA with no second card is refused by the missing HERC bit as every lone card is |
 | `OSAPI_VIDEO` | DL = 0, DH = 4 | DL = **5**, DH = **1**; AX = 640, BX = 480 |
 | `OSAPI_WM_PREFER` kind index | 0 | clamped to 0 with EGA and VESA: 640x480 is the VGA's row |
 | `OSAPI_FSX_CAPS` | `0x01EF` | **`0x004F`** — ids 0–3 (the CGA modes) and **6 (`FSXM_VGA13`)**; never 5, 7 or 8, which need the VGA's planar hardware. DL = `VID_MCGA` |
@@ -86025,10 +86025,10 @@ values nor that wrap, so a package told "CGA" there drives the wrong card.
 Told "MCGA", each of them refuses that mode or falls to a plain CGA mode.
 
 **The Control Panel is the compact face on an MCGA.** §135.2's predicate
-(`cpg_open`) admits a `VID_VGA` or `VID_VESA` primary only, and an MCGA
-shares its machine with no other card (`vid_dual_ok`, above), so the wide
-face's Display page never lists one: `CPWIDE.DRV` carries no MCGA row, and
-`CTRL.DRV`'s compact Display page names it (`cp_vidnam`).
+(`cpg_open`) admits a `VID_VGA` or `VID_VESA` primary only, so the wide
+face's Display page never lists an MCGA: `CPWIDE.DRV` carries no MCGA row, and
+`CTRL.DRV`'s compact Display page names it (`cp_vidnam`) - and, on a machine
+with a Hercules beside the MCGA, draws the arrangement radios (§39.35.1).
 
 **Mode 13h is a VGA13 bracket on an MCGA, and nothing else is.** `fsx_mtab`'s
 `FSXM_VGA13` row (A000, 320x200, stride 320, linear, one page) is already the
@@ -86344,6 +86344,86 @@ desktop's own mode, so the leave is the desktop's repaint and no mode set.
 display can set neither `FSXM_VGA12` nor `FSXM_VGA13` - a plain CGA, an EGA, a
 Hercules - and says `VGA OR MCGA`. `kern_small` runs a VGA or an MCGA as a
 CGA (§39.27, §39.35) and answers neither mode, so it keeps the refusal there.
+
+**Out of scope**, recorded so the next reader does not re-open it: the
+desktop ink on an MCGA (mode 11h's foreground is a palette entry, not 3D9h on
+every MCGA); and the MCGA as anything on `kern_small`, which keeps it in mode
+6. (`VID_MCGA` in a two-display arrangement was on this list until §39.35.1:
+it was a software refusal, not a hardware one.)
+
+#### 39.35.1 An MCGA with a Hercules beside it - the extended desktop
+
+**The refusal was ours.** A PS/2 Model 25 has no slots, but a Model 30 is an
+ISA machine, the Hercules probe already runs on an MCGA (§39.35's table), and
+the two halves are both 1bpp: mode 11h is a linear 640x480 framebuffer at
+A000 (stride 80, one bank) and the Hercules a 720x348 four-bank one at B000.
+That is the Hercules+CGA shape (§39.19) with a taller colour half, drawn by
+the same parameterised 1bpp renderer from each display's `vid_ctx` (§39.12),
+so no drawing code moves.
+
+**The predicate.** `vid_dual_ok` loses its MCGA refusal and nothing replaces
+it: `[vid_avail]` on an MCGA machine is `MCGA | CGA` (the CGA bit unprobed -
+mode 6 is a mode the MCGA BIOS sets) plus `HERC` when the probe finds the card,
+which is the VGA+Hercules answer. A lone MCGA still has no HERC bit.
+
+**Which kind is "the other one".** `vid_disp_other`'s mono arm names the
+machine's colour card, and the order is VGA, then **MCGA**, then CGA: an MCGA
+wears the CGA bit as the VGA does, so with a Hercules primary the second
+display is the MCGA in **mode 11h (640x480)** and not its mode 6. The three
+arrangements this admits (the secondary of a Hercules is always the
+mode-11h MCGA, whichever way the primary got there):
+
+| primary | secondary | what drives it |
+|---|---|---|
+| `VID_MCGA` (11h) | `VID_HERC` | the mono arm names the Hercules; `vid_setmode` programmes it by hand as on a VGA machine |
+| `VID_HERC` | `VID_MCGA` | `vid_setmode`'s colour arm: `vid_cga_equip` first (§39.19.4), then `int 10h AX=0011h`, then the shadow of 3D8h is banked |
+| `VID_CGA` (the MCGA switched to mode 6) | `VID_HERC` | **exactly the Hercules+CGA pair** - offered, not refused: `[vid_avail]` is the same three bits |
+
+**Darking.** `vid_blank`'s test is "exactly one of the two kinds is the mono
+card", which MCGA/Hercules satisfies and MCGA/CGA (one card, two modes)
+does not, so a switch between an MCGA's two modes never darks the card it is
+about to programme. `vid_blank_kind` darks an MCGA through 3D8h from the
+banked `[vid_cgamode]` - the CGA arm, §39.35's table - and `ext_seqblank`
+(the VGA's Sequencer screen-off) is rightly not reached, an MCGA having no
+Sequencer.
+
+**Two sites that asked "is there a VGA in this machine" were one kind short**
+and now ask for a VGA **or an MCGA**, because on both the BIOS's `int 10h`
+drives the colour card, not the Hercules: `vid_text`'s mono arm (a Hercules
+primary programs its own 6845 by hand rather than asking a ROM whose mode 7 is
+the other card), and `vid_reboot`, which gives the colour card its text mode 3
+after the mono card's. Without them an MCGA machine left in mode 11h at a
+restart.
+
+**B800 aliasing does not reach `vid_memchk`.** The probe never tests B800 on a
+machine with the CGA bit already set, and an MCGA sets it unprobed, so the
+alias into the 64KB under mode 11h (§39.35) is never written. The pair's two
+apertures are A000 and B000, which do not meet.
+
+**`OSAPI_FSX_*` and the page API are per display and need no new rule.**
+`fsx_kcard` answers an MCGA's row for a `VID_CGA` display on an MCGA machine;
+`fsx_page`'s Hercules arm refuses the second page whenever `vid_dual_ok`
+holds, which is now true here and right: the dual-card page 0 must not decode
+B8000h, where the MCGA's own alias lives.
+
+**The Control Panel** needs no arm: the adapter rows are `vid_avail_test` over
+the kinds (Hercules, CGA, MCGA - three rows, the most any machine has) and the
+Single/Right/Below radios are drawn wherever `vid_dual_ok` accepts, in the
+compact face. Hibernate's `HBP_VID` still names the primary only; the
+arrangement is kernel data in the image and the resume re-applies it.
+
+**`kern_mega`.** Nothing in the pair is a kern_big-only construct: `vid_ctx`,
+`EXTD.DRV` and the one-line predicate are assembled on kern_mega and the
+selectors only change how a framebuffer is addressed, which the 1bpp renderer
+already does for a VGA+Hercules pair there.
+
+**Testing.** No QEMU or MartyPC machine is an MCGA with a Hercules. The
+instrument is `make VIDEO=mcga` (§39.35 *Testing*) on MartyPC's
+`os8088_xt_vga_herc`: a VGA whose mode 11h is the MCGA's byte for byte, with a
+real Hercules beside it. That exercises the kernel-side arrangement - kinds,
+records, geometry, the two framebuffers - and not the MCGA BIOS or the
+3D8h blank, which need a PS/2 Model 30 with an ISA Hercules (a `vm/` 86Box
+profile that does not exist yet). The row is `mcgaext`.
 
 ## 40. apps/fractal — the progressive renderer and its restore cache
 

@@ -2045,8 +2045,9 @@ vid_text:
     out dx, al                  ; (AL is still 0) and let mode 7 re-enable.
     mov al, 0x07                ; the ROM's mode 7 (AH is still 0)...
 %ifdef GFX_VGA
-    test byte [vid_avail], VID_A_VGA ; ...unless int 10h would land on a VGA
-    jz .go                      ; (`mov` sets no flag, so the test may follow
+    test byte [vid_avail], VID_A_VGA | VID_A_MCGA ; ...unless int 10h would
+    jz .go                      ; land on a VGA or an MCGA (SPEC.md 39.35.1)
+                                ; (`mov` sets no flag, so the test may follow
                                 ; it): then the card is programmed by hand,
                                 ; HERE, in line (kernel size pass 17: the
                                 ; `jnz .mono / jmp short .go` pair was one
