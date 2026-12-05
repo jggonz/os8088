@@ -244406,6 +244406,80 @@ same `w16_gbuf` bands, the same `OSAPI_GFX_BLIT4` to put a row back.
   planar path's (one save and one blit a row).
 - Rows: `win16vesa` (soak).
 
+### 120.26 WIN16's 256-colour DIBs at real depth (plan P5, refusal R23)
+
+What WIN16 (§124) did with a DIB deeper than four bits: **nothing.** The
+display model is a sixteen-colour device and `w16_dibhdr` reads 1- and 4-bit
+DIBs only; `SetDIBitsToDevice` (GDI.443) answered 0 and drew nothing for 8 or
+24 bits a pixel, and `StretchDIBits` (GDI.439) is a stub that draws nothing
+(§124's table). A device-dependent bitmap is four planes, so every DIB that
+passes through `CreateDIBitmap`, `SetDIBits` or a memory DC is sixteen colours
+by construction - which is also what a real Windows 3.x with a 16-colour VGA
+driver gives. The honest scope of a depth arm is therefore one call:
+**`SetDIBitsToDevice` to the window's own DC**, 8 or 24 bits a pixel,
+`BI_RGB`, `DIB_RGB_COLORS`, on a **16bpp** VESA desktop (`OSAPI_WM_DISPLAY`
+DL = 4, DH = 16).
+
+- **What it does.** `w16d_hdr` (part 9, `apps/win16/w16rgn.inc`) takes the
+  DIB `w16_dibhdr` refused: an info header (not a core one) whose
+  `biCompression` is 0 and whose bit count is 8 or 24, top-down DIBs (a
+  negative `biHeight`) refused. For 8 bits it keeps a far pointer to the
+  palette's quads in `w16_dmap` (the 4bpp map, unused here) and `w16d_row`
+  copies a row's indices into the upper half of the row's buffer and expands
+  each in place into a word, reading its quad through the palette's own
+  segment - **no 256-word table**: kern_mega's arm of WIN16 has under 128
+  bytes of bss left under `APP_MAX_SIZE` (a 512-byte table did not assemble
+  there, a measured shortfall of more than 384), and the lookup per pixel is
+  three byte reads, not a second pass. An index past `biClrUsed` reads
+  whatever follows the palette, as it would in any renderer.   24-bit pixels are converted one at a time (`w16d_565`: red and blue five
+  bits, green six, the word `OSAPI_GFX_BLITD` takes - §120.7). The rectangle,
+  the clip (`w16_cliprect`), the rows' bottom-up arithmetic (`ySrc`,
+  `uStartScan`, `cScanLines`) and the bands are the 4bpp path's own - the
+  same loop, with `w16d_row` for `w16_dibrow` and one `OSAPI_GFX_BLITD` of
+  the band for `OSAPI_GFX_BLIT4`; the block's stride is two bytes a pixel.
+  BLITD walks the kernel's clip region (§120.11.3), so a window above the
+  DIB's is not painted over.
+- **Everywhere else nothing changes**: at 8bpp, VGA, EGA, MCGA, CGA and
+  Hercules an 8- or 24-bit DIB still draws nothing and answers 0, and 1- and
+  4-bit DIBs take the sixteen-colour path they always took (the 4bpp
+  decoder is not edited). At 8bpp the desktop's DAC entries 16..255 are one
+  shared palette no window arbitrates (the round-2 depth rule), so the arm is
+  16bpp's alone. A memory DC's bitmap (`[w16_mtgt]`) is four planes and gets
+  no depth arm; `StretchDIBits` stays a stub (its stretch path would be a new
+  scaler, not a second output stage); RLE8 (`BI_RLE8`) is refused.
+- **What a program is told.** `GetDeviceCaps` keeps describing the sixteen-
+  colour device: no `RC_PALETTE`, `BITSPIXEL` 4 or 1 as before. A program that
+  asks is not told it has a palette device; a program that calls
+  `SetDIBitsToDevice` with a 256-colour DIB gets it in its own colours.
+- **The seam with the readers of §120.19.** A depth blit puts RGB565 words on
+  the glass that are not the sixteen; `GetPixel`, the screen-to-bitmap
+  `SRCCOPY` and the ROP-to-screen blits read the display back through
+  `w16_pk16`, which answers **the nearest of the sixteen** for any word
+  (§120.19). So a program that draws a DIB at depth and then reads those
+  pixels back gets sixteen-colour answers - what a 16-colour driver would
+  have told it - and a ROP blit onto such pixels works on the reduced colours
+  and writes sixteen-colour results back. Nothing there was changed.
+- **Limits.** A row is at most 960 pixels after the clip (`w16_gbuf`, two
+  bytes a pixel): a wider block draws nothing, as the 4bpp path's wider
+  rows would. DIB_PAL_COLORS with 8 bits draws nothing.
+- **kern_mega.** The arm reads `lpBits` and the header through the same far
+  pointers the 4bpp decoder uses (`les si, [w16_dbits]`), stores only into
+  WIN16's own DS (`w16_gbuf`, `w16_d565`), and blits from DS: no store
+  through CS and no selector arithmetic, so there is no `PKG_MEGA` arm and no
+  gate. kern_mega's VESA desktop is the case it exists for.
+- **Cost, measured.** All of it is in the system-library part (part 9,
+  `.w16sys`): 18,051 -> 18,459 bytes on kern_big (+408; the same code in kern_mega's arm, whose part 9 is 40,032 bytes with it);
+  **the library part (`.w16dlg`, 64,192 of 65,536 and 65,012 of
+  65,024), the image (36,830) and the bss are byte for byte what they were.** A frame is a
+  call per band: 256 x 32 pixels at 8 bits is 16 KB of words, three rows of
+  512 bytes a band (`w16_gbuf` is 1,920 bytes), eleven bands. On a 486 (docs/reports/VESA-BENCH-486-2026-10-22.md) it
+  is the BLITD's bytes at its measured rate plus a table lookup a pixel.
+- Rows: `win16dib` (soak, `tests/win16dib.py`, fixture `tests/win16/vesadib.c`
+  built by `make win16fixtures`): an 8-bit ramp, a 24-bit gradient and a
+  source sub-rectangle at 1024x768x16 - far more than sixteen colours on the
+  glass, every sampled pixel its RGB565 formula - with a second window over
+  part of them; and the 800x600x8 leg, where nothing is drawn.
+
 ### 120.15 Force Color on a VESA desktop - `VXV_DAC16`
 
 Force Color (§39.30, §31.10.4) was greyed while `[vid_kind]` was `VID_VESA`,
@@ -249267,7 +249341,7 @@ the window. Everything is cut to the exact pixel.
 | `SetPixel` | one pixel, not under the ROP; answers the colour drawn |
 | `SetTextColor` | the text colour, as the nearest of the sixteen; answers the old `COLORREF` |
 | `TextOut`, `GetTextExtent`, `GetTextMetrics` | §124.7. `GetTextExtent` is the advances summed, by the face's rows. `GetTextMetrics` is the face's: height, ascent, descent, the leadings, average 7 and maximum 14, weight 700, characters 32-255 with 128 the default and 32 the break, `FF_SWISS` and variable pitch, ANSI, digitized aspect 96 by `LOGPIXELSY` |
-| `SetDIBitsToDevice` | 1 and 4 bits a pixel, `BITMAPINFOHEADER` or the older `BITMAPCOREHEADER`, `DIB_RGB_COLORS`. A DIB's rows run bottom up, `ySrc` counts from its bottom, and `lpBits` holds `cScanLines` rows from `uStartScan`. The visible part (the clip, and the rows `lpBits` has) is converted to os8088's colours (each palette entry the nearest of the sixteen) in a 1,536-byte block, and drawn with one `OSAPI_GFX_BLIT4` per block: one for any of WinMine's cells. 8 bits a pixel draws nothing and answers 0. It is part 9's, beside `SetDIBits` *(the S24 room cut)*: every call already fetched the part, for `w16_dibuse` |
+| `SetDIBitsToDevice` | 1 and 4 bits a pixel, `BITMAPINFOHEADER` or the older `BITMAPCOREHEADER`, `DIB_RGB_COLORS`. A DIB's rows run bottom up, `ySrc` counts from its bottom, and `lpBits` holds `cScanLines` rows from `uStartScan`. The visible part (the clip, and the rows `lpBits` has) is converted to os8088's colours (each palette entry the nearest of the sixteen) in a 1,536-byte block, and drawn with one `OSAPI_GFX_BLIT4` per block: one for any of WinMine's cells. 8 bits a pixel draws nothing and answers 0 (but on a 16bpp VESA desktop 8 and 24 bits are drawn at depth, §120.26). It is part 9's, beside `SetDIBits` *(the S24 room cut)*: every call already fetched the part, for `w16_dibuse` |
 | `GetDeviceCaps` | §124.8.2 |
 
 **On a 1bpp display a colour is reduced the way Windows' mono drivers
