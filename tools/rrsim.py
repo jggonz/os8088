@@ -37,18 +37,19 @@ player's frame; the player never moves or turns in the data. The tick is
 Arithmetic (SAR = arithmetic shift right, floor):
   rsh(v, k)    = (v + (1 << (k-1))) SAR k                   rounded shift
   rot3(a, b, k):  a -= rsh(b, k+1)
-                  b += rsh(a, k) - rsh(a, 3k+2)   (that term is 0 on
-                  a -= rsh(b, k+1)                 s16 when 3k+2 >= 16)
-               each step uses the value the previous step wrote. It
-               turns (a, b) by 2*atan(2^-(k+1)) ~ 2^-k rad; the middle
-               shear's correction matches sin to tan so the matrix is
-               orthogonal to O(2^-5k) and turns about different axes
-               compose without growth. The plan's two-shear form is NOT
-               used: it is an ellipse, not a circle (lengths swing
-               +-2^-(k+1), 3% at k = 4), and the unmatched three-shear
-               form grows lengths +42% in 100,000 three-axis ticks.
-               Positions rotate as the whole s24 (int and fraction:
-               rsh on 24 bits); everything else as s16.
+                  b += rsh(a, k)
+                  a -= rsh(b, k+1)
+               each step uses the value the previous step wrote: three
+               shears, determinant exactly 1, turning (a, b) by about 2^-k
+               rad along an ellipse within 2^-(2k+2) of the circle. All on
+               s16. (RR_SIMVER 2 matched sin to tan with a fourth term,
+               - rsh(a, 3k+2), and turned the enemy position as the whole
+               s24; RR_SIMVER 3 dropped both: the 48-tick
+               re-orthonormalisation absorbs the slow drift of a basis, and
+               a position is moved by the fight far faster than it drifts.)
+  rot2(a, b, k):  a -= rsh(b, k); b += rsh(a, k)        two shears, for a
+               bolt's velocity only: a 150-tick vector does not care that
+               its ellipse swings 2^-(k+1)
   mul14(a, b)  = (a * b) SAR 14              32-bit imul product
   mulhi(a, b)  = (a * b) SAR 16              = DX after imul
   rlen(x,y,z)  a >= b >= c the magnitudes (unsigned; |-32768| = 32768):
@@ -65,11 +66,16 @@ is turn_k. Pairs (the first named is the one shifted first):
     pitch +1 (nose up)     rot3(y, z)       pitch -1  rot3(z, y)
     yaw   +1 (nose right)  rot3(x, z)       yaw   -1  rot3(z, x)
     roll  +1 (right down)  rot3(x, y)       roll  -1  rot3(y, x)
-A player turn rotates, in order: the enemy position (rot3 on the s24), the
-enemy X, Y, Z, each LIVE bolt 0..3 (position: rot3 on the integer words,
-fractions untouched; then velocity). The backdrop directions are NOT turned
-by the tick (RR_SIMVER 2): they stay in the block as new_state wrote them,
-and the renderer will own them.
+A player turn rotates, in order: the enemy position (rot3 on its integer
+words, fractions untouched), the enemy X, Y, Z, each LIVE bolt 0..3 (its
+position the same way, then its velocity by rot2). E, the enemy's velocity,
+is NOT turned (phase 0 works it out afresh), nor are the backdrop
+directions (RR_SIMVER 2: the renderer owns them).
+
+The enemy's work is spread over the cycle (RR_SIMVER 3), so no tick carries
+all of its multiplies: phase 0 turns its pitch, works out E and fires;
+phase 1 turns its yaw and takes its view of the player, T; phase 2 decides
+(steering by T) and runs the timers and the re-orthonormalisation.
 
 The tick, in order (tick() is the authority, and its comments number these):
   0  result != 0: tick += 1, nothing else (a finished fight is frozen)
@@ -79,24 +85,29 @@ The tick, in order (tick() is the authority, and its comments number these):
   5  phase 2: the enemy decides (decide(), unless flags bit 0)
   6  phases 0, 1, if bit (cyc & 7) of the enemy duty: phase 0 its pitch
      (+1 rot3 of vector pair (Y, Z), -1 (Z, Y)); phase 1 its yaw (+1 (X, Z),
-     -1 (Z, X)): rot3 per component, x then y then z
+     -1 (Z, X)): rot3 per component, x then y then z. Then phase 1:
+     T = locals_of(-P) (take_view); phase 0: E[c] = mul14(espeed, Z[c]),
+     and unless flags bit 0, in APPROACH, ATTACK or CIRCLE, its mounts
+     try to fire (enemy_try_fire, against T)
   7  enemy speed toward ewant by accel
-  8  motion: e[c] = mul14(espeed, Z[c]); P[c] += e[c]; P.z -= pspeed (s24
-     adds of a sign-extended 8.8)
+  8  motion: P[c] += E[c]; P.z -= pspeed (s24 adds of a sign-extended 8.8)
   9  range = rlen(P ints); bump below (bump_p + bump_e) * 2 hu: P[c] +=
-     (P int[c] SAR 2) << 8, or P.z int += 64 if every |int| < 8; first
-     tick of an episode (bump_cool 0): EV_BUMP, both shields -4 (not below
-     0), bump_cool = 36. Fence: any |P int| >= 28000 sets far_timer to
-     182; else range > 24000 counts it up, else it is 0. far_timer >= 182
-     ends the contact (enemy escaped if in FLEE, else contact lost)
+     (P int[c] SAR 2) << 8, or P.z int += 64 if range < 8; first tick of
+     an episode (bump_cool 0): EV_BUMP, both shields -4 (not below 0),
+     bump_cool = 36. Fence: range >= FENCE (29,000) sets far_timer to 182;
+     else range > 24000 counts it up, else it is 0. far_timer >= 182 ends
+     the contact (enemy escaped if in FLEE, else contact lost)
   10 player fire: mount 0 on input bit 8, then mount 1 on bit 9
-  11 bolts 0..3, ONE loop (RR_SIMVER 2): a live bolt moves (pos += vel,
-     pos.z -= pspeed, life -= 1; at life 0 it is dead and tests nothing),
-     then tests its hit (bolt_hit). A bolt fired at step 5 or 10 moves in
-     the tick it was fired
-  12 cooldowns, hit_age (to 255), bump_cool; phase 0: delays -= 3 (to 0),
-     shields + rech when the delay is 0 and (cyc & 3) == 0, energy + rech
-  13 phase 1 with (cyc & 15) < 4: re-orthonormalisation stage cyc & 15
+  11 bolts n = tick & 1, then n + 2 (RR_SIMVER 3: half the bolts a tick):
+     a live bolt moves two ticks' worth (pos += 2 vel, pos.z -= 2 pspeed,
+     life -= 2 to 0; at 0 it is dead and tests nothing), then tests its hit
+     over that step (bolt_hit, q = dv SAR 9). A new bolt lives min(life,
+     (range >> 5) + BOLT_SPARE) ticks: a little past the range it was
+     fired at
+  12 the player's cooldowns -1 (to 0); phase 2: the enemy's cooldowns and
+     bump_cool -3 (to 0), hit_age +3 (to 255), delays -3 (to 0), shields +
+     rech when the delay is 0 and (cyc & 3) == 0, energy + rech
+  13 phase 2 with (cyc & 15) < 5: re-orthonormalisation stage cyc & 15
   14 enemy hull 0 -> won, else player hull 0 -> lost; alarm; events;
      tick += 1; ph, cyc advance
 
@@ -105,8 +116,9 @@ radius of the crosshair, in normalised view units (u = x / z * 1024):
 d * 1024 <= ((A(r) * hit_radius) SAR 5) * z, z > 0, where d = rlen(x, y, 0)
 and A() is ATAB (below). Damage dmg - (r SAR 10), not below dmg SAR 1.
 Bolt: player bolts fly along the nose at (speed << 8) + pspeed; enemy
-mounts are turrets aimed at a lead point (one DIV a shot); a hit is a pass
-within hit_radius + 16 hu during the tick, sampled at four points.
+mounts are turrets aimed at a lead point (one DIV a shot), and fire when
+the player itself (T) is inside the profile's cone; a hit is a pass within
+hit_radius + 16 hu during the bolt's two-tick step, sampled at four points.
 Damage takes shields first, then hull.
 
 Units are counted, never timed: nothing here knows a pixel or an adapter.
@@ -118,7 +130,9 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 2           # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 3           # 2: four bolts, backdrops not turned, one bolt loop
+                        # 3: rot3 without the 3k+2 term, the enemy position
+                        #    turned on its integer words, the fence on range
 MAX_BOLTS = 4
 
 # ---------------------------------------------------------------------------
@@ -253,7 +267,9 @@ HR_REF = 32          # hu: the reference radius A() is quoted for
 R_BUMP = RT.R_BUMP   # 150 m
 R_FIGHT = RT.R_FIGHT  # 2.5 km
 R_BREAK = RT.R_STRETCH  # 12 km: the floor, and the break band beyond it
-FENCE = 28000        # any |int| at or past this ends the contact at once
+FENCE = 29000        # a range (rlen) at or past this ends the contact at
+                     # once: rlen >= 0.93 |P|, so every |P int| stays under
+                     # 31,200 and a turn (rot_pos, on s16) cannot wrap
 BREAK_TICKS = 182    # 5 s
 
 
@@ -343,6 +359,8 @@ STATE = [('tick', 'u16'), ('seed', 'u16'), ('result', 'u8'),
          ('edelay', 'u8'), ('ai', 'u8'), ('ai_timer', 'u8'),
          ('tpitch', 's8'), ('tyaw', 's8'), ('side', 's8'),
          ('hit_age', 'u8'), ('espare2', 'u8'),
+         ('T', 's16', 3),       # the player in the enemy's frame (phase 1)
+         ('E', 's16', 3),       # its displacement a tick, 8.8 (phase 0)
          ('bolt', BOLT, MAX_BOLTS),
          ('bd', 's16', 12),     # four backdrop directions, x y z each
          ('pstat', STAT, 1), ('estat', STAT, 1),
@@ -488,6 +506,7 @@ RES_NONE, RES_WON, RES_LOST, RES_E_ESCAPED, RES_P_ESCAPED = range(5)
 RES_NAMES = ['fighting', 'player won', 'player destroyed', 'enemy escaped',
              'player escaped (contact lost)']
 
+BOLT_SPARE = 40          # ticks a bolt outlives range >> 5 (spawn_bolt)
 BOLT_FUSE = 16           # hu added to the target's hit radius for a bolt
 BUMP_DMG = 4             # shield points to each ship, once per BUMP_COOL
 BUMP_COOL = 36
@@ -605,6 +624,7 @@ def new_state(player='fighter', enemy='gunship', seed=1):
     st.P = [((d - 128) * 12) << 8, (((d & 15) - 8) * 40) << 8, 4000 << 8]
     st.X, st.Y, st.Z = [-16384, 0, 0], [0, 16384, 0], [0, 0, -16384]
     st.espeed = st.ewant = es.speed_max - (es.speed_max >> 2)
+    st.E = [mul14(st.espeed, st.Z[c]) for c in range(3)]
     st.ai = AI_APPROACH
     st.hit_age = 255
     st.range = rlen(st.P[0] >> 8, st.P[1] >> 8, st.P[2] >> 8)
@@ -630,62 +650,68 @@ PAIRS = {(0, 1): (1, 2), (0, -1): (2, 1), (1, 1): (0, 2), (1, -1): (2, 0),
 
 
 def rot3(a, b, k):
-    """The matched three-shear rotation of (a, b), s16:
-        a -= rsh(a's partner b, k+1)
-        b += rsh(a, k) - rsh(a, 3k+2)
+    """The three-shear rotation of (a, b), s16 (RR_SIMVER 3):
         a -= rsh(b, k+1)
-    tan(t/2) = 2^-(k+1) and sin t = 2^-k - 2^-(3k+2) agree to O(2^-5k),
-    so the composition of turns about different axes stays orthogonal
-    (the unmatched form grows lengths: +42% in 100,000 ticks at k = 4)."""
+        b += rsh(a, k)
+        a -= rsh(b, k+1)
+    Three shears: the determinant is exactly 1, so nothing spirals, and a
+    single axis turns along an ellipse within 2^-(2k+2) of the circle. Turns
+    about different axes do not compose to an exact rotation (sin t and
+    2 tan(t/2) differ by O(2^-3k)): the basis drifts slowly and the 48-tick
+    re-orthonormalisation absorbs it; a position or a bolt is moved by the
+    fight far more than it drifts. (RR_SIMVER 2 matched sin to tan with a
+    third term, rsh(a, 3k+2) - a 14-bit shift on every rotation.)"""
     a = s16(a - rsh(b, k + 1), 'rot')
-    # on 16 bits the correction exists only while 3k+2 < 16 (k <= 4); past
-    # that it is zero for every s16, and the assembly omits it
-    corr = rsh(a, 3 * k + 2) if 3 * k + 2 < 16 else 0
-    b = s16(b + rsh(a, k) - corr, 'rot')
+    b = s16(b + rsh(a, k), 'rot')
     a = s16(a - rsh(b, k + 1), 'rot')
     return a, b
 
 
-def rot3_24(a, b, k):
-    """rot3 on s24 positions: the whole int.frac value takes part."""
-    a = s24(a - rsh24(b, k + 1), 'rot24')
-    b = s24(b + rsh24(a, k) - rsh24(a, 3 * k + 2), 'rot24')
-    a = s24(a - rsh24(b, k + 1), 'rot24')
-    return a, b
-
-
-# Cost per vector-axis. s16: three steps of load, add-round, sar cl, RMW,
-# and the correction (a rol/and trick for a shift of 14). s24: 3-byte loads
-# and RMWs, shifts done as shl/rcl pairs and a byte move.
-ROT_COST = dict(mem=8, alu=4, shi=4)
-ROT24_COST = dict(mem=12, alu=36, shb=10)
+# Cost per vector-axis: two loads, three steps of copy, add-round, sar cl,
+# add/sub, two stores.
+ROT_COST = dict(mem=4, alu=12, shi=3)
 
 
 def rot_vec16(v, i, j, k):
     v[i], v[j] = rot3(v[i], v[j], k)
-    C(shb=(k + 1) * 2 + k + 4, **ROT_COST)
+    C(shb=(k + 1) * 2 + k, **ROT_COST)
+
+
+def rot2(a, b, k):
+    """The two-shear turn of (a, b), s16 (RR_SIMVER 3), for a bolt's
+    velocity: a -= rsh(b, k); b += rsh(a, k). The determinant is 1 and one
+    axis turns along an ellipse (lengths swing +-2^-(k+1), the direction
+    by under 2^-(k+2) rad) - harmless for a vector that lives 150 ticks at
+    most, and a third cheaper than rot3."""
+    a = s16(a - rsh(b, k), 'rot')
+    b = s16(b + rsh(a, k), 'rot')
+    return a, b
+
+
+def rot_vel(v, i, j, k):
+    v[i], v[j] = rot2(v[i], v[j], k)
+    C(shb=2 * k, mem=4, alu=8, shi=2)
 
 
 def rot_pos(p, i, j, k):
-    """The enemy position (s24 in 1/256 hu), fraction included."""
-    p[i], p[j] = rot3_24(p[i], p[j], k)
-    C(**ROT24_COST)
-
-
-def rot_bolt(p, i, j, k):
-    """A bolt position: the integer words only (rot3 on s16), fractions
-    untouched. A bolt lives at most 255 ticks, too short to drift."""
+    """A position (the enemy's or a bolt's, s24 in 1/256 hu): rot3 on the
+    integer words, fractions untouched (RR_SIMVER 3: the enemy's position
+    turned as the whole s24 before). The words stay inside s16 because the
+    fence ends a contact whose range reaches FENCE (see tick() step 9)."""
     ai, bi = rot3(p[i] >> 8, p[j] >> 8, k)
     p[i] = (ai << 8) | (p[i] & 0xFF)
     p[j] = (bi << 8) | (p[j] & 0xFF)
-    C(shb=(k + 1) * 2 + k + 4, **ROT_COST)
+    C(shb=(k + 1) * 2 + k, **ROT_COST)
+
+
+rot_bolt = rot_pos
 
 
 def rot_pair(A, B, k):
     """Vector pair (the enemy's own turn), componentwise rot3(A[c], B[c])."""
     for c in range(3):
         A[c], B[c] = rot3(A[c], B[c], k)
-        C(shb=(k + 1) * 2 + k + 4, **ROT_COST)
+        C(shb=(k + 1) * 2 + k, **ROT_COST)
 
 
 def player_turn(st, a, d, k):
@@ -698,7 +724,7 @@ def player_turn(st, a, d, k):
         C(mem=1, alu=2)
         if b.life:
             rot_bolt(b.pos, i, j, k)
-            rot_vec16(b.vel, i, j, k)
+            rot_vel(b.vel, i, j, k)
 
 
 def damage(st, who, dmg):
@@ -745,7 +771,10 @@ def spawn_bolt(st, owner, pos, vel, w):
     b = st.bolt[n]
     b.pos = list(pos)
     b.vel = list(vel)
-    b.life = w.life
+    # RR_SIMVER 3: a bolt lives until a little past the range it was fired
+    # at (a bolt covers 32..38 hu a tick), never past the weapon's life: a
+    # miss stops costing a turn and a move a tick soon after it misses
+    b.life = min(w.life, (st.range >> 5) + BOLT_SPARE)
     b.flags = owner
     b.dmg = w.dmg
     C(mem=16, alu=4)
@@ -772,11 +801,13 @@ def locals_of(st, dx, dy, dz):
             mulhi(dx, Z[0]) + mulhi(dy, Z[1]) + mulhi(dz, Z[2]))
 
 
-def enemy_try_fire(st, T, L, lead):
-    """T: the player in the enemy's frame (true), L: the lead point (equal
-    to T when there is no lead). Mounts 0 then 1; at most one fires. A beam
-    fires when its own crosshair test passes against T; a bolt when L is
-    within the profile's cone: max(|Lx|, |Ly|) < Lz SAR fire_tol."""
+def enemy_try_fire(st, T):
+    """T: the player in the enemy's frame. Mounts 0 then 1; at most one
+    fires. A beam fires when its own crosshair test passes against T; a bolt
+    when T is within the profile's cone: max(|Tx|, |Ty|) < Tz SAR fire_tol
+    (RR_SIMVER 3: the cone and the steering are on the player itself, not
+    on a lead point in the enemy's frame - that cost four multiplies every
+    decision; the turret's own aim, below, still leads)."""
     es, pr = st.estat, st.prof
     r = st.range
     for n in range(2):
@@ -787,12 +818,16 @@ def enemy_try_fire(st, T, L, lead):
             continue
         if w.kind == WK_BOLT:
             C(alu=8, shi=1, shb=pr.fire_tol)
-            if L[2] <= 0 or max(iabs(L[0]), iabs(L[1])) >= (L[2] >> pr.fire_tol):
+            if T[2] <= 0 or max(iabs(T[0]), iabs(T[1])) >= (T[2] >> pr.fire_tol):
                 continue
             # the mount is a turret: the bolt flies at the lead point, at
-            # the mount's speed, whatever the enemy's own speed. In the
-            # player's frame the aim is A = lead point - P; one DIV:
+            # the mount's speed, whatever the enemy's own speed. The flight
+            # time is range SAR lead and the player travels along its z, so
+            # the lead point is (0, 0, lead) in the player's frame and the
+            # aim is A = lead point - P; one DIV:
             # q = (speed << 14) DIV rlen(A); vel = (A * q) SAR 6
+            lead = s16((st.pspeed * (r >> w.lead)) >> 8)   # hu
+            C(mul=1, alu=6, shi=2, shb=w.lead + 8)
             A = (s16(-(st.P[0] >> 8)), s16(-(st.P[1] >> 8)),
                  s16(lead - (st.P[2] >> 8)))
             q = (w.speed << 14) // max(1, rlen(*A))
@@ -812,31 +847,29 @@ def enemy_try_fire(st, T, L, lead):
     return 0
 
 
+FIRING = (AI_APPROACH, AI_ATTACK, AI_CIRCLE)    # the states whose mounts fire
+
+
+def take_view(st):
+    """Phase 1, after the enemy's yaw: T = the player in the enemy's own
+    frame (hu/4), kept in the block for phase 2's decision and phase 0's
+    fire."""
+    D = (s16(-(st.P[0] >> 8)), s16(-(st.P[1] >> 8)), s16(-(st.P[2] >> 8)))
+    st.T = list(locals_of(st, D[0], D[1], D[2]))
+    C(mem=9, alu=6)
+
+
 def decide(st):
     """The enemy's state machine, on every phase-2 tick (12.14 Hz).
-    LCG draws, in order, only where marked DRAW."""
+    LCG draws, in order, only where marked DRAW. It steers by st.T, the
+    player in its own frame as phase 1 took it (take_view), and does not
+    fire: its mounts fire on phase 0 (fire_phase). RR_SIMVER 3 split the
+    one decision tick in three so no tick carries all of its multiplies."""
     pr, es = st.prof, st.estat
     r = st.range
     pxi, pyi, pzi = st.P[0] >> 8, st.P[1] >> 8, st.P[2] >> 8
-    D = (s16(-pxi), s16(-pyi), s16(-pzi))
     C(mem=8, alu=8)
-    lead = 0
-    T = locals_of(st, D[0], D[1], D[2])
-    L = T
-    # the lead: the first bolt mount's flight time is range SAR lead; the
-    # player's travel in that time is along its z, so the lead point's
-    # locals are T plus lead times the third row of the basis
-    bm = 0 if es.w[0].kind == WK_BOLT else (1 if es.w[1].kind == WK_BOLT
-                                            else -1)
-    C(alu=6, mem=2)
-    if bm >= 0 and r < 8000:
-        t = r >> es.w[bm].lead
-        lead = s16((st.pspeed * t) >> 8)   # hu
-        L = (s16(T[0] + mulhi(lead, st.X[2])), s16(T[1] + mulhi(lead, st.Y[2])),
-             s16(T[2] + mulhi(lead, st.Z[2])))
-        C(mul=4, mem=6, alu=10, shi=2, shb=es.w[bm].lead + 8)
-    # steer at the lead when the primary is a bolt, else at the player
-    lx, ly, lz = L if es.w[0].kind == WK_BOLT else T
+    lx, ly, lz = st.T               # steer at the player
     nosed = pzi > 0 and max(iabs(pxi), iabs(pyi)) < (pzi >> 3)
     C(alu=10, shi=1, shb=3)
     ai = st.ai
@@ -853,7 +886,6 @@ def decide(st):
     if ai == AI_APPROACH:
         steer(st, lx, ly, lz)
         st.ewant = slow if wide else es.speed_max
-        ev |= enemy_try_fire(st, T, L, lead)
         C(alu=8)
         if r < pr.attack_r * 64 and lz > 0:
             ai, st.ai_timer = AI_ATTACK, pr.attack_t
@@ -865,7 +897,6 @@ def decide(st):
         steer(st, lx, ly, lz)
         st.ewant = (slow if wide else
                     es.speed_max - (es.speed_max >> pr.cruise_shift))
-        ev |= enemy_try_fire(st, T, L, lead)
         st.ai_timer -= 1
         # break after a head-on pass (the enemy ahead of the player), when
         # about to collide from any side, or when the attack runs too long
@@ -899,7 +930,6 @@ def decide(st):
         steer(st, e, ly, lz)
         cruise = es.speed_max - (es.speed_max >> pr.cruise_shift)
         st.ewant = es.speed_max if r > pr.hold_r * 64 else cruise
-        ev |= enemy_try_fire(st, T, L, lead)
         st.ai_timer -= 1
         C(alu=8, shi=1, shb=1)
         if r < pr.break_r * 8:
@@ -935,9 +965,10 @@ def decide(st):
 
 
 def bolt_hit(st, b, tx, ty, tz, dvx, dvy, dvz, hr):
-    """Did the bolt pass within hr of the target this tick? R1 is bolt
-    minus target (int words, hu), the tick's relative displacement is
-    (dv, 8.8); four samples R1, R1 - q, R1 - 2q, R1 - 3q, q = dv SAR 10."""
+    """Did the bolt pass within hr of the target in its two-tick step? R1
+    is bolt minus target (int words, hu), dv the relative displacement of
+    ONE tick (8.8); four samples R1, R1 - q, R1 - 2q, R1 - 3q, q = 2 dv / 4
+    = dv SAR 9."""
     # 16-bit differences: a wrap needs |true difference| > 32767 and
     # lands at >= 7536 in magnitude (both sides < 29000), so the >= 128
     # reject below still rejects it
@@ -947,7 +978,7 @@ def bolt_hit(st, b, tx, ty, tz, dvx, dvy, dvz, hr):
     C(mem=6, alu=10)
     if max(iabs(rx), iabs(ry), iabs(rz)) >= 128:
         return False
-    qx, qy, qz = dvx >> 10, dvy >> 10, dvz >> 10
+    qx, qy, qz = dvx >> 9, dvy >> 9, dvz >> 9
     C(alu=6, shi=3, shb=30)
     for _ in range(4):
         C(alu=14)
@@ -958,26 +989,30 @@ def bolt_hit(st, b, tx, ty, tz, dvx, dvy, dvz, hr):
 
 
 def reortho(st, stage):
-    """Stage cyc & 15, 0..3, on phase-1 ticks: one stage every 3 ticks,
-    the whole set every 48 ticks. (Stages 4..7 normalised the backdrop
-    directions until RR_SIMVER 2, when the tick stopped turning them.)"""
+    """Stage cyc & 15, 0..4, on phase-2 ticks: one stage every 3 ticks,
+    the whole set every 48 ticks, no stage over six multiplies (RR_SIMVER
+    3: X and Y were corrected together off one dot product, nine)."""
     def norm(v):
         n2 = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) >> 14
         f = (49152 - n2) >> 1
         C(mul=6, mem=6, alu=10, shi=2, shb=15)
         return [mul14(c, f) for c in v]
+
+    def unskew(a, b):
+        """a less half its component along b"""
+        e = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) >> 14
+        C(mul=6, mem=9, alu=14, shi=3, shb=15)
+        return [s16(a[c] - ((e * b[c]) >> 15)) for c in range(3)]
     X, Y = st.X, st.Y
     if stage == 0:
-        e = (X[0] * Y[0] + X[1] * Y[1] + X[2] * Y[2]) >> 14
-        nx = [s16(X[c] - ((e * Y[c]) >> 15)) for c in range(3)]
-        ny = [s16(Y[c] - ((e * X[c]) >> 15)) for c in range(3)]
-        st.X, st.Y = nx, ny
-        C(mul=9, mem=12, alu=20, shi=4, shb=30)
+        st.X = unskew(X, Y)
     elif stage == 1:
-        st.X = norm(X)
+        st.Y = unskew(Y, X)
     elif stage == 2:
-        st.Y = norm(Y)
+        st.X = norm(X)
     elif stage == 3:
+        st.Y = norm(Y)
+    elif stage == 4:
         st.Z = [s16((X[1] * Y[2] - X[2] * Y[1]) >> 14),
                 s16((X[2] * Y[0] - X[0] * Y[2]) >> 14),
                 s16((X[0] * Y[1] - X[1] * Y[0]) >> 14)]
@@ -1013,22 +1048,34 @@ def tick(st, inp):
     elif inp & IN_THR_DN and not inp & IN_THR_UP:
         st.pspeed = max(-ps.rev_max, st.pspeed - ps.accel)
 
-    # 5 phase 2: the enemy decides; 6 phases 0, 1: it turns, own frame
+    # 5 phase 2: the enemy decides; 6 phases 0, 1: it turns, own frame;
+    # then phase 1 takes its view of the player and phase 0 fires
     C(alu=8, mem=3)
     if ph == 2:
         if not st.flags & 1:
             ev |= decide(st)
-    elif es.turn_duty & duty_bit:
-        if ph == 0 and st.tpitch:
-            if st.tpitch > 0:
-                rot_pair(st.Y, st.Z, es.turn_k)
-            else:
-                rot_pair(st.Z, st.Y, es.turn_k)
-        elif ph == 1 and st.tyaw:
-            if st.tyaw > 0:
-                rot_pair(st.X, st.Z, es.turn_k)
-            else:
-                rot_pair(st.Z, st.X, es.turn_k)
+    else:
+        if es.turn_duty & duty_bit:
+            if ph == 0 and st.tpitch:
+                if st.tpitch > 0:
+                    rot_pair(st.Y, st.Z, es.turn_k)
+                else:
+                    rot_pair(st.Z, st.Y, es.turn_k)
+            elif ph == 1 and st.tyaw:
+                if st.tyaw > 0:
+                    rot_pair(st.X, st.Z, es.turn_k)
+                else:
+                    rot_pair(st.Z, st.X, es.turn_k)
+        if ph == 1:
+            take_view(st)
+        else:
+            # its velocity, held for the cycle and NOT turned by a player
+            # turn in between (RR_SIMVER 3: worked out every tick before):
+            # two ticks of a turn are about a hu of path
+            st.E = [mul14(st.espeed, st.Z[c]) for c in range(3)]
+            C(mul=3, mem=6, alu=6)
+            if not st.flags & 1 and st.ai in FIRING:
+                ev |= enemy_try_fire(st, st.T)
 
     # 7 enemy speed
     C(alu=6, mem=3)
@@ -1038,7 +1085,7 @@ def tick(st, inp):
         st.espeed = max(st.ewant, st.espeed - es.accel)
 
     # 8 motion
-    edisp = [mul14(st.espeed, st.Z[c]) for c in range(3)]
+    edisp = st.E
     for c in range(3):
         st.P[c] = s24(st.P[c] + edisp[c], 'P')
     st.P[2] = s24(st.P[2] - st.pspeed, 'P')
@@ -1052,7 +1099,7 @@ def tick(st, inp):
     bump_r = (ps.bump + es.bump) * 2
     if r < bump_r:
         # pushed apart along the line between them (speeds are kept)
-        if max(iabs(pxi), iabs(pyi), iabs(pzi)) < 8:
+        if r < 8:
             st.P[2] = s24(st.P[2] + (64 << 8))
         else:
             for c in range(3):
@@ -1063,7 +1110,7 @@ def tick(st, inp):
             st.eshield = max(0, st.eshield - BUMP_DMG)
             st.bump_cool = BUMP_COOL
         C(mem=16, alu=20)
-    if max(iabs(pxi), iabs(pyi), iabs(pzi)) >= FENCE:
+    if r >= FENCE:
         st.far_timer = BREAK_TICKS
     elif r > R_BREAK:
         st.far_timer += 1
@@ -1100,16 +1147,19 @@ def tick(st, inp):
                 st.penergy -= w.energy
                 ev |= EV_P_BOLT
 
-    # 11 bolts: move, then hit (one loop)
-    for b in st.bolt:
+    # 11 bolts: move, then hit (one loop). RR_SIMVER 3: a bolt moves on
+    # every other tick, two ticks' worth - bolts 0 and 2 on even ticks, 1
+    # and 3 on odd - so a tick moves at most two; its hit test samples the
+    # two ticks' path (four samples, q = dv SAR 9)
+    for n, b in enumerate(st.bolt):
         C(mem=2, alu=3)
-        if not b.life:
+        if not b.life or (n & 1) != (t & 1):
             continue
         for c in range(3):
-            b.pos[c] = s24(b.pos[c] + b.vel[c], 'bolt')
-        b.pos[2] = s24(b.pos[2] - st.pspeed, 'bolt')
-        b.life -= 1
-        C(mem=14, alu=12)
+            b.pos[c] = s24(b.pos[c] + 2 * b.vel[c], 'bolt')
+        b.pos[2] = s24(b.pos[2] - 2 * st.pspeed, 'bolt')
+        b.life = max(0, b.life - 2)
+        C(mem=14, alu=18)
         if not b.life:
             continue
         if b.flags & 1:      # enemy bolt -> the player, at the origin
@@ -1124,19 +1174,20 @@ def tick(st, inp):
                 ev |= damage(st, 1, b.dmg)
                 b.life = 0
 
-    # 12 timers and recharge
+    # 12 timers and recharge. The player's cooldowns count every tick;
+    # everything else on phase 2 only, by 3 (RR_SIMVER 3: the enemy's
+    # cooldowns, hit_age and bump_cool counted every tick before - its
+    # mounts fire on phase 0 alone, so nothing it does moves); shields gain
+    # every 12 ticks, energy every 3
     for n in range(2):
         if st.pcool[n]:
             st.pcool[n] -= 1
-        if st.ecool[n]:
-            st.ecool[n] -= 1
-    if st.hit_age < 255:
-        st.hit_age += 1
-    if st.bump_cool:
-        st.bump_cool -= 1
-    C(mem=12, alu=12)
-    if ph == 0:
-        # delays count ticks; shields gain every 12 ticks, energy every 3
+    C(mem=4, alu=4)
+    if ph == 2:
+        for n in range(2):
+            st.ecool[n] = max(0, st.ecool[n] - 3)
+        st.hit_age = min(255, st.hit_age + 3)
+        st.bump_cool = max(0, st.bump_cool - 3)
         if st.pdelay:
             st.pdelay = max(0, st.pdelay - 3)
         elif (st.cyc & 3) == 0:
@@ -1147,11 +1198,11 @@ def tick(st, inp):
             st.eshield = min(es.shield_max, st.eshield + es.shield_rech)
         st.penergy = min(ps.energy_max, st.penergy + ps.energy_rech)
         st.eenergy = min(es.energy_max, st.eenergy + es.energy_rech)
-        C(mem=16, alu=20)
+        C(mem=28, alu=32)
 
-    # 13 re-orthonormalisation: phase 1 of cycles with (cyc & 15) < 8
+    # 13 re-orthonormalisation: phase 2 of cycles with (cyc & 15) < 5
     C(alu=4, mem=1)
-    if ph == 1 and (st.cyc & 15) < 4:
+    if ph == 2 and (st.cyc & 15) < 5:
         reortho(st, st.cyc & 15)
 
     # 14 results
@@ -1671,7 +1722,8 @@ def ops_report(quiet=False):
         lines.append('phase %d: mean %6d, max %6d cycles  (mem %d alu %d '
                      'shift-bits %d shifts %d imul %d)' % (
                          ph, sum(cs) // len(cs), mx[0], *mx[1]))
-    lines.append('worst tick %d cycles against a 10,000 budget' % worst)
+    lines.append('worst tick %d cycles (an estimate: MartyPC measures; the '
+                 'budget is 13,000, REGULUS-SPEC 12.5)' % worst)
     # the components, for the report
     for label, inp2, nb in (('no input, no bolts', 0, 0),
                             ('no input, 4 bolts', 0, 4),
@@ -1806,7 +1858,7 @@ def emit(outdir):
         if (k.startswith(('IN_', 'EV_', 'AI_', 'WK_', 'RES_'))
                 and isinstance(v, int)):
             L.append('F%s equ 0x%04X' % (k, v))
-    for k in ('BOLT_FUSE', 'BUMP_DMG', 'BUMP_COOL', 'ALARM_SHIFT', 'FENCE',
+    for k in ('BOLT_FUSE', 'BOLT_SPARE', 'BUMP_DMG', 'BUMP_COOL', 'ALARM_SHIFT', 'FENCE',
               'R_BREAK', 'BREAK_TICKS', 'CHECK_EVERY'):
         L.append('F%s equ %d' % (k, globals()[k]))
 

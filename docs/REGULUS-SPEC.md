@@ -538,16 +538,18 @@ block identical to `rrsim.pack()` after every tick: the CRC-16 checkpoints
 of a recording agree. The block's layout, the constants, the range table
 and the ship and AI presets are written once, in rrsim.py: `rrsim.py emit`
 generates `build/rrgen/rrsim.inc` for the assembler (never committed).
-`RR_SIMVER` 2: four bolts, the backdrop directions not turned by the tick,
-and one loop that moves each bolt and then tests its hit.
+`RR_SIMVER` 3, the rules of 12.5: the enemy's work spread over the three
+phases of a cycle, a bolt moving on every other tick, and turns that are
+three shears on 16 bits. (2: four bolts, the backdrop directions not turned
+by the tick, one loop that moves each bolt and then tests its hit.)
 
 ### 12.3 STATE's map (`RRST_*`)
 
 | offset | what |
 |---|---|
-| 0 `RRST_SIM` | rrsim's state block (264 bytes at `RR_SIMVER` 2; room for 512) |
+| 0 `RRST_SIM` | rrsim's state block (276 bytes at `RR_SIMVER` 3; room for 512) |
 | 512 `RRST_SCEN` | the scenario INIT sets up: db player ship, db enemy ship (0 fighter, 1 gunship, 2 raider), dw seed, db `RRSNF_SET`. Clear (a zeroed STATE): fighter v fighter, seed 1 |
-| 520 `RRST_CKTICK`, 522 `RRST_CKCRC`, 524 `RRST_CKN` | the checkpoint: every 256 ticks the sim's tick and rrsim's `checksum()` of the block, and a count |
+| 520 `RRST_CKTICK`, 522 `RRST_CKCRC`, 524 `RRST_CKN` | the checkpoint: every 256 ticks the sim's tick and rrsim's `checksum()` of the block, and a count. FLT copies the block at the tick and works the CRC out 16 bytes a tick, so the three change 18 ticks later |
 | 526 `RRST_FIGHTS` | fights begun since INIT |
 | 528 `RRST_RESTART` | ticks until a finished fight restarts (109, ~3 s): the same ships, the generator's next seed |
 | 544 `RRST_REC` | the input ring: dw records, db `RRSRF_FULL`, db player, db enemy, dw the seed `new_state` was given, dw ticks, then up to 1,024 records of (db hold 1..255, dw input word) from the fight's first tick. `rrsim.py ring DUMP` replays it |
@@ -569,4 +571,59 @@ crosshair (two, at the view's centre, ink hull 7), then each live bolt
 inside the view as a line from its head to where it was two ticks before
 (glow for the player's, red for the enemy's), projected with VID's focal
 lengths. R3D does not draw lines yet (11.3).
+
+### 12.5 What a tick costs, and the rules that buy it
+
+The tick runs about 2.4 times a displayed frame, and a frame has some
+318,000 cycles of a 4.77 MHz 8088 for everything, so the budget is a
+typical tick of 7,000 cycles, a turning one of 9,000 and a worst one of
+13,000. MartyPC's cycle counter, fighter v gunship seed 5 driven by the host
+(the median and 95th percentile over every tick of the run):
+
+| | `RR_SIMVER` 2 | 3 |
+|---|---|---|
+| no input | 9,954 (p95 21,220) | 6,521 (p95 9,350) |
+| pitch held | 13,745 (20,946) | 6,945 (10,875) |
+| all three axes held | 18,922 (27,659) | 9,767 (12,618) |
+| three axes and both mounts | 20,748 (30,026) | 10,807 (14,251) |
+| a bot's fight, seed 7 | 13,805 (21,860) | 7,533 (10,998) |
+| the worst tick seen | 53,737 (the checkpoint CRC) | 17,817 |
+
+The scenario keeps four of the gunship's bolts in the air most of the time,
+so it is near the worst a bolt can cost; in the bots' fights one or two are
+live. The turning and worst rows are still over budget by some 8%: what is
+left is the player's turn (four rotations and two a live bolt) and a hit
+test that runs its four samples.
+
+`RR_SIMVER` 3 changed these rules for it, each checked against `rrsim.py
+sweep` (fight lengths, results, the fight band, bumps, the AI states) so
+that fights keep their character and a passive player still loses:
+
+- **Turns are three shears, with no fourth term** (`rot3`), and a bolt's
+  velocity turns by two (`rot2`). The 48-tick re-orthonormalisation absorbs
+  the basis's slow drift.
+- **The enemy's position turns on its integer words**, as a bolt's does;
+  the fence that keeps those words inside s16 is the range (`FENCE`, 29,000
+  by `rlen`), one compare instead of three.
+- **The enemy's work is spread over the cycle**: phase 0 turns its pitch,
+  works out its velocity `E` for the cycle and fires; phase 1 turns its yaw
+  and takes its view of the player, `T`, into the block; phase 2 decides,
+  steering by `T`, and runs the timers and the re-orthonormalisation (now
+  five stages of at most six multiplies). `E` is not turned by a player turn
+  in between.
+- **The enemy steers and aims its cone at the player itself**, not at a
+  lead point in its own frame (four multiplies a decision); its turrets
+  still lead their shot.
+- **A bolt moves on every other tick** (bolts 0 and 2 on even ticks, 1 and
+  3 on odd), two ticks' worth, testing its hit over the two-tick step, and
+  **lives until a little past the range it was fired at** (`(range >> 5) +
+  BOLT_SPARE`, never past the weapon's life).
+- **The enemy's cooldowns, `hit_age` and `bump_cool` count on phase 2 by
+  3**; the player's cooldowns still count every tick.
+
+What FLT adds without changing a rule: every turn is inline code with its
+addresses as immediates, one copy per pair of components; an aim with no
+free bolt is not worked out; a bolt whose four samples are all past the hit
+radius on one axis is ruled out without them; the checkpoint CRC is spread
+over 18 ticks (12.3).
 

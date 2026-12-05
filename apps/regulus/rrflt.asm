@@ -15,7 +15,8 @@
 ;
 ;   TICK    (RRV_W1_TICK, AX = the input word) one simulation tick, rrsim
 ;           tick() step for step; then the recorder ring (RRST_REC), the
-;           checkpoint CRC every 256 ticks (RRST_CKCRC), and, ~3 s after a
+;           checkpoint CRC every 256 ticks (RRST_CKCRC: the block copied at
+;           the tick, its CRC worked out over the next 18), and, ~3 s after a
 ;           fight's result, a new fight with the generator's next seed
 ;   FRAME   (RRV_W1_FRAME) the SCENE packet: the enemy as object 0 in view
 ;           space, the live bolts as short lines, the crosshair; RRSF_EXT set
@@ -27,10 +28,17 @@
 ; scratch at RRST_PRIV), ES = this module (ATAB, the presets, the CRC table).
 ; Nothing is read through CS. No kernel call, no service call in the tick.
 ;
-; The two 24-bit quantities (the enemy's position, a bolt's position) are
-; worked as 32-bit DX:AX and stored as their low three bytes. rrsim wraps them
-; at 24 bits after every step; no value reaches that (tools/rrsim.py
-; `extremes` runs the design's limits under STRICT), so the two agree.
+; The two 24-bit quantities (the enemy's position, a bolt's position) move by
+; a sign-extended add into their three bytes and turn on their integer words
+; alone. rrsim wraps them at 24 bits after every step; no value reaches that
+; (tools/rrsim.py `extremes` runs the design's limits under STRICT), so the
+; two agree.
+;
+; WHAT A TICK COSTS (REGULUS-SPEC 12.5): every turn is inline code with its
+; addresses as immediates (FL_TURN, one copy per pair of components), the
+; enemy's multiplies are spread over the three phases, and a bolt moves on
+; every other tick. Work whose result rrsim throws away (an aim with no free
+; bolt, a hit test one axis already rules out) is not done.
 ; =============================================================================
     cpu 8086
 %include "rrabi.inc"
@@ -53,6 +61,7 @@
 %define G(x) (rr_ctx + RRC_GEOM + (x))
 FL_VER      equ 0x0100 | FSIM_VER   ; high byte ours, low byte RR_SIMVER
 FL_RESTART  equ 109                 ; ticks from a result to the next fight
+FL_CKCHUNK  equ 16                  ; checkpoint CRC bytes a tick
 FL_LIGHT0   equ -7318               ; rrrender DEFAULT_LIGHT: up, left,
 FL_LIGHT1   equ -12197              ; behind the viewer (view space, y down)
 FL_LIGHT2   equ -8131
@@ -72,28 +81,13 @@ FL_XH       equ 8                   ; the crosshair's half length, pixels
 SCV SC_inp, 2                       ; the tick's input word, masked
 SCV SC_ev, 2                        ; the tick's events
 SCV SC_dbit, 2                      ; 1 << (cyc & 7)
-SCV SC_rk0, 1                       ; rot3's shifts: k, k+1, 3k+2
-SCV SC_rk1, 1
-SCV SC_rk2, 2
-SCV SC_rr0, 2                       ; ...and their rounding terms
-SCV SC_rr1, 2
-SCV SC_rr2, 4                       ; (a dword: 1 << 16 at k = 5)
-SCV SC_rot, 2                       ; fl_rot3_k for this k
-SCV SC_oi2, 2                       ; a turn's pair: word offsets...
-SCV SC_oj2, 2
-SCV SC_oi3, 2                       ; ...and p24 offsets
-SCV SC_oj3, 2
 SCV SC_px, 2                        ; the enemy's position, integer words
 SCV SC_py, 2
 SCV SC_pz, 2
 SCV SC_r, 2                         ; the range, this tick
-SCV SC_ed, 6                        ; the enemy's displacement, this tick
-SCV SC_T, 6                         ; decide(): the player in the enemy's frame
-SCV SC_L, 6                         ; ...the lead point
-SCV SC_lead, 2
-SCV SC_lx, 2                        ; ...the steering target
-SCV SC_ly, 2
-SCV SC_lz, 2
+SC_lx equ FS_T                      ; decide(): the steering target: the
+SC_ly equ FS_T + 2                  ; player, as phase 1 saw it (rrsim
+SC_lz equ FS_T + 4                  ; take_view, in the block)
 SCV SC_ai, 2                        ; ...the state being decided
 SCV SC_wide, 2
 SCV SC_nosed, 2
@@ -103,19 +97,19 @@ SCV SC_spos, 2                      ; ...and where its position comes from
 SCV SC_hr, 2                        ; bolt_hit's radius
 SCV SC_R, 6                         ; ...its relative position
 SCV SC_q, 6                         ; ...and step
-SCV SC_n, 2                         ; a loop's index
-SCV SC_w, 2                         ; a weapon record's offset
+SCV SC_n, 2                         ; fl_bhit: its sample count (byte 1)
 SCV SC_vw, 2                        ; FRAME: the view, from the geometry
 SCV SC_vh, 2
 SCV SC_fx, 2
 SCV SC_fy, 2
+SCV SC_ckpos, 2                     ; the checkpoint: the next byte of the
+SCV SC_ckcrc, 2                     ; copy, 0FFFFh when none is running;
+SCV SC_cktick, 2                    ; the CRC so far; the tick it is of;
+SCV SC_ckbuf, FSIM_SIZE + 1         ; the copy of the block
 SCV SC_nl, 2                        ; FRAME: lines written
 SCV SC_x0, 2
 SCV SC_y0, 2
 SCV SC_zero, 10                     ; the origin: a player bolt's position
-SCV SC_bd, 2                        ; beam_hits: d, z, hr
-SCV SC_bz, 2
-SCV SC_bh, 2
 %if SCN > RR_STATE_KB * 1024
  %error "FLT's scratch runs past STATE"
 %endif
@@ -256,6 +250,8 @@ fl_setup:
     sub ax, bx
     mov [es:FS_espeed], ax
     mov [es:FS_ewant], ax
+    neg ax                          ; E = mul14(espeed, Z), Z = (0, 0, -1)
+    mov [es:FS_E + 4], ax
     mov byte [es:FS_hit_age], 255
     mov ax, [es:FS_P + 1]
     mov bx, [es:FS_P + 4]
@@ -267,6 +263,7 @@ fl_setup:
     mov cx, 12
     rep movsw
     mov byte [es:RRST_RESTART], 0
+    mov word [es:SC_ckpos], 0FFFFh  ; no checkpoint CRC running
     inc word [es:RRST_FIGHTS]
     mov di, RRST_REC
     xor ax, ax
@@ -307,12 +304,43 @@ fl_tick:
     cmp byte [RRST_RESTART], 0
     jne .ck
     mov byte [RRST_RESTART], FL_RESTART
-.ck:
-    test byte [FS_tick], 255        ; a checkpoint every 256 ticks
-    jnz .x
-    call fl_crc
-    mov [RRST_CKCRC], ax
+.ck:                                ; a checkpoint every 256 ticks: the
+    test byte [FS_tick], 255        ; block is copied now and its CRC worked
+    jnz .cc                         ; out FL_CKCHUNK bytes a tick after, so
+    push es                         ; no tick carries all 30,000 cycles of
+    push ds                         ; it; RRST_CK* change when it is done
+    pop es
+    xor si, si
+    mov di, SC_ckbuf
+    mov cx, (FSIM_SIZE + 1) / 2
+    cld
+    rep movsw
+    pop es
+    mov word [SC_ckpos], 0
+    mov word [SC_ckcrc], 0FFFFh
     mov ax, [FS_tick]
+    mov [SC_cktick], ax
+    jmp short .x
+.cc:
+    mov si, [SC_ckpos]
+    cmp si, FSIM_SIZE
+    jae .x                          ; none running (0FFFFh) or finished
+    mov cx, FSIM_SIZE
+    sub cx, si
+    cmp cx, FL_CKCHUNK
+    jbe .cn
+    mov cx, FL_CKCHUNK
+.cn:
+    add si, SC_ckbuf
+    mov dx, [SC_ckcrc]
+    call fl_crc
+    mov [SC_ckcrc], dx
+    sub si, SC_ckbuf
+    mov [SC_ckpos], si
+    cmp si, FSIM_SIZE
+    jb .x
+    mov [RRST_CKCRC], dx
+    mov ax, [SC_cktick]
     mov [RRST_CKTICK], ax
     inc word [RRST_CKN]
 .x:
@@ -323,18 +351,18 @@ fl_rec:
     test byte [RRST_REC + RRSR_FLAGS], RRSRF_FULL
     jnz .x
     mov bx, [RRST_REC + RRSR_N]
-    or bx, bx
-    jz .new
     mov si, bx
     shl si, 1
-    add si, bx
-    add si, RRST_REC + RRSR_DATA - 3
-    cmp [si + 1], dx
+    add si, bx                      ; 3 n: the next record's offset
+    or bx, bx
+    jz .new
+    cmp [si + RRST_REC + RRSR_DATA - 2], dx
     jne .new
-    cmp byte [si], 255
+    cmp byte [si + RRST_REC + RRSR_DATA - 3], 255
     je .new
-    inc byte [si]
-    jmp short .t
+    inc byte [si + RRST_REC + RRSR_DATA - 3]
+    inc word [RRST_REC + RRSR_TICKS]
+    ret
 .new:
     cmp bx, RRSR_MAX
     jb .ok
@@ -342,21 +370,15 @@ fl_rec:
 .x:
     ret
 .ok:
-    mov si, bx
-    shl si, 1
-    add si, bx
     mov byte [si + RRST_REC + RRSR_DATA], 1
     mov [si + RRST_REC + RRSR_DATA + 1], dx
     inc word [RRST_REC + RRSR_N]
-.t:
     inc word [RRST_REC + RRSR_TICKS]
     ret
 
-; fl_crc - rrsim checksum(): CRC-16/CCITT-FALSE of the block -> AX
+; fl_crc - rrsim checksum(), a piece at a time: CRC-16/CCITT-FALSE of CX
+; (>= 1) bytes at DS:SI onto DX (0FFFFh to start). SI advances.
 fl_crc:
-    mov dx, 0xFFFF
-    xor si, si
-    mov cx, FSIM_SIZE
     cld
 .l:
     lodsb
@@ -368,7 +390,6 @@ fl_crc:
     xor dl, dl
     xor dx, [es:fl_crct + bx]
     loop .l
-    mov ax, dx
     ret
 
 ; =============================================================================
@@ -471,171 +492,107 @@ fl_draw:
     pop dx
     ret
 
-; fl_setk - AL = k (1..FL_KMAX): rot3's copy, and rot3_24's shifts and
-; rounding terms
-fl_setk:
-    mov bl, al
-    dec bl
-    xor bh, bh
-    shl bx, 1
-    mov bx, [es:fl_rots + bx]
-    mov [SC_rot], bx
-    mov [SC_rk0], al
+; fl_kset - AL = k (1..15): CL = k + 1, BP = 1 << (k - 1) and DI = 1 << k,
+; FL_ROTM's shift and rounding terms. Keeps everything else.
+fl_kset:
     mov cl, al
-    mov bx, 1
-    shl bx, cl
-    mov [SC_rr1], bx                ; 1 << k
-    shr bx, 1
-    mov [SC_rr0], bx                ; 1 << (k - 1)
-    inc cl
-    mov [SC_rk1], cl
-    mov cl, al
-    add cl, al
-    add cl, al
-    inc cl                          ; 3k + 1
-    xor bx, bx
-    xor dx, dx
-    cmp cl, 16
-    jb .lo
-    sub cl, 16
-    inc dx
-    shl dx, cl
-    jmp short .s
-.lo:
-    inc bx
-    shl bx, cl
-.s:
-    mov [SC_rr2], bx
-    mov [SC_rr2 + 2], dx
-    add al, al
-    add al, [SC_rk0]
-    add al, 2
-    mov [SC_rk2], al                ; 3k + 2
+    dec cl
+    mov bp, 1
+    shl bp, cl
+    mov di, bp
+    add di, di
+    inc cx
+    inc cx                          ; (CL stays under 256: CH untouched)
     ret
 
-; fl_rot3_k - rrsim rot3(AX = a, BX = b) -> AX, BX, one copy per k with
-; its shifts and rounding terms as immediates (fl_setk picks the copy into
-; SC_rot). On 16 bits the middle correction rsh(a, 3k + 2) exists only while
-; 3k + 2 < 16. Clobbers CX, DX.
-%macro FL_ROT3 1
-fl_rot3_%1:
-    mov cl, %1 + 1
-    mov dx, bx
-    add dx, 1 << %1
-    sar dx, cl
-    sub ax, dx                      ; a -= rsh(b, k + 1)
-    mov dx, ax
-    add dx, 1 << (%1 - 1)
-    dec cl
-    sar dx, cl
-    add bx, dx                      ; b += rsh(a, k)
- %if 3 * %1 + 2 < 16
-    mov dx, ax
-    add dx, 1 << (3 * %1 + 1)
-    mov cl, 3 * %1 + 2
-    sar dx, cl
-    sub bx, dx                      ; ...- rsh(a, 3k + 2)
-    mov cl, %1 + 1
- %else
-    inc cl
- %endif
-    mov dx, bx
-    add dx, 1 << %1
-    sar dx, cl
-    sub ax, dx                      ; a -= rsh(b, k + 1)
+; FL_ROTM a, b - rrsim rot3() on two words in memory, in place, inline. CL =
+; k + 1, BP = 1 << (k - 1), DI = 1 << k (fl_kset): rsh(v, k + 1) is (v + DI)
+; SAR CL and rsh(v, k) is (v + BP) SAR (CL - 1), every add wrapping at 16
+; bits as rrsim's s16() does. Clobbers AX, DX, SI; the operands may use BX.
+%macro FL_ROTM 2
+    mov ax, %1
+    mov dx, %2
+    mov si, dx
+    add si, di
+    sar si, cl
+    sub ax, si                      ; a -= rsh(b, k + 1)
+    dec cx                          ; (CL >= 2: no borrow out of CL)
+    mov si, ax
+    add si, bp
+    sar si, cl
+    add dx, si                      ; b += rsh(a, k)
+    inc cx
+    mov si, dx
+    add si, di
+    sar si, cl
+    sub ax, si                      ; a -= rsh(b, k + 1)
+    mov %1, ax
+    mov %2, dx
+%endmacro
+
+; FL_ROTV a, b - rrsim rot2() (a bolt's velocity), inline: a -= rsh(b, k);
+; b += rsh(a, k). The same registers as FL_ROTM.
+%macro FL_ROTV 2
+    mov ax, %1
+    mov dx, %2
+    dec cx
+    mov si, dx
+    add si, bp
+    sar si, cl
+    sub ax, si                      ; a -= rsh(b, k)
+    mov si, ax
+    add si, bp
+    sar si, cl
+    add dx, si                      ; b += rsh(a, k)
+    inc cx
+    mov %1, ax
+    mov %2, dx
+%endmacro
+
+; fl_turn_ij - rrsim player_turn() for one pair (i, j) of components, every
+; address an immediate: the enemy's position (its integer words), X, Y, Z,
+; then each live bolt's position words and velocity. CL, BP, DI from fl_kset.
+%macro FL_TURN 2
+fl_turn_%1%2:
+    FL_ROTM [FS_P + 1 + 3 * %1], [FS_P + 1 + 3 * %2]
+    FL_ROTM [FS_X + 2 * %1], [FS_X + 2 * %2]
+    FL_ROTM [FS_Y + 2 * %1], [FS_Y + 2 * %2]
+    FL_ROTM [FS_Z + 2 * %1], [FS_Z + 2 * %2]
+    mov bx, FS_bolt
+%%b:
+    cmp byte [bx + FSB_life], 0
+    je %%n
+    FL_ROTM [bx + FSB_pos + 1 + 3 * %1], [bx + FSB_pos + 1 + 3 * %2]
+    FL_ROTV [bx + FSB_vel + 2 * %1], [bx + FSB_vel + 2 * %2]
+%%n:
+    add bx, FSB_SIZE
+    cmp bx, FS_bolt + FSIM_NBOLT * FSB_SIZE
+    jb %%b
     ret
 %endmacro
-FL_KMAX     equ 7                   ; turn_k 1..7 (the presets use 3..5)
-%assign fl_k 1
-%rep FL_KMAX
-    FL_ROT3 fl_k
- %assign fl_k fl_k + 1
-%endrep
-fl_rots:
-%assign fl_k 1
-%rep FL_KMAX
-    dw fl_rot3_ %+ fl_k
- %assign fl_k fl_k + 1
-%endrep
+    FL_TURN 1, 2
+    FL_TURN 2, 1
+    FL_TURN 2, 0
+    FL_TURN 0, 2
+    FL_TURN 1, 0
+    FL_TURN 0, 1
+fl_turns:                           ; by row: 2 ph + which input bit - 1
+    dw fl_turn_12, fl_turn_21       ; pitch: up (y, z), down (z, y)
+    dw fl_turn_20, fl_turn_02       ; yaw:   left (z, x), right (x, z)
+    dw fl_turn_10, fl_turn_01       ; roll:  left (y, x), right (x, y)
 
-; fl_rw - SI -> a, DI -> b (words): rot3 in place
-fl_rw:
-    mov ax, [si]
-    mov bx, [di]
-    call [SC_rot]
-    mov [si], ax
-    mov [di], bx
+; fl_eturn_AB - rrsim rot_pair(A, B): the enemy's own turn, componentwise
+%macro FL_ETURN 2
+fl_eturn_%1%2:
+    FL_ROTM [FS_%1], [FS_%2]
+    FL_ROTM [FS_%1 + 2], [FS_%2 + 2]
+    FL_ROTM [FS_%1 + 4], [FS_%2 + 4]
     ret
-
-; fl_rv16 - SI = a vector's base: rot3 of its components (oi2, oj2)
-fl_rv16:
-    mov di, si
-    add si, [SC_oi2]
-    add di, [SC_oj2]
-    jmp short fl_rw
-
-; fl_ld24 - BX -> an s24 -> DX:AX
-fl_ld24:
-    mov al, [bx + 2]
-    cbw
-    mov dx, ax
-    mov ax, [bx]
-    ret
-
-; fl_sar32 - DX:AX SAR CL (CL >= 1)
-fl_sar32:
-    cmp cl, 8
-    jb .l
-    mov al, ah                      ; a byte at a time while it can
-    mov ah, dl
-    mov dl, dh
-    add dh, dh
-    sbb dh, dh                      ; DH = the sign of the new DL
-    sub cl, 8
-    jnz fl_sar32
-    ret
-.l:
-    sar dx, 1
-    rcr ax, 1
-    dec cl
-    jnz .l
-    ret
-
-; fl_rp - rrsim rot3_24 on SI -> a, DI -> b (s24 in place)
-fl_rp:
-    mov bx, di                      ; a -= rsh24(b, k + 1)
-    call fl_ld24
-    add ax, [SC_rr1]
-    adc dx, 0
-    mov cl, [SC_rk1]
-    call fl_sar32
-    sub [si], ax
-    sbb [si + 2], dl
-    mov bx, si                      ; b += rsh24(a, k)
-    call fl_ld24
-    add ax, [SC_rr0]
-    adc dx, 0
-    mov cl, [SC_rk0]
-    call fl_sar32
-    add [di], ax
-    adc [di + 2], dl
-    mov bx, si                      ; b -= rsh24(a, 3k + 2)
-    call fl_ld24
-    add ax, [SC_rr2]
-    adc dx, [SC_rr2 + 2]
-    mov cl, [SC_rk2]
-    call fl_sar32
-    sub [di], ax
-    sbb [di + 2], dl
-    mov bx, di                      ; a -= rsh24(b, k + 1)
-    call fl_ld24
-    add ax, [SC_rr1]
-    adc dx, 0
-    mov cl, [SC_rk1]
-    call fl_sar32
-    sub [si], ax
-    sbb [si + 2], dl
-    ret
+%endmacro
+    FL_ETURN Y, Z
+    FL_ETURN Z, Y
+    FL_ETURN X, Z
+    FL_ETURN Z, X
 
 ; =============================================================================
 ; the tick - rrsim tick(), AX = the input word. DS = STATE, ES = ours.
@@ -651,35 +608,36 @@ fl_sim:
     mov word [SC_ev], 0
     mov cl, [FS_cyc]
     and cl, 7
-    mov al, 1
-    shl al, cl
-    mov [SC_dbit], al
+    mov dl, 1
+    shl dl, cl
+    mov [SC_dbit], dl
     ; --- 2 the player turns: this phase's axis --------------------------
-    mov al, [FS_ph]
-    mov cl, al
+    mov bl, [FS_ph]
+    mov cl, bl
     shl cl, 1
-    mov bx, [SC_inp]
-    shr bx, cl
-    mov dl, bl
-    and dl, 1
-    shr bl, 1
-    and bl, 1
-    sub dl, bl                      ; d = first bit - second bit
-    or al, al
-    jz .p0
-    neg dl                          ; yaw and roll: the LEFT bit comes first
-.p0:
-    or dl, dl
+    shr ax, cl                      ; AL bit 0: the first bit, bit 1: the second
+    and al, 3
+    jz .s4                          ; neither...
+    cmp al, 3
+    je .s4                          ; ...or both: d = 0
+    test [FS_pstat + FSS_turn_duty], dl
     jz .s4
-    mov ah, [FS_pstat + FSS_turn_duty]
-    test ah, [SC_dbit]
-    jz .s4
-    call fl_pturn
+    shl bl, 1
+    add bl, al
+    dec bl                          ; fl_turns row: 2 ph + which bit - 1
+    xor bh, bh
+    shl bx, 1
+    push bx
+    mov al, [FS_pstat + FSS_turn_k]
+    call fl_kset
+    pop bx
+    call [es:fl_turns + bx]
     ; --- 4 thrust ------------------------------------------------------
 .s4:
     mov ax, [SC_inp]
-    and ax, FIN_THR_UP | FIN_THR_DN
-    cmp ax, FIN_THR_UP
+    and al, FIN_THR_UP | FIN_THR_DN
+    jz .s5
+    cmp al, FIN_THR_UP
     jne .dn
     mov ax, [FS_pspeed]
     add ax, [FS_pstat + FSS_accel]
@@ -688,7 +646,7 @@ fl_sim:
     mov ax, [FS_pstat + FSS_speed_max]
     jmp short .ts
 .dn:
-    cmp ax, FIN_THR_DN
+    cmp al, FIN_THR_DN
     jne .s5
     mov ax, [FS_pspeed]
     sub ax, [FS_pstat + FSS_accel]
@@ -705,44 +663,60 @@ fl_sim:
     cmp al, 2
     jne .et
     test byte [FS_flags], 1
-    jnz .s7
+    jnz .s7j
     call fl_decide
-    jmp short .s7
+.s7j:
+    jmp .s7
 .et:
     mov ah, [FS_estat + FSS_turn_duty]
     test ah, [SC_dbit]
-    jz .s7
+    jz .vf
+    mov bx, fl_eturn_YZ
     or al, al
     jnz .ey
-    mov al, [FS_tpitch]
-    mov si, FS_Y
-    mov di, FS_Z
+    mov al, [FS_tpitch]             ; phase 0: pitch, +1 (Y, Z), -1 (Z, Y)
     jmp short .er
 .ey:
-    mov al, [FS_tyaw]
-    mov si, FS_X
-    mov di, FS_Z
+    mov bx, fl_eturn_XZ
+    mov al, [FS_tyaw]               ; phase 1: yaw, +1 (X, Z), -1 (Z, X)
 .er:
     or al, al
-    jz .s7
+    jz .vf
     jns .ep
-    xchg si, di
+    add bx, fl_eturn_ZY - fl_eturn_YZ
 .ep:
-    push si
-    push di
     mov al, [FS_estat + FSS_turn_k]
-    call fl_setk
-    pop di
-    pop si
-    mov byte [SC_n], 3              ; rot_pair: componentwise
-.ec:
-    call fl_rw
-    inc si
-    inc si
-    inc di
-    inc di
-    dec byte [SC_n]
-    jnz .ec
+    call fl_kset
+    call bx
+.vf:                                ; phase 1 takes the view; phase 0 sets
+                                    ; the velocity, then fires
+    cmp byte [FS_ph], 0
+    je .fi
+    call fl_view
+    jmp short .s7
+.fi:
+    mov bp, [FS_espeed]             ; its velocity for the cycle
+%macro FL_EV 1                      ; E[c] = mul14(espeed, Z[c])
+    mov ax, [FS_Z + 2 * (%1)]
+    imul bp
+    shl ax, 1
+    rcl dx, 1
+    shl ax, 1
+    rcl dx, 1
+    mov [FS_E + 2 * (%1)], dx
+%endmacro
+    FL_EV 0
+    FL_EV 1
+    FL_EV 2
+    test byte [FS_flags], 1
+    jnz .s7
+    cmp byte [FS_ai], FAI_ATTACK    ; FIRING: APPROACH, ATTACK, CIRCLE
+    jbe .fe
+    cmp byte [FS_ai], FAI_CIRCLE
+    jne .s7
+.fe:
+    call fl_efire
+    or [SC_ev], ax
     ; --- 7 the enemy's speed -------------------------------------------
 .s7:
     mov ax, [FS_espeed]
@@ -764,21 +738,15 @@ fl_sim:
     mov [FS_espeed], ax
     ; --- 8 motion: the enemy (the bolts move at 11) --------------------
 .s8:
-    xor si, si
-    xor di, di
-.mv:
-    mov ax, [FS_espeed]
-    mov bx, [FS_Z + si]
-    call fl_mul14
-    mov [SC_ed + si], ax
+%macro FL_MV 1                      ; P[c] += E[c] (an 8.8 into the s24)
+    mov ax, [FS_E + 2 * (%1)]
     cwd
-    add [FS_P + di], ax
-    adc [FS_P + di + 2], dl
-    add di, 3
-    inc si
-    inc si
-    cmp si, 6
-    jb .mv
+    add [FS_P + 3 * (%1)], ax
+    adc [FS_P + 3 * (%1) + 2], dl
+%endmacro
+    FL_MV 0
+    FL_MV 1
+    FL_MV 2
     mov ax, [FS_pspeed]
     cwd
     sub [FS_P + 6], ax
@@ -801,10 +769,6 @@ fl_sim:
     shl dx, 1
     cmp ax, dx
     jae .fence
-    mov ax, [SC_px]
-    mov bx, [SC_py]
-    mov cx, [SC_pz]
-    call fl_maxabs
     cmp ax, 8
     jae .push
     add word [FS_P + 7], 64         ; on top of each other: out along z
@@ -837,16 +801,13 @@ fl_sim:
     mov [FS_eshield], ax
     mov byte [FS_bump_cool], FBUMP_COOL
 .fence:
-    mov ax, [SC_px]
-    mov bx, [SC_py]
-    mov cx, [SC_pz]
-    call fl_maxabs
+    mov ax, [SC_r]                  ; the range before any push
     cmp ax, FFENCE
     jb .nf
     mov word [FS_far_timer], FBREAK_TICKS
     jmp short .ft
 .nf:
-    cmp word [SC_r], FR_BREAK
+    cmp ax, FR_BREAK
     jbe .fz
     inc word [FS_far_timer]
     jmp short .ft
@@ -865,32 +826,69 @@ fl_sim:
     or word [SC_ev], FEV_LOST
     ; --- 10 the player's weapons ----------------------------------------
 .s10:
+    test byte [SC_inp + 1], (FIN_FIRE1 | FIN_FIRE2) >> 8
+    jz .s11
     call fl_pfire
     ; --- 11 the bolts: move, then hit ----------------------------------
+.s11:
     call fl_bolts
     ; --- 12 the timers and recharge ------------------------------------
-    mov si, FS_pcool
-    call .dec2
-    mov si, FS_ecool
-    call .dec2
-    cmp byte [FS_hit_age], 255
-    jae .ha
-    inc byte [FS_hit_age]
+%macro FL_DEC0 1                    ; a byte counter down to 0
+    cmp byte [%1], 0
+    je %%z
+    dec byte [%1]
+%%z:
+%endmacro
+    FL_DEC0 FS_pcool                ; the player's: every tick
+    FL_DEC0 FS_pcool + 1
+    cmp byte [FS_ph], 2             ; everything else on phase 2, by 3
+    je .ha
+    jmp .s14
 .ha:
-    cmp byte [FS_bump_cool], 0
-    je .bk
-    dec byte [FS_bump_cool]
-.bk:
-    cmp byte [FS_ph], 0
-    jne .s13
-    mov si, FS_pdelay
-    mov di, FS_pshield
-    mov bx, FS_pstat
-    call .rech
-    mov si, FS_edelay
-    mov di, FS_eshield
-    mov bx, FS_estat
-    call .rech
+%macro FL_SUB3 1                    ; a byte count down by 3, to 0
+    mov al, [%1]
+    sub al, 3
+    jae %%k
+    xor al, al
+%%k:
+    mov [%1], al
+%endmacro
+    FL_SUB3 FS_ecool
+    FL_SUB3 FS_ecool + 1
+    FL_SUB3 FS_bump_cool
+    mov al, [FS_hit_age]
+    add al, 3
+    jnc .hk
+    mov al, 255
+.hk:
+    mov [FS_hit_age], al
+    mov dl, [FS_cyc]
+    and dl, 3                       ; shields gain when (cyc & 3) == 0
+%macro FL_RECH 3                    ; delay, shield, stat block
+    mov al, [%1]
+    or al, al
+    jz %%r0
+    sub al, 3
+    jae %%r1
+    xor al, al
+%%r1:
+    mov [%1], al
+    jmp short %%x
+%%r0:
+    or dl, dl
+    jnz %%x
+    mov al, [%3 + FSS_shield_rech]
+    xor ah, ah
+    add ax, [%2]
+    cmp ax, [%3 + FSS_shield_max]
+    jbe %%s
+    mov ax, [%3 + FSS_shield_max]
+%%s:
+    mov [%2], ax
+%%x:
+%endmacro
+    FL_RECH FS_pdelay, FS_pshield, FS_pstat
+    FL_RECH FS_edelay, FS_eshield, FS_estat
     mov ax, [FS_penergy]
     mov cl, [FS_pstat + FSS_energy_rech]
     xor ch, ch
@@ -908,38 +906,36 @@ fl_sim:
     mov ax, [FS_estat + FSS_energy_max]
 .ee:
     mov [FS_eenergy], ax
-    ; --- 13 re-orthonormalisation: phase 1 of cycles with (cyc & 15) < 4
+    ; --- 13 re-orthonormalisation: phase 2 of cycles with (cyc & 15) < 5
 .s13:
-    cmp byte [FS_ph], 1
-    jne .s14
     mov al, [FS_cyc]
     and al, 15
-    cmp al, 4
+    cmp al, 5
     jae .s14
     call fl_reortho
     ; --- 14 results, the alarm, the clock -------------------------------
 .s14:
+    mov ax, [SC_ev]
     cmp byte [FS_result], FRES_NONE
     jne .al
     cmp word [FS_ehull], 0
     jne .lh
     mov byte [FS_result], FRES_WON
-    or word [SC_ev], FEV_E_DEAD
+    or ax, FEV_E_DEAD
     jmp short .al
 .lh:
     cmp word [FS_phull], 0
     jne .al
     mov byte [FS_result], FRES_LOST
-    or word [SC_ev], FEV_P_DEAD
+    or ax, FEV_P_DEAD
 .al:
-    mov ax, [FS_pstat + FSS_hull_max]
-    shr ax, 1
-    shr ax, 1
-    cmp [FS_phull], ax
+    mov bx, [FS_pstat + FSS_hull_max]
+    shr bx, 1
+    shr bx, 1
+    cmp [FS_phull], bx
     jae .ev
-    or word [SC_ev], FEV_ALARM
+    or ax, FEV_ALARM
 .ev:
-    mov ax, [SC_ev]
     mov [FS_events], ax
     inc word [FS_tick]
     mov al, [FS_ph]
@@ -952,98 +948,6 @@ fl_sim:
     mov [FS_ph], al
     ret
 
-.dec2:                              ; two cooldown bytes at SI, to 0
-    cmp byte [si], 0
-    je .d1
-    dec byte [si]
-.d1:
-    cmp byte [si + 1], 0
-    je .d2
-    dec byte [si + 1]
-.d2:
-    ret
-
-.rech:                              ; SI -> the delay, DI -> the shield,
-    mov al, [si]                    ; BX -> the stat block
-    or al, al
-    jz .r0
-    sub al, 3
-    jae .r1
-    xor al, al
-.r1:
-    mov [si], al
-    ret
-.r0:
-    test byte [FS_cyc], 3
-    jnz .r2
-    mov al, [bx + FSS_shield_rech]
-    xor ah, ah
-    add ax, [di]
-    cmp ax, [bx + FSS_shield_max]
-    jbe .r3
-    mov ax, [bx + FSS_shield_max]
-.r3:
-    mov [di], ax
-.r2:
-    ret
-
-; fl_pturn - rrsim player_turn(): AL = the phase (axis), DL = the direction
-fl_pturn:
-    shl al, 1
-    cmp dl, 0
-    jg .pos
-    inc al
-.pos:
-    xor ah, ah
-    shl al, 1
-    mov bx, ax
-    mov al, [es:fl_pairs + bx]      ; i
-    xor ah, ah
-    mov cx, ax
-    shl ax, 1
-    mov [SC_oi2], ax
-    add ax, cx
-    mov [SC_oi3], ax
-    mov al, [es:fl_pairs + bx + 1]  ; j
-    xor ah, ah
-    mov cx, ax
-    shl ax, 1
-    mov [SC_oj2], ax
-    add ax, cx
-    mov [SC_oj3], ax
-    mov al, [FS_pstat + FSS_turn_k]
-    call fl_setk
-    mov si, FS_P                    ; the enemy's position: rot3 on the s24
-    mov di, si
-    add si, [SC_oi3]
-    add di, [SC_oj3]
-    call fl_rp
-    mov si, FS_X
-    call fl_rv16
-    mov si, FS_Y
-    call fl_rv16
-    mov si, FS_Z
-    call fl_rv16
-    mov bx, FS_bolt                 ; each live bolt: the integer words of
-.b:                                 ; its position, then its velocity
-    cmp byte [bx + FSB_life], 0
-    je .n
-    push bx
-    lea si, [bx + FSB_pos + 1]
-    mov di, si
-    add si, [SC_oi3]
-    add di, [SC_oj3]
-    call fl_rw
-    pop bx
-    push bx
-    lea si, [bx + FSB_vel]
-    call fl_rv16
-    pop bx
-.n:
-    add bx, FSB_SIZE
-    cmp bx, FS_bolt + FSIM_NBOLT * FSB_SIZE
-    jb .b
-    ret
 
 ; =============================================================================
 ; damage, beams, bolts
@@ -1112,60 +1016,61 @@ fl_bdmg:
     ret
 
 ; fl_beam - rrsim beam_hits(d = AX, z = BX, r = [FS_range], hr = CL)
-; -> CF = 1 hit. Clobbers AX..DX.
+; -> CF = 1 hit. Keeps SI, DI, BP; clobbers AX..DX.
 fl_beam:
     or bx, bx
     jle .miss
-    mov [SC_bd], ax
-    mov [SC_bz], bx
-    mov [SC_bh], cl
+    push si
+    mov si, ax                      ; d
+    mov ch, cl                      ; hr
+    mov dx, bx                      ; z
     mov ax, [FS_range]              ; atab(r)
     cmp ax, 5120
     jae .far
     mov cl, 5
-    shr ax, cl
+    shr ax, cl                      ; r >> 5
     jmp short .at
 .far:
-    sub ax, 5120
-    mov al, ah
+    mov al, ah                      ; (r - 5120) >> 8 = (r >> 8) - 20
     xor ah, ah
-    cmp ax, 91
+    sub al, 20
+    cmp al, 91
     jbe .f1
-    mov ax, 91
+    mov al, 91
 .f1:
-    add ax, 160
+    add al, 160
 .at:
     mov bx, ax
     mov al, [es:fs_atab + bx]
-    mul byte [SC_bh]                ; A(r) * hr
+    mul ch                          ; A(r) * hr
     mov cl, 5
     shr ax, cl                      ; rapp
-    mul word [SC_bz]                ; rapp * z (both positive)
-    mov bx, ax
-    mov cx, dx                      ; CX:BX
-    mov ax, [SC_bd]
-    mov dx, ax
-    push cx
-    mov cl, 10
-    shl ax, cl
-    mov cl, 6
-    shr dx, cl                      ; DX:AX = d << 10
-    pop cx
-    cmp dx, cx                      ; hit iff (d << 10) <= rapp * z
-    jb .hit
-    ja .miss
-    cmp ax, bx
-    ja .miss
+    mul dx                          ; DX:AX = rapp * z (both positive)
+    cmp dx, 1024                    ; hit iff d << 10 <= rapp * z, that is
+    jae .hit                        ; d <= (rapp * z) >> 10 (floor); past
+    mov al, ah                      ; 2^26 every d (< 2^16) hits
+    mov ah, dl
+    mov dl, dh
+    xor dh, dh
+    shr dx, 1
+    rcr ax, 1
+    shr dx, 1
+    rcr ax, 1
+    cmp si, ax
+    ja .m1
 .hit:
+    pop si
     stc
     ret
+.m1:
+    pop si
 .miss:
     clc
     ret
 
 ; fl_spawn - rrsim spawn_bolt(): AL = the owner, [SC_spos] -> its position
 ; (an s24 x 3, in STATE), [SC_vel] its velocity, SI -> the weapon.
-; CF = 1: no free bolt. Keeps SI.
+; CF = 1: no free bolt. Keeps SI; clobbers AX, BX, DI.
 fl_spawn:
     mov bx, FS_bolt
 .f:
@@ -1178,24 +1083,33 @@ fl_spawn:
     ret
 .got:
     mov [bx + FSB_flags], al
-    push si
-    mov si, [SC_spos]
-    mov cx, 9
-.p:
-    mov al, [si]
-    mov [bx + FSB_pos], al
-    inc si
-    inc bx
-    loop .p
-    sub bx, 9
+    mov di, [SC_spos]
+    mov ax, [di]
+    mov [bx + FSB_pos], ax
+    mov ax, [di + 2]
+    mov [bx + FSB_pos + 2], ax
+    mov ax, [di + 4]
+    mov [bx + FSB_pos + 4], ax
+    mov ax, [di + 6]
+    mov [bx + FSB_pos + 6], ax
+    mov al, [di + 8]
+    mov [bx + FSB_pos + 8], al
     mov ax, [SC_vel]
     mov [bx + FSB_vel], ax
     mov ax, [SC_vel + 2]
     mov [bx + FSB_vel + 2], ax
     mov ax, [SC_vel + 4]
     mov [bx + FSB_vel + 4], ax
-    pop si
-    mov al, [si + FSW_life]
+    mov ax, [FS_range]              ; life = min(w.life, (range >> 5)
+    mov cl, 5                       ;   + BOLT_SPARE)
+    shr ax, cl
+    add ax, FBOLT_SPARE
+    mov cl, [si + FSW_life]
+    xor ch, ch
+    cmp ax, cx
+    jbe .lf
+    mov ax, cx
+.lf:
     mov [bx + FSB_life], al
     mov al, [si + FSW_dmg]
     mov [bx + FSB_dmg], al
@@ -1204,40 +1118,41 @@ fl_spawn:
 
 ; fl_pfire - rrsim tick() step 10: mounts 0, 1 on input bits 8, 9
 fl_pfire:
-    mov byte [SC_n], 0
-.l:
-    mov al, [SC_n]
-    mov cl, al
-    mov bx, FIN_FIRE1
-    shl bx, cl
-    test [SC_inp], bx
-    jz .nx
-    mov ah, FSW_SIZE
-    mul ah
-    add ax, FS_pstat + FSS_w
-    mov si, ax
+    test byte [SC_inp + 1], FIN_FIRE1 >> 8
+    jz .m2
+    cmp byte [FS_pcool], 0          ; (the mount's own test, early)
+    jne .m2
+    mov si, FS_pstat + FSS_w
+    mov di, FS_pcool
+    call .m
+.m2:
+    test byte [SC_inp + 1], FIN_FIRE2 >> 8
+    jz .x
+    cmp byte [FS_pcool + 1], 0
+    jne .x
+    mov si, FS_pstat + FSS_w + FSW_SIZE
+    mov di, FS_pcool + 1
+.m:                                 ; SI -> the mount, DI -> its cooldown
     mov al, [si + FSW_kind]
-    cmp al, FWK_NONE
-    je .nx
-    mov bl, [SC_n]
-    xor bh, bh
-    cmp byte [FS_pcool + bx], 0
-    jne .nx
+    or al, al                       ; (FWK_NONE is 0)
+    jz .x
+    cmp byte [di], 0
+    jne .x
     mov cl, [si + FSW_energy]
     xor ch, ch
     cmp [FS_penergy], cx
-    jb .nx
+    jb .x
     cmp al, FWK_BEAM
     jne .bolt
     mov al, [si + FSW_cool]
-    mov [FS_pcool + bx], al
+    mov [di], al
     sub [FS_penergy], cx
     or word [SC_ev], FEV_P_BEAM
     mov ah, [si + FSW_range]        ; r < range * 128
     xor al, al
     shr ax, 1
     cmp [SC_r], ax
-    jae .nx
+    jae .x
     mov ax, [SC_px]
     mov bx, [SC_py]
     xor cx, cx
@@ -1245,12 +1160,13 @@ fl_pfire:
     mov bx, [SC_pz]
     mov cl, [FS_estat + FSS_hit_radius]
     call fl_beam
-    jnc .nx
+    jnc .x
     call fl_bdmg
     call fl_dmge
     or ax, FEV_P_BEAM_HIT
     or [SC_ev], ax
-    jmp short .nx
+.x:
+    ret
 .bolt:
     xor ax, ax
     mov [SC_vel], ax
@@ -1259,71 +1175,78 @@ fl_pfire:
     add ax, [FS_pspeed]
     mov [SC_vel + 4], ax
     mov word [SC_spos], SC_zero
-    mov word [SC_zero], 0           ; (the origin: nine zero bytes)
-    mov word [SC_zero + 2], 0
-    mov word [SC_zero + 4], 0
-    mov word [SC_zero + 6], 0
-    mov byte [SC_zero + 8], 0
-    xor al, al
+    xor ax, ax
+    mov [SC_zero], ax               ; (the origin: nine zero bytes)
+    mov [SC_zero + 2], ax
+    mov [SC_zero + 4], ax
+    mov [SC_zero + 6], ax
+    mov [SC_zero + 8], al
+    push di
     call fl_spawn
-    jc .nx
-    mov bl, [SC_n]
-    xor bh, bh
+    pop di
+    jc .x
     mov al, [si + FSW_cool]
-    mov [FS_pcool + bx], al
+    mov [di], al
     mov al, [si + FSW_energy]
     xor ah, ah
     sub [FS_penergy], ax
     or word [SC_ev], FEV_P_BOLT
-.nx:
-    inc byte [SC_n]
-    cmp byte [SC_n], 2
-    jb .l
     ret
 
-; fl_bolts - rrsim tick() step 11: each live bolt moves, then tests its hit.
-; The common case - the bolt is 128 hu or more from its target on some axis -
+; fl_bolts - rrsim tick() step 11: half the bolts a tick (bolts 0, 2 on even
+; ticks, 1, 3 on odd) move two ticks' worth, then test their hits. The common case - the bolt is 128 hu or more from its target on some axis -
 ; is decided here in registers; bolt_hit's samples run only inside that box.
 fl_bolts:
-    mov bx, FS_bolt
+    mov bp, [FS_pspeed]
+    mov bx, FS_bolt                 ; even ticks: bolts 0, 2; odd: 1, 3
+    test byte [FS_tick], 1
+    jz .b
+    add bx, FSB_SIZE
 .b:
     cmp byte [bx + FSB_life], 0
     je .n
+%macro FL_BMV 1                     ; pos += 2 AX (an s17 into the s24)
+    cwd
+    shl ax, 1
+    rcl dx, 1
+    add [bx + FSB_pos + 3 * (%1)], ax
+    adc [bx + FSB_pos + 3 * (%1) + 2], dl
+%endmacro
     mov ax, [bx + FSB_vel]
-    cwd
-    add [bx + FSB_pos], ax
-    adc [bx + FSB_pos + 2], dl
+    FL_BMV 0
     mov ax, [bx + FSB_vel + 2]
-    cwd
-    add [bx + FSB_pos + 3], ax
-    adc [bx + FSB_pos + 5], dl
-    mov ax, [bx + FSB_vel + 4]
-    cwd
-    add [bx + FSB_pos + 6], ax
-    adc [bx + FSB_pos + 8], dl
-    mov ax, [FS_pspeed]
-    cwd
-    sub [bx + FSB_pos + 6], ax
-    sbb [bx + FSB_pos + 8], dl
-    dec byte [bx + FSB_life]
-    jz .n                           ; at life 0 it is dead
-    mov si, [bx + FSB_pos + 1]      ; R = the bolt less its target
+    FL_BMV 1
+    mov ax, [bx + FSB_vel + 4]      ; z: vel - pspeed (inside s16: a bolt
+    sub ax, bp                      ; is at most 38 hu a tick, a ship 15)
+    FL_BMV 2
+    mov al, [bx + FSB_life]         ; life -= 2, to 0: at 0 it is dead
+    sub al, 2
+    jae .lv
+    xor al, al
+.lv:
+    mov [bx + FSB_life], al
+    or al, al
+    jz .n
+    mov cx, [bx + FSB_pos + 7]      ; R = the bolt less its target, z
+    test byte [bx + FSB_flags], 1   ; first (the axis a bolt flies along):
+    jnz .rz                         ; an enemy bolt: the player, the origin
+    sub cx, [FS_P + 7]              ; a player bolt: the enemy
+.rz:
+    mov ax, cx                      ; |R| < 128 on every axis, or no hit
+    add ax, 127
+    cmp ax, 255
+    jae .n
+    mov si, [bx + FSB_pos + 1]
     mov di, [bx + FSB_pos + 4]
-    mov cx, [bx + FSB_pos + 7]
     test byte [bx + FSB_flags], 1
-    jnz .rr                         ; an enemy bolt: the player, the origin
-    sub si, [FS_P + 1]              ; a player bolt: the enemy
+    jnz .rr
+    sub si, [FS_P + 1]
     sub di, [FS_P + 4]
-    sub cx, [FS_P + 7]
 .rr:
-    lea ax, [si + 127]              ; |R| < 128 on every axis, or no hit
+    lea ax, [si + 127]
     cmp ax, 255
     jae .n
     lea ax, [di + 127]
-    cmp ax, 255
-    jae .n
-    mov ax, cx
-    add ax, 127
     cmp ax, 255
     jae .n
     mov [SC_R], si
@@ -1337,7 +1260,7 @@ fl_bolts:
     mov ax, [bx + FSB_vel + 2]
     mov [SC_q + 2], ax
     mov ax, [bx + FSB_vel + 4]
-    sub ax, [FS_pspeed]
+    sub ax, bp
     mov [SC_q + 4], ax
     mov al, [FS_pstat + FSS_hit_radius]
     call fl_bhit
@@ -1353,13 +1276,13 @@ fl_bolts:
     jmp short .n
 .pl:
     mov ax, [bx + FSB_vel]          ; the enemy: dv = vel - its displacement
-    sub ax, [SC_ed]
+    sub ax, [FS_E]
     mov [SC_q], ax
     mov ax, [bx + FSB_vel + 2]
-    sub ax, [SC_ed + 2]
+    sub ax, [FS_E + 2]
     mov [SC_q + 2], ax
     mov ax, [bx + FSB_vel + 4]
-    sub ax, [SC_ed + 4]
+    sub ax, [FS_E + 4]
     mov [SC_q + 4], ax
     mov al, [FS_estat + FSS_hit_radius]
     call fl_bhit
@@ -1373,7 +1296,7 @@ fl_bolts:
     or [SC_ev], ax
     pop bx
 .n:
-    add bx, FSB_SIZE
+    add bx, 2 * FSB_SIZE
     cmp bx, FS_bolt + FSIM_NBOLT * FSB_SIZE
     jae .x
     jmp .b
@@ -1381,101 +1304,130 @@ fl_bolts:
     ret
 
 ; fl_bhit - rrsim bolt_hit(): [SC_R] the bolt less the target (integer
-; words), [SC_q] the tick's relative displacement (8.8), AL = the target's
+; words), [SC_q] ONE tick's relative displacement (8.8; the step is two
+; ticks, so the four samples are dv SAR 9 apart), AL = the target's
 ; hit radius (BOLT_FUSE is added here). CF = 1 hit.
 fl_bhit:
     xor ah, ah
     add ax, FBOLT_FUSE
     mov [SC_hr], ax
-    mov ax, [SC_R]
-    mov bx, [SC_R + 2]
-    mov cx, [SC_R + 4]
-    call fl_maxabs
-    cmp ax, 128
-    jae .miss
-    mov cl, 10
-    sar word [SC_q], cl
-    sar word [SC_q + 2], cl
-    sar word [SC_q + 4], cl
+%macro FL_Q 1                       ; q = dv SAR 9 (dv is s16: |q| <= 64)
+    mov ax, [SC_q + %1]
+    mov al, ah
+    cbw
+    sar ax, 1
+    mov [SC_q + %1], ax
+%endmacro
+    FL_Q 0
+    FL_Q 2
+    FL_Q 4
+    ; a quick miss, exact: rlen(v) >= a - (a >> 4) for a = any |v[c]|,
+    ; so when the four samples on one axis all have |v[c]| >= H = hr +
+    ; (hr >> 3) + 1 (> 16 hr / 15), every sample's rlen is >= hr. The
+    ; samples on an axis are a straight line, so its two ends decide
+    mov bx, [SC_hr]
+    mov ax, bx
+    shr ax, 1
+    shr ax, 1
+    shr ax, 1
+    add bx, ax
+    inc bx                          ; BX = H
+    mov di, bx
+    neg di                          ; DI = -H
+%macro FL_QM 1                      ; no hit if both ends are past +-H
+    mov ax, [SC_R + %1]
+    mov dx, [SC_q + %1]
+    mov cx, dx
+    add dx, dx
+    add dx, cx
+    mov cx, ax
+    sub cx, dx                      ; the last sample, R - 3 q
+    cmp ax, bx
+    jl %%lo
+    cmp cx, bx
+    jge .out
+    jmp short %%x
+%%lo:
+    cmp ax, di
+    jg %%x
+    cmp cx, di
+    jle .out
+%%x:
+%endmacro
+    FL_QM 0
+    FL_QM 2
+    FL_QM 4
+    push bp
+    mov si, [SC_R]                  ; (fl_bolts has proved |R| < 128)
+    mov di, [SC_R + 2]
+    mov bp, [SC_R + 4]
     mov byte [SC_n + 1], 4
 .l:
-    mov ax, [SC_R]
-    mov bx, [SC_R + 2]
-    mov cx, [SC_R + 4]
+    mov ax, si
+    mov bx, di
+    mov cx, bp
     call fl_rlen
     cmp ax, [SC_hr]
     jb .hit
-    mov ax, [SC_q]
-    sub [SC_R], ax
-    mov ax, [SC_q + 2]
-    sub [SC_R + 2], ax
-    mov ax, [SC_q + 4]
-    sub [SC_R + 4], ax
+    sub si, [SC_q]
+    sub di, [SC_q + 2]
+    sub bp, [SC_q + 4]
     dec byte [SC_n + 1]
     jnz .l
-.miss:
+    pop bp
+.out:
     clc
     ret
 .hit:
+    pop bp
     stc
     ret
 
 ; =============================================================================
-; fl_reortho - rrsim reortho(), stage cyc & 15 (0..3)
+; fl_reortho - rrsim reortho(), stage AL = cyc & 15 (0..4)
 ; =============================================================================
 fl_reortho:
-    cmp al, 1
-    je .n1
-    cmp al, 2
-    je .n2
-    cmp al, 3
-    jne .s0
-    jmp .s3
-.n1:
     mov si, FS_X
-    jmp fl_norm
-.n2:
-    mov si, FS_Y
-    jmp fl_norm
-.s0:                                ; e = X.Y >> 14; X -= e Y >> 15, Y -= e X >> 15
-    xor si, si
-    xor di, di                      ; DI:SI = the 32-bit sum
-    xor bx, bx
-.d:
-    mov ax, [FS_X + bx]
-    imul word [FS_Y + bx]
-    add si, ax
-    adc di, dx
-    inc bx
-    inc bx
-    cmp bx, 6
-    jb .d
-    mov ax, si
-    mov dx, di
+    mov di, FS_Y
+    cmp al, 2
+    je fl_norm                      ; 2: X
+    cmp al, 3
+    jne .x3
+    mov si, di
+    jmp fl_norm                     ; 3: Y
+.x3:
+    cmp al, 4
+    je .s3
+    or al, al                       ; 0: unskew(X, Y), 1: unskew(Y, X)
+    jz .u
+    xchg si, di
+.u:                                 ; e = a.b >> 14; a[c] -= e b[c] >> 15
+    mov ax, [si]
+    imul word [di]
+    mov cx, ax
+    mov bx, dx
+    mov ax, [si + 2]
+    imul word [di + 2]
+    add cx, ax
+    adc bx, dx
+    mov ax, [si + 4]
+    imul word [di + 4]
+    add cx, ax
+    adc bx, dx
+    shl cx, 1
+    rcl bx, 1
+    shl cx, 1
+    rcl bx, 1                       ; BX = e (the low word of the >> 14)
+%macro FL_UNSK 1
+    mov ax, bx
+    imul word [di + %1]
     shl ax, 1
     rcl dx, 1
-    shl ax, 1
-    rcl dx, 1
-    mov bp, dx                      ; e (low word of the >> 14)
-    xor bx, bx
-.o:
-    mov ax, bp
-    imul word [FS_Y + bx]
-    shl ax, 1
-    rcl dx, 1
-    mov si, [FS_X + bx]             ; x
-    mov di, [FS_Y + bx]             ; y
-    sub [FS_X + bx], dx             ; X[c] = x - (e * y >> 15)
-    mov ax, bp
-    imul si
-    shl ax, 1
-    rcl dx, 1
-    sub di, dx
-    mov [FS_Y + bx], di             ; Y[c] = y - (e * x >> 15)
-    inc bx
-    inc bx
-    cmp bx, 6
-    jb .o
+    sub [si + %1], dx
+%endmacro
+    FL_UNSK 0
+    FL_UNSK 2
+    FL_UNSK 4
     ret
 .s3:                                ; Z = X x Y, each (a*b - c*d) >> 14
     mov si, 2
@@ -1539,93 +1491,62 @@ fl_norm:
     ret
 
 ; =============================================================================
+; fl_view - rrsim take_view(): T = locals_of(-P), rows X, Y, Z, into FS_T
+; =============================================================================
+fl_view:
+    mov si, [FS_P + 1]
+    neg si
+    mov di, [FS_P + 4]
+    neg di
+    mov bp, [FS_P + 7]
+    neg bp
+%macro FL_ROW 1                     ; T[c] = mulhi(-P, row c), summed
+    mov ax, si
+    imul word [FS_X + 6 * (%1)]
+    mov cx, dx
+    mov ax, di
+    imul word [FS_X + 6 * (%1) + 2]
+    add cx, dx
+    mov ax, bp
+    imul word [FS_X + 6 * (%1) + 4]
+    add cx, dx
+    mov [FS_T + 2 * (%1)], cx
+%endmacro
+    FL_ROW 0
+    FL_ROW 1
+    FL_ROW 2
+    ret
+
+; =============================================================================
 ; fl_decide - rrsim decide(): the enemy's state machine, phase-2 ticks
 ; =============================================================================
 fl_decide:
+    mov ax, [FS_range]
+    mov [SC_r], ax
     mov ax, [FS_P + 1]
     mov [SC_px], ax
     mov ax, [FS_P + 4]
     mov [SC_py], ax
     mov ax, [FS_P + 7]
     mov [SC_pz], ax
-    mov ax, [FS_range]
-    mov [SC_r], ax
-    ; T = locals_of(-P): rows X, Y, Z
-    xor bx, bx
-.t:
-    mov ax, bx
-    shl ax, 1
-    add ax, bx                      ; 3 * (2c) = the row's offset
-    mov di, ax
-    xor cx, cx
-    mov ax, [SC_px]
-    neg ax
-    imul word [FS_X + di]
-    add cx, dx
-    mov ax, [SC_py]
-    neg ax
-    imul word [FS_X + di + 2]
-    add cx, dx
-    mov ax, [SC_pz]
-    neg ax
-    imul word [FS_X + di + 4]
-    add cx, dx
-    mov [SC_T + bx], cx
-    mov [SC_L + bx], cx
-    inc bx
-    inc bx
-    cmp bx, 6
-    jb .t
-    mov word [SC_lead], 0
-    ; the lead: the first bolt mount's flight time
-    mov si, FS_estat + FSS_w
-    cmp byte [si + FSW_kind], FWK_BOLT
-    je .bm
-    add si, FSW_SIZE
-    cmp byte [si + FSW_kind], FWK_BOLT
-    jne .nl
-.bm:
-    mov ax, [SC_r]
-    cmp ax, 8000
-    jae .nl
-    mov cl, [si + FSW_lead]
-    shr ax, cl                      ; t = r >> lead
-    imul word [FS_pspeed]
-    mov al, ah
-    mov ah, dl                      ; (pspeed * t) >> 8
-    mov [SC_lead], ax
-    mov bp, ax
-    imul word [FS_X + 4]
-    add [SC_L], dx
-    mov ax, bp
-    imul word [FS_Y + 4]
-    add [SC_L + 2], dx
-    mov ax, bp
-    imul word [FS_Z + 4]
-    add [SC_L + 4], dx
-.nl:
-    mov si, SC_T                    ; steer at the lead when the primary
-    cmp byte [FS_estat + FSS_w + FSW_kind], FWK_BOLT ; is a bolt
-    jne .lt
-    mov si, SC_L
-.lt:
-    mov ax, [si]
-    mov [SC_lx], ax
-    mov ax, [si + 2]
-    mov [SC_ly], ax
-    mov ax, [si + 4]
-    mov [SC_lz], ax
     ; nosed = pz > 0 and max(|px|, |py|) < pz >> 3
     mov byte [SC_nosed], 0
     mov cx, [SC_pz]
     or cx, cx
     jle .nn
     mov ax, [SC_px]
-    mov bx, [SC_py]
-    push cx
-    xor cx, cx
-    call fl_maxabs
-    pop cx
+    cwd
+    xor ax, dx
+    sub ax, dx
+    mov bx, ax
+    mov ax, [SC_py]
+    cwd
+    xor ax, dx
+    sub ax, dx
+    cmp ax, bx
+    jae .mx
+    mov ax, bx
+.mx:
     sar cx, 1
     sar cx, 1
     sar cx, 1
@@ -1669,28 +1590,12 @@ fl_decide:
     jbe .w3
     mov byte [SC_wide], 0
 .w3:
-    mov al, [SC_ai]
-    cmp al, FAI_APPROACH
-    jne .x1
-    jmp fd_approach
-.x1:
-    cmp al, FAI_ATTACK
-    jne .x2
-    jmp fd_attack
-.x2:
-    cmp al, FAI_BREAK
-    jne .x3
-    jmp fd_break
-.x3:
-    cmp al, FAI_CIRCLE
-    jne .x4
-    jmp fd_circle
-.x4:
-    cmp al, FAI_EVADE
-    jne .x5
-    jmp fd_evade
-.x5:
-    jmp fd_flee
+    mov bl, [SC_ai]
+    xor bh, bh
+    shl bx, 1
+    jmp [es:fd_tab + bx]
+fd_tab:                             ; by AI state (AI_APPROACH .. AI_FLEE)
+    dw fd_approach, fd_attack, fd_break, fd_circle, fd_evade, fd_flee
 
 fd_slow:                            ; -> AX = speed_max >> 2
     mov ax, [FS_estat + FSS_speed_max]
@@ -1719,38 +1624,39 @@ fl_steer:
     sar dx, 1
     sar dx, 1
 .t:
-    call .one
-    mov [FS_tyaw], al
-    mov ax, bx
-    call .one
-    mov [FS_tpitch], al
+    mov si, dx
+    neg si                          ; -tol
+    cmp ax, dx
+    jg .yp
+    cmp ax, si
+    jl .ym
+    mov byte [FS_tyaw], 0
+    jmp short .p
+.yp:
+    mov byte [FS_tyaw], 1
+    jmp short .p
+.ym:
+    mov byte [FS_tyaw], -1
+.p:
+    cmp bx, dx
+    jg .pp
+    cmp bx, si
+    jl .pm
+    mov byte [FS_tpitch], 0
+    jmp short .z
+.pp:
+    mov byte [FS_tpitch], 1
+    jmp short .z
+.pm:
+    mov byte [FS_tpitch], -1
+.z:
     or cx, cx
     jg .x
-    or al, [FS_tyaw]
+    mov al, [FS_tyaw]
+    or al, [FS_tpitch]
     jnz .x
     mov byte [FS_tyaw], 1
 .x:
-    ret
-.one:                               ; AX against +-DX -> AL = 1, -1, 0
-    cmp ax, dx
-    jg .p
-    push dx
-    neg dx
-    cmp ax, dx
-    pop dx
-    jl .m
-    xor al, al
-    ret
-.p:
-    mov al, 1
-    ret
-.m:
-    mov al, -1
-    ret
-
-fd_fire:                            ; ev |= enemy_try_fire()
-    call fl_efire
-    or [SC_ev], ax
     ret
 
 fd_breakd:                          ; BREAK with a drawn direction
@@ -1781,7 +1687,6 @@ fd_approach:
     call fd_slow
 .w:
     mov [FS_ewant], ax
-    call fd_fire
     mov al, [FS_prof + FSP_attack_r] ; r < attack_r * 64 and lz > 0
     xor ah, ah
     mov cl, 6
@@ -1819,7 +1724,6 @@ fd_attack:
     call fd_slow
 .w:
     mov [FS_ewant], ax
-    call fd_fire
     dec byte [FS_ai_timer]
     mov al, [FS_prof + FSP_break_r]
     xor ah, ah
@@ -1920,7 +1824,6 @@ fd_circle:
     call fd_cruise
 .w:
     mov [FS_ewant], ax
-    call fd_fire
     dec byte [FS_ai_timer]
     mov al, [FS_prof + FSP_break_r]
     xor ah, ah
@@ -2004,29 +1907,24 @@ fd_end:                             ; recalled when it strays too far
     ret
 
 ; =============================================================================
-; fl_efire - rrsim enemy_try_fire(): T, L, lead in scratch -> AX = events
+; fl_efire - rrsim enemy_try_fire(): T in the block -> AX = events
 ; =============================================================================
 fl_efire:
-    mov byte [SC_n], 0
+    mov ax, [FS_range]
+    mov [SC_r], ax
+    mov si, FS_estat + FSS_w        ; SI -> the mount, DI -> its cooldown
+    mov di, FS_ecool
 .l:
-    mov al, [SC_n]
-    mov ah, FSW_SIZE
-    mul ah
-    add ax, FS_estat + FSS_w
-    mov si, ax
-    mov al, [si + FSW_kind]
-    cmp al, FWK_NONE
-    je .nx
-    mov bl, [SC_n]
-    xor bh, bh
-    cmp byte [FS_ecool + bx], 0
+    mov dl, [si + FSW_kind]
+    or dl, dl                       ; (FWK_NONE is 0)
+    jz .nx
+    cmp byte [di], 0
     jne .nx
     mov cl, [si + FSW_energy]
     xor ch, ch
     cmp [FS_eenergy], cx
     jb .nx
     mov ah, [si + FSW_range]
-    mov dl, al
     xor al, al
     shr ax, 1                       ; range * 128
     cmp [SC_r], ax
@@ -2035,34 +1933,58 @@ fl_efire:
     je .bolt
     jmp .beam
 .nx:
-    inc byte [SC_n]
-    cmp byte [SC_n], 2
+    add si, FSW_SIZE
+    inc di
+    cmp di, FS_ecool + 2
     jb .l
     xor ax, ax
     ret
 .bolt:
-    mov cx, [SC_L + 4]              ; L.z > 0 and max(|Lx|, |Ly|) < Lz >> tol
+    mov cx, [FS_T + 4]              ; T.z > 0 and max(|Tx|, |Ty|) < Tz >> tol
     or cx, cx
     jle .nx
-    push cx
-    mov ax, [SC_L]
-    mov bx, [SC_L + 2]
-    xor cx, cx
-    call fl_maxabs
-    pop bx
-    mov cl, [FS_prof + FSP_fire_tol]
-    sar bx, cl
+    mov ax, [FS_T]
+    cwd
+    xor ax, dx
+    sub ax, dx
+    mov bx, ax
+    mov ax, [FS_T + 2]
+    cwd
+    xor ax, dx
+    sub ax, dx
     cmp ax, bx
+    jae .m
+    mov ax, bx
+.m:
+    mov dx, cx
+    mov cl, [FS_prof + FSP_fire_tol]
+    sar dx, cl
+    cmp ax, dx
     jae .nx
-    mov ax, [FS_P + 1]              ; A = (-Px, -Py, lead - Pz)
+    mov bx, FS_bolt                 ; no free bolt: rrsim's spawn_bolt fails
+.fs:                                ; after the aim, which changes nothing,
+    cmp byte [bx + FSB_life], 0     ; so it is not worked out
+    je .fr
+    add bx, FSB_SIZE
+    cmp bx, FS_bolt + FSIM_NBOLT * FSB_SIZE
+    jb .fs
+    jmp .nx
+.fr:
+    push di
+    mov ax, [SC_r]                  ; lead = (pspeed * (r >> lead)) >> 8
+    mov cl, [si + FSW_lead]
+    shr ax, cl
+    imul word [FS_pspeed]
+    mov cl, ah
+    mov ch, dl
+    sub cx, [FS_P + 7]              ; A = (-Px, -Py, lead - Pz)
+    mov [SC_A + 4], cx
+    mov ax, [FS_P + 1]
     neg ax
     mov [SC_A], ax
     mov bx, [FS_P + 4]
     neg bx
     mov [SC_A + 2], bx
-    mov cx, [SC_lead]
-    sub cx, [FS_P + 7]
-    mov [SC_A + 4], cx
     call fl_rlen
     or ax, ax
     jnz .r
@@ -2083,35 +2005,32 @@ fl_efire:
 .dv:
     div bx
 .qq:
-    mov bp, ax                      ; q
-    xor di, di
-.v:
-    mov ax, [SC_A + di]             ; vel = (A * q) SAR 6
-    mov cx, ax
+    mov bp, ax                      ; q, read unsigned
+%macro FL_AIM 1                     ; vel[c] = (A[c] * q) SAR 6
+    mov ax, [SC_A + 2 * (%1)]
     imul bp
     or bp, bp
-    jns .v1
-    add dx, cx                      ; (q read unsigned)
-.v1:
-    mov cl, 6
-    shr ax, cl
-    mov bx, dx
-    mov cl, 10
-    shl bx, cl
-    or ax, bx
-    mov [SC_vel + di], ax
-    inc di
-    inc di
-    cmp di, 6
-    jb .v
+    jns %%u
+    add dx, [SC_A + 2 * (%1)]
+%%u:
+    shl ax, 1
+    rcl dx, 1
+    shl ax, 1
+    rcl dx, 1
+    mov al, ah
+    mov ah, dl
+    mov [SC_vel + 2 * (%1)], ax
+%endmacro
+    FL_AIM 0
+    FL_AIM 1
+    FL_AIM 2
     mov word [SC_spos], FS_P
     mov al, 1
     call fl_spawn
+    pop di
     jc .nx
-    mov bl, [SC_n]
-    xor bh, bh
     mov al, [si + FSW_cool]
-    mov [FS_ecool + bx], al
+    mov [di], al
     mov al, [si + FSW_energy]
     xor ah, ah
     sub [FS_eenergy], ax
@@ -2119,19 +2038,19 @@ fl_efire:
     ret
 .beam:
     push si
-    mov ax, [SC_T]
-    mov bx, [SC_T + 2]
+    push di
+    mov ax, [FS_T]
+    mov bx, [FS_T + 2]
     xor cx, cx
     call fl_rlen
-    mov bx, [SC_T + 4]
+    mov bx, [FS_T + 4]
     mov cl, [FS_pstat + FSS_hit_radius]
     call fl_beam
+    pop di
     pop si
     jnc .nx
-    mov bl, [SC_n]
-    xor bh, bh
     mov al, [si + FSW_cool]
-    mov [FS_ecool + bx], al
+    mov [di], al
     mov al, [si + FSW_energy]
     xor ah, ah
     sub [FS_eenergy], ax
@@ -2343,11 +2262,6 @@ fl_proj:
     ret
 
 ; --- the data --------------------------------------------------------------
-fl_pairs:                           ; rrsim PAIRS: (phase, +1), (phase, -1)
-    db 1, 2, 2, 1                   ; pitch: (y, z), (z, y)
-    db 0, 2, 2, 0                   ; yaw:   (x, z), (z, x)
-    db 0, 1, 1, 0                   ; roll:  (x, y), (y, x)
-
 ; --- bss ---------------------------------------------------------------------
 fl_crct     equ rr_image_end + 0    ; 256 words: the CRC table
 fl_sp       equ rr_image_end + 512  ; db player, db enemy (fl_setup)
