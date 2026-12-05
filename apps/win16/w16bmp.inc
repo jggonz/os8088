@@ -2352,23 +2352,22 @@ w16_scrmrow:
 ; ([w16b_pl] = DH, 8 or 16; SI = its first byte column's) is decoded the same
 ; way, and may be decoded in place: SI = DI (SPEC.md 120.19)
 w16_scrpix:
+    mov cx, [w16_rr]
+    sub cx, [w16_rl]
+    inc cx                          ; CX = the pixels
     cmp byte [w16b_pl], 8
     jb .planes
     mov al, [w16b_sxs]              ; the image's w16_pkrow: from pixel
-    mov cx, [w16_rr]
-    sub cx, [w16_rl]
-    inc cx
     ICALL w16_pkrow
     ret
 .planes:
+    push cx
     mov cl, [w16b_sxs]
     and cl, 7
     mov ah, 0x80
     shr ah, cl                      ; AH = the first pixel's bit
+    pop cx
     mov dl, [w16b_pl]
-    mov cx, [w16_rr]
-    sub cx, [w16_rl]
-    inc cx
 .px:
     xor al, al
     mov dh, dl
