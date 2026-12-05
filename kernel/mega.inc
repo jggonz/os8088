@@ -6124,6 +6124,42 @@ mega_hibnc:
 ; packs every movable block down before it refuses
 ; -----------------------------------------------------------------------------
 section .cold                   ; (KERN-MEGA-SEGMENTS-PLAN: back from .mega)
+; mega_hugekf - FAR: the same claim asked by the KERNEL, for one of its own
+; blocks (SPEC.md 11.96.19, 107's tag rule): AX = KB (1..65535), BX = its
+; MEM_* tag -> CF = 0, DX = the first selector, CX = 8; CF = 1 nothing taken
+; (not protected mode, no room after the pool's own shed, no run of LDT
+; entries) and the caller goes to the conventional heap. Every other register
+; kept. The owner is the kernel (MX_KOWN) and THE TAG IS KEPT: a purgeable
+; one ranks the claim (BH, mx_alloc's shed) and marks the block MX_FPURGE with
+; the tag in MX_AUX, so the next claim it is cheaper than takes it back
+; (mx_shedf, which forgets the holder's word first); any other tag is pinned
+; and outranks every cache. A block of 64KB or less is ONE selector and not
+; MX_FHUGE - exactly the block the kernel's pool claims always were, so the
+; regrow (mega_kregrowf's .one) and every other reader see no difference;
+; past that it is a run, MX_FHUGE, and mx_unsel frees all of it with the
+; block however the block goes
+mega_hugekf:
+    push ax
+    push bx
+    push si
+    push di
+    push bp
+    push es
+    cmp byte [mega_on], 0
+    je mega_hugef.no
+    or ax, ax
+    jz mega_hugef.no
+    xor si, si                      ; a window every 64KB
+    cmp bh, MEM_PG_MIN
+    jb .pin
+    cmp bh, MEM_PG_MAX
+    jbe .lv                         ; BH = its level...
+.pin:
+    mov bh, 0                       ; ...or below every one: the top rank
+.lv:
+    mov bl, MX_KOWN
+    jmp short mega_hugef.take
+
 mega_hugef:
     push ax
     push bx
@@ -6138,6 +6174,7 @@ mega_hugef:
     mov si, bx                      ; SI = 8000h: a window every 32KB (14.41)
     call MEGA_SEL_CODE:mega_ownerf     ; BL = 0A0h | slot (or 0C0h | row)
     jc .no
+.take:                              ; (mega_hugekf's way in: BL = MX_KOWN)
     inc byte [sch_lock]             ; the base is aimed before any other
     mov bp, ax                      ; task can compact it away
     call mega_kbc                   ; DX:AX = bytes
@@ -6169,13 +6206,26 @@ mega_hugef:
     jmp short .met
 .n32:
     cmp si, 0x4000
-    jne .ok
+    jne .kc
     mov al, MX_FHUGE | MX_FH16
 .met:
     mov bp, sp
     mov word [ss:bp+8], 0           ; the caller's BX: 0, the ask was met
+.kc:
+    cmp bl, MX_KOWN                 ; THE KERNEL'S (mega_hugekf): a run only
+    jne .ok                         ; past 64KB...
+    cmp word [es:di+MX_KB], 64
+    ja .kp
+    mov al, 0                       ; ...one selector up to it
+.kp:
+    or bh, bh
+    jz .ok                          ; ...and a purgeable tag kept
+    mov bp, sp
+    mov bp, [ss:bp+8]               ; (the caller's BX)
+    mov [es:di+MX_AUX], bp
+    or al, MX_FPURGE
 .ok:
-    or [es:di+MX_FL], al
+    or [es:di+MX_FL], al            ; (CF = 0)
     jmp short .out
 .full:
     popf                            ; no run: the block goes back
@@ -10656,85 +10706,11 @@ mega_ldt_free:
     pop di
     ret
 
-; mega_hiclaim - CX = bytes (1..65535), BX = the claim's MEM_* tag -> CF = 0
-; and AX = a DATA selector over that many bytes above 1MB, all of them the
-; caller's; CF = 1 and nothing taken (no pool, the pool full, no LDT entry).
-; DS = KDATA. Clobbers nothing else. mega_hiclaimf is the same for a FAR
-; caller (.cold).
-;
-; THE TAG IS KEPT (KERN-MEGA-MEMORY-PLAN MC1). A purgeable tag (MEM_P_*, its
-; high byte MEM_PG_MIN..MEM_PG_MAX) marks the block MX_FPURGE with the tag in
-; MX_AUX, so the next claim it is cheaper than can take it back (mx_shedf),
-; and it is also the RANK this claim sheds with - a cache never sheds one
-; worth more. The selector is the block's own (MX_SEL, mega_xmsel), so
-; mx_free gives both back. Any other tag is the kernel's to hold: pinned,
-; and outranking every cache
-mega_hiclaim:
-    push bx
-    push cx
-    push dx
-    push si
-    cmp word [xm_kb], 0
-    je .no                          ; no pool: the machine refused it, or the
-    mov si, bx                      ; switch never happened. SI = the tag
-    cmp bh, MEM_PG_MIN
-    jb .top
-    cmp bh, MEM_PG_MAX
-    jbe .lv                         ; BH = its level...
-.top:
-    mov bh, 0                       ; ...or below every one: the top rank
-.lv:
-    mov bl, MX_KOWN
-    mov ax, cx
-    xor dx, dx
-    inc byte [sch_lock]             ; to the MX_FPURGE mark: the base is
-    call mx_alloc                   ; used before any other task can move
-    jc .nol                         ; it (14.37). DX:AX = its linear base
-    push dx
-    push ax
-    call mega_xmsel                 ; AX = the selector, in its MX_SEL (BL is
-    pop cx                          ; MX_KOWN still: the owner it scans for)
-    pop dx
-    jnc .got
-    xchg ax, cx                     ; no entry: the block goes back
-    call mx_free
-.nol:
-    dec byte [sch_lock]
-.no:
-    stc
-    jmp short .out
-.got:
-    push ax
-    xchg ax, cx                     ; DX:AX = the base again
-    mov bx, si
-    cmp bh, MEM_PG_MIN
-    jb .pin
-    cmp bh, MEM_PG_MAX
-    ja .pin
-    push es
-    push si
-    MXT_ES                          ; (the tables' tail)
-    mov bl, MX_KOWN
-    call mx_find                    ; SI = its entry
-    pop bx                          ; BX = the tag
-    jc .pine
-    mov [es:si+MX_AUX], bx
-    or byte [es:si+MX_FL], MX_FPURGE
-.pine:
-    pop es
-.pin:
-    pop ax
-    dec byte [sch_lock]
-    clc
-.out:
-    pop si
-    pop dx
-    pop cx
-    pop bx
-    ret
-mega_hiclaimf:
-    call mega_hiclaim
-    retf
+
+    nop                             ; (mega_hiclaim's 113 bytes went to
+                                    ; mega_hugekf, SPEC.md 11.96.19: one keeps
+                                    ; every `.mega` routine below at its parity
+                                    ; on a 286's 16-bit bus)
 
 ; mx_find - DX:AX = a block's linear base, BL = its owner, ES = the tables'
 ; tail -> SI = its mx_tab entry, CF = 0; CF = 1 there is none. Clobbers AX,
@@ -10758,7 +10734,7 @@ mx_find:
 .o:
     ret
 
-; mega_hiclaim2 - mega_hiclaim for CODE: CX = bytes -> CF = 0, AX = the code
+; mega_hiclaim2 - the kernel's pool claim for CODE: CX = bytes -> CF = 0, AX = the code
 ; selector of a pair (mega_ldt_alloc2) over that many bytes above 1MB, and DX:BX
 ; = their linear base; CF = 1 nothing taken. Clobbers nothing else
 mega_hiclaim2:
@@ -10792,7 +10768,7 @@ mega_hiclaim2:
     pop cx
     ret
 
-; mega_hifree - AX = a selector mega_hiclaim or mega_hiclaim2 gave -> its
+; mega_hifree - AX = a selector mega_hugekf or mega_hiclaim2 gave -> its
 ; block and its entry (both, for a pair) are free. Clobbers nothing.
 ; mega_hifreef for a FAR caller
 mega_hifree:
@@ -11049,7 +11025,7 @@ mega_xmwalk:
     call .put
     cmp ah, MEM_PG_MIN              ; ...a purge level only for a kernel
     mov ax, 0                       ; CACHE (mega_xmcls), whose tag is MX_AUX
-    jb .t                           ; (mega_hiclaim): AX = the tag, else 0
+    jb .t                           ; (mega_hugekf): AX = the tag, else 0
     mov ax, [es:si+MX_AUX]
 .t:
     cmp bx, XMW_LONG                ; (.tag's test, writing through .put)
@@ -12594,7 +12570,7 @@ mega_kbc:
 ; bytes and no word the package holds has to change. Every register but DX
 ; kept (and DX is what it was)
 ; mega_kregrowf - the same for one of the KERNEL's own pool blocks
-; (mega_hiclaim, MX_KOWN): mem_regrow's arm for a mem_hitag claim above 1MB
+; (mega_hugekf, MX_KOWN): mem_regrow's arm for a mem_hitag claim above 1MB
 ; (KERN-MEGA-PLAN 14.121 - the desktop shortcuts' table grows a KB per eight)
 mega_kregrowf:
     push ax

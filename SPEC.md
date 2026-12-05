@@ -10476,7 +10476,7 @@ and `hb_ask` refuses a different adapter kind or memory size.
 (docs/plans/KERN-MEGA-PLAN.md 14.120). `font_init` runs in real mode before
 `mega_enter`, so the claim is made exactly as above - and then
 `mem_hicaches_f`, which already moves the icon store, copies it into a 1KB
-pool block under a selector of its own (`mega_hiclaimf`, tag `MEM_K_FONT`,
+pool block under a selector of its own (`mega_hugekf`, tag `MEM_K_FONT`,
 pinned in the pool and moved by its compactor like any block there), swaps
 `[font_seg]` with interrupts off and frees the low claim. Every use of the
 table is a segment-register load, so nothing else changes; a ROM pointer or
@@ -24482,9 +24482,11 @@ screen, so that refusal fires for nothing in practice.
 **`wm_su_kb` could not even ask for the right size.** `mul` answers in `DX:AX`
 and the plane multiply threw `DX` away, so a maximised window on VGA —
 135,432 bytes — truncated to a **5KB claim that `gfx_save` then wrote 132KB
-into**. It refuses over a segment now rather than wrapping, which is the true
-bound either way: `gfx_save` advances a 16-bit `DI` inside one segment, so a
-rect needing more than 64KB cannot be banked however large the claim is.
+into**. It refused over a segment after that rather than wrapping, on the
+reasoning that `gfx_save` advances a 16-bit `DI` inside one segment, so a rect
+needing more than 64KB cannot be banked however large the claim is. **That
+bound was the primitive's and not the cache's, and §11.96.19 removed it**: a
+rect can be saved as several rects, each in a 64KB window of one claim.
 
 **And `wm_su_ck` tests `WF_SAVEU` as well as the window and the rect**, so the
 promise is checked at the *restore* and not only at the take. In shipped code
@@ -26243,9 +26245,10 @@ fragment of it"*:
 - **`wm_su_flay` lays the fragments out ONCE** into `wm_su_ftab`, from the
   content rect and the four extents clamped left-then-right and top-then-bottom
   into what the one before left. `wm_su_take` (its sizing through `wm_su_scrset`,
-  which was `wm_su_kb` until size pass 9 folded it in) and `wm_su_try` then
-  walk that table in index order, so the claim's size, the offsets written into
-  it and the offsets read back out cannot disagree.
+  which was `wm_su_kb` until size pass 9 folded it in; through `wm_su_band`
+  since §11.96.19) and `wm_su_try` then walk that table in index order, so the
+  claim's size, the offsets written into it and the offsets read back out
+  cannot disagree.
 - **With no extents at all, fragment 0 is the WHOLE content and 1..3 are
   empty**, so a window that never named a band takes exactly the path it always
   did — which is what makes the whole change provable against `REDRAWFULL` on a
@@ -26260,6 +26263,9 @@ fragment of it"*:
   sized for the tallest fragment serves them all. Derived inside `wm_su_edge`
   as "past this rect's image" it was the same address while there was one
   fragment, and lands inside the next one's pixels when there are four.
+  **Superseded by §11.96.19**: each BAND carries its own scratch, past its own
+  image, written into `[wm_su_scr]` by the walk that places it — the hazard
+  this bullet describes cannot recur, because nothing derives the address.
 - **`wm_su_edge` patches at `[wm_su_fbase]`, not at `WSU_IMG`** — which is the
   first fragment's base and nobody else's. This one had two symptoms at once
   and they looked unrelated: the left band's own overhang column came back
@@ -27692,6 +27698,104 @@ first draft of this section got wrong:
   cache that died. That was a harness fault, and it produced the "3 of 7" and
   "4 of 7" figures this section originally reported as kernel behaviour. With
   the raise proven through `wm_zord` it banks 6 of 7.
+
+#### 11.96.19 There is no 64KB ceiling: a cache is laid out in BANDS
+
+**Reported while looking at why some applications draw slowly:** *"one
+save-under cache claim tops out at 64,512 bytes."* It did. `wm_su_take`
+refused any layout past `0xFC00` bytes, and the reason given (§11.96.2) was
+`gfx_save`'s: the primitive advances a 16-bit `DI` inside ONE segment, so a
+buffer is a segment's worth at most. What that refused is the windows the
+cache exists for — a Disk window maximised on a VGA is ~135KB at four planes,
+a 628×400 TexPad window 123KB, any sizeable window on a VESA desktop (§120)
+far more — and they were redrawn whole on every reveal, which is the 1,026 ms
+§11.96 opens with. Packages worked round it by declaring one plane
+(§11.96.17) where they could; the ones that could not had no cache at all.
+
+**The bound was the primitive's, not the cache's**: a rect can be saved as
+several rects. So `wm_su_band` walks each fragment (§11.96.11.1) in row
+**bands**, and each band is an ordinary `gfx_save` buffer of its own:
+
+| | |
+|---|---|
+| a band | rows of ONE fragment: its image (`rows × bytes-a-row × depth`, the same arithmetic `gfx_save` writes), then §11.96.2's two edge-scratch columns for **its own** rows (`2 × rows × depth`) |
+| where it goes | back to back in a **64KB window** of the claim, the first starting at `WSU_IMG`, just past the header — and **never across the end of a window**: a band is cut to the rows that fit what is left, and the rest start the next window at byte 0 |
+| a window | the claim's segment + `1000h` paragraphs per window (`wm_su_bes`). On kern_mega in protected mode the claim is a RUN of LDT selectors whichever heap it came from (below), so a window is its first selector + 8 per window - `OSAPI_MEM_HUGE`'s step (§50.3.5). One LDT entry per window past the first, freed with the claim |
+| its size | 64KB a window before the last, plus the last's bytes rounded up to a KB; asked for exactly that |
+
+The primitives, the sub-rect restore (§5.8) and the edge merge learned
+nothing: each sees one plain buffer laid out for one rect, which is what each
+already took. `wm_su_try` sets `wm_su_x1..y2` to the **band** rather than the
+fragment, so §11.96.15's pieces, §11.96.6's sub-rect and §11.96.14's display
+clip intersect against the band and skip the bands they miss — a restore of
+the top strip of a maximised window touches the one band holding it. `wm_su_take`
+sizes the layout by running the same walk with no segment (`[wm_su_cseg]` =
+0), so the claim's size, the offsets written into it and the offsets read
+back cannot disagree — §11.96.11.1's rule, kept.
+
+**A cache that fits one window is one band per fragment**, at the offsets it
+always had, with one difference: the edge scratch follows each fragment's own
+image instead of sitting past all four (§11.96.11.1's bullet, superseded).
+That costs `2 × depth` bytes per row of every fragment but the tallest - a
+few hundred bytes of heap on a cache of several fragments, none on a cache of
+one - and it buys a scratch address nothing has to derive.
+
+**What a big cache costs is memory, and the heap already prices it.** The
+claim is `MEM_P_WSAVE` like every raise cache (§50.6), counted as free by
+`mem_avail` and shed the moment anything else needs the room, so a maximised
+VGA window's ~135KB on a 640KB machine is memory nothing else was using. A
+claim the heap cannot meet is refused after the compaction `mem_claim` runs
+first (§66.4) — the path a 63KB cache already took — and the window draws
+as it did before.
+
+**On kern_mega a cache goes ABOVE 1MB first, at any size, and to the
+conventional heap only when the pool refuses - and either way it is the
+HUGE claim.** There is no claimer of the cache's own. `wm_su_take` calls
+`mem_claim` as every raise cache always has, and `mem_claim_x`'s kern_mega
+arm (KERN-MEGA-PLAN item 84, every `mem_hitag` tag) asks `OSAPI_MEM_HUGE`'s
+claim through its KERNEL entry, `mega_hugekf`: `mega_hugef`'s body with the
+owner the kernel (`MX_KOWN`) instead of the calling package, the tag's purge
+level as its rank in the pool's shed, and the tag kept - `MX_FPURGE` with
+the tag in `MX_AUX` (§107's rule), so `mx_shedf` takes it back like any
+cache above 1MB, after `mem_pg_forget` has cleared `wm_su_segs`. Past 64KB
+it is a RUN, one selector per 64KB at a step of 8, the last ending at the
+claim's end, and `MX_FHUGE`, so `mx_unsel` frees every selector with the
+block however it goes; 64KB and less it is one selector and not
+`MX_FHUGE` - the block the kernel's pool claims always were, so their
+regrow (`mega_kregrowf`'s one-selector arm) is untouched. When the pool
+refuses (no room after its own shed, no run of LDT entries) the claim is
+conventional, and past 64KB `mega_hugec` - `OSAPI_MEM_HUGE`'s own
+conventional arm - makes it a run too, freed and rebased with the claim
+(`mega_mpfreef`, `mega_mpmovef`); no run of LDT entries free, and the claim
+goes back and the window draws. So `wm_su_bes` knows one shape: a step of 8
+in protected mode, `1000h` paragraphs in real mode.
+
+`mega_hugekf` is also the read-ahead store's door (`dsk_rah_wanthi`) and
+`mem_hicaches_f`'s, so `mega_hiclaim` - the kernel's one-selector pool claim,
+a claimer of its own beside the huge one - is gone. On the way to one claim
+on kern_mega, with conventional-only as its parameter for what really needs
+it, this is a step: the kernel's caches and the packages' huge claims are
+one body with two owners.
+
+**Cost, measured as routine spans (`tools/os88rdiff.py kernel`): `.text`
++36 on kern_big, +48 on kern_small, +48 on kern_mega**, all resident - the
+walk, `wm_su_b0`, `wm_su_band`, `wm_su_bes` and one more cell, against
+`wm_su_bytes`, `wm_su_scrset` and the two fragment loops they replace.
+kern_mega's `.text` is kern_big's plus `wm_su_bes`'s step; above 1MB, where
+kern_mega spends no conventional byte, `.cold` is +94 (`mega_hugekf`, the
+arm's conventional run and its callers' KB) and `.mega` -112 (`mega_hiclaim`
+gone). Two of those bytes keep every routine after them at its parity on a
+286's 16-bit bus: a three-byte `mov bx, 0` in the arm and a `nop` where
+`mega_hiclaim` was (`tools/os88rdiff.py`). kern_small's extra is that the routines it
+lost were smaller there (no depth multiply) while the band walk is nearly
+the same size.
+`tests/bigsave.py` is the row: a maximised Disk window on MartyPC's VGA,
+banked as three windows of one claim, restored byte-identical across the
+window boundary, and each window's bytes poisoned to prove the restore reads
+the window it was written to. Its kern_mega ports ask where the cache went:
+`mega-bigsave` (16MB) wants the POOL and `mega-bigsave-1m` (no pool) the
+conventional heap; each checks the run selector by selector and closes the
+window to see the claim and every selector of the run freed.
 
 ### 11.97 A window below does not draw chrome where something above will cover it
 
@@ -107545,12 +107649,14 @@ this section none of them was ever shed: a program's claim could be refused
 with caches standing that kern_big would have dropped, and the Task Manager
 billed them to System. Now the pool follows §50.6.4 exactly:
 
-- **The tag is kept.** `mega_hiclaim` takes the claim's tag in BX (every
-  caller passes one: `mem_claim_x`'s kern_mega arm, `mem_hicaches_f`'s icon
-  store, `dsk_rah_wanthi`'s read-ahead store as `MEM_P_DIRW`). A purgeable tag
+- **The tag is kept.** `mega_hugekf`, the huge claim's kernel entry (§11.96.19;
+  `mega_hiclaim` until then), takes the claim's tag in BX (every caller passes
+  one: `mem_claim_x`'s kern_mega arm, `mem_hicaches_f`'s icon store,
+  `dsk_rah_wanthi`'s read-ahead store as `MEM_P_DIRW`). A purgeable tag
   marks the `mx_tab` entry `MX_FPURGE` with the tag in `MX_AUX`, a word added
-  to the record (`MX_BLKSZ` 8 -> 10: +192 bytes of `.lowbss`). The block's one
-  selector is its `MX_SEL`, so `mx_free` gives both back.
+  to the record (`MX_BLKSZ` 8 -> 10: +192 bytes of `.lowbss`). The block's
+  selector - the first of its run past 64KB - is its `MX_SEL`, so `mx_free`
+  gives them all back.
 - **The shed.** `mx_alloc`'s two refusals - no run, and no free entry - call
   `mx_shedf` (`.cold`) after the compaction they already try: the cheapest
   `MX_FPURGE` block strictly below the claimant's rank (`mem_rank_bh`, the

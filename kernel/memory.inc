@@ -1060,27 +1060,29 @@ mem_claim_x:
 %ifdef KERN_MEGA
     cmp byte [ss:mega_pm], 0    ; kern_mega in protected mode: a KERNEL CACHE
     je .low                     ; whose every use is a segment-register load
-    call mem_hitag              ; (KERN-MEGA-PLAN item 84) is a pool block
-    jc .low                     ; under a selector instead, 63KB or less, and
-    cmp ax, 63                  ; conventional exactly as before whenever the
-    ja .low                     ; pool refuses
-    or ax, ax
-    jz .low
-    push ax
-    push cx
-    mov cl, 10
-    shl ax, cl
-    xchg ax, cx                 ; CX = KB << 10: 63KB fits a word
-    call MEGA_SEL_CODE:mega_hiclaimf   ; AX = the selector
-    jc .hno
-    mov dx, ax
+    call mem_hitag              ; (KERN-MEGA-PLAN item 84) is the HUGE claim
+    jc .low                     ; at any size - one pool block, a selector a
+    push cx                     ; 64KB at a step of 8 (SPEC.md 11.96.19) -
+    call COLD_SEG:mega_hugekf   ; and conventional whenever the pool refuses
+    jnc .hr
+    cmp ax, 64                  ; ...where past 64KB it is a run all the same:
+    jbe .hlow                   ; OSAPI_MEM_HUGE's conventional arm, so a
+    call .low                   ; holder walks either kind by the one step
+    jc .hr
+    push bx
+    mov bx, 0                   ; (a window every 64KB; `mov`, three bytes,
+                                ; keeps `.cold` after it at its parity on a
+                                ; 286's 16-bit bus - tools/os88rdiff.py)
+    call mega_hugec             ; DX = the run's first selector
+    pop bx
+    jnc .hr
+    call mem_free_x             ; no run of LDT entries: the claim goes back
+    stc
+.hr:
     pop cx
-    pop ax
-    clc
     ret
-.hno:
+.hlow:
     pop cx
-    pop ax
 .low:
 %endif
     push si
@@ -4234,11 +4236,15 @@ mem_hicaches_f:
     cmp cx, 63 << 6
     ja .done
     push cx
-    shl cx, 1
-    shl cx, 1
-    shl cx, 1
-    shl cx, 1                   ; bytes
-    call MEGA_SEL_CODE:mega_hiclaimf   ; AX = the selector
+    push dx
+    mov ax, cx
+    dec ax
+    mov cl, 6
+    shr ax, cl
+    inc ax                      ; KB, rounded up (a claim is never 0)
+    call COLD_SEG:mega_hugekf   ; DX = the selector
+    mov ax, dx
+    pop dx
     pop cx
     jc .done
     shl cx, 1

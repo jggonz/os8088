@@ -24320,6 +24320,15 @@ SOAK = [
         "SPEC.md 11.96.16.2: a window ZOOMED over another banks it - the "
         "precover pass had one caller and a maximize took 0 caches.",
         needs=("marty",), serial=True),
+    Row("bigsave", "soak", py("tests/bigsave.py"), 20.0,
+        "SPEC.md 11.96.19: a raise cache past 64KB is laid out in BANDS. A "
+        "maximised Disk window on MartyPC's VGA (~134KB at four planes, "
+        "refused whole before) is banked as three 64KB windows of one claim "
+        "sized exactly as an independent layout says; a reveal straddling "
+        "two windows restores byte-identical to a forced repaint, and "
+        "poisoning each window's bytes shows the restore read the window it "
+        "wrote. 15.8s measured cold.",
+        needs=("marty",), serial=True),
     Row("dmgcull", "soak", py("tests/dmgcull.py"), 50.0,
         "SPEC.md 11.3.3: a marked window does not paint where something above "
         "it is about to - 452 cells under the mover became 26. Counts CELLS "
@@ -24352,9 +24361,9 @@ SOAK = [
         "SPEC.md 28.11: the Task Manager's quiet pages hold a raise cache by "
         "REPAIRING at the restore - a whole-content band, and tm_update "
         "spends the debt W_PAINT is handed. The REPAIR leg names the "
-        "refusal when it fails - it arms wm_su_ck, wm_su_vset, wm_su_scrset, "
+        "refusal when it fails - it arms wm_su_ck, wm_su_vset, "
         "wm_su_occl and wm_su_tno together and prints the path, so a red run "
-        "says which of the four gates answered CF. Its pump counts only the "
+        "says which of the gates answered CF. Its pump counts only the "
         "rounds that ADVANCED, so the observation window is a fixed amount of "
         "guest time however many breakpoints fire: 12 of 12 at 335e584, eight "
         "of them four-wide beside a full soak",
