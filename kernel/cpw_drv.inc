@@ -429,6 +429,26 @@ cpd_pad:
     mov byte [es:di], 0
     ret
 
+; cpd_lean - CF=1 a white row drawn on this paint's own fresh ground, whose
+; runs need no padding cells (SPEC.md 135.3.2). Keeps every register
+cpd_lean:
+    cmp byte [es:CPK_S_B], CWHITE
+    jne .n
+    cmp byte [es:CPW_W_GND], 0
+    je .n
+    stc
+    ret
+.n:
+    clc
+    ret
+
+; cpd_lpad - cpd_pad, but a lean row's string ends where it is (only the NUL)
+cpd_lpad:
+    call cpd_lean
+    jnc cpd_pad
+    mov byte [es:di], 0
+    ret
+
 ; cpd_rowp - AL = a drv_tab row -> BX = its address. Keeps the rest
 cpd_rowp:
     push ax
@@ -641,7 +661,7 @@ cpd_row:
     call cpd_cpyn
     mov ax, [es:CPD_KC]
     add ax, CPW_W_STR + CPD_NW
-    call cpd_pad
+    call cpd_lpad               ; (a lean row: no pad, the ground is down)
     mov di, CPD_MSTR            ; --- the memory: the air from the badge as
     mov cx, [es:CPD_KC]         ; spaces, then ' ~12K+' in 8 cells
     inc cx
@@ -651,7 +671,7 @@ cpd_row:
     call cpd_memstr
     mov ax, [es:CPD_KC]
     add ax, CPD_MSTR + 8
-    call cpd_pad
+    call cpd_lpad
     mov al, [es:CPK_S_I]        ; --- the badge: drv_status's own reading of
     call cpd_rowp               ; the live row, a reported reason outranking
     mov al, [bx + DRVR_ERR]     ; 'Loaded' - cpd_pl's order: loaded, off, no
@@ -699,6 +719,18 @@ cpd_row:
     call cpw_run
     mov si, CPD_MSTR
     mov cx, [es:CPD_XA + CPD_XM]
+    call cpd_lean               ; a lean row starts the run past its air
+    jnc .ml
+    push ax
+    mov ax, [es:CPD_KC]
+    inc ax
+    add si, ax
+    shl ax, 1
+    shl ax, 1
+    shl ax, 1
+    add cx, ax
+    pop ax
+.ml:
     call cpw_run
     mov bp, sp                  ; --- the box: checked when the row is
     mov ax, [bp+12]             ; WANTED, pressed while its press is held
