@@ -420,8 +420,129 @@ def leg_blitd(card):
         card.put("vx_depth", bytes([8]))
 
 
+# =============================================================================
+# the Display page's walk on a card with 15bpp AND 16bpp twins (qa-ext D4)
+# =============================================================================
+# 86Box's Cirrus GD5428 VBE 1.2 BIOS, as the attach read it off the machine
+# (drivers/vesa's vx_modes dumped on 386-mega-cdrom, 2026-12-05): the deep twin
+# (111h, 114h) listed BEFORE the 15bpp one (110h, 113h), and 1024x768 at 8
+# and 16 only. QEMU lists 15 before 16, which is why tests/vesacp.py never saw
+# the walk loop. (mode, x, y, bpp, granularity KB)
+CIRRUS = ((0x103, 800, 600, 8, 64), (0x101, 640, 480, 8, 64),
+          (0x105, 1024, 768, 8, 64), (0x111, 640, 480, 16, 64),
+          (0x114, 800, 600, 16, 64), (0x110, 640, 480, 15, 64),
+          (0x113, 800, 600, 15, 64), (0x117, 1024, 768, 16, 16))
+
+
+class Vbe:
+    """A VBE 1.2 BIOS answering 4F00h and 4F01h from a mode list."""
+    LIST = 0x30000                      # the BIOS's mode list, 3000:0000
+
+    def __init__(self, card, modes):
+        self.card, self.modes = card, {m[0]: m for m in modes}
+        lst = b"".join(m[0].to_bytes(2, "little") for m in modes) + b"\xff\xff"
+        card.mu.mem_write(self.LIST, lst)
+        self.h = card.mu.hook_add(UC_HOOK_INTR, self.hint)
+
+    def hint(self, uc, intno, ud):
+        if intno != 0x10:
+            return
+        ax = uc.reg_read(UC_X86_REG_AX)
+        es = uc.reg_read(UC_X86_REG_ES)
+        di = uc.reg_read(UC_X86_REG_DI)
+        if ax == 0x4F00:
+            blk = bytearray(512)
+            blk[0:4] = b"VESA"
+            blk[4:6] = (0x0102).to_bytes(2, "little")
+            blk[14:18] = (0).to_bytes(2, "little") + \
+                (self.LIST >> 4).to_bytes(2, "little")
+            blk[18:20] = (32).to_bytes(2, "little")   # 2MB
+            uc.mem_write((es << 4) + di, bytes(blk))
+            uc.reg_write(UC_X86_REG_AX, 0x004F)
+        elif ax == 0x4F01:
+            m = self.modes.get(uc.reg_read(UC_X86_REG_CX))
+            if not m:
+                uc.reg_write(UC_X86_REG_AX, 0x014F)
+                return
+            mode, x, y, bpp, gran = m
+            uc.mem_write((es << 4) + di, minfo(
+                x=x, y=y, bpp=bpp, model=4 if bpp == 8 else 6, gran=gran,
+                bpsl=x * (1 if bpp == 8 else 2)))
+            uc.reg_write(UC_X86_REG_AX, 0x004F)
+        else:
+            uc.reg_write(UC_X86_REG_AX, 0x004F)
+
+    def close(self):
+        self.card.mu.hook_del(self.h)
+
+
+def name(cl):
+    if not cl:
+        return "Auto"
+    return "%dx%dx%d" % ((640, 720, 800, 1024)[cl & 3],
+                         (400, 480, 600, 768)[(cl >> 2) & 3],
+                         16 if cl & 0x10 else 8)
+
+
+def attach(image, syms, want=0):
+    """A FRESH image (the kernel frees a detached one and loads it again),
+    ATTACHed on the model card asking for class WANT: the Card, the record
+    count and the chosen record's (x, y, bpp)."""
+    card = Card(image, syms)
+    vbe = Vbe(card, CIRRUS)
+    card.call("vx_attach", cx=want)
+    vbe.close()
+    n = card.b("vx_nmodes")
+    cur = card.w("vx_cur")
+    o = cur - syms["vx_modes"]
+    return card, n, (card.w("vx_modes", o + 4), card.w("vx_modes", o + 6),
+                     card.b("vx_modes", o + 8))
+
+
+def walk(card):
+    """VXV_NEXT from Auto until it comes back to Auto (or 40 steps)."""
+    seq, cl = [], 0
+    for _ in range(40):
+        card.call("vx_next_x", cx=cl)
+        cl = card.mu.reg_read(UC_X86_REG_CX) & 0xFF
+        seq.append(cl)
+        if cl == 0:
+            break
+    return seq
+
+
+def leg_cycle(image, syms):
+    for k in (1, 2):                    # attach, detach, attach again
+        card, n, cur = attach(image, syms)
+        check(n == len(CIRRUS), "attach %d: all %d of the Cirrus' modes "
+              "offered (got %d)" % (k, len(CIRRUS), n))
+        check(cur == (1024, 768, 16), "attach %d: Auto chooses the largest "
+              "mode, deepest at that size - 1024x768x16 (got %r)" % (k, cur))
+        seq = walk(card)
+        names = [name(c) for c in seq]
+        print("        walk: Auto -> " + " -> ".join(names))
+        want = ["800x600x8", "640x480x8", "1024x768x8", "640x480x16",
+                "800x600x16", "1024x768x16", "Auto"]
+        check(names == want, "attach %d: the Display page's cycle offers "
+              "every class ONCE, in the card's order, and comes back to Auto "
+              "(SPEC.md 120.6)" % k)
+        # every class the walk names picks the record the walk meant
+        for cl in seq[:-1]:
+            card.put("vx_want", bytes([cl]))
+            card.call("vx_select")
+            o = card.w("vx_cur") - syms["vx_modes"]
+            got = (card.w("vx_modes", o + 4), card.w("vx_modes", o + 6),
+                   min(16, card.b("vx_modes", o + 8) + 1) // 8 * 8)
+            check("%dx%dx%d" % got == name(cl), "attach %d: class %s selects "
+                  "%dx%dx%d" % ((k, name(cl)) + got))
+    # the class SYSTEM.CFG remembers survives a fresh attach
+    card, n, cur = attach(image, syms, want=0x80 | 2 | (2 << 2) | 0x10)
+    check(cur == (800, 600, 16), "an attach asking 800x600x16 gets the 16bpp "
+          "twin, not 113h's 15 (got %r)" % (cur,))
+
+
 def main():
-    which = sys.argv[1:] or ["offer", "blitp", "blitd"]
+    which = sys.argv[1:] or ["offer", "blitp", "blitd", "cycle"]
     with tempfile.TemporaryDirectory() as tmp:
         image, syms = assemble(tmp)
     card = Card(image, syms)
@@ -434,6 +555,9 @@ def main():
     if "blitd" in which:
         print("leg blitd")
         leg_blitd(card)
+    if "cycle" in which:
+        print("leg cycle")
+        leg_cycle(image, syms)
     if FAILS:
         print("FAIL: %d check(s)" % len(FAILS))
         sys.exit(1)

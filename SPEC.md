@@ -29461,6 +29461,25 @@ up (floor `MBAR_H`). Clipping would cut items in half and leave the ones
 below unreachable; shifting is what a Mac does, and it is the reason a
 right-click in the bottom-right corner is as usable as one in the middle.
 A popup MAY sit over the dock strip (§30) — the save-under puts it back.
+
+**On an extended desktop "the screen" is the DISPLAY UNDER THE ANCHOR**
+(§39.19). The clamp above reads `[vid_pw]`/`[vid_ph]`, the primary's extent,
+in virtual coordinates - so a right-press on a window on display 1 dropped
+its menu at the primary's right edge (qa-ext D1, on every pair: VESA,
+mode 12h and the Hercules alike). So on `kern_big` `menu_popup` first asks
+EXTD.DRV's `EXT_MENU` (CF = 0 in), which shifts the rect wholly onto the
+display holding the anchor - x into `[VX, VX + CW - width]`, y into
+`[max(VY, MBAR_H), VY + CH - height]`, the primary for a point in the dead
+zone (§39.2.1) - so a menu never straddles a seam and its save-under is one
+display's. The same entry with CF = 1 in draws `menu_item_xor`'s highlight,
+which is VRAM-direct (`vga_xor_fill_vram`, below every display hook), through
+`gfx_disp_run` - GFXDISP's second arm by hand - so it lands on the display
+the menu is on. One display answers `mod_gone`'s CF = 1 and the old bodies
+run byte for byte; the resident cost is the two call sites, `clc`/`stc` +
+`EXTCALL` + `jnc`, 14 bytes of `.text` and the slot's 4 of `.bss`, and the
+entry is 101 bytes of EXTD.DRV's image. The arrow is hidden while a menu is
+held on EVERY display - the bar's pull-downs included - which is the
+lock's, not this clamp's. Rows: `vesaext2` (leg 4b).
 `[menu_btn]` = **3**, so it lives exactly as long as **either** button is
 held. It was 2, the right, while every popup was a right-click's; §31.14's
 drop-downs open one on a LEFT press held the way a bar menu's is, and 3 serves
@@ -86877,6 +86896,7 @@ every register kept (§2.8.1) — and every call site is either behind a
 | 14 | `EXT_B1CUT` — `ext_b1cut`, §39.14.7.3's band row cut | `gfx_blit1_x`, GATED (`[vid_ndisp]` > 1, `vid_span_wh` refused) | never reached; CF = 1 (Right, or no crossing row) is §5.4.2 step 4's per-column path |
 | 15 | `EXT_SCUT` — `ext_scut`, §39.14.7.4's scroll cut | `gfx_scroll`, UNGATED (a refusal) | CF = 1, every register kept: the refusal stands and the caller repaints |
 | 16 | `EXT_FRAME`, bounds for a window frame or save-under on two displays | `wm_frame_left` (CF clear), `wm_su_vset` (CF set), both gated | the single-display painter and bounds check run locally |
+| 17 | `EXT_MENU` — `ext_e_menu`: CF = 0 in, a popup's rect shifted onto the display under its anchor; CF = 1 in, a menu item's XOR highlight through each display it touches (§12.4) | `menu_popup` (CF = 0), `menu_item_xor` (CF = 1), UNGATED (a press, an item crossed) | CF = 1, every register kept: the primary's clamp and the VRAM-direct XOR run as before |
 
 `mod_init_x` rests the slots on `mod_gone` before `wm_init`, which is before
 the first of these can run; the early `vid_disp_init` in `kmain_o`, before
@@ -244153,7 +244173,19 @@ and the mono card, and the pane's 132 rows have no room for a Mode button
 beside Force Color — so **the mode choice is the row itself**: a click on
 the VESA row when it is already the pending choice **cycles the class**
 (`VXV_NEXT`: Auto, then each offered record in the card's order, then Auto)
-and rewrites the label; `cp_wdset` owes the file the byte. Set Primary with
+and rewrites the label. **Each CLASS once**: a record whose class `vx_find`
+answers with another record - a 15bpp mode beside its 16bpp twin at the same
+size, the deeper naming the class - is skipped by the walk rather than
+stepped onto. Stepping onto it named the class again, `vx_find` went back to
+the twin, and on a card that lists the deep twin first (86Box's CL-GD5428:
+111h, 114h, then 110h, 113h) the cycle looped 640x480x16 / 800x600x16 for
+ever and never reached 1024x768x16 or Auto again (qa-ext D4;
+`tests/vesamodel.py`'s cycle leg runs the shipped driver against that BIOS's
+list). The first click on a row ALREADY chosen is a cycle step, so on a
+page opened with the VESA display running it moves Auto to the card's FIRST
+record (800x600x8 on that Cirrus) - the walk's order, not a stale class:
+`cp_vx_attach` hands the driver `CFG_VE` and a fresh image picks Auto's
+largest mode after any number of untick/tick pairs; `cp_wdset` owes the file the byte. Set Primary with
 the VESA row chosen sends `VXV_PICK` with that class, and if the VESA
 display is already running leaves it for the VGA and comes back, because
 `vid_switch` onto the kind it is on is a no-op. The button is live when the
@@ -245597,6 +245629,24 @@ mode 12h because a card that took no VBE mode is not one to trust with mode
 12h either; the settings file is not touched, so the machine with the card
 comes back extended at its next boot. No greying: hibernate is offered on
 this arrangement as on every other.
+
+**Display 1 of EVERY kind is re-set at the wake** (qa-ext D2). Step 4v ran
+the Extend arm for a PACKED display 1 alone, so a Hercules display 1 beside a
+VESA or mode-12h primary - and a mode-12h display 1 beside a Hercules
+primary - came back from a resume in the booting machine's text mode: the
+image's desktop drawn into a card nothing had programmed, a black monitor
+until the user chose Single and Extend again. `hbm_vxchk` now runs
+`EXT_EXTEND` with AL = display 1's record kind and AH = the primary's
+whenever `[vid_ndisp]` is 2, and only then asks the `4F03h` question - of a
+VESA primary, or of a VESA display 1. The arm is `kern_big`'s (not
+`VID_EXT`'s: a `NOVIDEXT` kernel extends VGA + Hercules too), the same
+number of bytes HIBER.DRV had (the old arm's literal kind became a load from
+the record), and the resident kernel does not move. On `kern_mega` it is the
+panel's own Extend: `EXT_EXTEND`'s `vid_setmode` sets a Hercules with port
+writes, which protected mode makes directly, and mode 12h or a VBE mode
+through the reflection (`mega_vrm`), as a run-time Extend does. Row:
+`boxhiberext` (86Box: a CL-GD5428 and a Hercules off a fixed disk, both
+arrangements, both monitors compared after the resume).
 
 #### 120.22.6 kern_mega
 
