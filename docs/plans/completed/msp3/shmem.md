@@ -10,7 +10,8 @@ base `33356f648`.
 
 ## BASE AND TIP
 
-Tip: the commit before this note, `658aab4d8`.
+Tip: `658aab4d8`, plus `aa2166fd0` (the protected-mode proofs for every
+286 site, below: no byte or parity moved).
 
 Measured ASSEMBLED with `tools/os88rdiff.py kernel 33356f648 .` (same build
 number both sides) and `/tmp/msp3/secs.py` on the gate builds.
@@ -52,9 +53,15 @@ each, inst_where and inst_fhome_here -1 each).
 ## TAKEN
 
 kern_mega unless a kernel is named. "286" means an instruction only a 286
-has, in code only kern_mega assembles: kern_mega needs a 286 (SPEC.md's
-MEGA_CSELTOP row; `megares.inc`, `mega.inc` and `api_far` already rely on
-it). Every one runs at least as fast as what it replaced on a 286.
+has (`pusha`/`popa`, an immediate shift count). It is in code that only
+kern_mega assembles (every site is under `%ifdef KERN_MEGA`) and that runs
+only after the switch to protected mode. **kern_mega also boots on an 8086
+and stays in real mode there** (mega_t86, "No PM: 8086-class CPU"), so
+"kern_mega needs a 286" is NOT the proof. Each site's comment names its
+own proof: `[mega_on]`/`[mega_pm]` tested on every path that reaches it, or
+its only callers run in protected mode. Both flags are set by
+mega_enter's switch alone and never cleared. Every one runs at least as fast
+as what it replaced on a 286.
 
 1. **MEGA_CSELTOP: `[bp+2]`, not `[ss:bp+2]`** (kernel.asm, the macro). A BP
    base addresses SS by default and NASM emits an explicit override anyway:
@@ -80,7 +87,11 @@ it). Every one runs at least as fast as what it replaced on a 286.
    by a `jc` after the `pop cx`, which writes no flag (the `clc` went).
 6. **osapi_mem_p's KB conversions** (286): `.mkb` and `.kb` take immediate
    shifts and no CX bank (-3 each); mem_claimp_x reaches `.kb` rather than a
-   copy.
+   copy. The arm used to run on every call, real mode included, so `.kb`
+   was reachable on an 8086. It now tests `[mega_on]` once at its head and
+   goes to `.gen` (+7): every real-mode path already ended there with AX,
+   CX and BL unchanged. `.mconv`'s own `[mega_on]` test went (-7). Real mode
+   skips the far call mega_claimhf used to refuse.
 7. **mem_hrecf**: `inc cx / jz / dec cx` for the FFFFh read; `shr ax, 6`
    (286).
 8. **osapi_mem_regrow_x's move**: `shl cx, 9` (286) for KB -> words (-5).
@@ -214,4 +225,19 @@ on every kernel: `seg0`, `multiseg`, `mega-multiseg`, `mega-msegw`,
 
 ## DEFECTS FOUND
 
-None.
+* **Found by the coordinator's review, fixed in `aa2166fd0` before merge:**
+  osapi_mem_p's `.kb` (a 286 `shr ax, 6`) was reachable in REAL mode,
+  from the kern_mega arm, on an 8086 running kern_mega. An 8088 does not
+  fault on it: it decodes `C1` as `RET` (and `60h`, pusha, as a `JO`), so
+  the claim would have crashed silently. **The check that caught it, for any later pass that adds a
+  `cpu 286` block:** kern_mega runs in real mode on an 8086 (mega_t86), so
+  every 286 instruction needs a reachability proof, not "kern_mega needs a
+  286". Read every path to the site: every jump to its labels, every caller
+  of the far entry. Each must pass a `[mega_on]`/`[mega_pm]` test, or a
+  helper that is CF = 1 in real mode (mem_ishidx), or come only from
+  `.mega`. Write the reason in the comment. Verdicts: mem_claim_x, mem_ringtop,
+  mod_hi ([mega_pm] above); mx_shedf (one caller, in `.mega`);
+  mem_ivt_relocf (after [mega_on]); osapi_mem_regrow_x's move (past
+  mem_ishidx); mem_hrecf (mega.inc's huge regrow only); `.mkb` and `.kb`
+  (the arm's new head test). I found no row that boots kern_mega on an 8088
+  and drives OSAPI_MEM_P, so the real-mode arm stands on reading.
