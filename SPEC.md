@@ -243376,7 +243376,8 @@ numbers are `kernel/vxabi.inc`'s, shared as source with the driver):
 | 13 `VX_SCROLL` | `gfx_scroll` at `.disp`, to `.ok` | the six `vgas_*` words: left byte column, bytes a row, signed dy, first destination row, step, rows; each row through a bounce buffer | S2 |
 | 14 `VX_SPANS` | `gfx_spans`, before its row base, to `.done` | AX = the first row (clipped), the `gfx_sp_*` list, `[gfx_color]` | S2 |
 | 15 `VX_FONTRUN` | `font_run`'s `.planar`, to `.out` | CX = x, DX = y, ES:SI the string, `font_rn_fg`/`bg`; **only with no region armed and the text not disabled** - either takes `.slow`, the pair, both halves the driver's, because the per-cell clip and the stipple are the kernel's. Leaves `[gfx_color]` at the foreground | S2 |
-| — | `gfx_blitp` | **refused on every wave**: the source is a plane layout this display does not have, and Paint keeps its `gfx_blit4` fallback | — |
+| 16 `VX_BLITD` | `gfx_blitd` (`VXGO`) | ES:SI = pixels at the depth, BP = stride, AX/BX = x/y, CX/DX = w/h; CX = 0 is the palette form (§120.7) | S6 |
+| 17 `VX_BLITP` | `gfx_blitp` (`VXCALL`, past its guards and its probe, to `.out`) | the block's plane-major rows translated to packed pixels (§120.11.2) | P1 |
 
 The splash's VRAM writers are not hooked: they run before any driver can
 load, on the VGA, always.
@@ -243817,6 +243818,68 @@ the rule: `07h` is offered, `05h` (not readable), `03h` (not writable) and
 `01h` are not.
 
 **Cost.** `VESA.DRV` only; no resident kernel byte.
+
+#### 120.11.2 `gfx_blitp` drawn by the driver - `VX_BLITP` (plan P1, refusal R7)
+
+`gfx_blitp` (§5.4.3) copies a block that is ALREADY framebuffer bytes - four
+planes, a plane step apart - and was **refused on a packed display**, the
+source being a layout that display does not have. Six packages probe it with
+their first call and, refused, have only a MONO face to fall back on: Desk
+Clock, isoTron's window, RealDMG, MIDIRack's transport art, WireChat's LEDs
+and PiXEL's tool art. A colour VESA desktop therefore showed them in black
+and white. The cure is one translation in the driver rather than six
+fallbacks: **selector `VX_BLITP` = 17** draws a plane-major block as packed
+pixels.
+
+**Where the hook sits.** In `gfx_blitp`, after every guard AND after the
+probe test (§5.4.3.2), before the first write to a VGA port. So everything §5.4.3 says
+the routine owns still applies and still happens first - a 1bpp adapter, a
+negative or off-screen-right block, an empty or negative width, a clip region
+armed without bit 14, the display nest of §39.14.7 - and the driver sees only
+a block that would have been drawn on a planar display. **The probe answers
+yes on a packed display now** (it is asked before the hook), which is the
+point: Paint (§42.13.1) and the six keep their planes and call.
+
+| in (the hook's registers) | |
+|---|---|
+| `AX` | destination x, **any** (the kernel's guards leave the block wholly inside the display in x; a multiple of 8 except for a §5.4.3.6 piece, whose left edge is a mask) |
+| `BX` / `CX` / `DX` | y (signed) / width in pixels (> 0) / rows (> 0) |
+| `ES:SI` | plane 0's byte for the block's first row **at the byte column x is in** - bit 7 of it is pixel `x AND NOT 7`, so the block's first pixel is bit `7 - (x AND 7)` |
+| `DI` | the plane step in bytes (bits 14 and 15 already clear) |
+| `BP` | the row stride within a plane |
+| out | CF = 0 drawn; the driver does not refuse |
+
+**The translation.** Each pixel's colour index is `p0 | p1<<1 | p2<<2 | p3<<3`,
+`pk` its bit in plane k - the index a VGA's Map Mask planes make and
+`gfx_blit4`'s nibble, so the driver puts it through the same `vx_px` as
+`VX_BLIT4`: a DAC index at 8bpp, the mode's 16-entry RGB word table at
+15/16bpp. **The masks of §5.4.3 are the clip**: the leading `x AND 7` bits of
+the first byte are not drawn (a piece's left mask), exactly `CX` pixels are
+(the right mask), and a row whose y is not on the display is skipped, as the
+planar body skips it. The region is never the driver's: a region is walked by
+the kernel into pieces before the driver sees one (§5.4.3.6, `gfx_bpwalk`),
+each drawn with the region disarmed, so a covered window draws correctly.
+No `OSAPI_GFX_BLITP` change is visible to a package: the slot, its register
+contract and its probe are the ones §5.4.3 documents, and the probe now says
+yes where it said no.
+
+**ABI.** The selector is appended after `VX_BLITD` and is ADDITIVE in
+`VXV_PM`'s sense: a kernel that predates it never sends it, and a driver that
+predates it refuses a selector past its table (`vx_prim`'s `.refuse`, CF = 1)
+- so a new kernel beside a stale `VESA.DRV` has `gfx_blitp` refuse as it did.
+`VX_ABI_VER` stays 6. (Selector 18 of the two reserved is not used; it stays
+free for the next one.)
+
+**Cost, measured.** Kernel (`kern_big`, `tools/kernsize.py`): the compare
+above the geometry is `jb` where it was `jne` (0 bytes) and the hook is
+`cmp / jbe / pop ax / VXCALL / jmp .out`, **16 bytes of `.vga`** and nothing
+else (`.text` +0, `.cold` +0, `kern_small` byte for byte unchanged).
+`VESA.DRV` image with its bss 7,639 -> 7,816 (+177: the body and 5
+bytes of state), the packed `.drv` file 3,765 -> 3,903; `DRVM_IMG_VESA` (the claim the loader makes for it, kernel/driver.inc)
+15 -> 16 units of 512 bytes, which is a heap claim on a VESA machine and no
+resident byte. kern_mega: the
+body stores through `DS` = `vx_dsel` and the window is `vx_wsel` like every
+other body (§120.3.4); it reads the caller's planes through the frame's ES.
 
 ## 121. XTMP3 — an adaptive MP3 player (`apps/xtmp3/`, `XTMP3.O88`)
 

@@ -18,9 +18,19 @@ does for the PicoMEM.
          model, and the geometry. One good block is offered; each field then
          broken alone is refused.
 
+  blitp  VX_BLITP (SPEC.md 120.11.2) through vx_prim - the kernel's own hook
+         shape, a far return onto a selector byte - against a BANKED
+         framebuffer (4F05h modelled through the int 10h hook, 64KB and 32KB
+         granularity, a stride that puts a window edge mid-row): random
+         plane-major blocks at aligned and unaligned x, rows above and below
+         the display, 8 and 16bpp, compared pixel for pixel with the colour
+         index the four planes spell, and every pixel OUTSIDE the block
+         untouched.
+
 Broken on purpose (each measured): taking the readable bit out of vx_offer's
 mask (`and al, 0x05 / cmp al, 0x05`, the old test) makes the "window A not
-readable" cases FAIL - the mode is offered.
+readable" cases FAIL - the mode is offered; swapping two planes in vxp_blitp's
+.px composition makes every blitp case FAIL.
 
 Needs nasm and the `unicorn` Python module (pip install unicorn).
 """
@@ -169,14 +179,169 @@ def leg_offer(card):
           "refused")
 
 
+# =============================================================================
+# a banked framebuffer: 4F05h through the int 10h hook
+# =============================================================================
+WIN = 0xA0000
+
+
+class Fb:
+    """The card's memory behind window A (64KB at A000h). The window IS the
+    CPU's memory at A0000h; a bank switch writes it back and loads the new
+    page, which is what the hardware's address decode does."""
+
+    def __init__(self, card, gran_kb=64, size=4 << 20):
+        self.card, self.gran = card, gran_kb
+        self.mem = bytearray(size)
+        self.cur = 0
+        self.switches = 0
+        card.mu.mem_write(WIN, bytes(self.mem[0:0x10000]))
+        self.h = card.mu.hook_add(UC_HOOK_INTR, self.hint)
+
+    def hint(self, uc, intno, ud):
+        if intno != 0x10:
+            return
+        ax = uc.reg_read(UC_X86_REG_AX)
+        bx = uc.reg_read(UC_X86_REG_BX)
+        if ax == 0x4F05 and (bx >> 8) == 0:
+            self.flush()
+            self.cur = uc.reg_read(UC_X86_REG_DX) * self.gran * 1024
+            uc.mem_write(WIN, bytes(self.mem[self.cur:self.cur + 0x10000]))
+            self.switches += 1
+        uc.reg_write(UC_X86_REG_AX, 0x004F)
+
+    def close(self):
+        self.card.mu.hook_del(self.h)
+
+    def flush(self):
+        self.mem[self.cur:self.cur + 0x10000] = \
+            bytes(self.card.mu.mem_read(WIN, 0x10000))
+
+
+def prime(card, fb, w=1024, h=768, bpp=8, bpsl=1100, gran=64):
+    """The driver's state as an attach to that mode would have left it."""
+    wsh = {64: 0, 32: 1, 16: 2}[gran]
+    card.put("vx_x", w.to_bytes(2, "little"))
+    card.put("vx_y", h.to_bytes(2, "little"))
+    card.put("vx_bpsl", bpsl.to_bytes(2, "little"))
+    card.put("vx_bpp", bytes([bpp]))
+    card.put("vx_wsh", bytes([wsh]))
+    card.put("vx_win", (0).to_bytes(2, "little"))
+    card.put("vx_stktop", (0xE000).to_bytes(2, "little"))
+    card.put("vx_pal16", b"".join((0x1000 + i * 0x111).to_bytes(2, "little")
+                                  for i in range(16)))
+
+
+def prim(card, sel, ds_seg, **regs):
+    """Enter vx_prim the way the kernel's `call far [vx_ep] / db sel` does."""
+    mu = card.mu
+    mu.mem_write(BASE + 0xF000, bytes([sel | 0x80, 0xF4]))
+    sp = 0xFF00
+    mu.mem_write(BASE + sp, (0xF000).to_bytes(2, "little") +
+                 SEG.to_bytes(2, "little"))
+    for r in (UC_X86_REG_CS, UC_X86_REG_DS, UC_X86_REG_SS):
+        mu.reg_write(r, SEG)
+    mu.reg_write(UC_X86_REG_ES, ds_seg)
+    mu.reg_write(UC_X86_REG_SP, sp)
+    for k, v in regs.items():
+        mu.reg_write({"ax": UC_X86_REG_AX, "bx": UC_X86_REG_BX,
+                      "cx": UC_X86_REG_CX, "dx": UC_X86_REG_DX,
+                      "si": UC_X86_REG_SI, "di": UC_X86_REG_DI,
+                      "bp": UC_X86_REG_BP}[k], v)
+    mu.emu_start(BASE + card.syms["vx_prim"], BASE + 0xF001,
+                 count=20_000_000)
+
+
+def pix(fb, bpp, bpsl, x, y):
+    o = y * bpsl + x * (1 if bpp == 8 else 2)
+    return fb.mem[o] if bpp == 8 else fb.mem[o] | fb.mem[o + 1] << 8
+
+
+def leg_blitp(card):
+    import random
+    rnd = random.Random(88)
+    SRC = 0x3000                          # the caller's planes
+    for bpp, gran, bpsl in ((8, 64, 1100), (16, 64, 2100), (8, 32, 1100)):
+        fb = Fb(card, gran)
+        prime(card, fb, bpp=bpp, bpsl=bpsl, gran=gran)
+        bad = 0
+        bg = 0x5A if bpp == 8 else 0xA5A5
+        for t in range(40):
+            # a fresh card each time: every byte a known ground
+            fb.mem[:] = (bytes([bg]) if bpp == 8 else
+                         bg.to_bytes(2, "little")) * (len(fb.mem) //
+                                                      (1 if bpp == 8 else 2))
+            fb.cur = 0
+            card.mu.mem_write(WIN, bytes(fb.mem[0:0x10000]))
+            card.put("vx_win", (0).to_bytes(2, "little"))
+            x = rnd.choice([0, 8, 16, 24, 3, 5, 13, 1000, 1017])
+            w = rnd.choice([1, 3, 7, 8, 9, 16, 21, 40, 129])
+            w = min(w, 1024 - x)
+            h = rnd.choice([1, 2, 5, 17])
+            y = rnd.choice([0, 10, 700, 764, -1, -3, 30, 31, 32, 760, 766])
+            ph = x & 7
+            cols = (ph + w + 7) // 8
+            stride = cols + rnd.choice([0, 3, 17])
+            step = stride * h + rnd.choice([0, 5])
+            planes = [bytes(rnd.randrange(256) for _ in range(step))
+                      for _ in range(4)]
+            blob = b"".join(planes)
+            card.mu.mem_write((SRC << 4), blob + bytes(64))
+            prim(card, 17, SRC, ax=x, bx=y & 0xFFFF, cx=w, dx=h, si=0,
+                 di=step, bp=stride)
+            fb.flush()
+            drawn = 0
+            for r in range(h):
+                for c in range(1024 if False else w):
+                    bit = ph + c
+                    idx = 0
+                    for k in range(4):
+                        idx |= ((planes[k][r * stride + bit // 8]
+                                 >> (7 - bit % 8)) & 1) << k
+                    yy = y + r
+                    if 0 <= yy < 768:
+                        want = idx if bpp == 8 else 0x1000 + idx * 0x111
+                        got = pix(fb, bpp, bpsl, x + c, yy)
+                        if got != want:
+                            bad += 1
+                            if bad == 1:
+                                print("    first bad: pixel %d,%d (row %d "
+                                      "col %d) got %X want %X" %
+                                      (x + c, yy, r, c, got, want))
+                        drawn += 1
+            # nothing outside the block moved: count non-ground bytes
+            nonbg = 0
+            unit = 1 if bpp == 8 else 2
+            for yy in range(max(0, y - 1), min(768, y + h + 1)):
+                for xx in range(max(0, x - 8), min(1024, x + w + 8)):
+                    inside = (y <= yy < y + h) and (x <= xx < x + w)
+                    if not inside and pix(fb, bpp, bpsl, xx, yy) != \
+                            (bg if bpp == 8 else bg):
+                        nonbg += 1
+            if bad or nonbg:
+                check(False, "blitp %dbpp gran %d x=%d y=%d w=%d h=%d: %d "
+                      "pixels wrong, %d outside moved" %
+                      (bpp, gran, x, y, w, h, bad, nonbg))
+                fb.close()
+                break
+        else:
+            check(True, "blitp %dbpp, %dKB granularity, stride %d: 40 random "
+                  "blocks pixel-exact, none outside (%d bank switches)" %
+                  (bpp, gran, bpsl, fb.switches))
+        fb.close()
+
+
 def main():
-    which = sys.argv[1:] or ["offer"]
+    which = sys.argv[1:] or ["offer", "blitp"]
     with tempfile.TemporaryDirectory() as tmp:
         image, syms = assemble(tmp)
     card = Card(image, syms)
     if "offer" in which:
         print("leg offer")
         leg_offer(card)
+    if "blitp" in which:
+        print("leg blitp")
+        leg_blitp(card)
     if FAILS:
         print("FAIL: %d check(s)" % len(FAILS))
         sys.exit(1)

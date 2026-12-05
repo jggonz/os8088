@@ -2940,15 +2940,16 @@ gfx_blitp_v:
     ; today, so both spellings assemble, and this one stays right if that ever
     ; stops being true.
 %ifdef VID_EXT
-    cmp byte [vid_planes], 4    ; FOUR PLANES OR NOTHING: a 1bpp display is 1
-    jne .no                     ; and a packed one its depth, 8 or 16, and both
-                                ; refuse (SPEC.md 120.3.1) - the source is a
-                                ; plane layout neither display has, and Paint
-                                ; keeps its gfx_blit4 fallback for exactly this
-                                ; answer. vid_depth_set writes the bytes
-                                ; together, so this is "not 1bpp" and "not
-                                ; packed" in one compare (kernel size pass 14:
-                                ; VIDEXTR's seven bytes and a parity pad, -8)
+    cmp byte [vid_planes], 4    ; FOUR PLANES OR MORE: a 1bpp display is 1 and
+    jb .no                      ; refuses (SPEC.md 120.3.1) - four planes mean
+                                ; nothing to it - and a packed one its depth, 8
+                                ; or 16, which VESA.DRV draws by translating the
+                                ; planes to pixels (VX_BLITP, SPEC.md 120.11.2,
+                                ; at the hook below the probe). It was `jne`:
+                                ; both refused, and Paint kept its gfx_blit4
+                                ; fallback for the answer. vid_depth_set writes
+                                ; the bytes together, so this is "not 1bpp" in
+                                ; one compare (kernel size pass 14)
 %else
     cmp byte [vid_mono], 0
     jne .no
@@ -2977,6 +2978,14 @@ gfx_blitp_v:
                                 ; 39.16.4.2 resolves one by usable BAND rather
                                 ; than by colour, so a window across a 640-wide
                                 ; VGA and a 720-wide Hercules reads as the VGA
+%ifdef VID_EXT
+    cmp byte [vid_planes], 4    ; A PACKED DISPLAY (SPEC.md 120.11.2): every
+    jbe .vgap                   ; guard and the probe have been answered, and
+    pop ax                      ; nothing has touched a port - the driver
+    VXCALL VX_BLITP             ; draws the planes as pixels, AX = x again,
+    jmp .out                    ; CF its answer, through the common teardown
+.vgap:
+%endif
     mov [ss:vga_pr_ps], di      ; the plane step and the row stride, banked
     mov [ss:vga_pr_rs], bp      ; - and DI and BP are free from here
     pop bp                      ; BP = x

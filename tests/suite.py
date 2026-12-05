@@ -7492,10 +7492,29 @@ SOAK = [
         "vx_offer is run against a mode information block built field by "
         "field: window A must be exists + READABLE + writable (a split-window "
         "card's write-only window A is refused, 120.11.1), a good block is "
-        "offered and each other field broken alone is refused. Broken on "
+        "offered and each other field broken alone is refused. Then VX_BLITP "
+        "(120.11.2) through vx_prim against a banked framebuffer model (4F05h "
+        "through the int 10h hook, 64KB and 32KB granularity, 8 and 16bpp, a "
+        "stride that puts a window edge mid-row): random plane-major blocks "
+        "at aligned and unaligned x, rows above and below the display, "
+        "pixel-exact and nothing outside the block moved. Broken on "
         "purpose: the readable bit taken out of vx_offer's mask offers the "
-        "05h block and the row FAILS",
+        "05h block, two planes swapped in vxp_blitp's composition or its left "
+        "mask ignored, and the row FAILS",
         needs=("unicorn", "nasm")),
+    Row("vesablitp", "soak", py("tests/vesablitp.py"), 25.0,
+        "A package's PLANE blit on the packed display (SPEC.md 120.11.2): "
+        "build/vesablitp.img is vesa.img plus an AUTOSTRT link to Desk Clock "
+        "(STIKAPPS\\DESKCLOK.O88), which probes OSAPI_GFX_BLITP and drew its "
+        "mono face when a packed display refused it. Asserts the glass holds "
+        "2,000 or more pixels of ONE chromatic EGA colour, magenta (the "
+        "face's panel, as the card renders 565) on a black-and-white desktop. "
+        "Broken on purpose: two planes swapped in vxp_blitp's index "
+        "composition paints the panel EGA 9 and the row FAILS (measured); the "
+        "probe refusing again leaves the mono face and it fails with no "
+        "chromatic pixel. QEMU by name, vesa's reason",
+        needs=("qemu", "nasm"), serial=True, timeout=300,
+        wants=("build/os8088.img", "build/apps.img", "build/vesablitp.img")),
     Row("vesablit4", "soak", py("tests/vesablit4.py"), 8.0,
         "A package's 4-bit blit on the packed display, pixel for pixel "
         "(SPEC.md 120.3): build/vesablit4.img is vesa.img plus an AUTOSTRT "

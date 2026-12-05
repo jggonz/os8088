@@ -12,7 +12,7 @@
   "version": 13
  },
  "VX_ABI_VER": {
-  "fingerprint": "ee81b0cbdb41411a43e970d6aa6d78bf8c91e807361912715b8562f7a028e259",
+  "fingerprint": "83c93b8ebef554c26c51a1b1cc0610db869e236bfa98ab28273136218188f63d",
   "version": 6
  },
  "XM_ABI_VER": {
@@ -2806,6 +2806,13 @@
    "guard": "DRV_VER",
    "reason": "OS88_VID_MCGA added to os88.h: a new constant, nothing moved (SPEC.md 39.35)",
    "to": 14
+  },
+  {
+   "fingerprint": "83c93b8ebef554c26c51a1b1cc0610db869e236bfa98ab28273136218188f63d",
+   "from": 6,
+   "guard": "VX_ABI_VER",
+   "reason": "VX_BLITP = 17 appended to kernel/vxabi.inc's selectors (additive: a stale VESA.DRV refuses a selector past its table, a stale kernel never sends it); VX_ABI_VER stays 6",
+   "to": 6
   }
  ]
 }

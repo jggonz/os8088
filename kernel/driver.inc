@@ -1890,7 +1890,7 @@ DRVM_IMG_ZIP equ 10             ; ceil(build/zip.drv / 512), bss included:
 DRVM_IMG_EMS equ 2              ; ceil(build/ems.drv / 512)
 DRVM_IMG_CD  equ 17              ; ceil(build/cdrom.drv / 512)
 DRVM_IMG_HTTP equ 11             ; ceil(build/httpfs.drv / 512)
-DRVM_IMG_VESA equ 15             ; ceil(build/vesa.drv / 512)
+DRVM_IMG_VESA equ 16             ; ceil(build/vesa.drv / 512)
 
 DRVM_SND     equ DRVM_IMG_SND + 16*2      ; SBL_PLAYKB: what it holds PLAYING -
                                 ; a 16KB ring the card reads in place, and no

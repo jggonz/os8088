@@ -199,4 +199,11 @@ VX_BLITD    equ 16              ; OSAPI_GFX_BLITD (SPEC.md 120.7): ES:SI =
                                 ; x/y, CX/DX = w/h, clipped by the driver;
                                 ; CX = 0 is the palette form (AX = the first
                                 ; DAC entry, DX triples). CF = 1 refused
-VX_NSEL     equ 17
+VX_BLITP    equ 17              ; gfx_blitp (SPEC.md 120.11.2), past its guards
+                                ; and its probe: AX = x (any), BX/CX/DX = y,
+                                ; w, rows, ES:SI = plane 0 at the byte column
+                                ; x is in, DI = the plane step, BP = the row
+                                ; stride; the planes drawn as packed pixels.
+                                ; ADDITIVE: VX_ABI_VER stays (a stale driver
+                                ; refuses a selector past its table)
+VX_NSEL     equ 18
