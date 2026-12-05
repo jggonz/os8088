@@ -40,6 +40,13 @@
 # stock 8237 moves its transfers on the main loop in HOST time, which stopped
 # a Sound Blaster on a loaded box (os88build.qemuvt()). Without -icount the
 # patched QEMU behaves as stock, so every other row may use it too.
+# jmp16-wrap.patch is a TCG bug in every QEMU here (8.2.2, 9.2.4): a 16-bit
+# `jmp rel16` that wraps below offset 0 (001Ah to FC28h) was not truncated to
+# 16 bits when its UNtruncated target, 64KB low, fell on the jump's own page -
+# EIP became FFFFFC28h and the CPU ran 64KB under CS:FC28. A real 8086-386
+# wraps; Bochs does. RealDMG's recompiler emits exactly that jump (a block at
+# the cache's foot to a tail at FCxxh), so on stock QEMU the guest hung in the
+# core with interrupts off (realdmgdepth, vesafaces' RealDMG leg).
 #
 # NOTHING IS COMMITTED. The clone and the build live in build/qemu9/, which is
 # gitignored. `git clone` works through the agent proxy where download.qemu.org
