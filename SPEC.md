@@ -241658,8 +241658,8 @@ Copy-log callbacks advance the activity indicator during real transfers.
 
 #### 117.11.3 Driver selection
 
-Dedicated setup offers Sound, ISA Ethernet (NE1000/NE2000), EMS and ATAPI
-CD-ROM. The current display comes from the active video API. Setup reports
+Dedicated setup offers Sound, ISA Ethernet (NE1000/NE2000), EMS, ATAPI
+CD-ROM and the VESA display (§120.14.5). The current display comes from the active video API. Setup reports
 which driver files are on the chosen source and uses the current driver
 state as evidence of detection. A missing observation leaves hardware
 unverified. A click or Space cycles the focused row through its existing
@@ -241670,7 +241670,7 @@ The wizard uses `HDI_GO_CFG = 5` only when the operator has chosen an explicit
 setting. The verb has the `HDI_GO` arguments and result, with an additional
 wanted word and answered word at `HDIB_SIZE` and `HDIB_SIZE+2` respectively
 in the caller's block. The following byte is the result (0 no choice,
-1 saved, 2 unsaved). Only bits 0, 4, 7 and 8 are eligible (§51.5).
+1 saved, 2 unsaved). Only bits 0, 4, 7, 8 and 9 (VESA.DRV) are eligible (§51.5).
 An answered bit replaces that driver's startup choice (the matching wanted
 bit determines whether it is enabled), and all other settings are preserved,
 except that answering Ethernet also clears wanted bit 11, the retired PCI
@@ -243839,12 +243839,20 @@ mode). The tick on kern_mega therefore still loads the image and shows
 
 #### 120.14.5 Setup offers it
 
-The graphical Setup (§117) probes the target's card with `int 10h AX=4F00h`.
-When it answers `AX = 004Fh`, the `VESA` signature and a version >= 1.2, the
-Drivers step lists `VESA Display` as an offer, **unticked by default** (the
-probe costs an `int 10h` on every boot, §51.3's rule that nothing probes
-unless asked) and the user ticks it to have `SYSTEM.CFG` written with
-`VESA.DRV` wanted.
+The graphical Setup (§117.11.3) has a fifth Drivers row, `VESA display`
+(bit 9 of the startup bitmaps; `VESA.DRV` in the source's file test and the
+destination's `hd_icfg_files`). On entering the page it probes the machine's
+card with `int 10h AX=4F00h`: `AX = 004Fh`, the `VESA` signature and a version
+>= 1.2 mark the row **Detected**, the same word every other found driver gets.
+The probe's 256-byte block is the run log's (empty before the copy), and it is
+skipped under `CPU_F_PM` (a reflected BIOS call's buffer would be a selector).
+**The default is `Keep`, not `On`**: a ticked VESA row makes every boot of the
+installed system probe the BIOS and read an image it will not switch to (the
+tick wants the driver, the display stays the VGA until Set Primary), and every
+other detected row ships `Keep` too. The operator turns it On or Off like any
+row, and since §120.14.1 the installed system's own tick needs no restart. The
+page's `Click or press T` line made room for the fifth radio row: its words
+are the heading's now.
 
 ## 121. XTMP3 — an adaptive MP3 player (`apps/xtmp3/`, `XTMP3.O88`)
 
