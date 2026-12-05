@@ -1743,7 +1743,7 @@ menu_popup:
 
     mov bx, cx                  ; BX = candidate x1
 %ifdef KERN_BIG
-    clc                         ; EXT_MENU's clamp (CF = 0 in): on an
+    stc                         ; EXT_MENU's clamp (CF = 1 in): on an
     EXTCALL EXT_MENU            ; extended desktop the menu is shifted onto
     jnc .y_lo                   ; the display UNDER THE ANCHOR, whole (SPEC.md
                                 ; 12.4) - BX/DX = x1/y1, SI = the width;
@@ -1976,15 +1976,17 @@ menu_drop:
                                 ; (SPEC.md 39.27.1), and x1 is no multiply
                                 ; (kernel size pass 13)
 %ifdef VID_EXT                  ; ...and at 16bpp the product LEAVES 16 BITS
-    add ax, 1023                ; (SPEC.md 120.4: 27 x 162 x 16 = 69,984 for
-    adc dx, 0                   ; a widest ten-item menu), which the assert's
-    jnz .noclaim                ; four planes never could: past 64,512 bytes
-    mov cl, 10                  ; is not one segment, so no claim and the
-    shr ax, cl                  ; repaint path. AX was >= 1: the KB is too
-%else
+    jc .noclaim                 ; (SPEC.md 120.4: 27 x 162 x 16 = 69,984 for
+    cmp ax, 0FC01h              ; a widest ten-item menu), which the assert's
+    jae .noclaim                ; four planes never could: past 64,512 bytes
+                                ; is not one segment, so no claim and the
+                                ; repaint path. `mul` sets CF for a DX that is
+                                ; not 0, and the compare stops the rounding
+                                ; below carrying (size pass vsp1: -2 against
+                                ; an `add`/`adc` pair and a shift of its own)
+%endif
     call mem_bytes_kb           ; ...as KB, rounded UP, and never 0: a rect
                                 ; this small still needs somewhere to go
-%endif
     mov bx, MEM_P_MSAVE         ; TRIVIAL-purgeable (SPEC.md 12.4.2)
     call mem_claim
     jc .noclaim                 ; refused: the restore repaints instead
@@ -2452,9 +2454,12 @@ menu_item_xor:
     mov cx, [menu_x2]
     dec cx
 %ifdef KERN_BIG
-    stc                         ; EXT_MENU's highlight (CF = 1 in): through
-    EXTCALL EXT_MENU            ; the display the menu is on (SPEC.md
-    jnc .drawn                  ; 12.4); CF = 1 is one display
+    EXTCALL EXT_MENU            ; EXT_MENU's highlight (CF = 0 in, as the
+    jnc .drawn                  ; `add` of [menu_y1] left it - no carry: a
+                                ; cell's row - and the clamp's selector is
+                                ; the `stc`, size pass vsp1, -1): through the
+                                ; display the menu is on (SPEC.md 12.4); CF =
+                                ; 1 out is one display
 %endif
     call vga_xor_fill_vram      ; VRAM-direct transient overlay (SPEC.md 32)
 .drawn:

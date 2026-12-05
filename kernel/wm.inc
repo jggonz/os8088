@@ -8585,8 +8585,8 @@ wm_su_ftab: times 16 dw 0       ; the four fragment rects, x1/y1/x2/y2 each;
                                 ; (SPEC.md 11.96.11.1, and wm_su_flay's
                                 ; table says which)
 wm_su_fn: dw 0                  ; ...which one the band walk is in
-wm_su_bry: dw 0                 ; ...the row its NEXT band starts at, 8000h =
-                                ; the fragment's own top (SPEC.md 11.96.19)
+wm_su_bry: dw 0                 ; ...the row its NEXT band starts at, 0 = the
+                                ; fragment's own top (SPEC.md 11.96.19)
 wm_su_bw: dw 0                  ; ...the claim's 64KB window that band goes in
 wm_su_bo: dw 0                  ; ...and its offset in that window
 wm_su_cseg: dw 0                ; the claim the walk addresses; 0 = SIZING, so
@@ -9491,12 +9491,14 @@ wm_su_frag:
 ; follows its own fragment now rather than sitting past all four.
 
 ; wm_su_b0 - start the band walk: fragment 0, window 0, just past the header
-; preserves every register; the flags are spent
+; clobbers AX and the flags - every caller calls wm_su_band next, which
+; answers in AX..DX (size pass vsp1: -5 against four immediate stores)
 wm_su_b0:
-    and word [wm_su_fn], 0
-    and word [wm_su_bw], 0
+    xor ax, ax
+    mov [wm_su_fn], ax
+    mov [wm_su_bry], ax         ; 0: the fragment's own first row (wm_su_band)
+    mov [wm_su_bw], ax
     mov word [wm_su_bo], WSU_IMG
-    mov word [wm_su_bry], 8000h
     ret
 
 ; wm_su_band - the NEXT band of the layout, and its place in the claim
@@ -9520,7 +9522,7 @@ wm_su_band:
     ret
 .nextf:
     inc word [wm_su_fn]
-    mov word [wm_su_bry], 8000h
+    and word [wm_su_bry], 0
 .top:
     cmp word [wm_su_fn], 4
     jae .end
@@ -9528,9 +9530,12 @@ wm_su_band:
     jc .nextf
     mov si, [wm_su_bry]
     cmp si, bx
-    jl .y1                      ; 8000h: the fragment's own first row
-    mov bx, si
-.y1:
+    jl .y1                      ; 0: the fragment's own first row. It was
+    mov bx, si                  ; 8000h; 0 is below every fragment's too -
+.y1:                            ; a cache is wholly on one display
+                                ; (vid_span_one), so its rows are >= 0 - and
+                                ; at 0 itself takes the fragment's 0 (size
+                                ; pass vsp1, -1 here and -1 in wm_su_b0)
     cmp bx, dx
     jg .nextf                   ; every row of it is placed
     push ax                     ; [x1]
@@ -9548,8 +9553,9 @@ wm_su_band:
 %endif
     xchg ax, di                 ; DI = what one row of the band costs
 .fit:
-    mov ax, 0FFFFh
-    sub ax, [wm_su_bo]          ; the room left in this window
+    mov ax, [wm_su_bo]
+    not ax                      ; the room left in this window: 0FFFFh - it
+                                ; (size pass vsp1, -2 against mov/sub)
     xor dx, dx
     div di                      ; AX = the whole rows that fit in it
     or ax, ax
@@ -9584,28 +9590,16 @@ wm_su_band:
     mov [wm_su_bry], ax         ; the next band's first row
     dec ax
     xchg ax, dx                 ; DX = this band's last
-    pop cx                      ; (the fragment's last row: spent)
-    pop cx
-    pop ax
-    call wm_su_bes              ; ES = its window (CF = 0)
-    pop di
-    pop si
-    ret
-
-; wm_su_bes - ES = window [wm_su_bw] of the claim [wm_su_cseg]: its segment
-;             plus 1000h paragraphs a window. [wm_su_cseg] = 0 (sizing): ES is
-;             left alone. On kern_mega in protected mode the claim is a RUN
-;             of selectors whichever heap it came from (mem_claim_x's arm:
-;             OSAPI_MEM_HUGE's claim, SPEC.md 11.96.19), so a window is the
-;             first selector plus 8 a window. CF = 0 always.
-; preserves every register but ES
-wm_su_bes:
-    push ax
-    push cx
-    push dx
-    mov dx, [wm_su_cseg]
-    or dx, dx                   ; (CF = 0)
-    jz .out
+    ; --- ES = window [wm_su_bw] of the claim [wm_su_cseg]: its segment plus
+    ; 1000h paragraphs a window; [wm_su_cseg] = 0 (sizing) leaves ES alone.
+    ; On kern_mega in protected mode the claim is a RUN of selectors whichever
+    ; heap it came from (mem_claim_x's arm: OSAPI_MEM_HUGE's claim, SPEC.md
+    ; 11.96.19), so a window is the first selector plus 8 a window. This was
+    ; wm_su_bes, with this as its one caller: written here it works in SI and
+    ; the two dead words AX and CX, and banks nothing (size pass vsp1, -10)
+    mov si, [wm_su_cseg]
+    or si, si                   ; (CF = 0, the answer)
+    jz .es
     mov ax, [wm_su_bw]
     mov cl, 12
     shl ax, cl                  ; AX = its offset in paragraphs
@@ -9616,12 +9610,14 @@ wm_su_bes:
     shr ax, cl
 .add:
 %endif
-    add dx, ax                  ; (CF = 0: no window carries)
-    mov es, dx
-.out:
-    pop dx
+    add si, ax                  ; (CF = 0: no window carries)
+    mov es, si
+.es:
+    pop cx                      ; (the fragment's last row: spent)
     pop cx
     pop ax
+    pop di
+    pop si
     ret
 
 ; wm_su_bget - CF = 0 if DI named any band at all (SPEC.md 11.96.11)
@@ -10050,15 +10046,18 @@ wm_su_take:
 .size:
     call wm_su_band
     jnc .size
-    mov ax, [wm_su_bo]          ; the last window's KB, ROUNDED UP: (n-1)/1024
-    dec ax                      ; + 1, which never carries. mem_bytes_kb's
-    mov cl, 10                  ; `add ax, 1023` does, from 64,513 bytes - and
-    shr ax, cl                  ; a window CAN be that full now, which it
-    inc ax                      ; would size as 1KB (n >= 1: the header, or
-    mov dx, [wm_su_bw]          ; the band the walk opened the window for)
-    mov cl, 6
-    shl dx, cl
-    add ax, dx                  ; ...and 64 for each window before it
+    mov ax, [wm_su_bo]          ; the KB, ROUNDED UP: ([wm_su_bw]:[wm_su_bo]
+    dec ax                      ; - 1) / 1024 + 1, 64 a window before the last
+    mov dx, [wm_su_bw]          ; and the last's bytes. The `dec` never
+    mov cx, 1024                ; borrows (n >= 1: the header, or the band the
+    div cx                      ; walk opened the window for), and it is not
+    inc ax                      ; mem_bytes_kb's `add ax, 1023`, which carries
+                                ; from 64,513 bytes - and a window CAN be that
+                                ; full now, which it would size as 1KB. One
+                                ; 32-bit divide where the window count was
+                                ; shifted and added apart (size pass vsp1, -5;
+                                ; ~+90 clocks a take, against a gfx_save of
+                                ; the window's every row)
     call wm_su_slot_di          ; SI = its wm_su_segs word, BX = its own tag
     call mem_claim              ; DX = segment (on kern_mega in protected
     jc .out                     ; mode the first of a RUN, SPEC.md 11.96.19)
@@ -10211,7 +10210,8 @@ wm_su_edge:
     mov ax, [WSE_Y1]         ; where the restored rect's first row sits in
     sub ax, [wm_su_y1]          ; the buffer
     mul bx
-    mov [wm_su_rofs], ax
+    add ax, [wm_su_fbase]       ; ...of THIS BAND (SPEC.md 11.96.19), added
+    mov [wm_su_rofs], ax        ; ONCE for both columns (size pass vsp1, -4)
 
     mov bx, [wm_su_x1]          ; the masks, from the rect primitives' tables
     and bx, 7
@@ -10262,8 +10262,7 @@ wm_su_edge:
     cmp word [wm_su_dol], 0
     jne .right
     mov si, [wm_su_scr]         ; left: buffer byte 0 of every restored row
-    mov di, [wm_su_fbase]       ; ...of THIS FRAGMENT (SPEC.md 11.96.11.1),
-    add di, [wm_su_rofs]        ; which is WSU_IMG only for the first one
+    mov di, [wm_su_rofs]        ; ...of THIS BAND: [wm_su_fbase] is in it
     mov dl, [wm_su_lm]
     call wm_su_merge
 .right:
@@ -10275,7 +10274,6 @@ wm_su_edge:
     add si, [wm_su_nrow]        ; right: buffer byte bpr-1 of every restored row
     mov di, [wm_su_bpr]
     dec di
-    add di, [wm_su_fbase]
     add di, [wm_su_rofs]
     mov dl, [wm_su_rm]
     call wm_su_merge
@@ -11845,7 +11843,8 @@ wm_su_pext: resw 1                  ; ...and the rows of the plane it does not
 %else
 wm_su_nrow equ wm_su_srow           ; one plane: rows x 1 (kernel size pass 13)
 %endif
-wm_su_rofs: resw 1                  ; where its first row sits in the buffer
+wm_su_rofs: resw 1                  ; where its first row sits in the claim's
+                                    ; window: the band's base included
 wm_su_dol:  resw 1                  ; 0 = the restore reaches the banked rect's
 wm_su_dor:  resw 1                  ; left / right edge byte column
 
