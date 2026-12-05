@@ -4345,8 +4345,7 @@ bri_convordered:
 
 ; bri_isdep - BX = an entry: CF=1 when its copy is a depth copy. All kept
 bri_isdep:
-    test byte [bx+IT_FLG], IF_DEPTH
-    clc
+    test byte [bx+IT_FLG], IF_DEPTH ; (TEST clears CF)
     jz .o
     stc
 .o:
@@ -4526,14 +4525,12 @@ bri_dput:
     push ax
     push dx
     push di
-    push ax
+    mov di, ax                      ; (the byte, while MUL has AX)
     mov ax, bx
     mul word [bri_stride]
-    mov di, ax
+    xchg ax, di
     add di, cx
-    add di, 1280
-    pop ax
-    mov [es:di], al
+    mov [es:di+1280], al
     pop di
     pop dx
     pop ax
