@@ -8852,7 +8852,8 @@ cp_vx_attach:
     push cx
     push dx
     push si
-    push bp
+    push di                     ; the page's pane origin, which cp_drv_click
+    push bp                     ; reads after the tick
     push es
     mov bp, [bx+DRVR_ENT]
     mov cl, [drv_cfg+CFG_VE]
@@ -8888,6 +8889,7 @@ cp_vx_attach:
 .out:
     pop es
     pop bp
+    pop di
     pop si
     pop dx
     pop cx

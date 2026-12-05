@@ -7462,6 +7462,18 @@ SOAK = [
         "by name, vesa's reason",
         needs=("qemu", "nasm"), serial=True, timeout=300,
         wants=("build/os8088.img", "build/apps.img", "build/vesa.img")),
+    Row("vesatick", "soak", py("tests/vesatick.py"), 70.0,
+        "VESA.DRV attaches at the Drivers-page tick, no restart (SPEC.md "
+        "120.14): on the ordinary system disk (VESA.DRV present, not wanted) "
+        "ticking the VESA row loads AND attaches it - VID_A_VESA lit, vx_ep "
+        "armed, the display still the VGA; unticking darkens both; ticking "
+        "again reuses the same block (no leak); the Display page then lists "
+        "the Vesa row and Set Primary lands on 1024x768x16. `--break` neuters "
+        "cp_vx_attach in the guest and the row goes red at the first tick. "
+        "kern_mega keeps its restart (120.14.4), so no mega- port. QEMU by "
+        "name, vesa's reason",
+        needs=("qemu", "nasm"), serial=True, timeout=300,
+        wants=("build/os8088.img", "build/apps.img")),
     Row("vesashut", "soak", py("tests/vesashut.py"), 40.0,
         "Shut Down on a VESA desktop draws its turn-off screen (SPEC.md "
         "120.4, 12.3.2): drv_shutdown_x detaches VESA.DRV first, so the "
