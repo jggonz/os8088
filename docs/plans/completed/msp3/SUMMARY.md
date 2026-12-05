@@ -101,6 +101,25 @@ back. D6 (`osapi_vol_fence`) stays latent - packages are trusted.
   named `vx_ep` unguarded) - put behind `VID_EXT`, every shipped routine
   unchanged.
 
+**wallimp, fixed after the pass.** A stale expectation in the row, not a
+drawing defect. Bisected over the CPWIDE round: green at `ed8cd6e81`, red at
+`aa5e2ff1e` ("every Display, Theme and Wallpaper text run starts on a byte"),
+which widened the gallery group from 286 to 294 so that each card's label
+starts on a byte. That moved the Preview group to L + 302 = 431, as SPEC.md
+136.7.2 says, and the centred monitor moved 4px right. Screenshots of the
+monitor at both commits, cropped and zoomed, show the same picture: the same
+tile, menu bar and window, only 4px further right at the tip. The row's
+`wide_preview_bad` still used the old left of 423 (`mx = 423 + (cw - 543) // 2`),
+so it compared the screen 4px off and counted 2,554 to 2,712 misses. It now
+derives the left from L + 302 the way `cpl_geo` does. No kernel or CPWIDE
+byte changed, and modcpw, xdisk and xmega are not involved. Green at the tip
+on both arms (VGA wide, CGA compact). Red on purpose twice: with `cpl_lv`
+made to refuse (None's ground in the monitor, 4,300 and 4,335 bad px) and
+against the pre-round tree, where the monitor really is 4px left (2,518 and
+2,675). The neighbours `cpwide`, `wall360`, `wallbrowse`, `wallimpxt`,
+`walljit` and `wamono` passed. `deskwall` is still red, as it was at the base
+(listed below).
+
 ## ROWS RUN (once, after the last batch)
 
 * The fast tier on every gate.
@@ -130,8 +149,10 @@ own look.
 
 ## WANTS THE OWNER
 
-1. **`wallimp` red on `elendilon`'s CPWIDE round** (`d7793edb8`): the wide
-   page's monitor preview of an imported tile differs by 2,554 px.
+1. ~~**`wallimp` red on `elendilon`'s CPWIDE round** (`d7793edb8`): the wide
+   page's monitor preview of an imported tile differs by 2,554 px.~~ Fixed
+   after the pass: the row read the monitor 4px left (see "wallimp, fixed
+   after the pass" above).
 2. **pmclaim**: `mega_subsegf` through `mega_dfind` (-25 `.mega`), which also
    fixes a latent defect - OSAPI_MEM_SUBSEG can answer another program's
    window or handle descriptor at the same base and limit. Behaviour change,

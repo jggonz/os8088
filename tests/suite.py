@@ -13478,7 +13478,9 @@ SOAK = [
         "into a 480x360 decode "
         "closes the import window and leaves the desktop and DESKWALL.WAL "
         "unchanged. VERIFIED TO FAIL: WALLIMP_RED=ref compares with the "
-        "other picture's reference, =esc expects Esc to change the file. "
+        "other picture's reference, =esc expects Esc to change the file; "
+        "the monitor check by hand, red with a live slot that never reads "
+        "(4,300 px) and with the monitor 4px off (2,518). "
         "Measured 38s",
         needs=("marty", "pil"), serial=True,
         wants=("build/os8088-360.img", "build/os8088.img",
