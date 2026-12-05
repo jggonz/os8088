@@ -595,21 +595,38 @@ with `RRMB_STEP`, reading the block between steps.
 
 ### 12.4 What FRAME publishes
 
-Every frame: `RRSF_EXT` set, `RRSC_SEQ` bumped, the light, no backdrop, no
-dust, and the INSTRUMENT block (13.1). Object 0 is the enemy (none once it is destroyed or has jumped out):
-its model, a level of detail by range (near below 2,500 hu, mid below
-8,000), its centre `(x, -y, z)` and basis `(X.x, -X.y, X.z)`, `-(Y.x, -Y.y,
-Y.z)`, `(Z.x, -Z.y, Z.z)` - the simulation's frame is y UP and view space and
-a compiled model's frame are y DOWN - and the range. The lines: the
-crosshair (two, at the view's centre, ink hull 7), then each live bolt
-inside the view as a line from its head to where it was two ticks before
-(glow for the player's, red for the enemy's), projected with VID's focal
-lengths. FLT does not yet publish dust: it writes `RRSC_NDUST` 0 and no
-motion. To have it, FRAME writes `RRSC_NDUST` (16 to 32; each particle is
-about 2,000 cycles a frame on a 5150 all told) and, each packet, the motion
-since the last - `RRSC_MOVE` = pspeed x the ticks since the last FRAME >> 8,
-and the yaw, pitch and roll the player turned over those ticks in 1/65536
-turn - and leaves `RRSC_DUST` and `RRSC_DSEED` alone.
+Every frame: `RRSF_EXT` set, `RRSC_SEQ` bumped, the light, no backdrop, the
+dust's motion, and the INSTRUMENT block (13.1). Object 0 is the enemy (none
+once it is destroyed or has jumped out): its model, a level of detail by
+range (near below `FL_LOD0` = 2,000 hu, which is 1 km; mid below 8,000), its
+centre `(x, -y, z)` and basis `(X.x, -X.y, X.z)`, `-(Y.x, -Y.y, Y.z)`,
+`(Z.x, -Z.y, Z.z)` - the simulation's frame is y UP and view space and a
+compiled model's frame are y DOWN - and the range.
+
+**The dust.** `RRSC_NDUST` is 16, and each packet carries what the ticks
+since the last one did: `RRSC_MOVE` = the sum of `pspeed` over those ticks
+>> 8 (half-metres), and `RRSC_YAW`, `RRSC_PITCH`, `RRSC_ROLL` = the turns
+the player made, each `10430 >> turn_k` (a radian in 1/65536 turn, shifted
+like the turn itself), positive for nose right, nose up and right wing down.
+The tick accumulates them in FLT's scratch (`SC_dmov`, `SC_dyaw`, ...),
+OUTSIDE the simulation block and its CRC; FRAME publishes and clears them,
+and leaves `RRSC_DUST` and `RRSC_DSEED` alone.
+
+**The lines** (at most `RRSC_MAXLINE`), projected with VID's focal lengths:
+the crosshair (two, at the view's centre, ink hull 7); each live bolt inside
+the view from its head to where it was two ticks before; and the beams fired
+since the last packet (the tick ORs its events into `SC_fev`) - the
+player's as two lines from the lower edge at a quarter and three quarters of
+the view to the enemy (to the crosshair when it is out of the view), the
+enemy's as one from itself to the lower edge's centre. A line is drawn in its
+ink's DOT colour, and red's on CGA is colour 2, the wings' magenta, so shots
+take inks whose dot is white on CGA and lit on Hercules: `beam` shade 0 for
+the player's (cyan on a 16-colour card), `glow` shade 0 for the enemy's
+(orange). The player's bolts leave the origin along the view axis, which
+projects onto the crosshair, so FRAME draws them from a gun mount (24 hu to
+a side by slot, 16 below the eye; cosmetic), and a tail still behind the
+glass runs down the ray from the crosshair through the head to the lower
+edge - a converging tracer.
 
 ### 12.5 What a tick costs, and the rules that buy it
 

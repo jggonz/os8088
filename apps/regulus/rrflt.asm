@@ -65,11 +65,19 @@ FL_CKCHUNK  equ 16                  ; checkpoint CRC bytes a tick
 FL_LIGHT0   equ -7318               ; rrrender DEFAULT_LIGHT: up, left,
 FL_LIGHT1   equ -12197              ; behind the viewer (view space, y down)
 FL_LIGHT2   equ -8131
-FL_LOD0     equ 2500                ; range below which the near level is
-FL_LOD1     equ 8000                ; drawn, then the mid, then the far
+FL_LOD0     equ 2000                ; range below which the near level is
+FL_LOD1     equ 8000                ; drawn (1 km), then the mid, then the far
 FL_INKX     equ 0 * 8 + 7           ; the crosshair: hull, shade 7 (white)
-FL_INKPB    equ 4 * 8 + 6           ; the player's bolt: glow
-FL_INKEB    equ 3 * 8 + 7           ; the enemy's: red
+; A LINE is drawn in its ink's DOT colour (tools/rrtables.py DOT_*), and on
+; CGA red's is colour 2 - the wings' magenta - so a shot takes an ink whose
+; dot is WHITE on CGA and lit on Hercules, and keeps a hue of its own on VGA:
+FL_INKPB    equ 10 * 8 + 0          ; the player's bolts and beam: beam (cyan)
+FL_INKEB    equ 4 * 8 + 0           ; the enemy's: glow (orange)
+FL_GUNX     equ 24                  ; a drawn player bolt's mount: half-metres
+FL_GUNY     equ 16                  ; to a side, and below the eye
+FL_NDUST    equ 16                  ; star dust particles asked of R3D
+FL_TURNU    equ 10430               ; one radian in 1/65536 turn: a turn by
+                                    ; shift k is FL_TURNU >> k of them
 FL_XH       equ 8                   ; the crosshair's half length, pixels
 
 ; --- scratch: STATE from RRST_PRIV (DS-relative inside the tick) -------------
@@ -110,6 +118,15 @@ SCV SC_nl, 2                        ; FRAME: lines written
 SCV SC_x0, 2
 SCV SC_y0, 2
 SCV SC_zero, 10                     ; the origin: a player bolt's position
+; COSMETIC, outside the block and its CRC: what the ticks since the last
+; FRAME did, for the dust and the beam lines (REGULUS-SPEC 12.4)
+SCV SC_dmov, 2                      ; the sum of pspeed (saturating)
+SCV SC_dpitch, 2                    ; turned, 1/65536 turn: nose up +
+SCV SC_dyaw, 2                      ; nose right +
+SCV SC_droll, 2                     ; right wing down +
+SCV SC_fev, 2                       ; every tick's events, ORed
+SCV SC_tx, 2                        ; FRAME: a beam's far end, view pixels
+SCV SC_ty, 2
 %if SCN > RR_STATE_KB * 1024
  %error "FLT's scratch runs past STATE"
 %endif
@@ -264,6 +281,12 @@ fl_setup:
     rep movsw
     mov byte [es:RRST_RESTART], 0
     mov word [es:SC_ckpos], 0FFFFh  ; no checkpoint CRC running
+    xor ax, ax
+    mov [es:SC_dmov], ax
+    mov [es:SC_dpitch], ax
+    mov [es:SC_dyaw], ax
+    mov [es:SC_droll], ax
+    mov [es:SC_fev], ax
     inc word [es:RRST_FIGHTS]
     mov di, RRST_REC
     xor ax, ax
@@ -576,6 +599,10 @@ fl_turn_%1%2:
     FL_TURN 0, 2
     FL_TURN 1, 0
     FL_TURN 0, 1
+fl_dacc:                            ; the same rows: the accumulator each
+    dw SC_dpitch, SC_dpitch, SC_dyaw, SC_dyaw, SC_droll, SC_droll
+fl_dsgn:                            ; ...and 0FFFFh where the row turns it down
+    dw 0, 0FFFFh, 0FFFFh, 0, 0FFFFh, 0
 fl_turns:                           ; by row: 2 ph + which input bit - 1
     dw fl_turn_12, fl_turn_21       ; pitch: up (y, z), down (z, y)
     dw fl_turn_20, fl_turn_02       ; yaw:   left (z, x), right (x, z)
@@ -627,6 +654,13 @@ fl_sim:
     dec bl                          ; fl_turns row: 2 ph + which bit - 1
     xor bh, bh
     shl bx, 1
+    mov cl, [FS_pstat + FSS_turn_k] ; the dust's share: this turn's angle
+    mov ax, FL_TURNU
+    shr ax, cl
+    xor ax, [es:fl_dsgn + bx]
+    sub ax, [es:fl_dsgn + bx]
+    mov si, [es:fl_dacc + bx]
+    add [si], ax
     push bx
     mov al, [FS_pstat + FSS_turn_k]
     call fl_kset
@@ -937,6 +971,12 @@ fl_sim:
     or ax, FEV_ALARM
 .ev:
     mov [FS_events], ax
+    or [SC_fev], ax                 ; (cosmetic: FRAME's beams and dust)
+    mov ax, [FS_pspeed]
+    add ax, [SC_dmov]
+    jo .dm
+    mov [SC_dmov], ax
+.dm:
     inc word [FS_tick]
     mov al, [FS_ph]
     inc al
@@ -2083,7 +2123,23 @@ fl_frame:
     mov word [es:RRSC_LIGHT + 2], FL_LIGHT1
     mov word [es:RRSC_LIGHT + 4], FL_LIGHT2
     mov word [es:RRSC_BD + RRSB_KIND], RRBD_NONE   ; and no blobs
-    mov byte [es:RRSC_NDUST], 0
+    ; --- the dust: R3D's particles, moved by what the ticks since the
+    ; last packet flew and turned
+    mov byte [es:RRSC_NDUST], FL_NDUST
+    xor ax, ax
+    xchg ax, [SC_dmov]
+    mov cl, 8
+    sar ax, cl
+    mov [es:RRSC_MOVE], ax
+    xor ax, ax
+    xchg ax, [SC_dyaw]
+    mov [es:RRSC_YAW], ax
+    xor ax, ax
+    xchg ax, [SC_dpitch]
+    mov [es:RRSC_PITCH], ax
+    xor ax, ax
+    xchg ax, [SC_droll]
+    mov [es:RRSC_ROLL], ax
     ; --- object 0: the enemy, unless it is dead or gone ------------------
     mov byte [es:RRSC_NOBJ], 0
     mov al, [FS_result]
@@ -2168,6 +2224,7 @@ fl_frame:
     mov ax, [si + FSB_pos + 1]      ; the head...
     mov bx, [si + FSB_pos + 4]
     mov cx, [si + FSB_pos + 7]
+    call fl_gun
     call fl_proj
     jc .bn
     mov [es:di], ax
@@ -2192,8 +2249,33 @@ fl_frame:
     sub cx, bx
     pop bx
     pop ax
+    call fl_gun
     call fl_proj
-    jc .bn
+    jnc .tl
+    test byte [si + FSB_flags], 1   ; a tail still behind the glass: the
+    jnz .bn                         ; enemy's is not drawn; the player's runs
+    mov bx, [es:di + 2]             ; down the ray from the crosshair through
+    sub bx, [SC_y0]                 ; its head to the view's lower edge
+    jle .bn
+    mov ax, [SC_vh]
+    dec ax
+    sub ax, [SC_y0]
+    mov cx, [es:di]
+    sub cx, [SC_x0]
+    imul cx                         ; (under 2^15: half a view each way)
+    idiv bx
+    add ax, [SC_x0]
+    jns .t0
+    xor ax, ax
+.t0:
+    cmp ax, [SC_vw]
+    jb .t1
+    mov ax, [SC_vw]
+    dec ax
+.t1:
+    mov bx, [SC_vh]
+    dec bx
+.tl:
     mov [es:di + 4], ax
     mov [es:di + 6], bx
     mov ax, FL_INKPB
@@ -2208,7 +2290,45 @@ fl_frame:
     add si, FSB_SIZE
     cmp si, FS_bolt + FSIM_NBOLT * FSB_SIZE
     jb .b
+    ; --- the beams fired since the last packet: the player's from the
+    ; view's lower corners to the enemy (the crosshair when it is out of
+    ; the view), the enemy's from itself to the lower edge
+    test byte [SC_fev], FEV_P_BEAM | FEV_E_BEAM
+    jz .ld
+    mov ax, [FS_P + 1]
+    mov bx, [FS_P + 4]
+    mov cx, [FS_P + 7]
+    call fl_proj
+    jnc .bt
+    and byte [SC_fev], ~FEV_E_BEAM & 0xFF
+    mov ax, [SC_x0]
+    mov bx, [SC_y0]
+.bt:
+    mov [SC_tx], ax
+    mov [SC_ty], bx
+    mov bx, [SC_vh]
+    dec bx
+    test byte [SC_fev], FEV_P_BEAM
+    jz .be
+    mov cx, FL_INKPB
+    mov ax, [SC_vw]
+    shr ax, 1
+    shr ax, 1
+    call fl_bline
+    mov ax, [SC_vw]
+    shr ax, 1
+    shr ax, 1
+    neg ax
+    add ax, [SC_vw]
+    call fl_bline
+.be:
+    test byte [SC_fev], FEV_E_BEAM
+    jz .ld
+    mov cx, FL_INKEB
+    mov ax, [SC_x0]
+    call fl_bline
 .ld:
+    mov word [SC_fev], 0
     mov al, [SC_nl]
     mov [es:RRSC_NLINE], al
     ; --- the INSTRUMENT block (REGULUS-SPEC 13.1): raw copies, VID does
@@ -2243,6 +2363,44 @@ fl_frame:
     FL_I RRSI_FAR, FS_far_timer
     FL_I RRSI_EVENTS, FS_events
     jmp fl_ok
+
+; fl_gun - the player's bolts leave the origin along the view axis, which
+; projects every one of them onto the crosshair: DRAW them from a gun mount
+; (left and right by slot, below the eye) so they read as converging
+; tracers. Cosmetic - the simulation's bolt is where it was. SI -> the bolt,
+; (AX, BX) = its x and y; keeps the rest.
+fl_gun:
+    test byte [si + FSB_flags], 1
+    jnz .x
+    push cx
+    mov cx, si
+    sub cx, FS_bolt
+    test cl, 2                      ; slots 0, 18, 36, 54: every other one
+    pop cx
+    jnz .l
+    add ax, FL_GUNX * 2
+.l:
+    sub ax, FL_GUNX
+    sub bx, FL_GUNY
+.x:
+    ret
+
+; fl_bline - a line from (AX, BX) to (SC_tx, SC_ty) in ink CX, when the
+; packet has room. ES:DI -> the next line. Keeps BX, CX.
+fl_bline:
+    cmp word [SC_nl], RRSC_MAXLINE
+    jae .x
+    mov [es:di], ax
+    mov [es:di + 2], bx
+    mov ax, [SC_tx]
+    mov [es:di + 4], ax
+    mov ax, [SC_ty]
+    mov [es:di + 6], ax
+    mov [es:di + 8], cx
+    add di, RRSC_LINESZ
+    inc word [SC_nl]
+.x:
+    ret
 
 ; fl_proj - a sim-frame point (AX, BX, CX = x, y up, z; half-metres) -> the
 ; view pixel (AX, BX), or CF = 1 when it is behind, too wide or off the view.
