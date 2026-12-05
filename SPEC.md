@@ -87932,6 +87932,15 @@ carries no hole at all, because the bytes stopped existing at assembly time.
 
 ### 39.28 `tests/vbeprobe` — asking the machine, not the datasheet
 
+**Status, 2026-12-05: §39.28 and §39.29 are a RECORD, not a description of
+this tree.** They read in the present tense and report field results off a
+Toshiba Satellite 4025CDT, but none of the code they name is here - no
+`tests/vbeprobe`, `tests/vbeset`, `VBE.DRV`, `vbe_bank`, `VBEDIAG=1` or
+`make vbebox` - and no commit in any branch this fork can fetch adds it; the
+text arrived inside a squash. Planar 16-colour SVGA modes are refused by
+`VESA.DRV`'s filter today (§120.2.2). Whether that work is merged is an owner
+decision recorded in docs/plans/VIDEO-COMPLETE-PLAN.md (M5).
+
 Whether os8088 could ever run above 640x480 is a question about a *particular
 BIOS on a particular card*, and no amount of reading settles it: cards that
 advertise VESA routinely implement the packed 256-colour modes and skip the
@@ -243316,11 +243325,11 @@ path.
 
 On an XT the macro costs one compare and one taken short jump — the same
 shape and the same price as `GFXDISP`'s one-display case. On `kern_small` it
-expands to nothing (`VID_EXT` is defined for `KERN_BIG` only), and on
-`kern_mega` too: `[vx_ep]` is a real-mode seg:off that protected mode cannot
-far call and `VESA.DRV` keeps its state through CS, so that kernel has no
-`vesa_row` at all rather than one that faults on the first draw
-(KERN-MEGA-PLAN 14.67's second merge).
+expands to nothing (`VID_EXT` is defined for `KERN_BIG` only, which is
+`kern_big`, `kern_emu` and `kern_mega`). **`kern_mega` carries the hook**
+(§120.3.4): until KERN-MEGA-PLAN 14.115 it had no `vesa_row` at all, because
+`[vx_ep]` was a real-mode seg:off that protected mode cannot far call and
+`VESA.DRV` kept its state through CS; `VXV_PM` answered both.
 
 **The hook is the far call itself**, `call far [vx_ep]` with the selector
 byte after it, so the far return the call pushes IS the selector's address
