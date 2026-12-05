@@ -98516,6 +98516,19 @@ by height):
 - **640x200 CGA** — compact: one title/readout line, four inline bars,
   channel header, 10+10 rows.
 
+**A surface larger than 640x480 gets the VGA layout CENTRED** (VIDEO-COMPLETE
+round 2). `tui_track`'s fullscreen arm takes `OSAPI_FSX_SURF`'s rect; since
+120.16 a VESA desktop answers its own 1024x768 or 800x600, and the layout
+records are fixed designs (640 wide), so the first version drew the 640 panel
+at the surface's left edge, a second row-number gutter at x=608 and the band
+across the whole width. When the surface is both wider than 640 and taller
+than 480 the arm now takes a 640x480 box centred in it (origin moved by half
+the difference, `tui_vw`/`tui_vh`/`tui_cw`/`tui_ch` = 640/480); the real
+surface is kept in `tui_fsx/y/w/h` and `tui_draw_all` blacks the margin with
+`tui_fsclr` (four strips round the box, so no pixel is written twice). Any surface at or under 640x480 in either
+dimension (VGA, EGA, Hercules 720x348, CGA, 640x400) takes the unchanged
+path, so those adapters are byte-for-byte what they were.
+
 The pattern view is the deliverable — the four FT2 tells, in order: the
 black field cut by a **full-width current-row band** that rows scroll
 *through*; **hex row numbers on both edges** (left only on CGA);
