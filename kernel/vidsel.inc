@@ -2067,17 +2067,17 @@ vid_dual_ok:
     test byte [vid_avail], VID_A_VESA   ; packed display, not mode 12h
     jnz .out                    ; (SPEC.md 120.22). Asked FIRST: the VGA bit
 %endif                          ; is lit on the same card
-    mov al, VID_CGA             ; on the mono card: the colour one - and a VGA
-    test byte [vid_avail], VID_A_VGA    ; wears the CGA bit as well, so the VGA
-%ifdef GFX_VGA                          ; bit has to be asked about FIRST
-    jz .m                               ; ...and so does an MCGA, in its mode 11h
-    mov al, VID_VGA                     ; and not its mode 6 (SPEC.md 39.35.1)
-    ret
-.m:
-    test byte [vid_avail], VID_A_MCGA   ; a separate, adjacent test: extvesa's
-    jz .out                             ; VESA arm goes beside it
-    mov al, VID_MCGA
+%ifdef GFX_VGA                  ; on the mono card: the colour one - and a VGA
+    mov al, VID_VGA             ; wears the CGA bit as well, so the VGA bit
+    test byte [vid_avail], VID_A_VGA    ; has to be asked about FIRST
+    jnz .out                            ; ...and so does an MCGA, in its mode 11h
+    mov al, VID_MCGA                    ; and not its mode 6 (SPEC.md 39.35.1)
+    test byte [vid_avail], VID_A_MCGA   ; (each answer loaded ahead of its
+    jnz .out                            ; test, CGA last: vsp1, -1 a copy)
+    mov al, VID_CGA
 %else
+    mov al, VID_CGA
+    test byte [vid_avail], VID_A_VGA
     jz .out
     mov al, VID_VGA
 %endif

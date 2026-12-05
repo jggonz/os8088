@@ -1059,12 +1059,13 @@ ld_run_body_x:
     mov cx, es
 %ifdef KERN_MEGA
     xchg ax, cx                 ; (the region is its pair's DATA selector in
-    call COLD_SEG:mega_s2segc   ; protected mode, KERN-MEGA-MEMORY-PLAN MC7.4:
+    COLDCALL mega_s2segc        ; protected mode, KERN-MEGA-MEMORY-PLAN MC7.4:
     xchg ax, cx                 ; its real segment, a conventional claim's)
 %endif
     add ax, cx                  ; ...is where the body's segment starts
 %ifdef KERN_MEGA
-    call COLD_SEG:mega_oddsegc  ; off the identity grid: a selector for it
+    COLDCALL mega_oddsegc       ; off the identity grid: a selector for it
+                                ; (both `.cold`'s: COLDCALL, vsp1, -1 each)
 %endif
     pop cx
     sub cx, bx                  ; the body's length
@@ -1143,11 +1144,13 @@ ld_hisi:
                                 ; it is not at ld_start's head; step 7 sets DI
                                 ; itself. BX = the slot
     mov dl, bl
-    mov ax, [ld_base]
+    mov ax, es                  ; (ES = [ld_base] on entry, and banked for
+    push ax                     ; the free: vsp1, -3)
     call MEGA_SEL_CODE:mega_pkghif ; AX = the pair's data selector
+    pop dx                      ; (a pop: CF is still the call's)
     jc .out
-    mov dx, [ld_base]           ; the conventional claim goes back
-    call mem_free_x             ; (BX = the slot, its owner; AX kept)
+    call mem_free_x             ; the conventional claim goes back
+                                ; (BX = the slot, its owner; AX kept)
     mov [ld_base], ax
     mov es, ax
 .out:
