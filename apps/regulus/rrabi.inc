@@ -270,12 +270,19 @@ RRGF_FLIP       equ 1           ; presents by page flip (never set in Wave 0)
 RRD_NRECT       equ 0           ; db rectangles in RRD_RECT, 0..RRD_MAXRECT
 RRD_NDUST       equ 1           ; db single bytes in RRD_DUST, 0..RRD_MAXDUST
 RRD_RECT        equ 2           ; RRD_MAXRECT x (db xb, db y, db wb, db h)
-RRD_MAXRECT     equ 22          ; R3D: 11 slots x (this frame's, last frame's)
+RRD_MAXRECT     equ 22          ; R3D: 3 slots x (this frame's, last frame's)
 RRD_DUST        equ RRD_RECT + RRD_MAXRECT * 4      ; RRD_MAXDUST x (db xb, db y)
 RRD_MAXDUST     equ 80          ; R3D: 32 dust this frame + 32 last
+RRD_NLRECT      equ 250         ; db rectangles in RRD_LRECT, 0..RRD_MAXLRECT
 RR_COMP_PIX     equ 256         ; view row y starts at RR_COMP_PIX + y * RRG_VSTRIDE
-%if RRD_DUST + RRD_MAXDUST * 2 > RR_COMP_PIX
+RRD_LRECT       equ 0x3800      ; RRD_MAXLRECT x (db xb, db y, db wb, db h): the
+RRD_MAXLRECT    equ 128         ; lines' pieces, AFTER the pixels (R3D refuses a
+                                ; view whose pixels reach it)
+%if RRD_DUST + RRD_MAXDUST * 2 > RRD_NLRECT || RRD_NLRECT >= RR_COMP_PIX
  %error "rrabi: the dirty list runs into COMPOSE's pixels"
+%endif
+%if RRD_LRECT + RRD_MAXLRECT * 4 > RR_COMPOSE_KB * 1024
+ %error "rrabi: the lines' pieces run past COMPOSE"
 %endif
 
 ; --- the context block (RRH_CTX -> RRC_SIZE bytes, zeros in the image) -------

@@ -236,158 +236,174 @@ vid_lineoff:
 .x:
     ret
 
-; RRV_V_PRESENT - COMPOSE's dirty list to the card (rrabi.inc RRD_*). The list
-; is copied here first, so the copy loops run with DS = COMPOSE and read
-; nothing of ours through a segment override.
+; RRV_V_PRESENT - COMPOSE's dirty list to the card (rrabi.inc RRD_*): the
+; slots' rectangles, the lines' pieces (RRD_LRECT), the dust bytes. The copy
+; runs with DS = COMPOSE - the list is read where it lies - and VID's own
+; cells through CS (a module's CS is its DS). A rectangle costs its setup
+; once and a row loop picked by the card's interleave and the width's parity
+; (vid_rowt): the Hercules' four banks of 90 and the CGA's two of 80 step in
+; registers, anything else (VID's planar stub) goes through the row table.
 vid_present:
     cmp byte [G(RRG_MODE)], RRG_NOMODE
     je .out
-    mov dx, ds                      ; DX = home
-    mov bp, [rr_ctx + RRC_COMPOSE]  ; BP = COMPOSE
+    mov bl, [vid_fast]              ; the row loops: 0 generic, 2 CGA, 4 Herc
+    xor bh, bh
+    add bx, bx
+    mov ax, [vid_rowt + bx]
+    mov [vid_rowe], ax              ; even widths...
+    mov ax, [vid_rowt + 2 + bx]
+    mov [vid_rowo], ax              ; ...and odd
+    mov es, [G(RRG_VSEG)]
     push ds
-    pop es
-    mov di, vid_dl
-    mov ds, bp
-    xor si, si
-    mov cx, RRD_DUST / 2
-    rep movsw                       ; the counts and the rectangles
-    mov cl, [es:vid_dl + RRD_NDUST]
+    mov ds, [rr_ctx + RRC_COMPOSE]
+    mov bx, RRD_RECT
+    mov al, [RRD_NRECT]
+    cmp al, RRD_MAXRECT
+    jbe .r1
+    mov al, RRD_MAXRECT
+.r1:
+    call vid_rects
+    mov bx, RRD_LRECT
+    mov al, [RRD_NLRECT]
+    cmp al, RRD_MAXLRECT
+    jbe .r2
+    mov al, RRD_MAXLRECT
+.r2:
+    call vid_rects
+    mov cl, [RRD_NDUST]             ; the dust: single bytes
     cmp cl, RRD_MAXDUST
     jbe .nd
     mov cl, RRD_MAXDUST
 .nd:
     xor ch, ch
-    rep movsw                       ; ...and that many dust entries
-    mov ds, dx
-    mov es, [G(RRG_VSEG)]
-    mov al, [vid_dl + RRD_NRECT]
-    cmp al, RRD_MAXRECT
-    jbe .nr
-    mov al, RRD_MAXRECT
-.nr:
-    mov [vid_n], al
-    mov word [vid_p], vid_dl + RRD_RECT
-.rect:
-    cmp byte [vid_n], 0
-    je .dust
-    dec byte [vid_n]
-    mov bx, [vid_p]
-    add word [vid_p], 4
-    xor ah, ah
-    mov al, [bx]                    ; xb
-    mov [vid_xb], ax
-    mov al, [bx + 2]                ; wb
-    mov [vid_wb], ax
-    mov cx, [G(RRG_VSTRIDE)]
-    sub cx, ax
-    mov [vid_skip], cx
-    mov al, [bx + 3]                ; h
-    or al, al
-    jz .rect
-    mov [vid_h], ax
-    mov al, [bx + 1]                ; y
-    mov bx, ax
-    shl bx, 1
-    add bx, vid_rows                ; BX -> this row's card offset
-    mov si, [bx + (vid_crow - vid_rows)]
-    add si, [vid_xb]                ; SI = the rectangle in COMPOSE
-    mov dx, ds
-    cmp byte [vid_fast], 0
-    jne .fast
-.row:
-    mov di, [bx]
-    add di, [vid_xb]
-    mov cx, [vid_wb]
-    mov ds, bp
-    shr cx, 1
-    rep movsw
-    adc cx, cx
-    rep movsb
-    mov ds, dx
-    add si, [vid_skip]
-    inc bx
-    inc bx
-    dec word [vid_h]
-    jnz .row
-    jmp .rect
-; the fast present: DS = COMPOSE, every count in a register, the next card
-; line by the interleave's own arithmetic (a line in the last bank wraps to
-; the first bank's next line)
-.fast:
-    mov dx, [bx]
-    add dx, [vid_xb]                ; DX = the card offset of the first line
-    mov ax, [vid_wb]                ; AX = bytes a line
-    mov bx, [vid_h]                 ; BX = lines
-    mov bp, [vid_skip]              ; BP = COMPOSE's step to the next row
-    cmp byte [vid_fast], 4
-    push ds
-    mov ds, [rr_ctx + RRC_COMPOSE]
-    jne .c2
-.h4:
-    mov di, dx
-    mov cx, ax
-    shr cx, 1
-    rep movsw
-    adc cx, cx
-    rep movsb
-    add si, bp
-    add dx, 2000h
-    jns .h4k
-    sub dx, 8000h - 90
-.h4k:
-    dec bx
-    jnz .h4
-    jmp short .fx
-.c2:
-    mov di, dx
-    mov cx, ax
-    shr cx, 1
-    rep movsw
-    adc cx, cx
-    rep movsb
-    add si, bp
-    add dx, 2000h
-    cmp dx, 4000h
-    jb .c2k
-    sub dx, 4000h - 80
-.c2k:
-    dec bx
-    jnz .c2
-.fx:
-    pop ds
-    mov bp, [rr_ctx + RRC_COMPOSE]
-    jmp .rect
-.dust:
-    mov cl, [vid_dl + RRD_NDUST]
-    cmp cl, RRD_MAXDUST
-    jbe .dn
-    mov cl, RRD_MAXDUST
-.dn:
-    xor ch, ch
-    jcxz .out
-    mov si, vid_dl + RRD_DUST
+    jcxz .dx
+    mov si, RRD_DUST
 .d:
     lodsw                           ; AL = xb, AH = y
-    mov bl, al
+    mov bl, ah
     xor bh, bh
-    mov [vid_xb], bx
-    mov al, ah
-    xor ah, ah
-    mov bx, ax
     shl bx, 1
-    mov di, [vid_rows + bx]
-    add di, [vid_xb]
-    mov bx, [vid_crow + bx]
-    add bx, [vid_xb]
-    push ds
-    mov ds, bp
+    xor ah, ah
+    mov di, [cs:vid_rows + bx]
+    add di, ax
+    mov bx, [cs:vid_crow + bx]
+    add bx, ax
     mov al, [bx]
-    pop ds
     stosb
     loop .d
+.dx:
+    pop ds
 .out:
     clc
     retf
+
+; vid_rects - AL rectangles at DS:BX (db xb, y, wb, h) from COMPOSE (DS) to
+; the card (ES)
+vid_rects:
+    or al, al
+    jz .x
+    mov [cs:vid_n], al
+.r:
+    mov ax, [bx]                    ; AL = xb, AH = y
+    mov cx, [bx + 2]                ; CL = wb, CH = h
+    add bx, 4
+    or cl, cl
+    jz .nx
+    or ch, ch
+    jz .nx
+    push bx
+    mov bl, ah
+    xor bh, bh
+    shl bx, 1
+    xor ah, ah
+    mov si, [cs:vid_crow + bx]
+    add si, ax                      ; SI = the rectangle in COMPOSE
+    mov dx, [cs:vid_rows + bx]
+    add dx, ax                      ; DX = its first line on the card
+    mov [cs:vid_xb], ax
+    lea ax, [bx + vid_rows]
+    mov [cs:vid_p], ax              ; (the generic loop's row pointer)
+    mov bl, ch
+    xor bh, bh                      ; BX = lines
+    xor ch, ch
+    mov bp, [cs:G(RRG_VSTRIDE)]
+    sub bp, cx                      ; BP = COMPOSE's step to the next row
+    mov ax, cx
+    shr ax, 1                       ; AX = words a line
+    jc .odd
+    jmp [cs:vid_rowe]
+.odd:
+    jmp [cs:vid_rowo]
+.back:
+    pop bx
+.nx:
+    dec byte [cs:vid_n]
+    jnz vid_rects.r
+.x:
+    ret
+
+; the row loops: SI = COMPOSE, DX = the card line, AX = words a line (and a
+; byte more, odd), BX = lines, BP = COMPOSE's step
+%macro VROWH 1                      ; Hercules: banks of 2000h, 90 a line
+%%l:
+    mov di, dx
+    mov cx, ax
+    rep movsw
+ %if %1
+    movsb
+ %endif
+    add si, bp
+    add dx, 2000h
+    jns %%k
+    sub dx, 8000h - 90
+%%k:
+    dec bx
+    jnz %%l
+    jmp vid_rects.back
+%endmacro
+%macro VROWC 1                      ; CGA: banks of 2000h, 80 a line
+%%l:
+    mov di, dx
+    mov cx, ax
+    rep movsw
+ %if %1
+    movsb
+ %endif
+    add si, bp
+    add dx, 2000h
+    cmp dx, 4000h
+    jb %%k
+    sub dx, 4000h - 80
+%%k:
+    dec bx
+    jnz %%l
+    jmp vid_rects.back
+%endmacro
+%macro VROWG 1                      ; anything: the row table
+%%l:
+    push bx
+    mov di, [cs:vid_p]
+    mov di, [cs:di]
+    add di, [cs:vid_xb]
+    add word [cs:vid_p], 2
+    mov cx, ax
+    rep movsw
+ %if %1
+    movsb
+ %endif
+    add si, bp
+    pop bx
+    dec bx
+    jnz %%l
+    jmp vid_rects.back
+%endmacro
+vid_rge:    VROWG 0
+vid_rgo:    VROWG 1
+vid_rce:    VROWC 0
+vid_rco:    VROWC 1
+vid_rhe:    VROWH 0
+vid_rho:    VROWH 1
+vid_rowt:   dw vid_rge, vid_rgo, vid_rce, vid_rco, vid_rhe, vid_rho
 
 ; the geometry rows: db mode, db RRF_*, then RRG_VX..RRG_VXB as they lie in
 ; the record. START VALUES (the combat plan's 3.1; D3 tunes the Hercules row).
@@ -418,15 +434,15 @@ vid_bsh     equ vid_lmask + 2
 vid_n       equ vid_bsh + 1
 vid_p       equ vid_n + 1
 vid_xb      equ vid_p + 2
-vid_wb      equ vid_xb + 2
-vid_h       equ vid_wb + 2
-vid_skip    equ vid_h + 2
+vid_rowe    equ vid_xb + 2                  ; the present's row loops: even
+vid_rowo    equ vid_rowe + 2                ; widths, odd
+vid_skip    equ vid_rowo + 2
 vid_fast    equ vid_skip + 2                ; db 4 / 2: a fast present (vid_present)
 vid_rows    equ vid_fast + 2                ; VID_VH_MAX words
-vid_dl      equ vid_rows + VID_VH_MAX * 2   ; the dirty list, copied
+vid_dl      equ vid_rows + VID_VH_MAX * 2   ; (the cockpit's cells follow)
 %assign VB 0                                ; the cockpit's, after the list
 %macro VVAR 2
-%1 equ vid_dl + RR_COMP_PIX + VB
+%1 equ vid_dl + VB
  %assign VB VB + (%2)
 %endmacro
 VVAR vid_crow, VID_VH_MAX * 2   ; each view row's first byte in COMPOSE
@@ -493,5 +509,5 @@ VVAR vid_tz, RP_TEXTMAX         ; a label's (zero) cache
 VVAR vid_ic, RP_MAXINST * RP_CACHE
 VVAR vid_glyph, RR_GLYPH_BYTES  ; the kernel's 8x8 glyphs, 32..95
 VVAR vid_scan, 1408             ; the scanner's background (rrpanel SCAN_SAVE)
-VID_BSS     equ (vid_dl - rr_image_end) + RR_COMP_PIX + VB
+VID_BSS     equ (vid_dl - rr_image_end) + VB
     RR_MODULE_END VID_BSS

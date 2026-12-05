@@ -76,7 +76,7 @@ R3_MARGIN   equ 3                   ; rrrender BOX_MARGIN
 R3_MAXV     equ 20                  ; vertices a level may have (rrmodel BUDGET)
 R3_MAXE     equ 32                  ; edges a level may have (rrmodel MAX_EDGES)
 R3_NCM      equ 4                   ; rrrender NOCLAMP_MARGIN
-R3_NSLOT    equ 11                  ; rrrender NSLOT: backdrop, 2 objects, 8 lines
+R3_NSLOT    equ 3                   ; rrrender NSLOT: the backdrop, 2 objects
 R3_LVHDR    equ 10                  ; a level record's header (rrmodel)
 
 ; a projected vertex
@@ -269,6 +269,10 @@ r3_setgeom:
     mov byte [r3_pnln], 0
     mov word [r3_dkc], r3_dkA       ; the dust's double buffers
     mov word [r3_dkp], r3_dkB
+    mov word [r3_lpc], r3_lpA       ; ...and the lines'
+    mov word [r3_lpp], r3_lpB
+    mov word [r3_lnc], r3_lnA
+    mov word [r3_lnp], r3_lnB
     mov al, [G(RRG_FMT)]
     mov si, r3_fmts
 .f:
@@ -305,7 +309,13 @@ r3_setgeom:
     mov [r3_w32], ax                ; rrrender dust_consts W32 = w * 32
     shl ax, 1
     mov [r3_w64], ax
+    mov ax, [r3_h]                  ; the pixels end before the lines'
+    mul word [r3_stride]            ; pieces (and a word erase's odd byte)
+    add ax, RR_COMP_PIX
+    cmp ax, RRD_LRECT - 2
+    ja .no
     mov ax, [r3_h]
+    mov cl, 3
     shl ax, cl
     mov [r3_h8], ax
     shl ax, 1
@@ -559,7 +569,7 @@ r3_draw:
     mov [r3_ord], bx
 .bd:
     call r3_bdprep                  ; the backdrop's box: slot 0
-    call r3_lnprep                  ; the lines' boxes: slots 3..10
+    call r3_lnprep                  ; the lines
 r3_t_dust:                          ; --- the dust, advanced in SCENE ----------
     call r3_dstep
 r3_t_erase:                         ; --- last frame's dust and boxes ----------
@@ -1637,23 +1647,44 @@ r3_erase:
     add si, R3_DKSZ
     loop .d
 .b:
-    mov si, r3_prv
-    mov cl, [r3_pnln]               ; the backdrop, the objects, last frame's lines
-    xor ch, ch
-    add cx, 3
-.s:
-    cmp byte [si + 3], 0
-    je .n
-    push cx
+    mov si, r3_prv                  ; the backdrop, the objects
     call r3_fillbox
-    pop cx
-.n:
     add si, 4
-    loop .s
+    call r3_fillbox
+    add si, 4
+    call r3_fillbox
+    mov cl, [r3_pnln]               ; last frame's lines' pieces
+    xor ch, ch
+    jcxz .x
+    mov bx, [r3_lnp]
+    mov si, [r3_lpp]
+.l:
+    push cx
+    push si
+    mov cl, [bx]
+.p:
+    call r3_fillbox
+    add si, 4
+    dec cl
+    jnz .p
+    pop si
+    add si, R3_LMAXP * 4
+    inc bx
+    pop cx
+    loop .l
+.x:
     ret
 
-; r3_fillbox - SI -> a box (x0 byte, row0, x1 byte, row1) to black. Keeps SI.
+; r3_fillbox - SI -> a box (x0 byte, row0, x1 byte, row1) to black, or none
+; (row1 0). Keeps SI, BX, CL. Whole WORDS: a box of an odd width blacks the
+; byte after it too, which is harmless - after the erase every byte of
+; COMPOSE is black (everything drawn is inside a box, a piece or a dust
+; record, rrrender's proofs) - so it only skips the odd byte's REP STOSB.
 r3_fillbox:
+    cmp byte [si + 3], 0
+    je .x
+    push bx
+    push cx
     mov al, [si + 1]
     xor ah, ah
     shl ax, 1
@@ -1665,23 +1696,26 @@ r3_fillbox:
     mov al, [si + 2]
     sub al, bl
     xor ah, ah
-    mov bx, ax                      ; BX = bytes a row
+    inc ax
+    shr ax, 1
+    mov bx, ax                      ; BX = words a row
     mov dx, [r3_stride]
+    sub dx, ax
     sub dx, ax                      ; DX = the step to the next row
-    mov al, [si + 3]
-    sub al, [si + 1]
-    xor ah, ah
-    mov bp, ax                      ; BP = rows
+    mov cl, [si + 3]
+    sub cl, [si + 1]
+    xor ch, ch
+    mov bp, cx                      ; BP = rows
     xor ax, ax
 .row:
     mov cx, bx
-    shr cx, 1
     rep stosw
-    adc cx, cx
-    rep stosb
     add di, dx
     dec bp
     jnz .row
+    pop cx
+    pop bx
+.x:
     ret
 
 ; r3_pxbox - rrrender.px_box: AX = x0, BX = row0, CX = x1, DX = row1 (view
@@ -2626,9 +2660,15 @@ r3_span:
     jmp short .t
 
 ; =============================================================================
-; Lines (COMBAT-PLAN 4.13, rrrender.line): r3_lnprep puts each line's box in
-; its slot (3 + its index); r3_lndraw draws them, last, in the DOT colour.
+; Lines (COMBAT-PLAN 4.13, rrrender.line): r3_lnprep counts them; r3_lndraw
+; draws them, last, in the DOT colour, and keeps each one's PIECES
+; (rrrender.line_pieces) at [r3_lpc]: R3_LMAXP boxes a line, the count at
+; [r3_lnc]. The walk records its boundary points (every K-th step and the
+; last) at r3_lbpt as it goes; the horizontal and vertical fast paths reckon
+; theirs (r3_lbhv). A piece is two neighbouring points' box, px_box-clamped.
 ; =============================================================================
+R3_LMAXP    equ 8                   ; rrrender LINE_MAXPIECE
+R3_LPIECE   equ 16                  ; rrrender LINE_PIECE
 r3_lnprep:
     mov al, [r3_sc + RRSC_NLINE]
     cmp al, RRSC_MAXLINE
@@ -2636,20 +2676,44 @@ r3_lnprep:
     mov al, RRSC_MAXLINE
 .n:
     mov [r3_nln], al
-    mov ah, al                      ; slots this frame or last may hold
-    cmp ah, [r3_pnln]
-    jae .m
-    mov ah, [r3_pnln]
-.m:
-    add ah, 3
-    mov [r3_nsl], ah
-    xor ah, ah
-    mov cx, ax
-    jcxz .x
-    mov si, r3_sc + RRSC_LINE
-    mov di, r3_cur + 12
+    ret
+
+r3_lndraw:
+    mov byte [r3_lki], 0
 .l:
-    push cx
+    mov al, [r3_lki]
+    cmp al, [r3_nln]
+    jb .go
+    ret
+.go:
+    mov ah, RRSC_LINESZ
+    mul ah
+    add ax, r3_sc + RRSC_LINE
+    mov si, ax
+    mov word [r3_lbq], r3_lbpt
+    mov bl, [si + 8]
+    xor bh, bh
+    mov al, [r3_dsol + bx]
+    mov [r3_lsol], al
+    mov ax, [si]
+    mov bx, [si + 2]
+    mov cx, [si + 4]
+    mov dx, [si + 6]
+    call r3_line
+    mov bl, [r3_lki]                ; DI -> line k's boxes, BX -> its count
+    xor bh, bh
+    mov di, bx
+    mov cl, 5
+    shl di, cl
+    add di, [r3_lpc]
+    add bx, [r3_lnc]
+    mov byte [bx], 0
+    mov [r3_lnq], bx
+    mov si, r3_lbpt
+.pc:
+    xor ax, ax
+    mov [di], ax
+    mov [di + 2], ax
     mov ax, [si]                    ; x: min .. max + 1
     mov cx, [si + 4]
     cmp ax, cx
@@ -2665,43 +2729,111 @@ r3_lnprep:
 .b:
     inc dx
     call r3_pxbox
-    add si, RRSC_LINESZ
+    mov bx, [r3_lnq]
+    inc byte [bx]
+    add si, 4
     add di, 4
-    pop cx
-    loop .l
-.x:
+    lea ax, [si + 4]
+    cmp ax, [r3_lbq]
+    jb .pc
+    inc byte [r3_lki]
+    jmp .l
+
+; r3_lkof - CX = a walk's steps -> [r3_lk] = max(R3_LPIECE, ceil(CX / 8)).
+; Keeps every register but AX.
+r3_lkof:
+    mov ax, cx
+    add ax, R3_LMAXP - 1
+    shr ax, 1
+    shr ax, 1
+    shr ax, 1
+    cmp ax, R3_LPIECE
+    jae .k
+    mov ax, R3_LPIECE
+.k:
+    mov [r3_lk], ax
     ret
 
-r3_lndraw:
-    mov cl, [r3_nln]
-    xor ch, ch
-    jcxz .x
-    mov si, r3_sc + RRSC_LINE
-.l:
+; r3_lbhv - a horizontal or vertical line's boundary points, reckoned: AX =
+; x0, BX = y0, CX = x1, DX = y1 (kept, with every other register) -> r3_lbpt.
+r3_lbhv:
+    push ax
+    push bx
     push cx
+    push dx
     push si
-    mov bl, [si + 8]
-    xor bh, bh
-    mov al, [r3_dsol + bx]
-    mov [r3_lsol], al
-    mov ax, [si]
-    mov bx, [si + 2]
-    mov cx, [si + 4]
-    mov dx, [si + 6]
-    call r3_line
+    push di
+    push bp
+    mov [r3_lex], cx                ; the end, last
+    mov [r3_ley], dx
+    mov di, [r3_lbq]
+    mov [di], ax                    ; the start
+    mov [di + 2], bx
+    add di, 4
+    xor bp, bp                      ; BP = 0: along x, else along y
+    cmp bx, dx
+    je .h
+    inc bp
+    xchg ax, bx                     ; along y: AX = y0, BX = x (fixed),
+    mov cx, dx                      ; CX = y1
+    jmp short .g
+.h:
+    mov bx, dx                      ; along x: AX = x0, BX = y, CX = x1
+.g:
+    mov si, ax                      ; SI = the position
+    sub cx, ax                      ; CX = steps, DX = the direction
+    mov dx, 1
+    jge .d
+    neg cx
+    neg dx
+.d:
+    call r3_lkof
+.l:
+    cmp cx, [r3_lk]                 ; the end inside the next K steps?
+    jbe .e
+    sub cx, [r3_lk]
+    or dx, dx
+    js .m
+    add si, [r3_lk]
+    jmp short .p
+.m:
+    sub si, [r3_lk]
+.p:
+    or bp, bp
+    jnz .py
+    mov [di], si
+    mov [di + 2], bx
+    jmp short .q
+.py:
+    mov [di], bx
+    mov [di + 2], si
+.q:
+    add di, 4
+    jmp short .l
+.e:
+    mov ax, [r3_lex]
+    mov [di], ax
+    mov ax, [r3_ley]
+    mov [di + 2], ax
+    add di, 4
+    mov [r3_lbq], di
+    pop bp
+    pop di
     pop si
-    add si, RRSC_LINESZ
+    pop dx
     pop cx
-    loop .l
-.x:
+    pop bx
+    pop ax
     ret
 
 ; r3_line - (AX, BX) to (CX, DX), every pixel of the walk that is in the view
-; set to the solid byte [r3_lsol] (rrrender.line). A row is a span, a column
-; a strip; the rest is Bresenham, err from major >> 1. ES = COMPOSE.
+; set to the solid byte [r3_lsol] (rrrender.line), and its boundary points
+; recorded. A row is a span, a column a strip; the rest is Bresenham, err
+; from major >> 1. ES = COMPOSE.
 r3_line:
     cmp bx, dx
     jne .nh
+    call r3_lbhv
     cmp ax, cx                      ; horizontal: a span of the solid colour
     jle .h1
     xchg ax, cx
@@ -2718,6 +2850,7 @@ r3_line:
 .nh:
     cmp ax, cx
     jne .gen
+    call r3_lbhv
     cmp ax, [r3_w]                  ; vertical: one pixel a row
     jae .x
     cmp bx, dx
@@ -2780,7 +2913,9 @@ r3_line:
     cmp cx, dx
     jae .g3
     or bl, 4                        ; y major
+    mov cx, dx
 .g3:
+    call r3_lkof                    ; (CX = the steps)
     cmp byte [r3_bpp], 1
     je .g4
     or bl, 8                        ; 2 bits a pixel
@@ -2802,7 +2937,9 @@ r3_line:
     mov bl, [r3_lsol]               ; BL = the colour
     jmp [r3_lwp]
 
-; the walks: (x major, y major) x (right, left) x (1, 2 bits a pixel).
+; the walks: (x major, y major) x (right, left) x (1, 2 bits a pixel), in
+; chunks of [r3_lk] steps with a boundary point recorded at each chunk's
+; start and the walk's end (rrrender.line_pieces).
 ; In: SI = x, BP = y, DI = the byte, AH = the pixel, BL = the colour.
 %macro R3XSTEP 2                    ; one pixel in x: %1 bits a pixel, %2 +-1
  %if %2 > 0
@@ -2830,12 +2967,33 @@ r3_line:
     xor [es:di], al
 %%n:
 %endmacro
+%macro R3BND 0                      ; a boundary point: (SI, BP)
+    push di
+    mov di, [r3_lbq]
+    mov [di], si
+    mov [di + 2], bp
+    add di, 4
+    mov [r3_lbq], di
+    pop di
+%endmacro
+%macro R3CHUNK 1                    ; %1 = the walk's steps: CX = this chunk's
+    R3BND
+    mov cx, [r3_lk]
+    cmp cx, [r3_lrem]
+    jbe %%c
+    mov cx, [r3_lrem]
+%%c:
+    sub [r3_lrem], cx
+%endmacro
 %macro R3WALKX 3                    ; x major
 %1:
     mov cx, [r3_ldx]
+    mov [r3_lrem], cx
     mov dx, cx
     shr dx, 1
-    inc cx
+.ch:
+    R3CHUNK 0
+    jcxz .e
 .l:
     R3PLOT
     sub dx, [r3_ldy]
@@ -2846,14 +3004,22 @@ r3_line:
 .k:
     R3XSTEP %2, %3
     loop .l
+    cmp word [r3_lrem], 0
+    jne .ch
+.e:
+    R3PLOT                          ; the last point
+    R3BND
     ret
 %endmacro
 %macro R3WALKY 3                    ; y major
 %1:
     mov cx, [r3_ldy]
+    mov [r3_lrem], cx
     mov dx, cx
     shr dx, 1
-    inc cx
+.ch:
+    R3CHUNK 0
+    jcxz .e
 .l:
     R3PLOT
     sub dx, [r3_ldx]
@@ -2864,6 +3030,11 @@ r3_line:
     add bp, [r3_lsy]
     add di, [r3_lst]
     loop .l
+    cmp word [r3_lrem], 0
+    jne .ch
+.e:
+    R3PLOT
+    R3BND
     ret
 %endmacro
     R3WALKX r3_lw0, 1, 1
@@ -2877,23 +3048,144 @@ r3_line:
 r3_lwalk:   dw r3_lw0, r3_lw1, r3_lw2, r3_lw3, r3_lw4, r3_lw5, r3_lw6, r3_lw7
 
 ; =============================================================================
-; r3_dirty - rrrender.dirty_list: slot by slot, this frame's box and last
-; frame's - their union when both exist and touch, else this frame's then
-; last frame's - then this frame's dust bytes and last frame's; this frame's
-; boxes and dust become last frame's. ES = COMPOSE.
+; r3_dirty - rrrender.dirty_list and line_dirty: slot by slot (the
+; backdrop, the objects), then line by line and piece by piece, this frame's
+; box and last frame's - their union when both exist and touch, else this
+; frame's then last frame's (r3_pair) - then this frame's dust bytes and last
+; frame's; this frame's boxes, pieces and dust become last frame's.
+; ES = COMPOSE.
 ; =============================================================================
 r3_dirty:
     mov di, RRD_RECT
-    xor dx, dx                      ; DL = rectangles, DH = dust bytes
+    xor dx, dx                      ; DL = rectangles
     mov si, r3_cur
     mov bx, r3_prv
-    mov cl, [r3_nsl]                ; (slots past both frames' lines are empty)
+    call r3_pair
+    add si, 4
+    add bx, 4
+    call r3_pair
+    add si, 4
+    add bx, 4
+    call r3_pair
+    mov [es:RRD_NRECT], dl
+    ; the lines' pieces
+    mov di, RRD_LRECT
+    xor dx, dx
+    mov al, [r3_nln]                ; lines either frame drew
+    cmp al, [r3_pnln]
+    jae .m
+    mov al, [r3_pnln]
+.m:
+    xor ah, ah
+    mov [r3_lki], ax                ; (lki: lines left, high byte: k)
+    or al, al
+    jz .ld
+    xor bp, bp                      ; BP = k * 32
+.k:
+    mov bx, bp                      ; this frame's count, last frame's
+    mov cl, 5
+    shr bx, cl
+    xor cx, cx
+    cmp bl, [r3_nln]
+    jae .k1
+    push bx
+    add bx, [r3_lnc]
+    mov cl, [bx]
+    pop bx
+.k1:
+    cmp bl, [r3_pnln]
+    jae .k2
+    add bx, [r3_lnp]
+    mov ch, [bx]
+.k2:
+    mov [r3_lca], cx
+    xor ax, ax                      ; AL = j
+.j:
+    cmp al, [r3_lca]
+    jb .ja
+    cmp al, [r3_lca + 1]
+    jae .kn
+.ja:
+    push ax
+    xor ah, ah
+    shl ax, 1
+    shl ax, 1
+    add ax, bp
+    mov si, r3_zbox                 ; this frame's piece j, or none
+    mov bx, si
+    pop cx
+    push cx
+    cmp cl, [r3_lca]
+    jae .j1
+    mov si, ax
+    add si, [r3_lpc]
+.j1:
+    cmp cl, [r3_lca + 1]
+    jae .j2
+    mov bx, ax
+    add bx, [r3_lpp]
+.j2:
+    call r3_pair
+    pop ax
+    inc al
+    jmp short .j
+.kn:
+    add bp, R3_LMAXP * 4
+    dec byte [r3_lki]
+    jnz .k
+.ld:
+    mov [es:RRD_NLRECT], dl
+    mov di, RRD_DUST                ; the dust: this frame's, last frame's
+    mov si, [r3_dkc]
+    mov cl, [r3_ndc]
     xor ch, ch
-.s:
+    call r3_dlist
+    mov si, [r3_dkp]
+    mov cl, [r3_ndp]
+    call r3_dlist
+    mov al, [r3_ndc]
+    add al, [r3_ndp]
+    mov [es:RRD_NDUST], al
+    push ds                         ; this frame's -> last frame's
+    pop es
+    mov si, r3_cur
+    mov di, r3_prv
+    mov cx, 3 * 2
+    rep movsw
+    mov al, [r3_nln]
+    mov [r3_pnln], al
+    mov al, [r3_ndc]
+    mov [r3_ndp], al
+    mov ax, [r3_dkc]                ; (the double buffers trade places)
+    xchg ax, [r3_dkp]
+    mov [r3_dkc], ax
+    mov ax, [r3_lpc]
+    xchg ax, [r3_lpp]
+    mov [r3_lpc], ax
+    mov ax, [r3_lnc]
+    xchg ax, [r3_lnp]
+    mov [r3_lnc], ax
+    ret
+
+; r3_dlist - CX dust records at SI: their (x byte, row) to ES:DI
+r3_dlist:
+    jcxz .x
+.l:
+    mov ax, [si + 4]
+    stosw
+    add si, R3_DKSZ
+    loop .l
+.x:
+    ret
+
+; r3_pair - SI -> this frame's box, BX -> last frame's (row1 0: none): their
+; union when both exist and touch, else this frame's then last frame's, to
+; ES:DI as (x0, y0, x1 - x0, y1 - y0); DL += each. Keeps SI, BX.
+r3_pair:
     cmp byte [si + 3], 0
     je .bonly
     cmp byte [bx + 3], 0
-    je .aonly
+    je r3_put
     mov al, [si]                    ; a[0] <= b[2], b[0] <= a[2],
     cmp al, [bx + 2]                ; a[1] <= b[3], b[1] <= a[3]
     ja .both
@@ -2915,7 +3207,8 @@ r3_dirty:
     jbe .u1
     mov ah, [bx + 1]
 .u1:
-    mov [r3_u], ax
+    stosw
+    mov cx, ax
     mov ax, [si + 2]
     cmp al, [bx + 2]
     jae .u2
@@ -2925,69 +3218,19 @@ r3_dirty:
     jae .u3
     mov ah, [bx + 3]
 .u3:
-    mov [r3_u + 2], ax
-    push si
-    mov si, r3_u
-    call r3_put
-    pop si
-    jmp short .nx
+    sub al, cl
+    sub ah, ch
+    stosw
+    inc dl
+    ret
 .both:
     call r3_put
-    xchg si, bx
-    call r3_put
-    xchg si, bx
-    jmp short .nx
-.aonly:
-    call r3_put
-    jmp short .nx
 .bonly:
     cmp byte [bx + 3], 0
-    je .nx
+    je .x
     xchg si, bx
     call r3_put
     xchg si, bx
-.nx:
-    add si, 4
-    add bx, 4
-    dec cx
-    jz .sd
-    jmp .s
-.sd:
-    mov [es:RRD_NRECT], dl
-    mov di, RRD_DUST                ; the dust: this frame's, last frame's
-    mov si, [r3_dkc]
-    mov cl, [r3_ndc]
-    xor ch, ch
-    call r3_dlist
-    mov si, [r3_dkp]
-    mov cl, [r3_ndp]
-    call r3_dlist
-    mov al, [r3_ndc]
-    add al, [r3_ndp]
-    mov [es:RRD_NDUST], al
-    push ds                         ; this frame's -> last frame's
-    pop es
-    mov si, r3_cur
-    mov di, r3_prv
-    mov cx, R3_NSLOT * 2
-    rep movsw
-    mov al, [r3_nln]
-    mov [r3_pnln], al
-    mov al, [r3_ndc]
-    mov [r3_ndp], al
-    mov ax, [r3_dkc]                ; (the dust's two buffers trade places)
-    xchg ax, [r3_dkp]
-    mov [r3_dkc], ax
-    ret
-
-; r3_dlist - CX dust records at SI: their (x byte, row) to ES:DI
-r3_dlist:
-    jcxz .x
-.l:
-    mov ax, [si + 4]
-    stosw
-    add si, R3_DKSZ
-    loop .l
 .x:
     ret
 
@@ -3132,6 +3375,7 @@ r3_patchv:  dw r3c_clip_patch, r3c_free_patch
 r3_mdl:     dw rrmdl_fighter, rrmdl_gunship, rrmdl_raider, rrmdl_station
 
 r3_conv:    db 0                    ; the models are converted (once a load)
+r3_zbox:    dw 0, 0                 ; no box (r3_dirty)
 r3_gen:     db 0
 
 %include "rrtables.inc"             ; GENERATED (build/rrgen/): tools/rrtables.py
@@ -3154,7 +3398,6 @@ R3VAR r3_ndp, 1                     ; dust drawn last frame
 R3VAR r3_ndc, 1                     ; ...and this frame
 R3VAR r3_nln, 1                     ; lines this frame
 R3VAR r3_pnln, 1                    ; ...and last frame
-R3VAR r3_nsl, 1                     ; slots either frame may hold
 R3VAR r3_bdk, 1                     ; the backdrop's kind
 R3VAR r3_bdn, 1                     ; ...and its blobs
 R3VAR r3_oi, 1
@@ -3266,7 +3509,6 @@ R3VAR r3_lsy, 2
 R3VAR r3_ldx, 2
 R3VAR r3_ldy, 2
 R3VAR r3_lpat, 4
-R3VAR r3_u, 4
 R3VAR r3_le, E_SIZE
 R3VAR r3_re, E_SIZE
 R3VAR r3_ord, 2 * RRSC_MAXOBJ
@@ -3292,6 +3534,23 @@ R3VAR r3_pink, 4                    ; the ink each core's sites hold (x2)
 R3VAR r3_dkA, R3_DKSZ * RRSC_MAXDUST ; the dust drawn (r3_dstep's records),
 R3VAR r3_dkB, R3_DKSZ * RRSC_MAXDUST ; this frame's and last (swapped)
 R3VAR r3_dkc, 2
+R3VAR r3_lpA, R3_LMAXP * 4 * RRSC_MAXLINE ; the lines' pieces, this frame's and
+R3VAR r3_lpB, R3_LMAXP * 4 * RRSC_MAXLINE ; last (swapped): 8 boxes a line
+R3VAR r3_lnA, RRSC_MAXLINE          ; ...and how many each line has
+R3VAR r3_lnB, RRSC_MAXLINE
+R3VAR r3_lpc, 2
+R3VAR r3_lpp, 2
+R3VAR r3_lnc, 2
+R3VAR r3_lnp, 2
+R3VAR r3_lbpt, 4 * (R3_LMAXP + 1)  ; a line's boundary points, as it is walked
+R3VAR r3_lbq, 2
+R3VAR r3_lk, 2                      ; ...its steps a piece
+R3VAR r3_lrem, 2                    ; ...and steps left
+R3VAR r3_lki, 2
+R3VAR r3_lnq, 2
+R3VAR r3_lca, 2
+R3VAR r3_lex, 2
+R3VAR r3_ley, 2
 R3VAR r3_dkp, 2
 R3VAR r3_hw, 2 * R3_HWMAX           ; a disc's half-widths by k
 R3VAR r3_dsol, RR_NMAT * 8          ; each ink's dot colour as a solid byte

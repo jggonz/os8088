@@ -44,8 +44,9 @@ Output (Frame)
             stride w/2
     spans   [(row, x0, x1, colour_or_ink)] every span written, in order
     dirty   [(xbyte0, row0, xbyte1, row1)] byte-aligned rectangles, exclusive
-            ends, at most 22 (dirty_list); plus `dots`: [(row, xbyte)], this
-            frame's dust then last frame's
+            ends: the backdrop's and the objects' (dirty_list, at most 6);
+            `ldirty` the lines' pieces (line_dirty, at most 128); plus `dots`:
+            [(row, xbyte)], this frame's dust then last frame's
 """
 import argparse
 import json
@@ -61,7 +62,8 @@ import rrmodel as RM   # noqa: E402
 HERE = os.path.dirname(os.path.abspath(__file__))
 MODEL_DIR = os.path.join(HERE, "..", "apps", "regulus", "models")
 Z_MIN = 16             # an object or disc nearer than this along z is not drawn
-MAX_DIRTY = 22         # rrabi RRD_MAXRECT
+MAX_DIRTY = 6          # the slots' rectangles (rrabi RRD_MAXRECT holds 22)
+MAX_LDIRTY = 128       # the lines' pieces (rrabi RRD_MAXLRECT)
 
 _models = {}
 
@@ -548,6 +550,56 @@ def line_box(ln, g):
     return px_box(g, min(x0, x1), min(y0, y1), max(x0, x1) + 1, max(y0, y1) + 1)
 
 
+# A line's dirty region is not its box - a diagonal's box is mostly black, and
+# a shot's moves across the view, so last frame's and this frame's union is
+# larger still - but its PIECES: the walk of n = max(|dx|, |dy|) steps cut at
+# every K-th step, K = max(LINE_PIECE, ceil(n / LINE_MAXPIECE)). Piece j holds
+# steps jK .. min(jK + K, n), the boundary point in both, and its box is those
+# points' box: the walk is monotone in x and in y, so it is its two ends' box,
+# px_box-clamped (None: outside the view; it keeps its place in the list).
+# R3D records the boundary points as it walks, so a piece costs no extra walk.
+LINE_PIECE = 16
+LINE_MAXPIECE = 8
+
+
+def line_pieces(ln, g):
+    x0, y0, x1, y1 = ln[:4]
+    n = max(abs(x1 - x0), abs(y1 - y0))
+    k = max(LINE_PIECE, (n + LINE_MAXPIECE - 1) // LINE_MAXPIECE)
+    marks = set(range(0, n, k)) | {n}
+    pts = [p for i, p in enumerate(line_points(x0, y0, x1, y1)) if i in marks]
+    out = []
+    for (ax, ay), (bx, by) in zip(pts, pts[1:] or pts):
+        out.append(px_box(g, min(ax, bx), min(ay, by), max(ax, bx) + 1, max(ay, by) + 1))
+    return out
+
+
+def line_points(x0, y0, x1, y1):
+    """line()'s walk, point by point (every step, in the view or not)."""
+    dx, dy = abs(x1 - x0), abs(y1 - y0)
+    sx = 1 if x1 >= x0 else -1
+    sy = 1 if y1 >= y0 else -1
+    x, y = x0, y0
+    if dx >= dy:
+        err = dx >> 1
+        for _ in range(dx + 1):
+            yield x, y
+            err -= dy
+            if err < 0:
+                y += sy
+                err += dx
+            x += sx
+    else:
+        err = dy >> 1
+        for _ in range(dy + 1):
+            yield x, y
+            err -= dx
+            if err < 0:
+                x += sx
+                err += dy
+            y += sy
+
+
 # =====================================================================
 # Dust (COMBAT-PLAN 4.12): the classic screen-space star dust. Its state is
 # in the packet - (x, y) in 1/64 view pixel from the view's centre and a
@@ -653,24 +705,41 @@ def dust_pixel(p, g):
 # The frame
 # =====================================================================
 
-NSLOT = 3 + 8          # the backdrop, objects 0 and 1 (packet order), lines 0..7
+NSLOT = 3              # the backdrop, objects 0 and 1 (packet order)
 
 
 def _touch(a, b):
     return a[0] <= b[2] and b[0] <= a[2] and a[1] <= b[3] and b[1] <= a[3]
 
 
+def _pair(a, b):
+    """This frame's box and last frame's: their union when both exist and
+    touch, else this frame's then last frame's."""
+    if a and b and _touch(a, b):
+        return [(min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3]))]
+    return [r for r in (a, b) if r]
+
+
 def dirty_list(cur, prev):
-    """Slot by slot (backdrop, object 0, object 1, line 0..7): this frame's
-    box and last frame's; when both exist and touch, their union, else this
-    frame's then last frame's. At most 2 * NSLOT = 22 rectangles."""
+    """Slot by slot (backdrop, object 0, object 1): _pair of this frame's box
+    and last frame's. At most 6 rectangles (rrabi RRD_RECT)."""
     out = []
-    for s in range(NSLOT):
-        a, b = cur[s], prev[s] if prev else None
-        if a and b and _touch(a, b):
-            out.append((min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3])))
-        else:
-            out += [r for r in (a, b) if r]
+    for s in range(3):
+        out += _pair(cur[s], prev[s] if prev else None)
+    return out
+
+
+def line_dirty(cur, prev):
+    """Line by line (0..7), piece by piece (line_pieces): _pair of this
+    frame's piece j of line k and last frame's. At most 2 * 8 * 8 = 128
+    rectangles (rrabi RRD_LRECT)."""
+    out = []
+    prev = prev or []
+    for k in range(max(len(cur), len(prev))):
+        a = cur[k] if k < len(cur) else []
+        b = prev[k] if k < len(prev) else []
+        for j in range(max(len(a), len(b))):
+            out += _pair(a[j] if j < len(a) else None, b[j] if j < len(b) else None)
     return out
 
 
@@ -694,8 +763,7 @@ def render(scene, adapter, prev=None):
     if bd:
         slots[0] = backdrop_box(bd, g)
     lines = scene.get("lines", [])[:8]
-    for k, ln in enumerate(lines):
-        slots[3 + k] = line_box(ln, g)
+    lpieces = [line_pieces(ln, g) for ln in lines]
     # 1. dust, skipping pixels inside a live box (the backdrop's, the objects')
     p = fr.ppb
     live = [b for b in slots[:3] if b]
@@ -716,7 +784,9 @@ def render(scene, adapter, prev=None):
         x0, y0, x1, y1, m, s = ln
         line(fr, x0, y0, x1, y1, T.ink(_mat(m), s))
     fr.slots = slots
+    fr.lpieces = lpieces
     fr.dirty = dirty_list(slots, prev.slots if prev else None)
+    fr.ldirty = line_dirty(lpieces, prev.lpieces if prev else None)
     fr.dustdots = list(fr.dots)
     fr.dots = fr.dots + (prev.dustdots if prev else [])
     return fr
@@ -1061,9 +1131,9 @@ def selfcheck():
                     sc["lines"] = [[0, 0, 40, 17, "beam", 7]]
                     a = render(sc, ad)
                     b = render(sc, ad)
-                    assert a.buf == b.buf and a.dirty == b.dirty
+                    assert a.buf == b.buf and a.dirty == b.dirty and a.ldirty == b.ldirty
                     assert bbox(a) is not None
-                    assert len(a.dirty) <= MAX_DIRTY
+                    assert len(a.dirty) <= MAX_DIRTY and len(a.ldirty) <= MAX_LDIRTY
                     n += 1
     # 4. a mesh's box (mesh_box) holds every span it draws, at every range
     #    step's extremes, every sheet pose, every adapter, off every edge
@@ -1125,11 +1195,18 @@ def selfcheck():
                 ln[3] = ln[1]
             elif rnd_.random() < 0.2:
                 ln[2] = ln[0]
+            if rnd_.random() < 0.1:
+                ln[2] = ln[0] + rnd_.randint(-3, 3)
+                ln[3] = ln[1] + rnd_.randint(-3, 3)
             fr = Frame(g)
             line(fr, ln[0], ln[1], ln[2], ln[3], 80)
             bx = line_box(ln, g)
+            pcs = line_pieces(ln, g)
+            assert 1 <= len(pcs) <= LINE_MAXPIECE, (ln, len(pcs))
             for row, x0, x1, _ in fr.spans:
                 assert bx and bx[0] * fr.ppb <= x0 and x1 <= bx[2] * fr.ppb and bx[1] <= row < bx[3], (ln, bx)
+                assert any(p and p[0] * fr.ppb <= x0 and x1 <= p[2] * fr.ppb and p[1] <= row < p[3]
+                           for p in pcs), (ln, pcs, row, x0)
             nl += 1
         for kind in ("sun", "planet", "nebula"):
             for _ in range(60):
