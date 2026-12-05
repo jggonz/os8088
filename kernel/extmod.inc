@@ -787,14 +787,20 @@ ext_zarm:
     jb .r                       ; one display (a collapsed desktop): no latch
     push ax
     EXK wm_disp_of              ; AL = the centre's display
-    CSDO_ON
-    mov [CSEG wm_lf_disp], al
-    mov [CSEG wm_lf_win], bx
-    CSDO_OFF
+    call ext_lfset
     call ext_kind_of            ; (the target's kind: never a straddle's)
     call ext_knote              ; ...its kind against the one last sized for
     pop ax
 .r: ret
+
+; ext_lfset - arm wm_disp_now's memo: AL = the display, BX = the window. The
+; one CSDO run ext_zarm and ui_drag_size both spelt (kern_mega size pass 3)
+ext_lfset:
+    CSDO_ON
+    mov [CSEG wm_lf_disp], al
+    mov [CSEG wm_lf_win], bx
+    CSDO_OFF
+    ret
 
 ; ext_zoff - EXT_SPAN, BX = 0, CF = 1: the zoom is over. Spend the latch, then
 ; ask the window's kind afresh - the user state a restore put back may
@@ -925,10 +931,8 @@ ui_drag_size:
     push word [bx+W_Y]          ; because the snap below can move a window
     push word [bx+W_X]          ; that kept its size
     call wm_disp_now            ; **THE DISPLAY IS DECIDED ONCE, HERE** (SPEC.md
-    CSDO_ON
-    mov [CSEG wm_lf_disp], al   ; 39.16.4.2). Armed before the first question is
-    mov [CSEG wm_lf_win], bx    ; asked and spent at .fin, so the resize this
-    CSDO_OFF
+    call ext_lfset              ; 39.16.4.2). Armed before the first question is
+                                ; asked and spent at .fin, so the resize this
                                 ; routine applies cannot change the answer under
                                 ; the steps that follow it
     call ext_kind_of            ; the kind it stands on now (wm_kind_now's own

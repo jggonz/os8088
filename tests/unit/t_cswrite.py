@@ -359,6 +359,22 @@ def main():
                          "which only kern_mega would show" % (p, line, what))
         runs += sum(1 for _i, l, _w in code_lines if RUNON.match(l))
 
+    # A file that turns [CSEG x]'s `ds:` off on kern_mega (`%define CSEG`
+    # with nothing after it - kern_mega size pass 3) may not hold a BP-based
+    # [CSEG ...]: with no prefix that operand falls to SS, which assembles
+    # on every build and is wrong only on kern_mega
+    bare = re.compile(r"^\s*%define\s+CSEG\s*$")
+    cbp = re.compile(r"\[\s*CSEG\b[^\]]*\bbp\b", re.I)
+    for p in sources():
+        _lines, code_lines = walk(os.path.join(ROOT, p))
+        off = False
+        for i, l, _w in code_lines:
+            if bare.match(l):
+                off = True
+            elif off and cbp.search(l):
+                check(False, "%s:%d: a BP-based [CSEG ...] where this file "
+                             "defines CSEG empty - it falls to SS on kern_mega"
+                             % (p, i + 1))
     reg = registry()
     for p, sites in sorted(found.items()):
         w = sum(1 for s in sites if s[1] == "write")

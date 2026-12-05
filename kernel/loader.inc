@@ -242,20 +242,11 @@ ld_unreserve:
     jz .out
     call mem_free_owner_x
 %ifdef KERN_MEGA
-    push ax
-    mov ax, [ld_base]           ; a region placed ABOVE 1MB (ld_hi): its
-    call mem_ishiax
-    pop ax
-    jc .lo                      ; pair and pool block
-    push ax
     push dx
-    call ld_slot
-    mov dl, bl
-    mov ax, [ld_base]
-    call MEGA_SEL_CODE:mega_pkghifree
+    mov dx, bx                  ; a region placed ABOVE 1MB (ld_hi): its
+    call ld_slot                ; pair and pool block (BX = [ld_base] here;
+    call ld_hifree              ; ld_slot reads DI, still [ld_rec])
     pop dx
-    pop ax
-.lo:
 %endif
     mov word [ld_base], 0
 .out:
@@ -798,10 +789,9 @@ ld_take:
                                     ; belonging to another disk
 %endif
 %ifdef OS88_FAT32
-    push ax                     ; BX:[dsk_ch], range-checked whole (19.12.3)
-    mov ax, bx
-    call dskw_clok
-    pop ax
+    xchg ax, bx                 ; BX:[dsk_ch], range-checked whole (19.12.3):
+    call dskw_clok              ; dskw_clok keeps AX, and `xchg` the flags
+    xchg ax, bx
     jc .bad
 %else
     cmp bx, 2                   ; mount already validated (SPEC.md 21 step 1 -
@@ -810,11 +800,8 @@ ld_take:
     jb .bad                     ; way: CF = 1 exactly when BX is past the
 %endif                          ; last, so the `jb` not taken IS CF = 0
 .clusok:                        ; (the REDIR arm's `je` too, and the FAT32
-    mov [ld_clus], bx           ; arm's `jc`): no `clc` (kernel size pass
-%ifdef OS88_FAT32               ; 21, -1)
-    push word [dsk_ch]
-    pop word [ld_clus+2]
-%endif
+                                ; arm's `jc`): no `clc` (kernel size pass
+                                ; 21, -1)
     xchg ax, bx                 ; ...AND IN AX: `.peek` takes the cluster (or
                                 ; the handle) from the register, and one byte
                                 ; does it - BX becomes the old AX, which is
@@ -822,7 +809,8 @@ ld_take:
                                 ; dskw_stat_x's attribute byte on the name
                                 ; one, and .peek writes BX on every arm
                                 ; before anything reads it
-    ret
+    CLU_ST ld_clus              ; ...and stored out of AX, the accumulator's
+    ret                         ; short form (msp3, -1)
 .bad:                           ; ld_hdr_size's two refusals ARE these, and
     jmp ld_hdr_size.bad         ; a near jmp to them is two bytes under a
 .big:                           ; second copy of each (size pass 10); they
@@ -1158,13 +1146,29 @@ ld_hisi:
     mov ax, [ld_base]
     call MEGA_SEL_CODE:mega_pkghif ; AX = the pair's data selector
     jc .out
-    push ax
     mov dx, [ld_base]           ; the conventional claim goes back
-    call mem_free_x             ; (BX = the slot, its owner)
-    pop ax
+    call mem_free_x             ; (BX = the slot, its owner; AX kept)
     mov [ld_base], ax
     mov es, ax
 .out:
+    ret
+
+; ld_hifree - DX = a package region's base, BL = its slot -> CF = 0 it was a
+; region ABOVE 1MB (ld_hi) and its pool block and pair are free; CF = 1 it is
+; a conventional claim, nothing done. Keeps every register. ld_unreserve's
+; and the re-home's one arm (kern_mega size pass 3)
+ld_hifree:
+    call mem_ishidx
+    jc .r
+    push dx
+    xchg ax, dx                 ; AX = the base
+    push dx
+    mov dl, bl
+    call MEGA_SEL_CODE:mega_pkghifree   ; clobbers nothing
+    pop ax
+    pop dx
+    clc
+.r:
     ret
 %endif
 
@@ -1752,18 +1756,13 @@ ld_start:
                                 ; and must not go with it. AX is still
                                 ; [ld_rehome]: both calls preserve it
 %ifdef KERN_MEGA
-    call mem_ishidx             ; A LOADER PLACED ABOVE 1MB (ld_hi) is a pool
-    jc .rhlo                    ; block and a code/data pair, not a mem_tab
-    push ax                     ; record: mem_free_x would find nothing, the
-    mov ax, dx                  ; carry was never read, and the block and two
-    mov dl, bl                  ; LDT entries leaked on every launch until
-    call MEGA_SEL_CODE:mega_pkghifree  ; ld_hi had no LDT left (KERN-MEGA-PLAN
-    pop ax                      ; 14.14). ld_unreserve's own arm, here
-    jmp short .rhfreed
-.rhlo:
-%endif
-    call mem_free_x
-.rhfreed:
+    call ld_hifree              ; A LOADER PLACED ABOVE 1MB (ld_hi) is a pool
+    jnc .rhfreed                ; block and a code/data pair, not a mem_tab
+%endif                          ; record: mem_free_x would find nothing, the
+    call mem_free_x             ; carry was never read, and the block and two
+.rhfreed:                       ; LDT entries leaked on every launch until ld_hi
+                                ; had no LDT left (KERN-MEGA-PLAN 14.14).
+                                ; ld_unreserve's own arm, shared (ld_hifree)
     mov word [ld_rehome], 0     ; ONCE, AND THIS IS THE INSTRUCTION THAT SAYS
                                 ; SO. The cell's own "already asked" test only
                                 ; stops a second CALL; without this the test

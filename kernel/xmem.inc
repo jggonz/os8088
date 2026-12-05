@@ -615,10 +615,11 @@ xm_copy:
                                 ; a pool claim moves, KERN-MEGA-PLAN 14.37)
     cmp byte [mega_on], 0       ; kern_mega in protected mode: ES is a
     je .rmes                    ; SELECTOR, and the base is its descriptor's -
-    push cx                     ; an OS88_HIGH region or an OS88_HIGHMEM
-    call MEGA_SEL_CODE:mega_selbasef           ; claim is above 1MB, where ES x 16 was
-    pop cx                      ; conventional memory nobody named (mx_copy
-    jmp short .esb              ; checks it is the caller's)
+                                ; an OS88_HIGH region or an OS88_HIGHMEM
+    call MEGA_SEL_CODE:mega_selbasef ; claim is above 1MB, where ES x 16 was
+                                ; conventional memory nobody named (mx_copy
+    jmp short .esb              ; checks it is the caller's). mega_selbase
+                                ; writes no CX (kern_mega size pass 3, -2)
 .rmes:
 %endif
     mov dx, 16                  ; SI being the offset now parked in BP. ONE

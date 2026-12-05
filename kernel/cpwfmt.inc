@@ -7,20 +7,11 @@
 ; they disagree with these numbers. Constants only: no code, no data, no
 ; section.
 
-; ---- header -----------------------------------------------------------------
-CWD_MAGIC    equ 'CW'          ; +0  dw, reads 'C','W'
-CWD_VERSION  equ 3           ; 3: no masks, a key colour an icon (size pass)
-CWD_H_MAGIC  equ 0             ; dw  'CW'
-CWD_H_VER    equ 2             ; db  CWD_VERSION
-CWD_H_N16    equ 3             ; db  16x16 icon count
-CWD_H_N32    equ 4             ; db  32x32 icon count
-CWD_H_NCAT   equ 5             ; db  catalog records
-CWD_H_OFF16  equ 6             ; dw  offset of the 16x16 block
-CWD_H_OFF32  equ 8             ; dw  offset of the 32x32 block
-CWD_H_OFFCAT equ 10            ; dw  offset of the catalog
-CWD_H_SIZE   equ 12            ; dw  the file's length
-CWD_H_STR    equ 14            ; dw  offset of the description string block
-CWD_HDR      equ 16
+; ---- no header ---------------------------------------------------------------
+; The file has none (kern_mega size pass 3): the module is assembled WITH it,
+; so every offset below is a constant of this file, and the one count the
+; code read from the old 16-byte header - the catalog's - became an empty
+; FILE after the last record. It starts with the icons' keys.
 
 ; ---- icons ------------------------------------------------------------------
 ; 4bpp packed, high nibble leftmost (SPEC.md 5.4), and NO MASK: each icon has
@@ -105,26 +96,26 @@ CWI32_WALL   equ 13            ; the Wallpaper page's header (SPEC.md 136.7)
 CWI32_N      equ 14
 
 ; ---- the blocks' offsets, fixed by the counts --------------------------------
-; The header carries them too (tools/cpwdat.py refuses a file where the two
-; differ), but the code is assembled WITH the assets now (SPEC.md 135.6), so
-; it reads them as constants and never through the header
-CWD_OFFKEY   equ CWD_HDR       ; db [CWI16_N + CWI32_N] the icons' keys
+; The code is assembled WITH the assets (SPEC.md 135.6), so it reads every
+; block at these constants; tools/cpwdat.py refuses a file that disagrees
+CWD_OFFKEY   equ 0             ; db [CWI16_N + CWI32_N] the icons' keys
 CWD_OFF32    equ CWD_OFFKEY + CWI16_N + CWI32_N    ; the 32x32s FIRST: the
 CWD_OFF16    equ CWD_OFF32 + CWI32_N * CWD_I32_SZ  ; module's file packs 107
 CWD_OFFCAT   equ CWD_OFF16 + CWI16_N * CWD_I16_SZ  ; bytes smaller that way
 
 ; ---- the driver catalog (SPEC.md 135.7) -------------------------------------
-CWD_CAT_SZ   equ 44            ; one fixed record per driver FILE (64 with
-                               ; 20 reserved bytes until driver size pass
-                               ; 2: the reader is assembled with the
-                               ; writer's numbers now, so a field is added
-                               ; by growing the record, and none is held)
+; Fixed records, one per driver FILE, then a 0 byte where the next one's FILE
+; would start, then the string block. A record's TEXT is the offset from the
+; file's start of its three NUL-terminated strings: the long name (<= 25),
+; description line 1 and line 2 (empty = none). kern_mega size pass 3: the
+; 44-byte records, their 26-byte name field and two offset words became 16
+; bytes and one word. The records stay FIXED so cpw_cat steps over one with
+; one add.
+CWD_CAT_SZ   equ 16
 CWD_C_FILE   equ 0             ; db [12]  8.3 name, NUL-padded: the key
 CWD_C_CAT    equ 12            ; db       CWC_*
 CWD_C_ICON   equ 13            ; db       16x16 slot (CWI16_*)
-CWD_C_LONG   equ 14            ; db [26]  long name, NUL-terminated, <= 25
-CWD_C_D1     equ 40            ; dw       offset (from file start) of line 1
-CWD_C_D2     equ 42            ; dw       ...line 2 (0 = none)
+CWD_C_TEXT   equ 14            ; dw       its strings, from the file's start
 CWD_DESC_MAX equ 46            ; a description line, characters, NUL-terminated
 
 CWC_UNK      equ 0

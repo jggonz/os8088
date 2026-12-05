@@ -856,7 +856,7 @@ dkx_px_hit:
     cmp dx, [dock_lc1]          ; a second monitor off the primary's strip
     jl .no                      ; (39.19.5) - the display bound the old test
     stc                         ; spelt out is the across test on any edge
-    jmp dkx_ret_dx
+    SKIPCY1                     ; (over the clc: CF = 1 just set)
 .no:
     clc                         ; SIGNED throughout: [dock_px1]/[dock_px2]
     jmp dkx_ret_dx                 ; carry the 07FFFh/08000h empty sentinel
@@ -977,8 +977,7 @@ dkx_rect_ab:                   ; ...and the arithmetic ALONE, for a caller
                                 ; dkx_draw_tile's frame, and dkx_mark_ab
     mov cx, ax
     add cx, DOCK_TILE_W-1
-    mov dx, bx
-    add dx, DOCK_TILE_H-1
+    lea dx, [bx+DOCK_TILE_H-1]  ; (no flag is an output here)
     ret
 
 ; -----------------------------------------------------------------------------
@@ -1077,9 +1076,7 @@ dkx_draw_tile:
 
     mov cx, ax                  ; icon at (left+4, top+2): 16x16 body, off the
     add cx, 4                   ; rect's own x1/y1, which gfx_frame gave back
-    mov dx, bx
-    inc dx
-    inc dx
+    lea dx, [bx+2]
     push si
     push cs
     call dkk_inst_icon_ptr          ; SI -> 64 bytes in OUR segment, staged if

@@ -36,6 +36,43 @@
 ; prompt is armed after `mod_need` succeeds and `fm_edit_end` drops the image
 ; when it ends. The strings it stages are resident, because they are data.
 ; =============================================================================
+; [CSEG x] carries NO prefix in this file on kern_mega (kern_mega size pass
+; 3): a CSDO or a CSDO_ON run has DS = the image already, which is a non-BP
+; operand's default, so kernel.asm's `ds:` was a 3Eh byte spent at every site.
+; Its one need is a BP base, which would fall to SS - this file has none, and
+; tests/unit/t_cswrite.py refuses one under this override. kernel.asm's
+; definition comes back at the foot of the file.
+%ifdef KERN_MEGA
+ %xdefine DOP_CSEGK CSEG
+ %define CSEG
+%endif
+
+; KSEGD sreg, src, slot, door - KSEG for a src this image loads at several
+; sites: on kern_mega a near call to a DOOR of DISKOPS.DRV's own (compress.inc,
+; beside KSEG's helpers), which is `push ax / mov ax, src / call the helper /
+; pop ax` written once - three bytes a site where KSEG's .modl arm is eight or
+; nine; elsewhere KSEG itself, the same `mov`. The door keeps every register
+; but the one it loads, and FLAGS, as KSEG does (kern_mega size pass 3)
+%macro KSEGD 4
+%ifdef KERN_MEGA
+    call %4
+%else
+    KSEG %1, %2, %3
+%endif
+%endmacro
+
+; KSEGX sreg, slot - `KSEG sreg, ax, slot` where AX is DEAD after it: on
+; kern_mega the helper's call alone, without the site's `push ax`/`pop ax`
+; (the helper clobbers AX, kernel.asm's KSEG saves it for the site); `mov
+; sreg, ax` elsewhere. Only where the next use of AX writes it - each site
+; says what does (kern_mega size pass 3; msp2/modcsdo DEFERRED 3)
+%macro KSEGX 2
+%ifdef KERN_MEGA
+    call ksg_ %+ %1 %+ _ %+ %2
+%else
+    mov %1, ax
+%endif
+%endmacro
 
 ; --- the error codes, indexed into fm_clotab (files.inc) ---------------------
 CERR_IO      equ 1              ; unrecoverable read or write
@@ -305,7 +342,7 @@ clo_disp_x:
     cmp dl, CLV_FREE            ; clo_start refuses a busy [clo_seg] as it
     ja .ladder                  ; always has
     push es
-    KSEG es, [clo_seg], MEGA_SEL_K4
+    KSEGD es, [clo_seg], MEGA_SEL_K4, ksg_es_clo
     cmp byte [es:CL_STEP], CLS_JOIN
     pop es
     jne .ladder
@@ -391,7 +428,7 @@ clo_start:
     jc .fail                    ; live and ES = it
     pop ax
     push ax
-    KSEG es, [clo_seg], MEGA_SEL_K4
+    KSEGD es, [clo_seg], MEGA_SEL_K4, ksg_es_clo
     mov [es:CL_MOK], ah         ; the caller's answer to "did it mount?", in
                                 ; the block rather than in a register: clo_geom
                                 ; is four pushes deep by the time it wants it
@@ -1397,7 +1434,7 @@ clo_key:
     push si
     push di
     push es
-    KSEG es, [clo_seg], MEGA_SEL_K4
+    KSEGD es, [clo_seg], MEGA_SEL_K4, ksg_es_clo
     cmp al, 27
     je .stop                    ; Esc, at every step and answered first
     mov dl, [es:CL_STEP]        ; the step, COUNTED DOWN: DL is dead past the
@@ -1602,7 +1639,7 @@ clo_saved:
     push di
     push es
     call clo_fnget              ; the box's answer, where the file API reads it
-    KSEG es, [clo_seg], MEGA_SEL_K4
+    KSEGD es, [clo_seg], MEGA_SEL_K4, ksg_es_clo
     mov byte [es:CL_END], 1     ; the TARGET is a file. CL_FOFF is still
                                 ; clo_plan's zero: only clo_imgrun moves it,
                                 ; and every way out of that ends the claim
@@ -1675,7 +1712,7 @@ clo_wimg:
     jc .fail                    ; claim and [clo_seg] live
     pop ax
     push ax
-    KSEG es, [clo_seg], MEGA_SEL_K4
+    KSEGD es, [clo_seg], MEGA_SEL_K4, ksg_es_clo
     mov ah, al
     mov [es:CL_SRC], ax         ; ...both, so clo_free and the verdict have a
     mov byte [es:CL_END], 2     ; volume to name either way
@@ -2828,13 +2865,14 @@ clo_x5:
     ret
 
 clo_cat:
-    mov al, [cs:si]
-    inc si
+    cld
+.c:
+    cs lodsb
     mov [di], al
     or al, al
     jz .done
     inc di
-    jmp short clo_cat
+    jmp short .c
 .done:
     ret
 
@@ -3118,14 +3156,26 @@ clo_unmnt:
                                 ; DESK_SVZ, which is DVOL_MAX, and FS_DRV is a
                                 ; volume; the range test here was a third)             ; BX = its row, ZF = 1 if it is an image's
     jne .not
+%ifdef KERN_MEGA
+    push ds                     ; ES = the kernel's DS, FIRST on kern_mega,
+    pop es                      ; so that one run holds both stores
+    CSDO_ON
+    mov [CSEG clo_mvol], al
+    mov ax, [es:bx+IMG_DVSEG]
+    mov [CSEG clo_mseg], ax
+    CSDO_OFF
+%else
     CSDO mov [CSEG clo_mvol], al
     mov ax, [bx+IMG_DVSEG]
     CSDO mov [CSEG clo_mseg], ax
+%endif
     mov [mem_pinimg], ax        ; held across clo_mhost's disk calls, which
                                 ; can claim (NO-PINNING-PLAN K2); clo_mfree
                                 ; lets go
+%ifndef KERN_MEGA
     push ds
     pop es                      ; ES = the kernel's DS...
+%endif
     mov si, IMG_M_NAME
     mov di, clo_fnbuf
     mov cx, 13
@@ -3625,3 +3675,6 @@ clo_drop:
                                 ; or to kernel.asm's far thunks.
 
 section .text
+%ifdef KERN_MEGA                ; kernel.asm's [CSEG x] again (the head's
+ %xdefine CSEG DOP_CSEGK        ; override)
+%endif

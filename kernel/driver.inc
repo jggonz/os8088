@@ -2296,20 +2296,16 @@ drv_status_x:
 ; loaded long after that stamp and could not have taken it.
 ; -----------------------------------------------------------------------------
 drv_errstg:
-    push bx
-    mov bl, al
-    xor bh, bh
-    shl bx, 1
-    mov si, [cs:bx+drv_errstr]
-    call cp_stage               ; SI = cp_sbuf
-    cmp bl, DRVE_DISK * 2
+    push ax
+    CPSTAGEN drv_errstr         ; SI = cp_sbuf (ctrl.inc; it spends AX)
+    pop ax
+    cmp al, DRVE_DISK
     jne .out
     push ax
     mov ax, [cp_s_nodrv]        ; 'A:' - letter and colon
     mov [cp_sbuf + DRV_E1L], ax
     pop ax
 .out:
-    pop bx
     ret
 
 drv_errstr:                     ; DRVE_* -> what the user is told
@@ -2800,9 +2796,10 @@ drv_blk_call_x:
     call drv_cls_fp_x             ; DI = &drv_fptr for that class
     jc .none
 %ifdef HMA_DRV
-    push word [di]              ; ...and the offset, which is not PKG_DISP for
-    pop word [drv_blkfp]        ; a driver in the HMA (drv_publish)
-%endif
+    mov ax, [di]                ; ...and the offset, which is not PKG_DISP for
+    mov [drv_blkfp], ax         ; a driver in the HMA (drv_publish): through
+%endif                          ; AX, spent and banked (kern_mega size pass 3,
+                                ; -1 against a push / pop)
     mov di, [di+2]              ; ...of which only the SEGMENT varies: the
     or di, di                   ; offset is always PKG_DISP, the three-byte
     jz .none                    ; dispatcher, and BP is the near proc it calls
@@ -2906,12 +2903,13 @@ drv_fs_hi:
     mov [dfh_buf], bx
     mov [dfh_h], ax
     mov [dfh_name], si
-    xor ax, ax
-    mov [dfh_done], ax
-    mov [dfh_done+2], ax
+    lea ax, [bp - FSV_WRITE]    ; [dfh_nf] = 0 exactly while a WRITE's first
+    mov [dfh_nf], al            ; call is still owed (the verb's low byte
+    xor ax, ax                  ; less WRITE's: 0 for WRITE, FEh/2/4 for
+    mov [dfh_done], ax          ; the other three) - so the empty-file test
+    mov [dfh_done+2], ax        ; below is one compare (kern_mega size pass 3)
     mov [dfh_off], ax           ; READ: from 0
     mov [dfh_off+2], ax
-    mov byte [dfh_first], 1
     cmp bp, FSV_APPEND
     jb .r32                     ; READ / WRITE: DI:CX bytes
     cmp bp, FSV_READAT
@@ -2933,19 +2931,16 @@ drv_fs_hi:
 .n:
     or cx, cx
     jnz .go
-    cmp word [dfh_verb], FSV_WRITE
-    jne .done                   ; nothing left - except a WRITE's first call,
-    cmp byte [dfh_first], 0     ; which makes the file even when it is empty
-    je .done
+    cmp byte [dfh_nf], 0        ; nothing left - except a WRITE's first call,
+    jne .done                   ; which makes the file even when it is empty
 .go:
     mov [dfh_n], cx
     mov bp, [dfh_verb]
-    cmp bp, FSV_WRITE
-    je .out
-    cmp bp, FSV_APPEND
-    jne .in
-.out:                           ; a write: the piece into the scratch first
-    push ds
+    test bp, 4                  ; THE VERB'S BIT 2 is the read: READ (6) and
+    jnz .in                     ; READAT (12) have it, WRITE (8) and APPEND
+                                ; (10) do not - one test for the two
+                                ; compares, here and twice below
+    push ds                     ; a write: the piece into the scratch first
     push es
     mov si, [dfh_buf]
     push ss
@@ -2959,8 +2954,8 @@ drv_fs_hi:
     mov cx, [dfh_n]
     mov si, [dfh_name]
     xor di, di                  ; (WRITE's DI:CX)
-    cmp byte [dfh_first], 0
-    jne .call                   ; WRITE's first piece is a WRITE...
+    cmp byte [dfh_nf], 0
+    je .call                    ; WRITE's first piece is a WRITE...
     mov bp, FSV_APPEND          ; ...and every later one an APPEND
     jmp short .call
 .in:
@@ -2973,12 +2968,10 @@ drv_fs_hi:
     mov bx, dsk_secbuf
     call drv_fs_call            ; (a LOW buffer: no recursion past this)
     jc .fail
-    mov byte [dfh_first], 0
+    mov byte [dfh_nf], 1        ; (no first call owed any more)
     mov cx, [dfh_n]
-    cmp word [dfh_verb], FSV_WRITE
-    je .adv
-    cmp word [dfh_verb], FSV_APPEND
-    je .adv
+    test byte [dfh_verb], 4
+    jz .adv                     ; a write: the whole piece went
     mov cx, ax                  ; a read: what it delivered (512 at most)
     jcxz .done
     push ds
@@ -3004,19 +2997,12 @@ drv_fs_hi:
     cmp cx, [dfh_n]
     jae .loop                   ; a short read is the file's end
 .done:
-    mov ax, [dfh_done]          ; the reads' DX:AX, and a write's own DX
-    mov dx, [dfh_done+2]        ; is what it was
-    cmp word [dfh_verb], FSV_WRITE
-    je .wdone
-    cmp word [dfh_verb], FSV_APPEND
-    jne .ok
-.wdone:
-    xor ax, ax
-    mov dx, [dfh_sel]
-.ok:
-    clc
-    jmp short .ret
-.fail:
+    mov ax, [dfh_done]          ; the reads' DX:AX...
+    mov dx, [dfh_done+2]
+    test byte [dfh_verb], 4     ; (CF = 0, and mov / xor keep it so)
+    jnz .ret
+    xor ax, ax                  ; ...and a write's AX = 0, its DX what it
+.fail:                          ; was - which a refusal answers too, CF = 1
     mov dx, [dfh_sel]
 .ret:
     pop bp
@@ -3036,7 +3022,7 @@ dfh_n       resw 1
 dfh_off     resw 2
 dfh_rem     resw 2
 dfh_done    resw 2
-dfh_first   resb 1
+dfh_nf      resb 1          ; 0 = a WRITE's first call is still owed
 section .cold
 %endif
 
@@ -4536,9 +4522,8 @@ drv_hi:
     cmp byte [mega_on], 0
     je .out
     test byte [es:DRV_H_DSV], 0x80
-    jz .out
-    call drv_hi_move
-.out:
+    jnz drv_hi_move             ; (a tail jump: drv_hi_move's ret is this
+.out:                           ; one's - kern_mega size pass 3, -3)
     ret
 
 ; drv_hi_move - BX = a row whose image (at ES, a conventional claim) may move
@@ -4552,10 +4537,9 @@ drv_hi_move:
     push ax
     push cx
     push dx
-    mov al, [es:DRV_H_BSSP]
-    xor ah, ah
-    mov cl, 4
-    shl ax, cl
+    mov al, [es:DRV_H_BSSP]     ; the bss's paragraphs x 16 by a byte mul
+    mov ah, 16                  ; (kern_mega size pass 3, -2)
+    mul ah
     add ax, [es:DRV_H_IMG]
     xchg ax, cx                 ; CX = image + bss, the bytes it runs in
     mov ax, es
@@ -4603,14 +4587,9 @@ drv_hi_ivt:
     push es
     push dx
     mov ax, es
-    call MEGA_SEL_CODE:mega_selbasef ; DX:AX = its base, below 1MB
-    mov cl, 4
-    shr ax, cl
-    mov cl, 12
-    shl dx, cl
-    or ax, dx                   ; AX = its paragraph
-    pop dx
-    push dx
+    KPARA                       ; AX = its paragraph, off its descriptor
+                                ; (mega_s2segc: DX kept - kern_mega size
+                                ; pass 3, -12)
     sub dx, 8                   ; DX = the CODE half
     MEGA_SEG0 es
     mov si, 0x08 * 4 + 2
@@ -5372,32 +5351,28 @@ section .modc                   ; **THE MACROS BELOW ARE IMAGE CODE, AND THIS
     mov di, %1 %+ _buf
     mov cx, CFG_SIGN
 %%sig:
-    mov al, [cs:si]
+    cs lodsb                    ; (`cs`: the image's, as above)
     stosb
-    inc si
     loop %%sig
     mov ax, CFG_GEN_V
     stosw
     mov si, %1 %+ _keys
     mov dx, CFG_NKEY
-%%rec:
-    mov ax, [cs:si]             ; key
+%%rec:                          ; CH = 0 throughout: every loop runs CX out
+    cs lodsw                    ; key
     stosw
-    mov al, [cs:si+2]           ; ver
-    stosb
-    mov al, [cs:si+3]           ; len
-    stosb
-    mov bl, [cs:si+4]           ; ...and the bytes themselves, which ARE the
-    xor bh, bh                  ; kernel's: drv_cfg is .bss and stays
+    cs lodsw                    ; AL = ver, AH = len
+    stosw
+    mov bl, [cs:si]             ; ...and the bytes themselves (+4), which ARE
+    xor bh, bh                  ; the kernel's: drv_cfg is .bss and stays
     add bx, drv_cfg
-    mov cl, [cs:si+3]
-    xor ch, ch
+    mov cl, ah
 %%cp:
     mov al, [bx]
     stosb
     inc bx
     loop %%cp
-    add si, CFG_KESZ
+    add si, CFG_KESZ - 4        ; (the two lodsw took four)
     dec dx
     jnz %%rec
     xor ax, ax
@@ -6693,6 +6668,42 @@ cp_fdnop:  dw cp_s_fdno         ; ...through this, which cp_flush_x reads cs:
 ; loader's canary still decides at every boot. So does a heap that cannot
 ; spare 18..36KB.
 ; -----------------------------------------------------------------------------
+%ifdef KERN_MEGA
+; cpc_k1dx / cpc_k0di - KSEG's kern_mega body, written once for cpc_fdtest's
+; three: AX = a selector over paragraph DX through MEGA_SEL_K1, or over DI
+; through K0. Every register but AX kept, FLAGS included (mega_kaimf's own
+; contract); a site is `push ax / call / mov sreg, ax / pop ax`, 7 bytes for
+; KSEG's 16 (kern_mega size pass 3)
+cpc_k1dx:
+    push di
+    mov ax, dx
+    mov di, MEGA_SEL_K1
+    jmp short cpc_kgo
+cpc_k0di:
+    push di
+    mov ax, di
+    mov di, MEGA_SEL_K0
+cpc_kgo:
+    call COLD_SEG:mega_kaimf
+    pop di
+    ret
+; CPC_KSEG sreg, k0di|k1dx - KSEG through the two above (KSEG itself off mega)
+%macro CPC_KSEG 2
+    push ax
+    call cpc_ %+ %2
+    mov %1, ax
+    pop ax
+%endmacro
+%else
+%macro CPC_KSEG 2
+  %ifidni %2, k1dx
+    mov %1, dx
+  %else
+    mov %1, di
+  %endif
+%endmacro
+%endif
+
 cpc_fdret:                      ; the five early refusals' `ret`, in short
     ret                         ; reach of them (it was 230 bytes away)
 cpc_fdtest:
@@ -6742,7 +6753,7 @@ cpc_fdtest:
     add dx, bx                  ; the track buffer after the cylinder
 .read:
     inc byte [dsk_rah_busy]
-    KSEG es, di, MEGA_SEL_K0    ; (kern_mega: the cylinder through K0)
+    CPC_KSEG es, k0di           ; (kern_mega: the cylinder through K0)
     xor bx, bx
     mov byte [dsk_ioerr], 0     ; written only by a FAILED int 13h, so it is
                                 ; how a crossing that ERRORS is seen at all:
@@ -6768,7 +6779,7 @@ cpc_fdtest:
     jc .done                    ; no answer: the pick stands
     cmp byte [dsk_ioerr], 0
     jne .no                     ; it answered by falling back: no crossing
-    KSEG es, dx, MEGA_SEL_K1    ; ES:0 = the track buffer (kern_mega: K1)
+    CPC_KSEG es, k1dx           ; ES:0 = the track buffer (kern_mega: K1)
     mov cx, [disk_spt]
     CSDO mov byte [CSEG cp_fdn], 2
 .trk:
@@ -6778,7 +6789,7 @@ cpc_fdtest:
     push si
     push di
     push ds
-    KSEG ds, di, MEGA_SEL_K0    ; DS:0 = this track's half of the cylinder run
+    CPC_KSEG ds, k0di           ; DS:0 = this track's half of the cylinder run
     xor si, si
     xor di, di
     mov ch, cl

@@ -47,7 +47,7 @@ PALETTE = [0x000000, 0x0000AA, 0x00AA00, 0x00AAAA, 0xAA0000, 0xAA00AA,
            0xAA5500, 0xAAAAAA, 0x555555, 0x5555FF, 0x55FF55, 0x55FFFF,
            0xFF5555, 0xFF55FF, 0xFFFF55, 0xFFFFFF]
 KEY = 0xFF00FF                      # transparent
-NAME_MAX = 25                       # CWD_C_LONG is 26 with its NUL
+NAME_MAX = 25                       # the table's and the details' column
 
 
 class CpwError(Exception):
@@ -106,13 +106,12 @@ def check_layout(f):
     need(f["CWD_I32_PIX"] == 32 * f["CWD_I32_STR"], "32x32 pixel bytes")
     need(f["CWD_I32_STR"] == 16, "32x32 stride is 16")
     need(f["CWD_I32_SZ"] == f["CWD_I32_PIX"], "32x32 icon size (no mask)")
-    need(f["CWD_OFFKEY"] == f["CWD_HDR"], "the keys follow the header")
+    need(f["CWD_OFFKEY"] == 0, "the keys are the file's first bytes")
     need(f["CWD_OFF32"] == f["CWD_OFFKEY"] + f["CWI16_N"] + f["CWI32_N"],
          "the 32x32 block follows the keys")
-    need(f["CWD_HDR"] == f["CWD_H_STR"] + 2, "header is 16 bytes")
-    need(f["CWD_C_D2"] + 2 == f["CWD_CAT_SZ"], "catalog record size")
-    need(f["CWD_C_D1"] == f["CWD_C_LONG"] + 26, "long name is 26 bytes")
-    need(f["CWD_C_LONG"] == f["CWD_C_FILE"] + 12 + 2, "record fields")
+    need((f["CWD_C_FILE"], f["CWD_C_CAT"], f["CWD_C_ICON"], f["CWD_C_TEXT"],
+          f["CWD_CAT_SZ"]) == (0, 12, 13, 14, 16),
+         "record fields: file[12], cat, icon, text word")
 
 
 # ---- icon sheets -------------------------------------------------------------
@@ -341,10 +340,7 @@ def build(f=None, cat=None):
     check_layout(f)
     n16, b16, n32, b32, keys = icon_blocks(f)
     rows = validate_catalog(cat if cat is not None else load_catalog(), f)
-    ncat = len(rows)
-    if ncat > 255:
-        raise CpwError("more than 255 catalog entries")
-    off32 = f["CWD_HDR"] + len(keys)        # the 32x32s first (cpwfmt.inc)
+    off32 = len(keys)                       # the 32x32s first (cpwfmt.inc)
     off16 = off32 + len(b32)
     offcat = off16 + len(b16)
     if (off16, off32, offcat) != (f["CWD_OFF16"], f["CWD_OFF32"],
@@ -352,63 +348,47 @@ def build(f=None, cat=None):
         raise CpwError("the blocks' offsets disagree with cpwfmt.inc's "
                        "CWD_OFF16/CWD_OFF32/CWD_OFFCAT, which the module "
                        "assembles as constants")
-    offstr = offcat + ncat * f["CWD_CAT_SZ"]
-    strs = bytearray()
-    recs = bytearray()
+    offstr = offcat + len(rows) * f["CWD_CAT_SZ"] + 1
+    recs, strs = bytearray(), bytearray()
     for file, cnum, ic, nm, lines in rows:
-        offs = []
-        for ln in lines:
-            offs.append(offstr + len(strs))
-            strs += ln.encode("ascii") + b"\0"
         rec = bytearray(f["CWD_CAT_SZ"])
         rec[f["CWD_C_FILE"]:f["CWD_C_FILE"] + len(file)] = file.encode("ascii")
         rec[f["CWD_C_CAT"]] = cnum
         rec[f["CWD_C_ICON"]] = ic
-        rec[f["CWD_C_LONG"]:f["CWD_C_LONG"] + len(nm)] = nm.encode("ascii")
-        rec[f["CWD_C_D1"]:f["CWD_C_D1"] + 2] = offs[0].to_bytes(2, "little")
-        d2 = offs[1] if len(offs) > 1 else 0
-        rec[f["CWD_C_D2"]:f["CWD_C_D2"] + 2] = d2.to_bytes(2, "little")
+        o = f["CWD_C_TEXT"]
+        rec[o:o + 2] = (offstr + len(strs)).to_bytes(2, "little")
         recs += rec
-    size = offstr + len(strs)
-    if size > 0xFFFF:
+        for txt in [nm] + lines + [""] * (2 - len(lines)):
+            strs += txt.encode("ascii") + b"\0"
+    recs.append(0)                      # the end: an empty FILE
+    data = keys + b32 + b16 + bytes(recs) + bytes(strs)
+    if len(data) > 0xFFFF:
         raise CpwError("file longer than a word can count")
-    hdr = bytearray(f["CWD_HDR"])
-    hdr[f["CWD_H_MAGIC"]:f["CWD_H_MAGIC"] + 2] = f["CWD_MAGIC"].to_bytes(2, "little")
-    hdr[f["CWD_H_VER"]] = f["CWD_VERSION"]
-    hdr[f["CWD_H_N16"]] = n16
-    hdr[f["CWD_H_N32"]] = n32
-    hdr[f["CWD_H_NCAT"]] = ncat
-    for key, v in (("OFF16", off16), ("OFF32", off32), ("OFFCAT", offcat),
-                   ("SIZE", size), ("STR", offstr)):
-        o = f["CWD_H_" + key]
-        hdr[o:o + 2] = v.to_bytes(2, "little")
-    data = bytes(hdr) + keys + b32 + b16 + bytes(recs) + bytes(strs)
     verify(data, f)
     return data
 
 
+def read_catalog(data, f):
+    """The catalog's records back: [(file, cat, icon, long, d1, d2)]."""
+    out, o = [], f["CWD_OFFCAT"]
+    while data[o] != 0:
+        r = data[o:o + f["CWD_CAT_SZ"]]
+        file = r[f["CWD_C_FILE"]:f["CWD_C_FILE"] + 12].split(b"\0")[0]
+        t = int.from_bytes(r[f["CWD_C_TEXT"]:f["CWD_C_TEXT"] + 2], "little")
+        txt = data[t:].split(b"\0")[:3]
+        out.append((file.decode("ascii"), r[f["CWD_C_CAT"]],
+                    r[f["CWD_C_ICON"]]) + tuple(x.decode("ascii") for x in txt))
+        o += f["CWD_CAT_SZ"]
+    return out
+
+
 def verify(data, f):
     """Re-read what was built against cpwfmt.inc; refuse a disagreement."""
-    w = lambda o: int.from_bytes(data[o:o + 2], "little")
-    if w(f["CWD_H_MAGIC"]) != f["CWD_MAGIC"] or data[:2] != b"CW":
-        raise CpwError("bad magic")
-    if data[f["CWD_H_VER"]] != f["CWD_VERSION"]:
-        raise CpwError("bad version")
-    if data[f["CWD_H_N16"]] != f["CWI16_N"] or data[f["CWD_H_N32"]] != f["CWI32_N"]:
-        raise CpwError("icon counts disagree with cpwfmt.inc (wrong cell count)")
-    if w(f["CWD_H_SIZE"]) != len(data):
-        raise CpwError("size field disagrees with the file")
-    o16, o32, oc, os_ = (w(f["CWD_H_OFF16"]), w(f["CWD_H_OFF32"]),
-                         w(f["CWD_H_OFFCAT"]), w(f["CWD_H_STR"]))
-    if o16 - o32 != f["CWI32_N"] * f["CWD_I32_SZ"] \
-            or oc - o16 != f["CWI16_N"] * f["CWD_I16_SZ"] \
-            or os_ - oc != data[f["CWD_H_NCAT"]] * f["CWD_CAT_SZ"]:
-        raise CpwError("block sizes disagree with cpwfmt.inc")
-    for i in range(data[f["CWD_H_NCAT"]]):
-        r = oc + i * f["CWD_CAT_SZ"]
-        d1 = w(r + f["CWD_C_D1"])
-        if not os_ <= d1 < len(data):
-            raise CpwError("description offset outside the string block")
+    if f["CWD_OFFCAT"] >= len(data):
+        raise CpwError("the icon blocks are shorter than cpwfmt.inc's counts")
+    for file, cnum, ic, nm, d1, d2 in read_catalog(data, f):
+        if not file or not nm or not d1 or ic >= f["CWI16_N"]:
+            raise CpwError(f"catalog record {file!r} reads back wrong")
 
 
 def unwrap(blob):

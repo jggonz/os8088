@@ -465,7 +465,8 @@ cpd_rowp:
 cpd_name:
     or bp, bp
     jz .t
-    lea si, [bp + CWD_C_LONG]
+    mov si, [es:bp + CWD_C_TEXT]   ; its strings: the long name first
+    add si, CPW_WSZ
     mov bl, 2
     ret
 .t:
@@ -892,10 +893,10 @@ cpd_det:
     mov dx, CPK_BANDH + 15
     mov ax, (CWHITE << 8) | CDGRAY
     call cpd_dl
-    mov si, CWD_C_D1            ; --- the description, two lines
+    mov ah, 1                   ; --- the description, two lines
     mov dx, CPK_BANDH + 29
     call .desc
-    mov si, CWD_C_D2
+    mov ah, 2
     mov dx, CPK_BANDH + 39
     call .desc
     call cpd_sp                 ; --- the status sentence
@@ -927,19 +928,20 @@ cpd_det:
     cmp al, 4
     jb .b
     ret
-.desc:                          ; SI = CWD_C_D1 / D2, DX = the line's top
-    xor bl, bl
+.desc:                          ; AH = the line (1, 2), DX = its top
     or bp, bp
     jz .dk
-    mov ax, [es:bp + si]
-    or ax, ax
-    jz .dk
-    add ax, CPW_WSZ
-    xchg ax, si
-    mov bl, 2
-    jmp short cpd_dlb
+    call cpd_name               ; ES:SI = the long name, BL = 2...
+.ds:
+    es lodsb                    ; ...and line AH is the string AH NULs on
+    or al, al
+    jnz .ds
+    dec ah
+    jnz .ds
+    cmp [es:si], ah             ; (an empty line 2 is drawn as a blank)
+    jne cpd_dlb
 .dk:
-    mov si, cpd_s_sp
+    call cpd_sp                 ; SI/BL = ' '
     ; falls into cpd_dlb
 
 ; cpd_dl - one DETAILS text line: DX = its top, box-relative; SI = the string

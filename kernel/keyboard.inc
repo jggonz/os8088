@@ -56,8 +56,8 @@ kl_release_inst:
 %ifdef KERN_MEGA
 ; A conventional module has both a protected selector and this real alias.
 ; Only mega_r15 (already in real mode) uses it; disarmed before the drop.
-kl_rfp: dw 0,0
-%endif
+kl_rfp: dw klm_scan, 0           ; (its offset is a constant: only the
+%endif                          ; segment is armed - kern_mega size pass 3)
 
 section .cold
 ; Same AL/AH contract as OSAPI_KEYBOARD; private HOLD/RELEASE DH=FF is
@@ -101,17 +101,12 @@ kl_control_x:
     pop ax
     jc .resource
 %ifdef KERN_MEGA
-    push ax
-    push dx                    ; SEG_REAL must not replace the stamped owner
-    mov dx, [mod_r_keyboard]
-    mov bl, SEG_REAL
-    call COLD_SEG:osapi_seg
-    ; SEG_REAL cannot refuse this valid conventional module claim.
-    mov word [kl_rfp], klm_scan
-    mov [kl_rfp+2], dx
-    pop dx
-    pop ax
-%endif
+    push ax                    ; the module claim's real-mode alias: its
+    mov ax, [mod_r_keyboard]   ; PARAGRAPH, off its descriptor - SEG_REAL's
+    KPARA                      ; answer for a conventional claim, which this
+    mov [kl_rfp+2], ax         ; is by the assertion at the top, without
+    pop ax                     ; the door's DX and BL (kern_mega size pass
+%endif                         ; 3, -12)
 .call:                          ; AL = SET (AH = 1..4) or HOLD here
     cmp al, KBDV_SET
     jne .invoke

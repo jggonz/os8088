@@ -1134,11 +1134,11 @@ inst_where:
     jae .out                    ; compare inst_caller_bx made is still read)                    ; 0xFF: nobody's
     mov dl, [inst_fdrv+bx]
     shl bx, 1
-    mov ax, [inst_fcwd+bx]
 %ifdef OS88_FAT32
-    push word [inst_fcwh+bx]
-    pop word [dsk_ch]
+    mov ax, [inst_fcwh+bx]      ; the high word first, through AX (a byte
+    mov [dsk_ch], ax            ; under a push / pop - kern_mega size pass 3)
 %endif
+    mov ax, [inst_fcwd+bx]
 .out:
     pop bx
     ret
@@ -1187,8 +1187,8 @@ inst_fhome_here:
     mov ax, [dsk_cwd]
     mov [inst_fcwd+bx], ax
 %ifdef OS88_FAT32
-    push word [dsk_cwd+2]
-    pop word [inst_fcwh+bx]
+    mov ax, [dsk_cwd+2]         ; (AX is spent: the header - kern_mega size
+    mov [inst_fcwh+bx], ax      ; pass 3, -1 on the push / pop pair)
 %endif
     ret
 

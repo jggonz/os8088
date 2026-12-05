@@ -27,6 +27,16 @@
 ; not the one with a hard disk to hibernate to), and ships a one-entry stub
 ; module so that os88mod.py cuts the same four files out of every kernel.
 ; =============================================================================
+; [CSEG x] carries NO prefix in this file on kern_mega (kern_mega size pass
+; 3): a CSDO or a CSDO_ON run has DS = the image already, which is a non-BP
+; operand's default, so kernel.asm's `ds:` was a 3Eh byte spent at every site.
+; Its one need is a BP base, which would fall to SS - this file has none, and
+; tests/unit/t_cswrite.py refuses one under this override. kernel.asm's
+; definition comes back at the foot of the file.
+%ifdef KERN_MEGA
+ %xdefine HBM_CSEGK CSEG
+ %define CSEG
+%endif
 
 HB_M_ASK    equ 0               ; the window offers Hibernate... / Cancel
 HB_M_BUSY   equ 1               ; the image is being written (or read)
@@ -1180,12 +1190,12 @@ hbm_stage:
     push si
     push di
     dec cx                      ; room for the NUL
+    cld
 .copy:
-    mov al, [cs:si]
+    cs lodsb
     mov [di], al
     or al, al
     jz .done
-    inc si
     inc di
     loop .copy
     mov byte [di], 0
@@ -2202,14 +2212,14 @@ hbm_tty:
     push ax
     push bx
     push si
+    cld
 .ch:
-    mov al, [cs:si]
+    cs lodsb
     or al, al
     jz .out
     mov ah, 0x0E
     mov bx, 0x0007
     int 0x10
-    inc si
     jmp short .ch
 .out:
     pop si
@@ -2382,10 +2392,12 @@ hbm_hfree:
 ; nothing for it. It is MODULE data, so the whole feature is resident-free.
 hbm_sweep:
     mov word [si], 0
-    CSDO mov byte [CSEG hbm_swn], 0
+    CSDO_ON
+    mov byte [CSEG hbm_swn], 0
 %ifdef HBM_KEEPS
-    CSDO mov word [CSEG hbm_kept], 0 ; ...and nothing kept yet (51.2.5)
+    mov word [CSEG hbm_kept], 0 ; ...and nothing kept yet (51.2.5)
 %endif
+    CSDO_OFF
     xor cx, cx
 .row:
     mov al, cl
@@ -2981,8 +2993,6 @@ hbm_res:
 ; It does not come back. The machine it hands over has no kernel in it.
 ; -----------------------------------------------------------------------------
 hbm_dosrun:
-    CSDO mov byte [CSEG hbm_dosheld], 0    ; stored, not assumed (a module that stays loaded keeps its bss): only hbm_wrimg
-                                    ; below may say the locks are held
     ; --- 1. the record, where the poster left it (SPEC.md 96.40) -----------
     ; It is copied into the MODULE's own data and every read of it carries a
     ; `cs:`, because DS here is KERNEL_SEG - the module runs with the kernel's
@@ -3007,6 +3017,15 @@ hbm_dosrun:
     mov cx, KDH_SIZE
     rep movsb
     pop ds
+    mov byte [es:hbm_dosheld], 0 ; stored, not assumed (a module that stays
+                                ; loaded keeps its bss): only hbm_wrimg below
+                                ; may say the locks are held. ES IS THIS
+                                ; IMAGE'S DATA from here to step 3c's end -
+                                ; nothing between reloads it, and hbm_geom
+                                ; keeps it - which is what step 3c stores
+                                ; the launch block through (kern_mega size
+                                ; pass 3: a CSDO a store is seven bytes and a
+                                ; far call there)
     cmp word [cs:hbm_dosrec + KDH_MAGIC], KDH_SIG & 0xFFFF
     jne .b1
     cmp word [cs:hbm_dosrec + KDH_MAGIC + 2], KDH_SIG >> 16
@@ -3073,10 +3092,14 @@ hbm_dosrun:
     ; its `.hard` arm ALONE, so a machine with a floppy in A: and a fixed disk
     ; on a driver banks nothing at all and every read of that disk over there
     ; is aimed with 9 sectors and 2 heads.
-    mov ax, [dsk_bootspt]
-    CSDO mov [CSEG hbm_dosrec + KDH_LB + KDL_HDSPT], ax
-    mov ax, [dsk_boothds]
-    CSDO mov [CSEG hbm_dosrec + KDH_LB + KDL_HDHDS], ax
+    mov si, dsk_bootspt
+    mov di, hbm_dosrec + KDH_LB + KDL_HDSPT
+    movsw                       ; KDL_HDSPT and KDL_HDHDS, dsk_bootspt and
+    movsw                       ; dsk_boothds in order - which leaves DI at
+                                ; KDL_VTAB, where the row walk below starts
+%if dsk_boothds - dsk_bootspt != 2 || hb_heads - hb_spt != 2 || KDL_HDHDS - KDL_HDSPT != 2 || KDL_VTAB - KDL_HDHDS != 2 || KDL_BOOTV - KDL_NVOL != 1
+  %error "the DOS handoff moves the geometry pairs as two words, KDL_NVOL/BOOTV as one, and walks on into KDL_VTAB"
+%endif
     ; --- AND WHETHER A RUN MAY CROSS A HEAD (SPEC.md 96.44.14) ------------
     ; The LOADER settled that with a canary over its own transfer and nothing
     ; over there can ask it again - kern_dos has no stage 2 and no canary - so
@@ -3090,14 +3113,13 @@ hbm_dosrun:
     je .nocyl
     inc ax
 .nocyl:
-    CSDO mov [CSEG hbm_dosrec + KDH_LB + KDL_CYLRUN], al
+    mov [es:hbm_dosrec + KDH_LB + KDL_CYLRUN], al
     ; A ROW IS FOUR REGISTERS and every arm below only says which: AL the
     ; kind, AH the unit, DX:CX the partition base - stored by one tail. BX
     ; walks `dsk_vtab` and BP `dsk_vbase`, each at its own stride.
     xor si, si
     mov bx, dsk_vtab
     mov bp, dsk_vbase
-    mov di, hbm_dosrec + KDH_LB + KDL_VTAB
 .vrow:
     xor cx, cx
     xor dx, dx
@@ -3146,12 +3168,14 @@ hbm_dosrun:
     mov dx, [hb_base + 2]
     cmp word [cs:hbm_dosrec + KDH_LB + KDL_HDSPT], 0
     jne .vkind                  ; a booted-from fixed disk's own stands: there
-    push ax                     ; is ONE pair for the whole table, and the
-    mov ax, [hb_spt]            ; volume the machine booted from is the one it
-    CSDO mov [CSEG hbm_dosrec + KDH_LB + KDL_HDSPT], ax    ; is most about
-    mov ax, [hb_heads]
-    CSDO mov [CSEG hbm_dosrec + KDH_LB + KDL_HDHDS], ax
-    pop ax
+    push si                     ; is ONE pair for the whole table, and the
+    push di                     ; volume the machine booted from is the one it
+    mov si, hb_spt              ; is most about
+    mov di, hbm_dosrec + KDH_LB + KDL_HDSPT
+    movsw                       ; hb_spt, hb_heads
+    movsw
+    pop di
+    pop si
     jmp short .vkind
 .vbios:
     mov ah, [bx+DV_UNIT]
@@ -3160,20 +3184,22 @@ hbm_dosrun:
 .vkind:
     mov al, DVK_BIOS
 .vput:
-    CSDO_ON
-    mov [CSEG di], ax           ; kind, unit
-    mov [CSEG di+2], cx         ; ...base
-    mov [CSEG di+4], dx
-    CSDO_OFF
+    stosw                       ; kind, unit
+    xchg ax, cx
+    stosw                       ; ...base (CX and DX are the next row's to
+    xchg ax, dx                 ; set: .vrow zeroes both)
+    stosw
+%if KDL_VROW != 6
+  %error "a launch block volume row is the three stosw above"
+%endif
     add bx, DV_SIZE
     add bp, 4
-    add di, KDL_VROW
     inc si
     cmp si, KDL_VMAX
     jb .vrow
-    CSDO mov byte [CSEG hbm_dosrec + KDH_LB + KDL_NVOL], KDL_VMAX
-    mov al, [dsk_bootvol]
-    CSDO mov [CSEG hbm_dosrec + KDH_LB + KDL_BOOTV], al
+    mov ah, [dsk_bootvol]       ; KDL_BOOTV...
+    mov al, KDL_VMAX            ; ...over KDL_NVOL, one word
+    mov [es:hbm_dosrec + KDH_LB + KDL_NVOL], ax
 
     ; --- 2. stand where DOS.O88 is, and find it -----------------------------
     call hbm_vbn                        ; hbm_enter's first half: bank where
@@ -3195,12 +3221,15 @@ hbm_dosrun:
     mov si, hbm_dosrec + KDH_NAME
     mov di, api_name
     mov cx, 13
+    push ds                     ; ES = the kernel's (nothing below reads ES
+    pop es                      ; as the image's: step 3c is done)
+    cld
 .nm:
-    mov al, [cs:si]             ; ...and BYTE BY BYTE, not `movsb`: a module's
-    mov [di], al                ; own data is CS-relative (SPEC.md 2.8.6) and
-    inc si                      ; a repeated string op with a segment override
-    inc di                      ; loses the prefix to an interrupt on an 8086
-    loop .nm
+    cs movsb                    ; ...and ONE BYTE A TURN, not `rep cs movsb`:
+    loop .nm                    ; a module's own data is CS-relative (SPEC.md
+                                ; 2.8.6) and a REPEATED string op with a
+                                ; segment override loses the prefix to an
+                                ; interrupt on an 8086
     mov si, api_name
     mov bp, dskw_stat_x         ; ...and BY NAME off the directory (SPEC.md
     call hbm_cb                 ; 18.4), not out of the global listing: one
@@ -3333,10 +3362,12 @@ hbm_dosrun:
     jc .b7
     jmp .kbimg
 .parked:
-    CSDO mov byte [CSEG hbm_dosheld], 1
+    CSDO_ON
+    mov byte [CSEG hbm_dosheld], 1
+    mov byte [CSEG hbm_spm], 0  ; (hbm_vbn reads neither)
+    CSDO_OFF
     call hbm_vbn
     mov si, hb_drvmask
-    CSDO mov byte [CSEG hbm_spm], 0
     xor dx, dx
     xor di, di
     call hbm_sweep
@@ -4252,19 +4283,19 @@ hbm_xplan:
     mov [mega_hbwk + 2], cs
     push es
     call hbm_pses               ; the list is the park's scratch's
-    mov di, MPS_REG             ; run 0: the GDT, the LDT and the IDT, which
-    mov ax, [mega_tbllin]       ; are one block, wherever mega_layoutf put it
-    mov [es:di+4], ax           ; (KERN-MEGA-MEMORY-PLAN MC2). `.cold`'s copy
-    mov ax, [mega_tbllin + 2]   ; is not in it: a code selector,
-    mov [es:di+6], ax
+    cld
+    mov di, MPS_REG + 4         ; run 0: the GDT, the LDT and the IDT, which
+    mov si, mega_tbllin         ; are one block, wherever mega_layoutf put it
+    movsw                       ; (KERN-MEGA-MEMORY-PLAN MC2). `.cold`'s copy
+    movsw                       ; is not in it: a code selector,
     mov ax, [mega_ldtend]       ; ...its bytes: the GDT with the LDT on it,
     add ax, MEGA_TBL_TAIL       ; the IDT (MC7's step 6) and the tail past it
-    mov [es:di+8], ax
-    mov word [es:di+10], 0
+    stosw                       ; (+8, and +10's high word 0)
+    mov word [es:di], 0
     add ax, 512
     mov [mega_hbxl], ax
     mov word [mega_hbxl + 2], 0
-    add di, MPK_CPYSZ           ; so KERNEL.SYS's bytes, as a boot makes them
+    add di, MPK_CPYSZ - 10      ; so KERNEL.SYS's bytes, as a boot makes them
     ; --- THE POOL'S BLOCKS, ONE RUN PER CONTIGUOUS SPAN (SPEC.md 51.2.5) ----
     ; Every block the pool has given out, the kernel's own among them (track
     ; 1's modules and caches: hbm_wake flushes the caches), the HMA's too
@@ -4433,21 +4464,23 @@ hbm_xwrite:
     xor di, di                  ; --- the head, at the front of chunk 0 -------
     mov cx, 256
     rep stosw
-    mov word [es:0], 'HI'
-    mov word [es:2], 'BX'
-    mov cx, [mega_dncpy]
-    mov [es:4], cx
+    xor di, di                  ; its six words in order, from offset 0:
+    mov ax, 'HI'
+    stosw
+    mov ax, 'BX'
+    stosw
+    mov ax, [mega_dncpy]        ; the runs (and CX, the loop below)
+    stosw
+    xchg cx, ax
     mov ax, [xm_kb]             ; the pool the runs were cut from, which a
-    mov [es:6], ax              ; resume holds its own against
-    mov ax, [mega_hbxl]
-    mov [es:8], ax
-    mov ax, [mega_hbxl + 2]
-    mov [es:10], ax
-    push ds
+    stosw                       ; resume holds its own against
+    mov si, mega_hbxl           ; ...and the dword at 8
+    movsw
+    movsw
+    push ds                     ; DI = 12, the list's first row
     mov ax, MEGA_SEL_PSCR       ; (the list: the park's scratch's)
     mov ds, ax
     mov si, MPS_REG + 4
-    mov di, 12
 .hd:
     movsw                       ; to, then bytes
     movsw
@@ -4723,11 +4756,11 @@ hbm_xres:
     shl dx, cl
     or bx, dx
     mov [CSEG hbm_mrsn], bx
+    mov word [CSEG hbm_xlim], HS_XMAX * HS_XSTRIDE ; (hbm_extat's, below)
     CSDO_OFF
     add bx, ax                  ; BX = the file's sectors
     pop ax                      ; AX = the first cluster
     jc .bad1
-    CSDO mov word [CSEG hbm_xlim], HS_XMAX * HS_XSTRIDE
     xor cx, cx
     call hbm_extat              ; [hb_nx] extents into [hb_xseg]
     jnc .walked
@@ -4767,28 +4800,27 @@ hbm_xres:
     mov ax, 0xFFFF              ; HS_TICK0: the clock above is current
     stosw
     stosw
-    mov ax, [mem_top]           ; --- the stub's cells -----------------------
-    mov cl, 5
+    mov ax, [mem_top]           ; --- the stub's cells, IN ORDER (MR_C to
+    mov cl, 5                   ; MR_SUM, asserted at the file's foot) ----
     shr ax, cl
-    mov [es:MR_C], ax           ; the picture it puts back: [mem_top]'s,
+    mov di, MR_C
+    stosw                       ; MR_C: the picture it puts back: [mem_top]'s,
     sub ax, 32                  ; never the chunks' rounding (the EBDA)
-    mov [es:MR_XLO], ax         ; ...and its own 16KB, the last of them
-    mov ax, [cs:hbm_mrs0]
-    mov [es:MR_S0], ax
-    mov ax, [cs:hbm_mrsn]
-    mov [es:MR_SN], ax
+    stosw                       ; MR_XLO: ...and its own 16KB, the last of them
+    mov si, hbm_mrs0
+    cs movsw                    ; MR_S0, MR_SN: hbm_mrs0, hbm_mrsn (one at a
+    cs movsw                    ; time: no `rep` with an override)
     mov ax, [mega_dncpy]
-    mov [es:MR_NRUN], ax
+    stosw                       ; MR_NRUN
     mov ax, 0xB800
     cmp byte [vid_kind], VID_HERC
     jne .fb
     mov ax, 0xB000
 .fb:
-    mov [es:MR_FBSEG], ax
-    mov ax, [cs:hbm_ptrbuf + HBP_XSUM]
-    mov [es:MR_SUM], ax
-    mov ax, [cs:hbm_ptrbuf + HBP_XSUM + 2]
-    mov [es:MR_SUM + 2], ax
+    stosw                       ; MR_FBSEG
+    mov si, hbm_ptrbuf + HBP_XSUM
+    cs movsw                    ; MR_SUM
+    cs movsw
     mov cx, [mega_dncpy]        ; --- the run list: {dd to, dd bytes} -------
     push ds
     push es                     ; (the stage, kept: hbm_stageseg reads DS)
@@ -4822,13 +4854,9 @@ hbm_xres:
     mov ax, [es:MR_FBSEG]
     mov [es:MR_MINI + mrt_fb - mrt], ax
     mov si, mega_gdtr           ; the image's tables are where this boot's
-    mov di, MR_MINI + mrt_gdtr - mrt ; are (A5, hbm_xruns' run 0)
-    mov cx, 3
-    rep movsw
-    mov si, mega_idtr
-    mov di, MR_MINI + mrt_idtr - mrt
-    mov cx, 3
-    rep movsw
+    mov di, MR_MINI + mrt_gdtr - mrt ; are (A5, hbm_xruns' run 0): the GDTR
+    mov cx, 6                   ; and then the IDTR, adjacent at both ends
+    rep movsw                   ; (asserted at the file's foot)
     call MEGA_SEL_CODE:mega_hbgor   ; ...and does not come back
 .bad:
     mov si, hbm_s_lost
@@ -6166,3 +6194,13 @@ hbm_hseg:       resw 1          ; the HMA pool's copy (hbm_hsave), 0 = none:
 
 section .text                   ; every module ends where the next include
                                 ; expects to begin (SPEC.md 1)
+%ifdef KERN_MEGA                ; kernel.asm's [CSEG x] again (the head's
+ %xdefine CSEG HBM_CSEGK        ; override)
+%endif
+%ifdef KERN_MEGA                ; the streaming resume's staging writes the
+                                ; stage's cells as one run of stosw/movsw, and
+                                ; the two descriptor-table registers as one
+%if MR_XLO - MR_C != 2 || MR_S0 - MR_C != 4 || MR_SN - MR_C != 6 || MR_NRUN - MR_C != 8 || MR_FBSEG - MR_C != 10 || MR_SUM - MR_C != 12 || hbm_mrsn - hbm_mrs0 != 2 || mega_idtr - mega_gdtr != 6 || mrt_idtr - mrt_gdtr != 6
+  %error "the resume stage's cells MR_C to MR_SUM are written in order, and GDTR and IDTR copied as six words"
+%endif
+%endif
