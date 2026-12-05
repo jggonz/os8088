@@ -308,7 +308,7 @@ static void ovl_tm_settings(int x,int y,int w,int h,int rich)
         for(i=0;i<3;i++){
             n=x+8+i*(c+6);tf_button(n,yy,c,28,"",BT_A_ROAST_BASE+i,bt_store.roast==i);
             gk_radio(n+4,yy+8,12,bt_store.roast==i);
-            tf_text(n+21,yy+9,c-24,i==0?"Gentle":i==1?"Classic":"Extra",0,BT_F_SMALL);
+            tf_stext(n+21,yy+9,c-24,i==0?"Gentle":i==1?"Classic":"Extra",BT_F_SMALL,bt_store.roast==i);
         }
         c=x+left+16;
         s=tf_vid.kind==OS88_VID_HERC?"Hercules":tf_vid.kind==OS88_VID_CGA?"CGA":tf_vid.kind==OS88_VID_EGA?"EGA":tf_vid.kind==OS88_VID_MCGA?"MCGA":tf_vid.bpp>=8||tf_vid.w>640||tf_vid.h>480?"VESA":"VGA";
@@ -318,9 +318,9 @@ static void ovl_tm_settings(int x,int y,int w,int h,int rich)
         tf_button(c,y+58,w-left-24,bh,tf_buf,BT_A_DISPLAY,0);
         sw=(w-left-28)/2;
         tf_button(c,y+93,sw,27,"",BT_A_WINDOWED,!bt_full);gk_radio(c+5,y+101,12,!bt_full);
-        tf_text(c+22,y+101,sw-26,"Windowed",0,tf_font);
+        tf_stext(c+22,y+101,sw-26,"Windowed",tf_font,!bt_full);
         tf_button(c+sw+4,y+93,sw,27,"",BT_A_FULLSCREEN,bt_full);gk_radio(c+sw+9,y+101,12,bt_full);
-        tf_text(c+sw+26,y+101,sw-26,"Full screen",0,tf_font);
+        tf_stext(c+sw+26,y+101,sw-26,"Full screen",tf_font,bt_full);
         tf_button(c,y+127,w-left-24,bh,"T Test music",BT_A_TEST_MUSIC,0);
         if(h>=270)ovl_tm_illustration(c,y+160,w-left-24,h-200);
         yy=y+h-29;c=(w-6)/2;tf_button(x,yy,c,26,"Save settings",BT_A_SAVE,1);tf_button(x+c+6,yy,c,26,"Back",BT_A_BACK,0);

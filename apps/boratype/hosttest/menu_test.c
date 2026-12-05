@@ -32,7 +32,16 @@ int main(void)
    bt_screen=BT_S_RECORDS;bt_face_paint(0,1);
    for(int i=0;i<3;i++)assert(menu_has(BT_A_DURATION_BASE+i));
    for(int i=0;i<4;i++)assert(menu_has(BT_A_DIFFICULTY_BASE+i));
-   bt_screen=BT_S_SETTINGS;bt_face_paint(0,1);area=0;
+   bt_screen=BT_S_SETTINGS;bt_face_paint(0,1);
+   if(radio_ink[0]>=0){ /* the rich page: a SELECTED radio's label is white on the 1bpp black face, never black on black */
+    for(int sel=0;sel<2;sel++){
+     bt_full=sel;bt_store.roast=sel?2:0;radio_ink[0]=radio_ink[1]=radio_ink[2]=radio_ink[4]=-1;bt_face_paint(0,1);
+     assert(radio_ink[0]==(mono&&!sel?15:0)&&radio_ink[1]==(mono&&sel?15:0));
+     assert(radio_ink[2]==(mono&&!sel?15:0)&&radio_ink[4]==(mono&&sel?15:0));
+    }
+    bt_full=0;bt_store.roast=0;bt_face_paint(0,1);
+   }
+   area=0;
    bt_store.effects=0;bt_face_paint(0,0);assert(area<(unsigned)(hw*hh/2));bt_store.effects=1;
   }
   assert(!memcmp(&menu_store_before,&bt_store,sizeof(bt_store)));

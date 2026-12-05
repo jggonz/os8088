@@ -37,6 +37,12 @@ def main():
         p.write_text(s.replace(needle,'first=0;'))
         broken=run(tree,work/'broken-menus')
         assert broken.returncode!=0,'selected lesson vanished off-page without rejection'
+        # the 1bpp selected radio: a label drawn black on the black selected face (D-bt) must be rejected
+        needle='"Windowed",tf_font,!bt_full);'
+        assert s.count(needle)==1
+        p.write_text(s.replace(needle,'"Windowed",tf_font,0);'))
+        blind=run(tree,work/'blind-menus')
+        assert blind.returncode!=0,'a selected radio label drawn black on black passed on a 1bpp display'
     from boratype_badges import main as badge_check
     badge_check()
     from boratype_settings import main as settings_check
