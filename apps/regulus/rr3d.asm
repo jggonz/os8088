@@ -269,8 +269,6 @@ r3_setgeom:
     mov byte [r3_pnln], 0
     mov word [r3_dkc], r3_dkA       ; the dust's double buffers
     mov word [r3_dkp], r3_dkB
-    mov word [r3_dxyc], r3_dxyA
-    mov word [r3_dxyp], r3_dxyB
     mov al, [G(RRG_FMT)]
     mov si, r3_fmts
 .f:
@@ -400,6 +398,8 @@ r3_setgeom:
     shr ah, cl
     xor al, ah
     mov [r3_pm8 + bx], al
+    mov [r3_lbm + 1 + si], al       ; r3_lbm[x]: the byte, the pixel
+    mov [r3_lbm + si], dl
     mov al, [r3_pm]
     sub al, ch
     mul byte [r3_bpp]
@@ -412,6 +412,7 @@ r3_setgeom:
     inc bx
     cmp bx, [r3_w]
     jb .lx
+    call r3_dpatch
     ; the view width and the stride into the cores; no ink patched yet
     mov ax, [r3_w]
     mov [r3c_clip.w0 - 2], ax
@@ -1633,7 +1634,7 @@ r3_erase:
     mov di, [si]
     mov al, [si + 2]
     and [es:di], al
-    add si, 4
+    add si, R3_DKSZ
     loop .d
 .b:
     mov si, r3_prv
@@ -1722,11 +1723,23 @@ r3_pxbox:
     ret
 
 ; =============================================================================
-; r3_dstep - rrrender.advance: the packet's dust stepped in place in SCENE by
-; the motion in r3_sc, and each particle's pixel and layer into r3_dpx.
+; r3_dstep - rrrender.advance, and the dust half of rrrender.render, in ONE
+; pass over the particles (ES = SCENE): each is stepped in place by the motion
+; in r3_sc, and one that lands outside the live boxes (slots 0..2: the
+; backdrop, the objects) gets a record at r3_dkc (R3_DKSZ bytes: dw its
+; byte's offset, db the bits kept, db the dot colour of (dust, its layer),
+; db x byte, db row) for the plot, next frame's erase and the list.
+; THE LOOP IS PATCHED A FRAME AT A TIME: the turn, the live boxes' union and
+; the last particle are immediates, and the roll and the converging test are
+; jumps patched over or through - so a particle is two IMULs (the forward
+; push) and register work. The view test is one unsigned compare a
+; coordinate on the biased x + 32 w (rrrender: px = (x >> 6) + w / 2 is in
+; [0, w) exactly when x + 32 w is in [0, 64 w)); byte and pixel are one read
+; of r3_lbm by px, the row's offset one of r3_rowtab.
 ; =============================================================================
+R3_DKSZ     equ 6
 r3_dstep:
-    mov byte [r3_ndn], 0
+    mov byte [r3_ndc], 0
     mov al, [r3_sc + RRSC_NDUST]
     cmp al, RRSC_MAXDUST
     jbe .n
@@ -1736,12 +1749,50 @@ r3_dstep:
     jnz .go
     ret
 .go:
-    mov [r3_ndn], al
-    mov es, [rr_ctx + RRC_SCENE]
-    mov ax, [r3_sc + RRSC_MOVE]     ; F[L] = clamp(move * LAYK[L])
+    mov ah, RRSC_DUSTSZ             ; the last particle's end
+    mul ah
+    add ax, RRSC_DUST
+    mov [.i_end - 2], ax
+    ; the live boxes' union, in bytes and rows (none: an empty one)
+    mov bx, 00FFh                   ; BL = x0, BH = x1
+    mov dx, 00FFh                   ; DL = row0, DH = row1
+    mov si, r3_cur
+    mov cx, 3
+.u:
+    cmp byte [si + 3], 0
+    je .un
+    mov ax, [si]
+    cmp al, bl
+    jae .u1
+    mov bl, al
+.u1:
+    cmp ah, dl
+    jae .u2
+    mov dl, ah
+.u2:
+    mov ax, [si + 2]
+    cmp al, bh
+    jbe .u3
+    mov bh, al
+.u3:
+    cmp ah, dh
+    jbe .un
+    mov dh, ah
+.un:
+    add si, 4
+    loop .u
+    mov [.i_ux0 - 1], bl
+    mov [.i_ux1 - 1], bh
+    mov [.i_ur0 - 1], dl
+    mov [.i_ur1 - 1], dh
+    mov ax, [r3_sc + RRSC_MOVE]     ; F[L] = clamp(move * LAYK[L]); 0 at rest
     mov [r3_move], ax
+    mov bx, 0EBh + ((.keep - .cv - 2) << 8)     ; backward: through the test
     or ax, ax
-    jz .nf
+    jge .cvp
+    mov bx, 9090h
+.cvp:
+    mov [.cv], bx
     mov si, rr_dust_layk
     mov di, r3_dF
     mov cx, 8
@@ -1763,17 +1814,18 @@ r3_dstep:
     inc di
     inc di
     loop .fl
-.nf:
     mov ax, [r3_sc + RRSC_YAW]      ; sx = (clamp(yaw) * KX) >> 12
     call r3_clampa
     imul word [r3_kx]
     call r3_sar12
     mov [r3_dsx], ax
+    mov [.i_dsx - 2], ax
     mov ax, [r3_sc + RRSC_PITCH]    ; sy = (clamp(pitch) * KY) >> 12
     call r3_clampa
     imul word [r3_ky]
     call r3_sar12
     mov [r3_dsy], ax
+    mov [.i_dsy - 2], ax
     mov ax, [r3_sc + RRSC_ROLL]     ; th = (clamp(roll) * 25736) >> 13
     call r3_clampa
     mov dx, 25736
@@ -1783,32 +1835,34 @@ r3_dstep:
     mov cl, 3
     shl dx, cl
     or ax, dx
-    mov [r3_dth], ax
-    mov al, [r3_ndn]
-    xor ah, ah
-    mov [r3_dcnt], ax
+    mov [.i_th - 2], ax
+    mov bx, 0EBh + ((.nr - .rj - 2) << 8)       ; no roll: over it
+    or ax, ax
+    jz .rjp
+    mov bx, 9090h
+.rjp:
+    mov [.rj], bx
+    mov es, [rr_ctx + RRC_SCENE]
     mov di, RRSC_DUST
-    mov si, r3_dpx
+    mov si, [r3_dkc]
+    mov word [.jl + 1], .p - (.jl + 3)
     mov ax, [es:RRSC_DSEED]
     mov [r3_seed], ax
     or ax, ax
     jnz .p
     mov word [r3_seed], RR_DUST_SEED0   ; seed 0: scatter the field
+    mov word [.jl + 1], .sc - (.jl + 3)
 .sc:
     call r3_spawn
-    call r3_dput
-    dec word [r3_dcnt]
-    jnz .sc
-    jmp .done
+    jmp .put
 .p:                                 ; BP = x, CX = y (1/64 px from the centre)
     mov bp, [es:di]
     mov cx, [es:di + 2]
     mov bl, [es:di + 4]
-    mov [r3_L], bl
-    cmp word [r3_move], 0           ; forward: x += (x * F[L] + 8000h) >> 16
-    je .nm
     xor bh, bh
-    shl bx, 1
+    mov al, [r3_dsol + RRMAT_DUST * 8 + bx]
+    mov [si + 3], al                ; (the colour, read only if it is drawn)
+    shl bx, 1                       ; forward: x += (x * F[L] + 8000h) >> 16
     mov bx, [r3_dF + bx]
     mov ax, bp
     imul bx
@@ -1818,10 +1872,10 @@ r3_dstep:
     imul bx
     add ax, 8000h
     adc cx, dx
-.nm:
-    mov bx, [r3_dth]                ; roll: x += (y th + 4000h) >> 15,
-    or bx, bx                       ;       y -= (x th + 4000h) >> 15 (old x)
-    jz .nr
+.rj:
+    jmp short .nr                   ; PATCHED: over the roll, or two NOPs
+    mov bx, strict word 0           ; roll: x += (y th + 4000h) >> 15,
+.i_th:                              ;       y -= (x th + 4000h) >> 15 (old x)
     mov ax, cx
     imul bx
     add ax, 4000h
@@ -1839,31 +1893,25 @@ r3_dstep:
     pop dx
     add bp, dx
 .nr:
-    sub bp, [r3_dsx]                ; the turn: x -= sx, y += sy
-    add cx, [r3_dsy]
-    mov ax, bp
-    sar ax, 1
-    sar ax, 1
-    sar ax, 1
-    sar ax, 1
-    sar ax, 1
-    sar ax, 1
-    add ax, [r3_w2]                 ; AX = px
+    sub bp, strict word 0           ; the turn: x -= sx, y += sy
+.i_dsx:
+    add cx, strict word 0
+.i_dsy:
+    mov ax, bp                      ; AX = x + 32 w, DX = y + 32 h
+    add ax, strict word 0
+.i_w32:
     mov dx, cx
-    sar dx, 1
-    sar dx, 1
-    sar dx, 1
-    sar dx, 1
-    sar dx, 1
-    sar dx, 1
-    add dx, [r3_h2]                 ; DX = py
-    cmp ax, [r3_w]                  ; left the view (unsigned: either side)
+    add dx, strict word 0
+.i_h32:
+    cmp ax, strict word 0           ; left the view (unsigned: either side)
+.i_w64:
     jae .out
-    cmp dx, [r3_h]
+    cmp dx, strict word 0
+.i_h64:
     jae .out
-    cmp word [r3_move], 0           ; converging into the centre
-    jge .keep
-    cmp bp, -RR_DUST_CEN
+.cv:
+    jmp short .keep                 ; PATCHED: two NOPs when flying backward
+    cmp bp, -RR_DUST_CEN            ; converging into the centre
     jle .keep
     cmp bp, RR_DUST_CEN
     jge .keep
@@ -1875,15 +1923,57 @@ r3_dstep:
     mov [es:di], bp
     mov [es:di + 2], cx
     add di, RRSC_DUSTSZ
-    mov [si], ax
-    mov [si + 2], dx
-    mov bl, [r3_L]
-    mov [si + 4], bl
-    add si, 6
-    dec word [r3_dcnt]
-    jz .done
-    jmp .p
-.out:
+.place:                             ; AX = x + 32 w, DX = y + 32 h, colour set
+    mov cl, 6
+    shr dx, cl                      ; DX = py
+    dec cx
+    shr ax, cl
+    and al, 0FEh                    ; AX = px * 2
+    mov bx, ax
+    mov ax, [r3_lbm + bx]           ; AL = the x byte, AH = the pixel
+    cmp al, strict byte 0           ; inside the live boxes' union?
+.i_ux0:
+    jb .draw
+    cmp al, strict byte 0
+.i_ux1:
+    jae .draw
+    cmp dl, strict byte 0
+.i_ur0:
+    jb .draw
+    cmp dl, strict byte 0
+.i_ur1:
+    jae .draw
+    call r3_inlive                  ; ...then inside one of them?
+    jc .next
+.draw:
+    mov bx, dx
+    shl bx, 1
+    mov bx, [r3_rowtab + bx]
+    mov dh, dl                      ; DX = row, x byte (the list's)
+    mov dl, al
+    xor ah, 0FFh                    ; AH = the bits kept
+    mov [si + 2], ah
+    xor ah, ah
+    add bx, ax
+    mov [si], bx                    ; the byte's offset
+    mov [si + 4], dx
+    add si, R3_DKSZ
+.next:
+    cmp di, strict word 0
+.i_end:
+    je .done
+.jl:
+    jmp near .p                     ; PATCHED: .p, or .sc to scatter
+.done:
+    mov ax, si                      ; the records written
+    sub ax, [r3_dkc]
+    mov bl, R3_DKSZ
+    div bl
+    mov [r3_ndc], al
+    mov ax, [r3_seed]
+    mov [es:RRSC_DSEED], ax
+    ret
+.out:                               ; AX = px biased, DX = py biased (signed)
     mov [r3_px], ax
     mov [r3_py], dx
     call r3_spawn                   ; AX = x, DX = y, BL = the layer
@@ -1900,7 +1990,7 @@ r3_dstep:
     jmp short .put
 .e2:
     mov cx, [r3_px]
-    cmp cx, [r3_w]
+    cmp cx, [r3_w64]
     jl .e3
     cmp word [r3_dsx], 0
     jge .e3
@@ -1921,39 +2011,66 @@ r3_dstep:
     jmp short .put
 .e4:
     mov cx, [r3_py]
-    cmp cx, [r3_h]
+    cmp cx, [r3_h64]
     jl .put
     cmp word [r3_dsy], 0
     jle .put
     mov dx, [r3_r1]
     and dx, 63
     sub dx, [r3_h32]
-.put:
-    call r3_dput
-    dec word [r3_dcnt]
-    jz .done
-    jmp .p
-.done:
-    mov ax, [r3_seed]
-    mov [es:RRSC_DSEED], ax
-    ret
-
-; r3_dput - AX = x, DX = y, BL = layer: into SCENE at ES:DI and its pixel
-; (x SAR 6 + w/2, y SAR 6 + h/2) and layer at DS:SI; DI, SI advance.
-r3_dput:
+.put:                               ; AX = x, DX = y, BL = the layer (in view)
     mov [es:di], ax
     mov [es:di + 2], dx
     mov [es:di + 4], bl
     add di, RRSC_DUSTSZ
-    mov cl, 6
-    sar ax, cl
-    add ax, [r3_w2]
-    mov [si], ax
-    sar dx, cl
-    add dx, [r3_h2]
-    mov [si + 2], dx
-    mov [si + 4], bl
-    add si, 6
+    xor bh, bh
+    mov cl, [r3_dsol + RRMAT_DUST * 8 + bx]
+    mov [si + 3], cl
+    add ax, [r3_w32]
+    add dx, [r3_h32]
+    jmp .place
+
+; r3_dpatch - the geometry's constants into r3_dstep's loop (r3_setgeom)
+r3_dpatch:
+    mov ax, [r3_w32]
+    mov [r3_dstep.i_w32 - 2], ax
+    mov ax, [r3_h32]
+    mov [r3_dstep.i_h32 - 2], ax
+    mov ax, [r3_w64]
+    mov [r3_dstep.i_w64 - 2], ax
+    mov ax, [r3_h64]
+    mov [r3_dstep.i_h64 - 2], ax
+    ret
+
+; r3_inlive - AL = a byte x, DL = a row inside the live boxes' union: CF = 1
+; when inside one of slots 0..2's boxes. Keeps every register.
+r3_inlive:
+    push si
+    push cx
+    mov si, r3_cur
+    mov cx, 3
+.lb:
+    cmp byte [si + 3], 0
+    je .ln
+    cmp al, [si]
+    jb .ln
+    cmp al, [si + 2]
+    jae .ln
+    cmp dl, [si + 1]
+    jb .ln
+    cmp dl, [si + 3]
+    jb .in
+.ln:
+    add si, 4
+    loop .lb
+    pop cx
+    pop si
+    clc
+    ret
+.in:
+    pop cx
+    pop si
+    stc
     ret
 
 ; r3_spawn - two draws of the generator: r1, r2 -> AX = x = hi16(r1, 64 w)
@@ -2006,124 +2123,27 @@ r3_clampa:
     ret
 
 ; =============================================================================
-; r3_dplot - this frame's dust, each particle the DOT colour of (dust, its
-; layer), skipping those inside a live box (slots 0..2: the backdrop, the
-; objects); each one drawn is recorded for next frame's erase (offset, bits
-; kept) and for the list (x byte, row). ES = COMPOSE.
+; r3_dplot - this frame's dust, as r3_dstep recorded it: each byte becomes
+; old ^ ((old ^ dot) & pixel). ES = COMPOSE.
 ; =============================================================================
 r3_dplot:
-    mov byte [r3_ndc], 0
-    mov cl, [r3_ndn]
+    mov cl, [r3_ndc]
     xor ch, ch
-    or cx, cx
-    jnz .go
-    ret
-.go:
-    ; the live boxes' union, in bytes and rows (none: an empty one)
-    mov word [r3_lu], 0FFFFh        ; x0, row0
-    mov word [r3_lu + 2], 0         ; x1, row1
-    mov si, r3_cur
-    mov dx, 3
-.u:
-    cmp byte [si + 3], 0
-    je .un
-    mov ax, [si]
-    cmp al, [r3_lu]
-    jae .u1
-    mov [r3_lu], al
-.u1:
-    cmp ah, [r3_lu + 1]
-    jae .u2
-    mov [r3_lu + 1], ah
-.u2:
-    mov ax, [si + 2]
-    cmp al, [r3_lu + 2]
-    jbe .u3
-    mov [r3_lu + 2], al
-.u3:
-    cmp ah, [r3_lu + 3]
-    jbe .un
-    mov [r3_lu + 3], ah
-.un:
-    add si, 4
-    dec dx
-    jnz .u
-    mov si, r3_dpx
-    mov di, [r3_dkc]
-    mov bp, [r3_dxyc]
+    jcxz .x
+    mov si, [r3_dkc]
 .p:
-    lodsw                           ; AX = px
-    mov dx, [si]                    ; DL = py (< h <= 256)
+    lodsw                           ; AX = the offset
     mov bx, ax
-    push cx
-    mov cl, [r3_sh]
-    shr bx, cl                      ; BL = x in bytes
-    pop cx
-    cmp bl, [r3_lu]                 ; inside the live boxes' union?
-    jb .draw
-    cmp bl, [r3_lu + 2]
-    jae .draw
-    cmp dl, [r3_lu + 1]
-    jb .draw
-    cmp dl, [r3_lu + 3]
-    jae .draw
-    push si                         ; ...then inside one of them?
-    push cx
-    mov si, r3_cur
-    mov cx, 3
-.lb:
-    cmp byte [si + 3], 0
-    je .ln
-    cmp bl, [si]
-    jb .ln
-    cmp bl, [si + 2]
-    jae .ln
-    cmp dl, [si + 1]
-    jb .ln
-    cmp dl, [si + 3]
-    jb .in
-.ln:
-    add si, 4
-    loop .lb
-    pop cx
-    pop si
-    jmp short .draw
-.in:
-    pop cx
-    pop si
-    jmp short .nx
-.draw:
-    mov [ds:bp], bl                 ; the list: x byte, row
-    mov [ds:bp + 1], dl
-    inc bp
-    inc bp
-    mov bh, dl                      ; the byte: rowtab[py] + lb[px]
-    mov bl, 0
-    xchg bl, bh
-    shl bx, 1
-    mov dx, [r3_rowtab + bx]
-    mov bx, ax
-    mov ah, [r3_pm8 + bx]           ; AH = the pixel
-    shl bx, 1
-    add dx, [r3_lb + bx]
-    mov [di], dx
-    mov bl, [si + 2]                ; its layer -> the dot colour
-    xor bh, bh
-    mov al, [r3_dsol + RRMAT_DUST * 8 + bx]
-    mov bx, dx
-    mov dl, ah
-    not dl
-    mov [di + 2], dl                ; the bits kept, for the erase
-    add di, 4
-    xor al, [es:bx]                 ; old ^ ((old ^ dot) & pixel)
-    and al, ah
-    xor [es:bx], al
-    inc byte [r3_ndc]
-.nx:
-    add si, 4
-    dec cx
-    jz .x
-    jmp .p
+    lodsw                           ; AL = the bits kept, AH = the colour
+    inc si
+    inc si
+    mov dl, [es:bx]
+    xor ah, dl
+    not al
+    and ah, al
+    xor dl, ah
+    mov [es:bx], dl
+    loop .p
 .x:
     ret
 
@@ -2935,13 +2955,13 @@ r3_dirty:
 .sd:
     mov [es:RRD_NRECT], dl
     mov di, RRD_DUST                ; the dust: this frame's, last frame's
-    mov si, [r3_dxyc]
+    mov si, [r3_dkc]
     mov cl, [r3_ndc]
     xor ch, ch
-    rep movsw
-    mov si, [r3_dxyp]
+    call r3_dlist
+    mov si, [r3_dkp]
     mov cl, [r3_ndp]
-    rep movsw
+    call r3_dlist
     mov al, [r3_ndc]
     add al, [r3_ndp]
     mov [es:RRD_NDUST], al
@@ -2958,9 +2978,17 @@ r3_dirty:
     mov ax, [r3_dkc]                ; (the dust's two buffers trade places)
     xchg ax, [r3_dkp]
     mov [r3_dkc], ax
-    mov ax, [r3_dxyc]
-    xchg ax, [r3_dxyp]
-    mov [r3_dxyc], ax
+    ret
+
+; r3_dlist - CX dust records at SI: their (x byte, row) to ES:DI
+r3_dlist:
+    jcxz .x
+.l:
+    mov ax, [si + 4]
+    stosw
+    add si, R3_DKSZ
+    loop .l
+.x:
     ret
 
 ; r3_put - SI -> a box: (x0, y0, x1 - x0, y1 - y0) at ES:DI; DL += 1
@@ -3124,7 +3152,6 @@ R3VAR r3_sh, 1
 R3VAR r3_nd, 1                      ; objects to draw this frame
 R3VAR r3_ndp, 1                     ; dust drawn last frame
 R3VAR r3_ndc, 1                     ; ...and this frame
-R3VAR r3_ndn, 1                     ; particles stepped this frame
 R3VAR r3_nln, 1                     ; lines this frame
 R3VAR r3_pnln, 1                    ; ...and last frame
 R3VAR r3_nsl, 1                     ; slots either frame may hold
@@ -3136,7 +3163,6 @@ R3VAR r3_pm, 1
 R3VAR r3_core, 1
 R3VAR r3_cext, 1
 R3VAR r3_oix, 1
-R3VAR r3_L, 1
 R3VAR r3_lsol, 1
 R3VAR r3_pad0, 1
 R3VAR r3_tick, 2
@@ -3208,8 +3234,6 @@ R3VAR r3_dsy, 2
 R3VAR r3_dth, 2
 R3VAR r3_dcnt, 2
 R3VAR r3_seed, 2
-R3VAR r3_x, 2
-R3VAR r3_yv, 2
 R3VAR r3_px, 2
 R3VAR r3_py, 2
 R3VAR r3_r1, 2
@@ -3265,16 +3289,10 @@ R3VAR r3_lo2, 30
 R3VAR r3_sc, RRSC_SIZE              ; the packet, but its dust
 R3VAR r3_obj, O_SIZE * RRSC_MAXOBJ
 R3VAR r3_pink, 4                    ; the ink each core's sites hold (x2)
-R3VAR r3_dpx, 6 * RRSC_MAXDUST      ; each particle's pixel and layer
-R3VAR r3_dkA, 4 * RRSC_MAXDUST      ; the dust drawn: (byte, bits kept) to
-R3VAR r3_dkB, 4 * RRSC_MAXDUST      ; erase, this frame's and last (swapped)
-R3VAR r3_dxyA, 2 * RRSC_MAXDUST     ; ...and (x byte, row) for the list
-R3VAR r3_dxyB, 2 * RRSC_MAXDUST
+R3VAR r3_dkA, R3_DKSZ * RRSC_MAXDUST ; the dust drawn (r3_dstep's records),
+R3VAR r3_dkB, R3_DKSZ * RRSC_MAXDUST ; this frame's and last (swapped)
 R3VAR r3_dkc, 2
 R3VAR r3_dkp, 2
-R3VAR r3_dxyc, 2
-R3VAR r3_dxyp, 2
-R3VAR r3_lu, 4                      ; the live boxes' union (r3_dplot)
 R3VAR r3_hw, 2 * R3_HWMAX           ; a disc's half-widths by k
 R3VAR r3_dsol, RR_NMAT * 8          ; each ink's dot colour as a solid byte
 R3VAR r3_rowtab, 2 * (R3_HMAX + 1)  ; COMPOSE offset of each view row
@@ -3282,4 +3300,5 @@ R3VAR r3_lb, 2 * R3_WMAX            ; by x0: the first byte
 R3VAR r3_lm, 2 * R3_WMAX            ; by x0: its bits (even bytes)
 R3VAR r3_rt, 2 * (R3_WMAX + 1)      ; by x1: the last byte, its bits
 R3VAR r3_pm8, R3_WMAX               ; by x: the pixel's own bits
+R3VAR r3_lbm, 2 * R3_WMAX           ; by x: db its byte, db the pixel (the dust)
     RR_MODULE_END R3_BSSN
