@@ -157,7 +157,7 @@ MOD_H_SCR   equ 12              ; word: how many of the image's LAST bytes are
 MOD_H_ENT   equ 14              ; word[]: entry offsets, in this image
 MOD_VER     equ 5
 %ifdef KERN_BIG
-MOD_MAX_KB  equ 32              ; the biggest module image we will claim,
+MOD_MAX_KB  equ 31              ; the biggest module image we will claim,
 %else                           ; image + bss: mod_need bounds the BYTES. 16
 MOD_MAX_KB  equ 18              ; until kern_mega's CTRL.DRV reached 16,430
 %endif                          ; with SYSTEM.CFG's SX block (SPEC.md
