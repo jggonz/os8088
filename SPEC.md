@@ -243782,6 +243782,50 @@ with this change, which is a clarification of the contract and not a bump
 **Cost.** `VESA.DRV` image (bss included) 7,421 -> 7,542 bytes (+121); no
 resident kernel byte.
 
+### 120.19 WIN16 reads the packed display (defect D7)
+
+WIN16 (§124) read the screen back with `OSAPI_GFX_SAVE` and decoded
+plane-major bytes. On a VESA display (`OSAPI_WM_DISPLAY` DL = 4, DH = 8 or 16)
+the save is §120.3.1's `VX_SAVE`: row-major at full depth, so four sites
+(`GetPixel`, the cut transparent-text chunk `w16_xcut`, the screen-to-bitmap
+`SRCCOPY` `w16_scr2bm` with ExtFloodFill's mask row, and the source ROPs onto
+the screen `w16_ropscr`) refused and drew or answered nothing. They decode it
+now. Everything else about them is the planar path's: the same rects, the
+same `w16_gbuf` bands, the same `OSAPI_GFX_BLIT4` to put a row back.
+
+- **Sizing** is the package rule of §120.5 with DH taken as it comes: a saved
+  row is (byte columns) x DH bytes, so `[w16b_pl]` = DH and every band
+  computation that was `bytes-per-plane x planes` stays as it was. A row that
+  does not fit `w16_gbuf` (1920 bytes) gives zero rows a band and the site
+  draws nothing: 960 pixels at 16bpp, 1920 at 8bpp for the bitmap read. The
+  ROP row is read back at `W16_ROPROW` (past the colours it becomes, which
+  now sit at the start of `w16_gbuf`) and takes 760 and 1520. GetPixel and
+  the cut-text row read into `w16_gbuf` too (`w16_gpix` and `w16x_sv` are
+  gone: -12 bytes of bss).
+- **The decode** is ONE image routine, `w16_pkrow` (the library part ICALLs
+  it, because that part sits 12 bytes under its 65,024 ceiling on kern_mega's
+  arm and every byte there counts): from pixel (x AND 7) of the byte column,
+  one byte (8bpp) or word (16bpp) each, to nibbles at ES:DI.
+- **8bpp**: the byte is the colour index when it is 0..15 - the desktop's
+  sixteen are DAC entries 0..15 (§120.2.2). A value above 15 can only come
+  from a depth blit (§120.7) and reads as **black** (index 0).
+- **16bpp**: every mode this driver offers is RGB565 (§120.7), so the word is
+  matched (`w16_pk16`) to `w16_pk565`, the driver's own sixteen guns
+  (`vx_dac16`, 6-bit) halved to five bits, by the smallest sum of per-gun
+  differences; the colours WIN16 itself draws match exactly. No driver verb is
+  needed and none was added. A 15bpp card (none seen) would read each colour
+  within one gun step.
+- **Not decoded**: ExtFloodFill on the window's DC reads the screen into a
+  bit mask a plane at a time; `w16r_snap` answers "read nothing" on a packed
+  display, as it did before this section, and the fill fails. Everything else
+  that read the screen is the four sites above.
+- **kern_mega**: nothing differs. The save buffer is WIN16's own `w16_gbuf`
+  and the decode reads and writes only DS (and ES = DS), never a claim's
+  selector. WIN16's mega arm: library part 65,012 of 65,024.
+- **Cost**: the work per pixel is the decode only; the call count is the
+  planar path's (one save and one blit a row).
+- Rows: `win16vesa` (soak).
+
 ## 121. XTMP3 — an adaptive MP3 player (`apps/xtmp3/`, `XTMP3.O88`)
 
 **XTMP3 plays MP3 files at the best quality the machine and its audio device
@@ -249299,7 +249343,7 @@ three more. They go in the library part (§124.19):
 | `SetBrushOrg` | GDI.148: kept and answered; brushes are aligned to the screen, as on a 1-bit adapter they always were |
 | `CreateCompatibleBitmap` | GDI.51: a bitmap of the display's format (§124.15), as `CreateBitmap` makes one |
 | `GetDCOrg` | GDI.79: the DC's origin in screen coordinates |
-| `GetPixel` | GDI.83: the pixel's colour in a memory DC's bitmap, or on the screen under the window's DC - one pixel read back with `OSAPI_GFX_SAVE` (§5.3), a byte a plane, its bit the pixel's - or `CLR_INVALID` (FFFFFFFFh) outside the bitmap or the clip and on a VESA display, whose save is the driver's own format (§120.4). Solitaire reads the twelve pixels at a card's corners before it puts the card down and writes them back after, which is how its cards are round; a covered pixel reads the window over it, and the write that puts it back is clipped away |
+| `GetPixel` | GDI.83: the pixel's colour in a memory DC's bitmap, or on the screen under the window's DC - one pixel read back with `OSAPI_GFX_SAVE` (§5.3), a byte a plane, its bit the pixel's - or `CLR_INVALID` (FFFFFFFFh) outside the bitmap or the clip. On a VESA display the save is the driver's packed row and is decoded to the colour index (§120.19). Solitaire reads the twelve pixels at a card's corners before it puts the card down and writes them back after, which is how its cards are round; a covered pixel reads the window over it, and the write that puts it back is clipped away |
 | `GetProcAddress` | KERNEL.50: NULL. Solitaire 3.1 calls it from the Microsoft C runtime's start-up as `GetProcAddress(GetSystemMetrics(SM_PENWINDOWS), "RegisterPenApp")` - the Pen Windows probe - and `SM_PENWINDOWS` is 0 here, so the module asked of is NULL and Windows answered NULL too; the program tests the answer and skips the call. A real lookup - a run-time bind of a WIN16 export to a gate slot - needs the loader part (§124.19), which is not resident once the program runs, and waits for a program that asks one of a module WIN16 has (R7) |
 | `GetDC(NULL)` | the screen's DC, as `GetDC` on `GetDesktopWindow()` answers it (§124.15.3): `GetDeviceCaps` reads it, nothing draws on it. Solitaire asks it at start and says *Out of memory* when it is refused |
 
@@ -249333,7 +249377,7 @@ and `PatBlt` draw into a memory DC's bitmap:
 | source | into the bitmap |
 |---|---|
 | another memory DC, `SRCCOPY`, the same size | its pixels, cut to both bitmaps; bytes moved whole when the two columns agree on which half of a byte they start in, a pixel at a time when they do not. A bitmap copied onto itself overlapping downward is not provided |
-| the window's DC, `SRCCOPY`, the same size | the screen under the DC read back with `OSAPI_GFX_SAVE` (§5.3) a band of `w16_gbuf` at a time, a byte a plane a column of 8, each pixel's plane bits its colour (one plane: lit is white). Cut to the display; nothing from a hidden DC or a VESA display, whose save is the driver's own format (§120.4) |
+| the window's DC, `SRCCOPY`, the same size | the screen under the DC read back with `OSAPI_GFX_SAVE` (§5.3) a band of `w16_gbuf` at a time, a byte a plane a column of 8, each pixel's plane bits its colour (one plane: lit is white). Cut to the display; nothing from a hidden DC. On a VESA display the band is the driver's packed rows, decoded to colours (§120.19) |
 | none: `BLACKNESS`, `WHITENESS`, `DSTINVERT`, `PATCOPY`, `PATINVERT` | the rectangle filled or inverted. The pattern ROPs use **the memory DC's own brush**: a brush selected into a memory DC is kept there (white until one is), answered by the next `SelectObject` of a brush, and never the window DC's - Solitaire paints the felt under a lifted card into its save bitmap that way, and with the window's white brush the spot a card left was white |
 
 The destination is cut to its bitmap and the source to its own extent, so a
@@ -249355,8 +249399,8 @@ colour) once per call, and each destination row is read back with
 `OSAPI_GFX_SAVE`, made colours, combined through the table and put down
 with one `OSAPI_GFX_BLIT4`. That is two primitive calls a row, so it is a
 small-blit path - a card is 96 rows. Same size only, from a memory DC to
-the window's DC; nothing on a hidden DC or a VESA display (the save is the
-driver's format). A pattern ROP other than `PATCOPY` (`MERGECOPY`, ROP3s
+the window's DC; nothing on a hidden DC. A VESA display's save is the
+driver's packed row and is decoded first (§120.19). A pattern ROP other than `PATCOPY` (`MERGECOPY`, ROP3s
 that mix all three) answers FALSE, and so does a source ROP into a memory
 DC.
 

@@ -1060,6 +1060,10 @@ w16r_snap:
     sub ax, [w16_oy]
     mov [w16b_ys], ax
     mov byte [w16b_pl], 0
+    mov bx, [w16_win]               ; a packed display (SPEC.md 120.19): the
+    call OSAPI_WM_DISPLAY           ;   mask row has no packed arm, so it
+    cmp dh, 8                       ;   reads nothing, as it did
+    jae .none
     SLCALL w16_scr2bm               ; ...into the mask, w16_scrmrow's way
     cmp byte [w16b_pl], 0           ; no planes: it read nothing
     je .none

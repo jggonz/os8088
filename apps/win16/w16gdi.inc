@@ -991,6 +991,30 @@ w16_pal16:
     db 128,128,128, 0,0,255,     0,255,0,     0,255,255
     db 255,0,0,     255,0,255,   255,255,0,   255,255,255
 
+; The sixteen as the VESA driver's DAC holds them (vx_dac16, 6-bit guns) and
+; as an RGB565 pixel carries them, each gun's top FIVE bits: w16_pkget's
+; table (SPEC.md 120.19). In os8088's order, red, green, blue
+%macro W16PK 3
+    db %1 >> 1, %2 >> 1, %3 >> 1
+%endmacro
+w16_pk565:
+    W16PK 0,0,0
+    W16PK 0,0,42
+    W16PK 0,42,0
+    W16PK 0,42,42
+    W16PK 42,0,0
+    W16PK 42,0,42
+    W16PK 42,21,0
+    W16PK 42,42,42
+    W16PK 21,21,21
+    W16PK 21,21,63
+    W16PK 21,63,21
+    W16PK 21,63,63
+    W16PK 63,21,21
+    W16PK 63,21,63
+    W16PK 63,63,21
+    W16PK 63,63,63
+
 ; =============================================================================
 ; The display, and what Windows 3.0 answered on it
 ; =============================================================================
@@ -2859,4 +2883,119 @@ w16_cliprect:
     ret
 .no:
     stc
+    ret
+
+; w16_pk16 - AX = an RGB565 pixel: AL = the nearest of w16_pk565's sixteen
+; (SPEC.md 120.19). An image routine: w16_pkrow calls it. Keeps every other register
+w16_pk16:
+    push bx
+    push cx
+    push dx
+    push di
+    push bp
+    mov dx, ax
+    mov cl, 11
+    shr dx, cl                      ; DL = red's five bits
+    mov bx, ax
+    mov cl, 6
+    shr bx, cl
+    and bl, 31
+    mov bh, bl                      ; BH = green's top five
+    and al, 31
+    mov bl, al                      ; BL = blue's five
+    mov bp, 0xFFF0                  ; BP = the best (distance, index)
+    mov di, w16_pk565
+    xor cx, cx                      ; CL = the entry
+.e:
+    mov al, [di]
+    sub al, dl
+    jns .r
+    neg al
+.r:
+    mov ah, [di + 1]
+    sub ah, bh
+    jns .g
+    neg ah
+.g:
+    add al, ah
+    mov ah, [di + 2]
+    sub ah, bl
+    jns .b
+    neg ah
+.b:
+    add al, ah                      ; AL = the sum of the guns' differences
+    xor ah, ah
+    shl ax, 1
+    shl ax, 1
+    shl ax, 1
+    shl ax, 1
+    or al, cl                       ; AX = distance * 16 + entry
+    cmp ax, bp
+    jae .n
+    mov bp, ax
+.n:
+    add di, 3
+    inc cl
+    cmp cl, 16
+    jb .e
+    mov ax, bp
+    and al, 15
+    pop bp
+    pop di
+    pop dx
+    pop cx
+    pop bx
+    ret
+
+; w16_pkrow - a packed saved row (SPEC.md 120.19) decoded to colours: DS:SI =
+; the byte column's first byte, AL = the first pixel's x (its low three bits), CX = pixels,
+; ES:DI = where the nibbles go, from the half BL says (1 low; in place is
+; fine: a nibble never passes the pixel it came from), [w16b_pl] = DH, 8 or
+; 16. 8bpp: the byte, black above 15 (a depth blit's); 16bpp: w16_pk16.
+; An image routine, ICALLed by the library part. Keeps every register
+w16_pkrow:
+    push ax
+    push bx
+    push cx
+    push di
+    push si
+    and ax, 7
+    cmp byte [w16b_pl], 16
+    jb .b
+    add al, al                      ; (a word a pixel)
+.b:
+    add si, ax
+.px:
+    cmp byte [w16b_pl], 16
+    jb .8
+    lodsw
+    call w16_pk16
+    jmp short .st
+.8:
+    lodsb
+    cmp al, 16
+    jb .st
+    xor al, al
+.st:
+    or bl, bl
+    jnz .lo
+    shl al, 1
+    shl al, 1
+    shl al, 1
+    shl al, 1
+    and byte [es:di], 0x0F
+    or [es:di], al
+    jmp short .n
+.lo:
+    and byte [es:di], 0xF0
+    or [es:di], al
+    inc di
+.n:
+    xor bl, 1
+    loop .px
+    pop si
+    pop di
+    pop cx
+    pop bx
+    pop ax
     ret

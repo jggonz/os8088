@@ -7523,6 +7523,20 @@ SOAK = [
         needs=("qemu", "nasm"), serial=True, timeout=400,
         wants=("build/os8088.img", "build/apps.img", "build/vesapref.img",
                "build/solitair.o88")),
+    Row("win16vesa", "soak", py("tests/win16vesa.py"), 12.0,
+        "WIN16 reads the packed display (SPEC.md 120.19, D7): "
+        "build/vesapx.img (1024x768x16) and build/vesapx8.img (800x600x8) are "
+        "vesa.img plus an AUTOSTRT link to VESAPX.EXE (tests/win16/vesapx.c, "
+        "`make win16fixtures`) on a B: the row builds from WIN16, DOS.O88 and "
+        "the fixture. The fixture's lamp must be GREEN - GetPixel, the "
+        "screen-to-bitmap BitBlt and transparent text cut by a clip edge read "
+        "the screen right - and the GLASS must show SRCINVERT's complement "
+        "stripes and SRCAND's black-and-keep cells. Red against the unfixed "
+        "package: every one of them gave up silently on kind 4. QEMU by "
+        "name, vesa's reason",
+        needs=("qemu", "nasm", "win16fixtures"), serial=True, timeout=600,
+        wants=("build/os8088.img", "build/vesapx.img", "build/vesapx8.img",
+               "build/win16.o88", "build/win16/DOS.O88")),
     Row("vesakbd", "soak", py("tests/vesakbd.py"), 7.0,
         "CP850 text on the packed display (SPEC.md 6.7, 120.3.2): on "
         "vesa.img's 1024x768x16 desktop the Control Panel's Keyboard page "
