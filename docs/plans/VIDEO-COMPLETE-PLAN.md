@@ -359,3 +359,19 @@ this work started from (`33356f648`), with the same emulator binaries.
 | **Not this work: upstream #435** ("Use the 200-line desktop more efficiently on CGA", `2549e9a52`, already on the base) - green on its parent, red on it, identical on the base and the head | `dispseam`, `vidlivecga`, `boratypecgamono`, `rdpreserve`, `rdcz`, `dispclose`, `dispclose-small`, `stikmovecga`, `dispcalcx`, `dispdrag`, `dispsave`, `dispmine`, `deskwall`, `dispfit`, `pxsstate`, `pxsmove` | left: the rows need to follow #435's CGA window sizes, the owner's or upstream's call |
 | Not this work: older still (red on #435's parent too) | `cpnames`, `dispblitp`, `pxbench` (zoom step 1.05 s against 1.00 s, the same on the base) | left; no ceiling raised |
 | Not reproduced | `vesagor` (19 of 19 green after; the one failure's screenshot shows a corrupt palette, not slowness - keep the dump if it recurs), `mega-vesablitp` first run | watch |
+| A QEMU defect, not ours | `realdmgdepth`, `vesafaces` (RealDMG's leg): QEMU's translator leaves a 16-bit `jmp rel16` that wraps below offset 0 uncut, 64KB low, and RealDMG's recompiler makes that jump. Stock 8.2.2 and 9.2.4 are wrong; Bochs and one-insn-per-tb are right | `tools/qemu9/jmp16-wrap.patch`; the rows need `qemuvt`. `menu_drop`'s refusal stays |
+| Not this work: red on the base too | `kbdlayouthiber`, `mega-kbdlayouthiber` (the Keyboard page is never selected in the second sub-case) | left, not traced |
+
+After the fixes: every row above that this work owns is green on the merged
+head; `make test-full` is 83 passed, 0 failed, 1 skipped (`pd360`, no
+pagedesk here) - its first run caught five gates this work owed (`hostwait`
+in twelve new rows, `cswrite` and `pins` at the run-time VESA attach and the
+two MCGA rings, the Video guide page's stamp, stale kern_mega Setup images),
+each now paid; `make budget-check` passes all four kernels with no grace
+(kern_big 95,744 of 100,864; kern_small 56,832 of 64,000; kern_emu as big;
+kern_mega resident 62,464 of 68,096).
+
+**Seen in emulation only.** Nothing here has run on a real VESA card, a real
+MCGA or the owner's machines. The bank-register paths were driven on 86Box's
+Cirrus, Trident, S3, ET4000/W32 and Mach64 models; the MCGA on its PS/2
+Model 30.
