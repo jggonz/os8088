@@ -89,8 +89,14 @@ def q565(r6, g6, b6):
 
 
 def launch(sysimg, bdisk):
-    if os88qemu.MEGA:       # kern_mega on Bochs's VBE (tests/vesa.py's launch)
-        vesa.launch(sysimg, bdisk, SOCK, PIDFILE)
+    if os88qemu.MEGA:       # kern_mega on Bochs's VBE (tests/vesa.py's launch);
+        # B is the scratch disk one() just built, which no row can declare
+        # (win16vesa's shape) - declared, the runner refused it before boot
+        # ...and the system disk by the name the row DECLARES (one() hands
+        # an absolute path, which os88fixture.need does not recognise as
+        # build/vesavid.img and refuses under the runner)
+        vesa.launch(os.path.relpath(sysimg, ROOT), bdisk, SOCK, PIDFILE,
+                    declared=False)
         return
     em = "qemu" + "-system-i386"
     os88qemu.start(
