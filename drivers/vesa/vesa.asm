@@ -131,6 +131,14 @@ VX_GR_MODE  equ 0x0B            ; bit 5: 16KB units, bit 0: dual-page
 VX_SR_IX    equ 0x03C4
 VX_SR_UNLK  equ 0x1206          ; SR6 = 12h: the extension registers
 VX_CRT_ID   equ 0x27            ; CRTC 27h: the chip ID (bits 7..2)
+; Trident TVGA/TGUI and S3 (SPEC.md 120.20): the sequencer's version/mode
+; register and page register, the graphics controller's control register,
+; and the S3's bank registers behind the CRTC 38h/39h unlock
+VX_SR_VER   equ 0x0B            ; a read: the chip's ID, and the new definitions
+VX_SR_PAGE  equ 0x0E            ; new mode: the write page, bit 1 inverted
+VX_GR_TCTL  equ 0x0F            ; bit 0: separate read page, bit 2: ports 3D8h/9h
+VX_S3_BANK  equ 0x35            ; CRTC 35h bits 3..0, and 51h bits 3..2: bits 5..4
+VX_S3_BANKH equ 0x51
 
 CUR_GW      equ 8               ; the arrow's cell (kernel/mouse.inc's)
 CUR_GH      equ 12
@@ -514,10 +522,11 @@ vx_pm:
     pop dx
     pop ax
 %ifdef PKG_MEGA
-    call vx_bkchk               ; a Cirrus (vx_ident): the direct register,
-                                ; if it proves to be the BIOS's (120.20)
-%endif
-.ok:
+    cmp byte [vx_moded], 0      ; the direct register is proved IN A VBE MODE
+    je .ok                      ; of ours (120.20): at the arming of a boot
+    call vx_bkchk               ; one is up (vxp_setmode ran in real mode), at
+%endif                          ; a RUN-TIME attach the display is still VGA
+.ok:                            ; 12h and no check may touch the chip
     clc
     ret
 
@@ -906,9 +915,30 @@ vx_setwin:
     out dx, ax
     jmp short .done
 %ifdef PKG_MEGA
-.gdc:                           ; a Cirrus whose register vx_bkchk proved
-    call vx_bkreg               ; (120.20): AL = GR09's byte, DX kept
-    mov bl, al
+.gdc:                           ; a chip whose register vx_bkchk proved
+    call word [vx_bkw]          ; (120.20): its writer; clobbers AX, BX, DX
+    jmp short .done
+%endif
+
+%ifdef PKG_MEGA
+
+; -----------------------------------------------------------------------------
+; The per-chip window writers and readers (SPEC.md 120.20), reached through
+; [vx_bkw] and [vx_bkr] once vx_bkchk has proved them. Writer: in DX = the
+; window (4F05h's units); clobbers AX, BX, DX; every index register put back.
+; Reader: out AX = the register(s) as they stand; clobbers BX, DX.
+; -----------------------------------------------------------------------------
+vx_clw:                         ; Cirrus: graphics controller register 09h
+    push cx
+    mov cl, [vx_bsh]
+    or cl, cl
+    jns .l
+    neg cl
+    shr dx, cl
+    jmp short .o
+.l: shl dx, cl
+.o: mov bl, dl
+    pop cx
     mov dx, VX_GDC_IX
     in al, dx                   ; the index the interrupted code had set
     push ax
@@ -917,40 +947,198 @@ vx_setwin:
     out dx, ax                  ; index, then data
     pop ax
     out dx, al                  ; ...and its index back
-    jmp short .done
-%endif
+    ret
+vx_clr:
+    mov dx, VX_GDC_IX
+    in al, dx
+    push ax
+    mov al, VX_GR_OFS0
+    out dx, al
+    inc dx
+    in al, dx
+    mov bl, al
+    dec dx
+    pop ax
+    out dx, al
+    mov al, bl
+    xor ah, ah
+    ret
 
-%ifdef PKG_MEGA
+vx_tvw:                         ; Trident, GR0F bit 2 set: the page port, 3D8h
+    mov al, dl                  ; (3B8h on a monochrome-addressed card), raw
+    mov dx, [vx_crtp]
+    add dx, 4
+    out dx, al
+    ret
+vx_tvr:
+    mov dx, [vx_crtp]
+    add dx, 4
+    in al, dx
+    xor ah, ah
+    ret
 
-; -----------------------------------------------------------------------------
-; vx_bkreg - the byte the Cirrus's GR09 takes for window DX (120.20)
-; in:  DX = the window number (4F05h's, in the mode's granularity)
-; out: AL = the byte; DX and every other register kept
-; -----------------------------------------------------------------------------
-vx_bkreg:
-    push cx
-    push dx
-    mov cl, [vx_bsh]
-    or cl, cl
-    jns .l
-    neg cl
-    shr dx, cl
-    jmp short .o
-.l:
-    shl dx, cl
-.o:
-    mov al, dl
-    pop dx
-    pop cx
+vx_tsw:                         ; Trident, bit 2 clear: SR0Eh in the new mode,
+    mov bl, dl                  ; its low nibble the page with bit 1 inverted
+    mov dx, VX_SR_IX
+    in al, dx
+    push ax
+    mov al, VX_SR_VER
+    out dx, al
+    inc dx
+    in al, dx                   ; a read of 0Bh selects the new definitions
+    dec dx
+    mov al, VX_SR_PAGE
+    out dx, al
+    inc dx
+    in al, dx
+    and al, 0xF0
+    and bl, 0x0F
+    or al, bl
+    xor al, 2
+    out dx, al
+    dec dx
+    pop ax
+    out dx, al
+    ret
+vx_tsr:
+    mov dx, VX_SR_IX
+    in al, dx
+    push ax
+    mov al, VX_SR_VER
+    out dx, al
+    inc dx
+    in al, dx
+    dec dx
+    mov al, VX_SR_PAGE
+    out dx, al
+    inc dx
+    in al, dx
+    mov bl, al
+    dec dx
+    pop ax
+    out dx, al
+    mov al, bl
+    xor ah, ah
+    ret
+
+vx_s3w:                         ; S3: CRTC 35h's low nibble and CRTC 51h's bits
+    mov bx, dx                  ; 3..2 (the window's bits 5..4), each read,
+    mov dx, [vx_crtp]           ; masked and written so the rest stays. The
+    in al, dx                   ; unlock goes first every time: the BIOS's own
+    push ax                     ; 4F05h locks the registers again behind it
+    mov ax, 0x4838
+    out dx, ax
+    mov ax, 0xA539
+    out dx, ax
+    mov al, VX_S3_BANK
+    out dx, al
+    inc dx
+    in al, dx
+    and al, 0xF0
+    mov ah, bl
+    and ah, 0x0F
+    or al, ah
+    out dx, al
+    dec dx
+    mov al, VX_S3_BANKH
+    out dx, al
+    inc dx
+    in al, dx
+    and al, 0xF3
+    mov ah, bl
+    shr ah, 1
+    shr ah, 1
+    and ah, 0x0C
+    or al, ah
+    out dx, al
+    dec dx
+    pop ax
+    out dx, al
+    ret
+vx_s3r:
+    mov dx, [vx_crtp]
+    in al, dx
+    push ax
+    mov al, VX_S3_BANK
+    out dx, al
+    inc dx
+    in al, dx
+    and al, 0x0F
+    mov bl, al
+    dec dx
+    mov al, VX_S3_BANKH
+    out dx, al
+    inc dx
+    in al, dx
+    and al, 0x0C
+    mov bh, al
+    dec dx
+    pop ax
+    out dx, al
+    mov ax, bx                  ; BL (CRTC 35h) in AL, BH (51h) in AH
     ret
 
 ; -----------------------------------------------------------------------------
-; vx_bkchk - in protected mode on an identified Cirrus: derive the GR09 shift
-;            from GR0B, ask the BIOS for window 3 pages up and compare what it
-;            left in GR09 with vx_bkreg's answer. Equal: vx_dispi = 2 (the
-;            direct register). Anything else: the BIOS's 4F05h, as it was
-; in:  DS = ours. Preserves every register and (but for vx_dispi, vx_bsh, the
-;      cleared [vx_win] and SR6, left unlocked) every flag but IF's old state
+; The per-chip preparation, in protected mode, after the mode is set: CF = 1
+; refuses the chip (it keeps 4F05h for the life of the mode). May clobber AX..DX.
+; -----------------------------------------------------------------------------
+vx_clp:                         ; Cirrus: unlock, then GR0B for the unit
+    mov dx, VX_SR_IX
+    mov ax, VX_SR_UNLK
+    out dx, ax
+    mov dx, VX_GDC_IX
+    mov al, VX_GR_MODE
+    out dx, al
+    inc dx
+    in al, dx                   ; GR0B
+    mov ah, 4                   ; the shift for 4KB units: 6 - wsh - 2
+    test al, 0x20
+    jz .u
+    sub ah, 2                   ; ...16KB units: two fewer
+.u: sub ah, [vx_wsh]
+    mov [vx_bsh], ah
+    shr al, 1                   ; bit 0: dual-page, GR0A takes the other half
+    ret                         ; (CF = that bit)
+vx_tvp:                         ; Trident: GR0F says which register is the page -
+    mov dx, 1                   ; once the BIOS has banked (its 4F05h turns
+    call vx_bkbios              ; the page port on, if it uses it)
+    mov dx, VX_GDC_IX
+    mov al, VX_GR_TCTL
+    out dx, al
+    inc dx
+    in al, dx
+    shr al, 1
+    jc .no                      ; bit 0, separate read page: not proven
+    shr al, 1
+    shr al, 1
+    jc .ok                      ; bit 2: the page port, the table's default
+    mov word [vx_bkw], vx_tsw
+    mov word [vx_bkr], vx_tsr
+.ok:
+    clc
+    ret
+.no:
+    stc
+    ret
+vx_s3p:                         ; S3: nothing to prepare (vx_s3w unlocks)
+    clc
+    ret
+
+vx_chtab:                       ; by [vx_chip] - 1: prepare, write, read
+    dw vx_clp, vx_clw, vx_clr
+    dw vx_tvp, vx_tvw, vx_tvr
+    dw vx_s3p, vx_s3w, vx_s3r
+
+; -----------------------------------------------------------------------------
+; vx_bkchk - in protected mode on an identified chip: prepare it, then PROVE
+;            that writing its register yourself leaves what the BIOS's 4F05h
+;            leaves, for two windows (3 pages up, and the last 64KB of the
+;            card). The BIOS sets window 0, the driver writes W, the BIOS sets
+;            W: the reads must be equal and must differ from window 0's.
+;            Equal: vx_dispi = 2 (the direct register). Anything else: the
+;            BIOS's 4F05h, as it was
+; in:  DS = ours. Preserves every register; leaves [vx_win] cleared and the
+;      chip's extension registers unlocked
 ; -----------------------------------------------------------------------------
 vx_bkchk:
     cmp byte [vx_chip], 0
@@ -963,61 +1151,140 @@ vx_bkchk:
     push bx
     push cx
     push dx
+    push si
     mov byte [vx_dispi], 0      ; the BIOS's, while it is being asked
     mov dx, VX_SR_IX
     in al, dx
-    push ax                     ; SR's index
-    mov ax, VX_SR_UNLK
-    out dx, ax
+    push ax                     ; the three indexes, put back at the end
     mov dx, VX_GDC_IX
     in al, dx
-    push ax                     ; GR's index
-    mov al, VX_GR_MODE
-    out dx, al
-    inc dx
-    in al, dx                   ; GR0B
-    dec dx
-    mov ah, 4                   ; the shift for 4KB units: 6 - wsh - 2
-    test al, 0x20
-    jz .u
-    sub ah, 2                   ; ...16KB units: two fewer
-.u:
-    sub ah, [vx_wsh]
-    mov [vx_bsh], ah
+    push ax
+    mov dx, 0x03CC
+    in al, dx                   ; Miscellaneous Output: bit 0 = colour ports
+    mov word [vx_crtp], 0x03D4
     test al, 1
-    jnz .no                     ; dual-page: GR0A takes the other half
+    jnz .col
+    mov byte [vx_crtp], 0xB4
+.col:
+    mov dx, [vx_crtp]
+    in al, dx
+    push ax
+    mov bl, [vx_chip]           ; SI -> the chip's row (6 bytes)
+    xor bh, bh
+    dec bx
+    mov si, bx
+    shl bx, 1
+    add si, bx
+    add si, si
+    add si, vx_chtab
+    mov ax, [si+2]
+    mov [vx_bkw], ax
+    mov ax, [si+4]
+    mov [vx_bkr], ax
+    call word [si]
+    jc .no
     mov cl, [vx_wsh]
     mov dx, 3
     shl dx, cl                  ; window 3 pages up, in 4F05h's units
-    push dx
-    xor bx, bx
-    mov ax, VBE_WIN
-    call vx_int10               ; the BIOS's own write (reflected, once)
-    pop dx
-    call vx_bkreg
-    mov bl, al                  ; BL = what the formula says
-    mov dx, VX_GDC_IX
-    mov al, VX_GR_OFS0
-    out dx, al
-    inc dx
-    in al, dx                   ; ...and what the BIOS left
-    cmp al, bl
-    jne .no
+    call vx_bkone
+    jc .no
+    mov ax, [vx_y]              ; the last window the SCREEN reaches (a window
+    mul word [vx_bpsl]          ; past the mode's own memory is not one the BIOS
+    mov ax, dx                  ; is bound to express: a Cirrus's 4KB unit
+    mov bx, [vx_vmem]           ; overflows GR09's byte beyond 1MB), and no
+    dec bx                      ; further than the card
+    cmp ax, bx
+    jbe .lw
+    mov ax, bx
+.lw:
+    cmp ax, 4
+    jb .done                    ; (a screen of 256KB: the one window is the proof)
+    mov dx, ax
+    mov cl, [vx_wsh]
+    shl dx, cl
+    push ax
+    call vx_bkone
+    pop ax
+    jc .no
+.hb:                            ; ...and the highest of them ALONE: a bit that
+    mov dx, ax                  ; lands in the wrong place when all are set
+    dec dx                      ; lands in the right one anyway
+    and dx, ax
+    jz .hbd
+    mov ax, dx
+    jmp short .hb
+.hbd:
+    mov dx, ax
+    mov cl, [vx_wsh]
+    shl dx, cl
+    call vx_bkone
+    jc .no
+.done:
     mov byte [vx_dispi], 2
 .no:
     mov word [vx_win], 0xFFFF   ; the BIOS's window is not the driver's
+    mov dx, [vx_crtp]
+    pop ax
+    out dx, al
     mov dx, VX_GDC_IX
     pop ax
     out dx, al
     mov dx, VX_SR_IX
     pop ax
     out dx, al
+    pop si
     pop dx
     pop cx
     pop bx
     pop ax
 .ret:
     ret
+
+; vx_bkone - one proof: DX = the window W. CF = 1: the register is not the BIOS's.
+;   R0: the BIOS at window 0; R2: the driver's write of W; R3: the BIOS back at
+;   window 0 (it must undo the driver's write: the register is the BIOS's own);
+;   R1: the BIOS at W. R3 = R0, R1 = R2 and R1 != R0
+vx_bkone:
+    mov [vx_bkt], dx
+    xor dx, dx
+    call vx_bkbios
+    call word [vx_bkr]
+    push ax                     ; R0
+    mov dx, [vx_bkt]
+    call word [vx_bkw]
+    call word [vx_bkr]
+    push ax                     ; R2
+    xor dx, dx
+    call vx_bkbios
+    call word [vx_bkr]          ; R3
+    pop bx
+    pop dx
+    cmp ax, dx
+    jne .bad
+    push dx
+    push bx
+    mov dx, [vx_bkt]
+    call vx_bkbios
+    call word [vx_bkr]          ; R1
+    pop bx
+    pop dx
+    cmp ax, bx
+    jne .bad
+    cmp ax, dx
+    je .bad                     ; (a write that changed nothing proves nothing)
+    clc
+    ret
+.bad:
+    stc
+    ret
+vx_bkbios:                      ; the BIOS sets window DX (reflected, once)
+    push dx
+    xor bx, bx
+    mov ax, VBE_WIN
+    call vx_int10
+    pop dx
+    ret
+
 %endif
 
 ; -----------------------------------------------------------------------------
@@ -2035,6 +2302,7 @@ vxp_setmode:
     mov word [vx_win], 0xFFFF
     mov byte [vx_cursaved], 0
 %ifdef PKG_MEGA
+    mov byte [vx_moded], 1
     call vx_bkchk               ; the new mode's GR0B (120.20): protected mode
                                 ; only, and only on an identified Cirrus
 %endif
@@ -2793,8 +3061,14 @@ vx_wsel     dw VX_WSEG          ; window A as the CPU loads it: A000h, or the
 vx_dispi    db 0                ; 1: banked through the dispi port (vx_pm); 2: a
                                 ; Cirrus's GR09 (vx_bkchk, 120.20); 0: 4F05h
 %ifdef PKG_MEGA
-vx_chip     db 0                ; the chip vx_ident named at attach: 1 Cirrus
-vx_bsh      db 0                ; GR09's shift for a window number (signed)
+vx_chip     db 0                ; the chip vx_ident named at attach: 1 Cirrus,
+                                ; 2 Trident, 3 S3
+vx_bsh      db 0                ; the Cirrus's GR09 shift for a window (signed)
+vx_bkw      dw 0                ; the proven chip's window writer and reader
+vx_bkr      dw 0                ; (vx_bkchk, from vx_chtab)
+vx_crtp     dw 0                ; the CRTC's index port: 3D4h, or 3B4h
+vx_bkt      dw 0                ; vx_bkone's window
+vx_moded    db 0                ; 1 once vxp_setmode has entered a VBE mode
 %endif
 vx_onstk    db 0                ; 1: an int 10h is out on our stack (vx_int10)
 vx_stktop   dw vx_rowbuf + 2048 ; ...whose top: the bounce while attach
@@ -2818,7 +3092,11 @@ vx_stktop   dw vx_rowbuf + 2048 ; ...whose top: the bounce while attach
 ; scroll's bounce, whose top is the stack the probe's int 10h calls hop onto
 ; (1,662 bytes of it): the bounce holds nothing until a mode is set.
 ; =============================================================================
+%ifdef PKG_MEGA
+VX_STK      equ 898 + 124        ; kern_mega's arm: the identification (120.20) is
+%else                           ; longer than the one byte attach had left
 VX_STK      equ 898
+%endif
 vx_once:
 ; -----------------------------------------------------------------------------
 ; vx_attach - DRVV_ATTACH: is there a VBE, and which of its modes is ours?
@@ -3004,9 +3282,13 @@ vx_offer:
 %ifndef VXNOBANK
 ; -----------------------------------------------------------------------------
 ; vx_ident - which chip is this? (SPEC.md 120.20) By the chip's own ID, in real
-;            mode, before any mode is set. Leaves [vx_chip]: 1 = Cirrus Logic
-;            GD542x/543x (SR6 takes 12h, CRTC 27h's ID in 88h..BCh). The
-;            sequencer index, SR6 and the CRTC index are put back
+;            mode, before any mode is set, the families in this order and the
+;            first to answer wins. Leaves [vx_chip]: 1 = Cirrus Logic
+;            GD542x/543x (SR6 takes 12h, CRTC 27h's ID in 88h..BCh); 2 =
+;            Trident TVGA 9000/8900CL-D, TGUI (SR0Bh reads 23h, 33h, 93h, D3h
+;            or E3h); 3 = S3 86C801/805/928 (CRTC 30h, behind the 38h/39h
+;            unlock, reads 90h..AFh). Every register and index it touched is
+;            put back as found
 ; clobbers: nothing
 ; -----------------------------------------------------------------------------
 vx_ident:
@@ -3026,7 +3308,7 @@ vx_ident:
     out dx, al
     in al, dx
     cmp al, 0x12                ; a Cirrus keeps the unlock; no other VGA does
-    jne .rest
+    jne .notcl
     mov dx, 0x03CC
     in al, dx                   ; Miscellaneous Output: bit 0 = colour ports
     mov dx, 0x03D4
@@ -3047,15 +3329,85 @@ vx_ident:
     and bl, 0xFC
     sub bl, 0x88
     cmp bl, 0xBC - 0x88 + 1     ; GD5420 (88h) .. GD5446 (B8h) and the gaps
-    jae .rest
+    jae .notcl
     mov byte [vx_chip], 1
-.rest:
+.notcl:
     mov dx, VX_SR_IX + 1
     mov al, cl
     out dx, al                  ; SR6 back (0Fh locks again)
     dec dx
     mov al, ch
     out dx, al
+    cmp byte [vx_chip], 0
+    jne .out
+    mov al, VX_SR_VER           ; Trident: a write to 0Bh selects the old
+    out dx, al                  ; definitions, a read gives the ID (and the new)
+    inc dx
+    xor al, al
+    out dx, al
+    in al, dx
+    mov bl, al
+    dec dx
+    mov al, ch
+    out dx, al
+    mov al, 2
+    cmp bl, 0x23
+    je .tv
+    cmp bl, 0x33
+    je .tv
+    cmp bl, 0x93
+    je .tv
+    cmp bl, 0xD3
+    je .tv
+    cmp bl, 0xE3
+    je .tv
+    mov dx, 0x03CC              ; S3: unlock, read CRTC 30h, put 38h/39h back
+    in al, dx
+    mov dx, 0x03D4
+    test al, 1
+    jnz .s3
+    mov dl, 0xB4
+.s3:
+    in al, dx
+    mov ch, al                  ; CH = the CRTC index as found
+    mov al, 0x38
+    out dx, al
+    inc dx
+    in al, dx
+    mov cl, al                  ; CL = CRTC 38h as found
+    dec dx
+    mov al, 0x39
+    out dx, al
+    inc dx
+    in al, dx
+    mov bh, al                  ; BH = CRTC 39h as found
+    dec dx
+    mov ax, 0x4838
+    out dx, ax
+    mov ax, 0xA539
+    out dx, ax
+    mov al, 0x30
+    out dx, al
+    inc dx
+    in al, dx
+    mov bl, al                  ; BL = the chip ID
+    dec dx
+    mov al, 0x39
+    mov ah, bh
+    out dx, ax
+    mov al, 0x38
+    mov ah, cl
+    out dx, ax
+    mov al, ch
+    out dx, al
+    mov al, 3
+    cmp bl, 0x90
+    jb .out
+    cmp bl, 0xB0
+    jae .out
+.tv:
+    mov [vx_chip], al
+.out:
     pop dx
     pop cx
     pop bx
