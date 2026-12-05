@@ -15333,7 +15333,9 @@ mega_useg:
     add si, 4
     cmp si, mega_ustab_end
     jb .l
-    jmp short .full
+.full:
+    stc
+    jmp short .o
 .no:
     xchg ax, bx                     ; (AX kept: the segment again)
     jmp short .full
@@ -15349,8 +15351,9 @@ mega_useg:
     mov [si], bx
     mov [si+2], ax                  ; ...and on: the row's selector is AX
 .hit:
-    mov ax, [si+2]
-    CLC_OR_STC .full                ; (its callers read CF alone)
+    mov ax, [si+2]                  ; (`clc`, not CLC_OR_STC: the hit is
+    clc                             ; the reflection's, mega_rseg's)
+.o:
     pop ds
     pop si
     pop dx
