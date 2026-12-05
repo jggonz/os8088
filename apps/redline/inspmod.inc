@@ -2053,7 +2053,7 @@ ri_c_vid:
     mov dx, [ri_dmodes + bx]
     xor cx, cx                      ; CX = the FSXM_* id
 .mode:
-    cmp cx, 9
+    cmp cx, 10                      ; FSXM_0 .. FSXM_VBE8 (id 9, SPEC.md 120.16)
     jae .mdone
     shr dx, 1
     jnc .mnext
@@ -3018,7 +3018,7 @@ ri_bm_cga:  db 'text 00h-03h; graphics 04h-06h', 0
 ri_bm_mcga: db 'text 00h-03h; graphics 04h-06h, 11h, 13h', 0
 ri_bm_ega:  db 'text 00h-03h, 07h; graphics 04h-06h, 0Dh-10h', 0
 ri_s_dispn: db 'Display ', 0
-ri_fsxm:    dw ri_x0, ri_x1, ri_x2, ri_x3, ri_x4, ri_x5, ri_x6, ri_x7, ri_x8
+ri_fsxm:    dw ri_x0, ri_x1, ri_x2, ri_x3, ri_x4, ri_x5, ri_x6, ri_x7, ri_x8, ri_x9
 ri_x0:      db 'Fullscreen 80 x 25 text', 0
 ri_x1:      db 'Fullscreen 40 x 25 text', 0
 ri_x2:      db 'Fullscreen 320 x 200, 4 colours (CGA)', 0
@@ -3028,6 +3028,7 @@ ri_x5:      db 'Fullscreen 320 x 200, 16 colours (mode 0Dh)', 0
 ri_x6:      db 'Fullscreen 320 x 200, 256 colours (mode 13h)', 0
 ri_x7:      db 'Fullscreen 640 x 480, 16 colours (mode 12h)', 0
 ri_x8:      db 'Fullscreen 320 x 240, 256 colours, 3 pages (Mode X)', 0
+ri_x9:      db 'Fullscreen 640 x 480, 256 colours (VBE)', 0
 ri_l_dcca:  db 'Active display', 0
 ri_l_dccb:  db 'Alternate display', 0
 ri_dccs:    dw ri_dc0, ri_dc1, ri_dc2, ri_s_unk, ri_dc4, ri_dc5, ri_dc6, ri_dc7
