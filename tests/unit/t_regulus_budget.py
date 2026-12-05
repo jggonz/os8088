@@ -155,17 +155,14 @@ def audit_spine(b):
 
 
 def part_bytes(raw, row):
-    """A lazy OP_COMP part, unpacked. os88parts.part_bytes decodes LZ4 only,
-    and `make regulus` packs parts with $(PKGZBFMT) - LZB by default - so the
-    format is taken from the package's own flags (os88pkg PKG_COMP_FMT), the
-    same choice os88pkg made for the image and the parts alike."""
+    """A lazy OP_COMP part, unpacked, in the format the part TABLE names
+    (OP_T_FMT) - the header's flag describes the image only."""
     import os88lz
-    import os88pkg
     at = row["off"] * row["gran"]
     if not row["flags"] & os88parts.EQU["OP_COMP"]:
         return raw[at:at + row["len"]]
-    fid = os88lz.LZB if raw[3] & os88pkg.PKG_COMP_FMT else os88lz.LZ4
-    return os88lz.decompress(raw[at:at + row["zkb"]], fid, row["len"])
+    return os88lz.decompress(raw[at:at + row["zkb"]], os88parts.part_fmt(raw),
+                             row["len"])
 
 
 def run_gate(spine, mods):
