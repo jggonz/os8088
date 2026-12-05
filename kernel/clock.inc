@@ -678,8 +678,8 @@ clk_at_read:
 .again:
     popf
     dec dl                      ; not `loop`, and not CX: the walk above owns
-    jz .fail                    ; CX, and the burst is well past a short jump's
-    jmp .try                    ; reach either way
+    jnz .try                    ; CX (kern_mega size pass 3, x286: `jz .fail /
+                                ; jmp .try` was two jumps; .try is in reach, -2)
 .fail:
     call clk_at_done
     pop dx
