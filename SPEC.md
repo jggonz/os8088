@@ -107465,7 +107465,7 @@ this section none of them was ever shed: a program's claim could be refused
 with caches standing that kern_big would have dropped, and the Task Manager
 billed them to System. Now the pool follows §50.6.4 exactly:
 
-- **The tag is kept.** `mega_hiclaim` takes the claim's tag in BX (every
+- **The tag is kept.** `mega_hiclaimf` takes the claim's tag in BX (every
   caller passes one: `mem_claim_x`'s kern_mega arm, `mem_hicaches_f`'s icon
   store, `dsk_rah_wanthi`'s read-ahead store as `MEM_P_DIRW`). A purgeable tag
   marks the `mx_tab` entry `MX_FPURGE` with the tag in `MX_AUX`, a word added
@@ -170677,9 +170677,9 @@ kern_big does.
 that the section can be APPENDED after it (§18.4.4). The section is a
 512-byte head — `'HIBX'`, the run count, the section's bytes, and each run's
 linear base and length — and then the runs: **run 0** is the GDT, the LDT,
-the IDT and the tables' tail past it (`mega_ustab`, `mega_wtab`, `mem_sel` and
-`mx_tab`, kern_mega
-size pass 2) as one range (`[mega_tbllin]`, `[mega_ldtend]` +
+the IDT and the tables' tail past it (`mx_tab`, `mega_ustab`, `mega_wtab` and
+`mem_sel`, kern_mega size pass 2; `mx_tab` first since kern_mega size pass 3,
+so a walk of it can run down to offset 0) as one range (`[mega_tbllin]`, `[mega_ldtend]` +
 `MEGA_TBL_TAIL` long since §50.6.9,
 which a restore requires exactly - an image from before it, or from a machine
 whose RAM puts the tables elsewhere, is refused; `.cold`'s copy is not in it, being a
