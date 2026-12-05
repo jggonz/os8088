@@ -1546,7 +1546,12 @@ def launch(image, apps=None, machine="", boot=True, label=None, extra=(),
     fixed disk (`--mount hd:0:`, or a staged `run_dir`) is `row_disk`'s."""
     own = cimg                  # a C: handed as `cimg=` (copied, below)
     cimg, cgeom = row_disk(machine, extra, run_dir)
-    noa = bool(cimg) and (not image or _blank(image))
+    noa = bool(cimg or own) and (not image or _blank(image))
+    # ...and a C: handed as `cimg=` behind a blank A: is BOOTED: Box's own
+    # boot order only falls to the disk for row_disk's C:, so a blank A:
+    # in front of the row's copied C: ended at "FATAL: No bootable device"
+    # (tests/vesados.py's kern_mega arm, fix-mega F4)
+    bootc = bool(own) and noa
     a, b = mega_images(image, apps)
     import os88build
     bld = os88build.mega_build()        # the run's tree under a soak
@@ -1634,7 +1639,7 @@ def launch(image, apps=None, machine="", boot=True, label=None, extra=(),
                  build=bld, display=disp, megs=megs, noc=noc, vgahz=20, flog=True,
                  ne2k=ne2k, noserial=noserial, imps2=wheel, put=put,
                  cimg=cimg, cgeom=cgeom, noa=noa, ne2k_io=ne2k_io,
-                 rate=rate)
+                 rate=rate, bootc=bootc)
     m = MegaBochs(box, run_dir, label=label)
     m.cimg = cimg or (own and os.path.join(run_dir, "c.img"))  # its own C:
     m.imps2 = wheel or "type=imps2" in ob.BOCHSRC
