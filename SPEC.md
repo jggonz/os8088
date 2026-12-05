@@ -244119,6 +244119,22 @@ cursor's cell are the three sizers, and a claim that cannot be funded already
 takes the repaint path (`wm_su_drop_all`'s refusal), which at 1024x768x16 a
 large window's save-under will.
 
+**The menu's product leaves 16 bits at 16bpp, and then it is refused**
+(fix-mega F1). `menu_drop` multiplies byte columns x rows x
+`[vid_planes_w]` with `mul`, and kernel.asm's `MENU_SAVE_KB` assert bounds
+that product for FOUR planes only. A pull-down at `MENU_MAXW` with ten items
+is 27 x 162 x 16 = 69,984 bytes at 16bpp: the low word alone (4,448) was
+taken as the size, a 5KB claim was made, and `VX_SAVE` wrote 67,392 bytes
+through it - wrapping inside the claim's segment on kern_big (a silent heap
+overrun past a 5KB block), and a `#GP` "Limit check" in the driver's
+`vx_rowread` on kern_mega, where the claim is a selector of exactly 5KB
+(RealDMG's Machine menu: "kern_mega FAULT 0D", which §120.27.2's shades
+never got past there). So `menu_drop` adds the KB rounding into DX:AX and
+refuses the claim when DX is not zero: a save-under past 64,512 bytes is not
+one segment, `VX_SAVE`'s 16-bit DI cannot write it, and the menu takes the
+repaint path a refused claim always took. The Sticky Apps menu already bounds
+its count by one segment of save-under (`stm_rowb`) and needed nothing.
+
 `gfx_rowbase`/`gfx_nextrow` are never reached on this kind — every body that
 would call them is hooked — and `[vid_rowmax]` is cleared so the table of
 §39.3.1 is never consulted. A 16-bit row offset is meaningless above 64 KB
