@@ -243228,8 +243228,8 @@ A mode is **offered** when every one of these holds:
 |---|---|---|
 | ModeAttributes | bit 0 (supported), bit 3 (colour) and bit 4 (graphics) set | a text or mono mode is not a desktop |
 | WinAAttributes | bits 0 (exists), 1 (**readable**) and 2 (writable) all set; WinASegment = `A000h` | the driver reads AND writes through window A only: the save-under, the scroll's source, the XOR fill and the arrow's save-under all READ it (§120.11.1) |
-| WinSize | 64 (KB) | the row arithmetic below assumes a 64KB window |
-| WinGranularity | a power of two, 1..64 (KB) | the bank number is a shift of the 32-bit offset |
+| WinSize | 64 (KB) | the row arithmetic below assumes a 64KB window: a window edge is the 16-bit offset carrying (§120.11.4) |
+| WinGranularity | a power of two, 1..64 (KB) | the bank number is a shift of the 32-bit offset (every one of the seven is held by §120.11.4's model) |
 | BitsPerPixel / MemoryModel | 8 with model 4; or 15 or 16 with model 6 | §120.1's depth row |
 | XResolution | multiple of 8, 640 ≤ X ≤ 1024 | §11.94 snaps a window's content origin to 8; the chrome is laid out in 8px cells |
 | YResolution | 400 ≤ Y ≤ 768 | the user's ceiling; `vid_tab`'s tallest row was 480 |
@@ -243919,6 +243919,55 @@ never-executed pad among them) and the walk's entry and `gfx_bdpiece` are
 `.cold` +40 (a pad there too): **74 resident bytes**, and 90 with §120.11.2's
 16 of `.vga`. `VESA.DRV` image with its bss 7,816 -> 7,854 (+38, the 15bpp
 row loop); the packed `.drv` file 3,903 -> 3,933.
+
+#### 120.11.4 Odd windows: what is held, and what stays refused (plan M4, refusal R14)
+
+§120.2.2 refuses three things about a card's window that a card may do:
+`WinSize` other than 64KB, a window A that is not at `A000h`, and a
+granularity that is not a power of two. No emulator here presents any of
+them - QEMU's and Bochs's VBE are one 64KB window at `A000h`, 64KB or 32KB
+granular - so each was refused as a fact about what the project can see, not
+about the card. This section is the audit, and its answer is **no new mode
+is offered**: what is cheap to prove was already working and is now
+proven, and what is not stays refused and is stated as such.
+
+**Held, by a model.** `tests/vesamodel.py` assembles the shipped driver and
+runs it under an x86 core against a model of the card: the mode information
+block, and `4F05h` through the `int 10h` hook as a banked 64KB window over
+a 4MB framebuffer. For every granularity the filter accepts - **1, 2, 4,
+8, 16, 32 and 64KB, the window shift `6 - log2(granularity)`** - the filter
+keeps the shift in the record, and the blit bodies (`VX_BLITD`, `VX_BLITP`)
+draw exactly the pixels a flat framebuffer would hold, across window edges
+that fall mid-row (strides 1,100, 2,048 and 2,100 bytes, 8 and 16 bpp),
+clipped on every side. (QEMU's 64KB and Bochs's 32KB were the only two
+ever executed before.) A 32KB-granular 64KB window therefore works, and so
+does a 1KB one, which is a window number of `page << 6`.
+
+**Refused, and why each stays so.**
+
+- **`WinSize` other than 64KB** (and a window B standing in for the rest of
+  a 32KB pair). Every wrap in the driver is the 16-bit offset carrying -
+  `vx_rowfill`, `vx_rowcopy`, `VXW` - which is a window edge only if the
+  window is 64KB. A 32KB window needs every one of those tests rewritten as
+  a compare against the window's size and a different window step in
+  `vx_nextwin`; none of that is exercised by any card or emulator this
+  project has, and a wrong edge is a row of garbage on a real machine. Not
+  taken: **untested by design**, not a hardware limit.
+- **Window A not at `A000h`.** The driver's side is only a segment word
+  (`vx_wsel`), but the word is also the kernel's `[vid_seg]` through the
+  `vid_tab` row, `kern_mega`'s selector over `A000h` (`VXV_PM`, §120.3.4,
+  which `vx_int10` also tells a protected-mode image by), and every consumer
+  of the framebuffer's address - the hibernate image of the screen, the
+  fullscreen bracket's surface, DOS's hand-back - none of which was audited
+  for a segment other than `A000h` and which other work is changing as this
+  is written. Proving the whole set is a kernel-wide audit for a card that
+  has never been reported; refused until one is. (`A800h` and `B000h` among them.)
+- **A granularity that is not a power of two**, or past 64KB. The bank is
+  `page << shift`, a shift; a 48KB granularity wants a division, a window
+  that starts at a multiple of 48KB, and so an in-window offset that is not
+  `offset AND FFFFh` - every body again. Not taken, same reason.
+
+**Cost.** None resident; `VESA.DRV` is byte for byte what §120.11.3 left.
 
 ## 121. XTMP3 — an adaptive MP3 player (`apps/xtmp3/`, `XTMP3.O88`)
 

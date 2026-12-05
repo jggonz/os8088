@@ -178,6 +178,26 @@ def leg_offer(card):
     check(offered(card, gran=48) == 0, "a granularity that is not a power of "
           "two is refused")
     check(offered(card, gran=32) == 1, "a 32KB granularity is offered")
+    # SPEC.md 120.11.4: the granularity is a power of two, 1..64KB, and the
+    # window shift stored is 6 - log2(granularity): a 64KB page's number
+    # shifted up is the window number 4F05h wants
+    for g in (1, 2, 4, 8, 16, 32, 64):
+        n = offered(card, gran=g)
+        wsh = card.b("vx_modes", 9)       # VM_WSH of the record just kept
+        check(n == 1 and wsh == 6 - g.bit_length() + 1,
+              "granularity %dKB is offered with window shift %d" % (g, 6 -
+              g.bit_length() + 1))
+    for g in (0, 3, 6, 12, 24, 48, 96, 128, 65):
+        check(offered(card, gran=g) == 0,
+              "granularity %dKB (not a power of two, or 0, or past 64) is "
+              "refused" % g)
+    # ...the window's own geometry: only a 64KB window at A000h is drawn
+    for sega in (0xB000, 0xA800, 0x0000, 0xC000):
+        check(offered(card, sega=sega) == 0,
+              "window A at segment %04Xh is refused (SPEC.md 120.11.4)" % sega)
+    for ws in (16, 32, 48, 128):
+        check(offered(card, wsize=ws) == 0,
+              "a %dKB window is refused (SPEC.md 120.11.4)" % ws)
     check(offered(card, attr=0x0083) == 0, "a text mode (no graphics bit) "
           "is refused")
     check(offered(card, x=1028) == 0, "a width off the 8px grid is refused")
@@ -226,7 +246,7 @@ class Fb:
 
 def prime(card, fb, w=1024, h=768, bpp=8, bpsl=1100, gran=64):
     """The driver's state as an attach to that mode would have left it."""
-    wsh = {64: 0, 32: 1, 16: 2}[gran]
+    wsh = 6 - gran.bit_length() + 1      # log2(64 / gran): 64KB -> 0 ... 1KB -> 6
     card.put("vx_x", w.to_bytes(2, "little"))
     card.put("vx_y", h.to_bytes(2, "little"))
     card.put("vx_bpsl", bpsl.to_bytes(2, "little"))
@@ -267,7 +287,8 @@ def leg_blitp(card):
     import random
     rnd = random.Random(88)
     SRC = 0x3000                          # the caller's planes
-    for bpp, gran, bpsl in ((8, 64, 1100), (16, 64, 2100), (8, 32, 1100)):
+    for bpp, gran, bpsl in ((8, 64, 1100), (16, 64, 2100), (8, 32, 1100),
+                            (16, 16, 2100), (8, 1, 1100), (16, 4, 2048)):
         fb = Fb(card, gran)
         prime(card, fb, bpp=bpp, bpsl=bpsl, gran=gran)
         bad = 0
@@ -342,7 +363,7 @@ def leg_blitd(card):
     rnd = random.Random(15)
     SRC = 0x3000
     for depth, gran, bpsl in ((16, 64, 2100), (15, 64, 2100), (8, 32, 1100),
-                              (15, 32, 2048)):
+                              (15, 32, 2048), (16, 8, 2100), (8, 2, 1100)):
         bpp = 8 if depth == 8 else 16
         unit = 1 if bpp == 8 else 2
         fb = Fb(card, gran)
