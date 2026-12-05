@@ -538,7 +538,7 @@ ksg_%1_%2:
     push di
     mov ax, %2
     mov di, %3
-    call COLD_SEG:mega_kaimf
+    KCOLD mega_kaimf
     mov %1, ax
     pop di
     pop ax
@@ -549,9 +549,20 @@ ksg_%1_%2:
 %endmacro
 %macro KPARA 0
 %ifdef KERN_MEGA
-    call COLD_SEG:mega_s2segc   ; (kern_mega: the far body)
-%endif                          ; (kern_mega size pass 2; a `.cold` site
-%endmacro                       ; writes `push cs / call mega_s2segc` itself)
+    KCOLD mega_s2segc           ; (kern_mega: the far body - kern_mega size
+%endif                          ; pass 2)
+%endmacro
+; KCOLD target - a far call to a `.cold` body from a macro that expands in
+; any section: COLDCALL (`push cs` + a near call, a byte under `call
+; COLD_SEG:` and no descriptor load on a protected-mode call) where the site
+; is itself in `.cold`, the far call everywhere else (kern_mega size pass 3)
+%macro KCOLD 1
+ %ifidni __?SECT?__, [section .cold]
+    COLDCALL %1
+ %else
+    call COLD_SEG:%1
+ %endif
+%endmacro
 
 ; DSKW_LD sreg, mem - a file door's segment word ([dskw_seg], [dskw_wseg])
 ; into a segment register: the selector itself on the selector arm, and on
@@ -569,7 +580,7 @@ ksg_%1_%2:
     jne %%sel
     push di
     mov di, MEGA_SEL_FD
-    call COLD_SEG:mega_kaimf
+    KCOLD mega_kaimf
     pop di
 %%sel:
     popf
@@ -798,11 +809,14 @@ ksg_%1_%2:
   %error "MEGA_CSELTOP outside .text and .cold"
  %endif
     je %%rm                     ; mega_enter, calls drivers and AUTOSTART
-    test byte [ss:bp+2], 4      ; packages too, and a segment is its own
+    test byte [bp+2], 4         ; packages too, and a segment is its own
     jz %%rm                     ; code segment there. Every image is a PAIR
-    sub word [ss:bp+2], 8       ; (KERN-MEGA-MEMORY-PLAN MC7.4): its DATA
+    sub word [bp+2], 8          ; (KERN-MEGA-MEMORY-PLAN MC7.4): its DATA
                                 ; half's code half is the entry below. A GDT
-                                ; selector is no image's and is left alone
+                                ; selector is no image's and is left alone.
+                                ; ([bp+2] is SS's by default: the ss: prefix
+                                ; each once carried went - kern_mega size
+                                ; pass 3, -2 a site and 4 cycles faster)
 %%rm:
     popf
     pop bp
@@ -5501,13 +5515,11 @@ section .cold
 osapi_xmem_selc:
     cmp byte [mega_on], 0
     je .no
-    call MEGA_SEL_CODE:mega_xmself ; BL = who is asking
-    retf
-.no:
-    mov ax, 1                   ; CF = 1, AX = 1: not available here -
-    cmp al, 2                   ; `cmp` and not `stc`, a byte longer, which
-    retf                        ; keeps the hot .cold routines after this on
-                                ; the parity they were measured at
+    jmp MEGA_SEL_CODE:mega_xmself ; BL = who is asking. (A FAR TAIL JUMP: its
+.no:                            ; retf is this one's - kern_mega size pass 3,
+    mov ax, 1                   ; with the stc that was a `cmp al, 2` kept for
+    stc                         ; the parity the jump's byte now keeps: -2)
+    retf                        ; CF = 1, AX = 1: not available here
 section .text
 %endif
 
@@ -5554,9 +5566,9 @@ section .cold
 osapi_mem_subseg:               ; (the door's RCX kind's far body: DS = KDATA)
     cmp byte [mega_on], 0
     je .no
-    call MEGA_SEL_CODE:mega_subsegf ; (`.mega`: KERN-MEGA-SEGMENTS-PLAN)
-    retf
-.no:
+    jmp MEGA_SEL_CODE:mega_subsegf ; (`.mega`: KERN-MEGA-SEGMENTS-PLAN. A far
+.no:                            ; tail jump, its retf this one's - kern_mega
+                                ; size pass 3, -1)
     stc
     retf
 section .text
@@ -5623,8 +5635,9 @@ osapi_seg:                      ; (the door's RCX kind's far body: DS = KDATA)
     cmp byte [mega_on], 0
     je .rm
     call MEGA_SEL_CODE:mega_segf ; (`.mega`: KERN-MEGA-SEGMENTS-PLAN)
-    retf
-.rm:
+    retf                        ; (a call and not a far tail jump: this retf
+.rm:                            ; is what proves the body far to os88ovlchk,
+                                ; whose real-mode arm is a jump too)
     jmp KERNEL_SEG:osapi_segr   ; real mode's answers are `.text`'s on
 section .text                   ; kern_mega: they are the TWIN a real-mode
                                 ; bracket's table jumps to (SPEC.md 53.2.3),
@@ -5643,32 +5656,29 @@ osapi_segr:
 %if SEG_LIN != 0
   %error "osapi_seg tests SEG_LIN as BL = 0"
 %endif
-%ifdef KERN_BIG
- %ifndef KERN_MEGA
-  %define SEG_LIN_CMP           ; (kern_big and kern_emu: gfx_blit1_x follows
- %endif                         ; in `.cold`, and this byte is its parity)
-%endif
-%ifdef SEG_LIN_CMP
-    cmp bl, SEG_LIN             ; mode caller's own sum is its answer - and
-%else                           ; an unknown verb is refused. SEG_LIN is 0,
-    test bl, bl                 ; so a test (kernel size pass 20, -1)
-%endif
+    test bl, bl                 ; mode caller's own sum is its answer - and
+                                ; an unknown verb is refused. SEG_LIN is 0,
+                                ; so a test (kernel size pass 20, -1; on
+                                ; kern_big and kern_emu too since kern_mega
+                                ; size pass 3, whose mul below took seven
+                                ; bytes and so the parity this was)
     jne .ok                     ; SEG_REAL, SEG_WIN, SEG_BWIN: the value is
-    push cx                     ; the answer, and SEG_FREE has nothing to free
-    mov ax, dx
-    mov cl, 4
-    shl ax, cl
-    mov cl, 12
-    shr dx, cl                  ; DX:AX = DX x 16
-    pop cx
+    mov ax, 16                  ; the answer, and SEG_FREE has nothing to free
+    mul dx                      ; DX:AX = DX x 16: one mul where two shift
+                                ; pairs and a CX bank were (kernel size pass
+                                ; 3 of kern_mega, -7: xm_copy's shape)
     SKIPF2                      ; (every kernel since kernel size pass 20:
 .sub:                           ; kern_small's old shape was its parity pad,
     add dx, ax                  ; and the test above is the other byte)
 .ok:                            ; test ax, imm16 over .sub's add: flags only,
-    clc                         ; and the clc below is the answer (kernel size
-    retf                        ; pass 15: one `clc / retf` for both)
-.no:
-    stc
+%if %isdef(KERN_SMALL) || %isdef(KERN_MEGA) ; and the clc below is the answer
+    CLC_OR_STC .no              ; (kernel size pass 15: one `clc / retf` for
+%else                           ; both). kern_small and kern_mega: the clc is
+    clc                         ; CLC_OR_STC's `test al`, -1 - the byte that
+    retf                        ; puts their hot routines after this back at
+.no:                            ; their parity once the mul above took seven
+    stc                         ; (kern_mega size pass 3). kern_big and
+%endif                          ; kern_emu took the test bl, bl for that
     retf                        ; (an EVEN body: dsk_xfer, dsk_runcap,
                                 ; dsk_next_clus_x and gfx_blit1_x after it
                                 ; in `.cold` keep their measured parity)
@@ -5802,8 +5812,8 @@ osapi_xmem_walkc:
     cmp byte [mega_on], 0
     je osapi_xmem_selc.no
     call MEGA_SEL_CODE:mega_xmwalkf ; (`.mega`: KERN-MEGA-SEGMENTS-PLAN)
-    retf
-section .text
+    retf                        ; (its own retf, os88ovlchk's proof of a far
+section .text                   ; body: the refusal is a jump)
 %elifndef KERN_BIG
 osapi_xmem_walk equ xm_copy     ; kern_small: no extended memory, and its
                                 ; xm_copy is AX = 1, CF = 1 with every other
@@ -5829,9 +5839,9 @@ section .cold
 osapi_mem_codeselc:
     cmp byte [mega_on], 0
     je .rm
-    call MEGA_SEL_CODE:mega_codeself ; (`.mega`: KERN-MEGA-SEGMENTS-PLAN)
-    retf
-.rm:
+    jmp MEGA_SEL_CODE:mega_codeself ; (`.mega`: KERN-MEGA-SEGMENTS-PLAN. A
+.rm:                            ; far tail jump, its retf this one's -
+                                ; kern_mega size pass 3, -1)
     mov ax, dx
     cmp ax, 1                   ; CF = 1 iff DX = 0
     retf

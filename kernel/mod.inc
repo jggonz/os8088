@@ -418,19 +418,15 @@ mod_live:
                                 ; code half - MODR_SEG above 1MB, MODR_SEG - 8
                                 ; below it - so the test is the KEPT one: a
                                 ; disarmed slot names mod_gone's segment,
-    cmp [di+2], ax              ; `.cold`'s, which is this CS (COLDSEG_TO)
-%else
+    sub ax, [di+2]              ; `.cold`'s, which is this CS (COLDSEG_TO):
+    cmp ax, 1                   ; CF = 1 iff KEPT (kern_mega size pass 3, -1:
+%else                           ; the clc / jne / stc after the pops)
     mov ax, [bx+MODR_SEG]
     sub ax, [di+2]              ; 0: LIVE - and `neg` sets CF iff its operand
     neg ax                      ; is not 0, so KEPT, disarmed, answers CF = 1:
 %endif                          ; not resident for a caller (kernel size pass
     pop cx                      ; 20, -1: the `je` / `stc`). A pop keeps the
     pop di                      ; flags
-%ifdef KERN_MEGA
-    clc
-    jne .ret                    ; kern_mega LIVE: not mod_gone's, CF = 0
-    stc                         ; KEPT, disarmed: not resident for a caller
-%endif
 .ret:
 %endif
     ret
@@ -990,12 +986,13 @@ mod_hi:
     je .out
     mov cx, bx
     sub cx, mod_tab
-    shr cx, 1
-    shr cx, 1                   ; CL = the id
-    mov ax, 1
-    shl ax, cl
-    test ax, MOD_HIOK
-    jz .out
+ cpu 286                        ; (protected mode only: [mega_pm] tested
+    shr cx, 2                   ; above - an immediate shift, -1) CL = the
+ cpu 8086                       ; id...
+    inc cx                      ; ...plus one, so the LAST bit the shift
+    mov ax, MOD_HIOK            ; puts out is the id's: CF = its census bit
+    shr ax, cl                  ; (id 0 included - kern_mega size pass 3,
+    jnc .out                    ; -2)
     mov ax, bp
 %ifdef OS88_SHORTCUTS
     cmp bx, mod_tab + MOD_SETS * MODR_SIZE
@@ -1141,16 +1138,17 @@ mod_free_row:
     xor dx, dx                  ; forming the id, and READ-AND-CLEAR is one
     xchg dx, [bx+MODR_SEG]      ; instruction on the 8086 - DX comes out the
 %ifdef KERN_MEGA
-    call mem_ishidx             ; ABOVE 1MB (mod_hi): a selector, whose
-    jc .conv                    ; block and pair go back to the pool - and
-    xchg ax, dx                 ; DESK.DRV's library selector with them
-    call MEGA_SEL_CODE:mega_hifreef
 %ifdef KERN_BIG
     cmp bx, mod_tab + MOD_DESK * MODR_SIZE
-    jne .hiok
-    call KERNEL_SEG:mega_dklibfree
-.hiok:
-%endif
+    jne .nolib                  ; DESK.DRV's library selector, above 1MB and
+    call KERNEL_SEG:mega_dklibfree ; below alike (MC7.4) - FIRST, once for
+.nolib:                         ; both arms: a descriptor of its own, whose
+%endif                          ; free reads neither the block nor DX
+                                ; (kern_mega size pass 3, -11)
+    call mem_ishidx             ; ABOVE 1MB (mod_hi): a selector, whose
+    jc .conv                    ; block and pair go back to the pool
+    xchg ax, dx
+    call MEGA_SEL_CODE:mega_hifreef
     clc                         ; CF = 0, mem_free_x's answer on the other
     ret                         ; path: mod_drop's flags ARE its callers'
                                 ; (fm_cldrop's success CF, which Disk >
@@ -1159,12 +1157,6 @@ mod_free_row:
                                 ; module whose row is under DESK.DRV's
                                 ; (KERN-MEGA-PLAN 14.82)
 .conv:
-%ifdef KERN_BIG
-    cmp bx, mod_tab + MOD_DESK * MODR_SIZE
-    jne .cvl                    ; ...and below 1MB too, where the library is a
-    call KERNEL_SEG:mega_dklibfree ; descriptor of its own as well (MC7.4)
-.cvl:
-%endif
 %endif
     mov bx, MEM_K_MOD           ; old segment and the word is left 0. NO bank
     jmp mem_free_x              ; round BX either: neither caller reads it
