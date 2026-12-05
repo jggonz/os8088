@@ -428,6 +428,32 @@ that wait is the lever left (a flip that did not wait, with the wait moved
 to R3D's first write, would buy it back: most of a frame's first 70,000
 cycles touch no page).
 
+**Again after the W2 split (11.5) and the raster pass**, the same fight,
+script and machines (the VGA column is VP's write-mode-3 path; the base's
+VGA run is the 309,897 above - the door's VP test was reading the wrong
+register, so a run could land in CGA's mode, which the split fixed):
+
+| stage | CGA before | after | Hercules before | after | VGA after |
+|---|---|---|---|---|---|
+| `W2.DRAW` | 239,482 | 231,104 | 303,585 | 286,547 | 222,975 |
+| raster | 144,965 | 138,950 | 194,263 | 181,447 | 139,229 |
+| lines | 17,020 | 14,511 | 23,216 | 18,759 | 14,972 |
+| **a frame** | **321,978** | **313,662** | **405,998** | **389,071** | **308,515** |
+| frames a second (mean; median; the heaviest tenth) | 14.7; 14.8; 11.9 | 15.1; 15.1; 12.4 | 11.5; 11.6; 8.9 | 12.0; 12.1; 9.4 | 15.3; 16.4; 13.4 |
+
+What bought it, all output byte-exact against `rrrender`: the 1bpp and 2bpp
+cores are TWO rows (row & 1 - every ink's pattern repeats every two rows,
+and `tools/rrtables.py` refuses one that does not), so an ink patches ten
+sites; a span of two bytes is one word read and written; the row's end and
+both edges' slopes are immediates patched into the object's core alone (four
+stores an edge, against some 46 cycles a row: with four phases and both
+cores patched this was sixteen stores and lost); the no-clamp core indexes
+its tables from the edges directly; a line is view-tested a chunk at a time,
+and a chunk wholly in the view runs a loop with the minor step in registers,
+a lit line's plot one OR. A gunship's mean is 245 rows of 8 faces a frame on
+Hercules, 150 on CGA; a row is still some 430 cycles, most of it the
+8088's fetch of the row's 80-odd bytes of code.
+
 ## 7. The module manager
 
 ### 7.1 Loading
@@ -775,9 +801,14 @@ After it (image + bss of W2's 32KB):
 
 | build | image | bss | total | of the slot |
 |---|---|---|---|---|
-| R3D | 16,487 | 6,424 | 22,911 | 69.9% |
-| R3DC | 16,497 | 5,112 | 21,609 | 65.9% |
-| R3DP | 16,471 | 5,611 | 22,082 | 67.4% |
+| R3D | 16,786 | 6,424 | 23,210 | 70.8% |
+| R3DC | 16,812 | 5,112 | 21,924 | 66.9% |
+| R3DP | 17,515 | 5,603 | 23,118 | 70.6% |
+
+(The split alone left them at 69.9%, 65.9% and 67.4%; the raster pass of 6.4
+spent the difference.) On the disk the three are some 12KB each packed, so
+`REGULUS.O88` went from 44,386 bytes to 66,541: 66 of a 360KB disk's 354
+clusters, from 44.
 
 Most of what a build carries is shared: the tables (5.2KB with the disc
 half-widths), the models (2.4KB) and the transform. The by-x tables are the
