@@ -160,9 +160,14 @@ vid_setup:
     cmp word [G(RRG_VH)], VID_VH_MAX
     ja .bad
     ; the row table: card offset of each view row's first byte
+    ; ...and vid_crow, the row's first byte in COMPOSE: no MUL a rectangle
+    ; or a dust byte in the present
     xor si, si
     mov di, vid_rows
+    mov bp, RR_COMP_PIX
 .r:
+    mov [di + (vid_crow - vid_rows)], bp
+    add bp, [G(RRG_VSTRIDE)]
     mov ax, [G(RRG_VY)]
     add ax, si
     call vid_lineoff
@@ -284,11 +289,9 @@ vid_present:
     mov bx, ax
     shl bx, 1
     add bx, vid_rows                ; BX -> this row's card offset
-    mul word [G(RRG_VSTRIDE)]
-    add ax, RR_COMP_PIX
-    add ax, [vid_xb]
-    mov si, ax                      ; SI = the rectangle in COMPOSE
-    mov dx, ds                      ; (the mul spent DX)
+    mov si, [bx + (vid_crow - vid_rows)]
+    add si, [vid_xb]                ; SI = the rectangle in COMPOSE
+    mov dx, ds
     cmp byte [vid_fast], 0
     jne .fast
 .row:
@@ -374,10 +377,8 @@ vid_present:
     shl bx, 1
     mov di, [vid_rows + bx]
     add di, [vid_xb]
-    mul word [G(RRG_VSTRIDE)]
-    add ax, RR_COMP_PIX
-    add ax, [vid_xb]
-    mov bx, ax
+    mov bx, [vid_crow + bx]
+    add bx, [vid_xb]
     push ds
     mov ds, bp
     mov al, [bx]
@@ -428,6 +429,7 @@ vid_dl      equ vid_rows + VID_VH_MAX * 2   ; the dirty list, copied
 %1 equ vid_dl + RR_COMP_PIX + VB
  %assign VB VB + (%2)
 %endmacro
+VVAR vid_crow, VID_VH_MAX * 2   ; each view row's first byte in COMPOSE
 VVAR vid_ph, 2                  ; the panel's header (rrpanel.inc), 0 = none
 VVAR vid_pps, 1                 ; pixels a byte as a shift
 VVAR vid_bpp, 1                 ; bits a pixel

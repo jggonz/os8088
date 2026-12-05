@@ -287,8 +287,10 @@ leave the slot as it is), a list of TICK stages and a list of FRAME stages,
 each stage a (slot, verb) pair. Wave 0 has one row: VID in V, FLT in W1, R3D in W2, SND in S; stages `W1.TICK` / `W1.FRAME`, `W2.DRAW`, `V.PRESENT`, `V.HUD`, and between any two of them SND's `SERVICE` when a sound tick is owed (section 14.2).
 
 The BIOS key ring carries the spine's two keys: **Esc** leaves, **M** loads
-or unloads slot X1's stub. The HELD keys are sampled once a tick with
-`OSAPI_KEY_MAP` into the input word `TICK` receives (section 12.1).
+or unloads slot X1's stub. The HELD keys are sampled once a FRAME with
+`OSAPI_KEY_MAP` into the input word every `TICK` of that frame receives
+(section 12.1): a frame's catch-up ticks run back to back, so a sample each
+would read the same keys and cost a kernel call apiece.
 
 ### 6.3 kern_mega (the K4 decision)
 
@@ -327,6 +329,38 @@ and what is not yet verified:
   64KB, so it is conventional memory.
 - **Nothing here has run on kern_mega yet.** Its rows are named with the
   first wave that has a test agent.
+
+### 6.4 What a frame costs (measured once, at the integration)
+
+MartyPC's cycle counter on the 5150 twins (4.77 MHz), over one recorded
+fight - fighter against gunship, seed 7, rrsim's bot, 1,199 ticks - with the
+host stepping two ticks a frame through the mailbox so both adapters fly the
+same input; the guest's block equalled `rrsim` after the last tick on both.
+The bot holds the enemy close and in view, so this is the heavy case; a
+free run with no input (the enemy mostly out of the view) presents 24 frames
+a second on either card. Mean cycles a frame:
+
+| stage | CGA | Hercules |
+|---|---|---|
+| two simulation ticks | 15,047 | 15,058 |
+| `W1.FRAME` | 7,197 | 7,243 |
+| `W2.DRAW`: transform | 33,573 | 33,532 |
+| dust step (16 particles) | 24,410 | 24,626 |
+| erase | 19,602 | 28,923 |
+| dust plot | 10,802 | 10,780 |
+| raster | 144,630 | 193,889 |
+| lines | 11,965 | 17,065 |
+| dirty list | 5,503 | 5,500 |
+| `V.PRESENT` | 64,483 | 92,653 |
+| `V.HUD` | 7,094 | 7,340 |
+| sound (speaker) | 1,771 | 2,543 |
+| the spine, the keys, the mailbox | 11,175 | 11,554 |
+| **a frame** | **357,315** | **450,775** |
+| frames a second at the clock's 36.4 ticks a second | 13.1 | 10.3 |
+
+The tenth of frames that cost most (the enemy filling the view) run at 10.2
+and 7.7. The target is 15 and 12; the raster and the present are what stand
+between, and the dust is 45,000 cycles of either.
 
 ## 7. The module manager
 
@@ -551,7 +585,7 @@ model blobs in place into ready indices, once a load.
 
 ### 12.1 The input word
 
-`TICK`'s AX. The spine fills it once a tick from `OSAPI_KEY_MAP` through its
+`TICK`'s AX. The spine fills it once a frame from `OSAPI_KEY_MAP` through its
 table `rr_keys`; `tools/rrsim.py`'s `IN_*` are the same bits.
 
 | bit | `RRIN_*` | key |

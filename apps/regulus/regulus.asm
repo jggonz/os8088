@@ -303,8 +303,10 @@ rr_main:
 .n:
     mov [rr_dbg + RRDB_NTICK], al
     mov [rr_n], al
+    call rr_input               ; the keys, ONCE a frame: a burst of catch-up
+                                ; ticks runs back to back, so each would have
+                                ; read the same keys (and a kernel call each)
 .tick:                          ; ---- one SIM TICK
-    call rr_input               ; (the recording's next input goes here)
     test byte [rr_dbg + RRDB_FLAGS], RRDF_HOST
     jnz .hosted                 ; the host steps the simulation (RRMB_STEP)
     call rr_tick1
