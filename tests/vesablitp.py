@@ -67,10 +67,19 @@ def ega(c):
 
 def leg_picture(leg, png):
     S = os88sym.linear
-    os88qemu.kill(blitpwalk.PIDFILE, blitpwalk.SOCK)
-    blitpwalk.launch(IMG[leg])
+    # UNDER $OS88_MEGA the machine is kern_mega's on Bochs's VBE (vesa.launch:
+    # the gate disk rebuilt on mega.img with its SYSTEM.CFG, so the 8bpp leg's
+    # class byte rides across) and the socket is vesa's; the VGA leg is the
+    # same disk with no SYSTEM.CFG, i.e. kern_mega's own mode 12h desktop
+    sock, pid = (vesa.SOCK, vesa.PIDFILE) if os88qemu.MEGA else \
+        (blitpwalk.SOCK, blitpwalk.PIDFILE)
+    os88qemu.kill(pid, sock)
+    if os88qemu.MEGA:
+        vesa.launch(IMG[leg])
+    else:
+        blitpwalk.launch(IMG[leg])
     try:
-        q = heapmap.Qmp(blitpwalk.SOCK)
+        q = heapmap.Qmp(sock)
         if not os88qemu.kernel_up(q, S, secs=120.0, what="the desktop"):
             raise SystemExit("%s: the desktop never came up" % leg)
         if not os88qemu.acted(q, lambda: bool(os88geom.instances(q, S)),
@@ -85,7 +94,7 @@ def leg_picture(leg, png):
             shot.png(os.path.join(png, "vesablitp-%s.png" % leg), sw, sh,
                      pix)
     finally:
-        os88qemu.kill(blitpwalk.PIDFILE, blitpwalk.SOCK)
+        os88qemu.kill(pid, sock)
 
     def px(X, Y):
         i = (Y * sw + X) * 3
