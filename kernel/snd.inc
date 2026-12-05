@@ -1181,6 +1181,8 @@ section .text
 
 %ifdef KERN_MEGA
 section .mega                   ; protected mode only (KERN-MEGA-SEGMENTS-PLAN)
+cpu 286                         ; (a 286 at least: `.mega` runs in protected
+                                ; mode alone - kern_mega size pass 3)
 ; -----------------------------------------------------------------------------
 ; spk_gate0f / spk_gate0kf - FAR, protected mode: IRQ0's IDT gate (20h) to
 ; [spk_seg]:SI (the speaker door's open, osapi_fsx_spk), with CX:DX = the
@@ -1208,10 +1210,8 @@ spk_gate0f:
     retf
 spk_gate0:
     push es
-    push ax
-    mov ax, MEGA_SEL_IDT
-    mov es, ax
-    pop ax
+    push word MEGA_SEL_IDT
+    pop es
     mov [es:MEGA_PIC_BASE*8], si
     mov [es:MEGA_PIC_BASE*8+2], ax
     pop es
@@ -1240,8 +1240,8 @@ snd_ringhif:
     call MEGA_SEL_CODE:mega_selbasef ; DX:AX = the base
     cmp dx, 0x10                ; below 1MB: the driver judges it
     jb .r                       ; (CF = 1 from the compare: cleared at .r)
-    mov si, MEGA_SEL_MXT        ; (the tables' tail; `cpu 8086` here)
-    mov es, si
+    push word MEGA_SEL_MXT      ; (the tables' tail)
+    pop es
     call mx_rel                 ; AX = its KB from the pool's base
     jc .no
     mov si, mx_tab
@@ -1272,6 +1272,7 @@ snd_ringhif:
     mov ax, 2
 .o:
     retf
+cpu 8086
 section .text
 %endif
 
