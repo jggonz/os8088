@@ -265,7 +265,7 @@ def _a_of(r):
 def build_atab():
     tab = [_a_of(i * 32 + 16) for i in range(160)]
     tab += [_a_of(5120 + j * 256 + 128) for j in range(92)]
-    return tab
+    return [min(v, 255) for v in tab]     # a byte in the assembly's table
 
 
 ATAB = build_atab()
