@@ -98526,8 +98526,9 @@ at the surface's left edge, a second row-number gutter at x=608 and the band
 across the whole width. When the surface is both wider than 640 and taller
 than 480 the arm now takes a 640x480 box centred in it (origin moved by half
 the difference, `tui_vw`/`tui_vh`/`tui_cw`/`tui_ch` = 640/480); the real
-surface is kept in `tui_fsx/y/w/h` and `tui_draw_all` blacks the margin with
-`tui_fsclr` (four strips round the box, so no pixel is written twice). Any surface at or under 640x480 in either
+surface is kept in `tui_fsx/y/w/h` and `tui_draw_all` first blacks the
+whole surface with `tui_fsclr` (one fill, once per full redraw: a margin of four
+strips was 60 bytes more and `build/apps.img` has no cluster to spare). Any surface at or under 640x480 in either
 dimension (VGA, EGA, Hercules 720x348, CGA, 640x400) takes the unchanged
 path, so those adapters are byte-for-byte what they were.
 

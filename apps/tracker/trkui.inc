@@ -2320,9 +2320,10 @@ tui_draw_top:
 ; The two exported redraws
 ; =============================================================================
 
-; tui_fsclr - the margin of a surface bigger than the centred layout (SPEC.md
-;              45.6): four strips, so no pixel is written twice. [tui_fsw] is 0
-;              when the layout fills the surface. Preserves all
+; tui_fsclr - a surface bigger than the centred layout (SPEC.md 45.6): black
+;              the whole of it once, before the frame is drawn over the middle
+;              ([tui_fsw] is 0 when the layout fills the surface; the box is
+;              repainted in full by tui_draw_all right after). Preserves all
 tui_fsclr:
     cmp word [tui_fsw], 0
     je .none
@@ -2331,46 +2332,20 @@ tui_fsclr:
     push cx
     push dx
     TSETC TC_BG
-    mov ax, [tui_fsx]               ; above the box, the whole width
+    mov ax, [tui_fsx]
     mov bx, [tui_fsy]
     mov cx, ax
     add cx, [tui_fsw]
     dec cx
-    mov dx, [tui_oy]
-    dec dx
-    call .fill
-    mov bx, [tui_oy]                ; below it
-    add bx, [tui_vh]
-    mov dx, [tui_fsy]
+    mov dx, bx
     add dx, [tui_fsh]
     dec dx
-    call .fill
-    mov bx, [tui_oy]                ; left of it, the box's own rows
-    mov dx, bx
-    add dx, [tui_vh]
-    dec dx
-    mov cx, [tui_ox]
-    dec cx
-    call .fill
-    mov ax, [tui_ox]                ; right of it
-    add ax, [tui_vw]
-    mov cx, [tui_fsx]
-    add cx, [tui_fsw]
-    dec cx
-    call .fill
+    call OSAPI_GFX_FILL
     pop dx
     pop cx
     pop bx
     pop ax
 .none:
-    ret
-.fill:                              ; an empty strip (an odd margin) is skipped
-    cmp dx, bx
-    jl .fe
-    cmp cx, ax
-    jl .fe
-    call OSAPI_GFX_FILL
-.fe:
     ret
 
 ; -----------------------------------------------------------------------------

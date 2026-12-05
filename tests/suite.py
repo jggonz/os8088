@@ -7743,6 +7743,17 @@ SOAK = [
         needs=("qemu", "nasm"), serial=True, timeout=400,
         wants=("build/os8088.img", "build/apps.img", "build/vesafsx.img",
                "build/gorillas.o88")),
+    Row("vesatrk", "soak", py("tests/vesatrk.py"), 10.0,
+        "Tracker's full screen on the packed desktop (SPEC.md 45.6, 120.16): "
+        "build/vesatrk.img is vesa.img plus an AUTOSTRT link to TRACKER.O88 "
+        "on the apps disk; Alt+Enter takes its same-mode bracket, whose "
+        "surface is the whole 1024x768, and the 640x480 layout must be drawn "
+        "centred with every pixel outside the box black and the right-hand "
+        "row numbers at the box's edge (the first version drew the panel at "
+        "the top-left, a second gutter mid-screen and the band across the "
+        "whole width). QEMU by name, vesa's reason",
+        needs=("qemu", "nasm"), serial=True, timeout=300,
+        wants=("build/os8088.img", "build/apps.img", "build/vesatrk.img")),
     Row("vesafsx8", "soak", py("tests/vesafsx8.py"), 25.0,
         "FSXM_VBE8, a bracket in a VBE mode (SPEC.md 120.16, 53.4): "
         "build/vesafsx8.img is vesa.img plus an AUTOSTRT link to VESAFSX8.O88 "
