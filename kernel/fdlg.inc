@@ -512,8 +512,8 @@ fdlg_home_dir:
     mov ax, FDV(fdlg_scwd)
     mov [inst_fcwd+bx], ax
 %ifdef OS88_FAT32
-    push word [fdlg_scwd+2]
-    pop word [inst_fcwh+bx]
+    mov ax, [fdlg_scwd+2]       ; (AX is a documented clobber)
+    mov [inst_fcwh+bx], ax
 %endif
     ret
 
@@ -594,21 +594,20 @@ FDBODY fdlg_reap_x
     je .kept
     mov al, [si+FS_DRV]
     mov dx, [si+FS_CWD]
+%ifdef OS88_FAT32
+    mov cx, [si+FS_CWDH]        ; (CX is the KENT frame's: nothing below
+%endif                          ; reads it)
     cmp al, FDV(fdlg_sdrv)
     jne .moved
     cmp dx, FDV(fdlg_scwd)
 %ifdef OS88_FAT32
     jne .moved
-    push ax
-    mov ax, [si+FS_CWDH]
-    cmp ax, [fdlg_scwd+2]
-    pop ax
+    cmp cx, [fdlg_scwd+2]
 %endif
     je .kept
 .moved:
 %ifdef OS88_FAT32
-    push word [si+FS_CWDH]
-    pop word [fdlg_scwd+2]
+    mov [fdlg_scwd+2], cx
 %endif
     mov FDV(fdlg_sdrv), al
     mov FDV(fdlg_scwd), dx
@@ -640,21 +639,18 @@ FDBODY fdlg_reap_x
 
     ; --- THE COMMIT (SPEC.md 38.6, 38.7 step 7) ------------------------------
 .commit:
+%ifdef OS88_FAT32
+    mov cx, [fdlg_scwd+2]       ; AX:[dsk_ch], the high word held in CX for
+    mov [dsk_ch], cx            ; the compare (the KENT frame's)
+%endif
     mov dl, FDV(fdlg_sdrv)         ; the callback's contract: the file's volume
     mov ax, FDV(fdlg_scwd)         ; is mounted and its folder is current - put
-%ifdef OS88_FAT32
-    push word [fdlg_scwd+2]     ; AX:[dsk_ch]
-    pop word [dsk_ch]
-%endif
     cmp dl, [disk_drive]        ; them back if anything moved them, which
     jne .cd                     ; costs nothing when nothing did
     cmp ax, [dsk_cwd]
 %ifdef OS88_FAT32
     jne .cd
-    push ax
-    mov ax, [dsk_ch]
-    cmp ax, [dsk_cwd+2]
-    pop ax
+    cmp cx, [dsk_cwd+2]
 %endif
     je .here
 .cd:
