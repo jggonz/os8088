@@ -262937,6 +262937,11 @@ raised from under a Disk window, pixel-exact against before the raise):
 
 Of the 844 ms, about 260 are the kernel's band `gfx_save`/`gfx_restore`
 and the window frame; 200 `gfx_fill`s and 50 runs are most of the rest.
+The other wide pages, every run on a byte too (135.9.2, 135.11, 136.7.2),
+moved the same way: Display 587 ms, Theme 594 ms, Wallpaper 2,055 ms - of
+which sixteen BLIT4s of dithered card pictures are about 1.4 s. Those stay
+BLIT4: a 64x64 picture is composed in the page's own claim, and planes by
+table would cost ~64 ms of the ~90 ms a card saves before the copy.
 
 ### 135.4 The gate - how the two images call each other
 
