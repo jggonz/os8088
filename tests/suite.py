@@ -7689,6 +7689,21 @@ SOAK = [
         needs=("qemu", "nasm", "win16fixtures"), serial=True, timeout=600,
         wants=("build/os8088.img", "build/vesapx.img", "build/vesapx8.img",
                "build/win16.o88", "build/win16/DOS.O88")),
+    Row("win16dib", "soak", py("tests/win16dib.py"), 9.0,
+        "WIN16's 256-colour and 24-bit DIBs at real depth (SPEC.md 120.26, "
+        "plan P5): build/vesadib.img (1024x768x16) and build/vesadib8.img "
+        "(800x600x8) are vesa.img plus an AUTOSTRT link to VESADIB.EXE "
+        "(tests/win16/vesadib.c, `make win16fixtures`), which draws an 8-bit "
+        "ramp, a 24-bit gradient and a source sub-rectangle with "
+        "SetDIBitsToDevice under a second window. At 16bpp the GLASS must show "
+        "over sixteen colours in the ramp's rectangle, every sampled pixel its "
+        "own RGB565 and nothing of it inside the covering window; at 8bpp the "
+        "rectangle holds no more than sixteen colours (the call draws nothing, as "
+        "before). Red when the arm is made to refuse (its depth test changed): "
+        "two colours, 3200 of 3200 pixels wrong. QEMU by name, vesa's reason",
+        needs=("qemu", "nasm", "win16fixtures"), serial=True, timeout=600,
+        wants=("build/os8088.img", "build/vesadib.img", "build/vesadib8.img",
+               "build/win16.o88", "build/win16/DOS.O88")),
     Row("vesakbd", "soak", py("tests/vesakbd.py"), 7.0,
         "CP850 text on the packed display (SPEC.md 6.7, 120.3.2): on "
         "vesa.img's 1024x768x16 desktop the Control Panel's Keyboard page "
