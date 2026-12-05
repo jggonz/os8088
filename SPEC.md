@@ -245306,9 +245306,15 @@ first six bytes with `vx_prim`'s. `mega-vesa`, `-vesa8`, `-vesacp`,
 `-vesablit4`, `-vesafsx`, `-vesashut` and `-vesakbd` ran green beside it,
 unchanged.
 
-**Not done.** The 286 path - a CPU reset for the reflection, `mega_r286`
-coming back - is the reflection's own and was not run with this caller:
-Bochs's CPU is a 386 (docs/BOCHS.md blind spot 2). `VXV_FSX`'s fact
+**Seen on 86Box, the 286 path** (Bochs's CPU is a 386, docs/BOCHS.md blind
+spot 2): the same script under `OS88_MEGA_EMU=86box` on `vm/at286-port`
+(MR BIOS 286, 4MB) with a Cirrus GD5428 (VBE 1.2) in place of the row
+name's OTI-067 - a scratch override, not a registered row. ATTACH went down
+through the reflection's CPU reset and `mega_r286` and came back: the tick
+lit with the hook on the code half : `vx_prim`, the image above 1MB, the
+untick left every claim as it was, the re-tick armed again, and Set Primary
+drew the desktop at the Cirrus's 1024x768x16 (the script's one failure was
+that it expects Bochs's 800x600). `VXV_FSX`'s fact
 (`fsx_vbe`, §120.16) is published by `vx_boot_x` only; neither kernel's
 run-time attach asks it, so `FSXM_VBE8` is offered after a boot-time attach
 and not after a tick until the next boot. The wide face's `CPG_DRVON`
