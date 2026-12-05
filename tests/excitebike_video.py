@@ -58,7 +58,7 @@ def expframe(ref, tag, cids, S, bikes, hud):
     return ref.frame(cids, S, bikes, hud.strip("\xff"), cga=tag == "cga", herc=tag == "herc")
 OUT = os.path.join(ROOT, "build", "excitebike-proof")
 FILES = ("excitebike.asm", "front.inc", "video.inc", "world.inc", "game.inc", "vga.inc",
-         "cga.inc", "herc.inc", "sprite.inc", "sim.inc", "input.inc", "hud.inc", "ai.inc", "flow.inc", "audio.inc")
+         "cga.inc", "herc.inc", "mcga.inc", "sprite.inc", "sim.inc", "input.inc", "hud.inc", "ai.inc", "flow.inc", "audio.inc")
 
 
 def at(p):

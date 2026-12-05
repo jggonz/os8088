@@ -213,6 +213,7 @@ xb_credit4: db 'Ported by Jorge Gonzalez',0
 %include "vga.inc"
 %include "cga.inc"
 %include "herc.inc"
+%include "mcga.inc"
 %include "sprite.inc"
 %include "exbtables.inc"
 %include "exbtracks.inc"
@@ -521,6 +522,16 @@ VAR xc_hudp,2                   ;   the box writer and the retrace wait (cga.inc
 VAR xc_hudcp,2
 VAR xc_xferp,2
 VAR xc_vrp,2
+VAR xb_mcga,1                   ; 1 = MCGA (xb_cga is 1 too): the CGA engine over a RAM ring (mcga.inc, SPEC.md 39.35.4)
+VAR xm_rseg,2                   ; the ring claim: the 16KB the engine writes in place of B800
+VAR xm_a,2
+VAR xm_ro,2
+VAR xm_so,2
+VAR xm_par,2
+VAR xm_w,2
+VAR xm_h,2
+VAR xm_n1,2
+VAR xm_n2,2
 VAR xh_hrow,2
 VAR xh_hbank,2
 VAR xc_S,2
