@@ -245267,9 +245267,10 @@ kernel routines it reaches - `mega_selbasef`, `mega_cs2dsf`, `mega_bpcall`
 (onto `mega_useg`), `mmf_mem_claim`/`mmf_mem_free`, `mem_find_own`,
 `mem_can_move`, `drv_hi_move`, the IDT's `int 18h` stub - all exist.
 `MEGA_RESIDENT` is unchanged; `kern_big`, `kern_emu` and `kern_small` are
-byte-identical. `CPWIDE.DRV` on kern_mega SHRINKS: the Display page's two
-restart strings and their two arms are `%ifndef KERN_MEGA` (they remain on
-kern_big, where since §120.14 they can no longer be reached either).
+byte-identical. `CPWIDE.DRV` on kern_mega SHRINKS (88 bytes, §120.21.5):
+the Display page's two restart strings and their two arms are `%ifndef
+KERN_MEGA` (they remain on kern_big, where since §120.14 they can no longer
+be reached either).
 
 **`mega-vesatick`** (soak, Bochs, `tests/megaport.txt`) is `vesatick`
 (§120.14) under `OS88_MEGA=1`: tick -> `DRVR_SEG` set, `VID_A_VESA` lit,
@@ -245277,6 +245278,41 @@ kern_big, where since §120.14 they can no longer be reached either).
 `vx_ep` on `vx_null`, bit dark; re-tick; the Display page offers Vesa; Set
 Primary lands on the VBE mode (Bochs's VBE tops out at 800x600). Its runs,
 green and red, are §120.21.5's.
+
+#### 120.21.5 Measured, and what is not done
+
+**Bytes** (`build/megak/kernel.map`, `os88mod`'s image sizes): `CTRL.DRV`
+on kern_mega **18,848 -> 19,264 (+416)** - `cp_vx_attach`'s kern_mega arm
+332 bytes (`cp_vx_attach` to `cpm_tr`), `cpm_tr` 13, `cp_vx_blk` 60 (the
+table kern_big's arm already carried), `cp_drv_on`'s call 11. `CPWIDE.DRV`
+on kern_mega **31,732 -> 31,644 (-88)**. kern_mega's `.text` 45,386, `.bss`
+5,228, `.lowbss` 5,604 and resident 61,952 are the base's to the byte;
+kern_big's `kernel.bin`, `CTRL.DRV` and `CPWIDE.DRV` are the base's to the
+byte.
+
+**Runs, Bochs** (`OS88_MEGA=1 python3 tests/vesatick.py`): green - tick
+lit with `[vx_ep]` = the moved image's code half : `vx_prim`, untick back to
+`vx_null` : 0060h with every claim and pool block as before, re-tick lit
+and armed again, Set Primary on 800x600x16 with the desktop drawn; red with
+`--break` (the trampoline answers `stc / retf 2`: ATTACH refused, the row
+`No hardware found`, the image released, the machine running on - every
+later step fails); red with the `VXV_PM` arm taken out of the build (a test
+edit, reverted): the tick lights the bit, and Set Primary stops the machine
+- the image draws through A000h as a selector. The first green run was red
+for a real defect this found: `VXV_INIT` spends CX, where the hook's offset
+was held, so `[vx_ep]` named the row buffer and Set Primary ended in #UD at
+`10A4:1860`; the offset rides the stack now and the row compares the hook's
+first six bytes with `vx_prim`'s. `mega-vesa`, `-vesa8`, `-vesacp`,
+`-vesablit4`, `-vesafsx`, `-vesashut` and `-vesakbd` ran green beside it,
+unchanged.
+
+**Not done.** The 286 path - a CPU reset for the reflection, `mega_r286`
+coming back - is the reflection's own and was not run with this caller:
+Bochs's CPU is a 386 (docs/BOCHS.md blind spot 2). `VXV_FSX`'s fact
+(`fsx_vbe`, §120.16) is published by `vx_boot_x` only; neither kernel's
+run-time attach asks it, so `FSXM_VBE8` is offered after a boot-time attach
+and not after a tick until the next boot. The wide face's `CPG_DRVON`
+reaches the same `cp_drv_on`, but `mega-vesatick` drives the compact face.
 
 ## 121. XTMP3 — an adaptive MP3 player (`apps/xtmp3/`, `XTMP3.O88`)
 
