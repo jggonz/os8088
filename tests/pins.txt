@@ -82,6 +82,13 @@ C kernel/driver.inc MEM_K_MOD            # the Control Panel's floppy test buffe
                                          # (cpc_fdtest), claimed and freed inside
                                          # the one call - an int 13h target too.
                                          # Tagged MEM_K_MOD though it is no module
+C kernel/ctrl.inc MEM_K_DRV              # kern_mega's run-time VESA attach
+                                         # (cp_vx_attach, SPEC.md 120.21): ONE
+                                         # paragraph holding the cpm_tr trampoline,
+                                         # not the driver image - IVT 18h names its
+                                         # paragraph for the one `int 18h` that runs
+                                         # ATTACH in real mode, and it is freed
+                                         # before the call returns, refused or not
 C kernel/hiber.inc MEM_K_HIB             # the hibernate's HMA-pool copy and resume
                                          # extent list, for the length of one
                                          # hibernate or resume call - the machine
@@ -295,11 +302,23 @@ C apps/tracker/tracker.asm ttx_shseg     # the text bracket's pattern shadow,
                                          # after it
 C apps/1942/front.inc @n_frontload       # a scratch band for one expansion on a
                                          # kern_mega selector, freed inside the call
+C apps/1942/1942.asm n_ringseg          # the MCGA's 16KB RAM ring (SPEC.md
+                                         # 101.1.1): claimed in n_exclusive after
+                                         # OSAPI_FSX_MODE, the CGA engine's frame
+                                         # for the whole bracket, freed by
+                                         # n_dropgfx on every way out of it
 C apps/1942/video.inc @n_readbank        # a bank, fetched inside the fsx bracket
                                          # and freed at its end (SPEC.md 101.2.1)
 C apps/excitebike/cga.inc xc_dseg        # the CGA dictionary: claimed after
                                          # xb_fullscreen starts, freed at xb_fsdone,
                                          # inside the bracket (NO-PINNING A5)
+C apps/excitebike/cga.inc xm_rseg        # the MCGA's 16KB RAM ring (SPEC.md
+                                         # 39.35.4): claimed in xc_init inside the
+                                         # bracket and copied to xc_vseg, the
+                                         # engine's frame, which mcga.inc presents
+                                         # to the card each frame; freed with
+                                         # xc_dseg by xc_free (xb_race_close) on
+                                         # every way out of xb_fullscreen
 C apps/excitebike/flow.inc xb_cseg       # EXBTRACK.DAT's read, inside one call
                                          # (xb_custom_load)
 C apps/excitebike/game.inc xb_tseg       # the harness's script and trace, inside
