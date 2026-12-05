@@ -986,10 +986,12 @@ mega_dosparkf:
     call mega_dhsave                ; the runs, by the same loop
     mov [es:di], ax
     mov [es:di+2], dx
-    mov word [es:di+4], 0
+    xor ax, ax
+    mov [es:di+4], ax
     mov word [es:di+6], 0x10        ; to 1MB
-    mov word [es:di+8], 0
-    mov word [es:di+10], 1          ; 64KB
+    mov [es:di+8], ax
+    inc ax
+    mov [es:di+10], ax              ; 64KB
     inc word [mega_dncpy]
 .nohcp:
     pop es
@@ -1020,30 +1022,36 @@ mega_dosparkf:
                                     ; and the HMA's save (MC4): every copy
                                     ; past mega_dsave's is one of those, and
                                     ; a prefix park with no HMA has none
-                                    ; (the list: the scratch's)
-    push word MEGA_SEL_PSCR
-    pop es
+                                    ; (the list: the scratch's, through
+    push ds                         ; DS for MOVSW into the kernel's cells
+    pop es                          ; at ES - vsp1 k-mega)
     mov si, [mega_dnreg]
     shl si, 3
     add si, MPS_REG + MPK_PCPY * MPK_CPYSZ
     mov bp, [mega_dncpy]
-    sub bp, MPK_PCPY
-.rc:
-    or bp, bp
+    sub bp, MPK_PCPY                ; (ZF: none past the prefix's)
     jz .rcd
-    mov ax, [es:si+4]
-    mov dx, [es:si+6]
-    call mega_xsrcset
-    mov ax, [es:si]
-    mov [mega_xdst], ax
-    mov ax, [es:si+2]
-    mov [mega_xdst+2], ax
-    mov ax, [es:si+8]               ; DX:AX = bytes left
-    mov dx, [es:si+10]
+%if MPK_CPYSZ != 12
+%error "mega_dosparkf .rc: a copy is read as six words"
+%endif
+.rc:
+    push ds
+    push word MEGA_SEL_PSCR
+    pop ds
+    mov di, mega_xdst               ; a copy is [dst, src, bytes], and the
+    movsw                           ; cells are mega_xsrc then mega_xdst
+    movsw
+    mov di, mega_xsrc
+    movsw
+    movsw
+    lodsw
+    xchg ax, dx
+    lodsw
+    xchg ax, dx                     ; DX:AX = bytes left, SI = the next copy
+    pop ds
     call .xfer                      ; (SI and BP kept)
-    add si, MPK_CPYSZ
     dec bp
-    jmp short .rc
+    jnz .rc
 .rcd:
     pop es
 .copied:
