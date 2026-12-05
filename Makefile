@@ -5694,8 +5694,9 @@ $(BUILD)/vesa.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSROOT
 		$(DRIVERS) $(SYSAPPSARGS) $(SYSWALLARGS) $(SYSROOTARG) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
 		$(BUILD)/vxcfg/system.cfg
 
+VFACEPKGS := isotron midirack wirechat realdmg
 .PHONY: vesatest
-vesatest: $(BUILD)/vesa.img $(BUILD)/vesa8.img $(BUILD)/vesablitd.img $(BUILD)/vxpics.img $(BUILD)/vesablit4.img $(BUILD)/vesafsx.img $(BUILD)/vesapref.img $(BUILD)/vesagrow.img $(BUILD)/vesapx.img $(BUILD)/vesapx8.img $(BUILD)/vesadib.img $(BUILD)/vesadib8.img $(BUILD)/vesafsx8.img $(BUILD)/vxfsx8.img $(BUILD)/vesablitp.img $(BUILD)/vesaclip.img $(BUILD)/vesavid.img $(BUILD)/vesavid8.img $(BUILD)/vgavid.img
+vesatest: $(BUILD)/vesa.img $(BUILD)/vesa8.img $(BUILD)/vesablitd.img $(BUILD)/vxpics.img $(BUILD)/vesablit4.img $(BUILD)/vesafsx.img $(BUILD)/vesapref.img $(BUILD)/vesagrow.img $(BUILD)/vesapx.img $(BUILD)/vesapx8.img $(BUILD)/vesadib.img $(BUILD)/vesadib8.img $(BUILD)/vesafsx8.img $(BUILD)/vxfsx8.img $(BUILD)/vesablitp.img $(BUILD)/vesaclip.img $(BUILD)/vesavid.img $(BUILD)/vesavid8.img $(BUILD)/vgavid.img $(foreach p,$(VFACEPKGS),$(BUILD)/vesafaces-$(p).img)
 	@echo "vesatest: build/vesa.img - VESA.DRV already wanted (SPEC.md 120.9);"
 	@echo "          build/vesa8.img the same with a 'VM' class byte asking 800x600x8;"
 	@echo "          build/vesablitd.img the same plus \\AUTOSTRT opening B:CITY.PCX,"
@@ -5790,6 +5791,22 @@ $(BUILD)/vesablitp.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SY
 		--boot $(BUILD)/boot.bin --kernel $(KERNFILE) \
 		$(DRIVERS) $(SYSAPPSARGS) $(SYSWALLARGS) $(SYSROOTARG) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) $(STIKARGS) \
 		$(BUILD)/vxcfg/system.cfg AUTOSTRT:$(BUILD)/vxbd/DKCLOK.LNK
+
+# ...and the four packages of plan item R7 whose colour faces rode on that
+# one kernel fix (SPEC.md 120.27.1, tests/vesafaces.py): isoTron's window,
+# MIDIRack's transport art, WireChat's LEDs and RealDMG's frame, each on a
+# vesa.img system disk of its own with the package at the root and an
+# AUTOSTRT link to it (RealDMG with its demo cartridge beside it)
+VFACEX_realdmg := apps/realdmg/GBDEMO.GB
+$(BUILD)/vxbd/vface-%/VF.LNK: tools/os88lnk.py | $(BUILD)
+	@mkdir -p $(dir $@)
+	python3 tools/os88lnk.py $@ '$(shell echo $* | tr a-z A-Z).O88'
+
+$(BUILD)/vesafaces-%.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSROOT) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(BUILD)/vxcfg/system.cfg $(BUILD)/vxbd/vface-%/VF.LNK $(BUILD)/%.o88 $(SYSWALL) tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size 1440 \
+		--boot $(BUILD)/boot.bin --kernel $(KERNFILE) \
+		$(DRIVERS) $(SYSAPPSARGS) $(SYSWALLARGS) $(SYSROOTARG) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
+		$(BUILD)/vxcfg/system.cfg $(BUILD)/$*.o88 $(VFACEX_$*) AUTOSTRT:$(BUILD)/vxbd/vface-$*/VF.LNK
 
 # ...and the depth blit's clip gate (SPEC.md 120.11.3, tests/vesaclip.py):
 # tests/vesaclip/vesaclip.asm, a one-window package whose TIMER blits a block

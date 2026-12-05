@@ -7636,6 +7636,34 @@ SOAK = [
         "chromatic pixel. QEMU by name, vesa's reason",
         needs=("qemu", "nasm"), serial=True, timeout=300,
         wants=("build/os8088.img", "build/apps.img", "build/vesablitp.img")),
+    Row("vesafaces", "soak", py("tests/vesafaces.py"), 140.0,
+        "Four packages' COLOUR faces on the packed display (SPEC.md "
+        "120.27.1): build/vesafaces-<pkg>.img for isoTron, MIDIRack, WireChat "
+        "and RealDMG (with GBDEMO.GB, loaded through Machine > Load Game), "
+        "each probing OSAPI_GFX_BLITP, which a packed display refused until "
+        "VX_BLITP. Asserts reference-pixel counts: 5,000+ EGA magenta/blue in "
+        "isoTron's window, 300+ dark-grey icon pixels on MIDIRack's "
+        "transport buttons, 10+ grey pixels in WireChat's status LED, 500+ "
+        "grey pixels in RealDMG's frame. Broken on purpose: gfx_blitp's "
+        "`jb .no` made `jne .no` reads 0, 113, 0 and 0 and the row FAILS "
+        "(measured). QEMU by name, vesa's reason",
+        needs=("qemu", "nasm"), serial=True, timeout=600,
+        wants=("build/os8088.img", "build/apps.img",
+               "build/vesafaces-isotron.img", "build/vesafaces-midirack.img",
+               "build/vesafaces-wirechat.img", "build/vesafaces-realdmg.img")),
+    Row("realdmgdepth", "soak", py("tests/realdmgdepth.py"), 120.0,
+        "RealDMG's four shades as the Game Boy's green ramp on a 16bpp "
+        "desktop (SPEC.md 120.27.2): build/vesafaces-realdmg.img, GBDEMO.GB "
+        "loaded through Machine > Load Game. Asserts the page and the demo's "
+        "three-block shade strip, by position, are exactly rw_dtab's four "
+        "RGB565 words as the card renders them, and the 160x144 frame holds "
+        "no EGA-grey pixel. Broken on purpose: rw_dtab's last two words "
+        "swapped fails the strip at shades 2 and 3 (measured); the depth "
+        "arm's `jne .c0` made unconditional draws the four planes' greys and "
+        "fails with no ramp pixel (the second not run). QEMU by name, vesa's reason",
+        needs=("qemu", "nasm"), serial=True, timeout=500,
+        wants=("build/os8088.img", "build/apps.img",
+               "build/vesafaces-realdmg.img")),
     Row("vesaclip", "soak", py("tests/vesaclip.py"), 30.0,
         "OSAPI_GFX_BLITD under a covering window (SPEC.md 120.7, 120.11.3): "
         "build/vesaclip.img is vesa.img plus tests/vesaclip/vesaclip.asm, a "

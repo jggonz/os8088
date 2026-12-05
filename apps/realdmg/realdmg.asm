@@ -4033,6 +4033,20 @@ rw_present:
     jbe .mono
     cmp byte [rw_nobp], 0
     jne .mono
+    cmp dh, 16                      ; a 16bpp display (120.27.2): the shades
+    jne .c0                         ;   as RGB565 words, no planes at all
+    cmp byte [rw_pfmt], 16
+    je .d1
+    call rw_renderw
+    jmp short .d2
+.d1:
+    call rw_render
+.d2:
+    mov byte [rw_pfmt], 16
+    or ax, ax
+    jz .none
+    jmp short .show
+.c0:
     cmp byte [rw_pfmt], 4           ; colour: the changed lines, as the
     je .c1                          ;   four planes BLITP reads (a buffer of
     call rw_renderw                 ;   the other format: every line again)
@@ -4107,6 +4121,14 @@ rw_blit:
     call OSAPI_WM_DISPLAY           ; DH = bits per pixel
     cmp dh, 1
     jbe .mono
+    cmp byte [rw_pfmt], 16          ; the depth frame (120.27.2): every line
+    jne .p4                         ;   again from the shade planes
+    xor dh, dh
+    mov dl, RW_CONT_H
+    call rw_dband
+    jnc .r
+    jmp short .white                ; refused: dithered from the next frame
+.p4:
     cmp byte [rw_pfmt], 4
     jne .colmono
     mov bx, [rw_win]
@@ -4306,6 +4328,8 @@ rw_blitd:
     jbe .mono
     cmp byte [rw_pfmt], 4           ; (the planes: BLITP's bands below)
     je .mono
+    cmp byte [rw_pfmt], 16          ; (the words: BLITD's, below)
+    je .mono
     mov al, CWHITE                  ; the dither on a colour display
     mov ah, CBLACK
     call OSAPI_GFX_BLIT1_PEN
@@ -4346,6 +4370,8 @@ rw_blitd:
     xor ch, ch
     mov dx, cx                      ; DX = its lines
     mov es, [rw_pseg]
+    cmp byte [rw_pfmt], 16
+    je .deep
     cmp byte [rw_pfmt], 4
     je .planes
     mov bp, 20
@@ -4353,6 +4379,13 @@ rw_blitd:
     call OSAPI_GFX_BLIT1
     pop dx
     jmp short .nx
+.deep:                              ; the run's lines as words (120.27.2)
+    pop dx                          ; DH = its first line, DL past it
+    call rw_dband
+    jnc .nx
+    mov byte [rw_nobp], 1           ; refused: dithered from the next frame
+    mov byte [rw_pfmt], 0
+    ret
 .planes:                            ; the four planes' band, from the same
     shl si, 1                       ;   first line: 80 bytes a line, not 20
     shl si, 1
@@ -4364,6 +4397,93 @@ rw_blitd:
     jnc .nx
     mov byte [rw_nobp], 1           ; refused (a straddle, kern_small): the
     mov byte [rw_pfmt], 0           ;   next draw is dithered, every line
+    ret
+
+; The game's four shades at a 16bpp display's depth (SPEC.md 120.27.2): a
+; classic green ramp, lightest first, as RGB565 words
+rw_dtab:        dw 09DE1h, 08D61h, 03306h, 009C1h  ; 9BBC0F 8BAC0F 306230 0F380F
+
+; rw_dconv - lines BL .. BL+CX-1 (at most RW_PBUF / 320) of [rw_fseg]'s shade
+; planes (a line: bit 0's 20 bytes, then bit 1's) as RGB565 words into
+; [rw_pseg]:0, 320 bytes a line - the frame's own buffer, idle at this depth
+; for the dither and the four planes it otherwise holds. Clobbers AX-DX, SI,
+; DI, ES
+rw_dconv:
+    mov al, 40
+    mul bl
+    mov si, ax
+    mov es, [rw_pseg]
+    xor di, di
+    push ds
+    mov ds, [rw_fseg]
+.row:
+    push cx
+    mov cx, 20
+.col:
+    mov al, [si]                    ; bit 0
+    mov ah, [si + 20]               ; bit 1
+    push cx
+    mov cx, 8
+.px:
+    xor bx, bx
+    shl ah, 1
+    rcl bx, 1
+    shl al, 1
+    rcl bx, 1                       ; BX = the shade, 0 .. 3
+    shl bx, 1
+    mov dx, [cs:rw_dtab + bx]
+    mov [es:di], dx
+    inc di
+    inc di
+    loop .px
+    pop cx
+    inc si
+    loop .col
+    add si, 20
+    pop cx
+    loop .row
+    pop ds
+    ret
+
+; rw_dband - lines DH .. DL-1 onto the content, the lock held and the clip
+; armed: converted a RW_PBUF's worth at a time (rw_dconv) and put down by one
+; OSAPI_GFX_BLITD each. CF = 1: refused (a straddle) - the caller dithers
+rw_dband:
+.l:
+    cmp dh, dl
+    jae .ok
+    push dx
+    mov al, dl
+    sub al, dh                      ; the lines left
+    cmp al, RW_PBUF / 320
+    jbe .n
+    mov al, RW_PBUF / 320
+.n:
+    xor ah, ah
+    push ax                         ; the band's lines
+    mov bl, dh
+    mov cx, ax
+    call rw_dconv
+    mov bx, [rw_win]
+    call OSAPI_WM_CONTENT           ; AX = left, DX = top
+    mov bp, sp
+    mov bl, [ss:bp + 3]             ; the band's first line, the saved DH
+    xor bh, bh
+    add bx, dx                      ; BX = its row on the screen
+    pop dx                          ; DX = its lines
+    mov es, [rw_pseg]
+    xor si, si
+    mov bp, RW_CONT_W * 2
+    mov cx, RW_CONT_W
+    call OSAPI_GFX_BLITD
+    mov al, dl                      ; (a public call keeps DX)
+    pop dx
+    jc .r
+    add dh, al
+    jmp short .l
+.ok:
+    clc
+.r:
     ret
 
 ; rw_planes - the lines rdg_renderd changed, from [rw_fseg]'s two shade planes
