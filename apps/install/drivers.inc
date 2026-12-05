@@ -89,11 +89,15 @@ in_driver_scan:
     pop bp
     cmp ax, 004Fh
     jne .video
-    cmp word [in_log], 'VE'
+    mov si, in_log              ; (SI is this proc's: popped at .out)
+    lodsw
+    cmp ax, 'VE'
     jne .video
-    cmp word [in_log+2], 'SA'
+    lodsw
+    cmp ax, 'SA'
     jne .video
-    cmp word [in_log+4], 0102h
+    lodsw                       ; VbeVersion
+    cmp ax, 0102h
     jb .video
     or byte [in_drvfound], 16
 .video:
