@@ -243807,7 +243807,7 @@ A mode is **offered** when every one of these holds:
 | field | requirement | why |
 |---|---|---|
 | ModeAttributes | bit 0 (supported), bit 3 (colour) and bit 4 (graphics) set | a text or mono mode is not a desktop |
-| WinAAttributes | bits 0 (exists), 1 (**readable**) and 2 (writable) all set; WinASegment = `A000h` | the driver reads AND writes through window A only: the save-under, the scroll's source, the XOR fill and the arrow's save-under all READ it (§120.11.1) |
+| WinAAttributes | bits 0 (exists), 1 (**readable**) and 2 (writable) all set; WinASegment = `A000h` - **or the split-window pair**: window A exists and is writable (bits 0 and 2) and is NOT readable, window B (WinBAttributes, offset 3) exists and is readable (bits 0 and 1), and **WinBSegment = WinASegment = `A000h`** | the driver reads AND writes through ONE 64KB aperture at A000h: the save-under, the scroll's source, the XOR fill and the arrow's save-under all READ it (§120.11.1). In the split pair that aperture writes through A's bank and reads through B's, so the driver sets BOTH windows to the same page on every switch and the aperture is read/write again. A window B at ANOTHER segment is refused (the stated remainder, §120.11.1) |
 | WinSize | 64 (KB) | the row arithmetic below assumes a 64KB window: a window edge is the 16-bit offset carrying (§120.11.4) |
 | WinGranularity | a power of two, 1..64 (KB) | the bank number is a shift of the 32-bit offset (every one of the seven is held by §120.11.4's model) |
 | BitsPerPixel / MemoryModel | 8 with model 4; or 15 or 16 with model 6 | §120.1's depth row |
@@ -243819,6 +243819,12 @@ A 15bpp mode (5:5:5, model 6) is offered and rendered through the same
 16-bit path with a different packing table; 24bpp and 32bpp are not — a
 three-byte pixel defeats every word-wide inner loop and a 1024x768x32 fill is
 3 MB through a 64KB window.
+
+A split-window mode (the second form of the WinAAttributes row) sets the driver's
+`vx_split` byte when it is offered; the table record does not change (a card's
+modes are all one shape, verified per mode on the two cards that have it,
+§120.11.1) and a card mixing the two shapes simply pays the second `4F05h` on
+its read/write modes too.
 
 The accepted modes are kept in a table in the driver's bss, at most **16**
 (`VX_NMODES`), each a 16-byte record: mode number, BytesPerScanLine, X, Y,
@@ -244684,6 +244690,22 @@ every kernel:
   far pointer into an image that M7 will move above 1MB would be a promise
   nobody keeps.
 
+*A split-window card (§120.11.1).* The desktop driver sets window A and
+window B together (`vx_split`); a PACKAGE inside the bracket does its own
+`4F05h`, and `FSI_BSTEP` is one number. **Id 9 stays offered on a split card
+and the contract is this: `BH=0 BL=0` selects the WRITE window, which is all a
+package that only draws needs (every package so far, `tests/vesafsx8`
+included), and a package that READS the surface back sets `BL=1` to the same
+`DX` as well** - on the card that reports window B as the read window (ET4000/
+W32, Mach64) a read through a window nobody banked answers the page the
+driver left, which is the same trap `vx_split` closes for the desktop. The
+other honest choice, refusing id 9 on such a card, would take a 640x480
+fullscreen mode away from a card that does it, to protect a package that
+reads, and a read-back from VRAM is what a package of this era avoids (the 8088
+reads VRAM at 4 cycles/byte slower than it writes). The ASK/SET verb is
+unchanged and no kernel byte is spent; the `4F05h` window numbers a package
+uses are the same on every kernel.
+
 *What leaving does.* `fsx_leave`'s existing step: `vid_setmode` for the
 desktop's own kind. A VESA desktop takes its `VX_SETMODE` arm (4F02h of the
 desktop's mode, the driver's window cache and cursor state reset, the sixteen
@@ -245089,22 +245111,50 @@ write-only and window B read-only, one of them at the same segment) was
 therefore offered and then read garbage: a menu's save-under came back as
 whatever the read window last showed.
 
-**The rule: a mode is offered only when `WinAAttributes & 07h = 07h`.**
-Reading through window B is NOT taken, and that is stated as a fact about
-this work and not about hardware: a split card needs both windows banked to
-the same page on every `vx_setwin` (a second `4F05h` with `BL` = 1), a
-different segment for every READ site (six of them, each of which takes its
-source segment from the write window today), and on `kern_mega` a second
-selector over window B that `VXV_PM` has no argument to receive. That is a
-change to every read body of the driver and to the kernel's protected-mode
-handshake, for a card no emulator here can present; it is **not contained**,
-so the mode is refused instead, and the refusal is **untested-by-design**
-rather than a hardware limit - a card that is read-write through B alone has
-never been seen by this project. QEMU's and Bochs's VBE report window A as
-`07h` and are unaffected. `tests/vesamodel.py` runs the shipped `vx_offer`
-under an x86 core against a model of the mode information block and holds
-the rule: `07h` is offered, `05h` (not readable), `03h` (not writable) and
-`01h` are not.
+**The rule (round 1): a mode is offered when `WinAAttributes & 07h = 07h`.**
+QEMU's and Bochs's VBE report window A as `07h` and are unaffected.
+
+**Amended (round 2, `splitwin`): the split pair at ONE segment is served.**
+Round 1 refused the split arrangement because a second bank per switch, six
+read sites on a different segment and a second kern_mega selector looked like
+a change to every read body. None of it is needed when window A and window B
+sit at the SAME segment, which is how both split-window families 86Box models
+present themselves (Tseng ET4000/W32 and W32i, ATI Mach64GX: A = `05h`, B =
+`03h`, both `A000h`, 64KB, one granularity): both windows address the one
+64KB aperture, **writes go through A's bank and reads through B's**, and the
+driver makes the aperture an ordinary read/write window by setting BOTH banks
+to the same page on every switch. So:
+
+- **`vx_offer` accepts** `WinAAttributes & 05h = 05h` with bit 1 clear AND
+  `WinBAttributes & 03h = 03h` AND `WinBSegment = WinASegment = A000h` (the
+  size and granularity are the one pair of fields the information block has),
+  and sets `vx_split` (a byte beside `vx_win`).
+- **`vx_setwin` sets two windows when `vx_split`**: `4F05h` with `BL` = 0 and
+  again with `BL` = 1, the same `DX`; one cache word, `vx_win`, stays right
+  because the pair is always set together. Every other `4F05h` of the driver
+  (`vx_bkbios`, the kern_mega arm's proof) goes through the same pair.
+- **Every read and write body is unchanged**: they all go through `vx_setwin`
+  and read from the segment that window A has, which is B's too.
+- **kern_mega** takes the same pair reflected (two round trips a switch, §120.17)
+  until a chip's direct register is proved (§120.20: ET4000/W32 and Mach64
+  write both halves with one register write and `vx_bkchk` proves BOTH
+  halves); the selector over window A is the one it reads through, so no
+  second selector exists.
+
+**The remainder, stated.** A card whose window B is at a DIFFERENT segment
+(B800h with A at A000h) is still refused: the read bodies would need a second
+segment (and on kern_mega a second selector `VXV_PM` has no argument for).
+No card 86Box models presents it in a graphics mode (the ET4000/W32's B800h
+modes are text), and it is a stated limit of this driver, not a hardware one.
+A card with B read/write and A read-only has never been seen and is refused
+the same way (A must be writable).
+
+`tests/vesamodel.py` holds both halves: its split-window BIOS (A `05h`, B
+`03h`, one segment, the two banks MODELLED SEPARATELY - a read answers from B's
+bank and a write lands through A's) must be offered and every read, scroll,
+cursor and blit leg must come back right ONLY when both windows were set; a B
+at another segment, a B that cannot be read and an A that cannot be written
+are refused.
 
 **Cost.** `VESA.DRV` only; no resident kernel byte.
 

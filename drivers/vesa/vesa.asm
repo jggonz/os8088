@@ -64,9 +64,11 @@ VI_MODES    equ 14              ; dd: far pointer to the mode list (0FFFFh ends)
 ; the mode information block
 MI_ATTR     equ 0               ; dw: bit 0 supported, 3 colour, 4 graphics
 MI_WINA     equ 2               ; db: window A: bit 0 exists, 1 readable, 2 writable
+MI_WINB     equ 3               ; db: window B, the same bits (a split pair, 120.11.1)
 MI_GRAN     equ 4               ; dw: window granularity, KB
 MI_WSIZE    equ 6               ; dw: window size, KB
 MI_SEGA     equ 8               ; dw: window A's segment
+MI_SEGB     equ 10              ; dw: window B's
 MI_BPSL     equ 16              ; dw: bytes per scan line
 MI_XRES     equ 18              ; dw
 MI_YRES     equ 20              ; dw
@@ -894,6 +896,12 @@ vx_setwin:
     mov ax, VBE_WIN
     xor bx, bx                  ; BH = 0 set, BL = 0 window A
     call vx_int10
+    cmp byte [vx_split], 0
+    je .done
+    mov ax, VBE_WIN             ; the split pair: window B (the read one) to
+    mov bx, 1                   ; the same page - one aperture, two banks
+    mov dx, [vx_win]            ; (the BIOS may have spent DX)
+    call vx_int10
 .done:
     pop ds
     pop dx
@@ -1277,11 +1285,19 @@ vx_bkone:
 .bad:
     stc
     ret
-vx_bkbios:                      ; the BIOS sets window DX (reflected, once)
-    push dx
+vx_bkbios:                      ; the BIOS sets window DX (reflected, once - or
+    push dx                     ; twice on a split pair, A then B)
     xor bx, bx
     mov ax, VBE_WIN
     call vx_int10
+    cmp byte [vx_split], 0
+    je .bk1
+    pop dx                      ; (the BIOS may have spent DX)
+    push dx
+    mov ax, VBE_WIN
+    mov bx, 1
+    call vx_int10
+.bk1:
     pop dx
     ret
 
@@ -3058,6 +3074,8 @@ vx_win      dw 0xFFFF           ; the window 4F05h last set (none)
 vx_bpp      db 8                ; what the kernel is told: 8 or 16
 vx_wsel     dw VX_WSEG          ; window A as the CPU loads it: A000h, or the
                                 ; selector kern_mega hands VXV_PM
+vx_split    db 0                ; 1: a split-window card (120.11.1): every
+                                ; switch sets window A, then window B
 vx_dispi    db 0                ; 1: banked through the dispi port (vx_pm); 2: a
                                 ; Cirrus's GR09 (vx_bkchk, 120.20); 0: 4F05h
 %ifdef PKG_MEGA
@@ -3200,11 +3218,22 @@ vx_offer:
     and al, 0x19                ; supported, colour, graphics
     cmp al, 0x19
     jne .no
+    xor bx, bx                  ; BL = 1: the split pair (120.11.1)
     mov al, [vx_minfo+MI_WINA]
     and al, 0x07                ; window A exists, is READABLE and writable:
     cmp al, 0x07                ; every read body reads through it (SPEC.md
-                                ; 120.11.1) - a split-window card is refused
+    je .wina                    ; 120.11.1) - or A writes and B, at the SAME
+    cmp al, 0x05                ; segment, reads: both are banked together
     jne .no
+    mov al, [vx_minfo+MI_WINB]
+    and al, 0x03
+    cmp al, 0x03
+    jne .no
+    mov ax, [vx_minfo+MI_SEGB]
+    cmp ax, [vx_minfo+MI_SEGA]
+    jne .no
+    inc bx
+.wina:
     cmp word [vx_minfo+MI_SEGA], VX_WSEG
     jne .no
     cmp word [vx_minfo+MI_WSIZE], 64
@@ -3276,6 +3305,7 @@ vx_offer:
     movsw                       ; VM_GSIZE, VM_GPOS
     movsw                       ; VM_BSIZE, VM_BPOS
     inc byte [vx_nmodes]
+    or [vx_split], bl           ; (BL: the pair, above)
     ret
 
 %ifdef PKG_MEGA
