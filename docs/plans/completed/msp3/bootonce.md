@@ -139,6 +139,57 @@ section moved; only `MOD_STAMP` follows `MEGA_SIZE`.
 
    Figures: **`.cold` -16.**
 
+4. **The bootstrap GDT holds the LDT's, ODD's and the IDT's entries**
+   (`7b758135e`, after the merges below; msp2 DEFERRED 2's variant, taken
+   once pmsw had finished and its note had left it).
+   - `mega_bgdt` is the real GDT's 08h-38h in order: `mega_ldtd` at 18h
+     (the bootstrap never loads it), `mega_bz8`'s zeros at 30h (ODD's,
+     past lgdt's limit; pmsw's `mega_nullidt` still reads six of them) and
+     `mega_idtd` at 38h.
+   - `mega_enterf` copies the seven entries in one `rep movsw`, so the
+     LDT's and the IDT's separate copies go. `mega_zero8` had been dead
+     since pmsw's GDT rewrite.
+   - `mega_extkb` sits in the pseudo-descriptor's two bytes that lgdt does
+     not read.
+   - An assembly check pins the offsets.
+
+   Figures: **`.text` -10, `.cold` -20.**
+
+## THE MERGES
+
+The pass branch was merged twice: `0b46a5f39` (pmmem, pmsvc, pmfd, megados,
+pmclaim, shdisk, shvid, pmsw, the owner's CPWIDE round) as `ba997a96f`, then
+`80e250ccb` (shmem, shdiskw, modcpw2) as `9f905609e`.
+- In pmsvc's range, pmsvc's smaller `mega_gpw`, `mega_strfix` and fault
+  paths win. The init tail's moves are applied around them: `mega_gpw`
+  loses `mega_strcal`'s test, and `mega_strcal_gp` goes. `mega_strfix`
+  keeps the MOVS/STOS flag in AL instead of pmsvc's AH (-4 more).
+- pmmem's `mega_xminit` (DI over `xm_svc`) is carried into the tail's
+  copy. Its door-less `mega_hiclaimf` is far-called from the tail.
+- pmsw's refusal keeps AX = `MEGA_RAM` over `toast_show`, so it jumps into
+  `mega_rung` after setting `[mega_mfree]`.
+- Three never-executed parity pads keep every hot routine even (`mega_gpw`
+  itself changed, and is 11 cycles a #GP faster).
+- shmem's edits to `mem_free_x`, `drv_hi_move`, `mod_hi` and
+  `mem_region_reloc` keep the contracts the tail's doors rely on.
+
+**On top of `80e250ccb`, at `7b758135e` (kern_mega):**
+
+| measure | base | tip | delta |
+|---|---:|---:|---:|
+| `.text` | 45,087 | 45,041 | -46 |
+| `.cold` | 51,054 | 50,342 | -712 |
+| `.mega` that persists | 22,598 | 21,668 | -930 |
+| resident bytes that persist | | | **-1,688** |
+| code area | 75,318 | 73,878 | -1,440 (`MEGA_CODE_KB` 74 -> 73: 1KB more pool) |
+| `KERN_SIZE` at boot | 137,728 | 136,192 | -1,536 |
+| `MEGA_RESIDENT` | 61,952 | 61,952 | 0 |
+
+The base's code area and `KERN_SIZE` are derived from its section sizes by
+the same formulas (`COLD_PARA`, `MEGA_PARA`); the tip's are measured.
+kern_big, kern_small and kern_emu are byte-identical to `80e250ccb`
+(`os88rdiff`).
+
 **Parity**: at every commit, `os88rdiff ... -D KERN_MEGA --hot-file` over
 the 73 hot routines (`mega_svc*`, `mega_t08`, `mega_k09`, `mega_i16`,
 `wm_pkgcall`, `sch_rhook`, `mega_lincopy`, `mx_*copy*`, `mega_fd*`,
@@ -221,8 +272,7 @@ Estimates, labelled; pass 4's list.
    from its runtime callers) only pays if something already in the tail
    shrinks. `mega_hiboot`'s FAT-window loop and `.one` are the largest
    bodies there (~200 bytes).
-4. **The bootstrap GDT consolidation** (built here and reverted - see
-   CROSS-FILE; ~-10 `.text`, ~-21 `.cold`).
+4. *(taken - TAKEN 4.)*
 5. **msp2 DEFERRED 6** (`mega_wrprobe`'s MEGA_E9 `.said` out of the blob,
    -53 blob on the diag builds only): megados's.
 
@@ -240,29 +290,9 @@ the doors and the boot's own words. No cell, header or format is near it.
 
 ## CROSS-FILE
 
-* **pmsw** (`mega.inc` 1-3062, which holds `mega_bgdt` and `mega_enterf`):
-  - **msp2/bootonce DEFERRED 2, a variant, built and measured here, then
-    reverted, because the brief gives `mega_bgdt` to pmsw** (diff at
-    `/tmp/msp3/bootonce/batch3_ab.diff`; it is the part of that diff that
-    is not TAKEN 3).
-    - Make `mega_bgdt` eight entries: entry 3 is `mega_ldtd` (the
-      bootstrap never loads 0x18), and entries 6/7 are `mega_zero8` and
-      `mega_idtd` (past lgdt's 6-entry limit).
-    - Put `mega_extkb` in the 2 bytes after lgdt's pseudo-descriptor (lgdt
-      reads 6).
-    - Delete the separate `mega_zero8`/`mega_idtd`/`mega_ldtd` (now at
-      `mega.inc` ~15557).
-    - `.gspecial` becomes `si = bgdt + bx*8; bx==0 -> zero8`.
-    - **Measured: `.text` -10, `.cold` -21, hot routines even.** Tests read
-      `mega_extkb` by symbol, and it is still a symbol.
-  - Also in pmsw's range, small, from this branch:
-    - `mega_enterf`'s refusal tail (TAKEN 3: `mov [mega_mfree]` then `jmp
-      mega_rung`);
-    - the comment on `COLDCALL mega_coldupf`.
-* **pmsvc**: TAKEN 1 changed `mega_gpw` (the strcal test removed) and
-  `mega_strfix` (flag in AL, `mega_sdtmp` gone, `mov dx,1`) and put a
-  parity pad before `mega_gpfix`. A merge with pmsvc's own edits there wants
-  care.
+* **pmsw**: TAKEN 4 is in pmsw's range, taken after pmsw finished, at the
+  coordinator's word. TAKEN 3 also changed `mega_enterf`'s refusal tail.
+* **pmsvc**: merged (THE MERGES): `mega_strfix` holds the flag in AL now.
 * **shvid**: DEFERRED 2 (`wm_su_drop_allf`, `wm.inc` ~9619). Its comment
   still names `mem_hicaches_f`.
 * **all**: comments outside my files still name the routines that moved:
