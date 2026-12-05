@@ -1,0 +1,1791 @@
+#!/usr/bin/env python3
+"""rrnav.py - Regulus Run, Phase 2: the host-side reference PROTOTYPE of
+systems, the sky, the subspace overlay, the jump and interception
+(docs/plans/REGULUS-NAV-PLAN.md).
+
+    python3 tools/rrnav.py --selfcheck
+    python3 tools/rrnav.py sky  [--at POI]          the sky from a point of interest
+    python3 tools/rrnav.py nudge                    the nudge over every POI and 600 drop-outs
+    python3 tools/rrnav.py jump --from A --to B [--seed N]
+    python3 tools/rrnav.py roll [--seeds N]         interception odds per zone
+    python3 tools/rrnav.py costs                    the NAV bad scenes, cycles per stage
+    python3 tools/rrnav.py pics --out DIR           every picture the plan cites
+    python3 tools/rrnav.py bytes                    the system record's size
+
+Standard library only. It IMPORTS tools/rrtables.py, tools/rrrender.py and
+tools/rrsim.py and changes none of them: bodies and the station are drawn by
+rrrender itself, so a picture here is what R3D would draw for that packet.
+
+THIS IS A PROTOTYPE, not yet normative. Phase 2's Wave N0 makes it the
+reference for the NAV half of the tick (tools/rrsim.py's tick() will call
+it) and the system compiler. Until then it exists to make the plan's
+numbers real.
+
+Every routine a tick or a frame would run is written in the integer
+arithmetic an 8086 would do, and counts its own operations (class Ops: a
+16x16 multiply, a 32/16 divide, a memory operand, a register operation) so
+`costs` prices them with the unit costs REGULUS-SPEC 6.4/6.5 measured.
+
+Units
+-----
+    su      the SYSTEM unit: nominally 100 km. A system's x and y are s16
+            and use +-16000 only, so the difference of two positions is an
+            s16; z is an s8 scaled by 2**ZSH (+-4064 su: limited verticality).
+    hu      the encounter unit, half a metre (rrsim's). An area's local
+            objects (a station, an enemy) live in hu, relative to the player.
+    d       a direction: a unit vector, s2.14, in the WORLD frame.
+    t       an angular radius as a tangent, 4.12 (rrrender's disc radius).
+    W       the orientation: the world's three axes in the player's frame,
+            s2.14 (rrsim.Orient's W). view = sum d[a] * W[a], y flipped.
+"""
+import argparse
+import math
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import rrtables as T    # noqa: E402
+import rrrender as R    # noqa: E402
+import rrsim as S       # noqa: E402
+
+# =====================================================================
+# The operation counter (rrsim.Ops' prices, plus a divide and a root)
+# =====================================================================
+
+
+class Ops:
+    MUL, DIV, MEM, ALU, SQRT = 180, 200, 28, 8, 1100   # SQRT: 16 rounds of a 32-bit root
+
+    def __init__(self):
+        self.mul = self.div = self.mem = self.alu = self.sqrt = 0
+
+    def cycles(self):
+        return (self.mul * self.MUL + self.div * self.DIV + self.mem * self.MEM
+                + self.alu * self.ALU + self.sqrt * self.SQRT)
+
+
+OPS = Ops()
+
+
+def C(mul=0, div=0, mem=0, alu=0, sqrt=0):
+    OPS.mul += mul
+    OPS.div += div
+    OPS.mem += mem
+    OPS.alu += alu
+    OPS.sqrt += sqrt
+
+
+def priced(fn, *a, **k):
+    """-> (result, cycles) of one call."""
+    global OPS
+    keep, OPS = OPS, Ops()
+    try:
+        r = fn(*a, **k)
+        return r, OPS.cycles()
+    finally:
+        OPS = keep
+
+
+# =====================================================================
+# The system record (the plan's section 3): what is on the disk or generated
+# =====================================================================
+
+ZSH = 5
+K_SUN, K_PLANET, K_NEBULA, K_STATION, K_GATE, K_BELT, K_BEACON, K_WRECK = range(1, 9)
+KIND_NAMES = ['-', 'SUN', 'PLANET', 'NEBULA', 'STATION', 'GATE', 'BELT', 'BEACON', 'WRECK']
+BODIES = (K_SUN, K_PLANET, K_NEBULA)            # on the sphere; the rest are local objects
+IA_NONE, IA_DOCK, IA_LAND, IA_GATE, IA_SCAN, IA_SALVAGE = range(6)
+IA_PROMPT = ['', 'DOCK', 'LAND', 'ENTER GATE', 'SCAN', 'SALVAGE']
+POI_BYTES, SYS_HEAD, ZONE_BYTES, ENC_BYTES, NAME_BYTES = 16, 16, 8, 16, 8
+MAX_POI, MAX_ZONE, MAX_ENC = 16, 8, 4
+
+Z_DISC, Z_RING, Z_LANE = 0, 1, 2
+
+
+def poi(name, kind, x, y, z, r=0, mat='steel', shade=5, ia=IA_NONE, parent=None,
+        faction=0, model=0, aux=0):
+    assert -16000 <= x <= 16000 and -16000 <= y <= 16000 and -127 <= z <= 127, name
+    assert len(name) <= NAME_BYTES
+    return dict(name=name, kind=kind, x=x, y=y, z=z, r=r, mat=mat, shade=shade, ia=ia,
+                parent=parent, faction=faction, model=model, aux=aux)
+
+
+# The sample system. AUTHORED here; a generated system (Phase 3) is the same
+# record written by the galaxy generator from a seed.
+KESTREL = dict(
+    name='KESTREL', seed=0x4B53, light=0,
+    pois=[
+        poi('KESTREL',  K_SUN,        0,      0,   0, r=150, mat='sun', shade=6),
+        poi('ASH',      K_PLANET,  2600,   -900,   4, r=14,  mat='red', shade=4, ia=IA_SCAN),
+        poi('MERIDIAN', K_PLANET, -5200,   6100, -10, r=40,  mat='steel', shade=5, ia=IA_LAND),
+        poi('HIGHDOCK', K_STATION, -5120,  6165,  -9, ia=IA_DOCK, parent=2, faction=1, model=3),
+        poi('GORSE',    K_PLANET, 11800,   3900,  20, r=110, mat='green', shade=5, ia=IA_SCAN),
+        poi('REFINERY', K_STATION, 11640,  4130,  22, ia=IA_DOCK, parent=4, faction=2, model=3),
+        poi('SHOALS',   K_BELT,   -1500,  -9800,   0, ia=IA_SALVAGE, model=16),
+        poi('THE VEIL', K_NEBULA, -15500, -13000,  60, r=6000, aux=0),
+        poi('LANEGATE', K_GATE,   14800, -11200, -30, ia=IA_GATE, model=17),
+        poi('CINDER',   K_PLANET, -13800, -2500,  35, r=22,  mat='hull', shade=3, ia=IA_LAND),
+        poi('BEACON 7', K_BEACON,  4000,  -5200,   5, ia=IA_SCAN, model=18),
+    ],
+    # zones, FIRST MATCH wins (author the specific ones first):
+    #   disc: (Z_DISC, cx, cy, r);  ring round a POI: (Z_RING, poi, r0, r1);
+    #   lane between two POIs: (Z_LANE, poi_a, poi_b, half_width)
+    # then danger (odds of 256 a roll) and the encounter table
+    zones=[
+        dict(shape=(Z_DISC, -5200, 6100, 1500), danger=0, enc=0, name='MERIDIAN PATROL'),
+        dict(shape=(Z_RING, 0, 8500, 11500), danger=90, enc=1, name='THE SHOALS'),
+        dict(shape=(Z_LANE, 3, 8, 900), danger=48, enc=2, name='GATE LANE'),
+        dict(shape=(Z_DISC, 11800, 3900, 2200), danger=28, enc=0, name='GORSE'),
+        dict(shape=(Z_DISC, 0, 0, 3000), danger=6, enc=0, name='INNER'),
+    ],
+    danger=18, enc=0,                           # everywhere else
+    # encounter tables: four rows of (weight, faction, ship, profile); the
+    # weights of a table sum to 256
+    encs=[
+        [(128, 3, 0, 0), (96, 3, 2, 2), (32, 3, 1, 1), (0, 0, 0, 0)],      # pirates, mixed
+        [(64, 3, 0, 0), (160, 3, 2, 2), (32, 3, 1, 1), (0, 0, 0, 0)],      # belt raiders
+        [(96, 4, 0, 0), (32, 3, 2, 2), (128, 4, 1, 1), (0, 0, 0, 0)],      # lane: gunships
+    ],
+)
+FACTIONS = ['-', 'MERIDIAN', 'GORSE CO', 'PIRATES', 'LANE GUARD']
+
+
+def system_bytes(sy):
+    """The record as the guest holds it -> bytes. Layout (plan 3.3):
+    head 16: 'RS', ver, npoi, nzone, nenc, light, danger, enc, 0, dw seed, name idx, 0...
+    then POIs of 16, zones of 8, encounter tables of 16, names of 8."""
+    import struct
+    b = bytearray(struct.pack('<2sBBBBBBBBHB3x', b'RS', 1, len(sy['pois']), len(sy['zones']),
+                              len(sy['encs']), sy['light'], sy['danger'], sy['enc'], 0,
+                              sy['seed'], 0))
+    assert len(b) == SYS_HEAD
+    for i, p in enumerate(sy['pois']):
+        ink = T.ink(T.MAT[p['mat']], p['shade']) if p['kind'] in BODIES else p['model']
+        b += struct.pack('<hhbBHBBBBBBBB', p['x'], p['y'], p['z'], p['kind'], p['r'], ink,
+                         p['aux'], p['faction'], zone_of(sy, (p['x'], p['y']))[0] & 0xFF,
+                         p['ia'], 0xFF if p['parent'] is None else p['parent'], i, 0)
+    assert len(b) == SYS_HEAD + POI_BYTES * len(sy['pois'])
+    for z in sy['zones']:
+        s = z['shape']
+        if s[0] == Z_DISC:          # db shape | enc << 4, dw cx, cy, r, db danger
+            b += struct.pack('<BhhHB', s[0] | z['enc'] << 4, s[1], s[2], s[3], z['danger'])
+        elif s[0] == Z_RING:        # db shape, poi, dw r0, r1, db danger, 0
+            b += struct.pack('<BBHHBx', s[0] | z['enc'] << 4, s[1], s[2], s[3], z['danger'])
+        else:                       # db shape, poi a, poi b, 0, dw half width, db danger, 0
+            b += struct.pack('<BBBxHBx', s[0] | z['enc'] << 4, s[1], s[2], s[3], z['danger'])
+    for e in sy['encs']:
+        assert sum(r[0] for r in e) == 256
+        for r in e:
+            b += bytes([r[0] & 0xFF, r[1], r[2], r[3]])
+    for p in sy['pois']:
+        b += p['name'].encode().ljust(NAME_BYTES, b'\0')
+    return bytes(b)
+
+
+def ppos(p):
+    """A POI's position in su."""
+    return (p['x'], p['y'], p['z'] << ZSH)
+
+
+# =====================================================================
+# Integer helpers: what the 8086 does
+# =====================================================================
+
+def isqrt32(n):
+    """floor(sqrt(n)), n < 2**32: the bit-by-bit root, 16 rounds."""
+    C(sqrt=1)
+    r, bit = 0, 1 << 30
+    while bit:
+        if n >= r + bit:
+            n -= r + bit
+            r = (r >> 1) + bit
+        else:
+            r >>= 1
+        bit >>= 2
+    return r
+
+
+def idiv(a, b):
+    C(div=1)
+    return T.idiv_trunc(a, b)
+
+
+def dot14(a, b):
+    """(a . b) >> 14: three IMULs summed in 32 bits, then the shift."""
+    C(mul=3, mem=6, alu=8)
+    return (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) >> 14
+
+
+def unit14(v):
+    """v (s16 components, any length) -> a unit vector s2.14, or None for
+    zero: the 32-bit sum of squares, its root, three 32/16 divides."""
+    C(mul=3, mem=6, alu=10)
+    n = isqrt32(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
+    if n == 0:
+        return None
+    return [idiv(c << 14, n) for c in v]
+
+
+COS_Q = [T.rnd(16384 * math.cos(2 * math.pi * i / 1024)) for i in range(257)]   # a quarter turn
+
+
+def cos10(a):
+    """cos of an angle in 1/1024 turn, 0..512, s2.14: the quarter table."""
+    C(mem=1, alu=4)
+    return COS_Q[a] if a <= 256 else -COS_Q[512 - a]
+
+
+def sin10(a):
+    return cos10(256 - a) if a <= 256 else cos10(a - 256)
+
+
+# atan of a tangent (4.12, 0..4095) in 1/1024 turn, ROUNDED UP: 64 entries
+ATAN_T = [int(math.ceil(math.atan(((i + 1) * 64) / 4096.0) / (2 * math.pi) * 1024)) for i in range(64)]
+
+
+def atan10(t):
+    C(mem=1, alu=3)
+    return ATAN_T[min(t, 4095) >> 6]
+
+
+# =====================================================================
+# The sky: direction and angular size of every body, from geometry
+# =====================================================================
+
+# display tangents (4.12): "fuzzy but believable", the ship's size curve again
+T_GLARE = 56            # under this a planet is a few-pixel glare, not a disc
+T_SUN_MIN = 64          # a sun is never smaller than this disc
+T_SUN_AREA, T_PLANET_AREA = 170, 520    # in an area with a local object or an enemy
+#                                         (REGULUS-SPEC 12.6's sizes: the combat cap)
+T_SUN_NEAR, T_PLANET_NEAR = 300, 1024   # the destination, nothing else to draw: 14 degrees
+#                                         (1230, 17 degrees, is over budget: `costs`)
+T_NEB = 520             # a nebula's spread as a tangent, for the rule (its blobs' reach)
+L_HERE = 4              # su: nearer than this the body is HERE and is not on the sphere
+
+
+def body_sky(p, P):
+    """One body from the player's position P (su) -> (d, L, t_true) or None
+    when it is here. 3 MUL, a root, 4 DIV."""
+    v = (p['x'] - P[0], p['y'] - P[1], (p['z'] << ZSH) - P[2])
+    C(mem=6, alu=6, mul=3)
+    L = isqrt32(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
+    if L < L_HERE:
+        return None
+    d = [idiv(c << 14, L) for c in v]
+    r = p['r']
+    C(alu=4)
+    t = 0xFFFF if (r << 12) >> 16 >= L else idiv(r << 12, L)
+    return d, L, t
+
+
+def disp_tan(kind, t, near):
+    """The tangent a body is DRAWN at: clamped between a floor and a ceiling
+    that depends on whether it is the one large thing in the picture."""
+    C(alu=6)
+    if kind == K_SUN:
+        return max(T_SUN_MIN, min(t, T_SUN_NEAR if near else T_SUN_AREA))
+    if kind == K_PLANET:
+        return min(t, T_PLANET_NEAR if near else T_PLANET_AREA)
+    return T_NEB
+
+
+def rule_angle(kind, t):
+    """A body's angular radius for the separation rule, 1/1024 turn."""
+    if kind == K_SUN:
+        return atan10(2 * t)                 # its flare
+    return atan10(t)
+
+
+def sky(sy, P, near=None):
+    """Every POI seen from P: a list of dicts (index, kind, d, L, t, disc).
+    `near`: the POI index allowed the close-up ceiling."""
+    out = []
+    for i, p in enumerate(sy['pois']):
+        s = body_sky(p, P)
+        if s is None:
+            out.append(dict(i=i, kind=p['kind'], here=True))
+            continue
+        d, L, t = s
+        e = dict(i=i, kind=p['kind'], d=d, L=L, here=False, t=0, disc=False)
+        if p['kind'] in BODIES:
+            e['t'] = disp_tan(p['kind'], t, i == near)
+            e['disc'] = p['kind'] != K_PLANET or e['t'] >= T_GLARE
+        out.append(e)
+    return out
+
+
+def to_player(W, d):
+    """A world direction in the player's frame (the sim's: y up): nine IMULs."""
+    C(mul=9, mem=12, alu=12)
+    return [(d[0] * W[0][c] + d[1] * W[1][c] + d[2] * W[2][c]) >> 14 for c in range(3)]
+
+
+def view_z(W, d):
+    """Only how far ahead it is (the cosine off the nose): three IMULs."""
+    C(mul=3, mem=6, alu=6)
+    return (d[0] * W[0][2] + d[1] * W[1][2] + d[2] * W[2][2]) >> 14
+
+
+def to_view(W, d):
+    v = to_player(W, d)
+    return [v[0], -v[1], v[2]]               # rrrender's view space: y down
+
+
+def look_at(d, up=(0, 0, 16384)):
+    """W with the nose along world direction d (an integer Gram-Schmidt)."""
+    n = list(d)
+    r = [n[1] * up[2] - n[2] * up[1] >> 14, n[2] * up[0] - n[0] * up[2] >> 14,
+         n[0] * up[1] - n[1] * up[0] >> 14]              # right = nose x up
+    r = unit14(r) or [16384, 0, 0]
+    u = [r[1] * n[2] - r[2] * n[1] >> 14, r[2] * n[0] - r[0] * n[2] >> 14,
+         r[0] * n[1] - r[1] * n[0] >> 14]                # up = right x nose
+    C(mul=12, mem=12, alu=12)
+    return [[r[a], u[a], n[a]] for a in range(3)]
+
+
+def turned(W, yaw=0, pitch=0, roll=0, k=4):
+    """W after whole turn steps of 2**-k rad (rrsim.rot3: the tick's turn)."""
+    o = S.Orient()
+    o.W = [list(v) for v in W]
+    for a, n in ((1, yaw), (0, pitch), (2, roll)):
+        for _ in range(abs(n)):
+            i, j = S.PAIRS[(a, 1 if n > 0 else -1)]
+            o.turn(i, j, k)
+    return o.W
+
+
+# =====================================================================
+# The area instance and the NUDGE (the plan's section 4)
+# =====================================================================
+
+def cone10():
+    """The widest view's circumscribed half-angle, 1/1024 turn, rounded up."""
+    deg = max(math.degrees(math.atan(math.hypot(g['w'] * 8 / g['fx16'], g['h'] * 8 / g['fy16'])))
+              for g in T.ADAPTERS.values())
+    return int(math.ceil(deg / 360 * 1024)), deg
+
+
+CONE10, CONE_DEG = cone10()
+NUDGE_MARGIN = 3        # 1/1024 turn (1.05 degrees) past the rule
+NUDGE_PASSES = 6
+AREA_ITEMS = 4
+
+
+def need10(a, b):
+    return 2 * CONE10 + rule_angle(a['kind'], a['t']) + rule_angle(b['kind'], b['t'])
+
+
+def push(dk, dj, ang):
+    """dk turned in the plane of (dj, dk) until it is `ang` from dj. 15 MUL,
+    a root, 3 DIV."""
+    c = dot14(dk, dj)
+    u = [dk[i] - ((c * dj[i]) >> 14) for i in range(3)]
+    C(mul=3, mem=6, alu=6)
+    if abs(u[0]) + abs(u[1]) + abs(u[2]) < 512:          # (anti)parallel: any
+        a = min(range(3), key=lambda i: abs(dj[i]))      # perpendicular will do
+        e = [16384 if i == a else 0 for i in range(3)]
+        u = [e[i] - ((dj[a] * dj[i]) >> 14) for i in range(3)]
+        C(mul=3)
+    u = unit14(u)
+    cs, sn = cos10(ang), sin10(ang)
+    C(mul=6, mem=6, alu=6)
+    return [(cs * dj[i] + sn * u[i]) >> 14 for i in range(3)]
+
+
+def make_area(sy, P, pin=None, near=None):
+    """The area instance at P: up to AREA_ITEMS bodies, their directions
+    adjusted as little as possible so that no two can share the view.
+    pin: the POI that must keep its true direction (the destination).
+    -> dict(items=[dict(i, kind, d, d_true, t, moved10)], glare=[sky entries],
+            dropped=[i]).  Deterministic; integer; runs once per area."""
+    sk = sky(sy, P, near)
+    cand = [e for e in sk if not e['here'] and e['kind'] in BODIES and e['disc']]
+    # priority: the pinned body; the sun (the light: a planet's lit side
+    # must face the sun that is drawn); planets, the largest first; nebulae
+    cand.sort(key=lambda e: (e['i'] != pin, e['kind'] != K_SUN, e['kind'] == K_NEBULA, -e['t'], e['i']))
+    C(alu=12 * len(cand))
+    kept, dropped = [], []
+    for e in cand:
+        if len(kept) == AREA_ITEMS:
+            dropped.append(e['i'])
+            continue
+        d = list(e['d'])
+        ok = True
+        for _ in range(NUDGE_PASSES + 1):
+            worst = None
+            for k in kept:
+                nd = need10(e, k)
+                if nd + NUDGE_MARGIN > 512:
+                    worst = (1 << 30, k, nd)
+                    break
+                over = dot14(d, k['d']) - cos10(nd)
+                if over > 0 and (worst is None or over > worst[0]):
+                    worst = (over, k, nd)
+            if worst is None:
+                break
+            if worst[0] == 1 << 30:
+                ok = False
+                break
+            d = push(d, worst[1]['d'], worst[2] + NUDGE_MARGIN)
+        else:
+            ok = False
+        if not ok:
+            dropped.append(e['i'])
+            continue
+        moved = dot14(d, e['d'])
+        kept.append(dict(i=e['i'], kind=e['kind'], d=d, d_true=e['d'], t=e['t'], cosmoved=moved))
+    keptset = {k['i'] for k in kept}
+    glare = [e for e in sk if not e['here'] and e['i'] not in keptset]
+    return dict(items=kept, glare=glare, dropped=dropped, P=P)
+
+
+def angle_deg(a, b):
+    na = math.sqrt(sum(c * c for c in a))
+    nb = math.sqrt(sum(c * c for c in b))
+    return math.degrees(math.acos(max(-1.0, min(1.0, sum(x * y for x, y in zip(a, b)) / na / nb))))
+
+
+def area_proof(area):
+    """rrsim.area_check's rule in exact arithmetic on an area instance: every
+    pair further apart than twice the cone plus both angular radii. -> the
+    failures."""
+    bad = []
+    it = area['items']
+
+    def size(e):
+        if e['kind'] == K_SUN:
+            return math.degrees(math.atan(2 * e['t'] / 4096.0))
+        return math.degrees(math.atan(e['t'] / 4096.0))
+    for a in range(len(it)):
+        for b in range(a + 1, len(it)):
+            sep = angle_deg(it[a]['d'], it[b]['d'])
+            need = 2 * CONE_DEG + size(it[a]) + size(it[b])
+            if sep <= need:
+                bad.append('%d-%d: %.1f apart, need %.1f' % (it[a]['i'], it[b]['i'], sep, need))
+    return bad
+
+
+# =====================================================================
+# The overlay: squares on points of interest, and the selection
+# =====================================================================
+
+FA_ZMIN = S.FA_ZMIN                 # the backdrop's pick: 51 degrees off the nose
+COS_PICK = 16135                    # 10 degrees: aiming inside this selects
+COS_KEEP = 15897                    # 14 degrees: the selection's own hysteresis
+COS_STEAL = 16322                   # 5 degrees: another POI this close takes it
+MAX_MARK = 6            # 8 is 12,000 cycles a frame more (`costs`, the plan's 10.3)
+MARK_HALF, SEL_HALF = 4, 6      # a square is 9 pixels high, the selection's 13
+MK_GLARE, MK_SQUARE, MK_SELECT, MK_EDGE = 0, 1, 2, 3
+
+
+def displayed_dirs(sy, area):
+    """What the overlay and the selection use: a kept body's NUDGED direction,
+    everything else's true one. -> {poi: d}"""
+    out = {e['i']: e['d'] for e in area['glare']}
+    out.update({k['i']: k['d'] for k in area['items']})
+    return out
+
+
+def select(dirs, W, cur):
+    """The selection rule, run in the TICK (it decides where a jump goes, so
+    it is simulation): the current selection is kept while it is inside the
+    KEEP cone, unless another POI is inside the STEAL cone and nearer the
+    nose; with none, the POI nearest the nose inside the PICK cone. LATCHED:
+    looking away keeps the last selection. -> poi or None"""
+    zs = {i: view_z(W, d) for i, d in dirs.items()}
+    best = max(zs, key=lambda i: (zs[i], -i)) if zs else None
+    C(alu=4 * len(zs))
+    if cur is not None and cur in zs:
+        if best != cur and zs[best] >= COS_STEAL and zs[best] > zs[cur]:
+            return best
+        if zs[cur] >= COS_KEEP:
+            return cur
+        if best is not None and zs[best] >= COS_PICK:
+            return best
+        return cur                          # latched
+    return best if best is not None and zs[best] >= COS_PICK else None
+
+
+def markers(sy, dirs, W, g, sel, area=None, style=MK_SQUARE):
+    """The overlay's marker list for one frame: the selection first, then the
+    POIs nearest the nose, MAX_MARK at most. -> [(x, y, half, style, poi)],
+    view pixels. A POI off the view is no marker - but the selection, which
+    is pinned to the view's edge (MK_EDGE)."""
+    tsize = {k['i']: k['t'] for k in area['items']} if area else {}
+    cand = []
+    for i, d in dirs.items():
+        z = view_z(W, d)
+        if z <= 0 and i != sel:
+            continue
+        cand.append((i != sel, -z, i))
+    cand.sort()
+    out = []
+    w, h = g['w'], g['h']
+    for _, _, i in cand:
+        if len(out) == MAX_MARK:
+            break
+        v = to_view(W, dirs[i])
+        pc = R.project_centre(v, g)
+        C(mul=2, div=2, alu=10)
+        if pc is None:
+            if i == sel:                    # behind or far off: pin to the edge
+                n = max(abs(v[0]) * h, abs(v[1]) * w, 1)
+                x = w // 2 + v[0] * (w // 2 - 4) * h // n
+                y = h // 2 + v[1] * (h // 2 - 4) * w // n
+                C(mul=4, div=2)
+                out.append((x, y, 3, MK_EDGE, i))
+            continue
+        x = ((pc[0] + 8) >> 4) + w // 2
+        y = ((pc[1] + 8) >> 4) + h // 2
+        half = SEL_HALF if i == sel else MARK_HALF
+        if i in tsize:                      # round the disc it marks
+            half = max(half, min(((tsize[i] * g['fy16']) >> 16) + 3, 40))
+        hx = half * g['fx16'] // g['fy16']
+        if not (-hx <= x < w + hx and -half <= y < h + half):
+            if i == sel:
+                out.append((max(4, min(w - 5, x)), max(4, min(h - 5, y)), 3, MK_EDGE, i))
+            continue
+        out.append((x, y, half, MK_SELECT if i == sel else style, i))
+    return out
+
+
+# =====================================================================
+# The jump (the plan's section 6) and interception (section 7)
+# =====================================================================
+
+TICKS_S = 36.41
+JT_SPOOL = 36           # ticks: the drive charges and the nose swings on
+JT_MIN, JT_MAX, JT_SH = 146, 364, 7     # 4 s .. 10 s; + a tick every 128 su
+JT_DROP = 18            # ticks: the drop-out (the area is built here)
+SEG_TICKS = 64          # an interception decision every 1.76 s of jump
+SEG_GRACE = 2           # decisions skipped after a drop-out or a fight
+ENEMY_HU = 20000        # 10 km: where an interceptor appears
+ARRIVE_HU = 6000        # 3 km: where a station or a prop is on arrival
+
+# the ease: progress (0..65535) by time (0..256). Smootherstep: the speed
+# rises from nothing and falls to nothing, so a body's growth lands softly.
+EASE = [min(65535, T.rnd(65536 * (6 * u ** 5 - 15 * u ** 4 + 10 * u ** 3)))
+        for u in (i / 256.0 for i in range(257))]
+
+
+def stop_point(sy, P0, dest):
+    """Where a jump to POI `dest` ends: short of a body, where its disc is at
+    the close-up ceiling; at a local object, on it. -> (Pstop, L, ticks)"""
+    p = sy['pois'][dest]
+    B = ppos(p)
+    v = [B[c] - P0[c] for c in range(3)]
+    C(mem=6, alu=6, mul=3)
+    L = isqrt32(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
+    if p['kind'] in BODIES:
+        ceil_t = T_SUN_NEAR if p['kind'] == K_SUN else T_PLANET_NEAR if p['kind'] == K_PLANET else 4096
+        stand = idiv(p['r'] << 12, ceil_t) + 1          # su from its centre
+        run = max(L - stand, 0)
+    else:
+        run = L
+    C(mul=3, div=3)
+    Ps = [P0[c] + T.idiv_trunc(v[c] * run, max(L, 1)) for c in range(3)]
+    n = max(JT_MIN, min(JT_MAX, JT_MIN + (run >> JT_SH)))
+    return Ps, run, n
+
+
+def jump_pos(P0, Ps, t, n):
+    """The position t ticks into a jump of n: one DIV, a table, three MULs."""
+    C(div=1, mem=2, mul=3, alu=9)
+    f = EASE[min((t << 8) // n, 256)]
+    return [P0[c] + (((Ps[c] - P0[c]) * (f >> 1)) >> 15) for c in range(3)], f
+
+
+def zone_of(sy, P):
+    """-> (index, danger, enc): the first zone that holds P (x and y only: a
+    system is nearly flat), else the system's own. A disc is two compares and
+    two MULs; a ring a root; a lane two MULs and a DIV."""
+    for zi, z in enumerate(sy['zones']):
+        s = z['shape']
+        if s[0] == Z_DISC:
+            dx, dy = P[0] - s[1], P[1] - s[2]
+            C(mem=4, alu=8)
+            if abs(dx) > s[3] or abs(dy) > s[3]:
+                continue
+            C(mul=3)
+            if dx * dx + dy * dy <= s[3] * s[3]:
+                return zi, z['danger'], z['enc']
+        elif s[0] == Z_RING:
+            c = sy['pois'][s[1]]
+            dx, dy = P[0] - c['x'], P[1] - c['y']
+            C(mul=2, mem=4, alu=8)
+            r = isqrt32(dx * dx + dy * dy)
+            if s[2] <= r <= s[3]:
+                return zi, z['danger'], z['enc']
+        else:
+            a, b = sy['pois'][s[1]], sy['pois'][s[2]]
+            ax, ay = b['x'] - a['x'], b['y'] - a['y']
+            px, py = P[0] - a['x'], P[1] - a['y']
+            C(mul=4, div=1, mem=8, alu=16)
+            ll = isqrt32(ax * ax + ay * ay) or 1
+            along = (px * ax + py * ay) // ll           # su along the lane
+            across = abs(px * ay - py * ax) // ll       # su off it
+            if 0 <= along <= ll and across <= s[3]:
+                return zi, z['danger'], z['enc']
+    return 0xFF, sy['danger'], sy['enc']
+
+
+def lcg(seed):
+    """rrsim.draw: the simulation's generator, one draw per decision."""
+    seed = (seed * 25173 + 13849) & 0xFFFF
+    C(mul=1, mem=2, alu=2)
+    return seed, seed >> 8
+
+
+class Jump:
+    """A jump as the tick runs it. State is what would join the block."""
+
+    def __init__(self, sy, P0, dest, seed, grace=0):
+        self.sy, self.P0, self.dest, self.seed = sy, list(P0), dest, seed & 0xFFFF
+        self.Ps, self.run, self.n = stop_point(sy, P0, dest)
+        self.t = 0
+        self.grace = grace
+        self.P = list(P0)
+        self.f = 0
+        self.event = None       # None, ('arrive',), ('intercept', zone, row, ship)
+        self.rolls = []
+
+    def tick(self):
+        if self.event:
+            return self.event
+        self.t += 1
+        self.P, self.f = jump_pos(self.P0, self.Ps, self.t, self.n)
+        if self.t >= self.n:
+            self.P = list(self.Ps)
+            self.event = ('arrive',)
+        elif self.t % SEG_TICKS == 0 and self.t <= self.n - SEG_TICKS // 2:
+            if self.grace:
+                self.grace -= 1
+                return None
+            zi, danger, enc = zone_of(self.sy, self.P)
+            self.seed, r = lcg(self.seed)               # decision 1: is there one
+            self.rolls.append((self.t, zi, danger, r))
+            if r < danger:
+                self.seed, r2 = lcg(self.seed)          # decision 2: who
+                acc = 0
+                for row in self.sy['encs'][enc]:
+                    acc += row[0]
+                    if r2 < acc:
+                        break
+                self.seed, r3 = lcg(self.seed)          # decision 3: where
+                self.event = ('intercept', zi, row, r3)
+        return self.event
+
+
+def intercept_spawn(r3):
+    """Where the interceptor appears, the player's frame, hu: 10 km out,
+    inside 20 degrees of the nose (one draw: two nibbles)."""
+    x = (((r3 >> 4) & 15) - 8) * 800
+    y = ((r3 & 15) - 8) * 500
+    return [x, y, ENEMY_HU - (abs(x) >> 2) - (abs(y) >> 2)]
+
+
+def autopilot(W, d, k=4):
+    """The spool-up's steering: the INPUT bits that turn the nose toward
+    world direction d (NAV hands them to FLT with RRSV_SETINP, so the turn is
+    the ship's own). -> (yaw, pitch) each -1, 0, 1 and whether it is on."""
+    v = to_player(W, d)
+    lim = v[2] >> (k + 1) if v[2] > 0 else 0
+    yaw = 0 if abs(v[0]) <= lim and v[2] > 0 else (1 if v[0] > 0 else -1)
+    pitch = 0 if abs(v[1]) <= lim and v[2] > 0 else (1 if v[1] > 0 else -1)
+    return yaw, pitch, yaw == 0 and pitch == 0
+
+
+# =====================================================================
+# Scenes for rrrender, and the cost model
+# =====================================================================
+
+def neb_blobs(d_view, U, V):
+    out = []
+    for ush, vsh, r, mat, shade in S.NEB_BLOBS[0]:
+        b = list(d_view)
+        for sh, vec in ((ush, U), (vsh, V)):
+            if sh & 0x7F:
+                for c in range(3):
+                    e = vec[c] >> (sh & 0x7F)
+                    b[c] = b[c] - e if sh & 0x80 else b[c] + e
+        out.append({"dir": b, "radius": r, "mat": S.MAT_IDS[mat], "shade": shade})
+    return out
+
+
+def backdrop_of(sy, item, W, sun_d=None):
+    """An area item as rrrender's backdrop dict."""
+    p = sy['pois'][item['i']]
+    v = to_view(W, item['d'])
+    if item['kind'] == K_NEBULA:
+        a = min(range(3), key=lambda i: abs(item['d'][i]))
+        e = [16384 if i == a else 0 for i in range(3)]
+        d = item['d']
+        Uw = unit14([e[1] * d[2] - e[2] * d[1] >> 14, e[2] * d[0] - e[0] * d[2] >> 14,
+                     e[0] * d[1] - e[1] * d[0] >> 14])
+        Vw = [d[1] * Uw[2] - d[2] * Uw[1] >> 14, d[2] * Uw[0] - d[0] * Uw[2] >> 14,
+              d[0] * Uw[1] - d[1] * Uw[0] >> 14]
+        return {"kind": "nebula", "blobs": neb_blobs(v, to_view(W, Uw), to_view(W, Vw))}
+    bd = {"kind": "sun" if item['kind'] == K_SUN else "planet", "dir": v, "radius": item['t'],
+          "mat": T.MAT[p['mat']], "shade": p['shade']}
+    if item['kind'] == K_PLANET:
+        L = to_player(W, sun_d) if sun_d else [57 << 7, -95 << 7, 0]
+        nx, ny = (-L[0]) >> 7, L[1] >> 7
+        if abs(nx) + abs(ny) < 8:
+            nx, ny = 57, 95
+        bd["night"] = [max(-127, min(127, nx)), max(-127, min(127, ny))]
+        bd["nightmat"], bd["nightshade"] = T.MAT['night'], 1
+    return bd
+
+
+def pick(area, W):
+    """FRAME's pick, as REGULUS-SPEC 12.6: the item furthest ahead, when it
+    is inside 51 degrees of the nose."""
+    best = None
+    for it in area['items']:
+        z = view_z(W, it['d'])
+        if best is None or z > best[0]:
+            best = (z, it)
+    return best[1] if best and best[0] >= FA_ZMIN else None
+
+
+def scatter(adapter, n=16):
+    return R.advance({"dust": [[0, 0, 0]] * n, "dseed": 0}, adapter)["dust"]
+
+
+BIG_SCALE = 1.25        # the approach ceiling: a local object with no enemy near is
+#                         drawn up to this many times the size curve's ceiling
+
+
+class big_scale:
+    """The approach ceiling: a local object drawn `f` times the size curve's
+    ceiling. A prototype of the plan's RRSOF_BIG flag, made by scaling
+    rrtables' range table for the length of one render (nothing is edited)."""
+
+    def __init__(self, f):
+        self.f = f
+
+    def __enter__(self):
+        self.keep = T.scale_for_range
+        f = self.f
+        T.scale_for_range = lambda r, k=self.keep: int(k(r) * f)
+
+    def __exit__(self, *a):
+        T.scale_for_range = self.keep
+
+
+def render(scene, adapter, big=1.0):
+    """rrrender.render, counting what it drew: polygons, edges, rows and
+    middle bytes, the meshes' apart from the discs'. -> (Frame, stats)"""
+    st = dict(mesh_polys=0, mesh_rows=0, mesh_bytes=0, disc_polys=0, disc_edges=0,
+              disc_rows=0, disc_bytes=0, objs=0)
+    keep, keepm = R.polygon, R.draw_mesh
+    inmesh = [False]
+
+    def counted(fr, pts, ink):
+        n0 = len(fr.spans)
+        keep(fr, pts, ink)
+        new = fr.spans[n0:]
+        rows = len(new)
+        mid = sum(max(0, (x1 - x0) // fr.ppb - 1) for _, x0, x1, _ in new)
+        k = 'mesh' if inmesh[0] else 'disc'
+        st[k + '_polys'] += 1
+        st[k + '_rows'] += rows
+        st[k + '_bytes'] += mid
+        if not inmesh[0]:
+            st['disc_edges'] += len(pts)
+
+    def mesh(fr, t):
+        inmesh[0] = True
+        st['objs'] += 1
+        try:
+            keepm(fr, t)
+        finally:
+            inmesh[0] = False
+    R.polygon, R.draw_mesh = counted, mesh
+    try:
+        with big_scale(big):
+            fr = R.render(scene, adapter)
+    finally:
+        R.polygon, R.draw_mesh = keep, keepm
+    return fr, st
+
+
+# Unit costs, cycles on the 4.77 MHz 8088 - MEASURED, REGULUS-SPEC 6.4, 6.5, 8.3
+UC = {
+    '1bpp':     dict(row=430, byte=28, pres_row=45, pres_word=40),
+    '2bpp':     dict(row=472, byte=28, pres_row=45, pres_word=40),
+    'planar16': dict(row=476, byte=41, pres_row=0, pres_word=0),
+}
+UC_FACE = 6400          # a mesh face's set-up (6.5)
+UC_OBJ = 18800          # an object's set-up (8.3, D6)
+UC_EDGE, UC_POLY = 1000, 960     # a disc polygon: an edge, the polygon (6.5)
+UC_LPIX, UC_PIECE = 66, 550      # a line pixel, a piece's box (6.5 lever f)
+UC_ERASE_BYTE, UC_ERASE_ROW = 9, 30      # PREDICTED from 6.5's erase rows
+UC_FLIP = 36000         # the planar flip's retrace wait (6.4)
+UC_DUST16, UC_DUSTPLOT = 22500, 2500
+UC_HLINE, UC_VPIX = 200, 55      # a marker: a horizontal run, a vertical pixel (PREDICTED)
+FIXED = dict(ticks=9000, w1frame=8000, hud=7200, spine=13400, sound=1900, dlist=9000)
+#            two ticks with no enemy (PREDICTED: 6.5's 16k less the enemy's
+#            share); W1.FRAME as EMPTY's 7.7k; the rest as measured
+BUDGET = {'1bpp': 397727, '2bpp': 318182, 'planar16': 318182}
+
+
+def box_cost(u, box, ppb_words=2):
+    """Erase and present of one byte-aligned box (xb0, r0, xb1, r1)."""
+    if not box:
+        return 0, 0
+    wb, rows = box[2] - box[0], box[3] - box[1]
+    if len(box) == 5:                       # interlaced: its even rows
+        rows = (rows + 1) // 2
+    words = (wb + 1) // 2
+    return (wb * rows * UC_ERASE_BYTE + rows * UC_ERASE_ROW,
+            rows * (u['pres_row'] + u['pres_word'] * words))
+
+
+def frame_cost(fr, st, extra_lines=(), nmark=(), ndust=16, turning=True, navframe=0, tickx=0):
+    """A frame's cycles by stage, from what rrrender drew. PREDICTED: the
+    unit costs are measured, their sum for a NAV scene is arithmetic."""
+    u = UC[fr.fmt]
+    lace = getattr(fr, 'bdlace', False)
+    raster = ((st['mesh_rows'] + st['disc_rows']) * u['row']
+              + (st['mesh_bytes'] + st['disc_bytes']) * u['byte']
+              + st['mesh_polys'] * UC_FACE + st['disc_polys'] * UC_POLY + st['disc_edges'] * UC_EDGE
+              + (st['disc_rows'] * 60 if lace else 0))        # a skipped row's step
+    transform = st['objs'] * UC_OBJ + (4000 if fr.slots[0] else 0)
+    erase = present = 0
+    for n, b in enumerate(fr.slots):
+        e, p = box_cost(u, b + (1,) if b and n == 0 and lace else b)
+        erase += e
+        present += p
+    lines = 0
+    for (x0, y0, x1, y1) in extra_lines:
+        n = max(abs(x1 - x0), abs(y1 - y0)) + 1
+        k = max(R.LINE_PIECE, -(-n // R.LINE_MAXPIECE))
+        pieces = -(-n // k)
+        lines += n * UC_LPIX + pieces * UC_PIECE
+        pw, ph = abs(x1 - x0) // pieces + 1, abs(y1 - y0) // pieces + 1
+        pb = (pw // (fr.ppb * 2) + 1)
+        erase += pieces * (ph * (pb * 2 * UC_ERASE_BYTE + UC_ERASE_ROW)) * 1
+        present += pieces * ph * (u['pres_row'] + u['pres_word'] * pb) * 2      # this frame's and last's
+    marks = 0
+    for (x, y, half, style, _) in nmark:
+        hx = half * fr.g['fx16'] // fr.g['fy16']
+        if style == MK_GLARE:
+            marks += 5 * UC_VPIX + 300
+            present += 3 * (u['pres_row'] + u['pres_word']) * 2
+            continue
+        k = 2 if style == MK_SELECT else 1
+        marks += k * (2 * (UC_HLINE + (2 * hx // 8) * 30) + 2 * (2 * half + 1) * UC_VPIX) + 400
+        wb = (2 * hx + 1) // fr.ppb + 2
+        e, p = box_cost(u, (0, 0, wb, 2 * half + 1))
+        erase += e
+        present += p * 2
+    if fr.fmt == 'planar16':
+        present = UC_FLIP
+    dust = (UC_DUST16 * ndust // 16) + UC_DUSTPLOT
+    out = dict(ticks=FIXED['ticks'] + tickx, w1frame=FIXED['w1frame'] + navframe, transform=transform,
+               dust=dust, erase=erase, raster=raster, lines=lines + marks, present=present,
+               hud=FIXED['hud'], other=FIXED['spine'] + FIXED['sound']
+               + (FIXED['dlist'] if fr.fmt != 'planar16' else 900))
+    out['total'] = sum(out.values())
+    out['budget'] = BUDGET[fr.fmt]
+    return out
+
+
+# =====================================================================
+# Drawing the overlay, the glare and the streaks onto a rrrender Frame
+# =====================================================================
+
+INK_MARK = T.ink(T.MAT['beam'], 0)          # cyan; white on CGA, lit on Hercules
+INK_SEL = T.ink(T.MAT['glow'], 0)           # orange
+INK_GLARE = T.ink(T.MAT['dust'], 7)
+
+
+def draw_markers(fr, marks):
+    g = fr.g
+    for x, y, half, style, _ in marks:
+        hx = half * g['fx16'] // g['fy16']
+        if style == MK_GLARE:
+            for dx, dy in ((0, 0), (-1, 0), (1, 0), (0, -1), (0, 1)):
+                fr.dot(x + dx, y + dy, INK_GLARE, record=False)
+            continue
+        if style == MK_EDGE:
+            for dx, dy in ((0, 0), (-2, 0), (2, 0), (0, -2), (0, 2), (-1, -1), (1, 1), (-1, 1), (1, -1)):
+                fr.dot(x + dx, y + dy, INK_SEL, record=False)
+            continue
+        ink = INK_SEL if style == MK_SELECT else INK_MARK
+        for k in range(2 if style == MK_SELECT else 1):
+            a, b = hx + 2 * k * g['fx16'] // g['fy16'], half + 2 * k
+            R.line(fr, x - a, y - b, x + a, y - b, ink)
+            R.line(fr, x - a, y + b, x + a, y + b, ink)
+            R.line(fr, x - a, y - b, x - a, y + b, ink)
+            R.line(fr, x + a, y - b, x + a, y + b, ink)
+
+
+def streaks(dust, g, speed, seed):
+    """Dust as streaks: each particle moves outward from the centre by
+    x >> a (a by its layer and the speed, 0..7) and is drawn from where it
+    was. -> (new dust, [(x0, y0, x1, y1)] view pixels, seed)"""
+    W32, H32 = g['w'] * 32, g['h'] * 32
+    out, lines = [], []
+    for x, y, L in dust:
+        a = max(1, 6 - ((speed * (L + 5)) >> 6))            # 6 slow .. 1 fast
+        nx, ny = x + (x >> a) + (1 if x >= 0 else -1) * 16, y + (y >> a) + (1 if y >= 0 else -1) * 16
+        C(mem=4, alu=14)
+        if speed:
+            lines.append(((x >> 6) + g['w'] // 2, (y >> 6) + g['h'] // 2,
+                          (nx >> 6) + g['w'] // 2, (ny >> 6) + g['h'] // 2))
+        if abs(nx) >= W32 or abs(ny) >= H32:
+            seed = R.dust_rng(seed)
+            r1 = seed
+            seed = R.dust_rng(seed)
+            r2 = seed
+            nx = (((r1 * W32) >> 16) - W32 // 2)
+            ny = (((r2 * H32) >> 16) - H32 // 2)
+            L = (r1 ^ r2) & 7
+        out.append([nx, ny, L])
+    return out, lines, seed
+
+
+def draw_streaks(fr, lines):
+    ink = T.ink(T.MAT['dust'], 7)
+    for x0, y0, x1, y1 in lines:
+        R.line(fr, x0, y0, x1, y1, ink)
+
+
+# =====================================================================
+# Pictures
+# =====================================================================
+
+FONT = {  # 3x5, rows top to bottom, bit 2 = left
+    'A': '25755', 'B': '65656', 'C': '34443', 'D': '65556', 'E': '74647', 'F': '74644',
+    'G': '34553', 'H': '55755', 'I': '72227', 'J': '11152', 'K': '55655', 'L': '44447',
+    'M': '57555', 'N': '65555', 'O': '25552', 'P': '65644', 'Q': '25573', 'R': '65655',
+    'S': '34216', 'T': '72222', 'U': '55557', 'V': '55552', 'W': '55575', 'X': '55255',
+    'Y': '55222', 'Z': '71247', '0': '75557', '1': '26227', '2': '61247', '3': '61216',
+    '4': '55711', '5': '74616', '6': '34757', '7': '71222', '8': '75757', '9': '75716',
+    ' ': '00000', '.': '00002', '-': '00700', ':': '02020', '!': '22202', '/': '11244',
+    '%': '51245', '+': '02720', '>': '42124', '<': '12421', '=': '07070', ',': '00024',
+}
+
+
+class Canvas:
+    """An RGB picture: frames pasted in, and text in the 3x5 font."""
+
+    def __init__(self, w, h, bg=(20, 20, 26)):
+        self.w, self.h = w, h
+        self.px = [bytearray(bytes(bg) * w) for _ in range(h)]
+
+    def set(self, x, y, c):
+        if 0 <= x < self.w and 0 <= y < self.h:
+            self.px[y][3 * x:3 * x + 3] = bytes(c)
+
+    def rect(self, x, y, w, h, c):
+        for yy in range(y, y + h):
+            for xx in range(x, x + w):
+                self.set(xx, yy, c)
+
+    def text(self, x, y, s, c=(230, 230, 230), k=2):
+        for ch in s.upper():
+            rows = FONT.get(ch, FONT['-'])
+            for ry, d in enumerate(rows):
+                for rx in range(3):
+                    if int(d) >> (2 - rx) & 1:
+                        self.rect(x + rx * k, y + ry * k, k, k, c)
+            x += 4 * k
+        return x
+
+    def line(self, x0, y0, x1, y1, c, dash=0):
+        n = max(abs(x1 - x0), abs(y1 - y0), 1)
+        for i in range(n + 1):
+            if dash and (i // dash) & 1:
+                continue
+            self.set(x0 + (x1 - x0) * i // n, y0 + (y1 - y0) * i // n, c)
+
+    def circle(self, cx, cy, r, c, dash=0, fill=False):
+        if fill:
+            for y in range(-r, r + 1):
+                w = int(math.sqrt(r * r - y * y))
+                for x in range(-w, w + 1):
+                    self.set(cx + x, cy + y, c)
+            return
+        n = max(12, int(6.3 * r))
+        for i in range(n):
+            if dash and (i // dash) & 1:
+                continue
+            self.set(cx + int(round(r * math.cos(6.2832 * i / n))),
+                     cy + int(round(r * math.sin(6.2832 * i / n))), c)
+
+    def paste(self, rows, x, y):
+        for j, r in enumerate(rows):
+            if 0 <= y + j < self.h:
+                n = min(len(r), 3 * (self.w - x))
+                self.px[y + j][3 * x:3 * x + n] = r[:n]
+
+    def save(self, path):
+        R.write_png(path, self.w, self.h, [bytes(r) for r in self.px])
+
+
+def frame_canvas(fr, caption, sub=''):
+    rows = R.frame_rows(fr)
+    w, h = len(rows[0]) // 3, len(rows)
+    cv = Canvas(w + 8, h + 34)
+    cv.paste(rows, 4, 4)
+    cv.text(4, h + 9, caption)
+    if sub:
+        cv.text(4, h + 22, sub, (150, 160, 170))
+    return cv
+
+
+def cost_line(c):
+    return '%dK OF %dK = %d%%' % (c['total'] // 1000, c['budget'] // 1000,
+                                  100 * c['total'] // c['budget'])
+
+
+def station_obj(pos_hu, yaw=28, pitch=10, roll=0, level=0):
+    return {"model": "station", "level": level, "centre": list(pos_hu),
+            "basis": [list(b) for b in R.euler_basis(yaw, pitch, roll)],
+            "range": S.rlen(*pos_hu)}
+
+
+def sun_dir(sy, P, area=None):
+    """Toward the light: the sun's DISPLAYED direction in an area (so a
+    planet's lit side faces the sun that is drawn), its true one in a jump."""
+    if area:
+        for k in area['items']:
+            if k['i'] == sy['light']:
+                return k['d']
+    s = body_sky(sy['pois'][sy['light']], P)
+    return s[0] if s else None
+
+
+def scene_area(sy, area, W, adapter, local=None, big=1.0, dust=None):
+    """An area's SCENE as FLT's FRAME would publish it."""
+    it = pick(area, W)
+    sc = {"objects": [None, local] if local else [], "light": R.DEFAULT_LIGHT,
+          "backdrop": backdrop_of(sy, it, W, sun_dir(sy, area['P'], area)) if it else None,
+          "dust": dust if dust is not None else scatter(adapter), "lines": []}
+    sd = sun_dir(sy, area['P'], area)
+    if sd:
+        v = to_view(W, sd)
+        sc["light"] = list(R.unit((v[0], v[1], v[2])))
+    return sc
+
+
+def name_line(sy, P, i):
+    p = sy['pois'][i]
+    s = body_sky(p, P)
+    L = s[1] if s else 0
+    z = zone_of(sy, (p['x'], p['y']))
+    return '%-8s %-7s %5dK KM%s' % (p['name'], KIND_NAMES[p['kind']], L // 10,
+                                    ' !' * (1 + (z[1] > 64)) if z[1] > 24 else '')
+
+
+def try_big(scene, adapter, want):
+    """The largest approach scale rrrender's 16-bit transform takes."""
+    for f in (want, 1.35, 1.25, 1.12, 1.0):
+        if f > want:
+            continue
+        try:
+            fr, st = render(scene, adapter, f)
+            return fr, st, f
+        except AssertionError:
+            continue
+    raise RuntimeError('the transform takes no scale')
+
+
+NW_OF_HIGHDOCK = (-12000, 14000, 0)
+
+
+def poi_index(sy, name):
+    for i, p in enumerate(sy['pois']):
+        if p['name'].startswith(name.upper()):
+            return i
+    raise SystemExit('no such POI: ' + name)
+
+
+def at_poi(sy, i, came_from=None, from_point=None):
+    """The player's position on arrival at POI i (a jump from `came_from`,
+    else from the sun's side): -> (P, W, area, local)."""
+    p = sy['pois'][i]
+    P0 = (from_point if from_point else ppos(sy['pois'][came_from]) if came_from is not None
+          else (p['x'] // 2, p['y'] // 2, 0))
+    Ps, run, n = stop_point(sy, P0, i)
+    d = unit14([ppos(p)[c] - P0[c] for c in range(3)])
+    W = look_at(d)
+    body = p['kind'] in BODIES
+    area = make_area(sy, Ps, pin=i if body else None, near=i if body else None)
+    local = None if body else station_obj([0, 0, ARRIVE_HU])
+    return Ps, W, area, local
+
+
+def pics(out, adapters=('cga', 'herc', 'planar16')):
+    os.makedirs(out, exist_ok=True)
+    sy = KESTREL
+    made = []
+
+    def save(cv, name):
+        path = os.path.join(out, name)
+        cv.save(path)
+        made.append(path)
+
+    for ad in adapters:
+        g = T.ADAPTERS[ad]
+        # --- 1. the overlay at HIGHDOCK: the station ahead, squares on POIs
+        hd = poi_index(sy, 'HIGHDOCK')
+        P, W, area, local = at_poi(sy, hd, from_point=NW_OF_HIGHDOCK)
+        dirs = displayed_dirs(sy, area)
+        for tag, yaw, pit in (('a', 0, 0), ('b', 5, 1), ('c', -7, -1)):
+            Wt = turned(W, yaw=yaw, pitch=pit)
+            sel = select(dirs, Wt, None)
+            sc = scene_area(sy, area, Wt, ad)
+            lp = to_view(Wt, look_at_dir(W))
+            if lp[2] > 0:
+                sc["objects"] = [None, station_obj([lp[0] * ARRIVE_HU >> 14, lp[1] * ARRIVE_HU >> 14,
+                                                    lp[2] * ARRIVE_HU >> 14])]
+            fr, st = render(sc, ad)
+            mk = markers(sy, dirs, Wt, g, sel, area)
+            draw_markers(fr, mk)
+            c = frame_cost(fr, st, nmark=mk, navframe=nav_frame_cost(len(dirs), len(mk)), tickx=4800)
+            cap = 'NAV OVERLAY AT HIGHDOCK  %s  %d MARKS' % (ad.upper(), len(mk))
+            sub = (name_line(sy, P, sel) if sel is not None else 'NO SELECTION') + '   ' + cost_line(c)
+            save(frame_canvas(fr, cap, sub), 'overlay_%s_%s.png' % (ad, tag))
+        # --- 2. a jump: HIGHDOCK -> GORSE, eight frames
+        gz = poi_index(sy, 'GORSE')
+        j = Jump(sy, P, gz, seed=1)
+        dj = unit14([j.Ps[c] - P[c] for c in range(3)])
+        Wj = look_at(dj)
+        dust, seed = scatter(ad, 12), 0xACE1
+        shots = [int(j.n * u) for u in (0.04, 0.2, 0.4, 0.6, 0.78, 0.88, 0.95, 1.0)]
+        prevf, k = 0, 0
+        for t in range(1, j.n + 1):
+            Pt, f = jump_pos(j.P0, j.Ps, t, j.n)
+            speed = min(63, (f - prevf) >> 3)
+            prevf = f
+            if t % 2 == 0:                                  # a frame every two ticks
+                dust, slines, seed = streaks(dust, g, speed, seed)
+            if t in shots:
+                skj = sky(sy, Pt, near=gz)
+                dest = [e for e in skj if e['i'] == gz][0]
+                item = dict(i=gz, kind=K_PLANET, d=dest['d'], t=dest['t'])
+                sc = {"objects": [], "light": R.DEFAULT_LIGHT, "dust": [], "lines": [],
+                      "backdrop": backdrop_of(sy, item, Wj, sun_dir(sy, Pt)) if dest['disc'] else None}
+                fr, st = render(sc, ad)
+                gl = [(e['i'], e['d']) for e in skj if not e['here'] and e['i'] != gz]
+                mk = markers(sy, dict(gl), Wj, g, None, style=MK_GLARE)
+                if not dest['disc']:
+                    mk += markers(sy, {gz: dest['d']}, Wj, g, gz)
+                draw_markers(fr, mk)
+                draw_streaks(fr, slines)
+                c = frame_cost(fr, st, extra_lines=slines, nmark=mk, ndust=12,
+                               navframe=nav_frame_cost(len(gl) + 1, len(mk)), tickx=jump_tick_cost() * 2 - FIXED['ticks'])
+                cap = 'JUMP TO GORSE  %s  T+%.1fS OF %.1fS  %d%%' % (ad.upper(), t / TICKS_S, j.n / TICKS_S,
+                                                                      100 * f // 65536)
+                sub = 'RANGE %dK KM  DISC T=%d  %d STREAKS   %s' % (dest['L'] // 10, dest['t'], len(slines),
+                                                                    cost_line(c))
+                save(frame_canvas(fr, cap, sub), 'jump_%s_%d.png' % (ad, k))
+                k += 1
+        # --- 3. arrival at a planet: the primary object, close up
+        for lace in ((False, True) if ad == 'herc' else (False,)):
+            Pg, Wg, areag, _ = at_poi(sy, gz, came_from=hd)
+            sc = scene_area(sy, areag, Wg, ad)
+            sc["interlace"] = lace
+            fr, st = render(sc, ad)
+            c = frame_cost(fr, st)
+            save(frame_canvas(fr, 'ARRIVAL AT GORSE  %s%s  THE PLANET IS THE PRIMARY' % (ad.upper(), ' INTERLACED' if lace else ''),
+                              'T=%d OF 4096  %s' % (areag['items'][0]['t'], cost_line(c))),
+                 'arrive_planet_%s%s.png' % (ad, '_il' if lace else ''))
+        # --- 4. arrival at a station: the station large, its planet behind
+        P, W, area, local = at_poi(sy, hd, came_from=poi_index(sy, 'ASH'))
+        Wt = turned(W, yaw=-3, pitch=2)
+        for name, rng, want in (('3km', ARRIVE_HU, 1.0), ('dock', 300, BIG_SCALE)):
+            lp = to_view(Wt, look_at_dir(W))
+            loc = station_obj([lp[0] * rng >> 14, lp[1] * rng >> 14, lp[2] * rng >> 14])
+            sc = scene_area(sy, area, Wt, ad, local=loc)
+            fr, st, f = try_big(sc, ad, want)
+            c = frame_cost(fr, st)
+            save(frame_canvas(fr, 'HIGHDOCK AT %s  %s  SCALE X%.2f' % (name.upper(), ad.upper(), f),
+                              '%d FACES  %s' % (st['mesh_polys'], cost_line(c))), 'arrive_station_%s_%s.png' % (ad, name))
+        # --- 5. interception: dropped out, the enemy 10 km ahead
+        jj = None
+        for sd in range(1, 400):
+            jj = Jump(sy, ppos(sy['pois'][hd]), poi_index(sy, 'LANEGATE'), seed=sd)
+            while not jj.tick():
+                pass
+            if jj.event[0] == 'intercept':
+                break
+        ar = make_area(sy, jj.P)
+        Wi = look_at(unit14([jj.Ps[c] - jj.P[c] for c in range(3)]))
+        e = intercept_spawn(jj.event[3])
+        ship = S.SHIP_NAMES[jj.event[2][2]]
+        sc = scene_area(sy, ar, Wi, ad)
+        sc["objects"] = [{"model": ship, "level": 1, "centre": [e[0], -e[1], e[2]],
+                          "basis": [list(b) for b in R.euler_basis(128, 0, 0)], "range": S.rlen(*e)}]
+        fr, st = render(sc, ad)
+        c = frame_cost(fr, st, tickx=7000)
+        save(frame_canvas(fr, 'INTERCEPTED  %s  A %s AT %.1f KM' % (ad.upper(), ship.upper(), S.rlen(*e) / 2000.0),
+                          'ZONE %s  SEED %d  T+%.1fS   %s' % (
+                              sy['zones'][jj.event[1]]['name'] if jj.event[1] != 0xFF else 'OPEN SPACE',
+                              jj.seed, jj.t / TICKS_S, cost_line(c))), 'intercept_%s.png' % ad)
+    # --- 6. the system map
+    for ad in ('cga', 'herc'):
+        save(system_map(sy, ad, at=poi_index(sy, 'HIGHDOCK'), sel=poi_index(sy, 'GORSE')),
+             'map_%s.png' % ad)
+    return made
+
+
+def look_at_dir(W):
+    """The world direction of W's nose."""
+    return [W[a][2] for a in range(3)]
+
+
+MAP_COL = {
+    'cga': dict(bg=(0, 0, 0), a=(85, 255, 255), b=(255, 85, 255), w=(255, 255, 255)),
+    'herc': dict(bg=(0, 0, 0), a=(240, 236, 220), b=(240, 236, 220), w=(240, 236, 220)),
+}
+
+
+def system_map(sy, adapter, at=None, sel=None):
+    """The MAP screen: the system from above. x right, y up the screen; a
+    POI's height is a stalk to its place on the plane (limited verticality:
+    one stalk says it all). Screen pixels of the adapter, scaled for the PNG."""
+    sw, sh = T.ADAPTERS[adapter]['screen']
+    kx, ky = T.ADAPTERS[adapter]['png_scale']
+    col = MAP_COL[adapter]
+    k = 1 if adapter == 'cga' else 2
+    tk = 1 if adapter == 'cga' else 2
+    mw, mh = sw - (96 if adapter == 'cga' else 240), sh - 14 * k
+    cx, cy = mw // 2, 8 * k + mh // 2
+    sc_x = (mw // 2 - 6) / 16500.0
+    sc_y = (mh // 2 - 4) / 16500.0
+    cv = Canvas(sw, sh, col['bg'])
+
+    def xy(x, y):
+        return cx + int(round(x * sc_x)), cy - int(round(y * sc_y))
+    cv.text(2, 1, 'SYSTEM ' + sy['name'], col['w'], tk)
+    for z in sy['zones']:
+        s = z['shape']
+        if not z['danger']:
+            continue
+        if s[0] == Z_DISC:
+            x, y = xy(s[1], s[2])
+            for i in range(120):
+                if (i // 3) & 1:
+                    continue
+                a = 6.2832 * i / 120
+                cv.set(x + int(s[3] * sc_x * math.cos(a)), y + int(s[3] * sc_y * math.sin(a)), col['b'])
+        elif s[0] == Z_RING:
+            c = sy['pois'][s[1]]
+            for rr in (s[2], s[3]):
+                for i in range(240):
+                    if (i // 2) & 1:
+                        continue
+                    a = 6.2832 * i / 240
+                    cv.set(cx + int(c['x'] * sc_x + rr * sc_x * math.cos(a)),
+                           cy - int(c['y'] * sc_y + rr * sc_y * math.sin(a)), col['b'])
+        else:
+            a, b = sy['pois'][s[1]], sy['pois'][s[2]]
+            cv.line(*xy(a['x'], a['y']), *xy(b['x'], b['y']), col['b'], dash=3)
+    if at is not None and sel is not None:
+        a, b = sy['pois'][at], sy['pois'][sel]
+        cv.line(*xy(a['x'], a['y']), *xy(b['x'], b['y']), col['w'], dash=2)
+    lx = mw + 4
+    ly = 10 * k
+    for i, p in enumerate(sy['pois']):
+        x, y = xy(p['x'], p['y'])
+        zpx = int(round((p['z'] << ZSH) * sc_y * 3))
+        if zpx:
+            cv.line(x, y, x, y - zpx, col['a'])
+            cv.set(x - 1, y, col['a'])
+            cv.set(x + 1, y, col['a'])
+        y -= zpx
+        kd = p['kind']
+        if kd == K_SUN:
+            cv.circle(x, y, 3 * k, col['w'], fill=True)
+        elif kd == K_PLANET:
+            cv.circle(x, y, max(1, min(3, p['r'] // 30 + 1)) * k, col['a'], fill=True)
+        elif kd == K_NEBULA:
+            cv.circle(x, y, 5 * k, col['b'], dash=2)
+            cv.circle(x + 2 * k, y - k, 3 * k, col['b'], dash=2)
+        else:
+            for d in range(-k, k + 1):
+                cv.set(x + d, y - k, col['w'])
+                cv.set(x + d, y + k, col['w'])
+                cv.set(x - k, y + d, col['w'])
+                cv.set(x + k, y + d, col['w'])
+        if i == sel:
+            for d in range(-3 * k, 3 * k + 1):
+                for q in (-3 * k, 3 * k):
+                    cv.set(x + d, y + q, col['w'])
+                    cv.set(x + q, y + d, col['w'])
+        if i == at:
+            cv.line(x - 4 * k, y, x - 2 * k, y, col['w'])
+            cv.line(x + 2 * k, y, x + 4 * k, y, col['w'])
+            cv.line(x, y - 4 * k, x, y - 2 * k, col['w'])
+            cv.line(x, y + 2 * k, x, y + 4 * k, col['w'])
+        c = col['w'] if i in (sel, at) else col['a']
+        cv.text(lx, ly, ('>' if i == sel else '+' if i == at else ' ') + p['name'], c, tk)
+        ly += 7 * tk
+    ly += 3 * tk
+    if sel is not None and at is not None:
+        P = ppos(sy['pois'][at])
+        _, run, n = stop_point(sy, P, sel)
+        zs = set()
+        for u in range(1, 16):
+            zs.add(zone_of(sy, [P[c] + (ppos(sy['pois'][sel])[c] - P[c]) * u // 16 for c in range(3)])[1])
+        cv.text(lx, ly, 'RANGE %dK KM' % (run // 10), col['w'], tk)
+        cv.text(lx, ly + 7 * tk, 'JUMP %.1f S' % (n / TICKS_S), col['w'], tk)
+        cv.text(lx, ly + 14 * tk, 'RISK %d%%' % risk_pct(sy, P, sel), col['b'], tk)
+    cv.text(2, sh - 6 * tk, 'ARROWS SELECT  J ENGAGE  M BACK', col['a'], tk)
+    rows = []
+    for r in cv.px:
+        rr = bytearray()
+        for x in range(sw):
+            rr += r[3 * x:3 * x + 3] * kx
+        rows.extend([bytes(rr)] * ky)
+    out = Canvas(sw * kx, sh * ky)
+    out.px = [bytearray(r) for r in rows]
+    return out
+
+
+def risk_pct(sy, P, dest):
+    """The chance of at least one interception on a jump: the product of
+    the misses at each decision point (host arithmetic, for the map)."""
+    j = Jump(sy, P, dest, seed=1)
+    q = 1.0
+    for t in range(SEG_TICKS, j.n - SEG_TICKS // 2 + 1, SEG_TICKS):
+        Pt, _ = jump_pos(j.P0, j.Ps, t, j.n)
+        q *= 1 - zone_of(sy, Pt)[1] / 256.0
+    return int(round(100 * (1 - q)))
+
+
+# =====================================================================
+# Costs
+# =====================================================================
+
+def nav_frame_cost(npoi, nmark):
+    """M2.FRAME's overlay pass: a z for every POI, then x, y and the
+    projection of the ones it marks."""
+    o = Ops()
+    o.mul = 3 * npoi + nmark * (6 + 2)
+    o.div = nmark * 2
+    o.mem = 6 * npoi + nmark * 24
+    o.alu = 10 * npoi + nmark * 40
+    return o.cycles() + 600
+
+
+def jump_tick_cost():
+    """One jump tick: the position, one body's sky (round robin), its place
+    in the player's frame, the decision point's share."""
+    sy = KESTREL
+    P = ppos(sy['pois'][3])
+    _, c1 = priced(jump_pos, P, [9000, 2000, 300], 100, 300)
+    _, c2 = priced(body_sky, sy['pois'][4], P)
+    _, c3 = priced(to_player, look_at([16384, 0, 0]), [16384, 0, 0])
+    _, c4 = priced(zone_of, sy, [3000, -9000, 0])
+    return c1 + c2 + c3 + (c4 + Ops.MUL * 3) // SEG_TICKS + 400
+
+
+def costs():
+    sy = KESTREL
+    hd, gz = poi_index(sy, 'HIGHDOCK'), poi_index(sy, 'GORSE')
+    rows = []
+    for ad in ('herc', 'cga', 'planar16'):
+        g = T.ADAPTERS[ad]
+        # A: overlay on, turning, the station at the size curve's ceiling
+        #    (350 m), arrived from the north-west so the system's POIs are
+        #    behind it: the frame of a slow turn with the most marks, and of
+        #    those the one that costs most
+        P, W, area, _ = at_poi(sy, hd, from_point=NW_OF_HIGHDOCK)
+        dirs = displayed_dirs(sy, area)
+        worst = None
+        for yaw in range(-24, 25, 2):
+            Wt = turned(W, yaw=yaw, pitch=yaw // 8)
+            lp = to_view(Wt, look_at_dir(W))
+            sc = scene_area(sy, area, Wt, ad)
+            if lp[2] > 4000:
+                sc["objects"] = [None, station_obj([lp[0] * 700 >> 14, lp[1] * 700 >> 14, lp[2] * 700 >> 14])]
+            try:
+                fr, st = render(sc, ad)
+            except AssertionError:
+                continue
+            mk = markers(sy, dirs, Wt, g, select(dirs, Wt, None), area)
+            c = frame_cost(fr, st, nmark=mk, navframe=nav_frame_cost(len(dirs), len(mk)), tickx=4800)
+            c['marks'] = len(mk)
+            if worst is None or (c['marks'], c['total']) > (worst['marks'], worst['total']):
+                worst = c
+        rows.append((ad, 'A overlay on, %d marks, station 350 m, turning' % worst['marks'], worst))
+        # B: the jump: worst frame of HIGHDOCK -> GORSE (12 streaks)
+        j = Jump(sy, P, gz, seed=1)
+        Wj = look_at(unit14([j.Ps[c] - P[c] for c in range(3)]))
+        dust, seed, prevf = scatter(ad, 12), 0xACE1, 0
+        worst = None
+        for lace in ((False, True) if ad == 'herc' else (False,)):
+            worst = None
+            dust, seed, prevf = scatter(ad, 12), 0xACE1, 0
+            for t in range(1, j.n + 1):
+                Pt, f = jump_pos(j.P0, j.Ps, t, j.n)
+                speed = min(63, (f - prevf) >> 3)
+                prevf = f
+                if t % 2:
+                    continue
+                dust, slines, seed = streaks(dust, g, speed, seed)
+                skj = sky(sy, Pt, near=gz)
+                dest = [e for e in skj if e['i'] == gz][0]
+                item = dict(i=gz, kind=K_PLANET, d=dest['d'], t=dest['t'])
+                sc = {"objects": [], "light": R.DEFAULT_LIGHT, "dust": [], "lines": [], "interlace": lace,
+                      "backdrop": backdrop_of(sy, item, Wj, sun_dir(sy, Pt)) if dest['disc'] else None}
+                fr, st = render(sc, ad)
+                gl = dict((e['i'], e['d']) for e in skj if not e['here'] and e['i'] != gz)
+                mk = markers(sy, gl, Wj, g, None, style=MK_GLARE)
+                c = frame_cost(fr, st, extra_lines=slines, nmark=mk, ndust=12,
+                               navframe=nav_frame_cost(len(gl) + 1, len(mk)),
+                               tickx=jump_tick_cost() * 2 - FIXED['ticks'])
+                c['t'] = t
+                if worst is None or c['total'] > worst['total']:
+                    worst = c
+            rows.append((ad, 'B jump, worst frame (t=%d of %d)%s' % (worst['t'], j.n, ', interlaced' if lace else ''), worst))
+        # C: arrival: the planet as the primary, turning (redrawn every frame)
+        for lace in ((False, True) if ad == 'herc' else (False,)):
+            Pg, Wg, areag, _ = at_poi(sy, gz, came_from=hd)
+            sc = scene_area(sy, areag, turned(Wg, yaw=2, pitch=1), ad)
+            sc["interlace"] = lace
+            fr, st = render(sc, ad)
+            rows.append((ad, 'C planet close up, turning%s' % (', interlaced' if lace else ''), frame_cost(fr, st)))
+        # D: the station at the dock (150 m), at the approach scale, its
+        #    planet behind it
+        P, W, area, _ = at_poi(sy, hd, came_from=poi_index(sy, 'ASH'))
+        for want in (1.0, BIG_SCALE, 1.5):
+            sc = scene_area(sy, area, turned(W, yaw=-3, pitch=2), ad,
+                            local=station_obj([300, -200, 300 * 16]))
+            sc["objects"][1]["range"] = 300
+            fr, st, f = try_big(sc, ad, want)
+            rows.append((ad, 'D station at the dock x%.2f%s, planet behind'
+                         % (f, '' if f == want else ' (x%.2f does not fit 16 bits)' % want), frame_cost(fr, st)))
+    return rows
+
+
+def print_costs():
+    keys = ['ticks', 'w1frame', 'transform', 'dust', 'erase', 'raster', 'lines', 'present', 'hud', 'other']
+    print('%-9s %-44s %s  total budget   %%' % ('adapter', 'scene', ' '.join('%6s' % k[:6] for k in keys)))
+    for ad, name, c in costs():
+        print('%-9s %-44s %s %6.0f %6.0f %3d' % (
+            ad, name, ' '.join('%6.1f' % (c[k] / 1000.0) for k in keys), c['total'] / 1000.0,
+            c['budget'] / 1000.0, 100 * c['total'] // c['budget']))
+    print('thousands of 4.77 MHz cycles a frame. PREDICTED: measured unit costs '
+          '(REGULUS-SPEC 6.4, 6.5, 8.3) times what rrrender drew.')
+    print('unit prices: jump tick %d cycles; body_sky %d; nudge of one area (KESTREL, HIGHDOCK) %d; '
+          'overlay pass, 11 POIs and 6 marks, %d (8 marks: %d)'
+          % (jump_tick_cost(), priced(body_sky, KESTREL['pois'][4], (0, 0, 0))[1],
+             priced(make_area, KESTREL, ppos(KESTREL['pois'][3]))[1], nav_frame_cost(11, 6), nav_frame_cost(11, 8)))
+
+
+# =====================================================================
+# Reports and the self-check
+# =====================================================================
+
+def sample_points(sy, n=600, seed=7):
+    """Drop-out points: random moments of random jumps between POIs."""
+    import random
+    rnd = random.Random(seed)
+    out = []
+    np_ = len(sy['pois'])
+    while len(out) < n:
+        a, b = rnd.randrange(np_), rnd.randrange(np_)
+        if a == b:
+            continue
+        P0 = ppos(sy['pois'][a])
+        Ps, run, nt = stop_point(sy, P0, b)
+        if run < 50:
+            continue
+        P, _ = jump_pos(P0, Ps, rnd.randrange(1, nt), nt)
+        out.append((P, b))
+    return out
+
+
+def nudge_report(sy, quiet=False):
+    stats = dict(areas=0, kept={}, moved=[], dropped=0, fails=0, cyc=[])
+    places = [(at_poi(sy, i, came_from=0 if i else 2)[0], i if sy['pois'][i]['kind'] in BODIES else None)
+              for i in range(len(sy['pois']))]
+    places += [(P, None) for P, _ in sample_points(sy)]
+    for P, pin in places:
+        area, cyc = priced(make_area, sy, P, pin, pin)
+        stats['areas'] += 1
+        stats['cyc'].append(cyc)
+        stats['kept'][len(area['items'])] = stats['kept'].get(len(area['items']), 0) + 1
+        stats['dropped'] += len(area['dropped'])
+        stats['fails'] += len(area_proof(area))
+        for k in area['items']:
+            stats['moved'].append(angle_deg(k['d'], k['d_true']))
+            stats.setdefault('bykind', {}).setdefault(k['kind'], []).append(stats['moved'][-1])
+            if pin is not None and k['i'] == pin:
+                assert k['d'] == k['d_true'], 'the pinned body moved'
+    mv = sorted(stats['moved'])
+    stats['moved_n'] = sum(1 for m in mv if m > 0.5)
+    stats['moved_mean'] = sum(mv) / len(mv)
+    stats['moved_p95'] = mv[int(len(mv) * 0.95)]
+    stats['moved_max'] = mv[-1]
+    stats['cyc_mean'] = sum(stats['cyc']) / len(stats['cyc'])
+    stats['cyc_max'] = max(stats['cyc'])
+    if not quiet:
+        print('nudge: %d areas (11 arrivals, 600 drop-outs); items kept: %s'
+              % (stats['areas'], ', '.join('%d item%s in %d' % (k, '' if k == 1 else 's', v) for k, v in sorted(stats['kept'].items()))))
+        print('  bodies moved by more than half a degree: %d of %d; mean %.1f, 95th %.1f, max %.1f degrees'
+              % (stats['moved_n'], len(mv), stats['moved_mean'], stats['moved_p95'], stats['moved_max']))
+        for kd, v in sorted(stats['bykind'].items()):
+            m = [x for x in v if x > 0.5]
+            print('    %-7s kept %4d times, moved %4d times%s' % (
+                KIND_NAMES[kd], len(v), len(m),
+                ' (mean %.1f, max %.1f degrees)' % (sum(m) / len(m), max(m)) if m else ''))
+        print('  bodies dropped to glare by the rule: %d; proof failures: %d'
+              % (stats['dropped'], stats['fails']))
+        print('  cost of building an area: mean %d, worst %d cycles (once, at the drop-out)'
+              % (stats['cyc_mean'], stats['cyc_max']))
+    return stats
+
+
+def sky_report(sy, at):
+    P, W, area, local = at_poi(sy, at, came_from=0 if at else 2)
+    print('from %s, at (%d, %d, %d) su:' % (sy['pois'][at]['name'], P[0], P[1], P[2]))
+    kept = {k['i']: k for k in area['items']}
+    for e in sky(sy, P, near=at):
+        p = sy['pois'][e['i']]
+        if e['here']:
+            print('  %-9s %-7s HERE (the local object)' % (p['name'], KIND_NAMES[p['kind']]))
+            continue
+        f = [c / 16384.0 for c in e['d']]
+        fl = [(ppos(p)[c] - P[c]) for c in range(3)]
+        err = angle_deg(e['d'], fl)
+        k = kept.get(e['i'])
+        print('  %-9s %-7s %6d su  dir (%+.3f %+.3f %+.3f) err %.2f deg  t=%4d %s%s'
+              % (p['name'], KIND_NAMES[p['kind']], e['L'], f[0], f[1], f[2], err, e['t'],
+                 'DISC ' if e['disc'] else 'glare' if p['kind'] in BODIES else 'prop ',
+                 ' kept, moved %.1f deg' % angle_deg(k['d'], k['d_true']) if k else ''))
+
+
+def roll_report(sy, seeds=4000, quiet=False):
+    """Interception odds per pair of POIs over many seeds, against the
+    product of the zones' own odds."""
+    pairs = [('HIGHDOCK', 'MERIDIAN'), ('HIGHDOCK', 'GORSE'), ('HIGHDOCK', 'LANEGATE'),
+             ('REFINERY', 'SHOALS'), ('CINDER', 'LANEGATE'), ('ASH', 'BEACON')]
+    out = []
+    for a, b in pairs:
+        ia, ib = poi_index(sy, a), poi_index(sy, b)
+        P = ppos(sy['pois'][ia])
+        hits = 0
+        ships = [0, 0, 0]
+        for sd in range(seeds):
+            j = Jump(sy, P, ib, seed=sd * 7 + 1)
+            while not j.tick():
+                pass
+            if j.event[0] == 'intercept':
+                hits += 1
+                ships[j.event[2][2]] += 1
+        want = risk_pct(sy, P, ib)
+        out.append((a, b, j.n, 100.0 * hits / seeds, want, ships))
+        if not quiet:
+            print('  %-9s -> %-9s %4.1f s  intercepted %5.1f%% (the zones say %2d%%)  fighter %d gunship %d raider %d'
+                  % (a, b, j.n / TICKS_S, 100.0 * hits / seeds, want, ships[0], ships[1], ships[2]))
+    return out
+
+
+def jump_report(sy, a, b, seed):
+    ia, ib = poi_index(sy, a), poi_index(sy, b)
+    P = ppos(sy['pois'][ia])
+    j = Jump(sy, P, ib, seed)
+    print('jump %s -> %s: %d su, %d ticks (%.1f s), seed %d' % (a, b, j.run, j.n, j.n / TICKS_S, seed))
+    while not j.tick():
+        if j.t % 32 == 0:
+            e = [x for x in sky(sy, j.P, near=ib) if x['i'] == ib][0]
+            print('  t=%3d  %5.1f%%  pos (%6d %6d %5d)  range %6d su  t=%4d %s'
+                  % (j.t, 100.0 * j.f / 65536, j.P[0], j.P[1], j.P[2], e['L'], e['t'],
+                     'disc' if e['disc'] else 'glare'))
+    for r in j.rolls:
+        print('  decision at t=%d: zone %s danger %d/256, drew %d' % (
+            r[0], sy['zones'][r[1]]['name'] if r[1] != 0xFF else '(system)', r[2], r[3]))
+    print('  ->', j.event[0], '' if j.event[0] == 'arrive' else
+          '%s at %s hu' % (S.SHIP_NAMES[j.event[2][2]], intercept_spawn(j.event[3])))
+
+
+def selfcheck():
+    sy = KESTREL
+    n = 0
+    # 1. the record's size
+    b = system_bytes(sy)
+    assert len(b) == SYS_HEAD + POI_BYTES * 11 + ZONE_BYTES * 5 + ENC_BYTES * 3 + NAME_BYTES * 11, len(b)
+    assert len(b) <= 512
+    n += 1
+    # 2. integer directions against exact ones, from every POI and 600 points
+    worst = 0.0
+    pts = [ppos(p) for p in sy['pois']] + [P for P, _ in sample_points(sy)]
+    for P in pts:
+        for p in sy['pois']:
+            s = body_sky(p, P)
+            if s is None:
+                continue
+            d, L, t = s
+            ex = [ppos(p)[c] - P[c] for c in range(3)]
+            if L >= 64:
+                worst = max(worst, angle_deg(d, ex))
+            assert abs(math.sqrt(sum(c * c for c in d)) - 16384) < 16384 * 0.02 or L < 64, (d, L)
+    assert worst < 0.1, worst
+    n += 1
+    # 3. the nudge: the rule proved on every area, the pinned body unmoved
+    st = nudge_report(sy, quiet=True)
+    assert st['fails'] == 0, st
+    assert st['cyc_max'] < 120000
+    n += 1
+    # 4. only one area item can be in the view: turn all the way round at
+    #    every POI, on the widest view, rolled, and count the picks in view
+    g = T.ADAPTERS['cga']
+    for i in range(len(sy['pois'])):
+        P, W, area, _ = at_poi(sy, i, came_from=0 if i else 2)
+        for step in range(0, 101, 5):
+            Wt = turned(turned(W, yaw=step), pitch=step // 3, roll=step // 7)
+            inview = 0
+            for it in area['items']:
+                v = to_view(Wt, it['d'])
+                pc = R.project_centre(v, g)
+                if pc is None:
+                    continue
+                r = (it['t'] * g['fx16']) >> 16
+                if it['kind'] == K_SUN:
+                    r *= 2
+                x, y = abs((pc[0] + 8) >> 4), abs((pc[1] + 8) >> 4)
+                ry = r * g['fy16'] // g['fx16']
+                if x - r < g['w'] // 2 and y - ry < g['h'] // 2:
+                    inview += 1
+            assert inview <= 1, (sy['pois'][i]['name'], step, inview)
+    n += 1
+    # 5. the selection does not flicker: sweep the nose across two POIs 12
+    #    degrees apart and count the changes
+    dA, dB = [0, 0, 16384], unit14([3483, 0, 16009])
+    dirs = {0: dA, 1: dB}
+    W = look_at(unit14([-4000, 300, 16000]), up=(0, 16384, 0))
+    cur, changes, seen = None, 0, []
+    for step in range(60):
+        W = turned(W, yaw=-1, k=6)
+        new = select(dirs, W, cur)
+        if new != cur:
+            changes += 1
+            seen.append(new)
+        cur = new
+    assert seen == [0, 1], seen
+    for step in range(60):
+        W = turned(W, yaw=1, k=6)
+        new = select(dirs, W, cur)
+        if new != cur:
+            seen.append(new)
+        cur = new
+    assert seen == [0, 1, 0], seen
+    n += 1
+    # 6. the jump: progress is monotone, it ends on the stop point, and the
+    #    owner's observation - a body in the forward half is never receding
+    for a in range(len(sy['pois'])):
+        for b_ in range(len(sy['pois'])):
+            if a == b_:
+                continue
+            P0 = ppos(sy['pois'][a])
+            Ps, run, nt = stop_point(sy, P0, b_)
+            if run < 30:
+                continue
+            dv = [Ps[c] - P0[c] for c in range(3)]
+            last, lastP = -1, P0
+            for t in range(1, nt + 1):
+                P, f = jump_pos(P0, Ps, t, nt)
+                assert f >= last
+                last = f
+                if t % 8 == 0:
+                    for p in sy['pois']:
+                        B = ppos(p)
+                        ahead = sum((B[c] - P[c]) * dv[c] for c in range(3))
+                        d0 = sum((B[c] - lastP[c]) ** 2 for c in range(3))
+                        d1 = sum((B[c] - P[c]) ** 2 for c in range(3))
+                        if ahead > 0 and d0 > 400:
+                            assert d1 <= d0 + 2 * math.sqrt(d0) + 4, (a, b_, t, p['name'])
+                    lastP = P
+            assert max(abs(P[c] - Ps[c]) for c in range(3)) <= 1, (P, Ps)
+            p = sy['pois'][b_]
+            if p['kind'] == K_PLANET:
+                e = body_sky(p, Ps)
+                assert abs(e[2] - T_PLANET_NEAR) <= T_PLANET_NEAR // 10 or e[2] == 0xFFFF, (p['name'], e[2])
+    n += 1
+    # 7. interception: deterministic, one draw a decision, and the odds are
+    #    the zones' own (within sampling)
+    j1 = Jump(sy, ppos(sy['pois'][3]), 8, 99)
+    j2 = Jump(sy, ppos(sy['pois'][3]), 8, 99)
+    while not j1.tick():
+        pass
+    while not j2.tick():
+        pass
+    assert j1.event == j2.event and j1.seed == j2.seed and j1.rolls == j2.rolls
+    for a, b_, nt, got, want, ships in roll_report(sy, seeds=1500, quiet=True):
+        assert abs(got - want) < 6, (a, b_, got, want)
+    assert zone_of(sy, (-5200, 6100, 0))[1] == 0 and zone_of(sy, (-1500, -9800, 0))[1] == 90
+    j = Jump(sy, ppos(sy['pois'][3]), 2, 5)             # inside the patrol zone: never
+    for sd in range(300):
+        j = Jump(sy, ppos(sy['pois'][3]), 2, sd)
+        while not j.tick():
+            pass
+        assert j.event[0] == 'arrive'
+    e = intercept_spawn(0x37)
+    assert 18000 <= S.rlen(*e) <= 21000 and S.rlen(*e) < S.FENCE
+    n += 1
+    # 8. the autopilot swings the nose onto any direction inside a spool
+    for dd in ([16384, 0, 0], [-9000, 9000, 9000], [0, 0, -16384], [3000, -15000, 5000]):
+        d = unit14(dd)
+        W = look_at([0, 16384, 0], up=(0, 0, 16384))
+        for step in range(200):
+            yaw, pit, on = autopilot(W, d)
+            if on:
+                break
+            W = turned(W, yaw=yaw, pitch=pit)
+        assert on and view_z(W, d) > 16200, (dd, step, view_z(W, d))
+    n += 1
+    # 9. the frames fit: every NAV bad scene has a price and none is absurd
+    for ad, name, c in costs():
+        assert 60000 < c['total'] < 700000, (ad, name, c['total'])
+    n += 1
+    print('rrnav selfcheck: %d groups passed (record %d bytes; worst direction error %.3f degrees; '
+          '%d areas proved)' % (n, len(b), worst, st['areas']))
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('cmd', nargs='?', default='')
+    ap.add_argument('--selfcheck', action='store_true')
+    ap.add_argument('--at', default='HIGHDOCK')
+    ap.add_argument('--from', dest='a', default='HIGHDOCK')
+    ap.add_argument('--to', dest='b', default='GORSE')
+    ap.add_argument('--seed', type=int, default=1)
+    ap.add_argument('--seeds', type=int, default=4000)
+    ap.add_argument('--out', default='nav-pics')
+    ap.add_argument('--adapters', default='cga,herc,planar16')
+    a = ap.parse_args()
+    if a.selfcheck or a.cmd == 'selfcheck':
+        return selfcheck()
+    if a.cmd == 'sky':
+        return sky_report(KESTREL, poi_index(KESTREL, a.at))
+    if a.cmd == 'nudge':
+        return nudge_report(KESTREL)
+    if a.cmd == 'jump':
+        return jump_report(KESTREL, a.a, a.b, a.seed)
+    if a.cmd == 'roll':
+        return roll_report(KESTREL, a.seeds)
+    if a.cmd == 'costs':
+        return print_costs()
+    if a.cmd == 'bytes':
+        b = system_bytes(KESTREL)
+        print('KESTREL: %d bytes (%d head, %d x %d POIs, %d x %d zones, %d x %d tables, %d x %d names)'
+              % (len(b), SYS_HEAD, len(KESTREL['pois']), POI_BYTES, len(KESTREL['zones']), ZONE_BYTES,
+                 len(KESTREL['encs']), ENC_BYTES, len(KESTREL['pois']), NAME_BYTES))
+        return
+    if a.cmd == 'pics':
+        for p in pics(a.out, tuple(a.adapters.split(','))):
+            print(p)
+        return
+    ap.print_help()
+
+
+if __name__ == '__main__':
+    main()
