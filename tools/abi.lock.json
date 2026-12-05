@@ -1,6 +1,6 @@
 {
  "DRV_VER": {
-  "fingerprint": "86fef901e8f0d935346c4c4e63aa303cad68128e04ae2d309d9ff2369b131fc1",
+  "fingerprint": "bf10a9d41fe1bdd9d670dde69f0895ead21ad55edcd96b327e9a9860e47e93fa",
   "version": 14
  },
  "HD_ABI_VER": {
@@ -8,7 +8,7 @@
   "version": 9
  },
  "PKG_FMT": {
-  "fingerprint": "d46a90d6749372823f452d8d37413b211d3145749056b3717a8fa0d5b80bee27",
+  "fingerprint": "d347215f945953d640350dc28e9b687c6cd4c8e070fee6afedc63d0c63cff17e",
   "version": 13
  },
  "VX_ABI_VER": {
@@ -2805,6 +2805,20 @@
    "from": 14,
    "guard": "DRV_VER",
    "reason": "OS88_VID_MCGA added to os88.h: a new constant, nothing moved (SPEC.md 39.35)",
+   "to": 14
+  },
+  {
+   "fingerprint": "d347215f945953d640350dc28e9b687c6cd4c8e070fee6afedc63d0c63cff17e",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "OS88_PREFER_GROW: a package-side macro in os88api.inc (SPEC.md 120.18); no cell moved, nothing built before changes",
+   "to": 13
+  },
+  {
+   "fingerprint": "bf10a9d41fe1bdd9d670dde69f0895ead21ad55edcd96b327e9a9860e47e93fa",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "OS88_PREFER_GROW: a package-side macro in os88api.inc (SPEC.md 120.18); no cell moved, nothing built before changes",
    "to": 14
   }
  ]

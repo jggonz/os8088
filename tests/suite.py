@@ -7537,6 +7537,16 @@ SOAK = [
         needs=("qemu", "nasm"), serial=True, timeout=400,
         wants=("build/os8088.img", "build/apps.img", "build/vesapref.img",
                "build/solitair.o88")),
+    Row("vesagrow", "soak", py("tests/vesagrow.py"), 14.0,
+        "A package's opt-in to OS88_PREFER_GROW on the packed display (SPEC.md "
+        "120.18): build/vesagrow.img is vesa.img plus an AUTOSTRT link to "
+        "NOTEPAD.O88; its window record must be larger than its 440x260 VGA "
+        "row and inside the work area, and the un-opted Solitaire (vesapref) "
+        "must keep its VGA row. QEMU by name, vesa's reason",
+        needs=("qemu", "nasm"), serial=True, timeout=500,
+        wants=("build/os8088.img", "build/apps.img", "build/vesagrow.img",
+               "build/vesapref.img", "build/notepad.o88",
+               "build/solitair.o88")),
     Row("vesakbd", "soak", py("tests/vesakbd.py"), 7.0,
         "CP850 text on the packed display (SPEC.md 6.7, 120.3.2): on "
         "vesa.img's 1024x768x16 desktop the Control Panel's Keyboard page "
