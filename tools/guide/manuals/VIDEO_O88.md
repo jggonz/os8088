@@ -142,7 +142,12 @@ before that time, and plays on if it was playing. A video with no starting
 points says **Seek: no keyframes**.
 
 Some videos only play on the whole screen: 256-colour videos, colour CGA
-videos, and videos made of text characters.
+videos, and videos made of text characters. On a desktop with real colour (a
+VESA display at 65,536 colours) the picture in the window of a 256-colour
+video is shown in all its colours; on other screens it is a black-and-white
+picture of it, and the whole-screen play is in full colour on every one.
+On a VESA desktop a video that could play inside the window plays on the whole
+screen instead.
 
 ![Bad Carrot on the whole screen of a Hercules card.](shot:video-herc-full){full}
 

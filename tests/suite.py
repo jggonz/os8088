@@ -7573,6 +7573,25 @@ SOAK = [
         "reason",
         needs=("qemu", "nasm"),
         wants=("build/os8088.img", "build/apps.img", "build/vesa.img")),
+    Row("videodepth", "soak", py("tests/videodepth.py"), 80.0,
+        "The Video player at real colour depth on a VESA desktop (SPEC.md "
+        "120.23): a 256-colour Mode X clip opens on build/vesavid.img "
+        "(1024x768x16, an AUTOSTRT link to V.V88 on B:) and its Preview "
+        "is the palette INDEXES put up through the player's RGB565 table "
+        "with OSAPI_GFX_BLITD: [vp_pdeep] 1, the table the palette's "
+        "quantisation entry for entry, the picture on the glass a canvas of "
+        "the clip pixel for pixel in 256 colours, the Disk window opened over "
+        "it and dragged about neither painted over nor leaving the picture "
+        "wrong, the whole picture back when it goes, and F/Space/Esc round "
+        "the full-screen play. Leg `8` (800x600x8): [vp_pdeep] 0, the one-bit "
+        "dither as before. Leg `vga`: the same on the plain VGA. Leg `v4`: a "
+        "VGA4 clip's Play from the VESA desktop is the full screen, not the "
+        "in-window decode that wrote planes across the glass (vp_canwin's "
+        "VID_VESA refusal). Red: vp_canwin without it, vp_deepq answering "
+        "no, the table's words byte-swapped. QEMU by name, vesa's reason",
+        needs=("qemu", "nasm"), serial=True, timeout=400,
+        wants=("build/os8088.img", "build/vesavid.img", "build/vesavid8.img",
+               "build/vgavid.img", "build/video.o88")),
     Row("vesablitd", "soak", py("tests/vesablitd.py"), 90.0,
         "A package at the display's depth (SPEC.md 120.7, 106.27): "
         "build/vesablitd.img is vesa.img plus an AUTOSTRT link to CITY.PCX "

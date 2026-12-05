@@ -46,6 +46,10 @@
 ;@data:VP_DIAG VP_DIN VP_RLMAX
 ;@call:VP_DIAG vp_mmov
 ;@data:VP_RDTIME vp_prlp
+;@data vp_pdeep vp_pixfmt vp_ps vp_thn vp_layout vp_kshd vp_pseg vp_pwb vp_ph
+;@data vp_rs vp_mxseg vp_pbw vp_ppx vp_p8seg vp_qseg vp_qbw vp_v4ax vp_v4by
+;@data vp_v4cw vp_v4rl vp_v4buf vp_d565 LAY_MODEX PF_VGA8
+;@call vp_wdisp vp_plset
 ;@data:VP_DIAG vp_rqd
 
 ; VPC - a call to the PLAYER's routine %1, every register and flag its own
@@ -77,6 +81,9 @@
     dw 0
 %endif
     dw vc_rprep                     ;    VK_RPREP
+    dw vc_deepq                     ;    VK_DEEPQ
+    dw vc_v8deep                    ;    VK_V8DEEP
+    dw vc_pdraw                     ;    VK_PDRAW
 
 ; the vectors: each a near routine below, far-called
 vc_rdoor:
@@ -90,6 +97,15 @@ vc_rline:
     retf
 vc_rprep:
     call vp_rprep
+    retf
+vc_deepq:
+    call vp_deepq
+    retf
+vc_v8deep:
+    call vp_v8deep
+    retf
+vc_pdraw:
+    call vp_pdraw
     retf
 %ifdef VP_DIAG
 vc_prbeg:
@@ -560,6 +576,214 @@ vp_prlin:
 .r:
     ret
 %endif
+
+; =============================================================================
+; THE PREVIEW AT DEPTH (SPEC.md 120.23, 120.23.1): the three routines of the
+; poster at 16bpp, here because the arm has 93 bytes of APP_MAX_SIZE left and
+; the shipped build keeps the same three in its image (video.asm, where the
+; Mode X interleave is the MCGA arm's vp_mrowx - the arm has none). Every
+; word they write goes through ES, a claim's selector; the part stores nothing
+; through its own CS
+; =============================================================================
+; vp_deepq - [vp_pdeep] 1 when this VGA8 poster can be made at depth (the
+; picture at its own size, no stored desktop posters, the window's display
+; a 16bpp VESA one), else 0. Spends AX, CX, DX; BX kept
+vp_deepq:
+    mov byte [vp_pdeep], 0
+    cmp byte [vp_pixfmt], PF_VGA8
+    jne .ret
+    cmp word [vp_ps], 1
+    jne .ret
+    cmp word [vp_thn], 0
+    jne .ret
+    push bx
+    mov bx, [vp_win]
+    VPC vp_wdisp                    ; (OSAPI_WM_DISPLAY: DL = kind, DH = depth)
+    pop bx
+    cmp dl, VID_VESA
+    jne .ret
+    cmp dh, 16
+    jne .ret
+    mov byte [vp_pdeep], 1
+.ret:
+    ret
+
+; vp_v8deep - the VGA8 canvas in [vp_kshd] as bytes, dense, into [vp_pseg]:
+; output row y is canvas row y >> [vp_rs], [vp_pwb] x 8 pixels. LIN320's rows
+; are copied; Mode X's four planes (selectors, vp_plset) interleaved. Sets
+; vp_pbw and vp_ppx and answers AX = [vp_ph]; the rest kept
+vp_v8deep:
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push bp
+    push es
+    mov es, [vp_pseg]
+    xor di, di
+    cld
+    cmp byte [vp_layout], LAY_MODEX
+    jne .l
+    push es
+    mov es, [vp_kshd]
+    mov di, vp_mxseg
+    VPC vp_plset                    ; (the four planes' segments, or selectors)
+    pop es
+    xor di, di
+.l:
+    xor dx, dx                      ; DX = the output row
+.row:
+    cmp dx, [vp_ph]
+    jae .done
+    mov ax, dx
+    mov cl, [vp_rs]
+    shr ax, cl                      ; AX = the canvas row
+    mov bp, [vp_pwb]
+    shl bp, 1
+    shl bp, 1
+    shl bp, 1                       ; BP = the row's pixels
+    push dx
+    cmp byte [vp_layout], LAY_MODEX
+    je .mx
+    mov cx, 320
+    mul cx
+    mov si, ax
+    mov cx, bp
+    shr cx, 1
+    push ds
+    mov ds, [vp_kshd]
+    rep movsw
+    pop ds
+    jmp short .nx
+.mx:
+    mov cx, 80
+    mul cx
+    xor bx, bx                      ; BX = the plane's place in vp_mxseg
+.pl:
+    push bx
+    push di
+    mov si, ax
+    mov cx, bp
+    shr cx, 1
+    shr cx, 1
+    mov bx, [vp_mxseg + bx]
+    push ds
+    mov ds, bx
+.pp:
+    movsb
+    add di, 3
+    loop .pp
+    pop ds
+    pop di
+    inc di                          ; (plane k: pixels 4j + k)
+    pop bx
+    add bx, 2
+    cmp bx, 8
+    jb .pl
+    add di, bp                      ; (DI is at the row's start + 4)
+    sub di, 4
+.nx:
+    pop dx
+    inc dx
+    jmp .row
+.done:
+    mov ax, [vp_pwb]
+    mov cl, 3
+    shl ax, cl
+    mov [vp_pbw], ax
+    mov [vp_ppx], ax
+    pop es
+    pop bp
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    mov ax, [vp_ph]
+    ret
+
+; vp_pdraw - the poster at depth, [vp_qseg]:0 at [vp_qbw] bytes a row: AX =
+; x, BX = y, CX = width, DX = rows. Each row through the palette's 565 words
+; (built here from the claim [vp_p8seg]) into vp_v4buf and up with one
+; OSAPI_GFX_BLITD, the window's clip walked. CF=1 the display refused. Keeps
+; AX, BX, CX, DX; the rest is spent
+vp_pdraw:
+    push ax
+    push bx
+    push cx
+    push dx
+    mov [vp_v4ax], ax
+    mov [vp_v4by], bx
+    mov [vp_v4cw], cx
+    mov [vp_v4rl], dx
+    push ds
+    pop es
+    mov di, vp_d565
+    mov ds, [vp_p8seg]
+    xor si, si
+    mov bp, 256
+.t:
+    xor ah, ah                      ; (r & 3Eh) << 10 | g << 5 | b >> 1
+    lodsb
+    and al, 0x3E
+    mov cl, 10
+    shl ax, cl
+    mov dx, ax
+    lodsb
+    xor ah, ah
+    mov cl, 5
+    shl ax, cl
+    or dx, ax
+    lodsb
+    shr al, 1
+    or dl, al
+    mov ax, dx
+    stosw
+    dec bp
+    jnz .t
+    push es
+    pop ds                          ; (DS = the player's again)
+    xor si, si
+.row:
+    cmp word [vp_v4rl], 0
+    je .ok
+    mov cx, [vp_v4cw]
+    mov di, vp_v4buf
+    push si
+    push ds
+    mov ds, [vp_qseg]
+.px:
+    lodsb
+    mov bl, al
+    xor bh, bh
+    shl bx, 1
+    mov ax, [es:bx + vp_d565]
+    stosw
+    loop .px
+    pop ds
+    mov si, vp_v4buf
+    mov cx, [vp_v4cw]
+    mov bp, cx
+    shl bp, 1
+    mov ax, [vp_v4ax]
+    mov bx, [vp_v4by]
+    mov dx, 1
+    call OSAPI_GFX_BLITD
+    pop si
+    jc .no
+    inc word [vp_v4by]
+    dec word [vp_v4rl]
+    add si, [vp_qbw]
+    jmp .row
+.ok:
+    clc
+.no:
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
 
 %ifdef VP_RQ
 ; vp_rqget - DI -> 4 words: 0040:00F0's, through a window in protected mode.
