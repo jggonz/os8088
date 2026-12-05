@@ -262830,6 +262830,54 @@ Everything else follows the origin, as the hosted pages already do:
   after its page name, fetched by `CPG_LINE` (opcode 22, §31.9.4). Every
   other driver page keeps `Settings this driver publishes.`
 
+#### 135.3.2 The chrome is a cached BAND, and a paint draws only its damage
+
+Reported by the owner: *"control panel wide is not using the drag
+cache/saveunder, and it could on any panel except the clock probably."*
+
+**It was not, and the reason was size, not the clock.** The wide face's
+content is 614×389 (616×408) or 758×501 (760×520), which at four planes is
+about 121KB or 191KB of save-under - past `wm_su_take`'s 64,512-byte claim,
+so §11.96's raise cache and §11.96.12's drag cache (which banks through the
+same routine) were refused at every raise and every move, and the panel
+repainted everything. No promise could fix that, so the face does what Paint
+does (§11.96.11): it names its FURNITURE as bands and repaints the rest.
+
+| band | edge | extent | what is in it | banked at 640×480 |
+|---|---|---|---|---:|
+| left | 0 | 121 (`CPW_LW` + 1) | the page list and its rule | ~23KB |
+| top | 2 | 44 (`CPW_HDRH`) | the header strip (and the list's first 44 rows) | ~14KB |
+
+**The status line is not a band**: its free-memory figure moves when another
+program claims memory while the panel is covered, and nothing would redraw
+it. It is one run and three fills.
+
+Three things make it correct:
+
+- **`WF_OWNBG`** (§11.90.1): `cpw_open` writes it into `cp_cls`'s style word
+  before the window is made and `cpw_close` takes it out, so the compact face
+  is born exactly as before. `wm_band` refuses a band without it, because the
+  kernel's white fill would wipe a restored band. The wide face already laid
+  every pixel - the list in spans, the rule, the header's ground, the hosted
+  page's ground right of and under its rect (§135.3), every wide page its own
+  area (§135.3.1), the status band - so the fill it no longer gets was a
+  whole-content double draw on every paint.
+- **The promise on EVERY page.** `cpw_paint` makes it (`wm_flag`,
+  `WFB_SAVEU`) after naming the bands, and `cp_promise` no longer withdraws
+  it for the Date & Time page while `[cp_wide]` is 1: the clock is in the
+  body, which is never banked, so §11.96.1's disqualifier does not reach the
+  part that is. The wallpaper door's withdrawal (§136.12.4) still drops the
+  cache, and the repaint it is followed by makes the promise again.
+- **Each region is drawn only where the damage reaches it.** `cpw_paint` asks
+  `OSAPI_WM_DAMAGE` (§11.90.2), keeps it content-relative in `CPW_W_DMG`, and
+  `cpw_dhit` gates the list with its rule, the header, the page body and the
+  status line separately. A raise from the cache, a move, or a window slid
+  off part of the panel therefore repaints only the regions it uncovered;
+  with no cache (no heap, a band refused) the damage is the whole content
+  and the paint is what it always was. The list is LAID OUT at every paint
+  whatever is drawn, because the clicks read it.
+
+
 ### 135.4 The gate - how the two images call each other
 
 Shipped by S3. Two entries, one each way:

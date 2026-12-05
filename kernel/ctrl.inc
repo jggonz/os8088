@@ -3384,6 +3384,10 @@ cp_promise:
     mov ah, 1                           ; AH = the answer, 1 = promise
     cmp byte [cp_sel], CP_ITIME
     jne .find
+%ifdef KERN_BIG
+    cmp byte [cs:cp_wide], 0            ; ...but the WIDE face banks only its
+    jne .find                           ; chrome, and the clock is in the body
+%endif                                  ; it repaints (SPEC.md 135.3.2)
 .no:
     mov ah, 0                           ; the clock is on the pane: withdraw,
 .find:                                  ; and wm_flag drops the claim with it

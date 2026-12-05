@@ -78,7 +78,10 @@ CPW_W_LIT   equ CPW_W_KEEP + 6  ; db  1 = the armed wide control is DRAWN
                                 ;     pressed: set at its press, followed by
                                 ;     every drag (SPEC.md 13.8.2), 0 at the
                                 ;     release - one gesture, any page
-CPW_W_KEEPN equ 16              ; (9 spare)
+CPW_W_DMG   equ CPW_W_KEEP + 8  ; 4 dw: the rect THIS paint owes, content-
+                                ;     relative, inclusive (cpw_paint's
+                                ;     OSAPI_WM_DAMAGE, read by cpw_dhit)
+CPW_W_KEEPN equ 16              ; (1 spare, +7)
 CPW_W_ICON  equ CPW_W_KEEP + CPW_W_KEEPN    ; +336: the icon staging buffer,
 CPW_WAN     equ 32 + CPW_LMAX * 4 + 96 + CPW_W_PAGEN + CPW_W_KEEPN + CWD_I32_PIX
                                 ; ...one 32x32: 848 bytes in all, the bss tail
@@ -230,6 +233,9 @@ cpw_open:
     mov ax, CPW_W2
     mov dx, CPW_H2
 .sz:
+    mov byte [cp_cls + WC_STYLE], WF_OWNBG  ; the face paints every pixel it
+                                ; has (SPEC.md 135.3.2): no white fill under
+                                ; it, and its chrome may be a cached BAND
     mov [cp_tpl + 4], ax
     mov [cp_tpl + 6], dx
     neg ax                      ; ...centred on the primary
@@ -268,6 +274,7 @@ cpw_close:
     call cpl_free               ; the Wallpaper page's claim (136.7.5)
 %endif
     call cpv_quit               ; a Test... running reverts first (135.9.3)
+    mov byte [cp_cls + WC_STYLE], 0 ; the compact face is filled for (31.1)
     mov word [cp_tpl], CP_TX    ; the compact face's template back, so a
     mov word [cp_tpl + 2], CP_TY ; panel opened next on CGA (or after a
     mov word [cp_tpl + 4], CP_TW ; refusal) is the window SPEC.md 31.1 pins
@@ -341,14 +348,51 @@ cpw_sty2:
     ret
 
 ; -----------------------------------------------------------------------------
-; cpw_paint - CWV_PAINT: the whole window
+; cpw_paint - CWV_PAINT: what the kernel says this paint owes, and no more
 ; in:  SI = the window (gfx lock held). out: nothing
+;
+; THE CHROME IS A CACHED BAND (SPEC.md 135.3.2, 11.96.11). The page list with
+; its rule is the LEFT band and the header strip the TOP one: the furniture a
+; repaint otherwise DRAWS - a 16x16 blit and a name a row, the 32x32 and two
+; lines - while the whole content at four planes is twice what one save-under
+; claim can hold (wm_su_take's 64,512). So a raise or a move puts those back
+; as a blit and hands this paint the content minus them; the status line is
+; not banked, its numbers changing under a covering window.
+;
+; EACH REGION IS DRAWN ONLY WHERE THE DAMAGE REACHES IT (SPEC.md 11.90.2): a
+; window slid off the page body repaints the body and nothing else. The list
+; is laid out whatever it is told, because the clicks read it.
 ; -----------------------------------------------------------------------------
 cpw_paint:
     call cpw_org
     call cpw_big
     jb cpw_small
+    mov bx, si                  ; BX = the window, for the two kernel calls
+    xor ax, ax                  ; AL = 0, the LEFT edge: the list and its rule
+    mov cx, CPW_LW + 1
+    CPWK wm_band
+    mov al, 2                   ; the TOP edge: the header strip (and the
+    mov cx, CPW_HDRH            ; list's first rows, which it spans)
+    CPWK wm_band                ; (CF = 1 refused: whole paints, as before)
+    mov ax, WFB_SAVEU * 256 + 1 ; ...and the promise those bands need, on
+    CPWK wm_flag                ; EVERY page: what changes while covered - the
+                                ; clock, a wallpaper preview - is the body's
+    CPWK wm_damage              ; AX..DX = what this paint owes, SCREEN
+    sub ax, [es:CPW_W_OX]
+    sub cx, [es:CPW_W_OX]
+    sub bx, [es:CPW_W_OY]
+    sub dx, [es:CPW_W_OY]
+    mov [es:CPW_W_DMG], ax
+    mov [es:CPW_W_DMG + 2], bx
+    mov [es:CPW_W_DMG + 4], cx
+    mov [es:CPW_W_DMG + 6], dx
     call cpw_lbuild
+    xor ax, ax                  ; --- the list and the rule right of it
+    xor bx, bx
+    mov cx, CPW_LW
+    call cpw_sty2
+    call cpw_dhit
+    jc .nl
     call cpw_list
     call cpw_sty2               ; the rule between the list and the page
     mov byte [gfx_color], CBLACK
@@ -356,11 +400,57 @@ cpw_paint:
     xor bx, bx
     mov cx, ax
     call cpw_fill
+.nl:
+    mov ax, CPW_PX              ; --- the header strip
+    xor bx, bx
+    mov cx, [es:CPW_W_CW]
+    mov dx, CPW_HDRH - 1
+    call cpw_dhit
+    jc .nh
     mov al, 1
     call cpw_hdr
+.nh:
+    mov ax, CPW_PX              ; --- the page body
+    mov bx, CPW_BY
+    call cpw_sty2
+    call cpw_dhit
+    jc .np
     call cpw_page
+.np:
+    call cpw_sty                ; --- the status line and its rule
+    xchg ax, bx
+    dec bx
+    xor ax, ax
+    mov dx, [es:CPW_W_CH]
+    call cpw_dhit
+    jc .r
     mov al, 1
     jmp cpw_status
+.r:
+    ret
+
+; cpw_dhit - does content rect AX/BX/CX/DX (inclusive) meet this paint's
+; damage? CF = 0 yes. An EMPTY damage (x1 > x2) meets nothing. Keeps all
+cpw_dhit:
+    push si
+    mov si, [es:CPW_W_DMG + 4]  ; SI = the damage's right
+    cmp si, [es:CPW_W_DMG]
+    jl .no                      ; empty: draw nothing at all (11.90.2)
+    cmp ax, si
+    jg .no
+    cmp cx, [es:CPW_W_DMG]
+    jl .no
+    cmp bx, [es:CPW_W_DMG + 6]
+    jg .no
+    cmp dx, [es:CPW_W_DMG + 2]
+    jl .no
+    clc
+    pop si
+    ret
+.no:
+    stc
+    pop si
+    ret
 
 ; cpw_big - CF = 0 the window holds the face; CF = 1 it is in the SMALL state
 ; (cpw_small), where nothing but its line - and the Display page's Keep group
