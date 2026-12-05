@@ -21049,6 +21049,23 @@ SOAK = [
         needs=("bochs",),
         wants=("build/mega.img", "build/megaapps.img", "build/megarun.o88",
                "build/mbr.bin")),
+    Row("megakclaim", "soak", py("tests/megakclaim.py"), 20.0,
+        "SPEC.md 50.6.14: kern_mega's kernel claims go ABOVE 1MB by default, "
+        "not from a list. Bochs at 16MB: opening B: mounts it, and the icon "
+        "harvest's association-cache claim (MEM_K_ASC, never on the old "
+        "mem_hitag list) is stopped at asc_use_x.claimed - its selector's "
+        "base must be at or above 1MB - and the Disk window must still open. "
+        "The failing case is the arm restricted to cache levels (BH > "
+        "MEM_PG_MAX to .low): the claim reads conventional. 20s is 9 measured",
+        needs=("bochs",),
+        wants=("build/mega.img", "build/megaapps.img")),
+    Row("megakclaim1m", "soak",
+        ["env", "OS88_BOCHS_MEGS=1"] + py("tests/megakclaim.py"), 20.0,
+        "SPEC.md 50.6.14 at 1MB: no pool, so the same claim is CONVENTIONAL "
+        "(the heap's answer to the pool's refusal) and B:'s Disk window "
+        "still opens. 20s is 10 measured",
+        needs=("bochs",),
+        wants=("build/mega.img", "build/megaapps.img")),
     Row("megamodcache", "soak", py("tests/megamodcache.py"), 140.0,
         "SPEC.md 2.8.3.3: kern_mega KEEPS a dropped module - the pool pair "
         "above 1MB mod_hi put it in, its mx_tab block MX_FPURGE with the "

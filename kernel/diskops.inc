@@ -519,8 +519,8 @@ clo_plan:
     mov ax, 640
 .try:
     mov di, ax                  ; DI = what we are asking for
-    mov bx, MEM_K_CLONE
-    call COLD_SEG:mmf_mem_claim ; DX = the base segment
+    mov bx, MEM_K_CLONE         ; CONVENTIONAL (SPEC.md 50.6.14): clo_kpara
+    call COLD_SEG:mmf_mem_claim_lo ; DX = the base segment
     jnc .got
     mov ax, di
     shr ax, 1                   ; ...and half of it, down to the floor
@@ -3257,7 +3257,7 @@ clo_mount:
     mov bx, MEM_K_IMG
 %ifdef KERN_MEGA
     CLO_KCALL mem_claim_x       ; ...on kern_mega ABOVE 1MB in protected mode
-%else                           ; (mem_hitag, KERN-MEGA-PLAN 14.121), every
+%else                           ; (SPEC.md 50.6.14, KERN-MEGA-PLAN 14.121), every
     CLO_KCALL mem_claim_hi_x    ; DX = the claim, top-down, pinned until .marked
 %endif                          ; use being a segment load
     pop di                      ; DI = the attribute word

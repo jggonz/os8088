@@ -10476,7 +10476,7 @@ and `hb_ask` refuses a different adapter kind or memory size.
 (docs/plans/KERN-MEGA-PLAN.md 14.120). `font_init` runs in real mode before
 `mega_enter`, so the claim is made exactly as above - and then
 `mem_hicaches_f`, which already moves the icon store, copies it into a 1KB
-pool block under a selector of its own (`mega_hugekf`, tag `MEM_K_FONT`,
+pool block under a selector of its own (`mega_claimkf`, tag `MEM_K_FONT`,
 pinned in the pool and moved by its compactor like any block there), swaps
 `[font_seg]` with interrupts off and frees the low claim. Every use of the
 table is a segment-register load, so nothing else changes; a ROM pointer or
@@ -27752,9 +27752,9 @@ as it did before.
 conventional heap only when the pool refuses - and either way it is the
 HUGE claim.** There is no claimer of the cache's own. `wm_su_take` calls
 `mem_claim` as every raise cache always has, and `mem_claim_x`'s kern_mega
-arm (KERN-MEGA-PLAN item 84, every `mem_hitag` tag) asks `OSAPI_MEM_HUGE`'s
-claim through its KERNEL entry, `mega_hugekf`: `mega_hugef`'s body with the
-owner the kernel (`MX_KOWN`) instead of the calling package, the tag's purge
+arm (every kernel tag since §50.6.14; KERN-MEGA-PLAN item 84's list until
+then) asks the pool's one claim, `mega_claimf`, through the kernel's
+spelling `mega_claimkf`: the owner the kernel (`MX_KOWN`), the tag's purge
 level as its rank in the pool's shed, and the tag kept - `MX_FPURGE` with
 the tag in `MX_AUX` (§107's rule), so `mx_shedf` takes it back like any
 cache above 1MB, after `mem_pg_forget` has cleared `wm_su_segs`. Past 64KB
@@ -27770,19 +27770,19 @@ conventional arm - makes it a run too, freed and rebased with the claim
 goes back and the window draws. So `wm_su_bes` knows one shape: a step of 8
 in protected mode, `1000h` paragraphs in real mode.
 
-`mega_hugekf` is also the read-ahead store's door (`dsk_rah_wanthi`) and
+The same entry is the read-ahead store's door (`dsk_rah_wanthi`) and
 `mem_hicaches_f`'s, so `mega_hiclaim` - the kernel's one-selector pool claim,
-a claimer of its own beside the huge one - is gone. On the way to one claim
-on kern_mega, with conventional-only as its parameter for what really needs
-it, this is a step: the kernel's caches and the packages' huge claims are
-one body with two owners.
+a claimer of its own beside the huge one - is gone. That was the first step
+to one claim on kern_mega with conventional-only as its parameter; §50.6.14
+took the rest: every pool claim is `mega_claimf`, and every kernel claim the
+pool's first.
 
 **Cost, measured as routine spans (`tools/os88rdiff.py kernel`): `.text`
 +36 on kern_big, +48 on kern_small, +48 on kern_mega**, all resident - the
 walk, `wm_su_b0`, `wm_su_band`, `wm_su_bes` and one more cell, against
 `wm_su_bytes`, `wm_su_scrset` and the two fragment loops they replace.
 kern_mega's `.text` is kern_big's plus `wm_su_bes`'s step; above 1MB, where
-kern_mega spends no conventional byte, `.cold` is +94 (`mega_hugekf`, the
+kern_mega spends no conventional byte, `.cold` is +94 (`mega_hugekf` as it was then, the
 arm's conventional run and its callers' KB) and `.mega` -112 (`mega_hiclaim`
 gone). Two of those bytes keep every routine after them at its parity on a
 286's 16-bit bus: a three-byte `mov bx, 0` in the arm and a `nop` where
@@ -45705,7 +45705,7 @@ restored), and DISKOPS.DRV from the claim to the mount's end, and from an
 unmount's first read to the free.
 
 **On kern_mega in protected mode the table is ABOVE 1MB** (docs/plans/
-KERN-MEGA-PLAN.md 14.121): `MEM_K_IMG` is on `mem_hitag`'s list and the mount
+KERN-MEGA-PLAN.md 14.121): `MEM_K_IMG` is a kernel tag (§50.6.14) and the mount
 claims through `mem_claim_x`, whose kern_mega arm takes a pool block under a
 selector of its own - every use of the table is a segment load, and a
 selector below or above 1MB reads the same. Nothing moves a pool block's
@@ -64223,7 +64223,7 @@ package hands over is copied in whole and two bytes of it fixed up.
 - **On kern_mega it lives ABOVE 1MB** (docs/plans/KERN-MEGA-PLAN.md 14.121):
   the boot overlay reads SYSTEM.CFG into it in real mode, before the switch,
   and `mem_hicaches_f` then moves it into a pool block of its size and frees
-  the low claim; `MEM_K_SC` is on `mem_hitag`'s list, so a table made after
+  the low claim; `MEM_K_SC` is a kernel tag (§50.6.14), so a table made after
   the switch is claimed there, and `mem_regrow` resizes it in the pool
   (`mega_kregrowf`, the selector kept). Every use is a segment load.
 
@@ -105970,8 +105970,8 @@ elsewhere: correct, but it could hold 128KB to find 32KB and refuse on a
 machine that had the room the whole time.
 
 **On kern_mega in protected mode, an `OS88_HIGHMEM` package's claim of 64KB or
-less WITH A HEAD is a POOL block** (KERN-MEGA-PLAN 14.160), where `mega_claimhf`
-puts its plain claims: `mega_claimdf` hands `mx_alloc` the head, which places
+less WITH A HEAD is a POOL block** (KERN-MEGA-PLAN 14.160), where `mega_claimf`
+puts its plain claims: its `MCL_DMA` shape (§50.6.14) hands `mx_alloc` the head, which places
 the block FROM THE POOL'S FLOOR UP (§50.6.10's one exception, KERN-MEGA-PLAN
 14.166) - a candidate whose head would straddle goes UP to the next page's
 floor - and the block is all below 16MB because the pool is
@@ -106045,7 +106045,7 @@ consecutive LDT selectors (owner's answers 6 and 7, docs/plans/KERN-MEGA-PLAN.md
 14.1 - an addition, not a break, so nothing built before changes).
 
 On kern_mega in protected mode, for a package whose header says
-`OS88_HIGHMEM` (its claims may be selectors), `mega_hugef` takes ONE pool
+`OS88_HIGHMEM` (its claims may be selectors), `mega_claimf` (`MCL_RUN`, §50.6.14) takes ONE pool
 block of the whole size and fills a run of free LDT entries over it: entry i
 has base = the block's + i x 64KB and limit 64KB - 1, the last one's limit
 being the claim's own end, so a program that walks past its claim faults
@@ -106409,7 +106409,7 @@ from the top either way.
 
 **On kern_mega it offers the pool first, as the KB doors do.** An
 `OS88_HIGHMEM` package's claim of 64KB or less with no DMA head goes to
-`mega_claimhf` above 1MB where it can, granted as the KB that covers it - the
+`mega_claimf` (§50.6.14) above 1MB where it can, granted as the KB that covers it - the
 pool counts in KB, and conventional memory is what the granule is for - and a
 regrow of a pool block goes to `OSAPI_MEM_REGROW`'s own arm. Every claim the
 pool declines takes the paragraph door, so the arm only adds the pool and
@@ -107643,14 +107643,15 @@ changed is only which of the two happens first.
 #### 50.6.8 kern_mega: a cache ABOVE 1MB is purgeable too (KERN-MEGA-MEMORY-PLAN MC1)
 
 On kern_mega the kernel's caches go to the extended pool when it has room
-(`mem_hitag`'s list, docs/plans/KERN-MEGA-PLAN.md item 84; the directory
+(every kernel claim since §50.6.14 - `mem_hitag`'s list, docs/plans/KERN-MEGA-PLAN.md item 84, until then; the directory
 read-ahead store, item 32). A pool block has no `mem_tab` record, so until
 this section none of them was ever shed: a program's claim could be refused
 with caches standing that kern_big would have dropped, and the Task Manager
 billed them to System. Now the pool follows §50.6.4 exactly:
 
-- **The tag is kept.** `mega_hugekf`, the huge claim's kernel entry (§11.96.19;
-  `mega_hiclaim` until then), takes the claim's tag in BX (every caller passes
+- **The tag is kept.** `mega_claimkf`, the kernel's spelling of the pool's
+  one claim (§50.6.14; `mega_hugekf` in §11.96.19, `mega_hiclaim` before
+  that), takes the claim's tag in BX (every caller passes
   one: `mem_claim_x`'s kern_mega arm, `mem_hicaches_f`'s icon store,
   `dsk_rah_wanthi`'s read-ahead store as `MEM_P_DIRW`). A purgeable tag
   marks the `mx_tab` entry `MX_FPURGE` with the tag in `MX_AUX`, a word added
@@ -108447,6 +108448,106 @@ moved up, the image 5, and LOW's 12 are bss. `.cold` is 21,136 now, the last
 byte of its paragraph. Every other kernel: every routine the same.
 `tests/unit/t_hotpar.py`: the shift in front of `dsk_xfer` is even, and the
 parity pad 50.6.13.1 had taken out stays out.
+
+#### 50.6.14 kern_mega: ONE claim body, and a conventional door for what must be below 1MB
+
+**The goal** (the owner, 2026-12-05): *one memory claiming function on
+kern_mega, taking an "only give me conventional RAM" parameter as a fallback
+for the very few things that really do need conventional memory.* Until this
+section kern_mega had a pool claimer per caller - `mega_claimhf` (a
+program's claim of 64KB or less), `mega_claimdf` (the same with a DMA head),
+`mega_hugef` (`OSAPI_MEM_HUGE`), `mega_hugekf` (the kernel's caches),
+`mega_hiclaim2` (a module's code pair) and the pair `mega_imghif` and
+`mega_imghuge` each made for an image - six bodies that each took the
+schedule lock, called `mx_alloc`, made selectors and set flags their own way.
+And the kernel's own claims went ABOVE 1MB only from a list (`mem_hitag`):
+anything not on it was conventional whether it needed to be or not.
+
+**`mega_claimf` is the pool's one claim** (`.cold`, far). In: AX = KB
+(1..65535); DH = the OWNER - 0 for the caller ES names (`mega_ownerf`: an
+`OS88_HIGHMEM` package's 0A0h | slot, an `OS88_DRV_HICLAIM` driver's
+0C0h | row; anything else refused) or that owner byte itself (`MX_KOWN`,
+`MX_KDRV`, 80h | slot for a region); DL = the SHAPE; BX = the ask - a
+caller's window step (8000h, 4000h) for an ES owner, the claim's `MEM_*` tag
+for `MX_KOWN` (its shed rank, and a purgeable one kept in `MX_AUX` with
+`MX_FPURGE`, §50.6.8), 0 otherwise; CX = the shape's operand. Out: CF = 0
+and DX = the selector; CF = 1 nothing taken. Every other register is kept.
+
+| DL | the shape | DX | who asks |
+|---|---|---|---|
+| 0 | one selector over the block, up to 64KB; past 64KB a run, `MX_FHUGE` - for a named owner only (an ES owner's plain claim is 64KB at most) | the selector, or the run's first | `OSAPI_MEM_P` (0, ES), `mem_hiclaims` (a driver), every kernel claim (`MX_KOWN`) |
+| `MCL_RUN` (1) | a run of 64KB windows at BX's step, `MX_FHUGE` at any size (`MX_FH32`, `MX_FH16` for the 32KB and 16KB steps, BX = 0 back when one was asked) | the run's first | `OSAPI_MEM_HUGE` |
+| `MCL_CODE` (2) | a code/data PAIR over the block's first CX + 1 bytes; `MX_SEL` stays 0, the pair being its holder's to free | the DATA half (the code half is DX - 8) | a module (`mega_modhif`), a program's region or a driver's image (`mega_imghif`, `mega_imghuge`) |
+| `MCL_DMA` (4) | as 0, with a head of CX KB (1..64) inside one 64KB page, born pinned (`MX_FDMA`) | the selector | `OSAPI_MEM_P`'s `MEMP_DMAPOOL` - a program's, never a driver's |
+
+The ES owner's rules are the ones `mega_claimhf` and `mega_hugef` had, so no
+program sees a difference: `OS88_HIGHMEM` (or `OS88_DRV_HICLAIM`) is still
+the program's own statement that its claims may be selectors above 1MB,
+`MEMP_CONV` still keeps a claim conventional (§50.3.7), and a program
+without the bit is conventional throughout - its own "conventional only",
+said once in its header. `mega_claimkf` is the kernel's spelling (DH =
+`MX_KOWN`, DL = 0) and falls into the body; `mega_ldt_alloc2f` is the pair's
+far door into `.mega`.
+
+What is NOT a claim and stays as it is: a block MOVED rather than claimed -
+`mega_claimregrowf`'s new block, `mega_drvup` taking a lent driver back up -
+the bridge's pool piece (`mega_hugebf`, whose run continues into a
+conventional piece and so cannot be made by itself), and the two raw
+reservations nothing addresses through a selector: the DOS trip's park and
+arena (`mega_dosclaimf`) and the huge read's seam fallback
+(`dskw_hzseam`). Each calls `mx_alloc` directly.
+
+**The kernel's claims go ABOVE 1MB by default.** `mem_claim_x`'s
+protected-mode arm takes the pool for every claim whose BX is a KERNEL tag
+(BH >= `MEM_PG_MIN`: the `MEM_P_*` cache levels and `MEM_K_*`'s FFh),
+conventional only when the pool refuses - and past 64KB still a run there
+(`mega_hugec`, §11.96.19). An owner word (an instance slot, a caller's
+segment) is not a tag and stays conventional, as it always was; the paragraph
+door `mem_claimp_x` asks the same arm. `mem_free_x` and `mem_regrow` answer a
+pool selector under any kernel tag, where they answered `mem_hitag`'s list.
+`mem_hitag` is deleted: the list it was is now the default, and the census
+that wrote it (KERN-MEGA-PLAN item 84) is inverted into a list of the claims
+that must stay below 1MB, each saying why at its site:
+
+| door | the claims | why conventional |
+|---|---|---|
+| `mem_claim_lo_x`, `mem_claimp_lo_x`, `mmf_mem_claim_lo` (new: the arm skipped) | `MEM_K_CLONE`, `MEM_K_CMPR` (`clo_kpara`: the module's arithmetic is on the REAL paragraph, and a pool claim was given back and refused), `MEM_K_MOD`'s four-track buffer (DMA-page arithmetic), `MEM_K_HIB` (HIBER.DRV's four claims: the 32KB bounce is page-safe by contract, and the resume's and the DOS trip's lists cross a switch to real mode - kept below 1MB as they always were, not audited one by one), `MEM_K_DRV` (`mega_drvlow`: a driver brought DOWN), `MEM_K_SEAM` (conventional first by design: the BIOS reads straight in; its own fallback is the pool), `MEM_P_DIRW`'s claim at the mount (the store goes up through `dsk_rah_wanthi`, which takes its landing with it) | as each says |
+| `mem_claim_hi_x`, `mem_claimp_hi_x` (top-down) | images that are or may become a CS in real mode: a driver, a program's region, a module before `mod_hi` copies it up, the option-ROM font copy, the descriptor tables | a real-mode CS |
+| `mem_claimp_dma_x`, `MEMP_CONV` with a head | the read-ahead's landing (`MEM_P_RAHB`), the copy engine's page-safe buffer, a driver's DMA ring | the 8237 or a reflected `int 13h` writes it |
+| `mmf_mem_claim_own` | the conventional half of a program's `OSAPI_MEM_HUGE` | the pool refused it |
+
+On kern_big, kern_small and kern_mega in real mode the three new doors ARE
+the old ones (`equ`), so no other kernel changes a byte.
+
+**Freeing a pair, and a double free removed.** `mega_hifree` frees the
+block (`mx_free`, whose `mx_unsel` gives back `MX_SEL`'s selectors) and then
+BOTH halves of a pair - `MX_SEL` is 0 for one. It used to free the selector
+it was handed a second time after `mx_unsel` had freed it, which since
+§11.96.19 named an entry another task could have been given in between.
+
+**Cost, measured as routine spans (`tools/os88rdiff.py kernel`):** kern_big
+and kern_small byte-identical. kern_mega `.text` +0, `.cold` -88 and `.mega`
+-52 (-64 with the alignment after `fsx_rupf`): `mega_claimf` and its
+spelling are 289 bytes where `mega_hugef`, `mega_hugekf`, `mega_claimhf` and
+`mega_claimdf` were 331, `mem_hitag`'s 63 are gone, and `mega_hiclaim2`'s 52
+paid for the pair's door and `mega_modhif`'s own KB. All of it is above 1MB
+once the switch has run, so not a conventional byte either way. Two bytes
+are parity: a `nop` where `mem_hitag` stood, and `osapi_mem_p`'s `cwd` for an
+`xor dx, dx`, so every `.cold` and `.mega` routine after them keeps its
+shift even on a 286's 16-bit bus; and `dws_commit`'s `jz .none` is `short`
+by name, its target an `equ` exactly 126 bytes on that NASM's passes once
+settled long with nothing between having moved.
+
+**The rows.** `megakclaim` (Bochs, 16MB) stops the guest at
+`asc_use_x.claimed` - the association cache's claim, made at B:'s mount by
+the icon harvest and never on the old list - and requires its selector's
+base above 1MB, then the Disk window open; red with the arm restricted to
+cache levels. `megakclaim1m` is the same at 1MB, where it is conventional.
+The shapes are every pool claim's rows: `megahuge` and `mega-bigsave`
+(`MCL_RUN` and the kernel's run), `megashed` and `megamodcache` (a module's
+pair, shed and kept), `mega-pkgmax` and the `OS88_HIGH` packages' rows (a
+region's pair), `mega-dosxmsq`, `x3mega` and the `OS88_HIGHMEM` ports (a
+program's one selector and its DMA head).
 
 ## 51. driver.inc — loadable drivers
 

@@ -2261,7 +2261,7 @@ hbm_hsave:
     shr ax, cl                  ; AX = KB
     pop cx
     mov bx, MEM_K_HIB
-    mov bp, mem_claim_x
+    mov bp, mem_claim_lo_x      ; CONVENTIONAL, as it always was (50.6.14)
     call hbm_cb                 ; DX = its segment
     mov bx, dx
     pop ax
@@ -2892,7 +2892,7 @@ hbm_res:
     push bx
     call hbm_xcap               ; 2. sized for THIS volume, not the worst one
     mov bx, MEM_K_HIB
-    mov bp, mem_claim_x
+    mov bp, mem_claim_lo_x      ; CONVENTIONAL, as it always was (50.6.14)
     call hbm_cb          ; DX = its segment
     pop ax
     jc .fail
@@ -3227,7 +3227,7 @@ hbm_dosrun:
     jc .b4
     call hbm_xcap               ; a claim big enough for the worst case
     mov bx, MEM_K_HIB
-    mov bp, mem_claim_x
+    mov bp, mem_claim_lo_x      ; CONVENTIONAL, as it always was (50.6.14)
     call hbm_cb                 ; DX = its segment
     jc .b5
     mov [hb_xseg], dx
@@ -4387,7 +4387,7 @@ hbm_xsum:
 hbm_xbounce:
     mov ax, HBX_KB
     mov bx, MEM_K_HIB
-    mov bp, mem_claim_x
+    mov bp, mem_claim_lo_x      ; CONVENTIONAL, as it always was (50.6.14)
     call hbm_cb                 ; DX = its segment
     jc .out
     mov es, dx
