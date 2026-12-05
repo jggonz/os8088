@@ -1731,6 +1731,15 @@ gfx_ls_box:
 
 
 
+%ifndef VID_EXT
+; gfx_blit4's EMPTY-BLOCK exit (below): its `jz`s reach this backward in two
+; bytes, where .out, 700 bytes down, needs the five-byte jump-over form - and
+; a jump-over is 16 clocks on the path that does NOT jump, which is every
+; non-empty blit. The empty block pays a jmp more instead
+vga_b4out:
+    jmp gfx_blit4.out
+%endif
+
 ; -----------------------------------------------------------------------------
 ; SPEC.md 5.6's LINE FAMILY WAS HERE, and SPEC.md 5.12.7 took it out.
 ;
@@ -1912,13 +1921,16 @@ gfx_blitd:
                                 ; than carry a `stc / ret` each (kernel size
                                 ; pass 21: -4 on kern_small)
 
+%ifdef VID_EXT
 ; gfx_blit4's EMPTY-BLOCK exit (below): its `jz`s reach this backward in two
 ; bytes, where .out, 700 bytes down, needs the five-byte jump-over form - and
 ; a jump-over is 16 clocks on the path that does NOT jump, which is every
 ; non-empty blit. The empty block pays a jmp more instead. RIGHT ABOVE the
-; entry since SPEC.md 120.22 grew gfx_blitd past a rel8 of it
+; entry on a kernel with gfx_blitd's body, since SPEC.md 120.22 grew it past
+; a rel8 of the old place (kept there on kern_small, byte for byte)
 vga_b4out:
     jmp gfx_blit4.out
+%endif
 
 gfx_blit4:
     KFZ 25                      ; a packed-4bpp block (SPEC.md 5.4)
