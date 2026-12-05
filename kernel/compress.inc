@@ -161,20 +161,31 @@ section .modl                   ; the cloner's image (SPEC.md 2.8, 18.99) -
 ; not beside cmz_buf, whose sentences are written in place: ES or DS = a selector
 ; over the REAL paragraph in AX through scratch slot <slot>, mega_kaimf's
 ; answer. Each row sets DI to its slot and joins its register's tail; DI and
-; FLAGS kept (mega_kaimf keeps FLAGS), AX clobbered - the site saves it.
+; FLAGS kept (mega_kaimf keeps FLAGS). THE SITE PUSHES A WORD FIRST - its own
+; AX - and the tail hands it back in AX and drops it (`ret 2`), so a site
+; spends no `pop ax` (kern_mega size pass 3; a site whose AX is dead pushes
+; it all the same, and one that pushed it earlier for its own reasons, with
+; nothing pushed since, lets the helper's `ret 2` be that pop).
 ; KSG_ROW is kernel.asm's, beside KSEG
+ksg_es_MEGA_SEL_K0:             ; STKBALANCE-NET: -1 (ret 2)
     KSG_ROW es, MEGA_SEL_K0
+ksg_es_MEGA_SEL_K1:             ; STKBALANCE-NET: -1 (ret 2)
     KSG_ROW es, MEGA_SEL_K1
+ksg_es_MEGA_SEL_K3:             ; STKBALANCE-NET: -1 (ret 2)
     KSG_ROW es, MEGA_SEL_K3
+ksg_es_MEGA_SEL_K4:             ; STKBALANCE-NET: -1 (ret 2)
     KSG_ROW es, MEGA_SEL_K4
-ksg_es_MEGA_SEL_K5:
+ksg_es_MEGA_SEL_K5:             ; STKBALANCE-NET: -1 (ret 2)
     push di
     mov di, MEGA_SEL_K5
 .go:
     call COLD_SEG:mega_kaimf
     mov es, ax
+ksg_tail:                       ; SS:SP -> DI, the return, the site's AX
+    mov di, sp
+    mov ax, [ss:di+4]           ; (mov, pop and ret write no flag)
     pop di
-    ret
+    ret 2
 ; KSEGD's doors (diskops.inc): one `KSEG es, src, slot` each, for a src
 ; loaded at three sites or more. AX, DI and FLAGS kept
 ksg_es_clo:                     ; KSEG es, [clo_seg], MEGA_SEL_K4
@@ -185,32 +196,31 @@ ksg_es_cmzb:                    ; KSEG es, [cs:cmz_b], MEGA_SEL_K4
     push ax
     mov ax, [cs:cmz_b]
 ksg_es_k4d:
-    call ksg_es_MEGA_SEL_K4
-    pop ax
+    call ksg_es_MEGA_SEL_K4     ; (AX back: its `ret 2`)
     ret
 ksg_es_jwin:                    ; KSEG es, [cs:cmz_jwin], MEGA_SEL_K0
     push ax
     mov ax, [cs:cmz_jwin]
     call ksg_es_MEGA_SEL_K0
-    pop ax
     ret
 ksg_es_cmzo:                    ; KSEG es, [cs:cmz_o], MEGA_SEL_K1
     push ax
     mov ax, [cs:cmz_o]
     call ksg_es_MEGA_SEL_K1
-    pop ax
     ret
+ksg_ds_MEGA_SEL_K0:             ; STKBALANCE-NET: -1 (ret 2)
     KSG_ROW ds, MEGA_SEL_K0
+ksg_ds_MEGA_SEL_K1:             ; STKBALANCE-NET: -1 (ret 2)
     KSG_ROW ds, MEGA_SEL_K1
+ksg_ds_MEGA_SEL_K4:             ; STKBALANCE-NET: -1 (ret 2)
     KSG_ROW ds, MEGA_SEL_K4
-ksg_ds_MEGA_SEL_K5:
+ksg_ds_MEGA_SEL_K5:             ; STKBALANCE-NET: -1 (ret 2)
     push di
     mov di, MEGA_SEL_K5
 .go:
     call COLD_SEG:mega_kaimf
     mov ds, ax
-    pop di
-    ret
+    jmp short ksg_tail
 %endif
 
 %ifndef NOCURDISK
@@ -707,8 +717,7 @@ cmz_tio:
     mov ax, es                  ; through MEGA_SEL_K3, the output's own K1
     KPARA                       ; coming back off the stack unmoved
     sub ax, 8
-    KSEGX es, MEGA_SEL_K3       ; (AX: the pop below)
-    pop ax
+    call ksg_es_MEGA_SEL_K3     ; (its `ret 2` is the push's pop)
 %else
     mov si, es
     dec si
@@ -780,7 +789,7 @@ cmz_move:
     jcxz .d
     mov ax, si
     call .norm
-    KSEGX ds, MEGA_SEL_K0       ; (AX: two lines down)
+    KSEG ds, ax, MEGA_SEL_K0
     mov si, dx
     mov ax, es
     push ds
@@ -788,7 +797,7 @@ cmz_move:
     mov ax, di
     call .norm
     pop ds
-    KSEGX es, MEGA_SEL_K1       ; (AX: two lines down)
+    KSEG es, ax, MEGA_SEL_K1
     mov di, dx
     mov ax, cx
     cmp ax, 0x8000
@@ -968,11 +977,10 @@ cmz_oslide:
 %ifdef KERN_MEGA
     push ax                     ; kern_mega: ES:-8 as a granule back, 120 on,
     KPARA                       ; through MEGA_SEL_K3 - and K1 itself back
-    sub ax, 8                   ; off the stack, never re-aimed
-    KSEGX es, MEGA_SEL_K3       ; (AX: the pop below)
+    sub ax, 8                   ; off the stack, never re-aimed (the
+    call ksg_es_MEGA_SEL_K3     ; helper's `ret 2` is the push's pop)
     mov di, 120
     rep movsb
-    pop ax
 %else
     dec ax
     mov es, ax
@@ -2656,15 +2664,15 @@ cmz_jloop:
     jne .dec
     push ds                     ; STORED: copied into the output block and
     push es                     ; written from there, NOT out of the window -
-    KSEGX ds, MEGA_SEL_K0       ; a record starts anywhere in the window, and a
+    KSEG ds, ax, MEGA_SEL_K0    ; a record starts anywhere in the window, and a
     KSEGD es, [cs:cmz_o], MEGA_SEL_K1, ksg_es_cmzo ; write is DMA from a 512-aligned base or it
     xor di, di                  ; can straddle a 64KB page (CMZ_JHP's note).
     mov cx, [cs:cmz_jnn]        ; 32KB of rep movsb is ~0.1s against the
     cld                         ; floppy's seconds
     rep movsb
     pop es
-    pop ds                      ; (AX, which KSEGX spent, is next written by
-    jmp short .out              ; .out's cmz_jsum, which reads none)
+    pop ds
+    jmp short .out
 .bad:                           ; HERE, in the middle of the eleven jumps to
     jmp cmz_jbad                ; it, so every one of them is a short jcc
 .dec:

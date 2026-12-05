@@ -492,7 +492,7 @@ mega_strcal:
     ; returns by iret to the label AX named, past the probe
     pop bp                          ; (the error code)
     mov bp, sp
-    xchg ax, [ss:bp]                ; AX = the IP the CPU saved; the iret
+    xchg ax, [bp]                   ; AX = the IP the CPU saved; the iret
     sub ax, dx                      ; resumes at the label instead. How far
     mov [bx+3], al                  ; past the probe's first byte the CPU put
                                     ; IP: 0 is the prefix, as the manual says.

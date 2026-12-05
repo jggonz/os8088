@@ -312,7 +312,7 @@ mega_dosclaimf:
     mov word [mega_mxflr], MEGA_HMA_KB ; THE HMA IS kern_dos's FOR THE TRIP
     mov bp, MEGA_HMA_KB             ; (MC4): neither claim may land in it,
     MXT_ES                          ; and what stands there now is saved
-    mov si, mx_tab                  ; with the park - 64KB more of it.
+    mov si, mx_tab_end - MX_BLKSZ   ; with the park - 64KB more of it.
 .hma:                               ; Nothing new can stand there before
     mov ax, [es:si+MX_KB]           ; the snapshot: the floor keeps every
     or ax, ax                       ; placement and pack above it. BP = the
@@ -327,10 +327,9 @@ mega_dosclaimf:
 .hme:
     sub ax, bx
     sub bp, ax
-.hman:
-    add si, MX_BLKSZ
-    cmp si, mx_tab_end
-    jb .hma
+.hman:                              ; (a sum: the order is free, so the walk
+    sub si, MX_BLKSZ                ; runs down to SI = 0, mx_tab less one
+    jnz .hma                        ; entry - kern_mega size pass 3)
     cmp bp, MEGA_HMA_KB             ; ANY block in it (each takes a KB at
     sbb ax, ax                      ; least) is the HMA's save: 64KB, else 0
     and ax, MEGA_HMA_KB
@@ -1151,6 +1150,10 @@ mega_dpdst:
     xor dx, dx
 mega_dpdstx:
     call mega_dpbx
+; mega_xdstset - DX:AX -> [mega_xdst], mx_lcopy's destination: mega_xsrcset's
+; twin, for the sites in mega.inc that stored it by hand, and mega_dpdstx's
+; tail (kern_mega size pass 3). Clobbers nothing, FLAGS included
+mega_xdstset:
     mov [mega_xdst], ax
     mov [mega_xdst+2], dx
     ret
@@ -2004,24 +2007,26 @@ mega_wrprobe:
     cmp byte [cpu_tier], CPU_286
     jae .try
     retf
-.try:
+.o:                                 ; (.out, for the eight refusals below: a
+    jmp .out                        ; short jump each, where .out at the end
+.try:                               ; cost five - kern_mega size pass 3)
     pusha                           ; (BP with the rest)
     push es
     mov bp, sp
     sub sp, 64                      ; [bp-48] int 15h AH=87h's descriptors,
                                     ; [bp-64] 16 bytes of buffer
     call COLD_SEG:mega_layoutf      ; WHERE THIS MACHINE'S TABLES GO, which is
-    jc .out                         ; where the parked session put them - a
+    jc .o                           ; where the parked session put them - a
     mov ax, [mega_tbllin]           ; pure function of the BIOS's answer
     mov dx, [mega_tbllin+2]         ; (KERN-MEGA-MEMORY-PLAN MC2); none above
     mov cx, 4                       ; 1MB, no park. The anchor: GDT entry 0
     xor bx, bx                      ; BL = 0: read
     call .mv
-    jc .out
+    jc .o
     cmp word [bp-64], MPK_ANCHOR1
-    jne .out
+    jne .o
     cmp word [bp-62], MPK_ANCHOR2
-    jne .out
+    jne .o
     mov si, [bp-60]                 ; SI:DI = the park
     mov di, [bp-58]
     push di
@@ -2041,15 +2046,15 @@ mega_wrprobe:
     mov ax, MPK_MAGIC               ; the header's magic
     mov cx, 2
     call .mvp
-    jc .out
+    jc .o
     cmp word [bp-64], 'PA'
-    jne .out
+    jne .o
     cmp word [bp-62], 'RK'
-    jne .out
+    jne .o
     mov ax, MPK_C_PSUM              ; ...and the sum and the KB for the stub's
     mov cx, 3                       ; check, which after a reset nothing but
     call .mvp                       ; the header itself still holds
-    jc .out
+    jc .o
 %ifdef MEGA_E9
     push si                         ; on port E9, as the kernel's other lines
     mov si, .said

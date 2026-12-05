@@ -1650,7 +1650,7 @@ hbm_root:
 ; -----------------------------------------------------------------------------
 %ifdef KERN_MEGA
 ; hbm_pses_x - ES = a window at the PHYSICAL paragraph CX: the kernel's
-; MEGA_SEL_XA re-aimed (mega_xdesc), since MC7.4 leaves no selector equal to
+; MEGA_SEL_XA re-aimed (mega_xdescf), since MC7.4 leaves no selector equal to
 ; a conventional paragraph. hbm_psum's, a line at a time - the hibernate's
 ; and the resume's sum, never a hot path. Every register but ES kept
 hbm_pses_x:
@@ -1956,31 +1956,6 @@ hbm_arm:
     pop ax
     ret
 
-; -----------------------------------------------------------------------------
-; hbm_perform - a posted request, spent with nothing held (SPEC.md 87.4/87.5)
-; in:  AL = UI_RBQ_HIBER / UI_RBQ_RESUME / UI_RBQ_ASK; UI task, no lock
-; out: nothing; returns only from a refusal, a discard, or the question
-;
-; [hb_sp] is this routine's entry SP - the word under it is the return into
-; modh_e_perform - and it is the frame hbm_wake comes back to after a
-; resume, and the one every exit below returns through.
-; -----------------------------------------------------------------------------
-hbm_perform:
-    ; STKBALANCE-OK: enters the resume stub by pushing HS_CODE:0 and `retf`
-    ; into it (SPEC.md 87.5) - a far jump spelled as a return, on purpose, so
-    ; the static walk sees a ret two words deep. Nothing returns here.
-    mov [hb_sp], sp
-    cld
-    cmp al, UI_RBQ_HIBER
-    je hbm_hib
-    cmp al, UI_RBQ_RESUME
-    je hbm_res
-    cmp al, UI_RBQ_DOSRUN
-    je hbm_dosrun
-    cmp al, HB_P_RESUME         ; ...and OSAPI_DRV_SUSPEND's two (SPEC.md
-    jae hbm_drvsusp             ; 51.11), carried by this entry so the module
-    jmp hbm_ask                 ; gains no eighth
-
 ; --- hbm_hib: write the image and stop (SPEC.md 87.4) ------------------------
 ; -----------------------------------------------------------------------------
 ; hbm_wrimg - THE IMAGE AND ITS POINTER, and nothing after them (87.4 steps 1-6)
@@ -2019,6 +1994,7 @@ hbm_wrimg:
     cmp word [ser_row], 0xffff
     je .serialclear
     mov si, hbm_s_serial
+.tnos:                          ; (a short hop to it - kern_mega size pass 3)
     jmp .nos                   ; unwind the same locks and suspended drivers
 .serialclear:
     call hbm_root               ; 3. the root of the disk the boot picked:
@@ -2033,7 +2009,7 @@ hbm_wrimg:
 %ifdef HMA_DRV
     call hbm_hsave              ; 3b. the HMA's pool, into a claim the image
     mov si, hbm_s_nomem         ;    carries - last, so nothing but the write
-    jc .nos                     ;    runs between the copy and the picture
+    jc .tnos                    ;    runs between the copy and the picture
 %endif
                                 ; 4. (SPEC.md 87.4) - [hb_sp] was banked at
                                 ;    the top, and where the restored kernel
@@ -2045,7 +2021,7 @@ hbm_wrimg:
     jz .rimg                    ; of 512-byte clusters is refused first -
     mov si, hbm_s_clus          ; hbm_xwconv puts chunk 0 right from 40h
     cmp byte [dsk_spc], 1       ; past its first CLUSTER, and 40h cannot
-    je .nos                     ; reach linear 200h. Then the list of what
+    je .tnos                    ; reach linear 200h. Then the list of what
     call hbm_xplan              ; is above 1MB, and whether a resume could
     jc .no                      ; place it, BEFORE the picture - which then
 .rimg:                          ; includes the masks and the wake address
@@ -2404,10 +2380,10 @@ hbm_sweep:
     call hbg_cgo                ; BX = the row
     dw drv_row_x
     cmp word [bx+DRVR_SEG], 0
-    je .next
+    je .tonext                  ; (.next through the jump below: short)
 %ifdef VID_EXT
     cmp bx, vesa_row            ; THE DISPLAY'S RENDERER STAYS (SPEC.md 120.4):
-    je .next                    ; a suspend that took it would leave every
+    je .tonext                  ; a suspend that took it would leave every
                                 ; drawing body calling nothing. A hibernate
                                 ; never reaches here with it - hb_ok refuses
                                 ; while VID_VESA is the kind
@@ -2446,7 +2422,7 @@ hbm_sweep:
     shl ch, cl
     test [cs:hbm_spm], ch
     pop cx                      ; ...which does not touch the ZF `test` set
-    jz .next
+    jz .tonext
 .take:
 %ifdef HBM_KEEPS
     ; --- A DRIVER THAT SAYS IT CAN SLEEP STAYS (SPEC.md 51.2.5) -------------
@@ -2481,8 +2457,9 @@ hbm_sweep:
     mov ax, 1
     shl ax, cl
     CSDO or [CSEG hbm_kept], ax
-    jmp short .next
-.gone:
+.tonext:                        ; (the three skips above come through here:
+    jmp short .next             ; .next is past a short jump's reach from
+.gone:                          ; them - kern_mega size pass 3)
 %endif
     mov ax, 1
     shl ax, cl
@@ -2646,6 +2623,34 @@ hbm_drvsusp:
     ret
 
 ; -----------------------------------------------------------------------------
+; hbm_perform - a posted request, spent with nothing held (SPEC.md 87.4/87.5)
+; in:  AL = UI_RBQ_HIBER / UI_RBQ_RESUME / UI_RBQ_ASK; UI task, no lock
+; out: nothing; returns only from a refusal, a discard, or the question
+;
+; [hb_sp] is this routine's entry SP - the word under it is the return into
+; modh_e_perform - and it is the frame hbm_wake comes back to after a
+; resume, and the one every exit below returns through.
+; -----------------------------------------------------------------------------
+hbm_perform:
+    ; STKBALANCE-OK: enters the resume stub by pushing HS_CODE:0 and `retf`
+    ; into it (SPEC.md 87.5) - a far jump spelled as a return, on purpose, so
+    ; the static walk sees a ret two words deep. Nothing returns here.
+    mov [hb_sp], sp
+    cld
+    cmp al, UI_RBQ_HIBER
+    je hbm_hib
+    cmp al, UI_RBQ_RESUME
+    je hbm_res
+    cmp al, UI_RBQ_DOSRUN
+    je hbm_dosrun
+    cmp al, HB_P_RESUME         ; ...and OSAPI_DRV_SUSPEND's two (SPEC.md
+    jae hbm_drvsusp             ; 51.11), carried by this entry so the module
+                                ; gains no eighth - and HERE, above hbm_ask,
+                                ; so the question is a fall-through and the
+                                ; drivers' verbs a short jump back (kern_mega
+                                ; size pass 3, -6)
+
+; -----------------------------------------------------------------------------
 ; hbm_ask - the boot-time check (SPEC.md 87.5): validate the pointer, find
 ;           the image, and post UI_RBQ_RESUME in HB_M_RESUME - no question
 ; in:  [hb_vol] = the volume the probe found the pointer on; no lock
@@ -2654,7 +2659,7 @@ hbm_drvsusp:
 ; -----------------------------------------------------------------------------
 hbm_ask:
     call hbm_enter
-    jc .gone
+    jc .tgone
     call hbm_nptr
     push cs
     pop es
@@ -2665,6 +2670,7 @@ hbm_ask:
     jnc .rd
     cmp ax, FERR_BIG            ; A POINTER THIS KERNEL CAN NEVER READ (hiber-9):
     je .stale                   ; kern_mega's 28 bytes met by kern_big's 18
+.tgone:                         ; (a short hop to it - kern_mega size pass 3)
     jmp .gone                   ; buffer is the same refusal every boot, so it
                                 ; is forgotten; any other error (a transient
                                 ; read) leaves the pair for the next boot
@@ -4317,21 +4323,20 @@ hbm_xplan:
     jz .skip                    ; a free entry
     mov bx, [si+MX_OFF]         ; BX = where it starts, KB from the pool
     push si
-    mov si, mx_tab              ; --- a HEAD? nothing ends where it starts --
-.hd:
-    mov cx, [si+MX_KB]
-    jcxz .hn
-    add cx, [si+MX_OFF]
-    cmp cx, bx
+    mov si, mx_tab_end - MX_BLKSZ ; --- a HEAD? nothing ends where it starts
+.hd:                            ; (both inner walks run DOWN to SI = 0,
+    mov cx, [si+MX_KB]          ; mx_tab less one entry: each asks whether
+    jcxz .hn                    ; a block exists, so the order is free.
+    add cx, [si+MX_OFF]         ; The outer walk keeps the table's order,
+    cmp cx, bx                  ; which is the image's)
     je .tail                    ; ...another block's run carries this one
 .hn:
-    add si, MX_BLKSZ
-    cmp si, mx_tab_end
-    jb .hd
+    sub si, MX_BLKSZ
+    jnz .hd
 .grow:                          ; --- ...then every block that starts where
     mov dx, bx                  ; the run so far ends, until none does
     add dx, ax
-    mov si, mx_tab
+    mov si, mx_tab_end - MX_BLKSZ
 .gl:
     cmp word [si+MX_KB], 0
     je .gn
@@ -4340,9 +4345,8 @@ hbm_xplan:
     add ax, [si+MX_KB]
     jmp short .grow
 .gn:
-    add si, MX_BLKSZ
-    cmp si, mx_tab_end
-    jb .gl
+    sub si, MX_BLKSZ
+    jnz .gl
     pop si
     pop ds
     mov dx, ax                  ; the run: AX KB from BX KB

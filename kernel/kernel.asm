@@ -512,14 +512,18 @@ TOAST_MAX   equ 24
 ; arithmetic on a register KSEG loaded (KERN-MEGA-MEMORY-PLAN MC7.6)
 ; IN DISKOPS.DRV (`.modl`, fifty of the tree's fifty-four sites) the slot and
 ; the segment-register load are a NEAR helper's, ksg_<sreg>_<slot> at the
-; image's end (compress.inc, below its scratch tail): the site is `push ax / mov ax, src /
-; call / pop ax`, eight bytes or so against seventeen, and the helper keeps DI
-; and FLAGS as the inline form does (kern_mega size pass 1). A combination no
-; helper exists for is an undefined label at assembly - add its row there
-; KSG_ROW sreg, slot - one of those helpers: DI = the slot, then the
-; register's tail (compress.inc emits them, below DISKOPS.DRV's scratch tail)
+; image's head (compress.inc): the site is `push ax / mov ax, src / call`,
+; seven bytes or so against seventeen, and the helper keeps DI and FLAGS as
+; the inline form does (kern_mega size pass 1) and gives the site its AX back
+; OFF THE STACK - it reloads AX from the word the site pushed and drops it,
+; `ret 2`, so no site spends a `pop ax` (kern_mega size pass 3). A
+; combination no helper exists for is an undefined label at assembly - add
+; its row there
+; KSG_ROW sreg, slot - one of those helpers' bodies: DI = the slot, then
+; the register's tail (compress.inc emits them, below DISKOPS.DRV's scratch
+; tail, each under its own label written out, where tools/stkbalance.py
+; reads the `STKBALANCE-NET: -1` its `ret 2` owes)
 %macro KSG_ROW 2
-ksg_%1_%2:
     push di
     mov di, %2
     jmp short ksg_%1_MEGA_SEL_K5.go
@@ -531,8 +535,7 @@ ksg_%1_%2:
   %ifnidni %2, ax
     mov ax, %2
   %endif
-    call ksg_ %+ %1 %+ _ %+ %3
-    pop ax
+    call ksg_ %+ %1 %+ _ %+ %3   ; (AX back: the helper's `ret 2`)
  %else
     push ax
     push di
@@ -5468,6 +5471,9 @@ kmain_hic:
     call MEGA_SEL_CODE:mega_hiboot ; and its caches (items 82-84, 14.47: the
 .rm:                            ; init tail's, megainit.inc)...
     call COLD_SEG:kl_boot_x     ; optional keyboard after font promotion
+                                ; (a far call and not COLDCALL: its byte is
+                                ; the parity of gfx_blit1_x and dsk_* after
+                                ; this - kern_mega size pass 3)
 %ifdef OS88_SHORTCUTS
     call stik_boot              ; ...the Sticky Apps, bound in the mode they
                                 ; run in (KERN-MEGA-PLAN 14.78; drv_notice_x
@@ -5517,6 +5523,13 @@ osapi_xmem_sel:                 ; (xmem_run's shape: the [mega_on] test and
     pop bx
     ret
 section .cold
+osapi_xmem_walkc:               ; OSAPI_XMEM_WALK's body (its door is below):
+    cmp byte [mega_on], 0       ; HERE, so the refusal it shares is a short
+    je osapi_xmem_selc.no       ; jump (kern_mega size pass 3, -3)
+    call MEGA_SEL_CODE:mega_xmwalkf ; (`.mega`: KERN-MEGA-SEGMENTS-PLAN)
+    retf                        ; (a call, not a far tail jump: this body has
+                                ; no retf of its own to prove it far to
+                                ; os88ovlchk - its refusal is selc's)
 osapi_xmem_selc:
     cmp byte [mega_on], 0
     je .no
@@ -5746,17 +5759,10 @@ osapi_img_name:                 ; (the door's RCS kind's far body: DS = KDATA)
 .hi:
     cmp byte [mega_on], 0
     je .no
-    push ax
-    call MEGA_SEL_CODE:mega_imgnf   ; SI = the row's segment word, AL = 0/1
-    jc .hino
-    pop cx                      ; (the caller's AX, spent)
-    cmp al, 0
-    je .drv
-    jmp short .mod
-.hino:
-    pop ax
-    jmp short .no
-%endif
+    call MEGA_SEL_CODE:mega_imgnf   ; SI = the row's segment word, CH = 0/1
+    jnc .name                   ; (CF = 1: AX kept - mega_imgnf's, so no
+    jmp short .no               ; bank here, and CH is .drv/.mod's answer:
+%endif                          ; kern_mega size pass 3, -9)
 .mod:                           ; SI is the row's segment word either way, and
     mov ch, 1                   ; the name's pointer is the word after it in a
     SKIPF2                      ; drv_tab row and a mod_tab row alike (asserted
@@ -5812,13 +5818,8 @@ osapi_img_name equ mod_gone     ; `stc / retf`: CF = 1, every register kept
 osapi_xmem_walk:                ; (the body is .cold's: kern_mega size pass 1)
     call COLD_SEG:osapi_xmem_walkc
     ret
-section .cold
-osapi_xmem_walkc:
-    cmp byte [mega_on], 0
-    je osapi_xmem_selc.no
-    call MEGA_SEL_CODE:mega_xmwalkf ; (`.mega`: KERN-MEGA-SEGMENTS-PLAN)
-    retf                        ; (its own retf, os88ovlchk's proof of a far
-section .text                   ; body: the refusal is a jump)
+                                ; (its `.cold` body is beside
+                                ; osapi_xmem_selc's, whose refusal it shares)
 %elifndef KERN_BIG
 osapi_xmem_walk equ xm_copy     ; kern_small: no extended memory, and its
                                 ; xm_copy is AX = 1, CF = 1 with every other
@@ -6330,17 +6331,18 @@ osapi_seed:  dw 0                ; PRNG state (inline data: .bss takes no init)
 %1 %+ _cgo:                     ; ovlchk: builds its own far frame
     push ax                     ; STKBALANCE-OK: a far frame built by hand, its
     push ax                     ; four slots spent by the RETF below and by the
-    push ax                     ; target's own return through cold_kretf
-    push ax
-    push bp
-    mov bp, sp                  ; [bp+2] offset, [bp+4] segment, [bp+6] the
-    push bx                     ; near return, [bp+8] the far return's offset
-%ifdef ROM_ADOPT                ; and [bp+10] the call's own return, which
-    push word [api_coldseg]     ; becomes the far return's CS. WHERE `.cold`
-    pop word [bp+4]             ; RUNS NOW and not COLD_SEG: CTRL.DRV and
-%else                           ; HIBER.DRV expand this, and a module names
-    mov word [bp+4], COLD_SEG   ; `.cold` only through a far call's segment,
-%endif                          ; which mod_cfix finds (MOVABLE-COLD-PLAN 4)
+%ifdef ROM_ADOPT                ; target's own return through cold_kretf. The
+    push word [api_coldseg]     ; SEGMENT slot, [bp+4], is pushed WHERE `.cold`
+%else                           ; RUNS NOW and not COLD_SEG: CTRL.DRV and
+    push ax                     ; HIBER.DRV expand this, and a module names
+%endif                          ; `.cold` only through a far call's segment,
+    push ax                     ; which mod_cfix finds (MOVABLE-COLD-PLAN 4) -
+    push bp                     ; straight into its slot, where a push and a
+    mov bp, sp                  ; pop put it (kern_mega size pass 3, -4)
+    push bx                     ; [bp+2] offset, [bp+4] segment, [bp+6] the
+%ifndef ROM_ADOPT               ; near return, [bp+8] the far return's offset
+    mov word [bp+4], COLD_SEG   ; and [bp+10] the call's own return, which
+%endif                          ; becomes the far return's CS
     mov bx, cold_kretf
     jmp short %%t
 %1 %+ _kgo:                     ; ovlchk: builds its own far frame
