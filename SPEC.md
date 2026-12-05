@@ -236590,7 +236590,9 @@ in their 1bpp renderings. Nothing is written to the glass twice.
   16bpp the word is matched against the sixteen desktop colours' RGB565
   words, the ones `VESA.DRV`'s `vx_mkpal` makes from the same DAC table; a
   word that is none of them (a 15bpp mode's 555) is white, the ground a
-  window gets. 96 bytes of package code and 24 of `.bss`.
+  window gets. 144 bytes of package image (its 32-byte table included;
+  DESKCLOK 16,688 -> 16,832 unpacked) and 24 of `.bss`; kern_small's build
+  (`APP_SMALL`, no packed display there) assembles none of it.
 - **THE FACE CACHE.** Everything a program draws before `OP_DYN` - the ground
   at its corners, the panel under a dial, the bezel, the dial, its ticks and
   numerals - is composed ONCE into a heap claim the face's size

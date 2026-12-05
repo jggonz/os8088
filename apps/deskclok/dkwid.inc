@@ -527,10 +527,12 @@ dk_gsample:
     call OSAPI_GFX_SAVE         ; plane-major: plane 0's two rows, then 1..
     pop es
     jc .none
+%ifndef APP_SMALL                ; (kern_small has no packed display)
     cmp byte [dk_dbpp], 4       ; ...but PIXELS on a packed display (SPEC.md
     jbe .planar                 ; 110.14.4, 120.19): as planes first
     call dk_gpack
 .planar:
+%endif
     mov al, [dk_dbpp]           ; its planes: the display's
     mov ah, 1
     cmp al, 1
@@ -593,6 +595,7 @@ dk_gsample:
     pop bx
     pop ax
     ret
+%ifndef APP_SMALL
 ; -----------------------------------------------------------------------------
 ; dk_gpack - the sample on a PACKED display (SPEC.md 110.14.4): dk_gsv holds
 ; the byte column's two rows as pixels, row-major, a byte each at 8bpp and a
@@ -665,6 +668,8 @@ dk_gpack:
 ; the sixteen desktop colours as RGB565, VESA.DRV's vx_mkpal of its vx_dac16
 dk_565:     dw 00000h, 00015h, 00540h, 00555h, 0A800h, 0A815h, 0AAA0h, 0AD55h
             dw 052AAh, 052BFh, 057EAh, 057FFh, 0FAAAh, 0FABFh, 0FFEAh, 0FFFFh
+
+%endif
 
 dk_gcand:   dw 0, 0, 1, 0       ; left top, right top...
             ; (and the bottoms: dk_gcand + 8 ends the walk early on purpose -
