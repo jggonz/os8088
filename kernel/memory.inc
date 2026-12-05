@@ -1068,9 +1068,9 @@ mem_claim_x:
     jae .low
     push ax
     push cx
- cpu 286                        ; (kern_mega needs a 286: an immediate shift,
-    shl ax, 10                  ; -1, no CL)
- cpu 8086
+ cpu 286                        ; (protected mode only: [mega_pm] tested
+    shl ax, 10                  ; above, no label between - an immediate
+ cpu 8086                       ; shift, -1, no CL)
     xchg ax, cx                 ; CX = KB << 10: 63KB fits a word
     call MEGA_SEL_CODE:mega_hiclaimf   ; AX = the selector
     pop cx                      ; (pop writes no flag, and CF = 0 needs no
@@ -1786,9 +1786,10 @@ mem_pg_forget:
 ; clobbers: nothing else
 ; -----------------------------------------------------------------------------
 mx_shedf:
- cpu 286                        ; (kern_mega needs a 286: one pusha for six
-    pusha                       ; pushes, four bytes deeper - kern_mega size
- cpu 8086                       ; pass 3, -10 with the popa)
+ cpu 286                        ; (protected mode only: its one caller is
+    pusha                       ; mx_shed, in `.mega`. One pusha for six
+ cpu 8086                       ; pushes, four bytes deeper - kern_mega size
+                                ; pass 3, -10 with the popa)
     push es
     pushf
     cli
@@ -3653,9 +3654,11 @@ mem_rr_walk:
 ; card idled left IRQ5's real-mode vector on the vacated block, and the next
 ; IRQ to land inside an int 13h ran whatever the heap put there.
 mem_ivt_relocf:
- cpu 286                        ; (kern_mega needs a 286: pusha for four
-    pusha                       ; pushes, a leaf eight bytes deeper - kern_mega
- cpu 8086                       ; size pass 3, -6 with the popa)
+ cpu 286                        ; (protected mode only: its one caller,
+    pusha                       ; mem_cp_walk's move, tests [mega_on] just
+ cpu 8086                       ; before. pusha for four pushes, a leaf eight
+                                ; bytes deeper - kern_mega size pass 3, -6
+                                ; with the popa)
     push es
     cld
     mov si, mem_rr_ivt
@@ -5974,9 +5977,9 @@ osapi_mem_regrow_x:
     COLDCALL mmf_mem_claim_own      ; (DX = the new segment, CX kept)
     jc .mback
                                 ; CX = the old claim's words, KB << 9
- cpu 286                        ; (kern_mega needs a 286: one immediate
-    shl cx, 9                   ; shift - kern_mega size pass 3, -5)
- cpu 8086
+ cpu 286                        ; (protected mode only: both callers pass
+    shl cx, 9                   ; mem_ishidx, CF = 1 in real mode. One
+ cpu 8086                       ; immediate shift - kern_mega size pass 3, -5)
     push ds
     push es
     mov es, dx
@@ -6028,10 +6031,10 @@ mem_hrecf:
     dec cx
     mov [ss:si+MC_RLOC], cx
 .r:
-    mov ax, [ss:si+MC_PARA]     ; the KB (kern_mega needs a 286: an
- cpu 286                        ; immediate shift, kern_mega size pass 3)
-    shr ax, 6
- cpu 8086
+    mov ax, [ss:si+MC_PARA]     ; the KB (protected mode only: called from
+ cpu 286                        ; mega.inc's huge regrow alone, whose way in
+    shr ax, 6                   ; is [mega_on] or a pool claim - an immediate
+ cpu 8086                       ; shift, kern_mega size pass 3)
     mov cx, [ss:si+MC_RLOC]
     clc
 .o:
@@ -6088,7 +6091,12 @@ osapi_mem_p:
     ; - unless MEMP_DMAPOOL asks, with a head, for what the withdrawn KB DMA
     ; doors gave an OS88_HIGHMEM package: a pinned pool block (14.160;
     ; restored by kernel size pass 19's megacmp after C1 had made every such
-    ; head conventional)
+    ; head conventional). REAL MODE (an 8086 never leaves it) has no pool:
+    ; every arm below ended at .gen with AX, CX and BL as they came in, so
+    ; one test sends it there, and everything below is PROTECTED MODE ONLY
+    ; (kern_mega size pass 3)
+    cmp byte [mega_on], 0
+    je .gen
     or bl, bl                   ; MEMP_CONV is the sign
     js .mdma
     cmp bl, MEMP_AVAIL
@@ -6103,9 +6111,10 @@ osapi_mem_p:
     jc .mno
     add sp, 2
 .mkb:
- cpu 286                        ; AX = the granted, in paragraphs again: an
-    shl ax, 6                   ; immediate shift, CX untouched (kern_mega
- cpu 8086                       ; needs a 286 - kern_mega size pass 3, -3)
+ cpu 286                        ; AX = the granted, in paragraphs again
+    shl ax, 6                   ; (protected mode only: [mega_on] tested at
+ cpu 8086                       ; the arm's head - an immediate shift, CX
+                                ; untouched, kern_mega size pass 3, -3)
     clc
     retf
 .mno:
@@ -6132,19 +6141,19 @@ osapi_mem_p:
     COLDCALL osapi_mem_regrow_x
     jmp short .mpc
 .mconv:                         ; ...and so does it a conventional claim
-    cmp byte [mega_on], 0       ; mega_hugec made a RUN over (MEGA-HUGE-PLAN
-    je .mno                     ; F8): the paragraph regrow would leave its
-    COLDCALL mega_hugecrgf      ; windows as they were
+                                ; mega_hugec made a RUN over (MEGA-HUGE-PLAN
+                                ; F8): the paragraph regrow would leave its
+    COLDCALL mega_hugecrgf      ; windows as they were ([mega_on] tested above)
     jnc .mpc
     jnz .mno                    ; (no run: the paragraph door's own)
     pop ax                      ; a run, refused
     stc
     retf
 .kb:                            ; AX paragraphs -> the KB that cover them,
-    add ax, 63                  ; CX kept (mem_claimp_x's too: kern_mega size
- cpu 286                        ; pass 3, whose immediate shift is -3 - kern_mega
-    shr ax, 6                   ; needs a 286)
- cpu 8086
+    add ax, 63                  ; CX kept (mem_claimp_x's too). Protected
+ cpu 286                        ; mode only: [mega_on] tested at the arm's
+    shr ax, 6                   ; head, and mem_claimp_x's [mega_pm] - an
+ cpu 8086                       ; immediate shift, kern_mega size pass 3, -3
     ret
 .gen:
 %endif
@@ -7142,9 +7151,10 @@ mem_ringtop:
     cmp bh, MEM_PG_MIN          ; a kernel cache (0xFBxx..0xFExx: the
     jae .r                      ; read-ahead's landing) or a kernel tag
  cpu 286                        ; (0xFFxx): its own place - below. (pusha:
-    pusha                       ; kern_mega needs a 286, and DI, the answer,
- cpu 8086                       ; is written after the popa - kern_mega size
-                                ; pass 3, -6, a leaf six bytes deeper)
+    pusha                       ; protected mode only, [mega_pm] tested
+ cpu 8086                       ; above; DI, the answer, is written after the
+                                ; popa - kern_mega size pass 3, -6, a leaf six
+                                ; bytes deeper)
     mov bx, si                  ; BX = the head
     mov dx, [mem_top]
 .cand:                          ; DX = an edge: the base AX under it

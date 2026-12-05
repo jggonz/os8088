@@ -986,9 +986,9 @@ mod_hi:
     je .out
     mov cx, bx
     sub cx, mod_tab
- cpu 286                        ; (kern_mega needs a 286: an immediate
-    shr cx, 2                   ; shift, -1) CL = the id...
- cpu 8086
+ cpu 286                        ; (protected mode only: [mega_pm] tested
+    shr cx, 2                   ; above - an immediate shift, -1) CL = the
+ cpu 8086                       ; id...
     inc cx                      ; ...plus one, so the LAST bit the shift
     mov ax, MOD_HIOK            ; puts out is the id's: CF = its census bit
     shr ax, cl                  ; (id 0 included - kern_mega size pass 3,
