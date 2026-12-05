@@ -126,7 +126,7 @@ def bracket_up(q):
 def launcher(q, m):
     """On the desktop with the Arcade window up: 640 x 480, no bracket."""
     ok = os88qemu.acted(q, lambda: byte(q, "fsx_task") != 0 and True,
-                        secs=20.0, what="the bracket to end", poll=0.25)
+                        secs=20.0, what="the bracket to end")
     os88qemu.ui_done(q, os88sym.linear, cap=3.0, what="the desktop")
     w, h, _ = dump(q)
     return ok and w == 640 and h == 480
@@ -138,7 +138,7 @@ def play(q, m, game):
     os88qemu.pace(q, 0.4)
     m.click(*PLAY)
     return os88qemu.acted(q, lambda: bracket_up(q), secs=20.0,
-                          what="%s's bracket" % game, poll=0.25)
+                          what="%s's bracket" % game)
 
 
 def coin_start(q):
@@ -198,6 +198,7 @@ def main():
                 blue = sum(n for c, n in cnt.items()
                            if c[2] > 180 and c[0] < 90 and c[1] < 90)
                 return (w, h) == (640, 400) and blue > 800
+            # host: a look is a 640x400 screendump censused on the host; the blue maze on 13h's glass IS the check (no guest byte says it reached the DAC)
             check(os88qemu.acted(q, maze, secs=60.0,
                                  what="Pac-Man's maze on 13h", poll=1.0),
                   "Pac-Man's blue maze never drew on mode 13h")
@@ -245,6 +246,7 @@ def main():
                         and 2 * black > w * h)
             up = False
             for _ in range(4):
+                # host: each look dumps and censuses the whole 13h frame; the pyramid's colours on the glass are the subject, not any game variable
                 up = os88qemu.acted(q, pyramid, secs=15.0,
                                     what="Q*bert's pyramid on 13h", poll=1.0)
                 if up:
@@ -269,6 +271,7 @@ def main():
                 w, h, pix = dump(q)
                 cnt, lo, hi = census(w, h, pix)
                 return (w, h) == (640, 480) and cnt.get((255, 255, 255), 0) > 1500
+            # host: each look dumps the 640x480 plane and counts white; the picture on the glass is the assertion, so the floor paces the dumps
             check(os88qemu.acted(q, invaders, secs=40.0,
                                  what="Space Invaders' picture", poll=1.0),
                   "Invaders never drew on the 640x480 plane")

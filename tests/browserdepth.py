@@ -149,12 +149,11 @@ def boot(a, sysimg, bimg, tag, fails):
                    check=True, capture_output=True)
     nst = E.map_offset("br_nstate")
     os88qemu.acted(m, lambda: m.readseg(pseg, nst, 1)[0]
-                   in (E.BN_DONE, E.BN_ERR), secs=40, what="br_nstate",
-                   poll=0.5)
+                   in (E.BN_DONE, E.BN_ERR), secs=40, what="br_nstate")
     ie, ip = E.map_offset("br_ie"), E.map_offset("br_ipend")
     os88qemu.acted(m, lambda: m.readseg(pseg, ie, 1)[0] == 0
                    and m.readseg(pseg, ip, 1)[0] == 0, secs=90,
-                   what="the image engine", poll=0.5)
+                   what="the image engine")
     os88qemu.pace(m, 2.0)
     return m, pseg
 
@@ -164,7 +163,7 @@ def idle(m, pseg):
     os88qemu.pace(m, 1.0)
     os88qemu.acted(m, lambda: m.readseg(pseg, ie, 1)[0] == 0
                    and m.readseg(pseg, ip, 1)[0] == 0, secs=90,
-                   what="the image engine", poll=0.5)
+                   what="the image engine")
     os88qemu.pace(m, 2.0)
 
 

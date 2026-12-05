@@ -32,7 +32,6 @@ bytes 64KB under the cache, a #UD whose 16-bit IRET put IP right again.
 """
 import os
 import sys
-import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, ".."))
@@ -73,17 +72,17 @@ def dmg_mega(q, steps=None):
             sw, sh, pix = vesafaces.shot(q)
             shot.png(os.path.join(steps, tag + ".png"), sw, sh, pix)
     m.press(147, 9)                         # Machine > Load Game...
-    time.sleep(2)                           # host: the pull-down
+    os88qemu.pace(q, 2.0)                   # the pull-down
     look("1-menu")
     m.release_at(170, 28)
-    time.sleep(4)                           # host: the dialog opening
+    os88qemu.pace(q, 4.0)                   # the dialog opening
     look("2-dialog")
     m.dblclick(143, 128)                    # ".." to the root
-    time.sleep(4)                           # host: the listing
+    os88qemu.pace(q, 4.0)                   # the listing
     row = root_row("GBDEMO.GB")             # the cartridge's row: eight
     for _ in range(max(0, row - 7)):        # show, and the down arrow
         m.click(344, 254)                   # scrolls one a click
-        time.sleep(1)
+        os88qemu.pace(q, 1.0)
     look("3-root")
     m.dblclick(170, 128 + 16 * min(row, 7))
 
@@ -112,13 +111,13 @@ def main():
     q, f = vesafaces.boot("realdmg")
     fails += f
     try:
-        time.sleep(3)                       # host: the package's first paint
+        os88qemu.pace(q, 3.0)               # the package's first paint
         if os88qemu.MEGA:
             dmg_mega(q, steps)
         else:
             vesafaces.dmg(q, wait=False)    # the cartridge, loaded once
         for _ in range(30):
-            time.sleep(3)                   # host: the worker's frames
+            os88qemu.pace(q, 3.0)           # the worker's frames
             sw, sh, pix = vesafaces.shot(q)
             greys = vesafaces.count(pix, sw, (160, 80, 320, 222), GREYS)
             ramp = vesafaces.count(pix, sw, (160, 80, 320, 222), set(RAMP))

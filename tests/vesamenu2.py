@@ -77,8 +77,7 @@ def run_one(img, W, H, bpp, fails, png_dir):
         if not vesa.desk_up(q, fails, cap=12.0):
             return
         if not os88qemu.acted(q, lambda: len(os88geom.instances(q, S)) >= 2,
-                              secs=60.0, what="both autostart instances",
-                              poll=0.25):
+                              secs=60.0, what="both autostart instances"):
             fails.append("%s: the two AUTOSTRT links did not open two "
                          "instances" % tag)
             return

@@ -161,6 +161,7 @@ def leg(img, tag, out_png):
             L = lamp(pix, sw, sh)
             found.update(sw=sw, sh=sh, pix=pix, lamp=L)
             return L is not None
+        # host: VESAPX's lamp is a pixel pattern found by scanning a whole 1024x768 dump; WIN16 takes tens of guest s to start it, so the floor keeps the scan off 20 dumps a second
         if not os88qemu.acted(q, glass, 90.0, "VESAPX's lamp", poll=2.0):
             fails.append("VESAPX never painted its lamp (WIN16 did not start it?)")
             if "pix" in found and out_png:
