@@ -22,6 +22,11 @@ packed display in its OWN coordinates:
      arrow-free picture to the pixel, and back the same arrow;
   4. the Hercules' row table (live on this arrangement, under the mouse
      ISR's stack) is the same bytes after all that walking (120.22.4);
+  4b. a pop-up for a window on display 1 (SPEC.md 12.4, qa-ext D1): drive
+     A's window dragged onto display 1 and right-pressed on a row - the
+     menu's rect is wholly on display 1, drawn on its glass, the fourth
+     item's highlight drawn there (EXT_MENU's XOR), and after the release
+     nothing differs outside the window; the window is then closed;
   5. Below: display 1 at (0, 348), and the arrow again in local coordinates;
   6. Set Primary on the Vesa row swaps the primary back (120.12's E2
      arrangement, the Hercules display 1 at (0, 768)), and Set Primary on
@@ -30,7 +35,10 @@ packed display in its OWN coordinates:
 
 Broken on purpose, it goes red: vx_curcell's origin subtraction taken out
 (leg 2: the arrow drawn at the virtual x, cut at the card's right edge), and
-vid_disp_other's VESA arm taken out (leg 1: display 1 is mode 12h's VGA).
+vid_disp_other's VESA arm taken out (leg 1: display 1 is mode 12h's VGA),
+menu_popup's EXT_MENU call taken out (leg 4b: the menu at (560,140)-
+(719,253), the Hercules primary's right edge) and menu_item_xor's taken out
+(leg 4b: 0 sampled pixels of the highlight on display 1).
 QEMU by name on CLAUDE.md's closed list (VBE); nothing here is a time.
 """
 import os
@@ -212,6 +220,144 @@ def diff_box(a, b):
 PNG = None
 
 
+def local_box(rect, vx, vy):
+    """a VIRTUAL inclusive rect as display 1's local one"""
+    x0, y0, x1, y1 = rect
+    return x0 - vx, y0 - vy, x1 - vx, y1 - vy
+
+
+def changed_in(a, b, rect, step=2):
+    """how many sampled pixels of `rect` (inclusive, local) differ a -> b"""
+    (w, h, pa), (_, _, pb) = a, b
+    n = 0
+    for yy in range(max(0, rect[1]), min(h, rect[3] + 1)):
+        for xx in range(max(0, rect[0]), min(w, rect[2] + 1), step):
+            if vesa.px(pa, w, xx, yy) != vesa.px(pb, w, xx, yy):
+                n += 1
+    return n
+
+
+def inside(box, rect, slack=0):
+    """diff_box `box` (x0, y0, x1, y1, n) wholly inside `rect` (inclusive)"""
+    return (box[0] >= rect[0] - slack and box[1] >= rect[1] - slack and
+            box[2] <= rect[2] + slack and box[3] <= rect[3] + slack)
+
+
+def popup_leg(r):
+    """SPEC.md 12.4 (qa-ext D1): a Disk window dragged onto display 1 (the
+    packed one), right-pressed on a row - the context menu must open on
+    display 1 under the pointer, wholly; its item highlight must be drawn
+    there; and the release must leave display 1 as it was outside the
+    window. Before EXT_MENU the menu went to the PRIMARY's right edge (the
+    clamp read [vid_pw]/[vid_ph] in virtual coordinates) and the highlight
+    was drawn through display 0's geometry."""
+    q, S = r.q, r.S
+    vx1, vy1 = r.rec("VX"), r.rec("VY")
+    before = set(dispcp.win_list(q, S, check=False))
+    ordinal = dispcp.drive_ordinal(q, S, "A")
+    if ordinal is None:
+        r.fails.append("pop-up: drive A has no desktop cell")
+        return
+    x, y = dispcp.drive_xy(q, S, ordinal)
+    os88qemu.mouse_dblclick(q, S, q.hmp, x, y)
+    os88qemu.acted(q, lambda: set(dispcp.win_list(q, S, check=False))
+                   - before, 20.0, "drive A's window")
+    new = sorted(set(dispcp.win_list(q, S, check=False)) - before)
+    if not new:
+        r.fails.append("pop-up: double-clicking drive A opened no window")
+        return
+    slot = new[-1]
+    wx, wy, ww, wh = dispcp.win_rect(q, S, slot)
+    r.settle(1.0)
+    # the title bar, dragged to 200 px into display 1 (again if a fast
+    # packet left it short of the seam: QEMU's mouse is relative)
+    tx, ty = vx1 + 200, vy1 + 60
+    for _ in range(3):
+        wx, wy, ww, wh = dispcp.win_rect(q, S, slot)
+        if wx >= vx1:
+            break
+        r.to(wx + 40, wy + 6)
+        os88qemu.mouse_button(q, S, q.hmp, 1)
+        os88qemu.mouse_to(q, S, q.hmp, tx + 40, ty + 6, btn=1)
+        r.settle(0.5)
+        os88qemu.mouse_button(q, S, q.hmp, 0)
+        os88qemu.acted(q, lambda: dispcp.win_rect(q, S, slot)[0] >= vx1,
+                       10.0, "the window on display 1")
+        r.settle(2.0)
+    wx, wy, ww, wh = dispcp.win_rect(q, S, slot)
+    if wx < vx1:
+        r.fails.append("pop-up: the window did not land on display 1 "
+                       "(x %d)" % wx)
+        r.click(wx + 10, wy + TITLE_H // 2)
+        r.settle(1.5)
+        return
+    px, py = wx + 70, wy + 60                 # a row of the listing
+    r.to(px, py)
+    r.settle(1.0)
+    ref = r.glass("popup-ref")
+    os88qemu.mouse_button(q, S, q.hmp, 2)     # right, HELD
+    os88qemu.acted(q, lambda: r.b("menu_dropd") == 1, 10.0, "the pop-up")
+    r.settle(1.0)
+    m = tuple(r.w(n) for n in ("menu_x1", "menu_y1", "menu_x2", "menu_y2"))
+    cw, ch = r.rec("CW"), r.rec("CH")
+    ok = (m[0] >= vx1 and m[2] < vx1 + cw and m[1] >= vy1 and
+          m[3] < vy1 + ch)
+    if not ok:
+        r.fails.append("pop-up: the menu rect (%d,%d)-(%d,%d) is not wholly "
+                       "on display 1 at (%d,%d) %dx%d - anchored at (%d, %d) "
+                       "on display 1 it opened %s (SPEC.md 12.4)"
+                       % (m + (vx1, vy1, cw, ch, px, py,
+                               "on the PRIMARY" if m[2] < vx1
+                               else "elsewhere")))
+    held = r.glass("popup-held")
+    lm = local_box(m, vx1, vy1)
+    n_menu = changed_in(ref, held, lm)
+    if ok and n_menu < 200:
+        r.fails.append("pop-up: only %d sampled pixels inside the menu's "
+                       "local rect %r changed on display 1: the menu was not "
+                       "drawn there" % (n_menu, lm))
+    # an item highlighted: the fourth, through EXT_MENU's XOR
+    item_y = m[1] + 1 + 3 * MENU_ITEM_H + MENU_ITEM_H // 2
+    os88qemu.mouse_to(q, S, q.hmp, m[0] + 30, item_y, btn=2)
+    r.settle(1.0)
+    if r.w("menu_sel") != 3:
+        r.fails.append("pop-up: [menu_sel] %d over the fourth item, want 3"
+                       % r.w("menu_sel"))
+    hl = r.glass("popup-hl")
+    row = (lm[0] + 1, lm[1] + 1 + 3 * MENU_ITEM_H,
+           lm[2] - 1, lm[1] + 4 * MENU_ITEM_H)
+    n_in = changed_in(held, hl, row, step=4)
+    hb = (row, n_in)
+    if ok and n_in < 50:
+        r.fails.append("pop-up: hovering the fourth item changed %d sampled "
+                       "pixels of its row on display 1 (diff %r) - the "
+                       "highlight was not drawn there (EXT_MENU's XOR)"
+                       % (n_in, hb))
+    # off the menu, then let go: nothing chosen, and the save-under back
+    os88qemu.mouse_to(q, S, q.hmp, px - 40, py - 15, btn=2)
+    os88qemu.mouse_button(q, S, q.hmp, 0)
+    os88qemu.acted(q, lambda: r.b("menu_dropd") == 0, 10.0, "the pop-up gone")
+    r.settle(1.5)
+    after = r.glass("popup-after")
+    lw = local_box((wx, wy, wx + ww + 1, wy + wh + 1), vx1, vy1)
+    ab = diff_box(ref, after)
+    if ab is not None and not inside(ab, lw, slack=CELL):
+        r.fails.append("pop-up: after the release %d px of display 1 differ "
+                       "OUTSIDE the window %r: %r" % (ab[4], lw, ab[:4]))
+    if r.b("cur_disp") != 1:
+        r.fails.append("pop-up: the arrow is on display %d after the "
+                       "release, want 1" % r.b("cur_disp"))
+    print("  pop-up: menu (%d,%d)-(%d,%d) on display 1 at (%d,%d); %d "
+          "sampled px of it drawn, the highlight %d; after the release %s"
+          % (m + (vx1, vy1, n_menu, n_in, "the same glass" if ab is None
+                  else "%d px, all inside the window" % ab[4])))
+    # the window CLOSED (its close box), so the legs below find the panel
+    # as they always did
+    r.click(wx + 10, wy + TITLE_H // 2)
+    os88qemu.acted(q, lambda: slot not in dispcp.win_list(q, S, check=False),
+                   10.0, "the Disk window closed")
+    r.settle(1.5)
+
 def main():
     global PNG
     if "--png" in sys.argv:
@@ -296,6 +442,9 @@ def main():
         r.fails.append("the Hercules' row table changed under the arrow's "
                        "walk on display 1: %d bytes, the lowest at +%d "
                        "(120.22.4)" % (len(diff), diff[0] if diff else -1))
+
+    # --- 4b. a pop-up for a window on display 1 opens ON display 1 -------------
+    popup_leg(r)
 
     # --- 5. Below --------------------------------------------------------------
     r.arrange(2)

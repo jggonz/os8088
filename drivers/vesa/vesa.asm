@@ -613,28 +613,38 @@ vx_next:
     cmp byte [vx_nmodes], 0
     je .none
     or cl, cl
-    jz .first                   ; Auto: the first record
-    call vx_find
-    jc .firstc                  ; not offered: the first, and say so
+    jz .first                   ; Auto: the walk starts before the first
+    call vx_find                ; SI = the record the class names...
+    jnc .walk                   ; ...and the walk goes on from it
+    call .first                 ; not offered: the first, and say so
+    stc
+    ret
+.first:
+    mov si, vx_modes - VM_SIZE
+.walk:
     add si, VM_SIZE             ; the one after it...
     mov al, VM_SIZE
     mul byte [vx_nmodes]
     add ax, vx_modes            ; AX = the table's end
     cmp si, ax
-    jb .answer                  ; ...or Auto after the last
+    jae .none                   ; ...or Auto after the last
+    push si                     ; ...SKIPPING A SHADOWED TWIN (SPEC.md
+    call vx_encode              ; 120.6): a record whose class vx_find
+    call vx_find                ; answers with ANOTHER record - a 15bpp mode
+    pop ax                      ; beside its 16bpp twin, the deeper one
+    xchg ax, si                 ; naming the class - is not a step of the
+    cmp ax, si                  ; walk. Stepping onto it named the class
+    jne .walk                   ; again, vx_find went back to the twin, and
+                                ; the cycle looped between two classes for
+                                ; ever on a card that lists the deep one
+                                ; first (86Box's GD5428: 111h, 114h, 110h,
+                                ; 113h - qa-ext D4)
+    call .class
+    clc
+    ret
 .none:
     xor dx, dx
     xor cx, cx                  ; (CF = 0)
-    ret
-.firstc:
-    call .first                 ; the first record's answer...
-    stc                         ; ...and CF = 1
-    ret
-.first:
-    mov si, vx_modes
-.answer:
-    call .class
-    clc
     ret
 ; .class - SI = a record -> CL = its class byte, DL/DH = X/8, Y/8, CH = bpp
 .class:

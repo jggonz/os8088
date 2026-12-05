@@ -1742,6 +1742,12 @@ menu_popup:
                                 ; anchor x, it keeps)
 
     mov bx, cx                  ; BX = candidate x1
+%ifdef KERN_BIG
+    clc                         ; EXT_MENU's clamp (CF = 0 in): on an
+    EXTCALL EXT_MENU            ; extended desktop the menu is shifted onto
+    jnc .y_lo                   ; the display UNDER THE ANCHOR, whole (SPEC.md
+                                ; 12.4) - BX/DX = x1/y1, SI = the width;
+%endif                          ; CF = 1 is one display, and the primary's
     mov si, [vid_pw]
     sub si, ax                  ; SI = rightmost x1 that still fits
     cmp bx, si
@@ -2437,7 +2443,13 @@ menu_item_xor:
     inc ax                      ; keep the frame out of the highlight
     mov cx, [menu_x2]
     dec cx
+%ifdef KERN_BIG
+    stc                         ; EXT_MENU's highlight (CF = 1 in): through
+    EXTCALL EXT_MENU            ; the display the menu is on (SPEC.md
+    jnc .drawn                  ; 12.4); CF = 1 is one display
+%endif
     call vga_xor_fill_vram      ; VRAM-direct transient overlay (SPEC.md 32)
+.drawn:
     jmp kret_di
 
 ; -----------------------------------------------------------------------------

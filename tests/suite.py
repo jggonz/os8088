@@ -7579,8 +7579,15 @@ SOAK = [
         "to the pixel, the Hercules' live row table under the mouse ISR's "
         "stack is unchanged after the walk; Below puts display 1 at (0, 348) "
         "with the arrow local again; Set Primary swaps to the VESA primary "
-        "and back; Single. Red: the origin subtraction out of vx_curcell; "
-        "vid_disp_other's VESA arm out. QEMU by name, vesa's reason",
+        "and back; Single. And (SPEC.md 12.4, qa-ext D1) a Disk window "
+        "dragged onto display 1 and right-pressed: the context menu's rect "
+        "wholly on display 1 under the pointer, drawn on its glass, the "
+        "fourth item's highlight drawn there, nothing left outside the "
+        "window after the release. Red: the origin subtraction out of "
+        "vx_curcell; vid_disp_other's VESA arm out; menu_popup's EXT_MENU "
+        "clamp out (the menu at (560,140)-(719,253), the PRIMARY's edge); "
+        "menu_item_xor's EXT_MENU out (0 px of the highlight on display 1). "
+        "QEMU by name, vesa's reason",
         needs=("qemu", "nasm"), serial=True, timeout=300,
         wants=("build/os8088.img", "build/apps.img", "build/vesa.img")),
     Row("vesashut", "soak", py("tests/vesashut.py"), 40.0,
@@ -7660,7 +7667,14 @@ SOAK = [
         "pixel-exact and nothing outside the block moved. Broken on "
         "purpose: the readable bit taken out of vx_offer's mask offers the "
         "05h block, the 15bpp conversion skipped, two planes swapped in vxp_blitp's composition or its left "
-        "mask ignored, and the row FAILS",
+        "mask ignored, and the row FAILS. And the Display page's WALK (SPEC.md "
+        "120.6, qa-ext D4): a model VBE 1.2 BIOS answering 4F00h/4F01h with "
+        "86Box's CL-GD5428 list (the 16bpp twin BEFORE the 15bpp one), "
+        "attached, detached and attached again: all eight offered, Auto "
+        "1024x768x16, VXV_NEXT from Auto names each class once in the card's "
+        "order and comes back to Auto, and every class selects its record. "
+        "Red: vx_next without the shadowed-twin skip loops 640x480x16 <-> "
+        "800x600x16 for ever",
         needs=("unicorn", "nasm")),
     Row("vesablitp", "soak", py("tests/vesablitp.py"), 25.0,
         "A package's PLANE blit on the packed display (SPEC.md 120.11.2): "
@@ -8523,6 +8537,22 @@ SOAK = [
         needs=("86box", "nasm"),
         wants=("build/vesa.img", "build/megaapps.img", "build/mega.img",
                "build/megak/kernel.map", "build/megak/vesa.drv")),
+    Row("boxhiberext", "soak", py("tests/boxhiberext.py"), 120.0,
+        "A HIBERNATE RESUME BRINGS DISPLAY 1 BACK, WHATEVER ITS KIND (SPEC.md "
+        "120.22.5, qa-ext D2): 86Box's 386DX-25 with a CL-GD5428 and a "
+        "Hercules, booted off a 10MB fixed disk built here (the CMOS is the "
+        "profile's seed with drive 80h written in); A extends the VESA "
+        "desktop Right onto the Hercules with a Disk window on it, B makes "
+        "the Hercules primary with the VGA in mode 12h as display 1; each "
+        "hibernates, hard-resets, resumes, and both monitors must be the "
+        "same pictures (0 px, the bar's rows excepted). RUN RED: hbm_vxchk's "
+        "display-1 arm restricted to a packed display 1 again - A's Hercules "
+        "and B's VGA came back in TEXT mode, 0 and 18 lit pixels. 120s is "
+        "~111 measured",
+        needs=("86box",),
+        wants=("build/kernel.sys", "build/mbr.bin", "build/boothd.bin",
+               "build/hiber.drv", "build/extd.drv", "build/vesa.drv",
+               "build/vxcfg/system.cfg", "build/kernel.map")),
     Row("megabank8", "soak", py("tests/megabank.py", "--mode", "8"), 40.0,
         "megabank at 800x600x8 (4KB granularity, wsh 4: the GR0B unit the "
         "BIOS reports there is not the 16bpp mode's, so vx_bkchk derives the "
