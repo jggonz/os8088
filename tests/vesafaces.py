@@ -66,20 +66,26 @@ def boot(pkg):
     return q, fails
 
 
+# EVERY count reads the dump at ITS OWN width: these were written against
+# QEMU's 1024x768 and passed 1024 as the stride, so on kern_mega's Bochs
+# (800x600, its largest VBE mode) the box was read off the wrong rows -
+# WireChat's shaded LED, on the glass at (424..432, 42..50), counted 0 and
+# was reported as the mono outline (fix-mega F3). The boxes themselves hold
+# at both sizes: each package opens at the same origin.
 def iso(q):
-    _, _, pix = shot(q)
-    return count(pix, 1024, (8, 48, 650, 450), CHROMA), 5000, "chromatic pixels"
+    sw, _, pix = shot(q)
+    return count(pix, sw, (8, 48, 650, 450), CHROMA), 5000, "chromatic pixels"
 
 
 def midi(q):
-    _, _, pix = shot(q)
-    return count(pix, 1024, (160, 208, 410, 224), {G_DARK}), 300, \
+    sw, _, pix = shot(q)
+    return count(pix, sw, (160, 208, 410, 224), {G_DARK}), 300, \
         "dark-grey icon pixels"
 
 
 def wchat(q):
-    _, _, pix = shot(q)
-    return count(pix, 1024, (422, 38, 438, 52), {G_DARK, G_LIGHT}), 10, \
+    sw, _, pix = shot(q)
+    return count(pix, sw, (422, 38, 438, 52), {G_DARK, G_LIGHT}), 10, \
         "grey LED pixels"
 
 
@@ -95,8 +101,8 @@ def dmg(q, wait=True):
         return 0, 0, ""
     for _ in range(30):                     # the notice, then the first frame
         time.sleep(3)                       # host: the worker's first frames
-        _, _, pix = shot(q)
-        n = count(pix, 1024, (160, 80, 320, 222), {G_DARK, G_LIGHT})
+        sw, _, pix = shot(q)
+        n = count(pix, sw, (160, 80, 320, 222), {G_DARK, G_LIGHT})
         if n >= 500:
             break
     return n, 500, "grey frame pixels"
