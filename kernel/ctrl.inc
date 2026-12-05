@@ -1084,8 +1084,9 @@ modc_hdr:
     dw modc_e_gate              ; CPE_GATE: the wide face's (SPEC.md 135.4)
 %endif
 %ifdef VID_EXT
-    dw vid_switch               ; CPE_VIDSW: the wake's way back to the VGA
-%endif                          ; (SPEC.md 120.13) - already a far body
+    dw cp_vidsw_e               ; CPE_VIDSW: the wake's way back to the VGA
+%endif                          ; (SPEC.md 120.13) - vid_switch's far body -
+                                ; or, AL = 0FFh, to Single (120.22)
     dw modc_e_shutdown          ; CPE_SHUTDOWN: confirmation and terminal splash
 section .modu                   ; ...and the PANEL from here on: the stubs below
                                 ; name the UI's bodies, so they are UI too.
@@ -6177,6 +6178,52 @@ cp_vid_click:
     ret
 %endif
 
+%ifdef VID_EXT
+; -----------------------------------------------------------------------------
+; cp_vx_rearr - the arrangement AGAIN, after VID_A_VESA has changed under an
+;               extended Hercules primary (SPEC.md 120.22): vid_disp_other
+;               answers the packed display while the bit is lit and mode 12h
+;               when it is not, so the Drivers page's tick and untick re-run
+;               the Extend arm that placed display 1. Nothing on one display,
+;               and nothing on a VESA primary (E2: its other is the Hercules
+;               whatever the bit says). in: gfx lock held (a page click);
+;               out: AX clobbered, everything else kept
+; cp_vidsw_e - CPE_VIDSW: AL = a VID_* kind is vid_switch, ending in its own
+;               retf; AL = 0FFh is SINGLE, for a wake whose packed DISPLAY 1
+;               did not come back (hbm_vxoff, HIBER.DRV: 120.22)
+; -----------------------------------------------------------------------------
+cp_vidsw_e:
+    cmp al, 0FFh
+    jne vid_switch
+    xor al, al                  ; Single: [vid_dmode] 0, the other card darked,
+    call cp_vid_arr             ; EXTD.DRV dropped - the settings file is not
+    retf                        ; touched
+cp_vx_rearr:
+    cmp byte [vid_ndisp], 1
+    jbe .out
+    cmp byte [vid_kind], VID_HERC
+    jne .out
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push bp
+    CPXK cur_unlazy             ; the arrow may be on display 1, banked in its
+                                ; renderer's save-under: put back first
+    mov al, [vid_dlay]          ; the arrangement as it is - Right or Below
+    inc ax                      ; (cp_vid_arr's 1 or 2)
+    call cp_vid_arr
+    pop bp
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+.out:
+    ret
+%endif
+
 %ifdef KERN_BIG
 ; -----------------------------------------------------------------------------
 ; cp_vid_arr - put the desktop in arrangement AL (0 Single, 1 Right, 2 Below):
@@ -8829,11 +8876,18 @@ cp_drv_off:
     cmp bx, vesa_row            ; VESA.DRV IS THE RENDERER (SPEC.md 120.4): the
     jne .novx                   ; desktop goes back onto the VGA BEFORE the
     push ax                     ; image that was drawing it is freed, and this
-    mov al, VID_VGA             ; page is the one caller that can detach it
-    CPXF vid_switch             ; (IN THIS IMAGE, KSW_SECT) - a no-op when the
-    pop ax                      ; display was already the VGA's
+    cmp byte [vid_kind], VID_VESA   ; page is the one caller that can detach
+    jne .vx1                    ; it - when the PRIMARY is the packed one
+    mov al, VID_VGA             ; (IN THIS IMAGE, KSW_SECT). Not otherwise: a
+    CPXF vid_switch             ; Hercules primary stays the primary
     call cp_repost              ; ...and the whole screen is a new shape
-.novx:
+    jmp short .vxd
+.vx1:                           ; ...whose OTHER display may be the packed one
+    and byte [vid_avail], ~VID_A_VESA & 0FFh    ; (SPEC.md 120.22): the bit
+    call cp_vx_rearr            ; out first, so the arrangement brings display
+.vxd:                           ; 1 back as mode 12h - and only then the image
+    pop ax                      ; that was drawing it goes (the detach clears
+.novx:                          ; the bit again, harmlessly)
 %endif
     CPXC drv_unload_x           ; it is up: take it down...
 .off:                           ; ...and nothing failed - it was turned off.
@@ -8851,7 +8905,9 @@ cp_drv_on:
     cmp bx, vesa_row            ; VESA.DRV IS ATTACHED NOW, NOT AT THE NEXT
     jne cp_drv_ans              ; BOOT (SPEC.md 120.14): the row stops at
     call cp_vx_attach           ; drv_check, so nothing else would
- %endif
+    jc cp_drv_ans
+    call cp_vx_rearr            ; ...and a Hercules primary's OTHER display
+ %endif                         ; becomes the packed one NOW (SPEC.md 120.22)
 %endif
 cp_drv_ans:
     mov byte [bx+DRVR_ANS], 1   ; a click is an ANSWER, on or off: from here

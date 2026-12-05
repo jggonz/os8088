@@ -4885,7 +4885,16 @@ hbm_xres:
 HB_VXROW equ (vesa_row - drv_tab) / DRVR_SIZE
 hbm_vxchk:
     cmp byte [vid_kind], VID_VESA
-    jne .ret
+    je .ask
+    cmp byte [vid_ndisp], 1     ; ...or a Hercules primary's DISPLAY 1 (SPEC.md
+    jbe .ret                    ; 120.22), whose mode step 4 did not set - the
+    cmp byte [vid_ctx + VID_CTX_SZ + VID_CTX_KIND], VID_VESA    ; card is
+    jne .ret                    ; the boot's, in text or in mode 12h. EXTD.DRV
+    mov ah, [vid_kind]          ; is the image's (Extend mounts it), so its
+    mov al, VID_VESA            ; Extend arm runs again: display 1's 4F02h
+    EXTCALL EXT_EXTEND          ; through the driver, 40:10 colour around it,
+    jc hbm_vxoff                ; and the same place. Then the same question
+.ask:
     mov bx, vesa_row
     mov al, VXV_INFO
     mov cl, 0xFF                ; the card: CH = the running record's index
@@ -4921,6 +4930,12 @@ hbm_vxoff:
     dw mod_need
     jc .out                     ; no panel: nothing else here can do it
     mov al, VID_VGA
+    cmp byte [vid_kind], VID_VESA
+    je .sw
+    mov al, 0FFh                ; display 1's (SPEC.md 120.22): SINGLE, on the
+.sw:                            ; Hercules - a card that took no VBE mode is
+                                ; not trusted with mode 12h either, and the
+                                ; settings file keeps Extend for the next boot
     call far [CPFP + CPE_VIDSW*4]   ; vid_switch itself, ending in its retf
     mov al, HB_VXROW            ; DRVV_DETACH (vx_ep to vx_null, VID_A_VESA
     call hbg_cgo                ; out) and the image freed
