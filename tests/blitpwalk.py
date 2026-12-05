@@ -155,11 +155,11 @@ def one(leg, png):
             return ["the desktop never came up"]
         kind = 0 if leg == "vga" else VID_VESA
         os88qemu.acted(q, lambda: vesa.byte(q, "vid_kind") == kind, 30.0,
-                       "vid_kind %d" % kind, poll=0.25)
+                       "vid_kind %d" % kind)
         if vesa.byte(q, "vid_kind") != kind:
             return ["the desktop did not come up on kind %d" % kind]
         if not os88qemu.acted(q, lambda: bool(os88geom.instances(q, S)),
-                              secs=60.0, what="the package", poll=0.25):
+                              secs=60.0, what="the package"):
             return ["the AUTOSTRT link opened no instance"]
         os88qemu.ui_done(q, S, cap=12.0, what="the first paint")
         os88qemu.pace(q, 1.5)                   # the first ticks

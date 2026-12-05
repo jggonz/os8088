@@ -109,6 +109,7 @@ def leg(img, tag, deep, out_png):
             L = wv.lamp(pix, sw, sh)
             found.update(sw=sw, sh=sh, pix=pix, lamp=L)
             return L is not None
+        # host: the lamp is found by scanning a whole 1024x768 dump; WIN16 boots for tens of guest s, so the floor keeps the scan from dumping at 20 Hz
         if not os88qemu.acted(q, glass, 90.0, "VESADIB's lamp", poll=2.0):
             fails.append("VESADIB never painted its lamp")
             if "pix" in found and out_png:

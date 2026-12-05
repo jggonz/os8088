@@ -94,7 +94,7 @@ def main():
         BX0, BY0, BW, BH = 192, 144, 640, 480     # the centred layout box
         q.hmp("sendkey alt-ret")            # Tracker: the bracket, any state
         os88qemu.acted(q, lambda: q.read(fsx, 1)[0] != 0xFF, secs=20.0,
-                       what="the fsx bracket", poll=0.1)
+                       what="the fsx bracket")
         dims = []
 
         def drawn():                        # the first frame is on the glass
@@ -109,6 +109,7 @@ def main():
             return (vesa.nonblack_share(d[2], d[0], BX0, BY0, BX0 + 400, BY0 + 160) > 0.2
                     and vesa.nonblack_share(d[2], d[0], BX0 + BW - 40, BY0 + 320,
                                             BX0 + BW, BY0 + BH) >= 0.02)
+        # host: Tracker's first frame and its gutter are judged on the glass; a look is a 1024x768 dump and two region scans
         os88qemu.acted(q, drawn, secs=20.0, what="Tracker's first frame",
                        poll=0.25)
         sw2, sh2, pix2 = dims[0]
@@ -142,7 +143,7 @@ def main():
         q.hmp("sendkey esc")
         os88qemu.acted(q, lambda: q.read(fsx, 1)[0] == 0xFF and
                        vesa.byte(q, "vid_kind") == VID_VESA, secs=20.0,
-                       what="the bracket's end", poll=0.1)
+                       what="the bracket's end")
         os88qemu.ui_done(q, os88sym.linear, cap=5.0,
                          what="the desktop's repaint")
         sw3, sh3, pix3 = vesa.screendump(q, os.path.join(ROOT, "build", "vesa-shot"))

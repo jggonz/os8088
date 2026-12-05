@@ -83,7 +83,7 @@ def leg_picture(leg, png):
         if not os88qemu.kernel_up(q, S, secs=120.0, what="the desktop"):
             raise SystemExit("%s: the desktop never came up" % leg)
         if not os88qemu.acted(q, lambda: bool(os88geom.instances(q, S)),
-                              secs=60.0, what="Desk Clock", poll=0.25):
+                              secs=60.0, what="Desk Clock"):
             raise SystemExit("%s: the AUTOSTRT link opened no clock" % leg)
         os88qemu.ui_done(q, S, cap=12.0, what="the first paint")
         os88qemu.pace(q, 3.0)

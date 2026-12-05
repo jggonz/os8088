@@ -191,7 +191,7 @@ def main():
         fsx_cur = os88sym.linear("fsx_cur")
         q.hmp("sendkey g")
         os88qemu.acted(q, lambda: q.read(fsx_cur, 1)[0] == 9, secs=30.0,
-                       what="the FSXM_VBE8 bracket", poll=0.1)
+                       what="the FSXM_VBE8 bracket")
         # the last pixel of the picture is the last thing the package draws:
         # wait on it, on the glass (the package then blocks on a key)
         lx, ly = 40 * BAR - BAR // 2, 479
@@ -202,6 +202,7 @@ def main():
             dims[:] = [d]
             w, h, p = d
             return (w, h) == (640, 480) and same(glass(p, w, lx, ly), expect(lx, ly))
+        # host: the package blocks on a key once drawn, so the picture's last pixel on the glass is the only sign it finished; a look is a 640x480 dump
         os88qemu.acted(q, last_drawn, secs=60.0,
                        what="the picture's last pixel", poll=0.5)
         sw2, sh2, pix2 = dims[0]
@@ -216,7 +217,7 @@ def main():
         q.hmp("sendkey ret")
         os88qemu.acted(q, lambda: q.read(fsx_cur, 1)[0] == 0xFF and
                        vesa.byte(q, "vid_kind") == VID_VESA, secs=30.0,
-                       what="the bracket's end", poll=0.1)
+                       what="the bracket's end")
         os88qemu.ui_done(q, os88sym.linear, cap=5.0, what="the desktop's repaint")
         sw3, sh3, pix3 = vesa.screendump(q, os.path.join(ROOT, "build", "vesa-shot"))
         if out_png:
@@ -238,7 +239,7 @@ def main():
         fsx_task = os88sym.linear("fsx_task")
         q.hmp("sendkey s")
         os88qemu.acted(q, lambda: q.read(fsx_task, 1)[0] != 0xFF, secs=30.0,
-                       what="the same-mode bracket", poll=0.1)
+                       what="the same-mode bracket")
         nonblack = []
 
         def all_black():
@@ -249,6 +250,7 @@ def main():
                            if vesa.px(p, w, x, y) != (0, 0, 0)
                            and not (abs(x - 512) <= 40 and abs(y - 384) <= 40)]
             return not nonblack
+        # host: the surf rect must be black on the GLASS (SURF's whole contract); a look is a 1024x768 dump sampled every 8 px
         if not os88qemu.acted(q, all_black, secs=30.0, what="the surf rect blacked",
                               poll=0.5):
             fails.append("the same-mode bracket's OSAPI_FSX_SURF rect did not "
@@ -260,7 +262,7 @@ def main():
             shot.png(out_png.replace(".png", "-surf.png"), w, h, p)
         q.hmp("sendkey ret")
         os88qemu.acted(q, lambda: q.read(fsx_task, 1)[0] == 0xFF, secs=30.0,
-                       what="the same-mode bracket's end", poll=0.1)
+                       what="the same-mode bracket's end")
         os88qemu.ui_done(q, os88sym.linear, cap=5.0, what="the desktop's repaint")
         real_leg(q, fails, f8_syms(), out_png)
     finally:
@@ -295,7 +297,7 @@ def real_leg(q, fails, syms, out_png):
     rd = lambda n: q.read(base + syms[n], 1)[0]             # noqa: E731
     q.hmp("sendkey r")
     os88qemu.acted(q, lambda: q.read(fsx_cur, 1)[0] == 9, secs=60.0,
-                   what="the FSXM_VBE8 bracket (r)", poll=0.1)
+                   what="the FSXM_VBE8 bracket (r)")
     lx, ly = 40 * BAR - BAR // 2, 479
     dims = []
 
@@ -304,6 +306,7 @@ def real_leg(q, fails, syms, out_png):
         dims[:] = [d]
         w, h, p = d
         return (w, h) == (640, 480) and same(glass(p, w, lx, ly), expect(lx, ly))
+    # host: the r leg's picture, as the g leg's: its last pixel on the glass is the only end signal; a look is a 640x480 dump
     os88qemu.acted(q, last_drawn, secs=60.0, what="the picture's last pixel (r)",
                    poll=0.5)
     sw2, sh2, pix2 = dims[0]
@@ -330,12 +333,12 @@ def real_leg(q, fails, syms, out_png):
     q.hmp("sendkey ret")
     os88qemu.acted(q, lambda: q.read(fsx_cur, 1)[0] == 0xFF and
                    vesa.byte(q, "vid_kind") == VID_VESA, secs=30.0,
-                   what="the bracket's end (r)", poll=0.1)
+                   what="the bracket's end (r)")
     if r1 == "D":
         # the package writes f8_r2 when the retry's OSAPI_FSX_RUN returns,
         # a moment after the kernel has restored the desktop
         os88qemu.acted(q, lambda: rd("f8_r2") != ord("-"), secs=10.0,
-                       what="the retry's record (f8_r2)", poll=0.1)
+                       what="the retry's record (f8_r2)")
         if chr(rd("f8_r2")) != "K":
             fails.append("r: the retry without FSXF_REAL ran %r, want 'K'"
                          % chr(rd("f8_r2")))

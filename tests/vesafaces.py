@@ -30,7 +30,6 @@ pre-120.11.2 refusal) fails all four. QEMU by name, vesa's reason.
 import os
 import subprocess
 import sys
-import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, ".."))
@@ -114,37 +113,37 @@ def root_row(name):
     return (sorted(dirs) + sorted(files)).index(name)
 
 
-def dmg_load_mega(m):
+def dmg_load_mega(q, m):
     """Machine > Load Game > GBDEMO.GB on kern_mega's twin: the cartridge is
     further down the list, scrolled into view by the list's down arrow
     (tests/realdmgdepth.py's dmg_mega, the same flow)."""
     m.press(147, 9)
     m.release_at(170, 28)
-    time.sleep(4)                           # host: the dialog opening
+    os88qemu.pace(q, 4.0)                   # the dialog opening
     m.dblclick(143, 128)                    # ".." to the root
-    time.sleep(4)                           # host: the listing
+    os88qemu.pace(q, 4.0)                   # the listing
     row = root_row("GBDEMO.GB")
     for _ in range(max(0, row - 7)):
         m.click(344, 254)
-        time.sleep(1)
+        os88qemu.pace(q, 1.0)
     m.dblclick(170, 128 + 16 * min(row, 7))
 
 
 def dmg(q, wait=True):
     m = vesa.Mouse()
     if os88qemu.MEGA:
-        dmg_load_mega(m)
+        dmg_load_mega(q, m)
     else:
-        dmg_load_std(m)
+        dmg_load_std(q, m)
     return dmg_wait(q, wait)
 
 
-def dmg_load_std(m):
+def dmg_load_std(q, m):
     m.press(147, 9)                         # Machine > Load Game...
     m.release_at(170, 28)
-    time.sleep(3)                           # host: the dialog opening
+    os88qemu.pace(q, 3.0)                   # the dialog opening
     m.dblclick(143, 128)                    # ".." out of MEDIA
-    time.sleep(3)                           # host: the listing
+    os88qemu.pace(q, 3.0)                   # the listing
     m.dblclick(170, 208)                    # GBDEMO.GB
 
 
@@ -152,7 +151,7 @@ def dmg_wait(q, wait):
     if not wait:
         return 0, 0, ""
     for _ in range(30):                     # the notice, then the first frame
-        time.sleep(3)                       # host: the worker's first frames
+        os88qemu.pace(q, 3.0)               # the worker's first frames
         w, _, pix = shot(q)
         per = [count(pix, w, (160, 80, 320, 222), {c}) for c in RAMP]
         n = sum(per)
@@ -182,7 +181,7 @@ def main():
             if fails:
                 bad.append("%s: %s" % (pkg, fails))
                 continue
-            time.sleep(3)                   # host: the package's first paint
+            os88qemu.pace(q, 3.0)           # the package's first paint
             try:
                 n, want, what = fn(q)
             except subprocess.CalledProcessError as e:

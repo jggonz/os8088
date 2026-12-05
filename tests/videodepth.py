@@ -298,6 +298,7 @@ def roundtrip(q, S, rb, rgb, cvs, W, pw, ph, px, py, png):
     def fullscreen():
         sw, sh, p = vesa.screendump(q, "videodepth")
         return (sw, sh) != (vesa.WANT_W, vesa.WANT_H)
+    # host: the glass's size is QEMU's own record of the mode the card was put in, which fsx_cur only claims; a look is a dump
     if not os88qemu.acted(q, fullscreen, secs=20.0, what="F's mode set",
                           poll=0.2):
         return ["F did not take the 256-colour clip full screen"]
@@ -311,6 +312,7 @@ def roundtrip(q, S, rb, rgb, cvs, W, pw, ph, px, py, png):
     def back():
         sw, sh, p = vesa.screendump(q, "videodepth")
         return (sw, sh) == (vesa.WANT_W, vesa.WANT_H)
+    # host: the desktop's 1024x768 coming back is read off QEMU's display (a dump a look), the card's state rather than the kernel's
     if not os88qemu.acted(q, back, secs=20.0, what="the desktop back",
                           poll=0.3):
         return ["the desktop never came back after the full-screen play"]
@@ -358,6 +360,7 @@ def play_v4(q, S, rb, rw, png):
                 shot.png(os.path.join(png, "videodepth-v4play.png"), sw, sh, p)
             return True
         return False
+    # host: the mode the PLAY actually set, as QEMU displays it (a dump a look); vp_winm alone cannot tell window from bracket on the glass
     if not os88qemu.acted(q, fullscreen, secs=20.0, what="the play's mode set",
                           poll=0.2):
         return ["Play from the VESA desktop never left the desktop's mode: the "
@@ -370,6 +373,7 @@ def play_v4(q, S, rb, rw, png):
     def back():
         sw, sh, p = vesa.screendump(q, "videodepth")
         return (sw, sh) == (vesa.WANT_W, vesa.WANT_H)
+    # host: after Esc the card must be back at 1024x768 on QEMU's display - a dump a look, what the user sees rather than what the kernel says
     if not os88qemu.acted(q, back, secs=20.0, what="the desktop back", poll=0.3):
         return bad + ["the desktop (1024x768) never came back after Esc"]
     os88qemu.pace(q, 2.0)
