@@ -1,0 +1,656 @@
+# REGULUS RUN - space combat and the 3D engine (Phases 0 and 1)
+
+**Status: PROPOSED. Nothing here is built.** The whole-game plan is
+[REGULUS-PLAN.md](REGULUS-PLAN.md); read its sections 4 (segments), 5 (the
+frame loop) and 6 (determinism) first, because this document builds on them
+and does not repeat them.
+
+Figures are **measured** (quoted from this tree's own measurements on
+MartyPC's 4.77 MHz 8088), **predicted** (arithmetic, not yet run) or
+**a budget** (a limit we choose and gate). Clear Skies' rule applies to
+every prediction: *everything costs about twice what the instruction count
+says* (SPEC.md 88). The predictions below already use its measured unit
+costs: ~180 cycles for an `imul`, 25-30 for a memory-operand instruction.
+
+---
+
+## 1. What Phase 1 delivers: Skirmish
+
+A complete small game.
+
+- Title screen with an attract demo, then **Skirmish setup**: pick one of
+  three player ships, one of three enemies and a backdrop.
+- The fight: one enemy ship, one backdrop (a sun, a planet, a nebula, a
+  station), space dust, beams and bolts, shields and hull, an explosion,
+  a result screen.
+- A cockpit: the 3D view in part of the screen, static art and instruments
+  in the rest.
+- Hercules, CGA, and VGA or EGA in the 4-colour mode with a better palette.
+- PC speaker sound.
+- Recordings, locked playback, a field benchmark, and the debug module.
+
+Not in Phase 1: areas and travel, the subspace overlay, docking, trade,
+outfitting, the galaxy. Phase 1 reserves what they need (section 13).
+
+---
+
+## 2. The frame budget
+
+15 fps is **318,182 cycles** a frame. For scale: Clear Skies spends
+88 to 179 ms in its scene stage alone, on up to 47 objects and a filled
+horizon (*measured*, SPEC.md 88). We draw two objects and no horizon.
+
+A fight while turning, a mid-sized ship and a planet both in view,
+**predicted**:
+
+| stage | cycles | share | how it is bounded |
+|---|---|---|---|
+| simulation, 2.43 ticks | 24,000 | 7.5% | 10,000 a tick (a budget) |
+| transform, ship | 20,000 | 6.3% | 20 vertices, 24 faces at most |
+| transform, backdrop | 2,000 to 18,000 | 0.6-5.7% | a disc, or a station mesh |
+| raster, ship | 45,000 | 14.1% | the apparent-size ceiling (section 5) |
+| raster, backdrop | 20,000 to 50,000 | 6.3-15.7% | redrawn only when it moves |
+| erase in the compose buffer | 15,000 | 4.7% | two bounding boxes |
+| present (blit to the card) | 45,000 | 14.1% | two dirty rects, not the view |
+| dust, 24 particles | 10,000 | 3.1% | fixed count |
+| bolts, beams, effects | 6,000 | 1.9% | at most 6 bolts |
+| instruments | 8,000 | 2.5% | one instrument a frame |
+| loop, input, sound, boundaries | 6,000 | 1.9% | 12 far calls at most |
+| **total** | **201,000 to 247,000** | **63-78%** | |
+
+So the arithmetic says 19 to 24 fps, and the doubling rule says 10 to 15.
+**That is the honest position: 15 is reachable and not assured**, and the
+plan is built so that the gap is closed by data rather than by redesign:
+
+| lever | what it is | cost to pull |
+|---|---|---|
+| apparent-size ceiling | the largest a ship is ever drawn | one table |
+| view geometry | the 3D view's size per adapter | one table row |
+| level-of-detail thresholds | when a model drops to fewer faces | one table |
+| face budgets | faces per model per level | the model files |
+| the governor | drops detail when a frame runs long (4.9) | built in |
+| compiled models | a model's vertex code emitted by the host tool | a reserved story |
+| direct-to-page on a lone Hercules | page flip instead of compose and blit | a reserved story |
+
+### 2.1 Decision measurements
+
+CLAUDE.md allows a measurement mid-work when the number decides a design.
+These are taken **once**, in the wave named, by the agent choosing, and
+written into its report:
+
+| id | question | wave |
+|---|---|---|
+| D1 | the rasteriser's fixed cost per polygon and per row, 1bpp and 2bpp | 1 |
+| D2 | compose-and-blit against the present budget, per adapter | 1 |
+| D3 | the Hercules view size that holds the budget | 2 |
+| D4 | does a 36.4 Hz tick look smooth at 12-15 fps, or is 72.8 Hz wanted | 3 |
+| D5 | table-driven vertices against compiled models | only if D1-D3 leave a gap |
+
+---
+
+## 3. Video
+
+### 3.1 Modes and geometry
+
+| adapter | fsx mode (SPEC.md 53.4) | pixel format | 3D view (start values) | panel |
+|---|---|---|---|---|
+| Hercules | `FSXM_HERC` 720x348 | 1bpp, 4 banks | 448x208, 56 bytes a row | the rest |
+| CGA | `FSXM_CGA320` 320x200 | 2bpp, 2 banks | 256x128, 64 bytes a row | the rest |
+| VGA, EGA (Tier A) | `FSXM_CGA320` | 2bpp | as CGA | as CGA, own palette |
+
+Everything in that table but the mode is **data**: a geometry record per
+adapter (view origin, size, focal lengths in x and y for the pixel aspect,
+panel layout). D3 tunes the Hercules row.
+
+Tier A on a VGA or an EGA uses the card's CGA mode and reprograms the four
+colours it shows: the DAC on a VGA, the attribute controller's palette
+registers on an EGA. Both are the app's to program inside a foreign mode
+(SPEC.md 53.7). The renderer is the CGA one, unchanged. The exact register
+writes are verified on MartyPC's `os8088_xt_vga` and on an EGA machine, not
+assumed.
+
+Two raster cores exist, **1bpp** and **2bpp**. A CGA 640x200 mono option
+would be the 1bpp core with another geometry row; it is not in Phase 1.
+
+### 3.2 Compose, then present
+
+Neither of the owner's 5150's adapters has a second page (overall plan,
+section 3), so:
+
+- The renderer draws into **COMPOSE**, a linear RAM buffer the size of the
+  view, with a plain row stride and no banks. The rasteriser knows the
+  pixel format and nothing about the card.
+- It emits a short **dirty list**: up to 8 rectangles (byte-aligned) and a
+  list of single bytes for dust.
+- `VID` copies each dirty rectangle to the card, a row at a time, through a
+  table of card row offsets built at the mode set. The bank interleave
+  lives in that table and nowhere else.
+
+A pixel on the glass is written once per frame and is never blank between
+an erase and a draw, which is PERFORMANCE.md's rule 2. Tearing is possible
+on a single page; flicker is not.
+
+Measured guidance for the blit: Clear Skies' Hercules blit costs about 490
+cycles a row plus 40-49 a word (SPEC.md 88), with per-row span unions. A
+plain rectangle copy should have a much smaller fixed part; D2 measures it.
+
+### 3.3 The panel and the text
+
+The cockpit art is an asset per adapter, compressed, expanded straight to
+the card once at the mode set. Instruments are small opaque redraws, each
+with a cached key, **at most one instrument a frame**, in priority order.
+Clear Skies' moving attitude indicator cost 41 ms a frame until it was
+keyed (SPEC.md 88); nothing here redraws without a changed key.
+
+Text uses the kernel's 8x8 glyph data, copied through `OSAPI_FONT_GLYPHS`
+before the mode set, because the desktop's drawing slots are illegal in a
+foreign mode (SPEC.md 53.7).
+
+---
+
+## 4. The renderer (`R3D`)
+
+The design exploits four facts no general 3D engine can assume: at most
+two objects; objects are never partly behind the eye; a ship is small
+compared with its distance; and models are ours to shape.
+
+### 4.1 Everything arrives in view space
+
+The simulation keeps every object relative to the player, in the player's
+frame (section 6). The SCENE packet therefore already holds view-space
+centres and orientation bases. **There is no camera matrix and no
+world-to-view transform.** Clear Skies pays 9 multiplies a vertex for that
+(SPEC.md 88).
+
+### 4.2 Weak perspective
+
+An object's depth is small against its range, because ships cannot come
+closer than the bump range (section 5). So one scale is computed per
+object, from its range, and applied to the whole model:
+
+```
+    screen = centre + scale * (a*X + b*Y + c*Z)      x and y components only
+```
+
+where X, Y, Z are the object's basis vectors and (a, b, c) a vertex. There
+is **no divide per vertex**. The centre is projected once per object.
+
+### 4.3 Lattice models
+
+A model's vertices lie on a small integer lattice, each coordinate in
+-15..15. Per object, per frame:
+
+1. Scale the basis: six multiplies give the screen x and y of one lattice
+   step along each axis, in 1/16 pixel.
+2. Build multiples by repeated addition: `k*X`, `k*Y`, `k*Z` for k up to
+   the model's own extent on that axis (its header says).
+3. Each vertex is then **three table reads and two adds per component**.
+
+Predicted: about 400 cycles a vertex against Clear Skies' measured 1,678.
+Clear Skies found lookup tables losing to `imul` because of index
+arithmetic; here the index is the model's own byte, used directly, and the
+operation replaced is three multiplies rather than one. D1 confirms it or
+D5 replaces it.
+
+### 4.4 Culling and shading without a multiply per face
+
+Under weak perspective the view direction is one vector in the object's own
+space: the z components of its basis. A face's normal is a small integer
+vector, so `N . view` is three reads from a multiples table and two adds. A
+face is drawn when the sign says it faces the eye.
+
+Shading is the same sum against the light's direction in object space. The
+result picks one of eight **inks** for the face's material.
+
+`tools/rrmodel.py` quantises each normal and **proves** the quantised
+cull agrees with the exact one over a sampled set of orientations, except
+within a sliver threshold where the face is edge-on and invisible either
+way. A model that fails is refused at build time.
+
+### 4.5 Hidden surfaces without sorting
+
+A model is one to four **convex hulls** (a body, wings, pods). Inside a
+convex hull, culling back faces is exact and no order matters. Between
+hulls, the model compiler finds separating planes and emits the draw order
+for each combination of their signs; at run time up to three plane tests
+choose an order from a table. No per-frame sort, no depth buffer.
+
+Between the two objects, the farther centre is drawn first.
+
+### 4.6 No clipping against the eye
+
+Ships and stations cannot come within the bump range, and an object whose
+centre is not well in front of the eye is not drawn at all. So **no
+polygon is ever clipped against a near plane**, and Clear Skies'
+per-face Sutherland-Hodgman pass and its 8-10 ms of frustum clipping
+(SPEC.md 88) have no counterpart here. Spans are clamped to the view's
+edges in the span loop, which is two compares.
+
+### 4.7 The rasteriser
+
+Convex polygons of 3 to 6 vertices, drawn into COMPOSE.
+
+- Find the top vertex; walk the left and right chains. Winding says which
+  chain an edge is on, so there is no min/max per row (Clear Skies' form).
+- An edge's slope is 8.8 fixed point from a reciprocal table of its height:
+  one multiply an edge.
+- Each row: two adds step the edges, then the span is written inline: a
+  masked first byte, `rep stosw`, a masked last byte. The fill byte is the
+  ink's pattern for `row & 3`.
+- An ink is four pattern bytes (1bpp: an ordered dither level; 2bpp: a
+  colour or a two-colour dither). `tools/rrtables.py` builds them.
+
+Budgets, to be confirmed by D1: **2,500 cycles fixed per polygon and 200 a
+row** for a ship-sized span. Clear Skies' polygons average 16,500 cycles
+with clipping and row marking (SPEC.md 88).
+
+### 4.8 Levels of detail
+
+Each model has three levels: **near** (at most 24 faces, 20 vertices),
+**mid** (12 faces), **far** (6 faces). The level follows the apparent size.
+A locked target is never drawn smaller than the far level's floor of about
+10 pixels (section 5).
+
+### 4.9 The governor
+
+When frames take 3 or more ticks for several frames running, the governor
+raises a detail bias: the ship drops a level sooner, the backdrop loses its
+dither or a level. When frames take 2 or fewer, it lowers the bias. It
+changes pictures only, never the simulation, and locked playback pins it.
+
+### 4.10 Erase and redraw
+
+Per frame, in COMPOSE:
+
+1. Black out last frame's dust pixels.
+2. Black out the bounding box of every object that **changed**. An object
+   whose placement and orientation key did not change, and whose box no
+   changed object's box touches, is left alone and costs nothing.
+3. Plot this frame's dust, skipping pixels inside a live object's box.
+4. Draw the changed backdrop, then the changed ship (or in depth order).
+5. Draw bolts, beams and sparks; each records a small rectangle.
+
+A sun that is not moving on screen is not redrawn. Turning redraws
+everything, and the budget in section 2 is the turning case.
+
+### 4.11 Backdrops
+
+| kind | drawn as |
+|---|---|
+| sun | a filled disc from a half-width table, a solid ink, a small flare |
+| planet | a disc with a terminator: two inks split along a curve, an optional ring |
+| nebula | a pre-dithered bitmap, clipped and copied |
+| station | a lattice mesh, weak perspective, slow spin, its own bump range |
+| background ship | a lattice mesh at the mid level |
+
+A backdrop on the sphere only pans and never changes size in Phase 1, so a
+disc's spans come from a table for its radius.
+
+### 4.12 Dust
+
+The classic: each particle has a screen position and a depth. Forward speed
+moves it outward from the centre in proportion to its nearness; pitch and
+yaw shift every particle by the turn; a particle that leaves the view or
+reaches the eye respawns. 24 particles, shift-and-add only. Dust is
+cosmetic: it uses the cosmetic generator and never touches STATE.
+
+At speed zero the dust is still. In reverse it converges. That is the
+player's whole sense of speed and heading, so it is tuned by eye in Wave 2.
+
+### 4.13 Markers and lines
+
+`R3D` has a line primitive with fast horizontal and vertical paths. Phase 1
+uses it for the target bracket, the lead indicator and beams. Phase 2's
+subspace overlay is the same primitive drawing squares at projected
+directions, which is why it is specified now.
+
+---
+
+## 5. Fuzzy distance: the engagement envelope
+
+The brief: action is only interesting nearby, so in a fight you can only
+get so far from the other ship, and it must stay readily visible and
+believable.
+
+### 5.1 The design in one paragraph
+
+**Bearing is always true; apparent size is clamped.** The simulation keeps
+the enemy's true relative position. The renderer draws it in its true
+direction, at a size given by a range curve that is honest in the middle
+and flattens at both ends. Ships cannot overlap, and a fight that truly
+separates ends by an event rather than by a dot shrinking forever.
+
+### 5.2 The bands
+
+True range r, in half-metre units. All values are tunables in one table.
+
+| band | true range | what happens |
+|---|---|---|
+| **bump** | below 150 m | shields repel: the ships are pushed apart along the line between them and both take a little shield damage. Nothing is ever nearer than this |
+| **fight** | 150 m to 2.5 km | size follows 1/r exactly. All the gunnery happens here |
+| **stretch** | 2.5 km to 12 km | size falls slowly toward the floor; the ship stays about 10 pixels or more |
+| **break** | beyond 12 km for 5 seconds | contact is lost: the enemy jumps out, or the player has escaped |
+
+### 5.3 Why it reads as real
+
+- **Size always moves the right way.** The curve is monotone, so closing
+  always grows the target and opening always shrinks it.
+- **Perspective already hides range at distance.** Size goes as 1/r, so far
+  away a large change in range is a small change in size. The stretch band
+  exaggerates what the eye already expects.
+- **There is nothing to compare against.** Space has no ground. Own speed
+  is read from the dust and range from the target's size, and those are the
+  only two cues.
+- **The fiction covers both clamps.** Shields repel, so ships do not
+  overlap. The cockpit's tracking optics hold a *locked* contact at a
+  readable size, so only the locked target is magnified and the range
+  readout still shows the true figure.
+- **The enemy behaves as if the envelope were natural.** In a fight it
+  turns back and makes another pass instead of flying straight away. When
+  it does run, it visibly charges a drive and jumps, which ends the
+  encounter with an event.
+- **A close pass is a moment, not a glitch.** At the bump range the enemy
+  crosses the view fast and large, then is behind you; the scanner shows
+  where.
+
+### 5.4 What it buys the engine
+
+The ceiling on apparent size is the ceiling on raster cost, and the floor
+on range is why nothing is clipped against the eye. The same table that
+makes the fight believable is the first performance lever in section 2.
+
+### 5.5 Implementation
+
+- `tools/rrtables.py` builds a two-zone table from range to scale: fine
+  steps through the fight band, coarse through the stretch band. The
+  perspective divide and the compression are one lookup.
+- The simulation uses the same table for the target's apparent radius in
+  normalised view units, so **what you see is what you can hit**, on every
+  adapter.
+- Range is an integer approximation of the vector's length, defined in
+  `rrsim.py` and identical in the assembly.
+
+---
+
+## 6. The simulation (`FLT`)
+
+### 6.1 Flight
+
+Simple by instruction: forward thrust, reverse thrust, turn.
+
+- The ship has a heading and a **scalar speed along its nose**. There is no
+  drift and no thruster model: turn, and the velocity follows.
+- Controls: pitch, yaw, thrust up, thrust down, fire primary, fire
+  secondary, next target. One input word a tick.
+- The tick is **36.41 Hz** (overall plan, section 5). Turning is a
+  small-angle rotation by a power of two (1/64 or 1/32 radian a tick, about
+  33 or 65 degrees a second), so a rotation is shifts and adds:
+
+```
+      x' = x - (z >> k)
+      z' = z + (x' >> k)        (the second line uses the NEW x)
+```
+
+  That form has determinant exactly 1, so vectors do not spiral; a
+  deterministic re-orthonormalisation of each basis runs every 64 ticks.
+- **The player never moves or turns in the data.** A turn rotates every
+  other vector the opposite way; thrust subtracts the speed from every z.
+
+Vectors rotated each turning tick: the enemy's position and three basis
+vectors, each bolt's position and velocity, up to three sphere directions,
+a station's position and basis. About 23 vectors, predicted 4,000 to 8,000
+cycles a tick. If D4 asks for a 72.8 Hz tick, slow vectors rotate on
+alternate ticks by a doubled angle, which stays deterministic.
+
+### 6.2 The ship stat block
+
+Combat reads a ship only through this record. Outfitting (Phase 4) will
+derive it from a hull and its modules; Phase 1 ships three presets for the
+player and three for enemies.
+
+| field | meaning |
+|---|---|
+| speed max, reverse max, acceleration | per tick |
+| turn class | which power-of-two rate, and a duty cycle for in-between rates |
+| shield max, recharge, recharge delay | |
+| hull max | |
+| energy max, recharge | weapons and boost draw on it |
+| weapon mounts x 2 | kind (beam or bolt), damage, cooldown, energy, range falloff |
+| model, hit radius, bump radius | |
+| AI profile | enemies only |
+
+### 6.3 Weapons
+
+- **Beam**: instant. It hits when the target's centre is within its
+  apparent radius of the crosshair, in normalised view units. Damage falls
+  off with true range. Drawn as a line for a few frames.
+- **Bolt**: an object with a position and a world velocity, at most 6
+  alive. It is fired at a lead point; if the target then changes speed or
+  heading it misses, so **turning dodges**. A hit is a pass within the hit
+  radius.
+- Damage goes to shields, then hull. A shield hit flashes the instrument; a
+  hull hit shakes the view for a few frames (a cosmetic offset in `VID`).
+- Hull at zero: an explosion (sparks and a flash, cosmetic) and the result.
+
+### 6.4 The enemy
+
+A state machine, deciding at 9.1 Hz (every fourth tick):
+
+| state | does |
+|---|---|
+| APPROACH | turn toward the player, close to the fight band |
+| ATTACK | hold the player near its nose, fire when aligned |
+| BREAK | after a pass or under fire, turn away for a set time |
+| CIRCLE | hold range and angle, for ships that fight at distance |
+| EVADE | jink when the player's nose is on it |
+| FLEE | hull low: run, charge the drive, jump out at the break band |
+
+Steering is "turn toward a wanted bearing at the ship's turn class". An AI
+profile is a small table of thresholds and timers, so the three Phase 1
+enemies are data: a **fighter** (fast, fragile, passes), a **gunship**
+(slow, circles, bolts), a **raider** (flees early).
+
+Every random choice draws from the simulation generator, one draw per
+decision, as isoTron's rule has it.
+
+### 6.5 What the simulation publishes
+
+Each frame `FLT` writes the SCENE packet: for each of the two object
+slots its kind, model, level, view-space centre, basis, scale index and
+flags; the dust's speed and turn; the bolt list; the marker list; event
+flags for sound and effects; and the instrument values. `R3D` and `VID`
+read it. Nothing flows back.
+
+---
+
+## 7. Sound
+
+PC speaker tones through the spine's tone service (`OSAPI_SND_TONE`,
+SPEC.md 34; about 2,000 cycles a call, *measured* by Clear Skies). A small
+sequencer in `FLT` steps effect tables on ticks and calls only when the
+note changes: beam, bolt, shield hit, hull hit, explosion, lock, alarm. An
+engine note that follows speed is optional and off if D-measurements say
+the budget needs it.
+
+---
+
+## 8. Modules in Phases 0 and 1
+
+| module | slot | holds | budget |
+|---|---|---|---|
+| spine | - | bracket, loop, module manager, services, input, taps, debug block | 12KB |
+| `VID` | V | mode set, palette, present, panel art, instruments, text | 12KB |
+| `R3D` | W2 | transform, cull, hull order, rasterisers, discs, dust, lines, effects | 28KB |
+| `FLT` | W1 | flight, envelope, weapons, AI, sound sequencer, SCENE writer | 24KB |
+| `SHL` | M | title, attract, Skirmish setup, result, options | 24KB |
+| `REC` | X | recording buffer, file format, playback feed | 16KB shared |
+| `DBG` | X | mailbox, stepping, dumps, invariants, overlay, benchmark report | 16KB shared |
+
+`REC` and `DBG` share slot X in turn in Phase 1; if both are wanted at once
+(recording while debugging) the debug module drives the recorder's small
+core through the spine, or X becomes two slots. Wave 0 decides and writes
+it down.
+
+Shared data: STATE (8KB), SCENE (2KB), COMPOSE (16KB), TABLES (8KB), MODELS
+(12KB). Predicted launch total 162KB.
+
+---
+
+## 9. Host tools
+
+| tool | does |
+|---|---|
+| `tools/rrmodel.py` | compiles a text model to a lattice mesh: checks convexity, quantises normals and proves the cull, finds hull orders, builds three levels, reports face and vertex counts against budget |
+| `tools/rrtables.py` | sine, reciprocal, range-to-scale, disc half-widths, inks; each table also importable by the reference tools |
+| `tools/rrsim.py` | the reference simulation tick; plays an `.RRC` and prints checkpoints |
+| `tools/rrrender.py` | the reference renderer: SCENE packet to compose buffer, and a PNG |
+| `tools/rrprobe.py` | finds the debug block in a running guest, reads state, sends mailbox commands |
+| `tools/rrpack.py` | data packs and the cockpit art converter |
+
+Artwork is source: the cockpit art and any generated images keep their
+prompt and their selected source, and runtime assets are built by a
+deterministic converter, with explicit monochrome assets for Hercules.
+
+---
+
+## 10. Waves
+
+One draft PR, one branch, a wave a push. Each wave's stories are sized so
+that independent agents own **separate files**; module boundaries are also
+ownership boundaries. Per CLAUDE.md, a wave verifies on the host and by one
+boot to look, and **names** the rows; the soak union and `test-full` run
+once, after Wave 6.
+
+### Wave 0 - contracts and skeleton
+
+- `docs/REGULUS-SPEC.md`: the module ABI, slots and budgets, `rrabi.inc`'s
+  layouts (STATE, SCENE, dirty list, debug block), the recording format,
+  the determinism rule, the stat block. A SPEC.md pointer section.
+- Read SPEC.md 53.2.3 in full and settle kern_mega's module loads (K4).
+- K1 and K2 from the overall plan.
+- The spine, the arena, the module loader, `rr_mcall`, the mode table.
+- `VID` bring-up: the mode set and a cleared view on three adapters.
+- The debug block, the taps, `rrprobe.py`, a `DBG` that pauses and steps.
+- The Makefile target, `make regulusdisk`, the budget gate.
+- **Done when**: the package launches on Hercules, CGA and VGA, shows an
+  empty view and panel, exits cleanly, and the budget table prints.
+
+### Wave 1 - the rasteriser
+
+- `rrtables.py`, `rrmodel.py` and the first model.
+- `rrrender.py`, then `R3D`'s transform, cull and both raster cores,
+  matched to it byte for byte on pinned poses.
+- Compose and present, with the dirty list.
+- **D1 and D2 are taken here.**
+- **Done when**: a ship turns in the view under `DBG` on every adapter, and
+  the guest's compose buffer equals the reference's on a pose set.
+
+### Wave 2 - the scene
+
+- Level of detail, hull order, the second object slot, backdrops, dust,
+  lines and markers, the erase rules, the governor.
+- The cockpit art and the instrument framework.
+- **D3 is taken here.**
+- **Done when**: a scripted scene (ship plus planet, turning) plays under
+  locked playback with golden frame checksums on every adapter.
+
+### Wave 3 - flight and the envelope
+
+- `rrsim.py`'s tick, then `FLT`: flight, the player frame, rotations, the
+  envelope, the range table, the bump.
+- Input, the recorder and playback, checkpoints.
+- **D4 is taken here.**
+- **Done when**: a recording of free flight around a passive enemy plays
+  back with every checkpoint equal in guest and reference.
+
+### Wave 4 - combat
+
+- The stat block and the presets, weapons, damage, the AI and its three
+  profiles, the explosion, sound.
+- The instruments: speed, energy, shields, hull, target, scanner.
+- **Done when**: a full fight can be won and lost, and three recorded
+  fights replay to their checksums.
+
+### Wave 5 - the shell
+
+- `SHL`: title, attract demo from a shipped recording, Skirmish setup,
+  result, options (keys, sound, detail).
+- The field benchmark and `RRBENCH.TXT`.
+- The remaining ship and station models.
+
+### Wave 6 - performance and finish
+
+- The final pass: the deduplicated soak union, `test-full` once, the
+  MartyPC frame-rate measurements per adapter, flicker and pacing
+  (`m.flicker`, `m.pace`), kern_mega's rows, the memory total, cleanup of
+  every resource on exit.
+- Tuning with the levers of section 2, in data.
+- The diary brought up to date; the manual page.
+
+---
+
+## 11. Suite rows (named now, written with their waves)
+
+Every row is written to docs/WRITING-TESTS.md: registered in the right tier
+with a measured `secs`, driven through `tools/os88ui.py` and `rrprobe.py`,
+waiting on the guest's tick counter, and **broken on purpose once to see it
+go red**.
+
+| row | tier | asserts |
+|---|---|---|
+| `t_regulus_budget` | fast | every module inside its slot, the spine under 12KB, ABI bytes agree |
+| `t_regulus_model` | fast | every model compiles, is convex per hull, and its cull proof holds |
+| `t_regulus_sim` | fast | the reference simulator replays every shipped recording to its checksum (host only) |
+| `regulus-boot` | soak | launches and exits on Hercules, CGA and VGA; the desktop is restored |
+| `regulus-render` | soak | guest compose buffer equals the reference on the pose set, per raster core |
+| `regulus-replay` | soak | guest replays each recording with every checkpoint equal to the reference |
+| `regulus-frames` | soak | locked playback's frame checksums are the golden ones |
+| `regulus-perf` | soak | frames per second and stage cycles per adapter, against the budget |
+| `regulus-flicker` | soak | `m.flicker` on a turning fight: no transient pixels in the view |
+| `regulus-mods` | soak | every module loads into its slot, swaps, and unloads; memory total unchanged |
+| `regulus-mega` | soak | the same boot and one replay on kern_mega |
+
+---
+
+## 12. Acceptance for Phase 1
+
+- A fight on the emulated 5150 at **12 fps or better on Hercules and 15 on
+  CGA**, measured in the final pass on a recorded turning fight, with the
+  frame rate and the stage breakdown reported per adapter. If Hercules
+  misses, the report says by how much and which levers remain.
+- Every recording replays to its checksum on every adapter and on
+  kern_mega.
+- No module above 90% of its slot; the launch total within budget.
+- The debug module can pause, step, pose and dump on a running game from
+  the host, and a script run writes a benchmark report.
+- Exit restores the desktop, the clock and every claim.
+- A run on the owner's real 5150 is **asked for**, not assumed
+  (docs/FIELD-MACHINES.md).
+
+---
+
+## 13. What Phase 1 reserves for later phases
+
+| later need | reserved now |
+|---|---|
+| subspace overlay squares | the marker list in SCENE and the line primitive |
+| the jump's zoom | discs take an angular size per frame, not a fixed one |
+| stations you approach | the station backdrop kind and its own bump range |
+| outfitting | the stat block is the only thing combat reads |
+| more than one enemy in an area | the object slots are a list of two with an arbiter, not two hard-coded names |
+| a second 3D engine | the W slots and the SCENE and dirty-list contracts |
+| run and meta saves | STATE is already split into blocks with separate checksums |
+| missions that watch a fight | event flags in SCENE, queued for a module that is not loaded yet |
+
+---
+
+## 14. Risks specific to combat
+
+| risk | answer |
+|---|---|
+| the lattice restricts ship shapes | 31 steps an axis and four hulls a model; the compiler reports what it cannot express, early |
+| weak perspective looks flat close up | the bump range keeps depth small against range; a true-perspective path is a reserved story |
+| the compose-and-blit present costs more than predicted | D2 measures it in Wave 1; direct-to-page on a lone Hercules is the reserved alternative |
+| 36.4 Hz ticks judder at 12-15 fps | D4; 72.8 Hz is a constant change, and recordings carry the divisor |
+| the apparent-size clamp is noticed | tuned by eye in Wave 3 with the range readout visible; the curve is one table |
+| the reference tools drift from the assembly | they are the specification; rows compare them on every recording and pose |
