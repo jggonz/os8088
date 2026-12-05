@@ -456,10 +456,11 @@ mega_enterf:
     mov cx, 146
     KDOOR toast_show
     pop es
-    mov ax, MEGA_RAM                ; ...and `.mega`'s rung to the heap: real
-    call mega_rung                  ; mode can never run what is on it
     mov byte [mega_mfree], 1        ; (KERN-MEGA-SEGMENTS-PLAN 3.3)
-    retf                            ; (nothing reads CF: mega_enter returns)
+    mov ax, MEGA_RAM                ; ...and `.mega`'s rung to the heap: real
+    jmp mega_rung                   ; mode can never run what is on it - its
+                                    ; retf is ours (nothing reads CF:
+                                    ; mega_enter returns)
 .room:
     cli
 %ifdef MEGA_DIAG
@@ -11024,20 +11025,6 @@ mega_gwset:
     retf
 section .cold
 
-; mega_rung - AX = the paragraph of a rung that is dead (`.cold`'s or
-; `.mega`'s) -> the planar decoder's buffers to its bottom and the heap floor
-; onto them: [rom_vgabw] is both (mem_floor_ax, ROM-PLAN 3.4.2). Clobbers AX
-mega_rung:
-    call COLD_SEG:mega_vbaimf
-%if VGABUF_PARA
-    test byte [vid_avail], VID_A_VGA
-    jz .floor
-    add ax, VGABUF_PARA
-.floor:
-%endif
-    mov [mem_base], ax
-    ret
-
 ; mega_mdesc - DX:AX = a 24-bit base -> MEGA_SEL_CODE, `.mega`'s CODE
 ; descriptor, there, its limit `.mega`'s own last byte, and MEGA_SEL_PSCR at
 ; the scratch past it. Clobbers nothing
@@ -11079,10 +11066,11 @@ mega_hilin:
 ; mega_coldupf - FAR, from mega_enterf (COLDCALL, protected mode): `.cold`
 ; and `.mega` above 1MB, and their rungs to the heap. In protected mode with
 ; the real tables loaded and interrupts and NMI off, `.cold` still where the
-; boot put it and its GDT entry the identity. CF = 1 and nothing moved when
-; the machine has too little extended memory for it - and `.mega` then runs
-; from its own rung, which stays: MEGA_SEL_CODE is written either way, and
-; BEFORE anything can far-call it (KERN-MEGA-SEGMENTS-PLAN 3.3).
+; boot put it and its GDT entry the identity. Nothing moves when the machine
+; has too little extended memory for it - and `.mega` then runs from its own
+; rung, which stays: MEGA_SEL_CODE is written either way, and BEFORE
+; anything can far-call it (KERN-MEGA-SEGMENTS-PLAN 3.3). No flag says which
+; (none was ever read: [mega_coldhi] is the record).
 ;
 ; IT RUNS IN THE `.cold` IT COPIES, which is sound for three reasons that are
 ; the whole argument (kern_mega size pass 1 moved it out of `.text`): the copy
@@ -11099,7 +11087,7 @@ mega_coldupf:
     mov dx, MEGA_RAM >> 12
     call mega_mdesc
     cmp byte [mega_codehi], 0       ; mega_layoutf: no room at the top
-    je .no
+    je mega_rung.ret
     mov word [mega_xsrc], (COLD_RAM << 4) & 0xFFFF
     mov word [mega_xsrc+2], COLD_RAM >> 12
     mov ax, [mega_coldlin]
@@ -11116,26 +11104,35 @@ mega_coldupf:
     mov cx, (MEGA_ALL + 1) & 0xFFFE ; (the init tail too: megainit.inc)
     call MEGA_SEL_CODE:mx_lcopyf
     call mega_hilin                 ; ...whose descriptor follows it up
-    call mega_mdesc
+    call mega_mdesc                 ; (keeps DX:AX: [mega_coldlin] plus
+                                    ; COLD_PARA x 16, mega_hilin's sum)
     ; --- the descriptor: COLD_SEG:COLD_VSTART is the copy's first byte -----
+    sub ax, (COLD_PARA * 16 + COLD_VSTART) & 0xFFFF ; [mega_coldlin] less
+    sbb dx, (COLD_PARA * 16 + COLD_VSTART) >> 16    ; COLD_VSTART
     push es
-    mov ax, MEGA_SEL_WIN
-    mov es, ax
+    mov di, MEGA_SEL_WIN
+    mov es, di
     mov di, COLD_SEG & 0xFFF8
-    mov ax, [mega_coldlin]
-    mov dx, [mega_coldlin+2]
-    sub ax, COLD_VSTART & 0xFFFF
-    sbb dx, COLD_VSTART >> 16
     mov [es:di+2], ax
     mov [es:di+4], dl
     pop es
-    mov ax, COLD_RAM                ; ...and the rung to the heap
-    call mega_rung
     mov byte [mega_coldhi], 1
-    clc
-    retf
-.no:
-    stc
+    mov ax, COLD_RAM                ; ...and the rung to the heap, falling in
+
+; mega_rung - FAR (and jumped to by mega_enterf's refusal, whose retf it is):
+; AX = the paragraph of a rung that is dead (`.cold`'s or `.mega`'s) -> the
+; planar decoder's buffers to its bottom and the heap floor onto them:
+; [rom_vgabw] is both (mem_floor_ax, ROM-PLAN 3.4.2). Clobbers AX
+mega_rung:
+    COLDCALL mega_vbaimf
+%if VGABUF_PARA
+    test byte [vid_avail], VID_A_VGA
+    jz .floor
+    add ax, VGABUF_PARA
+.floor:
+%endif
+    mov [mem_base], ax
+.ret:
     retf
 
 
