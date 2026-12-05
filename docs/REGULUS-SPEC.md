@@ -156,7 +156,8 @@ whichever module occupies the slot answers them.
 | W1 | `RRV_W1_FRAME` 5 | - | the SCENE packet written |
 | W2 | `RRV_W2_DRAW` 4 | - | COMPOSE and its dirty list written |
 | M1 | `RRV_M_TICK` 4, `RRV_M_FRAME` 5 | as W1's | a menu or map |
-| S | `RRV_S_SERVICE` 4 | AX = sound ticks since its last call | AX = owed ticks it may sleep through (section 14.2) |
+| S | `RRV_S_SERVICE` 4 | AX = rate periods since its last call, every one (1 .. any) | AX = periods it may sleep through (section 14.2) |
+| S | `RRV_S_HUSH` 5 | - | every voice keyed off now: a gap the spine cannot service through follows (section 14.2) |
 | X1, X2 | `RRV_X1_TAP`, `RRV_X2_TAP` 4 | AL = an `RRT_*`, AH = the stage (section 9) | - |
 
 Every verb the frame loop calls also receives **DX = the tick counter (low
@@ -225,7 +226,10 @@ segment.
 
 DS must be the module's own at the call. AH is the service number, so a
 byte argument rides in AL. **A service keeps every register but AX and the
-flags.** A service never calls a module.
+flags.** A service never calls a module - but slot S, which is a LEAF: the
+sound poll (`RRSV_SNDPOLL`) runs its `SERVICE`, and the two disk services
+run its `HUSH` before they reach the kernel (section 14.2). SND itself
+calls neither, so the nesting is one deep.
 
 | n | service | in | out |
 |---|---|---|---|
@@ -249,6 +253,16 @@ flags.** A service never calls a module.
 | 17 | `RRSV_INFO` | - | AX = the offset of the spine's INFO record (`RRI_*`, below) in its data segment (`RRC_SDS`). No kernel call |
 | 18 | `RRSV_PAGE` | AL = a display page | `OSAPI_FSX_PAGE`: that page on the glass once the retrace has latched it (SPEC.md 53.10); CF=1 refused (section 8.3) |
 | 19 | `RRSV_SEGAT` | BX = a segment (the card's), CX = paragraphs | AX = a segment based there: the sum on a real-mode kernel and in a real-mode bracket, `OSAPI_SEG` `SEG_AT` re-aiming the spine's ONE window under kern_mega's protected mode, where a sum names another descriptor (rule 4) - so one such segment is live at a time; CF=1 none. VP's page 1 (8.3) |
+| 20 | `RRSV_SNDPOLL` | - | the sound service point (section 14.2), from inside a module's long loop. No kernel call. Called through `RR_SNDPOLL`, never bare |
+
+**`RR_SNDPOLL`** (rrabi.inc) is the one-line poll a module puts in a loop
+that can run longer than a rate period - a screen drawn whole, the
+cockpit's art, the renderer between its objects. It reads the spine's
+SOUND-DUE word (`RR_SDUE_OFF` in `RRC_SDS`, section 9) and calls
+`RRSV_SNDPOLL` only when a period is owed, so it costs ~100 cycles when
+nothing is and keeps EVERY register (the flags excepted). DS must be the
+module's own there, as for any service. A poll that calls is a crossing
+(rule 5); there is one a rate period at most.
 
 The INFO record is what the spine learnt at the door and what it keeps for
 the debugger, read in place (`RRI_SIZE` 16 bytes):
@@ -318,7 +332,7 @@ A **mode** is a row of the spine's mode table: an occupant per slot (0 =
 leave the slot as it is), a list of TICK stages and a list of FRAME stages,
 each stage a (slot, verb) pair, and a flag byte (`rr_modeflg`). The rows are
 section 15's five (`RRMO_*` in `rrabi.inc`); between any two stages SND's
-`SERVICE` runs when a sound tick is owed (section 14.2).
+`SERVICE` runs when a rate period is owed (section 14.2).
 
 The BIOS key ring: in a mode with `RRMF_KEYS` (all five) and slot M1
 occupied, the spine DRAINS it every frame into a queue of 8 for
@@ -828,6 +842,12 @@ window with no symbol map.
 | 50 `RRDB_CROSS`, 51 `RRDB_NTICK` | db: crossings and ticks of the last frame |
 | 52 `RRMB_CMD`, 53 `RRMB_SEQ`, 54 `RRMB_ARG0`, 56 `RRMB_ARG1`, 58 `RRMB_RES0`, 60 `RRMB_RES1` | the mailbox |
 | 62 `RRDB_TRACE` | dw |
+
+**The sound-due word** (`RR_SDUE_OFF` = `RR_DBG_OFF` + `RRDB_SIZE`, 160,
+a dw right after the block): the rate periods the hook has counted that the
+sound service point has not yet taken (section 14.2). The hook adds to it;
+the service point zeroes it; a module reads it (`RR_SNDPOLL`) and never
+writes it.
 
 **Taps.** While slot X1 or X2 is occupied the loop calls their tap verb with
 AL = `RRT_TICK_IN` 0, `RRT_TICK_OUT` 1, `RRT_STAGE` + i (2..) after the i'th
@@ -1385,16 +1405,49 @@ the bracket returns (`rr_fmoff`, FM verb 3) whether or not SND's EXIT could.
 
 ### 14.2 The service point
 
-The rate hook counts its periods twice: into the frame loop's word and into
-`rr_sper`, the sound ticks owed. `rr_sndpt` runs after EVERY stage of both
-lists (so every simulation tick is followed by a service that reads its
-events) and, when a tick is owed and slot S is occupied, takes one: it calls
-`RRV_S_SERVICE` with AX = the ticks since the last call, unless SERVICE's
-last answer said it may SLEEP that many more and the WAKE WORD is zero. The
-wake word is a word of a shared segment SND names at INIT with
-`RRSV_SNDWAKE` - STATE's event word - so an event always wakes it. A backlog
-over `RR_SNDCAP` (8) is dropped: the music runs slow, never fast. A serviced
-tick makes at most ONE `RRSV_OPLW` (or tone calls on the speaker).
+**The sound's clock is the rate hook's period count, never the frame.**
+The hook counts its periods twice: into the frame loop's word and into the
+SOUND-DUE word (section 9). `rr_sndpt`, the service point, takes ALL of
+them at once: when slot S is occupied it calls `RRV_S_SERVICE` with AX =
+every period since its last call, unless SERVICE's last answer said it may
+SLEEP that many and the WAKE WORD is zero. The wake word is a word of a
+shared segment SND names at INIT with `RRSV_SNDWAKE` - STATE's event word -
+so an event always wakes it: one a simulation tick raised since the last
+call (`RRDB_TICKS` moved), because a fight that is not ticking - over, or
+held by the host - leaves its last events standing, and those would wake it
+every period for nothing. A service makes at most ONE `RRSV_OPLW` (or
+tone calls on the speaker), however many periods it covers.
+
+**The service point runs at every opportunity**, which is what bounds how
+late a note can be: after every stage of both lists (so every simulation
+tick is followed by a service that reads its events); around the mode set
+(`rr_video`); and wherever a module's loop runs longer than a period, through
+`RR_SNDPOLL` (5.2): SHL's rows (`sh_put1`, `sh_clr1`, so a screen drawn whole
+and the setup's ship change), VID's and VP's cockpit art (a row at a time) and
+R3D's raster (before each visible face). A check that finds nothing owed is a compare.
+
+**SND keeps time by periods, not by calls.** Every due - a note's, a
+pattern's, an effect step's - is an absolute count of periods on SND's own
+clock (`sn_now`, advanced by AX), and the next due is the last one plus the
+event's length. So a service that comes two periods late plays what fell due
+two periods late, and the NEXT note is on the grid: lateness never
+accumulates, and the tempo is the rate's whatever the frame rate. In one
+service a channel moves straight to what is sounding NOW: an event whose
+whole length is already over is not keyed (only its patch and volume are
+applied), so a catch-up plays at most one note a channel, and a long gap
+skips the time it missed rather than playing it late - the music never lags
+behind the action. An effect's steps are applied in order up to now (their
+register writes are deltas, so none is dropped, and they go out in the one
+batch); after a gap of more than `SN_GAP` (16) periods - twice the longest
+sleep - a sounding effect is
+dropped instead.
+
+**Before a gap nothing can service, the voices are keyed off**: the spine
+calls `RRV_S_HUSH` before `RRSV_FREAD` and `RRSV_FWRITE` reach the kernel (a
+disk transfer: F9's save is ~0.8 s on a 5150), so a note is silent through
+the gap rather than stuck. The next service skips the missed time and
+re-keys each music channel whose note still has `SN_REKEY` (4) periods to
+run, so the music resumes in tempo.
 
 ### 14.3 What plays
 
@@ -1417,8 +1470,13 @@ setup and the result play the title song (on the speaker too: their
 On the chip a patch is written only where it differs from what the channel
 holds, and every A0h, B0h and level is shadowed, so nothing is written
 twice: a note is a key-off, its A0h if it moved and its B0h; a slurred note
-(`~`) is its B0h alone. On the speaker a tone is asked for only when the note
-changes, with its duration, so the kernel ends it (no "off" call).
+(`~`) is its B0h alone. On the speaker a music tone is asked for only when
+the note changes, for what is left of it plus a margin (`(left + 1) / 2 + 1`
+kernel ticks, so it is never cut short of the next note by the kernel's
+18.2 Hz clock), and a rest that follows it ends it with an "off" call at
+its due: the gap between two notes is the service's latency, not a kernel
+tick's phase. An effect's tone runs its step's `(ticks + 1) / 2` kernel
+ticks as before.
 
 **The chatter rule** (FM): an effect's ONE-TICK step that is neither its first
 nor its last is POSTPONED when the last service sent a batch - its registers
@@ -1507,6 +1565,66 @@ the fit above says; but **the batches are not where most of the service
 point's time goes in a fight**: fitting this run, a service costs some 6,800
 cycles before its batch, four times the ~1,800 the table above was built on.
 That is the next thing to look at, on the cycle counter.
+
+**Looked at** (an instruction trace of 40 services of the attract demo,
+every instruction's cycles by routine, kernel and driver apart): SND's own
+part of a service averaged 6,800 cycles. Of it, an effect's start reloaded
+its group's patch through the 11-register compare loop every shot, ~3,500
+cycles for a patch that had not changed; the walk of the 11-entry event
+table ~950 whatever the tick raised; the sleep computation over every group
+~600; the music's note writes the rest. Beside it, every BATCH costs the
+spine's crossing and service (~1,300), the kernel's `OSAPI_DRV_CALL_AT`
+(~1,850) and the driver (~570) before its first pair - fixed prices a
+service with fewer batches pays less often. Now the same patch again is two
+level compares (`fm_patch`), the event walk ends when the tick's events are
+started (`SN_EVALL`), the sleep is the minimum the effect and music walks
+leave behind (`sn_fxn`, `sn_next`), and a service covering several periods
+sends ONE batch where each period sent its own. A frozen fight's standing
+events no longer wake SND every period (14.2).
+
+**The timing, before and after** (MartyPC, the Hercules 5150 twins: the
+AdLib's `os8088_5150_herc_sb_gla` and the speaker-only `os8088_5150_herc_gla`,
+the speaker's music forced on in flight by `RRSNCF_SPKMUS`). Every music
+key-on stamped off the guest's cycle counter and matched to `Player`'s
+nominal tick; jitter is a note's offset from the median of its neighbours
+within 1.5 s, in steady play (the first 1.5 s after a mode change apart):
+
+| scene, frames a second | FM before: p5 / p95 (worst) | FM after | speaker before | speaker after |
+|---|---|---|---|---|
+| title, one ship turning, 17 | -21 / +25 (36) ms | -3 / +11 (13) ms | -27 / +15 (34) ms | -5 / +10 (11) ms |
+| flight, the enemy near, 16 | -22 / +27 (33) | -3 / +12 (12) | - | - |
+| the demo, the gunship close, 11.6 | -41 / +26 (44) | -4 / +14 (20) | -34 / +23 (39) | -4 / +7 (7) |
+| empty space, 36 | -1 / +1 (2) | -1 / +1 (2) | - | - |
+
+A note held longer than its length (a stuck note), the worst anywhere:
+**746 ms before, 99 ms after** - 99 at the demo's entry, the BIOS mode set
+(`OSAPI_FSX_MODE`, ~86 ms on Hercules) being the one gap no poll reaches.
+Before, every mode change and every setup ship change held the notes
+sounding for the length of a shell screen's draw (SHL's `M1.FRAME` 455-794
+ms, VID's cockpit 380 ms) and the backlog cap then dropped all but 8
+periods of it, so the music fell behind the action at each one and stayed
+there (0.5 s at a setup screen, 0.1 s at a ship change, 0.6 s at a save);
+after, the services run inside those draws, a
+note is never more than ~45 ms longer than written, and the music stays on
+its grid. F9's save (an 820 ms disk transfer): before, the notes hung for
+it (622-746 ms); after, they are keyed off before it and the song comes
+back in tempo, the notes still sounding re-keyed. On the speaker the
+kernel's 18.2 Hz clock no longer ends a note before the next one starts
+(it did, by 7-34 ms, every note).
+
+**The price** (the service point whole, from `rr_sndpt`'s call to its way
+out - nested polls included, the interrupts that land inside included -
+over 8 to 10 guest seconds; the demo is the same recorded fight both times):
+
+| | before: a frame; the machine | after |
+|---|---|---|
+| combat song alone (the host holds the simulation), 23 fps | 3,135; 1.51% | 3,028; 1.44% |
+| a heavy fight, both mounts held, 18 fps | 13,550; 5.28% | 12,691; 4.97% |
+| the demo, 11 fps | 20,183; 4.65% | 17,027; 3.85% |
+
+An idle `RR_SNDPOLL` is ~100 cycles; R3D makes one a visible face (8 to 25
+a frame), SHL and VID one a row while they draw a screen whole (a shell
+screen's draw is 6% longer for its polls and the music it now plays).
 
 ### 14.7 kern_mega
 

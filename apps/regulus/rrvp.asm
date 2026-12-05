@@ -335,6 +335,7 @@ vp_art1:
     cmp ax, VP_STRIDE
     jb .op
     add di, VP_STRIDE
+    RR_SNDPOLL                      ; (a row: the sound keeps time, 14.2)
     inc word [vid_y]
     cmp word [vid_y], VP_ROWS
     jb .row

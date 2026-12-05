@@ -1386,6 +1386,7 @@ sh_clr1:
     jz .x
     jcxz .x
 .r:
+    RR_SNDPOLL                      ; (a row: the sound keeps time, 14.2)
     push ax
     push cx
     push dx
@@ -1428,6 +1429,7 @@ sh_put:
     pop ax
     call sh_page2
 sh_put1:
+    RR_SNDPOLL                      ; (a row: the sound keeps time, 14.2)
     push cx
     push dx
     call sh_lineoff

@@ -10,13 +10,17 @@
 ;   INIT     picks the BACKEND from what the spine says (RRSV_SNDINFO): the FM
 ;            chip when a SOUND.DRV with one is loaded and the claim is granted
 ;            (RRSV_FMCLAIM), else the speaker's tone; then the mode's song
-;   SERVICE  the SOUND TICKS (36.41 Hz) since its last call, AX of them. The
-;            spine calls it between the loop's stages when one is owed and
-;            SND has not said it may sleep (or the simulation raised an
-;            event): the newest tick's events start effects, the effect
-;            channels and the music sequencer step, what the FM chip needs
-;            goes to the spine in ONE batch (RRSV_OPLW) - or nothing - and
-;            AX comes back as the ticks nothing will happen in
+;   SERVICE  the RATE PERIODS (36.41 Hz) since its last call, AX of them,
+;            however many: the spine calls it at every opportunity when one
+;            is owed and SND has not said it may sleep (or the simulation
+;            raised an event). SND's clock is the periods, never the calls:
+;            every due is absolute, so what fell due in them plays now and
+;            the next note is on time. The newest tick's events start
+;            effects, the effect channels and the music move to NOW, what
+;            the FM chip needs goes to the spine in ONE batch (RRSV_OPLW) -
+;            or nothing - and AX comes back as the periods nothing happens in
+;   HUSH     every voice off: the spine is about to make a transfer nothing
+;            can service through (REGULUS-SPEC 14.2)
 ;   EXIT     every voice off; the chip given back (the spine gives it back
 ;            after the bracket as well, for the bracket that could not)
 ;
@@ -49,6 +53,7 @@
         RR_VERB sn_info             ; 2 INFO
         RR_VERB sn_selftest         ; 3 SELFTEST
         RR_VERB sn_service          ; 4 RRV_S_SERVICE
+        RR_VERB sn_hush             ; 5 RRV_S_HUSH
     RR_VERBS_END
 
 ; THE CONTROL BLOCK (rrabi.inc RRSNC_*): right after the context block, where
@@ -71,7 +76,11 @@ SN_BUFN     equ 96                  ; register pairs a batch holds
 SN_ALARMT   equ 54                  ; ticks between two alarms (1.5 s)
 SN_POLLT    equ 31                  ; calls between two looks at the spine
 SN_LOOKT    equ 6                   ; sim ticks between two alarm/lock looks
-SN_SLEEPMAX equ 8                   ; ticks the spine may skip, at most
+SN_SLEEPMAX equ 8                   ; periods the spine may skip, at most
+SN_GAP      equ 16                  ; a service later than this (a gap, not a
+                                    ; sleep: SN_SLEEPMAX + 1): effects dropped
+SN_REKEY    equ 4                   ; after a hush, a note with this many
+                                    ; periods left is keyed again
 NCH_MUS     equ 5                   ; music: channels 0..4
 FX_CH0      equ 5                   ; effects: groups 0..2 on channels 5..7
 NGROUP      equ 3
@@ -103,6 +112,11 @@ sn_init:
     rep stosb
     mov [sn_mode], al               ; no mode seen, no song wanted
     mov [sn_want], al
+    mov [sp_mch], al                ; the speaker plays no music channel
+    mov di, mu_cur
+    mov cl, NCH_MUS
+    mov al, EV_REST                 ; no channel sounds
+    rep stosb
     mov [C(RRSNC_SONG)], al
     mov word [sn_bp], sn_buf
     mov byte [C(RRSNC_BE)], RRSNB_NONE
@@ -162,33 +176,76 @@ sn_exit:
     retf
 
 ; =============================================================================
-; SERVICE - AX = the sound ticks since the last call (1, or more after a
-; sleep). The spine calls it when one is owed, unless SND said it may SLEEP
-; and the wake word (the simulation's event word, RRSV_SNDWAKE) is clear:
-; out AX = how many more owed ticks the spine may let pass without a call -
-; until the music's next event, never while an effect sounds, and never more
-; than SN_SLEEPMAX (the alarm, the lock and the host's requests are looked at
-; when SND is called). A tick with nothing to do then costs the spine a compare
-; or two and SND nothing (REGULUS-SPEC 14.2).
+; HUSH - every voice off NOW: the spine is about to make a transfer nothing can
+; service through. The sequencer keeps its place: the next SERVICE skips the
+; time the gap took and keys again what is still sounding (sn_rekeyf)
+; =============================================================================
+sn_hush:
+    mov byte [sn_rekey], 1
+    xor bx, bx
+    mov [fx_prio], bx               ; every effect over
+    mov [fx_prio + 2], bl
+    mov [sp_prio], bl
+    mov al, [C(RRSNC_BE)]
+    cmp al, RRSNB_FM
+    jne .spk
+.off:
+    call fm_keyoff
+    inc bx
+    cmp bx, 8
+    jb .off
+    call sn_flush
+    jmp short .x
+.spk:
+    cmp al, RRSNB_SPK
+    jne .x
+    mov byte [sp_mch], 0FFh
+    xor cx, cx                      ; (BX = 0: off)
+    call sp_tk
+.x:
+    clc
+    retf
+
+; =============================================================================
+; SERVICE - AX = the rate periods since the last call: 1, or more after a sleep
+; or a long stage, or many after a gap. The spine calls it when one is owed,
+; unless SND said it may SLEEP and the wake word (the simulation's event word,
+; RRSV_SNDWAKE) is clear: out AX = how many more periods the spine may let pass
+; without a call - until the music's next event or a sounding effect's next
+; step, less one, and never more than SN_SLEEPMAX (the alarm, the lock and the
+; host's requests are looked at when SND is called). A period with nothing to
+; do then costs the spine a compare or two and SND nothing (REGULUS-SPEC 14.2)
 ; =============================================================================
 sn_service:
     mov [sn_n], ax
+    add [sn_now], ax                ; SND's clock: periods, not calls
     inc word [C(RRSNC_NSVC)]
     cmp byte [C(RRSNC_BE)], RRSNB_NONE
     je .zero
+    cmp ax, SN_GAP                  ; a gap: an effect that sounded across it
+    jbe .ng                         ; is over
+    call sn_drop
+.ng:
     cmp word [C(RRSNC_REQ)], 0FFFFh ; the host's requests (debug): both bytes
     jne .host                       ; at once, a compare when there are none
 .poll:
-    dec byte [sn_pollt]             ; now and then: what the spine allows, and
-    jns .ev                         ; which mode is in force
+    mov es, [rr_ctx + RRC_SDS]      ; a new mode: its song NOW (a compare a
+    mov al, [es:RR_DBG_OFF + RRDB_MODE] ; service; it waited SN_POLLT calls,
+    cmp al, [sn_mode]               ; seconds when SND sleeps)
+    jne .pl
+    dec byte [sn_pollt]             ; now and then: what the spine allows
+    jns .ev
+.pl:
     mov byte [sn_pollt], SN_POLLT
     call sn_poll
 .ev:
     call sn_events
+    mov bp, [sn_now]                ; BP = NOW, for the rest of the service
     cmp byte [C(RRSNC_BE)], RRSNB_FM
     jne .spk
     call fm_fx
     call mus_tick
+    call sn_rekeyf
     mov byte [sn_wrote], 0          ; (fm_fx's chatter rule reads it)
     cmp word [sn_bp], sn_buf        ; ONE batch, or none
     je .sleep
@@ -198,39 +255,24 @@ sn_service:
 .spk:
     call sp_fx
     call mus_tick
-.sleep:                             ; how long nothing will happen: until
-    mov ax, SN_SLEEPMAX             ; the music's next event, or a sounding
-    cmp word [sn_song], 0           ; effect's next step, less one
-    je .fxs
+    call sn_rekeyf
+.sleep:                             ; how long nothing will happen: until the
+    mov ax, [sn_fxn]                ; nearest effect step (fm_fx, sp_fx) or
+    cmp word [sn_song], 0           ; the music's next event, less one
+    je .s1
     mov dx, [sn_next]
-    sub dx, [sn_clk]
-    dec dx
-    cmp dx, ax
-    jae .fxs
-    xchg ax, dx
-.fxs:
-    xor bx, bx
-.f:
-    cmp byte [fx_prio + bx], 0
-    je .fn
-    mov dl, [fx_cnt + bx]
-    xor dh, dh
-    dec dx
-    cmp dx, ax
-    jae .fn
-    xchg ax, dx
-.fn:
-    inc bx
-    cmp bx, NGROUP
-    jb .f
-    cmp byte [sp_prio], 0
-    je ..@sn_ret
-    mov dl, [sp_cnt]
-    xor dh, dh
-    dec dx
-    cmp dx, ax
-    jae ..@sn_ret
-    xchg ax, dx
+    sub dx, ax                      ; (signed differences: the clock wraps)
+    jns .s1
+    mov ax, [sn_next]
+.s1:
+    sub ax, bp
+    dec ax
+    jns .s2
+    xor ax, ax
+.s2:
+    cmp ax, SN_SLEEPMAX
+    jbe ..@sn_ret
+    mov ax, SN_SLEEPMAX
 ..@sn_ret:                          ; (the one way out: a measurement's mark)
     clc
     retf
@@ -256,6 +298,26 @@ sn_service:
     call sn_fx
 .fxn:
     jmp .poll
+
+; sn_drop - after a gap of more than SN_GAP periods: every sounding effect is
+; over (its steps are not played late)
+sn_drop:
+    xor bx, bx
+.g:
+    cmp byte [fx_prio + bx], 0
+    je .n
+    mov byte [fx_prio + bx], 0
+    cmp byte [C(RRSNC_BE)], RRSNB_FM
+    jne .n
+    add bx, FX_CH0
+    call fm_keyoff
+    sub bx, FX_CH0
+.n:
+    inc bx
+    cmp bx, NGROUP
+    jb .g
+    mov byte [sp_prio], 0           ; (the speaker's tone has ended itself)
+    ret
 
 ; sn_poll - the spine's answer (RRSNI_*) and the mode in force: a mode that
 ; changed wants its own song
@@ -310,14 +372,25 @@ sn_play:
     mov [sn_spk], ax
     mov ax, [si + SNG_ORD]
     mov [sn_ord], ax
-    xor ax, ax                      ; the first pattern on the next tick: the
-    mov [sn_pdue], ax               ; clock goes to 0, and 0 is due
+    mov ax, [sn_now]                ; its first pattern is due NOW: in this
+    mov [sn_pdue], ax               ; service, or the first one after INIT
     mov [sn_next], ax
-    dec ax
-    mov [sn_clk], ax
 .off:
+    mov ax, (EV_REST << 8) | EV_REST
+    mov [mu_cur], ax                ; no channel sounds
+    mov [mu_cur + 2], ax
+    mov [mu_cur + 4], al
     cmp byte [C(RRSNC_BE)], RRSNB_FM
+    je .fm
+    cmp byte [sp_mch], 0FFh         ; the speaker: the old song's note off
+    je .x
+    mov byte [sp_mch], 0FFh
+    cmp byte [sp_prio], 0           ; (an effect has the voice: it is its)
     jne .x
+    xor bx, bx
+    xor cx, cx
+    jmp sp_tk
+.fm:
     xor bx, bx                      ; the music's channels keyed off, and
 .ch:                                ; given the song's patches
     call fm_keyoff
@@ -353,16 +426,22 @@ sn_events:
     mov dx, [es:FS_events]
     or dx, dx
     jz .four                        ; (most ticks: none)
+    mov cx, dx
+    and cx, SN_EVALL                ; CX = the ones still to start: the walk
+    jz .alarm                       ; ends when they are
     mov si, sn_evtab                ; in RISING priority: on the speaker the
 .e:                                 ; last one started is the one heard
     lodsw
-    or ax, ax
-    jz .alarm
-    mov cx, ax
-    lodsb
-    test dx, cx
+    mov bx, ax                      ; BX = its event bits
+    lodsb                           ; AL = its effect
+    test cx, bx
     jz .e
+    not bx
+    and cx, bx
+    push cx
     call sn_fx
+    pop cx
+    jcxz .alarm
     jmp short .e
 .four:
     mov ax, [sn_ltick]              ; the alarm and the lock: every SN_LOOKT
@@ -458,11 +537,12 @@ sn_fx:
     cmp al, [fx_prio + bx]          ; a lower one does not interrupt
     jb .x
     mov [fx_prio + bx], al
-    mov byte [fx_cnt + bx], 1       ; its first step on this tick
     mov byte [fx_flag + bx], FXF_FIRST
     mov ax, [si + 4]
     shl bx, 1
     mov [fx_ptr + bx], ax
+    mov ax, [sn_now]                ; its first step is due now
+    mov [fx_due + bx], ax
     shr bx, 1
     add bx, FX_CH0
     call fm_keyoff
@@ -473,7 +553,9 @@ sn_fx:
     cmp al, [sp_prio]
     jb .x
     mov [sp_prio], al
-    mov byte [sp_cnt], 1
+    mov byte [sp_mch], 0FFh         ; the voice is the effect's now
+    mov ax, [sn_now]                ; its first step is due now
+    mov [sp_due], ax
     mov ax, [si + 6]
     mov [sp_ptr], ax
 .n:
@@ -496,8 +578,14 @@ sn_fx:
 ; the same.
 ; =============================================================================
 FXF_FIRST   equ 1                   ; fx_flag: the effect's first step is next
-FXF_CHAIN   equ 2                   ; ...a postponed step, and the one after
+FXF_CHAIN   equ 2                   ; ...a postponed step is next
+; fm_fx - every sounding effect's steps that are due, in order (a catch-up
+; applies several; their writes are deltas, so all go into the batch). BP =
+; now. Out: sn_fxn = the nearest step still to come (now + SN_SLEEPMAX + 1
+; when none)
 fm_fx:
+    lea ax, [bp + SN_SLEEPMAX + 1]
+    mov [sn_fxn], ax
     cmp word [fx_prio], 0           ; (no effect sounding: two compares)
     jne .go
     cmp byte [fx_prio + 2], 0
@@ -509,13 +597,13 @@ fm_fx:
     mov bx, dx
     cmp byte [fx_prio + bx], 0
     je .n
-    mov al, [sn_n]                  ; the ticks since the last call (a sleep
-    sub [fx_cnt + bx], al           ; ends on a step's tick at the latest)
-    ja .n
     shl bx, 1
+    mov ax, [fx_due + bx]
+    sub ax, bp                      ; not due yet: its due is a candidate
+    jg .nx
     mov si, [fx_ptr + bx]
-    lea bx, [bx + FX_CH0 * 2]       ; BX = the channel, x2 ...
-    shr bx, 1                       ; ...and x1
+    add bx, FX_CH0 * 2
+    shr bx, 1                       ; BX = the channel
 .step:
     lodsb                           ; the step's ticks; 0 ends it
     or al, al
@@ -538,15 +626,13 @@ fm_fx:
     pop si
     je .do
     or byte [fx_flag + di], FXF_CHAIN
-    mov byte [fx_cnt + di], 1
     dec si
-    dec si                          ; the step stays the next one
+    dec si                          ; the step stays the next one, still due
+    xor ax, ax                      ; (so the spine may not sleep)
     jmp short .st
 .do:
-    mov [fx_cnt + di], ah
-    mov al, [fx_flag + di]
     mov byte [fx_flag + di], 0
-    mov [sn_chn], al
+    push ax                         ; (AH = its ticks)
     jcxz .w0
 .w:
     lodsw                           ; AL = the code, AH = the value
@@ -554,22 +640,34 @@ fm_fx:
     call fm_wr
     loop .w
 .w0:
-    test byte [sn_chn], FXF_CHAIN   ; a postponed step: the one due now
-    jnz .step                       ; follows it in this batch
+    pop ax
+    mov al, ah
+    xor ah, ah
+    shl di, 1
+    add [fx_due + di], ax           ; the next step's due: this one's + ticks
+    mov ax, [fx_due + di]
+    sub ax, bp
+    jle .step                       ; due as well: in this batch
 .st:
-    mov bx, dx
-    shl bx, 1
-    mov [fx_ptr + bx], si
-    jmp short .n
-.end:
-    call fm_keyoff                  ; ...and its release rings on
-    mov bx, dx
-    mov byte [fx_prio + bx], 0
+    mov di, dx
+    shl di, 1
+    mov [fx_ptr + di], si
+.nx:                                ; AX = the group's next due, from now
+    add ax, bp
+    mov di, ax
+    sub di, [sn_fxn]
+    jns .n
+    mov [sn_fxn], ax
 .n:
     inc dx
     cmp dx, NGROUP
     jb .g
     ret
+.end:
+    call fm_keyoff                  ; ...and its release rings on
+    mov bx, dx
+    mov byte [fx_prio + bx], 0
+    jmp short .n
 
 ; fm_keyoff - BX = a channel: KEY-OFF if it is keyed. Keeps every register
 fm_keyoff:
@@ -612,7 +710,9 @@ fm_wrch:
 
 ; fm_patch - AL = a patch, BX = a channel: the registers of the patch that
 ; differ from what the channel holds (all of them when that is unknown).
-; Keeps BX, SI, DI
+; THE SAME PATCH AGAIN - an effect group's every shot - is two compares: only
+; its two levels can have moved (a step or a volume), in the order the walk
+; below would write them. Keeps BX, SI, DI
 fm_patch:
     push si
     push di
@@ -623,6 +723,21 @@ fm_patch:
     mov si, ax                      ; SI -> the new patch
     xor di, di
     mov al, [ch_pat + bx]
+    cmp al, dl
+    jne .other
+    mov al, [si + 1]                ; the modulator's level (40h)...
+    cmp al, [ch_tlm + bx]
+    je .lc
+    mov ah, 40h
+    call fm_wr
+.lc:
+    mov al, [si + 6]                ; ...and the carrier's (41h)
+    cmp al, [ch_tlc + bx]
+    je .x
+    mov ah, 41h
+    call fm_wr
+    jmp short .x
+.other:
     cmp al, 0FFh
     je .k
     call .addr
@@ -660,6 +775,7 @@ fm_patch:
     inc cx
     cmp cx, 11
     jb .l
+.x:
     pop dx
     pop cx
     pop di
@@ -755,66 +871,75 @@ sn_flush:
     ret
 
 ; =============================================================================
-; the speaker: one voice, steps of ticks and Hz
+; the speaker: one voice, steps of ticks and Hz. BP = now; out sn_fxn = the
+; next step's due (now + SN_SLEEPMAX + 1 when none)
 ; =============================================================================
 sp_fx:
+    lea ax, [bp + SN_SLEEPMAX + 1]
+    mov [sn_fxn], ax
     cmp byte [sp_prio], 0
     je .x
-    mov al, [sn_n]
-    sub [sp_cnt], al
-    ja .x
+    mov ax, [sp_due]
+    sub ax, bp
+    jg .nx
     mov si, [sp_ptr]
-    lodsb
+.step:
+    lodsb                           ; its ticks; 0 ends it
     or al, al
     jz .end
-    mov [sp_cnt], al
-    mov cl, al
-    xor ch, ch
+    xor ah, ah
+    add [sp_due], ax
     lodsw
-    mov [sp_ptr], si
     xchg ax, bx                     ; BX = Hz; 0 is a gap (the last tone has
-    or bx, bx                       ; ended by itself)
-    jz .x
-    jmp short sp_tone
-.end:
-    mov byte [sp_prio], 0
+    mov ax, [sp_due]                ; ended by itself)
+    sub ax, bp
+    jle .step                       ; over already: the next one
+    mov [sp_ptr], si
+    or bx, bx
+    jz .nx
+    mov cx, ax                      ; the tone for what is left of the step,
+    inc cx                          ; in the kernel's 18.2 Hz ticks, so it
+    shr cx, 1                       ; ends itself
+    call sp_tk
+.nx:
+    add ax, bp
+    mov [sn_fxn], ax
 .x:
     ret
+.end:
+    mov byte [sp_prio], 0
+    ret
 
-; sp_tone - BX = Hz, CX = OUR ticks: the tone, for that long in the kernel's
-; (18.2 Hz) ticks so it ends itself. Keeps every register
-sp_tone:
+; sp_tk - BX = Hz (0 off), CX = the KERNEL's ticks: RRSV_TONE. Keeps every
+; register
+sp_tk:
     push ax
-    push cx
-    inc cx
-    shr cx, 1
     RR_SVC RRSV_TONE
     inc word [C(RRSNC_NCALL)]
-    pop cx
     pop ax
     ret
 
 ; =============================================================================
 ; THE MUSIC: an order list of patterns, a pattern five tracks and a length;
-; a track is {code, byte} events (tools/rrsong.py encode_track)
+; a track is {code, byte} events (tools/rrsong.py encode_track). Every due is
+; on SND's clock (sn_now): a pattern starts where the last one ENDED and an
+; event is due where the one before it ended, so a late service plays late
+; and the next event is on time. BP = now
 ; =============================================================================
 mus_tick:
     cmp word [sn_song], 0
     je .x
-    mov ax, [sn_clk]                ; the song's clock: the ticks since the
-    add ax, [sn_n]                  ; last call (a sleep's are not lost)
-    mov [sn_clk], ax
-    sub ax, [sn_next]               ; due, or past due (signed: the clock
-    jns .due                        ; wraps)
+    mov ax, [sn_next]               ; due, or past due (signed: the clock
+    sub ax, bp                      ; wraps)
+    jle .pat
 .x:
     ret
-.due:
-    mov ax, [sn_clk]
-    mov si, [sn_song]
-    mov dx, [sn_pdue]
-    sub dx, ax
+.pat:
+    mov ax, [sn_pdue]               ; the pattern ended at or before now:
+    sub ax, bp                      ; the next one, from its end
     jg .run
-    mov bx, [sn_ord]                ; the next pattern
+    mov si, [sn_song]
+    mov bx, [sn_ord]
 .o:
     mov dl, [bx]
     inc bx
@@ -834,6 +959,7 @@ mus_tick:
     shl bx, 1
     shl bx, 1
     add bx, [si + SNG_PAT]
+    mov ax, [sn_pdue]               ; AX = where it starts
     mov dx, [bx]
     add dx, ax
     mov [sn_pdue], dx
@@ -841,21 +967,20 @@ mus_tick:
 .t:
     mov dx, [bx + di + 2]
     mov [mu_ptr + di], dx
-    mov [mu_due + di], ax           ; every track's first event: now
+    mov [mu_due + di], ax           ; every track's first event: its start
     inc di
     inc di
     cmp di, NCH_MUS * 2
     jb .t
 .run:
-    mov bp, [sn_clk]                ; BP = now (a register, not a stack frame)
     mov dx, [sn_pdue]               ; DX = the nearest due, counted from now
     sub dx, bp                      ; (so a clock that wraps is no matter)
     xor bx, bx                      ; BX = the channel, DI = it x2
     xor di, di
 .c:
-    mov ax, [mu_due + di]           ; each channel: its events if due, and
-    sub ax, bp                      ; its next due into the minimum
-    jg .m
+    mov ax, [mu_due + di]           ; each channel: to what sounds now if it
+    sub ax, bp                      ; is due, and its next due into the
+    jg .m                           ; minimum
     push dx
     call mu_ev
     pop dx
@@ -863,7 +988,7 @@ mus_tick:
     sub ax, bp
 .m:
     cmp ax, dx
-    jae .n
+    jge .n
     xchg ax, dx
 .n:
     inc bx
@@ -871,14 +996,20 @@ mus_tick:
     inc di
     cmp bx, NCH_MUS
     jb .c
+    or dx, dx                       ; the pattern ended inside this catch-up:
+    jle .pat                        ; the next one
     add dx, bp
     mov [sn_next], dx
     ret
 
-; mu_ev - BX = a channel, DI = it x2: its events up to the next that takes
-; time. Keeps BX and DI
+; mu_ev - BX = a channel, DI = it x2, its event due: the channel moved to what
+; sounds NOW. The events up to the first that is not over are read - a patch
+; or a volume applied as it comes, a note or a rest that is already over only
+; remembered - and the one sounding now is played, unless it was playing
+; already (only holds since). Keeps BX, DI, BP
 mu_ev:
     mov si, [mu_ptr + di]
+    mov byte [sn_pend], 0FFh        ; no note or rest read yet
 .l:
     lodsb
     cmp al, EV_END
@@ -915,26 +1046,49 @@ mu_ev:
     call fm_wr
     jmp short .l
 .d:
-    mov [mu_ptr + di], si
-    mov cl, al                      ; the ticks this one takes
+    mov cl, al                      ; the ticks this one takes: the next due
     xor ch, ch
-    mov dx, [sn_clk]
-    add dx, cx
-    mov [mu_due + di], dx
+    add [mu_due + di], cx
     cmp ah, EV_HOLD
-    je .x
-    cmp byte [C(RRSNC_BE)], RRSNB_FM
-    jne sp_note
-    xor al, al
+    je .h
+    mov [sn_pend], ah               ; a note or a rest: the one sounding, if
+    xor al, al                      ; it is not over
     xchg al, [sn_leg]
-    or al, al
-    jnz .nk                         ; legato: the key stays down
+    mov [sn_pleg], al
+.h:
+    mov ax, [mu_due + di]
+    sub ax, bp
+    jle .l                          ; over already: the next event
+    mov [mu_ptr + di], si
+    mov ah, [sn_pend]
+    cmp ah, 0FFh
+    je .x                           ; only holds: what sounds goes on
+    mov [mu_cur + bx], ah
+    cmp byte [C(RRSNC_BE)], RRSNB_FM
+    je .fm
+    mov cx, [mu_due + di]           ; the speaker: CX = what is left of it
+    sub cx, bp
+    jmp sp_note
+.fm:
+    cmp byte [sn_pleg], 0
+    jne .nk                         ; legato: the key stays down
     call fm_keyoff
 .nk:
     cmp ah, EV_REST
-    je .x
-    mov al, ah                      ; a NOTE: its A0h (if it moved), then B0h
-    xor ah, ah                      ; with KEY-ON
+    jne fm_note
+.x:
+    ret
+.end:
+    mov [mu_ptr + di], si
+    mov dx, [sn_pdue]               ; nothing more: due with the pattern's end
+    mov [mu_due + di], dx
+    ret
+
+; fm_note - AH = a note, BX = a music channel: its A0h if it moved, then B0h
+; with KEY-ON. Keeps BX, DI, BP
+fm_note:
+    mov al, ah
+    xor ah, ah
     shl ax, 1
     xchg ax, si
     mov si, [sndg_ftab + si]
@@ -949,18 +1103,14 @@ mu_ev:
     mov al, ah
     or al, 20h
     mov ah, 0B0h
-    call fm_wrch
-.x:
-    ret
-.end:
-    mov [mu_ptr + di], si
-    mov dx, [sn_pdue]               ; nothing more: due with the pattern's end
-    mov [mu_due + di], dx
-    ret
+    jmp fm_wrch
 
-; sp_note - the speaker's share of an event: AH = a note or EV_REST, CX = its
-; ticks, BX = the channel. The song's speaker channel; or its second one
-; where the first rests. Never over an effect
+; sp_note - the speaker's share of a music event now sounding: AH = a note or
+; EV_REST, CX = the periods left of it, BX = the channel. The song's speaker
+; channel; or its second one where the first rests. Never over an effect. A
+; tone is asked for what is left plus a margin, so the kernel's clock never
+; cuts it before the next note; a rest on the voice's channel ends it now.
+; Keeps BX, DI, BP
 sp_note:
     xor dx, dx                      ; DX = Hz, 0 for a rest
     cmp ah, EV_REST
@@ -983,14 +1133,66 @@ sp_note:
     cmp word [sn_mhz], 0
     jne .x                          ; the first is sounding: it has the voice
 .play:
-    or dx, dx
-    jz .x
     cmp byte [sp_prio], 0
     jne .x
+    or dx, dx
+    jnz .on
+    cmp bl, [sp_mch]                ; a rest: the voice off, if it is this
+    jne .x                          ; channel's note sounding
+    mov byte [sp_mch], 0FFh
+    push bx
+    xor bx, bx
+    xor cx, cx
+    call sp_tk
+    pop bx
+.x:
+    ret
+.on:
+    mov [sp_mch], bl
     push bx
     mov bx, dx
-    call sp_tone
+    inc cx                          ; (left + 1) / 2 + 1 kernel ticks
+    shr cx, 1
+    inc cx
+    call sp_tk
     pop bx
+    ret
+
+; sn_rekeyf - after a HUSH: each music channel's note that is still sounding
+; with SN_REKEY periods or more left is keyed again (FM), or the speaker's
+; voice given its note again - unless this service played one already
+sn_rekeyf:
+    cmp byte [sn_rekey], 0
+    je .x
+    mov byte [sn_rekey], 0
+    cmp word [sn_song], 0
+    je .x
+    xor bx, bx
+    xor di, di
+.c:
+    mov ah, [mu_cur + bx]
+    cmp ah, EV_REST
+    jae .n                          ; (a note's code is under EV_REST)
+    mov cx, [mu_due + di]
+    sub cx, bp
+    cmp cx, SN_REKEY
+    jl .n
+    cmp byte [C(RRSNC_BE)], RRSNB_FM
+    jne .s
+    test byte [ch_b0 + bx], 20h
+    jnz .n                          ; keyed already
+    call fm_note
+    jmp short .n
+.s:
+    cmp byte [sp_mch], 0FFh
+    jne .n                          ; the voice is playing already
+    call sp_note
+.n:
+    inc bx
+    inc di
+    inc di
+    cmp bx, NCH_MUS
+    jb .c
 .x:
     ret
 
@@ -1000,31 +1202,28 @@ sp_note:
 sn_opslot:  db 0, 1, 2, 8, 9, 10, 16, 17, 18    ; a channel's modulator slot
 sn_pregs:   db 20h, 40h, 60h, 80h, 0E0h, 21h, 41h, 61h, 81h, 0E1h, 0C0h
 
-; THE EVENTS (rrsim EV_*), in RISING priority, and the effect each starts
+; THE EVENTS (rrsim EV_*), in RISING priority, and the effect each starts.
+; SN_EVALL is every bit the table names: sn_events' walk ends when the tick's
+; are all started, so it needs no end mark
+%assign SN_EVA 0
+%macro SNEV 2
+    dw %1
+    db %2
+ %assign SN_EVA SN_EVA | (%1)
+%endmacro
 sn_evtab:
-    dw FEV_E_BOLT
-    db SFX_EBOLT
-    dw FEV_P_BOLT
-    db SFX_BOLT
-    dw FEV_E_BEAM
-    db SFX_EBEAM
-    dw FEV_P_BEAM
-    db SFX_BEAM
-    dw FEV_E_SHIELD
-    db SFX_ESHIELD
-    dw FEV_E_HULL
-    db SFX_EHULL
-    dw FEV_P_SHIELD
-    db SFX_SHIELD
-    dw FEV_P_HULL
-    db SFX_HULL
-    dw FEV_BUMP
-    db SFX_BUMP
-    dw FEV_E_JUMP
-    db SFX_JUMP
-    dw FEV_E_DEAD | FEV_P_DEAD
-    db SFX_BOOM
-    dw 0
+    SNEV FEV_E_BOLT, SFX_EBOLT
+    SNEV FEV_P_BOLT, SFX_BOLT
+    SNEV FEV_E_BEAM, SFX_EBEAM
+    SNEV FEV_P_BEAM, SFX_BEAM
+    SNEV FEV_E_SHIELD, SFX_ESHIELD
+    SNEV FEV_E_HULL, SFX_EHULL
+    SNEV FEV_P_SHIELD, SFX_SHIELD
+    SNEV FEV_P_HULL, SFX_HULL
+    SNEV FEV_BUMP, SFX_BUMP
+    SNEV FEV_E_JUMP, SFX_JUMP
+    SNEV FEV_E_DEAD | FEV_P_DEAD, SFX_BOOM
+SN_EVALL    equ SN_EVA
 
 ; THE SONG A MODE WANTS, by the spine's mode row (0FFh none)
 sn_msong:                           ; rrabi.inc RRMO_*
@@ -1054,8 +1253,11 @@ SNV ch_tlm, 8                       ; ...the modulator's and carrier's levels
 SNV ch_tlc, 8
 SNV ch_pat, 8                       ; ...the patch it holds, 0FFh unknown
 SNV sn_si, 1                        ; RRSV_SNDINFO's last answer
-SNV sn_n, 2                         ; SERVICE's AX: ticks since the last
+SNV sn_n, 2                         ; SERVICE's AX: periods since the last
+SNV sn_now, 2                       ; SND's CLOCK: periods since INIT (wraps)
 SNV sn_leg, 1                       ; 1: the note being read is legato
+SNV sn_pend, 1                      ; mu_ev: the note or rest read, 0FFh none
+SNV sn_pleg, 1                      ; ...and whether it was legato
 SNV sn_lchk, 2                      ; the sim tick of the last alarm/lock look
 SNV sn_pollt, 1
 SNV sn_mode, 1                      ; the mode row last seen
@@ -1067,19 +1269,21 @@ SNV sn_lock, 1                      ; 1 = the target is locked
 SNV sn_song, 2                      ; the song's header, 0 none
 SNV sn_spk, 2                       ; db its speaker channel, db its second
 SNV sn_ord, 2                       ; the order list, next entry
-SNV sn_clk, 2                        ; the song's clock, ticks
-SNV sn_pdue, 2                       ; ...when the pattern ends
-SNV sn_next, 2                       ; ...when anything is next due
+SNV sn_pdue, 2                      ; when the pattern ends (sn_now's clock)
+SNV sn_next, 2                      ; ...when anything is next due
 SNV sn_mhz, 4                       ; the speaker channels' notes, Hz (0 rest)
 SNV mu_ptr, NCH_MUS * 2             ; per music channel: the track...
-SNV mu_due, NCH_MUS * 2              ; ...and when its next event is due
+SNV mu_due, NCH_MUS * 2             ; ...when its next event is due
+SNV mu_cur, NCH_MUS + 1             ; ...the note or rest sounding (EV_REST)
 SNV fx_ptr, NGROUP * 2              ; per effect group: the next step...
-SNV fx_cnt, NGROUP                  ; ...ticks to it...
+SNV fx_due, NGROUP * 2              ; ...when it is due...
 SNV fx_prio, NGROUP                 ; ...and the effect's priority, 0 idle
 SNV sp_ptr, 2                       ; the speaker's effect, likewise
-SNV sp_cnt, 1
+SNV sp_due, 2
 SNV sp_prio, 1
+SNV sp_mch, 1                       ; the music channel the voice plays, 0FFh
 SNV fx_flag, NGROUP                 ; per group: FXF_*
-SNV sn_chn, 1
 SNV sn_wrote, 1                     ; the last service sent a batch
+SNV sn_rekey, 1                     ; a HUSH came: key again what still sounds
+SNV sn_fxn, 2                       ; the nearest effect step (fm_fx, sp_fx)
     RR_MODULE_END SNB

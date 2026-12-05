@@ -1339,6 +1339,7 @@ r3_drawobj:
     call [R3_PATV + bx]
     mov si, [r3_fp]
 .pt:
+    RR_SNDPOLL                      ; (a face: the sound keeps time, 14.2)
     mov cl, [si + 1]
     xor ch, ch
     add si, 8

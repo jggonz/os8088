@@ -40,6 +40,11 @@ rr_dbg:
 %if (rr_dbg - $$) != RR_DBG_OFF || ($ - rr_dbg) != RRDB_SIZE
  %error "the debug block is RRDB_SIZE bytes at RR_DBG_OFF"
 %endif
+rr_sdue:                        ; THE SOUND-DUE WORD (REGULUS-SPEC 9, 14.2):
+    dw 0                        ; rate periods rr_sndpt has not taken. The
+%if (rr_sdue - $$) != RR_SDUE_OFF ; hook adds, rr_sndpt takes them all, and a
+ %error "the sound-due word is at RR_SDUE_OFF" ; module's RR_SNDPOLL reads it
+%endif
 
 ; --- the part table's rows (os88parts.inc), in rrabi.inc's order -------------
 RR_ROW_SLOT     equ 0                       ; RR_NSLOT slots...
@@ -283,7 +288,7 @@ rr_hook:
     cmp byte [rr_hookon], 0
     je .n
     add [rr_periods], ax
-    add [rr_sper], ax           ; (the sound ticks owed: rr_sndpt)
+    add [rr_sdue], ax           ; (the sound's periods owed: rr_sndpt)
     add [rr_clk], ax            ; (the clock's periods: rr_clock)
 .n:
     ret
@@ -303,9 +308,10 @@ rr_main:
     mov [rr_dbg + RRDB_FRAMES], ax
     mov [rr_dbg + RRDB_FRAMES + 2], ax
     mov [rr_periods], ax
-    mov [rr_sper], ax
+    mov [rr_sdue], ax
     mov [rr_ssleep], ax
     mov [rr_sskip], ax
+    mov [rr_stk], ax
     mov [rr_inp], ax
     mov [rr_kn], al
     mov [rr_quit], al
@@ -351,7 +357,7 @@ rr_main:
     dec byte [rr_n]
     jnz .tick
     mov si, [rr_lframe]         ; ---- one FRAME: the mode's stages, a tap
-    mov al, RRT_STAGE           ; after each, and a sound tick wherever one
+    mov al, RRT_STAGE           ; after each, and the sound wherever a period
     call rr_run                 ; is owed (rr_run's rr_sndpt)
     add word [rr_dbg + RRDB_FRAMES], 1
     adc word [rr_dbg + RRDB_FRAMES + 2], 0
@@ -415,8 +421,8 @@ rr_run:
     or ah, [si - 1]
     call rr_tap
 .nt:
-    cmp word [rr_sper], 0       ; BETWEEN STAGES: a sound tick, if one is owed
-    je .ns                      ; (most gaps: none, and a compare)
+    cmp word [rr_sdue], 0       ; BETWEEN STAGES: the sound, if a period is
+    je .ns                      ; owed (most gaps: none, and a compare)
     call rr_sndpt
 .ns:
     mov si, [rr_lp]
@@ -425,30 +431,36 @@ rr_run:
     ret
 
 ; rr_sndpt - THE SOUND SERVICE POINT (overall plan 5.1; REGULUS-SPEC 14.2):
-; slot S's SERVICE, when the rate hook has counted a period it has not been
-; given. Called after every stage of both lists, so each simulation tick is
-; followed by the service that reads its events, and the loop's gaps - not a
-; timer - pace the music. SERVICE answers how many owed ticks it may SLEEP
-; through; the spine lets them pass with no call while the WAKE WORD it
-; registered (RRSV_SNDWAKE) is zero, and hands it their count (AX) when it
-; next calls. A backlog past RR_SNDCAP is dropped: the music runs slow on a
-; machine that cannot keep up, it never races to catch up.
+; slot S's SERVICE with EVERY rate period the hook has counted since its last
+; call (AX), so the sound keeps the rate's time and not the frame's. Called
+; after every stage of both lists, around the mode set, and from a module's
+; long loop (RRSV_SNDPOLL): each simulation tick is followed by a service that
+; reads its events, and no note waits for a frame. SERVICE answers how many
+; periods it may SLEEP through; the spine lets them pass with no call while
+; the WAKE WORD it registered (RRSV_SNDWAKE) is zero or was raised by no
+; simulation tick since the call (a frozen fight's). Nothing is dropped
+; here: SND skips what a long gap missed (14.2). Clobbers everything but DS
 rr_sndpt:
+    cmp word [rr_sdue], 0
+    je .x
     cmp byte [rr_slnv + RRS_S * 2], 0
-    je .x                       ; nobody in S
-    cmp word [rr_sper], RR_SNDCAP
-    jbe .go
-    mov word [rr_sper], RR_SNDCAP
+    jne .go
+    mov word [rr_sdue], 0       ; nobody in S: the periods are nobody's (a
+                                ; poll must not find them owed for ever)
+    ret
 .go:
-    dec word [rr_sper]          ; (one instruction: the hook cannot split it)
-    inc word [rr_sskip]
-    cmp word [rr_ssleep], 0
-    je .call
+    xor ax, ax
+    xchg ax, [rr_sdue]          ; (one instruction: the hook cannot split it)
+    add ax, [rr_sskip]          ; AX = every period since SERVICE's last call
+    mov [rr_sskip], ax
+    cmp ax, [rr_ssleep]
+    ja .call
     les bx, [rr_wptr]           ; asleep: unless the wake word says otherwise
-    cmp word [es:bx], 0
-    jne .call
-    dec word [rr_ssleep]
-    jmp short .x
+    cmp word [es:bx], 0         ; - raised by a simulation tick since the
+    je .x                       ; last call: a frozen fight's events, or a
+    mov bx, [rr_dbg + RRDB_TICKS] ; held one's, wake nothing
+    cmp bx, [rr_stk]
+    je .x
 .call:
     test byte [rr_dbg + RRDB_FLAGS], RRDF_DBG
     jz .c1                      ; the debugger's clock: the service is timed
@@ -456,8 +468,9 @@ rr_sndpt:
     mov [rr_ts0], ax            ; (REGULUS-SPEC 9; one is far under 55 ms,
 .c1:                            ; so the low words are enough)
     xor ax, ax
-    xchg ax, [rr_sskip]         ; AX = the ticks since its last call
+    xchg ax, [rr_sskip]         ; AX = the periods since its last call
     mov dx, [rr_dbg + RRDB_TICKS]
+    mov [rr_stk], dx
     mov cx, [rr_dbg + RRDB_FRAMES]
     mov bx, RRS_S | (RRV_S_SERVICE << 8)
     call rr_mcall
@@ -472,6 +485,16 @@ rr_sndpt:
     add [rr_tsnd], ax
 ..@rr_sndpt_done:               ; (a measurement's mark: every way out)
 .x:
+    ret
+
+; rr_hush - slot S's HUSH: every voice off before a gap nothing can service
+; through - a disk transfer (REGULUS-SPEC 14.2). Keeps BP; clobbers the rest
+; but DS
+rr_hush:
+    push bp
+    mov bx, RRS_S | (RRV_S_HUSH << 8)
+    call rr_mcall
+    pop bp
     ret
 
 ; rr_tap - AL = an RRT_*, AH = the stage (or 0): X1's and X2's tap verbs,
@@ -779,10 +802,16 @@ rr_video:
     mov bx, RRS_V | (RRV_V_PICK << 8)
     call rr_mcall               ; AL = an FSXM_* to try
     jc .none
+    push ax
+    call rr_sndpt               ; the sound, either side of the mode set
+    pop ax                      ; (REGULUS-SPEC 14.2)
     push ds
     pop es
     mov di, rr_fsi
     call OSAPI_FSX_MODE
+    pushf
+    call rr_sndpt
+    popf
     jnc .set
     inc word [rr_vtry]
     jmp short .try
@@ -1303,10 +1332,17 @@ rr_svtab:
     dw rr_sv_rand, rr_sv_trace, rr_sv_panic, rr_sv_quit, rr_sv_glyphs
     dw rr_sv_sndinfo, rr_sv_fmclaim, rr_fmoff, rr_sv_oplw, rr_sv_sndwake
     dw rr_sv_key, rr_sv_setinp, rr_sv_info, rr_sv_page, rr_sv_segat
+    dw rr_sv_sndpoll
 %if ($ - rr_svtab) != RRSV_COUNT * 2
  %error "rr_svtab has one entry per RRSV_*"
 %endif
 
+rr_sv_sndpoll:                  ; the service point from a module's long loop
+    push bp                     ; (RR_SNDPOLL; REGULUS-SPEC 14.2). Slot S is a
+    call rr_sndpt               ; leaf - SND never polls - so this nests once
+    pop bp
+    clc
+    ret
 rr_sv_page:                     ; AL = a display page (REGULUS-SPEC 8.3)
     call OSAPI_FSX_PAGE
     ret
@@ -1348,6 +1384,7 @@ rr_sv_name:                     ; the caller's DS:SI name -> ours (the file
     xor dx, dx
     ret
 rr_sv_fread:
+    call rr_hush                ; a disk transfer: the voices off first (14.2)
     call rr_sv_name
     call OSAPI_FILE_READ        ; DX:AX = bytes read; CF=1 AX = FERR_*
     ret
@@ -1385,6 +1422,8 @@ rr_sv_fwrite:                   ; inside a REAL-MODE bracket on kern_mega the
     clc
     ret
 .now:
+    call rr_hush                ; a disk transfer: the voices off first (14.2)
+    call rr_sv_name
     call OSAPI_FILE_WRITE
     ret
 
@@ -1836,15 +1875,14 @@ rr_rlist_bank:
 %endmacro
 RR_NREQ     equ 4
 RR_NKEY     equ 8               ; keys a frame may queue for the mode module
-RR_SNDCAP   equ 8               ; sound ticks rr_sndpt may owe; more are dropped
 RRVAR rr_win, 2
 RRVAR rr_abon, 1
 RRVAR rr_hookon, 1              ; the hook counts only while this is set
 RRVAR rr_quit, 1
 RRVAR rr_n, 1                   ; ticks left of this frame's catch-up
 RRVAR rr_periods, 2             ; rate periods the hook has counted
-RRVAR rr_sper, 2                ; ...and the sound ticks owed (rr_sndpt)
-RRVAR rr_sskip, 2               ; ...the ones since SERVICE's last call
+RRVAR rr_sskip, 2               ; the sound's periods since SERVICE's last call
+RRVAR rr_stk, 2                 ; ...and the simulation's tick at that call
 RRVAR rr_ssleep, 2              ; ...the ones it said it may sleep through
 RRVAR rr_swseg, 2               ; its WAKE WORD: rr_segd's offset of the
 RRVAR rr_swoff, 2               ;   segment (0FFFFh none), the word's offset

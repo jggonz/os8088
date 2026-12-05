@@ -13,7 +13,9 @@ committed: the .rrs sources are.
 
 `wav` renders a song or an effect on the host so it can be auditioned without
 booting: it runs the SAME sequencer the module runs (Player below mirrors
-apps/regulus/rrsnd.asm a tick at a time, register write for register write)
+apps/regulus/rrsnd.asm a service at a time, register write for register
+write; `wav` and `stats` give it one rate period a service, the nominal
+schedule)
 into a small OPL2 approximation - two-operator FM, the four waveforms,
 feedback, the ADSR in decibels, vibrato - or, with --spk, the square wave the
 PC speaker would play. An approximation: it is for hearing the tune and the
@@ -497,7 +499,7 @@ def emit(src, outdir):
 
 
 # ---------------------------------------------------------------------------
-# the runtime, mirrored (apps/regulus/rrsnd.asm): a tick at a time
+# the runtime, mirrored (apps/regulus/rrsnd.asm): a service at a time
 # ---------------------------------------------------------------------------
 OPSLOT = (0, 1, 2, 8, 9, 10, 16, 17, 18)
 
@@ -508,10 +510,20 @@ def regof(code, ch):
     return (code & 0xFE) + OPSLOT[ch] + (3 if code & 1 else 0)
 
 
+SN_SLEEPMAX = 8                        # rrsnd.asm: periods the spine may skip
+SN_GAP = 16                            # ...a service later than this drops effects
+SN_REKEY = 4                           # ...after a HUSH, a note this long is re-keyed
+FXF_FIRST, FXF_CHAIN = 1, 2
+
+
 class Player:
-    """rrsnd.asm's sequencer and effect channels, producing per tick the
-    register pairs one SNDV_OPLW batch would carry (fm) or the speaker's
-    tone calls (spk)."""
+    """rrsnd.asm's sequencer and effect channels, written again: SERVICE by
+    SERVICE, each handed the rate PERIODS since the last one (REGULUS-SPEC
+    14.2), producing the register pairs the one SNDV_OPLW batch carries (fm)
+    or the speaker's tone calls (spk). Bit for bit the module's: every due is
+    absolute on the periods' clock (`now`), so a late service plays late and
+    the next event is on time, and a channel moves straight to what sounds
+    NOW. `tick()` is one service of one period - the nominal schedule."""
 
     def __init__(self, src, spk=False):
         self.src, self.spk = src, spk
@@ -520,14 +532,24 @@ class Player:
         self.cpatch = [None] * 8
         self.tlm, self.tlc = [None] * 8, [None] * 8
         self.out = []
+        self.tones = []                    # (hz, kernel ticks) calls; hz 0 off
         self.song = None
-        self.fx = [None] * NGROUP          # [steps, i, cnt, prio]
-        self.spkfx = None
+        self.now = 0
+        self.pdue = self.next = 0
+        self.ptr = [None] * NCH_MUS        # [track bytes, index]
+        self.due = [0] * NCH_MUS
+        self.cur = [EV_REST] * NCH_MUS     # the note or rest sounding
+        self.leg = False
+        self.fx = [None] * NGROUP          # dict(steps, i, due, prio, flag)
+        self.spkfx = None                  # dict(steps, i, due, prio)
         self.spk_mhz = [0, 0]
-        self.tone = None                   # (hz, ticks) last call
+        self.sp_mch = None                 # the music channel the voice plays
         self.calls = 0
         self.wrote = False                 # the last service sent a batch
+        self.rekey = False
+        self.fxn = 0
 
+    # --- the chip's shadows -------------------------------------------------
     def wr(self, code, val, ch):
         if code == 0xB0:
             self.b0[ch] = val
@@ -544,7 +566,14 @@ class Player:
             self.wr(0xB0, self.b0[ch] & 0x1F, ch)
 
     def patch(self, ch, idx):
-        new, old = self.pl[idx].regs, (self.pl[self.cpatch[ch]].regs if self.cpatch[ch] is not None else None)
+        new = self.pl[idx].regs
+        if self.cpatch[ch] == idx:         # the same: its two levels alone
+            if new[1] != self.tlm[ch]:
+                self.wr(0x40, new[1], ch)
+            if new[6] != self.tlc[ch]:
+                self.wr(0x41, new[6], ch)
+            return
+        old = self.pl[self.cpatch[ch]].regs if self.cpatch[ch] is not None else None
         for i, code in enumerate(PATCH_REGS):
             cur = None if old is None else old[i]
             if code == 0x40:
@@ -555,94 +584,239 @@ class Player:
                 self.wr(code, new[i], ch)
         self.cpatch[ch] = idx
 
+    def tone(self, hz, kticks):
+        self.calls += 1
+        self.tones.append((hz, kticks))
+
+    # --- what the spine and the events ask ---------------------------------
     def play(self, name):
-        song = [s for s in self.src.songs if s.name == name][0]
+        """sn_play: a song from its top, due NOW (None: stop)"""
+        song = [s for s in self.src.songs if s.name == name][0] if name else None
         self.song = song
-        self.pats, self.order = song_patterns(song)
-        self.oi, self.pcnt = 0, 0
-        self.ptr = [None] * NCH_MUS
-        self.cnt = [0] * NCH_MUS
+        self.spk_mhz = [0, 0]
+        if song:
+            self.pats, self.order = song_patterns(song)
+            self.oi = 0
+            self.pdue = self.next = self.now
+        self.cur = [EV_REST] * NCH_MUS
         if not self.spk:
             for ch in range(NCH_MUS):
                 self.keyoff(ch)
-                self.patch(ch, song.chans[ch][0])
+                if song:
+                    self.patch(ch, song.chans[ch][0])
+        elif self.sp_mch is not None:
+            self.sp_mch = None
+            if self.spkfx is None:
+                self.tone(0, 0)
 
     def start_fx(self, name):
         s = [x for x in self.src.sfx if x.name == name][0]
         if self.spk:
-            if self.spkfx and self.spkfx[3] > s.prio:
+            if self.spkfx and self.spkfx["prio"] > s.prio:
                 return
-            self.spkfx = [s.spkc, 0, 0, s.prio]
+            self.spkfx = dict(steps=s.spkc, i=0, due=self.now, prio=s.prio)
+            self.sp_mch = None
             return
         g = s.group
-        if self.fx[g] and self.fx[g][3] > s.prio:
+        if self.fx[g] and self.fx[g]["prio"] > s.prio:
             return
+        self.fx[g] = dict(steps=s.fmc, i=0, due=self.now, prio=s.prio,
+                          flag=FXF_FIRST)
         ch = FX_CH0 + g
         self.keyoff(ch)
         self.patch(ch, s.patch)
-        self.fx[g] = [s.fmc, 0, 0, s.prio, True, False]   # first, chained
 
-    def tone_call(self, hz, ticks):
-        self.calls += 1
-        self.tone = (hz, ticks)
+    def hush(self):
+        """HUSH: every voice off now (its own batch); the next service
+        re-keys what still sounds"""
+        self.rekey = True
+        self.fx = [None] * NGROUP
+        self.spkfx = None
+        if self.spk:
+            self.sp_mch = None
+            self.tone(0, 0)
+        else:
+            for ch in range(8):
+                self.keyoff(ch)
+        out, tones, self.out, self.tones = self.out, self.tones, [], []
+        return out, tones
 
-    def music_tick(self):
-        if self.song is None:
-            return
-        if self.pcnt == 0:
-            o = self.order[self.oi]
-            self.oi += 1
-            if self.oi >= len(self.order):
-                self.oi = self.song.loop
-            length, tracks = self.pats[o]
-            self.pcnt = length
-            self.ptr = [[t, 0] for t in tracks]
-            self.cnt = [0] * NCH_MUS
-        for ch in range(NCH_MUS):
-            if self.cnt[ch] == 0:
-                t = self.ptr[ch]
+    def service(self, n=1, play=False, fx=()):
+        """one SERVICE of n periods: (pairs, tone calls, periods it may
+        sleep). `play` is a song the service starts (a mode change, the
+        host's request) - False none, None stop; `fx` the effects its events
+        start, in the order sn_events starts them"""
+        self.now += n
+        if n > SN_GAP:
+            self.drop()
+        if play is not False:
+            self.play(play)
+        for name in fx:
+            self.start_fx(name)
+        if self.spk:
+            self.spk_fx()
+        else:
+            self.fm_fx()
+        self.music()
+        self.rekeyf()
+        out, tones, self.out, self.tones = self.out, self.tones, [], []
+        if not self.spk:
+            self.wrote = bool(out)
+        nx = self.fxn
+        if self.song is not None and self.next - nx < 0:
+            nx = self.next
+        sleep = min(SN_SLEEPMAX, max(0, nx - self.now - 1))
+        return out, tones, sleep
+
+    def tick(self):
+        """one period's service: (pairs, the last tone call or None)"""
+        out, tones, _ = self.service(1)
+        return out, (tones[-1] if tones else None)
+
+    def drop(self):
+        for g in range(NGROUP):
+            if self.fx[g]:
+                self.fx[g] = None
+                if not self.spk:
+                    self.keyoff(FX_CH0 + g)
+        self.spkfx = None
+
+    # --- the effects --------------------------------------------------------
+    def fm_fx(self):
+        now = self.now
+        self.fxn = now + SN_SLEEPMAX + 1
+        for g in range(NGROUP):
+            f = self.fx[g]
+            if f is None:
+                continue
+            if f["due"] - now > 0:
+                cand = f["due"]
+            else:
+                ch = FX_CH0 + g
+                cand = None
                 while True:
-                    op = t[0][t[1]]
-                    if op == EV_END:
-                        self.cnt[ch] = 0xFFFF
+                    if f["i"] >= len(f["steps"]):
+                        self.keyoff(ch)
+                        self.fx[g] = None
                         break
-                    leg = op == EV_LEGATO
-                    if leg:
-                        t[1] += 1
-                        op = t[0][t[1]]
-                    arg = t[0][t[1] + 1]
-                    t[1] += 2
-                    if op == EV_PATCH:
-                        if not self.spk:
-                            self.patch(ch, arg)
-                        continue
-                    if op == EV_VOL:
-                        if not self.spk:
-                            self.wr(0x41, (self.pl[self.cpatch[ch]].regs[6] & 0xC0) | arg, ch)
-                        continue
-                    self.cnt[ch] = arg
-                    if op == EV_HOLD:
+                    ticks, w = f["steps"][f["i"]]
+                    # THE CHATTER RULE (REGULUS-SPEC 14.3): a ONE-TICK step
+                    # that is neither its effect's first nor its last is
+                    # POSTPONED when the last service sent a batch
+                    if (ticks == 1 and not f["flag"] & (FXF_FIRST | FXF_CHAIN)
+                            and self.wrote and f["i"] + 1 < len(f["steps"])):
+                        f["flag"] |= FXF_CHAIN
+                        cand = now
                         break
-                    if op == EV_REST:
-                        if self.spk:
-                            self.spk_note(ch, 0, arg)
-                        else:
-                            self.keyoff(ch)
+                    f["flag"] = 0
+                    f["i"] += 1
+                    for code, val in w:
+                        self.wr(code, val, ch)
+                    f["due"] += ticks
+                    if f["due"] - now > 0:
+                        cand = f["due"]
                         break
-                    if self.spk:
-                        self.spk_note(ch, htab()[op], arg)
-                    else:
-                        if not leg:
-                            self.keyoff(ch)
-                        a, b = ftab()[op]
-                        if a != self.a0[ch]:
-                            self.wr(0xA0, a, ch)
-                        self.wr(0xB0, b | 0x20, ch)
-                    break
-            self.cnt[ch] -= 1
-        self.pcnt -= 1
+            if cand is not None and cand - self.fxn < 0:
+                self.fxn = cand
 
-    def spk_note(self, ch, hz, ticks):
+    def spk_fx(self):
+        now = self.now
+        self.fxn = now + SN_SLEEPMAX + 1
+        f = self.spkfx
+        if f is None:
+            return
+        if f["due"] - now > 0:
+            self.fxn = f["due"]
+            return
+        while True:
+            if f["i"] >= len(f["steps"]):
+                self.spkfx = None
+                return
+            ticks, hz = f["steps"][f["i"]]
+            f["i"] += 1
+            f["due"] += ticks
+            left = f["due"] - now
+            if left <= 0:
+                continue
+            if hz:
+                self.tone(hz, (left + 1) >> 1)
+            self.fxn = f["due"]
+            return
+
+    # --- the music ----------------------------------------------------------
+    def music(self):
+        if self.song is None or self.next - self.now > 0:
+            return
+        now = self.now
+        while True:
+            if self.pdue - now <= 0:
+                o = self.order[self.oi]
+                self.oi += 1
+                if self.oi >= len(self.order):
+                    self.oi = self.song.loop
+                length, tracks = self.pats[o]
+                start = self.pdue
+                self.pdue = start + length
+                self.ptr = [[t, 0] for t in tracks]
+                self.due = [start] * NCH_MUS
+            dmin = self.pdue - now
+            for ch in range(NCH_MUS):
+                if self.due[ch] - now <= 0:
+                    self.mu_ev(ch)
+                dmin = min(dmin, self.due[ch] - now)
+            if dmin > 0:
+                self.next = now + dmin
+                return
+
+    def mu_ev(self, ch):
+        now = self.now
+        t = self.ptr[ch]
+        pend, pleg = None, False
+        while True:
+            op = t[0][t[1]]
+            if op == EV_END:
+                t[1] += 1
+                self.due[ch] = self.pdue
+                return
+            arg = t[0][t[1] + 1]
+            t[1] += 2
+            if op == EV_PATCH:
+                if not self.spk:
+                    self.patch(ch, arg)
+                continue
+            if op == EV_LEGATO:
+                self.leg = True
+                t[1] -= 1
+                continue
+            if op == EV_VOL:
+                if not self.spk:
+                    self.wr(0x41, (self.pl[self.cpatch[ch]].regs[6] & 0xC0) | arg, ch)
+                continue
+            self.due[ch] += arg
+            if op != EV_HOLD:
+                pend, pleg, self.leg = op, self.leg, False
+            if self.due[ch] - now <= 0:
+                continue                   # over already: the next event
+            if pend is None:
+                return                     # only holds: what sounds goes on
+            self.cur[ch] = pend
+            if self.spk:
+                self.spk_note(ch, pend, self.due[ch] - now)
+                return
+            if not pleg:
+                self.keyoff(ch)
+            if pend != EV_REST:
+                self.fm_note(ch, pend)
+            return
+
+    def fm_note(self, ch, note):
+        a, b = ftab()[note]
+        if a != self.a0[ch]:
+            self.wr(0xA0, a, ch)
+        self.wr(0xB0, b | 0x20, ch)
+
+    def spk_note(self, ch, op, left):
+        hz = 0 if op == EV_REST else htab()[op]
         song = self.song
         if ch == song.spk:
             self.spk_mhz[0] = hz
@@ -652,70 +826,36 @@ class Player:
                 return
         else:
             return
-        if self.spkfx is None and hz:
-            self.tone_call(hz, (ticks + 1) >> 1)
-
-    def fx_tick(self):
-        if self.spk:
-            f = self.spkfx
-            if f is None:
-                return
-            if f[2]:
-                f[2] -= 1
-                if f[2]:
-                    return
-            if f[1] >= len(f[0]):
-                self.spkfx = None
-                return
-            ticks, hz = f[0][f[1]]
-            f[1] += 1
-            f[2] = ticks
-            if hz:
-                self.tone_call(hz, (ticks + 1) >> 1)
+        if self.spkfx is not None:
             return
-        # THE CHATTER RULE (REGULUS-SPEC 14.3): a ONE-TICK step that is
-        # neither its effect's first nor its last is POSTPONED when the last
-        # service sent a batch: its writes go out on the next tick, in front
-        # of the step due then, in the same batch. A glide's run of one-tick
-        # steps is heard at every other step, and costs half its batches.
-        for g in range(NGROUP):
-            f = self.fx[g]
-            if f is None:
-                continue
-            if f[2]:
-                f[2] -= 1
-                if f[2]:
-                    continue
-            ch = FX_CH0 + g
-            while True:
-                if f[1] >= len(f[0]):
-                    self.keyoff(ch)
-                    self.fx[g] = None
-                    break
-                ticks, w = f[0][f[1]]
-                if (not f[5] and not f[4] and ticks == 1 and self.wrote
-                        and f[1] + 1 < len(f[0])):
-                    f[5] = True                # postponed to the next tick
-                    f[2] = 1
-                    break
-                f[1] += 1
-                f[2] = ticks
-                f[4] = False
-                for code, val in w:
-                    self.wr(code, val, ch)
-                if not f[5]:
-                    break
-                f[5] = False                   # ...and the step due now
+        if not hz:
+            if self.sp_mch != ch:
+                return
+            self.sp_mch = None
+            self.tone(0, 0)
+            return
+        self.sp_mch = ch
+        self.tone(hz, ((left + 1) >> 1) + 1)
 
-    def tick(self):
-        """one SERVICE: what was queued since the last (a start's patch
-        writes included) and this tick's steps, as one batch"""
-        self.tone = None
-        self.fx_tick()
-        self.music_tick()
-        out, self.out = self.out, []
-        self.wrote = bool(out)
-        return out, self.tone
+    def rekeyf(self):
+        if not self.rekey:
+            return
+        self.rekey = False
+        if self.song is None:
+            return
+        for ch in range(NCH_MUS):
+            op = self.cur[ch]
+            if op >= EV_REST:
+                continue
+            left = self.due[ch] - self.now
+            if left < SN_REKEY:
+                continue
+            if not self.spk:
+                if self.b0[ch] & 0x20:
+                    continue
+                self.fm_note(ch, op)
+            elif self.sp_mch is None:
+                self.spk_note(ch, op, left)
 
 
 # ---------------------------------------------------------------------------
@@ -866,8 +1006,8 @@ def render(src, what, name, spk, secs, rate=11025):
         n = int(acc)
         acc -= n
         if spk:
-            if tone:
-                tone_hz, tone_left = tone[0], tone[1] * 2   # 18.2 Hz ticks -> ours
+            if tone:                                    # (hz 0: the tone off)
+                tone_hz, tone_left = tone[0], tone[1] * 2 if tone[0] else 0
             buf = []
             for _ in range(n):
                 if tone_left > 0 and tone_hz:
