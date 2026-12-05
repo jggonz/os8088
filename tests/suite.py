@@ -8487,6 +8487,23 @@ SOAK = [
         needs=("86box",),
         wants=("build/mega.img", "build/megaxtmp3.img",
                "build/megak/apps/xtmp3.map", "build/megak/kernel.map")),
+    Row("megaext", "soak", py("tests/megaext.py"), 160.0,
+        "THE EXTENDED DESKTOP ON A VESA PRIMARY UNDER kern_mega, ON THE CARD "
+        "THAT HAS THE HERCULES (SPEC.md 120.12, 120.22; vesaext's 86Box form - "
+        "Bochs has no Hercules, QEMU's vesaext pokes it): 86Box's 386DX-25 "
+        "(vm/386-mega-cdrom) with an ISA CL-GD5428 as the primary and a real "
+        "Hercules as the second card boots the VESA gate disk rebuilt on "
+        "mega.img; the real Control Panel's Display page extends it Right "
+        "([vid_ndisp] 2, display 1 a Hercules at (primary width, MBAR_H)), the "
+        "arrow is handed over at the seam both ways (the packed glass the "
+        "arrow-free reference to the pixel after the crossing, the arrow the "
+        "same picture walked back), sixty fast sweeps across it, and "
+        "`os88box.py faults` shows nothing the desktop did not already have. "
+        "RUN RED: --red noherc (no second card: the click that extends cannot "
+        "happen). 21s measured at load 0.4, 156s at load 12",
+        needs=("86box", "nasm", "pil"),
+        wants=("build/vesa.img", "build/megaapps.img", "build/mega.img",
+               "build/megak/kernel.map")),
     Row("megabank", "soak", py("tests/megabank.py"), 55.0,
         "A CIRRUS'S BANK SWITCH IS ITS OWN REGISTER UNDER kern_mega, AND THE "
         "PICTURE IS THE BIOS'S (SPEC.md 120.20, plan M6/R17): 86Box's "
@@ -25404,9 +25421,11 @@ MEGA_WANTS = ("build/mega.img", "build/megaapps.img",
 def _ports(base, path, prefix, env0, wants0, what):
     """PREFIX + <name> for every line of PATH. A line is
 
-        name[@alias] [secs=N] [timeout=N] [@VAR=VAL ...] [NAME=VAL ...]
-             [+arg ...] [-arg ...]   # why
+        name[@alias] [secs=N] [timeout=N] [want=build/X.img ...]
+             [@VAR=VAL ...] [NAME=VAL ...] [+arg ...] [-arg ...]   # why
 
+    `want=PATH` adds one artefact to the port's `wants` (a kern_mega gate
+    disk the base row has no use for: vesafaces' RealDMG arm's).
     `+arg` appends an argument to the base row's command and `-arg` removes
     one (with the value after it when written `-arg=`, i.e. `-machine=`
     drops `--machine X`). An upper-case `NAME=VAL` is put in the row's
@@ -25441,9 +25460,11 @@ def _ports(base, path, prefix, env0, wants0, what):
         if r is None:
             raise SystemExit("%s: no soak row %r" % (os.path.relpath(
                 path, os.path.dirname(HERE_)), name))
-        cmd, secs, tmo, env = list(r.cmd), None, None, []
+        cmd, secs, tmo, env, more = list(r.cmd), None, None, [], []
         for o in opts:
-            if o.startswith("@"):           # @NAME=VAL: the row's environment
+            if o.startswith("want="):       # one more artefact for this port
+                more.append(o[5:])
+            elif o.startswith("@"):           # @NAME=VAL: the row's environment
                 env.append(o[1:])           # (OS88_BOCHS_MEGS=1: a 1MB machine)
             elif re.match(r"[A-Z][A-Z0-9_]*=", o):
                 env.append(o)
@@ -25483,7 +25504,8 @@ def _ports(base, path, prefix, env0, wants0, what):
                        # fixture server the base row's does
                        locks=r.locks,
                        wants=tuple(dict.fromkeys(tuple(r.wants) +
-                                                 tuple(wants0)))))
+                                                 tuple(wants0) +
+                                                 tuple(more)))))
     return out
 
 

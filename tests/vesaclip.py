@@ -65,9 +65,16 @@ def main():
             raise SystemExit("\n".join(fails))
         m = vesa.Mouse()
         dump = os.path.join(ROOT, "build", "vesa-shot")
+        # THE DOCK'S ROW off the guest, not a 1024x768 constant (744 is
+        # 768 - DOCK_H): kern_mega on Bochs is 800x600, whose dock is 576
+        dock = vesa.word(q, "vid_dock_y0")
+        if not 0 < dock < vesa.WANT_H:
+            fails.append("vid_dock_y0 = %d is not a row of the %d-high screen"
+                         % (dock, vesa.WANT_H))
+            raise SystemExit("\n".join(fails))
 
         def snap(name):
-            m.run("to", "600", "760")           # the pointer out of every rect
+            m.run("to", "600", str(dock + 16))     # the pointer out of every rect
             os88qemu.pace(q, 0.8)
             sw, sh, pix = vesa.screendump(q, dump)
             if out_png:
@@ -77,7 +84,7 @@ def main():
 
         os88qemu.pace(q, 2.0)                   # the first ticks
         sw, sh, s0 = snap("s0")
-        r0 = reds(s0, sw, 0, 20, sw, 744)
+        r0 = reds(s0, sw, 0, 20, sw, dock)
         print("vesaclip: S0 holds %d red pixels" % len(r0))
         if len(r0) < 128 * 64:
             fails.append("the package's block is not on the glass: %d red "

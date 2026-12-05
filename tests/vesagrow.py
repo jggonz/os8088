@@ -27,7 +27,8 @@ import os88sym                                              # noqa: E402
 import vesa                                                 # noqa: E402
 import vesapref                                             # noqa: E402
 
-MENUBAR = 20
+MENUBAR = 20                # MBAR_H
+NP_MAXW, NP_MAXH = 800, 600  # apps/notepad's OS88_PREFER_GROW
 
 
 def main():
@@ -51,11 +52,28 @@ def main():
             x, y, w, h = os88geom.win_rect(q, slots[0], os88sym.linear)
             print("vesagrow: Note Pad's window is %dx%d at (%d, %d)"
                   % (w, h, x, y))
-            if w <= 640 or h <= 400:
-                fails.append("Note Pad is %dx%d on a 1024x768 desktop; its VGA "
-                             "row is 440x260 and OS88_PREFER_GROW asks for "
-                             "more than 640x400" % (w, h))
-            if x + w > 1024 or y < MENUBAR or y + h > 768:
+            # THE EXPECTATION, derived off the guest's own display (SPEC.md
+            # 120.18: OS88_PREFER_GROW's w = min(max_w, screen_w - 32), h =
+            # min(max_h, dock_row - MBAR_H - 16), then 11.94.5's snap of the
+            # frame so its CONTENT (w - 2) is a multiple of 8: UP where the
+            # frame still fits on the screen from the window's own x, DOWN
+            # where it does not. 802 x 600 on 1024x768 (up: 800 -> 802);
+            # 762 x 540 on kern_mega's Bochs at 800x600 (768 -> up 770
+            # would hang off the right edge from x = 31, so down)
+            sw, dock = vesa.word(q, "vid_w"), vesa.word(q, "vid_dock_y0")
+            pw = min(NP_MAXW, sw - 32)
+            up = (pw - 2 + 7) // 8 * 8 + 2
+            want_w = up if x + up <= sw else (pw - 2) // 8 * 8 + 2
+            want_h = min(NP_MAXH, dock - MENUBAR - 16)
+            if (w, h) != (want_w, want_h):
+                fails.append("Note Pad is %dx%d on a %d-wide desktop whose "
+                             "dock row is %d; OS88_PREFER_GROW %d, %d gives "
+                             "%dx%d" % (w, h, sw, dock, NP_MAXW, NP_MAXH,
+                                        want_w, want_h))
+            if w <= 440 or h <= 260:
+                fails.append("Note Pad is %dx%d, no bigger than its 440x260 "
+                             "VGA row" % (w, h))
+            if x + w > sw or y < MENUBAR or y + h > dock:
                 fails.append("the window (%d,%d %dx%d) is outside the work area"
                              % (x, y, w, h))
     finally:

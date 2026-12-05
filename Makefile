@@ -17549,6 +17549,23 @@ $(BUILD)/arcrelmega120.img: $(MEGAAPPDIR)/arcade.o88 $(BUILD)/arcade/ARCADE.TXT 
 	python3 tools/os88disk.py -o $@ --size 1200 $(APPDATAFOLDER) $< $(BUILD)/arcade/ARCADE.TXT
 	@python3 tools/os88disk.py --verify $@
 
+# tests/vesafaces.py's RealDMG leg on kern_mega (mega-vesafaces): the gate disk
+# as vesafaces-realdmg.img has it, but with kern_mega's ARM of the package -
+# the shipped RealDMG refuses there (REALDMG-SPEC 10.3.4) - so os88qmpmega's
+# twin carries REALDMG.O88 from here and not the plain one. A prerequisite of
+# no `make` target: tests/megaport.txt's `want=` names it
+$(BUILD)/vesafaces-realdmg-m.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSROOT) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(BUILD)/vxcfg/system.cfg $(BUILD)/vxbd/vface-realdmg/VF.LNK $(MEGAAPPDIR)/realdmg.o88 $(SYSWALL) tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size 1440 \
+		--boot $(BUILD)/boot.bin --kernel $(KERNFILE) \
+		$(DRIVERS) $(SYSAPPSARGS) $(SYSWALLARGS) $(SYSROOTARG) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
+		$(BUILD)/vxcfg/system.cfg $(MEGAAPPDIR)/realdmg.o88 $(VFACEX_realdmg) AUTOSTRT:$(BUILD)/vxbd/vface-realdmg/VF.LNK
+
+# ...and PiXEL's ARM for the same gate on kern_mega (tests/vesasu.py's
+# mega-vesasu): vxpics.img with the arm's PIXEL.O88, named by megaport.txt's
+# `want=` and built by no `make` target
+$(BUILD)/vxpics-m.img: $(MEGAAPPDIR)/pixel.o88 apps/pixel/samples/CITY.PCX tools/os88disk.py | $(BUILD)
+	python3 tools/os88disk.py -o $@ --size 1440 apps/pixel/samples/CITY.PCX $(MEGAAPPDIR)/pixel.o88
+
 #> [Kernels] megapkgs :: print each kern_mega package arm against its shipped build
 megapkgs: $(MEGAPKGS) $(patsubst $(MEGAAPPDIR)/%,$(BUILD)/%,$(MEGAPKGS))
 	@python3 tests/unit/t_megapkg.py --sizes
