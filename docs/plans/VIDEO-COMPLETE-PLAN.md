@@ -344,3 +344,18 @@ clusters - the next byte on it fails the build. `CPWIDE.DRV` has 6 bytes left
 on kern_mega. On kern_mega the wallpaper module has 0 bytes under its guard
 (the owner has approved the next 512 there). WIN16's 8/24-bit DIBs draw
 nothing off a 16bpp VESA desktop.
+
+### Final pass (2026-12-05)
+
+One scoped soak over the deduplicated union of every row the agents named
+(621 rows, MartyPC, QEMU, 86Box and Bochs): **562 ok, 45 failed, 14
+skipped**. Every failure was run again on the fixed head, and on the commit
+this work started from (`33356f648`), with the same emulator binaries.
+
+| what failed | rows | verdict |
+|---|---|---|
+| Tests and tools that had to follow a deliberate change | `stik`, `deskclock`, `deskclockherc` (Desk Clock's sizes in `tools/os88stik.py`), `megapkg` (driver arms; a part named through a make variable), `redlinehost` (shape hash), `boxhiberext`, `megabank-*` (86Box rows not serial), `buildmatrix` (`VXNOBANK`; `NOVIDEXT=1` did not assemble; WIN16's kern_mega trace build), `mega-vesablitp`, `mega-vesafaces`, `megabank-attach`, `setupwizard`, `vidxipbank*` | fixed; green |
+| Rows of this work that were wrong | `arcademcga` (its predicate was met by Q\*bert's credit screen), `vesatrk` (waited for the panel, not the gutter), `mega-videodepth` (an undeclared scratch disk) | rows fixed; each red on a deliberate break |
+| **Not this work: upstream #435** ("Use the 200-line desktop more efficiently on CGA", `2549e9a52`, already on the base) - green on its parent, red on it, identical on the base and the head | `dispseam`, `vidlivecga`, `boratypecgamono`, `rdpreserve`, `rdcz`, `dispclose`, `dispclose-small`, `stikmovecga`, `dispcalcx`, `dispdrag`, `dispsave`, `dispmine`, `deskwall`, `dispfit`, `pxsstate`, `pxsmove` | left: the rows need to follow #435's CGA window sizes, the owner's or upstream's call |
+| Not this work: older still (red on #435's parent too) | `cpnames`, `dispblitp`, `pxbench` (zoom step 1.05 s against 1.00 s, the same on the base) | left; no ceiling raised |
+| Not reproduced | `vesagor` (19 of 19 green after; the one failure's screenshot shows a corrupt palette, not slowness - keep the dump if it recurs), `mega-vesablitp` first run | watch |
