@@ -1,0 +1,66 @@
+# raider.rrm - the Pincer: a pirate that flees early (COMBAT-PLAN 6.4).
+# Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
+# Reads at range as a wide flat diamond with a tall dorsal hump and two
+# bright forward claws: from above a crab, from the side a shark's fin over
+# a blade, head-on a low wide tent flanked by two claws. Red back, dark
+# belly, an orange engine face at the rear of the hump.
+model raider
+
+level near
+hull body
+v front 0 0 6
+vm side 11 0 -4
+v back 0 0 -13
+v hump 0 9 -7
+v keel 0 -4 -4
+auto hull
+paintm red front side.r hump
+paintm glow side.r back hump
+paintm dark front side.r keel
+paintm dark side.r back keel
+
+hull claw.r
+v tip.r 8 0 15
+v cu.r 5 2 4
+v co.r 11 0 1
+v cd.r 6 -2 3
+auto hull
+paint hull tip.r cu.r co.r
+paint steel tip.r cu.r cd.r
+paint dark tip.r co.r cd.r
+paint dark cu.r co.r cd.r
+hullm claw.l
+
+level mid
+hull body
+v front 0 0 6
+vm side 11 0 -6
+v hump 0 8 -6
+auto hull
+paintm red front side.r hump
+paint glow side.r side.l hump
+paint dark front side.r side.l
+
+hull claw.r
+v tip.r 8 0 15
+v cu.r 5 2 4
+v co.r 11 0 1
+v cd.r 6 -2 3
+auto hull
+paint hull tip.r cu.r co.r
+paint steel tip.r cu.r cd.r
+paint dark tip.r co.r cd.r
+paint dark cu.r co.r cd.r
+hullm claw.l
+
+level far
+hull body
+vm tip 8 0 15
+v back 0 0 -13
+v hump 0 8 -6
+v keel 0 -4 -4
+auto hull
+paintm red tip.r back hump
+paint hull tip.r tip.l hump
+paint dark tip.r tip.l keel
+paintm dark tip.r back keel

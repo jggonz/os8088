@@ -1,0 +1,68 @@
+# fighter.rrm - the Dart: fast, fragile, makes passes (COMBAT-PLAN 6.4).
+# Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
+# Reads at range as a BOW-TIE: a diamond-section dart whose wings grow from
+# the body's side edge out to a tall vertical tip edge, so the ship has
+# height from every side (a flat wing is a line head-on). Red leading faces
+# and a glass nose in front; steel trailing faces and an orange engine face
+# behind - nose and tail never read the same.
+model fighter
+
+level near
+hull body
+v nose 0 0 15
+vm sh 4 0 2
+v topf 0 4 2
+v botf 0 -3 2
+vm tail 4 0 -12
+v topr 0 4 -12
+v botr 0 -3 -12
+auto hull
+paintm glass nose sh.r topf
+paintm dark nose botf sh.r
+paintm dark sh.r botf botr tail.r
+paint glow tail.r topr tail.l botr
+
+hull wing.r
+use sh.r tail.r
+v tu.r 14 5 -11
+v td.r 14 -5 -11
+auto hull
+paint hull sh.r tail.r tu.r
+paint dark sh.r tail.r td.r
+paint red sh.r tu.r td.r
+paint steel tail.r tu.r td.r
+hullm wing.l
+
+level mid
+hull body
+v nose 0 0 15
+vm tail 4 -2 -12
+v topr 0 4 -12
+auto hull
+paintm glass nose tail.r topr
+paint dark nose tail.r tail.l
+paint glow tail.r topr tail.l
+
+hull wing.r
+v sh.r 4 -1 2
+v rt.r 4 -1 -12
+v tu.r 14 5 -11
+v td.r 14 -5 -11
+auto hull
+paint hull sh.r rt.r tu.r
+paint dark sh.r rt.r td.r
+paint red sh.r tu.r td.r
+paint steel rt.r tu.r td.r
+hullm wing.l
+
+level far
+hull body
+v nose 0 0 15
+vm tu 14 5 -11
+vm td 14 -5 -11
+auto hull
+paint hull nose tu.r tu.l
+paint dark nose td.r td.l
+paint red nose tu.r td.r
+paint red nose tu.l td.l
+paint glow tu.r tu.l td.r td.l

@@ -1,0 +1,830 @@
+#!/usr/bin/env python3
+"""rrmodel.py - Regulus Run's model compiler and validator (COMBAT-PLAN 4.3-4.5, 4.11).
+
+    python3 tools/rrmodel.py --selfcheck
+    python3 tools/rrmodel.py build apps/regulus/models/*.rrm [--emit DIR] [--py FILE]
+    python3 tools/rrmodel.py report apps/regulus/models/*.rrm
+    python3 tools/rrmodel.py area --adapter cga -- DIR:DEG ...   (DIR = x,y,z; "--" lets a
+                                                                  direction start with "-")
+
+Standard library only. THIS FILE IS NORMATIVE for the model format, the
+binary layout and the hull-order rule; the guest's R3D reads what it emits.
+
+The source format (.rrm)
+------------------------
+One statement a line, `#` to end of line is a comment. Source axes are
+x = starboard, y = UP, z = nose (right-handed). Coordinates are integers in
+-15..15.
+
+    model NAME
+    level near|mid|far          all three are required, each its own mesh
+    hull NAME                   1..4 per level; each must be CONVEX
+    hullm NAME                  the mirror image (x -> -x, .r <-> .l) of the
+                                hull before it, faces, auto and paint included
+    v NAME x y z                a vertex, attached to the current hull
+    vm NAME x y z               NAME.r at (x,y,z) and NAME.l at (-x,y,z), x > 0
+    use NAME ...                attach vertices already defined in this level
+    f MAT a b c ...             a face, 3..6 vertices, COUNTER-CLOCKWISE seen
+                                from outside (cross(b-a, c-a) points outward)
+    fm MAT a b c ...            that face and its mirror (.r <-> .l)
+    auto MAT                    the hull's faces are the convex hull of its
+                                vertices (coplanar points merged into one face),
+                                all of material MAT unless painted
+    paint MAT a b c ...         the auto face containing these vertices is MAT
+    paintm MAT a b c ...        ... and its mirror image too
+
+A hull whose vertices are all coplanar is a FLAT hull (a double-sided panel):
+give it its two faces explicitly, one each way round.
+
+Engine space (what is emitted)
+------------------------------
+x right, y DOWN, z nose: source y is negated and every face's vertex order is
+reversed (a reflection), so an emitted face is still counter-clockwise from
+outside by the right-hand rule, and a front face's projection walks
+counter-clockwise ON SCREEN (next vertex = the LEFT chain from the top one).
+
+Normals
+-------
+N = the Newell normal (exact integers). The CULL normal cn = N / gcd(N),
+then, if any |component| > 15, cn = round_half_away(cn * 15 / max|cn|) reduced
+by its gcd again. The SHADE normal sn = round_half_away(15 * N / |N|), each
+component in -15..15, length 15 +- 1. At run time (rrrender.py):
+
+    zt[i]   = basis[i].z >> 4                    (s2.14 -> s.10, arithmetic)
+    visible = cn.x*zt[0] + cn.y*zt[1] + cn.z*zt[2] < 0
+
+The compiler PROVES over PROOF_SAMPLES orientations (+ the 24 axis ones) that
+this integer test agrees with the exact one whenever the face is more than
+SLIVER off edge-on (|n_hat . view_z| >= SLIVER); a model that fails is refused.
+
+Hull order
+----------
+Hulls are split recursively (a BSP over at most 4 hulls, so at most 3
+planes); each split's plane is an integer normal pn (components <= 15) with
+max over side A of pn.v <= min over side B of pn.v. At run time plane k gives
+bit k = (pn.x*zt[0] + pn.y*zt[1] + pn.z*zt[2] < 0), meaning side B faces the
+eye, and ORDER[bits] lists the hulls back to front.
+
+The binary level layout (little-endian, offsets from the level record)
+---------------------------------------------------------------------
+    +0  db nverts, nfaces, nhulls, nplanes
+    +4  db ext_x, ext_y, ext_z       max |coordinate| per axis (multiples needed)
+    +7  db radius                    ceil(max |v|), lattice units
+    +8  nverts x (db x, y, z)        engine space, signed
+        nplanes x (db x, y, z)       plane normals
+        (1 << nplanes) x 4 db        hull order, back to front, 0FFh padded
+        nhulls x (db first_face, nfaces_in_hull)
+        faces, in hull order: db mat, nv, cn.x, cn.y, cn.z, sn.x, sn.y, sn.z,
+                              nv x db vertex index
+The model blob: db 'RM', 1 (version), 3 (levels); dw near, mid, far (offset of
+each level record from the blob start); db radius (max over levels), 0.
+"""
+import argparse
+import math
+import os
+import random
+import sys
+from math import gcd
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import rrtables as T  # noqa: E402
+
+LEVELS = ("near", "mid", "far")
+BUDGET = {"near": (24, 20), "mid": (12, 20), "far": (6, 20)}    # faces, verts
+MAX_HULLS = 4
+LAT = 15
+SLIVER = 0.05          # |n_hat . z| below this is "edge-on": either answer is fine
+PROOF_SAMPLES = 3000
+PROOF_SEED = 0x5245    # 'RE'
+
+
+class ModelError(Exception):
+    pass
+
+
+# ---------------------------------------------------------------- vectors
+
+def sub(a, b):
+    return (a[0] - b[0], a[1] - b[1], a[2] - b[2])
+
+
+def dot(a, b):
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+
+
+def cross(a, b):
+    return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+
+
+def newell(pts):
+    n = [0, 0, 0]
+    for i in range(len(pts)):
+        c = cross(pts[i], pts[(i + 1) % len(pts)])
+        n[0] += c[0]
+        n[1] += c[1]
+        n[2] += c[2]
+    return tuple(n)
+
+
+def vgcd(v):
+    g = 0
+    for c in v:
+        g = gcd(g, abs(c))
+    return g or 1
+
+
+def reduce(v):
+    g = vgcd(v)
+    return tuple(c // g for c in v)
+
+
+def cull_normal(N):
+    cn = reduce(N)
+    m = max(abs(c) for c in cn)
+    if m > LAT:
+        cn = reduce(tuple(T.rnd(c * LAT / m) for c in cn))
+    return cn
+
+
+def shade_normal(N):
+    L = math.sqrt(dot(N, N))
+    return tuple(T.rnd(LAT * c / L) for c in N)
+
+
+# ---------------------------------------------------------------- parsing
+
+def parse(text, path="<model>"):
+    """Source text -> {'name', 'levels': {lev: {'verts': {name: (x,y,z) src},
+    'hulls': [{'name', 'verts': [names], 'faces': [(mat, [names])], 'auto',
+    'paint': [(mat, [names])]}]}}}"""
+    m = {"name": None, "levels": {}, "path": path}
+    lev = hull = None
+
+    def err(ln, msg):
+        raise ModelError("%s:%d: %s" % (path, ln, msg))
+
+    def need_hull(ln):
+        if hull is None:
+            err(ln, "no current hull")
+
+    def vertex(ln, name, xyz):
+        if name in lev["verts"]:
+            err(ln, "vertex %s defined twice" % name)
+        for c in xyz:
+            if not -LAT <= c <= LAT:
+                err(ln, "coordinate %d outside -%d..%d" % (c, LAT, LAT))
+        lev["verts"][name] = xyz
+        hull["verts"].append(name)
+
+    def mirror(n):
+        if n.endswith(".r"):
+            return n[:-2] + ".l"
+        if n.endswith(".l"):
+            return n[:-2] + ".r"
+        return n
+
+    for ln, raw in enumerate(text.splitlines(), 1):
+        line = raw.split("#", 1)[0].split()
+        if not line:
+            continue
+        k, a = line[0], line[1:]
+        try:
+            if k == "model":
+                m["name"] = a[0]
+            elif k == "level":
+                if a[0] not in LEVELS or a[0] in m["levels"]:
+                    err(ln, "bad or repeated level %r" % a[0])
+                lev = {"verts": {}, "hulls": []}
+                m["levels"][a[0]] = lev
+                hull = None
+            elif k == "hull":
+                if lev is None:
+                    err(ln, "hull outside a level")
+                hull = {"name": a[0], "verts": [], "faces": [], "auto": None, "paint": []}
+                lev["hulls"].append(hull)
+            elif k == "hullm":
+                if hull is None:
+                    err(ln, "hullm with no hull before it")
+                prev = hull
+                hull = {"name": a[0], "verts": [], "faces": [], "auto": prev["auto"], "paint": []}
+                lev["hulls"].append(hull)
+                for n in prev["verts"]:
+                    mn = mirror(n)
+                    if mn not in lev["verts"]:
+                        if mn == n:
+                            err(ln, "hullm: vertex %s has no .r/.l name" % n)
+                        x, y, z = lev["verts"][n]
+                        lev["verts"][mn] = (-x, y, z)
+                    hull["verts"].append(mn)
+                for mat, fn, fl in prev["faces"]:
+                    hull["faces"].append((mat, [mirror(q) for q in reversed(fn)], fl))
+                for mat, pn, pl in prev["paint"]:
+                    hull["paint"].append((mat, [mirror(q) for q in pn], pl))
+            elif k in ("v", "vm"):
+                need_hull(ln)
+                xyz = tuple(int(c) for c in a[1:4])
+                if k == "v":
+                    vertex(ln, a[0], xyz)
+                else:
+                    if xyz[0] <= 0:
+                        err(ln, "vm needs x > 0")
+                    vertex(ln, a[0] + ".r", xyz)
+                    vertex(ln, a[0] + ".l", (-xyz[0], xyz[1], xyz[2]))
+            elif k == "use":
+                need_hull(ln)
+                for n in a:
+                    if n not in lev["verts"]:
+                        err(ln, "unknown vertex %s" % n)
+                    hull["verts"].append(n)
+            elif k in ("f", "fm"):
+                need_hull(ln)
+                hull["faces"].append((a[0], a[1:], ln))
+                if k == "fm":
+                    hull["faces"].append((a[0], [mirror(n) for n in reversed(a[1:])], ln))
+            elif k == "auto":
+                need_hull(ln)
+                hull["auto"] = a[0]
+            elif k in ("paint", "paintm"):
+                need_hull(ln)
+                hull["paint"].append((a[0], a[1:], ln))
+                if k == "paintm":
+                    hull["paint"].append((a[0], [mirror(n) for n in a[1:]], ln))
+            else:
+                err(ln, "unknown statement %r" % k)
+        except (IndexError, ValueError):
+            err(ln, "malformed %r" % raw.strip())
+    if not m["name"]:
+        raise ModelError("%s: no model statement" % path)
+    for lv in LEVELS:
+        if lv not in m["levels"]:
+            raise ModelError("%s: level %s missing" % (path, lv))
+    return m
+
+
+# ---------------------------------------------------------------- convex hull
+
+def convex_faces(pts):
+    """Faces of the convex hull of integer points (engine space), each a list
+    of point indices, counter-clockwise from outside, coplanar points merged
+    and collinear ones dropped. Deterministic."""
+    n = len(pts)
+    faces = []
+    seen = set()
+    for i in range(n):
+        for j in range(i + 1, n):
+            for k in range(j + 1, n):
+                N = cross(sub(pts[j], pts[i]), sub(pts[k], pts[i]))
+                if N == (0, 0, 0):
+                    continue
+                d0 = dot(N, pts[i])
+                side = [dot(N, p) - d0 for p in pts]
+                if all(s <= 0 for s in side):
+                    pass
+                elif all(s >= 0 for s in side):
+                    N = (-N[0], -N[1], -N[2])
+                else:
+                    continue
+                key = reduce(N)
+                if key in seen:
+                    continue
+                seen.add(key)
+                on = [q for q in range(n) if dot(N, sub(pts[q], pts[i])) == 0]
+                faces.append(_order_polygon(pts, on, N))
+    return faces
+
+
+def _order_polygon(pts, idx, N):
+    """2D convex hull of coplanar points idx around normal N, CCW about N,
+    collinear points dropped, starting from the lowest index."""
+    # gift wrap in 3D using the normal for orientation
+    start = min(idx, key=lambda q: (pts[q], q))
+    hull = [start]
+    cur = start
+    while True:
+        cand = None
+        for q in idx:
+            if q == cur:
+                continue
+            if cand is None:
+                cand = q
+                continue
+            c = dot(cross(sub(pts[cand], pts[cur]), sub(pts[q], pts[cur])), N)
+            if c < 0 or (c == 0 and dot(sub(pts[q], pts[cur]), sub(pts[q], pts[cur])) >
+                         dot(sub(pts[cand], pts[cur]), sub(pts[cand], pts[cur]))):
+                cand = q
+        # cand is the most clockwise; we want CCW: walk the other way
+        if cand == start:
+            break
+        hull.append(cand)
+        cur = cand
+        if len(hull) > len(idx):
+            raise ModelError("polygon ordering failed")
+    # The walk above picks the point with every other point to its LEFT about
+    # N... verify orientation and flip if needed.
+    if dot(newell([pts[q] for q in hull]), N) < 0:
+        hull = [hull[0]] + hull[:0:-1]
+    s = hull.index(min(hull))
+    return hull[s:] + hull[:s]
+
+
+# ---------------------------------------------------------------- compile
+
+def _eng(p):
+    return (p[0], -p[1], p[2])
+
+
+def compile_level(src, lvname, path):
+    names = list(src["verts"].keys())
+    vidx = {n: i for i, n in enumerate(names)}
+    verts = [_eng(src["verts"][n]) for n in names]
+    hulls = []
+    faces = []
+    for h in src["hulls"]:
+        hverts = sorted(set(vidx[n] for n in h["verts"]))
+        hf = []
+        if h["auto"]:
+            if h["faces"]:
+                raise ModelError("%s: %s hull %s mixes auto and f" % (path, lvname, h["name"]))
+            pts = [verts[i] for i in hverts]
+            for poly in convex_faces(pts):
+                hf.append([h["auto"], [hverts[q] for q in poly], 0])
+            for mat, pn, ln in h["paint"]:
+                want = set()
+                for n in pn:
+                    if n not in vidx:
+                        raise ModelError("%s:%d: unknown vertex %s" % (path, ln, n))
+                    want.add(vidx[n])
+                hit = [f for f in hf if want <= set(f[1])]
+                if len(hit) != 1:
+                    raise ModelError("%s:%d: paint %s matches %d faces of hull %s"
+                                     % (path, ln, " ".join(pn), len(hit), h["name"]))
+                hit[0][0] = mat
+        else:
+            for mat, fn, ln in h["faces"]:
+                for n in fn:
+                    if n not in vidx:
+                        raise ModelError("%s:%d: unknown vertex %s" % (path, ln, n))
+                # the reflection y -> -y reverses winding; keep the first vertex
+                idx = [vidx[n] for n in fn]
+                hf.append([mat, [idx[0]] + idx[:0:-1], ln])
+                for i in idx:
+                    if i not in hverts:
+                        hverts.append(i)
+        hverts = sorted(set(hverts))
+        hp = [verts[i] for i in hverts]
+        flat = all(dot(cross(sub(hp[1], hp[0]), sub(hp[2], hp[0])), sub(p, hp[0])) == 0
+                   for p in hp) if len(hp) >= 3 else True
+        first = len(faces)
+        for mat, idx, ln in hf:
+            where = "%s:%s: %s hull %s face %s" % (path, ln, lvname, h["name"],
+                                                    " ".join(names[i] for i in idx))
+            if mat not in T.MAT:
+                raise ModelError("%s: unknown material %s" % (where, mat))
+            if not 3 <= len(idx) <= 6:
+                raise ModelError("%s: %d vertices (3..6)" % (where, len(idx)))
+            if len(set(idx)) != len(idx):
+                raise ModelError("%s: repeated vertex" % where)
+            P = [verts[i] for i in idx]
+            N = newell(P)
+            if N == (0, 0, 0):
+                raise ModelError("%s: degenerate" % where)
+            for p in P:
+                if dot(N, sub(p, P[0])) != 0:
+                    raise ModelError("%s: not planar" % where)
+            for i in range(len(P)):
+                c = cross(sub(P[(i + 1) % len(P)], P[i]), sub(P[(i + 2) % len(P)], P[(i + 1) % len(P)]))
+                if dot(c, N) <= 0:
+                    raise ModelError("%s: polygon not strictly convex at vertex %s"
+                                     % (where, names[idx[(i + 1) % len(P)]]))
+            if not flat:
+                sides = [dot(N, sub(p, P[0])) for p in hp]
+                if max(sides) > 0:
+                    if min(sides) < 0:
+                        raise ModelError("%s: hull %s is not convex here" % (where, h["name"]))
+                    raise ModelError("%s: winding is inward; list it the other way round"
+                                     % where)
+            faces.append(dict(mat=T.MAT[mat], matname=mat, idx=idx, N=N,
+                              cn=cull_normal(N), sn=shade_normal(N), hull=len(hulls)))
+        hulls.append(dict(name=h["name"], verts=hverts, first=first,
+                          count=len(faces) - first, flat=flat))
+    nf, nv = len(faces), len(verts)
+    bf, bv = BUDGET[lvname]
+    if nf > bf or nv > bv:
+        raise ModelError("%s: level %s has %d faces / %d vertices, budget %d / %d"
+                         % (path, lvname, nf, nv, bf, bv))
+    if not 1 <= len(hulls) <= MAX_HULLS:
+        raise ModelError("%s: level %s has %d hulls (1..%d)" % (path, lvname, len(hulls), MAX_HULLS))
+    used = set(i for f in faces for i in f["idx"])
+    if used != set(range(nv)):
+        raise ModelError("%s: level %s has unused vertices %s" % (
+            path, lvname, [names[i] for i in range(nv) if i not in used]))
+    planes, order = hull_order(hulls, verts, faces, path, lvname)
+    ext = tuple(max(abs(v[a]) for v in verts) for a in range(3))
+    radius = int(math.ceil(math.sqrt(max(dot(v, v) for v in verts))))
+    return dict(name=lvname, names=names, verts=verts, faces=faces, hulls=hulls,
+                planes=planes, order=order, ext=ext, radius=radius)
+
+
+# ---------------------------------------------------------------- hull order
+
+def _candidates(levelfaces):
+    out = []
+    seen = set()
+    for f in levelfaces:
+        n = reduce(f["N"])
+        if max(abs(c) for c in n) <= LAT:
+            for s in (n, tuple(-c for c in n)):
+                if s not in seen:
+                    seen.add(s)
+                    out.append(s)
+    R = range(-6, 7)
+    for x in R:
+        for y in R:
+            for z in R:
+                v = (x, y, z)
+                if v != (0, 0, 0) and vgcd(v) == 1 and v not in seen:
+                    seen.add(v)
+                    out.append(v)
+    return out
+
+
+def _separates(n, A, B, verts):
+    """True if pn.v over A's vertices <= over B's (B on the + side)."""
+    return max(dot(n, verts[i]) for i in A) <= min(dot(n, verts[i]) for i in B)
+
+
+def hull_order(hulls, verts, allfaces, path, lvname):
+    cands = None
+
+    def hv(group):
+        s = set()
+        for h in group:
+            s.update(hulls[h]["verts"])
+        return s
+
+    planes = []
+
+    def split(group):
+        nonlocal cands
+        if len(group) == 1:
+            return ("leaf", group[0])
+        if cands is None:
+            cands = _candidates(allfaces)
+        best = None
+        for mask in range(1, 1 << len(group)):
+            if mask & 1 == 0:     # canonical: side A holds group[0]
+                continue
+            A = [group[i] for i in range(len(group)) if mask >> i & 1]
+            B = [group[i] for i in range(len(group)) if not mask >> i & 1]
+            if not B:
+                continue
+            va, vb = hv(A), hv(B)
+            for n in cands:
+                if _separates(n, va, vb, verts):
+                    key = (abs(len(A) - len(B)), cands.index(n), mask)
+                    if best is None or key < best[0]:
+                        best = (key, A, B, n)
+                    break
+        if best is None:
+            raise ModelError("%s: level %s: hulls %s cannot be separated by a plane"
+                             % (path, lvname, [hulls[h]["name"] for h in group]))
+        _, A, B, n = best
+        k = len(planes)
+        planes.append(n)
+        return ("node", k, split(A), split(B))
+
+    tree = split(list(range(len(hulls))))
+    order = []
+    for bits in range(1 << len(planes)):
+        def walk(t):
+            if t[0] == "leaf":
+                return [t[1]]
+            _, k, a, b = t
+            # bit set: side B (+) faces the eye, so A is drawn first
+            return walk(a) + walk(b) if bits >> k & 1 else walk(b) + walk(a)
+        order.append(walk(tree))
+    return planes, order
+
+
+# ---------------------------------------------------------------- the proof
+
+def _rot_samples():
+    rng = random.Random(PROOF_SEED)
+    mats = []
+    # 24 axis-aligned rotations
+    perms = [(0, 1, 2), (0, 2, 1), (1, 0, 2), (1, 2, 0), (2, 0, 1), (2, 1, 0)]
+    for p in perms:
+        for sx in (1, -1):
+            for sy in (1, -1):
+                for sz in (1, -1):
+                    M = [[0.0] * 3 for _ in range(3)]
+                    M[0][p[0]], M[1][p[1]], M[2][p[2]] = sx, sy, sz
+                    det = (M[0][0] * (M[1][1] * M[2][2] - M[1][2] * M[2][1])
+                           - M[0][1] * (M[1][0] * M[2][2] - M[1][2] * M[2][0])
+                           + M[0][2] * (M[1][0] * M[2][1] - M[1][1] * M[2][0]))
+                    if det > 0:
+                        mats.append(M)
+    for _ in range(PROOF_SAMPLES):
+        q = [rng.gauss(0, 1) for _ in range(4)]
+        L = math.sqrt(sum(c * c for c in q))
+        w, x, y, z = (c / L for c in q)
+        mats.append([[1 - 2 * (y * y + z * z), 2 * (x * y + w * z), 2 * (x * z - w * y)],
+                     [2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x)],
+                     [2 * (x * z + w * y), 2 * (y * z - w * x), 1 - 2 * (x * x + y * y)]])
+    return mats
+
+
+_SAMPLES = None
+
+
+def basis_s214(M):
+    return [tuple(T.rnd(c * 16384) for c in row) for row in M]
+
+
+def zt_of(B):
+    return (B[0][2] >> 4, B[1][2] >> 4, B[2][2] >> 4)
+
+
+def prove(level, path):
+    """Check the integer cull and plane tests against the exact ones."""
+    global _SAMPLES
+    if _SAMPLES is None:
+        _SAMPLES = [(M, zt_of(basis_s214(M))) for M in _rot_samples()]
+    tests = [("face %d" % i, f["N"], f["cn"]) for i, f in enumerate(level["faces"])]
+    tests += [("plane %d" % i, p, p) for i, p in enumerate(level["planes"])]
+    worst = 0.0
+    for label, N, cn in tests:
+        L = math.sqrt(dot(N, N))
+        for M, zt in _SAMPLES:
+            ez = (N[0] * M[0][2] + N[1] * M[1][2] + N[2] * M[2][2]) / L
+            it = cn[0] * zt[0] + cn[1] * zt[1] + cn[2] * zt[2]
+            if (ez < 0) != (it < 0):
+                if abs(ez) >= SLIVER:
+                    raise ModelError("%s: level %s %s: quantised cull %s disagrees with the "
+                                     "exact one %.4f off edge-on (normal %s -> %s)"
+                                     % (path, level["name"], label, it, ez, N, cn))
+                worst = max(worst, abs(ez))
+    return worst
+
+
+# ---------------------------------------------------------------- model
+
+def compile_source(text, path="<model>", proof=True):
+    src = parse(text, path)
+    levels = []
+    for lv in LEVELS:
+        L = compile_level(src["levels"][lv], lv, path)
+        if proof:
+            L["proof_worst"] = prove(L, path)
+        levels.append(L)
+    return dict(name=src["name"], path=path, levels=levels,
+                radius=max(L["radius"] for L in levels))
+
+
+def compile_file(path, proof=True):
+    with open(path) as f:
+        return compile_source(f.read(), path, proof)
+
+
+def level_bytes(L):
+    b = bytearray()
+    b += bytes([len(L["verts"]), len(L["faces"]), len(L["hulls"]), len(L["planes"])])
+    b += bytes(L["ext"]) + bytes([L["radius"]])
+    for v in L["verts"]:
+        b += bytes(c & 255 for c in v)
+    for p in L["planes"]:
+        b += bytes(c & 255 for c in p)
+    for o in L["order"]:
+        b += bytes(o + [255] * (4 - len(o)))
+    for h in L["hulls"]:
+        b += bytes([h["first"], h["count"]])
+    for f in L["faces"]:
+        b += bytes([f["mat"], len(f["idx"])] + [c & 255 for c in f["cn"]]
+                   + [c & 255 for c in f["sn"]] + f["idx"])
+    return bytes(b)
+
+
+def model_bytes(m):
+    lv = [level_bytes(L) for L in m["levels"]]
+    hdr = 10
+    offs = [hdr, hdr + len(lv[0]), hdr + len(lv[0]) + len(lv[1])]
+    out = bytearray(b"RM" + bytes([1, 3]))
+    for o in offs:
+        out += bytes([o & 255, o >> 8])
+    out += bytes([m["radius"], 0])
+    for b in lv:
+        out += b
+    return bytes(out)
+
+
+def emit_nasm(models, path):
+    L = ["; GENERATED by tools/rrmodel.py - do not edit.", ""]
+    for m in models:
+        L.append("; %s: %s" % (m["name"], ", ".join(
+            "%s %d faces %d verts" % (lv["name"], len(lv["faces"]), len(lv["verts"]))
+            for lv in m["levels"])))
+        L.append("rrmdl_%s:" % m["name"])
+        b = model_bytes(m)
+        for i in range(0, len(b), 16):
+            L.append("    db " + ", ".join("0x%02X" % c for c in b[i:i + 16]))
+    with open(path, "w") as f:
+        f.write("\n".join(L) + "\n")
+
+
+def emit_py(models, path):
+    keep = ("name", "verts", "planes", "order", "ext", "radius")
+    data = {}
+    for m in models:
+        data[m["name"]] = dict(radius=m["radius"], levels=[
+            dict({k: L[k] for k in keep},
+                 hulls=[dict(first=h["first"], count=h["count"]) for h in L["hulls"]],
+                 faces=[dict(mat=f["mat"], idx=f["idx"], cn=f["cn"], sn=f["sn"]) for f in L["faces"]])
+            for L in m["levels"]])
+    with open(path, "w") as f:
+        f.write("# GENERATED by tools/rrmodel.py - do not edit.\nMODELS = %r\n" % data)
+
+
+def report(m):
+    out = ["%s (%s), radius %d" % (m["name"], m["path"], m["radius"])]
+    for L in m["levels"]:
+        bf, bv = BUDGET[L["name"]]
+        out.append("  %-4s %2d/%2d faces %2d/%2d verts %d hulls %d planes ext %s  %d bytes  "
+                   "worst sliver %.3f" % (L["name"], len(L["faces"]), bf, len(L["verts"]), bv,
+                                          len(L["hulls"]), len(L["planes"]), L["ext"],
+                                          len(level_bytes(L)), L.get("proof_worst", 0)))
+    return "\n".join(out)
+
+
+# ---------------------------------------------------------------- area check
+
+def circumscribed_half_angle(geom):
+    tx = geom["w"] * 8 / geom["fx16"]
+    ty = geom["h"] * 8 / geom["fy16"]
+    return math.atan(math.sqrt(tx * tx + ty * ty))
+
+
+def area_check(bodies, cone_half):
+    """bodies: [(direction (x,y,z), angular radius in radians)], up to four.
+    Refuses (ModelError) a set where any pair could be in view together under
+    any roll: separation must exceed the view cone's full apex angle (2 x the
+    circumscribed half-angle) plus both radii."""
+    if not 1 <= len(bodies) <= 4:
+        raise ModelError("an area holds 1..4 backdrops, not %d" % len(bodies))
+    worst = None
+    for i in range(len(bodies)):
+        for j in range(i + 1, len(bodies)):
+            (a, ra), (b, rb) = bodies[i], bodies[j]
+            ca = dot(a, b) / math.sqrt(dot(a, a) * dot(b, b))
+            sep = math.acos(max(-1.0, min(1.0, ca)))
+            need = 2 * cone_half + ra + rb
+            margin = sep - need
+            if worst is None or margin < worst[0]:
+                worst = (margin, i, j)
+            if margin <= 0:
+                raise ModelError("backdrops %d and %d are %.1f deg apart; need more than %.1f"
+                                 % (i, j, math.degrees(sep), math.degrees(need)))
+    return worst
+
+
+# ---------------------------------------------------------------- selfcheck
+
+def selfcheck():
+    import time
+    t0 = time.time()
+    tet = """
+model t
+level near
+hull a
+v a 0 0 9
+v b -6 -4 -5
+v c 6 -4 -5
+v d 0 6 -5
+f hull a b c
+f hull a c d
+f hull a d b
+f dark b d c
+hull w
+v w1 7 -4 -5
+v w2 14 -4 -5
+v w3 7 -4 3
+f red w1 w2 w3
+f red w1 w3 w2
+"""
+    tri = """
+level %s
+hull a
+v a 0 0 9
+v b -6 -4 -5
+v c 6 -4 -5
+v d 0 6 -5
+auto hull
+"""
+    m = compile_source(tet + tri % "mid" + tri % "far", "<tet>")
+    near = m["levels"][0]
+    assert len(near["faces"]) == 6 and len(near["planes"]) == 1 and len(near["hulls"]) == 2
+    assert len(m["levels"][1]["faces"]) == 4
+    # every auto face is outward and convex: compile_level checked it.
+    # the order table is a permutation for every bit pattern
+    for o in near["order"]:
+        assert sorted(o) == [0, 1]
+    # a winding error is caught
+    bad = tet.replace("f hull a b c", "f hull a c b")
+    try:
+        compile_source(bad + tri % "mid" + tri % "far", "<bad>", proof=False)
+        raise AssertionError("inward face not refused")
+    except ModelError as e:
+        assert "inward" in str(e) or "convex" in str(e), e
+    # non-planar refused
+    try:
+        compile_source(tet.replace("hull w\n", "hull w\nv w4 10 0 -2\n").replace(
+            "f red w1 w3 w2", "f red w1 w3 w4 w2") + tri % "mid" + tri % "far", "<np>", proof=False)
+        raise AssertionError("non-planar not refused")
+    except ModelError:
+        pass
+    # auto hull merges coplanar points: a cube with a mid-edge point is 6 quads
+    cube = "model c\n" + "".join("level %s\nhull a\n" % lv + "".join(
+        "v p%d %d %d %d\n" % (i, x, y, z) for i, (x, y, z) in enumerate(
+            [(-3, -3, -3), (3, -3, -3), (3, 3, -3), (-3, 3, -3), (-3, -3, 3), (3, -3, 3),
+             (3, 3, 3), (-3, 3, 3), (0, 3, 3)])) + "auto hull\npaint red p4 p5 p6\n"
+        for lv in LEVELS)
+    try:
+        compile_source(cube, "<cube>")
+        raise AssertionError("unused interior-of-edge vertex not refused")
+    except ModelError as e:
+        assert "unused" in str(e), e
+    cm = compile_source(cube.replace("v p8 0 3 3\n", ""), "<cube>")
+    cl = cm["levels"][0]
+    assert len(cl["faces"]) == 6 and all(len(f["idx"]) == 4 for f in cl["faces"])
+    assert sum(f["matname"] == "red" for f in cl["faces"]) == 1
+    # quantised normals still prove
+    assert cull_normal((3, 4, 100)) == (0, 1, 15) or max(abs(c) for c in cull_normal((3, 4, 100))) <= 15
+    assert max(abs(c) for c in cull_normal((97, 89, 83))) <= 15
+    # area check
+    import rrtables
+    ch = circumscribed_half_angle(rrtables.ADAPTERS["cga"])
+    tetra = [((1, 1, 1), 0.1), ((1, -1, -1), 0.1), ((-1, 1, -1), 0.1), ((-1, -1, 1), 0.1)]
+    area_check(tetra, ch)
+    try:
+        area_check([((0, 0, 1), 0.1), ((1, 0, 1), 0.1)], ch)
+        raise AssertionError("close pair not refused")
+    except ModelError:
+        pass
+    # the shipped models, if present
+    here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "apps", "regulus", "models")
+    n = 0
+    if os.path.isdir(here):
+        for fn in sorted(os.listdir(here)):
+            if fn.endswith(".rrm"):
+                mm = compile_file(os.path.join(here, fn))
+                b = model_bytes(mm)
+                assert b[:2] == b"RM"
+                n += 1
+    print("rrmodel: selfcheck ok (%d shipped models proved, %.1fs)" % (n, time.time() - t0))
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--selfcheck", action="store_true")
+    sub_ = ap.add_subparsers(dest="cmd")
+    b = sub_.add_parser("build")
+    b.add_argument("files", nargs="+")
+    b.add_argument("--emit", metavar="DIR")
+    b.add_argument("--py", metavar="FILE")
+    r = sub_.add_parser("report")
+    r.add_argument("files", nargs="+")
+    a = sub_.add_parser("area")
+    a.add_argument("--adapter", default="cga")
+    a.add_argument("bodies", nargs="+", help="x,y,z:radius_degrees")
+    args = ap.parse_args()
+    if args.selfcheck:
+        selfcheck()
+    try:
+        if args.cmd in ("build", "report"):
+            ms = [compile_file(f) for f in args.files]
+            for m in ms:
+                print(report(m))
+            if args.cmd == "build" and args.emit:
+                os.makedirs(args.emit, exist_ok=True)
+                emit_nasm(ms, os.path.join(args.emit, "rrmodels.inc"))
+                print("rrmodel: wrote", os.path.join(args.emit, "rrmodels.inc"))
+            if args.cmd == "build" and args.py:
+                emit_py(ms, args.py)
+                print("rrmodel: wrote", args.py)
+        elif args.cmd == "area":
+            bodies = []
+            for s in args.bodies:
+                d, r = s.split(":")
+                bodies.append((tuple(float(c) for c in d.split(",")), math.radians(float(r))))
+            ch = circumscribed_half_angle(T.ADAPTERS[args.adapter])
+            w = area_check(bodies, ch)
+            print("area ok: cone half-angle %.1f deg, worst margin %.1f deg (pair %d,%d)"
+                  % (math.degrees(ch), math.degrees(w[0]), w[1], w[2]))
+    except ModelError as e:
+        print("rrmodel: REFUSED:", e, file=sys.stderr)
+        sys.exit(1)
+    if not args.selfcheck and not args.cmd:
+        ap.print_help()
+
+
+if __name__ == "__main__":
+    main()

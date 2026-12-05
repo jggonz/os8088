@@ -1,0 +1,548 @@
+#!/usr/bin/env python3
+"""rrtables.py - Regulus Run's shared tables (REGULUS-PLAN 3, COMBAT-PLAN 3-5).
+
+    python3 tools/rrtables.py --selfcheck
+    python3 tools/rrtables.py --emit DIR        # NASM .inc files for R3D/VID/FLT
+    python3 tools/rrtables.py --dump            # human-readable summary
+
+Standard library only. THIS FILE IS NORMATIVE: the assembly copies the
+tables it emits byte for byte, and tools/rrrender.py / tools/rrsim.py import
+them. Every table is generated here once; a rule the guest must COMPUTE (not
+look up) is written beside the function that computes it, with its rounding.
+
+Units used everywhere (the specification)
+-----------------------------------------
+  range r        unsigned 16-bit, HALF-METRES. 150 m = 300, 12 km = 24000.
+  tangent        "normalised view units": tan(angle off the view axis) x 4096
+                 (4.12 fixed point). Adapter independent; the simulation
+                 works only in these.
+  s2.14          signed unit-vector components x 16384 (basis, light).
+  scale S        RANGE table entry: tangent per lattice unit x 2^19 (u16).
+  fx16, fy16     focal length in 1/16 pixel per tangent unit (u16).
+  F7             focal length x 128 = fx16 << 3 (u16, must stay < 65536).
+  P              pixels-per-lattice-unit in 1/1024 px = hi16(S * F7), MUL
+                 (unsigned 16x16, high word = floor(S*F7 / 65536)). The
+                 tables assert P < 32768, so P is a legal IMUL operand.
+
+View space is x right, y DOWN, z forward (right-handed); the eye looks along
++z. Model space has the same axes, the nose on +z (rrmodel.py).
+"""
+import argparse
+import math
+import os
+import sys
+
+# =====================================================================
+# Tunables - the levers of COMBAT-PLAN 2 and 5. Change here, nowhere else.
+# =====================================================================
+
+TAN_V = 0.40            # vertical half-angle of every view, as a tangent
+R_BUMP = 300            # 150 m: nothing is nearer (half-metres)
+R_FIGHT = 5000          # 2.5 km: end of the honest 1/r band
+R_STRETCH = 24000       # 12 km: the definition floor is reached here
+REF_LATTICE = 30        # the reference ship length in lattice units (-15..15)
+FIGHT_FRAC = 1.0 / 6    # REF_LATTICE ship spans this much of the view HEIGHT at R_FIGHT
+FLOOR_FRAC = 1.0 / 8    # ... and never less than this (at R_STRETCH and beyond)
+FIGHT_SHIFT = 3         # fight-band step: 8 half-metres (4 m)
+STRETCH_SHIFT = 8       # stretch-band step: 256 half-metres (128 m)
+
+# Level of detail by apparent size: the ship's REF_LATTICE length in pixels
+# of view height (fy). A LOCKED target never drops below mid (COMBAT-PLAN 5.2).
+LOD_NEAR_MIN_FRAC = 0.12   # near while the reference length >= 12% of view height
+LOD_MID_MIN_FRAC = 0.05    # mid while >= 5%, far below
+
+# Shading: d = shade normal (length ~15) . light-in-object-space (length 128),
+# so d is in about [-1920, 1920]; idx = clamp((d + 2048) >> 6, 0, 63) and the
+# shade is SHADE_RAMP[idx]. Half-Lambert so every face of a lit ship differs.
+SHADE_AMBIENT = 0.10
+SHADE_GAMMA = 1.0
+
+HERC_GAMMA = 1.0        # Hercules dither level = HERC_Q * round(16/HERC_Q * lum ** HERC_GAMMA)
+HERC_Q = 4              # levels in quarters: 0, 25, 50, 75, 100% - clean at small sizes
+CGA_LEVELS = (0, 4, 8, 12, 16)   # dither levels a CGA ink may use (of 16)
+
+DISC_RMAX = 64          # discs up to this many ROWS of radius use DISC_HW
+RECIP_MAX = 256         # edges taller than this divide instead (rrrender)
+
+# =====================================================================
+# Fixed-point helpers (the host side's own; the guest copies tables)
+# =====================================================================
+
+
+def rnd(x):
+    """Round half away from zero (host table generation only)."""
+    return int(math.floor(x + 0.5)) if x >= 0 else -int(math.floor(-x + 0.5))
+
+
+def hi16(a, b):
+    """High word of a 16x16 product, as DX after IMUL/MUL: floor(a*b/65536)."""
+    return (a * b) >> 16
+
+
+def idiv_trunc(a, b):
+    """8086 IDIV: quotient truncated toward zero."""
+    q = abs(a) // abs(b)
+    return q if (a >= 0) == (b >= 0) else -q
+
+
+# =====================================================================
+# Sine: SIN[i] = sin(2*pi*i/256) in s2.14; cos(i) = SIN[(i + 64) & 255]
+# =====================================================================
+
+SIN = [rnd(16384 * math.sin(2 * math.pi * i / 256)) for i in range(256)]
+
+
+def sin8(i):
+    return SIN[i & 255]
+
+
+def cos8(i):
+    return SIN[(i + 64) & 255]
+
+
+# =====================================================================
+# Edge reciprocals: RECIP[dy] = round(65536 / dy) for 2 <= dy <= RECIP_MAX;
+# RECIP[0] = RECIP[1] = 0 (a one-row edge never steps). u16 (RECIP[2]=32768).
+# =====================================================================
+
+RECIP = [0, 0] + [rnd(65536 / dy) for dy in range(2, RECIP_MAX + 1)]
+
+# =====================================================================
+# Range -> scale (COMBAT-PLAN 5). Two zones, one lookup:
+#
+#   if r < R_BUMP:  r = R_BUMP
+#   if r < R_FIGHT: i = (r - R_BUMP) >> FIGHT_SHIFT
+#   else:           i = N_FIGHT + min((r - R_FIGHT) >> STRETCH_SHIFT, N_STRETCH)
+#   S = RANGE[i]
+#
+# Fight entries are honest K/r at the step's midpoint; stretch entries follow
+# f(r) = FLOOR + (FIGHT-FLOOR) * (R_FIGHT/r - R_FIGHT/R_STRETCH)
+#                              / (1 - R_FIGHT/R_STRETCH)
+# (apparent size as a fraction of view height), reaching the floor exactly
+# at R_STRETCH; the last entry (index N_FIGHT + N_STRETCH) IS the floor.
+# =====================================================================
+
+FIGHT_STEP = 1 << FIGHT_SHIFT
+STRETCH_STEP = 1 << STRETCH_SHIFT
+N_FIGHT = -(-(R_FIGHT - R_BUMP) // FIGHT_STEP)
+N_STRETCH = -(-(R_STRETCH - R_FIGHT) // STRETCH_STEP)
+VIEW_TAN_H = 2 * TAN_V                      # view height in tangent units
+
+
+def size_frac(r):
+    """Apparent REF_LATTICE length as a fraction of view height (float model)."""
+    if r <= R_FIGHT:
+        return FIGHT_FRAC * R_FIGHT / max(r, R_BUMP)
+    if r >= R_STRETCH:
+        return FLOOR_FRAC
+    a = R_FIGHT / r - R_FIGHT / R_STRETCH
+    b = 1 - R_FIGHT / R_STRETCH
+    return FLOOR_FRAC + (FIGHT_FRAC - FLOOR_FRAC) * a / b
+
+
+def _scale_of_frac(f):
+    return rnd(f * VIEW_TAN_H / REF_LATTICE * (1 << 19))
+
+
+RANGE = ([_scale_of_frac(size_frac(R_BUMP + i * FIGHT_STEP + FIGHT_STEP / 2))
+          for i in range(N_FIGHT)]
+         + [_scale_of_frac(size_frac(R_FIGHT + j * STRETCH_STEP + STRETCH_STEP / 2))
+            for j in range(N_STRETCH)]
+         + [_scale_of_frac(FLOOR_FRAC)])
+
+
+def range_index(r):
+    r = max(int(r), R_BUMP)
+    if r < R_FIGHT:
+        return (r - R_BUMP) >> FIGHT_SHIFT
+    return N_FIGHT + min((r - R_FIGHT) >> STRETCH_SHIFT, N_STRETCH)
+
+
+def scale_for_range(r):
+    return RANGE[range_index(r)]
+
+
+def apparent_radius(r, rlat):
+    """The simulation's apparent radius of an object of lattice radius rlat,
+    in tangent units (4.12): (S * rlat) >> 7. What you see is what you hit."""
+    return (scale_for_range(r) * rlat) >> 7
+
+
+def lod_for(S, fy16, locked=False):
+    """0 near, 1 mid, 2 far, by the reference length's share of view height.
+    Compared in integers: len_px16 = (S * REF_LATTICE * fy16) >> 19 against
+    view_h16 * frac (precomputed per adapter as LOD thresholds)."""
+    h_tan = S * REF_LATTICE / (1 << 19)
+    frac = h_tan / VIEW_TAN_H
+    lev = 0 if frac >= LOD_NEAR_MIN_FRAC else 1 if frac >= LOD_MID_MIN_FRAC else 2
+    return min(lev, 1) if locked else lev
+
+
+# =====================================================================
+# Discs. DISC_HW[ry][k], k = 0..ry-1: round(256*sqrt(1-((k+.5)/ry)^2)),
+# capped at 255, the half-width of row k (counted outward from the centre
+# line) as a fraction of the x radius. Flattened: DISC_OFF[ry] = ry*(ry-1)/2.
+# Larger discs: CIRCLE[t] = min(255, round(256*sqrt(1-((t+.5)/256)^2))),
+# t = ((2k+1) << 7) // ry  (DIV, floor). Half-width hx = (u * rx + 128) >> 8.
+# =====================================================================
+
+DISC_OFF = [0] * (DISC_RMAX + 2)
+DISC_HW = []
+for _ry in range(1, DISC_RMAX + 1):
+    DISC_OFF[_ry] = len(DISC_HW)
+    for _k in range(_ry):
+        DISC_HW.append(min(255, rnd(256 * math.sqrt(max(0.0, 1 - ((_k + 0.5) / _ry) ** 2)))))
+DISC_OFF[DISC_RMAX + 1] = len(DISC_HW)
+CIRCLE = [min(255, rnd(256 * math.sqrt(max(0.0, 1 - ((t + 0.5) / 256) ** 2))))
+          for t in range(256)]
+
+
+def disc_u(ry, k):
+    if ry <= DISC_RMAX:
+        return DISC_HW[DISC_OFF[ry] + k]
+    return CIRCLE[min(255, ((2 * k + 1) << 7) // ry)]
+
+
+# =====================================================================
+# Shade ramp
+# =====================================================================
+
+
+def _shade_ramp():
+    out = []
+    for idx in range(64):
+        d = idx * 64 + 32 - 2048
+        c = max(-1.0, min(1.0, d / 1920.0))
+        i = ((c + 1) / 2) ** SHADE_GAMMA
+        i = SHADE_AMBIENT + (1 - SHADE_AMBIENT) * i
+        out.append(max(0, min(7, int(i * 8))))
+    return out
+
+
+SHADE_RAMP = _shade_ramp()
+
+
+def shade_of(d):
+    return SHADE_RAMP[max(0, min(63, (d + 2048) >> 6))]
+
+
+# =====================================================================
+# Regulus-16: the palette of roles. VGA DAC 6-bit RGB.
+# =====================================================================
+
+ROLES = [
+    ("black",       (0, 0, 0)),
+    ("grey1",       (17, 18, 21)),
+    ("grey2",       (31, 32, 35)),
+    ("grey3",       (46, 47, 49)),
+    ("white",       (63, 63, 63)),
+    ("steel1",      (10, 18, 33)),
+    ("steel2",      (24, 37, 56)),
+    ("red1",        (36, 5, 5)),
+    ("red2",        (60, 14, 10)),
+    ("orange",      (63, 36, 6)),
+    ("yellow",      (63, 60, 22)),
+    ("green1",      (5, 28, 9)),
+    ("green2",      (20, 57, 22)),
+    ("cyan",        (18, 56, 62)),
+    ("violet1",     (24, 9, 36)),
+    ("violet2",     (45, 26, 60)),
+]
+ROLE = {n: i for i, (n, _) in enumerate(ROLES)}
+DAC = [rgb for _, rgb in ROLES]
+
+# The fixed 16 of an EGA in a 200-line mode (and the CGA's RGBI), 6-bit.
+RGBI = [(0, 0, 0), (0, 0, 42), (0, 42, 0), (0, 42, 42), (42, 0, 0), (42, 0, 42),
+        (42, 21, 0), (42, 42, 42), (21, 21, 21), (21, 21, 63), (21, 63, 21),
+        (21, 63, 63), (63, 21, 21), (63, 21, 63), (63, 63, 21), (63, 63, 63)]
+
+
+def _nearest_rgbi(rgb):
+    best = None
+    for i, c in enumerate(RGBI):
+        d = (2 * (rgb[0] - c[0]) ** 2 + 4 * (rgb[1] - c[1]) ** 2 + (rgb[2] - c[2]) ** 2)
+        if best is None or d < best[0]:
+            best = (d, i)
+    return best[1]
+
+
+EGA_INDEX = [_nearest_rgbi(rgb) for rgb in DAC]
+# EGA 200-line attribute palette register value: bit4 = I, bit2 = R, bit1 = G, bit0 = B
+EGA_PALREG = [((i >> 3) << 4) | (((i >> 2) & 1) << 2) | (((i >> 1) & 1) << 1) | (i & 1)
+              for i in EGA_INDEX]
+
+# CGA mode 4, palette 1 high intensity (BIOS colour select 30h): 8-bit RGB
+CGA_RGB = [(0, 0, 0), (85, 255, 255), (255, 85, 255), (255, 255, 255)]
+
+
+def lum6(rgb):
+    return (0.30 * rgb[0] + 0.59 * rgb[1] + 0.11 * rgb[2]) / 63.0
+
+
+# =====================================================================
+# Materials: a face carries one; the frame gives it a shade 0..7.
+# RAMP[m][s] is the Regulus-16 role drawn for material m at shade s.
+# =====================================================================
+
+MATERIALS = [
+    # name      shade 0 .. 7
+    ("hull",    "grey1 grey2 grey2 grey2 grey3 grey3 white white"),
+    ("dark",    "black grey1 grey1 grey1 grey2 grey2 grey2 grey3"),
+    ("steel",   "steel1 steel1 steel1 steel2 steel2 steel2 grey3 grey3"),
+    ("red",     "red1 red1 red1 red2 red2 red2 red2 red2"),
+    ("glow",    "orange orange yellow yellow yellow yellow white white"),
+    ("glass",   "steel1 steel2 steel2 cyan cyan cyan white white"),
+    ("green",   "green1 green1 green1 green2 green2 green2 green2 white"),
+    ("violet",  "violet1 violet1 violet1 violet2 violet2 violet2 violet2 white"),
+    ("sun",     "orange yellow yellow yellow white white white white"),
+    ("night",   "black black black grey1 grey1 steel1 steel1 steel1"),
+    ("beam",    "cyan cyan cyan cyan cyan cyan white white"),
+    ("dust",    "grey1 grey1 grey2 grey2 grey3 grey3 white white"),
+]
+MAT = {n: i for i, (n, _) in enumerate(MATERIALS)}
+NMAT = len(MATERIALS)
+RAMP = [[ROLE[w] for w in s.split()] for _, s in MATERIALS]
+
+BAYER4 = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
+
+
+def _herc_level(role):
+    return HERC_Q * rnd(16 / HERC_Q * lum6(DAC[role]) ** HERC_GAMMA)
+
+
+def _herc_pattern(level):
+    out = []
+    for r in range(4):
+        b = 0
+        for x in range(8):
+            if BAYER4[r][x & 3] < level:
+                b |= 0x80 >> x
+        out.append(b)
+    return out
+
+
+def _cga_choice(role):
+    """(c0, c1, level): the CGA two-colour dither nearest the role's colour.
+    Distance: 6*dLum^2 + dR^2 + dG^2 + dB^2 on 0..1 floats; ties -> lowest
+    (error, c0, c1, level) tuple."""
+    t = [v / 63.0 for v in DAC[role]]
+    tl = 0.30 * t[0] + 0.59 * t[1] + 0.11 * t[2]
+    best = None
+    for c0 in range(4):
+        for c1 in range(c0, 4):
+            for lev in CGA_LEVELS:
+                if c0 == c1 and lev:
+                    continue
+                m = [(CGA_RGB[c0][k] * (16 - lev) + CGA_RGB[c1][k] * lev) / 16 / 255 for k in range(3)]
+                ml = 0.30 * m[0] + 0.59 * m[1] + 0.11 * m[2]
+                e = 6 * (ml - tl) ** 2 + sum((m[k] - t[k]) ** 2 for k in range(3))
+                key = (round(e, 9), c0, c1, lev)
+                if best is None or key < best:
+                    best = key
+    return best[1], best[2], best[3]
+
+
+def _cga_pattern(c0, c1, level):
+    out = []
+    for r in range(4):
+        b = 0
+        for x in range(4):
+            c = c1 if BAYER4[r][x] < level else c0
+            b |= c << (6 - 2 * x)
+        out.append(b)
+    return out
+
+
+# CGA reductions pinned by hand where the nearest-colour search loses a
+# material's identity (it maps every dark role to a black/white dither, so red,
+# steel and grey would all read the same). Unpinned roles take the search.
+CGA_PIN = {
+    "grey1":   (0, 3, 8),
+    "grey2":   (0, 3, 12),
+    "grey3":   (3, 3, 0),
+    "white":   (3, 3, 0),
+    "steel1":  (0, 1, 8),
+    "steel2":  (0, 1, 12),
+    "red1":    (0, 2, 8),
+    "red2":    (2, 2, 0),
+    "orange":  (2, 3, 8),
+    "yellow":  (2, 3, 12),
+    "green1":  (0, 1, 4),
+    "green2":  (0, 1, 8),
+    "cyan":    (1, 3, 8),
+    "violet1": (0, 2, 4),
+    "violet2": (1, 2, 8),
+}
+
+HERC_LEVEL = [_herc_level(i) for i in range(16)]
+CGA_CHOICE = [CGA_PIN.get(ROLES[i][0]) or _cga_choice(i) for i in range(16)]
+
+# Ink tables, indexed by ink = material * 8 + shade.
+INK_P16 = [RAMP[m][s] for m in range(NMAT) for s in range(8)]                  # 1 byte
+INK_HERC = [_herc_pattern(HERC_LEVEL[RAMP[m][s]]) for m in range(NMAT) for s in range(8)]  # 4 bytes
+INK_CGA = [_cga_pattern(*CGA_CHOICE[RAMP[m][s]]) for m in range(NMAT) for s in range(8)]  # 4 bytes
+
+
+# Dot colours: what a POINT or a LINE writes (a dithered ink would break a
+# one-pixel line into dots). 1bpp: 1 if the ink's dither level > 0. 2bpp: the
+# dither's second colour if its level > 0, else its first. planar16: the role.
+DOT_HERC = [1 if HERC_LEVEL[RAMP[m][s]] > 0 else 0 for m in range(NMAT) for s in range(8)]
+DOT_CGA = [(lambda c: c[1] if c[2] else c[0])(CGA_CHOICE[RAMP[m][s]])
+           for m in range(NMAT) for s in range(8)]
+
+
+def ink(mat, shade):
+    return mat * 8 + shade
+
+
+# =====================================================================
+# Adapter geometry records (COMBAT-PLAN 3.1). Data, not code: D3 tunes them.
+# =====================================================================
+
+def _geom(name, fmt, screen, view, origin, aspect, png_scale):
+    w, h = view
+    fy = (h / 2) / TAN_V
+    fx = fy / aspect                       # aspect = pixel width / height
+    fx16, fy16 = rnd(fx * 16), rnd(fy * 16)
+    bpp = {"1bpp": 1, "2bpp": 2, "planar16": 4}[fmt]
+    stride = w * bpp // 8 if fmt != "planar16" else w // 8
+    return dict(name=name, fmt=fmt, screen=screen, w=w, h=h, origin=origin,
+                stride=stride, fx16=fx16, fy16=fy16, F7x=fx16 << 3, F7y=fy16 << 3,
+                aspect=aspect, png_scale=png_scale)
+
+
+ADAPTERS = {
+    "herc": _geom("herc", "1bpp", (720, 348), (448, 208), (136, 8), (4 / 3) * 348 / 720, (2, 3)),
+    "cga": _geom("cga", "2bpp", (320, 200), (256, 128), (32, 8), (4 / 3) * 200 / 320, (5, 6)),
+    "planar16": _geom("planar16", "planar16", (320, 200), (256, 128), (32, 8),
+                      (4 / 3) * 200 / 320, (5, 6)),
+}
+
+
+def max_P(geom):
+    return hi16(max(RANGE), max(geom["F7x"], geom["F7y"]))
+
+
+# =====================================================================
+# Self-check
+# =====================================================================
+
+
+def selfcheck():
+    assert len(SIN) == 256 and SIN[0] == 0 and SIN[64] == 16384 and SIN[192] == -16384
+    for i in range(256):
+        assert SIN[i] == -SIN[(i + 128) & 255]
+    assert RECIP[2] == 32768 and RECIP[256] == 256 and len(RECIP) == RECIP_MAX + 1
+    assert len(RANGE) == N_FIGHT + N_STRETCH + 1
+    for a, b in zip(RANGE, RANGE[1:]):
+        assert a >= b, "range table must be monotone non-increasing"
+    assert max(RANGE) < 65536 and min(RANGE) > 0
+    assert range_index(0) == 0 and range_index(65535) == len(RANGE) - 1
+    for r in (R_BUMP, R_FIGHT - 1, R_FIGHT, R_STRETCH, 65535):
+        assert 0 <= range_index(r) < len(RANGE)
+    for g in ADAPTERS.values():
+        assert g["F7x"] < 65536 and g["F7y"] < 65536, g["name"]
+        P = max_P(g)
+        assert P < 32768, (g["name"], P)
+        r16 = (26 * P) >> 6
+        assert r16 <= 16383, (g["name"], r16)
+        assert g["w"] % 16 == 0
+    assert len(INK_P16) == NMAT * 8 and all(0 <= c < 16 for c in INK_P16)
+    assert all(len(p) == 4 for p in INK_HERC + INK_CGA)
+    assert all(0 <= x < 16 for x in EGA_INDEX)
+    assert len(DISC_HW) == DISC_RMAX * (DISC_RMAX + 1) // 2
+    assert disc_u(1, 0) == 222 and disc_u(64, 0) == 255
+    assert SHADE_RAMP == sorted(SHADE_RAMP) and SHADE_RAMP[0] == 0 and SHADE_RAMP[-1] == 7
+    # the floor and the fight end, as fractions of view height
+    fh = RANGE[range_index(R_FIGHT)] * REF_LATTICE / (1 << 19) / VIEW_TAN_H
+    ff = RANGE[-1] * REF_LATTICE / (1 << 19) / VIEW_TAN_H
+    assert abs(fh - FIGHT_FRAC) < 0.01 and abs(ff - FLOOR_FRAC) < 0.002, (fh, ff)
+    print("rrtables: selfcheck ok (%d range entries, %d materials, P max %s)"
+          % (len(RANGE), NMAT, ", ".join("%s %d" % (k, max_P(g)) for k, g in ADAPTERS.items())))
+
+
+# =====================================================================
+# NASM emission
+# =====================================================================
+
+
+def _rows(label, kind, vals, per=16, fmt="%d"):
+    out = ["%s:" % label]
+    for i in range(0, len(vals), per):
+        out.append("    %s %s" % (kind, ", ".join(fmt % v for v in vals[i:i + per])))
+    return out
+
+
+def emit(d):
+    os.makedirs(d, exist_ok=True)
+    hdr = ["; GENERATED by tools/rrtables.py - do not edit.", ""]
+    L = list(hdr)
+    L += ["RR_R_BUMP       equ %d" % R_BUMP, "RR_R_FIGHT      equ %d" % R_FIGHT,
+          "RR_R_STRETCH    equ %d" % R_STRETCH, "RR_FIGHT_SHIFT  equ %d" % FIGHT_SHIFT,
+          "RR_STRETCH_SHIFT equ %d" % STRETCH_SHIFT, "RR_N_FIGHT      equ %d" % N_FIGHT,
+          "RR_N_STRETCH    equ %d" % N_STRETCH, "RR_RECIP_MAX    equ %d" % RECIP_MAX,
+          "RR_DISC_RMAX    equ %d" % DISC_RMAX, "RR_NMAT         equ %d" % NMAT, ""]
+    for n, i in MAT.items():
+        L.append("RRMAT_%-8s equ %d" % (n.upper(), i))
+    L.append("")
+    L += _rows("rr_sin", "dw", SIN)
+    L += _rows("rr_recip", "dw", RECIP)
+    L += _rows("rr_range", "dw", RANGE)
+    L += _rows("rr_disc_off", "dw", DISC_OFF)
+    L += _rows("rr_disc_hw", "db", DISC_HW)
+    L += _rows("rr_circle", "db", CIRCLE)
+    L += _rows("rr_shade", "db", SHADE_RAMP)
+    with open(os.path.join(d, "rrtables.inc"), "w") as f:
+        f.write("\n".join(L) + "\n")
+    L = list(hdr)
+    L += _rows("rr_pal_dac", "db", [c for rgb in DAC for c in rgb], per=12)
+    L += _rows("rr_pal_ega", "db", EGA_PALREG)
+    L += _rows("rr_ink_p16", "db", INK_P16, per=8)
+    L += _rows("rr_ink_herc", "db", [b for p in INK_HERC for b in p], per=16, fmt="0x%02X")
+    L += _rows("rr_ink_cga", "db", [b for p in INK_CGA for b in p], per=16, fmt="0x%02X")
+    L += _rows("rr_dot_herc", "db", DOT_HERC, per=8)
+    L += _rows("rr_dot_cga", "db", DOT_CGA, per=8)
+    with open(os.path.join(d, "rrinks.inc"), "w") as f:
+        f.write("\n".join(L) + "\n")
+    L = list(hdr)
+    L.append("; geometry record: w, h, stride, origin x, origin y, fx16, fy16, F7x, F7y")
+    for k, g in ADAPTERS.items():
+        L.append("rr_geom_%s: dw %d, %d, %d, %d, %d, %d, %d, %d, %d" % (
+            k, g["w"], g["h"], g["stride"], g["origin"][0], g["origin"][1],
+            g["fx16"], g["fy16"], g["F7x"], g["F7y"]))
+    with open(os.path.join(d, "rrgeom.inc"), "w") as f:
+        f.write("\n".join(L) + "\n")
+    print("rrtables: wrote rrtables.inc, rrinks.inc, rrgeom.inc in", d)
+
+
+def dump():
+    for k, g in ADAPTERS.items():
+        print("%-9s view %dx%d stride %d fx16 %d fy16 %d  P max %d" % (
+            k, g["w"], g["h"], g["stride"], g["fx16"], g["fy16"], max_P(g)))
+    for r in (300, 2000, 5000, 12000, 24000):
+        S = scale_for_range(r)
+        print("r %5d (%5.2f km): S %5d  ref length %.3f of view height" % (
+            r, r / 2000, S, S * REF_LATTICE / (1 << 19) / VIEW_TAN_H))
+    print("role  name     DAC          EGA herc cga(c0,c1,lev)")
+    for i, (n, rgb) in enumerate(ROLES):
+        print("%2d    %-8s %-12s %2d  %2d   %s" % (i, n, rgb, EGA_INDEX[i], HERC_LEVEL[i], CGA_CHOICE[i]))
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--selfcheck", action="store_true")
+    ap.add_argument("--emit", metavar="DIR")
+    ap.add_argument("--dump", action="store_true")
+    a = ap.parse_args()
+    if a.selfcheck:
+        selfcheck()
+    if a.emit:
+        emit(a.emit)
+    if a.dump:
+        dump()
+    if not (a.selfcheck or a.emit or a.dump):
+        ap.print_help()
+
+
+if __name__ == "__main__":
+    main()

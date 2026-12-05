@@ -1,0 +1,69 @@
+# gunship.rrm - the Brick: slow, circles, fires bolts (COMBAT-PLAN 6.4).
+# Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
+# Reads at range as an H: a steel-blue box between two tall bright pods that
+# reach further forward than it does, each pod ending in a vertical knife
+# edge. Glass on the box's front, orange engine faces on every rear face.
+model gunship
+
+level near
+hull body
+vm fu 4 3 8
+vm fd 4 -2 8
+vm ru 4 3 -11
+vm rd 4 -2 -11
+auto hull
+paint glass fu.r fu.l fd.r fd.l
+paint glow ru.r ru.l rd.r rd.l
+paint steel fu.r fu.l ru.r ru.l
+paint dark fd.r fd.l rd.r rd.l
+paintm steel fu.r fd.r ru.r rd.r
+
+hull pod.r
+v ku.r 10 4 14
+v kd.r 10 -4 14
+v pi_u.r 7 5 -12
+v pi_d.r 7 -5 -12
+v po_u.r 13 5 -12
+v po_d.r 13 -5 -12
+auto hull
+paint red ku.r kd.r pi_u.r pi_d.r
+paint hull ku.r kd.r po_u.r po_d.r
+paint hull ku.r pi_u.r po_u.r
+paint dark kd.r pi_d.r po_d.r
+paint glow pi_u.r pi_d.r po_u.r po_d.r
+hullm pod.l
+
+level mid
+hull plate
+vm pf 7 0 6
+vm pr 7 0 -10
+f steel pf.r pr.r pr.l pf.l
+f steel pf.r pf.l pr.l pr.r
+
+hull pod.r
+v ku.r 10 4 14
+v kd.r 10 -4 14
+v pi_u.r 7 5 -12
+v pi_d.r 7 -5 -12
+v po_u.r 13 5 -12
+v po_d.r 13 -5 -12
+auto hull
+paint red ku.r kd.r pi_u.r pi_d.r
+paint hull ku.r kd.r po_u.r po_d.r
+paint hull ku.r pi_u.r po_u.r
+paint dark kd.r pi_d.r po_d.r
+paint glow pi_u.r pi_d.r po_u.r po_d.r
+hullm pod.l
+
+level far
+hull body
+vm fu 13 5 14
+vm fd 13 -5 14
+vm ru 13 5 -12
+vm rd 13 -5 -12
+auto hull
+paint red fu.r fu.l fd.r fd.l
+paint glow ru.r ru.l rd.r rd.l
+paint hull fu.r fu.l ru.r ru.l
+paint dark fd.r fd.l rd.r rd.l
+paintm hull fu.r fd.r ru.r rd.r
