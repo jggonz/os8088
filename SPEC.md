@@ -61523,6 +61523,29 @@ disks keep it, and the MartyPC joystick machines boot the 720KB disk (§137.7).
 | `os8088-360.img`, joystick and Zip both on | 706 of 706, **0 free** |
 | `JOYSTICK.DRV` off | **689 of 706, 17 free** (measured) |
 
+**`VESA.DRV` (§120) is the eighth to come off, and the last**, by the owner's
+decision of 2026-12-05: *"The VESA driver can be left off 360k entirely; a
+machine booting off a 360k disk has no business with a VESA gfx card."* A VBE
+card sits in a 286/386/486, which boots a 720KB, 1.2MB or 1.44MB disk or a hard
+disk, never the XT's 360KB one. `$(BUILD)/vesa.drv` joins `SYS360OMITDRV`, so
+**both** 360KB system-class disks lose it - `os8088-360.img` and the graphical
+Setup's `setup-360.img` (§117.11), which the packed 4,065-byte driver had left
+at 706 of 706 clusters, one cluster-boundary (31 packed bytes) from a build
+failure for every byte the driver grew. `small360.img` never had it (§51.0).
+The 720KB, 1.2MB and 1.44MB system and Setup disks keep it, and so does every
+other disk that is built from `$(DRIVERS)` rather than `$(DRIVERS360)`.
+
+| 512-byte clusters | before | after |
+|---|---|---|
+| `os8088-360.img` | 696 of 706, 10 free | **688 of 706, 18 free** (measured) |
+| `setup-360.img` | 706 of 706, 0 free | **698 of 706, 8 free** (measured) |
+
+An install made from the 360KB disk does not carry the driver either (§117.6),
+and System Check does not call that install broken (§118.2.3, the Makefile
+passes `$(SYS360OMITDRV)`). The kernel's own absent-file path is the whole of
+the fallback: the Drivers page reports the missing file like any other driver's
+and a tick loads nothing, so §120.14's attach never runs.
+
 #### 24.3.1.7 System Check and the DOS tools move to the utilities disk
 
 **`build/util360.img` is a fifth category disk (§24.6)**, by the owner's
@@ -242171,7 +242194,8 @@ Copy-log callbacks advance the activity indicator during real transfers.
 #### 117.11.3 Driver selection
 
 Dedicated setup offers Sound, ISA Ethernet (NE1000/NE2000), EMS, ATAPI
-CD-ROM and the VESA display (§120.14.5). The current display comes from the active video API. Setup reports
+CD-ROM and the VESA display (§120.14.5). The 360KB Setup disk carries no `VESA.DRV`
+and no `CDROM.DRV`, so on it those two rows are disabled (§24.3.1.6). The current display comes from the active video API. Setup reports
 which driver files are on the chosen source and uses the current driver
 state as evidence of detection. A missing observation leaves hardware
 unverified. A click or Space cycles the focused row through its existing
@@ -243690,7 +243714,8 @@ window, and no machine this project is calibrated against has one: VBE dates
 from 1989 and the cards that carry it sit in 286/386/486 machines. So the
 feature follows `VMMOUSE.DRV`'s rule (§9.11) and `XMEM.DRV`'s (§41.12):
 **it ships as a FILE, `VESA.DRV`, and the machines that cannot use it never
-read it.** What the kernel carries resident is a fifth adapter kind and one
+read it** - and, since 2026-12-05, **the 360KB disks do not carry it at all**
+(§24.3.1.6). What the kernel carries resident is a fifth adapter kind and one
 compare per drawing body; everything that knows what a VBE is lives in the
 driver.
 
@@ -244959,6 +244984,16 @@ other detected row ships `Keep` too. The operator turns it On or Off like any
 row, and since §120.14.1 the installed system's own tick needs no restart. The
 page's `Click or press T` line made room for the fifth radio row: its words
 are the heading's now.
+
+**On 360KB media the row is not offered** (§24.3.1.6): the page's file test
+(`in_driver_scan` reads each driver by name on the chosen source, `FERR_BIG`
+meaning present) finds no `VESA.DRV` on `setup-360.img`, so the row is DISABLED
+and `in_drvavail` has no bit for it - the same state `CDROM.DRV` has there. A
+disabled row cannot be cycled, so an install from 360KB media never answers
+bit 9 and writes no `DW` change for it. The row is greyed and reads `Missing`, as
+the CD-ROM row does (looked at on `setup-360.img` in QEMU with a VBE card: the
+two rows grey and `Keep`); the 1.44MB disk reads
+`Detected` there. Nothing changes on the 720KB, 1.2MB and 1.44MB Setup disks.
 
 ### 120.11 Completeness: window, pixel translation and clip (`VESA.DRV`, `kernel/vga12.inc`)
 

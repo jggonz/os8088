@@ -4401,8 +4401,12 @@ COREAPPS360 := $(CORE_TOOLS360) $(CORE_GAMES360)
 # 2026-11-30: with ZIP.DRV (SPEC.md 138) on the disk too, the two drivers took
 # it to 706 of 706 clusters and a 360KB machine could not write SYSTEM.CFG.
 # The game port's 17 clusters came off; 720KB and larger system disks keep it.
+# VESA.DRV is the SEVENTH, the owner's decision of 2026-12-05: "The VESA driver
+# can be left off 360k entirely; a machine booting off a 360k disk has no
+# business with a VESA gfx card." (SPEC.md 24.3.1.6). It also frees the
+# last cluster setup-360.img had. 720KB and larger system disks keep it.
 SYS360OMITDRV = $(BUILD)/cdrom.drv $(HMAIMG) $(BUILD)/xmem.drv \
-                $(KMODDIR)/cpwide.drv $(BUILD)/joystick.drv
+                $(KMODDIR)/cpwide.drv $(BUILD)/joystick.drv $(BUILD)/vesa.drv
 DRIVERS360 = $(if $(filter $(BUILD)/cdrom.drv,$(DRIVERS)),,$(error \
     DRIVERS360 filters $(BUILD)/cdrom.drv out of DRIVERS and it is not \
     there - SPEC.md 119.6.7's omission now matches nothing))$(filter-out \

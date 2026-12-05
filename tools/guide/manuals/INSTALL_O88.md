@@ -75,6 +75,9 @@ cycles through **Keep**, **On** and **Off**. **Keep** preserves the installed se
 means a running driver reported the hardware; for the VESA display it means the card's BIOS answered as VBE 1.2 or later. The help line describes
 the hardware each driver supports.
 
+The 360 KB Setup disk carries neither the VESA display driver nor the CD-ROM
+driver, so those two rows are not available when you install from it.
+
 With a network driver and working sockets, Setup also offers **The Wire**
 after copying the system. Choose **Open The Wire**, select a package, choose
 **Add to Disk**, then choose your installed hard disk. Setup closes when The Wire opens. When
