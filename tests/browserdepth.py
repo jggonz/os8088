@@ -14,7 +14,9 @@ build/vesabr.img, and what is asserted is PIXELS:
      sixteen colours;
   2. scrolled so the picture is partly off the view, the visible rows are the
      picture's rows k.. and the chrome above the content is untouched;
-  3. at 800x600x8 the SAME Browser does not use the arm (the DAC's 16..255 are
+  3. a truecolour JPEG under the GIF (a decoder that sends no palette: it once
+     drew solid black) shows many colours, not one;
+  4. at 800x600x8 the SAME Browser does not use the arm (the DAC's 16..255 are
      one palette nobody arbitrates): the sixteen-colour path, as before - the
      control that proves 1. is the arm and not the machine.
 
@@ -67,13 +69,26 @@ def reference():
     return out
 
 
+def jpeg():
+    """A 160x96 truecolour JPEG (Pillow) of pixcorpus's gradient."""
+    import io
+    from PIL import Image
+    im = Image.new("RGB", (IMG_W, IMG_H))
+    im.putdata([p for r in pixcorpus.rgb_rows(IMG_W, IMG_H) for p in r])
+    b = io.BytesIO()
+    im.save(b, "JPEG", quality=90)
+    return b.getvalue()
+
+
 def page():
     body = [b"<html><head><title>Depth</title></head><body bgcolor=#ffffff>",
             b"<p>Depth test page. Above the picture.</p>"]
     body.append(b'<p><img src="/DEPTH.GIF" width=%d height=%d></p>'
                 % (IMG_W, IMG_H))
+    body.append(b'<p><img src="/DEPTH.JPG" width=%d height=%d></p>'
+                % (IMG_W, IMG_H))
     for i in range(40):
-        body.append(b"<p>Below the picture, line %d.</p>" % i)
+        body.append(b"<p>Below the pictures, line %d.</p>" % i)
     body.append(b"</body></html>")
     return b"\r\n".join(body)
 
@@ -179,6 +194,8 @@ def main():
     gifdir = tempfile.mkdtemp(prefix="brdepth")
     with open(os.path.join(gifdir, "DEPTH.GIF"), "wb") as f:
         f.write(pixcorpus.gif(IMG_W, IMG_H, rows(), gpal=palette()))
+    with open(os.path.join(gifdir, "DEPTH.JPG"), "wb") as f:
+        f.write(jpeg())
     srv = E.Server(page=page())
     srv.res_dir = gifdir
     srv.start()
@@ -208,6 +225,20 @@ def main():
                                  "reduction" % bad)
                 if n <= 16:
                     fails.append("depth: %d colours on the glass" % n)
+                # --- the JPEG under it: many colours (a missing palette is
+                # one black box)
+                jy = None
+                for y in range(y0 + IMG_H + 2, h - 40):
+                    if any(v != 0xFFFF for v in scr[y][x0:x0 + IMG_W]):
+                        jy = y
+                        break
+                if jy is None:
+                    fails.append("jpeg: no second picture under the GIF")
+                else:
+                    nj = distinct(scr, x0, jy)
+                    print("jpeg: picture at %d,%d, %d colours" % (x0, jy, nj))
+                    if nj <= 64:
+                        fails.append("jpeg: %d colours on the glass" % nj)
                 # --- 2. scrolled: the picture partly off the top of the view
                 chrome = [scr[y][x0:x0 + IMG_W] for y in range(70, 100)]
                 subprocess.run(["python3", "tools/mouse.py", "--screen",
@@ -252,7 +283,7 @@ def main():
                                  "was drawn outside the view")
         finally:
             m.quit()
-    # ---- 3. 800x600x8: the sixteen colours stay -----------------------------
+    # ---- 4. 800x600x8: the sixteen colours stay -----------------------------
     if phase("8bpp"):
         m, pseg = boot(a, a.sys8, a.b_depth, "8bpp", fails)
         try:
