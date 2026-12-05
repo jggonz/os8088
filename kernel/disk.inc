@@ -6610,7 +6610,7 @@ dsk_fatw_want:                  ; (no frame: disk_mount_x, its one caller,
     jc .pin                     ; it is already paid for, so there is no gate
 %ifdef KERN_MEGA
     cmp byte [ss:mega_pm], 0    ; kern_mega in protected mode: the claim is a
-    jne .claim                  ; pool block (mem_hitag, item 86), so the
+    jne .claim                  ; pool block (SPEC.md 50.6.14, item 86), so the
 %endif                          ; conventional heap's figure is not the gate
     push bx                     ; mem_avail_lvl ANSWERS in BX, so the slot
     mov al, MEM_PG_MED          ; goes on the stack rather than being read
@@ -8240,7 +8240,7 @@ dsk_rah_bnc:  dw 0               ; kern_mega, the store ABOVE 1MB (KERN-MEGA-
                                  ; zeroes this word and the fills stop until
                                  ; the next mount re-takes it
 dsk_rah_hi:   db 0               ; 1: [dsk_rah_seg] is an LDT DATA SELECTOR
-                                 ; above 1MB (mega_hiclaim), only ever
+                                 ; above 1MB (mega_claimkf), only ever
                                  ; loaded, never added to. 0: a conventional
                                  ; segment, as on every other kernel
 %endif
@@ -9077,7 +9077,7 @@ dsk_rah_want:
                                 ; for it (SPEC.md 50.2.1). CX is spent: nothing
                                 ; below reads the 9
     mov bx, MEM_P_DIRW          ; NO 64KB PAGE HEAD (§18.95.7). It used to
-    call mem_claimp_x           ; claim the WHOLE block as one, so that
+    call mem_claimp_lo_x           ; claim the WHOLE block as one, so that
     pop ax                      ; dsk_runcap never split a fill - and that is
     jc .out                     ; an OPTIMISATION and not a rule: dsk_runcap
                                 ; caps a run at the page boundary and dsk_xfer
@@ -9135,7 +9135,7 @@ dsk_rah_want:
 ; -----------------------------------------------------------------------------
 ; dsk_rah_wanthi - kern_mega in protected mode: the read-ahead STORE above 1MB
 ; (KERN-MEGA-PLAN 13.3 step 2), behind an LDT data selector of its own
-; (mega_hiclaim), and one chunk's LANDING below it, which every fill reads
+; (mega_claimkf), and one chunk's LANDING below it, which every fill reads
 ; into: a reflected int 13h reaches only a real-mode ES:BX, and on the Victory
 ; every C: transfer is one (plan 13.2). The landing is 5KB of conventional
 ; heap against the up-to-32KB store, page-safe so a fill is one transfer.
@@ -9155,14 +9155,16 @@ dsk_rah_wanthi:
     jb .no                      ; commanded below the floor: nothing, here
     xor ah, ah                  ; or below (the solve there asks the same)
     mov bx, ax                  ; BX = the width
-    mov cx, DSK_RAH_SECS * 512
-    mul cx                      ; AX = the store's bytes (<= 32,256: DX = 0)
-    xchg ax, cx
+    mov cl, DSK_RAH_SECS
+    mul cl                      ; AX = the store's sectors (<= 63)...
+    inc ax
+    shr ax, 1                   ; ...and its KB, two to a KB, rounded up
     push bx
     mov bx, MEM_P_DIRW          ; its tag: purgeable, as the conventional
-    call MEGA_SEL_CODE:mega_hiclaimf ; store is (AX = its selector)
+    COLDCALL mega_claimkf       ; store is (DX = its selector)
     pop bx                      ; (KERN-MEGA-MEMORY-PLAN MC1)
     jc .no
+    xchg ax, dx                 ; (AX = it, as below)
     call dsk_rah_land
     jnc .got
     call MEGA_SEL_CODE:mega_hifreef ; no landing: the store goes back

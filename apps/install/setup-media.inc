@@ -5,6 +5,7 @@ P_WIRE  equ 11
 P_LIBRARY equ 12
 P_LIBDISK equ 13
 
+%ifdef IN_SETUP_ED                  ; Setup's pages and its art (SPEC.md 117.11.6)
 in_localmedia:
     cmp byte [in_setup], 0
     je in_todrive
@@ -189,12 +190,6 @@ in_probe_name:    db 'Look for an Ethernet card', 0
 in_probe_miss:    db 'Ethernet driver did not attach.', 0
 in_net_absent:    db 'no active network driver', 0
 in_setup_help:    db 'Choose core files or optional apps next.', 0
-in_onlysys:       db 0
-in_triednic:      db 0
-in_isanic:        db 0
-in_wirepick:      db 0
-in_wirepost:      db 0
-in_wirefail:      db 0
 in_pairname:      dw in_pair_unknown
 
 ; Load the compressed pack, decode just the display's cut and release the
@@ -318,43 +313,11 @@ in_art_reloc:
     mov [in_art_seg], dx
     ret
 
-; Paint the package wordmark and the active cut. The depth comes from the adapter used
+; Paint the active cut of the floppy art. The depth comes from the adapter used
 ; when selecting the descriptor, and the colour data uses native indices.
 in_art:
     push es
     push bp
-    push ds
-    pop es
-    call OSAPI_VIDEO
-    mov si, in_mark_vga              ; square pixels on VGA, VESA and MCGA
-    cmp dl, VID_VGA
-    je .mark
-    cmp dl, VID_VESA
-    je .mark
-    cmp dl, VID_MCGA
-    je .mark
-    mov si, in_mark_ega
-    cmp dl, VID_EGA
-    je .mark
-    mov si, in_mark_herc
-    cmp dl, VID_HERC
-    je .mark
-    mov si, in_mark_cga
-.mark:
-    mov ax, (CBLACK << 8) | CWHITE
-    call OSAPI_GFX_BLIT1_PEN
-    lodsb
-    xor ah, ah
-    mov dx, ax
-    mov bx, 24
-    sub bx, ax
-    shr bx, 1
-    add bx, [in_screeny]
-    mov ax, [in_screenx]
-    add ax, 8
-    mov bp, IN_MARK_STRIDE
-    mov cx, IN_MARK_WIDTH
-    call OSAPI_GFX_BLIT1
     mov ax, [in_art_seg]
     or ax, ax
     jz .out
@@ -387,7 +350,6 @@ in_art:
     ret
 
 in_art_file: db 'SETUP.ART', 0
-in_art_mode: dw 0
 ART_OFFSET equ 0
 ART_PACKED equ 2
 ART_SIZE   equ 4
@@ -405,4 +367,4 @@ in_art_tile herc, HERC, 8
 in_art_tile ega, EGA, 2
 in_art_tile vga, VGA, 2
 in_art_tile vesa, VESA, 2
-%include "install/setup-wordmark.inc"
+%endif

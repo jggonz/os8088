@@ -413,7 +413,9 @@ section .text
 ; ceiling - so the two are the same word and there is nothing left over.
 ; Before the handover that is the point; after it, `[kd_top]` is the window's
 ; TOP rather than a frontier, and lowering it again re-sells memory the
-; program is already using.
+; program is already using. mem_claimp_lo_x is the kernel's CONVENTIONAL
+; door (SPEC.md 50.6.14), and everything here is conventional
+mem_claimp_lo_x:
 mem_claimp_x:
     push ax
     add ax, 31                  ; ...a whole number of 512-byte granules, as

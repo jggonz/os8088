@@ -2186,7 +2186,7 @@ cmz_uclaim:
 ;              the base); clobbers BX, as `mov bx, MEM_K_CMPR` always did
 cmz_mclaim:
     mov bx, MEM_K_CMPR
-    call COLD_SEG:mmf_mem_claim
+    call COLD_SEG:mmf_mem_claim_lo ; CONVENTIONAL (SPEC.md 50.6.14):
 %ifdef KERN_MEGA
     jc .r                       ; kern_mega: the claim's REAL paragraph, which
     call clo_kpara              ; this image's arithmetic and KSEG take

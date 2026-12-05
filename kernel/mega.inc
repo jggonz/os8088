@@ -5830,16 +5830,27 @@ mega_hibnc:
     ret
 
 ; -----------------------------------------------------------------------------
-; mega_hugef - FAR: OSAPI_MEM_HUGE in protected mode (KERN-MEGA-PLAN 14.1
-;              answers 6 and 7, 14.37): ONE pool block of AX KB and a RUN of
-;              consecutive LDT data selectors over it, a 64KB window each
-; in:  AX = KB (1..65535), ES = the caller, DS = KDATA, BX = 8000h for a
-;      window every 32KB (below)
-; out: CF = 0, DX = the first selector, CX = 8 (the step); CF = 1 not here -
-;      not protected mode, not an OS88_HIGHMEM package (or OS88_DRV_HICLAIM
-;      driver), no room, or no run of free LDT entries - and the cell goes
-;      on to the conventional heap. Every other register kept, but BX = 0
-;      when a window every 32KB was asked and given
+; mega_claimf - FAR: THE POOL'S ONE CLAIM (SPEC.md 50.6.14). Every claim kern_mega
+;              makes above 1MB is this body: one pool block of AX KB and the
+;              selectors its SHAPE asks for over it
+; in:  AX = KB (1..65535), DS = KDATA
+;      DH = the OWNER: 0 the caller ES names (mega_ownerf - an OS88_HIGHMEM
+;           package's 0A0h | slot, an OS88_DRV_HICLAIM driver's 0C0h | row;
+;           anyone else refused), else that owner byte (MX_KOWN, MX_KDRV,
+;           80h | slot)
+;      DL = the SHAPE: 0 one selector up to 64KB (past 64KB a run, MX_FHUGE,
+;           for a NAMED owner only - an ES owner's plain claim is 64KB at
+;           most); MCL_RUN a run at BX's step at any size (OSAPI_MEM_HUGE's);
+;           MCL_CODE a code/data PAIR over the block's first CX + 1 bytes;
+;           MCL_DMA as 0 with a head of CX KB (1..64) in one 64KB page
+;      BX = the ASK: an ES owner's window step (8000h every 32KB, 4000h every
+;           16KB, below); MX_KOWN's MEM_* tag (its rank for the shed, and a
+;           purgeable one kept: MX_FPURGE, the tag in MX_AUX); 0 otherwise
+; out: CF = 0, DX = the selector - the one, the run's first, or the pair's
+;      DATA half (its code half DX - 8); CF = 1 nothing taken (not protected
+;      mode, an owner the pool refuses, no room after the pool's own pack and
+;      shed, no run of LDT entries). Every other register kept, but BX = 0
+;      when a window every 32KB or 16KB was asked and given
 ;
 ; BX = 8000h (KERN-MEGA-PLAN 14.41): selector k is the 64KB window from 32KB
 ; x k, cut at the claim's end - OSAPI_XMEM_RUN's shape on a claim that moves,
@@ -5860,25 +5871,79 @@ mega_hibnc:
 ; packs every movable block down before it refuses
 ; -----------------------------------------------------------------------------
 section .cold                   ; (KERN-MEGA-SEGMENTS-PLAN: back from .mega)
-mega_hugef:
+MCL_RUN     equ 1               ; mega_claimf's DL (SPEC.md 50.6.14)
+MCL_CODE    equ 2
+MCL_DMA     equ 4
+; mega_claimkf - FAR: the KERNEL's spelling (SPEC.md 11.96.19, 50.6.14): AX =
+; KB, BX = its MEM_* tag -> mega_claimf's answer, DH = MX_KOWN and DL = 0.
+; A block of 64KB or less is ONE selector and not MX_FHUGE - exactly the
+; block the kernel's pool claims always were, so the regrow (mega_kregrowf's
+; .one) and every other reader see no difference; past that it is a run
+mega_claimkf:
+    mov dx, MX_KOWN << 8
+mega_claimf:
     push ax
     push bx
     push si
     push di
     push bp
-    push es
+    push es                         ; (mega_hugebf's six: .o6)
+    push cx
+    push dx                         ; [ss:sp] = the shape, for after mx_alloc
     cmp byte [mega_on], 0
     je .no
     or ax, ax
     jz .no
-    mov si, bx                      ; SI = 8000h: a window every 32KB (14.41)
-    call MEGA_SEL_CODE:mega_ownerf     ; BL = 0A0h | slot (or 0C0h | row)
+    xor si, si                      ; SI = the step: a window every 64KB...
+    mov bl, dh
+    or bl, bl
+    jz .es
+    cmp bl, MX_KOWN                 ; A NAMED OWNER. The kernel's tag ranks it:
+    jne .top                        ; a cache at its own level...
+    cmp bh, MEM_PG_MIN
+    jb .top
+    cmp bh, MEM_PG_MAX
+    jbe .take
+.top:
+    mov bh, 0                       ; ...anything else above every cache
+    jmp short .take
+.es:                                ; THE CALLER'S, by ES
+    test dl, MCL_RUN
+    jz .one
+    mov si, bx                      ; ...whose window step the ask is
+    jmp short .who
+.one:
+    cmp ax, 64                      ; one selector: 64KB at most
+    ja .no
+.who:
+    call MEGA_SEL_CODE:mega_ownerf  ; BL = 0A0h | slot (or 0C0h | row)
     jc .no
+    test dl, MCL_DMA
+    jz .take
+    cmp cx, 64                      ; a head of 1..64KB...
+    ja .no
+    cmp bl, 0xC0                    ; ...and a package's, never a driver's,
+    jae .no                         ; whose own 8237 code may not take a base
+.take:                              ; that moves
     inc byte [sch_lock]             ; the base is aimed before any other
-    mov bp, ax                      ; task can compact it away
+    mov bp, ax                      ; task can compact it away (14.37)
+    test dl, MCL_DMA
+    jz .nd
+    call mega_dmahset               ; CL = the head, for mx_alloc's walk
+.nd:
     call mega_kbc                   ; DX:AX = bytes
-    call MEGA_SEL_CODE:mx_allocf       ; DX:AX = the block's base
+    call MEGA_SEL_CODE:mx_allocf    ; DX:AX = the block's base
     jc .nol
+    mov di, sp
+    test byte [ss:di], MCL_CODE
+    jz .win
+    mov cx, [ss:di+2]               ; A PAIR: the caller's CX, the limit
+    call MEGA_SEL_CODE:mega_ldt_alloc2f ; AX = its code half
+    jc .nop                         ; (DX:AX still the base)
+    add ax, 8
+    xchg ax, dx                     ; DX = the data half; MX_SEL stays 0
+    jmp short .out                  ; (CF = 0: the add)
+.win:
     mov cx, bp
     call mega_hgcntx                ; CX = the selectors for SI's step
     push word MEGA_SEL_LDTD
@@ -5893,37 +5958,55 @@ mega_hugef:
     pop bx
     popf
     lea bp, [di+4]                  ; BP = the first selector (TI = 1)
-    MXT_ES                          ; (the caller's ES is banked: .o)
+    MXT_ES
     call mega_mxat                  ; DI = the block's entry
     mov [es:di+MX_SEL], bp
     mov dx, bp
-    mov cx, 8
-    mov al, MX_FHUGE                ; the flags, ONE store (AX is banked)
+    mov bp, sp
+    xor ax, ax                      ; AL = the flags, ONE store below
+    test byte [bp], MCL_RUN
+    jnz .run
+    cmp word [es:di+MX_KB], 64      ; one selector up to 64KB...
+    jbe .kc
+.run:
+    mov al, MX_FHUGE                ; ...and a run past it, or asked for
     cmp si, 0x8000
     jne .n32
     mov al, MX_FHUGE | MX_FH32
     jmp short .met
 .n32:
     cmp si, 0x4000
-    jne .ok
+    jne .kc
     mov al, MX_FHUGE | MX_FH16
 .met:
-    mov bp, sp
-    mov word [bp+8], 0              ; the caller's BX: 0, the ask was met
+    mov word [bp+12], 0             ; the caller's BX: 0, the ask was met
+.kc:
+    cmp bl, MX_KOWN                 ; THE KERNEL'S: a purgeable tag kept
+    jne .ok
+    or bh, bh
+    jz .ok
+    mov bp, [bp+12]                 ; (the caller's BX: its tag)
+    mov [es:di+MX_AUX], bp
+    or al, MX_FPURGE
 .ok:
-    or [es:di+MX_FL], al
+    or [es:di+MX_FL], al            ; (CF = 0)
     jmp short .out
 .full:
     popf                            ; no run: the block goes back
+.nop:
     call MEGA_SEL_CODE:mx_freef
 .nol:
     stc
 .out:
     dec byte [sch_lock]             ; (dec leaves CF)
+    pop bp                          ; (the shape: DX is the answer)
     jmp short .o
 .no:
+    pop dx
     stc
 .o:
+    pop cx
+.o6:                                ; (mega_hugebf's epilogue: its six)
     pop es
     pop bp
     pop di
@@ -6080,7 +6163,7 @@ mega_hugebf:
     COLDCALL mmf_osapi_mem_free
 .no:
     stc
-    jmp mega_hugef.o                ; (its epilogue: the same six pushes)
+    jmp mega_claimf.o6              ; (its epilogue: the same six pushes)
 .gp:
     mov [mega_bfbase], ax
     mov [mega_bfbase + 2], dx
@@ -6118,7 +6201,7 @@ mega_hugebf:
     mov ax, [mega_bfbase]
     mov dx, [mega_bfbase + 2]
     mov bl, [mega_bfown]            ; (mega_mxat matches on the owner too)
-    MXT_ES                          ; (the caller's ES is banked: hugef.o)
+    MXT_ES                          ; (the caller's ES is banked: claimf.o6)
     call mega_mxat                  ; DI = the pool block's entry
     mov [es:di+MX_SEL], bp
     or byte [es:di+MX_FL], MX_FHUGE | MX_FBRIDGE
@@ -6132,7 +6215,7 @@ mega_hugebf:
     mov bp, sp                      ; BX (DX + 8 x BX) is the conventional
     mov [bp+8], ax                  ; piece's first (BP: .out pops the caller's)
     clc
-    jmp mega_hugef.o                ; (.out's own jump: no hop through it)
+    jmp mega_claimf.o6              ; (.out's own jump: no hop through it)
 .full:
     popf
     mov ax, [mega_bfbase]
@@ -9042,7 +9125,7 @@ MX_FWIN     equ 0x10                ; MX_FL: an OSAPI_SEG BOUND window lives in
                                     ; it (SEG_BWIN), which a rate hook may read
                                     ; through: it moves with the hook held off
                                     ; (mx_cpflags, KERN-MEGA-MEMORY-PLAN 9.1)
-MX_FDMA     equ 0x80                ; MX_FL: a DMA head claim (mega_claimdf,
+MX_FDMA     equ 0x80                ; MX_FL: a DMA head claim (MCL_DMA,
                                     ; KERN-MEGA-PLAN 14.160): MX_AUX is the KB
                                     ; of its head, which no compaction lands
                                     ; across a 64KB page (mx_dmafit) - and
@@ -9684,14 +9767,14 @@ mx_unsel:
     call MEGA_SEL_CODE:mx_runcntf    ; segment binding on kern_mega
     jmp short .l
 .nrun:
-    test byte [es:si+MX_FL], MX_FHUGE  ; A RUN (OSAPI_MEM_HUGE, mega_hugef): a
+    test byte [es:si+MX_FL], MX_FHUGE  ; A RUN (OSAPI_MEM_HUGE, mega_claimf): a
     jz .l                       ; selector per 64KB, consecutive - a
     mov cx, [es:si+MX_KB]          ; package's or a driver's. Every other block
                                 ; has the one selector it was given. The
     add cx, 15                  ; count rounds up a step at a time - one
     shr cx, 4                   ; per 16KB (KERN-MEGA-MEMORY-PLAN MC7.4)...
     test byte [es:si+MX_FL], MX_FH16 ; (MX_FH16 and MX_FH32 are never both:
-    jnz .l                      ; mega_hugef sets one, in one store)
+    jnz .l                      ; mega_claimf sets one, in one store)
     inc cx                      ; ...per 32KB (KERN-MEGA-PLAN 14.41), as
     shr cx, 1                   ; ceil(ceil(KB / 16) / 2) is ceil(KB / 32)...
     test byte [es:si+MX_FL], MX_FH32
@@ -9772,7 +9855,7 @@ mx_dfree:
 .o:
     pop ax
     ret
-; ...and the FAR doors for mega_hugef and mx_compactf (.cold). (mega_lincopyf,
+; ...and the FAR doors for mega_claimf and mx_compactf (.cold). (mega_lincopyf,
 ; `.text`'s door into mx_lcopyf, went in kern_mega size pass 2: its last
 ; caller, fsx_rcp1, calls mx_lcopy)
 mx_allocf:
@@ -9793,7 +9876,7 @@ mega_xmself:
 
 ; mega_availf - FAR (osapi_mem_huge's MEMH_AVAIL ask, `.cold`): OSAPI_MEM_AVAIL
 ; with the POOL counted (MEGA-HUGE-PLAN F6). An OS88_HIGHMEM package's claim
-; of 64KB or less goes above 1MB where it can (mega_claimhf), so the heap's
+; of 64KB or less goes above 1MB where it can (mega_claimf), so the heap's
 ; figures alone refuse a program the pool would serve, and size one smaller
 ; than it could be.
 ; in:  AX = the heap's largest claim, BX = its total free, in KB
@@ -10375,78 +10458,6 @@ mega_ldtfreenf:
     loop mega_ldtfreenf
     retf
 
-; mega_hiclaimf - CX = bytes (1..65535), BX = the claim's MEM_* tag -> CF = 0
-; and AX = a DATA selector over that many bytes above 1MB, all of them the
-; caller's; CF = 1 and nothing taken (no pool, the pool full, no LDT entry).
-; DS = KDATA. Clobbers nothing else. FAR, `mega_hiclaimf` (every caller is
-; `.cold`'s or `.text`'s; its four-byte door went in kern_mega size pass 3).
-;
-; THE TAG IS KEPT (KERN-MEGA-MEMORY-PLAN MC1). A purgeable tag (MEM_P_*, its
-; high byte MEM_PG_MIN..MEM_PG_MAX) marks the block MX_FPURGE with the tag in
-; MX_AUX, so the next claim it is cheaper than can take it back (mx_shedf),
-; and it is also the RANK this claim sheds with - a cache never sheds one
-; worth more. The selector is the block's own (MX_SEL, mega_xmsel), so
-; mx_free gives both back. Any other tag is the kernel's to hold: pinned,
-; and outranking every cache
-mega_hiclaimf:
-    push bx
-    push cx
-    push dx
-    push si
-    cmp word [xm_kb], 0
-    je .no                          ; no pool: the machine refused it, or the
-    mov si, bx                      ; switch never happened. SI = the tag
-    cmp bh, MEM_PG_MIN
-    jb .top
-    cmp bh, MEM_PG_MAX
-    jbe .lv                         ; BH = its level...
-.top:
-    mov bh, 0                       ; ...or below every one: the top rank
-.lv:
-    mov bl, MX_KOWN
-    mov ax, cx
-    xor dx, dx
-    inc byte [sch_lock]             ; to the MX_FPURGE mark: the base is
-    call mx_alloc                   ; used before any other task can move
-    jc .nol                         ; it (14.37). DX:AX = its linear base
-    push dx
-    push ax
-    call mega_xmsel                 ; AX = the selector, in its MX_SEL (BL is
-    pop cx                          ; MX_KOWN still: the owner it scans for)
-    pop dx
-    jnc .got
-    xchg ax, cx                     ; no entry: the block goes back
-    call mx_free
-.nol:
-    dec byte [sch_lock]
-.no:
-    stc
-    jmp short .out
-.got:
-    push ax
-    xchg ax, cx                     ; DX:AX = the base again
-    or bh, bh                       ; BH = .lv's level, 0 the top rank (BX is
-    jz .pin                         ; .lv's still: mx_alloc and mega_xmsel
-    push es                         ; keep it, BL = MX_KOWN)
-    push si
-    MXT_ES                          ; (the tables' tail)
-    call mx_find                    ; SI = its entry
-    pop bx                          ; BX = the tag
-    jc .pine
-    mov [es:si+MX_AUX], bx
-    or byte [es:si+MX_FL], MX_FPURGE
-.pine:
-    pop es
-.pin:
-    pop ax
-    dec byte [sch_lock]
-    clc
-.out:
-    pop si
-    pop dx
-    pop cx
-    pop bx
-    retf
 
 ; mx_find - DX:AX = a block's linear base, BL = its owner, ES = the tables'
 ; tail -> SI = its mx_tab entry, CF = 0; CF = 1 there is none. Clobbers AX,
@@ -10469,39 +10480,14 @@ mx_find:
 .o:
     ret
 
-; mega_hiclaim2 - mega_hiclaimf for CODE: CX = bytes -> CF = 0, AX = the code
-; selector of a pair (mega_ldt_alloc2) over that many bytes above 1MB, and DX:BX
-; = their linear base; CF = 1 nothing taken, BX spent (mega_modhif, its
-; one caller, banks it). Clobbers nothing else
-mega_hiclaim2:
-    push cx
-    cmp word [xm_kb], 0
-    je .no
-    mov ax, cx
-    xor dx, dx
-    mov bx, MX_KOWN                 ; (BH = 0: code outranks every cache)
-    inc byte [sch_lock]             ; to the pair: the base is aimed before
-    call mx_alloc                   ; any other task can compact it away
-    jc .unl                         ; (14.37). DX:AX = the base, CX kept
-    dec cx
-    mov bx, ax
-    call mega_ldt_alloc2            ; AX = the code selector
-    jnc .unl                        ; (DX:BX the base, CF = 0)
-    mov bl, MX_KOWN                 ; no pair: the block goes back (AX kept:
-    call mx_free                    ; DX:AX the base)
-    stc
-.unl:
-    dec byte [sch_lock]             ; (dec leaves CF)
-    jmp short .out
-.no:
-    stc
-.out:
-    pop cx
-    ret
-
-; mega_hifreef - FAR: AX = a selector mega_hiclaimf or mega_hiclaim2 gave ->
-; its block and its entry (both, for a pair) are free. Clobbers nothing.
-; (Every caller is far: its four-byte door went in kern_mega size pass 3)
+; mega_hifreef - FAR: AX = a selector mega_claimkf gave, or a module pair's
+; CODE half (mega_modhif) -> its block and its selectors are free. Clobbers
+; nothing. (Every caller is far: its four-byte door went in kern_mega size
+; pass 3.) mx_free's mx_unsel gives back the block's MX_SEL - a claim's
+; selector, or its run - and a pair, whose MX_SEL is 0, is freed here, both
+; halves. A claim's own selector is NOT freed again after mx_unsel has
+; (SPEC.md 50.6.14): between the two another task could have been given
+; that entry
 mega_hifreef:
     push bx
     push cx
@@ -10515,21 +10501,28 @@ mega_hifreef:
     call mega_ldt2ds                ; a pair's code half: its data too
     jc .one
     call mega_ldt_free
+    pop ax
+    push ax
+    call mega_ldt_free              ; ...and the code half
 .one:
     pop ax
-    call mega_ldt_free
     pop dx
     pop cx
     pop bx
+    retf
+; mega_ldt_alloc2f - mega_ldt_alloc2 for mega_claimf's pair (`.cold`)
+mega_ldt_alloc2f:
+    call mega_ldt_alloc2
     retf
 
 ; mega_modhif - FAR (mod_hi, `.cold`): a just-loaded module image ABOVE 1MB
 ; (KERN-MEGA-PLAN 13.5). AX = its conventional segment, CX = its claim's bytes
 ; (even, 2..65534) -> CF = 0 and AX = the CODE selector of a pair holding a
-; copy of all of it, image and bss; CF = 1 and nothing taken. The caller
-; re-arms the slots and frees the conventional claim. The copy runs under
-; sch_lock, which is what serializes mega_lincopy's two scratch descriptors
-; (xmem.inc's note). Clobbers nothing else
+; copy of all of it, image and bss; CF = 1 and nothing taken. The pair is
+; mega_claimf's MCL_CODE under the kernel's owner at the top rank (SPEC.md
+; 50.6.14); the caller re-arms the slots and frees the conventional claim.
+; The copy runs under sch_lock, which is what serializes mega_lincopy's two
+; scratch descriptors (xmem.inc's note). Clobbers nothing else
 mega_modhif:
     push bx
     push cx
@@ -10539,19 +10532,29 @@ mega_modhif:
     push bp
     mov bp, ax
     inc byte [sch_lock]             ; to the copy's end: the base is used
-    call mega_hiclaim2              ; before any other task can move it
-    jc .out                         ; (14.37). AX = the code selector, DX:BX
-                                    ; the base
-    xchg ax, bx                     ; (BX = the code selector, for the pop
-    call mega_xdstset               ; below: popped back at .out regardless)
-    push bx
+    mov ax, cx                      ; before any other task can move it
+    dec ax                          ; (14.37). AX = the KB that hold it:
+    shr ax, 10                      ; (bytes - 1) / 1024 + 1, CX being 2 at
+    inc ax                          ; least (286: mod_hi is protected mode's)
+    dec cx                          ; the pair's limit: the image exactly
+    xor bx, bx                      ; (no tag: above every cache)
+    mov dx, MX_KOWN << 8 | MCL_CODE
+    call COLD_SEG:mega_claimf       ; DX = the pair's data half
+    jc .out
+    xchg ax, dx
+    push ax
+    call mega_selbase               ; DX:AX = its base
+    call mega_xdstset
     mov ax, bp                      ; the source's base, off its
-    push cx                         ; DESCRIPTOR: a selector since KERN-MEGA-
-    call mega_selbase               ; MEMORY-PLAN MC7.4 (an identity segment
-    pop cx                          ; reads N x 16 there all the same)
+    call mega_selbase               ; DESCRIPTOR: a selector since KERN-MEGA-
+                                    ; MEMORY-PLAN MC7.4 (an identity segment
+                                    ; reads N x 16 there all the same)
     call mega_xsrcset
-    call mx_lcopy                   ; (CF = 0 out)
+    inc cx                          ; (the bytes again)
+    call mx_lcopy
     pop ax
+    sub ax, 8                       ; the CODE half, which mod_hi holds (CF
+                                    ; = 0: the data half is 12 or more)
 .out:
     dec byte [sch_lock]             ; (dec leaves CF)
     pop bp
@@ -10714,7 +10717,7 @@ mega_xmwalk:
     call .put
     cmp ah, MEM_PG_MIN              ; ...a purge level only for a kernel
     mov ax, 0                       ; CACHE (mega_xmcls), whose tag is MX_AUX
-    jb .t                           ; (mega_hiclaimf): AX = the tag, else 0
+    jb .t                           ; (mega_claimkf): AX = the tag, else 0
     mov ax, [es:si+MX_AUX]
 .t:
     cmp bx, XMW_LONG                ; (.tag's test, writing through .put)
@@ -11986,85 +11989,8 @@ mega_p2lin:
     ret
 
 section .cold                   ; (KERN-MEGA-SEGMENTS-PLAN: back from .mega)
-; mega_claimhf - FAR (osapi_mem_claim / _hi, `.cold`): A CLAIM ABOVE 1MB for a
-; package whose header says OS88_HIGHMEM (KERN-MEGA-PLAN 13.6, decision 14.8).
-; in:  AX = KB, ES = the caller. out: CF = 0, DX = a DATA selector whose
-;      descriptor covers exactly those AX KB of a pool block owned 0A0h | slot;
-;      CF = 1 not taken here - not protected mode, not a package, no OS88_HIGHMEM
-;      in its header, 0 or more than 64KB, or no room or no LDT entry - and the
-;      caller goes on to the conventional heap exactly as before. The selector
-;      lives in the block's MX_SEL (OSAPI_XMEM_SEL's word), so mx_free and the
-;      instance's teardown (mx_relinst) give it back with the block. AX and
-;      every other register kept
-; mega_claimdf - FAR (osapi_mem_p, MEMP_CONV + MEMP_DMAPOOL - the withdrawn KB
-; DMA doors' answer, restored by kernel size pass 19's megacmp after C1 and
-; wave C had taken it, `.cold`): the same for a claim with a HEAD, CX = its
-; KB (1..64; KERN-MEGA-PLAN 14.160):
-; for an OS88_HIGHMEM PACKAGE only - never a driver, whose own 8237 or bus
-; master code may not take a selector's base - a pool block whose first CX KB
-; lie inside one 64KB physical page (the pool is all below 16MB, mega_layoutf,
-; so the 8237's 24 bits reach all of it), BORN PINNED (MX_FPIN) as a
-; conventional claim is born MC_RLOC 0, with MX_FDMA and the head in MX_AUX
-; so a compaction keeps it page-safe once OSAPI_MEM_MOVABLE has unpinned it
-; (mega_dmamovf, mx_dmafit). CF = 1 not taken: the door goes conventional
-mega_claimdf:
-    push ax
-    push bx
-    push cx
-    push si
-    cmp cx, 64
-    jbe mega_claimhf.chk
-    jmp short mega_claimhf.no
-mega_claimhf:
-    push ax
-    push bx
-    push cx
-    push si
-    xor cx, cx                      ; no head
-.chk:
-    cmp byte [mega_on], 0
-    je .no
-    or ax, ax
-    jz .no
-    cmp ax, 64
-    ja .no
-    call MEGA_SEL_CODE:mega_ownerf               ; BL = the owner: 0A0h | slot for an
-    jc .no                          ; OS88_HIGHMEM package, 0C0h | row for an
-                                    ; OS88_DRV_HICLAIM driver
-    jcxz .any
-    cmp bl, 0xC0                    ; a head: a package's, never a driver's
-    jae .no
-.any:
-    mov si, ax                      ; SI = KB
-    call mega_kbc                   ; DX:AX = bytes
-    inc byte [sch_lock]             ; the base is aimed before any other
-    call mega_dmahset               ; (the head for mx_alloc, under the lock)
-    call MEGA_SEL_CODE:mx_allocf    ; task can compact it away (14.37)
-    jc .nol                         ; DX:AX = the block's base
-    mov cx, si
-    shl cx, 10                      ; CX = bytes: 64KB is 0, mega_xmsel's
-    push dx                         ; 65,536
-    push ax
-    call MEGA_SEL_CODE:mega_xmself                 ; AX = the selector, in the block's MX_SEL
-    pop cx
-    pop dx
-    jnc .got
-    xchg ax, cx                     ; no entry: the block goes back
-    call MEGA_SEL_CODE:mx_freef
-.nol:
-    dec byte [sch_lock]
-.no:
-    stc
-.x:
-    pop si
-    pop cx
-    pop bx
-    pop ax
-    retf
-.got:
-    dec byte [sch_lock]             ; (CF = 0, the jnc's: dec and mov keep it)
-    mov dx, ax
-    jmp short .x
+; (mega_claimhf and mega_claimdf, a program's claims of 64KB or less above
+; 1MB, are mega_claimf's DL = 0 and MCL_DMA now: SPEC.md 50.6.14)
 
 ; mega_dmahset - CL = a DMA claim's head KB (0 none) into mx_dmah, the
 ; tables' tail's byte mx_alloc reads and clears: under [sch_lock], so no other
@@ -12125,7 +12051,7 @@ mega_bfpcf:
     retf
 
 ; mega_claimfreef - FAR (osapi_mem_free, `.cold`): DX = a selector
-; mega_claimhf gave, ES = the caller -> CF = 0 its block and selector are
+; mega_claimf gave, ES = the caller -> CF = 0 its block and selector are
 ; free; CF = 1 it is no claim of the caller's. Every register kept
 mega_claimfreef:
     push ax
@@ -12232,7 +12158,7 @@ mega_kbc:
 ; bytes and no word the package holds has to change. Every register but DX
 ; kept (and DX is what it was)
 ; mega_kregrowf - the same for one of the KERNEL's own pool blocks
-; (mega_hiclaimf, MX_KOWN): mem_regrow's arm for a mem_hitag claim above 1MB
+; (mega_claimkf, MX_KOWN): mem_regrow's arm for a kernel claim above 1MB
 ; (KERN-MEGA-PLAN 14.121 - the desktop shortcuts' table grows a KB per eight)
 mega_kregrowf:
     stc                             ; CF = 1: one of the kernel's own (its
@@ -12595,44 +12521,22 @@ mega_imghif:
     mov bp, ax
     inc cx
     and cl, 0xFE                    ; the copy moves words
-    cmp word [xm_kb], 0
-    je .no
-    push cx
+    mov si, cx                      ; the pair's bytes, 0 being 64KB (above)
     mov ax, cx
-    xor dx, dx
-    or ax, ax
-    jnz .sized
-    inc dx                          ; CX was FFFFh: DX:AX = 10000h (above)
-.sized:
-    inc byte [sch_lock]             ; to the copy's end: the base is used
-    call mx_alloc                   ; DX:AX = the block's base
-    pop cx
-    jc .nol
-    call mega_xdstset
-    push cx
-    dec cx                          ; the limit
-    call mega_ldt_alloc2            ; AX = the pair's code selector
-    pop cx
-    jc .free
-    call mega_imgsrc
+    dec ax                          ; AX = the KB that hold CX bytes, a 0
+    shr ax, 10                      ; (FFFFh above) being 64
+    inc ax
+    call mega_imgpair               ; AX = the pair's DATA half
+    jc .out
+    push ax
     or cx, cx
     jnz .copy
     mov cx, 0xFFFE                  ; a 64KB region: mega_lincopy's ceiling
 .copy:
-    call mx_lcopy
+    call mx_lcopy                   ; (CF = 0 out)
 .done:
-    dec byte [sch_lock]
-    pop ax
-    add ax, 8                       ; the DATA half names the region
-    jmp short .out
-.free:
-    mov ax, [mega_xdst]             ; no pair: the block goes back
-    mov dx, [mega_xdst+2]
-    call mx_free
-.nol:
-    dec byte [sch_lock]
-.no:
-    stc
+    dec byte [sch_lock]             ; (dec leaves CF)
+    pop ax                          ; the DATA half names the region
 .out:
     pop bp
     pop di
@@ -12641,18 +12545,35 @@ mega_imghif:
     pop cx
     pop bx
     retf
-; mega_imgsrc - mega_imghif's and mega_pkghif's: the pair made (AX, its code
-; half), AX banked UNDER the return for mega_imghif.done, and [mega_xsrc] =
-; the source's base, off its DESCRIPTOR - a selector since KERN-MEGA-MEMORY-
-; PLAN MC7.4 (an identity segment reads N x 16 there all the same). BP = the
-; source. CX kept (mega_selbase keeps it)
-mega_imgsrc:
-    pop dx                          ; STKBALANCE-NET: +1 (the return)
+; mega_imgpair - mega_imghif's and mega_pkghif's: AX = the KB, SI = the bytes
+; the pair covers (0 a whole 64KB), BL = the pool owner, BP = the source ->
+; CF = 0, [sch_lock] raised to the copy's end (mega_imghif.done), AX = the
+; pair's DATA half - mega_claimf's MCL_CODE under BL (SPEC.md 50.6.14) -
+; [mega_xdst] its base and [mega_xsrc] the source's, off its DESCRIPTOR (a
+; selector since KERN-MEGA-MEMORY-PLAN MC7.4: an identity segment reads N x
+; 16 there all the same); CF = 1 nothing taken, [sch_lock] as it was. CX
+; kept; DX spent
+mega_imgpair:
+    inc byte [sch_lock]             ; to the copy's end: the base is used
+    push cx                         ; before any other task can move it
+    lea cx, [si-1]                  ; the pair's limit
+    mov dh, bl                      ; (BX itself is no ask for a named owner
+    mov dl, MCL_CODE                ; but the kernel's: mega_claimf's .top)
+    call COLD_SEG:mega_claimf       ; DX = its data half
+    pop cx
+    jc .no
+    xchg ax, dx
     push ax
-    push dx
+    call mega_selbase               ; DX:AX = its base
+    call mega_xdstset
     mov ax, bp
     call mega_selbase
-    jmp mega_xsrcset
+    call mega_xsrcset
+    pop ax                          ; (CF = 0: mega_selbase's)
+    ret
+.no:
+    dec byte [sch_lock]             ; (dec leaves CF)
+    ret
 
 ; mega_pkghif - FAR (ld_hi, `.cold`): a just-loaded PACKAGE region ABOVE 1MB
 ; (KERN-MEGA-PLAN 13.3 step 4). AX = its conventional segment, CX = its bytes
@@ -12685,23 +12606,13 @@ mega_pkghif:
     push di
     push bp
     mov bp, ax                      ; BP = the source segment
-    cmp word [xm_kb], 0
-    je mega_imghif.no
     mov ax, cx
-    mov dx, cx
-    shl ax, 4
-    shr dx, 12                      ; DX:AX = the bytes
-    inc byte [sch_lock]             ; to the copy's end: the base is used
-    call mx_alloc                   ; DX:AX = the block's base
-    jc mega_imghif.nol
-    call mega_xdstset
-    push cx
-    mov cx, si
-    dec cx                          ; the pair's limit
-    call mega_ldt_alloc2            ; AX = its code selector
-    pop cx
-    jc mega_imghif.free
-    call mega_imgsrc
+    add ax, 63                      ; AX = the KB that hold CX paragraphs
+    rcr ax, 1                       ; (the add's carry is the 1024th KB)
+    shr ax, 5
+    call mega_imgpair               ; AX = the pair's DATA half
+    jc mega_imghif.out
+    push ax
 .c:
     mov ax, 0x800                   ; 32KB a call, in paragraphs
     cmp cx, ax
@@ -13282,7 +13193,7 @@ mega_seglow:
     push dx                         ; claim may have let a task pack the pool
     push bx                         ; (mx_canmove: a region moves), so its
     or bl, 0x80                     ; entry and base are read again under the
-    mov ax, [bp+0]                  ; lock (mega_claimhf's order, 14.37)
+    mov ax, [bp+0]                  ; lock (mega_claimf's order, 14.37)
     call mega_rgnblk                ; SI = its pool entry, DX:AX its base,
     pop bx                          ; CX its KB
     call mega_xsrcset
@@ -13443,15 +13354,15 @@ mega_drvlow:
     push cx
     mov ax, cx
     mov bx, MEM_K_DRV
-    call COLD_SEG:mmf_mem_claim     ; DX = the claim's (fresh) data selector:
-    pop bx                          ; conventional (no kernel cache's tag),
+    call COLD_SEG:mmf_mem_claim_lo  ; DX = the claim's (fresh) data selector:
+    pop bx                          ; conventional (SPEC.md 50.6.14's door),
     jc .no                          ; bottom-up first fit as drv_load's was
     mov di, dx                      ; DI = the claim, BX its KB
     inc byte [sch_lock]             ; THE BLOCK STAYS PUT from here: a pool
     mov ax, bp                      ; block moves (mx_canmove), and the claim
     push bx                         ; may have let a task pack the pool - so
     mov bl, MX_KDRV                 ; its entry and base are read again under
-    call mega_rgnblk                ; the lock (mega_claimhf's order, 14.37):
+    call mega_rgnblk                ; the lock (mega_claimf's order, 14.37):
     pop bx                          ; SI = its entry, DX:AX its base, CX KB
     jc .back
     cmp cx, bx

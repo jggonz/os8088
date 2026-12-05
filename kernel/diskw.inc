@@ -3075,14 +3075,15 @@ dskw_hzseam:
     push dx
     mov ax, 64
     mov bx, MEM_K_SEAM
-    call mem_claim_x            ; DX = its selector
+    call mem_claim_lo_x         ; DX = its selector: CONVENTIONAL first, the
+                                ; BIOS reading straight in (SPEC.md 50.6.14)
     jc .pool
     mov [ss:mega_hzsel], dx
     mov ax, dx
     call MEGA_SEL_CODE:mega_selbasef ; DX:AX = its base
     jmp short .set
 .pool:
-    inc byte [sch_lock]         ; (mx_alloc's, as mega_hiclaim2 holds it)
+    inc byte [sch_lock]         ; (mx_alloc's, as mega_claimf holds it)
     xor ax, ax
     mov dx, 1                   ; 64KB
     mov bx, MX_KOWN
@@ -4326,7 +4327,11 @@ dws_commit:
     xor ax, ax
     xchg al, [dws_hold]
     or al, al
-    jz .none                    ; nothing held: AX = 0, CF = 0
+    jz short .none              ; nothing held: AX = 0, CF = 0. SHORT BY
+                                ; NAME: .none is an equ 126 bytes on, and
+                                ; NASM's passes once settled it long with
+                                ; nothing between having moved (+3 and an
+                                ; odd `.cold` tail on kern_mega)
     add word [dsk_mgen], 2      ; ANY end of a hold stales every token
                                 ; (dws_hlose's rule): a FAILED commit leaves
                                 ; the record's size past the linked chain

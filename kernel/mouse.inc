@@ -1960,6 +1960,64 @@ mou_p2drain:
     pop ax
     ret
 
+%ifndef KERN_MEGA
+; -----------------------------------------------------------------------------
+; mou_p2bi - the IBM PS/2 Model 25 and Model 30 (8086): the pointing device
+;            through the machine's own BIOS (SPEC.md 9.9.10)
+;
+; These are the 8086 machines with a PS/2 mouse socket, and they have NO 8042:
+; the keyboard and the mouse are two serial interfaces in the system board's
+; gate array (data at 67h/68h), BOTH ON IRQ1, which the ROM's int 09h demuxes
+; and hands a pointing-device packet to the handler `int 15h C207` names. Port
+; 64h is not there at all, so 9.9.1's probe cannot be the road and the tier
+; gate stays. The model byte FAh at F000:FFFE is the fact this asks: those
+; two machines and nothing else, so a clone XT's ROM is never handed C2xx.
+;
+; ins:  none. DS = KERNEL_SEG, IF = 1 (the ROM's C2xx calls wait on IRQ1)
+; outs: none (all registers preserved). [mou_p2bio] = 1 if the mouse is live,
+;       else 0 (not this machine), 80h (POST found no pointing device) or
+;       81h-83h (the call that failed, its AH in [mou_p2bah])
+; -----------------------------------------------------------------------------
+mou_p2bi:
+    push ax
+    push bx
+    push es
+    mov ax, 0xF000
+    mov es, ax
+    cmp byte [es:0xFFFE], 0xFA  ; the Model 25 or 30 (8086), by its ROM
+    jne .out
+    mov byte [mou_p2bio], 0x80
+    int 0x11                    ; ...and did ITS POST find a pointing device?
+    test al, 0x04               ; Bit 2. Without it C205 costs the ROM's own
+    jz .out                     ; timeout on every mouseless boot
+    mov byte [mou_p2bio], 0x81
+    mov ax, 0xC205              ; initialise: three-byte packets, which
+    mov bh, 3                   ; resets the device as well
+    int 0x15
+    jc .fail
+    inc byte [mou_p2bio]        ; 82h
+    mov ax, KERNEL_SEG
+    mov es, ax
+    mov bx, mou_p2_cb           ; ES:BX = the handler the ROM far-calls
+    mov ax, 0xC207
+    int 0x15
+    jc .fail
+    inc byte [mou_p2bio]        ; 83h
+    mov ax, 0xC200              ; enable
+    mov bh, 1
+    int 0x15
+    jc .fail
+    mov byte [mou_p2bio], 1     ; live
+    jmp short .out
+.fail:
+    mov [mou_p2bah], ah
+.out:
+    pop es
+    pop bx
+    pop ax
+    ret
+%endif
+
 ; -----------------------------------------------------------------------------
 ; mou_p2_init - probe the auxiliary port and, if a mouse answers, commit to it
 ;
@@ -1974,9 +2032,12 @@ mou_p2drain:
 ; -----------------------------------------------------------------------------
 mou_p2_init:
     cmp byte [cpu_tier], CPU_8086
+%ifdef KERN_MEGA
     je .none                    ; an XT has no 8042 - and this is the whole of
-                                ; what it costs there (SPEC.md 9.9.2). NOTHING
-                                ; below has run, so nothing has been written
+%else                           ; what it costs there (SPEC.md 9.9.2). NOTHING
+    je mou_p2bi                 ; below has run, so nothing has been written.
+%endif                          ; An 8086 PS/2 has none either, and its own
+                                ; ROM's road (9.9.10) is the one it gets
     push ax
     push bx
     push si
@@ -2342,6 +2403,10 @@ section .text                   ; ...and back: mou_p2_off is mou_lockon's and
 ; outs: none (all registers preserved)
 ; -----------------------------------------------------------------------------
 mou_p2_off:
+%ifndef KERN_MEGA
+    cmp byte [mou_p2bio], 1     ; the 8086 PS/2's mouse (SPEC.md 9.9.10): its
+    je .bios                    ; ROM's own disable, and NOTHING at 64h
+%endif
     cmp byte [mou_p2], 0
     je .out
     push ax
@@ -2358,6 +2423,66 @@ mou_p2_off:
     pop ax
 .out:
     ret
+%ifndef KERN_MEGA
+.bios:                          ; C200 BH=0: the device stops reporting, so the
+    push ax                     ; ROM never calls mou_p2_cb again - which is
+    push bx                     ; what a DOS program or the next boot must be
+    mov byte [mou_p2bio], 2     ; able to rely on: the handler is KERNEL_SEG's
+    mov ax, 0xC200
+    mov bh, 0
+    int 0x15
+    pop bx
+    pop ax
+    ret
+
+; -----------------------------------------------------------------------------
+; mou_p2_cb - the 8086 PS/2's packet, from its ROM (SPEC.md 9.9.10)
+;
+; FAR-called by the ROM's int 09h with four words pushed in this order: the
+; status (byte 0 of the packet), X, Y and 0. The handler returns with a plain
+; retf and the caller pops them. The packet is complete, so it goes straight to
+; mou_p2_byte's last phase - the one decoder, the one mou_apply - with bytes 0
+; and 1 staged as if they had arrived.
+; -----------------------------------------------------------------------------
+mou_p2_cb:
+    push bp
+    mov bp, sp                  ; [bp+6] 0, [bp+8] Y, [bp+10] X, [bp+12] status
+    pushf                       ; - all on SS, which is the ROM's caller's
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push ds
+    push es
+    cli                         ; mou_apply's ISR contract: IF = 0 throughout,
+    KDS                         ; and a ROM may have called this with it set
+    cld
+    mov al, [bp+12]
+    mov [mou_p2b0], al
+%ifdef MOU_DIAG
+    mov [mou_p2lb0], al         ; MOUDIAG's b0 column, as the byte path sets it
+%endif
+    mov al, [bp+10]
+    mov [mou_p2b1], al
+    mov byte [mou_p2ph], 2
+    mov al, [bp+8]              ; AL = Y, the last byte
+    MOUPRIV_ENTER               ; the same private stack as both mouse ISRs,
+    call mou_p2_byte            ; and for their reason: this runs on whatever
+    MOUPRIV_LEAVE               ; stack IRQ1 interrupted, below the ROM's frame
+    pop es
+    pop ds
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    popf
+    pop bp
+    retf
+%endif
 
 
 %if %isdef(KERN_MEGA) || %isdef(KERN_SMALL)
@@ -6984,6 +7109,17 @@ mou_p2cmdr  db 0                ; ...and the RAW one, bit 4 alone cleared: what
                                 ; Below the guarded span on purpose - 9.4.4's
                                 ; block is an ABI sysbench reads
 %ifdef KERN_BIG                 ; ...and this one really is the code's, so it
+%ifndef KERN_MEGA
+mou_p2bio   db 0                ; the 8086 PS/2's mouse, through its ROM -
+                                ; and [mou_p2bah] FOLLOWS IT: MOUDIAG reads
+                                ; the pair as one word
+                                ; (SPEC.md 9.9.10): 0 not this machine, 1
+                                ; live, 2 retired by mou_p2_off, 80h no
+                                ; pointing device in the equipment word,
+                                ; 81h-83h the C205/C207/C200 call that
+                                ; failed...
+mou_p2bah   db 0                ; ...and the AH it failed with
+%endif
 mou_p2old   dw 0, 0             ; goes with it: int 74h's old vector, restored
 mou_p2m1    db 0                ; ...as is the master 8259's mask as
 %endif                          ; mou_p2_init found it, so .quit can put IRQ1

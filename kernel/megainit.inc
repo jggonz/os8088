@@ -756,12 +756,15 @@ mega_hiboot:
     pop bx
     pop si
     jc .done
-    cmp cx, 63 << 6
-    ja .done
-    push cx
-    shl cx, 4                   ; bytes
-    call MEGA_SEL_CODE:mega_hiclaimf ; AX = the selector
-    pop cx
+    mov ax, cx
+    dec ax
+    shr ax, 6
+    inc ax                      ; KB, rounded up (a claim is never 0)...
+    cmp ax, 63                  ; ...of 63 at most: one segment's copy below
+    ja .done                    ; (CX <= 63 << 6, a byte under the test of CX)
+    call COLD_SEG:mega_claimkf  ; DX = the selector (SPEC.md 50.6.14)
+    xchg ax, dx                 ; AX = it, and DX the low claim again, off
+    mov dx, [si]                ; the word that names it
     jc .done
     shl cx, 3                   ; words
     pushf
@@ -790,7 +793,7 @@ mega_hiboot:
 ; mega_hiclaims - (mega_hiboot) ES = a driver whose header says
 ; OS88_DRV_HICLAIM: each claim it holds that it declared MOVABLE, that no DMA
 ; head constrains and that is 64KB or less goes ABOVE 1MB (KERN-MEGA-PLAN
-; item 83). mega_claimhf makes the pool block and its selector under the
+; item 83). mega_claimf makes the pool block and its selector under the
 ; driver's owner; the bytes are copied and the holder's relocation proc told
 ; (BX = the old segment, DX = the selector, its DS its own, through
 ; PKG_DISP) with interrupts off, so nothing reads the block half-moved; then
@@ -843,7 +846,9 @@ mega_hiclaims:
                                 ; 50.2.1), and the copy below moves all of
                                 ; MC_PARA - a KB rounded down was a pool block
                                 ; the copy ran off the end of
-    call COLD_SEG:mega_claimhf  ; DX = a selector over a pool block
+    cwd                         ; DX = 0, AX being 64 at most: the driver's
+                                ; own (ES), one selector
+    call COLD_SEG:mega_claimf   ; DX = a selector over a pool block
     jc .n
     mov bx, [ss:si+MC_SEG]      ; BX = the old segment
     mov bp, [ss:si+MC_RLOC]     ; BP = the holder's proc

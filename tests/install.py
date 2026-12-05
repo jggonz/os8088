@@ -109,7 +109,9 @@ class Wizard(IW.Wizard):
 
 
 class CopyWatch:
-    """Observe the fullscreen activity and log pixels on the unfinished copy."""
+    """The fullscreen copy: the file widget's bar on the glass (SPEC.md
+    12.8.11 - INSTALL lends it the strip's top-right cell) and the log's
+    pixels changing on the work pane."""
 
     GLYPH = 8
     LOG_LEFT = IW.const("IN_LX")
@@ -118,33 +120,18 @@ class CopyWatch:
 
     def __init__(self, wizard):
         self.wizard = wizard
-        self.spin = None
-        self.samples = 0
-        self.dots = set()
+        self.bar = BarWatch(wizard.m)
+        self.logn = None
         self.logs = set()
 
     def sample(self):
         wz = self.wizard
-        spin = wz.byte("in_spin")
-        if spin == self.spin:
+        self.bar.sample()
+        logn = wz.mem("in_log", IW.LOGN * (IW.LOGC + 1))   # the kept lines
+        if logn == self.logn:
             return
-        self.spin = spin
-        self.samples += 1
+        self.logn = logn
         _, _, rows = wz.m.vram("cga")
-
-        # in_activity draws at the right of the footer. Its first eight cells
-        # say "Copying " and one of the following three contains the dot.
-        x = wz.word("in_screenx") + wz.word("in_screenw") - 12 * self.GLYPH
-        y = wz.word("in_screeny") + wz.word("in_screenh") - 13
-        band = rows[y:y + self.GLYPH]
-        dots = [
-            i for i in range(3)
-            if any(0 in r[x + (8 + i) * self.GLYPH:x + (9 + i) * self.GLYPH]
-                   for r in band)
-        ]
-        if len(dots) == 1 and any(0 in r[x:x + 7 * self.GLYPH] for r in band):
-            self.dots.add(dots[0])
-
         # The log is an opaque run on each row of the work pane. Sample
         # those runs rather than the box's border or the heading.
         x = wz.word("in_workx") + self.LOG_LEFT
@@ -159,11 +146,9 @@ class CopyWatch:
             self.logs.add(pixels)
 
     def verdict(self, what):
-        print("  COPY       %s: %d activity samples, dot positions %s, "
-              "%d distinct log draws" %
-              (what, self.samples, sorted(self.dots), len(self.logs)))
-        assert len(self.dots) >= 2, f"{what}: Copying indicator did not animate on-screen"
+        print("  COPY       %s: %d distinct log draws" % (what, len(self.logs)))
         assert len(self.logs) >= 2, f"{what}: copy log did not update on-screen"
+        self.bar.verdict(what)
 
 
 class BarWatch(object):

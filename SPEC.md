@@ -10476,7 +10476,7 @@ and `hb_ask` refuses a different adapter kind or memory size.
 (docs/plans/KERN-MEGA-PLAN.md 14.120). `font_init` runs in real mode before
 `mega_enter`, so the claim is made exactly as above - and then
 `mega_hiboot`, which already moves the icon store, copies it into a 1KB
-pool block under a selector of its own (`mega_hiclaimf`, tag `MEM_K_FONT`,
+pool block under a selector of its own (`mega_claimkf`, tag `MEM_K_FONT`,
 pinned in the pool and moved by its compactor like any block there), swaps
 `[font_seg]` with interrupts off and frees the low claim. Every use of the
 table is a segment-register load, so nothing else changes; a ROM pointer or
@@ -18540,7 +18540,9 @@ decoded, and what a write there reaches is a question about one machine's
 address decoding that nobody should have to answer to boot a desktop. So the
 whole of §9.9 sits behind **`[cpu_tier] != CPU_8086`** (§41.1) — `cpu_detect`
 has run since `kmain`'s first overlay call, long before `mouse_init` — and on
-the machine this project targets `mou_p2_init` is one compare and a `ret`.
+the machine this project targets `mou_p2_init` is one compare, a read of the
+ROM's model byte and a `ret`: the read is §9.9.10's, which sends the two IBM
+PS/2s that are 8086s (model byte FAh) down their own ROM's road instead.
 That is CLAUDE.md's "degrade by tier" in its literal form: the tier is a fact
 the code can test, not a guess about what a machine probably has.
 
@@ -18684,10 +18686,12 @@ What is deliberately **not** done:
   into a live one usually needs the machine reset before it speaks, and §9.4's
   cycle is a *power* cycle the aux port has no equivalent of. The probe runs
   once.
-- **No BIOS `int 15h AH=C2h`.** It is the other way to do this; it is absent
-  from most of the machines in `vm/` and wrong on several that have it, and it
-  would put a far call into an unknown ROM inside the path that moves the
-  pointer.
+- **No BIOS `int 15h AH=C2h`** on a machine with an 8042. It is the other
+  way to do this; it is absent from most of the machines in `vm/` and wrong on
+  several that have it, and it would put a far call into an unknown ROM inside
+  the path that moves the pointer. **The exception is the machine with no
+  8042 to drive** - the PS/2 Model 25 and 30 (8086), whose ROM is known by its
+  model byte and is the only road to the socket (§9.9.10).
 
 #### 9.9.6 `MOUDIAG=1`'s two rows — reading a failure on a machine with no debugger
 
@@ -18701,9 +18705,9 @@ never compiled in.
 So `MOUDIAG=1` (§9.4.6) grows two rows beside the four it already draws:
 
 ```
-tier . a9 ..   cmd ..  id ..  irq ....
+tier . aux ..  cmd ..  id ..  irq ....
 p2 .  b0 ..  ptr .  pkt ....  x ....
-sub .  pre ..  a8 ..  st ..  cm1 ..
+sub . pre .. pic .. st .. cm1 .. bio....
 ```
 
 | column | what it settles |
@@ -18723,6 +18727,7 @@ sub .  pre ..  a8 ..  st ..  cm1 ..
 | `pic` | **the master 8259's mask as the probe found it.** Bit 1 is IRQ1, whose handler is what takes a reply out from under the probe — `00` in that bit is the exposure, and the probe masks it for its own duration |
 | `st` | the status at the moment `.fail` was taken. IBF, OBF and AUXB in one byte, which is the fact no amount of reading the source can supply. `00` means `.fail` was never reached |
 | `cm1` | **the command byte as read** — the raw answer bits 1 and 5 are taken from, before the bank forces bits 4 and 5. On the fallback road it is re-stamped with the post-`0xA8` read |
+| `bio` | **the 8086 PS/2's ROM road** (§9.9.10), four digits: `[mou_p2bah]` then `[mou_p2bio]`. `0001` live; `0080` the equipment word says POST found no pointing device; `xx81`, `xx82`, `xx83` the `C205h`, `C207h`, `C200h` call set `CF` with AH = `xx`; `0000` not a Model 25 or 30 (every 8042 machine). On those two machines `tier` is `0` and every other column on this row is meaningless, and `pkt` moving is the ROM delivering packets |
 
 **`0xA8` is followed by a flush**, and that is one of this section's findings
 rather than housekeeping. The 8042 has one output buffer and enabling the auxiliary port is
@@ -18937,6 +18942,81 @@ ticks, is re-delivered through its own gate - `int 21h`, which is `kbm_isr`,
 or `int 74h`, which is `mou_p2_isr` or whoever owns IRQ12 (dropped if that is
 the ROM). §96.45.2.5 has the rest; `kern_big` and `kern_small` do not carry
 it, neither resetting the CPU on a BIOS call.
+
+#### 9.9.10 The 8086 PS/2s: no 8042, so the ROM's own road (`kern_big`)
+
+**The machines are the IBM PS/2 Model 25 and Model 30 (8086)**, model byte
+**FAh** at `F000:FFFE` - the MCGA machines of §39.35. They have a PS/2 mouse
+socket and **no 8042**: the keyboard and the pointing device are two serial
+interfaces in the system board's gate array (data at 67h and 68h, control and
+status at 66h, 69h and 6Ah), **both on IRQ1**. The ROM's int 09h reads
+whichever interface raised it, copies the byte into a software latch at 60h,
+and hands a keyboard byte to the keyboard code and a complete pointing-device
+packet to the handler `int 15h C207h` names (IBM's Model 25 Technical
+Reference; 86Box's `kbc_ps2_m25.c` is written from it). Port 64h is not
+decoded and there is no IRQ12, no slave 8259 and no int 74h.
+
+So §9.9.1's probe cannot be the road, and before this section the machine got
+**no PS/2 mouse at all**: it is a `CPU_8086`, so §9.9.2's tier gate returned
+before a question was asked (`[mou_p2st]` = 0) - the owner's Model 30, four
+mice, none found. The tier gate is right and stays: on these machines it
+sends `mou_p2_init` to **`mou_p2bi`** instead, which asks the one fact that
+names them and then uses the interface their own ROM provides:
+
+1. **`F000:FFFE` = FAh**, or nothing at all happens - a clone XT's ROM is
+   never handed a `C2xx` call (§9.7.2's Pravetz `retf 2` is the kind of thing
+   an unknown ROM does with one).
+2. **`int 11h` bit 2** - the ROM's POST found a pointing device. On these
+   two ROMs that bit is exactly that (on a 5150 or an XT it is planar RAM,
+   which is why step 1 comes first), and without it step 3 costs the ROM's
+   own timeout to learn the same thing - on 86Box's Model 30 with nothing
+   plugged in, **21.27 s to the desktop against 21.03 s** with the gate
+   (sampled every 250 ms, so roughly a quarter of a second of every
+   mouseless boot). A mouse plugged in after power-on is
+   the case this gives up, and POST would not have reset it either.
+3. **`C205h` BH=3** - initialise for three-byte packets, which resets the
+   device. `CF` set means no device answered: the BIOS's own timeouts, at
+   boot, with IRQ1 live (its waits are interrupt-driven).
+4. **`C207h` ES:BX = `KERNEL_SEG:mou_p2_cb`** - the handler.
+5. **`C200h` BH=1** - enable.
+
+`[mou_p2bio]` says how far it got: 0 not this machine, 1 live, 2 retired, 80h
+no pointing device at POST, 81h to 83h the call (3, 4, 5) that set `CF`, with
+that call's AH in `[mou_p2bah]` (86Box's Model 30 with nothing plugged in:
+81h, AH = 03h, *interface error*). Both bytes are below §9.4.4's published span, beside
+`[mou_p2old]`.
+
+**`[mou_p2]` stays 0 on this road, and that is the design, not an
+omission.** Every reader of `[mou_p2]` - `kbm_isr`'s aux filter (§9.6.6),
+`mou_p2_off`'s 8042 teardown, `HIBER.DRV`'s re-arm (§96.45.2.2) - writes or
+reads port 64h, and this machine has none. So the BIOS route has a byte of
+its own and every 8042 path stays exactly as unreachable here as it was.
+`[mou_p2st]` stays 0 too, because `mouse_unhook` reads its 8 as "int 74h's
+vector is owed back".
+
+**`mou_p2_cb` is far-called by the ROM** with four words pushed, in order:
+the status (the packet's byte 0), X, Y and 0, popped by the caller. It stages
+bytes 0 and 1 where §9.9.3's decoder keeps them and hands it Y as the last
+byte, so **the packet goes through `mou_p2_byte` and `mou_apply` unchanged** -
+the overflow drop, the inverted Y, row `MOU_P2ROW` in §9.9.4's contest. It
+runs `cli` (a ROM may call it with IF set; SeaBIOS does) and on
+`MOUPRIV`'s private stack (§9.10), since it is below the ROM's int 09h frame
+on whatever stack IRQ1 interrupted.
+
+**Retiring it is `C200h` BH=0** from `mou_p2_off` - when a serial mouse wins
+the contest and from `mouse_unhook` - so the ROM never calls a handler in
+`KERNEL_SEG` after a Restart or across a DOS program (§96). `HIBER.DRV`'s
+wake repeats steps 3 to 5 where the image's `[mou_p2bio]` is 1, because the
+DOS program may have named a handler of its own. kern_mega carries none of
+it: its floor is a 286.
+
+**Cost**: ~100 bytes of `.text` (the handler and the retirement) and 2 of
+`.bss`, resident, on kern_big and kern_emu; 77 bytes of `.ovl`; the re-arm is
+`HIBER.DRV`'s. **Not done: the wheel** - this road asks the ROM for
+three-byte packets and never knocks (§9.9.8). **And not needed: `kbm_isr`'s
+peek of 60h**, which on these machines would read the ROM's latch rather than
+a device - the Model 30's ROM advertises `int 15h AH=4Fh` (86Box, its IBM ROM:
+`[kbm_ivec]` = 54h), so §9.7.2's road is the one it takes.
 
 ### 9.10 Both mouse ISRs run on a stack of THEIR OWN, not the interrupted task's
 
@@ -21147,6 +21227,10 @@ entire screen and reports "covered" to everyone beneath it.
   under the held lock). A hidden window reserves the display and its full
   geometry without painting. The loader's normal show performs the first
   paint after registering the instance. Re-entering with the same window is CF=0 no-op.
+  **AL=2 (`FS_FPG`) enters the same way and lends the bar's top-right cell
+  to the file widget** (§12.8.11): a window that leaves that cell blank lets
+  the progress bar show over it, where every other fullscreen window
+  refuses it. The AL an entry passed is kept in `[wm_fsfpg]` (byte, .bss).
 - **Exit** (AL=0, BX = win ptr): `[wm_fs]` zero → CF=0 no-op. `[wm_fs]`
   non-zero and ≠ BX → **CF=1, nothing changes** — the screen is somebody
   else's and is not yours to put down. Else restore the saved geometry into
@@ -24402,9 +24486,11 @@ screen, so that refusal fires for nothing in practice.
 **`wm_su_kb` could not even ask for the right size.** `mul` answers in `DX:AX`
 and the plane multiply threw `DX` away, so a maximised window on VGA —
 135,432 bytes — truncated to a **5KB claim that `gfx_save` then wrote 132KB
-into**. It refuses over a segment now rather than wrapping, which is the true
-bound either way: `gfx_save` advances a 16-bit `DI` inside one segment, so a
-rect needing more than 64KB cannot be banked however large the claim is.
+into**. It refused over a segment after that rather than wrapping, on the
+reasoning that `gfx_save` advances a 16-bit `DI` inside one segment, so a rect
+needing more than 64KB cannot be banked however large the claim is. **That
+bound was the primitive's and not the cache's, and §11.96.19 removed it**: a
+rect can be saved as several rects, each in a 64KB window of one claim.
 
 **And `wm_su_ck` tests `WF_SAVEU` as well as the window and the rect**, so the
 promise is checked at the *restore* and not only at the take. In shipped code
@@ -26163,9 +26249,10 @@ fragment of it"*:
 - **`wm_su_flay` lays the fragments out ONCE** into `wm_su_ftab`, from the
   content rect and the four extents clamped left-then-right and top-then-bottom
   into what the one before left. `wm_su_take` (its sizing through `wm_su_scrset`,
-  which was `wm_su_kb` until size pass 9 folded it in) and `wm_su_try` then
-  walk that table in index order, so the claim's size, the offsets written into
-  it and the offsets read back out cannot disagree.
+  which was `wm_su_kb` until size pass 9 folded it in; through `wm_su_band`
+  since §11.96.19) and `wm_su_try` then walk that table in index order, so the
+  claim's size, the offsets written into it and the offsets read back out
+  cannot disagree.
 - **With no extents at all, fragment 0 is the WHOLE content and 1..3 are
   empty**, so a window that never named a band takes exactly the path it always
   did — which is what makes the whole change provable against `REDRAWFULL` on a
@@ -26180,6 +26267,9 @@ fragment of it"*:
   sized for the tallest fragment serves them all. Derived inside `wm_su_edge`
   as "past this rect's image" it was the same address while there was one
   fragment, and lands inside the next one's pixels when there are four.
+  **Superseded by §11.96.19**: each BAND carries its own scratch, past its own
+  image, written into `[wm_su_scr]` by the walk that places it — the hazard
+  this bullet describes cannot recur, because nothing derives the address.
 - **`wm_su_edge` patches at `[wm_su_fbase]`, not at `WSU_IMG`** — which is the
   first fragment's base and nobody else's. This one had two symptoms at once
   and they looked unrelated: the left band's own overhang column came back
@@ -27612,6 +27702,104 @@ first draft of this section got wrong:
   cache that died. That was a harness fault, and it produced the "3 of 7" and
   "4 of 7" figures this section originally reported as kernel behaviour. With
   the raise proven through `wm_zord` it banks 6 of 7.
+
+#### 11.96.19 There is no 64KB ceiling: a cache is laid out in BANDS
+
+**Reported while looking at why some applications draw slowly:** *"one
+save-under cache claim tops out at 64,512 bytes."* It did. `wm_su_take`
+refused any layout past `0xFC00` bytes, and the reason given (§11.96.2) was
+`gfx_save`'s: the primitive advances a 16-bit `DI` inside ONE segment, so a
+buffer is a segment's worth at most. What that refused is the windows the
+cache exists for — a Disk window maximised on a VGA is ~135KB at four planes,
+a 628×400 TexPad window 123KB, any sizeable window on a VESA desktop (§120)
+far more — and they were redrawn whole on every reveal, which is the 1,026 ms
+§11.96 opens with. Packages worked round it by declaring one plane
+(§11.96.17) where they could; the ones that could not had no cache at all.
+
+**The bound was the primitive's, not the cache's**: a rect can be saved as
+several rects. So `wm_su_band` walks each fragment (§11.96.11.1) in row
+**bands**, and each band is an ordinary `gfx_save` buffer of its own:
+
+| | |
+|---|---|
+| a band | rows of ONE fragment: its image (`rows × bytes-a-row × depth`, the same arithmetic `gfx_save` writes), then §11.96.2's two edge-scratch columns for **its own** rows (`2 × rows × depth`) |
+| where it goes | back to back in a **64KB window** of the claim, the first starting at `WSU_IMG`, just past the header — and **never across the end of a window**: a band is cut to the rows that fit what is left, and the rest start the next window at byte 0 |
+| a window | the claim's segment + `1000h` paragraphs per window (`wm_su_bes`). On kern_mega in protected mode the claim is a RUN of LDT selectors whichever heap it came from (below), so a window is its first selector + 8 per window - `OSAPI_MEM_HUGE`'s step (§50.3.5). One LDT entry per window past the first, freed with the claim |
+| its size | 64KB a window before the last, plus the last's bytes rounded up to a KB; asked for exactly that |
+
+The primitives, the sub-rect restore (§5.8) and the edge merge learned
+nothing: each sees one plain buffer laid out for one rect, which is what each
+already took. `wm_su_try` sets `wm_su_x1..y2` to the **band** rather than the
+fragment, so §11.96.15's pieces, §11.96.6's sub-rect and §11.96.14's display
+clip intersect against the band and skip the bands they miss — a restore of
+the top strip of a maximised window touches the one band holding it. `wm_su_take`
+sizes the layout by running the same walk with no segment (`[wm_su_cseg]` =
+0), so the claim's size, the offsets written into it and the offsets read
+back cannot disagree — §11.96.11.1's rule, kept.
+
+**A cache that fits one window is one band per fragment**, at the offsets it
+always had, with one difference: the edge scratch follows each fragment's own
+image instead of sitting past all four (§11.96.11.1's bullet, superseded).
+That costs `2 × depth` bytes per row of every fragment but the tallest - a
+few hundred bytes of heap on a cache of several fragments, none on a cache of
+one - and it buys a scratch address nothing has to derive.
+
+**What a big cache costs is memory, and the heap already prices it.** The
+claim is `MEM_P_WSAVE` like every raise cache (§50.6), counted as free by
+`mem_avail` and shed the moment anything else needs the room, so a maximised
+VGA window's ~135KB on a 640KB machine is memory nothing else was using. A
+claim the heap cannot meet is refused after the compaction `mem_claim` runs
+first (§66.4) — the path a 63KB cache already took — and the window draws
+as it did before.
+
+**On kern_mega a cache goes ABOVE 1MB first, at any size, and to the
+conventional heap only when the pool refuses - and either way it is the
+HUGE claim.** There is no claimer of the cache's own. `wm_su_take` calls
+`mem_claim` as every raise cache always has, and `mem_claim_x`'s kern_mega
+arm (every kernel tag since §50.6.14; KERN-MEGA-PLAN item 84's list until
+then) asks the pool's one claim, `mega_claimf`, through the kernel's
+spelling `mega_claimkf`: the owner the kernel (`MX_KOWN`), the tag's purge
+level as its rank in the pool's shed, and the tag kept - `MX_FPURGE` with
+the tag in `MX_AUX` (§107's rule), so `mx_shedf` takes it back like any
+cache above 1MB, after `mem_pg_forget` has cleared `wm_su_segs`. Past 64KB
+it is a RUN, one selector per 64KB at a step of 8, the last ending at the
+claim's end, and `MX_FHUGE`, so `mx_unsel` frees every selector with the
+block however it goes; 64KB and less it is one selector and not
+`MX_FHUGE` - the block the kernel's pool claims always were, so their
+regrow (`mega_kregrowf`'s one-selector arm) is untouched. When the pool
+refuses (no room after its own shed, no run of LDT entries) the claim is
+conventional, and past 64KB `mega_hugec` - `OSAPI_MEM_HUGE`'s own
+conventional arm - makes it a run too, freed and rebased with the claim
+(`mega_mpfreef`, `mega_mpmovef`); no run of LDT entries free, and the claim
+goes back and the window draws. So `wm_su_bes` knows one shape: a step of 8
+in protected mode, `1000h` paragraphs in real mode.
+
+The same entry is the read-ahead store's door (`dsk_rah_wanthi`) and
+`mega_hiboot`'s, so `mega_hiclaimf` - the kernel's one-selector pool claim,
+a claimer of its own beside the huge one - is gone. That was the first step
+to one claim on kern_mega with conventional-only as its parameter; §50.6.14
+took the rest: every pool claim is `mega_claimf`, and every kernel claim the
+pool's first.
+
+**Cost, measured as routine spans (`tools/os88rdiff.py kernel`): `.text`
++36 on kern_big, +48 on kern_small, +48 on kern_mega**, all resident - the
+walk, `wm_su_b0`, `wm_su_band`, `wm_su_bes` and one more cell, against
+`wm_su_bytes`, `wm_su_scrset` and the two fragment loops they replace.
+kern_mega's `.text` is kern_big's plus `wm_su_bes`'s step; above 1MB, where
+kern_mega spends no conventional byte, `.cold` is +94 (`mega_hugekf` as it was then, the
+arm's conventional run and its callers' KB) and `.mega` -112 (`mega_hiclaim`
+gone). Two of those bytes keep every routine after them at its parity on a
+286's 16-bit bus: a three-byte `mov bx, 0` in the arm and a `nop` where
+`mega_hiclaim` was (`tools/os88rdiff.py`). kern_small's extra is that the routines it
+lost were smaller there (no depth multiply) while the band walk is nearly
+the same size.
+`tests/bigsave.py` is the row: a maximised Disk window on MartyPC's VGA,
+banked as three windows of one claim, restored byte-identical across the
+window boundary, and each window's bytes poisoned to prove the restore reads
+the window it was written to. Its kern_mega ports ask where the cache went:
+`mega-bigsave` (16MB) wants the POOL and `mega-bigsave-1m` (no pool) the
+conventional heap; each checks the run selector by selector and closes the
+window to see the claim and every selector of the run freed.
 
 ### 11.97 A window below does not draw chrome where something above will cover it
 
@@ -30825,6 +31013,39 @@ calls it needs Wire level 7 (§92.2). The adoption survey, site by site, is
 docs/plans/FS-OP-ADOPTION.md, and the cost is
 docs/reports/TOAST-QUEUE-OP-PROGRESS-COST-2026-10-31.md: kern_big pays
 §12.8.8 and §12.8.9 together at about 240 bytes, kern_small 6.
+
+#### 12.8.11 A fullscreen window can LEND the widget its cell
+
+`fpg_arm` refuses under a visible fullscreen window (`wm_fs_vis`): the bar is
+not on the glass, the pixels are the app's, and nothing would take the
+widget away again — `menu_draw_bar` draws nothing there (§11.2). That was
+right for a game and wrong for INSTALL, whose whole fullscreen face exists to
+be watched through a copy of minutes: the main-line rework that made it
+fullscreen (§117.11.2) took away the one thing that said *how far*, and put
+an animated "Copying" in its place, which says only *still going*.
+
+So a fullscreen window can **opt in**: `OSAPI_FULLSCREEN` with AL = 2
+(`FS_FPG`) enters exactly as AL = 1 does and records the 2 in
+`[wm_fsfpg]`. The window promises to keep the widget's cell blank — the
+`FPG_W` pixels left of `[vid_clk_hx]`, rows 0 to `MBAR_H` - 2, in the bar's
+ground — and the kernel then treats that cell as the bar's:
+
+- **`fpg_arm`** refuses under a fullscreen window only when `[wm_fsfpg]` is
+  not `FS_FPG`;
+- **`fpg_show`** paints the widget itself: `menu_draw_bar` returned without
+  drawing, so the overdraw arm that would otherwise have put it back never
+  ran, and `[menu_bovr]` (which is 1 under any fullscreen window) is not
+  allowed to say it did;
+- **the teardown** fills the bed back with the bar's ground (`thm_bg`) where
+  it would have handed the cells to `menu_draw_bar`, which has no bar to give
+  them to.
+
+Stepping, parking (§12.8.9), the toast's precedence (§12.8.7) and the
+cursor's debt (§12.8.4) are unchanged: they draw through `fpg_bare` and know
+nothing of what is under the cell. An older kernel reads AL = 2 as AL = 1 —
+the window is fullscreen and the widget is refused — so a package asks for
+the lend unconditionally. Cost: about 36 bytes of `.text` and one of `.bss`
+on each kernel.
 
 ### 12.9 The bar is one composition, and only what changed is drawn
 
@@ -45521,7 +45742,7 @@ restored), and DISKOPS.DRV from the claim to the mount's end, and from an
 unmount's first read to the free.
 
 **On kern_mega in protected mode the table is ABOVE 1MB** (docs/plans/
-KERN-MEGA-PLAN.md 14.121): `MEM_K_IMG` is on `mem_hitag`'s list and the mount
+KERN-MEGA-PLAN.md 14.121): `MEM_K_IMG` is a kernel tag (§50.6.14) and the mount
 claims through `mem_claim_x`, whose kern_mega arm takes a pool block under a
 selector of its own - every use of the table is a segment load, and a
 selector below or above 1MB reads the same. Nothing moves a pool block's
@@ -64039,7 +64260,7 @@ package hands over is copied in whole and two bytes of it fixed up.
 - **On kern_mega it lives ABOVE 1MB** (docs/plans/KERN-MEGA-PLAN.md 14.121):
   the boot overlay reads SYSTEM.CFG into it in real mode, before the switch,
   and `mega_hiboot` then moves it into a pool block of its size and frees
-  the low claim; `MEM_K_SC` is on `mem_hitag`'s list, so a table made after
+  the low claim; `MEM_K_SC` is a kernel tag (§50.6.14), so a table made after
   the switch is claimed there, and `mem_regrow` resizes it in the pool
   (`mega_kregrowf`, the selector kept). Every use is a segment load.
 
@@ -105786,8 +106007,8 @@ elsewhere: correct, but it could hold 128KB to find 32KB and refuse on a
 machine that had the room the whole time.
 
 **On kern_mega in protected mode, an `OS88_HIGHMEM` package's claim of 64KB or
-less WITH A HEAD is a POOL block** (KERN-MEGA-PLAN 14.160), where `mega_claimhf`
-puts its plain claims: `mega_claimdf` hands `mx_alloc` the head, which places
+less WITH A HEAD is a POOL block** (KERN-MEGA-PLAN 14.160), where `mega_claimf`
+puts its plain claims: its `MCL_DMA` shape (§50.6.14) hands `mx_alloc` the head, which places
 the block FROM THE POOL'S FLOOR UP (§50.6.10's one exception, KERN-MEGA-PLAN
 14.166) - a candidate whose head would straddle goes UP to the next page's
 floor - and the block is all below 16MB because the pool is
@@ -105861,7 +106082,7 @@ consecutive LDT selectors (owner's answers 6 and 7, docs/plans/KERN-MEGA-PLAN.md
 14.1 - an addition, not a break, so nothing built before changes).
 
 On kern_mega in protected mode, for a package whose header says
-`OS88_HIGHMEM` (its claims may be selectors), `mega_hugef` takes ONE pool
+`OS88_HIGHMEM` (its claims may be selectors), `mega_claimf` (`MCL_RUN`, §50.6.14) takes ONE pool
 block of the whole size and fills a run of free LDT entries over it: entry i
 has base = the block's + i x 64KB and limit 64KB - 1, the last one's limit
 being the claim's own end, so a program that walks past its claim faults
@@ -106235,7 +106456,7 @@ from the top either way.
 
 **On kern_mega it offers the pool first, as the KB doors do.** An
 `OS88_HIGHMEM` package's claim of 64KB or less with no DMA head goes to
-`mega_claimhf` above 1MB where it can, granted as the KB that covers it - the
+`mega_claimf` (§50.6.14) above 1MB where it can, granted as the KB that covers it - the
 pool counts in KB, and conventional memory is what the granule is for - and a
 regrow of a pool block goes to `OSAPI_MEM_REGROW`'s own arm. Every claim the
 pool declines takes the paragraph door, so the arm only adds the pool and
@@ -107469,18 +107690,21 @@ changed is only which of the two happens first.
 #### 50.6.8 kern_mega: a cache ABOVE 1MB is purgeable too (KERN-MEGA-MEMORY-PLAN MC1)
 
 On kern_mega the kernel's caches go to the extended pool when it has room
-(`mem_hitag`'s list, docs/plans/KERN-MEGA-PLAN.md item 84; the directory
+(every kernel claim since §50.6.14 - `mem_hitag`'s list, docs/plans/KERN-MEGA-PLAN.md item 84, until then; the directory
 read-ahead store, item 32). A pool block has no `mem_tab` record, so until
 this section none of them was ever shed: a program's claim could be refused
 with caches standing that kern_big would have dropped, and the Task Manager
 billed them to System. Now the pool follows §50.6.4 exactly:
 
-- **The tag is kept.** `mega_hiclaimf` takes the claim's tag in BX (every
-  caller passes one: `mem_claim_x`'s kern_mega arm, `mega_hiboot`'s icon
-  store, `dsk_rah_wanthi`'s read-ahead store as `MEM_P_DIRW`). A purgeable tag
+- **The tag is kept.** `mega_claimkf`, the kernel's spelling of the pool's
+  one claim (§50.6.14; `mega_hugekf` in §11.96.19, `mega_hiclaimf` before
+  that), takes the claim's tag in BX (every caller passes
+  one: `mem_claim_x`'s kern_mega arm, `mega_hiboot`'s icon store,
+  `dsk_rah_wanthi`'s read-ahead store as `MEM_P_DIRW`). A purgeable tag
   marks the `mx_tab` entry `MX_FPURGE` with the tag in `MX_AUX`, a word added
-  to the record (`MX_BLKSZ` 8 -> 10: +192 bytes of `.lowbss`). The block's one
-  selector is its `MX_SEL`, so `mx_free` gives both back.
+  to the record (`MX_BLKSZ` 8 -> 10: +192 bytes of `.lowbss`). The block's
+  selector - the first of its run past 64KB - is its `MX_SEL`, so `mx_free`
+  gives them all back.
 - **The shed.** `mx_alloc`'s two refusals - no run, and no free entry - call
   `mx_shedf` (`.cold`) after the compaction they already try: the cheapest
   `MX_FPURGE` block strictly below the claimant's rank (`mem_rank_bh`, the
@@ -108289,6 +108513,126 @@ moved up, the image 5, and LOW's 12 are bss. `.cold` is 21,136 now, the last
 byte of its paragraph. Every other kernel: every routine the same.
 `tests/unit/t_hotpar.py`: the shift in front of `dsk_xfer` is even, and the
 parity pad 50.6.13.1 had taken out stays out.
+
+#### 50.6.14 kern_mega: ONE claim body, and a conventional door for what must be below 1MB
+
+**The goal** (the owner, 2026-12-05): *one memory claiming function on
+kern_mega, taking an "only give me conventional RAM" parameter as a fallback
+for the very few things that really do need conventional memory.* Until this
+section kern_mega had a pool claimer per caller - `mega_claimhf` (a
+program's claim of 64KB or less), `mega_claimdf` (the same with a DMA head),
+`mega_hugef` (`OSAPI_MEM_HUGE`), `mega_hugekf` (the kernel's caches),
+`mega_hiclaim2` (a module's code pair) and the pair `mega_imghif` and
+`mega_imghuge` each made for an image - six bodies that each took the
+schedule lock, called `mx_alloc`, made selectors and set flags their own way.
+And the kernel's own claims went ABOVE 1MB only from a list (`mem_hitag`):
+anything not on it was conventional whether it needed to be or not.
+
+**`mega_claimf` is the pool's one claim** (`.cold`, far). In: AX = KB
+(1..65535); DH = the OWNER - 0 for the caller ES names (`mega_ownerf`: an
+`OS88_HIGHMEM` package's 0A0h | slot, an `OS88_DRV_HICLAIM` driver's
+0C0h | row; anything else refused) or that owner byte itself (`MX_KOWN`,
+`MX_KDRV`, 80h | slot for a region); DL = the SHAPE; BX = the ask - a
+caller's window step (8000h, 4000h) for an ES owner, the claim's `MEM_*` tag
+for `MX_KOWN` (its shed rank, and a purgeable one kept in `MX_AUX` with
+`MX_FPURGE`, §50.6.8), 0 otherwise; CX = the shape's operand. Out: CF = 0
+and DX = the selector; CF = 1 nothing taken. Every other register is kept.
+
+| DL | the shape | DX | who asks |
+|---|---|---|---|
+| 0 | one selector over the block, up to 64KB; past 64KB a run, `MX_FHUGE` - for a named owner only (an ES owner's plain claim is 64KB at most) | the selector, or the run's first | `OSAPI_MEM_P` (0, ES), `mega_hiclaims` (a driver), every kernel claim (`MX_KOWN`) |
+| `MCL_RUN` (1) | a run of 64KB windows at BX's step, `MX_FHUGE` at any size (`MX_FH32`, `MX_FH16` for the 32KB and 16KB steps, BX = 0 back when one was asked) | the run's first | `OSAPI_MEM_HUGE` |
+| `MCL_CODE` (2) | a code/data PAIR over the block's first CX + 1 bytes; `MX_SEL` stays 0, the pair being its holder's to free | the DATA half (the code half is DX - 8) | a module (`mega_modhif`), a program's region or a driver's image (`mega_imghif`, and `mega_pkghif`'s keep over 64KB, through their shared `mega_imgpair`) |
+| `MCL_DMA` (4) | as 0, with a head of CX KB (1..64) inside one 64KB page, born pinned (`MX_FDMA`) | the selector | `OSAPI_MEM_P`'s `MEMP_DMAPOOL` - a program's, never a driver's |
+
+The ES owner's rules are the ones `mega_claimhf` and `mega_hugef` had, so no
+program sees a difference: `OS88_HIGHMEM` (or `OS88_DRV_HICLAIM`) is still
+the program's own statement that its claims may be selectors above 1MB,
+`MEMP_CONV` still keeps a claim conventional (§50.3.7), and a program
+without the bit is conventional throughout - its own "conventional only",
+said once in its header. `mega_claimkf` is the kernel's spelling (DH =
+`MX_KOWN`, DL = 0) and falls into the body; `mega_ldt_alloc2f` is the pair's
+far door into `.mega`.
+
+What is NOT a claim and stays as it is: a block MOVED rather than claimed -
+`mega_claimregrowf`'s new block, `mega_drvup` taking a lent driver back up -
+the bridge's pool piece (`mega_hugebf`, whose run continues into a
+conventional piece and so cannot be made by itself), and the two raw
+reservations nothing addresses through a selector: the DOS trip's park and
+arena (`mega_dosclaimf`) and the huge read's seam fallback
+(`dskw_hzseam`). Each calls `mx_alloc` directly.
+
+**The kernel's claims go ABOVE 1MB by default.** `mem_claim_x`'s
+protected-mode arm takes the pool for every claim whose BX is a KERNEL tag
+(BH >= `MEM_PG_MIN`: the `MEM_P_*` cache levels and `MEM_K_*`'s FFh),
+conventional only when the pool refuses - and past 64KB still a run there
+(`mega_hugec`, §11.96.19). An owner word (an instance slot, a caller's
+segment) is not a tag and stays conventional, as it always was; the paragraph
+door `mem_claimp_x` asks the same arm. `mem_free_x` and `mem_regrow` answer a
+pool selector under any kernel tag, where they answered `mem_hitag`'s list.
+`mem_hitag` is deleted: the list it was is now the default, and the census
+that wrote it (KERN-MEGA-PLAN item 84) is inverted into a list of the claims
+that must stay below 1MB, each saying why at its site:
+
+| door | the claims | why conventional |
+|---|---|---|
+| `mem_claim_lo_x`, `mem_claimp_lo_x`, `mmf_mem_claim_lo` (new: the arm skipped) | `MEM_K_CLONE`, `MEM_K_CMPR` (`clo_kpara`: the module's arithmetic is on the REAL paragraph, and a pool claim was given back and refused), `MEM_K_MOD`'s four-track buffer (DMA-page arithmetic), `MEM_K_HIB` (HIBER.DRV's four claims: the 32KB bounce is page-safe by contract, and the resume's and the DOS trip's lists cross a switch to real mode - kept below 1MB as they always were, not audited one by one), `MEM_K_DRV` (`mega_drvlow`: a driver brought DOWN), `MEM_K_SEAM` (conventional first by design: the BIOS reads straight in; its own fallback is the pool), `MEM_P_DIRW`'s claim at the mount (the store goes up through `dsk_rah_wanthi`, which takes its landing with it) | as each says |
+| `mem_claim_hi_x`, `mem_claimp_hi_x` (top-down) | images that are or may become a CS in real mode: a driver, a program's region, a module before `mod_hi` copies it up, the option-ROM font copy, the descriptor tables | a real-mode CS |
+| `mem_claimp_dma_x`, `MEMP_CONV` with a head | the read-ahead's landing (`MEM_P_RAHB`), the copy engine's page-safe buffer, a driver's DMA ring | the 8237 or a reflected `int 13h` writes it |
+| `mmf_mem_claim_own` | the conventional half of a program's `OSAPI_MEM_HUGE` | the pool refused it |
+
+On kern_big, kern_small and kern_mega in real mode the three new doors ARE
+the old ones (`equ`), so no other kernel changes a byte.
+
+**Freeing a pair, and a double free removed.** `mega_hifreef` frees the
+block (`mx_free`, whose `mx_unsel` gives back `MX_SEL`'s selectors) and then
+BOTH halves of a pair - `MX_SEL` is 0 for one. It used to free the selector
+it was handed a second time after `mx_unsel` had freed it, which since
+§11.96.19 named an entry another task could have been given in between.
+
+**Cost, measured as routine spans (`tools/os88rdiff.py kernel`):** kern_big
+and kern_small byte-identical. kern_mega `.text` +0, `.cold` -88 and `.mega`
+-52 (-64 with the alignment after `fsx_rupf`): `mega_claimf` and its
+spelling are 289 bytes where `mega_hugef`, `mega_hugekf`, `mega_claimhf` and
+`mega_claimdf` were 331, `mem_hitag`'s 63 are gone, and `mega_hiclaim2`'s 52
+paid for the pair's door and `mega_modhif`'s own KB. All of it is above 1MB
+once the switch has run, so not a conventional byte either way. Two bytes
+are parity: a `nop` where `mem_hitag` stood, and `osapi_mem_p`'s `cwd` for an
+`xor dx, dx`, so every `.cold` and `.mega` routine after them keeps its
+shift even on a 286's 16-bit bus; and `dws_commit`'s `jz .none` is `short`
+by name, its target an `equ` exactly 126 bytes on that NASM's passes once
+settled long with nothing between having moved.
+
+**Merged with kern_mega size pass 3** (docs/plans/completed/msp3/elmerge.md),
+which had rewritten the same routines, so the body above lives in that
+pass's code rather than beside it. `mega_claimf` takes the pass's forms
+(`push word MEGA_SEL_LDTD`, `[bp+n]` without an `ss:`); `mega_hugebf` keeps
+the pass's shared `.noc` and ends at `mega_claimf.o6`. The pass had folded
+`mega_imghuge` into `mega_pkghif` (a keep over 64KB, through `mega_imghif`'s
+frame), so the two image doors now share ONE helper, `mega_imgpair`, that
+asks `mega_claimf`'s `MCL_CODE`; `mega_modhif` asks it itself. The init
+tail's moves (`mega_hiboot`'s `.one` and `mega_hiclaims`, `megainit.inc`)
+ask `mega_claimkf` and `mega_claimf`, as `mem_hicaches_f` and `mem_hiclaims`
+did on the other side, and the tail still fits the park's scratch exactly.
+`mem_hipool` stays as the one question `mem_free_x` and `mem_regrow` ask,
+now "a pool selector under a kernel TAG". `mega_hifreef` (the pass made the
+door the body) carries the double-free fix. The parity bytes above were that
+tree's: in this one the `nop`s and `mov bx, 0` are gone, and the hot
+`.cold` routines (`dsk_xfer`, `dsk_runcap`, `dsk_next_clus_x`) sit at an
+even shift against the pass's tip by `COLDCALL` at the two `.cold` calls of
+`mega_claimkf` and a shorter KB in `dsk_rah_wanthi` (sectors halved, not
+bytes shifted) - bytes saved rather than a pad spent.
+
+**The rows.** `megakclaim` (Bochs, 16MB) stops the guest at
+`asc_use_x.claimed` - the association cache's claim, made at B:'s mount by
+the icon harvest and never on the old list - and requires its selector's
+base above 1MB, then the Disk window open; red with the arm restricted to
+cache levels. `megakclaim1m` is the same at 1MB, where it is conventional.
+The shapes are every pool claim's rows: `megahuge` and `mega-bigsave`
+(`MCL_RUN` and the kernel's run), `megashed` and `megamodcache` (a module's
+pair, shed and kept), `mega-pkgmax` and the `OS88_HIGH` packages' rows (a
+region's pair), `mega-dosxmsq`, `x3mega` and the `OS88_HIGHMEM` ports (a
+program's one selector and its DMA head).
 
 ## 51. driver.inc — loadable drivers
 
@@ -241664,11 +242008,25 @@ The fullscreen sheet spans the live viewport. The left rail shows the
 physical-aspect-correct illustration and the current installation stage.
 The work area groups the page heading, available choices and contextual
 help. The bottom actions and their hit rectangles track the live bounds.
-The package embeds the os8088 wordmark and uses the active 8×8 glyphs to
-compose one opaque proportional band per enlarged line. Heading/body heights
-are 12/8 pixels on CGA, 16/12 on Hercules and EGA, and 24/16 on VGA and
-VESA. Driver names, detection and startup settings share column stops. The 200-line
+The title strip names the product as plain text, `os8088 Setup` in one
+opaque 8×8 run (no wordmark bitmap: four aspect cuts of it were 616 bytes for
+six letters). The page heading is the active 8×8 glyphs at exactly 2×2, on
+their fixed 16-pixel cells, composed in package RAM and put down as one
+opaque band (`setup-type.inc`); body text, choices and the copy log are the
+native 8×8 grid on every display. CGA's 200 lines keep an 8×8 heading too, as
+does a heading wider than the work pane - a fallback, never a smaller scale.
+(The first fullscreen face scaled body text 1.5× wide and headings 2× wide by
+up to 3× tall, from glyphs trimmed to their ink: 805 bytes, and the
+fractional, non-square scales are what made it look rough. At 2×2 the body
+cannot fit - the 432-pixel pane of a 640-wide screen holds 27 cells, and 56
+of the installer's 134 lines are longer.) Driver names, detection and
+startup settings share the fixed font's column stops. The 200-line
 layout keeps the complete page, help and actions on-screen.
+
+The rail lists the stages the run can reach: Source, Destination, Review,
+Copy and Finish, with Drivers between Destination and Review only when a
+`SETUP` boot offers that page (§117.11.3) - so never in the standard
+edition, which leaves the label out at build time (§117.11.6).
 
 The illustration has separate 4:3 CRT cuts for CGA (640×200), Hercules
 (720×348) and EGA (640×350), and square-pixel cuts for VGA and VESA.
@@ -241682,7 +242040,11 @@ cut on square-pixel VESA displays.
 N/P select a row, B goes back, and Enter takes the default action. Cursor
 keys also work when the OS passes them to the application. T or a click
 cycles a driver choice. Escape activates Cancel, Close or Skip as shown.
-Copy-log callbacks advance the activity indicator during real transfers.
+The title strip carries only `os8088 Setup` at its left: the edition and
+build sit at the footer's right, and the rest of the strip is the file
+widget's, lent with `OSAPI_FULLSCREEN` AL = `FS_FPG` (§12.8.11) - so a copy
+shows the bar's real progress where the desktop shows it, in place of the
+animated *Copying* the first fullscreen face drew there.
 
 #### 117.11.3 Driver selection
 
@@ -241765,6 +242127,37 @@ exclusions. It merges the selected disk at the installed volume's root.
 A later disk can replace a same-name application file. The verb returns
 HDG_DONE on success or HDG_FAIL with a caption for Retry or Skip. It never
 formats a disk or writes boot records.
+
+#### 117.11.6 Two editions: standard and Setup
+
+INSTALL is assembled twice from one source. The **standard edition** is the
+`INSTALL.O88` in the root of every system disk (§117.6) and of an installed
+hard disk's source; the **Setup edition**, built with `-DIN_SETUP_ED`, is the
+one in the root of the Setup floppies (`$(SETUPIMGS)`, `$(MEGASETUPIMGS)`)
+and therefore of the Setup USB and CD images, which take their root from
+those floppies (§117.11.4). The Makefile names the edition per target with
+`SYSINSTFOR` and `MEGAINSTFOR`, beside `SETUPARG`; the builds are
+`build/setupinst/install.o88` and `build/megak/apps/setupinst/install.o88`.
+
+The Setup edition carries what only the `SETUP` boot reaches: the Drivers
+page and its verbs (§117.11.3, `drivers.inc`), the release disk library
+(§117.11.5, `library.inc`), the media and Wire pages, the Ethernet probe,
+the fixed-source paths of §117.11.4 and the `SETUP.ART` loader and rail
+art (`setup-media.inc`). The standard edition carries none of it and reads
+a `SETUP` argument as no argument; both share the fullscreen face (§117.11.2)
+and the ordinary wizard. A standard INSTALL is never started with `SETUP`:
+the link that passes it (`AUTOSTRT/OSSETUP.LNK`) is on the Setup disks alone.
+
+An install from a Setup disk copies that disk's root, so the installed volume
+carries the Setup edition; started from the hard disk it has no `SETUP`
+argument and runs the ordinary upgrade flow, so the extra bytes cost an
+installed machine nothing but disk space. Measured at the split
+(2026-12-05, kern_big, LZB-packed): standard 8,197 bytes on disk, Setup
+11,273 - the standard edition was 11,689 before it, and 6,478 before §117.11.
+After the 2×2 heading replaced the proportional scaler (§117.11.2), the
+same day: standard 7,711, Setup 10,760; on kern_mega 8,814 and 12,282. With
+the *Copying* animation gone for the lent widget (§12.8.11): standard 7,615,
+Setup 10,636; on kern_mega 8,694 and 12,150.
 
 ## 118. SYSCHECK — System Check, the installed system's health (`apps/syscheck/`)
 

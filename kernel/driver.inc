@@ -6739,7 +6739,7 @@ cpc_fdtest:
     mov ax, [disk_spt]
     shl ax, 1                   ; 2*spt KB = four tracks
     mov bx, MEM_K_MOD           ; the panel module's, and gone before it is
-    call COLD_SEG:mmf_mem_claim ; DX = the claim
+    call COLD_SEG:mmf_mem_claim_lo ; DX = the claim, CONVENTIONAL (50.6.14)
     jc .out
     mov si, dx                  ; SI = the claim, for the free
 %ifdef KERN_MEGA

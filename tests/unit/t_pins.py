@@ -234,7 +234,9 @@ API_CLAIM = re.compile(r"\bcall\s+(?:far\s+)?OSAPI_MEM_(?:CLAIM|CLAIM_DMA|"
 K_CLAIM = re.compile(r"\b(?:call\s+(?:far\s+)?(?:COLD_SEG:)?|[A-Z_]+\s+)"
                      r"(?:mem_claim|mem_claim_x|mem_claim_hi_x|mem_claim_dma_x|"
                      r"mem_claim_dma_hi_x|mmf_mem_claim|mem_claimp_x|"
-                     r"mem_claimp_hi_x|mem_claimp_dma_x|mem_claimp_sd)\b"
+                     r"mem_claimp_hi_x|mem_claimp_dma_x|mem_claimp_sd|"
+                     # SPEC.md 50.6.14's conventional-only doors
+                     r"mem_claim_lo_x|mem_claimp_lo_x|mmf_mem_claim_lo)\b"
                      r"|\bmov\s+bp\s*,\s*mem_claim\w*\b")
 OP_LOAD = re.compile(r"\bcall\s+op_load\b")
 OP_FETCH = re.compile(r"\b(?:call|jmp)\s+op_fetch\b")  # a tail-jump fetches too

@@ -29,22 +29,25 @@ in_canvas:
     sub ax, IN_WORKY + IN_FOOTERH + IN_BH + 6
     mov [in_buttony], ax
 
-    xor ax, ax                      ; extra line spacing, art height, rail pitch
+    ; Extra line spacing (AL) for 8px body lines, art height, the heading's
+    ; lift (DH: 8 makes room for setup-type.inc's 2 x 2 heading, 0 keeps
+    ; CGA's 8x8 one) and the rail pitch (DL).
+    xor ax, ax
     mov cx, 48
-    mov dx, 4 * 256 + IN_STEPP
+    mov dx, IN_STEPP
     cmp word [in_screenh], 320
     jbe .spacing
-    mov al, 8
+    mov al, 4
     mov cl, 112
     mov dx, 8 * 256 + 19
     cmp word [in_screenh], 399
     jbe .spacing
-    mov al, 18
+    mov al, 8
     mov cl, 144
-    mov dx, 16 * 256 + 29
+    mov dl, 29
     cmp word [in_screenh], 599
     jbe .spacing
-    mov al, 32
+    mov al, 12
     mov cl, 176
     mov dl, 43
 .spacing:
@@ -114,16 +117,11 @@ in_heading:
 in_fullface:
     push si
     mov cx, [in_screenx]
-    add cx, IN_MARK_WIDTH + 24
+    add cx, 8
     mov dx, [in_screeny]
     add dx, 8
-    mov si, in_brand
-    call in_run
-    mov cx, [in_screenx]
-    add cx, [in_screenw]
-    sub cx, IN_INSET + 8 * (in_edition_end - in_edition)
-    mov si, in_edition
-    call in_run
+    mov si, in_brand                ; the rest of this strip stays blank: the
+    call in_run                     ; file widget draws there (SPEC.md 12.8.11)
 
     call in_ink
     mov ax, [in_workx]
@@ -142,12 +140,17 @@ in_fullface:
     sub dx, 13
     mov si, in_keys
     call in_run
+    mov cx, [in_screenx]            ; ...and the edition at the footer's right
+    add cx, [in_screenw]
+    sub cx, IN_INSET + 8 * (in_edition_end - in_edition)
+    mov si, in_edition
+    call in_run
 
-    call in_art
+%ifdef IN_SETUP_ED
+    call in_art                     ; the floppy, off SETUP.ART
+%endif
     mov byte [in_oldstep], 0xff
     call in_steps
-    mov byte [in_anim_drawn], 0
-    call in_activity
     pop si
     ret
 
@@ -189,6 +192,7 @@ in_step_label:
     mov bx, ax
     shl bx, 1
     mov si, [in_step_names+bx]
+%ifdef IN_SETUP_ED
     cmp byte [in_setup], 0
     jne .position
     cmp al, 2                       ; desktop installs skip driver choices
@@ -196,6 +200,7 @@ in_step_label:
     je .out
     dec ax
 .position:
+%endif
     mul byte [in_step_p]
     mov dx, [in_steps_y]
     add dx, ax
@@ -296,47 +301,13 @@ in_option_mark:
     call OSAPI_GFX_FILL
     ret
 
-; Animate on real engine callbacks, which continue to arrive during the
-; synchronous copy. The title update writes only its own opaque text band.
-in_activity:
-    push si
-    push ax
-    cmp byte [in_page], P_BUSY
-    jne .idle
-    cmp byte [in_logend], 0
-    jne .idle
-    mov byte [in_anim_drawn], 1
-    xor bx, bx
-    mov bl, [in_spin]
-    and bl, 3
-    shl bx, 1
-    mov si, [in_activity_frames+bx]
-    jmp short .draw
-.idle:
-    cmp byte [in_anim_drawn], 0
-    je .out
-    mov byte [in_anim_drawn], 0
-    mov si, in_activity_idle
-.draw:
-    mov cx, [in_screenx]
-    add cx, [in_screenw]
-    sub cx, 12 * 8
-    mov dx, [in_screeny]
-    add dx, [in_screenh]
-    sub dx, 13
-    call in_run
-.out:
-    pop ax
-    pop si
-    ret
-
 %ifdef PKG_MEGA
 in_edition: db '286+ protected mode   ', IN_REL, 0
 %else
 in_edition: db '8088 real mode   ', IN_REL, 0
 %endif
 in_edition_end:
-in_brand: db 'Setup', 0
+in_brand: db 'os8088 Setup', 0
 in_keys: db 'N/P Select     B Back     Enter Continue', 0
 in_setupheads: dw in_sh_drive, in_sh_slot, in_sh_mode, in_sh_confirm
 in_sh_drive: db 'Choose a hard disk', 0
@@ -346,22 +317,24 @@ in_sh_confirm: db 'Review your choices', 0
 
 ; Pages in numeric order: Welcome, Drive, Slot, Mode, Confirm, Apps, Done,
 ; Stop, Busy, Drivers, Media, Wire.
+%ifdef IN_SETUP_ED
 in_stage_map: db 0, 1, 1, 1, 3, 4, 5, 5, 4, 2, 0, 5, 0, 4
 in_stage_map_end:
 in_step_names: dw in_step_source, in_step_target, in_step_drivers
                dw in_step_review, in_step_copy, in_step_finish
+%else                               ; no Drivers page, so no Drivers stage
+in_stage_map: db 0, 1, 1, 1, 2, 3, 4, 4, 3
+in_stage_map_end:
+in_step_names: dw in_step_source, in_step_target
+               dw in_step_review, in_step_copy, in_step_finish
+%endif
 in_step_source:  db '  Source          ', 0
 in_step_target:  db '  Destination     ', 0
+%ifdef IN_SETUP_ED
 in_step_drivers: db '  Drivers         ', 0
+%endif
 in_step_review:  db '  Review          ', 0
 in_step_copy:    db '  Copy            ', 0
 in_step_finish:  db '  Finish          ', 0
-in_activity_frames: dw in_activity0, in_activity1, in_activity2, in_activity3
-in_activity0: db 'Copying .  ', 0
-in_activity1: db 'Copying  . ', 0
-in_activity2: db 'Copying   .', 0
-in_activity3: db 'Copying  . ', 0
-in_activity_idle: db '           ', 0
 
 ; Extra heading height applied to the text and controls on the same grid.
-in_headlift: db 0
