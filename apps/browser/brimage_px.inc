@@ -441,12 +441,10 @@ bri_pxprep:
     mov cl, 4
     shr ax, cl
     mov [es:bri_pxrp], ax
-%ifdef BR_DEPTH
     mov ax, [cs:bri_pxdp]           ; the copy at depth, when it fits (120.24)
     add ax, [cs:bri_pxrp]
     jc .none
     call bri_dtry
-%endif
     call bri_rxpar                  ; the store: the file, the scratch, the
                                     ; row buffer and the copy
     add ax, [cs:bri_pxdp]
@@ -627,12 +625,10 @@ bri_sv_pal:
     jc .ab
     call bri_pxplans
     jc .ab
-%ifdef BR_DEPTH
     cmp byte [bri_dep], 0
     je .nodp
     call bri_pxdpal                 ; the copy's palette (120.24)
 .nodp:
-%endif
     pop ds
     clc
     retf
@@ -1029,12 +1025,10 @@ bri_pplot:
     pop es
     ret
 .ordered:
-%ifdef BR_DEPTH
     cmp byte [bri_dep], 0
     je .ord
     jmp bri_dpix                    ; depth: the index itself (120.24)
 .ord:
-%endif
     push ax
     push bx
     push cx
@@ -1243,7 +1237,6 @@ bri_pxplans:
 
 bri_lv6:    db 0, 51, 102, 153, 204, 255
 
-%ifdef BR_DEPTH
 ; bri_pxdpal - a decoder's palette as RGB565 words, the copy's first 512
 ; bytes (120.24): [px_spal]'s entries, the 256 greys or the cube's 216 points
 ; by [bri_plantype]; black past them; 254 and 255 are white and black. DS =
@@ -1324,7 +1317,6 @@ bri_pxdpal:
     pop bx
     pop ax
     ret
-%endif
 
 ; a channel's place in the cube: the level below, and 64 x what is past it
 ; (SPEC.md 71.30), made by the assembler

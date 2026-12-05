@@ -2,7 +2,7 @@
 """The Browser's pictures at real colour depth on a 16bpp VESA desktop
 (SPEC.md 120.24, VIDEO-COMPLETE-PLAN P5).
 
-    make BRDEPTH=test build/browser.o88 build/brtest360.img build/vesabr.img
+    make build/browser.o88 build/brtest360.img build/vesabr.img build/vesabr8.img
     python3 tests/browserdepth.py [--baseline] [--shots DIR]
 
 QEMU `-vga std` (1024x768x16) with ETHER.DRV and an NE2000: the page and its
@@ -14,15 +14,12 @@ build/vesabr.img, and what is asserted is PIXELS:
      sixteen colours;
   2. scrolled so the picture is partly off the view, the visible rows are the
      picture's rows k.. and the chrome above the content is untouched;
-  3. the same page under the BASELINE Browser (--b-base: a data disk made
-     without BRDEPTH) is the sixteen-colour dither (<= 16 distinct colours),
-     which is what proves 1. is the arm and not the machine;
-  4. at 800x600x8 the arm is not used (the DAC's 16..255 are one palette
-     nobody arbitrates): the sixteen-colour path, as before.
+  3. at 800x600x8 the SAME Browser does not use the arm (the DAC's 16..255 are
+     one palette nobody arbitrates): the sixteen-colour path, as before - the
+     control that proves 1. is the arm and not the machine.
 
-The depth arm is assembled only under BRDEPTH (the resident segment has no room
-for it: SPEC.md 120.24), so this row is `soak` and says so when the build under
-test has no arm.
+The arm is part of the shipped Browser (SPEC.md 120.24); the row tests
+build/browser.o88 as `make` built it.
 """
 import argparse
 import os
@@ -117,7 +114,7 @@ def shotrows(scr, x0, y0):
 ref = reference()
 
 
-def boot(a, sysimg, bimg, tag, fails, known=True):
+def boot(a, sysimg, bimg, tag, fails):
     """One machine: the page fetched, the picture in. Answers (m, pseg, io)
     where io(png) is a screendump as (w, h, 565 words)."""
     os88qemu.make_test("ETHER=1", "TESTIMG=" + sysimg, "TESTAPPS=" + bimg)
@@ -135,9 +132,6 @@ def boot(a, sysimg, bimg, tag, fails, known=True):
     os88qemu.pace(m, 1.0)
     subprocess.run(["python3", "tools/qmp.py", E.SOCK, "sendkey ret"],
                    check=True, capture_output=True)
-    if not known:                   # a Browser the map in hand is not: wait
-        os88qemu.pace(m, 60.0)      # the guest's time, long enough for GIFs
-        return m, pseg
     nst = E.map_offset("br_nstate")
     os88qemu.acted(m, lambda: m.readseg(pseg, nst, 1)[0]
                    in (E.BN_DONE, E.BN_ERR), secs=40, what="br_nstate",
@@ -177,24 +171,8 @@ def main():
     ap.add_argument("--sys16", default="build/vesabr.img")
     ap.add_argument("--sys8", default="build/vesabr8.img")
     ap.add_argument("--b-depth", default="build/brtest360.img")
-    ap.add_argument("--b-base", default=None,
-                    help="a data disk with the BASELINE Browser: the "
-                         "sixteen-colour control")
-    ap.add_argument("--only", default=None, help="a phase: depth, base, 8bpp")
-    ap.add_argument("--tree", action="store_true",
-                    help="build the arm into a private tree (BRDEPTH=test; "
-                         "the shared build/ is the baseline control)")
+    ap.add_argument("--only", default=None, help="a phase: depth, 8bpp")
     a = ap.parse_args()
-    if a.tree:
-        import shutil
-        import os88build
-        import os88fixture
-        os88fixture.need("build/brtest360.img")      # the control's disk
-        base = os.path.join(tempfile.mkdtemp(prefix="brbase"), "b.img")
-        shutil.copyfile(os88build.at("build/brtest360.img"), base)
-        a.b_base = a.b_base or base
-        os88build.tree("BRDEPTH=test", targets=(
-            "vesabr.img", "vesabr8.img", "brtest360.img")).apply()
     fails = []
     shots = a.shots or tempfile.mkdtemp(prefix="brdepthshots")
     os.makedirs(shots, exist_ok=True)
@@ -274,29 +252,7 @@ def main():
                                  "was drawn outside the view")
         finally:
             m.quit()
-    # ---- 4. the control: the same page under the baseline Browser ----------
-    if phase("base") and a.b_base:
-        m, pseg = boot(a, a.sys16, a.b_base, "base", fails, known=False)
-        try:
-            w, h, scr = look(m, os.path.join(shots, "base0.png"))
-            at = find(scr, ref[0])
-            print("baseline: picture in its own colours: %s" % (at is not None))
-            if at is not None:
-                fails.append("baseline: the sixteen-colour Browser drew the "
-                             "picture in its own colours")
-            # the dithered picture: the same box, at most 16 colours
-            n = None
-            for y in range(110, 140):
-                for x in range(40, 60):
-                    pass
-            n = len(set(v for row in scr[123:123 + IMG_H]
-                        for v in row[40:40 + IMG_W]))
-            print("baseline: %d colours in the picture's box" % n)
-            if n > 16:
-                fails.append("baseline: %d colours in the box" % n)
-        finally:
-            m.quit()
-    # ---- 5. 800x600x8: the sixteen colours stay -----------------------------
+    # ---- 3. 800x600x8: the sixteen colours stay -----------------------------
     if phase("8bpp"):
         m, pseg = boot(a, a.sys8, a.b_depth, "8bpp", fails)
         try:

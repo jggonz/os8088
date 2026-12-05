@@ -1149,12 +1149,10 @@ br_imgblits:
     je .stride
     shl bp, 1
     shl bp, 1                       ; ...four planes of them
-%ifdef BR_DEPTH
     test byte [bx+IT_FLG], IF_DEPTH ; a depth copy (120.24): a byte a pixel,
     jz .stride                      ; and DI's top bit says so
     shl bp, 1
     neg di                          ; (DI is negative for it, below)
-%endif
 .stride:
     mov al, [br_rimg+si+2]          ; the slice: its eight rows
     xor ah, ah
@@ -1180,11 +1178,7 @@ br_imgblits:
     jnc .src
     pop cx
     pop ax
-%ifdef BR_DEPTH
     jmp .next
-%else
-    jmp short .next
-%endif
 .src:
     pop cx
     shl cx, 1
@@ -1195,18 +1189,11 @@ br_imgblits:
     mov dx, BR_CELL
     cmp byte [br_bpp], 1
     je .mono
-%ifdef BR_DEPTH
     test di, di
     js .deep
-%endif
     or di, 0x4000                   ; walk an armed clip (SPEC.md 5.4.3.6)
     call OSAPI_GFX_BLITP
-%ifdef BR_DEPTH
     jmp .drawn
-%else
-    jmp short .drawn
-%endif
-%ifdef BR_DEPTH
 ; --- a depth copy's slice at the display's depth (SPEC.md 120.24): ES:SI = its
 ; first row, BP = a row's bytes, AX/BX = x/y, CX = the width in pixels, eight
 ; rows, in strips of 48 pixels: each is composed through the copy's palette
@@ -1271,7 +1258,6 @@ br_imgblits:
 .out:
     lea sp, [bp+10]
     jmp short .drawn
-%endif
 .mono:
     call OSAPI_GFX_BLIT1
 .drawn:
