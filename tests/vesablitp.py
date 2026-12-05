@@ -1,27 +1,43 @@
 #!/usr/bin/env python3
-"""A package's PLANE blit on the packed display (SPEC.md 120.11.2).
+"""A package's PLANE blit on the packed display (SPEC.md 120.11.2), held to
+mode 12h's picture of the same package (SPEC.md 110.14.4).
 
-    make vesatest && python3 tests/vesablitp.py [--png out.png] [--img disk]
+    make vesatest && python3 tests/vesablitp.py [--leg 16|8] [--png DIR]
 
-Boots build/vesablitp.img - tests/vesa.py's disk plus \\AUTOSTRT\\DKCLOK.LNK,
-a link to Desk Clock (STIKAPPS\\DESKCLOK.O88) - so the machine boots straight
-into Desk Clock on the 1024x768x16 desktop. Desk Clock composes its COLOUR
-face in four planes and puts it down with OSAPI_GFX_BLITP, which it first
-PROBES (DI bit 15) and falls back to a one-plane black-and-white face when
-refused; gfx_blitp refused every packed display until VX_BLITP (SPEC.md
-120.11.2), so the clock drew in monochrome on a colour desktop.
+Boots build/vgablitp.img (no SYSTEM.CFG: a plain VGA, mode 12h),
+build/vesablitp.img (1024x768x16) and build/vesablitp8.img (1024x768x8) -
+each tests/vesa.py's disk plus \\AUTOSTRT\\DKCLOK.LNK, a link to Desk Clock -
+so each machine boots straight into the clock. Desk Clock composes its face
+in four planes on a colour display and puts it down with OSAPI_GFX_BLITP,
+which it first PROBES; refused, it falls back to a one-plane face. On a
+packed display VX_BLITP draws the planes as pixels.
 
-WHAT IT ASSERTS: the glass holds a large block of one chromatic EGA colour
-(the face's panel, 2,000 pixels or more of a colour that is neither black,
-white nor a grey) and the clock's black hands and rim stand on it - the plane
-translation put the right palette index down, as the card renders 565. The
-desktop around it is black and white, so every chromatic pixel is the
-package's. Broken on purpose (measured): vxp_blitp composing the index with two
-planes swapped paints the panel another colour and the row FAILS; the kernel
-refusing the probe again (`jne .no` for `jb .no` in gfx_blitp) leaves the
-mono face and the row FAILS with no chromatic pixel at all. QEMU by name,
-vesa's reason.
+THE REFERENCE IS THE VGA LEG, pixel by pixel, never a colour count. The
+clock's round dial leaves corners where the DESKTOP shows through: the clock
+reads two pixels of the ground off the glass and composes the desktop's own
+dither into them (110.14.4), so the dither runs on through the corners with
+no seam. Per leg, every 2x2 block of the clock's window is classed GROUND (all four
+pixels the desktop's pattern at their screen positions, read off a far
+corner of the desktop - a solid area never is, so the hands moving cannot
+change it) or FACE; the assertions are
+
+  - the ground mask, relative to the window, is the VGA leg's block for block
+    - so the corners are the desktop on every display and nothing else is
+    (the reference must have ground there at all, which is the four-plane
+    face: the one-plane face on a colour display composes them white);
+  - every FACE pixel is a colour the VGA leg's face also has (the hands and
+    the digits move with the clock, so their pixels are not compared, but
+    the colours they are drawn in are).
+
+Round 1's version of this row asserted "a block of 2,000+ EGA magenta
+pixels" as the correct face; that magenta was the defect (fix-bpwalk D8,
+2026-12-05): OSAPI_GFX_SAVE answers pixels, not planes, on a packed display,
+the clock decoded them as planes, and its 8-byte sample buffer took 32.
+Broken on purpose (measured): dk_gsample's call to dk_gpack taken out - 821
+of 1,011 ground blocks differ at 16bpp and at 8bpp, and the 16bpp face has
+EGA magenta. QEMU by name, vesa's reason.
 """
+import argparse
 import os
 import sys
 
@@ -30,67 +46,110 @@ ROOT = os.path.normpath(os.path.join(HERE, ".."))
 sys.path.insert(0, os.path.join(ROOT, "tests"))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import heapmap                                              # noqa: E402
+import os88geom                                             # noqa: E402
+import os88qemu                                             # noqa: E402
+import os88sym                                              # noqa: E402
 import shot                                                 # noqa: E402
 import vesa                                                 # noqa: E402
-import vesablit4                                            # noqa: E402
+import blitpwalk                                            # noqa: E402
 
-from vesablit4 import EGA16, q565                           # noqa: E402
+IMG = {"vga": "build/vgablitp.img", "16": "build/vesablitp.img",
+       "8": "build/vesablitp8.img"}
 
-MIN_PANEL = 2000
+
+def ega(c):
+    """A screen colour -> its EGA levels: QEMU renders VGA's 6-bit DAC and
+    the 565 words to slightly different 8-bit values, so a gun is classed by
+    its nearest of 00, 55, AA and FF."""
+    return tuple(min(range(4), key=lambda k: abs(g - (0, 85, 170, 255)[k]))
+                 for g in c)
 
 
-def main():
-    out_png = None
-    img = "build/vesablitp.img"
-    args = sys.argv[1:]
-    while args:
-        a = args.pop(0)
-        if a == "--png":
-            out_png = args.pop(0)
-        elif a == "--img":
-            img = args.pop(0)
-    vesa.kill_stale()
-    vesablit4.launch(img)
-    fails = []
+def leg_picture(leg, png):
+    S = os88sym.linear
+    os88qemu.kill(blitpwalk.PIDFILE, blitpwalk.SOCK)
+    blitpwalk.launch(IMG[leg])
     try:
-        q = heapmap.Qmp(vesa.SOCK)
-        vesa.desk_up(q, fails)
-        sw, sh, pix = vesa.screendump(q, os.path.join(ROOT, "build", "vesa-shot"))
-        if out_png:
-            shot.png(out_png, sw, sh, pix)
-        if (sw, sh) != (vesa.WANT_W, vesa.WANT_H):
-            fails.append("screen is %dx%d, want %dx%d" %
-                         (sw, sh, vesa.WANT_W, vesa.WANT_H))
-        else:
-            greys = {q565(EGA16[i]) for i in (0, 7, 8, 15)}
-            count = {}
-            for y in range(sh):
-                for x in range(sw):
-                    c = vesa.px(pix, sw, x, y)
-                    if c not in greys:
-                        count[c] = count.get(c, 0) + 1
-            chroma = {q565(c): i for i, c in enumerate(EGA16)
-                      if i not in (0, 7, 8, 15)}
-            ega = {c: n for c, n in count.items() if c in chroma}
-            top = max(ega.items(), key=lambda kv: kv[1]) if ega else None
-            print("vesablitp: chromatic EGA pixels %r" %
-                  {chroma[c]: n for c, n in sorted(ega.items())})
-            if not top or top[1] < MIN_PANEL:
-                fails.append("no colour face: the largest chromatic EGA block "
-                             "is %s pixels, want >= %d (the mono face, or "
-                             "nothing, was drawn)" %
-                             (top[1] if top else 0, MIN_PANEL))
-            elif chroma[top[0]] != 5:
-                fails.append("the face's panel is EGA colour %d, want 5 "
-                             "(magenta)" % chroma[top[0]])
+        q = heapmap.Qmp(blitpwalk.SOCK)
+        if not os88qemu.kernel_up(q, S, secs=120.0, what="the desktop"):
+            raise SystemExit("%s: the desktop never came up" % leg)
+        if not os88qemu.acted(q, lambda: bool(os88geom.instances(q, S)),
+                              secs=60.0, what="Desk Clock", poll=0.25):
+            raise SystemExit("%s: the AUTOSTRT link opened no clock" % leg)
+        os88qemu.ui_done(q, S, cap=12.0, what="the first paint")
+        os88qemu.pace(q, 3.0)
+        wins = os88geom.win_list(q, S)
+        x, y, w, h = os88geom.win_rect(q, wins[0], S)
+        sw, sh, pix = vesa.screendump(q, "vesablitp")
+        if png:
+            shot.png(os.path.join(png, "vesablitp-%s.png" % leg), sw, sh,
+                     pix)
     finally:
-        vesa.kill_stale()
+        os88qemu.kill(blitpwalk.PIDFILE, blitpwalk.SOCK)
+
+    def px(X, Y):
+        i = (Y * sw + X) * 3
+        return ega((pix[i], pix[i + 1], pix[i + 2]))
+    # the desktop's pattern, off a far corner: one colour for each parity
+    rx, ry = sw - 200, sh - 100
+    pat = {(rx + ry) & 1: px(rx, ry), (rx + ry + 1) & 1: px(rx + 1, ry)}
+    # GROUND by 2x2 block: all four pixels the pattern's. A solid area (the
+    # white dial, a black hand) matches the dither in half its pixels at
+    # most, so a block of it is never ground and the mask does not move
+    # with the time
+    ground = {}
+    face = set()
+    for j in range(0, h - 1, 2):
+        for i in range(0, w - 1, 2):
+            g = all(px(x + i + a, y + j + b) == pat[(x + i + a + y + j + b) & 1]
+                    for a in (0, 1) for b in (0, 1))
+            ground[(i, j)] = g
+            if not g:
+                face.update(px(x + i + a, y + j + b)
+                            for a in (0, 1) for b in (0, 1))
+    print("vesablitp %s: clock at (%d,%d) %dx%d, %d ground 2x2 blocks, face "
+          "colours %r" % (leg, x, y, w, h, sum(ground.values()),
+                          sorted(face)))
+    return (w, h), ground, face, pat
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--leg", choices=("16", "8"), action="append")
+    ap.add_argument("--png", help="a directory for the screenshots")
+    a = ap.parse_args(argv)
+    os.chdir(ROOT)
+    fails = []
+    ref = leg_picture("vga", a.png)
+    if ref[3][0] == ref[3][1]:
+        fails.append("vga: the desktop is not a dither - nothing to hold "
+                     "the corners to")
+    if sum(ref[1].values()) < 50:
+        fails.append("vga: the reference clock has no ground in its "
+                     "corners (%d blocks): not the four-plane face"
+                     % sum(ref[1].values()))
+    for leg in a.leg or ["16", "8"]:
+        size, ground, face, _ = leg_picture(leg, a.png)
+        if size != ref[0]:
+            fails.append("%s: the clock is %dx%d, mode 12h's %dx%d"
+                         % ((leg,) + size + ref[0]))
+            continue
+        bad = [p for p in ground if ground[p] != ref[1][p]]
+        if bad:
+            fails.append("%s: %d 2x2 blocks of the clock are ground on one "
+                         "display and not the other (first at %r, ground on "
+                         "VGA: %r)" % (leg, len(bad), bad[0], ref[1][bad[0]]))
+        extra = face - ref[2]
+        if extra:
+            fails.append("%s: face colours mode 12h does not draw: %r"
+                         % (leg, sorted(extra)))
     if fails:
         print("vesablitp: FAIL")
         for f in fails:
             print("  " + f)
         return 1
-    print("vesablitp: ok - Desk Clock's four-plane face on the packed display")
+    print("vesablitp: ok - Desk Clock's four-plane face is mode 12h's on the "
+          "packed display")
     return 0
 
 

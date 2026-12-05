@@ -7641,19 +7641,23 @@ SOAK = [
         "05h block, the 15bpp conversion skipped, two planes swapped in vxp_blitp's composition or its left "
         "mask ignored, and the row FAILS",
         needs=("unicorn", "nasm")),
-    Row("vesablitp", "soak", py("tests/vesablitp.py"), 25.0,
-        "A package's PLANE blit on the packed display (SPEC.md 120.11.2): "
-        "build/vesablitp.img is vesa.img plus an AUTOSTRT link to Desk Clock "
-        "(STIKAPPS\\DESKCLOK.O88), which probes OSAPI_GFX_BLITP and drew its "
-        "mono face when a packed display refused it. Asserts the glass holds "
-        "2,000 or more pixels of ONE chromatic EGA colour, magenta (the "
-        "face's panel, as the card renders 565) on a black-and-white desktop. "
-        "Broken on purpose: two planes swapped in vxp_blitp's index "
-        "composition paints the panel EGA 9 and the row FAILS (measured); the "
-        "probe refusing again leaves the mono face and it fails with no "
-        "chromatic pixel. QEMU by name, vesa's reason",
-        needs=("qemu", "nasm"), serial=True, timeout=300,
-        wants=("build/os8088.img", "build/apps.img", "build/vesablitp.img")),
+    Row("vesablitp", "soak", py("tests/vesablitp.py"), 150.0,
+        "A package's PLANE blit on the packed display (SPEC.md 120.11.2, "
+        "110.14.4), held to MODE 12h's picture: Desk Clock (an AUTOSTRT link "
+        "to STIKAPPS\\DESKCLOK.O88) booted on a plain VGA "
+        "(build/vgablitp.img), at 1024x768x16 (vesablitp.img) and x8 "
+        "(vesablitp8.img). Classes every 2x2 block of the clock's window as "
+        "the desktop's own dither or face, and asserts the packed legs' "
+        "ground mask is the VGA leg's block for block and their face colours "
+        "a subset of its (the reference must show ground in the corners at "
+        "all - the four-plane face). Round 1 asserted 2,000 EGA-magenta "
+        "pixels, which was the defect (fix-bpwalk D8: OSAPI_GFX_SAVE answers "
+        "pixels on a packed display, the clock decoded planes). Broken on "
+        "purpose (measured): the call to dk_gpack out - 821 blocks differ at "
+        "16bpp and 8bpp, EGA magenta at 16. QEMU by name, vesa's reason",
+        needs=("qemu", "nasm"), serial=True, timeout=600,
+        wants=("build/os8088.img", "build/apps.img", "build/vesablitp.img",
+               "build/vesablitp8.img", "build/vgablitp.img")),
     Row("vesafaces", "soak", py("tests/vesafaces.py"), 140.0,
         "Four packages' COLOUR faces on the packed display (SPEC.md "
         "120.27.1): build/vesafaces-<pkg>.img for isoTron, MIDIRack, WireChat "

@@ -236578,6 +236578,19 @@ in their 1bpp renderings. Nothing is written to the glass twice.
   **Under a desktop wallpaper (§136) this assumption fails**: the ground is a
   picture, not a two-colour pattern, so the sample cannot say what is under a
   corner. Why it is sampled rather than drawn, and what is open, is §136.9.
+  **On a packed display (§120: `OSAPI_WM_DISPLAY` DH = 8 or 16) the save is
+  not planes**: `OSAPI_GFX_SAVE` answers row-major pixels at full depth
+  (§120.19), a byte or a word each, so the sample's byte column is 16 or 32
+  bytes where four planes were 8 - it ran 24 bytes past `dk_gsv` over the
+  hands' boxes - and decoded as planes it was a colour the desktop never had:
+  EGA magenta behind the Classic dial at 16bpp, where mode 12h shows the
+  desktop's dither running on through the corners. `dk_gsv` is 32 bytes and
+  `dk_gpack` turns the two sampled pixels back into the four planes' bytes
+  first: at 8bpp the byte IS the index (the DAC's sixteen, §120.15); at
+  16bpp the word is matched against the sixteen desktop colours' RGB565
+  words, the ones `VESA.DRV`'s `vx_mkpal` makes from the same DAC table; a
+  word that is none of them (a 15bpp mode's 555) is white, the ground a
+  window gets. 96 bytes of package code and 24 of `.bss`.
 - **THE FACE CACHE.** Everything a program draws before `OP_DYN` - the ground
   at its corners, the panel under a dial, the bezel, the dial, its ticks and
   numerals - is composed ONCE into a heap claim the face's size

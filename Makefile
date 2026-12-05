@@ -5700,7 +5700,7 @@ $(BUILD)/vesa.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSROOT
 
 VFACEPKGS := isotron midirack wirechat realdmg
 .PHONY: vesatest
-vesatest: $(BUILD)/vesa.img $(BUILD)/vesa8.img $(BUILD)/vesablitd.img $(BUILD)/vxpics.img $(BUILD)/vesablit4.img $(BUILD)/vesafsx.img $(BUILD)/vesapref.img $(BUILD)/vesagrow.img $(BUILD)/vesapx.img $(BUILD)/vesapx8.img $(BUILD)/vesadib.img $(BUILD)/vesadib8.img $(BUILD)/vesafsx8.img $(BUILD)/vxfsx8.img $(BUILD)/vesablitp.img $(BUILD)/vesaclip.img $(BUILD)/bpwalk.img $(BUILD)/bpwalk8.img $(BUILD)/bpwalkv.img $(BUILD)/vesavid.img $(BUILD)/vesavid8.img $(BUILD)/vgavid.img $(foreach p,$(VFACEPKGS),$(BUILD)/vesafaces-$(p).img) $(BUILD)/walldepth.img $(BUILD)/walldepth0.img $(BUILD)/walldepthv.img $(BUILD)/walldepthv0.img $(BUILD)/walldepth8.img
+vesatest: $(BUILD)/vesa.img $(BUILD)/vesa8.img $(BUILD)/vesablitd.img $(BUILD)/vxpics.img $(BUILD)/vesablit4.img $(BUILD)/vesafsx.img $(BUILD)/vesapref.img $(BUILD)/vesagrow.img $(BUILD)/vesapx.img $(BUILD)/vesapx8.img $(BUILD)/vesadib.img $(BUILD)/vesadib8.img $(BUILD)/vesafsx8.img $(BUILD)/vxfsx8.img $(BUILD)/vesablitp.img $(BUILD)/vesablitp8.img $(BUILD)/vgablitp.img $(BUILD)/vesaclip.img $(BUILD)/bpwalk.img $(BUILD)/bpwalk8.img $(BUILD)/bpwalkv.img $(BUILD)/vesavid.img $(BUILD)/vesavid8.img $(BUILD)/vgavid.img $(foreach p,$(VFACEPKGS),$(BUILD)/vesafaces-$(p).img) $(BUILD)/walldepth.img $(BUILD)/walldepth0.img $(BUILD)/walldepthv.img $(BUILD)/walldepthv0.img $(BUILD)/walldepth8.img
 	@echo "vesatest: build/vesa.img - VESA.DRV already wanted (SPEC.md 120.9);"
 	@echo "          build/vesa8.img the same with a 'VM' class byte asking 800x600x8;"
 	@echo "          build/vesablitd.img the same plus \\AUTOSTRT opening B:CITY.PCX,"
@@ -5863,6 +5863,20 @@ $(BUILD)/vesablitp.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SY
 		--boot $(BUILD)/boot.bin --kernel $(KERNFILE) \
 		$(DRIVERS) $(SYSAPPSARGS) $(SYSWALLARGS) $(SYSROOTARG) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) $(STIKARGS) \
 		$(BUILD)/vxcfg/system.cfg AUTOSTRT:$(BUILD)/vxbd/DKCLOK.LNK
+
+# ...and its 8bpp and plain-VGA twins: tests/vesablitp.py holds the packed
+# faces to mode 12h's picture of the same clock
+$(BUILD)/vesablitp8.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSROOT) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(BUILD)/vx8cfg/system.cfg $(BUILD)/vxbd/DKCLOK.LNK $(SYSWALL) $(STIKAPPS) tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size 1440 \
+		--boot $(BUILD)/boot.bin --kernel $(KERNFILE) \
+		$(DRIVERS) $(SYSAPPSARGS) $(SYSWALLARGS) $(SYSROOTARG) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) $(STIKARGS) \
+		$(BUILD)/vx8cfg/system.cfg AUTOSTRT:$(BUILD)/vxbd/DKCLOK.LNK
+
+$(BUILD)/vgablitp.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSROOT) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(BUILD)/vxbd/DKCLOK.LNK $(SYSWALL) $(STIKAPPS) tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size 1440 \
+		--boot $(BUILD)/boot.bin --kernel $(KERNFILE) \
+		$(DRIVERS) $(SYSAPPSARGS) $(SYSWALLARGS) $(SYSROOTARG) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) $(STIKARGS) \
+		AUTOSTRT:$(BUILD)/vxbd/DKCLOK.LNK
 
 # ...and the four packages of plan item R7 whose colour faces rode on that
 # one kernel fix (SPEC.md 120.27.1, tests/vesafaces.py): isoTron's window,
