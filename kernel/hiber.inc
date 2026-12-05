@@ -467,7 +467,7 @@ hb_probe_x:
     call COLD_SEG:drvf_drv_vol_bank
     mov dl, al
     xor ax, ax                  ; the root
-    CLU_HI0                     ; ...and its high word (SPEC.md 19.12.3)
+    CLU_HI0R ax                 ; ...and its high word (SPEC.md 19.12.3)
     call COLD_SEG:dkf_dsk_chdir_q
     jc .back
     mov si, hb_s_ptr
@@ -1625,7 +1625,7 @@ hbm_root:
     push dx
     mov dl, [hb_vol]
     xor ax, ax                  ; the root: both files live in it (87.3)
-    CLU_HI0
+    CLU_HI0R ax
     mov bp, dsk_chdir_x         ; ...through the one far entry (SPEC.md 2.6)
     call hbm_cb         
 %ifdef OS88_FAT32
@@ -4188,8 +4188,9 @@ hbm_xwconv:
 .fix:
     mov al, [dsk_spc]           ; AX = the volume's cluster in bytes
     xor ah, ah
-    mov cl, 9
-    shl ax, cl
+cpu 286                         ; (PM only, as every hbm_x*: x286.md)
+    shl ax, 9
+cpu 8086
     push ax
     dec ax                      ; linear 0's selector over that cluster: the
     call hbm_xlow               ; fixup runs each instruction through LOW0,
@@ -4243,16 +4244,14 @@ hbm_xlow:
 ;             is [mem_top] x 16 up to a whole HBX_CHUNK. Preserves every other
 ;             register
 hbm_xconv:
-    push cx
     mov ax, [mem_top]
     add ax, HBX_CHUNK / 16 - 1
     and ax, -(HBX_CHUNK / 16)
     mov dx, ax
-    mov cl, 4
-    shl ax, cl
-    mov cl, 12
-    shr dx, cl
-    pop cx
+cpu 286                         ; PM only: a real-mode boot refuses an image
+    shl ax, 4                   ; whose HBP_XFLG is set (hbm_xisz's one door)
+    shr dx, 12
+cpu 8086
     ret
 
 ; hbm_pses - ES = the PARK'S SCRATCH (MEGA_SEL_PSCR, megados.inc's MPS_*),
@@ -4346,20 +4345,20 @@ hbm_xplan:
     pop si
     pop ds
     mov dx, ax                  ; the run: AX KB from BX KB
-    mov cl, 10
-    shl ax, cl
-    mov cl, 6
-    shr dx, cl
+cpu 286
+    shl ax, 10
+    shr dx, 6
+cpu 8086
     mov [es:di+8], ax
     mov [es:di+10], dx
     add [mega_hbxl], ax
     adc [mega_hbxl + 2], dx
     mov ax, bx
     mov dx, ax
-    mov cl, 10
-    shl ax, cl
-    mov cl, 6
-    shr dx, cl
+cpu 286
+    shl ax, 10
+    shr dx, 6
+cpu 8086
     add dx, MEGA_XPOOL >> 16
     mov [es:di+4], ax
     mov [es:di+6], dx
@@ -4662,13 +4661,11 @@ hbm_xruns:
     jnz .kbno                   ; 3FFh is the last that shifts into a word
     cmp dx, 0x3FF
     ja .kbno
-    push cx
-    mov cl, 10
-    shr ax, cl
-    mov cl, 6
-    shl dx, cl
+cpu 286
+    shr ax, 10
+    shl dx, 6
+cpu 8086
     or ax, dx
-    pop cx
     clc
     ret
 .kbno:
@@ -4740,19 +4737,19 @@ hbm_xres:
     jc .bad1
     push bx
     call hbm_xconv
-    mov cl, 9                   ; the picture's sectors: DX:AX / 512, under
-    shr ax, cl                  ; 32MB on any machine kern_mega runs on
-    mov cl, 7
-    shl dx, cl
+cpu 286                         ; the picture's sectors: DX:AX / 512, under
+    shr ax, 9                   ; 32MB on any machine kern_mega runs on
+    shl dx, 7
+cpu 8086
     or ax, dx
     CSDO_ON
     mov [CSEG hbm_mrs0], ax     ; ...which is where the section's head is
     mov bx, [cs:hbm_ptrbuf + HBP_XLEN]
     mov dx, [cs:hbm_ptrbuf + HBP_XLEN + 2]
-    mov cl, 9
-    shr bx, cl
-    mov cl, 7
-    shl dx, cl
+cpu 286
+    shr bx, 9
+    shl dx, 7
+cpu 8086
     or bx, dx
     mov [CSEG hbm_mrsn], bx
     mov word [CSEG hbm_xlim], HS_XMAX * HS_XSTRIDE ; (hbm_extat's, below)
@@ -4800,8 +4797,9 @@ hbm_xres:
     stosw
     stosw
     mov ax, [mem_top]           ; --- the stub's cells, IN ORDER (MR_C to
-    mov cl, 5                   ; MR_SUM, asserted at the file's foot) ----
-    shr ax, cl
+cpu 286                         ; MR_SUM, asserted at the file's foot) ----
+    shr ax, 5
+cpu 8086
     mov di, MR_C
     stosw                       ; MR_C: the picture it puts back: [mem_top]'s,
     sub ax, 32                  ; never the chunks' rounding (the EBDA)

@@ -2900,7 +2900,7 @@ ui_sys_open:
 .disk:
 %endif
     call inst_where             ; bank where the user was: AX = the directory
-    CLU_ST ui_tm_cwd            ; cluster, DL = the drive. Two module words
+    CLU_STX ui_tm_cwd           ; cluster, DL = the drive. Two module words
     mov [ui_tm_drv], dl         ; rather than the stack, because this is
                                 ; UI-task-only and one load at a time, like
                                 ; ld_fp. (inst_where is osapi_file_here's own
@@ -2915,7 +2915,7 @@ ui_sys_open:
                                 ; installed PARTITION on a machine that boots
                                 ; from its hard disk (SPEC.md 52.10.3)
     xor ax, ax                  ; ...at its root, where SYSTEM lives
-    CLU_HI0
+    CLU_HI0R ax
     call dsk_chdir_q            ; QUIET (SPEC.md 18.9/28.3.1), which this could
                                 ; not be until ld_run_name existed. It was a
                                 ; full disk_mount, and the reason written here

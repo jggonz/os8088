@@ -188,8 +188,7 @@ wl_ent:
     jmp wl_cmd
 .c1:
     cmp byte [cs:wl_phase], 0
-    jne .frag
-    jmp wl_gnd
+    je wl_gnd                   ; (kern_mega size pass 3, x286: one jump, -2)
 .frag:
     push ax
     push bx
@@ -269,8 +268,7 @@ wl_gnd:
 ; (wl_piece's tail); both callers have saved them all
 wl_split:
     cmp byte [vid_ndisp], 1
-    ja .multi
-    jmp wl_piece                ; one display: virtual IS local (origin 0)
+    jbe wl_piece                ; one display: virtual IS local (origin 0)
 .multi:
     mov bp, [cs:wl_phase]       ; (a byte; the high half is put back whole)
     CSDO mov byte [CSEG wl_phase], 2
@@ -1263,7 +1261,7 @@ wl_walk:
     add si, 3
     CSDO mov [CSEG wl_vol], al
     xor bx, bx                  ; its root
-    CLU_HI0
+    CLU_HI0R bx
     call COLD_SEG:dskf_dsk_goto
     jc .r
 .comp:
@@ -1325,7 +1323,9 @@ wl_cd0:
     jz .no                      ; a FILE of that name is not the folder
 %ifdef OS88_FAT32
     mov ax, bx                  ; BX:[dsk_ch], the stat's cluster (19.12.3)
-    CLU_TAX
+    or ax, [dsk_ch]             ; CLU_TAX as one OR
+                                ; (AX is 0 on .no as it was, and AL is
+                                ; reloaded: kern_mega size pass 3, -5)
 %else
     or bx, bx
 %endif

@@ -1740,7 +1740,7 @@ fmv_load:
     mov ax, [dsk_cwd]
     mov [di+FS_CWD], ax
 %ifdef KERN_BIG
-    CLU_TAX or                  ; AT A ROOT - asked for, or fallen back to by
+    CLU_TAXC or                 ; AT A ROOT - asked for, or fallen back to by
     jnz .haspath                ; a failed mount (SPEC.md 19.2) - so whatever
     lea bx, [di+FS_PATH]        ; this window remembers walking down through,
                                 ; it is not in it. THE ONLY CLEAR SITE: every
@@ -1883,7 +1883,7 @@ fm_measure:
     call dsk_free_clus_x ; --- free: clusters -> KB, once per mount ---
     jc .used
 %ifdef OS88_FAT32
-    cmp byte [dsk_fattype], 2   ; FAT32: AX:[dsk_ch] clusters, and the figure
+    call dsk_is32               ; FAT32: AX:[dsk_ch] clusters, and the figure
     jne .m16                    ; is KB, not bytes - a free 4GB is past a
     mov dx, [dsk_ch]            ; dword of them (SPEC.md 19.12.7). Sectors =
     mov bl, [dsk_spc]           ; clusters x spc, under 2^32 by the 2TB
@@ -6325,9 +6325,12 @@ fm_c_up:                        ; Nav > Up One Folder
     call fmv_get_dir            ; PARENT LINK (SPEC.md 19.5), and dsk_up_open
     cmp word [si+16], 3         ; filled it for whichever volume kind this is:
     jne .none                   ; from '..' on a FAT disk, from [dsk_fsup] on
-    mov ax, [si+18]             ; a REDIRECTED one, which has no sectors at
-    LST_HI si                   ; ...and its high word (19.12.6)
-                                ; all. This used to call dsk_dotdot, which
+%ifdef OS88_FAT32               ; a REDIRECTED one, which has no sectors at
+    mov ax, [si+14]             ; all. (The high word first, through AX:
+    mov [dsk_ch], ax            ; LST_HI's, 19.12.6 - kern_mega size pass 3)
+%endif
+    mov ax, [si+18]
+                                ; This used to call dsk_dotdot, which
                                 ; reads a directory SECTOR - so Backspace and
                                 ; Nav > Up One Folder were silently DEAD on
                                 ; the RAM disk and the network volume, while

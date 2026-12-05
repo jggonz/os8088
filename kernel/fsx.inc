@@ -2766,7 +2766,7 @@ fsx_rsnddn:
     not ax
     push bp
     mov bp, sp
-    and [ss:bp+14], ax          ; pusha's BX, under BP, DS and ES
+    and [bp+14], ax             ; pusha's BX, under BP, DS and ES
     pop bp
 .vn:
     add si, 4

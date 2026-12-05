@@ -1958,12 +1958,12 @@ clo_imgrun:
 %ifdef FPG_PARK
     call clo_opgo               ; ONE bar for the whole image, both ends
 %endif
+%ifdef OS88_FAT32
+    mov ax, [es:CL_FCLUH]       ; BX:[dsk_ch], the high word through AX
+    mov [dsk_ch], ax            ; before AL: dsk_goto reads no AH (kern_mega
+%endif                          ; size pass 3)
     mov al, [es:CL_FDRV]        ; STAND WHERE THE FILE IS, once, before
     mov bx, [es:CL_FCLUS]       ; anything reads or writes it. Free when the
-%ifdef OS88_FAT32
-    push word [es:CL_FCLUH]     ; BX:[dsk_ch]
-    pop word [dsk_ch]
-%endif
     call COLD_SEG:dskf_dsk_goto ; volume has not moved - dsk_goto re-aims
     jc .badgo                   ; [dsk_cwd] and returns - and a real remount
                                 ; when it has, which is what makes the global

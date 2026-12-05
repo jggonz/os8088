@@ -31,6 +31,12 @@
 ; and minimize touching, as Windows 95 lays them out. Each is a band of
 ; WNB_W x WNB_H - the button without its top row and left column, which are
 ; its lit edge and are drawn as two lines.
+%ifdef KERN_MEGA                ; [CSEG x] is bare in this file, as in
+ %xdefine WNM_CSEGK CSEG        ; hiber.inc: `ds:` is a non-BP operand's
+ %define CSEG
+%endif                          ; default already, and no [CSEG x] here has
+                                ; a BP base (t_cswrite checks; kern_mega
+                                ; size pass 3)
 WN_BTY      equ 2               ; button top, below W_Y
 WN_BTH      equ 14
 WN_CLOSE    equ 19              ; button LEFT edge = W_X + W_W - this
@@ -498,9 +504,9 @@ wn_blit:
     jnz .row
     pop ax                      ; x, and the rest as the caller passed them
     mov bp, sp
-    mov bx, [ss:bp+10]          ; y (the stack: bp di si dx cx bx ax)
-    mov cx, [ss:bp+8]           ; width
-    mov dx, [ss:bp+6]           ; rows
+    mov bx, [bp+10]             ; y (the stack: bp di si dx cx bx ax)
+    mov cx, [bp+8]              ; width
+    mov dx, [bp+6]              ; rows
     mov si, wn_tmp
     mov bp, 3
     call COLD_SEG:gbz_gfx_blit1 ; CF = refused: an argument error, and these
@@ -1039,3 +1045,6 @@ wnb_grip:
     db 10011001b, 10011000b
 section .text
 %endif                          ; KERN_BIG
+%ifdef KERN_MEGA                ; kernel.asm's [CSEG x] again (the head's
+ %xdefine CSEG WNM_CSEGK        ; override)
+%endif
