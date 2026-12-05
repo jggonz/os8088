@@ -978,11 +978,11 @@ section .text
 ; cp_thm_colgrey and vid_disp_planes, and never half of a pair to
 ; vid_dual_ok. A SIXTH kind owes each of them the same arm.
 ; ...AND VID_VESA (4) IS ADMITTED ON THE STRENGTH OF EXACTLY THAT TEST
-; (SPEC.md 120.5): `dec` maps it to 3, so it is PLANAR to vid_bk - which
-; blanks through the Attribute Controller, the right thing for what is the
-; same VGA card in another mode - and COLOUR to thm_set, which it is. Neither
-; routine needed an arm; vid_disp_planes did (below), because a plane count is
-; the one answer that differs.
+; (SPEC.md 120.5): `dec` maps it to 3, so it would be PLANAR to vid_bk - and
+; COLOUR to thm_set, which it is. thm_set needed no arm; vid_disp_planes did
+; (below), because a plane count is an answer that differs, and so did vid_bk
+; (SPEC.md 120.12.4): the Attribute Controller's plane mask never sees a
+; 16bpp pixel, so a packed display blanks through SR01's screen-off instead.
 %if !VID_KIND_OK
   %error "vid_blank, vid_blank_kind and vid_unblank_kind decide WHICH CARD by comparing against VID_HERC BY NAME and then treating `kind-1 >= 2` as PLANAR and everything else as the CGA (SPEC.md 39.18.1), vga12.inc's thm_set spells the same `kind-1 >= 2` for `is the primary a colour adapter` (SPEC.md 76.12.1), and vid_avail_test's `cmp al, VID_KIND_MAX` is the range that rests on it. A FIFTH kind is silently PLANAR to the dispatch and to the theme, and silently a CGA to vid_blank. Give it an arm in each of them before raising VID_KIND_MAX"
 %endif
@@ -1236,6 +1236,10 @@ vid_bk:
     cmp al, VID_MCGA            ; THE MCGA IS THE CGA'S ARM (SPEC.md 39.35):
     je .cga                     ; 3D8h's video enable, no AC to write
     dec al                      ; is never VID_VGA or VID_EGA and vid_disp_set
+%ifdef VID_EXT
+    cmp al, VID_VESA - 1        ; A PACKED DISPLAY (SPEC.md 120.12.4): its
+    je .seq                     ; pixels never pass the planes the AC masks
+%endif
     cmp al, 2                   ; is inside %ifdef KERN_BIG, so no caller can
     jae .planar                 ; pass either. ONE compare for both planar
 %endif                          ; kinds: dec maps VGA -> FF, HERC -> 0,
@@ -1313,7 +1317,29 @@ vid_bk:
     out dx, al                  ; 0 = every pixel reads as attribute 0
     mov dl, 0xDA                ; leave the latch where every reader assumes
     in al, dx                   ; it, INDEX, and not mid-pair
+.pf:
     popf
+%ifdef VID_EXT
+    jmp short .out
+.seq:                           ; ...so it is the Sequencer's SCREEN OFF,
+    cmp dh, 1                   ; SR01 bit 5, which gates the video signal in
+    sbb ah, ah                  ; every mode a VGA-class card has: Color Plane
+    and ah, 0x20                ; Enable reaches the 4bpp path alone, and a
+    pushf                       ; 15/16bpp pixel bypasses the AC entirely.
+    cli                         ; AH = 20h dark / 0 lit; the other bits kept.
+    mov dx, 0x3C4               ; Index and data under one cli, as
+    mov al, 1                   ; ext_seqblank's (the arrow's planar paths
+    out dx, al                  ; write 3C4h too)
+    inc dx
+    in al, dx
+    and al, 0xDF
+    or al, ah
+    out dx, al
+    jmp short .pf
+    db 0                        ; PARITY, never executed: the arm is 31 bytes,
+                                ; and every hot entry after it in .text keeps
+                                ; the parity tests/unit/t_hotpar.py pins
+%endif
 %endif
 .out:
     pop ax

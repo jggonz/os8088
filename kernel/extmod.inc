@@ -1560,15 +1560,16 @@ wm_disp_now:
 ;      this image exists on (see the top of this file). mod_gone's CF = 1 is
 ;      the caller's `jc .single`, which is the refusal path. Clobbers AX
 ;      (the caller banks it). Far: its slot is its only caller.
+;
+; A VESA PRIMARY EXTENDS LIKE A VGA ONE (SPEC.md 120.12). This used to answer
+; CF = 1 on one, as "a straddle arithmetic this cycle does not take", while
+; vid_dual_ok said yes - the Display page's offer that could not act (D2).
+; The arithmetic is per display already: vid_ctx_act publishes each record's
+; depth (vid_depth_set), every VIDEXT hook sits below the display hook, and
+; the driver's arrow restores the cell IT banked rather than re-deriving it
+; from cur_drawn, which cur_move_multi's jump has already moved on
 ; -----------------------------------------------------------------------------
 ext_extend_b:
-%ifdef VID_EXT
-    cmp ah, VID_VESA            ; a packed primary (SPEC.md 120.5): Single. A
-    jne .ok                     ; second card's 1bpp geometry beside an 8bpp
-    stc                         ; one is a straddle arithmetic this cycle does
-    retf                        ; not take
-.ok:
-%endif
     push bx                     ; the pointer where the user left it, on the
     push cx                     ; primary - vid_apply homes it to the centre
     push word [mouse_y]         ; and the user's place on the one display
