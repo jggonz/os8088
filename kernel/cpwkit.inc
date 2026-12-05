@@ -38,9 +38,6 @@ CPK_SBRATE  equ 1               ; its thumb drag's rate in ticks (SPEC.md
                                 ; most once a tick - the Disk window's
                                 ; FM_SBRATE, on every CPU - and the release
                                 ; lands it where the hand stopped
-CPK_OK      equ 0               ; cpk_badge's three states, in CWI16_OK's
-CPK_ERR     equ 1               ; order (cpwfmt.inc)
-CPK_WARN    equ 2
 
 ; cpk_table's block: 16 bytes in the working area (ES), named by BX
 CPKT_X      equ 0               ; dw the table's left, content-relative
@@ -380,27 +377,6 @@ cpk_button:
     pop cx
     pop bx
     pop ax
-    ret
-
-; -----------------------------------------------------------------------------
-; cpk_inrect - is a point inside a rect of the image's?
-; in:  SI -> 4 words in this image (CS): left, top, right, bottom, inclusive,
-;      content-relative; CX/DX = the point, content-relative
-; out: CF = 0 inside, CF = 1 outside; every register kept
-; -----------------------------------------------------------------------------
-cpk_inrect:
-    cmp cx, [cs:si]
-    jl .no
-    cmp dx, [cs:si+2]
-    jl .no
-    cmp cx, [cs:si+4]
-    jg .no
-    cmp dx, [cs:si+6]
-    jg .no
-    clc
-    ret
-.no:
-    stc
     ret
 
 ; -----------------------------------------------------------------------------
@@ -784,51 +760,6 @@ cpk_tbgo:                       ; to land
 .r:
     ret
 %endif
-
-; -----------------------------------------------------------------------------
-; cpk_badge - a status badge: the 16x16 mark, and a label after it
-; in:  CX/DX = its left/top, content-relative; AL = CPK_OK / CPK_ERR /
-;      CPK_WARN; AH = the ground; SI = the label (an image string), or 0
-; out: CX = the x past it; every other register kept
-;
-; The label is on the mark's middle rows (DX + 4) and its rows above and
-; below are the CALLER's: a badge sits in a row that has laid them already
-; or lays them round it (the table's row painters do).
-; -----------------------------------------------------------------------------
-cpk_badge:
-    push ax
-    push bx
-    push dx
-    mov bl, ah                  ; BL = the ground
-    push ax
-    add al, CWI16_OK
-    xor ah, ah
-    call cpw_icon
-    pop ax
-    add cx, 16
-    or si, si
-    jz .r
-    mov [gfx_color], bl         ; the 4px between the mark and the label
-    push ax
-    push cx
-    mov ax, cx
-    add cx, 3
-    add dx, 4
-    mov bx, dx
-    add dx, 7
-    call cpw_fill
-    sub dx, 7
-    pop cx
-    pop ax
-    add cx, 4
-    mov al, CBLACK              ; black on the ground (AH)
-    xor bl, bl
-    call cpw_run
-.r:
-    pop dx
-    pop bx
-    pop ax
-    ret
 
 ; cpk_ds - DS = the segment BL names (0 this image, 1 the kernel's - DS as it
 ; is - 2 ES, the image's data view). The caller pushes DS first and pops it
