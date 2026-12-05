@@ -7605,6 +7605,24 @@ SOAK = [
         needs=("qemu", "nasm"), serial=True, timeout=400,
         wants=("build/os8088.img", "build/apps.img", "build/vesablitd.img",
                "build/vxpics.img", "build/pixel.o88")),
+    Row("walldepth", "soak", py("tests/walldepth.py"), 110.0,
+        "The wallpaper at real depth (SPEC.md 120.25): a .WAL whose flags "
+        "bit 0 carries its own sixteen RGB565 colours (a Bricks recoloured "
+        "by tools/os88wall.py --palette) is the active wallpaper of three "
+        "boots - build/walldepth.img (VESA 1024x768x16: every ground pixel "
+        "is the tile in THAT palette, none an EGA colour; a Disk window "
+        "opened, dragged twice and closed leaves the tile beside it and the "
+        "ground IDENTICAL to before - which is what found the driver's "
+        "16bpp XOR destroying any word that is not one of the sixteen), "
+        "build/walldepth0.img (the same Bricks with no palette: the EGA "
+        "sixteen, untouched) and build/walldepthv.img (the palette file on "
+        "a VGA: the planar renderer never reads it). Red on "
+        "WALLDEPTH_RED=1 (the model one palette index off) and with the "
+        "driver's .xor16 fix reverted. QEMU by name, vesa's reason",
+        needs=("qemu", "nasm"), serial=True, timeout=500,
+        wants=("build/os8088.img", "build/apps.img", "build/walldepth.img",
+               "build/walldepth0.img", "build/walldepthv.img",
+               "build/walldepthv0.img", "build/walldepth8.img")),
     Row("vesamodel", "soak", py("tests/vesamodel.py"), 3.0,
         "SPEC.md 120.11: VESA.DRV's own code AS IT SHIPS under unicorn against "
         "a MODEL of a VBE card no emulator here presents. The mode filter "

@@ -245890,6 +245890,101 @@ for one reason each that the code states plainly:
   a second renderer, not a table. Fullscreen is untouched. Not built; the
   honest cost is a new composer per machine.
 
+### 120.25 The wallpaper at real depth - `WALL.DRV`'s palette (`.WAL` flag bit 0)
+
+**What was refused (R23).** The wallpaper (§136) reached a packed display
+through `VX_BLIT4`: its sixteen nibbles became the desktop's EGA sixteen at
+either depth, so a 65,536-colour display showed a picture of sixteen fixed
+colours. The art is drawn in those sixteen (the converter REFUSES any other
+colour, §136.3.1), so the colours cannot grow; what can is WHICH sixteen.
+
+**The format, additively (§136.2).** `flags` bit 0 (byte 5) = 1 says a
+**16-entry palette** follows the mono tile: 16 little-endian RGB565 words
+(32 bytes), entry *i* the colour of palette index *i*. Version stays 1, the
+header does not change, and a file with flags 0 is byte-for-byte what it was:
+the reader shows it in the EGA sixteen exactly as before. `wl_check` accepts
+flags 0 or 1 (any other bit is `WLR_BAD`, as every flag was) and, with bit 0,
+adds 32 to the length sum it demands. **`WL_FMAX` stays 2,580**: a palette file
+is read and refused (`FERR_BIG`) past it like any other, so the one
+combination that cannot exist is a 64 x 64 colour tile with a mono tile over
+480 bytes (the built-ins' is 256), and the active copy `DESKWALL.WAL`, the
+scratch and every test that knows 2,580 are untouched. An older kernel
+refuses a palette file (`WLR_BAD`): the format moved forward, never back.
+
+**Who draws what.**
+
+| display | what a palette file shows |
+|---|---|
+| VGA, EGA, MCGA, CGA, Hercules | **nothing changes**: the planar and 1bpp renderers never read the palette; the bytes on the glass are today's |
+| VESA 16bpp (and 15bpp) | the module composes the row as RGB565 words from the file's palette and lays it with the driver's `VX_BLITD` (§120.7, §120.11.3: a 15bpp mode is converted in the driver) |
+| VESA 8bpp | **the sixteen stay the EGA sixteen** (`VX_BLIT4`, as before). Nothing arbitrates the DAC's entries 16..255 between windows (§120.7), so the desktop's own picture does not claim a range; a palette file at 8bpp is shown in the EGA sixteen and says nothing |
+
+A file with no palette is drawn by `VX_BLIT4` at 16bpp too: no wallpaper that
+exists today changes by a pixel on any display.
+
+**What a non-EGA pixel on the desktop costs the rest of the system - the
+driver's XOR (found by `walldepth`, 2026-12-05).** The desktop's XOR (the
+window drag, grow and zoom outlines, `vga_xor_rect_vram`) is `VX_FILL`'s
+`vga_xorm` arm, and at 16bpp it XORed the INDEX of the word under it, looked up
+in `vx_pal16` (§120.1): a word that is not one of the sixteen came back as
+index 0, so the outline left BLACK where the picture had been and the second
+XOR (the erase) could not restore it - a palette wallpaper kept every outline
+of an open animation. `vx_rgb2ix` now answers CF = 1 for a miss, and `.xor16`
+takes the word's COMPLEMENT instead (`w xor FFFFh`), unless that is one of the
+sixteen (the pixel is then left alone), so applying it twice is always the
+word again and the sixteen behave exactly as before. Eight bytes of driver
+code; the kernel is untouched. Nothing else in the driver maps a word to an
+index.
+
+**The row.** One tile row at the piece's phase is gathered from the planes as
+64 packed pixels (`wl_vrow`'s own), each nibble is looked up in the 16-word
+palette to make 64 words, and the rest of the piece's width is that period
+replicated by one overlapping forward `rep movsw` (source 128 bytes behind
+destination: the period is the tile's, `cw` a power of two <= 64). One
+`VX_BLITD` per row, ES = the image, BP = the stride: 2 bytes a pixel. It
+lives in `wl_scr` (the lock-held scratch, 2,580 bytes: 64 + 128 + 2 x 1,024
+= 2,240 at most for the widest mode, §120.2's 1,024). The palette itself is
+`wl_pal` + `wl_hp` in the module's bss (33 bytes): the scratch is overwritten by
+the next CHOOSE's read, which a refused file must survive. **No new selector, no
+verb, no `VX_ABI_VER` change**: reserved verb 0x4B is not used.
+
+**Cost, predicted (not measured on a 486).** A 200 x 100 uncover at
+1024 x 768 x 16 is 20,000 pixels, 40,000 bytes through the window either way.
+`VX_BLIT4`'s per-pixel loop (a `vx_px` call, a palette map, the store, `VXW`
+for every pixel) is what the 486 bench measured as about 5.3x slower than the
+depth blit's `rep movsb`, so the palette path is the faster of the two for the
+same rows; its added work is 64 lookups a row, about 1% of a 1,024-wide row's
+bytes. Band-local, as the ground always was: the module draws only the piece
+it is handed.
+
+**The converter (`tools/os88wall.py`).** `--palette RRGGBB,...` (sixteen
+values) writes the flagged file; the source PNG is still read as the EGA
+sixteen (index = its position in PROMPT.md's list), so the same art
+re-coloured is one option, deterministic and offline. `--check` verifies the
+flags and the palette's length. The built-in six are NOT regenerated: with
+sixteen source colours there is no better palette to choose without new art.
+
+**Module size, and kern_mega (a gap, for the owner).** `WALL.DRV`'s own budget
+is 8,192 bytes of image and bss (§136.10). Before this section kern_big was
+7,951 and kern_mega 8,047. The depth arm (`wl_vdrow`, the dispatch in
+`wl_vesa`, the palette copy in `wl_take`, 33 bytes of bss) is **+193 on kern_big
+(8,144, 48 under the budget)** and would be +257 on kern_mega (8,304, 112
+over: the PUSH_CSDATA family costs it 96 more image bytes than kern_big), so
+it is assembled by `%ifdef WL_DEPTH`, defined on every kernel but kern_mega.
+On kern_mega a palette file is ACCEPTED (the flag and its length are
+checked: 8,079) and shown in the EGA sixteen. Closing the gap is one decision
+and two lines: raise the guard in `kernel/kernel.asm` to 8,320 and drop the
+`%ifndef KERN_MEGA` that defines `WL_DEPTH` - 112 more heap bytes while a
+wallpaper is shown on kern_mega, no resident byte. The arm itself needs
+nothing else there: it reads the palette through CS and writes `wl_scr`
+through its data segment as the module already does, and the driver's
+`VX_BLITD` is the one a package calls.
+
+**Testing.** `walldepth` (soak, QEMU `-vga std` 1024 x 768 x 16): a palette
+`.WAL` as the active wallpaper shows its OWN sixteen RGB565 colours on the
+glass, a window dragged across leaves the restored desktop identical to the
+one before the drag, and a file with no palette is unchanged.
+
 ## 121. XTMP3 — an adaptive MP3 player (`apps/xtmp3/`, `XTMP3.O88`)
 
 **XTMP3 plays MP3 files at the best quality the machine and its audio device
@@ -265849,7 +265944,7 @@ in it is trusted (§19: every byte read off a disk is hostile).
 |---|---|---|
 | 0 | 4 | `'WALP'` |
 | 4 | 1 | version, 1 |
-| 5 | 1 | flags, 0 (a reader refuses any set bit) |
+| 5 | 1 | flags: bit 0 = a 16-entry RGB565 palette follows the mono tile (§120.25); every other bit 0 (a reader refuses any other set bit) |
 | 6 | 1 | `cw`, the colour tile's width in pixels: 8, 16, 32 or 64 |
 | 7 | 1 | `ch`, its height: 1..64 |
 | 8 | 1 | `mw`, the mono tile's width: 8, 16, 32 or 64 |
@@ -265858,8 +265953,9 @@ in it is trusted (§19: every byte read off a disk is hostile).
 | 18 | 2 | 0, reserved |
 | 20 | `ch` x `cw`/2 | the colour tile, row-major, PACKED 4bpp: two pixels a byte, the high nibble leftmost, each a palette index 0..15 |
 | ... | `mh` x `mw`/8 | the mono tile, row-major, bit 7 leftmost, **1 = a LIT (white) pixel** - the framebuffer's own sense, as `OSAPI_GFX_BLIT1`'s band (§5.4.2) |
+| ... | 32 | only with flags bit 0: the palette, 16 little-endian RGB565 words, entry *i* the colour of colour-tile index *i* (§120.25) |
 
-The largest file is 20 + 2,048 + 512 = 2,580 bytes (`WL_FMAX`). The kernel's
+The largest file is 20 + 2,048 + 512 = 2,580 bytes (`WL_FMAX`); a file with a palette (flags bit 0, 32 more bytes, §120.25) is held to the same 2,580, so it cannot carry a 64 x 64 mono tile beside a 64 x 64 colour one (480 bytes of mono at most - the built-ins' is 256). The kernel's
 reader (`WALL.DRV`'s `wl_check`) refuses a file SHORTER than the header's
 sum or longer than `WL_FMAX`, and ignores the bytes between - the active copy
 is always `WL_FMAX` bytes, zero-padded past its tile (§136.4.1's save rule).
