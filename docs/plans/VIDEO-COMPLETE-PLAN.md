@@ -299,3 +299,48 @@ pass says so. Each row's detail is its SPEC section.
 **Video's kern_mega arm keeps the old MCGA refusals** (153 bytes of headroom):
 recorded, not a gap - the MCGA shipped only in 8086 PS/2s, and no MCGA machine
 can run kern_mega.
+
+### Round 2 (2026-12-05, on round 1's merged head)
+
+| story | state | where | what landed, and what did not |
+|---|---|---|---|
+| E3 | I, S | §120.22 | VESA as the other display of a Hercules primary; seen on 86Box under kern_big and kern_mega (qa-ext, qa-mega). `gfx_blitd` on a second display used the wrong display's coordinates - fixed |
+| S1 on kern_mega | I, S | §120.21 | the run-time attach in protected mode, through one reflected `int 18h`; row `mega-vesatick`; the 286 path seen once on 86Box |
+| M6's outcome | I, S | §120.20 | a direct bank register per chipset on kern_mega (the `PKG_MEGA` arm only): Cirrus GD542x, Trident TVGA 8900/9000B, TGUI 9440, S3 86C928, Tseng ET4000/W32, ATI Mach64GX. 86Box: a switch 188 -> 7 us on a 386, 470 -> 15 us on a 286. Rows `megabank*`. Never run on real hardware |
+| T3's remainder | I, S | §120.11.1 | split-window cards (A write-only, B read-only, the SAME segment) are served: both windows set on every switch. B at another segment stays refused. Rows `vesasplit`, `megabank-w32`, `megabank-mach64` |
+| - | I | §24.3.1.6 | `VESA.DRV` is off every 360KB disk (the owner's decision); row `vesa360` |
+| P5 Video | I, S | §120.23 | the finding: 256-colour content has NO windowed play; the Preview poster is the clip's own colours at 16bpp. A defect of round 1's F1 fixed on the way (Video wrote planes into the banked desktop) |
+| P5 Browser | I, S | §120.24, §71.34.17 | pictures at depth, ON by default after a 182-byte size pass (no user-reachable limit moved). JPEG/BMP/PCX/TGA drew black at depth - fixed |
+| P5 wallpaper | I, S | §120.25 | a `.WAL` may carry its own sixteen colours, shown at 16bpp on kern_big and kern_mega inside the unchanged 8,192 module guard. Shipped wallpapers not regenerated (their art is the EGA sixteen) |
+| P5 WIN16 | I, S | §120.26 | `SetDIBitsToDevice` of 8- and 24-bit DIBs at 16bpp - a NEW capability: on every other display such a DIB still draws nothing |
+| P5 RealDMG | I, S | §120.27.2 | the four shades as the green ramp at 16bpp |
+| P5 Fractal, C64, Apple II | costed, not built | §120.27.3 | the cache stores nibbles; the windowed emulators compose 1bpp luminance on every adapter |
+| R7's four unseen faces | S | §120.27.1 | isoTron, RealDMG, MIDIRack, WireChat take their colour path; row `vesafaces` |
+
+### QA pass and fix round (2026-12-05)
+
+Four testers drove the merged head: the VESA desktop (QEMU), the MCGA (86Box's
+PS/2 Model 30, its own BIOS), the extended desktop (86Box 386 + Cirrus +
+Hercules), and kern_mega (Bochs and 86Box). Their reports are the evidence;
+what they found:
+
+| defect | where it was | state |
+|---|---|---|
+| A Browser picture repainted under a clip (a window moved off it, a drag, a scroll) lost its colour - on VGA's first drag too | the Browser's two-colour window claim, not the kernel walk | fixed §71.11.1; rows `brcover`, `blitpwalk` |
+| A menu left garbage when two windows were open on VESA (8 and 16bpp) - in the ORIGINAL VESA support | `vxp_restore` never disarmed a sub-rect restore | fixed §5.8, §120.3.1; row `vesamenu2` |
+| Desk Clock: a magenta ground at 16bpp, and 32 bytes written into an 8-byte buffer | it decoded packed pixels as planes | fixed §110.14.4; `vesablitp` re-derived against VGA (it had asserted the wrong picture) |
+| kern_mega: the glass froze after a run-time tick on a Cirrus | the bank self-check ran with no VBE mode up | fixed §120.20 (`vx_moded`); row `megabank-attach` |
+| Model 30 + Hercules: no desktop on either screen | `vid_detect` read only the ACTIVE display of the DCC answer | fixed §39.35.1; row `box-mcgaext`. Restart and Shut Down now dark an extended Hercules |
+| 1942 tore while scrolling on an MCGA | the 6845 start address, as Excitebike before it | fixed §101.1.1; row `1942mcga` |
+| A pop-up for a window on display 1 opened on the primary (pre-existing, every pair) | `menu_popup` clamped to the primary | fixed §12.4 (`EXT_MENU`) |
+| A Hercules display 1 stayed black after a hibernate resume (pre-existing) | the wake re-set only a VESA display 1 | fixed §120.22.5; row `boxhiberext` |
+| The mode cycle looped on a card with 15/16bpp twins | `vx_next` | fixed §120.6 |
+| The wide Control Panel: no ink control on MCGA; Force Color greyed on VESA | `cpw_vid.inc` | fixed §39.35.2, §120.15 |
+| BoraType's selected radio labels black on black (640x480 mono); Missile's Mode X item not greyed; Tracker's full screen laid out for 640x480 on a larger surface; Lemmings' pointer 4% fast at 800x600 | packages | fixed |
+| Not defects after all: the "white strip" (the empty dock), Apple II hi-res (QA's keys never ran), "Auto picked 800x600x8" (a click on the chosen row is one cycle step), windows "in the dead zone" (clamped, hidden behind the panel) | - | recorded |
+
+**Open, for the owner:** `build/apps.img` (1.44MB) is at 2,847 of 2,847
+clusters - the next byte on it fails the build. `CPWIDE.DRV` has 6 bytes left
+on kern_mega. On kern_mega the wallpaper module has 0 bytes under its guard
+(the owner has approved the next 512 there). WIN16's 8/24-bit DIBs draw
+nothing off a 16bpp VESA desktop.
