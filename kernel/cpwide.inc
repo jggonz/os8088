@@ -1558,7 +1558,9 @@ section .modv
 ;
 ; An icon has no mask (SPEC.md 135.6): every nibble is stored XORed with the
 ; icon's KEY, a colour none of its opaque pixels uses, so a 0 nibble is a
-; transparent pixel. Each 0 nibble is made ground ^ key, the byte is XORed
+; transparent pixel. On a byte, and when OSAPI_GFX_BLITP's probe takes the
+; block, cpw_iplan makes it planes and ONE BLITP copies them (SPEC.md
+; 135.3.3). Otherwise each 0 nibble is made ground ^ key, the byte is XORed
 ; with the key in both nibbles, and the result is staged; the buffer goes
 ; down in ONE OSAPI_GFX_BLIT4, no ground under it, any ground colour. The
 ; copy is `es lodsb` / `stosb`, ES the image's data view on both sides

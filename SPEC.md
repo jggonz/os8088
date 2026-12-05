@@ -262858,7 +262858,8 @@ Measured on MartyPC (`os8088_xt_vga_144`, 1.44MB disk), the panel on its
 Drivers page moved 8 rows by its title bar, from the release to the last
 drawing call: **1,816 ms** before (487 drawing calls, 44 icon blits), **1,571
 ms** with the bands at 121 (two `gfx_restore`s and four `gfx_save`s), **1,469
-ms** at 128 (two of each). What is left is the Drivers page body.
+ms** at 128 (two of each). What is left is the Drivers page body, and
+135.3.3 is what was done to it.
 
 **The status line is not a band**: its free-memory figure moves when another
 program claims memory while the panel is covered, and nothing would redraw
@@ -262889,6 +262890,53 @@ Three things make it correct:
   and the paint is what it always was. The list is LAID OUT at every paint
   whatever is drawn, because the clicks read it.
 
+
+#### 135.3.3 Drawing the body: on a byte, in planes, over a fresh ground
+
+The speed pass that followed the bands (the owner: *"another control panel
+drawing speed optimization pass"*). Three rules, each a measured cost on the
+XT rather than a style:
+
+- **Every run starts on a byte.** `font_run` has a single-store path only
+  when its x is a multiple of 8 (§6.1.1), and the content origin always is
+  (§11.94), so a content-relative x on a byte is a screen x on one. The
+  Drivers page drew all 50 of its runs off one. Its table's left is
+  `CPW_PX` + 11, so the name (`CPD_NX` 28), badge, memory and box columns
+  fall on bytes; a tab is 8 a character and 8 (`cpk_tabs`: 4px before the
+  label, 3 after, the 1px gap); a DETAILS button's label is 8px in from its
+  left; the status text starts at 8; the page list's names at 24 and the
+  header's title at `CPW_PX` + 47. A new wide control lays its text on a
+  byte the same way.
+- **An icon on a byte goes down planar.** `cpw_icond` probes
+  `OSAPI_GFX_BLITP` (DI bit 15, with bit 14's clip walk) for an icon whose
+  x is on a byte; when the planes take it, `cpw_iplan` builds the icon's
+  planes straight from the stored 4bpp bytes and one BLITP copies them -
+  priced by its bytes, where BLIT4 is priced by its colour runs (§5.4.3).
+  Off a byte, or refused (a VESA desktop, a block off the screen), it is
+  BLIT4 as before. The Drivers row icon is at `CPD_XL` + 4, the DETAILS
+  icon at + 12 and the header's at `CPW_PX` + 7; the page list's (x 5)
+  stays BLIT4. The conversion is by table (135.6).
+- **A fresh ground owes no padding.** A padded run exists to replace the
+  text under it. While `cpd_paint` draws over the white ground it has just
+  laid (`[CPW_W_GND]` = 1, held across the table and DETAILS), there is
+  none: a white row's name and memory runs (`cpd_lean`) and `cpk_text`'s
+  lines on white paper carry no padding cells, and a white row's ground
+  spans are not drawn twice (135.3.2's damage still gates which rows run).
+
+Measured the same way as 135.3.2 (the Drivers page moved 8 rows; and
+raised from under a Disk window, pixel-exact against before the raise):
+
+| step | move | raise |
+|---|---:|---:|
+| the bands at 128 (135.3.2) | 1,469 ms | 1,270 ms |
+| damage gating per region | 1,376 ms | 1,104 ms |
+| lean white rows | 1,338 ms | 1,070 ms |
+| every run on a byte | 1,179 ms | 925 ms |
+| icons on a byte, planar | 918 ms | 689 ms |
+| unpadded DETAILS lines, planes by table | 844 ms | 621 ms |
+
+Of the 844 ms, about 260 are the kernel's band `gfx_save`/`gfx_restore`
+and the window frame; 200 `gfx_fill`s and 50 runs are most of the rest.
 
 ### 135.4 The gate - how the two images call each other
 
@@ -263113,7 +263161,20 @@ an opaque byte and 69 a transparent one against about 88 and 78. Per-row opaque 
 mask, were exact on only 31 of the then 42 icons and packed 60 bytes worse than
 the keys even ignoring the rest; a PackBits run-length block saved another
 4KB of image but packed 580 bytes worse, and the file on the disk is the
-first goal. Colour nibbles, once the key is XORed out, are indices into the sixteen
+first goal.
+
+**On a byte, the same key goes on PLANES** (135.3.3). `cpw_iplan` reads four
+stored bytes (eight pixels) at a time: `cpw_tp`, a 256-byte table built in
+the image's bss at open (`cpw_tbuild`), gives a byte's two pixels as four
+2-bit fields, plane 0's highest; four of those are a 4x4 matrix of fields,
+and two swaps (the 2x2 blocks, then inside each) transpose it into the eight
+pixels' four plane bytes. The key then goes on whole planes: with m = the OR
+of the four (a stored 0 nibble is transparent), plane p is itself ^ G ^
+(D & m), G the ground's bit p and D the ground's XOR the key's, each as
+00h/FFh (`cpw_tpm`). The planes go out plane-major, one `OSAPI_GFX_BLITP`.
+STORED planar the icons would need no transpose, but they pack 950 bytes
+worse (6,199 against 5,245 for the data), so the 4bpp file stays and the
+draw pays about 0.6k cycles a group. Colour nibbles, once the key is XORed out, are indices into the sixteen
 EGA/VGA colours in their usual order - black, blue, green, cyan, red, magenta,
 brown, light grey, dark grey, light blue, light green, light cyan, light red,
 light magenta, yellow, white - which are the sheets' RGB values `#000000`,

@@ -210,3 +210,76 @@ seen: the Display page's VESA mode table scrolling - QEMU offers 8 modes and
 they all fit. The group boxes and the filter tabs stay the kit's own: the
 library has no element for either.
 
+## 2026-12-05 - the drag cache, a speed pass and a size pass
+
+The owner noticed that the 2026-11-28 controls work had never been brought
+in, and asked for four more things: the wide panel "is not using the drag
+cache/saveunder, and it could on any panel except the clock probably";
+a repaint "probably doesn't always need to redraw everything"; another
+drawing-speed pass; and a size pass, "primarily on disk".
+
+**Bringing the controls work in.** `claude/ctrlpanel-wide-controls` was
+cherry-picked onto this branch. It collided with the Wallpaper page, which
+had landed since: the pressed-state byte (`CPW_W_LIT`) sat on Wallpaper's
+own bytes and moved, and the Wallpaper page's drags would have fallen into
+the Drivers page's handler, so they got one of their own.
+
+**Why there was no cache.** It was not the clock. The wide content is
+121KB at four planes (191KB at 760x520), past the 64,512-byte save-under
+claim, so the raise cache and the drag cache were refused every time.
+Nothing the clock could do would change that. The fix is the one Paint
+uses (SPEC.md 135.3.2): the page list and the header are named as BANDS,
+which the kernel caches and restores, and everything else is repainted
+only where the damage reaches. The promise now holds on every page,
+Date & Time included, because the clock is in the body and the body is
+never banked. A band edge that is not on a byte costs a merge on every
+restore. That was about 100 ms of a move, so the left band was widened
+from 121 to 128 pixels.
+
+**What a move cost, and where it went.** Every number below is MartyPC's XT
+with VGA (4.77 MHz), the Drivers page moved 8 rows by its title bar, from
+the release to the last drawing call. The raise is from under a Disk window
+and is pixel-compared against the panel before it was covered:
+
+| step | move | raise |
+|---|---:|---:|
+| before | 1,816 ms | - |
+| bands (left at 121) | 1,571 ms | - |
+| left band ends on a byte (128) | 1,469 ms | 1,270 ms |
+| each region drawn only where damaged | 1,376 ms | 1,104 ms |
+| white rows drawn without padding cells | 1,338 ms | 1,070 ms |
+| every text run on a byte | 1,179 ms | 925 ms |
+| icons on a byte, drawn planar | 918 ms | 689 ms |
+| DETAILS lines unpadded, planes by table | 844 ms | 621 ms |
+
+Two findings did most of it. A trace of every `font_run_x` during a move
+showed all 50 runs starting off a byte, and `font_run`'s fast path needs a
+byte (SPEC.md 6.1.1). Moving the table 3 pixels and making the tabs 8 a
+character fixed that, and so did small moves of the status line, the list
+names and the header title (SPEC.md 135.3.3). The other was the icons.
+BLIT4 is priced by colour runs, so a 16x16 icon cost about 17 ms. On a
+byte, the planar blit copies bytes. The icons stay 4bpp in the file,
+because stored planar they packed 950 bytes worse. At draw time a 256-byte
+table in bss turns each stored byte into four 2-bit plane fields, and two
+swaps transpose four of those into eight pixels' planes. A Python model
+of the transpose was checked against every icon on four grounds before
+the assembly was written.
+
+What is left, measured: about 260 ms is the kernel's own band save and
+restore plus the window frame, then 200 fills and 50 runs. The compact
+pages hosted inside the wide face still draw their text off the byte grid,
+because their offsets have mixed residues and they are `CTRL.DRV`'s code.
+
+**The size pass.** Three agents worked file-disjoint, each on its own
+worktree, and were integrated one at a time:
+
+- the icon format, with a key colour replacing the masks and the 32x32 block
+  first: -3,034 bytes of image, -585 on the disk;
+- the Wallpaper and Theme pages, with shared button tracking: -558 / -282;
+- the Display page: -122 / -76.
+
+Earlier, the kit's pass had taken -252 / -175. `MOD_MAX_KB`, which the
+cherry-pick had pushed to 32, is back at 31. One rule held throughout:
+the pixels are the specification. Every pass was checked by a QEMU tour
+of every page against a build of its base, and only the clock and the
+free-memory figure were allowed to differ.
