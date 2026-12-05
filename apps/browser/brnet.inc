@@ -142,6 +142,10 @@ br_promise:
     mov bx, [br_win]
     or bx, bx                       ; before wm_create, and after a refused
     jz .out                         ; one: there is nothing to promise about
+    mov ax, WFB_1BPP * 256          ; TWO COLOURS only with NO PICTURE on the
+    cmp word [br_imgn], 1           ; page (71.11.1): the claim sizes every
+    sbb al, al                      ; cache of this window, a drag's too, and
+    call OSAPI_WM_FLAG              ; one plane put pictures back black/white
     xor al, al                      ; ...a fetch IS in flight: withdraw
     cmp byte [br_nstate], BN_OPEN
     jb .say                         ; BN_IDLE - nothing fetched yet, so still

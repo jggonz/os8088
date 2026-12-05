@@ -229,8 +229,10 @@ def is_at(profile):
 
 
 def _cards_of(n):
-    if "_m30" in n:                     # the planar's MCGA: the profile's own
-        return ["internal"]
+    if "_m30" in n:                     # the planar's MCGA: the profile's own,
+        return ["internal", "hercules"] if "herc" in n else ["internal"]
+                                        # ..._herc: an ISA Hercules beside it
+                                        # (SPEC.md 39.35.1, box-mcgaext)
     if "both" in n:                     # `_mono`: the Hercules is primary
         return ["hercules", "cga"] if "mono" in n else ["cga", "hercules"]
     if "vga_herc" in n:
@@ -249,6 +251,10 @@ def _cards_of(n):
         return ["tvga9000b"]
     if "trident" in n:                  # a Trident TVGA 8900 (the 8900DR BIOS)
         return ["tvga8900"]
+    if "w32" in n:                      # a Tseng ET4000/W32 ISA: VBE 1.2 with a
+        return ["et4000w32"]            # SPLIT window pair (SPEC.md 120.11.1)
+    if "mach64" in n:                   # an ATI Mach64GX ISA: VBE 1.2, the
+        return ["mach64gx_isa"]         # same split pair
     if "_s3" in n:                      # an S3 86C928 ISA (ELSA Winner 2000),
         return ["s3_86c928_isa"]        # VBE 1.2, 4MB
     if "vga" in n:

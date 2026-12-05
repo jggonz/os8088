@@ -35,13 +35,25 @@ does for the PicoMEM.
          `push bp` on the stack-hop path (each row opening with a bank switch
          reads its source through [bp+F_ES] and draws the window).
 
+  split  the SPLIT-WINDOW pair (SPEC.md 120.11.1): a BIOS whose window A is
+         write-only (05h) and window B read-only (03h), both at A000h, with
+         the two banks MODELLED SEPARATELY - a write lands through A's bank and
+         a read answers from B's. The offer leg proves such a block is offered
+         (and sets vx_split), a B at ANOTHER segment, an unreadable B and an
+         unwritable A are not; the legs then run the bodies that READ through
+         the window - VX_SAVE, VX_SCROLL and the XOR VX_FILL - across window
+         edges mid-row and compare with the card's memory: right ONLY when
+         vx_setwin set both windows. A control with vx_split forced to 0 must
+         FAIL (the model really separates the banks).
+
   blitd  VX_BLITD (SPEC.md 120.7, 120.11.4) through the same model: 16bpp rows
          copied as the package wrote them, 8bpp bytes, and on a 15bpp mode
          (vx_depth 15, published to the kernel as 16) the package's RGB565
          words converted to 5:5:5 - clipped on every side, the window edge
          crossed mid-row, nothing outside the block touched.
 
-Broken on purpose (each measured): taking the readable bit out of vx_offer's
+Broken on purpose (each measured): removing the second 4F05h (BL = 1) from
+vx_setwin makes every "split" leg FAIL; taking the readable bit out of vx_offer's
 mask (`and al, 0x05 / cmp al, 0x05`, the old test) makes the "window A not
 readable" cases FAIL - the mode is offered; swapping two planes in vxp_blitp's
 .px composition makes every blitp case FAIL.
@@ -59,7 +71,7 @@ ROOT = os.path.dirname(HERE)
 
 try:
     from unicorn import Uc, UC_ARCH_X86, UC_MODE_16, UC_HOOK_INSN, \
-        UC_HOOK_INTR
+        UC_HOOK_INTR, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE
     from unicorn.x86_const import UC_X86_REG_SP, UC_X86_REG_CS, \
         UC_X86_REG_DS, UC_X86_REG_ES, UC_X86_REG_SS, UC_X86_REG_AX, \
         UC_X86_REG_BX, UC_X86_REG_CX, UC_X86_REG_DX, UC_X86_REG_SI, \
@@ -71,6 +83,7 @@ except ImportError:
 SEG = 0x1000                    # the image's CS=DS=ES=SS: org 0 at SEG:0
 BASE = SEG << 4
 FAILS = []
+DEBUG = bool(os.environ.get('VESAMODEL_DEBUG'))
 
 
 def check(cond, what):
@@ -141,7 +154,7 @@ class Card:
 def minfo(**kw):
     """A good 1024x768x8 block, with any field overridden."""
     f = dict(attr=0x009B, wina=0x07, gran=64, wsize=64, sega=0xA000,
-             bpsl=1024, x=1024, y=768, bpp=8, model=4)
+             bpsl=1024, x=1024, y=768, bpp=8, model=4, winb=0, segb=0)
     f.update(kw)
     blk = bytearray(256)
 
@@ -149,6 +162,8 @@ def minfo(**kw):
         blk[o:o + 2] = int(v).to_bytes(2, "little")
     w(0, f["attr"])
     blk[2] = f["wina"]
+    blk[3] = f["winb"]
+    w(10, f["segb"])
     w(4, f["gran"])
     w(6, f["wsize"])
     w(8, f["sega"])
@@ -162,6 +177,7 @@ def minfo(**kw):
 
 def offered(card, mode=0x105, **kw):
     card.put("vx_minfo", minfo(**kw))
+    card.put("vx_split", b"\x00")
     card.put("vx_nmodes", b"\x00")
     card.call("vx_offer", cx=mode)
     return card.b("vx_nmodes")
@@ -181,6 +197,43 @@ def leg_offer(card):
               "window A attributes %02Xh (%s) is refused" % (wina, what))
     check(offered(card, wina=0x0F) == 1,
           "window A attributes 0Fh (extra bits: relocatable) is offered")
+    check(card.b("vx_split") == 0, "a read/write window A leaves vx_split 0")
+    # SPEC.md 120.11.1 (amended): the split pair at ONE segment is offered
+    sp = dict(wina=0x05, winb=0x03, segb=0xA000)
+    check(offered(card, **sp) == 1 and card.b("vx_split") == 1,
+          "split pair (A 05h write-only, B 03h read-only, both A000h) is "
+          "offered and sets vx_split")
+    check(offered(card, **dict(sp, bpp=16, model=6, bpsl=2048)) == 1 and
+          card.b("vx_split") == 1, "the split pair is offered at 16bpp too")
+    check(offered(card, **dict(sp, winb=0x07)) == 1,
+          "split pair with B read/write (07h) is offered")
+    check(offered(card, **dict(sp, winb=0x0B)) == 1,
+          "split pair with B 0Bh (extra bits) is offered")
+    check(offered(card, **dict(sp, segb=0xB800)) == 0,
+          "split pair with window B at ANOTHER segment (B800h) is refused "
+          "(the stated remainder)")
+    check(offered(card, **dict(sp, segb=0xA800)) == 0,
+          "split pair with window B at A800h is refused")
+    check(offered(card, **dict(sp, winb=0x01)) == 0,
+          "split pair whose B cannot be read (01h) is refused")
+    check(offered(card, **dict(sp, winb=0x05)) == 0,
+          "split pair whose B is write-only (05h) is refused")
+    check(offered(card, **dict(sp, winb=0x00)) == 0,
+          "write-only A with no window B is refused")
+    check(offered(card, **dict(sp, wina=0x03)) == 0,
+          "A read-only with a readable B is refused (A must write)")
+    check(offered(card, **dict(sp, wina=0x01)) == 0,
+          "A exists only, B readable: refused")
+    check(offered(card, **dict(sp, wsize=32)) == 0,
+          "a split pair with 32KB windows is refused")
+    check(offered(card, **dict(sp, gran=48)) == 0,
+          "a split pair whose granularity is not a power of two is refused")
+    check(offered(card, **dict(sp, gran=32)) == 1 and card.b("vx_split") == 1,
+          "a split pair at 32KB granularity is offered")
+    # a refused mode must not light the flag
+    offered(card, **dict(sp, x=1028))
+    check(card.b("vx_split") == 0,
+          "a refused split mode leaves vx_split 0")
     # the rest of the filter, each field broken alone
     check(offered(card, wsize=32) == 0, "a 32KB window is refused")
     check(offered(card, gran=48) == 0, "a granularity that is not a power of "
@@ -369,6 +422,208 @@ def leg_blitp(card):
         fb.close()
 
 
+
+# =============================================================================
+# the split-window card: two banks, one aperture (SPEC.md 120.11.1)
+# =============================================================================
+class FbSplit:
+    """A card whose window A (BL = 0) is write-only and window B (BL = 1) is
+    read-only, both over A0000h. The CPU's memory at A0000h is only scratch:
+    the card's memory is `mem`, a WRITE lands at mem[wbank + offset] and a
+    READ is answered (by fixing the scratch before the load) from
+    mem[rbank + offset]. A driver that sets one window leaves the other on
+    the page it had, which is exactly the fault the pair prevents."""
+
+    def __init__(self, card, gran_kb=64, size=4 << 20, bp_out=None):
+        self.card, self.gran = card, gran_kb
+        self.bp_out = bp_out            # BP as the BIOS hands it back
+        self.mem = bytearray(size)
+        self.wbank = self.rbank = 0
+        self.switches = 0
+        self.hs = [card.mu.hook_add(UC_HOOK_INTR, self.hint),
+                   card.mu.hook_add(UC_HOOK_MEM_READ, self.hread,
+                                    begin=WIN, end=WIN + 0xFFFF),
+                   card.mu.hook_add(UC_HOOK_MEM_WRITE, self.hwrite,
+                                    begin=WIN, end=WIN + 0xFFFF)]
+
+    @property
+    def cur(self):
+        return self.wbank
+
+    @cur.setter
+    def cur(self, v):
+        self.wbank = self.rbank = v
+
+    def hint(self, uc, intno, ud):
+        if intno != 0x10:
+            return
+        ax = uc.reg_read(UC_X86_REG_AX)
+        bx = uc.reg_read(UC_X86_REG_BX)
+        if ax == 0x4F05 and (bx >> 8) == 0:
+            bank = uc.reg_read(UC_X86_REG_DX) * self.gran * 1024
+            if bx & 0xFF == 0:
+                self.wbank = bank
+            elif bx & 0xFF == 1:
+                self.rbank = bank
+            self.switches += 1
+            if self.bp_out is not None:     # Bochs's vgabios: 916Dh
+                uc.reg_write(UC_X86_REG_BP, self.bp_out)
+        uc.reg_write(UC_X86_REG_AX, 0x004F)
+
+    def hread(self, uc, access, addr, size, value, ud):
+        o = addr - WIN
+        uc.mem_write(addr, bytes(self.mem[self.rbank + o:
+                                          self.rbank + o + size]))
+
+    def hwrite(self, uc, access, addr, size, value, ud):
+        o = addr - WIN
+        self.mem[self.wbank + o:self.wbank + o + size] = \
+            (value & ((1 << (8 * size)) - 1)).to_bytes(size, "little")
+
+    def close(self):
+        for h in self.hs:
+            self.card.mu.hook_del(h)
+
+    def flush(self):
+        pass
+
+
+KPN, KINK, KXORM, KSCR = 0xF200, 0xF210, 0xF211, 0xF300
+
+
+def split_prime(card, bpp, bpsl, gran, split):
+    card.put("vx_kseg", SEG.to_bytes(2, "little"))
+    card.put("vx_p_pn", KPN.to_bytes(2, "little"))
+    card.put("vx_p_color", KINK.to_bytes(2, "little"))
+    card.put("vx_p_xorm", KXORM.to_bytes(2, "little"))
+    card.put("vx_p_scroll", KSCR.to_bytes(2, "little"))
+    card.put("vx_p_kret", (0xF010).to_bytes(2, "little"))
+    card.put("vx_split", bytes([1 if split else 0]))
+    card.mu.mem_write(BASE + KPN, bytes([bpp]))
+    card.mu.mem_write(BASE + 0xF010, b"\xcb")     # a retf for the kret
+
+
+def split_run(card, bpp, gran, bpsl, split, seed=11, per=14):
+    """The three reading bodies on a split card. Returns (bad, switches)."""
+    import random
+    rnd = random.Random(seed)
+    unit = 1 if bpp == 8 else 2
+    fb = FbSplit(card, gran)
+    prime(card, fb, bpp=bpp, bpsl=bpsl, gran=gran)
+    split_prime(card, bpp, bpsl, gran, split)
+    rnd2 = random.Random(seed + 1)
+    pal = [0x1000 + i * 0x111 for i in range(16)]
+    nb = 768 * bpsl + 4096
+    if bpp == 8:
+        fb.mem[:nb] = bytes(rnd2.randrange(16) for _ in range(nb))
+    else:
+        w = bytearray()
+        for _ in range(nb // 2):
+            w += pal[rnd2.randrange(16)].to_bytes(2, "little")
+        fb.mem[:nb] = bytes(w)
+    ref = bytes(fb.mem)
+    bad = 0
+
+    def pixel(src, x, y):
+        o = y * bpsl + x * unit
+        return src[o] if bpp == 8 else src[o] | src[o + 1] << 8
+
+    BUF = 0x3000
+    # --- VX_SAVE: the rect read back through the window ----------------------
+    for t in range(per):
+        fb.wbank = fb.rbank = 0
+        card.put("vx_win", (0).to_bytes(2, "little"))
+        x1 = rnd.choice([0, 8, 40, 96, 200, 456]) & ~7
+        w = rnd.choice([8, 24, 64, 120, 330, 520])
+        x2 = min(x1 + w, 1024) - 1
+        x2 |= 7
+        y1 = rnd.choice([0, 3, 20, 60, 127, 300, 500, 700])
+        y2 = min(y1 + rnd.choice([1, 4, 13, 40, 200]), 767)
+        while (x2 - x1 + 1) * (y2 - y1 + 1) * unit > 60000:
+            y2 = y1 + (y2 - y1) // 2      # the buffer stays inside 64KB
+        card.mu.mem_write(BUF << 4, bytes(0x40000))
+        prim(card, 3, BUF, ax=x1, bx=y1, cx=x2, dx=y2, di=0)
+        end = card.mu.reg_read(UC_X86_REG_DI)
+        got = bytes(card.mu.mem_read((BUF << 4), end))
+        want = bytearray()
+        for y in range(y1, y2 + 1):
+            for x in range(x1, x2 + 1):
+                v = pixel(ref, x, y)
+                want += bytes([v]) if bpp == 8 else v.to_bytes(2, "little")
+        if got != bytes(want):
+            bad += 1
+            if DEBUG:
+                print("   save bad", x1, y1, x2, y2, len(got), len(want))
+    # --- VX_SCROLL: rows copied inside the card (read, bounce, write) --------
+    for t in range(per):
+        fb.mem[:] = ref
+        fb.wbank = fb.rbank = 0
+        card.put("vx_win", (0).to_bytes(2, "little"))
+        col = rnd.choice([0, 1, 5, 20])
+        nbc = rnd.choice([2, 8, 30, 60])
+        sdy = rnd.choice([8, 16, 20])
+        ydst = rnd.choice([0, 30, 100, 300, 500])
+        rows = rnd.choice([10, 40, 120])
+        if ydst + sdy + rows > 768:
+            rows = 768 - ydst - sdy
+        if col * 8 + nbc * 8 > 1024:
+            nbc = (1024 - col * 8) // 8
+        card.mu.mem_write(BASE + KSCR, b"".join(
+            v.to_bytes(2, "little") for v in (col, nbc, sdy, ydst, 1, rows)))
+        prim(card, 13, BUF)
+        want = bytearray(ref)
+        for r in range(rows):
+            for x in range(col * 8, col * 8 + nbc * 8):
+                o = (ydst + r) * bpsl + x * unit
+                so = (ydst + r + sdy) * bpsl + x * unit
+                want[o:o + unit] = ref[so:so + unit]
+        if bytes(fb.mem[:nb]) != bytes(want[:nb]):
+            bad += 1
+            if DEBUG:
+                print("   scroll bad", col, nbc, sdy, ydst, rows)
+    # --- the XOR fill: read, XOR, write --------------------------------------
+    for t in range(per):
+        fb.mem[:] = ref
+        fb.wbank = fb.rbank = 0
+        card.put("vx_win", (0).to_bytes(2, "little"))
+        x1 = rnd.choice([0, 5, 100, 333, 900])
+        x2 = min(x1 + rnd.choice([1, 17, 90, 400]), 1023)
+        y1 = rnd.choice([0, 9, 63, 64, 200, 600])
+        y2 = min(y1 + rnd.choice([0, 3, 30, 100]), 767)
+        ink, xm = rnd.randrange(1, 16), rnd.randrange(1, 16)
+        card.mu.mem_write(BASE + KINK, bytes([ink, xm]))
+        prim(card, 0, BUF, ax=x1, bx=y1, cx=x2, dx=y2)
+        want = bytearray(ref)
+        for y in range(y1, y2 + 1):
+            for x in range(x1, x2 + 1):
+                o = y * bpsl + x * unit
+                if bpp == 8:
+                    want[o] = ref[o] ^ xm
+                else:
+                    ix = pal.index(ref[o] | ref[o + 1] << 8)
+                    want[o:o + 2] = pal[ix ^ xm].to_bytes(2, "little")
+        if bytes(fb.mem[:nb]) != bytes(want[:nb]):
+            bad += 1
+            if DEBUG:
+                print("   xor bad", x1, y1, x2, y2, ink, xm)
+    sw = fb.switches
+    fb.close()
+    return bad, sw
+
+
+def leg_split(card):
+    for bpp, gran, bpsl in ((8, 64, 1100), (16, 64, 2100), (8, 32, 1100),
+                            (16, 16, 2100), (8, 64, 1024)):
+        bad, sw = split_run(card, bpp, gran, bpsl, split=True)
+        check(bad == 0, "split card, %dbpp %dKB granularity, stride %d: "
+              "save, scroll and XOR fill read the page they wrote (%d "
+              "window calls)" % (bpp, gran, bpsl, sw))
+    # the control: the same card and bodies with vx_split forced to 0 (what
+    # round 1's driver would do if it offered the mode) MUST read garbage
+    bad, sw = split_run(card, 8, 64, 1100, split=False)
+    check(bad > 0, "control: with vx_split = 0 the same split card reads "
+          "the wrong bank (%d of 42 bodies wrong)" % bad)
+
 def leg_blitd(card):
     import random
     rnd = random.Random(15)
@@ -474,14 +729,138 @@ def leg_rows(card):
     card.put("vx_depth", bytes([8]))
 
 
+# =============================================================================
+# the Display page's walk on a card with 15bpp AND 16bpp twins (qa-ext D4)
+# =============================================================================
+# 86Box's Cirrus GD5428 VBE 1.2 BIOS, as the attach read it off the machine
+# (drivers/vesa's vx_modes dumped on 386-mega-cdrom, 2026-12-05): the deep twin
+# (111h, 114h) listed BEFORE the 15bpp one (110h, 113h), and 1024x768 at 8
+# and 16 only. QEMU lists 15 before 16, which is why tests/vesacp.py never saw
+# the walk loop. (mode, x, y, bpp, granularity KB)
+CIRRUS = ((0x103, 800, 600, 8, 64), (0x101, 640, 480, 8, 64),
+          (0x105, 1024, 768, 8, 64), (0x111, 640, 480, 16, 64),
+          (0x114, 800, 600, 16, 64), (0x110, 640, 480, 15, 64),
+          (0x113, 800, 600, 15, 64), (0x117, 1024, 768, 16, 16))
+
+
+class Vbe:
+    """A VBE 1.2 BIOS answering 4F00h and 4F01h from a mode list."""
+    LIST = 0x30000                      # the BIOS's mode list, 3000:0000
+
+    def __init__(self, card, modes):
+        self.card, self.modes = card, {m[0]: m for m in modes}
+        lst = b"".join(m[0].to_bytes(2, "little") for m in modes) + b"\xff\xff"
+        card.mu.mem_write(self.LIST, lst)
+        self.h = card.mu.hook_add(UC_HOOK_INTR, self.hint)
+
+    def hint(self, uc, intno, ud):
+        if intno != 0x10:
+            return
+        ax = uc.reg_read(UC_X86_REG_AX)
+        es = uc.reg_read(UC_X86_REG_ES)
+        di = uc.reg_read(UC_X86_REG_DI)
+        if ax == 0x4F00:
+            blk = bytearray(512)
+            blk[0:4] = b"VESA"
+            blk[4:6] = (0x0102).to_bytes(2, "little")
+            blk[14:18] = (0).to_bytes(2, "little") + \
+                (self.LIST >> 4).to_bytes(2, "little")
+            blk[18:20] = (32).to_bytes(2, "little")   # 2MB
+            uc.mem_write((es << 4) + di, bytes(blk))
+            uc.reg_write(UC_X86_REG_AX, 0x004F)
+        elif ax == 0x4F01:
+            m = self.modes.get(uc.reg_read(UC_X86_REG_CX))
+            if not m:
+                uc.reg_write(UC_X86_REG_AX, 0x014F)
+                return
+            mode, x, y, bpp, gran = m
+            uc.mem_write((es << 4) + di, minfo(
+                x=x, y=y, bpp=bpp, model=4 if bpp == 8 else 6, gran=gran,
+                bpsl=x * (1 if bpp == 8 else 2)))
+            uc.reg_write(UC_X86_REG_AX, 0x004F)
+        else:
+            uc.reg_write(UC_X86_REG_AX, 0x004F)
+
+    def close(self):
+        self.card.mu.hook_del(self.h)
+
+
+def name(cl):
+    if not cl:
+        return "Auto"
+    return "%dx%dx%d" % ((640, 720, 800, 1024)[cl & 3],
+                         (400, 480, 600, 768)[(cl >> 2) & 3],
+                         16 if cl & 0x10 else 8)
+
+
+def attach(image, syms, want=0):
+    """A FRESH image (the kernel frees a detached one and loads it again),
+    ATTACHed on the model card asking for class WANT: the Card, the record
+    count and the chosen record's (x, y, bpp)."""
+    card = Card(image, syms)
+    vbe = Vbe(card, CIRRUS)
+    card.call("vx_attach", cx=want)
+    vbe.close()
+    n = card.b("vx_nmodes")
+    cur = card.w("vx_cur")
+    o = cur - syms["vx_modes"]
+    return card, n, (card.w("vx_modes", o + 4), card.w("vx_modes", o + 6),
+                     card.b("vx_modes", o + 8))
+
+
+def walk(card):
+    """VXV_NEXT from Auto until it comes back to Auto (or 40 steps)."""
+    seq, cl = [], 0
+    for _ in range(40):
+        card.call("vx_next_x", cx=cl)
+        cl = card.mu.reg_read(UC_X86_REG_CX) & 0xFF
+        seq.append(cl)
+        if cl == 0:
+            break
+    return seq
+
+
+def leg_cycle(image, syms):
+    for k in (1, 2):                    # attach, detach, attach again
+        card, n, cur = attach(image, syms)
+        check(n == len(CIRRUS), "attach %d: all %d of the Cirrus' modes "
+              "offered (got %d)" % (k, len(CIRRUS), n))
+        check(cur == (1024, 768, 16), "attach %d: Auto chooses the largest "
+              "mode, deepest at that size - 1024x768x16 (got %r)" % (k, cur))
+        seq = walk(card)
+        names = [name(c) for c in seq]
+        print("        walk: Auto -> " + " -> ".join(names))
+        want = ["800x600x8", "640x480x8", "1024x768x8", "640x480x16",
+                "800x600x16", "1024x768x16", "Auto"]
+        check(names == want, "attach %d: the Display page's cycle offers "
+              "every class ONCE, in the card's order, and comes back to Auto "
+              "(SPEC.md 120.6)" % k)
+        # every class the walk names picks the record the walk meant
+        for cl in seq[:-1]:
+            card.put("vx_want", bytes([cl]))
+            card.call("vx_select")
+            o = card.w("vx_cur") - syms["vx_modes"]
+            got = (card.w("vx_modes", o + 4), card.w("vx_modes", o + 6),
+                   min(16, card.b("vx_modes", o + 8) + 1) // 8 * 8)
+            check("%dx%dx%d" % got == name(cl), "attach %d: class %s selects "
+                  "%dx%dx%d" % ((k, name(cl)) + got))
+    # the class SYSTEM.CFG remembers survives a fresh attach
+    card, n, cur = attach(image, syms, want=0x80 | 2 | (2 << 2) | 0x10)
+    check(cur == (800, 600, 16), "an attach asking 800x600x16 gets the 16bpp "
+          "twin, not 113h's 15 (got %r)" % (cur,))
+
+
 def main():
-    which = sys.argv[1:] or ["offer", "blitp", "blitd", "rows"]
+    which = sys.argv[1:] or ["offer", "split", "blitp", "blitd", "cycle", "rows"]
     with tempfile.TemporaryDirectory() as tmp:
         image, syms = assemble(tmp)
     card = Card(image, syms)
     if "offer" in which:
         print("leg offer")
         leg_offer(card)
+    if "split" in which:
+        print("leg split")
+        leg_split(card)
     if "blitp" in which:
         print("leg blitp")
         leg_blitp(card)
@@ -491,6 +870,9 @@ def main():
     if "rows" in which:
         print("leg rows")
         leg_rows(card)
+    if "cycle" in which:
+        print("leg cycle")
+        leg_cycle(image, syms)
     if FAILS:
         print("FAIL: %d check(s)" % len(FAILS))
         sys.exit(1)

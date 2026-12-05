@@ -7374,9 +7374,9 @@ mc_s_new:    db 'New Game', 0
 mc_s_pcmd:   db 'Pause', 0
 mc_s_fcmd:   db 'Full Screen', 0
 mc_s_xcmd:   db 'Mode X', 0         ; the SPEC.md 53 exclusive surface -
-mc_s_xcmdn:  db 'Mode X (Vga)', 0   ; mc_entry swaps the pointer to the
-                                    ; second string when the adapter cannot
-                                    ; (SPEC.md 47: say WHY not)
+mc_s_xcmdn:  db MENU_DIS, 'Mode X (Vga)', 0   ; mc_entry swaps the pointer to the
+                                    ; second string when the adapter cannot: GREYED
+                                    ; and unselectable, with the why (SPEC.md 47, 12.2)
 
 mc_ttl:      db 'Missile Command', 0
 mc_s_ready:  db 'DEFEND YOUR CITIES', 0

@@ -2585,8 +2585,10 @@ static void ovl_mouse_map(void)
         lem_my = m.y;
     } else {
         /* 640x480 gives x/2 and y*5/12 exactly; a 1024x768 VESA desktop
-         * gives x*5/16 and y*25/96. m.x*5 and m.y*25 stay inside an int. */
-        lem_mx = (lem_dw >= 64) ? (m.x * 5) / (lem_dw / 64) : m.x >> 1;
+         * gives x*5/16 and y*25/96, and 800x600 x*2/5 and y/3 - which
+         * x*5/(w/64) got wrong (800/64 = 12, not 12.5: the pointer ran 4%
+         * fast). m.x*10 and m.y*25 stay inside an int. */
+        lem_mx = (lem_dw >= 32) ? (m.x * 10) / (lem_dw / 32) : m.x >> 1;
         lem_my = (lem_dh >= 8) ? (m.y * 25) / (lem_dh / 8) : (m.y * 5) / 12;
     }
     if (lem_mx < 0)

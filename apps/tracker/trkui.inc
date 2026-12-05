@@ -238,6 +238,28 @@ tui_track:
     jc .fsold                       ; refused: not in a bracket after all -
                                     ; keep the historical answer rather than
                                     ; draw at a garbage origin
+    mov word [tui_fsw], 0           ; 0 = the layout IS the surface
+    cmp dx, 480                     ; a surface bigger than the 640x480 design
+    jbe .fsbox                      ; in BOTH ways (a VESA desktop's, SPEC.md
+    cmp cx, 640                     ; 45.6): the layout is drawn centred in it
+    jbe .fsbox                      ; and tui_fsclr blacks the margin round it
+    mov [tui_fsx], ax
+    mov [tui_fsy], bx
+    mov [tui_fsw], cx
+    mov [tui_fsh], dx
+    push cx
+    sub cx, 640
+    shr cx, 1
+    add ax, cx
+    pop cx
+    mov cx, 640
+    push dx
+    sub dx, 480
+    shr dx, 1
+    add bx, dx
+    pop dx
+    mov dx, 480
+.fsbox:
     mov [tui_ox], ax
     mov [tui_oy], bx
     mov [tui_cw], cx
@@ -2298,6 +2320,34 @@ tui_draw_top:
 ; The two exported redraws
 ; =============================================================================
 
+; tui_fsclr - a surface bigger than the centred layout (SPEC.md 45.6): black
+;              the whole of it once, before the frame is drawn over the middle
+;              ([tui_fsw] is 0 when the layout fills the surface; the box is
+;              repainted in full by tui_draw_all right after). Preserves all
+tui_fsclr:
+    cmp word [tui_fsw], 0
+    je .none
+    push ax
+    push bx
+    push cx
+    push dx
+    TSETC TC_BG
+    mov ax, [tui_fsx]
+    mov bx, [tui_fsy]
+    mov cx, ax
+    add cx, [tui_fsw]
+    dec cx
+    mov dx, bx
+    add dx, [tui_fsh]
+    dec dx
+    call OSAPI_GFX_FILL
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+.none:
+    ret
+
 ; -----------------------------------------------------------------------------
 ; tui_draw_all - full redraw for the current mode; lock held by the caller
 ; (W_PAINT, a key/menu/completion handler - never the worker)
@@ -2315,6 +2365,7 @@ tui_draw_all:
     call tui_track
     cmp byte [trk_fs], 0
     je .win
+    call tui_fsclr                  ; a surface bigger than the layout: its margin
     test byte [tui_lay + TL_FLAGS], TLF_CMPCT
     jnz .cbg
     xor ax, ax                      ; desktop band, then the black pattern
@@ -2590,6 +2641,10 @@ tui_s_hintf:   db 'ENTER play  SPACE pause  F/ESC', 0
     TRKW tui_layh                   ; ...its height, so a re-pick is a compare
     TRKW tui_scrh                   ; ...and the SCREEN's, so the way back out
                                     ; of a bracket is one too
+    TRKW tui_fsx                    ; the REAL surface of a bracket bigger than
+    TRKW tui_fsy                    ; the 640x480 layout (SPEC.md 45.6); the
+    TRKW tui_fsw                    ; width is 0 when the layout fills it
+    TRKW tui_fsh
     TRKW tui_ox                     ; content origin + size, re-read per draw
     TRKW tui_oy
     TRKW tui_cw

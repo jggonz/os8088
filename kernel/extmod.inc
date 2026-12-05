@@ -99,7 +99,7 @@ section .modx
     call exk_go
     dw %1
 %endmacro
-EXT_NENT    equ 17
+EXT_NENT    equ 18
 modx_hdr:
     dw 0x384F                   ; MOD_H_MAGIC
     db MOD_VER, MOD_EXT         ; MOD_H_VER, MOD_H_ID
@@ -142,8 +142,9 @@ modx_hdr:
     dw ext_b1cut                ; EXT_B1CUT  gfx_blit1's row cut (39.14.7.3)
     dw ext_scut                 ; EXT_SCUT   gfx_scroll's column cut (39.14.7.4)
     dw ext_frame                ; EXT_FRAME: frame geometry on two displays
-%if EXT_DEAD != 3 || EXT_PHASE != 10 || EXT_YLOW != 11 || EXT_B1CUT != 14 || EXT_SCUT != 15 || EXT_FRAME != 16 || EXT_NENT != 17
-  %error "extmod: EXT_DEAD is entry 3, EXT_PHASE 10, EXT_YLOW 11, EXT_FCUT and EXT_BCUT 12 and 13, EXT_B1CUT 14, EXT_SCUT 15, EXT_FRAME 16, the last (kernel.asm, vga12.inc)"
+    dw ext_e_menu               ; EXT_MENU: a popup's clamp, an item's XOR
+%if EXT_DEAD != 3 || EXT_PHASE != 10 || EXT_YLOW != 11 || EXT_B1CUT != 14 || EXT_SCUT != 15 || EXT_FRAME != 16 || EXT_MENU != 17 || EXT_NENT != 18
+  %error "extmod: EXT_DEAD is entry 3, EXT_PHASE 10, EXT_YLOW 11, EXT_FCUT and EXT_BCUT 12 and 13, EXT_B1CUT 14, EXT_SCUT 15, EXT_FRAME 16, EXT_MENU 17, the last (kernel.asm, vga12.inc)"
 %endif
 %ifdef SEAMCUT
  %if EXT_FCUT != 12
@@ -2055,6 +2056,91 @@ ext_refuse:                     ; a knob-compiled-out cut: CF = 1, the drop
     stc
     retf
 %endif
+
+; -----------------------------------------------------------------------------
+; ext_e_menu - EXT_MENU (SPEC.md 12.4): a dropped menu on the display under
+;              its anchor. UNGATED; CF IN is the selector, EXT_STRADS' shape:
+;
+;   CF = 0 in: menu_popup's clamp - AX = the menu's width, BX = CX = the
+;          anchor x, DX = the anchor y, [menu_cnt] its items. Out CF = 0,
+;          BX/DX = x1/y1 shifted wholly onto the display holding the anchor
+;          (the primary for a point in the dead zone, 39.2.1), SI = the
+;          width, AX and CX kept
+;   CF = 1 in: menu_item_xor's highlight - AX..DX = the rect, virtual. Out
+;          CF = 0, the XOR drawn on each display it touches (the menu is on
+;          one, so that is one), every register kept
+;
+; CF = 1 out is one display - mod_gone, or this image over a collapsed
+; desktop - and the caller's own one-display body runs, byte for byte what
+; it ran before this entry existed.
+;
+; WHY BOTH ARE HERE: menu_popup clamped to [vid_pw]/[vid_ph] in virtual
+; coordinates, so a right-press on a window on display 1 dropped its menu at
+; the primary's right edge (qa-ext D1); and the highlight is VRAM-direct
+; (vga_xor_fill_vram, below every display hook), so a menu that IS on
+; display 1 would have its highlight drawn through display 0's geometry.
+; Both run at the rate of a press or of an item crossed, so the far call
+; they cost a one-display machine is mod_gone's few dozen clocks.
+; -----------------------------------------------------------------------------
+ext_e_menu:
+    jc .xor                     ; (read before anything writes CF)
+    call ext_one
+    jb .r                       ; CF = 1: one display
+    push ax
+    push cx
+    push di
+    mov si, ax                  ; SI = the width
+    mov ax, bx
+    push bx
+    mov bx, dx
+    EXK vid_disp_of             ; AL = the display holding the anchor
+    pop bx
+    call ext_ctx_ptr            ; DI = its record
+    mov ax, [di+VID_CTX_VX]     ; x1 <= VX + CW - width...
+    add ax, [di+VID_CTX_CW]
+    sub ax, si
+    cmp bx, ax
+    jle .xhi
+    xchg bx, ax
+.xhi:
+    mov ax, [di+VID_CTX_VX]     ; ...and >= VX, last so it wins
+    cmp bx, ax
+    jge .xlo
+    xchg bx, ax
+.xlo:
+    mov ax, [menu_cnt]          ; the height: menu_popup's arithmetic
+    mov cl, 4
+    shl ax, cl
+    inc ax
+    inc ax
+    mov cx, [di+VID_CTX_VY]     ; y1 <= VY + CH - height...
+    add cx, [di+VID_CTX_CH]
+    sub cx, ax
+    cmp dx, cx
+    jle .yhi
+    mov dx, cx
+.yhi:
+    mov cx, [di+VID_CTX_VY]     ; ...and >= VY, never above the menu bar's
+    cmp cx, MBAR_H              ; row: display 0's VY is 0 and the bar its
+    jge .yfl                    ; floor; display 1's is MBAR_H (Right) or
+    mov cx, MBAR_H              ; the primary's height (Below)
+.yfl:
+    cmp dx, cx
+    jge .ylo
+    mov dx, cx
+.ylo:
+    pop di
+    pop cx
+    pop ax
+    clc
+.r: retf
+.xor:
+    call ext_one
+    jb .r
+    mov word [gfx_dfn], vga_xor_fill_vram   ; GFXDISP's second arm by hand:
+    EXK gfx_disp_run            ; the menu's own mask, display by display
+    clc
+    retf
 
 ; ==== the way back into the kernel ==========================================
 ; exk_go - the far call EXK names, built by hand (dockmod.inc's dkk_* device

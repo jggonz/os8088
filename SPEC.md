@@ -9114,7 +9114,10 @@ The two insertion points, and both of them need a `cs:` override:
 
 **A sub-rect is ONE restore, and it is disarmed by the body rather than by the
 caller** — `wm_dmg_dk`'s rule, so the value a forgetful caller inherits is the
-safe one. In `sw_xfer` that clear is gated on `[sw_dir]`: `.done` is the
+safe one. **Every body** means every one: a `VIDEXT` driver's `VX_RESTORE`
+replaces `vga_restore_vram`'s body and so owes its disarm too (§120.3.1,
+selector 4) - VESA.DRV's did not until 2026-12-05, and a stale arm turned the
+next menu's whole restore into noise. In `sw_xfer` that clear is gated on `[sw_dir]`: `.done` is the
 **save** path's exit too, and an ungated clear there would disarm a sub-rect
 whenever a `gfx_save` ran between the arm and the restore. `wm_su_edge` is
 exactly that, twice — so the gate is what lets it run **after** the arm, which
@@ -29461,6 +29464,25 @@ up (floor `MBAR_H`). Clipping would cut items in half and leave the ones
 below unreachable; shifting is what a Mac does, and it is the reason a
 right-click in the bottom-right corner is as usable as one in the middle.
 A popup MAY sit over the dock strip (§30) — the save-under puts it back.
+
+**On an extended desktop "the screen" is the DISPLAY UNDER THE ANCHOR**
+(§39.19). The clamp above reads `[vid_pw]`/`[vid_ph]`, the primary's extent,
+in virtual coordinates - so a right-press on a window on display 1 dropped
+its menu at the primary's right edge (qa-ext D1, on every pair: VESA,
+mode 12h and the Hercules alike). So on `kern_big` `menu_popup` first asks
+EXTD.DRV's `EXT_MENU` (CF = 0 in), which shifts the rect wholly onto the
+display holding the anchor - x into `[VX, VX + CW - width]`, y into
+`[max(VY, MBAR_H), VY + CH - height]`, the primary for a point in the dead
+zone (§39.2.1) - so a menu never straddles a seam and its save-under is one
+display's. The same entry with CF = 1 in draws `menu_item_xor`'s highlight,
+which is VRAM-direct (`vga_xor_fill_vram`, below every display hook), through
+`gfx_disp_run` - GFXDISP's second arm by hand - so it lands on the display
+the menu is on. One display answers `mod_gone`'s CF = 1 and the old bodies
+run byte for byte; the resident cost is the two call sites, `clc`/`stc` +
+`EXTCALL` + `jnc`, 14 bytes of `.text` and the slot's 4 of `.bss`, and the
+entry is 101 bytes of EXTD.DRV's image. The arrow is hidden while a menu is
+held on EVERY display - the bar's pull-downs included - which is the
+lock's, not this clamp's. Rows: `vesaext2` (leg 4b).
 `[menu_btn]` = **3**, so it lives exactly as long as **either** button is
 held. It was 2, the right, while every popup was a right-click's; §31.14's
 drop-downs open one on a LEFT press held the way a bar menu's is, and 3 serves
@@ -85891,6 +85913,23 @@ operating system has never heard of. What the user gets is both monitors in a
 sane state — a clean text page on the mono card instead of a frozen graphics
 desktop, and a legible boot on the colour one.
 
+**A COLOUR primary with a Hercules beside it darks the Hercules** (the
+MCGA fix round, §39.35.1). The handoff above ran only for a Hercules
+primary, so a VGA or MCGA primary that had been extended onto the Hercules
+restarted with the mono monitor still scanning the frozen desktop - into
+the next boot, and into the DOS session §96 starts through the same call.
+`vid_reboot`'s colour arm now ends in `vid_blank_kind` on the Hercules
+whenever `[vid_avail]` has one (3B8h's video bit; a Single machine's
+Hercules is already dark and the write changes nothing). Dark rather than
+a text page, because the colour card is the one `int 10h` prints on after
+this, and a mono page no program will write is a second blank screen at
+11 more resident bytes than a dark one. **11 bytes of `.text` on
+`kern_big`** (and kern_emu/kern_mega); `kern_small`, which has no
+`GFX_VGA` arm here, is unchanged. **Shut Down does the same for the
+extended display** (`modc_e_shutdown`, CTRL.DRV: once the primary has its
+mode back for the "turn off" screen, `vid_disp_other`'s card is darked when
+`[vid_ndisp]` is 2) - module bytes, none resident.
+
 ### 39.23 `vid_setmode` clears the framebuffer on VGA too, now
 
 Two places in the kernel state it as a fact — `spl_reset` ("`vid_setmode`
@@ -86026,7 +86065,7 @@ kernel (`OSAPI_VIDEO`'s DL, `SYSTEM.CFG`'s adapter byte) and a kind only where
 
 | | VGA | MCGA |
 |---|---|---|
-| `vid_detect` | DCC (`AX=1A00h`) answers, BL is not 0Ah..0Ch | DCC answers, BL (the active display) is **0Ah, 0Bh or 0Ch** → `VID_MCGA` |
+| `vid_detect` | DCC (`AX=1A00h`) answers, BL is not 0Ah..0Ch | DCC answers, BL (the active display) is **0Ah, 0Bh or 0Ch** → `VID_MCGA` - and when BL is **01h** (an MDA-class card is the active display, §39.35.1) BH, the alternate, is what is classified |
 | `vid_tab` row | `A000,80,0,0,80,0,0,640,480` | identical. `bmask = bshift = wrapbit = 0`, so `gfx_rowbase` is `y*80` and `gfx_nextrow` `add di,80`, as on VGA; 480 rows × 80 = 38,400 bytes inside one segment, so the intra-bank assertion has nothing to say |
 | `vid_depth_set` | colour: `[vid_mono]=0`, `[vid_planes]=4` | **1bpp**: `[vid_mono]=1`, `[vid_planes]=1`, `[vid_rseg]` = `A000` — the software renderer draws straight into the framebuffer, as on Hercules and CGA |
 | `vid_setmode` | `int 10h AX=0012h`, then the GC/Sequencer writes and the A000 clear | `int 10h AX=`**`0011h`**, then the A000 clear of 19,200 words and **no** GC or Sequencer write (the card has neither). 40:65h is banked into `[vid_cgamode]` exactly as the CGA arm banks it |
@@ -86048,12 +86087,9 @@ Excitebike) scroll a CGA mode by moving the CRTC start address and relying on
 the CGA's 16KB wrap. An MCGA has neither the 6845's timing registers at those
 values nor that wrap, so a package told "CGA" there drives the wrong card.
 Told "MCGA", each of them refuses that mode or falls to a plain CGA mode.
-
-**The Control Panel is the compact face on an MCGA.** §135.2's predicate
-(`cpg_open`) admits a `VID_VGA` or `VID_VESA` primary only, so the wide
-face's Display page never lists an MCGA: `CPWIDE.DRV` carries no MCGA row, and
-`CTRL.DRV`'s compact Display page names it (`cp_vidnam`) - and, on a machine
-with a Hercules beside the MCGA, draws the arrangement radios (§39.35.1).
+Both scroll an MCGA by a RAM ring and a software present now (§39.35.4 for
+Excitebike, §101.1.1 for 1942): the engine's ring arithmetic is untouched, the
+start address is never written, and what B800 shows is COPIED.
 
 **The Control Panel is the WIDE face on an MCGA** (§39.35.3). §135.2's
 predicate (`cpg_open`) admits `VID_VGA`, `VID_VESA` and `VID_MCGA`; the
@@ -86074,11 +86110,14 @@ them. `fsx_page` refuses as it does for every mode but Mode X and Hercules
 byte for byte like the MCGA's, so QEMU and MartyPC's VGA machines draw the
 desktop. They do not exercise the detection or the 3D8h blank (a VGA does not
 decode 3D8h). `vm/ps2-m30` does: 86Box's IBM PS/2 Model 30 with its own
-BIOS and MCGA, booting the 720KB images. The rows are §39.35.8's.
+BIOS and MCGA, booting the 720KB images - and, with an ISA Hercules
+beside it (`Video.gfxcard_2=hercules`), the two-display machine §39.35.1
+describes. The rows are §39.35.8's.
 
-**Out of scope**, recorded so the next reader does not re-open it:
-`VID_MCGA` in a two-display arrangement (the desktop ink is §39.35.2's now);
-and the MCGA as anything on `kern_small`, which keeps it in mode 6.
+**Out of scope**, recorded so the next reader does not re-open it: the MCGA
+as anything on `kern_small`, which keeps it in mode 6 (the owner's decision).
+A two-display arrangement is §39.35.1's, the desktop ink §39.35.2's, the
+wide Control Panel §39.35.3's.
 
 #### 39.35.2 The desktop ink on an MCGA
 
@@ -86117,6 +86156,25 @@ the pending adapter (a pending CGA - the switch to mode 6 - is Set Primary's);
 skipping it (every desktop entry, fullscreen returns included); and `drv_boot_x`
 applies the saved `CI` to a running MCGA as to a CGA. Resident cost on
 `kern_big`: none (below).
+
+**On the wide face too** (the MCGA fix round, K2). §39.35.3 made the wide
+face what opens on an MCGA, and the Ink button lived only on the compact
+page, so the ink was reachable only through a round trip via mode 6. The wide
+Display page now has it where the compact page puts it: **when the adapter
+chosen is the one running and it takes an ink, Apply and Test... - both dead
+then, there being nothing to switch to - are ONE button, `Ink: <colour>`**,
+spanning their two rects (132 px, the captions' longest is ten cells). The
+predicate's kind half and the press are CTRL.DRV's, shared through the gate
+rather than copied: `CPG_INK` = 23 (AL = 0 the caption, 1 step first; CF = 1
+the running kind takes no ink; SI = the caption, staged in `cp_sbuf`) runs
+`cp_vid_inkal` - the half of `cp_vid_inkok` after its `[cp_vsel]` compare,
+split out at no cost - and `cp_vid_inkstep`, the compact button's own press
+(next ink, `vid_ink_apply`, owed to `SYSTEM.CFG`), which that button now
+calls too. The face's half is `cpv_inkok` (`CPV_ASEL` is the running kind)
+and `cpk_btns`, the kit's button for a label already staged. Since the wide
+face opens on VGA, VESA and MCGA only and VGA and VESA take no ink, the
+button appears on an MCGA; a VGA or VESA page is drawn as before.
+`tests/cpwmcga.py` presses it.
 
 **Testing**: `tests/mcgaink.py` (`soak -k mcgaink`): a private `VIDEO=mcga` tree
 on QEMU's VGA - the ink button is on the Display page, a press steps
@@ -86324,7 +86382,9 @@ DH = 8 or 16) and an EGA down the mono path. Fixed:
   C000h a video BIOS on VESA and MCGA, and reports an MCGA's A000h as 64KB;
   BoraType's display line and Lemmings' adapter label say "MCGA" and "VESA"
   (`OS88_VID_VESA` joins `os88.h`). Lemmings' mouse map in the bracket scales
-  by the desktop's size (identical to x/2, y*5/12 at 640x480).
+  by the desktop's size, x*10/(w/32) and y*25/(h/8) (identical to x/2, y*5/12
+at 640x480; an 800x600 desktop gives x*2/5, y/3 - the first version's
+x*5/(w/64) ran 4% fast there, seen on the glass).
 
 
 
@@ -86439,8 +86499,9 @@ B8000h, where the MCGA's own alias lives.
 
 **The Control Panel** needs no arm: the adapter rows are `vid_avail_test` over
 the kinds (Hercules, CGA, MCGA - three rows, the most any machine has) and the
-Single/Right/Below radios are drawn wherever `vid_dual_ok` accepts, in the
-compact face. Hibernate's `HBP_VID` still names the primary only; the
+Single/Right/Below radios are drawn wherever `vid_dual_ok` accepts - on the
+wide face, which an MCGA primary opens (§39.35.3), and on the compact one a
+Hercules or CGA primary opens. Hibernate's `HBP_VID` still names the primary only; the
 arrangement is kernel data in the image and the resume re-applies it.
 
 **`kern_mega`.** Nothing in the pair is a kern_big-only construct: `vid_ctx`,
@@ -86448,13 +86509,51 @@ arrangement is kernel data in the image and the resume re-applies it.
 selectors only change how a framebuffer is addressed, which the 1bpp renderer
 already does for a VGA+Hercules pair there.
 
-**Testing.** No QEMU or MartyPC machine is an MCGA with a Hercules. The
-instrument is `make VIDEO=mcga` (§39.35 *Testing*) on MartyPC's
-`os8088_xt_vga_herc`: a VGA whose mode 11h is the MCGA's byte for byte, with a
-real Hercules beside it. That exercises the kernel-side arrangement - kinds,
-records, geometry, the two framebuffers - and not the MCGA BIOS or the
-3D8h blank, which need a PS/2 Model 30 with an ISA Hercules (a `vm/` 86Box
-profile that does not exist yet). The row is `mcgaext`.
+**THE MODEL 30's OWN BIOS POSTS ON THE HERCULES, AND ITS DCC SAYS SO.**
+Seen on 86Box's IBM PS/2 Model 30 with an ISA Hercules (`vm/ps2-m30` with
+`Video.gfxcard_2=hercules`, the machine token `ps2_m30_herc`): the BIOS
+finds the mono card, POSTs in mode 7 on it, leaves `40:10` saying mono
+(`0x71`), and answers `int 10h AX=1A00h` with **BL = 01h (an MDA-class
+active display), BH = 0Ch (the MCGA, alternate)**. `vid_detect` classified BL
+alone, `01h - 0Ah` wrapped high, and the machine came up `VID_VGA`: mode 12h,
+which an MCGA does not have, was refused, and the card stayed in text with
+the desktop drawn into A000 behind it - neither monitor showed anything
+(QA's D-herc). A later re-detection in `vid_init` then said MCGA, which is why
+the state read `[vid_kind]` = 5 while the glass was black: the mode set had
+already been skipped under the splash. The fix is three instructions in
+`vid_detect` (`.boot2`, zero resident bytes): **when BL is 01h, BH is
+classified instead.** A VGA beside a mono card answers BH = 08h and was
+already `VID_VGA` by the wrap, so it is unchanged; the colour card is the
+primary on both, as SPEC.md 39.19.4 describes for VGA+Hercules, and
+`vid_cga_equip` turns `40:10` to colour before the 11h mode set as before.
+Detected by the ROM, not assumed: gdb on the stub caught the call (`INT10
+1a00 -> bx=0c01`), and the mode set that followed was `AX=0012h`.
+
+What was then driven on that machine (shots in the fix round's record): the
+desktop on the MCGA with the Hercules dark; the wide Display page listing
+MCGA, Hercules and CGA with the Single/Right/Below radios; Right and Below
+from the MCGA primary; the arrow and a Disk window across the seam; a
+same-mode fullscreen bracket (Gorillas) on each display and a mode-setting
+one (isoTron, mode 4) on the MCGA, the Hercules darked through it and back;
+the Hercules primary with the MCGA in mode 11h beside it, and a bracket on
+the MCGA there; the MCGA in mode 6 with the Hercules; Single again; the idle
+blank (both tubes black, a mouse packet wakes the MCGA); Restart (the MCGA
+in text mode 3, then the desktop back, extended as saved); Shut Down (the
+"turn off" screen on the MCGA - and the Hercules darked since SPEC.md
+39.20.1's colour-primary paragraph, where it used to keep the desktop).
+
+**Testing.** Two instruments. `make VIDEO=mcga` (§39.35 *Testing*) on
+MartyPC's `os8088_xt_vga_herc` - a VGA whose mode 11h is the MCGA's byte for
+byte, with a real Hercules beside it - exercises the kernel-side arrangement:
+kinds, records, geometry, the two framebuffers. That is the row `mcgaext`.
+The MCGA BIOS, its DCC answer and the glass of both monitors are
+**`box-mcgaext`**: `tests/mcgaext.py --machine ps2_m30_herc --detect` on
+86Box's Model 30 with the Hercules, the SHIPPED kern_big off the 720KB
+disks, asserting from the rendered frames that the desktop is on the
+MCGA's glass and the Hercules dark after the boot, the arrangements above,
+the pointer drawn on the Hercules past the seam, Below, and Single again.
+Green with the fix; **red with it taken out** (`0. the desktop is ON THE
+MCGA's glass` fails - the MCGA's raster is a 640x400 text one).
 
 ### 39.35.3 The wide Control Panel on an MCGA
 
@@ -86511,10 +86610,30 @@ answer. Rows that open the Control Panel on a `VIDEO=mcga` kernel now open the
 WIDE face (`cpwmcga` is the row for it); one that clicks the compact panel's
 coordinates there pins the compact face as `tests/cpface.py` does for VGA.
 
+- **QA's second pass (fix-mcga-p).** *BoraType*: the rich Sound and Display
+  page draws a SELECTED radio's button solid black on a 1bpp display
+  (`GK_B_FOCUS`), and its label went down in ink 0 - black on black - for
+  Windowed / Full screen and the Roast options. `tf_stext` draws the label white
+  there (`tf_mono && selected`), black otherwise, so the colour face is
+  byte-identical. Only the 640x480 mono layout (an MCGA) has these radios; a
+  Hercules or CGA window gets the compact page and none. Rows `boratypemenus`
+  (host: the ink the face asked for, with a mutation) and `boratypemcga`
+  (MartyPC: the label's lit pixels on the glass). *Missile Command*: the Mode X
+  item's "why not" caption (`Mode X (Vga)`, §48.13) is `MENU_DIS`-prefixed now,
+  so the kernel greys it (checkerboard on 1bpp) and never selects it, as §47
+  and PiXEL's `Screen:` items do. *Apple II* hi-res and *Chart* were reported
+  black / empty and are neither: HGR on a mixed-mode page is black until
+  something is plotted and its four text rows are the (empty) text page, and
+  Chart draws nothing until a file is open; both read the same on plain VGA,
+  Hercules and CGA (`HCOLOR=3: HPLOT 0,0 TO 279,150` draws on all of them).
+  The only package that scrolled by the 6845 start address on an MCGA-reachable
+  path other than Excitebike was 1942 (§101.1.1); Frotz's scrollback reader
+  tests `VID_CGA` and is not offered on an MCGA.
+
 #### 39.35.8 The MCGA rows
 
 `VID_MCGA` shipped with no row anywhere (docs/plans/VIDEO-COMPLETE-PLAN.md D1).
-Three soak rows now stand behind it, each registered with the red arm it was
+Soak rows now stand behind it, each registered with the red arm it was
 seen to go red on (docs/WRITING-TESTS.md 1), and `t_buildmatrix` keeps the knob
 assembling:
 
@@ -86523,6 +86642,11 @@ assembling:
 | `mcga` (`tests/mcga.py`) | MartyPC `os8088_xt_vga`, a private `VIDEO=mcga` tree | `[vid_kind]` 5, `[vid_mono]` 1, `[vid_planes]` 1, 640x480; `osapi_video`'s body answers AX 640, BX 480, DL 5, DH 1; the card's rendering equals the 38,400 bytes at A000:0000 bit for bit; a Disk window's frame and a dropped menu draw and the menu leaves no ghost; the Display page's Set Primary to the CGA row is mode 6 (640x200) and back to MCGA redraws the desktop |
 | `mcgahiber` (`tests/mcgahiber.py`) | MartyPC `os8088_xt_vga_hdd`, the same tree's kernel and HIBER.DRV on a VHD | Hibernate... and the wake on the mode 11h desktop: `[hb_resumes]` 1, the About box back, kind 5 / 640x480 / mono, the framebuffer equal to the one before to within the pointer's footprint, the glass equal to it |
 | `box-mcga` (`tests/box86port.txt`: `tests/mcga.py --detect` on 86Box's `ps2_m30`) | `vm/ps2-m30`, the SHIPPED kern_big on the Model 30's own MCGA BIOS | `[vid_kind]` 5 out of `vid_detect`'s DCC query (BL 0Ah..0Ch), not a forced knob, then the same desktop checks, and `vid_blank_kind` / `vid_unblank_kind` taking the tube dark and lit through 3D8h bit 3 |
+| `1942mcga` (`tests/n1942_mcga.py`) | QEMU, a private `VIDEO=mcga` tree | 1942's MCGA arm (§101.1.1): the bracket in BIOS mode 4 with `[n_mcga]` 1 and a ring claim; with the loop paused between frames, in a frame that scrolled and one that did not, the card's two banks are the ring's window at `[n_cgastart]` byte for byte AND the composed canvas row for row; the ring offset took several values; CRTC R12/R13 read 0; Esc restores mode 11h and frees the ring |
+
+| `mcgaext` (`tests/mcgaext.py`) | MartyPC `os8088_xt_vga_herc`, a private `VIDEO=mcga` tree | §39.35.1's three arrangements from guest memory and both framebuffers lit |
+| `box-mcgaext` (`tests/box86port.txt`: `tests/mcgaext.py --detect` on 86Box's `ps2_m30_herc`) | `vm/ps2-m30` with an ISA Hercules, the SHIPPED kern_big | the BIOS's mono-active DCC classified to `VID_MCGA` and the desktop ON THE MCGA's GLASS with the Hercules dark, Right, the arrow drawn on the Hercules past the seam, Below, the Hercules primary, mode 6 with the Hercules, Single again (§39.35.1) |
+| `cpwmcga` (`tests/cpwmcga.py`) | QEMU, a private `VIDEO=mcga` tree | the wide face on an MCGA (§39.35.3) and its Ink button (§39.35.2) |
 | `video-mcga` (`tests/unit/t_buildmatrix.py`) | the host | `make VIDEO=mcga` still assembles |
 
 What none of them can say is whether a real IBM MCGA's analogue stage shows
@@ -86877,6 +87001,7 @@ every register kept (§2.8.1) — and every call site is either behind a
 | 14 | `EXT_B1CUT` — `ext_b1cut`, §39.14.7.3's band row cut | `gfx_blit1_x`, GATED (`[vid_ndisp]` > 1, `vid_span_wh` refused) | never reached; CF = 1 (Right, or no crossing row) is §5.4.2 step 4's per-column path |
 | 15 | `EXT_SCUT` — `ext_scut`, §39.14.7.4's scroll cut | `gfx_scroll`, UNGATED (a refusal) | CF = 1, every register kept: the refusal stands and the caller repaints |
 | 16 | `EXT_FRAME`, bounds for a window frame or save-under on two displays | `wm_frame_left` (CF clear), `wm_su_vset` (CF set), both gated | the single-display painter and bounds check run locally |
+| 17 | `EXT_MENU` — `ext_e_menu`: CF = 0 in, a popup's rect shifted onto the display under its anchor; CF = 1 in, a menu item's XOR highlight through each display it touches (§12.4) | `menu_popup` (CF = 0), `menu_item_xor` (CF = 1), UNGATED (a press, an item crossed) | CF = 1, every register kept: the primary's clamp and the VRAM-direct XOR run as before |
 
 `mod_init_x` rests the slots on `mod_gone` before `wm_init`, which is before
 the first of these can run; the early `vid_disp_init` in `kmain_o`, before
@@ -98491,6 +98616,20 @@ by height):
   in the 720.
 - **640x200 CGA** — compact: one title/readout line, four inline bars,
   channel header, 10+10 rows.
+
+**A surface larger than 640x480 gets the VGA layout CENTRED** (VIDEO-COMPLETE
+round 2). `tui_track`'s fullscreen arm takes `OSAPI_FSX_SURF`'s rect; since
+120.16 a VESA desktop answers its own 1024x768 or 800x600, and the layout
+records are fixed designs (640 wide), so the first version drew the 640 panel
+at the surface's left edge, a second row-number gutter at x=608 and the band
+across the whole width. When the surface is both wider than 640 and taller
+than 480 the arm now takes a 640x480 box centred in it (origin moved by half
+the difference, `tui_vw`/`tui_vh`/`tui_cw`/`tui_ch` = 640/480); the real
+surface is kept in `tui_fsx/y/w/h` and `tui_draw_all` first blacks the
+whole surface with `tui_fsclr` (one fill, once per full redraw: a margin of four
+strips was 60 bytes more and `build/apps.img` has no cluster to spare). Any surface at or under 640x480 in either
+dimension (VGA, EGA, Hercules 720x348, CGA, 640x400) takes the unchanged
+path, so those adapters are byte-for-byte what they were.
 
 The pattern view is the deliverable — the four FT2 tells, in order: the
 black field cut by a **full-width current-row band** that rows scroll
@@ -139725,6 +139864,44 @@ this OS is for. **And on a VGA too, now**: it declares two colours as well
 (§11.96.17), which the greyed Back and Forward used to make untrue and
 §11.96.17.1 fixed — so the claim is 23,513 bytes at one plane where four
 planes would have been 94,010 and `wm_su_kb` would have refused it.
+
+#### 71.11.1 …and a page with PICTURES is not two colours
+
+**The two-colour claim is false the moment a picture is drawn in colour**, and
+for as long as the claim and the pictures coexisted that was a visible defect
+rather than a theory: on a VGA, and on the VESA desktop (§120.11.2), a window
+moved off a finished page with GIF pictures put the page back from the
+one-plane cache (§11.96.17) - every exposed picture pixel black or white
+(blank at depth, §120.24) - while a scroll, which repaints, showed them
+right. It was reported as
+`gfx_blitp`'s region walk (§5.4.3.6) dropping three planes, because that is
+the path the pictures take; `tests/blitpwalk.py` drives the walk itself under
+a covering window on VGA, 16bpp and 8bpp, and it is exact. The walk was never
+reached: the raise cache stood in for `W_PAINT`.
+
+**The claim sizes EVERY cache of the window, not only the promised one**: a
+window dragged by its title is replayed from §11.96.12's drag cache, which
+every window takes, and `wm_su_flay` makes that one plane on `WF_1BPP` alone -
+so dragging the Browser blanked its pictures (the VGA's "first drag after
+load"; later drags replayed a cache taken after a repaint) whether or not a
+promise stood. Withdrawing the promise was therefore not the fix; the CLAIM
+is. `br_promise` - already called at every transition that can change it (a
+fetch starting, the image engine starting and ending, a page settling) - now
+re-states `WFB_1BPP` first, on every call: **set while the page has no image
+(`[br_imgn]` = 0), clear while it has any**, then the promise exactly as
+before. With the claim gone a cache is taken at the display's own depth or,
+where `wm_su_kb` refuses that (the Browser's default size on a VGA is 94,010
+bytes at four planes, above), not taken - and the exposure is a `W_PAINT`,
+which draws the pictures through `gfx_blitp`'s walk or `gfx_blitd`'s. A page
+with no picture keeps its one-plane cache exactly as before.
+
+It is asked on `[br_imgn]` alone, not on the depth: on a 1bpp adapter the
+cache is one plane whatever the claim says (`vid_disp_planes`), so the test
+buys nothing there, and leaving it out is what let the change fit the
+resident segment's 15 free bytes - 13 bytes of package code (`cmp`, `sbb`,
+one `OSAPI_WM_FLAG` door). An image that failed and shows its frame still
+withdraws the claim: a cache that could have been one plane is deeper, which
+is speed, never the picture.
 
 ### 71.12 The page that SHIPS is the manual; the testbed stays a fixture
 
@@ -223122,6 +223299,45 @@ a disk that will not read. An executable-resident bitmap says
 scenery reloads. It does not depend on the graphics being loaded. A part
 that cannot be fetched returns to the launcher with an error.
 
+#### 101.1.1 1942 on an MCGA (D-1942, `apps/1942/`)
+
+An MCGA (§39.35) answers `FSXM_CGA320` - BIOS mode 4, the CGA's two banks at
+B800 - but has no 6845 start address and no 16KB wrap, so the CGA arm's
+scroll (`n_cgastart` moved by a pair of rows and the hardware showing the
+window) tore alternating scanlines on a real Model 30: the card's address
+arithmetic wraps at 32KB, not at each 8KB bank. `n_exclusive` sets
+`[n_mcga]` = 1 beside `[n_cga]` = 1 when the target's kind is `VID_MCGA`,
+and the CGA arm runs unchanged on top of a RAM RING:
+
+* **The ring** is a 16KB heap claim (`[n_ringseg]`, claimed right after the
+  mode set, freed by `n_dropgfx` on every way out, priced by `n_fsxroom` on
+  the desktop so a short heap says so in the window). `n_rectpass` - the
+  damage list's canvas-to-memory copy, which used to store straight to B800 -
+  writes it in place of the card, with `n_cgastart`'s arithmetic as before.
+* **A frame that scrolled** (`n_erase` moved `n_cgastart`, or `n_clear` reset
+  it; `[n_mscr]`) is PRESENTED by `n_mwindow`: the contiguous 8,000 bytes of
+  each bank from ring offset `n_cgastart` - two word copies a bank, split where
+  the 8KB ring wraps. **A frame that did not** repeats the same damage
+  rectangles with the ring offset base 0 straight to B800 (a rectangle's
+  logical position is its screen position).
+* The 6845 is never written on an MCGA: not by the scroll, `n_loading`'s
+  reset, or the end of `n_present`. B800 shows offset 0 always.
+* VGA (Mode X), a real CGA and a Hercules-hosted colour card run the bytes they
+  ran (`n_rbase` = `n_cgastart`, `n_rdst` = the card).
+
+**Cost, counted.** A scrolled frame writes 8,000 words to the card; at the
+CGA's measured ~60 clocks a VRAM word (excitebike/cga.inc's header) that is
+~480k clocks: ~60 ms on a Model 30's 8MHz 8086 (~100 ms on a 4.77MHz XT),
+so a game that scrolls every frame is bounded near 16 fps by the present and by
+18.2 Hz anyway. An unscrolled frame costs its rectangles twice (ring and card)
+- the old cost plus the ring's. Memory: +16KB heap claim on this machine alone
+(`NOT ENOUGH MEMORY` in the window when it does not fit). kern_mega: an MCGA is
+an 8086 and never runs it; every store goes through a claim selector in ES and
+none through CS.
+
+Not verified here (§47): a real MCGA's frame rate (86Box's Model 30 is not
+cycle-accurate). The row is `1942mcga` (§39.35.8).
+
 ### 101.2 Graphics files
 
 `1942V.GFX` / `1942C.GFX` and their `1942VX.GFX` / `1942CX.GFX`
@@ -225919,7 +226135,7 @@ area and the ROM as memory, then the few port reads an inventory needs.
 | **Summary** | machine (model byte decoded, int 15h C0h's submodel), BIOS date and copyright text, CPU, coprocessor, clock, memory, display, drive and port counts, the kernel, boot time, date and time, programs running | everything below |
 | **CPU** | class, bus width and prefetch queue (808x/NEC/18x), CPUID vendor, name, family/model/stepping and signature, the EDX feature bits by name; clock and its source; the 286+ MSW and its PE bit, A20, HMA, unreal mode, protected mode; the coprocessor | 103.2's probe, `smsw`, `OSAPI_CPU_INFO`'s feature bits |
 | **Memory** | the conventional account as bars - kernel, FAT window and task stacks, claim heap, claimed, claimed by the kernel, free, largest run; extended (BIOS 88h), E820's usable RAM, the extended pool, the HMA, an AT BIOS's extended data area, EMS pages and frame; the **upper memory map** - the adapter's video memory, every option ROM from C000h with its size and whether its byte sum is zero, and the system BIOS | `OSAPI_SYS_KB`, `OSAPI_MEM_AVAIL`, `OSAPI_XMEM_CAPS`, `DRVC_EMS`'s `EMSV_CAPS`, the ROMs read as memory through `OSAPI_SEG`'s `SEG_WIN` |
-| **Video** | the primary display - adapter, resolution, colours, the dock's first row, its BIOS modes; **every display** (`OSAPI_FSX_CAPS` BX = n) and the fullscreen modes os8088 offers on each (§53's `FSXM_*`); the VGA BIOS's display combination (int 10h 1A00h) and the EGA BIOS's memory, monitor and switches (int 10h 12h/10h); the video ROM's size | `OSAPI_VIDEO`, `OSAPI_FSX_CAPS`, two register-only video BIOS queries on an EGA or VGA |
+| **Video** | the primary display - adapter, resolution, colours, the dock's first row, its BIOS modes; **every display** (`OSAPI_FSX_CAPS` BX = n) and the fullscreen modes os8088 offers on each (§53's `FSXM_*`, ids 0 to 9: id 9, `FSXM_VBE8`, 640 x 480 x 256 on a VGA or VESA display, is listed since VIDEO-COMPLETE round 2); the VGA BIOS's display combination (int 10h 1A00h) and the EGA BIOS's memory, monitor and switches (int 10h 12h/10h); the video ROM's size | `OSAPI_VIDEO`, `OSAPI_FSX_CAPS`, two register-only video BIOS queries on an EGA or VGA |
 | **Drives** | the BIOS's floppy and fixed-disk counts; every os8088 volume - removable or fixed, BIOS, a disk driver or a redirector, which one booted and which this instance stands on; that volume's cluster size, capacity and use as bars; the storage drivers loaded | int 11h, BDA 0040:0075, `OSAPI_VOL_KIND`, `OSAPI_VOL_SYS`, `OSAPI_VOL_STAT`, `OSAPI_DRV_CLASSK` |
 | **Ports** | COM1-4 from the BDA - base, 8250 or 16450+, the line's speed and format, and the modem lines the far end drives; LPT1-3 - base and printer status; the game port; the keyboard | BDA 0040:0000-000D and 0096h, the ports below |
 | **IRQ/DMA** | each 8259 line: its standard use (the XT's or the AT's), masked or enabled, its vector and whose it is - the BIOS ROM, an option ROM, the os8088 kernel, an os8088 driver or low memory; the second 8259 only where there is one; the 8237 channels' standard assignments | ports 21h/A1h read, the IVT read as memory |
@@ -236579,6 +236795,21 @@ in their 1bpp renderings. Nothing is written to the glass twice.
   **Under a desktop wallpaper (§136) this assumption fails**: the ground is a
   picture, not a two-colour pattern, so the sample cannot say what is under a
   corner. Why it is sampled rather than drawn, and what is open, is §136.9.
+  **On a packed display (§120: `OSAPI_WM_DISPLAY` DH = 8 or 16) the save is
+  not planes**: `OSAPI_GFX_SAVE` answers row-major pixels at full depth
+  (§120.19), a byte or a word each, so the sample's byte column is 16 or 32
+  bytes where four planes were 8 - it ran 24 bytes past `dk_gsv` over the
+  hands' boxes - and decoded as planes it was a colour the desktop never had:
+  EGA magenta behind the Classic dial at 16bpp, where mode 12h shows the
+  desktop's dither running on through the corners. `dk_gsv` is 32 bytes and
+  `dk_gpack` turns the two sampled pixels back into the four planes' bytes
+  first: at 8bpp the byte IS the index (the DAC's sixteen, §120.15); at
+  16bpp the word is matched against the sixteen desktop colours' RGB565
+  words, the ones `VESA.DRV`'s `vx_mkpal` makes from the same DAC table; a
+  word that is none of them (a 15bpp mode's 555) is white, the ground a
+  window gets. 144 bytes of package image (its 32-byte table included;
+  DESKCLOK 16,688 -> 16,832 unpacked) and 24 of `.bss`; kern_small's build
+  (`APP_SMALL`, no packed display there) assembles none of it.
 - **THE FACE CACHE.** Everything a program draws before `OP_DYN` - the ground
   at its corners, the panel under a dial, the bezel, the dial, its ticks and
   numerals - is composed ONCE into a heap claim the face's size
@@ -243807,7 +244038,7 @@ A mode is **offered** when every one of these holds:
 | field | requirement | why |
 |---|---|---|
 | ModeAttributes | bit 0 (supported), bit 3 (colour) and bit 4 (graphics) set | a text or mono mode is not a desktop |
-| WinAAttributes | bits 0 (exists), 1 (**readable**) and 2 (writable) all set; WinASegment = `A000h` | the driver reads AND writes through window A only: the save-under, the scroll's source, the XOR fill and the arrow's save-under all READ it (§120.11.1) |
+| WinAAttributes | bits 0 (exists), 1 (**readable**) and 2 (writable) all set; WinASegment = `A000h` - **or the split-window pair**: window A exists and is writable (bits 0 and 2) and is NOT readable, window B (WinBAttributes, offset 3) exists and is readable (bits 0 and 1), and **WinBSegment = WinASegment = `A000h`** | the driver reads AND writes through ONE 64KB aperture at A000h: the save-under, the scroll's source, the XOR fill and the arrow's save-under all READ it (§120.11.1). In the split pair that aperture writes through A's bank and reads through B's, so the driver sets BOTH windows to the same page on every switch and the aperture is read/write again. A window B at ANOTHER segment is refused (the stated remainder, §120.11.1) |
 | WinSize | 64 (KB) | the row arithmetic below assumes a 64KB window: a window edge is the 16-bit offset carrying (§120.11.4) |
 | WinGranularity | a power of two, 1..64 (KB) | the bank number is a shift of the 32-bit offset (every one of the seven is held by §120.11.4's model) |
 | BitsPerPixel / MemoryModel | 8 with model 4; or 15 or 16 with model 6 | §120.1's depth row |
@@ -243819,6 +244050,12 @@ A 15bpp mode (5:5:5, model 6) is offered and rendered through the same
 16-bit path with a different packing table; 24bpp and 32bpp are not — a
 three-byte pixel defeats every word-wide inner loop and a 1024x768x32 fill is
 3 MB through a 64KB window.
+
+A split-window mode (the second form of the WinAAttributes row) sets the driver's
+`vx_split` byte when it is offered; the table record does not change (a card's
+modes are all one shape, verified per mode on the two cards that have it,
+§120.11.1) and a card mixing the two shapes simply pays the second `4F05h` on
+its read/write modes too.
 
 The accepted modes are kept in a table in the driver's bss, at most **16**
 (`VX_NMODES`), each a 16-byte record: mode number, BytesPerScanLine, X, Y,
@@ -243944,7 +244181,7 @@ numbers are `kernel/vxabi.inc`'s, shared as source with the driver):
 | 1 `VX_GRAY` | `gfx_fill_gray_raw` | the rect; (x+y) even white, odd black | S1 |
 | 2 `VX_PAT` | `gfx_fill_pat_raw` | the rect, the eight bytes at `[gfx_pat]`, a set bit white | S1 |
 | 3 `VX_SAVE` | `vga_save_vram` | the rect, ES:DI the buffer; DI advanced. Row-major at full depth when `[vga_pn]` is the depth, **one bit a pixel** when it is 1 (§11.96.17's one-plane window: only colours 0 and 15) | S1 |
-| 4 `VX_RESTORE` | `vga_restore_vram` | the inverse, ES:SI; `[gfx_sub_st]`/`[gfx_sub_rs]` honoured, scaled from the kernel's 1bpp-per-plane bytes by the bytes a saved byte column takes here | S1 |
+| 4 `VX_RESTORE` | `vga_restore_vram` | the inverse, ES:SI; `[gfx_sub_st]`/`[gfx_sub_rs]` honoured, scaled from the kernel's 1bpp-per-plane bytes by the bytes a saved byte column takes here - **and DISARMED**: the driver zeroes `[gfx_sub_st]`, `[gfx_sub_rs]` and `[gfx_sub_ps]` as it reads them, because the hook replaces the planar body whose exit calls `gfx_sub_off` (§5.8: a sub-rect is ONE restore). Until 2026-12-05 it did not, so the first window-cache sub-rect restore (§11.96, two overlapping windows) left the arm standing and every later whole restore - the next menu's save-under above all - was put back from the wrong offset with the wrong row step: the menu's rect filled with stripes of its own buffer (`vesamenu2`) | S1 |
 | 5 `VX_FONTCHAR` | `font_char`'s `.vram` arm | CX = x, DX = y + r0, SI = glyph row r0 in `[font_seg]`, `[wm_clip_r0]` (r0, rows), `[wm_clip_cm]`, `[gfx_color]` | S1 |
 | 6 `VX_ICON` | `ico_core`'s planar arm | the `ico_*` cells: rows of words, MSB leftmost, mask rows in `ico_c1` then data rows in `ico_c2`, x signed | S1 |
 | 7 `VX_CURPUT` | `cur_put_1` | save under and draw the arrow at `cur_drawn_x/y` − the hot spot | S1 |
@@ -244216,7 +244453,19 @@ and the mono card, and the pane's 132 rows have no room for a Mode button
 beside Force Color — so **the mode choice is the row itself**: a click on
 the VESA row when it is already the pending choice **cycles the class**
 (`VXV_NEXT`: Auto, then each offered record in the card's order, then Auto)
-and rewrites the label; `cp_wdset` owes the file the byte. Set Primary with
+and rewrites the label. **Each CLASS once**: a record whose class `vx_find`
+answers with another record - a 15bpp mode beside its 16bpp twin at the same
+size, the deeper naming the class - is skipped by the walk rather than
+stepped onto. Stepping onto it named the class again, `vx_find` went back to
+the twin, and on a card that lists the deep twin first (86Box's CL-GD5428:
+111h, 114h, then 110h, 113h) the cycle looped 640x480x16 / 800x600x16 for
+ever and never reached 1024x768x16 or Auto again (qa-ext D4;
+`tests/vesamodel.py`'s cycle leg runs the shipped driver against that BIOS's
+list). The first click on a row ALREADY chosen is a cycle step, so on a
+page opened with the VESA display running it moves Auto to the card's FIRST
+record (800x600x8 on that Cirrus) - the walk's order, not a stale class:
+`cp_vx_attach` hands the driver `CFG_VE` and a fresh image picks Auto's
+largest mode after any number of untick/tick pairs; `cp_wdset` owes the file the byte. Set Primary with
 the VESA row chosen sends `VXV_PICK` with that class, and if the VESA
 display is already running leaves it for the VGA and comes back, because
 `vid_switch` onto the kind it is on is a no-op. The button is live when the
@@ -244623,6 +244872,16 @@ tick the box with the desktop up, read DAC 0..15 back (the desktop's sixteen,
 not the EGA table's) and a white pixel stays white; red with the driver verb
 taken out.
 
+**The wide face asks the same predicate** (the MCGA fix round, K5). The lift
+above reached the compact page only: `CPWIDE.DRV`'s `cpv_ctlok` carried its
+own copy of the old test, `VID_A_VGA` and **not** `VID_VESA`, so on a VESA
+primary - where the wide face is what opens - the box stayed greyed. It now
+asks CTRL.DRV's `cp_vid_fcok` through the gate (`CPG_FCOK` = 24, one of the
+two opcodes S7 reserved and never used), and the tick was already
+`CPG_VGC` = `cp_vgc_tog`, `VXV_DAC16` included - one predicate and one tick
+path for both faces, no second copy of either. `tests/vesafc.py` ticks the
+WIDE face's box as its second half.
+
 ### 120.16 A bracket's VBE mode - `FSXM_VBE8`, and `OSAPI_FSX_SURF` on the packed desktop
 
 Two refusals of the VIDEO-COMPLETE plan's wave 4 (R8/D6 and R9), one section.
@@ -244667,8 +244926,16 @@ overwrote the heap - and resets the driver's window cache and cursor state as
 `vx_boot_x` (`.boot3`, so no resident byte) sends the ASK after `VXV_INIT` and
 stores the answers in `fsx_vbe` (`.bss`, 7 bytes, VID_EXT builds only: mode,
 stride, step words and the pages byte; the mode word is the flag and is 0 at
-rest). A driver attached later by the run-time attach path (120.14) goes
-through `vx_boot_x` and so publishes the same.
+rest). A driver attached later by the run-time attach path (120.14) publishes
+the same: `cp_vx_attach`, both arms, calls `cp_vx_fsx` (`CTRL.DRV`, 0 resident
+bytes) right after `VXV_INIT` (kern_mega: after `VXV_PM`, before the image is
+moved above 1MB), which sends the same ASK and stores the same seven bytes -
+or zeroes the mode word when the image predates the verb. Until that call a
+tick lit `VID_A_VESA` and left `fsx_vbe` at 0, so id 9 was not offered until
+the next boot. `fsx_vbe` needs no clear on detach: `fsx_vbeok` requires
+`VID_A_VESA`, which the detach clears, and the next attach rewrites it.
+`tests/vesatick.py` (`vesatick`, `mega-vesatick`) asserts `fsx_vbe` = mode
+0101h, stride 640, five pages after the tick and zero before.
 
 *The mode set.* `fsx_mode` id 9: the caps bit - `[vid_avail]`'s `VID_A_VESA`
 (lit while the image is attached, cleared by its detach) **and** `fsx_vbe` non-zero -
@@ -244707,6 +244974,22 @@ every kernel:
   so a package gains nothing from it that the reflection does not give, and a
   far pointer into an image that M7 will move above 1MB would be a promise
   nobody keeps.
+
+*A split-window card (§120.11.1).* The desktop driver sets window A and
+window B together (`vx_split`); a PACKAGE inside the bracket does its own
+`4F05h`, and `FSI_BSTEP` is one number. **Id 9 stays offered on a split card
+and the contract is this: `BH=0 BL=0` selects the WRITE window, which is all a
+package that only draws needs (every package so far, `tests/vesafsx8`
+included), and a package that READS the surface back sets `BL=1` to the same
+`DX` as well** - on the card that reports window B as the read window (ET4000/
+W32, Mach64) a read through a window nobody banked answers the page the
+driver left, which is the same trap `vx_split` closes for the desktop. The
+other honest choice, refusing id 9 on such a card, would take a 640x480
+fullscreen mode away from a card that does it, to protect a package that
+reads, and a read-back from VRAM is what a package of this era avoids (the 8088
+reads VRAM at 4 cycles/byte slower than it writes). The ASK/SET verb is
+unchanged and no kernel byte is spent; the `4F05h` window numbers a package
+uses are the same on every kernel.
 
 *What leaving does.* `fsx_leave`'s existing step: `vid_setmode` for the
 desktop's own kind. A VESA desktop takes its `VX_SETMODE` arm (4F02h of the
@@ -244796,6 +245079,7 @@ the mode is chosen), runs after the VBE version check and leaves ONE byte,
 `vx_chip`. The proof is the chip's own ID, never the VBE OEM string (which a
 board maker writes as it likes and which is not read):
 
+- **Tseng ET4000/W32** (`vx_chip` = 4) and **ATI Mach64GX** (`vx_chip` = 5) are identified by their own registers after the Cirrus, Trident and S3 probes have said no: the ET4000's 3CDh takes every value written (`55h`, `AAh`) and 3CBh keeps bits 0 and 4 (`11h`, `00h`), each put back as found - no other VGA the driver knows has such a register at those ports; the Mach64's CONFIG_CHIP_ID (I/O select 1Bh at the 2ECh base, port `6EECh`) reads `D7h` in its low byte on the GX.
 - **Cirrus Logic GD542x/543x** (`vx_chip` = 1): write `12h` to sequencer
   register 6 and read `12h` back (the unlock, which no other VGA keeps), then
   read CRTC register 27h - the port is 3D4h or 3B4h by the Miscellaneous
@@ -244819,9 +245103,9 @@ formula costs speed and never a picture. **Verified** = `tests/megabank.py
 | S3 86C928 / 801 / 805 (3) | `s3_86c928_isa`, `s3_86c801_isa`, `s3_86c805_isa` | 1.2 | 1024x768x16 (+8bpp) | CRTC 35h bits 3..0 and 51h bits 3..2 (window bits 5..4), behind the 38h/39h unlock written every time (the BIOS's 4F05h locks again) | yes (928; 801 and 805 attach and pass the self-check) |
 | S3 86C911 / 924 | `s3_86c911_isa`, `s3_86c924_isa` | **1.0** | none (VESA.DRV needs 1.2) | - | not served |
 | Tseng ET4000AX (every BIOS 86Box has) | `et4000ax` | **none** (`4F00h` unanswered: a TSR on real cards) | none | - | not served |
-| Tseng ET4000/W32, W32i | `et4000w32`, `et4000w32i`, `_vlb` | 1.2 | **none: window A is write-only** (A attr 05, B read-only, both at A000h) | (3CDh/3CBh) | not served: VESA.DRV reads through A (§120.2.2) |
+| Tseng ET4000/W32, W32i (4) | `et4000w32`, `et4000w32i` (and the `_vlb` boards, below) | 1.2, **split pair**: A attr 05 (write), B attr 03 (read), both A000h | **served since `splitwin`** (§120.11.1): 640x400..1024x768x8 and 640x480/800x600 at 15/16bpp (the 86Box default 1MB card offers ten modes) | 3CDh = write bank (low nibble) \| read bank (high nibble) << 4, 3CBh bits 0 and 4 = bit 4 of each; the BIOS's `4F05h` BL=0 sets the write half, BL=1 the read half | yes: `megabank-w32` (green, RED both ways), `vesasplit` (real mode) |
 | ATI 28800 (all), 18800, Mach8, Mach32 | `ati28800*`, `ati18800*`, `mach8_vga_isa`, `mach32_*` | **none** | none | - | not served |
-| ATI Mach64GX | `mach64gx_isa`, `_vlb` | 1.2 | **none: A write-only, B read-only at A000h** | (1CEh index B2h) | not served |
+| ATI Mach64GX (5) | `mach64gx_isa` (and `_vlb`, below) | 1.2, **split pair** as above | **served since `splitwin`**: 640x480 at 8bpp and 15/16bpp (86Box's card offers no mode above 640x480 in its BIOS tables) | MEM_VGA_WP_SEL and MEM_VGA_RP_SEL, I/O 56ECh/56EEh (write halves) and 5AECh/5AEEh (read halves): a 64KB window W is the 32KB pages 2W and 2W+1 in each | yes: `megabank-mach64` (green, RED both ways), `vesasplit` |
 | Oak OTI-037/067/077, Paradise PVGA1A/WD90C11, Headland HT216/V7 | | none | none | - | not served |
 | Paradise WD90C30/31 | `wd90c30`, `wd90c31` | **1.1** | none | - | not served |
 
@@ -244847,6 +245131,46 @@ display is still VGA 12h and neither the BIOS call nor the register writes may
 touch the chip - the arming leaves `vx_dispi` 0 and the first `VX_SETMODE`
 proves it. `tests/megabank.py --attach` is that case (red with the check back
 at the arming: the glass freezes).
+
+**The split-window families (`splitwin`, §120.11.1).** On a card whose window A
+is write-only and window B read-only at one segment the driver sets BOTH
+windows on every switch (`vx_split`), so a reflected switch is TWO `4F05h`
+round trips - 355 us on a 386DX-25 (W32, 86Box) against 187 us for one
+window - and both families have a register that holds both halves, so one
+register write does both:
+
+- **ET4000/W32** (`vx_etw`/`vx_etr`): `3CDh` takes the write bank in its low
+  nibble and the read bank in its high one, `3CBh` bit 0 and bit 4 are bit 4
+  of each (64KB banks, up to 32). The driver writes the window's low nibble
+  into BOTH halves of `3CDh` and, read-modify-write so the register's other
+  bits stay, bit 4 into both bits of `3CBh`. The reader answers `3CDh` in AL
+  and `3CBh & 11h` in AH.
+- **Mach64GX** (`vx_m64w`/`vx_m64r`): in its VGA-compatible banked mode the
+  BIOS writes MEM_VGA_WP_SEL (I/O `56ECh`, `56EEh`: the two 32KB halves of the
+  write window) and MEM_VGA_RP_SEL (`5AECh`, `5AEEh`: the read window's), each
+  an 8-bit count of 32KB pages: a 64KB window W is the pages 2W and 2W+1 in
+  both. The driver writes those four bytes (four `out`s). The reader answers
+  the weighted sum `WP0 + 3*WP1` in AL and `RP0 + 3*RP1` in AH, so a swapped
+  or a stale half shows in the proof.
+- **Both prerequisites are checked, not assumed**: `vx_w64p` (the prepare
+  routine of both) refuses the chip unless the mode's granularity is 64KB
+  (`vx_wsh` = 0; every mode of both cards is), and `vx_bkchk` proves the
+  register against the BIOS's PAIR (`vx_bkbios` makes the second call when
+  `vx_split`): BIOS at window 0, driver writes W, BIOS at 0 again, BIOS at W -
+  the same proof as every other family, three windows, so the high half the
+  BIOS sets with `BL=1` must land on the very value the driver writes. A
+  chip that proves nothing keeps the reflected pair, which is correct and
+  slow. `vx_chtab` has two more rows and `vx_ident` two more probes; the
+  arm's stack region `VX_STK` grew 124 -> 230 bytes for them.
+- **No second selector**: the read half is the same aperture, so the one
+  selector `VXV_PM` hands over reads and writes.
+
+The dumps that fixed these registers were taken from the BIOS's own `4F05h`
+on 86Box (a boot sector that sets the mode, calls `4F05h` with `BL` 0 and 1
+and reads the ports back): ET4000/W32 `A=5` gives `3CDh` = 05h, `B=3` 35h,
+`B=9` 99h, `A=12h` `3CDh` = 92h and `3CBh` = 01h, `B=12h` 22h and 11h. 86Box
+is the model's truth, as for every row of this table; neither card has been
+run on hardware.
 
 **The register, and the proof that it is the BIOS's.** The window is graphics
 controller register `09h` (offset 0), a byte, in 4KB units, or 16KB units when
@@ -244888,8 +245212,8 @@ bytes, 4,321 packed, still 16 units of 512. The attach probe therefore never
 runs on `kern_big`. `VESA.DRV`'s sizes are in
 `docs/reports/VESA-MEGA-BANK-DIRECT-2026-12-05.md`; no resident kernel byte on
 any kernel, and `MEGA_RESIDENT` is unchanged.
-**Testing:** `tests/megabank.py` (86Box, kern_mega): `megabank`, `megabank8` (Cirrus), `megabank-trident`, `-tvga9000`, `-tgui`, `-s3` and `megabank-attach`; the seven
-`mega-vesa*` rows prove the `dispi` arm was not disturbed. **Cost:** the arm's image is 8,711 bytes (4,821 packed; the shipped driver stays 7,689 / 4,104), which is 18 loader units of 512 where the Cirrus alone was 16 - it lives above 1MB (§120.17); `MEGA_RESIDENT` is unchanged at 61,952.
+**Testing:** `tests/megabank.py` (86Box, kern_mega): `megabank`, `megabank8` (Cirrus), `megabank-trident`, `-tvga9000`, `-tgui`, `-s3`, `megabank-w32`, `megabank-mach64` (the split-window families, `splitwin`) and `megabank-attach`; the seven
+`mega-vesa*` rows prove the `dispi` arm was not disturbed. **Split-window cost (`splitwin`, 86Box times, 386DX-25 / VESABENCH `SAME`, `ACROSS`; a switch = (ACROSS - SAME) / 2):** kern_mega reflected pair 355 us (W32) and 342 us (Mach64) -> direct 7.1 and 6.6 us; kern_big real mode, the pair 43.8 us (W32) and 31.0 us (Mach64) against 23.2 and 16.8 us for one call (the second `4F05h` costs 20.6 and 14.2 us a switch; ~0.1% of a fill). The arm's image grew 8,823 -> 9,096 bytes (5,074 packed), still 18 loader units of 512; the shipped driver 8,041 -> 8,062 (4,104 -> 4,148 packed). **Earlier cost:** the arm's image was 8,711 bytes (4,821 packed; the shipped driver stays 7,689 / 4,104), which is 18 loader units of 512 where the Cirrus alone was 16 - it lives above 1MB (§120.17); `MEGA_RESIDENT` is unchanged at 61,952.
 
 ### 120.13 Hibernate and the DOS handoff — the image carries the VESA desktop
 
@@ -245053,9 +245377,11 @@ the free heap).
 
 A `SYSTEM.CFG` that wants `VESA.DRV` still attaches in `vx_boot_x` and
 `bvs_switch`es at boot. The Display page's `Restart to use VESA Display`
-text survives only for a loaded-but-unattached row, which on the shipped
-kernels cannot occur after this section (kern_mega: §120.21, which drops the
-text there).
+text survived only for a loaded-but-unattached row, which on the shipped
+kernels cannot occur after this section; §120.21 dropped it from kern_mega's
+face, and the MCGA fix round dropped kern_big's and kern_emu's copy too (both
+strings and their two tests, 79 bytes of `CPWIDE.DRV`, spent on §39.35.2's
+Ink button).
 
 #### 120.14.4 kern_mega attaches too (§120.21)
 
@@ -245113,22 +245439,50 @@ write-only and window B read-only, one of them at the same segment) was
 therefore offered and then read garbage: a menu's save-under came back as
 whatever the read window last showed.
 
-**The rule: a mode is offered only when `WinAAttributes & 07h = 07h`.**
-Reading through window B is NOT taken, and that is stated as a fact about
-this work and not about hardware: a split card needs both windows banked to
-the same page on every `vx_setwin` (a second `4F05h` with `BL` = 1), a
-different segment for every READ site (six of them, each of which takes its
-source segment from the write window today), and on `kern_mega` a second
-selector over window B that `VXV_PM` has no argument to receive. That is a
-change to every read body of the driver and to the kernel's protected-mode
-handshake, for a card no emulator here can present; it is **not contained**,
-so the mode is refused instead, and the refusal is **untested-by-design**
-rather than a hardware limit - a card that is read-write through B alone has
-never been seen by this project. QEMU's and Bochs's VBE report window A as
-`07h` and are unaffected. `tests/vesamodel.py` runs the shipped `vx_offer`
-under an x86 core against a model of the mode information block and holds
-the rule: `07h` is offered, `05h` (not readable), `03h` (not writable) and
-`01h` are not.
+**The rule (round 1): a mode is offered when `WinAAttributes & 07h = 07h`.**
+QEMU's and Bochs's VBE report window A as `07h` and are unaffected.
+
+**Amended (round 2, `splitwin`): the split pair at ONE segment is served.**
+Round 1 refused the split arrangement because a second bank per switch, six
+read sites on a different segment and a second kern_mega selector looked like
+a change to every read body. None of it is needed when window A and window B
+sit at the SAME segment, which is how both split-window families 86Box models
+present themselves (Tseng ET4000/W32 and W32i, ATI Mach64GX: A = `05h`, B =
+`03h`, both `A000h`, 64KB, one granularity): both windows address the one
+64KB aperture, **writes go through A's bank and reads through B's**, and the
+driver makes the aperture an ordinary read/write window by setting BOTH banks
+to the same page on every switch. So:
+
+- **`vx_offer` accepts** `WinAAttributes & 05h = 05h` with bit 1 clear AND
+  `WinBAttributes & 03h = 03h` AND `WinBSegment = WinASegment = A000h` (the
+  size and granularity are the one pair of fields the information block has),
+  and sets `vx_split` (a byte beside `vx_win`).
+- **`vx_setwin` sets two windows when `vx_split`**: `4F05h` with `BL` = 0 and
+  again with `BL` = 1, the same `DX`; one cache word, `vx_win`, stays right
+  because the pair is always set together. Every other `4F05h` of the driver
+  (`vx_bkbios`, the kern_mega arm's proof) goes through the same pair.
+- **Every read and write body is unchanged**: they all go through `vx_setwin`
+  and read from the segment that window A has, which is B's too.
+- **kern_mega** takes the same pair reflected (two round trips a switch, §120.17)
+  until a chip's direct register is proved (§120.20: ET4000/W32 and Mach64
+  write both halves with one register write and `vx_bkchk` proves BOTH
+  halves); the selector over window A is the one it reads through, so no
+  second selector exists.
+
+**The remainder, stated.** A card whose window B is at a DIFFERENT segment
+(B800h with A at A000h) is still refused: the read bodies would need a second
+segment (and on kern_mega a second selector `VXV_PM` has no argument for).
+No card 86Box models presents it in a graphics mode (the ET4000/W32's B800h
+modes are text), and it is a stated limit of this driver, not a hardware one.
+A card with B read/write and A read-only has never been seen and is refused
+the same way (A must be writable).
+
+`tests/vesamodel.py` holds both halves: its split-window BIOS (A `05h`, B
+`03h`, one segment, the two banks MODELLED SEPARATELY - a read answers from B's
+bank and a write lands through A's) must be offered and every read, scroll,
+cursor and blit leg must come back right ONLY when both windows were set; a B
+at another segment, a B that cannot be read and an A that cannot be written
+are refused.
 
 **Cost.** `VESA.DRV` only; no resident kernel byte.
 
@@ -245718,6 +246072,24 @@ mode 12h because a card that took no VBE mode is not one to trust with mode
 12h either; the settings file is not touched, so the machine with the card
 comes back extended at its next boot. No greying: hibernate is offered on
 this arrangement as on every other.
+
+**Display 1 of EVERY kind is re-set at the wake** (qa-ext D2). Step 4v ran
+the Extend arm for a PACKED display 1 alone, so a Hercules display 1 beside a
+VESA or mode-12h primary - and a mode-12h display 1 beside a Hercules
+primary - came back from a resume in the booting machine's text mode: the
+image's desktop drawn into a card nothing had programmed, a black monitor
+until the user chose Single and Extend again. `hbm_vxchk` now runs
+`EXT_EXTEND` with AL = display 1's record kind and AH = the primary's
+whenever `[vid_ndisp]` is 2, and only then asks the `4F03h` question - of a
+VESA primary, or of a VESA display 1. The arm is `kern_big`'s (not
+`VID_EXT`'s: a `NOVIDEXT` kernel extends VGA + Hercules too), the same
+number of bytes HIBER.DRV had (the old arm's literal kind became a load from
+the record), and the resident kernel does not move. On `kern_mega` it is the
+panel's own Extend: `EXT_EXTEND`'s `vid_setmode` sets a Hercules with port
+writes, which protected mode makes directly, and mode 12h or a VBE mode
+through the reflection (`mega_vrm`), as a run-time Extend does. Row:
+`boxhiberext` (86Box: a CL-GD5428 and a Hercules off a fixed disk, both
+arrangements, both monitors compared after the resume).
 
 #### 120.22.6 kern_mega
 
@@ -265803,7 +266175,7 @@ driver that answers that verb gets this page for nothing.
 | **Force Color** | §31.10.4's box through `CPG_VGC`, greyed without a VGA - a fact (§47), through `cp_vid_fcok`, so the compact page's box greys alike. It is live on a VESA primary too (§120.15): its live DAC half would have overwritten the 8bpp desktop's palette, so the driver reloads its sixteen (`VXV_DAC16`); the BIOS record it sets is what a return to mode 12h, text or DOS reads |
 | **Apply** | switch now and keep: Set Primary's meaning (§31.10, §120.6) through `CPG_VIDSET` - AL = the selected adapter, CL = the selected row's class (Auto 0); the VESA kind has the driver pick first and leaves and comes back when it is already on the VBE. Greyed when the selection is what is running: the adapter is the running one and, for VESA, the row's record is the running record (Auto's is the recommended one) |
 | **Test...** | Apply for 15 seconds (§135.9.3). Greyed with Apply |
-| **Running mode** group | two lines: the running adapter and mode (`VESA 1024x768, 65,536 colours`), and the card (`VBE 3.0, 16 MB video memory` - the version word as major.minor, memory in MB from 1MB up, else KB; `VESA Display is not loaded` without the driver, `Restart to use VESA Display` when `vesa_row` is loaded but `VID_A_VESA` is not lit - since §120.14 the tick attaches at once, so that state cannot occur, and since §120.21 kern_mega's face does not carry the text at all; the one-mode line under Modes says the same). The startup mode is the table's `startup` mark, not a line here. During a test this group's place is the **Keep this mode?** group |
+| **Running mode** group | two lines: the running adapter and mode (`VESA 1024x768, 65,536 colours`), and the card (`VBE 3.0, 16 MB video memory` - the version word as major.minor, memory in MB from 1MB up, else KB; `VESA Display is not loaded` without the driver - there was a `Restart to use VESA Display` for a loaded row whose `VID_A_VESA` was not lit, and since §120.14 the tick attaches at once, so that state cannot occur and no face carries the text (§120.14.3); the one-mode line under Modes says the same). The startup mode is the table's `startup` mark, not a line here. During a test this group's place is the **Keep this mode?** group |
 
 Colours are named from the depth (8 → 256, 15 → 32,768, 16 → 65,536) and,
 for the planar adapters, from the kind (VGA and EGA 16, Hercules and CGA 2).

@@ -89,7 +89,19 @@ def lamp(pix, sw, sh):
     return None
 
 
+def pkgs():
+    """WIN16 and its DOS.O88 for the B: disk: the shipped pair, or - under
+    kern_mega (OS88_MEGA, tests/megaport.txt) - the ARMS (SPEC.md 20.18,
+    124.31): WIN16 on kern_mega rides build/megak/apps/win16.o88 and kern_dos'
+    own DOS.O88, and the shipped pair refuses there"""
+    if os88qemu.MEGA:
+        return ["build/megak/apps/win16.o88", "build/megak/kdos/DOS.O88"]
+    return ["build/win16.o88", "build/win16/DOS.O88"]
+
+
 def launch(img, b):
+    if os88qemu.MEGA:       # kern_mega on Bochs's VBE: tests/vesa.py's launch
+        return vesa.launch(img, b, declared=False)
     os88fixture.need(img)
     em = "qemu" + "-system-i386"
     os88qemu.start(
@@ -109,7 +121,8 @@ class Stop(Exception):
 
 def main():
     out_png = None
-    imgs = [("build/vesapx.img", "1024x768x16"), ("build/vesapx8.img", "800x600x8")]
+    imgs = [("build/vesapx.img", "%dx%dx16" % (vesa.WANT_W, vesa.WANT_H)),
+            ("build/vesapx8.img", "800x600x8")]    # (800x600 on kern_mega's Bochs)
     args = sys.argv[1:]
     while args:
         a = args.pop(0)
@@ -131,8 +144,7 @@ def leg(img, tag, out_png):
     work = tempfile.mkdtemp(prefix="w16v-")
     bimg = os.path.join(work, "b.img")
     subprocess.run([sys.executable, "tools/os88disk.py", "-o", bimg, "--size", "1440",
-                    "build/win16.o88", "build/win16/DOS.O88",
-                    "build/win16/VESAPX.EXE",
+                    *pkgs(), "build/win16/VESAPX.EXE",
                     "--folder", "SYSTEM/APPDATA", "--folder", "SYSTEM/APPDATA/WIN16"],
                    check=True, capture_output=True)
     vesa.kill_stale()
