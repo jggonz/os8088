@@ -578,17 +578,10 @@ fsk_delsys:
     je .bad
     push ds
     pop es
-    mov si, bx
-    mov di, dskw_n83
-    mov cx, 11
-.cmp:
-    mov al, [cs:si]
-    cmp al, [es:di]
-    jne .nx
-    inc si
-    inc di
-    loop .cmp
-    jmp .ours
+    mov si, dskw_n83
+    mov di, bx
+    call fsk_nameis
+    je .ours
 .nx:
     add bx, 11
     jmp short .list
@@ -599,28 +592,17 @@ fsk_delsys:
     cmp ah, FSKD_REFUSED        ; takes: COLDHMA.SYS (118.8.3)
     jne .bad
     push es                     ; the workspace, back for .refused's name
-    push cx
     push si
     push di
     push ds
     pop es
-    mov si, fsk_n_hma
-    mov di, dskw_n83
-    mov cx, 11
-.hn:
-    mov al, [cs:si]
-    cmp al, [es:di]
-    jne .hn2
-    inc si
-    inc di
-    loop .hn
-    cmp al, al                  ; all eleven: ZF = 1 (the incs left it 0)
-.hn2:
+    mov si, dskw_n83
+    mov di, fsk_n_hma
+    call fsk_nameis             ; ZF = 1 it is (CX kept)
     pop di
     pop si
-    pop cx
     pop es
-    jne .bad                    ; ZF = 0: a mismatch jumped here
+    jne .bad
 .refused:
     ; --- read it whole, as the kernel itself would, and judge the header -
     push di                     ; the caller's buffer
@@ -672,12 +654,9 @@ fsk_delsys:
     xor di, di
     mov cx, 9
 .rm:
-    mov al, [cs:si]
-    cmp al, [es:di]
-    jne .bad2
-    inc si
-    inc di
-    loop .rm
+    cs cmpsb                    ; CS:SI against ES:DI, a byte a turn (no
+    jne .bad2                   ; `rep` under an override: the 8086 loses
+    loop .rm                    ; it to an interrupt)
 %ifndef KERN_MEGA
     cmp word [api_coldseg], HMA_SEG ; in use this boot: never
     je .bad2
@@ -1126,6 +1105,15 @@ fsk_set:
 .io:
     jmp fsk_ioerr
 
+; fsk_unfree - CX clusters of the checked chain at AX cleared in BM1, then
+; the whole chain freed and the FAT flushed (fsk_freefl), or die
+fsk_unfree:
+    push ax
+    call fsk_unmark             ; (walks AX down the chain)
+    pop ax
+; fsk_freefl - the chain at AX freed (dskw_free_chain), the FAT flushed
+fsk_freefl:
+    KC dskw_free_chain
 ; fsk_flush - write the FAT's dirty range to both copies, or die
 fsk_flush:
     push ax
@@ -1775,11 +1763,7 @@ fsk_filent:
     mov ax, [es:si+26]          ; the size is 0: the entry loses its chain,
     mov [es:si+26], dx          ; then the chain is freed
     call fsk_wdir
-    push ax
-    call fsk_unmark
-    pop ax
-    KC dskw_free_chain
-    call fsk_flush
+    call fsk_unfree
     jmp .done
 .cut:
     mov ax, [es:si+26]
@@ -1796,8 +1780,7 @@ fsk_filent:
     mov dx, DSKW_EOC16
     call fsk_set
     pop ax
-    KC dskw_free_chain
-    call fsk_flush
+    call fsk_freefl
     jmp .done
 .short:
     ; --- SHORT: the size says more than the chain holds (AX = n) ---------
@@ -2286,11 +2269,9 @@ fsk_save:
     pop cx
     pop ax
     push cx
-    call fsk_unmark
-    pop cx
-    sub [es:FSW_USED], cx
-    KC dskw_free_chain
-    call fsk_flush
+    call fsk_unfree             ; (AX the HEAD: fsk_unmark walks AX to the
+    pop cx                      ; end mark, and a free_chain of that freed
+    sub [es:FSW_USED], cx       ; nothing - the chain stayed allocated)
     add [es:P_FREED], cx
     inc word [es:FSW_FIXED]
     ret
@@ -2721,23 +2702,22 @@ fsk_defent:
     stc
     ret
 
-; fsk_nameis - ZF = 1 the entry at ES:SI is named the 11 bytes at CS:DI
+; fsk_nameis - ZF = 1 the entry at ES:SI is named the 11 bytes at CS:DI;
+; keeps every register but the flags, DF = 0 (fsk_entry's cld)
 fsk_nameis:
     push cx
     push si
     push di
     mov cx, 11
+    xchg si, di                 ; cmpsb's source may be CS, its target is ES
 .c:
-    mov al, [es:si]
-    cmp al, [cs:di]
+    cs cmpsb                    ; one a turn: no `rep` under an override
     jne .out
-    inc si
-    inc di
-    loop .c
-    cmp al, al                  ; ALL ELEVEN: ZF = 1 - the `inc`s above left
-.out:                           ; it 0, which read every name as different
-    pop di                      ; and moved KERNEL.SYS like any other file
-    pop si                      ; (tests/fsckhd.py caught it)
+    loop .c                     ; ALL ELEVEN: ZF = 1 off the last cmpsb -
+.out:                           ; `loop` writes no flag (an `inc` pair here
+    pop di                      ; once left ZF = 0, read every name as
+    pop si                      ; different and moved KERNEL.SYS like any
+                                ; other file: tests/fsckhd.py caught it)
     pop cx
     ret
 fsk_n_kern: db 'KERNEL  SYS'
@@ -3184,11 +3164,7 @@ fsk_link:
 .old:
     mov ax, [es:M_OLD]          ; 4. the old chain goes
     mov cx, [es:M_N]
-    push ax
-    call fsk_unmark
-    pop ax
-    KC dskw_free_chain
-    call fsk_flush
+    call fsk_unfree
     add word [dsk_mgen], 2      ; every READ_SEQ cursor walks again (18.4.8)
     cmp byte [es:M_DIR], 0
     je .file

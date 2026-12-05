@@ -158,9 +158,8 @@ srl_body:
     cmp dl, [es:bx]
     je .empty
     xor dh, dh
-    mov di, bx
-    add di, dx
-    mov al, [es:di+SER_RX]
+    mov di, dx
+    mov al, [es:bx+di+SER_RX]
     mov ah, [es:bx+2]
     mov byte [es:bx+2], 0
     inc dl
@@ -202,15 +201,12 @@ srl_body:
     cmp dh, [es:bx+4]
     je .full
     xor dh, dh
-    mov di, bx
-    add di, dx
-    mov [es:di+SER_TX], cl
+    mov di, dx
+    mov [es:bx+di+SER_TX], cl
     inc dl
     mov [es:bx+3], dl           ; publish last
-    mov dx, [cs:srl_base]
-    inc dx
     mov al, 3                  ; RX+THRE; IRQ starts a stopped transmitter
-    out dx, al
+    call srl_ierw
     call srl_pump              ; also kick the first ready byte immediately
     xor ax, ax
     ret
@@ -236,17 +232,14 @@ srl_body:
     mov dl, [bx+3]
 .wrun:
     xor dh, dh
-    mov di, bx
-    add di, dx
-    add di, SER_TX
+    mov di, dx
+    lea di, [bx+di+SER_TX]
     call .run
     jnz .wrun
     mov [bx+3], dl              ; publish
     pop ds
-    mov dx, [cs:srl_base]
-    inc dx
     mov al, 3                   ; RX+THRE, and the first byte kicked now
-    out dx, al
+    call srl_ierw
     push bp
     call srl_pump
     pop bp
@@ -270,9 +263,8 @@ srl_body:
     mov dl, [bx+1]
 .rrun:
     xor dh, dh
-    mov si, bx
-    add si, dx
-    add si, SER_RX
+    mov si, dx
+    lea si, [bx+si+SER_RX]
     call .run
     jnz .rrun
     mov [bx+1], dl              ; consumed
@@ -586,9 +578,11 @@ srl_pump:
 .out:
     ret
 .idle:
+    mov al, 1                  ; RX only; no empty THRE interrupt storm
+; srl_ierw - the UART's IER = AL; clobbers DX
+srl_ierw:
     mov dx, [cs:srl_base]
     inc dx
-    mov al, 1                  ; RX only; no empty THRE interrupt storm
     out dx, al
     ret
 
