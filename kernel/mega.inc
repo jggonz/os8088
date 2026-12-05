@@ -5910,11 +5910,17 @@ mega_rmaskf:
 ; TWO DISPLAYS (SPEC.md 7.4.6, the audit's D1): cur_move_multi's vid_ctx_act
 ; COPIES each display's record into the live block, so each record's own
 ; [vid_seg] word is made a segment too. The live word is asked first, and
-; only it can refuse - a packed or above-1MB frame buffer is no extended
-; display's - so a refusal still changes nothing
+; only it can refuse - an above-1MB frame buffer is no extended display's -
+; so a refusal still changes nothing.
+; THE PACKED TEST IS THE DESKTOP'S KIND, NOT THE LIVE DEPTH (SPEC.md
+; 120.12.3): a VESA primary extends onto a Hercules, and [vid_planes] is the
+; display drawn on LAST - the Hercules' 1 while the arrow sits on the packed
+; display, whose hook real mode would far-call as a paragraph. [vid_kind] is
+; VESA on every arrangement with a packed display in it (a bracket on the
+; Hercules moves it to HERC and darks the other), and the same seven bytes
 mega_vrm:
-    cmp byte [vid_planes], 4
-    ja .no
+    cmp byte [vid_kind], VID_VESA
+    je .no
     mov ax, [vid_seg]
     call COLD_SEG:mega_s2segc     ; AX = the segment with its base...
     cmp ax, 0xFFFF                  ; ...or none, above 1MB

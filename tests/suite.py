@@ -7530,6 +7530,21 @@ SOAK = [
         "name, vesa's reason",
         needs=("qemu", "nasm"), serial=True, timeout=300,
         wants=("build/os8088.img", "build/apps.img")),
+    Row("vesaext", "soak", py("tests/vesaext.py"), 60.0,
+        "The extended desktop on a VESA primary (SPEC.md 120.12): on the "
+        "1024x768x16 desktop with a Hercules bit poked into [vid_avail] "
+        "(QEMU has no Hercules: its writes land nowhere, and the PACKED half "
+        "is what is asserted), the Display page's Right EXTENDS - "
+        "[vid_ndisp] 2, display 1 a Hercules at (1024, MBAR_H), [vid_w] "
+        "1744 (D2: it set [vid_dmode] and stayed single) - and the arrow "
+        "parked beside the seam is the driver's, crosses onto display 1 "
+        "leaving the packed glass the arrow-free picture to the pixel (the "
+        "driver's VX_CURGET restores the cell it banked, not cur_drawn's) "
+        "and comes back the same picture. Red: the refusal back in "
+        "ext_extend_b; vxp_curget re-deriving its cell. QEMU by name, "
+        "vesa's reason",
+        needs=("qemu", "nasm"), serial=True, timeout=300,
+        wants=("build/os8088.img", "build/apps.img", "build/vesa.img")),
     Row("vesashut", "soak", py("tests/vesashut.py"), 40.0,
         "Shut Down on a VESA desktop draws its turn-off screen (SPEC.md "
         "120.4, 12.3.2): drv_shutdown_x detaches VESA.DRV first, so the "
