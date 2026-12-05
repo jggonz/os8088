@@ -178,6 +178,9 @@ def parse(blob):
         raise WallError("reserved word is not 0")
     csz, msz = ch * cw // 2, mh * mw // 8
     psz = 32 if blob[5] else 0
+    if HDR + csz + msz + psz > 2580:
+        raise WallError(f"{HDR + csz + msz + psz} bytes: past WL_FMAX (2580), "
+                        f"the largest file the reader takes (SPEC.md 136.2)")
     if len(blob) != HDR + csz + msz + psz:
         raise WallError(f"length {len(blob)}, the header's sum is "
                         f"{HDR + csz + msz + psz}")

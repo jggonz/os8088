@@ -1205,10 +1205,10 @@ cpl_load:
     jne .next
     cmp word [es:di + 20], 0
     jne .next
-    mov ax, [es:di + 18]        ; the size it BECOMES (136.2: 28 .. 2,612)
+    mov ax, [es:di + 18]        ; the size it BECOMES (136.2: 28 .. 2,580)
     cmp ax, 28
     jb .next
-    cmp ax, WL_FMAX
+    cmp ax, 2580
     ja .next
     push ax
     mov si, di

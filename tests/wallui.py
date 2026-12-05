@@ -50,7 +50,7 @@ ICON_COL = 110                  # the icon column's width, from the right edge
 MARGIN = 4                      # around a window: its frame and shadow
 GROUND_MIN = 0.55               # of the screen: below this a row compared
                                 # too little to mean anything
-WL_FMAX = 2612                  # 136.2: the active copy's fixed size (2,580 + 32: 120.25)
+WL_FMAX = 2580                  # 136.2: the active copy's fixed size
 
 # 136.8.2, pane-relative (the pane is at content x CP_RX = 96)
 CP_RX = 96

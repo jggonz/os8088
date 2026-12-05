@@ -64,7 +64,11 @@ WLR_SAVE    equ 4               ; DESKWALL.WAL could not be written
 WLR_OP      equ 5               ; an AL past WLG_BROWSE at the gate
 WL_HDR      equ 20              ; SPEC.md 136.2's header
 WL_PAL      equ 32              ; SPEC.md 120.25: flags bit 0's 16 RGB565 words
-WL_FMAX     equ WL_HDR + 64 * 64 / 2 + 64 * 64 / 8 + WL_PAL ; 2,612: the largest file
+%ifndef KERN_MEGA               ; ...laid at 16bpp by every kernel but kern_mega,
+ %define WL_DEPTH               ; where the module is 64 bytes past its 8KB
+%endif                          ; budget with it (SPEC.md 120.25, the owner's call)
+WL_FMAX     equ WL_HDR + 64 * 64 / 2 + 64 * 64 / 8  ; 2,580: the largest file - a
+                                ; palette file is held to it too (SPEC.md 120.25)
 
 %ifdef OS88_WALL
 
@@ -117,8 +121,10 @@ wl_code     equ wl_scr          ; ...and the other renderers' COMPILED ROW
   %error "wallmod: wl_scr must sit on a paragraph - a packed .WAL expands only there"
 %endif
 wl_name:    resb 8              ; the shown tile's display name (SPEC.md 136.2)
+%ifdef WL_DEPTH
 wl_pal:     resb WL_PAL         ; the file's palette (SPEC.md 120.25), valid
 wl_hp:      resb 1              ; ...when this is 1; wl_take sets both
+%endif
 wl_ch:      resw 1              ; rows in wl_pl (1..64; 0 = nothing loaded)
 wl_mh:      resw 1              ; ...and in wl_mo
 wl_len:     resw 1              ; the bytes wl_scr holds, as read
@@ -905,18 +911,17 @@ wl_vesa:
     shr cx, 1                   ; CX = bytes a row
     PUSH_CSDATA
     pop es                      ; ES = the image: the row and the source
-    xor al, al                  ; a 16bpp display and a file with a palette:
-    cmp byte [vid_planes], 16   ; its own colours (SPEC.md 120.25). 8bpp and
-    jne .m                      ; a file with none keep the EGA sixteen
-    mov al, [cs:wl_hp]
-.m:
-    mov [es:wl_jh], al          ; (lock-held scratch: the planar renderer's)
 .row:
     push cx
     push dx
     push si
-    cmp byte [es:wl_jh], 0
+%ifdef WL_DEPTH
+    cmp byte [vid_planes], 16   ; a 16bpp display and a file with a palette:
+    jne .b4                     ; its own colours (SPEC.md 120.25). 8bpp and
+    cmp byte [cs:wl_hp], 0      ; a file with none keep the EGA sixteen
     jne .dp
+.b4:
+%endif
     call wl_vrow
     push bp
     mov bp, cx                  ; the stride (one row: never stepped)
@@ -936,6 +941,7 @@ wl_vesa:
     dec dx
     jnz .row
     ret
+%ifdef WL_DEPTH
 .dp:
     call wl_vdrow
     jmp .rn
@@ -995,6 +1001,8 @@ wl_vdrow:
     db VX_BLITD | VX_CONT
     pop bp
     ret
+
+%endif
 
 ; wl_vrow - tile row BP as CX packed bytes from pixel SI at ES:wl_scr+32,
 ; through 32 bytes of the whole row at ES:wl_scr. Clobbers AX, DX, SI, DI
@@ -1536,7 +1544,6 @@ wl_take:
     mov [es:wl_ch], ax          ; nothing draws from a half-built tile (the
                                 ; lock is held; this is the statement of it)
     mov [es:wl_rot], ax         ; wl_rot and wl_mrot: stored unturned
-    mov [es:wl_hp], al          ; no palette until the tile is built
     mov si, wl_scr + 10
     mov di, wl_name
     mov cx, 8
@@ -1634,18 +1641,16 @@ wl_take:
     xor ah, ah
     add si, ax
     loop .mrow
-    cmp byte [cs:wl_scr+5], 0   ; the palette (SI is just past the mono tile)
-    je .nopal
-    mov di, wl_pal
-    mov cx, WL_PAL / 2
+%ifdef WL_DEPTH
+    mov di, wl_pal              ; the palette: SI is just past the mono tile
+    mov cx, WL_PAL / 2          ; (flags 0: the zeros wl_check laid, unread)
 .pl:
-    mov ax, [cs:si]
+    cs lodsw
     stosw
-    inc si
-    inc si
     loop .pl
-    mov byte [es:wl_hp], 1
-.nopal:
+    mov al, [cs:wl_scr+5]
+    mov [es:wl_hp], al          ; flags bit 0: this wallpaper has its own colours
+%endif
     mov al, [cs:wl_scr+7]
     xor ah, ah
     mov [es:wl_ch], ax          ; ...and every ground rect from here is ours
