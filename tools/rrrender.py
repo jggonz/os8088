@@ -630,7 +630,10 @@ def line_box(ln, g):
 # steps jK .. min(jK + K, n), the boundary point in both, and its box is those
 # points' box: the walk is monotone in x and in y, so it is its two ends' box,
 # px_box-clamped (None: outside the view; it keeps its place in the list).
-# R3D records the boundary points as it walks, so a piece costs no extra walk.
+# R3D records the boundary points as it walks, so a piece costs no extra walk
+# - or, for a line wholly in the view (walked unrolled), reckons them: the
+# minor coordinate at step i is the start's plus
+# floor((i * dmin + dmaj - 1 - (dmaj >> 1)) / dmaj) (REGULUS-SPEC 11.3).
 LINE_PIECE = 16
 LINE_MAXPIECE = 8
 
@@ -644,6 +647,36 @@ def line_pieces(ln, g):
     out = []
     for (ax, ay), (bx, by) in zip(pts, pts[1:] or pts):
         out.append(px_box(g, min(ax, bx), min(ay, by), max(ax, bx) + 1, max(ay, by) + 1))
+    return out
+
+
+def line_pieces_reckoned(ln, g):
+    """line_pieces for a line wholly in the view, as R3D's r3_lapc reckons
+    them (REGULUS-SPEC 11.3): no walk, the minor coordinate at step i the
+    start's plus floor((i dmin + dmaj - 1 - e0) / dmaj), e0 = dmaj >> 1,
+    carried from boundary to boundary (i = jK) by K dmin = Q dmaj + R and a
+    remainder. selfcheck proves it equals line_pieces."""
+    x0, y0, x1, y1 = ln[:4]
+    dx, dy = abs(x1 - x0), abs(y1 - y0)
+    sx, sy = (1 if x1 >= x0 else -1), (1 if y1 >= y0 else -1)
+    ymaj = dy > dx
+    dmaj, dmin = (dy, dx) if ymaj else (dx, dy)
+    k = max(LINE_PIECE, (dmaj + LINE_MAXPIECE - 1) // LINE_MAXPIECE)
+    q, r = divmod(k * dmin, dmaj)
+    rem = dmaj - 1 - (dmaj >> 1)
+    p, out = (x0, y0), []
+    for j in range(-(-dmaj // k)):
+        if j == -(-dmaj // k) - 1:
+            n = (x1, y1)
+        else:
+            gain = q
+            rem += r
+            if rem >= dmaj:
+                rem -= dmaj
+                gain += 1
+            n = (p[0] + sx * gain, p[1] + sy * k) if ymaj else (p[0] + sx * k, p[1] + sy * gain)
+        out.append(px_box(g, min(p[0], n[0]), min(p[1], n[1]), max(p[0], n[0]) + 1, max(p[1], n[1]) + 1))
+        p = n
     return out
 
 
@@ -1318,6 +1351,9 @@ def selfcheck():
             bx = line_box(ln, g)
             pcs = line_pieces(ln, g)
             assert 1 <= len(pcs) <= LINE_MAXPIECE, (ln, len(pcs))
+            if (0 <= min(ln[0], ln[2]) and max(ln[0], ln[2]) < g["w"] and 0 <= min(ln[1], ln[3])
+                    and max(ln[1], ln[3]) < g["h"] and ln[0] != ln[2] and ln[1] != ln[3]):
+                assert line_pieces_reckoned(ln, g) == pcs, (ln, pcs)
             for row, x0, x1, _ in fr.spans:
                 assert bx and bx[0] * fr.ppb <= x0 and x1 <= bx[2] * fr.ppb and bx[1] <= row < bx[3], (ln, bx)
                 assert any(p and p[0] * fr.ppb <= x0 and x1 <= p[2] * fr.ppb and p[1] <= row < p[3]

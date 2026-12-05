@@ -1,0 +1,252 @@
+#!/usr/bin/env python3
+"""rrexact.py - Regulus Run's R3D EXACTNESS harness (docs/REGULUS-SPEC.md 11.3).
+
+    python3 tools/rrexact.py MACHINE ADAPTER [mesh|prims]
+        MACHINE os8088_5150_herc_gla / os8088_5150_cga_gla / os8088_xt_vga
+        ADAPTER herc / cga / planar16
+
+A MEASUREMENT harness, not a suite row (minutes on MartyPC). It pins packets
+through SCENE (FLT and SHL unloaded, so the host owns the packet) and diffs
+what R3D drew - COMPOSE's pixels, its dirty list, the lines' pieces and the
+advanced dust (planar: the hidden page's view, four planes) - against
+rrrender (render(advance(scene)), the previous frame on the same page), one
+pinned scene after another: ships at every range and pose, two objects,
+lines (in the view, crossing its edges, gone), every backdrop kind and disc
+size, the planets' night vector in every quadrant, the areas as FLT places
+them, and the dust stepped by every motion. Prints a line a scene and
+"EXACT <adapter>: ALL OK" or the count that differ; a differing scene's
+pixels and packet are written beside $RREXACT (default build/rrexact/).
+Runs on the tree's build/ (RRROOT: another tree or a rrbench snapshot).
+"""
+import sys, os, struct, json, re, copy
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(HERE)
+ROOT = os.environ.get('RRROOT', REPO)
+sys.path.insert(0, HERE)
+os.chdir(ROOT)
+OUT = os.path.abspath(os.environ.get("RREXACT", os.path.join(REPO, "build", "rrexact")))
+os.makedirs(OUT, exist_ok=True)
+import os88ui, os88marty, rrprobe, rrrender as R, rrtables as T
+machine, adapter = sys.argv[1], sys.argv[2]
+only = sys.argv[3] if len(sys.argv) > 3 else None
+K = R.abi_equs()
+g = dict(T.ADAPTERS[adapter])
+P16 = adapter == "planar16"         # VP: R3D draws the hidden page, no list
+L = R.DEFAULT_LIGHT
+
+def poses():
+    P = R.SHEET_POSES + [("roll", 37, 90, 200), ("odd", 201, 77, 13)]
+    out = [("blank", {"objects": [], "light": L})]
+    ships = R.SHEET_SHIPS
+    if only in (None, "mesh"):
+        for i, r in enumerate([300, 301, 700, 2000, 5000, 24000]):
+            out.append(("ship%d" % i, R.ship_scene(ships[i % 4], r, P[i % len(P)], 0)))
+        for r in (300, 1200):
+            out.append(("left", R.ship_scene("fighter", r, P[0], 0, (-r * 2 // 5, 0))))
+            out.append(("right", R.ship_scene("gunship", r, P[1], 0, (r * 2 // 5, 0))))
+            out.append(("top", R.ship_scene("raider", r, P[4], 0, (0, -r // 4))))
+            out.append(("bottom", R.ship_scene("station", r, P[5], 0, (0, r // 4))))
+        out.append(("mid", R.ship_scene("fighter", 2500, P[2], 1, (300, 100))))
+        out.append(("far", R.ship_scene("gunship", 9000, P[3], 2, (-500, -200))))
+        two = R.ship_scene("raider", 1500, P[0], 0, (-200, 50))
+        two["objects"].append(R.ship_scene("station", 2600, P[4], 0, (300, -80))["objects"][0])
+        out.append(("two", two))
+        two2 = R.ship_scene("station", 900, P[2], 0, (100, 0))
+        two2["objects"].append(R.ship_scene("fighter", 600, P[1], 0, (-60, 20))["objects"][0])
+        out.append(("two2", two2))
+        out.append(("headon", R.ship_scene("fighter", 300, P[3], 0, (0, 0))))
+    if only in (None, "prims"):
+        w, h = g["w"], g["h"]
+        cx, cy = w // 2, h // 2
+        lines = [[cx - 8, cy, cx + 8, cy, "hull", 7], [cx, cy - 4, cx, cy + 4, "hull", 7],
+                 [10, h - 5, cx - 20, cy + 10, "glow", 7], [w - 10, h - 5, cx + 20, cy + 10, "red", 6],
+                 [-30, 5, 40, -9, "beam", 7], [w - 3, 2, w + 50, 60, "beam", 7],
+                 [cx + 3, cy - 30, cx + 5, cy + 30, "beam", 6], [5, -10, 5, h + 10, "hull", 5]]
+        sc = R.ship_scene("fighter", 2000, P[0], 0)
+        sc["lines"] = lines
+        out.append(("lines+ship", sc))
+        sc = R.ship_scene("raider", 1400, P[2], 0, (100, 30))
+        sc["lines"] = lines[:2] + [[cx - 30, cy - 20, cx - 25, cy - 40, "glow", 7]]
+        out.append(("lines moved", sc))
+        out.append(("lines gone", R.ship_scene("raider", 1400, P[2], 0, (100, 30))))
+        # the beams as FLT draws them (12.4): wholly in the view, so the
+        # walks with no test (R3FWALK) - both majors, both x directions,
+        # one chunk to eight, lit and unlit inks
+        for k, (tx, ty) in enumerate([(cx, cy), (cx - w // 5, cy - h // 3), (cx + w // 6, 3),
+                                      (w - 1, h // 2), (1, h - 2)]):
+            sc = R.ship_scene("gunship", 700, P[k % len(P)], 0, (tx - cx, ty - cy))
+            sc["lines"] = [[w // 4, h - 1, tx, ty, "beam", 0], [3 * w // 4, h - 1, tx, ty, "beam", 0],
+                           [tx, ty, w // 2, h - 1, "glow", 0], [cx - 8, cy, cx + 8, cy, "hull", 7],
+                           [tx + 3, ty, tx + 3 + 9 * (1 - 2 * (k & 1)), ty + 5, "beam", 0],
+                           [w - 2 - 3 * k, 1 + k, 2 + k, h - 3 - k, "beam", 0],
+                           [5 + k, 7, 5 + 3 * k, h - 9, "dark", k],
+                           [w - 30, h - 2, w - 9 - 40 * k, 2 + 9 * k, "red", 6]]
+            out.append(("beams %d" % k, sc))
+        import random
+        rnd = random.Random(0x5252)
+        for k in range(4):                  # any slope, any direction, in the view
+            sc = R.ship_scene("fighter", 3000, P[k], 0)
+            sc["lines"] = [[rnd.randrange(w), rnd.randrange(h), rnd.randrange(w), rnd.randrange(h),
+                            "beam", 0] for _ in range(8)]
+            out.append(("random lines %d" % k, sc))
+        sun = {"kind": "sun", "dir": R.unit((0.2, -0.15, 1)), "radius": 260, "mat": "sun", "shade": 6}
+        sc = R.ship_scene("gunship", 3000, P[1], 0, (-600, 0)); sc["backdrop"] = sun
+        out.append(("sun", sc))
+        sc = {"objects": [], "light": L, "backdrop": dict(sun, dir=R.unit((-0.42, 0.3, 1)), radius=120)}
+        out.append(("sun edge", sc))
+        pl = {"kind": "planet", "dir": R.unit((-0.1, 0.05, 1)), "radius": 1400, "mat": "steel",
+              "shade": 5, "night": [50, -30], "nightmat": "night", "nightshade": 1}
+        sc = R.ship_scene("fighter", 1500, P[2], 0, (400, -100)); sc["backdrop"] = pl
+        out.append(("planet", sc))
+        out.append(("planet big", {"objects": [], "light": L, "backdrop": dict(pl, radius=4200, night=[-90, 40])}))
+        neb = {"kind": "nebula", "blobs": [
+            {"dir": R.unit((0.1 + 0.04 * k, -0.05 * k, 1)), "radius": 300 + 90 * k, "mat": "violet", "shade": k}
+            for k in range(6)]}
+        sc = R.ship_scene("station", 4000, P[4], 0, (-300, 200)); sc["backdrop"] = neb
+        out.append(("nebula", sc))
+        # the N-gon discs: every size class, both cores, the clip at each side
+        for k, (r, dx, dy) in enumerate([(60, 0, 0), (140, 0.55, 0), (300, -0.5, 0.1), (520, 0.1, -0.3),
+                                          (900, -0.2, 0.2), (1500, 0.6, 0.4), (2600, 0, 0)]):
+            sc = {"objects": [], "light": L, "backdrop": dict(sun, dir=R.unit((dx, dy, 1)), radius=r)}
+            out.append(("sun %d" % r, sc))
+        # planets: the night vector in every quadrant and on every axis
+        for k, nv in enumerate([[60, 40], [70, -50], [-80, -20], [-30, 90], [0, 100], [100, 0],
+                                [0, -100], [-100, 0], [127, 127], [-127, 1]]):
+            sc = R.ship_scene("gunship", 700, P[k % len(P)], 0, (80 - 40 * k, 30))
+            sc["backdrop"] = dict(pl, dir=R.unit((-0.25 + 0.06 * k, 0.12 - 0.03 * k, 1)),
+                                  radius=[520, 300, 900, 150, 520, 2600, 80, 520, 700, 400][k], night=nv)
+            out.append(("planet q%d" % k, sc))
+        # the areas as FLT places them, at a few orientations, with the gunship
+        import rrsim as S, math
+        def orient(yaw, pitch, roll):
+            cy, sy, cp, sp, cr, sr = (math.cos(yaw), math.sin(yaw), math.cos(pitch), math.sin(pitch),
+                                      math.cos(roll), math.sin(roll))
+            def rot(v):
+                x, y, z = v
+                x, y = x * cr - y * sr, x * sr + y * cr
+                x, z = x * cy - z * sy, x * sy + z * cy
+                y, z = y * cp - z * sp, y * sp + z * cp
+                return [int(round(x)), int(round(y)), int(round(z))]
+            return [rot(v) for v in S.Orient().W]
+        for area, (yw, pt, rl) in [(1, (0.1, 0.05, 0.3)), (2, (0.2, -0.1, 0)), (3, (-0.15, 0.1, 1.0)),
+                                   (4, (3.1, 0.2, -0.5)), (4, (1.5, -0.1, 0.2)), (7, (0.05, 0, 2.0)),
+                                   (8, (0.3, 0.1, 0.4)), (6, (-0.35, 0.05, 0.1))]:
+            bd, st = S.area_packet(area, orient(yw, pt, rl))
+            sc = R.ship_scene("gunship", 650, P[area % len(P)], 0, (60, -20))
+            if bd:
+                sc["backdrop"] = bd
+            if st:
+                sc["objects"].append(st)
+            out.append(("area %d %s" % (area, (bd or {}).get("kind", "station")), sc))
+        st = S.area_packet(8, orient(0.3, 0.1, 0.4))[1]
+        out.append(("station alone", {"objects": [None, st], "light": L}))
+        sc = R.ship_scene("fighter", 2000, P[0], 0)
+        sc["dust"] = [[0, 0, 0]] * 32; sc["dseed"] = 0
+        sc["lines"] = lines[:2]
+        out.append(("dust scatter", sc))
+        for k, mo in enumerate([{"move": 40}, {"move": 40}, {"move": 120, "yaw": 300},
+                                {"pitch": -500, "roll": 700}, {"move": -80}, {"yaw": -2600, "move": 10},
+                                {"roll": -1500, "pitch": 900}, {}]):
+            out.append(("dust %s" % mo, dict(copy.deepcopy(sc), motion=mo, CONT=True)))
+    return out
+
+def lstoff(label):
+    Ls = open(os.environ.get("R3LST") or {"herc": "build/rr3dh.lst", "cga": "build/rr3dc.lst", "planar16": "build/rr3dp.lst"}[adapter]).read().split("\n")
+    for i, l in enumerate(Ls):
+        if re.search(r"(^|\s)%s:" % re.escape(label), l):
+            for l2 in Ls[i + 1:]:
+                mm = re.match(r"\s*\d+ ([0-9A-F]{8}) [0-9A-F]", l2)
+                if mm:
+                    return int(mm.group(1), 16)
+TEND = lstoff("r3_t_end")
+nbad = 0
+with os88ui.boot("build/os8088-360.img", apps=os.environ.get("RRIMG", "build/regulus360.img"), machine=machine, quick=True) as ui:
+    m = ui.m
+    ui.path("B:/REGULUS.O88")
+    os88marty.keystroke(m, "Enter")
+    p = rrprobe.Probe(m)
+    d = p.wait(lambda d: d["bracket"] and d["frames"] > 3, "flying", guest=60)
+    p.command(rrprobe.K["RRMB_UNLOAD"], rrprobe.K["RRS_W1"])   # FLT off: the host owns SCENE
+    p.command(rrprobe.K["RRMB_UNLOAD"], rrprobe.K["RRS_M1"])   # ...and SHL's packets off
+    scn, comp = d["segs"]["SCENE"], d["segs"]["COMPOSE"]
+    prev = None
+    state = None
+    pages = set()
+    for i, (name, sc) in enumerate(poses()):
+        if sc.pop("CONT", False) and state is not None:
+            sc = dict(sc, dust=state["dust"], dseed=state["dseed"])
+        seq = 100 + i
+        m.pause()
+        m.write(m.lin(scn, 0), R.pack_scene(sc, flags=K["RRSF_EXT"], seq=seq))
+        w2 = p.block()["slots"]["W2"][0]
+        m.breakpoints([{"type": "execseg", "seg": w2, "off": TEND}])
+        m.run()
+        while True:
+            m.wait_stop(60)
+            if struct.unpack("<H", bytes(m.read(m.lin(scn, K["RRSC_DRAWN"]), 2)))[0] == seq:
+                break
+            m.run()
+        dl = bytes(m.read(m.lin(comp, 0), K["RR_COMP_PIX"]))
+        ldl = bytes(m.read(m.lin(comp, K["RRD_LRECT"]), 4 * 128)) if "RRD_LRECT" in K else b""
+        pk = bytes(m.read(m.lin(scn, 0), K["RRSC_SIZE"]))
+        m.breakpoints([])
+        sa = R.advance(sc, g)
+        fr = R.render(sa, g, prev)
+        if P16:
+            hseg = struct.unpack("<H", dl[K["RRD_HSEG"]:K["RRD_HSEG"] + 2])[0]
+            assert dl[K["RRD_DREW"]] == 1, "R3D did not mark the page drawn"
+            vseg = 0xA000
+            base = (hseg - vseg) * 16
+            pl = m.planes(offset=base, length=8000)
+            pix = b"".join(bytes(pl[q][(8 + y) * 40 + 4:(8 + y) * 40 + 36]) for q in range(4) for y in range(g["h"]))
+            want = b"".join(fr.planes())
+            pages.add(hseg)
+        else:
+            n = K["RR_COMP_PIX"] + g["h"] * g["stride"]
+            got = bytes(m.read(m.lin(comp, 0), n))
+            want = bytes(fr.buf)
+            pix = got[K["RR_COMP_PIX"]:]
+        m.run()
+        bad = sum(1 for a, b in zip(pix, want) if a != b)
+        lit = sum(1 for b in want if b)
+        ok = bad == 0
+        info = "%2d %-26s %s %4d bytes differ of %d (%d lit)" % (i, name[:26], "OK " if bad == 0 else "BAD", bad, len(want), lit)
+        if bad:
+            rows = sorted(set((j // (32 if P16 else g["stride"])) % g["h"] for j, (a, b) in enumerate(zip(pix, want)) if a != b))
+            info += " rows %s" % rows[:12]
+            open("%s/bad_%s_%d.bin" % (OUT, adapter, i), "wb").write(pix)
+            json.dump(sc, open("%s/bad_%s_%d.json" % (OUT, adapter, i), "w"))
+        RR = K["RRD_RECT"]; RDU = K["RRD_DUST"]
+        gotd = [(dl[RR+4*k], dl[RR+1+4*k], dl[RR+4*k]+dl[RR+2+4*k], dl[RR+1+4*k]+dl[RR+3+4*k]) for k in range(dl[0])]
+        gotdots = [(dl[RDU+2*k+1], dl[RDU+2*k]) for k in range(dl[1])]
+        if prev is not None and not P16:
+            NL = K.get("RRD_NLRECT")
+            if NL is not None:
+                LR = K["RRD_LRECT"]
+                ln_ = dl[NL]
+                lb = ldl
+                gotl = [(lb[4*k], lb[4*k+1], lb[4*k]+lb[4*k+2], lb[4*k+1]+lb[4*k+3]) for k in range(ln_)]
+                lok = gotl == [tuple(r) for r in fr.ldirty]
+                if not lok:
+                    info += "  LINES BAD got %s want %s" % (gotl[:8], fr.ldirty[:8])
+            else:
+                lok = True
+            dok = lok and gotd == [tuple(r) for r in fr.dirty] and gotdots == list(fr.dots)
+            ok = ok and dok
+            info += "  list %s" % ("OK" if dok else "BAD got %s %s want %s %s" % (gotd, gotdots[:6], fr.dirty, fr.dots[:6]))
+        if sa.get("dust"):
+            gs = R.unpack_scene(pk)[0]
+            sok = gs["dust"] == sa["dust"] and gs["dseed"] == sa["dseed"]
+            ok = ok and sok
+            info += "  dust %s (%d dots)" % ("OK" if sok else "BAD", len(fr.dustdots))
+            if not sok:
+                info += " got %s want %s" % (gs["dust"][:3], sa["dust"][:3])
+        nbad += not ok
+        print(info, flush=True)
+        prev = fr
+        state = sa
+    wdt, h, data = m.fbuf()
+    os88marty.write_png_rgb("%s/exact_%s.png" % (OUT, adapter), wdt, h, data)
+    if P16:
+        print("pages drawn:", sorted("%04X" % x for x in pages))
+print("EXACT %s: %s" % (adapter, "ALL OK" if nbad == 0 else "%d BAD" % nbad))

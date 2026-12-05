@@ -517,5 +517,9 @@ r3_linep:
     R3WALKX r3_le1, 1, -1, 2
     R3WALKY r3_le2, 1, 1, 2
     R3WALKY r3_le3, 1, -1, 2
-r3_lwalkv:  dw r3_lv0, r3_lv1, r3_lv2, r3_lv3
-r3_lwalke:  dw r3_le0, r3_le1, r3_le2, r3_le3
+    R3UX r3_luv0, 1, 1, 1, r3_lv0   ; (in the view: a VGA's, no test; an
+    R3UX r3_luv1, -1, 1, 1, r3_lv1  ; EGA's port writes take its own walks)
+    R3UY r3_luv2, 1, 1, 1
+    R3UY r3_luv3, -1, 1, 1
+r3_lwalkv:  dw r3_lv0, r3_lv1, r3_lv2, r3_lv3, r3_luv0, r3_luv1, r3_luv2, r3_luv3
+r3_lwalke:  dw r3_le0, r3_le1, r3_le2, r3_le3, r3_le0, r3_le1, r3_le2, r3_le3
