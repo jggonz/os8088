@@ -203,95 +203,15 @@ cpk_band:
 ;      32x32; BL = the ground colour; CX/DX = x/y, content-relative
 ; out: nothing; every register kept
 ;
-; The assets hold each icon's pixels and its mask (SPEC.md 135.6: one bit a
-; pixel, 1 = opaque, a transparent pixel's nibble 0). The pixels are copied
-; into the working area's staging buffer with every transparent nibble made
-; the ground, and the buffer goes down in ONE OSAPI_GFX_BLIT4 - so an icon on
-; a selected (blue) row and on a white one is the same 128 or 512 bytes, and
-; nothing is drawn under it first. The copy is `es lodsb` / `stosb`, ES the
-; image's data view on both sides (the source NAMES its segment - SPEC.md
-; 2.8.6's rule for a module's lods), and both blocks' offsets are this
-; assembly's constants (cpwfmt.inc), never the header's.
+; The body is cpw_icond, beside the assets in cpwide.inc (SPEC.md 135.6:
+; the icons carry a key colour rather than a mask, and the drawer that reads
+; them sits with the format).
 ; -----------------------------------------------------------------------------
 %if CWD_I16_STR * 2 != 16 || CWD_I32_STR * 2 != 32
   %error "cpw_icon: an icon's stride is half its size (4bpp)"
 %endif
 cpw_icon:
-    push ax
-    push bx
-    push cx
-    push dx
-    push si
-    push di
-    push bp
-    push cx                     ; the position, for the blit
-    push dx
-    mov bh, bl                  ; BH = the ground, BL = the ground << 4
-    mov cl, 4
-    shl bl, cl
-    mov cl, ah                  ; the size, 16 or 32: CX = DX = it after the
-    mov dx, 16                  ; copy, and the stride half of it
-    shl dx, cl
-    push dx
-    or ah, ah
-    jnz .big
-    mov dx, CWD_I16_SZ
-    mul dl                      ; (AH = 0: a byte multiply, 160 x index)
-    add ax, CPW_WSZ + CWD_OFF16
-    mov cx, CWD_I16_PIX / 8     ; CX = (mask word, eight bytes) groups
-    mov bp, CWD_I16_PIX
-    jmp short .have
-.big:
-    xor ah, ah
-    mov dx, CWD_I32_SZ
-    mul dx
-    add ax, CPW_WSZ + CWD_OFF32
-    mov cx, CWD_I32_PIX / 8
-    mov bp, CWD_I32_PIX
-.have:
-    xchg si, ax                 ; SI = its pixels
-    add bp, si                  ; BP = its masks
-    mov di, CPW_W_ICON
-    cld
-.g:
-    mov dx, [es:bp]             ; sixteen pixels' mask, bit 15 the leftmost
-    inc bp
-    inc bp
-    mov ah, 8
-.b:
-    es lodsb
-    shl dx, 1
-    jc .hi
-    and al, 0x0F
-    or al, bl
-.hi:
-    shl dx, 1
-    jc .lo
-    and al, 0xF0
-    or al, bh
-.lo:
-    stosb
-    dec ah
-    jnz .b
-    loop .g
-    pop cx                      ; the size...
-    pop bx                      ; (y)
-    pop ax                      ; (x)
-    mov dx, cx                  ; ...CX = DX = it, BP = the stride
-    mov bp, cx
-    shr bp, 1
-    add ax, [es:CPW_W_OX]
-    add bx, [es:CPW_W_OY]
-    mov si, CPW_W_ICON          ; ES:SI = the staged pixels
-    call KERNEL_SEG:api_gfx_blit4
-    pop bp
-    pop di
-    pop si
-    pop dx
-    pop cx
-    pop bx
-    pop ax
-    ret
+    jmp cpw_icond
 
 ; =============================================================================
 ; The widgets (SPEC.md 135.5)

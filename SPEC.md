@@ -262983,7 +262983,7 @@ after a run (VESA.DRV does): a proc sets `[gfx_color]` before every fill.
 | `cpw_fill` | AX/BX/CX/DX = left/top/right/bottom, inclusive; `[gfx_color]` | - | one filled rect |
 | `cpw_run` | CX/DX = x/y; SI = a string in segment BL; AL = ink, AH = paper | CX = the x past it (8 a cell) | one opaque run: DS set to the string's segment for the one `OSAPI_FONT_RUN` call (an X cell reads through the caller's DS), so no copy whatever its length |
 | `cpw_runp` | `cpw_run`'s | `cpw_run`'s; pen = paper | the run, and its paper to the content's right edge on its 8 rows: a shorter line replaces a longer one in one pass |
-| `cpw_icon` | AL = a `CWI16_*`/`CWI32_*`, AH = 0 16×16 / 1 32×32, BL = the ground, CX/DX = x/y | - | the icon's pixels copied into the working area with every transparent nibble (mask bit 0, §135.6) made the ground, and ONE `OSAPI_GFX_BLIT4` - no ground under it, any ground colour |
+| `cpw_icon` | AL = a `CWI16_*`/`CWI32_*`, AH = 0 16×16 / 1 32×32, BL = the ground, CX/DX = x/y | - | the icon's pixels copied into the working area with every transparent nibble (a 0 nibble, §135.6) made the ground and the icon's key XORed out, and ONE `OSAPI_GFX_BLIT4` - no ground under it, any ground colour |
 | `cpk_group` | AX/BX/CX/DX = the box; SI = its title | - | a group box: a 12-row light grey title band (black words) laid in five spans round the run, and a black frame - left, right, bottom - under it. The body is the page's ground |
 | `cpk_button` | AX/BX/CX/DX = the rect; SI = the label; DI = `OS88UI_DIS`/`OS88UI_DEF`/0 | - | §20.5.1.3's button, through `os88ui_kbtn` (the rect staged absolute in `os88ui_krect`, the label in `cp_sbuf`). A page arms it with an id from `CPW_ID0` (0C000h) and acts on the release |
 | `cpk_tabs` | CX/DX = the strip's left/top; SI = its labels (NUL strings, an empty one last); AL = the chosen | CX = past the last tab | a tab / filter strip, 14 rows: each tab its label with 4 px either side, the chosen white on blue, the rest black on light grey, a 1 px white gap after each |
@@ -263068,7 +263068,7 @@ and every offset the format holds is from there. Little-endian:
 
 ```
 +0   db 'CW'          magic
-+2   db 2             version (2: 16x16 slots, 44-byte records)
++2   db 3             version (3: no masks, a key colour an icon)
 +3   db n16           16x16 icons (slots)
 +4   db n32           32x32 icons
 +5   db ncat          catalog entries (§135.7)
@@ -263077,33 +263077,50 @@ and every offset the format holds is from there. Little-endian:
 +10  dw offcat        offset of the catalog
 +12  dw size          the file's length
 +14  dw offstr        offset of the description string block (§135.7)
-16x16 icon, 160 bytes: 128 bytes 4bpp (stride 8, high nibble leftmost,
-         §5.4) + 16 mask words (bit 15 = leftmost pixel, 1 = opaque)
-32x32 icon, 640 bytes: 512 bytes 4bpp (stride 16) + 32 mask dwords
-         (two words a row, left word first, same bit order)
++16  db keys[n16+n32] each icon's KEY, the 16x16 slots' then the 32x32s'
+16x16 icon, 128 bytes: 4bpp (stride 8, high nibble leftmost, §5.4),
+         every nibble the pixel XOR the icon's key; no mask
+32x32 icon, 512 bytes: the same, stride 16
 ```
 
 **Exact layout.** The header is 16 bytes (`CWD_HDR`); then, back to back, the
-27 16×16 slots at `off16` (= 16; 4,320 bytes), the 13 32×32 icons at `off32`
-(= 4,336; 8,320 bytes), the catalog at `offcat` (= 12,656; `ncat` × 44 bytes)
+39 keys at `CWD_OFFKEY` (= 16), the 14 32×32 icons at `off32` (= 55; 7,168
+bytes), the 25 16×16 slots at `off16` (= 7,223; 3,200 bytes) - the large
+block first, because the module's file packs 107 bytes smaller that way than
+small-first (size pass) - the catalog at `offcat` (= 10,423; `ncat` × 44
+bytes)
 and the description strings at `offstr` (NUL-terminated, in catalog order, line
 1 before line 2). Every offset in the file is from the file's start, and the
-three block offsets are fixed by the counts: `kernel/cpwfmt.inc` carries them
-as `CWD_OFF16`, `CWD_OFF32` and `CWD_OFFCAT`, the module reads the blocks at
-those constants (never through the header), and `cpwdat.py` refuses a file
-whose header disagrees. A 16×16 icon's mask is 16 words, one a row, bit 15
-the leftmost pixel; a 32×32's is 32 rows of two words, the left 16 pixels
-first. (A mask word before each sixteen pixels read faster still and packed
-310 bytes worse, so the pixels-then-mask layout stayed: `cpw_icon`'s copy is
-`es lodsb` / `stosb` over it, driver size pass 2.) A pixel is opaque (mask bit 1) or
-transparent (mask bit 0, nibble 0); colour nibbles are indices into the sixteen
+block offsets are fixed by the counts: `kernel/cpwfmt.inc` carries them
+as `CWD_OFFKEY`, `CWD_OFF16`, `CWD_OFF32` and `CWD_OFFCAT`, the module reads
+the blocks at those constants (never through the header, which has no key
+field), and `cpwdat.py` refuses a file whose header disagrees.
+
+**No masks: a key colour an icon (the CPWIDE size pass, version 3).** An icon's
+KEY is the lowest colour none of its opaque pixels uses - every icon leaves at
+least three of the sixteen, and `cpwdat.py` refuses one that uses all sixteen
+- and every nibble is stored as the pixel XOR the key, the transparent pixel
+counting as the key itself. So a stored 0 nibble is transparent and an opaque
+pixel is never 0. `cpw_icon` (`cpw_icond` in `cpwide.inc`) stages each byte as
+`(byte OR the ground XOR key into each 0 nibble) XOR key-in-both-nibbles`,
+which is every opaque pixel exactly and every transparent one the ground, and
+puts it down in one `OSAPI_GFX_BLIT4` as before. Against version 2's masks
+(16 words a 16×16, 32 dword rows a 32×32, 2,688 bytes in all) it is 2,646
+bytes smaller in the image and the module's file 246 bytes smaller on the
+disk, and the copy does fewer instructions a byte (no mask word to fetch
+every eight bytes, no shifts) than the masked one did - estimated 87 cycles
+an opaque byte and 69 a transparent one against about 88 and 78. Per-row opaque SPANS, the other way to drop the
+mask, were exact on only 31 of the then 42 icons and packed 60 bytes worse than
+the keys even ignoring the rest; a PackBits run-length block saved another
+4KB of image but packed 580 bytes worse, and the file on the disk is the
+first goal. Colour nibbles, once the key is XORed out, are indices into the sixteen
 EGA/VGA colours in their usual order - black, blue, green, cyan, red, magenta,
 brown, light grey, dark grey, light blue, light green, light cyan, light red,
 light magenta, yellow, white - which are the sheets' RGB values `#000000`,
 `#0000AA`, `#00AA00`, `#00AAAA`, `#AA0000`, `#AA00AA`, `#AA5500`, `#AAAAAA`,
 `#555555`, `#5555FF`, `#55FF55`, `#55FFFF`, `#FF5555`, `#FF55FF`, `#FFFF55`,
-`#FFFFFF`; the key `#FF00FF` is the transparent pixel and anything else is a
-build error (`tools/cpwdat.py` names the file, cell and pixel).
+`#FFFFFF`; the sheets' own key colour `#FF00FF` (not an icon's KEY) is the
+transparent pixel and anything else is a build error (`tools/cpwdat.py` names the file, cell and pixel).
 
 **Measured (2026-11-21, 13 catalog entries): 14,642 bytes** - header
 16, icons 12,800, catalog 832, strings 994 - 5,290 bytes packed (LZ4) when it
@@ -263115,6 +263132,14 @@ description strings; the image's bound is `MOD_MAX_KB` (`kernel/mod.inc`), which
 **With the joystick (§137, 2026-11-30, 15 catalog entries with §138's Zip
 drive): 14,466 bytes** - icons 12,640 (the joystick's 16×16 cell, distinct, is
 slot 26; its 32×32 is the thirteenth, +800), catalog 660, strings 1,150.
+**The CPWIDE size pass (2026-12-05, version 3): 12,211 bytes** - keys 39,
+icons 10,368 (the masks gone, -2,688; the three status marks no longer
+stored, -387 with their keys), catalog 660, strings 1,128 (with the
+Wallpaper's cells, 25 slots and 14 large icons). `CPWIDE.DRV`'s image went
+from 32,178 bytes to 29,144 and its file from 19,622 to 19,037 (measured one
+at a time: the masks -246, the large block first -107, the three marks about
+230); the key choice is the lowest free colour,
+which a greedy search for the best-packing key per icon beat by 14 bytes.
 
 **One file, one read (the owner, driver size pass 2).** *"We have a policy
 against required sidecars, so if that is true then as part of this work
@@ -263132,18 +263157,24 @@ before the 360KB omission (2026-11-21), it cost 11 of that disk's 706
 512-byte clusters and one root directory slot. §135.12 has what the merge
 moved.
 
-A transparent pixel's colour nibble is 0 and means nothing; the drawer
-substitutes the ground. The sheets' cells are row-major: 16×16 cells 0-15
+A transparent pixel is a stored 0 nibble; the drawer substitutes the
+ground. The sheets' cells are row-major: 16×16 cells 0-15
 are page icons (Scheduler, Date/Time, Keyboard, Floppy, Drivers, Display,
 Sound, Theme, Dock, Hard disk, Network, Debug monitor, generic driver page,
 Mouse, Memory, Ports) and 16-31 the driver categories and status marks
 (Display, Sound, Storage, CD-ROM, RAM disk, Network card, Input, Memory,
 System, Screen saver, USB, Virtual machine, Unknown, OK, Error, Warning).
+**Cells 29-31, the OK, Error and Warning marks, are stored in no slot**
+(`CWD_S16_SKIP` / `CWD_S16_SKN`, the CPWIDE size pass): their one reader,
+the kit's `cpk_badge`, went when nothing called it, and the Drivers page's
+status column is text. The art stays on the sheet; giving a mark back a slot
+is a `CWI16_*` name in `cpwfmt.inc` and shorter skip.
 **A 16×16 index is a SLOT, not a cell**: six category cells are pixel for
 pixel a page icon (Display, Sound, Storage, Input, Memory and System are the
 Display, Sound, Hard disk, Mouse, Memory and gear pages'), so the block
-stores each distinct cell once, in sheet order - 26 slots; those six names
-are the earlier cell's slot and CD-ROM .. Warning are slots 16-25.
+stores each distinct stored cell once, in sheet order - 25 slots; those six
+names are the earlier cell's slot, CD-ROM .. Unknown are slots 16-22 and the
+joystick and the Wallpaper 23 and 24.
 `cpwfmt.inc` writes each name's cell after it (`; cell N`), and `cpwdat.py`
 and `t_cpwdat` both refuse a name whose slot does not hold its cell, or a
 sheet whose distinct cells are not `CWI16_N`. 32×32 indices 0-11 are the
@@ -263161,8 +263192,9 @@ Wallpaper's, 136.7.6, and cells 34-47 are the key colour and unused), and
 the Wallpaper's), both drawn by Codex from
 `docs/joystick/MOCKUP-PROMPT.md` and converted like the rest. The cell is
 distinct, so under driver size pass 2's one-slot-a-distinct-cell rule it is
-slot `CWI16_JOY` = 26 (with the Wallpaper's cell after it, 136.7.6,
-`CWD_S16_N` is 34 cells, `CWI16_N` 28 slots and `CWI32_N` 14). The wide face's class-to-icon pick (§135.3) maps `DRVC_JOY` (11)
+slot `CWI16_JOY` - 26 then, 23 since the status marks lost their slots
+(with the Wallpaper's cell after it, 136.7.6, `CWD_S16_N` is 34 cells,
+`CWI16_N` 25 slots and `CWI32_N` 14). The wide face's class-to-icon pick (§135.3) maps `DRVC_JOY` (11)
 to them.
 
 ### 135.7 The driver catalog - what a driver IS, outside the kernel
@@ -264149,7 +264181,7 @@ kern_mega, behind `%define WAL_PAGE` (set in `ctrl.inc` beside the
 #### 136.7.1 The sidebar row, the header and the record
 
 `cpw_lay`'s APPEARANCE group becomes Theme, **Wallpaper**, Dock. Its 16x16
-icon is `CWI16_WALL` (slot 27, cell 33) and its header icon `CWI32_WALL` (13), a framed
+icon is `CWI16_WALL` (slot 24 since the CPWIDE size pass, cell 33) and its header icon `CWI32_WALL` (13), a framed
 landscape in the sheets' style; the description line is "Cover the desktop with
 a repeating picture." The record (`CP_IWAL`) is a `cp_items` row of
 `ctrl.inc`; the wide face names it only through `cpw_lay` and `cpw_rtab`. At
@@ -264319,7 +264351,7 @@ drawn over the third row's first spare key cell) and the 32x32 sheet grows
 to 448x32; no existing index moves. Since main's driver size pass 2
 (§135.6) the assets are assembled into `CPWIDE.DRV`'s image and the 16x16
 block stores each DISTINCT cell once: the Wallpaper cell is distinct, so it
-is slot 27 (`CWI16_WALL`, `; cell 33`, `CWD_S16_N` 34, `CWI16_N` 28) and the
+was slot 27 (`CWI16_WALL`, `; cell 33`, `CWD_S16_N` 34, `CWI16_N` 28; 24 of 25 since the CPWIDE size pass) and the
 32x32 one `CWI32_WALL` 13 (`CWI32_N` 14). The two cost `CPWIDE.DRV` 160 +
 640 = 800 bytes of image. (Before the joystick merged, 2026-11-30, the
 Wallpaper held cell 32 / slot 26 and cell 12 on a re-laid 11 x 3 sheet.)

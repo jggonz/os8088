@@ -1547,8 +1547,97 @@ KGO_PAIR cpw
 ; kernel's assembly), immutable - nothing writes a byte of it, so a KEPT
 ; image (SPEC.md 2.8.3) is its file's own. Read through ES, at CPW_WSZ
 section .modv
-    align 2, db 0               ; (its mask words on a word, as they were
-cpw_dat:                        ; in the claim they were read into)
+
+; -----------------------------------------------------------------------------
+; cpw_icond - cpw_icon's body (cpwkit.inc jumps here; its contract): one icon
+; out of CPWIDE.DAT, its transparent pixels the ground
+; in:  AL = the icon's index (CWI16_* or CWI32_*), AH = 0 a 16x16 / 1 a
+;      32x32; BL = the ground colour; CX/DX = x/y, content-relative
+; out: nothing; every register kept
+;
+; An icon has no mask (SPEC.md 135.6): every nibble is stored XORed with the
+; icon's KEY, a colour none of its opaque pixels uses, so a 0 nibble is a
+; transparent pixel. Each 0 nibble is made ground ^ key, the byte is XORed
+; with the key in both nibbles, and the result is staged; the buffer goes
+; down in ONE OSAPI_GFX_BLIT4, no ground under it, any ground colour. The
+; copy is `es lodsb` / `stosb`, ES the image's data view on both sides
+; (SPEC.md 2.8.6's rule for a module's lods), at this assembly's constants
+; (cpwfmt.inc), never the header's.
+; -----------------------------------------------------------------------------
+cpw_icond:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push bp
+    push cx                     ; the position, for the blit
+    push dx
+    mov bh, bl                  ; BH = the ground
+    mov dx, (16 << 8) | 7       ; DH = the side, DL = log2 of its bytes
+    mov bp, CPW_WSZ + CWD_OFFKEY            ; BP = its keys' table...
+    mov si, CPW_WSZ + CWD_OFF16             ; SI = its block
+    or ah, ah
+    jz .s
+    mov dx, (32 << 8) | 9
+    mov bp, CPW_WSZ + CWD_OFFKEY + CWI16_N
+    mov si, CPW_WSZ + CWD_OFF32
+.s:
+    xor ah, ah
+    add bp, ax                  ; ...BP = its key
+    mov cl, dl
+    shl ax, cl
+    add si, ax                  ; SI = its pixels
+    mov ax, 1
+    shl ax, cl
+    push ax                     ; (its bytes: 128 / 512)
+    mov al, [es:bp]
+    mov ah, 0x11
+    mul ah                      ; AL = the key in both nibbles
+    xchg dx, ax                 ; DL = it, AH = the side
+    xor bh, dl
+    and bh, 0x0F                ; BH = ground ^ key
+    mov bl, bh
+    mov cl, 4
+    shl bl, cl                  ; BL = (ground ^ key) << 4
+    pop cx                      ; CX = the bytes
+    mov di, CPW_W_ICON
+    cld
+.b:
+    es lodsb
+    test al, 0xF0
+    jnz .h
+    or al, bl
+.h:
+    test al, 0x0F
+    jnz .l
+    or al, bh
+.l:
+    xor al, dl
+    stosb
+    loop .b
+    mov cl, ah                  ; CX = DX = the side (CH = 0 off the loop)
+    mov dx, cx
+    mov bp, cx
+    shr bp, 1                   ; BP = the stride, half the side
+    pop bx                      ; (y)
+    pop ax                      ; (x)
+    add ax, [es:CPW_W_OX]
+    add bx, [es:CPW_W_OY]
+    mov si, CPW_W_ICON          ; ES:SI = the staged pixels
+    call KERNEL_SEG:api_gfx_blit4
+    pop bp
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+    align 2, db 0               ; (on a word, as it has always been)
+cpw_dat:
     incbin "cpwdat.bin"
     align 2, db 0               ; (and the bss tail after it on one too)
 
