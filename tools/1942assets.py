@@ -145,7 +145,12 @@ def scene(pixels,pal,cga):
                 b=0
                 for p in range(4):b=(b<<2)|pal['cga_map'][pixels[(y*6//5)*256+(x+p)*4//5]]
                 data.append(b)
-    else:data=b''.join(pixels[p::4] for p in range(4))
+    # VGA: the 256x240 pixels ROW-MAJOR, as committed. The guest splits the
+    # planes while it copies the scene into the latches (n_scenecheck), and
+    # lz4 finds the terrain's horizontal repeats in this order that it could
+    # not in four 64x240 planes: ~21.5KB less file over the three scenes
+    # (size pass vsp1, SPEC.md 101.2).
+    else:data=pixels
     # No header: a scene is a PART of 1942.O88 (SPEC.md 101.2), whose row
     # carries its length, so the N42B tag and the length word it used to
     # validate a file against were bytes the guest only stepped over.
@@ -194,7 +199,11 @@ def vga_cache(sprites):
                         commands+=['    dw %d,%d'%(dst,src),'    db %d'%n]
             commands+=['    db 0']
     if len(planes[0])+cachebase>65536:raise ValueError('VGA cache exceeds offscreen memory')
-    return b''.join(planes),['N_PAGE_BYTES equ %d'%pagebytes,'N_PAGE_PAD equ %d'%(padding*80),'N_CACHE_START equ %d'%cachebase,'N_CACHE_BYTES equ %d'%len(planes[0]),'n_cacheindex: dw '+','.join(entries)]+commands
+    # The four planes INTERLEAVED, pixel order (plane p of byte i at 4i+p):
+    # n_loadgfx splits them while it copies, and lz4 packs this order ~36%
+    # shorter than four planes end to end (size pass vsp1, SPEC.md 101.2).
+    if len(planes[0])%2:raise ValueError('VGA cache plane must be even (n_loadgfx copies pairs)')
+    return bytes(planes[i%4][i//4] for i in range(4*len(planes[0]))),['N_PAGE_BYTES equ %d'%pagebytes,'N_PAGE_PAD equ %d'%(padding*80),'N_CACHE_START equ %d'%cachebase,'N_CACHE_BYTES equ %d'%len(planes[0]),'n_cacheindex: dw '+','.join(entries)]+commands
 
 def write(path,data):
     if not path.exists() or path.read_bytes()!=data:path.write_bytes(data)
@@ -274,9 +283,9 @@ def build(out,rom=None):
         for name in (() if world else ('SEA','REEF','PORT')):
             data=scene((ART/(name.lower()+'.idx')).read_bytes(),pal,cga);write(out/(name+'.'+tag+'42'),data)
             inc+=['N_%s_%s_SUM equ %d'%(name,tag,checksum(data))]
-    # Static address tables remove MUL/DIV from every draw operation.
-    for name,vals in [('n_yv',[y*80 for y in range(240)]),('n_yc',[(y*5//6)*80 for y in range(240)]),('n_xc',[x*5//4 for x in range(256)])]:
-        inc.append(name+':');inc.extend('    dw '+','.join(map(str,vals[i:i+12])) for i in range(0,len(vals),12))
+    # The static address tables that remove MUL/DIV from every draw operation
+    # (n_yv, n_yc, n_xc) are built in bss by n_entry, not emitted here: 1,472
+    # bytes of image that packed to ~1.1KB (size pass vsp1).
     write(out/'1942art.inc',('\n'.join(inc)+'\n').encode())
     print('1942 assets: %s, %d sprites'%('cartridge tiles and scrolling route' if world else 'original art',len(sprites)))
 

@@ -848,15 +848,12 @@ ri_p_vid:
 .ega:
     mov byte [ri_dccok], 0
     mov byte [ri_egaok], 0
-    mov al, [ri_vkind]
-    cmp al, VID_VGA                 ; the EGA and VGA BIOS's two queries:
-    je .ask                         ; registers in, registers out
-    cmp al, VID_EGA
-    je .ask
-    cmp al, VID_VESA
-    je .ask
-    cmp al, VID_MCGA                ; the MCGA BIOS answers 1A00h as well
-    jne .out                        ; (its two DCCs are named below)
+    mov al, [ri_vkind]              ; the EGA and VGA BIOS's two queries,
+    cmp al, VID_MCGA                ; registers in, registers out: VGA, EGA,
+    ja .out                         ; VESA and MCGA (whose BIOS answers 1A00h
+    dec ax                          ; as well - its two DCCs are named below),
+    cmp al, VID_CGA - 1             ; so not Hercules or CGA (1, 2 -> 0, 1)
+    jbe .out
 .ask:
     push bp
     push ds
@@ -1866,14 +1863,12 @@ ri_c_mem:
     mov si, ri_s_optrom
     cmp ax, 0xC000
     jne .other
-    cmp byte [ri_vkind], VID_VGA
-    je .vbios
-    cmp byte [ri_vkind], VID_EGA
-    je .vbios
-    cmp byte [ri_vkind], VID_VESA   ; a VESA or MCGA card's C000h is its
-    je .vbios                       ; video BIOS as well
-    cmp byte [ri_vkind], VID_MCGA
-    jne .other
+    mov dl, [ri_vkind]              ; a VGA, EGA, VESA or MCGA card's C000h
+    cmp dl, VID_MCGA                ; is its video BIOS: not Hercules or CGA
+    ja .other                       ; (1, 2 -> 0, 1; DX is nobody's here)
+    dec dx
+    cmp dl, VID_CGA - 1
+    jbe .other
 .vbios:
     mov si, ri_s_vrom
 .other:

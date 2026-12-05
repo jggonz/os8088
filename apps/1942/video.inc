@@ -102,8 +102,14 @@ n_loadgfx:
     mov ah,bl
     out dx,ax
     mov di,N_CACHE_START
-    mov cx,N_CACHE_BYTES
-    rep movsb
+    mov cx,N_CACHE_BYTES/2         ; the part is the planes INTERLEAVED: this
+.cachepair:                        ; plane is every 4th byte (SPEC.md 101.2)
+    mov al,[si]
+    mov ah,[si+4]
+    stosw
+    add si,8
+    loop .cachepair
+    sub si,N_CACHE_BYTES*4-1       ; the next plane's first byte
     shl bl,1
     cmp bl,16
     jb .cacheplane
@@ -262,21 +268,36 @@ n_scenecheck:
     mov ax,es
     mov es,[n_fsi+FSI_SEG]
     mov ds,ax
-    xor si,si                      ; the part is the four planes, no header
-    mov bx,1
-.plane:
-    mov dx,3c4h
+    xor si,si                      ; the part is 256x240 pixels ROW-MAJOR, no
+    mov bx,1                       ; header: plane p is every 4th byte from p,
+.plane:                            ; which packs ~18% shorter than four planes
+    mov dx,3c4h                    ; (SPEC.md 101.2)
     mov al,2
     mov ah,bl
     out dx,ax
     mov di,N_BACK+8
     mov bp,240
 .row:
-    mov cx,32
-    rep movsw
+    mov cx,8                       ; 8 x 8 = the row's 64 bytes of this plane
+.grp:
+    mov al,[si]
+    mov ah,[si+4]
+    stosw
+    mov al,[si+8]
+    mov ah,[si+12]
+    stosw
+    mov al,[si+16]
+    mov ah,[si+20]
+    stosw
+    mov al,[si+24]
+    mov ah,[si+28]
+    stosw
+    add si,32
+    loop .grp
     add di,16
     dec bp
     jnz .row
+    sub si,61440-1                 ; the next plane's first pixel
     shl bl,1
     cmp bl,16
     jb .plane
