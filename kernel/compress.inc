@@ -1254,19 +1254,19 @@ cmz_probe:
     push si
     push bp
     push es
-    CSDOF mov [CSEG cmz_pos], si ; (per POSITION: the far call inline)
-    cmp ax, CMZ_MAXM
+    CSDO_ON                     ; (per POSITION: ONE far call on kern_mega,
+    mov [CSEG cmz_pos], si      ; where this was three - DISKOPS.DRV has no
+    cmp ax, CMZ_MAXM            ; door, so it is inline as CSDOF's was)
     jbe .most
     mov ax, CMZ_MAXM            ; ...and never past SI + 32KB (SPEC.md
 .most:                          ; 20.15.4), which the slide relies on
-    CSDOF mov [CSEG cmz_most], ax ; ...and the most a match here could be
+    mov [CSEG cmz_most], ax     ; ...and the most a match here could be
 
     mov ax, si                  ; lo = SI - mask: the oldest position still in
     sub ax, [cs:cmz_mask]       ; the window. It borrows for the whole of the
     jnc .havelo                 ; first window, where every position qualifies
     xor ax, ax
 .havelo:
-    CSDO_ON
     mov [CSEG cmz_lo], ax
     mov word [CSEG cmz_best], 0
     CSDO_OFF
@@ -1419,9 +1419,10 @@ cmz_fill:
 cmz_bit:
     push ax
     push cx
-    jnc .zero
-    call cmz_room
+    sbb cx, cx                  ; CX = 0 for a 0, nonzero for a 1 (cmz_room
+    call cmz_room               ; keeps CX; its `cmp` spends CF)
     CSDOF dec byte [CSEG cmz_tbit] ; (per BIT: the far call inline)
+    jcxz .out
     mov cl, [cs:cmz_tbit]
     mov al, 1
     shl al, cl
@@ -1429,10 +1430,10 @@ cmz_bit:
     mov bx, [cs:cmz_tofs]
     or [es:bx], al              ; ...INTO THE STREAM, where the tag byte lives:
     pop bx                      ; cmz_room wrote it 0 and only a 1 changes it,
-    jmp short .out              ; so a stream that ends mid-tag is still whole
-.zero:                          ; and a 0 writes nothing at all. (It was a CS
-    call cmz_room               ; copy, OR'd and then stored back on EVERY
-    CSDOF dec byte [CSEG cmz_tbit] ; bit, 0s included.) Both slides carry the
+                                ; so a stream that ends mid-tag is still whole
+                                ; and a 0 writes nothing at all. (It was a CS
+                                ; copy, OR'd and then stored back on EVERY
+                                ; bit, 0s included.) Both slides carry the
 .out:                           ; open byte with them - cmz_oslide's banner
     pop cx
     pop ax
@@ -3393,8 +3394,13 @@ cmz_jdisp:
     cld
     call cmz_jload              ; the paused state - clobbers CX SI DI
     mov cx, [clo_seg]
-    CSDO mov [CSEG cmz_b], cx
-    CSDO_SP cmz_jsp             ; a hop that fails lands in cmz_jerr
+    CSDO_ON                     ; CSDO_SP's body, with the claim beside it
+    mov [CSEG cmz_b], cx
+    mov [CSEG cmz_jsp], sp      ; a hop that fails lands in cmz_jerr
+%ifdef KERN_MEGA
+    add word [CSEG cmz_jsp], 2  ; (the run's `push ds` is under SP; the
+%endif                          ; flags are the `cmp` below's)
+    CSDO_OFF
     cmp dl, CLV_KEY
     jne .abort                  ; CLV_FREE: the prompt was abandoned - a click
     cmp al, 13                  ; elsewhere, another prompt - and what was
@@ -3600,12 +3606,12 @@ cmz_pct:
 .pct:                           ; the file DID get smaller, so it says 99
     aam                         ; AH = tens, AL = units: AX is under 100
     add ax, '00'
+    CSDO_ON
     cmp ah, '0'
     je .ones
-    CSDO mov [CSEG di], ah
+    mov [CSEG di], ah
     inc di
 .ones:
-    CSDO_ON
     mov [CSEG di], al
     mov word [CSEG di+1], '%'   ; ...and the NUL, the word's high byte
     CSDO_OFF

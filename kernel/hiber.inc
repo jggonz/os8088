@@ -4283,19 +4283,19 @@ hbm_xplan:
     mov [mega_hbwk + 2], cs
     push es
     call hbm_pses               ; the list is the park's scratch's
-    mov di, MPS_REG             ; run 0: the GDT, the LDT and the IDT, which
-    mov ax, [mega_tbllin]       ; are one block, wherever mega_layoutf put it
-    mov [es:di+4], ax           ; (KERN-MEGA-MEMORY-PLAN MC2). `.cold`'s copy
-    mov ax, [mega_tbllin + 2]   ; is not in it: a code selector,
-    mov [es:di+6], ax
+    cld
+    mov di, MPS_REG + 4         ; run 0: the GDT, the LDT and the IDT, which
+    mov si, mega_tbllin         ; are one block, wherever mega_layoutf put it
+    movsw                       ; (KERN-MEGA-MEMORY-PLAN MC2). `.cold`'s copy
+    movsw                       ; is not in it: a code selector,
     mov ax, [mega_ldtend]       ; ...its bytes: the GDT with the LDT on it,
     add ax, MEGA_TBL_TAIL       ; the IDT (MC7's step 6) and the tail past it
-    mov [es:di+8], ax
-    mov word [es:di+10], 0
+    stosw                       ; (+8, and +10's high word 0)
+    mov word [es:di], 0
     add ax, 512
     mov [mega_hbxl], ax
     mov word [mega_hbxl + 2], 0
-    add di, MPK_CPYSZ           ; so KERNEL.SYS's bytes, as a boot makes them
+    add di, MPK_CPYSZ - 10      ; so KERNEL.SYS's bytes, as a boot makes them
     ; --- THE POOL'S BLOCKS, ONE RUN PER CONTIGUOUS SPAN (SPEC.md 51.2.5) ----
     ; Every block the pool has given out, the kernel's own among them (track
     ; 1's modules and caches: hbm_wake flushes the caches), the HMA's too
@@ -4464,21 +4464,23 @@ hbm_xwrite:
     xor di, di                  ; --- the head, at the front of chunk 0 -------
     mov cx, 256
     rep stosw
-    mov word [es:0], 'HI'
-    mov word [es:2], 'BX'
-    mov cx, [mega_dncpy]
-    mov [es:4], cx
+    xor di, di                  ; its six words in order, from offset 0:
+    mov ax, 'HI'
+    stosw
+    mov ax, 'BX'
+    stosw
+    mov ax, [mega_dncpy]        ; the runs (and CX, the loop below)
+    stosw
+    xchg cx, ax
     mov ax, [xm_kb]             ; the pool the runs were cut from, which a
-    mov [es:6], ax              ; resume holds its own against
-    mov ax, [mega_hbxl]
-    mov [es:8], ax
-    mov ax, [mega_hbxl + 2]
-    mov [es:10], ax
-    push ds
+    stosw                       ; resume holds its own against
+    mov si, mega_hbxl           ; ...and the dword at 8
+    movsw
+    movsw
+    push ds                     ; DI = 12, the list's first row
     mov ax, MEGA_SEL_PSCR       ; (the list: the park's scratch's)
     mov ds, ax
     mov si, MPS_REG + 4
-    mov di, 12
 .hd:
     movsw                       ; to, then bytes
     movsw
@@ -4798,28 +4800,27 @@ hbm_xres:
     mov ax, 0xFFFF              ; HS_TICK0: the clock above is current
     stosw
     stosw
-    mov ax, [mem_top]           ; --- the stub's cells -----------------------
-    mov cl, 5
+    mov ax, [mem_top]           ; --- the stub's cells, IN ORDER (MR_C to
+    mov cl, 5                   ; MR_SUM, asserted at the file's foot) ----
     shr ax, cl
-    mov [es:MR_C], ax           ; the picture it puts back: [mem_top]'s,
+    mov di, MR_C
+    stosw                       ; MR_C: the picture it puts back: [mem_top]'s,
     sub ax, 32                  ; never the chunks' rounding (the EBDA)
-    mov [es:MR_XLO], ax         ; ...and its own 16KB, the last of them
-    mov ax, [cs:hbm_mrs0]
-    mov [es:MR_S0], ax
-    mov ax, [cs:hbm_mrsn]
-    mov [es:MR_SN], ax
+    stosw                       ; MR_XLO: ...and its own 16KB, the last of them
+    mov si, hbm_mrs0
+    cs movsw                    ; MR_S0, MR_SN: hbm_mrs0, hbm_mrsn (one at a
+    cs movsw                    ; time: no `rep` with an override)
     mov ax, [mega_dncpy]
-    mov [es:MR_NRUN], ax
+    stosw                       ; MR_NRUN
     mov ax, 0xB800
     cmp byte [vid_kind], VID_HERC
     jne .fb
     mov ax, 0xB000
 .fb:
-    mov [es:MR_FBSEG], ax
-    mov ax, [cs:hbm_ptrbuf + HBP_XSUM]
-    mov [es:MR_SUM], ax
-    mov ax, [cs:hbm_ptrbuf + HBP_XSUM + 2]
-    mov [es:MR_SUM + 2], ax
+    stosw                       ; MR_FBSEG
+    mov si, hbm_ptrbuf + HBP_XSUM
+    cs movsw                    ; MR_SUM
+    cs movsw
     mov cx, [mega_dncpy]        ; --- the run list: {dd to, dd bytes} -------
     push ds
     push es                     ; (the stage, kept: hbm_stageseg reads DS)
@@ -4853,13 +4854,9 @@ hbm_xres:
     mov ax, [es:MR_FBSEG]
     mov [es:MR_MINI + mrt_fb - mrt], ax
     mov si, mega_gdtr           ; the image's tables are where this boot's
-    mov di, MR_MINI + mrt_gdtr - mrt ; are (A5, hbm_xruns' run 0)
-    mov cx, 3
-    rep movsw
-    mov si, mega_idtr
-    mov di, MR_MINI + mrt_idtr - mrt
-    mov cx, 3
-    rep movsw
+    mov di, MR_MINI + mrt_gdtr - mrt ; are (A5, hbm_xruns' run 0): the GDTR
+    mov cx, 6                   ; and then the IDTR, adjacent at both ends
+    rep movsw                   ; (asserted at the file's foot)
     call MEGA_SEL_CODE:mega_hbgor   ; ...and does not come back
 .bad:
     mov si, hbm_s_lost
@@ -6199,4 +6196,11 @@ section .text                   ; every module ends where the next include
                                 ; expects to begin (SPEC.md 1)
 %ifdef KERN_MEGA                ; kernel.asm's [CSEG x] again (the head's
  %xdefine CSEG HBM_CSEGK        ; override)
+%endif
+%ifdef KERN_MEGA                ; the streaming resume's staging writes the
+                                ; stage's cells as one run of stosw/movsw, and
+                                ; the two descriptor-table registers as one
+%if MR_XLO - MR_C != 2 || MR_S0 - MR_C != 4 || MR_SN - MR_C != 6 || MR_NRUN - MR_C != 8 || MR_FBSEG - MR_C != 10 || MR_SUM - MR_C != 12 || hbm_mrsn - hbm_mrs0 != 2 || mega_idtr - mega_gdtr != 6 || mrt_idtr - mrt_gdtr != 6
+  %error "the resume stage's cells MR_C to MR_SUM are written in order, and GDTR and IDTR copied as six words"
+%endif
 %endif
