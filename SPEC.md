@@ -86327,7 +86327,9 @@ DH = 8 or 16) and an EGA down the mono path. Fixed:
   C000h a video BIOS on VESA and MCGA, and reports an MCGA's A000h as 64KB;
   BoraType's display line and Lemmings' adapter label say "MCGA" and "VESA"
   (`OS88_VID_VESA` joins `os88.h`). Lemmings' mouse map in the bracket scales
-  by the desktop's size (identical to x/2, y*5/12 at 640x480).
+  by the desktop's size, x*10/(w/32) and y*25/(h/8) (identical to x/2, y*5/12
+at 640x480; an 800x600 desktop gives x*2/5, y/3 - the first version's
+x*5/(w/64) ran 4% fast there, seen on the glass).
 
 
 
