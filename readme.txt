@@ -275,7 +275,7 @@ Disk error (at start)
 
 A folder shows 64 items (32 on a 128KB machine, which also has no drivers and does not save settings).
 
-Restart reboots at once. Shut Down asks first (Enter yes, Esc no), saves settings, stops the drives and says when to switch off; close your work first. Never switch off or remove a disk while its light is on.
+Restart reboots at once. Shut Down asks first (Enter yes, Esc no), saves settings, stops the drives and says when you may switch off; close your work first. Never switch off or remove a disk while its light is on.
 
 
 ----------------------------

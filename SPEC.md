@@ -53212,6 +53212,24 @@ took **9,794 bytes** off the 220 distinct streams a clean `make` packs - DOS.O88
 -107, `kernel.sys` -112, `1942.O88` -3,163 - for ~11 s more encoder CPU over
 the whole build.
 
+**Two more encoder facts since (size pass vsp1), the format again unchanged.**
+The PACKAGERS' LZ4 (`tight=True`: `tools/os88pkg.py` for an image, a part and
+an `OP_ZFILL` row, and `cz_wrap` for every driver, module and `CZ` file) drops
+MFLIMIT and LASTLITS - the reference decoder's wildcopy margins, which
+`kernel/lz.inc` never needed: it copies with `rep movsb` and finds the end of
+the symbols at the tail's offset (§20.13.7) - and prices the end of a stream
+as the raw tail it is, so the symbols may END ON A MATCH and T may be 0. Both
+arms of `lz.inc` (`KHP_LZ` and plain) read that, as they already read a stream
+whose `_cut` peak fell after a match: checked by running the decoder's own
+assembled bytes under unicorn over every input a `make` packs (2,324 decodes,
+in place and not). Every OTHER `lz4_compress` caller - a package's own data
+for a decoder of its own, the boot blob's classic block - is untouched. And
+the LZB parse costs **every** match longer than all the nearer ones
+(`Chains.find_all`), not just the longest: LZB's high offset byte is a gamma,
+so a nearer, shorter match can be the cheaper symbol. Over a `make` repack's
+inputs: LZ4 -1,349 bytes (477), LZB -2,285 (90), none longer, encoder time
+unchanged.
+
 **The format version stays 3**, for §20.12's reason and in its words: an old
 kernel reads nothing that has moved, refuses the file through the guard it
 already has (`image != file size`), and that refusal is the correct outcome by
@@ -245172,7 +245190,7 @@ same answer to `wm_pref_now` that any author-written table is.
 and `DRV_VER`: unchanged - a package built before runs as it did, and a
 package that does not use the macro is not touched at all; `tools/abi.lock.json`
 is re-fingerprinted for the added macro in `apps/os88api.inc` (a clarification,
-no cell moved). The macro is 47 bytes of code at the use, and it preserves
+no cell moved). The macro is 57 bytes of code at the use (the header comment in `apps/os88api.inc` says 47), and it preserves
 every register and the flags (the entry proc's CF is the loader's return
 value). On VGA, EGA, MCGA (640x480 is the VGA row: nothing grows), Hercules,
 CGA and a 640-wide VESA mode it is a compare and a jump over the writes.
