@@ -70,7 +70,10 @@ CGA_LEVELS = (0, 4, 8, 12, 16)   # dither levels a CGA ink may use (of 16)
 DISC_RMAX = 64          # discs up to this many ROWS of radius use DISC_HW
 RECIP_MAX = 256         # no edge is taller (rrrender selfcheck proves it per model)
 # Dust (rrrender.advance, COMBAT-PLAN 4.12): tuned by eye in flight
-DUST_LAYK = [6, 9, 13, 18, 26, 36, 52, 72]    # forward gain by layer (far .. near)
+DUST_LAYK = [40, 52, 68, 88, 112, 144, 184, 240]   # forward gain by layer (far .. near):
+#   a packet that flew `move` half-metres pushes a layer-L particle out by
+#   move * LAYK[L] / 65536 of its distance from the centre; a fighter cruises
+#   at 10-30 half-metres a frame (rrsim pspeed * ticks >> 8)
 DUST_TURN_MAX = 2048                         # |angle| a packet: 1/32 turn
 DUST_CEN = 256                               # 4 px: converging dust respawns
 DUST_SEED0 = 0xACE1

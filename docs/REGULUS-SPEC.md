@@ -387,10 +387,10 @@ COMPOSE pixels". An EGA takes the CGA row until K3a offers it mode 0Dh.
 ### 8.2 COMPOSE and the dirty list
 
 ```
-+0    db nrect                 RRD_NRECT, 0..8
-+1    db ndust                 RRD_NDUST, 0..96
-+2    8 x (db xb, y, wb, h)    RRD_RECT: x and width in COMPOSE BYTES, y and h in rows
-+34   96 x (db xb, y)          RRD_DUST: single bytes
++0    db nrect                 RRD_NRECT, 0..22
++1    db ndust                 RRD_NDUST, 0..80
++2    22 x (db xb, y, wb, h)   RRD_RECT: x and width in COMPOSE BYTES, y and h in rows
++90   80 x (db xb, y)          RRD_DUST: single bytes
 +256  the pixels               RR_COMP_PIX: row y at 256 + y * RRG_VSTRIDE
 ```
 
@@ -467,11 +467,14 @@ in s2.14; an ink is `material * 8 + shade` (`tools/rrtables.py`).
 | 6 `RRSC_LIGHT` | 3 x dw, s2.14, toward the light |
 | 12 `RRSC_OBJ` | 2 x `RRSO_SIZE` (28): db `RRSO_MODEL` (`RRMDL_*`), db `RRSO_LEVEL` (0 near, 1 mid, 2 far), 3 x dw `RRSO_CENTRE`, 9 x dw `RRSO_BASIS` (the model's X axis x, y, z in view space, then Y, then Z), dw `RRSO_RANGE` (u16) |
 | 68 `RRSC_BD` | the backdrop, `RRSB_SIZE` (68): db `RRSB_KIND` (`RRBD_NONE`, `_SUN`, `_PLANET`, `_NEBULA`), db `RRSB_NBLOB`, db `RRSB_NIGHTX`/`NIGHTY` (s.7 of the radius), db `RRSB_NIGHTINK`, then 6 blobs of `RRSD_SIZE` (10): 3 x dw direction, dw radius (tangent 4.12), db ink |
-| 136 `RRSC_NDUST`, 137 `RRSC_NLINE` | db counts |
-| 138 `RRSC_DUST` | 32 x (dw x, dw y view pixels, db ink, db 0) |
+| 136 `RRSC_NDUST`, 137 `RRSC_NLINE` | db counts: the dust the producer wants (0..32), the lines |
+| 138 `RRSC_DUST` | 32 x (dw x, dw y, db layer, db 0): the dust's STATE, R3D's to advance - x, y in 1/64 view pixel from the view's centre, layer 0..7 far to near |
 | 330 `RRSC_LINE` | 8 x (dw x0, y0, x1, y1 view pixels, db ink, db 0) |
+| 410 `RRSC_MOVE` | dw half-metres flown forward since the producer's previous packet (negative: backward) |
+| 412 `RRSC_YAW`, 414 `RRSC_PITCH`, 416 `RRSC_ROLL` | dw turned since then, 1/65536 turn: nose right, nose up, right wing down (R3D clamps each to +-2048) |
+| 418 `RRSC_DSEED` | dw the dust's cosmetic generator, R3D's to keep; 0 = scatter the field afresh |
 
-`RRSC_SIZE` is 410 of SCENE's 2KB. The models R3D carries are `RRMDL_FIGHTER`
+`RRSC_SIZE` is 420 of SCENE's 2KB. The models R3D carries are `RRMDL_FIGHTER`
 0, `GUNSHIP` 1, `RAIDER` 2, `STATION` 3.
 
 ### 11.2 Who writes it
@@ -492,18 +495,36 @@ in s2.14; an ink is `material * 8 + shade` (`tools/rrtables.py`).
   1bpp (Hercules) and 2bpp (CGA) formats. On VID's planar stub R3D draws its
   1bpp core at 256x128, stride 32, with the planar16 focal lengths, and is
   identical to `render` given that geometry.
-- A mesh's dirty box is the bounding box of ALL its projected vertices,
-  widened by `rrrender.BOX_MARGIN` (3) pixels, clamped, in card bytes
-  (`rrrender.mesh_box`): known before the raster, nothing a row. Each frame
-  blacks out last frame's boxes and lists the union of both frames' boxes
-  (`rrrender._merge`).
+- For a drawn packet R3D first ADVANCES its dust in place
+  (`rrrender.advance`: the forward push, the roll, the turn, respawns from
+  `RRSC_DSEED`, all integer and R3D's exactly) and writes the new dust and
+  seed back into SCENE; `render` is given the advanced packet. A host that
+  pins a packet gets the advanced dust back in it.
+- Every drawn item has an ANALYTIC dirty box, known before its first span:
+  a mesh the bounding box of ALL its projected vertices widened by
+  `rrrender.BOX_MARGIN` (3) pixels (`rrrender.mesh_box`); a disc its centre
+  +- its radii, a sun's twice that for the flare; a line its two ends. Each
+  is clamped to the view and held in card bytes, in a SLOT: the backdrop,
+  objects 0 and 1 (packet order), lines 0 to 7. Each frame blacks out last
+  frame's boxes and dust pixels; the list is `rrrender.dirty_list` - slot by
+  slot, this frame's box and last frame's, their union when both exist and
+  touch, else both - then this frame's dust bytes and last frame's.
+- The draw order is COMBAT-PLAN 4.10's: dust (a particle inside the
+  backdrop's or an object's box is not plotted), the backdrop, the objects
+  far to near, the lines. Dust and lines are drawn in the ink's DOT colour
+  (`rrtables.DOT_*`).
 - The view R3D draws is the `tools/rrtables.py` geometry row of the
   format, and it refuses to draw (no list written) when the geometry
   record's view or stride differ from that row. **VID's `RRG_FX`/`RRG_FY` are
   not used**: the tables' `fx16`/`fy16` are the focal lengths (D3 tunes them
   there).
-- Discs, dust and lines are in the packet and in the reference, and are not
-  drawn by R3D yet.
+- **R3D writes its own code.** A face's four ink pattern bytes and the view
+  width and stride are patched into the raster cores' immediates through
+  DS (a table operand instead costs about 15% of the row loop). That is
+  correct wherever DS addresses the bytes CS runs - every real-mode
+  bracket, which 6.3 asks for - and is the one thing R3D needs of a
+  protected-mode bracket beyond the rest of the spine: a DS that is a
+  writable alias of its code.
 
 ### 11.4 Where the tables and models live
 
@@ -568,5 +589,10 @@ a compiled model's frame are y DOWN - and the range. The lines: the
 crosshair (two, at the view's centre, ink hull 7), then each live bolt
 inside the view as a line from its head to where it was two ticks before
 (glow for the player's, red for the enemy's), projected with VID's focal
-lengths. R3D does not draw lines yet (11.3).
+lengths. FLT does not yet publish dust: it writes `RRSC_NDUST` 0 and no
+motion. To have it, FRAME writes `RRSC_NDUST` (16 to 32; each particle is
+about 2,000 cycles a frame on a 5150 all told) and, each packet, the motion
+since the last - `RRSC_MOVE` = pspeed x the ticks since the last FRAME >> 8,
+and the yaw, pitch and roll the player turned over those ticks in 1/65536
+turn - and leaves `RRSC_DUST` and `RRSC_DSEED` alone.
 
