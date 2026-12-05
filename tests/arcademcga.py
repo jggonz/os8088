@@ -226,14 +226,32 @@ def main():
                   % byte(q, "fsx_cur"))
             coin_start(q)
 
+            # THE PYRAMID IS ON A BLACK GROUND. Q*bert's attract and "1 COIN
+            # = 1 PLAY" screens fill all 320 columns with a blue colour 0 and
+            # carry green, yellow and orange text, so "four colours of 300
+            # pixels" alone was met by the credit screen whenever the start
+            # press had not taken yet - the final pass of 2026-12-05 dumped
+            # exactly that (CREDITS 1, the blue reaching columns 0..639) and
+            # reported it as the game drawn outside its columns. So the
+            # predicate wants black to be most of the dump as well, and a
+            # start the game did not take is pressed again (a press with no
+            # credit left does nothing once play has begun).
             def pyramid():
                 w, h, pix = dump(q)
                 cnt, lo, hi = census(w, h, pix)
                 big = [c for c, n in cnt.items() if n >= 300]
-                return (w, h) == (640, 400) and len(big) >= 4
-            check(os88qemu.acted(q, pyramid, secs=60.0,
-                                 what="Q*bert's pyramid on 13h", poll=1.0),
-                  "Q*bert's pyramid never drew (four colours of 300 pixels)")
+                black = w * h - sum(cnt.values())
+                return ((w, h) == (640, 400) and len(big) >= 4
+                        and 2 * black > w * h)
+            up = False
+            for _ in range(4):
+                up = os88qemu.acted(q, pyramid, secs=15.0,
+                                    what="Q*bert's pyramid on 13h", poll=1.0)
+                if up:
+                    break
+                os88qemu.sendkey(SOCK, "1")
+            check(up, "Q*bert's pyramid never drew (four colours of 300 "
+                      "pixels on a black ground)")
             w, h, pix = dump(q)
             cnt, lo, hi = census(w, h, pix)
             check(lo >= 80 and hi < 560,
