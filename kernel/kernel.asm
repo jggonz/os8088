@@ -5470,7 +5470,10 @@ kmain_hic:
     je .rm                      ; modules above 1MB, now that there is a pool,
     call MEGA_SEL_CODE:mega_hiboot ; and its caches (items 82-84, 14.47: the
 .rm:                            ; init tail's, megainit.inc)...
-    COLDCALL kl_boot_x          ; optional keyboard after font promotion
+    call COLD_SEG:kl_boot_x     ; optional keyboard after font promotion
+                                ; (a far call and not COLDCALL: its byte is
+                                ; the parity of gfx_blit1_x and dsk_* after
+                                ; this - kern_mega size pass 3)
 %ifdef OS88_SHORTCUTS
     call stik_boot              ; ...the Sticky Apps, bound in the mode they
                                 ; run in (KERN-MEGA-PLAN 14.78; drv_notice_x
@@ -5520,6 +5523,13 @@ osapi_xmem_sel:                 ; (xmem_run's shape: the [mega_on] test and
     pop bx
     ret
 section .cold
+osapi_xmem_walkc:               ; OSAPI_XMEM_WALK's body (its door is below):
+    cmp byte [mega_on], 0       ; HERE, so the refusal it shares is a short
+    je osapi_xmem_selc.no       ; jump (kern_mega size pass 3, -3)
+    call MEGA_SEL_CODE:mega_xmwalkf ; (`.mega`: KERN-MEGA-SEGMENTS-PLAN)
+    retf                        ; (a call, not a far tail jump: this body has
+                                ; no retf of its own to prove it far to
+                                ; os88ovlchk - its refusal is selc's)
 osapi_xmem_selc:
     cmp byte [mega_on], 0
     je .no
@@ -5749,11 +5759,10 @@ osapi_img_name:                 ; (the door's RCS kind's far body: DS = KDATA)
 .hi:
     cmp byte [mega_on], 0
     je .no
-    call MEGA_SEL_CODE:mega_imgnf   ; SI = the row's segment word, AL = 0/1
-    jc .no                      ; (CF = 1: AX kept - mega_imgnf's, so no
-    cmp al, 0                   ; bank here; AL = 1 falls into .mod: kern_mega
-    je .drv                     ; size pass 3, -7)
-%endif
+    call MEGA_SEL_CODE:mega_imgnf   ; SI = the row's segment word, CH = 0/1
+    jnc .name                   ; (CF = 1: AX kept - mega_imgnf's, so no
+    jmp short .no               ; bank here, and CH is .drv/.mod's answer:
+%endif                          ; kern_mega size pass 3, -9)
 .mod:                           ; SI is the row's segment word either way, and
     mov ch, 1                   ; the name's pointer is the word after it in a
     SKIPF2                      ; drv_tab row and a mod_tab row alike (asserted
@@ -5809,14 +5818,8 @@ osapi_img_name equ mod_gone     ; `stc / retf`: CF = 1, every register kept
 osapi_xmem_walk:                ; (the body is .cold's: kern_mega size pass 1)
     call COLD_SEG:osapi_xmem_walkc
     ret
-section .cold
-osapi_xmem_walkc:
-    cmp byte [mega_on], 0
-    je osapi_xmem_selc.no
-    call MEGA_SEL_CODE:mega_xmwalkf ; (`.mega`: KERN-MEGA-SEGMENTS-PLAN)
-    retf                        ; (a call, not a far tail jump: this body has
-section .text                   ; no retf of its own to prove it far to
-                                ; os88ovlchk - its refusal is selc's)
+                                ; (its `.cold` body is beside
+                                ; osapi_xmem_selc's, whose refusal it shares)
 %elifndef KERN_BIG
 osapi_xmem_walk equ xm_copy     ; kern_small: no extended memory, and its
                                 ; xm_copy is AX = 1, CF = 1 with every other

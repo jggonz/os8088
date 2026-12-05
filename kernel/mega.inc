@@ -15286,8 +15286,8 @@ mega_xmwalkf:
     retf
 ; mega_imgnf - FAR (osapi_img_name's BX = 1 arm, KERN-MEGA-PLAN 14.70.3): AX =
 ; a pool block's KB offset -> CF = 0, SI = the segment word of the drv_tab,
-; ss_row or mod_tab row whose image is based there, AL = 0 a driver / 1 a
-; module; CF = 1 none, AX kept (BX's copy, so the one caller banks
+; ss_row or mod_tab row whose image is based there, CH = 0 a driver / 1 a
+; module (the caller's .name takes CH); CF = 1 none, AX kept (BX's copy, so the one caller banks
 ; nothing - kern_mega size pass 3, -7 there for +1 here). mega_xmcls's
 ; match - the row's selector, its LDT base, mx_rel - over every row that
 ; names an image. DS = KDATA. Keeps the rest
@@ -15314,12 +15314,12 @@ mega_imgnf:
     jb .m
     jmp short .no
 .drv:
-    mov al, 0
+    mov ch, 0
     SKIPF2                          ; (test ax, imm16 over the mov below)
 .mod:
-    mov al, 1
+    mov ch, 1
     SKIPF2                          ; (test ax, imm16 over the two below:
-.no:                                ; CF = 0 - the caller reads CF, then AL)
+.no:                                ; CF = 0 - the caller reads CF, then CH)
     xchg ax, bx                     ; CF = 1: AX = the offset asked, as it
     stc                             ; came (BX is popped below)
     pop dx

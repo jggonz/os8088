@@ -971,14 +971,15 @@ cpl_claim:
     mov es, [cs:cpw_dseg]
     jc .no
     mov [es:CPW_W_WSEG], dx
-    ret
+.r:                             ; (cpl_load's no-claim return, a short jump
+    ret                         ; away - kern_mega size pass 3, -3)
 .no:
     mov byte [es:CPL_ERR], CPLE_MEM
     ret
 
 cpl_load:
     cmp word [es:CPW_W_WSEG], 0
-    je .r
+    je cpl_claim.r
     mov si, cpl_s_dir
     call cpl_sysd
     jc .nodir
@@ -1038,17 +1039,18 @@ cpl_load:
     mov si, cp_sbuf
     CPWC dskw_read_x            ; AX = the bytes
     pop cx                      ; ...which must be what the directory said
-    jc .next
-    cmp ax, cx
-    jne .next
+    jc .tonext                  ; (.tonext: the loop's own jump back, a
+    cmp ax, cx                  ; short hop where .next is a near one -
+    jne .tonext                 ; kern_mega size pass 3, -9)
     call cpl_chk                ; ES:BX = the file
-    jc .next
+    jc .tonext
     call cpl_take
     mov es, [cs:cpw_dseg]
     mov al, [es:CPL_N]          ; k = the card just made
     call cpl_match
     mov ah, 1
     call cpl_card
+.tonext:
     jmp .next
 .end:                           ; the walk's CF: the end, or a read that failed
     cmp al, FERR_NOENT
@@ -1076,7 +1078,6 @@ cpl_load:
 .back:
     CPWC drv_vol_back
     mov es, [cs:cpw_dseg]
-.r:
     ret
 
 ; cpl_slot - AL = n: AX = slot n's offset in the claim, CPL_SLOT0 + CPL_SLOTSZ

@@ -305,14 +305,15 @@ asw_dir:
 .ent:
     mov al, [ss:si]
     or al, al
-    jz .out                     ; 0x00 ends the directory entirely
+    jz .end                     ; 0x00 ends the directory entirely (.end's
+                                ; bare ret, in reach - kern_mega size pass 3)
     cmp al, 0xE5
-    je .next
+    je .tonext                  ; (.tonext: a near `jmp .next` in reach -
     mov al, [ss:si+11]          ; the attribute
-    cmp al, 0x0F
-    je .next                    ; a long-name fragment
+    cmp al, 0x0F                ; kern_mega size pass 3, -15)
+    je .tonext                  ; a long-name fragment
     test al, 0x08
-    jnz .next                   ; the volume label
+    jnz .tonext                 ; the volume label
     test al, 0x10
     jnz .dir
     cmp word [cs:bp+asw_pcl-asw_v], 0
@@ -341,12 +342,13 @@ asw_dir:
     mov ax, [ss:si+30]
     mov [CSEG bp+asw_dszh-asw_v], ax
     CSDO_OFF
+.tonext:
     jmp .next
 .pkg:
     cmp word [ss:si+8], 'O8'
-    jne .next
+    jne .tonext
     cmp byte [ss:si+10], '8'
-    jne .next
+    jne .tonext
     mov ax, [ss:si+26]
     cmp ax, 2
     jb .next
@@ -398,8 +400,6 @@ asw_dir:
     jmp .ent
 .nsec:
     jmp .sec
-.out:
-    ret
 
 ; -----------------------------------------------------------------------------
 ; asw_old - read the old ASSOC.DAT the root walk found (module internal)
@@ -706,6 +706,10 @@ asw_oext:
     pop cx
     ret
 
+asw_hdrno:                      ; asw_header's refusal, HERE above it so
+    stc                         ; its four jumps are short ones (kern_mega
+    ret                         ; size pass 3, -12)
+
 ; -----------------------------------------------------------------------------
 ; asw_header - read the package's own header (module internal)
 ; in:  [asw_ent], [asw_hdr] = 1 the block only / 2 the body, glyph and block
@@ -724,14 +728,14 @@ asw_header:
     mov cx, DSK_PEEK
     ASWX dsk_peek_x             ; LOW_SEG:dsk_secbuf, AX = bytes arrived
     mov es, [cs:bp+asw_seg-asw_v]        ; (dsk_peek clobbers ES, BX and CX)
-    jc .no
+    jc asw_hdrno
     CSDO mov [CSEG bp+asw_take-asw_v], ax
     cmp ax, 32
-    jb .no
+    jb asw_hdrno
     cmp word [ss:dsk_secbuf], 'O8'
-    jne .no
+    jne asw_hdrno
     cmp byte [ss:dsk_secbuf+2], PKG_FMT
-    jne .no
+    jne asw_hdrno
     mov bl, [ss:dsk_secbuf+3]   ; BL = the flags, for the whole routine
     cmp byte [cs:bp+asw_hdr-asw_v], 2
     jne .block
@@ -778,9 +782,6 @@ asw_header:
     CSDO mov byte [CSEG bp+asw_hblk-asw_v], 1
 .ok:
     clc
-    ret
-.no:
-    stc
     ret
 
 ; asw_slotfull - CF=1 when every app slot (SPEC.md 54.2) is taken: a free one

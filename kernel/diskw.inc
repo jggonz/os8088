@@ -2098,7 +2098,16 @@ dskw_rbody:
     test byte [dskw_raw+DSK_R_ATTR], 0x18
     jz .isfile
     jmp dskw_wbody.prot         ; a volume label or a subdirectory: FERR_PROT
+%ifdef KERN_MEGA
+.out:                           ; kern_mega: a ret of its own, in a short
+    ret                         ; jump's reach of the find above and of .fits'
+                                ; empty file below, where dskw_runadd's was a
+                                ; near jump's and .empty another (kern_mega
+                                ; size pass 3, -5; the other kernels' body is
+                                ; shorter, and both jumps short already)
+%else
 .out equ dskw_runadd.out   ; its neighbour's ret (kernel size pass 16)
+%endif
 .isfile:
     call dskw_czknow                ; **AND IF THE DIRECTORY DID NOT SAY, ASK
                                     ; THE FILE** (SPEC.md 20.14.6). The hint is
@@ -2206,7 +2215,11 @@ dskw_rbody:
 .fits:
     mov cx, ax
     or cx, dx
-    jz .empty                   ; a 0-byte file: no chain to walk, and DX:AX
+%ifdef KERN_MEGA
+    jz .out                     ; a 0-byte file: no chain to walk, and DX:AX
+%else
+    jz .empty
+%endif
                                 ; is already the 0 to answer with
     sub ax, bx                  ; R = U - P: where the packed bytes go so that
     sbb dx, [dskw_lenhi]        ; the writer can never overtake the reader
