@@ -1,0 +1,252 @@
+#!/usr/bin/env python3
+"""kern_mega: A CIRRUS'S BANK SWITCH IS ITS OWN REGISTER, AND THE PICTURE IS THE
+BIOS'S (SPEC.md 120.20, plan M6 / refusal R17).
+
+    python3 tests/megabank.py [--mode 16|8] [--red formula|both] [--keep]
+
+On kern_mega a card that is not Bochs/QEMU's `dispi` banks by a REFLECTED
+`4F05h` (187 us on a 386, 468 us on a 286: docs/reports/VESA-MEGA-BANK-2026-
+12-05.md). VESA.DRV's kern_mega arm (-DPKG_MEGA) identifies a Cirrus GD542x at
+attach, proves at `VXV_PM`'s arming that GR09 is what the BIOS's own `4F05h`
+writes, and from then on writes the register itself. This row boots 86Box's
+386DX-25 (vm/386-mega-cdrom) with an ISA CL-GD5428 (a VBE 1.2 BIOS, no LFB) and
+the VESA desktop twice, at the same moments of guest time:
+
+  ARM     the tree's build/megak/vesa.drv. Read out of the driver's own data
+          (above 1MB, through the LDT selector vx_ep names): vx_chip = 1 and
+          vx_dispi = 2 - the DIRECT path is the one in use
+  BIOS    the same driver built -DVXNOBANK (what make VXNOBANK=1 builds): chip
+          0, dispi 0 - the reflected 4F05h
+
+then drives each the same way - the B: icon double-clicked, its Disk window
+dragged from the top of the screen to the bottom, across a dozen 64KB windows
+- and asserts the two screenshots are PIXEL-IDENTICAL below the menu bar's
+clock (the BIOS's picture is the reference: a register that is not the BIOS's
+is a wrong picture, never a slow one) and that the window really arrived.
+
+THE FAILING CASES (docs/WRITING-TESTS.md 1), both patched into the ARM's
+bytes at the sites below - each patch must match EXACTLY ONE place or the row
+refuses, so a stale patch cannot make it look healthy:
+
+  --red formula   `sub ah, [vx_wsh]` -> `add ah, [vx_wsh]` in vx_bkchk: the
+                  shift is wrong, the self-check compares the BIOS's byte with
+                  it, finds them different and FALLS BACK: the row goes red on
+                  "the arm is not direct" (vx_dispi 0)
+  --red both      the same, and the self-check's `cmp al, bl / jne` made nops:
+                  the wrong register is trusted, windows land in the wrong
+                  64KB, and the row goes red on the pictures
+"""
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+os.environ["OS88_MEGA"] = "1"
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+sys.path.insert(0, HERE)
+os.chdir(ROOT)
+import os88box          # noqa: E402
+import os88qmpmega      # noqa: E402
+from os88fixture import need  # noqa: E402
+
+VM = os.environ.get("OS88_BANK_VM", "386-mega-cdrom")
+GFX = "cl_gd5428_isa"
+ENV = dict(os.environ, MTOOLS_SKIP_CHECK="1")
+
+
+def fail(msg):
+    print("megabank: FAIL: " + msg)
+    sys.exit(1)
+
+
+def build_driver(tmp, nobank, red):
+    """The mega arm of VESA.DRV, assembled here (so the knob and the patches
+    cost no change to build/), packed as make does; and its symbol offsets."""
+    mp = os.path.join(tmp, "vesa.map")
+    binp = os.path.join(tmp, "vesa.bin")
+    cmd = ["nasm", "-f", "bin", "-w+error", "-DPKG_MEGA",
+           "--before", "[map all %s]" % mp, "-I", "drivers/", "-I", "apps/",
+           "-I", "kernel/", "-o", binp, "drivers/vesa/vesa.asm"]
+    if nobank:
+        cmd[5:5] = ["-DVXNOBANK"]
+    subprocess.check_call(cmd)
+    syms = {}
+    for ln in open(mp):
+        p = ln.split()
+        if len(p) == 3 and re.fullmatch(r"[0-9A-Fa-f]+", p[0]):
+            syms[p[2]] = int(p[0], 16)
+    img = bytearray(open(binp, "rb").read())
+
+    def patch(old, new, what):
+        n = img.count(old)
+        if n != 1:
+            fail("the red patch for %s matches %d places, not 1 (the driver "
+                 "moved under it)" % (what, n))
+        i = img.find(old)
+        img[i:i + len(old)] = new
+    if red:
+        w = syms["vx_wsh"].to_bytes(2, "little")
+        patch(b"\x2A\x26" + w, b"\x02\x26" + w, "sub ah,[vx_wsh]")
+        if red == "both":
+            # `cmp al, bl` and the `jne .no` over `mov [vx_dispi], 2`
+            patch(b"\x38\xD8\x75\x05", b"\x90\x90\x90\x90",
+                  "cmp al,bl / jne")
+    open(binp, "wb").write(bytes(img))
+    drv = os.path.join(tmp, "vesa.drv")
+    subprocess.check_call(["python3", "tools/os88drv.py",
+                           "--compress-if=lz4", binp, "-o", drv],
+                          stdout=subprocess.DEVNULL)
+    return drv, syms
+
+
+def twin(img, drv, out):
+    tw = os88qmpmega.mega_twin(os.path.abspath(img))
+    shutil.copyfile(tw, out)
+    subprocess.check_call(["mcopy", "-o", "-i", out, drv, "::VESA.DRV"],
+                          env=ENV)
+
+
+def boot_and_drive(tag, a_img, w, tmp, syms, keep_shots):
+    """One boot: the desktop, the state of the driver, B: opened and its
+    window dragged. Returns (state, shots)."""
+    b_img = "build/megaapps.img"
+    kmap = os.path.join(ROOT, "build/megak/kernel.map")
+    bx = os88box.launch(VM, name="megabank-" + tag, a=a_img, b=b_img,
+                        sets=["Video.gfxcard=" + GFX], hold=True, fresh=True,
+                        turbo=True, kmap=kmap)
+    shots = {}
+    try:
+        t = 0
+        # the desktop is up when the kernel has a pointer to drive and the
+        # driver's far pointer names a selector (kern_mega armed it)
+        def up():
+            ep = bx.memr(bx.sym("vx_ep"), 4)
+            return (ep[2] | ep[3] << 8) > 0x40 and t >= 60000
+        while True:
+            bx.cmd("step 5000")
+            t += 5000
+            tx = bx.screen_text() or ""
+            if "F1" in tx and "Press" in tx:
+                bx.tap("f1")
+            if up():
+                break
+            if t > 240000:
+                fail("%s: no VESA desktop in 240 emulated s" % tag)
+        bx.cmd("step 20000")                    # the first paint settles
+        ep = bx.memr(bx.sym("vx_ep"), 4)
+        base = bx.lin((ep[2] | ep[3] << 8) + 8)   # the image's DATA half
+        st = {k: bx.memr(base + syms[k], 1)[0]
+              for k in ("vx_chip", "vx_dispi", "vx_wsh")}
+        icon = w - 48
+        bx.to(icon, 106)
+        bx.cmd("step 300")
+        bx.click(2, gap_ms=150)
+        bx.cmd("step 8000")
+        shots["open"] = os.path.join(tmp, tag + "-open.png")
+        bx.shot(shots["open"])
+        bx.to(250, 88)
+        bx.cmd("step 200")
+        bx.mouse(0, 0, 1)
+        bx.cmd("step 200")
+        for (x, y) in [(300, 150), (400, 260), (520, 380), (640, 470),
+                       (700, 560)]:
+            bx.to(x, y, buttons=1)
+            bx.cmd("step 150")
+        bx.mouse(0, 0, 0)
+        bx.cmd("step 8000")
+        shots["drag"] = os.path.join(tmp, tag + "-drag.png")
+        bx.shot(shots["drag"])
+        return st, shots
+    finally:
+        bx.cmd("quit")
+
+
+def below_bar_diff(pa, pb):
+    from PIL import Image, ImageChops
+    a = Image.open(pa).convert("RGB")
+    b = Image.open(pb).convert("RGB")
+    if a.size != b.size:
+        return -1, a.size, b.size
+    d = ImageChops.difference(a, b).crop((0, 20, a.size[0], a.size[1]))
+    h = d.convert("L").point(lambda v: 255 if v else 0).histogram()
+    return h[255], a.size, b.size
+
+
+def main():
+    args = sys.argv[1:]
+    mode = int(args[args.index("--mode") + 1]) if "--mode" in args else 16
+    red = args[args.index("--red") + 1] if "--red" in args else None
+    keep = "--keep" in args
+    img = "build/vesa.img" if mode == 16 else "build/vesa8.img"
+    w = 1024 if mode == 16 else 800
+    for p in (img, "build/megaapps.img", "build/megak/kernel.map",
+              "build/megak/vesa.drv", "build/mega.img"):
+        need(p)
+    tmp = tempfile.mkdtemp(prefix="megabank-")
+    try:
+        d_arm, syms = build_driver(os.path.join(_mk(tmp, "arm")), False, red)
+        d_bio, _ = build_driver(os.path.join(_mk(tmp, "bio")), True, None)
+        a_arm = os.path.join(tmp, "a-arm.img")
+        a_bio = os.path.join(tmp, "a-bio.img")
+        twin(img, d_arm, a_arm)
+        twin(img, d_bio, a_bio)
+        s_arm, sh_arm = boot_and_drive("arm", a_arm, w, tmp, syms, keep)
+        s_bio, sh_bio = boot_and_drive("bio", a_bio, w, tmp, syms, keep)
+        print("megabank: arm chip=%d dispi=%d wsh=%d | bios chip=%d dispi=%d "
+              "wsh=%d" % (s_arm["vx_chip"], s_arm["vx_dispi"], s_arm["vx_wsh"],
+                          s_bio["vx_chip"], s_bio["vx_dispi"],
+                          s_bio["vx_wsh"]))
+        fails = []
+        if s_bio["vx_dispi"] != 0 or s_bio["vx_chip"] != 0:
+            fails.append("the VXNOBANK driver still has a direct path "
+                         "(chip %d dispi %d)" % (s_bio["vx_chip"],
+                                                 s_bio["vx_dispi"]))
+        if s_arm["vx_chip"] != 1:
+            fails.append("the arm did not identify the Cirrus (vx_chip %d)"
+                         % s_arm["vx_chip"])
+        if s_arm["vx_dispi"] != 2:
+            fails.append("the arm is NOT DIRECT: vx_dispi %d, not 2 - the "
+                         "bank is still the reflected 4F05h"
+                         % s_arm["vx_dispi"])
+        for stage in ("open", "drag"):
+            n, sa, sb = below_bar_diff(sh_arm[stage], sh_bio[stage])
+            print("megabank: %s: %s vs %s, %d differing pixels below the "
+                  "menu bar" % (stage, sa, sb, n))
+            if n != 0:
+                fails.append("the %s picture differs from the BIOS's in %d "
+                             "pixels" % (stage, n))
+        n, _, _ = below_bar_diff(sh_bio["open"], sh_bio["drag"])
+        if n < 5000:
+            fails.append("the window did not move (only %d pixels changed "
+                         "between open and drag)" % n)
+        if keep:
+            for k, v in list(sh_arm.items()) + list(sh_bio.items()):
+                print("megabank: kept", v)
+        if fails:
+            for f in fails:
+                print("megabank: FAIL: " + f)
+            if keep:
+                tmp_keep = tmp
+                print("megabank: left", tmp_keep)
+                return 1
+            return 1
+        print("megabank: ok - the direct register is in use and the picture "
+              "is the BIOS's (%d bpp)" % mode)
+        return 0
+    finally:
+        if not keep:
+            shutil.rmtree(tmp, True)
+
+
+def _mk(tmp, name):
+    p = os.path.join(tmp, name)
+    os.makedirs(p, exist_ok=True)
+    return p
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -244003,7 +244003,9 @@ selector has it set, and the data half is code + 8) and banks it in
 Bochs/QEMU VBE (its `dispi` ID register answers B0C0h-B0CFh) writes the
 bank register directly, with the window number `4F05h` would have been
 given - both BIOSes write DX there as it is, in the granularity they
-reported (32KB on Bochs 2.7); every other card's goes through `4F05h`,
+reported (32KB on Bochs 2.7); a card whose chip attach identified and whose
+register `VXV_PM` proved (§120.20: Cirrus Logic GD542x/543x) is banked the
+same way, through its own register; every other card's goes through `4F05h`,
 reflected - a CPU reset each on a 286.
 
 In real mode every `int 10h` the image makes - and in protected mode on a
@@ -244174,7 +244176,11 @@ The one optimisation on the table is a **direct window register** for the
 Bochs/QEMU VBE (`dispi` index port `01CEh`, index 5) and for cards whose
 bank register is known, probed at attach and used in place of the `int 10h`
 — a plan story, taken only with a measurement that says the BIOS call is
-where the time went. The mouse ISR's 256-byte stack (§120.3.3) is what makes
+where the time went. **It was taken for protected mode only** (§120.20): on
+`kern_mega` the BIOS call is a reflection, 187 us on a 386 and 468 us on a
+286 (`docs/reports/VESA-MEGA-BANK-2026-12-05.md`), and a held window drag
+makes ~950 of them a second; in real mode the verdict below stands and the
+`4F05h` call stays. The mouse ISR's 256-byte stack (§120.3.3) is what makes
 the `int 10h` safe from the arrow either way.
 
 **The measurement is `VESABENCH`** (`tests/vesabench/`, `make vesabench`):
@@ -244604,7 +244610,80 @@ or the hook in protected mode. Rows: `mega-vesa`, `mega-vesa8`,
 shutdown 0Ah on a 286) and back, once per 64KB window a drawing crosses and
 twice for an arrow drawn in another window. What that costs, and whether the
 linear framebuffer is worth building because of it, is
-`docs/reports/VESA-MEGA-BANK-2026-12-05.md`.
+`docs/reports/VESA-MEGA-BANK-2026-12-05.md` - and the answer, a direct
+register per chipset, is §120.20.
+
+### 120.20 A direct bank register per chipset, in protected mode only (plan M6, refusal R17)
+
+**Why.** On `kern_mega` a card that is not Bochs/QEMU's `dispi` banks by a
+reflected `4F05h` (§120.17): 187 us on a 386DX-25 and 468 us on a 286-16, 86Box
+times, against 28 and 55 us in real mode, and a held window drag makes ~950
+switches a second (`docs/reports/VESA-MEGA-BANK-2026-12-05.md`). The linear
+framebuffer was not taken: the cards that pay are VBE 1.2 ISA cards with none.
+What is taken is the register the card's own `4F05h` writes, written by the
+driver, **in protected mode only**. Real mode keeps `4F05h` (§120.8's measured
+0.2% of a fill), and so does every card this section does not name.
+
+**The chip is identified at the attach, by the chip.** `vx_ident`, in
+`vx_once` (the attach-only region, zeroed afterwards, so it costs no byte once
+the mode is chosen), runs after the VBE version check and leaves ONE byte,
+`vx_chip`. The proof is the chip's own ID, never the VBE OEM string (which a
+board maker writes as it likes and which is not read):
+
+- **Cirrus Logic GD542x/543x** (`vx_chip` = 1): write `12h` to sequencer
+  register 6 and read `12h` back (the unlock, which no other VGA keeps), then
+  read CRTC register 27h - the port is 3D4h or 3B4h by the Miscellaneous
+  Output's bit 0 - and accept an ID byte of `88h`..`BCh` after masking its low
+  two bits (GD5420 `88h` ... GD5446 `B8h`; 86Box's `cl_gd5428_isa` answers
+  `98h`). The sequencer and CRTC index registers and SR6 are put back as found.
+  This is the probe XFree86 makes on every VGA it meets.
+
+**What is not shipped, and why.** Tseng ET4000 (3CDh), Trident 8900/9000
+(3C4h index 0Eh with its XOR-2 quirk), S3 (CRTC 35h/51h under the 38h/39h
+unlock) and the ATI 28800 (1CEh index B2h) are NOT in this driver: this tree has
+no machine on which to prove any of them (the cards 86Box offers here that boot
+a VBE 1.2 desktop are the Cirrus), and **an unverified chipset is not shipped**
+- it keeps the reflected `4F05h`, which costs speed and never a picture. Each is
+one more arm in `vx_ident` and one more register in `vx_setwin` the day a
+machine exists to prove it.
+
+**The register, and the proof that it is the BIOS's.** The window is graphics
+controller register `09h` (offset 0), a byte, in 4KB units, or 16KB units when
+register `0Bh` bit 5 is set; register `0Bh` bit 0 set is the DUAL-page mode,
+which uses register `0Ah` too and is not taken. `4F05h`'s DX is in the
+granularity the mode reported (`vx_wsh` = 6 - log2 KB), so the byte is
+`DX << (4 - vx_wsh - (GR0B.5 ? 2 : 0))`, shifted RIGHT when that count is
+negative - `vx_bsh`, signed, and `vx_bkreg` is the arithmetic. **Nothing is
+assumed about `GR0B`**: `vx_bkchk` reads it, derives `vx_bsh`, then asks the
+BIOS to set window 3 pages up (`4F05h`, reflected, once), reads GR09 back and
+compares it with `vx_bkreg`'s answer. Equal: `vx_dispi` = 2 and `vx_setwin`
+writes the register itself. Different, or the dual bit set: the path stays the
+reflected `4F05h` for the life of that mode - a wrong identification or a wrong
+formula costs speed and never a wrong picture. The check runs where the mode
+can have changed `GR0B`: at `VXV_PM`'s arming and after every `VX_SETMODE` in
+protected mode, and never in real mode (`vx_wsel` is `A000h` there). It could
+not run at the attach, as the first brief wanted: no mode has been set then, so
+`GR0B` is text mode's.
+
+**The write** (`vx_setwin`'s third arm): graphics-controller index saved, `09h`,
+the byte as one `out dx, ax`, index put back - so a body the arrow interrupted
+between its own index and data writes is not corrupted, and nothing is stored
+through CS. The extension registers must be unlocked, so the check writes SR6 =
+`12h` and leaves it (the BIOS's own `4F05h` needs it too). Port I/O only; the
+mouse ISR no longer reflects.
+
+**Turning it off.** `make VXNOBANK=1` builds `VESA.DRV` without `vx_ident`
+(`vx_chip` stays 0): every card keeps `4F05h`. It is a build knob because
+`SYSTEM.CFG`'s `VE` key has no free bit that is cheaper, and a card that
+misbehaves is a field report about one disk. `VESA.DRV` only; no kernel byte.
+
+**Cost.** `VESA.DRV`'s sizes are in
+`docs/reports/VESA-MEGA-BANK-DIRECT-2026-12-05.md`; no resident kernel byte on
+any kernel, and `MEGA_RESIDENT` is unchanged. The attach on `kern_big` runs the
+Cirrus probe too (a few port accesses, once, restored), because the attach
+cannot know the kernel; the chip byte is then never used there.
+**Testing:** `tests/megabank.py` (86Box, kern_mega, `cl_gd5428_isa`); the seven
+`mega-vesa*` rows prove the `dispi` arm was not disturbed.
 
 ### 120.13 Hibernate and the DOS handoff — the image carries the VESA desktop
 
