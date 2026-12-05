@@ -16,8 +16,10 @@
 ;                ticks or 64 frames), only the cells whose character changed
 ;   the MAILBOX  RRMB_DBG_INFO, RRMB_DBG_FUZZ (REGULUS-SPEC 16.3)
 ;
-; One code path for Hercules (1bpp, four banks), CGA (2bpp, two) and VID's
-; planar stub (taken as 1bpp, one bank: the map mask writes every plane).
+; One code path for Hercules (1bpp, four banks), CGA (2bpp, two) and VP's
+; mode 0Dh (taken as 1bpp, one bank: the graphics controller at rest writes
+; the byte to every plane, so white on black; the two pages each get every
+; cell, RRG_PSTEP apart, so the band is shown whichever page is on the glass).
 ;
 ; A module calls no OSAPI_*: os88api.inc is here for the FSXM_* constants.
 ; =============================================================================
@@ -321,8 +323,13 @@ dg_row0:
     cmp al, FSXM_CGA320
     je .a
     mov si, dg_s_vga
-    cmp al, FSXM_VGA0D
-    je .a
+    cmp al, FSXM_VGA0D              ; (mode 0Dh: a VGA's, or an EGA's)
+    jne .m
+    test byte [G(RRG_FLAGS)], RRGF_VGA
+    jnz .a
+    mov si, dg_s_ega
+    jmp short .a
+.m:
     mov si, dg_s_mode
 .a:
     call dg_str
@@ -697,6 +704,18 @@ dg_draw:
     push bx
     call dg_cell1
     pop bx
+    mov ax, [G(RRG_PSTEP)]          ; a mode that flips (VP's 0Dh): the other
+    or ax, ax                       ; page too, so the band is on the glass
+    jz .n                           ; whichever page is shown
+    push es
+    mov cx, es
+    add ax, cx
+    mov es, ax
+    mov al, [dg_txt + bx]
+    push bx
+    call dg_cell1
+    pop bx
+    pop es
 .n:
     inc bx
     inc byte [dg_c]
@@ -923,6 +942,7 @@ dg_str:
 dg_s_herc:  db 'HERC', 0
 dg_s_cga:   db 'CGA', 0
 dg_s_vga:   db 'VGA', 0
+dg_s_ega:   db 'EGA', 0
 dg_s_mode:  db 'MODE', 0
 dg_s_spk:   db 'SPK', 0
 dg_s_fm:    db 'FM', 0

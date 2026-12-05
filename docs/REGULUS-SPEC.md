@@ -1359,7 +1359,11 @@ draws nothing (13.3). It is refreshed once a WINDOW - 36 ticks (about a
 second) or 64 frames, whichever comes first - and only cells whose
 character changed are drawn; in a mode with no HUD (title, setup, result:
 SHL draws round the view there) and after a mode or geometry change the
-whole band is drawn again. VID's planar stub is taken as 1bpp, one bank.
+whole band is drawn again. VP's mode 0Dh is taken as 1bpp, one bank: the
+graphics controller at rest (8.3) writes the byte to every plane, white on
+black, and every cell drawn is drawn on both pages (`RRG_PSTEP` apart), so
+the band is on the glass whichever page VP shows. Row 0 names the adapter by
+its mode: `HERC`, `CGA`, and for mode 0Dh `VGA` (`RRGF_VGA`) or `EGA`.
 
 | row | shows |
 |---|---|
