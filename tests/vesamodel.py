@@ -27,6 +27,12 @@ does for the PicoMEM.
          index the four planes spell, and every pixel OUTSIDE the block
          untouched.
 
+  blitd  VX_BLITD (SPEC.md 120.7, 120.11.4) through the same model: 16bpp rows
+         copied as the package wrote them, 8bpp bytes, and on a 15bpp mode
+         (vx_depth 15, published to the kernel as 16) the package's RGB565
+         words converted to 5:5:5 - clipped on every side, the window edge
+         crossed mid-row, nothing outside the block touched.
+
 Broken on purpose (each measured): taking the readable bit out of vx_offer's
 mask (`and al, 0x05 / cmp al, 0x05`, the old test) makes the "window A not
 readable" cases FAIL - the mode is offered; swapping two planes in vxp_blitp's
@@ -331,8 +337,70 @@ def leg_blitp(card):
         fb.close()
 
 
+def leg_blitd(card):
+    import random
+    rnd = random.Random(15)
+    SRC = 0x3000
+    for depth, gran, bpsl in ((16, 64, 2100), (15, 64, 2100), (8, 32, 1100),
+                              (15, 32, 2048)):
+        bpp = 8 if depth == 8 else 16
+        unit = 1 if bpp == 8 else 2
+        fb = Fb(card, gran)
+        prime(card, fb, bpp=bpp, bpsl=bpsl, gran=gran)
+        card.put("vx_depth", bytes([depth]))
+        bg = 0x5A if bpp == 8 else 0xA5A5
+        bad = 0
+        for t in range(40):
+            fb.mem[:] = (bytes([bg]) if bpp == 8 else
+                         bg.to_bytes(2, "little")) * (len(fb.mem) // unit)
+            fb.cur = 0
+            card.mu.mem_write(WIN, bytes(fb.mem[0:0x10000]))
+            card.put("vx_win", (0).to_bytes(2, "little"))
+            x = rnd.choice([0, 7, 100, 1000, -5, -40, 1010, 1023, 1030])
+            w = rnd.choice([1, 3, 16, 33, 130, 300])
+            h = rnd.choice([1, 2, 9, 40])
+            y = rnd.choice([0, 10, 31, 32, 33, 700, 760, 767, -2, -20, 770])
+            stride = w * unit + rnd.choice([0, 6])
+            src = bytes(rnd.randrange(256) for _ in range(stride * h))
+            card.mu.mem_write(SRC << 4, src + bytes(64))
+            prim(card, 16, SRC, ax=x & 0xFFFF, bx=y & 0xFFFF, cx=w, dx=h,
+                 si=0, bp=stride)
+            fb.flush()
+            for r in range(h):
+                for c in range(w):
+                    xx, yy = x + c, y + r
+                    o = r * stride + c * unit
+                    if bpp == 8:
+                        want = src[o]
+                    else:
+                        v = src[o] | src[o + 1] << 8
+                        want = v if depth == 16 else \
+                            ((v >> 1) & 0x7FE0) | (v & 0x1F)
+                    if 0 <= xx < 1024 and 0 <= yy < 768:
+                        if pix(fb, bpp, bpsl, xx, yy) != want:
+                            bad += 1
+                    # untouched: the ground just outside the clipped block
+            # the ground beside the block
+            for yy in range(max(0, y - 1), min(768, y + h + 1)):
+                for xx in range(max(0, x - 3), min(1024, x + w + 3)):
+                    if (y <= yy < y + h) and (x <= xx < x + w):
+                        continue
+                    if pix(fb, bpp, bpsl, xx, yy) != bg:
+                        bad += 1
+            if bad:
+                check(False, "blitd depth %d gran %d x=%d y=%d w=%d h=%d: "
+                      "%d pixels wrong" % (depth, gran, x, y, w, h, bad))
+                break
+        else:
+            check(True, "blitd depth %d, %dKB granularity, stride %d: 40 "
+                  "random clipped blocks exact (%d bank switches)" %
+                  (depth, gran, bpsl, fb.switches))
+        fb.close()
+        card.put("vx_depth", bytes([8]))
+
+
 def main():
-    which = sys.argv[1:] or ["offer", "blitp"]
+    which = sys.argv[1:] or ["offer", "blitp", "blitd"]
     with tempfile.TemporaryDirectory() as tmp:
         image, syms = assemble(tmp)
     card = Card(image, syms)
@@ -342,6 +410,9 @@ def main():
     if "blitp" in which:
         print("leg blitp")
         leg_blitp(card)
+    if "blitd" in which:
+        print("leg blitd")
+        leg_blitd(card)
     if FAILS:
         print("FAIL: %d check(s)" % len(FAILS))
         sys.exit(1)

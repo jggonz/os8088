@@ -1992,7 +1992,23 @@ vxp_blitd:
 .cb:
     push ds
     mov ds, [bp+F_ES]           ; DS:SI = the source row
+    cmp byte [cs:vx_depth], 15
+    je .r15
     call vx_rowcopy             ; one rep to the edge, the next window, the rest
+    jmp short .rdone
+.r15:                           ; a 15bpp mode: the package's 565 -> 555 (120.11.3)
+    shr cx, 1                   ; pixels
+.p15:
+    lodsw
+    mov dx, ax
+    shr ax, 1
+    and ax, 0x7FE0              ; red and green one bit down...
+    and dx, 0x001F              ; ...blue where it was
+    or ax, dx
+    stosw
+    VXW
+    loop .p15
+.rdone:
     pop ds
     mov ax, [vx_bstride]
     add [vx_bsrc], ax

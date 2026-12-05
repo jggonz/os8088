@@ -243620,19 +243620,17 @@ the class running (`vx_class`, the driver's live record, published beside
 
 One appended cell, `0x04AB`, a plain `OSAPI_SLOT` (ES is the caller's, as
 `OSAPI_GFX_BLIT4`'s is). **The blit form**: ES:SI = pixels **at the
-display's depth** — bytes at 8bpp, words at 15/16bpp in the mode's own
-packing, which is what `OSAPI_VIDEO`'s DH says and §120.2.2's rule makes
-RGB565 on every mode this driver offers (a 15bpp mode is drawn through its
-own packing by the driver; a package writes 565 and the driver does not
-translate, so a 15bpp card shows a 565 block with its green's low bit as
-blue's high — a limitation stated, not a path taken: QEMU offers no 15bpp
-mode and no 15bpp card has been seen) — BP = the source stride in bytes,
+display's depth** — bytes at 8bpp, words at 15/16bpp, **RGB565 whichever of
+the two the mode is** (which is what `OSAPI_VIDEO`'s DH says, 16 for a
+15bpp mode too: §120.11.3) — BP = the source stride in bytes,
 AX/BX = the destination x/y (signed), CX/DX = width/height in pixels. The
-driver clips it to the display in both axes, as `gfx_blit4`'s body does;
-§11.3's region is NOT consulted (`gfx_blit4`'s clip walk is the kernel's
-and this call never enters it), so a package draws inside its own content
-rect on a window it knows to be in front, which is where PiXEL's canvas
-lives. **The palette form** is `CX = 0`: ES:SI = DX RGB triples (a byte a
+driver clips it to the display in both axes, as `gfx_blit4`'s body does, and
+**the kernel walks an armed clip region first** (§11.3, §120.11.3): each
+fragment of the block that is visible is one call of the driver with the
+source advanced, so a window that is not in front - a timer's blit, a
+repaint behind another window - draws only where it shows. **A 15bpp mode
+takes 565 as well**: the driver converts each word to 5:5:5 as it copies, so
+a package keeps ONE format. **The palette form** is `CX = 0`: ES:SI = DX RGB triples (a byte a
 gun, 0..255), loaded into DAC entries AX .. AX+DX−1, AX ≥ 16 and
 AX+DX ≤ 256 — entries 0..15 stay the desktop's sixteen — and it is refused
 at 16bpp, where there is no DAC to load. **CF = 1** on any display that is
@@ -243880,6 +243878,47 @@ bytes of state), the packed `.drv` file 3,765 -> 3,903; `DRVM_IMG_VESA` (the cla
 resident byte. kern_mega: the
 body stores through `DS` = `vx_dsel` and the window is `vx_wsel` like every
 other body (§120.3.4); it reads the caller's planes through the frame's ES.
+
+#### 120.11.3 `OSAPI_GFX_BLITD` honours the clip region, and 15bpp is converted (plan P4, refusal R15)
+
+§120.7 said the depth blit clipped to the display only, so a package could use
+it only on a window it knew to be in front, and that a 15bpp mode showed a 565
+block wrong. Both are lifted.
+
+**The clip region.** `gfx_blitd` is the driver's whole body plus the kernel's
+`cur_unlazy`; it now opens, past the palette form (`CX = 0`, which has no
+rectangle), with `gfx_blit4`'s own question: is a region armed
+(`wm_clip_n`)? If so it hands the block to **the same fragment walk**
+(§5.4.1.5, `gfx_blit1_x.frags` by way of `gfx_bdwalk` in `.cold`): every
+fragment the block meets is one piece, re-entering the slot with the region
+DISARMED, the piece's source `DI` = the row at the piece's y and the column
+the pixels into the block times the depth's bytes (8 or 16 - `gfx_bdpiece`
+reads `[vid_planes]`). The driver's body is untouched by it: it is still
+clipped to the display and still one `VX_BLITD`, called once a fragment. A
+nested call (`gfx_dnest`, an outer hook that owns the translation) is not
+walked, as `gfx_blit4`'s is not: the walk answers CF = 1 and the block goes
+through unwalked. A package may therefore blit at depth from a window that is
+not frontmost - a timer, a repaint with a window above it - which is what
+`tests/vesaclip.py` boots (`tests/vesaclip/vesaclip.asm`, a package whose
+timer blits a block every 165 ms) and looks at the covering Disk window of:
+before this section every tick painted the block across it.
+
+**The 15bpp case is CONVERTED, not published** (the choice §120.7 left open):
+a package writes RGB565 on every packed mode that is not 8bpp and the driver
+turns each word into 5:5:5 as it copies when the record's depth is 15
+(`(w >> 1) AND 7FE0h OR w AND 001Fh`), so no package has to ask the mode's
+packing and `OSAPI_VIDEO`'s DH keeps saying 16. The cost is one compare per
+ROW (`vx_depth` against 15) and, on a 15bpp mode only, a word loop in place
+of the `rep movsw` - no 15bpp card has been seen by this project, and the
+conversion is held by `tests/vesamodel.py`'s blitd leg against a banked
+model, not by an emulator. The palette form stays refused at 16bpp as it was.
+
+**Cost, measured** (`kern_big`, `tools/kernsize.py`; `kern_small` is byte for
+byte unchanged). The slot's arm is `.text` +34 (an odd count of bytes, one
+never-executed pad among them) and the walk's entry and `gfx_bdpiece` are
+`.cold` +40 (a pad there too): **74 resident bytes**, and 90 with §120.11.2's
+16 of `.vga`. `VESA.DRV` image with its bss 7,816 -> 7,854 (+38, the 15bpp
+row loop); the packed `.drv` file 3,903 -> 3,933.
 
 ## 121. XTMP3 — an adaptive MP3 player (`apps/xtmp3/`, `XTMP3.O88`)
 

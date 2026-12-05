@@ -7492,14 +7492,16 @@ SOAK = [
         "vx_offer is run against a mode information block built field by "
         "field: window A must be exists + READABLE + writable (a split-window "
         "card's write-only window A is refused, 120.11.1), a good block is "
-        "offered and each other field broken alone is refused. Then VX_BLITP "
+        "offered and each other field broken alone is refused. Then VX_BLITD "
+        "(120.11.3: 8/16bpp copied, a 15bpp mode's 565 converted to 5:5:5, "
+        "clipped on every side, a window edge mid-row) and VX_BLITP "
         "(120.11.2) through vx_prim against a banked framebuffer model (4F05h "
         "through the int 10h hook, 64KB and 32KB granularity, 8 and 16bpp, a "
         "stride that puts a window edge mid-row): random plane-major blocks "
         "at aligned and unaligned x, rows above and below the display, "
         "pixel-exact and nothing outside the block moved. Broken on "
         "purpose: the readable bit taken out of vx_offer's mask offers the "
-        "05h block, two planes swapped in vxp_blitp's composition or its left "
+        "05h block, the 15bpp conversion skipped, two planes swapped in vxp_blitp's composition or its left "
         "mask ignored, and the row FAILS",
         needs=("unicorn", "nasm")),
     Row("vesablitp", "soak", py("tests/vesablitp.py"), 25.0,
@@ -7515,6 +7517,20 @@ SOAK = [
         "chromatic pixel. QEMU by name, vesa's reason",
         needs=("qemu", "nasm"), serial=True, timeout=300,
         wants=("build/os8088.img", "build/apps.img", "build/vesablitp.img")),
+    Row("vesaclip", "soak", py("tests/vesaclip.py"), 30.0,
+        "OSAPI_GFX_BLITD under a covering window (SPEC.md 120.7, 120.11.3): "
+        "build/vesaclip.img is vesa.img plus tests/vesaclip/vesaclip.asm, a "
+        "one-window package whose TIMER, with its own clip armed "
+        "(OSAPI_WM_CLIP_SET), puts a 128x64 RGB565 red block down with ONE "
+        "OSAPI_GFX_BLITD every 165 ms. Opens the A: Disk window across the "
+        "block, lets a dozen ticks fire, and asserts ZERO red pixels inside "
+        "that window, its body unchanged between two dumps, and the block's "
+        "visible part whole. Broken on purpose (measured): the call to "
+        "gfx_bdwalk stubbed out in gfx_blitd - 1,274 red pixels inside the "
+        "Disk window, which is also what the kernel did before 120.11.3. "
+        "QEMU by name, vesa's reason",
+        needs=("qemu", "nasm"), serial=True, timeout=300,
+        wants=("build/os8088.img", "build/apps.img", "build/vesaclip.img")),
     Row("vesablit4", "soak", py("tests/vesablit4.py"), 8.0,
         "A package's 4-bit blit on the packed display, pixel for pixel "
         "(SPEC.md 120.3): build/vesablit4.img is vesa.img plus an AUTOSTRT "
