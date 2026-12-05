@@ -9122,10 +9122,16 @@ section .cold
   %error "`.cold` runs past FF00 at COLD_VSTART - lower HMA_COLD_AT (an offset past FFFF wraps, in RAM as in the HMA)"
 %endif
 %ifdef KERN_MEGA
-section .mega
+%include "megainit.inc"         ; THE INIT TAIL, `.mega`'s LAST bytes, under
+section .mega                   ; the park's scratch (kern_mega size pass 3)
 mega_end:
-MEGA_SIZE equ mega_end - $$
- %if MEGA_SIZE > 0xFFF0
+MEGA_ALL  equ mega_end - $$     ; all of `.mega`: what the copy up moves
+MEGA_SIZE equ mega_itail - $$   ; ...and what persists: the tail is the
+                                ; scratch's from the first trip on
+ %if MEGA_ALL > MEGA_SCR_OFF + MPS_SIZE
+  %error "kern_mega: the init tail (megainit.inc) is longer than the park's scratch laid over it - MEGA_PARA and MEGA_CODE_KB count the scratch alone"
+ %endif
+ %if MEGA_ALL > 0xFFF0
   %error "kern_mega: `.mega` has outgrown its 64KB segment - it is time for a second one (KERN-MEGA-SEGMENTS-PLAN 2 C)"
  %endif
  %if DRVR_SIZE != 16
@@ -9215,7 +9221,7 @@ MODC_START   equ B3_START + B3_EXT ; `.boot3` - and `.boot3m` after it, the
  %endif
 %endif
 %ifdef KERN_MEGA
- %if B3_START < MEGA_START + MEGA_SIZE
+ %if B3_START < MEGA_START + MEGA_ALL
   %error "`.boot3` is not past `.mega` in the file - it is the file's last section"
  %endif
 %endif
@@ -10195,8 +10201,8 @@ section .cold
 %endif
 %ifdef KERN_MEGA
 section .mega
-%if ($ - $$) != MEGA_SIZE
-  %error "something landed in .mega below mega_end - MEGA_SIZE and MEGA_PARA under-report it"
+%if ($ - $$) != MEGA_ALL
+  %error "something landed in .mega below mega_end - MEGA_ALL and MEGA_PARA under-report it"
 %endif
 %endif
 section .ovl

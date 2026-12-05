@@ -107557,6 +107557,24 @@ it, refused otherwise (§87.9).
 Cost: kern_mega `.text` +32, `.cold` +117, `.mega` +110; kern_big and
 kern_small byte-identical; the Task Manager +48 bytes of image.
 
+**`.mega`'s INIT TAIL lies under the park's scratch** (kern_mega size pass
+3). `kernel/megainit.inc` is `.mega`'s last bytes: the switch's
+protected-mode half (`mega_pmtail` and what only it calls, the
+string-instruction calibration `mega_strcal` among them) and the switch's
+toasts - code that runs once and is never reached after `mega_pmtail`
+returns. `MEGA_SIZE` is what persists (`mega_itail - $$`) and `MEGA_ALL` the
+whole section the copy up moves. `MEGA_SCR_OFF` rounds `MEGA_SIZE` up to a
+paragraph, so the scratch - written only by the DOS park, the hibernate and
+the FSX bracket, every one of them after boot - begins on top of the tail,
+and `MEGA_CODE_KB` and the conventional rung `MEGA_PARA` count `MEGA_SIZE`
+plus `MPS_SIZE`, with no tail. An assembly check holds the tail inside the
+scratch (`MEGA_ALL` <= `MEGA_SCR_OFF` + `MPS_SIZE`); the park's sum covers
+`MEGA_SIZE` alone. On a machine that refuses the switch the rung is freed to
+the heap as before and nothing in the tail has run. `mega_strcal` takes its
+two calibration faults by swapping the IDT's gate 0Dh for the length of its
+probes, rather than through a test on every `mega_gpw`, so a `MEGATRAP=1`
+kernel no longer logs those two expected faults.
+
 #### 50.6.10 kern_mega: nothing in the pool is pinned, and every claim comes from the top (KERN-MEGA-MEMORY-PLAN MC3)
 
 **Every block moves** (`mx_canmove`) but two: the HMA, the pool's first 64K,
