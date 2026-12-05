@@ -1373,7 +1373,16 @@ cpg_tab:
     dw cp_wdset                 ; CPG_WDSET    nothing
     dw cp_repost                ; CPG_REPOST   nothing
     dw cpg_line                 ; CPG_LINE     -> AX:SI the page's line, CF = 1 none
-    dw cpg_none, cpg_none       ; 23-24: reserved for S7, unused - refused
+%ifdef GFX_VGA
+    dw cpg_ink                  ; CPG_INK      AL = 0/1 -> SI (SPEC.md 39.35.2)
+%else
+    dw cpg_none
+%endif
+%ifdef KERN_BIG
+    dw cp_vid_fcok              ; CPG_FCOK     -> CF = 1 greyed (SPEC.md 120.15)
+%else
+    dw cpg_none
+%endif
     dw cpg_vidarr               ; CPG_VIDARR   AL = 0/1/2 (SPEC.md 135.9.5)
     dw cpg_glyph                ; CPG_GLYPH    CX/DX screen, AL, BL = greyed
     dw cpg_none, cpg_none       ; 27-28: reserved for S8, unused - refused
@@ -5759,17 +5768,54 @@ cp_vid_inkok:
 %ifdef GFX_VGA
     mov al, [vid_kind]          ; the running adapter, if it is the pending one
     cmp al, [cp_vsel]           ; and a 1bpp one whose foreground is 3D9h's:
-    jne .out                    ; the CGA, or an MCGA's mode 11h (39.35.2)
-    cmp al, VID_CGA
-    je .out
+    jne cp_vid_inkr             ; the CGA, or an MCGA's mode 11h (39.35.2)
+cp_vid_inkal:                   ; AL = a kind: ZF = 1 it takes the ink - the
+    cmp al, VID_CGA             ; half the wide face's CPG_INK asks (its own
+    je cp_vid_inkr              ; "pending" is CPV_ASEL, not [cp_vsel])
     cmp al, VID_MCGA
+cp_vid_inkr:
 %else
     cmp byte [vid_kind], VID_CGA
     jne .out
     cmp byte [cp_vsel], VID_CGA
-%endif
 .out:
+%endif
     ret
+
+%ifdef GFX_VGA
+; cp_vid_inkstep - the ink button's press, for both faces: the next ink,
+; applied now and owed to SYSTEM.CFG (SPEC.md 39.35.2). Clobbers AX, SI
+cp_vid_inkstep:
+    call cp_vid_inkrec
+    mov al, [cs:si]
+    mov [vid_cgaink], al
+    CPXK vid_ink_apply
+ %ifdef KERN_BIG
+    jmp cp_wdset
+ %else
+    ret
+ %endif
+
+; cpg_ink - CPG_INK (SPEC.md 39.35.2, 135.4): the desktop ink for the wide
+; face. in: AL = 0 the caption, 1 step the ink first. out: CF = 1 the running
+; adapter takes no ink; CF = 0, SI = the caption, staged (cp_sbuf).
+; Clobbers AX
+cpg_ink:
+    or al, al
+    jz .cap
+    call cp_vid_inkstep
+.cap:
+    mov al, [vid_kind]
+    call cp_vid_inkal
+    stc
+    jne .r
+    call cp_vid_inkrec
+    inc si                      ; past the record's next-ink byte
+    call cp_stage
+    clc
+.r:
+    ret
+%endif
 
 ; SI -> {next RGBI, button caption}. Only valid, visible inks reach the UI.
 cp_vid_inkrec:
@@ -6054,12 +6100,14 @@ cp_vid_click:
     call cp_ctl
     jc .done
 %endif
+%ifdef GFX_VGA
+    call cp_vid_inkstep         ; the next ink, applied and owed: the body the
+                                ; wide face's CPG_INK shares (39.35.2)
+%else
     call cp_vid_inkrec
     mov al, [cs:si]
     mov [vid_cgaink], al
     CPXK vid_ink_apply
-%ifdef KERN_BIG
-    call cp_wdset
 %endif
     jmp cp_vid_btn              ; only the button caption changed in VRAM
 .adapter:

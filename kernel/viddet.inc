@@ -660,6 +660,13 @@ vid_detect:                     ; in it - the splash's first tick, and vid_init
     ret
 %ifdef GFX_VGA
 .vga:
+    cmp bl, 1                   ; A MONO CARD IS THE ACTIVE DISPLAY (SPEC.md
+    jne .act                    ; 39.35.1): a PS/2 Model 30 BIOS that finds an
+    mov bl, bh                  ; ISA Hercules POSTs on it and answers BL = 01h,
+.act:                           ; BH = 0Ch - and 01h - 0Ah wraps to VGA, whose
+                                ; mode 12h an MCGA refuses. Classify the
+                                ; ALTERNATE, the colour card the DCC is about
+                                ; (a VGA+mono machine: BH = 08h, VGA as before)
     sub bl, 0x0A                ; BL = the ACTIVE display's code: 0Ah..0Ch is
     cmp bl, 3                   ; an MCGA (PS/2 Models 25 and 30) - no mode
     mov al, VID_MCGA            ; 12h, no GC or Sequencer - which runs mode

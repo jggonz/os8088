@@ -523,8 +523,9 @@ vid_reboot:
                                 ; never run - [vid_avail]'s VGA bit is never
                                 ; set there - so that build is the tail jump
                                 ; above, and nothing banks AX for it)
-    cmp byte [vid_kind], VID_HERC   ; the mono card is the ONLY primary int 10h
-    jne .out                    ; does not drive - and on a VGA machine the CGA
+    mov al, VID_HERC            ; (vid_reboot clobbers AX: see its header)
+    cmp byte [vid_kind], al     ; the mono card is the ONLY primary int 10h
+    jne .other                  ; does not drive - and on a VGA machine the CGA
                                 ; row IS the VGA doing mode 6, so vid_text has
                                 ; already given that case its mode 3
     test byte [vid_avail], VID_A_VGA | VID_A_MCGA
@@ -535,6 +536,12 @@ vid_reboot:
     int 0x10
 .out:
     ret
+.other:                         ; A COLOUR PRIMARY WITH A HERCULES BESIDE IT
+    test byte [vid_avail], VID_A_HERC   ; (SPEC.md 39.20.1): the colour card
+    jz .out                     ; prints, and the mono one was left scanning
+    jmp vid_blank_kind          ; a frozen graphics desktop - extended - into
+                                ; the next boot. Dark it: 3B8h's video bit,
+                                ; the mode left alone. AL = VID_HERC
 %endif
 
 ; =============================================================================

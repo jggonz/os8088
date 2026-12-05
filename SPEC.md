@@ -85913,6 +85913,23 @@ operating system has never heard of. What the user gets is both monitors in a
 sane state — a clean text page on the mono card instead of a frozen graphics
 desktop, and a legible boot on the colour one.
 
+**A COLOUR primary with a Hercules beside it darks the Hercules** (the
+MCGA fix round, §39.35.1). The handoff above ran only for a Hercules
+primary, so a VGA or MCGA primary that had been extended onto the Hercules
+restarted with the mono monitor still scanning the frozen desktop - into
+the next boot, and into the DOS session §96 starts through the same call.
+`vid_reboot`'s colour arm now ends in `vid_blank_kind` on the Hercules
+whenever `[vid_avail]` has one (3B8h's video bit; a Single machine's
+Hercules is already dark and the write changes nothing). Dark rather than
+a text page, because the colour card is the one `int 10h` prints on after
+this, and a mono page no program will write is a second blank screen at
+11 more resident bytes than a dark one. **11 bytes of `.text` on
+`kern_big`** (and kern_emu/kern_mega); `kern_small`, which has no
+`GFX_VGA` arm here, is unchanged. **Shut Down does the same for the
+extended display** (`modc_e_shutdown`, CTRL.DRV: once the primary has its
+mode back for the "turn off" screen, `vid_disp_other`'s card is darked when
+`[vid_ndisp]` is 2) - module bytes, none resident.
+
 ### 39.23 `vid_setmode` clears the framebuffer on VGA too, now
 
 Two places in the kernel state it as a fact — `spl_reset` ("`vid_setmode`
@@ -86048,7 +86065,7 @@ kernel (`OSAPI_VIDEO`'s DL, `SYSTEM.CFG`'s adapter byte) and a kind only where
 
 | | VGA | MCGA |
 |---|---|---|
-| `vid_detect` | DCC (`AX=1A00h`) answers, BL is not 0Ah..0Ch | DCC answers, BL (the active display) is **0Ah, 0Bh or 0Ch** → `VID_MCGA` |
+| `vid_detect` | DCC (`AX=1A00h`) answers, BL is not 0Ah..0Ch | DCC answers, BL (the active display) is **0Ah, 0Bh or 0Ch** → `VID_MCGA` - and when BL is **01h** (an MDA-class card is the active display, §39.35.1) BH, the alternate, is what is classified |
 | `vid_tab` row | `A000,80,0,0,80,0,0,640,480` | identical. `bmask = bshift = wrapbit = 0`, so `gfx_rowbase` is `y*80` and `gfx_nextrow` `add di,80`, as on VGA; 480 rows × 80 = 38,400 bytes inside one segment, so the intra-bank assertion has nothing to say |
 | `vid_depth_set` | colour: `[vid_mono]=0`, `[vid_planes]=4` | **1bpp**: `[vid_mono]=1`, `[vid_planes]=1`, `[vid_rseg]` = `A000` — the software renderer draws straight into the framebuffer, as on Hercules and CGA |
 | `vid_setmode` | `int 10h AX=0012h`, then the GC/Sequencer writes and the A000 clear | `int 10h AX=`**`0011h`**, then the A000 clear of 19,200 words and **no** GC or Sequencer write (the card has neither). 40:65h is banked into `[vid_cgamode]` exactly as the CGA arm banks it |
@@ -86074,12 +86091,6 @@ Both scroll an MCGA by a RAM ring and a software present now (§39.35.4 for
 Excitebike, §101.1.1 for 1942): the engine's ring arithmetic is untouched, the
 start address is never written, and what B800 shows is COPIED.
 
-**The Control Panel is the compact face on an MCGA.** §135.2's predicate
-(`cpg_open`) admits a `VID_VGA` or `VID_VESA` primary only, so the wide
-face's Display page never lists an MCGA: `CPWIDE.DRV` carries no MCGA row, and
-`CTRL.DRV`'s compact Display page names it (`cp_vidnam`) - and, on a machine
-with a Hercules beside the MCGA, draws the arrangement radios (§39.35.1).
-
 **The Control Panel is the WIDE face on an MCGA** (§39.35.3). §135.2's
 predicate (`cpg_open`) admits `VID_VGA`, `VID_VESA` and `VID_MCGA`; the
 desktop is 640x480, the wide face's 616x408 fits it, and the face is drawn
@@ -86099,11 +86110,14 @@ them. `fsx_page` refuses as it does for every mode but Mode X and Hercules
 byte for byte like the MCGA's, so QEMU and MartyPC's VGA machines draw the
 desktop. They do not exercise the detection or the 3D8h blank (a VGA does not
 decode 3D8h). `vm/ps2-m30` does: 86Box's IBM PS/2 Model 30 with its own
-BIOS and MCGA, booting the 720KB images. The rows are §39.35.8's.
+BIOS and MCGA, booting the 720KB images - and, with an ISA Hercules
+beside it (`Video.gfxcard_2=hercules`), the two-display machine §39.35.1
+describes. The rows are §39.35.8's.
 
-**Out of scope**, recorded so the next reader does not re-open it:
-`VID_MCGA` in a two-display arrangement (the desktop ink is §39.35.2's now);
-and the MCGA as anything on `kern_small`, which keeps it in mode 6.
+**Out of scope**, recorded so the next reader does not re-open it: the MCGA
+as anything on `kern_small`, which keeps it in mode 6 (the owner's decision).
+A two-display arrangement is §39.35.1's, the desktop ink §39.35.2's, the
+wide Control Panel §39.35.3's.
 
 #### 39.35.2 The desktop ink on an MCGA
 
@@ -86142,6 +86156,25 @@ the pending adapter (a pending CGA - the switch to mode 6 - is Set Primary's);
 skipping it (every desktop entry, fullscreen returns included); and `drv_boot_x`
 applies the saved `CI` to a running MCGA as to a CGA. Resident cost on
 `kern_big`: none (below).
+
+**On the wide face too** (the MCGA fix round, K2). §39.35.3 made the wide
+face what opens on an MCGA, and the Ink button lived only on the compact
+page, so the ink was reachable only through a round trip via mode 6. The wide
+Display page now has it where the compact page puts it: **when the adapter
+chosen is the one running and it takes an ink, Apply and Test... - both dead
+then, there being nothing to switch to - are ONE button, `Ink: <colour>`**,
+spanning their two rects (132 px, the captions' longest is ten cells). The
+predicate's kind half and the press are CTRL.DRV's, shared through the gate
+rather than copied: `CPG_INK` = 23 (AL = 0 the caption, 1 step first; CF = 1
+the running kind takes no ink; SI = the caption, staged in `cp_sbuf`) runs
+`cp_vid_inkal` - the half of `cp_vid_inkok` after its `[cp_vsel]` compare,
+split out at no cost - and `cp_vid_inkstep`, the compact button's own press
+(next ink, `vid_ink_apply`, owed to `SYSTEM.CFG`), which that button now
+calls too. The face's half is `cpv_inkok` (`CPV_ASEL` is the running kind)
+and `cpk_btns`, the kit's button for a label already staged. Since the wide
+face opens on VGA, VESA and MCGA only and VGA and VESA take no ink, the
+button appears on an MCGA; a VGA or VESA page is drawn as before.
+`tests/cpwmcga.py` presses it.
 
 **Testing**: `tests/mcgaink.py` (`soak -k mcgaink`): a private `VIDEO=mcga` tree
 on QEMU's VGA - the ink button is on the Display page, a press steps
@@ -86464,8 +86497,9 @@ B8000h, where the MCGA's own alias lives.
 
 **The Control Panel** needs no arm: the adapter rows are `vid_avail_test` over
 the kinds (Hercules, CGA, MCGA - three rows, the most any machine has) and the
-Single/Right/Below radios are drawn wherever `vid_dual_ok` accepts, in the
-compact face. Hibernate's `HBP_VID` still names the primary only; the
+Single/Right/Below radios are drawn wherever `vid_dual_ok` accepts - on the
+wide face, which an MCGA primary opens (§39.35.3), and on the compact one a
+Hercules or CGA primary opens. Hibernate's `HBP_VID` still names the primary only; the
 arrangement is kernel data in the image and the resume re-applies it.
 
 **`kern_mega`.** Nothing in the pair is a kern_big-only construct: `vid_ctx`,
@@ -86473,13 +86507,51 @@ arrangement is kernel data in the image and the resume re-applies it.
 selectors only change how a framebuffer is addressed, which the 1bpp renderer
 already does for a VGA+Hercules pair there.
 
-**Testing.** No QEMU or MartyPC machine is an MCGA with a Hercules. The
-instrument is `make VIDEO=mcga` (§39.35 *Testing*) on MartyPC's
-`os8088_xt_vga_herc`: a VGA whose mode 11h is the MCGA's byte for byte, with a
-real Hercules beside it. That exercises the kernel-side arrangement - kinds,
-records, geometry, the two framebuffers - and not the MCGA BIOS or the
-3D8h blank, which need a PS/2 Model 30 with an ISA Hercules (a `vm/` 86Box
-profile that does not exist yet). The row is `mcgaext`.
+**THE MODEL 30's OWN BIOS POSTS ON THE HERCULES, AND ITS DCC SAYS SO.**
+Seen on 86Box's IBM PS/2 Model 30 with an ISA Hercules (`vm/ps2-m30` with
+`Video.gfxcard_2=hercules`, the machine token `ps2_m30_herc`): the BIOS
+finds the mono card, POSTs in mode 7 on it, leaves `40:10` saying mono
+(`0x71`), and answers `int 10h AX=1A00h` with **BL = 01h (an MDA-class
+active display), BH = 0Ch (the MCGA, alternate)**. `vid_detect` classified BL
+alone, `01h - 0Ah` wrapped high, and the machine came up `VID_VGA`: mode 12h,
+which an MCGA does not have, was refused, and the card stayed in text with
+the desktop drawn into A000 behind it - neither monitor showed anything
+(QA's D-herc). A later re-detection in `vid_init` then said MCGA, which is why
+the state read `[vid_kind]` = 5 while the glass was black: the mode set had
+already been skipped under the splash. The fix is three instructions in
+`vid_detect` (`.boot2`, zero resident bytes): **when BL is 01h, BH is
+classified instead.** A VGA beside a mono card answers BH = 08h and was
+already `VID_VGA` by the wrap, so it is unchanged; the colour card is the
+primary on both, as SPEC.md 39.19.4 describes for VGA+Hercules, and
+`vid_cga_equip` turns `40:10` to colour before the 11h mode set as before.
+Detected by the ROM, not assumed: gdb on the stub caught the call (`INT10
+1a00 -> bx=0c01`), and the mode set that followed was `AX=0012h`.
+
+What was then driven on that machine (shots in the fix round's record): the
+desktop on the MCGA with the Hercules dark; the wide Display page listing
+MCGA, Hercules and CGA with the Single/Right/Below radios; Right and Below
+from the MCGA primary; the arrow and a Disk window across the seam; a
+same-mode fullscreen bracket (Gorillas) on each display and a mode-setting
+one (isoTron, mode 4) on the MCGA, the Hercules darked through it and back;
+the Hercules primary with the MCGA in mode 11h beside it, and a bracket on
+the MCGA there; the MCGA in mode 6 with the Hercules; Single again; the idle
+blank (both tubes black, a mouse packet wakes the MCGA); Restart (the MCGA
+in text mode 3, then the desktop back, extended as saved); Shut Down (the
+"turn off" screen on the MCGA - and the Hercules darked since SPEC.md
+39.20.1's colour-primary paragraph, where it used to keep the desktop).
+
+**Testing.** Two instruments. `make VIDEO=mcga` (§39.35 *Testing*) on
+MartyPC's `os8088_xt_vga_herc` - a VGA whose mode 11h is the MCGA's byte for
+byte, with a real Hercules beside it - exercises the kernel-side arrangement:
+kinds, records, geometry, the two framebuffers. That is the row `mcgaext`.
+The MCGA BIOS, its DCC answer and the glass of both monitors are
+**`box-mcgaext`**: `tests/mcgaext.py --machine ps2_m30_herc --detect` on
+86Box's Model 30 with the Hercules, the SHIPPED kern_big off the 720KB
+disks, asserting from the rendered frames that the desktop is on the
+MCGA's glass and the Hercules dark after the boot, the arrangements above,
+the pointer drawn on the Hercules past the seam, Below, and Single again.
+Green with the fix; **red with it taken out** (`0. the desktop is ON THE
+MCGA's glass` fails - the MCGA's raster is a 640x400 text one).
 
 ### 39.35.3 The wide Control Panel on an MCGA
 
@@ -86569,6 +86641,10 @@ assembling:
 | `mcgahiber` (`tests/mcgahiber.py`) | MartyPC `os8088_xt_vga_hdd`, the same tree's kernel and HIBER.DRV on a VHD | Hibernate... and the wake on the mode 11h desktop: `[hb_resumes]` 1, the About box back, kind 5 / 640x480 / mono, the framebuffer equal to the one before to within the pointer's footprint, the glass equal to it |
 | `box-mcga` (`tests/box86port.txt`: `tests/mcga.py --detect` on 86Box's `ps2_m30`) | `vm/ps2-m30`, the SHIPPED kern_big on the Model 30's own MCGA BIOS | `[vid_kind]` 5 out of `vid_detect`'s DCC query (BL 0Ah..0Ch), not a forced knob, then the same desktop checks, and `vid_blank_kind` / `vid_unblank_kind` taking the tube dark and lit through 3D8h bit 3 |
 | `1942mcga` (`tests/n1942_mcga.py`) | QEMU, a private `VIDEO=mcga` tree | 1942's MCGA arm (§101.1.1): the bracket in BIOS mode 4 with `[n_mcga]` 1 and a ring claim; with the loop paused between frames, in a frame that scrolled and one that did not, the card's two banks are the ring's window at `[n_cgastart]` byte for byte AND the composed canvas row for row; the ring offset took several values; CRTC R12/R13 read 0; Esc restores mode 11h and frees the ring |
+
+| `mcgaext` (`tests/mcgaext.py`) | MartyPC `os8088_xt_vga_herc`, a private `VIDEO=mcga` tree | §39.35.1's three arrangements from guest memory and both framebuffers lit |
+| `box-mcgaext` (`tests/box86port.txt`: `tests/mcgaext.py --detect` on 86Box's `ps2_m30_herc`) | `vm/ps2-m30` with an ISA Hercules, the SHIPPED kern_big | the BIOS's mono-active DCC classified to `VID_MCGA` and the desktop ON THE MCGA's GLASS with the Hercules dark, Right, the arrow drawn on the Hercules past the seam, Below, the Hercules primary, mode 6 with the Hercules, Single again (§39.35.1) |
+| `cpwmcga` (`tests/cpwmcga.py`) | QEMU, a private `VIDEO=mcga` tree | the wide face on an MCGA (§39.35.3) and its Ink button (§39.35.2) |
 | `video-mcga` (`tests/unit/t_buildmatrix.py`) | the host | `make VIDEO=mcga` still assembles |
 
 What none of them can say is whether a real IBM MCGA's analogue stage shows
@@ -244703,6 +244779,16 @@ tick the box with the desktop up, read DAC 0..15 back (the desktop's sixteen,
 not the EGA table's) and a white pixel stays white; red with the driver verb
 taken out.
 
+**The wide face asks the same predicate** (the MCGA fix round, K5). The lift
+above reached the compact page only: `CPWIDE.DRV`'s `cpv_ctlok` carried its
+own copy of the old test, `VID_A_VGA` and **not** `VID_VESA`, so on a VESA
+primary - where the wide face is what opens - the box stayed greyed. It now
+asks CTRL.DRV's `cp_vid_fcok` through the gate (`CPG_FCOK` = 24, one of the
+two opcodes S7 reserved and never used), and the tick was already
+`CPG_VGC` = `cp_vgc_tog`, `VXV_DAC16` included - one predicate and one tick
+path for both faces, no second copy of either. `tests/vesafc.py` ticks the
+WIDE face's box as its second half.
+
 ### 120.16 A bracket's VBE mode - `FSXM_VBE8`, and `OSAPI_FSX_SURF` on the packed desktop
 
 Two refusals of the VIDEO-COMPLETE plan's wave 4 (R8/D6 and R9), one section.
@@ -245190,9 +245276,11 @@ the free heap).
 
 A `SYSTEM.CFG` that wants `VESA.DRV` still attaches in `vx_boot_x` and
 `bvs_switch`es at boot. The Display page's `Restart to use VESA Display`
-text survives only for a loaded-but-unattached row, which on the shipped
-kernels cannot occur after this section (kern_mega: §120.21, which drops the
-text there).
+text survived only for a loaded-but-unattached row, which on the shipped
+kernels cannot occur after this section; §120.21 dropped it from kern_mega's
+face, and the MCGA fix round dropped kern_big's and kern_emu's copy too (both
+strings and their two tests, 79 bytes of `CPWIDE.DRV`, spent on §39.35.2's
+Ink button).
 
 #### 120.14.4 kern_mega attaches too (§120.21)
 
@@ -265986,7 +266074,7 @@ driver that answers that verb gets this page for nothing.
 | **Force Color** | §31.10.4's box through `CPG_VGC`, greyed without a VGA - a fact (§47), through `cp_vid_fcok`, so the compact page's box greys alike. It is live on a VESA primary too (§120.15): its live DAC half would have overwritten the 8bpp desktop's palette, so the driver reloads its sixteen (`VXV_DAC16`); the BIOS record it sets is what a return to mode 12h, text or DOS reads |
 | **Apply** | switch now and keep: Set Primary's meaning (§31.10, §120.6) through `CPG_VIDSET` - AL = the selected adapter, CL = the selected row's class (Auto 0); the VESA kind has the driver pick first and leaves and comes back when it is already on the VBE. Greyed when the selection is what is running: the adapter is the running one and, for VESA, the row's record is the running record (Auto's is the recommended one) |
 | **Test...** | Apply for 15 seconds (§135.9.3). Greyed with Apply |
-| **Running mode** group | two lines: the running adapter and mode (`VESA 1024x768, 65,536 colours`), and the card (`VBE 3.0, 16 MB video memory` - the version word as major.minor, memory in MB from 1MB up, else KB; `VESA Display is not loaded` without the driver, `Restart to use VESA Display` when `vesa_row` is loaded but `VID_A_VESA` is not lit - since §120.14 the tick attaches at once, so that state cannot occur, and since §120.21 kern_mega's face does not carry the text at all; the one-mode line under Modes says the same). The startup mode is the table's `startup` mark, not a line here. During a test this group's place is the **Keep this mode?** group |
+| **Running mode** group | two lines: the running adapter and mode (`VESA 1024x768, 65,536 colours`), and the card (`VBE 3.0, 16 MB video memory` - the version word as major.minor, memory in MB from 1MB up, else KB; `VESA Display is not loaded` without the driver - there was a `Restart to use VESA Display` for a loaded row whose `VID_A_VESA` was not lit, and since §120.14 the tick attaches at once, so that state cannot occur and no face carries the text (§120.14.3); the one-mode line under Modes says the same). The startup mode is the table's `startup` mark, not a line here. During a test this group's place is the **Keep this mode?** group |
 
 Colours are named from the depth (8 → 256, 15 → 32,768, 16 → 65,536) and,
 for the planar adapters, from the kind (VGA and EGA 16, Hercules and CGA 2).

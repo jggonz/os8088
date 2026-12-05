@@ -365,11 +365,18 @@ cpk_group:
 ; A press on it is the page's to arm with an id from CPW_ID0 up.
 ; -----------------------------------------------------------------------------
 cpk_button:
+    push si
+    call cpw_stage              ; SI = cp_sbuf
+    call cpk_btns
+    pop si
+    ret
+; cpk_btns - cpk_button with its label ALREADY staged: SI = a kernel-segment
+; string (cp_sbuf - CTRL.DRV's CPG_INK caption, SPEC.md 39.35.2). Keeps all
+cpk_btns:
     push ax
     push bx
     push cx
     push dx
-    push si
     add ax, [es:CPW_W_OX]
     add cx, [es:CPW_W_OX]
     add bx, [es:CPW_W_OY]
@@ -378,10 +385,8 @@ cpk_button:
     mov [os88ui_krect+2], bx
     mov [os88ui_krect+4], cx
     mov [os88ui_krect+6], dx
-    call cpw_stage              ; SI = cp_sbuf
     mov bx, os88ui_krect
     CPWC os88ui_kbtn
-    pop si
     pop dx
     pop cx
     pop bx
