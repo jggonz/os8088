@@ -24402,9 +24402,11 @@ screen, so that refusal fires for nothing in practice.
 **`wm_su_kb` could not even ask for the right size.** `mul` answers in `DX:AX`
 and the plane multiply threw `DX` away, so a maximised window on VGA —
 135,432 bytes — truncated to a **5KB claim that `gfx_save` then wrote 132KB
-into**. It refuses over a segment now rather than wrapping, which is the true
-bound either way: `gfx_save` advances a 16-bit `DI` inside one segment, so a
-rect needing more than 64KB cannot be banked however large the claim is.
+into**. It refused over a segment after that rather than wrapping, on the
+reasoning that `gfx_save` advances a 16-bit `DI` inside one segment, so a rect
+needing more than 64KB cannot be banked however large the claim is. **That
+bound was the primitive's and not the cache's, and §11.96.19 removed it**: a
+rect can be saved as several rects, each in a 64KB window of one claim.
 
 **And `wm_su_ck` tests `WF_SAVEU` as well as the window and the rect**, so the
 promise is checked at the *restore* and not only at the take. In shipped code
@@ -26163,9 +26165,10 @@ fragment of it"*:
 - **`wm_su_flay` lays the fragments out ONCE** into `wm_su_ftab`, from the
   content rect and the four extents clamped left-then-right and top-then-bottom
   into what the one before left. `wm_su_take` (its sizing through `wm_su_scrset`,
-  which was `wm_su_kb` until size pass 9 folded it in) and `wm_su_try` then
-  walk that table in index order, so the claim's size, the offsets written into
-  it and the offsets read back out cannot disagree.
+  which was `wm_su_kb` until size pass 9 folded it in; through `wm_su_band`
+  since §11.96.19) and `wm_su_try` then walk that table in index order, so the
+  claim's size, the offsets written into it and the offsets read back out
+  cannot disagree.
 - **With no extents at all, fragment 0 is the WHOLE content and 1..3 are
   empty**, so a window that never named a band takes exactly the path it always
   did — which is what makes the whole change provable against `REDRAWFULL` on a
@@ -26180,6 +26183,9 @@ fragment of it"*:
   sized for the tallest fragment serves them all. Derived inside `wm_su_edge`
   as "past this rect's image" it was the same address while there was one
   fragment, and lands inside the next one's pixels when there are four.
+  **Superseded by §11.96.19**: each BAND carries its own scratch, past its own
+  image, written into `[wm_su_scr]` by the walk that places it — the hazard
+  this bullet describes cannot recur, because nothing derives the address.
 - **`wm_su_edge` patches at `[wm_su_fbase]`, not at `WSU_IMG`** — which is the
   first fragment's base and nobody else's. This one had two symptoms at once
   and they looked unrelated: the left band's own overhang column came back
@@ -27612,6 +27618,76 @@ first draft of this section got wrong:
   cache that died. That was a harness fault, and it produced the "3 of 7" and
   "4 of 7" figures this section originally reported as kernel behaviour. With
   the raise proven through `wm_zord` it banks 6 of 7.
+
+#### 11.96.19 There is no 64KB ceiling: a cache is laid out in BANDS
+
+**Reported while looking at why some applications draw slowly:** *"one
+save-under cache claim tops out at 64,512 bytes."* It did. `wm_su_take`
+refused any layout past `0xFC00` bytes, and the reason given (§11.96.2) was
+`gfx_save`'s: the primitive advances a 16-bit `DI` inside ONE segment, so a
+buffer is a segment's worth at most. What that refused is the windows the
+cache exists for — a Disk window maximised on a VGA is ~135KB at four planes,
+a 628×400 TexPad window 123KB, any sizeable window on a VESA desktop (§120)
+far more — and they were redrawn whole on every reveal, which is the 1,026 ms
+§11.96 opens with. Packages worked round it by declaring one plane
+(§11.96.17) where they could; the ones that could not had no cache at all.
+
+**The bound was the primitive's, not the cache's**: a rect can be saved as
+several rects. So `wm_su_band` walks each fragment (§11.96.11.1) in row
+**bands**, and each band is an ordinary `gfx_save` buffer of its own:
+
+| | |
+|---|---|
+| a band | rows of ONE fragment: its image (`rows × bytes-a-row × depth`, the same arithmetic `gfx_save` writes), then §11.96.2's two edge-scratch columns for **its own** rows (`2 × rows × depth`) |
+| where it goes | back to back in a **64KB window** of the claim, the first starting at `WSU_IMG`, just past the header — and **never across the end of a window**: a band is cut to the rows that fit what is left, and the rest start the next window at byte 0 |
+| a window | the claim's segment + `1000h` paragraphs per window (`wm_su_bes`). On kern_mega in protected mode a window past the first is an `OSAPI_SEG` `SEG_SUB` of the claim (§50.6.11): tied to the claim, the same one for the same offset next time, rebased and freed with it — so a cache costs one LDT entry per window past its first and leaks none |
+| its size | 64KB a window before the last, plus the last's bytes rounded up to a KB; asked for exactly that |
+
+The primitives, the sub-rect restore (§5.8) and the edge merge learned
+nothing: each sees one plain buffer laid out for one rect, which is what each
+already took. `wm_su_try` sets `wm_su_x1..y2` to the **band** rather than the
+fragment, so §11.96.15's pieces, §11.96.6's sub-rect and §11.96.14's display
+clip intersect against the band and skip the bands they miss — a restore of
+the top strip of a maximised window touches the one band holding it. `wm_su_take`
+sizes the layout by running the same walk with no segment (`[wm_su_cseg]` =
+0), so the claim's size, the offsets written into it and the offsets read
+back cannot disagree — §11.96.11.1's rule, kept.
+
+**A cache that fits one window is one band per fragment**, at the offsets it
+always had, with one difference: the edge scratch follows each fragment's own
+image instead of sitting past all four (§11.96.11.1's bullet, superseded).
+That costs `2 × depth` bytes per row of every fragment but the tallest - a
+few hundred bytes of heap on a cache of several fragments, none on a cache of
+one - and it buys a scratch address nothing has to derive.
+
+**Half a cache is never published.** The walk can end short on kern_mega
+alone, when no LDT entry is free for a window's `SEG_SUB`: `wm_su_take` then
+frees the claim instead of writing `wm_su_segs`, and `wm_su_try` answers CF = 1
+and the window draws. Real-mode kernels always get a window.
+
+**What a big cache costs is memory, and the heap already prices it.** The
+claim is `MEM_P_WSAVE` like every raise cache (§50.6), counted as free by
+`mem_avail` and shed the moment anything else needs the room, so a maximised
+VGA window's ~135KB on a 640KB machine is memory nothing else was using. A
+claim the heap cannot meet is refused after the compaction `mem_claim` runs
+first (§66.4) — the path a 63KB cache already took — and the window draws
+as it did before. On kern_mega a cache over 63KB is CONVENTIONAL: the pool
+door (`mem_claim_x`'s, KERN-MEGA-PLAN item 84) takes a kernel cache under one
+selector of 63KB or less, and a pool block over that would want its windows'
+descriptors freed with an `MX_KOWN` block, which nothing does yet. Moving big
+caches above 1MB is the follow-up that makes kern_mega's memory count here.
+
+**Cost, measured as routine spans (`tools/os88rdiff.py kernel`): `.text`
++36 on kern_big, +48 on kern_small, +94 on kern_mega**, all resident - the
+walk, `wm_su_b0`, `wm_su_band`, `wm_su_bes` and one more cell, against
+`wm_su_bytes`, `wm_su_scrset` and the two fragment loops they replace.
+kern_mega's extra is `wm_su_bes`'s `SEG_SUB` door and `wm_su_take`'s free of
+a half-laid claim; kern_small's is that the routines it lost were smaller there (no depth
+multiply) while the band walk is nearly the same size.
+`tests/bigsave.py` is the row: a maximised Disk window on MartyPC's VGA,
+banked as three windows of one claim, restored byte-identical across the
+window boundary, and each window's bytes poisoned to prove the restore reads
+the window it was written to.
 
 ### 11.97 A window below does not draw chrome where something above will cover it
 

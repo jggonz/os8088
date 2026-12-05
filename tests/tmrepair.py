@@ -36,12 +36,13 @@ wm_su_try.occl with DI on our window record. Reaching it IS the restore going
 ahead, and it is the one instrument 11.96.18.1 leaves standing: the cache
 WORD gave three different answers to three ways of looking at it.
 
-**AND IT DOES NOT SIT PAST ONE REFUSAL, IT SITS PAST FOUR.** This banner said
-"past every refusal in wm_su_ck", and kernel/wm.inc says otherwise:
-`wm_su_ck`, `wm_su_vset`, `wm_su_ck` again and `wm_su_scrset` each answer CF
-and each `jc wm_su_tno`. So a zero here has four causes wanting four
+**AND IT DOES NOT SIT PAST ONE REFUSAL, IT SITS PAST THREE.** This banner
+said "past every refusal in wm_su_ck", and kernel/wm.inc says otherwise:
+`wm_su_ck`, `wm_su_vset` and `wm_su_ck` again each answer CF
+and each `jc wm_su_tno`. So a zero here has several causes wanting
 different fixes - a claim that is gone, a rect whose display moved
-(SPEC.md 39.14.8.1), an edge scratch that would not fit - and all four leave
+(SPEC.md 39.14.8.1); an edge scratch that would not fit was one more until
+SPEC.md 11.96.19 gave every band its own - and all of them leave
 the GLASS CORRECT, because the fallback is W_PAINT and a full repaint. That
 is the exact signature of every failure this row has reported: `0 wm_su_try.occl
 call(s)` beside `0 subpixels differ`, twice now put down to the observation
@@ -49,7 +50,7 @@ window because the report could not say anything else.
 
 So the five are armed together and the trace is printed either way. A failing
 run names the gate that refused; a healthy one reads `wm_su_ck -> wm_su_vset
--> wm_su_ck -> wm_su_scrset -> wm_su_try.occl`, which is the source in order.
+-> wm_su_ck -> wm_su_try.occl`, which is the source in order.
 
 Servicing a breakpoint and driving the mouse are the same loop here, which is
 why `edge` exists rather than mo.click: os88mouse waits on the guest's own
@@ -127,11 +128,12 @@ def raise_win(m, mo, slot, x, y, what):
 # shape below is the same one tests/clipkeep.py uses: advance a little, and if
 # the machine is sitting still look at where.
 
-# THE FOUR REFUSALS BETWEEN wm_su_try AND wm_su_try.occl, in the order they
+# THE THREE REFUSALS BETWEEN wm_su_try AND wm_su_try.occl, in the order they
 # stand. This row's own banner said the call "sits in wm_su_try past every
 # refusal in wm_su_ck", and that is not what the source says: `wm_su_ck`,
-# `wm_su_vset`, `wm_su_ck` again and `wm_su_scrset` each answer CF and each
-# `jc wm_su_tno`. So there are FOUR ways for the count to be zero, they want
+# `wm_su_vset` and `wm_su_ck` again each answer CF and each `jc wm_su_tno`
+# (`wm_su_scrset` was a fourth until SPEC.md 11.96.19 gave every band its own
+# scratch). So there are THREE ways for the count to be zero, they want
 # different fixes, and every one of them leaves the glass CORRECT - the
 # fallback is W_PAINT and a full repaint, which is exactly the signature the
 # failing runs show: `0 wm_su_try.occl call(s)` beside `0 subpixels differ`.
@@ -140,7 +142,7 @@ def raise_win(m, mo, slot, x, y, what):
 # acted on and "this leg proved nothing". They are all reached with DI still
 # holding the window record, so the same filter that counts the hit sorts the
 # path.
-SU_PATH = ("wm_su_ck", "wm_su_vset", "wm_su_scrset", "wm_su_try.occl", "wm_su_tno")
+SU_PATH = ("wm_su_ck", "wm_su_vset", "wm_su_try.occl", "wm_su_tno")
 
 
 def serve(m, at, di, hits, names=None, trace=None):
@@ -432,11 +434,11 @@ with os88marty.launch("build/os8088-360.img", apps="build/apps360.img",
           % (" -> ".join(path) if path else "(nothing - wm_su_try was never "
                                             "entered for this window)"))
     if not hits:
-        # WHICH REFUSAL, because there are four and they want different
+        # WHICH REFUSAL, because there are three and they want different
         # fixes. The trace's last entry before wm_su_tno is the one that
         # answered CF: wm_su_ck is the CLAIM (shed, or a header that does not
-        # match), wm_su_vset the rect against the displays (SPEC.md 39.14.8.1),
-        # wm_su_scrset the edge scratch. Nothing at all means wm_su_try was
+        # match), wm_su_vset the rect against the displays (SPEC.md
+        # 39.14.8.1). Nothing at all means wm_su_try was
         # not entered, which is a different question again - the window was
         # not the outgoing front, or nothing uncovered it.
         why = path[-2] if len(path) > 1 and path[-1] == "wm_su_tno" \

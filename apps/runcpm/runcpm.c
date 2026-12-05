@@ -94,11 +94,11 @@
  * fills, blit1 bands and font_run cells in OS88_BLACK/OS88_WHITE either way
  * round, and the About panel is the same three - there is no grey and no
  * colour anywhere in it. It only means something once WF_SAVEU is promised
- * (rc_promise, SPEC.md 74.7), and then it is what makes the cache FIT on a
+ * (rc_promise, SPEC.md 74.7), and then it is what makes the cache SMALL on a
  * VGA: the framed 640x200 content is 64,000 bytes at four planes before the
- * header and the edge columns, which put it past wm_su_kb's 64,512, and
- * ~16KB at one; the fullscreen 640x480 face is ~150KB at four and ~38KB at
- * one. WF_SAVEU is NOT here: it is a mode. */
+ * header and the edge columns (past the 64,512 the cache stopped at until
+ * SPEC.md 11.96.19 banded it), ~16KB at one; the fullscreen 640x480 face is
+ * ~150KB at four and ~38KB at one. WF_SAVEU is NOT here: it is a mode. */
 static struct os88_class rc_cls = {
     OS88_CLASS_LEN, OS88_WF_OWNBG | OS88_WF_1BPP,
     os88_t_paint, os88_t_onkey, os88_t_onclick, os88_t_about, os88_t_onwake,

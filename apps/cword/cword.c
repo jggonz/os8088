@@ -215,8 +215,9 @@
  * os88_gfx_blit1 bands; the one grey is a disabled dropdown item, which is an
  * os88_font_run() under os88_gfx_pen(1), and 11.96.17.1 has the renderer
  * reduce exactly that to a checkerboard of 0 and 15. It is what makes the
- * promise worth anything on a VGA or an EGA: four planes of this content are
- * ~108KB against wm_su_kb's 64,512 and are refused, one plane is ~27KB. */
+ * promise cheap on a VGA or an EGA: four planes of this content are ~108KB
+ * (refused while the cache stopped at 64,512 bytes, two bands since SPEC.md
+ * 11.96.19), one plane is ~27KB - a quarter of the heap and of the blit. */
 static struct os88_class cw_cls = {
     OS88_CLASS_LEN, OS88_WF_SIZABLE | OS88_WF_SAVEU | OS88_WF_1BPP,
     os88_t_paint, os88_t_onkey, os88_t_onclick, os88_t_about, os88_t_onwake,
