@@ -58,7 +58,7 @@ VI_MODES    equ 14              ; dd: far pointer to the mode list (0FFFFh ends)
 
 ; the mode information block
 MI_ATTR     equ 0               ; dw: bit 0 supported, 3 colour, 4 graphics
-MI_WINA     equ 2               ; db: window A: bit 0 exists, 2 writable
+MI_WINA     equ 2               ; db: window A: bit 0 exists, 1 readable, 2 writable
 MI_GRAN     equ 4               ; dw: window granularity, KB
 MI_WSIZE    equ 6               ; dw: window size, KB
 MI_SEGA     equ 8               ; dw: window A's segment
@@ -2553,8 +2553,9 @@ vx_offer:
     cmp al, 0x19
     jne .no
     mov al, [vx_minfo+MI_WINA]
-    and al, 0x05                ; window A exists and is writable
-    cmp al, 0x05
+    and al, 0x07                ; window A exists, is READABLE and writable:
+    cmp al, 0x07                ; every read body reads through it (SPEC.md
+                                ; 120.11.1) - a split-window card is refused
     jne .no
     cmp word [vx_minfo+MI_SEGA], VX_WSEG
     jne .no

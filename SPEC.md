@@ -243227,7 +243227,7 @@ A mode is **offered** when every one of these holds:
 | field | requirement | why |
 |---|---|---|
 | ModeAttributes | bit 0 (supported), bit 3 (colour) and bit 4 (graphics) set | a text or mono mode is not a desktop |
-| WinAAttributes | bit 0 (exists) and bit 2 (writable) set; WinASegment = `A000h` | the driver writes through window A only |
+| WinAAttributes | bits 0 (exists), 1 (**readable**) and 2 (writable) all set; WinASegment = `A000h` | the driver reads AND writes through window A only: the save-under, the scroll's source, the XOR fill and the arrow's save-under all READ it (§120.11.1) |
 | WinSize | 64 (KB) | the row arithmetic below assumes a 64KB window |
 | WinGranularity | a power of two, 1..64 (KB) | the bank number is a shift of the 32-bit offset |
 | BitsPerPixel / MemoryModel | 8 with model 4; or 15 or 16 with model 6 | §120.1's depth row |
@@ -243781,6 +243781,42 @@ with this change, which is a clarification of the contract and not a bump
 
 **Cost.** `VESA.DRV` image (bss included) 7,421 -> 7,542 bytes (+121); no
 resident kernel byte.
+
+### 120.11 Completeness: window, pixel translation and clip (`VESA.DRV`, `kernel/vga12.inc`)
+
+Four items of `docs/plans/VIDEO-COMPLETE-PLAN.md` that make the driver stop
+refusing what the card can do. Each states the contract it changes in place
+(§120.2.2, §120.3.1, §120.7) and its own rule here.
+
+#### 120.11.1 Window A must be readable (plan T3, defect D3)
+
+§120.2.2 used to accept a mode on `WinAAttributes & 05h` - exists and
+writable - and never looked at bit 1. Every body that READS the framebuffer
+reads it through window A: `VX_SAVE`, `VX_SCROLL`'s source, the XOR fill and
+the arrow's save-under, and the driver has no second window. A card whose
+window A is write-only (the *split-window* arrangement of VBE 1.2, window A
+write-only and window B read-only, one of them at the same segment) was
+therefore offered and then read garbage: a menu's save-under came back as
+whatever the read window last showed.
+
+**The rule: a mode is offered only when `WinAAttributes & 07h = 07h`.**
+Reading through window B is NOT taken, and that is stated as a fact about
+this work and not about hardware: a split card needs both windows banked to
+the same page on every `vx_setwin` (a second `4F05h` with `BL` = 1), a
+different segment for every READ site (six of them, each of which takes its
+source segment from the write window today), and on `kern_mega` a second
+selector over window B that `VXV_PM` has no argument to receive. That is a
+change to every read body of the driver and to the kernel's protected-mode
+handshake, for a card no emulator here can present; it is **not contained**,
+so the mode is refused instead, and the refusal is **untested-by-design**
+rather than a hardware limit - a card that is read-write through B alone has
+never been seen by this project. QEMU's and Bochs's VBE report window A as
+`07h` and are unaffected. `tests/vesamodel.py` runs the shipped `vx_offer`
+under an x86 core against a model of the mode information block and holds
+the rule: `07h` is offered, `05h` (not readable), `03h` (not writable) and
+`01h` are not.
+
+**Cost.** `VESA.DRV` only; no resident kernel byte.
 
 ## 121. XTMP3 — an adaptive MP3 player (`apps/xtmp3/`, `XTMP3.O88`)
 

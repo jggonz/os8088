@@ -7486,6 +7486,16 @@ SOAK = [
         needs=("qemu", "nasm"), serial=True, timeout=400,
         wants=("build/os8088.img", "build/apps.img", "build/vesablitd.img",
                "build/vxpics.img", "build/pixel.o88")),
+    Row("vesamodel", "soak", py("tests/vesamodel.py"), 3.0,
+        "SPEC.md 120.11: VESA.DRV's own code AS IT SHIPS under unicorn against "
+        "a MODEL of a VBE card no emulator here presents. The mode filter "
+        "vx_offer is run against a mode information block built field by "
+        "field: window A must be exists + READABLE + writable (a split-window "
+        "card's write-only window A is refused, 120.11.1), a good block is "
+        "offered and each other field broken alone is refused. Broken on "
+        "purpose: the readable bit taken out of vx_offer's mask offers the "
+        "05h block and the row FAILS",
+        needs=("unicorn", "nasm")),
     Row("vesablit4", "soak", py("tests/vesablit4.py"), 8.0,
         "A package's 4-bit blit on the packed display, pixel for pixel "
         "(SPEC.md 120.3): build/vesablit4.img is vesa.img plus an AUTOSTRT "
