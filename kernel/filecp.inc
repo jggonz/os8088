@@ -2122,10 +2122,12 @@ FCPBODY fcp_door
 %ifdef OS88_FAT32
     test al, FCP_FARBIT         ; OSAPI_FCP_FAR (SPEC.md 19.12.8): ES:DI ->
     jnz .far                    ; the source folder low and high, then the
-    cmp dx, 0xFFFF              ; THE 0FFFFh RULE: a word that cannot name the
-    je .bad                     ; folder is refused, never taken as a low half
-    cmp cx, 0xFFFF
-    je .bad
+    inc dx                      ; THE 0FFFFh RULE: a word that cannot name the
+    jz .bad                     ; folder is refused, never taken as a low half
+    dec dx                      ; (`inc / jz / dec`: .bad leaves through
+    inc cx                      ; fcp_x5, which pops DX and CX - size pass
+    jz .bad                     ; vsp1, -2)
+    dec cx
     push ax
     xor ax, ax                  ; the 16-bit form names a word's folders (CF
     mov [fcp_dcwd+2], ax        ; = 0 out of the xor, for .farno's `jc`)
