@@ -54,7 +54,9 @@ import os88ui                                              # noqa: E402
 MACHINE = "os8088_xt_vga"
 FBSEG = 0xA0000
 FBLEN = 80 * 480
-SHOTS = "/home/user/vc-logs/mcgatest-shots"
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# pictures for the eye; $MCGA_SHOTS puts them somewhere kept
+SHOTS = os.environ.get("MCGA_SHOTS") or os.path.join(_ROOT, "build", "mcga-shots")
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--break", dest="brk",

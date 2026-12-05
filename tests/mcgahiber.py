@@ -48,7 +48,9 @@ A = ap.parse_args()
 TARGETS = ("kernel.sys", "boothd.bin", "mbr.bin", "hiber.drv", "ctrl.drv",
            "hdd.drv", "mines.o88")
 MACHINE = "os8088_xt_vga_hdd"
-SHOTS = "/home/user/vc-logs/mcgatest-shots"
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# pictures for the eye; $MCGA_SHOTS puts them somewhere kept
+SHOTS = os.environ.get("MCGA_SHOTS") or os.path.join(_ROOT, "build", "mcga-shots")
 FB = 0xA0000
 FBLEN = 80 * 480
 # the pointer is an arrow: a few rows of a few bytes each, drawn over (and

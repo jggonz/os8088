@@ -15136,7 +15136,7 @@ SOAK = [
         "on os8088_5150_herc_hdd_gla, the same 29 its CGA twin passes. Same "
         "body as `hibernate`, one argument apart. MartyPC.",
         needs=("marty",), serial=True, timeout=1500),
-    Row("mcga", "soak", py("tests/mcga.py"), 75.0,
+    Row("mcga", "soak", py("tests/mcga.py"), 110.0,
         "SPEC.md 39.35 VID_MCGA, which had NO row in any tier (VIDEO-COMPLETE-"
         "PLAN D1): a private VIDEO=mcga kern_big tree (tools/os88build.py) on "
         "MartyPC's os8088_xt_vga, whose BIOS sets mode 11h as the MCGA's own "
@@ -15151,7 +15151,7 @@ SOAK = [
         "RED when --break kind (the shipped VGA kernel), mono (poke "
         "[vid_mono]) or vram (a flipped framebuffer byte). MartyPC.",
         needs=("marty", "nasm"), serial=True),
-    Row("mcgahiber", "soak", py("tests/mcgahiber.py"), 110.0,
+    Row("mcgahiber", "soak", py("tests/mcgahiber.py"), 105.0,
         "SPEC.md 87 + 39.35: Hibernate... and the wake on the MCGA desktop - a "
         "private VIDEO=mcga tree's kernel, HIBER.DRV and CTRL.DRV on a "
         "VHD (tests/hibernate.py's own fixture and driving) on os8088_xt_vga_hdd: "
