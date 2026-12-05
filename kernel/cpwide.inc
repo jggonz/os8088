@@ -363,13 +363,19 @@ cpw_sty2:
 ; window slid off the page body repaints the body and nothing else. The list
 ; is laid out whatever it is told, because the clicks read it.
 ; -----------------------------------------------------------------------------
+CPW_BANDL   equ (CPW_LW + 1 + 7) & ~7   ; 128: the left band's extent. A band
+                                ; ending mid-byte costs every restore an edge
+                                ; merge down its whole height (wm_su_edge,
+                                ; SPEC.md 11.96.8); the 7 body columns it takes
+                                ; with it are the page's ground, and the body
+                                ; repaint covers them whenever it runs
 cpw_paint:
     call cpw_org
     call cpw_big
     jb cpw_small
     mov bx, si                  ; BX = the window, for the two kernel calls
     xor ax, ax                  ; AL = 0, the LEFT edge: the list and its rule
-    mov cx, CPW_LW + 1
+    mov cx, CPW_BANDL           ; ...out to a whole byte (below)
     CPWK wm_band
     mov al, 2                   ; the TOP edge: the header strip (and the
     mov cx, CPW_HDRH            ; list's first rows, which it spans)

@@ -262845,8 +262845,20 @@ does (§11.96.11): it names its FURNITURE as bands and repaints the rest.
 
 | band | edge | extent | what is in it | banked at 640×480 |
 |---|---|---|---|---:|
-| left | 0 | 121 (`CPW_LW` + 1) | the page list and its rule | ~23KB |
+| left | 0 | 128 (`CPW_BANDL`: `CPW_LW` + 1 rounded up to a byte) | the page list, its rule and the body's first 7 columns | ~24KB |
 | top | 2 | 44 (`CPW_HDRH`) | the header strip (and the list's first 44 rows) | ~14KB |
+
+**The left band ends on a byte.** A band whose inner edge is mid-byte costs
+every restore `wm_su_edge`'s merge down its whole height (§11.96.8); at 121
+that was two `gfx_save`s and ~100ms of a move on the XT. The seven body columns
+it takes are the page's ground, and the body repaint covers them whenever it
+runs.
+
+Measured on MartyPC (`os8088_xt_vga_144`, 1.44MB disk), the panel on its
+Drivers page moved 8 rows by its title bar, from the release to the last
+drawing call: **1,816 ms** before (487 drawing calls, 44 icon blits), **1,571
+ms** with the bands at 121 (two `gfx_restore`s and four `gfx_save`s), **1,469
+ms** at 128 (two of each). What is left is the Drivers page body.
 
 **The status line is not a band**: its free-memory figure moves when another
 program claims memory while the panel is covered, and nothing would redraw
