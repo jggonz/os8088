@@ -1605,7 +1605,11 @@ BIOS_PROMPTS = (("bypass MEMORY test", "esc"), ("to RESUME", "f1"),
                 # ...which takes MR BIOS into SETUP, where F10 records the
                 # configuration it found and boots
                 ("Summary   Energy", "f10"),
-                ("Strike the F1 key to continue", "f1"))
+                ("Strike the F1 key to continue", "f1"),
+                # the PS/2 Model 30's (vm/ps2-m30) POST, which wants the fixed
+                # disk an ST-506 Model 30 has: `1790-Fixed Disk Error` and
+                # `(RESUME = "F1" KEY)`
+                ('RESUME = "F1"', "f1"))
 
 
 def main(argv):

@@ -170,28 +170,44 @@ def avail_slot(avail, kind):
 
 
 def blank(ui, eq, VID_MCGA):
-    """7. THE 3D8h BLANK on a real MCGA (SPEC.md 39.35): vid_blank_kind with
-    AL = VID_MCGA clears 3D8h's video-enable bit from [vid_cgamode] and the
-    tube goes dark; vid_unblank_kind forces it back and the desktop is lit.
-    A VGA does not decode 3D8h, so this is 86Box's Model 30 alone."""
+    """7. THE 3D8h BLANK on a real MCGA (SPEC.md 39.35, 64): with no saver mode
+    ticked the idle period lands on the BLANKER, vid_blank_kind, which for
+    VID_MCGA clears 3D8h's video-enable bit out of [vid_cgamode]; the tube goes
+    dark and [blk_on] says so. A mouse packet wakes it (vid_unblank_kind forces
+    the bit back) and the desktop is on the glass again. A VGA does not decode
+    3D8h, so this half is 86Box's Model 30 alone."""
     m = ui.m
     print("7. the idle blank (3D8h bit 3)", flush=True)
     lit0 = glass_ink(m)
     check(lit0 > 2000, "the glass has the desktop before the blank", ink=lit0)
-    ui.still()
-    kind = u8(m, "vid_kind")
-    call_near(m, "vid_unblank_kind" if A.brk == "blank" else "vid_blank_kind",
-              ax=kind)
-    ui.still()
+    check(u8(m, "blk_on") == 0, "[blk_on] = 0 before")
+    m.write(m.sym("ss_modes"), b"\x00")          # no mode: the blanker, not SAVER.DRV
+    # ...a short idle period (40 ticks, ~2.2 s); the break leaves the saver OFF
+    m.write(m.sym("ss_idle"), struct.pack("<H", 0 if A.brk == "blank" else 40))
+    try:
+        M.until(m, lambda mm: u8(mm, "blk_on") == 1, "the idle blank",
+                poll=0.05, guest=20.0)
+    except M.MartyError:
+        pass
+    check(u8(m, "blk_on") == 1, "the idle period ran out: [blk_on] = 1")
+    M.guest_sleep(m, 0.5)
     dark = glass_ink(m)
-    check(dark == 0, "vid_blank_kind (AL = VID_MCGA): the glass is BLACK",
+    check(dark == 0, "...and the glass is BLACK (3D8h bit 3 clear on the MCGA)",
           lit=dark)
-    call_near(m, "vid_unblank_kind", ax=kind)
-    ui.still()
+    shot(m, os.path.join(SHOTS, "mcga-blanked.png"))
+    m.mouse(dx=6, dy=0)
+    try:
+        M.until(m, lambda mm: u8(mm, "blk_on") == 0, "the wake", poll=0.05,
+                guest=10.0)
+    except M.MartyError:
+        pass
+    check(u8(m, "blk_on") == 0, "a mouse packet wakes it: [blk_on] = 0")
+    M.guest_sleep(m, 0.5)
     lit1 = glass_ink(m)
-    check(lit1 > 2000, "vid_unblank_kind: the desktop is back on the glass",
-          lit=lit1)
+    check(lit1 > 2000, "...and the desktop is back on the glass (3D8h bit 3 set "
+          "again)", lit=lit1)
     shot(m, os.path.join(SHOTS, "mcga-unblanked.png"))
+    m.write(m.sym("ss_idle"), b"\x00\x00")       # and the saver off again
 
 
 def glass_ink(m):
@@ -277,7 +293,8 @@ def main():
     MBAR_H = geom.MBAR_H
     os.makedirs(SHOTS, exist_ok=True)
 
-    with os88ui.boot(sysimg, machine=A.machine, quick=True) as ui:
+    with os88ui.boot(sysimg, machine=A.machine,
+                     quick=not A.detect) as ui:   # a BIOS prompt wants launch's own boot
         m = ui.m
         ui.still()
         if A.brk == "mono":
@@ -297,7 +314,14 @@ def main():
 
         # ---- 2. OSAPI_VIDEO's body
         print("2. OSAPI_VIDEO", flush=True)
-        r = call_osapi_video(m)
+        if M.emulator() == "86box":
+            # the 86Box backend cannot run a guest routine to its return; the
+            # body is `mov` of four kernel cells, so read the cells it reads
+            r = {"ax": u16(m, "vid_pw"), "bx": u16(m, "vid_ph"),
+                 "dx": u8(m, "vid_kind") | u8(m, "vid_planes") << 8}
+            print("   (86Box: osapi_video's four cells read, not run)")
+        else:
+            r = call_osapi_video(m)
         check((r["ax"], r["bx"]) == (640, 480), "OSAPI_VIDEO: AX x BX = 640 x 480",
               got=(r["ax"], r["bx"]))
         check((r["dx"] & 255, r["dx"] >> 8) == (VID_MCGA, 1),
