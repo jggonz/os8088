@@ -8617,7 +8617,9 @@ SOAK = [
         "~111 measured",
         needs=("86box",),
         wants=("build/kernel.sys", "build/mbr.bin", "build/boothd.bin",
-               "build/hiber.drv", "build/extd.drv", "build/vesa.drv",
+               "build/hiber.drv", "build/ctrl.drv", "build/extd.drv",
+               "build/vesa.drv", "build/dock.drv", "build/desk.drv",
+               "build/stikmenu.drv", "build/format.drv", "build/diskops.drv",
                "build/vxcfg/system.cfg", "build/kernel.map")),
     Row("megabank8", "soak", py("tests/megabank.py", "--mode", "8"), 40.0,
         "megabank at 800x600x8 (4KB granularity, wsh 4: the GR0B unit the "
