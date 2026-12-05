@@ -112,6 +112,7 @@ sn_init:
     rep stosb
     mov [sn_mode], al               ; no mode seen, no song wanted
     mov [sn_want], al
+    mov byte [sn_son], 1            ; (the SOUND option as last seen: on)
     mov [sp_mch], al                ; the speaker plays no music channel
     mov di, mu_cur
     mov cl, NCH_MUS
@@ -181,6 +182,10 @@ sn_exit:
 ; time the gap took and keys again what is still sounding (sn_rekeyf)
 ; =============================================================================
 sn_hush:
+    call sn_hushn
+    clc
+    retf
+sn_hushn:
     mov byte [sn_rekey], 1
     xor bx, bx
     mov [fx_prio], bx               ; every effect over
@@ -203,8 +208,7 @@ sn_hush:
     xor cx, cx                      ; (BX = 0: off)
     call sp_tk
 .x:
-    clc
-    retf
+    ret
 
 ; =============================================================================
 ; SERVICE - AX = the rate periods since the last call: 1, or more after a sleep
@@ -222,6 +226,21 @@ sn_service:
     inc word [C(RRSNC_NSVC)]
     cmp byte [C(RRSNC_BE)], RRSNB_NONE
     je .zero
+    mov es, [rr_ctx + RRC_SDS]      ; THE SOUND OPTION (REGULUS-SPEC 5.3): off,
+    mov al, [es:RR_OPT_OFF + RRO_SOUND] ; every voice keyed off once and
+    cmp al, [sn_son]                ; nothing more; on again, the mode's song
+    je .same                        ; from its top
+    mov [sn_son], al
+    mov byte [sn_mode], 0FFh
+    or al, al
+    jnz .same
+    mov al, 0FFh
+    call sn_play
+    call sn_hushn
+    call sn_flush
+.same:
+    cmp byte [sn_son], 0
+    je .mute
     cmp ax, SN_GAP                  ; a gap: an effect that sounded across it
     jbe .ng                         ; is over
     call sn_drop
@@ -278,6 +297,9 @@ sn_service:
     retf
 .zero:
     xor ax, ax
+    jmp short ..@sn_ret
+.mute:
+    mov ax, SN_SLEEPMAX
     jmp short ..@sn_ret
 .host:
     mov al, 0FFh
@@ -340,6 +362,10 @@ sn_poll:
 ; sn_target - play what is wanted, where it may be played: on the FM chip
 ; always, on the speaker only where the mode (or the host) allows music
 sn_target:
+    mov es, [rr_ctx + RRC_SDS]      ; the MUSIC option (5.3): off, no song
+    mov al, 0FFh
+    cmp byte [es:RR_OPT_OFF + RRO_MUSIC], 0
+    je .go
     mov al, [sn_want]
     cmp byte [C(RRSNC_BE)], RRSNB_FM
     je .go
@@ -1253,6 +1279,7 @@ SNV ch_tlm, 8                       ; ...the modulator's and carrier's levels
 SNV ch_tlc, 8
 SNV ch_pat, 8                       ; ...the patch it holds, 0FFh unknown
 SNV sn_si, 1                        ; RRSV_SNDINFO's last answer
+SNV sn_son, 1                       ; the SOUND option as SERVICE last saw it
 SNV sn_n, 2                         ; SERVICE's AX: periods since the last
 SNV sn_now, 2                       ; SND's CLOCK: periods since INIT (wraps)
 SNV sn_leg, 1                       ; 1: the note being read is legato

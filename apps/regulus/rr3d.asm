@@ -118,6 +118,8 @@ R3_MAXV     equ 20                  ; vertices a level may have (rrmodel BUDGET)
 R3_MAXE     equ 32                  ; edges a level may have (rrmodel MAX_EDGES)
 R3_NCM      equ 4                   ; rrrender NOCLAMP_MARGIN
 R3_NSLOT    equ 3                   ; rrrender NSLOT: the backdrop, 2 objects
+R3_IL       equ 4 * R3_NSLOT        ; r3_cur/r3_prv + R3_IL: db the BACKDROP's
+R3_HSZ      equ R3_IL + 2           ; box is interlaced (11.3.1), then a pad
 R3_LVHDR    equ 10                  ; a level record's header (rrmodel)
 
 ; a projected vertex
@@ -310,7 +312,7 @@ r3_setgeom:
     push ds
     pop es
     mov di, r3_prv                  ; no last frame
-    mov cx, R3_NSLOT * 2
+    mov cx, R3_HSZ / 2
     xor ax, ax
     rep stosw
     mov byte [r3_ndp], 0
@@ -358,6 +360,7 @@ r3_setgeom:
     cmp ax, [G(RRG_VSTRIDE)]
     jne .no
     mov [r3_stride], ax
+    mov [r3_fst], ax                ; (r3_fillbox's row step: r3_fillil's x2)
     mov ax, [r3_w]
     mov cl, 3
     shl ax, cl
@@ -602,7 +605,7 @@ r3_draw:
     push ds                         ; no slot drawn yet
     pop es
     mov di, r3_cur
-    mov cx, R3_NSLOT * 2
+    mov cx, R3_HSZ / 2
     xor ax, ax
     rep stosw
     ; --- transform --------------------------------------------------------
@@ -1781,6 +1784,15 @@ r3_rnext:                           ; (DL is free until it is set)
     R3ROW 0, %2
     R3ROW 1, %2
     R3ROWOUT 1, %2
+.k1:                                ; INTERLACED (r3_lace): a phase-1 row is
+    add dh, [r3_le + E_DF]          ; stepped past, not drawn - its entry's
+    adc si, [r3_le + E_DI]          ; first three bytes a JMP here while the
+    add dl, [r3_re + E_DF]          ; backdrop is drawn
+    adc bp, [r3_re + E_DI]
+    add bx, [r3_stride]
+    cmp bx, [.be1 - 2]
+    je .e
+    jmp .p0
 ; %1_patch - SI -> an ink's pattern bytes (rows 0 and 1), into the sites
 %1_patch:
  %assign ph 0
@@ -1802,6 +1814,39 @@ r3_rnext:                           ; (DL is free until it is set)
 %if R3_P16 == 0                    ; (planar: rr3dp.inc's)
     R3CORE r3c_clip, 1
     R3CORE r3c_free, 0
+
+; r3_lace - BX = 2: INTERLACE ON - each core's phase-1 entry (its first four
+; bytes kept in r3_lsv) becomes a JMP to its skip stub (.k1); BX = 4: OFF, the
+; bytes put back. Clobbers AX, CX, SI, DI, BX
+r3_lace:
+    mov si, r3_lctab
+    mov di, r3_lsv
+    mov cx, 2
+    mov dx, bx
+.l:
+    mov bx, [si]                    ; BX = the entry
+    cmp dl, 2
+    jne .off
+    mov ax, [bx]
+    mov [di], ax
+    mov ax, [bx + 2]
+    mov [di + 2], ax
+    mov byte [bx], 0E9h
+    mov ax, [si + 2]
+    mov [bx + 1], ax
+    jmp short .n
+.off:
+    mov ax, [di]
+    mov [bx], ax
+    mov ax, [di + 2]
+    mov [bx + 2], ax
+.n:
+    add si, 4
+    add di, 4
+    loop .l
+    ret
+r3_lctab:   dw r3c_clip.p1, r3c_clip.k1 - (r3c_clip.p1 + 3)
+            dw r3c_free.p1, r3c_free.k1 - (r3c_free.p1 + 3)
 %endif
 
 
@@ -1822,8 +1867,14 @@ r3_erase:
     add si, R3_DKSZ
     loop .d
 .b:
-    mov si, r3_prv                  ; the backdrop, the objects
+    mov si, r3_prv                  ; the backdrop (its even rows alone when
+    cmp byte [r3_prv + R3_IL], 0    ; it was drawn interlaced), the objects
+    je .bw
+    call r3_fillil
+    jmp short .bo
+.bw:
     call r3_fillbox
+.bo:
     add si, 4
     call r3_fillbox
     add si, 4
@@ -1859,6 +1910,10 @@ r3_inprv:
     push di
     mov di, r3_prv
     mov ah, 3
+    cmp byte [r3_prv + R3_IL], 0    ; an INTERLACED backdrop box blacked only
+    je .s                           ; its even rows: a piece inside it is not
+    add di, 4                       ; blacked with it
+    dec ah
 .s:
     cmp byte [di + 3], 0
     je .n
@@ -1910,13 +1965,13 @@ r3_fillbox:
     xor ah, ah
 %if R3_P16                         ; the CARD: the byte after a box that ends
     mov bx, ax                      ; at the view's right edge is the cockpit's
-    mov dx, [r3_stride]             ; (it was blacked: a notch in the panel
+    mov dx, [r3_fst]                ; (it was blacked: a notch in the panel
     sub dx, ax                      ; beside a ship leaving the view), so
 %else                               ; BX = BYTES a row, the odd one a STOSB
     inc ax
     shr ax, 1
     mov bx, ax                      ; BX = words a row
-    mov dx, [r3_stride]
+    mov dx, [r3_fst]
     sub dx, ax
     sub dx, ax                      ; DX = the step to the next row
 %endif
@@ -1941,6 +1996,36 @@ r3_fillbox:
     pop cx
     pop bx
 .x:
+    ret
+
+; r3_fillil - r3_fillbox for a box drawn INTERLACED (the backdrop's, 11.3.1):
+; its even rows alone. The box becomes (x0, its first even row r0e, x1, r0e
+; + n) - n its even rows - and the row step two strides (r3_fst) for the
+; call. Keeps SI, BX, CL
+r3_fillil:
+    push si
+    mov ax, [si]                    ; AL = x0, AH = row0
+    inc ah
+    and ah, 0FEh                    ; AH = r0e
+    mov [r3_ubox], ax
+    mov al, [si + 2]
+    mov dl, [si + 3]
+    sub dl, ah                      ; DL = the rows from r0e
+    jbe .x
+    inc dl
+    shr dl, 1                       ; DL = n
+    add dl, ah
+    mov ah, dl
+    mov [r3_ubox + 2], ax
+    mov ax, [r3_stride]
+    shl ax, 1
+    mov [r3_fst], ax
+    mov si, r3_ubox
+    call r3_fillbox
+    mov ax, [r3_stride]
+    mov [r3_fst], ax
+.x:
+    pop si
     ret
 
 ; r3_pxbox - rrrender.px_box: AX = x0, BX = row0, CX = x1, DX = row1 (view
@@ -2521,6 +2606,12 @@ r3_bdprep:
     mov [r3_bdk], al
     or al, al
     jz .x
+    cmp al, RRBD_SUN                ; INTERLACED: the box is (erased and listed
+    je .il                          ; on its even rows) - but a sun's, whose
+    mov ah, [r3_sc + RRSC_FLAGS]    ; flare runs through every row (11.3.1)
+    and ah, RRSF_ILACE
+    mov [r3_cur + R3_IL], ah
+.il:
     mov cl, 1
     cmp al, RRBD_NEBULA
     jne .n1
@@ -2649,6 +2740,18 @@ r3_dgeom:
 ; (rrrender.disc_verts, polygon), the sun's flare two lines. ES is set by
 ; r3_dpoly.
 r3_bddraw:
+    cmp byte [r3_bdk], 0
+    je .r
+    test byte [r3_sc + RRSC_FLAGS], RRSF_ILACE
+    jz r3_bddraw0
+    mov bx, 2                       ; INTERLACED (11.3.1): the cores' phase-1
+    call r3_lace                    ; entries skip their row for the discs
+    call r3_bddraw0
+    mov bx, 4
+    jmp r3_lace
+.r:
+    ret
+r3_bddraw0:
     mov al, [r3_bdk]
     or al, al
     jz .x
@@ -4079,13 +4182,27 @@ r3_dirty:
     xor dx, dx                      ; DL = rectangles
     mov si, r3_cur
     mov bx, r3_prv
+    mov al, [r3_cur + R3_IL]        ; the backdrop's: either may be interlaced
+    mov ah, [r3_prv + R3_IL]
+    mov [r3_pfa], ax
+    mov byte [r3_nil], 0
     call r3_pair
+    mov word [r3_pfa], 0
     add si, 4
     add bx, 4
     call r3_pair
     add si, 4
     add bx, 4
     call r3_pair
+    mov [r3_nfull], dl              ; ...then the INTERLACED ones, last: a
+    mov cl, [r3_nil]                ; piece is never inside one (r3_lput
+    xor ch, ch                      ; looks at the first r3_nfull)
+    jcxz .ni
+    add dl, cl
+    shl cx, 1
+    mov si, r3_ilr
+    rep movsw
+.ni:
     mov [es:RRD_NRECT], dl
     ; the lines' pieces: line by line, this frame's, then last frame's but
     ; one equal to this frame's piece at its place (rrrender.line_dirty)
@@ -4190,7 +4307,7 @@ r3_dswap:
     pop es
     mov si, r3_cur
     mov di, r3_prv
-    mov cx, 3 * 2
+    mov cx, R3_HSZ / 2
     rep movsw
     mov al, [r3_nln]
     mov [r3_pnln], al
@@ -4221,12 +4338,14 @@ r3_dlist:
 
 ; r3_pair - SI -> this frame's box, BX -> last frame's (row1 0: none): their
 ; union when both exist and touch, else this frame's then last frame's, to
-; ES:DI as (x0, y0, x1 - x0, y1 - y0); DL += each. Keeps SI, BX.
+; ES:DI as (x0, y0, x1 - x0, y1 - y0); DL += each. [r3_pfa], [r3_pfb]: each
+; box was drawn INTERLACED (the backdrop's, 11.3.1) - a union is so only when
+; both were - and r3_put lists it so. Keeps SI, BX.
 r3_pair:
     cmp byte [si + 3], 0
     je .bonly
     cmp byte [bx + 3], 0
-    je r3_put
+    je .aonly
     mov al, [si]                    ; a[0] <= b[2], b[0] <= a[2],
     cmp al, [bx + 2]                ; a[1] <= b[3], b[1] <= a[3]
     ja .both
@@ -4248,7 +4367,7 @@ r3_pair:
     jbe .u1
     mov ah, [bx + 1]
 .u1:
-    stosw
+    mov [r3_ubox], ax
     mov cx, ax
     mov ax, [si + 2]
     cmp al, [bx + 2]
@@ -4259,16 +4378,35 @@ r3_pair:
     jae .u3
     mov ah, [bx + 3]
 .u3:
-    sub al, cl
-    sub ah, ch
+    mov [r3_ubox + 2], ax
+    xchg ax, cx
+    mov ch, [r3_pfa]                ; both interlaced: so is the union
+    and ch, [r3_pfb]
+    jnz .ul
+    stosw
+    mov ax, [r3_ubox + 2]
+    sub al, [r3_ubox]
+    sub ah, [r3_ubox + 1]
     stosw
     inc dl
     ret
+.ul:
+    mov [r3_putl], ch
+    push si
+    mov si, r3_ubox
+    call r3_put
+    pop si
+    ret
 .both:
+.aonly:
+    mov al, [r3_pfa]
+    mov [r3_putl], al
     call r3_put
 .bonly:
     cmp byte [bx + 3], 0
     je .x
+    mov al, [r3_pfb]
+    mov [r3_putl], al
     xchg si, bx
     call r3_put
     xchg si, bx
@@ -4280,8 +4418,8 @@ r3_pair:
 r3_lput:
     push cx
     push bx
-    mov cl, [es:RRD_NRECT]
-    or cl, cl
+    mov cl, [r3_nfull]              ; (not the interlaced ones, listed after
+    or cl, cl                       ; these: their odd rows are not copied)
     jz .put
     mov bx, RRD_RECT
 .r:
@@ -4302,14 +4440,20 @@ r3_lput:
 .put:
     pop bx
     pop cx
-    jmp short r3_put
+    jmp short ..@r3_putw
 .in:
     pop bx
     pop cx
     ret
 
-; r3_put - SI -> a box: (x0, y0, x1 - x0, y1 - y0) at ES:DI; DL += 1
+; r3_put - SI -> a box: (x0, y0, x1 - x0, y1 - y0) at ES:DI; DL += 1. With
+; [r3_putl] INTERLACED (rrrender.lace_box): (x0, y0e, (x1 - x0) | RRDR_ILACE,
+; n), y0e its first even row and n its even rows (none, nothing), kept in
+; r3_ilr for r3_dirty to list after every other rectangle
 r3_put:
+    cmp byte [r3_putl], 0
+    jne .l
+..@r3_putw:                          ; (a piece: never interlaced)
     mov ax, [si]
     stosw
     mov ax, [si + 2]
@@ -4317,6 +4461,31 @@ r3_put:
     sub ah, [si + 1]
     stosw
     inc dl
+    ret
+.l:
+    push bx                         ; (to the side, r3_ilr: listed after the
+    mov bl, [r3_nil]                ; rest)
+    xor bh, bh
+    shl bx, 1
+    shl bx, 1
+    mov ah, [si + 1]
+    inc ah
+    and ah, 0FEh                    ; AH = y0e
+    mov cl, [si + 3]
+    sub cl, ah                      ; CL = the rows from it
+    jbe .y
+    inc cl
+    shr cl, 1                       ; CL = n
+    mov al, [si]
+    mov [r3_ilr + bx], ax
+    mov al, [si + 2]
+    sub al, [si]
+    or al, RRDR_ILACE
+    mov ah, cl
+    mov [r3_ilr + bx + 2], ax
+    inc byte [r3_nil]
+.y:
+    pop bx
     ret
 %endif
 
@@ -4447,13 +4616,13 @@ r3_fmts:                            ; (the build's one format: R3_FMT)
     db 0
 
 %if R3_P16
-; a VGA's mode 0Dh and an EGA's cores (one phase: a colour has no row
-; pattern) and pattern patchers, copied to r3_cvtt / r3_patv at the mode set
-r3_cvtv:    times 2 dw r3p_vclip
-            times 2 dw r3p_vfree
+; a VGA's mode 0Dh and an EGA's cores (one row: a colour has no row pattern;
+; an odd row enters at .p1, 11.3.1) and pattern patchers, copied to r3_cvtt / r3_patv at the mode set
+r3_cvtv:    dw r3p_vclip, r3p_vclip.p1   ; (an odd row enters at .p1:
+            dw r3p_vfree, r3p_vfree.p1   ; the row's own JMP, or the skip)
             dw r3p_patch, r3p_patch
-r3_cvte:    times 2 dw r3p_eclip
-            times 2 dw r3p_efree
+r3_cvte:    dw r3p_eclip, r3p_eclip.p1
+            dw r3p_efree, r3p_efree.p1
             dw r3p_patch, r3p_patch
 %else
 ; the cores' phases (core * 2 + row & 1) and pattern patchers (core)
@@ -4628,8 +4797,17 @@ R3VAR r3_lpat, 4
 R3VAR r3_le, E_SIZE
 R3VAR r3_re, E_SIZE
 R3VAR r3_ord, 2 * RRSC_MAXOBJ
-R3VAR r3_cur, 4 * R3_NSLOT          ; this frame's boxes, by slot (row1 0: none)
-R3VAR r3_prv, 4 * R3_NSLOT          ; ...and last frame's
+R3VAR r3_cur, R3_HSZ                ; this frame's boxes, by slot (row1 0: none),
+R3VAR r3_prv, R3_HSZ                ; and last frame's; each the backdrop's flag
+R3VAR r3_fst, 2                     ; r3_fillbox's row step (a stride; two)
+R3VAR r3_putl, 1                    ; r3_put: ...likewise
+R3VAR r3_pfa, 1                     ; r3_pair: this frame's box interlaced...
+R3VAR r3_pfb, 1                     ; ...last frame's
+R3VAR r3_ubox, 4                    ; r3_pair: the union (r3_fillil: the box)
+R3VAR r3_nil, 2                     ; r3_put: interlaced rectangles kept...
+R3VAR r3_ilr, 8                     ; ...in these (at most two)
+R3VAR r3_nfull, 1                   ; the list's rectangles before them
+R3VAR r3_lsv, 8                     ; r3_laceon: the phase-1 entries' bytes
 R3VAR r3_hfp, 8 * 3 * RRMDL_COUNT
 R3VAR r3_fink, 24                   ; each face's ink this object (0FFh: hidden)
 R3VAR r3_mx0, 62                    ; the vertex multiples: x then y, k * s
@@ -4693,7 +4871,7 @@ R3VAR r3_cvtt, 8                    ; the card's cores (r3_cvtv's shape)...
 R3VAR r3_patv, 4                    ; ...and pattern patchers
 R3VAR r3_vga, 1                     ; a VGA (write mode 3), not an EGA
 R3VAR r3_hown, 2                    ; the page the live history belongs to
-R3VAR r3_kprv, 4 * R3_NSLOT         ; THE OTHER PAGE's history (r3_hswap):
+R3VAR r3_kprv, R3_HSZ               ; THE OTHER PAGE's history (r3_hswap):
 R3VAR r3_kndp, 1                    ; its boxes, dust and lines' pieces, and
 R3VAR r3_kpnln, 1                   ; the buffers they are in
 R3VAR r3_kdkp, 2

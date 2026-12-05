@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 5           ; the spine refuses a module built with another
+RR_ABI          equ 6           ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -27,7 +27,9 @@ RR_ABI          equ 5           ; the spine refuses a module built with another
                                 ; the areas - RRSN_AREA, a planet's night vector
                                 ; a direction, an object of no model a held place; 5:
                                 ; the sound's clock - every period to SERVICE,
-                                ; RRV_S_HUSH, RRSV_SNDPOLL, the sound-due word)
+                                ; RRV_S_HUSH, RRSV_SNDPOLL, the sound-due word; 6:
+                                ; the options - the record at RR_OPT_OFF,
+                                ; RRSV_OPTSET, RRSF_ILACE, RRDR_ILACE)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -160,6 +162,9 @@ RRSC_SIZE       equ RRSC_MOVE + 10
 %endif
 RRSF_EXT        equ 1           ; a producer (FLT, or the host) owns the
                                 ; packet. Clear: R3D's demo writes it itself
+RRSF_ILACE      equ 2           ; the backdrop's discs on EVEN view rows only
+                                ; (REGULUS-SPEC 11.3.1); its box erased and
+                                ; listed so (RRDR_ILACE) but a sun's (its flare)
 RRBD_NONE       equ 0
 RRBD_SUN        equ 1
 RRBD_PLANET     equ 2
@@ -321,6 +326,9 @@ RRGF_VGA        equ 2           ; the card has write mode 3 and a DAC (a VGA;
 RRD_NRECT       equ 0           ; db rectangles in RRD_RECT, 0..RRD_MAXRECT
 RRD_NDUST       equ 1           ; db single bytes in RRD_DUST, 0..RRD_MAXDUST
 RRD_RECT        equ 2           ; RRD_MAXRECT x (db xb, db y, db wb, db h)
+RRDR_ILACE      equ 0x80        ; in a rectangle's wb: INTERLACED - copy its
+                                ; rows y, y + 2, ... (h of them, y even): the
+                                ; backdrop's under RRSF_ILACE (REGULUS-SPEC 8.2)
 RRD_MAXRECT     equ 22          ; R3D: 3 slots x (this frame's, last frame's)
 RRD_DUST        equ RRD_RECT + RRD_MAXRECT * 4      ; RRD_MAXDUST x (db xb, db y)
 RRD_MAXDUST     equ 80          ; R3D: 32 dust this frame + 32 last
@@ -419,7 +427,10 @@ RRSV_SEGAT      equ 19          ; BX = a segment (the card's), CX = paragraphs
                                 ;   none
 RRSV_SNDPOLL    equ 20          ; the sound service point, from a module's long
                                 ;   loop: through RR_SNDPOLL, never bare
-RRSV_COUNT      equ 21
+RRSV_OPTSET     equ 21          ; BX = an option (RRO_*), AL = its value: the
+                                ;   record at RR_OPT_OFF changed, RRO_GEN bumped,
+                                ;   kept for the file at the bracket's exit
+RRSV_COUNT      equ 22
 RRSV_DEFER      equ 0FFFFh      ; RRSV_FWRITE's CF=0 AX: inside a real-mode
                                 ;   bracket on kern_mega - written at its exit
 RRSNI_TONE       equ 1           ; RRSV_SNDINFO: the speaker's tone service
@@ -495,6 +506,22 @@ RRDB_SIZE       equ 64
 RR_SDUE_OFF     equ RR_DBG_OFF + RRDB_SIZE  ; dw right after the block: the
                                 ; rate periods the sound service point has not
                                 ; taken (REGULUS-SPEC 9, 14.2). Modules READ it
+; THE OPTIONS RECORD (REGULUS-SPEC 5.3), right after the sound-due word in the
+; spine's segment (RRC_SDS): the player's choices, read IN PLACE every frame by
+; the module each concerns; changed only through RRSV_OPTSET. COSMETIC: nothing
+; here reaches STATE's simulation block or a recording.
+RR_OPT_OFF      equ RR_SDUE_OFF + 2
+RRO_ILACE       equ 0           ; db 1: the backdrop interlaced (RRSF_ILACE)
+RRO_DUST        equ 1           ; db 0: 16 dust particles, 1: 12
+RRO_SOUND       equ 2           ; db 1: sound on (SND keyed off and silent at 0)
+RRO_MUSIC       equ 3           ; db 1: the songs play
+RRO_NOPT        equ 8           ; the option bytes (4 used, the rest 0: room)
+RRO_GEN         equ 8           ; db bumped by every RRSV_OPTSET
+RRO_DIRTY       equ 9           ; db 1: changed since the file was read/written
+RRO_DEFS        equ 10          ; db 1: no file - the door sets the adapter's
+                                ;   defaults (interlace on Hercules alone)
+RRO_SIZE        equ 12
+RRO_NUSED       equ 4
 %if RRDB_SLOTSEG != RRDB_SEGS + RR_NSEG * 2 || RRDB_SLOTID != RRDB_SLOTSEG + RR_NSLOT * 2 || RRDB_FSXM != RRDB_SLOTID + RR_NSLOT
  %error "rrabi: the debug block's arrays overlap"
 %endif

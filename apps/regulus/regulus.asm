@@ -45,6 +45,12 @@ rr_sdue:                        ; THE SOUND-DUE WORD (REGULUS-SPEC 9, 14.2):
 %if (rr_sdue - $$) != RR_SDUE_OFF ; hook adds, rr_sndpt takes them all, and a
  %error "the sound-due word is at RR_SDUE_OFF" ; module's RR_SNDPOLL reads it
 %endif
+rr_opt:                         ; THE OPTIONS RECORD (rrabi.inc RRO_*,
+    db 0, 0, 1, 1, 0, 0, 0, 0   ; REGULUS-SPEC 5.3): interlace off, 16 dust,
+    db 0, 0, 1, 0               ; sound and music on; no file read yet (DEFS)
+%if (rr_opt - $$) != RR_OPT_OFF || ($ - rr_opt) != RRO_SIZE
+ %error "the options record is RRO_SIZE bytes at RR_OPT_OFF"
+%endif
 
 ; --- the part table's rows (os88parts.inc), in rrabi.inc's order -------------
 RR_ROW_SLOT     equ 0                       ; RR_NSLOT slots...
@@ -79,6 +85,7 @@ rr_entry:
     mov [rr_win], bx
     mov si, rr_menus
     call OSAPI_MENU_SET
+    call rr_oload               ; the options file, once (REGULUS-SPEC 5.3)
     mov byte [rr_dbg + RRDB_FSXM], RRG_NOMODE
     mov bx, [rr_win]
     clc
@@ -226,6 +233,16 @@ rr_fly:
     jnz .r3                     ; else CGA's 320x200, the 2bpp one
     mov byte [rr_r3id], RRM_R3DC
 .r3:
+    cmp byte [rr_opt + RRO_DEFS], 0 ; no options file: the adapter's defaults
+    je .od                      ; (5.3) - backdrops interlaced on Hercules,
+    mov byte [rr_opt + RRO_DEFS], 0 ; whole on the colour cards
+    xor al, al
+    cmp byte [rr_r3id], RRM_R3D
+    jne .o1
+    inc ax
+.o1:
+    mov [rr_opt + RRO_ILACE], al
+.od:
     call rr_sndprobe            ; what sound there is (RRSV_SNDINFO's answer)
     mov word [rr_swseg], 0FFFFh ; no wake word until SND's INIT names one
     call rr_cfill               ; THE MODULE CACHE: the door's only reads
@@ -264,6 +281,7 @@ rr_fly:
     call OSAPI_TOAST
 .out:
     call rr_dwrite              ; a write the bracket could not make
+    call rr_osave               ; the options, when they changed (5.3)
     call rr_fmoff               ; the chip back, whatever the bracket did
     pop es
     pop bp
@@ -1332,10 +1350,83 @@ rr_svtab:
     dw rr_sv_rand, rr_sv_trace, rr_sv_panic, rr_sv_quit, rr_sv_glyphs
     dw rr_sv_sndinfo, rr_sv_fmclaim, rr_fmoff, rr_sv_oplw, rr_sv_sndwake
     dw rr_sv_key, rr_sv_setinp, rr_sv_info, rr_sv_page, rr_sv_segat
-    dw rr_sv_sndpoll
+    dw rr_sv_sndpoll, rr_sv_optset
 %if ($ - rr_svtab) != RRSV_COUNT * 2
  %error "rr_svtab has one entry per RRSV_*"
 %endif
+
+rr_sv_optset:                   ; BL = an option, AL = its value (5.3)
+    mov bx, [bp - 14]           ; (the caller's BX)
+    cmp bx, RRO_NOPT
+    cmc
+    jc .x
+    mov [rr_opt + bx], al
+    inc byte [rr_opt + RRO_GEN]
+    mov word [rr_opt + RRO_DIRTY], 1    ; (DIRTY, and DEFS cleared: a choice)
+.x:
+    ret
+
+; -----------------------------------------------------------------------------
+; THE OPTIONS FILE (REGULUS-SPEC 5.3): SYSTEM\APPDATA\REGULUS.CFG on the
+; instance's own volume (SPEC.md 19.9, apps/os88data.inc - Clear Skies' shape,
+; apps/skies/csset.inc): 'RRO', 1 and the RRO_NOPT option bytes. Read once in
+; the entry proc; written after the bracket returns when RRSV_OPTSET changed
+; one, never inside it (a real-mode bracket on kern_mega has no file write).
+; A file of another size or magic leaves the defaults standing; a value out
+; of range is clamped to 1. UI task only.
+; -----------------------------------------------------------------------------
+RR_OFSZ     equ 4 + RRO_NOPT
+rr_oload:
+    push ds
+    pop es
+    mov si, rr_ofile
+    mov bx, rr_obuf
+    mov cx, RR_OFSZ
+    xor dx, dx
+    call od_read
+    jc .x
+    or dx, dx
+    jnz .x
+    cmp ax, RR_OFSZ
+    jne .x
+    mov si, rr_obuf
+    mov di, rr_omagic
+    mov cx, 4
+    repe cmpsb
+    jne .x
+    mov di, rr_opt
+    mov cx, RRO_NOPT
+.c:
+    lodsb
+    cmp al, 1
+    jbe .s
+    mov al, 1
+.s:
+    stosb
+    loop .c
+    mov byte [rr_opt + RRO_DEFS], 0
+.x:
+    ret
+rr_osave:
+    cmp byte [rr_opt + RRO_DIRTY], 0
+    je .x
+    mov byte [rr_opt + RRO_DIRTY], 0
+    push ds
+    pop es
+    mov si, rr_omagic
+    mov di, rr_obuf
+    movsw
+    movsw
+    mov si, rr_opt
+    mov cx, RRO_NOPT / 2
+    rep movsw
+    mov si, rr_ofile
+    mov bx, rr_obuf
+    mov cx, RR_OFSZ
+    mov di, rr_oip
+    call od_write
+.x:
+    ret
 
 rr_sv_sndpoll:                  ; the service point from a module's long loop
     push bp                     ; (RR_SNDPOLL; REGULUS-SPEC 14.2). Slot S is a
@@ -1674,6 +1765,10 @@ TOASTSTR rr_t_fsx, 'No full screen here'
 TOASTSTR rr_t_dsav, 'Flight saved'
 TOASTSTR rr_t_dbad, 'Flight not saved'
 
+rr_ofile:   db 'REGULUS.CFG', 0 ; the options (rr_oload, rr_osave)
+rr_omagic:  db 'RRO', 1
+rr_oip:     db 0                ; os88data.inc's in-place stamp, REGULUS.CFG
+%include "os88data.inc"
 rr_fsxl:    db FSXL_DRV, DRVC_SOUND, FSXL_END   ; the bracket's list, FM held
 rr_zero:    dw 0                ; the wake word when there is none
 rr_opie:    db RRE_READ, RRE_FIT, RRE_READ, RRE_STREAM  ; by OPI_E_* - 1
@@ -1939,6 +2034,7 @@ RRVAR rr_req, RR_NREQ * 2
 RRVAR rr_fsi, FSI_SIZE
 RRVAR rr_fname, 13
 RRVAR rr_kmap, KEYMAP_BYTES     ; OSAPI_KEY_MAP's answer, a tick at a time
+RRVAR rr_obuf, RR_OFSZ          ; the options file, read or about to be written
     OS88_BSS RR_BSSN
     OS88_IMAGE_END
 %if (OS88_IMAGE_SIZE + OS88_BSS_SIZE) > RR_SPINE_MAX

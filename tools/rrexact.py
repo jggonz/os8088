@@ -140,6 +140,52 @@ def poses():
             out.append(("area %d %s" % (area, (bd or {}).get("kind", "station")), sc))
         st = S.area_packet(8, orient(0.3, 0.1, 0.4))[1]
         out.append(("station alone", {"objects": [None, st], "light": L}))
+        # INTERLACE (REGULUS-SPEC 11.3.1): the backdrop's discs on even rows,
+        # its box erased and listed so (a sun's whole); the ship over it, the
+        # lines through it, the view's edges, and the flag toggled frame to
+        # frame (each box erased as it was drawn)
+        def il(sc):
+            return dict(sc, interlace=True)
+        for k, (r, dx, dy) in enumerate([(-150, -0.1, 0.05), (60, -0.08, 0.02), (-90, -0.12, 0.08)]):
+            sc = R.ship_scene(["gunship", "fighter", "raider"][k], 700 + 400 * k, P[k], 0,
+                              (int(dx * (700 + 400 * k)), int(dy * (700 + 400 * k)) + r // 10))
+            sc["backdrop"] = dict(pl, dir=R.unit((dx, dy, 1)), radius=[520, 900, 300][k])
+            out.append(("IL planet ship %d" % k, il(sc)))
+        sc = R.ship_scene("gunship", 650, P[1], 0, (-60, 30))
+        sc["backdrop"] = dict(pl, dir=R.unit((-0.1, 0.05, 1)))
+        sc["lines"] = lines
+        out.append(("IL planet lines", il(sc)))
+        out.append(("IL planet off", dict(sc, interlace=False)))
+        out.append(("IL planet on", il(sc)))
+        sc2 = R.ship_scene("gunship", 650, P[2], 0, (40, 10))
+        sc2["backdrop"] = dict(pl, dir=R.unit((-0.08, 0.06, 1)))
+        out.append(("IL planet moved", il(sc2)))
+        out.append(("IL planet big", il({"objects": [], "light": L,
+                                          "backdrop": dict(pl, radius=4200, night=[-90, 40])})))
+        for k, (dx, dy) in enumerate([(-0.55, 0.1), (0.55, -0.1), (0.1, -0.33), (-0.1, 0.33), (0.6, 0.4)]):
+            sc = R.ship_scene("fighter", 1500, P[k % len(P)], 0, (int(dx * 1500), int(dy * 1500)))
+            sc["backdrop"] = dict(pl, dir=R.unit((dx, dy, 1)), radius=[520, 900, 300, 1400, 700][k],
+                                  night=[[60, 40], [-70, 50], [0, 100], [-100, 0], [30, -90]][k])
+            out.append(("IL planet edge %d" % k, il(sc)))
+        sc = R.ship_scene("station", 4000, P[4], 0, (-300, 200)); sc["backdrop"] = neb
+        out.append(("IL nebula", il(sc)))
+        sc = R.ship_scene("gunship", 900, P[3], 0, (int(0.12 * 900), int(-0.08 * 900)))
+        sc["backdrop"] = dict(neb, blobs=[dict(b, dir=R.unit((0.12 + 0.04 * j, -0.08 + 0.03 * j, 1)))
+                                          for j, b in enumerate(neb["blobs"][:4])])
+        out.append(("IL nebula ship", il(sc)))
+        sc = R.ship_scene("gunship", 3000, P[1], 0, (-600, 0)); sc["backdrop"] = sun
+        out.append(("IL sun", il(sc)))
+        out.append(("IL sun edge", il({"objects": [], "light": L,
+                                       "backdrop": dict(sun, dir=R.unit((-0.42, 0.3, 1)), radius=120)})))
+        for area, (yw, pt, rl) in [(1, (0.1, 0.05, 0.3)), (3, (-0.15, 0.1, 1.0)), (4, (1.5, -0.1, 0.2))]:
+            bd, st = S.area_packet(area, orient(yw, pt, rl))
+            sc = R.ship_scene("gunship", 650, P[area % len(P)], 0, (60, -20))
+            if bd:
+                sc["backdrop"] = bd
+            if st:
+                sc["objects"].append(st)
+            out.append(("IL area %d %s" % (area, (bd or {}).get("kind", "station")), il(sc)))
+        out.append(("IL gone", il(R.ship_scene("gunship", 650, P[0], 0, (60, -20)))))
         sc = R.ship_scene("fighter", 2000, P[0], 0)
         sc["dust"] = [[0, 0, 0]] * 32; sc["dseed"] = 0
         sc["lines"] = lines[:2]
@@ -172,7 +218,30 @@ with os88ui.boot("build/os8088-360.img", apps=os.environ.get("RRIMG", "build/reg
     prev = None
     state = None
     pages = set()
+    nglass = 0
+    # THE GLASS (1bpp, 2bpp): once VID has presented a frame or two past the
+    # one drawn (the next ones draw nothing: the packet is pinned), the
+    # view on the card is COMPOSE's - VID's dirty-list copy, interlaced
+    # rectangles (8.2) included
+    VSEG, VY, VXB = (0xB000, 16, 17) if adapter == "herc" else (0xB800, 8, 8)
+    def glass(fr_, f0):
+        global nglass
+        p.wait(lambda d: d["frames"] >= f0 + 3, "VID to present", guest=20)
+        m.pause()
+        bad_ = []
+        for y in range(g["h"]):
+            s_ = VY + y
+            off = ((s_ & 3) * 0x2000 + (s_ >> 2) * 90 if adapter == "herc"
+                   else (s_ & 1) * 0x2000 + (s_ >> 1) * 80) + VXB
+            row = bytes(m.read(m.lin(VSEG, off), g["stride"]))
+            if row != bytes(fr_.buf[y * g["stride"]:(y + 1) * g["stride"]]):
+                bad_.append(y)
+        m.run()
+        nglass += bool(bad_)
+        return "  glass %s" % ("OK" if not bad_ else "BAD rows %s" % bad_[:10])
     for i, (name, sc) in enumerate(poses()):
+        if prev is not None and not P16:
+            print("   (scene %d on the glass)%s" % (i - 1, glass(prev, f0)), flush=True)
         if sc.pop("CONT", False) and state is not None:
             sc = dict(sc, dust=state["dust"], dseed=state["dseed"])
         seq = 100 + i
@@ -206,6 +275,7 @@ with os88ui.boot("build/os8088-360.img", apps=os.environ.get("RRIMG", "build/reg
             got = bytes(m.read(m.lin(comp, 0), n))
             want = bytes(fr.buf)
             pix = got[K["RR_COMP_PIX"]:]
+        f0 = p.block()["frames"]
         m.run()
         bad = sum(1 for a, b in zip(pix, want) if a != b)
         lit = sum(1 for b in want if b)
@@ -217,7 +287,10 @@ with os88ui.boot("build/os8088-360.img", apps=os.environ.get("RRIMG", "build/reg
             open("%s/bad_%s_%d.bin" % (OUT, adapter, i), "wb").write(pix)
             json.dump(sc, open("%s/bad_%s_%d.json" % (OUT, adapter, i), "w"))
         RR = K["RRD_RECT"]; RDU = K["RRD_DUST"]
-        gotd = [(dl[RR+4*k], dl[RR+1+4*k], dl[RR+4*k]+dl[RR+2+4*k], dl[RR+1+4*k]+dl[RR+3+4*k]) for k in range(dl[0])]
+        IL = K["RRDR_ILACE"]           # an interlaced rectangle: y even, h rows
+        gotd = [(dl[RR+4*k], dl[RR+1+4*k], dl[RR+4*k]+(dl[RR+2+4*k] & ~IL), dl[RR+1+4*k]+2*dl[RR+3+4*k]-1, 1)
+                if dl[RR+2+4*k] & IL else
+                (dl[RR+4*k], dl[RR+1+4*k], dl[RR+4*k]+dl[RR+2+4*k], dl[RR+1+4*k]+dl[RR+3+4*k]) for k in range(dl[0])]
         gotdots = [(dl[RDU+2*k+1], dl[RDU+2*k]) for k in range(dl[1])]
         if prev is not None and not P16:
             NL = K.get("RRD_NLRECT")
@@ -245,8 +318,11 @@ with os88ui.boot("build/os8088-360.img", apps=os.environ.get("RRIMG", "build/reg
         print(info, flush=True)
         prev = fr
         state = sa
+    if prev is not None and not P16:
+        print("   (scene %d on the glass)%s" % (i, glass(prev, f0)), flush=True)
     wdt, h, data = m.fbuf()
     os88marty.write_png_rgb("%s/exact_%s.png" % (OUT, adapter), wdt, h, data)
     if P16:
         print("pages drawn:", sorted("%04X" % x for x in pages))
-print("EXACT %s: %s" % (adapter, "ALL OK" if nbad == 0 else "%d BAD" % nbad))
+print("EXACT %s: %s%s" % (adapter, "ALL OK" if nbad == 0 else "%d BAD" % nbad,
+                         "" if P16 else "; glass %s" % ("ALL OK" if nglass == 0 else "%d BAD" % nglass)))

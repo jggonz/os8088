@@ -8,7 +8,9 @@
 ;
 ;   TITLE   "REGULUS RUN" drawn large from the kernel's 8x8 glyphs, a ship
 ;           turning (a SCENE packet handed to R3D every frame), PRESS ENTER.
-;           Enter: setup. Esc: quit. ~20 s with no key: the demo
+;           Enter: setup. Esc: quit. ~20 s with no key: the demo. O: the
+;           OPTIONS page (REGULUS-SPEC 15.7), the title's second page
+;   (F1, F2 in FLIGHT and on that page: the graphics options, 5.3)
 ;   SETUP   your ship and the enemy (arrows, Enter), the selected one turning
 ;           in the view and its stats as bars out of rrsim's presets
 ;   FLIGHT  SHL draws nothing: it watches the keys (Esc: setup, F9: save), the
@@ -65,6 +67,8 @@ S_DOWN      equ 50h
 S_LEFT      equ 4Bh
 S_RIGHT     equ 4Dh
 S_F9        equ 43h
+S_F1        equ 3Bh                 ; F1..F8: the graphics options (5.3)
+S_F8        equ 42h
 ; sh_save's answers (AX)
 SV_PEND     equ 0FFFEh              ; a checkpoint is still being worked out
 SV_NONE     equ 0FFFDh              ; nothing recorded
@@ -189,7 +193,8 @@ sh_frame:
 sh_modes:   dw sh_title, sh_setup, sh_flight, sh_result, sh_demo
 
 ; sh_keys - the frame's key, sh_key. A menu takes one a frame; a fight's
-; screen takes every key queued and keeps Esc over F9 over the first other
+; screen takes every key queued and keeps Esc over F9 over an option's F key
+; over the first other
 ; (the held keys' repeats are in the queue too, and mean nothing here)
 sh_keys:
     RR_SVC RRSV_KEY
@@ -204,18 +209,36 @@ sh_keys:
     RR_SVC RRSV_KEY
     or ax, ax
     jz .x
-    cmp byte [sh_key], K_ESC
-    je .all
-    cmp al, K_ESC
-    je .take
-    cmp byte [sh_key + 1], S_F9
-    je .all
-    cmp ah, S_F9
-    jne .all
-.take:
+    mov dx, ax
+    call sh_krank
+    mov ch, cl                      ; CH = this key's rank...
+    mov ax, [sh_key]
+    call sh_krank                   ; ...CL = the kept one's
+    mov ax, dx
+    cmp ch, cl
+    jbe .all
     mov [sh_key], ax
     jmp short .all
 .x:
+    ret
+; sh_krank - AX = a key -> CL = its rank: Esc 3, F9 2, an F key 1, else 0
+sh_krank:
+    mov cl, 3
+    cmp al, K_ESC
+    je .r
+    dec cx
+    cmp ah, S_F9
+    je .r
+    dec cx
+    or al, al
+    jnz .z
+    cmp ah, S_F1
+    jb .z
+    cmp ah, S_F8
+    jbe .r
+.z:
+    xor cl, cl
+.r:
     ret
 
 ; sh_geom - what the drawing needs out of the geometry record
@@ -255,6 +278,8 @@ sh_geom:
 
 ; --- TITLE -------------------------------------------------------------------
 sh_title:
+    cmp byte [sh_cfg], 0            ; (the OPTIONS page is the title's)
+    jne sh_config
     cmp byte [sh_ent], 0
     jne .on
     mov byte [sh_ent], 1
@@ -286,9 +311,16 @@ sh_title:
     mov dx, [sh_now]
     mov [sh_idle], dx
     cmp al, K_ENTER
-    jne .e
+    jne .o
     mov al, RRMO_SETUP
     jmp sh_mode_go
+.o:
+    mov dl, al                      ; O: the options page
+    or dl, 20h
+    cmp dl, 'o'
+    jne .e
+    mov word [sh_ent], 0100h        ; (sh_ent 0, sh_cfg 1: drawn whole)
+    ret
 .e:
     cmp al, K_ESC
     jne .nk
@@ -683,6 +715,7 @@ sh_flight:
     jne .k2
     mov byte [sh_svq], 1
 .k2:
+    call sh_fkey                    ; F1, F2: a graphics option (5.3)
     call sh_notet
     mov es, [rr_ctx + RRC_STATE]
     test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_NEW | RRSNF_LOAD
@@ -876,6 +909,236 @@ sh_demo_go:
     mov [sh_ddone], al
     mov al, RRMO_DEMO
     jmp sh_mode_go
+.x:
+    ret
+
+; --- OPTIONS (REGULUS-SPEC 15.7): the title's second page --------------------
+; O on the title. The options, a line each with its F key: Up and Down the
+; line, Left, Right or Enter its value, an option's F key the same here as in
+; flight; Esc the title again. The view shows the gunship over a planet, so
+; the interlace is seen as it is set.
+sh_config:
+    cmp byte [sh_ent], 0
+    jne .on
+    mov byte [sh_ent], 1
+    call sh_note0
+    call sh_screen
+    call sh_scale1
+    mov bx, [sh_lay]
+    mov ax, [bx + L_HDR]
+    cmp ax, 0FFFFh
+    je .nh
+    push ax
+    mov ax, C_ALT
+    call sh_col
+    pop ax
+    mov si, sh_s_opts
+    call sh_ctext
+.nh:
+    mov ax, C_ALT
+    call sh_col
+    mov si, sh_s_ohint
+    mov bx, [sh_lay]
+    mov ax, [bx + L_CHY]
+    call sh_ctext
+    jmp short .rd
+.on:
+    mov ax, [sh_key]
+    or ax, ax
+    jz .sc
+    cmp al, K_ESC
+    jne .k1
+    mov word [sh_ent], 0            ; the title, drawn whole
+    mov ax, [sh_now]
+    mov [sh_idle], ax
+    ret
+.k1:
+    call sh_fkey
+    jc .rd
+    mov al, [sh_orow]
+    cmp ah, S_UP
+    jne .dn
+    dec al
+    jns .row
+    mov al, SH_NOPT - 1
+    jmp short .row
+.dn:
+    cmp ah, S_DOWN
+    jne .ch
+    inc ax
+    cmp al, SH_NOPT
+    jb .row
+    xor al, al
+.row:
+    mov [sh_orow], al
+    jmp short .rd
+.ch:
+    cmp ah, S_LEFT
+    je .t
+    cmp ah, S_RIGHT
+    je .t
+    cmp al, K_ENTER
+    jne .sc
+.t:
+    mov al, SH_OSZ
+    mul byte [sh_orow]
+    add ax, sh_otab
+    mov si, ax
+    call sh_otog
+.rd:
+    call sh_orows
+.sc:
+    mov al, RRMDL_GUNSHIP
+    call sh_scene
+    mov es, [rr_ctx + RRC_SCENE]    ; ...with a planet behind it, as the
+    mov si, sh_cfgbd                ; areas' (12.6), interlaced or not
+    mov di, RRSC_BD
+    mov cx, SH_BDN
+    cld
+    rep movsb
+    push es
+    mov si, sh_otab                 ; (the first option is the interlace)
+    call sh_oget
+    pop es
+    or al, al
+    jz .x
+    or byte [es:RRSC_FLAGS], RRSF_ILACE
+.x:
+    ret
+
+; sh_orows - the options' lines: "F1 BACKDROP INTERLACE  < ON  >"
+sh_orows:
+    call sh_scale1
+    xor bx, bx
+.l:
+    push bx
+    mov al, SH_OSZ
+    mul bl
+    add ax, sh_otab
+    mov si, ax
+    push ds
+    pop es
+    mov di, sh_tbuf
+    mov ax, '  '                    ; its F key, or none
+    mov cl, [si + 1]
+    or cl, cl
+    jz .nk
+    mov al, 'F'
+    mov ah, cl
+    sub ah, S_F1 - '1'
+.nk:
+    stosw
+    mov al, ' '
+    stosb
+    push si
+    mov si, [si + 2]
+    mov cx, SH_OLAB
+    rep movsb
+    pop si
+    mov ax, '  '
+    cmp bl, [sh_orow]
+    jne .a1
+    mov ax, '< '
+.a1:
+    stosw
+    call sh_oval                    ; DX -> its value's three characters
+    push si
+    mov si, dx
+    push ds
+    pop es
+    movsw
+    movsb
+    pop si
+    mov ax, '  '
+    cmp bl, [sh_orow]
+    jne .a2
+    mov ax, ' >'
+.a2:
+    stosw
+    mov byte [di], 0
+    mov ax, C_TEXT                  ; not selected: white on black
+    cmp bl, [sh_orow]
+    jne .c
+    mov ax, C_HI << 8               ; selected: black on cyan
+.c:
+    call sh_col
+    mov bx, [sh_lay]
+    mov al, [bx + L_CP]
+    pop dx
+    push dx
+    mul dl
+    add ax, [bx + L_C0]
+    mov si, sh_tbuf
+    call sh_ctext
+    pop bx
+    inc bx
+    cmp bx, SH_NOPT
+    jb .l
+    ret
+
+; sh_fkey - AX = a key: an option's F key toggles that option and says so on
+; the NOTE ("INTERLACE ON"). CF=1 it was one
+sh_fkey:
+    or al, al
+    jnz .no
+    or ah, ah
+    jz .no
+    mov si, sh_otab
+    mov cx, SH_NOPT
+.l:
+    cmp ah, [si + 1]
+    je .t
+    add si, SH_OSZ
+    loop .l
+.no:
+    clc
+    ret
+.t:
+    call sh_otog
+    push ds
+    pop es
+    mov di, sh_nbuf
+    push si
+    mov si, [si + 4]
+    call sh_cpy
+    pop si
+    call sh_oval
+    mov si, dx
+    push ds
+    pop es
+    movsw
+    movsb
+    mov byte [di], 0
+    mov si, sh_nbuf
+    call sh_note
+    stc
+    ret
+
+; sh_oget - SI -> an option's row -> AL = its value, out of the spine's
+; record read in place (RRC_SDS: RR_OPT_OFF). Clobbers ES
+sh_oget:
+    push bx
+    mov es, [rr_ctx + RRC_SDS]
+    mov bl, [si]
+    xor bh, bh
+    mov al, [es:RR_OPT_OFF + bx]
+    pop bx
+    ret
+; sh_otog - SI -> an option's row: its value flipped, through the spine
+sh_otog:
+    call sh_oget
+    xor al, 1
+    mov bl, [si]
+    xor bh, bh
+    RR_SVC RRSV_OPTSET
+    ret
+; sh_oval - SI -> an option's row -> DX -> its value's three characters
+sh_oval:
+    call sh_oget
+    mov dx, [si + 6]
+    or al, al
+    jz .x
+    add dx, 3
 .x:
     ret
 
@@ -1794,20 +2057,25 @@ L_RT        equ 30                  ; the fight's time
 L_RM        equ 32                  ; the message line
 L_RH        equ 34                  ; the result's hint
 L_R2        equ 36                  ; setup: the third choice line (the area)
+L_C0        equ 38                  ; options: the first line's y
+L_CP        equ 40                  ; db the lines' pitch
+L_CHY       equ 42                  ; options: the hint
 sh_lcga:                            ; 320x200: below the view, rows 138..199
     dw 146, 0202h, 172, 186
     dw 139, 148, 166, 8, 2, 21, 11, 191, 0FFFFh ; (2 + 17 + 2 + 17 + 2 cells)
     dw 144, 0202h, 166, 176, 188
     dw 157
+    dw 141, 10, 189                 ; (four lines of 30 cells: 40 px margins)
 sh_lherc:                           ; 720x348: rows 226..347
     dw 242, 0304h, 286, 304
     dw 230, 242, 272, 14, 14, 47, 20, 324, 4
     dw 240, 0304h, 282, 298, 318
     dw 254
+    dw 238, 16, 324
 
 sh_s_title: db 'REGULUS RUN', 0
 sh_s_press: db 'PRESS ENTER', 0
-sh_s_esc:   db 'ESC QUITS', 0
+sh_s_esc:   db 'O OPTIONS  ESC QUITS', 0
 sh_s_skirm: db 'SKIRMISH SETUP', 0
 sh_s_shint: db 'ARROWS CHOOSE  ENTER FLY  ESC BACK', 0
 sh_s_rhint: db 'ENTER NEW FIGHT  F9 SAVE FLIGHT', 0
@@ -1834,6 +2102,36 @@ sh_s_fail:  db 'SAVE FAILED E', 0
 sh_s_saved: db 'FLIGHT SAVED ', 0
 sh_s_exit:  db 'SAVED AT EXIT ', 0
 sh_fname:   db 'FLIGHT00.RRC', 0
+; THE OPTIONS (REGULUS-SPEC 15.7): a row each - db the RRO_*, db its F key's
+; scan code (0: none, not a graphics option), dw its line's label (SH_OLAB
+; cells), dw the note's words, dw its two values (three characters each)
+SH_OSZ      equ 8
+SH_OLAB     equ 19
+sh_otab:    db RRO_ILACE, S_F1
+            dw sh_s_o0, sh_s_n0, sh_s_offon
+            db RRO_DUST, S_F1 + 1
+            dw sh_s_o1, sh_s_n1, sh_s_dust
+            db RRO_SOUND, 0
+            dw sh_s_o2, 0, sh_s_offon
+            db RRO_MUSIC, 0
+            dw sh_s_o3, 0, sh_s_offon
+SH_NOPT     equ ($ - sh_otab) / SH_OSZ
+sh_s_o0:    db 'BACKDROP INTERLACE '
+sh_s_o1:    db 'STAR DUST          '
+sh_s_o2:    db 'SOUND              '
+sh_s_o3:    db 'MUSIC              '
+sh_s_n0:    db 'INTERLACE ', 0
+sh_s_n1:    db 'STAR DUST ', 0
+sh_s_offon: db 'OFFON '
+sh_s_dust:  db '16 12 '
+sh_s_opts:  db 'OPTIONS', 0
+sh_s_ohint: db 'ARROWS CHANGE  ESC BACK', 0
+; the options page's planet (the PLANET area's, rrsim.AREAS): the backdrop
+; record from its kind to the blob's ink
+sh_cfgbd:   db RRBD_PLANET, 1, 60, 40, 9 * 8 + 1, 0, 0, 0
+            dw -4687, 1562, 15622, 520
+            db 2 * 8 + 5
+SH_BDN      equ $ - sh_cfgbd
 sh_f01:     db 01h
 sh_f80:     db 80h
 sh_zero:    times SH_BUFN db 0
@@ -1857,6 +2155,8 @@ sh_rrc_end:
 %endmacro
 SV sh_mode, 1
 SV sh_ent, 1
+SV sh_cfg, 1                        ; the title's OPTIONS page (sh_ent + 1)
+SV sh_orow, 1                       ; ...its line
 SV sh_gen, 1
 SV sh_glf, 1
 SV sh_key, 2
@@ -1917,7 +2217,7 @@ SV sh_rp, 2
 SV sh_hold, 1
 SV sh_inw, 2
 SV sh_send, 2
-SV sh_tbuf, 24
+SV sh_tbuf, 32
 SV sh_nbuf, 24
 SV sh_ba, SH_BUFN                   ; the row buffers: ink...
 SV sh_bb, SH_BUFN                   ; ...the second ink

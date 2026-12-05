@@ -33,6 +33,9 @@ The scene (a Python dict; JSON for the CLI)
       "motion": {"move", "yaw", "pitch", "roll"},     # since the last packet
       "dseed": s,                        # the dust generator, 0 = scatter
       "lines": [[x0, y0, x1, y1, mat, shade], ...],    # view pixels
+      "interlace": False,       # RRSF_ILACE: the backdrop's discs on EVEN view
+                                # rows only, a sun's flare whole (REGULUS-SPEC
+                                # 11.3.1); its box listed interlaced, a 5-tuple
     }
 A packet's dust is STATE: R3D draws advance(scene), the scene with its dust
 stepped (and writes the new dust and seed back into the packet).
@@ -48,7 +51,8 @@ Output (Frame)
             hidden page's view, REGULUS-SPEC 8.3), byte for byte
     spans   [(row, x0, x1, colour_or_ink)] every span written, in order
     dirty   [(xbyte0, row0, xbyte1, row1)] byte-aligned rectangles, exclusive
-            ends: the backdrop's and the objects' (dirty_list, at most 6);
+            ends: the backdrop's and the objects' (dirty_list, at most 6) -
+            an INTERLACED box (x0, r0, x1, r1, 1): rows r0, r0 + 2 .. r1 - 1;
             `ldirty` the lines' pieces (line_dirty, at most 128); plus `dots`:
             [(row, xbyte)], this frame's dust then last frame's
 """
@@ -101,6 +105,8 @@ class Frame:
         self.rects = []
         self.dots = []
         self.raw = None          # selfcheck: every unclamped span, when a list
+        self.lace = False        # INTERLACE (draw_backdrop under the packet's
+                                 # flag): a span on an odd view row is not drawn
         self.ppb = {"1bpp": 8, "2bpp": 4, "planar16": 8}[self.fmt]   # pixels a card byte
         self._box = None
 
@@ -129,7 +135,7 @@ class Frame:
     # -- the span write: the core of all three raster cores --
     def span(self, row, x0, x1, ink):
         """Fill [x0, x1) of view row `row` with `ink` (an ink index), clamped."""
-        if row < 0 or row >= self.h:
+        if row < 0 or row >= self.h or (self.lace and row & 1):
             return
         if x0 < 0:
             x0 = 0
@@ -520,8 +526,10 @@ def draw_sun(fr, d, g):
     if dg:
         cxp, cyp, rx, ry = dg
         ink = T.ink(_mat(d["mat"]), 7)
+        lace, fr.lace = fr.lace, False      # the flare is never interlaced
         line(fr, cxp - 2 * rx, cyp, cxp + 2 * rx - 1, cyp, ink)        # the flare
         line(fr, cxp, cyp - 2 * ry, cxp, cyp + 2 * ry - 1, ink)
+        fr.lace = lace
 
 
 def planet_sun_vertex(n, nx, ny):
@@ -583,8 +591,23 @@ def backdrop_box(bd, g):
     return px_box(g, *b) if b else None
 
 
-def draw_backdrop(fr, bd, g):
+def draw_backdrop(fr, bd, g, lace=False):
+    """lace: INTERLACED (REGULUS-SPEC 11.3.1, the packet's RRSF_ILACE) - every
+    disc's polygon spans on EVEN view rows only; a sun's flare whole."""
+    fr.lace = lace
     {"sun": draw_sun, "planet": draw_planet, "nebula": draw_nebula}[bd["kind"]](fr, bd, g)
+    fr.lace = False
+
+
+def lace_box(r):
+    """An interlaced box (x0, r0, x1, r1) as the list holds it: its EVEN rows
+    - (x0, r0e, x1, r0e + 2n - 1, 1), r0e the first even row, n of them (VID
+    copies rows r0e, r0e + 2, ...); None when it holds no even row."""
+    r0e = r[1] + (r[1] & 1)
+    n = (r[3] - r0e + 1) // 2
+    if n <= 0:
+        return None
+    return (r[0], r0e, r[2], r0e + 2 * n - 1, 1)
 
 
 # =====================================================================
@@ -849,21 +872,34 @@ def _inside(p, r):
     return r[0] <= p[0] and p[2] <= r[2] and r[1] <= p[1] and p[3] <= r[3]
 
 
-def _pair(a, b):
+def _pair(a, b, la=False, lb=False):
     """This frame's box and last frame's: their union when both exist and
-    touch, else this frame's then last frame's."""
+    touch, else this frame's then last frame's. la, lb: each was drawn
+    INTERLACED (the backdrop's slot alone); a union is interlaced only when
+    both were, and an interlaced box is listed by lace_box."""
     if a and b and _touch(a, b):
-        return [(min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3]))]
-    return [r for r in (a, b) if r]
+        u = (min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3]))
+        return [r for r in [lace_box(u) if la and lb else u] if r]
+    out = []
+    for r, lc in ((a, la), (b, lb)):
+        if r:
+            r = lace_box(r) if lc else r
+            if r:
+                out.append(r)
+    return out
 
 
-def dirty_list(cur, prev):
+def dirty_list(cur, prev, lace=False, place=False):
     """Slot by slot (backdrop, object 0, object 1): _pair of this frame's box
-    and last frame's. At most 6 rectangles (rrabi RRD_RECT)."""
+    and last frame's. At most 6 rectangles (rrabi RRD_RECT). lace / place:
+    this frame's / last frame's backdrop box was interlaced (a 5-tuple),
+    listed after every other rectangle."""
     out = []
     for s in range(3):
-        out += _pair(cur[s], prev[s] if prev else None)
-    return out
+        out += _pair(cur[s], prev[s] if prev else None, lace and s == 0, place and s == 0)
+    # the interlaced ones LAST (R3D keeps them aside: a line's piece is
+    # tested against the others alone)
+    return [r for r in out if len(r) == 4] + [r for r in out if len(r) == 5]
 
 
 def line_dirty(cur, prev):
@@ -901,6 +937,7 @@ def render(scene, adapter, prev=None):
             objs.append((o["range"], t))
     objs.sort(key=lambda p: -p[0])           # farther first (stable)
     bd = scene.get("backdrop")
+    lace = bool(scene.get("interlace")) and bool(bd)
     if bd:
         slots[0] = backdrop_box(bd, g)
     lines = scene.get("lines", [])[:8]
@@ -917,7 +954,7 @@ def render(scene, adapter, prev=None):
         fr.dot(x, y, T.ink(T.MAT["dust"], d[2]))
     # 2. backdrop, then meshes far to near
     if bd:
-        draw_backdrop(fr, bd, g)
+        draw_backdrop(fr, bd, g, lace)
     for _, t in objs:
         draw_mesh(fr, t)
     # 3. lines
@@ -926,9 +963,13 @@ def render(scene, adapter, prev=None):
         line(fr, x0, y0, x1, y1, T.ink(_mat(m), s))
     fr.slots = slots
     fr.lpieces = lpieces
-    fr.dirty = dirty_list(slots, prev.slots if prev else None)
+    # the box is interlaced - erased and copied on its even rows - but a
+    # sun's, whose flare runs through every row
+    fr.bdlace = lace and bd["kind"] != "sun"
+    fr.dirty = dirty_list(slots, prev.slots if prev else None, fr.bdlace,
+                          prev.bdlace if prev else False)
     fr.ldirty = [p for p in line_dirty(lpieces, prev.lpieces if prev else None)
-                 if not any(_inside(p, r) for r in fr.dirty)]
+                 if not any(_inside(p, r) for r in fr.dirty if len(r) == 4)]
     fr.dustdots = list(fr.dots)
     fr.dots = fr.dots + (prev.dustdots if prev else [])
     return fr
@@ -1040,6 +1081,8 @@ def pack_scene(scene, flags=1, seq=0):
     K = abi_equs()
     b = bytearray(K["RRSC_SIZE"])
     objs = scene.get("objects", [])[:K["RRSC_MAXOBJ"]]
+    if scene.get("interlace"):
+        flags |= K["RRSF_ILACE"]
     b[K["RRSC_FLAGS"]] = flags
     b[K["RRSC_NOBJ"]] = len(objs)
     struct.pack_into("<H", b, K["RRSC_SEQ"], seq & 0xFFFF)
@@ -1087,7 +1130,8 @@ def unpack_scene(b):
     """RRSC_SIZE bytes -> (scene dict, flags, seq, drawn). Inks come back as
     (material id, shade) pairs, which render() takes as well as names."""
     K = abi_equs()
-    sc = {"light": list(struct.unpack_from("<3h", b, K["RRSC_LIGHT"])), "objects": []}
+    sc = {"light": list(struct.unpack_from("<3h", b, K["RRSC_LIGHT"])), "objects": [],
+          "interlace": bool(b[K["RRSC_FLAGS"]] & K["RRSF_ILACE"])}
     for i in range(min(b[K["RRSC_NOBJ"]], K["RRSC_MAXOBJ"])):
         p = K["RRSC_OBJ"] + i * K["RRSO_SIZE"]
         bs = struct.unpack_from("<9h", b, p + K["RRSO_BASIS"])
@@ -1395,6 +1439,36 @@ def selfcheck():
             ph = step // 50
             sc["motion"] = [{"move": 60}, {"move": -60}, {"yaw": 900}, {"pitch": -700, "roll": 300},
                             {"move": 200, "yaw": -2500, "roll": -4000}, {}][ph]
+    # 8. INTERLACE (REGULUS-SPEC 11.3.1): a disc's pixels on even rows alone,
+    #    exactly the whole disc's even rows; a sun's flare whole and its box
+    #    not interlaced; the listed box holds every pixel the backdrop drew
+    for ad, g in T.ADAPTERS.items():
+        for kind in ("planet", "nebula", "sun"):
+            bd = {"kind": "planet", "dir": unit((-0.1, 0.05, 1)), "radius": 900, "mat": "steel",
+                  "night": [50, -30], "nightmat": "night", "nightshade": 1}
+            if kind == "nebula":
+                bd = {"kind": "nebula", "blobs": [{"dir": unit((0.1 * k, -0.04 * k, 1)),
+                                                   "radius": 300 + 80 * k, "mat": "violet", "shade": k}
+                                                  for k in range(4)]}
+            elif kind == "sun":
+                bd = {"kind": "sun", "dir": unit((0.1, -0.1, 1)), "radius": 260, "mat": "sun", "shade": 6}
+            a = render({"backdrop": bd}, g)
+            b = render({"backdrop": bd, "interlace": True}, g)
+            for y in range(g["h"]):
+                rb = [b.pixel(x, y) for x in range(g["w"])]
+                if y & 1 == 0 and kind != "sun":
+                    assert rb == [a.pixel(x, y) for x in range(g["w"])], (ad, kind, y)
+                elif kind != "sun":
+                    assert not any(rb), (ad, kind, y)
+            r = b.dirty[0]
+            if kind == "sun":
+                assert b.dirty == a.dirty and len(r) == 4, (ad, b.dirty)
+                continue
+            assert len(r) == 5 and r[1] % 2 == 0 and (r[3] - r[1]) % 2 == 1, (ad, kind, r)
+            for y in range(g["h"]):
+                for x in range(g["w"]):
+                    if b.pixel(x, y):
+                        assert r[0] * b.ppb <= x < r[2] * b.ppb and r[1] <= y < r[3], (ad, kind, x, y)
     print("rrrender: selfcheck ok (%d model renders, %d boxes proved, %d clamp-free, "
           "%d line/disc boxes, %.1fs)" % (n, nb, nc, nl, time.time() - t0))
 
