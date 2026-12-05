@@ -14,7 +14,7 @@ for the game yet.
 
 What is NOT pinned yet, and is reserved for the agents that own it: the
 interiors of TABLES and MODELS (SCENE is section 11, STATE and the input word
-section 12), the recording format's file side, and Regulus-16's values.
+section 12) and Regulus-16's values. The recording's file is tools/rrsim.py's .RRC (section 15.4).
 
 ---
 
@@ -33,7 +33,7 @@ section 12), the recording format's file side, and Regulus-16's values.
 
 The modules so far: `rrvid.asm` (VID, slot V), `rr3d.asm` (R3D, slot W2:
 section 11), `rrflt.asm` (FLT, slot W1: section 12), `rrsnd.asm` (SND, slot
-S: section 14) and one throwaway, `rrstub.asm` (a stub in slot X1), deleted
+S: section 14), `rrshl.asm` (SHL, slot M1: section 15) and one throwaway, `rrstub.asm` (a stub in slot X1), deleted
 when DBG lands.
 
 ## 2. Memory: slots and budgets
@@ -238,9 +238,17 @@ flags.** A service never calls a module.
 | 12 | `RRSV_FMREL` | - | every channel off, the chip given back |
 | 13 | `RRSV_OPLW` | DS:SI = CX `{register, value}` pairs | ONE `SNDV_OPLW`; AX = pairs written, CF=1 AX = `SNDE_*` |
 | 14 | `RRSV_SNDWAKE` | BL = an `RRSEG_*` (0FFh none), DI = an offset | slot S's wake word (section 14.2) |
+| 15 | `RRSV_KEY` | - | AX = the oldest key queued for the mode module (int 16h's AX), 0 none (section 15.1) |
+| 16 | `RRSV_SETINP` | BX = an input word | every later TICK stage of this tick receives it (the demo, 15.3) |
 
 Files resolve in the folder the game was started from. Files and the tone
-are refused inside a real-mode bracket on kern_mega (section 6).
+are refused inside a real-mode bracket on kern_mega (section 6), except that
+`RRSV_FWRITE` there answers CF=0 with AX = `RRSV_DEFER` (0FFFFh): the
+request is kept - its bytes stay in the slot or shared segment they are in -
+and the spine writes it after `OSAPI_FSX_RUN` returns, with a toast. One is
+kept; a second replaces it. The spine knows the case without a kernel call:
+CS and DS were two selectors at the door (the kernel runs protected) and are
+one paragraph inside the bracket.
 
 ## 6. The bracket, the loop, and kern_mega
 
@@ -284,10 +292,15 @@ frame:
 
 A **mode** is a row of the spine's mode table: an occupant per slot (0 =
 leave the slot as it is), a list of TICK stages and a list of FRAME stages,
-each stage a (slot, verb) pair. Wave 0 has one row: VID in V, FLT in W1, R3D in W2, SND in S; stages `W1.TICK` / `W1.FRAME`, `W2.DRAW`, `V.PRESENT`, `V.HUD`, and between any two of them SND's `SERVICE` when a sound tick is owed (section 14.2).
+each stage a (slot, verb) pair, and a flag byte (`rr_modeflg`). The rows are
+section 15's five (`RRMO_*` in `rrabi.inc`); between any two stages SND's
+`SERVICE` runs when a sound tick is owed (section 14.2).
 
-The BIOS key ring carries the spine's two keys: **Esc** leaves, **M** loads
-or unloads slot X1's stub. The HELD keys are sampled once a FRAME with
+The BIOS key ring: in a mode with `RRMF_KEYS` (all five) and slot M1
+occupied, the spine DRAINS it every frame into a queue of 8 for
+`RRSV_KEY` (the rest dropped), Esc included - what a key does is the mode
+module's. Otherwise it carries the spine's two keys: **Esc** leaves, **M**
+loads or unloads slot X1's stub. The HELD keys are sampled once a FRAME with
 `OSAPI_KEY_MAP` into the input word every `TICK` of that frame receives
 (section 12.1): a frame's catch-up ticks run back to back, so a sample each
 would read the same keys and cost a kernel call apiece.
@@ -309,15 +322,17 @@ and what is not yet verified:
   real-mode table). The load fails cleanly: `RRE_READ` in the debug block,
   the slot left empty, the game running. **So for now every module a flight
   needs is loaded at the door**, on every kernel, and that is the rule a
-  mode's row is written to. On kern_big, and in kern_mega's protected-mode
+  mode's row is written to: every row names VID, FLT, R3D, SHL and SND, the
+  door's mode (the title) loads all five into slots the launch claim already
+  holds (186KB, unchanged), and no mode change reads the disk. On kern_big, and in kern_mega's protected-mode
   bracket, a load inside the bracket works and is what the M key exercises.
 - **The route to loads inside a real-mode bracket** (not built): the module
   cache of the overall plan's 4.3 filled at the door, expanded by a decoder
   the spine carries as source (`kernel/lz.inc`), so a load is no kernel call
   at all. A cache miss can then be read with `OSAPI_FILE_READ_SEQ` by
   naming `REGULUS.O88` in the bracket's `FSXL_` list.
-- **Also refused in a real-mode bracket**: `RRSV_FREAD`, `RRSV_FWRITE` (a
-  recording is buffered and written after the bracket), `RRSV_TONE`
+- **Also refused in a real-mode bracket**: `RRSV_FREAD`, `RRSV_FWRITE` (the
+  spine keeps the write and makes it after the bracket: section 5.2), `RRSV_TONE`
   (`OSAPI_SND_TONE` is not in the real-mode table), and `RRSV_FMCLAIM` and
   `RRSV_FMREL` (`OSAPI_SND_FM` is not either). **What works there is the FM
   chip**, decided with SND (section 14.6): the claim is taken at the door,
@@ -616,11 +631,13 @@ by the tick, one loop that moves each bolt and then tests its hit.)
 | offset | what |
 |---|---|
 | 0 `RRST_SIM` | rrsim's state block (276 bytes at `RR_SIMVER` 3; room for 512) |
-| 512 `RRST_SCEN` | the scenario INIT sets up: db player ship, db enemy ship (0 fighter, 1 gunship, 2 raider), dw seed, db `RRSNF_SET`. Clear (a zeroed STATE): fighter v fighter, seed 1 |
+| 512 `RRST_SCEN` | the scenario INIT sets up: db player ship, db enemy ship (0 fighter, 1 gunship, 2 raider), dw seed, db `RRSNF_SET`. Clear (a zeroed STATE): fighter v fighter, seed 1. `RRSNF_NEW`: FLT's next TICK sets it up afresh and ticks nothing; `RRSNF_LOAD`: the same, then the block is the one at `RRST_RSTART` (15.3) |
 | 520 `RRST_CKTICK`, 522 `RRST_CKCRC`, 524 `RRST_CKN` | the checkpoint: every 256 ticks the sim's tick and rrsim's `checksum()` of the block, and a count. FLT copies the block at the tick and works the CRC out 16 bytes a tick, so the three change 18 ticks later |
 | 526 `RRST_FIGHTS` | fights begun since INIT |
 | 528 `RRST_RESTART` | ticks until a finished fight restarts (109, ~3 s): the same ships, the generator's next seed |
-| 544 `RRST_REC` | the input ring: dw records, db `RRSRF_FULL`, db player, db enemy, dw the seed `new_state` was given, dw ticks, then up to 1,024 records of (db hold 1..255, dw input word) from the fight's first tick. `rrsim.py ring DUMP` replays it |
+| 544 `RRST_REC` | the input ring: dw records, db flags (`RRSRF_FULL`, `RRSRF_MID`), db player, db enemy, dw the seed `new_state` was given, dw ticks, dw `RRSR_T0` (the sim's tick at the segment's start), dw `RRSR_NCK` (checkpoints in `RRST_RCK`), then up to 1,024 records of (db hold 1..255, dw input word) from the segment's first tick. `rrsim.py ring DUMP` replays a ring from a fight's start |
+| 3648 `RRST_RSTART` | the segment's START STATE: the block at `RRSR_T0` (section 15.4) |
+| 4160 `RRST_RCK` | 128 x dw: the CRC of the block after 256 n ticks of the segment, n = 1.. |
 | 7168 `RRST_PRIV` | FLT's scratch, to the segment's end |
 
 A host that wants exact ticks sends `RRMB_HOST` 1, pokes `RRST_SCEN`,
@@ -881,8 +898,9 @@ out (`EV_E_JUMP`), an explosion (`EV_E_DEAD`/`EV_P_DEAD`); the LOW-SHIELD
 ALARM (shield under a quarter, or rrsim's `EV_ALARM`, every 1.5 s) and the
 TARGET LOCK (SCENE's object 0 inside |x|, |y| < z/8 of the crosshair, kept to
 z/4) are looked at every 6th simulation tick. A finished fight's frozen
-events are heard once. Mode 0 (flight) plays the combat song; the title song
-waits for a title mode.
+events are heard once. The song follows the mode (`sn_msong`): the title,
+setup and the result play the title song (on the speaker too: their
+`RRMF_SPKMUS`), flight and the demo the combat song.
 
 On the chip a patch is written only where it differs from what the channel
 holds, and every A0h, B0h and level is shadowed, so nothing is written
@@ -955,3 +973,119 @@ Nothing here has run on kern_mega yet. Designed: in protected mode every
 sound service is legal (SPEC.md 53.7); in a real-mode bracket the FM chip
 works (section 6.3) and the speaker does not, because `OSAPI_SND_TONE` is
 not in the real-mode table.
+
+## 15. The shell (SHL, slot M1), the modes and the black box
+
+`apps/regulus/rrshl.asm`: the title, Skirmish setup, the result, the attract
+demo and the save. It draws nothing inside the 3D view and calls no other
+module: it hands R3D a SCENE packet, FLT a scenario, VID a note, and the
+spine mode requests.
+
+### 15.1 The modes
+
+| row | `RRMO_*` | TICK stages | FRAME stages | flags |
+|---|---|---|---|---|
+| 0 | `TITLE` | - | `M1.FRAME`, `W2.DRAW`, `V.PRESENT` | `SPKMUS`, `KEYS` |
+| 1 | `SETUP` | - | the same | `SPKMUS`, `KEYS` |
+| 2 | `FLIGHT` | `W1.TICK` | `W1.FRAME`, `W2.DRAW`, `V.PRESENT`, `M1.FRAME`, `V.HUD` | `KEYS`, `VSET` |
+| 3 | `RESULT` | - | `M1.FRAME` | `SPKMUS`, `KEYS` |
+| 4 | `DEMO` | `M1.TICK`, `W1.TICK` | as `FLIGHT` | `KEYS`, `VSET` |
+
+`RRMF_VSET`: entered inside the bracket, the mode set is made afresh
+(`rr_video`: VID's `PICK` and `SETUP`), so VID's cockpit art and its caches
+start true after a shell screen. The door enters `TITLE`.
+
+| in | key | goes to |
+|---|---|---|
+| `TITLE` | Enter / Esc / 20 s (728 ticks) with no key | `SETUP` / quits / `DEMO` |
+| `SETUP` | Up, Down: the row; Left, Right: its ship; Enter / Esc | -, -, `FLIGHT` / `TITLE` |
+| `FLIGHT` | Esc / F9; the fight's result, 55 ticks on and every checkpoint worked out | `SETUP` / the save / `RESULT` |
+| `RESULT` | Enter or Esc / F9 | `SETUP` / the save |
+| `DEMO` | any key; the recording's end, 72 ticks on | `TITLE` |
+
+Enter in `SETUP` writes `RRST_SCEN` (the two ships, a seed off the tick
+counter, `RRSNF_SET | RRSNF_NEW`) and asks for `FLIGHT`: FLT's next tick sets
+the fight up. SHL learns the mode from the debug block's `RRDB_MODE` through
+`RRC_SDS`, as SND does; a mode it has not seen (or a geometry generation it
+has not seen) is a screen drawn whole. In `FLIGHT` and `DEMO` it drains the
+key queue each frame (Esc over F9 over the first other): a held key's
+repeats are in it too.
+
+### 15.2 The screens
+
+Drawn straight onto the card round the view, never inside it, opaque: a
+shell screen is entered by blacking everything round the view and drawing a
+one-pixel frame outside it, then its text; afterwards only what changes is
+drawn (the blinking PRESS ENTER, a choice line and the stats, the message
+line). Text is the kernel's 8x8 glyphs (`RRSV_GLYPHS`, at INIT), scaled
+whole pixels across and down (the title 2x2 on 200 lines, 4x3 on Hercules'
+348); a row of a glyph line is built as a 1bpp mask and put as cells - a
+byte on 1bpp, two on CGA through a pixel loop - with an ink, a second ink
+and a paper. VID's planar stub is taken as 1bpp with one bank (the kernel's
+map mask writes all four planes: white). The layout is a table by screen
+height (`sh_lcga`, `sh_lherc`).
+
+The SCENE in `TITLE` and `SETUP`: `RRSF_EXT`, one object 270 hu
+(`SH_DIST`) ahead, level 0, yaw by the tick counter (a turn in 512 ticks)
+and a fixed tilt of 14/256 turn that shows its back, no backdrop, no lines,
+16 dust drifting forward 3 hu a packet. The title shows the three ships in
+turn (512 ticks each); `SETUP` the selected row's. Its bars come from
+rrsim's presets (`rrsim.inc`'s `fs_pship*`, `fs_eship*`): speed
+(`speed_max`, of 3,800), turn (the duty's bits << (5 - `turn_k`), of 26),
+shield and hull (of 280), guns (the two mounts' `dmg` x 256 / `cool`, of
+360).
+
+### 15.3 The attract demo
+
+`tests/regulus/fighter-gunship-s7.rrc` rides inside SHL's image. Its start
+state goes to `RRST_RSTART` and `RRSNF_LOAD` is set; FLT's next tick takes it,
+and from the tick after SHL's `TICK` hands each record's input to
+`RRSV_SETINP`, checkpoints skipped. At the stream's end SHL works out the
+block's CRC against the file's final one and leaves `600Dh` (agrees) or
+`BAD0h` in `RRDB_TRACE`. VID's message slot says DEMO - PRESS A KEY (15.5).
+
+### 15.4 The black box
+
+FLT records every tick's input into `RRST_REC` (12.3). For a save the ring
+is a SEGMENT: a start state (`RRST_RSTART`), the sim's tick it was taken at
+(`RRSR_T0`, always a multiple of 256) and the checkpoint CRCs since
+(`RRST_RCK`, appended as FLT's spread checkpoint finishes: index =
+(`SC_cktick` - `RRSR_T0`) >> 8). FLT takes the start state at a new fight;
+when the ring fills (1,024 records, or 128 checkpoints) it stops recording,
+and at the next tick that is a multiple of 256 it takes a FRESH segment there
+(`RRSRF_MID`): the last segment is what a save keeps (overall plan 6.2).
+
+F9 (`FLIGHT`, `RESULT`) writes `FLIGHTnn.RRC`, nn the first free 00..99 (a
+`RRSV_FREAD` that answers `FERR_NOENT`; the first is found at INIT, at the
+door), in the folder the game was started from, in `tools/rrsim.py`'s .RRC
+format: the head, the segment's start state, the ring's records cut at
+every 256th tick with a checkpoint after each, the final CRC. The final CRC
+is the block's own when every checkpoint is in; in `FLIGHT` a save with one
+still being worked out (18 ticks) waits a frame; a full ring, or `RESULT`,
+writes up to the last checkpoint and takes its CRC as the final one. The file
+is built in SHL's bss (at most ~4.3KB) and written by one `RRSV_FWRITE`
+(SPEC.md 53.7: a UI-task write inside the bracket). Inside a real-mode
+bracket on kern_mega the write is the spine's to make at the exit (5.2). The
+cockpit's message slot (`FLIGHT`) or the result's message line says FLIGHT
+SAVED nn, SAVED AT EXIT nn, NOTHING TO SAVE, NO FREE NAME or SAVE FAILED Enn.
+
+Checked: a save mid-fight and one from the result, on the Hercules, CGA and
+VGA twins under MartyPC, read off the guest's B: (`tools/os88flush.py`) and
+replayed by `rrsim.py play` to the guest's own block CRC. Not yet run: the
+ring filling (a fight of more than 1,024 input changes), and kern_mega.
+
+### 15.5 The NOTE
+
+`RRSI_NOTE` (SCENE, right after the instrument block): db a serial, db 0,
+`RRSI_NOTEN` (20) characters, NUL-padded. While the serial is not zero
+VID's message slot shows the text over every message it derives (13.1); a
+new serial redraws it. SHL clears it after 110 ticks and at every mode
+change.
+
+### 15.6 What it costs
+
+SHL is 5,938 bytes of image and 5,616 of bss (47% of M1). A shell frame is
+SHL's packet (four multiplies), R3D's draw of one ship and VID's present;
+the screens are drawn at a mode change (the clear round the view is ~16KB of
+card on CGA, ~30KB on Hercules) and otherwise a few cells at a time. Not
+measured on the cycle counter yet.

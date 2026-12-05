@@ -23686,7 +23686,7 @@ wireballtest: wireballdisk $(IMG)
 #> [Applications] regulus :: REGULUS.O88, Regulus Run's spine and modules, with the module budget table (docs/REGULUS-SPEC.md)
 #> [Applications] regulusdisk :: its own floppies, regulus{,720,120,360}.img
 .PHONY: regulus regulusdisk
-RRMODS := rrvid rr3d rrstub rrflt rrsnd
+RRMODS := rrvid rr3d rrstub rrflt rrsnd rrshl
 RRMODBINS := $(RRMODS:%=$(BUILD)/%.bin)
 # R3D's tables and models are GENERATED into $(RRGEN) (never committed):
 # tools/rrtables.py and tools/rrmodel.py are normative and the module copies
@@ -23717,6 +23717,10 @@ RRMUSIC := $(addprefix apps/regulus/music/,sfx.rrs title.rrs combat.rrs)
 $(BUILD)/rrsnd.bin: $(RRGEN)/rrsnd.inc $(RRGEN)/rrsimeq.inc
 $(RRGEN)/rrsnd.inc: $(RRMUSIC) tools/rrsong.py | $(BUILD)
 	python3 tools/rrsong.py emit $(RRGEN) $(RRMUSIC)
+# SHL (REGULUS-SPEC 15): the ship presets for its stat bars (rrsim.inc) and
+# the attract demo, a shipped recording carried inside its image
+RRDEMO := tests/regulus/fighter-gunship-s7.rrc
+$(BUILD)/rrshl.bin: $(RRGEN)/rrsim.inc $(RRDEMO)
 $(RRGEN)/rrsimeq.inc: $(RRGEN)/rrsim.inc
 	grep -E '^[A-Za-z_0-9]+ equ ' $< > $@
 $(RRGEN)/rrtables.inc: tools/rrtables.py | $(BUILD)

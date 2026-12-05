@@ -296,6 +296,16 @@ fl_setup:
     mov [es:RRST_REC + RRSR_PLAYER], ax
     mov ax, [fl_sseed]
     mov [es:RRST_REC + RRSR_SEED], ax
+fl_snap:                            ; the segment's START STATE: the block as
+    push ds                         ; it is now (REGULUS-SPEC 12.3, 15.4).
+    push es                         ; ES = STATE
+    pop ds
+    xor si, si
+    mov di, RRST_RSTART
+    mov cx, (FSIM_SIZE + 1) / 2
+    cld
+    rep movsw
+    pop ds
     ret
 
 ; =============================================================================
@@ -306,6 +316,8 @@ fl_tick:
     pop es                          ; ES = ours: ATAB, the CRC table
     mov ds, [rr_ctx + RRC_STATE]
     mov dx, ax
+    test byte [RRST_SCEN + RRSN_FLAGS], RRSNF_NEW | RRSNF_LOAD
+    jnz .scen                       ; the mode module asked for a new fight
     cmp byte [FS_result], 0
     je .go
     dec byte [RRST_RESTART]
@@ -317,6 +329,48 @@ fl_tick:
     pop ds
     pop es
     call fl_setup
+    jmp fl_ok
+.scen:                              ; RRSNF_NEW: this tick sets the scenario
+    mov al, [RRST_SCEN + RRSN_FLAGS] ; up (as INIT does) and ticks nothing;
+    and byte [RRST_SCEN + RRSN_FLAGS], ~(RRSNF_NEW | RRSNF_LOAD) & 0xFF
+    test al, RRSNF_LOAD             ; RRSNF_LOAD: the same, and then the block
+    jz .new                         ; is the recording's start the mode module
+    push es                         ; left at RRST_RSTART - parked in the
+    push ds                         ; checkpoint's buffer while fl_setup runs
+    pop es
+    mov si, RRST_RSTART
+    mov di, SC_ckbuf
+    mov cx, (FSIM_SIZE + 1) / 2
+    cld
+    rep movsw
+    pop es
+.new:
+    pushf
+    push ds
+    push es
+    pop ds
+    pop es
+    mov ax, [es:RRST_SCEN + RRSN_PLAYER]
+    mov dx, [es:RRST_SCEN + RRSN_SEED]
+    call fl_setup
+    popf
+    jz .sx
+    push ds
+    push es
+    pop ds
+    mov si, SC_ckbuf                ; the recording's start: the block...
+    xor di, di
+    mov cx, (FSIM_SIZE + 1) / 2
+    rep movsw
+    mov si, SC_ckbuf                ; ...and the segment's start state
+    mov di, RRST_RSTART
+    mov cx, (FSIM_SIZE + 1) / 2
+    rep movsw
+    mov ax, [FS_tick]
+    mov [RRST_REC + RRSR_T0], ax
+    or byte [RRST_REC + RRSR_FLAGS], RRSRF_MID
+    pop ds
+.sx:
     jmp fl_ok
 .go:
     call fl_rec
@@ -366,13 +420,45 @@ fl_tick:
     mov ax, [SC_cktick]
     mov [RRST_CKTICK], ax
     inc word [RRST_CKN]
+    sub ax, [RRST_REC + RRSR_T0]    ; THE BLACK BOX's list: the CRC after
+    mov bl, ah                      ; 256 n ticks of the segment, n = this
+    xor bh, bh                      ; copy's tick less the segment's start,
+    or bx, bx                       ; >> 8 (0: the copy that closed the last
+    jz .x                           ; segment, not this one's)
+    cmp bx, RRCK_MAX
+    jbe .ckl
+    or byte [RRST_REC + RRSR_FLAGS], RRSRF_FULL ; the list is full: a fresh
+    jmp short .x                    ; segment at the next 256 (fl_rec)
+.ckl:
+    mov [RRST_REC + RRSR_NCK], bx
+    shl bx, 1
+    mov [RRST_RCK - 2 + bx], dx
 .x:
     jmp fl_ok
 
 ; fl_rec - DX = the tick's input word into the ring: (hold, input) records
 fl_rec:
     test byte [RRST_REC + RRSR_FLAGS], RRSRF_FULL
-    jnz .x
+    jz .rec
+    test byte [FS_tick], 255        ; FULL: nothing is recorded until the
+    jnz .x                          ; sim's tick is a multiple of 256, and
+    push es                         ; there a FRESH SEGMENT begins - the block
+    push ds                         ; as it stands is its start state, so the
+    pop es                          ; checkpoints still fall every 256 ticks
+    xor si, si                      ; (overall plan 6.2: the last segment is
+    mov di, RRST_RSTART             ; what a save keeps)
+    mov cx, (FSIM_SIZE + 1) / 2
+    cld
+    rep movsw
+    pop es
+    xor ax, ax
+    mov [RRST_REC + RRSR_N], ax
+    mov [RRST_REC + RRSR_TICKS], ax
+    mov [RRST_REC + RRSR_NCK], ax
+    mov ax, [FS_tick]
+    mov [RRST_REC + RRSR_T0], ax
+    mov byte [RRST_REC + RRSR_FLAGS], RRSRF_MID
+.rec:
     mov bx, [RRST_REC + RRSR_N]
     mov si, bx
     shl si, 1

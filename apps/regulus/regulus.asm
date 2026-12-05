@@ -179,6 +179,12 @@ rr_fly:
     mov [rr_scs], ax            ; (rr_main asks again: a real-mode bracket's
     mov ax, ds                  ; copy of this region is somewhere else)
     mov [rr_sds], ax
+    mov bx, cs                  ; CS and DS two selectors at the door: the
+    sub ax, bx                  ; kernel runs protected (kern_mega), so a
+    jz .dr                      ; real-mode bracket will refuse a file write
+    mov al, 1                   ; (rr_sv_fwrite defers it to the exit)
+.dr:
+    mov [rr_dpm], al
     mov byte [rr_dbg + RRDB_ERR], 0
     mov byte [rr_geom + RRG_MODE], RRG_NOMODE
     call rr_segs
@@ -224,6 +230,7 @@ rr_fly:
     xor cx, cx
     call OSAPI_TOAST
 .out:
+    call rr_dwrite              ; a write the bracket could not make
     call rr_fmoff               ; the chip back, whatever the bracket did
     pop es
     pop bp
@@ -271,6 +278,7 @@ rr_main:
     mov [rr_ssleep], ax
     mov [rr_sskip], ax
     mov [rr_inp], ax
+    mov [rr_kn], al
     mov [rr_quit], al
     mov [rr_nreq], al
     mov [rr_cross], al
@@ -470,11 +478,26 @@ rr_input:
     jmp short .k
 .kd:
     mov [rr_inp], dx
+.ring:
     mov ah, 1
     int 16h
     jz .x
     xor ah, ah
     int 16h
+    mov bl, [rr_dbg + RRDB_MODE]
+    xor bh, bh                  ; a mode that takes the keys (RRMF_KEYS) gets
+    test byte [rr_modeflg + bx], RRMF_KEYS  ; every one, Esc included, from
+    jz .esc                     ; RRSV_KEY - while its module is home. The
+    cmp byte [rr_slnv + RRS_M1 * 2 + 1], 0  ; ring is DRAINED into a queue
+    je .esc                     ; of RR_NKEY a frame, the rest dropped: a
+    mov bl, [rr_kn]             ; held key's repeats must not fill the BIOS
+    cmp bl, RR_NKEY             ; ring and lose the next key pressed
+    jae .ring
+    inc byte [rr_kn]
+    shl bx, 1
+    mov [rr_kq + bx], ax
+    jmp short .ring
+.esc:
     cmp al, 27                  ; Esc leaves (SPEC.md 53.7, 11.2.1)
     jne .m
     mov byte [rr_quit], 1
@@ -727,6 +750,18 @@ rr_setmode:
     jnc .l
     ret
 .ok:
+    mov bl, [rr_dbg + RRDB_MODE]
+    xor bh, bh                  ; a mode that draws its own screen whole (VID's
+    test byte [rr_modeflg + bx], RRMF_VSET  ; cockpit) after one that drew
+    jz .ok2                     ; something else: the video mode set afresh,
+    test byte [rr_dbg + RRDB_FLAGS], RRDF_BRACKET  ; inside the bracket (the
+    jz .ok2                     ; door's first mode is set by rr_main)
+    call rr_video
+    jnc .ok2
+    mov byte [rr_quit], 1
+    mov al, RRE_VIDEO
+    ret
+.ok2:
     clc
     ret
 .bad:
@@ -1021,6 +1056,7 @@ rr_svtab:
     dw rr_sv_fread, rr_sv_fwrite, rr_sv_modreq, rr_sv_modereq, rr_sv_tone
     dw rr_sv_rand, rr_sv_trace, rr_sv_panic, rr_sv_quit, rr_sv_glyphs
     dw rr_sv_sndinfo, rr_sv_fmclaim, rr_fmoff, rr_sv_oplw, rr_sv_sndwake
+    dw rr_sv_key, rr_sv_setinp
 %if ($ - rr_svtab) != RRSV_COUNT * 2
  %error "rr_svtab has one entry per RRSV_*"
 %endif
@@ -1046,9 +1082,85 @@ rr_sv_fread:
     call rr_sv_name
     call OSAPI_FILE_READ        ; DX:AX = bytes read; CF=1 AX = FERR_*
     ret
-rr_sv_fwrite:
-    call rr_sv_name
+rr_sv_fwrite:                   ; inside a REAL-MODE bracket on kern_mega the
+    call rr_sv_name             ; kernel has no file write (REGULUS-SPEC 6.3):
+    cmp byte [rr_dpm], 0        ; the request is kept - its bytes stay where
+    je .now                     ; they are, in a slot or a shared segment -
+    test byte [rr_dbg + RRDB_FLAGS], RRDF_BRACKET  ; and written when the
+    jz .now                     ; bracket returns (rr_dwrite). One is kept:
+    test byte [rr_dbg + RRDB_FLAGS], RRDF_PM       ; a second replaces it
+    jnz .now
+    mov ax, es
+    xor di, di
+.f:
+    cmp ax, [rr_segd + di]
+    je .got
+    inc di
+    inc di
+    cmp di, RR_NWORD * 2
+    jb .f
+    mov ax, FERR_NAME           ; not one of our segments
+    stc
+    ret
+.got:
+    mov [rr_dfidx], di
+    mov [rr_dfoff], bx
+    mov [rr_dfcnt], cx
+    push ds
+    pop es
+    mov di, rr_dfname
+    mov cx, 13
+    rep movsb
+    mov byte [rr_dfon], 1
+    mov ax, RRSV_DEFER
+    clc
+    ret
+.now:
     call OSAPI_FILE_WRITE
+    ret
+
+; rr_dwrite - after the bracket: the write rr_sv_fwrite kept, through the
+; segment word as it is now (the selector again), and a toast either way
+rr_dwrite:
+    cmp byte [rr_dfon], 0
+    je .x
+    mov byte [rr_dfon], 0
+    mov bx, [rr_dfidx]
+    mov es, [rr_segd + bx]
+    mov bx, [rr_dfoff]
+    mov cx, [rr_dfcnt]
+    xor dx, dx
+    mov si, rr_dfname
+    call OSAPI_FILE_WRITE
+    mov si, rr_t_dsav
+    jnc .say
+    mov si, rr_t_dbad
+.say:
+    push ds
+    pop es
+    xor cx, cx
+    call OSAPI_TOAST
+.x:
+    ret
+rr_sv_key:                      ; the oldest key rr_input queued for the
+    xor ax, ax                  ; mode module, 0 none
+    cmp [rr_kn], al
+    je .x
+    dec byte [rr_kn]
+    mov ax, [rr_kq]
+    push ds
+    pop es
+    mov si, rr_kq + 2
+    mov di, rr_kq
+    mov cx, RR_NKEY - 1
+    rep movsw
+.x:
+    clc
+    ret
+rr_sv_setinp:                   ; BX = the input word for the rest of the tick
+    mov ax, [bp - 14]
+    mov [rr_inp], ax
+    clc
     ret
 rr_sv_modereq:
     mov ah, 2
@@ -1231,10 +1343,10 @@ rr_title:   db 'Regulus Run', 0
 RR_TXTW     equ 26
 RR_TXTN     equ 4
 rr_help:
-    db 'Regulus Run - Wave 0      ', 0
+    db 'Regulus Run               ', 0
     db 'Enter, or Game - Fly      ', 0
-    db 'In flight: Esc returns    ', 0
-    db 'M swaps the X1 module     ', 0
+    db 'Esc at the title returns  ', 0
+    db 'F9 saves a flight (.RRC)  ', 0
 rr_about_t:
     db 'Regulus Run               ', 0
     db 'A space combat game for   ', 0
@@ -1247,6 +1359,8 @@ rr_about_t:
 TOASTSTR rr_t_small, 'Needs kern_big or mega'
 TOASTSTR rr_t_mod, 'A game module failed'
 TOASTSTR rr_t_fsx, 'No full screen here'
+TOASTSTR rr_t_dsav, 'Flight saved'
+TOASTSTR rr_t_dbad, 'Flight not saved'
 
 rr_fsxl:    db FSXL_DRV, DRVC_SOUND, FSXL_END   ; the bracket's list, FM held
 rr_zero:    dw 0                ; the wake word when there is none
@@ -1263,6 +1377,7 @@ rr_mdir:
     db RRM_TX1, RRS_X1, RR_ROW_MOD + 2
     db RRM_FLT, RRS_W1, RR_ROW_MOD + 3
     db RRM_SND, RRS_S,  RR_ROW_MOD + 4
+    db RRM_SHL, RRS_M1, RR_ROW_MOD + 5
     db 0
 
 ; THE HELD KEYS: db a make scancode, dw its bit in the input word (RRIN_*)
@@ -1293,20 +1408,61 @@ rr_keys:
     dw RRIN_NEXT                ; Tab
     db 0
 
-; THE MODE TABLE: a row is RR_NSLOT occupants (0 = leave the slot as it is),
-; the TICK stages and the FRAME stages, each a list of (slot, verb) ended by
-; 0FFh. A stage whose slot is empty costs a compare.
-RR_NMODE    equ 1
-rr_modetab: dw rr_mode0
-RRMF_SPKMUS equ 1               ; a mode's flag: the speaker may play music
-rr_modeflg: db 0                ; (RRSV_SNDINFO's RRSNI_SPKMUS), by mode row
-rr_mode0:                       ; flight: the simulation, the renderer, VID,
-    db RRM_VID, RRM_FLT, RRM_R3D, 0, RRM_SND, 0, 0  ; sound
+; THE MODE TABLE (REGULUS-SPEC 15): a row is RR_NSLOT occupants (0 = leave
+; the slot as it is), the TICK stages and the FRAME stages, each a list of
+; (slot, verb) ended by 0FFh. A stage whose slot is empty costs a compare.
+; EVERY ROW NAMES EVERY MODULE A FLIGHT NEEDS, so the door's mode (the title)
+; loads them all and no mode change reads the disk: a real-mode bracket on
+; kern_mega refuses a load (6.3). Rows are RRMO_* (rrabi.inc).
+rr_modetab: dw rr_mtitle, rr_msetup, rr_mflight, rr_mresult, rr_mdemo
+%if ($ - rr_modetab) != RR_NMODE * 2
+ %error "rr_modetab: one row per RRMO_*"
+%endif
+RRMF_SPKMUS equ 1               ; the speaker may play music (RRSNI_SPKMUS)
+RRMF_KEYS   equ 2               ; the keys, Esc too, go to M1 (RRSV_KEY)
+RRMF_VSET   equ 4               ; entered inside the bracket: the video mode
+                                ; is set afresh and VID draws its cockpit
+rr_modeflg:                     ; by mode row
+    db RRMF_SPKMUS | RRMF_KEYS  ; title
+    db RRMF_SPKMUS | RRMF_KEYS  ; setup
+    db RRMF_KEYS | RRMF_VSET    ; flight
+    db RRMF_SPKMUS | RRMF_KEYS  ; result
+    db RRMF_KEYS | RRMF_VSET    ; the demo
+%macro RR_ALL 0                 ; the occupants: everything, in every row
+    db RRM_VID, RRM_FLT, RRM_R3D, RRM_SHL, RRM_SND, 0, 0
+%endmacro
+rr_mtitle:                      ; the title and the setup: SHL hands R3D a
+rr_msetup:                      ; ship to turn and draws its own screen
+    RR_ALL
+    db 0FFh
+    db RRS_M1, RRV_M_FRAME
+    db RRS_W2, RRV_W2_DRAW
+    db RRS_V, RRV_V_PRESENT
+    db 0FFh
+rr_mflight:                     ; the fight: the simulation, the renderer,
+    RR_ALL                      ; VID and its cockpit; SHL watches the keys,
+    db RRS_W1, RRV_W1_TICK      ; the result and the black box
+    db 0FFh
+    db RRS_W1, RRV_W1_FRAME
+    db RRS_W2, RRV_W2_DRAW
+    db RRS_V, RRV_V_PRESENT
+    db RRS_M1, RRV_M_FRAME
+    db RRS_V, RRV_V_HUD
+    db 0FFh
+rr_mresult:                     ; the result: the view frozen, SHL's text
+    RR_ALL
+    db 0FFh
+    db RRS_M1, RRV_M_FRAME
+    db 0FFh
+rr_mdemo:                       ; the attract demo: a fight whose inputs SHL
+    RR_ALL                      ; plays from a recording (RRSV_SETINP)
+    db RRS_M1, RRV_M_TICK
     db RRS_W1, RRV_W1_TICK
     db 0FFh
     db RRS_W1, RRV_W1_FRAME
     db RRS_W2, RRV_W2_DRAW
     db RRS_V, RRV_V_PRESENT
+    db RRS_M1, RRV_M_FRAME
     db RRS_V, RRV_V_HUD
     db 0FFh
 
@@ -1329,7 +1485,7 @@ rr_rlist_bank:
 ; THE PART TABLE (SPEC.md 20.12). The carve is the slots and the shared
 ; segments - all scratch, so launch reads no part at all and a refusal costs
 ; no disk - and every module is a lazy row the spine reads for itself.
-    OS88_PARTS_BEGIN RR_ROW_MOD + 5
+    OS88_PARTS_BEGIN RR_ROW_MOD + 6
       OS88_PART OP_SEG, OP_ZERO, RRS_V_KB           ; 0  slot V
       OS88_PART OP_SEG, OP_ZERO, RRS_W1_KB          ; 1  slot W1
       OS88_PART OP_SEG, OP_ZERO, RRS_W2_KB          ; 2  slot W2
@@ -1347,6 +1503,7 @@ rr_rlist_bank:
       OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 14 build/rrstub.bin
       OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 15 build/rrflt.bin
       OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 16 build/rrsnd.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 17 build/rrshl.bin
     OS88_PARTS_END
 
 ; --- bss: the parts standard's words first, ours after them ------------------
@@ -1356,6 +1513,7 @@ rr_rlist_bank:
  %assign RR_BSSN RR_BSSN + (%2)
 %endmacro
 RR_NREQ     equ 4
+RR_NKEY     equ 8               ; keys a frame may queue for the mode module
 RR_SNDCAP   equ 8               ; sound ticks rr_sndpt may owe; more are dropped
 RRVAR rr_win, 2
 RRVAR rr_abon, 1
@@ -1371,7 +1529,15 @@ RRVAR rr_swoff, 2               ;   segment (0FFFFh none), the word's offset
 RRVAR rr_wptr, 4                ; ...and as a far pointer (rr_wakeptr)
 RRVAR rr_sndf, 1                ; RRSNI_*: what sound there is, and the claim
 RRVAR rr_fmkind, 1              ; SND_OPL2 / SND_OPL3
-RRVAR rr_inp, 2                 ; the tick's input word (0 in Wave 0)
+RRVAR rr_inp, 2                 ; the tick's input word
+RRVAR rr_kn, 1                  ; keys queued for the mode module (RRSV_KEY)
+RRVAR rr_kq, RR_NKEY * 2
+RRVAR rr_dpm, 1                 ; the door ran protected (kern_mega)
+RRVAR rr_dfon, 1                ; a write kept for the bracket's exit...
+RRVAR rr_dfidx, 2               ; ...rr_segd's offset of its segment word
+RRVAR rr_dfoff, 2
+RRVAR rr_dfcnt, 2
+RRVAR rr_dfname, 13
 RRVAR rr_scs, 2                 ; our own code and data segments, as we run
 RRVAR rr_sds, 2
 RRVAR rr_segd, RR_NWORD * 2     ; data segments: the slots, then the shared
