@@ -21227,6 +21227,10 @@ entire screen and reports "covered" to everyone beneath it.
   under the held lock). A hidden window reserves the display and its full
   geometry without painting. The loader's normal show performs the first
   paint after registering the instance. Re-entering with the same window is CF=0 no-op.
+  **AL=2 (`FS_FPG`) enters the same way and lends the bar's top-right cell
+  to the file widget** (§12.8.11): a window that leaves that cell blank lets
+  the progress bar show over it, where every other fullscreen window
+  refuses it. The AL an entry passed is kept in `[wm_fsfpg]` (byte, .bss).
 - **Exit** (AL=0, BX = win ptr): `[wm_fs]` zero → CF=0 no-op. `[wm_fs]`
   non-zero and ≠ BX → **CF=1, nothing changes** — the screen is somebody
   else's and is not yours to put down. Else restore the saved geometry into
@@ -31009,6 +31013,39 @@ calls it needs Wire level 7 (§92.2). The adoption survey, site by site, is
 docs/plans/FS-OP-ADOPTION.md, and the cost is
 docs/reports/TOAST-QUEUE-OP-PROGRESS-COST-2026-10-31.md: kern_big pays
 §12.8.8 and §12.8.9 together at about 240 bytes, kern_small 6.
+
+#### 12.8.11 A fullscreen window can LEND the widget its cell
+
+`fpg_arm` refuses under a visible fullscreen window (`wm_fs_vis`): the bar is
+not on the glass, the pixels are the app's, and nothing would take the
+widget away again — `menu_draw_bar` draws nothing there (§11.2). That was
+right for a game and wrong for INSTALL, whose whole fullscreen face exists to
+be watched through a copy of minutes: the main-line rework that made it
+fullscreen (§117.11.2) took away the one thing that said *how far*, and put
+an animated "Copying" in its place, which says only *still going*.
+
+So a fullscreen window can **opt in**: `OSAPI_FULLSCREEN` with AL = 2
+(`FS_FPG`) enters exactly as AL = 1 does and records the 2 in
+`[wm_fsfpg]`. The window promises to keep the widget's cell blank — the
+`FPG_W` pixels left of `[vid_clk_hx]`, rows 0 to `MBAR_H` - 2, in the bar's
+ground — and the kernel then treats that cell as the bar's:
+
+- **`fpg_arm`** refuses under a fullscreen window only when `[wm_fsfpg]` is
+  not `FS_FPG`;
+- **`fpg_show`** paints the widget itself: `menu_draw_bar` returned without
+  drawing, so the overdraw arm that would otherwise have put it back never
+  ran, and `[menu_bovr]` (which is 1 under any fullscreen window) is not
+  allowed to say it did;
+- **the teardown** fills the bed back with the bar's ground (`thm_bg`) where
+  it would have handed the cells to `menu_draw_bar`, which has no bar to give
+  them to.
+
+Stepping, parking (§12.8.9), the toast's precedence (§12.8.7) and the
+cursor's debt (§12.8.4) are unchanged: they draw through `fpg_bare` and know
+nothing of what is under the cell. An older kernel reads AL = 2 as AL = 1 —
+the window is fullscreen and the widget is refused — so a package asks for
+the lend unconditionally. Cost: about 36 bytes of `.text` and one of `.bss`
+on each kernel.
 
 ### 12.9 The bar is one composition, and only what changed is drawn
 
@@ -241822,11 +241859,25 @@ The fullscreen sheet spans the live viewport. The left rail shows the
 physical-aspect-correct illustration and the current installation stage.
 The work area groups the page heading, available choices and contextual
 help. The bottom actions and their hit rectangles track the live bounds.
-The package embeds the os8088 wordmark and uses the active 8×8 glyphs to
-compose one opaque proportional band per enlarged line. Heading/body heights
-are 12/8 pixels on CGA, 16/12 on Hercules and EGA, and 24/16 on VGA and
-VESA. Driver names, detection and startup settings share column stops. The 200-line
+The title strip names the product as plain text, `os8088 Setup` in one
+opaque 8×8 run (no wordmark bitmap: four aspect cuts of it were 616 bytes for
+six letters). The page heading is the active 8×8 glyphs at exactly 2×2, on
+their fixed 16-pixel cells, composed in package RAM and put down as one
+opaque band (`setup-type.inc`); body text, choices and the copy log are the
+native 8×8 grid on every display. CGA's 200 lines keep an 8×8 heading too, as
+does a heading wider than the work pane - a fallback, never a smaller scale.
+(The first fullscreen face scaled body text 1.5× wide and headings 2× wide by
+up to 3× tall, from glyphs trimmed to their ink: 805 bytes, and the
+fractional, non-square scales are what made it look rough. At 2×2 the body
+cannot fit - the 432-pixel pane of a 640-wide screen holds 27 cells, and 56
+of the installer's 134 lines are longer.) Driver names, detection and
+startup settings share the fixed font's column stops. The 200-line
 layout keeps the complete page, help and actions on-screen.
+
+The rail lists the stages the run can reach: Source, Destination, Review,
+Copy and Finish, with Drivers between Destination and Review only when a
+`SETUP` boot offers that page (§117.11.3) - so never in the standard
+edition, which leaves the label out at build time (§117.11.6).
 
 The illustration has separate 4:3 CRT cuts for CGA (640×200), Hercules
 (720×348) and EGA (640×350), and square-pixel cuts for VGA and VESA.
@@ -241840,7 +241891,11 @@ cut on square-pixel VESA displays.
 N/P select a row, B goes back, and Enter takes the default action. Cursor
 keys also work when the OS passes them to the application. T or a click
 cycles a driver choice. Escape activates Cancel, Close or Skip as shown.
-Copy-log callbacks advance the activity indicator during real transfers.
+The title strip carries only `os8088 Setup` at its left: the edition and
+build sit at the footer's right, and the rest of the strip is the file
+widget's, lent with `OSAPI_FULLSCREEN` AL = `FS_FPG` (§12.8.11) - so a copy
+shows the bar's real progress where the desktop shows it, in place of the
+animated *Copying* the first fullscreen face drew there.
 
 #### 117.11.3 Driver selection
 
@@ -241923,6 +241978,37 @@ exclusions. It merges the selected disk at the installed volume's root.
 A later disk can replace a same-name application file. The verb returns
 HDG_DONE on success or HDG_FAIL with a caption for Retry or Skip. It never
 formats a disk or writes boot records.
+
+#### 117.11.6 Two editions: standard and Setup
+
+INSTALL is assembled twice from one source. The **standard edition** is the
+`INSTALL.O88` in the root of every system disk (§117.6) and of an installed
+hard disk's source; the **Setup edition**, built with `-DIN_SETUP_ED`, is the
+one in the root of the Setup floppies (`$(SETUPIMGS)`, `$(MEGASETUPIMGS)`)
+and therefore of the Setup USB and CD images, which take their root from
+those floppies (§117.11.4). The Makefile names the edition per target with
+`SYSINSTFOR` and `MEGAINSTFOR`, beside `SETUPARG`; the builds are
+`build/setupinst/install.o88` and `build/megak/apps/setupinst/install.o88`.
+
+The Setup edition carries what only the `SETUP` boot reaches: the Drivers
+page and its verbs (§117.11.3, `drivers.inc`), the release disk library
+(§117.11.5, `library.inc`), the media and Wire pages, the Ethernet probe,
+the fixed-source paths of §117.11.4 and the `SETUP.ART` loader and rail
+art (`setup-media.inc`). The standard edition carries none of it and reads
+a `SETUP` argument as no argument; both share the fullscreen face (§117.11.2)
+and the ordinary wizard. A standard INSTALL is never started with `SETUP`:
+the link that passes it (`AUTOSTRT/OSSETUP.LNK`) is on the Setup disks alone.
+
+An install from a Setup disk copies that disk's root, so the installed volume
+carries the Setup edition; started from the hard disk it has no `SETUP`
+argument and runs the ordinary upgrade flow, so the extra bytes cost an
+installed machine nothing but disk space. Measured at the split
+(2026-12-05, kern_big, LZB-packed): standard 8,197 bytes on disk, Setup
+11,273 - the standard edition was 11,689 before it, and 6,478 before §117.11.
+After the 2×2 heading replaced the proportional scaler (§117.11.2), the
+same day: standard 7,711, Setup 10,760; on kern_mega 8,814 and 12,282. With
+the *Copying* animation gone for the lent widget (§12.8.11): standard 7,615,
+Setup 10,636; on kern_mega 8,694 and 12,150.
 
 ## 118. SYSCHECK — System Check, the installed system's health (`apps/syscheck/`)
 

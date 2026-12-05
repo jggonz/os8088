@@ -319,7 +319,27 @@ own column positions. The default button and the selected choice retain
 visible outlines in monochrome. [CGA](setup/shots/cga.png) ·
 [EGA](setup/shots/ega-drivers.png) · [VESA](setup/shots/vesa.png)
 
-The package carries the desktop wordmark in four physical-aspect cuts.
+The package carried the desktop wordmark in four physical-aspect cuts
+(616 bytes); a size pass on 2026-12-05 replaced it with the plain text
+`os8088 Setup` and split the Setup-only pages into an edition of their own
+(SPEC.md 117.11.6). The same pass replaced the proportional scaler: its
+1.5× body and up-to-3×-tall headings looked rough on the glass and cost 805
+bytes. Headings are now the glyphs at exactly 2×2 on fixed cells, and body
+text is the native 8×8 grid, because at 2×2 a 640-wide screen's work pane
+holds 27 cells and 56 of the installer's 134 lines are longer (SPEC.md
+117.11.2). The standard rail also lost its Drivers stage, which only a
+`SETUP` boot reaches.
+
+The fullscreen face had also hidden the file-progress bar: `fpg_arm`
+refuses under any fullscreen window, and the face drew an animated
+*Copying . . .* instead, which says the machine is busy but not how far it
+has got. `OSAPI_FULLSCREEN` gained AL = 2 (`FS_FPG`, SPEC.md 12.8.11): the
+window lends the widget the top-right of its strip and keeps it blank, and
+the kernel paints the widget there and blanks it again at teardown - 37
+resident bytes on kern_big and kern_small. INSTALL moved its edition line
+to the footer, dropped the four *Copying* frames, and the `install` row now
+asserts the bar on the CGA framebuffer during the copy; entering with AL = 1
+turns it red (the widget never arms).
 ImageGen supplied the color floppy illustration. The host converter fits
 it to each display, maps it to seven hardware palette entries, and keeps the
 one-bit illustration for CGA and Hercules. Only the selected floppy tile

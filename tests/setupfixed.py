@@ -23,6 +23,7 @@ sys.path.insert(0, "tools")
 import instdeep
 import instwiz
 import os88build
+instwiz.SYM = instwiz.symmap(setup=True)   # the Setup disks' edition (117.11.6)
 from os88flush import vhd_volume
 import os88qemuapi
 import os88ui
