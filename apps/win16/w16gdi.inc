@@ -991,6 +991,12 @@ w16_pal16:
     db 128,128,128, 0,0,255,     0,255,0,     0,255,255
     db 255,0,0,     255,0,255,   255,255,0,   255,255,255
 
+%ifdef W16_TRACE                   ; kern_mega's TRACE build is APP_MAX_SIZE's
+%ifdef PKG_MEGA                    ;   tightest: it leaves out the packed-display
+%define W16_NOPK                   ;   decode (the 229 bytes SPEC.md 120.19 added
+%endif                             ;   to the image: w16_pk565, w16_pk16, w16_pkrow)
+%endif                             ;   and reads such a screen as no colour (SPEC.md 124.17.4)
+%ifndef W16_NOPK
 ; The sixteen as the VESA driver's DAC holds them (vx_dac16, 6-bit guns) and
 ; as an RGB565 pixel carries them, each gun's top FIVE bits: w16_pkget's
 ; table (SPEC.md 120.19). In os8088's order, red, green, blue
@@ -1014,6 +1020,7 @@ w16_pk565:
     W16PK 63,21,63
     W16PK 63,63,21
     W16PK 63,63,63
+%endif
 
 ; =============================================================================
 ; The display, and what Windows 3.0 answered on it
@@ -2885,6 +2892,7 @@ w16_cliprect:
     stc
     ret
 
+%ifndef W16_NOPK
 ; w16_pk16 - AX = an RGB565 pixel: AL = the nearest of w16_pk565's sixteen
 ; (SPEC.md 120.19). An image routine: w16_pkrow calls it. Keeps every other register
 w16_pk16:
@@ -2999,3 +3007,7 @@ w16_pkrow:
     pop bx
     pop ax
     ret
+%else
+w16_pkrow:                     ; (the trace build: nothing decoded)
+    ret
+%endif
