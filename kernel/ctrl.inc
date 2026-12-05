@@ -8846,13 +8846,11 @@ cp_drv_on:
                                 ; persists the intent: put the disk in and
     call cdl_load               ; the next boot picks it up
 %ifdef VID_EXT
- %ifndef KERN_MEGA              ; (kern_mega keeps its restart: SPEC.md 120.14.4)
     jc cp_drv_ans
     cmp bx, vesa_row            ; VESA.DRV IS ATTACHED NOW, NOT AT THE NEXT
-    jne cp_drv_ans              ; BOOT (SPEC.md 120.14): the row stops at
-    call cp_vx_attach           ; drv_check, so nothing else would
- %endif
-%endif
+    jne cp_drv_ans              ; BOOT (SPEC.md 120.14; kern_mega's arm is
+    call cp_vx_attach           ; 120.21): the row stops at drv_check, so
+%endif                          ; nothing else would
 cp_drv_ans:
     mov byte [bx+DRVR_ANS], 1   ; a click is an ANSWER, on or off: from here
                                 ; the file keeps this row's want and no sniff
@@ -8923,9 +8921,174 @@ cp_vx_attach:
     pop cx
     pop ax
     ret
+%else
+; -----------------------------------------------------------------------------
+; cp_vx_attach - kern_mega's arm, in PROTECTED MODE (SPEC.md 120.21)
+; in/out: as kern_big's above. The image was loaded LOW (drv_hi skips
+;      vesa_row) and is moved above 1MB here once it is armed
+;
+; ATTACH is the one call that needs real mode - its int 10h hops onto the
+; image's own stack and it reads the BIOS's mode list through a real-mode far
+; pointer - so it goes down through the reflection of a BIOS service, which
+; already keeps the whole machine across the trip (mega_svc: the masks, the
+; ROM's ticks, the 286's reset, DS and ES as segments and back): IVT 18h,
+; which nothing raises while the system runs, is pointed for one `int 18h` at
+; cpm_tr copied into a conventional claim, and the trampoline far-calls the
+; image's dispatcher with the segment mega_svc made of its selector. INIT,
+; VXV_PM and the hook are protected mode's, as the boot's mega_vxpm does them.
+; -----------------------------------------------------------------------------
+cp_vx_attach:
+    push ax
+    push cx
+    push dx
+    push si
+    push di                     ; the page's pane origin, which cp_drv_click
+    push bp                     ; reads after the tick
+    push es
+    mov ax, [bx+DRVR_SEG]
+    call MEGA_SEL_CODE:mega_selbasef ; DX:AX = the image's base, which real
+    cmp dx, 0x10                ; mode must reach (mega_s2segc's FFFFh would
+    jae .refuse                 ; send the trampoline nowhere)
+    mov ax, 1
+    push bx
+    mov bx, MEM_K_DRV           ; (no mem_hitag tag: conventional)
+    call COLD_SEG:mmf_mem_claim ; DX = the claim's data selector
+    pop bx
+    jc .refuse
+    push dx                     ; ...for its free
+    mov ax, cs
+    call MEGA_SEL_CODE:mega_cs2dsf ; AX = this image's DATA half
+    push ds
+    mov ds, ax
+    mov es, dx
+    xor di, di
+    mov si, cpm_tr
+    mov cx, cpm_tr_end - cpm_tr
+    cld
+    rep movsb                   ; the trampoline, into the claim
+    pop ds
+    xchg ax, dx                 ; AX = the claim
+    call MEGA_SEL_CODE:mega_selbasef ; DX:AX = its base, below 1MB
+    mov cl, 4
+    shr ax, cl
+    mov cl, 12
+    shl dx, cl
+    or ax, dx                   ; AX = its paragraph
+    MEGA_SEG0 es
+    push word [es:0x18*4]       ; IVT 18h banked...
+    push word [es:0x18*4+2]
+    mov word [es:0x18*4], 0     ; ...and on the trampoline
+    mov [es:0x18*4+2], ax
+    mov bp, [bx+DRVR_ENT]
+    mov cl, [drv_cfg+CFG_VE]
+    mov ax, (VX_ABI_VER << 8) | DRVV_ATTACH
+    push ds
+    push ds
+    pop es                      ; ES = KDATA: KERNEL_SEG down there
+    mov ds, [bx+DRVR_SEG]       ; DS = the image: its segment down there
+    int 0x18                    ; ATTACH, in real mode: SI = the VXS_* table
+    pop ds
+    MEGA_SEG0 es                ; (no flag moves from here to the popf)
+    pop word [es:0x18*4+2]      ; IVT 18h back...
+    pop word [es:0x18*4]
+    pop dx
+    pushf
+    mov bx, MEM_K_DRV           ; ...and the claim, refused or not
+    call COLD_SEG:mmf_mem_free  ; (SI kept: the VXS_* table's offset)
+    mov bx, vesa_row
+    popf
+    jc .refuse
+    mov es, [bx+DRVR_SEG]
+    push word [es:si+VXS_ENT]   ; the hook's offset, for the arm
+    mov al, [es:si+VXS_BPP]
+    xor ah, ah
+    mov [vx_bpp], ax
+    mov ax, cs
+    call MEGA_SEL_CODE:mega_cs2dsf
+    xchg dx, ax                 ; DX:SI = the block, through our data half
+    push ds
+    pop es                      ; ES = KDATA, which the image banks
+    mov bp, [bx+DRVR_ENT]
+    mov si, cp_vx_blk
+    mov al, VXV_INIT
+    CPXC drv_call               ; row 4 filled - its segment A000h
+    mov bx, vesa_row
+    pop cx                      ; CX = the hook's offset (INIT spends CX)
+    jc .refuse
+    mov ax, VGA_SEG
+    mov bp, mega_useg
+    call MEGA_SEL_CODE:mega_bpcall ; AX = window A's selector (mega_vfixall's)
+    jc .refuse
+    xchg dx, ax
+    mov di, dx
+    pushf
+    cli                         ; the arm and the hook as one (mega_vxpm)
+    mov bp, [bx+DRVR_ENT]
+    mov al, VXV_PM
+    CPXC drv_call               ; DX = the window, ES = KDATA
+    mov bx, vesa_row
+    jc .pmno
+    mov [vid_vxrow], di         ; row 4's segment: the window's selector
+    mov [vx_ep], cx
+    mov ax, [bx+DRVR_SEG]
+    sub ax, 8
+    mov [vx_ep+2], ax           ; the pair's CODE half
+    popf
+    mov es, [bx+DRVR_SEG]       ; ABOVE 1MB, as the boot's (SPEC.md 120.17):
+    test byte [es:DRV_H_DSV], 0x80 ; drv_hi_move re-points [vx_ep+2] itself
+    jz .lit
+    push bx
+    mov dx, es
+    mov bx, MEM_K_DRV
+    CPXC mem_find_own           ; SI = its record
+    pop bx
+    jc .lit
+    CPXC mem_can_move
+    jc .lit
+    pushf
+    cli
+    CPXC drv_hi_move            ; (no room: it stays low, and draws the same)
+    popf
+.lit:
+    or byte [vid_avail], VID_A_VESA
+    clc
+    jmp short .out
+.pmno:
+    popf
+.refuse:
+    mov bx, vesa_row
+    mov byte [bx+DRVR_ERR], DRVE_HW ; 'No hardware found': no VBE here
+    mov word [vx_ep+2], 0
+    CPXC drv_release
+    stc
+.out:
+    pop es
+    pop bp
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop ax
+    ret
+; cpm_tr - COPIED into a conventional claim and entered by `int 18h` in REAL
+; MODE (above): DS = the image's segment, every other register the verb's.
+; A far call to DS:PKG_DISP - drv_pkg_disp's frame - and back through the
+; int's frame less its FLAGS, so the dispatcher's CF is the answer
+cpm_tr:
+    ; STKBALANCE-OK: a far frame built by hand (push cs / call), and `retf 2` drops the int's FLAGS so the driver's CF reaches mega_svc
+    sti                         ; (a reflected service runs with IF on)
+    push cs
+    call .c                     ; the dispatcher's retf comes back here
+    retf 2
+.c:
+    push ds
+    db 0x68                     ; push PKG_DISP (a 286 at least: kern_mega)
+    dw PKG_DISP
+    retf
+cpm_tr_end:
+%endif
 cp_vx_blk:
     VX_BLKTAB
-%endif
 %endif
 
 ; -----------------------------------------------------------------------------
