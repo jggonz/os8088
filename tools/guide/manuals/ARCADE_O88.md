@@ -22,7 +22,7 @@ list:
 |---|---|
 | READY | its file was found: Enter plays it |
 | ROM NEEDED | add its ROM set first |
-| NEEDS VGA | Pac-Man and Q*bert need a VGA display |
+| NEEDS VGA OR MCGA | Pac-Man and Q*bert need a VGA or MCGA display |
 
 The first time you leave a game, ARCADE keeps a picture of its screen, and
 the cabinet's screen shows it from then on.
