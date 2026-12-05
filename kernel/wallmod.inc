@@ -320,10 +320,12 @@ wl_piece:
     push bp
     push ds
     push es
+%ifdef VID_EXT                  ; (NOVIDEXT=1 has no packed display and no vx_ep)
     cmp byte [vid_planes], 4    ; (a tile is loaded: wl_gnd asked)
     jbe .bits
     call wl_vesa                ; 8 or 16: a packed display (SPEC.md 120)
     jmp .out
+%endif
 .bits:
     push ax                     ; x1, for the column phase
     WLK gfx_rect_setup          ; CF = 1: empty. The rows, the first byte,
@@ -890,6 +892,7 @@ wl_jint:
 wl_t_ld:    db 0x8B, 0x87, 0x8B, 0x97, 0x8B, 0x8F, 0x8B, 0xB7
                                 ; mov ax / dx / cx / si, [bx+disp16]
 wl_t_xchg:  db 0x92, 0x91, 0x96 ; xchg ax, dx / cx / si
+%ifdef VID_EXT
 ; -----------------------------------------------------------------------------
 ; wl_vesa - a piece on a packed display (SPEC.md 136.6, 120.3)
 ; in:  AX..DX the piece; DS = KERNEL_SEG. clobbers: everything but DS
@@ -1088,6 +1091,7 @@ wl_vrow:
     pop cx
     pop bx
     ret
+%endif
 
 ; =============================================================================
 ; WLE_CMD - the verbs (SPEC.md 136.5): AL = WLV_*
