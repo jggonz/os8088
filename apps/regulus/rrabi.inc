@@ -149,6 +149,34 @@ RRMDL_RAIDER    equ 2
 RRMDL_STATION   equ 3
 RRMDL_COUNT     equ 4
 
+; --- SCENE's INSTRUMENT block (REGULUS-SPEC 13.1) ----------------------------
+; The simulation's FRAME copies its values here every frame, raw: VID turns
+; them into bars, text and the scanner and keeps its own caches, so the block
+; carries no pixels and no strings. A zeroed block (no FLT) reads as "no
+; values": every bar empty, no target. Lengths in half-metres like the sim's.
+RRSI            equ 512         ; the block's offset in SCENE
+RRSI_FLAGS      equ 0           ; db RRSIF_LIVE: a producer wrote it
+RRSI_RESULT     equ 1           ; db rrsim's RES_* (0 fighting, 1 won, 2 lost,
+                                ;    3 the enemy escaped, 4 the player did)
+RRSI_MODEL      equ 2           ; db the enemy's RRMDL_*
+RRSI_AI         equ 3           ; db the enemy's AI state (rrsim AI_*; 5 FLEE)
+RRSI_SPEED      equ 4           ; dw the player's speed (signed), dw its max
+RRSI_ENERGY     equ 8           ; dw energy, dw max
+RRSI_SHIELD     equ 12          ; dw the player's shield, dw max
+RRSI_HULL       equ 16          ; dw the player's hull, dw max
+RRSI_ESHIELD    equ 20          ; dw the enemy's shield, dw max
+RRSI_EHULL      equ 24          ; dw the enemy's hull, dw max
+RRSI_RANGE      equ 28          ; dw the TRUE range (u16)
+RRSI_POS        equ 30          ; 3 x dw the enemy relative to the player, the
+                                ;    sim's frame: x right, y UP, z forward
+RRSI_FAR        equ 36          ; dw ticks the contact has been past the break
+RRSI_EVENTS     equ 38          ; dw the last tick's rrsim EV_* word
+RRSI_SIZE       equ 40
+RRSIF_LIVE      equ 1
+%if RRSC_SIZE > RRSI || RRSI + RRSI_SIZE > RR_SCENE_KB * 1024
+ %error "rrabi: the INSTRUMENT block overlaps the packet or leaves SCENE"
+%endif
+
 ; --- the module header: offset 0 of every module (overall plan 4.4) ----------
 RRH_MAGIC       equ 0           ; db 'RRM1'
 RRH_ID          equ 4           ; db RRM_*
@@ -280,7 +308,14 @@ RRSV_TRACE      equ 6           ; BX = a word, left in the debug block
 RRSV_PANIC      equ 7           ; AL = an RRE_* (or the module's own, 0x80+):
                                 ;   recorded, and the game leaves the bracket
 RRSV_QUIT       equ 8           ; leave the bracket after this frame
-RRSV_COUNT      equ 9
+RRSV_GLYPHS     equ 9           ; ES:DI = RR_GLYPH_BYTES: the kernel's 8x8
+                                ;   glyphs for RR_GLYPH_FIRST..RR_GLYPH_LAST,
+                                ;   copied. CF=1 = none. Ask OUTSIDE a
+                                ;   foreign mode (INIT, at the door)
+RRSV_COUNT      equ 10
+RR_GLYPH_FIRST  equ 32
+RR_GLYPH_LAST   equ 95          ; upper case, digits, punctuation
+RR_GLYPH_BYTES  equ 512
 RRQ_UNLOAD      equ 0x80
 
 ; --- errors (the debug block's RRDB_ERR; 0 = none) ---------------------------

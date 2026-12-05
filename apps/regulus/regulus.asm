@@ -960,7 +960,7 @@ rr_svc:
 
 rr_svtab:
     dw rr_sv_fread, rr_sv_fwrite, rr_sv_modreq, rr_sv_modereq, rr_sv_tone
-    dw rr_sv_rand, rr_sv_trace, rr_sv_panic, rr_sv_quit
+    dw rr_sv_rand, rr_sv_trace, rr_sv_panic, rr_sv_quit, rr_sv_glyphs
 %if ($ - rr_svtab) != RRSV_COUNT * 2
  %error "rr_svtab has one entry per RRSV_*"
 %endif
@@ -1013,6 +1013,31 @@ rr_sv_trace:
     mov ax, [bp - 14]
     mov [rr_dbg + RRDB_TRACE], ax
     clc
+    ret
+rr_sv_glyphs:                   ; the kernel's 8x8 glyphs for VID's text: a
+    call OSAPI_FONT_GLYPHS      ; foreign mode may not draw (SPEC.md 53.7),
+    cmp al, RR_GLYPH_FIRST      ; so they are copied before one is set.
+    ja .no                      ; DX:SI = the table, AL..AH its codes
+    cmp ah, RR_GLYPH_LAST
+    jb .no
+    mov cl, RR_GLYPH_FIRST
+    sub cl, al
+    xor ch, ch
+    shl cx, 1
+    shl cx, 1
+    shl cx, 1
+    add si, cx
+    mov es, [bp - 4]
+    mov di, [bp - 6]            ; the caller's ES:DI
+    mov cx, RR_GLYPH_BYTES / 2
+    push ds
+    mov ds, dx
+    rep movsw
+    pop ds
+    clc
+    ret
+.no:
+    stc
     ret
 rr_sv_panic:
     mov [rr_dbg + RRDB_ERR], al
