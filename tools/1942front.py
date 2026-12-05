@@ -69,6 +69,10 @@ def build(out):
     def emit(name,data):
         inc.append(name+':')
         for i in range(0,len(data),24):inc.append('    db '+','.join(map(str,data[i:i+24])))
+    # A band identical to one already emitted (the blank rows above and below
+    # the title, on every adapter) is named by the table, not emitted again:
+    # the bands are only ever READ (front.inc n_frontsources).
+    seen={}
     for tag,height,mono in [('vga',H,False),('herc',H,True),('cga',H//2,True)]:
         pixels=artwork(source,height,mono)
         bands=[]
@@ -78,8 +82,10 @@ def build(out):
             assert len(raw)==(336 if mono else 2592)
             packed_band=os88lz.compress(raw)
             assert os88lz.decompress(packed_band,os88lz.LZ4,len(raw))==raw
-            name='n_front_%s_%d'%(tag,row)
-            emit(name,packed_band)
+            name=seen.get(packed_band)
+            if name is None:
+                name=seen[packed_band]='n_front_%s_%d'%(tag,row)
+                emit(name,packed_band)
             bands.append('    dw %s,%d'%(name,len(packed_band)))
         inc.append('n_front_'+tag+':')
         inc.extend(bands)

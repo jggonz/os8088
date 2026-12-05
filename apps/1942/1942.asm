@@ -44,6 +44,30 @@ n_entry:
     mov [n_canvas], dx              ; desktop holds the canvas and nothing else
     mov ax, n_canvasmv              ; ...and on the desktop it MOVES (SPEC.md
     call OSAPI_MEM_MOVABLE          ; 101.2.1): n_launch pins it for the bracket
+    xor si, si                      ; The draw tables, into bss: n_yv[y] =
+    xor bx, bx                      ; y*80 and n_yc[y] = (y*5/6)*80 for the 240
+    xor dx, dx                      ; rows, n_xc[x] = x*5/4 for 256 columns.
+.tab:                               ; SI = 2i, BX = 80i, DX = 5i
+    mov ax, dx
+    shr ax, 1
+    shr ax, 1
+    mov [n_xc+si], ax
+    cmp si, 480
+    jae .col
+    mov [n_yv+si], bx
+    mov ax, dx                      ; 5i < 1,200, so 5i/6 fits AL
+    mov cl, 6
+    div cl
+    mov cl, 80
+    mul cl
+    mov [n_yc+si], ax
+.col:
+    add bx, 80
+    add dx, 5
+    inc si
+    inc si
+    cmp si, 512
+    jb .tab
     mov si, n_tpl
     call OSAPI_WM_CREATE            ; ...and AL = the class slots this kernel
     jc .out                         ; dispatches (SPEC.md 11.104): no timer on
@@ -554,5 +578,8 @@ VAR n_tonesent,2
 VAR n_audiotick,2
 VAR n_frametick,2
 VAR n_audioelapsed,2
+VAR n_yv,480                         ; built by n_entry (were 1942art.inc's)
+VAR n_yc,480
+VAR n_xc,512
 OS88_BSS NBSS
 OS88_IMAGE_END

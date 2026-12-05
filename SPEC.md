@@ -223768,7 +223768,11 @@ built with it (101.6), so its length is its row's and a stream that does not
 expand to exactly that is refused by `op_fetch`; the size and 16-bit checksum
 the guest checked while banks were separate files - a stale pair - are gone.
 
-`1942L.GFX` holds four planes of the deduplicated VGA sprite cache. Grouped-mask display
+`1942L.GFX` holds four planes of the deduplicated VGA sprite cache,
+INTERLEAVED (plane p of cache byte i at 4i+p; `n_loadgfx` takes every fourth
+byte while it copies a plane into the latches): 6,410 -> 4,076 packed bytes
+against four planes end to end (size pass vsp1). The draw tables `n_yv`,
+`n_yc` and `n_xc` are built in bss by `n_entry` rather than shipped. Grouped-mask display
 lists are generated into the package. The host refuses segment/cache overflow.
 
 `tools/1942nes.py` accepts the pinned 32KB PRG / 8KB CHR NROM payload,
@@ -223791,10 +223795,17 @@ CGA row sampling uses floor(y*6/5); VGA uses the cartridge rows directly.
 Pause freezes scrolling; fullscreen resume reconstructs the same route
 position after the video mode and graphics caches are reloaded.
 
-Original-art builds retain `SEA.V42`, `REEF.V42`, `PORT.V42` (four 64x240
-planes) and `.C42` equivalents (80x200 packed bytes) - headerless since they
-became parts, the row carrying the length the `N42B` header did. Families
-cycle every four stages.
+Original-art builds retain `SEA.V42`, `REEF.V42`, `PORT.V42` (256x240
+indexed pixels, row-major) and `.C42` equivalents (80x200 packed bytes) -
+headerless since they became parts, the row carrying the length the `N42B`
+header did. Families cycle every four stages. **A V42 is NOT split into planes
+on the disk** (size pass vsp1): `n_scenecheck` takes plane p as every fourth
+byte from p while it copies the scene into the latch area, because lz4 finds
+the terrain's horizontal repeats in pixel order and not in four 64x240 planes
+- 119,137 -> 97,617 packed bytes over the three scenes. The copy costs about
+16 more clocks a byte than the `rep movsw` it replaced (~0.2 s a scene load at
+4.77 MHz, behind `1942  LOADING GRAPHICS`), against 7KB less read off the
+disk per scene.
 Generated sprite/palette JSON beside the binaries supports independent tests.
 Source-selection stamps ensure switching between cartridge and original art
 rebuilds the matching package and disks.
