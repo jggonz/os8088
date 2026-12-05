@@ -7545,6 +7545,23 @@ SOAK = [
         "vesa's reason",
         needs=("qemu", "nasm"), serial=True, timeout=300,
         wants=("build/os8088.img", "build/apps.img", "build/vesa.img")),
+    Row("vesaext2", "soak", py("tests/vesaext2.py"), 35.0,
+        "VESA as the OTHER display of a Hercules primary (SPEC.md 120.22): "
+        "on vesaext's fixture (a Hercules bit poked into [vid_avail]; QEMU "
+        "has no Hercules, so the PACKED display - display 1 - is what the "
+        "glass shows) the Display page extends Right and then Set Primary "
+        "makes the Hercules the primary - [vid_kind] the Hercules, display 1 "
+        "VID_VESA at (720, MBAR_H), [vid_w] 1744 (vid_disp_other's arm); the "
+        "arrow walked onto display 1 is drawn only inside its cell at the "
+        "LOCAL position at three places (vx_curcell's origin), the seam is "
+        "crossed both ways leaving the packed glass the arrow-free picture "
+        "to the pixel, the Hercules' live row table under the mouse ISR's "
+        "stack is unchanged after the walk; Below puts display 1 at (0, 348) "
+        "with the arrow local again; Set Primary swaps to the VESA primary "
+        "and back; Single. Red: the origin subtraction out of vx_curcell; "
+        "vid_disp_other's VESA arm out. QEMU by name, vesa's reason",
+        needs=("qemu", "nasm"), serial=True, timeout=300,
+        wants=("build/os8088.img", "build/apps.img", "build/vesa.img")),
     Row("vesashut", "soak", py("tests/vesashut.py"), 40.0,
         "Shut Down on a VESA desktop draws its turn-off screen (SPEC.md "
         "120.4, 12.3.2): drv_shutdown_x detaches VESA.DRV first, so the "
