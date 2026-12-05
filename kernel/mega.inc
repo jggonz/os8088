@@ -13274,12 +13274,14 @@ mega_segtab:                        ; (read through CS: `.mega`'s own)
 ; CF = 1 AX = 1 no conventional room, AX = 3 not the caller's own region.
 ; DS = KDATA
 mega_seglow:
-    pusha                           ; [bp+16] AX ... [bp+12] DX ... [bp+2] DI
-    push es                         ; [bp+0]
-    mov bp, sp
-    push ax                         ; [bp-2] the proc
-    push ax                         ; [bp-4] the pool entry (below)
-    push ax                         ; [bp-6] its KB (below)
+    pusha                           ; [bp+16] AX, the proc ... [bp+12] DX ...
+    push es                         ; [bp+8] SP, popa's spare: the KB, below
+    mov bp, sp                      ; ... [bp+2] DI; [bp+0] ES
+    push ax                         ; [bp-2] the pool entry (below). ONE word
+                                    ; of scratch, so the unwind drops it with
+                                    ; a `pop`, which writes no flag (msp3's
+                                    ; final pass: `add sp, 6` there turned
+                                    ; both refusals into CF = 0)
     mov ax, es
     cmp ax, dx
     jne .not                        ; its own region alone
@@ -13294,7 +13296,7 @@ mega_seglow:
     call mega_rgnblk                ; CX = its KB (its entry and base are
     jc .not                         ; read again under the lock, below)
     and bx, 0x1F                    ; BX = the slot: the claim's owner
-    mov [bp-6], cx                  ; its KB
+    mov [bp+8], cx                  ; its KB
     mov ax, cx
     call COLD_SEG:mmf_mem_claim_hi  ; DX = the claim's data selector
     jc .room
@@ -13308,9 +13310,9 @@ mega_seglow:
     call mega_xsrcset
     pop dx                          ; DX = the claim (pop and mov keep CF)
     jc .back
-    cmp cx, [bp-6]
+    cmp cx, [bp+8]
     jne .back                       ; (not the block the claim was sized for)
-    mov [bp-4], si                  ; the pool entry
+    mov [bp-2], si                  ; the pool entry
     mov ax, dx
     push dx
     call mega_selbase               ; DX:AX = its base
@@ -13333,22 +13335,22 @@ mega_seglow:
     SKIPAL1                         ; (over the `clc`: one unwind for both
 .ok:                                ; arms, kern_mega size pass 3)
     clc
-    add sp, 6
+    pop ax                          ; (the scratch word: flags kept)
     pop es
     popa
     retf
 .got:
-    mov ax, [bp-6]
+    mov ax, [bp+8]
     call mega_mvblk                 ; the bytes, and every descriptor over
                                     ; them rebased (DX's fresh pair is below
                                     ; 1MB: not in the block)
     mov ax, [bp+12]                 ; THE RECORDS: the claim's mem_sel row is
     call mega_mselset               ; the region's pair from here (pusha's
     jc .rx                          ; DX), its fresh pair freed, and MC_RLOC
-    mov ax, [bp-2]                  ; the proc...
+    mov ax, [bp+16]                 ; the proc...
     mov [ss:si+MC_RLOC], ax
 .rx:                                ; (ES = the tables' tail: mega_mselset's)
-    mov si, [bp-4]
+    mov si, [bp-2]
     mov word [es:si+MX_KB], 0       ; ...and the pool block
     dec byte [sch_lock]
     jmp short .ok
@@ -14535,17 +14537,17 @@ mega_segaim:
     cli
     mov [es:bx], cx
     mov [es:bx+2], si
-    mov ax, di
+    xchg ax, di                     ; (DI is the unwind's, popped below)
     mov [es:bx+4], al
     popf
     xor ax, ax                      ; the offset to use in it, CF = 0 - and
-    CLC_OR_STC .no                  ; ONE unwind for both arms (kern_mega
-    pop es                          ; size pass 3)
-    pop dx
-    add sp, 2                       ; (the caller's AX: 0, or the reason)
-    pop di
-    pop si
-    pop cx
+.u:                                 ; ONE unwind for both arms (kern_mega
+    pop es                          ; size pass 3) that writes NO flag: the
+    pop dx                          ; caller's AX goes by a `pop` into DI,
+    pop di                          ; restored next - never `add sp, 2`,
+    pop di                          ; which cleared the refusal's CF (the
+    pop si                          ; pass's final-pass defect: SEG_AIM
+    pop cx                          ; answered AX = 5 with CF = 0)
     pop bx
     retf
 .past:
@@ -14554,7 +14556,8 @@ mega_segaim:
 .not:
     mov al, 4                       ; not a bound window of the caller's
     cbw
-    jmp short .no
+    stc
+    jmp short .u
 
 ; mx_inblk - AX = a KB from the pool's base, ES = the tables' tail -> CF = 0
 ; and SI = the live block that holds it; CF = 1 none. Clobbers nothing else.

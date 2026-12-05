@@ -326,3 +326,68 @@ Named, not run. These are Bochs rows unless marked.
     that base with exactly that limit, which is rare.
   * **The fix** is WANTS THE OWNER above, and it is a saving as well. It is
     not built, because it changes behaviour.
+
+## DEFECT FOUND IN THE FINAL PASS
+
+The pass's final verification ran `megaxmove` red at `3640a7fe2`:
+`MEGAXM: bad 5B`. It was green at the base `33356f648` and at `849f84847`,
+the merge before this branch's, and red at `73da0e6c1`, the merge of this
+branch (one code commit, `8b52b3a02`). The fixer (`msp3-fixxm`) found it
+and its sibling.
+
+* **What broke.** Two of this branch's "one unwind for both arms" tails set
+  the answer's CF and THEN ran an `add sp`, which writes CF.
+  * **`mega_segaim` (TAKEN 2).** `xor ax, ax / CLC_OR_STC .no / pop es /
+    pop dx / add sp, 2 / ...retf`, the refusals jumping to `.no` (the
+    `stc`). `add sp, 2` cleared the `stc`, so SEG_AIM's refusals answered
+    **CF = 0** with AX = 4 (not a bound window of the caller's) or 5 (at or
+    past the block's end). MEGAXM's step 5B, SEG_AIM 64KB into its 64KB
+    block, read that as an aim that succeeded. Bochs, stepping the
+    refusal, showed CF = 1 after the `stc` and CF = 0 after the `add`.
+  * **`mega_seglow` (TAKEN 8), the same shape.** `stc / SKIPAL1 / .ok: clc
+    / add sp, 6 / pop es / popa / retf`: SEG_LOW's refusals (AX = 1 no
+    conventional room, 3 not the caller's own region) answered CF = 0,
+    which a package reads as "my region is conventional" (VBattle's
+    `vb_low`, the Video Player's `vp_low`). No row reached that arm.
+* **Why it was not seen.** The base's tails discarded the slot before the
+  `stc`/`clc`. Merging the two arms moved the flag write above the `add`;
+  every success path still answered CF = 0, as `add sp` leaves it.
+* **The fix** keeps the shared tails, with flag-free discards:
+  * **`mega_segaim`:** the AX slot goes by `pop di`, and the next `pop di`
+    restores DI. The refusals `stc` themselves and `jmp short .u`, so the
+    success path loses the `CLC_OR_STC`: its `xor ax, ax` clears CF. The
+    descriptor's base byte is written through `xchg ax, di`, not `mov ax,
+    di`, because the unwind restores DI.
+    * Size: 128 -> 124 bytes, -4.
+    * Success path (the rate hook's verb), in 286 clocks: `mov` (2),
+      `test` (3) and `add sp, 2` (3) are out; `xchg` (3) and `pop di` (5)
+      are in. That is 8 against 8, neutral, with four fewer bytes to
+      fetch. The refusal path is +2 (`stc`).
+  * **`mega_seglow`:** the frame keeps one scratch word where it kept
+    three. The proc is read from pusha's AX slot (`[bp+16]`, which only a
+    refusal overwrites). The KB goes in pusha's SP slot (`[bp+8]`), which
+    `popa` discards. The pool entry is the one pushed word, so the tail
+    drops it with `pop ax` where `add sp, 6` was.
+    * Size: 165 -> 161 bytes, -4. Not hot.
+    * `mov sp, bp` was tried first. It is -1, but `stkbalance` does not
+      model it and reads +3.
+  * **kern_mega `.mega` -8** (`MEGA_SIZE` -8). No other section and no
+    other kernel moves.
+    * `os88rdiff --hot-file` finds all 65 hot routines identical, at an
+      even shift.
+    * The runs are 0 to `mega_seglow`, -4 from `mega_mvblk` to
+      `mega_segaim`, and -8 after. So `rms_lo..` stays at an even shift,
+      as pmsvc kept it.
+    * `stkbalance` reads 93, the base's count.
+* **The row now sees both.** MEGAXM gained step 66: SEG_LOW of a
+  selector that is not its region must refuse with CF = 1 and AX = 3.
+  Broken on purpose, the row goes red for each:
+  * `add sp, 2` for `mega_segaim`'s junk `pop di` gives `bad 5B`;
+  * `add sp, 2` for `mega_seglow`'s `pop ax` gives `bad 66`. So did the
+    tip's own `add sp, 6`, tried before the frame was reshaped.
+* **Siblings searched.** Every `CLC_OR_STC`/`stc`/`clc` in `kernel/`
+  walked forward to its return, and every `add sp`/`sub sp` that is the
+  last flag write before a return, against the base. Only these two are
+  new. pmclaim's other merged tails (`mega_segfv`'s chain, `mega_segtile`,
+  `mega_segh`, `mega_subsegf`, `mega_drvlow`, `mega_bfmap`, `mega_imgnf`)
+  set CF after their `add sp`, or have none.
