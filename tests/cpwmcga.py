@@ -50,7 +50,8 @@ import os88sym                                                    # noqa: E402
 import shot                                                       # noqa: E402
 from os88geom import TITLE_H                                      # noqa: E402
 
-CPV_L = W.CPW_PX + 4        # kernel/cpw_vid.inc: the page's left
+CPV_L = W.CPW_PX + 6        # kernel/cpw_vid.inc: the page's left
+CPV_C = 5                   # ...and its controls' left, from it (cpv_ctab)
 CPV_AY = 48                 # ...the Adapter group's top
 BAND = 12                   # kernel/cpwkit.inc CPK_BANDH
 CPW_STH = 14                # kernel/cpwlay.inc: the status line's rows
@@ -89,7 +90,7 @@ def ink(q, S, click, dump, ox, oy, win):
     ch = win[3] - TITLE_H - 2                   # the content's height
     c0 = ch - CPW_STH - 54                      # cpv_c0: the controls' top
     by0, by1 = oy + c0 + 32, oy + c0 + 49       # Apply's and Test...'s rows
-    bx0 = ox + CPV_L                            # Apply's left
+    bx0 = ox + CPV_L + CPV_C                    # Apply's left
     w, h, pix = dump("mcga-ink-0")
     top = max(black_run(pix, w, y, bx0, bx0 + 140) for y in range(by0 - 1, by0 + 2))
     W.check("Display: the Ink button is drawn - one frame across Apply and "
@@ -113,7 +114,7 @@ def ink(q, S, click, dump, ox, oy, win):
     cga_y = oy + CPV_AY + BAND + rows.index(2) * 12 + 6
     click(ox + CPV_L + 60, cga_y)
     w, h, pix = dump("mcga-ink-2")
-    gap = [pix[(y * w + bx0 + 65) * 3 + 1] > 127 for y in range(by0 + 1, by1)]
+    gap = [pix[(y * w + bx0 + 67) * 3 + 1] > 127 for y in range(by0 + 1, by1)]
     W.check("the CGA row: Apply and Test... again, the gap between them "
             "white (%d of %d rows)" % (sum(gap), len(gap)), all(gap))
     click(ox + CPV_L + 60, oy + CPV_AY + BAND + rows.index(5) * 12 + 6)

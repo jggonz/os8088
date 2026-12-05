@@ -83,7 +83,7 @@ def wide(q, S, eq, mo, vgc, c0, white0, fails):
         return
     ch = win[3] - TITLE_H - 2
     fy = oy + ch - 14 - 54 + 14 + 6     # CPW_STH, cpv_c0, cpv_ctab's Force Color
-    fx = ox + W.CPW_PX + 4 + 6
+    fx = ox + W.CPW_PX + 6 + 5 + 6  # CPV_L, the controls' 5 in (cpv_ctab), the box
     w, h, pixw = vesa8.screendump(q, os.path.join(ROOT, "build", "vesafc-shot"))
     c0 = colours(pixw, w, h)            # the wide face's own colours, before
     white0 = c0.get((255, 255, 255), 0)
