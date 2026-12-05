@@ -172,6 +172,49 @@ routine's size; the cycle figures are 286 clocks.
     * segty loads ES with `push word MEGA_SEL_LDTD / pop es`, and SEG_TYPE's
       register arm has one store.
     * npx tests the selector as `test al, 3 / jnz / test al, 4 / jz`.
+14. **`mega_subsegf` matches through `mega_dfind`: 209 -> 155, -54
+    (TAKEN, owner-approved, after the pass; agent `subseg`, branch
+    `msp3-subseg`).** Was WANTS THE OWNER below, estimated -25.
+    * **Behaviour.** OSAPI_MEM_SUBSEG no longer answers an existing
+      descriptor that is a window (a `mega_wtab` row: SEG_WIN, SEG_WINL,
+      SEG_AT, bound or not) or a SEG_HND handle merely because it has the
+      same base, type and limit; it makes a fresh one, as SEG_SUB has since
+      KERN-MEGA-PLAN 14.128. SPEC.md 50.3.6 says so, written before the
+      code. The register contract is unchanged. This is the fix for DEFECTS
+      FOUND's latent defect below.
+    * **The code.** The 40-byte `.s` scan and `.got`'s `xchg ax, di / sub
+      di, 4` go: `call mega_dfind` answers the selector in AX, and `.hit`
+      is `xchg ax, dx`. The allocation picks its routine with one `je` and
+      one `jmp short` where it had `jne`/`jnc`/`jmp short` (-2). The early
+      refusal `.no` is `jmp short .no2`, the one tail at the end, where it
+      was a second 8-byte copy of it (-6; a refusal pays one `jmp`, SUBSEG
+      is not hot). `.no2` is still `stc / dec byte [sch_lock] / pop es /
+      popa / retf`, so no flag write follows the `stc` (the fixxm shape).
+    * **Figures** (`os88rdiff kernel 9dbc23508 . -D KERN_MEGA`): `.mega`
+      23,063 -> 23,009, **-54**; no other section moves. One run of -54
+      from `mega_segf` to `mega_modhi`, even, "0 identical ones at an ODD
+      shift"; `rms_lo..` moves -6 inside its paragraph, even. kernsize
+      (base assembled at `9dbc23508`): `mega` 21,558 -> 21,504, `megapara`
+      -32, `ksize` 135,680 -> 135,168 (-512, one rung), `mres` 61,952
+      unchanged. kern_big 4,709, kern_small 2,639 and kern_emu 4,709
+      routines the same, 0 changed.
+    * **The row sees it.** MEGAXM gained steps 67-6B: a SEG_WINL window
+      over its own region's paragraph 1, 32 bytes, then SUBSEG of that
+      paragraph with BL bit 1 and CX = 2 must answer a selector that is NOT
+      the window (68), over the same bytes (69); the window is freed (6A),
+      and a SUBSEG past the region's end must refuse with CF = 1 and DX
+      kept (6B). `megaxmove` at `9dbc23508`'s kernel with the new MEGAXM:
+      **`MEGAXM: bad 68`**; with this change: `MEGAXM: ok`.
+    * **Gates:** `make mega`, `make` (fast tier 59 passed, 0 failed, 1
+      skipped), `make small`, `make emu`, `checkdocs`, `os88ovlchk`;
+      `stkbalance` 93, the base's count, its kernel findings the base's
+      line for line.
+    * **Rows**, once, at the end (`os88test.py soak -k ...`): `megaxmove`,
+      `megarsq`, `megaown`, `megatree`, `megahuge`, `megahpk`, `x3mega`,
+      and the rows that run OSAPI_MEM_SUBSEG's callers - `megarehome`
+      (Clear Skies' `cs_xpand`, PIXELSTEIN's parts), `pxsmega` (PIXELSTEIN
+      played) and `megasweep` (every shipped package opened). 10 passed, 0
+      failed.
 
 None of these items is on a disk path, and none adds an int 13h call or a
 reflected interrupt.
@@ -200,9 +243,9 @@ reflected interrupt.
 
 Estimates are labelled; this is pass 4's list.
 
-1. **`mega_subsegf`'s descriptor match through `mega_dfind`.** Est. -25
-   `.mega`. It changes behaviour, so it is under WANTS THE OWNER and DEFECTS
-   FOUND below.
+1. ~~**`mega_subsegf`'s descriptor match through `mega_dfind`.** Est. -25
+   `.mega`.~~ TAKEN after the pass with the owner's approval: TAKEN 14,
+   -54.
 2. **`mega_vwalk`'s live block as one more context turn.** Est. -15. This
    needs `vid_seg`/`vid_rseg`/`vid_tseg` laid out as a context record just
    before `vid_ctx`. Today they are initialised `.text` data and `vid_ctx` is
@@ -222,12 +265,9 @@ Estimates are labelled; this is pass 4's list.
 
 ## WANTS THE OWNER
 
-* **`mega_subsegf` could match through `mega_dfind`: est. -25 `.mega`.**
-  OSAPI_MEM_SUBSEG would then no longer answer with an existing descriptor
-  that is a window (SEG_WIN, SEG_WINL or an unbound row) or a SEG_HND handle
-  at the same base and limit; it would make a fresh one. This is what
-  SEG_SUB already does (14.128). It is also the fix for the latent defect
-  below.
+None now. The one item, `mega_subsegf` matching through `mega_dfind`, was
+approved by the owner and is TAKEN 14 (-54 `.mega`, where -25 was
+estimated).
 
 ## WANTS AN ABI BREAK
 
@@ -324,8 +364,10 @@ Named, not run. These are Bochs rows unless marked.
     it with the region (`mega_iswin`).
   * **When it happens:** only when a window or handle exists at exactly
     that base with exactly that limit, which is rare.
-  * **The fix** is WANTS THE OWNER above, and it is a saving as well. It is
-    not built, because it changes behaviour.
+  * **The fix** is TAKEN 14 (owner-approved): SUBSEG matches through
+    `mega_dfind`, which passes windows and handles by. FIXED, and a saving
+    of 54 bytes. `megaxmove`'s step 68 is red at `9dbc23508` and green
+    with the fix.
 
 ## DEFECT FOUND IN THE FINAL PASS
 

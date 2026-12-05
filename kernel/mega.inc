@@ -12843,7 +12843,8 @@ mega_rgnblk:
 ; ends it sooner - a part's selector over its part alone, so no descriptor
 ; crosses another part and mx_cpmove can move the block a part at a time.
 ; A descriptor already over that base, of that type and limit, is answered
-; instead of a new one, so a program uses one LDT entry (two for code) per
+; instead of a new one - never a WINDOW or a HANDLE (mega_dfind, SEG_SUB's
+; match: SPEC.md 50.3.6) - so a program uses one LDT entry (two for code) per
 ; distinct paragraph it asks for, and every one of them is freed with the
 ; region (mega_pkghifree). They move with it too: mx_cpmove rebases every
 ; descriptor whose base is inside a block it moves. CF = 1, every register
@@ -12879,11 +12880,7 @@ mega_subsegf:
     call mega_p2lin                 ; call: kern_mega size pass 3)
     jmp short .sz
 .no:
-    dec byte [sch_lock]
-    pop es
-    popa
-    stc
-    retf
+    jmp short .no2                  ; (one refusal tail, at the end)
 .blk:
     shl cx, 6                       ; the block in paragraphs (under 1MB)
 .sz:
@@ -12915,37 +12912,18 @@ mega_subsegf:
     jz .typ                         ; at + 8 by the allocator's own rule,
     mov bl, 0x9A                    ; which mega_codesel already relies on)
 .typ:
-    push word MEGA_SEL_LDTD
-    pop es
-    mov di, MEGA_LDT_FREE0 * 8
-.s:
-    mov bh, [es:di+5]
-    and bh, 0xFE                    ; (the CPU sets the ACCESSED bit)
-    cmp bh, bl
-    jne .sn
-    cmp [es:di+2], ax
-    jne .sn
-    cmp [es:di], cx                 ; ...and that limit
-    jne .sn
-    cmp [es:di+4], dl
-    je .hit                         ; one over that base already
-.sn:
-    add di, 8
-    cmp di, [ss:mega_ldte]
-    jb .s
-    cmp bl, 0x92
-    jne .nc
-    call mega_ldt_alloc             ; AX = the selector
-    jnc .got
-    jmp short .no2
-.nc:
-    call mega_ldt_alloc2            ; AX = the code half
+    call mega_dfind                 ; AX = one already over that base, type
+    jnc .hit                        ; and limit - never a WINDOW or a HANDLE
+    cmp bl, 0x92                    ; (SPEC.md 50.3.6: SEG_SUB's match, so
+    je .one                         ; a SUBSEG is nobody else's; kern_mega
+    call mega_ldt_alloc2            ; size pass 3, subseg) - or a new one:
+    jmp short .al                   ; the code half of a pair...
+.one:
+    call mega_ldt_alloc             ; ...or the selector
+.al:
     jc .no2
-.got:
-    xchg ax, di
-    sub di, 4                       ; DI = the entry, as .hit has it
 .hit:
-    lea dx, [di+4]                  ; the selector...
+    xchg ax, dx                     ; the selector...
     cmp bl, 0x92
     je .ok
     add dx, 8                       ; ...or the pair's data half
@@ -14584,9 +14562,9 @@ mx_inblk:
     ret
 
 ; mega_dfind - DX:AX = a base, CX = a limit, BL = an access byte -> CF = 0
-; and AX = an allocator descriptor already exactly that; CF = 1 none, AX
-; kept. BH spent (SEG_SUB's, its one caller: kern_mega size pass 3); clobbers
-; nothing else
+; and AX = an allocator descriptor already exactly that, never a window or
+; a handle; CF = 1 none, AX kept. BH spent (SEG_SUB's and mega_subsegf's, its
+; two callers: kern_mega size pass 3); clobbers nothing else
 mega_dfind:
     push di
     push es

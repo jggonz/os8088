@@ -21662,7 +21662,9 @@ SOAK = [
         "in place through OSAPI_XMEM_SEL, through the file layer and through "
         "a package's own int 13h. The failing case is mx_canmove pinning "
         "token blocks (MEGAXM: no 42), and an unwind whose `add sp` "
-        "clears a refusal's CF (SEG_AIM's bad 5B, SEG_LOW's bad 66). 25s "
+        "clears a refusal's CF (SEG_AIM's bad 5B, SEG_LOW's bad 66), and "
+        "OSAPI_MEM_SUBSEG answering an existing WINDOW of that base and "
+        "limit (bad 68, SPEC.md 50.3.6). 25s "
         "is 16 measured",
         needs=("bochs", "nasm"),
         wants=("build/mega.img", "build/megarun.o88", "build/mbr.bin",
