@@ -57,15 +57,47 @@
 ; straight into the HIDDEN VRAM page (COMPOSE's RRD_HSEG) in 16 colours, with
 ; no list - rr3dp.inc is that path: the planar cores, spans, lines and dust,
 ; and the second set of history a page needs (each page shows the frame
-; before last, so it erases what IT showed). The shared code reaches it
-; through tables and call sites patched at the mode set (r3_cvtt, r3_patv,
-; r3_cpat) and through four per-frame tests of r3_p16; the 1bpp and 2bpp
-; paths run the bytes they ran before.
+; before last, so it erases what IT showed).
+;
+; THREE BUILDS OF THIS ONE SOURCE (REGULUS-SPEC 11.5). A machine only ever
+; draws one format, so R3_FMT (the Makefile's -D, an RRF_*) picks the one
+; this build carries: its cores, walks, spans, inks, list and table sizes,
+; and nothing of the other two. RRF_1BPP is R3D (build/rr3dh.bin),
+; RRF_2BPP is R3DC (rr3dc.bin), RRF_PLANAR16 is R3DP (rr3dp.bin); the door
+; loads the one its adapter needs into slot W2 (regulus.asm, rr_mapid), as it
+; loads VP for VID. A build handed another format's geometry draws nothing.
 ; =============================================================================
     cpu 8086
 %include "rrabi.inc"
 
-    RR_MODULE RRM_R3D, RRS_W2
+%ifndef R3_FMT
+ %error "R3_FMT: rr3d.asm is built once a format (-DR3_FMT=1, 2 or 4: an RRF_*) - see the Makefile's rr3d rule"
+%endif
+%if R3_FMT == RRF_1BPP
+ %define R3_ID RRM_R3D
+%elif R3_FMT == RRF_2BPP
+ %define R3_ID RRM_R3DC
+%elif R3_FMT == RRF_PLANAR16
+ %define R3_ID RRM_R3DP
+%else
+ %error "R3_FMT is not an RRF_* this renderer draws"
+%endif
+%assign R3_P16 (R3_FMT == RRF_PLANAR16)
+%if R3_P16                          ; the format's cores, pattern patchers,
+ %define R3_CVT r3_cvtt             ; span (a disc's or a planet's row; a
+ %define R3_PATV r3_patv            ; line's row) and line: the planar ones
+ %define R3_SPAN r3_spanp           ; are a VGA's or an EGA's, copied at the
+ %define R3_LSPAN r3_spanpl         ; mode set (r3_pgeom); COMPOSE's are
+ %define R3_LINE r3_linep           ; fixed
+%else
+ %define R3_CVT r3_cvt
+ %define R3_PATV r3_patchv
+ %define R3_SPAN r3_span
+ %define R3_LSPAN r3_span
+ %define R3_LINE r3_line
+%endif
+
+    RR_MODULE R3_ID, RRS_W2
         RR_VERB r3_init             ; 0 INIT
         RR_VERB r3_ok               ; 1 EXIT
         RR_VERB r3_info             ; 2 INFO
@@ -289,16 +321,14 @@ r3_setgeom:
     add si, FR_SIZE
     jmp short .f
 .got:
-    xor ax, ax                      ; planar (VP's mode 0Dh), and on a VGA?
-    cmp byte [si], RRF_PLANAR16
-    jne .pf
-    inc ax
+%if R3_P16
+    xor ax, ax                      ; VP's mode 0Dh on a VGA, or an EGA's?
     test byte [G(RRG_FLAGS)], RRGF_VGA
     jz .pf
-    inc ah
+    inc ax
 .pf:
-    mov [r3_p16], al
-    mov [r3_vga], ah
+    mov [r3_vga], al
+%endif
     mov bx, [si + FR_GEOM]          ; rrgeom.inc: w h stride ox oy fx16 fy16 F7x F7y
     mov ax, [bx]
     cmp ax, [G(RRG_VW)]
@@ -325,14 +355,13 @@ r3_setgeom:
     mov [r3_w32], ax                ; rrrender dust_consts W32 = w * 32
     shl ax, 1
     mov [r3_w64], ax
-    cmp byte [r3_p16], 0            ; (planar: the card, not COMPOSE)
-    jne .lr
+%if R3_P16 == 0                    ; (planar: the card, not COMPOSE)
     mov ax, [r3_h]                  ; the pixels end before the lines'
     mul word [r3_stride]            ; pieces (and a word erase's odd byte)
     add ax, RR_COMP_PIX
     cmp ax, RRD_LRECT - 2
     ja .no
-.lr:
+%endif
     mov ax, [r3_h]
     mov cl, 3
     shl ax, cl
@@ -377,16 +406,12 @@ r3_setgeom:
     mov cx, RR_NMAT * 8
 .ds:
     lodsb
-    cmp byte [r3_p16], 0            ; planar: the colour itself
-    jne .d3
-    cmp byte [r3_bpp], 1
-    jne .d2
+%if R3_FMT == RRF_1BPP
     neg al
-    jmp short .d3
-.d2:
+%elif R3_FMT == RRF_2BPP
     mov ah, 55h
     mul ah
-.d3:
+%endif                              ; (planar: the colour itself)
     stosb
     loop .ds
     pop si
@@ -394,13 +419,13 @@ r3_setgeom:
     mov [r3_fmt], al
     ; the row offsets: r3_rowtab[y] = RR_COMP_PIX + y * stride, y = 0..h -
     ; on the planar card, the view's row y on a page: (VY + y) * stride + VXB
-    mov ax, RR_COMP_PIX
-    cmp byte [r3_p16], 0
-    je .rb
+%if R3_P16
     mov ax, [G(RRG_VY)]
     mul word [r3_stride]
     add ax, [G(RRG_VXB)]
-.rb:
+%else
+    mov ax, RR_COMP_PIX
+%endif
     mov [..@r3_cp9 - 2], ax         ; (the line walk's row 0)
     mov di, r3_rowtab
     mov cx, [r3_h]
@@ -412,7 +437,7 @@ r3_setgeom:
     ; by x (words): r3_lb[x] = x >> sh, r3_lm[x] = ~(FF >> (bpp * (x & pm)));
     ; r3_rt[x + 1] = x >> sh | ~((FF << (bpp * (pm - (x & pm)))) & FF) << 8
     ; (rrrender span: b0, ~m0 by x0; b1, ~m1 by x1 - 1: the bits KEPT);
-    ; r3_pm8[x] (bytes) = the pixel's own bits
+    ; r3_pix[x] (r3_lm's odd bytes) = the pixel's own bits
     xor bx, bx
 .lx:
     mov dx, bx
@@ -436,9 +461,7 @@ r3_setgeom:
     add cl, [r3_bpp]
     shr ah, cl
     xor al, ah
-    mov [r3_pm8 + bx], al
-    mov [r3_lbm + 1 + si], al       ; r3_lbm[x]: the byte, the pixel
-    mov [r3_lbm + si], dl
+    mov [r3_pix + si], al
     mov al, [r3_pm]
     sub al, ch
     mul byte [r3_bpp]
@@ -452,7 +475,13 @@ r3_setgeom:
     cmp bx, [r3_w]
     jb .lx
     call r3_dpatch
-    ; the view width and the stride into the cores; no ink patched yet
+    mov word [r3_pink], 0FFFFh      ; no ink patched yet
+    mov word [r3_pink + 2], 0FFFFh
+%if R3_P16
+    call r3_pgeom                   ; the card's cores (a VGA's or an EGA's)
+    jmp r3_pclear                   ; both pages' views black
+%else
+    ; the view width and the stride into the cores
     mov ax, [r3_w]
     mov [r3c_clip.w0 - 2], ax
     mov [r3c_clip.w1 - 2], ax
@@ -465,13 +494,6 @@ r3_setgeom:
     mov [r3c_free.sb %+ ph + 2], al
   %assign ph ph + 1
  %endrep
-    mov word [r3_pink], 0FFFFh
-    mov word [r3_pink + 2], 0FFFFh
-    call r3_pgeom                   ; the format's cores and call sites
-    cmp byte [r3_p16], 0
-    je .cc
-    jmp r3_pclear                   ; planar: both pages' views black
-.cc:
     mov es, [rr_ctx + RRC_COMPOSE]  ; a black view and an empty list
     mov ax, [r3_h]
     mul word [r3_stride]
@@ -481,6 +503,7 @@ r3_setgeom:
     xor di, di
     xor ax, ax
     rep stosw
+%endif
 .no:
     ret
 
@@ -609,21 +632,19 @@ r3_t_dust:                          ; --- the dust, advanced in SCENE ----------
 r3_t_erase:                         ; --- last frame's dust and boxes ----------
     mov ax, [rr_ctx + RRC_COMPOSE]  ; (planar: what this page showed, r3_pbeg)
     mov [r3_dseg], ax
-    cmp byte [r3_p16], 0
-    je .e
+%if R3_P16
     call r3_pbeg
-.e:
+%endif
     mov es, [r3_dseg]
     call r3_erase
 r3_t_dplot:                         ; --- this frame's dust ---------------------
     call r3_dplot
 r3_t_raster:                        ; --- the backdrop, the meshes far to near -
     call r3_bddraw
-    cmp byte [r3_p16], 0            ; (planar: the spans moved set/reset)
-    je .d0
+%if R3_P16                          ; (planar: the spans moved set/reset)
     mov word [r3_pink], 0FFFFh
     mov word [r3_pink + 2], 0FFFFh
-.d0:
+%endif
     xor bx, bx
 .d:
     cmp bl, [r3_nd]
@@ -638,7 +659,11 @@ r3_t_raster:                        ; --- the backdrop, the meshes far to near -
 r3_t_lines:                         ; --- the lines -----------------------------
     call r3_lndraw
 r3_t_list:                          ; --- the dirty list ----------------------
+%if R3_P16
+    call r3_pend                    ; (planar: no list, rr3dp.inc)
+%else
     call r3_dirty
+%endif
 r3_t_end:
     jmp r3_ok
 
@@ -1137,7 +1162,7 @@ r3_drawobj:
     mov [r3_core], al
     mov ah, 8
     mul ah
-    add ax, r3_cvtt                 ; (the format's: r3_setgeom)
+    add ax, R3_CVT                  ; (the format's)
     mov [r3_cvtp], ax
     ; the multiples: k * zt[i] for |k| <= the level's cull extent, k * lo[i]
     ; for |k| <= 7 (rrmodel's shade normals), word tables
@@ -1306,7 +1331,7 @@ r3_drawobj:
     shl ax, 1
     add ax, [r3_inks]
     xchg ax, si
-    call [r3_patv + bx]
+    call [R3_PATV + bx]
     mov si, [r3_fp]
 .pt:
     mov cl, [si + 1]
@@ -1684,8 +1709,10 @@ r3_rnext:                           ; (DL is free until it is set)
     ret
 %endmacro
 
+%if R3_P16 == 0                    ; (planar: rr3dp.inc's)
     R3CORE r3c_clip, 1
     R3CORE r3c_free, 0
+%endif
 
 
 
@@ -1864,7 +1891,7 @@ r3_pxbox:
 ; remade only when the move changes). The view test is one unsigned compare a
 ; coordinate on the biased x + 32 w (rrrender: px = (x >> 6) + w / 2 is in
 ; [0, w) exactly when x + 32 w is in [0, 64 w)); byte and pixel are one read
-; of r3_lbm by px, the row's offset one of r3_rowtab.
+; of r3_lb and one of r3_pix by px, the row's offset one of r3_rowtab.
 ; =============================================================================
 R3_DKSZ     equ 6
 r3_dstep:
@@ -2134,7 +2161,8 @@ r3_dstep:
     shr ax, cl
     and al, 0FEh                    ; AX = px * 2
     mov bx, ax
-    mov ax, [r3_lbm + bx]           ; AL = the x byte, AH = the pixel
+    mov al, [r3_lb + bx]            ; AL = the x byte, AH = the pixel
+    mov ah, [r3_pix + bx]
     cmp al, strict byte 0           ; inside the live boxes' union?
 .i_ux0:
     jb .draw
@@ -2349,8 +2377,9 @@ r3_clampa:
 ; old ^ ((old ^ dot) & pixel). ES = COMPOSE.
 ; =============================================================================
 r3_dplot:
-    cmp byte [r3_p16], 0
-    jne r3_dplotp
+%if R3_P16
+    jmp r3_dplotp
+%else
     mov cl, [r3_ndc]
     xor ch, ch
     jcxz .x
@@ -2370,6 +2399,7 @@ r3_dplot:
     loop .p
 .x:
     ret
+%endif
 
 ; =============================================================================
 ; The backdrop (COMBAT-PLAN 4.11, rrrender's discs). r3_bdprep finds each
@@ -2549,8 +2579,7 @@ r3_bddraw:
     mov bx, [r3_bg + 2]
     mov dx, bx
     mov word [r3_lbq], r3_lbpt      ; (r3_line records its points: unused)
-    call r3_line
-..@r3_cp4:
+    call R3_LINE
     mov word [r3_lbq], r3_lbpt
     mov dx, [r3_bg + 6]             ; (cxp, cyp - 2ry) .. (cxp, cyp + 2ry - 1)
     shl dx, 1
@@ -2560,8 +2589,7 @@ r3_bddraw:
     dec dx
     mov ax, [r3_bg]
     mov cx, ax
-    jmp r3_line
-..@r3_cp5:
+    jmp R3_LINE
 .pl:
     cmp word [r3_bg + 6], 0
     jne r3_planet
@@ -2586,8 +2614,7 @@ r3_disc:
     mov dx, [r3_dj]
     add dx, [r3_dcy]
     mov si, [r3_pp]
-    call r3_span
-..@r3_cp0:
+    call R3_SPAN
     inc word [r3_dj]
     jmp short .r
 .x:
@@ -2756,8 +2783,7 @@ r3_planet:
 .s1:
     mov dx, [r3_prow]
     mov si, [r3_plit]
-    call r3_span
-..@r3_cp1:
+    call R3_SPAN
     mov ax, [r3_pa]                 ; night: max(a, c) .. min(b, e)
     cmp ax, [r3_pc]
     jge .s2
@@ -2770,8 +2796,7 @@ r3_planet:
 .s3:
     mov dx, [r3_prow]
     mov si, [r3_pdark]
-    call r3_span
-..@r3_cp2:
+    call R3_SPAN
     mov ax, [r3_pa]                 ; lit: max(a, e) .. b
     cmp ax, [r3_pe]
     jge .s4
@@ -2780,8 +2805,7 @@ r3_planet:
     mov cx, [r3_pb]
     mov dx, [r3_prow]
     mov si, [r3_plit]
-    call r3_span
-..@r3_cp3:
+    call R3_SPAN
     inc word [r3_dj]
     jmp .r
 .x:
@@ -2808,7 +2832,8 @@ r3_inkp:
 ; r3_span - rrrender Frame.span: DX = the row, [AX, CX) the pixels, SI -> the
 ; ink's four pattern bytes (row & 3 picks one), clamped to the view. The
 ; first and last bytes masked, REP STOSB between. ES = COMPOSE. Clobbers
-; AX, BX, CX, DX, SI, DI.
+; AX, BX, CX, DX, SI, DI. (Planar: r3_spanp.)
+%if R3_P16 == 0
 r3_span:
     cmp dx, [r3_h]
     jae .x
@@ -2860,6 +2885,7 @@ r3_span:
 .o:
     or ah, ch                       ; one byte: keep what either end keeps
     jmp short .t
+%endif
 
 ; =============================================================================
 ; Lines (COMBAT-PLAN 4.13, rrrender.line): r3_lnprep counts them; r3_lndraw
@@ -2905,8 +2931,7 @@ r3_lndraw:
     mov bx, [si + 2]
     mov cx, [si + 4]
     mov dx, [si + 6]
-    call r3_line
-..@r3_cp6:
+    call R3_LINE
     pop bx                          ; BX -> its count, DI -> its boxes
     pop di
     push di
@@ -3089,8 +3114,7 @@ r3_line:
     mov [si + 1], bl
     mov [si + 2], bl
     mov [si + 3], bl
-    jmp r3_span
-..@r3_cp7:
+    jmp R3_LSPAN
 .nh:
     cmp ax, cx
     jne .gen
@@ -3115,9 +3139,9 @@ r3_line:
     jl .x
     inc dx
     mov si, ax
-    mov ah, [r3_pm8 + si]
-    not ah
     shl si, 1
+    mov ah, [r3_pix + si]
+    not ah
     shl bx, 1
     mov di, [r3_rowtab + bx]
     add di, [r3_lb + si]
@@ -3160,12 +3184,12 @@ r3_line:
     mov cx, dx
 .g3:
     call r3_lkof                    ; (CX = the steps)
-    cmp byte [r3_bpp], 1
-    je .g4
-    or bl, 8                        ; 2 bits a pixel
-.g4:
-    mov ax, [word r3_lwalk + bx]    ; (planar: its walks, r3_setgeom)
+%if R3_P16
+    mov ax, [word r3_lwalkv + bx]   ; (a VGA's walks or an EGA's: r3_pgeom)
 ..@r3_cp8:
+%else
+    mov ax, [r3_lwalk + bx]         ; (the format's)
+%endif
     mov [r3_lwp], ax
     mov ax, bp                      ; DI = (x0, y0)'s byte, AH its pixel -
     imul word [r3_stride]           ; wherever it is: a pixel outside the
@@ -3179,7 +3203,8 @@ r3_line:
     mov bl, [r3_pm]
     xor bh, bh
     and bx, si
-    mov ah, [r3_pm8 + bx]
+    shl bx, 1
+    mov ah, [r3_pix + bx]           ; (x & pm's pixel is x's)
     mov bl, [r3_lsol]               ; BL = the colour
     jmp [r3_lwp]
 
@@ -3303,15 +3328,12 @@ r3_line:
     R3BND
     ret
 %endmacro
-    R3WALKX r3_lw0, 1, 1
-    R3WALKX r3_lw1, 1, -1
-    R3WALKY r3_lw2, 1, 1
-    R3WALKY r3_lw3, 1, -1
-    R3WALKX r3_lw4, 2, 1
-    R3WALKX r3_lw5, 2, -1
-    R3WALKY r3_lw6, 2, 1
-    R3WALKY r3_lw7, 2, -1
-r3_lwalk:   dw r3_lw0, r3_lw1, r3_lw2, r3_lw3, r3_lw4, r3_lw5, r3_lw6, r3_lw7
+%if R3_P16 == 0                    ; COMPOSE's, at the format's bits a pixel
+    R3WALKX r3_lw0, R3_FMT, 1       ; (the planar walks are rr3dp.inc's)
+    R3WALKX r3_lw1, R3_FMT, -1
+    R3WALKY r3_lw2, R3_FMT, 1
+    R3WALKY r3_lw3, R3_FMT, -1
+r3_lwalk:   dw r3_lw0, r3_lw1, r3_lw2, r3_lw3
 
 ; =============================================================================
 ; r3_dirty - rrrender.dirty_list and line_dirty: slot by slot (the
@@ -3322,10 +3344,6 @@ r3_lwalk:   dw r3_lw0, r3_lw1, r3_lw2, r3_lw3, r3_lw4, r3_lw5, r3_lw6, r3_lw7
 ; ES = COMPOSE.
 ; =============================================================================
 r3_dirty:
-    cmp byte [r3_p16], 0
-    je .m0
-    jmp r3_pend                     ; planar: no list (rr3dp.inc)
-.m0:
     mov di, RRD_RECT
     xor dx, dx                      ; DL = rectangles
     mov si, r3_cur
@@ -3435,6 +3453,7 @@ r3_dirty:
     mov al, [r3_ndc]
     add al, [r3_ndp]
     mov [es:RRD_NDUST], al
+%endif
 r3_dswap:
     push ds                         ; this frame's -> last frame's
     pop es
@@ -3457,6 +3476,7 @@ r3_dswap:
     mov [r3_lnc], ax
     ret
 
+%if R3_P16 == 0                    ; (planar: no list)
 ; r3_dlist - CX dust records at SI: their (x byte, row) to ES:DI
 r3_dlist:
     jcxz .x
@@ -3567,6 +3587,7 @@ r3_put:
     stosw
     inc dl
     ret
+%endif
 
 
 ; =============================================================================
@@ -3681,39 +3702,34 @@ FR_GEOM     equ 2
 FR_INKS     equ 4
 FR_DOTS     equ 6
 FR_SIZE     equ 8
-r3_fmts:
+r3_fmts:                            ; (the build's one format: R3_FMT)
+%if R3_FMT == RRF_1BPP
     db RRF_1BPP, 3
     dw rr_geom_herc, rr_ink_herc, rr_dot_herc
+%elif R3_FMT == RRF_2BPP
     db RRF_2BPP, 2
     dw rr_geom_cga, rr_ink_cga, rr_dot_cga
+%else
     db RRF_PLANAR16, 3              ; VP's mode 0Dh: the hidden page (rr3dp.inc)
     dw rr_geom_planar16, 0, rr_ink_p16      ; (an ink is a byte: r3p_patch)
+%endif
     db 0
 
-; the cores' phases (core * 4 + row & 3) and pattern patchers (core), copied
-; to r3_cvtt / r3_patv for the format: 1bpp and 2bpp, a VGA's mode 0Dh, an
-; EGA's (one phase: a colour has no row pattern)
-r3_cvt:     dw r3c_clip.p0, r3c_clip.p1, r3c_clip.p2, r3c_clip.p3
-            dw r3c_free.p0, r3c_free.p1, r3c_free.p2, r3c_free.p3
-r3_patchv:  dw r3c_clip_patch, r3c_free_patch
+%if R3_P16
+; a VGA's mode 0Dh and an EGA's cores (one phase: a colour has no row
+; pattern) and pattern patchers, copied to r3_cvtt / r3_patv at the mode set
 r3_cvtv:    times 4 dw r3p_vclip
             times 4 dw r3p_vfree
             dw r3p_patch, r3p_patch
 r3_cvte:    times 4 dw r3p_eclip
             times 4 dw r3p_efree
             dw r3p_patch, r3p_patch
-; the call sites the planar path takes over (r3_setgeom): dw the end of a
-; CALL or JMP rel16, its 1bpp/2bpp target, its planar one; the last row is a
-; table address (the line walks)
-r3_cpat:    dw ..@r3_cp0, r3_span, r3_spanp
-            dw ..@r3_cp1, r3_span, r3_spanp
-            dw ..@r3_cp2, r3_span, r3_spanp
-            dw ..@r3_cp3, r3_span, r3_spanp
-            dw ..@r3_cp4, r3_line, r3_linep
-            dw ..@r3_cp5, r3_line, r3_linep
-            dw ..@r3_cp6, r3_line, r3_linep
-            dw ..@r3_cp7, r3_span, r3_spanpl
-R3_NCPAT    equ ($ - r3_cpat) / 6
+%else
+; the cores' phases (core * 4 + row & 3) and pattern patchers (core)
+r3_cvt:     dw r3c_clip.p0, r3c_clip.p1, r3c_clip.p2, r3c_clip.p3
+            dw r3c_free.p0, r3c_free.p1, r3c_free.p2, r3c_free.p3
+r3_patchv:  dw r3c_clip_patch, r3c_free_patch
+%endif
 
 r3_mdl:     dw rrmdl_fighter, rrmdl_gunship, rrmdl_raider, rrmdl_station
 
@@ -3721,7 +3737,9 @@ r3_conv:    db 0                    ; the models are converted (once a load)
 r3_zbox:    dw 0, 0                 ; no box (r3_dirty)
 r3_gen:     db 0
 
+%if R3_P16
 %include "rr3dp.inc"                ; the planar path (REGULUS-SPEC 8.3)
+%endif
 
 R3_NPLOT    equ R3NPLOT
 r3_ppat:                            ; every R3PLOT's two immediates (the
@@ -3732,6 +3750,7 @@ r3_ppat:                            ; every R3PLOT's two immediates (the
 %endrep
 
 %include "rrtables.inc"             ; GENERATED (build/rrgen/): tools/rrtables.py
+%define RRINK_FMT R3_FMT            ; (the build's format's inks alone)
 %include "rrinks.inc"
 %include "rrgeom.inc"
 %include "rrmodels.inc"             ; GENERATED: tools/rrmodel.py build --emit
@@ -3742,8 +3761,13 @@ r3_ppat:                            ; every R3PLOT's two immediates (the
 %1 equ rr_image_end + R3_BSSN
  %assign R3_BSSN R3_BSSN + (%2)
 %endmacro
+%if R3_FMT == RRF_1BPP
 R3_WMAX     equ 448                     ; the widest view the tables hold
-R3_HMAX     equ 256                     ; ...and the tallest
+R3_HMAX     equ 208                     ; ...and the tallest (the format's
+%else                                   ; view: tools/rrtables.py's row,
+R3_WMAX     equ 256                     ; which r3_setgeom checks)
+R3_HMAX     equ 128
+%endif
 R3VAR r3_fmt, 1
 R3VAR r3_sh, 1
 R3VAR r3_nd, 1                      ; objects to draw this frame
@@ -3910,15 +3934,14 @@ R3VAR r3_hw, 2 * R3_HWMAX           ; a disc's half-widths by k
 R3VAR r3_dsol, RR_NMAT * 8          ; each ink's dot colour as a solid byte
 R3VAR r3_rowtab, 2 * (R3_HMAX + 1)  ; COMPOSE offset of each view row
 R3VAR r3_lb, 2 * R3_WMAX            ; by x0: the first byte
-R3VAR r3_lm, 2 * R3_WMAX            ; by x0: its bits (even bytes)
+R3VAR r3_lm, 2 * R3_WMAX            ; by x0: its bits kept (even bytes), and
+r3_pix      equ r3_lm + 1           ; by x: the pixel's own bits (odd bytes)
 R3VAR r3_rt, 2 * (R3_WMAX + 1)      ; by x1: the last byte, its bits
-R3VAR r3_pm8, R3_WMAX               ; by x: the pixel's own bits
-R3VAR r3_lbm, 2 * R3_WMAX           ; by x: db its byte, db the pixel (the dust)
-R3VAR r3_cvtt, 16                   ; the format's cores (r3_cvt's shape)...
-R3VAR r3_patv, 4                    ; ...and pattern patchers
 R3VAR r3_dseg, 2                    ; this frame's target: COMPOSE or a page
-R3VAR r3_p16, 1                     ; 1: RRF_PLANAR16
-R3VAR r3_vga, 1                     ; ...on a VGA (write mode 3)
+%if R3_P16
+R3VAR r3_cvtt, 16                   ; the card's cores (r3_cvtv's shape)...
+R3VAR r3_patv, 4                    ; ...and pattern patchers
+R3VAR r3_vga, 1                     ; a VGA (write mode 3), not an EGA
 R3VAR r3_hown, 2                    ; the page the live history belongs to
 R3VAR r3_kprv, 4 * R3_NSLOT         ; THE OTHER PAGE's history (r3_hswap):
 R3VAR r3_kndp, 1                    ; its boxes, dust and lines' pieces, and
@@ -3929,4 +3952,5 @@ R3VAR r3_klnp, 2
 R3VAR r3_dkC, R3_DKSZ * RRSC_MAXDUST ; the third buffers a second page needs
 R3VAR r3_lpC, R3_LMAXP * 4 * RRSC_MAXLINE
 R3VAR r3_lnC, RRSC_MAXLINE
+%endif
     RR_MODULE_END R3_BSSN

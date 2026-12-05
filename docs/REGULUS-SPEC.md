@@ -33,7 +33,8 @@ section 12) and Regulus-16's values. The recording's file is tools/rrsim.py's .R
 
 The modules so far: `rrvid.asm` (VID, slot V: Hercules and CGA), `rrvp.asm`
 (VP, slot V on a VGA or an EGA: section 8.3), `rr3d.asm` (R3D, slot W2:
-section 11), `rrflt.asm` (FLT, slot W1: section 12), `rrsnd.asm` (SND, slot
+section 11; three builds of the one source, R3D, R3DC and R3DP, one a
+format - section 11.5), `rrflt.asm` (FLT, slot W1: section 12), `rrsnd.asm` (SND, slot
 S: section 14), `rrshl.asm` (SHL, slot M1: section 15) and `rrdbg.asm` (DBG,
 slot X1: section 16), which is loaded only when it is asked for.
 
@@ -456,7 +457,9 @@ launch in words.
    it is new.
 2. `regulus.asm`: a lazy row at the end of the part table (and the count in
    `OS88_PARTS_BEGIN`), and a line in `rr_mdir` naming its slot and row.
-3. `Makefile`: its name in `$(RRMODS)`, **in the part table's order**.
+3. `Makefile`: its name in `$(RRMODS)`, **in the part table's order**. (A
+   module built more than once from one source, as R3D is - 11.5 - has a
+   rule of its own and is left out of the pattern rule.)
 4. A mode row that names it, or a request that loads it.
 
 Nothing else changes, because modules never call each other.
@@ -572,8 +575,8 @@ Mode 0Dh has eight 8,000-byte pages on a VGA and two on an EGA (SPEC.md
   path (6.4).
 - **Not yet run on kern_mega** (6.3): `RRSV_PAGE` is `OSAPI_FSX_PAGE`, and
   whether the real-mode bracket's table keeps it is to be checked with
-  kern_mega's rows; R3D's planar path also patches its own call sites
-  through DS (11.3).
+  kern_mega's rows; R3DP (11.5) also patches its own cores' immediates and
+  its line walks' table through DS at the mode set (11.3).
 
 ## 9. The debug block, the taps and the mailbox
 
@@ -730,8 +733,8 @@ in s2.14; an ink is `material * 8 + shade` (`tools/rrtables.py`).
   there).
 - **R3D writes its own code.** A face's four ink pattern bytes and the view
   width and stride are patched into the raster cores' immediates through
-  DS (and, at the mode set, the format's call sites: `r3_cpat`, the planar
-  path's spans, lines and walks) (a table operand instead costs about 15% of the row loop). That is
+  DS (and, in R3DP at the mode set, which card's line walks it takes)
+  (a table operand instead costs about 15% of the row loop). That is
   correct wherever DS addresses the bytes CS runs - every real-mode
   bracket, which 6.3 asks for - and is the one thing R3D needs of a
   protected-mode bracket beyond the rest of the spine: a DS that is a
@@ -744,6 +747,43 @@ In R3D's own image, generated at build time into `build/rrgen/` by
 committed; TABLES and MODELS stay unassigned. R3D is their only reader, and
 DS-relative tables keep every hot read free of an override. INIT converts the
 model blobs in place into ready indices, once a load.
+
+### 11.5 One source, three builds (the W2 split)
+
+A machine draws one format, so R3D is assembled three times from
+`rr3d.asm`, each build carrying ONE format's cores, line walks, spans, inks,
+list and by-x tables (`R3_FMT`, the Makefile's `-D`, is its `RRF_*`):
+
+| build | id | file | format | adapter |
+|---|---|---|---|---|
+| R3D | `RRM_R3D` 3 | `build/rr3dh.bin` | `RRF_1BPP` | Hercules |
+| R3DC | `RRM_R3DC` 14 | `build/rr3dc.bin` | `RRF_2BPP` | CGA (and an EGA without mode 0Dh) |
+| R3DP | `RRM_R3DP` 15 | `build/rr3dp.bin` | `RRF_PLANAR16` | VP's mode 0Dh, a VGA's or an EGA's (`rr3dp.inc`) |
+
+What every build shares (the transform, the polygon set-up, the dust, the
+backdrop, the lines' rules, the erase, the tables and the models) is the
+same source, `%if`s round what one format alone needs; nothing is copied.
+The mode rows name `RRM_R3D`; the door decides which build that is
+(`rr_r3id`, read by `rr_mapid` as VID becomes VP): R3DP where it loads VP,
+else R3D where the kernel offers `FSXM_HERC` (VID's first choice,
+`vid_cand`), else R3DC. A build handed another format's geometry draws
+nothing (11.3: the geometry row is checked), so the door's choice and VID's
+pick must agree, and do while `vid_cand` is the order they both read.
+
+The split was made at 88.5% of the slot (28,992 bytes, past 2's 75% line).
+After it (image + bss of W2's 32KB):
+
+| build | image | bss | total | of the slot |
+|---|---|---|---|---|
+| R3D | 16,487 | 6,424 | 22,911 | 69.9% |
+| R3DC | 16,497 | 5,112 | 21,609 | 65.9% |
+| R3DP | 16,471 | 5,611 | 22,082 | 67.4% |
+
+Most of what a build carries is shared: the tables (5.2KB with the disc
+half-widths), the models (2.4KB) and the transform. The by-x tables are the
+format's view (448 entries on Hercules, 256 on the others), and a pixel's
+own bits live in the odd bytes of the kept-bits table (`r3_pix`), so the
+dust and the walks read no table of their own.
 
 ## 12. The simulation (FLT) and STATE
 

@@ -27,7 +27,10 @@ RR_ABI          equ 2           ; the spine refuses a module built with another
 RRM_NONE        equ 0
 RRM_VID         equ 1           ; slot V   video: mode, present, panel (Hercules, CGA)
 RRM_FLT         equ 2           ; slot W1  flight and combat simulation
-RRM_R3D         equ 3           ; slot W2  the space renderer
+RRM_R3D         equ 3           ; slot W2  the space renderer: the mode rows' name
+                                ;          for it, and its 1bpp build (Hercules).
+                                ;          The door loads RRM_R3DC or RRM_R3DP IN
+                                ;          ITS PLACE by adapter (REGULUS-SPEC 11.5)
 RRM_SHL         equ 4           ; slot M1  title, menus, Skirmish setup
 RRM_SND         equ 5           ; slot S   effects and music
 RRM_DBG         equ 6           ; slot X1  the debugger
@@ -40,6 +43,8 @@ RRM_MIS         equ 12          ; slot M1  (Phase 5)
 RRM_VP          equ 13          ; slot V   video on a VGA or an EGA: mode 0Dh in
                                 ;          16 colours, two pages (REGULUS-SPEC 8.3).
                                 ;          The door loads it IN PLACE OF RRM_VID
+RRM_R3DC        equ 14          ; slot W2  the renderer's 2bpp build (CGA)
+RRM_R3DP        equ 15          ; slot W2  ...and its planar build (VP's mode 0Dh)
 
 ; --- slots: where a module is loaded, one occupant each ----------------------
 ; A slot is a fixed region of the launch claim (an OP_ZERO part of the spine's

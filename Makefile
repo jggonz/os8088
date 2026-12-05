@@ -23686,8 +23686,15 @@ wireballtest: wireballdisk $(IMG)
 #> [Applications] regulus :: REGULUS.O88, Regulus Run's spine and modules, with the module budget table (docs/REGULUS-SPEC.md)
 #> [Applications] regulusdisk :: its own floppies, regulus{,720,120,360}.img
 .PHONY: regulus regulusdisk
-RRMODS := rrvid rr3d rrdbg rrflt rrsnd rrshl rrvp
+RRMODS := rrvid rr3dh rrdbg rrflt rrsnd rrshl rrvp rr3dc rr3dp
 RRMODBINS := $(RRMODS:%=$(BUILD)/%.bin)
+# R3D is ONE SOURCE BUILT ONCE A FORMAT (REGULUS-SPEC 11.5): rr3dh 1bpp
+# (Hercules), rr3dc 2bpp (CGA), rr3dp planar (VP's mode 0Dh), R3_FMT the
+# RRF_* each carries; the door loads the one its adapter draws into slot W2
+RR3DBINS := $(BUILD)/rr3dh.bin $(BUILD)/rr3dc.bin $(BUILD)/rr3dp.bin
+R3FMT_h := 1
+R3FMT_c := 2
+R3FMT_p := 4
 # R3D's tables and models are GENERATED into $(RRGEN) (never committed):
 # tools/rrtables.py and tools/rrmodel.py are normative and the module copies
 # what they emit. The model order is RRMDL_* in rrabi.inc.
@@ -23697,9 +23704,10 @@ RRGENINC := $(RRGEN)/rrtables.inc $(RRGEN)/rrinks.inc $(RRGEN)/rrgeom.inc $(RRGE
 regulus: $(BUILD)/regulus.o88
 $(BUILD)/regulus.bin: apps/regulus/regulus.asm apps/regulus/rrabi.inc apps/os88api.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88real.inc apps/os88pinto.inc drivers/sound/sndpkg.inc | $(BUILD)
 	$(NASM) -f bin -w+error -I apps/ -I apps/regulus/ -I drivers/sound/ -l $(BUILD)/regulus.lst -o $@ $<
-$(RRMODBINS): $(BUILD)/%.bin: apps/regulus/%.asm apps/regulus/rrabi.inc apps/os88api.inc | $(BUILD)
+$(filter-out $(RR3DBINS),$(RRMODBINS)): $(BUILD)/%.bin: apps/regulus/%.asm apps/regulus/rrabi.inc apps/os88api.inc | $(BUILD)
 	$(NASM) -f bin -w+error -I apps/ -I apps/regulus/ -I $(RRGEN)/ -l $(BUILD)/$*.lst -o $@ $<
-$(BUILD)/rr3d.bin: $(RRGENINC) apps/regulus/rr3dp.inc
+$(RR3DBINS): $(BUILD)/rr3d%.bin: apps/regulus/rr3d.asm apps/regulus/rr3dp.inc apps/regulus/rrabi.inc apps/os88api.inc $(RRGENINC) | $(BUILD)
+	$(NASM) -f bin -w+error -DR3_FMT=$(R3FMT_$*) -I apps/ -I apps/regulus/ -I $(RRGEN)/ -l $(BUILD)/rr3d$*.lst -o $@ $<
 # VID's cockpit: the art and the instrument layout, generated from the art's
 # source by tools/rrpanel.py (REGULUS-SPEC 13; never committed)
 $(BUILD)/rrvid.bin: apps/regulus/rrvidhud.inc $(RRGEN)/rrpanel.inc

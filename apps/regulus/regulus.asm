@@ -204,15 +204,22 @@ rr_fly:
     mov [rr_info + RRI_FREE], bx
     mov [rr_info + RRI_LARGE], ax
     mov byte [rr_vp], 0         ; a VGA or an EGA with mode 0Dh: slot V's
-    test ax, 1 << FSXM_VGA0D    ; occupant is VP, not VID (rr_mapid;
-    jz .nvp                     ; REGULUS-SPEC 8.3)
-    cmp dl, VID_VGA
+    mov byte [rr_r3id], RRM_R3DP ; occupant is VP, not VID, and slot W2's
+    test word [rr_caps], 1 << FSXM_VGA0D ; the planar R3D (rr_mapid;
+    jz .nvp                     ; REGULUS-SPEC 8.3, 11.5)
+    cmp byte [rr_kind], VID_VGA
     je .vp
-    cmp dl, VID_EGA
+    cmp byte [rr_kind], VID_EGA
     jne .nvp
 .vp:
     inc byte [rr_vp]
-.nvp:
+    jmp short .r3
+.nvp:                           ; else the format VID's PICK takes first:
+    mov byte [rr_r3id], RRM_R3D ; Hercules where the kernel offers it (its
+    test word [rr_caps], 1 << FSXM_HERC ; vid_cand), the 1bpp R3D;
+    jnz .r3                     ; else CGA's 320x200, the 2bpp one
+    mov byte [rr_r3id], RRM_R3DC
+.r3:
     call rr_sndprobe            ; what sound there is (RRSV_SNDINFO's answer)
     mov word [rr_swseg], 0FFFFh ; no wake word until SND's INIT names one
     xor al, al
@@ -1508,14 +1515,20 @@ rr_slotkb:
     db RRS_V_KB, RRS_W1_KB, RRS_W2_KB, RRS_M1_KB, RRS_S_KB, RRS_X1_KB, RRS_X2_KB
 
 ; rr_mapid - AL = a module id -> the one this machine loads for it: VID is VP
-; on a VGA or an EGA that offers mode 0Dh (the door's rr_vp)
+; on a VGA or an EGA that offers mode 0Dh (the door's rr_vp), and R3D is the
+; build for the adapter's format (the door's rr_r3id)
 rr_mapid:
+    cmp al, RRM_R3D
+    je .r3
     cmp al, RRM_VID
     jne .x
     cmp byte [rr_vp], 0
     je .x
     mov al, RRM_VP
 .x:
+    ret
+.r3:
+    mov al, [rr_r3id]
     ret
 
 ; THE MODULE DIRECTORY: db id, slot, the part's row. A new module is a line
@@ -1529,6 +1542,8 @@ rr_mdir:
     db RRM_SND, RRS_S,  RR_ROW_MOD + 4
     db RRM_SHL, RRS_M1, RR_ROW_MOD + 5
     db RRM_VP,  RRS_V,  RR_ROW_MOD + 6
+    db RRM_R3DC, RRS_W2, RR_ROW_MOD + 7
+    db RRM_R3DP, RRS_W2, RR_ROW_MOD + 8
     db 0
 
 ; THE HELD KEYS: db a make scancode, dw its bit in the input word (RRIN_*)
@@ -1636,7 +1651,7 @@ rr_rlist_bank:
 ; THE PART TABLE (SPEC.md 20.12). The carve is the slots and the shared
 ; segments - all scratch, so launch reads no part at all and a refusal costs
 ; no disk - and every module is a lazy row the spine reads for itself.
-    OS88_PARTS_BEGIN RR_ROW_MOD + 7
+    OS88_PARTS_BEGIN RR_ROW_MOD + 9
       OS88_PART OP_SEG, OP_ZERO, RRS_V_KB           ; 0  slot V
       OS88_PART OP_SEG, OP_ZERO, RRS_W1_KB          ; 1  slot W1
       OS88_PART OP_SEG, OP_ZERO, RRS_W2_KB          ; 2  slot W2
@@ -1650,12 +1665,14 @@ rr_rlist_bank:
       OS88_PART OP_ASSET, OP_ZERO, RR_TABLES_KB     ; 10 TABLES
       OS88_PART OP_ASSET, OP_ZERO, RR_MODELS_KB     ; 11 MODELS
       OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 12 build/rrvid.bin
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 13 build/rr3d.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 13 build/rr3dh.bin
       OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 14 build/rrdbg.bin
       OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 15 build/rrflt.bin
       OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 16 build/rrsnd.bin
       OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 17 build/rrshl.bin
       OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 18 build/rrvp.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 19 build/rr3dc.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 20 build/rr3dp.bin
     OS88_PARTS_END
 
 ; --- bss: the parts standard's words first, ours after them ------------------
@@ -1720,6 +1737,7 @@ RRVAR rr_lframe, 2
 RRVAR rr_vtry, 2
 RRVAR rr_caps, 2
 RRVAR rr_vp, 1                  ; slot V is VP (a VGA or an EGA: rr_mapid)
+RRVAR rr_r3id, 1                ; slot W2's R3D build, by format (rr_mapid)
 RRVAR rr_kind, 2
 RRVAR rr_seed, 2
 RRVAR rr_req, RR_NREQ * 2

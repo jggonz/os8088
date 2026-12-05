@@ -588,14 +588,19 @@ def emit(d):
     L += _rows("rr_dust_layk", "dw", DUST_LAYK)
     with open(os.path.join(d, "rrtables.inc"), "w") as f:
         f.write("\n".join(L) + "\n")
+    # R3D's inks, by format: R3D is built once a format (REGULUS-SPEC 11.5)
+    # and defines RRINK_FMT to its RRF_* (bit 0 1bpp, bit 1 2bpp, bit 2
+    # planar), so each build carries its own tables alone
     L = list(hdr)
-    L += _rows("rr_pal_dac", "db", [c for rgb in DAC for c in rgb], per=12)
-    L += _rows("rr_pal_ega", "db", EGA_PALREG)
+    L += ["%ifndef RRINK_FMT", "%define RRINK_FMT 7", "%endif", "%if RRINK_FMT & 4"]
     L += _rows("rr_ink_p16", "db", INK_P16, per=8)
+    L += ["%endif", "%if RRINK_FMT & 1"]
     L += _rows("rr_ink_herc", "db", [b for p in INK_HERC for b in p], per=16, fmt="0x%02X")
-    L += _rows("rr_ink_cga", "db", [b for p in INK_CGA for b in p], per=16, fmt="0x%02X")
     L += _rows("rr_dot_herc", "db", DOT_HERC, per=8)
+    L += ["%endif", "%if RRINK_FMT & 2"]
+    L += _rows("rr_ink_cga", "db", [b for p in INK_CGA for b in p], per=16, fmt="0x%02X")
     L += _rows("rr_dot_cga", "db", DOT_CGA, per=8)
+    L += ["%endif"]
     with open(os.path.join(d, "rrinks.inc"), "w") as f:
         f.write("\n".join(L) + "\n")
     L = list(hdr)                   # VP's (REGULUS-SPEC 8.3): the palettes alone

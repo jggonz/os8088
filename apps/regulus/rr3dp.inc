@@ -29,44 +29,21 @@
 
 GC_PORT     equ 3CEh
 
-; r3_pgeom - r3_setgeom's: the format's cores, patchers and call sites
+; r3_pgeom - r3_setgeom's: the card's cores, patchers and line walks (a
+; VGA's or an EGA's)
 r3_pgeom:
     push ds
     pop es
-    mov si, r3_cvt                  ; 1bpp, 2bpp
-    cmp byte [r3_p16], 0
-    je .t
     mov si, r3_cvte                 ; an EGA's mode 0Dh...
+    mov ax, r3_lwalke
     cmp byte [r3_vga], 0
     je .t
     mov si, r3_cvtv                 ; ...a VGA's
+    mov ax, r3_lwalkv
 .t:
-    mov di, r3_cvtt                 ; (r3_cvt and r3_patchv lie together)
+    mov di, r3_cvtt                 ; (the cores and the patchers lie together)
     mov cx, 10
     rep movsw
-    mov si, r3_cpat                 ; the call sites: rel16 = target - end
-    mov cx, R3_NCPAT
-.c:
-    lodsw
-    mov di, ax
-    lodsw
-    cmp byte [r3_p16], 0
-    je .c1
-    mov ax, [si]
-.c1:
-    inc si
-    inc si
-    sub ax, di
-    mov [di - 2], ax
-    loop .c
-    mov ax, r3_lwalk                ; the line walks' table
-    cmp byte [r3_p16], 0
-    je .w
-    mov ax, r3_lwalke
-    cmp byte [r3_vga], 0
-    je .w
-    mov ax, r3_lwalkv
-.w:
     mov [..@r3_cp8 - 2], ax
     mov ax, [r3_w]                  ; the planar cores' view width and stride
     mov [r3p_vclip.w - 2], ax
@@ -507,8 +484,8 @@ r3_linep:
     jl .x
     inc dx
     mov si, ax
-    mov ah, [r3_pm8 + si]           ; AH = the pixel
     shl si, 1
+    mov ah, [r3_pix + si]           ; AH = the pixel
     shl bx, 1
     mov di, [r3_rowtab + bx]
     add di, [r3_lb + si]
