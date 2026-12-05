@@ -393,7 +393,10 @@ stm_gohome:
     jz .no                      ; a FILE of that name is not the folder
 %ifdef OS88_FAT32
     mov ax, bx                  ; BX:[dsk_ch], the stat's cluster: a folder
-    CLU_TAX                     ; at k*10000h is not cluster 0 (19.12.3)
+    or ax, [dsk_ch]             ; at k*10000h is not cluster 0 (19.12.3)
+                                ; - CLU_TAX as one OR
+                                ; (AX is 0 on .no as it was, and AL is
+                                ; reloaded: kern_mega size pass 3, -5)
 %else
     or bx, bx
 %endif

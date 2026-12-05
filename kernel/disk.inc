@@ -4838,7 +4838,7 @@ disk_mount_x:
     mov es, [dsk_dseg]          ; the sort reads and writes the LISTING, so
     mov bx, [dsk_doff]          ; ES leaves the sector buffer for it
     mov cx, bp                  ; folders first, then by name, and BEFORE the harvest:
-    CLU_TST dsk_cwd             ; slot i is then filled for whatever entry
+    CLU_TSTX dsk_cwd            ; slot i is then filled for whatever entry
     je .sortall                 ; ended up at i, so the icons never have to be
     add bx, DSK_DE_STRIDE       ; permuted alongside the entries (19.4). The
     dec cx                      ; parent link is not IN the sort - it is
@@ -6134,7 +6134,7 @@ dsk_synth_x:
 ; -----------------------------------------------------------------------------
 dsk_up_open:
     xor bp, bp
-    CLU_TST dsk_cwd
+    CLU_TSTX dsk_cwd            ; (AX is clobbered: kern_mega size pass 3)
     je .out                     ; the root has no parent
     push cx
     push di

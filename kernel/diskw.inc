@@ -1831,8 +1831,19 @@ dskw_wdata:
     jz .ioerr                   ; allocator's refusal, and 'Disk full' is the
     jmp dskw_mkbody.nospace     ; one thing it certainly is not
 .haveclus:
+%ifdef OS88_FAT32
+    mov [dskw_cur], ax          ; CLU_STV dskw_cur - DX:[dsk_vh] = this one,
+    mov dx, ax                  ; the link's value - and CLU_TST dskw_first
+    mov ax, [dsk_ch]            ; as one: AX carries the high word, then the
+    mov [dskw_cur+2], ax        ; head's two words OR'd, then DX back
+    mov [dsk_vh], ax            ; (kern_mega size pass 3, -5)
+    mov ax, [dskw_first]
+    or ax, [dskw_first+2]
+    mov ax, dx
+%else
     CLU_STV dskw_cur            ; DX:[dsk_vh] = this one, the link's value
     CLU_TST dskw_first
+%endif
     jne .link
     CLU_STX dskw_first          ; the chain's head (.lba reloads AX)
     jmp short .lba

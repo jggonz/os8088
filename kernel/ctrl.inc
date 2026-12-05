@@ -4640,7 +4640,9 @@ cp_wal_cd:
     jz .no                      ; a FILE of that name
 %ifdef OS88_FAT32
     mov ax, bx
-    CLU_TAX
+    or ax, [dsk_ch]             ; CLU_TAX as one OR
+                                ; (AX is 0 on .no as it was, and AL is
+                                ; reloaded: kern_mega size pass 3, -5)
 %else
     or bx, bx
 %endif

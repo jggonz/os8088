@@ -74,6 +74,14 @@
 %%x:
   %endif
 %endmacro
+%macro CLU_TSTX 1               ; CLU_TST where AX is DEAD: the two words
+  %ifdef OS88_FAT32             ; OR'd through it, ZF the answer (7 bytes
+    mov ax, [%1]                ; under 12 a direct site; kern_mega size
+    or ax, [%1+2]               ; pass 3). CF = 0 as CLU_TST's; AX spent
+  %else
+    cmp word [%1], 0
+  %endif
+%endmacro
 %macro CLU_TAX 0-1              ; ZF = 1 when AX:[dsk_ch] is 0: flags only
   %if %0                        ; (CLU_TAX or: the `or` spelling a site had)
     or ax, ax
