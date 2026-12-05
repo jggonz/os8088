@@ -2209,6 +2209,10 @@ vp_reask:
 ; whose mode it has and whose screen holds the canvas
 vp_canp1:
     call OSAPI_FSX_CAPS             ; AX = the modes that display has
+    cmp dl, VID_EGA                 ; ...less an EGA's 0Dh (SPEC.md 53.4): a
+    jne .cv                         ; screen of its own is RETIMED with a VGA's
+    and al, ~(1 << FSXM_VGA0D) & 0xFF ; CRTC values, which an EGA is not
+.cv:
     mov [vp_caps], ax
     xor cx, cx
     mov [vp_shadow], cl

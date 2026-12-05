@@ -288,6 +288,13 @@ rw_fspick:
     mov bx, [rw_win]
     mov dx, (1 << FSXM_VGA0D) | (1 << FSXM_HERC) | (1 << FSXM_CGA320)
     call fsxw_pick                  ; AX = the modes that display can set
+    jc .pk
+    cmp dl, VID_EGA                 ; AN EGA'S 0Dh IS NOT OURS (SPEC.md 53.4):
+    jne .pv                         ; the palette is the DAC's and the frame is
+    and al, ~(1 << FSXM_VGA0D) & 0xFF ; retimed with a VGA's CRTC values, and
+.pv:                                ; an EGA has neither. It keeps CGA's four
+    clc                             ; colours, which is what it had before the
+.pk:                                ; kernel offered it the mode
     pop dx
     pop bx
     jc .no
