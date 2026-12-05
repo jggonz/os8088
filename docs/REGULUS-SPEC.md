@@ -674,6 +674,18 @@ Mode 0Dh has eight 8,000-byte pages on a VGA and two on an EGA (SPEC.md
   the hidden one and clears `RRD_DREW`. A frame R3D did not draw (a pinned
   packet already drawn, 11.2) is not flipped to, so the glass never goes
   back a frame.
+- **One page, when the flip is refused.** VP's `SETUP` asks `RRSV_PAGE` for
+  page 0, which is already on the glass; a kernel that does not flip mode
+  0Dh refuses (one older than SPEC.md 53.10's mode 0Dh arm did, and the view
+  stayed black: every frame went to a page nobody saw), and so does
+  `FSI_PAGES` < 2. VP then makes the page ON THE GLASS the one `RRD_HSEG`
+  names, for good, and `PRESENT` only clears `RRD_DREW`; a flip refused
+  later does the same and loses that one frame. R3D and the HUD need
+  nothing: each swaps its history only when the page it is handed changes,
+  so a page that never changes is one set, true of the last frame. The
+  sixteen colours stay; the erase and the draw are visible on the glass
+  (no retrace pacing), which is the price of a fallback and not a mode the
+  game chooses. `RR_FLIPTEST=n` builds a VP whose flip is refused after n.
 - **Each page keeps its own history** (CLAUDE.md, *Damage history belongs to
   each VRAM page*): R3D erases on the hidden page what IT showed - its
   boxes, line pieces and dust from two frames ago - not last frame's. R3D
@@ -1195,7 +1207,11 @@ redraws, two frames apart. A bar is a colour a row (`rp_p16_pat`: a role by
 row & 3) through set/reset and the bit mask, a field a plane at a time
 through the map mask (each plane's byte is `(glyph AND fg^bg) XOR bg` of
 that plane), the scanner's background saved per plane. The cockpit is laid
-out by the LO layout with its text moved onto 8-pixel bytes. Measured with
+out by the LO layout, which places an INSTRUMENT's text on 8-pixel bytes
+there (4 on CGA) and its wells round it; a static LABEL is at any pixel -
+VP's `vid_text` shifts a label's cell across two bytes (`vp_tsh`, at the
+mode set only), so `OWN`, `SPD` and the rest sit inside their panels as on
+CGA. Measured with
 the frame (6.4): **11,400 cycles a frame** on average over the recorded
 fight, against VID's 7,400 on CGA - the second page's redraws.
 
@@ -1409,7 +1425,9 @@ byte on 1bpp, two on CGA through a pixel loop - with an ink, a second ink
 and a paper. Mode 0Dh is taken as 1bpp with one bank: the graphics
 controller's resting state (8.3) writes the byte to all four planes, white
 on black; and with `RRGF_FLIP` every write is made on both pages. The layout is a table by screen
-height (`sh_lcga`, `sh_lherc`).
+height (`sh_lcga`, `sh_lherc`). On 320 pixels the stat bars are two columns of 17
+cells (a 6-cell label, an 11-cell bar) at cells 2 and 21: two cells of
+margin either side and between.
 
 The SCENE in `TITLE` and `SETUP`: `RRSF_EXT`, one object 270 hu
 (`SH_DIST`) ahead, level 0, yaw by the tick counter (a turn in 512 ticks)

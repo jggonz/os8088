@@ -219,7 +219,15 @@ vid_labels:
     pop si
     push si
     mov bx, vid_tz
+%ifdef VID_P16                      ; mode 0Dh: a label at any pixel (a cell
+    mov al, [vid_lx]                ; is a byte there, the LO layout's labels
+    and al, 7                       ; are on CGA's 4)
+    mov [vp_tsh], al
     call vid_text
+    mov byte [vp_tsh], 0
+%else
+    call vid_text
+%endif
     pop si
     add si, [vid_tn]
     jmp short .l

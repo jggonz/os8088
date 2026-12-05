@@ -132,6 +132,20 @@ vp_setup:
     mov [vp_hseg], ax
     mov byte [es:RRD_DREW], 0
     mov byte [vp_hid], 1
+    mov byte [vp_one], 0
+    cmp byte [vid_fsi + FSI_PAGES], 2   ; ONE PAGE (REGULUS-SPEC 8.3): the
+    jb .one                         ; kernel says so, or refuses to show the
+%ifndef RR_FLIPTEST                 ; page that is on the glass - a kernel
+    xor al, al                      ; that does not flip this mode
+    RR_SVC RRSV_PAGE
+    jnc .two
+%else
+    mov byte [vp_flips], RR_FLIPTEST
+    jmp short .two
+%endif
+.one:
+    call vp_single
+.two:
     clc
     retf
 .bad:
@@ -398,9 +412,21 @@ vp_present:
     mov es, [rr_ctx + RRC_COMPOSE]
     cmp byte [es:RRD_DREW], 0
     je .x                           ; nothing new: the glass stays as it is
+    cmp byte [vp_one], 0
+    jne .x1                         ; one page: R3D drew on the glass
     mov al, [vp_hid]
+%ifdef RR_FLIPTEST                  ; (a test's build: the flip refused after
+    sub byte [vp_flips], 1          ; RR_FLIPTEST of them)
+    jc .no
+%endif
     RR_SVC RRSV_PAGE                ; (waits for the retrace that latches it)
-    jc .x
+    jnc .ok
+.no:
+    call vp_single                  ; REFUSED: never draw a page nobody sees.
+.x1:                                ; The frame just drawn is lost; the next
+    mov byte [es:RRD_DREW], 0       ; is on the glass
+    jmp short .x
+.ok:
     mov byte [es:RRD_DREW], 0
     xor byte [vp_hid], 1
     mov ax, [vp_seg0]
@@ -413,6 +439,24 @@ vp_present:
 .x:
     clc
     retf
+
+; vp_single - ONE PAGE from here on (REGULUS-SPEC 8.3): the page on the glass
+; is the one R3D and the HUD draw, every frame. Each keeps a page's history
+; and swaps sets only when the page it is handed changes, so a page that
+; never changes is one set, true of the last frame. Clobbers AX, ES.
+vp_single:
+    mov byte [vp_one], 1
+    mov al, [vp_hid]                ; the page on the glass is the other one
+    xor al, 1
+    mov [vp_hid], al
+    mov ax, [vp_seg0]
+    jz .p                           ; (ZF: the XOR's)
+    mov ax, [vp_seg1]
+.p:
+    mov [vp_hseg], ax
+    mov es, [rr_ctx + RRC_COMPOSE]
+    mov [es:RRD_HSEG], ax
+    ret
 
 ; -----------------------------------------------------------------------------
 ; RRV_V_HUD - rrvidhud.inc's pass, on the hidden page with its own caches
@@ -636,6 +680,8 @@ vid_text:
     push si
     push di
     mov cx, 8
+    cmp byte [vp_tsh], 0
+    jne .sh
 .r:
     lodsb
     and al, ah
@@ -643,6 +689,7 @@ vid_text:
     mov [es:di], al
     add di, VP_STRIDE
     loop .r
+.pn:
     pop di
     pop si
     inc bx
@@ -663,6 +710,35 @@ vid_text:
     cmp byte [vid_tch], 1           ; CF = something changed
     cmc
     ret
+; a LABEL's cell, [vp_tsh] pixels right of its byte (vid_labels, at the mode
+; set): the plane's eight pixels across two bytes, the rest of each kept -
+; vp_plane's read map is the plane written
+.sh:
+    mov cl, [vp_tsh]
+    mov ch, 8
+.sr:
+    lodsb
+    and al, ah
+    xor al, dl
+    push ax
+    push bx
+    mov ah, al
+    xor al, al
+    shr ax, cl                      ; AH = the first byte's pixels, AL the next's
+    mov bx, 0FF00h
+    shr bx, cl
+    not bx                          ; ...and the bits of each that stay
+    and bh, [es:di]
+    and bl, [es:di + 1]
+    or ax, bx
+    mov [es:di], ah
+    mov [es:di + 1], al
+    pop bx
+    pop ax
+    add di, VP_STRIDE
+    dec ch
+    jnz .sr
+    jmp .pn
 
 ; vid_dbox - AX = a box's top row, CL = its rows, DX = its first card column:
 ; two columns of the saved background with the NEW dot laid over them, a
@@ -775,6 +851,11 @@ VVAR vid_fsi, FSI_SIZE          ; the kernel's FSI_* block
 VVAR vp_kind, 1                 ; VID_VGA or VID_EGA (PICK)
 VVAR vp_hid, 1                  ; the hidden page: 0, 1
 VVAR vp_hown, 1                 ; the page the live HUD state is
+VVAR vp_tsh, 1                  ; a label's pixels right of its byte, 0..7
+VVAR vp_one, 1                  ; one page: no flip (vp_single)
+%ifdef RR_FLIPTEST
+VVAR vp_flips, 1
+%endif
 VVAR vp_pl, 1
 VVAR vp_seg0, 2                 ; the two pages' segments
 VVAR vp_seg1, 2

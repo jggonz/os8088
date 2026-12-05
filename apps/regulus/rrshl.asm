@@ -1766,7 +1766,7 @@ L_RM        equ 32                  ; the message line
 L_RH        equ 34                  ; the result's hint
 sh_lcga:                            ; 320x200: below the view, rows 138..199
     dw 146, 0202h, 172, 186
-    dw 141, 151, 163, 9, 0, 20, 12, 191, 0FFFFh
+    dw 141, 151, 163, 9, 2, 21, 11, 191, 0FFFFh ; (2 + 17 + 2 + 17 + 2 cells)
     dw 144, 0202h, 166, 176, 188
 sh_lherc:                           ; 720x348: rows 226..347
     dw 242, 0304h, 286, 304

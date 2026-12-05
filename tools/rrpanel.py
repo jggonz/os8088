@@ -389,8 +389,12 @@ def lo_layout(c):
         inst.append(dict(type=IT_HBAR, src=SRC[src], x=32, y=y + 2, len=72, h=6,
                          fill=fill, track="track"))
     labels.append((4, ly + 25, "cyan", "FPS"))
-    c.rect(31, ly + 24, 40, 10, "well")
-    inst.append(dict(type=IT_TEXT, src=TS_FPS, x=36, y=ly + 25, combo="cyan"))
+    # an INSTRUMENT's text is on a card byte: 4 pixels on CGA, 8 on mode 0Dh
+    # (c.tgrid), so its wells are placed round where the text can be. A
+    # LABEL is at any pixel on mode 0Dh (rrvp.asm shifts it) and CGA's 4.
+    fx = 36 if c.tgrid == 4 else 40
+    c.rect(fx - 5, ly + 24, 40, 10, "well")
+    inst.append(dict(type=IT_TEXT, src=TS_FPS, x=fx, y=ly + 25, combo="cyan"))
     # the scanner
     scx, scy = vx + vw // 2, ly + 18
     ry = 18
@@ -407,10 +411,11 @@ def lo_layout(c):
     tx = 208
     c.bevel(tx - 4, ly - 3, W - tx + 4, 41, "frame2", "hilite", "shade")
     c.rect(tx, ly, 108, 10, "well")
-    inst.append(dict(type=IT_TEXT, src=TS_NAME, x=tx + 4, y=ly + 1, combo="mag"))
+    to = c.tgrid                    # the wells' text margin: 4, or 8
+    inst.append(dict(type=IT_TEXT, src=TS_NAME, x=tx + to, y=ly + 1, combo="mag"))
     c.rect(tx, ly + 12, 108, 10, "well")
-    labels.append((tx + 4, ly + 13, "cyan", "RNG"))
-    inst.append(dict(type=IT_TEXT, src=TS_RANGE, x=tx + 4 + 4 * 8, y=ly + 13, combo="white"))
+    labels.append((tx + to, ly + 13, "cyan", "RNG"))
+    inst.append(dict(type=IT_TEXT, src=TS_RANGE, x=tx + to + 4 * 8, y=ly + 13, combo="white"))
     c.poly([(tx, ly + 27), (tx + 108, ly + 27), (tx + 108, ly + 33), (tx, ly + 33)], "warn")
     # the foot of the console
     c.hline(0, W - 1, H - 1, "shade")
@@ -581,6 +586,7 @@ def decode(stream, stride, nrows):
 def build(adapter):
     A = ADAPTERS[adapter]
     c = Canvas(A["w"], A["h"], A["view"])
+    c.tgrid = 8 if adapter == "p16" else 4      # an instrument's text grid
     inst, labels = LAYOUTS[A["layout"]](c)
     vx, vy, vw, vh = A["view"]
     for y in range(vy, vy + vh):              # the view is the renderer's
@@ -747,12 +753,9 @@ def emit(outdir):
     adapter = "p16"
     A = ADAPTERS[adapter]
     c, inst, labels = build(adapter)
-    # text sits on an 8-pixel byte here (the LO layout places it on CGA's 4):
-    # the nearest
-    for i in inst:
-        if i["type"] == IT_TEXT:
-            i["x"] = (i["x"] + 4) // 8 * 8
-    labels = [((x + 4) // 8 * 8, y, cmb, t) for x, y, cmb, t in labels]
+    # an instrument's text sits on an 8-pixel byte here and the LO layout
+    # places it there (c.tgrid); a label is at any pixel (rrvp.asm vid_text
+    # shifts it: vp_tsh)
     lrows = logical_rows(c)
     instrument_values(adapter, inst, ZERO, lrows, {})
     planes = planes_of(lrows, A["stride"])
@@ -782,7 +785,6 @@ def emit(outdir):
         L.append("    db %d, %d\n    dw %d, %d, %d\n    db %d, %d, %d, 0" % rec)
     L.append("%s_lab:" % pfx)
     for x, y, cmb, text in labels:
-        assert x % 8 == 0, (adapter, text)
         L.append("    dw %d, %d\n    db %d, %d, '%s'" % (x, y, cnames.index(cmb), len(text), text))
     L.append("    dw 0FFFFh")
     L.append("%s_pat:" % pfx)
