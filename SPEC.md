@@ -245998,26 +245998,38 @@ re-coloured is one option, deterministic and offline. `--check` verifies the
 flags and the palette's length. The built-in six are NOT regenerated: with
 sixteen source colours there is no better palette to choose without new art.
 
-**Module size, and kern_mega (a gap, for the owner).** `WALL.DRV`'s own budget
-is 8,192 bytes of image and bss (§136.10). Before this section kern_big was
-7,951 and kern_mega 8,047. The depth arm (`wl_vdrow`, the dispatch in
-`wl_vesa`, the palette copy in `wl_take`, 33 bytes of bss) is **+193 on kern_big
-(8,144, 48 under the budget)** and would be +257 on kern_mega (8,304, 112
-over: the PUSH_CSDATA family costs it 96 more image bytes than kern_big), so
-it is assembled by `%ifdef WL_DEPTH`, defined on every kernel but kern_mega.
-On kern_mega a palette file is ACCEPTED (the flag and its length are
-checked: 8,079) and shown in the EGA sixteen. Closing the gap is one decision
-and two lines: raise the guard in `kernel/kernel.asm` to 8,320 and drop the
-`%ifndef KERN_MEGA` that defines `WL_DEPTH` - 112 more heap bytes while a
-wallpaper is shown on kern_mega, no resident byte. The arm itself needs
-nothing else there: it reads the palette through CS and writes `wl_scr`
-through its data segment as the module already does, and the driver's
-`VX_BLITD` is the one a package calls.
+**Module size, and kern_mega.** `WALL.DRV`'s own budget is 8,192 bytes of
+image and bss (§136.10). Before this section kern_big was 7,951 and kern_mega
+8,047. The depth arm (`wl_vdrow`, the dispatch in `wl_vesa`, the palette copy
+in `wl_take`, 33 bytes of bss) is built on EVERY kernel that has a wallpaper,
+kern_mega included, and fits the same guard on both: **kern_big 8,112, kern_mega
+8,192** - a module's claim is whole 512-byte granules (`mem_bytes_gp_x`), so
+both still claim 8,192 and a wallpaper costs the same RAM as before the arm. The
+arm alone is +193 bytes on kern_big and +257 on kern_mega, where the
+`PUSH_CSDATA` family (a far call to `mega_csdata` at each site) and `CSDO`
+(a far call to `mega_dsimg`) cost 128 more image bytes than on kern_big; the
+space is found by shaving, never by raising the guard: (1) the seven
+`PUSH_CSDATA / pop es` sites share one near door, `wl_ces` (`WL_ES`, 3 bytes a
+site and 8 for the door, on kern_mega only; the other builds keep `push cs / pop
+es`); (2) `wl_check` sets ES once and stores `wl_len` through it where a `CSDO`
+was a far call; the two `wl_vol` stores are one (`wl_walk.sv`); (3) `wl_vrow`
+joins its two nibbles with `aad 16` and `wl_vdrow` splits them with `aam 16`
+(two bytes each where the shifts and the OR spent ten and eleven - on an 8088 `aad` is slower than four shifts, which is irrelevant on the
+386+ machines VESA lives on); (4) `wl_vdrow` always looks up the whole 32-pair
+period instead of capping it at the piece's width (the row was built whole by
+`wl_vrow` anyway); (5) `.dim` tests a power of two with `dec / test` instead of
+four compares, and the name copy is `cs lodsb`. Nothing a wallpaper shows
+changes; the resident kernel is byte-identical on every kernel (the module is a
+module: 0 resident bytes). Where the claim lives on kern_mega (conventional or
+above 1MB) is not a consideration here: it is RAM.
 
 **Testing.** `walldepth` (soak, QEMU `-vga std` 1024 x 768 x 16): a palette
 `.WAL` as the active wallpaper shows its OWN sixteen RGB565 colours on the
 glass, a window dragged across leaves the restored desktop identical to the
-one before the drag, and a file with no palette is unchanged.
+one before the drag, and a file with no palette is unchanged. `mega-walldepth`
+(tests/megaport.txt) is the same row on kern_mega under Bochs's VBE at
+800 x 600 x 16, where a handful of scanlines the baseline tree corrupts too
+are set aside by count.
 
 ### 120.21 kern_mega - the run-time attach, through the reflection's own drop to real mode
 

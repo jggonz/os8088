@@ -64,9 +64,7 @@ WLR_SAVE    equ 4               ; DESKWALL.WAL could not be written
 WLR_OP      equ 5               ; an AL past WLG_BROWSE at the gate
 WL_HDR      equ 20              ; SPEC.md 136.2's header
 WL_PAL      equ 32              ; SPEC.md 120.25: flags bit 0's 16 RGB565 words
-%ifndef KERN_MEGA               ; ...laid at 16bpp by every kernel but kern_mega,
- %define WL_DEPTH               ; where the module is 64 bytes past its 8KB
-%endif                          ; budget with it (SPEC.md 120.25, the owner's call)
+%define WL_DEPTH               ; ...laid at 16bpp (SPEC.md 120.25)
 WL_FMAX     equ WL_HDR + 64 * 64 / 2 + 64 * 64 / 8  ; 2,580: the largest file - a
                                 ; palette file is held to it too (SPEC.md 120.25)
 
@@ -82,6 +80,21 @@ WL_FMAX     equ WL_HDR + 64 * 64 / 2 + 64 * 64 / 8  ; 2,580: the largest file - 
     call wl_cgo
     dw %1
 %endmacro
+
+; WL_ES - ES = this image's data segment (PUSH_CSDATA / pop es). On kern_mega
+; that is a far call (six bytes and the pop) at every site, so there the seven
+; sites share ONE near door, wl_ces: 3 bytes each and 8 for the door (SPEC.md
+; 120.25's byte account). Every other build keeps `push cs / pop es`
+%ifdef KERN_MEGA
+%macro WL_ES 0
+    call wl_ces
+%endmacro
+%else
+%macro WL_ES 0
+    push cs
+    pop es
+%endmacro
+%endif
 
 ; =============================================================================
 ; WALL.DRV - the module image
@@ -318,8 +331,8 @@ wl_piece:
     jnc .go
     jmp .out
 .go:
-    PUSH_CSDATA                 ; ES = this image while the piece's geometry
-    pop es                      ; is copied out of the kernel's scratch
+    WL_ES                       ; ES = this image while the piece's geometry
+                                ; is copied out of the kernel's scratch
     mov cl, 3
     mov si, [vid_ox]            ; the display's origin on the VIRTUAL desktop:
     mov bp, si                  ; the tile's phase is the absolute pixel's
@@ -909,8 +922,7 @@ wl_vesa:
     pop dx
     inc cx
     shr cx, 1                   ; CX = bytes a row
-    PUSH_CSDATA
-    pop es                      ; ES = the image: the row and the source
+    WL_ES                       ; ES = the image: the row and the source
 .row:
     push cx
     push dx
@@ -958,29 +970,21 @@ wl_vdrow:
     call wl_vrow
     mov si, wl_scr + 32
     mov di, wl_scr + 64
-    mov cx, [gfx_blit_w]        ; as many pairs as the piece needs, 32 at most:
-    inc cx                      ; a one-pixel strip looks up two colours
-    shr cx, 1
-    cmp cx, 32
-    jbe .nc
-    mov cx, 32
-.nc:
+                                ; CX = 32 still (wl_vrow keeps it): the whole
+                                ; period, which it built whole anyway
     xor bh, bh
 .ex:
     es lodsb                    ; two pixels, the high nibble leftmost
-    mov dl, al
+    aam 16                      ; AH = the left, AL = the right
+    mov bl, ah
+    add bl, bl
+    mov dx, [cs:wl_pal + bx]
     mov bl, al
-    shr bl, 1
-    shr bl, 1
-    shr bl, 1
-    shr bl, 1
     add bl, bl
     mov ax, [cs:wl_pal + bx]
+    xchg ax, dx
     stosw
-    mov bl, dl
-    and bl, 15
-    add bl, bl
-    mov ax, [cs:wl_pal + bx]
+    xchg ax, dx
     stosw
     loop .ex
     mov cx, [gfx_blit_w]
@@ -1034,27 +1038,23 @@ wl_vrow:
     mov cx, 4
 .px:
     xor ax, ax                  ; two pixels, leftmost first, each four bits
-    shl bh, 1                   ; with plane 3 the highest
-    rcl al, 1
-    shl bl, 1
-    rcl al, 1
-    shl dh, 1
-    rcl al, 1
+    shl bh, 1                   ; with plane 3 the highest: the left one into
+    rcl ah, 1                   ; AH, the right one into AL, and AAD 16 makes
+    shl bl, 1                   ; AH * 16 + AL - the high nibble leftmost
+    rcl ah, 1                   ; (SPEC.md 5.4) in two bytes where the shifts
+    shl dh, 1                   ; and the OR spent ten
+    rcl ah, 1
     shl dl, 1
-    rcl al, 1
+    rcl ah, 1
     shl bh, 1
-    rcl ah, 1
+    rcl al, 1
     shl bl, 1
-    rcl ah, 1
+    rcl al, 1
     shl dh, 1
-    rcl ah, 1
+    rcl al, 1
     shl dl, 1
-    rcl ah, 1
-    shl al, 1
-    shl al, 1
-    shl al, 1
-    shl al, 1
-    or al, ah                   ; the high nibble leftmost (SPEC.md 5.4)
+    rcl al, 1
+    aad 16
     stosb
     loop .px
     pop bx
@@ -1204,8 +1204,7 @@ wl_mem:
     ja .bad
     push ds
     push es
-    PUSH_CSDATA
-    pop es                      ; ES = this image's data...
+    WL_ES                       ; ES = this image's data...
     pop ds                      ; ...DS = the caller's buffer
     mov di, wl_scr
     mov ax, cx                  ; DX:AX = the bytes, wl_check's input
@@ -1249,8 +1248,7 @@ wl_read:
     WLC drv_vol_bank            ; the user's volume, put back on every exit
     call wl_walk                ; SI = the file's name, standing in its folder
     jc .nf
-    PUSH_CSDATA
-    pop es
+    WL_ES
     mov bx, wl_scr
     mov cx, WL_FMAX             ; a bigger file is FERR_BIG before any data
     xor dx, dx                  ; is read (SPEC.md 18.4); a packed one comes
@@ -1283,8 +1281,7 @@ wl_save:
     mov al, 1
     call wl_walk
     jc .no
-    PUSH_CSDATA
-    pop es
+    WL_ES
     mov bx, wl_scr
     mov cx, WL_FMAX
     xor ax, ax                  ; DX:AX = offset 0
@@ -1364,7 +1361,7 @@ wl_walk:
     cmp byte [si+2], '\'
     jne .bad
     add si, 3
-    CSDO mov [CSEG wl_vol], al
+    call .sv                    ; wl_vol = this drive
     xor bx, bx                  ; its root
     CLU_HI0
     call COLD_SEG:dskf_dsk_goto
@@ -1400,7 +1397,8 @@ wl_walk:
     WLC drv_mounted
     jc .hr
     mov al, [dsk_bootvol]
-    CSDO mov [CSEG wl_vol], al
+.sv:
+    CSDO mov [CSEG wl_vol], al  ; (one store for both: a far call on kern_mega)
 .hr:
     ret
 
@@ -1458,7 +1456,8 @@ wl_check:
     jnz .bad
     cmp ax, WL_HDR
     jb .bad
-    CSDO mov [CSEG wl_len], ax
+    WL_ES                       ; (ES = this image for the rest of the check: the
+    mov [es:wl_len], ax         ; length, and the zero fill at the end)
     cmp word [cs:wl_scr], 'WA'
     jne .bad
     cmp word [cs:wl_scr+2], 'LP'
@@ -1506,8 +1505,6 @@ wl_check:
     lea cx, [wl_scr + WL_FMAX]  ; ZEROED from the tile's end to WL_FMAX, so
     add di, wl_scr              ; the fixed-size active copy wl_save writes
     sub cx, di                  ; is the same bytes whatever was read before
-    PUSH_CSDATA
-    pop es
     xor al, al
     cld
     rep stosb                   ; (CX = 0 for a full-size tile)
@@ -1519,23 +1516,22 @@ wl_check:
     ret
 ; BL = a width (8, 16, 32 or 64), BH = a height (1..64): CF = 1 otherwise
 .dim:
-    cmp bh, 1
-    jb .no
-    cmp bh, 64
-    ja .no
+    mov al, bh
+    dec al
+    cmp al, 64
+    jae .no
+    mov al, bl                  ; a power of two (no bit under its lowest), and
+    dec al                      ; 8 up to 64
+    test al, bl
+    jnz .no
     cmp bl, 8
-    je .ok
-    cmp bl, 16
-    je .ok
-    cmp bl, 32
-    je .ok
+    jb .no
     cmp bl, 64
-    je .ok
+    ja .no
+    clc
+    ret
 .no:
     stc
-    ret
-.ok:
-    clc
     ret
 
 ; -----------------------------------------------------------------------------
@@ -1544,8 +1540,7 @@ wl_check:
 ; clobbers: AX, BX, CX, DX, SI, DI, BP, ES
 ; -----------------------------------------------------------------------------
 wl_take:
-    PUSH_CSDATA
-    pop es
+    WL_ES
     xor ax, ax
     mov [es:wl_ch], ax          ; nothing draws from a half-built tile (the
                                 ; lock is held; this is the statement of it)
@@ -1554,9 +1549,8 @@ wl_take:
     mov di, wl_name
     mov cx, 8
 .nm:
-    mov al, [cs:si]
+    cs lodsb
     stosb
-    inc si
     loop .nm
     ; --- the colour tile -> wl_pl -------------------------------------------
     mov al, [cs:wl_scr+6]
@@ -1666,6 +1660,13 @@ wl_take:
 
 ; KGO_PAIR's hop for this image (kernel.asm): wl_kgo / wl_cgo
 KGO_PAIR wl
+%ifdef KERN_MEGA
+wl_ces:                         ; WL_ES's door: ES = the image's data segment.
+    push cs                     ; mega_csdata turns the CS word under its own
+    call KERNEL_SEG:mega_csdata ; return into the data half and keeps every
+    pop es                      ; register and the flags
+    ret
+%endif
 
 section .text
 %endif ; OS88_WALL
