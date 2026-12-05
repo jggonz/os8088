@@ -144,10 +144,10 @@ tk_at_layout:
                                     ; makes the band right when it does not
     mov al, TK_C_TUBE               ; and the logo's pair, off the display this
     mov ah, TK_C_GLEAM              ; window is on rather than a build-time
-    cmp byte [tk_vidk], VID_VGA     ; guess: on a two-card machine the two
-    je .ink                         ; halves are different adapters
-    cmp byte [tk_vidk], VID_EGA     ; ...and EGA is that same planar 16-colour
-    je .ink                         ; path at 640x350 (SPEC.md 39.24)
+    cmp byte [tk_vidk], 4           ; guess: on a two-card machine the two
+    jae .ink                        ; halves are different adapters. COLOUR IS
+                                    ; DEPTH (DH >= 4), never the kind: VGA, EGA
+                                    ; and a VESA desktop alike (SPEC.md 120.5)
     mov al, TK_M_TUBE
     mov ah, TK_M_GLEAM
 .ink:
