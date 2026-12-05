@@ -130,7 +130,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 3           # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 4           # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
 MAX_BOLTS = 4

@@ -409,10 +409,13 @@ the ship's length is about **a half** of the view's height at 150 m (a
 ceiling: honest 1/r would make it nearly three), **a third** at 2.5 km and
 **a quarter** at the 12 km floor - `CEIL_FRAC`, `FIGHT_FRAC`, `FLOOR_FRAC` in
 `tools/rrtables.py`, which `tools/rrsim.py` imports, so the apparent radius
-the simulation hits and the size the renderer draws are one curve. The
-fight band is a soft minimum of the ceiling and K/r (smooth and monotone),
-and the stretch band meets it with the same slope at 2.5 km. The ceiling is
-also the ceiling on raster cost (5.4).
+the simulation hits and the size the renderer draws are one curve. The ceiling is
+also the ceiling on raster cost (5.4). **The third tuning (2026-12-05),
+after the owner's first flights:** fights sat at 200-800 m (inside 1 km for
+96-97% of ticks), where that curve was nearly flat. Four anchors now: **a
+half** at 150 m, **a third** at 1 km, **a quarter** at 2.5 km and **an
+eighth** at 12 km, which is an approach and not a fight (`SIZE_ANCHORS`: a
+monotone cubic through them in log range and log size).
 
 ### 5.3 Why it reads as real
 

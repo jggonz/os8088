@@ -38,14 +38,17 @@ import sys
 
 # The size curve: the REF_LATTICE ship's length as a fraction of the view
 # HEIGHT at the three ranges that define it (COMBAT-PLAN 5.2). The owner's
-# second tuning (2026-12-05): a CEILING near the bump, a higher floor.
+# third tuning (2026-12-05, after the first flights: fights sit at 200-800 m,
+# and the second curve was nearly flat there): four anchors, a third of the
+# view at 1 km, and 12 km is an approach rather than a fight.
 CEIL_FRAC = 1.0 / 2     # at R_BUMP (150 m): the largest a ship is ever drawn
-FIGHT_FRAC = 1.0 / 3    # at R_FIGHT (2.5 km)
-FLOOR_FRAC = 1.0 / 4    # at R_STRETCH (12 km) and beyond: the definition floor
-CEIL_SOFT = 2           # the ceiling's knee: f = (C^-p + (K/r)^-p)^(-1/p)
+CLOSE_FRAC = 1.0 / 3    # at R_CLOSE (1 km)
+FIGHT_FRAC = 1.0 / 4    # at R_FIGHT (2.5 km)
+FLOOR_FRAC = 1.0 / 8    # at R_STRETCH (12 km) and beyond: the definition floor
 
 TAN_V = 0.40            # vertical half-angle of every view, as a tangent
 R_BUMP = 300            # 150 m: nothing is nearer (half-metres)
+R_CLOSE = 2000          # 1 km: where nearly every fight is inside
 R_FIGHT = 5000          # 2.5 km: end of the fight band
 R_STRETCH = 24000       # 12 km: the definition floor is reached here
 REF_LATTICE = 30        # the reference ship length in lattice units (-15..15)
@@ -131,17 +134,10 @@ RECIP = [0, 0] + [rnd(32768 / dy) for dy in range(2, RECIP_MAX + 1)]
 #   else:           i = N_FIGHT + min((r - R_FIGHT) >> STRETCH_SHIFT, N_STRETCH)
 #   S = RANGE[i]
 #
-# The curve (apparent REF_LATTICE length as a fraction of view height), one
-# smooth monotone function of r, evaluated at each step's midpoint:
-#
-#   fight band   f(r) = (C^-p + (K/r)^-p)^(-1/p),  p = CEIL_SOFT
-#                honest K/r where it is well under the ceiling C, bending
-#                smoothly onto C toward the bump. C and K are solved so that
-#                f(R_BUMP) = CEIL_FRAC and f(R_FIGHT) = FIGHT_FRAC.
-#   stretch band f(r) = FLOOR + (FIGHT - FLOOR) * (u^q - u1^q) / (1 - u1^q),
-#                u = R_FIGHT / r, u1 = R_FIGHT / R_STRETCH; q is solved so the
-#                slope at R_FIGHT equals the fight band's (C1 there).
-#   beyond       FLOOR_FRAC; the last entry (index N_FIGHT + N_STRETCH) IS it.
+# The curve (apparent REF_LATTICE length as a fraction of view height) is one
+# smooth monotone function of r through SIZE_ANCHORS, evaluated at each
+# step's midpoint; beyond R_STRETCH it is FLOOR_FRAC, and the last entry
+# (index N_FIGHT + N_STRETCH) IS it.
 # =====================================================================
 
 FIGHT_STEP = 1 << FIGHT_SHIFT
@@ -163,46 +159,42 @@ def _bisect(fn, lo, hi):
     return (lo + hi) / 2
 
 
-def _fight_curve(C, K, r):
-    p = CEIL_SOFT
-    return (C ** -p + (r / K) ** p) ** (-1.0 / p)
+SIZE_ANCHORS = ((R_BUMP, CEIL_FRAC), (R_CLOSE, CLOSE_FRAC),
+                (R_FIGHT, FIGHT_FRAC), (R_STRETCH, FLOOR_FRAC))
 
 
-def _solve_fight():
-    # for a ceiling C, K is fixed by f(R_FIGHT) = FIGHT_FRAC; then C by f(R_BUMP)
-    def K_of(C):
-        p = CEIL_SOFT
-        return R_FIGHT / (FIGHT_FRAC ** -p - C ** -p) ** (1.0 / p)
-    C = _bisect(lambda c: _fight_curve(c, K_of(c), R_BUMP) - CEIL_FRAC,
-                CEIL_FRAC, 4 * CEIL_FRAC)
-    return C, K_of(C)
+def _pchip(xs, ys):
+    """Monotone cubic (Fritsch-Carlson) through the points: no overshoot, no
+    kink at an anchor."""
+    n = len(xs)
+    h = [xs[k + 1] - xs[k] for k in range(n - 1)]
+    d = [(ys[k + 1] - ys[k]) / h[k] for k in range(n - 1)]
+    m = [d[0]] + [0.0 if d[k - 1] * d[k] <= 0 else
+                  3 * (h[k - 1] + h[k]) / ((2 * h[k] + h[k - 1]) / d[k - 1]
+                                           + (h[k] + 2 * h[k - 1]) / d[k])
+                  for k in range(1, n - 1)] + [d[-1]]
+
+    def f(x):
+        k = max(0, min(n - 2, sum(1 for v in xs[1:-1] if x >= v)))
+        t = (x - xs[k]) / h[k]
+        return ((2 * t ** 3 - 3 * t ** 2 + 1) * ys[k]
+                + (t ** 3 - 2 * t ** 2 + t) * h[k] * m[k]
+                + (-2 * t ** 3 + 3 * t ** 2) * ys[k + 1]
+                + (t ** 3 - t ** 2) * h[k] * m[k + 1])
+    return f
 
 
-CEIL_C, CEIL_K = _solve_fight()
-
-
-def _solve_q():
-    p = CEIL_SOFT
-    f = FIGHT_FRAC
-    slope = -f ** (p + 1) * R_FIGHT ** (p - 1) / CEIL_K ** p      # df/dr at R_FIGHT
-    u1 = R_FIGHT / R_STRETCH
-    return _bisect(lambda q: -(FIGHT_FRAC - FLOOR_FRAC) * q / R_FIGHT / (1 - u1 ** q) - slope,
-                   0.05, 8.0)
-
-
-STRETCH_Q = _solve_q()
+_size_ll = _pchip([math.log(r) for r, _ in SIZE_ANCHORS],
+                  [math.log(f) for _, f in SIZE_ANCHORS])
 
 
 def size_frac(r):
-    """Apparent REF_LATTICE length as a fraction of view height (float model)."""
+    """Apparent REF_LATTICE length as a fraction of view height (float model):
+    a monotone cubic through SIZE_ANCHORS in log range and log size."""
     r = max(r, R_BUMP)
-    if r <= R_FIGHT:
-        return _fight_curve(CEIL_C, CEIL_K, r)
     if r >= R_STRETCH:
         return FLOOR_FRAC
-    q = STRETCH_Q
-    u, u1 = R_FIGHT / r, R_FIGHT / R_STRETCH
-    return FLOOR_FRAC + (FIGHT_FRAC - FLOOR_FRAC) * (u ** q - u1 ** q) / (1 - u1 ** q)
+    return math.exp(_size_ll(math.log(r)))
 
 
 def _scale_of_frac(f):
