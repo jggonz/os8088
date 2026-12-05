@@ -258,6 +258,7 @@ cpw_open:
     PUSH_CSDATA                 ; ES = this image as DATA (kern_mega: the
     pop es                      ; writable alias of its code selector)
     CSDO mov [CSEG cpw_dseg], es
+    call cpw_tbuild             ; the icons' plane table (cpw_iplan)
     mov di, cpw_wa              ; the working area, zeroed
     mov cx, CPW_WAN / 2
     xor ax, ax                  ; (CF = 0: the answer - stosw writes no flag)
@@ -1572,7 +1573,9 @@ cpw_icond:
     push si
     push di
     push bp
-    push cx                     ; the position, for the blit
+    add cx, [es:CPW_W_OX]
+    add dx, [es:CPW_W_OY]
+    push cx                     ; the screen position, for the blit
     push dx
     mov bh, bl                  ; BH = the ground
     mov dx, (16 << 8) | 7       ; DH = the side, DL = log2 of its bytes
@@ -1589,19 +1592,38 @@ cpw_icond:
     mov cl, dl
     shl ax, cl
     add si, ax                  ; SI = its pixels
-    mov ax, 1
-    shl ax, cl
-    push ax                     ; (its bytes: 128 / 512)
-    mov al, [es:bp]
-    mov ah, 0x11
+    mov dl, [es:bp]             ; DL = the key
+    mov bp, sp                  ; [bp] y, [bp+2] x
+    mov cl, dh
+    xor ch, ch                  ; CX = the side
+    test byte [bp+2], 7         ; --- on a byte, and the planes take it? one
+    jnz .pk                     ; OSAPI_GFX_BLITP: a copy, not BLIT4's run
+    push bx                     ; a colour (SPEC.md 135.6)
+    push dx
+    mov ax, [bp+2]
+    mov bx, [bp]
+    mov dx, cx
+    mov di, 0C000h              ; (the PROBE, walking a clip: CF only)
+    call KERNEL_SEG:api_gfx_blitp
+    pop dx
+    pop bx
+    jc .pk
+    call cpw_iplan              ; the planes, DI = their step, BP = G
+    jmp short .go
+.pk:
+    mov al, dl                  ; --- 4bpp for BLIT4: every 0 nibble the
+    mov ah, 0x11                ; ground ^ key, the byte XORed with the key
     mul ah                      ; AL = the key in both nibbles
-    xchg dx, ax                 ; DL = it, AH = the side
+    mov dl, al                  ; DL = it, DH = the side
     xor bh, dl
     and bh, 0x0F                ; BH = ground ^ key
     mov bl, bh
     mov cl, 4
     shl bl, cl                  ; BL = (ground ^ key) << 4
-    pop cx                      ; CX = the bytes
+    mov al, dh
+    mul al
+    shr ax, 1
+    xchg cx, ax                 ; CX = the bytes
     mov di, CPW_W_ICON
     cld
 .b:
@@ -1617,21 +1639,19 @@ cpw_icond:
     xor al, dl
     stosb
     loop .b
-    mov cl, ah                  ; CX = DX = the side (CH = 0 off the loop)
-    mov dx, cx
-    mov bp, cx
-    shr bp, 1                   ; BP = the stride, half the side
+    mov bp, dx
+    mov cl, 9
+    shr bp, cl                  ; BP = the stride, half the side
+    xor di, di                  ; (DI 0: BLIT4)
+.go:
+    mov cl, dh
+    xor ch, ch
+    mov dx, cx                  ; CX = DX = the side
     pop bx                      ; (y)
     pop ax                      ; (x)
-    add ax, [es:CPW_W_OX]
-    add bx, [es:CPW_W_OY]
-    mov si, CPW_W_ICON          ; ES:SI = the staged pixels
-    test al, 7                  ; --- on a byte, and the planes take it? one
-    jnz .b4                     ; OSAPI_GFX_BLITP: a copy, not BLIT4's run
-    mov di, 0C000h              ; a colour, ~4x quicker on the XT (135.6)
-    call KERNEL_SEG:api_gfx_blitp   ; (the PROBE, walking a clip: CF only)
-    jc .b4
-    call cpw_iplan              ; DI = the plane step, the staging planes
+    mov si, CPW_W_ICON          ; ES:SI = the staged pixels or planes
+    or di, di
+    jz .b4
     call KERNEL_SEG:api_gfx_blitp
     jmp short .out
 .b4:
@@ -1646,78 +1666,156 @@ cpw_icond:
     pop ax
     ret
 
-; cpw_iplan - the staged icon (CPW_W_ICON, 4bpp, CX = its side, BP = its
-; stride) turned into PLANES where it lies, for OSAPI_GFX_BLITP: each row's
-; 8-pixel groups become its plane 0 bytes, then plane 1's, 2's and 3's, so
-; a row is still BP bytes and a plane's row is side / 8 of them.
-; out: DI = 4000h + side / 8, the plane step with the clip walk asked for;
-;      every other register kept
-; In place, a row at a time: a group's four planes are built in BL BH DL
-; DH and pushed, and only when the row is read are they written back to it.
+; -----------------------------------------------------------------------------
+; cpw_iplan - an icon's stored pixels (ES:SI, DH = its side) as PLANES at
+; CPW_W_ICON for OSAPI_GFX_BLITP, its key's transparent nibbles the ground
+; (BH), DL = the key. Plane-major: plane p is side x side / 8 bytes at
+; p x that, a row side / 8 of them.
+; out: DI = 4000h + the plane step (the clip walk asked for), BP = the row
+;      stride; AX BX CX SI spent, DX kept
+;
+; Eight pixels (four bytes) at a time, and no bit at a time: cpw_tp turns a
+; byte into its two pixels' bits as four 2-bit fields, one a plane; four of
+; those are a 4x4 matrix of fields, and two swaps transpose it, so CL CH DL DH
+; are the eight pixels' planes 0..3. The key is put right after, on whole
+; planes: m (the opaque pixels) is the OR of the four, and a plane is
+; itself ^ G ^ (D & m), with G the ground's bit and D the ground's ^ the
+; key's, as 00h/FFh bytes (cpw_tpm). Stored planar, the icons would pack
+; 950 bytes worse (SPEC.md 135.6), so this is the price of the 4bpp file.
 ; -----------------------------------------------------------------------------
 cpw_iplan:
-    ; STKBALANCE-LOOP: a row's groups are pushed (two words each) and popped in its .put loop; CX counts both
+    push dx
+    mov al, bh                  ; --- the masks: D0 D1 G0 G1 D2 D3 G2 G3 as
+    xor al, dl                  ; words, a plane's bit to 00h/FFh
+    mov ah, bh
+    mov di, cpw_tpm
+    mov cx, 2
+.m:
+    shr al, 1
+    sbb bl, bl
+    mov [es:di], bl
+    shr ah, 1
+    sbb bl, bl
+    mov [es:di+2], bl
+    shr al, 1
+    sbb bl, bl
+    mov [es:di+1], bl
+    shr ah, 1
+    sbb bl, bl
+    mov [es:di+3], bl
+    add di, 4
+    loop .m
+    mov al, dh
+    mul al                      ; AX = side x side
+    mov cl, 3
+    shr ax, cl
+    xchg bp, ax                 ; BP = a plane's bytes
+    lea ax, [bp+si]
+    add ax, bp
+    add ax, bp
+    add ax, bp                  ; (half the side squared: the stored bytes)
+    mov [es:cpw_tpe], ax
+    mov bx, cpw_tp
+    mov di, CPW_W_ICON
+.g:
+    es lodsb                    ; --- four bytes, their fields
+    es xlatb
+    mov cl, al
+    es lodsb
+    es xlatb
+    mov ch, al
+    es lodsb
+    es xlatb
+    mov dl, al
+    es lodsb
+    es xlatb
+    mov dh, al
+    mov ax, dx                  ; the 2x2 blocks: CL CH's right halves for
+    shr ax, 1                   ; DL DH's left
+    shr ax, 1
+    shr ax, 1
+    shr ax, 1
+    xor ax, cx
+    and ax, 0F0Fh
+    xor cx, ax
+    shl ax, 1
+    shl ax, 1
+    shl ax, 1
+    shl ax, 1
+    xor dx, ax
+    mov al, ch                  ; ...and inside each block
+    shr al, 1
+    shr al, 1
+    xor al, cl
+    and al, 33h
+    xor cl, al
+    shl al, 1
+    shl al, 1
+    xor ch, al
+    mov al, dh
+    shr al, 1
+    shr al, 1
+    xor al, dl
+    and al, 33h
+    xor dl, al
+    shl al, 1
+    shl al, 1
+    xor dh, al
+    mov al, cl                  ; m, in both bytes
+    or al, ch
+    or al, dl
+    or al, dh
+    mov ah, al
+    push ax
+    and ax, [es:bx - 8]
+    xor ax, [es:bx - 6]
+    xor cx, ax                  ; planes 0 and 1
+    pop ax
+    and ax, [es:bx - 4]
+    xor ax, [es:bx - 2]
+    xor dx, ax                  ; planes 2 and 3
+    mov [es:di], cl
+    mov [es:bp+di], ch
+    add di, bp
+    add di, bp
+    mov [es:di], dl
+    mov [es:bp+di], dh
+    sub di, bp
+    sub di, bp
+    inc di
+    cmp si, [es:cpw_tpe]
+    jb .g
+    lea di, [bp + 4000h]        ; DI = the plane step, the walk asked for
+    pop dx
+    mov bp, dx
+    mov cl, 11
+    shr bp, cl                  ; BP = side / 8, the row stride
+    ret
+
+; cpw_tbuild - cpw_tp: byte b's two pixels (b's high nibble the left) as
+; four fields, plane 0's at bits 7..6 down to plane 3's at 1..0, each
+; field the left pixel's bit then the right's. Every register kept
+cpw_tbuild:
     push ax
     push bx
     push cx
     push dx
-    push si
-    push bp
-    mov si, CPW_W_ICON
-    mov bp, cx
-    shr bp, 1
-    shr bp, 1
-    shr bp, 1                   ; BP = G, a row's groups
-.row:
-    push cx                     ; (the rows to go)
-    mov cx, bp
-.grp:
-    mov ah, 4                   ; a group is four bytes, two pixels each,
-.byt:                           ; the left one high: a pixel's bit 3 is
-    es lodsb                    ; plane 3's (DH), its bit 0 plane 0's (BL)
-    shl al, 1
-    rcl dh, 1
-    shl al, 1
-    rcl dl, 1
-    shl al, 1
-    rcl bh, 1
-    shl al, 1
-    rcl bl, 1
-    shl al, 1
-    rcl dh, 1
-    shl al, 1
-    rcl dl, 1
-    shl al, 1
-    rcl bh, 1
-    shl al, 1
-    rcl bl, 1
-    dec ah
-    jnz .byt
-    push bx
-    push dx
-    loop .grp
-    lea di, [si-1]              ; DI = plane 3's byte of the row's last group
-    mov cx, bp
-.put:
-    pop dx
-    pop bx
-    mov [es:di], dh
-    sub di, bp
-    mov [es:di], dl
-    sub di, bp
-    mov [es:di], bh
-    sub di, bp
-    mov [es:di], bl
-    add di, bp                  ; (to plane 3's byte of the group before)
-    add di, bp
-    add di, bp
-    dec di
-    loop .put
-    pop cx
-    loop .row
-    lea di, [bp + 4000h]
-    pop bp
-    pop si
+    xor bx, bx
+.t:
+    mov dl, bl
+    mov dh, bl
+    mov cl, 4
+    shr dh, cl
+    mov cx, 4
+.p:
+    shr dh, 1
+    rcl ah, 1
+    shr dl, 1
+    rcl ah, 1
+    loop .p
+    mov [es:bx + cpw_tp], ah
+    inc bl
+    jnz .t
     pop dx
     pop cx
     pop bx
@@ -1735,5 +1833,8 @@ cpw_dseg:   resw 1              ; this image's data view (0 = not open).
                                 ; Written at open and close through CSDO;
                                 ; read [cs:]
 cpw_wa:     resb CPW_WAN        ; the working area (above, SPEC.md 135.5.1)
+cpw_tpe:    resw 1              ; cpw_iplan: the stored pixels' end...
+cpw_tpm:    resb 8              ; ...its masks (at cpw_tp - 8, [bx - n])...
+cpw_tp:     resb 256            ; ...and its table, built at open
 section .text
 %endif

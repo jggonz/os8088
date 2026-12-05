@@ -738,7 +738,8 @@ cpk_ds:
 ; is longer than it. Every line is padded with spaces to the full width, so
 ; it is ONE opaque run that replaces whatever text was there before - a
 ; shorter description over a longer one leaves nothing behind - and the 2px
-; between lines are the caller's ground.
+; between lines are the caller's ground. On white paper over a paint's own
+; fresh ground ([CPW_W_GND]) there is nothing to replace: no padding.
 ; -----------------------------------------------------------------------------
 cpk_text:
     push ax
@@ -785,8 +786,14 @@ cpk_text:
     add di, cx
 .eos:
     pop ds
-    neg cx                      ; the rest of the width as spaces
+    neg cx                      ; the rest of the width as spaces...
     add cx, [bp+2]
+    cmp byte [es:CPW_W_GND], 0  ; ...unless the paper is white and this
+    je .pad                     ; paint's own fresh ground (CPW_W_GND):
+    cmp byte [bp+11], CWHITE    ; nothing to replace, so no cells to pay
+    jne .pad
+    xor cx, cx
+.pad:
     mov al, ' '
     rep stosb
     mov [es:di], cl             ; (CX = 0) the NUL

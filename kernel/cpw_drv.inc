@@ -207,17 +207,18 @@ cpd_paint:
     call cpd_tabs
     call cpd_hdr
     mov bx, CPD_TB
-    mov byte [es:CPW_W_GND], 1  ; the rows go down on that fresh ground
-    call cpk_table
-    mov byte [es:CPW_W_GND], 0
-    mov ax, CPD_XL                  ; the DETAILS box: its band and frame
+    mov byte [es:CPW_W_GND], 1  ; the rows and DETAILS' lines go down on
+    call cpk_table              ; that fresh ground (no padding: cpd_lean,
+    mov ax, CPD_XL              ; cpk_text). The DETAILS box: band and frame
     mov bx, [es:CPD_GT]
     mov cx, [es:CPD_XA + CPD_XTR]
     mov dx, bx
     add dx, CPD_DH - 1
     mov si, cpd_s_det
     call cpk_group
-    jmp cpd_det
+    call cpd_det
+    mov byte [es:CPW_W_GND], 0
+    ret
 
 ; -----------------------------------------------------------------------------
 ; cpd_ground - the page area's white ground, from y CPW_BY (or, entered at
