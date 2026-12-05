@@ -17,6 +17,15 @@ QEMU's VGA - whose mode 11h is the MCGA's framebuffer, SPEC.md 39.35 *Testing*
      panel's status line carry both colours. Before the cpw_run paper rule
      a black-ink run on a grey paper was black on black - the band was a
      solid bar with no glyph in it, and the status line vanished.
+  4. THE INK BUTTON (SPEC.md 39.35.2, the MCGA fix round): with the running
+     MCGA chosen, Apply and Test... are ONE button, `Ink: <colour>` - its
+     frame one black line across both rects. A press steps [vid_cgaink]
+     (15 -> 10, White -> Green), owes SYSTEM.CFG ([cp_wdirty]) and the
+     desktop's lit pixels turn green on the glass. Choosing the CGA row
+     gives Apply and Test... back with the gap between them WHITE (nothing
+     of the Ink button left there), and the MCGA row the Ink button again.
+     RED: CTRL.DRV's gate entry for CPG_INK made cpg_none (no ink anywhere)
+     - leg 4 fails at "the Ink button is drawn" and "a press steps the ink".
 
 WHY QEMU (docs/TESTING.md): the shipped 1bpp renderer on a VGA's mode 11h,
 nothing here is a time. Every page is clicked and must select (cp_sel).
@@ -44,6 +53,7 @@ from os88geom import TITLE_H                                      # noqa: E402
 CPV_L = W.CPW_PX + 4        # kernel/cpw_vid.inc: the page's left
 CPV_AY = 48                 # ...the Adapter group's top
 BAND = 12                   # kernel/cpwkit.inc CPK_BANDH
+CPW_STH = 14                # kernel/cpwlay.inc: the status line's rows
 PAGES = [(W.CP_ISCH, "Scheduler"), (W.CP_ITIME, "Date/Time"),
          (W.CP_IKEY, "Keyboard"), (W.CP_IFDD, "Floppy"),
          (W.CP_IDRV, "Drivers"), (W.CP_IVID, "Display"),
@@ -60,6 +70,56 @@ def frac(pix, w, x0, y0, x1, y1):
             n += 1
             wh += pix[(y * w + x) * 3 + 1] > 127
     return wh / n, 1 - wh / n
+
+
+def black_run(pix, w, y, x0, x1):
+    """the longest run of black pixels on row Y between X0 and X1"""
+    best = run = 0
+    for x in range(x0, x1):
+        if pix[(y * w + x) * 3 + 1] <= 127:
+            run += 1
+            best = max(best, run)
+        else:
+            run = 0
+    return best
+
+
+def ink(q, S, click, dump, ox, oy, win):
+    """4. the wide Display page's Ink button (SPEC.md 39.35.2)"""
+    ch = win[3] - TITLE_H - 2                   # the content's height
+    c0 = ch - CPW_STH - 54                      # cpv_c0: the controls' top
+    by0, by1 = oy + c0 + 32, oy + c0 + 49       # Apply's and Test...'s rows
+    bx0 = ox + CPV_L                            # Apply's left
+    w, h, pix = dump("mcga-ink-0")
+    top = max(black_run(pix, w, y, bx0, bx0 + 140) for y in range(by0 - 1, by0 + 2))
+    W.check("Display: the Ink button is drawn - one frame across Apply and "
+            "Test... (a %d px black edge, want >= 120)" % top, top >= 120)
+    k0 = q.read(S("vid_cgaink"), 1)[0]
+    click(bx0 + 98, (by0 + by1) // 2)           # inside Test...'s old rect
+    k1 = q.read(S("vid_cgaink"), 1)[0]
+    W.check("a press steps the ink ([vid_cgaink] %d -> %d, want 15 -> 10)"
+            % (k0, k1), (k0, k1) == (15, 10))
+    W.check("...and owes SYSTEM.CFG ([cp_wdirty])",
+            q.read(S("cp_wdirty"), 1)[0] != 0)
+    w, h, pix = dump("mcga-ink-1")
+    lit = [(pix[i], pix[i + 1], pix[i + 2]) for i in range(0, w * 20 * 3, 3)
+           if pix[i] | pix[i + 1] | pix[i + 2]]
+    green = sum(1 for r, g, b in lit if g > 127 and r < 128 and b < 128)
+    W.check("...on the glass: the menu bar's lit pixels are green (%d of %d)"
+            % (green, len(lit)), lit and green == len(lit))
+    # the CGA row: Apply and Test... come back, the gap between them white
+    avail = q.read(S("vid_avail"), 1)[0]        # cpv_aord's order of kinds
+    rows = [k for k in (0, 4, 3, 5, 1, 2) if avail & (1 << k)]
+    cga_y = oy + CPV_AY + BAND + rows.index(2) * 12 + 6
+    click(ox + CPV_L + 60, cga_y)
+    w, h, pix = dump("mcga-ink-2")
+    gap = [pix[(y * w + bx0 + 65) * 3 + 1] > 127 for y in range(by0 + 1, by1)]
+    W.check("the CGA row: Apply and Test... again, the gap between them "
+            "white (%d of %d rows)" % (sum(gap), len(gap)), all(gap))
+    click(ox + CPV_L + 60, oy + CPV_AY + BAND + rows.index(5) * 12 + 6)
+    w, h, pix = dump("mcga-ink-3")
+    top = max(black_run(pix, w, y, bx0, bx0 + 140) for y in range(by0 - 1, by0 + 2))
+    W.check("the MCGA row: the Ink button again (%d px edge)" % top, top >= 120)
 
 
 def main():
@@ -155,6 +215,7 @@ def main():
                       ox + 100, win[1] + win[3] - 5)
         W.check("the status line is legible (%.0f%% white, %.0f%% black)"
                 % (wh * 100, bk * 100), wh > 0.2 and bk > 0.1)
+        ink(q, S, click, dump, ox, oy, win)
 
     q.hmp("quit")
     if W.fails:

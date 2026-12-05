@@ -229,8 +229,10 @@ def is_at(profile):
 
 
 def _cards_of(n):
-    if "_m30" in n:                     # the planar's MCGA: the profile's own
-        return ["internal"]
+    if "_m30" in n:                     # the planar's MCGA: the profile's own,
+        return ["internal", "hercules"] if "herc" in n else ["internal"]
+                                        # ..._herc: an ISA Hercules beside it
+                                        # (SPEC.md 39.35.1, box-mcgaext)
     if "both" in n:                     # `_mono`: the Hercules is primary
         return ["hercules", "cga"] if "mono" in n else ["cga", "hercules"]
     if "vga_herc" in n:
