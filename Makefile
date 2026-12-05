@@ -8404,7 +8404,10 @@ $(SBSTAMP): | $(BUILD)
 	@rm -f $(BUILD)/.sbpkg*
 	@touch $@
 
-$(PKGZSTAMP): | $(BUILD)
+# The encoder is a prerequisite of the stamp, so a change to it repacks every
+# file the stamp reaches: package rules name os88pkg.py but not the encoder it
+# imports, and a tree could ship streams from two encoders (vsp1/p-sdk).
+$(PKGZSTAMP): tools/os88lz.py | $(BUILD)
 	@rm -f $(BUILD)/.pkgz $(BUILD)/.pkgz-lz4 $(BUILD)/.pkgz-lzb
 	@touch $@
 
