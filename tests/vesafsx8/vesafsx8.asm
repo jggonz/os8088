@@ -21,6 +21,15 @@
 ; bank that does not switch repeats the wrong rows and every sample in the
 ; other windows is off.
 ;
+; Key 'r' is SPEC.md 120.16's kern_mega arm: the bracket is first asked with
+; FSXF_REAL (53.2.3) and OSAPI_FSX_MODE FSXM_VBE8 inside it is RECORDED in
+; f8_r1 - 'A' accepted (kern_big ignores FSXF_REAL; so does a kern_mega bracket
+; that fell back to protected mode), 'D' declined (a kern_mega bracket that
+; DID run in real mode refuses id 9: the image is reached through selectors).
+; On 'D' the package retries WITHOUT FSXF_REAL, draws the picture there and
+; records that run's result in f8_r2. f8_rsi is SI as the first call returned
+; it (FSXR_REAL = 0 went in).
+;
 ; Result char in the window: '-' idle, 'K' ran, 'R' fsx_mode refused, 'F'
 ; fsx_run refused.
 ; =============================================================================
@@ -117,7 +126,41 @@ f8_onkey:
     je .go
     mov dx, f8_surf
     cmp al, 's'
+    je .go
+    cmp al, 'r'
     jne .out
+    ; --- 'r': FSXF_REAL first, then without it when id 9 was declined ----
+    mov byte [f8_real], 1
+    mov byte [f8_r1], '-'
+    mov byte [f8_r2], '-'
+    mov bx, si
+    mov ax, f8_main
+    mov cx, FSXF_REAL
+    push si
+    xor si, si                      ; SI = FSXR_REAL in (53.2.3)
+    xor bp, bp                      ; no list: this bracket reads no file
+    call OSAPI_FSX_RUN
+    mov ax, si
+    mov [f8_rsi], al                ; the answer: FSXR_* (kern_big: as it went)
+    pop si
+    jc .rfail
+    cmp byte [f8_r1], 'D'
+    jne .repaint                    ; accepted: the bracket drew and ended
+%ifdef F8_NORETRY                   ; (the test's RED: a package that gives up
+    jmp short .repaint              ; at the first refusal - no picture)
+%endif
+    mov byte [f8_real], 0
+    mov bx, si
+    mov ax, f8_main
+    xor cx, cx                      ; ...declined: the SAME bracket, no flag
+    call OSAPI_FSX_RUN
+    jc .rfail
+    mov al, [f8_res]
+    mov [f8_r2], al
+    jmp short .repaint
+.rfail:
+    mov byte [f8_res], 'F'
+    jmp short .repaint
 .go:
     mov bx, si                      ; BX = our window, AX = the exclusive
     mov ax, dx                      ; main, CX = no flags (SPEC.md 53.1)
@@ -162,7 +205,16 @@ f8_main:
     mov di, f8_info
     mov al, FSXM_VBE8
     call OSAPI_FSX_MODE
-    jnc .have
+    mov al, 'A'
+    jnc .r1
+    mov al, 'D'
+.r1:
+    cmp byte [f8_real], 0
+    je .r2
+    mov [f8_r1], al                 ; ('r': what the FSXF_REAL bracket was told)
+.r2:
+    cmp al, 'D'
+    jne .have
     mov byte [f8_res], 'R'
     jmp .done
 .have:
@@ -352,9 +404,9 @@ f8_tpl:
 
 f8_ttl:     db 'VBE8 Test', 0
 f8_s_caps:  db 'CAPS=....  [-]', 0  ; +5 the mask, +12 the result char
-f8_s_key:   db 'g: 640x480x256  s: surf', 0
+f8_s_key:   db 'g: vbe8  s: surf  r: real', 0
 
-F8_BSS_TOTAL equ 2 + 1 + 1 + 2 + 2 + 2 + 16 + 640 + 4
+F8_BSS_TOTAL equ 2 + 1 + 1 + 2 + 2 + 2 + 16 + 640 + 4 + 4
 
     OS88_BSS F8_BSS_TOTAL
     OS88_IMAGE_END
@@ -370,3 +422,7 @@ f8_info equ os88_image_end + 10     ; FSI_SIZE bytes
 f8_row  equ os88_image_end + 26     ; one row of pixels
 f8_sx2  equ os88_image_end + 666    ; word: the surf bracket's right edge
 f8_sy2  equ os88_image_end + 668    ; word: ...and bottom
+f8_real equ os88_image_end + 670    ; byte: 1 while 'r' is in its FSXF_REAL bracket
+f8_r1   equ os88_image_end + 671    ; byte: the id 9 answer there, 'A' or 'D'
+f8_r2   equ os88_image_end + 672    ; byte: the retry's result char ('K'), or '-'
+f8_rsi  equ os88_image_end + 673    ; byte: SI as OSAPI_FSX_RUN returned it

@@ -34,6 +34,7 @@ ROOT = os.path.normpath(os.path.join(HERE, ".."))
 sys.path.insert(0, os.path.join(ROOT, "tests"))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import heapmap                                              # noqa: E402
+import os88qemu                                             # noqa: E402
 import vesa                                                 # noqa: E402
 import vesablit4                                            # noqa: E402
 
@@ -59,7 +60,11 @@ def shot(q):
 
 def boot(pkg):
     vesa.kill_stale()
-    vesablit4.launch("build/vesafaces-%s.img" % pkg)
+    # kern_mega: RealDMG's own ARM (the shipped package refuses there,
+    # REALDMG-SPEC 10.3.4) on a gate disk the Makefile builds beside this one
+    vesablit4.launch("build/vesafaces-%s%s.img"
+                     % (pkg, "-m" if pkg == "realdmg" and os88qemu.MEGA
+                        else ""))
     q = heapmap.Qmp(vesa.SOCK)
     fails = []
     vesa.desk_up(q, fails)
@@ -67,19 +72,19 @@ def boot(pkg):
 
 
 def iso(q):
-    _, _, pix = shot(q)
-    return count(pix, 1024, (8, 48, 650, 450), CHROMA), 5000, "chromatic pixels"
+    w, _, pix = shot(q)
+    return count(pix, w, (8, 48, 650, 450), CHROMA), 5000, "chromatic pixels"
 
 
 def midi(q):
-    _, _, pix = shot(q)
-    return count(pix, 1024, (160, 208, 410, 224), {G_DARK}), 300, \
+    w, _, pix = shot(q)
+    return count(pix, w, (160, 208, 410, 224), {G_DARK}), 300, \
         "dark-grey icon pixels"
 
 
 def wchat(q):
-    _, _, pix = shot(q)
-    return count(pix, 1024, (422, 38, 438, 52), {G_DARK, G_LIGHT}), 10, \
+    w, _, pix = shot(q)
+    return count(pix, w, (422, 38, 438, 52), {G_DARK, G_LIGHT}), 10, \
         "grey LED pixels"
 
 
@@ -95,8 +100,8 @@ def dmg(q, wait=True):
         return 0, 0, ""
     for _ in range(30):                     # the notice, then the first frame
         time.sleep(3)                       # host: the worker's first frames
-        _, _, pix = shot(q)
-        n = count(pix, 1024, (160, 80, 320, 222), {G_DARK, G_LIGHT})
+        w, _, pix = shot(q)
+        n = count(pix, w, (160, 80, 320, 222), {G_DARK, G_LIGHT})
         if n >= 500:
             break
     return n, 500, "grey frame pixels"
@@ -120,7 +125,14 @@ def main():
                 bad.append("%s: %s" % (pkg, fails))
                 continue
             time.sleep(3)                   # host: the package's first paint
-            n, want, what = fn(q)
+            try:
+                n, want, what = fn(q)
+            except subprocess.CalledProcessError as e:
+                # tools/mouse.py exits 1 when the guest it drives has
+                # faulted (kern_mega's #GP card): name it, do not traceback
+                bad.append("%s: the pointer driver failed (%s) - the guest "
+                           "faulted or stopped answering" % (pkg, e.cmd[-3:]))
+                continue
         finally:
             vesa.kill_stale()
         print("vesafaces: %-8s %6d %s (want >= %d)" % (pkg, n, what, want))

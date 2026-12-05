@@ -27,13 +27,29 @@ WHAT IT ASSERTS
   the way    out: fsx_cur = FFh, vid_kind VID_VESA, the screen 1024x768 again
              and the desktop's left margin the checkerboard
 
-RED, both recorded in the agent's report: the package assembled with
--DF8_NOBANK (no 4F05h call) fails the glass check, and the kernel with
-fsx_surf's old VID_VESA refusal put back fails the same-mode leg.
+  `r`        SPEC.md 120.16's FSXF_REAL arm: the gate package asks
+             OSAPI_FSX_RUN with FSXF_REAL and OSAPI_FSX_MODE FSXM_VBE8 inside
+             it, and records the answer (f8_r1). kern_big and kern_small
+             ignore FSXF_REAL, so id 9 is ACCEPTED there and the picture is
+             that bracket's; on kern_mega a bracket that ran in real mode
+             (f8_rsi = FSXR_REAL) DECLINES id 9 (CF = 1) and the package
+             retries without the flag, whose picture is then the one on the
+             glass - and a bracket that fell back to protected mode
+             (f8_rsi != 0, the reason FSXR_*) must have been ACCEPTED. The
+             row asserts whichever pair the guest says it got, and the
+             picture's glass either way
+
+RED, recorded in the agents' reports: the package assembled with
+-DF8_NOBANK (no 4F05h call) fails the glass check (on kern_big and, with the
+DAC compared EXACTLY, on kern_mega), -DF8_NORETRY (the package gives up at
+id 9's first refusal) fails the `r` leg's picture on kern_mega only, and the
+kernel with fsx_surf's old VID_VESA refusal put back fails the same-mode leg.
 QEMU by name, vesa's reason.
 """
 import os
+import subprocess
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, ".."))
@@ -45,12 +61,16 @@ import os88qemu                                             # noqa: E402
 import os88sym                                              # noqa: E402
 import shot                                                 # noqa: E402
 import vesa                                                 # noqa: E402
+import os88geom                                             # noqa: E402
 from os88geom import VID_VESA                               # noqa: E402
 
 BAR, BANDH = 16, 96
 
 
 def launch(sysimg, bimg):
+    if os88qemu.MEGA:       # kern_mega on Bochs's VBE: tests/vesa.py's launch
+        vesa.launch(sysimg, bimg)           # (the gate disk rebuilt on mega.img)
+        return
     em = "qemu" + "-system-i386"
     os88qemu.start(
         em + " -machine pc,vmport=off -vga std"
@@ -63,18 +83,67 @@ def launch(sysimg, bimg):
     os88qemu.own(vesa.PIDFILE, vesa.SOCK)
 
 
+def f8_syms():
+    """{name: offset} of the gate package as this tree assembles it (the
+    bss equs are in the map): the 'r' leg reads f8_r1, f8_r2 and f8_rsi out of
+    the live instance"""
+    with tempfile.TemporaryDirectory() as d:
+        cp, mp = os.path.join(d, "f.asm"), os.path.join(d, "f.map")
+        open(cp, "w").write(open(os.path.join(
+            ROOT, "tests/vesafsx8/vesafsx8.asm")).read()
+            + "\n[map symbols %s]\n" % mp)
+        subprocess.run(["nasm", "-f", "bin", "-w+error", "-I", "apps/",
+                        "-o", os.path.join(d, "f.bin"), cp], cwd=ROOT,
+                       check=True)
+        out = {}
+        for L in open(mp):
+            f = L.split()
+            if len(f) == 3 and all(c in "0123456789ABCDEF" for c in f[0]):
+                out[f[2]] = int(f[1], 16)
+        return out
+
+
+def f8_seg(q):
+    """The live VESAFSX8 instance's segment (a selector under kern_mega) -
+    the header carries the package's name, NUL-padded to 16 bytes"""
+    S = os88sym.linear
+    for i in range(os88geom.INST_MAX):
+        r = q.read(S("inst_tab") + i * os88geom.I_RECSZ, os88geom.I_RECSZ)
+        c = r[os88geom.I_SPTR] | r[os88geom.I_SPTR + 1] << 8
+        if r[os88geom.I_STATE] == 1 and c and \
+                b"VESAFSX8" in q.read(os88qemu.lin(c), 32):
+            return c
+    return None
+
+
 def dac(i):
     """The package's DAC for index i: 6-bit R, G, B, as it loads them."""
     return (i & 63, (i >> 6) * 21, (i * 37) & 63)
 
 
-def e8(v):                                  # a 6-bit component as the card shows it
-    return v << 2                           # (QEMU: no low-bit replicate; the
-                                            # compare below allows 3 either way)
+def e8(v):
+    """A 6-bit DAC component as the emulator's glass shows it, ONE form each:
+    QEMU shifts (v << 2: 63 is 252 - the compare below allows 3 either way, as
+    it always did); Bochs replicates the high bits (v << 2 | v >> 4: 63 is
+    255, 12 is 48, 60 is 243), and under kern_mega that is asserted EXACTLY -
+    a tolerance wide enough to take the other scaling would hide a DAC load
+    that was a gun off by one."""
+    return (v << 2 | v >> 4) if os88qemu.MEGA else v << 2
+
+
+TOL = 0 if os88qemu.MEGA else 3
 
 
 def same(a, b):
-    return all(abs(p - q) <= 3 for p, q in zip(a, b))
+    return all(abs(p - q) <= TOL for p, q in zip(a, b))
+
+
+def glass(pix, w, x, y):
+    """The raw 888 triple. NOT vesa.px: under kern_mega that re-expands a
+    565 word's low bits (Bochs fills them with ones), and a 256-colour
+    glass is a DAC's output, not a 565 word"""
+    i = (y * w + x) * 3
+    return pix[i], pix[i + 1], pix[i + 2]
 
 
 def expect(x, y):
@@ -132,7 +201,7 @@ def main():
             d = vesa.screendump(q, os.path.join(ROOT, "build", "vesa-shot"))
             dims[:] = [d]
             w, h, p = d
-            return (w, h) == (640, 480) and same(vesa.px(p, w, lx, ly), expect(lx, ly))
+            return (w, h) == (640, 480) and same(glass(p, w, lx, ly), expect(lx, ly))
         os88qemu.acted(q, last_drawn, secs=60.0,
                        what="the picture's last pixel", poll=0.5)
         sw2, sh2, pix2 = dims[0]
@@ -143,18 +212,7 @@ def main():
             fails.append("in the bracket: the screen is %dx%d, want 640x480"
                          % (sw2, sh2))
         else:
-            bad = []
-            for y in range(0, 480, 7):
-                for b in range(40):
-                    x = b * BAR + BAR // 2
-                    g = vesa.px(pix2, sw2, x, y)
-                    if not same(g, expect(x, y)):
-                        bad.append((x, y, g, expect(x, y)))
-            if bad:
-                rows = sorted(set(y for _, y, _, _ in bad))
-                fails.append("the glass: %d of %d samples differ (first %s; rows "
-                             "%d..%d) - a window that was not switched" %
-                             (len(bad), 69 * 40, bad[0], rows[0], rows[-1]))
+            check_glass(pix2, sw2, fails, "the glass")
         q.hmp("sendkey ret")
         os88qemu.acted(q, lambda: q.read(fsx_cur, 1)[0] == 0xFF and
                        vesa.byte(q, "vid_kind") == VID_VESA, secs=30.0,
@@ -203,9 +261,87 @@ def main():
         q.hmp("sendkey ret")
         os88qemu.acted(q, lambda: q.read(fsx_task, 1)[0] == 0xFF, secs=30.0,
                        what="the same-mode bracket's end", poll=0.1)
+        os88qemu.ui_done(q, os88sym.linear, cap=5.0, what="the desktop's repaint")
+        real_leg(q, fails, f8_syms(), out_png)
     finally:
         vesa.kill_stale()
     return report(fails, got)
+
+
+def check_glass(pix, sw, fails, what):
+    bad = []
+    for y in range(0, 480, 7):
+        for b in range(40):
+            x = b * BAR + BAR // 2
+            g = glass(pix, sw, x, y)
+            if not same(g, expect(x, y)):
+                bad.append((x, y, g, expect(x, y)))
+    if bad:
+        rows = sorted(set(y for _, y, _, _ in bad))
+        fails.append("%s: %d of %d samples differ (first %s; rows %d..%d) - a "
+                     "window that was not switched" %
+                     (what, len(bad), 69 * 40, bad[0], rows[0], rows[-1]))
+
+
+def real_leg(q, fails, syms, out_png):
+    """Key `r`: FSXF_REAL asked first (SPEC.md 120.16), then without it where
+    id 9 was declined. Reads the package's own record of both"""
+    fsx_cur = os88sym.linear("fsx_cur")
+    seg = f8_seg(q)
+    if seg is None:
+        fails.append("r: no VESAFSX8 instance")
+        return
+    base = os88qemu.lin(seg)
+    rd = lambda n: q.read(base + syms[n], 1)[0]             # noqa: E731
+    q.hmp("sendkey r")
+    os88qemu.acted(q, lambda: q.read(fsx_cur, 1)[0] == 9, secs=60.0,
+                   what="the FSXM_VBE8 bracket (r)", poll=0.1)
+    lx, ly = 40 * BAR - BAR // 2, 479
+    dims = []
+
+    def last_drawn():
+        d = vesa.screendump(q, os.path.join(ROOT, "build", "vesa-shot"))
+        dims[:] = [d]
+        w, h, p = d
+        return (w, h) == (640, 480) and same(glass(p, w, lx, ly), expect(lx, ly))
+    os88qemu.acted(q, last_drawn, secs=60.0, what="the picture's last pixel (r)",
+                   poll=0.5)
+    sw2, sh2, pix2 = dims[0]
+    if out_png:
+        shot.png(out_png.replace(".png", "-real.png"), sw2, sh2, pix2)
+    if (sw2, sh2) != (640, 480):
+        fails.append("r: in the bracket the screen is %dx%d, want 640x480"
+                     % (sw2, sh2))
+    else:
+        check_glass(pix2, sw2, fails, "r: the glass")
+    r1, rsi = chr(rd("f8_r1")), rd("f8_rsi")
+    print("vesafsx8: r - id 9 inside the FSXF_REAL bracket answered %r, "
+          "FSXR %d" % (r1, rsi))
+    if os88qemu.MEGA and rsi == 0:
+        # the bracket ran in REAL mode: SPEC.md 120.16 refuses id 9 there
+        if r1 != "D":
+            fails.append("r: kern_mega's real-mode bracket answered %r to "
+                         "id 9, want 'D' (CF = 1, 120.16)" % r1)
+    elif r1 != "A":
+        # kern_big (FSXF_REAL stripped at the door), or a kern_mega bracket
+        # that fell back to protected mode (FSXR %d) - id 9 is offered there
+        fails.append("r: id 9 was %r inside the FSXF_REAL bracket (FSXR %d), "
+                     "want 'A' (accepted)" % (r1, rsi))
+    q.hmp("sendkey ret")
+    os88qemu.acted(q, lambda: q.read(fsx_cur, 1)[0] == 0xFF and
+                   vesa.byte(q, "vid_kind") == VID_VESA, secs=30.0,
+                   what="the bracket's end (r)", poll=0.1)
+    if r1 == "D":
+        # the package writes f8_r2 when the retry's OSAPI_FSX_RUN returns,
+        # a moment after the kernel has restored the desktop
+        os88qemu.acted(q, lambda: rd("f8_r2") != ord("-"), secs=10.0,
+                       what="the retry's record (f8_r2)", poll=0.1)
+        if chr(rd("f8_r2")) != "K":
+            fails.append("r: the retry without FSXF_REAL ran %r, want 'K'"
+                         % chr(rd("f8_r2")))
+    elif rd("f8_r2") != ord("-"):
+        fails.append("r: a retry ran (%r) though id 9 was accepted"
+                     % chr(rd("f8_r2")))
 
 
 def report(fails, got):

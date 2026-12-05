@@ -8963,6 +8963,26 @@ cp_drv_ans:
                                 ; close pays it (SPEC.md 31.8)
 
 %ifdef VID_EXT
+; cp_vx_fsx - vx_boot_x's VXV_FSX ASK at run time (SPEC.md 120.16, 120.14): the
+; attach stores the driver's answer for FSXM_VBE8 in fsx_vbe, as the boot does,
+; so id 9 is offered the moment the tick lights VID_A_VESA and not at the next
+; boot. A driver that predates the verb answers CF = 1 and the mode word is
+; zeroed (the flag), as at rest. In: BX = vesa_row. Out: BX, BP kept; AX, CX,
+; DX, SI spent (the caller has saved them).
+cp_vx_fsx:
+    mov bp, [bx+DRVR_ENT]
+    xor cx, cx                  ; CL = 0 ASKS, sets nothing
+    mov al, VXV_FSX
+    CPXC drv_call
+    mov bx, vesa_row            ; (kept, as the boot does: the callee is only asked to)
+    jnc .a
+    xor ax, ax
+.a:
+    mov [fsx_vbe], ax
+    mov [fsx_vbe+2], dx
+    mov [fsx_vbe+4], si
+    mov [fsx_vbe+6], cl
+    ret
 %ifndef KERN_MEGA
 ; -----------------------------------------------------------------------------
 ; cp_vx_attach - vx_boot_x's attach, at run time (SPEC.md 120.14)
@@ -9007,6 +9027,7 @@ cp_vx_attach:
     CPXC drv_call
     mov bx, vesa_row
     jc .refuse
+    call cp_vx_fsx              ; FSXM_VBE8's fact, as vx_boot_x asks it (120.16)
     or byte [vid_avail], VID_A_VESA
     clc
     jmp short .out
@@ -9138,6 +9159,7 @@ cp_vx_attach:
     sub ax, 8
     mov [vx_ep+2], ax           ; the pair's CODE half
     popf
+    call cp_vx_fsx              ; FSXM_VBE8's fact (120.16), asked as the boot does
     mov es, [bx+DRVR_SEG]       ; ABOVE 1MB, as the boot's (SPEC.md 120.17):
     test byte [es:DRV_H_DSV], 0x80 ; drv_hi_move re-points [vx_ep+2] itself
     jz .lit

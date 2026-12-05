@@ -150,6 +150,10 @@ def main():
     fails = []
     try:
         q_ = heapmap.Qmp(vesa.SOCK)
+        # kern_mega: the instance's segment is a SELECTOR, and every read of
+        # the package's own state goes through its base (pxsyms.instance
+        # asks `.bochs` / `.lin`; elsewhere `.lin` is segment * 16)
+        q_.bochs, q_.lin = os88qemu.MEGA, os88qemu.lin
         vesa.desk_up(q_, fails, autostart=False)    # (guest clock: vesa.py)
         # --- Gorillas' instance, and its setup read off its own state ------
         # (not off the glass: the caret blinks, so a panel is never still,
@@ -163,8 +167,8 @@ def main():
         if not seg:
             fails.append("no Gorillas instance: the autostart link did not open it")
             raise SystemExit(0)
-        B = lambda n: q_.read(seg * 16 + syms[n], 1)[0]            # noqa: E731
-        W = lambda n: int.from_bytes(q_.read(seg * 16 + syms[n], 2),  # noqa: E731
+        B = lambda n: q_.read(os88qemu.lin(seg) + syms[n], 1)[0]            # noqa: E731
+        W = lambda n: int.from_bytes(q_.read(os88qemu.lin(seg) + syms[n], 2),  # noqa: E731
                                      "little")
         if not os88qemu.acted(q_, lambda: B("gr_state") == 5, 60.0,
                               "the setup page"):
@@ -248,7 +252,8 @@ def main():
         for f in fails:
             print("  " + f)
         return 1
-    print("vesagor: ok - Gorillas' sky and skyline on the 1024x768x16 desktop")
+    print("vesagor: ok - Gorillas' sky and skyline on the %dx%dx16 desktop"
+          % (vesa.WANT_W, vesa.WANT_H))
     return 0
 
 

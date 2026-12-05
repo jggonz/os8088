@@ -79,7 +79,7 @@ def main():
         print("win16dib: SKIP - no build/win16/VESADIB.EXE (`make win16fixtures`)")
         return 77
     bad = 0
-    for img, tag, deep in (("build/vesadib.img", "1024x768x16", True),
+    for img, tag, deep in (("build/vesadib.img", "%dx%dx16" % (vesa.WANT_W, vesa.WANT_H), True),
                            ("build/vesadib8.img", "800x600x8", False)):
         if only and only != tag:
             continue
@@ -92,8 +92,7 @@ def leg(img, tag, deep, out_png):
     work = tempfile.mkdtemp(prefix="w16d-")
     bimg = os.path.join(work, "b.img")
     subprocess.run([sys.executable, "tools/os88disk.py", "-o", bimg, "--size", "1440",
-                    "build/win16.o88", "build/win16/DOS.O88",
-                    "build/win16/VESADIB.EXE",
+                    *wv.pkgs(), "build/win16/VESADIB.EXE",
                     "--folder", "SYSTEM/APPDATA", "--folder", "SYSTEM/APPDATA/WIN16"],
                    check=True, capture_output=True)
     vesa.kill_stale()

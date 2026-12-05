@@ -98,7 +98,8 @@ def kill_stale():
             os.unlink(f)
 
 
-def launch(img="build/vesa.img", b="build/apps.img", sock=None, pidfile=None):
+def launch(img="build/vesa.img", b="build/apps.img", sock=None, pidfile=None,
+           declared=True):
     """The standard VGA (QEMU's default, spelled out) and the gate disk.
 
     UNDER $OS88_MEGA it is kern_mega's (KERN-MEGA-PLAN 14.115): this socket
@@ -107,7 +108,9 @@ def launch(img="build/vesa.img", b="build/apps.img", sock=None, pidfile=None):
     mega.img with its SYSTEM.CFG (mega_twin), the shipped apps disk as
     megaapps.img. The desktop comes up on the VBE in real mode exactly as on
     kern_big, and mega_enter then hands VESA.DRV its selectors"""
-    os88fixture.need(img, b)
+    # DECLARED=False: B is a scratch disk the row built itself (win16vesa's),
+    # which no suite row can declare as an artefact
+    os88fixture.need(img, b) if declared else os88fixture.need(img)
     if os88qemu.MEGA:       # (and every vesa* row's, through `img`/`b`)
         import os88qmpmega
         launch.srv = os88qmpmega.Server(sock or SOCK, pidfile or PIDFILE,
