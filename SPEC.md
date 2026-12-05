@@ -117755,7 +117755,7 @@ CRTC, the start address with it, and puts the default palette back — so
 nothing a 0Dh bracket did to an EGA outlives it.
 
 `fsx_caps` (a door cell) — out AX = the bitmask of settable ids (bit n =
-id n), DL = `vid_kind`; callable from any context, lock held or not (the
+id n; bit 15 is `FSXC_PAGE1`, §53.10.2, not an id), DL = `vid_kind`; callable from any context, lock held or not (the
 `osapi_video` precedent), so an app can grey its mode menu per §47
 *before* entering. The masks: VGA 0x1EF (0x3EF with VESA.DRV attached and a 640x480x8 mode in
 its table, 120.16), CGA 0x00F, HERC 0x011, EGA 0x02F.
@@ -118142,8 +118142,10 @@ onto a 350-row Hercules loses its bottom third.
 
 ```
 0x022F fsx_caps   in BX = window (0 frontmost), or 1..15 = display BX-1.
-                  out AX = that display's FSXM bitmask, DL = its kind
-                  (VGA for VESA); CF=1 no such display. Any context.
+                  out AX = that display's FSXM bitmask, bit 15
+                  FSXC_PAGE1 when it is a Hercules whose page 1
+                  fsx_page grants (§53.10.2), DL = its kind (VGA for
+                  VESA); CF=1 no such display. Any context.
 0x0235 fsx_run    in AX = near entry, BX = own window ptr, CL = flags
                   (bit 0 FSXF_KEEPWORKER, bit 1 FSXF_FASTTICK, bit 2
                   FSXF_RATE with DX/DI on kern_big, bit 3 FSXF_REAL),
@@ -118157,9 +118159,11 @@ onto a 350-row Hercules loses its bottom third.
 0x0241 fsx_wait   in AL = 0 next tick / 1 vertical retrace / 2 next
                   IRQ0, yielding (§53.5.1). Bracket-only (CF=1
                   outside). The frame clock (§53.5).
-0x03C5 fsx_page   in AL = page index. Bracket-only, after fsx_mode in a
-                  mode that flips (§53.10). CF=0 shown, after a retrace
-                  wait; CF=1 refused, nothing written.
+0x03C5 fsx_page   in AL = page index, | FSXP_NOW (80h) for no wait
+                  (§53.10.1). Bracket-only, after fsx_mode in a mode
+                  that flips (§53.10). CF=0 shown, after a retrace wait
+                  (FSXP_NOW: selected - a CRTC latches it at the next
+                  retrace); CF=1 refused, nothing written.
 0x0304 fsx_surf   no inputs. Bracket-only. CF=0 with AX = x, BX = y,
                   CX = w, DX = h: the rect this bracket owns, in the
                   coordinates the drawing slots take (§53.7.1) - on a
@@ -118329,6 +118333,89 @@ page nobody is looking at and calls this; what it had before was the CRTC
 pair written by hand, in the wrong order, which is exactly the first failure
 above. Cost: **108 bytes of `.text` and one 8-byte slot**; the image rung's
 accrued figure went 153/512 to 261/512 and `KERN_SIZE` did not move.
+
+### 53.10.1 `FSXP_NOW` — select the page, and do not wait (2026-12-05)
+
+**AL bit 7 (`FSXP_NOW`, 80h) asks `fsx_page` to select the page and return
+without the retrace wait.** The index is AL's other seven bits and every
+refusal is the one above, so the flag changes when the call returns and
+nothing else. CF = 0 then means the page is **selected**, which is not the
+same sentence as *shown* on every card:
+
+- **A Hercules shows it at once.** Bit 7 of 3B8h is an address line, not a
+  register the CRTC latches, so the beam reads the new page from the next
+  character it fetches. A flip landing mid-refresh shows one frame's top and
+  the next one's bottom for that refresh: **one tear line between two
+  complete pictures**, never a half-drawn one, because both pages are
+  complete when the caller flips. The wait the flag skips bought nothing
+  but that line's position, and it cost a spin averaging half a 50 Hz
+  refresh.
+- **A CRTC start address (Mode X, mode 0Dh) is latched at the next vertical
+  retrace** (3DAh bit 3 rising - MartyPC's VGA latches it there, as the card
+  does), up to one refresh after the call: 14.3 ms in 0Dh's 70 Hz, 16.7 in
+  Mode X's 60. **Until then the page just left is still being scanned**, so
+  the caller must not draw on it before a retrace has begun since the call.
+  `fsx_wait FSXW_VSYNC` returning after the call proves that; so does a
+  clock the package keeps itself (Regulus' VGA path, REGULUS-SPEC 8.3, which
+  predicts the latch from the retrace period it measured and waits only when
+  the prediction has not passed). The point of the flag on a CRTC is that
+  the frame's work before its first write into that page - a simulation, a
+  transform - runs inside the wait instead of after it.
+- **The two start-address bytes are written high, then low**, so a latch
+  between the two `out`s would show a mixed address for one refresh. A pair
+  of pages whose LOW bytes agree cannot mix: every Mode X page (0, 4B00h,
+  9600h), and in mode 0Dh pages 0 and 4 (0 and 7D00h) - which is the pair a
+  no-wait 0Dh flipper uses. The waiting form is unaffected: the wait follows
+  both writes.
+
+Every kernel carries it, kern_small's Hercules arm included. On kern_mega
+the flag is the same bit in either bracket: nothing in the path names a
+segment, and the stack test is SS-relative, which is a selector in
+protected mode and a paragraph in a real-mode one alike.
+
+**Why (Regulus Run, REGULUS-SPEC 6.5).** The game's VGA present was the
+flip's wait - 35-39k cycles of a 318k frame, half a refresh - and its
+Hercules path, which presents by copying COMPOSE to the card (54-61k a
+frame), could not become a flip at all while a flip cost a mean 48k of spin
+at 50 Hz. With the flag the game's frame came down 31-36k cycles at the mean
+on both (REGULUS-SPEC 6.5, 8.3, 8.4).
+
+**What it costs, in bytes by section** (`tools/kernsize.py` against the tree
+before it; the routines' spans agree): **9 bytes of `.text`** on every
+kernel for `fsx_wait.pgtail`, the stack test that is the whole of the flag -
+`fsx_page`'s two arms jump there instead of to the retrace wait, and the
+Hercules arm's index tests (`test al, 7Eh` / `test al, 1` for `cmp al, 2` /
+`or al, al`) ignore bit 7 at no cost; plus **2 bytes of `.vga`** on
+kern_big and kern_emu (`and al, 7Fh` in `fsx_page_v`, resident only on a VGA
+or EGA machine) and the same 2 bytes of `.text` on kern_mega, which has no
+rung. kern_small +9, kern_big +9 (+2 `.vga`), kern_mega +11, with 53.10.2's
+below. No rung crossed on any of the three, which, per CLAUDE.md, is not
+what decides whether they were worth it.
+
+### 53.10.2 `FSXC_PAGE1` — whether the Hercules page will flip, asked before the bracket
+
+`fsx_page` refuses the Hercules page 1 on a machine with a colour card
+(§53.10), and that is decided inside the bracket. A package that draws
+straight into the hidden page has to choose its renderer **at the door**,
+where it loads it - Regulus fills its module cache there, because a
+real-mode bracket on kern_mega may not read the disk (REGULUS-SPEC 6.3) -
+so it needs the same answer earlier. **`fsx_caps` sets AX bit 15
+(`FSXC_PAGE1`) when the display it answers for is a Hercules whose page 1
+`fsx_page` will grant**: on kern_big, kern_emu and kern_mega the Hercules
+row and `vid_dual_ok`'s "no pair here", the predicate the refusal reads; on
+kern_small, whose `fsx_page` has no such refusal, the Hercules row carries
+the bit itself. The bit is not a mode id - `fsx_mode` reads ids below 9
+only - and a consumer that counts modes masks it off first; none in this
+tree counts. The cost: **12 bytes of `.text`** on kern_big, kern_emu and
+kern_mega (the Hercules row's test, `vid_dual_ok`, the `or`), **none** on
+kern_small (its Hercules row is `0x8011`). So the two together: kern_big
+`.text` 39,727 -> 39,748 (+21) and `.vga` +2, `KERN_SIZE` 95,232 unchanged
+(the accrued figure 411 -> 434 of 512); kern_small `.text` 28,917 -> 28,926
+(+9), `KERN_SIZE` 56,832 unchanged; kern_mega `.text` 45,329 -> 45,352
+(+23), resident 61,952 unchanged. Regulus Run is the consumer
+(REGULUS-SPEC 8.4); `tests/vidpage.py --layout herc --refused`
+(`vidpagehercno`) is the refusal's row this answers ahead of.
+
 
 ---
 

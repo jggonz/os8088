@@ -3,12 +3,17 @@
 
     python3 tools/rrexact.py MACHINE ADAPTER [mesh|prims]
         MACHINE os8088_5150_herc_gla / os8088_5150_cga_gla / os8088_xt_vga
-        ADAPTER herc / cga / planar16
+        ADAPTER herc / cga / planar16 / hercpage
+        (herc is R3D into COMPOSE - a Hercules beside a colour card:
+        RRPRIMARY=herc on os8088_5150_both_gla makes the Hercules primary;
+        hercpage is R3DH into the hidden Hercules page, a lone Hercules:
+        os8088_5150_herc_gla, REGULUS-SPEC 8.4)
 
 A MEASUREMENT harness, not a suite row (minutes on MartyPC). It pins packets
 through SCENE (FLT and SHL unloaded, so the host owns the packet) and diffs
 what R3D drew - COMPOSE's pixels, its dirty list, the lines' pieces and the
-advanced dust (planar: the hidden page's view, four planes) - against
+advanced dust (planar: the hidden page's view, four planes; hercpage: the
+hidden Hercules page's view rows, Frame.card()) - against
 rrrender (render(advance(scene)), the previous frame on the same page), one
 pinned scene after another: ships at every range and pose, two objects,
 lines (in the view, crossing its edges, gone), every backdrop kind and disc
@@ -30,8 +35,10 @@ import os88ui, os88marty, rrprobe, rrrender as R, rrtables as T
 machine, adapter = sys.argv[1], sys.argv[2]
 only = sys.argv[3] if len(sys.argv) > 3 else None
 K = R.abi_equs()
-g = dict(T.ADAPTERS[adapter])
+PG = adapter == "hercpage"          # R3DH: the hidden Hercules page, no list
+g = dict(T.ADAPTERS["herc" if PG else adapter])
 P16 = adapter == "planar16"         # VP: R3D draws the hidden page, no list
+PAGED = P16 or PG
 L = R.DEFAULT_LIGHT
 
 def poses():
@@ -197,7 +204,8 @@ def poses():
     return out
 
 def lstoff(label):
-    Ls = open(os.environ.get("R3LST") or {"herc": "build/rr3dh.lst", "cga": "build/rr3dc.lst", "planar16": "build/rr3dp.lst"}[adapter]).read().split("\n")
+    Ls = open(os.environ.get("R3LST") or {"herc": "build/rr3dh.lst", "cga": "build/rr3dc.lst", "planar16": "build/rr3dp.lst",
+                                         "hercpage": "build/rr3dk.lst"}[adapter]).read().split("\n")
     for i, l in enumerate(Ls):
         if re.search(r"(^|\s)%s:" % re.escape(label), l):
             for l2 in Ls[i + 1:]:
@@ -206,8 +214,24 @@ def lstoff(label):
                     return int(mm.group(1), 16)
 TEND = lstoff("r3_t_end")
 nbad = 0
-with os88ui.boot("build/os8088-360.img", apps=os.environ.get("RRIMG", "build/regulus360.img"), machine=machine, quick=True) as ui:
+PRIMARY = os.environ.get("RRPRIMARY")     # "herc": a two-card machine's Hercules
+with os88ui.boot("build/os8088-360.img", apps=os.environ.get("RRIMG", "build/regulus360.img"), machine=machine,
+                 quick=PRIMARY is None) as ui:
     m = ui.m
+    if PRIMARY:                     # made the primary (Single desktop), so the window is on it:
+        sys.path.insert(0, os.path.join(REPO, "tests"))  # R3D into COMPOSE, the copy (8.4)
+        import dispcp, os88sym
+        S = os88sym.linear
+        cards = {c["idx"]: c for c in m.cards()}
+        want = dispcp.PRIMARY_CARD[PRIMARY]
+        card = [i for i, c in cards.items() if c["type"] == want][0]
+        kind = [k for k, v in dispcp.KIND_CARD.items() if v == want][0]
+        if m.read(S("vid_kind"), 1)[0] != kind:
+            dispcp.open_panel(m, ui.mo, S, os88marty.settle)
+            dispcp.set_primary(m, ui.mo, S, os88marty.settle,
+                               dispcp.adapter_row(m.read(S("vid_avail"), 1)[0], kind), card=card)
+            dispcp.close_panel(m, ui.mo, S, os88marty.settle, card=card)
+        ui.card = card
     ui.path("B:/REGULUS.O88")
     os88marty.keystroke(m, "Enter")
     p = rrprobe.Probe(m)
@@ -240,7 +264,7 @@ with os88ui.boot("build/os8088-360.img", apps=os.environ.get("RRIMG", "build/reg
         nglass += bool(bad_)
         return "  glass %s" % ("OK" if not bad_ else "BAD rows %s" % bad_[:10])
     for i, (name, sc) in enumerate(poses()):
-        if prev is not None and not P16:
+        if prev is not None and not PAGED:
             print("   (scene %d on the glass)%s" % (i - 1, glass(prev, f0)), flush=True)
         if sc.pop("CONT", False) and state is not None:
             sc = dict(sc, dust=state["dust"], dseed=state["dseed"])
@@ -270,6 +294,13 @@ with os88ui.boot("build/os8088-360.img", apps=os.environ.get("RRIMG", "build/reg
             pix = b"".join(bytes(pl[q][(8 + y) * 40 + 4:(8 + y) * 40 + 36]) for q in range(4) for y in range(g["h"]))
             want = b"".join(fr.planes())
             pages.add(hseg)
+        elif PG:
+            hseg = struct.unpack("<H", dl[K["RRD_HSEG"]:K["RRD_HSEG"] + 2])[0]
+            assert dl[K["RRD_DREW"]] == 1, "R3DH did not mark the page drawn"
+            rows = fr.card()
+            pix = b"".join(bytes(m.read(m.lin(hseg, off), len(r))) for off, r in rows)
+            want = b"".join(r for _, r in rows)
+            pages.add(hseg)
         else:
             n = K["RR_COMP_PIX"] + g["h"] * g["stride"]
             got = bytes(m.read(m.lin(comp, 0), n))
@@ -292,7 +323,7 @@ with os88ui.boot("build/os8088-360.img", apps=os.environ.get("RRIMG", "build/reg
                 if dl[RR+2+4*k] & IL else
                 (dl[RR+4*k], dl[RR+1+4*k], dl[RR+4*k]+dl[RR+2+4*k], dl[RR+1+4*k]+dl[RR+3+4*k]) for k in range(dl[0])]
         gotdots = [(dl[RDU+2*k+1], dl[RDU+2*k]) for k in range(dl[1])]
-        if prev is not None and not P16:
+        if prev is not None and not PAGED:
             NL = K.get("RRD_NLRECT")
             if NL is not None:
                 LR = K["RRD_LRECT"]
@@ -318,11 +349,14 @@ with os88ui.boot("build/os8088-360.img", apps=os.environ.get("RRIMG", "build/reg
         print(info, flush=True)
         prev = fr
         state = sa
-    if prev is not None and not P16:
+    if prev is not None and not PAGED:
         print("   (scene %d on the glass)%s" % (i, glass(prev, f0)), flush=True)
     wdt, h, data = m.fbuf()
     os88marty.write_png_rgb("%s/exact_%s.png" % (OUT, adapter), wdt, h, data)
-    if P16:
+    if PAGED:                       # BOTH pages drawn and pinned, not one
         print("pages drawn:", sorted("%04X" % x for x in pages))
+        if len(pages) != 2:
+            print("PAGES BAD: %d page(s) drawn, want 2" % len(pages))
+            nbad += 1
 print("EXACT %s: %s%s" % (adapter, "ALL OK" if nbad == 0 else "%d BAD" % nbad,
-                         "" if P16 else "; glass %s" % ("ALL OK" if nglass == 0 else "%d BAD" % nglass)))
+                         "" if PAGED else "; glass %s" % ("ALL OK" if nglass == 0 else "%d BAD" % nglass)))

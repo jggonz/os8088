@@ -33,10 +33,11 @@ section 12) and Regulus-16's values. The recording's file is tools/rrsim.py's .R
 | the exactness harness | `tools/rrexact.py` | 11.3's check: pins packets through SCENE and diffs what R3D drew against `rrrender` |
 | the cockpit's art | `tools/rrpanel.py` | the cockpit's art SOURCE and its converter to per-adapter assets (section 13) |
 
-The modules so far: `rrvid.asm` (VID, slot V: Hercules and CGA), `rrvp.asm`
+The modules so far: `rrvid.asm` (VID, slot V: Hercules and CGA; a lone
+Hercules's two pages, section 8.4), `rrvp.asm`
 (VP, slot V on a VGA or an EGA: section 8.3), `rr3d.asm` (R3D, slot W2:
-section 11; three builds of the one source, R3D, R3DC and R3DP, one a
-format - section 11.5), `rrflt.asm` (FLT, slot W1: section 12), `rrsnd.asm` (SND, slot
+section 11; four builds of the one source, R3D, R3DC, R3DP and R3DH, one a
+format or a target - section 11.5), `rrflt.asm` (FLT, slot W1: section 12), `rrsnd.asm` (SND, slot
 S: section 14), `rrshl.asm` (SHL, slot M1: section 15) and `rrdbg.asm` (DBG,
 slot X1: section 16), which is loaded only when it is asked for.
 
@@ -63,7 +64,7 @@ kernel for no memory. Rows, in order:
 | 10 | TABLES | 8 | `RRSEG_TABLES` |
 | 11 | MODELS | 16 | `RRSEG_MODELS` |
 | 12 | the MODULE CACHE (section 7.4) | 56 | `RR_CACHE_KB` |
-| 13..21 | the modules, `OP_SEG, OP_LAZY \| OP_COMP \| OP_SELF`: VID, R3D, DBG, FLT, SND, SHL, VP, R3DC, R3DP | - | - |
+| 13..22 | the modules, `OP_SEG, OP_LAZY \| OP_COMP \| OP_SELF`: VID, R3D, DBG, FLT, SND, SHL, VP, R3DC, R3DP, R3DH | - | - |
 
 The launch claim is **242KB** plus the spine: 186KB of slots and shared
 segments and the 56KB module cache. The ceiling for the whole game is 448KB
@@ -81,7 +82,7 @@ the build when:
 - a module's `abi` differs from `RR_ABI`, or its header is malformed;
 - a module's listing shows a direct far call, which is a kernel cell;
 - the modules one machine caches (section 7.4: every module, but one of
-  slot V's two alternates and one of slot W2's three) pass the cache's
+  slot V's two alternates and one of slot W2's four) pass the cache's
   `RR_CACHE_KB`, or that is over 64.
 
 A module that passes 75% is split by the overall plan's 4.7 playbook. The
@@ -253,10 +254,11 @@ calls neither, so the nesting is one deep.
 | 15 | `RRSV_KEY` | - | AX = the oldest key queued for the mode module (int 16h's AX), 0 none (section 15.1) |
 | 16 | `RRSV_SETINP` | BX = an input word | every later TICK stage of this tick receives it (the demo, 15.3) |
 | 17 | `RRSV_INFO` | - | AX = the offset of the spine's INFO record (`RRI_*`, below) in its data segment (`RRC_SDS`). No kernel call |
-| 18 | `RRSV_PAGE` | AL = a display page | `OSAPI_FSX_PAGE`: that page on the glass once the retrace has latched it (SPEC.md 53.10); CF=1 refused (section 8.3) |
+| 18 | `RRSV_PAGE` | AL = a display page, `\| RRP_NOW` (80h) for no wait | `OSAPI_FSX_PAGE`: that page on the glass once the retrace has latched it (SPEC.md 53.10); with `RRP_NOW` (`FSXP_NOW`, SPEC.md 53.10.1) selected and returned at once - a Hercules shows it then, a CRTC at the next retrace, which `RRSV_LATCH` waits for. CF=1 refused (sections 8.3, 8.4) |
 | 19 | `RRSV_SEGAT` | BX = a segment (the card's), CX = paragraphs | AX = a segment based there: the sum on a real-mode kernel and in a real-mode bracket, `OSAPI_SEG` `SEG_AT` re-aiming the spine's ONE window under kern_mega's protected mode, where a sum names another descriptor (rule 4) - so one such segment is live at a time; CF=1 none. VP's page 1 (8.3) |
 | 20 | `RRSV_SNDPOLL` | - | the sound service point (section 14.2), from inside a module's long loop. No kernel call. Called through `RR_SNDPOLL`, never bare |
 | 21 | `RRSV_OPTSET` | BX = an option (`RRO_*`), AL = its value | the options record (5.3) changed: `RRO_GEN` bumped, `RRO_DIRTY` set, `RRO_DEFS` cleared; CF=1 BX out of range. No kernel call: the file is written after the bracket |
+| 22 | `RRSV_LATCH` | - | the last `RRP_NOW` flip has LATCHED: at once when no flip is pending or the spine's prediction says its retrace has passed, else `FSXW_VSYNC` - which returns as that retrace begins (section 8.3). A module calls it before its first write into the page a flip left |
 
 **`RR_SNDPOLL`** (rrabi.inc) is the one-line poll a module puts in a loop
 that can run longer than a rate period - a screen drawn whole, the
@@ -602,7 +604,11 @@ minutes. **`tools/rrexact.py`** is 11.3's byte-for-byte check against
 `rrrender` (93 pinned scenes, 21 of them interlaced: 11.3.1) and, on 1bpp
 and 2bpp, of the GLASS: once VID has presented a pinned frame, the card's
 view is COMPOSE's byte for byte (VID's copy, interlaced rectangles
-included); both run on MartyPC's 5150 twins and `os8088_xt_vga`.
+included); both run on MartyPC's 5150 twins and `os8088_xt_vga`. Since 8.4
+the lone Hercules twin draws R3DH, pinned as `hercpage` (the hidden page's
+bytes, both pages); R3D's COMPOSE path is pinned on `os8088_5150_both_gla`
+with `RRPRIMARY=herc` (the Hercules made the primary, so the window is on
+it), and rrbench picks the listing by the build slot W2 holds.
 
 The scene as measured now: the size curve's third tuning (the gunship 0.45
 of the view's height at 250 m, 0.41 at 400 m). "Before" is that tree;
@@ -705,6 +711,52 @@ planet frame 17k at the mean and 36k in the worst tenth below options off
 (428k / 549k). No backdrop and 12 particles meets the
 target at the mean on all three (Hercules 386k, CGA 313k, VGA 315k).
 
+**The pages without a wait** (8.3, 8.4; SPEC.md 53.10.1): a lone Hercules
+draws the hidden page and flips (R3DH, no COMPOSE copy, no dirty list), and
+a VGA flips without the retrace wait, waiting only when its latch has not
+passed by the erase (`RRSV_LATCH`). Options off, the same 240 frames, before
+(the tree without them) and after, measured in one pass with the same
+kernel; thousands of cycles a frame, mean / worst 10%:
+
+| adapter | backdrop | before | after | saved | target |
+|---|---|---|---|---|---|
+| Hercules (lone) | none | 395 / 477 | **362 / 427** | 33 / 50 | 398 |
+| Hercules (lone) | planet | 445 / 588 | **409 / 528** | 36 / 60 | 398 |
+| Hercules (lone) | nebula | 474 / 653 | **440 / 603** | 34 / 50 | 398 |
+| VGA | none | 322 / 368 | **291 / 346** | 31 / 22 | 318 |
+| VGA | planet | 356 / 435 | **325 / 403** | 31 / 32 | 318 |
+| VGA | nebula | 386 / 486 | **356 / 465** | 30 / 21 | 318 |
+
+Where it moved (mean, before -> after): Hercules' `V.PRESENT` 54-61k -> 2.2k
+(the flip) and the dirty list 10k -> 0.7k; against them the card is dearer
+to write than COMPOSE - the erase 21-24k -> 34-39k (to the byte, the bank
+wrap, the card's memory), the lines 13.7k -> 16k, the meshes and the
+backdrop +2-6k where they moved at all. VGA's `V.PRESENT` 37-38k -> 2.6k,
+and the latch's wait 3.3-4.4k at the mean (5-24k in the worst tenth: the
+frames whose erase came before the retrace). With no backdrop both now meet
+their targets at the mean (Hercules 9% under, VGA 8% under); a planet is 3%
+over on Hercules and 2% on VGA, a nebula 11% and 12%. A Hercules beside a
+colour card, and the CGA, are unchanged (R3D and R3DC are their old images).
+
+**What the glass shows** (MartyPC, the glass sampled once per displayed
+frame - `m.advance(frames=1)`, PERFORMANCE.md Part 3.1 - across 30 pinned
+frame changes each; every sampled pixel classed as the old picture's, the
+new one's, or neither): on the lone Hercules BEFORE (VID's copy, not synced)
+28 of 30 changes were seen half-copied in some frame (31 frames), 27 of them
+with more than one boundary - the rectangles copied in turn; AFTER (the
+flip) 16 of 30 were torn in one frame, each by ONE line between the two
+complete pictures, and 14 changed whole. On the VGA, before and after, none
+was ever mixed. No sample on either machine, before or after, held a pixel
+of neither picture. The same with scenes pinned back to back, so the frame
+after a flip starts at once and its erase races the latch - in it: on the
+VGA RRSV_LATCH waited in 11 of 24 such frames, every erase came after a
+displayed frame had ended since its flip, and no sampled row of the glass
+was any scene's but a whole one's; with the wait taken out on purpose (a
+scratch build) 8 of the 24 erases started before the frame did - the race is
+real - though the glass hid it here: the view is the screen's top two thirds
+and the beam was below it. On the lone Hercules one sampled row in 98 frames
+was split mid-row, the tear.
+
 **The next levers**, in order: (g) the body's side faces (~20k, the
 owner's look); then the face set-up (~6,400 a face: the edges' IMUL and
 the four slope immediates patched into the core, the segment's end
@@ -765,7 +817,7 @@ segment and no module sees it.
 - **The fill** (`rr_cfill`, the door, before mode 0's loads; slots are all
   empty there): every directory row that is this machine's (`rr_mine`: a
   module with no alternate always; of slot V's VID and VP, and of slot
-  W2's R3D, R3DC and R3DP - 11.5 - the ONE `rr_mapid` answers with) is
+  W2's R3D, R3DC, R3DP and R3DH - 11.5 - the ONE `rr_mapid` answers with) is
   read with `op_into` INTO ITS OWN
   SLOT, which is the read buffer it always was, and its image copied to the
   cache's next paragraph. `rr_cdir` keeps, per directory row, the image's
@@ -799,12 +851,16 @@ segment and no module sees it.
 
   | machine | slot V | slot W2 | cached | of the cache |
   |---|---|---|---|---|
-  | Hercules | VID | R3D | 49,120 | 85.7% |
-  | CGA | VID | R3DC | 48,704 | 84.9% |
-  | VGA, EGA (mode 0Dh) | VP | R3DP | 47,584 | 83.0% |
+  | a lone Hercules (8.4) | VID | R3DH | 49,744 | 86.7% |
+  | a Hercules beside a colour card | VID | R3D | 49,664 | 86.6% |
+  | CGA | VID | R3DC | 49,248 | 85.9% |
+  | VGA, EGA (mode 0Dh) | VP | R3DP | 47,664 | 83.1% |
 
-  The gate's figure is 49,904 (87.0%): VID with R3DP, a pair no machine
-  loads, so it is safe by some 800 bytes and needs no table of machines.
+  The gate's figure is 50,448 (88.0%): VID with R3DP, a pair no machine
+  loads, so it is safe by some 700 bytes and needs no table of machines.
+  (The Hercules pages of 8.4 added VID's flip, its second page's caches and
+  the shared page code - VID +537 bytes of image - and R3DH, which is
+  smaller than R3DP, so the gate's figure rose by VID's growth alone.)
   (The options of 5.3 added 1.3KB across the cached modules - SHL 719 bytes,
   R3D 402, VID 155, SND 78, FLT 24 - and the cache did not need to grow. The
   areas, 12.6, added 1.5KB to FLT; the polygon discs, 11.3, took 2.3KB of
@@ -847,7 +903,7 @@ never reads it.
 | 22 `RRG_FX`, 24 `RRG_FY` | dw focal lengths in pixels; FY/FX is the pixel aspect |
 | 26 `RRG_VXB` | dw the view's origin in card bytes from a row's start |
 | 28 `RRG_BANKS`, 29 `RRG_PAGES` | db |
-| 30 `RRG_VSEG1` | dw the SECOND display page's segment when `RRGF_FLIP` (mode 0Dh: 8,000 bytes on, which VP asks the spine for with `RRSV_SEGAT`); 0 = one page. Never `RRG_VSEG` + a step: under kern_mega's protected mode a segment is a selector |
+| 30 `RRG_VSEG1` | dw the SECOND display page's segment when `RRGF_FLIP` (mode 0Dh: page 4, 32,000 bytes on, on a VGA and page 1, 8,000 on, on an EGA - 8.3; a lone Hercules' page 1, B800h - 8.4; each asked of the spine with `RRSV_SEGAT`); 0 = one page. Never `RRG_VSEG` + a step: under kern_mega's protected mode a segment is a selector |
 
 Wave 0's rows (start values; the combat plan's D3 tunes them):
 
@@ -861,7 +917,9 @@ The first two rows are VID's; the third is VP's (8.3), which the door loads
 into slot V in VID's place on a VGA or an EGA that offers mode 0Dh. On that
 row `RRF_PLANAR16` means **no COMPOSE pixels**: `RRG_VSTRIDE` is the card's
 stride and `RRG_VXB` the view's first byte in a row, because R3D draws
-straight onto the card.
+straight onto the card. VID's Hercules row on a LONE Hercules (8.4) is the
+same row with `RRGF_FLIP` and `RRG_VSEG1` set: R3DH draws straight onto the
+card too, and reads `RRG_VSTRIDE` (56) only as the row's check.
 
 ### 8.2 COMPOSE and the dirty list
 
@@ -901,8 +959,9 @@ rectangles alone): its odd rows are not in that copy.
 ### 8.3 The planar present (VP, mode 0Dh)
 
 Mode 0Dh has eight 8,000-byte pages on a VGA and two on an EGA (SPEC.md
-53.4, 53.10). The game uses pages 0 and 1: segments `RRG_VSEG` and
-`RRG_VSEG1` (8,000 bytes on). One is on the glass, the other is HIDDEN.
+53.4, 53.10). The game uses two: pages 0 and 4 on a VGA, pages 0 and 1 on an
+EGA - segments `RRG_VSEG` and `RRG_VSEG1` (32,000 or 8,000 bytes on, VP's
+`vid_pg1`). One is on the glass, the other is HIDDEN.
 
 - **COMPOSE carries no pixels and no list.** Its header holds VP's
   `RRD_HSEG` (dw at 252: the hidden page's segment) and `RRD_DREW` (db at
@@ -910,7 +969,32 @@ Mode 0Dh has eight 8,000-byte pages on a VGA and two on an EGA (SPEC.md
   VP's `PRESENT` then calls `RRSV_PAGE` for that page, makes the other page
   the hidden one and clears `RRD_DREW`. A frame R3D did not draw (a pinned
   packet already drawn, 11.2) is not flipped to, so the glass never goes
-  back a frame.
+  back a frame. The present and the two pages are rrvidhud.inc's
+  (`vid_fpresent`, `vid_single`, `vid_fhud`), shared with VID's Hercules
+  pages (8.4).
+- **ON A VGA THE FLIP DOES NOT WAIT** (`RRP_NOW`, SPEC.md 53.10.1). The flip's
+  wait was the whole of the present - 37-38k cycles of a frame, half a
+  70 Hz refresh - and a CRTC latches the start address at the next vertical
+  retrace whatever the caller does meanwhile. So `PRESENT` writes it and
+  returns, and **the first write into the page left** - R3DP's erase, at
+  `r3_t_latch` - asks `RRSV_LATCH` first, which waits only when the latch
+  has not happened yet. The spine PREDICTS it (`rr_sv_latch`): the retrace's
+  period, measured once a bracket over 8 retraces (`FSXW_VSYNC` returns as
+  one begins) and refined over the span of every later wait, and the time
+  of the last retrace it saw put the latch at the first retrace after the
+  flip; the page is free when the clock (`rr_clock`, the PIT) is past that
+  by 0.5 ms. The prediction errs late - its anchor is read after the poll
+  that saw the retrace - so it can wait when it need not and never the
+  reverse; a span past 0.9 s since the last anchor is not trusted, and a
+  card with no steady retrace (a measured period outside 6.7-25 ms) waits
+  every time. Measured (6.5): the wait is 3-4k cycles a frame at the mean,
+  where the flip's was 37-38k. **Page 4, not page 1**: its start address is
+  7D00h, whose low byte is page 0's, so the kernel's two `out`s (high, then
+  low) cannot be latched half written; page 1's (1F40h) could, for one
+  refresh. **An EGA keeps the waiting flip on pages 0 and 1** (two pages is
+  what it is promised). VP's HUD runs BEFORE the present (the mode table,
+  15) so it draws the hidden page, never the one just left; in a frame R3D
+  did not draw it asks `RRSV_LATCH` itself.
 - **One page, when the flip is refused.** VP's `SETUP` asks `RRSV_PAGE` for
   page 0, which is already on the glass; a kernel that does not flip mode
   0Dh refuses (one older than SPEC.md 53.10's mode 0Dh arm did, and the view
@@ -922,17 +1006,20 @@ Mode 0Dh has eight 8,000-byte pages on a VGA and two on an EGA (SPEC.md
   so a page that never changes is one set, true of the last frame. The
   sixteen colours stay; the erase and the draw are visible on the glass
   (no retrace pacing), which is the price of a fallback and not a mode the
-  game chooses. `RR_FLIPTEST=n` builds a VP whose flip is refused after n.
+  game chooses. `RR_FLIPTEST=n` builds a VP (or a VID) whose flip is
+  refused after n.
 - **Each page keeps its own history** (CLAUDE.md, *Damage history belongs to
   each VRAM page*): R3D erases on the hidden page what IT showed - its
   boxes, line pieces and dust from two frames ago - not last frame's. R3D
   keeps two sets of that history and swaps them when `RRD_HSEG` is not the
   page the live set belongs to. VP's instruments keep a cache set a page in
-  the same way, and redraw on the hidden page after the flip (13.3).
+  the same way, and redraw on the hidden page before the flip (13.3).
 - **Everything outside the view is on both pages.** VP puts the cockpit art
-  on page 0 and copies it to page 1 with write mode 1 at the mode set; SHL
-  draws its screens at `RRG_VSEG` and again at `RRG_VSEG1`
-  (15.2).
+  on page 0 and copies it to the other page with write mode 1 at the mode
+  set; SHL draws its screens at `RRG_VSEG` and again at `RRG_VSEG1` (15.2),
+  and DBG's overlay likewise (16) - on the page on the glass as well, with
+  the same bytes on each, which is a drawing in progress on the glass as it
+  always was on every adapter, never the hidden page's frame.
 - **The graphics controller's resting state** between verbs is write mode
   0, read mode 0, set/reset disabled, bit mask FFh, map mask 0Fh, so a byte
   written to the card is colour 15 (white) where its bits are set: SHL's
@@ -966,7 +1053,75 @@ Mode 0Dh has eight 8,000-byte pages on a VGA and two on an EGA (SPEC.md
   (`RRSV_SEGAT`). R3DP (11.5) patches its own cores' immediates, its call
   sites and its line walks' table through DS (11.3): in a real-mode bracket
   DS is CS's paragraph, in a protected-mode one the slot's data selector, a
-  writable alias of its code.
+  writable alias of its code. `RRP_NOW` is `FSXP_NOW` in either bracket, and
+  `RRSV_LATCH`'s clock is the spine's own (`rr_clock`, the rate hook's
+  periods and channel 0's count), which a real-mode bracket keeps.
+
+### 8.4 The Hercules pages (VID and R3DH, a lone Hercules)
+
+A Hercules has two 32KB pages, B000h and B800h, and **a lone one flips to
+page 1** (SPEC.md 53.10: the kernel refuses it beside a colour card, whose
+memory B800h is). On that machine the game draws the way VP does: **R3DH
+(11.5) rasterises straight into the HIDDEN page and PRESENT is a flip** - no
+COMPOSE pixels, no dirty list, no copy. On every other Hercules (one beside
+a colour card: os8088_5150_both, a VGA with a Hercules beside it) the door
+loads R3D and VID copies COMPOSE to the card, as before.
+
+- **The door's choice is the kernel's answer.** `OSAPI_FSX_CAPS` sets
+  `FSXC_PAGE1` (SPEC.md 53.10.2) for a Hercules whose page 1 `fsx_page` will
+  grant; the door loads R3DH (`rr_r3id`) on that bit, R3D without it, and
+  VID's `PICK` keeps the same bit (`vid_p1`) and presents by flipping on it.
+  The module cache holds the build the door picked (7.4).
+- **Page 1 is a segment of its own** (`RRSV_SEGAT`: B000h + 800h paragraphs,
+  a sum in real mode, the spine's window under kern_mega's protected mode),
+  so both pages have the same OFFSETS, 0..7FFFh, and the row arithmetic
+  below needs no page in it. VID turns page 1's decode on (a flip to page 0,
+  which is on the glass: the kernel writes 3BFh = 3) BEFORE it copies the
+  cockpit there - the mode set clears page 0 alone and decodes page 1 not at
+  all, so a copy before it goes nowhere - then copies all 32KB of page 0 to
+  page 1 (eight 4KB pieces, a sound poll between).
+- **The flip does not wait** (`RRP_NOW`): bit 7 of 3B8h is an address line,
+  not a latched register, so the new page is scanned from the next
+  character on. A flip in mid-refresh shows one tear line between two
+  COMPLETE pictures for one 50 Hz frame; nothing is ever drawn on the page
+  on the glass. The wait would buy only that line's place, at a spin of
+  half a refresh on average (~48k cycles). Measured (6.5): of 30 pinned
+  frame changes on MartyPC's lone Hercules, 16 were torn in one displayed
+  frame (one tear line each) and the other 14 changed whole; no pixel of
+  any sampled frame showed anything but the old picture or the new one.
+- **R3DH's row step.** A screen row Y is at (Y & 3) x 2000h + (Y >> 2) x 90:
+  a row down is a BANK, 2000h, except from bank 3, where it is 2000h -
+  8000h + 90. With both pages at offsets 0..7FFFh, adding the bank to a
+  bank-3 row is the one way to reach 8000h, so the SIGN says when to wrap:
+  `add` then `jns`, a `sub` of 7FA6h on one row in four (`R3HSTEP`). The
+  view's VY is 0 mod 4 (16; R3DH refuses another), so a view row's bank is
+  its own y & 3 and the raster cores' even phase never wraps; the odd phase,
+  the interlace's skip stub (11.3.1), the erase (`r3_fillbox`, a bank a row
+  or two interlaced), the vertical line and the untested and unrolled line
+  walks (whose rows are on the screen) take the sign test. A TESTED walk
+  may run off the screen, where the sign means nothing, so it steps by the
+  new row's bank out of a table (`R3YT`, `r3_hstdn` / `r3_hstup`): modular,
+  true for any row. A walk's first byte and an unrolled walk's last are
+  reckoned from the row (`r3_hrow`), not by a multiple of a stride.
+- **The rest is VP's shape** (8.3): R3DH keeps its history by page
+  (`rr3dp.inc`'s `r3_pbeg`, `r3_hswap`, `r3_pend`), erases exactly to the
+  byte (the byte after the view's last is the cockpit's), keeps no list,
+  and marks `RRD_DREW`; VID's HUD draws the hidden page BEFORE the flip
+  with that page's caches (`vid_fhud`, 13.3); SHL and DBG draw on both pages
+  (`RRG_VSEG1`); a flip refused - at the start or later - is ONE PAGE
+  (`vid_single`), the view drawn on the glass. The interlace (11.3.1) is the
+  cores' skip as on 1bpp COMPOSE: an odd row is not drawn, an even box is
+  erased on its even rows.
+- **What it costs where it draws** (6.5): writing the card is dearer than
+  writing COMPOSE in RAM - the erase +13-15k cycles a frame (to the byte,
+  the wrap, the card's memory), the raster +2-6k, the lines +2k - against
+  the copy (-52k to -59k) and the dirty list (-9k) it removes: -33k to -36k
+  a frame at the mean.
+- **Exact**: `tools/rrexact.py MACHINE hercpage` pins every scene of 11.3 on
+  the lone Hercules and compares the hidden page's view rows, B000h's and
+  B800h's alike, with `rrrender`'s `Frame.card()` - the 1bpp frame as the
+  card holds it - byte for byte, interlaced scenes included, and fails if
+  either page went undrawn.
 
 ## 9. The debug block, the taps and the mailbox
 
@@ -1217,8 +1372,10 @@ row loops, and the row table's for a card neither interleave describes).
 With every option off the frame pays 0.3-0.8% for them (6.5).
 
 **VID is at 75.5% of its slot** with this (12,371 of 16,384 bytes; it was
-74.5%): over the 75% line where section 2 says a module is split, under the
-90% gate. Not split here; the split that suggests itself is the W2 split's
+74.5%), **and at 82.1% with a lone Hercules's pages** (8.4: 13,445 bytes - the
+flip, the 32KB page copy, a second page's instrument caches, 512 bytes of
+bss, and rrvidhud.inc's two-page code, which VP shares): over the 75% line
+where section 2 says a module is split, under the 90% gate. Not split here; the split that suggests itself is the W2 split's
 (11.5): VID carries both of its formats' cockpit art (Hercules' 3,314 bytes,
 the CGA's 1,058) where a machine only ever draws one, so a VIDH and a VIDC,
 each with one format's art and instruments, would each be some 1-3KB
@@ -1232,25 +1389,34 @@ committed; TABLES and MODELS stay unassigned. R3D is their only reader, and
 DS-relative tables keep every hot read free of an override. INIT converts the
 model blobs in place into ready indices, once a load.
 
-### 11.5 One source, three builds (the W2 split)
+### 11.5 One source, four builds (the W2 split)
 
-A machine draws one format, so R3D is assembled three times from
+A machine draws one format, so R3D is assembled four times from
 `rr3d.asm`, each build carrying ONE format's cores, line walks, spans, inks,
-list and by-x tables (`R3_FMT`, the Makefile's `-D`, is its `RRF_*`):
+list and by-x tables (`R3_FMT`, the Makefile's `-D`, is its `RRF_*`), and
+one target - COMPOSE, or a hidden page (`R3_PG`):
 
 | build | id | file | format | adapter |
 |---|---|---|---|---|
-| R3D | `RRM_R3D` 3 | `build/rr3dh.bin` | `RRF_1BPP` | Hercules |
+| R3D | `RRM_R3D` 3 | `build/rr3dh.bin` | `RRF_1BPP` into COMPOSE | a Hercules beside a colour card |
 | R3DC | `RRM_R3DC` 14 | `build/rr3dc.bin` | `RRF_2BPP` | CGA (and an EGA without mode 0Dh) |
 | R3DP | `RRM_R3DP` 15 | `build/rr3dp.bin` | `RRF_PLANAR16` | VP's mode 0Dh, a VGA's or an EGA's (`rr3dp.inc`) |
+| R3DH | `RRM_R3DH` 16 | `build/rr3dk.bin` | `RRF_1BPP` into the hidden Hercules page (`-DR3_CARD`) | a lone Hercules (8.4) |
+
+R3DH is R3D's source with `R3_HC`: COMPOSE's cores, spans and walks with
+the card's row step at the places a row is stepped (`R3HSTEP`, 8.4), and
+from `rr3dp.inc` only what every page needs (`R3_PG`: the clear, the history
+by page, the frame's start and end, an erase exact to the byte, no list) and
+the card's row arithmetic (`r3_hgeom`, `r3_hrow`). R3D's and R3DC's images
+are byte for byte what they were before it, but for the ABI byte.
 
 What every build shares (the transform, the polygon set-up, the dust, the
 backdrop, the lines' rules, the erase, the tables and the models) is the
 same source, `%if`s round what one format alone needs; nothing is copied.
 The mode rows name `RRM_R3D`; the door decides which build that is
 (`rr_r3id`, read by `rr_mapid` as VID becomes VP): R3DP where it loads VP,
-else R3D where the kernel offers `FSXM_HERC` (VID's first choice,
-`vid_cand`), else R3DC. A build handed another format's geometry draws
+else R3DH where the kernel says `FSXC_PAGE1` (a lone Hercules), else R3D
+where it offers `FSXM_HERC` (VID's first choice, `vid_cand`), else R3DC. A build handed another format's geometry draws
 nothing (11.3: the geometry row is checked), so the door's choice and VID's
 pick must agree, and do while `vid_cand` is the order they both read.
 
@@ -1261,7 +1427,12 @@ After it (image + bss of W2's 32KB):
 |---|---|---|---|---|
 | R3D | 16,427 | 6,057 | 22,484 | 68.6% |
 | R3DC | 16,011 | 4,745 | 20,756 | 63.3% |
-| R3DP | 17,202 | 5,238 | 22,440 | 68.5% |
+| R3DP | 17,216 | 5,238 | 22,454 | 68.5% |
+| R3DH | 16,503 | 6,543 | 23,046 | 70.3% |
+
+(R3DH carries the second page's history - 486 bytes of bss, as R3DP does - and
+the card's row arithmetic, and not the dirty list. R3DP grew 14 bytes for
+`RRSV_LATCH` and a one-page clear.)
 
 (The interlaced backdrops of 11.3.1 spent 402, 402 and 290 bytes of image
 and 32, 32 and 34 of bss - about 1.3% of the slot. The split alone left them at 69.9%, 65.9% and 67.4%; the raster pass of 6.4
@@ -1660,8 +1831,9 @@ horizontal bar 8,000-10,000, the range 6,500-9,500, the scanner
 10,000-12,000, the 20-cell message about 25,000 (a field changes a few
 cells; the message changes rarely).
 
-**VP (mode 0Dh)** runs the same pass on the HIDDEN page, right after the
-flip, with that page's caches: two sets of the 32-byte caches, and the
+**VP (mode 0Dh), and VID on a lone Hercules (8.4),** run the same pass on the
+HIDDEN page, right before the flip (15.1), with that page's caches
+(rrvidhud.inc's `vid_fhud`, `vid_hswap`, `vid_pgcache`): two sets of the 32-byte caches, and the
 round robin's place and the clean count for each, traded when the hidden
 page changes. A change of the block or the frame rate makes BOTH pages'
 counts stale, so a value that moves is drawn on each page in turn - two
@@ -1957,13 +2129,20 @@ spine mode requests.
 |---|---|---|---|---|
 | 0 | `TITLE` | - | `M1.FRAME`, `W2.DRAW`, `V.PRESENT` | `SPKMUS`, `KEYS` |
 | 1 | `SETUP` | - | the same | `SPKMUS`, `KEYS` |
-| 2 | `FLIGHT` | `W1.TICK` | `W1.FRAME`, `W2.DRAW`, `V.PRESENT`, `M1.FRAME`, `V.HUD` | `KEYS`, `VSET` |
+| 2 | `FLIGHT` | `W1.TICK` | `W1.FRAME`, `W2.DRAW`, `V.HUD`, `V.PRESENT`, `M1.FRAME` | `KEYS`, `VSET` |
 | 3 | `RESULT` | - | `M1.FRAME` | `SPKMUS`, `KEYS` |
 | 4 | `DEMO` | `M1.TICK`, `W1.TICK` | as `FLIGHT` | `KEYS`, `VSET` |
 
 `RRMF_VSET`: entered inside the bracket, the mode set is made afresh
 (`rr_video`: VID's `PICK` and `SETUP`), so VID's cockpit art and its caches
 start true after a shell screen. The door enters `TITLE`.
+
+**`V.HUD` runs BEFORE `V.PRESENT`** (it ran after it until the pages of 8.3
+and 8.4 stopped waiting): on a mode that flips, the HUD draws the hidden
+page R3D just drew, with that page's caches, and the flip shows both - it
+never draws the page just left, which on a VGA is still on the glass until
+its retrace. On COMPOSE's modes the order changes nothing: the HUD draws
+the card outside the view and the present copies the view.
 
 | in | key | goes to |
 |---|---|---|

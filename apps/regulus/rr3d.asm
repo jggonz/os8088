@@ -84,6 +84,18 @@
  %error "R3_FMT is not an RRF_* this renderer draws"
 %endif
 %assign R3_P16 (R3_FMT == RRF_PLANAR16)
+%ifdef R3_CARD                      ; R3DH: the 1bpp format drawn STRAIGHT INTO
+ %if R3_FMT != RRF_1BPP             ; THE HIDDEN HERCULES PAGE (REGULUS-SPEC
+  %error "R3_CARD is the Hercules card's: R3_FMT=1"  ; 8.4): COMPOSE's cores,
+ %endif                             ; the card's row step (R3HSTEP)
+ %undef R3_ID
+ %define R3_ID RRM_R3DH
+ %assign R3_HC 1
+%else
+ %assign R3_HC 0
+%endif
+%assign R3_PG (R3_P16 | R3_HC)      ; a PAGE, not COMPOSE: history by page, no
+                                    ; list, an erase exact to the byte
 %if R3_FMT == RRF_2BPP               ; a card byte's pixels: x >> R3_SH, x & R3_PM
  %assign R3_SH 2
 %else
@@ -370,7 +382,7 @@ r3_setgeom:
     mov [r3_w32], ax                ; rrrender dust_consts W32 = w * 32
     shl ax, 1
     mov [r3_w64], ax
-%if R3_P16 == 0                    ; (planar: the card, not COMPOSE)
+%if R3_PG == 0                     ; (a page: the card, not COMPOSE)
     mov ax, [r3_h]                  ; the pixels end before the lines'
     mul word [r3_stride]            ; pieces (and a word erase's odd byte)
     add ax, RR_COMP_PIX
@@ -434,13 +446,17 @@ r3_setgeom:
     mov [r3_fmt], al
     ; the row offsets: r3_rowtab[y] = RR_COMP_PIX + y * stride, y = 0..h -
     ; on the planar card, the view's row y on a page: (VY + y) * stride + VXB
-%if R3_P16
+%if R3_HC
+    call r3_hgeom                   ; the card's rows, the card's row step
+    jc .no
+%else
+ %if R3_P16
     mov ax, [G(RRG_VY)]
     mul word [r3_stride]
     add ax, [G(RRG_VXB)]
-%else
+ %else
     mov ax, RR_COMP_PIX
-%endif
+ %endif
     mov [..@r3_cp9 - 2], ax         ; (the line walk's row 0)
     mov di, r3_rowtab
     mov cx, [r3_h]
@@ -449,6 +465,7 @@ r3_setgeom:
     stosw
     add ax, [r3_stride]
     loop .rt
+%endif
     ; by x (words): r3_lb[x] = x >> sh, r3_lm[x] = ~(FF >> (bpp * (x & pm)));
     ; r3_rt[x + 1] = x >> sh | ~((FF << (bpp * (pm - (x & pm)))) & FF) << 8
     ; (rrrender span: b0, ~m0 by x0; b1, ~m1 by x1 - 1: the bits KEPT);
@@ -500,13 +517,16 @@ r3_setgeom:
     mov ax, [r3_w]
     mov [r3c_clip.w0 - 2], ax
     mov [r3c_clip.w1 - 2], ax
+ %if R3_HC
+    jmp r3_pclear                   ; (the card's step is the cores' own)
+ %else
     mov al, [r3_stride]
- %assign ph 0
- %rep 2
+  %assign ph 0
+  %rep 2
     mov [r3c_clip.sb %+ ph + 2], al
     mov [r3c_free.sb %+ ph + 2], al
-  %assign ph ph + 1
- %endrep
+   %assign ph ph + 1
+  %endrep
     mov es, [rr_ctx + RRC_COMPOSE]  ; a black view and an empty list
     mov ax, [r3_h]
     mul word [r3_stride]
@@ -516,6 +536,7 @@ r3_setgeom:
     xor di, di
     xor ax, ax
     rep stosw
+ %endif
 %endif
 .no:
     ret
@@ -642,10 +663,17 @@ r3_draw:
     call r3_lnprep                  ; the lines
 r3_t_dust:                          ; --- the dust, advanced in SCENE ----------
     call r3_dstep
+%if R3_P16
+r3_t_latch:                         ; --- THE FIRST WRITE INTO THE HIDDEN PAGE
+    RR_SVC RRSV_LATCH               ; is the erase's: VP flips without waiting
+%endif                              ; (RRP_NOW), so the page left may still be
+                                    ; on the glass until its retrace - the
+                                    ; spine waits for it only if it has not
+                                    ; passed (REGULUS-SPEC 8.3)
 r3_t_erase:                         ; --- last frame's dust and boxes ----------
     mov ax, [rr_ctx + RRC_COMPOSE]  ; (planar: what this page showed, r3_pbeg)
     mov [r3_dseg], ax
-%if R3_P16
+%if R3_PG
     call r3_pbeg
 %endif
     mov es, [r3_dseg]
@@ -673,8 +701,8 @@ r3_t_mesh:                          ; (the cycle counter's split: the meshes)
 r3_t_lines:                         ; --- the lines -----------------------------
     call r3_lndraw
 r3_t_list:                          ; --- the dirty list ----------------------
-%if R3_P16
-    call r3_pend                    ; (planar: no list, rr3dp.inc)
+%if R3_PG
+    call r3_pend                    ; (a page: no list, rr3dp.inc)
 %else
     call r3_dirty
 %endif
@@ -1766,8 +1794,17 @@ r3_rnext:                           ; (DL is free until it is set)
 .rf%1:
     adc bp, strict word 0
 .ri%1:
+ %if R3_HC                          ; the CARD: an even view row is bank 0 or
+    add bx, R3_HBANK                ; 2 (VY = 0 mod 4), one bank on; an odd
+  %if %1                            ; one 1 or 3, and from 3 the next group
+    jns %%k                         ; of four (R3HSTEP)
+    sub bx, R3_HWRAP
+%%k:
+  %endif
+ %else
 .sb%1:
     add bx, byte 0                  ; STRIDE
+ %endif
     cmp bx, strict word 0           ; the segment's end (r3p_seg)
 .be%1:
     je .e
@@ -1789,7 +1826,14 @@ r3_rnext:                           ; (DL is free until it is set)
     adc si, [r3_le + E_DI]          ; first three bytes a JMP here while the
     add dl, [r3_re + E_DF]          ; backdrop is drawn
     adc bp, [r3_re + E_DI]
+ %if R3_HC
+    add bx, R3_HBANK                ; (an odd row: R3HSTEP's two cases)
+    jns .k1k
+    sub bx, R3_HWRAP
+.k1k:
+ %else
     add bx, [r3_stride]
+ %endif
     cmp bx, [.be1 - 2]
     je .e
     jmp .p0
@@ -1963,7 +2007,7 @@ r3_fillbox:
     mov al, [si + 2]
     sub al, bl
     xor ah, ah
-%if R3_P16                         ; the CARD: the byte after a box that ends
+%if R3_PG                          ; the CARD: the byte after a box that ends
     mov bx, ax                      ; at the view's right edge is the cockpit's
     mov dx, [r3_fst]                ; (it was blacked: a notch in the panel
     sub dx, ax                      ; beside a ship leaving the view), so
@@ -1982,7 +2026,7 @@ r3_fillbox:
     xor ax, ax
 .row:
     mov cx, bx
-%if R3_P16
+%if R3_PG
     shr cx, 1
     rep stosw
     adc cx, cx                      ; (REP STOSW keeps SHR's carry)
@@ -1991,6 +2035,11 @@ r3_fillbox:
     rep stosw
 %endif
     add di, dx
+%if R3_HC
+    jns .k                          ; the card: the bank step's wrap (R3HSTEP;
+    sub di, R3_HWRAP                ; r3_fst is a bank, or two interlaced)
+.k:
+%endif
     dec bp
     jnz .row
     pop cx
@@ -2585,7 +2634,12 @@ r3_dplot:
     and ah, al
     xor dl, ah
     mov [es:bx], dl
+ %if R3_HC
+    inc si                          ; (no list on a page: ES is the card)
+    inc si
+ %else
     movsw                           ; x byte, row
+ %endif
     loop .p
 .x:
     ret
@@ -3449,6 +3503,11 @@ r3_line:
     xor al, bl
     mov [es:di], al
     add di, dx
+%if R3_HC
+    jns .vk                         ; (down the card: R3HSTEP)
+    sub di, R3_HWRAP
+.vk:
+%endif
     loop .vl
 .x:
     ret
@@ -3488,6 +3547,9 @@ r3_line:
 .g2:
     mov [r3_lst], ax                ; a row's step in COMPOSE
     mov [r3_ldy], dx
+%if R3_HC
+    call r3_hlset                   ; the card's: by the bank (R3HSTEP)
+%endif
     cmp cx, dx
     jae .g3
     or bl, 4                        ; y major
@@ -3501,11 +3563,17 @@ r3_line:
     mov ax, [r3_lwalk + bx]         ; (the format's)
 %endif
     mov [r3_lwp], ax
+%if R3_HC
+    mov ax, bp                      ; DI = (x0, y0)'s byte on the card, for
+    call r3_hrow                    ; any row: the bank arithmetic is modular
+    mov di, ax                      ; (R3HSTEP), so a walk from outside the
+%else                               ; view reaches it on the right byte
     mov ax, bp                      ; DI = (x0, y0)'s byte, AH its pixel -
     imul word [r3_stride]           ; wherever it is: a pixel outside the
     add ax, strict word RR_COMP_PIX ; view is walked and not written (row 0's
 ..@r3_cp9:                          ; offset: planar, on the card)
     mov di, ax
+%endif
     mov ax, si
     mov cl, [r3_sh]
     sar ax, cl
@@ -3539,6 +3607,32 @@ r3_line:
     rol ah, 1
   %endrep
     sbb di, 0
+ %endif
+%endmacro
+; R3YT - a TESTED walk's row step, BP the new row: [r3_lst] in COMPOSE; on
+; the Hercules card the step by the new row's bank (r3_hstdn / r3_hstup,
+; [r3_lstt]) - modular, so it holds for a row anywhere, in the view or not.
+; R3YF - an UNTESTED walk's (the chunk is in the view, DI on the screen): after
+; `add di, bp` (BP = a bank, either way) the wrap, when the sign says the bank
+; step left the page (R3HSTEP). Nothing in COMPOSE. Both keep every register.
+%macro R3YT 0
+ %if R3_HC
+    push bx
+    mov bx, bp
+    and bx, 3
+    shl bx, 1
+    add bx, [r3_lstt]
+    add di, [bx]
+    pop bx
+ %else
+    add di, [r3_lst]
+ %endif
+%endmacro
+%macro R3YF 0
+ %if R3_HC
+    jns %%k
+    sub di, [r3_lfix]
+%%k:
  %endif
 %endmacro
 ; R3FIN / R3FOUT - round a walk's untested chunk (.f): x and y are not kept
@@ -3702,7 +3796,7 @@ r3_line:
     sub dx, [r3_ldy]
     jge .k
     add bp, [r3_lsy]
-    add di, [r3_lst]
+    R3YT
     add dx, [r3_ldx]
 .k:
     R3XSTEP %2, %3
@@ -3735,6 +3829,7 @@ r3_line:
     sub dx, si                      ; err -= dy
     jge .%1k
     add di, bp                      ; a row
+    R3YF
     add dx, [r3_ldx]
     inc bh                          ; (rows stepped)
 .%1k:
@@ -3759,7 +3854,7 @@ r3_line:
     add dx, [r3_ldy]
 .k:
     add bp, [r3_lsy]
-    add di, [r3_lst]
+    R3YT
     loop .l
 .n:
     cmp word [r3_lrem], 0
@@ -3794,6 +3889,7 @@ r3_line:
     inc bh                          ; (columns stepped)
 .%1k:
     add di, bp                      ; a row
+    R3YF
     loop .%1
 %endmacro
 ; THE UNROLLED WALKS - a line WHOLLY IN THE VIEW (r3_line's .gen picks them:
@@ -3849,15 +3945,26 @@ r3_line:
     jmp %5                          ; (one byte: the tested walk)
 .go:
     call r3_lapc                    ; the pieces
+ %if R3_HC
+    push ax                         ; x1's byte: its row's on the card and
+    mov ax, [r3_lny1]               ; its byte in the row (the step from x0's
+    call r3_hrow                    ; is not a multiple of a stride there)
+    mov dx, [r3_lnx1]
+    mov cl, [r3_sh]
+    shr dx, cl
+    add ax, dx
+    pop cx                          ; CX = the bytes
+ %else
     push ax
     mov ax, [r3_ldy]                ; x1's byte: DI + sy dy stride + sx bytes
     imul word [r3_lst]
     add ax, di
     pop cx                          ; CX = the bytes
- %if %2 > 0
+  %if %2 > 0
     add ax, cx
- %else
+  %else
     sub ax, cx
+  %endif
  %endif
     push ax
     mov bl, [r3_pm]                 ; the backward half's first step, by
@@ -3869,13 +3976,21 @@ r3_line:
     and bx, si
     shl bx, 1
     mov ax, [bx + .ft]
+ %if R3_HC
+    mov [r3_ljmp], ax               ; (AX is the walk's wrap, R3HSTEP)
+    mov ax, [r3_lfix]
+ %endif
     mov si, [r3_ldy]                ; SI = dy, BX = dx, DX = err
     mov bx, [r3_ldx]
     mov dx, bx
     shr dx, 1
     mov bp, [r3_lst]
     R3SWAP
+ %if R3_HC
+    jmp [es:r3_ljmp]
+ %else
     jmp ax
+ %endif
  %assign %%p 0
  %rep %%ppb
   %if %2 > 0
@@ -3890,6 +4005,10 @@ r3_line:
     jge .f%[%%p]
     add dx, bx
     add di, bp
+  %if R3_HC
+    jns .f%[%%p]
+    sub di, ax
+  %endif
  %endrep
 .f%[%%ppb]:
  %if %2 > 0
@@ -3898,6 +4017,16 @@ r3_line:
     dec di
  %endif
     loop .f0
+ %if R3_HC
+    pop word [es:r3_ljmp]           ; the backward half: err'' = e0 - dx, the
+    pop di                          ; row step back - and the wrap
+    mov dx, bx
+    shr dx, 1
+    sub dx, bx
+    neg bp
+    neg ax
+    jmp [es:r3_ljmp]
+ %else
     pop ax                          ; the backward half: err'' = e0 - dx, the
     pop di                          ; row step back
     mov dx, bx
@@ -3905,6 +4034,7 @@ r3_line:
     sub dx, bx
     neg bp
     jmp ax
+ %endif
  %assign %%p 0
  %rep %%ppb
   %if %2 > 0
@@ -3920,6 +4050,10 @@ r3_line:
     jl .b%[%%p]
     sub dx, bx
     add di, bp
+   %if R3_HC
+    jns .b%[%%p]
+    sub di, ax
+   %endif
   %endif
  %endrep
     R3SWAP
@@ -3956,6 +4090,10 @@ r3_line:
     and bx, si
     shl bx, 1
     mov ax, [bx + .ct]
+ %if R3_HC
+    mov [r3_ljmp], ax               ; (AX is the walk's wrap, R3HSTEP)
+    mov ax, [r3_lfix]
+ %endif
     mov cx, [r3_ldy]                ; CX = the steps, SI = dx, BX = dy
     mov si, [r3_ldx]
     mov bx, cx
@@ -3963,7 +4101,11 @@ r3_line:
     shr dx, 1                       ; DX = err
     mov bp, [r3_lst]
     R3SWAP
+ %if R3_HC
+    jmp [es:r3_ljmp]
+ %else
     jmp ax
+ %endif
  %assign %%p 0
  %rep %%ppb
   %if %2 > 0
@@ -3983,6 +4125,11 @@ r3_line:
 .c%[%%p]:
     R3UDOT %3, R3UM(%4, %%k)
     add di, bp
+  %if R3_HC
+    jns .cy%[%%p]
+    sub di, ax
+.cy%[%%p]:
+  %endif
     sub dx, si
     jl .x%[%%p]
     loop .c%[%%p]
@@ -4168,6 +4315,9 @@ r3_lapc:
     R3UY r3_lu2, 1, 3, R3_FMT
     R3UY r3_lu3, -1, 3, R3_FMT
 r3_lwalk:   dw r3_lw0, r3_lw1, r3_lw2, r3_lw3, r3_lu0, r3_lu1, r3_lu2, r3_lu3
+%endif
+
+%if R3_PG == 0                     ; (a page: no list)
 
 ; =============================================================================
 ; r3_dirty - rrrender.dirty_list and line_dirty: slot by slot (the
@@ -4324,7 +4474,7 @@ r3_dswap:
     mov [r3_lnc], ax
     ret
 
-%if R3_P16 == 0                    ; (planar: no list)
+%if R3_PG == 0                     ; (a page: no list)
 ; r3_dlist - CX dust records at SI: their (x byte, row) to ES:DI
 r3_dlist:
     jcxz .x
@@ -4643,9 +4793,9 @@ r3_conv:    db 0                    ; the models are converted (once a load)
 r3_zbox:    dw 0, 0                 ; no box (r3_dirty)
 r3_gen:     db 0
 
-%if R3_P16
-%include "rr3dp.inc"                ; the planar path (REGULUS-SPEC 8.3)
-%endif
+%if R3_PG
+%include "rr3dp.inc"                ; a page's path: planar (REGULUS-SPEC 8.3)
+%endif                              ; and the Hercules card's (8.4)
 
 R3_NPLOT    equ R3NPLOT
 r3_ppat:                            ; every R3PLOT's two immediates (the
@@ -4870,6 +5020,13 @@ R3VAR r3_dseg, 2                    ; this frame's target: COMPOSE or a page
 R3VAR r3_cvtt, 8                    ; the card's cores (r3_cvtv's shape)...
 R3VAR r3_patv, 4                    ; ...and pattern patchers
 R3VAR r3_vga, 1                     ; a VGA (write mode 3), not an EGA
+%endif
+%if R3_HC
+R3VAR r3_lstt, 2                    ; a tested walk's row steps (r3_hstdn/up)
+R3VAR r3_lfix, 2                    ; ...an untested one's wrap (R3HSTEP)
+R3VAR r3_ljmp, 2                    ; the unrolled walks' entry
+%endif
+%if R3_PG
 R3VAR r3_hown, 2                    ; the page the live history belongs to
 R3VAR r3_kprv, R3_HSZ               ; THE OTHER PAGE's history (r3_hswap):
 R3VAR r3_kndp, 1                    ; its boxes, dust and lines' pieces, and

@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 6           ; the spine refuses a module built with another
+RR_ABI          equ 7           ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -29,7 +29,9 @@ RR_ABI          equ 6           ; the spine refuses a module built with another
                                 ; the sound's clock - every period to SERVICE,
                                 ; RRV_S_HUSH, RRSV_SNDPOLL, the sound-due word; 6:
                                 ; the options - the record at RR_OPT_OFF,
-                                ; RRSV_OPTSET, RRSF_ILACE, RRDR_ILACE)
+                                ; RRSV_OPTSET, RRSF_ILACE, RRDR_ILACE; 7: the
+                                ; pages without a wait - RRP_NOW, RRSV_LATCH,
+                                ; RRM_R3DH, the Hercules card's hidden page)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -53,6 +55,9 @@ RRM_VP          equ 13          ; slot V   video on a VGA or an EGA: mode 0Dh in
                                 ;          The door loads it IN PLACE OF RRM_VID
 RRM_R3DC        equ 14          ; slot W2  the renderer's 2bpp build (CGA)
 RRM_R3DP        equ 15          ; slot W2  ...and its planar build (VP's mode 0Dh)
+RRM_R3DH        equ 16          ; slot W2  ...and its 1bpp build onto the HIDDEN
+                                ;          Hercules page, no COMPOSE (a lone
+                                ;          Hercules: REGULUS-SPEC 8.4)
 
 ; --- slots: where a module is loaded, one occupant each ----------------------
 ; A slot is a fixed region of the launch claim (an OP_ZERO part of the spine's
@@ -333,7 +338,8 @@ RRD_MAXRECT     equ 22          ; R3D: 3 slots x (this frame's, last frame's)
 RRD_DUST        equ RRD_RECT + RRD_MAXRECT * 4      ; RRD_MAXDUST x (db xb, db y)
 RRD_MAXDUST     equ 80          ; R3D: 32 dust this frame + 32 last
 RRD_NLRECT      equ 250         ; db rectangles in RRD_LRECT, 0..RRD_MAXLRECT
-RRD_HSEG        equ 252         ; RRF_PLANAR16 only (no list, no pixels): dw the
+RRD_HSEG        equ 252         ; a PAGED mode only (VP's, VID's Hercules pages:
+                                ; no list, no pixels): dw the
                                 ; segment of the HIDDEN page, VP's to write - R3D
                                 ; draws there; and db R3D drew into it this frame
 RRD_DREW        equ 254         ; (VP flips to it at PRESENT only then)
@@ -418,7 +424,10 @@ RRI_CPARA       equ 12          ; dw paragraphs of the module cache filled
 RRI_CREAD       equ 14          ; dw module parts read off the disk since launch
 RRI_SIZE        equ 16
 RRSV_PAGE       equ 18          ; AL = a display page: OSAPI_FSX_PAGE (it waits
-                                ;   for the retrace that latches it). CF=1 refused
+                                ;   for the retrace that latches it). CF=1 refused.
+                                ;   AL | RRP_NOW: no wait - selected, and on a
+                                ;   CRTC latched at the next retrace: RRSV_LATCH
+                                ;   before drawing on the page left
 RRSV_SEGAT      equ 19          ; BX = a segment (the card's), CX = paragraphs
                                 ;   -> AX = a segment based there: the sum on a
                                 ;   real-mode kernel and in a real-mode bracket,
@@ -430,7 +439,12 @@ RRSV_SNDPOLL    equ 20          ; the sound service point, from a module's long
 RRSV_OPTSET     equ 21          ; BX = an option (RRO_*), AL = its value: the
                                 ;   record at RR_OPT_OFF changed, RRO_GEN bumped,
                                 ;   kept for the file at the bracket's exit
-RRSV_COUNT      equ 22
+RRSV_LATCH      equ 22          ; the last RRP_NOW flip has LATCHED: returns at
+                                ;   once when it has (the spine's prediction from
+                                ;   the retrace it measured), else waits for the
+                                ;   retrace. No flip pending: at once
+RRSV_COUNT      equ 23
+RRP_NOW         equ 80h         ; RRSV_PAGE's AL bit 7: OSAPI_FSX_PAGE's FSXP_NOW
 RRSV_DEFER      equ 0FFFFh      ; RRSV_FWRITE's CF=0 AX: inside a real-mode
                                 ;   bracket on kern_mega - written at its exit
 RRSNI_TONE       equ 1           ; RRSV_SNDINFO: the speaker's tone service

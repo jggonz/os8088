@@ -329,6 +329,7 @@ vid_hreset:
     mov [vid_ib], ax
     mov [vid_isp], ax               ; the round robin starts at the first
     mov word [vid_icp], vid_ic
+    mov word [vid_icb], vid_ic
     ret
 
 ; -----------------------------------------------------------------------------
@@ -392,9 +393,8 @@ vid_hud:
     pop ds
 .new:
     mov byte [vid_clean], 0
-%ifdef VID_P16
-    mov byte [vp_kclean], 0         ; (the other page's caches are behind too)
-%endif
+    mov byte [vid_kclean], 0        ; (a flipping mode's other page's caches
+                                    ; are behind too)
     mov ax, [vid_fps]
     mov [vid_fpsd], ax
     call vid_derive
@@ -417,11 +417,7 @@ vid_hud:
     jb .w
     xor al, al
     mov si, [vid_ib]
-%ifdef VID_P16
     mov bx, [vid_icb]               ; (this page's caches)
-%else
-    mov bx, vid_ic
-%endif
 .w:
     mov [vid_rr], al
     mov [vid_isp], si
@@ -629,7 +625,7 @@ vid_hbar:
     mov cl, [vid_pps]
     shr di, cl
     add di, [vid_row0]
-    mov es, [G(RRG_VSEG)]
+    mov es, [vid_dseg]
     mov al, [si + RPI_AUX]
     xor ah, ah
     mov [vid_h2], ax
@@ -666,7 +662,7 @@ vid_vbar:
     mov [vid_r], ax
     mov dx, [si + RPI_X]
     call vid_cardxy
-    mov es, [G(RRG_VSEG)]
+    mov es, [vid_dseg]
     mov cx, [vid_b]
     sub cx, [vid_a]
     mov [vid_h2], cx
@@ -906,7 +902,7 @@ vid_cardxy:
 vid_text:
     mov cx, [vid_tn]
     mov byte [vid_tch], 0
-    mov es, [G(RRG_VSEG)]
+    mov es, [vid_dseg]
 .c:
     lodsb
     cmp al, [bx]
@@ -1213,7 +1209,7 @@ vid_dbox:
     pop si                          ; SI -> the saved background
     pop bp
     and bp, 0FFh                    ; BP = rows
-    mov es, [G(RRG_VSEG)]
+    mov es, [vid_dseg]
 .row:
     mov ax, [si]                    ; the background's two bytes
     cmp bx, [vid_ndh2]
@@ -1250,6 +1246,149 @@ vid_dbox:
     ret
 
 %endif
+
+; -----------------------------------------------------------------------------
+; THE TWO PAGES (VP's mode 0Dh, REGULUS-SPEC 8.3; VID's lone Hercules, 8.4):
+; R3D draws the HIDDEN page ([vid_hseg], COMPOSE's RRD_HSEG) and PRESENT flips
+; to it; the HUD draws there too, BEFORE the present (the mode table), with
+; that page's own caches. [vid_pg1] is page 1's index (1, or 4 on a VGA - a
+; page whose start address's low byte is page 0's, so a flip that does not
+; wait cannot latch half of it, SPEC.md 53.10.1) and [vid_pnow] RRP_NOW or 0.
+; -----------------------------------------------------------------------------
+
+; vid_pgcache - after vid_hreset: the other page's caches the same, the live
+; set page 1's (the hidden one first)
+vid_pgcache:
+    push ds
+    pop es
+    mov si, vid_ic                  ; the other page's caches: the same
+    mov di, vid_ic2
+    mov cx, RP_MAXINST * RP_CACHE / 2
+    rep movsw
+    mov word [vid_icb], vid_ic
+    mov word [vid_kicb], vid_ic2
+    mov word [vid_kicp], vid_ic2
+    mov ax, [vid_ib]
+    mov [vid_kisp], ax
+    xor al, al
+    mov [vid_krr], al
+    mov [vid_kclean], al
+    mov byte [vid_hown], 1          ; the live set is page 1's (hidden first)
+    ret
+
+; vid_pgstart - SETUP's last step on a flipping mode: page 0 on the glass,
+; page 1 hidden, nothing drawn; a test flip to page 0 (which is on the glass:
+; a kernel that refuses it does not flip this mode) - refused, ONE page
+vid_pgstart:
+    mov es, [rr_ctx + RRC_COMPOSE]
+    mov ax, [vid_seg1]
+    mov [es:RRD_HSEG], ax
+    mov [vid_hseg], ax
+    mov byte [es:RRD_DREW], 0
+    mov byte [vid_hid], 1
+    mov byte [vid_one], 0
+    cmp byte [G(RRG_PAGES)], 2
+    jb vid_single
+%ifdef RR_FLIPTEST
+    mov byte [vid_flips], RR_FLIPTEST
+    ret
+%else
+    mov al, [vid_pnow]
+    RR_SVC RRSV_PAGE
+    jc vid_single
+    ret
+%endif
+
+; vid_fpresent - RRV_V_PRESENT on a flipping mode: the hidden page R3D drew,
+; onto the glass (RRSV_PAGE; with RRP_NOW a CRTC's latch is RRSV_LATCH's),
+; and the other page hidden. A frame R3D did not draw is not flipped to, so
+; the glass never goes back a frame
+vid_fpresent:
+    mov es, [rr_ctx + RRC_COMPOSE]
+    cmp byte [es:RRD_DREW], 0
+    je .x                           ; nothing new: the glass stays as it is
+    cmp byte [vid_one], 0
+    jne .x1                         ; one page: R3D drew on the glass
+    mov al, [vid_hid]
+    or al, al
+    jz .i
+    mov al, [vid_pg1]
+.i:
+    or al, [vid_pnow]
+%ifdef RR_FLIPTEST                  ; (a test's build: the flip refused after
+    sub byte [vid_flips], 1         ; RR_FLIPTEST of them)
+    jc .no
+%endif
+    RR_SVC RRSV_PAGE
+    jnc .ok
+.no:
+    call vid_single                 ; REFUSED: never draw a page nobody sees.
+.x1:                                ; The frame just drawn is lost; the next
+    mov byte [es:RRD_DREW], 0       ; is on the glass
+    jmp short .x
+.ok:
+    mov byte [es:RRD_DREW], 0
+    xor byte [vid_hid], 1
+    mov ax, [vid_seg0]
+    cmp byte [vid_hid], 0
+    je .p
+    mov ax, [vid_seg1]
+.p:
+    mov [es:RRD_HSEG], ax
+    mov [vid_hseg], ax
+.x:
+    clc
+    retf
+
+; vid_single - ONE PAGE from here on (REGULUS-SPEC 8.3): the page on the glass
+; is the one R3D and the HUD draw, every frame. Each keeps a page's history
+; and swaps sets only when the page it is handed changes, so a page that
+; never changes is one set, true of the last frame. Clobbers AX, ES.
+vid_single:
+    mov byte [vid_one], 1
+    mov al, [vid_hid]               ; the page on the glass is the other one
+    xor al, 1
+    mov [vid_hid], al
+    mov ax, [vid_seg0]
+    jz .p                           ; (ZF: the XOR's)
+    mov ax, [vid_seg1]
+.p:
+    mov [vid_hseg], ax
+    mov es, [rr_ctx + RRC_COMPOSE]
+    mov [es:RRD_HSEG], ax
+    ret
+
+; vid_fhud - RRV_V_HUD on a flipping mode: rrvidhud's pass on the hidden page
+; with its own caches
+vid_fhud:
+    mov ax, [vid_hseg]
+    mov [vid_dseg], ax
+    mov al, [vid_hid]
+    cmp al, [vid_hown]
+    je .go
+    mov [vid_hown], al
+    call vid_hswap
+.go:
+    jmp vid_hud
+
+; vid_hswap - the live page's HUD state and the parked page's trade places
+vid_hswap:
+    mov al, [vid_rr]
+    xchg al, [vid_krr]
+    mov [vid_rr], al
+    mov al, [vid_clean]
+    xchg al, [vid_kclean]
+    mov [vid_clean], al
+    mov ax, [vid_isp]
+    xchg ax, [vid_kisp]
+    mov [vid_isp], ax
+    mov ax, [vid_icp]
+    xchg ax, [vid_kicp]
+    mov [vid_icp], ax
+    mov ax, [vid_icb]
+    xchg ax, [vid_kicb]
+    mov [vid_icb], ax
+    ret
 
 ; --- the words the fields are made of ---------------------------------------
 vid_c10:    dw 10

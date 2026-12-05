@@ -36,7 +36,7 @@
         RR_VERB vid_ok              ; 1 EXIT
         RR_VERB vid_info            ; 2 INFO
         RR_VERB vid_ok              ; 3 SELFTEST
-        RR_VERB vp_present          ; 4 RRV_V_PRESENT
+        RR_VERB vid_fpresent        ; 4 RRV_V_PRESENT (rrvidhud.inc)
         RR_VERB vp_hud              ; 5 RRV_V_HUD
         RR_VERB vp_pick             ; 6 RRV_V_PICK
         RR_VERB vp_setup            ; 7 RRV_V_SETUP
@@ -107,12 +107,21 @@ vp_setup:
     rep movsw
     mov ax, [vid_fsi + FSI_SEG]     ; ...and what only the kernel knows
     mov [G(RRG_VSEG)], ax
-    mov [vp_seg0], ax
+    mov [vid_seg0], ax
+    mov word [vid_pg1], 1           ; page 1 on an EGA, flipped with the wait
+    mov cx, VP_PSTEP                ; (vid_pnow 0); on a VGA, eight pages,
+    cmp byte [vid_fsi + FSI_PAGES], 5 ; page 4 - start address 7D00h, whose low
+    jb .p1                          ; byte is page 0's, so a flip that does not
+    cmp byte [vp_kind], VID_VGA     ; wait cannot be latched half written -
+    jne .p1                         ; flipped with RRP_NOW and RRSV_LATCH
+    mov word [vid_pg1], 4 | (RRP_NOW << 8)  ; (SPEC.md 53.10.1, REGULUS-SPEC 8.3)
+    mov cx, VP_PSTEP * 4
+.p1:
+    mov [vp_p1off], cx
     xchg ax, bx                     ; page 1: a SEGMENT the spine works out -
-    mov cx, VP_PSTEP                ; never VSEG + a step, which under kern_mega's
-    RR_SVC RRSV_SEGAT               ; protected mode names another descriptor
-    jc .bad                         ; (REGULUS-SPEC 3 rule 4)
-    mov [vp_seg1], ax
+    RR_SVC RRSV_SEGAT               ; never VSEG + a step, which under kern_mega's
+    jc .bad                         ; protected mode names another descriptor
+    mov [vid_seg1], ax              ; (REGULUS-SPEC 3 rule 4)
     mov [G(RRG_VSEG1)], ax
     mov al, [vid_fsi + FSI_PAGES]
     mov [G(RRG_PAGES)], al
@@ -126,28 +135,9 @@ vp_setup:
     call vp_gcrest
     call vp_palette
     call vp_panel
-    mov es, [rr_ctx + RRC_COMPOSE]  ; page 0 on the glass (the mode set's),
-    mov ax, [vp_seg1]               ; page 1 hidden: R3D's first frame
-    mov [es:RRD_HSEG], ax
-    mov [vp_hseg], ax
-    mov byte [es:RRD_DREW], 0
-    mov byte [vp_hid], 1
-    mov byte [vp_one], 0
-    cmp byte [vid_fsi + FSI_PAGES], 2   ; ONE PAGE (REGULUS-SPEC 8.3): the
-    jb .one                         ; kernel says so, or refuses to show the
-%ifndef RR_FLIPTEST                 ; page that is on the glass - a kernel
-    xor al, al                      ; that does not flip this mode
-    RR_SVC RRSV_PAGE
-    jnc .two
-%else
-    mov byte [vp_flips], RR_FLIPTEST
-    jmp short .two
-%endif
-.one:
-    call vp_single
-.two:
-    clc
-    retf
+    call vid_pgstart                ; page 0 on the glass (the mode set's),
+    clc                             ; page 1 hidden: R3D's first frame - or
+    retf                            ; ONE PAGE (REGULUS-SPEC 8.3)
 .bad:
     stc
     retf
@@ -242,35 +232,20 @@ vp_panel:
     mov [vid_sbw], ax
     mul word [rp_p16 + RPH_SBH]
     mov [vp_sbp], ax                ; a plane of the scanner's save
-    mov ax, [vp_seg0]
-    mov [vp_dseg], ax
+    mov ax, [vid_seg0]
+    mov [vid_dseg], ax
     call vp_art                     ; page 0: the art...
     call vid_labels                 ; ...the labels
     call vp_copy                    ; ...and all of it to page 1
     call vid_scansave
     call vid_hreset
-    push ds
-    pop es
-    mov si, vid_ic                  ; the other page's caches: the same
-    mov di, vid_ic2
-    mov cx, RP_MAXINST * RP_CACHE / 2
-    rep movsw
-    mov word [vid_icb], vid_ic
-    mov word [vp_kicb], vid_ic2
-    mov word [vp_kicp], vid_ic2
-    mov ax, [vid_ib]
-    mov [vp_kisp], ax
-    xor al, al
-    mov [vp_krr], al
-    mov [vp_kclean], al
-    mov byte [vp_hown], 1           ; the live set is page 1's (hidden first)
-    ret
+    jmp vid_pgcache                 ; ...every cache true of both pages
 
 ; vp_art - the four plane streams onto page 0 (tools/rrpanel.py: LIT, FILL,
 ; SKIP, UP, ROW; no op crosses a row's end), each through its own map mask
 ; and read map, so UP and ROW read the plane they write
 vp_art:
-    mov es, [vp_seg0]
+    mov es, [vid_seg0]
     mov si, [rp_p16 + RPH_ART]
     xor bx, bx
 .pl:
@@ -341,18 +316,20 @@ vp_art1:
     jb .row
     ret
 
-; vp_copy - page 0 to page 1, all four planes a byte at a time: write mode 1
-; stores the latches the read just loaded
+; vp_copy - page 0 to page 1 (an EGA's 1, a VGA's 4: vp_p1off), all four
+; planes a byte at a time: write mode 1 stores the latches the read just loaded
 vp_copy:
     mov dx, GC_PORT
     mov ax, 0105h
     out dx, ax
+    mov di, [vp_p1off]
+    mov cl, 4
+    shl di, cl                      ; (paragraphs to bytes: inside one plane)
     push ds
-    mov ax, [vp_seg0]
+    mov ax, [vid_seg0]
     mov ds, ax
     mov es, ax
     xor si, si
-    mov di, VP_PAGEB
     mov cx, VP_PAGEB
     rep movsb
     pop ds
@@ -387,7 +364,7 @@ vid_scansave:
     mov bp, [si + RPH_SBH]
     mov dx, [si + RPH_SBW]
     mov si, [vp_sbo]
-    mov ax, [vp_seg0]
+    mov ax, [vid_seg0]
     push ds
     mov ds, ax
 .row:
@@ -405,97 +382,19 @@ vid_scansave:
     jmp vp_gcrest
 
 ; -----------------------------------------------------------------------------
-; RRV_V_PRESENT - the hidden page R3D drew, onto the glass
-; -----------------------------------------------------------------------------
-vp_present:
-    cmp byte [G(RRG_MODE)], RRG_NOMODE
-    je .x
-    mov es, [rr_ctx + RRC_COMPOSE]
-    cmp byte [es:RRD_DREW], 0
-    je .x                           ; nothing new: the glass stays as it is
-    cmp byte [vp_one], 0
-    jne .x1                         ; one page: R3D drew on the glass
-    mov al, [vp_hid]
-%ifdef RR_FLIPTEST                  ; (a test's build: the flip refused after
-    sub byte [vp_flips], 1          ; RR_FLIPTEST of them)
-    jc .no
-%endif
-    RR_SVC RRSV_PAGE                ; (waits for the retrace that latches it)
-    jnc .ok
-.no:
-    call vp_single                  ; REFUSED: never draw a page nobody sees.
-.x1:                                ; The frame just drawn is lost; the next
-    mov byte [es:RRD_DREW], 0       ; is on the glass
-    jmp short .x
-.ok:
-    mov byte [es:RRD_DREW], 0
-    xor byte [vp_hid], 1
-    mov ax, [vp_seg0]
-    cmp byte [vp_hid], 0
-    je .p
-    mov ax, [vp_seg1]
-.p:
-    mov [es:RRD_HSEG], ax
-    mov [vp_hseg], ax
-.x:
-    clc
-    retf
-
-; vp_single - ONE PAGE from here on (REGULUS-SPEC 8.3): the page on the glass
-; is the one R3D and the HUD draw, every frame. Each keeps a page's history
-; and swaps sets only when the page it is handed changes, so a page that
-; never changes is one set, true of the last frame. Clobbers AX, ES.
-vp_single:
-    mov byte [vp_one], 1
-    mov al, [vp_hid]                ; the page on the glass is the other one
-    xor al, 1
-    mov [vp_hid], al
-    mov ax, [vp_seg0]
-    jz .p                           ; (ZF: the XOR's)
-    mov ax, [vp_seg1]
-.p:
-    mov [vp_hseg], ax
-    mov es, [rr_ctx + RRC_COMPOSE]
-    mov [es:RRD_HSEG], ax
-    ret
-
-; -----------------------------------------------------------------------------
 ; RRV_V_HUD - rrvidhud.inc's pass, on the hidden page with its own caches
 ; -----------------------------------------------------------------------------
 vp_hud:
     cmp word [vid_ph], 0
     je .out
-    mov ax, [vp_hseg]
-    mov [vp_dseg], ax
-    mov al, [vp_hid]
-    cmp al, [vp_hown]
-    je .go
-    mov [vp_hown], al
-    call vp_hswap
-.go:
-    jmp vid_hud
+    cmp byte [vid_pnow], 0          ; a flip that did not wait: the hidden
+    je .w                           ; page may still be on the glass in a
+    RR_SVC RRSV_LATCH               ; frame R3D did not draw (it waited in
+.w:                                 ; every other: then this returns at once)
+    jmp vid_fhud
 .out:
     clc
     retf
-
-; vp_hswap - the live page's HUD state and the parked page's trade places
-vp_hswap:
-    mov al, [vid_rr]
-    xchg al, [vp_krr]
-    mov [vid_rr], al
-    mov al, [vid_clean]
-    xchg al, [vp_kclean]
-    mov [vid_clean], al
-    mov ax, [vid_isp]
-    xchg ax, [vp_kisp]
-    mov [vid_isp], ax
-    mov ax, [vid_icp]
-    xchg ax, [vp_kicp]
-    mov [vid_icp], ax
-    mov ax, [vid_icb]
-    xchg ax, [vp_kicb]
-    mov [vid_icb], ax
-    ret
 
 ; -----------------------------------------------------------------------------
 ; the card-writing routines rrvidhud.inc expects (its VID_P16 holes)
@@ -564,7 +463,7 @@ vp_bars:
     and al, [vid_rm]                ; one byte: both ends in it
     mov [vid_lm], al
 .two:
-    mov es, [vp_dseg]
+    mov es, [vid_dseg]
     mov dx, GC_PORT
     mov ax, 0F01h                   ; set/reset on every plane
     out dx, ax
@@ -642,7 +541,7 @@ vid_combo:
 vid_text:
     mov cx, [vid_tn]
     mov byte [vid_tch], 0
-    mov es, [vp_dseg]
+    mov es, [vid_dseg]
 .c:
     lodsb
     cmp al, [bx]
@@ -784,7 +683,7 @@ vid_dbox:
     pop ax
     xor ah, ah
     mov [vp_dbr], ax                ; rows
-    mov es, [vp_dseg]
+    mov es, [vid_dseg]
     mov byte [vp_pl], 0
 .pl:
     mov bl, [vp_pl]
@@ -850,18 +749,21 @@ vid_dbox:
 %endmacro
 VVAR vid_fsi, FSI_SIZE          ; the kernel's FSI_* block
 VVAR vp_kind, 1                 ; VID_VGA or VID_EGA (PICK)
-VVAR vp_hid, 1                  ; the hidden page: 0, 1
-VVAR vp_hown, 1                 ; the page the live HUD state is
+VVAR vid_hid, 1                 ; the hidden page: 0, 1 (rrvidhud's two pages)
+VVAR vid_hown, 1                ; the page the live HUD state is
 VVAR vp_tsh, 1                  ; a label's pixels right of its byte, 0..7
-VVAR vp_one, 1                  ; one page: no flip (vp_single)
+VVAR vid_one, 1                 ; one page: no flip (vid_single)
+VVAR vid_pg1, 1                 ; page 1's index: 1, or 4 on a VGA...
+VVAR vid_pnow, 1                ; ...where the flip is RRP_NOW (this byte)
+VVAR vp_p1off, 2                ; page 1 from page 0, paragraphs
 %ifdef RR_FLIPTEST
-VVAR vp_flips, 1
+VVAR vid_flips, 1
 %endif
 VVAR vp_pl, 1
-VVAR vp_seg0, 2                 ; the two pages' segments
-VVAR vp_seg1, 2
-VVAR vp_hseg, 2                 ; the hidden one's
-VVAR vp_dseg, 2                 ; the one a draw writes
+VVAR vid_seg0, 2                 ; the two pages' segments
+VVAR vid_seg1, 2
+VVAR vid_hseg, 2                 ; the hidden one's
+VVAR vid_dseg, 2                 ; the one a draw writes
 VVAR vp_x0, 2
 VVAR vp_x1, 2
 VVAR vp_b0, 2
@@ -874,11 +776,11 @@ VVAR vp_dbr, 2
 VVAR vp_dcb, 1
 VVAR vp_tx, 4                   ; a combination's planes (vid_combo)
 VVAR vp_tb, 4
-VVAR vp_krr, 1                  ; THE PARKED PAGE's HUD state (vp_hswap)
-VVAR vp_kclean, 1
-VVAR vp_kisp, 2
-VVAR vp_kicp, 2
-VVAR vp_kicb, 2
+VVAR vid_krr, 1                  ; THE PARKED PAGE's HUD state (vp_hswap)
+VVAR vid_kclean, 1
+VVAR vid_kisp, 2
+VVAR vid_kicp, 2
+VVAR vid_kicb, 2
 VVAR vid_icb, 2                 ; the live page's caches
 VVAR vid_ph, 2                  ; the panel's header (rrpanel.inc), 0 = none
 VVAR vid_pps, 1                 ; pixels a byte as a shift

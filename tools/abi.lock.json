@@ -1,6 +1,6 @@
 {
  "DRV_VER": {
-  "fingerprint": "1942979fd0febf3efa9b2d83029a59813ab4ab6ccf3693fe33974189e813691f",
+  "fingerprint": "3505c11c89dfe4d07ce1721134bc91255d898d68742ea74db901e99413e6c33e",
   "version": 14
  },
  "HD_ABI_VER": {
@@ -8,7 +8,7 @@
   "version": 9
  },
  "PKG_FMT": {
-  "fingerprint": "220862f6f4e851739613c9215615f3b855e7c626decf501829b61811ae0d4ba2",
+  "fingerprint": "7c0e89262e1fbec385a5dc81b25d07b01132a68005553eed7193bf77f6f66ec8",
   "version": 13
  },
  "VX_ABI_VER": {
@@ -2836,6 +2836,20 @@
    "to": 14
   },
   {
+   "fingerprint": "e8d48237ac20a5cf5b248ce1f13319b1837f9de7c3fbe5231802b21d80514ed3",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "FSXP_NOW (OSAPI_FSX_PAGE AL bit 7, no retrace wait) and FSXC_PAGE1 (OSAPI_FSX_CAPS AX bit 15) added, SPEC.md 53.10.1/53.10.2: nothing built before changes meaning",
+   "to": 13
+  },
+  {
+   "fingerprint": "dd1ff520b5207faad31a122e9285ee3e4a94d9e20a399662e887120bae5d2d1f",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "FSXP_NOW (OSAPI_FSX_PAGE AL bit 7, no retrace wait) and FSXC_PAGE1 (OSAPI_FSX_CAPS AX bit 15) added, SPEC.md 53.10.1/53.10.2: nothing built before changes meaning",
+   "to": 14
+  },
+  {
    "fingerprint": "ffc9352855bfc92b664aa6cb534789f1ecd6cf46722b82259eb784c4c0b023aa",
    "from": 13,
    "guard": "PKG_FMT",
@@ -3095,14 +3109,14 @@
    "to": 14
   },
   {
-   "fingerprint": "220862f6f4e851739613c9215615f3b855e7c626decf501829b61811ae0d4ba2",
+   "fingerprint": "7c0e89262e1fbec385a5dc81b25d07b01132a68005553eed7193bf77f6f66ec8",
    "from": 13,
    "guard": "PKG_FMT",
    "reason": "replayed onto main's squash (elendilon-next): the Regulus branch's SDK beside main's, recomputed; nothing built before stops running, no bump",
    "to": 13
   },
   {
-   "fingerprint": "1942979fd0febf3efa9b2d83029a59813ab4ab6ccf3693fe33974189e813691f",
+   "fingerprint": "3505c11c89dfe4d07ce1721134bc91255d898d68742ea74db901e99413e6c33e",
    "from": 14,
    "guard": "DRV_VER",
    "reason": "replayed onto main's squash (elendilon-next): the Regulus branch's SDK beside main's, recomputed; nothing built before stops running, no bump",

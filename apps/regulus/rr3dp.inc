@@ -1,5 +1,12 @@
 ; =============================================================================
-; os8088 - apps/regulus/rr3dp.inc - REGULUS RUN, R3D's planar path
+; os8088 - apps/regulus/rr3dp.inc - REGULUS RUN, R3D's paths onto a PAGE
+;
+; Two builds draw a page rather than COMPOSE (R3_PG): R3DP, the planar one
+; below, and R3DH (R3_HC), the 1bpp one onto the hidden HERCULES page
+; (docs/REGULUS-SPEC.md 8.4), which runs COMPOSE's cores, spans and walks with
+; the card's row step and needs from this file only what every page needs -
+; the clear, the history by page and the frame's start and end - and the
+; card's row arithmetic (r3_hgeom). Everything else here is planar's.
 ;
 ; %included by rr3d.asm. VP's mode 0Dh (docs/REGULUS-SPEC.md 8.3): R3D draws
 ; the frame STRAIGHT INTO THE HIDDEN VRAM PAGE - COMPOSE's RRD_HSEG - in
@@ -27,6 +34,7 @@
 ; frame's, and one each page holds.
 ; =============================================================================
 
+%if R3_P16
 GC_PORT     equ 3CEh
 
 ; r3_pgeom - r3_setgeom's: the card's cores, patchers and line walks (a
@@ -80,16 +88,26 @@ r3_gcerase:
     out dx, ax
     ret
 
-; r3_pclear - r3_setgeom's last step, planar: both pages' views black, no
+%endif
+
+; r3_pclear - r3_setgeom's last step on a page: both pages' views black, no
 ; history on either (the mode set cleared the card - the BIOS's, not a
-; contract: SPEC.md 53.10 - and the shell may have drawn round the view)
+; contract: SPEC.md 53.10; a Hercules' page 1 not at all - and the shell may
+; have drawn round the view). One page (RRG_VSEG1 0): that one
 r3_pclear:
+%if R3_P16
     call r3_gcerase
+%endif
     mov bx, [G(RRG_VSEG)]
     call .pg
     mov bx, [G(RRG_VSEG1)]          ; (a segment, never VSEG + a step)
+    or bx, bx
+    jz .one
     call .pg
+.one:
+%if R3_P16
     call r3_gcrest
+%endif
     xor ax, ax                      ; the parked set: nothing, and its buffers
     mov [r3_hown], ax
     mov di, r3_kprv
@@ -132,9 +150,13 @@ r3_pbeg:
     mov [r3_hown], ax
     call r3_hswap
 .h:
+%if R3_P16
     mov word [r3_pink], 0FFFFh      ; set/reset is nobody's colour yet
     mov word [r3_pink + 2], 0FFFFh
     jmp r3_gcerase
+%else
+    ret
+%endif
 
 ; r3_hswap - the live history and the parked one trade places
 r3_hswap:
@@ -171,11 +193,97 @@ r3_hswap:
 ; marked drawn for VP's present, and this frame's history becomes the page's
 ; (r3_dswap: the buffers trade as COMPOSE's do)
 r3_pend:
+%if R3_P16
     call r3_gcrest
+%endif
     mov es, [rr_ctx + RRC_COMPOSE]
     mov byte [es:RRD_DREW], 1
     jmp r3_dswap
 
+%if R3_HC
+; -----------------------------------------------------------------------------
+; THE HERCULES CARD (R3DH, REGULUS-SPEC 8.4). A screen row Y is at (Y & 3) x
+; 2000h + (Y >> 2) x 90 of its page, so the step a row down is a BANK, 2000h,
+; but from bank 3, where it is 2000h - 8000h + 90 (R3HSTEP): on the page, at
+; 0..7FFFh of ITS OWN segment (page 1 is a segment of its own, RRG_VSEG1, so
+; both pages have the same offsets), adding the bank to a bank-3 row is the
+; one way to reach 8000h, and the SIGN says so - `add` then `jns`, a wrap of
+; R3_HWRAP (8000h - 90) on one row in four. The view's VY is 0 mod 4
+; (r3_hgeom refuses another), so a view row's bank is its own y & 3 and the
+; raster cores' even phase never wraps. A TESTED line walk may run off the
+; screen, where the sign means nothing, so it steps by the new row's bank out
+; of a table (R3YT): modular arithmetic, true for any row.
+; -----------------------------------------------------------------------------
+R3_HBANK    equ 2000h
+R3_HWRAP    equ 8000h - 90
+
+; r3_hgeom - r3_setgeom's on the card: the geometry the arithmetic assumes
+; (four banks of 2000h, 90 bytes a bank row, VY = 0 mod 4), each view row's
+; offset, the row step a bank. CF=1 = not this card. Clobbers AX, CX, DX, DI
+r3_hgeom:
+    cmp byte [G(RRG_BANKS)], 4
+    jne .no
+    cmp word [G(RRG_SSTRIDE)], 90
+    jne .no
+    test byte [G(RRG_VY)], 3
+    jnz .no
+    mov word [r3_stride], R3_HBANK
+    mov word [r3_fst], R3_HBANK
+    mov di, r3_rowtab
+    xor cx, cx
+.r:
+    mov ax, cx
+    call r3_hrow
+    mov [di], ax
+    inc di
+    inc di
+    inc cx
+    cmp cx, [r3_h]
+    jbe .r
+    clc
+    ret
+.no:
+    stc
+    ret
+
+; r3_hrow - AX = a view row, ANY (off the view too: a line's walk starts
+; where its end is) -> AX = the card offset of its byte 0 (VXB). Clobbers DX
+r3_hrow:
+    add ax, [G(RRG_VY)]
+    push cx
+    mov cx, ax
+    sar ax, 1
+    sar ax, 1
+    mov dx, 90
+    imul dx                         ; (Y >> 2) x 90, modulo 64K
+    and cx, 3
+    ror cx, 1                       ; (Y & 3) << 13
+    ror cx, 1
+    ror cx, 1
+    add ax, cx
+    add ax, [G(RRG_VXB)]
+    pop cx
+    ret
+
+; r3_hlset - r3_line's .gen: the walk's row steps on the card, by [r3_lsy]
+; (r3_lst is the bank already: r3_stride). Keeps every register
+r3_hlset:
+    cmp word [r3_lsy], 0
+    jl .up
+    mov word [r3_lstt], r3_hstdn
+    mov word [r3_lfix], R3_HWRAP
+    ret
+.up:
+    mov word [r3_lstt], r3_hstup
+    mov word [r3_lfix], -R3_HWRAP
+    ret
+; a tested walk's step INTO a row of bank b (R3YT): down from b - 1, up from
+; b + 1 - each a bank, but into bank 0 from 3 above and into 3 from 0 below
+r3_hstdn:   dw 90 - 6000h, R3_HBANK, R3_HBANK, R3_HBANK
+r3_hstup:   dw -R3_HBANK, -R3_HBANK, -R3_HBANK, 6000h - 90
+%endif
+
+%if R3_P16
 ; r3_dplotp - this frame's dust on the page: each record's pixel (the bits
 ; not kept) in its colour. ES = the page; the erase left write mode 0. On a
 ; VGA this is where write mode 3 begins: the raster and the lines follow.
@@ -554,3 +662,4 @@ r3_linep:
     R3UY r3_luv3, -1, 1, 1
 r3_lwalkv:  dw r3_lv0, r3_lv1, r3_lv2, r3_lv3, r3_luv0, r3_luv1, r3_luv2, r3_luv3
 r3_lwalke:  dw r3_le0, r3_le1, r3_le2, r3_le3, r3_le0, r3_le1, r3_le2, r3_le3
+%endif                              ; (R3_P16: the planar path)
