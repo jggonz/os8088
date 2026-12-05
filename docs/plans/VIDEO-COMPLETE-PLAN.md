@@ -253,3 +253,49 @@ taken a package at a time.
 4. M5: does the contributor's `VBE.DRV` exist, and is it wanted?
 5. No real VBE card and no real MCGA has run any of this (VESA-PLAN S8).
    `docs/FIELD-MACHINES.md` is where that request goes.
+
+## 6. Build record
+
+`I` = integrated on the feature branch and `make`/`make mega`/`budget-check`
+green; `S` = seen in the QA pass (section 7). Nothing here is `S` until that
+pass says so. Each row's detail is its SPEC section.
+
+### Round 1 (2026-12-05, sixteen agents, one branch each)
+
+| story | state | where | what landed, and what did not |
+|---|---|---|---|
+| T1 | I | §39.35.8 | rows `mcga`, `mcgahiber`, `box-mcga` (ran on 86Box's Model 30: detection and the 3D8h blank on a real MCGA BIOS), `video-mcga` in the build matrix |
+| T2 | I | §120.3.1, §39.28 | the two stale statements |
+| T3 | I | §120.11.1 | window A must be readable. A split-window card (read through B) is still not served |
+| E1 | I | §39.35.1 | MCGA + Hercules, both ways and with the MCGA in mode 6; row `mcgaext`. -6 resident bytes |
+| E2 | I | §120.12 | VESA primary + Hercules, seen on 86Box (386, Cirrus GD5428, Hercules); row `vesaext`. Also fixed: the blanker never darked a VESA display, and `mega_vrm` tested the wrong display. Not driven: Below, a bracket on either display, back to Single |
+| E3 | open | §120.12.5 | VESA as the other display of a Hercules primary - round 2 |
+| S0 | I | §120.13 | DOS from VESA. The live route always worked; the REBOOT route deleted the session ("other build") and is fixed. Row `vesados` |
+| S1 | I | §120.14 | run-time attach on kern_big/kern_emu, both panel faces; Setup offers the row (default Keep). Row `vesatick`. **kern_mega keeps the restart** - round 2 |
+| S2 | I | §120.13 | hibernate on VESA; the desktop stays in the image and the wake asks the card (4F03h), falling back to the VGA. Row `vesahiber`. `menu_s_hibervx` gone |
+| S3 | I | §120.15 | Force Color on VESA (`VXV_DAC16`); row `vesafc` |
+| S4 | I | §39.35.2 | MCGA ink through the CGA's 3D9h (the MCGA maps it onto DAC 0..15); row `mcgaink`. Unverified on a real MCGA |
+| S5 | I | §39.35.3 | the wide Control Panel on MCGA; row `cpwmcga`. `CPWIDE.DRV` has 12 bytes left on kern_mega |
+| S6 | I | §39.35.7 | REDLINE, BoraType, Lemmings name the card |
+| M1 | dropped | - | with decision 6 the class byte names every mode the driver offers but a 15bpp twin; not worth a `VM` version step |
+| M4 | I (audit) | §120.11.4 | nothing new offered; a unicorn model (`vesamodel`) proves every granularity the filter accepts. Odd `WinSize`/segment/granularity stay refused as untested |
+| M5 | owner | §39.28 | planar SVGA: the contributor's `VBE.DRV` was real work (field results off a Satellite 4025CDT) that never reached a fetchable branch |
+| M6 | measured | docs/reports/VESA-MEGA-BANK-2026-12-05.md | a reflected 4F05h is 187 us on a 386 and 468 us on a 286 (86Box); a held drag is ~950 switches a second. **The LFB is not taken**: the cards that pay are VBE 1.2 ISA cards with no LFB. A direct bank register per chipset is - round 2 |
+| M7 | I | §120.17 | `VESA.DRV` above 1MB on kern_mega (7,680 conventional bytes); the seven `mega-vesa*` rows green on Bochs |
+| F1 | I | §120.16 | `OSAPI_FSX_SURF` succeeds on the packed desktop (no caller writes VRAM); Dot Delirium and Gorillas fixed |
+| F2 | I | §120.16 | `FSXM_VBE8`, 640x480x256 banked, with a gate package; row `vesafsx8`. Refused inside an `FSXF_REAL` bracket on kern_mega (a gap) |
+| F3 | I | §39.35.4-.6 | Excitebike plays (mode 4 over a RAM ring - its art is 2bpp); Arcade plays (Pac-Man, Q*bert in 13h, the Invaders family on mode 11h); Video plays C160 and Mode X through 13h. Rows `excitebikemcga`, `arcademcga`, `videomcga`. Not done: 256 colours for the dozen CGA320 games (each needs an 8bpp engine); Video's OSD on the 13h arm |
+| P1 | I | §120.11.2 | `VX_BLITP`; rows `vesablitp`. EVERY `gfx_blitp` prober now goes planar on VESA |
+| P2 | I | §39.35.7 | Cyclone, Missile, Tank, REDLINE, XmasTree key on depth. Not yet seen changing a pixel |
+| P3 | I | §120.19 | WIN16 reads the packed display; row `win16vesa`. ExtFloodFill on the window DC still reads nothing |
+| P4 | I | §120.11.3 | `OSAPI_GFX_BLITD` walks the clip region; 15bpp converted in the driver; row `vesaclip` |
+| P5 | open | - | depth consumers - round 2 |
+| P6 | I | §120.18 | `OS88_PREFER_GROW`, package-side, 0 kernel bytes; Word, Scribe, Note Pad, TexPad, Sheet, PiXEL; row `vesagrow` |
+
+**Resident cost of round 1 on kern_big** (`tools/kernsize.py`, sections):
+`.text` +129, `.bss` +11, `.cold` +34, `.vga` +16 = **+190 bytes**; `KERN_SIZE`
+95,232 of 100,864. kern_small unchanged. kern_mega resident 61,952 of 68,096.
+
+**Video's kern_mega arm keeps the old MCGA refusals** (153 bytes of headroom):
+recorded, not a gap - the MCGA shipped only in 8086 PS/2s, and no MCGA machine
+can run kern_mega.
