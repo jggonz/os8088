@@ -11,6 +11,7 @@ struct os88_video {int w,h,dock_top,kind,bpp;};
 #define OS88_VID_HERC 1
 #define OS88_VID_CGA 2
 #define OS88_VID_EGA 3
+#define OS88_VID_MCGA 5
 void os88_wm_content(void *,struct os88_pt *);
 int os88_wm_geom(void *,struct os88_size *);
 void os88_wm_display(void *,struct os88_video *);

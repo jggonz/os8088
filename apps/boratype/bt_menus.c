@@ -311,7 +311,7 @@ static void ovl_tm_settings(int x,int y,int w,int h,int rich)
             tf_text(n+21,yy+9,c-24,i==0?"Gentle":i==1?"Classic":"Extra",0,BT_F_SMALL);
         }
         c=x+left+16;
-        s=tf_vid.kind==OS88_VID_HERC?"Hercules":tf_vid.kind==OS88_VID_CGA?"CGA":tf_vid.kind==OS88_VID_EGA?"EGA":tf_vid.bpp>=8||tf_vid.w>640||tf_vid.h>480?"VESA":"VGA";
+        s=tf_vid.kind==OS88_VID_HERC?"Hercules":tf_vid.kind==OS88_VID_CGA?"CGA":tf_vid.kind==OS88_VID_EGA?"EGA":tf_vid.kind==OS88_VID_MCGA?"MCGA":tf_vid.bpp>=8||tf_vid.w>640||tf_vid.h>480?"VESA":"VGA";
         n=tf_append(0,s);n=tf_append(n," ");n=tf_number(n,tf_vid.w);n=tf_append(n,"x");tf_number(n,tf_vid.h);
         tf_text(c,y+32,w-left-24,tf_buf,TF_YELLOW,BT_F_TITLE);
         n=tf_append(0,"D Display: ");tf_append(n,bt_store.display?"CGA color":"Native");

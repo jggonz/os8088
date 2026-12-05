@@ -8,7 +8,7 @@
   "version": 9
  },
  "PKG_FMT": {
-  "fingerprint": "d46a90d6749372823f452d8d37413b211d3145749056b3717a8fa0d5b80bee27",
+  "fingerprint": "be3e0937c36de72b2db9d95bd482b0acd29a12fbe2d3d08a4c39cb4a1e7880d2",
   "version": 13
  },
  "VX_ABI_VER": {
@@ -2806,6 +2806,13 @@
    "guard": "DRV_VER",
    "reason": "OS88_VID_MCGA added to os88.h: a new constant, nothing moved (SPEC.md 39.35)",
    "to": 14
+  },
+  {
+   "fingerprint": "be3e0937c36de72b2db9d95bd482b0acd29a12fbe2d3d08a4c39cb4a1e7880d2",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "os88.h gains OS88_VID_VESA (additive constant, no cell moved)",
+   "to": 13
   }
  ]
 }
