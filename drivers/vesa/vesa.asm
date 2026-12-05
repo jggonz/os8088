@@ -38,6 +38,11 @@
 ; the window, SS = the caller's. CF out of a body is CF out of the primitive.
 ; =============================================================================
 
+%define OS88_DRV_HIGHOK          ; kern_mega may run this image above 1MB once
+                                ; the boot's real-mode attach is done (SPEC.md
+                                ; 120.17): after it, 4F02h and 4F05h take no
+                                ; buffer, DS is CS's pair twin, and no word of
+                                ; it names its own segment
 %include "os88drv.inc"
 %include "vxabi.inc"
 

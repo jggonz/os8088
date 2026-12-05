@@ -4535,6 +4535,12 @@ drv_release:
 drv_hi:
     cmp byte [mega_on], 0
     je .out
+%ifdef VID_EXT
+    cmp bx, vesa_row            ; VESA.DRV loaded in protected mode (a run-time
+    je .out                     ; attach) stays low: vx_attach's 4F00h/4F01h
+%endif                          ; write the image's own buffers through a
+                                ; reflection, which reaches nothing above 1MB
+                                ; (SPEC.md 120.17)
     test byte [es:DRV_H_DSV], 0x80
     jz .out
     call drv_hi_move
@@ -4572,6 +4578,15 @@ drv_hi_move:
     mov bp, mem_region_reloc
     call KERNEL_SEG:cw_mem_disp
     pop bp
+%ifdef VID_EXT
+    lea ax, [bx-8]              ; VESA.DRV's hook names the image's CODE half
+    cmp ax, [vx_ep+2]           ; (mega_vxpm), which the walk - asked about
+    jne .novx                   ; the DATA half - never matches: it follows
+    mov ax, dx                  ; here, inside the boot's cli (SPEC.md 120.17)
+    sub ax, 8                   ; DX = the new pair's DATA half
+    mov [vx_ep+2], ax
+.novx:
+%endif
     mov dx, bx                  ; ...and the claim it was read into, which
     mov bx, MEM_K_DRV           ; nothing names now
     call mem_free_x

@@ -244562,6 +244562,49 @@ interleave does not apply: this is a run of 64KB pages, not two banks.
 about 40 bytes of `fsx_mode` and `fsx_caps`, 7 bytes `.bss`, and -14 in
 `fsx_surf`. `VESA.DRV` grows by the verb. `.boot3` carries the publish.
 
+### 120.17 kern_mega - `VESA.DRV` above 1MB, and what a bank switch costs there
+
+**The image goes above 1MB after the boot's attach** (VIDEO-COMPLETE-PLAN
+M7, R18). The attach and `VXV_INIT` still run in real mode before
+`mega_enter` (§120.3.4): attach probes `4F00h`/`4F01h` into the image's own
+buffers, and a reflected BIOS call cannot reach a buffer above 1MB (`mega_svc`
+hands it segment FFFFh). After the switch nothing the image does needs a
+real-mode address: its only BIOS calls are `4F02h` and `4F05h`, which take no
+buffer, it does not hop stacks in protected mode (`vx_int10`'s `.direct`), it
+derives DS from CS by the pair rule (`vx_prim`), and it stores its own
+segment nowhere. So `VESA.DRV` says `OS88_DRV_HIGHOK`, and `drv_hiboot_f`
+moves it into the pool with the boot's other drivers (KERN-MEGA-PLAN item 82):
+7,680 bytes (480 paragraphs: the image, 7,639 bytes, already counts its 464 bytes of bss as trailing zeros) of conventional memory back
+to the heap on a VESA desktop.
+
+Two kernel lines make that true:
+
+- **`[vx_ep+2]` follows the move.** `mega_vxpm` left the image's CODE half
+  there, and `mem_region_reloc` - asked about the DATA half - never matches
+  it, so `drv_hi_move` re-points a `vx_ep` that names the old code half at
+  the new one, inside the move's `cli`. A later move inside the pool keeps
+  the selectors (`mega_mvblk`), so nothing else follows.
+- **A run-time attach stays low.** `drv_hi` moves a driver at LOAD, before
+  it has run; for `vesa_row` that would put `vx_attach`'s probe buffers above
+  1MB, so `drv_hi` skips that row. An image attached at run time in protected
+  mode runs where it was loaded until a restart (or until its attach path
+  calls `drv_hi_move` once `vx_ep` is armed).
+
+A real-mode fullscreen bracket already replaces the hook with `vx_null`
+(`fsx.inc`), and the class-driver lending of `mega_drvlow` never meets an
+image with no class, so neither needs the image low. Shutdown's detach,
+`VXV_PICK`/`VXV_NEXT`/`VXV_INFO` and `VX_SETMODE` all run through `drv_call`
+or the hook in protected mode. Rows: `mega-vesa`, `mega-vesa8`,
+`mega-vesacp`, `mega-vesablit4`, `mega-vesafsx`, `mega-vesashut`,
+`mega-vesakbd`.
+
+**The bank switch on a card that is not `dispi`** is a reflected `4F05h`:
+`mega_svc`, a trip to real mode (CR0 on a 386, a CPU reset through CMOS
+shutdown 0Ah on a 286) and back, once per 64KB window a drawing crosses and
+twice for an arrow drawn in another window. What that costs, and whether the
+linear framebuffer is worth building because of it, is
+`docs/reports/VESA-MEGA-BANK-2026-12-05.md`.
+
 ## 121. XTMP3 — an adaptive MP3 player (`apps/xtmp3/`, `XTMP3.O88`)
 
 **XTMP3 plays MP3 files at the best quality the machine and its audio device
