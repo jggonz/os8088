@@ -64,6 +64,15 @@
 %%x:
   %endif
 %endmacro
+%macro CLU_TAXC 0-1             ; CLU_TAX in `.cold` ONLY: kern_mega's two
+  %ifdef OS88_FAT32             ; words as a near call to dsk_cltax (3 bytes
+    call dsk_cltax              ; against 9), CLU_TAX's own `test`/`or`
+  %elif %0                      ; everywhere else. .cold alone, because
+    or ax, ax                   ; dsk_cltax is .cold's and a .text or module
+  %else                         ; site cannot near-call it (kern_mega size
+    test ax, ax                 ; pass 3)
+  %endif
+%endmacro
 ; ...and the Disk window's folder (files.inc's FS_CWD, FS_CWDH its high word
 ; on kern_mega) moved the same way: %1 the register, %2 the block's base
 %macro FS_CWD_LD 2
