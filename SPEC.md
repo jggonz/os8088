@@ -28526,6 +28526,12 @@ entry and then declares it. What changes is not whether it derives but **how
 many answers it writes down**: before this it patched `WT_W`/`WT_H` with the one
 answer for the screen it happened to boot on.
 
+**A larger frame on a VESA desktop is a package-side rider, not a fourth
+row** (§120.18): `OS88_PREFER_GROW table, max_w, max_h` in `apps/os88api.inc`
+rewrites the VGA pair of the package's own table, on a VESA display wider than
+640, before the package registers it. The table stays twelve bytes and the
+kernel is unchanged.
+
 #### 11.100.2 `OSAPI_WM_MINSIZE` (a door cell) — a floor the kernel may not cut through
 
 **BX = window, CX = minimum outer width, DX = minimum outer height**;
@@ -243579,7 +243585,7 @@ the display cannot be suspended out from under the desktop.
 |---|---|
 | `OSAPI_VIDEO` (§39.8) | DL = 4, DH = 8 or 16. A package's `cmp dh, 1 / ja` colour test is right; its `cmp dl, VID_VGA` test was already wrong on EGA (§39.8) |
 | **the package rule for DH** (§39.8, §39.16.4, §5.8) | **Colour is DH ≥ 4, never DH = 4, and a save-under is DH × rows × byte columns with DH taken AS IT COMES** - §5.8's formula was already written that way, 4 being the planes on VGA and 8 or 16 the bytes a column here. The first look found seven sites that had spelt colour as `== 4`: `os88ui.inc`'s `UI_ISMONO`, and its two save-under sizers (a drop-down's and a pop-up menu's), which folded 16 to ONE plane and claimed a sixteenth of what `OSAPI_GFX_SAVE` then wrote - a heap overrun on every drop-down on the packed desktop; ArtfulType's panel sizer, the same; Gorillas, whose tables are 1 / 2 / 4 and which now folds kind 4 to VGA at depth 4 itself, drawing through `gfx_blit4` (its sky was white and its buildings 2-bit rows blitted as 4-bit); Frotz's colour bit; Solitaire's red pips, hollow ghosts and card back; Weave's canvas palette; and `os88.h`, which said to test `== 4`. The two sizers also honour DX:AX now, 16 × a 1024-wide list passing 64 KB. Rows: `vesagor`, `vesapref`, `vesasu` |
-| `OSAPI_WM_PREFER`'s three-entry table | takes VGA's row, as EGA does. **`wm_pref_take` folds every kind past CGA** (`jb`): its EGA-only `jne` let kind 4 read 16 bytes past the package's table, and nine packages opened at the sizes it found there - Gorillas, isoTron and Dot Delirium as a strip the width of the screen, Solitaire and Arkanoid a hundred pixels wide |
+| `OSAPI_WM_PREFER`'s three-entry table | takes VGA's row, as EGA does - **unless the package opted in to `OS88_PREFER_GROW` (§120.18), which rewrites that row at entry on a VESA display wider than 640**. **`wm_pref_take` folds every kind past CGA** (`jb`): its EGA-only `jne` let kind 4 read 16 bytes past the package's table, and nine packages opened at the sizes it found there - Gorillas, isoTron and Dot Delirium as a strip the width of the screen, Solitaire and Arkanoid a hundred pixels wide |
 | `fsx_capstab` (§53) | VESA's row is VGA's (`0x01EF`): it is the same card, and a bracket's `int 10h` mode set is legal from any VBE mode. `fsx_leave` restores through `vid_setmode`'s arm. **Without the row the table was indexed past its end by kind 4** |
 | `OSAPI_FSX_CAPS`'s DL (§53.4) | **`VID_VGA`**, not 4: the kind that names the BIOS modes a bracket may set, which is what every package asks it for - Gorillas read 4 as "neither VGA nor CGA", took the native surface and drew planar onto the packed desktop. The depth is `OSAPI_VIDEO`'s and `OSAPI_WM_DISPLAY`'s DH |
 | `OSAPI_FSX_SURF` (§53.7.1) | **refused, CF = 1, on a VESA display with no foreign mode up** (`[fsx_cur]` = FFh): the desktop's own surface is packed pixels and a same-mode caller writes planar VGA. With a foreign mode set the surface is that mode's, as before |
@@ -243781,6 +243787,71 @@ with this change, which is a clarification of the contract and not a bump
 
 **Cost.** `VESA.DRV` image (bss included) 7,421 -> 7,542 bytes (+121); no
 resident kernel byte.
+
+### 120.18 A larger preferred size on a VESA desktop, for the packages it suits (`OS88_PREFER_GROW`)
+
+**Decision (the owner): "We could do this, but only actually make windows
+larger where it makes sense; which is probably not most of our apps."** So the
+default is unchanged - a VESA display takes the package's VGA row of its
+`OSAPI_WM_PREFER` table (§120.5), and about forty packages open at their
+640x480 size there - and a package says, in one line, that it would like more.
+
+**The mechanism has no kernel half.** A fourth table row was rejected: the
+table is twelve bytes in each package's own segment and the kernel cannot tell
+a three-entry table from a four-entry one without a flag, so every package
+built before would read sixteen bytes of whatever follows its table (the
+failure §120.5 records). Widening the table is an ABI break; a flag needs a
+resident test on every window's refit for something one package in six wants.
+But the package is already running when it declares its table and
+`OSAPI_VIDEO` already says what display it is on, so the package can write the
+one pair that matters itself, and a macro in `apps/os88api.inc` makes that a
+line:
+
+    OS88_PREFER_GROW wd_pref, 920, 720      ; before mov si, wd_pref / call OSAPI_WM_PREFER
+
+On `OSAPI_VIDEO`'s DL = `VID_VESA` and a width over 640 it sets the table's
+VGA pair to `w = min(max_w, screen_w - 32)`, `h = min(max_h, dock_row -
+MBAR_H - 16)`. Everything after that is the existing contract: the kernel
+clamps the pair by the desktop, snaps the width to the 8px grid (§11.94.5),
+applies the floor (§11.100.2) and re-applies the same pair on a refit. It
+therefore works at 800x600 and 1024x768 alike (768 wide by about 540 tall, and
+920 by 720), keeps a margin of 32 columns and 16 rows so the window still has
+edges to grab and never covers the bar or dock by construction, and is the
+same answer to `wm_pref_now` that any author-written table is.
+
+**What it costs and whom it touches.** Resident kernel bytes: 0. `PKG_FMT`
+and `DRV_VER`: unchanged - a package built before runs as it did, and a
+package that does not use the macro is not touched at all; `tools/abi.lock.json`
+is re-fingerprinted for the added macro in `apps/os88api.inc` (a clarification,
+no cell moved). The macro is 47 bytes of code at the use, and it preserves
+every register and the flags (the entry proc's CF is the loader's return
+value). On VGA, EGA, MCGA (640x480 is the VGA row: nothing grows), Hercules,
+CGA and a 640-wide VESA mode it is a compare and a jump over the writes.
+
+**Who may opt in.** Only a window that is `WF_SIZABLE` and whose paint lays out
+from the live content box, so more window is more content rather than empty
+margin: a page that wraps to the window's width, a grid that walks cells until
+the pixels run out, a canvas view. A fixed grid (the DOS console's 80x25, a
+Telnet terminal's `CON_COLS`), a fixed court or face (every game, every device
+rack) and a window sized by its document (Paint's canvas) do not qualify and
+keep their size. The opted-in set and each decision are in the table below;
+Video is a separate decision (`f3vid`).
+
+| package | decision | why |
+|---|---|---|
+| Word, Scribe | opted in, 920x720 | text wraps to the content width and the view shows more rows; the Hercules row already took 712 for the same reason |
+| Note Pad | opted in, 800x600 | text wraps to `np_rcols`, more rows and columns |
+| TexPad | opted in, 960x720 | the source pane keeps its split, every extra column goes to the preview page |
+| Sheet | opted in, 1000x720 | `sh_geom` walks columns and rows until the pixels run out |
+| PiXEL | opted in, 1000x720 | every paint lays out from the live box (`px_onresize`) |
+| Paint | not | the window frames the picture's canvas, funded by memory (`pt_cwmax`): a bigger window is a bigger document, not a better view |
+| DOS window, Telnet | not | a fixed 80x25 cell grid (`DOS_CONCOLS`, `CON_COLS`): a bigger window is empty margin |
+| games, device faces, Video | not | a fixed layout / `f3vid`'s |
+
+**Testing.** `tests/vesagrow.py`, soak row `vesagrow`: boots a VESA 1024x768
+desktop, opens an opted-in package and an un-opted one, and asserts the first
+is larger than 640x480 and inside the work area while the second keeps its
+`vesapref` size.
 
 ## 121. XTMP3 — an adaptive MP3 player (`apps/xtmp3/`, `XTMP3.O88`)
 

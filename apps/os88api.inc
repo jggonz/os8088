@@ -5083,6 +5083,61 @@ os88_stiklib:                   ; the base: a label, so os88rdiff sees relocatio
 %endmacro
 
 ; -----------------------------------------------------------------------------
+; OS88_PREFER_GROW table, max_w, max_h        (SPEC.md 120.18)
+;
+; An OPT-IN, package-side rider on OS88_PREFER for a window whose content is
+; bounded by the window and gets better with more of it (a page that wraps to
+; its width, a grid that walks cells until the pixels run out). On a VESA
+; desktop (OSAPI_VIDEO's DL = VID_VESA) wider than 640 it REWRITES THE VGA PAIR
+; of your table - the row the kernel folds a VESA display onto - to
+;
+;       w = min(max_w, screen_w - 32)     h = min(max_h, dock_row - MBAR_H - 16)
+;
+; so the frame is as large as you said at most, leaves a margin on a small
+; mode, and is clamped by the kernel exactly as any preference is (the 8px
+; grid, the dock, the floor). On every other display, and on a VESA one that is
+; only 640 wide, it changes nothing. A package that does not use it is not
+; touched: no kernel byte, no PKG_FMT.
+;
+; Run it BEFORE `mov si, table / call OSAPI_WM_PREFER`, in the entry proc. It
+; preserves every register AND THE FLAGS (the entry proc's CF is the loader's
+; return value). The table must be in your writable image (it is: a package's
+; image is RAM). Costs 47 bytes of code at the use.
+; -----------------------------------------------------------------------------
+%macro OS88_PREFER_GROW 3
+    pushf
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    call OSAPI_VIDEO            ; AX = w, CX = the dock's first row, DL = kind
+    cmp dl, VID_VESA
+    jne %%out
+    cmp ax, 640
+    jbe %%out                   ; 640x480 VESA IS the VGA row: nothing grows
+    sub ax, 32
+    cmp ax, %2
+    jbe %%w
+    mov ax, %2
+%%w:
+    sub cx, MBAR_H + 16
+    cmp cx, %3
+    jbe %%h
+    mov cx, %3
+%%h:
+    mov [%1], ax                ; the VGA pair, which a VESA display takes
+    mov [%1+2], cx
+%%out:
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    popf
+%endmacro
+
+; -----------------------------------------------------------------------------
 %macro OS88_MENUSET 3
 %1:
     dw %2                       ; AM_NAME
