@@ -85,8 +85,8 @@ frame built from very few primitives (the combat plan).
 |---|---|---|---|
 | **A** | 8088 4.77 MHz, 640KB, kern_big | **Hercules** 720x348 mono | Phase 1, the hardest and the reference |
 | **A** | the same | **CGA** 320x200, 4 colours | Phase 1 |
-| **A** | the same, VGA or EGA card | the CGA 320x200 4-colour mode with a **reprogrammed palette** (VGA DAC, EGA attribute registers) | Phase 1; the same renderer as CGA |
-| **B** | 286 or better | VGA at VGA resolution, 16 colours | Phase 7; needs a planar renderer and probably a kernel mode (section 11) |
+| **A** | the same, VGA or EGA card | **320x200 in 16 colours**, planar (mode 0Dh), page-flipped | Phase 1, if its measurement holds (below); needs kernel item K3a |
+| **B** | 286 or better | VGA at VGA resolution, 16 colours | Phase 7; the Phase 1 planar renderer at a wider geometry, and kernel item K3b |
 | - | 128KB machine, kern_small | - | **refused at launch, in words.** kern_small has no `FSXF_RATE` (SPEC.md 53.2.2) and a 70.5KB heap |
 | **A/B** | kern_mega | as above | shipped and correct from Phase 1 (section 12) |
 
@@ -95,9 +95,26 @@ Hercules second page is refused (SPEC.md 53.10: it lives at B8000, the colour
 card's address), so **both of that machine's adapters are single-page**.
 The design therefore does not depend on page flipping anywhere in Tier A.
 
+**Colour is planned at 16 from the start** (the owner's rule: colour added
+later ends up as four colours and a few add-ons). So:
+
+- Every model face carries a **material**, never a colour. Art is authored
+  against one master palette of 16 roles, **Regulus-16**.
+- `tools/rrtables.py` derives each adapter's inks from that one definition:
+  a DAC colour on a VGA, the nearest of the fixed 16 on an EGA, a
+  two-colour dither on CGA, a dither level on Hercules. CGA and Hercules
+  are *reductions* of the 16-colour game, not the game with colour added.
+- Planar 16-colour fill is 8 pixels a byte, the cheapest fill of any
+  adapter here, and page flipping replaces the blit. *Predicted*, so it is
+  measured in Wave 1 (combat plan, D6). **If it does not hold on an 8088**,
+  a VGA or EGA in Tier A runs the CGA renderer with a reprogrammed 4-colour
+  palette instead, and 16 colours arrive with Tier B. The content is
+  16-colour either way.
+
 Input: keyboard first; the joystick through `apps/os88joy.inc`
 (SPEC.md 137) adds a control and never replaces the keys. Sound: the PC
-speaker through the sound layer (SPEC.md 34) first; a sound card later.
+speaker **and AdLib** from Phase 1, with music where the budget allows
+(section 5.1).
 
 ---
 
@@ -171,25 +188,35 @@ What that buys:
 - The heap cannot fragment under the game, and the game's memory need is one
   number a test can assert.
 
+**The memory assumption (the owner's): a 640KB machine, about 480KB for
+us.** The game's own ceiling is **448KB** (a budget), which leaves room for
+the sound and joystick drivers.
+
 Slot classes (sizes are budgets, tuned in one table in the spine):
 
 | slot | occupants (one at a time) | budget |
 |---|---|---|
-| **V** resident | `VID`: mode set, palette, present, panel art, text | 12KB |
-| **W1** world sim | `FLT` space flight and combat; later a surface sim | 24KB |
-| **W2** world render | `R3D` space renderer; later a surface renderer | 28KB |
-| **M** mode | `SHL` title and menus, `NAV` subspace, `GAL` galaxy map, `STN` station screens, `OUT` outfitting, `MIS` mission and story engine | 24KB |
-| **X** aux | `DBG` debugger, `REC` recorder, tools | 16KB |
+| **V** | `VID`: mode set, palette, present, panel art, text | 16KB |
+| **W1** world sim | `FLT` space flight and combat; later a surface sim | 28KB |
+| **W2** world render | `R3D` space renderer; later a surface renderer | 32KB |
+| **M1**, later **M2** | `SHL` title and menus, `NAV` subspace, `GAL` galaxy map, `STN` station screens, `OUT` outfitting, `MIS` mission and story engine | 24KB each |
+| **S** | `SND`: effects and music sequencer, speaker and AdLib | 12KB |
+| **X1** | `DBG` debugger | 16KB |
+| **X2** | `REC` recorder, always loaded | 8KB |
 
 Loading a module into an occupied slot calls the occupant's `EXIT` verb
 first. A module that outgrows its slot is **split**, and the playbook is
 fixed in advance (4.7).
 
-Phase 1 memory, predicted: spine 12 + V 12 + W1 24 + W2 28 + M 24 + X 16 +
-STATE 8 + SCENE 2 + COMPOSE 16 + TABLES 8 + MODELS 12 = **162KB**, against
-roughly 500KB of heap on a 640KB kern_big machine. The full game is planned
-to stay under **256KB** (a budget), so it always runs on a 640KB XT with a
-sound driver loaded.
+**The module cache.** With this much memory, a lazy module's packed bytes
+are kept in RAM after its first read. Swapping a module back in is then a
+decompress and no disk access, which matters on a floppy where one
+`int 13h` is ~400 ms. The cache is a budgeted region filled on first use.
+
+Phase 1 memory, predicted: spine 12 + slots 136 + STATE 8 + SCENE 2 +
+COMPOSE 16 + TABLES 8 + MODELS 16 + module cache 64 = **262KB**. Later
+phases add a second mode slot, a data-pack cache for the current system,
+and song data, inside the 448KB ceiling.
 
 **This needs one SDK addition** (section 11, K2): the parts standard's
 self-read (`apps/os88pself.inc`) expands a lazy row into a claim of its own;
@@ -235,8 +262,8 @@ A far call across a module boundary is ~280 cycles (derived in Wire Arena's
 parts plan; its *measured* glue is ~2,100 cycles a frame).
 The frame budget at 15 fps is 318,182 cycles. So:
 
-- **At most 12 boundary crossings a frame** (a budget, counted by the debug
-  module): about 3,400 cycles, 1% of a frame.
+- **At most 16 boundary crossings a frame** (a budget, counted by the debug
+  module): about 4,500 cycles, 1.4% of a frame.
 - **No boundary inside a loop.** Anything called per vertex, per face, per
   span or per tick-object lives in the module that loops.
 - **Shared code is shared as SOURCE**, the way WEAVE and LOOM share
@@ -304,15 +331,42 @@ frame:
         recorder tap, debug tap
         world.TICK(input)                       -> W1
     world.FRAME                                 -> W1 writes the SCENE packet
-    render.DRAW                                 -> W2 fills COMPOSE, lists dirty rects
+    render.DRAW (a verb per object)             -> W2 fills COMPOSE, lists dirty rects
     video.PRESENT, video.HUD                    -> V
     debug tap; run queued mode and module requests
+
+    between stages: if a sound tick is owed, sound.SERVICE   -> S
 ```
 
 A **mode** is a row in the spine's mode table: which module occupies each
 slot, and which verbs the loop calls. Space flight, the galaxy map, a station
 screen and (later) the surface are rows. A mode change is a queued request
 carried out between frames, never from inside a module's own call.
+
+### 5.1 Sound and music
+
+- **Two backends from Phase 1: the PC speaker and AdLib.** The simulation
+  raises *sound events* (beam, bolt, shield hit, hull hit, explosion, lock,
+  alarm, jump) as flags in the SCENE packet. `SND` turns each into a speaker
+  tone table or an FM patch and notes. Sound never feeds the simulation.
+- **AdLib** goes through `SOUND.DRV` (SPEC.md 34.12): claim the chip's
+  melodic channels, then write register pairs in one batched driver call a
+  tick. Gorillas' FM sequencer (`apps/gorillas/grbgm.inc`) and MIDIRack are
+  the worked examples. No port is touched directly (SPEC.md 34.1).
+- **Music** is a small pattern sequencer in `SND` with song data as assets:
+  title and combat tracks in Phase 1 if the budget allows, station and
+  travel tracks later. On AdLib, music takes some channels and effects the
+  rest. On the speaker there is one voice, so effects win and music plays
+  only where there are none (title, menus, stations).
+- **Timing.** The rate hook may not call the kernel (SPEC.md 53.2.2), so
+  the sequencer is serviced from the frame loop: the spine checks between
+  stages whether a sound tick is owed and calls `SND` only then. The
+  renderer's work is split into a verb per object so that no gap is longer
+  than about 25 ms (a budget). If that jitter is audible, K6 (section 11)
+  moves the sequencing into the driver.
+- **Cost, predicted**: a driver call is about 2,000 cycles (Clear Skies'
+  measured tone call), and music is a handful of calls a second: well under
+  1% of the machine.
 
 ---
 
@@ -345,10 +399,18 @@ Playback verifies each checkpoint, so a divergence is reported at the first
 (*predicted*: about 12 bytes a second of play), so it is buffered in RAM and
 written only at a safe point; a disk write is ~400 ms a call on a floppy.
 
-Uses: attract-mode demos on the title screen (shipped as assets),
-regression tests (*replay X must end with checksum Y*), field benchmarks,
-bug reports from the owner's 5150, and later a player-facing flight
-recorder.
+**The black box is always on, from Phase 1.** Every flight is recorded
+from its start, in `REC`'s buffer, at no cost the player can feel. One key
+saves the flight so far as `FLIGHTnn.RRC` in the folder the game was
+started from, with a dump of the frame on screen beside it. When something
+breaks on the owner's machine, the file is the bug report: it replays the
+same fight, tick for tick, under the debugger. When the buffer fills, the
+recorder takes a fresh start state at a checkpoint and carries on, keeping
+the previous segment.
+
+Other uses: attract-mode demos on the title screen (shipped as assets),
+regression tests (*replay X must end with checksum Y*) and field
+benchmarks.
 
 ### 6.3 Locked playback: reproducible frames
 
@@ -373,7 +435,7 @@ Two independent implementations is the WEAVE precedent
 
 ---
 
-## 7. The debug module (`DBG`, slot X)
+## 7. The debug module (`DBG`, slot X1)
 
 Nothing below is in the spine except the **debug block** and the **taps**.
 
@@ -440,12 +502,22 @@ into a galaxy-wide one, because nothing ever needs to.
   directions and angular sizes are recomputed a few times a second, so
   bodies swing and grow as they are approached and keep their size on
   arrival. The dust becomes streaks.
-- **Two major objects at most.** One *primary* (the ship you are fighting
-  or approaching) and one *backdrop* (a sun, a planet, a nebula, a station,
-  a background ship). System data is validated on the host so that no two
-  sphere bodies can be in view together from any point of interest; at run
-  time an arbiter with hysteresis picks one backdrop and draws any
+- **Two major objects on screen at most, and up to four backdrops in an
+  area.** One *primary* (the ship you are fighting or approaching) and one
+  *backdrop* in view at a time. An area may hold up to four backdrops (a
+  sun, a planet, a nebula, a station, a background ship), placed so that no
+  two can be on screen together: the sun this way, the nebula off to the
+  side, the station at a third angle. The rule is checked on the host for
+  authored and generated areas alike: every pair is separated by more than
+  the view's circumscribed cone plus both angular sizes, which also makes
+  it hold under any roll. At run time "is it on screen" is a few compares
+  per body on a vector that is being rotated anyway. A station is a local
+  object whose direction can drift as you fly, so an arbiter with
+  hysteresis remains as the safety net: it draws one backdrop and shows any
   suppressed body as a few-pixel glare, so nothing pops out of existence.
+- **Everything on the sphere is built to turn and roll.** Backdrops are
+  discs, offset discs and clusters of discs positioned by direction
+  vectors, never bitmaps with a fixed up.
 - **Distance is fuzzy on purpose**, and the combat plan (section 5 there)
   is the design: positions keep their true bearing, a locked target's
   apparent size is clamped between a floor and a ceiling, and ships cannot
@@ -488,14 +560,14 @@ draft PR, by CLAUDE.md's *Building an app or game in waves*.
 
 | phase | delivers | new modules |
 |---|---|---|
-| **0 Foundations** | the spine, the module ABI, the arena, the build and budget gates, video bring-up on three adapters, the debug block and `rrprobe`, the recording skeleton. Ends with a ship model turning in the view | spine, `VID`, `DBG`, `REC` |
-| **1 Combat** | **Skirmish**: pick a ship and an enemy, fight in front of a backdrop. The combat plan | `R3D`, `FLT`, `SHL` |
+| **0 Foundations** | the spine, the module ABI, the arena, the build and budget gates, video bring-up on Hercules, CGA, VGA and EGA, the debug block and `rrprobe`, the recording skeleton, kernel items K1, K2 and K3a. Ends with a ship model turning in the view | spine, `VID`, `DBG`, `REC` |
+| **1 Combat** | **Skirmish**: pick a ship and an enemy, fight among backdrops, with speaker and AdLib sound and the black box. The combat plan | `R3D`, `FLT`, `SHL`, `SND` |
 | **2 Areas and subspace** | a system of points of interest, the subspace overlay and jump, stations as backdrops and a docking stub | `NAV` |
 | **3 Galaxy and the run** | the lane map, the seeded galaxy, the run loop from start to death | `GAL` |
 | **4 Stations** | trade, outfitting and ship design, the economy, factions | `STN`, `OUT` |
 | **5 Missions and story** | the mission interpreter, events and encounters, the storyline | `MIS` |
 | **6 Meta** | perks, unlocks, balance, attract demos, the manual | - |
-| **7 Tier B** | VGA resolution on a 286, sound cards | a planar `VID`/`R3D` arm |
+| **7 Tier B** | VGA resolution on a 286: the planar renderer at a wider geometry | a geometry row, K3b |
 | **8 Surface** (undecided) | a second 3D engine in the W slots | `SRF`, `S3D` |
 
 Phase 0 and Phase 1 are planned in the combat plan's waves. Later phases
@@ -513,9 +585,11 @@ before a resident byte.
 |---|---|---|---|
 | **K1** | a host helper that resolves symbols in a package **and its parts** (`tools/os88map.py` covers one assembly; Wire Arena's tests each carry their own copy) | Phase 0 | none (host tool) |
 | **K2** | the parts standard's self-read into a caller's segment, for the arena (4.3) | Phase 0 | none (package code) |
-| **K3** | planar VGA for Tier B: `OSAPI_FSX_PAGE` for the 16-colour modes, or a two-page 640-wide mode | Phase 7 | to be measured; `.vga` rung code behind its run-time door |
+| **K3a** | 16 colours in Tier A: `OSAPI_FSX_PAGE` accepts `FSXM_VGA0D` (today it flips Mode X and Hercules only, SPEC.md 53.10), and the EGA is offered that mode (SPEC.md 53.4 calls it a safe later addition) | Phase 0 | to be measured; VGA and EGA code goes in `.vga` behind its run-time door (SPEC.md 2.10.9); nothing on kern_small, which has no ids 5-8 |
+| **K3b** | Tier B: a two-page 640-wide 16-colour mode | Phase 7 | to be measured, as K3a |
 | **K4** | kern_mega: reading our own `.O88` and writing a recording from inside a real-mode bracket (SPEC.md 53.2.3's list is read-only streams) | Phase 0 decides, section 12 | to be measured |
 | **K5** | a floppy-only machine with the program disk out when a module is wanted: the spine's own "insert the Regulus disk" and retry | Phase 2 | none expected |
+| **K6** | music sequenced inside `SOUND.DRV` from a queued score, if frame-loop servicing jitters audibly (5.1) | only if heard | none resident: driver code |
 
 ---
 
@@ -540,17 +614,23 @@ kern_mega is a shipped kernel and the design includes it.
 
 ## 13. Disks and shipping
 
-- **On demand first**: `make regulusdisk` builds `REGULUS.O88` and its data
-  packs onto a disk of their own, in all four geometries, as `c64disk` and
-  `weavedisk` do. It joins a games disk when the owner curates it there
-  (SPEC.md 24.6).
+- **Regulus Run lives on a disk of its own, permanently.** It will be too
+  big for a games disk. `make regulusdisk` builds `REGULUS.O88` and its
+  data packs in all four geometries. At 360KB it is expected to become a
+  set: a program disk, then data disks as content grows. Data packs exist
+  so that the set can grow without the program file growing.
+- It stays an on-demand target until Phase 1 is playable; then the owner
+  decides whether it joins `$(SHIPIMGS)` the way WIN16's and ARCADE's own
+  disks did. Until then, a commit that changes the game sends its disk
+  images with the usual set (fork rule 3's "the disk the work ships on").
 - It is left off kern_small's disks.
 - **A hard disk is the comfortable way to play.** On floppy the program
-  disk stays in the drive; a module load is two to four `int 13h` calls,
-  ~400 ms each (*measured* cost per call), so mode changes are designed to
-  happen where a pause is natural: the jump, docking, opening the map.
-- Saves, META and recordings go in `SYSTEM/APPDATA` through
-  `apps/os88data.inc`.
+  disk stays in the drive. The module cache (4.3) means a module is read
+  from disk once; loads are still placed where a pause is natural: the
+  jump, docking, opening the map.
+- Saves and META go in `SYSTEM/APPDATA` through `apps/os88data.inc`. A
+  flight the player saves goes beside the game, where it is easy to find
+  and send.
 
 ---
 
@@ -576,23 +656,24 @@ kern_mega is a shipped kernel and the design includes it.
 | 15 fps is not reached on Hercules | the levers are data, not code: the apparent-size ceiling, the view size, level-of-detail thresholds, face budgets. The combat plan names them and measures early |
 | the spine grows | a 12KB hard gate, and the rule that it knows nothing about the game |
 | a module load on a floppy feels slow | loads happen at natural pauses; slots keep the common set resident |
-| the arena wastes memory | it is 92KB of a 640KB machine, and what it buys is no mid-game refusal |
+| the arena wastes memory | the owner's assumption is 480KB for us; the Phase 1 total is 262KB, and what the arena buys is no mid-game refusal |
+| 16 colours cost too much on an 8088 | D6 measures the planar renderer in Wave 1; the fallback is the CGA renderer with a better palette, and the content stays 16-colour |
+| roll costs the tick budget | a third rotation only on ticks that roll; low-priority vectors rotate on alternate ticks; D4 measures it |
 | weak perspective looks flat on a large station close up | a true-perspective path is a reserved story; stations keep a larger minimum range |
 | kern_mega's real-mode bracket cannot load modules | the protected-mode bracket is the fallback; settled in Phase 0 |
 | the plan is too big | every phase is playable alone, and Phase 1 is a complete small game |
 
 ---
 
-## 16. Decisions wanted from the owner
+## 16. Decided by the owner (2026-12-05)
 
-1. **Roll.** The brief says thrust and turn. Pitch and yaw only, or a roll
-   control as well? The plan assumes pitch and yaw only.
-2. **Tier A colour.** The plan uses the CGA 4-colour mode on VGA and EGA
-   with a better palette. Is a 16-colour Tier A wanted before Phase 7?
-3. **The on-demand disk.** A disk of its own until it is curated onto a
-   games disk, as planned here?
-4. **The arena.** 92KB reserved at launch in exchange for no refusal later.
-   Agreed, or should lazy modules be ordinary heap claims while there are
-   few of them?
-5. **Recordings for players.** Attract demos and tests are planned. Is a
-   player-facing "save this fight" wanted in Phase 1 or later?
+| question | answer | where it landed |
+|---|---|---|
+| Roll | wanted, if it does not tank performance | in the design; measured by D4 (combat plan 6.1) |
+| Colour in Tier A | 16 colours if performance allows, and **planned at 16 from the start** either way | section 3; combat plan 3 and D6; kernel item K3a |
+| Memory | assume 640KB with about 480KB for us; arenas or claims as suits | the arena stays, ceiling 448KB, plus a module cache (4.3) |
+| Disk | its own disk, permanently | section 13 |
+| Recordings for the player | early, so a broken fight can be recorded and sent | the always-on black box, Phase 1 (6.2) |
+| Backdrops | several per area, at most four, never two on screen | section 8; combat plan 4.11 |
+| Sound | AdLib as well as the speaker; music if the budget allows | section 5.1; combat plan 7 |
+| Kernel | ours to change when the game needs it | section 11 |

@@ -20,14 +20,17 @@ A complete small game.
 
 - Title screen with an attract demo, then **Skirmish setup**: pick one of
   three player ships, one of three enemies and a backdrop.
-- The fight: one enemy ship, one backdrop (a sun, a planet, a nebula, a
-  station), space dust, beams and bolts, shields and hull, an explosion,
-  a result screen.
+- The fight: one enemy ship, up to four backdrops around the area with one
+  in view at a time (a sun, a planet, a nebula, a station), space dust,
+  beams and bolts, shields and hull, an explosion, a result screen.
+- Pitch, yaw and roll; forward and reverse thrust.
 - A cockpit: the 3D view in part of the screen, static art and instruments
   in the rest.
-- Hercules, CGA, and VGA or EGA in the 4-colour mode with a better palette.
-- PC speaker sound.
-- Recordings, locked playback, a field benchmark, and the debug module.
+- Hercules, CGA, and VGA or EGA in 16 colours at 320x200.
+- Sound effects on the PC speaker and on AdLib; title and combat music if
+  the budget allows.
+- The black box: every flight is recorded, and one key saves it to send.
+- Locked playback, a field benchmark, and the debug module.
 
 Not in Phase 1: areas and travel, the subspace overlay, docking, trade,
 outfitting, the galaxy. Phase 1 reserves what they need (section 13).
@@ -51,12 +54,12 @@ A fight while turning, a mid-sized ship and a planet both in view,
 | raster, ship | 45,000 | 14.1% | the apparent-size ceiling (section 5) |
 | raster, backdrop | 20,000 to 50,000 | 6.3-15.7% | redrawn only when it moves |
 | erase in the compose buffer | 15,000 | 4.7% | two bounding boxes |
-| present (blit to the card) | 45,000 | 14.1% | two dirty rects, not the view |
+| present | 45,000 | 14.1% | Hercules, CGA: two dirty rects copied, not the view. 16-colour: no copy, but the page flip waits for retrace, about 34,000 on average at 70 Hz |
 | dust, 24 particles | 10,000 | 3.1% | fixed count |
 | bolts, beams, effects | 6,000 | 1.9% | at most 6 bolts |
 | instruments | 8,000 | 2.5% | one instrument a frame |
-| loop, input, sound, boundaries | 6,000 | 1.9% | 12 far calls at most |
-| **total** | **201,000 to 247,000** | **63-78%** | |
+| loop, input, sound and music, boundaries | 8,000 | 2.5% | 16 far calls at most |
+| **total** | **203,000 to 249,000** | **64-78%** | |
 
 So the arithmetic says 19 to 24 fps, and the doubling rule says 10 to 15.
 **That is the honest position: 15 is reachable and not assured**, and the
@@ -83,8 +86,9 @@ written into its report:
 | D1 | the rasteriser's fixed cost per polygon and per row, 1bpp and 2bpp | 1 |
 | D2 | compose-and-blit against the present budget, per adapter | 1 |
 | D3 | the Hercules view size that holds the budget | 2 |
-| D4 | does a 36.4 Hz tick look smooth at 12-15 fps, or is 72.8 Hz wanted | 3 |
+| D4 | does a 36.4 Hz tick look smooth at 12-15 fps, or is 72.8 Hz wanted; and what three-axis turning costs a tick, which decides whether roll is always on | 3 |
 | D5 | table-driven vertices against compiled models | only if D1-D3 leave a gap |
+| D6 | the 16-colour planar core on an 8088: fixed cost per polygon and per row on a VGA and on an EGA, and the page flip's wait. Decides whether Tier A colour is 16 or the 4-colour fallback | 1 |
 
 ---
 
@@ -92,35 +96,50 @@ written into its report:
 
 ### 3.1 Modes and geometry
 
-| adapter | fsx mode (SPEC.md 53.4) | pixel format | 3D view (start values) | panel |
+| adapter | fsx mode (SPEC.md 53.4) | pixel format | 3D view (start values) | present |
 |---|---|---|---|---|
-| Hercules | `FSXM_HERC` 720x348 | 1bpp, 4 banks | 448x208, 56 bytes a row | the rest |
-| CGA | `FSXM_CGA320` 320x200 | 2bpp, 2 banks | 256x128, 64 bytes a row | the rest |
-| VGA, EGA (Tier A) | `FSXM_CGA320` | 2bpp | as CGA | as CGA, own palette |
+| Hercules | `FSXM_HERC` 720x348 | 1bpp, 4 banks | 448x208, 56 bytes a row | compose and copy |
+| CGA | `FSXM_CGA320` 320x200 | 2bpp, 2 banks | 256x128, 64 bytes a row | compose and copy |
+| VGA, EGA | `FSXM_VGA0D` 320x200 | 4 planes, 8 pixels a byte | 256x128, 32 bytes a row | page flip (kernel item K3a) |
+| VGA, EGA, fallback | `FSXM_CGA320` | 2bpp, own palette | as CGA | compose and copy |
 
 Everything in that table but the mode is **data**: a geometry record per
 adapter (view origin, size, focal lengths in x and y for the pixel aspect,
 panel layout). D3 tunes the Hercules row.
 
-Tier A on a VGA or an EGA uses the card's CGA mode and reprograms the four
-colours it shows: the DAC on a VGA, the attribute controller's palette
-registers on an EGA. Both are the app's to program inside a foreign mode
-(SPEC.md 53.7). The renderer is the CGA one, unchanged. The exact register
-writes are verified on MartyPC's `os8088_xt_vga` and on an EGA machine, not
-assumed.
+There are **three raster cores: 1bpp, 2bpp and planar**. They share the
+transform, the culling, the edge walk and the span list; they differ in how
+a span becomes bytes.
 
-Two raster cores exist, **1bpp** and **2bpp**. A CGA 640x200 mono option
-would be the 1bpp core with another geometry row; it is not in Phase 1.
+### 3.2 Colour: sixteen from the start
 
-### 3.2 Compose, then present
+- **Regulus-16** is one palette of 16 roles: black; four hull greys up to
+  white; two steel blues; two reds; orange and yellow for suns, fire and
+  alarms; two greens for the instruments; cyan for shields and beams; two
+  violets for nebulae. Wave 0 fixes the values and the table lives in
+  `tools/rrtables.py`.
+- A face has a **material** and the frame gives it a **shade**. An ink
+  table per adapter maps (material, shade) to what the core writes:
 
-Neither of the owner's 5150's adapters has a second page (overall plan,
-section 3), so:
+| adapter | an ink is |
+|---|---|
+| VGA 16-colour | a colour index; the DAC holds Regulus-16 |
+| EGA 16-colour | the nearest of the card's fixed 16 colours |
+| CGA 2bpp | four pattern bytes: a colour, or two colours dithered |
+| Hercules 1bpp | four pattern bytes: an ordered dither level |
+
+- The cockpit art is authored in 16 colours and converted for CGA and
+  Hercules by the deterministic converter, with a hand-made monochrome
+  asset where the conversion reads badly.
+
+### 3.3 Present: two ways, by adapter
+
+**Compose and copy (Hercules, CGA).** Neither of the owner's 5150's
+adapters has a second page (overall plan, section 3), so:
 
 - The renderer draws into **COMPOSE**, a linear RAM buffer the size of the
-  view, with a plain row stride and no banks. The rasteriser knows the
-  pixel format and nothing about the card.
-- It emits a short **dirty list**: up to 8 rectangles (byte-aligned) and a
+  view, with a plain row stride and no banks.
+- It emits a short **dirty list**: up to 8 byte-aligned rectangles and a
   list of single bytes for dust.
 - `VID` copies each dirty rectangle to the card, a row at a time, through a
   table of card row offsets built at the mode set. The bank interleave
@@ -128,13 +147,40 @@ section 3), so:
 
 A pixel on the glass is written once per frame and is never blank between
 an erase and a draw, which is PERFORMANCE.md's rule 2. Tearing is possible
-on a single page; flicker is not.
+on a single page; flicker is not. Measured guidance: Clear Skies' Hercules
+blit costs about 490 cycles a row plus 40-49 a word (SPEC.md 88), with
+per-row span unions. A plain rectangle copy should have a much smaller
+fixed part; D2 measures it.
 
-Measured guidance for the blit: Clear Skies' Hercules blit costs about 490
-cycles a row plus 40-49 a word (SPEC.md 88), with per-row span unions. A
-plain rectangle copy should have a much smaller fixed part; D2 measures it.
+**Page flip (16-colour).** Four planes cannot be composed in RAM and copied
+at any sane cost, and the mode has pages to spare. So the planar core draws
+straight into the hidden page and `OSAPI_FSX_PAGE` shows it.
 
-### 3.3 The panel and the text
+- A solid span is written with the card's set/reset colour: **one byte
+  covers 8 pixels in any of 16 colours**, so the middle of a span is a
+  `rep stosb` over a quarter of the bytes CGA needs. No dithering is
+  needed, because shades are colours.
+- Span ends need a masked write. A VGA does it in one instruction with
+  write mode 3; an EGA has no write mode 3 and goes through the bit-mask
+  register. D6 measures both and decides whether that is one path or two.
+- **Each page keeps its own history**: its own erase boxes, dust pixels and
+  instrument keys, because a page shows the frame before last (CLAUDE.md,
+  *Damage history belongs to each VRAM page*). The static cockpit art is
+  put on both pages once.
+- The flip waits for the retrace that latches it, so the frame rate lands
+  on a divisor of the refresh.
+
+This is where kernel item K3a is needed: `OSAPI_FSX_PAGE` flips Mode X and
+Hercules today, not mode 0Dh, and the mode is not yet offered on an EGA.
+Private CRTC flips are not an alternative (CLAUDE.md, *Fast fullscreen VRAM
+games*).
+
+**If D6 fails**, a VGA or EGA in Tier A takes the last row of 3.1: the CGA
+core, with the four colours reprogrammed (the DAC on a VGA, the attribute
+controller's palette registers on an EGA). The planar core is then finished
+for Tier B instead. Nothing in the content changes.
+
+### 3.4 The panel and the text
 
 The cockpit art is an asset per adapter, compressed, expanded straight to
 the card once at the mode set. Instruments are small opaque redraws, each
@@ -273,13 +319,31 @@ Per frame, in COMPOSE:
 A sun that is not moving on screen is not redrawn. Turning redraws
 everything, and the budget in section 2 is the turning case.
 
+Under the page flip the same five steps run against the hidden page with
+that page's own lists, so an object is "unchanged" only when it has not
+changed for two frames.
+
 ### 4.11 Backdrops
+
+An area holds **up to four backdrops**, each a direction on the sphere (a
+station also has a true position). They are placed so that no two can be on
+screen together, and `tools/rrmodel.py`'s area check refuses a set that
+breaks the rule: every pair must be further apart than the view's
+circumscribed cone plus both angular sizes, which holds under any roll.
+
+Each tick the four directions rotate with everything else. Each frame, "is
+it in view" is a few compares per backdrop; only the one in view is
+transformed and drawn. If a station's drift ever brings two into view, the
+arbiter draws one and shows the other as a few-pixel glare.
+
+**Every kind is built to turn and roll**, so none is a bitmap with a fixed
+up:
 
 | kind | drawn as |
 |---|---|
 | sun | a filled disc from a half-width table, a solid ink, a small flare |
-| planet | a disc with a terminator: two inks split along a curve, an optional ring |
-| nebula | a pre-dithered bitmap, clipped and copied |
+| planet | a disc, and its night side as a second disc offset along the direction to the sun: the lit shape is where the two differ, at any angle |
+| nebula | a cluster of up to six dithered discs, each with its own direction |
 | station | a lattice mesh, weak perspective, slow spin, its own bump range |
 | background ship | a lattice mesh at the mid level |
 
@@ -290,7 +354,8 @@ disc's spans come from a table for its radius.
 
 The classic: each particle has a screen position and a depth. Forward speed
 moves it outward from the centre in proportion to its nearness; pitch and
-yaw shift every particle by the turn; a particle that leaves the view or
+yaw shift every particle by the turn; roll turns every particle about the
+centre by a small angle; a particle that leaves the view or
 reaches the eye respawns. 24 particles, shift-and-add only. Dust is
 cosmetic: it uses the cosmetic generator and never touches STATE.
 
@@ -376,11 +441,12 @@ makes the fight believable is the first performance lever in section 2.
 
 ### 6.1 Flight
 
-Simple by instruction: forward thrust, reverse thrust, turn.
+Simple by instruction: forward thrust, reverse thrust, turn. Roll is in,
+as the owner asked, provided D4 shows it does not cost the tick budget.
 
 - The ship has a heading and a **scalar speed along its nose**. There is no
   drift and no thruster model: turn, and the velocity follows.
-- Controls: pitch, yaw, thrust up, thrust down, fire primary, fire
+- Controls: pitch, yaw, roll, thrust up, thrust down, fire primary, fire
   secondary, next target. One input word a tick.
 - The tick is **36.41 Hz** (overall plan, section 5). Turning is a
   small-angle rotation by a power of two (1/64 or 1/32 radian a tick, about
@@ -397,10 +463,14 @@ Simple by instruction: forward thrust, reverse thrust, turn.
   other vector the opposite way; thrust subtracts the speed from every z.
 
 Vectors rotated each turning tick: the enemy's position and three basis
-vectors, each bolt's position and velocity, up to three sphere directions,
-a station's position and basis. About 23 vectors, predicted 4,000 to 8,000
-cycles a tick. If D4 asks for a 72.8 Hz tick, slow vectors rotate on
-alternate ticks by a doubled angle, which stays deterministic.
+vectors, each bolt's position and velocity, four backdrop directions, a
+station's position and basis. About 24 vectors, *predicted* 4,000 cycles a
+tick for each axis that is turning. Roll is a third axis and costs nothing
+on a tick that does not roll; all three held at once is about 12,000, over
+the 10,000 budget, so low-priority vectors (bolt velocities, backdrops out
+of view) rotate on alternate ticks by a doubled angle, which stays
+deterministic. D4 measures it. If roll still costs too much on an 8088 it
+becomes an option that is off there.
 
 ### 6.2 The ship stat block
 
@@ -456,21 +526,35 @@ decision, as isoTron's rule has it.
 ### 6.5 What the simulation publishes
 
 Each frame `FLT` writes the SCENE packet: for each of the two object
-slots its kind, model, level, view-space centre, basis, scale index and
-flags; the dust's speed and turn; the bolt list; the marker list; event
-flags for sound and effects; and the instrument values. `R3D` and `VID`
-read it. Nothing flows back.
+slots (the primary, and whichever backdrop is in view) its kind, model,
+level, view-space centre, basis, scale index and flags; glare points for
+backdrops out of the draw; the dust's speed, turn and roll; the bolt list;
+the marker list; event flags for sound and effects; and the instrument
+values. `R3D`, `VID` and `SND` read it. Nothing flows back.
 
 ---
 
-## 7. Sound
+## 7. Sound and music (`SND`)
 
-PC speaker tones through the spine's tone service (`OSAPI_SND_TONE`,
-SPEC.md 34; about 2,000 cycles a call, *measured* by Clear Skies). A small
-sequencer in `FLT` steps effect tables on ticks and calls only when the
-note changes: beam, bolt, shield hit, hull hit, explosion, lock, alarm. An
-engine note that follows speed is optional and off if D-measurements say
-the budget needs it.
+The overall plan's section 5.1 is the design; this is Phase 1's share.
+
+- **Effects on both backends**: beam, bolt, shield hit, hull hit,
+  explosion, lock, alarm, low-energy warning. Each is a row with a speaker
+  tone table and an FM patch with its notes. `SND` picks the backend at
+  launch from `OSAPI_SND_CAPS` and falls back to the speaker when no sound
+  driver is loaded.
+- **Speaker**: `OSAPI_SND_TONE` with a priority per effect (SPEC.md 34.3),
+  called only when the note changes. About 2,000 cycles a call (*measured*
+  by Clear Skies).
+- **AdLib**: the chip claimed through `SOUND.DRV` and written as batched
+  register pairs (SPEC.md 34.12). Channels are split: effects keep three,
+  music takes the rest.
+- **Music**: a pattern sequencer and two tracks, title and combat, as
+  assets. It lands in Wave 5 and only if the final-pass budget has room; on
+  the speaker it plays on the title and result screens only.
+- An engine note that follows speed is optional on both backends.
+- Sound is cosmetic: it reads SCENE's event flags and never writes STATE,
+  so a recording replays identically with sound on, off or on another card.
 
 ---
 
@@ -479,20 +563,25 @@ the budget needs it.
 | module | slot | holds | budget |
 |---|---|---|---|
 | spine | - | bracket, loop, module manager, services, input, taps, debug block | 12KB |
-| `VID` | V | mode set, palette, present, panel art, instruments, text | 12KB |
-| `R3D` | W2 | transform, cull, hull order, rasterisers, discs, dust, lines, effects | 28KB |
-| `FLT` | W1 | flight, envelope, weapons, AI, sound sequencer, SCENE writer | 24KB |
-| `SHL` | M | title, attract, Skirmish setup, result, options | 24KB |
-| `REC` | X | recording buffer, file format, playback feed | 16KB shared |
-| `DBG` | X | mailbox, stepping, dumps, invariants, overlay, benchmark report | 16KB shared |
+| `VID` | V | mode set, palette, present (copy and flip), panel art, instruments, text | 16KB |
+| `R3D` | W2 | transform, cull, hull order, three raster cores, discs, dust, lines, effects | 32KB |
+| `FLT` | W1 | flight, envelope, weapons, AI, SCENE writer | 28KB |
+| `SHL` | M1 | title, attract, Skirmish setup, result, options | 24KB |
+| `SND` | S | effects, music sequencer, speaker and AdLib backends | 12KB |
+| `REC` | X2 | the black box: recording buffer, file format, playback feed | 8KB |
+| `DBG` | X1 | mailbox, stepping, dumps, invariants, overlay, benchmark report | 16KB |
 
-`REC` and `DBG` share slot X in turn in Phase 1; if both are wanted at once
-(recording while debugging) the debug module drives the recorder's small
-core through the spine, or X becomes two slots. Wave 0 decides and writes
-it down.
+`REC` is always loaded, so the black box is always running. `DBG` has a
+slot of its own, so debugging a recording never evicts the recorder.
+
+`R3D` carries three raster cores. If it passes 75% of its slot, the cores
+are the first split: a machine only ever needs one, so each becomes a
+module of its own for the W2 slot's raster half, loaded for the adapter in
+use.
 
 Shared data: STATE (8KB), SCENE (2KB), COMPOSE (16KB), TABLES (8KB), MODELS
-(12KB). Predicted launch total 162KB.
+(16KB). Predicted launch total with a 64KB module cache: 262KB of the 448KB
+ceiling.
 
 ---
 
@@ -527,21 +616,27 @@ once, after Wave 6.
   layouts (STATE, SCENE, dirty list, debug block), the recording format,
   the determinism rule, the stat block. A SPEC.md pointer section.
 - Read SPEC.md 53.2.3 in full and settle kern_mega's module loads (K4).
-- K1 and K2 from the overall plan.
+- K1, K2 and K3a from the overall plan. K3a's kernel bytes are measured
+  and reported on all four budgeted kernels.
+- Regulus-16: the palette's values and the ink tables' format.
 - The spine, the arena, the module loader, `rr_mcall`, the mode table.
-- `VID` bring-up: the mode set and a cleared view on three adapters.
+- `VID` bring-up: the mode set and a cleared view on Hercules, CGA, VGA
+  and EGA, with the page flip working on the last two.
 - The debug block, the taps, `rrprobe.py`, a `DBG` that pauses and steps.
 - The Makefile target, `make regulusdisk`, the budget gate.
-- **Done when**: the package launches on Hercules, CGA and VGA, shows an
-  empty view and panel, exits cleanly, and the budget table prints.
+- **Done when**: the package launches on Hercules, CGA, VGA and EGA,
+  shows an empty view and panel, exits cleanly, and the budget table
+  prints.
 
 ### Wave 1 - the rasteriser
 
 - `rrtables.py`, `rrmodel.py` and the first model.
-- `rrrender.py`, then `R3D`'s transform, cull and both raster cores,
+- `rrrender.py`, then `R3D`'s transform, cull and the three raster cores,
   matched to it byte for byte on pinned poses.
-- Compose and present, with the dirty list.
-- **D1 and D2 are taken here.**
+- Compose and copy with the dirty list; the page-flip path with per-page
+  history.
+- **D1, D2 and D6 are taken here.** D6's answer fixes Tier A's colour arm
+  before any art is converted.
 - **Done when**: a ship turns in the view under `DBG` on every adapter, and
   the guest's compose buffer equals the reference's on a pose set.
 
@@ -558,7 +653,9 @@ once, after Wave 6.
 
 - `rrsim.py`'s tick, then `FLT`: flight, the player frame, rotations, the
   envelope, the range table, the bump.
-- Input, the recorder and playback, checkpoints.
+- Input, including roll. The black box: always-on recording, the save
+  key, the frame dump, playback, checkpoints. From here on, anything that
+  breaks on the owner's machine can be sent as a file.
 - **D4 is taken here.**
 - **Done when**: a recording of free flight around a passive enemy plays
   back with every checkpoint equal in guest and reference.
@@ -566,7 +663,8 @@ once, after Wave 6.
 ### Wave 4 - combat
 
 - The stat block and the presets, weapons, damage, the AI and its three
-  profiles, the explosion, sound.
+  profiles, the explosion.
+- `SND`: effects on the speaker and on AdLib.
 - The instruments: speed, energy, shields, hull, target, scanner.
 - **Done when**: a full fight can be won and lost, and three recorded
   fights replay to their checksums.
@@ -576,7 +674,9 @@ once, after Wave 6.
 - `SHL`: title, attract demo from a shipped recording, Skirmish setup,
   result, options (keys, sound, detail).
 - The field benchmark and `RRBENCH.TXT`.
-- The remaining ship and station models.
+- The remaining ship and station models, and the backdrop sets.
+- Music: the sequencer, a title track and a combat track, if the budget
+  has room.
 
 ### Wave 6 - performance and finish
 
@@ -599,15 +699,18 @@ go red**.
 | row | tier | asserts |
 |---|---|---|
 | `t_regulus_budget` | fast | every module inside its slot, the spine under 12KB, ABI bytes agree |
-| `t_regulus_model` | fast | every model compiles, is convex per hull, and its cull proof holds |
+| `t_regulus_model` | fast | every model compiles, is convex per hull, and its cull proof holds; every backdrop set keeps its separation rule |
 | `t_regulus_sim` | fast | the reference simulator replays every shipped recording to its checksum (host only) |
-| `regulus-boot` | soak | launches and exits on Hercules, CGA and VGA; the desktop is restored |
+| `regulus-boot` | soak | launches and exits on Hercules, CGA, VGA and EGA; the desktop is restored |
 | `regulus-render` | soak | guest compose buffer equals the reference on the pose set, per raster core |
 | `regulus-replay` | soak | guest replays each recording with every checkpoint equal to the reference |
 | `regulus-frames` | soak | locked playback's frame checksums are the golden ones |
 | `regulus-perf` | soak | frames per second and stage cycles per adapter, against the budget |
 | `regulus-flicker` | soak | `m.flicker` on a turning fight: no transient pixels in the view |
 | `regulus-mods` | soak | every module loads into its slot, swaps, and unloads; memory total unchanged |
+| `regulus-box` | soak | the save key writes a flight that replays to the live game's own checksum |
+| `regulus-sky` | soak | turning and rolling through a four-backdrop area never draws two |
+| `regulus-sound` | soak | each event reaches the speaker and, with `SOUND.DRV`, the FM chip; a replay's checksum is the same with sound on and off |
 | `regulus-mega` | soak | the same boot and one replay on kern_mega |
 
 ---
@@ -615,7 +718,7 @@ go red**.
 ## 12. Acceptance for Phase 1
 
 - A fight on the emulated 5150 at **12 fps or better on Hercules and 15 on
-  CGA**, measured in the final pass on a recorded turning fight, with the
+  CGA and in 16 colours**, measured in the final pass on a recorded turning fight, with the
   frame rate and the stage breakdown reported per adapter. If Hercules
   misses, the report says by how much and which levers remain.
 - Every recording replays to its checksum on every adapter and on
@@ -623,7 +726,10 @@ go red**.
 - No module above 90% of its slot; the launch total within budget.
 - The debug module can pause, step, pose and dump on a running game from
   the host, and a script run writes a benchmark report.
-- Exit restores the desktop, the clock and every claim.
+- A flight saved with the black box's key on one adapter replays to the
+  same checksum on another.
+- Effects play on the speaker and on AdLib.
+- Exit restores the desktop, the clock, the FM chip and every claim.
 - A run on the owner's real 5150 is **asked for**, not assumed
   (docs/FIELD-MACHINES.md).
 
@@ -638,6 +744,8 @@ go red**.
 | stations you approach | the station backdrop kind and its own bump range |
 | outfitting | the stat block is the only thing combat reads |
 | more than one enemy in an area | the object slots are a list of two with an arbiter, not two hard-coded names |
+| Tier B on a 286 | the planar core is geometry-driven; a wider mode is a table row and kernel item K3b |
+| station and travel music | `SND`'s sequencer and its song assets |
 | a second 3D engine | the W slots and the SCENE and dirty-list contracts |
 | run and meta saves | STATE is already split into blocks with separate checksums |
 | missions that watch a fight | event flags in SCENE, queued for a module that is not loaded yet |
@@ -654,3 +762,5 @@ go red**.
 | 36.4 Hz ticks judder at 12-15 fps | D4; 72.8 Hz is a constant change, and recordings carry the divisor |
 | the apparent-size clamp is noticed | tuned by eye in Wave 3 with the range readout visible; the curve is one table |
 | the reference tools drift from the assembly | they are the specification; rows compare them on every recording and pose |
+| the planar core is slow on a real 8088 card | D6 in Wave 1, before art is converted; the 4-colour fallback is already a row of 3.1 |
+| music jitters when frames run long | serviced between stages, 25 ms at worst; kernel item K6 if it is heard |
