@@ -18540,7 +18540,9 @@ decoded, and what a write there reaches is a question about one machine's
 address decoding that nobody should have to answer to boot a desktop. So the
 whole of §9.9 sits behind **`[cpu_tier] != CPU_8086`** (§41.1) — `cpu_detect`
 has run since `kmain`'s first overlay call, long before `mouse_init` — and on
-the machine this project targets `mou_p2_init` is one compare and a `ret`.
+the machine this project targets `mou_p2_init` is one compare, a read of the
+ROM's model byte and a `ret`: the read is §9.9.10's, which sends the two IBM
+PS/2s that are 8086s (model byte FAh) down their own ROM's road instead.
 That is CLAUDE.md's "degrade by tier" in its literal form: the tier is a fact
 the code can test, not a guess about what a machine probably has.
 
@@ -18684,10 +18686,12 @@ What is deliberately **not** done:
   into a live one usually needs the machine reset before it speaks, and §9.4's
   cycle is a *power* cycle the aux port has no equivalent of. The probe runs
   once.
-- **No BIOS `int 15h AH=C2h`.** It is the other way to do this; it is absent
-  from most of the machines in `vm/` and wrong on several that have it, and it
-  would put a far call into an unknown ROM inside the path that moves the
-  pointer.
+- **No BIOS `int 15h AH=C2h`** on a machine with an 8042. It is the other
+  way to do this; it is absent from most of the machines in `vm/` and wrong on
+  several that have it, and it would put a far call into an unknown ROM inside
+  the path that moves the pointer. **The exception is the machine with no
+  8042 to drive** - the PS/2 Model 25 and 30 (8086), whose ROM is known by its
+  model byte and is the only road to the socket (§9.9.10).
 
 #### 9.9.6 `MOUDIAG=1`'s two rows — reading a failure on a machine with no debugger
 
@@ -18701,9 +18705,9 @@ never compiled in.
 So `MOUDIAG=1` (§9.4.6) grows two rows beside the four it already draws:
 
 ```
-tier . a9 ..   cmd ..  id ..  irq ....
+tier . aux ..  cmd ..  id ..  irq ....
 p2 .  b0 ..  ptr .  pkt ....  x ....
-sub .  pre ..  a8 ..  st ..  cm1 ..
+sub . pre .. pic .. st .. cm1 .. bio....
 ```
 
 | column | what it settles |
@@ -18723,6 +18727,7 @@ sub .  pre ..  a8 ..  st ..  cm1 ..
 | `pic` | **the master 8259's mask as the probe found it.** Bit 1 is IRQ1, whose handler is what takes a reply out from under the probe — `00` in that bit is the exposure, and the probe masks it for its own duration |
 | `st` | the status at the moment `.fail` was taken. IBF, OBF and AUXB in one byte, which is the fact no amount of reading the source can supply. `00` means `.fail` was never reached |
 | `cm1` | **the command byte as read** — the raw answer bits 1 and 5 are taken from, before the bank forces bits 4 and 5. On the fallback road it is re-stamped with the post-`0xA8` read |
+| `bio` | **the 8086 PS/2's ROM road** (§9.9.10), four digits: `[mou_p2bah]` then `[mou_p2bio]`. `0001` live; `0080` the equipment word says POST found no pointing device; `xx81`, `xx82`, `xx83` the `C205h`, `C207h`, `C200h` call set `CF` with AH = `xx`; `0000` not a Model 25 or 30 (every 8042 machine). On those two machines `tier` is `0` and every other column on this row is meaningless, and `pkt` moving is the ROM delivering packets |
 
 **`0xA8` is followed by a flush**, and that is one of this section's findings
 rather than housekeeping. The 8042 has one output buffer and enabling the auxiliary port is
@@ -18937,6 +18942,81 @@ ticks, is re-delivered through its own gate - `int 21h`, which is `kbm_isr`,
 or `int 74h`, which is `mou_p2_isr` or whoever owns IRQ12 (dropped if that is
 the ROM). §96.45.2.5 has the rest; `kern_big` and `kern_small` do not carry
 it, neither resetting the CPU on a BIOS call.
+
+#### 9.9.10 The 8086 PS/2s: no 8042, so the ROM's own road (`kern_big`)
+
+**The machines are the IBM PS/2 Model 25 and Model 30 (8086)**, model byte
+**FAh** at `F000:FFFE` - the MCGA machines of §39.35. They have a PS/2 mouse
+socket and **no 8042**: the keyboard and the pointing device are two serial
+interfaces in the system board's gate array (data at 67h and 68h, control and
+status at 66h, 69h and 6Ah), **both on IRQ1**. The ROM's int 09h reads
+whichever interface raised it, copies the byte into a software latch at 60h,
+and hands a keyboard byte to the keyboard code and a complete pointing-device
+packet to the handler `int 15h C207h` names (IBM's Model 25 Technical
+Reference; 86Box's `kbc_ps2_m25.c` is written from it). Port 64h is not
+decoded and there is no IRQ12, no slave 8259 and no int 74h.
+
+So §9.9.1's probe cannot be the road, and before this section the machine got
+**no PS/2 mouse at all**: it is a `CPU_8086`, so §9.9.2's tier gate returned
+before a question was asked (`[mou_p2st]` = 0) - the owner's Model 30, four
+mice, none found. The tier gate is right and stays: on these machines it
+sends `mou_p2_init` to **`mou_p2bi`** instead, which asks the one fact that
+names them and then uses the interface their own ROM provides:
+
+1. **`F000:FFFE` = FAh**, or nothing at all happens - a clone XT's ROM is
+   never handed a `C2xx` call (§9.7.2's Pravetz `retf 2` is the kind of thing
+   an unknown ROM does with one).
+2. **`int 11h` bit 2** - the ROM's POST found a pointing device. On these
+   two ROMs that bit is exactly that (on a 5150 or an XT it is planar RAM,
+   which is why step 1 comes first), and without it step 3 costs the ROM's
+   own timeout to learn the same thing - on 86Box's Model 30 with nothing
+   plugged in, **21.27 s to the desktop against 21.03 s** with the gate
+   (sampled every 250 ms, so roughly a quarter of a second of every
+   mouseless boot). A mouse plugged in after power-on is
+   the case this gives up, and POST would not have reset it either.
+3. **`C205h` BH=3** - initialise for three-byte packets, which resets the
+   device. `CF` set means no device answered: the BIOS's own timeouts, at
+   boot, with IRQ1 live (its waits are interrupt-driven).
+4. **`C207h` ES:BX = `KERNEL_SEG:mou_p2_cb`** - the handler.
+5. **`C200h` BH=1** - enable.
+
+`[mou_p2bio]` says how far it got: 0 not this machine, 1 live, 2 retired, 80h
+no pointing device at POST, 81h to 83h the call (3, 4, 5) that set `CF`, with
+that call's AH in `[mou_p2bah]` (86Box's Model 30 with nothing plugged in:
+81h, AH = 03h, *interface error*). Both bytes are below §9.4.4's published span, beside
+`[mou_p2old]`.
+
+**`[mou_p2]` stays 0 on this road, and that is the design, not an
+omission.** Every reader of `[mou_p2]` - `kbm_isr`'s aux filter (§9.6.6),
+`mou_p2_off`'s 8042 teardown, `HIBER.DRV`'s re-arm (§96.45.2.2) - writes or
+reads port 64h, and this machine has none. So the BIOS route has a byte of
+its own and every 8042 path stays exactly as unreachable here as it was.
+`[mou_p2st]` stays 0 too, because `mouse_unhook` reads its 8 as "int 74h's
+vector is owed back".
+
+**`mou_p2_cb` is far-called by the ROM** with four words pushed, in order:
+the status (the packet's byte 0), X, Y and 0, popped by the caller. It stages
+bytes 0 and 1 where §9.9.3's decoder keeps them and hands it Y as the last
+byte, so **the packet goes through `mou_p2_byte` and `mou_apply` unchanged** -
+the overflow drop, the inverted Y, row `MOU_P2ROW` in §9.9.4's contest. It
+runs `cli` (a ROM may call it with IF set; SeaBIOS does) and on
+`MOUPRIV`'s private stack (§9.10), since it is below the ROM's int 09h frame
+on whatever stack IRQ1 interrupted.
+
+**Retiring it is `C200h` BH=0** from `mou_p2_off` - when a serial mouse wins
+the contest and from `mouse_unhook` - so the ROM never calls a handler in
+`KERNEL_SEG` after a Restart or across a DOS program (§96). `HIBER.DRV`'s
+wake repeats steps 3 to 5 where the image's `[mou_p2bio]` is 1, because the
+DOS program may have named a handler of its own. kern_mega carries none of
+it: its floor is a 286.
+
+**Cost**: ~100 bytes of `.text` (the handler and the retirement) and 2 of
+`.bss`, resident, on kern_big and kern_emu; 77 bytes of `.ovl`; the re-arm is
+`HIBER.DRV`'s. **Not done: the wheel** - this road asks the ROM for
+three-byte packets and never knocks (§9.9.8). **And not needed: `kbm_isr`'s
+peek of 60h**, which on these machines would read the ROM's latch rather than
+a device - the Model 30's ROM advertises `int 15h AH=4Fh` (86Box, its IBM ROM:
+`[kbm_ivec]` = 54h), so §9.7.2's road is the one it takes.
 
 ### 9.10 Both mouse ISRs run on a stack of THEIR OWN, not the interrupted task's
 
