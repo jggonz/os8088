@@ -136,6 +136,8 @@ own look.
    fixes a latent defect - OSAPI_MEM_SUBSEG can answer another program's
    window or handle descriptor at the same base and limit. Behaviour change,
    so not taken.
+   **TAKEN** (owner-approved, agent `subseg`): -54 `.mega`, SPEC.md 50.3.6;
+   `megaxmove` step 68 red before, green after (pmclaim.md TAKEN 14).
 3. **megados**: W7's "header shrunk in both places" check never runs - make
    it live (0 bytes, or -5)? And pass 2's `mega_parkcap` behind MEGADIAG=1?
 4. **moddisk**: a near door per module (~-600 images for ~+430 packed files).

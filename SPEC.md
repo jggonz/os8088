@@ -106126,6 +106126,16 @@ kernel answers the sum (0x04D1, appended - additive, no `PKG_FMT`; 0x04BD until 
   instead of a new one, so a program spends one LDT entry (two for code) per
   distinct window it asks for - and asking for the CODE pair first makes its
   data half the answer to the same window's data ask.
+- **It never answers a WINDOW or a HANDLE** (kern_mega size pass 3,
+  `subseg`): an existing descriptor that is a `mega_wtab` row (`SEG_WIN`,
+  `SEG_WINL`, `SEG_AT`, bound or not) or a `SEG_HND` handle is passed by even
+  at exactly that base, type and limit, and a fresh descriptor is made
+  instead - the rule `OSAPI_SEG`'s `SEG_SUB` has kept since KERN-MEGA-PLAN
+  14.128 (§50.6.11), and one match (`mega_dfind`) now serves both. Before it
+  this cell could hand a program another program's window or handle: freed
+  by that owner's `SEG_FREE` or end, re-aimed by its `SEG_AIM`, and not
+  rebased with the region by a compaction. The registers are as above; only
+  which descriptor DX names in that one case changed.
 - A selector as long as its PART, and no longer, is what lets the compactor
   move a block over 64KB a part at a time (14.48): a descriptor is moved
   with one piece, so one that runs into the next part ties the two pieces
