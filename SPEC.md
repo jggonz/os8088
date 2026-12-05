@@ -86342,6 +86342,13 @@ has and a refusal is the player's ordinary *"Not enough memory to play it"*.
 No kernel byte moves: the arm is the package's, and the card is told by
 `OSAPI_FSX_CAPS` alone.
 
+**The copy is the cold part's (120.23.1, 2026-12-05).** `vp_mblit`,
+`vp_mrowx`, `vp_mrowc`, `vp_morg`'s and `vp_mdac`'s bodies, the mode choice
+(`vp_mcch`) and the card's line (`vp_mcnote`: `vp_s_mcc16`, `vp_s_mcmx` and the
+three refusals are now `vc_s_*` in the part, copied to `vp_mbuf`) live in
+`apps/video/vcold.asm`; the image holds a stub for each. The behaviour is the
+same, pixel for pixel (`videomcga`).
+
 **kern_mega.** The arm is the SHIPPED build's alone (`VP_MCGA`, off under
 `PKG_MEGA`): the kern_mega arm of `VIDEO.O88` is 64,871 bytes of its
 `APP_MAX_SIZE`'s 65,024 and has no room for these 780, so on kern_mega an MCGA
@@ -221093,7 +221100,8 @@ six vectors.
   read-only code alias under protected mode; its names' table is read
   through it.
 - **Fetched at LAUNCH and kept, MOVABLE** (`vp_cpget`, called by the
-  entry proc beside `vp_bget`'s block decoder): one claim for the
+  entry proc beside `vp_bget`'s block decoder; the SHIPPED build's cold part,
+  120.23.1, shares `vp_cpget` and `vp_cpcall` and is fetched on first need): one claim for the
   instance's life, registered with `vp_smove` in `vp_smtab` as the speaker
   shaper's part is (98.3.15.2) and pinned by `vp_smov` around a bracket the
   same way, on its code alias in protected mode (`OSAPI_MEM_CODESEL`,
@@ -246257,7 +246265,9 @@ the owner set for a depth arm only if one counts the part machinery the
 package would need on top: **the shipped build has 7 bytes of `APP_MAX_SIZE`
 left after the poster and the kern_mega arm 93**, so a second arm would need a
 part (98.3.24.1's shape) in both builds. Not built; the Preview at depth, the
-full-colour bracket and the fix above are what ships.
+full-colour bracket and the fix above are what ships. **(Superseded by
+120.23.1: the shipped build now has a cold part of its own and 678 bytes of
+`APP_MAX_SIZE` free.)**
 
 **Cost, counted (a prediction: no 486 ran it).** A 160 x 96 poster is 15,360
 pixels, 30,720 bytes at 16bpp; a 320 x 240 one is 153,600, about two and a half
@@ -246278,7 +246288,48 @@ always did. Resident kernel bytes: none.
 The package's mega arm has 93 bytes of `APP_MAX_SIZE` left, so the depth
 routines live in the arm's cold part there (see the report): see 120.23.1.
 
-#### 120.23.1 kern_mega's arm
+#### 120.23.1 The cold part, in the shipped build and in kern_mega's arm
+
+**THE SHIPPED PLAYER HAS A COLD PART TOO (2026-12-05).** The MCGA arm
+(39.35.6, ~800 bytes) and the poster at depth (~380) had filled the shipped
+build to **7 bytes** under `APP_MAX_SIZE`, and every test variant of the
+source (`VP_TTEST`, `VP_RDSLOW`, `VP_NOHARM`, `VP_XSPTEST`: the `vidxip*`
+rows' private builds) overflowed it; so the same cold-part machinery the arm
+carries (98.3.24.1) is the shipped build's part 1, **one source**
+(`apps/video/vcold.asm`, assembled without `-DPKG_MEGA`; `VP_CPART` is its
+row, 1 here and 3 in the arm) and one linker (`tools/os88plink.py`, which now
+takes `:A+B` and `:!A` conditions on its `;@data` lines because the two builds
+name different variables). It is **not fetched at launch** - a machine that is
+not an MCGA or a 16bpp VESA desktop never reads it - but the first time one
+is needed, from the package's own file (`op_fetch`, no disk swap): by
+`vp_canp1`'s MCGA arm when it takes the copy, and by `vp_deepq` once the
+display is a 16bpp VESA one. It is movable (`vp_smove`/`vp_smtab`) and pinned
+around a bracket (`vp_smov`) like the arm's. A part that will not come leaves
+the MCGA refusal *"CGA colour: needs a CGA or VGA"* (`vp_cpget` fails at the
+choice, before anything is set) and the poster the one-bit dither.
+
+What moved, and what stayed (`vp_cpcall`'s far call is ~6 us on a 4.77 MHz
+8088 and a band is one call, never one a row - PERFORMANCE.md):
+
+| in the part | why there | in the image |
+|---|---|---|
+| `vp_mblit`, `vp_mrowx`, `vp_mrowc`, `vp_m16` (the band copy into 13h) | per **band**, not per row: the part is entered once a copy | a 8-byte stub (`vp_mblit`), still reached by `vp_blit`'s `jne` |
+| `vp_morg`, `vp_mdac` | once a play | a 16-byte stub each: the `[vp_mcga]` test stays resident, so a machine that is not an MCGA never fetches |
+| `vp_mcch`'s decision and `vp_mcnote` and the five refusal/info lines | once a file is opened | `vp_s_mcpl` (the planes' refusal, which needs no part) and two 8-byte stubs; the part writes its line into `vp_mbuf` (40 bytes, vp_fits's), which `[vp_msg]` names as it names that |
+| `vp_v8deep`, `vp_pdraw` | once a poster; a paint, one far call a ROW of the poster's own picture but one `OSAPI_GFX_BLITD` per row already | `vp_deepq` stays resident (its display test is what keeps the part from being fetched), with `vp_v8deep` and `vp_pdraw` 8-byte stubs |
+
+Measured (`make`, `tools/os88rdiff.py`): the shipped image is **61,728 bytes**
+(was 62,396) with bss 2,621: **675 bytes free** under `APP_MAX_SIZE` (was 7),
+`VIDEO.O88` 49,125 bytes packed (96 512-byte clusters, as before). The part is
+1,073 bytes (997 packed). The hot routines keep their even shifts (three
+never-run pad bytes: after `vp_pdraw`'s stub, `vp_morg`'s and `vp_s_mcpl`'s).
+The kern_mega arm's image is byte-for-byte what it was (62,299 + bss 2,657,
+68 free): its part gains five vector words and nothing else. VIDEOD
+(`VP_DIAG`) keeps neither feature and has no part (`VP_NOCOLD`, the lead's
+stop-gap, kept: the diagnostic build is ~1,100 bytes over the shipped one).
+The test variants' headroom is 600 to 1,200 bytes.
+
+##### The arm's own paragraph (the three routines of the poster at depth)
 
 **The arm has 68 bytes of `APP_MAX_SIZE` left** (it had ~153 before this
 section's hooks in `vp_psize`, `vp_mkpic`, `vp_pposter` and `vp_canwin`

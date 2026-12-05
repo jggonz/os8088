@@ -28,6 +28,11 @@
 ;      VK_PDRAW  vp_pdraw    three routines of apps/video/vcold.asm whose
 ;                            stubs in the image far-call them)
 ; A vector a build does not carry is 0, and its stub is not assembled.
+;
+; THE SHIPPED PLAYER carries the same part as ITS part 1 (VP_CPART in
+; video.asm): vectors VK_V8DEEP, VK_PDRAW and the three MCGA ones, fetched
+; the first time a 16bpp VESA poster or an MCGA's copy needs it - never at
+; launch - and the rest of the table 0 (SPEC.md 120.23.1)
 ; =============================================================================
 VK_SIGVAL   equ 0x4356              ; 'VC'
 VK_SIG      equ 0
@@ -44,4 +49,11 @@ VK_RPREP    equ 6
 VK_DEEPQ    equ 7
 VK_V8DEEP   equ 8
 VK_PDRAW    equ 9
-VK_N        equ 10
+VK_MBLIT    equ 10                  ; THE SHIPPED PLAYER'S part (120.23.1): the
+VK_MORG     equ 11                  ; MCGA's copy of the shadow's band into
+VK_MDAC     equ 12                  ; mode 13h (39.35.6), its origin and its
+                                    ; screen and DAC (vp_mblit, vp_morg,
+                                    ; vp_mdac: assembled where VP_MCGA is)
+VK_MCCH     equ 13                  ; ...and its mode choice and its note:
+VK_MCNOTE   equ 14                  ; the words are the part's (vp_mbuf)
+VK_N        equ 15
