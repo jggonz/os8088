@@ -512,14 +512,18 @@ TOAST_MAX   equ 24
 ; arithmetic on a register KSEG loaded (KERN-MEGA-MEMORY-PLAN MC7.6)
 ; IN DISKOPS.DRV (`.modl`, fifty of the tree's fifty-four sites) the slot and
 ; the segment-register load are a NEAR helper's, ksg_<sreg>_<slot> at the
-; image's end (compress.inc, below its scratch tail): the site is `push ax / mov ax, src /
-; call / pop ax`, eight bytes or so against seventeen, and the helper keeps DI
-; and FLAGS as the inline form does (kern_mega size pass 1). A combination no
-; helper exists for is an undefined label at assembly - add its row there
-; KSG_ROW sreg, slot - one of those helpers: DI = the slot, then the
-; register's tail (compress.inc emits them, below DISKOPS.DRV's scratch tail)
+; image's head (compress.inc): the site is `push ax / mov ax, src / call`,
+; seven bytes or so against seventeen, and the helper keeps DI and FLAGS as
+; the inline form does (kern_mega size pass 1) and gives the site its AX back
+; OFF THE STACK - it reloads AX from the word the site pushed and drops it,
+; `ret 2`, so no site spends a `pop ax` (kern_mega size pass 3). A
+; combination no helper exists for is an undefined label at assembly - add
+; its row there
+; KSG_ROW sreg, slot - one of those helpers' bodies: DI = the slot, then
+; the register's tail (compress.inc emits them, below DISKOPS.DRV's scratch
+; tail, each under its own label written out, where tools/stkbalance.py
+; reads the `STKBALANCE-NET: -1` its `ret 2` owes)
 %macro KSG_ROW 2
-ksg_%1_%2:
     push di
     mov di, %2
     jmp short ksg_%1_MEGA_SEL_K5.go
@@ -531,8 +535,7 @@ ksg_%1_%2:
   %ifnidni %2, ax
     mov ax, %2
   %endif
-    call ksg_ %+ %1 %+ _ %+ %3
-    pop ax
+    call ksg_ %+ %1 %+ _ %+ %3   ; (AX back: the helper's `ret 2`)
  %else
     push ax
     push di
@@ -5467,7 +5470,7 @@ kmain_hic:
     je .rm                      ; modules above 1MB, now that there is a pool,
     call MEGA_SEL_CODE:mega_hiboot ; and its caches (items 82-84, 14.47: the
 .rm:                            ; init tail's, megainit.inc)...
-    call COLD_SEG:kl_boot_x     ; optional keyboard after font promotion
+    COLDCALL kl_boot_x          ; optional keyboard after font promotion
 %ifdef OS88_SHORTCUTS
     call stik_boot              ; ...the Sticky Apps, bound in the mode they
                                 ; run in (KERN-MEGA-PLAN 14.78; drv_notice_x
@@ -5746,16 +5749,10 @@ osapi_img_name:                 ; (the door's RCS kind's far body: DS = KDATA)
 .hi:
     cmp byte [mega_on], 0
     je .no
-    push ax
     call MEGA_SEL_CODE:mega_imgnf   ; SI = the row's segment word, AL = 0/1
-    jc .hino
-    pop cx                      ; (the caller's AX, spent)
-    cmp al, 0
-    je .drv
-    jmp short .mod
-.hino:
-    pop ax
-    jmp short .no
+    jc .no                      ; (CF = 1: AX kept - mega_imgnf's, so no
+    cmp al, 0                   ; bank here; AL = 1 falls into .mod: kern_mega
+    je .drv                     ; size pass 3, -7)
 %endif
 .mod:                           ; SI is the row's segment word either way, and
     mov ch, 1                   ; the name's pointer is the word after it in a
@@ -5817,8 +5814,9 @@ osapi_xmem_walkc:
     cmp byte [mega_on], 0
     je osapi_xmem_selc.no
     call MEGA_SEL_CODE:mega_xmwalkf ; (`.mega`: KERN-MEGA-SEGMENTS-PLAN)
-    retf                        ; (its own retf, os88ovlchk's proof of a far
-section .text                   ; body: the refusal is a jump)
+    retf                        ; (a call, not a far tail jump: this body has
+section .text                   ; no retf of its own to prove it far to
+                                ; os88ovlchk - its refusal is selc's)
 %elifndef KERN_BIG
 osapi_xmem_walk equ xm_copy     ; kern_small: no extended memory, and its
                                 ; xm_copy is AX = 1, CF = 1 with every other

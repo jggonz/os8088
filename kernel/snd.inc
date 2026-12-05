@@ -1244,8 +1244,8 @@ snd_ringhif:
     pop es
     call mx_rel                 ; AX = its KB from the pool's base
     jc .no
-    mov si, mx_tab
-.l:
+    mov si, mx_tab_end - MX_BLKSZ ; (from the end: one live block starts
+.l:                             ; there, so the order is free)
     cmp word [es:si+MX_KB], 0
     je .n
     cmp [es:si+MX_OFF], ax
@@ -1257,9 +1257,8 @@ snd_ringhif:
     jmp short .no               ; the compare, past .r's inversion: kern_mega
                                 ; size pass 3)
 .n:
-    add si, MX_BLKSZ
-    cmp si, mx_tab_end
-    jb .l
+    sub si, MX_BLKSZ
+    jnz .l
 .no:
     clc                         ; (refused: inverted at .r)
 .r:

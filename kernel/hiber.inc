@@ -1650,7 +1650,7 @@ hbm_root:
 ; -----------------------------------------------------------------------------
 %ifdef KERN_MEGA
 ; hbm_pses_x - ES = a window at the PHYSICAL paragraph CX: the kernel's
-; MEGA_SEL_XA re-aimed (mega_xdesc), since MC7.4 leaves no selector equal to
+; MEGA_SEL_XA re-aimed (mega_xdescf), since MC7.4 leaves no selector equal to
 ; a conventional paragraph. hbm_psum's, a line at a time - the hibernate's
 ; and the resume's sum, never a hot path. Every register but ES kept
 hbm_pses_x:
@@ -2404,10 +2404,10 @@ hbm_sweep:
     call hbg_cgo                ; BX = the row
     dw drv_row_x
     cmp word [bx+DRVR_SEG], 0
-    je .next
+    je .tonext                  ; (.next through the jump below: short)
 %ifdef VID_EXT
     cmp bx, vesa_row            ; THE DISPLAY'S RENDERER STAYS (SPEC.md 120.4):
-    je .next                    ; a suspend that took it would leave every
+    je .tonext                  ; a suspend that took it would leave every
                                 ; drawing body calling nothing. A hibernate
                                 ; never reaches here with it - hb_ok refuses
                                 ; while VID_VESA is the kind
@@ -2446,7 +2446,7 @@ hbm_sweep:
     shl ch, cl
     test [cs:hbm_spm], ch
     pop cx                      ; ...which does not touch the ZF `test` set
-    jz .next
+    jz .tonext
 .take:
 %ifdef HBM_KEEPS
     ; --- A DRIVER THAT SAYS IT CAN SLEEP STAYS (SPEC.md 51.2.5) -------------
@@ -2481,8 +2481,9 @@ hbm_sweep:
     mov ax, 1
     shl ax, cl
     CSDO or [CSEG hbm_kept], ax
-    jmp short .next
-.gone:
+.tonext:                        ; (the three skips above come through here:
+    jmp short .next             ; .next is past a short jump's reach from
+.gone:                          ; them - kern_mega size pass 3)
 %endif
     mov ax, 1
     shl ax, cl
@@ -4318,21 +4319,20 @@ hbm_xplan:
     jz .skip                    ; a free entry
     mov bx, [si+MX_OFF]         ; BX = where it starts, KB from the pool
     push si
-    mov si, mx_tab              ; --- a HEAD? nothing ends where it starts --
-.hd:
-    mov cx, [si+MX_KB]
-    jcxz .hn
-    add cx, [si+MX_OFF]
-    cmp cx, bx
+    mov si, mx_tab_end - MX_BLKSZ ; --- a HEAD? nothing ends where it starts
+.hd:                            ; (both inner walks run DOWN to SI = 0,
+    mov cx, [si+MX_KB]          ; mx_tab less one entry: each asks whether
+    jcxz .hn                    ; a block exists, so the order is free.
+    add cx, [si+MX_OFF]         ; The outer walk keeps the table's order,
+    cmp cx, bx                  ; which is the image's)
     je .tail                    ; ...another block's run carries this one
 .hn:
-    add si, MX_BLKSZ
-    cmp si, mx_tab_end
-    jb .hd
+    sub si, MX_BLKSZ
+    jnz .hd
 .grow:                          ; --- ...then every block that starts where
     mov dx, bx                  ; the run so far ends, until none does
     add dx, ax
-    mov si, mx_tab
+    mov si, mx_tab_end - MX_BLKSZ
 .gl:
     cmp word [si+MX_KB], 0
     je .gn
@@ -4341,9 +4341,8 @@ hbm_xplan:
     add ax, [si+MX_KB]
     jmp short .grow
 .gn:
-    add si, MX_BLKSZ
-    cmp si, mx_tab_end
-    jb .gl
+    sub si, MX_BLKSZ
+    jnz .gl
     pop si
     pop ds
     mov dx, ax                  ; the run: AX KB from BX KB
