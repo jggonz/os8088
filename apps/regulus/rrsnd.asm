@@ -189,8 +189,10 @@ sn_service:
     jne .spk
     call fm_fx
     call mus_tick
+    mov byte [sn_wrote], 0          ; (fm_fx's chatter rule reads it)
     cmp word [sn_bp], sn_buf        ; ONE batch, or none
     je .sleep
+    inc byte [sn_wrote]
     call sn_flush
     jmp short .sleep
 .spk:
@@ -457,6 +459,7 @@ sn_fx:
     jb .x
     mov [fx_prio + bx], al
     mov byte [fx_cnt + bx], 1       ; its first step on this tick
+    mov byte [fx_flag + bx], FXF_FIRST
     mov ax, [si + 4]
     shl bx, 1
     mov [fx_ptr + bx], ax
@@ -482,7 +485,18 @@ sn_fx:
 
 ; =============================================================================
 ; the FM chip's effect channels: a step is ticks, n, then n {code, value}
+;
+; THE CHATTER RULE (REGULUS-SPEC 14.3): a ONE-TICK step that is neither its
+; effect's first nor its last is POSTPONED when the last service sent a batch:
+; its writes go out on the next tick, in front of the step due then, in the
+; same batch. A glide's run of one-tick steps is heard at every other step and
+; costs half the batches - and a batch is ~3,200 cycles of the driver's before
+; its first pair. The steps hold only what changed, so a step is never DROPPED:
+; its registers are still written, a tick late. tools/rrsong.py's Player does
+; the same.
 ; =============================================================================
+FXF_FIRST   equ 1                   ; fx_flag: the effect's first step is next
+FXF_CHAIN   equ 2                   ; ...a postponed step, and the one after
 fm_fx:
     cmp word [fx_prio], 0           ; (no effect sounding: two compares)
     jne .go
@@ -502,21 +516,46 @@ fm_fx:
     mov si, [fx_ptr + bx]
     lea bx, [bx + FX_CH0 * 2]       ; BX = the channel, x2 ...
     shr bx, 1                       ; ...and x1
+.step:
     lodsb                           ; the step's ticks; 0 ends it
     or al, al
     jz .end
-    xchg bx, dx
-    mov [fx_cnt + bx], al
-    xchg bx, dx
+    mov ah, al
     lodsb
     mov cl, al
-    xor ch, ch
-    jcxz .st
+    xor ch, ch                      ; CX = its pairs
+    mov di, dx                      ; DI = the group
+    cmp ah, 1                       ; one tick, not the first, not a chain's,
+    jne .do                         ; the last service wrote, and a step
+    test byte [fx_flag + di], FXF_FIRST | FXF_CHAIN  ; follows: postponed
+    jnz .do
+    cmp byte [sn_wrote], 0
+    je .do
+    push si
+    add si, cx
+    add si, cx
+    cmp byte [si], 0                ; (the next step's ticks)
+    pop si
+    je .do
+    or byte [fx_flag + di], FXF_CHAIN
+    mov byte [fx_cnt + di], 1
+    dec si
+    dec si                          ; the step stays the next one
+    jmp short .st
+.do:
+    mov [fx_cnt + di], ah
+    mov al, [fx_flag + di]
+    mov byte [fx_flag + di], 0
+    mov [sn_chn], al
+    jcxz .w0
 .w:
     lodsw                           ; AL = the code, AH = the value
     xchg al, ah
     call fm_wr
     loop .w
+.w0:
+    test byte [sn_chn], FXF_CHAIN   ; a postponed step: the one due now
+    jnz .step                       ; follows it in this batch
 .st:
     mov bx, dx
     shl bx, 1
@@ -1040,4 +1079,7 @@ SNV fx_prio, NGROUP                 ; ...and the effect's priority, 0 idle
 SNV sp_ptr, 2                       ; the speaker's effect, likewise
 SNV sp_cnt, 1
 SNV sp_prio, 1
+SNV fx_flag, NGROUP                 ; per group: FXF_*
+SNV sn_chn, 1
+SNV sn_wrote, 1                     ; the last service sent a batch
     RR_MODULE_END SNB

@@ -1906,9 +1906,13 @@ def _abi():
 
 def from_ring(seg):
     """FLT's input ring (REGULUS-SPEC 12, RRST_REC) out of a dump of the
-    STATE segment -> (player, enemy, seed, inputs, full). The fight it
-    recorded is new_state(SHIP_NAMES[player], SHIP_NAMES[enemy], seed) and
-    those inputs, one a tick."""
+    STATE segment -> (player, enemy, seed, inputs, full, start). The ring
+    holds one SEGMENT of a fight (REGULUS-SPEC 15.4): from the fight's start,
+    whose state is new_state(SHIP_NAMES[player], SHIP_NAMES[enemy], seed),
+    or - RRSRF_MID, after the ring filled - from the 256th tick RRSR_T0,
+    whose state FLT copied to RRST_RSTART; `start` is None for the first
+    kind and that block (a Rec) for the second. Then the inputs, one a
+    tick."""
     K = _abi()
     r = K['RRST_REC']
     n, flags, pl, en, seed, ticks = struct.unpack_from('<HBBBxHH', seg, r)
@@ -1919,13 +1923,18 @@ def from_ring(seg):
         ins += [inp] * hold
         p += 3
     assert len(ins) == ticks, (len(ins), ticks)
-    return pl, en, seed, ins, bool(flags & K['RRSRF_FULL'])
+    start = None
+    if flags & K['RRSRF_MID']:
+        rs = K['RRST_RSTART']
+        start = unpack_into(Rec(STATE), STATE, seg[rs:rs + STATE_SIZE])
+    return pl, en, seed, ins, bool(flags & K['RRSRF_FULL']), start
 
 
 def ring_to_rrc(seg, out=None):
     """A guest flight's ring -> an .RRC recording and the final state."""
-    pl, en, seed, ins, full = from_ring(seg)
-    st0 = new_state(SHIP_NAMES[pl], SHIP_NAMES[en], seed)
+    pl, en, seed, ins, full, st0 = from_ring(seg)
+    if st0 is None:
+        st0 = new_state(SHIP_NAMES[pl], SHIP_NAMES[en], seed)
     data, fin = record(st0, ins, pl << 8 | en)
     if out:
         with open(out, 'wb') as f:

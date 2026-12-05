@@ -33,8 +33,8 @@ section 12) and Regulus-16's values. The recording's file is tools/rrsim.py's .R
 
 The modules so far: `rrvid.asm` (VID, slot V), `rr3d.asm` (R3D, slot W2:
 section 11), `rrflt.asm` (FLT, slot W1: section 12), `rrsnd.asm` (SND, slot
-S: section 14), `rrshl.asm` (SHL, slot M1: section 15) and one throwaway, `rrstub.asm` (a stub in slot X1), deleted
-when DBG lands.
+S: section 14), `rrshl.asm` (SHL, slot M1: section 15) and `rrdbg.asm` (DBG,
+slot X1: section 16), which is loaded only when it is asked for.
 
 ## 2. Memory: slots and budgets
 
@@ -151,7 +151,7 @@ whichever module occupies the slot answers them.
 | W2 | `RRV_W2_DRAW` 4 | - | COMPOSE and its dirty list written |
 | M1 | `RRV_M_TICK` 4, `RRV_M_FRAME` 5 | as W1's | a menu or map |
 | S | `RRV_S_SERVICE` 4 | AX = sound ticks since its last call | AX = owed ticks it may sleep through (section 14.2) |
-| X1, X2 | `RRV_X1_TAP`, `RRV_X2_TAP` 4 | AX = an `RRT_*` | - |
+| X1, X2 | `RRV_X1_TAP`, `RRV_X2_TAP` 4 | AL = an `RRT_*`, AH = the stage (section 9) | - |
 
 Every verb the frame loop calls also receives **DX = the tick counter (low
 word) and CX = the frame counter (low word)**.
@@ -240,6 +240,18 @@ flags.** A service never calls a module.
 | 14 | `RRSV_SNDWAKE` | BL = an `RRSEG_*` (0FFh none), DI = an offset | slot S's wake word (section 14.2) |
 | 15 | `RRSV_KEY` | - | AX = the oldest key queued for the mode module (int 16h's AX), 0 none (section 15.1) |
 | 16 | `RRSV_SETINP` | BX = an input word | every later TICK stage of this tick receives it (the demo, 15.3) |
+| 17 | `RRSV_INFO` | - | AX = the offset of the spine's INFO record (`RRI_*`, below) in its data segment (`RRC_SDS`). No kernel call |
+
+The INFO record is what the spine learnt at the door and what it keeps for
+the debugger, read in place (`RRI_SIZE` 12 bytes):
+
+| offset | field |
+|---|---|
+| 0 `RRI_FREE`, 2 `RRI_LARGE` | dw the heap's total free and its largest claim, paragraphs (`OSAPI_MEM_P` `MEMP_AVAIL` at the door; 0 if refused). The game claims nothing after launch, so they hold for the bracket |
+| 4 `RRI_KIND` | db the `VID_*` kind `OSAPI_FSX_CAPS` answered |
+| 5 `RRI_SND`, 6 `RRI_FM` | db `rr_sndf` (`RRSNI_*` less `SPKMUS`) and the chip, as `RRSV_SNDINFO` |
+| 7 | db 0 |
+| 8 `RRI_TDBG` | dd PIT counts spent inside X1's tap verb, added by the spine after every call; X1 clears it when it reads it (section 9) |
 
 Files resolve in the folder the game was started from. Files and the tone
 are refused inside a real-mode bracket on kern_mega (section 6), except that
@@ -299,8 +311,10 @@ section 15's five (`RRMO_*` in `rrabi.inc`); between any two stages SND's
 The BIOS key ring: in a mode with `RRMF_KEYS` (all five) and slot M1
 occupied, the spine DRAINS it every frame into a queue of 8 for
 `RRSV_KEY` (the rest dropped), Esc included - what a key does is the mode
-module's. Otherwise it carries the spine's two keys: **Esc** leaves, **M**
-loads or unloads slot X1's stub. The HELD keys are sampled once a FRAME with
+module's. Otherwise it carries the spine's one key: **Esc** leaves. **F10**
+is the spine's in EVERY mode and is never queued: it loads DBG into slot X1,
+or unloads it and sets the video mode afresh (`rr_video`), so VID's cockpit
+and its caches and SHL's screen start true again (section 16). The HELD keys are sampled once a FRAME with
 `OSAPI_KEY_MAP` into the input word every `TICK` of that frame receives
 (section 12.1): a frame's catch-up ticks run back to back, so a sample each
 would read the same keys and cost a kernel call apiece.
@@ -325,7 +339,8 @@ and what is not yet verified:
   mode's row is written to: every row names VID, FLT, R3D, SHL and SND, the
   door's mode (the title) loads all five into slots the launch claim already
   holds (186KB, unchanged), and no mode change reads the disk. On kern_big, and in kern_mega's protected-mode
-  bracket, a load inside the bracket works and is what the M key exercises.
+  bracket, a load inside the bracket works and is what F10 does (DBG,
+  section 16).
 - **The route to loads inside a real-mode bracket** (not built): the module
   cache of the overall plan's 4.3 filled at the door, expanded by a decoder
   the spine carries as source (`kernel/lz.inc`), so a load is no kernel call
@@ -489,9 +504,30 @@ window with no symbol map.
 | 62 `RRDB_TRACE` | dw |
 
 **Taps.** While slot X1 or X2 is occupied the loop calls their tap verb with
-AX = `RRT_TICK_IN` 0, `RRT_TICK_OUT` 1, `RRT_STAGE` + i (2..) after the i'th
-frame stage, `RRT_FRAME_END` 15. With both empty a tap is a test and a
-not-taken branch.
+AL = `RRT_TICK_IN` 0, `RRT_TICK_OUT` 1, `RRT_STAGE` + i (2..) after the i'th
+frame stage, `RRT_FRAME_END` 15, and AH = the stage just run, `slot << 4 |
+verb`, after a stage (0 for the other taps). With both empty a tap is a test
+and a not-taken branch.
+
+**The clock.** While X1 is occupied the spine TIMES the loop for it. The rate
+hook counts its periods into a word of its own, and `rr_clock` makes a 32-bit
+count of PIT counts (838 ns; four 4.77 MHz cycles) out of that word and
+channel 0, which the bracket's `FSXF_RATE` runs in mode 2 at `RR_RATE_DIV`:
+`periods * 32768 + (32768 - count)`, read the way `apps/os88pit.inc` reads
+its pair (the word before and after the latch, and the PIC's IRR for a reload
+not yet counted). `os88pit.inc`'s `pit_now` itself is wrong inside an
+`FSXF_RATE` bracket (its own header says so). X1's tap verb then receives,
+besides AX and DX, **SI = the low and DI = the high word of the counts since
+the previous X1 tap RETURNED, less the sound service's**, and **CX = the
+sound service's counts** in that interval (`rr_sndpt` is timed around its
+call). So the debugger's own time is in no stage: the spine adds it to
+`RRI_TDBG`. A tap's interval is the stage it follows (`RRT_STAGE` + i), the
+simulation tick (`RRT_TICK_OUT`), or the spine: the mailbox, the requests,
+the wait for a rate period and the key sample (`RRT_TICK_IN`,
+`RRT_FRAME_END`). The interval before X1's first tap is meaningless.
+With X1 empty none of this runs. With it home, the two reads around a tap are
+in `RRI_TDBG` with the rest of DBG's cost, and one of the two around a sound
+service is in `SND`'s figure.
 
 **The mailbox.** The host writes the arguments, then a non-zero `RRMB_CMD`.
 The guest runs it at the frame's end, writes the results, zeroes `RRMB_CMD`
@@ -499,12 +535,13 @@ and increments `RRMB_SEQ`; the host waits for `RRMB_SEQ` to change, on the
 guest's tick counter. It answers inside the bracket only. Commands below
 `RRMB_DBG0` (16) are the spine's: `RRMB_PING` 1 (RES0 = ARG0 + 1, RES1 =
 ticks), `RRMB_QUIT` 2, `RRMB_LOAD` 3 (ARG0 = a module id; RES0 = 0 or an
-`RRE_*`), `RRMB_UNLOAD` 4 (ARG0 = a slot), `RRMB_MODE` 5, `RRMB_HOST` 6 (ARG0
+`RRE_*`), `RRMB_UNLOAD` 4 (ARG0 = a slot; slot X1 is unloaded as F10 does,
+the video set afresh), `RRMB_MODE` 5, `RRMB_HOST` 6 (ARG0
 = 1: the host drives the simulation - `RRDF_HOST` is set and the loop runs no
 tick off the clock; 0: the clock again) and `RRMB_STEP` 7 (ARG0 = an input
 word, ARG1 = n: n ticks with that input, now; RES1 = ticks). The rest are
-DBG's to answer at its own tap; with X1 empty they answer `RRMB_NONE`
-(FFFFh).
+DBG's to answer at its own tap (section 16.3); with X1 empty they answer
+`RRMB_NONE` (FFFFh).
 
 `tools/rrprobe.py` is the host side: `Probe(m).block()`, `.text()`,
 `.wait_ticks(n)`, `.command("ping", 41)`, and the same from a shell.
@@ -836,7 +873,10 @@ real-mode bracket on kern_mega needs no file read to draw them (6.3).
 
 Each instrument has a 32-byte cache: its RAW key (the values it reads), its
 DISPLAY key (a bar's length in pixels, a field's characters, a dot's place
-and shape) and its card row. `RRV_V_HUD`:
+and shape) and its card row. `RRV_V_HUD` draws nothing at all while slot X1 is occupied
+(`RRDF_DBG`): the debugger's overlay owns the console then (section 16), and
+unloading it sets the mode afresh, so the art and every cache start true.
+Otherwise:
 
 1. compares the block with the copy the last pass took. Unchanged, the
    frame rate unchanged, and every instrument checked since the copy last
@@ -926,6 +966,15 @@ twice: a note is a key-off, its A0h if it moved and its B0h; a slurred note
 (`~`) is its B0h alone. On the speaker a tone is asked for only when the note
 changes, with its duration, so the kernel ends it (no "off" call).
 
+**The chatter rule** (FM): an effect's ONE-TICK step that is neither its first
+nor its last is POSTPONED when the last service sent a batch - its registers
+go out on the next tick, in front of the step due then, in one batch. A
+glide's run of one-tick steps (the beams' slides, the bolts' chirp) is then
+heard at every other step, 55 ms apart instead of 27, and costs half its
+batches; nothing is dropped, because a step holds only the registers that
+changed. `tools/rrsong.py`'s `Player` applies the same rule, so `rrsong.py
+wav` renders what the chip plays.
+
 ### 14.4 The control block
 
 `RRSNC_SIZE` (14) bytes right after SND's context block - at
@@ -984,6 +1033,26 @@ driver's delays: a delay sized to the CPU (an XT's `in` is ~6 us, not 1)
 is the change that would bring the songs under it. Until then the songs are
 arranged to the price (`combat.rrs` slurs its octaves and keeps its second
 pad for the break) and effects in a heavy exchange cost what they cost.
+
+**The chatter rule, measured** (DBG's totals, 16.3: the service point timed
+by the PIT, over a whole fight - fighter v gunship, seed 7, Space and X held
+from the first tick, 1,070 ticks to the player's death, the Hercules 5150
+twin with its AdLib, `os8088_5150_herc_sb_gla`, DBG loaded):
+
+| | before | after |
+|---|---|---|
+| services | 700 | 722 |
+| OPLW batches | 673 | 568 (-16%) |
+| register pairs | 2,262 | 2,204 |
+| effects started | 137 | 133 |
+| the service point's share of the machine | 6.52% | 6.38% |
+
+The host model (rrsim's events of the same fight through `Player`) predicted
+729 -> 576 batches. The batches it saved were worth ~3,600 cycles each, as
+the fit above says; but **the batches are not where most of the service
+point's time goes in a fight**: fitting this run, a service costs some 6,800
+cycles before its batch, four times the ~1,800 the table above was built on.
+That is the next thing to look at, on the cycle counter.
 
 ### 14.7 kern_mega
 
@@ -1079,8 +1148,10 @@ door), in the folder the game was started from, in `tools/rrsim.py`'s .RRC
 format: the head, the segment's start state, the ring's records cut at
 every 256th tick with a checkpoint after each, the final CRC. The final CRC
 is the block's own when every checkpoint is in; in `FLIGHT` a save with one
-still being worked out (18 ticks) waits a frame; a full ring, or `RESULT`,
-writes up to the last checkpoint and takes its CRC as the final one. The file
+still being worked out (18 ticks) waits a frame; a FULL ring (whatever the
+mode: its recording has stopped while the simulation runs on, so the block
+is past its last record), or `RESULT`, writes up to the last checkpoint and
+takes its CRC as the final one. The file
 is built in SHL's bss (at most ~4.3KB) and written by one `RRSV_FWRITE`
 (SPEC.md 53.7: a UI-task write inside the bracket). Inside a real-mode
 bracket on kern_mega the write is the spine's to make at the exit (5.2). The
@@ -1089,8 +1160,15 @@ SAVED nn, SAVED AT EXIT nn, NOTHING TO SAVE, NO FREE NAME or SAVE FAILED Enn.
 
 Checked: a save mid-fight and one from the result, on the Hercules, CGA and
 VGA twins under MartyPC, read off the guest's B: (`tools/os88flush.py`) and
-replayed by `rrsim.py play` to the guest's own block CRC. Not yet run: the
-ring filling (a fight of more than 1,024 input changes), and kern_mega.
+replayed by `rrsim.py play` to the guest's own block CRC; and the ring
+FILLING (DBG's input fuzz, 16.3: a new input every tick), a save while it is
+full, the fresh segment at the next 256th tick, and a save from that segment,
+each replayed by `rrsim.py play` (section 16.4 has the run). Not yet run:
+kern_mega.
+
+A segment that starts mid-fight (`RRSRF_MID`) is replayed from
+`RRST_RSTART`, not from `new_state`: `rrsim.py ring DUMP` reads the flag and
+takes the start state from the dump, as a save does.
 
 ### 15.5 The NOTE
 
@@ -1107,3 +1185,71 @@ SHL's packet (four multiplies), R3D's draw of one ship and VID's present;
 the screens are drawn at a mode change (the clear round the view is ~16KB of
 card on CGA, ~30KB on Hercules) and otherwise a few cells at a time. Not
 measured on the cycle counter yet.
+
+## 16. The debugger (DBG, slot X1)
+
+`apps/regulus/rrdbg.asm`. **It is never resident in play**: nothing loads it
+but **F10** (any mode, section 6.2) and the host's `RRMB_LOAD` `RRM_DBG`, and
+F10 again (or `RRMB_UNLOAD` 5) takes it out. Absent, it costs the frame loop
+nothing but the taps' not-taken branches it always cost. Loading it reads its
+part from the disk inside the bracket, which kern_big and a protected-mode
+bracket allow; a real-mode bracket on kern_mega refuses (`RRE_READ`, 6.3)
+until the module cache exists.
+
+### 16.1 The overlay
+
+A band of 40 x 7 cells of the kernel's 8x8 glyphs (`RRSV_GLYPHS` at INIT,
+which is legal inside a bracket: SPEC.md 53.7), white on black, opaque, at
+the BOTTOM of the screen and centred across it: on CGA it is the whole
+console under the view (rows 144..199), on Hercules a 320-pixel band in the
+console's lower half (rows 292..347). It is drawn straight onto the card at
+`RRT_FRAME_END`, when every stage of the frame is done, never inside the
+view, so R3D's and VID's dirty lists are untouched. While it is up VID's HUD
+draws nothing (13.3). It is refreshed once a WINDOW - 36 ticks (about a
+second) or 64 frames, whichever comes first - and only cells whose
+character changed are drawn; in a mode with no HUD (title, setup, result:
+SHL draws round the view there) and after a mode or geometry change the
+whole band is drawn again. VID's planar stub is taken as 1bpp, one bank.
+
+| row | shows |
+|---|---|
+| 0 | the adapter and screen (`HERC 720X348`), the sound backend (`FM`, `SPK`), the heap's free KB at the door (`RRI_FREE`), the last `RRE_*` |
+| 1 | the mode, the tick counter, frames a second (tenths) and ticks a frame over the window |
+| 2, 3 | THE STAGES, in thousands of 4.77 MHz cycles a frame (PIT counts x 4), over the window: `SIM` (every tick of the frame), each FRAME stage by name (`W1F`, `W2D`, `V.P`, `M1F`, `V.H`: slot and verb), `SND` (the service point), `SPN` (the spine, the requests and the WAIT for a rate period: a machine with time to spare shows it here) |
+| 4 | the last checkpoint: `CRC` and the tick it is of, the checkpoints so far, the boundary crossings of the last frame, and DBG's own share of the window (`RRI_TDBG`) |
+| 5 | the black box (12.3): records used of 1,024, ticks recorded, `T0`, checkpoints in the segment, `F` full and `M` a mid-fight segment |
+| 6 | the slots: each occupant's image + bss in KB (`-` empty) |
+
+### 16.2 What it reads
+
+The debug block through `RRC_SDS` (`RR_DBG_OFF`), the INFO record
+(`RRSV_INFO`), STATE's checkpoint and ring words, each loaded slot's header
+(`RRH_IMAGE` + `RRH_BSS` through `RRDB_SLOTSEG`), and its own geometry
+record. It writes the card's band and nothing another module reads, except
+the input word when the host fuzzes (16.3).
+
+### 16.3 Its mailbox commands (`RRMB_DBG0` on)
+
+| n | command | in | out |
+|---|---|---|---|
+| 16 | `RRMB_DBG_INFO` | - | RES0 = DBG's version word, RES1 = fuzzed ticks still to come |
+| 17 | `RRMB_DBG_FUZZ` | ARG0 = a seed, ARG1 = ticks | for the next ARG1 ticks every tick's input is `(lcg >> 8) & 0Fh` - the four steering bits - of the spine's LCG (25173, 13849) from ARG0, given with `RRSV_SETINP` at `RRT_TICK_IN`. It is how the ring is filled on purpose: a new record nearly every tick |
+
+Any other number answers `RRMB_NONE`.
+
+**The totals**, for a host that wants more than one window: DBG's bss starts
+at its image's end (`RRH_IMAGE`, through `RRDB_SLOTSEG[X1]`) with dd
+counters that only grow - the eight accumulators of row 2 and 3 in their
+order (`SIM`, five stages, `SND`, `SPN`), then DBG's own counts, frames and
+ticks - summed over every whole window since the load. Two reads of them a
+minute apart are that minute measured.
+
+### 16.4 Measured
+
+On the 5150 twins under MartyPC, in flight (a fresh fight, Space held; the
+overlay as photographed is in this wave's report): Hercules 12.2 frames a
+second with `W2D` 265.7, `V.P` 35.8 and `SIM` 26.2 thousand cycles a frame
+and DBG 7% of the machine; CGA 17.5 frames a second, `W2D` 171.0, `V.P`
+24.7, DBG 9%. Over a whole heavy fight on the Hercules twin (14.6) DBG took
+11.3% of the machine: its taps (about nine a frame at 25 frames a second)
+and the once-a-second refresh. The stages it shows exclude all of it.

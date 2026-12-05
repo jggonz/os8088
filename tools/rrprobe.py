@@ -14,7 +14,8 @@ As a library, over a Marty you already hold (tools/os88ui.py's `ui.m`):
     b = p.block()                       # a dict: ticks, frames, slots, ...
     p.wait_ticks(36)                    # the GUEST's own tick counter
     r = p.command("ping", 41)           # mailbox: write, wait for RRMB_SEQ
-    p.command("load", rrprobe.K["RRM_TX1"]); p.command("unload", 5)
+    p.command("load", rrprobe.K["RRM_DBG"]); p.command("unload", 5)
+    p.command("fuzz", 0x1234, 2000)     # DBG's (REGULUS-SPEC 16.3)
 
 From a shell, against a free instance (`os88marty.py launch` prints its addr;
 an instance takes ONE client at a time, docs/MARTYPC-DEBUG.md):
@@ -22,7 +23,7 @@ an instance takes ONE client at a time, docs/MARTYPC-DEBUG.md):
     python3 tools/rrprobe.py 127.0.0.1:9001              # print the block
     python3 tools/rrprobe.py 127.0.0.1:9001 watch 3      # ...three times
     python3 tools/rrprobe.py 127.0.0.1:9001 ping 41
-    python3 tools/rrprobe.py 127.0.0.1:9001 load 0x71
+    python3 tools/rrprobe.py 127.0.0.1:9001 load 6       # DBG, as F10 does
     python3 tools/rrprobe.py 127.0.0.1:9001 unload 5
     python3 tools/rrprobe.py 127.0.0.1:9001 quit
 
@@ -63,7 +64,9 @@ SLOTS = ("V", "W1", "W2", "M1", "S", "X1", "X2")
 SEGS = ("STATE", "SCENE", "COMPOSE", "TABLES", "MODELS")
 CMDS = {"ping": K["RRMB_PING"], "quit": K["RRMB_QUIT"], "load": K["RRMB_LOAD"],
         "unload": K["RRMB_UNLOAD"], "mode": K["RRMB_MODE"],
-        "dbg": K["RRMB_DBG0"]}
+        "host": K["RRMB_HOST"], "step": K["RRMB_STEP"],
+        "dbg": K["RRMB_DBG0"], "dbginfo": K["RRMB_DBG_INFO"],
+        "fuzz": K["RRMB_DBG_FUZZ"]}
 
 
 class ProbeError(Exception):

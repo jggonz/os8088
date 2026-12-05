@@ -23686,7 +23686,7 @@ wireballtest: wireballdisk $(IMG)
 #> [Applications] regulus :: REGULUS.O88, Regulus Run's spine and modules, with the module budget table (docs/REGULUS-SPEC.md)
 #> [Applications] regulusdisk :: its own floppies, regulus{,720,120,360}.img
 .PHONY: regulus regulusdisk
-RRMODS := rrvid rr3d rrstub rrflt rrsnd rrshl
+RRMODS := rrvid rr3d rrdbg rrflt rrsnd rrshl
 RRMODBINS := $(RRMODS:%=$(BUILD)/%.bin)
 # R3D's tables and models are GENERATED into $(RRGEN) (never committed):
 # tools/rrtables.py and tools/rrmodel.py are normative and the module copies

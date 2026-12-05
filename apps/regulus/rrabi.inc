@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 1           ; the spine refuses a module built with another
+RR_ABI          equ 2           ; the spine refuses a module built with another
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -35,7 +35,6 @@ RRM_GAL         equ 9           ; slot M1  (Phase 3)
 RRM_STN         equ 10          ; slot M1  (Phase 4)
 RRM_OUT         equ 11          ; slot M1  (Phase 4)
 RRM_MIS         equ 12          ; slot M1  (Phase 5)
-RRM_TX1         equ 0x71        ; slot X1  Wave 0's throwaway load/unload stub
 
 ; --- slots: where a module is loaded, one occupant each ----------------------
 ; A slot is a fixed region of the launch claim (an OP_ZERO part of the spine's
@@ -224,8 +223,13 @@ RRV_W1_FRAME    equ 5           ; W1: write the SCENE packet
 RRV_W2_DRAW     equ 4           ; W2: SCENE -> COMPOSE and its dirty list
 RRV_S_SERVICE   equ 4           ; S: AX = sound ticks since the last call
                                 ;    -> AX = owed ticks it may sleep through
-RRV_X1_TAP      equ 4           ; X1: AX = the tap (RRT_*)
-RRV_X2_TAP      equ 4           ; X2: AX = the tap (RRT_*)
+RRV_X1_TAP      equ 4           ; X1: AL = the tap (RRT_*), AH = the stage
+                                ;    (slot << 4 | verb) after a stage, else
+                                ;    0; SI = low, DI = high word of the PIT
+                                ;    counts since X1's previous tap returned,
+                                ;    less the sound service's; CX = the sound
+                                ;    service's counts (REGULUS-SPEC 9)
+RRV_X2_TAP      equ 4           ; X2: AL = the tap, AH = the stage
 RRV_M_TICK      equ 4           ; M1: one tick of a menu or map. AX = input
 RRV_M_FRAME     equ 5           ; M1: draw
 
@@ -350,7 +354,17 @@ RRSV_KEY        equ 15          ; -> AX = the key the frame took from the BIOS
                                 ;   Only in a mode with RRMF_KEYS (and M1 home)
 RRSV_SETINP     equ 16          ; BX = the input word every later TICK stage of
                                 ;   this tick receives (a recording's, played)
-RRSV_COUNT      equ 17
+RRSV_INFO       equ 17          ; -> AX = the offset of the spine's INFO
+                                ;   record (RRI_*) in its segment (RRC_SDS)
+RRSV_COUNT      equ 18
+RRI_FREE        equ 0           ; dw the heap's free paragraphs, at the door
+RRI_LARGE       equ 2           ; dw ...and its largest claim
+RRI_KIND        equ 4           ; db the VID_* kind
+RRI_SND         equ 5           ; db RRSNI_* (the spine's rr_sndf)
+RRI_FM          equ 6           ; db SND_OPL2 / SND_OPL3
+RRI_TDBG        equ 8           ; dd PIT counts X1's tap verb has taken (the
+                                ;   spine adds, X1 clears)
+RRI_SIZE        equ 12
 RRSV_DEFER      equ 0FFFFh      ; RRSV_FWRITE's CF=0 AX: inside a real-mode
                                 ;   bracket on kern_mega - written at its exit
 RRSNI_TONE       equ 1           ; RRSV_SNDINFO: the speaker's tone service
@@ -455,6 +469,9 @@ RRMB_HOST       equ 6           ; ARG0 = 1: RRDF_HOST on (the clock ticks
 RRMB_STEP       equ 7           ; ARG0 = an input word, ARG1 = n: n ticks with
                                 ; that input, now -> RES1 = ticks (low)
 RRMB_DBG0       equ 16          ; the first command that is DBG's
+RRMB_DBG_INFO   equ 16          ; -> RES0 = DBG's version, RES1 = fuzz left
+RRMB_DBG_FUZZ   equ 17          ; ARG0 = a seed, ARG1 = ticks: every tick's
+                                ; input is (lcg >> 8) & 0Fh (REGULUS-SPEC 16.3)
 RRMB_NONE       equ 0xFFFF      ; RES0: nobody answers that command
 
 ; --- the input word: TICK's AX (REGULUS-SPEC 12.1; tools/rrsim.py IN_*) -----
