@@ -182,6 +182,7 @@ vid_art:
     cmp ax, [vid_fsi + FSI_STRIDE]
     jb .op
     VNEXT
+    RR_SNDPOLL                      ; (a row: the sound keeps time, 14.2)
     inc word [vid_y]
     mov ax, [vid_y]
     cmp ax, [G(RRG_SH)]

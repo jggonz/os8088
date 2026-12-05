@@ -19,11 +19,13 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 3           ; the spine refuses a module built with another
+RR_ABI          equ 4           ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
-                                ; RRSV_SEGAT, the INFO record's cache words)
+                                ; RRSV_SEGAT, the INFO record's cache words; 4:
+                                ; the sound's clock - every period to SERVICE,
+                                ; RRV_S_HUSH, RRSV_SNDPOLL, the sound-due word)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -239,8 +241,11 @@ RRV_V_SETUP     equ 7           ; V: the mode is set. DX:SI -> the kernel's
 RRV_W1_TICK     equ 4           ; W1: one simulation tick. AX = the input word
 RRV_W1_FRAME    equ 5           ; W1: write the SCENE packet
 RRV_W2_DRAW     equ 4           ; W2: SCENE -> COMPOSE and its dirty list
-RRV_S_SERVICE   equ 4           ; S: AX = sound ticks since the last call
-                                ;    -> AX = owed ticks it may sleep through
+RRV_S_SERVICE   equ 4           ; S: AX = rate periods since the last call,
+                                ;    all of them -> AX = periods it may sleep
+                                ;    through (REGULUS-SPEC 14.2)
+RRV_S_HUSH      equ 5           ; S: every voice keyed off - a gap nothing
+                                ;    can service through follows
 RRV_X1_TAP      equ 4           ; X1: AL = the tap (RRT_*), AH = the stage
                                 ;    (slot << 4 | verb) after a stage, else
                                 ;    0; SI = low, DI = high word of the PIT
@@ -410,7 +415,9 @@ RRSV_SEGAT      equ 19          ; BX = a segment (the card's), CX = paragraphs
                                 ;   the spine's ONE window re-aimed under kern_mega's
                                 ;   protected mode (so one is live at a time). CF=1
                                 ;   none
-RRSV_COUNT      equ 20
+RRSV_SNDPOLL    equ 20          ; the sound service point, from a module's long
+                                ;   loop: through RR_SNDPOLL, never bare
+RRSV_COUNT      equ 21
 RRSV_DEFER      equ 0FFFFh      ; RRSV_FWRITE's CF=0 AX: inside a real-mode
                                 ;   bracket on kern_mega - written at its exit
 RRSNI_TONE       equ 1           ; RRSV_SNDINFO: the speaker's tone service
@@ -483,6 +490,9 @@ RRDB_NTICK      equ 51          ; db ticks the last frame caught up
 RRDB_MB         equ 52          ; the mailbox, RRMB_*
 RRDB_TRACE      equ 62          ; dw RRSV_TRACE's last word
 RRDB_SIZE       equ 64
+RR_SDUE_OFF     equ RR_DBG_OFF + RRDB_SIZE  ; dw right after the block: the
+                                ; rate periods the sound service point has not
+                                ; taken (REGULUS-SPEC 9, 14.2). Modules READ it
 %if RRDB_SLOTSEG != RRDB_SEGS + RR_NSEG * 2 || RRDB_SLOTID != RRDB_SLOTSEG + RR_NSLOT * 2 || RRDB_FSXM != RRDB_SLOTID + RR_NSLOT
  %error "rrabi: the debug block's arrays overlap"
 %endif
@@ -655,6 +665,22 @@ RR_MOD_BSS equ (%1)
     mov ah, %1
     push word [rr_ctx + RRC_SDS]
     call far [rr_ctx + RRC_SVC]
+%endmacro
+
+; RR_SNDPOLL - the sound service point from inside a long loop (REGULUS-SPEC
+; 5.2, 14.2): RRSV_SNDPOLL when the spine's sound-due word says a rate period
+; is owed, else a compare. DS = the module's own. Keeps every register; the
+; flags are lost
+%macro RR_SNDPOLL 0
+    push es
+    mov es, [rr_ctx + RRC_SDS]
+    cmp word [es:RR_SDUE_OFF], 0
+    pop es
+    je %%no
+    push ax
+    RR_SVC RRSV_SNDPOLL
+    pop ax
+%%no:
 %endmacro
 
 %endif
