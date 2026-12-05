@@ -548,7 +548,7 @@ VVAR vid_bmode, 1
 VVAR vid_ndh2, 2
 VVAR vid_ndm, 10                ; 5 rows x (column 0, column 1) masks
 VVAR vid_dg, 4
-VVAR vid_iv, RRSI_SIZE          ; SCENE's INSTRUMENT block, as last seen
+VVAR vid_iv, RRSI_SIZE + RRSI_NOTESZ ; SCENE's INSTRUMENT block and NOTE
 VVAR vid_tb, RP_TEXTMAX         ; a field's new characters
 VVAR vid_tz, RP_TEXTMAX         ; a label's (zero) cache
 VVAR vid_ic, RP_MAXINST * RP_CACHE

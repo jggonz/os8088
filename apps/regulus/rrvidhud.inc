@@ -343,7 +343,7 @@ vid_hud:
     pop es
     mov si, RRSI
     mov di, vid_iv
-    mov cx, RRSI_SIZE / 2
+    mov cx, (RRSI_SIZE + RRSI_NOTESZ) / 2   ; the block and the NOTE
     push ds
     mov ds, [rr_ctx + RRC_SCENE]
     repe cmpsw
@@ -361,7 +361,7 @@ vid_hud:
 .copy:
     mov si, RRSI
     mov di, vid_iv
-    mov cx, RRSI_SIZE / 2
+    mov cx, (RRSI_SIZE + RRSI_NOTESZ) / 2   ; the block and the NOTE
     push ds
     mov ds, [rr_ctx + RRC_SCENE]
     rep movsw
@@ -448,6 +448,10 @@ vid_derive:
     jne .x                          ; CONTACT FADING
     xor al, al
 .x:
+    cmp byte [vid_iv + RRSI_NOTE], 0    ; the mode module's NOTE, over all
+    je .xm                          ; of them (REGULUS-SPEC 15.5)
+    mov al, 0FFh
+.xm:
     mov [vid_msg], al
     mov [vid_tgt], ah
     ret
@@ -691,6 +695,9 @@ vid_ktext:
     jne .n3
     mov al, [vid_msg]
     xor ah, ah
+    cmp al, 0FFh                    ; the NOTE: its serial is the key's high
+    jne .key                        ; byte, so a new note redraws
+    mov ah, [vid_iv + RRSI_NOTE]
     jmp short .key
 .n3:
     mov ax, [vid_fps]
@@ -776,10 +783,14 @@ vid_format:
 .f2:
     cmp cl, TS_MSG
     jne .f3
-    xor ah, ah                      ; a message, centred in its 20 cells
+    mov si, vid_iv + RRSI_NOTET     ; a message, centred in its 20 cells:
+    cmp al, 0FFh                    ; the NOTE's text...
+    je .nt
+    xor ah, ah                      ; ...or the table's
     shl ax, 1
     mov bx, ax
     mov si, [vid_msgs + bx]
+.nt:
     xor cx, cx
     push si
 .ln:

@@ -173,7 +173,15 @@ RRSI_FAR        equ 36          ; dw ticks the contact has been past the break
 RRSI_EVENTS     equ 38          ; dw the last tick's rrsim EV_* word
 RRSI_SIZE       equ 40
 RRSIF_LIVE      equ 1
-%if RRSC_SIZE > RRSI || RRSI + RRSI_SIZE > RR_SCENE_KB * 1024
+; THE NOTE (REGULUS-SPEC 15.5): the mode module's line for the cockpit's
+; message slot, right after the block so VID compares and copies the two as
+; one. SHL writes it; VID shows its text over every derived message while the
+; serial is not zero, and redraws when the serial changes.
+RRSI_NOTE       equ RRSI_SIZE   ; db a serial: 0 = no note
+RRSI_NOTET      equ RRSI_SIZE + 2   ; up to RRSI_NOTEN characters, NUL-padded
+RRSI_NOTEN      equ 20
+RRSI_NOTESZ     equ 2 + RRSI_NOTEN
+%if RRSC_SIZE > RRSI || RRSI + RRSI_SIZE + RRSI_NOTESZ > RR_SCENE_KB * 1024
  %error "rrabi: the INSTRUMENT block overlaps the packet or leaves SCENE"
 %endif
 
@@ -337,7 +345,14 @@ RRSV_SNDWAKE    equ 14          ; BL = an RRSEG_* (0FFh none), DI = an offset:
                                 ;   slot S's WAKE WORD - while it is zero the
                                 ;   spine may skip the calls SERVICE said it
                                 ;   could sleep through (REGULUS-SPEC 14.2)
-RRSV_COUNT      equ 15
+RRSV_KEY        equ 15          ; -> AX = the key the frame took from the BIOS
+                                ;   ring (int 16h's AX), 0 = none; taken once.
+                                ;   Only in a mode with RRMF_KEYS (and M1 home)
+RRSV_SETINP     equ 16          ; BX = the input word every later TICK stage of
+                                ;   this tick receives (a recording's, played)
+RRSV_COUNT      equ 17
+RRSV_DEFER      equ 0FFFFh      ; RRSV_FWRITE's CF=0 AX: inside a real-mode
+                                ;   bracket on kern_mega - written at its exit
 RRSNI_TONE       equ 1           ; RRSV_SNDINFO: the speaker's tone service
 RRSNI_FM         equ 2           ;   a SOUND.DRV with an FM chip is loaded
 RRSNI_FMUP       equ 4           ;   ...and the game holds it (RRSV_FMCLAIM)
@@ -469,6 +484,10 @@ RRSN_ENEMY      equ 1           ;   db   2 raider (rrsim SHIP_NAMES); the enemy'
 RRSN_SEED       equ 2           ;   dw the seed
 RRSN_FLAGS      equ 4           ;   db RRSNF_SET: use it. Clear (a zeroed
 RRSNF_SET       equ 1           ;      STATE): fighter v fighter, seed 1
+RRSNF_NEW       equ 2           ;   a NEW FIGHT: FLT's next TICK sets the
+                                ;   scenario up afresh instead of ticking
+RRSNF_LOAD      equ 4           ;   ...or starts from the block at RRST_RSTART
+                                ;   (a recording's start: the attract demo)
 RRST_CKTICK     equ 520         ; dw the sim's tick at the last checkpoint
 RRST_CKCRC      equ 522         ; dw rrsim's CRC-16 of the block at that tick
 RRST_CKN        equ 524         ; dw checkpoints since INIT (every 256 ticks)
@@ -481,13 +500,30 @@ RRSR_PLAYER     equ 3           ;   db the fight's scenario: ships and the seed
 RRSR_ENEMY      equ 4           ;   db   new_state was given
 RRSR_SEED       equ 6           ;   dw
 RRSR_TICKS      equ 8           ;   dw ticks recorded
+RRSR_T0         equ 10          ;   dw the sim's tick at the segment's start
+                                ;   (a multiple of 256: the checkpoints align)
+RRSR_NCK        equ 12          ;   dw checkpoint CRCs in RRST_RCK
 RRSR_DATA       equ 16          ;   RRSR_MAX x (db hold 1..255, dw input word)
 RRSR_MAX        equ 1024
 RRSRF_FULL      equ 1
+RRSRF_MID       equ 2           ; the segment starts mid-fight (RRST_RSTART)
+RRST_RSTART     equ 3648        ; the segment's START STATE: the block as it
+                                ; was at RRSR_T0 (FLT copies it at a new fight
+                                ; and at a fresh segment), RRST_SIMMAX bytes
+RRST_RCK        equ RRST_RSTART + RRST_SIMMAX   ; RRCK_MAX x dw: the CRC of
+RRCK_MAX        equ 128         ; the block after 256 n ticks of the segment
 RRST_PRIV       equ 0x1C00      ; FLT's private scratch, to the segment's end
-%if RRST_REC + RRSR_DATA + RRSR_MAX * 3 > RRST_PRIV || RRST_PRIV >= RR_STATE_KB * 1024
+%if RRST_REC + RRSR_DATA + RRSR_MAX * 3 > RRST_RSTART || RRST_RCK + RRCK_MAX * 2 > RRST_PRIV || RRST_PRIV >= RR_STATE_KB * 1024
  %error "rrabi: STATE's map overlaps itself"
 %endif
+
+; --- the modes: rows of the spine's mode table (REGULUS-SPEC 15) -----------
+RRMO_TITLE      equ 0           ; the title, a ship turning (SHL) - the door's
+RRMO_SETUP      equ 1           ; Skirmish setup (SHL)
+RRMO_FLIGHT     equ 2           ; the fight (FLT, R3D, VID; SHL watches)
+RRMO_RESULT     equ 3           ; the fight's result (SHL), the view frozen
+RRMO_DEMO       equ 4           ; the attract demo: a shipped recording, played
+RR_NMODE        equ 5
 
 ; --- the loop's clock --------------------------------------------------------
 RR_RATE_DIV     equ 32768       ; FSXF_RATE's divisor: 36.41 Hz, 2 x the tick
