@@ -251840,6 +251840,15 @@ and `W16_TRFIRST` keeps the first calls instead of the last. The shipped
 build is unchanged to the byte. The int 21h half writes the ring through
 DS, not `cs:`, which on kern_mega is a #GP and a kernel fixup a call.
 
+**kern_mega's trace build leaves the packed-display decode out** (2026-12-05).
+SPEC.md 120.19's `w16_pk565`, `w16_pk16` and `w16_pkrow` are 229 bytes of the
+resident image, which took the trace arm 149 bytes past APP_MAX_SIZE even
+with a two-entry ring. Under `-DW16_TRACE -DPKG_MEGA` (`W16_NOPK`,
+w16gdi.inc) the table and the two decoders are not assembled and `w16_pkrow`
+is a bare `ret`: GetPixel and the cut-row reads on a packed display return no
+colour in that diagnostic build, and nothing else changes. The shipped real-mode
+and kern_mega arms are byte-identical (cmp), as is the real-mode trace build.
+
 `W16DEFS=-DW16_TRACE` builds the real-mode arm into `win16.o88` and, with
 `KERN_MEGA=1`, the kern_mega arm into `megak/apps/win16.o88`;
 `tests/unit/t_buildmatrix.py`'s `w16trace` and `w16tracemega` rows assemble

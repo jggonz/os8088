@@ -54,6 +54,7 @@ os.environ["OS88_MEGA"] = "1"
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 sys.path.insert(0, HERE)
 os.chdir(ROOT)
+import dispcp           # noqa: E402
 import os88box          # noqa: E402
 import os88qmpmega      # noqa: E402
 from os88fixture import need  # noqa: E402
@@ -234,7 +235,7 @@ def boot_and_drive(tag, a_img, w, tmp, syms, keep_shots):
         bx.shot(shots["drag"])
         return st, shots
     finally:
-        bx.cmd("quit")
+        bx.quit()
 
 
 def attach_case(red, tmp):
@@ -269,13 +270,20 @@ def attach_case(red, tmp):
         bx.to(12, 8); bx.pause(150); bx.mouse(0, 0, 1); bx.pause(300)
         bx.to(40, 44, buttons=1); bx.pause(300); bx.mouse(0, 0, 0); bx.pause(500)
         bx.pause(3000)
-        click(190, 187); bx.pause(800)
+        # the panel's own controls, as offsets from its frame read out of the
+        # guest (dispcp._cp_win: matched on the title) rather than the screen
+        # coordinates a QA script once saw it at (159, 130)
+        org = dispcp._cp_win(_Mem(bx), bx.sym)
+        if org is None:
+            fail("the Control Panel did not open")
+        px, py = org
+        click(px + 31, py + 57); bx.pause(800)      # the Drivers row
         for i in range(6):
-            click(463, 263)
-        click(266, 256); bx.pause(6000)
+            click(px + 304, py + 133)               # the page's list arrow
+        click(px + 107, py + 126); bx.pause(6000)   # the VESA Display tick
         p1 = os.path.join(tmp, "att-ticked.png")
         bx.shot(p1)
-        click(190, 202); bx.pause(1500)
+        click(px + 31, py + 72); bx.pause(1500)       # the Display row
         p2 = os.path.join(tmp, "att-display.png")
         bx.shot(p2)
         ep = bx.memr(bx.sym("vx_ep"), 4)
@@ -296,7 +304,17 @@ def attach_case(red, tmp):
                          "pixels changed)" % n)
         return fails
     finally:
-        bx.cmd("quit")
+        bx.quit()
+
+
+class _Mem(object):
+    """dispcp's guest reader over an os88box instance: read(linear, n)."""
+    def __init__(self, bx):
+        self.bx = bx
+        self.sym = bx.sym
+
+    def read(self, linear, n):
+        return bytes(self.bx.memr(linear, n))
 
 
 def below_bar_diff(pa, pb):

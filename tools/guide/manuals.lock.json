@@ -65,9 +65,9 @@
   "sources": [
    "apps/arcade"
   ],
-  "stamped": "607f6357",
-  "strings": "f2e769a1e0e72cf8",
-  "why": "About card credits the contributor and covers every board; page gains the Arcade menu table (About Arcade, Close) as 1942's has"
+  "stamped": "00a73e27e",
+  "strings": "50b1b777b6ed90ec",
+  "why": "the needs-VGA mark is now VGA or MCGA"
  },
  "ARCHIVO_F88": {
   "sources": [],
@@ -150,9 +150,9 @@
   "sources": [
    "apps/boratype"
   ],
-  "stamped": "242d42709",
-  "strings": "a1a14df9480fe648",
-  "why": "first page: written from apps/boratype (menus, key routing, HELP.TXT, lessons, achievements, save files) and docs/BORATYPE-SPEC.md"
+  "stamped": "00a73e27e",
+  "strings": "1fcdd30c663c43f8",
+  "why": "MCGA named among the screens; radio buttons and Video line checked"
  },
  "BOUNCE_GIF": {
   "sources": [],
@@ -315,9 +315,9 @@
    "kernel/cpw_vid.inc",
    "kernel/cpw_thm.inc"
   ],
-  "stamped": "29d4b85dc",
-  "strings": "8cca4e1eca289726",
-  "why": "MCGA added to the screens that get the compact layout (cpg_open admits VGA/VESA only); the string merges change no text a user reads; upstream's Drivers/Theme changes since the last stamp were checked against the page's level of detail"
+  "stamped": "00a73e27e",
+  "strings": "5dcaf14c82162abd",
+  "why": "page already states VGA/VESA wide layout, MCGA compact; checked"
  },
  "CTRL_DRV": {
   "sources": [
@@ -687,9 +687,9 @@
   "sources": [
    "apps/install"
   ],
-  "stamped": "859e9ff77",
-  "strings": "5bc69cdb825cc308",
-  "why": "Drivers page gains a VESA display row; Detected wording for it"
+  "stamped": "00a73e27e",
+  "strings": "cfacae325202f702",
+  "why": "page already describes the VESA display row and the 360KB disk; checked against apps/install"
  },
  "INTRO_MID": {
   "sources": [],
@@ -749,9 +749,9 @@
   "sources": [
    "apps/lemmings"
   ],
-  "stamped": "0664412ac",
-  "strings": "bf55221b1990d241",
-  "why": "48ddb98ca only makes the Mode row and Play follow the display a two-display desktop will play on (SPEC.md 116.8.1); the page's level of detail names no display choice, and what it says about the Mode row and the adapters is still true"
+  "stamped": "00a73e27e",
+  "strings": "a32d617bdb4d8f5c",
+  "why": "no user-visible string changed; checked"
  },
  "LICENSE": {
   "sources": [],
@@ -1047,9 +1047,9 @@
   "sources": [
    "apps/redline"
   ],
-  "stamped": "1b555f02",
-  "strings": "4f8e15c5f39d9498",
-  "why": "the Inspect tab (SPEC.md 103.7): a section with its eight pages, buttons and keys; I and H in the key table; Inspect in the Bench menu; INSPECTn.TXT in Files"
+  "stamped": "00a73e27e",
+  "strings": "74c0bd19703bdeeb",
+  "why": "Video row names MCGA and VESA; report text checked"
  },
  "RLAPPLY_O88": {
   "sources": [

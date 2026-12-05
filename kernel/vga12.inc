@@ -7137,12 +7137,14 @@ gfx_bpwalk:
 ; through kret_bp, so what it clobbers does not matter - or CF = 1 NESTED in an
 ; outer hook, whose x is display-local where wm_clip_tab is virtual, and
 ; nothing was touched
+%ifdef VID_EXT                  ; (the walk's only caller is gfx_blitd's packed arm)
 gfx_bdwalk:                     ; ...and gfx_blitd's (SPEC.md 120.11.3), the
     cmp byte [gfx_dnest], 0     ; same walk with gfx_bdpiece for its piece
     stc
     jne gfx_walk.out
     mov word [gfx_bpfn], gfx_bdpiece
     jmp short gfx_walk
+%endif
 gfx_b4walk:
     cmp byte [gfx_dnest], 0
     stc
@@ -7170,6 +7172,7 @@ gfx_bppiece:
     ret
 %endif
 
+%ifdef VID_EXT
 ; gfx_bdpiece - one piece of gfx_blitd's walk (SPEC.md 120.11.3). AX/BX/CX/DX
 ; = the piece, BP = the stride, ES = the source, DI = the source's row at the
 ; piece's y: the column is the pixels into the block, at the display's depth
@@ -7188,6 +7191,7 @@ gfx_bdpiece:
     call KERNEL_SEG:api_gfx_blitd
     ret
     nop                         ; PARITY, never executed (t_hotpar.py)
+%endif
 
 ; gfx_b4piece - one piece of gfx_blit4's walk (SPEC.md 5.4.1.5). AX/BX/CX/DX
 ; = the piece, BP = the stride, ES = the source, DI = the source's row at the

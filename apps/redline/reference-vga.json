@@ -29,7 +29,7 @@
   "runtime_machines_sha256": "068df1b45b0c6858442d35ac98f01ab29353345c532a0a91cb40f0c25f46cf81",
   "guest_cycles_including_inventory_ui": 1051334274,
   "workload_code_sha256": "b5aa4653c85cb3ad8e5ab1407167f0bcc5350396fedb2c1e675dff4b8a86b866",
-  "workload_shape_sha256": "96d643fbae339d7f211ecf6ccd06b4a242cd924276ab9fe6514ea475e4678f61",
+  "workload_shape_sha256": "014266a3e2dd05469fb198d9f0df08b3ebecb7f13abaa4e0a8c3a8b279ed24d2",
   "workloads": [
     {
       "label": "rl_label_alu",

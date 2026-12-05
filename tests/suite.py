@@ -8600,7 +8600,7 @@ SOAK = [
         "`add`: the self-check falls back, 'the arm is NOT DIRECT') and --red "
         "both (and the self-check's compare made nops: 39,000 pixels wrong). "
         "55s is ~50 measured",
-        needs=("86box", "nasm"),
+        needs=("86box", "nasm"), serial=True,
         wants=("build/vesa.img", "build/megaapps.img", "build/mega.img",
                "build/megak/kernel.map", "build/megak/vesa.drv")),
     Row("boxhiberext", "soak", py("tests/boxhiberext.py"), 120.0,
@@ -8615,16 +8615,18 @@ SOAK = [
         "display-1 arm restricted to a packed display 1 again - A's Hercules "
         "and B's VGA came back in TEXT mode, 0 and 18 lit pixels. 120s is "
         "~111 measured",
-        needs=("86box",),
+        needs=("86box",), serial=True,
         wants=("build/kernel.sys", "build/mbr.bin", "build/boothd.bin",
-               "build/hiber.drv", "build/extd.drv", "build/vesa.drv",
+               "build/hiber.drv", "build/ctrl.drv", "build/extd.drv",
+               "build/vesa.drv", "build/dock.drv", "build/desk.drv",
+               "build/stikmenu.drv", "build/format.drv", "build/diskops.drv",
                "build/vxcfg/system.cfg", "build/kernel.map")),
     Row("megabank8", "soak", py("tests/megabank.py", "--mode", "8"), 40.0,
         "megabank at 800x600x8 (4KB granularity, wsh 4: the GR0B unit the "
         "BIOS reports there is not the 16bpp mode's, so vx_bkchk derives the "
         "shift again at VXV_PM's arming); the same two boots and the same "
         "pixel compare. 40s is ~39 measured",
-        needs=("86box", "nasm"),
+        needs=("86box", "nasm"), serial=True,
         wants=("build/vesa8.img", "build/megaapps.img", "build/mega.img",
                "build/megak/kernel.map", "build/megak/vesa.drv")),
     Row("megabank-trident", "soak", py("tests/megabank.py", "--chip", "trident"), 55.0,
@@ -8633,7 +8635,7 @@ SOAK = [
         "windows (vx_bkone) and the pictures are pixel-identical to the "
         "VXNOBANK driver's. RED: --red formula (the self-check falls back, "
         "vx_dispi 0) and --red both (a wrong picture)",
-        needs=("86box", "nasm"),
+        needs=("86box", "nasm"), serial=True,
         wants=("build/vesa.img", "build/megaapps.img", "build/mega.img",
                "build/megak/kernel.map", "build/megak/vesa.drv")),
     Row("megabank-tvga9000", "soak", py("tests/megabank.py", "--chip", "tvga9000"), 45.0,
@@ -8642,7 +8644,7 @@ SOAK = [
         "windows (vx_bkone) and the pictures are pixel-identical to the "
         "VXNOBANK driver's. RED: --red formula (the self-check falls back, "
         "vx_dispi 0) and --red both (a wrong picture)",
-        needs=("86box", "nasm"),
+        needs=("86box", "nasm"), serial=True,
         wants=("build/vesa.img", "build/megaapps.img", "build/mega.img",
                "build/megak/kernel.map", "build/megak/vesa.drv")),
     Row("megabank-tgui", "soak", py("tests/megabank.py", "--chip", "tgui"), 55.0,
@@ -8651,7 +8653,7 @@ SOAK = [
         "windows (vx_bkone) and the pictures are pixel-identical to the "
         "VXNOBANK driver's. RED: --red formula (the self-check falls back, "
         "vx_dispi 0) and --red both (a wrong picture)",
-        needs=("86box", "nasm"),
+        needs=("86box", "nasm"), serial=True,
         wants=("build/vesa.img", "build/megaapps.img", "build/mega.img",
                "build/megak/kernel.map", "build/megak/vesa.drv")),
     Row("megabank-s3", "soak", py("tests/megabank.py", "--chip", "s3"), 60.0,
@@ -8660,7 +8662,7 @@ SOAK = [
         "windows (vx_bkone) and the pictures are pixel-identical to the "
         "VXNOBANK driver's. RED: --red formula (the self-check falls back, "
         "vx_dispi 0) and --red both (a wrong picture)",
-        needs=("86box", "nasm"),
+        needs=("86box", "nasm"), serial=True,
         wants=("build/vesa.img", "build/megaapps.img", "build/mega.img",
                "build/megak/kernel.map", "build/megak/vesa.drv")),
     Row("vesasplit", "soak", py("tests/vesasplit.py"), 60.0,
@@ -8680,7 +8682,7 @@ SOAK = [
         "VXNOBANK driver's (the reflected pair). RED: --red formula (the read "
         "nibble never follows: the self-check falls back, vx_dispi 0) and --red "
         "both (a wrong picture)",
-        needs=("86box", "nasm"),
+        needs=("86box", "nasm"), serial=True,
         wants=("build/vesa.img", "build/megaapps.img", "build/mega.img",
                "build/megak/kernel.map", "build/megak/vesa.drv")),
     Row("megabank-mach64", "soak", py("tests/megabank.py", "--chip", "mach64"), 80.0,
@@ -8691,7 +8693,7 @@ SOAK = [
         "pictures are pixel-identical to the VXNOBANK driver's. RED: --red "
         "formula (a read half left stale: falls back, vx_dispi 0) and --red "
         "both (a wrong picture)",
-        needs=("86box", "nasm"),
+        needs=("86box", "nasm"), serial=True,
         wants=("build/vesa.img", "build/megaapps.img", "build/mega.img",
                "build/megak/kernel.map", "build/megak/vesa.drv")),
     Row("megabank-attach", "soak", py("tests/megabank.py", "--attach"), 70.0,
@@ -8700,7 +8702,7 @@ SOAK = [
         "is still VGA 12h, so no self-check may run (vx_moded) - the glass "
         "must keep changing and vx_dispi stay 0. RED: --red arming (the "
         "check back at the arming: the glass freezes, 0 pixels change)",
-        needs=("86box", "nasm"),
+        needs=("86box", "nasm"), serial=True,
         wants=("build/mega.img", "build/megaapps.img",
                "build/megak/kernel.map", "build/megak/vesa.drv")),
     Row("officetrap-sheet", "soak", py("tests/officetrap.py", "--leg",
