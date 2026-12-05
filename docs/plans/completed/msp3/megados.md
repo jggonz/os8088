@@ -184,6 +184,54 @@ Batch 2 (`d19a28110`): `.mega` -32, `.modh` -30, `.boot3` -27, `.cold` -2,
     * `mr_move` stores word pairs.
     * The refusal prints by `lodsb`.
     * `mrt`'s swap walks one index.
+
+After the pass, **owner-approved** (agent `w7`, branch `msp3-w7`):
+`.modh` -7.
+
+19. **`mpk_stub`'s `MPK_SAVE` check is live** (DEFECTS FOUND, WANTS THE
+    OWNER). A park's wake (`mega_dwake`) now goes to the compares and a
+    resume's (`mega_hbwake`) straight to `.cells`, and the `MPK_NREG` test
+    that told the two apart is gone: 556 -> 549. Which wake runs it:
+    * `mega_dwake` is the only wake `mega_dosgo` writes into a park
+      header's `MPK_C_WAKE`, so a DOS program's return through `kd_unpark`
+      runs the check, and so does a Ctrl-Alt-Del inside it, which reaches
+      the stub through `mega_wrprobe`'s `.mvp`/`.dsc` with the header's own
+      KB and base.
+    * `mega_hbwake` has no park header to check: nothing banks `MPS_PCHK`
+      for it, and since megares.inc no resume comes through `mpk_stub` at
+      all (`MPK_C_WAKE`'s comment, `mrt_wake`).
+
+    The copy it compares against is right whenever it fires:
+    `mega_dosparkf` writes `[mega_dpkb]` and `[mega_dpbase]` to `MPS_PCHK`
+    after the last write to either, copies them to `MPK_SAVE` + 0..5 (GDT
+    entry 0's slot in the bank, which no `mega_dsave` row fills), and sums
+    them with the bank; `mega_dosgo`'s `.hdr` then writes the cells from the
+    same two words. A refusal is the stub's own: `jne .badc` to `.bad`, the
+    anchor cleared, the sentence, a key and a restart.
+
+    **Red on purpose** (Bochs, `/tmp/msp3/w7/redpark.py`, KBTRIP.COM; trip
+    1 untouched in every leg, and home):
+    * Stopped at the stub's first instruction (`lb` at the park's base, read
+      off W7's anchor), header `MPK_C_PKB` and the CX `kd_unpark` passed both
+      63 -> 47. The tip refuses: *"os8088: kbtrip.COM wrote over the parked
+      session. Press a key to restart."* The base passes the stub, restores
+      47KB and faults (`#GP` at `1018:3C68`).
+    * W7's own case: header `MPK_C_PKB` 63 -> 47 while KBTRIP runs, then
+      Ctrl-Alt-Del. The tip refuses in the same sentence; the base wakes the
+      short park and faults (`#GP` at `1018:3C69`).
+    * Untouched, Ctrl-Alt-Del brings the session back at the tip: DOS says
+      *"The machine was restarted while it ran."*
+
+    Rows, once (`os88test.py soak -k`): `megadosroom`, `megahiber`,
+    `megahibfull`, `megap2hiber`, `megadosp`, `megakbtrip`, `megahma`,
+    `megapiclose` and `megarmb286` (86Box), 9 of 9 ok. `mega8088` was not
+    run: on an 8088 kern_mega stays in real mode, `mega_wrprobe` returns
+    below `CPU_286` and nothing parks, so `mpk_stub` is never reached. No
+    row runs a DOS program on 86Box's `vm/286-mega`; the 286 route through
+    the stub stays the 86Box check named under ROWS TO RUN. kern_big,
+    kern_small and kern_emu assemble identical (`os88rdiff`); `MEGADIAG=1`,
+    `MEGATRAP=1` and `DOSRMARK=1` kern_mega kernels build; `hotpar` green;
+    `stkbalance` 93.
     * `mr_a20.t` returns the CF its `cmp` leaves.
 
 ## REFUSED
@@ -197,10 +245,8 @@ Batch 2 (`d19a28110`): `.mega` -32, `.modh` -30, `.boot3` -27, `.cold` -2,
 
 ## DEFERRED (pass 4's list, estimates)
 
-1. **`megapark.inc`'s cells check** (see DEFECTS FOUND). If the owner wants
-   it live, `mega_hbwake` can go straight to `.cells` and `mega_dwake` to the
-   `MPK_SAVE` compares. With the `MPK_NREG` test dropped as well, this is
-   est. -5 `.modh`.
+1. ~~**`megapark.inc`'s cells check**~~ TAKEN (item 19, owner-approved):
+   -7 `.modh` against the -5 estimated.
 2. **`mega_dosparkf .rc`**: swap DS and ES once per entry and fill
    `[mega_xsrc]` and `[mega_xdst]` by `movsw`. est. -6 `.mega`.
 3. **`mega_dosparkf .fallb` / `.pfx`**: `.fallb` reloads `[mega_dpkb]`
@@ -227,10 +273,8 @@ Batch 2 (`d19a28110`): `.mega` -32, `.modh` -30, `.boot3` -27, `.cold` -2,
 
 ## WANTS THE OWNER
 
-* **W7's "header shrunk in both places" check never runs**
-  (DEFECTS FOUND). Making it live would add a refusal that does not fire
-  today. It costs 0 bytes as a branch-target swap, or saves 5 with the
-  `MPK_NREG` test dropped. Should it be live?
+* ~~**W7's "header shrunk in both places" check never runs**~~
+  **Owner: yes, the smaller form.** TAKEN (item 19): live, `.modh` -7.
 * Pass 2's question is still open: should `mega_parkcap` (2 `.text`, ~9
   `.mega`), the test's cap on the park that only a debugger writes, go
   behind MEGADIAG=1?
@@ -296,5 +340,6 @@ alters their layout.
   So the compare of `MPK_C_PKB` and `MPK_C_PBASE` against the summed copy
   `mega_dosparkf` writes at `MPK_SAVE` (`MPS_PCHK`) never runs. W7's
   protection against a header shrunk in both places is therefore inert. The
-  sum alone is still checked. The fix is a branch-target swap; it is not
-  built, because it changes a refusal path (WANTS THE OWNER).
+  sum alone is still checked. **FIXED after the pass, owner-approved**
+  (TAKEN item 19): the branch-target swap with the `MPK_NREG` test dropped,
+  `.modh` -7, red on purpose under Bochs at the base and green at the fix.

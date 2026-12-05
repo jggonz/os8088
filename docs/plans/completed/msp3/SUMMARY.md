@@ -160,9 +160,11 @@ own look.
    **TAKEN** (owner-approved, agent `subseg`): -54 `.mega`, SPEC.md 50.3.6;
    `megaxmove` step 68 red before, green after (pmclaim.md TAKEN 14).
 3. **megados**: W7's "header shrunk in both places" check never runs - make
-   it live (0 bytes, or -5)? **Open**: explained to the owner (the sum still
-   guards the park header; this check covers only a header corrupted
-   consistently in both places); recommended the -5 form, not yet decided.
+   it live (0 bytes, or -5)? **TAKEN** (owner-approved, the smaller form,
+   agent `w7`): `.modh` (HIBER.DRV, kern_mega) **-7**, every other section
+   and kernel identical; red on purpose under Bochs - a header shrunk in
+   both places, at the stub and by W7's Ctrl-Alt-Del, is refused at the
+   fix and restored short into a `#GP` at the base (megados.md TAKEN 19).
    `mega_parkcap` needs nothing: the owner gated it behind MEGADIAG=1 in
    pass 2 (msp2 SUMMARY), and megados.md's question was stale.
 4. **moddisk**: a near door per module (~-600 images for ~+430 packed
