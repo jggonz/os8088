@@ -245235,8 +245235,11 @@ through BLITD (the 486 bench's 16bpp write rate, docs/reports/
 VESA-BENCH-486-2026-10-22.md, is the price of those), per paint, and a
 running game converts only its changed lines. **8bpp keeps the greys**: the
 DAC's entries above 15 are one palette nobody arbitrates between windows.
-VGA, EGA, MCGA, CGA and Hercules take the code they always did; the VGA
-frame of the demo cartridge is pixel-identical before and after. **kern_mega:**
+VGA, EGA, MCGA, CGA and Hercules take the code they always did (the new
+tests sit on `rw_pfmt` 16, which only a DH = 16 `rw_present` sets); the
+VGA window with the cartridge loaded is pixel-identical before and after, but
+only as far as the notice - on QEMU's 640x480 VGA the notice never cleared in
+100 s with the OLD package either, so a running VGA frame was not compared. **kern_mega:**
 `rw_pseg` is the same selector-or-segment BLITP already reads and the table
 is read through CS, never written, so no `PKG_MEGA` arm is needed; BLITD's
 source read through a selector was not driven (no kern_mega row boots a
