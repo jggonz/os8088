@@ -160,12 +160,19 @@ own look.
    **TAKEN** (owner-approved, agent `subseg`): -54 `.mega`, SPEC.md 50.3.6;
    `megaxmove` step 68 red before, green after (pmclaim.md TAKEN 14).
 3. **megados**: W7's "header shrunk in both places" check never runs - make
-   it live (0 bytes, or -5)? And pass 2's `mega_parkcap` behind MEGADIAG=1?
-4. **moddisk**: a near door per module (~-600 images for ~+430 packed files).
+   it live (0 bytes, or -5)? **Open**: explained to the owner (the sum still
+   guards the park header; this check covers only a header corrupted
+   consistently in both places); recommended the -5 form, not yet decided.
+   `mega_parkcap` needs nothing: the owner gated it behind MEGADIAG=1 in
+   pass 2 (msp2 SUMMARY), and megados.md's question was stale.
+4. **moddisk**: a near door per module (~-600 images for ~+430 packed
+   files). **Owner: no** - at that rate the disk is worth more.
 5. **pmfd**: 9-sector media read CMOS per call rather than caching it (veto
-   costs 9 bytes back).
+   costs 9 bytes back). **Kept**: about 2 us (two CMOS I/O cycles) per
+   360KB/720KB transfer against a ~400 ms int 13h, on a path pmfd made
+   ~17 us faster overall.
 6. **xmega**: may a door body hand back a different ZF where only CF is
-   documented (-1)?
+   documented (-1)? **Owner: later, if it is worth its size.**
 
 ## WATCH
 
