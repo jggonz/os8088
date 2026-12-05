@@ -17870,7 +17870,7 @@ freeze one vector along):
 | Restart, `int 19h` (§20.10), hibernate step 7 (§87.4), `hbm_bye` | through `sched_unhook` → `mouse_unhook` |
 | the DOS handoff (§96.40.2 step 6) | `hbm_kd mouse_unhook`, before `kern_dos` loads - so `kdx_init` (§96.15.4) banks the ROM's own vector for its filter |
 | a resume from hibernation (§87.5) and DOS's live resume (§96.49) | nothing to do: the stub puts the IMAGE's IVT back, whose hooked vector and `kbm_old9` are that same machine's, exactly as before |
-| kern_mega entering protected mode (`mega_enter`) | a machine hooked at int 15h is turned into the int 09h shape before the switch: the ROM's int 15h back, `kbm_isr` into int 09h, the ROM's int 09h into `kbm_old9`, `[kbm_ivec]` = 24h. It has to be: `mega_idt_build` makes the IDT FROM the IVT, so an int 09h left the ROM's makes IRQ1 the EOI stub - a dead keyboard and an 8042 nobody reads, which stops the PS/2 mouse too (Bochs, `megakbtrip`, measured: the pointer never moved) - and a reflection runs the BIOS's int 09h on that IVT, whose 4Fh must not land in `kbm_i15`, whose `KDS` would load a protected-mode selector in real mode. In protected mode, with `[mega_on]` set, `kbm_isr` ALWAYS reads port 60h - the only read - and leaves the byte in `kbm_kbyte` for `mega_k09`, the ROM half it chains to, which reads that instead of the port |
+| kern_mega entering protected mode (`mega_enter`) | a machine hooked at int 15h is turned into the int 09h shape before the switch: the ROM's int 15h back, `kbm_isr` into int 09h, the ROM's int 09h into `kbm_old9`, `[kbm_ivec]` = 24h. It has to be: `mega_enterf` makes the IDT FROM the IVT, so an int 09h left the ROM's makes IRQ1 the EOI stub - a dead keyboard and an 8042 nobody reads, which stops the PS/2 mouse too (Bochs, `megakbtrip`, measured: the pointer never moved) - and a reflection runs the BIOS's int 09h on that IVT, whose 4Fh must not land in `kbm_i15`, whose `KDS` would load a protected-mode selector in real mode. In protected mode, with `[mega_on]` set, `kbm_isr` ALWAYS reads port 60h - the only read - and leaves the byte in `kbm_kbyte` for `mega_k09`, the ROM half it chains to, which reads that instead of the port |
 | kern_mega in protected mode: a REFLECTION (`mega_r15`, KERN-MEGA-PLAN 14.119) | a reflected BIOS call runs the ROM in real mode on the IVT, so an IRQ1 taken inside one is the ROM's own int 09h and neither `kbm_isr` nor `mega_k09` sees the byte. `mega_pmtail` therefore points IVT 15h at `mega_r15` (`.text`, real mode, `CS` = `KERNEL_SEG`) and keeps what was there in `mega_old15`: AH = 4Fh hands the ROM's AL to `kbd_track` when the map is armed, every other AH and the 4Fh itself chain on untouched, flags and registers the ROM's. Without it a key let go while a reflection runs - a full-screen bracket's own mode set, a CPU reset each way on a 286 - stays DOWN in the map for good (`tests/megaaltrdg.py`, 3 of 3 on the kernel before) |
 | kern_mega's DOS route and the streaming resume (`megados.inc`, `mega_ivtrom`) | IVT 08h, 09h AND 15h back to what the boot found before real-mode code that outlives the kernel runs - `kern_dos`'s filter banks the int 15h it finds, and the resume stub calls int 15h AH=87h - so `mega_r15`, a `KERNEL_SEG` offset, is never left there. The park restores the session's IVT, `mega_r15` with it, on the way home |
 | a stale vector | a restart that skipped `mouse_unhook` would bank `kbm_i15` as its own predecessor - and `mouse_init`'s own C0h question would jump to itself. `mouse_unhook` makes that unreachable, as §9.6.5 does for `int 09h`; there is no run-time guard |
@@ -49589,7 +49589,7 @@ the interrupts page (`tools/os88intguide.py`) carries it with an anchor.
 window as IRQ0's vector — boot-only code, no resident byte — before anything
 can reach the door. A hibernation image carries the whole IVT (§87), so a
 resume brings it back with everything else. **kern_mega** builds its IDT from
-the IVT (`mega_idt_build`), so gate 81h is an interrupt gate to the kernel's
+the IVT (`mega_enterf`, a `mega_idt_gate` per vector), so gate 81h is an interrupt gate to the kernel's
 code selector and `os88_door` with no line of its own; the gate clears IF and
 the door puts it back, which is the real-mode contract exactly — a trap gate
 would save nothing, the restore running either way. The package's CS is a
@@ -55210,7 +55210,7 @@ through a run of selectors and its block decoder's protected-mode part
 through it in protected mode too**, for the vectors a protected-mode program
 issues itself: 21h, 2Fh, 31h and 34h-3Dh (docs/plans/WIN16-ANY-PLAN.md O7,
 answered yes 2026-11-01; WIN16's arm is the user, §124.31.2). In protected
-mode the IDT is the vector table, built from the IVT by `mega_idt_build`,
+mode the IDT is the vector table, built from the IVT by `mega_enterf`,
 and a package's IVT write - through segment 0, so a #GP that `mega_null0`
 completes - does not pass `mega_ivt_sync`, which rebuilds the IRQ rows only.
 So these gates read the IVT **at the int** rather than when it is written:
@@ -55218,7 +55218,7 @@ So these gates read the IVT **at the int** rather than when it is written:
 | gate | what it does |
 |---|---|
 | 21h, `mega_i21` | 21h is ALSO IRQ1's gate (`MEGA_PIC_BASE` = 20h). OCW3 reads the master 8259's in-service register: IRQ1 in service, or an interrupted CS in the GDT (`mega_kwd`'s re-delivery), is the keyboard, `kbm_isr`, as before. Otherwise the int came from an LDT code selector, and IVT 21h is entered when it names a package's code selector (`mega_swok`: an LDT selector below A000h, present, executable); anything else there is the keyboard too, which is what every int 21h met before |
-| 2Fh, 31h, 34h-3Dh, `mega_swv` | a stub each, `call mega_swc` and its vector byte. `mega_swc` enters IVT's cell when `mega_swok` says it is a package's code, and otherwise the gate `mega_idt_gate` builds for that cell - the one `mega_idt_build` would have made |
+| 2Fh, 31h, 34h-3Dh, `mega_swv` | a stub each, `call mega_swc` and its vector byte. `mega_swc` enters IVT's cell when `mega_swok` says it is a package's code, and otherwise the gate `mega_idt_gate` builds for that cell - the one `mega_enterf` would have made |
 
 `mega_ivt_sync` writes these thirteen gates each time it runs, so a gate the
 IVT-to-IDT rebuild would have changed stays the reader. The handler is

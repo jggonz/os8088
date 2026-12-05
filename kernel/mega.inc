@@ -236,8 +236,14 @@ mega_on     db 0                    ; 1 = the CPU is in protected mode
 mega_extkb  dw 0                    ; xm_sniff's int 15h AH=88h answer
 mega_bgdt:                          ; THE BOOTSTRAP GDT, six entries. Entry 0
     dw 6*8 - 1                      ; doubles as lgdt's pseudo-descriptor,
-    dw 0, 0                         ; which the CPU never reads as an entry
-    dw 0                            ; (the base is filled in at run time)
+                                    ; which the CPU never reads as an entry.
+                                    ; Its base is its own, a CONSTANT: lgdt
+                                    ; reads it through DS = KERNEL_SEG, where
+                                    ; KDATA below is based already (kern_mega
+                                    ; size pass 3: mega_enterf stored it)
+    dw ((KERNEL_SEG << 4) + (mega_bgdt - $$)) & 0xFFFF
+    dw ((KERNEL_SEG << 4) + (mega_bgdt - $$)) >> 16
+    dw 0
     dw 0x04FF, 0x0000               ; 0x08 LOW0: data, base 0 - the IVT and
                                     ; the BDA and NOT ONE BYTE MORE, so a store
                                     ; meant for the kernel that arrives with a
@@ -248,7 +254,10 @@ mega_bgdt:                          ; THE BOOTSTRAP GDT, six entries. Entry 0
     dw 0xFFFF, KERNEL_SEG << 4      ; 0x10 KDATA: data, base 0x600
     db (KERNEL_SEG >> 12), 0x92
     dw 0
+mega_bz8:                           ; (EIGHT ZEROS nothing writes: the real
     dw 0, 0, 0, 0                   ; 0x18 (the LDT, in the real GDT only)
+                                    ; GDT's empty entries, and the 286's
+                                    ; null IDT, mega_nullidt, read them)
 mega_bwin:
     dw 0xFFFF, 0                    ; 0x20 WIN: data, base moved per table -
     db 0, 0x92                      ; the GDT's first (mega_tset)
@@ -272,8 +281,10 @@ mega_fixkb  dw 0                    ; KB from 1MB to the lowest fixed byte
 mega_codehi db 0                    ; 1: `.cold` and `.mega` fit above 1MB
 mega_rmidtr dw 0x03FF               ; real mode's: the IVT
             dw 0, 0
-mega_nullidt dw 0                   ; the 286's reset: an IDT that holds nothing
-            dw 0, 0
+mega_nullidt equ mega_bz8          ; the 286's reset: an IDT that holds
+                                    ; nothing (limit 0) - six of the
+                                    ; bootstrap's constant zeros (kern_mega
+                                    ; size pass 3: they were six of their own)
 mega_rss    dw 0                    ; the reflection's stack, across a 286 reset
 mega_rsp    dw 0                    ;   (its SEGMENT), and mega_up's selector
 mega_pss    dw 0                    ;   for it (mega_svc, fsx_rdownf)
@@ -334,7 +345,7 @@ mega_r15:
     popf
     push bp
     mov bp, sp
-    and word [ss:bp+6], 0xfffe ; saved INT15 carry, not live FLAGS
+    and word [bp+6], 0xfffe ; saved INT15 carry, not live FLAGS
     pop bp
     iret
 .pass:
@@ -450,14 +461,14 @@ mega_enterf:
     out 0xE9, al
 %endif
     push es
-    mov si, MEGA_RAM                ; the line is in `.mega`'s rung, still
-    mov es, si                      ; below 1MB: toast_show COPIES it, and
+    mov ax, MEGA_RAM                ; the line is in `.mega`'s rung, still
+    mov es, ax                      ; below 1MB: toast_show COPIES it, and
     mov si, dx                      ; mega_rung below is what makes it heap
     mov cx, 146
-    KDOOR toast_show
+    KDOOR toast_show                ; (which keeps AX: MEGA_RAM still)
     pop es
-    mov ax, MEGA_RAM                ; ...and `.mega`'s rung to the heap: real
-    call mega_rung                  ; mode can never run what is on it
+    call mega_rung                  ; ...and `.mega`'s rung to the heap: real
+                                    ; mode can never run what is on it
     mov byte [mega_mfree], 1        ; (KERN-MEGA-SEGMENTS-PLAN 3.3)
     retf                            ; (nothing reads CF: mega_enter returns)
 .room:
@@ -492,16 +503,13 @@ mega_enterf:
     in al, 0x70                     ; NMI off across the switch: a real-mode
     or al, 0x80                     ; IVT is not an IDT
     out 0x70, al
+    cld
 
-    les ax, [sch_old08]             ; the BIOS's own handlers, kept for the
-    mov [mega_old08], ax            ; reflection's IVT...
-    mov [mega_old08+2], es
-%ifndef KBD_I15
-    les ax, [kbm_old9]
-%else
-    ; ...UNLESS mouse_init hooked int 15h AH=4Fh INSTEAD (SPEC.md 9.7.2).
+%ifdef KBD_I15
+    ; The BIOS's own handlers are kept for the reflection's IVT (below),
+    ; UNLESS mouse_init hooked int 15h AH=4Fh INSTEAD (SPEC.md 9.7.2).
     ; Protected mode needs the int 09h shape whatever the ROM offers: the IDT
-    ; is built FROM the IVT (mega_idt_build), so IVT 09h must be kbm_isr or
+    ; is built FROM the IVT (below, mega_idt_gate), so IVT 09h must be kbm_isr or
     ; IRQ1 becomes the EOI stub - a dead keyboard, and an 8042 nobody reads,
     ; which stops the PS/2 mouse too (Bochs, measured) - and a reflection
     ; runs the BIOS's int 09h on the IVT, whose 4Fh must not land in kbm_i15,
@@ -512,35 +520,31 @@ mega_enterf:
     jne .k9
     xor ax, ax
     mov es, ax
-    mov ax, [kbm_old9]
-    mov dx, [kbm_old9+2]
-    mov [es:0x54], ax
-    mov [es:0x56], dx
-    mov ax, kbm_isr
-    xchg ax, [es:0x24]
-    mov dx, KERNEL_SEG
-    xchg dx, [es:0x26]
+    mov si, kbm_old9                ; the ROM's int 15h back...
+    mov di, 0x15*4
+    movsw
+    movsw
+    mov ax, kbm_isr                 ; ...kbm_isr into int 09h, and what
+    xchg ax, [es:0x09*4]            ; that held into kbm_old9
     mov [kbm_old9], ax
-    mov [kbm_old9+2], dx
+    mov ax, ds                      ; (KERNEL_SEG)
+    xchg ax, [es:0x09*4+2]
+    mov [kbm_old9+2], ax
     mov byte [kbm_ivec], 0x24
 .k9:
-    les ax, [kbm_old9]          ; the ROM's int 09h, either way
 %endif
-    mov [mega_old09], ax
-    mov [mega_old09+2], es
     push ds
     pop es
+    mov si, sch_old08               ; the BIOS's own handlers, kept for the
+    mov di, mega_old08              ; reflection's IVT: int 08h...
+    movsw
+    movsw
+    mov si, kbm_old9                ; ...and the ROM's int 09h, either way,
+    movsw                           ; into mega_old09, which follows
+    movsw                           ; (megados.inc asserts it)
 
     ; --- the bootstrap: protected mode on a six-entry GDT ---------------------
-    mov ax, ds                      ; lgdt takes a LINEAR base
-    mov dx, ax
-    shl ax, 4
-    shr dx, 12
-    add ax, mega_bgdt
-    adc dx, 0
-    mov [mega_bgdt+2], ax
-    mov [mega_bgdt+4], dl
-    lgdt [mega_bgdt]
+    lgdt [mega_bgdt]                ; (its linear base is its own constant)
     smsw ax
     or al, 1
     lmsw ax
@@ -551,17 +555,33 @@ mega_enterf:
     mov ds, ax
     mov ax, MEGA_SEL_WIN
     mov es, ax
-    cld
 
-    ; --- the GDT, through WIN at [mega_tbllin] --------------------------------
+    ; --- the GDT and the LDT, through WIN at [mega_tbllin]: ALL of it zero
+    ; first - an access byte of 0 is "not present", which mega_ldt_alloc
+    ; looks for in the LDT's allocator straight after the GDT (its base is
+    ; the GDT's, MC7.4's step 6), and the padding and the scratches are aimed
+    ; per use - then the entries that are not (until kern_mega size pass 3
+    ; it went an entry at a time, the zeros copied from a zero entry, and
+    ; LDTD was stored by hand after the switch)
+    xor ax, ax
     xor di, di
-    xor bx, bx                      ; BX = the entry
-.gdt:
-    cmp bx, 8
-    jb .gspecial
-    cmp bx, MEGA_GDT_ID             ; past `.cold`'s entry: the scratches (and
-    jae .gz                         ; the padding before them), aimed per use
-    mov ax, 0xFFFF                  ; IDENTITY: base BX x 128
+    mov cx, [mega_ldtn]             ; (entries, the GDT's included)
+    shl cx, 2                       ; (words)
+    rep stosw
+    push di                         ; the IDT, after the LDT's last entry
+    mov di, 8                       ; 08h-28h: the bootstrap's own (its 18h
+    mov si, mega_bgdt + 8           ; is zeros: the LDT's goes there below)
+    mov cx, 5*4
+    rep movsw
+    mov si, mega_idtd               ; 38h the IDT's alias (30h is ODD's,
+    mov di, MEGA_SEL_IDT            ; written per use)
+    movsw
+    movsw
+    movsw
+    movsw
+    mov bx, (MEGA_SEL_IDT >> 3) + 1 ; DI = its entry
+.gid:                               ; IDENTITY, up to `.cold`'s entry: base
+    mov ax, 0xFFFF                  ; BX x 128
     stosw
     mov ax, bx
     shl ax, 7
@@ -577,45 +597,35 @@ mega_enterf:
     mov ah, 0x9A                    ; ...but the kernel's code is CODE
 .gput:
     stosw
-    xor ax, ax
-    stosw
-    jmp short .gnext
-.gspecial:                          ; entries 0-7: the bootstrap's own, plus
-    mov si, bx                      ; the LDT's
-    shl si, 3
-    add si, mega_bgdt
-    cmp bx, MEGA_SEL_LDT >> 3
-    jne .gcopy
-    mov si, mega_ldtd
-.gcopy:
-    or bx, bx
-    jz .gz
-    cmp bx, 6                       ; the bootstrap has six; 6 is ODD's,
-    jb .gmov                        ; written per use, and 7 the IDT's alias
-    mov si, mega_idtd
-    cmp bx, MEGA_SEL_IDT >> 3
-    je .gmov
-.gz:
-    mov si, mega_zero8
-.gmov:
-    movsw
-    movsw
-    movsw
-    movsw
-.gnext:
+    scasw                           ; (its last word is 0 already)
     inc bx
-    cmp bx, MEGA_GDT_N
-    jb .gdt
+    cmp bx, MEGA_GDT_ID
+    jb .gid
+    mov si, mega_ldtd               ; 18h the LDT...
+    mov di, MEGA_SEL_LDT
+    movsw
+    movsw
+    movsw
+    movsw
+    mov si, mega_ldtd               ; ...and LDTD, the LDT as DATA, for its
+    mov di, MEGA_SEL_LDTD           ; allocator: a descriptor of exactly the
+    movsw                           ; table (mega_tset's limit and base), so
+    movsw                           ; nothing written through it can reach
+    movsw                           ; the IDT or `.cold` beyond it
+    movsw
+    mov byte [es:di-3], 0x92
+%if MEGA_SEL_IDT != 7*8 || MEGA_SEL_LDT != 3*8
+  %error "mega_enterf copies the bootstrap's 08h-28h whole and the IDT's alias to 38h"
+%endif
+    pop di
 
-    ; --- the LDT's allocator, FREE, straight after the GDT: the LDT's base is
-    ; the GDT's (MC7.4's step 6), so DI is already its first entry. An access
-    ; byte of 0 is "not present", which mega_ldt_alloc looks for. Then the IDT
-    mov cx, [mega_ldtn]
-    sub cx, MEGA_LDT_FREE0
-    shl cx, 2                       ; (words)
-    xor ax, ax
-    rep stosw
-    call mega_idt_build             ; ES:DI = the IDT, 256 gates (`.cold`)
+    ; --- the IDT, from the IVT as the boot left it (mega_idt_build was this
+    ; loop's alone): 256 gates
+    xor bx, bx                      ; BL = the vector
+.v:
+    call mega_idt_gate
+    inc bl
+    jnz .v
 
     ; --- the real tables -------------------------------------------------------
     lgdt [mega_gdtr]
@@ -625,36 +635,25 @@ mega_enterf:
     jmp COLD_SEG:.pm                ; `.cold`'s identity code selector in
                                     ; the real GDT
 .pm:
+    mov ax, ss                      ; LOW_SEG, an identity selector
+    mov ss, ax
     mov ax, MEGA_SEL_KDATA
     mov ds, ax
     mov es, ax
-    mov ax, ss                      ; LOW_SEG, an identity selector
-    mov ss, ax
-    mov word [k_dsel], MEGA_SEL_KDATA
-    mov byte [mega_on], 1
-    mov byte [ss:mega_pm], 1        ; ...and .cold's copy of the same fact
-    and word [ss:mega_hzes], 0      ; no huge read named (.lowbss is not
-    mov byte [ss:mega_hzsf], 0      ; zeroed), and no seam held (14.171)
-    mov word [k_seg0], MEGA_SEL_LOW0 ; low memory's selector (MEGA_SEG0)
+    mov [k_dsel], ax
+    mov ax, MEGA_SEL_LOW0           ; low memory's selector (MEGA_SEG0)
+    mov [k_seg0], ax
+    mov [ss:mega_seg0], ax
+    mov al, 1                       ; (AH = 0)
+    mov [mega_on], al
+    mov [ss:mega_pm], al            ; ...and .cold's copy of the same fact
+    dec ax
+    mov [ss:mega_hzes], ax          ; no huge read named (.lowbss is not
+    mov [ss:mega_hzsf], al          ; zeroed), and no seam held (14.171)
     or byte [cpu_feat], CPU_F_PM | CPU_F_A20 ; OSAPI_CPU_INFO says so
                                     ; (KERN-MEGA-PLAN 12.1), and A20 is
                                     ; VERIFIED open - mega_a20 did, and no
                                     ; XMEM.DRV runs here to say it
-    mov word [ss:mega_seg0], MEGA_SEL_LOW0
-    mov ax, MEGA_SEL_WIN            ; the LDT as DATA, for its allocator: a
-    mov es, ax                      ; descriptor of exactly the table, so
-    mov di, MEGA_SEL_LDTD           ; nothing written through it can reach
-    mov ax, [mega_ldtend]           ; the IDT or `.cold` beyond it
-    dec ax
-    mov [es:di], ax
-    mov ax, [mega_ldtlin]
-    mov [es:di+2], ax
-    mov al, [mega_ldtlin+2]
-    mov ah, 0x92
-    mov [es:di+4], ax
-    mov word [es:di+6], 0
-    push ds
-    pop es
     mov ax, [rom_vgabw]             ; the decoder's buffer, wherever it is,
     call COLD_SEG:mega_vbaimf       ; through MEGA_SEL_VB from here on
     COLDCALL mega_coldupf           ; M3: `.cold` and `.mega` above 1MB, their
@@ -665,10 +664,9 @@ mega_enterf:
     retf                            ; ...to mega_enter, as 0x0060:IP
 
 ; -----------------------------------------------------------------------------
-; mega_idt_build - the IDT, from the IVT as the boot left it
-;
-; in:       protected mode, DS = KDATA, ES:DI = where the 256 gates go
-; out:      ES:DI past them. Clobbers AX, BX, CX, DX, SI
+; THE IDT, from the IVT as the boot left it (mega_enterf's loop over
+; mega_idt_gate; it was mega_idt_build's, a routine of its own until kern_mega
+; size pass 3)
 ;
 ; Exceptions 00h-0Fh get the fault reporter; 10h-1Fh are the BIOS's software
 ; services; 20h-27h are IRQ0-7, taken from IVT 08h-0Fh; everything else is
@@ -680,15 +678,6 @@ mega_enterf:
 ; -----------------------------------------------------------------------------
 ; (`.cold`, kern_mega size pass 1: every caller is in protected mode, where
 ; `.cold` is reachable from the boot's first real table on, and none is hot)
-mega_idt_build:
-    xor bx, bx                      ; BL = the vector
-.v:
-    call mega_idt_gate
-    inc bx
-    cmp bx, 256
-    jb .v
-    ret
-
 ; the far doors: mega_idt_gatef for `.mega`'s rebuilds (mega_ivt_sync,
 ; mega_m33go), mega_irqromc for megados.inc's mega_drom_scan
 mega_idt_gatef:
@@ -698,29 +687,25 @@ mega_irqromc:
     call mega_irqrom
     retf
 
-; mega_idt_gate - one gate: BX = the vector, ES:DI = where it goes -> DI past
-; it. Clobbers AX, CX, DX, SI. mega_ivt_sync rebuilds the IRQ rows with it.
+; mega_idt_gate - one gate: BX = the vector (BH = 0), ES:DI = where it goes
+; -> DI past it. DS = KDATA. Clobbers AX, CX, DX, SI. mega_ivt_sync rebuilds
+; the IRQ rows with it.
 mega_idt_gate:
     mov ax, bx
-    cmp al, 0x10
-    jae .notx
-    mov dx, mega_nmi                ; NMI: the BIOS's job, done here
     mov cx, MEGA_SEL_CODE           ; (`.mega`, as every handler here that
-    cmp al, 2                       ; runs in protected mode alone is -
-    je .put                         ; KERN-MEGA-SEGMENTS-PLAN 3.6)
-    mov dx, ax                      ; an EXCEPTION: stub BX
-    shl dx, 3                       ; (mega_xs is SEVEN bytes a stub)
-    sub dx, ax
-    add dx, mega_xs
+    cmp al, 0x10                    ; runs in protected mode alone is -
+    jae .notx                       ; KERN-MEGA-SEGMENTS-PLAN 3.6)
+    mov dx, mega_nmi                ; NMI: the BIOS's job, done here
+    cmp al, 2
+    je .put
+    imul dx, ax, 7                  ; an EXCEPTION: stub BX (mega_xs is
+    add dx, mega_xs                 ; SEVEN bytes a stub)
     jmp .put
 .notx:
     cmp al, 0x20
     jae .notsvc
-    mov dx, ax                      ; a BIOS SERVICE: mega_ss is FIVE bytes
-    shl dx, 2                       ; a stub, from vector 10h
-    add dx, ax
-    add dx, mega_ss - 0x10 * 5
-    mov cx, MEGA_SEL_CODE
+    imul dx, ax, 5                  ; a BIOS SERVICE: mega_ss is FIVE bytes
+    add dx, mega_ss - 0x10 * 5      ; a stub, from vector 10h
     cmp al, 0x16
     jne .put
     mov dx, mega_i16                ; ...the keyboard is native
@@ -731,58 +716,55 @@ mega_idt_gate:
     jae .ivt
     sub si, MEGA_PIC_BASE - 8       ; 20h-27h are IRQ0-7: IVT 08h-0Fh
 .ivt:
-    push es
+    push ds
     push word MEGA_SEL_LOW0
-    pop es
+    pop ds
     shl si, 2
-    mov dx, [es:si]                 ; DX = offset
-    mov cx, [es:si+2]               ; CX = segment
-    pop es
+    mov dx, [si]                    ; DX = offset
+    mov cx, [si+2]                  ; CX = segment
+    pop ds
     cmp cx, KERNEL_SEG
     je .put
     cmp cx, COLD_SEG
     je .put
-    cmp cx, 0xA000                  ; the ROM and the option ROMs
+    cmp ch, 0xA0                    ; the ROM and the option ROMs
     jae .rom
+    cmp word [k_dsel], KERNEL_SEG   ; mega_enter's own build, which has no
+    je .rom                         ; pairs and no LDTD yet: both below are
+                                    ; mega_pmtail's mega_ivt_sync's, once
+                                    ; mega_mpall has made them
     test cl, 4                      ; bit 2 clear: a REAL-MODE segment, which a
     jz .seg                         ; heap image's is (512-aligned) at any depth
     cmp cx, MEGA_LDT_FREE0 * 8      ; an image ABOVE 1MB (KERN-MEGA-PLAN items
     jb .rom                         ; 78, 82): the IVT names its pair - the
-    cmp word [k_dsel], KERNEL_SEG   ; CODE half where its own `mov [..], cs`
-    je .rom                         ; wrote it, the DATA half where the move
-    push es                         ; re-pointed a vector (mem_region_reloc).
-    mov si, MEGA_SEL_LDTD           ; NOT in mega_enter's own build: the
-    mov es, si                      ; bootstrap GDT has no LDTD, nothing is
-    mov si, cx                      ; above 1MB yet, and a ROM's segment can
-    and si, 0xFFF8                  ; have bit 2 set - the mr286's does, and
-    mov si, [es:si+4]               ; loading LDTD there triple-faulted it
-    pop es                          ; into a boot loop. SI high = the access
-    test si, 0x8000                 ; byte: a FREE entry is a real segment
-    jz .rom                         ; that only looks like a pair
-    test si, 0x0800                 ; executable?
+    push ds                         ; CODE half where its own `mov [..], cs`
+    push word MEGA_SEL_LDTD         ; wrote it, the DATA half where the move
+    pop ds                          ; re-pointed a vector (mem_region_reloc).
+    mov si, cx                      ; NOT in mega_enter's own build: the
+    and si, 0xFFF8                  ; bootstrap GDT has no LDTD, and a ROM's
+    mov ah, [si+5]                  ; segment can have bit 2 set - the mr286's
+    pop ds                          ; does, and loading LDTD there triple-
+    or ah, ah                       ; faulted it into a boot loop. AH = the
+    jns .rom                        ; access byte: a FREE entry is a real
+                                    ; segment that only looks like a pair
+    test ah, 0x08                   ; executable?
     jnz .put                        ; the code half: as it is
+.code:
     sub cx, 8                       ; the data half: its code twin
     jmp .put
 .seg:
-    test cx, 31
-    jnz .rom
-    cmp word [k_dsel], KERNEL_SEG   ; A HEAP IMAGE: its pair's CODE half
-    je .rom                         ; (KERN-MEGA-MEMORY-PLAN MC7.4). The
-    push dx                         ; switch's own build has no pairs yet and
-    mov dx, cx                      ; leaves it to mega_pmtail's mega_ivt_sync,
-    call MEGA_SEL_CODE:mega_p2df    ; which runs once mega_mpall has made them
+    test cl, 31                     ; A HEAP IMAGE: its pair's CODE half
+    jnz .rom                        ; (KERN-MEGA-MEMORY-PLAN MC7.4)
+    push dx
+    mov dx, cx
+    call MEGA_SEL_CODE:mega_p2df
     mov cx, dx
     pop dx
-    jc .rom
-    sub cx, 8
-    jmp .put
+    jnc .code
 .rom:
-    call mega_irqrom                ; an OPTION ROM's IRQ: reflected (DX)
-    jnc .romk
-    mov cx, MEGA_SEL_CODE           ; (mega_irv is `.mega`'s)
-    jmp .put
-.romk:
-    mov cx, MEGA_SEL_CODE
+    call mega_irqrom                ; an OPTION ROM's IRQ: reflected (DX;
+    mov cx, MEGA_SEL_CODE           ; mega_irv is `.mega`'s)
+    jc .put
     mov dx, mega_unh                ; a software interrupt: nobody's
     cmp al, 0x28
     jb .irqm
@@ -811,7 +793,8 @@ mega_idt_gate:
 ; -----------------------------------------------------------------------------
 ; mega_irqrom - is IDT vector AL an IRQ an OPTION ROM owns? CX = the IVT
 ; segment its handler is in. CF = 1 yes, DX = the reflecting stub; else CF = 0
-; and DX kept. Clobbers nothing else.
+; and DX kept. CX clobbered (both callers reload it: mega_idt_gate and
+; megados.inc's mega_drom_scan), nothing else.
 ;
 ; THE PICOMEM'S MULTIPLEXER (SPEC.md 34.10.1) is why: a PicoMEM 1.x has one
 ; interrupt line, its option ROM owns it, and on it the card has the CPU copy
@@ -827,23 +810,6 @@ mega_idt_gate:
 mega_irqrom:
     cmp al, 0x26                    ; the floppy is native
     je .no
-    cmp al, 0x71
-    jne .notr
-    cmp cx, 0xF000                  ; IRQ9 at the BIOS's redirect...
-    jb .rng
-    push es
-    push word MEGA_SEL_LOW0
-    pop es
-    cmp word [es:0x0A*4+2], 0xC000  ; ...to an option ROM's int 0Ah?
-    jb .no2
-    cmp word [es:0x0A*4+2], 0xF000
-    jae .no2
-    pop es
-    jmp short .yes
-.no2:
-    pop es
-    jmp short .no
-.notr:
     cmp al, 0x22
     jb .no
     cmp al, 0x28
@@ -852,24 +818,30 @@ mega_irqrom:
     jb .no
     cmp al, 0x78
     jae .no
+    cmp al, 0x71
+    jne .rng
+    cmp ch, 0xF0                    ; IRQ9 at the BIOS's redirect...
+    jb .rng
+    push es                         ; ...is an option ROM's when int 0Ah is:
+    push word MEGA_SEL_LOW0         ; ITS segment takes the test
+    pop es
+    mov cx, [es:0x0A*4+2]
+    pop es
 .rng:
-    cmp cx, 0xC000
+    cmp ch, 0xC0                    ; (CX's high byte decides both bounds)
     jb .no
-    cmp cx, 0xF000
+    cmp ch, 0xF0
     jae .no
-.yes:
     push ax                         ; DX = the stub: 0Ah-0Fh for 22h-27h,
-    cmp al, 0x28                    ; 70h-77h for themselves, 6 bytes apart
-    jae .slv
-    sub al, 0x22
-    jmp short .idx
-.slv:
-    sub al, 0x70 - 6
+    sub al, 0x22                    ; 70h-77h for themselves, 6 bytes apart
+    cmp al, 6
+    jb .idx
+    sub al, 0x70 - 0x22 - 6
 .idx:
     mov ah, 6
     mul ah
     add ax, mega_irv
-    mov dx, ax
+    xchg ax, dx
     pop ax
     stc
     ret
@@ -916,7 +888,7 @@ mega_swc:                           ; ovlchk: builds its own far frame
     push bx
     push si
     push ax
-    mov bx, [ss:bp + 4]             ; the stub's return IS its vector byte
+    mov bx, [bp + 4]                ; the stub's return IS its vector byte
     mov al, [cs:mega_swv + bx - mega_swv] ; AL = the vector: [cs:bx], spelt
                                     ;   with the label os88ovlchk wants named
                                     ;   (size pass 18: it was a `sub` of
@@ -931,8 +903,8 @@ mega_swc:                           ; ovlchk: builds its own far frame
     call mega_swok
     jc .sh
 .st:
-    mov [ss:bp + 2], bx             ; SI:BX, the handler: into the slots
-    mov [ss:bp + 4], si
+    mov [bp + 2], bx                ; SI:BX, the handler: into the slots
+    mov [bp + 4], si
 .go:
     pop ax
     pop si
@@ -982,7 +954,7 @@ mega_i21:
     jnz .kbd
     push bp
     mov bp, sp
-    test byte [ss:bp+4], 4          ; the interrupted CS: an LDT selector is
+    test byte [bp+4], 4             ; the interrupted CS: an LDT selector is
     pop bp                          ;   a package's
     jz .kbd
     sub sp, 4
@@ -997,8 +969,8 @@ mega_i21:
     mov si, [0x21 * 4 + 2]
     call mega_swok                  ; no package's handler there: the
     jc .none                        ;   keyboard's, as before (d1)
-    mov [ss:bp + 2], ax
-    mov [ss:bp + 4], si
+    mov [bp + 2], ax
+    mov [bp + 4], si
     pop ax
     pop si
     pop ds
@@ -1076,16 +1048,21 @@ mega_capon:
     call .pair
     pop bp                          ; ...and its hardware one - a SERVICE's
                                     ; takes only the cells real mode cannot
-    mov bx, 0x22*4                  ; reach at all, an LDT selector left by
+    mov bl, 0x22*4                  ; reach at all, an LDT selector left by
     call .pair                      ; mega_ivt_sync (KERN-MEGA-PLAN 14.125)
+                                    ; (BH = 0: .pair left BX at 0x0A*4 + 24)
     mov ax, [es:0x33*4]             ; ...and int 33h, when it names a driver
     mov dx, [es:0x33*4+2]           ; image (KERN-MEGA-PLAN 14.117): the
-    mov [mega_c33sv], ax            ; PicoMEM's multiplexer hands each USB
-    mov [mega_c33sv+2], dx          ; mouse report to `int 33h AX=0060h`
-    cmp dx, 0xA000                  ; from inside the IRQ this reflection
-    jae .n33                        ; runs, and USBMOUSE.DRV's handler is
-    or dx, dx                       ; protected-mode code that calls the
-    jz .n33                         ; kernel - so the report is CAUGHT here
+    mov [si], ax                    ; PicoMEM's multiplexer hands each USB
+    mov [si+2], dx                  ; mouse report to `int 33h AX=0060h`
+                                    ; (SI = mega_c33sv: .pair stepped it
+                                    ; over the twelve cells, which it follows)
+    mov ax, dx                      ; from inside the IRQ this reflection
+    dec ax                          ; runs, and USBMOUSE.DRV's handler is
+    cmp ax, 0xA000 - 1              ; protected-mode code that calls the
+    jae .n33                        ; kernel - so the report is CAUGHT here
+                                    ; (a segment of 0, or a ROM's, is not
+                                    ; below A000h - 1 less one)
     mov word [es:0x33*4], mega_cap33 ; and handed to it once we are back
     mov [es:0x33*4+2], ds           ; (mega_m33go) - DS = KERNEL_SEG, the
                                     ; header's precondition (-2, SPEC.md
@@ -1103,14 +1080,12 @@ mega_capon:
     mov [si], ax
     mov [si+2], dx
     add si, 4
-    cmp bx, 0x0E*4                  ; the floppy, both vectors
-    je .k
-    cmp bx, 0x26*4
-    je .k
-    cmp dx, 0xA000                  ; a ROM's: it runs in real mode as it is
+    cmp cx, 2                       ; the floppy, both vectors: IRQ6, the
+    je .k                           ; fifth line of six
+    mov ax, dx                      ; a ROM's: it runs in real mode as it is
+    dec ax                          ; (and a segment of 0: one less is
+    cmp ax, 0xA000 - 1              ; FFFFh, past A000h - 1 as a ROM's is)
     jae .k
-    or dx, dx
-    jz .k
     or bp, bp                       ; a service's hardware cell: a stub only
     jz .c                           ; for a SELECTOR - the kernel's mouse
     mov al, dl                      ; ISRs and a real segment stay live, and
@@ -1180,7 +1155,7 @@ mega_cap33:
 mega_capsave times 12 dd 0
 mega_c33sv  dw 0, 0                 ; int 33h across a reflection
 %if mega_c33sv - mega_capsave != 12*4
- %error "mega_capoff copies mega_capsave and mega_c33sv as one run"
+ %error "mega_capoff copies mega_capsave and mega_c33sv as one run, and mega_capon finds mega_c33sv at SI"
 %endif
 mega_m33x   dw 0                    ; ...the reports it caught: dx, dy summed,
 mega_m33y   dw 0
@@ -1667,12 +1642,12 @@ mega_k09:
     cmp al, 0xE0
     jne .note0
     or byte [0x96], 0x02            ; the ROM's own E0 flag (40:96 bit 1)
-    jmp .eoi
+    jmp short .eoi
 .note0:
     cmp al, 0xE1                    ; Pause is E1 1D 45 E1 9D C5, whose 1D
     jne .note1                      ; and 45 were a CTRL and a NUM LOCK make
     or byte [0x96], 0x01            ; that toggled it. The ROM's E1 flag
-    jmp .eoi                        ; (40:96 bit 0) swallows a 1D / 9D right
+    jmp short .eoi                  ; (40:96 bit 0) swallows a 1D / 9D right
 .note1:                             ; after an E1, and its pause bit (40:18
     mov ah, al                      ; bit 3) the 45 / C5 right after THAT -
     and ah, 0x7F                    ; each exactly one byte, so a keyboard
@@ -1682,13 +1657,52 @@ mega_k09:
     cmp ah, 0x1D
     jne .note2
     or byte [0x18], 0x08
-    jmp .eoi
+    jmp short .eoi
 .note15:
     test byte [0x18], 0x08
     jz .note2
     and byte [0x18], 0xF7
     cmp ah, 0x45
-    je .eoi
+    jne .note2
+    jmp short .eoi
+    ; THE LAYOUT IS FOR THE BRANCHES (kern_mega size pass 3): the shift and
+    ; lock keys' arms and the EOI sit here, where the prefixes above and the
+    ; ladders below reach them short, and every arm the ladders do not take
+    ; follows in the order a key falls through them - a plain key's path
+    ; takes no branch it did not, and drops each `jcc` nasm wrote as a short
+    ; jump over a near one. The tail is three copies (.eoi, .eoi2, .eoi3)
+.shift:                             ; E0 2A / E0 AA are the keyboard's fake
+    test ah, 0x02                   ; shifts around a grey key: ignored (CL
+    jz .shreal                      ; is 2Ah's 2 and 36h's 1, 1Dh's and
+    test cl, 0x03                   ; 38h's 4 and 8)
+    jnz .eoi
+.shreal:
+    test al, 0x80
+    jnz .shbreak
+    or [0x17], cl
+    jmp short .eoi
+.shbreak:
+    not cl
+    and [0x17], cl
+    jmp short .eoi
+.lock:                              ; a LOCK key, CL its bit in 40:17/18
+    test al, 0x80
+    jnz .lockup
+    test [0x18], cl                 ; held: a repeat, not a press
+    jnz .eoi
+    or [0x18], cl
+    xor [0x17], cl
+    call mega_leds                  ; ...and the light, which is the HOST's
+    jmp short .eoi                  ; to set: a keyboard never sets its own
+.lockup:                            ; its break: no longer held (40:18, which
+    not cl                          ; is what stops a typematic repeat
+    and [0x18], cl                  ; toggling it again)
+.eoi:
+    mov al, 0x20
+    out 0x20, al
+    pop ds
+    popa
+    iret
 .note2:
     mov ah, [0x96]
     and byte [0x96], 0xFD           ; E0 is spent by this code either way
@@ -1713,31 +1727,18 @@ mega_k09:
     test ah, 0x02                   ; (whose 1Bh nothing here hooks) puts
     jnz .eoi                        ; nothing a reader could see either
 .notbrk:
-    test al, 0x80
-    jz .make
-    mov cl, 0x40                    ; a LOCK key's break: no longer held
-    cmp bl, 0x3A                    ; (40:18, which is what stops a typematic
-    je .lockup                      ; repeat toggling it again)
-    mov cl, 0x20
-    cmp bl, 0x45
-    je .lockup
-    mov cl, 0x10
-    cmp bl, 0x46
-    jne .eoi                        ; every other break is nothing
-.lockup:
-    not cl
-    and [0x18], cl
-    jmp .eoi
-.make:
+    ; --- the lock keys, make and break: one ladder for both ---
     mov cl, 0x40                    ; caps lock
     cmp bl, 0x3A
-    je .toggle
+    je .lock
     mov cl, 0x20                    ; num lock
     cmp bl, 0x45
-    je .toggle
+    je .lock
     mov cl, 0x10                    ; scroll lock
     cmp bl, 0x46
-    je .toggle
+    je .lock
+    test al, 0x80
+    jnz .eoi                        ; every other break is nothing
     test ah, 0x02
     jz .plain
     ; --- an E0 key: the grey cluster, keypad Enter and keypad / ---
@@ -1759,64 +1760,36 @@ mega_k09:
     cmp bl, 0x53
     je .cad
 .e0alt:
-    test byte [0x17], 0x08          ; alt + grey = (scan + 50h) << 8
-    jz .e0ctrl
-    add bl, 0x50
     mov ah, bl
+    test dh, 0x08                   ; alt + grey = (scan + 50h) << 8 (DH is
+    jz .e0ctrl                      ; 40:17's ctrl and alt)
+    add ah, 0x50
     xor al, al
     jmp .store
 .e0ctrl:
-    mov ah, bl
-    test byte [0x17], 0x04          ; ctrl + grey: the ROM's 73h-93h codes,
-    jz .store                       ; E0 ASCII kept (int 16h AH=00h reads 0)
+    test dh, 0x04                   ; ctrl + grey: the ROM's 73h-93h codes,
+    jnz .e0c                        ; E0 ASCII kept (int 16h AH=00h reads 0)
+    jmp .store
+.e0c:
     call mega_kctl
     jmp .store
-.shift:                             ; E0 2A / E0 AA are the keyboard's fake
-    test ah, 0x02                   ; shifts around a grey key: ignored
-    jz .shreal
-    cmp bl, 0x2A
-    je .eoi
-    cmp bl, 0x36
-    je .eoi
-.shreal:
-    test al, 0x80
-    jnz .shbreak
-    or [0x17], cl
-    jmp .eoi
-.shbreak:
-    not cl
-    and [0x17], cl
-    jmp .eoi
-.toggle:
-    test [0x18], cl                 ; held: a repeat, not a press
-    jnz .eoi
-    or [0x18], cl
-    xor [0x17], cl
-    call mega_leds                  ; ...and the light, which is the HOST's
-    jmp .eoi                        ; to set: a keyboard never sets its own
 .plain:
-    cmp bl, 0x58
-    ja .eoi
     mov dl, [0x17]
-    ; Ctrl+Alt+Del: the ROM's warm boot, by the 8042's reset line
+    ; Ctrl+Alt+Del: the ROM's warm boot, by the 8042's reset line (the key
+    ; first: every other key leaves on one compare, and nothing past here
+    ; reads DH before it writes it)
+    cmp bl, 0x53
+    jne .noreset
     mov dh, dl
     and dh, 0x0C
     cmp dh, 0x0C
-    jne .noreset
-    cmp bl, 0x53
     jne .noreset
 .cad:
     push ds                         ; (mega_svc's int 19h tail, ES = the
     pop es                          ; BDA: no CMOS shutdown byte here, the
     jmp mega_svc.warm               ; ROM's Ctrl-Alt-Del clears none)
-.noreset:
-    mov si, bx                      ; SI = the key, for the tables
-    cmp bl, 0x3B                    ; F1-F10: 3B-44
-    jb .chars
-    cmp bl, 0x44
-    jbe .fkey
-    cmp bl, 0x57                    ; F11, F12: 85h, 86h
-    jb .pad
+.f1112:                             ; F11, F12 (here, behind the warm boot's
+                                    ; jump, so .noreset reaches .chars short)
     add bl, 0x85 - 0x57
     mov ah, bl
     test dl, 0x08
@@ -1835,6 +1808,25 @@ mega_k09:
 .f1112o:
     xor al, al
     jmp .store
+.noreset:
+    mov si, bx                      ; SI = the key, for the tables
+    cmp bl, 0x3B                    ; F1-F10: 3B-44
+    jb .chars
+    cmp bl, 0x44
+    jbe .fkey
+    cmp bl, 0x57                    ; F11, F12: 85h, 86h
+    jb .pad
+    cmp bl, 0x58                    ; ...and past them, nothing: a test made
+    jbe .f1112                      ; here, after the warm boot's (53h's),
+                                    ; not ahead of it, so a key that is
+                                    ; nothing pays for it rather than a
+                                    ; character - and it FALLS into the EOI
+.eoi2:
+    mov al, 0x20
+    out 0x20, al
+    pop ds
+    popa
+    iret
 .fkey:
     mov ah, bl
     test dl, 0x08
@@ -1853,11 +1845,11 @@ mega_k09:
 .fout:
     xor al, al
     jmp .store
-.pad:                               ; 45-56: the keypad
-    cmp bl, 0x47
-    jb .chars
-    cmp bl, 0x53
-    ja .chars
+.pad:                               ; 47-56: the keypad (45h and 46h, the
+    cmp bl, 0x53                    ; locks, never come here: the ladder
+    ja .eoi2                        ; above takes both, make and break, and
+                                    ; E0 46 before it; 54h-56h have no ASCII
+                                    ; and no code)
     mov ah, bl
     xor al, al
     test dl, 0x04                   ; ctrl + keypad: its code, whatever the
@@ -1865,26 +1857,21 @@ mega_k09:
     call mega_kctl
     jmp .store
 .padnc:
-    mov dh, dl
-    and dh, 0x20                    ; num lock...
+    mov dh, dl                      ; num lock...
     test dl, 0x03
     jz .padnl
     xor dh, 0x20                    ; ...xor shift
 .padnl:
-    mov ah, bl
-    xor al, al
-    or dh, dh
+    test dh, 0x20
     jz .store                       ; a navigation key: ASCII 0
     mov al, [cs:mega_kpad + si - 0x47]
     jmp .store
-.chars:
-    cmp bl, 0x39                    ; past SPACE the tables have nothing
-    ja .eoi
-    mov ah, bl
+.chars:                             ; 00h-39h (3Ah, caps lock, never comes
+    mov ah, bl                      ; here: the lock ladder took it)
     test dl, 0x08
     jz .ctrl
     cmp bl, 0x1C                    ; ALT+ENTER IS NOT TYPED (14.119): no
-    je .eoi                         ; ROM's AH=00h hands it over, and here
+    je .eoi2                        ; ROM's AH=00h hands it over, and here
                                     ; it read as KEY_ALTENTER itself, so every
                                     ; typematic repeat was another toggle and
                                     ; a bracket's own drain took it for Enter.
@@ -1956,7 +1943,7 @@ mega_k09:
     mov al, [cs:mega_kshift + si]
 .store:
     or ax, ax
-    jz .eoi
+    jz .eoi3
     mov bx, [0x1C]                  ; the tail, and the slot after it
     mov si, bx
     inc si
@@ -1966,10 +1953,10 @@ mega_k09:
     mov si, [0x80]
 .wrap:
     cmp si, [0x1A]
-    je .eoi                         ; full: the ROM beeps, this drops
+    je .eoi3                        ; full: the ROM beeps, this drops
     mov [bx], ax
     mov [0x1C], si
-.eoi:
+.eoi3:
     mov al, 0x20
     out 0x20, al
     pop ds
@@ -2233,13 +2220,15 @@ mega_nmi:
 ; could only note, on the menu bar ([mega_tellq] bit 0 an NMI, bit 1 the
 ; floppy's BDA bytes moved across a 286 reset; bit 7 is not a request).
 ; **Bit 6, a package closed for faulting, is the only one a shipped kern_mega
-; sets** - the rest are MEGADIAG=1's field readings (KERN-MEGA-PLAN 14.65)
+; sets** - the rest are MEGADIAG=1's field readings (KERN-MEGA-PLAN 14.65),
+; and a shipped build's mega_tell is two instructions in front of mega_fkdo
+; (kern_mega size pass 3)
+%ifdef MEGA_DIAG
 mega_tell:
     test byte [mega_tellq], 0x40    ; a package that faulted: closed first,
     jz .nofk                        ; and its toast goes over whatever is up
     call mega_fkdo                  ; (KERN-MEGA-PLAN 14.42)
 .nofk:
-%ifdef MEGA_DIAG
     cmp word [toast_on], 0          ; one line at a time: a toast up (or
     je .go                          ; wanted) keeps the rest queued
     ret
@@ -2324,8 +2313,8 @@ mega_tell:
     and byte [mega_tellq], 0xDF
     jmp mega_dtell
 .z:
-%endif
     ret
+%endif
 
 %ifdef MEGA_DIAG
 ; mega_nmitell - the NMI on the menu bar, once per batch. "NMI 61h=XX x N"
@@ -2436,14 +2425,14 @@ mega_fault:
     mov ax, MEGA_SEL_KDATA
     mov ds, ax
 %ifdef MEGA_TRAPLOG
-    cmp byte [ss:bp+20], 0x0D       ; MEGATRAP=1: every #GP to E9 before it is
+    cmp byte [bp+20], 0x0D          ; MEGATRAP=1: every #GP to E9 before it is
     jne .nolog                      ; fixed up or reported (mega_tlog)
     call mega_tlog
 .nolog:
 %endif
-    cmp byte [ss:bp+20], 0x0D
+    cmp byte [bp+20], 0x0D
     je mega_gpfix                   ; a far transfer to an image's DATA segment
-    cmp byte [ss:bp+20], 0x01
+    cmp byte [bp+20], 0x01
     je mega_db                      ; mega_null0's step
 mega_report:                        ; is finished there, not reported
     call mega_fkill                 ; a PACKAGE's fault closes the package and
@@ -2451,7 +2440,7 @@ mega_report:                        ; is finished there, not reported
 %ifdef MEGA_E9                      ; the whole frame to the debug port: a
     mov si, mega_mflt               ; shipped kernel has the glass line below
     call mm_puts
-    mov ax, [ss:bp+20]              ; the vector
+    mov ax, [bp+20]                 ; the vector
     call mm_hex2
     mov si, mega_mfst
     call mm_puts
@@ -2494,19 +2483,24 @@ mega_report:                        ; is finished there, not reported
     push ds
     pop es
     mov di, mega_fbuf + MEGA_FB_V
-    mov ax, [ss:bp+20]              ; the vector
+    mov ax, [bp+20]                 ; the vector
     call mega_bhex2
     mov di, mega_fbuf + MEGA_FB_E
-    mov ax, [ss:bp+22]              ; the error code
+    mov ax, [bp+22]                 ; the error code
     call mega_bhex4
-    mov di, mega_fbuf + MEGA_FB_C
-    mov ax, [ss:bp+26]              ; CS
+    scasw                           ; DI to MEGA_FB_C: mega_bhex* leave it
+    scasw                           ; after their digits, and mega_fbuf's
+                                    ; fields stand 8, 5 and 8 apart from
+                                    ; MEGA_FB_E (" at ", ":", " sp "; ES =
+                                    ; DS: SCASW only reads the buffer)
+    mov ax, [bp+26]                 ; CS
     call mega_bhex4
-    mov di, mega_fbuf + MEGA_FB_I
-    mov ax, [ss:bp+24]              ; IP
+    inc di                          ; MEGA_FB_I
+    mov ax, [bp+24]                 ; IP
     call mega_bhex4
-    mov di, mega_fbuf + MEGA_FB_S
-    mov ax, [ss:bp+10]              ; SP as pusha saw it
+    scasw                           ; MEGA_FB_S
+    scasw
+    mov ax, [bp+10]                 ; SP as pusha saw it
     call mega_bhex4
     mov byte [gfx_lock_flag], 0     ; whatever the fault interrupted, nobody
     mov word [wm_clip_n], 0         ; is drawing now
@@ -2564,7 +2558,7 @@ mega_fkill:
                                     ; mega_null0's: none is pending after it
     push word LOW_SEG               ; ES = .lowbss throughout
     pop es
-    mov bx, [ss:bp+20]              ; --- the vector: a program's own
+    mov bx, [bp+20]                 ; --- the vector: a program's own
     cmp bx, 0xFFFF                  ; (FF: a software interrupt nobody
     je .vok                         ; handles, mega_unh)
     cmp bx, 16
@@ -2577,7 +2571,7 @@ mega_fkill:
 .vok:
     cmp word [sch_rbusy], 0         ; the rate hook in flight, or the
     jne .ret                        ; scheduler locked ([sch_lock], the next)
-    mov ax, [ss:bp+26]              ; --- the code: a package's, by its pair
+    mov ax, [bp+26]                 ; --- the code: a package's, by its pair
     call mega_fattr                 ; or its BASE (14.140): DI = the record,
     jc .ret                         ; DX = its region
     ; --- the catch
@@ -2911,17 +2905,17 @@ mega_fkmsg_mk:
     pop ds
     mov al, ' '
     stosb
-    mov ax, [ss:bp+20]
+    mov ax, [bp+20]
     call mega_bhex2
     mov ax, ' a'
     stosw
     mov ax, 't '
     stosw
-    mov ax, [ss:bp+26]
+    mov ax, [bp+26]
     call mega_bhex4
     mov al, ':'
     stosb
-    mov ax, [ss:bp+24]
+    mov ax, [bp+24]
     call mega_bhex4
     mov byte [es:di], 0
     mov byte [es:mega_fktm], 1
@@ -2939,13 +2933,14 @@ mega_fkmsg_mk:
 .e9d:
     mov si, mega_mcle
     call mm_puts
-    mov ax, [ss:bp+22]
+    mov ax, [bp+22]
     call mm_hex4
     mov al, 10
     call mm_putc
 %endif
     pop di
     pop si
+.r:
     ret
 %ifdef MEGA_E9
 mega_mclo   db 10, "kern_mega CLOSED ", 0
@@ -2955,6 +2950,11 @@ mega_mcle   db " err ", 0
 ; mega_fkdo - ui_task, nothing held ([mega_tellq] bit 6): close what
 ; mega_fkill unwound out of, say so, and end the incident once its record is
 ; gone. DS = the kernel's data. Every register kept
+%ifndef MEGA_DIAG
+mega_tell:                          ; (the shipped one: bit 6 alone - above)
+    test byte [mega_tellq], 0x40    ; a package that faulted: closed, and its
+    jz mega_fkmsg_mk.r              ; toast goes over whatever is up
+%endif                              ; (KERN-MEGA-PLAN 14.42)
 mega_fkdo:
     pusha
     push es
