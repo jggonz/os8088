@@ -18079,6 +18079,22 @@ SOAK = [
         "lines, blink off through the BIOS",
         needs=("marty", "nasm"), serial=True,
         wants=("build/video.o88",)),
+    Row("videomcga", "soak", py("tests/videomcga.py"), 150.0,
+        "SPEC.md 39.35.6: the Video player on an MCGA (VIDEO=mcga forces "
+        "VID_MCGA on QEMU's VGA, a private tree with build/mcgavid.img's "
+        "rule: the system disk plus an AUTOSTRT link to the clip on B:). "
+        "A C160 clip, a 320 x 240 Mode X clip, a 320 x 200 Mode X one and "
+        "a 160 x 96 Mode X one are each opened, taken full screen with F "
+        "(paused on frame 0) and played with Space: the card's choice "
+        "([vp_mcga], [vp_shadow], mode 13h), then frame 0 and a played "
+        "frame whole on the glass against the rule's picture (C160 2 x 2, "
+        "Mode X's planes interleaved, every sixth row dropped on 240), and "
+        "the desktop back after Esc; a VGA4 clip is refused with the fact "
+        "(vp_s_mcpl). Broken on purpose (the plane interleave undone) the "
+        "Mode X rows FAIL on frame 0; (C160's nibbles swapped) the played "
+        "frame FAILS. QEMU by name: MartyPC is not built in a container, "
+        "and VIDEO=mcga is the same mode 13h",
+        needs=("qemu", "nasm"), serial=True, timeout=900),
     Row("vidtext", "soak", py("tests/vidcga.py", "--fmt", "text"), 40.0,
         "SPEC.md 98.1.3.6, 98.3.16, 98.4.6: TEXT VIDEO in colour on the CGA "
         "5150 - the 80 x 25 text screen played NATIVE, the colour byte "

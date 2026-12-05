@@ -86044,6 +86044,120 @@ desktop ink on an MCGA (mode 11h's foreground is a palette entry, not 3D9h on
 every MCGA); `VID_MCGA` in a two-display arrangement; and the MCGA as anything
 on `kern_small`, which keeps it in mode 6.
 
+#### 39.35.6 The Video player on an MCGA: content its card can show (`apps/video/`)
+
+**The refusal this section removes.** `VIDEO.O88` asked `OSAPI_FSX_CAPS` for
+the mode a file's layout names and, failing that, for a copy through a RAM
+shadow (98.3.2) onto a one-bit screen; a 256-colour or a CGA-colour file had
+no such screen, so on an MCGA (DL = `VID_MCGA`, mask 004Fh) it said *"256
+colours: a VGA, full screen"* and *"CGA colour: needs a CGA or VGA"* about
+pictures the card can draw: mode 13h is an MCGA's own mode, linear at A000h,
+one page, with a working DAC. What the card has not got is the VGA's
+Sequencer, Graphics Controller and CRTC timing, and that - not the colours -
+is what stays refused.
+
+**The rule is an OUTPUT mapping, and the decoder is not touched.** A file's
+records are decoded into the shadow in the FILE's layout as for any other
+screen (98.3.2); only the copy differs: `vp_mblit` re-lays the dirty band
+into mode 13h's linear 320 x 200, and the play's target layout (`[vp_tlay]`)
+is LIN320 with `[vp_mcga]` set. `vp_canp1` takes the arm when `DL` is
+`VID_MCGA`, `FSXM_VGA13` is in the mask and the file's format is one of:
+
+| file | on the MCGA | rows | costs per band |
+|---|---|---|---|
+| **C160** (160 x 100, 16 colours) | mode 13h, each source pixel **2 x 2** (a canvas byte is two pixels: 4 x 2 of 13h's) | 100 -> 200, exact | 8 stores a source byte |
+| **MODEX** (320 x 240, 256 colours) | mode 13h, the four plane images interleaved; rows **decimated 6:5** (every sixth dropped) | 240 -> 200 | 2 word stores a 4-pixel group, in two passes |
+| **MODEX at 320 x 200** (`vp_mx200`, 98.1.3.1.1) | mode 13h, the planes interleaved, **1:1** (13h's own 5:6 pixels) | 200 | the same |
+
+The palette is the format's own: C160's sixteen are `vp_std16` in DAC entries
+0-15 (`vp_mdac`), MODEX's 256 are `vp_dac`'s, which a VGA13 file already
+loaded through 3C8h/3C9h. **Why decimate and not crop** (MODEX 240 rows): a
+Mode X pixel is square and 13h's are 5:6 on a 4:3 tube, so five rows of six
+are the picture's own shape - cropping 40 rows keeps the sharpness and
+throws away a sixth of every frame, the caption and the sky first, and a
+cropped clip is not the clip. Both cost the same stores. Every plane
+byte is a pixel, so decimating drops whole rows and never mixes colours (a
+256-colour index cannot be averaged).
+
+**Not played, and the fact**, each with its own line on the card:
+- **VGA4 (16 colours on 12h's bit-planes, any screen of its own)**: the
+  shadow holds four BIT planes and 13h wants a pixel a byte; the re-lay is
+  four table lookups and shifts a source byte - about 400 cycles a byte, so
+  one 640 x 480 frame is ~15M cycles, a second on an 8 MHz 8086, where the
+  copy to a one-bit desktop is a `rep movsw`. *"16 colours in planes: not an
+  MCGA"* - the planes are the VGA's, not the player's choice. (Decimating
+  to 13h's 320 x 200 does not rescue it: the cost is per SOURCE byte.)
+- **Flipped or page-ahead files** (`vp_flip`): their records are written
+  against two pages, and an MCGA has one. *"Needs two pages: not an MCGA"*.
+- **A row scale** (`vp_rs`, 98.2.4): it is the VGA CRTC's Maximum Scan Line
+  and the MCGA's CRTC is not that register set. *"Row doubling: needs a VGA"*.
+- **RESIDENT and LIVE** Mode X files, whose planar canvas is bound at load
+  against the VGA's plane layout. *"256 colours: not as a resident file"*.
+
+**The mode is set, then made the copy's.** `fsx_mode` sets 13h through the BIOS
+and the screen is not cleared (the desktop's planes are still in VRAM), so
+`vp_mdac` blacks all 64,000 bytes first, and loads C160's sixteen
+(`vp_std16`) into the DAC. `vp_cgaset`'s C160 retime (the VGA's Maximum Scan
+Line of 3 and the text hack's cursor and blink) and `vp_scrset`'s Mode X
+retime are skipped on this arm: they are the VGA's registers, and run on the
+first look at it they quartered the picture's height.
+
+**The full screen's text** (98.3.13: *Paused*, the seek time) is drawn by
+`vosd.inc` into the glyph renderer of the mode, and the box saves and puts back
+picture in the screen's own layout. Through this copy the screen is no longer
+the file's layout, so there is no renderer, and `vo_setup` leaves the text
+off on this arm: Space, the arrow keys and Esc work as everywhere, and the
+**card's line** names what a play is - *"CGA colour: via 256 colours"* for
+C160, *"Mode X: via 320 x 200"* for Mode X (`vp_s_mcc16`, `vp_s_mcmx`).
+This is a gap against every other screen and is a recorded one.
+
+**What a frame costs** (counted from the instruction timings, not timed;
+8088 clocks, and an MCGA is an 8 MHz 8086 whose 16-bit bus spends no extra
+four clocks on a word, so wall time there is about 0.6 of the 4.77 MHz
+figure): **C160** is `vp_mrowc`, ~190 clocks a source byte (two nibble
+lookups, four word stores - two output rows of four pixels - and the loop),
+so a full 160 x 100 frame of 8,000 bytes is **1.5M clocks: 0.32 s on a
+5150, ~0.2 s on a Model 30**; the CGA shadow's copy it replaces (`movsb`,
+`inc di`, 37 clocks a byte) is five times cheaper per byte, because it stores
+one byte where this stores eight pixels. **Mode X** is `vp_mrowx`, a plane at
+a time, `movsb` and `add di,3` (22 clocks a pixel, ~31 with the loop), so a
+full 320 x 200 frame is **1.95M clocks: 0.41 s, ~0.25 s on a Model 30**. A
+256-entry table that gave C160 a byte for a lookup would save ~40 clocks a
+byte for 1 KB of package, and 2 x 1 pixels with the rows doubled by the CRTC
+is not available (the MCGA's CRTC is not the VGA's, and the BIOS's mode 13h
+is the one thing to rely on), so neither is taken. Neither is a rate: the
+copy is a *band* of the rows a frame wrote (`[vp_dy0, vp_dy1)`) and the play
+keeps its time while it is behind (98.3.2: the copy waits, at most eight
+calls in a row), so a clip of small changes plays at its rate and one of
+whole-frame changes shows every third or fourth frame - **the frame rate does
+not hold for a clip made to the CGA's budget when most of the picture changes,
+and holds when a frame changes a fifth of its rows or less** (a Model 30's
+0.2 s a full frame is 5 frames a second; a fifth of it is 25).
+
+**Memory.** C160 shares the 64 KB shadow it always had. MODEX's is the four
+planes' image plus 64 KB - **121 KB** (`VP_MXSHD`), claimed from the heap as
+a Live VGA4 stream's is, so it asks for what an MCGA machine (up to 640 KB)
+has and a refusal is the player's ordinary *"Not enough memory to play it"*.
+No kernel byte moves: the arm is the package's, and the card is told by
+`OSAPI_FSX_CAPS` alone.
+
+**kern_mega.** The arm is the SHIPPED build's alone (`VP_MCGA`, off under
+`PKG_MEGA`): the kern_mega arm of `VIDEO.O88` is 64,871 bytes of its
+`APP_MAX_SIZE`'s 65,024 and has no room for these 780, so on kern_mega an MCGA
+(a PS/2 Model 25 or 30 with a 286) keeps what it refused, with the messages
+it had. The kern_mega arm is byte-for-byte the layout it was. This is a gap
+for the owner to decide (which of the arm's bytes go) and not a design.
+
+**Testing.** `make VIDEO=mcga` forces the kind, so `FSX_CAPS` answers 004Fh and
+DL = 5 on QEMU's VGA, whose BIOS then runs mode 13h as an MCGA's;
+`build/mcgavid.img` (a rule of that tree: the system disk plus
+`\\AUTOSTRT\\VMCGA.LNK`, a link to `V.V88` on B:) boots straight into the
+player, and `soak -k videomcga` (`tests/videomcga.py`) makes a clip of each
+format, plays it and reads the glass: the card's choice, frame 0 and a played
+frame against the rule's picture pixel for pixel, the desktop back after Esc,
+and VGA4's refusal. Broken on purpose (the plane interleave undone) the Mode X
+rows FAIL; (C160's nibbles swapped) the played frame FAILS.
+
 ## 40. apps/fractal — the progressive renderer and its restore cache
 
 The reference §20.6 worker, and the first shipped package whose window is
@@ -217312,6 +217426,9 @@ claims the shadow before the ring now, so the ring takes what is left.
 - **The decode is unchanged.** Each frame decodes into the shadow at its
   own address 0, with the same `vd_native`, and the rows its record says it
   writes (`y0`, `y1`, 98.1.3) widen a **dirty band**.
+  **An MCGA's 13h is a target of its own** (SPEC.md 39.35.6): C160 and Mode X
+  files, decoded into the shadow in their own layout, are copied into 13h by
+  `vp_mblit` and not by this row-for-row re-addressing.
 - **The copy is what costs**, once a hook call however many frames it
   covers: the band's rows, one at a time, each re-addressed from the file's
   layout to the screen's at the centred origin. A full 640×200 band onto a
@@ -218375,8 +218492,9 @@ in-window play. **Where they play**:
 - **C160**: a **CGA or a VGA** (`FSX_CAPS`' DL): an EGA's text mode is 350
   lines, which hold no hundred rows of the cell. It is `FSXM_TEXT80` and
   ALWAYS through the shadow (98.3.2), because the screen's stride is 160: the
-  copy lays each shadow byte at the ODD address of its cell. Anywhere else
-  the file says *"CGA colour: needs a CGA or VGA"*.
+  copy lays each shadow byte at the ODD address of its cell. **An MCGA**
+  has no 6845 to retime and gets it through mode 13h, 2 x 2 (39.35.6).
+  Anywhere else the file says *"CGA colour: needs a CGA or VGA"*.
 
 **`vp_cgaset`, once the bracket's mode is set**:
 - **CGA4**: `int 10h AH=0Bh` twice - the background with the intensity bit,

@@ -30,6 +30,13 @@
 
 %include "os88api.inc"
 
+%ifndef PKG_MEGA
+%define VP_MCGA                     ; AN MCGA'S mode 13h for C160 and Mode X
+%endif                              ; content (SPEC.md 39.35.6): the shipped
+                                    ; build's. The kern_mega arm is at 64,871
+                                    ; of APP_MAX_SIZE's 65,024 and keeps what
+                                    ; it refused (the card says why)
+
 %ifdef PKG_MEGA
     OS88_HEADER 'Video Player', vp_entry, 0x23 | OS88_F_PARTS, OS88_HIGH | OS88_HIGHMEM
                                     ; icon, assoc, doc glyph - and the block
@@ -2194,6 +2201,9 @@ vp_canp1:
     mov [vp_caps], ax
     xor cx, cx
     mov [vp_shadow], cl
+%ifdef VP_MCGA
+    mov [vp_mcga], cl               ; (39.35.6: the MCGA's copy, set below)
+%endif
     test al, 1 << FSXM_VGA12        ; WRITE MODE 3 (98.1.3.2.4) is a VGA's:
     jz .m3n                         ; an EGA has modes 0 to 2 and no 12h,
     inc cx                          ; and its colour sub-records are stored
@@ -2211,7 +2221,11 @@ vp_canp1:
     je .text                        ; screen, in colour any but a mono one
     cmp dl, VID_CGA                 ; C160: a CGA's text mode retimed, or a
     je .c16                         ; VGA's - an EGA's 350 lines hold no
-    cmp dl, VID_VGA                 ; hundred rows of the cell
+%ifdef VP_MCGA
+    cmp dl, VID_MCGA                ; hundred rows of the cell; an MCGA's
+    je .mc                          ; through its mode 13h (39.35.6)
+%endif
+    cmp dl, VID_VGA
     jne .cno
 .c16:
     call vp_try                     ; TEXT80, and 80 x 100 holds the canvas
@@ -2219,6 +2233,31 @@ vp_canp1:
     mov byte [vp_shadow], 1         ; ...always THROUGH THE SHADOW: the
 .okj:                               ; screen's stride is 160, a byte of two
     jmp .ok
+%ifdef VP_MCGA
+.mc:                                ; AN MCGA (39.35.6): the card has mode
+    test byte [vp_caps], 1 << FSXM_VGA13    ; 13h and a DAC, no planes and
+    jz .cno                         ; no 6845 to retime: C160 and Mode X
+    mov ax, vp_s_mcflip             ; are COPIED into 13h's 320 x 200
+    cmp byte [vp_flip], 0           ; (one page: no flipped file)
+    jne .say
+    mov ax, vp_s_mcrs
+    cmp byte [vp_rs], 0             ; (no CRTC row doubling)
+    jne .say
+    cmp byte [vp_planar], 0         ; C160: the shadow it always had
+    je .mcok
+    mov ax, vp_s_mcres              ; Mode X: four planes in RAM, which a
+    mov bl, [vp_flive]              ; resident or Live canvas is not
+    or bl, [vp_resid]
+    jnz .say
+.mcok:
+    mov byte [vp_mcga], 1
+    mov byte [vp_shadow], 1
+    mov al, LAY_LIN320
+    jmp .ok
+.mcpl:                              ; VGA4 on an MCGA: the fact (39.35.6)
+    mov ax, vp_s_mcpl
+    jmp .say
+%endif
 .c4:
     test byte [vp_caps], 1 << FSXM_CGA320
     jnz .okj
@@ -2259,11 +2298,26 @@ vp_canp1:
 .sc:
     test [vp_caps], cx
     jnz .ok
+%ifdef VP_MCGA
+    cmp dl, VID_MCGA
+    je .mcpl
+%endif
     mov ax, vp_s_novga
     jmp short .say
 .std1:
     call vp_try
     jnc .ok
+%ifdef VP_MCGA
+    cmp dl, VID_MCGA                ; an MCGA: Mode X through 13h, or the
+    jne .nmc                        ; planes' refusal (39.35.6)
+    cmp ah, PF_VGA4
+    je .mcpl
+    cmp ah, PF_VGA8
+    jne .nmc
+    cmp byte [vp_layout], LAY_MODEX
+    je .mc
+.nmc:
+%endif
     cmp ah, PF_VGA8                 ; colour has no one-bit screen to be
     jae .none                       ; copied onto
     cmp byte [vp_flip], 2           ; ...and page-ahead's second page is the
@@ -2282,7 +2336,7 @@ vp_canp1:
     xor bh, bh                      ; it
     shl bx, 1
     mov ax, [vp_laynotab+bx]
-    jmp short .say
+    jmp .say
 .shadow:
     inc byte [vp_shadow]            ; (0 since the entry: 1)
 .ok:
@@ -2314,6 +2368,16 @@ vp_canp1:
     mov word [vp_msg], vp_s_ready
     cmp byte [vp_shadow], 0
     je .out
+%ifdef VP_MCGA
+    cmp byte [vp_mcga], 0
+    je .nmcm
+    mov ax, vp_s_mcc16              ; (39.35.6: what the copy is)
+    cmp byte [vp_layout], LAY_C160
+    je .say
+    mov ax, vp_s_mcmx
+    jmp .say
+.nmcm:
+%endif
     mov bl, [vp_layout]
     cmp byte [vp_target], 0         ; a RENDITION names the screen it was
     je .cp                          ; drawn for (98.1.7), and its layout is
@@ -4116,8 +4180,15 @@ vp_tquad:
 vp_cgaset:
     cmp byte [vp_pixfmt], PF_CGA4
     jae .go
+%ifdef VP_MCGA
+.nope:
+%endif
     ret
 .go:
+%ifdef VP_MCGA
+    cmp byte [vp_mcga], 0           ; (C160 through 13h, 39.35.6: nothing of
+    jne .nope                       ; a text mode's to set)
+%endif
     push ax
     push bx
     push cx
@@ -4524,6 +4595,10 @@ vp_inkset:
 ; desktop's mode and its timing is the file's.
 ; Preserves all
 vp_scrset:
+%ifdef VP_MCGA
+    cmp byte [vp_mcga], 0           ; (39.35.6: 13h as the BIOS set it)
+    jne .mcg
+%endif
     push ax
     push bx
     push cx
@@ -4606,6 +4681,9 @@ vp_scrset:
     pop cx
     pop bx
     pop ax
+%ifdef VP_MCGA
+.mcg:
+%endif
     ret
 
 ; vp_crtc - a row scale of 2 (98.2.4): the CRTC's Maximum Scan Line (3D4h
@@ -11636,8 +11714,14 @@ vp_sstart:
     mov byte [vp_kneed], 1
     jmp short .kpl                  ; (checked at load: the planes exactly)
 .kps:
-    cmp byte [vp_livem], 0          ; A LIVE STREAM (98.3.18.1): nothing
-    je .kpl                         ; checks its records ahead, so the claim
+    mov al, [vp_livem]              ; (AN MCGA's Mode X, 39.35.6, decodes
+%ifdef VP_MCGA
+    or al, [vp_mcga]                ; through the shadow the same way: its
+%endif
+    or al, al                       ; claim is the bound)
+    jz .kpl
+                                    ; A LIVE STREAM (98.3.18.1): nothing
+                                    ; checks its records ahead, so the claim
     call vp_plshd                   ; is the bound, as a keyframe's is
     jmp short .kc                   ; (VP_MXSHD): plane 3's base + 64 KB, and
                                     ; a 16-bit write from any plane stays in
@@ -15647,6 +15731,9 @@ vp_main0:
     call vp_crtc                    ; ...and each row twice, if it asks
     call vp_scrset                  ; ...or a VGA4 file's own screen
     call vp_cgaset                  ; ...or CGA's colours (98.3.12)
+%ifdef VP_MCGA
+    call vp_mdac                    ; ...or an MCGA's C160 in 13h (39.35.6)
+%endif
     ; the origin: centred, the row on a bank (SPEC.md 98.1.2), on the
     ; screen's layout - the file's own, or the shadow's target (98.3.2)
     mov bl, [vp_tlay]
@@ -15683,6 +15770,9 @@ vp_main0:
     mov [vp_tx0], cx
     add ax, cx
     mov [vp_org], ax
+%ifdef VP_MCGA
+    call vp_morg                    ; (an MCGA's copy is placed by its own)
+%endif
     ; COMPOSITE (SPEC.md 98.3.3): a CGACOMP file on a real CGA turns the
     ; colour burst on, which is what makes its stripes colours on a
     ; composite monitor. 3D8h is the app's past the mode set (§53.7), and the
@@ -19589,6 +19679,10 @@ vp_blitck:
     ret
 
 vp_blit:
+%ifdef VP_MCGA
+    cmp byte [vp_mcga], 0           ; AN MCGA's 13h: its own copy (39.35.6)
+    jne vp_mblit
+%endif
     cmp byte [vo_drawn], 0          ; the full screen's text up: the copy
     jne vp_blitr                    ; goes round it (98.3.13.1)
     mov cx, [vp_dy0]
@@ -19650,6 +19744,235 @@ vp_blit:
     dec dx
     jnz .c16
     jmp short .dn
+
+%ifdef VP_MCGA
+; -----------------------------------------------------------------------------
+; AN MCGA'S COPY (SPEC.md 39.35.6): the shadow's band [vp_dy0, vp_dy1), in the
+; FILE's layout, onto mode 13h's linear 320 x 200 - C160's cells 2 x 2, Mode
+; X's four planes interleaved with every sixth row dropped (a 320 x 200 one
+; 1:1). The decode is the shadow's own; only this is new
+; -----------------------------------------------------------------------------
+; vp_mblit - the dirty band onto the glass; the band empty again
+vp_mblit:
+    mov ax, [vp_dy0]
+    mov cx, [vp_dy1]
+    sub cx, ax
+    jbe .d
+    mov [vm_y], ax
+    mov [vm_n], cx
+    mov es, [vp_vseg]
+    cld
+%ifdef PKG_MEGA
+    push es                         ; (the planes' selectors, vp_plset)
+    mov es, [vp_shseg]
+    mov di, vp_mps
+    call vp_plset
+    pop es
+%else
+    mov ax, [vp_shseg]              ; plane k's segment: the sums
+    mov [vp_mps], ax
+    add ax, [vp_plsp]
+    mov [vp_mps+2], ax
+    add ax, [vp_plsp]
+    mov [vp_mps+4], ax
+    add ax, [vp_plsp]
+    mov [vp_mps+6], ax
+%endif
+.r:
+    mov bx, [vm_y]
+    cmp byte [vp_layout], LAY_C160
+    je .c
+    mov ax, bx                      ; MODEX: the output row, y less y / 6,
+    cmp byte [vp_mx200], 0          ; and none for the sixth of each six
+    jne .o
+    xor dx, dx
+    mov cx, 6
+    div cx
+    cmp dx, 5
+    je .n
+    sub bx, ax                      ; (BX = the output row)
+    mov ax, bx
+    mov bx, [vm_y]
+.o:
+    mov cx, 320
+    mul cx
+    add ax, [vp_mtb]
+    mov di, ax
+    mov ax, 80
+    mul bx
+    mov si, ax
+    call vp_mrowx
+    jmp short .n
+.c:                                 ; C160: output rows 2y and 2y + 1
+    mov ax, 640
+    mul bx
+    add ax, [vp_mtb]
+    mov di, ax
+    mov ax, 80
+    mul bx
+    mov si, ax
+    call vp_mrowc
+.n:
+    inc word [vm_y]
+    dec word [vm_n]
+    jnz .r
+.d:
+    jmp vp_blit.d
+
+; vp_mrowx - one Mode X canvas row: SI = its byte in a plane, DI = the 13h
+; offset of its first pixel. Plane k's byte j is pixel 4j + k, so each plane
+; is a pass that moves a byte and steps the target by four. Every register
+; spent but ES
+vp_mrowx:
+    xor bx, bx
+.p:
+    push si
+    push di
+    mov ax, bx
+    shr ax, 1
+    add di, ax                      ; (plane k: pixels 4j + k)
+    mov cx, [vp_wb]
+    shr cx, 1                       ; (a canvas is a multiple of 8 pixels:
+    jcxz .nx                        ; an even number of plane bytes - and a
+    push ds                         ; hostile header's 1 is none)
+    mov ax, [vp_mps+bx]             ; plane k's image
+    mov ds, ax
+.b:
+    movsb
+    add di, 3
+    movsb
+    add di, 3
+    loop .b
+    pop ds
+.nx:
+    pop di
+    pop si
+    inc bx
+    inc bx
+    cmp bx, 8
+    jb .p
+    ret
+
+; vp_mrowc - one C160 canvas row: SI = its byte in the packed image, DI = the
+; 13h offset of the first of its two output rows. A byte is two pixels, the
+; left the high nibble (98.1.3.3), each shown twice across and down: four
+; output bytes in each of two rows
+vp_mrowc:
+    mov cx, [vp_wb]
+    push ds
+    mov ds, [vp_shseg]
+    xor bh, bh
+.b:
+    lodsb
+    mov bl, al
+    and bl, 15
+    shl bx, 1
+    mov dx, [cs:vp_m16 + bx]        ; the right pixel, twice
+    mov bl, al
+    shr bl, 1
+    shr bl, 1
+    shr bl, 1
+    shr bl, 1
+    shl bx, 1
+    mov ax, [cs:vp_m16 + bx]        ; the left
+    mov [es:di], ax
+    mov [es:di + 2], dx
+    mov [es:di + 320], ax
+    mov [es:di + 322], dx
+    add di, 4
+    loop .b
+    pop ds
+    ret
+
+; vp_morg - the canvas's first 13h pixel, centred ([vp_mtb]): C160 is 4 x 2
+; output pixels a byte and row, Mode X's 4 x 1 less its sixth rows. A no-op
+; but for the MCGA's copy
+vp_morg:
+    cmp byte [vp_mcga], 0
+    je .r
+    push ax
+    push cx
+    push dx
+    mov cx, [vp_h]
+    cmp byte [vp_layout], LAY_C160
+    jne .mx
+    shl cx, 1                       ; C160: every row twice
+    jmp short .y
+.mx:
+    cmp byte [vp_mx200], 0
+    jne .y
+    mov ax, cx
+    xor dx, dx
+    mov cx, 6
+    div cx
+    mov cx, [vp_h]
+    sub cx, ax                      ; (every sixth gone)
+.y:
+    mov ax, 200
+    sub ax, cx
+    shr ax, 1
+    mov cx, 320
+    mul cx
+    mov cx, [vp_wb]
+    shl cx, 1
+    mov dx, 160
+    sub dx, cx                      ; x0 = 160 - 2 wb: the bytes' 4 pixels
+    add ax, dx
+    mov [vp_mtb], ax
+    pop dx
+    pop cx
+    pop ax
+.r:
+    ret
+
+; vp_mdac - the MCGA's copy once the bracket has set the mode: the screen
+; black (the mode is set without the clear, and the desktop's 38 KB are in
+; the 64 KB the copy leaves bare round a canvas), and C160's sixteen into the
+; DAC's first sixteen (the BIOS's own are the CGA's, but the card is told). A
+; Mode X file's 256 are vp_dac's. Preserves all
+vp_mdac:
+    cmp byte [vp_mcga], 0
+    je .r
+    push ax
+    push cx
+    push dx
+    push si
+    push di
+    push es
+    mov es, [vp_vseg]
+    xor di, di
+    xor ax, ax
+    mov cx, 32000
+    cld
+    rep stosw
+    pop es
+    pop di
+    cmp byte [vp_pixfmt], PF_C160
+    jne .e
+    mov dx, 0x3C8
+    xor al, al
+    out dx, al
+    inc dx
+    mov si, vp_std16
+    mov cx, 48
+.l:
+    lodsb
+    out dx, al
+    loop .l
+.e:
+    pop si
+    pop dx
+    pop cx
+    pop ax
+.r:
+    ret
+
+vp_m16:                             ; a nibble, twice: a pixel two across
+    dw 0x0000, 0x0101, 0x0202, 0x0303, 0x0404, 0x0505, 0x0606, 0x0707
+    dw 0x0808, 0x0909, 0x0A0A, 0x0B0B, 0x0C0C, 0x0D0D, 0x0E0E, 0x0F0F
+
+
+%endif
 
 ; vp_rsfirst / vp_rsnext - THE COPY'S ROWS (98.3.2), for vp_blit and
 ; vp_blitr: [vb_s] the shadow's row in the file's layout, [vb_t] the
@@ -21111,8 +21434,14 @@ vp_decrec:
 .y1k:
     mov es, [vp_shseg]
     xor bp, bp
+%ifdef VP_MCGA
+    cmp byte [vp_planar], 0         ; VGA4 (98.3.10.4): its sub-records into
+    jne .shp                        ; the four planes of a RAM image - and
+                                    ; Mode X's, through an MCGA (39.35.6)
+%else
     cmp byte [vp_planar], 2         ; VGA4 (98.3.10.4): its sub-records into
     je .shp                         ; the four planes of a RAM image
+%endif
     cmp byte [vp_lrun], 0           ; LIVE (98.3.10.2): the record's blit runs,
     je .go2                         ; after its lists, onto the pass's
     cmp byte [vp_fruns], 0
@@ -24569,6 +24898,14 @@ vp_s_novga:   db 'Made for VGA; not on this screen', 0
 vp_s_hpage:   db 'No Hercules page 2: a colour card', 0
 vp_s_novga8:  db '256 colours: a VGA, full screen', 0
 vp_s_nocol:   db 'CGA colour: needs a CGA or VGA', 0
+%ifdef VP_MCGA
+vp_s_mcc16:   db 'CGA colour: via 256 colours', 0
+vp_s_mcmx:    db 'Mode X: via 320 x 200', 0
+vp_s_mcflip:  db 'Needs two pages: not an MCGA', 0
+vp_s_mcrs:    db 'Row doubling: needs a VGA', 0
+vp_s_mcres:   db '256 colours: not as a resident file', 0
+vp_s_mcpl:    db '16 colours in planes: not an MCGA', 0
+%endif
 vp_s_ontab:   dw vp_s_onvga, vp_s_onherc, vp_s_oncga, vp_s_onega
 vp_s_onvga:   db 'Plays full screen on the VGA', 0
 vp_s_onherc:  db 'Plays full screen on the Hercules', 0
@@ -24821,6 +25158,14 @@ vp_own:       db 0                  ; byte 37 7: each record against its own
                                     ; page, none brought up (VIDEO-SEEN-PLAN 3b)
 ; the shadow (SPEC.md 98.3.2) and the burst (98.3.3)
 vp_shadow:    db 0                  ; this file plays through the shadow
+%ifdef VP_MCGA
+vp_mcga:      db 0                  ; ...onto an MCGA's mode 13h, the copy
+                                    ; re-laid (SPEC.md 39.35.6)
+vp_mtb:       dw 0                  ; ...the canvas's first pixel there
+vp_mps:       dw 0, 0, 0, 0         ; ...a Mode X shadow's four planes
+vm_y:         dw 0                  ; ...the copy's row, and rows to go
+vm_n:         dw 0
+%endif
 vp_burst:     db 0                  ; the colour burst was turned on
 vp_cgapal:    db 0                  ; CGA4: the palette byte (98.1.3.3)
 vp_c16lum:    db 0, 1, 6, 8, 3, 5, 6, 11, 6, 7, 12, 13, 9, 10, 15, 17
