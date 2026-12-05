@@ -321,7 +321,7 @@ mega_vxpm:
     ret
 %endif
 
-; mega_xminit - the pool behind the cells, from mega_enter
+; mega_xminit - the pool behind the cells, from mega_pmtail. Clobbers AX DI
 mega_xminit:                        ; (the table empty: mega_mxtinit zeroed
     mov ax, [mega_fixkb]            ; the tail, and an entry with a KB of 0
                                     ; is a free one)            ; the pool: from 1MB to the fixed area
@@ -332,11 +332,12 @@ mega_xminit:                        ; (the table empty: mega_mxtinit zeroed
                                     ; a DOS trip keeps its own claims above
                                     ; it ([mega_mxflr]) and saves what stands
                                     ; there with the park
-    mov word [xm_svc+XMV_CAPS], mx_caps
-    mov word [xm_svc+XMV_ALLOC], mx_alloc
-    mov word [xm_svc+XMV_FREE], mx_free
-    mov word [xm_svc+XMV_COPY], mx_copy
-    mov word [xm_svc+XMV_RELINST], mx_relinst
+    mov di, xm_svc                  ; (DI: mega_pmtail's one call, whose
+    mov word [di+XMV_CAPS], mx_caps ;   next, mega_mpall, takes nothing in)
+    mov word [di+XMV_ALLOC], mx_alloc
+    mov word [di+XMV_FREE], mx_free
+    mov word [di+XMV_COPY], mx_copy
+    mov word [di+XMV_RELINST], mx_relinst
     mov [xm_kb], ax                 ; THE GATE, last (xmem.inc's note)
 .none:
     ret
@@ -757,7 +758,7 @@ mega_hiboot:
     ja .done
     push cx
     shl cx, 4                   ; bytes
-    call mega_hiclaim           ; AX = the selector
+    call MEGA_SEL_CODE:mega_hiclaimf ; AX = the selector
     pop cx
     jc .done
     shl cx, 3                   ; words

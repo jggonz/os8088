@@ -9,7 +9,7 @@
 
 ; ---- header -----------------------------------------------------------------
 CWD_MAGIC    equ 'CW'          ; +0  dw, reads 'C','W'
-CWD_VERSION  equ 2           ; 2: 16x16 slots, 44-byte records (dsp2)
+CWD_VERSION  equ 3           ; 3: no masks, a key colour an icon (size pass)
 CWD_H_MAGIC  equ 0             ; dw  'CW'
 CWD_H_VER    equ 2             ; db  CWD_VERSION
 CWD_H_N16    equ 3             ; db  16x16 icon count
@@ -23,17 +23,20 @@ CWD_H_STR    equ 14            ; dw  offset of the description string block
 CWD_HDR      equ 16
 
 ; ---- icons ------------------------------------------------------------------
-; 4bpp packed, high nibble leftmost (SPEC.md 5.4), then the mask: one bit a
-; pixel, bit 15 of each word the leftmost, 1 = opaque. A transparent pixel's
-; nibble is 0 and the drawer substitutes the ground colour. (Pixels first and
-; masks after, rather than a mask word before each sixteen pixels: that read
-; with one lodsw a group, and packed 310 bytes worse - driver size pass 2.)
+; 4bpp packed, high nibble leftmost (SPEC.md 5.4), and NO MASK: each icon has
+; a KEY, a colour none of its opaque pixels uses (every icon leaves several
+; unused), and every nibble is stored XORed with it - so a transparent pixel
+; is a 0 nibble and an opaque one is never 0. The drawer substitutes the
+; ground for a 0 nibble and XORs the key back out (cpw_icond). The keys are a
+; byte an icon at CWD_OFFKEY, the 16x16 slots' then the 32x32s'. (Size pass:
+; the masks were 2,688 bytes of the image and about 1KB packed; the keys are
+; 42 bytes, and a pixel costs the drawer no more than a mask bit did.)
 CWD_I16_PIX  equ 128           ; 16 rows x 8 bytes
 CWD_I16_STR  equ 8             ; stride
-CWD_I16_SZ   equ 160           ; + 16 mask words
+CWD_I16_SZ   equ CWD_I16_PIX   ; an icon is its pixels
 CWD_I32_PIX  equ 512           ; 32 rows x 16 bytes
 CWD_I32_STR  equ 16
-CWD_I32_SZ   equ 640           ; + 32 rows x 2 mask words (left word first)
+CWD_I32_SZ   equ CWD_I32_PIX
 
 ; 16x16 SLOTS of the 16x16 block. The sheet (kernel/cpwart/cp-icons-16.png,
 ; row-major, at most 16 across; the joystick and the Wallpaper fill the third
@@ -44,7 +47,8 @@ CWD_I32_SZ   equ 640           ; + 32 rows x 2 mask words (left word first)
 ; -960 bytes): those six names are the first cell's slot, and the cells after
 ; them move up. The `; cell N` after each name is its cell on the sheet, and
 ; tools/cpwdat.py refuses a file where a name's slot does not hold that cell -
-; so a sheet edited into a new duplicate, or out of one, is a build error
+; so a sheet edited into a new duplicate, or out of one, is a build error.
+; The CWD_S16_SKN cells from CWD_S16_SKIP are the sheet's and no slot's
 CWD_S16_N    equ 34            ; cells on the sheet
 CWI16_SCHED  equ 0             ; cell 0
 CWI16_TIME   equ 1             ; cell 1
@@ -75,12 +79,13 @@ CWI16_C_SAVR equ 19            ; cell 25
 CWI16_C_USB  equ 20            ; cell 26
 CWI16_C_VM   equ 21            ; cell 27
 CWI16_C_UNK  equ 22            ; cell 28
-CWI16_OK     equ 23            ; cell 29 (OK, ERR, WARN in this order: the
-CWI16_ERR    equ 24            ; cell 30  badge adds CPK_OK..CPK_WARN)
-CWI16_WARN   equ 25            ; cell 31
-CWI16_JOY    equ 26            ; cell 32 - the joystick (row 2, col 0; SPEC.md 135.6)
-CWI16_WALL   equ 27            ; cell 33 - the Wallpaper page (row 2, col 1; SPEC.md 136.7)
-CWI16_N      equ 28            ; slots: the sheet's distinct cells
+CWD_S16_SKIP equ 29            ; cells 29-31, the OK / Error / Warning marks,
+CWD_S16_SKN  equ 3             ; are on the sheet and stored in NO slot:
+                               ; nothing has drawn them since cpk_badge went
+                               ; (the CPWIDE size pass, -480 bytes)
+CWI16_JOY    equ 23            ; cell 32 - the joystick (row 2, col 0; SPEC.md 135.6)
+CWI16_WALL   equ 24            ; cell 33 - the Wallpaper page (row 2, col 1; SPEC.md 136.7)
+CWI16_N      equ 25            ; slots: the sheet's distinct stored cells
 
 ; 32x32 indices = cells of kernel/cpwart/cp-icons-32.png
 CWI32_SCHED  equ 0
@@ -103,9 +108,10 @@ CWI32_N      equ 14
 ; The header carries them too (tools/cpwdat.py refuses a file where the two
 ; differ), but the code is assembled WITH the assets now (SPEC.md 135.6), so
 ; it reads them as constants and never through the header
-CWD_OFF16    equ CWD_HDR
-CWD_OFF32    equ CWD_OFF16 + CWI16_N * CWD_I16_SZ
-CWD_OFFCAT   equ CWD_OFF32 + CWI32_N * CWD_I32_SZ
+CWD_OFFKEY   equ CWD_HDR       ; db [CWI16_N + CWI32_N] the icons' keys
+CWD_OFF32    equ CWD_OFFKEY + CWI16_N + CWI32_N    ; the 32x32s FIRST: the
+CWD_OFF16    equ CWD_OFF32 + CWI32_N * CWD_I32_SZ  ; module's file packs 107
+CWD_OFFCAT   equ CWD_OFF16 + CWI16_N * CWD_I16_SZ  ; bytes smaller that way
 
 ; ---- the driver catalog (SPEC.md 135.7) -------------------------------------
 CWD_CAT_SZ   equ 44            ; one fixed record per driver FILE (64 with

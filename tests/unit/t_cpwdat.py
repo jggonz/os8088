@@ -150,24 +150,25 @@ def main():
            "cut before the blob changed ships the old icons and catalog")
         o = img.find(fresh)
         eq(o & 1, 0, "CPWIDE.DAT starts on a word of the image (%#x)" % o,
-           "cpwide.inc aligns it, so the mask words read as the claim they "
-           "were read into had them")
+           "cpwide.inc aligns it, as the claim it was read into was")
 
     # --- a second reader: the file against the sheets and the catalog -------
     w = lambda o: int.from_bytes(fresh[o:o + 2], "little")
     eq(fresh[:2], b"CW", "magic", why_fmt)
     eq(fresh[f["CWD_H_VER"]], f["CWD_VERSION"], "version", why_fmt)
     eq(w(f["CWD_H_SIZE"]), len(fresh), "size field", why_fmt)
+    eq(f["CWD_OFFKEY"], f["CWD_HDR"], "the keys follow the header", why_fmt)
     for k in ("OFF16", "OFF32", "OFFCAT"):
         eq(w(f["CWD_H_" + k]), f["CWD_" + k], "the header's %s is cpwfmt.inc's "
            "CWD_%s" % (k.lower(), k), "CPWIDE.DRV reads the blocks at the "
            "constants it assembles with, never through the header")
     from PIL import Image
-    for tag, path, cell, n, off, sz, stride, pixb in (
+    for tag, path, cell, n, off, sz, stride, keyo in (
             ("16x16", cpwdat.SHEET16, 16, f["CWI16_N"], w(f["CWD_H_OFF16"]),
-             f["CWD_I16_SZ"], f["CWD_I16_STR"], f["CWD_I16_PIX"]),
+             f["CWD_I16_SZ"], f["CWD_I16_STR"], f["CWD_OFFKEY"]),
             ("32x32", cpwdat.SHEET32, 32, f["CWI32_N"], w(f["CWD_H_OFF32"]),
-             f["CWD_I32_SZ"], f["CWD_I32_STR"], f["CWD_I32_PIX"])):
+             f["CWD_I32_SZ"], f["CWD_I32_STR"],
+             f["CWD_OFFKEY"] + f["CWI16_N"])):
         im = Image.open(path).convert("RGB")
         px = im.load()
         cols = im.size[0] // cell
@@ -186,8 +187,13 @@ def main():
         grid = [bytes(v for y in range(cell) for x in range(cell)
                       for v in px[(c % cols) * cell + x, (c // cols) * cell + y])
                 for c in range(ncell)]
+        # less the cells cpwfmt.inc says are the sheet's and no slot's
+        skip = (set(range(f["CWD_S16_SKIP"], f["CWD_S16_SKIP"]
+                          + f["CWD_S16_SKN"])) if tag == "16x16" else set())
         slot_cell, first = [], {}
         for c, gbytes in enumerate(grid):
+            if c in skip:
+                continue
             if gbytes not in first:
                 first[gbytes] = len(slot_cell)
                 slot_cell.append(c)
@@ -200,30 +206,32 @@ def main():
                 m = re.match(r"^(CWI16_\w+)\s+equ\s+[^;]*;\s*cell\s+(\d+)", ln)
                 if m:
                     cells[m.group(1)] = int(m.group(2))
-            eq(sorted(cells.values()), list(range(ncell)), "every 16x16 cell "
-               "has one CWI16_* name", why_fmt)
+            eq(sorted(cells.values()),
+               [c for c in range(ncell) if c not in skip],
+               "every stored 16x16 cell has one CWI16_* name", why_fmt)
             for nm, c in cells.items():
                 eq(f[nm], first[grid[c]], "%s (cell %d) is the slot holding "
                    "that cell" % (nm, c), why_fmt)
+        # no mask (135.6): every nibble is the pixel XOR the icon's key, so
+        # 0 is transparent and anything else is that colour XOR the key
         wrong = 0
         for i in range(n):
             base = off + i * sz
             sc = slot_cell[i]
+            key = fresh[keyo + i]
+            if not check(key < 16, "%s icon %d's key %d is a colour"
+                         % (tag, i, key), why_fmt):
+                continue
             for y in range(cell):
-                mrow = fresh[base + pixb + y * (cell // 8):
-                             base + pixb + (y + 1) * (cell // 8)]
-                mword = [int.from_bytes(mrow[j:j + 2], "little")
-                         for j in range(0, len(mrow), 2)]
                 for x in range(cell):
                     r, g, b = px[(sc % cols) * cell + x, (sc // cols) * cell + y]
                     rgb = (r << 16) | (g << 8) | b
                     byte = fresh[base + y * stride + x // 2]
                     nib = byte >> 4 if x % 2 == 0 else byte & 15
-                    opaque = (mword[x // 16] >> (15 - x % 16)) & 1
                     if rgb == cpwdat.KEY:
-                        okp = (not opaque) and nib == 0
+                        okp = nib == 0
                     else:
-                        okp = opaque and cpwdat.PALETTE[nib] == rgb
+                        okp = nib != 0 and cpwdat.PALETTE[nib ^ key] == rgb
                     wrong += not okp
         eq(wrong, 0, "%s icons read back equal the sheet (%d wrong pixels)"
            % (tag, wrong), why_fmt)
