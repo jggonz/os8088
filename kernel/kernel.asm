@@ -456,7 +456,11 @@ TOAST_MAX   equ 24
 ; DS is the kernel's: the far frame the modules' `*_go` trampolines build to
 ; reach KERNEL_SEG:target (extmod, stikmenu, winmod). `push ds` is that
 ; segment on every build but kern_mega, where DS is the data alias and the
-; frame wants 0x0060's code selector - the constant, pushed (a 286's push).
+; frame wants 0x0060's code selector - the constant, read from k_kcode
+; through that DS: kern_mega boots on an 8088 too and stays in real mode
+; there, where a 286's `push imm` is not an instruction (kern_mega size pass
+; 3, fix8088: D2). `.boot3` is real mode only (mem_unblob gives it back
+; before mega_enter), so DS there IS KERNEL_SEG and `push ds` stands.
 ; MEGA_SEG0 ds|es - kern_mega: the segment register for LOW MEMORY (the IVT and
 ; the BIOS data area, by segment 0 and a linear offset). In protected mode 0 is
 ; the NULL selector: loading it is legal and the first access through it is
@@ -773,9 +777,11 @@ TOAST_MAX   equ 24
 %endmacro
 %macro PUSH_KCODE 0
  %ifdef KERN_MEGA
-  cpu 286
-    push word KERNEL_SEG
-  cpu 8086
+  %ifidni __?SECT?__, [section .boot3]
+    push ds
+  %else
+    push word [k_kcode]
+  %endif
  %else
     push ds
  %endif
@@ -828,33 +834,48 @@ TOAST_MAX   equ 24
 ; package's, a driver's or a module's DATA segment: in protected mode the far
 ; call needs the CODE alias, so the frame is built on the stack and entered by
 ; a retf. Every register and FLAGS reach the callee as they would have.
+; `push cs / call` IS the far return - the near call pushes the very next
+; offset - and mega_pcallw (wm.inc) builds the rest, the same frame for both
+; sites: each names the record as SI, which it reads through CS (wm_pkgcall's
+; ES and sch_rhook's CS are the same bytes). It was `push word %%back`, a
+; 286's push - POP CS's neighbour on the 8088 kern_mega also boots on - and
+; 37 bytes a site (kern_mega size pass 3, fix8088: D3)
 %macro MEGA_PCALL 2
- cpu 286
+ %ifnidni %1, [es:si+W_DISP]
+  %ifnidni %1, [cs:si+W_DISP]
+   %error "MEGA_PCALL: mega_pcallw reads the record at SI, [cs:si+W_DISP] and [cs:si+W_SEG]"
+  %endif
+ %endif
     push cs
-    push word %%back
-    push word %2
-    MEGA_CSELTOP
-    push word %1
-    retf
-%%back:
- cpu 8086
+    call mega_pcallw
 %endmacro
-; MEGA_PCALLC off, seg - MEGA_PCALL for a `.cold` site, whose CSELTOP is the
-; near mem_cselc (memory.inc) rather than twenty-five bytes inline (kern_mega
-; size pass 2). The same frame and the same registers reach the callee
-%macro MEGA_PCALLC 2
+; MEGA_PCALLC frame / MEGA_PCFRAME off, seg - MEGA_PCALL for a `.cold`
+; site, whose CSELTOP is the near mem_cselc (memory.inc) rather than
+; twenty-five bytes inline (kern_mega size pass 2). The same frame and the
+; same registers reach the callee. TWO HALVES since fix8088 (D3b): the far
+; return's offset was a 286's `push imm`, which an 8088 - where kern_mega
+; boots and stays in real mode - does not have, so it is pushed by a near
+; CALL instead, and that is the offset just past the call: ld_start's
+; ..@mega_pcret_l, which mega_fkill's catch compares. The CALL half goes at
+; the site; the FRAME half (`frame:` MEGA_PCFRAME) where execution never
+; falls - past the routine's own unconditional exit - so nothing jumps over
+; it: the site's bytes as before (4 + 14 against 1 + 3 + 14), and a near
+; call (7+m on a 286) where the push was (3)
+%macro MEGA_PCALLC 1
  %ifnidni __?SECT?__, [section .cold]
   %error "MEGA_PCALLC outside .cold"
  %endif
- cpu 286
-    push cs
-    push word %%back
-    push word %2
-    call mem_cselc
+    push cs                     ; STKBALANCE-OK: a far frame, spent by the
+    call %1                     ; callee's retf (MEGA_PCFRAME's body enters it)
+%endmacro
+%macro MEGA_PCFRAME 2
+ %ifnidni __?SECT?__, [section .cold]
+  %error "MEGA_PCFRAME outside .cold"
+ %endif
+    push word %2                ; STKBALANCE-OK: a far frame built by hand,
+    call mem_cselc              ; its two slots spent by the retf below
     push word %1
     retf
-%%back:
- cpu 8086
 %endmacro
 ; (MEGA_ICWB and MEGA_ICWBW, the handler setters' inline bodies, went with
 ; the setters in kernel size pass 19: SPEC.md 11.104)
@@ -3824,29 +3845,28 @@ osapi_mem_codesel:              ; ...and OSAPI_MEM_CODESEL's real-mode answer:
 ; immediate. Peak stack is four bytes deeper than a plain `call far` for the
 ; length of the two pushes, and two bytes SHALLOWER than the thunk it
 ; replaces from the cold body onwards - the thunk's own near return is gone.
-%ifdef KERN_MEGA               ; kern_mega: `.cold`'s SELECTOR never moves -
- %define API_COLDSEG COLD_SEG   ; mega_coldup re-bases its descriptor instead -
- cpu 286                        ; and nothing adopts it, so the segment is the
-%else                           ; immediate a 286 can push and DS is not read.
- %define API_COLDSEG [api_coldseg] ; ONE push line either way: stkbalance
-%endif                          ; reads the source and not the %ifdef
 api_far:                        ; ovlchk: builds its own far frame - its
                                 ; retf is a jump to COLD_SEG:BP, and the BODY's
                                 ; retf takes the frame the caller made with
                                 ; `push cs / call api_far` (kernel size pass 17)
-    push word API_COLDSEG
-    push bp
-    retf
- cpu 8086                       ; (after the retf: stkbalance reads the
-                                ; three as a constructed far jump)
+    push word [api_coldseg]     ; kern_mega too: it boots on an 8088 and stays
+    push bp                     ; in real mode there, where a 286's `push imm`
+    retf                        ; is not an instruction (kern_mega size pass 3,
+                                ; fix8088: D1). `.cold`'s selector is the same
+                                ; constant in both of its modes
 %ifdef ROM_ADOPT
 rom_none:                       ; rom_mfp's seed (below), here so that it
     cmp al, ROMF_FIX            ; extends api_far's code span rather than
     retf                        ; cutting the ROM's `.text` hash into two:
 %endif                          ; CF = 1 below FIX, CF = 0 at it
-%ifndef KERN_MEGA
 api_coldseg: dw COLD_SEG
-%endif
+%ifdef KERN_MEGA
+k_kcode:    dw KERNEL_SEG       ; PUSH_KCODE's word (the code selector 0x0060
+                                ; in protected mode, the segment in real)
+            db 0                ; PARITY PAD, never executed: api_far grew a
+%endif                          ; byte, and gfx_blit4..kbm_isr keep an EVEN
+                                ; shift (fix8088; the pads in kbm_isr's and
+                                ; sch_rhook's tails are its two partners)
 %ifdef ROM_ADOPT
 ; THE ROM'S MODULE DOOR (docs/plans/ROM-PLAN.md 3.4.4), written by the ROM
 ; itself when it adopts this kernel at boot (and by the HMA image's, HMA-PLAN).

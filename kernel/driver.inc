@@ -2753,7 +2753,7 @@ drv_svc_call_x:
     mov ds, [es:drv_fseg]       ; things it was handed through
     call wm_nest_pushd          ; SPEC.md 66.6.3
 %ifdef KERN_MEGA
-    MEGA_PCALLC [es:drv_fptr], [es:drv_fseg] ; the CODE alias (kernel/mega.inc)
+    MEGA_PCALLC .pcf            ; the CODE alias (kernel/mega.inc), at .pcf
 %else
     call far [es:drv_fptr]
 %endif
@@ -2761,6 +2761,10 @@ drv_svc_call_x:
     pop ds                      ; ...and DS names the kernel again, which is
     call wm_nest_pop            ; the segment the pop reads
     retf
+%ifdef KERN_MEGA
+.pcf:                           ; (MEGA_PCALLC's frame half, behind the exit
+    MEGA_PCFRAME [es:drv_fptr], [es:drv_fseg] ; above: fix8088, D3b)
+%endif
 .none:                          ; ITS OWN REFUSAL, not drv_svc_none's (SPEC.md
     xor ax, ax                  ; 2.6.1.1). This body is FAR-entered - the
     stc                         ; thunk in .text far-calls it - and the shared
@@ -2813,13 +2817,17 @@ drv_blk_call_x:
     mov ds, [es:drv_blkseg]
     call wm_nest_pushd          ; SPEC.md 66.6.3
 %ifdef KERN_MEGA
-    MEGA_PCALLC [es:drv_blkfp], [es:drv_blkseg] ; the CODE alias (mega.inc)
+    MEGA_PCALLC .pcf            ; the CODE alias (mega.inc), at .pcf
 %else
     call far [es:drv_blkfp]
 %endif
     pop es
     pop ds                      ; ...and DS names the kernel again, which is
     jmp wm_nest_pop             ; the segment the pop reads
+%ifdef KERN_MEGA
+.pcf:                           ; (MEGA_PCALLC's frame half, behind the jmp
+    MEGA_PCFRAME [es:drv_blkfp], [es:drv_blkseg] ; above: fix8088, D3b)
+%endif
 .none:
     pop ax
     pop di                      ; ...and FALLS INTO drv_svc_none: the next

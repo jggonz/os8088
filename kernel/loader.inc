@@ -1373,6 +1373,8 @@ ld_start:
     jnc .pkgok                  ; raised under this launch's stamp, so step
     pop word [snd_inst]         ; 10 keeps it (kernel/megados.inc)
     jmp .abort
+.pcf:                           ; (MEGA_PCALLC's frame half, below, behind
+    MEGA_PCFRAME [es:ld_fp], [es:ld_base] ; the jmp: fix8088, D3b)
 .pkgok:
 %endif
 
@@ -1411,7 +1413,7 @@ ld_start:
     call COLD_SEG:mega_pcin_n   ; kern_mega's CATCH: a fault in the entry
                                 ; proc comes back here as a refusal, CF = 1
                                 ; (KERN-MEGA-PLAN 14.42, mega_fkill)
-    MEGA_PCALLC [es:ld_fp], [es:ld_base] ; the CODE alias (kernel/mega.inc)
+    MEGA_PCALLC .pcf            ; the CODE alias (kernel/mega.inc), at .pcf
 ..@mega_pcret_l:
     call COLD_SEG:mega_pcout_n  ; (needs no DS: the frame names the task)
 %else

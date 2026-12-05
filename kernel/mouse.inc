@@ -2872,19 +2872,8 @@ kbm_isr:
     call kbg_pre                ; KBDDIAG=1 (SPEC.md 9.8.1): the 8042's status
 %endif                          ; and the BIOS buffer, before anything reads
 %ifdef KERN_MEGA
-    ; ONLY A KEYBOARD BYTE THAT IS THERE (KERN-MEGA-PLAN 14.62.1). mega_k09,
-    ; this kernel's ROM half, reads port 60h unconditionally, and an IRQ1
-    ; whose byte a POLL already took reads the data register's STALE byte.
-    ; The DOS handoff polls with IRQ1 open at the PIC (mega_d8042get's 20h,
-    ; hbm_dosrun's drain), Bochs delivered such an IRQ1 once in ~30 launches,
-    ; and the stale byte was the command byte, 43h: F9 in 40:1E, so the DOS
-    ; program's first key read `4300`. An AUX byte (status bit 5) is no scan
-    ; code either. Asked HERE, before the peek below clears OBF; neither case
-    ; is a key, so EOI and leave the buffer as it is
-    in  al, 0x64
-    and al, 0x21                ; OBF, and not the AUX device's
-    cmp al, 0x01
-    jne .selfchain
+    cmp byte [mega_on], 0       ; SPEC.md 9.7.2: in protected mode the read
+    jne .pm                     ; below is the only one (.pm, at the foot)
 %endif
     call sch_wake_ui            ; A KEYSTROKE WAKES THE UI TASK (SPEC.md
                                 ; 8.1.2.2). Here at the head and not after the
@@ -2901,10 +2890,6 @@ kbm_isr:
                                 ; nested beep and a dead machine, and that is
                                 ; true on a machine with a mouse and on one
                                 ; whose software never asked for key state
-%ifdef KERN_MEGA
-    cmp byte [mega_on], 0       ; SPEC.md 9.7.2: in protected mode THIS READ
-    jne .peek                   ; IS THE ONLY ONE - mega_k09, the ROM half it
-%endif                          ; chains to, takes the byte from kbm_kbyte
 %ifdef KBD_I15
     cmp byte [kbd_armed], 0     ; SPEC.md 9.7's key-state map wants every byte
 %else                           ; that arrives; the keypad-5 half wants one
@@ -2914,6 +2899,31 @@ kbm_isr:
     jnz .peek
     cmp byte [mou_ptr], 0
     jne .chain
+%ifdef KERN_MEGA
+    jmp short .peek             ; (real mode: the BIOS's own chain, below)
+.pm:
+    ; ONLY A KEYBOARD BYTE THAT IS THERE (KERN-MEGA-PLAN 14.62.1). mega_k09,
+    ; this kernel's ROM half, reads port 60h unconditionally, and an IRQ1
+    ; whose byte a POLL already took reads the data register's STALE byte.
+    ; The DOS handoff polls with IRQ1 open at the PIC (mega_d8042get's 20h,
+    ; hbm_dosrun's drain), Bochs delivered such an IRQ1 once in ~30 launches,
+    ; and the stale byte was the command byte, 43h: F9 in 40:1E, so the DOS
+    ; program's first key read `4300`. An AUX byte (status bit 5) is no scan
+    ; code either. Asked HERE, before the peek below clears OBF; neither case
+    ; is a key, so EOI and leave the buffer as it is. PROTECTED MODE ONLY,
+    ; where both of those live: in real mode - an 8088's kern_mega - there may
+    ; be no 8042 at all, and an XT's 8255 answers port 64h with its port A,
+    ; the scan code itself, so every key whose code had bit 0 clear or bit 5
+    ; set was thrown away (kern_mega size pass 3, fix8088). The instructions
+    ; are the ones protected mode ran before, in the same order, with the
+    ; one [mega_on] compare moved up to choose them: no clock added
+    in  al, 0x64
+    and al, 0x21                ; OBF, and not the AUX device's
+    cmp al, 0x01
+    jne .selfchain
+    call sch_wake_ui
+    call kbd_ovflow
+%endif
 .peek:
 %ifdef KERN_BIG
     ; --- ...and on an 8042, is the byte waiting even the KEYBOARD's? --------
@@ -3050,6 +3060,11 @@ kbm_isr:
 %endif
 %endif
     KBM_EAT
+%ifdef KERN_MEGA
+    db 0                        ; PARITY PAD, never executed: kbm_isr's
+%endif                          ; real-mode fix is +5, and mou_isr and
+                                ; cur_move behind it keep an EVEN shift
+                                ; (kern_mega size pass 3, fix8088)
 
 %ifdef KBD_I15
 ; -----------------------------------------------------------------------------

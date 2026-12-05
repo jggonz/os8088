@@ -562,6 +562,21 @@ wm_pkgcall:
     pop word [gfx_b1ink]        ; ...and the outer pen (no flags either)
 %endif
     ret
+%ifdef KERN_MEGA
+; mega_pcallw - MEGA_PCALL's body (kernel.asm), wm_pkgcall's and sch_rhook's:
+; `push cs / call` left the far return on the stack, and this far-jumps to
+; the record's dispatcher, {[cs:si+W_DISP], [cs:si+W_SEG]} with the segment's
+; CODE alias in protected mode (MEGA_CSELTOP). Every register and FLAGS
+; reach the callee as the site held them; its retf returns past the site's
+; call. ONE body for both sites: -33 bytes, and on a 286 the 4 clocks a near
+; call costs over the `push imm` it replaced (kern_mega size pass 3,
+; fix8088: D3 - that push was not an instruction on an 8088)
+mega_pcallw:                    ; ovlchk: builds its own far frame
+    push word [cs:si+W_SEG]     ; STKBALANCE-OK: a far frame built by hand,
+    MEGA_CSELTOP                ; its two slots spent by the retf below
+    push word [cs:si+W_DISP]
+    retf
+%endif
 
 ; -----------------------------------------------------------------------------
 ; wm_init - zero the window table, z-order array and count; orphan wm_owner
