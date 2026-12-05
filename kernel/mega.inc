@@ -233,7 +233,6 @@ cpu 286
                                     ; KDS/KES - lives beside the API table in
                                     ; kernel.asm (its note says why)
 mega_on     db 0                    ; 1 = the CPU is in protected mode
-mega_extkb  dw 0                    ; xm_sniff's int 15h AH=88h answer
 mega_bgdt:                          ; THE BOOTSTRAP GDT, six entries. Entry 0
     dw 6*8 - 1                      ; doubles as lgdt's pseudo-descriptor,
                                     ; which the CPU never reads as an entry.
@@ -243,7 +242,8 @@ mega_bgdt:                          ; THE BOOTSTRAP GDT, six entries. Entry 0
                                     ; size pass 3: mega_enterf stored it)
     dw ((KERNEL_SEG << 4) + (mega_bgdt - $$)) & 0xFFFF
     dw ((KERNEL_SEG << 4) + (mega_bgdt - $$)) >> 16
-    dw 0
+mega_extkb  dw 0                    ; xm_sniff's int 15h AH=88h answer, in
+                                    ; the two bytes lgdt does not read
     dw 0x04FF, 0x0000               ; 0x08 LOW0: data, base 0 - the IVT and
                                     ; the BDA and NOT ONE BYTE MORE, so a store
                                     ; meant for the kernel that arrives with a
@@ -254,10 +254,10 @@ mega_bgdt:                          ; THE BOOTSTRAP GDT, six entries. Entry 0
     dw 0xFFFF, KERNEL_SEG << 4      ; 0x10 KDATA: data, base 0x600
     db (KERNEL_SEG >> 12), 0x92
     dw 0
-mega_bz8:                           ; (EIGHT ZEROS nothing writes: the real
-    dw 0, 0, 0, 0                   ; 0x18 (the LDT, in the real GDT only)
-                                    ; GDT's empty entries, and the 286's
-                                    ; null IDT, mega_nullidt, read them)
+mega_ldtd:                          ; 0x18 the LDT's descriptor (its base
+    dw 0, 0                         ; and limit: mega_tset), for the real GDT:
+    db 0, 0x82                      ; the bootstrap never loads 0x18, so it
+    dw 0                            ; can sit in this table
 mega_bwin:
     dw 0xFFFF, 0                    ; 0x20 WIN: data, base moved per table -
     db 0, 0x92                      ; the GDT's first (mega_tset)
@@ -265,6 +265,15 @@ mega_bwin:
     dw 0xFFFF, (COLD_SEG << 4) & 0xFFFF ; 0x28 BCODE: code, base COLD_SEG's
     db (COLD_SEG >> 12), 0x9A       ; (mega_enterf runs in `.cold`)
     dw 0
+mega_bz8:                           ; 0x30 ODD's: EIGHT ZEROS nothing writes,
+    dw 0, 0, 0, 0                   ; past lgdt's limit (ODD is aimed per use,
+                                    ; and the 286's null IDT, mega_nullidt,
+                                    ; reads six of them)...
+mega_idtd   dw 256*8 - 1, 0         ; 0x38 ...and the IDT as DATA, for
+            db 0, 0x92              ; mega_ivt_sync (mega_tset). So the real
+            dw 0                    ; GDT's 08h-38h are this table's, copied
+                                    ; whole (kern_mega size pass 3: the LDT's,
+                                    ; ODD's and the IDT's were apart)
 mega_gdtr   dw MEGA_GDT_N*8 - 1     ; the real tables, aimed by mega_tset:
             dw 0, 0                 ; at the top of extended memory or in
 mega_idtr   dw 256*8 - 1            ; the conventional claim mega_tlowf takes
@@ -465,10 +474,11 @@ mega_enterf:
     mov cx, 146
     KDOOR toast_show                ; (which keeps AX: MEGA_RAM still)
     pop es
-    call mega_rung                  ; ...and `.mega`'s rung to the heap: real
-                                    ; mode can never run what is on it
     mov byte [mega_mfree], 1        ; (KERN-MEGA-SEGMENTS-PLAN 3.3)
-    retf                            ; (nothing reads CF: mega_enter returns)
+    jmp mega_rung                   ; ...and `.mega`'s rung (AX, still) to the
+                                    ; heap: real mode can never run what is on
+                                    ; it - its retf is ours (nothing reads CF:
+                                    ; mega_enter returns)
 .room:
     cli
 %ifdef MEGA_DIAG
@@ -567,16 +577,10 @@ mega_enterf:
     shl cx, 2                       ; (words)
     rep stosw
     push di                         ; the IDT, after the LDT's last entry
-    mov di, 8                       ; 08h-28h: the bootstrap's own (its 18h
-    mov si, mega_bgdt + 8           ; is zeros: the LDT's goes there below)
-    mov cx, 5*4
+    mov di, 8                       ; 08h-38h: the bootstrap's own, the LDT's
+    mov si, mega_bgdt + 8           ; (18h), ODD's zeros (30h) and the IDT's
+    mov cx, 7*4                     ; alias (38h)
     rep movsw
-    mov si, mega_idtd               ; 38h the IDT's alias (30h is ODD's,
-    mov di, MEGA_SEL_IDT            ; written per use)
-    movsw
-    movsw
-    movsw
-    movsw
     mov bx, (MEGA_SEL_IDT >> 3) + 1 ; DI = its entry
 .gid:                               ; IDENTITY, up to `.cold`'s entry: base
     mov ax, 0xFFFF                  ; BX x 128
@@ -599,21 +603,15 @@ mega_enterf:
     inc bx
     cmp bx, MEGA_GDT_ID
     jb .gid
-    mov si, mega_ldtd               ; 18h the LDT...
-    mov di, MEGA_SEL_LDT
-    movsw
-    movsw
-    movsw
-    movsw
-    mov si, mega_ldtd               ; ...and LDTD, the LDT as DATA, for its
+    mov si, mega_ldtd               ; LDTD, the LDT as DATA, for its
     mov di, MEGA_SEL_LDTD           ; allocator: a descriptor of exactly the
     movsw                           ; table (mega_tset's limit and base), so
     movsw                           ; nothing written through it can reach
     movsw                           ; the IDT or `.cold` beyond it
     movsw
     mov byte [es:di-3], 0x92
-%if MEGA_SEL_IDT != 7*8 || MEGA_SEL_LDT != 3*8
-  %error "mega_enterf copies the bootstrap's 08h-28h whole and the IDT's alias to 38h"
+%if MEGA_SEL_IDT != 7*8 || MEGA_SEL_LDT != 3*8 || MEGA_SEL_ODD != 6*8 || mega_idtd - mega_bgdt != 7*8 || mega_ldtd - mega_bgdt != 3*8
+  %error "mega_enterf copies the bootstrap's 08h-38h whole: the LDT's at 18h, ODD's zeros at 30h, the IDT's alias at 38h"
 %endif
     pop di
 
@@ -2757,12 +2755,6 @@ mega_fattrf:                        ; (mega_fkivt's, from `.cold`)
 ; NMI's and the software vectors a package may take (mega_i21's 21h and
 ; mega_swv's 2Fh, 31h, 34h-3Dh)
 MEGA_FKVN   equ 14
-mega_fkvec  db 0x02, 0x21, 0x2F, 0x31, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39
-            db 0x3A, 0x3B, 0x3C, 0x3D
-%if $ - mega_fkvec != MEGA_FKVN
-  %error "mega_fkvec: MEGA_FKVN cells, one row of mega_ivts each"
-%endif
-
 ; mega_fbown - AX = a CODE selector in the allocator's range that is not an
 ; image's pair (mega_cs2ds / mega_fown found no owner) -> DI = the package
 ; instance whose MEMORY its base lies in, DX = that instance's region; CF = 1
@@ -4329,43 +4321,7 @@ mega_frame_cs:
 .out:                               ; (KERN-MEGA-MEMORY-PLAN MC7.4)
     ret
 
-; mega_frames_fix - every live task but the running one was suspended in real
-; mode, so its saved DS and ES may say KERNEL_SEG, which is CODE now: a store
-; through either would fault. Both become the data alias. Its CS is right as
-; it is - 0x0060 is code - and a package's worker cannot exist yet, nothing
-; having been launched before the desktop.
 section .mega                   ; protected mode only (KERN-MEGA-SEGMENTS-PLAN)
-mega_frames_fix:
-    push ax
-    push bx
-    push cx
-    push di
-    mov bx, sch_tasks
-    xor cx, cx
-.t:
-    cmp byte [bx+T_STATE], 0
-    je .n
-    cmp cl, [sch_cur]
-    je .n
-    mov di, [bx+T_SP]
-    cmp word [ss:di], KERNEL_SEG    ; the saved DS...
-    jne .es
-    mov word [ss:di], MEGA_SEL_KDATA
-.es:
-    cmp word [ss:di+2], KERNEL_SEG  ; ...and ES
-    jne .n
-    mov word [ss:di+2], MEGA_SEL_KDATA
-.n:
-    add bx, T_SIZE
-    inc cx
-    cmp cx, MAX_TASKS
-    jb .t
-    pop di
-    pop cx
-    pop bx
-    pop ax
-    ret
-
 ; -----------------------------------------------------------------------------
 ; mega_gpfix - #GP(S) where S is an image's segment: a FAR TRANSFER through the
 ; data segment that real mode lets code call, finished through S's code alias
@@ -4389,6 +4345,10 @@ mega_frames_fix:
 ; the words the transfer popped. Inline, not called: the frame moves.
 ; -----------------------------------------------------------------------------
 section .mega                   ; protected mode only (KERN-MEGA-SEGMENTS-PLAN)
+    db 0                        ; PARITY PAD, never executed (mega_rfclk
+                                ; returns above it): mega_frames_fix went to
+                                ; the init tail, and mega_gpfix, mega_gpw and
+                                ; mega_null0 stay EVEN (kern_mega size pass 3)
 mega_gpfix:
     ; STKBALANCE-OK: rewrites the fault frame in place - SP comes back from BP,
     ; moved by the bytes the emulated CALL pushed or RETF popped
@@ -4640,21 +4600,6 @@ mega_gpfix:
     mov sp, bp
     jmp short .rep2
 
-mega_strcal_gp:                     ; the probe's #GP: record and skip it
-    ; STKBALANCE-OK: returns by iret from the fault frame, never by ret
-    mov ax, [bp+6]
-    mov [mega_scsi], ax
-    mov ax, [bp+4]
-    mov [mega_scdi], ax
-    mov ax, [bp+16]
-    mov [mega_sccx], ax
-    mov ax, [bp+24]
-    mov [mega_scfip], ax            ; where the CPU says it faulted
-    mov ax, [mega_scip]
-    mov [bp+24], ax                 ; resume after it, at a LABEL: nothing
-    mov byte [mega_scal], 0x80      ; written, and no length assumed
-    jmp mega_gpfix.resume
-
 ; -----------------------------------------------------------------------------
 ; mega_gpw - #GP(0) from a WRITE through a code segment, done as the code meant
 ;
@@ -4677,9 +4622,6 @@ mega_strcal_gp:                     ; the probe's #GP: record and skip it
 ; -----------------------------------------------------------------------------
 mega_gpw:
     ; STKBALANCE-OK: returns by iret from the fault frame, never by ret
-    mov al, [mega_scal]             ; mega_strcal's own fault: measure, skip
-    test al, 0x7F
-    jnz mega_strcal_gp
     mov ax, [bp+26]                 ; AX = the image's data segment, from CS
     call mega_cs2ds                 ; (.cold's CS has none: DX = 0, and only
     jnc .dsok                       ; the CS: arm needs one)
@@ -5175,117 +5117,19 @@ mega_gps    dw 0                    ; mega_gpfix's S
 ; the frame said (how many elements SI, DI and CX had moved); mega_strfix takes it
 ; back off every MOVS/STOS restart. A 386 measures 0 and nothing changes.
 ; -----------------------------------------------------------------------------
-mega_scal   db 0                    ; armed: the probe's instruction length;
-                                    ; 80h once its fault has been taken
-mega_scsi   dw 0                    ; the frame's SI, DI, CX at that fault
-mega_scdi   dw 0
-mega_sccx   dw 0
 mega_sdr    db 0, 0, 0, 0           ; REP MOVS: elements SI, DI, CX moved,
                                     ; then the saved IP's offset into it
 mega_sdp    db 0, 0, 0, 0           ; a plain MOVS: the same (CX unused)
-mega_scip   dw 0                    ; where the probe's fault resumes
-mega_scfip  dw 0                    ; ...and the IP the CPU saved
+            db 0                    ; PARITY PAD, never read: mega_strcal's
+                                    ; seven cells went with its #GP handler
+                                    ; (kern_mega size pass 3), and mega_fd*
+                                    ; and wm_pkgcall stay EVEN
 MEGA_SCOFF  equ 0x0100              ; the probe's SI and DI: any offset, the
                                     ; write never happens
 MEGA_SCCNT  equ 8                   ; ...and its CX: room for an advance of
                                     ; more than one element to be SEEN
 
 section .mega                   ; protected mode only (KERN-MEGA-SEGMENTS-PLAN)
-; mega_strcal - measure it (mega_enter, protected mode, DS = KDATA) into
-; mega_sdr / mega_sdp; a MEGA_E9 build also says it on E9, as `kern_mega:
-; string restart r<si><di><cx><ip> p...`.
-; Preserves every register
-mega_strcal:
-    pusha
-    push es
-    pushf
-    cli
-    cld
-    mov ax, KERNEL_SEG              ; the kernel's CODE selector: read-only
-    mov es, ax
-    mov bx, mega_sdr
-    mov word [mega_scip], .r1
-    mov byte [mega_scal], 1
-    call .probe
-.i1:
-    rep movsb
-.r1:
-    mov dx, .i1
-    call .take
-    mov bx, mega_sdp
-    mov word [mega_scip], .r2
-    mov byte [mega_scal], 1
-    call .probe
-.i2:
-    movsb
-.r2:
-    mov dx, .i2
-    call .take
-    mov byte [mega_scal], 0
-%ifdef MEGA_E9
-    mov si, mega_mscal
-    call mm_puts
-    mov si, mega_sdr
-    mov cx, 8
-.say:
-    cmp cx, 4
-    jne .d
-    push si
-    mov si, mega_mscalp
-    call mm_puts
-    pop si
-.d:
-    mov al, [si]
-    add al, '0'
-    call mm_putc
-    inc si
-    loop .say
-    mov al, 10
-    call mm_putc
-%endif
-    popf
-    pop es
-    popa
-    ret
-.probe:                             ; SI = DI = MEGA_SCOFF, CX = MEGA_SCCNT
-    mov si, MEGA_SCOFF
-    mov di, MEGA_SCOFF
-    mov cx, MEGA_SCCNT              ; WHAT .take MEASURES AGAINST: it was
-    ret                             ; "as given", so a boot that reached
-                                    ; mega_enter with CX = 0 ran a REP MOVSB
-                                    ; of nothing, took no fault, and read
-                                    ; "restarts exactly" on a 286 that does
-                                    ; not (KERN-MEGA-PLAN 14.30)
-.take:                              ; [BX] = SI, DI, CX moved, in ELEMENTS
-    cmp byte [mega_scal], 0x80
-    jne .t0                         ; no fault: nothing measured, all 0
-    mov ax, [mega_scsi]
-    sub ax, MEGA_SCOFF
-    call .one
-    mov [bx], al
-    mov ax, [mega_scdi]
-    sub ax, MEGA_SCOFF
-    call .one
-    mov [bx+1], al
-    mov ax, MEGA_SCCNT
-    sub ax, [mega_sccx]
-    call .one
-    mov [bx+2], al
-    mov ax, [mega_scfip]            ; ...and how far past the instruction's
-    sub ax, dx                      ; first byte the CPU put IP: 0 is the
-    mov [bx+3], al                  ; prefix, as the manual says. Reported
-.t0:                                ; only - nothing acts on it
-    ret
-.one:                               ; AX = 0..MEGA_SCCNT-1 as it is; anything
-    cmp ax, MEGA_SCCNT              ; else -> 0. It WAS "1 -> 1, else 0", and
-    jb .o1                          ; 86Box's 80286 takes CX down by TWO at
-    xor al, al                      ; the first faulting element of a REP
-.o1:                                ; MOVSB while SI and DI move by one - so
-    ret                             ; the probe read 0, and every restart
-                                    ; copied two bytes short (KERN-MEGA-PLAN
-                                    ; 14.32). Measured, not capped: the
-                                    ; figure is what strfix gives back
-
 ; mega_strfix - a MOVS or STOS whose ES the fault frame has just had
 ; converted: take the 286's early advance back off SI, DI and CX (mega_strcal's
 ; figures, DF's direction, the element's size). Anything else returns at
@@ -5333,13 +5177,11 @@ mega_strfix:
     inc dx
 .b:
     and al, 0xFE
-    mov ah, 1                       ; AH = 1: SI is the instruction's too
     cmp al, 0xA4                    ; MOVSB/MOVSW
     je .dir
-    dec ah                          ; (STOS: SI is not its)
     cmp al, 0xAA                    ; STOSB/STOSW
     jne .out
-.dir:
+.dir:                               ; (AL = A4h MOVS or AAh STOS, to .nodi)
     test byte [bp+29], 0x04         ; DF
     jz .fwd
     neg dx
@@ -5350,8 +5192,8 @@ mega_strfix:
     sub [bp+4], dx
     loop .di
 .nodi:
-    or ah, ah
-    jz .nosi
+    cmp al, 0xA4                    ; (STOS: SI is not its)
+    jne .nosi
     mov cl, [bx]                    ; SI back, the same
     jcxz .nosi
 .si:
@@ -5422,77 +5264,11 @@ mega_csdata:                        ; the word under the return address - the
     jmp short mega_dsimg.tail       ; popf / pop bp / retf
 
 
-; mega_mods_fix - the module slots the BOOT armed hold a real-mode segment
-; (mod_check stores the CODE half only once mega_pm is set), so every loaded
-; module is converted here, after mega_mpall has made its claim's pair
-; (KERN-MEGA-MEMORY-PLAN MC7.4): MODR_SEG becomes the pair's DATA selector and
-; a slot naming its image's segment the pair's CODE half, data - 8. A
-; disarmed slot (mod_gone, KERNEL_SEG) is already right. mod_fpr's
-; arithmetic, inline: that one is `.cold`.
 section .mega                   ; protected mode only (KERN-MEGA-SEGMENTS-PLAN)
-mega_mods_fix:
-    push ax
-    push bx
-    push cx
-    push dx
-    push di
-    mov bx, mod_tab
-.r:
-    cmp bx, mod_tab_end
-    jae .done
-    mov ax, [bx+MODR_SEG]
-    mov dx, ax
-    call mega_p2d                   ; DX = its claim's data selector
-    jc .n
-    mov [bx+MODR_SEG], dx
-    sub dx, 8                       ; DX = its code half
-    mov di, bx
-    shr di, 1
-    mov cx, [di + mod_fpt + 2 - (MOD_TAB_OFF >> 1)]
-    mov di, [di + mod_fpt - (MOD_TAB_OFF >> 1)]
-    sub cx, di
-    shr cx, 2
-    jcxz .n
-.s:
-    cmp [di+2], ax
-    jne .k
-    mov [di+2], dx
-.k:
-    add di, 4
-    loop .s
-.n:
-    add bx, MODR_SIZE
-    jmp short .r
-.done:
-    mov di, dkv                     ; ...and the two vector tables a module
-    mov cx, DKI_N                   ; writes ITSELF into with `mov reg, cs`
-    call mega_vfix                  ; (DOCK.DRV's dkv, WIN95.DRV's thv): right
-    mov di, thv                     ; in protected mode, a real-mode segment
-    mov cx, THV_N                   ; if the boot hooked them
-    call mega_vfix
-    pop di
-    pop dx
-    pop cx
-    pop bx
-    pop ax
-    ret
-
-; DI = a table of CX far pointers: every segment that is a claim's base - a
-; module image's - becomes that claim's CODE half. Clobbers AX, CX, DI, flags.
-mega_vfix:
-    push dx
-.l:
-    mov dx, [di+2]
-    call mega_p2d
-    jc .k
-    sub dx, 8
-    mov [di+2], dx
-.k:
-    add di, 4
-    loop .l
-    pop dx
-    ret
-
+    db 0                        ; PARITY PAD, never executed (mega_strfix
+                                ; returns above it): mega_mods_fix and
+                                ; mega_vfix went to the init tail, and
+                                ; mega_fd* stays EVEN (kern_mega size pass 3)
 ; mega_p2d - DX = a real-mode segment -> DX = the DATA selector of the live
 ; claim based there, CF = 0; CF = 1 (DX kept) none is. At the switch, for a
 ; word real mode wrote (KERN-MEGA-MEMORY-PLAN MC7.4). Clobbers nothing else
@@ -9169,7 +8945,11 @@ MEGA_XPOOL  equ 0x100000            ; the pool: from 1MB up to the fixed
                                     ; `add dx, MEGA_XPOOL >> 16` rests on.
                                     ; (0x140000 until MC2: `.cold`, `.mega`
                                     ; and ~50KB of padding sat under it)
-MEGA_SCR_OFF equ (MEGA_SIZE + 15) & ~15 ; ...its offset from `.mega`'s base
+%ifdef KERN_KNOB                    ; ...its offset from `.mega`'s base: past
+MEGA_SCR_OFF equ ((MEGA_ALL - MPS_SIZE > MEGA_SIZE ? MEGA_ALL - MPS_SIZE : MEGA_SIZE) + 15) & ~15
+%else                               ; the init tail on a knob kernel whose
+MEGA_SCR_OFF equ (MEGA_SIZE + 15) & ~15 ; tail outgrows it (MEGA_E9's lines),
+%endif                              ; over it on the shipped one (kernel.asm)
 
 
 ; mega_xdesc - BX = a GDT selector (TI and RPL 0: every caller names one of
@@ -9350,29 +9130,11 @@ MEGA_SEL_MXT equ (MEGA_GDT_SCR - 3) * 8 ; data, base past the IDT: the tail
   %error "the tables' tail must start on a 64-byte line (mega_dsave sums lines)"
 %endif
 
-; mega_xminit - the pool behind the cells, from mega_pmtail. Clobbers AX DI
 section .mega                   ; protected mode only (KERN-MEGA-SEGMENTS-PLAN)
-mega_xminit:                        ; (the table empty: mega_mxtinit zeroed
-    mov ax, [mega_fixkb]            ; the tail, and an entry with a KB of 0
-                                    ; is a free one)            ; the pool: from 1MB to the fixed area
-    cmp ax, MEGA_HMA_KB             ; (mega_layoutf, KERN-MEGA-MEMORY-PLAN
-    jbe .none                       ; MC2) - and nothing past the HMA, none.
-                                    ; THE HMA IS POOL (MC4): its first 64KB,
-                                    ; reached last by every top-down claim;
-                                    ; a DOS trip keeps its own claims above
-                                    ; it ([mega_mxflr]) and saves what stands
-                                    ; there with the park
-    mov di, xm_svc                  ; (DI: mega_pmtail's one call, whose
-    mov word [di+XMV_CAPS], mx_caps ;   next, mega_mpall, takes nothing in)
-    mov word [di+XMV_ALLOC], mx_alloc
-    mov word [di+XMV_FREE], mx_free
-    mov word [di+XMV_COPY], mx_copy
-    mov word [di+XMV_RELINST], mx_relinst
-    mov [xm_kb], ax                 ; THE GATE, last (xmem.inc's note)
-.none:
-    ret
-
-section .mega                   ; protected mode only (KERN-MEGA-SEGMENTS-PLAN)
+    db 0                        ; PARITY PAD, never executed (mega_selbase
+                                ; returns above it): mega_xminit went to the
+                                ; init tail, and mx_*copy stays EVEN (kern_mega
+                                ; size pass 3)
 ; mx_maxrun - AX = the largest claim ONE pool block can be given now
 ; (KERN-MEGA-MEMORY-PLAN MC5): the pool as mx_alloc leaves it after its
 ; pack (every movable block UP against the pinned one above it or the pool's
@@ -10867,36 +10629,6 @@ mega_modsayf:
     retf
 %endif
 
-; mega_modvfixf - FAR (mod_hiboot): AX = a module's conventional CODE ALIAS,
-; DX = the pair's code selector it has just moved to -> every far pointer in
-; the two tables a module writes ITSELF into (DOCK.DRV's dkv, WIN95.DRV's
-; thv - mega_mods_fix's pair) that named the alias names the pair. A module
-; loaded in protected mode moves before it hooks and never needs this; one
-; the BOOT loaded hooked in real mode. Every register kept
-mega_modvfixf:
-    push cx
-    push di
-    pushf
-    cli
-    mov di, dkv
-    mov cx, DKI_N
-    call .t
-    mov di, thv
-    mov cx, THV_N
-    call .t
-    popf
-    pop di
-    pop cx
-    retf
-.t:
-    cmp [di+2], ax
-    jne .k
-    mov [di+2], dx
-.k:
-    add di, 4
-    loop .t
-    ret
-
 ; mega_xmwalk - osapi_xmem_walk's body (kernel.asm): ES:DI = CX records of 6
 ; bytes -> AX = records written, CF = 0: the pool's live blocks, {KB offset,
 ; KB, owner, class}, read with IF = 0 so no record is torn. Every other
@@ -11219,20 +10951,6 @@ mega_gwset:
     retf
 section .cold
 
-; mega_rung - AX = the paragraph of a rung that is dead (`.cold`'s or
-; `.mega`'s) -> the planar decoder's buffers to its bottom and the heap floor
-; onto them: [rom_vgabw] is both (mem_floor_ax, ROM-PLAN 3.4.2). Clobbers AX
-mega_rung:
-    call COLD_SEG:mega_vbaimf
-%if VGABUF_PARA
-    test byte [vid_avail], VID_A_VGA
-    jz .floor
-    add ax, VGABUF_PARA
-.floor:
-%endif
-    mov [mem_base], ax
-    ret
-
 ; mega_mdesc - DX:AX = a 24-bit base -> MEGA_SEL_CODE, `.mega`'s CODE
 ; descriptor, there, its limit `.mega`'s own last byte, and MEGA_SEL_PSCR at
 ; the scratch past it. Clobbers nothing
@@ -11245,7 +10963,7 @@ mega_mdesc:
     mov di, MEGA_SEL_WIN
     mov es, di
     mov di, MEGA_SEL_CODE
-    mov word [es:di], MEGA_SIZE - 1
+    mov word [es:di], MEGA_ALL - 1  ; (the init tail too: megainit.inc)
     mov byte [es:di+5], 0x9A        ; present, ring 0, code, readable
     pop di
     pop es
@@ -11274,10 +10992,11 @@ mega_hilin:
 ; mega_coldupf - FAR, from mega_enterf (COLDCALL, protected mode): `.cold`
 ; and `.mega` above 1MB, and their rungs to the heap. In protected mode with
 ; the real tables loaded and interrupts and NMI off, `.cold` still where the
-; boot put it and its GDT entry the identity. CF = 1 and nothing moved when
-; the machine has too little extended memory for it - and `.mega` then runs
-; from its own rung, which stays: MEGA_SEL_CODE is written either way, and
-; BEFORE anything can far-call it (KERN-MEGA-SEGMENTS-PLAN 3.3).
+; boot put it and its GDT entry the identity. Nothing moves when the machine
+; has too little extended memory for it - and `.mega` then runs from its own
+; rung, which stays: MEGA_SEL_CODE is written either way, and BEFORE
+; anything can far-call it (KERN-MEGA-SEGMENTS-PLAN 3.3). No flag says which
+; (none was ever read: [mega_coldhi] is the record).
 ;
 ; IT RUNS IN THE `.cold` IT COPIES, which is sound for three reasons that are
 ; the whole argument (kern_mega size pass 1 moved it out of `.text`): the copy
@@ -11294,7 +11013,7 @@ mega_coldupf:
     mov dx, MEGA_RAM >> 12
     call mega_mdesc
     cmp byte [mega_codehi], 0       ; mega_layoutf: no room at the top
-    je .no
+    je mega_rung.ret
     mov word [mega_xsrc], (COLD_RAM << 4) & 0xFFFF
     mov word [mega_xsrc+2], COLD_RAM >> 12
     mov ax, [mega_coldlin]
@@ -11308,29 +11027,38 @@ mega_coldupf:
     call mega_hilin                 ; DX:AX = where it goes
     mov [mega_xdst], ax
     mov [mega_xdst+2], dx
-    mov cx, (MEGA_SIZE + 1) & 0xFFFE
+    mov cx, (MEGA_ALL + 1) & 0xFFFE ; (the init tail too: megainit.inc)
     call MEGA_SEL_CODE:mx_lcopyf
     call mega_hilin                 ; ...whose descriptor follows it up
-    call mega_mdesc
+    call mega_mdesc                 ; (keeps DX:AX: [mega_coldlin] plus
+                                    ; COLD_PARA x 16, mega_hilin's sum)
     ; --- the descriptor: COLD_SEG:COLD_VSTART is the copy's first byte -----
+    sub ax, (COLD_PARA * 16 + COLD_VSTART) & 0xFFFF ; [mega_coldlin] less
+    sbb dx, (COLD_PARA * 16 + COLD_VSTART) >> 16    ; COLD_VSTART
     push es
-    mov ax, MEGA_SEL_WIN
-    mov es, ax
+    mov di, MEGA_SEL_WIN
+    mov es, di
     mov di, COLD_SEG & 0xFFF8
-    mov ax, [mega_coldlin]
-    mov dx, [mega_coldlin+2]
-    sub ax, COLD_VSTART & 0xFFFF
-    sbb dx, COLD_VSTART >> 16
     mov [es:di+2], ax
     mov [es:di+4], dl
     pop es
-    mov ax, COLD_RAM                ; ...and the rung to the heap
-    call mega_rung
     mov byte [mega_coldhi], 1
-    clc
-    retf
-.no:
-    stc
+    mov ax, COLD_RAM                ; ...and the rung to the heap, falling in
+
+; mega_rung - FAR (and jumped to by mega_enterf's refusal, whose retf it is):
+; AX = the paragraph of a rung that is dead (`.cold`'s or `.mega`'s) -> the
+; planar decoder's buffers to its bottom and the heap floor onto them:
+; [rom_vgabw] is both (mem_floor_ax, ROM-PLAN 3.4.2). Clobbers AX
+mega_rung:
+    COLDCALL mega_vbaimf
+%if VGABUF_PARA
+    test byte [vid_avail], VID_A_VGA
+    jz .floor
+    add ax, VGABUF_PARA
+.floor:
+%endif
+    mov [mem_base], ax
+.ret:
     retf
 
 
@@ -15142,23 +14870,6 @@ mega_mpmovef:
     pop ax
     retf
 
-; mega_mpall - at the switch (mega_pmtail): a pair for every claim real
-; mode made (mem_sel is empty: mega_mxtinit zeroed the tail). Clobbers
-; nothing
-mega_mpall:
-    pusha                           ; (once, at the switch: 286 code)
-    mov si, mem_tab                 ; (mem_sel empty: mega_mxtinit's)
-.l:
-    cmp word [ss:si+MC_SEG], 0
-    je .n
-    call MEGA_SEL_CODE:mega_mpnewf
-.n:
-    add si, MC_SIZE
-    cmp si, mem_tab + MEM_MAX * MC_SIZE
-    jb .l
-    popa
-    ret
-
 ; mega_rseg - AX = a REAL-MODE segment the BIOS handed back in ES or DS (a
 ; parameter table at F000h, a buffer) -> AX = a selector for it: itself on
 ; the GDT's identity map, a claim's base its pair's data half, anything else
@@ -15248,97 +14959,6 @@ mega_useg:
     pop bx
     ret
 
-; mega_vword - DI = a kernel word that names a SEGMENT (DS = KDATA): a frame
-; buffer's or a ROM's becomes mega_useg's selector over it, a claim's base its
-; pair's data half (mega_p2d), anything else stays. Clobbers nothing
-mega_vword:
-    push ax
-    push dx
-    mov ax, [di]
-    cmp ax, 0xA000
-    jb .lo
-    call mega_useg
-    jc .o
-    mov [di], ax
-    jmp short .o
-.lo:
-    mov dx, ax
-    call mega_p2d
-    jc .o
-    mov [di], dx
-.o:
-    pop dx
-    pop ax
-    ret
-
-; mega_vfixall - at the switch (mega_pmtail), after mega_mpall: VSEG's four
-; words become selectors, and so does every segment the video and font layers
-; hold - vid_tab's column, the live block's three, each display context's
-; three, the full-screen modes' rows and the glyph table's (KERN-MEGA-MEMORY-
-; PLAN MC7.4). Clobbers nothing
-mega_vfixall:
-    push ax
-    push cx
-    push di
-    mov ax, mega_vword              ; VSEG's four are at or above A000h, so
-    call mega_vwalk                 ; mega_vword makes each mega_useg's
-    pop di                          ; (mega_ustab empty: mega_mxtinit's)
-    pop cx
-    pop ax
-    ret
-
-; mega_mxtinit - at the switch (mega_pmtail, first): MEGA_SEL_MXT aimed at
-; the tables' tail, past the IDT's last gate in the block [mega_tbllin] names
-; (MEGA_MXT_SIZE), and the tail zeroed - every row of mega_ustab and
-; mega_wtab free. A hibernate's resume puts its image's tail back over it
-; afterwards with the rest of the block (hbm_xruns), descriptor and all.
-; Clobbers AX CX DI
-mega_mxtinit:
-    push dx
-    push es
-    mov ax, [mega_ldtend]
-    xor dx, dx
-    add ax, MEGA_IDT_SIZE
-    add ax, [mega_tbllin]           ; DX:AX = the tail's linear base
-    adc dx, [mega_tbllin+2]
-    push word MEGA_SEL_WIN          ; the GDT as data
-    pop es
-    mov di, MEGA_SEL_MXT
-    mov word [es:di], MEGA_MXT_SIZE - 1 ; (bytes 6-7: 0, as the GDT's build
-    mov [es:di+2], ax               ; left every padding entry)
-    mov [es:di+4], dl
-    mov byte [es:di+5], 0x92        ; present, ring 0, data, writable
-    push word MEGA_SEL_MXT
-    pop es
-    xor di, di
-    mov cx, MEGA_MXT_SIZE / 2
-    xor ax, ax
-    cld
-    rep stosw
-    push bx                         ; ...and mega_fkvec's IVT cells as the
-    push si                         ; switch finds them, for mega_fkivt
-    push ds                         ; (KERN-MEGA-PLAN 14.141)
-    push word MEGA_SEL_LOW0
-    pop ds
-    mov di, mega_ivts
-    xor bx, bx
-.iv:
-    mov al, [cs:mega_fkvec+bx]
-    inc bx
-    cbw
-    shl ax, 2
-    stosw                           ; the cell
-    xchg si, ax
-    movsw                           ; its offset and segment
-    movsw
-    cmp bx, MEGA_FKVN
-    jb .iv
-    pop ds
-    pop si
-    pop bx
-    pop es
-    pop dx
-    ret
 
 ; mega_vwalk - AX = a STEP, a `.mega` near proc called with DI = each word
 ; that names a video or font SEGMENT, in a fixed order: VSEG's four, vid_tab's
@@ -15401,65 +15021,6 @@ mega_vwalk:
 %endif
     pop bx
     ret
-
-%ifdef VID_EXT
-; mega_vxpm - at the switch (mega_pmtail), after mega_mpall and mega_vfixall,
-; IF = 0: the VESA desktop into protected mode (KERN-MEGA-PLAN 14.115).
-; vx_boot_x armed [vx_ep] in real mode with the image's PARAGRAPH, and every
-; hook far-calls through it - so before the first interrupt can draw the
-; arrow, the image is told its selectors (VXV_PM: window A's and the
-; kernel's data, which the boot's question already showed it takes) and the
-; hook is re-pointed at its pair's CODE half.
-;
-; NOT THROUGH drv_call, and not from the claim walk after the switch: every
-; holder still names the claim by paragraph until kmain's mem_xlatf, which
-; rewrites [vx_ep+2] (a MEM_RR_ONE holder, for the compactor) to the DATA
-; half - a far call through which is #GP(sel). So the pair comes from
-; mega_p2d, the image is called the way drv_pkg_disp does it (DS its data
-; half, code half : PKG_DISP), and once [vx_ep+2] is the code half it no
-; longer matches the paragraph mem_xlatf looks for. A refusal leaves the
-; hook on vx_null, which draws nothing and faults nothing. Clobbers nothing
-mega_vxpm:
-    cmp word [vx_ep+2], 0
-    je .ret                         ; not armed: no VESA desktop
-    pusha                           ; (once, at the switch: 286 code)
-    push es
-    mov dx, [vx_ep+2]
-    call mega_p2d                   ; DX = the image's DATA selector
-    jc .off
-    mov ax, VGA_SEG
-    call mega_useg                  ; AX = window A's data selector
-    jc .off
-    mov cx, dx                      ; CX = the image's data half
-    mov dx, ax                      ; DX = window A, VXV_PM's argument
-    mov bp, [vesa_row+DRVR_ENT]
-    mov ax, cx
-    sub ax, 8
-    push ax                         ; the far target: code half...
-    mov ax, PKG_DISP
-    push ax                         ; ...: the dispatcher
-    mov si, sp
-    push ds
-    pop es                          ; ES = KDATA, the kernel the image banks
-    push ds
-    mov ds, cx                      ; DS = the image's data half
-    mov al, VXV_PM
-    call far [ss:si]
-    pop ds
-    pop ax                          ; (pops: CF is the image's answer)
-    pop ax
-    jc .off
-    mov [vx_ep+2], ax               ; the code half
-    jmp short .out
-.off:
-    mov word [vx_ep], vx_null       ; draws nothing, faults nothing
-    mov word [vx_ep+2], KERNEL_SEG
-.out:
-    pop es
-    popa
-.ret:
-    ret
-%endif
 
 ; mega_cdin - ES:DI = a present descriptor, DL:AX = a block's base, CX = its
 ; paragraphs -> CF = 0 the descriptor's base lies in the block; CF = 1 not.
@@ -15661,126 +15222,15 @@ MEGA_FB_C   equ 32
 MEGA_FB_I   equ 37
 MEGA_FB_S   equ 45
 
-mega_zero8  dw 0, 0, 0, 0
-mega_idtd   dw 256*8 - 1, 0         ; the IDT as DATA (GDT entry 7), for
-            db 0, 0x92                          ; mega_ivt_sync (mega_tset)
-            dw 0
-mega_ldtd:                          ; the LDT's descriptor (GDT entry 3)
-    dw 0, 0                         ; (its base and limit: mega_tset)
-    db 0, 0x82
-    dw 0
 %ifdef MEGA_E9
 mega_mrm    db "kern_mega: ", 0     ; ...the debug port's line is the toast's
 %endif
-%ifdef MEGA_DIAG                    ; the field build names the way BACK
-TOASTSTR mega_mtoast, "protected, 286 reset"
-TOASTSTR mega_mtoast3, "protected, 386 CR0"
-%else                               ; ...a shipped one only that it got in,
-TOASTSTR mega_mtoast, "Entered protected mode" ; which is true on any CPU
-%endif
+%ifndef MEGA_DIAG
+            db 0                    ; PARITY PAD, never read: the switch's
+%endif                              ; toast (23 bytes) went to the init tail
+                                    ; (megainit.inc), and wm_pkgcall stays EVEN
 
 section .mega
-; THE REFUSAL'S LINES (kern_mega size pass 2: they were `.text`, conventional
-; memory for ever, for a toast a machine shows at most once). `.mega`'s RUNG is
-; still below 1MB, at MEGA_RAM, when mega_enterf refuses - it is given to the
-; heap by the refusal itself, AFTER toast_show has copied the line - so the
-; toast reads them through ES = MEGA_RAM; on a machine that switches they go
-; above 1MB with the rest of `.mega` and are never read. mega_gateb (the boot
-; blob) and mega_enterf name them as offsets only, which os88ovlchk enforces
-; ovlchk: rung data
-TOASTSTR mega_t86, "No PM: 8086-class CPU"
-TOASTSTR mega_tmem, "No PM: no table room"
-TOASTSTR mega_ta20, "No PM: A20 will not open"
-TOASTSTR mega_ttask, "No PM: an older task"
-; ovlchk: end rung data
-                                ; protected mode only from here
-                                ; (KERN-MEGA-SEGMENTS-PLAN)
-; mega_pmtail - the rest of the switch, once `.mega` is where MEGA_SEL_CODE
-; says (mega_coldup): every task and module slot converted, the pool, the
-; ROM's halves in the ISR chains, the IVT kept for a reflection, the 8259,
-; and the string-restart measurement. FAR, from mega_enter
-mega_pmtail:
-    call mega_mxtinit               ; the tables' tail, before any row is read
-    call mega_frames_fix
-    call mega_xminit                ; the XMEM pool behind the cells
-    call mega_mpall                 ; ...and every claim's pair (MC7.4)
-    call mega_mods_fix              ; ...which the modules are named by
-    call mega_vfixall               ; ...and the frame buffers, ROMs and font
-%ifdef VID_EXT
-    call mega_vxpm                  ; ...and a VESA desktop's renderer (14.115)
-%endif
-
-    ; --- the ROM's halves, in the chains the ISRs already make ---------------
-    mov word [sch_old08], mega_t08  ; THROUGH MEGA_SEL_CODE: both live in
-    mov word [sch_old08+2], MEGA_SEL_CODE ; `.mega`. It is not 0x0060, which
-    mov word [kbm_old9], mega_k09   ; matters - kbm_isr refuses to chain to
-    mov word [kbm_old9+2], MEGA_SEL_CODE ; its OWN CS (the `.selfchain`
-                                    ; guard) and would swallow every key
-
-    ; --- the IVT keeps the BIOS's own tick and keyboard, for a reflection ----
-    push word MEGA_SEL_LOW0
-    pop es
-    mov ax, [mega_old08]
-    mov [es:0x08*4], ax
-    mov ax, [mega_old08+2]
-    mov [es:0x08*4+2], ax
-    mov ax, [mega_old09]
-    mov [es:0x09*4], ax
-    mov ax, [mega_old09+2]
-    mov [es:0x09*4+2], ax
-    mov ax, mega_r15                ; ...and int 15h through mega_r15, so the
-    xchg ax, [es:0x15*4]            ; ROM's int 09h tells the key-state map
-    mov [mega_old15], ax            ; what it took (14.119)
-    mov ax, KERNEL_SEG
-    xchg ax, [es:0x15*4+2]
-    mov [mega_old15+2], ax
-    push ds                         ; ...and a COPY of IVT 08h-0Fh at 20h-27h:
-    push cx                         ; the 8259 stays at its protected-mode base
-    push es                         ; through every reflection (mega_svc), so
-    pop ds                          ; an IRQ the BIOS takes in real mode comes
-    mov si, 0x08*4                  ; in on 20h-27h. Those are DOS's vectors,
-    mov di, MEGA_PIC_BASE*4         ; which nothing here has
-    mov cx, 16
-    cld
-    rep movsw
-    pop cx
-    pop ds
-    push ds
-    pop es
-    call mega_ivt_sync  ; its copy of the IRQ vectors, from now
-
-    call KERNEL_SEG:mega_pic_pmf    ; IRQ0-7 to 20h-27h
-    in al, 0x70                     ; NMI back on
-    and al, 0x7F
-    out 0x70, al
-    sti
-    call mega_strcal                ; how this CPU restarts a faulted string
-                                    ; write (KERN-MEGA-PLAN 10.3 item 54.1),
-                                    ; before anything can fault one
-                                    ; (the boot's FAT windows and read-ahead
-                                    ; store go above 1MB in mem_hicaches_f,
-                                    ; AFTER mem_xlatf: freed here, by
-                                    ; paragraph, they were not - KERN-MEGA-
-                                    ; PLAN 14.121)
-%ifdef MEGA_E9
-    mov si, mega_mon                ; (the harness reads [mega_on] instead)
-    call mm_say
-%endif
-    push es                         ; ...and on the GLASS: the menu bar says it
-    push ds                         ; for a few seconds (toast_show only
-    pop es                          ; stages; the UI task's first idle pass
-    mov si, mega_mtoast
-%ifdef MEGA_DIAG
-    cmp byte [cpu_tier], CPU_386    ; ...naming the way BACK it will use,
-    jb .t286                        ; which is the thing a field run is for
-    mov si, mega_mtoast3
-.t286:
-%endif
-    mov cx, 146                     ; draws it), for eight seconds: long enough
-                                    ; to photograph
-    KDOOR toast_show
-    pop es
-    retf
 
 section .text
 

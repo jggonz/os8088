@@ -4613,71 +4613,11 @@ drv_hi_ivt:
     loop .l
     ret
 
-; -----------------------------------------------------------------------------
-; drv_hiboot_f - FAR, once, right after mega_enter: the drivers SYSTEM.CFG
-; loaded in real mode, above 1MB now that there is a pool (item 82). Each
-; loaded row whose image is a conventional claim saying OS88_DRV_HIGHOK, and
-; which the compactor's own predicate would let move (mem_can_move: no frame
-; in it, no service task running), is moved with interrupts off for the copy
-; and the re-pointing, so neither its ISR nor a tick sees half of it.
-; Clobbers nothing
-; -----------------------------------------------------------------------------
 ; drv_row_ixf - drv_row_ix_of for a FAR caller (mega.inc's claim arm)
 drv_row_ixf:
     call drv_row_ix_of
     retf
 
-drv_hiboot_f:
-    cmp byte [mega_on], 0
-    je .ret
-    push ax
-    push bx
-    push dx
-    push si
-    push es
-    mov bx, drv_tab
-.l:
-    mov dx, [bx+DRVR_SEG]
-    or dx, dx
-    jz .n
-    call mem_ishidx
-    jnc .n                      ; already above 1MB
-    cmp word [bx+DRVR_PARA], 0
-    je .n                       ; not a heap claim
-    mov es, dx
-    test byte [es:DRV_H_DSV], 0x80
-    jz .n
-    push bx
-    mov bx, MEM_K_DRV
-    call mem_find_own           ; SI = the image's record
-    pop bx
-    jc .n
-    call mem_can_move
-    jc .n
-    pushf
-    cli
-    call drv_hi_move
-    popf
-.n:
-    mov dx, [bx+DRVR_SEG]       ; ...AND ITS CLAIMS (OS88_DRV_HICLAIM, item
-    or dx, dx                   ; 83), which attach made in real mode: each
-    jz .n2                      ; movable, non-DMA one of 64KB or less is
-    mov es, dx                  ; copied into the pool and its holder told
-    test byte [es:DRV_H_DSV], 0x40
-    jz .n2
-    call mem_hiclaims
-.n2:
-    add bx, DRVR_SIZE
-    cmp bx, drv_tab + DRV_MAX * DRVR_SIZE
-    jb .l
-    call mod_hiboot             ; ...and the boot's MODULES (KERN-MEGA-PLAN
-    pop es                      ; 14.47): here and not in kmain, whose five
-    pop si                      ; bytes would be the kernel segment's
-    pop dx
-    pop bx
-    pop ax
-.ret:
-    retf
 %endif
 
 ; -----------------------------------------------------------------------------
