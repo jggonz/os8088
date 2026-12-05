@@ -55,7 +55,6 @@ import os88qemu                                             # noqa: E402
 import shot                                                 # noqa: E402
 
 SOCK, PIDFILE = os88qemu.paths("arcademcga")
-FSXM_VGA13 = 6
 # the desktop's geometry on the B: icon, the Disk window and the Arcade window
 # (QEMU's pointer is absolute-by-pinning: tools/mouse.py)
 B_ICON = (592, 112)
@@ -188,7 +187,7 @@ def main():
 
         # ---- Pac-Man: mode 13h ------------------------------------------
         if check(play(q, m, "Pac-Man"), "Pac-Man refused its bracket"):
-            check(byte(q, "fsx_cur") == FSXM_VGA13,
+            check(byte(q, "fsx_cur") == 6,         # FSXM_VGA13
                   "Pac-Man's bracket is FSXM_VGA13 (fsx_cur %d)"
                   % byte(q, "fsx_cur"))
             coin_start(q)
@@ -222,7 +221,7 @@ def main():
             check(launcher(q, m), "Pac-Man left: the launcher is back")
         # ---- Q*bert: mode 13h -------------------------------------------
         if check(play(q, m, "Q*bert"), "Q*bert refused its bracket"):
-            check(byte(q, "fsx_cur") == FSXM_VGA13,
+            check(byte(q, "fsx_cur") == 6,         # FSXM_VGA13
                   "Q*bert's bracket is FSXM_VGA13 (fsx_cur %d)"
                   % byte(q, "fsx_cur"))
             coin_start(q)
