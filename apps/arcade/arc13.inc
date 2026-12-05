@@ -28,11 +28,10 @@ A13_W       equ 320
 ; equal when the output row is just that one). 8 rows into 5, 6 or 7, tile
 ; after tile in a repeating stream
 a13_pmset:  db 5, 0,1, 2,2, 3,4, 5,5, 6,7            ; Pac-Man: 36 tiles in
-            db 6, 0,1, 2,2, 3,3, 4,5, 6,6, 7,7            ;   pairs, 5 + 6 rows
-a13_qbset:  db 6, 0,1, 2,2, 3,3, 4,5, 6,6, 7,7     ; Q*bert: 32 tiles in
-            db 6, 0,1, 2,2, 3,3, 4,5, 6,6, 7,7     ;   fours, 6 + 6 + 6 + 7
-            db 6, 0,1, 2,2, 3,3, 4,5, 6,6, 7,7     ;   = 25 rows
-            db 7, 0,1, 2,2, 3,3, 4,4, 5,5, 6,6, 7,7
+a13_qbset:  db 6, 0,1, 2,2, 3,3, 4,5, 6,6, 7,7     ;   pairs, 5 + 6 rows;
+            db 6, 0,1, 2,2, 3,3, 4,5, 6,6, 7,7     ;   Q*bert from its 6: 32
+            db 6, 0,1, 2,2, 3,3, 4,5, 6,6, 7,7     ;   tiles in fours, 6 + 6
+            db 7, 0,1, 2,2, 3,3, 4,4, 5,5, 6,6, 7,7 ;  + 6 + 7 = 25 rows
 
 ; -----------------------------------------------------------------------------
 ; a13_init - AX = the screen's tile rows, CX = the pattern's period in tiles,
@@ -58,14 +57,11 @@ a13_init:
     mov [a13_per], cx
     mov bx, ax                      ; BX = tiles left
     mov di, a13_tr
-    xor cx, cx                      ; CX = the tile's place in its period
+    xor cx, cx                      ; CX = the tiles left in its period
 .tile:
-    cmp cx, [a13_per]
-    jb .in
-    xor cx, cx
-.in:
     or cx, cx
     jnz .have
+    mov cx, [a13_per]
     mov si, bp
 .have:
     mov ax, dx                      ; its first output row, and where that
@@ -76,18 +72,17 @@ a13_init:
     mov [di], ax                    ;   is on the glass
     mov [di+2], si                  ; its pattern
     mov [di+4], dx                  ; its first output row
-    xor ah, ah
-    mov al, [si]                    ; n rows, and past them
+    lodsb                           ; n rows, and past them
+    cbw
     add dx, ax
     shl ax, 1
     add si, ax
-    inc si
     add di, 8
-    inc cx
+    dec cx
     dec bx
     jnz .tile
     mov di, a13_nt                  ; plane p, nibble n, pixel i: 4 bytes
-    xor dx, dx                      ; DL = p
+    mov ah, 1                       ; AH = plane p's bit
 .p:
     xor bx, bx                      ; BL = n
 .n:
@@ -96,18 +91,16 @@ a13_init:
     mov al, bl
     and al, dh
     jz .zero
-    mov al, 1
+    mov al, ah
 .zero:
-    mov cl, dl
-    shl al, cl
     stosb
     shr dh, 1
     jnz .i
-    inc bl
+    inc bx
     cmp bl, 16
     jb .n
-    inc dl
-    cmp dl, 4
+    shl ah, 1
+    cmp ah, 16
     jb .p
     pop es
     pop bp
@@ -120,27 +113,33 @@ a13_init:
     ret
 
 ; -----------------------------------------------------------------------------
-; a13_put - the composed box onto the glass. In, as the game's wrapper left
-; them: a13_pl the box's plane bytes, a13_shseg the shadow, a13_tw the
-; screen's tiles across, a13_bx/by/bw/bh the box in tiles, a13_xd the glass
-; column of the box's first tile. Every register kept
+; a13_box - a game's composed box onto the glass (pm_put13, qb_put13: the
+; tail of the game's put, so nothing is kept but DS). SI = the box in tiles
+; (its ctx, cty, ctw, cth words), BX = its plane bytes, AX = its shadow, DL =
+; the screen's tiles across, DH = the glass column of the screen's first tile
 ; -----------------------------------------------------------------------------
-a13_put:
-    push ax
-    push bx
-    push cx
-    push dx
-    push si
-    push di
-    push bp
-    push es
+a13_box:
+    mov [a13_pt], bx                ; where the box's tile rows are,
+    mov [a13_shseg], ax
+    mov al, dl
+    cbw
+    mov [a13_tw], ax
+    mov al, dh
+    cbw
+    xchg ax, bx                     ; BX = that column
+    push ds
+    pop es
     cld
-    mov ax, [a13_by]
-    mov [a13_t], ax                 ; the tile row,
-    mov ax, [a13_bh]
-    mov [a13_tleft], ax             ; how many are left,
-    mov ax, [a13_pl]
-    mov [a13_pt], ax                ; and where its rows are in the box
+    mov di, a13_bx                  ; the box: a13_bx, then a13_t its tile
+    lodsw                           ;   row, a13_bw, a13_tleft the rows left
+    stosw
+    mov cl, 3
+    shl ax, cl
+    add ax, bx
+    mov [a13_xd], ax                ; the glass column of its first tile
+    movsw
+    movsw
+    movsw
 .tile:
     mov bx, [a13_t]
     mov cl, 3
@@ -211,48 +210,20 @@ a13_put:
 .chg:
     mov [es:di], ax
     mov [es:di+2], dx
-    call a13_group
-.same:
-    inc si
-    add di, 4
-    add word [a13_dst], 8
-    dec bp
-    jnz .grp
-    inc word [a13_orow]
-    add word [a13_dst0], A13_W
-    dec byte [a13_nrow]
-    jnz .orow
-    add word [a13_pt], 32           ; the next tile row: 8 rows of 4 bytes
-    inc word [a13_t]
-    dec word [a13_tleft]
-    jnz .tile
-    pop es
-    pop bp
-    pop di
-    pop si
-    pop dx
-    pop cx
-    pop bx
-    pop ax
-    ret
-
-; a13_group - AX = plane 1:0, DX = plane 3:2 of a group: its 8 pixels to the
-; glass at [a13_dst]. SI, DI, BP and ES kept
-a13_group:
+    ; the group's 8 pixels to the glass at [a13_dst]: AX = plane 1:0, DX =
+    ; plane 3:2, each nibble's four pixels a lookup in a13_nt
     push si
     push di
     push bp
     push es
     mov cl, 4
     xor bx, bx                      ; BH stays 0: BL indexes a13_nt
-    xor si, si                      ; the left four pixels, from the high nibbles
-    xor di, di
-    mov bl, al
-    shr bl, cl
+    mov bl, al                      ; the left four pixels, from the high
+    shr bl, cl                      ;   nibbles
     shl bl, 1
     shl bl, 1
-    or si, [a13_nt+bx]
-    or di, [a13_nt+bx+2]
+    mov si, [a13_nt+bx]
+    mov di, [a13_nt+bx+2]
     mov bl, ah
     shr bl, cl
     shl bl, 1
@@ -275,14 +246,12 @@ a13_group:
     mov es, [ar_vidseg]
     mov [es:bp], si
     mov [es:bp+2], di
-    xor si, si                      ; the right four, from the low
-    xor di, di
-    mov bl, al
+    mov bl, al                      ; the right four, from the low
     and bl, 15
     shl bl, 1
     shl bl, 1
-    or si, [a13_nt+bx]
-    or di, [a13_nt+bx+2]
+    mov si, [a13_nt+bx]
+    mov di, [a13_nt+bx+2]
     mov bl, ah
     and bl, 15
     shl bl, 1
@@ -307,6 +276,20 @@ a13_group:
     pop bp
     pop di
     pop si
+.same:
+    inc si
+    add di, 4
+    add word [a13_dst], 8
+    dec bp
+    jnz .grp
+    inc word [a13_orow]
+    add word [a13_dst0], A13_W
+    dec byte [a13_nrow]
+    jnz .orow
+    add word [a13_pt], 32           ; the next tile row: 8 rows of 4 bytes
+    inc word [a13_t]
+    dec word [a13_tleft]
+    jnz .tile
     ret
 
 ; -----------------------------------------------------------------------------

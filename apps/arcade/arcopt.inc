@@ -93,8 +93,7 @@ ar_holdit:
     mov bx, [ar_bd]                 ; the picture again: the board's setup
     mov si, [ar_win]                ;   (the mode, its colours, every cell)
     call [bx+BD_SETUP]
-    call ar_snd_open
-    ret
+    jmp ar_snd_open
 
 ; ar_ovbox - the box over the picture: PAUSED, or the game's card (F1),
 ; and how to go on. White on black in the system font, on the game's own
@@ -620,8 +619,7 @@ af_setenter:
 .has:
     mov byte [af_setm], 1
     mov byte [af_dsi], 0
-    call af_card
-    ret
+    jmp af_card
 
 ; af_setleave - out of SETTINGS: the card as it was, and the switches kept
 ; in ARCADE.DAT if they moved (a game in memory is powered on again with
@@ -795,5 +793,4 @@ ar_datwrite:
     mov bx, ar_places
     mov cx, AR_DATSZ
     mov di, ar_datst
-    call od_write
-    ret
+    jmp od_write
