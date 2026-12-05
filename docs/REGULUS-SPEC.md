@@ -398,7 +398,9 @@ and (last bullet) what has been run:
   to `rrsim` for 300 stepped ticks. `tools/rrprobe.py` reads the block in
   the real-mode copy while one runs. Not run: a 286 at 640KB alone (the
   machines had 4MB), an EGA, the speaker in a real-mode bracket (silent by
-  design).
+  design). With the W2 split (11.5) the Bochs session from C: was run
+  again and nothing else: the cache held VP and R3DP alone (44,752 bytes,
+  six parts read), the second door read none.
 
 ### 6.4 What a frame costs (measured once, at the integration)
 
@@ -855,7 +857,9 @@ in s2.14; an ink is `material * 8 + shade` (`tools/rrtables.py`).
   frame's copied several times the bytes the line touches. Each frame
   blacks out last frame's boxes, pieces and dust bytes (whole words and
   whole bytes: once the erase is done every byte of COMPOSE is black, so
-  more is harmless); the list is `rrrender.dirty_list` - slot by slot, this
+  more is harmless - but R3DP, whose rows are the CARD's, blacks a box to
+  the byte: the byte after the view's last is the cockpit's, and a word
+  there was a notch in the panel beside a ship leaving the view); the list is `rrrender.dirty_list` - slot by slot, this
   frame's box and last frame's, their union when both exist and touch,
   else both - then `line_dirty` in RRD_LRECT - line by line, this frame's
   pieces, then last frame's but one equal to this frame's at its place,
@@ -916,7 +920,7 @@ After it (image + bss of W2's 32KB):
 |---|---|---|---|---|
 | R3D | 16,786 | 6,424 | 23,210 | 70.8% |
 | R3DC | 16,812 | 5,112 | 21,924 | 66.9% |
-| R3DP | 17,515 | 5,603 | 23,118 | 70.6% |
+| R3DP | 17,516 | 5,603 | 23,119 | 70.6% |
 
 (The split alone left them at 69.9%, 65.9% and 67.4%; the raster pass of 6.4
 spent the difference.) On the disk the three are some 12KB each packed, so

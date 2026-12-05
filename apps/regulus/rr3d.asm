@@ -1876,6 +1876,8 @@ r3_inprv:
 ; byte after it too, which is harmless - after the erase every byte of
 ; COMPOSE is black (everything drawn is inside a box, a piece or a dust
 ; record, rrrender's proofs) - so it only skips the odd byte's REP STOSB.
+; Not on the planar format, whose rows are the card's: there the byte after
+; the view's last is the cockpit art, so the box is blacked to the byte.
 r3_fillbox:
     cmp byte [si + 3], 0
     je .x
@@ -1892,12 +1894,18 @@ r3_fillbox:
     mov al, [si + 2]
     sub al, bl
     xor ah, ah
+%if R3_P16                         ; the CARD: the byte after a box that ends
+    mov bx, ax                      ; at the view's right edge is the cockpit's
+    mov dx, [r3_stride]             ; (it was blacked: a notch in the panel
+    sub dx, ax                      ; beside a ship leaving the view), so
+%else                               ; BX = BYTES a row, the odd one a STOSB
     inc ax
     shr ax, 1
     mov bx, ax                      ; BX = words a row
     mov dx, [r3_stride]
     sub dx, ax
     sub dx, ax                      ; DX = the step to the next row
+%endif
     mov cl, [si + 3]
     sub cl, [si + 1]
     xor ch, ch
@@ -1905,7 +1913,14 @@ r3_fillbox:
     xor ax, ax
 .row:
     mov cx, bx
+%if R3_P16
+    shr cx, 1
     rep stosw
+    adc cx, cx                      ; (REP STOSW keeps SHR's carry)
+    rep stosb
+%else
+    rep stosw
+%endif
     add di, dx
     dec bp
     jnz .row
