@@ -190,6 +190,9 @@ mega_dss    dw 0                    ; the snapshot's stack: mega_dwake's
 mega_dsp    dw 0
 mega_dimr1  db 0                    ; the 8259's masks at the snapshot
 mega_dimr2  db 0
+%if mega_dimr2 - mega_dimr1 != 1
+ %error "mega_dimr1/2 are read and written as one word"
+%endif
 mega_d8042  db 0xFF                 ; the 8042's command byte at the snapshot,
                                     ; FFh = not read (mega_d8042get)
 mega_dkm1   db 0                    ; ...and the ones kern_dos is handed
@@ -660,16 +663,17 @@ mega_dmapb:
 ; before the sum, and no load after it writes a table. Clobbers AX, CX, DI
 mega_dacc:
     push es
-    mov ax, MEGA_SEL_WIN            ; the GDT, as data
+    push word MEGA_SEL_WIN          ; the GDT, as data
+    pop es
     mov cx, MEGA_GDT_N
     call .one
-    mov ax, MEGA_SEL_LDTD           ; ...and the LDT (the GDT again, under it,
-    mov cx, [mega_ldtn]             ; which costs a pass and changes nothing)
+    push word MEGA_SEL_LDTD         ; ...and the LDT (the GDT again, under it,
+    pop es                          ; which costs a pass and changes nothing)
+    mov cx, [mega_ldtn]
     call .one
     pop es
     ret
 .one:
-    mov es, ax
     xor di, di
 .e:
     mov al, [es:di+5]
@@ -743,10 +747,10 @@ mega_dosparkf:
                                     ; program left them (KERN-MEGA-DOS-PLAN
                                     ; 3.3's ledger): an EM a DOS program set
                                     ; would #NM the next package's x87 code
-    in al, 0x21                     ; the masks the session comes back with
-    mov [mega_dimr1], al
-    in al, 0xA1
-    mov [mega_dimr2], al
+    in al, 0xA1                     ; the masks the session comes back with
+    mov ah, al
+    in al, 0x21
+    mov [mega_dimr1], ax            ; (and mega_dimr2)
     call mega_d8042get              ; ...and the 8042's command byte, which a
                                     ; DOS program may leave with the keyboard
                                     ; switched off (KERN-MEGA-PLAN 54.3)
@@ -910,11 +914,9 @@ mega_dosparkf:
     mov cx, [cs:mega_dsave+si+2]
     mov [es:di+8], cx
     mov word [es:di+10], 0
-    push si
-    push di
+    pusha
     call mx_lcopy
-    pop di
-    pop si
+    popa
     inc word [mega_dncpy]
     add di, MPK_CPYSZ
     add si, 6
@@ -1031,9 +1033,8 @@ mega_dosparkf:
     or bp, bp
     jz .rcd
     mov ax, [es:si+4]
-    mov [mega_xsrc], ax
-    mov ax, [es:si+6]
-    mov [mega_xsrc+2], ax
+    mov dx, [es:si+6]
+    call mega_xsrcset
     mov ax, [es:si]
     mov [mega_xdst], ax
     mov ax, [es:si+2]
@@ -1356,15 +1357,14 @@ mega_dosgo:
     mov word [es:MPS_HC + MPK_C_WAKE - MPK_GDT + 2], MEGA_SEL_CODE ; `.mega`'s
     xor ax, ax
     call mega_dpb
-    mov bx, MPS_HC + 0x08
+    mov di, MPS_HC + 0x08
     mov cl, 0x9A
     call mega_hdesc
-    mov bx, MPS_HC + 0x10
-    mov cl, 0x92
+    mov cl, 0x92                    ; (10h follows 08h)
     call mega_hdesc
     mov ax, [mega_dstg]             ; 28 the text page: B000h on a Hercules,
     call mega_p2lin                 ; B800h otherwise - the REAL segment
-    mov bx, MPS_HC + 0x28
+    mov di, MPS_HC + 0x28
     call mega_hdesc
     mov si, mega_dpbase             ; PBASE, PSUM, PKB and POUT, the cells'
     mov di, MPS_HC + MPK_C_PBASE - MPK_GDT ; own order
@@ -1450,13 +1450,21 @@ cpu 286
                                     ; size pass 2: it was written out twice)
 section .mega                   ; protected mode only (KERN-MEGA-SEGMENTS-PLAN)
 
-; mega_hdesc - [ES:BX] = a 64KB descriptor, base DX:AX, access CL
+; mega_hdesc - [ES:DI] = a 64KB descriptor, base DX:AX, access CL; DI past
+; it (DF = 0). Every other register kept
 mega_hdesc:
-    mov word [es:bx], 0xFFFF
-    mov [es:bx+2], ax
-    mov [es:bx+4], dl
-    mov [es:bx+5], cl
-    mov word [es:bx+6], 0
+    push ax
+    mov ax, 0xFFFF
+    stosw
+    pop ax
+    push ax
+    stosw
+    mov al, dl
+    mov ah, cl
+    stosw
+    xor ax, ax
+    stosw
+    pop ax
     ret
 
 ; -----------------------------------------------------------------------------
@@ -1488,10 +1496,12 @@ mega_dstubup:
     push es                         ; ...and the list, magic and counts first,
     push word MEGA_SEL_PSCR         ; in front of it in the scratch
     pop es
-    mov word [es:MPS_HDR], 'PA'
-    mov word [es:MPS_HDR+2], 'RK'
+    mov di, MPS_HDR                 ; (DF = 0: mx_lcopy's cld)
+    mov ax, 'PA'
+    stosw
+    mov ax, 'RK'
+    stosw
     mov si, mega_dnreg              ; NREG and NCPY, which follow it
-    mov di, MPS_HDR+4
     movsw
     movsw
     pop es
@@ -1527,9 +1537,9 @@ mega_dropr:
     out 0xA1, al
     mov ah, 0x08                    ; ICW1-ICW4, the BIOS's base (the IMR it
     call mega_pic_at                ; puts back is the FFh just written)
-    mov al, [mega_dkm1]
+    mov ax, [mega_dkm1]             ; (and mega_dkm2)
     out 0x21, al
-    mov al, [mega_dkm2]
+    mov al, ah
     out 0xA1, al
     call mega_kdrain                ; a byte the ICW1 took the edge of would
                                     ; leave the PROGRAM no keyboard (14.62)
@@ -1624,9 +1634,9 @@ mega_dwake:
 ; port's too, since hbm_wake re-arms the mouse anyway
 mega_dkbup:
     call mega_dkflush               ; (its sixteen reads, CX kept)
-    mov al, [mega_dimr1]
+    mov ax, [mega_dimr1]            ; (and mega_dimr2)
     out 0x21, al
-    mov al, [mega_dimr2]
+    mov al, ah
     out 0xA1, al
     mov al, 0x0D
     out 0x70, al
@@ -1856,12 +1866,12 @@ mega_d8042get:
     mov al, 0x20                    ; read the command byte
     out 0x64, al
     call mega_dkobf
-    mov al, 0xFF
-    jc .n                           ; no answer: put nothing back
+    jc .ff                          ; no answer: put nothing back
     in al, 0x60
     test al, 0x04                   ; the SYSTEM flag POST sets: a byte without
     jnz .n                          ; it is not a command byte, so do not
-    mov al, 0xFF                    ; write it back over the real one
+.ff:                                ; write it back over the real one
+    mov al, 0xFF
 .n:
     mov [mega_d8042], al
     pop cx
@@ -1873,11 +1883,12 @@ mega_d8042put:
     mov al, [mega_d8042]
     cmp al, 0xFF
     je .en
+    push ax
     call mm_kbw
     mov al, 0x60                    ; write the command byte
     out 0x64, al
     call mm_kbw
-    mov al, [mega_d8042]
+    pop ax
     out 0x60, al
 .en:
     call mm_kbw
@@ -1920,10 +1931,7 @@ mega_dkobf:                         ; a byte from the CONTROLLER or the
 .nx:
     loop .w
     stc
-    pop cx
-    ret
-.ok:
-    clc
+.ok:                                ; (CF = 0 there: the test's)
     pop cx
     ret
 
@@ -1997,9 +2005,8 @@ mega_wrprobe:
     jae .try
     retf
 .try:
-    pusha
+    pusha                           ; (BP with the rest)
     push es
-    push bp
     mov bp, sp
     sub sp, 64                      ; [bp-48] int 15h AH=87h's descriptors,
                                     ; [bp-64] 16 bytes of buffer
@@ -2031,25 +2038,17 @@ mega_wrprobe:
     mov cx, 4
     mov bl, 1                       ; BL = 1: write
     call .mv
-    mov ax, si                      ; the header's magic
-    mov dx, di
-    add ax, MPK_MAGIC
-    adc dx, 0
+    mov ax, MPK_MAGIC               ; the header's magic
     mov cx, 2
-    xor bx, bx
-    call .mv
+    call .mvp
     jc .out
     cmp word [ss:bp-64], 'PA'
     jne .out
     cmp word [ss:bp-62], 'RK'
     jne .out
-    mov ax, si                      ; ...and the sum and the KB for the stub's
-    mov dx, di                      ; check, which after a reset nothing but
-    add ax, MPK_C_PSUM              ; the header itself still holds
-    adc dx, 0
-    mov cx, 3
-    xor bx, bx
-    call .mv
+    mov ax, MPK_C_PSUM              ; ...and the sum and the KB for the stub's
+    mov cx, 3                       ; check, which after a reset nothing but
+    call .mvp                       ; the header itself still holds
     jc .out
 %ifdef MEGA_E9
     push si                         ; on port E9, as the kernel's other lines
@@ -2144,7 +2143,6 @@ cpu 286
     dw 0, 0x08
 .out:
     mov sp, bp
-    pop bp
     pop es
     popa
     retf
@@ -2156,6 +2154,22 @@ cpu 286
     test al, 2
     loopnz .kbl
     pop cx
+    ret
+.mvp:                               ; .mv's read of CX words at the park's
+    add ax, si                      ; offset AX (SI:DI the park)
+    mov dx, di
+    adc dx, 0
+    xor bx, bx
+    jmp short .mv
+.dsc:                               ; [ES:DI] = a data descriptor over DX:AX
+    push ax                         ; (bytes 6-7 left: zero). AX DX lost
+    mov ax, 0xFFFF
+    stosw
+    pop ax
+    stosw
+    xchg ax, dx
+    mov ah, 0x93
+    stosw
     ret
 .mv:                                ; int 15h AH=87h: CX words between linear
     pusha                           ; DX:AX and the buffer at [bp-64], BL = 0
@@ -2175,10 +2189,7 @@ cpu 286
     jz .src
     lea di, [bp-48+0x18]
 .src:
-    mov word [ss:di], 0xFFFF
-    mov [ss:di+2], ax
-    mov [ss:di+4], dl
-    mov byte [ss:di+5], 0x93
+    call .dsc                       ; (ES = SS, DF = 0)
     xor bl, 1                       ; ...and the other end, the buffer
     lea di, [bp-48+0x10]
     or bl, bl
@@ -2192,10 +2203,7 @@ cpu 286
     lea cx, [bp-64]
     add ax, cx
     adc dx, 0
-    mov word [ss:di], 0xFFFF
-    mov [ss:di+2], ax
-    mov [ss:di+4], dl
-    mov byte [ss:di+5], 0x93
+    call .dsc
     pop cx
     lea si, [bp-48]
     mov ah, 0x87
@@ -2244,16 +2252,14 @@ mega_pkgok:
     KDOOR toast_show
     pop si
     pop cx
-    pop es
-    pop bx
-    pop ax
     stc
-    ret
+    jmp short .x
 .yes:
+    clc
+.x:
     pop es
     pop bx
     pop ax
-    clc
     ret
 
 section .text
