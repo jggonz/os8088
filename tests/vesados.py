@@ -58,6 +58,18 @@ import xmcheck     # noqa: E402
 
 S = os88sym.linear
 DST_RAN = 2
+# the VESA desktop's size: QEMU's 1024x768x16, or under $OS88_MEGA Bochs's
+# largest VBE mode, 800x600x16 (docs/BOCHS.md) - kern_mega's arm (fix-mega F4)
+W, H = (800, 600) if os88qemu.MEGA else (1024, 768)
+
+
+def writer(q, port):
+    """Guest memory WRITES: QEMU's GDB stub (hmadosret.Gdb), or under
+    $OS88_MEGA the Bochs's own (the server's machine: os88megabochs `write`)
+    - a linear address either way."""
+    if os88qemu.MEGA:
+        return q.srv.m
+    return hmadosret.Gdb(port)
 KDB = 0x4F0
 PROG = "DOSHELLO.COM"
 u16 = vesahiber.u16
@@ -89,10 +101,10 @@ def premise(q):
     ok = os88qemu.acted(q, lambda: q.read(S("vid_kind"), 1)[0] == 4,
                         secs=60, what="the VESA desktop")
     os88qemu.ui_done(q, S, cap=1.0)
-    if not ok or u16(q.read(S("vid_cw"), 2)) != 1024:
-        sys.exit("vesados: the desktop is not VESA 1024x768 - the row's "
-                 "premise (0)")
-    print("   ok    0. the VESA desktop, 1024x768")
+    if not ok or u16(q.read(S("vid_cw"), 2)) != W:
+        sys.exit("vesados: the desktop is not VESA %dx%d - the row's "
+                 "premise (0)" % (W, H))
+    print("   ok    0. the VESA desktop, %dx%d" % (W, H))
 
 
 def dos_home(q, dm):
@@ -100,7 +112,7 @@ def dos_home(q, dm):
         titles = [w.title for w in os88geom.windows(q, S)]
         p = dosmap.instance(q)
         return ("DOS" in titles and not q.read(S("sch_lock"), 1)[0]
-                and q.read((p << 4) + dm["dos_state"], 1)[0] == DST_RAN)
+                and q.read(os88qemu.lin(p, dm["dos_state"]), 1)[0] == DST_RAN)
     except Exception:                               # noqa: BLE001
         return False
 
@@ -136,11 +148,23 @@ def to_kern_dos(q, gdb, dm, want, label):
          "DST_RAN (%d KB)" % (label, kb_in))
     if not back:
         return None
+    if os88qemu.MEGA:
+        # ON kern_mega EVERY LAUNCH IS THE WHOLE MACHINE (SPEC.md 96.40.9):
+        # the run above was kern_dos with the OS PARKED above 1MB, and it
+        # came home through mega_dwake - there is no second, larger run to
+        # ask for (the Memory page's radio is one line there), and no
+        # image on a disk for a power cut to resume. The park's own record
+        # is the proof the trip happened: the KB it held
+        ikb = u16(q.read(S("mega_dikb"), 2))
+        want(ikb > 0, "%s2. ...and that run WAS the whole machine: kern_dos "
+             "with %d KB of the OS parked above 1MB ([mega_dikb])"
+             % (label, ikb))
+        return "mega" if ikb else None
     os88qemu.ui_done(q, S, cap=1.0)
     pseg = dosmap.instance(q)
-    gdb.write((pseg << 4) + dm["dos_exit"], bytes([0]))
-    gdb.write((pseg << 4) + dm["dos_state"], bytes([0]))
-    gdb.write((pseg << 4) + dm["dos_keepc"], bytes([1, 0]))
+    gdb.write(os88qemu.lin(pseg, dm["dos_exit"]), bytes([0]))
+    gdb.write(os88qemu.lin(pseg, dm["dos_state"]), bytes([0]))
+    gdb.write(os88qemu.lin(pseg, dm["dos_keepc"]), bytes([1, 0]))
     mb0 = q.read(KDB, 8)
     ui.mo.click(*dosmap.centre(q, pseg, dm, "dos_rrect"))
 
@@ -161,8 +185,8 @@ def vesa_back(q, tmp, want, what):
     cw = u16(q.read(S("vid_cw"), 2))
     r = vesahiber.row(q)
     w, h, white = vesahiber.glass(q, os.path.join(tmp, "d.ppm"))
-    ok = (kind == 4 and cw == 1024 and r["seg"] and r["err"] == 0
-          and (w, h) == (1024, 768) and white > 0.5)
+    ok = (kind == 4 and cw == W and r["seg"] and r["err"] == 0
+          and (w, h) == (W, H) and white > 0.5)
     want(ok, "%s: [vid_kind] %d at %d wide, vesa_row %04X err %d; the glass "
          "%dx%d, menu bar %d%% white" % (what, kind, cw, r["seg"], r["err"],
                                          w, h, white * 100))
@@ -174,7 +198,7 @@ def main():
         if not os.path.exists(vesahiber.bpath(n)):
             sys.exit("vesados: no %s - run `make`, `make vesatest` and "
                      "`make build/%s`" % (vesahiber.bpath(n), PROG))
-    if not os88build.qemu9():
+    if not os88qemu.MEGA and not os88build.qemu9():
         sys.exit("vesados: needs QEMU 9 (tools/setup-qemu9.sh): QEMU 8 "
                  "aborts in the resume stub (SPEC.md 87.5)")
     fails = []
@@ -192,7 +216,14 @@ def main():
         q = boot(tmp, fx, port)
         try:
             premise(q)
-            got = to_kern_dos(q, hmadosret.Gdb(port), dm, want, "A")
+            got = to_kern_dos(q, writer(q, port), dm, want, "A")
+            if got == "mega":                       # (the trip was A1's)
+                p = dosmap.instance(q)
+                code = q.read(os88qemu.lin(p, dm["dos_exit"]), 1)[0]
+                want(code == 42, "A3. home with the DOS window back and "
+                     "DOSHELLO's exit code %d" % code)
+                vesa_back(q, tmp, want, "A3. ...on the VESA desktop")
+                got = None
             if got:
                 mb0, _kb = got
                 xmcheck.qmp(q.sock, "sendkey x")    # exit with 42
@@ -201,7 +232,7 @@ def main():
                 if back:
                     os88qemu.ui_done(q, S, cap=1.0)
                 p = dosmap.instance(q) if back else 0
-                code = q.read((p << 4) + dm["dos_exit"], 1)[0] if p else -1
+                code = q.read(os88qemu.lin(p, dm["dos_exit"]), 1)[0] if p else -1
                 want(back and code == 42, "A3. home with the DOS window back "
                      "and DOSHELLO's exit code %d" % code)
                 vesa_back(q, tmp, want, "A3. ...on the VESA desktop")
@@ -211,6 +242,13 @@ def main():
         finally:
             q.close()
 
+    if os88qemu.MEGA:
+        print("B: not on kern_mega - the park is in memory above 1MB, not "
+              "an image on a disk (SPEC.md 96.40.9)")
+        if fails:
+            sys.exit("vesados: %d failed" % len(fails))
+        print("vesados: ok")
+        return
     print("B: the power cut under kern_dos, home by a cold boot and Resume")
     with tempfile.TemporaryDirectory(dir=os88build.at("build")) as tmp:
         fx = fixture(tmp)
@@ -218,7 +256,7 @@ def main():
         q = boot(tmp, fx, port)
         try:
             premise(q)
-            got = to_kern_dos(q, hmadosret.Gdb(port), dm, want, "B")
+            got = to_kern_dos(q, writer(q, port), dm, want, "B")
         finally:
             q.close()                               # the power cut
         if got:

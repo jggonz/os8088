@@ -244316,7 +244316,15 @@ reflected - a CPU reset each on a 286.
 In real mode every `int 10h` the image makes - and in protected mode on a
 card that is not `dispi` - keeps BP across the call: kern_mega's reflection
 of `4F05h` was measured handing BP back changed (916Dh), and every body
-reads its frame through BP.
+reads its frame through BP. **Every** call: until fix-mega F2 `vx_int10`
+kept BP only on its direct path, and the stack-hop path every real-mode
+call takes did not - and the 916Dh is Bochs's vgabios's own (it does so in
+real mode too), so on Bochs, kern_big and kern_mega's real-mode boot paint
+alike, each row whose blit OPENED with a bank switch read its source
+through `[bp+F_ES]` = A000h: at 800x600x16 a wallpaper row black or full of
+stray colours wherever a piece began in a new window (y = 32, 41, 92, 123,
+138), on Bochs alone because SeaVGABIOS keeps BP. `push bp` is the routine's
+first instruction now and both exits pop it.
 
 **`int 10h` RUNS ON THE IMAGE'S OWN STACK, on every kernel.** A VBE BIOS
 is a deep call: Bochs's vgabios took `4F01h` some 650 bytes below the boot's
@@ -244355,6 +244363,22 @@ exactly the packed sizes. The menu save-under claim, `wm_su_take` and the
 cursor's cell are the three sizers, and a claim that cannot be funded already
 takes the repaint path (`wm_su_drop_all`'s refusal), which at 1024x768x16 a
 large window's save-under will.
+
+**The menu's product leaves 16 bits at 16bpp, and then it is refused**
+(fix-mega F1). `menu_drop` multiplies byte columns x rows x
+`[vid_planes_w]` with `mul`, and kernel.asm's `MENU_SAVE_KB` assert bounds
+that product for FOUR planes only. A pull-down at `MENU_MAXW` with ten items
+is 27 x 162 x 16 = 69,984 bytes at 16bpp: the low word alone (4,448) was
+taken as the size, a 5KB claim was made, and `VX_SAVE` wrote 67,392 bytes
+through it - wrapping inside the claim's segment on kern_big (a silent heap
+overrun past a 5KB block), and a `#GP` "Limit check" in the driver's
+`vx_rowread` on kern_mega, where the claim is a selector of exactly 5KB
+(RealDMG's Machine menu: "kern_mega FAULT 0D", which §120.27.2's shades
+never got past there). So `menu_drop` adds the KB rounding into DX:AX and
+refuses the claim when DX is not zero: a save-under past 64,512 bytes is not
+one segment, `VX_SAVE`'s 16-bit DI cannot write it, and the menu takes the
+repaint path a refused claim always took. The Sticky Apps menu already bounds
+its count by one segment of save-under (`stm_rowb`) and needed nothing.
 
 `gfx_rowbase`/`gfx_nextrow` are never reached on this kind — every body that
 would call them is hooked — and `[vid_rowmax]` is cleared so the table of

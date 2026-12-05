@@ -1410,6 +1410,14 @@ vx_bkbios:                      ; the BIOS sets window DX (reflected, once - or
 ; dispi card is never asked at all (vx_setwin)
 ; -----------------------------------------------------------------------------
 vx_int10:
+    push bp                     ; BP KEPT ON EVERY PATH (SPEC.md 120.3.4):
+                                ; Bochs's vgabios hands it back changed from
+                                ; 4F05h (916Dh, measured), and every body
+                                ; reads its frame through BP - the hop below
+                                ; kept it only on .direct, so on Bochs each
+                                ; row that opened with a bank switch read its
+                                ; SOURCE through [bp+F_ES] = A000h (fix-mega
+                                ; F2: 800x600x16, a wallpaper row black)
     cmp byte [cs:vx_onstk], 0
     jne .direct                 ; a hook inside a hop: the stack it has
     cmp word [cs:vx_wsel], VX_WSEG
@@ -1432,11 +1440,11 @@ vx_int10:
     dec byte [vx_onstk]
     push word [vx_ofl]
     popf
+    pop bp
     ret
 .direct:
-    push bp                     ; (kern_mega's reflection of it hands BP back
-    int 0x10                    ; changed - measured, 916Dh - and every body
-    pop bp                      ; reads its frame through BP)
+    int 0x10
+    pop bp
     ret
 
 ; vx_nextwin - the window after the current one (a run crossed its edge)

@@ -185,26 +185,21 @@ def ground(w, h):
     return range(2, w - 115), range(26, h - 70)
 
 
-DEAD_MAX = 8        # scanlines kern_mega's Bochs may corrupt (see scan)
-
-
 def scan(pix, w, h, tile, depth, skip=None):
     """(checked, bad, first_bad, colours) of the ground against the model;
     `skip` is a rect (x0, y0, x1, y1) not to look at.
 
-    UNDER kern_mega on Bochs a handful of whole scanlines of the ground read
-    back wrong (y = 32, 41, 92, 123, 138 at 800x600x16: black, or a few
-    strays) in the BASELINE tree too - same rows with no depth arm, plain
-    Bricks or palette, and a few at 800x600x8 - so not this module's; found by
-    this port and reported as a neighbour's display / bank question. A row
-    more than a twentieth wrong is set aside (at most DEAD_MAX of them, by count,
-    and only there); every other pixel is held to the model exactly. A real
-    defect (a wrong index, a stale outline) moves far more than eight rows."""
+    EXACT on every machine. Under kern_mega on Bochs this once set aside up
+    to eight whole scanlines (y = 32, 41, 92, 123, 138 at 800x600x16: black,
+    or a few strays) as "display artefacts": they were VESA.DRV's -
+    vx_int10's stack hop did not keep BP across Bochs's 4F05h, so each row
+    whose blit opened with a bank switch read its source through
+    [bp+F_ES] = A000h (SPEC.md 120.3.4, fix-mega F2; tests/vesamodel.py's
+    `rows` leg). Nothing is set aside now."""
     xs, ys = ground(w, h)
     n = bad = 0
     first = None
     cols = set()
-    dead = 0
     for y in ys:
         rn = rb = 0
         rfirst = None
@@ -221,23 +216,17 @@ def scan(pix, w, h, tile, depth, skip=None):
                 rb += 1
                 if rfirst is None:
                     rfirst = (x, y, p, tile.rgb(x, y, depth))
-        if os88qemu.MEGA and rb * 20 > rn and dead < DEAD_MAX:
-            dead += 1
-            continue
         n += rn
         bad += rb
         cols |= rcols
         if first is None:
             first = rfirst
-    if dead:
-        print("      (kern_mega/Bochs: %d scanlines set aside as display "
-              "artefacts)" % dead)
     return n, bad, first, cols
 
 
 def same(a, b, w, h, skip=None):
     xs, ys = ground(w, h)
-    n = dead = 0
+    n = 0
     for y in ys:
         rd = 0
         for x in xs:
@@ -245,9 +234,6 @@ def same(a, b, w, h, skip=None):
                 continue
             if vesa.px(a, w, x, y) != vesa.px(b, w, x, y):
                 rd += 1
-        if os88qemu.MEGA and rd * 20 > len(xs) and dead < DEAD_MAX:
-            dead += 1               # (same artefact rows, see scan)
-            continue
         n += rd
     return n
 

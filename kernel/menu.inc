@@ -1975,8 +1975,16 @@ menu_drop:
 %endif                          ; alone: kern_small's planes are always 1
                                 ; (SPEC.md 39.27.1), and x1 is no multiply
                                 ; (kernel size pass 13)
+%ifdef VID_EXT                  ; ...and at 16bpp the product LEAVES 16 BITS
+    add ax, 1023                ; (SPEC.md 120.4: 27 x 162 x 16 = 69,984 for
+    adc dx, 0                   ; a widest ten-item menu), which the assert's
+    jnz .noclaim                ; four planes never could: past 64,512 bytes
+    mov cl, 10                  ; is not one segment, so no claim and the
+    shr ax, cl                  ; repaint path. AX was >= 1: the KB is too
+%else
     call mem_bytes_kb           ; ...as KB, rounded UP, and never 0: a rect
                                 ; this small still needs somewhere to go
+%endif
     mov bx, MEM_P_MSAVE         ; TRIVIAL-purgeable (SPEC.md 12.4.2)
     call mem_claim
     jc .noclaim                 ; refused: the restore repaints instead

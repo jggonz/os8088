@@ -33,6 +33,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 import shot                                                 # noqa: E402
 import vesa                                                 # noqa: E402
 import vesafaces                                            # noqa: E402
+import os88qemu                                             # noqa: E402
 
 from vesablit4 import q565                                  # noqa: E402
 
@@ -49,8 +50,54 @@ GREYS = {(173, 170, 173), (82, 85, 82)}
 PROBES = ((200, 180, 0), (232, 146, 1), (248, 146, 2), (264, 146, 3))
 
 
+def dmg_mega(q, steps=None):
+    """vesafaces.dmg on kern_mega's twin: the Open dialog starts one folder
+    down there too, but the twin's root carries mega.img's own files above
+    the cartridge (COLDHMA.SYS ...), so GBDEMO.GB is four rows further down
+    the list - scrolled into view by the list's down arrow. The MENU is the
+    point either way: Machine's pull-down is 27 x 162 byte columns x rows,
+    which at 16bpp is a save-under past 64KB (SPEC.md 120.4), and on kern_mega
+    that once faulted in VX_SAVE ("kern_mega FAULT 0D")."""
+    m = vesa.Mouse()
+
+    def look(tag):
+        if steps:
+            sw, sh, pix = vesafaces.shot(q)
+            shot.png(os.path.join(steps, tag + ".png"), sw, sh, pix)
+    m.press(147, 9)                         # Machine > Load Game...
+    time.sleep(2)                           # host: the pull-down
+    look("1-menu")
+    m.release_at(170, 28)
+    time.sleep(4)                           # host: the dialog opening
+    look("2-dialog")
+    m.dblclick(143, 128)                    # ".." to the root
+    time.sleep(4)                           # host: the listing
+    row = root_row("GBDEMO.GB")             # the cartridge's row: eight
+    for _ in range(max(0, row - 7)):        # show, and the down arrow
+        m.click(344, 254)                   # scrolls one a click
+        time.sleep(1)
+    look("3-root")
+    m.dblclick(170, 128 + 16 * min(row, 7))
+
+
+def root_row(name):
+    """Where the dialog lists `name` in the twin's root: folders first, then
+    files, each by name (fdlg's order), read off the image itself."""
+    import os88fat
+    fat = os88fat.Fat12(vesa.launch.srv.a_img)
+    dirs, files = [], []
+    for _, _, e in fat.entries():
+        if e[11] & 0x0A or e[0] == 0x2E:        # the label, hidden files
+            continue                            #   (the drivers), "." ".."
+        (dirs if e[11] & 0x10 else files).append(fat.pretty(e[:11]))
+    return (sorted(dirs) + sorted(files)).index(name)
+
+
 def main():
     out_png = None
+    steps = None
+    if "--steps" in sys.argv:
+        steps = sys.argv[sys.argv.index("--steps") + 1]
     if "--png" in sys.argv:
         out_png = sys.argv[sys.argv.index("--png") + 1]
     fails = []
@@ -58,7 +105,10 @@ def main():
     fails += f
     try:
         time.sleep(3)                       # host: the package's first paint
-        vesafaces.dmg(q, wait=False)        # the cartridge, loaded once
+        if os88qemu.MEGA:
+            dmg_mega(q, steps)
+        else:
+            vesafaces.dmg(q, wait=False)    # the cartridge, loaded once
         for _ in range(30):
             time.sleep(3)                   # host: the worker's frames
             sw, sh, pix = vesafaces.shot(q)

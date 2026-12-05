@@ -285,7 +285,13 @@ pairs.
 
 Two exceptions are EXPECTED on kern_mega and are handled by design, so their
 presence is not a finding: `mega_strcal`'s `#GP` (the 286 string-restart
-calibration, KERN-MEGA-PLAN 10.3 item 54.1) and a `#GP` at
+calibration, KERN-MEGA-PLAN 10.3 item 54.1) - on every boot, 386 or 286,
+it is TWO lines, `1018:1581` and `1018:159A` `[Segment can't write]` with
+ES = 0060h: the probe's two string writes into the read-only identity
+selector, at `mega_strcal.i1` and `.i2`, each recorded and skipped by
+`mega_strcal_gp`. `faults` resolves CS `1018` (`MEGA_SEL_CODE`, `.mega`'s
+CS) itself now; without that they read as two bare addresses, and a QA
+pass reported them as an unknown - and a `#GP` at
 `mega_ldt_free.out` with a freed selector in ES (`mega_gpfix .stale`,
 KERN-MEGA-PLAN decision 14).
 

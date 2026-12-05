@@ -71,6 +71,12 @@ def boot(pkg):
     return q, fails
 
 
+# EVERY count reads the dump at ITS OWN width: these were written against
+# QEMU's 1024x768 and passed 1024 as the stride, so on kern_mega's Bochs
+# (800x600, its largest VBE mode) the box was read off the wrong rows -
+# WireChat's shaded LED, on the glass at (424..432, 42..50), counted 0 and
+# was reported as the mono outline (fix-mega F3). The boxes themselves hold
+# at both sizes: each package opens at the same origin.
 def iso(q):
     w, _, pix = shot(q)
     return count(pix, w, (8, 48, 650, 450), CHROMA), 5000, "chromatic pixels"

@@ -71,7 +71,16 @@ def u16(b, i=0):
     return b[i] | b[i + 1] << 8
 
 
+# kern_mega's own artefacts where it has them (tests/vesados.py's arm, fix-mega
+# F4): its kernel, boot sector, on-demand modules, the driver's PKG_MEGA build
+# and the DOS package with kern_dos's mega trip - build/megak/ beside build/
+MEGA_OWN = ("kernel.sys", "boothd.bin", "hiber.drv", "ctrl.drv", "vesa.drv",
+            "kdos/DOS.O88")
+
+
 def bpath(n):
+    if os88qemu.MEGA and n in MEGA_OWN:
+        return os.path.join(os88build.mega_build(), "megak", n)
     return os88build.at(os.path.join("build", n))
 
 
