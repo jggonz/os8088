@@ -114,7 +114,7 @@ in_heading:
 in_fullface:
     push si
     mov cx, [in_screenx]
-    add cx, IN_MARK_WIDTH + 24
+    add cx, 8
     mov dx, [in_screeny]
     add dx, 8
     mov si, in_brand
@@ -143,7 +143,9 @@ in_fullface:
     mov si, in_keys
     call in_run
 
-    call in_art
+%ifdef IN_SETUP_ED
+    call in_art                     ; the floppy, off SETUP.ART
+%endif
     mov byte [in_oldstep], 0xff
     call in_steps
     mov byte [in_anim_drawn], 0
@@ -336,7 +338,7 @@ in_edition: db '286+ protected mode   ', IN_REL, 0
 in_edition: db '8088 real mode   ', IN_REL, 0
 %endif
 in_edition_end:
-in_brand: db 'Setup', 0
+in_brand: db 'os8088 Setup', 0
 in_keys: db 'N/P Select     B Back     Enter Continue', 0
 in_setupheads: dw in_sh_drive, in_sh_slot, in_sh_mode, in_sh_confirm
 in_sh_drive: db 'Choose a hard disk', 0
@@ -364,4 +366,3 @@ in_activity3: db 'Copying  . ', 0
 in_activity_idle: db '           ', 0
 
 ; Extra heading height applied to the text and controls on the same grid.
-in_headlift: db 0

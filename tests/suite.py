@@ -15193,7 +15193,7 @@ SOAK = [
         "Both installs and reboots took 20s warm. Removing SOUND.DRV from a "
         "private source disk fails at the driver availability check.",
         needs=("qemu", "mtools", "nasm"),
-        wants=("build/setup.img", "build/apps.img", "build/install.bin",
+        wants=("build/setup.img", "build/apps.img", "build/setupinst/install.bin",
                "build/win16.img", "build/arcrel.img"),
         timeout=300),
     Row("setupfixed", "soak", py("tests/setupfixed.py"), 158.0,
@@ -15207,7 +15207,7 @@ SOAK = [
         "Repeat with the protected-mode edition. Measured 158s. A private HDDTOOL "
         "that stops reporting the boot disk as protected fails at the drive page.",
         needs=("qemu", "nasm"),
-        wants=("build/setup-usb.img", "build/setup.iso", "build/install.bin",
+        wants=("build/setup-usb.img", "build/setup.iso", "build/setupinst/install.bin",
                "build/megasetup-usb.img", "build/megasetup.iso"),
         timeout=600),
     Row("instkeep", "soak", py("tests/instkeep.py"), 160.0,

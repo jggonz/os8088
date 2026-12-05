@@ -81,6 +81,7 @@ in_type_band:
     push bp
     push es
     mov [in_tpen], al
+%ifdef IN_SETUP_ED                  ; the Drivers page's columns
     mov [in_tstart], si
     mov byte [in_tcolumns], 0
     cmp byte [in_tradio], 0
@@ -89,6 +90,7 @@ in_type_band:
     jne .position
     inc byte [in_tcolumns]
 .position:
+%endif
     mov [in_tx], cx
     mov [in_ty], dx
     mov ax, [in_workx]
@@ -269,10 +271,12 @@ in_type_take:
     lodsb
     or al, al
     jz .end
+%ifdef IN_SETUP_ED
     cmp byte [in_tcolumns], 0
     je .index
     call in_type_driver_column
 .index:
+%endif
     sub al, INT_FIRST
     cmp al, INT_COUNT
     jb .glyph
@@ -302,6 +306,7 @@ in_type_take:
     stc
     ret
 
+%ifdef IN_SETUP_ED
 ; Driver strings keep their two fixed-font column offsets on the compact
 ; path. On proportional rows, map those offsets to aligned pixel columns.
 in_type_driver_column:
@@ -321,6 +326,7 @@ in_type_driver_column:
     mov bp, bx
 .out:
     ret
+%endif
 
 ; ES:SI covers ASCII 32..126. Bank each glyph's leading blank columns
 ; and width, including a three-column space. SI need not be preserved.
@@ -431,17 +437,4 @@ in_type_glyph:
 in_t1half: db 0,1,6,7,8,9,14,15,48,49,54,55,56,57,62,63
 in_t2:     db 0,3,12,15,48,51,60,63,192,195,204,207,240,243,252,255
 
-in_tscale:  db 0
-in_trows:    db 0
-in_tskip:    db 0
-in_tphase:   db 0
-in_tpen:     db 0
-in_tradio:   db 0
-in_tgray:    db 0
-in_tcolumns: db 0
-in_tseg:     dw 0
-in_tfont:    dw 0
-in_tx:       dw 0
-in_ty:       dw 0
-in_twide:    dw 0
-in_tstart:   dw 0
+; (the band's state, in_tscale..in_tstart, is loader-zeroed bss: install.asm)

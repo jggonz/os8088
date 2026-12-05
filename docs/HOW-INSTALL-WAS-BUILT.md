@@ -319,7 +319,10 @@ own column positions. The default button and the selected choice retain
 visible outlines in monochrome. [CGA](setup/shots/cga.png) ·
 [EGA](setup/shots/ega-drivers.png) · [VESA](setup/shots/vesa.png)
 
-The package carries the desktop wordmark in four physical-aspect cuts.
+The package carried the desktop wordmark in four physical-aspect cuts
+(616 bytes); a size pass on 2026-12-05 replaced it with the plain text
+`os8088 Setup` and split the Setup-only pages into an edition of their own
+(SPEC.md 117.11.6).
 ImageGen supplied the color floppy illustration. The host converter fits
 it to each display, maps it to seven hardware palette entries, and keeps the
 one-bit illustration for CGA and Hercules. Only the selected floppy tile

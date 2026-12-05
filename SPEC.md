@@ -241636,8 +241636,10 @@ The fullscreen sheet spans the live viewport. The left rail shows the
 physical-aspect-correct illustration and the current installation stage.
 The work area groups the page heading, available choices and contextual
 help. The bottom actions and their hit rectangles track the live bounds.
-The package embeds the os8088 wordmark and uses the active 8×8 glyphs to
-compose one opaque proportional band per enlarged line. Heading/body heights
+The title strip names the product as plain text, `os8088 Setup` in one
+opaque 8×8 run (no wordmark bitmap: four aspect cuts of it were 616 bytes for
+six letters). The package uses the active 8×8 glyphs to compose one opaque
+proportional band per enlarged line. Heading/body heights
 are 12/8 pixels on CGA, 16/12 on Hercules and EGA, and 24/16 on VGA and
 VESA. Driver names, detection and startup settings share column stops. The 200-line
 layout keeps the complete page, help and actions on-screen.
@@ -241737,6 +241739,33 @@ exclusions. It merges the selected disk at the installed volume's root.
 A later disk can replace a same-name application file. The verb returns
 HDG_DONE on success or HDG_FAIL with a caption for Retry or Skip. It never
 formats a disk or writes boot records.
+
+#### 117.11.6 Two editions: standard and Setup
+
+INSTALL is assembled twice from one source. The **standard edition** is the
+`INSTALL.O88` in the root of every system disk (§117.6) and of an installed
+hard disk's source; the **Setup edition**, built with `-DIN_SETUP_ED`, is the
+one in the root of the Setup floppies (`$(SETUPIMGS)`, `$(MEGASETUPIMGS)`)
+and therefore of the Setup USB and CD images, which take their root from
+those floppies (§117.11.4). The Makefile names the edition per target with
+`SYSINSTFOR` and `MEGAINSTFOR`, beside `SETUPARG`; the builds are
+`build/setupinst/install.o88` and `build/megak/apps/setupinst/install.o88`.
+
+The Setup edition carries what only the `SETUP` boot reaches: the Drivers
+page and its verbs (§117.11.3, `drivers.inc`), the release disk library
+(§117.11.5, `library.inc`), the media and Wire pages, the Ethernet probe,
+the fixed-source paths of §117.11.4 and the `SETUP.ART` loader and rail
+art (`setup-media.inc`). The standard edition carries none of it and reads
+a `SETUP` argument as no argument; both share the fullscreen face (§117.11.2)
+and the ordinary wizard. A standard INSTALL is never started with `SETUP`:
+the link that passes it (`AUTOSTRT/OSSETUP.LNK`) is on the Setup disks alone.
+
+An install from a Setup disk copies that disk's root, so the installed volume
+carries the Setup edition; started from the hard disk it has no `SETUP`
+argument and runs the ordinary upgrade flow, so the extra bytes cost an
+installed machine nothing but disk space. Measured at the split
+(2026-12-05, kern_big, LZB-packed): standard 8,197 bytes on disk, Setup
+11,273 - the standard edition was 11,689 before it, and 6,478 before §117.11.
 
 ## 118. SYSCHECK — System Check, the installed system's health (`apps/syscheck/`)
 

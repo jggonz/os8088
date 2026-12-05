@@ -405,6 +405,20 @@ def check_setup(v, system=None):
     for key in rows.keys() & src.keys():
         if key == ("", b"ASSOC   DAT") or rows[key][2] & A_DIR:
             continue
+        if key == ("", b"INSTALL O88"):
+            # INSTALL's SETUP EDITION, not the twin's standard one (SPEC.md
+            # 117.11.6): the pages only the Setup boot reaches ride here alone
+            mega = os.path.basename(v.name).startswith("megasetup")
+            ed = os.path.join(ROOT, "build", *(("megak", "apps") if mega else ()),
+                              "setupinst", "install.o88")
+            if check(os.path.isfile(ed), "%s: the Setup edition %s is built"
+                     % (v.name, ed)):
+                eq(file_bytes(v, rows[key]), read(ed),
+                   "%s: root INSTALL.O88 is the Setup edition" % v.name)
+                check(file_bytes(v, rows[key]) != file_bytes(system, src[key]),
+                      "%s: ...and not %s's standard INSTALL.O88"
+                      % (v.name, system.name))
+            continue
         check(rows[key][2] == src[key][2] and
               file_bytes(v, rows[key]) == file_bytes(system, src[key]),
               "%s: matches %s for %s%s" % (v.name, system.name, *key))

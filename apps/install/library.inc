@@ -317,10 +317,6 @@ in_lib_insert: db 'Insert ', 0
 in_lib_drive:  db 'Insert in A or B, then choose Continue.', 0
 in_lib_missed: db 'Some selected disks were skipped.', 0
 
-in_libcount:   db 0
 in_libbase:    db 1
-in_libfocus:   db 0
-in_librows:    db 0
-in_libcurrent: db 0
-in_libfailed:  db 0
-in_libskips:   db 0
+; (in_libcount, in_libfocus, in_librows, in_libcurrent, in_libfailed and
+; in_libskips are loader-zeroed bss: install.asm)
