@@ -605,7 +605,9 @@ def line_points(x0, y0, x1, y1):
 # in the packet - (x, y) in 1/64 view pixel from the view's centre and a
 # layer 0..7 a particle - and R3D ADVANCES it, every packet it draws, by the
 # motion the producer reports since its last packet:
-#   move    half-metres flown forward (negative: backward)
+#   move    half-metres flown forward (negative: backward): a layer-L particle
+#           is pushed out (in) by about x * |move| * LAYK[L] / 65536, as
+#           shifts (dust_shift)
 #   yaw     1/65536 turn, nose to the right        (stars slide left)
 #   pitch   1/65536 turn, nose up                  (stars slide down)
 #   roll    1/65536 turn, right wing down          (stars turn anticlockwise)
@@ -638,6 +640,25 @@ def _clampa(a):
     return max(-DUST_TURN_MAX, min(DUST_TURN_MAX, a))
 
 
+def dust_shift(move, layk):
+    """The forward push of a layer, as SHIFTS (no multiply a particle): F =
+    min(|move|, 255) * layk, its top three bits m = F >> (n - 3) (n its bit
+    length) rounded to 1, 1.5 or 2 of 2^(n-17): the push is x >> a, plus
+    x >> a >> 1 when b. -> (a, b), or None at rest. Within 20% of
+    x * F / 65536."""
+    F = min(abs(move), 255) * layk
+    if F == 0:
+        return None
+    n = F.bit_length()
+    m = F >> (n - 3) if n >= 3 else F << (3 - n)
+    a = 17 - n
+    if m == 4:
+        return a, 0
+    if m < 7:
+        return a, 1
+    return a - 1, 0
+
+
 def advance(scene, adapter):
     """The packet R3D draws, after its dust step (a new dict; scene is not
     changed). No dust (or none asked for): the scene as it is."""
@@ -653,7 +674,7 @@ def advance(scene, adapter):
     sx = (_clampa(mo.get("yaw", 0)) * c["KX"]) >> 12        # IMUL, 32-bit SAR 12
     sy = (_clampa(mo.get("pitch", 0)) * c["KY"]) >> 12
     th = (_clampa(mo.get("roll", 0)) * 25736) >> 13         # pi * 8192: theta * 32768
-    F = [max(-32768, min(32767, move * k)) for k in DUST_LAYK]
+    SH = [dust_shift(move, k) for k in DUST_LAYK]
     seed = scene.get("dseed", 0)
     out = []
 
@@ -670,10 +691,15 @@ def advance(scene, adapter):
             out.append([x, y, L])
         return dict(scene, dust=out, dseed=seed)
     for x, y, L in dust:
-        if move:
-            f = F[L]
-            x += (x * f + 32768) >> 16                     # IMUL, round to nearest
-            y += (y * f + 32768) >> 16
+        if SH[L]:
+            a, b = SH[L]
+            px_, py_ = x >> a, y >> a                      # SAR, floor
+            if b:
+                px_, py_ = px_ + (px_ >> 1), py_ + (py_ >> 1)
+            if move > 0:
+                x, y = x + px_, y + py_
+            else:
+                x, y = x - px_, y - py_
         if th:
             x, y = x + ((y * th + 16384) >> 15), y - ((x * th + 16384) >> 15)
         x -= sx
@@ -712,6 +738,11 @@ def _touch(a, b):
     return a[0] <= b[2] and b[0] <= a[2] and a[1] <= b[3] and b[1] <= a[3]
 
 
+def _inside(p, r):
+    """Box p lies inside box r (a piece VID would copy twice)."""
+    return r[0] <= p[0] and p[2] <= r[2] and r[1] <= p[1] and p[3] <= r[3]
+
+
 def _pair(a, b):
     """This frame's box and last frame's: their union when both exist and
     touch, else this frame's then last frame's."""
@@ -730,16 +761,18 @@ def dirty_list(cur, prev):
 
 
 def line_dirty(cur, prev):
-    """Line by line (0..7), piece by piece (line_pieces): _pair of this
-    frame's piece j of line k and last frame's. At most 2 * 8 * 8 = 128
-    rectangles (rrabi RRD_LRECT)."""
+    """Line by line (0..7): this frame's pieces (line_pieces), then last
+    frame's but one equal to this frame's piece at its place (a line that
+    stands still is listed once). At most 2 * 8 * 8 = 128 rectangles (rrabi
+    RRD_LRECT). render() drops a piece inside one of the slots' rectangles
+    (dirty_list): it is copied with that rectangle."""
     out = []
     prev = prev or []
     for k in range(max(len(cur), len(prev))):
         a = cur[k] if k < len(cur) else []
         b = prev[k] if k < len(prev) else []
-        for j in range(max(len(a), len(b))):
-            out += _pair(a[j] if j < len(a) else None, b[j] if j < len(b) else None)
+        out += [p for p in a if p]
+        out += [p for j, p in enumerate(b) if p and not (j < len(a) and a[j] == p)]
     return out
 
 
@@ -786,7 +819,8 @@ def render(scene, adapter, prev=None):
     fr.slots = slots
     fr.lpieces = lpieces
     fr.dirty = dirty_list(slots, prev.slots if prev else None)
-    fr.ldirty = line_dirty(lpieces, prev.lpieces if prev else None)
+    fr.ldirty = [p for p in line_dirty(lpieces, prev.lpieces if prev else None)
+                 if not any(_inside(p, r) for r in fr.dirty)]
     fr.dustdots = list(fr.dots)
     fr.dots = fr.dots + (prev.dustdots if prev else [])
     return fr

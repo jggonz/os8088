@@ -434,18 +434,24 @@ COMPOSE pixels". An EGA takes the CGA row until K3a offers it mode 0Dh.
 ### 8.2 COMPOSE and the dirty list
 
 ```
-+0    db nrect                 RRD_NRECT, 0..22
-+1    db ndust                 RRD_NDUST, 0..80
-+2    22 x (db xb, y, wb, h)   RRD_RECT: x and width in COMPOSE BYTES, y and h in rows
-+90   80 x (db xb, y)          RRD_DUST: single bytes
-+256  the pixels               RR_COMP_PIX: row y at 256 + y * RRG_VSTRIDE
++0       db nrect                 RRD_NRECT, 0..22
++1       db ndust                 RRD_NDUST, 0..80
++2       22 x (db xb, y, wb, h)   RRD_RECT: x and width in COMPOSE BYTES, y and h in rows
++90      80 x (db xb, y)          RRD_DUST: single bytes
++250     db nlrect                RRD_NLRECT, 0..128
++256     the pixels               RR_COMP_PIX: row y at 256 + y * RRG_VSTRIDE
++0x3800  128 x (db xb, y, wb, h)  RRD_LRECT: the lines' pieces, after the pixels
 ```
 
 The renderer **rewrites** the list every frame. VID copies each listed
-rectangle and byte from COMPOSE to the card through a table of card row
-offsets (the bank interleave lives there and nowhere else) and leaves the
-list alone. Coordinates are in the view and are trusted: the renderer is
-ours.
+rectangle (both lists) and byte from COMPOSE to the card through a table of
+card row offsets (the bank interleave lives there and nowhere else) and
+leaves the list alone. Coordinates are in the view and are trusted: the
+renderer is ours. VID copies whole WORDS: a rectangle of odd width takes the
+byte on its left as well (on its right at the view's left edge - the stride
+is even). That is harmless because COMPOSE holds the whole frame, so any
+byte of the view copies true; and VID steps the CGA's and the Hercules'
+interleave a bank cycle at a time, with no test a line.
 
 ## 9. The debug block, the taps and the mailbox
 
@@ -546,16 +552,28 @@ in s2.14; an ink is `material * 8 + shade` (`tools/rrtables.py`).
   (`rrrender.advance`: the forward push, the roll, the turn, respawns from
   `RRSC_DSEED`, all integer and R3D's exactly) and writes the new dust and
   seed back into SCENE; `render` is given the advanced packet. A host that
-  pins a packet gets the advanced dust back in it.
+  pins a packet gets the advanced dust back in it. The forward push is
+  SHIFTS, not a multiply a particle (`rrrender.dust_shift`: x SAR a, plus
+  that SAR 1, by layer, from the top three bits of |move| * LAYK - within
+  20% of x * move * LAYK / 65536).
 - Every drawn item has an ANALYTIC dirty box, known before its first span:
   a mesh the bounding box of ALL its projected vertices widened by
   `rrrender.BOX_MARGIN` (3) pixels (`rrrender.mesh_box`); a disc its centre
-  +- its radii, a sun's twice that for the flare; a line its two ends. Each
-  is clamped to the view and held in card bytes, in a SLOT: the backdrop,
-  objects 0 and 1 (packet order), lines 0 to 7. Each frame blacks out last
-  frame's boxes and dust pixels; the list is `rrrender.dirty_list` - slot by
-  slot, this frame's box and last frame's, their union when both exist and
-  touch, else both - then this frame's dust bytes and last frame's.
+  +- its radii, a sun's twice that for the flare. Each is clamped to the
+  view and held in card bytes, in a SLOT: the backdrop, objects 0 and 1
+  (packet order). A line's are its PIECES (`rrrender.line_pieces`): its walk
+  cut every K = max(16, ceil(n / 8)) steps, each piece the box of its two
+  boundary points, which the walk records as it goes - a diagonal's box is
+  mostly black, and a shot's moves, so a box and its union with last
+  frame's copied several times the bytes the line touches. Each frame
+  blacks out last frame's boxes, pieces and dust bytes (whole words and
+  whole bytes: once the erase is done every byte of COMPOSE is black, so
+  more is harmless); the list is `rrrender.dirty_list` - slot by slot, this
+  frame's box and last frame's, their union when both exist and touch,
+  else both - then `line_dirty` in RRD_LRECT - line by line, this frame's
+  pieces, then last frame's but one equal to this frame's at its place,
+  and none inside a slot's rectangle - then this frame's dust bytes and
+  last frame's.
 - The draw order is COMBAT-PLAN 4.10's: dust (a particle inside the
   backdrop's or an object's box is not plotted), the backdrop, the objects
   far to near, the lines. Dust and lines are drawn in the ink's DOT colour
