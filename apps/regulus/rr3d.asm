@@ -983,11 +983,10 @@ r3_proj:
 ; DI -> T[0] of a word table. T[k] = k*s and T[-k] = -k*s exactly (rrrender:
 ; nothing is rounded): an add chain STOSW'd upward from T[1], a subtract
 ; chain downward from T[-1], each unrolled and entered at the block that
-; leaves ext of them. Clobbers AX, BX, CX, DX, DI; keeps ES.
+; leaves ext of them. Clobbers AX, BX, CX, DX, SI, DI; sets ES = DS.
 r3_mult:
     mov word [di], 0
     jcxz .x
-    push es
     push ds
     pop es
     mov bx, ax                      ; BX = s
@@ -998,13 +997,11 @@ r3_mult:
     sub ax, cx
     mov cx, ax
     shl ax, 1
-    add ax, cx                      ; (15 - ext) * 3
-    mov cx, ax
-    add ax, .up
-    push cx
-    push ax
+    add cx, ax                      ; CX = (15 - ext) * 3: blocks to skip
+    mov si, cx
+    add si, .up
     xor ax, ax
-    ret                             ; (into .up)
+    jmp si
 .x:
     ret
 .up:
@@ -1017,11 +1014,10 @@ r3_mult:
     dec di
     dec di
     std
-    pop cx
-    add cx, .dn
-    push cx
+    mov si, cx
+    add si, .dn
     xor ax, ax
-    ret                             ; (into .dn)
+    jmp si
 .dn:
  %rep 15
     sub ax, bx
@@ -1029,7 +1025,6 @@ r3_mult:
  %endrep
 .dne:
     cld
-    pop es
     ret
 %if (r3_mult.upe - r3_mult.up) != 45 || (r3_mult.dne - r3_mult.dn) != 45
  %error "r3_mult: a block is 3 bytes"
@@ -2770,7 +2765,8 @@ r3_line:
     je .g4
     or bl, 8                        ; 2 bits a pixel
 .g4:
-    push word [r3_lwalk + bx]
+    mov ax, [r3_lwalk + bx]
+    mov [r3_lwp], ax
     mov ax, bp                      ; DI = (x0, y0)'s byte, AH its pixel -
     imul word [r3_stride]           ; wherever it is: a pixel outside the
     add ax, RR_COMP_PIX             ; view is walked and not written
@@ -2784,7 +2780,7 @@ r3_line:
     and bx, si
     mov ah, [r3_pm8 + bx]
     mov bl, [r3_lsol]               ; BL = the colour
-    ret                             ; (into the walk pushed above)
+    jmp [r3_lwp]
 
 ; the walks: (x major, y major) x (right, left) x (1, 2 bits a pixel).
 ; In: SI = x, BP = y, DI = the byte, AH = the pixel, BL = the colour.
@@ -3241,6 +3237,7 @@ R3VAR r3_pe, 2
 R3VAR r3_prow, 2
 R3VAR r3_bg, 8 * RRSB_MAXBLOB       ; each blob's disc: cxp, cyp, rx, ry (0: none)
 R3VAR r3_lst, 2                     ; the lines
+R3VAR r3_lwp, 2
 R3VAR r3_lsy, 2
 R3VAR r3_ldx, 2
 R3VAR r3_ldy, 2
