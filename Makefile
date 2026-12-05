@@ -23738,6 +23738,7 @@ $(RRGEN)/rrtables.inc: tools/rrtables.py | $(BUILD)
 	python3 tools/rrtables.py --emit $(RRGEN)
 $(RRGEN)/rrinks.inc $(RRGEN)/rrgeom.inc $(RRGEN)/rrpal.inc: $(RRGEN)/rrtables.inc
 $(RRGEN)/rrmodels.inc: $(RRMODELS) tools/rrmodel.py tools/rrtables.py | $(BUILD)
+	@mkdir -p $(RRGEN)
 	python3 tools/rrmodel.py build $(RRMODELS) --emit $(RRGEN) > $(RRGEN)/rrmodels.txt
 $(BUILD)/regulus.o88: $(BUILD)/regulus.bin $(RRMODBINS) tools/rrbudget.py tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP)
 	python3 tools/rrbudget.py --spine $(BUILD)/regulus.bin $(RRMODBINS)

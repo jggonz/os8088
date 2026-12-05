@@ -24,9 +24,9 @@ caught by something that is not the gate:
     STITCHED package's part there, unpacked, is that module's binary byte for
     byte, with that id and slot in its header - so what was gated is what
     ships;
-  * the carve's rows 0..11 are OP_ZERO scratch of exactly the slot and shared
-    segment KB rrabi.inc says (REGULUS-SPEC 2's table), and the total is the
-    launch claim.
+  * the carve's rows 0..12 are OP_ZERO scratch of exactly the slot, shared
+    segment and module cache KB rrabi.inc says (REGULUS-SPEC 2's table), and
+    the total is the launch claim.
 
 Every independent check also has a red arm: the audit is run again over
 doctored copies, and each must be refused naming what was done to it.
@@ -188,9 +188,10 @@ def main():
     for p in audit_spine(spine):
         check(False, p, "REGULUS-SPEC 2 / 9")
 
-    # --- the carve: rows 0..11 ---------------------------------------------
+    # --- the carve: rows 0..12 - the slots, the shared segments and the
+    # module cache (REGULUS-SPEC 7.4) -----------------------------------------
     want_kb = [K["RRS_%s_KB" % s] for s in SLOTS] + \
-              [K["RR_%s_KB" % s] for s in SEGS]
+              [K["RR_%s_KB" % s] for s in SEGS] + [K["RR_CACHE_KB"]]
     got_kb = [r["zkb"] for r in rows[:len(want_kb)]]
     eq(got_kb, want_kb, "the carve's scratch KB, rows 0..%d"
        % (len(want_kb) - 1),

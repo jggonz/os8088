@@ -60,11 +60,12 @@ kernel for no memory. Rows, in order:
 | 9 | COMPOSE | 16 | `RRSEG_COMPOSE` |
 | 10 | TABLES | 8 | `RRSEG_TABLES` |
 | 11 | MODELS | 16 | `RRSEG_MODELS` |
-| 12.. | the modules, `OP_SEG, OP_LAZY \| OP_COMP \| OP_SELF` | - | - |
+| 12 | the MODULE CACHE (section 7.4) | 56 | `RR_CACHE_KB` |
+| 13..21 | the modules, `OP_SEG, OP_LAZY \| OP_COMP \| OP_SELF`: VID, R3D, DBG, FLT, SND, SHL, VP, R3DC, R3DP | - | - |
 
-The launch claim is **186KB** plus the spine. The ceiling for the whole game
-is 448KB (a budget); the module cache of the overall plan's 4.3 is not built
-yet and is not in that figure.
+The launch claim is **242KB** plus the spine: 186KB of slots and shared
+segments and the 56KB module cache. The ceiling for the whole game is 448KB
+(a budget).
 
 **A slot's size is its occupant's budget**, and a slot holds one module at a
 time. `tools/rrbudget.py` prints the table on every `make regulus` and fails
@@ -76,7 +77,10 @@ the build when:
 - the spine's image + bss passes `RR_SPINE_MAX`, **12KB** (also an `%error`
   in `regulus.asm`);
 - a module's `abi` differs from `RR_ABI`, or its header is malformed;
-- a module's listing shows a direct far call, which is a kernel cell.
+- a module's listing shows a direct far call, which is a kernel cell;
+- the modules one machine caches (section 7.4: every module, but one of
+  slot V's two alternates and one of slot W2's three) pass the cache's
+  `RR_CACHE_KB`, or that is over 64.
 
 A module that passes 75% is split by the overall plan's 4.7 playbook. The
 spine holds nothing game-specific: a routine that knows what a ship is does
@@ -244,9 +248,10 @@ flags.** A service never calls a module.
 | 16 | `RRSV_SETINP` | BX = an input word | every later TICK stage of this tick receives it (the demo, 15.3) |
 | 17 | `RRSV_INFO` | - | AX = the offset of the spine's INFO record (`RRI_*`, below) in its data segment (`RRC_SDS`). No kernel call |
 | 18 | `RRSV_PAGE` | AL = a display page | `OSAPI_FSX_PAGE`: that page on the glass once the retrace has latched it (SPEC.md 53.10); CF=1 refused (section 8.3) |
+| 19 | `RRSV_SEGAT` | BX = a segment (the card's), CX = paragraphs | AX = a segment based there: the sum on a real-mode kernel and in a real-mode bracket, `OSAPI_SEG` `SEG_AT` re-aiming the spine's ONE window under kern_mega's protected mode, where a sum names another descriptor (rule 4) - so one such segment is live at a time; CF=1 none. VP's page 1 (8.3) |
 
 The INFO record is what the spine learnt at the door and what it keeps for
-the debugger, read in place (`RRI_SIZE` 12 bytes):
+the debugger, read in place (`RRI_SIZE` 16 bytes):
 
 | offset | field |
 |---|---|
@@ -255,6 +260,8 @@ the debugger, read in place (`RRI_SIZE` 12 bytes):
 | 5 `RRI_SND`, 6 `RRI_FM` | db `rr_sndf` (`RRSNI_*` less `SPKMUS`) and the chip, as `RRSV_SNDINFO` |
 | 7 | db 0 |
 | 8 `RRI_TDBG` | dd PIT counts spent inside X1's tap verb, added by the spine after every call; X1 clears it when it reads it (section 9) |
+| 12 `RRI_CPARA` | dw paragraphs of the module cache filled (section 7.4); 0 = empty |
+| 14 `RRI_CREAD` | dw module parts read off the DISK since launch: the cache's fills, and loads the cache could not answer |
 
 Files resolve in the folder the game was started from. Files and the tone
 are refused inside a real-mode bracket on kern_mega (section 6), except that
@@ -275,7 +282,9 @@ which does before `OSAPI_FSX_RUN` everything a real-mode bracket could not:
 1. asks the parts standard for every slot's and shared segment's word
    (`op_seg`) and every slot's code selector (`op_cseg`);
 2. asks `OSAPI_FSX_CAPS` for the adapter;
-3. loads mode 0's modules from the disk and calls their INIT;
+3. fills the MODULE CACHE when it is empty or was filled for the other slot
+   V module (section 7.4) - the only disk the door reads - then loads mode
+   0's modules out of it and calls their INIT;
 4. `os88real_prep`: every one of those words' real-mode twin, banked.
 
 Then one bracket: `OSAPI_FSX_RUN` with `FSXF_RATE` (divisor 32,768, 36.41
@@ -325,7 +334,7 @@ would read the same keys and cost a kernel call apiece.
 ### 6.3 kern_mega (the K4 decision)
 
 kern_mega is a shipped kernel and the design includes it. What is decided,
-and what is not yet verified:
+and (last bullet) what has been run:
 
 - **The bracket asks for real mode** and runs correctly in either. In a
   real-mode bracket the spine runs in a copy of its region and every claim's
@@ -334,21 +343,18 @@ and what is not yet verified:
   (or a word has no real-mode twin) the same bracket runs in protected mode:
   segments are selectors, a slot's code is entered through its code
   selector, and nothing is read or written through CS.
-- **A module load inside a real-mode bracket is refused by the kernel**
+- **A part READ inside a real-mode bracket is refused by the kernel**
   (SPEC.md 53.2.3: `OSAPI_FILE_READ_AT` and `OSAPI_DECOMP` are not in the
-  real-mode table). The load fails cleanly: `RRE_READ` in the debug block,
-  the slot left empty, the game running. **So for now every module a flight
-  needs is loaded at the door**, on every kernel, and that is the rule a
-  mode's row is written to: every row names VID, FLT, R3D, SHL and SND, the
-  door's mode (the title) loads all five into slots the launch claim already
-  holds (186KB, unchanged), and no mode change reads the disk. On kern_big, and in kern_mega's protected-mode
-  bracket, a load inside the bracket works and is what F10 does (DBG,
-  section 16).
-- **The route to loads inside a real-mode bracket** (not built): the module
-  cache of the overall plan's 4.3 filled at the door, expanded by a decoder
-  the spine carries as source (`kernel/lz.inc`), so a load is no kernel call
-  at all. A cache miss can then be read with `OSAPI_FILE_READ_SEQ` by
-  naming `REGULUS.O88` in the bracket's `FSXL_` list.
+  real-mode table), so **no load inside the bracket reads the disk, on any
+  kernel**: the door fills the MODULE CACHE (section 7.4) with every module
+  this machine can load, expanded, and a load is a copy out of it - F10's
+  DBG, a mode's module, the host's `RRMB_LOAD`. Every mode row still names
+  VID, FLT, R3D, SHL and SND, so the door's mode (the title) loads all five
+  and a mode change loads nothing. A load the cache cannot answer (a module
+  that did not fit) is read off the disk as before: on kern_big and in a
+  protected-mode bracket it works, in a real-mode bracket on kern_mega it
+  fails cleanly - `RRE_READ` in the debug block, the slot left empty, the
+  game running.
 - **Also refused in a real-mode bracket**: `RRSV_FREAD`, `RRSV_FWRITE` (the
   spine keeps the write and makes it after the bracket: section 5.2), `RRSV_TONE`
   (`OSAPI_SND_TONE` is not in the real-mode table), and `RRSV_FMCLAIM` and
@@ -360,8 +366,39 @@ and what is not yet verified:
   on kern_mega is silent in a real-mode bracket.
 - The package declares `OS88_HIGH | OS88_HIGHMEM`. The launch claim is over
   64KB, so it is conventional memory.
-- **Nothing here has run on kern_mega yet.** Its rows are named with the
-  first wave that has a test agent.
+- **Nothing segment-shaped is a sum.** A segment past a claim's or a
+  card's base is asked for: the slots and shared segments are the parts
+  standard's (`op_seg`, `op_cseg`), and the planar mode's second page is the
+  spine's `RRSV_SEGAT` (`RRG_VSEG1`, 8.1) - it was `RRG_VSEG` plus a step
+  in SHL, R3D, DBG and VP, which a protected-mode bracket closed the package for
+  (`#GP` at SHL's `mov es, ax`). And no module reads or writes through CS:
+  VID's present did, 14 times; kern_mega completes such a write with a
+  fault and a trampoline (`mega_gpfix`), so it ran - a fault per write.
+  It now sets a rectangle up with DS its own and copies it with DS =
+  COMPOSE, and flips ES between its tables and the card for the dust: on a
+  pinned scene (MartyPC's 5150 twins) `V.PRESENT` costs 582 cycles a frame
+  more on Hercules and 639 more on CGA (2.4% and 3.3% of it, 0.2% of a
+  frame) - the price of the rule on the kernel that never needed it.
+- **What has run** (the module cache, `RRSV_SEGAT` and VID without CS in
+  this tree): **Bochs** (a 386 at 4 MHz, its VGA, 16MB; `fsx_rmode` 1, the
+  spine at `[fsx_rseg]`): from C: and from a 1.44MB B:, with and without an
+  SB16 - the door, TITLE, SETUP, FLIGHT with keys held, a mailbox ping, F9
+  (`SAVED AT EXIT`, then `FLIGHT00.RRC` on the disk replayed by `rrsim.py
+  play`), F10 in and out, Esc to the title and out, a second door reading
+  no part, the window closed, no fault; VP's pages alternating (`RRD_HSEG`
+  A000h and A1F4h). The same in a PROTECTED-mode bracket (a test build
+  without `FSXF_REAL`; `RRD_HSEG` two selectors) and with VID on the VGA's
+  mode 4 in both kinds of bracket (test builds). **86Box**'s mr286 (the
+  286's CMOS-reset way in and out; `vm/at286-port` through the port, docs/
+  86BOX.md) with a CGA, a Hercules and a VGA: the same session through
+  `os88ui`, every bracket real mode; with a Sound Blaster the FM chip
+  claimed at the door and SND writing it through `RRSV_OPLW` inside the
+  bracket (55 services and 288 register pairs by a flight's 60th tick); and
+  `tests/regulusflight.py herc` under `OS88_MEGA_EMU=86box`, the block equal
+  to `rrsim` for 300 stepped ticks. `tools/rrprobe.py` reads the block in
+  the real-mode copy while one runs. Not run: a 286 at 640KB alone (the
+  machines had 4MB), an EGA, the speaker in a real-mode bracket (silent by
+  design).
 
 ### 6.4 What a frame costs (measured once, at the integration)
 
@@ -459,8 +496,10 @@ Hercules, 150 on CGA; a row is still some 430 cycles, most of it the
 ### 7.1 Loading
 
 `rr_mload` (AL = a module id) finds the id in the spine's directory
-(`rr_mdir`: id, slot, part row), EXITs the slot's occupant, reads the part
-into the slot with `op_into`, and then checks, in this order: the magic, the
+(`rr_mdir`: id, slot, part row), EXITs the slot's occupant, COPIES the image
+out of the module cache into the slot (section 7.4) - or, when the cache
+does not hold it, reads the part into the slot with `op_into` - and then
+checks, in this order: the magic, the
 id, the slot, `image` = the part's length (`RRE_MAGIC`); the abi
 (`RRE_ABI`); image + bss within the slot (`RRE_SIZE`). It zeroes the bss,
 writes `ds_cell` and the context block, and calls INIT (`RRE_INIT` if that
@@ -487,8 +526,79 @@ launch in words.
    module built more than once from one source, as R3D is - 11.5 - has a
    rule of its own and is left out of the pattern rule.)
 4. A mode row that names it, or a request that loads it.
+5. `RR_CACHE_KB` if `tools/rrbudget.py` says the cache no longer holds
+   what one machine loads (section 7.4).
 
 Nothing else changes, because modules never call each other.
+
+### 7.4 The module cache
+
+**Every module this machine can load is held EXPANDED in one OP_ZERO row
+of the launch claim, `RR_CACHE_KB` (56) KB, filled at the door, so no load
+inside the bracket reads the disk on any kernel** (6.3). Its word is in
+`rr_segd` after the shared segments and in `rr_rlist`, so a real-mode
+bracket on kern_mega reaches it at its paragraph; it is not a shared
+segment and no module sees it.
+
+- **The fill** (`rr_cfill`, the door, before mode 0's loads; slots are all
+  empty there): every directory row that is this machine's (`rr_mine`: a
+  module with no alternate always; of slot V's VID and VP, and of slot
+  W2's R3D, R3DC and R3DP - 11.5 - the ONE `rr_mapid` answers with) is
+  read with `op_into` INTO ITS OWN
+  SLOT, which is the read buffer it always was, and its image copied to the
+  cache's next paragraph. `rr_cdir` keeps, per directory row, the image's
+  paragraph in the cache and its length (0FFFFh: not held). Rows are filled
+  in part order, which is the file's, so the door's reads walk the file
+  forwards. A row that does not fit, or whose read fails, is not held; its
+  load reads the disk then, as before the cache.
+- **The key** is `rr_r3id`, the R3D build, which names the whole set (R3DP
+  goes with VP, the other two with VID): a door whose build differs from
+  the one the cache was filled for (`rr_cfor`; the window moved to another
+  display) empties it and fills it again. Otherwise the cache is filled ONCE for the
+  window's life: every door after the first reads no disk at all.
+- **A load** is the cache's image copied to the slot (`rep movsw`), then
+  section 7.1's checks, the bss zeroed and INIT. The cache is never written
+  after the fill: a module that patches its own code (R3D, 11.3) or converts
+  its tables in place (INIT) does so in its SLOT, and the next load starts
+  from the pristine image.
+- **Why expanded and not packed**: the packed parts one machine loads are
+  31-33KB against 45-46KB expanded, but a packed cache needs a decoder
+  inside the bracket, where
+  `OSAPI_DECOMP` is refused on kern_mega - `kernel/lz.inc`'s LZB with its
+  E8 filter, which is `.cold` section code and roughly a kilobyte in a
+  spine that has no sections - and LZB costs ~200 cycles a byte on the
+  5150, so R3D's 17KB would be most of a second's pause where the copy is a few
+  hundredths. 15KB of the 448KB ceiling buys both back.
+- **The bound**: the cache is one segment, so it is at most 64KB, and
+  `tools/rrbudget.py` fails the build when the images one machine caches -
+  every module, paragraph-rounded, but only the largest of slot V's
+  alternates and the largest of slot W2's (`ALT_SLOTS`) - pass
+  `RR_CACHE_KB`. What each machine holds, of the 57,344:
+
+  | machine | slot V | slot W2 | cached | of the cache |
+  |---|---|---|---|---|
+  | Hercules | VID | R3D | 46,368 | 80.9% |
+  | CGA | VID | R3DC | 46,384 | 80.9% |
+  | VGA, EGA (mode 0Dh) | VP | R3DP | 44,752 | 78.0% |
+
+  The gate's figure is 47,088 (82.1%): VID with R3DP, a pair no machine
+  loads, so it is safe by 704 bytes and needs no table of machines. `RRI_CPARA` and `RRI_CREAD` (5.2) say what
+  it holds and how many parts were read off the disk.
+- **Measured on the 5150** (MartyPC's twins, the 360KB disk, guest seconds
+  off the cycle counter and the FDC's own counts; the tree before the cache
+  against this one, the same kernel and system disk):
+
+  | | Hercules before | after | CGA before | after |
+  |---|---|---|---|---|
+  | the first door (Enter to the first frame) | 6.65 s, 9 reads, 72 sectors | 5.90 s, 8 reads, 64 sectors | 6.15 s, 8 reads, 66 sectors | 5.57 s, 7 reads, 64 sectors |
+  | F10, DBG in | 0.40 s, 0 reads (the kernel's sector cache) | 0.35 s, none | 0.73 s, 1 read, 7 sectors | 0.13 s, none |
+  | every later door | 4.62 s, 3 reads, 29 sectors | 1.67 s, none | 3.83 s, 2 reads, 21 sectors | 1.33 s, none |
+
+  The first door reads DBG as well and is still the faster: the parts are
+  read in the file's order, where the mode row's order (VID, FLT, R3D, SHL,
+  SND) seeked back. So the cache is the path on every kernel, the 5150's
+  included; what it costs is 56KB of the launch claim, which raises the
+  smallest machine the game starts on by that much.
 
 ## 8. Video
 
@@ -511,7 +621,7 @@ never reads it.
 | 22 `RRG_FX`, 24 `RRG_FY` | dw focal lengths in pixels; FY/FX is the pixel aspect |
 | 26 `RRG_VXB` | dw the view's origin in card bytes from a row's start |
 | 28 `RRG_BANKS`, 29 `RRG_PAGES` | db |
-| 30 `RRG_PSTEP` | dw paragraphs from one display page to the next when `RRGF_FLIP` (mode 0Dh: 1F4h, 8,000 bytes); 0 = one page |
+| 30 `RRG_VSEG1` | dw the SECOND display page's segment when `RRGF_FLIP` (mode 0Dh: 8,000 bytes on, which VP asks the spine for with `RRSV_SEGAT`); 0 = one page. Never `RRG_VSEG` + a step: under kern_mega's protected mode a segment is a selector |
 
 Wave 0's rows (start values; the combat plan's D3 tunes them):
 
@@ -552,8 +662,8 @@ interleave a bank cycle at a time, with no test a line.
 ### 8.3 The planar present (VP, mode 0Dh)
 
 Mode 0Dh has eight 8,000-byte pages on a VGA and two on an EGA (SPEC.md
-53.4, 53.10). The game uses pages 0 and 1: segments `RRG_VSEG` and `RRG_VSEG`
-+ `RRG_PSTEP` (1F4h). One is on the glass, the other is HIDDEN.
+53.4, 53.10). The game uses pages 0 and 1: segments `RRG_VSEG` and
+`RRG_VSEG1` (8,000 bytes on). One is on the glass, the other is HIDDEN.
 
 - **COMPOSE carries no pixels and no list.** Its header holds VP's
   `RRD_HSEG` (dw at 252: the hidden page's segment) and `RRD_DREW` (db at
@@ -570,7 +680,7 @@ Mode 0Dh has eight 8,000-byte pages on a VGA and two on an EGA (SPEC.md
   the same way, and redraw on the hidden page after the flip (13.3).
 - **Everything outside the view is on both pages.** VP puts the cockpit art
   on page 0 and copies it to page 1 with write mode 1 at the mode set; SHL
-  draws its screens at `RRG_VSEG` and again at `RRG_VSEG` + `RRG_PSTEP`
+  draws its screens at `RRG_VSEG` and again at `RRG_VSEG1`
   (15.2).
 - **The graphics controller's resting state** between verbs is write mode
   0, read mode 0, set/reset disabled, bit mask FFh, map mask 0Fh, so a byte
@@ -599,10 +709,13 @@ Mode 0Dh has eight 8,000-byte pages on a VGA and two on an EGA (SPEC.md
   copy after it, and **Tier A's colour is 16** (the 4-colour fallback is
   not needed): a mean frame of 15.3 a second on the VGA, 14.1 on the EGA
   path (6.4).
-- **Not yet run on kern_mega** (6.3): `RRSV_PAGE` is `OSAPI_FSX_PAGE`, and
-  whether the real-mode bracket's table keeps it is to be checked with
-  kern_mega's rows; R3DP (11.5) also patches its own cores' immediates and
-  its line walks' table through DS at the mode set (11.3).
+- **On kern_mega** (6.3): `RRSV_PAGE` is `OSAPI_FSX_PAGE`, which the
+  real-mode bracket's table keeps (SPEC.md 53.2.3), and the pages flip there
+  and in a protected-mode bracket, where page 1 is the spine's window
+  (`RRSV_SEGAT`). R3DP (11.5) patches its own cores' immediates, its call
+  sites and its line walks' table through DS (11.3): in a real-mode bracket
+  DS is CS's paragraph, in a protected-mode one the slot's data selector, a
+  writable alias of its code.
 
 ## 9. The debug block, the taps and the mailbox
 
@@ -807,7 +920,8 @@ After it (image + bss of W2's 32KB):
 
 (The split alone left them at 69.9%, 65.9% and 67.4%; the raster pass of 6.4
 spent the difference.) On the disk the three are some 12KB each packed, so
-`REGULUS.O88` went from 44,386 bytes to 66,541: 66 of a 360KB disk's 354
+`REGULUS.O88` went from 44,386 bytes to 66,541 (66,764 with kern_mega's
+work, 6.3): 66 of a 360KB disk's 354
 clusters, from 44.
 
 Most of what a build carries is shared: the tables (5.2KB with the disc
@@ -1236,10 +1350,10 @@ That is the next thing to look at, on the cycle counter.
 
 ### 14.7 kern_mega
 
-Nothing here has run on kern_mega yet. Designed: in protected mode every
-sound service is legal (SPEC.md 53.7); in a real-mode bracket the FM chip
-works (section 6.3) and the speaker does not, because `OSAPI_SND_TONE` is
-not in the real-mode table.
+In protected mode every sound service is legal (SPEC.md 53.7); in a
+real-mode bracket the FM chip works (section 6.3; run on 86Box's mr286 with
+a Sound Blaster) and the speaker does not, because `OSAPI_SND_TONE` is not
+in the real-mode table.
 
 ## 15. The shell (SHL, slot M1), the modes and the black box
 
@@ -1344,8 +1458,10 @@ VGA twins under MartyPC, read off the guest's B: (`tools/os88flush.py`) and
 replayed by `rrsim.py play` to the guest's own block CRC; and the ring
 FILLING (DBG's input fuzz, 16.3: a new input every tick), a save while it is
 full, the fresh segment at the next 256th tick, and a save from that segment,
-each replayed by `rrsim.py play` (section 16.4 has the run). Not yet run:
-kern_mega.
+each replayed by `rrsim.py play` (section 16.4 has the run). On kern_mega
+(Bochs), a save from FLIGHT inside a real-mode bracket: SAVED AT EXIT, the
+file written by the spine after `OSAPI_FSX_RUN` returned, on C: and on B:,
+replayed by `rrsim.py play`.
 
 A segment that starts mid-fight (`RRSRF_MID`) is replayed from
 `RRST_RSTART`, not from `new_state`: `rrsim.py ring DUMP` reads the flag and
@@ -1372,10 +1488,9 @@ measured on the cycle counter yet.
 `apps/regulus/rrdbg.asm`. **It is never resident in play**: nothing loads it
 but **F10** (any mode, section 6.2) and the host's `RRMB_LOAD` `RRM_DBG`, and
 F10 again (or `RRMB_UNLOAD` 5) takes it out. Absent, it costs the frame loop
-nothing but the taps' not-taken branches it always cost. Loading it reads its
-part from the disk inside the bracket, which kern_big and a protected-mode
-bracket allow; a real-mode bracket on kern_mega refuses (`RRE_READ`, 6.3)
-until the module cache exists.
+nothing but the taps' not-taken branches it always cost. Loading it is a
+copy out of the module cache (7.4), so it works in every bracket and reads
+no disk.
 
 ### 16.1 The overlay
 
@@ -1392,7 +1507,8 @@ character changed are drawn; in a mode with no HUD (title, setup, result:
 SHL draws round the view there) and after a mode or geometry change the
 whole band is drawn again. VP's mode 0Dh is taken as 1bpp, one bank: the
 graphics controller at rest (8.3) writes the byte to every plane, white on
-black, and every cell drawn is drawn on both pages (`RRG_PSTEP` apart), so
+black, and every cell drawn is drawn on both pages (`RRG_VSEG` and
+`RRG_VSEG1`, a segment each: 8.3), so
 the band is on the glass whichever page VP shows. Row 0 names the adapter by
 its mode: `HERC`, `CGA`, and for mode 0Dh `VGA` (`RRGF_VGA`) or `EGA`.
 

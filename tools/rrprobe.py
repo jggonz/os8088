@@ -29,6 +29,12 @@ an instance takes ONE client at a time, docs/MARTYPC-DEBUG.md):
 
 The mailbox answers only INSIDE the bracket (the frame loop runs it), and
 every wait is on the guest's RRDB_TICKS, never the host's clock.
+
+ON kern_mega (OS88_MEGA=1, either backend) a REAL-MODE bracket runs the
+spine in a COPY of its region, at the paragraph the kernel's [fsx_rseg]
+names while [fsx_rmode] is 1 (SPEC.md 53.2.3), and the window's region is
+not written until the bracket returns - so while one runs the block is read
+and the mailbox written THERE. Every other kernel has no fsx_rmode.
 """
 import os
 import re
@@ -82,9 +88,38 @@ class Probe(object):
         self.win = win
 
     # --- the block ----------------------------------------------------------
+    def _rcopy(self):
+        """The linear base of kern_mega's real-mode copy of the region while
+        a real-mode bracket runs, else None (the module docstring)."""
+        if not hasattr(self, "_rsym"):
+            try:
+                self._rsym = (self.m.sym("fsx_rmode"), self.m.sym("fsx_rseg"))
+            except Exception:                               # noqa: BLE001
+                self._rsym = None               # not kern_mega
+        if not self._rsym:
+            return None
+        if not self.m.read(self._rsym[0], 1)[0]:
+            return None
+        return struct.unpack("<H", bytes(self.m.read(self._rsym[1], 2)))[0] << 4
+
+    def _write(self, off, data):
+        base = self._rcopy()
+        if base is None:
+            os88marty.pkg_write(self.m, self.win, off, data)
+            return
+        self.m.pause()
+        try:
+            self.m.write(base + off, data)
+        finally:
+            self.m.run()
+
     def raw(self):
-        b = bytes(os88marty.pkg_read(self.m, self.win, K["RR_DBG_OFF"],
-                                     K["RRDB_SIZE"]))
+        base = self._rcopy()
+        if base is not None:
+            b = bytes(self.m.read(base + K["RR_DBG_OFF"], K["RRDB_SIZE"]))
+        else:
+            b = bytes(os88marty.pkg_read(self.m, self.win, K["RR_DBG_OFF"],
+                                         K["RRDB_SIZE"]))
         if b[:4] != b"RRDB":
             raise ProbeError("no 'RRDB' at offset %d of that window's "
                              "package: %r" % (K["RR_DBG_OFF"], b[:8]))
@@ -177,10 +212,9 @@ class Probe(object):
         seq = d["seq"]
         # the arguments first, the command byte LAST: the guest acts on the
         # byte, and a write lands on a paused, idle guest (pkg_write)
-        os88marty.pkg_write(self.m, self.win, K["RR_DBG_OFF"] + K["RRMB_ARG0"],
-                            struct.pack("<HH", arg0 & 0xFFFF, arg1 & 0xFFFF))
-        os88marty.pkg_write(self.m, self.win, K["RR_DBG_OFF"] + K["RRMB_CMD"],
-                            bytes([code]))
+        self._write(K["RR_DBG_OFF"] + K["RRMB_ARG0"],
+                    struct.pack("<HH", arg0 & 0xFFFF, arg1 & 0xFFFF))
+        self._write(K["RR_DBG_OFF"] + K["RRMB_CMD"], bytes([code]))
         if code == K["RRMB_QUIT"]:
             d = self.wait(lambda b: not b["bracket"],
                           "the game to leave the bracket", guest)

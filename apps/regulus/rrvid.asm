@@ -150,7 +150,7 @@ vid_setup:
 .nf:
     shr al, 1                       ; 1, 2, 4 banks -> a shift of 0, 1, 2
     mov [vid_bsh], al
-    mov word [G(RRG_PSTEP)], 0      ; one page
+    mov word [G(RRG_VSEG1)], 0      ; one page
     cmp word [G(RRG_VH)], VID_VH_MAX
     ja .bad
     ; the row table: card offset of each view row's first byte
@@ -231,9 +231,14 @@ vid_lineoff:
     ret
 
 ; RRV_V_PRESENT - COMPOSE's dirty list to the card (rrabi.inc RRD_*): the
-; slots' rectangles, the lines' pieces (RRD_LRECT), the dust bytes. The copy
-; runs with DS = COMPOSE - the list is read where it lies - and VID's own
-; cells through CS (a module's CS is its DS). A rectangle costs its setup
+; slots' rectangles, the lines' pieces (RRD_LRECT), the dust bytes. NOTHING
+; THROUGH CS (REGULUS-SPEC 3 rule 3: under kern_mega's protected mode a write
+; there is a fault a write): a rectangle is set up with DS ours and the list
+; read through ES, and copied with DS = COMPOSE and ES = the card, ours pushed
+; round the copy; the dust runs with DS = COMPOSE and ES flipped between our
+; tables and the card. Measured against the CS version on a pinned scene
+; (MartyPC's 5150 twins): +582 cycles a frame on Hercules, +639 on CGA,
+; 2.4% and 3.3% of the present. A rectangle costs its setup
 ; once and a row loop picked by the card's interleave (vid_rowt), a whole
 ; number of WORDS a line: the Hercules' four banks of 90 and the CGA's two of 80 step in
 ; registers, anything else goes through the row table.
@@ -244,30 +249,32 @@ vid_present:
     xor bh, bh
     mov ax, [vid_rowt + bx]
     mov [vid_rowe], ax
-    mov es, [G(RRG_VSEG)]
-    push ds
-    mov ds, [rr_ctx + RRC_COMPOSE]
+    mov es, [rr_ctx + RRC_COMPOSE]  ; (the list, through ES)
     mov bx, RRD_RECT
-    mov al, [RRD_NRECT]
+    mov al, [es:RRD_NRECT]
     cmp al, RRD_MAXRECT
     jbe .r1
     mov al, RRD_MAXRECT
 .r1:
     call vid_rects
     mov bx, RRD_LRECT
-    mov al, [RRD_NLRECT]
+    mov al, [es:RRD_NLRECT]
     cmp al, RRD_MAXLRECT
     jbe .r2
     mov al, RRD_MAXLRECT
 .r2:
     call vid_rects
-    mov cl, [RRD_NDUST]             ; the dust: single bytes
-    cmp cl, RRD_MAXDUST
-    jbe .nd
-    mov cl, RRD_MAXDUST
+    mov cl, [es:RRD_NDUST]          ; the dust: single bytes. DS = COMPOSE
+    cmp cl, RRD_MAXDUST             ; for LODSW, ES flipped between OUR
+    jbe .nd                         ; tables (DX) and the card (BP): two
+    mov cl, RRD_MAXDUST             ; register moves a byte
 .nd:
     xor ch, ch
-    jcxz .dx
+    jcxz .out
+    mov dx, ds
+    mov bp, [G(RRG_VSEG)]
+    push es
+    pop ds
     mov si, RRD_DUST
 .d:
     lodsw                           ; AL = xb, AH = y
@@ -275,28 +282,29 @@ vid_present:
     xor bh, bh
     shl bx, 1
     xor ah, ah
-    mov di, [cs:vid_rows + bx]
+    mov es, dx
+    mov di, [es:vid_rows + bx]
     add di, ax
-    mov bx, [cs:vid_crow + bx]
+    mov bx, [es:vid_crow + bx]
     add bx, ax
     mov al, [bx]
+    mov es, bp
     stosb
     loop .d
-.dx:
-    pop ds
 .out:
     clc
     retf
 
-; vid_rects - AL rectangles at DS:BX (db xb, y, wb, h) from COMPOSE (DS) to
-; the card (ES)
+; vid_rects - AL rectangles at ES:BX (db xb, y, wb, h) from COMPOSE (ES on
+; the way in and out) to the card. DS is ours throughout but for each copy,
+; which runs with DS = COMPOSE and ES = the card, ours pushed round it
 vid_rects:
     or al, al
     jz .x
-    mov [cs:vid_n], al
+    mov [vid_n], al
 .r:
-    mov ax, [bx]                    ; AL = xb, AH = y
-    mov cx, [bx + 2]                ; CL = wb, CH = h
+    mov ax, [es:bx]                 ; AL = xb, AH = y
+    mov cx, [es:bx + 2]             ; CL = wb, CH = h
     add bx, 4
     or cl, cl
     jz .nx
@@ -314,25 +322,36 @@ vid_rects:
     xor bh, bh
     shl bx, 1
     xor ah, ah
-    mov si, [cs:vid_crow + bx]
+    mov si, [vid_crow + bx]
     add si, ax                      ; SI = the rectangle in COMPOSE
-    mov dx, [cs:vid_rows + bx]
+    mov dx, [vid_rows + bx]
     add dx, ax                      ; DX = its first line on the card
-    mov [cs:vid_xb], ax
+    mov [vid_xb], ax
     lea ax, [bx + vid_rows]
-    mov [cs:vid_p], ax              ; (the generic loop's row pointer)
+    mov [vid_p], ax                 ; (the generic loop's row pointer)
     mov bl, ch
     xor bh, bh                      ; BX = lines
     xor ch, ch
-    mov bp, [cs:G(RRG_VSTRIDE)]
+    mov bp, [G(RRG_VSTRIDE)]
     sub bp, cx                      ; BP = COMPOSE's step to the next row
     mov ax, cx
     shr ax, 1                       ; AX = words a line
-    jmp [cs:vid_rowe]
+    mov cx, [vid_rowe]
+    push ds                         ; ours, for .back (and VROWG's tables)
+    mov di, es
+    mov es, [G(RRG_VSEG)]           ; ES = the card...
+    mov ds, di                      ; ...DS = COMPOSE
+    ; STKBALANCE-OK: the row loop is entered two pushes deep (the list's BX,
+    ; our DS) and every one of them leaves by `jmp vid_rects.back`, which
+    ; pops both
+    jmp cx
 .back:
+    push ds
+    pop es                          ; ES = COMPOSE again
+    pop ds                          ; DS = ours
     pop bx
 .nx:
-    dec byte [cs:vid_n]
+    dec byte [vid_n]
     jnz vid_rects.r
 .x:
     ret
@@ -423,12 +442,16 @@ vid_rects:
     jmp vid_rects.back
 %endmacro
 %macro VROWG 1                      ; anything: the row table
-%%l:
+%%l:                                ; (the stack: ours under the lines)
     push bx
-    mov di, [cs:vid_p]
-    mov di, [cs:di]
-    add di, [cs:vid_xb]
-    add word [cs:vid_p], 2
+    push ds                         ; COMPOSE
+    mov bx, sp
+    mov ds, [ss:bx + 4]             ; ours: the row table
+    mov di, [vid_p]
+    mov di, [di]
+    add di, [vid_xb]
+    add word [vid_p], 2
+    pop ds                          ; COMPOSE
     mov cx, ax
     rep movsw
  %if %1

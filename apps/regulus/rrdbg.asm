@@ -19,7 +19,7 @@
 ; One code path for Hercules (1bpp, four banks), CGA (2bpp, two) and VP's
 ; mode 0Dh (taken as 1bpp, one bank: the graphics controller at rest writes
 ; the byte to every plane, so white on black; the two pages each get every
-; cell, RRG_PSTEP apart, so the band is shown whichever page is on the glass).
+; cell, at RRG_VSEG and RRG_VSEG1, so the band is shown whichever page is on the glass).
 ;
 ; A module calls no OSAPI_*: os88api.inc is here for the FSXM_* constants.
 ; =============================================================================
@@ -704,13 +704,11 @@ dg_draw:
     push bx
     call dg_cell1
     pop bx
-    mov ax, [G(RRG_PSTEP)]          ; a mode that flips (VP's 0Dh): the other
+    mov ax, [G(RRG_VSEG1)]          ; a mode that flips (VP's 0Dh): the other
     or ax, ax                       ; page too, so the band is on the glass
-    jz .n                           ; whichever page is shown
-    push es
-    mov cx, es
-    add ax, cx
-    mov es, ax
+    jz .n                           ; whichever page is shown (a SEGMENT VP
+    push es                         ; asked the spine for, never VSEG + a
+    mov es, ax                      ; step: REGULUS-SPEC 3 rule 4)
     mov al, [dg_txt + bx]
     push bx
     call dg_cell1

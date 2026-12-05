@@ -87,7 +87,7 @@ r3_pclear:
     call r3_gcerase
     mov bx, [G(RRG_VSEG)]
     call .pg
-    add bx, [G(RRG_PSTEP)]
+    mov bx, [G(RRG_VSEG1)]          ; (a segment, never VSEG + a step)
     call .pg
     call r3_gcrest
     xor ax, ax                      ; the parked set: nothing, and its buffers
