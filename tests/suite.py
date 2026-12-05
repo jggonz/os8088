@@ -3958,6 +3958,48 @@ SOAK = [
         "ball/paddles, controls, visible raster and desktop restoration (SPEC.md 109)",
         needs=("marty", "nasm"),
         wants=("build/wireball360.img", "build/os8088-360.img")),
+    # Regulus Run (docs/REGULUS-SPEC.md). One on-demand package, so soak
+    # (WRITING-TESTS 2.1 rule 1) although docs/plans/REGULUS-COMBAT-PLAN.md
+    # 11 named the three host rows `fast`: `soak -k 't_regulus*' -k
+    # 'regulus*'` beside a change to apps/regulus/ or tools/rr*.py
+    Row("t_regulus_budget", "soak", py("tests/unit/t_regulus_budget.py"), 1.0,
+        "REGULUS-SPEC 2, 4, 7: a second reader of make regulus's budget gate, "
+        "off a private-tree build - rrbudget passes and still REFUSES a "
+        "doctored module over 90% / with another ABI; every module header "
+        "and verb table well-formed for its slot class, no slot over 90%, "
+        "the spine under 12KB with its debug block; rr_mdir (read out of the "
+        "assembled spine) agrees with each stitched part's header, and each "
+        "part IS the gated binary; the carve's rows are the slot and segment "
+        "KB rrabi.inc says. Red arms in the row",
+        needs=("nasm",)),
+    Row("t_regulus_sim", "soak", py("tests/unit/t_regulus_sim.py"), 5.0,
+        "REGULUS-SPEC 12.2, 15.3: tools/rrsim.py (the NORMATIVE tick FLT "
+        "copies) passes its selfcheck, gives the same flight byte for byte "
+        "from the same seed and a different one from another, replays every "
+        "tests/regulus/*.rrc to its checkpoints and final CRC, regenerates "
+        "each from its name byte-identically, and refuses a recording with "
+        "an input flipped or a checkpoint altered; SHL's attract demo is the "
+        "shipped recording",
+        needs=("nasm",)),
+    Row("t_regulus_model", "soak", py("tests/unit/t_regulus_model.py"), 3.0,
+        "REGULUS-SPEC 11: rrrender.py and rrmodel.py selfchecks, then a "
+        "second reader over every shipped model's three levels - convex "
+        "hulls, cull normals agreeing with winding, normals in range, faces "
+        "in hull order, and every hull-order row justified pair by pair by a "
+        "separating plane (rrmodel's own selfcheck passes an inverted walk; "
+        "this does not); RRMDL_* order = the emitted rrmodels.inc = rrsim's "
+        "ships, and the build's rrmodels.inc is what rrmodel emits now",
+        needs=("nasm",)),
+    Row("regulusflight", "soak", py("tests/regulusflight.py"), 20.0,
+        "REGULUS-SPEC 6, 9, 12, 15: Regulus Run on the 5150 with Hercules and "
+        "with CGA - the door, TITLE -> SETUP -> FLIGHT by key, the guest's "
+        "simulation stepped by the host (RRMB_HOST/RRMB_STEP) through a "
+        "scripted 300 ticks with the STATE block equal to rrsim.pack() after "
+        "every step and FLT's tick-256 checkpoint equal to rrsim's CRC; Esc "
+        "out of the bracket with every slot empty, the desktop pixel-equal to "
+        "the one before, and every claim of the launch freed on close",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("paccman", "soak", py("tests/paccman.py"), 80.0,
         "PACCMAN's attract screen and tick path on a cycle-accurate 8088 "
         "(SPEC.md 91): the program opening on the attract screen with the "
