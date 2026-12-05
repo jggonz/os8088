@@ -1,0 +1,1115 @@
+; =============================================================================
+; os8088 - apps/regulus/regulus.asm - REGULUS RUN, the SPINE
+;
+; docs/REGULUS-SPEC.md is the binding contract and apps/regulus/rrabi.inc is
+; that contract as constants; docs/plans/REGULUS-PLAN.md section 4 is why it is
+; shaped like this. The spine is segment 0 of REGULUS.O88 and the only code of
+; the game that ever calls the kernel:
+;
+;   * the identity: the header, the window, every callback (SPEC.md 20.12.5)
+;   * the launch claim: seven module SLOTS and five shared DATA segments, all
+;     OP_ZERO parts of one carve, granted or refused before a sector is read
+;   * the module manager: a lazy part read into its slot (os88pinto.inc),
+;     checked, bound and INITed; rr_mcall, the far call into a slot
+;   * the services modules far-call back into (rr_svc)
+;   * the one fullscreen bracket and the frame loop inside it
+;   * the debug block, at RR_DBG_OFF, and the taps
+;
+; NOTHING GAME-SPECIFIC GOES HERE. If a routine knows what a ship is, it is in
+; the wrong segment. The budget is RR_SPINE_MAX (12KB of image + bss) and the
+; %error at the foot of this file is the gate.
+; =============================================================================
+%include "os88api.inc"
+    OS88_HEADER 'Regulus Run', rr_entry, OS88_F_ICON | OS88_F_PARTS, OS88_HIGH | OS88_HIGHMEM
+%define OP_WANT_CSEG            ; a slot's code is far-called through its
+%include "os88parts.inc"        ; CODE selector (op_cseg, SPEC.md 20.12.13)
+    OS88_ICON16                 ; a ship, nose up, on a white tile
+    dw 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff
+    dw 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff, 0xffff
+    dw 0x0000, 0x0180, 0x0180, 0x03c0, 0x03c0, 0x07e0, 0x0660, 0x0e70
+    dw 0x1e78, 0x3e7c, 0x7ffe, 0x7ffe, 0x63c6, 0x4182, 0x0180, 0x0000
+    OS88_ICON16_END
+%include "rrabi.inc"
+
+; --- THE DEBUG BLOCK (rrabi.inc RRDB_*; tools/rrprobe.py reads it) -----------
+rr_dbg:
+    db 'RRDB'
+    db RR_ABI
+    times RRDB_SIZE - 5 db 0
+%if (rr_dbg - $$) != RR_DBG_OFF || ($ - rr_dbg) != RRDB_SIZE
+ %error "the debug block is RRDB_SIZE bytes at RR_DBG_OFF"
+%endif
+
+; --- the part table's rows (os88parts.inc), in rrabi.inc's order -------------
+RR_ROW_SLOT     equ 0                       ; RR_NSLOT slots...
+RR_ROW_SEG      equ RR_NSLOT                ; ...RR_NSEG shared segments...
+RR_ROW_MOD      equ RR_NSLOT + RR_NSEG      ; ...then the lazy modules
+RR_NWORD        equ RR_NSLOT + RR_NSEG      ; data segment words we hold
+
+%macro RR_TAP 1                 ; a tap: a not-taken branch with nobody home
+    test byte [rr_dbg + RRDB_FLAGS], RRDF_DBG | RRDF_REC
+    jz %%no
+    mov al, %1
+    call rr_tap
+%%no:
+%endmacro
+
+; =============================================================================
+; the entry proc, and the window
+; =============================================================================
+rr_entry:
+    clc                         ; kern_small refuses the relative mouse, and
+    call OSAPI_MOUSE_REL        ; Regulus Run refuses kern_small: no FSXF_RATE
+    jc .small                   ; there and a 70.5KB heap (overall plan 3)
+    push es                     ; (op_load spends ES)
+    call op_load                ; THE LAUNCH CLAIM, all of it, before a sector
+    pop es                      ; of a module is read. A refusal has said why
+    jc .out                     ; in a toast (SPEC.md 20.12.3)
+    mov si, rr_tpl
+    call OSAPI_WM_CREATE
+    jc .out
+    OS88_REGION_MOVABLE rr_ret
+    mov [rr_win], bx
+    mov si, rr_menus
+    call OSAPI_MENU_SET
+    mov byte [rr_dbg + RRDB_FSXM], RRG_NOMODE
+    mov bx, [rr_win]
+    clc
+.out:
+    ret
+.small:
+    push ds
+    pop es
+    mov si, rr_t_small
+    xor cx, cx
+    call OSAPI_TOAST
+    stc
+    ret
+rr_ret:                         ; (the region's relocation proc: it holds no
+    ret                         ; word naming itself outside the bracket)
+
+; rr_paint - four opaque runs, every one RR_TXTW cells, so the About text and
+; the help replace each other with no fill between them (PERFORMANCE.md rule 2)
+rr_paint:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    mov bx, [rr_win]
+    call OSAPI_WM_CONTENT       ; AX = the content's left, DX = its top
+    add ax, 8
+    add dx, 8
+    mov si, rr_help
+    cmp byte [rr_abon], 0
+    je .go
+    mov si, rr_about_t
+.go:
+    mov di, RR_TXTN
+.l:
+    push ax
+    push dx
+    mov cx, ax
+    mov ax, (CWHITE << 8) | CBLACK
+    call OSAPI_FONT_RUN
+    pop dx
+    pop ax
+    add dx, 12
+    add si, RR_TXTW + 1
+    dec di
+    jnz .l
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+rr_about:                       ; the ABOUT slot (SPEC.md 12.2)
+    mov byte [rr_abon], 1
+rr_repaint:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    mov bx, [rr_win]
+    call OSAPI_WM_CLIP_SET
+    jc .n
+    call rr_paint
+.n:
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+rr_onkey:                       ; AL = the key
+    cmp byte [rr_abon], 0
+    je .key
+    mov byte [rr_abon], 0
+    jmp short rr_repaint
+.key:
+    cmp al, 13
+    jne rr_ret
+rr_oncmd:                       ; the Game menu's one item: Fly
+; -----------------------------------------------------------------------------
+; rr_fly - THE DOOR. A window callback: UI task, gfx lock held.
+;
+; Everything the bracket will need from the kernel that a REAL-MODE bracket on
+; kern_mega cannot ask for is asked HERE (REGULUS-SPEC 6): the segments, the
+; adapter's capabilities, and the first mode's modules, read off the disk.
+; -----------------------------------------------------------------------------
+rr_fly:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push bp
+    push es
+    mov ax, cs                  ; who we are, for the modules' context blocks
+    mov [rr_scs], ax            ; (rr_main asks again: a real-mode bracket's
+    mov ax, ds                  ; copy of this region is somewhere else)
+    mov [rr_sds], ax
+    mov byte [rr_dbg + RRDB_ERR], 0
+    mov byte [rr_geom + RRG_MODE], RRG_NOMODE
+    call rr_segs
+    jc .bad
+    mov bx, [rr_win]
+    call OSAPI_FSX_CAPS         ; AX = the settable modes, DL = the VID_* kind
+    mov [rr_caps], ax
+    xor dh, dh
+    mov [rr_kind], dx
+    xor al, al
+    call rr_setmode             ; the first mode's modules, loaded and INITed
+    jc .bad
+    mov si, rr_rlist
+    mov di, rr_rlist_bank
+    call os88real_prep          ; every segment word's real-mode twin, banked
+    mov cx, FSXF_RATE | FSXF_REAL
+    jnc .ask
+    mov cx, FSXF_RATE           ; one has none (above 1MB): stay protected
+.ask:
+    mov ax, rr_main
+    mov bx, [rr_win]
+    mov dx, RR_RATE_DIV
+    mov di, rr_hook
+    xor si, si                  ; FSXR_REAL in, the kernel's answer out
+    xor bp, bp                  ; no FSXL_ list: nothing is read by READ_SEQ
+    call OSAPI_FSX_RUN
+    mov si, rr_t_fsx
+    jc .say
+    cmp byte [rr_dbg + RRDB_ERR], 0
+    je .out
+.bad:
+    call rr_unload_all
+    mov si, rr_t_mod
+.say:
+    push ds
+    pop es
+    xor cx, cx
+    call OSAPI_TOAST
+.out:
+    pop es
+    pop bp
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+; =============================================================================
+; the bracket
+; =============================================================================
+
+; rr_hook - FSXF_RATE's hook (SPEC.md 53.2.2): AX = the periods since it last
+; ran. It counts and does nothing else - no kernel call, no stack to speak of,
+; and it touches no segment word, so it is safe from its first call; the ready
+; byte is there because a protected-mode call before the real-mode entry
+; writes the copy that is about to be overwritten (53.2.3).
+rr_hook:
+    cmp byte [rr_hookon], 0
+    je .n
+    add [rr_periods], ax
+.n:
+    ret
+
+; rr_main - the bracket's entry proc: SI = our window, ES = KERNEL_SEG
+rr_main:
+    mov si, rr_rlist
+    mov di, rr_rlist_bank
+    call os88real_swap          ; FIRST: a real-mode bracket's segments
+    mov ax, cs                  ; the segment we run in NOW (53.2.3: never a
+    mov [rr_scs], ax            ; word banked before the call)
+    mov ax, ds
+    mov [rr_sds], ax
+    xor ax, ax
+    mov [rr_dbg + RRDB_TICKS], ax
+    mov [rr_dbg + RRDB_TICKS + 2], ax
+    mov [rr_dbg + RRDB_FRAMES], ax
+    mov [rr_dbg + RRDB_FRAMES + 2], ax
+    mov [rr_periods], ax
+    mov [rr_inp], ax
+    mov [rr_quit], al
+    mov [rr_nreq], al
+    mov [rr_cross], al
+    call OSAPI_CPU_INFO         ; AH = the feature byte
+    mov al, RRDF_BRACKET
+    test ah, CPU_F_PM
+    jz .real
+    or al, RRDF_PM
+.real:
+    and byte [rr_dbg + RRDB_FLAGS], ~(RRDF_BRACKET | RRDF_PM) & 0xFF
+    or [rr_dbg + RRDB_FLAGS], al
+    call rr_bindall             ; every loaded module's cells, as they are now
+    mov byte [rr_hookon], 1
+    call rr_video               ; VID picks, the kernel sets, VID draws
+    jc .leave
+
+    ; --- THE FRAME LOOP (overall plan 5) ----------------------------------
+.frame:
+    xor ax, ax
+    xchg ax, [rr_periods]       ; (one instruction: the hook cannot split it)
+    or ax, ax
+    jnz .have
+    mov al, FSXW_FRAME          ; nothing owed: sleep to the next rate period
+    call OSAPI_FSX_WAIT
+    jmp short .frame
+.have:
+    cmp ax, RR_TICKCAP          ; a slow machine runs slow; it never spirals
+    jbe .n
+    mov ax, RR_TICKCAP
+.n:
+    mov [rr_dbg + RRDB_NTICK], al
+    mov [rr_n], al
+.tick:                          ; ---- one SIM TICK
+    call rr_input               ; (the recording's next input goes here)
+    RR_TAP RRT_TICK_IN
+    add word [rr_dbg + RRDB_TICKS], 1
+    adc word [rr_dbg + RRDB_TICKS + 2], 0
+    mov si, [rr_ltick]
+    xor al, al
+    call rr_run
+    RR_TAP RRT_TICK_OUT
+    dec byte [rr_n]
+    jnz .tick
+    mov si, [rr_lframe]         ; ---- one FRAME: the mode's stages, a tap
+    mov al, RRT_STAGE           ; after each. (A sound tick owed between
+    call rr_run                 ; stages is serviced here once S exists.)
+    add word [rr_dbg + RRDB_FRAMES], 1
+    adc word [rr_dbg + RRDB_FRAMES + 2], 0
+    RR_TAP RRT_FRAME_END
+    xor al, al
+    xchg al, [rr_cross]
+    mov [rr_dbg + RRDB_CROSS], al
+    call rr_mailbox             ; ---- between frames: the host's command,
+    call rr_requests            ; then the queued module and mode requests
+    cmp byte [rr_quit], 0
+    je .frame
+
+.leave:
+    mov byte [rr_hookon], 0
+    call rr_unload_all          ; every EXIT verb, while the segments stand
+    and byte [rr_dbg + RRDB_FLAGS], ~(RRDF_BRACKET | RRDF_PM) & 0xFF
+    mov byte [rr_dbg + RRDB_FSXM], RRG_NOMODE
+    mov si, rr_rlist
+    mov di, rr_rlist_bank
+    call os88real_swap          ; LAST: every word back before we return
+    call rr_dbgsync
+    ret                         ; ...and the kernel restores the desktop
+
+; rr_run - SI -> a list of (db slot, db verb) pairs ended by 0FFh, AL = the
+; first tap to raise after each (0 = none). Each verb is entered with AX = the
+; input word, DX = the tick counter (low), CX = the frame counter (low).
+rr_run:
+    mov [rr_tapn], al
+.l:
+    mov bx, [si]                ; BL = the slot, BH = the verb
+    cmp bl, 0FFh
+    je .x
+    inc si
+    inc si
+    mov [rr_lp], si
+    mov ax, [rr_inp]
+    mov dx, [rr_dbg + RRDB_TICKS]
+    mov cx, [rr_dbg + RRDB_FRAMES]
+    call rr_mcall
+    mov al, [rr_tapn]
+    or al, al
+    jz .nt
+    inc byte [rr_tapn]
+    test byte [rr_dbg + RRDB_FLAGS], RRDF_DBG | RRDF_REC
+    jz .nt
+    call rr_tap
+.nt:
+    mov si, [rr_lp]
+    jmp short .l
+.x:
+    ret
+
+; rr_tap - AL = an RRT_*: X1's and X2's tap verbs, when they are home
+rr_tap:
+    cbw
+    mov [rr_tapv], ax
+    test byte [rr_dbg + RRDB_FLAGS], RRDF_DBG
+    jz .rec
+    mov dx, [rr_dbg + RRDB_TICKS]
+    mov bx, RRS_X1 | (RRV_X1_TAP << 8)
+    call rr_mcall
+.rec:
+    test byte [rr_dbg + RRDB_FLAGS], RRDF_REC
+    jz .x
+    mov ax, [rr_tapv]
+    mov dx, [rr_dbg + RRDB_TICKS]
+    mov bx, RRS_X2 | (RRV_X2_TAP << 8)
+    call rr_mcall
+.x:
+    ret
+
+; rr_input - sample the keys. WAVE 0: the BIOS ring, for the spine's own two
+; keys; the input WORD stays 0 until the sampler proper (OSAPI_KEY_MAP, with
+; the recorder's tap) lands with the simulation.
+rr_input:
+    mov ah, 1
+    int 16h
+    jz .x
+    xor ah, ah
+    int 16h
+    cmp al, 27                  ; Esc leaves (SPEC.md 53.7, 11.2.1)
+    jne .m
+    mov byte [rr_quit], 1
+.x:
+    ret
+.m:
+    or al, 0x20
+    cmp al, 'm'                 ; M: slot X1's stub in, or out - a load, an
+    jne .x                      ; unload and a reload at run time (Wave 0)
+    mov ax, (1 << 8) | RRM_TX1
+    cmp byte [rr_slnv + RRS_X1 * 2 + 1], 0
+    je rr_reqput
+    mov ax, (1 << 8) | RRQ_UNLOAD | RRS_X1
+; rr_reqput - AX = a request (AH = 1 a module: AL its id, or RRQ_UNLOAD | a
+; slot; AH = 2 a mode: AL its row), queued for the frame's end. CF=1 = full
+rr_reqput:
+    push bx
+    mov bl, [rr_nreq]
+    cmp bl, RR_NREQ
+    cmc
+    jc .full
+    xor bh, bh
+    shl bx, 1
+    mov [rr_req + bx], ax
+    inc byte [rr_nreq]
+.full:
+    pop bx
+    ret
+
+; rr_requests - carry out what was queued, in the order it was asked
+rr_requests:
+    mov byte [rr_reqi], 0
+.l:
+    mov bl, [rr_reqi]
+    cmp bl, [rr_nreq]
+    jae .x
+    inc byte [rr_reqi]
+    xor bh, bh
+    shl bx, 1
+    mov ax, [rr_req + bx]
+    call rr_doreq
+    jmp short .l
+.x:
+    mov byte [rr_nreq], 0
+    ret
+rr_doreq:
+    cmp ah, 2
+    je rr_setmode
+    test al, RRQ_UNLOAD
+    jz rr_mload
+    and al, 0x7F
+    jmp rr_munload
+
+; rr_mailbox - the host's command (rrabi.inc RRMB_*), at the frame's end
+rr_mailbox:
+    mov al, [rr_dbg + RRMB_CMD]
+    or al, al
+    jz .x
+    mov bx, [rr_dbg + RRMB_ARG0]
+    cmp al, RRMB_DBG0
+    jb .mine
+    test byte [rr_dbg + RRDB_FLAGS], RRDF_DBG
+    jnz .x                      ; DBG's: it answers at its own tap
+.none:
+    mov ax, RRMB_NONE
+    jmp short .done
+.mine:
+    cmp al, RRMB_PING
+    jne .q
+    lea ax, [bx + 1]
+    mov dx, [rr_dbg + RRDB_TICKS]
+    mov [rr_dbg + RRMB_RES1], dx
+    jmp short .done
+.q:
+    cmp al, RRMB_QUIT
+    jne .ld
+    mov byte [rr_quit], 1
+    jmp short .ok
+.ld:
+    mov ah, al
+    mov al, bl
+    cmp ah, RRMB_LOAD
+    jne .ul
+    call rr_mload
+    jmp short .err
+.ul:
+    cmp ah, RRMB_UNLOAD
+    jne .md
+    cmp al, RR_NSLOT
+    jae .none
+    call rr_munload
+    jmp short .ok
+.md:
+    cmp ah, RRMB_MODE
+    jne .none
+    call rr_setmode
+.err:
+    mov ah, 0                   ; AL = the RRE_* on CF=1
+    jc .done
+.ok:
+    xor ax, ax
+.done:
+    mov [rr_dbg + RRMB_RES0], ax
+    mov byte [rr_dbg + RRMB_CMD], 0
+    inc byte [rr_dbg + RRMB_SEQ]
+.x:
+    ret
+
+; rr_video - VID picks a mode, the kernel sets it, VID draws its frame and
+; fills the geometry record, which then goes to every module. CF=1 = none.
+rr_video:
+    mov word [rr_vtry], 0
+.try:
+    mov ax, [rr_caps]
+    mov dx, [rr_kind]
+    mov cx, [rr_vtry]
+    mov bx, RRS_V | (RRV_V_PICK << 8)
+    call rr_mcall               ; AL = an FSXM_* to try
+    jc .none
+    push ds
+    pop es
+    mov di, rr_fsi
+    call OSAPI_FSX_MODE
+    jnc .set
+    inc word [rr_vtry]
+    jmp short .try
+.set:
+    mov dx, [rr_sds]
+    mov si, rr_fsi
+    mov bx, RRS_V | (RRV_V_SETUP << 8)
+    call rr_mcall
+    jc .none
+    push ds
+    pop es
+    mov di, rr_geom
+    mov si, [rr_slctx + RRS_V * 2]
+    add si, RRC_GEOM
+    mov cx, RRG_SIZE / 2
+    push ds
+    mov ds, [rr_segd + RRS_V * 2]
+    cld
+    rep movsw                   ; VID's record -> ours...
+    pop ds
+    inc byte [rr_gen]
+    mov al, [rr_gen]
+    mov [rr_geom + RRG_GEN], al
+    mov al, [rr_geom + RRG_MODE]
+    mov [rr_dbg + RRDB_FSXM], al
+    call rr_bindall             ; ...-> everyone's
+    clc
+    ret
+.none:
+    mov byte [rr_dbg + RRDB_ERR], RRE_VIDEO
+    stc
+    ret
+
+; =============================================================================
+; the module manager
+; =============================================================================
+
+; rr_segs - at the door: every slot's and shared segment's word, and every
+; slot's code selector, asked of the parts standard. CF=1 = one is missing.
+rr_segs:
+    xor bx, bx
+.l:
+    mov al, bl
+    shr al, 1
+    call op_seg
+    or ax, ax
+    jz .bad
+    mov [rr_segd + bx], ax
+    cmp bx, RR_NSLOT * 2
+    jae .n
+    mov al, bl
+    shr al, 1
+    call op_cseg
+    mov [rr_segc + bx], ax
+.n:
+    inc bx
+    inc bx
+    cmp bx, RR_NWORD * 2
+    jb .l
+    clc
+    ret
+.bad:
+    mov byte [rr_dbg + RRDB_ERR], RRE_SEGS
+    stc
+    ret
+
+; rr_setmode - AL = a mode row: load what its slots want and are not holding,
+; and take its stage lists. CF=1 = AL an RRE_* (and RRDB_ERR)
+rr_setmode:
+    cmp al, RR_NMODE
+    jae .bad
+    mov [rr_dbg + RRDB_MODE], al
+    xor ah, ah
+    shl ax, 1
+    mov bx, ax
+    mov si, [rr_modetab + bx]
+    mov [rr_mrow], si
+    add si, RR_NSLOT
+    mov [rr_ltick], si
+.sk:
+    lodsb                       ; the frame list follows the tick list's 0FFh
+    cmp al, 0FFh
+    je .fl
+    inc si
+    jmp short .sk
+.fl:
+    mov [rr_lframe], si
+    mov byte [rr_mi], 0
+.l:
+    mov bl, [rr_mi]
+    cmp bl, RR_NSLOT
+    jae .ok
+    inc byte [rr_mi]
+    xor bh, bh
+    mov si, [rr_mrow]
+    mov al, [si + bx]           ; the occupant this row wants (0 = as it is)
+    or al, al
+    jz .l
+    shl bx, 1
+    cmp al, [rr_slnv + bx + 1]
+    je .l
+    call rr_mload
+    jnc .l
+    ret
+.ok:
+    clc
+    ret
+.bad:
+    mov al, RRE_NOMOD
+    mov [rr_dbg + RRDB_ERR], al
+    stc
+    ret
+
+; rr_mload - AL = a module id: read its part into its slot, check it, bind it,
+; INIT it. The slot's occupant is EXITed first. CF=1 = AL an RRE_* (and
+; RRDB_ERR), and the slot is empty. Clobbers everything but DS.
+rr_mload:
+    mov si, rr_mdir
+.f:
+    mov ah, [si]
+    or ah, ah
+    jz .nomod
+    cmp ah, al
+    je .found
+    add si, 3
+    jmp short .f
+.nomod:
+    mov al, RRE_NOMOD
+    jmp .fail
+.found:
+    mov [rr_ld_id], al
+    mov ax, [si + 1]            ; AL = its slot, AH = its row
+    mov [rr_ld_slot], ax
+    call rr_munload             ; (AL = the slot)
+    mov bl, [rr_ld_slot]
+    xor bh, bh
+    mov dh, [rr_slotkb + bx]    ; the slot's capacity: KB << 10
+    shl dh, 1
+    shl dh, 1
+    xor dl, dl
+    mov [rr_ld_cap], dx
+    shl bx, 1
+    mov es, [rr_segd + bx]
+    mov al, [rr_ld_slot + 1]
+    call op_row                 ; SI -> the part's row
+    mov di, op_name
+    mov al, [op_table + OP_T_FMT]
+    call op_into                ; CX = the image's bytes, at ES:0
+    jnc .got
+    mov bx, ax                  ; an OPI_E_* -> its RRE_*
+    mov al, [rr_opie + bx - 1]
+    jmp .fail
+.got:
+    mov al, RRE_MAGIC
+    cmp word [es:RRH_MAGIC], 'RR'
+    jne .fail
+    cmp word [es:RRH_MAGIC + 2], 'M1'
+    jne .fail
+    mov ah, [rr_ld_id]
+    cmp [es:RRH_ID], ah
+    jne .fail
+    mov ah, [rr_ld_slot]
+    cmp [es:RRH_SLOT], ah
+    jne .fail
+    cmp [es:RRH_IMAGE], cx
+    jne .fail
+    mov al, RRE_ABI
+    cmp byte [es:RRH_ABI], RR_ABI
+    jne .fail
+    mov al, RRE_SIZE
+    mov di, cx                  ; ES:DI = the bss...
+    mov cx, [es:RRH_BSS]
+    mov bx, di
+    add bx, cx
+    jc .fail
+    cmp bx, [rr_ld_cap]
+    ja .fail
+    cmp word [es:RRH_CTX], RRH_VERBS
+    jb .fail
+    xor al, al
+    cld
+    rep stosb                   ; ...zeroed
+    mov bl, [rr_ld_slot]
+    xor bh, bh
+    shl bx, 1
+    mov al, [es:RRH_NVERBS]
+    mov ah, [rr_ld_id]
+    mov [rr_slnv + bx], ax
+    mov ax, [es:RRH_CTX]
+    mov [rr_slctx + bx], ax
+    call rr_bindall
+    mov bl, [rr_ld_slot]
+    mov bh, RRV_INIT
+    call rr_mcall
+    jnc .ok
+    mov bl, [rr_ld_slot]        ; INIT refused: the slot is emptied WITHOUT
+    xor bh, bh                  ; an EXIT (it never came up)
+    shl bx, 1
+    mov word [rr_slnv + bx], 0
+    call rr_dbgsync
+    mov al, RRE_INIT
+.fail:
+    mov [rr_dbg + RRDB_ERR], al
+    stc
+.ok:
+    ret
+
+; rr_unload_all / rr_munload - AL = a slot: its occupant's EXIT, and the slot
+; marked empty. Nothing happens to an empty slot. Clobbers everything but DS.
+rr_unload_all:
+    mov al, RR_NSLOT - 1
+.l:
+    push ax
+    call rr_munload
+    pop ax
+    dec al
+    jns .l
+    ret
+rr_munload:
+    mov bl, al
+    xor bh, bh
+    push bx
+    shl bx, 1
+    cmp byte [rr_slnv + bx + 1], 0
+    pop bx
+    je .x
+    push bx
+    mov bh, RRV_EXIT
+    call rr_mcall
+    pop bx
+    shl bx, 1
+    mov word [rr_slnv + bx], 0
+    jmp short rr_dbgsync
+.x:
+    ret
+
+; rr_bindall - write every loaded module's ds_cell and context block from the
+; words we hold now. Called after a load, after the mode set, and first thing
+; in the bracket: "whenever a segment could have changed" (overall plan 4.4).
+; Then rr_dbgsync - the debug block's copy of the same. Keeps DS.
+rr_bindall:
+    push ds
+    pop es
+    xor bx, bx
+    cld
+.s:
+    cmp byte [rr_slnv + bx + 1], 0
+    je .n
+    mov es, [rr_segd + bx]
+    mov ax, es
+    mov [es:RRH_DS], ax
+    mov di, [rr_slctx + bx]
+    mov si, rr_segd + RR_NSLOT * 2
+    mov cx, RR_NSEG
+    rep movsw                   ; RRC_STATE.. RRC_MODELS
+    mov ax, rr_svc
+    stosw                       ; RRC_SVC
+    mov ax, [rr_scs]
+    stosw
+    mov ax, [rr_sds]
+    stosw                       ; RRC_SDS
+    mov si, rr_geom
+    mov cx, RRG_SIZE / 2
+    rep movsw                   ; RRC_GEOM
+.n:
+    inc bx
+    inc bx
+    cmp bx, RR_NSLOT * 2
+    jb .s
+rr_dbgsync:
+    push ds
+    pop es
+    cld
+    mov ax, [rr_sds]
+    mov [rr_dbg + RRDB_SPINE], ax
+    mov si, rr_segd + RR_NSLOT * 2
+    mov di, rr_dbg + RRDB_SEGS
+    mov cx, RR_NSEG
+    rep movsw
+    xor bx, bx
+    xor si, si
+.l:
+    mov ax, [rr_segd + bx]
+    mov dl, [rr_slnv + bx + 1]
+    or dl, dl
+    jnz .o
+    xor ax, ax
+.o:
+    mov [rr_dbg + RRDB_SLOTSEG + bx], ax
+    mov [rr_dbg + RRDB_SLOTID + si], dl
+    inc si
+    inc bx
+    inc bx
+    cmp si, RR_NSLOT
+    jb .l
+    mov al, [rr_dbg + RRDB_FLAGS]
+    and al, ~(RRDF_DBG | RRDF_REC) & 0xFF
+    cmp byte [rr_slnv + RRS_X1 * 2 + 1], 0
+    je .nd
+    or al, RRDF_DBG
+.nd:
+    cmp byte [rr_slnv + RRS_X2 * 2 + 1], 0
+    je .nr
+    or al, RRDF_REC
+.nr:
+    mov [rr_dbg + RRDB_FLAGS], al
+    ret
+
+; -----------------------------------------------------------------------------
+; rr_mcall - BL = a slot, BH = a verb: far-call it in the slot's occupant,
+; DS = the module's data for the call. AX, CX, DX, SI and DI go in as the verb
+; takes them; out its AX and flags. BX, BP and ES are not passed and every
+; register but DS is the verb's to clobber. CF=1, AX = RRE_NOVERB when the
+; slot is empty or has no such verb - so calling into an empty slot is cheap
+; and legal, which is what lets the loop run a mode whose module is absent.
+;
+; Built as push/push/RETF, apps/wirearena's wa_rcall: the verb's offset is
+; read through the MODULE's DS and nothing at all through CS, which is what a
+; code selector under kern_mega needs.
+; -----------------------------------------------------------------------------
+rr_mcall:
+    ; STKBALANCE-OK: a far CALL built by hand - the return (CS:rr_mret) and
+    ; the target are pushed and RETF enters the module, whose own RETF comes
+    ; back to rr_mret, which pops the DS pushed before them
+    push ds
+    push cs
+    push word [rr_mretv]
+    mov bp, ax                  ; (the verb's AX)
+    mov al, bh
+    cbw
+    xor bh, bh
+    shl bx, 1
+    cmp al, [rr_slnv + bx]      ; an empty slot has no verbs
+    jae .no
+    inc byte [rr_cross]
+    push word [rr_segc + bx]
+    mov ds, [rr_segd + bx]
+    shl ax, 1
+    xchg ax, bx
+    push word [RRH_VERBS + bx]  ; (the module's DS: its own verb table)
+    mov ax, bp
+    retf
+.no:
+    add sp, 4
+    pop ds
+    mov ax, RRE_NOVERB
+    stc
+    ret
+rr_mret:
+    ; STKBALANCE-OK: the far return of rr_mcall's verb lands here, one push
+    ; deep, and this pops it
+    pop ds
+    cld
+    ret
+rr_mretv:   dw rr_mret
+
+; =============================================================================
+; rr_svc - THE SERVICE ENTRY (far; a module's RR_SVC). AH = an RRSV_*, the
+; word above the return address = our own data segment, which RETF 2 drops.
+; Keeps every register but AX and the flags. [bp-n] below is the CALLER's:
+;   [bp-2] DS  [bp-4] ES  [bp-6] DI  [bp-8] SI  [bp-10] DX  [bp-12] CX
+;   [bp-14] BX
+; =============================================================================
+rr_svc:
+    push bp
+    mov bp, sp
+    push ds
+    mov ds, [bp + 6]
+    push es
+    push di
+    push si
+    push dx
+    push cx
+    push bx
+    cld
+    cmp ah, RRSV_COUNT
+    cmc
+    jc .out
+    mov bl, ah
+    xor bh, bh
+    shl bx, 1
+    call [rr_svtab + bx]
+.out:
+    pop bx
+    pop cx
+    pop dx
+    pop si
+    pop di
+    pop es
+    pop ds
+    pop bp
+    retf 2
+
+rr_svtab:
+    dw rr_sv_fread, rr_sv_fwrite, rr_sv_modreq, rr_sv_modereq, rr_sv_tone
+    dw rr_sv_rand, rr_sv_trace, rr_sv_panic, rr_sv_quit
+%if ($ - rr_svtab) != RRSV_COUNT * 2
+ %error "rr_svtab has one entry per RRSV_*"
+%endif
+
+rr_sv_name:                     ; the caller's DS:SI name -> ours (the file
+    push ds                     ; cells read a name in the CALLER's segment,
+    pop es                      ; and to the kernel the caller is the spine)
+    mov di, rr_fname
+    mov si, [bp - 8]
+    mov cx, 12
+    push ds
+    mov ds, [bp - 2]
+    rep movsb
+    pop ds
+    mov byte [di], 0
+    mov si, rr_fname
+    mov es, [bp - 4]
+    mov bx, [bp - 6]            ; ES:BX = the caller's ES:DI
+    mov cx, [bp - 12]
+    xor dx, dx
+    ret
+rr_sv_fread:
+    call rr_sv_name
+    call OSAPI_FILE_READ        ; DX:AX = bytes read; CF=1 AX = FERR_*
+    ret
+rr_sv_fwrite:
+    call rr_sv_name
+    call OSAPI_FILE_WRITE
+    ret
+rr_sv_modereq:
+    mov ah, 2
+    jmp rr_reqput
+rr_sv_modreq:
+    mov ah, 1
+    jmp rr_reqput
+rr_sv_tone:
+    mov ax, [bp - 14]
+    mov cx, [bp - 12]
+    mov dl, 0x40
+    call OSAPI_SND_TONE
+    ret
+rr_sv_rand:                     ; a 16-bit LCG of the spine's own: COSMETIC,
+    mov ax, 25173               ; and no kernel call, so it answers the same
+    mul word [rr_seed]          ; in every kind of bracket
+    add ax, 13849
+    mov [rr_seed], ax
+    clc
+    ret
+rr_sv_trace:
+    mov ax, [bp - 14]
+    mov [rr_dbg + RRDB_TRACE], ax
+    clc
+    ret
+rr_sv_panic:
+    mov [rr_dbg + RRDB_ERR], al
+rr_sv_quit:
+    mov byte [rr_quit], 1
+    clc
+    ret
+
+%include "os88real.inc"
+%include "os88pinto.inc"
+
+; =============================================================================
+; data
+; =============================================================================
+rr_tpl:
+    dw 60, 60, 240, 72
+    dw rr_title, rr_cls
+    OS88_CLASS rr_cls, 0, PAINT, rr_paint, ONKEY, rr_onkey, ABOUT, rr_about
+    OS88_MENUSET rr_menus, rr_title, rr_oncmd
+        OS88_MENU rr_m_game, rr_m_items, 1
+    OS88_MENUSET_END rr_menus
+rr_m_items: dw rr_m_fly
+rr_m_game:  db 'Game', 0
+rr_m_fly:   db 'Fly', 0
+rr_title:   db 'Regulus Run', 0
+
+RR_TXTW     equ 26
+RR_TXTN     equ 4
+rr_help:
+    db 'Regulus Run - Wave 0      ', 0
+    db 'Enter, or Game - Fly      ', 0
+    db 'In flight: Esc returns    ', 0
+    db 'M swaps the X1 module     ', 0
+rr_about_t:
+    db 'Regulus Run               ', 0
+    db 'A space combat game for   ', 0
+    db 'os8088, in development.   ', 0
+    db 'docs/REGULUS-SPEC.md      ', 0
+%if ($ - rr_help) != 2 * RR_TXTN * (RR_TXTW + 1)
+ %error "rr_help and rr_about_t are RR_TXTN lines of RR_TXTW cells each"
+%endif
+
+TOASTSTR rr_t_small, 'Needs kern_big or mega'
+TOASTSTR rr_t_mod, 'A game module failed'
+TOASTSTR rr_t_fsx, 'No full screen here'
+
+rr_opie:    db RRE_READ, RRE_FIT, RRE_READ, RRE_STREAM  ; by OPI_E_* - 1
+rr_slotkb:
+    db RRS_V_KB, RRS_W1_KB, RRS_W2_KB, RRS_M1_KB, RRS_S_KB, RRS_X1_KB, RRS_X2_KB
+
+; THE MODULE DIRECTORY: db id, slot, the part's row. A new module is a line
+; here, a row in the part table below, a --part in the Makefile's rule and a
+; line in $(RRMODS) - REGULUS-SPEC 7 is the checklist.
+rr_mdir:
+    db RRM_VID, RRS_V,  RR_ROW_MOD + 0
+    db RRM_TW2, RRS_W2, RR_ROW_MOD + 1
+    db RRM_TX1, RRS_X1, RR_ROW_MOD + 2
+    db 0
+
+; THE MODE TABLE: a row is RR_NSLOT occupants (0 = leave the slot as it is),
+; the TICK stages and the FRAME stages, each a list of (slot, verb) ended by
+; 0FFh. A stage whose slot is empty costs a compare.
+RR_NMODE    equ 1
+rr_modetab: dw rr_mode0
+rr_mode0:                       ; Wave 0: the compose test, presented
+    db RRM_VID, 0, RRM_TW2, 0, 0, 0, 0
+    db RRS_W1, RRV_W1_TICK
+    db 0FFh
+    db RRS_W1, RRV_W1_FRAME
+    db RRS_W2, RRV_W2_DRAW
+    db RRS_V, RRV_V_PRESENT
+    db RRS_V, RRV_V_HUD
+    db 0FFh
+
+; os88real.inc's list: every word below that holds a segment, and its bank
+rr_rlist:
+%assign rr_i 0
+%rep RR_NWORD
+    dw rr_segd + rr_i * 2
+ %assign rr_i rr_i + 1
+%endrep
+%assign rr_i 0
+%rep RR_NSLOT
+    dw rr_segc + rr_i * 2
+ %assign rr_i rr_i + 1
+%endrep
+    dw 0
+rr_rlist_bank:
+    times RR_NWORD + RR_NSLOT dw 0
+
+; THE PART TABLE (SPEC.md 20.12). The carve is the slots and the shared
+; segments - all scratch, so launch reads no part at all and a refusal costs
+; no disk - and every module is a lazy row the spine reads for itself.
+    OS88_PARTS_BEGIN RR_ROW_MOD + 3
+      OS88_PART OP_SEG, OP_ZERO, RRS_V_KB           ; 0  slot V
+      OS88_PART OP_SEG, OP_ZERO, RRS_W1_KB          ; 1  slot W1
+      OS88_PART OP_SEG, OP_ZERO, RRS_W2_KB          ; 2  slot W2
+      OS88_PART OP_SEG, OP_ZERO, RRS_M1_KB          ; 3  slot M1
+      OS88_PART OP_SEG, OP_ZERO, RRS_S_KB           ; 4  slot S
+      OS88_PART OP_SEG, OP_ZERO, RRS_X1_KB          ; 5  slot X1
+      OS88_PART OP_SEG, OP_ZERO, RRS_X2_KB          ; 6  slot X2
+      OS88_PART OP_ASSET, OP_ZERO, RR_STATE_KB      ; 7  STATE
+      OS88_PART OP_ASSET, OP_ZERO, RR_SCENE_KB      ; 8  SCENE
+      OS88_PART OP_ASSET, OP_ZERO, RR_COMPOSE_KB    ; 9  COMPOSE
+      OS88_PART OP_ASSET, OP_ZERO, RR_TABLES_KB     ; 10 TABLES
+      OS88_PART OP_ASSET, OP_ZERO, RR_MODELS_KB     ; 11 MODELS
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 12 build/rrvid.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 13 build/rrtest.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 14 build/rrstub.bin
+    OS88_PARTS_END
+
+; --- bss: the parts standard's words first, ours after them ------------------
+%assign RR_BSSN OP_BSS
+%macro RRVAR 2
+%1 equ os88_image_end + RR_BSSN
+ %assign RR_BSSN RR_BSSN + (%2)
+%endmacro
+RR_NREQ     equ 4
+RRVAR rr_win, 2
+RRVAR rr_abon, 1
+RRVAR rr_hookon, 1              ; the hook counts only while this is set
+RRVAR rr_quit, 1
+RRVAR rr_n, 1                   ; ticks left of this frame's catch-up
+RRVAR rr_periods, 2             ; rate periods the hook has counted
+RRVAR rr_inp, 2                 ; the tick's input word (0 in Wave 0)
+RRVAR rr_scs, 2                 ; our own code and data segments, as we run
+RRVAR rr_sds, 2
+RRVAR rr_segd, RR_NWORD * 2     ; data segments: the slots, then the shared
+RRVAR rr_segc, RR_NSLOT * 2     ; the slots' code selectors
+RRVAR rr_slnv, RR_NSLOT * 2     ; per slot: db verbs (0 = empty), db id
+RRVAR rr_slctx, RR_NSLOT * 2    ; ...and its context block's offset
+RRVAR rr_geom, RRG_SIZE         ; the adapter geometry record, the master
+RRVAR rr_gen, 1
+RRVAR rr_cross, 1               ; boundary crossings this frame
+RRVAR rr_tapn, 1
+RRVAR rr_mi, 1
+RRVAR rr_nreq, 1
+RRVAR rr_reqi, 1
+RRVAR rr_ld_id, 1
+RRVAR rr_ld_slot, 2             ; db the slot, db the part's row
+RRVAR rr_ld_cap, 2
+RRVAR rr_tapv, 2
+RRVAR rr_lp, 2
+RRVAR rr_mrow, 2
+RRVAR rr_ltick, 2
+RRVAR rr_lframe, 2
+RRVAR rr_vtry, 2
+RRVAR rr_caps, 2
+RRVAR rr_kind, 2
+RRVAR rr_seed, 2
+RRVAR rr_req, RR_NREQ * 2
+RRVAR rr_fsi, FSI_SIZE
+RRVAR rr_fname, 13
+    OS88_BSS RR_BSSN
+    OS88_IMAGE_END
+%if (OS88_IMAGE_SIZE + OS88_BSS_SIZE) > RR_SPINE_MAX
+ %error "THE SPINE IS OVER ITS 12KB BUDGET (RR_SPINE_MAX): it holds nothing game-specific - move the routine to a module (docs/REGULUS-SPEC.md 2)"
+%endif

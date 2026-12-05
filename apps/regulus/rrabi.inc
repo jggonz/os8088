@@ -1,0 +1,352 @@
+; =============================================================================
+; os8088 - apps/regulus/rrabi.inc - REGULUS RUN's shared contract
+;
+; Assembled into the SPINE (regulus.asm) and into EVERY MODULE. Everything a
+; module and the spine agree on is here and nowhere else; docs/REGULUS-SPEC.md
+; is this file in words and is binding. Change one, change the other, and bump
+; RR_ABI: until the game merges nothing old is kept (overall plan 10.1), so a
+; bump means "rebuild everything", never "support both".
+;
+; THE FIVE RULES A MODULE LIVES BY (REGULUS-SPEC 3):
+;   1. NO OSAPI. A module calls the kernel never; it asks the spine (RR_SVC).
+;   2. NO MODULE-TO-MODULE CALL. Modules meet only in the shared segments.
+;   3. NOTHING THROUGH CS. No `cs:` override, read or write: under kern_mega's
+;      protected mode a module's code and data are two selectors.
+;   4. NO BANKED SEGMENT. A segment is read out of the context block at the
+;      moment of use; the spine rewrites the block whenever one could change.
+;   5. NO BOUNDARY IN A LOOP. A far call is ~280 cycles; 16 a frame at most.
+; =============================================================================
+%ifndef RRABI_INC
+%define RRABI_INC
+
+RR_ABI          equ 1           ; the spine refuses a module built with another
+
+; --- module ids (RRH_ID) -----------------------------------------------------
+RRM_NONE        equ 0
+RRM_VID         equ 1           ; slot V   video: mode, present, panel
+RRM_FLT         equ 2           ; slot W1  flight and combat simulation
+RRM_R3D         equ 3           ; slot W2  the space renderer
+RRM_SHL         equ 4           ; slot M1  title, menus, Skirmish setup
+RRM_SND         equ 5           ; slot S   effects and music
+RRM_DBG         equ 6           ; slot X1  the debugger
+RRM_REC         equ 7           ; slot X2  the black box
+RRM_NAV         equ 8           ; slot M1  (Phase 2)
+RRM_GAL         equ 9           ; slot M1  (Phase 3)
+RRM_STN         equ 10          ; slot M1  (Phase 4)
+RRM_OUT         equ 11          ; slot M1  (Phase 4)
+RRM_MIS         equ 12          ; slot M1  (Phase 5)
+RRM_TW2         equ 0x70        ; slot W2  Wave 0's throwaway compose test
+RRM_TX1         equ 0x71        ; slot X1  Wave 0's throwaway load/unload stub
+
+; --- slots: where a module is loaded, one occupant each ----------------------
+; A slot is a fixed region of the launch claim (an OP_ZERO part of the spine's
+; table, rows 0..RR_NSLOT-1 in this order). Its size is the module's BUDGET:
+; tools/rrbudget.py fails the build when image + bss passes 90% of it.
+RRS_V           equ 0
+RRS_W1          equ 1
+RRS_W2          equ 2
+RRS_M1          equ 3
+RRS_S           equ 4
+RRS_X1          equ 5
+RRS_X2          equ 6
+RR_NSLOT        equ 7
+
+RRS_V_KB        equ 16
+RRS_W1_KB       equ 28
+RRS_W2_KB       equ 32
+RRS_M1_KB       equ 24
+RRS_S_KB        equ 12
+RRS_X1_KB       equ 16
+RRS_X2_KB       equ 8
+RR_SPINE_MAX    equ 12288       ; the spine: image + bss, a hard %error
+
+; THE SLOT IS ALSO THE LOADER'S READ BUFFER (apps/os88pinto.inc): the packed
+; stream is read into the top of the slot and expanded down onto offset 0, so
+; a module's IMAGE may be at most its slot less this much. rrbudget.py checks.
+RR_LOAD_ROOM    equ 1536
+
+; --- shared data segments: no code, layouts below ----------------------------
+; OP_ZERO parts of the spine's table, rows RR_NSLOT.. in this order, zeroed at
+; launch. A module reaches one through its context block (RRC_*).
+RRSEG_STATE     equ 0           ; the run and the meta
+RRSEG_SCENE     equ 1           ; simulation -> renderer packet
+RRSEG_COMPOSE   equ 2           ; the dirty list and the frame buffer
+RRSEG_TABLES    equ 3           ; sine, reciprocals, inks
+RRSEG_MODELS    equ 4           ; meshes
+RR_NSEG         equ 5
+
+RR_STATE_KB     equ 8           ; INTERIOR RESERVED: defined with the
+RR_SCENE_KB     equ 2           ; simulation (Wave 1+), in this file, by the
+RR_TABLES_KB    equ 8           ; agents that own those modules. Until then
+RR_MODELS_KB    equ 16          ; nothing may assume a byte of them
+RR_COMPOSE_KB   equ 16
+
+; --- the module header: offset 0 of every module (overall plan 4.4) ----------
+RRH_MAGIC       equ 0           ; db 'RRM1'
+RRH_ID          equ 4           ; db RRM_*
+RRH_ABI         equ 5           ; db RR_ABI
+RRH_SLOT        equ 6           ; db RRS_*: the slot it must be loaded into
+RRH_NVERBS      equ 7           ; db verbs in the table at RRH_VERBS
+RRH_IMAGE       equ 8           ; dw bytes of image (the part's length)
+RRH_BSS         equ 10          ; dw bytes the loader zeroes after the image
+RRH_DS          equ 12          ; dw WRITTEN BY THE SPINE: the module's own
+                                ;    data segment (so code that borrowed DS
+                                ;    can find its way home through ES or SS)
+RRH_CTX         equ 14          ; dw offset of the context block (RRC_*)
+RRH_VERBS       equ 16          ; dw near offsets, one per verb
+
+; --- verbs -------------------------------------------------------------------
+; 0..3 are every module's. 4.. belong to the SLOT CLASS: whichever module
+; occupies a slot answers that slot's verbs, which is what lets a second
+; engine take the W slots later. A verb is entered by FAR call and ends in
+; RETF; REGULUS-SPEC 4 is its register contract.
+RRV_INIT        equ 0           ; after every load. CF=1 = refuse (unloaded)
+RRV_EXIT        equ 1           ; before the slot is reused or the game ends
+RRV_INFO        equ 2           ; out AX = the module's own version word
+RRV_SELFTEST    equ 3           ; out CF=0 passed; CF=1, AX = the first failure
+RRV_FIRST       equ 4           ; the first slot-class verb
+
+RRV_V_PRESENT   equ 4           ; V: COMPOSE's dirty list -> the card
+RRV_V_HUD       equ 5           ; V: at most one instrument (Wave 0: nothing)
+RRV_V_PICK      equ 6           ; V: AX = FSX caps mask, DX = VID_* kind, CX =
+                                ;    the attempt (0, 1, ..) -> AL = an FSXM_*
+                                ;    id to try; CF=1 = no more candidates
+RRV_V_SETUP     equ 7           ; V: the mode is set. DX:SI -> the kernel's
+                                ;    FSI_* block (read-only, far). Fills
+                                ;    RRC_GEOM in ITS OWN context; the spine
+                                ;    copies that record to every module
+RRV_W1_TICK     equ 4           ; W1: one simulation tick. AX = the input word
+RRV_W1_FRAME    equ 5           ; W1: write the SCENE packet
+RRV_W2_DRAW     equ 4           ; W2: SCENE -> COMPOSE and its dirty list
+RRV_S_SERVICE   equ 4           ; S: a sound tick is owed
+RRV_X1_TAP      equ 4           ; X1: AX = the tap (RRT_*)
+RRV_X2_TAP      equ 4           ; X2: AX = the tap (RRT_*)
+RRV_M_TICK      equ 4           ; M1: one tick of a menu or map. AX = input
+RRV_M_FRAME     equ 5           ; M1: draw
+
+; --- the taps (X1's and X2's RRV_*_TAP, AX) ----------------------------------
+RRT_TICK_IN     equ 0           ; before a tick's stages (the input is sampled)
+RRT_TICK_OUT    equ 1           ; after them
+RRT_STAGE       equ 2           ; 2 + n: after the n'th FRAME stage of the mode
+RRT_FRAME_END   equ 15          ; after the last one: mailbox time
+
+; --- the adapter geometry record (RRC_GEOM, RRG_SIZE bytes) ------------------
+; Filled by VID at RRV_V_SETUP, copied by the spine into every context block.
+; EVERYTHING the renderer knows about the adapter is here: the simulation
+; never reads it (overall plan 6.1).
+RRG_MODE        equ 0           ; db the FSXM_* id; RRG_NOMODE = none set yet
+RRG_FMT         equ 1           ; db RRF_*: how a COMPOSE byte becomes pixels
+RRG_FLAGS       equ 2           ; db RRGF_*
+RRG_GEN         equ 3           ; db bumped at every mode set: a module that
+                                ;    derives tables from this record compares
+RRG_VSEG        equ 4           ; dw the card's frame buffer segment
+RRG_SW          equ 6           ; dw the screen, pixels
+RRG_SH          equ 8           ; dw
+RRG_SSTRIDE     equ 10          ; dw card bytes a row (a bank row)
+RRG_VX          equ 12          ; dw the 3D view's origin on the screen, pixels
+RRG_VY          equ 14          ; dw   (VX is on a card byte)
+RRG_VW          equ 16          ; dw the view, pixels
+RRG_VH          equ 18          ; dw the view, rows
+RRG_VSTRIDE     equ 20          ; dw COMPOSE bytes a view row (no banks)
+RRG_FX          equ 22          ; dw focal length in x, pixels
+RRG_FY          equ 24          ; dw ...and in y: FY/FX is the pixel aspect
+RRG_VXB         equ 26          ; dw VX in card bytes from the row's start
+RRG_BANKS       equ 28          ; db interleaved banks of the card (1 linear)
+RRG_PAGES       equ 29          ; db display pages the kernel reported
+RRG_RSVD        equ 30          ; dw 0
+RRG_SIZE        equ 32
+
+RRG_NOMODE      equ 0xFF
+RRF_1BPP        equ 1           ; 8 pixels a byte, bit 7 leftmost (Hercules)
+RRF_2BPP        equ 2           ; 4 pixels a byte, bits 7-6 leftmost (CGA)
+RRF_PLANAR16    equ 4           ; 8 pixels a byte, 4 planes (mode 0Dh). WAVE 0:
+                                ; COMPOSE holds a 1bpp MASK that VID writes to
+                                ; all four planes; the planar core draws to
+                                ; the card's hidden page instead (K3a) and
+                                ; this value then means "no COMPOSE pixels"
+RRGF_FLIP       equ 1           ; presents by page flip (never set in Wave 0)
+
+; --- COMPOSE: the dirty list, then the pixels --------------------------------
+; The renderer REWRITES the list every frame (it is not appended to across
+; frames); VID copies each listed rectangle and byte to the card and leaves
+; the list alone. Coordinates are in the VIEW: x in COMPOSE BYTES, y in rows.
+RRD_NRECT       equ 0           ; db rectangles in RRD_RECT, 0..RRD_MAXRECT
+RRD_NDUST       equ 1           ; db single bytes in RRD_DUST, 0..RRD_MAXDUST
+RRD_RECT        equ 2           ; RRD_MAXRECT x (db xb, db y, db wb, db h)
+RRD_MAXRECT     equ 8
+RRD_DUST        equ RRD_RECT + RRD_MAXRECT * 4      ; RRD_MAXDUST x (db xb, db y)
+RRD_MAXDUST     equ 96
+RR_COMP_PIX     equ 256         ; view row y starts at RR_COMP_PIX + y * RRG_VSTRIDE
+%if RRD_DUST + RRD_MAXDUST * 2 > RR_COMP_PIX
+ %error "rrabi: the dirty list runs into COMPOSE's pixels"
+%endif
+
+; --- the context block (RRH_CTX -> RRC_SIZE bytes, zeros in the image) -------
+RRC_STATE       equ 0           ; dw segment of STATE
+RRC_SCENE       equ 2           ; dw segment of SCENE
+RRC_COMPOSE     equ 4           ; dw segment of COMPOSE
+RRC_TABLES      equ 6           ; dw segment of TABLES
+RRC_MODELS      equ 8           ; dw segment of MODELS
+RRC_SVC         equ 10          ; dd the spine's service entry (offset, segment)
+RRC_SDS         equ 14          ; dw the spine's data segment: RR_SVC pushes it
+RRC_GEOM        equ 16          ; RRG_SIZE bytes: the adapter geometry record
+RRC_SIZE        equ RRC_GEOM + RRG_SIZE
+%if RRC_STATE != RRSEG_STATE * 2 || RRC_MODELS != RRSEG_MODELS * 2
+ %error "rrabi: the context block's segment words are in RRSEG_* order"
+%endif
+
+; --- spine services (RR_SVC n; REGULUS-SPEC 5) -------------------------------
+; A service keeps every register but AX and the flags, and its own outputs.
+RRSV_FREAD      equ 0           ; DS:SI = a NUL 8.3 name, ES:DI = a buffer, CX
+                                ;   = its bytes -> CF=0 AX = bytes read (the
+                                ;   whole file); CF=1 AX = FERR_*
+RRSV_FWRITE     equ 1           ; DS:SI = a name, ES:DI = bytes, CX = count:
+                                ;   creates or replaces. CF=1 AX = FERR_*
+RRSV_MODREQ     equ 2           ; AL = a module id to load into its slot, or
+                                ;   RRQ_UNLOAD | a slot. QUEUED: done between
+                                ;   frames. CF=1 = the queue is full
+RRSV_MODEREQ    equ 3           ; AL = a mode row. Queued likewise
+RRSV_TONE       equ 4           ; BX = Hz (0 = off), CX = ticks (0 = until off)
+RRSV_RAND       equ 5           ; -> AX: COSMETIC random. Never feeds STATE
+RRSV_TRACE      equ 6           ; BX = a word, left in the debug block
+RRSV_PANIC      equ 7           ; AL = an RRE_* (or the module's own, 0x80+):
+                                ;   recorded, and the game leaves the bracket
+RRSV_QUIT       equ 8           ; leave the bracket after this frame
+RRSV_COUNT      equ 9
+RRQ_UNLOAD      equ 0x80
+
+; --- errors (the debug block's RRDB_ERR; 0 = none) ---------------------------
+RRE_NOMOD       equ 1           ; no such module id in the spine's directory
+RRE_READ        equ 2           ; the part could not be read (disk, or a
+                                ; real-mode bracket on kern_mega: SPEC 6)
+RRE_FIT         equ 3           ; the read does not fit the slot
+RRE_STREAM      equ 4           ; the stream was refused
+RRE_MAGIC       equ 5           ; not an 'RRM1' module, or the wrong id/slot
+RRE_ABI         equ 6           ; built with another RR_ABI
+RRE_SIZE        equ 7           ; image + bss exceeds the slot
+RRE_INIT        equ 8           ; the module's INIT refused
+RRE_NOVERB      equ 9           ; rr_mcall: empty slot, or no such verb
+RRE_VIDEO       equ 10          ; no mode this adapter and VID agree on
+RRE_SEGS        equ 11          ; a part has no segment (the carve is wrong)
+RRE_QUEUE       equ 12          ; the request queue was full
+
+; --- the debug block: RR_DBG_OFF in the spine's segment, RRDB_SIZE bytes -----
+; A host tool finds it through the package's window with no symbol map
+; (tools/rrprobe.py). It sits right after the header and the icon, so it is
+; at this offset in every build.
+RR_DBG_OFF      equ 96
+RRDB_MAGIC      equ 0           ; db 'RRDB'
+RRDB_ABI        equ 4           ; db RR_ABI
+RRDB_MODE       equ 5           ; db the mode row in force
+RRDB_FLAGS      equ 6           ; db RRDF_*
+RRDB_ERR        equ 7           ; db the last RRE_*
+RRDB_TICKS      equ 8           ; dd simulation ticks since the bracket began
+RRDB_FRAMES     equ 12          ; dd frames presented
+RRDB_SPINE      equ 16          ; dw the spine's own data segment
+RRDB_SEGS       equ 18          ; RR_NSEG x dw: STATE, SCENE, COMPOSE, ...
+RRDB_SLOTSEG    equ 28          ; RR_NSLOT x dw: a slot's data segment, 0 empty
+RRDB_SLOTID     equ 42          ; RR_NSLOT x db: its occupant's RRM_*
+RRDB_FSXM       equ 49          ; db the FSXM_* mode, RRG_NOMODE outside
+RRDB_CROSS      equ 50          ; db boundary crossings, the last whole frame
+RRDB_NTICK      equ 51          ; db ticks the last frame caught up
+RRDB_MB         equ 52          ; the mailbox, RRMB_*
+RRDB_TRACE      equ 62          ; dw RRSV_TRACE's last word
+RRDB_SIZE       equ 64
+%if RRDB_SLOTSEG != RRDB_SEGS + RR_NSEG * 2 || RRDB_SLOTID != RRDB_SLOTSEG + RR_NSLOT * 2 || RRDB_FSXM != RRDB_SLOTID + RR_NSLOT
+ %error "rrabi: the debug block's arrays overlap"
+%endif
+
+RRDF_BRACKET    equ 1           ; inside the fullscreen bracket
+RRDF_DBG        equ 2           ; slot X1 is occupied: the taps are live
+RRDF_REC        equ 4           ; slot X2 is occupied
+RRDF_PM         equ 8           ; the bracket runs in protected mode
+
+; The mailbox. The HOST writes the arguments, then a non-zero RRMB_CMD. The
+; guest runs it at the frame's end, writes the results, zeroes RRMB_CMD and
+; bumps RRMB_SEQ - so "done" is RRMB_SEQ changing, which the host waits for
+; on the guest's own tick counter. Commands under RRMB_DBG0 are the spine's;
+; the rest are the DBG module's, and answer RRMB_NONE with no DBG loaded.
+RRMB_CMD        equ RRDB_MB + 0 ; db
+RRMB_SEQ        equ RRDB_MB + 1 ; db
+RRMB_ARG0       equ RRDB_MB + 2 ; dw
+RRMB_ARG1       equ RRDB_MB + 4 ; dw
+RRMB_RES0       equ RRDB_MB + 6 ; dw
+RRMB_RES1       equ RRDB_MB + 8 ; dw
+RRMB_PING       equ 1           ; -> RES0 = ARG0 + 1, RES1 = ticks (low)
+RRMB_QUIT       equ 2           ; leave the bracket
+RRMB_LOAD       equ 3           ; ARG0 = a module id -> RES0 = 0 or an RRE_*
+RRMB_UNLOAD     equ 4           ; ARG0 = a slot
+RRMB_MODE       equ 5           ; ARG0 = a mode row -> RES0 = 0 or an RRE_*
+RRMB_DBG0       equ 16          ; the first command that is DBG's
+RRMB_NONE       equ 0xFFFF      ; RES0: nobody answers that command
+
+; --- the loop's clock --------------------------------------------------------
+RR_RATE_DIV     equ 32768       ; FSXF_RATE's divisor: 36.41 Hz, 2 x the tick
+RR_TICKCAP      equ 4           ; ticks one frame may catch up: slow, never spiral
+
+; =============================================================================
+; A MODULE'S SOURCE (rrvid.asm is the worked example):
+;
+;     %include "rrabi.inc"
+;     RR_MODULE RRM_VID, RRS_V
+;         RR_VERB vid_init          ; 0 INIT
+;         RR_VERB vid_exit          ; 1 EXIT
+;         RR_VERB vid_info          ; 2 INFO
+;         RR_VERB vid_selftest      ; 3 SELFTEST
+;         RR_VERB vid_present       ; 4.. the slot class's
+;     RR_VERBS_END
+;     ...code and data...
+;     vid_rows equ rr_image_end + 0 ; bss: an equ chain off rr_image_end
+;     RR_MODULE_END 416             ; bytes of bss
+;
+; rr_ctx is the context block; `mov es, [rr_ctx + RRC_COMPOSE]` is how a
+; shared segment is reached, and RR_SVC is how the spine is asked.
+; =============================================================================
+%macro RR_MODULE 2
+    cpu 8086
+    bits 16
+    org 0
+rr_hdr:
+    db 'RRM1'
+    db %1, RR_ABI, %2
+    db (rr_verbs_end - rr_verbs) / 2
+    dw rr_image_end
+    dw RR_MOD_BSS
+rr_ds:
+    dw 0
+    dw rr_ctx
+rr_verbs:
+ %if ($ - $$) != RRH_VERBS
+  %error "RR_MODULE: the header is RRH_VERBS bytes"
+ %endif
+%endmacro
+
+%macro RR_VERB 1
+    dw %1
+%endmacro
+
+%macro RR_VERBS_END 0
+rr_verbs_end:
+ %if (rr_verbs_end - rr_verbs) < RRV_FIRST * 2
+  %error "RR_VERBS_END: a module has INIT, EXIT, INFO and SELFTEST at least"
+ %endif
+rr_ctx:
+    times RRC_SIZE db 0
+%endmacro
+
+%macro RR_MODULE_END 1
+rr_image_end:
+RR_MOD_BSS equ (%1)
+%endmacro
+
+; RR_SVC n - ask the spine for service n (RRSV_*). AH is the service's, so a
+; service's own byte argument rides in AL. The spine's data segment is pushed
+; for it (it may read nothing through CS to find its own) and popped by its
+; RETF. DS must be the MODULE's own at the call: the vector is in rr_ctx.
+%macro RR_SVC 1
+    mov ah, %1
+    push word [rr_ctx + RRC_SDS]
+    call far [rr_ctx + RRC_SVC]
+%endmacro
+
+%endif
