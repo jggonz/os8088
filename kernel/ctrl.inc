@@ -1013,12 +1013,22 @@ CPE_DOCK_GEOM equ CPE_B + 7     ; safe because MOD_H_NENT is IN the header and
 CPE_DRVUP   equ CPE_B + 8       ; mod_check compares it against the file it
 CPE_DLG     equ CPE_B + 9       ; just read, so a CTRL.DRV with the wrong count
 CPE_GATE    equ CPE_B + 10      ; is refused rather than dispatched into - and
-CP_NENT     equ CPE_B + 12      ; MOD_H_STAMP rejects one from another build.
+%ifdef VID_EXT                  ; MOD_H_STAMP rejects one from another build.
+CPE_VIDSW   equ CPE_B + 11      ; (CPE_VIDSW: the hibernate wake's way back
+CP_NENT     equ CPE_B + 13      ; to the VGA, SPEC.md 120.13 - vid_switch
+%else                           ; itself, which ends in its own retf)
+CP_NENT     equ CPE_B + 12
+%endif
 %else                           ; CPE_DRVUP is OSAPI_DRV_USE's (SPEC.md 117.3)
 CPE_DRVUP   equ CPE_B + 7       ; and CPE_DLG OSAPI_DRV_DLG's (51.10), both
 CPE_DLG     equ CPE_B + 8       ; kern_big's alone: kern_small has no drivers -
-CP_NENT     equ CPE_B + 10      ; and CPE_GATE is the wide face's (SPEC.md
-%endif                          ; 135.4), which kern_small has none of
+%ifdef VID_EXT                  ; and CPE_GATE is the wide face's (SPEC.md
+CP_NENT     equ CPE_B + 11      ; 135.4), which kern_small has none of
+CPE_VIDSW   equ CP_NENT - 2     ; (the slot under CPE_SHUTDOWN, as above)
+%else
+CP_NENT     equ CPE_B + 10
+%endif
+%endif
 %else
 CPE_ONKEY   equ CPE_B + 5       ; Keyboard's sample is offered on small too
 %ifdef DOCK_OPT
@@ -1073,6 +1083,9 @@ modc_hdr:
     dw modc_e_dlg               ; CPE_DLG: OSAPI_DRV_DLG's body (51.10)
     dw modc_e_gate              ; CPE_GATE: the wide face's (SPEC.md 135.4)
 %endif
+%ifdef VID_EXT
+    dw vid_switch               ; CPE_VIDSW: the wake's way back to the VGA
+%endif                          ; (SPEC.md 120.13) - already a far body
     dw modc_e_shutdown          ; CPE_SHUTDOWN: confirmation and terminal splash
 section .modu                   ; ...and the PANEL from here on: the stubs below
                                 ; name the UI's bodies, so they are UI too.

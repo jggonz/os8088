@@ -7672,6 +7672,48 @@ SOAK = [
         needs=("qemu", "nasm", "mtools"), serial=True, timeout=600,
         wants=("build/os8088.img", "build/apps.img", "build/vesabench.img",
                "build/vesabnc8.img", "build/vxbench.img")),
+    Row("vesahiber", "soak", py("tests/vesahiber.py"), 26.0,
+        "Hibernate on the VESA desktop (SPEC.md 120.13, VIDEO-COMPLETE-PLAN "
+        "S2/R4): a FAT16 C: with the kernel, HIBER.DRV, CTRL.DRV, VESA.DRV "
+        "and vesatest's SYSTEM.CFG, booted from C: on QEMU's standard VGA "
+        "(1024x768x16). A: Hibernate... is OFFERED (it was greyed as "
+        "`Hibernate (VESA)`), the image written, the power cut, C: booted - "
+        "[hb_resumes] 1, no toast, [vid_kind] 4 at 1024x768 and the bar on "
+        "the glass. B: the driver's own mode number poked to 01FFh through "
+        "QEMU's GDB stub before the hibernate, so the wake's 4F02h fails as "
+        "on a machine without the card - the desktop must come back on the "
+        "VGA (step 4v, hbm_vxchk/hbm_vxoff): [vid_kind] 0 at 640x480, "
+        "VID_A_VESA out, vesa_row released with DRVE_HW, the bar painted. "
+        "RED, verified in private trees: hbm_ptrfix_set's VESA arm out -> A2 "
+        "and B2 'Hibernation: other build', [hb_resumes] 0; step 4v forced "
+        "to refuse -> A3 VGA; step 4v out -> B4 [vid_kind] 4 and a 720x400 "
+        "text screen of garbage (B5). The base tree fails A1 (greyed). "
+        "secs measured 26. QEMU 9 for the resume stub (hmahiber's reason); "
+        "QEMU by necessity, as every VESA row (MartyPC has no VBE)",
+        needs=("qemu", "qemu9", "nasm"), timeout=300,
+        wants=("build/kernel.sys", "build/mbr.bin", "build/boothd.bin",
+               "build/hiber.drv", "build/ctrl.drv", "build/vesa.drv",
+               "build/vxcfg/system.cfg", "build/install.map")),
+    Row("vesados", "soak", py("tests/vesados.py"), 24.0,
+        "DOS on the whole machine from the VESA desktop (SPEC.md 120.13, "
+        "96.40, 96.49; VIDEO-COMPLETE-PLAN S0/D9): vesahiber's C: and a B: "
+        "with DOS.O88 and DOSHELLO.COM. DOSHELLO in the OS (the console's "
+        "TEXT80 bracket, home on the VESA desktop), then Run on the whole "
+        "machine (dos_keepc through the GDB stub, hmadosret's way): A home "
+        "by the LIVE route - exit code 42, [vid_kind] 4 at 1024x768, the "
+        "mailbox untouched, the bar on the glass; B the power cut under "
+        "kern_dos and C: booted - the session RESUMED ([hb_resumes] 1, no "
+        "toast) with the DOS window back on the VESA desktop. RED, verified: "
+        "the tree before 120.13 passes A (the live route never compares "
+        "the pointer's head) and fails B5 'Hibernation: other build' - the "
+        "session behind the program deleted, D9's answer; step 4v forced to "
+        "refuse -> A3 and B6 home on the VGA. secs measured 23. QEMU 9 and "
+        "QEMU by necessity, as vesahiber",
+        needs=("qemu", "qemu9", "nasm"), timeout=400,
+        wants=("build/kernel.sys", "build/mbr.bin", "build/boothd.bin",
+               "build/hiber.drv", "build/ctrl.drv", "build/vesa.drv",
+               "build/vxcfg/system.cfg", "build/kdos/DOS.O88",
+               "build/DOSHELLO.COM", "build/install.map")),
     Row("vmmouse", "soak", py("tests/vmmouse.py"), 10.0,
         "The VMware absolute pointer (SPEC.md 9.11), the browser's grabless "
         "mouse - and the one CI gate a browser-only feature gets. QEMU's pc "
