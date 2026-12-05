@@ -2003,6 +2003,8 @@ asc_use_x:
     call mem_claimp_x
     jc .rfno                    ; refused: tier 2, every lookup misses
     mov [asc_seg], dx
+.claimed:                       ; (tests/megakclaim.py stops here: DX = the
+                                ; claim, on kern_mega above 1MB, 50.6.14)
     mov es, dx                  ; ES:BX = the claim for the read
     mov ax, asc_reloc           ; ...and MOVABLE (SPEC.md 66.5.6), a
     call mem_movable_x          ; WITHIN-CALL requirement: dsk_read_chain
