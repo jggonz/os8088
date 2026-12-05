@@ -1,0 +1,549 @@
+; =============================================================================
+; os8088 - apps/regulus/rr3dp.inc - REGULUS RUN, R3D's planar path
+;
+; %included by rr3d.asm. VP's mode 0Dh (docs/REGULUS-SPEC.md 8.3): R3D draws
+; the frame STRAIGHT INTO THE HIDDEN VRAM PAGE - COMPOSE's RRD_HSEG - in
+; sixteen colours, and keeps no list: VP flips to the page instead of copying
+; anything. tools/rrrender.py is still the specification: the view of the
+; page drawn is byte for byte rrrender's Frame.planes().
+;
+; THE GRAPHICS CONTROLLER (3CEh). A colour is set/reset (index 0) with every
+; plane enabled (index 1 = 0Fh), so one byte written covers eight pixels in
+; all four planes: a span's middle is REP STOSB. Its end bytes are masked:
+;   VGA  write mode 3 (index 5 = 3), bit mask FFh: the byte WRITTEN is the
+;        mask, after a read that loads the latches - no port write a row
+;   EGA  write mode 0 and the bit mask register (index 8): three port writes
+;        a row, and DX is the edges' fractions, so it is saved round them
+; RRGF_VGA picks; the EGA path runs on a VGA too. The erase runs in write
+; mode 0 with set/reset 0, so COMPOSE's erase code (zeros) blacks a page.
+; Between verbs the controller is at REST (REGULUS-SPEC 8.3): write mode 0,
+; set/reset off, bit mask FFh - r3_pend puts it back.
+;
+; HISTORY BY PAGE. A page shows the frame before last, so the frame drawn
+; into it erases what IT held: r3_prv, the dust (r3_dkp) and the lines'
+; pieces (r3_lpp, r3_lnp) of two frames ago. The other page's set is parked
+; in r3_k*, and r3_hswap trades the two when the hidden page is not the one
+; the live set belongs to (r3_hown). Three dust and piece buffers: this
+; frame's, and one each page holds.
+; =============================================================================
+
+GC_PORT     equ 3CEh
+
+; r3_pgeom - r3_setgeom's: the format's cores, patchers and call sites
+r3_pgeom:
+    push ds
+    pop es
+    mov si, r3_cvt                  ; 1bpp, 2bpp
+    cmp byte [r3_p16], 0
+    je .t
+    mov si, r3_cvte                 ; an EGA's mode 0Dh...
+    cmp byte [r3_vga], 0
+    je .t
+    mov si, r3_cvtv                 ; ...a VGA's
+.t:
+    mov di, r3_cvtt                 ; (r3_cvt and r3_patchv lie together)
+    mov cx, 10
+    rep movsw
+    mov si, r3_cpat                 ; the call sites: rel16 = target - end
+    mov cx, R3_NCPAT
+.c:
+    lodsw
+    mov di, ax
+    lodsw
+    cmp byte [r3_p16], 0
+    je .c1
+    mov ax, [si]
+.c1:
+    inc si
+    inc si
+    sub ax, di
+    mov [di - 2], ax
+    loop .c
+    mov ax, r3_lwalk                ; the line walks' table
+    cmp byte [r3_p16], 0
+    je .w
+    mov ax, r3_lwalke
+    cmp byte [r3_vga], 0
+    je .w
+    mov ax, r3_lwalkv
+.w:
+    mov [..@r3_cp8 - 2], ax
+    mov ax, [r3_w]                  ; the planar cores' view width and stride
+    mov [r3p_vclip.w - 2], ax
+    mov [r3p_eclip.w - 2], ax
+    mov al, [r3_stride]
+    mov [r3p_vclip.sb + 2], al
+    mov [r3p_vfree.sb + 2], al
+    mov [r3p_eclip.sb + 2], al
+    mov [r3p_efree.sb + 2], al
+    ret
+
+; r3_gcrest - the graphics controller at rest. Clobbers AX, DX.
+r3_gcrest:
+    mov dx, GC_PORT
+    mov ax, 0005h                   ; write mode 0, read mode 0
+    out dx, ax
+    mov ax, 0001h                   ; set/reset off
+    out dx, ax
+    mov ax, 0FF08h                  ; every bit
+    out dx, ax
+    ret
+
+; r3_gcerase - write mode 0, set/reset 0 on every plane: whatever is written
+; is black. Clobbers AX, DX.
+r3_gcerase:
+    mov dx, GC_PORT
+    mov ax, 0005h
+    out dx, ax
+    mov ax, 0000h
+    out dx, ax
+    mov ax, 0F01h
+    out dx, ax
+    mov ax, 0FF08h
+    out dx, ax
+    ret
+
+; r3_pclear - r3_setgeom's last step, planar: both pages' views black, no
+; history on either (the mode set cleared the card - the BIOS's, not a
+; contract: SPEC.md 53.10 - and the shell may have drawn round the view)
+r3_pclear:
+    call r3_gcerase
+    mov bx, [G(RRG_VSEG)]
+    call .pg
+    add bx, [G(RRG_PSTEP)]
+    call .pg
+    call r3_gcrest
+    xor ax, ax                      ; the parked set: nothing, and its buffers
+    mov [r3_hown], ax
+    mov di, r3_kprv
+    push ds
+    pop es
+    mov cx, 2 * R3_NSLOT
+    rep stosw
+    mov [r3_kndp], al
+    mov [r3_kpnln], al
+    mov word [r3_kdkp], r3_dkC
+    mov word [r3_klpp], r3_lpC
+    mov word [r3_klnp], r3_lnC
+    ret
+.pg:
+    mov es, bx
+    mov si, r3_rowtab
+    mov bp, [r3_h]
+    mov dx, [r3_w]
+    mov cl, 4
+    shr dx, cl                      ; words a row
+    xor ax, ax
+.r:
+    mov di, [si]
+    inc si
+    inc si
+    mov cx, dx
+    rep stosw
+    dec bp
+    jnz .r
+    ret
+
+; r3_pbeg - a planar frame's start (before the erase): [r3_dseg] = the hidden
+; page, its own history live, the controller set for the erase
+r3_pbeg:
+    mov es, [r3_dseg]
+    mov ax, [es:RRD_HSEG]
+    mov [r3_dseg], ax
+    cmp ax, [r3_hown]
+    je .h
+    mov [r3_hown], ax
+    call r3_hswap
+.h:
+    mov word [r3_pink], 0FFFFh      ; set/reset is nobody's colour yet
+    mov word [r3_pink + 2], 0FFFFh
+    jmp r3_gcerase
+
+; r3_hswap - the live history and the parked one trade places
+r3_hswap:
+    mov si, r3_prv
+    mov di, r3_kprv
+    mov cx, 2 * R3_NSLOT
+.b:
+    mov ax, [si]
+    xchg ax, [di]
+    mov [si], ax
+    inc si
+    inc si
+    inc di
+    inc di
+    loop .b
+    mov al, [r3_ndp]
+    xchg al, [r3_kndp]
+    mov [r3_ndp], al
+    mov al, [r3_pnln]
+    xchg al, [r3_kpnln]
+    mov [r3_pnln], al
+    mov ax, [r3_dkp]
+    xchg ax, [r3_kdkp]
+    mov [r3_dkp], ax
+    mov ax, [r3_lpp]
+    xchg ax, [r3_klpp]
+    mov [r3_lpp], ax
+    mov ax, [r3_lnp]
+    xchg ax, [r3_klnp]
+    mov [r3_lnp], ax
+    ret
+
+; r3_pend - r3_dirty's, planar: no list. The controller at rest, the page
+; marked drawn for VP's present, and this frame's history becomes the page's
+; (r3_dswap: the buffers trade as COMPOSE's do)
+r3_pend:
+    call r3_gcrest
+    mov es, [rr_ctx + RRC_COMPOSE]
+    mov byte [es:RRD_DREW], 1
+    jmp r3_dswap
+
+; r3_dplotp - this frame's dust on the page: each record's pixel (the bits
+; not kept) in its colour. ES = the page; the erase left write mode 0. On a
+; VGA this is where write mode 3 begins: the raster and the lines follow.
+r3_dplotp:
+    mov dx, GC_PORT
+    cmp byte [r3_vga], 0
+    je .e0
+    mov ax, 0305h                   ; VGA: write mode 3, from here to r3_pend
+    out dx, ax
+.e0:
+    mov cl, [r3_ndc]
+    or cl, cl
+    jz .x
+    mov si, [r3_dkc]
+    mov ch, 0FFh                    ; CH = set/reset's colour (none yet)
+    cmp byte [r3_vga], 0
+    je .e
+.v:
+    mov bx, [si]                    ; BX = the byte
+    mov ax, [si + 2]                ; AL = the bits kept, AH = the colour
+    add si, R3_DKSZ
+    cmp ah, ch
+    je .v1
+    mov ch, ah
+    push ax
+    xor al, al
+    out dx, ax                      ; set/reset = the colour
+    pop ax
+.v1:
+    not al
+    mov ah, [es:bx]                 ; (the latches)
+    mov [es:bx], al
+    dec cl
+    jnz .v
+.x:
+    ret
+.e:                                 ; EGA: the bit mask a pixel
+    mov bx, [si]
+    mov ax, [si + 2]
+    add si, R3_DKSZ
+    cmp ah, ch
+    je .e1
+    mov ch, ah
+    push ax
+    xor al, al
+    out dx, ax
+    pop ax
+.e1:
+    not al
+    mov ah, al
+    mov al, 8
+    out dx, ax
+    mov al, [es:bx]
+    mov [es:bx], al
+    dec cl
+    jnz .e
+    mov ax, 0FF08h
+    out dx, ax
+    ret
+
+; r3p_patch - a face's ink: SI = the ink x 4 (the planar format's r3_inks is
+; 0: an ink is one byte, rr_ink_p16, not four). Set/reset takes its colour,
+; and both cores' r3_pink with it: the colour is the controller's, not a
+; core's code.
+r3p_patch:
+    shr si, 1
+    shr si, 1
+    mov ax, si                      ; (r3_pink holds the INK, as r3_drawobj
+    mov [r3_pink], al               ; compares it)
+    mov [r3_pink + 2], al
+    mov ah, [rr_ink_p16 + si]
+    xor al, al
+    mov dx, GC_PORT
+    out dx, ax
+    ret
+
+; -----------------------------------------------------------------------------
+; THE PLANAR ROW. R3PBODY %1: DI = the first byte's offset on the page, AH =
+; its bits KEPT, CL = bytes after the first, CH = the last byte's bits kept,
+; set/reset = the colour. %1 = 1 a VGA (write mode 3), 0 an EGA. Ends at
+; %%done; clobbers AX, CX, DI (and DX's value is kept).
+; -----------------------------------------------------------------------------
+%macro R3PBODY 1
+    or cl, cl
+    jz %%one
+ %if %1
+    not ah                          ; the mask: the bits the span takes
+    mov al, [es:di]                 ; (the latches: the bits it leaves)
+    mov [es:di], ah
+    inc di
+    mov ah, ch
+    xor ch, ch
+    dec cx
+    mov al, 0FFh
+    rep stosb                       ; the middle: 8 pixels a byte
+    not ah
+    mov al, [es:di]
+    mov [es:di], ah
+    jmp short %%done
+%%one:
+    or ah, ch                       ; one byte: keep what either end keeps
+    not ah
+    mov al, [es:di]
+    mov [es:di], ah
+ %else
+    push dx
+    mov dx, GC_PORT
+    not ah
+    mov al, 8
+    out dx, ax                      ; the bit mask: the first byte's
+    mov al, [es:di]
+    mov [es:di], al
+    mov ah, ch
+    not ah
+    xor ch, ch                      ; CX = bytes after the first
+    push di
+    add di, cx
+    mov al, 8
+    out dx, ax                      ; ...the last byte's
+    mov al, [es:di]
+    mov [es:di], al
+    pop di
+    inc di
+    dec cx
+    jz %%nm
+    mov ax, 0FF08h                  ; ...and every bit, the middle
+    out dx, ax
+    rep stosb
+%%nm:
+    pop dx
+    jmp short %%done
+%%one:
+    push dx
+    mov dx, GC_PORT
+    or ah, ch
+    not ah
+    mov al, 8
+    out dx, ax
+    mov al, [es:di]
+    mov [es:di], al
+    pop dx
+ %endif
+%%done:
+%endmacro
+
+; THE PLANAR CORES: r3_poly's contract (rr3d.asm, THE RASTER CORES) with one
+; phase - a colour has no row pattern - so r3_cvtt names the same row four
+; times. %1 = clamp x, %2 = 1 a VGA, 0 an EGA.
+%macro R3PCORE 3
+ %if %2                             ; (before the entry: in reach of a short
+%%fl:                               ; jump from the EGA's long row)
+    xor ax, ax
+    jmp short %%al
+%%fr:
+    mov cx, [r3_w]
+    jmp short %%ar
+ %endif
+%1:
+.p:
+    mov ax, si
+    mov cx, bp
+ %if %2
+    or ax, ax
+    js %%fl
+%%al:
+    cmp cx, strict word 0           ; W
+.w:
+    jg %%fr
+%%ar:
+ %endif
+    cmp ax, cx
+ %if %3
+    jge .s
+ %else
+    jl %%go
+    jmp .s
+%%go:
+ %endif
+    shl cx, 1
+    mov di, cx
+    mov cx, [r3_rt + di]            ; CL = last byte, CH = its bits kept
+    shl ax, 1
+    xchg ax, di
+    mov ah, [r3_lm + di]            ; AH = the first byte's bits kept
+    mov di, [r3_lb + di]            ; DI = the first byte
+    sub cx, di                      ; CL = bytes after the first
+    add di, bx
+    R3PBODY %3
+.s:
+    add dh, [r3_le + E_DF]
+    adc si, [r3_le + E_DI]
+    add dl, [r3_re + E_DF]
+    adc bp, [r3_re + E_DI]
+.sb:
+    add bx, byte 0                  ; STRIDE (the card's)
+    cmp bx, [r3_bend]
+ %if %3
+    jne .p
+ %else
+    je %%end                        ; (the EGA's row is too long for a short)
+    jmp .p
+%%end:
+ %endif
+    jmp r3p_segend
+%endmacro
+
+    R3PCORE r3p_vclip, 1, 1
+    R3PCORE r3p_vfree, 0, 1
+    R3PCORE r3p_eclip, 1, 0
+    R3PCORE r3p_efree, 0, 0
+
+; r3_spanp - r3_span's contract on the page: DX = the row, [AX, CX) the
+; pixels, SI = the ink x 4 (r3_inkp, with the planar r3_inks 0), clamped to
+; the view; r3_spanpl - SI -> the colour (a line's row, r3_lpat). Clobbers
+; AX, BX, CX, DX, SI, DI.
+r3_spanp:
+    shr si, 1
+    shr si, 1
+    add si, rr_ink_p16
+r3_spanpl:
+    cmp dx, [r3_h]
+    jae .x
+    or ax, ax
+    jge .1
+    xor ax, ax
+.1:
+    cmp cx, [r3_w]
+    jle .2
+    mov cx, [r3_w]
+.2:
+    cmp ax, cx
+    jge .x
+    mov bl, [si]                    ; BL = the colour
+    shl dx, 1
+    mov si, dx
+    mov dx, [r3_rowtab + si]
+    shl cx, 1
+    mov si, cx
+    mov cx, [r3_rt + si]            ; CL = last byte, CH = its bits kept
+    shl ax, 1
+    mov si, ax
+    mov ah, [r3_lm + si]            ; AH = the first byte's bits kept
+    mov di, [r3_lb + si]
+    sub cx, di
+    add di, dx
+    mov dx, GC_PORT
+    push ax
+    mov ah, bl
+    xor al, al
+    out dx, ax                      ; set/reset = the colour
+    pop ax
+    cmp byte [r3_vga], 0
+    je .e
+    R3PBODY 1
+.x:
+    ret
+.e:
+    R3PBODY 0
+    ret
+
+; r3_linep - r3_line on the page: set/reset takes the line's colour; a
+; column is the bit mask (EGA) or the mask byte (VGA) down the rows; a row is
+; r3_spanp and the rest the planar walks, both reached through r3_line (its
+; call sites patched). Then the bit mask is every bit again.
+r3_linep:
+    push ax
+    push dx
+    mov ah, [r3_lsol]
+    xor al, al
+    mov dx, GC_PORT
+    out dx, ax
+    pop dx
+    pop ax
+    cmp ax, cx
+    jne .r
+    cmp bx, dx
+    jne .v
+.r:
+    call r3_line
+    cmp byte [r3_vga], 0
+    jne .x
+    mov dx, GC_PORT
+    mov ax, 0FF08h
+    out dx, ax
+.x:
+    ret
+.v:                                 ; a column: r3_line's own rules
+    call r3_lbhv
+    cmp ax, [r3_w]
+    jae .x
+    cmp bx, dx
+    jle .v1
+    xchg bx, dx
+.v1:
+    or bx, bx
+    jge .v2
+    xor bx, bx
+.v2:
+    mov cx, [r3_h]
+    dec cx
+    cmp dx, cx
+    jle .v3
+    mov dx, cx
+.v3:
+    sub dx, bx
+    jl .x
+    inc dx
+    mov si, ax
+    mov ah, [r3_pm8 + si]           ; AH = the pixel
+    shl si, 1
+    shl bx, 1
+    mov di, [r3_rowtab + bx]
+    add di, [r3_lb + si]
+    mov cx, dx
+    mov bx, [r3_stride]
+    cmp byte [r3_vga], 0
+    je .ve
+.vl:
+    mov al, [es:di]
+    mov [es:di], ah
+    add di, bx
+    loop .vl
+    ret
+.ve:
+    mov dx, GC_PORT
+    mov al, 8
+    out dx, ax
+.vel:
+    mov al, [es:di]
+    mov [es:di], al
+    add di, bx
+    loop .vel
+    mov ax, 0FF08h
+    out dx, ax
+    ret
+
+; the planar walks: 1 bit a pixel, the plot a VGA's or an EGA's; r3_line's
+; .gen reaches them through the table r3_pgeom puts in its MOV (2bpp never)
+    R3WALKX r3_lv0, 1, 1, 1
+    R3WALKX r3_lv1, 1, -1, 1
+    R3WALKY r3_lv2, 1, 1, 1
+    R3WALKY r3_lv3, 1, -1, 1
+    R3WALKX r3_le0, 1, 1, 2
+    R3WALKX r3_le1, 1, -1, 2
+    R3WALKY r3_le2, 1, 1, 2
+    R3WALKY r3_le3, 1, -1, 2
+r3_lwalkv:  dw r3_lv0, r3_lv1, r3_lv2, r3_lv3
+r3_lwalke:  dw r3_le0, r3_le1, r3_le2, r3_le3

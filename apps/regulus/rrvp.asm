@@ -1,0 +1,858 @@
+; =============================================================================
+; os8088 - apps/regulus/rrvp.asm - REGULUS RUN, module VP (slot V, VGA and EGA)
+;
+; Mode 0Dh in sixteen colours, two display pages (docs/REGULUS-SPEC.md 8.3).
+; The door loads VP into slot V in VID's place on a VGA or an EGA that offers
+; FSXM_VGA0D; VID keeps Hercules and CGA. The verbs are slot V's:
+;
+;   PICK     mode 0Dh, the one candidate
+;   SETUP    the geometry record (RRGF_FLIP, RRG_PSTEP), the palette - a VGA's
+;            DAC holds Regulus-16, an EGA's palette registers each role's
+;            nearest of its sixteen - and the cockpit on BOTH pages: the art
+;            (four plane streams) and the labels on page 0, then page 0
+;            copied to page 1 with write mode 1
+;   PRESENT  no copy: when R3D drew into the hidden page (COMPOSE's RRD_DREW)
+;            the spine's RRSV_PAGE shows it, and the other page is hidden
+;   HUD      rrvidhud.inc's instruments, on the HIDDEN page with that page's
+;            caches: each page keeps its own (the parked set trades places
+;            with the live one when the hidden page changes, vp_hswap)
+;
+; The card-writing routines rrvidhud.inc leaves out under VID_P16 are here:
+; the art, the scanner's save and its dot, the bars (a colour a row through
+; set/reset and the bit mask), the text (a plane at a time through the map
+; mask). Every one works in write mode 0 - an EGA has nothing else - and puts
+; the graphics controller back at REST (REGULUS-SPEC 8.3) before it returns.
+;
+; A module calls no OSAPI_*: os88api.inc is here for the FSI_*, FSXM_* and
+; VID_* constants, and tools/rrbudget.py fails the build on a kernel call.
+; =============================================================================
+    cpu 8086
+%define VID_P16
+%include "os88api.inc"
+%include "rrabi.inc"
+
+    RR_MODULE RRM_VP, RRS_V
+        RR_VERB vid_init            ; 0 INIT
+        RR_VERB vid_ok              ; 1 EXIT
+        RR_VERB vid_info            ; 2 INFO
+        RR_VERB vid_ok              ; 3 SELFTEST
+        RR_VERB vp_present          ; 4 RRV_V_PRESENT
+        RR_VERB vp_hud              ; 5 RRV_V_HUD
+        RR_VERB vp_pick             ; 6 RRV_V_PICK
+        RR_VERB vp_setup            ; 7 RRV_V_SETUP
+    RR_VERBS_END
+
+%define G(x) (rr_ctx + RRC_GEOM + (x))
+VP_VER      equ 0x0100
+SEQ_PORT    equ 3C4h
+GC_PORT     equ 3CEh
+VP_STRIDE   equ 40                  ; mode 0Dh: bytes a row of a plane
+VP_ROWS     equ 200
+VP_PAGEB    equ VP_STRIDE * VP_ROWS ; a page: 8,000 bytes a plane
+VP_PSTEP    equ VP_PAGEB / 16       ; ...as paragraphs
+
+vid_init:
+    mov byte [G(RRG_MODE)], RRG_NOMODE
+    mov word [vid_ph], 0
+    push ds                         ; the kernel's glyphs, while the desktop's
+    pop es                          ; mode stands (REGULUS-SPEC 13.4): INIT
+    mov di, vid_glyph               ; runs at the door
+    RR_SVC RRSV_GLYPHS
+    mov al, 0
+    jc .ng
+    inc ax
+.ng:
+    mov [vid_glf], al
+vid_ok:
+    xor ax, ax                      ; (CF = 0)
+    retf
+
+vid_info:
+    mov ax, VP_VER
+    clc
+    retf
+
+; RRV_V_PICK - AX = the caps mask, DX = the VID_* kind, CX = the attempt:
+; mode 0Dh, once
+vp_pick:
+    or cx, cx
+    jnz .none
+    test ax, 1 << FSXM_VGA0D
+    jz .none
+    mov [vp_kind], dl
+    mov al, FSXM_VGA0D
+    xor ah, ah                      ; (CF = 0)
+    retf
+.none:
+    stc
+    retf
+
+; RRV_V_SETUP - mode 0Dh is set and the card clear; DX:SI -> the FSI_* block
+vp_setup:
+    push ds
+    pop es
+    mov di, vid_fsi
+    mov cx, FSI_SIZE / 2
+    push ds
+    mov ds, dx
+    rep movsw
+    pop ds
+    cmp byte [vid_fsi + FSI_MODE], FSXM_VGA0D
+    jne .bad
+    cmp word [vid_fsi + FSI_STRIDE], VP_STRIDE  ; (the art's rows)
+    jne .bad
+    mov si, vp_geo                  ; the record...
+    mov di, rr_ctx + RRC_GEOM
+    mov cx, RRG_SIZE / 2
+    rep movsw
+    mov ax, [vid_fsi + FSI_SEG]     ; ...and what only the kernel knows
+    mov [G(RRG_VSEG)], ax
+    mov [vp_seg0], ax
+    add ax, VP_PSTEP
+    mov [vp_seg1], ax
+    mov al, [vid_fsi + FSI_PAGES]
+    mov [G(RRG_PAGES)], al
+%ifdef RR_EGATEST                   ; (a measurement's build: a VGA run as an
+    mov byte [vp_kind], VID_EGA     ; EGA - bit mask writes, the palette
+%endif                              ; registers - REGULUS-SPEC 8.3, D6)
+    cmp byte [vp_kind], VID_VGA
+    jne .e
+    or byte [G(RRG_FLAGS)], RRGF_VGA
+.e:
+    call vp_gcrest
+    call vp_palette
+    call vp_panel
+    mov es, [rr_ctx + RRC_COMPOSE]  ; page 0 on the glass (the mode set's),
+    mov ax, [vp_seg1]               ; page 1 hidden: R3D's first frame
+    mov [es:RRD_HSEG], ax
+    mov [vp_hseg], ax
+    mov byte [es:RRD_DREW], 0
+    mov byte [vp_hid], 1
+    clc
+    retf
+.bad:
+    stc
+    retf
+
+; the geometry record (REGULUS-SPEC 8.1): db mode, fmt, flags, gen / dw vseg
+; (the kernel's), sw, sh, sstride, vx, vy, vw, vh, vstride (the card's), fx,
+; fy, vxb / db banks, pages (the kernel's) / dw pstep
+vp_geo:
+    db FSXM_VGA0D, RRF_PLANAR16, RRGF_FLIP, 0
+    dw 0, 320, VP_ROWS, VP_STRIDE
+    dw 32, 8, 256, 128, VP_STRIDE, 256, 213, 4
+    db 1, 0
+    dw VP_PSTEP
+%if ($ - vp_geo) != RRG_SIZE
+ %error "vp_geo is one RRG_SIZE record"
+%endif
+
+; vp_palette - a VGA: the attribute controller's sixteen to 0..15 and the
+; DAC's first sixteen to Regulus-16; an EGA: the sixteen to each role's
+; nearest (tools/rrtables.py EGA_PALREG). SPEC.md 53.7: the bracket may.
+vp_palette:
+    mov dx, 3DAh                    ; the attribute flip-flop to its index
+    in al, dx
+    mov dx, 3C0h
+    xor bx, bx
+.a:
+    mov al, bl
+    out dx, al
+    cmp byte [vp_kind], VID_VGA
+    je .v
+    mov al, [rr_pal_ega + bx]
+.v:
+    out dx, al
+    inc bx
+    cmp bx, 16
+    jb .a
+    mov al, 20h                     ; the screen on again
+    out dx, al
+    cmp byte [vp_kind], VID_VGA
+    jne .x
+    mov dx, 3C8h
+    xor al, al
+    out dx, al
+    inc dx
+    mov si, rr_pal_dac
+    mov cx, 16 * 3
+.d:
+    lodsb
+    out dx, al
+    loop .d
+.x:
+    ret
+
+; vp_gcrest - the graphics controller and the map mask at REST: write mode 0,
+; read mode 0 on plane 0, set/reset off, every bit, every plane. Clobbers AX, DX.
+vp_gcrest:
+    mov dx, GC_PORT
+    mov ax, 0005h
+    out dx, ax
+    mov ax, 0001h
+    out dx, ax
+    mov ax, 0FF08h
+    out dx, ax
+    mov ax, 0004h
+    out dx, ax
+    mov dx, SEQ_PORT
+    mov ax, 0F02h
+    out dx, ax
+    ret
+
+; vp_plane - BL = a plane: the map mask and the read map on it. Clobbers AX,
+; CX, DX.
+vp_plane:
+    mov dx, SEQ_PORT
+    mov cl, bl
+    mov ah, 1
+    shl ah, cl
+    mov al, 2
+    out dx, ax
+    mov dx, GC_PORT
+    mov ah, bl
+    mov al, 4
+    out dx, ax
+    ret
+
+; vp_panel - the cockpit on both pages, every cache true of both
+vp_panel:
+    mov word [vid_ph], rp_p16
+    mov byte [vid_pps], 3
+    mov byte [vid_bpp], 1           ; (a bit a pixel, for rrvidhud's masks)
+    mov ax, [rp_p16 + RPH_SBW]
+    mov [vid_sbw], ax
+    mul word [rp_p16 + RPH_SBH]
+    mov [vp_sbp], ax                ; a plane of the scanner's save
+    mov ax, [vp_seg0]
+    mov [vp_dseg], ax
+    call vp_art                     ; page 0: the art...
+    call vid_labels                 ; ...the labels
+    call vp_copy                    ; ...and all of it to page 1
+    call vid_scansave
+    call vid_hreset
+    push ds
+    pop es
+    mov si, vid_ic                  ; the other page's caches: the same
+    mov di, vid_ic2
+    mov cx, RP_MAXINST * RP_CACHE / 2
+    rep movsw
+    mov word [vid_icb], vid_ic
+    mov word [vp_kicb], vid_ic2
+    mov word [vp_kicp], vid_ic2
+    mov ax, [vid_ib]
+    mov [vp_kisp], ax
+    xor al, al
+    mov [vp_krr], al
+    mov [vp_kclean], al
+    mov byte [vp_hown], 1           ; the live set is page 1's (hidden first)
+    ret
+
+; vp_art - the four plane streams onto page 0 (tools/rrpanel.py: LIT, FILL,
+; SKIP, UP, ROW; no op crosses a row's end), each through its own map mask
+; and read map, so UP and ROW read the plane they write
+vp_art:
+    mov es, [vp_seg0]
+    mov si, [rp_p16 + RPH_ART]
+    xor bx, bx
+.pl:
+    push bx
+    call vp_plane
+    call vp_art1
+    pop bx
+    inc bx
+    cmp bx, 4
+    jb .pl
+    jmp vp_gcrest
+
+vp_art1:
+    xor di, di                      ; DI = the row's first byte
+    mov [vid_y], di
+.row:
+    mov word [vid_x], 0
+.op:
+    lodsb
+    mov cl, al
+    and cx, 63
+    inc cx
+    mov [vid_cnt], cx
+    push di
+    add di, [vid_x]
+    test al, 80h
+    jnz .su
+    test al, 40h
+    jnz .fill
+    rep movsb                       ; LIT
+    jmp short .nx
+.fill:
+    lodsb                           ; FILL
+    rep stosb
+    jmp short .nx
+.su:
+    test al, 40h
+    jz .nx                          ; SKIP
+    cmp al, 0FFh
+    jne .up
+    mov word [vid_cnt], VP_STRIDE   ; ROW: the whole row (x is 0)
+.up:
+    lodsb                           ; UP: AL = rows up
+    push si
+    xor ah, ah
+    mov dx, VP_STRIDE
+    mul dx
+    mov si, di
+    sub si, ax
+    mov cx, [vid_cnt]
+    push ds
+    push es
+    pop ds
+    rep movsb
+    pop ds
+    pop si
+.nx:
+    pop di
+    mov ax, [vid_cnt]
+    add ax, [vid_x]
+    mov [vid_x], ax
+    cmp ax, VP_STRIDE
+    jb .op
+    add di, VP_STRIDE
+    inc word [vid_y]
+    cmp word [vid_y], VP_ROWS
+    jb .row
+    ret
+
+; vp_copy - page 0 to page 1, all four planes a byte at a time: write mode 1
+; stores the latches the read just loaded
+vp_copy:
+    mov dx, GC_PORT
+    mov ax, 0105h
+    out dx, ax
+    push ds
+    mov ax, [vp_seg0]
+    mov ds, ax
+    mov es, ax
+    xor si, si
+    mov di, VP_PAGEB
+    mov cx, VP_PAGEB
+    rep movsb
+    pop ds
+    jmp vp_gcrest
+
+; vid_lineoff - AX = a screen row -> AX = its first byte. Clobbers DX.
+vid_lineoff:
+    mov dx, VP_STRIDE
+    mul dx
+    ret
+
+; vid_scansave - the scanner's box, page 0 -> vid_scan, plane by plane
+vid_scansave:
+    mov si, [vid_ph]
+    mov ax, [si + RPH_SBY]
+    mov dx, [si + RPH_SBX]
+    mov cl, [vid_pps]
+    shl dx, cl
+    push si
+    call vid_cardxy
+    pop si
+    mov [vp_sbo], di
+    push ds
+    pop es
+    mov di, vid_scan
+    xor bx, bx
+.pl:
+    push bx
+    call vp_plane
+    pop bx
+    mov si, [vid_ph]
+    mov bp, [si + RPH_SBH]
+    mov dx, [si + RPH_SBW]
+    mov si, [vp_sbo]
+    mov ax, [vp_seg0]
+    push ds
+    mov ds, ax
+.row:
+    push si
+    mov cx, dx
+    rep movsb                       ; card (DS) -> ours (ES)
+    pop si
+    add si, VP_STRIDE
+    dec bp
+    jnz .row
+    pop ds
+    inc bx
+    cmp bx, 4
+    jb .pl
+    jmp vp_gcrest
+
+; -----------------------------------------------------------------------------
+; RRV_V_PRESENT - the hidden page R3D drew, onto the glass
+; -----------------------------------------------------------------------------
+vp_present:
+    cmp byte [G(RRG_MODE)], RRG_NOMODE
+    je .x
+    mov es, [rr_ctx + RRC_COMPOSE]
+    cmp byte [es:RRD_DREW], 0
+    je .x                           ; nothing new: the glass stays as it is
+    mov al, [vp_hid]
+    RR_SVC RRSV_PAGE                ; (waits for the retrace that latches it)
+    jc .x
+    mov byte [es:RRD_DREW], 0
+    xor byte [vp_hid], 1
+    mov ax, [vp_seg0]
+    cmp byte [vp_hid], 0
+    je .p
+    mov ax, [vp_seg1]
+.p:
+    mov [es:RRD_HSEG], ax
+    mov [vp_hseg], ax
+.x:
+    clc
+    retf
+
+; -----------------------------------------------------------------------------
+; RRV_V_HUD - rrvidhud.inc's pass, on the hidden page with its own caches
+; -----------------------------------------------------------------------------
+vp_hud:
+    cmp word [vid_ph], 0
+    je .out
+    mov ax, [vp_hseg]
+    mov [vp_dseg], ax
+    mov al, [vp_hid]
+    cmp al, [vp_hown]
+    je .go
+    mov [vp_hown], al
+    call vp_hswap
+.go:
+    jmp vid_hud
+.out:
+    clc
+    retf
+
+; vp_hswap - the live page's HUD state and the parked page's trade places
+vp_hswap:
+    mov al, [vid_rr]
+    xchg al, [vp_krr]
+    mov [vid_rr], al
+    mov al, [vid_clean]
+    xchg al, [vp_kclean]
+    mov [vid_clean], al
+    mov ax, [vid_isp]
+    xchg ax, [vp_kisp]
+    mov [vid_isp], ax
+    mov ax, [vid_icp]
+    xchg ax, [vp_kicp]
+    mov [vid_icp], ax
+    mov ax, [vid_icb]
+    xchg ax, [vp_kicb]
+    mov [vid_icb], ax
+    ret
+
+; -----------------------------------------------------------------------------
+; the card-writing routines rrvidhud.inc expects (its VID_P16 holes)
+; -----------------------------------------------------------------------------
+
+; vid_hbar - SI -> the record, pixels [vid_a, vid_b) from the bar's start,
+; BX -> the pattern (a role by row & 3). Every row of the bar.
+vid_hbar:
+    mov [vid_pp], bx
+    mov ax, [si + RPI_X]
+    mov dx, ax
+    add ax, [vid_a]
+    add dx, [vid_b]
+    mov [vp_x0], ax
+    mov [vp_x1], dx
+    mov ax, [si + RPI_Y]
+    mov [vid_r], ax
+    mov al, [si + RPI_AUX]
+    xor ah, ah
+    mov [vid_h2], ax
+    jmp short vp_bars
+
+; vid_vbar - SI -> the record, rows [vid_a, vid_b) from the gauge's top,
+; BX -> the pattern. A gauge here is RPI_AUX PIXELS wide (rrpanel.py
+; vbar_bytes), a span a row like a bar's.
+vid_vbar:
+    mov [vid_pp], bx
+    mov ax, [si + RPI_X]
+    mov [vp_x0], ax
+    mov dl, [si + RPI_AUX]
+    xor dh, dh
+    add ax, dx
+    mov [vp_x1], ax
+    mov ax, [si + RPI_Y]
+    add ax, [vid_a]
+    mov [vid_r], ax
+    mov ax, [vid_b]
+    sub ax, [vid_a]
+    mov [vid_h2], ax
+; vp_bars - rows [vid_r, + vid_h2) of pixels [vp_x0, vp_x1): each row the
+; colour its pattern names, through set/reset and the bit mask (write mode 0)
+vp_bars:
+    mov cx, [vp_x0]                 ; the end bytes' masks, the bytes
+    and cl, 7
+    mov al, 0FFh
+    shr al, cl
+    mov [vid_lm], al
+    mov cx, [vp_x1]
+    dec cx
+    and cl, 7
+    mov al, 0FFh
+    xor cl, 7
+    shl al, cl
+    mov [vid_rm], al
+    mov ax, [vp_x0]
+    mov cl, 3
+    shr ax, cl
+    mov [vp_b0], ax
+    mov dx, [vp_x1]
+    dec dx
+    shr dx, cl
+    sub dx, ax
+    mov [vid_nb], dx                ; bytes after the first
+    jnz .two
+    mov al, [vid_lm]
+    and al, [vid_rm]                ; one byte: both ends in it
+    mov [vid_lm], al
+.two:
+    mov es, [vp_dseg]
+    mov dx, GC_PORT
+    mov ax, 0F01h                   ; set/reset on every plane
+    out dx, ax
+.row:
+    mov ax, [vid_r]
+    call vid_lineoff
+    add ax, [vp_b0]
+    mov di, ax
+    mov bx, [vid_r]
+    and bx, 3
+    add bx, [vid_pp]
+    mov ah, [bx]                    ; this row's colour
+    xor al, al
+    mov dx, GC_PORT
+    out dx, ax
+    mov ah, [vid_lm]
+    mov al, 8
+    out dx, ax                      ; the bit mask: the first byte
+    mov al, [es:di]                 ; (the latches)
+    mov [es:di], al
+    mov cx, [vid_nb]
+    jcxz .nx
+    inc di
+    dec cx
+    jz .last
+    mov ax, 0FF08h                  ; the middle: every bit
+    out dx, ax
+    rep stosb
+.last:
+    mov ah, [vid_rm]
+    mov al, 8
+    out dx, ax
+    mov al, [es:di]
+    mov [es:di], al
+.nx:
+    inc word [vid_r]
+    dec word [vid_h2]
+    jnz .row
+    jmp vp_gcrest
+
+; vid_combo - AL = a colour combination: its fg and bg roles as, per plane,
+; the bits that differ (vp_tx) and the bg's (vp_tb), so a glyph row's plane
+; byte is (glyph AND tx) XOR tb. Keeps SI.
+vid_combo:
+    push si
+    mov si, [vid_ph]
+    mov si, [si + RPH_CMB]
+    xor ah, ah
+    shl ax, 1
+    add si, ax
+    mov ax, [si]                    ; AL = fg, AH = bg
+    mov dx, ax
+    xor bx, bx
+.p:
+    mov al, dl
+    xor al, dh
+    shr al, 1                       ; CF = (fg ^ bg) bit p
+    sbb al, al
+    mov [vp_tx + bx], al
+    mov al, dh
+    shr al, 1
+    sbb al, al
+    mov [vp_tb + bx], al
+    shr dl, 1
+    shr dh, 1
+    inc bx
+    cmp bx, 4
+    jb .p
+    pop si
+    ret
+
+; vid_text - SI -> the new characters, BX -> the ones on the card (updated),
+; DI = the first cell's top row, [vid_tn] cells: only the cells that changed,
+; each a plane at a time down its eight rows. CF=1 = something changed.
+vid_text:
+    mov cx, [vid_tn]
+    mov byte [vid_tch], 0
+    mov es, [vp_dseg]
+.c:
+    lodsb
+    cmp al, [bx]
+    je .same
+    mov [bx], al
+    mov byte [vid_tch], 1
+    cmp byte [vid_glf], 0
+    je .same                        ; no glyphs: the cache moves, no ink
+    push cx
+    push si
+    push bx
+    push di
+    cmp al, 'a'
+    jb .u
+    cmp al, 'z'
+    ja .u
+    sub al, 32
+.u:
+    sub al, RR_GLYPH_FIRST
+    cmp al, RR_GLYPH_LAST - RR_GLYPH_FIRST
+    jbe .g
+    mov al, '?' - RR_GLYPH_FIRST
+.g:
+    xor ah, ah
+    mov cl, 3
+    shl ax, cl
+    add ax, vid_glyph
+    mov si, ax                      ; SI -> the glyph
+    xor bx, bx
+.pl:
+    push bx
+    call vp_plane
+    pop bx
+    mov ah, [vp_tx + bx]
+    mov dl, [vp_tb + bx]
+    push si
+    push di
+    mov cx, 8
+.r:
+    lodsb
+    and al, ah
+    xor al, dl
+    mov [es:di], al
+    add di, VP_STRIDE
+    loop .r
+    pop di
+    pop si
+    inc bx
+    cmp bx, 4
+    jb .pl
+    call vp_gcrest
+    pop di
+    pop bx
+    pop si
+    pop cx
+.same:
+    inc bx
+    inc di
+    dec cx
+    jz .end
+    jmp .c
+.end:
+    cmp byte [vid_tch], 1           ; CF = something changed
+    cmc
+    ret
+
+; vid_dbox - AX = a box's top row, CL = its rows, DX = its first card column:
+; two columns of the saved background with the NEW dot laid over them, a
+; plane at a time, one word write a row
+vid_dbox:
+    push cx
+    mov bx, ax
+    sub bx, [vid_ndy]
+    shl bx, 1                       ; BX = 2 x the row in the new dot (or not)
+    mov cl, 0                       ; how our columns meet the dot's (rrvidhud)
+    mov si, dx
+    sub si, [vid_ndc]
+    jz .m
+    inc cx
+    cmp si, 1
+    je .m
+    inc cx
+    cmp si, -1
+    je .m
+    inc cx
+.m:
+    mov [vid_bmode], cl
+    mov si, [vid_ph]
+    push dx
+    push ax
+    sub ax, [si + RPH_SBY]
+    mul word [vid_sbw]
+    pop cx                          ; CX = the top row
+    pop dx
+    add ax, dx
+    sub ax, [si + RPH_SBX]
+    add ax, vid_scan
+    mov [vp_dbs], ax                ; plane 0's saved background
+    mov ax, cx
+    mov cl, [vid_pps]
+    shl dx, cl
+    push bx
+    call vid_cardxy
+    pop bx
+    mov [vp_dbd], di
+    mov [vp_dbb], bx
+    pop ax
+    xor ah, ah
+    mov [vp_dbr], ax                ; rows
+    mov es, [vp_dseg]
+    mov byte [vp_pl], 0
+.pl:
+    mov bl, [vp_pl]
+    call vp_plane
+    mov cl, [vp_pl]
+    mov al, [vid_ndk]               ; the dot's colour on this plane: all or none
+    shr al, cl
+    shr al, 1
+    sbb al, al
+    mov [vp_dcb], al
+    mov si, [vp_dbs]
+    mov di, [vp_dbd]
+    mov bx, [vp_dbb]
+    mov bp, [vp_dbr]
+.row:
+    mov ax, [si]                    ; the background's two bytes
+    cmp bx, [vid_ndh2]
+    jae .put                        ; not a row of the new dot
+    mov dx, [vid_ndm + bx]          ; DL = the dot's first column, DH = second
+    mov cl, [vid_bmode]
+    or cl, cl
+    jz .both
+    dec cl
+    jz .s1
+    dec cl
+    jnz .put
+    mov dh, dl                      ; our second column is its first
+    xor dl, dl
+    jmp short .both
+.s1:
+    mov dl, dh                      ; our first column is its second
+    xor dh, dh
+.both:
+    mov cl, [vp_dcb]
+    mov ch, cl
+    and cx, dx
+    not dx
+    and ax, dx
+    or ax, cx
+.put:
+    mov [es:di], ax
+    add si, [vid_sbw]
+    add di, VP_STRIDE
+    inc bx
+    inc bx
+    dec bp
+    jnz .row
+    mov ax, [vp_sbp]
+    add [vp_dbs], ax
+    inc byte [vp_pl]
+    cmp byte [vp_pl], 4
+    jb .pl
+    jmp vp_gcrest
+
+%include "rrvidhud.inc"
+%include "rrpal.inc"
+
+; --- bss ---------------------------------------------------------------------
+%assign VB 0
+%macro VVAR 2
+%1 equ rr_image_end + VB
+ %assign VB VB + (%2)
+%endmacro
+VVAR vid_fsi, FSI_SIZE          ; the kernel's FSI_* block
+VVAR vp_kind, 1                 ; VID_VGA or VID_EGA (PICK)
+VVAR vp_hid, 1                  ; the hidden page: 0, 1
+VVAR vp_hown, 1                 ; the page the live HUD state is
+VVAR vp_pl, 1
+VVAR vp_seg0, 2                 ; the two pages' segments
+VVAR vp_seg1, 2
+VVAR vp_hseg, 2                 ; the hidden one's
+VVAR vp_dseg, 2                 ; the one a draw writes
+VVAR vp_x0, 2
+VVAR vp_x1, 2
+VVAR vp_b0, 2
+VVAR vp_sbo, 2                  ; the scanner's box on the card
+VVAR vp_sbp, 2                  ; ...a plane of it, saved
+VVAR vp_dbs, 2                  ; vid_dbox's
+VVAR vp_dbd, 2
+VVAR vp_dbb, 2
+VVAR vp_dbr, 2
+VVAR vp_dcb, 1
+VVAR vp_tx, 4                   ; a combination's planes (vid_combo)
+VVAR vp_tb, 4
+VVAR vp_krr, 1                  ; THE PARKED PAGE's HUD state (vp_hswap)
+VVAR vp_kclean, 1
+VVAR vp_kisp, 2
+VVAR vp_kicp, 2
+VVAR vp_kicb, 2
+VVAR vid_icb, 2                 ; the live page's caches
+VVAR vid_ph, 2                  ; the panel's header (rrpanel.inc), 0 = none
+VVAR vid_pps, 1                 ; pixels a byte as a shift
+VVAR vid_bpp, 1                 ; bits a pixel (1: the masks' arithmetic)
+VVAR vid_glf, 1                 ; the glyphs came
+VVAR vid_sbw, 2                 ; the scanner's save box, bytes a row
+VVAR vid_y, 2
+VVAR vid_x, 2
+VVAR vid_cnt, 2
+VVAR vid_lx, 2
+VVAR vid_ly, 2
+VVAR vid_tn, 2                  ; a field's cells
+VVAR vid_tch, 1                 ; a field: a cell changed
+VVAR vid_r, 2
+VVAR vid_rr, 1                  ; the round robin: the next to look at first
+VVAR vid_fon, 1
+VVAR vid_clean, 1               ; instruments checked since the copy moved
+VVAR vid_ni, 1
+VVAR vid_left, 1
+VVAR vid_ii, 1                  ; the one being looked at (a probe reads it)
+VVAR vid_ib, 2                  ; the first record
+VVAR vid_isp, 2                 ; the round robin's record...
+VVAR vid_icp, 2                 ; ...and its cache
+VVAR vid_msg, 1                 ; the message's number (vid_derive)
+VVAR vid_tgt, 1                 ; there is a target
+VVAR vid_fps, 2                 ; frames a second x 10, the last window
+VVAR vid_fpsd, 2                ; ...as the last pass saw it
+VVAR vid_ft0, 2
+VVAR vid_ff0, 2
+VVAR vid_a, 2
+VVAR vid_b, 2
+VVAR vid_nb, 2
+VVAR vid_row0, 2
+VVAR vid_p0, 2
+VVAR vid_h2, 2
+VVAR vid_pp, 2
+VVAR vid_lm, 1
+VVAR vid_rm, 1
+VVAR vid_spr, 2                 ; the scanner: the new dot's sprite...
+VVAR vid_sty, 2
+VVAR vid_ddx, 2
+VVAR vid_ddy, 2
+VVAR vid_tmp, 2
+VVAR vid_od, 2                  ; ...the old dot...
+VVAR vid_od2, 2
+VVAR vid_npx, 2                 ; ...and the new one, ready to lay
+VVAR vid_ndy, 2
+VVAR vid_ndh, 2
+VVAR vid_ndc, 2
+VVAR vid_ndk, 1
+VVAR vid_bmode, 1
+VVAR vid_ndh2, 2
+VVAR vid_ndm, 10                ; 5 rows x (column 0, column 1) masks
+VVAR vid_dg, 4
+VVAR vid_iv, RRSI_SIZE + RRSI_NOTESZ ; SCENE's INSTRUMENT block and NOTE
+VVAR vid_tb, RP_TEXTMAX         ; a field's new characters
+VVAR vid_tz, RP_TEXTMAX         ; a label's (zero) cache
+VVAR vid_ic, RP_MAXINST * RP_CACHE  ; the instruments' caches: a page's...
+VVAR vid_ic2, RP_MAXINST * RP_CACHE ; ...and the other's
+VVAR vid_glyph, RR_GLYPH_BYTES  ; the kernel's 8x8 glyphs, 32..95
+VVAR vid_scan, 1600             ; the scanner's background, four planes
+                                ; (rrpanel.py SCAN_SAVE_P16)
+    RR_MODULE_END VB

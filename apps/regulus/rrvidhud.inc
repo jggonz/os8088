@@ -26,8 +26,12 @@
 ;   dot's box and then the new one's (bytes both boxes share get the same
 ;   value twice, which nothing can see).
 ;
-; Hercules and CGA only. The planar stub draws no cockpit (its art is
-; generated for later: build/rrgen/rrpanel_p16.bin).
+; Assembled into VID (Hercules, CGA) and into VP (mode 0Dh, rrvp.asm, with
+; VID_P16 defined): the instruments' LOGIC is this file's for both - the
+; keys, the round robin, the formats - and the few routines that put bytes
+; on the card are VID's below and VP's in rrvp.asm (%ifndef VID_P16). VP's
+; HUD keeps a cache set a display page (REGULUS-SPEC 8.3): vid_icb is the
+; live set's base, and a change of the block makes the parked set stale too.
 ; =============================================================================
 %include "rrpanel.inc"
 
@@ -65,6 +69,7 @@ RPC_TEXT    equ 10                  ;   the characters on the card (a field)
 %%k:
 %endmacro
 
+%ifndef VID_P16                     ; (VP, rrvp.asm, draws its own)
 ; -----------------------------------------------------------------------------
 ; vid_panel - the mode is set and the geometry filled: this format's cockpit.
 ; CF=1 = no panel here (the caller draws the plain frame).
@@ -183,6 +188,8 @@ vid_art:
     jb .row
     ret
 
+%endif
+
 ; vid_labels - the static text: (dw x, dw y, db combo, db len, chars)...
 vid_labels:
     mov si, [vid_ph]
@@ -219,6 +226,7 @@ vid_labels:
 .x:
     ret
 
+%ifndef VID_P16                     ; (VP, rrvp.asm, draws its own)
 ; vid_scansave - the scanner's box, card -> vid_scan, before any dot
 vid_scansave:
     mov si, [vid_ph]
@@ -254,6 +262,8 @@ vid_scansave:
     jnz .row
     pop ds
     ret
+
+%endif
 
 ; vid_hreset - every cache to what the art shows
 vid_hreset:
@@ -368,6 +378,9 @@ vid_hud:
     pop ds
 .new:
     mov byte [vid_clean], 0
+%ifdef VID_P16
+    mov byte [vp_kclean], 0         ; (the other page's caches are behind too)
+%endif
     mov ax, [vid_fps]
     mov [vid_fpsd], ax
     call vid_derive
@@ -390,7 +403,11 @@ vid_hud:
     jb .w
     xor al, al
     mov si, [vid_ib]
+%ifdef VID_P16
+    mov bx, [vid_icb]               ; (this page's caches)
+%else
     mov bx, vid_ic
+%endif
 .w:
     mov [vid_rr], al
     mov [vid_isp], si
@@ -546,6 +563,7 @@ vid_kbar:
     clc
     ret
 
+%ifndef VID_P16                     ; (VP, rrvp.asm, draws its own)
 ; vid_hbar - SI -> the record, pixels [vid_a, vid_b) from the bar's start,
 ; BX -> the pattern (4 bytes by row & 3). Every row of the bar; the end bytes
 ; are masked, so the pixels either side are kept.
@@ -654,6 +672,8 @@ vid_vbar:
     dec word [vid_h2]
     jnz .row
     ret
+
+%endif
 
 ; --- a field of text ---------------------------------------------------------
 ; Its key is the value in the units it shows, so a range that moves a metre
@@ -826,6 +846,7 @@ vid_3dig:
     mov [vid_dg + 1], ax
     ret
 
+%ifndef VID_P16                     ; (VP, rrvp.asm, draws its own)
 ; vid_combo - AL = a colour combination of this panel: Hercules' XOR byte
 ; (vid_hx), or the CGA nibble -> byte table (vid_ct). Keeps SI.
 vid_combo:
@@ -848,6 +869,8 @@ vid_combo:
     pop si
     ret
 
+%endif
+
 ; vid_cardxy - AX = a row, DX = a pixel x -> DI = the card offset of the byte
 ; holding it. Clobbers AX, BX, CX, DX.
 vid_cardxy:
@@ -860,6 +883,7 @@ vid_cardxy:
     mov di, ax
     ret
 
+%ifndef VID_P16                     ; (VP, rrvp.asm, draws its own)
 ; vid_text - SI -> the new characters, BX -> the ones on the card (updated),
 ; DI = the card offset of the first cell's top row, [vid_tn] cells, the
 ; combination set (vid_combo). Draws ONLY the cells that changed, a cell at a
@@ -944,6 +968,8 @@ vid_text:
     cmp byte [vid_tch], 1           ; CF = something changed
     cmc
     ret
+
+%endif
 
 ; --- the scanner -------------------------------------------------------------
 ; The enemy's direction from the nose, Elite's way: the dot sits at (x, y) of
@@ -1131,6 +1157,7 @@ vid_dmask:
     jnz .l
     ret
 
+%ifndef VID_P16                     ; (VP, rrvp.asm, draws its own)
 ; vid_dbox - AX = a box's top row, CL = its rows, DX = its first card column:
 ; two columns of the saved background with the NEW dot laid over them, one
 ; word write a row
@@ -1207,6 +1234,8 @@ vid_dbox:
     dec bp
     jnz .row
     ret
+
+%endif
 
 ; --- the words the fields are made of ---------------------------------------
 vid_c10:    dw 10

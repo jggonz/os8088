@@ -19,11 +19,13 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 1           ; the spine refuses a module built with another
+RR_ABI          equ 2           ; the spine refuses a module built with another
+                                ; (2: the planar present - RRG_PSTEP, RRSV_PAGE,
+                                ; the COMPOSE page header, white at colour 15)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
-RRM_VID         equ 1           ; slot V   video: mode, present, panel
+RRM_VID         equ 1           ; slot V   video: mode, present, panel (Hercules, CGA)
 RRM_FLT         equ 2           ; slot W1  flight and combat simulation
 RRM_R3D         equ 3           ; slot W2  the space renderer
 RRM_SHL         equ 4           ; slot M1  title, menus, Skirmish setup
@@ -36,6 +38,9 @@ RRM_STN         equ 10          ; slot M1  (Phase 4)
 RRM_OUT         equ 11          ; slot M1  (Phase 4)
 RRM_MIS         equ 12          ; slot M1  (Phase 5)
 RRM_TX1         equ 0x71        ; slot X1  Wave 0's throwaway load/unload stub
+RRM_VP          equ 13          ; slot V   video on a VGA or an EGA: mode 0Dh in
+                                ;          16 colours, two pages (REGULUS-SPEC 8.3).
+                                ;          The door loads it IN PLACE OF RRM_VID
 
 ; --- slots: where a module is loaded, one occupant each ----------------------
 ; A slot is a fixed region of the launch claim (an OP_ZERO part of the spine's
@@ -258,18 +263,30 @@ RRG_FY          equ 24          ; dw ...and in y: FY/FX is the pixel aspect
 RRG_VXB         equ 26          ; dw VX in card bytes from the row's start
 RRG_BANKS       equ 28          ; db interleaved banks of the card (1 linear)
 RRG_PAGES       equ 29          ; db display pages the kernel reported
-RRG_RSVD        equ 30          ; dw 0
+RRG_PSTEP       equ 30          ; dw paragraphs from one display page to the next
+                                ;    when the mode presents by flipping (RRGF_FLIP):
+                                ;    whatever draws on the card OUTSIDE the view
+                                ;    draws at RRG_VSEG and at RRG_VSEG + this; 0 =
+                                ;    one page
 RRG_SIZE        equ 32
 
 RRG_NOMODE      equ 0xFF
 RRF_1BPP        equ 1           ; 8 pixels a byte, bit 7 leftmost (Hercules)
 RRF_2BPP        equ 2           ; 4 pixels a byte, bits 7-6 leftmost (CGA)
-RRF_PLANAR16    equ 4           ; 8 pixels a byte, 4 planes (mode 0Dh). WAVE 0:
-                                ; COMPOSE holds a 1bpp MASK that VID writes to
-                                ; all four planes; the planar core draws to
-                                ; the card's hidden page instead (K3a) and
-                                ; this value then means "no COMPOSE pixels"
-RRGF_FLIP       equ 1           ; presents by page flip (never set in Wave 0)
+RRF_PLANAR16    equ 4           ; 8 pixels a byte, 4 planes (mode 0Dh): NO
+                                ; COMPOSE pixels. R3D draws straight into the
+                                ; hidden page (RRD_HSEG), VP flips to it
+                                ; (REGULUS-SPEC 8.3). RRG_VSTRIDE is the CARD's
+                                ; stride and RRG_VXB the view's byte in a row
+RRGF_FLIP       equ 1           ; presents by page flip (VP's mode 0Dh)
+RRGF_VGA        equ 2           ; the card has write mode 3 and a DAC (a VGA;
+                                ; clear on an EGA: bit mask writes, palette regs)
+
+; THE PLANAR GRAPHICS CONTROLLER'S RESTING STATE (REGULUS-SPEC 8.3): between
+; verbs, write mode 0, read mode 0, set/reset disabled, the bit mask FFh and
+; the map mask 0Fh - so a plain byte written to the card is that byte on all
+; four planes (colour 15, white, where a bit is set). A verb that changes it
+; puts it back before it returns.
 
 ; --- COMPOSE: the dirty list, then the pixels --------------------------------
 ; The renderer REWRITES the list every frame (it is not appended to across
@@ -282,11 +299,15 @@ RRD_MAXRECT     equ 22          ; R3D: 3 slots x (this frame's, last frame's)
 RRD_DUST        equ RRD_RECT + RRD_MAXRECT * 4      ; RRD_MAXDUST x (db xb, db y)
 RRD_MAXDUST     equ 80          ; R3D: 32 dust this frame + 32 last
 RRD_NLRECT      equ 250         ; db rectangles in RRD_LRECT, 0..RRD_MAXLRECT
+RRD_HSEG        equ 252         ; RRF_PLANAR16 only (no list, no pixels): dw the
+                                ; segment of the HIDDEN page, VP's to write - R3D
+                                ; draws there; and db R3D drew into it this frame
+RRD_DREW        equ 254         ; (VP flips to it at PRESENT only then)
 RR_COMP_PIX     equ 256         ; view row y starts at RR_COMP_PIX + y * RRG_VSTRIDE
 RRD_LRECT       equ 0x3800      ; RRD_MAXLRECT x (db xb, db y, db wb, db h): the
 RRD_MAXLRECT    equ 128         ; lines' pieces, AFTER the pixels (R3D refuses a
                                 ; view whose pixels reach it)
-%if RRD_DUST + RRD_MAXDUST * 2 > RRD_NLRECT || RRD_NLRECT >= RR_COMP_PIX
+%if RRD_DUST + RRD_MAXDUST * 2 > RRD_NLRECT || RRD_DREW >= RR_COMP_PIX || RRD_HSEG <= RRD_NLRECT
  %error "rrabi: the dirty list runs into COMPOSE's pixels"
 %endif
 %if RRD_LRECT + RRD_MAXLRECT * 4 > RR_COMPOSE_KB * 1024
@@ -350,7 +371,9 @@ RRSV_KEY        equ 15          ; -> AX = the key the frame took from the BIOS
                                 ;   Only in a mode with RRMF_KEYS (and M1 home)
 RRSV_SETINP     equ 16          ; BX = the input word every later TICK stage of
                                 ;   this tick receives (a recording's, played)
-RRSV_COUNT      equ 17
+RRSV_PAGE       equ 17          ; AL = a display page: OSAPI_FSX_PAGE (it waits
+                                ;   for the retrace that latches it). CF=1 refused
+RRSV_COUNT      equ 18
 RRSV_DEFER      equ 0FFFFh      ; RRSV_FWRITE's CF=0 AX: inside a real-mode
                                 ;   bracket on kern_mega - written at its exit
 RRSNI_TONE       equ 1           ; RRSV_SNDINFO: the speaker's tone service

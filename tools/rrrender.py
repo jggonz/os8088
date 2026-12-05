@@ -41,7 +41,8 @@ Output (Frame)
     buf     the compose buffer: 1bpp (MSB = leftmost pixel) or 2bpp (pixel 0 in
             bits 7-6, CGA palette 1), stride = geometry["stride"]; for planar16
             a LOGICAL buffer, 4 bits a pixel, high nibble = the even pixel,
-            stride w/2
+            stride w/2; planes(fr) is what R3D leaves on the card (the
+            hidden page's view, REGULUS-SPEC 8.3), byte for byte
     spans   [(row, x0, x1, colour_or_ink)] every span written, in order
     dirty   [(xbyte0, row0, xbyte1, row1)] byte-aligned rectangles, exclusive
             ends: the backdrop's and the objects' (dirty_list, at most 6);
@@ -191,6 +192,28 @@ class Frame:
             self.spans.append((y, x, x + 1, ink))
         if record:
             self.dots.append((y, x // self.ppb))
+
+    def planes(self):
+        """planar16: the view as the card holds it - four planes (bit p of a
+        pixel's role in plane p), w/8 bytes a row, bit 7 leftmost - one
+        bytes object a plane, rows in order. R3D draws this into the hidden
+        page at the view's place, and every byte of the view is written
+        exactly as here (everything outside the frame's items is black)."""
+        assert self.fmt == "planar16"
+        wb = self.w // 8
+        out = [bytearray(wb * self.h) for _ in range(4)]
+        for y in range(self.h):
+            row = self.buf[y * self.stride:(y + 1) * self.stride]
+            for x in range(self.w):
+                v = row[x >> 1]
+                c = v & 15 if x & 1 else v >> 4
+                if c:
+                    m = 0x80 >> (x & 7)
+                    i = y * wb + (x >> 3)
+                    for p in range(4):
+                        if c >> p & 1:
+                            out[p][i] |= m
+        return [bytes(o) for o in out]
 
     def pixel(self, x, y):
         """Displayed colour index of a pixel (1bpp 0/1, 2bpp 0..3, planar16 role)."""
