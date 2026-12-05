@@ -9081,17 +9081,15 @@ cp_vx_attach:
     pop bx
     jc .refuse
     push dx                     ; ...for its free
-    mov ax, cs
-    call MEGA_SEL_CODE:mega_cs2dsf ; AX = this image's DATA half
-    push ds
-    mov ds, ax
     mov es, dx
     xor di, di
     mov si, cpm_tr
     mov cx, cpm_tr_end - cpm_tr
     cld
-    rep movsb                   ; the trampoline, into the claim
-    pop ds
+.tr:
+    cs lodsb                    ; the trampoline, READ through CS (a code
+    stosb                       ; selector is readable, never writable: no
+    loop .tr                    ; DS from CS, KERN-MEGA-PLAN 2.4) into the claim
     xchg ax, dx                 ; AX = the claim
     call MEGA_SEL_CODE:mega_selbasef ; DX:AX = its base, below 1MB
     mov cl, 4
