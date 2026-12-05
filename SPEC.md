@@ -62435,6 +62435,35 @@ release ships as `PROGRAMS/XTMP3/XTMP3720.IMG`; its player and three songs are
 about 250 clusters, which fitted until the gallery took the room. §24.6.1 binds this disk too: which package rides which 720 KB disk is a
 decision with a date on it, expected to be reordered.
 
+### 24.8 THE 1.44MB APPS DISK IS FULL, AND ITS HEADROOM WAS BOUGHT WITH SIZE PASSES
+
+`build/apps.img` (2,847 clusters of 512 bytes) reached **2,847 of 2,847** on
+2026-12-05, after the VESA/MCGA depth work grew the Browser and Video by a
+cluster each: a package growing by one more cluster failed `make` ("packages
+need 2848 clusters; disk holds 2847") and `tests/setupwizard.py`, which copies
+one small file onto a copy of the disk, failed with "Disk full". **Nothing was
+dropped from the disk** - which packages ride it is the owner's decision, not a
+build fix. Three **size passes** gave back three clusters (2,844 of 2,847; the
+other geometries move with them: `apps120.img` 2,362 -> 2,359 and `apps720.img`
+658 -> 657 of their own totals, `apps360.img` unchanged at 293 of 354):
+
+| File | Before -> after | What changed (no behaviour change) |
+|---|---|---|
+| `GAMES/TANK.O88` | 11,790 -> 11,768 packed | the attract panel's index arithmetic and register saves (`tk_lgxy`, `tk_band_text`, `tk_lgcell`, `tk_at_layout`) |
+| `GAMES/REALDMG.O88` | 52,755 -> 52,723 packed | the 16bpp arm (`rw_dconv` stores with `stosw`, `rw_dband` keeps its first line on the stack) and `rw_present`'s three render arms folded into one keyed on the buffer's format |
+| `SYSTEM/DOS/OS88CZ.COM` | 5,167 -> 5,111 bytes | `newpart` builds the CS header with one `rep movsw` (`k` .. `setid` are declared in the header's order in `.bss`, which is now a stated dependency), and the six `usage` exits share one |
+
+A package with PARTS (RealDMG) packs its image in 16-byte steps (the parts
+follow it on a paragraph, SPEC.md 20.13.8), and **a repeated byte sequence
+costs LZ4 about nothing**: folding duplicated code often shrank the RAW image by
+tens of bytes and the PACKED file by none. A size pass on this disk is measured
+on the packed file, after every change - `ls -l build/<pkg>.o88` - never on
+`nasm`'s output. The next candidates, by how far past a cluster boundary they
+now sit, are `PIANO.O88` (25 bytes) and `OS88NET.COM` (36); `PAINT.O88` and
+`MISSILE.O88` are 93 each. Three free clusters is headroom for one small file
+(`PAIR.TXT`) and one cluster of growth in each of three packages - not a
+license to grow.
+
 ## 25. icons.inc — icon format, draw routine, built-in library
 
 1-bit icons with a mask, classic Mac style, drawn exactly like the mouse
