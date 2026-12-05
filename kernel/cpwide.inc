@@ -106,13 +106,13 @@ CPW_HH      equ 13              ; a heading's height: 3 rows, its words, 2
 CPW_HG      equ 3               ; ...and the air under it
 CPW_RH      equ 20              ; a row's pitch: a 19-row bar and one of air
 CPW_GG      equ 6               ; the air between one group and the next
-CPW_LIX     equ 6               ; a row's 16x16 icon x (its y is the top + 2)
-CPW_LTX     equ 26              ; ...and its name's x (the top + 6)
+CPW_LIX     equ 5               ; a row's 16x16 icon x (its y is the top + 2)
+CPW_LTX     equ 24              ; ...and its name's x (the top + 6), on a byte
 
 ; --- the header strip (SPEC.md 135.3), x from CPW_PX --------------------------
 CPW_HIX     equ 8               ; the 32x32 icon, PX + 8
 CPW_HIY     equ 5
-CPW_HTX     equ 48              ; the title and the description, PX + 48
+CPW_HTX     equ 47              ; the title and the description, PX + 47 (a byte)
 CPW_HTY     equ 10
 CPW_HDY     equ 24
 CPW_HRY     equ CPW_HDRH - 3    ; 41: the rule under it
@@ -1105,11 +1105,11 @@ cpw_status:
     dec dx
     call cpw_fill
     sub bx, 8                   ; ...and its left margin (AX is 0 still)
-    mov cx, 3
-    mov dx, bx
+    mov cx, 7                   ; (8 wide, so the text is on a byte:
+    mov dx, bx                  ; font_run's single store, SPEC.md 6.1)
     add dx, 7
     call cpw_fill
-    mov cx, 4
+    mov cx, 8
     mov dx, bx
     mov si, CPW_W_STR
     mov ax, (CLGRAY << 8) | CBLACK

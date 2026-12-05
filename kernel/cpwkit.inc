@@ -305,7 +305,10 @@ cpk_button:
 ;      strings, one after another, an empty one ending them); AL = the chosen
 ; out: CX = the x just past the last tab; every other register kept
 ;
-; A tab is its label with 4px of its ground either side and CPK_TABH rows:
+; A tab is its label with 4px of its ground before it and 3 after, and
+; CPK_TABH rows, so with the gap a tab is 8 a character and 8: a strip whose
+; first label is on a byte keeps every label on one (font_run's single-store
+; path, SPEC.md 6.1):
 ; the chosen one white on blue (the list's selection, SPEC.md 135.3), the
 ; rest black on light grey, a 1px white gap between them. Each tab is the run
 ; and its four spans, so a tab that changes state is redrawn with nothing
@@ -366,7 +369,7 @@ cpk_tabs:
     mov ax, cx                  ; the right margin, full height
     inc ax
     sub bx, 11                  ; (BX = the strip's top again)
-    add cx, 4
+    add cx, 3
     mov dx, bx
     add dx, CPK_TABH - 1
     call cpw_fill
@@ -404,7 +407,7 @@ cpk_tabhit:
 .t:
     cmp byte [cs:si], 0
     je .no
-    mov bx, 9                   ; 4 + 4 margins and the 1px gap, and 8 a
+    mov bx, 8                   ; 4 + 3 margins and the 1px gap, and 8 a
 .w:                             ; character (cpk_tabs' own widths)
     inc si
     cmp byte [cs:si-1], 0

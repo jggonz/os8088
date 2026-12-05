@@ -434,7 +434,7 @@ cpv_click:
     jl .r
     cmp dx, CPV_TY + CPK_TABH - 1
     jg .tbl
-    sub cx, CPV_L + 4           ; --- a filter tab
+    sub cx, CPV_L + 7           ; --- a filter tab
     mov si, cpv_tlab
     call cpk_tabhit
     jc .r
@@ -1682,10 +1682,10 @@ cpv_tabs:
     call cpv_wh
     mov ax, CPV_L + 1
     mov bx, CPV_TY
-    mov cx, CPV_L + 3
+    mov cx, CPV_L + 6
     mov dx, CPV_TY + CPK_TABH - 1
     call cpw_fill
-    inc cx                      ; CX = CPV_L + 4
+    inc cx                      ; CX = CPV_L + 7: the labels on a byte
     mov dx, bx
     mov si, cpv_tlab
     mov al, [es:CPV_FLT]

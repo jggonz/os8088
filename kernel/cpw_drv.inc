@@ -55,7 +55,7 @@ CPD_ROWS    equ CPD_XA + CPD_NXA * 2    ; db x DRV_MAX: the drv_tab rows listed
 CPW_D_ON    equ CPD_ON                  ; (cpwide.inc's name for it)
 
 ; --- the geometry, content-relative (SPEC.md 135.8) ---------------------------
-CPD_XL      equ CPW_PX + 8              ; the table's, the tabs' and the box's left
+CPD_XL      equ CPW_PX + 11             ; the table's, the tabs' and the box's left
 CPD_TABY    equ CPW_BY + 4              ; the tab strip's top
 CPD_HDRY    equ CPD_TABY + CPK_TABH + 2 ; the column heads' top
 CPD_HDRH    equ 12
@@ -127,7 +127,7 @@ cpd_paint:
     mov ax, CPD_ROWY
     stosw                       ; CPKT_Y
     mov ax, [es:CPW_W_CW]
-    sub ax, CPD_XL + 8
+    sub ax, CPD_XL + 5
     stosw                       ; CPKT_W, the box's width too
     mov word [es:di], CPD_RH    ; CPKT_RH
     mov word [es:CPD_TB + CPKT_ROW], cpd_row
@@ -314,7 +314,7 @@ cpd_build:
 ;            empty string that ends it) so the strip can be any subset.
 ; in:  AH = the categories to DRAW, a bit each (0FFh all). A filter change
 ;      draws the two tabs whose look changed and steps past the others at
-;      cpk_tabs' widths - 4 + 4 + 1, and 8 a character
+;      cpk_tabs' widths - 4 + 3 + 1, and 8 a character
 ; out: nothing; AX BX CX DX SI DI spent
 ; -----------------------------------------------------------------------------
 cpd_tabs:
@@ -336,7 +336,6 @@ cpd_tabs:
     call cpk_tabs               ; CX = past it
     jmp short .nx
 .step:
-    inc cx
 .w:
     add cx, 8
     cs lodsb
@@ -1147,7 +1146,6 @@ cpd_click:
     shr bh, 1
     jnc .tn
     mov si, [cs:di]
-    dec dx
 .tw:
     sub dx, 8
     cs lodsb
@@ -1407,10 +1405,11 @@ cpd_c32:    db CWI32_GEAR, CWI32_DISP, CWI32_SOUND, CWI32_HDD, CWI32_NET
             db CWI32_GEAR, CWI32_GEAR, CWI32_GEAR
 ; the buttons: left and right, content-relative and inclusive, and label
 CPD_BX      equ CPD_XL + CPD_TXC
-cpd_bt:     dw CPD_BX,       CPD_BX + 56 - 1,  cpd_b0
-            dw CPD_BX + 64,  CPD_BX + 128 - 1, cpd_b1
-            dw CPD_BX + 136, CPD_BX + 240 - 1, cpd_b2
-            dw CPD_BX + 248, CPD_BX + 328 - 1, cpd_b3
+; (each label 8px in from its left, so on a byte: font_run's single store)
+cpd_bt:     dw CPD_BX,       CPD_BX + 64 - 1,  cpd_b0
+            dw CPD_BX + 72,  CPD_BX + 136 - 1, cpd_b1
+            dw CPD_BX + 144, CPD_BX + 248 - 1, cpd_b2
+            dw CPD_BX + 256, CPD_BX + 336 - 1, cpd_b3
 cpd_b0:     db 'Load', 0
 cpd_b1:     db 'Unload', 0
 cpd_b2:     db 'Settings...', 0
