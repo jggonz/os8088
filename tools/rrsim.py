@@ -3,90 +3,106 @@
 
     python3 tools/rrsim.py --selfcheck
     python3 tools/rrsim.py fight --player fighter --enemy gunship --seed 7
-                                 [--ticks 4000] [--bot|--passive] [--out F.rrc]
+                                 [--ticks 6000] [--passive] [--out F.rrc]
                                  [--png F.png] [--ascii N]
     python3 tools/rrsim.py play F.rrc
-    python3 tools/rrsim.py sweep [--seeds 20] [--ticks 6000]
-    python3 tools/rrsim.py layout
+    python3 tools/rrsim.py sweep [--seeds 20] [--ticks 6000] [--passive]
+    python3 tools/rrsim.py layout         the state block, offset by offset
     python3 tools/rrsim.py ops            8088 cost estimate, worst-case tick
     python3 tools/rrsim.py drift          100,000-tick basis drift check
     python3 tools/rrsim.py extremes       16-bit overflow probes
 
 Standard library only. THIS FILE IS NORMATIVE for the simulation tick: the
 FLT module (apps/regulus/) must equal it checksum for checksum on every
-recording, so every rule below is pure 16-bit integer arithmetic of the kind
-an 8088 does cheaply, every wrap and every shift is written the way the CPU
-does it, and nothing reads a clock, a pixel or any generator but the
-simulation's own LCG. When the guest and this file disagree, the guest is
-wrong unless this file is changed on purpose (and RR_SIMVER bumped).
+recording. Every rule is 16-bit integer arithmetic of the kind an 8088 does
+cheaply, every wrap and shift is written the way the CPU does it, and
+nothing reads a clock, a pixel or any generator but the simulation's own
+LCG. When the guest and this file disagree the guest is wrong, unless this
+file is changed on purpose and RR_SIMVER bumped.
 
 THE RULES THE ASSEMBLY COPIES EXACTLY
 =====================================
 
-Units. Positions are half-metres ("hu"), stored as a signed 16-bit integer
-word and an unsigned 8-bit fraction byte (3 bytes: frac, int lo, int hi -
-together a little-endian s24 in 1/256 hu). Speeds and bolt velocities are
-s16 8.8 hu per tick. Basis vectors and backdrop directions are s2.14
-(16384 = 1.0). The tick is 36.41 Hz. Frame: x right, y up, z forward, all
-relative to the player, in the player's frame; the player never moves or
-turns in the data.
+Units and frame. Positions are half-metres ("hu"): a signed 16-bit integer
+word and an unsigned fraction byte, stored frac, int lo, int hi (a
+little-endian s24 in 1/256 hu). Speeds and bolt velocities are s16 8.8 hu
+per tick. Basis vectors and backdrop directions are s2.14 (16384 = 1.0).
+x right, y up, z forward; everything is relative to the player and in the
+player's frame; the player never moves or turns in the data. The tick is
+36.41 Hz.
 
-rsh(v, k)   = (v + (1 << (k-1))) SAR k          rounded shift, k >= 1
-rot(a, b, k):  a = a - rsh(b, k)  ;  b = b + rsh(a, k)   (b uses the NEW a)
-            Determinant 1 and, on integers, a bijection: no spiral, no
-            attractor. Applied componentwise to a vector pair for the
-            enemy's own turns. Positions rotate their INTEGER WORD only;
-            the fraction byte is left alone (translation owns it).
-mul14(a, b) = (a * b) SAR 14       32-bit imul product, floor
-mulhi(a, b) = (a * b) SAR 16       = DX after imul
-dot32(...)  = sum of 32-bit products, one SAR at the end (re-ortho only)
+Arithmetic (SAR = arithmetic shift right, floor):
+  rsh(v, k)    = (v + (1 << (k-1))) SAR k                   rounded shift
+  rot3(a, b, k):  a -= rsh(b, k+1)
+                  b += rsh(a, k) - rsh(a, 3k+2)   (that term is 0 on
+                  a -= rsh(b, k+1)                 s16 when 3k+2 >= 16)
+               each step uses the value the previous step wrote. It
+               turns (a, b) by 2*atan(2^-(k+1)) ~ 2^-k rad; the middle
+               shear's correction matches sin to tan so the matrix is
+               orthogonal to O(2^-5k) and turns about different axes
+               compose without growth. The plan's two-shear form is NOT
+               used: it is an ellipse, not a circle (lengths swing
+               +-2^-(k+1), 3% at k = 4), and the unmatched three-shear
+               form grows lengths +42% in 100,000 three-axis ticks.
+               Positions rotate as the whole s24 (int and fraction:
+               rsh on 24 bits); everything else as s16.
+  mul14(a, b)  = (a * b) SAR 14              32-bit imul product
+  mulhi(a, b)  = (a * b) SAR 16              = DX after imul
+  rlen(x,y,z)  a >= b >= c the magnitudes (unsigned; |-32768| = 32768):
+               a - (a>>4) + (b>>2) + (b>>3) + (b>>6) + (c>>2) + (c>>5)
+               within -7% .. +6% of the true length; rlen(x, y, 0) is 2D
+  LCG          s = s * 25173 + 13849 mod 2^16, a draw returns s >> 8; ONE
+               draw per random decision, at the points marked DRAW
 
-Player turn, per axis a (0 pitch, 1 yaw, 2 roll): it turns this tick when
-its input direction d is nonzero AND bit ((tick + a) & 7) of the ship's
-turn_duty is set; the shift is the ship's turn_k. Direction pairs:
-    pitch +1 (nose up)    rot(y, z)      pitch -1  rot(z, y)
-    yaw   +1 (nose right) rot(x, z)      yaw   -1  rot(z, x)
-    roll  +1 (right down) rot(x, y)      roll  -1  rot(y, x)
-applied to, in this order: enemy position, enemy X, Y, Z, then each LIVE
-bolt 0..5: position then velocity. Axes in the order pitch, yaw, roll.
-Every turning axis adds d to pend[a] (backdrops are LAZY, see below).
+The phase. `ph` cycles 0, 1, 2 (one tick each) and `cyc` counts completed
+cycles (mod 256). Phase 0 turns pitch, phase 1 yaw, phase 2 roll: ONE axis
+a tick, so three held axes cost what one does. An axis turns when its
+input is held and bit (cyc & 7) of the ship's turn_duty is set; the shift
+is turn_k. Pairs (the first named is the one shifted first):
+    pitch +1 (nose up)     rot3(y, z)       pitch -1  rot3(z, y)
+    yaw   +1 (nose right)  rot3(x, z)       yaw   -1  rot3(z, x)
+    roll  +1 (right down)  rot3(x, y)       roll  -1  rot3(y, x)
+A player turn rotates, in order: the enemy position (rot3 on the s24), the
+enemy X, Y, Z, each LIVE bolt 0..5 (position: rot3 on the integer words,
+fractions untouched; then velocity), then backdrops 0..3.
 
-Backdrops (the lazy set): on odd ticks, for a = pitch, yaw, roll with
-pend[a] != 0, rotate all four directions by the pair for sign(pend[a]) with
-shift turn_k if |pend[a]| == 1, else turn_k - 1; then pend[a] = 0.
+The tick, in order (tick() is the authority, and its comments number these):
+  0  result != 0: tick += 1, nothing else (a finished fight is frozen)
+  1  events = 0; input &= 0x07FF
+  2  player turn, this phase's axis
+  4  thrust: up alone +accel to speed_max; down alone -accel to -rev_max
+  5  phase 2: the enemy decides (decide(), unless flags bit 0)
+  6  phases 0, 1, if bit (cyc & 7) of the enemy duty: phase 0 its pitch
+     (+1 rot3 of vector pair (Y, Z), -1 (Z, Y)); phase 1 its yaw (+1 (X, Z),
+     -1 (Z, X)): rot3 per component, x then y then z
+  7  enemy speed toward ewant by accel
+  8  motion: e[c] = mul14(espeed, Z[c]); P[c] += e[c]; P.z -= pspeed (s24
+     adds of a sign-extended 8.8); each live bolt pos += vel, pos.z -=
+     pspeed, life -= 1 (a bolt at life 0 is dead)
+  9  range = rlen(P ints); bump below (bump_p + bump_e) * 2 hu: P[c] +=
+     (P int[c] SAR 2) << 8, or P.z int += 64 if every |int| < 8; first
+     tick of an episode (bump_cool 0): EV_BUMP, both shields -4 (not below
+     0), bump_cool = 36. Fence: any |P int| >= 28000 sets far_timer to
+     182; else range > 24000 counts it up, else it is 0. far_timer >= 182
+     ends the contact (enemy escaped if in FLEE, else contact lost)
+  10 player fire: mount 0 on input bit 8, then mount 1 on bit 9
+  11 bolt hits, bolts 0..5 (bolt_hit)
+  12 cooldowns, hit_age (to 255), bump_cool; phase 0: delays -= 3 (to 0),
+     shields + rech when the delay is 0 and (cyc & 3) == 0, energy + rech
+  13 phase 1 with (cyc & 15) < 8: re-orthonormalisation stage cyc & 15
+  14 enemy hull 0 -> won, else player hull 0 -> lost; alarm; events;
+     tick += 1; ph, cyc advance
 
-The tick, in order (tick() below is the authority):
-  0  result != 0: tick += 1 and return (a finished fight is frozen)
-  1  events = 0; decode the input word
-  2  player turning (pitch, yaw, roll) - immediate set
-  3  odd tick: backdrop flush
-  4  player thrust: +accel to speed_max, -accel to -rev_max (thrust- wins
-     ties by being tested second... both held = no change)
-  5  (tick & 3) == 1 and not AI-frozen: the enemy DECIDES (decide())
-  6  enemy turning, own frame: pitch on bit (tick & 7) of its duty,
-     yaw on bit ((tick + 1) & 7): pitch +1 rot(Y, Z), -1 rot(Z, Y);
-     yaw +1 rot(X, Z), -1 rot(Z, X) (vector pairs)
-  7  enemy speed toward ewant by its accel
-  8  motion: d = mul14(espeed, Z[c]) (3 imul); P[c] += d (s24 add);
-     P.z -= pspeed. Each live bolt: pos += vel; pos.z -= pspeed;
-     life -= 1; a bolt whose |int| on any axis >= FENCE dies.
-  9  range = rlen(P int words); envelope (bump, far timer, fence)
-  10 player weapons: fire primary (mount 0), then secondary (mount 1)
-  11 bolt hits, bolts 0..5
-  12 cooldowns -1 (to 0), hit_age +1 (to 255), bump_cool -1;
-     (tick & 3) == 2: shield/energy recharge for both ships
-  13 (tick & 3) == 3: re-orthonormalisation stage (tick & 63) >> 2
-  14 result checks (enemy hull 0 first, then player hull 0)
-  15 tick += 1
+Weapons. Beam: instant; hits when the target centre is within its apparent
+radius of the crosshair, in normalised view units (u = x / z * 1024):
+d * 1024 <= ((A(r) * hit_radius) SAR 5) * z, z > 0, where d = rlen(x, y, 0)
+and A() is ATAB (below). Damage dmg - (r SAR 10), not below dmg SAR 1.
+Bolt: player bolts fly along the nose at (speed << 8) + pspeed; enemy
+mounts are turrets aimed at a lead point (one DIV a shot); a hit is a pass
+within hit_radius + 16 hu during the tick, sampled at four points.
+Damage takes shields first, then hull.
 
-Range approximation rlen(x, y, z): a >= b >= c the absolute values (abs of
--32768 is 32768, unsigned), L = a + (b >> 2) + (b >> 3) + (c >> 2) +
-(c >> 4), unsigned 16-bit (cannot carry: a <= 28000 by the fence).
-Max error against the true length: see `selfcheck` (about -5% .. +7%).
-The 2D form is rlen(x, y, 0).
-
-LCG: s = s * 25173 + 13849 (mod 2^16); a draw returns s >> 8. ONE draw per
-random decision, in decide()'s order; nothing else draws.
+Units are counted, never timed: nothing here knows a pixel or an adapter.
 """
 import argparse
 import math
@@ -127,6 +143,18 @@ def rsh(v, k):
     return s16(v + (1 << (k - 1)), 'rsh') >> k
 
 
+def rsh24(v, k):
+    """The same on an s24 (a position in 1/256 hu)."""
+    return s24(v + (1 << (k - 1)), 'rsh24') >> k
+
+
+def w16(v):
+    """A plain 16-bit wrap (sub/add with no overflow check): used where the
+    wrap is proved harmless."""
+    v &= 0xFFFF
+    return v - 0x10000 if v & 0x8000 else v
+
+
 def mul14(a, b):
     return s16((a * b) >> 14, 'mul14')
 
@@ -151,10 +179,6 @@ def rlen(x, y, z):
     if STRICT and v > 0xFFFF:
         raise Overflow('rlen %d' % v)
     return v & 0xFFFF
-
-
-def sgn(v):
-    return (v > 0) - (v < 0)
 
 
 # ---------------------------------------------------------------------------
@@ -286,7 +310,7 @@ PROFILE = [('attack_r', 'u8'),   # x64 hu: APPROACH -> ATTACK inside this
            ('break_r', 'u8'),    # x8 hu: ATTACK/CIRCLE -> BREAK inside this
            ('hold_r', 'u8'),     # x64 hu: CIRCLE closes to this
            ('recall_r', 'u8'),   # x64 hu: past this, back to APPROACH
-           ('attack_t', 'u8'), ('break_t', 'u8'),   # decisions (4 ticks)
+           ('attack_t', 'u8'), ('break_t', 'u8'),   # decisions (3 ticks)
            ('circle_t', 'u8'), ('evade_t', 'u8'),
            ('evade_ch', 'u8'), ('circle_ch', 'u8'),  # /256
            ('flee_shift', 'u8'), # flee when hull < hull_max >> n; 0 never
@@ -294,7 +318,7 @@ PROFILE = [('attack_r', 'u8'),   # x64 hu: APPROACH -> ATTACK inside this
            ('cruise_shift', 'u8'),  # cruise = max - (max >> n)
            ('hit_mem', 'u8'),    # ticks a hit is "recent" for EVADE
            ('jump_t', 'u8'),     # FLEE: decisions to charge the drive
-           ('spare1', 'u8')]
+           ('extend_t', 'u8')]   # BREAK: decisions flying straight out
 BOLT = [('pos', 'p24', 3), ('vel', 's16', 3), ('life', 'u8'),
         ('flags', 'u8'),        # bit0 owner: 0 player, 1 enemy
         ('dmg', 'u8')]
@@ -481,57 +505,61 @@ def W(kind, dmg, cool, energy, rng, speed=0, life=0, lead=0):
 # enemy flies. Same hulls, tuned apart: the AI aims in coarse steps every
 # third tick, so its ships hit harder and the player's last longer.
 SHIPS = {
-    # fast, fragile, quick beam; passes
+    # fast, fragile, quick beam
     'fighter': dict(speed_max=3100, rev_max=800, accel=48, turn_k=4,
-                    turn_duty=0xFF, shield_max=120, shield_rech=2,
-                    shield_delay=110, hull_max=100, energy_max=400,
+                    turn_duty=0xFF, shield_max=150, shield_rech=2,
+                    shield_delay=110, hull_max=120, energy_max=400,
                     energy_rech=3, hit_radius=20,
-                    w=[W(WK_BEAM, 2, 6, 8, 22),
+                    w=[W(WK_BEAM, 2, 12, 8, 22),
                        W(WK_BOLT, 14, 36, 30, 40, 36, 140, 5)],
                     bump=75, model=0, profile=0),
     # slow, tough, bolts first
     'gunship': dict(speed_max=2000, rev_max=600, accel=24, turn_k=5,
-                    turn_duty=0xFF, shield_max=200, shield_rech=3,
-                    shield_delay=130, hull_max=190, energy_max=600,
+                    turn_duty=0xFF, shield_max=220, shield_rech=3,
+                    shield_delay=130, hull_max=220, energy_max=600,
                     energy_rech=4, hit_radius=30,
-                    w=[W(WK_BOLT, 18, 18, 20, 40, 32, 150, 5),
-                       W(WK_BEAM, 3, 10, 12, 18)],
+                    w=[W(WK_BOLT, 18, 24, 20, 40, 32, 150, 5),
+                       W(WK_BEAM, 3, 14, 12, 18)],
                     bump=75, model=1, profile=1),
     # fastest, weakest, turns between the two
     'raider': dict(speed_max=3600, rev_max=900, accel=60, turn_k=4,
-                   turn_duty=0xEE, shield_max=90, shield_rech=2,
-                   shield_delay=90, hull_max=80, energy_max=360,
+                   turn_duty=0xEE, shield_max=120, shield_rech=2,
+                   shield_delay=90, hull_max=100, energy_max=360,
                    energy_rech=3, hit_radius=18,
-                   w=[W(WK_BEAM, 2, 7, 8, 20),
+                   w=[W(WK_BEAM, 2, 12, 8, 20),
                       W(WK_BOLT, 12, 40, 26, 36, 38, 120, 5)],
                    bump=75, model=2, profile=2),
 }
 ENEMY_SHIPS = {
-    'fighter': dict(SHIPS['fighter'], shield_max=90, hull_max=80,
-                    w=[W(WK_BEAM, 4, 6, 8, 22),
-                       W(WK_BOLT, 16, 30, 30, 40, 36, 140, 5)]),
-    'gunship': dict(SHIPS['gunship'], shield_max=160, hull_max=160,
-                    w=[W(WK_BOLT, 22, 15, 20, 40, 32, 150, 5),
-                       W(WK_BEAM, 5, 9, 12, 18)]),
-    'raider': dict(SHIPS['raider'], shield_max=70, hull_max=70,
-                   w=[W(WK_BEAM, 4, 6, 8, 20),
-                      W(WK_BOLT, 14, 32, 26, 36, 38, 120, 5)]),
+    # out-turns the player's fighter (65 deg/s against 43) and hits harder
+    'fighter': dict(SHIPS['fighter'], turn_k=3, turn_duty=0xEE,
+                    shield_max=200, hull_max=160,
+                    w=[W(WK_BEAM, 5, 9, 8, 22),
+                       W(WK_BOLT, 18, 30, 30, 40, 36, 140, 5)]),
+    'gunship': dict(SHIPS['gunship'], turn_k=4, turn_duty=0xB6,
+                    shield_max=260, hull_max=260,
+                    w=[W(WK_BOLT, 19, 21, 20, 40, 32, 150, 5),
+                       W(WK_BEAM, 5, 12, 12, 18)]),
+    'raider': dict(SHIPS['raider'], turn_k=3, turn_duty=0xB6,
+                   shield_max=150, hull_max=130,
+                   w=[W(WK_BEAM, 5, 9, 8, 20),
+                      W(WK_BOLT, 16, 32, 26, 36, 38, 120, 5)]),
 }
 SHIP_NAMES = ['fighter', 'gunship', 'raider']
 
 PROFILES = [
     # fighter: makes passes, breaks short, rarely circles, never flees
-    dict(attack_r=40, break_r=70, hold_r=36, recall_r=70, attack_t=36,
+    dict(attack_r=40, break_r=50, hold_r=36, recall_r=70, attack_t=36,
          break_t=10, circle_t=16, evade_t=7, evade_ch=80, circle_ch=50,
-         flee_shift=0, fire_tol=2, cruise_shift=2, hit_mem=36, jump_t=0),
+         flee_shift=0, fire_tol=2, cruise_shift=2, hit_mem=36, jump_t=0, extend_t=16),
     # gunship: stands off and circles, bolts at a lead
-    dict(attack_r=48, break_r=110, hold_r=30, recall_r=64, attack_t=24,
+    dict(attack_r=48, break_r=60, hold_r=30, recall_r=64, attack_t=40,
          break_t=8, circle_t=40, evade_t=5, evade_ch=24, circle_ch=210,
-         flee_shift=0, fire_tol=3, cruise_shift=1, hit_mem=36, jump_t=0),
+         flee_shift=0, fire_tol=2, cruise_shift=1, hit_mem=36, jump_t=0, extend_t=16),
     # raider: jinks a lot, flees below half hull
-    dict(attack_r=36, break_r=70, hold_r=40, recall_r=70, attack_t=28,
+    dict(attack_r=36, break_r=50, hold_r=40, recall_r=70, attack_t=28,
          break_t=12, circle_t=12, evade_t=9, evade_ch=150, circle_ch=30,
-         flee_shift=1, fire_tol=2, cruise_shift=2, hit_mem=48, jump_t=96),
+         flee_shift=1, fire_tol=2, cruise_shift=2, hit_mem=48, jump_t=96, extend_t=16),
 ]
 
 
@@ -600,37 +628,62 @@ PAIRS = {(0, 1): (1, 2), (0, -1): (2, 1), (1, 1): (0, 2), (1, -1): (2, 0),
 
 
 def rot3(a, b, k):
-    """The three-shear rotation of (a, b) by about 2^-k radians:
-    a -= rsh(b, k+1); b += rsh(a, k); a -= rsh(b, k+1)."""
+    """The matched three-shear rotation of (a, b), s16:
+        a -= rsh(a's partner b, k+1)
+        b += rsh(a, k) - rsh(a, 3k+2)
+        a -= rsh(b, k+1)
+    tan(t/2) = 2^-(k+1) and sin t = 2^-k - 2^-(3k+2) agree to O(2^-5k),
+    so the composition of turns about different axes stays orthogonal
+    (the unmatched form grows lengths: +42% in 100,000 ticks at k = 4)."""
     a = s16(a - rsh(b, k + 1), 'rot')
-    b = s16(b + rsh(a, k), 'rot')
+    # on 16 bits the correction exists only while 3k+2 < 16 (k <= 4); past
+    # that it is zero for every s16, and the assembly omits it
+    corr = rsh(a, 3 * k + 2) if 3 * k + 2 < 16 else 0
+    b = s16(b + rsh(a, k) - corr, 'rot')
     a = s16(a - rsh(b, k + 1), 'rot')
     return a, b
 
 
-# a component step: load, add the rounding constant, sar cl, RMW
-ROT_COST = dict(mem=6, alu=3, shi=3)
+def rot3_24(a, b, k):
+    """rot3 on s24 positions: the whole int.frac value takes part."""
+    a = s24(a - rsh24(b, k + 1), 'rot24')
+    b = s24(b + rsh24(a, k) - rsh24(a, 3 * k + 2), 'rot24')
+    a = s24(a - rsh24(b, k + 1), 'rot24')
+    return a, b
+
+
+# Cost per vector-axis. s16: three steps of load, add-round, sar cl, RMW,
+# and the correction (a rol/and trick for a shift of 14). s24: 3-byte loads
+# and RMWs, shifts done as shl/rcl pairs and a byte move.
+ROT_COST = dict(mem=8, alu=4, shi=4)
+ROT24_COST = dict(mem=12, alu=36, shb=10)
 
 
 def rot_vec16(v, i, j, k):
     v[i], v[j] = rot3(v[i], v[j], k)
-    C(shb=3 * k + 2, **ROT_COST)
+    C(shb=(k + 1) * 2 + k + 4, **ROT_COST)
 
 
 def rot_pos(p, i, j, k):
-    """Position (s24 in 1/256 hu): rotate the integer words only; the
-    fraction bytes are left as they are."""
+    """The enemy position (s24 in 1/256 hu), fraction included."""
+    p[i], p[j] = rot3_24(p[i], p[j], k)
+    C(**ROT24_COST)
+
+
+def rot_bolt(p, i, j, k):
+    """A bolt position: the integer words only (rot3 on s16), fractions
+    untouched. A bolt lives at most 255 ticks, too short to drift."""
     ai, bi = rot3(p[i] >> 8, p[j] >> 8, k)
     p[i] = (ai << 8) | (p[i] & 0xFF)
     p[j] = (bi << 8) | (p[j] & 0xFF)
-    C(shb=3 * k + 2, **ROT_COST)
+    C(shb=(k + 1) * 2 + k + 4, **ROT_COST)
 
 
 def rot_pair(A, B, k):
     """Vector pair (the enemy's own turn), componentwise rot3(A[c], B[c])."""
     for c in range(3):
         A[c], B[c] = rot3(A[c], B[c], k)
-        C(shb=3 * k + 2, **ROT_COST)
+        C(shb=(k + 1) * 2 + k + 4, **ROT_COST)
 
 
 def player_turn(st, a, d, k):
@@ -642,7 +695,7 @@ def player_turn(st, a, d, k):
     for b in st.bolt:
         C(mem=1, alu=2)
         if b.life:
-            rot_pos(b.pos, i, j, k)
+            rot_bolt(b.pos, i, j, k)
             rot_vec16(b.vel, i, j, k)
     for n in range(4):
         v = st.bd[n * 3:n * 3 + 3]
@@ -797,33 +850,47 @@ def decide(st):
     C(alu=12, mem=4)
     # off the nose by more than 45 degrees: slow down to turn tighter
     wide = lz <= iabs(lx) + iabs(ly)
-    slow = es.speed_max >> 1
+    slow = es.speed_max >> 2
     C(alu=6)
     if ai == AI_APPROACH:
         steer(st, lx, ly, lz)
         st.ewant = slow if wide else es.speed_max
         ev |= enemy_try_fire(st, T, L, lead)
+        C(alu=8)
         if r < pr.attack_r * 64 and lz > 0:
             ai, st.ai_timer = AI_ATTACK, pr.attack_t
+        elif lz < 0 and r < pr.break_r * 16:
+            # tailed, close: extend straight out, then come back round
+            ai, st.ai_timer = AI_BREAK, pr.extend_t
+            st.tyaw = st.tpitch = 0
     elif ai == AI_ATTACK:
         steer(st, lx, ly, lz)
         st.ewant = (slow if wide else
                     es.speed_max - (es.speed_max >> pr.cruise_shift))
         ev |= enemy_try_fire(st, T, L, lead)
         st.ai_timer -= 1
-        if r < pr.break_r * 8 or st.ai_timer == 0:
+        # break after a head-on pass (the enemy ahead of the player), when
+        # about to collide from any side, or when the attack runs too long
+        if ((r < pr.break_r * 8 and pzi > 0) or r < pr.break_r * 4
+                or st.ai_timer == 0):
             ai = AI_BREAK
             d = draw(st)                                  # DRAW
             st.tyaw = 1 if d & 1 else -1
             st.tpitch = 1 if d & 2 else -1
-            st.ai_timer = pr.break_t
+            st.ai_timer = pr.break_t + pr.extend_t
         elif nosed and st.hit_age < pr.hit_mem:
             if draw(st) < pr.evade_ch:                    # DRAW
                 ai, st.ai_timer = AI_EVADE, pr.evade_t
     elif ai == AI_BREAK:
+        # turn away (the held directions) while ai_timer > extend_t, then
+        # fly straight out; over when the timer runs out or the range
+        # passes four times break_r: a pass, not a loop
         st.ewant = es.speed_max
+        C(alu=10, mem=2)
         st.ai_timer -= 1
-        if st.ai_timer == 0:
+        if st.ai_timer <= pr.extend_t:
+            st.tyaw = st.tpitch = 0
+        if st.ai_timer == 0 or r > pr.break_r * 32:
             if draw(st) < pr.circle_ch:                   # DRAW
                 ai, st.ai_timer = AI_CIRCLE, pr.circle_t
                 st.side = 1 if lx >= 0 else -1
@@ -842,7 +909,7 @@ def decide(st):
             d = draw(st)                                  # DRAW
             st.tyaw = 1 if d & 1 else -1
             st.tpitch = 1 if d & 2 else -1
-            st.ai_timer = pr.break_t
+            st.ai_timer = pr.break_t + pr.extend_t
         elif st.ai_timer == 0:
             ai, st.ai_timer = AI_ATTACK, pr.attack_t
     elif ai == AI_EVADE:
@@ -853,13 +920,13 @@ def decide(st):
         st.ai_timer -= 1
         if st.ai_timer == 0:
             ai = AI_APPROACH
-    else:  # AI_FLEE: run; once the drive is charged, jump from outside
-        steer(st, -lx, -ly, -lz)   # the fight band (recall_r)
+    else:  # AI_FLEE: run while the drive charges, then jump out
+        steer(st, -lx, -ly, -lz)
         st.ewant = es.speed_max
         C(alu=6, mem=2)
         if st.ai_timer:
             st.ai_timer -= 1
-        elif r > pr.recall_r * 64:
+        else:
             st.result = RES_E_ESCAPED
             ev |= EV_E_JUMP
     if ai not in (AI_FLEE, AI_APPROACH) and r > pr.recall_r * 64:
@@ -873,9 +940,12 @@ def bolt_hit(st, b, tx, ty, tz, dvx, dvy, dvz, hr):
     """Did the bolt pass within hr of the target this tick? R1 is bolt
     minus target (int words, hu), the tick's relative displacement is
     (dv, 8.8); four samples R1, R1 - q, R1 - 2q, R1 - 3q, q = dv SAR 10."""
-    rx = s16((b.pos[0] >> 8) - tx)
-    ry = s16((b.pos[1] >> 8) - ty)
-    rz = s16((b.pos[2] >> 8) - tz)
+    # 16-bit differences: a wrap needs |true difference| > 32767 and
+    # lands at >= 7536 in magnitude (both sides < 29000), so the >= 128
+    # reject below still rejects it
+    rx = w16((b.pos[0] >> 8) - tx)
+    ry = w16((b.pos[1] >> 8) - ty)
+    rz = w16((b.pos[2] >> 8) - tz)
     C(mem=6, alu=10)
     if max(iabs(rx), iabs(ry), iabs(rz)) >= 128:
         return False
@@ -994,14 +1064,12 @@ def tick(st, inp):
     C(mem=4, alu=22)
     bump_r = (ps.bump + es.bump) * 2
     if r < bump_r:
-        # pushed apart along the line between them; both slow down
+        # pushed apart along the line between them (speeds are kept)
         if max(iabs(pxi), iabs(pyi), iabs(pzi)) < 8:
             st.P[2] = s24(st.P[2] + (64 << 8))
         else:
             for c in range(3):
                 st.P[c] = s24(st.P[c] + ((st.P[c] >> 8) >> 2 << 8))
-        st.pspeed = st.pspeed >> 1
-        st.espeed = st.espeed >> 1
         if st.bump_cool == 0:       # one event and one bite an episode
             ev |= EV_BUMP
             st.pshield = max(0, st.pshield - BUMP_DMG)
@@ -1166,8 +1234,7 @@ def bot_input(st, skill=1):
         elif ay < -tol:
             inp |= IN_PITCH_DN
     # speed: close in, then slow to stay in the fight
-    want = ps.speed_max if r > 2600 else (ps.speed_max >> 1 if r > 900
-                                           else ps.speed_max >> 2)
+    want = ps.speed_max if r > 2600 else ps.speed_max >> 1
     if st.pspeed < want - ps.accel:
         inp |= IN_THR_UP
     elif st.pspeed > want + ps.accel:
@@ -1573,7 +1640,7 @@ def extremes(quiet=False):
 def ops_report(quiet=False):
     """Worst case: all three axes turning, six bolts live, the enemy
     turning on both axes and deciding, a beam fired. Prints per-tick
-    cycles by tick phase (tick & 3) and the worst."""
+    cycles by phase and the worst."""
     global OPS
     OPS = Ops()
     st = new_state('fighter', 'gunship', 5)
@@ -1667,7 +1734,7 @@ def selfcheck():
             continue
         e = rlen(*v) / t
         lo, hi = min(lo, e), max(hi, e)
-    check(0.94 < lo and hi < 1.08, 'rlen error %.3f..%.3f' % (lo, hi))
+    check(0.92 < lo and hi < 1.07, 'rlen error %.3f..%.3f' % (lo, hi))
     print('rlen error band: %.3f .. %.3f of the true length' % (lo, hi))
     # determinism and record/play
     for pl, en, seed in (('fighter', 'gunship', 7), ('raider', 'raider', 3),
@@ -1687,7 +1754,8 @@ def selfcheck():
         # flip one input mid-way: playback must name the window
         bad = list(ins)
         if len(bad) > 700:
-            bad[600] ^= IN_YAW_L
+            for k in range(600, 624):     # eight cycles: every duty bit
+                bad[k] ^= IN_PITCH_UP | IN_YAW_R | IN_ROLL_R
             data2, _ = record(st0, bad)
             # graft the original's checkpoints onto the altered stream
             # by replaying the altered stream against original CRCs
