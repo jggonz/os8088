@@ -243786,7 +243786,7 @@ resident kernel byte.
 primary, and the DOS handoff (`UI_RBQ_DOSRUN`, §96.40), which writes the
 same image through the same `hbm_wrimg`, was not fenced at all. Both now
 work from a VESA desktop on `kern_big`, `kern_emu` and `kern_mega`, and the
-string is gone (19 bytes of `.text` and the `.cold` arm that chose it).
+string is gone (with the `.cold` arm that chose it).
 
 **What was actually wrong** — read, then reproduced. The sweep has always
 KEPT `vesa_row` (§120.4), so the picture `hbm_wrimg` takes holds the driver's
@@ -243874,10 +243874,13 @@ band through the hooked `gfx_blit1`, and `dvw_vguard` (§96.54.7) leaves a
 VESA desktop's registers alone on purpose. Both came back to the 1024x768
 desktop with the program's exit code.
 
-**Cost.** Resident on `kern_big`: `menu_s_hibervx` (19 bytes of `.text`)
-and `hb_ok`'s `VID_EXT` arm (`.cold`) GIVEN BACK, and `CPE_VIDSW`'s slot
-(4 bytes of `.bss` in `CPFP`'s block) spent. HIBER.DRV and CTRL.DRV carry
-the rest. `kern_small` has no `VID_EXT` and is byte for byte unchanged.
+**Cost**, measured against the tree before it (`tools/kernsize.py --json`,
+both trees built): **`.text` -18, `.cold` -10, `.bss` +4** on `kern_big`
+and on `kern_mega` alike - `menu_s_hibervx` and `hb_ok`'s arm given back,
+`CPE_VIDSW`'s slot in `CPFP`'s block spent; `kern_mega`'s `MEGA_RESIDENT`
+unmoved at 61,952. HIBER.DRV's image +99 bytes (`hbm_vxchk`, `hbm_vxoff`, the
+head's arm), CTRL.DRV's +2 (the slot). `kern_small` has no `VID_EXT` and
+differs only in the build number's three bytes.
 
 **Rows.** `vesahiber` (QEMU 9, by name - entry 1 of the closed list, and
 MartyPC has no VBE): a fixed disk with the kernel, HIBER.DRV, CTRL.DRV,
@@ -243887,9 +243890,20 @@ the glass; then the same with the driver's mode number poked to one the
 card has not got before the hibernate, so the wake's `4F02h` fails - the
 desktop must come back on the VGA at 640x480 with `vesa_row` released.
 `vesados`: the same disk with DOS.O88 and `DOSHELLO.COM`, run on the whole
-machine from the VESA desktop and home again with exit code 42 on the
-1024x768 desktop. `mega-vesahiber` and `mega-vesados` are their Bochs ports
-(`tests/megaport.txt`).
+machine from the VESA desktop and home by the live route with exit code 42
+on the 1024x768 desktop - then again with the power cut under `kern_dos`,
+home by a cold boot and Resume. **That second arm is D9's answer, measured
+on the tree before this section**: the live route always worked (it never
+compares the head), and the reboot route said `Hibernation: other build`
+and deleted the session behind the program. Both rows went red on purpose
+in private trees: the head's arm out (A2/B5, `other build`), step 4v forced
+to refuse (home on the VGA), step 4v out (a 720x400 text screen of garbage
+where the desktop should be). Their `kern_mega` ports are NOT registered
+yet: `tests/megaport.txt` takes a line only once the port has passed, and
+`vesahiber`'s fixture needs an IDE disk and a GDB stub that
+`tests/os88qmpmega.py`'s Bochs does not give it - `vesados`' live-route arm
+is the mechanical one (on `kern_mega` every DOS program is a trip already,
+megaport.txt's `doscom`).
 
 ## 121. XTMP3 — an adaptive MP3 player (`apps/xtmp3/`, `XTMP3.O88`)
 
