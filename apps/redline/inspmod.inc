@@ -854,7 +854,9 @@ ri_p_vid:
     cmp al, VID_EGA
     je .ask
     cmp al, VID_VESA
-    jne .out
+    je .ask
+    cmp al, VID_MCGA                ; the MCGA BIOS answers 1A00h as well
+    jne .out                        ; (its two DCCs are named below)
 .ask:
     push bp
     push ds
@@ -1258,7 +1260,7 @@ ri_mhzput:
 ri_vidname:
     push bx
     mov si, ri_s_unk
-    cmp al, 4
+    cmp al, VID_MCGA
     ja .out
     mov bl, al
     xor bh, bh
@@ -1838,6 +1840,11 @@ ri_c_mem:
     mov si, ri_s_hercmem
     jmp short .vmem
 .vcga:
+    cmp bl, VID_MCGA                ; the MCGA's VRAM is 64KB at A000h
+    jne .vcga2
+    mov cx, 64
+    jmp short .vmem
+.vcga2:
     cmp bl, VID_CGA
     jne .vmem
     mov ax, 0xB800
@@ -1862,6 +1869,10 @@ ri_c_mem:
     cmp byte [ri_vkind], VID_VGA
     je .vbios
     cmp byte [ri_vkind], VID_EGA
+    je .vbios
+    cmp byte [ri_vkind], VID_VESA   ; a VESA or MCGA card's C000h is its
+    je .vbios                       ; video BIOS as well
+    cmp byte [ri_vkind], VID_MCGA
     jne .other
 .vbios:
     mov si, ri_s_vrom
@@ -2009,7 +2020,7 @@ ri_c_vid:
     call ri_kv
     mov bl, [ri_vkind]
     xor bh, bh
-    cmp bl, 4
+    cmp bl, VID_MCGA
     jbe .bm
     mov bl, 0
 .bm:
@@ -2912,12 +2923,13 @@ ri_clksrc:  dw ri_s_empty, ri_c_book, ri_c_tsc, ri_c_nom
 ri_c_book:  db '  (MUL timed against book cycles)', 0
 ri_c_tsc:   db '  (time-stamp counter)', 0
 ri_c_nom:   db '  (CPUID nominal)', 0
-ri_vnames:  dw ri_v_vga, ri_v_herc, ri_v_cga, ri_v_ega, ri_v_vesa
+ri_vnames:  dw ri_v_vga, ri_v_herc, ri_v_cga, ri_v_ega, ri_v_vesa, ri_v_mcga
 ri_v_vga:   db 'VGA', 0
 ri_v_herc:  db 'Hercules', 0
 ri_v_cga:   db 'CGA', 0
 ri_v_ega:   db 'EGA', 0
 ri_v_vesa:  db 'VESA', 0
+ri_v_mcga:  db 'MCGA', 0
 
 ; --- CPU ---
 ri_h_proc:  db 'Processor', 0
@@ -2999,10 +3011,11 @@ ri_h_prim:  db 'Primary display', 0
 ri_h_vbios: db 'Video BIOS', 0
 ri_l_dock:  db 'Dock starts at row', 0
 ri_l_bmodes: db 'BIOS modes', 0
-ri_bmodes:  dw ri_bm_vga, ri_bm_herc, ri_bm_cga, ri_bm_ega, ri_bm_vga
+ri_bmodes:  dw ri_bm_vga, ri_bm_herc, ri_bm_cga, ri_bm_ega, ri_bm_vga, ri_bm_mcga
 ri_bm_vga:  db 'text 00h-03h, 07h; graphics 04h-06h, 0Dh-13h', 0
 ri_bm_herc: db 'text 07h; 720 x 348 graphics (no BIOS mode)', 0
 ri_bm_cga:  db 'text 00h-03h; graphics 04h-06h', 0
+ri_bm_mcga: db 'text 00h-03h; graphics 04h-06h, 11h, 13h', 0
 ri_bm_ega:  db 'text 00h-03h, 07h; graphics 04h-06h, 0Dh-10h', 0
 ri_s_dispn: db 'Display ', 0
 ri_fsxm:    dw ri_x0, ri_x1, ri_x2, ri_x3, ri_x4, ri_x5, ri_x6, ri_x7, ri_x8

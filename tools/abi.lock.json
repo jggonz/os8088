@@ -8,7 +8,7 @@
   "version": 9
  },
  "PKG_FMT": {
-  "fingerprint": "d347215f945953d640350dc28e9b687c6cd4c8e070fee6afedc63d0c63cff17e",
+  "fingerprint": "402e4a282b9fc71e91374f27846af2baf223439595ca85585f2c01ffc1dbe691",
   "version": 13
  },
  "VX_ABI_VER": {
@@ -2808,25 +2808,32 @@
    "to": 14
   },
   {
-   "fingerprint": "ab97d04ad695b4c1995676384b32f0b1de330af36d198917e0ea8d5dd7c6d1b0",
-   "from": 6,
-   "guard": "VX_ABI_VER",
-   "reason": "VXV_DAC16 (0x45): additive VESA.DRV verb for Force Color on an 8bpp desktop (SPEC.md 120.15)",
-   "to": 6
-  },
-  {
-   "fingerprint": "d347215f945953d640350dc28e9b687c6cd4c8e070fee6afedc63d0c63cff17e",
+   "fingerprint": "be3e0937c36de72b2db9d95bd482b0acd29a12fbe2d3d08a4c39cb4a1e7880d2",
    "from": 13,
    "guard": "PKG_FMT",
-   "reason": "merge vc/cpfix: additive SDK changes from both sides",
+   "reason": "os88.h gains OS88_VID_VESA (additive constant, no cell moved)",
+   "to": 13
+  },
+  {
+   "fingerprint": "402e4a282b9fc71e91374f27846af2baf223439595ca85585f2c01ffc1dbe691",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "merge vc/pkgfix: additive SDK changes from both sides",
    "to": 13
   },
   {
    "fingerprint": "bf10a9d41fe1bdd9d670dde69f0895ead21ad55edcd96b327e9a9860e47e93fa",
    "from": 14,
    "guard": "DRV_VER",
-   "reason": "merge vc/cpfix: additive SDK changes from both sides",
+   "reason": "merge vc/pkgfix: additive SDK changes from both sides",
    "to": 14
+  },
+  {
+   "fingerprint": "ab97d04ad695b4c1995676384b32f0b1de330af36d198917e0ea8d5dd7c6d1b0",
+   "from": 6,
+   "guard": "VX_ABI_VER",
+   "reason": "merge vc/pkgfix: additive SDK changes from both sides",
+   "to": 6
   }
  ]
 }

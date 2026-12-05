@@ -86270,6 +86270,33 @@ frame against the rule's picture pixel for pixel, the desktop back after Esc,
 and VGA4's refusal. Broken on purpose (the plane interleave undone) the Mode X
 rows FAIL; (C160's nibbles swapped) the played frame FAILS.
 
+#### 39.35.7 Packages: colour is depth, and an MCGA is not a VGA
+
+The audit of "colour keyed on the KIND" (plan defect D8) and of the names
+(R24). **Colour is `DH >= 4` from `OSAPI_VIDEO` / `OSAPI_WM_DISPLAY`, never a
+compare of `DL`** (§120.5): a kind test sends a packed VESA desktop (DL = 4,
+DH = 8 or 16) and an EGA down the mono path. Fixed:
+
+- **Cyclone** `cy_pal` (window arm: movers were all white on VESA); **Missile
+  Command** `mc_depth` (now takes DH; `mc_mono` and the coarse explosion);
+  **Tank** `tk_vidk` now holds DH (the attract logo's ink pair); **REDLINE**
+  scan-fill, fractal and the progress fill (`[rl_video+1]`); **XmasTree**'s
+  direct selection ring (`xt_bpp <= 4` dropped: the kernel's clipped
+  `gfx_frame` is a primitive on every depth, the ring's pair is picked by
+  `xt_bpp == 1`); **PiXEL** `px_artload` skips a `VID_MCGA` display as it does
+  Hercules and CGA (its part is colour art).
+- A bracket's `OSAPI_FSX_CAPS` answers DL = `VID_VGA` on a VESA display
+  (§120.5), so a package that asks the CAPS kind (Cyclone's full-screen arm,
+  Tracker) is right already and was left alone.
+- **Names**: REDLINE's inspector names VESA and MCGA (`ri_vidname`, the
+  "Video" row, the BIOS-modes line), runs the DCC query on an MCGA, labels
+  C000h a video BIOS on VESA and MCGA, and reports an MCGA's A000h as 64KB;
+  BoraType's display line and Lemmings' adapter label say "MCGA" and "VESA"
+  (`OS88_VID_VESA` joins `os88.h`). Lemmings' mouse map in the bracket scales
+  by the desktop's size (identical to x/2, y*5/12 at 640x480).
+
+
+
 ## 40. apps/fractal — the progressive renderer and its restore cache
 
 The reference §20.6 worker, and the first shipped package whose window is
@@ -243820,6 +243847,9 @@ the display cannot be suspended out from under the desktop.
 | `OSAPI_VIDEO` (§39.8) | DL = 4, DH = 8 or 16. A package's `cmp dh, 1 / ja` colour test is right; its `cmp dl, VID_VGA` test was already wrong on EGA (§39.8) |
 | **the package rule for DH** (§39.8, §39.16.4, §5.8) | **Colour is DH ≥ 4, never DH = 4, and a save-under is DH × rows × byte columns with DH taken AS IT COMES** - §5.8's formula was already written that way, 4 being the planes on VGA and 8 or 16 the bytes a column here. The first look found seven sites that had spelt colour as `== 4`: `os88ui.inc`'s `UI_ISMONO`, and its two save-under sizers (a drop-down's and a pop-up menu's), which folded 16 to ONE plane and claimed a sixteenth of what `OSAPI_GFX_SAVE` then wrote - a heap overrun on every drop-down on the packed desktop; ArtfulType's panel sizer, the same; Gorillas, whose tables are 1 / 2 / 4 and which now folds kind 4 to VGA at depth 4 itself, drawing through `gfx_blit4` (its sky was white and its buildings 2-bit rows blitted as 4-bit); Frotz's colour bit; Solitaire's red pips, hollow ghosts and card back; Weave's canvas palette; and `os88.h`, which said to test `== 4`. The two sizers also honour DX:AX now, 16 × a 1024-wide list passing 64 KB. Rows: `vesagor`, `vesapref`, `vesasu` |
 | `OSAPI_WM_PREFER`'s three-entry table | takes VGA's row, as EGA does - **unless the package opted in to `OS88_PREFER_GROW` (§120.18), which rewrites that row at entry on a VESA display wider than 640**. **`wm_pref_take` folds every kind past CGA** (`jb`): its EGA-only `jne` let kind 4 read 16 bytes past the package's table, and nine packages opened at the sizes it found there - Gorillas, isoTron and Dot Delirium as a strip the width of the screen, Solitaire and Arkanoid a hundred pixels wide |
+
+| **the package rule for DH** (§39.8, §39.16.4, §5.8) | **Colour is DH ≥ 4, never DH = 4, and a save-under is DH × rows × byte columns with DH taken AS IT COMES** - §5.8's formula was already written that way, 4 being the planes on VGA and 8 or 16 the bytes a column here. The first look found seven sites that had spelt colour as `== 4`: `os88ui.inc`'s `UI_ISMONO`, and its two save-under sizers (a drop-down's and a pop-up menu's), which folded 16 to ONE plane and claimed a sixteenth of what `OSAPI_GFX_SAVE` then wrote - a heap overrun on every drop-down on the packed desktop; ArtfulType's panel sizer, the same; Gorillas, whose tables are 1 / 2 / 4 and which now folds kind 4 to VGA at depth 4 itself, drawing through `gfx_blit4` (its sky was white and its buildings 2-bit rows blitted as 4-bit); Frotz's colour bit; Solitaire's red pips, hollow ghosts and card back; Weave's canvas palette; and `os88.h`, which said to test `== 4`. The two sizers also honour DX:AX now, 16 × a 1024-wide list passing 64 KB. **A second sweep (§39.35.7)** fixed the same spelling as `cmp dl, VID_VGA` / EGA in Cyclone (`cy_pal`), Missile Command (`mc_depth`), Tank (attract logo), REDLINE (two workloads and the progress fill) and XmasTree (the direct ring), and PiXEL's part fetch now skips an MCGA. Rows: `vesagor`, `vesapref`, `vesasu` |
+| `OSAPI_WM_PREFER`'s three-entry table | takes VGA's row, as EGA does. **`wm_pref_take` folds every kind past CGA** (`jb`): its EGA-only `jne` let kind 4 read 16 bytes past the package's table, and nine packages opened at the sizes it found there - Gorillas, isoTron and Dot Delirium as a strip the width of the screen, Solitaire and Arkanoid a hundred pixels wide |
 | `fsx_capstab` (§53) | VESA's row is VGA's (`0x01EF`): it is the same card, and a bracket's `int 10h` mode set is legal from any VBE mode. `fsx_leave` restores through `vid_setmode`'s arm. **Without the row the table was indexed past its end by kind 4** |
 | `OSAPI_FSX_CAPS`'s DL (§53.4) | **`VID_VGA`**, not 4: the kind that names the BIOS modes a bracket may set, which is what every package asks it for - Gorillas read 4 as "neither VGA nor CGA", took the native surface and drew planar onto the packed desktop. The depth is `OSAPI_VIDEO`'s and `OSAPI_WM_DISPLAY`'s DH |
 | `OSAPI_FSX_SURF` (§53.7.1) | **refused, CF = 1, on a VESA display with no foreign mode up** (`[fsx_cur]` = FFh): the desktop's own surface is packed pixels and a same-mode caller writes planar VGA. With a foreign mode set the surface is that mode's, as before |

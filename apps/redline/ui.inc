@@ -883,8 +883,8 @@ ru_bar:
     mov cx, ax
     add cx, [ru_fillw]
     dec cx
-    cmp byte [rl_video], VID_VGA
-    jne .mono
+    cmp byte [rl_video+1], 4        ; colour is DEPTH (DH >= 4), not the
+    jb .mono                        ; kind: EGA and VESA too (SPEC.md 120.5)
     push ax
     mov al, [ru_ink]
     call OSAPI_SET_COLOR
@@ -1392,7 +1392,7 @@ ru_facts:
 .video:
     mov si, ru_adapter
     mov bl, [rl_video]
-    cmp bl, VID_EGA             ; a code past the table's four is not an
+    cmp bl, VID_MCGA            ; a code past the table's six is not an
     jbe .vidok                  ; index (a future VID_*): name it VGA's way
     mov bl, VID_VGA
 .vidok:
@@ -2222,11 +2222,13 @@ ru_xfreekb: db 'OS ext KB', 0
 ru_largestkb: db 'LargestKB', 0
 ru_bios: db 'BIOS date', 0
 ru_model: db 'ROM model', 0
-ru_adapters: dw ru_vga, ru_herc, ru_cga, ru_ega   ; VID_* order: EGA is 3
+ru_adapters: dw ru_vga, ru_herc, ru_cga, ru_ega, ru_vesa, ru_mcga ; VID_* order
 ru_vga: db 'VGA', 0
 ru_ega: db 'EGA', 0
 ru_herc: db 'Hercules', 0
 ru_cga: db 'CGA', 0
+ru_vesa: db 'VESA', 0
+ru_mcga: db 'MCGA', 0
 ru_labels: dw ru_alu, ru_rotate, ru_mul, ru_div, ru_copy, ru_fill
            dw ru_gfill, ru_line, ru_frame_label, ru_text_label, ru_mono, ru_packed
     dw ru_fill_large, ru_lines_many, ru_frames_many, ru_text_grid, ru_blit1_large, ru_blit4_large

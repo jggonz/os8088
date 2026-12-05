@@ -3528,6 +3528,8 @@ px_artload:
     je .disp
     cmp dl, VID_CGA
     je .disp
+    cmp dl, VID_MCGA                ; 640x480 MONO too (SPEC.md 39.35.7)
+    je .disp
     mov al, PXPART_GFX
     call op_lazyok                  ; the largest run holds the fetch...
     jc .out
