@@ -83,7 +83,7 @@ def wchat(q):
         "grey LED pixels"
 
 
-def dmg(q):
+def dmg(q, wait=True):
     m = vesa.Mouse()
     m.press(147, 9)                         # Machine > Load Game...
     m.release_at(170, 28)
@@ -91,6 +91,8 @@ def dmg(q):
     m.dblclick(143, 128)                    # ".." out of MEDIA
     time.sleep(3)                           # host: the listing
     m.dblclick(170, 208)                    # GBDEMO.GB
+    if not wait:
+        return 0, 0, ""
     for _ in range(30):                     # the notice, then the first frame
         time.sleep(3)                       # host: the worker's first frames
         _, _, pix = shot(q)

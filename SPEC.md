@@ -245207,6 +245207,73 @@ WireChat 30 grey LED pixels; RealDMG 1,888 grey frame pixels). Broken on
 purpose - `gfx_blitp`'s `jb .no` back to `jne .no` - the four counts read
 0, 113, 0 and 0 and the row FAILS.
 
+#### 120.27.2 RealDMG at real shades (shipped, 16bpp only)
+
+A Game Boy picture is four shades, and `rw_planes` has always laid them down
+as the desktop's four greys (EGA 15, 7, 8, 0) through `OSAPI_GFX_BLITP`. At
+`OSAPI_VIDEO` DH = 16 RealDMG now draws them as the handheld's own green
+ramp - `9BBC0F 8BAC0F 306230 0F380F`, lightest first, a four-word RGB565
+table `rw_dtab` - and leaves everything else as it was. **The seam is the
+frame's format byte**: `rw_pfmt` 4 is BLITP's four planes in `[rw_pseg]`, 1
+the dither; 16 is new and means *no cache at all* - `[rw_fseg]`'s two shade
+planes (5,760 bytes, always kept) are the master, and `[rw_pseg]`'s 11,520
+bytes, idle at this depth, are the SCRATCH `rw_dconv` turns 36 lines at a
+time into 320-byte rows of words for one `OSAPI_GFX_BLITD` each (`rw_dband`).
+So the heap claim is unchanged to the byte, and `rw_present` converts only
+the lines `rdg_renderd` marked changed (`rw_chg`, the run walk `rw_blitd`
+already had) while a paint converts all 144 in four blits. BLITD walks the
+armed clip (120.11.3), so a covered window draws only what shows. A refused
+BLITD sets `rw_nobp` exactly as a refused BLITP does and the next frame is
+the dither. A buffer composed for another display (a window dragged from the
+VESA desktop to a 1bpp second display) reads format 16 there, paints white
+and is put back whole by the worker's next frame, as format 4 always was.
+
+**Cost, counted.** Package code **+226 bytes** (image 38,124 to 38,350; the
+file 52,579 to 52,755), no bss and no heap. Per changed pixel about eight
+instructions; a whole frame is 23,040 pixels and 46,080 bytes of words
+through BLITD (the 486 bench's 16bpp write rate, docs/reports/
+VESA-BENCH-486-2026-10-22.md, is the price of those), per paint, and a
+running game converts only its changed lines. **8bpp keeps the greys**: the
+DAC's entries above 15 are one palette nobody arbitrates between windows.
+VGA, EGA, MCGA, CGA and Hercules take the code they always did; the VGA
+frame of the demo cartridge is pixel-identical before and after. **kern_mega:**
+`rw_pseg` is the same selector-or-segment BLITP already reads and the table
+is read through CS, never written, so no `PKG_MEGA` arm is needed; BLITD's
+source read through a selector was not driven (no kern_mega row boots a
+RealDMG on a VESA desktop). **Seen** on QEMU's VBE desktop with `GBDEMO.GB`
+(four distinct greens, window and demo text correct).
+
+#### 120.27.3 Fractal, C64 and Apple II windowed - costed, NOT built
+
+The brief was *do it only if it is cheap*, and for these three it is not,
+for one reason each that the code states plainly:
+
+- **Fractal (§40).** The restore cache stores **nibbles**: one word per run,
+  colour in bits 15..12 and the run's last column in bits 11..0, laid by
+  `fr_cache_row` from `fr_line`, where `fr_rowcalc` has already mapped the
+  escape count (`FR_CAP` = 48) through `fr_paltab` to a colour 0..15. More
+  colour at depth means the cache must hold the ESCAPE COUNT instead (a 9-bit
+  column leaves seven bits, so the same word could), and then runs are keyed
+  by count rather than by colour: three counts to a colour, so a frame has
+  perhaps three times the runs against a 32KB ceiling the nibble cache
+  already reaches at a recentred deep zoom (69,690 bytes measured, 40.1). It
+  would also replace the emit stage - a `gfx_hline` per run, in the desktop's
+  sixteen colours - with a BLITD of a one-line span of words per run, a
+  second emit path beside `fr_band`'s cover and clip logic. Unbuilt:
+  smaller than 1.5KB of code, but a second renderer's worth of risk and a
+  cache that stops earlier, for a picture that is already sixteen smooth
+  bands.
+- **C64 (C64-SPEC §9) and Apple II.** Both windowed paths are **1bpp on every
+  adapter, VGA included** (`c64_scr` "MONOCHROME, BY RELATIVE LUMINANCE";
+  `a2band.inc` "the 1bpp composers"): the composers emit a 40-byte-wide
+  luminance band, the 8,000-byte frame shadow that decides what to draw is
+  1bpp pixels, and every compare, signature and span is in those bits. The C64
+  true palette is therefore not an output-stage swap - there is no index
+  stream to swap at. It would need a 4bpp or word composer, a shadow of
+  that size (32KB at 4bpp, 128KB of words) and a span compare over it:
+  a second renderer, not a table. Fullscreen is untouched. Not built; the
+  honest cost is a new composer per machine.
+
 ## 121. XTMP3 — an adaptive MP3 player (`apps/xtmp3/`, `XTMP3.O88`)
 
 **XTMP3 plays MP3 files at the best quality the machine and its audio device
