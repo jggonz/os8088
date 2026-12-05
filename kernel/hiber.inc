@@ -762,12 +762,9 @@ hb_ok_x:
     call kentc_di               ; AX too - a clobber, so the ladder may keep
     COLDCALL hb_pick_x          ; it - and kretfc_di is the far end (pass 16)
     mov bx, menu_s_hibernh      ; ...none: '(no disk)'. A `mov` writes no
-    jc .set                     ; flag, so the string can be chosen first
-%ifdef VID_EXT
-    mov bx, menu_s_hibervx      ; a VESA primary (SPEC.md 120.4): an image
-    cmp byte [vid_kind], VID_VESA   ; carrying [vid_kind] = 4 into a machine
-    je .set                     ; whose driver has not attached would arm
-%endif                          ; nothing and draw nothing - greyed, with why
+    jc .set                     ; flag, so the string can be chosen first.
+                                ; (A VESA primary greys nothing: the image
+                                ; carries it, SPEC.md 120.13)
 %ifdef KERN_MEGA
     test byte [cpu_feat], CPU_F_PM  ; protected mode: the image carries the
     jz .rm                      ; pool (hbm_xwrite), so a block the store has
@@ -2396,9 +2393,9 @@ hbm_sweep:
 %ifdef VID_EXT
     cmp bx, vesa_row            ; THE DISPLAY'S RENDERER STAYS (SPEC.md 120.4):
     je .next                    ; a suspend that took it would leave every
-                                ; drawing body calling nothing. A hibernate
-                                ; never reaches here with it - hb_ok refuses
-                                ; while VID_VESA is the kind
+                                ; drawing body calling nothing - and a
+                                ; hibernate's image and the DOS handoff's
+                                ; CARRY it, driver and all (SPEC.md 120.13)
 %endif
     mov al, [bx+DRVR_CLASS]
     cmp al, DRVC_DISK
@@ -2829,6 +2826,12 @@ hbm_ptrfix_set:
     mov ax, [mem_top]
     mov [cs:hbm_ptrfix + HBP_MEMTOP], ax
     mov al, [vid_kind]
+%ifdef VID_EXT
+    cmp al, VID_VESA            ; THE CARD UNDER THE DESKTOP (SPEC.md 120.13):
+    jne .vk                     ; a VBE card is a VGA to every question this
+    mov al, VID_VGA             ; head answers, and the boot that resumes the
+.vk:                            ; image compares at P1/P2 - before vx_boot_x,
+%endif                          ; when every VESA machine is still VID_VGA
     mov [cs:hbm_ptrfix + HBP_VID], al
 %ifdef ROM_ADOPT
     ; ...and WHERE `.cold` RUNS, in the pad byte the head always compared as
@@ -4861,6 +4864,75 @@ hbm_xres:
 ;      [sch_lock] up - all of it as the write left it
 ; out: does not return: it RETURNS THROUGH THE FRAME, into modh_e_perform
 ; -----------------------------------------------------------------------------
+;---------------------------------------------------------------------------
+; hbm_vxchk - step 4v of the wake (SPEC.md 120.13): did the card take the
+;             VESA desktop's mode back?
+; in:  vid_setmode has just run; gfx lock held. out: nothing. Clobbers
+;      everything but SP, BP and DS - step 4a reloads what it reads
+;
+; The image carries the VESA desktop whole - driver, vx_ep, row 4 - and the
+; one thing that is the MACHINE's is the card's mode, which VX_SETMODE has
+; just asked for with the number the attach chose. That is right on the
+; machine that wrote the image; on one without that card or mode the 4F02h
+; did nothing and every hooked body would draw into a text screen. So the
+; driver is asked which mode it runs (VXV_INFO twice: the running record,
+; then its VBE number) and the BIOS which mode the card IS in (4F03h);
+; 004Fh and the same number in bits 0-13 is success. Anything else is
+; hbm_vxoff. On kern_mega both int 10h's are reflected and nothing is
+; re-armed: VXV_PM's selectors are the image's own LDT and GDT
+;---------------------------------------------------------------------------
+%ifdef VID_EXT
+HB_VXROW equ (vesa_row - drv_tab) / DRVR_SIZE
+hbm_vxchk:
+    cmp byte [vid_kind], VID_VESA
+    jne .ret
+    mov bx, vesa_row
+    mov al, VXV_INFO
+    mov cl, 0xFF                ; the card: CH = the running record's index
+    call hbg_cgo
+    dw drv_call_ent
+    jc hbm_vxoff
+    mov bx, vesa_row            ; (re-established: the driver's to keep)
+    mov cl, ch
+    mov al, VXV_INFO            ; ...and that record: DI = its VBE number
+    call hbg_cgo
+    dw drv_call_ent
+    jc hbm_vxoff
+    push bp
+    mov ax, 0x4F03              ; the mode the card is in, BX
+    int 0x10
+    pop bp
+    cmp ax, 0x004F
+    jne hbm_vxoff
+    xor bx, di
+    and bh, 0x3F                ; bits 14/15: the LFB and no-clear flags
+    jnz hbm_vxoff
+.ret:
+    ret
+
+; hbm_vxoff - LEAVE FOR THE VGA (SPEC.md 120.13): CTRL.DRV's vid_switch, the
+;             whole of 39.11.2's ladder (refit included), then the driver
+;             detached and released with DRVE_HW - vx_boot_x's refusal. The
+;             settings file is not touched
+hbm_vxoff:
+    push bp
+    mov al, MOD_CTRL
+    call hbg_cgo
+    dw mod_need
+    jc .out                     ; no panel: nothing else here can do it
+    mov al, VID_VGA
+    call far [CPFP + CPE_VIDSW*4]   ; vid_switch itself, ending in its retf
+    mov al, HB_VXROW            ; DRVV_DETACH (vx_ep to vx_null, VID_A_VESA
+    call hbg_cgo                ; out) and the image freed
+    dw drv_unload_x
+    mov byte [vesa_row + DRVR_ERR], DRVE_HW ; 'No hardware found'
+    call hbg_cgo                ; ...and CTRL.DRV back, unless the image
+    dw cp_unpin                 ; carried an open panel
+.out:
+    pop bp
+    ret
+%endif
+
 hbm_wake:
     mov ax, LOW_SEG             ; 0. every task stack is in LOW_SEG (SPEC.md
     mov ss, ax                  ;    2.1) and [hb_sp] is the frame
@@ -5423,6 +5495,9 @@ hbm_wake:
     ;    any disk work, so the progress widget has a graphics mode to draw in
     mov bp, vid_setmode
     call hbm_kd                
+%ifdef VID_EXT
+    call hbm_vxchk              ; 4v. ...and a VESA desktop's card ASKED
+%endif                          ;     whether it took the mode (120.13)
 %ifndef BAKED_FONT
     ; 4a. ...AND THE GLYPH TABLE, which the image names BY ADDRESS (SPEC.md
     ;     6.0.1). The renderers read [font_seg]:[font_base] in a ROM, and the

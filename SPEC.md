@@ -170101,9 +170101,9 @@ the window closes, by whichever route.
 
 `hb_ok` (`.cold`, one call from `ui_loc_gate` on the press that opens the bar,
 §47 rule 5) points item 4 of `menu_items_logo` at one of the three strings
-below - or, under `VID_EXT` on a VESA primary, `Hibernate (VESA)` (§120.4),
-and on kern_mega in protected mode with no pool, `Hibernate (No room)`
-(§87.9):
+below - or, on kern_mega in protected mode with no pool, `Hibernate (No
+room)` (§87.9). A VESA primary greys nothing (§120.13; it was `Hibernate
+(VESA)` until then):
 
 | string | when |
 |---|---|
@@ -243563,15 +243563,11 @@ one caller that can detach it — the Drivers page (`CTRL.DRV`, which holds
 `vid_switch`; the untick path switches first, then unloads).
 `OSAPI_DRV_SUSPEND`'s sweep (§51.11) **keeps `vesa_row`** whatever class it
 is asked about: a suspend that took the renderer would leave every drawing
-body calling nothing. A hibernate never reaches the sweep with it — `hb_ok`
-greys the item as `Hibernate (VESA)` while `[vid_kind]` is `VID_VESA`, one
-resident string (`menu_s_hibervx`). While `[vid_kind]` is `VID_VESA`, **hibernate greys itself**
-(§47, a fact: "the VESA display cannot be carried in an image") — HIBER.DRV's
-sweep cannot reach `vid_switch`, and an image carrying `[vid_kind]` = 4 into
-a machine whose driver has not attached would arm nothing and draw nothing.
-Lifting that is a plan story with the arithmetic attached, not a wave-1
-promise. `OSAPI_DRV_SUSPEND` (§51.11) skips `DRVC_VIDEO` on the same ground:
-the display cannot be suspended out from under the desktop.
+body calling nothing. **A hibernate's sweep and the DOS handoff's keep it
+too, and the image CARRIES the VESA desktop** (§120.13): it was greyed as
+`Hibernate (VESA)` until then, and the handoff, which shares the image, was
+never fenced at all. `OSAPI_DRV_SUSPEND` (§51.11) skips `DRVC_VIDEO` on the
+same ground: the display cannot be suspended out from under the desktop.
 
 ### 120.5 What else in the kernel asks the kind
 
@@ -243589,6 +243585,7 @@ the display cannot be suspended out from under the desktop.
 | the extended desktop (§39.19) | **refused while VESA is primary**: `ext_extend_b` (EXTD.DRV) answers CF = 1, Single, on a VESA primary. The second card's 1bpp geometry beside an 8bpp one is a straddle arithmetic (§39.14.7) this cycle does not take |
 | the screen saver (§79) and blanker (§64) | draw through the hooked primitives; `SAVER.DRV`'s own VRAM writes, if any, are a plan story |
 | the splash (§15) | runs before `drv_boot`, on VGA, always |
+| hibernate (§87) and the DOS handoff (§96.40) | **carried, not refused** (§120.13): the image holds the VESA desktop, the pointer names the card under it (`VID_VGA`), and the wake re-enters the mode through the driver - or, on a machine whose card will not take it, leaves for the VGA |
 | `desk_rowcalc` zones, dock, menu bar, clock cell | read `[vid_w]`/`[vid_h]`/`[vid_pw]`; a 1024-wide bar has more room and the same cells - `MENU_BCMAX` of them, sized for it (row above) |
 
 ### 120.6 The Display page
@@ -243781,6 +243778,118 @@ with this change, which is a clarification of the contract and not a bump
 
 **Cost.** `VESA.DRV` image (bss included) 7,421 -> 7,542 bytes (+121); no
 resident kernel byte.
+
+### 120.13 Hibernate and the DOS handoff — the image carries the VESA desktop
+
+**Shipped (VIDEO-COMPLETE-PLAN S0, S2; D9, R4).** Until this section
+`hb_ok` greyed the System menu's item as `Hibernate (VESA)` on a VESA
+primary, and the DOS handoff (`UI_RBQ_DOSRUN`, §96.40), which writes the
+same image through the same `hbm_wrimg`, was not fenced at all. Both now
+work from a VESA desktop on `kern_big`, `kern_emu` and `kern_mega`, and the
+string is gone (19 bytes of `.text` and the `.cold` arm that chose it).
+
+**What was actually wrong** — read, then reproduced. The sweep has always
+KEPT `vesa_row` (§120.4), so the picture `hbm_wrimg` takes holds the driver's
+image, `vx_ep`, `[vid_kind]` = 4 and the 1024x768 geometry, all coherent. Two
+things were missing, and neither is the image:
+
+1. **The pointer's head named the wrong card.** `hbm_ptrfix_set` writes
+   `[vid_kind]` into `HBP_VID`, and `hbm_ask` compares the head against the
+   BOOTING machine's - at P1 and P2, both before `vx_boot_x` (§120.4), when
+   every VESA machine is still `VID_VGA`. So the reboot route refused a VESA
+   image as `Hibernation: other build` and deleted it: a hibernation lost,
+   and a DOS program that comes home by `int 19h` (a crash, a power-off,
+   §96.49) losing the session behind it.
+2. **Nothing checked the card on the way back.** The wake (§87.6 step 4)
+   re-enters the desktop's mode through `vid_setmode`, whose `VID_VESA` arm is
+   the driver's `VX_SETMODE` - `4F02h` with the mode number the attach chose.
+   On the machine that wrote the image that is right. On one without that
+   card or that mode the call does nothing, and every hooked body then draws
+   into a text screen: black, for the rest of the session.
+
+**The rule, and why the image is not switched to the VGA first.** The
+first design (the plan's) left for the VGA with `vid_switch` before the
+image and came back after the wake. It was not taken: `vid_switch` ends in
+`wm_refit`, so every round trip - and a DOS trip is a common one - would
+fold the user's 1024x768 windows onto 640x480 and leave them there, and the
+way back still needs the check in item 2, because a woken machine without
+the card would otherwise switch INTO a mode it cannot show. Carrying the
+desktop costs neither:
+
+- **`HBP_VID` names the card UNDER the desktop.** `hbm_ptrfix_set` writes
+  `VID_VGA` when `[vid_kind]` is `VID_VESA` - a VBE card is a VGA to every
+  question the head answers (§120.5's blank and text rows) - so the boot
+  that resumes it, which is `VID_VGA` at P1 and P2, matches. A VGA image on
+  a machine that boots onto VESA matched already. One description, as
+  before: the write and the compare both call it (§87.3).
+- **The wake checks the card, after `vid_setmode` and before any paint**
+  (`hbm_vxchk`, HIBER.DRV, step 4v). With `[vid_kind]` = `VID_VESA` it asks
+  the driver which mode it is running (`VXV_INFO` CL = 0FFh for the running
+  record, then that record for its VBE number, §120.10) and asks the BIOS
+  which mode the card IS in (`int 10h AX=4F03h`). `004Fh` and the same
+  number (bits 0-13; 14 and 15 are the LFB and no-clear flags) is the whole
+  of success, and the wake goes on exactly as on a VGA: nothing in the
+  driver is re-armed, because nothing in it went away - `vx_ep`, the
+  driver's bss, its mode table and `vid_tab` row 4 are the image's, and
+  `VX_SETMODE` itself invalidates the bank cache and the cursor's
+  save-under and reloads the DAC's sixteen.
+- **Anything else LEAVES FOR THE VGA** (`hbm_vxoff`): CTRL.DRV is brought in
+  and its `vid_switch` asked for `VID_VGA` through a new entry,
+  `CPE_VIDSW` (`kernel/ctrl.inc`; the header slot names `vid_switch`
+  itself, which already ends in `retf` - no stub), so the desktop gets
+  §39.11.2's whole ladder: save-unders dropped, the VGA's geometry and
+  depth, mode 12h, the arrangement, `wm_refit`, the theme, the bar and the
+  dock forced. Then the driver is detached (`DRVV_DETACH`: `vx_ep` to
+  `vx_null`, `VID_A_VESA` out) and released with `DRVE_HW` in its row -
+  `No hardware found` on the Drivers page, exactly what `vx_boot_x`'s
+  refusal leaves - and CTRL.DRV is given back unless a panel the image
+  carried is open (`cp_unpin`). The wake's own paint follows. The settings
+  file is not touched: the same disk back in the machine with the card
+  comes up on VESA at its next boot.
+
+**Where the check cannot run.** `hbm_vxoff` needs CTRL.DRV off the system
+disk (or its `MOD_CACHE` copy, §2.8.3). The wake that can need it is the
+REBOOT route - the live route is the machine that wrote the image, card and
+all - and that route has just booted off the system disk. If CTRL.DRV
+cannot be read anyway the desktop stays on the driver, dark; nothing else
+is in reach of the module without the panel's ladder.
+
+**kern_mega.** The same code, and nothing extra. A protected-mode image
+carries the LDT and the GDT, so `VXV_PM`'s selectors (§120.3.4) - window A's
+data selector and the image's code/data pair - come back with it and
+`mega_hbwake` loads them; there is nothing to re-arm, and `mega_vxpm` is not
+sent again. `VX_SETMODE` runs its `4F02h` through the reflection (a CPU reset
+on a 286, once), `hbm_vxchk`'s `4F03h` is reflected the same way, and a
+dispi card's bank register is simply rewritten at the next window crossing,
+`vx_win` being FFFFh. The DOS park (`mega_dosparkf`) comes home through
+`hbm_wake` too, so it is checked by the same step. `vid_switch` and
+`drv_release` are the Display page's and the Drivers page's own routines,
+which run on kern_mega already.
+
+**The DOS window (§96.10, §96.54) needed nothing.** Looked at on QEMU's
+1024x768x16 desktop: a program run from a DOS window takes §96.2's TEXT80
+bracket, which `fsx_capstab`'s VESA row (VGA's) admits and `fsx_leave`
+restores through `vid_setmode`'s arm; `Program > Run in Window` draws its
+band through the hooked `gfx_blit1`, and `dvw_vguard` (§96.54.7) leaves a
+VESA desktop's registers alone on purpose. Both came back to the 1024x768
+desktop with the program's exit code.
+
+**Cost.** Resident on `kern_big`: `menu_s_hibervx` (19 bytes of `.text`)
+and `hb_ok`'s `VID_EXT` arm (`.cold`) GIVEN BACK, and `CPE_VIDSW`'s slot
+(4 bytes of `.bss` in `CPFP`'s block) spent. HIBER.DRV and CTRL.DRV carry
+the rest. `kern_small` has no `VID_EXT` and is byte for byte unchanged.
+
+**Rows.** `vesahiber` (QEMU 9, by name - entry 1 of the closed list, and
+MartyPC has no VBE): a fixed disk with the kernel, HIBER.DRV, CTRL.DRV,
+VESA.DRV and a `SYSTEM.CFG` wanting it; hibernate from the 1024x768x16
+desktop, power off, boot - `[hb_resumes]` 1, `[vid_kind]` 4, 1024x768 on
+the glass; then the same with the driver's mode number poked to one the
+card has not got before the hibernate, so the wake's `4F02h` fails - the
+desktop must come back on the VGA at 640x480 with `vesa_row` released.
+`vesados`: the same disk with DOS.O88 and `DOSHELLO.COM`, run on the whole
+machine from the VESA desktop and home again with exit code 42 on the
+1024x768 desktop. `mega-vesahiber` and `mega-vesados` are their Bochs ports
+(`tests/megaport.txt`).
 
 ## 121. XTMP3 — an adaptive MP3 player (`apps/xtmp3/`, `XTMP3.O88`)
 
