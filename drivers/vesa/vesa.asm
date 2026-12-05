@@ -143,6 +143,8 @@ vx_entry:
     je vx_info
     cmp al, VXV_DAC16
     je vx_dac16v
+    cmp al, VXV_FSX
+    je vx_fsx
     cmp ax, (VX_ABI_VER << 8) | DRVV_ATTACH
     jne .no                     ; ATTACH from a kernel of this vintage (AH),
     cmp byte [vx_nmodes], 0     ; ONCE PER IMAGE: a successful attach leaves
@@ -669,6 +671,74 @@ vx_info:
     mov dx, [vx_vmem]
     pop bx
     clc
+    ret
+
+; -----------------------------------------------------------------------------
+; vx_fsx - VXV_FSX (SPEC.md 120.16): the first 640x480x8 record, for a
+;          fullscreen bracket's FSXM_VBE8. CL = 0 asks, CL = 1 also SETS the
+;          mode (4F02h, banked, the BIOS clears the screen)
+; out: CF = 0, AX = the VBE mode number, DX = BytesPerScanLine, SI = the
+;      4F05h step of one 64KB page, CL = the 64KB pages the surface spans.
+;      CF = 1: no such record, or 4F02h failed (the mode untouched). BX, DI,
+;      ES and BP are kept. The set runs through vx_int10: this image's stack
+; -----------------------------------------------------------------------------
+vx_fsx:
+    push bx
+    push di
+    push es
+    mov di, cx                  ; DI = the argument (CL)
+    mov ch, [vx_nmodes]         ; (0 = the image never initialised: no record)
+    mov si, vx_modes
+.w:
+    or ch, ch
+    jz .no
+    cmp word [si+VM_X], 640
+    jne .n
+    cmp word [si+VM_Y], 480
+    jne .n
+    cmp byte [si+VM_BPP], 8
+    je .f
+.n:
+    add si, VM_SIZE
+    dec ch
+    jmp short .w
+.f:
+    mov bx, di                  ; DI's high byte is the caller's CH: only CL
+    cmp bl, 1                   ; says "set"
+    jne .ans
+    push si
+    mov bx, [si+VM_MODE]
+    mov ax, VBE_SET
+    call vx_int10
+    pop si
+    cmp ax, VBE_OK
+    jne .no
+    mov word [vx_win], 0xFFFF   ; (the window the BIOS left is not ours)
+    mov byte [vx_cursaved], 0
+.ans:
+    mov ax, [si+VM_BPSL]
+    mov bx, 480
+    mul bx
+    add ax, 0xFFFF              ; DX = pages: the high word, plus one if the
+    adc dx, 0                   ; low word is not zero
+    mov ch, dl
+    mov cl, [si+VM_WSH]
+    mov bx, 1
+    shl bx, cl                  ; BX = the page's 4F05h step
+    mov dx, [si+VM_BPSL]
+    mov ax, [si+VM_MODE]
+    mov si, bx
+    mov cl, ch                  ; CL = pages
+    pop es
+    pop di
+    pop bx
+    clc
+    ret
+.no:
+    pop es
+    pop di
+    pop bx
+    stc
     ret
 
 ; =============================================================================

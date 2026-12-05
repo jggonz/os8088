@@ -1,6 +1,6 @@
 {
  "DRV_VER": {
-  "fingerprint": "bf10a9d41fe1bdd9d670dde69f0895ead21ad55edcd96b327e9a9860e47e93fa",
+  "fingerprint": "403ecb12e8d6f96823f874446955290c6508dc767954bd3ed8a32d7dd04ef1b7",
   "version": 14
  },
  "HD_ABI_VER": {
@@ -8,11 +8,11 @@
   "version": 9
  },
  "PKG_FMT": {
-  "fingerprint": "402e4a282b9fc71e91374f27846af2baf223439595ca85585f2c01ffc1dbe691",
+  "fingerprint": "7d7cec17c3a6b5abbf43f00bd8a87ec8e2f55f706ccda10b6a09b20b9869deb9",
   "version": 13
  },
  "VX_ABI_VER": {
-  "fingerprint": "ab97d04ad695b4c1995676384b32f0b1de330af36d198917e0ea8d5dd7c6d1b0",
+  "fingerprint": "0bed4d8b120b30ec86cb2cf14f6687c4aec7ab887cf91250a125bc081f4b5ec3",
   "version": 6
  },
  "XM_ABI_VER": {
@@ -2808,31 +2808,45 @@
    "to": 14
   },
   {
-   "fingerprint": "be3e0937c36de72b2db9d95bd482b0acd29a12fbe2d3d08a4c39cb4a1e7880d2",
+   "fingerprint": "04b1f982a7c4fcdae2f0ef3dc2e2d7468ffd2c61561a433399c8fbd17fdee421",
    "from": 13,
    "guard": "PKG_FMT",
-   "reason": "os88.h gains OS88_VID_VESA (additive constant, no cell moved)",
+   "reason": "FSXM_VBE8 + FSIF_WINDOW appended to the SDK; VXV_FSX 0x46 appended to vxabi.inc (additive, SPEC.md 120.16)",
    "to": 13
   },
   {
-   "fingerprint": "402e4a282b9fc71e91374f27846af2baf223439595ca85585f2c01ffc1dbe691",
-   "from": 13,
-   "guard": "PKG_FMT",
-   "reason": "merge vc/pkgfix: additive SDK changes from both sides",
-   "to": 13
-  },
-  {
-   "fingerprint": "bf10a9d41fe1bdd9d670dde69f0895ead21ad55edcd96b327e9a9860e47e93fa",
+   "fingerprint": "595bbac293e2ef524c2f4fe4877c17ef531a9d7e66646fcb4ba7b9b16b53097a",
    "from": 14,
    "guard": "DRV_VER",
-   "reason": "merge vc/pkgfix: additive SDK changes from both sides",
+   "reason": "FSXM_VBE8 + FSIF_WINDOW appended to the SDK; VXV_FSX 0x46 appended to vxabi.inc (additive, SPEC.md 120.16)",
    "to": 14
   },
   {
-   "fingerprint": "ab97d04ad695b4c1995676384b32f0b1de330af36d198917e0ea8d5dd7c6d1b0",
+   "fingerprint": "54e3a0fc20f7683f92c40d4acb71a777515359ad31e933e1d18f5f9d52b09806",
    "from": 6,
    "guard": "VX_ABI_VER",
-   "reason": "merge vc/pkgfix: additive SDK changes from both sides",
+   "reason": "FSXM_VBE8 + FSIF_WINDOW appended to the SDK; VXV_FSX 0x46 appended to vxabi.inc (additive, SPEC.md 120.16)",
+   "to": 6
+  },
+  {
+   "fingerprint": "7d7cec17c3a6b5abbf43f00bd8a87ec8e2f55f706ccda10b6a09b20b9869deb9",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "merge vc/fsx: additive verbs from both sides",
+   "to": 13
+  },
+  {
+   "fingerprint": "403ecb12e8d6f96823f874446955290c6508dc767954bd3ed8a32d7dd04ef1b7",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "merge vc/fsx: additive verbs from both sides",
+   "to": 14
+  },
+  {
+   "fingerprint": "0bed4d8b120b30ec86cb2cf14f6687c4aec7ab887cf91250a125bc081f4b5ec3",
+   "from": 6,
+   "guard": "VX_ABI_VER",
+   "reason": "merge vc/fsx: additive verbs from both sides",
    "to": 6
   }
  ]

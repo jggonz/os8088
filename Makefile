@@ -5695,13 +5695,14 @@ $(BUILD)/vesa.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSROOT
 		$(BUILD)/vxcfg/system.cfg
 
 .PHONY: vesatest
-vesatest: $(BUILD)/vesa.img $(BUILD)/vesa8.img $(BUILD)/vesablitd.img $(BUILD)/vxpics.img $(BUILD)/vesablit4.img $(BUILD)/vesafsx.img $(BUILD)/vesapref.img $(BUILD)/vesagrow.img $(BUILD)/vesapx.img $(BUILD)/vesapx8.img
+vesatest: $(BUILD)/vesa.img $(BUILD)/vesa8.img $(BUILD)/vesablitd.img $(BUILD)/vxpics.img $(BUILD)/vesablit4.img $(BUILD)/vesafsx.img $(BUILD)/vesapref.img $(BUILD)/vesagrow.img $(BUILD)/vesapx.img $(BUILD)/vesapx8.img $(BUILD)/vesafsx8.img $(BUILD)/vxfsx8.img
 	@echo "vesatest: build/vesa.img - VESA.DRV already wanted (SPEC.md 120.9);"
 	@echo "          build/vesa8.img the same with a 'VM' class byte asking 800x600x8;"
 	@echo "          build/vesablitd.img the same plus \\AUTOSTRT opening B:CITY.PCX,"
 	@echo "          and build/vxpics.img that B: - PiXEL and the picture (120.7)."
 	@echo "          build/vesablit4.img the same plus \\AUTOSTRT opening WireBall (120.3)."
-	@echo "          build/vesafsx.img opens Gorillas and build/vesapref.img Solitaire (120.5)."
+	@echo "          build/vesafsx.img opens Gorillas and build/vesapref.img Solitaire (120.5);"
+	@echo "          build/vesafsx8.img opens VESAFSX8 off build/vxfsx8.img (FSXM_VBE8, 120.16)."
 	@echo "          Run them with: python3 tests/vesa.py; vesa8.py; vesacp.py; vesablitd.py; vesablit4.py; vesafsx.py; vesapref.py"
 
 # ...and the depth blit's pair (SPEC.md 120.7, 106.27): the vesa.img system
@@ -5752,6 +5753,31 @@ $(BUILD)/vesafsx.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSR
 		--boot $(BUILD)/boot.bin --kernel $(KERNFILE) \
 		$(DRIVERS) $(SYSAPPSARGS) $(SYSWALLARGS) $(SYSROOTARG) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
 		$(BUILD)/vxcfg/system.cfg AUTOSTRT:$(BUILD)/vxbd/GORIL.LNK
+
+# ...and FSXM_VBE8's (SPEC.md 120.16, tests/vesafsx8.py): VESAFSX8, a gate
+# package that enters the 640x480x256 packed bracket, loads a grey ramp into
+# the DAC and draws bars across all five 64KB windows. The same two-disk
+# shape as VESABENCH: vesafsx8.img is vesa.img plus an \\AUTOSTRT link to
+# VESAFSX8.O88 on B:, and vxfsx8.img is that B:
+$(BUILD)/vesafsx8.bin: tests/vesafsx8/vesafsx8.asm apps/os88api.inc | $(BUILD)
+	$(NASM) -f bin -w+error -I apps/ -o $@ tests/vesafsx8/vesafsx8.asm
+	@echo "vesafsx8: $(call FILESIZE,$@) bytes"
+
+$(BUILD)/vesafsx8.o88: $(BUILD)/vesafsx8.bin tools/os88pkg.py
+	python3 tools/os88pkg.py $(BUILD)/vesafsx8.bin -o $@
+
+$(BUILD)/vxbd/VESAFSX8.LNK: tools/os88lnk.py | $(BUILD)
+	@mkdir -p $(BUILD)/vxbd
+	python3 tools/os88lnk.py $@ 'VESAFSX8.O88' --vol B
+
+$(BUILD)/vesafsx8.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSROOT) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(BUILD)/vxcfg/system.cfg $(BUILD)/vxbd/VESAFSX8.LNK $(SYSWALL) tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size 1440 \
+		--boot $(BUILD)/boot.bin --kernel $(KERNFILE) \
+		$(DRIVERS) $(SYSAPPSARGS) $(SYSWALLARGS) $(SYSROOTARG) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
+		$(BUILD)/vxcfg/system.cfg AUTOSTRT:$(BUILD)/vxbd/VESAFSX8.LNK
+
+$(BUILD)/vxfsx8.img: $(BUILD)/vesafsx8.o88 tools/os88disk.py | $(BUILD)
+	python3 tools/os88disk.py -o $@ --size 1440 $(BUILD)/vesafsx8.o88
 
 $(BUILD)/vesapref.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSROOT) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(BUILD)/vxcfg/system.cfg $(BUILD)/vxbd/SOLIT.LNK $(SYSWALL) tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 1440 \

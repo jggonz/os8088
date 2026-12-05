@@ -260,6 +260,18 @@ vx_boot_x:
     dw drv_call
     jc .refuse                  ; desktop is still the VGA's
 %endif
+    mov bx, vesa_row            ; FSXM_VBE8's fact (SPEC.md 120.16): the
+    mov bp, [bx+DRVR_ENT]       ; driver says whether its table has a
+    xor cx, cx                  ; 640x480x8 record - CL = 0 asks, sets nothing
+    mov al, VXV_FSX
+    call b3_cgo
+    dw drv_call
+    jc .nofsx                   ; (an image that predates the verb: no mode,
+    mov [fsx_vbe], ax           ; and fsx_vbe's zero at rest says so)
+    mov [fsx_vbe+2], dx
+    mov [fsx_vbe+4], si
+    mov [fsx_vbe+6], cl
+.nofsx:
     or byte [vid_avail], VID_A_VESA
     mov al, VID_VESA
     B3CALL bvs_switch           ; the boot's own vid_switch (KSW_SECT); the

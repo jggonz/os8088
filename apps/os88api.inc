@@ -7073,6 +7073,15 @@ FSXM_VGA0D  equ 5               ; 320x200x16 planar VGA
 FSXM_VGA13  equ 6               ; 320x200x256       VGA
 FSXM_VGA12  equ 7               ; 640x480x16        VGA
 FSXM_MODEX  equ 8               ; 320x240x256, 3 pages, planar addressing VGA
+FSXM_VBE8   equ 9               ; 640x480x256 packed, BANKED through int 10h
+                                ; 4F05h: only when OSAPI_FSX_CAPS' mask has
+                                ; bit 9 (VESA.DRV attached and the card has the
+                                ; mode, SPEC.md 120.16). Your FSI block is 16
+                                ; bytes as ever; FSI_FLAGS has FSIF_WINDOW and
+                                ; FSI_BSTEP is the DX of 4F05h BH=0 BL=0 for ONE
+                                ; 64KB page (not bytes): byte o of the surface
+                                ; is window (o >> 16) * FSI_BSTEP, offset
+                                ; o & FFFFh in FSI_SEG. Load the DAC yourself
 
 ; the block OSAPI_FSX_MODE fills (SPEC.md 53.4). Text modes take the bare
 ; contract: FSI_W/FSI_H are COLUMNS/ROWS there, the CRTC cursor, the pages
@@ -7095,6 +7104,7 @@ FSI_SIZE   equ 16
 FSIF_TEXT   equ 1
 FSIF_PLANAR equ 2
 FSIF_BANKED equ 4
+FSIF_WINDOW equ 8               ; (FSXM_VBE8) banked by a 64KB window you move
 
 ; -----------------------------------------------------------------------------
 ; OS88_ASSOC - lay out one OSAPI_ASSOC_SET argument block (SPEC.md 54.5)

@@ -1890,7 +1890,7 @@ DRVM_IMG_ZIP equ 10             ; ceil(build/zip.drv / 512), bss included:
 DRVM_IMG_EMS equ 2              ; ceil(build/ems.drv / 512)
 DRVM_IMG_CD  equ 17              ; ceil(build/cdrom.drv / 512)
 DRVM_IMG_HTTP equ 11             ; ceil(build/httpfs.drv / 512)
-DRVM_IMG_VESA equ 15             ; ceil(build/vesa.drv / 512)
+DRVM_IMG_VESA equ 16             ; ceil(build/vesa.drv / 512)
 
 DRVM_SND     equ DRVM_IMG_SND + 16*2      ; SBL_PLAYKB: what it holds PLAYING -
                                 ; a 16KB ring the card reads in place, and no
@@ -6645,6 +6645,10 @@ drvf_drv_vol_back:       call drv_vol_back
                     retf
 drvf_drv_mounted:        call drv_mounted
                     retf
+%ifdef VID_EXT                  ; ...and fsx_mode's FSXM_VBE8 (SPEC.md 120.16): a
+drvf_vx_call:            call drv_call_ent ; `.text` caller with a ROW in BX
+                    retf                    ; and no hop image of its own
+%endif
 ; (drvf_drv_release went in kernel size pass 14: every caller is CTRL.DRV's
 ; panel, through CPXC, or the boot, through b3_cgo - the hops those two
 ; images already carry - at the five bytes the far call was. drvf_drv_mounted
