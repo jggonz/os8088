@@ -687,9 +687,9 @@
   "sources": [
    "apps/install"
   ],
-  "stamped": "29d4b85dc",
-  "strings": "65c9f7ab98aa5f9d",
-  "why": "Setup names an MCGA on the driver page and picks its art cut by adapter; the page already says the driver page reports the active display and does not list adapters or describe the art, so no words change"
+  "stamped": "9e05677f5",
+  "strings": "abc02f8482d2fc3f",
+  "why": "INSTALL is fullscreen, so the copy's progress bar sits at the top right of the screen rather than in a menu bar (SPEC.md 12.8.11); the Setup-only pages moved to a Setup edition and the heading text changed, neither of which the page describes"
  },
  "INTRO_MID": {
   "sources": [],
