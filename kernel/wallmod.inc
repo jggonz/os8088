@@ -958,7 +958,13 @@ wl_vdrow:
     call wl_vrow
     mov si, wl_scr + 32
     mov di, wl_scr + 64
+    mov cx, [gfx_blit_w]        ; as many pairs as the piece needs, 32 at most:
+    inc cx                      ; a one-pixel strip looks up two colours
+    shr cx, 1
+    cmp cx, 32
+    jbe .nc
     mov cx, 32
+.nc:
     xor bh, bh
 .ex:
     es lodsb                    ; two pixels, the high nibble leftmost

@@ -7585,7 +7585,8 @@ SOAK = [
         "driver's .xor16 fix reverted. QEMU by name, vesa's reason",
         needs=("qemu", "nasm"), serial=True, timeout=500,
         wants=("build/os8088.img", "build/apps.img", "build/walldepth.img",
-               "build/walldepth0.img", "build/walldepthv.img")),
+               "build/walldepth0.img", "build/walldepthv.img",
+               "build/walldepthv0.img", "build/walldepth8.img")),
     Row("vesamodel", "soak", py("tests/vesamodel.py"), 3.0,
         "SPEC.md 120.11: VESA.DRV's own code AS IT SHIPS under unicorn against "
         "a MODEL of a VBE card no emulator here presents. The mode filter "

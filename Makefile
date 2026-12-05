@@ -5695,7 +5695,7 @@ $(BUILD)/vesa.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSROOT
 		$(BUILD)/vxcfg/system.cfg
 
 .PHONY: vesatest
-vesatest: $(BUILD)/walldepth.img $(BUILD)/walldepth0.img $(BUILD)/walldepthv.img $(BUILD)/vesa.img $(BUILD)/vesa8.img $(BUILD)/vesablitd.img $(BUILD)/vxpics.img $(BUILD)/vesablit4.img $(BUILD)/vesafsx.img $(BUILD)/vesapref.img $(BUILD)/vesagrow.img $(BUILD)/vesapx.img $(BUILD)/vesapx8.img $(BUILD)/vesafsx8.img $(BUILD)/vxfsx8.img $(BUILD)/vesablitp.img $(BUILD)/vesaclip.img
+vesatest: $(BUILD)/walldepth.img $(BUILD)/walldepth0.img $(BUILD)/walldepthv.img $(BUILD)/walldepthv0.img $(BUILD)/walldepth8.img $(BUILD)/vesa.img $(BUILD)/vesa8.img $(BUILD)/vesablitd.img $(BUILD)/vxpics.img $(BUILD)/vesablit4.img $(BUILD)/vesafsx.img $(BUILD)/vesapref.img $(BUILD)/vesagrow.img $(BUILD)/vesapx.img $(BUILD)/vesapx8.img $(BUILD)/vesafsx8.img $(BUILD)/vxfsx8.img $(BUILD)/vesablitp.img $(BUILD)/vesaclip.img
 	@echo "vesatest: build/vesa.img - VESA.DRV already wanted (SPEC.md 120.9);"
 	@echo "          build/vesa8.img the same with a 'VM' class byte asking 800x600x8;"
 	@echo "          build/vesablitd.img the same plus \\AUTOSTRT opening B:CITY.PCX,"
@@ -5726,7 +5726,8 @@ $(BUILD)/vesablitd.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SY
 # system disk with SYSTEM.CFG's 'WP' = 1 and SYSTEM\APPDATA\DESKWALL.WAL a
 # Bricks with its own sixteen RGB565 colours (flags bit 0); walldepth0.img the
 # same Bricks with no palette, and walldepthv.img the palette file on a disk
-# that boots the plain VGA (no 'DW' record). Host-built, deterministic
+# that boots the plain VGA (no 'DW' record), and walldepthv0.img the plain Bricks
+# there. Host-built, deterministic
 WALLDEPTH_PAL = 1a1423,3b2f5e,2f6b4f,3f8f9a,a63d40,8a4f9e,b8763a,cdb89a,6b5d57,6f8fe0,8fd16b,9fe3e0,e8766d,e39ad0,f2d479,fff4e0
 $(BUILD)/walldepth/DESKWALL.WAL: tools/os88wall.py kernel/wallart/bricks-c.png kernel/wallart/bricks-m.png | $(BUILD)
 	@mkdir -p $(BUILD)/walldepth/t
@@ -5766,6 +5767,28 @@ $(BUILD)/walldepthv.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(S
 		--boot $(BUILD)/boot.bin --kernel $(KERNFILE) \
 		$(DRIVERS) $(SYSAPPSARGS) $(SYSWALLARGS) $(SYSROOTARG) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
 		$(BUILD)/walldepthv/system.cfg SYSTEM/APPDATA:$(BUILD)/walldepth/DESKWALL.WAL
+
+# ...the palette file on the 800x600x8 desktop (vesa8.img's 'VM' class byte):
+# the sixteen stay the EGA sixteen there (SPEC.md 120.25)
+$(BUILD)/walldepth8/system.cfg: kernel/driver.inc | $(BUILD)
+	@mkdir -p $(BUILD)/walldepth8
+	python3 -c "import sys; sys.stdout.buffer.write(b'O88CFG\0\0' + \
+	  (3).to_bytes(2,'little') + b'DW' + bytes([1,2]) + \
+	  (1 << 9).to_bytes(2,'little') + b'VM' + bytes([3,4,0,0,0,0x8A]) + \
+	  b'WP' + bytes([1,1,1]) + b'\0\0')" > $@
+
+$(BUILD)/walldepth8.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSROOT) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(BUILD)/walldepth8/system.cfg $(BUILD)/walldepth/DESKWALL.WAL $(SYSWALL) tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size 1440 \
+		--boot $(BUILD)/boot.bin --kernel $(KERNFILE) \
+		$(DRIVERS) $(SYSAPPSARGS) $(SYSWALLARGS) $(SYSROOTARG) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
+		$(BUILD)/walldepth8/system.cfg SYSTEM/APPDATA:$(BUILD)/walldepth/DESKWALL.WAL
+
+# ...and the plain Bricks on that VGA disk (the VGA before/after pixel compare)
+$(BUILD)/walldepthv0.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSROOT) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(BUILD)/walldepthv/system.cfg $(BUILD)/walldepth0/DESKWALL.WAL $(SYSWALL) tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size 1440 \
+		--boot $(BUILD)/boot.bin --kernel $(KERNFILE) \
+		$(DRIVERS) $(SYSAPPSARGS) $(SYSWALLARGS) $(SYSROOTARG) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
+		$(BUILD)/walldepthv/system.cfg SYSTEM/APPDATA:$(BUILD)/walldepth0/DESKWALL.WAL
 
 # ...and the 4-bit blit's (SPEC.md 120.3, tests/vesablit4.py): the same disk
 # with \AUTOSTRT\WBALL.LNK, a link to WIREBALL.O88 on the apps disk, whose

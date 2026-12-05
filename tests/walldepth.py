@@ -25,7 +25,10 @@ EXACTLY, pixel for pixel, against a model written here from SPEC.md 136.2 and
      predates the palette is not touched), and none of the palette's.
   3. build/walldepthv.img - the palette file on a VGA desktop (no VESA record
      in its SYSTEM.CFG): 640x480x4, the ground is the EGA sixteen through
-     VGA's planar renderer - the palette is never read.
+     VGA's planar renderer - the palette is never read; and
+     build/walldepthv0.img, the plain Bricks there (the same sixteen).
+  And build/walldepth8.img: the palette file on the 800x600x8 desktop shows
+  the EGA sixteen (SPEC.md 120.25 keeps the DAC's entries out of it).
 
 WALLDEPTH_RED=1 skews the model one palette index (the row must go red).
 
@@ -336,6 +339,34 @@ def main():
               "tile (%d px, %d colours)" % (n, len(cols)),
               bad == 0 and n > 100000 and len(cols) <= 16,
               "%d bad, first %s" % (bad, first))
+    finally:
+        stop()
+    # --- 2b. 8bpp: the sixteen stay the EGA sixteen -----------------------------
+    try:
+        q, S = boot("build/walldepth8.img", VID_VESA)
+        w, h = vesa.word(q, "vid_cw"), vesa.word(q, "vid_ch")
+        check("2b. VESA %dx%d, depth %d" % (w, h, vesa.byte(q, "vid_planes")),
+              (w, h, vesa.byte(q, "vid_planes")) == (800, 600, 8), (w, h))
+        Mouse(w, h).run("to", str(w - 6), "4")
+        os88qemu.pace(q, 1.0)
+        sw, sh, pix = dump(q)
+        save("palette8", sw, sh, pix)
+        n, bad, first, cols = scan(pix, sw, sh, pal, False)
+        check("   the palette file at 8bpp is the EGA sixteen, tile for tile "
+              "(%d px)" % n, bad == 0 and n > 100000,
+              "%d bad, first %s" % (bad, first))
+    finally:
+        stop()
+    # --- 3b. the plain Bricks on the same VGA ---------------------------------
+    try:
+        q, S = boot("build/walldepthv0.img", 0)
+        w, h = vesa.word(q, "vid_cw"), vesa.word(q, "vid_ch")
+        Mouse(w, h).run("to", str(w - 6), "4")
+        os88qemu.pace(q, 1.0)
+        sw, sh, pix = dump(q)
+        n, bad, first, cols = scan(pix, sw, sh, plain, False)
+        check("3b. VGA, no palette: the EGA sixteen, tile for tile (%d px)"
+              % n, bad == 0 and n > 100000, "%d bad, first %s" % (bad, first))
     finally:
         stop()
     if fails:
