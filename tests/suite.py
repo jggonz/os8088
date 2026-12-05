@@ -7394,6 +7394,20 @@ SOAK = [
         "closed list - MartyPC is an 8088 and has no 8042 to test",
         needs=("qemu", "nasm"), serial=True, timeout=420,
         wants=("build/os8088.img", "build/apps.img")),
+    Row("ps2m30", "soak", py("tests/ps2m30.py"), 65.0,
+        "THE 8086 PS/2'S MOUSE, THROUGH ITS ROM (SPEC.md 9.9.10; FIELD-NOTES "
+        "73). The Model 25 and 30 (8086) have NO 8042 - keyboard and mouse "
+        "share IRQ1 through the gate array and the ROM hands a packet to the "
+        "int 15h C207h handler - so the tier gate kept every PS/2 mouse off "
+        "the owner's Model 30. On 86Box's ibmps2_m30 with IBM's ROM: a PS/2 "
+        "mouse gives mou_p2bio 1 with the 8042 road untouched (mou_p2 and "
+        "mou_p2st 0), moves the pointer by EXACTLY (24,10) and (-8,-20), and "
+        "its button reaches mouse_btn both ways; with nothing plugged in the "
+        "equipment word stops it at 80h. VERIFIED TO FAIL with the tier gate "
+        "back on .none (mou_p2bio 0, no motion) and with mou_p2_cb's X and Y "
+        "slots swapped ((246,232) for (24,10) - a direction-only check "
+        "PASSED that). 43-53s measured, two boots.",
+        needs=("86box",), serial=True),
     Row("wheelps2", "soak", py("tests/wheelps2.py"), 10.0,
         "Does SPEC.md 9.9.8's knock put a PS/2 wheel mouse in four-byte mode, "
         "and does its Z byte reach the wheel's level (10.4)? ps2mouse.py's "

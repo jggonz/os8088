@@ -19,7 +19,7 @@ Two rules the entries exist to serve:
   audio report sat here for months as a 5150 report and had come off PCem;
   the 5150 has no sound card.
 
-**Still open:** 3 (mechanism D), 10, 14, 19, 24.2, 28, 32, 43, 61, 63, 64, 66, 68, 69, 70, 73, and one residual
+**Still open:** 3 (mechanism D), 10, 14, 19, 24.2, 28, 32, 43, 61, 63, 64, 66, 68, 69, 70, and one residual
 each in 33 and 37.
 
 ---
@@ -4539,32 +4539,14 @@ was saved TYPED and restored over the probe at every boot. The page now
 says where its geometry came from and has a Detect button that restores the
 probe's answer and forgets the typed one (SPEC.md 52.13.5.2).
 
-## 73. IBM PS/2 Model 30 (8086, MCGA): no PS/2 mouse is ever found - four mice tried (OPEN - fix landed, SPEC.md 9.9.10; awaiting the owner's run of it)
+## 73. IBM PS/2 Model 30 (8086, MCGA): no PS/2 mouse is ever found - four mice tried (CLOSED - SPEC.md 9.9.10)
 
-**Symptom.** The owner's Model 30 runs the MCGA desktop (SPEC.md 39.35) and
-finds no mouse in either PS/2 socket, with four different mice. The keyboard
-works only in the socket marked `1`.
-
-**Found.** Two reasons, either of them enough. The machine is an 8086, so
-SPEC.md 9.9.2's tier gate returned before the probe asked anything
-(`[mou_p2st]` = 0) - and the probe would have been wrong anyway: the Model 25
-and 30 (8086) have **no 8042**. Keyboard and mouse are two serial interfaces
-in the gate array at 66h-6Ah, both on IRQ1, demultiplexed by the ROM's int 09h
-(IBM's Model 25 Technical Reference; 86Box's `kbc_ps2_m25.c`). Reproduced on
-86Box's `ibmps2_m30` (`vm/ps2-m30` with `mouse_type = ps2`): `cpu_tier` 0,
-`mou_p2st` 0, the pointer still under host motion.
-
-**Fix.** On those machines (model byte FAh) the mouse goes through the ROM's
-own `int 15h C2xx` interface, whose packets reach the same decoder (SPEC.md
-9.9.10). On 86Box: the pointer tracks, a held press opens a menu, a
-double-click opens the A: window; a serial mouse on the same machine still
-wins its port; with nothing plugged in the equipment word says so and nothing
-is asked. **Not run anywhere**: a DOS program and back on this machine
-(`mouse_unhook` sends `C200h` BH=0, `HIBER.DRV`'s wake re-arms).
-
-**To close:** the mouse in the socket the keyboard is not in, and a cold
-power-on (POST must see it: the equipment word's bit 2 is the gate). Failing
-that, a `MOUDIAG=1` system disk: the `bio` column on the `sub` row reads
-`0001` live, `0080` POST found no pointing device, `xx81`-`xx83` a ROM call
-refused with AH = `xx`; `pkt` counts packets delivered.
-
+The Model 25 and 30 (8086) have no 8042: keyboard and mouse are two serial
+interfaces in the gate array, both on IRQ1, demultiplexed by the ROM's int
+09h. SPEC.md 9.9.2's tier gate kept the 8042 probe off the machine, so the
+socket was never used (`[mou_p2st]` 0, reproduced on 86Box's `ibmps2_m30`).
+On model byte FAh the mouse now goes through the ROM's `int 15h C2xx`
+interface into the same decoder (SPEC.md 9.9.10). The owner's Model 30: the
+mouse works. `ps2m30` is the row; still not run anywhere is a DOS program
+and back on this machine (`mouse_unhook`'s `C200h` BH=0, `HIBER.DRV`'s
+re-arm).
