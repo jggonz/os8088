@@ -25312,6 +25312,19 @@ SOAK = [
         needs=("marty",), serial=True,
         wants=("build/zip/zip100.img", "build/zip/zip100b.img", "build/zip/zip250.img",
                "build/zip/zip100super.img")),
+    Row("vesa360", "soak", py("tests/vesa360.py"), 50.0,
+        "The 360KB system disk carries no VESA.DRV (SPEC.md 24.3.1.6, the "
+        "owner's decision of 2026-12-05) and says so honestly. Boots "
+        "build/os8088-360.img on QEMU -vga std (a VBE card IS present): the "
+        "FAT lists no VESA.DRV, the desktop is the VGA, VID_A_VESA dark; the "
+        "Drivers page's VESA row reads 'Not on the system disk' and two ticks "
+        "load nothing, light nothing and leave the heap's claim count as it "
+        "was. A second boot puts a SYSTEM.CFG wanting VESA.DRV (a 1.44MB "
+        "install's, DW bit 9) on that disk: VGA desktop, DRVE_NOENT in the "
+        "row. `--break` puts VESA.DRV back on a scratch copy and the row goes "
+        "red. QEMU by name, vesa's reason",
+        needs=("qemu", "nasm"), serial=True, timeout=240,
+        wants=("build/os8088-360.img", "build/vesa.drv")),
 ]
 
 

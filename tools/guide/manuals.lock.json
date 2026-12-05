@@ -1408,9 +1408,9 @@
    "kernel/vidext.inc",
    "kernel/ctrl.inc"
   ],
-  "stamped": "d5425f212",
+  "stamped": "47f959cc6",
   "strings": "a425ab9eab9331fd",
-  "why": "Reviewed the VESA mode and activation instructions. The ink selector appears only for an active CGA desktop."
+  "why": "Added that the 360 KB system disk does not carry VESA.DRV (SPEC.md 24.3.1.6); the rest was unchanged."
  },
  "VIDEO_O88": {
   "sources": [
