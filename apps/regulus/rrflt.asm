@@ -75,7 +75,8 @@ FL_INKPB    equ 10 * 8 + 0          ; the player's bolts and beam: beam (cyan)
 FL_INKEB    equ 4 * 8 + 0           ; the enemy's: glow (orange)
 FL_GUNX     equ 24                  ; a drawn player bolt's mount: half-metres
 FL_GUNY     equ 16                  ; to a side, and below the eye
-FL_NDUST    equ 16                  ; star dust particles asked of R3D
+FL_NDUST    equ 16                  ; star dust particles asked of R3D...
+FL_NDUST12  equ 12                  ; ...under RRO_DUST (REGULUS-SPEC 5.3)
 FL_TURNU    equ 10430               ; one radian in 1/65536 turn: a turn by
                                     ; shift k is FL_TURNU >> k of them
 FL_XH       equ 8                   ; the crosshair's half length, pixels
@@ -2293,13 +2294,21 @@ fl_frame:
     jne .g
     xor ax, ax                      ; no view yet: no lines
 .g:
-    mov es, [rr_ctx + RRC_SCENE]
-    mov ds, [rr_ctx + RRC_STATE]
+    mov es, [rr_ctx + RRC_SDS]      ; THE OPTIONS (REGULUS-SPEC 5.3), read in
+    mov si, [es:RR_OPT_OFF + RRO_ILACE] ; place: SI low = interlace, high =
+    mov es, [rr_ctx + RRC_SCENE]    ; the dust's 12 (cosmetic: no tick and
+    mov ds, [rr_ctx + RRC_STATE]    ; no recording reads either)
     mov [SC_vw], ax
     mov [SC_vh], bx
     mov [SC_fx], cx
     mov [SC_fy], dx
-    mov byte [es:RRSC_FLAGS], RRSF_EXT
+    mov ax, si
+    mov bl, RRSF_EXT                ; the backdrop interlaced, or whole
+    or al, al
+    jz .f
+    mov bl, RRSF_EXT | RRSF_ILACE
+.f:
+    mov [es:RRSC_FLAGS], bl
     inc word [es:RRSC_SEQ]
     mov word [es:RRSC_LIGHT], FL_LIGHT0
     mov word [es:RRSC_LIGHT + 2], FL_LIGHT1
@@ -2307,7 +2316,12 @@ fl_frame:
     mov word [es:RRSC_BD + RRSB_KIND], RRBD_NONE   ; and no blobs
     ; --- the dust: R3D's particles, moved by what the ticks since the
     ; last packet flew and turned
-    mov byte [es:RRSC_NDUST], FL_NDUST
+    mov al, FL_NDUST                ; 16 particles, or 12 (the option)
+    or ah, ah
+    jz .d
+    mov al, FL_NDUST12
+.d:
+    mov [es:RRSC_NDUST], al
     xor ax, ax
     xchg ax, [SC_dmov]
     mov cl, 8

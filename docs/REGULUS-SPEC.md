@@ -256,6 +256,7 @@ calls neither, so the nesting is one deep.
 | 18 | `RRSV_PAGE` | AL = a display page | `OSAPI_FSX_PAGE`: that page on the glass once the retrace has latched it (SPEC.md 53.10); CF=1 refused (section 8.3) |
 | 19 | `RRSV_SEGAT` | BX = a segment (the card's), CX = paragraphs | AX = a segment based there: the sum on a real-mode kernel and in a real-mode bracket, `OSAPI_SEG` `SEG_AT` re-aiming the spine's ONE window under kern_mega's protected mode, where a sum names another descriptor (rule 4) - so one such segment is live at a time; CF=1 none. VP's page 1 (8.3) |
 | 20 | `RRSV_SNDPOLL` | - | the sound service point (section 14.2), from inside a module's long loop. No kernel call. Called through `RR_SNDPOLL`, never bare |
+| 21 | `RRSV_OPTSET` | BX = an option (`RRO_*`), AL = its value | the options record (5.3) changed: `RRO_GEN` bumped, `RRO_DIRTY` set, `RRO_DEFS` cleared; CF=1 BX out of range. No kernel call: the file is written after the bracket |
 
 **`RR_SNDPOLL`** (rrabi.inc) is the one-line poll a module puts in a loop
 that can run longer than a rate period - a screen drawn whole, the
@@ -287,6 +288,61 @@ and the spine writes it after `OSAPI_FSX_RUN` returns, with a toast. One is
 kept; a second replaces it. The spine knows the case without a kernel call:
 CS and DS were two selectors at the door (the kernel runs protected) and are
 one paragraph inside the bracket.
+
+### 5.3 The options record and its file
+
+The player's choices are ONE record the spine owns, `RRO_SIZE` (12) bytes at
+**`RR_OPT_OFF` (162) of the spine's segment** - right after the sound-due
+word (9), so a module reaches it through `RRC_SDS` as it reaches the debug
+block, and a host tool finds it with no symbol map. A module READS it in
+place, at the moment it uses it (the frame that draws reads the frame's
+value: nothing is cached, so a change takes effect on the next frame); only
+the spine WRITES it, through `RRSV_OPTSET`.
+
+| offset | field | values | read by |
+|---|---|---|---|
+| 0 `RRO_ILACE` | the backdrop interlaced (11.3.1) | 0 off, 1 on | FLT's FRAME (`RRSF_ILACE` in the packet), SHL's options page |
+| 1 `RRO_DUST` | star dust particles | 0 = 16, 1 = 12 | FLT's FRAME (`RRSC_NDUST`) |
+| 2 `RRO_SOUND` | sound | 0 off (every voice keyed off, SND silent), 1 on | SND's SERVICE (14.3) |
+| 3 `RRO_MUSIC` | the songs | 0 off, 1 on | SND (`sn_target`) |
+| 4..7 | room for more options | 0 | - |
+| 8 `RRO_GEN` | bumped by every `RRSV_OPTSET` | | |
+| 9 `RRO_DIRTY` | changed since the file was read or written | | the spine, after the bracket |
+| 10 `RRO_DEFS` | no file was read: the door sets the adapter's defaults | | the door |
+
+**Every option is COSMETIC.** None reaches STATE's simulation block, its CRC
+or a recording: the dust is R3D's to advance in SCENE from its own cosmetic
+generator (11.3), FLT only asks for 16 or 12 of the packet's 32 particles,
+and the backdrop and the sound read no tick. A recording made with any
+options replays the same with any others (`rrsim.py play` has no notion of
+them).
+
+**The defaults**, with no file: the image's - interlace off, 16 particles,
+sound and music on, `RRO_DEFS` 1 - and the door, once, makes **the
+interlace ON when the machine draws 1bpp** (the R3D build is `RRM_R3D`:
+Hercules) and clears `RRO_DEFS`. A default is not a change: it marks
+nothing for the file. A file, once written, holds the player's choice for
+every adapter the game later meets.
+
+**The file** is `SYSTEM\APPDATA\REGULUS.CFG` on the instance's own volume
+(SPEC.md 19.9), through `apps/os88data.inc` - Clear Skies' shape
+(`apps/skies/csset.inc`, SPEC.md 88.13.9): 12 bytes, `'RRO', 1` and the
+eight option bytes. **Read once, in the entry proc** (`rr_oload`): a file of
+another size or magic leaves the defaults standing, a value over 1 is
+clamped to 1, and a good file clears `RRO_DEFS`. **Written after
+`OSAPI_FSX_RUN` returns** (`rr_osave`, the door's way out, beside the
+deferred flight save) when `RRO_DIRTY` is set: never inside the bracket, so
+a real-mode bracket on kern_mega, which has no file write, needs nothing of
+its own, and a flight never pauses for a disk. The first write is a full
+one, every later one a single sector in place (os88data.inc). The game's
+disks carry the folder (`make regulusdisk`: `$(APPDATAFOLDER)`).
+
+**Where Clear Skies differs, and why this does not.** Its F-key settings are
+deliberately temporary and only its Settings page's answer is kept (SPEC.md
+88.13.9). Here the F keys and the options page change the one record and
+both are kept: the options are few, each a toggle, and the owner asked for
+options that persist. A machine switched off in flight loses that
+bracket's changes: the file is written when the bracket ends.
 
 ## 6. The bracket, the loop, and kern_mega
 
@@ -536,11 +592,17 @@ tenth of frames. The targets: 318,182 cycles (15 a second) on CGA and VGA,
 **The harness is `tools/rrbench.py`** (`snap` freezes a build's listings
 and 360KB disks into `$RRBENCH`, default `build/rrbench/`; `all TAG -a
 0,6,7` runs the three machines over those areas, `-j` at a time; `report`
-and `summary` print the tables below; `SHOTS` with `SHOTWHEN=beams` writes
-the glass of frames that drew a player's beam). It is a measurement, not a
-suite row: a run is 240 frames, some four minutes. **`tools/rrexact.py`**
-is 11.3's byte-for-byte check against `rrrender` (72 pinned scenes); both
-run on MartyPC's 5150 twins and `os8088_xt_vga`.
+and `summary` print the tables below; `-o il=1,dust=1` pokes the options
+record (5.3) before the fight, and with no `-o` both are OFF whatever the
+adapter's default; `-s SNAP` runs a snapshot under another tag; `SHOTS`
+with `SHOTWHEN=beams` writes the glass of frames that drew a player's beam,
+with `SHOTWHEN=cross` frames whose enemy is over the backdrop). It is a
+measurement, not a suite row: a run is 240 frames, some two to four
+minutes. **`tools/rrexact.py`** is 11.3's byte-for-byte check against
+`rrrender` (93 pinned scenes, 21 of them interlaced: 11.3.1) and, on 1bpp
+and 2bpp, of the GLASS: once VID has presented a pinned frame, the card's
+view is COMPOSE's byte for byte (VID's copy, interlaced rectangles
+included); both run on MartyPC's 5150 twins and `os8088_xt_vga`.
 
 The scene as measured now: the size curve's third tuning (the gunship 0.45
 of the view's height at 250 m, 0.41 at 400 m). "Before" is that tree;
@@ -596,19 +658,55 @@ Hercules, 144 on CGA. The levers, each measured in this scene:
 | 4 nebula blobs, not 6, shifted once in FLT | W1.FRAME -7k, transform -5k on a nebula frame | a smaller cluster | ADOPTED |
 | W's re-orthonormalisation every 4th frame | W1.FRAME -1.7k on every frame | none (drift is cosmetic and slow) | ADOPTED |
 | (a) a hard size cap | the separation rule (12.6) already caps a planet at 7.2 degrees: 66 x 102 px on Hercules, 40 x 48 on CGA; the polygon path costs ~1,000 an edge plus ~430-800 a row and VID ~45 a row + 40 a word for its rectangle, so each 10 rows off a planet are ~10k on Hercules | smaller bodies | the rule is the cap; `DISC_RMAX` 127 is the structural one |
-| (b) interlace: even rows only | priced from this table, not built: half of the backdrop raster's rows (~3/4 of it; the edges stay), half of what a planet adds to the erase and to `V.PRESENT`: about 17k at the mean and 45k in the worst tenth on Hercules in a planet frame, 13k and 29k on CGA, 10k and 28k on VGA (no present); a nebula about 22k and 60k on Hercules | scan-lined bodies (look sheets in the backdrop wave's report): fine on Hercules' dither, visibly striped on CGA's solid colours | NOT BUILT: the owner's call on the look; the cores' stride is a byte immediate (128 on CGA does not fit) and VID needs an every-other-row copy |
+| (b) interlace: even rows only (11.3.1) | measured (the options table below): the frame -9.1k at the mean and -28k in the worst tenth on Hercules in a planet frame (raster -3.8k / -15k, erase -1.8k / -9k, present -3.8k / -10k), -7.0k / -23k in a nebula frame; CGA -5.8k / -15k and -3.9k / -14k; VGA -9.3k / -20k and -6.4k / -7k (its present is the flip's wait). About half the prediction at the mean: the rows are a quarter of the backdrop's raster there, not three quarters - the discs' set-up (the N-gon's vertices, a planet's two polygons, their edges) is the rest, and a skipped row still costs its ~60-cycle step | scan-lined bodies: a dotted grid on Hercules' dither, stripes on the colour cards' solid colours | ADOPTED as an OPTION (5.3, F1): on by default on Hercules, off on CGA, EGA and VGA |
 | (c) scroll-friendly spans | the interior a moving disc keeps saves bytes, not rows; a row costs ~430+ while a byte costs 28-41, so two edge spans cost MORE than the one span they replace | none | REJECTED by the arithmetic |
 | (d) no backdrop under the ship | the same: rows split, bytes saved, ~3-5k at best | none | REJECTED |
-| (e) 12 dust particles, not 16 (`FL_NDUST`) | measured (a throwaway FLT): -7.6k Hercules, -7.4k CGA, -10k VGA at the mean with no backdrop (the dust step -5.1k, its plot -0.6k, the rest in erase, list and present), -8k on a planet frame; the worst tenth -7k, -9k, -1k | fewer stars | not adopted: one constant, the owner's call |
+| (e) 12 dust particles, not 16 (`FL_NDUST12`) | measured (the options table below): -8.0k Hercules, -7.8k CGA, -4.6k VGA at the mean with no backdrop (the dust step -4.8k, its plot -0.6k, the rest in erase, list and present), -7.2k to -7.6k on a planet frame; the worst tenth -5k to -11k | fewer stars | ADOPTED as an OPTION (5.3, F2): 16 by default everywhere |
 | (f) the beams: lines wholly in the view walked UNROLLED, pieces reckoned (11.3) | a two-beam frame's lines -40% on Hercules (67k -> 41k), -34% CGA (48k -> 32k), -30% VGA (48k -> 34k); the frame -27k, -18k, -13k; the lines' worst tenth 58k -> 27k, 38k -> 19k, 23k -> 15k; the scene's worst tenth -19k, -9k, -8k with no backdrop. A beam pixel ~55-70 cycles (was ~115), a piece's box ~550 (was ~850) | none: byte-exact | ADOPTED |
 | (g) the gunship's body without its two side faces (model economy) | measured (a throwaway `gunship.rrm`, the body's four other faces explicit): meshes -24k Hercules (187k -> 164k), -18k CGA, -17k VGA at the mean; the frame -24k / -25k worst on Hercules, -18k / -19k CGA, -21k / -7k VGA - 31 rows and one face a frame | the side shows between the body and a pod only from above or below at an angle: no pixel differs in half the frames, a mean 26 and at most 209 on Hercules (a black slot where a steel-blue strip was) | DECLINED by the owner (2026-12-05, from the pictures): the ship looks odd without them. Kept on record as a last resort if the other levers do not reach the target |
 | (h) skip a face a nearer hull covers (the body's sides behind the pods) | exact only as a run-time test (the face's projected corners inside the pod's projected face, 16 cross products ~6k a test): it skips 35% of the side faces drawn, ~6.9k a frame on Hercules, so it nets about nothing; a test on the normal alone (no projection) has no safe threshold: the enemy sits up to 27 degrees off the view axis on Hercules and the rear of the side is covered only within 18 degrees | none | REJECTED by the arithmetic |
 | (i) a cheaper row where neither edge changed its byte or mask | 9.6% of the gunship's rows on Hercules (11.9% CGA) repeat the row above's x0 and x1, so the test a row would cost more than it saves | none | REJECTED by the arithmetic |
 
+**With the options** (5.3), the same scene on the tree that has them,
+`tools/rrbench.py all TAG -o il=1,dust=1` (the record poked before the
+fight; unnamed options off, whatever the adapter's default). "Base" is the
+tree before the options, measured again by the same script (the table
+above predates `RR_SIMVER` 6's +3k a frame, 12.5.1): with every option off
+the options cost 0.3-0.8% at the mean (the flags carried, read and tested;
+VID's interlaced pass) - Hercules +1k, CGA +2k, VGA +1-3k. Thousands of
+cycles a frame, mean / worst 10%:
+
+| adapter | backdrop | base | options off | interlace | 12 dust | both | target |
+|---|---|---|---|---|---|---|---|
+| Hercules | none | 393 / 476 | 394 / 477 | - | 386 / 466 | - | 398 |
+| Hercules | planet | 443 / 585 | 445 / 585 | 436 / 557 | 437 / 579 | 428 / 549 | 398 |
+| Hercules | nebula | 472 / 648 | 474 / 653 | 467 / 630 | 466 / 645 | 459 / 619 | 398 |
+| CGA | none | 319 / 379 | 321 / 381 | - | 313 / 371 | - | 318 |
+| CGA | planet | 360 / 456 | 362 / 456 | 356 / 441 | 355 / 449 | 349 / 432 | 318 |
+| CGA | nebula | 389 / 510 | 391 / 512 | 387 / 497 | 383 / 503 | 379 / 488 | 318 |
+| VGA | none | 318 / 356 | 319 / 359 | - | 315 / 354 | - | 318 |
+| VGA | planet | 355 / 427 | 358 / 437 | 349 / 418 | 351 / 423 | 345 / 417 | 318 |
+| VGA | nebula | 380 / 487 | 383 / 490 | 377 / 482 | 379 / 483 | 373 / 478 | 318 |
+
+Where the interlace saves, a planet frame (thousands, mean / worst 10%,
+off -> on):
+
+| adapter | backdrop raster | erase | `V.PRESENT` | a frame |
+|---|---|---|---|---|
+| Hercules | 33.6/92.0 -> 29.8/77.3 | 23.9/38.5 -> 22.1/29.6 | 61.6/96.3 -> 57.8/85.8 | 444.7/584.7 -> 435.6/556.5 |
+| CGA | 26.3/66.7 -> 24.2/57.8 | 16.8/24.6 -> 15.7/18.9 | 41.4/62.6 -> 38.9/55.2 | 361.9/456.2 -> 356.1/441.4 |
+| VGA | 26.1/63.8 -> 23.2/55.8 | 17.1/23.1 -> 15.9/17.4 | (the flip's wait) | 358.1/437.5 -> 348.8/417.6 |
+
+And the dust (12 for 16): the dust step 22.4 -> 17.6 (Hercules, no
+backdrop), its plot 2.5 -> 1.9, a frame -8k. Hercules' DEFAULT (the
+interlace on, 16 particles) is 436k / 557k in a planet frame - 10% over its
+target at the mean, 40% in the worst tenth; both options together take a
+planet frame 17k at the mean and 36k in the worst tenth below options off
+(428k / 549k). No backdrop and 12 particles meets the
+target at the mean on all three (Hercules 386k, CGA 313k, VGA 315k).
+
 **The next levers**, in order: (g) the body's side faces (~20k, the
-owner's look); (b) interlaced backdrops (~10-17k at the mean of a planet
-frame, ~30-45k in its worst tenth, the owner's look); (e) 12 dust
-particles (~8k); then the face set-up (~6,400 a face: the edges' IMUL and
+owner's look); then the face set-up (~6,400 a face: the edges' IMUL and
 the four slope immediates patched into the core, the segment's end
 immediates, the vertex scan) - some 50k of a Hercules frame, the one large
 item left that changes no pixel; and the lines' pieces as VID copies them
@@ -701,12 +799,14 @@ segment and no module sees it.
 
   | machine | slot V | slot W2 | cached | of the cache |
   |---|---|---|---|---|
-  | Hercules | VID | R3D | 45,664 | 79.6% |
-  | CGA | VID | R3DC | 45,696 | 79.7% |
-  | VGA, EGA (mode 0Dh) | VP | R3DP | 44,048 | 76.8% |
+  | Hercules | VID | R3D | 49,120 | 85.7% |
+  | CGA | VID | R3DC | 48,704 | 84.9% |
+  | VGA, EGA (mode 0Dh) | VP | R3DP | 47,584 | 83.0% |
 
-  The gate's figure is 46,384 (80.9%): VID with R3DP, a pair no machine
-  loads, so it is safe by 688 bytes and needs no table of machines. (The
+  The gate's figure is 49,904 (87.0%): VID with R3DP, a pair no machine
+  loads, so it is safe by some 800 bytes and needs no table of machines.
+  (The options of 5.3 added 1.3KB across the cached modules - SHL 719 bytes,
+  R3D 402, VID 155, SND 78, FLT 24 - and the cache did not need to grow. The
   areas, 12.6, added 1.5KB to FLT; the polygon discs, 11.3, took 2.3KB of
   half-width tables out of every R3D build.) `RRI_CPARA` and `RRI_CREAD` (5.2) say what
   it holds and how many parts were read off the disk.
@@ -784,6 +884,19 @@ byte on its left as well (on its right at the view's left edge - the stride
 is even). That is harmless because COMPOSE holds the whole frame, so any
 byte of the view copies true; and VID steps the CGA's and the Hercules'
 interleave a bank cycle at a time, with no test a line.
+
+**An INTERLACED rectangle** (11.3.1: the backdrop's, under `RRSF_ILACE`) has
+`RRDR_ILACE` (80h) set in its `wb`, an EVEN `y`, and `h` the number of rows
+it copies: `y`, `y + 2`, ... `y + 2(h - 1)`. The view's `VY` is even on
+both of VID's rows, so those are screen rows of one parity: on the CGA all
+in bank 0, a card line apart (`vid_rci`: one `add` a row); on Hercules banks
+0 and 2 in turn (`vid_rhi`: `+4000h`, and past 8000h back by `8000h - 90`).
+COMPOSE's step is a row more. The row table's generic loop (a card neither
+interleave describes) copies all `2h - 1` rows instead, which is as true.
+Nothing else in the list is interlaced. The interlaced rectangles are listed
+LAST, after every other one (R3D keeps them aside, `r3_ilr`), and a line's
+piece inside one is still listed (`r3_lput` looks at the first `r3_nfull`
+rectangles alone): its odd rows are not in that copy.
 
 ### 8.3 The planar present (VP, mode 0Dh)
 
@@ -943,7 +1056,7 @@ in s2.14; an ink is `material * 8 + shade` (`tools/rrtables.py`).
 
 | offset | field |
 |---|---|
-| 0 `RRSC_FLAGS` | db `RRSF_EXT` 1: a producer owns the packet |
+| 0 `RRSC_FLAGS` | db `RRSF_EXT` 1: a producer owns the packet; `RRSF_ILACE` 2: the backdrop INTERLACED (11.3.1) |
 | 1 `RRSC_NOBJ` | db objects, 0..`RRSC_MAXOBJ` (2) |
 | 2 `RRSC_SEQ` | dw the producer bumps it with every packet it writes |
 | 4 `RRSC_DRAWN` | dw R3D writes the `RRSC_SEQ` it drew |
@@ -1045,6 +1158,72 @@ in s2.14; an ink is `material * 8 + shade` (`tools/rrtables.py`).
   protected-mode bracket beyond the rest of the spine: a DS that is a
   writable alias of its code.
 
+### 11.3.1 Interlaced backdrops (`RRSF_ILACE`)
+
+The owner's graphics option (5.3, `RRO_ILACE`; F1 in flight, 15.7): with
+`RRSF_ILACE` in the packet the backdrop's DISCS - a sun's, a planet's two
+halves, every nebula blob - are drawn on the EVEN view rows only
+(`rrrender.draw_backdrop(..., lace)`: a span on an odd row is not written).
+What it saves is real in all three stages:
+
+- **Raster: half the rows.** One on, one off on every format, because that
+  is what the cores make free. The 1bpp and 2bpp cores are two rows already
+  (row & 1, 6.4): while the backdrop is drawn (`r3_lace`, around
+  `r3_bddraw0`) each core's PHASE-1 entry - its first three bytes, kept in
+  `r3_lsv` - is a `JMP` to a skip stub (`.k1`) that steps both edges a row
+  and the row offset a stride and goes to phase 0: an odd row costs some 60
+  cycles where a drawn one is ~430, and the meshes after it run the cores
+  untouched. The planar cores are one row; their row ends in a `JMP` back
+  to itself (`.p1`, which an odd row's segment also enters), and `r3_lace`
+  aims that one jump at the skip (`.k`) - 3 cycles a row when off. Two on,
+  two off was not taken: every ink's pattern repeats every two rows (6.4),
+  so on Hercules it would keep the dither and lose the saving's shape for
+  nothing, and on the CGA its even rows are ONE bank (below).
+- **Erase: only the rows drawn.** The backdrop's box (slot 0) carries the
+  flag into the history (`r3_cur`/`r3_prv` + `R3_IL`; on the planar format
+  each page's set, 8.3), and the erase blacks a box drawn interlaced on its
+  even rows (`r3_fillil`: the box from its first even row, its even rows'
+  count, through `r3_fillbox` with a row step of two strides, `r3_fst`; a
+  box drawn whole takes `r3_fillbox` as it always did, no test inside it). A box drawn whole is erased whole, so
+  a toggle between two frames is exact with no full redraw: each box is
+  erased as it was drawn.
+- **Present: only the rows drawn** (8.2): the list's rectangle for slot 0 is
+  interlaced when this frame's box and last frame's both were (a union of
+  one of each is copied whole), as `rrrender.lace_box` lists it: its first
+  even row and the count, after every other rectangle.
+
+**A sun is the exception**: its disc is interlaced but its FLARE (two lines)
+is drawn whole, through every row, so its box is erased and listed whole -
+the saving there is the disc's raster alone, which is small.
+
+**What overlaps the backdrop is unaffected.** The ship, the lines and the
+dust are drawn after it on every row and erased by their own boxes, pieces
+and bytes; a line's piece inside an interlaced box is not taken as covered
+by it, neither at the erase (`r3_inprv`) nor in the list (`r3_lput`,
+`rrrender.render`'s `ldirty`). Once the erase is done every byte of COMPOSE
+is still black (the backdrop never wrote an odd row), so 11.3's whole-word
+erase stays harmless.
+
+Pinned by `tools/rrexact.py`'s 21 `IL` scenes on all three formats (the
+planet under each ship, lines through it, the view's four edges, the big
+planet, the nebula with and without a ship, the sun, the areas, the flag
+toggled frame to frame and the backdrop gone) - on 1bpp and 2bpp the glass
+too, VID's interlaced copy included - and by `rrrender --selfcheck` (8: the
+interlaced disc is the whole disc's even rows, its listed box holds every
+pixel, a sun's flare and box whole). The cost in code: R3D +402 bytes of
+image on 1bpp and 2bpp, +290 on planar (the cores' stubs, `r3_lace`,
+`r3_fillil`, the flagged list); VID +155 (the interlaced pass and its two
+row loops, and the row table's for a card neither interleave describes).
+With every option off the frame pays 0.3-0.8% for them (6.5).
+
+**VID is at 75.5% of its slot** with this (12,371 of 16,384 bytes; it was
+74.5%): over the 75% line where section 2 says a module is split, under the
+90% gate. Not split here; the split that suggests itself is the W2 split's
+(11.5): VID carries both of its formats' cockpit art (Hercules' 3,314 bytes,
+the CGA's 1,058) where a machine only ever draws one, so a VIDH and a VIDC,
+each with one format's art and instruments, would each be some 1-3KB
+smaller - the door's `rr_mapid` already picks slot V's module by adapter.
+
 ### 11.4 Where the tables and models live
 
 In R3D's own image, generated at build time into `build/rrgen/` by
@@ -1080,11 +1259,12 @@ After it (image + bss of W2's 32KB):
 
 | build | image | bss | total | of the slot |
 |---|---|---|---|---|
-| R3D | 15,996 | 6,025 | 22,021 | 67.2% |
-| R3DC | 15,580 | 4,713 | 20,293 | 61.9% |
-| R3DP | 16,883 | 5,204 | 22,087 | 67.4% |
+| R3D | 16,427 | 6,057 | 22,484 | 68.6% |
+| R3DC | 16,011 | 4,745 | 20,756 | 63.3% |
+| R3DP | 17,202 | 5,238 | 22,440 | 68.5% |
 
-(The split alone left them at 69.9%, 65.9% and 67.4%; the raster pass of 6.4
+(The interlaced backdrops of 11.3.1 spent 402, 402 and 290 bytes of image
+and 32, 32 and 34 of bss - about 1.3% of the slot. The split alone left them at 69.9%, 65.9% and 67.4%; the raster pass of 6.4
 spent 1-3%; the polygon discs of 11.3 gave back 8%: 16,786, 16,812 and
 17,516 bytes of image before them; the unrolled line walks of 11.3 spent
 741, 287 and 889 bytes of image - 15,255, 15,293 and 15,994 before them -
@@ -1164,7 +1344,12 @@ centre `(x, -y, z)` and basis `(X.x, -X.y, X.z)`, `-(Y.x, -Y.y, Y.z)`,
 `(Z.x, -Z.y, Z.z)` - the simulation's frame is y UP and view space and a
 compiled model's frame are y DOWN - and the range.
 
-**The dust.** `RRSC_NDUST` is 16, and each packet carries what the ticks
+**The options** (5.3), read in place at the top of FRAME: `RRSC_FLAGS` is
+`RRSF_EXT`, with `RRSF_ILACE` when `RRO_ILACE` is set (11.3.1).
+
+**The dust.** `RRSC_NDUST` is 16, or 12 when `RRO_DUST` is set (`FL_NDUST`,
+`FL_NDUST12`: the packet's first 12 of R3D's particles; the other four keep
+their places in SCENE and come back where they were), and each packet carries what the ticks
 since the last one did: `RRSC_MOVE` = the sum of `pspeed` over those ticks
 >> 8 (half-metres), and `RRSC_YAW`, `RRSC_PITCH`, `RRSC_ROLL` = the turns
 the player made, each `10430 >> k` for the shift `k` that turn used
@@ -1604,6 +1789,15 @@ batches; nothing is dropped, because a step holds only the registers that
 changed. `tools/rrsong.py`'s `Player` applies the same rule, so `rrsong.py
 wav` renders what the chip plays.
 
+**The options** (5.3), read in place. `RRO_MUSIC` 0: `sn_target` wants no
+song, so the one playing stops at the next poll (a mode change, or every
+`SN_POLLT` services) and none starts; 1 again, the mode's song from its top.
+`RRO_SOUND` 0: SERVICE, seeing it change, stops the song and keys every
+voice off once (`sn_play` 0FFh, `sn_hushn`), then answers every later call
+at once with `SN_SLEEPMAX` and nothing else - no events, no effects, no
+register written; 1 again, it forgets the mode it saw, so the next service
+starts the mode's song. The chip stays claimed either way.
+
 ### 14.4 The control block
 
 `RRSNC_SIZE` (14) bytes right after SND's context block - at
@@ -1773,9 +1967,9 @@ start true after a shell screen. The door enters `TITLE`.
 
 | in | key | goes to |
 |---|---|---|
-| `TITLE` | Enter / Esc / 20 s (728 ticks) with no key | `SETUP` / quits / `DEMO` |
+| `TITLE` | Enter / O / Esc / 20 s (728 ticks) with no key | `SETUP` / the OPTIONS page (15.7) / quits / `DEMO` |
 | `SETUP` | Up, Down: the row (you, the enemy, the AREA); Left, Right: its choice; Enter / Esc | -, -, `FLIGHT` / `TITLE` |
-| `FLIGHT` | Esc / F9; the fight's result, 55 ticks on and every checkpoint worked out | `SETUP` / the save / `RESULT` |
+| `FLIGHT` | Esc / F9 / F1, F2 (a graphics option, 15.7); the fight's result, 55 ticks on and every checkpoint worked out | `SETUP` / the save / - / `RESULT` |
 | `RESULT` | Enter or Esc / F9 | `SETUP` / the save |
 | `DEMO` | any key; the recording's end, 72 ticks on | `TITLE` |
 
@@ -1784,7 +1978,7 @@ counter, `RRSNF_SET | RRSNF_NEW`, the area: 12.6) and asks for `FLIGHT`: FLT's n
 the fight up. SHL learns the mode from the debug block's `RRDB_MODE` through
 `RRC_SDS`, as SND does; a mode it has not seen (or a geometry generation it
 has not seen) is a screen drawn whole. In `FLIGHT` and `DEMO` it drains the
-key queue each frame (Esc over F9 over the first other): a held key's
+key queue each frame (Esc over F9 over an option's F key over the first other): a held key's
 repeats are in it too.
 
 ### 15.2 The screens
@@ -1875,11 +2069,60 @@ change.
 
 ### 15.6 What it costs
 
-SHL is 5,938 bytes of image and 5,616 of bss (47% of M1). A shell frame is
+SHL is 6,852 bytes of image and 5,632 of bss (51% of M1; the options page
+and the F keys of 15.7 took 719 and 16). A shell frame is
 SHL's packet (four multiplies), R3D's draw of one ship and VID's present;
 the screens are drawn at a mode change (the clear round the view is ~16KB of
 card on CGA, ~30KB on Hercules) and otherwise a few cells at a time. Not
 measured on the cycle counter yet.
+
+### 15.7 The options: the page and the F keys
+
+Clear Skies' convention (SPEC.md 88.13.5, 88.13.10) as far as it applies:
+**the F keys are the GRAPHICS options**, one key an option, each a toggle;
+the page shows every option with its key beside it; F9 (the save) and F10
+(the debugger, the spine's in every mode) are taken. Sound and music are not
+graphics options and have no key.
+
+| key | option (5.3) | values | default |
+|---|---|---|---|
+| F1 | `RRO_ILACE`: BACKDROP INTERLACE (11.3.1) | OFF, ON | ON on Hercules, OFF on CGA, EGA and VGA |
+| F2 | `RRO_DUST`: STAR DUST | 16, 12 | 16 |
+| - | `RRO_SOUND`: SOUND | OFF, ON | ON |
+| - | `RRO_MUSIC`: MUSIC | OFF, ON | ON |
+| F3-F8 | free: the next graphics options | | |
+
+**In flight** (`FLIGHT`) an option's F key flips it through `RRSV_OPTSET`
+and says where it landed on the cockpit's message line - the NOTE (15.5),
+which VID already shows over its own messages for 110 ticks: `INTERLACE
+ON`, `INTERLACE OFF`, `STAR DUST 16`, `STAR DUST 12`. It takes effect on the
+next frame: FLT reads the record at its FRAME, and R3D erases and lists each
+box as it was drawn (11.3.1), so no full redraw is needed and none is made.
+`sh_keys` keeps an option's F key over an arrow's repeat in the frame's
+queue (Esc over F9 over an F key over the first other).
+
+**The OPTIONS page** is the title's second page: **O** on the title
+(`O OPTIONS  ESC QUITS` says so), drawn round the view like every shell
+screen (15.2), with the gunship turning over a planet in the view (the
+PLANET area's, interlaced as the option says), so the interlace is seen as
+it is set. A line an option - `F1 BACKDROP INTERLACE  < ON  >`, the key,
+the label, the value, the selected line black on cyan with its arrows - and
+`ARROWS CHANGE  ESC BACK`. Up and Down choose the line, Left, Right or Enter
+flip its value, an option's F key flips that option, Esc is the title again
+(and the title's 20 s to the demo start over). Laid out by the screen's
+height like the setup (`L_C0`, `L_CP`, `L_CHY`): on 320 pixels (CGA, and
+VP's mode 0Dh) four lines of 30 cells at rows 141 to 171 - 40 pixels of
+margin either side - and the hint at 189; on Hercules the header OPTIONS
+above the view (setup's place), the lines 16 rows apart from 238, the hint
+at 324. The table of options (`sh_otab`: the `RRO_*`, its key, its label,
+its NOTE's words, its two values) is the one place an option is added.
+
+Measured (a boot on each of `os8088_5150_herc_gla`, `os8088_5150_cga_gla`
+and `os8088_xt_vga`, keys typed into the bracket): O to the page, Right
+flipped the interlace, Down and Right set 12 particles, Esc, Enter, Enter
+to a fight, F1 flipped the interlace again with its NOTE on the glass; Esc
+out of the bracket (`REGULUS.CFG` written), the window closed and the game
+opened again: the record read back from the file was the one left.
 
 ## 16. The debugger (DBG, slot X1)
 

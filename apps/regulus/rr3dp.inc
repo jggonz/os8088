@@ -95,7 +95,7 @@ r3_pclear:
     mov di, r3_kprv
     push ds
     pop es
-    mov cx, 2 * R3_NSLOT
+    mov cx, R3_HSZ / 2
     rep stosw
     mov [r3_kndp], al
     mov [r3_kpnln], al
@@ -140,7 +140,7 @@ r3_pbeg:
 r3_hswap:
     mov si, r3_prv
     mov di, r3_kprv
-    mov cx, 2 * R3_NSLOT
+    mov cx, R3_HSZ / 2
 .b:
     mov ax, [si]
     xchg ax, [di]
@@ -322,8 +322,11 @@ r3p_patch:
 %endmacro
 
 ; THE PLANAR CORES: r3_poly's contract (rr3d.asm, THE RASTER CORES) with one
-; phase - a colour has no row pattern - so r3_cvtt names the same row four
-; times. %1 = clamp x, %2 = 1 a VGA, 0 an EGA.
+; row - a colour has no row pattern - entered at the core for an even row and
+; at .p1 for an odd one. .p1 is a JMP back to the row, after the end test: so
+; every row passes it, and r3_lace aims it at .k instead while an INTERLACED
+; backdrop is drawn (11.3.1): the row after a drawn one is stepped past, and
+; an odd row's entry starts there. %1 = clamp x, %2 = 1 a VGA, 0 an EGA.
 %macro R3PCORE 3
  %if %2                             ; (before the entry: in reach of a short
 %%fl:                               ; jump from the EGA's long row)
@@ -372,13 +375,19 @@ r3p_patch:
 .sb:
     add bx, byte 0                  ; STRIDE (the card's)
     cmp bx, [r3_bend]
- %if %3
-    jne .p
- %else
-    je %%end                        ; (the EGA's row is too long for a short)
+    je .e
+.p1:
+    jmp strict near .p              ; PATCHED: .k while interlaced (r3_lace)
+.k:
+    add dh, [r3_le + E_DF]          ; a row stepped past, not drawn
+    adc si, [r3_le + E_DI]
+    add dl, [r3_re + E_DF]
+    adc bp, [r3_re + E_DI]
+    add bx, [r3_stride]
+    cmp bx, [r3_bend]
+    je .e
     jmp .p
-%%end:
- %endif
+.e:
     jmp r3p_segend
 %endmacro
 
@@ -386,6 +395,28 @@ r3p_patch:
     R3PCORE r3p_vfree, 0, 1
     R3PCORE r3p_eclip, 1, 0
     R3PCORE r3p_efree, 0, 0
+
+; r3_lace - BX = 2: INTERLACE ON, every core's .p1 aimed at its .k; BX = 4:
+; OFF, back at its row (r3_lctab: the JMP's operand, then the two aims).
+; Clobbers AX, CX, SI, DI
+r3_lace:
+    mov si, r3_lctab
+    mov cx, 4
+.l:
+    mov di, [si]
+    mov ax, [si + bx]
+    mov [di], ax
+    add si, 6
+    loop .l
+    ret
+%macro R3PLACE 1
+            dw %1.p1 + 1, %1.k - (%1.p1 + 3), %1.p - (%1.p1 + 3)
+%endmacro
+r3_lctab:
+    R3PLACE r3p_vclip
+    R3PLACE r3p_vfree
+    R3PLACE r3p_eclip
+    R3PLACE r3p_efree
 
 ; r3_spanpl - r3_span's contract on the page: DX = the row, [AX, CX) the
 ; pixels, SI -> the colour (a line's row, r3_lpat), clamped to the view.

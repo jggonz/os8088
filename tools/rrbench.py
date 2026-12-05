@@ -6,7 +6,7 @@ boundary of a deterministic, host-stepped fight. Minutes a run.
 
     python3 tools/rrbench.py snap TAG              # freeze build/ into a snapshot
     python3 tools/rrbench.py run MACHINE TAG AREA [FRAMES]   # one run (RRROOT=snapshot)
-    python3 tools/rrbench.py all TAG [-j N] [-f FRAMES] [-m h,c,v] [-a 0,6,7]
+    python3 tools/rrbench.py all TAG [-j N] [-f FRAMES] [-m h,c,v] [-a 0,6,7] [-o il=1,dust=1]
     python3 tools/rrbench.py report TAG-h-a0 ...   # per stage, mean / worst 10%
     python3 tools/rrbench.py summary TAG [TAG2...] [-a 0,6,7]   # the 6.5 tables
 
@@ -15,9 +15,12 @@ snapshot is the listings and the two 360KB images a run reads, so a tree
 can be rebuilt while its snapshot is measured. MACHINE is a MartyPC
 machine (os8088_5150_herc_gla, os8088_5150_cga_gla, os8088_xt_vga) or
 h / c / v; AREA is a scenario area (12.6): 0 EMPTY, 5 sun, 6 planet,
-7 nebula, 8 station. SHOTS=n writes the glass of n frames beside the run
+7 nebula, 8 station. The OPTIONS (5.3) are poked into the spine's record
+before the fight: RROPT (or `all`'s -o) "il=1" interlaces the backdrop,
+"dust=1" asks for 12 particles; unnamed, both are off on every adapter. SHOTS=n writes the glass of n frames beside the run
 (SHOTDIR), every seventh frame or, with SHOTWHEN=beams, frames that drew a
-player's beam.
+player's beam, or with SHOTWHEN=cross, frames whose enemy overlaps the
+backdrop (the options' look sheets, REGULUS-SPEC 11.3.1).
 
 THE BAD SCENE: a backdrop in view, the player turning, the enemy on screen
 at its normal fighting range. The host steps the simulation through the
@@ -149,6 +152,19 @@ def run(machine, tag, area, nfr=240):
         m.key("Enter")
         b = p.wait(lambda b: b["bracket"] and b["ticks"] > 4, "the bracket", guest=90)
         spine, state, scene = b["spine"], b["segs"]["STATE"], b["segs"]["SCENE"]
+        # THE OPTIONS (REGULUS-SPEC 5.3), poked into the spine's record: RROPT
+        # "il=1,dust=1"; unnamed ones 0 (interlace off, 16 dust) on every
+        # adapter, whatever its default; "none" for a snapshot older than
+        # the record (nothing poked)
+        ov = {"il": 0, "dust": 0}
+        rropt = os.environ.get("RROPT", "")
+        for kv in filter(None, rropt.split(",")):
+            if kv != "none":
+                k_, v_ = kv.split("=")
+                ov[k_] = int(v_)
+        if rropt != "none":
+            m.write(m.lin(spine, K["RR_OPT_OFF"] + K["RRO_ILACE"]), bytes([ov["il"]]))
+            m.write(m.lin(spine, K["RR_OPT_OFF"] + K["RRO_DUST"]), bytes([ov["dust"]]))
         p.command(K["RRMB_HOST"], 1)
         p.command("mode", K["RRMO_FLIGHT"])
         m.write(m.lin(state, K["RRST_SCEN"]),
@@ -273,6 +289,22 @@ def run(machine, tag, area, nfr=240):
                 want = f % 7 == 0
                 if os.environ.get("SHOTWHEN") == "beams":     # a player's beam drawn
                     want = any(abs(ln[3] - ln[1]) > 30 for ln in R.unpack_scene(sc)[0].get("lines", []))
+                elif os.environ.get("SHOTWHEN") == "cross":
+                    want = False
+                if os.environ.get("SHOTWHEN") == "cross" and kind and f % 3 == 0:
+                    # the enemy over the backdrop: their boxes overlap
+                    gsc = R.unpack_scene(sc)[0]
+                    gg = T.ADAPTERS[{"os8088_5150_herc_gla": "herc", "os8088_5150_cga_gla": "cga"}.get(
+                        machine, "planar16")]
+                    bb = R.backdrop_box(gsc["backdrop"], gg)
+                    ob = gsc["objects"] and gsc["objects"][0]
+                    t_ = ob and R.mesh_transform(dict(ob, light=gsc["light"]), gg)
+                    mb_ = t_ and R.mesh_box(t_, gg)
+                    if bb and mb_:      # ...a fifth to four fifths of the backdrop
+                        ov_ = max(0, min(bb[2], mb_[2]) - max(bb[0], mb_[0])) * \
+                            max(0, min(bb[3], mb_[3]) - max(bb[1], mb_[1]))
+                        ar_ = (bb[2] - bb[0]) * (bb[3] - bb[1])
+                        want = ar_ > 0 and ar_ // 5 <= ov_ <= ar_ * 4 // 5
                 if shots and nshot < shots and f >= 8 and want:
                     pend = f                # (shot at the next frame's PRESENT: the
                     nshot += 1              # glass has shown this frame since)
@@ -322,11 +354,13 @@ def run(machine, tag, area, nfr=240):
 
 
 # ---------------------------------------------------------------- the matrix
-def run_all(tag, jobs=3, nfr=240, ms="h,c,v", areas="0,5,6,7,8"):
+def run_all(tag, jobs=3, nfr=240, ms="h,c,v", areas="0,5,6,7,8", opts=None, snapt=None):
     rd = os.path.join(BENCH, "runs")
     os.makedirs(rd, exist_ok=True)
     todo = [(mk, a) for a in areas.split(",") for mk in ms.split(",")]
-    env = dict(os.environ, RRROOT=os.path.join(BENCH, tag), BENCHOUT=rd)
+    env = dict(os.environ, RRROOT=os.path.join(BENCH, snapt or tag), BENCHOUT=rd)
+    if opts is not None:
+        env["RROPT"] = opts
     act = []
     while todo or act:
         while todo and len(act) < jobs:
@@ -437,7 +471,8 @@ def main():
         run(a[0], a[1], int(a[2]), int(a[3]) if len(a) > 3 else 240)
     elif cmd == "all":
         j, fr, ms, ar = int(opt("-j", "3")), int(opt("-f", "240")), opt("-m", "h,c,v"), opt("-a", "0,5,6,7,8")
-        run_all(a[0], j, fr, ms, ar)
+        op, sn = opt("-o", None), opt("-s", None)     # -s SNAP: runs named TAG of snapshot SNAP
+        run_all(a[0], j, fr, ms, ar, op, sn)
     elif cmd == "report":
         report(a)
     elif cmd == "summary":

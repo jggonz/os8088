@@ -23702,7 +23702,7 @@ RRGEN := $(BUILD)/rrgen
 RRMODELS := $(addprefix apps/regulus/models/,fighter.rrm gunship.rrm raider.rrm station.rrm)
 RRGENINC := $(RRGEN)/rrtables.inc $(RRGEN)/rrinks.inc $(RRGEN)/rrgeom.inc $(RRGEN)/rrmodels.inc
 regulus: $(BUILD)/regulus.o88
-$(BUILD)/regulus.bin: apps/regulus/regulus.asm apps/regulus/rrabi.inc apps/os88api.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88real.inc apps/os88pinto.inc drivers/sound/sndpkg.inc | $(BUILD)
+$(BUILD)/regulus.bin: apps/regulus/regulus.asm apps/regulus/rrabi.inc apps/os88api.inc apps/os88data.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88real.inc apps/os88pinto.inc drivers/sound/sndpkg.inc | $(BUILD)
 	$(NASM) -f bin -w+error -I apps/ -I apps/regulus/ -I drivers/sound/ -l $(BUILD)/regulus.lst -o $@ $<
 $(filter-out $(RR3DBINS),$(RRMODBINS)): $(BUILD)/%.bin: apps/regulus/%.asm apps/regulus/rrabi.inc apps/os88api.inc | $(BUILD)
 	$(NASM) -f bin -w+error -I apps/ -I apps/regulus/ -I $(RRGEN)/ -l $(BUILD)/$*.lst -o $@ $<
@@ -23745,13 +23745,13 @@ $(BUILD)/regulus.o88: $(BUILD)/regulus.bin $(RRMODBINS) tools/rrbudget.py tools/
 	$(OS88PKGB) $< -o $@ $(addprefix --part ,$(RRMODBINS)) --part-compress $(PKGZBFMT)
 regulusdisk: $(BUILD)/regulus.img $(BUILD)/regulus720.img $(BUILD)/regulus120.img $(BUILD)/regulus360.img
 $(BUILD)/regulus.img: $(BUILD)/regulus.o88 tools/os88disk.py
-	python3 tools/os88disk.py --size 1440 -o $@ $<
+	python3 tools/os88disk.py --size 1440 $(APPDATAFOLDER) -o $@ $<
 $(BUILD)/regulus720.img: $(BUILD)/regulus.o88 tools/os88disk.py
-	python3 tools/os88disk.py --size 720 -o $@ $<
+	python3 tools/os88disk.py --size 720 $(APPDATAFOLDER) -o $@ $<
 $(BUILD)/regulus120.img: $(BUILD)/regulus.o88 tools/os88disk.py
-	python3 tools/os88disk.py --size 1200 -o $@ $<
+	python3 tools/os88disk.py --size 1200 $(APPDATAFOLDER) -o $@ $<
 $(BUILD)/regulus360.img: $(BUILD)/regulus.o88 tools/os88disk.py
-	python3 tools/os88disk.py --size 360 -o $@ $<
+	python3 tools/os88disk.py --size 360 $(APPDATAFOLDER) -o $@ $<
 
 # Native WireBall art is reproducible from the committed imagegen source.
 apps/wireball/art/wbfront.inc: apps/wireball/art/splash-source.png tools/wbfront.py
