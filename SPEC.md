@@ -244672,16 +244672,21 @@ through CS. The extension registers must be unlocked, so the check writes SR6 =
 `12h` and leaves it (the BIOS's own `4F05h` needs it too). Port I/O only; the
 mouse ISR no longer reflects.
 
-**Turning it off.** `make VXNOBANK=1` builds `VESA.DRV` without `vx_ident`
+**Turning it off.** `make VXNOBANK=1` builds kern_mega's `VESA.DRV` without `vx_ident`
 (`vx_chip` stays 0): every card keeps `4F05h`. It is a build knob because
 `SYSTEM.CFG`'s `VE` key has no free bit that is cheaper, and a card that
 misbehaves is a field report about one disk. `VESA.DRV` only; no kernel byte.
 
-**Cost.** `VESA.DRV`'s sizes are in
+**Cost, and where it ships.** All of it is `%ifdef PKG_MEGA` (§20.18): the
+shipped `VESA.DRV` is byte-for-byte what it was and runs the reflected `4F05h`
+on `kern_mega` as before, because the first build put the code there and the
+packed driver grew 4,065 -> 4,309 bytes, a cluster the 360KB Setup disk
+(706 of 706) does not have. kern_mega's own arm, `build/megak/vesa.drv`
+(`$(MEGADRIVERS)` substitutes it on every kern_mega system disk), is 8,180
+bytes, 4,321 packed, still 16 units of 512. The attach probe therefore never
+runs on `kern_big`. `VESA.DRV`'s sizes are in
 `docs/reports/VESA-MEGA-BANK-DIRECT-2026-12-05.md`; no resident kernel byte on
-any kernel, and `MEGA_RESIDENT` is unchanged. The attach on `kern_big` runs the
-Cirrus probe too (a few port accesses, once, restored), because the attach
-cannot know the kernel; the chip byte is then never used there.
+any kernel, and `MEGA_RESIDENT` is unchanged.
 **Testing:** `tests/megabank.py` (86Box, kern_mega, `cl_gd5428_isa`); the seven
 `mega-vesa*` rows prove the `dispi` arm was not disturbed.
 
