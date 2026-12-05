@@ -543,6 +543,11 @@ cpk_tbrows:
 .r:
     dec bp
     jl .out
+    cmp byte [es:CPW_W_GND], 0  ; on a ground laid this paint (CPW_W_GND):
+    je .all                     ; a row the damage misses is already right
+    call .vis
+    jc .next
+.all:
     cmp ax, [es:bx+CPKT_N]
     jae .blank
     push si
@@ -558,6 +563,8 @@ cpk_tbrows:
     pop si
     jmp short .next
 .blank:
+    cmp byte [es:CPW_W_GND], 0
+    jne .next                   ; (the ground laid it already)
     push ax                     ; past the last row: the ground
     push cx
     push dx
@@ -582,6 +589,24 @@ cpk_tbrows:
 .out:
     pop bp
     pop di
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+.vis:                           ; CF = 0 the row at CX/DX, DI wide, meets
+    push ax                     ; this paint's damage (cpw_dhit); keeps all
+    push bx
+    push cx
+    push dx
+    mov ax, cx
+    add cx, di
+    dec cx
+    mov bx, [es:bx+CPKT_RH]
+    add bx, dx
+    dec bx
+    xchg bx, dx                 ; BX = its top, DX = its bottom
+    call cpw_dhit
     pop dx
     pop cx
     pop bx

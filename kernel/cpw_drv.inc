@@ -207,7 +207,9 @@ cpd_paint:
     call cpd_tabs
     call cpd_hdr
     mov bx, CPD_TB
+    mov byte [es:CPW_W_GND], 1  ; the rows go down on that fresh ground
     call cpk_table
+    mov byte [es:CPW_W_GND], 0
     mov ax, CPD_XL                  ; the DETAILS box: its band and frame
     mov bx, [es:CPD_GT]
     mov cx, [es:CPD_XA + CPD_XTR]
@@ -231,7 +233,9 @@ cpd_groundb:
     mov ax, CPW_PX
     mov cx, [es:CPW_W_CW]
     dec cx
-    jmp cpw_fill
+    call cpw_dclip              ; ...as far as this paint's damage reaches
+    jnc cpw_fill
+    ret
 
 ; -----------------------------------------------------------------------------
 ; cpd_build - the table's rows: the drv_tab rows the filter keeps, the
@@ -602,9 +606,15 @@ cpd_row:
     xchg ax, si
     mov al, [es:si + CPD_ROWS]
     mov [es:CPK_S_I], al        ; the drv_tab row
-    mov al, bl                  ; --- the ground round everything on it
+    cmp bl, CWHITE              ; --- the ground round everything on it,
+    jne .gr                     ; unless a white row lies on the page's
+    cmp byte [es:CPW_W_GND], 0  ; white ground laid this paint (cpd_paint):
+    jne .ngr                    ; twelve fills a row that wrote white on
+.gr:                            ; white
+    mov al, bl
     mov si, cpd_rtg
     call cpd_rects
+.ngr:
     mov al, [es:CPK_S_I]        ; --- the icon: the catalog's, or the gear
     call cpw_cat
     mov bp, di                  ; BP = the record, 0 = none

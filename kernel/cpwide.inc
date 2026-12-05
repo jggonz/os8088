@@ -81,7 +81,12 @@ CPW_W_LIT   equ CPW_W_KEEP + 6  ; db  1 = the armed wide control is DRAWN
 CPW_W_DMG   equ CPW_W_KEEP + 8  ; 4 dw: the rect THIS paint owes, content-
                                 ;     relative, inclusive (cpw_paint's
                                 ;     OSAPI_WM_DAMAGE, read by cpw_dhit)
-CPW_W_KEEPN equ 16              ; (1 spare, +7)
+CPW_W_GND   equ CPW_W_KEEP + 7  ; db  1 while a page's table is drawn on the
+                                ;     white ground cpd_ground has JUST laid
+                                ;     (cpd_paint): its white rows skip their
+                                ;     own ground, and rows the damage misses
+                                ;     are not drawn (cpk_tbrows)
+CPW_W_KEEPN equ 16              ; (none spare)
 CPW_W_ICON  equ CPW_W_KEEP + CPW_W_KEEPN    ; +336: the icon staging buffer,
 CPW_WAN     equ 32 + CPW_LMAX * 4 + 96 + CPW_W_PAGEN + CPW_W_KEEPN + CWD_I32_PIX
                                 ; ...one 32x32: 848 bytes in all, the bss tail
@@ -258,6 +263,15 @@ cpw_open:
     xor ax, ax                  ; (CF = 0: the answer - stosw writes no flag)
     cld
     rep stosw
+    ; fall into cpw_dall: CF = 0 rides through its stores
+
+; cpw_dall - the damage is EVERYTHING: what every path but cpw_paint draws
+; under (a page change, a list event, a click). Keeps all, the flags too
+cpw_dall:
+    mov word [es:CPW_W_DMG], 0
+    mov word [es:CPW_W_DMG + 2], 0
+    mov word [es:CPW_W_DMG + 4], 7FFFh
+    mov word [es:CPW_W_DMG + 6], 7FFFh
     ret
 
 ; -----------------------------------------------------------------------------
@@ -431,8 +445,39 @@ cpw_paint:
     call cpw_dhit
     jc .r
     mov al, 1
-    jmp cpw_status
+    call cpw_status
 .r:
+    jmp cpw_dall                ; ...and every other path draws everything
+
+; cpw_dclip - content rect AX/BX/CX/DX (inclusive) cut to this paint's
+; damage: CF = 0 and the cut rect, CF = 1 nothing of it is owed. A GROUND is
+; laid through this, so whatever is drawn on it outside the damage lands on
+; pixels that were already right (SPEC.md 135.3.2). Keeps the rest
+cpw_dclip:
+    cmp ax, [es:CPW_W_DMG]
+    jge .1
+    mov ax, [es:CPW_W_DMG]
+.1:
+    cmp bx, [es:CPW_W_DMG + 2]
+    jge .2
+    mov bx, [es:CPW_W_DMG + 2]
+.2:
+    cmp cx, [es:CPW_W_DMG + 4]
+    jle .3
+    mov cx, [es:CPW_W_DMG + 4]
+.3:
+    cmp dx, [es:CPW_W_DMG + 6]
+    jle .4
+    mov dx, [es:CPW_W_DMG + 6]
+.4:
+    cmp cx, ax
+    jl .no
+    cmp dx, bx
+    jl .no
+    clc
+    ret
+.no:
+    stc
     ret
 
 ; cpw_dhit - does content rect AX/BX/CX/DX (inclusive) meet this paint's
