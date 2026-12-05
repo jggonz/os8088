@@ -8953,7 +8953,7 @@ br_srcmap:
     mov ax, [br_srcpos]
     cmp ax, 0x4000
     jbe .emsremain
-    mov bx, 0
+    xor bx, bx
     sub bx, ax                      ; bytes left in this mapped 64 KiB window
     add bx, si
     mov [br_srcwinlen], bx
@@ -9126,7 +9126,7 @@ br_srcptr:
     mov ax, [br_srcpos]
     cmp ax, 0x4000
     jbe .emsremain
-    mov bx, 0
+    xor bx, bx
     sub bx, ax
     add bx, si
     mov [br_srcwinlen], bx
@@ -13192,8 +13192,7 @@ br_imapset:
 .ismap:
     mov si, br_a_ismap
     call br_attrflag
-    mov ax, 0
-    jc .set
+    sbb ax, ax                      ; 0 if the flag is there (CF), else 1
     inc ax
 .set:
     mov [br_imap + bx], ax
@@ -15126,15 +15125,15 @@ br_it_loc:  db 'Open Location...', 0
 br_it_save: db 'Save As...', 0
 br_it_downloads: db 'Downloads', 0
 br_m_bm:    db 'Bookmarks', 0
-br_it_bmnone: db '(empty)', 0
+br_it_bmnone:
+br_it_none: db '(empty)', 0        ; one copy for both menus
 br_m_hist:  db 'History', 0
-br_it_none: db '(empty)', 0
 br_it_shortcuts: db 'Keyboard Shortcuts...', 0
 br_m_go:    db 'Go', 0
 br_i_go:    dw br_it_top, br_it_bot, br_it_rel
 br_it_top:  db 'Top', 0
 br_it_bot:  db 'Bottom', 0
-br_it_rel:  db 'Reload', 0
+br_it_rel   equ br_s_rel        ; the toolbar's own 'Reload'
 
 br_a_href:    db 'href', 0
 br_a_target:  db 'target', 0
