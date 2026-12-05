@@ -86382,7 +86382,9 @@ DH = 8 or 16) and an EGA down the mono path. Fixed:
   C000h a video BIOS on VESA and MCGA, and reports an MCGA's A000h as 64KB;
   BoraType's display line and Lemmings' adapter label say "MCGA" and "VESA"
   (`OS88_VID_VESA` joins `os88.h`). Lemmings' mouse map in the bracket scales
-  by the desktop's size (identical to x/2, y*5/12 at 640x480).
+  by the desktop's size, x*10/(w/32) and y*25/(h/8) (identical to x/2, y*5/12
+at 640x480; an 800x600 desktop gives x*2/5, y/3 - the first version's
+x*5/(w/64) ran 4% fast there, seen on the glass).
 
 
 
@@ -98614,6 +98616,20 @@ by height):
   in the 720.
 - **640x200 CGA** — compact: one title/readout line, four inline bars,
   channel header, 10+10 rows.
+
+**A surface larger than 640x480 gets the VGA layout CENTRED** (VIDEO-COMPLETE
+round 2). `tui_track`'s fullscreen arm takes `OSAPI_FSX_SURF`'s rect; since
+120.16 a VESA desktop answers its own 1024x768 or 800x600, and the layout
+records are fixed designs (640 wide), so the first version drew the 640 panel
+at the surface's left edge, a second row-number gutter at x=608 and the band
+across the whole width. When the surface is both wider than 640 and taller
+than 480 the arm now takes a 640x480 box centred in it (origin moved by half
+the difference, `tui_vw`/`tui_vh`/`tui_cw`/`tui_ch` = 640/480); the real
+surface is kept in `tui_fsx/y/w/h` and `tui_draw_all` first blacks the
+whole surface with `tui_fsclr` (one fill, once per full redraw: a margin of four
+strips was 60 bytes more and `build/apps.img` has no cluster to spare). Any surface at or under 640x480 in either
+dimension (VGA, EGA, Hercules 720x348, CGA, 640x400) takes the unchanged
+path, so those adapters are byte-for-byte what they were.
 
 The pattern view is the deliverable — the four FT2 tells, in order: the
 black field cut by a **full-width current-row band** that rows scroll
@@ -226081,7 +226097,7 @@ area and the ROM as memory, then the few port reads an inventory needs.
 | **Summary** | machine (model byte decoded, int 15h C0h's submodel), BIOS date and copyright text, CPU, coprocessor, clock, memory, display, drive and port counts, the kernel, boot time, date and time, programs running | everything below |
 | **CPU** | class, bus width and prefetch queue (808x/NEC/18x), CPUID vendor, name, family/model/stepping and signature, the EDX feature bits by name; clock and its source; the 286+ MSW and its PE bit, A20, HMA, unreal mode, protected mode; the coprocessor | 103.2's probe, `smsw`, `OSAPI_CPU_INFO`'s feature bits |
 | **Memory** | the conventional account as bars - kernel, FAT window and task stacks, claim heap, claimed, claimed by the kernel, free, largest run; extended (BIOS 88h), E820's usable RAM, the extended pool, the HMA, an AT BIOS's extended data area, EMS pages and frame; the **upper memory map** - the adapter's video memory, every option ROM from C000h with its size and whether its byte sum is zero, and the system BIOS | `OSAPI_SYS_KB`, `OSAPI_MEM_AVAIL`, `OSAPI_XMEM_CAPS`, `DRVC_EMS`'s `EMSV_CAPS`, the ROMs read as memory through `OSAPI_SEG`'s `SEG_WIN` |
-| **Video** | the primary display - adapter, resolution, colours, the dock's first row, its BIOS modes; **every display** (`OSAPI_FSX_CAPS` BX = n) and the fullscreen modes os8088 offers on each (§53's `FSXM_*`); the VGA BIOS's display combination (int 10h 1A00h) and the EGA BIOS's memory, monitor and switches (int 10h 12h/10h); the video ROM's size | `OSAPI_VIDEO`, `OSAPI_FSX_CAPS`, two register-only video BIOS queries on an EGA or VGA |
+| **Video** | the primary display - adapter, resolution, colours, the dock's first row, its BIOS modes; **every display** (`OSAPI_FSX_CAPS` BX = n) and the fullscreen modes os8088 offers on each (§53's `FSXM_*`, ids 0 to 9: id 9, `FSXM_VBE8`, 640 x 480 x 256 on a VGA or VESA display, is listed since VIDEO-COMPLETE round 2); the VGA BIOS's display combination (int 10h 1A00h) and the EGA BIOS's memory, monitor and switches (int 10h 12h/10h); the video ROM's size | `OSAPI_VIDEO`, `OSAPI_FSX_CAPS`, two register-only video BIOS queries on an EGA or VGA |
 | **Drives** | the BIOS's floppy and fixed-disk counts; every os8088 volume - removable or fixed, BIOS, a disk driver or a redirector, which one booted and which this instance stands on; that volume's cluster size, capacity and use as bars; the storage drivers loaded | int 11h, BDA 0040:0075, `OSAPI_VOL_KIND`, `OSAPI_VOL_SYS`, `OSAPI_VOL_STAT`, `OSAPI_DRV_CLASSK` |
 | **Ports** | COM1-4 from the BDA - base, 8250 or 16450+, the line's speed and format, and the modem lines the far end drives; LPT1-3 - base and printer status; the game port; the keyboard | BDA 0040:0000-000D and 0096h, the ports below |
 | **IRQ/DMA** | each 8259 line: its standard use (the XT's or the AT's), masked or enabled, its vector and whose it is - the BIOS ROM, an option ROM, the os8088 kernel, an os8088 driver or low memory; the second 8259 only where there is one; the 8237 channels' standard assignments | ports 21h/A1h read, the IVT read as memory |
