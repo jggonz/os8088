@@ -1173,12 +1173,12 @@ sc_m_kind:
 ; the caller puts it back; clobbers AX, BX, flags
 sc_m_go:
     call COLD_SEG:drvf_drv_vol_bank
+%ifdef OS88_FAT32
+    mov ax, [fcp_cbcwh]         ; BX:[dsk_ch] (SPEC.md 19.12.3), the high
+    mov [dsk_ch], ax            ; word through AX before AL: dsk_goto reads
+%endif                          ; no AH (kern_mega size pass 3)
     mov al, [fcp_cbdrv]
     mov bx, [fcp_cbcwd]
-%ifdef OS88_FAT32
-    push word [fcp_cbcwh]       ; BX:[dsk_ch] (SPEC.md 19.12.3)
-    pop word [dsk_ch]
-%endif
     call COLD_SEG:dskf_dsk_goto
     ret
 

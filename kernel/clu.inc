@@ -56,9 +56,10 @@
 %endmacro
 %macro CLU_HI0 0                ; AX holds a cluster that is a WORD by
   %ifdef OS88_FAT32             ; construction (0, the root, a FAT12/16
-    mov word [dsk_ch], 0        ; volume's): its high word is 0
-  %endif
-%endmacro
+    and word [dsk_ch], 0        ; volume's): its high word is 0. WRITES
+  %endif                        ; FLAGS: `and`, a byte under mov's imm16,
+%endmacro                       ; at three sites whose flags are dead
+                                ; (kern_mega size pass 3; CLU_HI0R keeps them)
 %macro CLU_ZST 1                ; a zero cluster at %1 (AX untouched)
     mov word [%1], 0
   %ifdef OS88_FAT32

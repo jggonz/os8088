@@ -1138,7 +1138,7 @@ dsk_bpb_bank:                   ; (no frame: disk_mount_x carries nothing
                                 ; size pass 21)
 .put:
 %ifdef OS88_FAT32
-    cmp byte [dsk_fattype], 2   ; A FAT32 HEAD IS NOT BANKED (19.12.2): the
+    call dsk_is32               ; A FAT32 HEAD IS NOT BANKED (19.12.2): the
     jne .bput                   ; row says so, and the next mount reads
     mov [bx+dsk_bpbok], bh      ; sector 0 (BH = 0: the index is < DVOL_MAX)
     ret
@@ -4650,7 +4650,7 @@ disk_mount_x:
 %ifdef OS88_FAT32
     xor ax, ax                  ; sector 0 for both: DX alone for FAT12/16,
     cwd                         ; which reads no AX (kern_mega size pass 3, -3)
-    cmp byte [dsk_fattype], 2   ; FAT32's first window: sector 0, 32-bit
+    call dsk_is32               ; FAT32's first window: sector 0, 32-bit
     jne .fw16
     call dsk_f32_win
     jnc .fat_ok
@@ -4685,7 +4685,7 @@ disk_mount_x:
     ; so the view's FS_CWD follows us here instead of dangling.
 %ifdef OS88_FAT32
     mov ax, [dsk_cwd+2]
-    cmp byte [dsk_fattype], 2   ; a FAT12/16 folder is a WORD: whatever high
+    call dsk_is32               ; a FAT12/16 folder is a WORD: whatever high
     je .cw32                    ; word the caller carried, it is 0 here, so
     xor ax, ax                  ; every root test sees the root (19.12.3)
     mov [dsk_cwd+2], ax
@@ -6037,7 +6037,7 @@ dsk_synth_x:
     mov [dsk_ent+18], ax
 %ifdef OS88_FAT32
     xor dx, dx                  ; FAT12/16: FstClusHI is ignored (19.1)
-    cmp byte [dsk_fattype], 2
+    call dsk_is32
     jne .hi16
     mov dx, [es:si+DSK_R_CZL]   ; FAT32: FstClusHI @20 is the cluster's high
     and dh, 0x0F                ; word, and the listing carries it in the
@@ -7042,7 +7042,7 @@ dsk_free_clus_x:
     xor di, di                  ; DI = free clusters
     mov si, 2                   ; SI = cluster under test
 %ifdef OS88_FAT32
-    cmp byte [dsk_fattype], 2   ; FAT32 (SPEC.md 19.12.7): the count is
+    call dsk_is32               ; FAT32 (SPEC.md 19.12.7): the count is
     jne .w16                    ; AX:[dsk_ch], a window sector at a time
     jmp .f32
 .w16:
@@ -7316,7 +7316,9 @@ dsk_next_clus_x:
     call dsk_f32_next
     jmp short .out
 .w16:
-    mov word [dsk_ch], 0        ; a FAT12/16 answer's high word is 0
+    and word [dsk_ch], 0        ; a FAT12/16 answer's high word is 0 (`and`:
+                                ; the `cmp` below writes the flags it does -
+                                ; kern_mega size pass 3, -1)
 %endif
     cmp ax, 2
     jb .bad
@@ -7397,6 +7399,15 @@ dsk_f32_c2lba:
 .r:
     ret
 
+; dsk_is32 - ZF = 1 when the mounted volume is FAT32: `cmp byte
+; [dsk_fattype], 2` as a near call, 3 bytes against 5, at the `.cold` sites
+; that ask once an operation (never per cluster: dsk_next_clus_x,
+; dsk_clus2lba_x, dsk_read_chain_x, dskw_clok, dskw_alloc, dskw_setfat and
+; the dskw_raw* pair keep the compare inline). Flags only, the compare's own
+; (kern_mega size pass 3)
+dsk_is32:
+    cmp byte [dsk_fattype], 2
+    ret
 ; dsk_cltax - CLU_TAXC's body: ZF = 1 when AX:[dsk_ch] is 0, CF = 0, the
 ; other flags CLU_TAX's; every register kept (kern_mega size pass 3)
 dsk_cltax:
@@ -7579,7 +7590,7 @@ dsk_f32_fsi:
     mov bl, 1
     shl bl, cl
     or [dsk_f32mask], bl        ; THIS volume's kind, for the DOS gather:
-    cmp byte [dsk_fattype], 2   ; set, then cleared unless it is FAT32
+    call dsk_is32               ; set, then cleared unless it is FAT32
     je .f32
     not bl
     and [dsk_f32mask], bl
@@ -7828,7 +7839,7 @@ dsk_dirw_start_x:
     push ax
     push dx
     xor dx, dx                  ; FAT12/16: a word, and 0 is the region
-    cmp byte [dsk_fattype], 2
+    call dsk_is32
     jne .st
     mov dx, [dsk_ch]
     push ax
@@ -9672,7 +9683,7 @@ dsk_find_x:
 %endif
     mov al, [DSKF_RAW+DSK_R_CZM]   ; whether it is COMPRESSED, which is the +22
 %ifdef OS88_FAT32
-    cmp byte [dsk_fattype], 2   ; FAT32: the hint is never written there and
+    call dsk_is32               ; FAT32: the hint is never written there and
     jne .czok                   ; never trusted, @20 being FstClusHI (SPEC.md
     mov al, 0                   ; 19.12.6): a mark that fails the test below
 .czok:
@@ -9752,7 +9763,7 @@ dsk_find_x:
     mov ah, 0
     stosw
 %ifdef OS88_FAT32
-    cmp byte [dsk_fattype], 2   ; ...and the first cluster is one a word cannot
+    call dsk_is32               ; ...and the first cluster is one a word cannot
     jne .near                   ; always name: past 0FFFFh it reads 0FFFFh, a
     cmp word [dsk_ent+14], 0    ; folder every GOTO refuses, and the flags say
     jne .far                    ; FAR (SPEC.md 19.12.8) - OSAPI_FILE_PLACE's
@@ -10062,7 +10073,7 @@ dsk_goto:
     je .fsgo                    ; a REDIRECTED volume: below
 %endif
 %ifdef OS88_FAT32
-    cmp byte [dsk_fattype], 2   ; FAT32: BX:[dsk_ch], 0 the root or a
+    call dsk_is32               ; FAT32: BX:[dsk_ch], 0 the root or a
     jne .g16                    ; cluster in range (SPEC.md 19.12.3)
     push ax
     mov ax, bx
@@ -10423,7 +10434,7 @@ dsk_byclus_x:
     cmp dx, [ss:si+DSK_R_CLUS]
 %ifdef OS88_FAT32
     jne .next                   ; FAT32: DX:[dsk_vh] is the cluster sought,
-    cmp byte [dsk_fattype], 2   ; and FstClusHI @20 is its high word (SPEC.md
+    call dsk_is32               ; and FstClusHI @20 is its high word (SPEC.md
     jne .found                  ; 19.12.6)
     mov al, [ss:si+DSK_R_CZL+1]
     and al, 0x0F
@@ -10497,7 +10508,7 @@ dsk_up_x:
     jne .bad
     mov ax, [ss:dsk_secbuf + DSK_DE_SIZE + DSK_R_CLUS]
 %ifdef OS88_FAT32
-    cmp byte [dsk_fattype], 2   ; FAT32: AX:[dsk_ch], FstClusHI @20, and a
+    call dsk_is32               ; FAT32: AX:[dsk_ch], FstClusHI @20, and a
     jne .u16                    ; '..' naming RootClus names the root, 0
     mov ax, [ss:dsk_secbuf + DSK_DE_SIZE + DSK_R_CZL]   ; (SPEC.md 19.12.5)
     and ah, 0x0F                ; the high word first, through AX, and the
@@ -10512,8 +10523,8 @@ dsk_up_x:
 .nr:
     jmp dsk_f32_cl0             ; the root, or a cluster in range: CF
 .u16:
-    mov word [dsk_ch], 0
-%endif
+    and word [dsk_ch], 0        ; (`and`: the `cmp` writes the flags it does,
+%endif                          ; kern_mega size pass 3, -1)
     cmp [dsk_maxclus], ax       ; ...and CF IS the answer, so a jb to .bad's
     ret                         ; stc only said it again (kernel size pass 16)
 .bad:
