@@ -23671,7 +23671,7 @@ wireballtest: wireballdisk $(IMG)
 #> [Applications] regulus :: REGULUS.O88, Regulus Run's spine and modules, with the module budget table (docs/REGULUS-SPEC.md)
 #> [Applications] regulusdisk :: its own floppies, regulus{,720,120,360}.img
 .PHONY: regulus regulusdisk
-RRMODS := rrvid rr3d rrstub
+RRMODS := rrvid rr3d rrstub rrflt
 RRMODBINS := $(RRMODS:%=$(BUILD)/%.bin)
 # R3D's tables and models are GENERATED into $(RRGEN) (never committed):
 # tools/rrtables.py and tools/rrmodel.py are normative and the module copies
@@ -23685,6 +23685,11 @@ $(BUILD)/regulus.bin: apps/regulus/regulus.asm apps/regulus/rrabi.inc apps/os88a
 $(RRMODBINS): $(BUILD)/%.bin: apps/regulus/%.asm apps/regulus/rrabi.inc apps/os88api.inc | $(BUILD)
 	$(NASM) -f bin -w+error -I apps/ -I apps/regulus/ -I $(RRGEN)/ -l $(BUILD)/$*.lst -o $@ $<
 $(BUILD)/rr3d.bin: $(RRGENINC)
+# FLT's view of the reference simulator: the state block's offsets, the
+# constants, ATAB and the presets (tools/rrsim.py is normative; REGULUS-SPEC 12)
+$(BUILD)/rrflt.bin: $(RRGEN)/rrsim.inc
+$(RRGEN)/rrsim.inc: tools/rrsim.py | $(BUILD)
+	python3 tools/rrsim.py emit $(RRGEN)
 $(RRGEN)/rrtables.inc: tools/rrtables.py | $(BUILD)
 	python3 tools/rrtables.py --emit $(RRGEN)
 $(RRGEN)/rrinks.inc $(RRGEN)/rrgeom.inc: $(RRGEN)/rrtables.inc
