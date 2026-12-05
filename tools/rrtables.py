@@ -69,6 +69,11 @@ CGA_LEVELS = (0, 4, 8, 12, 16)   # dither levels a CGA ink may use (of 16)
 
 DISC_RMAX = 64          # discs up to this many ROWS of radius use DISC_HW
 RECIP_MAX = 256         # no edge is taller (rrrender selfcheck proves it per model)
+# Dust (rrrender.advance, COMBAT-PLAN 4.12): tuned by eye in flight
+DUST_LAYK = [6, 9, 13, 18, 26, 36, 52, 72]    # forward gain by layer (far .. near)
+DUST_TURN_MAX = 2048                         # |angle| a packet: 1/32 turn
+DUST_CEN = 256                               # 4 px: converging dust respawns
+DUST_SEED0 = 0xACE1
 DX16_MAX = 4096         # |dx16| of an edge is below this (8 dx16 is an IMUL operand)
 
 # =====================================================================
@@ -561,7 +566,9 @@ def emit(d):
           "RR_R_STRETCH    equ %d" % R_STRETCH, "RR_FIGHT_SHIFT  equ %d" % FIGHT_SHIFT,
           "RR_STRETCH_SHIFT equ %d" % STRETCH_SHIFT, "RR_N_FIGHT      equ %d" % N_FIGHT,
           "RR_N_STRETCH    equ %d" % N_STRETCH, "RR_RECIP_MAX    equ %d" % RECIP_MAX,
-          "RR_DISC_RMAX    equ %d" % DISC_RMAX, "RR_NMAT         equ %d" % NMAT, ""]
+          "RR_DISC_RMAX    equ %d" % DISC_RMAX, "RR_NMAT         equ %d" % NMAT,
+          "RR_DUST_TURN    equ %d" % DUST_TURN_MAX, "RR_DUST_CEN     equ %d" % DUST_CEN,
+          "RR_DUST_SEED0   equ 0x%04X" % DUST_SEED0, ""]
     for n, i in MAT.items():
         L.append("RRMAT_%-8s equ %d" % (n.upper(), i))
     L.append("")
@@ -572,6 +579,7 @@ def emit(d):
     L += _rows("rr_disc_hw", "db", DISC_HW)
     L += _rows("rr_circle", "db", CIRCLE)
     L += _rows("rr_shade", "db", SHADE_RAMP)
+    L += _rows("rr_dust_layk", "dw", DUST_LAYK)
     with open(os.path.join(d, "rrtables.inc"), "w") as f:
         f.write("\n".join(L) + "\n")
     L = list(hdr)

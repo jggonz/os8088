@@ -26,9 +26,13 @@ The scene (a Python dict; JSON for the CLI)
         {"kind": "planet", "dir", "radius", "mat", "shade",
                            "night": [ox, oy] (s.7 of the radius), "nightmat", "nightshade"}
         {"kind": "nebula", "blobs": [{"dir", "radius", "mat", "shade"}, ... up to 6]}
-      "dust":  [[x, y, mat, shade], ...],              # view pixels
+      "dust":  [[x, y, layer], ...],     # 1/64 view px from the centre, layer 0..7
+      "motion": {"move", "yaw", "pitch", "roll"},     # since the last packet
+      "dseed": s,                        # the dust generator, 0 = scatter
       "lines": [[x0, y0, x1, y1, mat, shade], ...],    # view pixels
     }
+A packet's dust is STATE: R3D draws advance(scene), the scene with its dust
+stepped (and writes the new dust and seed back into the packet).
 View space: x right, y DOWN, z forward. Materials are names or ids
 (rrtables.MAT).
 
@@ -40,7 +44,8 @@ Output (Frame)
             stride w/2
     spans   [(row, x0, x1, colour_or_ink)] every span written, in order
     dirty   [(xbyte0, row0, xbyte1, row1)] byte-aligned rectangles, exclusive
-            ends, at most 8; plus `dots`: [(row, xbyte)] for dust
+            ends, at most 22 (dirty_list); plus `dots`: [(row, xbyte)], this
+            frame's dust then last frame's
 """
 import argparse
 import json
@@ -56,7 +61,7 @@ import rrmodel as RM   # noqa: E402
 HERE = os.path.dirname(os.path.abspath(__file__))
 MODEL_DIR = os.path.join(HERE, "..", "apps", "regulus", "models")
 Z_MIN = 16             # an object or disc nearer than this along z is not drawn
-MAX_DIRTY = 8
+MAX_DIRTY = 22         # rrabi RRD_MAXRECT
 
 _models = {}
 
@@ -245,31 +250,24 @@ def mesh_transform(obj, g):
     if cx16 + rx16 < -w8 or cx16 - rx16 >= w8 or cy16 + ry16 < -h8 or cy16 - ry16 >= h8:
         return None
     B = obj["basis"]
-    sx = [T.hi16(B[i][0], Px) for i in range(3)]   # IMUL high word: 1/256 px a lattice step
+    # one lattice step in 1/256 px (IMUL high word); a vertex sums three
+    # exact multiples k*s, which R3D builds by repeated addition
+    sx = [T.hi16(B[i][0], Px) for i in range(3)]
     sy = [T.hi16(B[i][1], Py) for i in range(3)]
-
-    def multiples(s, ext):
-        # repeated addition: acc = 0x80 (byte) : 0 (word); each k adds
-        # ((s & 15) << 4) to the byte and (s >> 4) + carry to the word.
-        # Equivalent closed form: T[k] = (k*s + 8) >> 4; T[-k] = -T[k].
-        t = {0: 0}
-        for k in range(1, ext + 1):
-            t[k] = (k * s + 8) >> 4
-            t[-k] = -t[k]
-        return t
-
-    MX = [multiples(sx[i], L["ext"][i]) for i in range(3)]
-    MY = [multiples(sy[i], L["ext"][i]) for i in range(3)]
     xo, yo = g["w"] << 7, g["h"] >> 1
     sv = []
     for v in L["verts"]:
-        vx16 = cx16 + MX[0][v[0]] + MX[1][v[1]] + MX[2][v[2]]
-        vy16 = cy16 + MY[0][v[0]] + MY[1][v[1]] + MY[2][v[2]]
-        # x kept at 1/256 px (24-bit, absolute in the view); y rounded to a row
-        sv.append((vx16, (vx16 << 4) + xo, ((vy16 + 8) >> 4) + yo))
+        X = v[0] * sx[0] + v[1] * sx[1] + v[2] * sx[2]      # 1/256 px, a word
+        Y = v[0] * sy[0] + v[1] * sy[1] + v[2] * sy[2]
+        assert -32768 <= X < 32768 and -32768 <= (cy16 & 15) * 16 + 128 + Y < 32768, (X, Y, cy16)
+        vx16 = cx16 + (X >> 4)                              # SAR 4
+        # x kept at 1/256 px (24-bit, absolute in the view); y rounded to a
+        # row: R3D adds (cy16 SAR 4) + h/2 to the high byte of
+        # ((cy16 & 15) << 4) + 128 + Y, which is this exactly
+        sv.append((vx16, (vx16 << 4) + xo, ((cy16 * 16 + Y + 128) >> 8) + yo))
     zt = [B[i][2] >> 4 for i in range(3)]          # SAR 4
     lt = obj.get("light") or (0, 0, -16384)
-    lo = [(lt[0] * B[i][0] + lt[1] * B[i][1] + lt[2] * B[i][2]) >> 21 for i in range(3)]
+    lo = [(lt[0] * B[i][0] + lt[1] * B[i][1] + lt[2] * B[i][2]) >> 20 for i in range(3)]
     return dict(L=L, sv=sv, zt=zt, lo=lo)
 
 
@@ -393,7 +391,24 @@ def polygon(fr, pts, ink):
 
 
 # =====================================================================
-# Discs (COMBAT-PLAN 4.11)
+# Boxes (COMBAT-PLAN 4.10): every drawn item's dirty box, in card bytes
+# =====================================================================
+
+def px_box(g, x0, r0, x1, r1):
+    """A box in view pixels [x0, x1) x [r0, r1), clamped to the view, to card
+    bytes (x0 // ppb, r0, ceil(x1 / ppb), r1); None when empty."""
+    ppb = {"1bpp": 8, "2bpp": 4, "planar16": 8}[g["fmt"]]
+    x0, x1 = max(x0, 0), min(x1, g["w"])
+    r0, r1 = max(r0, 0), min(r1, g["h"])
+    if x0 >= x1 or r0 >= r1:
+        return None
+    return (x0 // ppb, r0, -(-x1 // ppb), r1)
+
+
+# =====================================================================
+# Discs (COMBAT-PLAN 4.11). A disc's box is ANALYTIC - (cx - rx, cy - ry) to
+# (cx + rx, cy + ry), a sun's (cx - 2rx, cy - 2ry) to (cx + 2rx, cy + 2ry) for
+# its flare - known before a span is drawn, like a mesh's.
 # =====================================================================
 
 def disc_geom(d, g):
@@ -420,27 +435,31 @@ def disc_span(j, rx, ry):
     return (T.disc_u(ry, k) * rx + 128) >> 8
 
 
+def disc_hw(rx, ry):
+    """Every row's half-width, k = 0..ry-1 (R3D builds this once a disc)."""
+    return [(T.disc_u(ry, k) * rx + 128) >> 8 for k in range(ry)]
+
+
 def draw_disc(fr, d, g):
     dg = disc_geom(d, g)
     if dg is None:
-        return
+        return None
     cxp, cyp, rx, ry = dg
     ink = T.ink(_mat(d["mat"]), d.get("shade", 7))
+    hw = disc_hw(rx, ry)
     for j in range(-ry, ry):
-        hx = disc_span(j, rx, ry)
+        hx = hw[j if j >= 0 else -j - 1]
         fr.span(cyp + j, cxp - hx, cxp + hx, ink)
     return dg
 
 
 def draw_sun(fr, d, g):
-    fr.begin()
     dg = draw_disc(fr, d, g)
     if dg:
         cxp, cyp, rx, ry = dg
         ink = T.ink(_mat(d["mat"]), 7)
         line(fr, cxp - 2 * rx, cyp, cxp + 2 * rx - 1, cyp, ink)        # the flare
         line(fr, cxp, cyp - 2 * ry, cxp, cyp + 2 * ry - 1, ink)
-    fr.end()
 
 
 def draw_planet(fr, d, g):
@@ -452,13 +471,13 @@ def draw_planet(fr, d, g):
     oy = (d["night"][1] * ry) >> 7
     lit = T.ink(_mat(d["mat"]), d.get("shade", 5))
     dark = T.ink(_mat(d.get("nightmat", "night")), d.get("nightshade", 0))
-    fr.begin()
+    hw = disc_hw(rx, ry)
     for j in range(-ry, ry):
-        hx = disc_span(j, rx, ry)
+        hx = hw[j if j >= 0 else -j - 1]
         a, b = cxp - hx, cxp + hx
         jn = j - oy
         if -ry <= jn < ry:
-            hn = disc_span(jn, rx, ry)
+            hn = hw[jn if jn >= 0 else -jn - 1]
             c, e = cxp + ox - hn, cxp + ox + hn
         else:
             c = e = b
@@ -467,19 +486,36 @@ def draw_planet(fr, d, g):
         fr.span(row, a, min(b, c), lit)
         fr.span(row, max(a, c), min(b, e), dark)
         fr.span(row, max(a, e), b, lit)
-    fr.end()
 
 
 def draw_nebula(fr, d, g):
-    fr.begin()
     for blob in d["blobs"][:6]:
         draw_disc(fr, blob, g)
-    fr.end()
+
+
+def backdrop_box(bd, g):
+    """The backdrop's dirty box (analytic, see above), or None."""
+    blobs = bd["blobs"][:6] if bd["kind"] == "nebula" else [bd]
+    k = 2 if bd["kind"] == "sun" else 1
+    b = None
+    for d in blobs:
+        dg = disc_geom(d, g)
+        if dg is None:
+            continue
+        cxp, cyp, rx, ry = dg
+        r = (cxp - k * rx, cyp - k * ry, cxp + k * rx, cyp + k * ry)
+        b = r if b is None else (min(b[0], r[0]), min(b[1], r[1]), max(b[2], r[2]), max(b[3], r[3]))
+    return px_box(g, *b) if b else None
+
+
+def draw_backdrop(fr, bd, g):
+    {"sun": draw_sun, "planet": draw_planet, "nebula": draw_nebula}[bd["kind"]](fr, bd, g)
 
 
 # =====================================================================
 # Lines (COMBAT-PLAN 4.13): Bresenham, every pixel of the unclipped walk
-# tested against the view. err starts at major >> 1.
+# tested against the view. err starts at major >> 1. Its box is its two
+# ends' (inclusive), clamped: selfcheck proves the walk never leaves it.
 # =====================================================================
 
 def line(fr, x0, y0, x1, y1, ink):
@@ -507,100 +543,182 @@ def line(fr, x0, y0, x1, y1, ink):
             y += sy
 
 
+def line_box(ln, g):
+    x0, y0, x1, y1 = ln[:4]
+    return px_box(g, min(x0, x1), min(y0, y1), max(x0, x1) + 1, max(y0, y1) + 1)
+
+
+# =====================================================================
+# Dust (COMBAT-PLAN 4.12): the classic screen-space star dust. Its state is
+# in the packet - (x, y) in 1/64 view pixel from the view's centre and a
+# layer 0..7 a particle - and R3D ADVANCES it, every packet it draws, by the
+# motion the producer reports since its last packet:
+#   move    half-metres flown forward (negative: backward)
+#   yaw     1/65536 turn, nose to the right        (stars slide left)
+#   pitch   1/65536 turn, nose up                  (stars slide down)
+#   roll    1/65536 turn, right wing down          (stars turn anticlockwise)
+# and a 16-bit cosmetic generator, seed 0 = scatter the field afresh. The
+# whole step is advance(scene): integer rules, R3D's exactly.
+# =====================================================================
+
+DUST_LAYK, DUST_TURN_MAX = T.DUST_LAYK, T.DUST_TURN_MAX     # rrtables: R3D's too
+DUST_CEN, DUST_SEED0 = T.DUST_CEN, T.DUST_SEED0
+
+
+def dust_rng(s):
+    """xorshift16 (7, 9, 8). Never 0 from a non-zero seed."""
+    s ^= (s << 7) & 0xFFFF
+    s ^= s >> 9
+    s ^= (s << 8) & 0xFFFF
+    return s
+
+
+def dust_consts(g):
+    """Per view: the turn gains KX = pi/2 * fx16, rounded - MUL by 25736
+    (pi/2 * 16384), + 8192, >> 14 - and KY likewise (a turn's shift is then
+    (angle * K) >> 12 in 1/64 px), the view's half-extents in 1/64 px
+    (W32 = w * 32, H32 = h * 32)."""
+    return dict(KX=(g["fx16"] * 25736 + 8192) >> 14, KY=(g["fy16"] * 25736 + 8192) >> 14,
+                W32=g["w"] * 32, H32=g["h"] * 32)
+
+
+def _clampa(a):
+    return max(-DUST_TURN_MAX, min(DUST_TURN_MAX, a))
+
+
+def advance(scene, adapter):
+    """The packet R3D draws, after its dust step (a new dict; scene is not
+    changed). No dust (or none asked for): the scene as it is."""
+    g = T.ADAPTERS[adapter] if isinstance(adapter, str) else adapter
+    dust = scene.get("dust") or []
+    if not dust:
+        return scene
+    c = dust_consts(g)
+    W32, H32 = c["W32"], c["H32"]
+    w, h = g["w"], g["h"]
+    mo = scene.get("motion") or {}
+    move = mo.get("move", 0)
+    sx = (_clampa(mo.get("yaw", 0)) * c["KX"]) >> 12        # IMUL, 32-bit SAR 12
+    sy = (_clampa(mo.get("pitch", 0)) * c["KY"]) >> 12
+    th = (_clampa(mo.get("roll", 0)) * 25736) >> 13         # pi * 8192: theta * 32768
+    F = [max(-32768, min(32767, move * k)) for k in DUST_LAYK]
+    seed = scene.get("dseed", 0)
+    out = []
+
+    def spawn():
+        nonlocal seed
+        r1 = seed = dust_rng(seed)
+        r2 = seed = dust_rng(seed)
+        return r1, r2, ((r1 * (W32 * 2)) >> 16) - W32, ((r2 * (H32 * 2)) >> 16) - H32, (r1 ^ r2) & 7
+
+    if seed == 0:
+        seed = DUST_SEED0
+        for _ in dust:
+            _, _, x, y, L = spawn()
+            out.append([x, y, L])
+        return dict(scene, dust=out, dseed=seed)
+    for x, y, L in dust:
+        if move:
+            f = F[L]
+            x += (x * f + 32768) >> 16                     # IMUL, round to nearest
+            y += (y * f + 32768) >> 16
+        if th:
+            x, y = x + ((y * th + 16384) >> 15), y - ((x * th + 16384) >> 15)
+        x -= sx
+        y += sy
+        px, py = (x >> 6) + w // 2, (y >> 6) + h // 2
+        if px < 0 or px >= w or py < 0 or py >= h or \
+                (move < 0 and -DUST_CEN < x < DUST_CEN and -DUST_CEN < y < DUST_CEN):
+            r1, r2, nx, ny, L = spawn()
+            # a TURN brought it out: it comes back on the side the turn is
+            # bringing new sky from; anything else respawns anywhere
+            if px < 0 and sx > 0:
+                nx = W32 - 1 - (r2 & 63)
+            elif px >= w and sx < 0:
+                nx = -W32 + (r2 & 63)
+            elif py < 0 and sy < 0:
+                ny = H32 - 1 - (r1 & 63)
+            elif py >= h and sy > 0:
+                ny = -H32 + (r1 & 63)
+            x, y = nx, ny
+        out.append([x, y, L])
+    return dict(scene, dust=out, dseed=seed)
+
+
+def dust_pixel(p, g):
+    return (p[0] >> 6) + g["w"] // 2, (p[1] >> 6) + g["h"] // 2
+
+
 # =====================================================================
 # The frame
 # =====================================================================
 
-def _merge(rects):
-    rects = list(rects)
-    changed = True
-    while changed:
-        changed = False
-        for i in range(len(rects)):
-            for j in range(i + 1, len(rects)):
-                a, b = rects[i], rects[j]
-                if a[0] <= b[2] and b[0] <= a[2] and a[1] <= b[3] and b[1] <= a[3]:
-                    rects[i] = (min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3]))
-                    del rects[j]
-                    changed = True
-                    break
-            if changed:
-                break
-    while len(rects) > MAX_DIRTY:
-        best = None
-        for i in range(len(rects)):
-            for j in range(i + 1, len(rects)):
-                a, b = rects[i], rects[j]
-                u = (min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3]))
-                cost = ((u[2] - u[0]) * (u[3] - u[1]) - (a[2] - a[0]) * (a[3] - a[1])
-                        - (b[2] - b[0]) * (b[3] - b[1]))
-                if best is None or cost < best[0]:
-                    best = (cost, i, j, u)
-        _, i, j, u = best
-        rects[i] = u
-        del rects[j]
-    return rects
+NSLOT = 3 + 8          # the backdrop, objects 0 and 1 (packet order), lines 0..7
+
+
+def _touch(a, b):
+    return a[0] <= b[2] and b[0] <= a[2] and a[1] <= b[3] and b[1] <= a[3]
+
+
+def dirty_list(cur, prev):
+    """Slot by slot (backdrop, object 0, object 1, line 0..7): this frame's
+    box and last frame's; when both exist and touch, their union, else this
+    frame's then last frame's. At most 2 * NSLOT = 22 rectangles."""
+    out = []
+    for s in range(NSLOT):
+        a, b = cur[s], prev[s] if prev else None
+        if a and b and _touch(a, b):
+            out.append((min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3])))
+        else:
+            out += [r for r in (a, b) if r]
+    return out
 
 
 def render(scene, adapter, prev=None):
-    """Scene -> Frame. `prev`: the previous Frame on the same page, whose
-    rectangles are erased (they join the dirty list) - COMPOSE starts black."""
+    """Scene -> Frame, the scene AS GIVEN (R3D draws advance(scene)). `prev`:
+    the previous Frame on the same page, whose boxes and dust R3D erased
+    (they join the dirty list) - so COMPOSE starts black."""
     g = T.ADAPTERS[adapter] if isinstance(adapter, str) else adapter
     fr = Frame(g)
     light = scene.get("light", (0, 0, -16384))
+    slots = [None] * NSLOT
     objs = []
-    for o in scene.get("objects", [])[:2]:
+    for i, o in enumerate(scene.get("objects", [])[:2]):
         o = dict(o, light=light)
         t = mesh_transform(o, g)
         if t:
+            slots[1 + i] = mesh_box(t, g)
             objs.append((o["range"], t))
     objs.sort(key=lambda p: -p[0])           # farther first (stable)
-    # Boxes are needed before the dust: draw objects into a scratch frame to
-    # learn them is NOT how the guest does it - the guest knows each box from
-    # its transformed vertices. Same rule: the box of the drawn spans.
     bd = scene.get("backdrop")
-    order = []
     if bd:
-        order.append(("bd", bd))
-    for _, t in objs:
-        order.append(("mesh", t))
-    boxes = []
-    scratch = Frame(g)
-    for kind, it in order:
-        if kind == "mesh":
-            r = mesh_box(it, g)
-        else:
-            scratch.begin()
-            {"sun": draw_sun, "planet": draw_planet, "nebula": draw_nebula}[it["kind"]](scratch, it, g)
-            r = scratch.end()
-        if r:
-            boxes.append(r)
-    for r in scratch.rects:
-        if r not in boxes:
-            boxes.append(r)
+        slots[0] = backdrop_box(bd, g)
+    lines = scene.get("lines", [])[:8]
+    for k, ln in enumerate(lines):
+        slots[3 + k] = line_box(ln, g)
+    # 1. dust, skipping pixels inside a live box (the backdrop's, the objects')
     p = fr.ppb
-    # 1. dust, skipping pixels inside a live object's box
-    for x, y, m, s in scene.get("dust", []):
-        if any(b[0] * p <= x < b[2] * p and b[1] <= y < b[3] for b in boxes):
+    live = [b for b in slots[:3] if b]
+    for d in scene.get("dust", []):
+        x, y = dust_pixel(d, g)
+        if not (0 <= x < g["w"] and 0 <= y < g["h"]):
             continue
-        fr.dot(x, y, T.ink(_mat(m), s))
+        if any(b[0] * p <= x < b[2] * p and b[1] <= y < b[3] for b in live):
+            continue
+        fr.dot(x, y, T.ink(T.MAT["dust"], d[2]))
     # 2. backdrop, then meshes far to near
-    for kind, it in order:
-        if kind == "mesh":
-            draw_mesh(fr, it)
-            r = mesh_box(it, g)
-            if r:
-                fr.rects.append(r)
-        else:
-            {"sun": draw_sun, "planet": draw_planet, "nebula": draw_nebula}[it["kind"]](fr, it, g)
+    if bd:
+        draw_backdrop(fr, bd, g)
+    for _, t in objs:
+        draw_mesh(fr, t)
     # 3. lines
-    for x0, y0, x1, y1, m, s in scene.get("lines", []):
-        fr.begin()
+    for ln in lines:
+        x0, y0, x1, y1, m, s = ln
         line(fr, x0, y0, x1, y1, T.ink(_mat(m), s))
-        fr.end()
-    rects = fr.rects + (prev.rects if prev else [])
-    fr.dirty = _merge(rects)
-    fr.dots = sorted(set(fr.dots))
+    fr.slots = slots
+    fr.dirty = dirty_list(slots, prev.slots if prev else None)
+    fr.dustdots = list(fr.dots)
+    fr.dots = fr.dots + (prev.dustdots if prev else [])
     return fr
 
 
@@ -740,8 +858,11 @@ def pack_scene(scene, flags=1, seq=0):
     lines = scene.get("lines", [])[:K["RRSC_MAXLINE"]]
     b[K["RRSC_NDUST"]] = len(dust)
     b[K["RRSC_NLINE"]] = len(lines)
-    for j, (x, y, m, s) in enumerate(dust):
-        struct.pack_into("<hhB", b, K["RRSC_DUST"] + j * K["RRSC_DUSTSZ"], x, y, _ink_of(m, s))
+    for j, (x, y, L) in enumerate(dust):
+        struct.pack_into("<hhB", b, K["RRSC_DUST"] + j * K["RRSC_DUSTSZ"], x, y, L)
+    mo = scene.get("motion") or {}
+    struct.pack_into("<4hH", b, K["RRSC_MOVE"], mo.get("move", 0), mo.get("yaw", 0),
+                     mo.get("pitch", 0), mo.get("roll", 0), scene.get("dseed", 0))
     for j, (x0, y0, x1, y1, m, s) in enumerate(lines):
         struct.pack_into("<4hB", b, K["RRSC_LINE"] + j * K["RRSC_LINESZ"], x0, y0, x1, y1, _ink_of(m, s))
     return bytes(b)
@@ -781,8 +902,11 @@ def unpack_scene(b):
                                       nightmat=ni >> 3, nightshade=ni & 7)
     sc["dust"] = []
     for j in range(min(b[K["RRSC_NDUST"]], K["RRSC_MAXDUST"])):
-        x, y, i_ = struct.unpack_from("<hhB", b, K["RRSC_DUST"] + j * K["RRSC_DUSTSZ"])
-        sc["dust"].append([x, y, i_ >> 3, i_ & 7])
+        x, y, L = struct.unpack_from("<hhB", b, K["RRSC_DUST"] + j * K["RRSC_DUSTSZ"])
+        sc["dust"].append([x, y, L])
+    mv, yw, pt, rl, sd = struct.unpack_from("<4hH", b, K["RRSC_MOVE"])
+    sc["motion"] = {"move": mv, "yaw": yw, "pitch": pt, "roll": rl}
+    sc["dseed"] = sd
     sc["lines"] = []
     for j in range(min(b[K["RRSC_NLINE"]], K["RRSC_MAXLINE"])):
         x0, y0, x1, y1, i_ = struct.unpack_from("<4hB", b, K["RRSC_LINE"] + j * K["RRSC_LINESZ"])
@@ -933,7 +1057,7 @@ def selfcheck():
                     sc = ship_scene(ship, 3000, SHEET_POSES[0], lev)
                     sc["backdrop"] = {"kind": "planet", "dir": unit((0.3, -0.2, 1)), "radius": 600,
                                       "mat": "steel", "shade": 5, "night": [40, 20]}
-                    sc["dust"] = [[5, 5, "dust", 7], [100, 60, "dust", 3]]
+                    sc["dust"] = [[5 * 64, 5 * 64, 7], [-100 * 64, 60, 3]]
                     sc["lines"] = [[0, 0, 40, 17, "beam", 7]]
                     a = render(sc, ad)
                     b = render(sc, ad)
@@ -982,13 +1106,60 @@ def selfcheck():
     sc["objects"].append(dict(sc["objects"][0], model="station", range=4000, centre=(5, 6, 4000)))
     sc["backdrop"] = {"kind": "planet", "dir": [100, -200, 16000], "radius": 600, "mat": 2,
                       "shade": 5, "night": [40, -20], "nightmat": 9, "nightshade": 0}
-    sc["dust"] = [[5, 5, 11, 7]]
+    sc["dust"] = [[5, 5, 7], [-900, 1200, 2]]
+    sc["motion"] = {"move": 40, "yaw": -300, "pitch": 77, "roll": 5}
+    sc["dseed"] = 1234
     sc["lines"] = [[0, 0, 40, -17, 10, 7]]
     u = unpack_scene(pack_scene(sc, seq=7))
-    assert u[1:3] == (1, 7)
-    assert render(u[0], "cga").buf == render(sc, "cga").buf
-    print("rrrender: selfcheck ok (%d model renders, %d boxes proved, %d clamp-free, %.1fs)"
-          % (n, nb, nc, time.time() - t0))
+    assert u[1:3] == (1, 7) and u[0]["dust"] == sc["dust"] and u[0]["motion"] == sc["motion"]
+    assert render(advance(u[0], "cga"), "cga").buf == render(advance(sc, "cga"), "cga").buf
+    # 6. a line never leaves its box; a disc's spans never leave its box
+    import random
+    rnd_ = random.Random(7)
+    nl = 0
+    for ad, g in T.ADAPTERS.items():
+        for _ in range(400):
+            ln = [rnd_.randint(-60, g["w"] + 60), rnd_.randint(-60, g["h"] + 60),
+                  rnd_.randint(-60, g["w"] + 60), rnd_.randint(-60, g["h"] + 60), "beam", 7]
+            if rnd_.random() < 0.2:
+                ln[3] = ln[1]
+            elif rnd_.random() < 0.2:
+                ln[2] = ln[0]
+            fr = Frame(g)
+            line(fr, ln[0], ln[1], ln[2], ln[3], 80)
+            bx = line_box(ln, g)
+            for row, x0, x1, _ in fr.spans:
+                assert bx and bx[0] * fr.ppb <= x0 and x1 <= bx[2] * fr.ppb and bx[1] <= row < bx[3], (ln, bx)
+            nl += 1
+        for kind in ("sun", "planet", "nebula"):
+            for _ in range(60):
+                d = {"dir": [rnd_.randint(-9000, 9000), rnd_.randint(-6000, 6000), 16384],
+                     "radius": rnd_.randint(30, 2600), "mat": "sun", "shade": 7}
+                bd = dict(d, kind=kind, night=[rnd_.randint(-127, 127), rnd_.randint(-127, 127)])
+                if kind == "nebula":
+                    bd = {"kind": kind, "blobs": [dict(d, dir=[d["dir"][0] + rnd_.randint(-900, 900),
+                                                             d["dir"][1] + rnd_.randint(-900, 900), 16384],
+                                                       radius=rnd_.randint(30, 900)) for _ in range(4)]}
+                fr = Frame(g)
+                draw_backdrop(fr, bd, g)
+                bx = backdrop_box(bd, g)
+                for row, x0, x1, _ in fr.spans:
+                    assert bx and bx[0] * fr.ppb <= x0 and x1 <= bx[2] * fr.ppb and bx[1] <= row < bx[3], (bd, bx)
+                nl += 1
+    # 7. dust: scattered inside the view; a long flight keeps every particle
+    #    inside it, forward, backward and turning
+    for ad, g in T.ADAPTERS.items():
+        sc = {"dust": [[0, 0, 0]] * 32, "dseed": 0}
+        for step in range(300):
+            sc = advance(sc, ad)
+            for p in sc["dust"]:
+                x, y = dust_pixel(p, g)
+                assert 0 <= x < g["w"] and 0 <= y < g["h"] and 0 <= p[2] < 8, (ad, step, p)
+            ph = step // 50
+            sc["motion"] = [{"move": 60}, {"move": -60}, {"yaw": 900}, {"pitch": -700, "roll": 300},
+                            {"move": 200, "yaw": -2500, "roll": -4000}, {}][ph]
+    print("rrrender: selfcheck ok (%d model renders, %d boxes proved, %d clamp-free, "
+          "%d line/disc boxes, %.1fs)" % (n, nb, nc, nl, time.time() - t0))
 
 
 def main():

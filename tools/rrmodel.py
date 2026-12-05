@@ -47,8 +47,9 @@ Normals
 -------
 N = the Newell normal (exact integers). The CULL normal cn = N / gcd(N),
 then, if any |component| > 15, cn = round_half_away(cn * 15 / max|cn|) reduced
-by its gcd again. The SHADE normal sn = round_half_away(15 * N / |N|), each
-component in -15..15, length 15 +- 1. At run time (rrrender.py):
+by its gcd again. The SHADE normal sn = round_half_away(7 * N / |N|), each
+component in -7..7, length 7 +- 1 (eight shades need no more: R3D's shade
+tables are then 15 words an axis). At run time (rrrender.py):
 
     zt[i]   = basis[i].z >> 4                    (s2.14 -> s.10, arithmetic)
     visible = cn.x*zt[0] + cn.y*zt[1] + cn.z*zt[2] < 0
@@ -70,12 +71,18 @@ The binary level layout (little-endian, offsets from the level record)
     +0  db nverts, nfaces, nhulls, nplanes
     +4  db ext_x, ext_y, ext_z       max |coordinate| per axis (multiples needed)
     +7  db radius                    ceil(max |v|), lattice units
-    +8  nverts x (db x, y, z)        engine space, signed
+    +8  db nedges                    the level's distinct edges (<= MAX_EDGES)
+    +9  db cext                      max |component| of every cn and plane normal
+    +10 nverts x (db x, y, z)        engine space, signed
         nplanes x (db x, y, z)       plane normals
         (1 << nplanes) x 4 db        hull order, back to front, 0FFh padded
         nhulls x (db first_face, nfaces_in_hull)
         faces, in hull order: db mat, nv, cn.x, cn.y, cn.z, sn.x, sn.y, sn.z,
-                              nv x db vertex index
+                              nv x db vertex index, nv x db edge id
+An edge id names the undirected edge from a face's vertex k to its vertex
+k+1 (wrapping), numbered by first appearance in face order: a face's
+neighbour across that edge - in its own hull or another - names the same id,
+which is what lets R3D set an edge up once for every face that walks it.
 The model blob: db 'RM', 1 (version), 3 (levels); dw near, mid, far (offset of
 each level record from the blob start); db radius (max over levels), 0.
 """
@@ -92,7 +99,9 @@ import rrtables as T  # noqa: E402
 LEVELS = ("near", "mid", "far")
 BUDGET = {"near": (24, 20), "mid": (12, 20), "far": (6, 20)}    # faces, verts
 MAX_HULLS = 4
+MAX_EDGES = 32         # R3D's edge cache indexes them as id * 8 in a byte
 LAT = 15
+LAT_S = 7              # shade normals' length
 SLIVER = 0.05          # |n_hat . z| below this is "edge-on": either answer is fine
 PROOF_SAMPLES = 3000
 PROOF_SEED = 0x5245    # 'RE'
@@ -148,7 +157,7 @@ def cull_normal(N):
 
 def shade_normal(N):
     L = math.sqrt(dot(N, N))
-    return tuple(T.rnd(LAT * c / L) for c in N)
+    return tuple(T.rnd(LAT_S * c / L) for c in N)
 
 
 # ---------------------------------------------------------------- parsing
@@ -421,8 +430,16 @@ def compile_level(src, lvname, path):
     planes, order = hull_order(hulls, verts, faces, path, lvname)
     ext = tuple(max(abs(v[a]) for v in verts) for a in range(3))
     radius = int(math.ceil(math.sqrt(max(dot(v, v) for v in verts))))
+    edges = {}
+    for f in faces:
+        n = len(f["idx"])
+        f["eid"] = [edges.setdefault(frozenset((f["idx"][k], f["idx"][(k + 1) % n])), len(edges))
+                    for k in range(n)]
+    if len(edges) > MAX_EDGES:
+        raise ModelError("%s: level %s has %d edges (at most %d)" % (path, lvname, len(edges), MAX_EDGES))
+    cext = max(abs(c) for v in [f["cn"] for f in faces] + list(planes) for c in v)
     return dict(name=lvname, names=names, verts=verts, faces=faces, hulls=hulls,
-                planes=planes, order=order, ext=ext, radius=radius)
+                planes=planes, order=order, ext=ext, radius=radius, nedges=len(edges), cext=cext)
 
 
 # ---------------------------------------------------------------- hull order
@@ -589,7 +606,7 @@ def compile_file(path, proof=True):
 def level_bytes(L):
     b = bytearray()
     b += bytes([len(L["verts"]), len(L["faces"]), len(L["hulls"]), len(L["planes"])])
-    b += bytes(L["ext"]) + bytes([L["radius"]])
+    b += bytes(L["ext"]) + bytes([L["radius"], L["nedges"], L["cext"]])
     for v in L["verts"]:
         b += bytes(c & 255 for c in v)
     for p in L["planes"]:
@@ -600,7 +617,7 @@ def level_bytes(L):
         b += bytes([h["first"], h["count"]])
     for f in L["faces"]:
         b += bytes([f["mat"], len(f["idx"])] + [c & 255 for c in f["cn"]]
-                   + [c & 255 for c in f["sn"]] + f["idx"])
+                   + [c & 255 for c in f["sn"]] + f["idx"] + f["eid"])
     return bytes(b)
 
 
@@ -632,13 +649,14 @@ def emit_nasm(models, path):
 
 
 def emit_py(models, path):
-    keep = ("name", "verts", "planes", "order", "ext", "radius")
+    keep = ("name", "verts", "planes", "order", "ext", "radius", "nedges", "cext")
     data = {}
     for m in models:
         data[m["name"]] = dict(radius=m["radius"], levels=[
             dict({k: L[k] for k in keep},
                  hulls=[dict(first=h["first"], count=h["count"]) for h in L["hulls"]],
-                 faces=[dict(mat=f["mat"], idx=f["idx"], cn=f["cn"], sn=f["sn"]) for f in L["faces"]])
+                 faces=[dict(mat=f["mat"], idx=f["idx"], cn=f["cn"], sn=f["sn"], eid=f["eid"])
+                        for f in L["faces"]])
             for L in m["levels"]])
     with open(path, "w") as f:
         f.write("# GENERATED by tools/rrmodel.py - do not edit.\nMODELS = %r\n" % data)
@@ -648,9 +666,9 @@ def report(m):
     out = ["%s (%s), radius %d" % (m["name"], m["path"], m["radius"])]
     for L in m["levels"]:
         bf, bv = BUDGET[L["name"]]
-        out.append("  %-4s %2d/%2d faces %2d/%2d verts %d hulls %d planes ext %s  %d bytes  "
-                   "worst sliver %.3f" % (L["name"], len(L["faces"]), bf, len(L["verts"]), bv,
-                                          len(L["hulls"]), len(L["planes"]), L["ext"],
+        out.append("  %-4s %2d/%2d faces %2d/%2d verts %d hulls %d planes %2d edges ext %s cext %d  "
+                   "%d bytes  worst sliver %.3f" % (L["name"], len(L["faces"]), bf, len(L["verts"]), bv,
+                                          len(L["hulls"]), len(L["planes"]), L["nedges"], L["ext"], L["cext"],
                                           len(level_bytes(L)), L.get("proof_worst", 0)))
     return "\n".join(out)
 

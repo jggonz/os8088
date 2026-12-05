@@ -114,13 +114,26 @@ RRSD_SIZE       equ 10
 RRSB_SIZE       equ RRSB_BLOB + RRSB_MAXBLOB * RRSD_SIZE
 RRSC_NDUST      equ RRSC_BD + RRSB_SIZE                 ; db
 RRSC_NLINE      equ RRSC_NDUST + 1                      ; db
-RRSC_DUST       equ RRSC_NLINE + 1  ; RRSC_MAXDUST x (dw x, dw y, db ink, db 0)
+RRSC_DUST       equ RRSC_NLINE + 1  ; RRSC_MAXDUST x (dw x, dw y, db layer, db 0):
+                                ; R3D's dust STATE, which it advances itself
+                                ; (x, y in 1/64 view pixel from the view's
+                                ; centre, layer 0..7 far..near); the producer
+                                ; asks for RRSC_NDUST particles and reports
+                                ; its motion in RRSC_MOVE..RRSC_ROLL
 RRSC_MAXDUST    equ 32
 RRSC_DUSTSZ     equ 6
 RRSC_LINE       equ RRSC_DUST + RRSC_MAXDUST * RRSC_DUSTSZ
 RRSC_MAXLINE    equ 8           ; x (dw x0, y0, x1, y1 view pixels, db ink, db 0)
 RRSC_LINESZ     equ 10
-RRSC_SIZE       equ RRSC_LINE + RRSC_MAXLINE * RRSC_LINESZ
+RRSC_MOVE       equ RRSC_LINE + RRSC_MAXLINE * RRSC_LINESZ
+                                ; dw half-metres flown forward since the
+                                ; producer's previous packet (< 0: backward)
+RRSC_YAW        equ RRSC_MOVE + 2   ; dw turned since then, 1/65536 turn:
+RRSC_PITCH      equ RRSC_MOVE + 4   ;   nose right, nose up, right wing down
+RRSC_ROLL       equ RRSC_MOVE + 6   ;   (R3D clamps each to +-2048)
+RRSC_DSEED      equ RRSC_MOVE + 8   ; dw the dust's cosmetic generator, R3D's
+                                ; to keep; 0 = scatter the field afresh
+RRSC_SIZE       equ RRSC_MOVE + 10
 %if RRSC_SIZE > RR_SCENE_KB * 1024
  %error "rrabi: the SCENE packet outgrew its segment"
 %endif
@@ -228,9 +241,9 @@ RRGF_FLIP       equ 1           ; presents by page flip (never set in Wave 0)
 RRD_NRECT       equ 0           ; db rectangles in RRD_RECT, 0..RRD_MAXRECT
 RRD_NDUST       equ 1           ; db single bytes in RRD_DUST, 0..RRD_MAXDUST
 RRD_RECT        equ 2           ; RRD_MAXRECT x (db xb, db y, db wb, db h)
-RRD_MAXRECT     equ 8
+RRD_MAXRECT     equ 22          ; R3D: 11 slots x (this frame's, last frame's)
 RRD_DUST        equ RRD_RECT + RRD_MAXRECT * 4      ; RRD_MAXDUST x (db xb, db y)
-RRD_MAXDUST     equ 96
+RRD_MAXDUST     equ 80          ; R3D: 32 dust this frame + 32 last
 RR_COMP_PIX     equ 256         ; view row y starts at RR_COMP_PIX + y * RRG_VSTRIDE
 %if RRD_DUST + RRD_MAXDUST * 2 > RR_COMP_PIX
  %error "rrabi: the dirty list runs into COMPOSE's pixels"
