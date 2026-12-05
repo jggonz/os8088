@@ -31,7 +31,11 @@
 %include "os88api.inc"
 
 %ifndef PKG_MEGA
+ %ifndef VP_DIAG                    ; (nor VIDEOD, the field-diagnostic build:
+                                    ; its profile code fills the room - an
+                                    ; MCGA machine runs the shipped player)
 %define VP_MCGA                     ; AN MCGA'S mode 13h for C160 and Mode X
+ %endif
 %endif                              ; content (SPEC.md 39.35.6): the shipped
                                     ; build's. The kern_mega arm is at 64,871
                                     ; of APP_MAX_SIZE's 65,024 and keeps what
@@ -4927,6 +4931,15 @@ vp_pdraw:
 vp_wdisp:                           ; OSAPI_WM_DISPLAY (an int: the part asks
     call OSAPI_WM_DISPLAY           ; through us)
     ret
+%elifdef VP_DIAG
+vp_deepq:                           ; VIDEOD, the field-diagnostic build, has
+    mov byte [vp_pdeep], 0          ; no room for the depth poster beside its
+    ret                             ; profile code and no cold part to put it
+vp_v8deep:                          ; in: its poster is the one-bit dither on
+    ret                             ; every desktop, as before 120.23 (neither
+vp_pdraw:                           ; of these two is reached with [vp_pdeep]
+    stc                             ; clear)
+    ret
 %else
 ; vp_deepq - sets [vp_pdeep], 1 when this VGA8 poster can be made at depth: the picture at its
 ; own size, no stored desktop posters (98.1.3.11: their bytes are one-bit), and
@@ -4950,21 +4963,6 @@ vp_deepq:
     jne .ret
     mov byte [vp_pdeep], 1
 .ret:
-    ret
-
-; vp_mpset - four plane segments: BX = the table of four words, AX = the
-; first, CX = the step between them. Preserves all but AX and BX
-vp_mpset:
-    push dx
-    mov dx, 4
-.l:
-    mov [bx], ax
-    add ax, cx
-    inc bx
-    inc bx
-    dec dx
-    jnz .l
-    pop dx
     ret
 
 ; vp_v8deep - the VGA8 canvas in [vp_kshd] as bytes, dense: output row y is
@@ -5136,6 +5134,23 @@ vp_pdraw:
     pop ax
     ret
 
+%endif
+
+%ifndef PKG_MEGA                    ; (the arm has its own in its cold part)
+; vp_mpset - four plane segments: BX = the table of four words, AX = the
+; first, CX = the step between them. Preserves all but AX and BX
+vp_mpset:
+    push dx
+    mov dx, 4
+.l:
+    mov [bx], ax
+    add ax, cx
+    inc bx
+    inc bx
+    dec dx
+    jnz .l
+    pop dx
+    ret
 %endif
 
 ; vp_plshd - AX = the KB a planar keyframe decodes into: three planes'
