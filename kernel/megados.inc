@@ -60,7 +60,7 @@ MPK_C_PPREV equ 0x3C0           ; dw ...and its last count
 MPK_C_KGDTR equ 0x3C2           ; 6 the kernel's GDTR...
 MPK_C_KIDTR equ 0x3C8           ; 6 ...and IDTR, which it loads last
 MPK_C_WAKE  equ 0x3CE           ; dd where it jumps then: mega_dwake, the
-                                ;    only wake mega_dhcfill is given (a
+                                ;    only wake mega_dosgo's header is given (a
                                 ;    hibernate's resume is megares.inc's now)
 MPK_C_END   equ 0x3D2
 MPK_MAGIC   equ 0x400           ; +400 dd 'PARK'
@@ -153,7 +153,7 @@ cpu 286
 
 ; THE ORDER OF THE NEXT SIX IS THE LAUNCH BLOCK'S AND THE HEADER'S (kernel
 ; size pass 2 of kern_mega): mega_dosgo copies the first five into KDL_XBASE ..
-; KDL_PKB as one run, and mega_dhcfill the last four into MPK_C_PBASE ..
+; KDL_PKB as one run, and its header the last four into MPK_C_PBASE ..
 ; MPK_C_POUT as another
 mega_dxbase dw 0, 0                 ; the XMS arena
 mega_dxkb   dw 0
@@ -167,11 +167,11 @@ mega_dout   dw 0                    ; ms out (the copy and the sum)...
  %error "mega_dosgo copies mega_dxbase .. mega_dpkb into KDL_XBASE .. KDL_PKB as one run"
 %endif
 %if mega_dsum - mega_dpbase != MPK_C_PSUM - MPK_C_PBASE || mega_dpkb - mega_dpbase != MPK_C_PKB - MPK_C_PBASE || MPK_C_POUT - MPK_C_PBASE != 10 || MPK_C_PACC - MPK_C_PBASE != 12
- %error "mega_dhcfill copies mega_dpbase .. mega_dout into MPK_C_PBASE .. MPK_C_POUT as one run"
+ %error "mega_dosgo's header copies mega_dpbase .. mega_dout into MPK_C_PBASE .. MPK_C_POUT as one run"
 %endif
 %ifdef MEGA_DIAG
  %if mega_dout - mega_dpbase != MPK_C_POUT - MPK_C_PBASE
-  %error "mega_dhcfill copies mega_dout into MPK_C_POUT with the rest"
+  %error "mega_dosgo's header copies mega_dout into MPK_C_POUT with the rest"
  %endif
 MEGA_DHCRUN equ (MPK_C_PACC - MPK_C_PBASE) / 2 ; PBASE .. POUT, in words
 %else
@@ -230,8 +230,6 @@ mega_dclkb  dw 0                    ; KB claimed for it
 mega_dhkb   dw 0                    ; ...and over that, the HMA's save: 64 when
                                     ; a pool block stands in it at the claim,
                                     ; else 0 (KERN-MEGA-MEMORY-PLAN MC4)
-mega_dhfree dw 0                    ; ...and the HMA's KB free then, which the
-                                    ; arena's first try leaves out
 MEGA_DMAPKB equ 768                 ; MPS_MAP's reach: past any conventional
                                     ; top - a bit a KB, set = in use
 mega_dnreg  dw 0                    ; the header's MPK_NREG...
@@ -302,15 +300,15 @@ TOASTSTR mega_dstr, "DOSP 0000K o 0000 b 0000"  ; the trip, on the menu bar:
 section .mega                   ; protected mode only (KERN-MEGA-SEGMENTS-PLAN)
 mega_dosclaimf:
     pusha
-    xor ax, ax                      ; THE POOL PACKED UP first (KERN-MEGA-PLAN
-    inc byte [sch_lock]             ; 14.166): a pin is taken from the floor,
-    call MEGA_SEL_CODE:mx_packupf   ; the HMA, and a block there that is only
-    dec byte [sch_lock]             ; movable would cost the park 64KB below
+    push es                         ; (ES = the pool's table from .hma on:
+    xor ax, ax                      ; every callee below keeps it)
+    inc byte [sch_lock]             ; THE POOL PACKED UP first (KERN-MEGA-PLAN
+    call MEGA_SEL_CODE:mx_packupf   ; 14.166): a pin is taken from the floor,
+    dec byte [sch_lock]             ; the HMA, and a block there that is only
+                                    ; movable would cost the park 64KB below
     mov word [mega_mxflr], MEGA_HMA_KB ; THE HMA IS kern_dos's FOR THE TRIP
-    mov word [mega_dhkb], 0         ; (MC4): neither claim may land in it,
-    mov bp, MEGA_HMA_KB             ; and what stands there now is saved
-    push es                         ; (the pool's table: the tables' tail)
-    MXT_ES
+    mov bp, MEGA_HMA_KB             ; (MC4): neither claim may land in it,
+    MXT_ES                          ; and what stands there now is saved
     mov si, mx_tab                  ; with the park - 64KB more of it.
 .hma:                               ; Nothing new can stand there before
     mov ax, [es:si+MX_KB]           ; the snapshot: the floor keeps every
@@ -319,7 +317,6 @@ mega_dosclaimf:
     mov bx, [es:si+MX_OFF]          ; cannot have either
     cmp bx, MEGA_HMA_KB
     jae .hman
-    mov word [mega_dhkb], MEGA_HMA_KB
     add ax, bx                      ; its end, at most the HMA's
     cmp ax, MEGA_HMA_KB
     jbe .hme
@@ -331,15 +328,12 @@ mega_dosclaimf:
     add si, MX_BLKSZ
     cmp si, mx_tab_end
     jb .hma
-    pop es
-    mov [mega_dhfree], bp
+    cmp bp, MEGA_HMA_KB             ; ANY block in it (each takes a KB at
+    sbb ax, ax                      ; least) is the HMA's save: 64KB, else 0
+    and ax, MEGA_HMA_KB
+    mov [mega_dhkb], ax
     call COLD_SEG:dsk_rah_dropf     ; the read-ahead store's KB to the park
-    xor ax, ax                      ; first (it is re-taken at the next mount)
-    mov [mega_dpbase], ax
-    mov [mega_dpbase+2], ax
-    mov [mega_dxbase], ax
-    mov [mega_dxbase+2], ax
-    mov [mega_dxkb], ax
+    call mega_dzero                 ; first (it is re-taken at the next mount)
     mov ax, [mem_top]
     shr ax, 6                       ; paragraphs -> KB
 %ifdef MEGA_DIAG
@@ -350,7 +344,9 @@ mega_dosclaimf:
 %endif
     mov [mega_dpkb], ax
     mov byte [mega_drmode], 0
+    push bp                         ; (the HMA's KB free, for the arena)
     call mega_dmapb                 ; AX = KB in use: THE RUNS, if they fit
+    pop bp
     add ax, MPK_SLACK               ; under the cap and are worth it (a park
     cmp ax, [mega_dpkb]             ; of nearly all of it is the prefix's
     jae .ptry                       ; one copy, and needs no list)
@@ -365,7 +361,7 @@ mega_dosclaimf:
 .ptry:
     mov cx, [mega_dpkb]
     cmp cx, MPK_MIN_KB
-    jb .no
+    jb .x                           ; (CF = 1: refused)
     add cx, MPK_HDR / 1024
     add cx, [mega_dhkb]
     call .alloc                     ; CX KB -> DX:AX, CF
@@ -379,18 +375,17 @@ mega_dosclaimf:
     mov [mega_dpbase], ax
     mov [mega_dpbase+2], dx
     call mx_caps                    ; AX = free KB, less the HMA's (MC4)
-    sub ax, [mega_dhfree]
+    sub ax, bp
     jnc .xf
     xor ax, ax
 .xf:
     and al, 0xF0
 .xtry:
     cmp ax, 16
-    jb .ok
+    cmc
+    jnc .x                          ; (CF = 0: claimed, with or without one)
     mov cx, ax
-    push cx
-    call .alloc
-    pop cx
+    call .alloc                     ; (CX kept)
     jnc .xgot
     mov ax, cx
     sub ax, 16
@@ -398,40 +393,42 @@ mega_dosclaimf:
 .xgot:
     mov [mega_dxbase], ax
     mov [mega_dxbase+2], dx
-    mov [mega_dxkb], cx
-.ok:
+    mov [mega_dxkb], cx             ; (CF = 0)
+.x:
     mov word [mega_mxflr], 0        ; (the floor is the claims' alone)
+    pop es
     popa
-    clc
     retf
-.no:
-    mov word [mega_mxflr], 0
-    popa
-    stc
-    retf
-.alloc:                             ; CX KB -> DX:AX the block, CF = refused
-    mov ax, cx
+.alloc:                             ; CX KB -> DX:AX the block, CF = refused.
+    mov ax, cx                      ; CX and BP kept, ES the pool's table
     call mega_kblin
     mov bx, MX_KOWN                 ; the kernel's own, outranking every
     call mx_alloc                   ; cache - and PINNED: the park and the
     jc .ao                          ; arena are named by their LINEAR base
     push ax                         ; for the trip, and every other block
-    push cx                         ; moves (KERN-MEGA-MEMORY-PLAN MC3)
-    push dx
-    push si
-    push es
-    MXT_ES
+    push dx                         ; moves (KERN-MEGA-MEMORY-PLAN MC3)
     call mx_find                    ; SI = its entry
     jc .ap
     or byte [es:si+MX_FL], MX_FPIN
 .ap:
-    pop es
-    pop si
     pop dx
-    pop cx
     pop ax
     clc
 .ao:
+    ret
+
+; mega_dzero - the park's and the arena's cells, none yet: mega_dxbase ..
+; mega_dpbase, five words in the cells' own order. Clobbers AX, CX, DI
+mega_dzero:
+    push es
+    push ds
+    pop es
+    mov di, mega_dxbase
+    xor ax, ax
+    mov cx, (mega_dpbase + 4 - mega_dxbase) / 2
+    cld
+    rep stosw
+    pop es
     ret
 
 ; mega_dosfreef - both claims back (far; after the trip). Clobbers nothing
@@ -452,11 +449,7 @@ mega_dosfreef:
     jz .xx
     call mx_free
 .xx:
-    xor ax, ax
-    mov [mega_dpbase], ax
-    mov [mega_dpbase+2], ax
-    mov [mega_dxbase], ax
-    mov [mega_dxbase+2], ax
+    call mega_dzero
     popa
     retf
 
@@ -575,18 +568,18 @@ MEGA_SNAPLEN equ 4 + 80 * 25 * 2    ; the record: a cursor, a flag and 80x25
 ; kernel, the stacks - and every live claim, rounded out to whole KB. A FREE
 ; RUN IS NOBODY'S: mem_tab is out of band, so free heap holds no state, and
 ; a park of the rest restores everything the session can see.
-; out: AX = KB marked, CX = runs (maximal stretches). Clobbers BX DX SI DI BP
+; out: AX = KB marked, CX = runs (maximal stretches). Clobbers BX DX SI DI BP;
+; ES kept (MEGA_SEL_PSCR inside, which .bt, also called from outside, takes)
 ; -----------------------------------------------------------------------------
 mega_dmapb:
-    push es
-    push word MEGA_SEL_PSCR
-    pop es
+    push es                         ; ES = the scratch for the whole walk,
+    push word MEGA_SEL_PSCR         ; .mark's and .bt's (kern_mega size pass
+    pop es                          ; 3: each loaded and dropped it per KB)
     mov di, MPS_MAP
     mov cx, MEGA_DMAPKB / 16
     xor ax, ax
     cld
     rep stosw
-    pop es
     mov dx, [mem_base]              ; AX = the first KB, DX = the paragraph
     call .mark                      ; past the last
     mov si, mem_tab                 ; (mem_next's walk, which is `.cold`)
@@ -627,14 +620,10 @@ mega_dmapb:
     jmp short .cn
 .cd:
     mov cx, bp
-    ret
-.mark:                              ; [AX KB, DX para rounded up): set
-    push bx
-    push cx
-    push si
-    push es
-    push word MEGA_SEL_PSCR
     pop es
+    ret
+.mark:                              ; [AX KB, DX para rounded up): set. ES =
+    push si                         ; the scratch; BX CX DX lost
     add dx, 63
     shr dx, 6
     mov bx, ax
@@ -648,18 +637,11 @@ mega_dmapb:
     inc bx
     jmp short .mk
 .mkd:
-    pop es
     pop si
-    pop cx
-    pop bx
     ret
-.bt:                                ; BX = a KB -> ZF = 0 in use. Clobbers
-    call .bit                       ; CX SI
-    push es
-    push word MEGA_SEL_PSCR
-    pop es
-    test [es:si+MPS_MAP], ch        ; (the pop keeps ZF)
-    pop es
+.bt:                                ; BX = a KB -> ZF = 0 in use; ES = THE
+    call .bit                       ; SCRATCH (MEGA_SEL_PSCR). Clobbers CX SI
+    test [es:si+MPS_MAP], ch
     ret
 .bit:                               ; BX -> SI = its byte, CH = its bit
     mov cl, bl
@@ -727,12 +709,13 @@ mega_kblin:
 ; from 22h), whose place is [mega_ldtend] + 100h: the IDT follows the
 ; LDT, whose size is the machine's (MC7's step 6). {dw from the TABLES' base -
 ; [mega_tbllin], which moves with the machine since KERN-MEGA-MEMORY-PLAN
-; MC2 - dw bytes, dw at}; a `from` of 0 is [mega_ldtend] + 100h's. In
+; MC2 - dw bytes, dw at}; the FIRST row's `from` is from [mega_ldtend]
+; (kern_mega size pass 3: it was a `from` of 0 in the last row). In
 ; `.mega`, read through CS (kern_mega size pass 2: it was 32 bytes of `.text`)
-mega_dsave  dw 0x08, 0x28, MPK_SAVE + 0x08
+mega_dsave  dw 0x100, 0x10, MPK_SAVE + 0x70
+            dw 0x08, 0x28, MPK_SAVE + 0x08
             dw 0x38, 0x08, MPK_SAVE + 0x38
             dw MEGA_SEL_K5, 0x30, MPK_SAVE + 0x40
-            dw 0, 0x10, MPK_SAVE + 0x70
 mega_dsave_end:
 %define MEGA_DSAVE_LEN (mega_dsave_end - mega_dsave)
 %if MEGA_DSAVE_LEN / 6 != MPK_PCPY
@@ -785,6 +768,8 @@ mega_dosparkf:
     cmp cx, MPK_RUNMAX
     ja .fallb
     mov [mega_dikb], ax
+    push word MEGA_SEL_PSCR         ; (.bt's ES; nothing below needs the
+    pop es                          ; caller's, which the frame keeps)
     xor bx, bx                      ; the first run, from 0: the stub's own
 .k0:                                ; restore takes it (MPK_C_PKB), and every
     cmp bx, MEGA_DMAPKB             ; later one is a copy
@@ -805,8 +790,9 @@ mega_dosparkf:
     mov [mega_dikb], ax
 .regs:
     ; --- the regions the sum covers -------------------------------------------
-    mov word [mega_dnreg], 0
-    mov word [mega_dncpy], 0        ; (counted up by the copies below)
+    xor ax, ax
+    mov [mega_dnreg], ax
+    mov [mega_dncpy], ax            ; (counted up by the copies below)
     mov ax, [mega_dikb]             ; the park's IMAGE, in 64-byte lines
     call mega_dlines
                                     ; (KB x 16)
@@ -842,16 +828,14 @@ mega_dosparkf:
     mov ax, MEGA_LDT_FREE0 * 8
     call .tbl
     mov bx, 4                       ; the IDT, less the gates mega_ivt_sync
-    mov ax, [mega_ldtend]           ; rebuilds (22h-27h, 70h-77h): the drivers'
-    call .tbl                       ; detach rewrites those after this, and
+    xor ax, ax                      ; rebuilds (22h-27h, 70h-77h): the drivers'
+    call .tbll                      ; detach rewrites those after this, and
     mov bx, 9                       ; mega_dwake rebuilds them from the IVT
-    mov ax, [mega_ldtend]
-    add ax, 0x28 * 8
-    call .tbl
+    mov ax, 0x28 * 8
+    call .tbll
     mov bx, 17 + MEGA_MXT_LINES    ; ...to its end, and the tables' tail
-    mov ax, [mega_ldtend]           ; past it (mega.inc's MEGA_SEL_MXT)
-    add ax, 0x78 * 8
-    call .tbl
+    mov ax, 0x78 * 8                ; past it (mega.inc's MEGA_SEL_MXT)
+    call .tbll
     cmp byte [mega_coldhi], 0       ; `.cold` and `.mega`, above 1MB: one
     je .nocold                      ; region, the gap between them with it
     mov bx, (COLD_PARA * 16 + MEGA_SIZE) / 64
@@ -876,8 +860,7 @@ mega_dosparkf:
 .mxa:
     call mega_dlines
     mov ax, di
-    call mega_kblin
-    add dx, MEGA_XPOOL >> 16
+    call mx_kblin
     cmp ax, [mega_dpbase]
     jne .mx1
     cmp dx, [mega_dpbase+2]
@@ -912,14 +895,11 @@ mega_dosparkf:
     xor si, si                      ; SI = the row's offset in mega_dsave
 .sv:
     mov ax, [cs:mega_dsave+si]      ; {from: the bank, to: the table}
-    or ax, ax
+    or si, si
     jnz .svf
-    mov ax, [mega_ldtend]           ; mega_dsave's last row: IDT gate 20h in
-    add ax, 0x100                   ; the tables' block, which follows the LDT
-.svf:                               ; and so is the machine's (MC7's step 6)
-    xor dx, dx
-    add ax, [mega_tbllin]
-    adc dx, [mega_tbllin+2]
+    add ax, [mega_ldtend]           ; mega_dsave's first row: IDT gate 20h in
+.svf:                               ; the tables' block, which follows the LDT
+    call .tlin                      ; and so is the machine's (MC7's step 6)
     call mega_xsrcset
     mov [es:di+4], ax
     mov [es:di+6], dx
@@ -1027,38 +1007,13 @@ mega_dosparkf:
     mov [mega_dsp], sp
 
     ; --- conventional memory, 0 .. P, into the park ----------------------------
-    xor si, si                      ; SI:BP = the offset, in bytes
-    xor bp, bp
-.copy:
-    mov ax, bp                      ; ...done when SI:BP reaches P
-    mov dx, si
-    call mx_kb                      ; DX:AX bytes -> AX KB (mega.inc)
-    mov cx, [mega_dpkb]
-    sub cx, ax
-    jbe .runs
-    cmp cx, 32                      ; a whole 32KB, or what is left of P
-    jb .last
-    mov cx, 32
-.last:
-    shl cx, 10                      ; KB -> bytes (x 1024: a byte and 2 bits)
-    mov [mega_xsrc], bp
-    mov [mega_xsrc+2], si
-    mov ax, bp
-    mov dx, si
-    add ax, MPK_HDR
-    adc dx, 0
-    call mega_dpdstx
-    push si
-    push bp
-    push cx
-    call mx_lcopy
-    MEGA_DPITCK
-    pop cx
-    pop bp
-    pop si
-    add bp, cx
-    adc si, 0
-    jmp short .copy
+    xor ax, ax                      ; from linear 0...
+    call mega_xsrc0
+    mov ax, MPK_HDR                 ; ...to the image, past the header...
+    call mega_dpdst
+    mov ax, [mega_dpkb]             ; ...P's KB (kern_mega size pass 3: the
+    call mega_kblin                 ; copy is .xfer's, as the runs' are)
+    call .xfer
 .runs:                              ; --- a runs park's other runs, each to
     push es                         ; where its copy will bring it back from,
                                     ; and the HMA's save (MC4): every copy
@@ -1085,37 +1040,7 @@ mega_dosparkf:
     mov [mega_xdst+2], ax
     mov ax, [es:si+8]               ; DX:AX = bytes left
     mov dx, [es:si+10]
-.rch:
-    mov cx, ax
-    or cx, dx
-    jz .rnext
-    mov cx, 0x8000
-    or dx, dx
-    jnz .rfull
-    cmp ax, cx
-    jae .rfull
-    mov cx, ax
-.rfull:
-    sub ax, cx
-    sbb dx, 0
-    push ax
-    push dx
-    push cx
-    push si
-    push bp
-    call mx_lcopy
-    MEGA_DPITCK
-    pop bp
-    pop si
-    pop cx
-    pop dx
-    pop ax
-    add [mega_xsrc], cx
-    adc word [mega_xsrc+2], 0
-    add [mega_xdst], cx
-    adc word [mega_xdst+2], 0
-    jmp short .rch
-.rnext:
+    call .xfer                      ; (SI and BP kept)
     add si, MPK_CPYSZ
     dec bp
     jmp short .rc
@@ -1168,11 +1093,40 @@ mega_dosparkf:
     mov al, [mega_dwoke]
     popf
     retf
+.xfer:                              ; DX:AX bytes from [mega_xsrc] to
+    mov cx, ax                      ; [mega_xdst], a 32KB mx_lcopy at a time,
+    or cx, dx                       ; both cells moved on. AX CX DX lost
+    jz .xret
+    mov cx, 0x8000
+    or dx, dx
+    jnz .xfull
+    cmp ax, cx
+    jae .xfull
+    mov cx, ax
+.xfull:
+    sub ax, cx
+    sbb dx, 0
+    pusha
+    call mx_lcopy
+    MEGA_DPITCK
+    popa
+    add [mega_xsrc], cx
+    adc word [mega_xsrc+2], 0
+    add [mega_xdst], cx
+    adc word [mega_xdst+2], 0
+    jmp short .xfer
+.xret:
+    ret
+.tbll:                              ; .tbl from [mega_ldtend] + AX: the IDT
+    add ax, [mega_ldtend]           ; follows the LDT (MC7's step 6)
 .tbl:                               ; AX = an offset into the tables' block,
-    xor dx, dx                      ; under 64KB: that place onto the list
-    add ax, [mega_tbllin]           ; (BX lines, CX = 0)           ; where mega_layoutf put the block
-    adc dx, [mega_tbllin+2]         ; (KERN-MEGA-MEMORY-PLAN MC2)
-    jmp mega_dreg_add
+    call .tlin                      ; under 64KB: that place onto the list
+    jmp mega_dreg_add               ; (BX lines, CX = 0)
+.tlin:                              ; ...and DX:AX = its linear address, where
+    xor dx, dx                      ; mega_layoutf put the block (KERN-MEGA-
+    add ax, [mega_tbllin]           ; MEMORY-PLAN MC2)
+    adc dx, [mega_tbllin+2]
+    ret
 
 ; mega_dhsave - DX:AX = the HMA's save in the park: past the header and the
 ; image's claim, [mega_dclkb] KB (MC4). Clobbers nothing else
@@ -1245,35 +1199,35 @@ mega_dsumall:
     push word MEGA_SEL_PSCR         ; (the list: the scratch's)
     pop es
     xor ax, ax
-    xor dx, dx
+    cwd
     mov si, MPS_REG
-    mov bp, [mega_dnreg]
+    mov cx, [mega_dnreg]
+    jcxz .done
 .reg:
-    or bp, bp
-    jz .done
-    push word [es:si+6]             ; [sp+2]:[sp] = lines left, as 32 bits
+    push cx                         ; [bp+8] the regions left...
+    push word [es:si+6]             ; [bp+6]:[bp+4] lines left, as 32 bits
     push word [es:si+4]
-    push word [es:si+2]             ; ...and the window, as 32 bits
+    push word [es:si+2]             ; ...and [bp+2]:[bp] the window
     push word [es:si]
-.chunk:
-    mov bx, sp
-    mov cx, [ss:bx+4]
-    or cx, [ss:bx+6]
+    mov bp, sp                      ; (SS's, with no override: kern_mega
+.chunk:                             ; size pass 3)
+    mov cx, [bp+4]
+    or cx, [bp+6]
     jz .rdone
     mov cx, 1024
-    cmp word [ss:bx+6], 0
+    cmp word [bp+6], 0
     jne .n
-    cmp [ss:bx+4], cx
+    cmp [bp+4], cx
     jae .n
-    mov cx, [ss:bx+4]
+    mov cx, [bp+4]
 .n:
-    sub [ss:bx+4], cx
-    sbb word [ss:bx+6], 0
+    sub [bp+4], cx
+    sbb word [bp+6], 0
     push ax
     push dx
     push cx
-    mov ax, [ss:bx]
-    mov dx, [ss:bx+2]
+    mov ax, [bp]
+    mov dx, [bp+2]
     mov bx, MEGA_SEL_XA
     call KERNEL_SEG:mega_xdescf
     pop cx
@@ -1285,18 +1239,17 @@ mega_dsumall:
     MPK_SUMLINES
     pop ds
 %ifdef MEGA_DIAG
-    push ax                         ; (BX is MPK_SUMLINES's: SP's, below)
+    push ax                         ; (BX is MPK_SUMLINES's)
     call mega_dpitck
     pop ax
 %endif
-    mov bx, sp
-    inc word [ss:bx+2]              ; the next 64KB
+    inc word [bp+2]                 ; the next 64KB
     jmp short .chunk
 .rdone:
     add sp, 8
+    pop cx
     add si, 8
-    dec bp
-    jmp .reg
+    loop .reg
 .done:
     pop es
     ret
@@ -1310,128 +1263,63 @@ section .text                   ; (KERN-MEGA-SEGMENTS-PLAN: back from .mega)
 section .mega                   ; protected mode only (KERN-MEGA-SEGMENTS-PLAN)
 mega_dosgo:
     cli
-    mov ax, [mega_dpbase]           ; NO PARK (KERN-MEGA-MEMORY-PLAN D5: the
-    or ax, [mega_dpbase+2]          ; image holds the session): the stage
-    jnz .park                       ; under [mem_top], the program the whole
-    mov byte [mega_drmode], 1       ; machine, and no park header, name or
-.park:                              ; anchor written at linear 0 below
+    mov bp, [mega_dpbase]           ; BP = 0: NO PARK (KERN-MEGA-MEMORY-PLAN
+    or bp, [mega_dpbase+2]          ; D5: the image holds the session): the
+    jnz .park                       ; stage under [mem_top], the program the
+    mov byte [mega_drmode], 1       ; whole machine, and no park header, name
+.park:                              ; or anchor written at linear 0 below
     call mega_dstgs                 ; the stage's REAL segments, for mega_dropr
                                     ; in real mode: ES is the selector over
                                     ; it (hbm_stageseg, MC7)
     mov si, mega_dxbase             ; --- the staged block's kern_mega tail:
     mov di, KDS_LB + KDL_XBASE      ; XBASE, XKB, PBASE, PSUM and PKB, the
-    mov cx, (KDL_PLOW - KDL_XBASE) / 2 ; cells' own order (DF = 0, as
-    rep movsw                       ; mega_dhcfill's copies take it)
+    mov cx, (KDL_PLOW - KDL_XBASE) / 2 ; cells' own order (DF = 0, as the
+    rep movsw                       ; header's copies below take it)...
+    xor ax, ax                      ; ...and PLOW, which follows them: none
+    stosw                           ; left in place...
     mov di, KDS_LB
     mov ax, [mega_dpkb]
-    mov word [es:di+KDL_PLOW], 0
     cmp byte [mega_drmode], 0       ; (a runs park took all that is in use)
     jne .capok
-    cmp [es:di+KDL_CAP], ax         ; a PARTIAL park: the program's arena
-    jbe .capok                      ; ends below the first byte left in place
-    mov [es:di+KDL_CAP], ax         ; (12.1 item 5)
+    cmp [es:di+KDL_CAP], ax         ; ...but by a PARTIAL park: the program's
+    jbe .capok                      ; arena ends below the first byte left
+    mov [es:di+KDL_CAP], ax         ; in place (12.1 item 5)
     shl ax, 6
     mov [es:di+KDL_PLOW], ax
 .capok:
-    mov si, clk_sec                 ; the clock and the BIOS tick it was read
-    lea bx, [di+KDL_CLK]            ; at, which hbm_wake's catch-up measures
-    mov cx, 10                      ; the program's run from (SPEC.md 96.49.5)
-.clk:
-    mov al, [si]
-    mov [es:bx], al
-    inc si
-    inc bx
-    loop .clk
-    push ds
+    mov di, KDS_LB + KDL_CLK        ; the clock and the BIOS tick it was read
+    mov si, clk_sec                 ; at, which hbm_wake's catch-up measures
+    mov cx, 5                       ; the program's run from (SPEC.md
+    rep movsw                       ; 96.49.5), and the stage: KDL_CLK,
+    push ds                         ; KDL_TICK and KDL_STAGE are one run
     push word MEGA_BDA
     pop ds
-    mov ax, [0x6C]
-    mov dx, [0x6E]
+    mov si, 0x6C
+    movsw
+    movsw
     pop ds
-    mov [es:di+KDL_TICK], ax
-    mov [es:di+KDL_TICK+2], dx
     mov ax, [mega_dstg]             ; the stage's REAL segment, which is what
-    mov [es:di+KDL_STAGE], ax       ; kern_dos loads: ES here is the SELECTOR
+    stosw                           ; kern_dos loads: ES here is the SELECTOR
                                     ; over it, and storing that sent kd_unpark's
                                     ; clock, tick and exit code to (sel << 4) -
                                     ; so hbm_wake read the program's own text
                                     ; cells back as the clock (KERN-MEGA-PLAN
                                     ; 14.77)
-
-    ; --- the header's GDT and cells, and the program's name -------------------
-    mov ax, [mega_dpbase]
-    or ax, [mega_dpbase+2]
-    jnz .hdr
-    jmp .ivt                        ; (no park: none of it)
-.hdr:
-    mov ax, mega_dwake
-    call mega_dhcfill
-    lea si, [di+MPK_LBNAME]         ; the name, spaces past its NUL,
-    mov bx, MPS_NAME                ; staged in the scratch
-    mov cx, 12
-    push ds
-    push word MEGA_SEL_PSCR
-    pop ds
-.nm:
-    mov al, [es:si]
-    or al, al
-    jz .nmpad
-    mov [bx], al
-    inc si
-    inc bx
-    loop .nm
-    jmp short .nmd
-.nmpad:
-    mov byte [bx], ' '
-    inc bx
-    loop .nmpad
-.nmd:
-    pop ds
-    mov ax, MPS_NAME                ; ...and into the header
-    call mega_pscrsrc
-    mov ax, mpk_s_name - mpk_stub
-    call mega_dpdst
-    mov cx, 12
-    push es
-    call mx_lcopy
-    pop es
-    mov di, KDS_LB
+    or bp, bp
+    jnz .hdr                        ; (no park: no header, name or anchor)
 .ivt:
 
     ; --- the IVT's tick and keyboard: the BIOS's, for kern_dos ---------------
     ; mouse_unhook and the kernel's tail put mega's BCODE halves there
     call mega_ivtrom
 
-    ; --- W7: THE ANCHOR, where a warm reset's boot looks first --------------
-    ; GDT entry 0, which the CPU never reads, and outside the sum (the GDT's
-    ; first line is not in it): a magic and the park's base. mega_dwake
-    ; clears it on the way home and mega_wrprobe on the way in. Not with no
-    ; park: the boot's own resume finds the image instead
-    mov ax, [mega_dpbase]
-    or ax, [mega_dpbase+2]
-    jz .noanchor
-    push es
-    push word MEGA_SEL_WIN
-    pop es
-    mov word [es:0], MPK_ANCHOR1
-    mov word [es:2], MPK_ANCHOR2
-    mov ax, [mega_dpbase]
-    mov [es:4], ax
-    mov ax, [mega_dpbase+2]
-    mov [es:6], ax
-    pop es
-.noanchor:
-
     ; --- the masks kern_dos is handed: hbm_handover's -------------------------
-    in al, 0x21
-    mov [es:HS_MASKM], al
-    or al, 0x1A                     ; IRQ 1, 3, 4: the keyboard and the mice
-    mov [mega_dkm1], al
-    mov byte [es:HS_SLAVE], 1
+    call mega_dkmask                ; [mega_dkm1] and [mega_dkm2]...
     in al, 0xA1
-    mov [es:HS_MASKS], al
-    or al, 0x10                     ; IRQ 12
-    mov [mega_dkm2], al
+    mov ah, al
+    in al, 0x21
+    mov [es:HS_MASKM], ax           ; ...and the lines as they are, HS_MASKS
+    mov byte [es:HS_SLAVE], 1       ; with them
     ; --- W6: AN OPTION ROM's LINE IS LEFT OPEN (KERN-MEGA-DOS-PLAN 9.2) -----
     ; What POST would have left: the PicoMEM's multiplexer runs only while its
     ; own line is unmasked (SPEC.md 34.10.1), and nothing in a DOS program
@@ -1443,10 +1331,8 @@ mega_dosgo:
     or al, 4                        ; a slave line needs the cascade
 .nocas:
     not ax
-    and [es:HS_MASKM], al
-    and [mega_dkm1], al
-    and [es:HS_MASKS], ah
-    and [mega_dkm2], ah
+    and [es:HS_MASKM], ax           ; (and HS_MASKS)
+    and [mega_dkm1], ax             ; (and mega_dkm2)
 .down:                              ; (mega_hbgor's way down too)
     mov al, 0xFF
     out 0x21, al
@@ -1454,6 +1340,88 @@ mega_dosgo:
     mov al, 0x8D                    ; NMI off across the switch
     out 0x70, al
     jmp KERNEL_SEG:mega_dosgo_lo    ; ...and down, from below 1MB
+
+.hdr:
+    ; --- the header's GDT and cells, staged in the scratch (MPS_HC) -----------
+    ; and copied up: 08 code and 10 data at the block, 28 the text page, the
+    ; cells PBASE .. PKB (and POUT, MEGADIAG=1), the kernel's GDTR and IDTR,
+    ; and the wake. mega_dstg is the text page's REAL segment (mega_dstgs: ES
+    ; is only the SELECTOR over it since MC7, and a base built from that is
+    ; selector x 16 - KERN-MEGA-PLAN 14.135). (It was mega_dhcfill, called
+    ; from here alone: kern_mega size pass 3)
+    push es                         ; (the stage)
+    push word MEGA_SEL_PSCR
+    pop es
+    mov word [es:MPS_HC + MPK_C_WAKE - MPK_GDT], mega_dwake ; the only wake
+    mov word [es:MPS_HC + MPK_C_WAKE - MPK_GDT + 2], MEGA_SEL_CODE ; `.mega`'s
+    xor ax, ax
+    call mega_dpb
+    mov bx, MPS_HC + 0x08
+    mov cl, 0x9A
+    call mega_hdesc
+    mov bx, MPS_HC + 0x10
+    mov cl, 0x92
+    call mega_hdesc
+    mov ax, [mega_dstg]             ; 28 the text page: B000h on a Hercules,
+    call mega_p2lin                 ; B800h otherwise - the REAL segment
+    mov bx, MPS_HC + 0x28
+    call mega_hdesc
+    mov si, mega_dpbase             ; PBASE, PSUM, PKB and POUT, the cells'
+    mov di, MPS_HC + MPK_C_PBASE - MPK_GDT ; own order
+    mov cx, MEGA_DHCRUN
+    rep movsw
+    mov si, mega_gdtr               ; the kernel's own GDTR and IDTR
+    mov di, MPS_HC + MPK_C_KGDTR - MPK_GDT
+    mov cx, 6
+    rep movsw
+    mov ax, MPS_HC                  ; ...and all of it into the header
+    call mega_pscrsrc
+    mov ax, MPK_GDT
+    call mega_dpdst
+    mov cx, MPK_C_END - MPK_GDT
+    call mx_lcopy                   ; (DS and ES kept)
+    pop ds                          ; --- the name, spaces past its NUL, staged
+    push ds                         ; in the scratch: DS the stage, ES the
+    mov si, KDS_LB + MPK_LBNAME     ; scratch
+    mov di, MPS_NAME
+    mov cx, 12
+.nm:
+    lodsb
+    or al, al
+    jnz .nmc
+    mov al, ' '
+    dec si                          ; (the NUL again, for the rest)
+.nmc:
+    stosb
+    loop .nm
+    push word MEGA_SEL_KDATA
+    pop ds
+    mov ax, MPS_NAME                ; ...and into the header
+    call mega_pscrsrc
+    mov ax, mpk_s_name - mpk_stub
+    call mega_dpdst
+    mov cx, 12
+    call mx_lcopy
+
+    ; --- W7: THE ANCHOR, where a warm reset's boot looks first --------------
+    ; GDT entry 0, which the CPU never reads, and outside the sum (the GDT's
+    ; first line is not in it): a magic and the park's base. mega_dwake
+    ; clears it on the way home and mega_wrprobe on the way in. Not with no
+    ; park: the boot's own resume finds the image instead
+    push word MEGA_SEL_WIN
+    pop es
+    xor di, di
+    mov ax, MPK_ANCHOR1
+    stosw
+    mov ax, MPK_ANCHOR2
+    stosw
+    mov si, mega_dpbase
+    movsw
+    movsw
+    pop es                          ; (the stage)
+    jmp .ivt
+; (the run's and the word stores' layouts are asserted in megapark.inc,
+; past hiber.inc's KDL_* and hbstage.inc's HS_*)
 section .text                   ; the drop itself (KERN-MEGA-SEGMENTS-PLAN 3.6)
 mega_dosgo_lo:
     mov byte [mega_drop], 1         ; the DOS park's landing, mega_dropr
@@ -1535,52 +1503,6 @@ mega_dstubup:
     jmp mx_lcopy                    ; (mega_lincopy's body, .mega's own)
 
 ; -----------------------------------------------------------------------------
-; mega_dhcfill - THE HEADER'S GDT AND CELLS, staged in the scratch (MPS_HC)
-; and copied up
-; in:  AX = the wake (a `.mega` offset); [mega_dstg] = the text page's REAL
-;      segment (mega_dstgs: ES is only the SELECTOR over it since MC7, and
-;      a base built from that is selector x 16 - KERN-MEGA-PLAN 14.135);
-;      [mega_dpbase], [mega_dsum], [mega_dpkb], and [mega_dout] (MEGADIAG=1)
-; Clobbers AX BX CX DX SI; DI and ES kept
-; -----------------------------------------------------------------------------
-mega_dhcfill:
-    push di
-    push es
-    push word MEGA_SEL_PSCR
-    pop es
-    mov [es:MPS_HC + MPK_C_WAKE - MPK_GDT], ax
-    mov word [es:MPS_HC + MPK_C_WAKE - MPK_GDT + 2], MEGA_SEL_CODE ; `.mega`'s
-    xor ax, ax                      ; 08 code and 10 data, at the block
-    call mega_dpb
-    mov bx, MPS_HC + 0x08
-    mov cl, 0x9A
-    call mega_hdesc
-    mov bx, MPS_HC + 0x10
-    mov cl, 0x92
-    call mega_hdesc
-    mov ax, [mega_dstg]             ; 28 the text page: B000h on a Hercules,
-    call mega_p2lin                 ; B800h otherwise - the REAL segment
-    mov bx, MPS_HC + 0x28
-    call mega_hdesc
-    mov si, mega_dpbase             ; PBASE, PSUM, PKB and POUT, the cells'
-    mov di, MPS_HC + MPK_C_PBASE - MPK_GDT ; own order
-    mov cx, MEGA_DHCRUN
-    rep movsw
-    mov si, mega_gdtr               ; the kernel's own GDTR and IDTR
-    mov di, MPS_HC + MPK_C_KGDTR - MPK_GDT
-    mov cx, 6
-    rep movsw
-    mov ax, MPS_HC                  ; ...and all of it into the header
-    call mega_pscrsrc
-    mov ax, MPK_GDT
-    call mega_dpdst
-    mov cx, MPK_C_END - MPK_GDT
-    call mx_lcopy
-    pop es
-    pop di
-    ret
-
-; -----------------------------------------------------------------------------
 ; mega_dropr - REAL MODE, at the end of either way down (IF = 0, NMI off)
 ; The 8259 back at 08h with every line masked (ICW1 resets its latches, so the
 ; masks go on first), kern_dos's masks, NMI on, and into the loader stub the
@@ -1597,11 +1519,9 @@ mega_dropr:
     cli
     mov ax, KERNEL_SEG
     mov ds, ax
-    mov byte [mega_drop], 0
     mov ax, ss                      ; LOW_SEG: the selector IS the segment
     mov ss, ax
     lidt [mega_rmidtr]
-    mov es, [mega_dstg]
     mov al, 0xFF
     out 0x21, al
     out 0xA1, al
@@ -1620,6 +1540,7 @@ mega_dropr:
     ; loader stub's own HBMARK trace (CS-relative) is on the glass - and this
     ; landing says it got here, at column 0 where kd_resume puts its 'J'.
     ; Bochs cannot run this arm: it will not fetch from video memory.
+    mov es, [mega_dstg]
     mov byte [es:HM_ROW], 'D'
     mov byte [es:HM_ROW + 1], 0x07
     push es
@@ -1634,19 +1555,15 @@ mega_dropr:
     ; itself going to the HMA (W4) - for any park of MPK_MIN_KB or more. Bochs
     ; will not fetch an instruction out of video memory at all, and a park has
     ; no reason to want to.
-    mov ax, [mega_dsto]             ; (mega_dstgs: under the park's top, or
-    push ds                         ; a runs park's [mem_top], parked or free)
-    push es
-    pop ds
-    mov es, ax
+    mov es, [mega_dsto]             ; (mega_dstgs: under the park's top, or
+    mov ds, [mega_dstg]             ; a runs park's [mem_top], parked or free)
     xor si, si
     xor di, di
     mov cx, HS_STAGE_PARA * 8
     cld
     rep movsw
-    pop ds
-    push es
-    push word HS_CODE
+    push es                         ; (both stubs load their own DS: kds_stub
+    push word HS_CODE               ; and megares.inc's mrs_stub)
     retf                            ; into the stub, IF = 0
 
 ; -----------------------------------------------------------------------------
@@ -1672,13 +1589,12 @@ mega_dwake:
     mov [mega_dback], cx
 %endif
     push es                         ; W7's anchor goes: the session is home
-    mov ax, MEGA_SEL_WIN
-    mov es, ax
+    push word MEGA_SEL_WIN          ; (DI and CX: the frame's, popped at
+    pop es                          ; .ret; DF = 0, the stub's own cld)
     xor ax, ax
-    mov [es:0], ax
-    mov [es:2], ax
-    mov [es:4], ax
-    mov [es:6], ax
+    xor di, di
+    mov cx, 4
+    rep stosw
     pop es
     call KERNEL_SEG:mega_pic_pmf                ; 08h -> 20h
     call mega_d8042put              ; the keyboard back as the session left it,
@@ -1722,26 +1638,26 @@ mega_dkbup:
 ;               handover, the streaming resume's stub. int 15h is mega_r15's
 ;               (KERN-MEGA-PLAN 14.119), a KERNEL_SEG offset that is somebody
 ;               else's code the moment the kernel is not there. PM, DS = KDATA;
-;               AX lost
+;               every register kept (kern_mega size pass 3: six words by movsw)
 ; -----------------------------------------------------------------------------
 mega_ivtrom:
     push es
     push si
+    push di
     push word MEGA_SEL_LOW0
     pop es
-    mov si, mega_old08
-    mov ax, [si]
-    mov [es:0x08*4], ax
-    mov ax, [si+2]
-    mov [es:0x08*4+2], ax
-    mov ax, [si+4]                  ; mega_old09, which follows it
-    mov [es:0x09*4], ax
-    mov ax, [si+6]
-    mov [es:0x09*4+2], ax
-    mov ax, [mega_old15]
-    mov [es:0x15*4], ax
-    mov ax, [mega_old15+2]
-    mov [es:0x15*4+2], ax
+    cld
+    mov si, mega_old08              ; ...and mega_old09, which follows it
+    mov di, 0x08*4
+    movsw
+    movsw
+    movsw
+    movsw
+    mov si, mega_old15
+    mov di, 0x15*4
+    movsw
+    movsw
+    pop di
     pop si
     pop es
     ret
@@ -1770,13 +1686,20 @@ mega_hbgor:
     call mega_dstgs                 ; ...and its REAL segments, for mega_dropr
     call mega_ivtrom                ; the BIOS's tick, keyboard and int 15h,
                                     ; for the stub's int 13h and int 15h
-    in al, 0x21                     ; the masks the stub runs under: the
-    or al, 0x1A                     ; disks' lines as they are, the keyboard
-    mov [mega_dkm1], al             ; and the mice off (hbm_handover's)
+    call mega_dkmask                ; the masks the stub runs under
+    jmp mega_dosgo.down             ; every line masked, NMI off, and down
+
+; mega_dkmask - the masks mega_dropr hands the real-mode stub, hbm_handover's:
+; the lines as they are, the keyboard and the mice off (IRQ 1, 3, 4 and 12),
+; into [mega_dkm1] and [mega_dkm2]. AL lost
+mega_dkmask:
+    in al, 0x21
+    or al, 0x1A
+    mov [mega_dkm1], al
     in al, 0xA1
     or al, 0x10
     mov [mega_dkm2], al
-    jmp mega_dosgo.down             ; every line masked, NMI off, and down
+    ret
 
 ; -----------------------------------------------------------------------------
 ; mega_hbwake - THE HIBERNATED SESSION IS BACK (PM, megares.inc's tail's far
@@ -1828,7 +1751,7 @@ mega_dstgs:
     mov ax, 0xB800
     cmp byte [vid_kind], VID_HERC
     jne .t
-    mov ax, 0xB000
+    mov ah, 0xB0
 .t:
     mov [mega_dstg], ax
     mov ax, [mem_top]
@@ -1850,40 +1773,29 @@ mega_drom_scan:
     push bx
     push cx
     push dx
-    push si
     push di
     push es
     push word MEGA_SEL_LOW0
     pop es
     xor bx, bx
-    mov si, 2                       ; IRQ 2 to 15
+    mov ax, 0x22                    ; IRQ 2-7: IDT 22h-27h over IVT 0Ah-0Fh;
+    mov di, 0x0A * 4                ; 8-15: IDT and IVT both 70h-77h
 .l:
-    mov ax, si                      ; IRQ 2-7: IDT 22h-27h over IVT 0Ah-0Fh;
-    add al, 0x20                    ; 8-15: IDT and IVT both 70h-77h
-    mov di, si
-    add di, 8
-    cmp si, 8
-    jb .m
-    mov ax, si
-    add al, 0x68
-    mov di, ax
-.m:
-    shl di, 2
     mov cx, [es:di+2]
-    call COLD_SEG:mega_irqromc
-    jnc .n
-    mov cx, si
-    mov ax, 1
-    shl ax, cl
-    or bx, ax
+    call COLD_SEG:mega_irqromc      ; (AX, BX, DI kept; CF = a ROM's)
+    rcr bx, 1                       ; IRQ n's bit in at the top: after the
+    add di, 4                       ; fourteenth, bit n (kern_mega size pass
+    inc ax                          ; 3: it was a shift by CL per line)
+    cmp al, 0x28
+    jne .n
+    mov al, 0x70
+    mov di, 0x70 * 4
 .n:
-    inc si
-    cmp si, 16
+    cmp al, 0x78
     jb .l
-    mov ax, bx
+    xchg ax, bx                     ; (bits 0 and 1: the start's 14 and 15)
     pop es
     pop di
-    pop si
     pop dx
     pop cx
     pop bx
@@ -1901,35 +1813,27 @@ mega_drom_scan:
 ; which is the Victory's question. In: PM, IF = 0, DS = KDATA
 ; -----------------------------------------------------------------------------
 mega_dprime:
+    ; STKBALANCE-OK: fabricates an interrupt frame (`pushf` / `push word MEGA_SEL_CODE` / `call bx`) that the stub's mega_svc leaves by `iret`, task_yield's shape
     pusha
     mov dx, [mega_drom]
-    mov bx, mega_dpt
+    shr dx, 2                       ; (IRQ 0, 1 never set: the tick, the keyboard)
+    mov bx, mega_irv
 .l:
     shr dx, 1
     jnc .n
     push bx
     push dx
-    call bx
-    pop dx
-    pop bx
-.n:
-    add bx, 3
-    cmp bx, mega_dpt_end
-    jb .l
+    pushf                           ; THE GATE's OWN ENTRY, as `int 22h+n` /
+    push word MEGA_SEL_CODE         ; `int 68h+n` reaches it: FLAGS (IF = 0
+    call bx                         ; here and through the gate), CS, IP and
+    pop dx                          ; the line's mega_irv stub, which is the
+    pop bx                          ; gate mega_ivt_syncf just built for
+.n:                                 ; every line mega_drom_scan named - the
+    add bx, 6                       ; same mega_irqrom test over the same
+    cmp bx, mega_irv + 14 * 6       ; IVT, restored. (kern_mega size pass 3:
+    jb .l                           ; it was 48 bytes of `int n / ret`)
     popa
     ret
-mega_dpt:                           ; one `int n / ret` a line, IRQ 0 to 15:
-%assign mega_q 0                    ; 0, 1 never set (the tick, the keyboard)
-%rep 16
- %if mega_q < 8
-    int 0x20 + mega_q
- %else
-    int 0x68 + mega_q
- %endif
-    ret
- %assign mega_q mega_q + 1
-%endrep
-mega_dpt_end:
 
 ; -----------------------------------------------------------------------------
 ; THE KEYBOARD, ACROSS THE TRIP (KERN-MEGA-PLAN 10.3 item 54.3). A DOS program
