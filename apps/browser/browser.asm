@@ -3619,7 +3619,6 @@ br_onclick:
 
 br_s_back:   db 'Back', 0
 br_s_fwd:    db 'Fwd', 0
-br_s_rel:    db 'Reload', 0
 
 ; -----------------------------------------------------------------------------
 ; br_hslot - DI = the history slot BX (0-based), an offset in the URL store
@@ -4665,7 +4664,7 @@ br_targetroute:
     mov bx, br_s_tself
     call br_targeteq
     jc .named
-    cmp dl, 0
+    test dl, dl
     je .yes                         ; root _self is the top-level page
     dec dl
     mov [br_targetframe], dl
@@ -5442,11 +5441,13 @@ br_ab4:      db 'Version 1.2-1.8 contributed by Pentagram666', 0
 br_shortlines:
     dw br_sh1, br_sh2, br_sh3, br_sh4, br_sh5, br_sh6, br_sh7, br_sh8, 0
 br_sh1: db 'Tab: address, fields, links', 0
-br_sh2: db 'Enter: Go, activate, or submit', 0
+br_sh2: db 'Enter: Go, activate, or '
+br_s_submit: db 'submit', 0             ; <input type=submit>, the tail
 br_sh3: db 'Page arrows/Page keys: scroll', 0
 br_sh4: db 'Page Home/End: top/bottom; Esc: leave bar', 0
 br_sh5: db 'Ctrl+O Open; Ctrl+L Location', 0
-br_sh6: db 'Ctrl+S Save; Ctrl+R or F5 Reload', 0
+br_sh6: db 'Ctrl+S Save; Ctrl+R or F5 '
+br_s_rel: db 'Reload', 0              ; the toolbar's, the tail of br_sh6
 br_sh7: db 'Ctrl+A all (address/page); Ctrl+C copy', 0
 br_sh8: db 'Ctrl+D bookmark; Ctrl+U source', 0
 
@@ -11215,7 +11216,7 @@ br_skiprawscan:
     jae .closing
     mov al, [es:si]
     inc si
-    cmp dl, 0
+    test dl, dl
     jne .matched
     cmp al, '<'
     jne .scan
@@ -15106,7 +15107,6 @@ br_tpl:
 BR_HNITEM equ br_menus_list + 2 * AMENU_ENTSZ + AMENU_NITEM
 BR_BMNITEM equ br_menus_list + 3 * AMENU_ENTSZ + AMENU_NITEM
 
-br_name_s:  db 'Browser', 0
 br_m_file:  db 'File', 0
 br_i_file:  dw br_it_open, br_it_loc, br_it_save, br_it_downloads
 br_it_open: db 'Open...', 0
@@ -15139,7 +15139,6 @@ br_a_method:  db 'method', 0
 br_a_type:    db 'type', 0
 br_a_colspan: db 'colspan', 0
 br_a_align:   db 'align', 0
-br_a_name:    db 'name', 0
 br_a_for:     db 'for', 0
 br_a_value:   db 'value', 0
 br_a_size:    db 'size', 0
@@ -15147,7 +15146,8 @@ br_a_alt:     db 'alt', 0
 br_a_width:   db 'width', 0
 br_a_height:  db 'height', 0
 br_a_border:  db 'border', 0
-br_s_absmiddle: db 'absmiddle', 0
+br_s_absmiddle: db 'abs'
+br_s_middle:  db 'middle', 0
 br_s_top:     db 'top', 0
 br_s_texttop: db 'texttop', 0
 br_s_left:    db 'left', 0
@@ -15173,15 +15173,11 @@ TOASTSTR br_s_posting, 'POST request'
 br_s_postget: db 'History GET: POST body not replayed', 0
 br_s_password: db 'password', 0
 br_s_pwwarn: db ' HTTP NOT SECURE', 0
-br_s_file:    db 'file', 0
 br_s_center:  db 'center', 0
-br_s_middle:  db 'middle', 0
 br_s_right:   db 'right', 0
-br_s_submit:  db 'submit', 0
 br_s_reset:   db 'reset', 0
 br_s_resetlabel: db 'Reset', 0
 br_s_hidden:  db 'hidden', 0
-br_s_image:   db 'image', 0
 br_s_check:   db 'checkbox', 0
 br_s_radio:   db 'radio', 0
 br_s_option:  db 'option', 0
@@ -15205,7 +15201,8 @@ br_s_nopage:  db 'Nothing loaded to save', 0
 br_s_saved:   db 'Saved', 0
 br_s_wfail:   db 'Save failed', 0
 br_s_unsup:   db '[unsupported]', 0
-br_s_titlesfx: db ' - os8088 Web Browser', 0
+br_s_titlesfx: db ' - os8088 Web '
+br_name_s:  db 'Browser', 0           ; the menu's name, the title's tail
 br_s_webbrowser equ br_s_titlesfx + 3  ; the same text, shared
 br_s_titlesfx_end:
 

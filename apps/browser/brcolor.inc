@@ -810,11 +810,11 @@ br_margin:
     pop ax
     ret
 
-br_a_bgcolor:    db 'bgcolor', 0
+br_a_bgcolor:    db 'bg'
+br_a_color:      db 'color', 0         ; the tail of bgcolor
 br_a_background: db 'background', 0
 br_a_text:       db 'text', 0
 br_a_link:       db 'link', 0
-br_a_color:      db 'color', 0
 
 ; --- the composer's half ------------------------------------------------------
 

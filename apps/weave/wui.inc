@@ -151,12 +151,10 @@ _wd_arm:
     ret
 
 _wd_fire:
-    call os88ui_fire
-    ret
+    jmp os88ui_fire
 
 _wd_armed:
-    call os88ui_armed
-    ret
+    jmp os88ui_armed
 
 ; =============================================================================
 ; THE ONE-LINE FIELD (apps/os88line.inc, WEAVE-SPEC 6.7)

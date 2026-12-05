@@ -5326,9 +5326,6 @@ fd_ieq:
 fd_argpath:
     mov word [fd_pathp], fd_arg
     ret
-fd_xferpath:
-    mov word [fd_pathp], fd_xname
-    ret
 
 ; -----------------------------------------------------------------------------
 ; fd_do_list - fill the stage with as many listing rows as fit
@@ -5375,17 +5372,14 @@ fd_do_list:
     mov [fd_lord], cx
     pop cx
     ; will the row fit? A row is at most FD_ROWMAX bytes.
-    mov ax, fd_stage + FD_STGSZ - FD_ROWMAX
-    cmp di, ax
+    cmp di, fd_stage + FD_STGSZ - FD_ROWMAX
     jae .more
     call fd_list_row                ; appends at ES:DI
     mov cx, [fd_lord]
     jmp short .l
 .end:
     pop cx                          ; the ordinal that ran off the end
-    sub di, fd_stage
-    mov [fd_sfill], di
-    jmp short .out
+    jmp short .fill
 .more:
     mov [fd_lord], cx               ; resume AT this entry: CX is still its
                                     ; OWN ordinal (the pop above), and the
@@ -5394,7 +5388,8 @@ fd_do_list:
                                     ; fit was skipped on resume, one file
                                     ; lost per stage boundary, invisibly
     mov byte [fd_lmore], 1          ; the stage is full and the walk is not
-    sub di, fd_stage                ; done: the worker will ask again
+.fill:                              ; done: the worker will ask again
+    sub di, fd_stage
     mov [fd_sfill], di
     jmp short .out
 .nodir:
