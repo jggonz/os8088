@@ -9158,9 +9158,9 @@ section .cold
 %if COLD_VSTART + COLD_SIZE > 0xFF00
   %error "`.cold` runs past FF00 at COLD_VSTART - lower HMA_COLD_AT (an offset past FFFF wraps, in RAM as in the HMA)"
 %endif
-%ifdef KERN_MEGA
 %include "megainit.inc"         ; THE INIT TAIL, `.mega`'s LAST bytes, under
-section .mega                   ; the park's scratch (kern_mega size pass 3)
+%ifdef KERN_MEGA                ; the park's scratch (kern_mega size pass 3);
+section .mega                   ; the file guards itself, as mega.inc does
 mega_end:
 MEGA_ALL  equ mega_end - $$     ; all of `.mega`: what the copy up moves
 MEGA_SIZE equ mega_itail - $$   ; ...and what persists: the tail is the

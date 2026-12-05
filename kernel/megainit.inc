@@ -35,6 +35,8 @@
 ; read through CS like any `.mega` data; the refusal's lines are the RUNG's,
 ; bracketed as such for os88ovlchk.
 ; =============================================================================
+%ifdef KERN_MEGA                    ; (included by every kernel, as mega.inc is,
+                                    ; so kernsize's per-module markers stand)
 section .mega
 cpu 286
 mega_itail:                         ; MEGA_SIZE ends here (kernel.asm)
@@ -940,3 +942,4 @@ mega_modhi:
 
 section .text
 cpu 8086
+%endif

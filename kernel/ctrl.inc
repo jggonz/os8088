@@ -161,7 +161,8 @@ CP_PRGT   equ CP_CW - CP_RX - 1 ; ...and its LAST COLUMN, as an offset from
     cbw
     shl ax, 1
     xchg si, ax
-    CPSTAGEX %1
+    mov si, [cs:si + %1]        ; CPSTAGEX's body, spelled out so that
+    call cp_stage               ; t_toast's one level of expansion sees the table
 %endmacro
 %endif
 

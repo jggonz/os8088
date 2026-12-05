@@ -330,7 +330,8 @@ THEMES = (
     # mega.inc is 0 in every variant but kern_mega's, where it is the whole of
     # what that kernel adds (megados.inc, the DOS park, is %include'd from it
     # and lands on its row). Listed so `--modules -DKERN_MEGA` places it
-    ("kern_mega: protected mode, the pool, the DOS park", ("mega.inc",)),
+    ("kern_mega: protected mode, the pool, the DOS park",
+     ("mega.inc", "megainit.inc")),
     ("the About box, the one built-in kind left in apps.inc", ("apps.inc",)),
 )
 
