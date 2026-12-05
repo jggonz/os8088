@@ -86048,6 +86048,9 @@ Excitebike) scroll a CGA mode by moving the CRTC start address and relying on
 the CGA's 16KB wrap. An MCGA has neither the 6845's timing registers at those
 values nor that wrap, so a package told "CGA" there drives the wrong card.
 Told "MCGA", each of them refuses that mode or falls to a plain CGA mode.
+Both scroll an MCGA by a RAM ring and a software present now (§39.35.4 for
+Excitebike, §101.1.1 for 1942): the engine's ring arithmetic is untouched, the
+start address is never written, and what B800 shows is COPIED.
 
 **The Control Panel is the compact face on an MCGA.** §135.2's predicate
 (`cpg_open`) admits a `VID_VGA` or `VID_VESA` primary only, so the wide
@@ -86511,10 +86514,30 @@ answer. Rows that open the Control Panel on a `VIDEO=mcga` kernel now open the
 WIDE face (`cpwmcga` is the row for it); one that clicks the compact panel's
 coordinates there pins the compact face as `tests/cpface.py` does for VGA.
 
+- **QA's second pass (fix-mcga-p).** *BoraType*: the rich Sound and Display
+  page draws a SELECTED radio's button solid black on a 1bpp display
+  (`GK_B_FOCUS`), and its label went down in ink 0 - black on black - for
+  Windowed / Full screen and the Roast options. `tf_stext` draws the label white
+  there (`tf_mono && selected`), black otherwise, so the colour face is
+  byte-identical. Only the 640x480 mono layout (an MCGA) has these radios; a
+  Hercules or CGA window gets the compact page and none. Rows `boratypemenus`
+  (host: the ink the face asked for, with a mutation) and `boratypemcga`
+  (MartyPC: the label's lit pixels on the glass). *Missile Command*: the Mode X
+  item's "why not" caption (`Mode X (Vga)`, §48.13) is `MENU_DIS`-prefixed now,
+  so the kernel greys it (checkerboard on 1bpp) and never selects it, as §47
+  and PiXEL's `Screen:` items do. *Apple II* hi-res and *Chart* were reported
+  black / empty and are neither: HGR on a mixed-mode page is black until
+  something is plotted and its four text rows are the (empty) text page, and
+  Chart draws nothing until a file is open; both read the same on plain VGA,
+  Hercules and CGA (`HCOLOR=3: HPLOT 0,0 TO 279,150` draws on all of them).
+  The only package that scrolled by the 6845 start address on an MCGA-reachable
+  path other than Excitebike was 1942 (§101.1.1); Frotz's scrollback reader
+  tests `VID_CGA` and is not offered on an MCGA.
+
 #### 39.35.8 The MCGA rows
 
 `VID_MCGA` shipped with no row anywhere (docs/plans/VIDEO-COMPLETE-PLAN.md D1).
-Three soak rows now stand behind it, each registered with the red arm it was
+Soak rows now stand behind it, each registered with the red arm it was
 seen to go red on (docs/WRITING-TESTS.md 1), and `t_buildmatrix` keeps the knob
 assembling:
 
@@ -86523,6 +86546,7 @@ assembling:
 | `mcga` (`tests/mcga.py`) | MartyPC `os8088_xt_vga`, a private `VIDEO=mcga` tree | `[vid_kind]` 5, `[vid_mono]` 1, `[vid_planes]` 1, 640x480; `osapi_video`'s body answers AX 640, BX 480, DL 5, DH 1; the card's rendering equals the 38,400 bytes at A000:0000 bit for bit; a Disk window's frame and a dropped menu draw and the menu leaves no ghost; the Display page's Set Primary to the CGA row is mode 6 (640x200) and back to MCGA redraws the desktop |
 | `mcgahiber` (`tests/mcgahiber.py`) | MartyPC `os8088_xt_vga_hdd`, the same tree's kernel and HIBER.DRV on a VHD | Hibernate... and the wake on the mode 11h desktop: `[hb_resumes]` 1, the About box back, kind 5 / 640x480 / mono, the framebuffer equal to the one before to within the pointer's footprint, the glass equal to it |
 | `box-mcga` (`tests/box86port.txt`: `tests/mcga.py --detect` on 86Box's `ps2_m30`) | `vm/ps2-m30`, the SHIPPED kern_big on the Model 30's own MCGA BIOS | `[vid_kind]` 5 out of `vid_detect`'s DCC query (BL 0Ah..0Ch), not a forced knob, then the same desktop checks, and `vid_blank_kind` / `vid_unblank_kind` taking the tube dark and lit through 3D8h bit 3 |
+| `1942mcga` (`tests/n1942_mcga.py`) | QEMU, a private `VIDEO=mcga` tree | 1942's MCGA arm (§101.1.1): the bracket in BIOS mode 4 with `[n_mcga]` 1 and a ring claim; with the loop paused between frames, in a frame that scrolled and one that did not, the card's two banks are the ring's window at `[n_cgastart]` byte for byte AND the composed canvas row for row; the ring offset took several values; CRTC R12/R13 read 0; Esc restores mode 11h and frees the ring |
 | `video-mcga` (`tests/unit/t_buildmatrix.py`) | the host | `make VIDEO=mcga` still assembles |
 
 What none of them can say is whether a real IBM MCGA's analogue stage shows
@@ -223121,6 +223145,45 @@ a disk that will not read. An executable-resident bitmap says
 `1942  LOADING GRAPHICS` before the first disk read, including resume and
 scenery reloads. It does not depend on the graphics being loaded. A part
 that cannot be fetched returns to the launcher with an error.
+
+#### 101.1.1 1942 on an MCGA (D-1942, `apps/1942/`)
+
+An MCGA (§39.35) answers `FSXM_CGA320` - BIOS mode 4, the CGA's two banks at
+B800 - but has no 6845 start address and no 16KB wrap, so the CGA arm's
+scroll (`n_cgastart` moved by a pair of rows and the hardware showing the
+window) tore alternating scanlines on a real Model 30: the card's address
+arithmetic wraps at 32KB, not at each 8KB bank. `n_exclusive` sets
+`[n_mcga]` = 1 beside `[n_cga]` = 1 when the target's kind is `VID_MCGA`,
+and the CGA arm runs unchanged on top of a RAM RING:
+
+* **The ring** is a 16KB heap claim (`[n_ringseg]`, claimed right after the
+  mode set, freed by `n_dropgfx` on every way out, priced by `n_fsxroom` on
+  the desktop so a short heap says so in the window). `n_rectpass` - the
+  damage list's canvas-to-memory copy, which used to store straight to B800 -
+  writes it in place of the card, with `n_cgastart`'s arithmetic as before.
+* **A frame that scrolled** (`n_erase` moved `n_cgastart`, or `n_clear` reset
+  it; `[n_mscr]`) is PRESENTED by `n_mwindow`: the contiguous 8,000 bytes of
+  each bank from ring offset `n_cgastart` - two word copies a bank, split where
+  the 8KB ring wraps. **A frame that did not** repeats the same damage
+  rectangles with the ring offset base 0 straight to B800 (a rectangle's
+  logical position is its screen position).
+* The 6845 is never written on an MCGA: not by the scroll, `n_loading`'s
+  reset, or the end of `n_present`. B800 shows offset 0 always.
+* VGA (Mode X), a real CGA and a Hercules-hosted colour card run the bytes they
+  ran (`n_rbase` = `n_cgastart`, `n_rdst` = the card).
+
+**Cost, counted.** A scrolled frame writes 8,000 words to the card; at the
+CGA's measured ~60 clocks a VRAM word (excitebike/cga.inc's header) that is
+~480k clocks: ~60 ms on a Model 30's 8MHz 8086 (~100 ms on a 4.77MHz XT),
+so a game that scrolls every frame is bounded near 16 fps by the present and by
+18.2 Hz anyway. An unscrolled frame costs its rectangles twice (ring and card)
+- the old cost plus the ring's. Memory: +16KB heap claim on this machine alone
+(`NOT ENOUGH MEMORY` in the window when it does not fit). kern_mega: an MCGA is
+an 8086 and never runs it; every store goes through a claim selector in ES and
+none through CS.
+
+Not verified here (§47): a real MCGA's frame rate (86Box's Model 30 is not
+cycle-accurate). The row is `1942mcga` (§39.35.8).
 
 ### 101.2 Graphics files
 

@@ -159,17 +159,29 @@ n_exclusive:
 .mode:
     mov dl, [n_fskind]              ; the target's kind, banked by n_launch on
     mov byte [n_cga], 0             ; the desktop (SPEC.md 101.2.2)
+    mov byte [n_mcga], 0
     mov al, FSXM_MODEX
     cmp dl, VID_VGA
     je .set
     mov al, FSXM_CGA320
     mov byte [n_cga], 1
+    cmp dl, VID_MCGA
+    jne .set
+    mov byte [n_mcga], 1            ; MCGA: the CGA engine over a RAM ring (SPEC.md 101.1.1)
 .set:
     push ds
     pop es
     mov di, n_fsi
     call OSAPI_FSX_MODE
     jc n_failed
+    cmp byte [n_mcga], 0
+    je .noring
+    mov ax, 16 * 64                 ; no 6845 wrap and no start address: the ring the
+    mov bl, MEMP_CLAIM              ; engine writes is 16KB of RAM (n_fsxroom priced it)
+    call OSAPI_MEM_P
+    jc n_nomem
+    mov [n_ringseg], dx
+.noring:
     call n_palette
     call n_loading
     call n_audio_open
@@ -283,6 +295,9 @@ n_waitframe:
 n_failed:
     mov byte [n_error], 1
     jmp n_exit
+n_nomem:
+    mov byte [n_error], 3
+    jmp n_exit
 n_assetfailed:
     mov byte [n_error], 2
 n_exit:
@@ -390,6 +405,11 @@ VAR n_seed,2
 VAR n_error,1
 VAR n_infs,1
 VAR n_cga,1
+VAR n_mcga,1                         ; 1 = MCGA (n_cga is 1 too): B800 is presented from n_ringseg
+VAR n_mscr,1                         ; this frame scrolled (or is whole): present the ring's window
+VAR n_ringseg,2                      ; the MCGA's 16KB ring claim (101.1.1)
+VAR n_rbase,2                        ; n_rectpass: the ring offset base and the segment it writes
+VAR n_rdst,2
 VAR n_fskind,1                       ; the full-screen target's kind (n_launch)
 VAR n_fsdisp,1                       ; ...and its display, FSX_RUN's CH
 VAR n_profile,1

@@ -1967,6 +1967,15 @@ FAST = [
         "four profiles, minimum128px content, fullscreen, readonly writer and cold-reboot progress",
         needs=("marty", "nasm", "cc"), timeout=700,
         wants=("build/boratype360.img",)),
+    Row("boratypemcga", "soak", py("tests/boratype_target.py", "--scenario", "adapters", "--adapter", "mcga",
+        "--evidence", "build/boratype-final/mcga"), 45.0,
+        "D-bt (SPEC.md 39.35.7): BoraType on an MCGA - a private VIDEO=mcga kernel on MartyPC's VGA (mode 11h, "
+        "kind 5, 640x480 1bpp). The rich Sound and Display page's SELECTED radio (Windowed / Full screen, the "
+        "Roast options) is the solid black 1bpp face: its label must be white on it. Reads the hit rect from "
+        "the production face cache and counts lit pixels in the button on the glass (>= 20; the defect is 0, "
+        "black on black). Hercules and CGA windows are the compact page and have no radio, which the probe "
+        "says. Goes red when the label is drawn black (seen)",
+        needs=("marty", "nasm", "cc")),
     Row("boratypecgacolor", "soak", py("tests/boratype_target.py", "--scenario", "adapters", "--adapter", "cga",
         "--evidence", "build/boratype-final/cgacolor"), 21.1,
         "SPEC.md 134: actual CGA640mono to320four-color FSX, strict full lesson, "
@@ -6627,6 +6636,18 @@ SOAK = [
         "A real Model 25/30 (vm/ps2-m30) is NOT run; see 39.35.4 for what is unverified",
         needs=("qemu", "nasm"), timeout=600,
         wants=("build/excitebike360.img",)),
+    Row("1942mcga", "soak", py("tests/n1942_mcga.py"), 110.0,
+        "1942 on an MCGA (SPEC.md 101.1.1): a private VIDEO=mcga kernel makes OSAPI_FSX_CAPS "
+        "answer VID_MCGA on QEMU's VGA. The CGA arm scrolled by moving the 6845 start "
+        "address, which an MCGA does not have (alternating-row tearing on a Model 30); now "
+        "the engine writes a 16KB RAM ring and n_present presents it to B800. Asserts the "
+        "bracket takes the MCGA arm in BIOS mode 4 with a ring claim, and - in frames that "
+        "scrolled and frames that did not - the card's two banks are the ring's window at "
+        "n_cgastart byte for byte and are tests/n1942.py's reference renderer's picture, that "
+        "CRTC R12/R13 were never written, and that Esc restores mode 11h and frees the ring. "
+        "A real Model 30 (vm/ps2-m30) is NOT run by it",
+        needs=("qemu", "nasm"), timeout=400,
+        wants=("build/1942-360.img", "build/1942.SFX")),
     Row("excitebikeperf", "soak", py("tests/excitebike_perf.py", "--scroll", "--governor"), 80.0,
         "EXCITEBIKE wave 2 frame rate on MartyPC's 4.77 MHz XT (SPEC.md 102.6, "
         "PERFORMANCE.md Set 148): a scripted 3.4 px/step scroll under one bike, "

@@ -188,6 +188,11 @@ n_fsxroom:
     xchg ax,si
     inc ax
     loop .bank
+    cmp byte [n_fskind],VID_MCGA   ; ...and the MCGA's 16KB ring (101.1.1)
+    jne .nothing
+    add bp,16*64                   ; (paragraphs)
+    jc .out
+.nothing:
     mov bl,MEMP_AVAIL              ; AX = paragraphs (BX and CX are spent:
     call OSAPI_MEM_P               ; MEMP_AVAIL answers in both)
     cmp ax,bp
@@ -206,6 +211,14 @@ n_dropgfx:
     xor ax,ax
     mov [n_graphics],ax
     mov [n_graphics2],ax
+    push dx                        ; the MCGA's ring (SPEC.md 101.1.1)
+    mov dx,[n_ringseg]
+    or dx,dx
+    jz .noring
+    call OSAPI_MEM_FREE
+    mov word [n_ringseg],0
+.noring:
+    pop dx
     pop ax
     ret
 %if !N_ROM
@@ -688,6 +701,7 @@ n_clear:
     call n_pushall
     mov byte [n_damagevalid],0
     mov word [n_cgastart],0
+    mov byte [n_mscr],1
     mov word [n_counts],0
     mov word [n_counts+2],0
     mov word [n_oldcount],0
@@ -781,6 +795,7 @@ n_erase:
     sub word [n_cgastart],80
     and word [n_cgastart],1fffh
     mov word [n_shift],160
+    mov byte [n_mscr],1             ; (an MCGA presents the ring's window, n_mwindow)
 .list:
     call n_list
     mov si,bx
@@ -871,12 +886,67 @@ n_present:
     jne .ready
     call n_damagebuild
 .ready:
+    mov ax,[n_cgastart]             ; pass 1: the ring, which is the card's own
+    mov [n_rbase],ax                ; memory on every adapter but an MCGA
+    mov ax,[n_fsi+FSI_SEG]
+    cmp byte [n_mcga],0
+    je .p1
+    mov ax,[n_ringseg]
+.p1:
+    mov [n_rdst],ax
+    call n_rectpass
+    cmp byte [n_mcga],0
+    je .compact
+    ; MCGA (SPEC.md 101.1.1): B800 shows offset 0 always, so the frame is PRESENTED
+    cmp byte [n_mscr],0
+    jne .win
+    mov word [n_rbase],0            ; no scroll: the same rectangles again, at their screen place
+    mov ax,[n_fsi+FSI_SEG]
+    mov [n_rdst],ax
+    call n_rectpass
+    jmp short .compact
+.win:
+    mov byte [n_mscr],0
+    call n_mwindow
+.compact:
+    ; The CGA address is in words and wraps separately in each 8KB bank.
+    cmp byte [n_mcga],0
+    jne .nocrtc                     ; (an MCGA has no start address: n_mwindow presented it)
+    mov bx,[n_cgastart]
+    shr bx,1
+    mov dx,3d4h
+    mov al,0ch
+    mov ah,bh
+    out dx,ax
+    inc al
+    mov ah,bl
+    out dx,ax
+.nocrtc:
+    push ds
+    pop es
+    mov si,n_rects
+    add si,[n_oldcount]
+    mov di,n_rects
+    mov cx,[n_counts]
+    sub cx,[n_oldcount]
+    mov [n_counts],cx
+    shr cx,1
+    rep movsw
+    mov word [n_oldcount],0
+.done:
+    mov byte [n_rendered],0
+.out:
+    RESTORE
+    ret
+
+; A pass over the damage list: canvas -> RAM [n_rdst]:offset, the ring offset base [n_rbase].
+n_rectpass:
     push ds
     mov bp,[n_damagecount]
     mov bx,n_rects+N_LIST_BYTES
 .rect:
     or bp,bp
-    jz .compact
+    jz .end
     push bp
     push bx
     mov ax,[bx]
@@ -900,14 +970,14 @@ n_present:
     add di,dx
     mov ax,di
     and ax,2000h
-    add di,[n_cgastart]
+    add di,[n_rbase]
     and di,1fffh
     or di,ax
     mov si,[bx]
     add si,N_CBUF
     mov bp,[bx+4]
     mov bx,[bx+2]
-    mov es,[n_fsi+FSI_SEG]
+    mov es,[n_rdst]
     mov ds,[n_canvas]
 .row:
     push di
@@ -951,33 +1021,40 @@ n_present:
     add bx,6
     sub bp,6
     jmp .rect
-.compact:
+.end:
     pop ds
-    ; The CGA address is in words and wraps separately in each 8KB bank.
-    mov bx,[n_cgastart]
-    shr bx,1
-    mov dx,3d4h
-    mov al,0ch
-    mov ah,bh
-    out dx,ax
-    inc al
-    mov ah,bl
-    out dx,ax
+    ret
+
+; MCGA: the contiguous 8,000 bytes of each 8KB bank of the ring that start at [n_cgastart] ->
+; B800, split where the ring wraps. DS = the package; clobbers AX-DX, SI, DI, ES.
+n_mwindow:
+    mov es,[n_fsi+FSI_SEG]
+    xor dx,dx                       ; the bank's base
+.bank:
+    mov si,[n_cgastart]
+    mov cx,2000h
+    sub cx,si                       ; the bytes before the wrap
+    add si,dx
+    mov di,dx
+    cmp cx,8000
+    jb .wrap
+    mov cx,8000
+.wrap:
+    mov bx,8000
+    sub bx,cx                       ; the bytes after it
+    shr cx,1
     push ds
-    pop es
-    mov si,n_rects
-    add si,[n_oldcount]
-    mov di,n_rects
-    mov cx,[n_counts]
-    sub cx,[n_oldcount]
-    mov [n_counts],cx
+    mov ds,[n_ringseg]
+    cld
+    rep movsw
+    mov si,dx
+    mov cx,bx
     shr cx,1
     rep movsw
-    mov word [n_oldcount],0
-.done:
-    mov byte [n_rendered],0
-.out:
-    RESTORE
+    pop ds
+    add dx,2000h
+    cmp dx,4000h
+    jb .bank
     ret
 
 ; Paint the HUD in the cache only when it changes. Clear the exact native band.

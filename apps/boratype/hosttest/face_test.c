@@ -75,7 +75,8 @@ void bt_scene_copy(unsigned seg,int card,int src,int dst,int stride,int plane,in
 }
 void bx_setart2(unsigned a){last_art2=a;}
 void gk_init(int a){(void)a;}void gk_theme(const unsigned char *a){(void)a;}
-int gk_text(int x,int y,int w,const char *s,int c,int f,int fl){if(!strcmp(s,tf_soundstatus()))status_seen++;if(strstr(s,"Your fingers"))reaction_seen++;if(!strcmp(s,"ACCURACY"))accuracy_y=y;if((!strcmp(s,"-")&&y==accuracy_y)||strstr(s,"Accuracy -"))accuracy_dash++;for(int a=0;a<7;a++)if(strstr(s,tf_achnames[a]))achievement_seen|=1u<<a;(void)x;(void)y;(void)w;(void)c;(void)fl;return bx_twidth(s,f);}
+int radio_ink[5]={-1,-1,-1,-1,-1};
+int gk_text(int x,int y,int w,const char *s,int c,int f,int fl){if(!strcmp(s,"Windowed"))radio_ink[0]=c;if(!strcmp(s,"Full screen"))radio_ink[1]=c;if(!strcmp(s,"Gentle"))radio_ink[2]=c;if(!strcmp(s,"Classic"))radio_ink[3]=c;if(!strcmp(s,"Extra"))radio_ink[4]=c;if(!strcmp(s,tf_soundstatus()))status_seen++;if(strstr(s,"Your fingers"))reaction_seen++;if(!strcmp(s,"ACCURACY"))accuracy_y=y;if((!strcmp(s,"-")&&y==accuracy_y)||strstr(s,"Accuracy -"))accuracy_dash++;for(int a=0;a<7;a++)if(strstr(s,tf_achnames[a]))achievement_seen|=1u<<a;(void)x;(void)y;(void)w;(void)c;(void)fl;return bx_twidth(s,f);}
 int gk_textbox(int x,int y,int w,int h,const char *s,int c,int f,int fl){
  if(bt_screen==BT_S_PLAY&&(!strcmp(s,"F")||!strcmp(s,"J"))){
   tf_keyrect(!strcmp(s,"F")?29:32);assert(x*2+w==tf_kx*2+tf_kww);assert(fl&GK_CENTRE);
