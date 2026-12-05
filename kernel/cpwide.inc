@@ -969,18 +969,19 @@ cpw_hdr:
 ; (SPEC.md 135.9, 135.11).
 ; -----------------------------------------------------------------------------
 cpw_page:
+    mov al, [cp_sel]            ; AL = the page (no paint's input)
 %ifdef WAL_PAGE
-    cmp byte [cp_sel], CP_IWAL  ; the Wallpaper page (136.7); any other page
+    cmp al, CP_IWAL             ; the Wallpaper page (136.7); any other page
     je cpw_wal_paint            ; gives its claim back
-    call cpl_free
+    call cpl_free               ; (AL kept)
 %endif
-    cmp byte [cp_sel], CP_IVID  ; the Display page draws itself (135.9)...
+    cmp al, CP_IVID             ; the Display page draws itself (135.9)...
     je .vid
     mov byte [es:CPV_LIVE], 0   ; ...and builds itself afresh after another
     call cpw_dwant              ; CF = 0: the Drivers list - its own page,
     jnc cpd_paint               ; which asks CPW_D_ON whether this is a fresh
     mov byte [es:CPW_D_ON], 0   ; entry (135.5.1): any other page clears it
-    cmp byte [cp_sel], CP_ITHM
+    cmp al, CP_ITHM
     je cpw_thm_paint            ; the Theme page is drawn natively (135.11)
     mov bx, [es:CPW_W_WIN]
     mov ah, CPG_HPAINT          ; the page FIRST: CF = 1 says it was a WIDE
@@ -1355,11 +1356,12 @@ cpw_key:
 ; or a driver page's DSV_CPTICK (SPEC.md 31.9.4) - CTRL.DRV's cp_tick_x asks
 ; that page again, hosted or wide alike
 cpw_tick:
-    cmp byte [cp_sel], CP_IVID  ; a Test... counting down (SPEC.md 135.9.4)
+    mov al, [cp_sel]            ; (AL: no tick's input)
+    cmp al, CP_IVID             ; a Test... counting down (SPEC.md 135.9.4)
     je cpv_tick
-    cmp byte [cp_sel], CP_ITIME
+    cmp al, CP_ITIME
     je .host
-    cmp byte [cp_sel], CP_ITEMS ; a driver's page (31.9.4)
+    cmp al, CP_ITEMS            ; a driver's page (31.9.4)
     jb .r
 .host:
     call cpw_org                ; (the last window event's window)
@@ -1423,22 +1425,19 @@ cpw_dwant:
 ; cpw_cat - a drv_tab row's record in CPWIDE.DAT's catalog, by its FILE name
 ; in:  AL = the row. out: CF = 0 and ES:DI = the record; CF = 1 none (DI
 ;      spent). Every other register kept
+; The records are fixed (CWD_CAT_SZ) and a 0 byte follows the last, where the
+; next FILE would start (135.7): no count to load.
 ; -----------------------------------------------------------------------------
 cpw_cat:
     push ax
     push bx
-    push cx
     push si
-    cbw                         ; (a drv_tab row: under 128)
-    mov bx, ax
-    mov cl, 4
-    shl bx, cl
-    mov si, [bx + drv_tab + DRVR_FILE]  ; DS:SI = its name
+    call cpd_rowp               ; BX = the row
+    mov si, [bx + DRVR_FILE]    ; DS:SI = its name
     mov di, CPW_WSZ + CWD_OFFCAT        ; (a constant: cpwfmt.inc's)
-    mov cl, [es:CPW_WSZ + CWD_H_NCAT]
-    xor ch, ch
-    jcxz .no
 .r:
+    cmp byte [es:di + CWD_C_FILE], 1    ; the 0 after the last record:
+    jb .out                     ; CF = 1, none
     xor bx, bx
 .c:
     mov al, [si + bx]
@@ -1452,12 +1451,9 @@ cpw_cat:
     jmp short .out              ; ...and from the `cmp`)
 .n:
     add di, CWD_CAT_SZ
-    loop .r
-.no:
-    stc
+    jmp short .r
 .out:
     pop si
-    pop cx
     pop bx
     pop ax
     ret

@@ -305,3 +305,15 @@ blocky headers. That is the owner's choice to make, not a size pass's. One rule 
 the pixels are the specification. Every pass was checked by a QEMU tour
 of every page against a build of its base, and only the clock and the
 free-memory figure were allowed to differ.
+
+**A further cut, the same day (kern_mega size pass 3).** A parallel size
+pass had reached many of the same savings independently, and was merged on
+top of this round, which kept every feature and speed path above. Two of its
+items still applied. The first is in `CPWIDE.DAT`: the 16-byte header (the
+module read only its catalog count) and the catalog's 44-byte records, which
+became 16 bytes each with the long name moved beside the description lines.
+The second is a few dispatch and copy loops. The key-colour icons and the
+planar path are unchanged. On kern_big the image went from 29,160 to 28,900
+bytes and the file on the disk from 19,154 to 19,069. Of the 260 bytes, the
+data accounts for 232 and the code for 28. `docs/plans/completed/msp3/modcpw.md`
+has the account.

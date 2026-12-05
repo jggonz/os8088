@@ -263120,34 +263120,25 @@ image (§2.8.3) is its file's own. `CPW_WSZ` is its first byte, ES-relative,
 and every offset the format holds is from there. Little-endian:
 
 ```
-+0   db 'CW'          magic
-+2   db 3             version (3: no masks, a key colour an icon)
-+3   db n16           16x16 icons (slots)
-+4   db n32           32x32 icons
-+5   db ncat          catalog entries (§135.7)
-+6   dw off16         offset of the 16x16 block
-+8   dw off32         offset of the 32x32 block
-+10  dw offcat        offset of the catalog
-+12  dw size          the file's length
-+14  dw offstr        offset of the description string block (§135.7)
-+16  db keys[n16+n32] each icon's KEY, the 16x16 slots' then the 32x32s'
++0   db keys[n16+n32] each icon's KEY, the 16x16 slots' then the 32x32s'
 16x16 icon, 128 bytes: 4bpp (stride 8, high nibble leftmost, §5.4),
          every nibble the pixel XOR the icon's key; no mask
 32x32 icon, 512 bytes: the same, stride 16
 ```
 
-**Exact layout.** The header is 16 bytes (`CWD_HDR`); then, back to back, the
-39 keys at `CWD_OFFKEY` (= 16), the 14 32×32 icons at `off32` (= 55; 7,168
-bytes), the 25 16×16 slots at `off16` (= 7,223; 3,200 bytes) - the large
-block first, because the module's file packs 107 bytes smaller that way than
-small-first (size pass) - the catalog at `offcat` (= 10,423; `ncat` × 44
-bytes)
-and the description strings at `offstr` (NUL-terminated, in catalog order, line
-1 before line 2). Every offset in the file is from the file's start, and the
-block offsets are fixed by the counts: `kernel/cpwfmt.inc` carries them
-as `CWD_OFFKEY`, `CWD_OFF16`, `CWD_OFF32` and `CWD_OFFCAT`, the module reads
-the blocks at those constants (never through the header, which has no key
-field), and `cpwdat.py` refuses a file whose header disagrees.
+**Exact layout.** There is no header (kern_mega size pass 3: the module
+read every block at a constant and the header only at `ncat`, so its 16
+bytes bought nothing). Back to back: the 39 keys at `CWD_OFFKEY` (= 0), the
+14 32×32 icons at `CWD_OFF32` (= 39; 7,168 bytes), the 25 16×16 slots at
+`CWD_OFF16` (= 7,207; 3,200 bytes) - the large block first, because the
+module's file packs 107 bytes smaller that way than small-first (size pass)
+- the catalog at `CWD_OFFCAT` (= 10,407; 16 bytes a record and a 0 byte
+after the last, §135.7) and the strings after it (NUL-terminated, in catalog
+order, each record's long name, line 1 and line 2). Every offset in the file
+is from the file's start, and the block offsets are fixed by the counts:
+`kernel/cpwfmt.inc` carries them and the module reads the blocks at those
+constants; `cpwdat.py` refuses to write a file whose blocks do not fall
+there.
 
 **No masks: a key colour an icon (the CPWIDE size pass, version 3).** An icon's
 KEY is the lowest colour none of its opaque pixels uses - every icon leaves at
@@ -263192,7 +263183,7 @@ transparent pixel and anything else is a build error (`tools/cpwdat.py` names th
 16, icons 12,800, catalog 832, strings 994 - 5,290 bytes packed (LZ4) when it
 was a file of its own. **Driver size pass 2: 13,422 bytes** - icons 11,840
 (the six duplicate 16×16 cells stored once, -960), catalog 572 (the records'
-20 reserved bytes gone, -260). Each new driver adds 44 bytes and its
+20 reserved bytes gone, -260). Each new driver adds a catalog record (44 bytes then, 16 since kern_mega size pass 3) and its
 description strings; the image's bound is `MOD_MAX_KB` (`kernel/mod.inc`), which
 `kernel.asm` checks at assembly.
 **With the joystick (§137, 2026-11-30, 15 catalog entries with §138's Zip
@@ -263206,6 +263197,10 @@ from 32,178 bytes to 29,144 and its file from 19,622 to 19,037 (measured one
 at a time: the masks -246, the large block first -107, the three marks about
 230); the key choice is the lowest free colour,
 which a greedy search for the best-packing key per icon beat by 14 bytes.
+**kern_mega size pass 3 (2026-12-05): 11,979 bytes** - keys 39, icons
+10,368, catalog 241 (15 records of 16 bytes and the 0 after them), strings
+1,331 (the long names moved in beside the lines): the header and the
+catalog's 26-byte name fields gone, -232.
 
 **One file, one read (the owner, driver size pass 2).** *"We have a policy
 against required sidecars, so if that is true then as part of this work
@@ -263268,8 +263263,9 @@ to them.
 `drv_tab` (§51) knows a driver's file, title, class and memory figure and
 nothing a user would call a description. A library that grows by dozens
 cannot put that in resident tables, so it lives in `drivers/catalog.toml`,
-one table per driver FILE, compiled into `CPWIDE.DAT`'s catalog: 44-byte
-fixed records -
+one table per driver FILE, compiled into `CPWIDE.DAT`'s catalog: 16-byte
+fixed records from `CWD_OFFCAT`, and a 0 byte where the next one's file
+would start -
 
 ```
 +0   db file[12]      8.3 name, NUL-padded - the key, matched against
@@ -263277,13 +263273,15 @@ fixed records -
 +12  db cat           CWC_*: 0 unknown, 1 display, 2 sound, 3 storage,
                       4 network, 5 input, 6 memory, 7 system
 +13  db icon          16x16 slot (a CWI16_*)
-+14  db long[26]      long name, NUL-terminated (<= 25 chars)
-+40  dw d1            offset (from the file's start) of description line 1
-+42  dw d2            ...of line 2, or 0
++14  dw text          offset (from the file's start) of its strings
 ```
 
-and the description lines themselves - NUL-terminated, at most 46
-characters each - in the string block at `offstr`. The constants are
+and the strings themselves after the catalog, three a record and each
+NUL-terminated: the long name (at most 25 characters), description line 1
+and line 2 (at most 46 each; an empty line 2 is none). The records stay
+fixed so `cpw_cat` steps over a mismatch with one add (it runs once a
+`drv_tab` row on every table build); the strings are read only for the row
+being drawn, by skipping NULs. The constants are
 `kernel/cpwfmt.inc`, which the module assembles with and `tools/cpwdat.py`
 checks against. A `drv_tab` row with
 no catalog entry is shown with the Unknown icon, its `drv_tab` title and no
