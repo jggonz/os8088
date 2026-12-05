@@ -1899,7 +1899,7 @@ ext_bcut:
                                 ; still correct and is what happens
     push cx
     mov cx, di                  ; --- the left half, on display 0
-    mov byte [gfx_blit_fd], 1
+    inc byte [gfx_blit_fd]      ; (0 -> 1: 0 on entry, see .cutd1)
     EXK gfx_blit4               ; ...which gives back EVERY register, DI and AX
     pop cx                      ; included - so the cut needs no banked state:
     sub cx, di                  ; --- the right half, on display 1, starts at
@@ -1907,7 +1907,7 @@ ext_bcut:
     shr di, 1                   ; n/2 BYTES along (size pass 9: this banked n
                                 ; and the seam in two words it never needed)
     add si, di
-    jmp short .cutd1            ; ...which is the second half's whole story
+    jmp short .cutd0            ; ...which is the second half's whole story
 
     ; --- BELOW: the seam is a ROW, and a row carries no parity at all ------
     ; The source advance is a whole number of STRIDES, so there is no even-cut
@@ -1923,7 +1923,7 @@ ext_bcut:
     jge .cutd0
     push dx
     mov dx, di                  ; --- the top half, on display 0
-    mov byte [gfx_blit_fd], 1
+    inc byte [gfx_blit_fd]      ; (0 -> 1)
     EXK gfx_blit4               ; (every register back, as above)
     pop dx
     sub dx, di                  ; --- and the bottom half, on display 1, at
@@ -1935,13 +1935,17 @@ ext_bcut:
     add si, ax
     pop dx
     pop ax
-    jmp short .cutd1
-.cutd0:
-    mov byte [gfx_blit_fd], 1   ; one pass, on display 0: it does not reach the
-    jmp short .cut1             ; seam and is in the dead zone in the other axis
+    jmp short .cutd0
+    ; [gfx_blit_fd] is 0 on entry (gfx_blit4's .cut is past its own `jne
+    ; .hkforce`) and gfx_blit4 writes it nowhere, so the display is COUNTED
+    ; up rather than stored (size pass vsp1): .cutd1 from 0 is 2, .cutd0 from
+    ; 0 is 1, and a two-pass case's second half, at 1 already, takes .cutd0's
+    ; one step to 2
 .cutd1:
-    mov byte [gfx_blit_fd], 2   ; ...or on display 1, for the same reason
-.cut1:                          ; ...and the two-pass cases arrive at .cutd1
+    inc byte [gfx_blit_fd]      ; one pass on display 1: it does not reach
+.cutd0:                         ; the seam and is in the dead zone in the
+    inc byte [gfx_blit_fd]      ; other axis - or on display 0, the same
+                                ; ...and the two-pass cases arrive at .cutd0
     EXK gfx_blit4               ; for their SECOND half, which is the same
     mov byte [gfx_blit_fd], 0   ; three instructions with the same display
     clc                         ; done: the caller's `jmp .pops` (CF = 0)
