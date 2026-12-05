@@ -244794,6 +244794,7 @@ the mode is chosen), runs after the VBE version check and leaves ONE byte,
 `vx_chip`. The proof is the chip's own ID, never the VBE OEM string (which a
 board maker writes as it likes and which is not read):
 
+- **Tseng ET4000/W32** (`vx_chip` = 4) and **ATI Mach64GX** (`vx_chip` = 5) are identified by their own registers after the Cirrus, Trident and S3 probes have said no: the ET4000's 3CDh takes every value written (`55h`, `AAh`) and 3CBh keeps bits 0 and 4 (`11h`, `00h`), each put back as found - no other VGA the driver knows has such a register at those ports; the Mach64's CONFIG_CHIP_ID (I/O select 1Bh at the 2ECh base, port `6EECh`) reads `D7h` in its low byte on the GX.
 - **Cirrus Logic GD542x/543x** (`vx_chip` = 1): write `12h` to sequencer
   register 6 and read `12h` back (the unlock, which no other VGA keeps), then
   read CRTC register 27h - the port is 3D4h or 3B4h by the Miscellaneous
@@ -244817,9 +244818,9 @@ formula costs speed and never a picture. **Verified** = `tests/megabank.py
 | S3 86C928 / 801 / 805 (3) | `s3_86c928_isa`, `s3_86c801_isa`, `s3_86c805_isa` | 1.2 | 1024x768x16 (+8bpp) | CRTC 35h bits 3..0 and 51h bits 3..2 (window bits 5..4), behind the 38h/39h unlock written every time (the BIOS's 4F05h locks again) | yes (928; 801 and 805 attach and pass the self-check) |
 | S3 86C911 / 924 | `s3_86c911_isa`, `s3_86c924_isa` | **1.0** | none (VESA.DRV needs 1.2) | - | not served |
 | Tseng ET4000AX (every BIOS 86Box has) | `et4000ax` | **none** (`4F00h` unanswered: a TSR on real cards) | none | - | not served |
-| Tseng ET4000/W32, W32i | `et4000w32`, `et4000w32i`, `_vlb` | 1.2 | **none: window A is write-only** (A attr 05, B read-only, both at A000h) | (3CDh/3CBh) | not served: VESA.DRV reads through A (§120.2.2) |
+| Tseng ET4000/W32, W32i (4) | `et4000w32`, `et4000w32i` (and the `_vlb` boards, below) | 1.2, **split pair**: A attr 05 (write), B attr 03 (read), both A000h | **served since `splitwin`** (§120.11.1): 640x400..1024x768x8 and 640x480/800x600 at 15/16bpp (the 86Box default 1MB card offers ten modes) | 3CDh = write bank (low nibble) \| read bank (high nibble) << 4, 3CBh bits 0 and 4 = bit 4 of each; the BIOS's `4F05h` BL=0 sets the write half, BL=1 the read half | yes: `megabank-w32` (green, RED both ways), `vesasplit` (real mode) |
 | ATI 28800 (all), 18800, Mach8, Mach32 | `ati28800*`, `ati18800*`, `mach8_vga_isa`, `mach32_*` | **none** | none | - | not served |
-| ATI Mach64GX | `mach64gx_isa`, `_vlb` | 1.2 | **none: A write-only, B read-only at A000h** | (1CEh index B2h) | not served |
+| ATI Mach64GX (5) | `mach64gx_isa` (and `_vlb`, below) | 1.2, **split pair** as above | **served since `splitwin`**: 640x480 at 8bpp and 15/16bpp (86Box's card offers no mode above 640x480 in its BIOS tables) | MEM_VGA_WP_SEL and MEM_VGA_RP_SEL, I/O 56ECh/56EEh (write halves) and 5AECh/5AEEh (read halves): a 64KB window W is the 32KB pages 2W and 2W+1 in each | yes: `megabank-mach64` (green, RED both ways), `vesasplit` |
 | Oak OTI-037/067/077, Paradise PVGA1A/WD90C11, Headland HT216/V7 | | none | none | - | not served |
 | Paradise WD90C30/31 | `wd90c30`, `wd90c31` | **1.1** | none | - | not served |
 
@@ -244845,6 +244846,46 @@ display is still VGA 12h and neither the BIOS call nor the register writes may
 touch the chip - the arming leaves `vx_dispi` 0 and the first `VX_SETMODE`
 proves it. `tests/megabank.py --attach` is that case (red with the check back
 at the arming: the glass freezes).
+
+**The split-window families (`splitwin`, §120.11.1).** On a card whose window A
+is write-only and window B read-only at one segment the driver sets BOTH
+windows on every switch (`vx_split`), so a reflected switch is TWO `4F05h`
+round trips - 355 us on a 386DX-25 (W32, 86Box) against 187 us for one
+window - and both families have a register that holds both halves, so one
+register write does both:
+
+- **ET4000/W32** (`vx_etw`/`vx_etr`): `3CDh` takes the write bank in its low
+  nibble and the read bank in its high one, `3CBh` bit 0 and bit 4 are bit 4
+  of each (64KB banks, up to 32). The driver writes the window's low nibble
+  into BOTH halves of `3CDh` and, read-modify-write so the register's other
+  bits stay, bit 4 into both bits of `3CBh`. The reader answers `3CDh` in AL
+  and `3CBh & 11h` in AH.
+- **Mach64GX** (`vx_m64w`/`vx_m64r`): in its VGA-compatible banked mode the
+  BIOS writes MEM_VGA_WP_SEL (I/O `56ECh`, `56EEh`: the two 32KB halves of the
+  write window) and MEM_VGA_RP_SEL (`5AECh`, `5AEEh`: the read window's), each
+  an 8-bit count of 32KB pages: a 64KB window W is the pages 2W and 2W+1 in
+  both. The driver writes those four bytes (four `out`s). The reader answers
+  the weighted sum `WP0 + 3*WP1` in AL and `RP0 + 3*RP1` in AH, so a swapped
+  or a stale half shows in the proof.
+- **Both prerequisites are checked, not assumed**: `vx_w64p` (the prepare
+  routine of both) refuses the chip unless the mode's granularity is 64KB
+  (`vx_wsh` = 0; every mode of both cards is), and `vx_bkchk` proves the
+  register against the BIOS's PAIR (`vx_bkbios` makes the second call when
+  `vx_split`): BIOS at window 0, driver writes W, BIOS at 0 again, BIOS at W -
+  the same proof as every other family, three windows, so the high half the
+  BIOS sets with `BL=1` must land on the very value the driver writes. A
+  chip that proves nothing keeps the reflected pair, which is correct and
+  slow. `vx_chtab` has two more rows and `vx_ident` two more probes; the
+  arm's stack region `VX_STK` grew 124 -> 230 bytes for them.
+- **No second selector**: the read half is the same aperture, so the one
+  selector `VXV_PM` hands over reads and writes.
+
+The dumps that fixed these registers were taken from the BIOS's own `4F05h`
+on 86Box (a boot sector that sets the mode, calls `4F05h` with `BL` 0 and 1
+and reads the ports back): ET4000/W32 `A=5` gives `3CDh` = 05h, `B=3` 35h,
+`B=9` 99h, `A=12h` `3CDh` = 92h and `3CBh` = 01h, `B=12h` 22h and 11h. 86Box
+is the model's truth, as for every row of this table; neither card has been
+run on hardware.
 
 **The register, and the proof that it is the BIOS's.** The window is graphics
 controller register `09h` (offset 0), a byte, in 4KB units, or 16KB units when
@@ -244886,8 +244927,8 @@ bytes, 4,321 packed, still 16 units of 512. The attach probe therefore never
 runs on `kern_big`. `VESA.DRV`'s sizes are in
 `docs/reports/VESA-MEGA-BANK-DIRECT-2026-12-05.md`; no resident kernel byte on
 any kernel, and `MEGA_RESIDENT` is unchanged.
-**Testing:** `tests/megabank.py` (86Box, kern_mega): `megabank`, `megabank8` (Cirrus), `megabank-trident`, `-tvga9000`, `-tgui`, `-s3` and `megabank-attach`; the seven
-`mega-vesa*` rows prove the `dispi` arm was not disturbed. **Cost:** the arm's image is 8,711 bytes (4,821 packed; the shipped driver stays 7,689 / 4,104), which is 18 loader units of 512 where the Cirrus alone was 16 - it lives above 1MB (§120.17); `MEGA_RESIDENT` is unchanged at 61,952.
+**Testing:** `tests/megabank.py` (86Box, kern_mega): `megabank`, `megabank8` (Cirrus), `megabank-trident`, `-tvga9000`, `-tgui`, `-s3`, `megabank-w32`, `megabank-mach64` (the split-window families, `splitwin`) and `megabank-attach`; the seven
+`mega-vesa*` rows prove the `dispi` arm was not disturbed. **Split-window cost (`splitwin`, 86Box times, 386DX-25 / VESABENCH `SAME`, `ACROSS`; a switch = (ACROSS - SAME) / 2):** kern_mega reflected pair 355 us (W32) and 342 us (Mach64) -> direct 7.1 and 6.6 us; kern_big real mode, the pair 43.8 us (W32) and 31.0 us (Mach64) against 23.2 and 16.8 us for one call (the second `4F05h` costs 20.6 and 14.2 us a switch; ~0.1% of a fill). The arm's image grew 8,823 -> 9,096 bytes (5,074 packed), still 18 loader units of 512; the shipped driver 8,041 -> 8,062 (4,104 -> 4,148 packed). **Earlier cost:** the arm's image was 8,711 bytes (4,821 packed; the shipped driver stays 7,689 / 4,104), which is 18 loader units of 512 where the Cirrus alone was 16 - it lives above 1MB (§120.17); `MEGA_RESIDENT` is unchanged at 61,952.
 
 ### 120.13 Hibernate and the DOS handoff — the image carries the VESA desktop
 
