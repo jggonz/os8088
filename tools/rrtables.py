@@ -588,6 +588,14 @@ def emit(d):
     L += _rows("rr_dust_layk", "dw", DUST_LAYK)
     with open(os.path.join(d, "rrtables.inc"), "w") as f:
         f.write("\n".join(L) + "\n")
+    # R3D's 1bpp and 2bpp raster cores are TWO rows, row & 1 (rr3d.asm, THE
+    # RASTER CORES): a pattern that does not repeat every two rows would
+    # draw rows 2 and 3 with rows 0 and 1's bytes, so it is refused here
+    for name, pats in (("INK_HERC", INK_HERC), ("INK_CGA", INK_CGA)):
+        bad = [i for i, p in enumerate(pats) if p[0] != p[2] or p[1] != p[3]]
+        if bad:
+            raise SystemExit("rrtables: %s ink(s) %s repeat every four rows, "
+                             "not two - R3D's cores have two phases" % (name, bad))
     # R3D's inks, by format: R3D is built once a format (REGULUS-SPEC 11.5)
     # and defines RRINK_FMT to its RRF_* (bit 0 1bpp, bit 1 2bpp, bit 2
     # planar), so each build carries its own tables alone

@@ -42,7 +42,7 @@ r3_pgeom:
     mov ax, r3_lwalkv
 .t:
     mov di, r3_cvtt                 ; (the cores and the patchers lie together)
-    mov cx, 10
+    mov cx, 6
     rep movsw
     mov [..@r3_cp8 - 2], ax
     mov ax, [r3_w]                  ; the planar cores' view width and stride

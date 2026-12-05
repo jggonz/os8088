@@ -485,11 +485,9 @@ r3_setgeom:
     mov ax, [r3_w]
     mov [r3c_clip.w0 - 2], ax
     mov [r3c_clip.w1 - 2], ax
-    mov [r3c_clip.w2 - 2], ax
-    mov [r3c_clip.w3 - 2], ax
     mov al, [r3_stride]
  %assign ph 0
- %rep 4
+ %rep 2
     mov [r3c_clip.sb %+ ph + 2], al
     mov [r3c_free.sb %+ ph + 2], al
   %assign ph ph + 1
@@ -1160,7 +1158,7 @@ r3_drawobj:
     mov [r3_vb], ax
     mov al, [bx + O_NC]             ; the core: 0 clamps x, 1 does not
     mov [r3_core], al
-    mov ah, 8
+    mov ah, 4                       ; (two phases a core)
     mul ah
     add ax, R3_CVT                  ; (the format's)
     mov [r3_cvtp], ax
@@ -1442,10 +1440,22 @@ r3p_seg:                            ; AX = y
     mov di, cx
     shl di, 1
     mov di, [r3_rowtab + di]
+%if R3_P16
     mov [r3_bend], di
+%else
+    cmp byte [r3_core], 0           ; (the object's core's two phases)
+    jne .bf
+    mov [r3c_clip.be0 - 2], di
+    mov [r3c_clip.be1 - 2], di
+    jmp short .bd
+.bf:
+    mov [r3c_free.be0 - 2], di
+    mov [r3c_free.be1 - 2], di
+.bd:
+%endif
     mov bx, ax
     shl bx, 1
-    and ax, 3                       ; the core, at the row's phase
+    and ax, 1                       ; the core, at the row's phase
     shl ax, 1
     mov di, [r3_cvtp]
     add di, ax
@@ -1485,6 +1495,28 @@ r3p_segend:
 ; RECIP[0] = RECIP[1] = 0 is the one-row edge that never steps; rrrender's
 ; selfcheck proves dy <= RECIP_MAX and |dx16| < 4096 (so 8 dx16 is a word)
 ; for every model on every adapter.
+;
+; In 1bpp and 2bpp each edge's slope is also PATCHED into the raster core's
+; step (R3SLOPE: DL = its 1/256, AX = its whole pixels): an immediate is 4
+; bytes a row cheaper to fetch than a memory operand, and with two phases a
+; core and only the object's core patched that is four stores an edge
+; against some 46 cycles a row. r3_le and r3_re keep the slope too, for the
+; rows above the view (r3p_seg's .st) and the planar cores.
+%macro R3SLOPE 1                    ; %1 = l or r
+    cmp byte [r3_core], 0
+    jne %%f
+    mov [r3c_clip.%1f0 - 1], dl
+    mov [r3c_clip.%1f1 - 1], dl
+    mov [r3c_clip.%1i0 - 2], ax
+    mov [r3c_clip.%1i1 - 2], ax
+    jmp short %%x
+%%f:
+    mov [r3c_free.%1f0 - 1], dl
+    mov [r3c_free.%1f1 - 1], dl
+    mov [r3c_free.%1i0 - 2], ax
+    mov [r3c_free.%1i1 - 2], ax
+%%x:
+%endmacro
 r3_lnext:
     mov cx, [r3_n]
     mov bx, [r3_cl]
@@ -1530,6 +1562,9 @@ r3_lnext:
     mov al, dh
     cbw
     mov [r3_le + E_DI], ax
+%if R3_P16 == 0
+    R3SLOPE l                       ; ...and into the core's immediates
+%endif
     pop dx
     mov ax, [di + V_X16]
     mov dh, al
@@ -1585,6 +1620,9 @@ r3_rnext:                           ; (DL is free until it is set)
     mov al, dh
     cbw
     mov [r3_re + E_DI], ax
+%if R3_P16 == 0
+    R3SLOPE r
+%endif
     pop dx
     mov ax, [di + V_X16]
     mov dl, al
@@ -1596,10 +1634,11 @@ r3_rnext:                           ; (DL is free until it is set)
     ret
 
 ; =============================================================================
-; THE RASTER CORES. Entered by `jmp [r3_cvt + (core * 4 + (y & 3)) * 2]` with
+; THE RASTER CORES. Entered by `jmp [r3_cvt + (core * 2 + (y & 1)) * 2]` with
 ;   SI = the left edge's x, BP = the right edge's (whole pixels, x + 1/2:
 ;        rrrender's (x + 128) >> 8), DH / DL their 1/256
-;   BX = the row's offset in COMPOSE, [r3_bend] = the offset after the last
+;   BX = the row's offset in COMPOSE; the offset after the last is patched
+;        into .be0 and .be1 (planar: [r3_bend])
 ;   ES = COMPOSE
 ; and back to r3p_segend when the segment's rows are done. A row:
 ;   x0 = max(xl, 0), x1 = min(xr, W) (r3c_clip only); nothing if x0 >= x1
@@ -1607,78 +1646,36 @@ r3_rnext:                           ; (DL is free until it is set)
 ;   r3_rt by x1: the last byte and its kept bits. The end bytes are masked,
 ;   new = ((old ^ pat) & keep) ^ pat; the middle is REP STOSB
 ;   both edges step: frac += dfrac; x += dint + carry
-; One code for every format: the tables are built and the view width and
-; stride patched in at the mode set (r3_setgeom), the ink's four pattern
-; bytes patched in when a face's ink differs from the core's last (the five
-; .x? sites of each phase, r3c_*_patch).
+; One code for 1bpp and 2bpp: the tables are built and the view width and
+; stride patched in at the mode set (r3_setgeom), the ink's pattern bytes
+; patched in when a face's ink differs from the core's last (the seven .x?
+; sites of each phase, r3c_*_patch).
 ; =============================================================================
-%macro R3ROW 3                      ; %1 = phase (row & 3), %2 = the next, %3 = clamp
-.p%1:
-    mov ax, si
-    mov cx, bp
- %if %3
-    or ax, ax
-    js .fl%1
-.al%1:
-    cmp cx, strict word 0           ; W
-.w%1:
-    jg .fr%1
-.ar%1:
- %endif
-    cmp ax, cx
-    jge .s%1
-    shl cx, 1
-    mov di, cx
-    mov cx, [r3_rt + di]            ; CL = last byte, CH = its bits kept
-    shl ax, 1
-    xchg ax, di
-    mov ah, [r3_lm + di]            ; AH = the first byte's bits kept
-    mov di, [r3_lb + di]            ; DI = the first byte
-    sub cx, di                      ; CL = bytes after the first
-    add di, bx
-    mov al, [es:di]
-    or cl, cl
-    jz .o%1
-.xa%1:
-    xor al, 0
-    and al, ah
-.xb%1:
-    xor al, 0
-    stosb
-    mov ah, ch
-    xor ch, ch
-    dec cx
-.xc%1:
-    mov al, 0
-    rep stosb
-    mov al, [es:di]
-.t%1:
-.xd%1:
-    xor al, 0
-    and al, ah
-.xe%1:
-    xor al, 0
-    stosb
-.s%1:
-    add dh, [r3_le + E_DF]
-    adc si, [r3_le + E_DI]
-    add dl, [r3_re + E_DF]
-    adc bp, [r3_re + E_DI]
-.sb%1:
-    add bx, byte 0                  ; STRIDE
-    cmp bx, [r3_bend]
- %if %1 < 3
-    jne .p%2
- %else
-    je .e
-    jmp .p0
-.e:
- %endif
-    jmp r3p_segend
+;
+; TWO PHASES, NOT FOUR: every 1bpp and 2bpp ink's pattern repeats every two
+; rows (tools/rrtables.py refuses one that does not), so a core is two rows,
+; row & 1, and an ink is ten bytes patched. Phase 0 falls into phase 1 (its
+; end test is a JE not taken); phase 1 jumps back. Each phase's out-of-line
+; paths sit outside the loop: phase 0's before it, phase 1's after it.
+;   the row's END is an immediate (.be?), patched by r3p_seg a segment
+;   a row of two bytes (CL = 1, 20% of a gunship's) is one WORD read and
+;   written: CX is then both bytes' kept bits, the pattern a word (.xw, .xv)
+; =============================================================================
+%macro R3ROWOUT 2                   ; a phase's out-of-line paths
+.w2%1:
+    mov cl, ah                      ; two bytes: CL = the first's bits kept,
+    mov ax, [es:di]                 ; CH = the second's - one word
+.xw%1:
+    xor ax, strict word 0
+    and ax, cx
+.xv%1:
+    xor ax, strict word 0
+    stosw
+    jmp short .s%1
 .o%1:
     or ah, ch                       ; one byte: keep what either end keeps
     jmp short .t%1
- %if %3
+ %if %2
 .fl%1:
     xor ax, ax
     jmp short .al%1
@@ -1688,22 +1685,101 @@ r3_rnext:                           ; (DL is free until it is set)
  %endif
 %endmacro
 
+%macro R3ROW 2                      ; %1 = phase (row & 1), %2 = clamp
+.p%1:
+ %if %2
+    mov ax, si
+    mov cx, bp
+    or ax, ax
+    js .fl%1
+.al%1:
+    cmp cx, strict word 0           ; W
+.w%1:
+    jg .fr%1
+.ar%1:
+    cmp ax, cx
+    jge .s%1
+    shl cx, 1
+    mov di, cx
+    mov cx, [r3_rt + di]            ; CL = last byte, CH = its bits kept
+    shl ax, 1
+    xchg ax, di
+ %else
+    cmp si, bp                      ; (no clamp: the edges index the tables)
+    jge .s%1
+    mov di, bp
+    shl di, 1
+    mov cx, [r3_rt + di]            ; CL = last byte, CH = its bits kept
+    mov di, si
+    shl di, 1
+ %endif
+    mov ah, [r3_lm + di]            ; AH = the first byte's bits kept
+    mov di, [r3_lb + di]            ; DI = the first byte
+    sub cx, di                      ; CL = bytes after the first
+    add di, bx
+    dec cl                          ; CL = the middle's bytes
+    jz .w2%1                        ; (two bytes: a word)
+    js .o%1                         ; (one byte)
+    mov al, [es:di]
+.xa%1:
+    xor al, 0
+    and al, ah
+.xb%1:
+    xor al, 0
+    stosb
+    mov ah, ch
+    xor ch, ch
+.xc%1:
+    mov al, 0
+    rep stosb
+.t%1:
+    mov al, [es:di]
+.xd%1:
+    xor al, 0
+    and al, ah
+.xe%1:
+    xor al, 0
+    stosb
+.s%1:
+    add dh, strict byte 0           ; the left edge's slope, PATCHED (r3_lnext)
+.lf%1:
+    adc si, strict word 0
+.li%1:
+    add dl, strict byte 0           ; ...and the right's (r3_rnext)
+.rf%1:
+    adc bp, strict word 0
+.ri%1:
+.sb%1:
+    add bx, byte 0                  ; STRIDE
+    cmp bx, strict word 0           ; the segment's end (r3p_seg)
+.be%1:
+    je .e
+ %if %1
+    jmp .p0
+.e:
+    jmp r3p_segend
+ %endif
+%endmacro
+
 %macro R3CORE 2
 %1:
-    R3ROW 0, 1, %2
-    R3ROW 1, 2, %2
-    R3ROW 2, 3, %2
-    R3ROW 3, 0, %2
-; %1_patch - SI -> an ink's four pattern bytes, into the core's sites
+    R3ROWOUT 0, %2
+    R3ROW 0, %2
+    R3ROW 1, %2
+    R3ROWOUT 1, %2
+; %1_patch - SI -> an ink's pattern bytes (rows 0 and 1), into the sites
 %1_patch:
  %assign ph 0
- %rep 4
+ %rep 2
     lodsb
     mov [%1.xa %+ ph + 1], al
     mov [%1.xb %+ ph + 1], al
     mov [%1.xc %+ ph + 1], al
     mov [%1.xd %+ ph + 1], al
     mov [%1.xe %+ ph + 1], al
+    mov ah, al
+    mov [%1.xw %+ ph + 1], ax
+    mov [%1.xv %+ ph + 1], ax
   %assign ph ph + 1
  %endrep
     ret
@@ -3212,19 +3288,75 @@ r3_line:
 ; chunks of [r3_lk] steps with a boundary point recorded at each chunk's
 ; start and the walk's end (rrrender.line_pieces).
 ; In: SI = x, BP = y, DI = the byte, AH = the pixel, BL = the colour.
-%macro R3XSTEP 2                    ; one pixel in x: %1 bits a pixel, %2 +-1
- %if %2 > 0
+%macro R3XSTEP 2-3 1                ; one pixel in x: %1 bits a pixel, %2 +-1
+ %if %2 > 0                         ; (%3 = 0: SI is not x - R3FIN's loops)
+  %if %3
     inc si
+  %endif
   %rep %1
     ror ah, 1
   %endrep
     adc di, 0
  %else
+  %if %3
     dec si
+  %endif
   %rep %1
     rol ah, 1
   %endrep
     sbb di, 0
+ %endif
+%endmacro
+; R3FIN / R3FOUT - round a walk's untested chunk (.f): x and y are not kept
+; pixel by pixel there, so SI and BP carry the minor axis's step (x major:
+; SI = dy, BP = the row step) and BH counts the minor steps; R3FOUT puts x
+; and y back: the major axis by the chunk's steps, the minor by BH's.
+%macro R3FIN 0
+    push si
+    push bp
+    push cx
+    mov si, [r3_ldy]
+    mov bp, [r3_lst]
+    mov bh, 0
+%endmacro
+%macro R3FOUT 2                     ; %1 = 1 y major, %2 = x's direction
+    pop cx
+    pop bp
+    pop si
+ %if %1
+    xchg cx, bx                     ; (CX = y's steps: BX = the chunk's)
+    mov cl, ch                      ; CX = x's steps
+    xor ch, ch
+  %if %2 > 0
+    add si, cx
+  %else
+    sub si, cx
+  %endif
+    mov cx, bx                      ; CX = y's
+    xor bh, bh
+    mov bl, [r3_lsol]               ; (BL the colour again)
+    cmp word [r3_lsy], 0
+    jl %%m
+    add bp, cx
+    jmp short %%d
+%%m:
+    sub bp, cx
+%%d:
+ %else
+  %if %2 > 0
+    add si, cx
+  %else
+    sub si, cx
+  %endif
+    mov cl, bh                      ; CX = y's steps
+    xor ch, ch
+    cmp word [r3_lsy], 0
+    jl %%m
+    add bp, cx
+    jmp short %%d
+%%m:
+    sub bp, cx
+%%d:
  %endif
 %endmacro
 %assign R3NPLOT 0
@@ -3236,11 +3368,17 @@ r3_line:
 ..@r3_ph %+ R3NPLOT:
     jae %%n
  %assign R3NPLOT R3NPLOT + 1
+    R3DOT %1
+%%n:
+%endmacro
+%macro R3DOT 1                      ; R3PLOT's write, the pixel known in view
  %if %1 == 0
     mov al, [es:di]
     xor al, bl
     and al, ah
     xor [es:di], al
+ %elif %1 == 3                      ; (COMPOSE, the colour every bit lit)
+    or [es:di], ah
  %elif %1 == 1
     mov al, [es:di]                 ; (the latches)
     mov [es:di], ah
@@ -3256,7 +3394,46 @@ r3_line:
     mov al, [es:di]
     mov [es:di], al
  %endif
-%%n:
+%endmacro
+; R3INVIEW %1 - after R3CHUNK (CX = the chunk's steps, > 0): to .f, the walk's
+; loop with no view test, when every pixel the chunk plots is in the view -
+; x from SI by at most CX - 1 in its direction %1 (+-1), y from BP by at most
+; CX - 1 in [r3_lsy]'s. A line's pixels are tested a CHUNK at a time rather
+; than one at a time (a test is 12 of a pixel's 33 bytes); a chunk that
+; crosses the view's edge takes the tested loop. Keeps every register.
+%macro R3INVIEW 1
+    push ax
+    push dx
+    mov ax, cx
+    dec ax
+    cmp si, [r3_w]
+    jae %%s
+    mov dx, si
+ %if %1 > 0
+    add dx, ax
+ %else
+    sub dx, ax
+ %endif
+    cmp dx, [r3_w]
+    jae %%s
+    cmp bp, [r3_h]
+    jae %%s
+    mov dx, bp
+    cmp word [r3_lsy], 0
+    jl %%u
+    add dx, ax
+    jmp short %%c
+%%u:
+    sub dx, ax
+%%c:
+    cmp dx, [r3_h]
+    jae %%s
+    pop dx
+    pop ax
+    jmp .f
+%%s:
+    pop dx
+    pop ax
 %endmacro
 %macro R3BND 0                      ; a boundary point: (SI, BP)
     push di
@@ -3285,6 +3462,7 @@ r3_line:
 .ch:
     R3CHUNK 0
     jcxz .e
+    R3INVIEW %3
 .l:
     R3PLOT %4
     sub dx, [r3_ldy]
@@ -3295,12 +3473,39 @@ r3_line:
 .k:
     R3XSTEP %2, %3
     loop .l
+.n:
     cmp word [r3_lrem], 0
     jne .ch
 .e:
     R3PLOT %4                       ; the last point
     R3BND
     ret
+.f:                                 ; (the chunk is in the view: R3INVIEW)
+    R3FIN
+ %if %4 == 0
+    cmp bl, 0FFh                    ; every bit lit: the plot is one OR
+    je .fo
+ %endif
+    R3FLX fl, %2, %3, %4
+.fe:
+    R3FOUT 0, %3
+    jmp .n
+ %if %4 == 0
+    R3FLX fo, %2, %3, 3
+    jmp short .fe
+ %endif
+%endmacro
+%macro R3FLX 4                      ; x major's untested loop .%1 (R3DOT %4)
+.%1:
+    R3DOT %4
+    sub dx, si                      ; err -= dy
+    jge .%1k
+    add di, bp                      ; a row
+    add dx, [r3_ldx]
+    inc bh                          ; (rows stepped)
+.%1k:
+    R3XSTEP %2, %3, 0
+    loop .%1
 %endmacro
 %macro R3WALKY 3-4 0                ; y major
 %1:
@@ -3311,6 +3516,7 @@ r3_line:
 .ch:
     R3CHUNK 0
     jcxz .e
+    R3INVIEW %3
 .l:
     R3PLOT %4
     sub dx, [r3_ldx]
@@ -3321,12 +3527,40 @@ r3_line:
     add bp, [r3_lsy]
     add di, [r3_lst]
     loop .l
+.n:
     cmp word [r3_lrem], 0
     jne .ch
 .e:
     R3PLOT %4
     R3BND
     ret
+.f:                                 ; (the chunk is in the view: R3INVIEW)
+    R3FIN
+    mov si, [r3_ldx]                ; (y major: SI = dx)
+ %if %4 == 0
+    cmp bl, 0FFh                    ; every bit lit: the plot is one OR
+    je .fo
+ %endif
+    R3FLY fl, %2, %3, %4
+.fe:
+    R3FOUT 1, %3
+    jmp .n
+ %if %4 == 0
+    R3FLY fo, %2, %3, 3
+    jmp short .fe
+ %endif
+%endmacro
+%macro R3FLY 4                      ; y major's untested loop .%1 (R3DOT %4)
+.%1:
+    R3DOT %4
+    sub dx, si                      ; err -= dx
+    jge .%1k
+    R3XSTEP %2, %3, 0
+    add dx, [r3_ldy]
+    inc bh                          ; (columns stepped)
+.%1k:
+    add di, bp                      ; a row
+    loop .%1
 %endmacro
 %if R3_P16 == 0                    ; COMPOSE's, at the format's bits a pixel
     R3WALKX r3_lw0, R3_FMT, 1       ; (the planar walks are rr3dp.inc's)
@@ -3718,16 +3952,16 @@ r3_fmts:                            ; (the build's one format: R3_FMT)
 %if R3_P16
 ; a VGA's mode 0Dh and an EGA's cores (one phase: a colour has no row
 ; pattern) and pattern patchers, copied to r3_cvtt / r3_patv at the mode set
-r3_cvtv:    times 4 dw r3p_vclip
-            times 4 dw r3p_vfree
+r3_cvtv:    times 2 dw r3p_vclip
+            times 2 dw r3p_vfree
             dw r3p_patch, r3p_patch
-r3_cvte:    times 4 dw r3p_eclip
-            times 4 dw r3p_efree
+r3_cvte:    times 2 dw r3p_eclip
+            times 2 dw r3p_efree
             dw r3p_patch, r3p_patch
 %else
-; the cores' phases (core * 4 + row & 3) and pattern patchers (core)
-r3_cvt:     dw r3c_clip.p0, r3c_clip.p1, r3c_clip.p2, r3c_clip.p3
-            dw r3c_free.p0, r3c_free.p1, r3c_free.p2, r3c_free.p3
+; the cores' phases (core * 2 + row & 1) and pattern patchers (core)
+r3_cvt:     dw r3c_clip.p0, r3c_clip.p1
+            dw r3c_free.p0, r3c_free.p1
 r3_patchv:  dw r3c_clip_patch, r3c_free_patch
 %endif
 
@@ -3939,7 +4173,7 @@ r3_pix      equ r3_lm + 1           ; by x: the pixel's own bits (odd bytes)
 R3VAR r3_rt, 2 * (R3_WMAX + 1)      ; by x1: the last byte, its bits
 R3VAR r3_dseg, 2                    ; this frame's target: COMPOSE or a page
 %if R3_P16
-R3VAR r3_cvtt, 16                   ; the card's cores (r3_cvtv's shape)...
+R3VAR r3_cvtt, 8                    ; the card's cores (r3_cvtv's shape)...
 R3VAR r3_patv, 4                    ; ...and pattern patchers
 R3VAR r3_vga, 1                     ; a VGA (write mode 3), not an EGA
 R3VAR r3_hown, 2                    ; the page the live history belongs to
