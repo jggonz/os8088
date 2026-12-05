@@ -243,19 +243,17 @@ ld_unreserve:
     call mem_free_owner_x
 %ifdef KERN_MEGA
     push ax
-    mov ax, [ld_base]           ; a region placed ABOVE 1MB (ld_hi): its
-    call mem_ishiax
-    pop ax
-    jc .lo                      ; pair and pool block
-    push ax
     push dx
+    mov dx, [ld_base]           ; a region placed ABOVE 1MB (ld_hi): its
+    call mem_ishidx             ; pair and pool block
+    jc .lo
+    xchg ax, dx                 ; AX = the base (ld_slot keeps it)
     call ld_slot
     mov dl, bl
-    mov ax, [ld_base]
     call MEGA_SEL_CODE:mega_pkghifree
+.lo:
     pop dx
     pop ax
-.lo:
 %endif
     mov word [ld_base], 0
 .out:
@@ -798,10 +796,9 @@ ld_take:
                                     ; belonging to another disk
 %endif
 %ifdef OS88_FAT32
-    push ax                     ; BX:[dsk_ch], range-checked whole (19.12.3)
-    mov ax, bx
-    call dskw_clok
-    pop ax
+    xchg ax, bx                 ; BX:[dsk_ch], range-checked whole (19.12.3):
+    call dskw_clok              ; dskw_clok keeps AX, and `xchg` the flags
+    xchg ax, bx
     jc .bad
 %else
     cmp bx, 2                   ; mount already validated (SPEC.md 21 step 1 -
@@ -810,11 +807,8 @@ ld_take:
     jb .bad                     ; way: CF = 1 exactly when BX is past the
 %endif                          ; last, so the `jb` not taken IS CF = 0
 .clusok:                        ; (the REDIR arm's `je` too, and the FAT32
-    mov [ld_clus], bx           ; arm's `jc`): no `clc` (kernel size pass
-%ifdef OS88_FAT32               ; 21, -1)
-    push word [dsk_ch]
-    pop word [ld_clus+2]
-%endif
+                                ; arm's `jc`): no `clc` (kernel size pass
+                                ; 21, -1)
     xchg ax, bx                 ; ...AND IN AX: `.peek` takes the cluster (or
                                 ; the handle) from the register, and one byte
                                 ; does it - BX becomes the old AX, which is
@@ -822,7 +816,8 @@ ld_take:
                                 ; dskw_stat_x's attribute byte on the name
                                 ; one, and .peek writes BX on every arm
                                 ; before anything reads it
-    ret
+    CLU_ST ld_clus              ; ...and stored out of AX, the accumulator's
+    ret                         ; short form (msp3, -1)
 .bad:                           ; ld_hdr_size's two refusals ARE these, and
     jmp ld_hdr_size.bad         ; a near jmp to them is two bytes under a
 .big:                           ; second copy of each (size pass 10); they

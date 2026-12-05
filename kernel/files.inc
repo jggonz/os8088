@@ -2824,7 +2824,9 @@ files_open_x:
 files_open_drive_x:
     call kentc_di
     xor dx, dx
-    CLU_HI0                     ; a drive's ROOT
+%ifdef OS88_FAT32
+    mov [dsk_ch], dx            ; a drive's ROOT
+%endif
 fm_open_body:
     xor si, si                  ; no name known: the title derives (SPEC 22)
     call fm_choose
@@ -4745,7 +4747,9 @@ fm_mount:
     call kentc_di
     mov al, dl
     xor dx, dx                  ; the root
-    CLU_HI0                     ; ...and its high word (SPEC.md 19.12.3)
+%ifdef OS88_FAT32
+    mov [dsk_ch], dx            ; ...and its high word (SPEC.md 19.12.3)
+%endif
     mov di, [fm_vp]
     call fmv_load
     call fm_settitle0           ; ...which titles itself
@@ -6322,7 +6326,9 @@ fm_c_up:                        ; Nav > Up One Folder
 
 fm_c_root:                      ; Nav > Root Folder
     xor ax, ax
-    CLU_HI0                     ; ...and its high word (SPEC.md 19.12.3)
+%ifdef OS88_FAT32
+    mov [dsk_ch], ax            ; ...and its high word (SPEC.md 19.12.3)
+%endif
     xor si, si
     jmp short fm_c_up.go
 

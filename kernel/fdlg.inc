@@ -396,7 +396,9 @@ FDBODY fdlg_open_x
     push ax
     mov dl, al
     xor ax, ax
-    CLU_HI0
+%ifdef OS88_FAT32
+    mov [dsk_ch], ax
+%endif
     FDX dsk_chdir_x             ; the root - and only for the volume and
     mov si, fdlg_s_media        ; folder it publishes: a mount with no
     jc .root                    ; listing store lists nothing, so MEDIA
@@ -414,7 +416,9 @@ FDBODY fdlg_open_x
     jnz .got                    ; a FILE called MEDIA is not the folder
 .root:
     xor bx, bx                  ; the root, and no name for the title
-    CLU_HI0
+%ifdef OS88_FAT32
+    mov [dsk_ch], bx
+%endif
     xor si, si
 .got:
     mov dx, bx
