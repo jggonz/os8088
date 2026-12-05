@@ -59,11 +59,15 @@ CPV_MSEL    equ CPV_TB + CPKT_SEL   ; the table's selected row IS the block's
 CPV_NMAX    equ 16              ; records kept (VESA.DRV's VX_NMODES)
 
 ; --- the geometry, content-relative (SPEC.md 135.9.2) -------------------------
-CPV_L       equ CPW_PX + 4      ; the page's left
+; Every run on the page starts on a byte (font_run's single store, SPEC.md
+; 6.1.1; the content origin is on one): a ROW starts one in from a group's
+; frame, so L + 1 is a byte, and the zone, the radios, the controls and the
+; buttons below are laid from there
+CPV_L       equ CPW_PX + 6      ; the page's left (L + 1 = 128, a byte)
 CPV_AY      equ 48              ; the Adapter and Mode preview groups' top...
 CPV_AB      equ 122             ; ...and bottom
-CPV_AR      equ CPV_L + 255     ; the Adapter group's right
-CPV_PX      equ CPV_L + 260     ; the Mode preview group's left
+CPV_AR      equ CPV_L + 267     ; the Adapter group's right
+CPV_PX      equ CPV_L + 272     ; the Mode preview group's left (+ 81: a byte)
 CPV_ZW      equ 80              ; its picture zone's width
 CPV_BY      equ 127             ; the Modes group's top
 CPV_TY      equ CPV_BY + 14     ; ...its filter strip
@@ -202,18 +206,19 @@ cpv_kbox:
     call cpv_kpos               ; AX/BX = left/top, CX = right
     mov di, cx                  ; --- its title: white on blue, one ROW - the
     sub di, ax                  ; mockup's band, and on a 1bpp desktop (the
-    inc di                      ; small state after a test of a Hercules or a
+    dec di                      ; small state after a test of a Hercules or a
     xchg ax, cx                 ; CGA) blue is black and the words stay
     push ax                     ; white, where the kit's grey band would set
-    mov dx, bx                  ; black words on black
+    mov dx, bx                  ; black words on black. Inside the frame, as
+    inc cx                      ; the rows are: its run on a byte
     mov si, cpv_s_gkeep
     mov ax, (CBLUE << 8) | CWHITE
-    call cpv_srow               ; (keeps CX: the left)
+    call cpv_srow               ; (keeps CX)
+    dec cx
     pop ax
     xchg ax, cx                 ; AX/CX = left/right again
-    mov byte [gfx_color], CBLACK    ; --- its frame: left, right, bottom
-    lea dx, [bx + 49]
-    add bx, CPK_BANDH
+    mov byte [gfx_color], CBLACK    ; --- its frame: left, right (the band's
+    lea dx, [bx + 49]           ; rows too), bottom
     push cx
     mov cx, ax
     call cpw_fill
@@ -237,15 +242,15 @@ cpv_kbox:
     add bx, 2
     add dx, 18
     mov cx, ax
-    add cx, 4
+    add cx, 7
     call cpw_fill               ; left of Keep
-    add ax, 69
-    add cx, 68
+    add ax, 72
+    add cx, 72
     call cpw_fill               ; between Keep and Revert
-    add ax, 68
+    add ax, 72
     pop cx
     call cpw_fill               ; right of Revert
-    sub ax, 137
+    sub ax, 144
     add bx, 18
     add dx, 5
     call cpw_fill               ; under them
@@ -328,7 +333,7 @@ cpv_blab:   dw cpv_s_apply, cpv_s_test, cpv_s_keep, cpv_s_revert
 ; -----------------------------------------------------------------------------
 ; cpv_small - cpw_small's dispatch: the window is under the face's size (a
 ; switch made it so). During a test the Keep this mode? group IS the page, at
-; (4, 4), so a test into a small desktop can still be kept or reverted.
+; (7, 7), so a test into a small desktop can still be kept or reverted.
 ; out: CF = 0 drawn; CF = 1 no test - cpw_small draws its own line
 ; -----------------------------------------------------------------------------
 cpv_small:
@@ -338,17 +343,17 @@ cpv_small:
     xor ax, ax
     xor bx, bx
     call cpv_rx
-    mov dx, 3
+    mov dx, 6
     call cpw_fill               ; above it
-    mov cx, dx                  ; (3)
-    mov bx, 4
-    mov dx, 4 + 49
+    mov cx, dx                  ; (6)
+    mov bx, 7
+    mov dx, 7 + 49
     call cpw_fill               ; left of it
-    mov ax, 4 + 264
+    mov ax, 7 + 264
     call cpv_rx
     call cpw_fill               ; right of it
     xor ax, ax
-    mov bx, 4 + 50
+    mov bx, 7 + 50
     mov dx, [es:CPW_W_CH]
     dec dx
     call cpw_fill               ; below it
@@ -434,7 +439,7 @@ cpv_click:
     jl .r
     cmp dx, CPV_TY + CPK_TABH - 1
     jg .tbl
-    sub cx, CPV_L + 7           ; --- a filter tab
+    sub cx, CPV_L + 5           ; --- a filter tab
     mov si, cpv_tlab
     call cpk_tabhit
     jc .r
@@ -974,8 +979,8 @@ cpv_ctls:
     push ax
     call cpv_c0
     xchg ax, dx                 ; DX = the controls' top
-    mov cx, CPV_L + 12
-    mov di, CPV_CR - CPV_L - 11
+    mov cx, CPV_L + 17
+    mov di, CPV_CR - CPV_L - 16
     mov si, cpv_s_start         ; ...and its label, then Force Color's
     mov al, CPV_ISTART
     call .lab
@@ -988,7 +993,7 @@ cpv_ctls:
     mov ax, CPV_IFC
     call cpv_ctl1
     call cpv_wh                 ; --- the ground between them (full)
-    mov ax, CPV_L
+    mov ax, CPV_L + 5
     mov cx, CPV_CR
     mov bx, dx                  ; (DX = C0 + 14)
     sub bx, 2
@@ -999,12 +1004,16 @@ cpv_ctls:
     call cpw_fill               ; rows C0+26..C0+31
     add bx, 6
     add dx, 18                  ; rows C0+32..C0+49, round the buttons
-    mov ax, CPV_L + 64
-    mov cx, CPV_L + 67
+    mov ax, CPV_L + 69
+    mov cx, CPV_L + 76
     call cpw_fill               ; between the buttons
-    mov ax, CPV_L + 132
+    mov ax, CPV_L + 141
     mov cx, CPV_CR
     call cpw_fill               ; right of them
+    mov ax, CPV_L               ; ...and left of them all, rows C0..C0+49:
+    mov cx, CPV_L + 4           ; the controls start 5 in, so the labels and
+    sub bx, 32                  ; the buttons' words are on a byte
+    call cpw_fill
 .ctl:
     xor ax, ax                  ; the startup box, Apply and Test..., up
     call cpv_ctl1
@@ -1252,11 +1261,11 @@ cpv_c0:
     sub ax, 54
     ret
 
-; cpv_r - CX = the page's right (the content width - 5); cpv_rx - CX = the
+; cpv_r - CX = the page's right (the content width - 7); cpv_rx - CX = the
 ; content's last column. Keep the rest
 cpv_r:
     call cpv_rx
-    sub cx, 4
+    sub cx, 6
     ret
 cpv_rx:
     mov cx, [es:CPW_W_CW]
@@ -1341,7 +1350,7 @@ cpv_adap:
     mov byte [es:CPW_W_STR], 0
     jmp cpv_row
 .arr:
-    mov di, 64
+    mov di, 68
     mov si, cpv_s_desk
     call cpv_srow               ; 'Desktop' - and SI on to the radios'
     xor bx, bx                  ; labels, one after another; BX = the radio
@@ -1361,7 +1370,7 @@ cpv_adap:
     cmp bl, 3
     jb .ar
     call cpv_wh                 ; the two columns past Below
-    mov ax, CPV_L + 253
+    mov ax, CPV_L + 265
     mov cx, CPV_AR - 1
     mov bx, dx
     add dx, CPV_RH - 1
@@ -1377,11 +1386,13 @@ cpv_arect:
     mov cl, ah
     xor ah, ah
     xor ch, ch
-    add ax, CPV_L
-    add cx, CPV_L - 1
+    add ax, CPV_L + 16
+    add cx, CPV_L + 16 - 1
     pop bx
     ret
-cpv_arx:    db 65, 133, 193, 253    ; each radio's left, and past the last
+cpv_arx:    db 69-16, 141-16, 205-16, 265-16    ; each radio's left, and past
+                                    ; the last, from L + 16 (a label's run, 12
+                                    ; past it, on a byte)
 
 ; cpv_arows - the four adapter row slots: each adapter's line, the chosen one
 ; barred, an empty slot a blank row. in: BH = the rows to draw, as [vid_avail]
@@ -1682,10 +1693,10 @@ cpv_tabs:
     call cpv_wh
     mov ax, CPV_L + 1
     mov bx, CPV_TY
-    mov cx, CPV_L + 6
+    mov cx, CPV_L + 4
     mov dx, CPV_TY + CPK_TABH - 1
     call cpw_fill
-    inc cx                      ; CX = CPV_L + 7: the labels on a byte
+    inc cx                      ; CX = CPV_L + 5: the labels on a byte
     mov dx, bx
     mov si, cpv_tlab
     mov al, [es:CPV_FLT]
@@ -1961,12 +1972,14 @@ cpv_rect:
     pop si
     ret
 ; each control's rect from its base, in bytes: left, top, right, bottom
-cpv_ctab:   db 0, 0, 211, 11        ; Use this mode at startup (L, C0)
-            db 0, 14, 211, 25       ; Force Color
-            db 0, 32, 63, 49        ; Apply
-            db 68, 32, 131, 49      ; Test...
-            db 6, 26, 69, 43        ; Keep   (the Keep group's left, top)
-            db 74, 26, 137, 43      ; Revert
+; (a label and a button's centred words all start on a byte, L and the
+; Keep group's left being 7 past one)
+cpv_ctab:   db 5, 0, 211, 11        ; Use this mode at startup (L, C0)
+            db 5, 14, 211, 25       ; Force Color
+            db 5, 32, 68, 49        ; Apply
+            db 77, 32, 140, 49      ; Test...
+            db 9, 26, 72, 43        ; Keep   (the Keep group's left, top)
+            db 81, 26, 144, 43      ; Revert
 
 ; -----------------------------------------------------------------------------
 ; cpv_hit - the control at a point: CX/DX content-relative -> AX = it, CF = 0;
@@ -2022,7 +2035,7 @@ cpv_hit:
     ret
 
 ; cpv_kpos - the Keep group's place: AX/BX = left/top, CX = right. Under the
-; table in the face; at (4, 4) in the small state (SPEC.md 135.9.3). Keeps DX
+; table in the face; at (7, 7) in the small state (SPEC.md 135.9.3). Keeps DX
 cpv_kpos:
     call cpw_big
     jb .small
@@ -2031,9 +2044,9 @@ cpv_kpos:
     mov ax, CPV_IX
     jmp cpv_r
 .small:
-    mov ax, 4
+    mov ax, 7
     mov bx, ax
-    mov cx, 4 + 263
+    mov cx, 7 + 263
     ret
 
 ; --- the page's strings ---------------------------------------------------------

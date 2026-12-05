@@ -57,6 +57,11 @@ CPT_ID_CUST equ CPW_ID0 + 1     ; the armed ids: Customize... and Settings...
 CPT_ID_SAVE equ CPW_ID0 + 2
 CPT_ID_ANIM equ CPW_ID0 + 3     ; ...and the Window animations check box
 CPT_CKL     equ OS88UI_GW + 6   ; a check box's label, from its box's left
+CPT_CKX     equ CPT_L + 5       ; the Effects check box's left: its label on
+                                ; a byte (font_run's single store, SPEC.md 6.1.1)
+%if (CPT_CKX + CPT_CKL) % 8
+  %error "cpw_thm: the Window animations label is off a byte"
+%endif
 
 R_          equ 80h             ; "from the far edge", in a table's coordinate
 
@@ -164,7 +169,7 @@ cpw_thm_paint:                  ; (cpw_page has cleared CPW_D_ON: the page
     lea dx, [bx + 55]
     mov si, cpt_s_eff
     call cpk_group
-    mov cx, CPT_L + 8 + CPT_CKL ; its check box's label...
+    mov cx, CPT_CKX + CPT_CKL   ; its check box's label...
     lea dx, [bx + 18 + 2]
     mov si, cpt_s_anim
     mov ax, (CWHITE << 8) | CBLACK
@@ -215,7 +220,7 @@ cpt_anim:
     jz .up
     or al, OS88UI_GDOWN
 .up:
-    mov cx, CPT_L + 8
+    mov cx, CPT_CKX
     add cx, [es:CPW_W_OX]
     mov dx, [es:CPT_TE]
     add dx, 18
@@ -226,10 +231,10 @@ cpt_anim:
 
 ; cpt_arect - the box and its label as one target: AX/BX/CX/DX, content
 cpt_arect:
-    mov ax, CPT_L + 8
+    mov ax, CPT_CKX
     mov bx, [es:CPT_TE]
     add bx, 18
-    mov cx, CPT_L + 8 + CPT_CKL + (cpt_s_tabs - cpt_s_anim - 1) * 8 - 1
+    mov cx, CPT_CKX + CPT_CKL + (cpt_s_tabs - cpt_s_anim - 1) * 8 - 1
     lea dx, [bx + OS88UI_GW - 1]
     ret
 %endif
@@ -293,7 +298,9 @@ cpt_card:
     mov cx, [es:CPT_W]
     sub cx, di
     shr cx, 1
-    add cx, [es:CPT_X0]         ; CX = its left
+    add cx, [es:CPT_X0]
+    add cx, 4                   ; CX = its left, the nearest byte (font_run's
+    and cl, 0F8h                ; single store, SPEC.md 6.1.1)
     add di, cx                  ; DI = past it
     mov dx, [es:CPT_H]
     add dx, CPT_TOP - 14        ; the text's top; the label is 16 rows
@@ -449,8 +456,8 @@ cpt_btn:
     xor di, di
     or al, al
     jnz .set
-    mov cx, [es:CPW_W_CW]
-    sub cx, 17
+    mov cx, [es:CPW_W_CW]       ; (each label on a byte: the content width
+    sub cx, 21                  ; is 8n, so CW - 124 is 4 before one)
     mov ax, cx
     sub ax, 103
     mov bx, [es:CPT_TG]
@@ -458,8 +465,8 @@ cpt_btn:
     mov si, cpt_s_cust
     jmp short .y
 .set:
-    mov ax, [es:CPT_SX]
-    add ax, 116
+    mov ax, [es:CPT_SX]         ; (SX = 8n + 4: (CW - 145) / 2 + 137)
+    add ax, 120
     mov cx, ax
     add cx, 95
     mov bx, [es:CPT_TE]

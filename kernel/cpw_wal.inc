@@ -38,8 +38,13 @@ CPL_OP      equ CPG_WALL        ; SPEC.md 136.4 (cpwlay.inc)
 ; --- the layout, content-relative (SPEC.md 136.7.2) ---------------------------
 CPL_L       equ CPW_PX + 8      ; the groups' left: 129
 CPL_GY      equ 52              ; the groups' top
-CPL_GW      equ 286             ; the gallery group's width
-CPL_CX0     equ CPL_L + 4       ; the first card's left
+CPL_GW      equ 294             ; the gallery group's width
+CPL_CX0     equ CPL_L + 5       ; the first card's left
+CPL_CP      equ 72              ; ...and the cards' pitch: a picture and its
+                                ; label's run (CX + 2) on a byte, every column
+%if (CPL_CX0 + 2) % 8 || CPL_CP % 8
+  %error "cpw_wal: a card's label run is off a byte"
+%endif
 CPL_CY0     equ CPL_GY + CPK_BANDH + 4  ; ...and top
 CPL_PXL     equ CPL_L + CPL_GW + 8  ; the preview group's left
 CPL_MW      equ 112             ; the monitor
@@ -440,7 +445,7 @@ cpl_card:
     call cpl_getent             ; (keeps AX)
     mov bl, al
     and al, 3
-    mov ah, 70
+    mov ah, CPL_CP
     mul ah
     add ax, CPL_CX0
     mov [es:CPL_CX], ax
@@ -761,7 +766,7 @@ cpl_line:
     mov byte [es:di], 0
     add dx, [es:CPL_IT]
     add dx, 16
-    mov cx, CPL_L + 8
+    mov cx, CPL_L + 7           ; (on a byte: font_run's single store)
     mov si, CPW_W_STR
     mov ax, (CWHITE << 8) | CBLACK
     mov bl, 2
@@ -785,9 +790,10 @@ cpl_bt:
     mov bx, [es:CPL_BT]
     lea dx, [bx + 17]
     call cpt_r9
+    sub cx, 4                   ; (each label on a byte: R is 8n + 7)
     or al, al
     jz .apl
-    sub cx, 84
+    sub cx, 88
     mov si, cpl_s_brw
     xor di, di
     jmp short .x
@@ -821,7 +827,7 @@ cpw_wal_click:
     mov ax, [es:CPL_PX]         ; --- a card
     sub ax, CPL_CX0
     jl .r
-    mov cl, 70
+    mov cl, CPL_CP
     div cl                      ; AL = the column, AH = x inside its pitch
     cmp al, 4
     jae .r

@@ -263032,7 +263032,7 @@ after a run (VESA.DRV does): a proc sets `[gfx_color]` before every fill.
 | `cpw_run` | CX/DX = x/y; SI = a string in segment BL; AL = ink, AH = paper | CX = the x past it (8 a cell) | one opaque run: DS set to the string's segment for the one `OSAPI_FONT_RUN` call (an X cell reads through the caller's DS), so no copy whatever its length |
 | `cpw_runp` | `cpw_run`'s | `cpw_run`'s; pen = paper | the run, and its paper to the content's right edge on its 8 rows: a shorter line replaces a longer one in one pass |
 | `cpw_icon` | AL = a `CWI16_*`/`CWI32_*`, AH = 0 16×16 / 1 32×32, BL = the ground, CX/DX = x/y | - | the icon's pixels copied into the working area with every transparent nibble (a 0 nibble, §135.6) made the ground and the icon's key XORed out, and ONE `OSAPI_GFX_BLIT4` - no ground under it, any ground colour |
-| `cpk_group` | AX/BX/CX/DX = the box; SI = its title | - | a group box: a 12-row light grey title band (black words) laid in five spans round the run, and a black frame - left, right, bottom - under it. The body is the page's ground |
+| `cpk_group` | AX/BX/CX/DX = the box; SI = its title | - | a group box: a 12-row light grey title band (black words, from the first byte at least 4 px in from the box's left - `font_run`'s single store, §6.1.1, the content origin being on a byte) laid in five spans round the run, and a black frame - left, right, bottom - under it. The body is the page's ground |
 | `cpk_button` | AX/BX/CX/DX = the rect; SI = the label; DI = `OS88UI_DIS`/`OS88UI_DEF`/0 | - | §20.5.1.3's button, through `os88ui_kbtn` (the rect staged absolute in `os88ui_krect`, the label in `cp_sbuf`). A page arms it with an id from `CPW_ID0` (0C000h) and acts on the release |
 | `cpk_tabs` | CX/DX = the strip's left/top; SI = its labels (NUL strings, an empty one last); AL = the chosen | CX = past the last tab | a tab / filter strip, 14 rows: each tab its label with 4 px either side, the chosen white on blue, the rest black on light grey, a 1 px white gap after each |
 | `cpk_tabhit` | SI = the labels; CX = x from the strip's left | AL = the tab, CF = 0; CF = 1 none | its hit test |
@@ -263458,20 +263458,24 @@ only the records `vx_find` would answer. On QEMU that is seven rows and Auto:
 #### 135.9.2 Geometry - one layout, two window sizes
 
 CONTENT-relative, from the content box, so the 616×408 and the 760×520
-window (§135.2) are the same arithmetic; `L` = `CPW_PX` + 4 = 125 and `R` =
-the content width - 5. Every text line is a 12-row ROW (`cpv_row`): two rows
+window (§135.2) are the same arithmetic; `L` = `CPW_PX` + 6 = 127 and `R` =
+the content width - 7. Every text line is a 12-row ROW (`cpv_row`): two rows
 of paper, one opaque run padded with spaces to the row's width in cells, two
 rows of paper, and the paper in the last few columns the cells do not reach -
-four primitives, and nothing written twice.
+four primitives, and nothing written twice. **Every run starts on a byte**
+(`font_run`'s single store, §6.1.1): a row inside a group starts at its
+frame + 1, so `L` + 1, `L` + 273 + 80 (the preview's lines) and `L` + 217
+(the right group's) are bytes, and the filter labels, the check boxes' and
+radios' labels and every button's centred words are laid to land on one.
 
 | block | rows | x |
 |---|---|---|
 | ground | 44..47, and the 3 rows above the status rule | the page area |
-| Adapter | 48..122: band, four row slots (60, 72, 84, 96), the desktop line (108), 2 rows of paper | `L`..`L`+255 |
-| Mode preview | 48..122: the picture in an 80×62 zone, its two lines beside it | `L`+260..`R` |
+| Adapter | 48..122: band, four row slots (60, 72, 84, 96), the desktop line (108: 'Desktop' 68 px, the radios at `L`+69, +141, +205, each label's row 12 past its glyph), 2 rows of paper | `L`..`L`+267 |
+| Mode preview | 48..122: the picture in an 80×62 zone, its two lines beside it | `L`+272..`R` |
 | Modes | 127..`C0`-5: band; the filter strip at +14 (14 rows, its row's paper round it); the header line at +30; the table from +42, `NV` = whole 12-row rows to 2 above the frame | `L`..`R` |
-| controls | `C0` = the status top - 54, 50 rows: the two check boxes (12-row glyph + row, 2 rows apart), then Apply and Test... (64×18, 4 apart) at `C0`+32 | `L`..`L`+211 |
-| Running mode / Keep this mode? | `C0`..`C0`+49 | `L`+216..`R` |
+| controls | `C0` = the status top - 54, 50 rows, from `L`+5 (5 columns of paper left of them): the two check boxes (12-row glyph + row, 2 rows apart), then Apply and Test... (64×18, 8 apart) at `C0`+32 | `L`..`L`+211 |
+| Running mode / Keep this mode? | `C0`..`C0`+49; Keep this mode?'s blue title row inside its frame, Keep and Revert (64×18, 8 apart) 9 in | `L`+216..`R` |
 
 At 616×408 the table holds 12 rows, at 760×520 21. The list's ground, rules,
 header strip and status line are the chrome's (§135.3) and never redrawn by
@@ -263555,7 +263559,7 @@ REVERT:  IDLE, [cp_tickp] = CP_ITIME;
 - **A test into a smaller desktop**: after any switch `wm_refit` clamps the
   window, and a content box under the face's 616×408 is §135.2's small
   state. On the Display page during a test that state is the **Keep this
-  mode?** group alone, at content (4, 4), 264×50 - so a test of 640x400, of
+  mode?** group alone, at content (7, 7), 264×50 - so a test of 640x400, of
   a Hercules (720×348) or of a CGA (640×200) can still be kept or reverted
   with the mouse, and Esc and the countdown need nothing visible. Kept, the
   panel shows §135.2's line until it is closed and opened again; reverted,
@@ -263637,7 +263641,7 @@ R = content width - 9; "extra" = content height - 389, so 0 at 616x408 and
 
 | element | where | what |
 |---|---|---|
-| four cards | y 52 (`CPT_TOP`), x = L + i x (w + 8), i = 0..3 = `THM_BRIGHT`, `THM_DARK`, `THM_COLOR`, `THM_WIN`; w = (content width - 161) / 4 (113 / 149); h = 84 + extra / 2 (84 / 140) | a miniature desktop, menu bar, window and title bar, drawn from a table of rects (`cpt_tab`) in the THEME'S OWN pens: the row is `thm_tab`'s Bright / Dark row, and for Color and Windows the live Color row `THM_CROW` (a Windows card wears the Color row, §76.14.13, with a bevelled grey window), so a changed preset previews truthfully; a dithered desktop (`THM_DITHER`) is `gfx_fill_gray`. Under it its name, centred. The LIVE theme (`[thm_kind]`) has a 2 px blue ring and its name on a blue bar; the rest a 1 px black ring |
+| four cards | y 52 (`CPT_TOP`), x = L + i x (w + 8), i = 0..3 = `THM_BRIGHT`, `THM_DARK`, `THM_COLOR`, `THM_WIN`; w = (content width - 161) / 4 (113 / 149); h = 84 + extra / 2 (84 / 140) | a miniature desktop, menu bar, window and title bar, drawn from a table of rects (`cpt_tab`) in the THEME'S OWN pens: the row is `thm_tab`'s Bright / Dark row, and for Color and Windows the live Color row `THM_CROW` (a Windows card wears the Color row, §76.14.13, with a bevelled grey window), so a changed preset previews truthfully; a dithered desktop (`THM_DITHER`) is `gfx_fill_gray`. Under it its name, centred to the nearest byte (`font_run`'s single store, §6.1.1 - as is every run on the page: the Window animations label, Customize... 4 px further left and Settings... 4 px further right than they were). The LIVE theme (`[thm_kind]`) has a 2 px blue ring and its name on a blue bar; the rest a 1 px black ring |
 | COLOR PRESETS | group at y = 52 + h + 8, 60 tall, x L..R | the eight rows of `drivers/thmpal/thmrows.inc` (the same macro `THM_PRESET_ROWS`, so THMPAL.DRV and this page cannot disagree about a colour) as 28x32 swatches at x = L + 14 + 38 i: the title colour (row byte 3) over the desktop colour (byte 5) in a black outline; the live preset (the 'TP' byte, `[drv_cfg + CFG_THMP]`), while the theme is Color or Windows, has a 3 px blue ring. **Customize...** right-aligned in the group |
 | Effects | group at y = presets + 68, 56 tall, x L, half the width | "Window animations", the system's CHECK BOX (`CPG_GLYPH`, §13.15) over `[wm_animon]` - it was an On / Off tab strip, which no other on/off setting in the system is. §11.99's zoom IS this setting (the compact page's second group, `CFG_ANIM`), so the mockup's separate "Desktop zoom" box is not drawn: it would be a second control for the same byte |
 | Screen Saver | group beside it, x L + half + 8 .. R | a 96x34 black picture with ten stars (primitives, no bitmap) and **Settings...** |
@@ -264259,14 +264263,14 @@ both window sizes.
 
 | element | where | what |
 |---|---|---|
-| Gallery group | x L .. L + 285, y 52 (`CPL_GY`) .. GB, GB = STY - 85 (290 / 402) | `cpk_group` titled "Gallery" |
-| a card | column c = k mod 4 at x = L + 4 + 70 c; row r = k / 4 at y = 68 + 82 r; 68 x 80 | k = 0 is **None**, k = 1.. are the files in directory order. The picture is 64 x 64 at (+2, +2); under it a 12-row label band (y + 66 .. + 77) with the 8-character name centred in one `font_run` (64 px, exactly the picture's width) between a 2-row pad above and below; the ring is the outer 2 px. A **selected** card has a 2 px blue ring and white on blue; the **live** one (the wallpaper in force, `CPG_WALL` AL = 0) a 2 px black ring; any other a 1 px black ring over 1 px white. Rows: (GB - 72) / 82 but at most 3, so 2 at 616x408 and 3 at 760x520: the gallery holds `4 rows - 1` = **7 / 11 files** and a directory with more shows the first 7 / 11 |
+| Gallery group | x L .. L + 293, y 52 (`CPL_GY`) .. GB, GB = STY - 85 (290 / 402) | `cpk_group` titled "Gallery" |
+| a card | column c = k mod 4 at x = L + 5 + 72 c (the picture and its label's run at + 2: a byte); row r = k / 4 at y = 68 + 82 r; 68 x 80 | k = 0 is **None**, k = 1.. are the files in directory order. The picture is 64 x 64 at (+2, +2); under it a 12-row label band (y + 66 .. + 77) with the 8-character name centred in one `font_run` (64 px, exactly the picture's width) between a 2-row pad above and below; the ring is the outer 2 px. A **selected** card has a 2 px blue ring and white on blue; the **live** one (the wallpaper in force, `CPG_WALL` AL = 0) a 2 px black ring; any other a 1 px black ring over 1 px white. Rows: (GB - 72) / 82 but at most 3, so 2 at 616x408 and 3 at 760x520: the gallery holds `4 rows - 1` = **7 / 11 files** and a directory with more shows the first 7 / 11 |
 | None's picture | the card's 64 x 64 | the THEME'S OWN ground in miniature: `thm_tab`'s desktop colour for `[thm_kind]` (Color and Windows wear the live Color row, as the Theme cards do, 135.11), `gfx_fill_gray` when it is the dither |
 | a file's picture | the card's 64 x 64 | the file's COLOUR tile tiled 1:1 into a 64 x 64 buffer (the tile repeats when `cw` < 64 or `ch` < 64) and put down in ONE `OSAPI_GFX_BLIT4` |
-| Preview group | x L + 294 .. R, y 52 .. GB | `cpk_group` titled "Preview" |
+| Preview group | x L + 302 .. R, y 52 .. GB | `cpk_group` titled "Preview" |
 | the monitor | 112 x 106, centred in the group's body | a bezel (light grey in a black outline: 8 fills), the 96 x 72 screen, a neck and a base (3 fills). The screen is ONE `OSAPI_GFX_BLIT4` of the selected tile tiled to 96 x 72 with a miniature menu bar and window (7 rects) composed into the same buffer, so no pixel is drawn under another. A monitor shows the wallpaper at 1:1 of a 640x480 desktop's detail, as the mockup does. **With no card selected** - the live wallpaper is none of the gallery's (a Browse answer, an import, 136.7.3) - the selected tile is the LIVE one: the page reads `SYSTEM\APPDATA\DESKWALL.WAL` (136.4) into the claim's live slot (136.7.5) once per live name and previews its colour tile the same way; None's ground stands only when that file cannot be read or is not a 136.2 `.WAL` |
-| File information group | x L .. R, y IT = STY - 77, 42 tall | "File information"; two lines at (L + 8, IT + 16) and (L + 8, IT + 28), each a 56-cell opaque run. File: `BRICKS.WAL - 64 x 64, 16 colours,` / `mono version included - 2.5K`; the size is the file's, in K to one decimal. None: `None` / `The desktop keeps its theme's ground.` |
-| **Apply** | x R - 79 .. R, y BT = STY - 28, 18 tall | `cpk_button`, the default look (`OS88UI_DEF`); greyed (`OS88UI_DIS`, a fact: nothing to commit) while the selected card is the live one |
+| File information group | x L .. R, y IT = STY - 77, 42 tall | "File information"; two lines at (L + 7, IT + 16) and (L + 7, IT + 28) - a byte - each a 56-cell opaque run. File: `BRICKS.WAL - 64 x 64, 16 colours,` / `mono version included - 2.5K`; the size is the file's, in K to one decimal. None: `None` / `The desktop keeps its theme's ground.` |
+| **Apply** | x R - 83 .. R - 4 (its word on a byte), y BT = STY - 28, 18 tall | `cpk_button`, the default look (`OS88UI_DEF`); greyed (`OS88UI_DIS`, a fact: nothing to commit) while the selected card is the live one |
 
 #### 136.7.3 What a click does
 
@@ -264287,8 +264291,8 @@ characters, the compact face's toast too, 136.8.4) for any other reason, and
 leaves the page as it was.
 
 **Browse...** (D13, D14; the compact face's twin is 136.8.5, the gate's verb is
-136.12) is a `cpk_button` in the normal look, x R - 163 .. R - 84 at y BT, 18
-tall, the 5 px left of Apply's default ring; it is never greyed, since a file
+136.12) is a `cpk_button` in the normal look, x R - 171 .. R - 92 at y BT, 18
+tall (its word on a byte), 6 px left of Apply's default ring; it is never greyed, since a file
 can always be asked for. It is armed with `CPW_ID0` + 2, drawn pressed, and
 fires on the release inside the same rect, like Apply. The release is
 `CPG_WALL` AL = 5 (BROWSE), which opens the Standard File dialog on the panel

@@ -224,7 +224,8 @@ cpw_icon:
 ; out: nothing; every register kept
 ;
 ; The band is cpk_band's (light grey, black text, CPK_BANDH rows, the title
-; 4px in); the frame is three black rules (left, right, bottom) under it. The
+; on the first byte at least 4px in - font_run's single store, SPEC.md
+; 6.1.1, the content origin being on one); the frame is three black rules (left, right, bottom) under it. The
 ; body is NOT filled: it is the page's ground, laid by whoever laid the
 ; page's.
 ; -----------------------------------------------------------------------------
@@ -234,8 +235,9 @@ cpk_group:
     push cx
     push dx
     push di
-    mov di, ax                  ; the title's x
-    add di, 4
+    mov di, ax                  ; the title's x: the first byte at least
+    add di, 4 + 7               ; 4px in
+    and di, 0FFF8h
     push dx
     push bx
     mov dx, bx
