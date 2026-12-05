@@ -7696,6 +7696,20 @@ SOAK = [
         "QEMU by name, vesa's reason",
         needs=("qemu", "nasm"), serial=True, timeout=300,
         wants=("build/os8088.img", "build/apps.img", "build/vesaclip.img")),
+    Row("blitpwalk", "soak", py("tests/blitpwalk.py"), 130.0,
+        "OSAPI_GFX_BLITP's region walk (SPEC.md 5.4.3.6, DI bit 14) under a "
+        "covering window, on a plain VGA and the VESA desktop at 16bpp and "
+        "8bpp (build/bpwalkv.img, bpwalk.img, bpwalk8.img: "
+        "tests/bpwalk/bpwalk.asm, whose timer arms its own clip and blits a "
+        "128x32 four-plane block of all sixteen colours in the Browser's "
+        "row-interleaved layout). Finds the block on the glass, then drags "
+        "the A: Disk window across it with corners off the byte grid and "
+        "checks every visible pixel against its cell's colour. Broken on "
+        "purpose (measured): gfx_bppiece's GFX_BPSTEP 14 -> 10 - all three "
+        "legs red at S0. QEMU by name: the VBE BIOS is -vga std's",
+        needs=("qemu", "nasm"), serial=True, timeout=600,
+        wants=("build/apps.img", "build/bpwalk.img", "build/bpwalk8.img",
+               "build/bpwalkv.img")),
     Row("vesablit4", "soak", py("tests/vesablit4.py"), 8.0,
         "A package's 4-bit blit on the packed display, pixel for pixel "
         "(SPEC.md 120.3): build/vesablit4.img is vesa.img plus an AUTOSTRT "
@@ -24361,6 +24375,20 @@ SOAK = [
         "and no VBE.",
         needs=("qemu", "nasm"), serial=True, timeout=3600,
         wants=("build/brtest360.img",), locks=("port:8090",)),
+    Row("brcover", "soak", py("tests/brcover.py"), 245.0,
+        "SPEC.md 71.11.1: the Browser's pictures survive a covering window "
+        "moved off them and a drag of the Browser itself, on a plain VGA "
+        "(build/vgabr.img) and at 1024x768x16 (build/vesabr.img), ETHER.DRV "
+        "+ NE2000 with the page and four 256-colour GIFs served by the row "
+        "on its own leased port. Counts the coloured pixels in the Browser "
+        "after the page settles, after the Disk window is dragged off, and "
+        "after the Browser is dragged: each at least 97% of the first. "
+        "Broken on purpose (measured, the WFB_1BPP re-statement out of "
+        "br_promise): 9,344 of 56,326 after the cover and 0 after the drag, "
+        "both legs - the one-plane cache QA's V1 saw. QEMU by name: the NIC",
+        needs=("qemu", "nasm"), serial=True, timeout=900,
+        wants=("build/brtest360.img", "build/vgabr.img", "build/vesabr.img"),
+        locks=("port:8197",)),
     Row("pciether", "soak", py("tests/pciether.py"), 20.0,
         "SPEC.md 125 (docs/plans/PCIETHER-PLAN.md S8), 72.25: ETHER.DRV's "
         "PCI backend, through the PCI row, on "

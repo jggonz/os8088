@@ -5700,7 +5700,7 @@ $(BUILD)/vesa.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSROOT
 
 VFACEPKGS := isotron midirack wirechat realdmg
 .PHONY: vesatest
-vesatest: $(BUILD)/vesa.img $(BUILD)/vesa8.img $(BUILD)/vesablitd.img $(BUILD)/vxpics.img $(BUILD)/vesablit4.img $(BUILD)/vesafsx.img $(BUILD)/vesapref.img $(BUILD)/vesagrow.img $(BUILD)/vesapx.img $(BUILD)/vesapx8.img $(BUILD)/vesadib.img $(BUILD)/vesadib8.img $(BUILD)/vesafsx8.img $(BUILD)/vxfsx8.img $(BUILD)/vesablitp.img $(BUILD)/vesaclip.img $(BUILD)/vesavid.img $(BUILD)/vesavid8.img $(BUILD)/vgavid.img $(foreach p,$(VFACEPKGS),$(BUILD)/vesafaces-$(p).img) $(BUILD)/walldepth.img $(BUILD)/walldepth0.img $(BUILD)/walldepthv.img $(BUILD)/walldepthv0.img $(BUILD)/walldepth8.img
+vesatest: $(BUILD)/vesa.img $(BUILD)/vesa8.img $(BUILD)/vesablitd.img $(BUILD)/vxpics.img $(BUILD)/vesablit4.img $(BUILD)/vesafsx.img $(BUILD)/vesapref.img $(BUILD)/vesagrow.img $(BUILD)/vesapx.img $(BUILD)/vesapx8.img $(BUILD)/vesadib.img $(BUILD)/vesadib8.img $(BUILD)/vesafsx8.img $(BUILD)/vxfsx8.img $(BUILD)/vesablitp.img $(BUILD)/vesaclip.img $(BUILD)/bpwalk.img $(BUILD)/bpwalk8.img $(BUILD)/bpwalkv.img $(BUILD)/vesavid.img $(BUILD)/vesavid8.img $(BUILD)/vgavid.img $(foreach p,$(VFACEPKGS),$(BUILD)/vesafaces-$(p).img) $(BUILD)/walldepth.img $(BUILD)/walldepth0.img $(BUILD)/walldepthv.img $(BUILD)/walldepthv0.img $(BUILD)/walldepth8.img
 	@echo "vesatest: build/vesa.img - VESA.DRV already wanted (SPEC.md 120.9);"
 	@echo "          build/vesa8.img the same with a 'VM' class byte asking 800x600x8;"
 	@echo "          build/vesablitd.img the same plus \\AUTOSTRT opening B:CITY.PCX,"
@@ -5901,6 +5901,36 @@ $(BUILD)/vesaclip.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYS
 		$(DRIVERS) $(SYSAPPSARGS) $(SYSWALLARGS) $(SYSROOTARG) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
 		$(BUILD)/vxcfg/system.cfg $(BUILD)/vesaclip.o88 AUTOSTRT:$(BUILD)/vxbd/VCLIP.LNK
 
+# ...and the planar blit's region walk (SPEC.md 5.4.3.6, tests/blitpwalk.py):
+# tests/bpwalk/bpwalk.asm, a one-window package whose TIMER puts a four-plane
+# block of all sixteen colours down with OSAPI_GFX_BLITP, DI bit 14, its clip
+# armed - on the VESA desktop at 16bpp and 8bpp and on a plain VGA (no
+# SYSTEM.CFG, so no VESA.DRV wanted), opened at boot by \\AUTOSTRT\\BPWLK.LNK
+$(BUILD)/bpwalk.bin: tests/bpwalk/bpwalk.asm apps/os88api.inc | $(BUILD)
+	$(NASM) -f bin -w+error -I apps/ -o $@ tests/bpwalk/bpwalk.asm
+	@echo "bpwalk: $(call FILESIZE,$@) bytes"
+
+$(BUILD)/bpwalk.o88: $(BUILD)/bpwalk.bin tools/os88pkg.py $(PKGZSTAMP)
+	$(OS88PKG) $(BUILD)/bpwalk.bin -o $@
+
+$(BUILD)/vxbd/BPWLK.LNK: tools/os88lnk.py | $(BUILD)
+	@mkdir -p $(BUILD)/vxbd
+	python3 tools/os88lnk.py $@ 'BPWALK.O88'
+
+BPWALKDEPS := $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSROOT) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(BUILD)/vxbd/BPWLK.LNK $(BUILD)/bpwalk.o88 $(SYSWALL) tools/os88disk.py
+BPWALKARGS = --boot $(BUILD)/boot.bin --kernel $(KERNFILE) \
+		$(DRIVERS) $(SYSAPPSARGS) $(SYSWALLARGS) $(SYSROOTARG) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
+		$(BUILD)/bpwalk.o88 AUTOSTRT:$(BUILD)/vxbd/BPWLK.LNK
+
+$(BUILD)/bpwalk.img: $(BPWALKDEPS) $(BUILD)/vxcfg/system.cfg
+	python3 tools/os88disk.py -o $@ --size 1440 $(BPWALKARGS) $(BUILD)/vxcfg/system.cfg
+
+$(BUILD)/bpwalk8.img: $(BPWALKDEPS) $(BUILD)/vx8cfg/system.cfg
+	python3 tools/os88disk.py -o $@ --size 1440 $(BPWALKARGS) $(BUILD)/vx8cfg/system.cfg
+
+$(BUILD)/bpwalkv.img: $(BPWALKDEPS)
+	python3 tools/os88disk.py -o $@ --size 1440 $(BPWALKARGS)
+
 $(BUILD)/vesapref.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSROOT) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(BUILD)/vxcfg/system.cfg $(BUILD)/vxbd/SOLIT.LNK $(SYSWALL) tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 1440 \
 		--boot $(BUILD)/boot.bin --kernel $(KERNFILE) \
@@ -5961,6 +5991,19 @@ $(BUILD)/vxbr/system.cfg: kernel/driver.inc | $(BUILD)
 	python3 -c "import sys; sys.stdout.buffer.write(b'O88CFG\0\0' + \
 	  (3).to_bytes(2,'little') + b'DW' + bytes([1,2]) + \
 	  ((1 << 9) | (1 << 4)).to_bytes(2,'little') + b'\0\0')" > $@
+
+# ...and on a plain VGA (SYSTEM.CFG asks for ETHER.DRV alone): tests/brcover.py's VGA leg
+$(BUILD)/vgbr/system.cfg: kernel/driver.inc | $(BUILD)
+	@mkdir -p $(BUILD)/vgbr
+	python3 -c "import sys; sys.stdout.buffer.write(b'O88CFG\0\0' + \
+	  (3).to_bytes(2,'little') + b'DW' + bytes([1,2]) + \
+	  (1 << 4).to_bytes(2,'little') + b'\0\0')" > $@
+
+$(BUILD)/vgabr.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSROOT) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(BUILD)/vgbr/system.cfg $(BUILD)/vxbd/BROWSER.LNK $(SYSWALL) tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size 1440 \
+		--boot $(BUILD)/boot.bin --kernel $(KERNFILE) \
+		$(DRIVERS) $(SYSAPPSARGS) $(SYSWALLARGS) $(SYSROOTARG) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
+		$(BUILD)/vgbr/system.cfg AUTOSTRT:$(BUILD)/vxbd/BROWSER.LNK
 
 $(BUILD)/vesabr.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSROOT) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(BUILD)/vxbr/system.cfg $(BUILD)/vxbd/BROWSER.LNK $(SYSWALL) tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 1440 \
