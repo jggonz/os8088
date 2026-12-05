@@ -127,6 +127,19 @@ SCV SC_droll, 2                     ; right wing down +
 SCV SC_fev, 2                       ; every tick's events, ORed
 SCV SC_tx, 2                        ; FRAME: a beam's far end, view pixels
 SCV SC_ty, 2
+; COSMETIC: the AREA's backdrops (REGULUS-SPEC 12.6, rrsim AREAS)
+SCV SC_W, 18                        ; the world's x, y, z axes in the player's
+                                    ; frame (s2.14, y up): turned with the
+                                    ; enemy's X, Y, Z by every player turn
+SCV SC_wfr, 2                       ; FRAMEs since setup: the reortho stage
+SCV SC_area, FA_SIZE                ; the fight's area, copied at setup
+SCV SC_neb, FA_NBLOB * 5            ; ...and the nebula template
+SCV SC_dv, 6                        ; an item's direction (fl_avec)
+SCV SC_db, 6                        ; ...the best one's
+SCV SC_bz, 2                        ; ...its z
+SCV SC_bi, 2                        ; ...its item
+SCV SC_lt, 4                        ; the light axis as an item's triple
+SCV SC_uv, 36                       ; a nebula's U and V SAR 4, 5, 6
 %if SCN > RR_STATE_KB * 1024
  %error "FLT's scratch runs past STATE"
 %endif
@@ -275,10 +288,38 @@ fl_setup:
     mov cx, [es:FS_P + 7]
     call fl_rlen
     mov [es:FS_range], ax
-    mov si, fs_bd
-    mov di, FS_bd
-    mov cx, 12
-    rep movsw
+    ; the area (COSMETIC, outside the block: REGULUS-SPEC 12.6): the
+    ; orientation from identity, the scenario's area and the nebula template
+    ; copied into the scratch FRAME reads
+    mov di, SC_W
+    xor ax, ax
+    mov cx, 9
+    rep stosw
+    mov word [es:SC_W], 16384
+    mov word [es:SC_W + 8], 16384
+    mov word [es:SC_W + 16], 16384
+    mov [es:SC_wfr], ax
+    mov al, FA_DEFAULT
+    test byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_SET
+    jz .ar
+    mov al, [es:RRST_SCEN + RRSN_AREA]
+    cmp al, FA_N
+    jb .ar
+    mov al, FA_DEFAULT
+.ar:
+    mov ah, FA_SIZE
+    mul ah
+    add ax, fa_tab
+    mov si, ax
+    mov di, SC_area
+    mov cx, FA_SIZE + FA_NBLOB * 5  ; (SC_neb follows SC_area)
+    push cx
+    mov cx, FA_SIZE
+    rep movsb
+    pop cx
+    sub cx, FA_SIZE
+    mov si, fa_neb
+    rep movsb
     mov byte [es:RRST_RESTART], 0
     mov word [es:SC_ckpos], 0FFFFh  ; no checkpoint CRC running
     xor ax, ax
@@ -677,6 +718,12 @@ fl_turn_%1%2:
     add bx, FSB_SIZE
     cmp bx, FS_bolt + FSIM_NBOLT * FSB_SIZE
     jb %%b
+    mov bx, SC_W                    ; COSMETIC, outside the block: the world's
+%%w:                                ; axes, for the area's backdrops (12.6)
+    FL_ROTM [bx + 2 * %1], [bx + 2 * %2]
+    add bx, 6
+    cmp bx, SC_W + 18
+    jb %%w
     ret
 %endmacro
     FL_TURN 1, 2
@@ -2273,8 +2320,9 @@ fl_frame:
     FL_B 6, FS_Z, 1
     FL_B 7, FS_Z + 2, -1
     FL_B 8, FS_Z + 4, 1
-    ; --- the lines: the crosshair, then the live bolts ----------------------
 .lines:
+    call fl_area                    ; the area's backdrop (or its station)
+    ; --- the lines: the crosshair, then the live bolts ----------------------
     mov word [SC_nl], 0
     cmp word [SC_vw], 0
     je .ld
@@ -2449,6 +2497,351 @@ fl_frame:
     FL_I RRSI_FAR, FS_far_timer
     FL_I RRSI_EVENTS, FS_events
     jmp fl_ok
+
+; =============================================================================
+; fl_area - THE AREA'S BACKDROP (REGULUS-SPEC 12.6; rrsim.py area_packet is
+; the rule, word for word). COSMETIC: the orientation SC_W is outside the
+; block. One reortho stage of it (the enemy's routine, on W swapped into the
+; enemy's X, Y, Z for the call), then the item furthest toward the nose:
+; RRSC_BD for a sun, a planet or a nebula, an object after the enemy for a
+; station. An item is (kind, axis, tilt, shift, radius, ink, aux) and its
+; direction is a column of W, tilted by a shifted second: no multiply.
+; DS = STATE, ES = SCENE; clobbers everything but DS, ES.
+; =============================================================================
+%if FA_SUN != RRBD_SUN || FA_PLANET != RRBD_PLANET || FA_NEBULA != RRBD_NEBULA
+ %error "rrsim's FA_ kinds are RRSC_BD's RRBD_ kinds"
+%endif
+fl_area:
+    inc word [SC_wfr]               ; a stage every fourth frame: stage
+    mov ax, [SC_wfr]                ; (count >> 2) & 7, 5..7 none
+    test al, 3
+    jnz .pk
+    shr al, 1
+    shr al, 1
+    and al, 7
+    cmp al, 5
+    jae .pk
+    push ax
+    call fl_wswap
+    pop ax
+    call fl_reortho
+    call fl_wswap
+.pk:
+    mov cl, [SC_area]
+    xor ch, ch
+    jcxz .x0
+    mov si, SC_area + 2
+    mov word [SC_bz], 8000h
+.i:
+    push cx
+    push si
+    inc si                          ; -> axis, tilt, shift
+    call fl_avec
+    pop si
+    pop cx
+    mov ax, [SC_dv + 4]
+    cmp ax, [SC_bz]
+    jle .n                          ; (the first of equals)
+    mov [SC_bz], ax
+    mov [SC_bi], si
+    mov [SC_db + 4], ax
+    mov ax, [SC_dv]
+    mov [SC_db], ax
+    mov ax, [SC_dv + 2]
+    mov [SC_db + 2], ax
+.n:
+    add si, FA_ITEMSZ
+    loop .i
+    cmp word [SC_bz], FA_ZMIN
+    jge .pub
+.x0:
+    ret
+.pub:
+    mov si, [SC_bi]
+    mov al, [si]
+    cmp al, FA_STATION
+    je fl_astation
+    cmp al, FA_NEBULA
+    je fl_anebula
+    mov ah, 1                       ; a sun or a planet: one blob
+    mov [es:RRSC_BD + RRSB_KIND], ax
+    mov di, RRSC_BD + RRSB_BLOB
+    mov bx, SC_db
+    mov dx, [si + 4]
+    mov al, [si + 6]
+    call fl_ablob
+    cmp byte [si], FA_PLANET
+    jne .x
+    mov al, [si + 7]
+    mov [es:RRSC_BD + RRSB_NIGHTINK], al
+    mov ax, 95 << 8 | 57            ; no light axis: away from the packet's
+    mov bl, [SC_area + 1]
+    cmp bl, 0FFh
+    je .nt
+    mov [SC_lt], bl                 ; night away from the light axis L:
+    mov byte [SC_lt + 1], 0FFh      ; (-L.x SAR 7, L.y SAR 7), to +-127
+    mov si, SC_lt
+    call fl_avec
+    mov ax, [SC_dv]
+    neg ax
+    call fl_s7
+    mov dl, al
+    mov ax, [SC_dv + 2]
+    call fl_s7
+    mov ah, al
+    mov al, dl
+.nt:
+    mov [es:RRSC_BD + RRSB_NIGHTX], ax
+.x:
+    ret
+
+; fl_anebula - SI -> the item: a blob a template row, d + us (U SAR ush) +
+; vs (V SAR vsh), U and V the next two of W after the item's axis. U and V
+; are shifted ONCE, by 4, 5 and 6 (the template's only shifts), into SC_uv.
+fl_anebula:
+    mov byte [es:RRSC_BD + RRSB_KIND], RRBD_NEBULA
+    mov byte [es:RRSC_BD + RRSB_NBLOB], FA_NBLOB
+    mov al, [si + 1]
+    shr al, 1
+    mov di, SC_uv
+    mov cx, 2
+.uv:                                ; U = W[(a + 1) % 3], then V
+    inc ax
+    cmp al, 3
+    jb .u
+    sub al, 3
+.u:
+    push ax
+    push cx
+    mov bl, 6
+    mul bl
+    mov bx, ax
+    mov cx, 3
+.c:
+    mov ax, [SC_W + bx]
+    push cx
+    mov cl, 4
+    sar ax, cl
+    pop cx
+    mov [di], ax                    ; >> 4
+    sar ax, 1
+    mov [di + 6], ax                ; >> 5
+    sar ax, 1
+    mov [di + 12], ax               ; >> 6
+    inc bx
+    inc bx
+    inc di
+    inc di
+    loop .c
+    add di, 12
+    pop cx
+    pop ax
+    loop .uv
+    mov si, SC_neb
+    mov di, RRSC_BD + RRSB_BLOB
+    mov cx, FA_NBLOB
+.b:
+    push cx
+    mov ax, [SC_db]
+    mov [SC_dv], ax
+    mov ax, [SC_db + 2]
+    mov [SC_dv + 2], ax
+    mov ax, [SC_db + 4]
+    mov [SC_dv + 4], ax
+    mov al, [si]
+    xor bx, bx                      ; U's shifts at SC_uv
+    call fl_nterm
+    mov al, [si + 1]
+    mov bx, 18                      ; V's
+    call fl_nterm
+    mov bx, SC_dv
+    mov dx, [si + 2]
+    mov al, [si + 4]
+    call fl_ablob
+    add si, 5
+    add di, RRSD_SIZE
+    pop cx
+    loop .b
+    ret
+
+; fl_nterm - AL = a template shift (0: none, else 4..6, bit 7: subtract),
+; BX = the vector's place in SC_uv (0 U, 18 V): SC_dv -+= the vector SAR it
+fl_nterm:
+    mov dl, al
+    and al, 7Fh
+    jz .x
+    sub al, 4
+    mov cl, 6
+    mul cl
+    add bx, ax
+    mov ax, [SC_uv + bx]
+    mov cx, [SC_uv + bx + 2]
+    mov bx, [SC_uv + bx + 4]
+    test dl, 80h
+    jz .a
+    neg ax
+    neg cx
+    neg bx
+.a:
+    add [SC_dv], ax
+    add [SC_dv + 2], cx
+    add [SC_dv + 4], bx
+.x:
+    ret
+
+; fl_astation - SI -> the item: an object after the enemy (none: object 0
+; is nothing - a model R3D culls, z 0 so SND locks on nothing)
+fl_astation:
+    cmp byte [es:RRSC_NOBJ], 0
+    jne .o
+    mov byte [es:RRSC_OBJ + RRSO_MODEL], 0FFh
+    mov word [es:RRSC_OBJ + RRSO_CENTRE + 4], 0
+.o:
+    mov byte [es:RRSC_NOBJ], 2
+    mov di, RRSC_OBJ + RRSO_SIZE
+    mov byte [es:di + RRSO_MODEL], RRMDL_STATION
+    mov al, [si + 6]
+    mov [es:di + RRSO_LEVEL], al
+    mov ax, [si + 4]
+    mov [es:di + RRSO_RANGE], ax
+    mov ax, [SC_db]
+    mov [es:di + RRSO_CENTRE], ax
+    mov ax, [SC_db + 2]
+    neg ax
+    mov [es:di + RRSO_CENTRE + 2], ax
+    mov ax, [SC_db + 4]
+    mov [es:di + RRSO_CENTRE + 4], ax
+    mov si, SC_W                    ; W0 (x, -y, z), -(W1 x -y z), W2 (x, -y, z)
+    add di, RRSO_BASIS
+    mov cx, 3
+.v:
+    mov ax, [si]
+    mov dx, [si + 2]
+    mov bx, [si + 4]
+    neg dx
+    cmp cx, 2
+    jne .s
+    neg ax
+    neg dx
+    neg bx
+.s:
+    mov [es:di], ax
+    mov [es:di + 2], dx
+    mov [es:di + 4], bx
+    add si, 6
+    add di, 6
+    loop .v
+    ret
+
+; fl_avec - SI -> an item's (axis, tilt, shift) -> SC_dv = its direction:
+; sgn W[axis / 2], plus the tilt's term. Keeps SI, DI.
+fl_avec:
+    mov al, [si]
+    shr al, 1
+    mov bl, 6
+    mul bl
+    mov bx, ax
+    mov ax, [SC_W + bx]
+    mov cx, [SC_W + bx + 2]
+    mov dx, [SC_W + bx + 4]
+    test byte [si], 1
+    jz .p
+    neg ax
+    neg cx
+    neg dx
+.p:
+    mov [SC_dv], ax
+    mov [SC_dv + 2], cx
+    mov [SC_dv + 4], dx
+    mov bl, [si + 1]
+    cmp bl, 0FFh
+    je .x
+    mov al, [si + 2]
+    test bl, 1
+    jz .t
+    or al, 80h
+.t:
+    shr bl, 1
+    jmp short fl_aterm
+.x:
+    ret
+
+; fl_aterm - AL = a shift (bit 7: subtract; 0: none), BL = a W index 0..2:
+; SC_dv += -+ (W[BL] SAR shift), word by word. Keeps SI, DI.
+fl_aterm:
+    mov cl, al
+    and cl, 7Fh
+    jz .x
+    mov ch, al
+    mov al, 6
+    mul bl
+    mov bx, ax
+    xor dx, dx
+.c:
+    mov ax, [SC_W + bx]
+    sar ax, cl
+    test ch, 80h
+    jz .p
+    neg ax
+.p:
+    push bx
+    mov bx, dx
+    add [SC_dv + bx], ax
+    pop bx
+    inc bx
+    inc bx
+    inc dx
+    inc dx
+    cmp dx, 6
+    jb .c
+.x:
+    ret
+
+; fl_ablob - ES:DI -> a blob: direction BX -> (x, y, z) sim frame, written
+; (x, -y, z); DX = its radius, AL = its ink
+fl_ablob:
+    push ax
+    mov ax, [bx]
+    mov [es:di + RRSD_DIR], ax
+    mov ax, [bx + 2]
+    neg ax
+    mov [es:di + RRSD_DIR + 2], ax
+    mov ax, [bx + 4]
+    mov [es:di + RRSD_DIR + 4], ax
+    mov [es:di + RRSD_RADIUS], dx
+    pop ax
+    mov [es:di + RRSD_INK], al
+    ret
+
+; fl_s7 - AX -> AX = AX SAR 7, to +-127
+fl_s7:
+    mov cl, 7
+    sar ax, cl
+    cmp ax, 127
+    jle .a
+    mov ax, 127
+.a:
+    cmp ax, -127
+    jge .b
+    mov ax, -127
+.b:
+    ret
+
+; fl_wswap - SC_W <-> the enemy's X, Y, Z (fl_reortho's operands)
+fl_wswap:
+    mov si, SC_W
+    mov di, FS_X
+    mov cx, 9
+.s:
+    mov ax, [si]
+    xchg ax, [di]
+    mov [si], ax
+    inc si
+    inc si
+    inc di
+    inc di
+    loop .s
+    ret
 
 ; fl_gun - the player's bolts leave the origin along the view axis, which
 ; projects every one of them onto the crosshair: DRAW them from a gun mount

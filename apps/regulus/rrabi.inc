@@ -19,11 +19,13 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 3           ; the spine refuses a module built with another
+RR_ABI          equ 4           ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
-                                ; RRSV_SEGAT, the INFO record's cache words)
+                                ; RRSV_SEGAT, the INFO record's cache words; 4:
+                                ; the areas - RRSN_AREA, a planet's night vector
+                                ; a direction, an object of no model a held place)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -546,12 +548,15 @@ RRSN_PLAYER     equ 0           ;   db the player's ship: 0 fighter, 1 gunship,
 RRSN_ENEMY      equ 1           ;   db   2 raider (rrsim SHIP_NAMES); the enemy's
 RRSN_SEED       equ 2           ;   dw the seed
 RRSN_FLAGS      equ 4           ;   db RRSNF_SET: use it. Clear (a zeroed
-RRSNF_SET       equ 1           ;      STATE): fighter v fighter, seed 1
+RRSNF_SET       equ 1           ;      STATE): fighter v fighter, seed 1,
+                                ;      the default area (rrsim FA_DEFAULT)
 RRSNF_NEW       equ 2           ;   a NEW FIGHT: FLT's next TICK sets the
                                 ;   scenario up afresh instead of ticking
 RRSNF_LOAD      equ 4           ;   ...or starts from the block at RRST_RSTART
                                 ;   (a recording's start: the attract demo)
-RRST_CKTICK     equ 520         ; dw the sim's tick at the last checkpoint
+RRSN_AREA       equ 5           ;   db the AREA, its backdrops (rrsim AREAS;
+                                ;   COSMETIC: no recording carries it)
+RRST_CKTICK     equ 520        ; dw the sim's tick at the last checkpoint
 RRST_CKCRC      equ 522         ; dw rrsim's CRC-16 of the block at that tick
 RRST_CKN        equ 524         ; dw checkpoints since INIT (every 256 ticks)
 RRST_FIGHTS     equ 526         ; dw fights begun since INIT

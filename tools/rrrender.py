@@ -13,7 +13,8 @@ instruction whose result it reproduces.
 The scene (a Python dict; JSON for the CLI)
 -------------------------------------------
     {
-      "objects": [            # lattice meshes, at most two (the ship, a station)
+      "objects": [            # lattice meshes, at most two (the ship, a station);
+                              # None holds a place (slot) and draws nothing
         {"model": NAME or a compiled model (rrmodel.compile_file),
          "level": 0|1|2,                        # near, mid, far
          "centre": [x, y, z],                   # view space, HALF-METRES, int16
@@ -24,7 +25,9 @@ The scene (a Python dict; JSON for the CLI)
       "backdrop": None or       # one disc kind (COMBAT-PLAN 4.11)
         {"kind": "sun",    "dir": [x,y,z] s2.14, "radius": tangent 4.12, "mat": m, "shade": s}
         {"kind": "planet", "dir", "radius", "mat", "shade",
-                           "night": [ox, oy] (s.7 of the radius), "nightmat", "nightshade"}
+                           "night": [nx, ny] (the night side's screen direction,
+                           away from the light, s.7), "nightmat", "nightshade"}
+      every disc is an N-gon through polygon() (disc_verts), radii <= DISC_RMAX
         {"kind": "nebula", "blobs": [{"dir", "radius", "mat", "shade"}, ... up to 6]}
       "dust":  [[x, y, layer], ...],     # 1/64 view px from the centre, layer 0..7
       "motion": {"move", "yaw", "pitch", "roll"},     # since the last packet
@@ -431,20 +434,28 @@ def px_box(g, x0, r0, x1, r1):
 
 
 # =====================================================================
-# Discs (COMBAT-PLAN 4.11). A disc's box is ANALYTIC - (cx - rx, cy - ry) to
-# (cx + rx, cy + ry), a sun's (cx - 2rx, cy - 2ry) to (cx + 2rx, cy + 2ry) for
-# its flare - known before a span is drawn, like a mesh's.
+# Discs (COMBAT-PLAN 4.11). A disc is a regular N-gon drawn by polygon() - the
+# mesh rasteriser, so R3D draws it with its fast cores - N by its radius in
+# rows (rrtables.DISC_N). Its box is ANALYTIC: (cx - rx - DISC_MARGIN, cy -
+# ry) to (cx + rx + DISC_MARGIN, cy + ry), a sun's twice the radii for its
+# flare - known before a span is drawn, like a mesh's.
 # =====================================================================
+
+DISC_MARGIN = 2        # pixels: the edge walk's overshoot past a vertex (< 1.5)
+DISC_RMAX = 127        # pixels and rows: the largest radius drawn (a planet's
+                       # chord edges are radii, and an edge's 16 dx must stay
+                       # under rrtables.DX16_MAX)
+
 
 def disc_geom(d, g):
     """-> (cxp, cyp, rx, ry) in absolute view pixels, or None.
-    rx = (radius * fx16) >> 16, ry = (radius * fy16) >> 16 (MUL high word);
-    cxp = ((cx16 + 8) >> 4) + w/2."""
+    rx = min((radius * fx16) >> 16, DISC_RMAX) (MUL high word), ry likewise
+    by fy16; cxp = ((cx16 + 8) >> 4) + w/2."""
     pc = project_centre(d["dir"], g)
     if pc is None:
         return None
-    rx = (d["radius"] * g["fx16"]) >> 16
-    ry = (d["radius"] * g["fy16"]) >> 16
+    rx = min((d["radius"] * g["fx16"]) >> 16, DISC_RMAX)
+    ry = min((d["radius"] * g["fy16"]) >> 16, DISC_RMAX)
     if ry < 1 or rx < 1:
         return None
     cxp = ((pc[0] + 8) >> 4) + g["w"] // 2
@@ -454,27 +465,53 @@ def disc_geom(d, g):
     return cxp, cyp, rx, ry
 
 
-def disc_span(j, rx, ry):
-    """Half-width of disc row j (-ry <= j < ry); k counts outward."""
-    k = j if j >= 0 else -j - 1
-    return (T.disc_u(ry, k) * rx + 128) >> 8
+def disc_sc(n, k):
+    """(sin, cos) of vertex k of the N-gon, rrtables.DISC_SIN8 units (256 =
+    1), by quadrant from the table's quarter turn."""
+    q, t = n // 4, T.DISC_SIN8[n]
+    if k <= q:
+        return t[k], t[q - k]
+    if k <= 2 * q:
+        return t[2 * q - k], -t[k - q]
+    if k <= 3 * q:
+        return -t[k - 2 * q], -t[3 * q - k]
+    return -t[n - k], t[k - 3 * q]
 
 
-def disc_hw(rx, ry):
-    """Every row's half-width, k = 0..ry-1 (R3D builds this once a disc)."""
-    return [(T.disc_u(ry, k) * rx + 128) >> 8 for k in range(ry)]
+def disc_verts(cxp, cyp, rx, ry):
+    """The disc's N-gon, N = DISC_N(ry): vertex k at (-sin, -cos)(2 pi k / N)
+    of the radii - the top first, then round to the LEFT: counter-clockwise
+    on screen, a front face to polygon(). A quarter is worked out and
+    mirrored, in 1/16 pixel:
+        s[i] = (SIN8[i] * rx) >> 4,  c[i] = (SIN8[N/4 - i] * ry) >> 4   (MUL)
+        S(k), C(k) = s, c of the quadrant's mirror index, with its signs
+        x16 = cxp * 16 - S(k),  row = cyp + ((8 - C(k)) SAR 4)
+    -> (N, [(x16, x16 << 4, row)]): polygon()'s (vx16, x256, row)."""
+    n = T.DISC_N(ry)
+    q, t = n // 4, T.DISC_SIN8[n]
+    s = [(t[i] * rx) >> 4 for i in range(q + 1)]
+    c = [(t[q - i] * ry) >> 4 for i in range(q + 1)]
+    out = []
+    for k in range(n):
+        if k <= q:
+            S, C = s[k], c[k]
+        elif k <= 2 * q:
+            S, C = s[2 * q - k], -c[2 * q - k]
+        elif k <= 3 * q:
+            S, C = -s[k - 2 * q], -c[k - 2 * q]
+        else:
+            S, C = -s[n - k], c[n - k]
+        x16 = cxp * 16 - S
+        out.append((x16, x16 << 4, cyp + ((8 - C) >> 4)))
+    return n, out
 
 
 def draw_disc(fr, d, g):
     dg = disc_geom(d, g)
     if dg is None:
         return None
-    cxp, cyp, rx, ry = dg
     ink = T.ink(_mat(d["mat"]), d.get("shade", 7))
-    hw = disc_hw(rx, ry)
-    for j in range(-ry, ry):
-        hx = hw[j if j >= 0 else -j - 1]
-        fr.span(cyp + j, cxp - hx, cxp + hx, ink)
+    polygon(fr, disc_verts(*dg)[1], ink)
     return dg
 
 
@@ -487,30 +524,43 @@ def draw_sun(fr, d, g):
         line(fr, cxp, cyp - 2 * ry, cxp, cyp + 2 * ry - 1, ink)
 
 
+def planet_sun_vertex(n, nx, ny):
+    """The N-gon's vertex toward the light: the night vector (nx, ny) points
+    AWAY from it, so a k with the greatest sin_k nx + cos_k ny (the vertex's
+    direction is (-sin, -cos)). Searched in the quadrant the signs name -
+    first vertex lo = 0 (nx >= 0, ny >= 0), N/4 (nx >= 0, ny < 0), N/2 (both
+    < 0), 3N/4 (nx < 0, ny >= 0) - k = lo .. lo + N/4 (mod N), the first
+    greatest; selfcheck() proves no vertex outside it scores more."""
+    q = n // 4
+    lo = 0 if nx >= 0 and ny >= 0 else q if nx >= 0 else 2 * q if ny < 0 else 3 * q
+    best = None
+    for k in range(lo, lo + q + 1):
+        si, co = disc_sc(n, k % n)
+        v = si * nx + co * ny
+        if best is None or v > best[0]:
+            best = (v, k % n)
+    return best[1]
+
+
 def draw_planet(fr, d, g):
+    """A planet is HALF LIT, the terminator straight through the centre at
+    right angles to the light (the night vector gives the direction only):
+    the N-gon cut through the two vertices a quarter turn either side of the
+    sun's vertex and its centre (cxp * 16, cyp) - so no edge is longer than
+    a radius - into two polygons, every pixel drawn once: the lit half, the
+    arc k_s - N/4 .. k_s + N/4 and the centre, then the night half, the arc
+    k_s + N/4 .. k_s + 3N/4 and the centre."""
     dg = disc_geom(d, g)
     if dg is None:
         return
-    cxp, cyp, rx, ry = dg
-    ox = (d["night"][0] * rx) >> 7            # IMUL, SAR 7
-    oy = (d["night"][1] * ry) >> 7
+    n, v = disc_verts(*dg)
+    q = n // 4
+    ks = planet_sun_vertex(n, d["night"][0], d["night"][1])
     lit = T.ink(_mat(d["mat"]), d.get("shade", 5))
     dark = T.ink(_mat(d.get("nightmat", "night")), d.get("nightshade", 0))
-    hw = disc_hw(rx, ry)
-    for j in range(-ry, ry):
-        hx = hw[j if j >= 0 else -j - 1]
-        a, b = cxp - hx, cxp + hx
-        jn = j - oy
-        if -ry <= jn < ry:
-            hn = hw[jn if jn >= 0 else -jn - 1]
-            c, e = cxp + ox - hn, cxp + ox + hn
-        else:
-            c = e = b
-        row = cyp + j
-        # lit | night | lit, left to right, each pixel once
-        fr.span(row, a, min(b, c), lit)
-        fr.span(row, max(a, c), min(b, e), dark)
-        fr.span(row, max(a, e), b, lit)
+    c = (dg[0] * 16, dg[0] * 256, dg[1])
+    polygon(fr, [v[(ks - q + j) % n] for j in range(2 * q + 1)] + [c], lit)
+    polygon(fr, [v[(ks + q + j) % n] for j in range(2 * q + 1)] + [c], dark)
 
 
 def draw_nebula(fr, d, g):
@@ -528,7 +578,7 @@ def backdrop_box(bd, g):
         if dg is None:
             continue
         cxp, cyp, rx, ry = dg
-        r = (cxp - k * rx, cyp - k * ry, cxp + k * rx, cyp + k * ry)
+        r = (cxp - k * rx - DISC_MARGIN, cyp - k * ry, cxp + k * rx + DISC_MARGIN, cyp + k * ry)
         b = r if b is None else (min(b[0], r[0]), min(b[1], r[1]), max(b[2], r[2]), max(b[3], r[3]))
     return px_box(g, *b) if b else None
 
@@ -809,6 +859,8 @@ def render(scene, adapter, prev=None):
     slots = [None] * NSLOT
     objs = []
     for i, o in enumerate(scene.get("objects", [])[:2]):
+        if o is None:                       # a place held (R3D: a model it
+            continue                        # does not carry is culled)
         o = dict(o, light=light)
         t = mesh_transform(o, g)
         if t:
@@ -961,6 +1013,9 @@ def pack_scene(scene, flags=1, seq=0):
     struct.pack_into("<3h", b, K["RRSC_LIGHT"], *scene.get("light", (0, 0, -16384)))
     for i, o in enumerate(objs):
         p = K["RRSC_OBJ"] + i * K["RRSO_SIZE"]
+        if o is None:                   # a place held, nothing drawn (R3D culls
+            b[p + K["RRSO_MODEL"]] = 255    # a model it does not carry)
+            continue
         mid = o["model"] if isinstance(o["model"], int) else MODEL_IDS.index(o["model"])
         b[p + K["RRSO_MODEL"]] = mid
         b[p + K["RRSO_LEVEL"]] = o.get("level", 0)
@@ -1003,6 +1058,9 @@ def unpack_scene(b):
     for i in range(min(b[K["RRSC_NOBJ"]], K["RRSC_MAXOBJ"])):
         p = K["RRSC_OBJ"] + i * K["RRSO_SIZE"]
         bs = struct.unpack_from("<9h", b, p + K["RRSO_BASIS"])
+        if b[p + K["RRSO_MODEL"]] >= len(MODEL_IDS):
+            sc["objects"].append(None)
+            continue
         sc["objects"].append({
             "model": MODEL_IDS[b[p + K["RRSO_MODEL"]]], "level": b[p + K["RRSO_LEVEL"]],
             "centre": list(struct.unpack_from("<3h", b, p + K["RRSO_CENTRE"])),
@@ -1280,6 +1338,15 @@ def selfcheck():
                 for row, x0, x1, _ in fr.spans:
                     assert bx and bx[0] * fr.ppb <= x0 and x1 <= bx[2] * fr.ppb and bx[1] <= row < bx[3], (bd, bx)
                 nl += 1
+    # 6b. a planet's sun vertex, searched in one quadrant, scores as much as
+    #     any vertex of the N-gon
+    for nn in T.DISC_NS:
+        q = nn // 4
+        for nx in range(-127, 128, 3):
+            for ny in range(-127, 128, 3):
+                sc_ = [disc_sc(nn, k) for k in range(nn)]
+                k = planet_sun_vertex(nn, nx, ny)
+                assert sc_[k][0] * nx + sc_[k][1] * ny == max(a * nx + b * ny for a, b in sc_), (nn, nx, ny, k)
     # 7. dust: scattered inside the view; a long flight keeps every particle
     #    inside it, forward, backward and turning
     for ad, g in T.ADAPTERS.items():

@@ -387,14 +387,9 @@ r3p_patch:
     R3PCORE r3p_eclip, 1, 0
     R3PCORE r3p_efree, 0, 0
 
-; r3_spanp - r3_span's contract on the page: DX = the row, [AX, CX) the
-; pixels, SI = the ink x 4 (r3_inkp, with the planar r3_inks 0), clamped to
-; the view; r3_spanpl - SI -> the colour (a line's row, r3_lpat). Clobbers
-; AX, BX, CX, DX, SI, DI.
-r3_spanp:
-    shr si, 1
-    shr si, 1
-    add si, rr_ink_p16
+; r3_spanpl - r3_span's contract on the page: DX = the row, [AX, CX) the
+; pixels, SI -> the colour (a line's row, r3_lpat), clamped to the view.
+; Clobbers AX, BX, CX, DX, SI, DI.
 r3_spanpl:
     cmp dx, [r3_h]
     jae .x
@@ -438,7 +433,7 @@ r3_spanpl:
 
 ; r3_linep - r3_line on the page: set/reset takes the line's colour; a
 ; column is the bit mask (EGA) or the mask byte (VGA) down the rows; a row is
-; r3_spanp and the rest the planar walks, both reached through r3_line (its
+; r3_spanpl and the rest the planar walks, both reached through r3_line (its
 ; call sites patched). Then the bit mask is every bit again.
 r3_linep:
     push ax

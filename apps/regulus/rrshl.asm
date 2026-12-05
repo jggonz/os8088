@@ -42,6 +42,7 @@
         RR_VERB sh_frame            ; 5 RRV_M_FRAME
     RR_VERBS_END
 
+%define FSIM_NOAREAS                ; (the areas' names, not FLT's table)
 %include "rrsim.inc"                ; GENERATED: the block's map, the presets
 
 %define G(x) (rr_ctx + RRC_GEOM + (x))
@@ -92,7 +93,8 @@ sh_init:
     mov [sh_glf], al
     mov byte [sh_mode], 0FFh
     mov byte [sh_gen], 0
-    mov word [sh_pl], 1 << 8        ; a fighter against a gunship
+    mov word [sh_pl], 1 << 8        ; a fighter against a gunship...
+    mov byte [sh_ar], FA_DEFAULT    ; ...in the default area
     mov byte [sh_row], 0
     mov byte [sh_nn], 0
     mov byte [sh_nser], 0
@@ -363,28 +365,44 @@ sh_setup:
     mov al, RRMO_TITLE
     jmp sh_mode_go
 .k1:
+    mov al, [sh_row]                ; three rows: you, the enemy, the area
     cmp ah, S_UP
-    je .row
+    jne .dn
+    dec al
+    jns .row
+    mov al, 2
+    jmp short .row
+.dn:
     cmp ah, S_DOWN
     jne .k2
+    inc ax
+    cmp al, 3
+    jb .row
+    xor al, al
 .row:
-    xor byte [sh_row], 1
+    mov [sh_row], al
     jmp short .redraw
 .k2:
     mov bl, [sh_row]
     xor bh, bh
+    mov cl, 3                       ; choices on the row: three ships...
+    cmp bl, 2
+    jb .nc
+    mov cl, FA_NPUBLIC              ; ...or SHL's areas
+.nc:
     mov al, [sh_pl + bx]
     cmp ah, S_LEFT
     jne .k3
     dec al
     jns .put
-    mov al, 2
+    mov al, cl
+    dec ax
     jmp short .put
 .k3:
     cmp ah, S_RIGHT
     jne .sc
-    inc al
-    cmp al, 3
+    inc ax
+    cmp al, cl
     jb .put
     xor al, al
 .put:
@@ -407,12 +425,19 @@ sh_setup:
 .sd:
     mov [es:RRST_SCEN + RRSN_SEED], ax
     mov byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_SET | RRSNF_NEW
+    mov al, [sh_ar]
+    mov [es:RRST_SCEN + RRSN_AREA], al
     mov al, RRMO_FLIGHT
     jmp sh_mode_go
 
-; sh_sel - SI -> the preset of the selected row's ship (player or enemy)
+; sh_sel - SI -> the preset of the selected row's ship (player or enemy; the
+; area's row shows the enemy)
 sh_sel:
     mov bl, [sh_row]
+    cmp bl, 1
+    jbe .r
+    mov bl, 1
+.r:
     xor bh, bh
     mov al, [sh_pl + bx]
     mov ah, FSS_SIZE
@@ -434,11 +459,10 @@ sh_rows:
     mov di, sh_tbuf                 ; "YOU   < FIGHTER >"
     push ds
     pop es
-    mov si, sh_s_you
-    or bl, bl
-    jz .lb
-    mov si, sh_s_enemy
-.lb:
+    mov al, 6
+    mul bl
+    add ax, sh_s_you                ; YOU, ENEMY, AREA
+    mov si, ax
     mov cx, 6
     rep movsb
     mov ax, '  '
@@ -450,8 +474,12 @@ sh_rows:
     mov al, [sh_pl + bx]
     mov ah, 7
     mul ah
-    add ax, sh_names
-    mov si, ax
+    mov si, sh_names
+    cmp bl, 2
+    jb .nm
+    mov si, fa_names
+.nm:
+    add si, ax
     mov cx, 7
     rep movsb
     mov ax, '  '
@@ -475,11 +503,14 @@ sh_rows:
     or dl, dl
     jz .y
     mov ax, [bx + L_R1]
+    cmp dl, 1
+    je .y
+    mov ax, [bx + L_R2]
 .y:
     call sh_ctext
     pop bx
     inc bx
-    cmp bx, 2
+    cmp bx, 3
     jb .l
     ret
 
@@ -841,6 +872,8 @@ sh_demo_go:
     cld
     rep movsw
     or byte [es:RRST_SCEN + RRSN_FLAGS], RRSNF_LOAD
+    mov al, [sh_ar]                 ; (the area is cosmetic: the one chosen)
+    mov [es:RRST_SCEN + RRSN_AREA], al
     mov [sh_dp], si
     add si, [sh_rrc + 22]
     mov [sh_dlim], si
@@ -1764,14 +1797,17 @@ L_RHS       equ 28                  ; db its scale across, db down
 L_RT        equ 30                  ; the fight's time
 L_RM        equ 32                  ; the message line
 L_RH        equ 34                  ; the result's hint
+L_R2        equ 36                  ; setup: the third choice line (the area)
 sh_lcga:                            ; 320x200: below the view, rows 138..199
     dw 146, 0202h, 172, 186
-    dw 141, 151, 163, 9, 0, 20, 12, 191, 0FFFFh
+    dw 139, 148, 166, 8, 0, 20, 12, 191, 0FFFFh
     dw 144, 0202h, 166, 176, 188
+    dw 157
 sh_lherc:                           ; 720x348: rows 226..347
     dw 242, 0304h, 286, 304
-    dw 236, 250, 272, 14, 14, 47, 20, 324, 4
+    dw 230, 242, 272, 14, 14, 47, 20, 324, 4
     dw 240, 0304h, 282, 298, 318
+    dw 254
 
 sh_s_title: db 'REGULUS RUN', 0
 sh_s_press: db 'PRESS ENTER', 0
@@ -1779,8 +1815,9 @@ sh_s_esc:   db 'ESC QUITS', 0
 sh_s_skirm: db 'SKIRMISH SETUP', 0
 sh_s_shint: db 'ARROWS CHOOSE  ENTER FLY  ESC BACK', 0
 sh_s_rhint: db 'ENTER NEW FIGHT  F9 SAVE FLIGHT', 0
-sh_s_you:   db 'YOU   '
+sh_s_you:   db 'YOU   '             ; (sh_rows: 6 bytes a row's label)
 sh_s_enemy: db 'ENEMY '
+sh_s_area:  db 'AREA  '
 sh_names:   db 'FIGHTER', 'GUNSHIP', 'RAIDER '
 sh_s_labs:  db 'SPEED ', 0, 'SHIELD', 0, 'TURN  ', 0, 'HULL  ', 0, 'GUNS  ', 0
 sh_s_yours: db 'YOUR SHIP  ', 0
@@ -1855,6 +1892,7 @@ SV sh_blk, 1
 SV sh_idle, 2
 SV sh_pl, 1                         ; the player's ship...
 SV sh_en, 1                         ; ...and the enemy's (sh_pl + 1)
+SV sh_ar, 1                         ; ...and the area (sh_pl + 2)
 SV sh_row, 1
 SV sh_bi, 1
 SV sh_ps, 2
