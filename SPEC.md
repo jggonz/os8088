@@ -244792,6 +244792,14 @@ register `VXV_PM` proved (§120.20: Cirrus Logic GD542x/543x) is banked the
 same way, through its own register; every other card's goes through `4F05h`,
 reflected - a CPU reset each on a 286.
 
+**All of that is kern_mega's ARM** (§120.20's `-DPKG_MEGA` image, the one
+every kern_mega disk carries): since size pass vsp1 the SHIPPED image
+assembles none of it (§20.18) - no `VXV_PM`, no data twin or `vx_dsel` (DS
+is CS: real mode only), no `dispi` port, no protected-mode test in
+`vx_int10` - and answers `VXV_PM` as an image that predates the verb does,
+so a kern_mega handed the shipped image keeps its VGA. kern_big and kern_emu
+never send the verb and run the same bodies as before, 101 bytes shorter.
+
 In real mode every `int 10h` the image makes - and in protected mode on a
 card that is not `dispi` - keeps BP across the call: kern_mega's reflection
 of `4F05h` was measured handing BP back changed (916Dh), and every body
@@ -244811,9 +244819,15 @@ frame, through task 0's 512-byte stack and into `mem_tab`'s tail, and the
 next compaction called a "relocation proc" at a pushed register. `vx_int10`
 hops SS:SP onto the scroll's 2KB bounce while attach probes - 1,662 bytes
 of it, the `4F01h` block and the mode list's copy sitting at its foot - and
-after it onto 898 bytes of its own: the attach-only code (`vx_once`) and
-the `4F00h` buffer, zeroed once attach has chosen (driver size pass 1;
-the probe's two buffers were that stack's 768 bytes before). It is not nested (a hook that
+after it onto 898 bytes of its own: the attach-only code (`vx_once`),
+zeroed once attach has chosen (driver size pass 1; the probe's two buffers
+were that stack's 768 bytes before). The `4F00h` buffer was that region's
+tail until size pass vsp1; it is now the 488 bytes of buffers under the
+bounce (`vx_patbuf`, `vx_pal16`, `vx_cursave_b`, `vx_modes`, each written
+before it is read and none live while `4F00h` answers) and the bounce's
+first 24, which leaves `4F00h` 2,024 bytes of the bounce for its stack and
+lets kern_mega's arm keep its 288-byte chip identification (§120.20) inside
+the same 898. It is not nested (a hook that
 arrives inside a hop runs on the stack it has) and it does not hop in
 protected mode, where the reflection has a stack of its own. The kernel
 already treats a foreign SS as a ROM's: `sch_switch` will not switch tasks
@@ -245643,7 +245657,9 @@ register write does both:
   BIOS sets with `BL=1` must land on the very value the driver writes. A
   chip that proves nothing keeps the reflected pair, which is correct and
   slow. `vx_chtab` has two more rows and `vx_ident` two more probes; the
-  arm's stack region `VX_STK` grew 124 -> 230 bytes for them.
+  arm's stack region `VX_STK` grew 124 -> 230 bytes for them (and went back
+  to 898 on both arms in size pass vsp1, when the `4F00h` buffer left the
+  region - §120.3.4).
 - **No second selector**: the read half is the same aperture, so the one
   selector `VXV_PM` hands over reads and writes.
 
