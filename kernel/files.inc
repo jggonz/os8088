@@ -5033,7 +5033,12 @@ fm_settitle:
     add di, I_NAME              ; DI -> the 16 bytes the caption points at
     mov bx, [fm_vp]             ; (BX is banked)
     mov ax, fm_s_root           ; a root is 'Disk' whatever it was called...
+%ifdef OS88_FAT32
+    mov cx, [bx+FS_CWD]         ; (FS_CWD_TST through CX, which the KENT
+    or cx, [bx+FS_CWDH]         ; frame banks and the copy reloads: -4)
+%else
     FS_CWD_TST bx
+%endif
     je .dflt
     mov ax, fm_s_folder         ; ...and a folder its name, else 'Folder' -
     or si, si                   ; the default in AX, which is dead here
@@ -5514,7 +5519,12 @@ fm_fmt_home:
     je .next                    ; the acting window: its caller owns it
     cmp byte [di+FS_DRV], dl
     jne .next
+%ifdef OS88_FAT32
+    mov ax, [di+FS_CWD]         ; (FS_CWD_TST through AX, which the walk
+    or ax, [di+FS_CWDH]         ; never reads and the KENT frame banks: -4)
+%else
     FS_CWD_TST di
+%endif
     je .next                    ; already at the root, so the caption is right
                                 ; and only the listing is stale - which is the
                                 ; ordinary shape a sibling is left in by any
@@ -6292,7 +6302,12 @@ fm_c_nop equ fm_nw_none         ; the File and Disk menus' separators
 
 fm_c_up:                        ; Nav > Up One Folder
     mov di, [fm_vp]
+%ifdef OS88_FAT32
+    mov ax, [di+FS_CWD]         ; (FS_CWD_TST through AX: a command's, and
+    or ax, [di+FS_CWDH]         ; fmv_ishere writes it next - -4)
+%else
     FS_CWD_TST di
+%endif
     je .none                    ; already at the root: nothing is above it,
                                 ; and saying so is not worth an error line
     call fmv_ishere             ; ONLY A WINDOW THE GLOBALS DO NOT DESCRIBE
@@ -9673,22 +9688,12 @@ fm_szfig_free:
     shl ch, cl
     test [dsk_f32mask], ch
     pop cx
-    jz fm_szfig_k
-; fm_szfig_kb - fm_szfig_k for a figure already in KB (a FAT32 volume's free
-; space, SPEC.md 19.12.7): the same sentinel, the same two decimals, K, M or G
-fm_szfig_kb:
-    push ax
-    push bx
-    push cx
-    push dx
-    mov cx, '?'
-    inc dx
-    jz fm_szfig_k.unit1
-    dec dx
-    mov cl, 'K'
-    xor bx, bx                  ; nothing fell off yet: .00
-    jmp short fm_szfig_k.kb
-%endif
+    jz fm_szfig_k               ; (CF = 0 out of the `test`)
+    stc                         ; CF = 1: fm_szfig_k for a figure already in
+    jmp short fm_szfig_k.in     ; KB (a FAT32 volume's free space, SPEC.md
+%endif                          ; 19.12.7) - the same sentinel, the same two
+                                ; decimals, K, M or G, and the same prologue
+                                ; (kern_mega size pass 3, -5)
 ; -----------------------------------------------------------------------------
 ; fm_szfig_x - a size in the unit a person reads (SPEC.md 22.7.1)
 ; fm_szfig_k - ...never below K, and DX = 0xFFFF draws '?'
@@ -9710,6 +9715,10 @@ fm_szfig_x:
     cmp ax, 10240
     jb fm_ultoa_x               ; bytes: the dword printer, tail-called
 fm_szfig_k:
+%ifdef OS88_FAT32
+    clc                         ; bytes (fm_szfig_free's KB arm: CF = 1)
+.in:
+%endif
     push ax
     push bx
     push cx
@@ -9721,6 +9730,13 @@ fm_szfig_k:
     jz .unit1
     dec dx
     mov cl, 'K' - 2             ; +2 a step: 'K' after one, 'M' after two
+%ifdef OS88_FAT32
+    jnc .step                   ; (no push, mov, inc or dec writes CF)
+    inc cx                      ; KB already: 'K', and nothing fell off yet,
+    inc cx                      ; so .00
+    xor bx, bx
+    jmp short .kb
+%endif
 .step:                          ; --- DX:AX >> 10, BX = what fell off ---
     mov bx, ax
     and bh, 3                   ; BX = the remainder, 0..1023 of the unit
@@ -9740,7 +9756,7 @@ fm_szfig_k:
     cmp ax, 10240               ; whose most is 4,095 - so this loop runs
     jae .step                   ; once or twice
 %ifdef OS88_FAT32
-    cmp cl, 'O'                 ; fm_szfig_kb's third unit: K, M, then G
+    cmp cl, 'O'                 ; the KB arm's third unit: K, M, then G
     jne .unit                   ; (its most is 2,048, the 2TB ceiling)
     mov cl, 'G'
 .unit:

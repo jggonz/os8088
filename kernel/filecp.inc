@@ -1771,10 +1771,9 @@ fcp_room:                       ; clobbers AX, BX, DX - its ONE caller reloads
     shr dl, 1                   ; disk's count may stop once it has MORE than
     rcr ax, 1                   ; this many CLUSTERS - the file's whole
 %ifdef OS88_FAT32
-    or dl, dl                   ; a file past 32MB fits a FAT32 volume: its
-    jz .goal                    ; goal does not wrap, it is "all" (0FFFFh)
-    mov ax, 0xFFFF
-.goal:
+    neg dl                      ; a file past 32MB fits a FAT32 volume: its
+    sbb dx, dx                  ; goal does not wrap, it is "all" (0FFFFh):
+    or ax, dx                   ; DX = -1 exactly when DL was not 0 (-1)
 %endif
     mov [dsk_fcgoal], ax        ; sectors, which is at least its clusters
                                 ; however big they are. Past 32MB the goal

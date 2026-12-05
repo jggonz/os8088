@@ -2634,10 +2634,10 @@ dskw_czexp:
     call dskw_hzwalk            ; windows follow it and whose bases do not
     jc .czhzb                   ; stand still - then the seam's copy...
     call dskw_hzfill
-    and word [ss:mega_hzxo], 0  ; ...ODD at X 0 and BACK beside it...
-    and word [ss:mega_hzxb], 0
+    xor ax, ax                  ; ...ODD at X 0 and BACK beside it...
+    mov [ss:mega_hzxo], ax      ; (X, which mega_hzaim aims at: AX = 0 is
+    mov [ss:mega_hzxb], ax      ; it, -6)
     push dx
-    mov ax, [ss:mega_hzxo]      ; (X, which mega_hzaim aims at)
     mov di, MEGA_SEL_ODD
     call mega_hzaim
     mov es, ax
@@ -2864,7 +2864,8 @@ dskw_hisubb:                    ; ...the same on the word BX names (dskw_subsrc
 ; dskw_hin1: CX = live bytes -> CX = those before the end, BX = the rest (0:
 ;   none, or the segment arm). Clobbers AX
 ; dskw_hinext: BX = the rest -> CX = BX; when not 0 the window stepped on,
-;   [dskw_src] = BX. CF = 1 no window to be had. Clobbers AX
+;   [dskw_src] = BX. CF = 1 no window to be had (AX clobbered); else it ends
+;   in dskw_wsel: AX = the selector for the new [dskw_wseg], CF = 0
 ; -----------------------------------------------------------------------------
 dskw_hileft:
 cpu 286
@@ -2895,8 +2896,8 @@ dskw_hin1:
     ret
 dskw_hinext:
     mov cx, bx
-    or cx, cx                   ; (CF = 0)
-    jz .o
+    or cx, cx
+    jz dskw_wsel
 cpu 286
     lsl ax, [dskw_wseg]         ; the window's end, from its base
 cpu 8086
@@ -2911,10 +2912,26 @@ cpu 8086
 .w:
     call dskw_hicarry
 .x:
-    jc .o
+    jc dskw_lsel.sel            ; (a ret)
     mov [dskw_src], cx          ; where the sector ends, in the next window
-    or byte [dskw_hi], 2        ; ...said for .stg (`or`: CF = 0)
-.o:
+    or byte [dskw_hi], 2        ; ...said for .stg, and on into dskw_wsel
+; dskw_wsel / dskw_lsel - DSKW_LD's body (kernel.asm), called: AX = the
+; selector for [dskw_wseg] (dskw_wsel) or for the door segment word in AX
+; (dskw_lsel) - the word itself on the selector arm, MEGA_SEL_FD aimed at the
+; paragraph on the segment arm. Every other register kept; CF = 0 out (the
+; `cmp` with 0 clears it and mega_kaimf keeps FLAGS), which dskw_hinext's
+; callers read after it has fallen in here. The macro was 26 bytes inline at
+; seven sites (msp3)
+dskw_wsel:
+    mov ax, [dskw_wseg]
+dskw_lsel:
+    cmp byte [dskw_hi], 0
+    jne .sel
+    push di
+    mov di, MEGA_SEL_FD
+    call COLD_SEG:mega_kaimf
+    pop di
+.sel:
     ret
 
 ; -----------------------------------------------------------------------------
@@ -3146,23 +3163,6 @@ dskw_hiseg:
     add sp, 2                   ; (the selector)
     mov byte [dskw_hi], 0
     jmp short .sel
-
-; dskw_wsel / dskw_lsel - DSKW_LD's body (kernel.asm), called: AX = the
-; selector for [dskw_wseg] (dskw_wsel) or for the door segment word in AX
-; (dskw_lsel) - the word itself on the selector arm, MEGA_SEL_FD aimed at the
-; paragraph on the segment arm. Every other register kept; FLAGS not (no site
-; reads them). The macro was 26 bytes inline at seven sites (msp3)
-dskw_wsel:
-    mov ax, [dskw_wseg]
-dskw_lsel:
-    cmp byte [dskw_hi], 0
-    jne .sel
-    push di
-    mov di, MEGA_SEL_FD
-    call COLD_SEG:mega_kaimf
-    pop di
-.sel:
-    ret
 %endif
 
 ; -----------------------------------------------------------------------------
@@ -6230,9 +6230,8 @@ dskw_wone:
     pop ds                      ; THE REST from the next window's start, past
     push ds                     ; a cut (KERN-MEGA-PLAN 14.169): the kernel's
     call dskw_hinext            ; DS for the step, the caller's for the bytes
-    jc .wx
+    jc .wx                      ; (AX = dskw_wsel's: dskw_hinext ends in it)
     xor si, si
-    call dskw_wsel              ; (AX: dskw_hinext spent it)
     mov ds, ax
     rep movsb
 %endif
@@ -6276,8 +6275,7 @@ dskw_rone:
     pop ds
 %ifdef KERN_MEGA
     call dskw_hinext            ; THE REST into the next window, past a cut
-    jc .rx                      ; (KERN-MEGA-PLAN 14.169)
-    call dskw_wsel              ; (AX: dskw_hinext spent it)
+    jc .rx                      ; (KERN-MEGA-PLAN 14.169; AX = dskw_wsel's)
     mov es, ax
     xor di, di
     push ds
