@@ -1445,7 +1445,8 @@ def main():
     # per image: the macro that DEFINES one of its strings, and the macros
     # that READ one.  An image absent from here gets half 1 only.
     MODSTAGE = {'.modc': {'def': ('CPS',),
-                          'use': ('CPSTAGE', 'CPSTAGEX', 'CPOFF')}}
+                          'use': ('CPSTAGE', 'CPSTAGEX', 'CPSTAGEN',
+                                  'CPOFF')}}
 
     mdata = {}                       # module string/table label -> its section
     for f in files:

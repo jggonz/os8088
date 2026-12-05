@@ -2296,20 +2296,16 @@ drv_status_x:
 ; loaded long after that stamp and could not have taken it.
 ; -----------------------------------------------------------------------------
 drv_errstg:
-    push bx
-    mov bl, al
-    xor bh, bh
-    shl bx, 1
-    mov si, [cs:bx+drv_errstr]
-    call cp_stage               ; SI = cp_sbuf
-    cmp bl, DRVE_DISK * 2
+    push ax
+    CPSTAGEN drv_errstr         ; SI = cp_sbuf (ctrl.inc; it spends AX)
+    pop ax
+    cmp al, DRVE_DISK
     jne .out
     push ax
     mov ax, [cp_s_nodrv]        ; 'A:' - letter and colon
     mov [cp_sbuf + DRV_E1L], ax
     pop ax
 .out:
-    pop bx
     ret
 
 drv_errstr:                     ; DRVE_* -> what the user is told
