@@ -111,10 +111,8 @@ cpw_thm_paint:                  ; (cpw_page has cleared CPW_D_ON: the page
     jb .card
     mov ax, CPT_L               ; --- COLOR PRESETS
     mov bx, [es:CPT_TG]
-    mov cx, [es:CPW_W_CW]
-    sub cx, 9
-    mov dx, bx
-    add dx, 59
+    call cpt_r9
+    lea dx, [bx + 59]
     mov si, cpt_s_pre
     call cpk_group
     mov di, CPT_X0              ; the swatches' 36x40 cells: the first's
@@ -157,15 +155,13 @@ cpw_thm_paint:                  ; (cpw_page has cleared CPW_D_ON: the page
     jb .sw
     xor ax, ax
     call cpt_btn
-    xor di, di
     call cpk_button             ; Customize...
 %ifdef WM_ANIM
     mov ax, CPT_L               ; --- Effects
     mov bx, [es:CPT_TE]
     mov cx, [es:CPT_GW]
     add cx, CPT_L - 1
-    mov dx, bx
-    add dx, 55
+    lea dx, [bx + 55]
     mov si, cpt_s_eff
     call cpk_group
     mov cx, CPT_L + 8 + CPT_CKL ; its check box's label...
@@ -179,10 +175,8 @@ cpw_thm_paint:                  ; (cpw_page has cleared CPW_D_ON: the page
 %endif
     mov ax, [es:CPT_SX]         ; --- Screen Saver
     mov bx, [es:CPT_TE]
-    mov cx, [es:CPW_W_CW]
-    sub cx, 9
-    mov dx, bx
-    add dx, 55
+    call cpt_r9
+    lea dx, [bx + 55]
     mov si, cpt_s_sav
     call cpk_group
     mov di, CPT_X0              ; its picture, 96x34
@@ -198,8 +192,14 @@ cpw_thm_paint:                  ; (cpw_page has cleared CPW_D_ON: the page
     call cpt_elems
     mov al, 1
     call cpt_btn
-    xor di, di
     jmp cpk_button              ; Settings...
+
+; cpt_r9 - CX = the content's width - 9: a right-hand group's right edge (this
+; page's and the Wallpaper page's). Keeps the rest
+cpt_r9:
+    mov cx, [es:CPW_W_CW]
+    sub cx, 9
+    ret
 
 %ifdef WM_ANIM
 ; cpt_anim - the Window animations check box: the system's (os88ui_glyph
@@ -242,14 +242,7 @@ cpt_arect:
 ; -----------------------------------------------------------------------------
 cpt_card:
     mov [es:CPT_CI], al
-    cmp al, THM_COLOR
-    jbe .r
-    mov al, THM_COLOR           ; a Windows card wears the Color row
-.r:
-    mov ah, THM_ROW_BYTES
-    mul ah
-    add ax, thm_tab
-    xchg ax, si
+    call cpt_rowp               ; (a Windows card wears the Color row)
     mov di, CPT_ROW
     mov cx, THM_ROW_BYTES
     rep movsb                   ; DS = the kernel's, ES = the view's
@@ -277,32 +270,15 @@ cpt_card:
     inc bp
 .ring:
     mov [gfx_color], al
-    mov si, [es:CPT_X0]
-    mov di, [es:CPT_W]
-    add di, si
-    dec di
-    mov ax, si
-    mov bx, CPT_TOP
-    mov cx, di
-    mov dx, bp
-    add dx, CPT_TOP - 1
-    call cpw_fill               ; top
-    mov bx, [es:CPT_H]
-    add bx, CPT_TOP
-    mov dx, bx
-    dec dx
-    sub bx, bp
-    call cpw_fill               ; bottom
-    mov bx, CPT_TOP
-    mov cx, si
-    add cx, bp
+    mov ax, [es:CPT_X0]
+    mov cx, [es:CPT_W]
+    add cx, ax
     dec cx
-    call cpw_fill               ; left
-    mov ax, di
-    sub ax, bp
-    inc ax
-    mov cx, di
-    call cpw_fill               ; right
+    mov bx, CPT_TOP
+    mov dx, [es:CPT_H]
+    add dx, CPT_TOP - 1
+    mov si, bp
+    call cpt_frame
     mov si, cpt_ct              ; --- the miniature (cpt_elems keeps BP)
     call cpt_elems
     cmp byte [es:CPT_CI], THM_WIN
@@ -354,6 +330,53 @@ cpt_card:
 .run:
     xor bl, bl
     jmp cpw_run
+
+; cpt_rowp - AL = a THM_*: SI = its thm_tab row, the Color row for Windows
+; (the live one: Color and Windows share it). AX spent
+cpt_rowp:
+    cmp al, THM_COLOR
+    jbe .r
+    mov al, THM_COLOR
+.r:
+    mov ah, THM_ROW_BYTES
+    mul ah
+    add ax, thm_tab
+    xchg ax, si
+    ret
+
+; cpt_frame - a frame of thickness SI inside AX/BX/CX/DX, in the pen: four
+; fills that do not overlap (top, bottom, left, right). Keeps every register
+; (the cards' rings here, the Wallpaper page's cpl_ring)
+cpt_frame:
+    push dx
+    lea dx, [bx + si - 1]
+    call cpw_fill               ; top
+    pop dx
+    push bx
+    mov bx, dx
+    sub bx, si
+    inc bx
+    call cpw_fill               ; bottom
+    pop bx
+    push bx
+    push dx
+    add bx, si
+    sub dx, si
+    push cx
+    mov cx, ax
+    add cx, si
+    dec cx
+    call cpw_fill               ; left
+    pop cx
+    push ax
+    mov ax, cx
+    sub ax, si
+    inc ax
+    call cpw_fill               ; right
+    pop ax
+    pop dx
+    pop bx
+    ret
 
 ; -----------------------------------------------------------------------------
 ; cpt_elems - the rect interpreter
@@ -419,9 +442,11 @@ cpt_elems:
 
 ; -----------------------------------------------------------------------------
 ; cpt_btn - a button's rect and label. AL = 0 Customize..., 1 Settings...
-; out: AX/BX/CX/DX = the rect, SI = the label (an image string)
+; out: AX/BX/CX/DX = the rect, SI = the label (an image string), DI = 0 its
+; look (the button proc cpt_press, cpt_at and the rest take)
 ; -----------------------------------------------------------------------------
 cpt_btn:
+    xor di, di
     or al, al
     jnz .set
     mov cx, [es:CPW_W_CW]
@@ -461,6 +486,92 @@ cpt_hit:
     ret
 
 ; -----------------------------------------------------------------------------
+; A page's two push buttons, pressed, tracked and released - this page's and
+; the Wallpaper page's (whose press point is CPT_PX/PY too, cpw_wal.inc). The
+; page names its geometry proc in SI and its BUTTON proc in BP: AL = 0 / 1 ->
+; AX/BX/CX/DX the rect, SI the label, DI the look (0, OS88UI_DIS, _DEF). A
+; button arms as CPW_ID0 + 1 + its number
+; -----------------------------------------------------------------------------
+
+; cpt_press - a press at AX/BX (content): the geometry laid, and either button
+; under it (not a greyed one) drawn down and armed. CF = 1 it was; CF = 0
+; neither, [CPT_PX/PY] = the point
+cpt_press:
+    mov [es:CPT_PX], ax
+    mov [es:CPT_PY], bx
+    call si
+    xor ax, ax
+.b:
+    push ax
+    call bp
+    test di, OS88UI_DIS
+    jnz .n
+    call cpt_hit
+    jc .n
+    mov di, OS88UI_DOWN
+    call cpk_button
+    pop ax
+    add ax, CPW_ID0 + 1
+    CPWC os88ui_arm
+    mov byte [es:CPW_W_LIT], 1
+    stc
+    ret
+.n:
+    pop ax
+    inc ax
+    cmp al, 2
+    jb .b
+    ret                         ; (CF = 0: AL is not below 2)
+
+; cpt_at - CX/DX = a content point into [CPT_PX/PY], the geometry laid (SI),
+; and button AL's rect (BP). out: the button proc's
+cpt_at:
+    mov [es:CPT_PX], cx
+    mov [es:CPT_PY], dx
+    push ax
+    call si
+    pop ax
+    jmp bp
+
+; cpt_up - the release of button AX at the content point CX/DX: drawn up again
+; in its own look, always (the press drew it down); CF = 0 it was over it.
+; AX kept
+cpt_up:
+    push ax
+    call cpt_at
+    call cpk_button
+    call cpt_hit
+    pop ax
+    ret
+
+; cpt_drag - the pointer at the content point CX/DX with button AX pressed:
+; drawn down over it, in its own look off it, only on a change (cpw_lit)
+cpt_drag:
+    call cpt_at
+    push ax
+    call cpt_lit
+    jz .z                       ; the glass already shows it
+    test al, al
+    pop ax
+    jz .d
+    mov di, OS88UI_DOWN
+.d:
+    jmp cpk_button
+.z:
+    pop ax
+    ret
+
+; cpt_lit - AL = 1 the press is inside AX/BX/CX/DX, 0 not, through cpw_lit:
+; ZF = 1 the glass already shows that
+cpt_lit:
+    call cpt_hit
+    mov al, 0
+    jc .l
+    inc ax
+.l:
+    jmp cpw_lit
+
+; -----------------------------------------------------------------------------
 ; cpw_thm_click - a press on the page (cpw_click's, which has already asked
 ; cpw_big: the small state never gets here)
 ; in:  AX/BX = the point, content-relative; ES = the view
@@ -468,27 +579,10 @@ cpt_hit:
 ; change posts does); a button is armed, drawn pressed and fires on the release
 ; -----------------------------------------------------------------------------
 cpw_thm_click:
-    mov [es:CPT_PX], ax
-    mov [es:CPT_PY], bx
-    call cpt_geo
-    xor ax, ax                  ; --- the two buttons
-.b:
-    push ax
-    call cpt_btn
-    call cpt_hit
-    jc .nb
-    mov di, OS88UI_DOWN
-    call cpk_button
-    pop ax
-    add ax, CPT_ID_CUST
-    CPWC os88ui_arm
-    mov byte [es:CPW_W_LIT], 1
-    ret
-.nb:
-    pop ax
-    inc ax
-    cmp al, 2
-    jb .b
+    mov si, cpt_geo             ; --- the two buttons
+    mov bp, cpt_btn
+    call cpt_press
+    jc .r
     mov ax, [es:CPT_PX]
     mov bx, [es:CPT_PY]
     sub ax, CPT_L
@@ -559,95 +653,59 @@ cpw_thm_click:
     ret
 
 ; -----------------------------------------------------------------------------
-; cpw_thm_up - the release of a wide control on this page (cpw_edge's, which
-; has laid the content box out already)
-; in:  AX = what was armed (os88ui_fire's), CX/DX = the SCREEN point
+; cpw_thm_up / cpw_thm_drag - the release of a wide control on this page, and
+; the pointer moving with one pressed (cpw_edge's, which has laid the content
+; box out already): a button through cpt_up / cpt_drag, the Window animations
+; box here (SPEC.md 13.8.2)
+; in:  AX = what was armed; CX/DX = the point - the SCREEN's for the release,
+;      content-relative for the drag
 ; -----------------------------------------------------------------------------
 cpw_thm_up:
+    sub cx, [es:CPW_W_OX]
+    sub dx, [es:CPW_W_OY]
+    mov di, cpt_edge.bup
+    jmp short cpt_edge
+cpw_thm_drag:
+    mov di, cpt_drag
+cpt_edge:
     sub ax, CPT_ID_CUST
     cmp ax, 2
     ja .r
-    push ax                     ; the button: 0 Customize..., 1 Settings...
-    sub cx, [es:CPW_W_OX]
-    sub dx, [es:CPW_W_OY]
-    mov [es:CPT_PX], cx
-    mov [es:CPT_PY], dx
-    call cpt_geo
-    pop ax
+    mov si, cpt_geo
+    mov bp, cpt_btn
 %ifdef WM_ANIM
     cmp al, 2
     je .anim
 %endif
-    push ax
-    call cpt_btn
-    xor di, di
-    call cpk_button             ; the press drew it down: up again, always
-    call cpt_hit
-    pop ax
+    jmp di
+.bup:
+    call cpt_up                 ; the button: 0 Customize..., 1 Settings...
     jc .r                       ; slid off: nothing
     mov ah, CPG_THMCUST         ; Customize..., or the saver's Settings...
     add ah, al
     jmp cpw_gate
 %ifdef WM_ANIM
-.anim:                          ; --- Window animations: over it, toggled and
-    call cpt_arect              ; owed to SYSTEM.CFG (nothing on the screen
-    call cpt_hit                ; to repaint); either way the box goes up,
-    jc .aup                     ; once, in its new state
-    xor byte [wm_animon], 1
-    mov ah, CPG_WDSET
+.anim:
+    mov bp, cpt_arect
+    cmp di, cpt_drag            ; (asked first: the geometry spends DI)
+    pushf
+    call cpt_at
+    popf
+    je .adrag
+    call cpt_hit                ; --- released: over it, toggled and owed to
+    jc .aup                     ; SYSTEM.CFG (nothing on the screen to
+    xor byte [wm_animon], 1     ; repaint); either way the box goes up, once,
+    mov ah, CPG_WDSET           ; in its new state
     call cpw_gate
 .aup:
     xor cl, cl
     jmp cpt_anim
-%endif
-.r:
-    ret
-
-; -----------------------------------------------------------------------------
-; cpw_thm_drag - the pointer moved with a control pressed (cpw_edge's): drawn
-; down over it, up off it (SPEC.md 13.8.2), only on a change
-; in:  AX = the armed id; CX/DX = the point, content-relative
-; -----------------------------------------------------------------------------
-cpw_thm_drag:
-    sub ax, CPT_ID_CUST
-    cmp ax, 2
-    ja .r
-    mov [es:CPT_PX], cx
-    mov [es:CPT_PY], dx
-    push ax
-    call cpt_geo
-    pop ax
-    push ax
-%ifdef WM_ANIM
-    cmp al, 2
-    jne .b
-    call cpt_arect
-    jmp short .h
-.b:
-%endif
-    call cpt_btn
-.h:
-    call cpt_hit                ; CF = 1 off it
-    mov al, 0
-    jc .t
-    inc ax
-.t:
-    call cpw_lit
-    pop bx                      ; BL = the control
+.adrag:
+    call cpt_lit                ; --- dragged: drawn on a change
     jz .r
     mov cl, al
-%ifdef WM_ANIM
-    cmp bl, 2
-    je cpt_anim
+    jmp cpt_anim
 %endif
-    xor di, di                  ; DI = the look (cpt_btn spends CX)
-    or cl, cl
-    jz .d
-    mov di, OS88UI_DOWN
-.d:
-    mov al, bl
-    call cpt_btn
-    jmp cpk_button
 .r:
     ret
 
