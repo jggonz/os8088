@@ -120,13 +120,8 @@ in_fullface:
     add cx, 8
     mov dx, [in_screeny]
     add dx, 8
-    mov si, in_brand
-    call in_run
-    mov cx, [in_screenx]
-    add cx, [in_screenw]
-    sub cx, IN_INSET + 8 * (in_edition_end - in_edition)
-    mov si, in_edition
-    call in_run
+    mov si, in_brand                ; the rest of this strip stays blank: the
+    call in_run                     ; file widget draws there (SPEC.md 12.8.11)
 
     call in_ink
     mov ax, [in_workx]
@@ -145,14 +140,17 @@ in_fullface:
     sub dx, 13
     mov si, in_keys
     call in_run
+    mov cx, [in_screenx]            ; ...and the edition at the footer's right
+    add cx, [in_screenw]
+    sub cx, IN_INSET + 8 * (in_edition_end - in_edition)
+    mov si, in_edition
+    call in_run
 
 %ifdef IN_SETUP_ED
     call in_art                     ; the floppy, off SETUP.ART
 %endif
     mov byte [in_oldstep], 0xff
     call in_steps
-    mov byte [in_anim_drawn], 0
-    call in_activity
     pop si
     ret
 
@@ -303,40 +301,6 @@ in_option_mark:
     call OSAPI_GFX_FILL
     ret
 
-; Animate on real engine callbacks, which continue to arrive during the
-; synchronous copy. The title update writes only its own opaque text band.
-in_activity:
-    push si
-    push ax
-    cmp byte [in_page], P_BUSY
-    jne .idle
-    cmp byte [in_logend], 0
-    jne .idle
-    mov byte [in_anim_drawn], 1
-    xor bx, bx
-    mov bl, [in_spin]
-    and bl, 3
-    shl bx, 1
-    mov si, [in_activity_frames+bx]
-    jmp short .draw
-.idle:
-    cmp byte [in_anim_drawn], 0
-    je .out
-    mov byte [in_anim_drawn], 0
-    mov si, in_activity_idle
-.draw:
-    mov cx, [in_screenx]
-    add cx, [in_screenw]
-    sub cx, 12 * 8
-    mov dx, [in_screeny]
-    add dx, [in_screenh]
-    sub dx, 13
-    call in_run
-.out:
-    pop ax
-    pop si
-    ret
-
 %ifdef PKG_MEGA
 in_edition: db '286+ protected mode   ', IN_REL, 0
 %else
@@ -372,11 +336,5 @@ in_step_drivers: db '  Drivers         ', 0
 in_step_review:  db '  Review          ', 0
 in_step_copy:    db '  Copy            ', 0
 in_step_finish:  db '  Finish          ', 0
-in_activity_frames: dw in_activity0, in_activity1, in_activity2, in_activity3
-in_activity0: db 'Copying .  ', 0
-in_activity1: db 'Copying  . ', 0
-in_activity2: db 'Copying   .', 0
-in_activity3: db 'Copying  . ', 0
-in_activity_idle: db '           ', 0
 
 ; Extra heading height applied to the text and controls on the same grid.

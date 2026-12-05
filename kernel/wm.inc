@@ -192,6 +192,8 @@ WM_BOX_Y1 equ 14
 
 WF_SIZABLE equ 4                ; W_FLAGS bit2: resizable (SPEC.md 11.1)
 WF_FULL    equ 8                ; W_FLAGS bit3: fullscreen (SPEC.md 11.2)
+FS_FPG     equ 2                ; wm_fullscreen's AL: enter, lending the bar's
+                                ; top-right cell to the file widget (12.8.11)
 WF_SAVEU   equ 32               ; W_FLAGS bit5: this window PROMISES that its
                                 ; content does not change while it is not
                                 ; drawing, so the raise cache may put its old
@@ -4275,6 +4277,7 @@ wm_fullscreen:
     or al, al
     jz .ok                      ; put down with nothing fullscreen: no-op
     mov [wm_fs], bx
+    mov [wm_fsfpg], al          ; 2 = the bar's widget may draw on us (12.8.11)
     push bp                     ; (banked HERE for the raise below, so the
     push di                     ; save's DI needs no pair of its own: nothing
     mov di, wm_fs_save          ; between reads DI, and wm_top_dbp writes it
@@ -11760,6 +11763,10 @@ wm_owner:   resb MAX_WIN            ; instance index owning each window slot
 wm_fs:      resw 1                  ; fullscreen window ptr, 0 = none
                                     ; (SPEC.md 11.2); zeroed by wm_init
 wm_fs_save: resw 4                  ; its windowed x/y/w/h, restored on exit
+wm_fsfpg:   resb 1                  ; the AL it entered with: FS_FPG (2) lends
+                                    ; the bar's cell to fprog.inc's widget
+                                    ; (SPEC.md 12.8.11). Read only while [wm_fs]
+                                    ; is up, and every entry writes it first
 
 ; --- wm_su_edge's scratch (SPEC.md 11.96.2) ----------------------------------
 ; Derived from the banked rect at every restore and never read before it is

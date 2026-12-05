@@ -21147,6 +21147,10 @@ entire screen and reports "covered" to everyone beneath it.
   under the held lock). A hidden window reserves the display and its full
   geometry without painting. The loader's normal show performs the first
   paint after registering the instance. Re-entering with the same window is CF=0 no-op.
+  **AL=2 (`FS_FPG`) enters the same way and lends the bar's top-right cell
+  to the file widget** (§12.8.11): a window that leaves that cell blank lets
+  the progress bar show over it, where every other fullscreen window
+  refuses it. The AL an entry passed is kept in `[wm_fsfpg]` (byte, .bss).
 - **Exit** (AL=0, BX = win ptr): `[wm_fs]` zero → CF=0 no-op. `[wm_fs]`
   non-zero and ≠ BX → **CF=1, nothing changes** — the screen is somebody
   else's and is not yours to put down. Else restore the saved geometry into
@@ -30825,6 +30829,39 @@ calls it needs Wire level 7 (§92.2). The adoption survey, site by site, is
 docs/plans/FS-OP-ADOPTION.md, and the cost is
 docs/reports/TOAST-QUEUE-OP-PROGRESS-COST-2026-10-31.md: kern_big pays
 §12.8.8 and §12.8.9 together at about 240 bytes, kern_small 6.
+
+#### 12.8.11 A fullscreen window can LEND the widget its cell
+
+`fpg_arm` refuses under a visible fullscreen window (`wm_fs_vis`): the bar is
+not on the glass, the pixels are the app's, and nothing would take the
+widget away again — `menu_draw_bar` draws nothing there (§11.2). That was
+right for a game and wrong for INSTALL, whose whole fullscreen face exists to
+be watched through a copy of minutes: the main-line rework that made it
+fullscreen (§117.11.2) took away the one thing that said *how far*, and put
+an animated "Copying" in its place, which says only *still going*.
+
+So a fullscreen window can **opt in**: `OSAPI_FULLSCREEN` with AL = 2
+(`FS_FPG`) enters exactly as AL = 1 does and records the 2 in
+`[wm_fsfpg]`. The window promises to keep the widget's cell blank — the
+`FPG_W` pixels left of `[vid_clk_hx]`, rows 0 to `MBAR_H` - 2, in the bar's
+ground — and the kernel then treats that cell as the bar's:
+
+- **`fpg_arm`** refuses under a fullscreen window only when `[wm_fsfpg]` is
+  not `FS_FPG`;
+- **`fpg_show`** paints the widget itself: `menu_draw_bar` returned without
+  drawing, so the overdraw arm that would otherwise have put it back never
+  ran, and `[menu_bovr]` (which is 1 under any fullscreen window) is not
+  allowed to say it did;
+- **the teardown** fills the bed back with the bar's ground (`thm_bg`) where
+  it would have handed the cells to `menu_draw_bar`, which has no bar to give
+  them to.
+
+Stepping, parking (§12.8.9), the toast's precedence (§12.8.7) and the
+cursor's debt (§12.8.4) are unchanged: they draw through `fpg_bare` and know
+nothing of what is under the cell. An older kernel reads AL = 2 as AL = 1 —
+the window is fullscreen and the widget is refused — so a package asks for
+the lend unconditionally. Cost: about 36 bytes of `.text` and one of `.bss`
+on each kernel.
 
 ### 12.9 The bar is one composition, and only what changed is drawn
 
@@ -241668,7 +241705,11 @@ cut on square-pixel VESA displays.
 N/P select a row, B goes back, and Enter takes the default action. Cursor
 keys also work when the OS passes them to the application. T or a click
 cycles a driver choice. Escape activates Cancel, Close or Skip as shown.
-Copy-log callbacks advance the activity indicator during real transfers.
+The title strip carries only `os8088 Setup` at its left: the edition and
+build sit at the footer's right, and the rest of the strip is the file
+widget's, lent with `OSAPI_FULLSCREEN` AL = `FS_FPG` (§12.8.11) - so a copy
+shows the bar's real progress where the desktop shows it, in place of the
+animated *Copying* the first fullscreen face drew there.
 
 #### 117.11.3 Driver selection
 
@@ -241779,7 +241820,9 @@ installed machine nothing but disk space. Measured at the split
 (2026-12-05, kern_big, LZB-packed): standard 8,197 bytes on disk, Setup
 11,273 - the standard edition was 11,689 before it, and 6,478 before §117.11.
 After the 2×2 heading replaced the proportional scaler (§117.11.2), the
-same day: standard 7,711, Setup 10,760; on kern_mega 8,814 and 12,282.
+same day: standard 7,711, Setup 10,760; on kern_mega 8,814 and 12,282. With
+the *Copying* animation gone for the lent widget (§12.8.11): standard 7,615,
+Setup 10,636; on kern_mega 8,694 and 12,150.
 
 ## 118. SYSCHECK — System Check, the installed system's health (`apps/syscheck/`)
 

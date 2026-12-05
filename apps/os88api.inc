@@ -954,6 +954,10 @@ OSAPI_LZ_BIG equ 0x80            ; ...OR'd in: AH:CX is the length (20.13.3)
                                  ; answer is a build knob, and one this kernel
                                  ; does not carry is refused the same way.
 %define OSAPI_FULLSCREEN    OS88_DOOR           ; AL = 1 enter / 0 exit, BX = YOUR
+                                 ; (AL = FS_FPG, 2: enter AND lend the file
+                                 ; widget the bar's top-right cell, which you
+                                 ; then keep blank - SPEC.md 12.8.11. An older
+                                 ; kernel reads it as 1.)
                                  ; window either way; caller holds the gfx
                                  ; lock (window callbacks do); out CF=1
                                  ; refused, entering or leaving, when the
@@ -4220,6 +4224,8 @@ WF_HOVER   equ 0x0800            ; W_FLAGS bit11: the pointer is over this desk
                                  ; reports the edge
 WF_SIZABLE equ 4                 ; W_FLAGS bit2: resizable (SPEC.md 11.1)
 WF_FULL    equ 8                 ; W_FLAGS bit3: fullscreen (SPEC.md 11.2)
+FS_FPG     equ 2                 ; OSAPI_FULLSCREEN's AL: enter, lending the
+                                 ; file widget its cell (SPEC.md 12.8.11)
 WF_NOSNAP  equ 16                ; W_FLAGS bit4: this window has OPTED OUT of
                                  ; content-origin alignment (SPEC.md 11.94).
                                  ; INVERTED SENSE, because alignment is the

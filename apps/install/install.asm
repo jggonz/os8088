@@ -291,8 +291,8 @@ in_entry:
     ; The loader shows our window after entry returns. Reserve its fullscreen
     ; geometry now, so even the first paint uses the whole display.
     call OSAPI_GFX_LOCK
-    mov al, 1
-    call OSAPI_FULLSCREEN
+    mov al, FS_FPG                  ; ...lending the file widget the top-right
+    call OSAPI_FULLSCREEN           ; of the strip (SPEC.md 12.8.11)
     jc .occupied
     mov byte [in_full], 1
     call OSAPI_GFX_UNLOCK
@@ -614,7 +614,6 @@ in_redraw:
     mov dx, [in_rects+6]
     call OSAPI_GFX_FILL
     call in_steps
-    call in_activity
 .page:
     call in_paintpage
 .out:
@@ -2267,11 +2266,6 @@ in_onlog:
     call OSAPI_WM_CLIP_SET          ; the engine's own drawing (the bar) may
     pop ax                          ; have moved the clip: ours, every line
     jc .out
-    cmp byte [in_full], 0
-    je .log
-    inc byte [in_spin]
-    call in_activity
-.log:
     call in_ink
     cmp al, IN_LOGN
     jb .one                         ; there was room: the line's own row
@@ -3286,8 +3280,7 @@ in_ourl     equ in_find + OSAPI_FIND_SZ         ; HF_URLMAX: the user's address
 in_vbuf     equ in_ourl + HF_URLMAX             ; IN_VBUFSZ: OS88VER.TXT
 in_setup    equ in_vbuf + IN_VBUFSZ            ; 1 setup floppy, 2 USB or CD
 in_full     equ in_setup + 1
-in_spin     equ in_full + 1
-in_railx    equ in_spin + 1
+in_railx    equ in_full + 1
 in_workx    equ in_railx + 2
 in_worky    equ in_workx + 2
 in_screenx  equ in_worky + 2
@@ -3295,8 +3288,7 @@ in_screeny  equ in_screenx + 2
 in_screenw  equ in_screeny + 2
 in_screenh  equ in_screenw + 2
 in_oldstep  equ in_screenh + 2
-in_anim_drawn equ in_oldstep + 1
-in_railw    equ in_anim_drawn + 1
+in_railw    equ in_oldstep + 1
 in_workw    equ in_railw + 2
 in_buttony  equ in_workw + 2
 in_eraseh   equ in_buttony + 2
