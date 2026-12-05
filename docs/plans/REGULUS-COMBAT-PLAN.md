@@ -710,6 +710,37 @@ once, after Wave 6.
 
 ---
 
+### Wave 7 - closing the first round of combat (the owner, 2026-12-05)
+
+Asked for after the first flights, before combat is left for the traversal
+layer. NOT the balance pass - that comes after more features (the gunship is
+mostly unusable by the player today, and that is known).
+
+- [ ] **A beam that misses is SEEN to miss.** Today a beam is drawn to the
+  centre of the enemy whether it hit or not. A beam has a TARGETING AREA
+  (a per-weapon number: a later beam upgrade widens it); inside it the beam
+  locks to the ship and hits, outside it the beam is drawn where it was
+  actually aimed and passes the ship by.
+- [ ] **A hit FLASHES the enemy**, at next to no cost: an ink swap for a
+  frame or two, never a second draw of the ship.
+- [ ] **Primary and ALT weapon on every ship.** Either may draw on the
+  ship's energy (one pool) or on ammunition. The first alt weapon is a
+  TRACKING MISSILE: very limited ammunition, locks on and follows the
+  ship, drawn simply (not necessarily polygons).
+- [ ] **FLARES**: an ammunition type; a flare distracts a missile. Both
+  sides can carry missiles and flares.
+- [ ] **Ammunition on the cockpit** in little room: a SMALL FONT and/or a
+  terse corner readout ("M 2  F 5"), because full-size text is huge on CGA.
+- [ ] **PORTRAITS**: the OWN and TGT bars get shorter and a portrait sits
+  above each - the player's and the enemy's. They animate a couple of times
+  a second: a glance, a grimace on a hit, a mouth opening when they speak.
+- [ ] **TAUNTS and communications** on the cockpit's message line.
+
+Order: the simulation side first (aim and miss, hit events, missiles,
+flares, ammunition - `tools/rrsim.py` then `rrflt.asm`), then what is drawn
+(the flash, the missile, the small font and readouts, the portraits), each
+measured on the bad scene (REGULUS-SPEC 6.5) with its options-off cost.
+
 ## 11. Suite rows (named now, written with their waves)
 
 **These rows belong to the trailing test agent** (overall plan, 10.1): they
