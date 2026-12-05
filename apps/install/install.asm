@@ -152,7 +152,11 @@ IN_INSET    equ 16
 IN_ACCENT   equ CBROWN
 IN_WORKY    equ 26                  ; below the brand and edition line
 IN_FOOTERH  equ 18
-IN_STEPS    equ 6
+%ifdef IN_SETUP_ED
+IN_STEPS    equ 6                   ; the rail's stages: Drivers is Setup's
+%else
+IN_STEPS    equ 5
+%endif
 IN_STEPP    equ 12
 
 IN_BBACK    equ 0                   ; the three buttons
@@ -193,8 +197,9 @@ in_entry:
     mov [in_home+2], bl
     call OSAPI_ARG_TEXT             ; boot links pass SETUP or CHECK
     jc .plain
-    push ds
-    mov ds, dx
+%ifdef IN_SETUP_ED                  ; SETUP is the Setup disks' edition's
+    push ds                         ; (SPEC.md 117.11.6); the standard one
+    mov ds, dx                      ; reads it as no argument
     cmp word [si], 'SE'
     jne .notsetup
     cmp word [si+2], 'TU'
@@ -206,6 +211,7 @@ in_entry:
     mov byte [in_setup], 1
     jmp short .plain
 .check:
+%endif
     push ds
     mov ds, dx
     cmp word [si], 'CH'
@@ -240,11 +246,13 @@ in_entry:
     jc in_ret
     OS88_REGION_MOVABLE_NOKEEP in_ret   ; every byte that outlives a pass is
                                     ; a static and moves with us
+%ifdef IN_SETUP_ED
     cmp byte [in_setup], 0
     je .loaded
     call in_art_load
     call in_library_load
 .loaded:
+%endif
     push bx                         ; (the window: VOL_SYS answers in BL, and
     call OSAPI_VOL_SYS              ; in_build spends BX)
     cmp bl, 2                       ; BL = the volume we booted from
@@ -252,6 +260,7 @@ in_entry:
     sbb al, al
     neg al                          ; 1 = a hard disk: this is an UPGRADE
     mov [in_sysboot], al
+%ifdef IN_SETUP_ED
     or al, al
     jz .source
     cmp byte [in_setup], 0
@@ -259,6 +268,7 @@ in_entry:
     mov byte [in_setup], 2         ; fixed boot media has both trees
     mov byte [in_sysboot], 0      ; this is Setup, not an in-place upgrade
 .source:
+%endif
     mov byte [in_src], 1            ; the floppy row, until the network says
     cmp byte [in_auto], 0
     je .ask
@@ -281,8 +291,8 @@ in_entry:
     ; The loader shows our window after entry returns. Reserve its fullscreen
     ; geometry now, so even the first paint uses the whole display.
     call OSAPI_GFX_LOCK
-    mov al, 1
-    call OSAPI_FULLSCREEN
+    mov al, FS_FPG                  ; ...lending the file widget the top-right
+    call OSAPI_FULLSCREEN           ; of the strip (SPEC.md 12.8.11)
     jc .occupied
     mov byte [in_full], 1
     call OSAPI_GFX_UNLOCK
@@ -296,7 +306,9 @@ in_entry:
 .occupied:
     call OSAPI_WM_DESTROY
     call OSAPI_GFX_UNLOCK
+%ifdef IN_SETUP_ED
     call in_art_drop
+%endif
     stc
 in_ret:
     ret
@@ -393,7 +405,7 @@ in_paintpage:
     mov si, [si]
     or si, si
     jz .blank
-    call in_type_body
+    call in_run
 .blank:
     pop si
     inc si
@@ -410,12 +422,16 @@ in_paintpage:
     call in_option_group
     mov bx, in_rad
     xor di, di
+%ifdef IN_SETUP_ED
     cmp byte [in_page], P_LIBRARY
     je .checks
+%endif
     call os88ui_rad
+%ifdef IN_SETUP_ED
     jmp short .btns
 .checks:
     call in_lib_paint
+%endif
 .btns:
     call in_btns                    ; --- the buttons -------------------------
     pop si
@@ -598,7 +614,6 @@ in_redraw:
     mov dx, [in_rects+6]
     call OSAPI_GFX_FILL
     call in_steps
-    call in_activity
 .page:
     call in_paintpage
 .out:
@@ -625,7 +640,7 @@ in_hint:
     or si, si
     jz .nohint
     call in_ink
-    call in_type_body
+    call in_run
 .nohint:
     pop si
     jmp in_btns
@@ -655,6 +670,7 @@ in_build:
     mov word [in_blbl+4], in_s_cancel
     mov byte [in_bdis], 0
     mov bl, [in_page]
+%ifdef IN_SETUP_ED
     cmp bl, P_LIBRARY
     je in_b_library
     cmp bl, P_LIBDISK
@@ -663,6 +679,7 @@ in_build:
     je in_b_media
     cmp bl, P_WIRE
     je in_b_wire
+%endif
     xor bh, bh
     shl bx, 1
     jmp [in_ptab+bx]
@@ -670,7 +687,9 @@ in_build:
 in_ptab:
     dw in_b_welcome, in_b_drive, in_b_slot, in_b_mode
     dw in_b_confirm, in_b_apps, in_b_done, in_b_stop, in_b_busy
+%ifdef IN_SETUP_ED
     dw in_b_drivers
+%endif
 
 ; in_text - copy a page's fixed lines into in_lines from SI (a 0-ended table of
 ; [line index, string] byte/word pairs). clobbers AX, BX, SI
@@ -700,6 +719,7 @@ in_b_welcome:
     mov di, in_ib                   ; row 0: 'Network: release 20261101, newer'
     mov [in_items+0], di
     mov word [in_items+2], in_s_floppy
+%ifdef IN_SETUP_ED
     cmp byte [in_setup], 0
     je .source
     mov word [in_items+2], in_local_label
@@ -707,6 +727,7 @@ in_b_welcome:
     jne .source
     mov word [in_items+2], in_local_fixed
 .source:
+%endif
     mov si, in_s_netpfx
     call in_cat
     mov bl, [in_net]
@@ -732,6 +753,7 @@ in_b_welcome:
     xor bh, bh                      ; NONE, LOOK or FAIL: why not, greyed
     shl bx, 1
     mov si, [in_netwhy+bx]
+%ifdef IN_SETUP_ED
     cmp byte [in_setup], 0
     je .disable
     or bx, bx
@@ -744,6 +766,7 @@ in_b_welcome:
     jne .disable
     or byte [in_rad+OS88UI_RD_DIS], 1
     jmp short .tail
+%endif
 .disable:
     or byte [in_rad+OS88UI_RD_DIS], 1
     mov byte [in_src], 1
@@ -761,6 +784,7 @@ in_b_welcome:
     or ax, ax
     jz .help
     mov si, in_s_hflop
+%ifdef IN_SETUP_ED
     cmp byte [in_setup], 0
     je .help
     mov si, in_probe_help
@@ -776,6 +800,7 @@ in_b_welcome:
     cmp byte [in_net], NET_NONE
     jne .help
     mov si, in_probe_miss
+%endif
 .help:
     mov di, in_lb2
     call in_cat
@@ -802,10 +827,12 @@ in_b_welcome:
     loop .n
     ret
 .local:
+%ifdef IN_SETUP_ED
     cmp byte [in_setup], 0
     je .out
     mov word [in_lines+12], in_welcome_review
 .out:
+%endif
     ret
 
 ; --- the drive: the driver's state, then the devices ------------------------
@@ -868,10 +895,12 @@ in_b_drive:
     call in_devok
     jnc .ok
     mov si, in_s_nogeom
+%ifdef IN_SETUP_ED
     cmp byte [in_setup], 2
     jne .hint
     mov si, in_setup_target_hint
 .hint:
+%endif
     mov [in_lines+14], si
     or byte [in_bdis], 1 << IN_BNEXT
 .ok:
@@ -924,12 +953,14 @@ in_b_confirm:
     mov word [in_lines+2], in_lb1   ; built: 'Disk 1, slot 1 (31 MB, C:)'
     mov ax, in_s_cfnet
     cmp byte [in_netsrc], 0
+%ifdef IN_SETUP_ED
     jne .source
     mov ax, in_fixed_confirm
     cmp byte [in_setup], 2
     je .source
     mov ax, in_only_confirm
     cmp byte [in_onlysys], 0
+%endif
     je .mode
 .source:
     mov [in_lines+6], ax
@@ -975,10 +1006,12 @@ in_b_done:
     mov word [in_head], in_h_done
     mov si, in_t_done
     call in_text
+%ifdef IN_SETUP_ED
     cmp byte [in_setup], 2
     jne .choices
     mov word [in_lines+2], in_fixed_restart
 .choices:
+%endif
     mov word [in_rady], IN_L0 + 2 * IN_LP + 2  ; the startup check (117.10.6)
     mov word [in_rad+OS88UI_RD_N], 2
     mov word [in_items+0], in_s_chk0
@@ -986,18 +1019,22 @@ in_b_done:
     mov al, [in_chk]
     xor ah, ah
     mov [in_rad+OS88UI_RD_SEL], ax
+%ifdef IN_SETUP_ED
     cmp byte [in_libskips], 0
     je .companion
     mov word [in_lines+10], in_lib_missed
 .companion:
+%endif
     cmp byte [in_skip], 0
     je .all
     mov word [in_lines+12], in_s_skipped
 .all:
-    cmp byte [in_cap+HDIC_RESULT], 2
+%ifdef IN_SETUP_ED                  ; HDI_GO answers no result: only the
+    cmp byte [in_cap+HDIC_RESULT], 2    ; Setup verbs save driver choices
     jne .buttons
     mov word [in_lines+14], in_s_drvnotsaved
 .buttons:
+%endif
     mov word [in_blbl+2], in_s_restart
     mov word [in_blbl+4], in_s_close
     or byte [in_bdis], 1 << IN_BBACK
@@ -1121,6 +1158,7 @@ in_devlabel:
     jmp short .end
 .blocked:
     mov si, in_s_unk
+%ifdef IN_SETUP_ED                  ; HDI_SETUP_DEVS's two kinds
     cmp al, HDIV_SOURCE
     jne .unsafe
     mov si, in_setup_source_disk
@@ -1130,6 +1168,7 @@ in_devlabel:
     jne .grey
     mov si, in_setup_unknown_disk
 .grey:
+%endif
     call in_cat
     mov ax, 1
     mov cl, bl
@@ -1336,8 +1375,10 @@ in_fire:
     cmp al, IN_BNEXT
     je in_next
     ; --- Cancel, Skip or Close ---
+%ifdef IN_SETUP_ED
     cmp byte [in_page], P_LIBDISK
     je in_lib_skip
+%endif
     cmp byte [in_page], P_APPS
     je in_skipapps
 in_close_setup:
@@ -1361,7 +1402,8 @@ in_go:
 
 in_back:
     mov al, [in_page]
-    cmp al, P_LIBRARY
+%ifdef IN_SETUP_ED                  ; Setup's pages step around each other;
+    cmp al, P_LIBRARY               ; the standard edition's run in order
     je .media
     cmp al, P_MEDIA
     jne .drive
@@ -1392,6 +1434,7 @@ in_back:
     mov al, P_MODE
     jmp in_go
 .stopped:
+%endif
     cmp al, P_STOP
     jne .prev
     mov byte [in_inapps], 0
@@ -1402,6 +1445,7 @@ in_back:
 
 in_next:
     mov al, [in_page]
+%ifdef IN_SETUP_ED
     cmp al, P_LIBRARY
     je in_todrive
     cmp al, P_LIBDISK
@@ -1410,15 +1454,20 @@ in_next:
     je in_library_page
     cmp al, P_WIRE
     je in_wire_next
+%endif
     cmp al, P_WELCOME
     je in_fromsrc
     cmp al, P_DRIVE
     je in_toslot
     cmp al, P_SLOT
     je in_tomode
+%ifdef IN_SETUP_ED
     cmp al, P_MODE
     je .mode
     cmp al, P_DRIVERS
+%else
+    cmp al, P_MODE
+%endif
     je .confirm
     cmp al, P_CONFIRM
     je in_install
@@ -1435,12 +1484,14 @@ in_next:
     cmp al, P_DONE
     je in_library_next
     jmp in_go
+%ifdef IN_SETUP_ED
 .mode:
     cmp byte [in_setup], 0
     je .confirm
     call in_driver_scan
     mov al, P_DRIVERS
     jmp in_go
+%endif
 .confirm:
     call in_cfline
     mov al, P_CONFIRM
@@ -1816,8 +1867,10 @@ in_netgo:
 ; in_fromsrc - the source page's Next: the network stood on, or the floppy
 ; INSTALL came from; then the drives
 in_fromsrc:
+%ifdef IN_SETUP_ED
     cmp byte [in_src], 2
     je in_probe_card
+%endif
     mov byte [in_netsrc], 0
     cmp byte [in_src], 0
     jne .floppy
@@ -1833,7 +1886,11 @@ in_fromsrc:
 .floppy:
     call in_hfback
     call in_gohome
+%ifdef IN_SETUP_ED
     jmp in_localmedia
+%else
+    jmp in_todrive
+%endif
 
 ; -----------------------------------------------------------------------------
 ; in_todrive - switch the driver on and ask for the drives (SPEC.md 117.1)
@@ -1858,10 +1915,12 @@ in_todrive:
     mov byte [in_dev], 0
     mov di, in_devs
     mov cl, HDI_DEVS
+%ifdef IN_SETUP_ED
     cmp byte [in_setup], 2
     jne .scan
     mov cl, HDI_SETUP_DEVS
 .scan:
+%endif
     call in_tool
     jnc .got
     mov byte [in_drvst], 2          ; the tool would not come in
@@ -2075,6 +2134,7 @@ in_cfline:
 ; in_install - Confirm's Install: the busy page, then HDI_GO (SPEC.md 117.4)
 ; -----------------------------------------------------------------------------
 in_install:
+%ifdef IN_SETUP_ED
     mov byte [in_libcurrent], 0
     mov byte [in_libskips], 0
     mov byte [in_libchecked], 0
@@ -2085,6 +2145,7 @@ in_install:
     mov byte [in_libchecked], 1      ; reserved record zero is the companion
 .base:
     mov byte [in_cap+HDIC_RESULT], 0
+%endif
     mov byte [in_inapps], 0
     mov byte [in_skip], 0
     mov byte [in_logn], 0           ; a fresh run, a fresh log
@@ -2096,6 +2157,9 @@ in_install:
     mov dh, [in_slot]
     xor ch, ch                      ; CH bits 7..1: the source + 1, 0 = the
     cmp byte [in_netsrc], 0         ; engine's own (SPEC.md 117.10.5)...
+%ifndef IN_SETUP_ED
+    je .src                         ; (the standard edition has no other)
+%else
     jne .network
     cmp byte [in_setup], 2
     jne .floppy
@@ -2111,6 +2175,7 @@ in_install:
     mov ch, [in_home+2]
     jmp short .named
 .network:
+%endif
     mov ch, [in_nvol]
 .named:
     inc ch
@@ -2118,12 +2183,14 @@ in_install:
 .src:
     or ch, [in_wipe]                ; ...and bit 0 erase / keep
     mov cl, HDI_GO
+%ifdef IN_SETUP_ED
     cmp byte [in_setup], 0
     je in_stage
     call in_driver_args
     cmp byte [in_setup], 2
     jne in_stage
     mov cl, HDI_SETUP_GO
+%endif
     jmp short in_stage
 
 in_apps:
@@ -2199,11 +2266,6 @@ in_onlog:
     call OSAPI_WM_CLIP_SET          ; the engine's own drawing (the bar) may
     pop ax                          ; have moved the clip: ours, every line
     jc .out
-    cmp byte [in_full], 0
-    je .log
-    inc byte [in_spin]
-    call in_activity
-.log:
     call in_ink
     cmp al, IN_LOGN
     jb .one                         ; there was room: the line's own row
@@ -2373,6 +2435,18 @@ in_capline:
 in_skipapps:
     mov byte [in_skip], 1
     jmp in_library_next
+
+%ifndef IN_SETUP_ED
+; in_library_next - the standard edition's: no release disks to walk after the
+; system (library.inc's is the Setup edition's), so straight to Done
+in_library_next:
+    cmp byte [in_netsrc], 0
+    jne .done
+    call in_quit
+.done:
+    mov al, P_DONE
+    jmp in_go
+%endif
 
 in_restart:
     call in_autolink
@@ -2547,7 +2621,9 @@ in_tool:
     ret
 
 in_release:
+%ifdef IN_SETUP_ED
     call in_art_drop
+%endif
     call in_quit
     call in_hfback
     push ax
@@ -2588,10 +2664,12 @@ in_onclick:
     mov bx, si
     call OSAPI_WM_CLIP_SET          ; a click dispatch arms no region
     jc .out
+%ifdef IN_SETUP_ED
     cmp byte [in_page], P_LIBRARY
     je in_lib_click
     cmp byte [in_page], P_DRIVERS
     je in_driver_click
+%endif
     mov bx, in_rad
     call os88ui_radhit              ; CF = 0 ours; ZF = 1 the pick MOVED
     jc .out
@@ -2608,6 +2686,7 @@ in_picked:
     call in_option_pick
     mov ax, [in_rad+OS88UI_RD_SEL]
     mov bl, [in_page]
+%ifdef IN_SETUP_ED
     cmp bl, P_LIBRARY
     je in_lib_focus
     cmp bl, P_MEDIA
@@ -2622,6 +2701,7 @@ in_picked:
 .welcome:
     cmp bl, P_DRIVERS
     je in_driver_focus
+%endif
     cmp bl, P_WELCOME
     jne .done
     mov [in_src], al
@@ -2662,7 +2742,7 @@ in_picked:
     call in_bodyrow
     mov si, [in_lines+10]
     call in_ink
-    call in_type_body
+    call in_run
     pop si
 .h:
     jmp in_hint
@@ -2697,7 +2777,7 @@ in_newsp:
     mov si, in_s_blank
 .draw:
     call in_ink
-    call in_type_body
+    call in_run
     pop si
     add si, 2
     add dx, [in_linep]
@@ -2721,6 +2801,7 @@ in_onkey:
     call OSAPI_WM_CLIP_SET
     pop ax
     jc .out
+%ifdef IN_SETUP_ED                  ; T: Setup's two checklists
     cmp al, 't'                     ; Space can belong to the keyboard mouse.
     je .toggle
     cmp al, 'T'
@@ -2733,6 +2814,7 @@ in_onkey:
     cmp byte [in_page], P_DRIVERS
     je in_driver_toggle
 .buttons:
+%endif
     ; The OS can route cursor keys to its keyboard mouse. These letter
     ; shortcuts select a row and go back on a machine without a mouse.
     cmp al, 'n'
@@ -2792,8 +2874,10 @@ in_onkey:
     jnz .step
     mov di, ax                      ; THE TWO DOTS, as a click redraws them
     xchg di, [in_rad+OS88UI_RD_SEL] ; (SPEC.md 13.17.4): os88ui_rad repaints
+%ifdef IN_SETUP_ED
     cmp byte [in_page], P_LIBRARY
     je in_picked                    ; focus stripe only; checked bits are independent
+%endif
     push si                         ; rings and the new dot and never takes
     push ax                         ; the old one off, so the group read as
     push di                         ; two picks after an arrow key
@@ -2912,10 +2996,16 @@ in_hex2:
 in_tpl:     dw 148, 24, IN_W, IN_H
             dw in_ttl, in_cls
 ; its CLASS (SPEC.md 11.104): every handler, and the flags it is born with
+%ifdef IN_SETUP_ED                  ; (ONWAKE: The Wire's hand-off, Setup's)
     OS88_CLASS in_cls, WF_NOANIM, PAINT, in_paint, ONKEY, in_onkey, \
                ONCLICK, in_press, ABOUT, in_about, ONCLOSE, in_onclose, \
                ONMOUSEUP, in_onup, ONTIMER, in_ontimer, ONDRAG, in_ondrag, \
                ONWAKE, in_wire_wake
+%else
+    OS88_CLASS in_cls, WF_NOANIM, PAINT, in_paint, ONKEY, in_onkey, \
+               ONCLICK, in_press, ABOUT, in_about, ONCLOSE, in_onclose, \
+               ONMOUSEUP, in_onup, ONTIMER, in_ontimer, ONDRAG, in_ondrag
+%endif
 
 in_ttl:     db 'Install os8088', 0
 
@@ -3102,13 +3192,8 @@ in_rad:     dw 0, 0, 0, 0           ; OS88UI_RD_RECT, filled by in_layout
             dw 0                    ; OS88UI_RD_SEL
             dw IN_RPITCH            ; OS88UI_RD_PITCH
             dw 0                    ; OS88UI_RD_DIS
-in_items:   dw 0, 0, 0, 0, 0
-in_lines:   times IN_NL dw 0
-in_head:    dw 0
-in_hline:   dw 0
-in_rady:    dw 0
-in_dev:     dw 0                    ; the selected device (a word: RD_SEL's)
-in_slot:    dw 0                    ; ...and slot
+; (in_items, in_lines, in_head, in_hline, in_rady, in_dev and in_slot are
+; loader-zeroed bss, below)
 
 in_ablines:
     dw in_ab1, in_ab2, in_ab3, 0
@@ -3122,17 +3207,21 @@ in_ab3:     db 'Contributed by Jorge Gonzalez', 0
 %include "os88dec.inc"
 %define OS88UI_ABOUT
 %define OS88UI_RAD
-%define OS88UI_RAD_RUN in_type_radio
 %include "os88ui.inc"
 %define OS88SOCK_STATE              ; ...and net_find asks NSTF_SOCK as well
 %include "os88sock.inc"
+%include "install/drvchoice.inc"   ; (equates only: HDIC_SIZE is both's)
+%ifdef IN_SETUP_ED                  ; the Setup disks' pages (SPEC.md 117.11.6)
 %include "install/drivers.inc"
 %include "install/library.inc"
+%endif
 
 IN_IBSZ     equ 44
 ; Each checklist label uses the full title and filename plus " ()" and NUL.
+%ifdef IN_SETUP_ED
 %if LIB_ROWS * (LIB_DIR-LIB_TITLE-1 + LIB_SIZE-LIB_FILE-1 + 4) > 4 * IN_IBSZ
   %error "release disk labels exceed the shared item buffer"
+%endif
 %endif
 %include "install/setup-type.inc"
 %include "install/setup-face.inc"
@@ -3191,8 +3280,7 @@ in_ourl     equ in_find + OSAPI_FIND_SZ         ; HF_URLMAX: the user's address
 in_vbuf     equ in_ourl + HF_URLMAX             ; IN_VBUFSZ: OS88VER.TXT
 in_setup    equ in_vbuf + IN_VBUFSZ            ; 1 setup floppy, 2 USB or CD
 in_full     equ in_setup + 1
-in_spin     equ in_full + 1
-in_railx    equ in_spin + 1
+in_railx    equ in_full + 1
 in_workx    equ in_railx + 2
 in_worky    equ in_workx + 2
 in_screenx  equ in_worky + 2
@@ -3200,8 +3288,7 @@ in_screeny  equ in_screenx + 2
 in_screenw  equ in_screeny + 2
 in_screenh  equ in_screenw + 2
 in_oldstep  equ in_screenh + 2
-in_anim_drawn equ in_oldstep + 1
-in_railw    equ in_anim_drawn + 1
+in_railw    equ in_oldstep + 1
 in_workw    equ in_railw + 2
 in_buttony  equ in_workw + 2
 in_eraseh   equ in_buttony + 2
@@ -3213,10 +3300,42 @@ in_step_p   equ in_steps_y + 2
 in_art_seg  equ in_step_p + 1
 in_focusmark equ in_art_seg + 2
 in_face_end equ in_focusmark + 1
-in_tbuf      equ in_face_end
-in_ttrim     equ in_tbuf + INT_STRIDE * INT_ROWS
-in_tadvance  equ in_ttrim + INT_COUNT
-in_type_end  equ in_tadvance + INT_COUNT
-in_libchecked equ in_type_end
+in_tbuf      equ in_face_end                    ; setup-type.inc's heading band
+in_type_end  equ in_tbuf + INT_STRIDE * INT_ROWS
+; --- ...and what used to be zeroes in the IMAGE: the same bytes, loaded as
+; nothing (SPEC.md 20.4's bss), every launch starting them at 0 as before
+in_items    equ in_type_end                     ; 5 words, RD_ITEMS (the
+in_lines    equ in_items + 10                   ; Drivers page's five rows)
+in_head     equ in_lines + 2 * IN_NL
+in_hline    equ in_head + 2
+in_rady     equ in_hline + 2
+in_dev      equ in_rady + 2                     ; the selected device (a word:
+in_slot     equ in_dev + 2                      ; RD_SEL's) ...and slot
+in_headlift equ in_slot + 2
+in_zero_end equ in_headlift + 1
+%ifdef IN_SETUP_ED                              ; ...and the Setup pages'
+in_onlysys  equ in_zero_end
+in_triednic equ in_onlysys + 1
+in_isanic   equ in_triednic + 1
+in_wirepick equ in_isanic + 1
+in_wirepost equ in_wirepick + 1
+in_wirefail equ in_wirepost + 1
+in_art_mode equ in_wirefail + 1
+in_drvavail equ in_art_mode + 2
+in_drvfound equ in_drvavail + 1
+in_drvfocus equ in_drvfound + 1
+in_drvvideo equ in_drvfocus + 1
+in_drvchoice equ in_drvvideo + 2                ; IND_COUNT: 0 Keep / 1 On / 2 Off
+in_drvlab   equ in_drvchoice + IND_COUNT        ; IND_COUNT * (IND_CELLS + 1)
+in_libcount equ in_drvlab + IND_COUNT * (IND_CELLS + 1)
+in_libfocus equ in_libcount + 1
+in_librows  equ in_libfocus + 1
+in_libcurrent equ in_librows + 1
+in_libfailed equ in_libcurrent + 1
+in_libskips equ in_libfailed + 1
+in_libchecked equ in_libskips + 1              ; LIB_MAX, then the catalog
 in_catalog    equ $$ + ((in_libchecked - $$ + LIB_MAX + 511) & ~511)
 IN_BSS      equ in_catalog + LIB_BYTES - os88_image_end
+%else
+IN_BSS      equ in_zero_end - os88_image_end
+%endif

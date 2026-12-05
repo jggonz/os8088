@@ -192,6 +192,8 @@ WM_BOX_Y1 equ 14
 
 WF_SIZABLE equ 4                ; W_FLAGS bit2: resizable (SPEC.md 11.1)
 WF_FULL    equ 8                ; W_FLAGS bit3: fullscreen (SPEC.md 11.2)
+FS_FPG     equ 2                ; wm_fullscreen's AL: enter, lending the bar's
+                                ; top-right cell to the file widget (12.8.11)
 WF_SAVEU   equ 32               ; W_FLAGS bit5: this window PROMISES that its
                                 ; content does not change while it is not
                                 ; drawing, so the raise cache may put its old
@@ -562,6 +564,21 @@ wm_pkgcall:
     pop word [gfx_b1ink]        ; ...and the outer pen (no flags either)
 %endif
     ret
+%ifdef KERN_MEGA
+; mega_pcallw - MEGA_PCALL's body (kernel.asm), wm_pkgcall's and sch_rhook's:
+; `push cs / call` left the far return on the stack, and this far-jumps to
+; the record's dispatcher, {[cs:si+W_DISP], [cs:si+W_SEG]} with the segment's
+; CODE alias in protected mode (MEGA_CSELTOP). Every register and FLAGS
+; reach the callee as the site held them; its retf returns past the site's
+; call. ONE body for both sites: -33 bytes, and on a 286 the 4 clocks a near
+; call costs over the `push imm` it replaced (kern_mega size pass 3,
+; fix8088: D3 - that push was not an instruction on an 8088)
+mega_pcallw:                    ; ovlchk: builds its own far frame
+    push word [cs:si+W_SEG]     ; STKBALANCE-OK: a far frame built by hand,
+    MEGA_CSELTOP                ; its two slots spent by the retf below
+    push word [cs:si+W_DISP]
+    retf
+%endif
 
 ; -----------------------------------------------------------------------------
 ; wm_init - zero the window table, z-order array and count; orphan wm_owner
@@ -4275,6 +4292,7 @@ wm_fullscreen:
     or al, al
     jz .ok                      ; put down with nothing fullscreen: no-op
     mov [wm_fs], bx
+    mov [wm_fsfpg], al          ; 2 = the bar's widget may draw on us (12.8.11)
     push bp                     ; (banked HERE for the raise below, so the
     push di                     ; save's DI needs no pair of its own: nothing
     mov di, wm_fs_save          ; between reads DI, and wm_top_dbp writes it
@@ -8566,10 +8584,13 @@ wm_su_ftab: times 16 dw 0       ; the four fragment rects, x1/y1/x2/y2 each;
                                 ; an empty one has x1 > x2 or y1 > y2
                                 ; (SPEC.md 11.96.11.1, and wm_su_flay's
                                 ; table says which)
-wm_su_fn: dw 0                  ; ...which one the loop in hand is on
-wm_su_fsz: dw 0                 ; ...and how many buffer bytes it occupies
-wm_su_scrb: dw 0                ; where the fragments end and 11.96.2's edge
-wm_su_scrsz: dw 0               ; scratch begins, and how big that is
+wm_su_fn: dw 0                  ; ...which one the band walk is in
+wm_su_bry: dw 0                 ; ...the row its NEXT band starts at, 8000h =
+                                ; the fragment's own top (SPEC.md 11.96.19)
+wm_su_bw: dw 0                  ; ...the claim's 64KB window that band goes in
+wm_su_bo: dw 0                  ; ...and its offset in that window
+wm_su_cseg: dw 0                ; the claim the walk addresses; 0 = SIZING, so
+                                ; wm_su_band leaves ES alone
 
 ; ...AND kern_small READS [vid_planes_w] DIRECTLY, because that build has ONE
 ; display by construction and the two words can never differ in it. Selecting
@@ -8617,9 +8638,10 @@ wm_su_pw: dw 4                  ; HOW DEEP THE DISPLAY THIS CACHE IS ON IS, in
                                 ; (docs/plans/completed/DUAL-DISPLAY-VGA.md 4.3). Set by
                                 ; wm_su_flay, which is the one place both the
                                 ; take and the check establish the content
-                                ; rect, and read by wm_su_bytes, wm_su_scrset,
-                                ; wm_su_edge and wm_su_merge - the sizing, the
-                                ; scratch, the restore stride and the merge.
+                                ; rect, and read by wm_su_band (the sizing,
+                                ; the bands and their scratch), wm_su_edge and
+                                ; wm_su_merge - the restore stride and the
+                                ; merge.
                                 ;
                                 ; THE BUG IT CLOSES IS A HEAP OVERRUN, not a
                                 ; wrong picture. gfx_save takes GFXDENTER and
@@ -9450,108 +9472,157 @@ wm_su_frag:
     CLC_OR_STC .no              ; (kernel size pass 15: CF is the answer)
     ret
 
-; wm_su_bytes - [wm_su_fsz] = the buffer bytes gfx_save writes for the rect in
-;               AX/BX/CX/DX, which is what a later fragment's offset is past.
-; out: CF = 1 = it does not fit a word; every register preserved
+; --- SPEC.md 11.96.19: the claim is laid out in BANDS, 64KB windows of it --
 ;
-; The +3 was wm_su_kb's own (wm_su_take's sizing now): the byte span, plus the
-; TWO EDGE COLUMNS 11.96.2's merge keeps its scratch in. Both this and that
-; sizing read it from here, so the claim's size and the offsets inside it
-; cannot disagree.
-wm_su_bytes:
-    push ax
-    push bx
-    push cx
-    push dx
+; gfx_save advances a 16-bit DI inside ONE segment, so a buffer is a segment's
+; worth at most - and the raise cache used to be bounded there: 64,512 bytes,
+; refused past it, which is a maximised window on a VGA (~135KB) and any
+; sizeable window on a VESA desktop. The bound was the primitive's, never the
+; cache's: a rect can be saved as several rects. So each fragment is walked in
+; row BANDS, each one an ordinary gfx_save buffer of its own - its image, then
+; 11.96.2's two edge-scratch columns for ITS rows - placed back to back in a
+; 64KB WINDOW of the claim and never across the end of one: a band that would
+; not fit what is left of a window is cut to the rows that do, and the rest
+; start the next window at its first byte. A window is the claim's segment
+; plus 1000h paragraphs per window (wm_su_bes), so the primitives, the
+; sub-rect restore (5.8) and the edge merge see one plain buffer per band and
+; learned nothing. A cache that fits one window - every one there was before -
+; is one band per fragment at the offsets it always had, scratch apart: that
+; follows its own fragment now rather than sitting past all four.
+
+; wm_su_b0 - start the band walk: fragment 0, window 0, just past the header
+; preserves every register; the flags are spent
+wm_su_b0:
+    and word [wm_su_fn], 0
+    and word [wm_su_bw], 0
+    mov word [wm_su_bo], WSU_IMG
+    mov word [wm_su_bry], 8000h
+    ret
+
+; wm_su_band - the NEXT band of the layout, and its place in the claim
+; in:  the walk wm_su_b0 began; wm_su_ftab and (kern_big) [WM_SU_PW] as
+;      wm_su_flay left them; [wm_su_cseg] = the claim, or 0 to size only
+; out: CF = 0: AX..DX = the band's rect, [wm_su_fbase] = where its image starts
+;      and [wm_su_scr] its edge scratch, both offsets in ES - which is the
+;      band's window when [wm_su_cseg] is not 0 and untouched when it is.
+;      [wm_su_bw]:[wm_su_bo] = the end of the layout so far.
+;      CF = 1: no band left ([wm_su_fn] = 4)
+; preserves SI, DI and BP
+wm_su_band:
     push si
     push di
+    jmp short .top              ; (the exits first: the body is past a short
+.end:                           ; jump's reach from its foot)
+    stc
+.out:
+    pop di
+    pop si
+    ret
+.nextf:
+    inc word [wm_su_fn]
+    mov word [wm_su_bry], 8000h
+.top:
+    cmp word [wm_su_fn], 4
+    jae .end
+    call wm_su_frag             ; AX..DX = the fragment, CF = 1 empty
+    jc .nextf
+    mov si, [wm_su_bry]
+    cmp si, bx
+    jl .y1                      ; 8000h: the fragment's own first row
+    mov bx, si
+.y1:
+    cmp bx, dx
+    jg .nextf                   ; every row of it is placed
+    push ax                     ; [x1]
+    push cx                     ; [x2]
+    push dx                     ; [the fragment's last row]
     mov si, cx
-    mov di, ax
     mov cl, 3
     shr si, cl
-    shr di, cl
-    sub si, di
-    inc si                      ; span -> byte count. NOT +3: the two extra
-                                ; columns wm_su_kb used to add are 11.96.2's
-                                ; edge SCRATCH, which lives past the whole
-                                ; image and is not part of any fragment
-    mov ax, dx
-    sub ax, bx
-    inc ax
-    mul si
-    or dx, dx
-    jnz .big
-%ifdef KERN_BIG                 ; (kern_small: WM_SU_PW is [vid_planes_w], which
-                                ; is 1 on every machine that kernel drives -
-                                ; SPEC.md 39.27.1 - so the multiply and its
-                                ; overflow test were x1: kernel size pass 13)
-    mov si, [WM_SU_PW]          ; the display THIS CACHE IS ON (4.3), not the
-    mul si                      ; one that happens to be current
-    or dx, dx
-    jnz .big
+    shr ax, cl
+    sub si, ax
+    inc si                      ; SI = a row's bytes, a plane: gfx_save's span+1
+    lea ax, [si+2]              ; ...and with 11.96.2's two scratch columns
+%ifdef KERN_BIG
+    mul word [WM_SU_PW]         ; x the depth (DX = 0: 130 x 16 at the most)
 %endif
-    mov [wm_su_fsz], ax
-    db 0xA8                     ; test al, imm8 over the stc: CF = 0 as the
-.big:                           ; `or` left it, and both callers read CF alone
-    stc                         ; (kernel size pass 15)
-.out:
-    jmp kret_di
-
-; wm_su_scrset - where the fragments end and 11.96.2's edge scratch begins
-; out: [wm_su_scrb] = that offset, [wm_su_scrsz] = the scratch's own size;
-;      CF = 1 = it does not fit a word. Every register preserved.
-;
-; THE SCRATCH IS SHARED AND SITS PAST EVERY FRAGMENT (SPEC.md 11.96.11.1). Each
-; edge merge wants two byte columns of working room and the merges are
-; sequential - one fragment is wholly back on screen before the next is
-; touched - so one area sized for the TALLEST fragment serves them all. It used
-; to be computed inside wm_su_edge as "past this rect's image", which with one
-; fragment was the same address and with four lands inside the next one's
-; pixels. That is what a 605-pixel stripe down the middle of Paint's tool
-; column turned out to be.
-wm_su_scrset:
+    xchg ax, di                 ; DI = what one row of the band costs
+.fit:
+    mov ax, 0FFFFh
+    sub ax, [wm_su_bo]          ; the room left in this window
+    xor dx, dx
+    div di                      ; AX = the whole rows that fit in it
+    or ax, ax
+    jnz .some
+    inc word [wm_su_bw]         ; none: the next window, from its first byte -
+    mov [wm_su_bo], ax          ; where at least 31 rows fit (VESA's 1024 at
+    jmp short .fit              ; 16bpp), so this runs once
+.some:
+    pop dx
+    push dx
+    sub dx, bx
+    inc dx                      ; DX = the rows of the fragment left to place
+    cmp ax, dx
+    jbe .rows
+    xchg ax, dx
+.rows:                          ; AX = this band's rows
+    mov cx, [wm_su_bo]
+    mov [wm_su_fbase], cx       ; it starts here...
     push ax
-    push bx
+    mul di
+    add [wm_su_bo], ax          ; ...and the next one past its scratch
+    pop ax
+    push ax
+    mul si
+%ifdef KERN_BIG
+    mul word [WM_SU_PW]
+%endif
+    add ax, cx
+    mov [wm_su_scr], ax         ; its scratch follows its own image
+    pop ax
+    add ax, bx
+    mov [wm_su_bry], ax         ; the next band's first row
+    dec ax
+    xchg ax, dx                 ; DX = this band's last
+    pop cx                      ; (the fragment's last row: spent)
+    pop cx
+    pop ax
+    call wm_su_bes              ; ES = its window (CF = 0)
+    pop di
+    pop si
+    ret
+
+; wm_su_bes - ES = window [wm_su_bw] of the claim [wm_su_cseg]: its segment
+;             plus 1000h paragraphs a window. [wm_su_cseg] = 0 (sizing): ES is
+;             left alone. On kern_mega in protected mode the claim is a RUN
+;             of selectors whichever heap it came from (mem_claim_x's arm:
+;             OSAPI_MEM_HUGE's claim, SPEC.md 11.96.19), so a window is the
+;             first selector plus 8 a window. CF = 0 always.
+; preserves every register but ES
+wm_su_bes:
+    push ax
     push cx
     push dx
-    push si
-    push di
-    xor di, di                  ; DI = the images together
-    xor si, si                  ; SI = the tallest fragment's rows
-    mov [wm_su_fn], si          ; (0, above: kernel size pass 17)
-.f:
-    call wm_su_frag
-    jc .fnext
-    call wm_su_bytes            ; (every register preserved)
-    jc .big
-    add di, [wm_su_fsz]
-    jc .big
-    sub dx, bx
-    inc dx
-    cmp dx, si
-    jbe .fnext
-    mov si, dx
-.fnext:
-    inc word [wm_su_fn]
-    cmp word [wm_su_fn], 4
-    jb .f
-    add di, WSU_IMG
-    jc .big
-    mov [wm_su_scrb], di
-    mov ax, si
-    add ax, ax                  ; two byte columns...
-%ifdef KERN_BIG                 ; (x1 on kern_small, wm_su_bytes' reason)
-    mov cx, [WM_SU_PW]
-    mul cx                      ; ...x planes, of the tallest fragment
-    or dx, dx
-    jnz .big
+    mov dx, [wm_su_cseg]
+    or dx, dx                   ; (CF = 0)
+    jz .out
+    mov ax, [wm_su_bw]
+    mov cl, 12
+    shl ax, cl                  ; AX = its offset in paragraphs
+%ifdef KERN_MEGA
+    cmp byte [ss:mega_pm], 0    ; kern_mega in protected mode: the claim is a
+    je .add                     ; RUN of selectors, 8 a window (mem_claim_x's
+    mov cl, 9                   ; arm, SPEC.md 11.96.19)
+    shr ax, cl
+.add:
 %endif
-    mov [wm_su_scrsz], ax
-    db 0xA8                     ; test al, imm8 over the stc: CF = 0 as the
-.big:                           ; `or` left it, and both callers read CF alone
-    stc                         ; (kernel size pass 15)
+    add dx, ax                  ; (CF = 0: no window carries)
+    mov es, dx
 .out:
-    jmp kret_di
+    pop dx
+    pop cx
+    pop ax
+    ret
 
 ; wm_su_bget - CF = 0 if DI named any band at all (SPEC.md 11.96.11)
 ; clobbers: flags only
@@ -9961,34 +10032,37 @@ wm_su_take:
                                 ; the buffer wrongly. wm_fit keeps a window on
                                 ; screen, so this refuses nothing in practice
 %endif
-    ; --- the KB for the banked rect, menu_save_kb's arithmetic. It was
-    ; wm_su_kb, with this as its one caller, and it banked five registers that
-    ; nothing it calls touches (wm_su_scrset preserves every one, mem_bytes_kb
-    ; all but AX).
+    ; --- the KB for the banked rect: every band of every fragment, laid out
+    ; by the walk wm_su_try will restore them with, so the claim's size, the
+    ; offsets written into it and the offsets read back out cannot disagree.
     ;
-    ; The block is WSU_IMG + (bytes per row + 2) x rows x planes: the four-word
-    ; header, the image gfx_save writes, and behind it wm_su_edge's two
-    ; one-byte-wide screen columns, which are rows x planes each.
-    ;
-    ; IT REFUSES OVER 64KB rather than wrapping. gfx_save advances a 16-bit DI
-    ; inside one segment, so a rect needing more than a segment cannot be banked
-    ; however big the claim is - and the old arithmetic could not even ASK for the
-    ; right size, because `mul` answers in DX:AX and the plane multiply threw DX
-    ; away. A maximised window on VGA came to 135,432 bytes, which truncated to a
-    ; 5KB claim that gfx_save then wrote 132KB into.
-    call wm_su_scrset           ; the FRAGMENTS' images end at [wm_su_scrb] -
-    jc .out                     ; header included - and 11.96.2's shared edge
-    mov ax, [wm_su_scrb]        ; scratch takes [wm_su_scrsz] past that
-    add ax, [wm_su_scrsz]
-    jc .out
-    cmp ax, 0xFC00
-    ja .out                     ; ...nor could the rounding below survive it
-    call mem_bytes_kb           ; AX = KB for every fragment together, the
-                                ; header included, rounded UP and never 0
-                                ; (memory.inc)
+    ; THERE IS NO 64KB CEILING ANY MORE (SPEC.md 11.96.19). There was one, and
+    ; it was gfx_save's: the primitive advances a 16-bit DI inside one
+    ; segment, so the cache refused anything past 64,512 bytes - a maximised
+    ; window on VGA was 135,432 - and before THAT the arithmetic could not
+    ; even ask for the right size (`mul` answers in DX:AX and the plane
+    ; multiply threw DX away: a 5KB claim gfx_save then wrote 132KB into).
+    ; Bands keep every buffer inside a window and the size is counted in
+    ; windows, so neither can come back: the KB is 64 a window plus the last
+    ; one's bytes rounded up, and the claim is asked for exactly that.
+    and word [wm_su_cseg], 0    ; SIZING: the walk leaves ES alone
+    call wm_su_b0
+.size:
+    call wm_su_band
+    jnc .size
+    mov ax, [wm_su_bo]          ; the last window's KB, ROUNDED UP: (n-1)/1024
+    dec ax                      ; + 1, which never carries. mem_bytes_kb's
+    mov cl, 10                  ; `add ax, 1023` does, from 64,513 bytes - and
+    shr ax, cl                  ; a window CAN be that full now, which it
+    inc ax                      ; would size as 1KB (n >= 1: the header, or
+    mov dx, [wm_su_bw]          ; the band the walk opened the window for)
+    mov cl, 6
+    shl dx, cl
+    add ax, dx                  ; ...and 64 for each window before it
     call wm_su_slot_di          ; SI = its wm_su_segs word, BX = its own tag
-    call mem_claim              ; DX = segment
-    jc .out                     ; refused: no cache, and the raise repaints -
+    call mem_claim              ; DX = segment (on kern_mega in protected
+    jc .out                     ; mode the first of a RUN, SPEC.md 11.96.19)
+                                ; refused: no cache, and the raise repaints -
                                 ; which is what it did before this existed
     mov es, dx
     push si                     ; the header first: the content rect and the
@@ -10003,18 +10077,17 @@ wm_su_take:
                                 ; and wm_su_ck no longer asks (kernel size pass
                                 ; 13); WSU_PW's word is left unwritten there
     pop si
-    mov di, WSU_IMG             ; ...and the fragments start after it, in index
-    and word [wm_su_fn], 0      ; order and back to back - gfx_save walks DI
-.frag:                          ; itself, and leaves it alone for an empty rect
-    call wm_su_frag
-    jc .fnext
+    mov [wm_su_cseg], dx        ; ...and the bands after it, each in its window
+    call wm_su_b0
+.band:
+    call wm_su_band             ; ES:[wm_su_fbase] = where this one goes
+    jc .bdone
+    mov di, [wm_su_fbase]
     SU1ARM                      ; ...one plane or four (SPEC.md 11.96.17)
     call gfx_save
-.fnext:
-    inc word [wm_su_fn]
-    cmp word [wm_su_fn], 4
-    jb .frag
-    mov ax, es
+    jmp short .band
+.bdone:
+    mov ax, [wm_su_cseg]
     mov [si], ax                ; PUBLISHED LAST, so a cache that was only
                                 ; half taken can never be tried
 .out:
@@ -10129,11 +10202,11 @@ wm_su_edge:
     mov [wm_su_pext], ax        ; the rows of each plane this rect does not
                                 ; cover, one whole buffer row each
 %endif
-    mov ax, [wm_su_scrb]        ; ...and the scratch is past EVERY FRAGMENT's
-    mov [wm_su_scr], ax         ; image (SPEC.md 11.96.11.1), not just this
-                                ; one's. Derived here it was the same address
-                                ; while there was one fragment and lands inside
-                                ; the next one's pixels when there are four
+                                ; [wm_su_scr], the scratch, is the BAND's
+                                ; (SPEC.md 11.96.19): wm_su_band wrote it,
+                                ; past this band's own image in the same
+                                ; window. It was shared past all four
+                                ; fragments, which is a buffer of one segment
 
     mov ax, [WSE_Y1]         ; where the restored rect's first row sits in
     sub ax, [wm_su_y1]          ; the buffer
@@ -10397,10 +10470,8 @@ wm_su_try:
                                 ; answer, and a rect wholly on one display
                                 ; arms a clip that changes nothing
     call wm_su_ck               ; (the clip spent AX, and the claim is what the
-    jc wm_su_tno                ; restore below needs in ES)
-    mov es, ax
-    call wm_su_scrset           ; where 11.96.2's edge scratch lives, which is
-    jc wm_su_tno                ; past EVERY fragment (SPEC.md 11.96.11.1)
+    jc wm_su_tno                ; band walk below sets ES from)
+    mov [wm_su_cseg], ax
     mov ax, [wm_su_sx1]         ; THE PIECES OF IT NOTHING ABOVE WILL COVER
     mov [wm_su_bx1], ax         ; (SPEC.md 11.96.15), and the caller's own rect
     mov ax, [wm_su_sy1]         ; banked across the walk: wm_damage still owes
@@ -10439,24 +10510,18 @@ wm_su_try:
     mov [wm_su_pn], ax
 .oout:                          ; AX..DX, BX and SI are spent: everything
 %endif                          ; below reloads what it reads
-    mov di, WSU_IMG             ; DI = the running offset into it, the twin of
-    and word [wm_su_fn], 0      ; wm_su_take's - so the two walk the fragments
-.frag:                          ; in one order and cannot disagree about where
-    call wm_su_frag             ; any of them lives (SPEC.md 11.96.11.1)
-    jc .fnext
-    call wm_su_bytes            ; [wm_su_fsz] = this one's span in the buffer.
-    jc .fnext                   ; It cannot overflow - wm_su_take refused the
-                                ; claim if it could - and skipping is the safe
-                                ; answer if it somehow does
-    mov [wm_su_fbase], di       ; ...and where it lives, for the edge merge
-    mov [wm_su_x1], ax          ; THE FRAGMENT IS THE RECT THE BUFFER UNDER DI
+    call wm_su_b0               ; THE BAND WALK wm_su_take laid the claim out
+.frag:                          ; with (SPEC.md 11.96.19), so the two cannot
+    call wm_su_band             ; disagree about where any band lives; ES is
+    jc .fdone                   ; the band's window, [wm_su_fbase] its image
+    mov [wm_su_x1], ax          ; THE BAND IS THE RECT THE BUFFER AT FBASE
     mov [wm_su_y1], bx          ; WAS LAID OUT FOR, which is what wm_su_srect
     mov [wm_su_x2], cx          ; intersects against and what wm_su_edge takes
     mov [wm_su_y2], dx          ; its stride and its masks from
     and word [wm_su_pi], 0      ; ...ONCE PER PIECE (SPEC.md 11.96.15): the
-.piece:                         ; buffer offset is the fragment's and does not
-    call wm_su_piece            ; move, so DI is held across the whole inner
-    call wm_su_srect            ; walk and advanced by wm_su_fsz after it
+.piece:                         ; buffer offset is the band's and does not move
+    call wm_su_piece
+    call wm_su_srect
     jc .pnext                   ; only part of the buffer if a rect was named
     call wm_su_edge             ; the edge bytes overhang, so they are merged
                                 ; with the screen as it is NOW before any of
@@ -10466,11 +10531,10 @@ wm_su_try:
                                 ; two gfx_save calls cannot disarm the
                                 ; sub-rect: the disarm is gated on [sw_dir], so
                                 ; a save never reaches it (SPEC.md 5.8)
-    push di
-    mov si, di                  ; GFX_RESTORE'S BUFFER IS ES:SI, NOT ES:DI -
+    mov si, [wm_su_fbase]       ; GFX_RESTORE'S BUFFER IS ES:SI, NOT ES:DI -
     SU1ARM                      ; ...one plane or four (SPEC.md 11.96.17)
     call gfx_restore            ; the twin of gfx_save's, because one advances
-    pop di                      ; a movsb source and the other its destination.
+                                ; a movsb source and the other its destination.
                                 ; Handed DI, the restore read from the buffer
                                 ; segment at the offset of the WINDOW RECORD -
                                 ; tens of KB past a claim of a few, so the
@@ -10481,19 +10545,16 @@ wm_su_try:
     mov ax, [wm_su_pi]
     cmp ax, [wm_su_pn]
     jb .piece
-.fskip:
-    add di, [wm_su_fsz]         ; an EMPTY fragment occupies nothing, which is
-.fnext:                         ; why the two exits differ
-    inc word [wm_su_fn]
-    cmp word [wm_su_fn], 4
-    jb .frag
+    jmp short .frag
+.fdone:
+    clc                         ; (the walk's end is CF = 1, and so is a miss)
 %ifndef REDRAWFULL
     mov byte [wm_su_bok], 1     ; the bands are on the glass again - including
 %endif                          ; when nothing was put back, which says the
                                 ; same thing (SPEC.md 11.96.11)
-                                ; (CF = 0: `jb .frag` was not taken, and the
-    db 0xA8                     ; test al, imm8 that steps over .no's stc
-                                ; leaves it 0 - kernel size pass 15.)
+                                ; (CF = 0 from .fdone, and the test al, imm8
+    db 0xA8                     ; that steps over .no's stc leaves it 0 -
+                                ; kernel size pass 15.)
                                 ; THE CACHE IS NOT SPENT HERE. It used to be
                                 ; dropped on the grounds that this window is
                                 ; about to be the front one and will change
@@ -11760,6 +11821,10 @@ wm_owner:   resb MAX_WIN            ; instance index owning each window slot
 wm_fs:      resw 1                  ; fullscreen window ptr, 0 = none
                                     ; (SPEC.md 11.2); zeroed by wm_init
 wm_fs_save: resw 4                  ; its windowed x/y/w/h, restored on exit
+wm_fsfpg:   resb 1                  ; the AL it entered with: FS_FPG (2) lends
+                                    ; the bar's cell to fprog.inc's widget
+                                    ; (SPEC.md 12.8.11). Read only while [wm_fs]
+                                    ; is up, and every entry writes it first
 
 ; --- wm_su_edge's scratch (SPEC.md 11.96.2) ----------------------------------
 ; Derived from the banked rect at every restore and never read before it is

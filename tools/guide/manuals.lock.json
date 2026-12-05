@@ -315,9 +315,9 @@
    "kernel/cpw_vid.inc",
    "kernel/cpw_thm.inc"
   ],
-  "stamped": "00a73e27e",
-  "strings": "5dcaf14c82162abd",
-  "why": "page already states VGA/VESA wide layout, MCGA compact; checked"
+  "stamped": "326856e52",
+  "strings": "52febd13c8643303",
+  "why": "merge of elendilon (byte-aligned layout, names carry a space) with the VESA/MCGA branch: wide face on MCGA, Force Color live on VESA, the Ink button and the gone restart note - page corrected for the first three; layout pixels are below its detail"
  },
  "CTRL_DRV": {
   "sources": [
@@ -687,9 +687,9 @@
   "sources": [
    "apps/install"
   ],
-  "stamped": "00a73e27e",
-  "strings": "cfacae325202f702",
-  "why": "page already describes the VESA display row and the 360KB disk; checked against apps/install"
+  "stamped": "326856e52",
+  "strings": "0a9e781e9d6c01d6",
+  "why": "merge of elendilon (Setup edition, fullscreen progress at the top right) with the VESA/MCGA branch (the VESA display driver row and its VBE probe): the page carries both and both match apps/install"
  },
  "INTRO_MID": {
   "sources": [],

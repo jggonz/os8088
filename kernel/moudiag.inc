@@ -219,18 +219,23 @@ mdg_show:
     mov di, mdg_buf + 4
     call mdg_h1
     mov al, [mou_p2pre]         ; the 8042 status before 0xA8...
-    mov di, mdg_buf + 11
+    mov di, mdg_buf + 10
     call mdg_h8
     mov al, [mou_p2m1]          ; ...the MASTER 8259's mask as the probe found
-    mov di, mdg_buf + 19        ; it: bit 1 is IRQ1, whose handler is what
+    mov di, mdg_buf + 17        ; it: bit 1 is IRQ1, whose handler is what
                                 ; takes a reply out from under the probe
     call mdg_h8
     mov al, [mou_p2sta]         ; ...and at the moment it gave up
-    mov di, mdg_buf + 26
+    mov di, mdg_buf + 23
     call mdg_h8
-%endif                          ; kern_small has none of those four bytes
+%ifndef KERN_MEGA
+    mov ax, [mou_p2bio]         ; the 8086 PS/2's ROM road (SPEC.md 9.9.10):
+    mov di, mdg_buf + 36        ; [mou_p2bah] then [mou_p2bio], adjacent
+    call mdg_h16
+%endif
+%endif                          ; kern_small has none of those bytes
     mov al, [mou_p2cm1]
-    mov di, mdg_buf + 34
+    mov di, mdg_buf + 30
     call mdg_h8
     call mdg_line
 
@@ -717,7 +722,7 @@ mdg_t6: db 'fdd1 st3 .. .. st0 .. step . vrd . eqp .', 0
 ; a word - the two are edited together or not at all.
 mdg_t7: db 'tier . aux ..  cmd ..  id ..  irq ....', 0
 mdg_t8: db 'p2 .  b0 ..  ptr .  pkt ....  x ....', 0
-mdg_t9: db 'sub .  pre ..  pic ..  st ..  cm1 ..', 0
+mdg_t9: db 'sub . pre .. pic .. st .. cm1 .. bio....', 0
 mdb_t1: db 'row    rx  err msr mcr  b0 b1 b2 b3   dt', 0
 mdb_t2: db '  .  ....   ..  ..  ..  .. .. .. .. ....', 0
 %ifdef MOU_ROUND

@@ -321,9 +321,4 @@ IN_DRIVER_NAMES IN_DRIVER_FILES
 in_drvbits: dw IN_DRIVER_BITS
 
 ; Private wizard state lives in the writable package image.
-in_drvavail:  db 0
-in_drvfound:  db 0
-in_drvfocus:  db 0
-in_drvvideo:  dw 0
-in_drvchoice: times IND_COUNT db 0      ; 0 Keep / 1 On / 2 Off
-in_drvlab:    times IND_COUNT * (IND_CELLS + 1) db 0
+; (in_drvavail..in_drvlab are loader-zeroed bss: install.asm)

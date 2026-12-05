@@ -277,4 +277,16 @@
 #             `mov reg, ds` (-3 or -2 each on kern_mega, the same size
 #             elsewhere), and vid_ctx_act no longer reloads or banks the DS
 #             every caller already has (-9 on kern_mega, -6 on kern_big)
-3763
+# 2026-12-05: -289, to 3,474, kern_mega size pass 3 (docs/plans/completed/
+#             msp3/): the pass's .text and .bss work on kern_mega's arms -
+#             pmsw's GDT and switch, pmsvc's doors, bootonce's init tail
+#             under the park's scratch, shmem's 286 forms on PM-only paths -
+#             less fix8088's real-mode 8086 fixes (k_kcode, api_coldseg and
+#             three parity pads, all kern_mega-only)
+# 2026-12-05: -92, to 3,382, the merge of elendilon (a45c52687) into kern_mega
+#             size pass 3 (docs/plans/completed/msp3/elmerge.md): kern_big's
+#             segment grew 177 bytes and kern_mega's 85 - the PS/2 Model
+#             25/30's ROM road (SPEC.md 9.9.10) is kern_big's alone
+#             (%ifndef KERN_MEGA), and the raise cache's bands cost kern_mega
+#             no more than kern_big. The overhead fell; os88megaseg's reading
+3382

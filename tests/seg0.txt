@@ -30,6 +30,8 @@
 1 drivers/net/pktdrv.inc  # pk_recv's refusal: ES:DI = 0:0 is the packet-driver ABI's "no buffer"
 1 drivers/net/os88net.asm  # OS88NET.COM's dos_ticks reads the BIOS tick at 0000:046C (driver size pass 1, -1 byte against 0040h) - it is a DOS program for the machine at the OTHER END of the cable (SPEC.md 62.12) and never runs under os8088, let alone kern_mega
 
+# --- not a zero at all: the window sees a zero that a call replaced ------------
+1 kernel/diskw.inc  # dskw_rbody's huge read (.czhz): AX = 0 is mega_hzaim's X ARGUMENT (kern_mega size pass 3, -6), and the call RETURNS the ODD view's selector in AX, which is what ES takes - no segment 0 is loaded. Protected mode only (the [mega_on] huge path)
 # --- knob-only ---------------------------------------------------------------------
 1 kernel/bootprof.inc  # BOOTPROF=1's table
 2 kernel/kbddiag.inc  # KBDDIAG=1's recorder

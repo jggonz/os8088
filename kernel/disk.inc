@@ -1138,7 +1138,7 @@ dsk_bpb_bank:                   ; (no frame: disk_mount_x carries nothing
                                 ; size pass 21)
 .put:
 %ifdef OS88_FAT32
-    cmp byte [dsk_fattype], 2   ; A FAT32 HEAD IS NOT BANKED (19.12.2): the
+    call dsk_is32               ; A FAT32 HEAD IS NOT BANKED (19.12.2): the
     jne .bput                   ; row says so, and the next mount reads
     mov [bx+dsk_bpbok], bh      ; sector 0 (BH = 0: the index is < DVOL_MAX)
     ret
@@ -1815,10 +1815,10 @@ dsk_xfer:
 %ifdef KERN_MEGA
     mov ax, [dsk_bnc_n]         ; ...by the run the bounce moved
     sub si, ax
-    mov ah, al
-    xor al, al
-    shl ax, 1                   ; x 512
-    add bx, ax
+    shl al, 1                   ; x 512 is x 2 into BH: n mod 128 is all
+    add bh, al                  ; of it in 16 bits, and .sector's `test`
+                                ; rewrites the flags (kern_mega size pass 3,
+                                ; -4 and faster)
 %else
     add bx, 512                 ; DI was advanced by the bounced pass, and the
     dec si                      ; notch counted it: only the caller's own
@@ -2058,37 +2058,42 @@ dsk_xfer:
     mov [dsk_bnc_es], es        ; (offset first: .bcp's lds, .unbounce's les)
     mov [dsk_bnc_si], si        ; >= 1 here, so non-zero IS "bouncing"
 %ifdef KERN_MEGA
-    mov word [dsk_bnc_n], 1     ; A BUFFER ABOVE 1MB (an LDT selector: a
-    mov cx, es                  ; package placed high, its claims, a kernel
-    test cl, 4                  ; cache - KERN-MEGA-PLAN item 85) bounces a
-    jz .b1                      ; RUN, through the read-ahead's landing -
-    mov cx, [dsk_rah_bnc]       ; DSK_BNC_SECS page-safe sectors, scratch
-    jcxz .b1                    ; between fills (14.167) - where a sector at
-    cmp bp, si                  ; a time through dsk_secbuf cost a call, and
-    jbe .bn1                    ; on a floppy a revolution, per 512 bytes
-    mov bp, si
+    mov cx, es                  ; A BUFFER ABOVE 1MB (an LDT selector: a
+    test cl, 4                  ; package placed high, its claims, a kernel
+    jz .b1                      ; cache - KERN-MEGA-PLAN item 85) bounces a
+    mov cx, [dsk_rah_bnc]       ; RUN, through the read-ahead's landing -
+    jcxz .b1                    ; DSK_BNC_SECS page-safe sectors, scratch
+    cmp bp, si                  ; between fills (14.167) - where a sector at
+    jbe .bn1                    ; a time through dsk_secbuf cost a call, and
+    mov bp, si                  ; on a floppy a revolution, per 512 bytes
 .bn1:
-    cmp bp, DSK_BNC_SECS
-    jbe .bn2
-    mov bp, DSK_BNC_SECS
-.bn2:
-    cmp bp, 1
-    jbe .b1                     ; ONE sector: dsk_secbuf, which .bcp keys on
-    mov [dsk_bnc_n], bp
-    mov al, 0x03
-    call .bcp                   ; a write's run into the landing
-    mov es, [dsk_rah_bnc]
-    xor bx, bx
-    mov si, bp                  ; this run, then .success
-    jmp .nocache
+    cmp bp, DSK_BNC_SECS        ; (BP >= 1: .runtrk's AX is the track's
+    jbe .bnrun                  ; rest, capped by SI >= 1 - so a run of ONE
+    mov bp, DSK_BNC_SECS        ; goes .bnrun's way as itself, the sector
+    jmp short .bnrun            ; through dsk_secbuf)
 .b1:
-%endif
+    mov bp, 1                   ; ONE sector: dsk_secbuf, which .bcp keys on
+.bnrun:                         ; (one store and one copy for both, and the
+    mov [dsk_bnc_n], bp         ; run's ES:BX chosen after it - kern_mega
+    mov al, 0x03                ; size pass 3, -12)
+    call .bcp                   ; a write's run (or sector) into its scratch
+    push ss
+    pop es                      ; ES:BX = LOW_SEG:dsk_secbuf...
+    mov bx, dsk_secbuf
+    cmp bp, 1
+    je .bnone
+    mov es, [dsk_rah_bnc]       ; ...or the landing, for a run
+    xor bx, bx
+.bnone:
+    mov si, bp                  ; this run, then .success
+%else
     mov al, 0x03
     call .bcp                   ; a write's sector into the scratch
     push ss
     pop es                      ; ES:BX = LOW_SEG:dsk_secbuf, the sector's
     mov bx, dsk_secbuf          ; new home for one pass
     mov si, 1                   ; this one sector, then .success
+%endif
     jmp .nocache                ; NOT .sector: the cache missed this very LBA
                                 ; one pass ago, and at SI = 1 its gate would
                                 ; now FILL - re-entering dsk_xfer with
@@ -2416,19 +2421,7 @@ dsk_xfer:
     pop ax
     jz .dhbnc
     push ax
-    push bx
-    push cx
-    push dx
-    push si
-    push di
-    push bp
-    call drv_blk_call_x         ; the selector, as it is
-    pop bp
-    pop di
-    pop si
-    pop dx
-    pop cx
-    pop bx
+    call .dhcl                  ; the selector, as it is
     jnc .dhdrop                 ; moved: CF = 0 out
     cmp al, 0x09                ; ...or refused before a sector moved
     jne .dhbad
@@ -2436,13 +2429,10 @@ dsk_xfer:
 .dhbnc:
 .dhl:
     jcxz .dhok
-    push ax
-    push bx
+    push ax                     ; (DI:SI and BP ride through .bcp and .dhcl,
+    push bx                     ; which keep them: kern_mega size pass 3, -9)
     push cx
     push dx
-    push si
-    push di
-    push bp
     mov [dsk_bnc_bx], bx        ; the caller's run, as .bcp reads it
     mov [dsk_bnc_es], dx        ; ([dsk_bnc_si] stays 0: nothing is
     mov bx, 1                   ; "bouncing" for .unbounce or .fail)
@@ -2466,31 +2456,22 @@ dsk_xfer:
     mov dx, [dsk_rah_bnc]
     xor bx, bx
 .dhgo:
-    call drv_blk_call_x
+    call .dhcl
     jc .dhfail
     mov al, 0x02
     call .bcp                   ; a read's run out to the caller
-    pop bp
-    pop di
-    pop si
     pop dx
     pop cx
     pop bx
-    pop ax
-    push ax
     mov ax, [dsk_bnc_n]         ; n sectors done: the count, the LBA and
     sub cx, ax                  ; the offset move (n <= 127, so n x 512
-    add si, ax                  ; is a word)
+    add si, ax                  ; is a word: x 2 into BH)
     adc di, 0
-    xchg ah, al
-    shl ax, 1
-    add bx, ax
-    pop ax
+    shl al, 1
+    add bh, al
+    pop ax                      ; the block call's AX, banked at the top
     jmp short .dhl
 .dhfail:
-    pop bp
-    pop di
-    pop si
     pop dx
     pop cx
     pop bx
@@ -2500,6 +2481,21 @@ dsk_xfer:
     ret
 .dhdrop:
     pop bx                      ; (CF = 0 from the `jnc`: pop writes none)
+    ret
+.dhcl:                          ; DSV_BLK with every register but AX and the
+    push bx                     ; flags kept: a driver's block verb owns them
+    push cx
+    push dx
+    push si
+    push di
+    push bp
+    call drv_blk_call_x
+    pop bp
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
     ret
 .dhok:
     clc
@@ -2607,16 +2603,14 @@ dsk_xfer:
     push si
     push di
 %ifdef KERN_MEGA
-    mov cx, [dsk_bnc_n]         ; a RUN through the landing (item 85)...
-    cmp cx, 1
-    je .bsec
-    mov es, [dsk_rah_bnc]
+    mov ch, [dsk_bnc_n]         ; a RUN through the landing (item 85), x 256
+    mov cl, 0                   ; words - n <= DSK_BNC_SECS, so a byte - and
+    cmp ch, 1                   ; ONE is the one sector through dsk_secbuf,
+    je .bsec                    ; whose 256 that already is (kern_mega size
+    mov es, [dsk_rah_bnc]       ; pass 3, -5)
     xor di, di
-    mov ch, cl
-    xor cl, cl                  ; x 256 words
     jmp short .bsrc
 .bsec:
-    mov cx, 256                 ; ...or the one sector through dsk_secbuf
 %endif
     push ss
     pop es
@@ -2781,21 +2775,21 @@ dsk_xfer:
 ; dsk_dbg_class's own boundary, [dsk_datalba]. Everything else preserved
 dsk_fpgdata:
 %ifdef OS88_FAT32
-    cmp byte [dsk_fattype], 2   ; FAT32's FAT CAN be that far in (19.12.2):
-    jne .f16                    ; the boundary is the whole dword, high
-    push ax                     ; words first
-    mov ax, [dsk_lbahi]
-    cmp ax, [dsk_datalbh]
-    pop ax                      ; (`pop` writes no flag)
-    jne .r                      ; CF = 1 below the data area, 0 above it
-    jmp short .lo
-.f16:
-%endif
-%ifdef OS88_BIGVOL
+    push ax                     ; FAT32's FAT CAN be that far in (19.12.2):
+    mov ax, [dsk_lbahi]         ; the boundary is the whole dword, high
+    cmp ax, [dsk_datalbh]       ; words first - and ONE compare for every
+    pop ax                      ; type: [dsk_datalbh] is 0 on any volume
+    jne .r                      ; that is not FAT32 (disk_mount_x zeroes it
+                                ; with [dsk_fattype], and only .f32 writes
+                                ; it), so a high word past 0 is data there,
+                                ; CF = 0, as `cmp [dsk_lbahi], 1` said it
+                                ; (kern_mega size pass 3, -16). CF = 1 below
+                                ; the data area, 0 above it (`pop` writes no
+                                ; flag)
+%elifdef OS88_BIGVOL
     cmp word [dsk_lbahi], 1     ; past the first 64K sectors is data: CF = 0
     jnc .r                      ; there (no FAT is that far in)
 %endif
-.lo:
     cmp di, [dsk_datalba]       ; CF = 1: below the data area
 .r:
     ret
@@ -3756,9 +3750,12 @@ dsk_vol_add:
 %ifdef OS88_FAT32
     mov cl, al                  ; a NEW volume in this slot: its FSInfo has
     mov ch, 0xFE                ; not been made "unknown" (SPEC.md 19.12.7)
-    rol ch, cl                  ; and is not known to be FAT32
-    and [dsk_fsimask], ch
-    and [dsk_f32mask], ch
+    rol ch, cl                  ; and is not known to be FAT32: the two
+    mov cl, ch                  ; masks are adjacent bytes, so one word AND
+    and [dsk_fsimask], cx       ; clears both (kern_mega size pass 3, -2)
+%if dsk_f32mask - dsk_fsimask != 1
+  %error "dsk_vol_add clears dsk_fsimask and dsk_f32mask as one word"
+%endif
 %endif
     call dsk_fatw_claim         ; and its own FAT window, if the heap will
                                 ; fund one (SPEC.md 18.8.1) - a refusal just
@@ -4456,6 +4453,10 @@ disk_mount_x:
     mov [dsk_fattype], al       ; no FAT32 arm runs for a volume whose BPB
                                 ; was never read (a redirected one, a torn
                                 ; mount): the type is re-derived per mount
+    mov [dsk_datalbh], ax       ; ...and the data area's high word with it,
+                                ; which dsk_fpgdata asks of every type: only
+                                ; dsk_bpb_check's .f32 writes it again (it
+                                ; was zeroed there, after LBA 0's read)
 %endif
     mov [dsk_mntok], al         ; the write gate (SPEC.md 18.4) closes for
                                 ; the whole mount: a torn mount leaves it
@@ -4647,16 +4648,17 @@ disk_mount_x:
     call dsk_fatw_pick          ; this volume's own window, if it has one and
     jnc .fat_ok                 ; this is a quiet switch back to it (18.8.1)
 %ifdef OS88_FAT32
-    cmp byte [dsk_fattype], 2   ; FAT32's first window: sector 0, 32-bit
+    xor ax, ax                  ; sector 0 for both: DX alone for FAT12/16,
+    cwd                         ; which reads no AX (kern_mega size pass 3, -3)
+    call dsk_is32               ; FAT32's first window: sector 0, 32-bit
     jne .fw16
-    xor ax, ax
-    cwd
     call dsk_f32_win
     jnc .fat_ok
-    jmp .fail
+    jmp short .jfail
 .fw16:
-%endif
+%else
     xor dx, dx
+%endif
     call dsk_fat_window         ; ZF = 0: the window is resident
     jne .fat_ok
 .jfail:                         ; relay: short jc's cannot reach .fail
@@ -4682,17 +4684,24 @@ disk_mount_x:
     ; already records what really happened rather than what it asked for,
     ; so the view's FS_CWD follows us here instead of dangling.
 %ifdef OS88_FAT32
-    cmp byte [dsk_fattype], 2   ; a FAT12/16 folder is a WORD: whatever high
+    mov ax, [dsk_cwd+2]
+    call dsk_is32               ; a FAT12/16 folder is a WORD: whatever high
     je .cw32                    ; word the caller carried, it is 0 here, so
-    mov word [dsk_cwd+2], 0     ; every root test sees the root (19.12.3)
+    xor ax, ax                  ; every root test sees the root (19.12.3)
+    mov [dsk_cwd+2], ax
 .cw32:
-%endif
+    mov [dsk_ch], ax            ; CLU_LD's high half, and CLU_TAX's test as
+    or ax, [dsk_cwd]            ; one OR of the two words (kern_mega size
+    jz .cwd_ok                  ; pass 3, -8): the root is not a cluster
+    mov ax, [dsk_cwd]
+%else
     CLU_LD dsk_cwd
     CLU_TAX
     jz .cwd_ok                  ; the root is not a cluster and cannot go
+%endif
     call dsk_next_clus_x          ; CF = outside [2, dsk_maxclus]
     jc .cwd_lost
-    CLU_TAX                     ; 0 = free: the directory was removed
+    CLU_TAXC                    ; 0 = free: the directory was removed
     jnz .cwd_ok
 .cwd_lost:
     xor ax, ax
@@ -4829,7 +4838,7 @@ disk_mount_x:
     mov es, [dsk_dseg]          ; the sort reads and writes the LISTING, so
     mov bx, [dsk_doff]          ; ES leaves the sector buffer for it
     mov cx, bp                  ; folders first, then by name, and BEFORE the harvest:
-    CLU_TST dsk_cwd             ; slot i is then filled for whatever entry
+    CLU_TSTX dsk_cwd            ; slot i is then filled for whatever entry
     je .sortall                 ; ended up at i, so the icons never have to be
     add bx, DSK_DE_STRIDE       ; permuted alongside the entries (19.4). The
     dec cx                      ; parent link is not IN the sort - it is
@@ -5155,11 +5164,11 @@ disk_mount_x:
                                 ; so it cannot count down far enough to wrap:
                                 ; two mounts of 1,024 entries is the most one
                                 ; listing ever asks of it
-    mov ax, [si+18]             ; first cluster - or, on a redirected volume,
 %ifdef OS88_FAT32
-    push word [si+14]           ; ...whose high word is the name's +14 on
-    pop word [dsk_ch]           ; FAT32 and 0 everywhere else (19.12.6)
-%endif
+    mov ax, [si+14]             ; the first cluster's high word, the name's
+    mov [dsk_ch], ax            ; +14 on FAT32 and 0 everywhere else
+%endif                          ; (19.12.6), through AX (kern_mega size pass 3)
+    mov ax, [si+18]             ; first cluster - or, on a redirected volume,
                                 ; THE DRIVER'S OPAQUE HANDLE, which is what
                                 ; rd_stage puts at @18 and what FSV_READAT
                                 ; takes (SPEC.md 62.9.1)
@@ -5556,11 +5565,21 @@ dsk_bpb_check:                  ; (no frame: its one caller, disk_mount_x,
     mov [dsk_fatsz], ax
     xor ax, ax
     mov [dsk_fatsz32], ax       ; ...and the FAT12/16 layout's high words
-    mov [dsk_datalbh], ax
-    mov [dsk_maxclus+2], ax
+    mov [dsk_maxclus+2], ax     ; ([dsk_datalbh] is disk_mount_x's, at the top)
     cmp [dsk_bpb+DSK_B_FATSZ], ax
     jne .r7
-    jmp .f32
+    ; --- FAT32's own rules (SPEC.md 19.12.2), AX = 0, and then the SHARED
+    ; rules 9, 11 and 12 below - a fixed disk's, BH = 0 - with rule 10's
+    ; FATSz16 >= 1 not asked (FAT32's is FATSz32's, at .f32); rule 13 is where
+    ; the two layouts part (.r13d). They were .f32's own copies until kern_mega
+    ; size pass 3 (-24)
+    test bh, bh                 ; no floppy is FAT32 - the format needs
+    jnz .jfail1                 ; 65,525 clusters, and a floppy claiming it is
+    cmp [dsk_bpb+DSK_B_ROOTN], ax   ; hostile or broken. Rule 7: no root
+    jne .jfail1                 ; region, the root is a chain
+    cmp [dsk_bpb+DSK_B_FSVER], ax
+    jne .jfail1
+    jmp short .r9
 .r7:
 %endif
     ; rule 7: root entries >= 1, <= 512, and a whole-sector count
@@ -5576,6 +5595,9 @@ dsk_bpb_check:                  ; (no frame: its one caller, disk_mount_x,
     ; FirstDataSec is at least 3, so a count of 0 borrows there, and nothing
     ; between here and there divides by it or bounds a loop with it
     ; rule 9: media byte in {0xF0, 0xF8..0xFF}
+%ifdef OS88_FAT32
+.r9:
+%endif
     mov al, [dsk_bpb+DSK_B_MEDIA]
     cmp al, 0xF0
     je .r10
@@ -5592,8 +5614,10 @@ dsk_bpb_check:                  ; (no frame: its one caller, disk_mount_x,
     ; covers its own cluster count, which is the check this cap was standing
     ; in for. A 32MB FAT16 volume declares 64 sectors and mounts.
     mov ax, [dsk_bpb+DSK_B_FATSZ]
-    test ax, ax
-    jz .jfail1
+%ifndef OS88_FAT32              ; (kern_mega: a FATSz16 of 0 is FAT32's, which
+    test ax, ax                 ; reaches here off its own rules with BH = 0,
+    jz .jfail1                  ; and so skips the floppy cap; FAT12/16 never
+%endif                          ; arrives with one)
     test bh, bh                 ; BH is 0 or 1 - [dsk_vflop], masked above on
     jz .r11                     ; kern_big - so a test is the compare
     cmp ax, DSK_FAT_SECS
@@ -5652,6 +5676,10 @@ dsk_bpb_check:                  ; (no frame: its one caller, disk_mount_x,
                                     ; (<= 5760; pass 21, -1 and faster)
     jmp short .r13c             ; ...and the SAME compare as a driver's
 .r13d:
+%ifdef OS88_FAT32
+    cmp word [dsk_bpb+DSK_B_FATSZ], 0
+    je .f32                     ; FAT32's rule 13 and on are its own
+%endif
     mov ax, [dsk_vsecs]
     test ax, ax
     jz .r14                     ; the driver did not say: nothing to check -
@@ -5808,31 +5836,11 @@ dsk_bpb_check:                  ; (no frame: its one caller, disk_mount_x,
     clc
     ret
 %ifdef OS88_FAT32
-; --- FAT32's rules (SPEC.md 19.12.2), BH = [dsk_vflop] as above. Every count
+; --- FAT32's rules (SPEC.md 19.12.2) from rule 13, BH = 0. Every count
 ; is 32-bit and every sum carry-checked: a hostile FATSz32 must refuse, not
 ; wrap into a data area that starts inside the FAT
-.f32:
-    test bh, bh                 ; no floppy is FAT32 - the format needs
-    jnz .f32no                  ; 65,525 clusters, and a floppy claiming it is
-    cmp [dsk_bpb+DSK_B_ROOTN], ax   ; hostile or broken. Rule 7: no root
-    jne .f32no                  ; region, the root is a chain (AX = 0 here)
-    cmp [dsk_bpb+DSK_B_FSVER], ax
-    jne .f32no
-    mov al, [dsk_bpb+DSK_B_MEDIA]   ; rule 9
-    cmp al, 0xF0
-    je .f32m
-    cmp al, 0xF8
-    jb .f32no
-.f32m:
-    mov ax, [dsk_bpb+DSK_B_SPT]     ; rules 11 and 12, a fixed disk's
-    dec ax
-    cmp ax, 62
-    ja .f32no
-    mov ax, [dsk_bpb+DSK_B_HEADS]
-    dec ax
-    cmp ax, 254
-    ja .f32no
-    mov ax, [dsk_bpb+DSK_B_EXTF]    ; mirroring off with a live FAT other
+.f32:                           ; (rules 1-12 passed above, FAT32's own and
+    mov ax, [dsk_bpb+DSK_B_EXTF]    ; the shared) mirroring off with a live FAT other
     and ax, 0x8F                ; than the first is refused: this kernel
     cmp ax, 0x80                ; reads FAT 0 (19.12.2)
     ja .f32no
@@ -5855,7 +5863,7 @@ dsk_bpb_check:                  ; (no frame: its one caller, disk_mount_x,
     mov [dsk_datalba], ax
     mov [dsk_datalbh], dx
     mov [dsk_rootlba], ax       ; no root region: an empty one where the data
-    mov word [dsk_rootsecs], 0  ; starts, so nothing classifies a sector as it
+    and word [dsk_rootsecs], 0  ; starts, so nothing classifies a sector as it
     or word [dsk_totsec], -1    ; past 64K sectors by construction (the cache
                                 ; never serves past 32MB, 18.7.5)
     mov si, [dsk_bpb+DSK_B_TOT32]   ; DI:SI = TotSec32, all 32 bits: 2TB
@@ -5870,8 +5878,7 @@ dsk_bpb_check:                  ; (no frame: its one caller, disk_mount_x,
     sub si, ax                  ; rule 14: DataSec = TotSec32 - FirstDataSec,
     sbb di, dx                  ; and not negative
     jc .f32no
-    mov bl, [dsk_spc]
-    xor bh, bh
+    mov bl, [dsk_spc]           ; (BH is 0 since rule 13: kern_mega size pass 3)
     mov ax, di                  ; CountOfClusters = DataSec / spc, 32 over 8
     xor dx, dx                  ; in two divides that cannot overflow
     div bx
@@ -6029,14 +6036,14 @@ dsk_synth_x:
     mov ax, [es:si+DSK_R_CLUS]  ; ...and HELD in AX for the range test below
     mov [dsk_ent+18], ax
 %ifdef OS88_FAT32
-    mov word [dsk_ch], 0        ; FAT12/16: FstClusHI is ignored (19.1)
-    cmp byte [dsk_fattype], 2
+    xor dx, dx                  ; FAT12/16: FstClusHI is ignored (19.1)
+    call dsk_is32
     jne .hi16
     mov dx, [es:si+DSK_R_CZL]   ; FAT32: FstClusHI @20 is the cluster's high
     and dh, 0x0F                ; word, and the listing carries it in the
-    mov [dsk_ch], dx            ; name's +14 (SPEC.md 19.12.6), which a
-    mov [dsk_ent+14], dx        ; twelve-character name never reaches
-.hi16:
+    mov [dsk_ent+14], dx        ; name's +14 (SPEC.md 19.12.6), which a
+.hi16:                          ; twelve-character name never reaches
+    mov [dsk_ch], dx            ; (DX is reloaded below: pass 3, -4)
 %endif
     ; --- @20: size dword - lo word at 20, hi at 22 (SPEC.md 19). It was one
     ;     word clamped to 0xFFFF, and a 116KB module listed as 65535. HELD in
@@ -6127,7 +6134,7 @@ dsk_synth_x:
 ; -----------------------------------------------------------------------------
 dsk_up_open:
     xor bp, bp
-    CLU_TST dsk_cwd
+    CLU_TSTX dsk_cwd            ; (AX is clobbered: kern_mega size pass 3)
     je .out                     ; the root has no parent
     push cx
     push di
@@ -6144,18 +6151,25 @@ dsk_up_open:
 %endif                          ; carries no '..' entry on a disk to read
                                 ; one out of, so FSV_CHDIR
     call dsk_dotdot_x           ; answered it and disk_mount banked it in
-    jnc .have                   ; [dsk_fsup] (SPEC.md 62.9.1). The handle is
+%ifdef OS88_FAT32
+    jnc .hv                     ; [dsk_fsup] (SPEC.md 62.9.1). The handle is
     xor ax, ax                  ; opaque, so this is the ONLY source there is
+    mov [dsk_ch], ax            ; (CLU_HI0, out of the 0 in hand)
+.hv:
+    push word [dsk_ch]          ; FAT32: the listing's high word is in the
+    pop word [dsk_ent+14]       ; name's +14 (SPEC.md 19.12.6), and FAT12/16's
+                                ; is 0: dsk_up_x's .u16 zeroes [dsk_ch] on its
+                                ; one way to CF = 0, and every CF = 1 lands
+                                ; above. A redirected volume's handle jumps
+                                ; past, to the 0 dsk_ent_zero left (kern_mega
+                                ; size pass 3, -10)
+%else
+    jnc .have
+    xor ax, ax
     CLU_HI0
+%endif
 .have:
     mov [dsk_ent+18], ax
-%ifdef OS88_FAT32
-    cmp byte [dsk_fattype], 2   ; FAT32: the listing's high word is in the
-    jne .h16                    ; name's +14 (SPEC.md 19.12.6); FAT12/16's
-    push word [dsk_ch]          ; stays the 0 dsk_ent_zero left
-    pop word [dsk_ent+14]
-.h16:
-%endif
     pop di
     pop cx
     xor ax, ax                  ; ...at index 0
@@ -6596,7 +6610,7 @@ dsk_fatw_want:                  ; (no frame: disk_mount_x, its one caller,
     jc .pin                     ; it is already paid for, so there is no gate
 %ifdef KERN_MEGA
     cmp byte [ss:mega_pm], 0    ; kern_mega in protected mode: the claim is a
-    jne .claim                  ; pool block (mem_hitag, item 86), so the
+    jne .claim                  ; pool block (SPEC.md 50.6.14, item 86), so the
 %endif                          ; conventional heap's figure is not the gate
     push bx                     ; mem_avail_lvl ANSWERS in BX, so the slot
     mov al, MEM_PG_MED          ; goes on the stack rather than being read
@@ -7028,11 +7042,12 @@ dsk_free_clus_x:
     xor di, di                  ; DI = free clusters
     mov si, 2                   ; SI = cluster under test
 %ifdef OS88_FAT32
-    cmp byte [dsk_fattype], 2   ; FAT32 (SPEC.md 19.12.7): the count is
+    call dsk_is32               ; FAT32 (SPEC.md 19.12.7): the count is
     jne .w16                    ; AX:[dsk_ch], a window sector at a time
     jmp .f32
 .w16:
-    mov word [dsk_ch], 0        ; a FAT12/16 count is a word
+    mov [dsk_ch], di            ; a FAT12/16 count is a word (DI = 0: kern
+                                ; mega size pass 3, -2)
 %endif
 %ifdef DSK_FCC
     mov al, [disk_drive]        ; THE KEPT COUNT (SPEC.md 18.4.10.1), asked
@@ -7188,39 +7203,36 @@ dsk_free_clus_x:
     mov [dsk_fcih], ax
     mov [dsk_fcnh], ax
 .f32s:
+    mov ax, [dsk_fcih]          ; (the high word through AX: kern_mega size
+    mov [dsk_ch], ax            ; pass 3)
     mov ax, si
-    push word [dsk_fcih]
-    pop word [dsk_ch]
     call dsk_f32_ent            ; ES:BX = cluster SI's entry, its sector in
     jc .f32n                    ; the window
     inc byte [sch_lock]         ; .f16's bank, for .f16's reason
-    mov cx, si                  ; CX = 128 - (SI & 127), this sector's rest
+    mov cx, si                  ; CX = 128 - (SI & 127), this sector's rest:
+    not cx                      ; 127 - it, and the `inc` (.f16's shape)
     and cx, 127
-    neg cx
-    add cx, 128
-    mov ax, [dsk_maxclus]       ; ...but never past the last cluster
-    mov dx, [dsk_maxclus+2]
-    sub ax, si
-    sbb dx, [dsk_fcih]
-    add ax, 1
-    adc dx, 0
-    or dx, dx
-    jnz .f32r
-    cmp cx, ax
-    jbe .f32r
-    mov cx, ax
+    inc cx
+    mov ax, [dsk_maxclus]       ; ...but never past the last cluster: the
+    mov dx, [dsk_maxclus+2]     ; rest is max - SI + 1, which caps CX only
+    sub ax, si                  ; when its high word is 0 and CX > AX + 1
+    sbb dx, [dsk_fcih]          ; (SI <= max, so no borrow out; kern_mega
+    jnz .f32r                   ; size pass 3, -11 with the `not`)
+    cmp ax, cx
+    jae .f32r
+    xchg cx, ax
+    inc cx
 .f32r:
     add si, cx
     adc word [dsk_fcih], 0
 .f32e:
-    mov ax, [es:bx]
-    or ax, ax
-    jnz .f32x
     mov ax, [es:bx+2]
-    and ax, 0x0FFF              ; the WHOLE high word (AH alone let 0001h
-    jnz .f32x                   ; through as free), the top nibble reserved
-    add di, 1
-    adc word [dsk_fcnh], 0
+    and ah, 0x0F                ; the WHOLE high word (AH alone let 0001h
+    or ax, [es:bx]              ; through as free), the top nibble reserved,
+    jnz .f32x                   ; ORed with the low one: free when all 28
+    inc di                      ; bits are 0 (pass 3, -5 and faster)
+    jnz .f32x
+    inc word [dsk_fcnh]
 .f32x:
     add bx, 4
     loop .f32e
@@ -7239,11 +7251,9 @@ dsk_free_clus_x:
     cmp si, [dsk_maxclus]
     jbe .f32s
 .f32n:
-    mov ax, di
-    push word [dsk_fcnh]
-    pop word [dsk_ch]
-    clc
-    jmp .out
+    mov ax, [dsk_fcnh]          ; the count's high word, and .counted's
+    mov [dsk_ch], ax            ; AX = DI, CF = 0 (pass 3, -3; through AX,
+    jmp .counted                ; which .counted reloads: -2)
 %endif
 
 ; .slow - the per-cluster fallback: a windowed FAT12 bigger than DSK_FAT_SECS,
@@ -7306,7 +7316,10 @@ dsk_next_clus_x:
     call dsk_f32_next
     jmp short .out
 .w16:
-    mov word [dsk_ch], 0        ; a FAT12/16 answer's high word is 0
+    mov word [dsk_ch], 0        ; a FAT12/16 answer's high word is 0 (a `mov`
+                                ; and not the byte-shorter `and`: this runs
+                                ; per cluster, and `and` is the slower store
+                                ; - kern_mega size pass 3)
 %endif
     cmp ax, 2
     jb .bad
@@ -7387,6 +7400,30 @@ dsk_f32_c2lba:
 .r:
     ret
 
+; dsk_is32 - ZF = 1 when the mounted volume is FAT32: `cmp byte
+; [dsk_fattype], 2` as a near call, 3 bytes against 5, at the `.cold` sites
+; that ask once an operation (never per cluster: dsk_next_clus_x,
+; dsk_clus2lba_x, dsk_read_chain_x, dskw_clok, dskw_alloc, dskw_setfat and
+; the dskw_raw* pair keep the compare inline). Flags only, the compare's own
+; (kern_mega size pass 3)
+dsk_is32:
+    cmp byte [dsk_fattype], 2
+    ret
+; dsk_cltax - CLU_TAXC's body: ZF = 1 when AX:[dsk_ch] is 0, CF = 0, the
+; other flags CLU_TAX's; every register kept (kern_mega size pass 3)
+dsk_cltax:
+    test ax, ax
+    jnz .r
+    cmp word [dsk_ch], 0
+.r:
+    ret
+; dsk_f32_cl0 - CF=1 unless AX:[dsk_ch] is 0 (the root) or a cluster in
+; range: a folder's test, dsk_goto's and dsk_up_x's, which spelt it as
+; CLU_TAX before the call (kern_mega size pass 3). Every register kept
+dsk_f32_cl0:
+    call dsk_cltax
+    jnz dsk_f32_clok
+    ret                         ; CF = 0 out of the zero test
 ; dsk_f32_clok - CF=1 unless 2 <= AX:[dsk_ch] <= [dsk_maxclus] (a dword);
 ; preserves every register
 dsk_f32_clok:
@@ -7466,11 +7503,10 @@ dsk_f32_win:
     clc                         ; `jae` falls through exactly when it is SET
     jmp .out
 .load:
-    push ax                     ; the sector asked for, for the index
-    push dx
-    call dskw_flush_x           ; anything dirty goes back before the window
+    push ax                     ; the sector asked for, for the index (DX
+    call dskw_flush_x           ; is kept: kern_mega size pass 3, -2) -
+                                ; anything dirty goes back before the window
                                 ; moves (18.4), as dsk_fat_window does
-    pop dx
     pop ax
     mov si, ax                  ; DX:SI = the start, first the sector itself
     mov di, dx
@@ -7555,7 +7591,7 @@ dsk_f32_fsi:
     mov bl, 1
     shl bl, cl
     or [dsk_f32mask], bl        ; THIS volume's kind, for the DOS gather:
-    cmp byte [dsk_fattype], 2   ; set, then cleared unless it is FAT32
+    call dsk_is32               ; set, then cleared unless it is FAT32
     je .f32
     not bl
     and [dsk_f32mask], bl
@@ -7583,20 +7619,16 @@ dsk_f32_fsi:
     jne .pop
     cmp word [es:di+510], 0xAA55    ; AA550000h's high word
     jne .pop
-    add di, 488                 ; FSI_Free_Count, then FSI_Nxt_Free
-    mov cx, 4
-    mov si, cx                  ; SI = 4: "already all unknown" if it stays
-.chk:
-    cmp word [es:di], 0xFFFF
-    je .same
-    mov word [es:di], 0xFFFF
-    inc si
-.same:
-    inc di
-    inc di
-    loop .chk
-    cmp si, 4
+    add di, 488                 ; FSI_Free_Count, then FSI_Nxt_Free: all
+    mov cx, 4                   ; four words 0FFFFh already is "already all
+    xchg si, ax                 ; unknown", and nothing is written... (SI
+    mov ax, -1                  ; holds the sector, dsk_wr1_x's AX)
+    repe scasw                  ; (ES:DI, DF = 0 as SPEC.md 2 has it)
     je .pop
+    mov di, dsk_secbuf+488      ; ...else all four are, which is what the
+    mov cl, 4                   ; word-at-a-time loop left in them (CH = 0:
+    rep stosw                   ; CX was at most 4) - kern_mega size pass 3,
+    xchg si, ax                 ; -7
     call dsk_wr1_x
 .pop:
     pop es
@@ -7803,31 +7835,33 @@ dsk_dirw_start_x:
     ; kern_mega: AX:[dsk_ch], and on FAT32 cluster 0 IS RootClus (SPEC.md
     ; 19.12.5) - so the root is walked as the chain it is, [dsk_wlast] is
     ; set by its steps, and dskw_dirgrow grows it. Every register and
-    ; [dsk_ch] preserved, as before
+    ; [dsk_ch] preserved, as before - the high word in DX, banked, where
+    ; it was [dsk_ch] itself banked and restored (kern_mega size pass 3, -29)
     push ax
-    push word [dsk_ch]
-    cmp byte [dsk_fattype], 2
-    je .f32
-    mov word [dsk_ch], 0        ; FAT12/16: a word, and 0 is the region
-.f32:
+    push dx
+    xor dx, dx                  ; FAT12/16: a word, and 0 is the region
+    call dsk_is32
+    jne .st
+    mov dx, [dsk_ch]
     push ax
-    or ax, [dsk_ch]
+    or ax, dx
     pop ax
     jnz .st
-    cmp byte [dsk_fattype], 2
-    jne .st
     mov ax, [dsk_rclus]
-    push word [dsk_rclus+2]
-    pop word [dsk_ch]
+    mov dx, [dsk_rclus+2]
 .st:
-    CLU_ST dsk_wclus
-    pop word [dsk_ch]
+    mov [dsk_wclus], ax
+    mov [dsk_wclus+2], dx
+    xor ax, ax                  ; no step taken yet: 0 is no cluster
+    mov [dsk_wlast], ax
+    mov [dsk_wlast+2], ax
+    mov [dsk_wsec], ax
+    pop dx
     pop ax
-    CLU_ZST dsk_wlast
 %else
     mov [dsk_wclus], ax
-%endif
     and word [dsk_wsec], 0
+%endif
 %ifndef OS88_FAT32
 %ifndef KD_BUILD                ; (kern_dos grows no folder: KD_IMG_KB)
     and word [dsk_wlast], 0     ; no step taken yet: 0 is no cluster
@@ -7868,11 +7902,11 @@ dsk_dirw_next_x:
     call dsk_next_clus_x          ; CF=1 only if the CURRENT link is invalid
     jc .end
 %ifdef OS88_FAT32
-    push word [dsk_wclus]       ; the one it came FROM is banked, whole
-    pop word [dsk_wlast]
-    push word [dsk_wclus+2]
-    pop word [dsk_wlast+2]
-    CLU_ST dsk_wclus
+    xchg ax, [dsk_wclus]        ; the one it came FROM is banked, whole,
+    mov [dsk_wlast], ax         ; and the new link stored over it, a word
+    mov ax, [dsk_ch]            ; at a time (.have reloads AX: kern_mega
+    xchg ax, [dsk_wclus+2]      ; size pass 3, -10)
+    mov [dsk_wlast+2], ax
 %elifdef KD_BUILD
     mov [dsk_wclus], ax         ; the new link is validated by clus2lba
 %else
@@ -8206,7 +8240,7 @@ dsk_rah_bnc:  dw 0               ; kern_mega, the store ABOVE 1MB (KERN-MEGA-
                                  ; zeroes this word and the fills stop until
                                  ; the next mount re-takes it
 dsk_rah_hi:   db 0               ; 1: [dsk_rah_seg] is an LDT DATA SELECTOR
-                                 ; above 1MB (mega_hiclaim), only ever
+                                 ; above 1MB (mega_claimkf), only ever
                                  ; loaded, never added to. 0: a conventional
                                  ; segment, as on every other kernel
 %endif
@@ -9043,7 +9077,7 @@ dsk_rah_want:
                                 ; for it (SPEC.md 50.2.1). CX is spent: nothing
                                 ; below reads the 9
     mov bx, MEM_P_DIRW          ; NO 64KB PAGE HEAD (§18.95.7). It used to
-    call mem_claimp_x           ; claim the WHOLE block as one, so that
+    call mem_claimp_lo_x           ; claim the WHOLE block as one, so that
     pop ax                      ; dsk_runcap never split a fill - and that is
     jc .out                     ; an OPTIMISATION and not a rule: dsk_runcap
                                 ; caps a run at the page boundary and dsk_xfer
@@ -9101,7 +9135,7 @@ dsk_rah_want:
 ; -----------------------------------------------------------------------------
 ; dsk_rah_wanthi - kern_mega in protected mode: the read-ahead STORE above 1MB
 ; (KERN-MEGA-PLAN 13.3 step 2), behind an LDT data selector of its own
-; (mega_hiclaim), and one chunk's LANDING below it, which every fill reads
+; (mega_claimkf), and one chunk's LANDING below it, which every fill reads
 ; into: a reflected int 13h reaches only a real-mode ES:BX, and on the Victory
 ; every C: transfer is one (plan 13.2). The landing is 5KB of conventional
 ; heap against the up-to-32KB store, page-safe so a fill is one transfer.
@@ -9121,14 +9155,16 @@ dsk_rah_wanthi:
     jb .no                      ; commanded below the floor: nothing, here
     xor ah, ah                  ; or below (the solve there asks the same)
     mov bx, ax                  ; BX = the width
-    mov cx, DSK_RAH_SECS * 512
-    mul cx                      ; AX = the store's bytes (<= 32,256: DX = 0)
-    xchg ax, cx
+    mov cl, DSK_RAH_SECS
+    mul cl                      ; AX = the store's sectors (<= 63)...
+    inc ax
+    shr ax, 1                   ; ...and its KB, two to a KB, rounded up
     push bx
     mov bx, MEM_P_DIRW          ; its tag: purgeable, as the conventional
-    call MEGA_SEL_CODE:mega_hiclaimf ; store is (AX = its selector)
+    COLDCALL mega_claimkf       ; store is (DX = its selector)
     pop bx                      ; (KERN-MEGA-MEMORY-PLAN MC1)
     jc .no
+    xchg ax, dx                 ; (AX = it, as below)
     call dsk_rah_land
     jnc .got
     call MEGA_SEL_CODE:mega_hifreef ; no landing: the store goes back
@@ -9650,7 +9686,7 @@ dsk_find_x:
 %endif
     mov al, [DSKF_RAW+DSK_R_CZM]   ; whether it is COMPRESSED, which is the +22
 %ifdef OS88_FAT32
-    cmp byte [dsk_fattype], 2   ; FAT32: the hint is never written there and
+    call dsk_is32               ; FAT32: the hint is never written there and
     jne .czok                   ; never trusted, @20 being FstClusHI (SPEC.md
     mov al, 0                   ; 19.12.6): a mark that fails the test below
 .czok:
@@ -9730,7 +9766,7 @@ dsk_find_x:
     mov ah, 0
     stosw
 %ifdef OS88_FAT32
-    cmp byte [dsk_fattype], 2   ; ...and the first cluster is one a word cannot
+    call dsk_is32               ; ...and the first cluster is one a word cannot
     jne .near                   ; always name: past 0FFFFh it reads 0FFFFh, a
     cmp word [dsk_ent+14], 0    ; folder every GOTO refuses, and the flags say
     jne .far                    ; FAR (SPEC.md 19.12.8) - OSAPI_FILE_PLACE's
@@ -10040,14 +10076,11 @@ dsk_goto:
     je .fsgo                    ; a REDIRECTED volume: below
 %endif
 %ifdef OS88_FAT32
-    cmp byte [dsk_fattype], 2   ; FAT32: BX:[dsk_ch], 0 the root or a
+    call dsk_is32               ; FAT32: BX:[dsk_ch], 0 the root or a
     jne .g16                    ; cluster in range (SPEC.md 19.12.3)
     push ax
     mov ax, bx
-    CLU_TAX
-    jz .g32                     ; (CF = 0 out of the test)
-    call dsk_f32_clok
-.g32:
+    call dsk_f32_cl0            ; the root, or a cluster in range
     pop ax
     jc .bad
     mov [dsk_cwd], bx
@@ -10280,7 +10313,7 @@ dsk_path_x:
     mov byte [es:di], 0
     CLU_LD dsk_cwd
 .level:
-    CLU_TAX or
+    CLU_TAXC or
     jz .done                    ; 0 is the root: the walk is over
     mov dx, ax                  ; DX = the child being named...
 %ifdef OS88_FAT32
@@ -10404,7 +10437,7 @@ dsk_byclus_x:
     cmp dx, [ss:si+DSK_R_CLUS]
 %ifdef OS88_FAT32
     jne .next                   ; FAT32: DX:[dsk_vh] is the cluster sought,
-    cmp byte [dsk_fattype], 2   ; and FstClusHI @20 is its high word (SPEC.md
+    call dsk_is32               ; and FstClusHI @20 is its high word (SPEC.md
     jne .found                  ; 19.12.6)
     mov al, [ss:si+DSK_R_CZL+1]
     and al, 0x0F
@@ -10478,29 +10511,23 @@ dsk_up_x:
     jne .bad
     mov ax, [ss:dsk_secbuf + DSK_DE_SIZE + DSK_R_CLUS]
 %ifdef OS88_FAT32
-    cmp byte [dsk_fattype], 2   ; FAT32: AX:[dsk_ch], FstClusHI @20, and a
+    call dsk_is32               ; FAT32: AX:[dsk_ch], FstClusHI @20, and a
     jne .u16                    ; '..' naming RootClus names the root, 0
-    push word [ss:dsk_secbuf + DSK_DE_SIZE + DSK_R_CZL]   ; (SPEC.md 19.12.5)
-    pop word [dsk_ch]
-    and byte [dsk_ch+1], 0x0F
-    cmp ax, [dsk_rclus]
+    mov ax, [ss:dsk_secbuf + DSK_DE_SIZE + DSK_R_CZL]   ; (SPEC.md 19.12.5)
+    and ah, 0x0F                ; the high word first, through AX, and the
+    mov [dsk_ch], ax            ; low one loaded again after it (`mov`
+    cmp ax, [dsk_rclus+2]       ; writes no flag): kern_mega size pass 3, -5
+    mov ax, [ss:dsk_secbuf + DSK_DE_SIZE + DSK_R_CLUS]
     jne .nr
-    push ax
-    mov ax, [dsk_ch]
-    cmp ax, [dsk_rclus+2]
-    pop ax
+    cmp ax, [dsk_rclus]
     jne .nr
     xor ax, ax
     mov [dsk_ch], ax
 .nr:
-    CLU_TAX
-    jz .ok                      ; the root (CF = 0 out of the test)
-    jmp dsk_f32_clok            ; ...or a cluster in range: CF its answer
-.ok:
-    ret
+    jmp dsk_f32_cl0             ; the root, or a cluster in range: CF
 .u16:
-    mov word [dsk_ch], 0
-%endif
+    and word [dsk_ch], 0        ; (`and`: the `cmp` writes the flags it does,
+%endif                          ; kern_mega size pass 3, -1)
     cmp [dsk_maxclus], ax       ; ...and CF IS the answer, so a jb to .bad's
     ret                         ; stc only said it again (kernel size pass 16)
 .bad:
@@ -10550,6 +10577,38 @@ dsk_up_x:
 
 dsk_read_chain_x:
     call kentc_bp               ; KENT: push ax..bp
+                                ; (DRC_TAIL is defined HERE, inside the
+                                ; routine whose labels it carries, so a
+                                ; reader scoping locals by the label above
+                                ; finds .fail1's jumps: t_asmrules)
+%macro DRC_TAIL 0               ; dsk_read_chain_x's shared tail: AFTER the
+                                ; walk everywhere but kern_mega, where it sits
+                                ; between the redirected arm and the walk so
+                                ; both reach it short (kern_mega size pass 3)
+.done2:                         ; ...and where the redirected read above joins,
+    clc                         ; having stored its handle already
+.fin:
+%ifndef KERN_SMALL
+    mov byte [dsk_csk], 0       ; (a refusal before it was spent: the next
+                                ; caller's chain starts at its cluster's start;
+                                ; `mov` leaves CF alone)
+%endif
+    call ct_fpg_end             ; preserves CF, so it sits either side of the
+                                ; clc without comment (SPEC.md 12.8) - and a
+                                ; failed read owes the bar back exactly as a
+                                ; successful one does
+    jmp kretc_bp
+.fail1:
+    mov al, 1                   ; disk_read failed
+    SKIPF2                      ; (test ax, imm16 over the mov: AL kept; the
+.fail2:                         ; stc below is the flag - pass 15)
+    mov al, 2                   ; chain corrupt
+.failc:
+    mov bp, sp                  ; THE CODE GOES STRAIGHT INTO THE BANKED AX:
+    mov [bp+12], al             ; kentc_bp's frame is bp di si dx cx bx ax, so
+    stc                         ; the ladder's `pop ax` is what hands it back
+    jmp short .fin              ; with AH the caller's. It used to ride across
+%endmacro
 
 
 
@@ -10622,10 +10681,18 @@ dsk_read_chain_x:
     jc .fail1                   ; a refusal is LD_EDISK, the same verdict a
                                 ; failed sector read gets - the loader has no
                                 ; finer question to ask about a wire
+%ifndef OS88_FAT32
     jmp short .done2            ; the shared tail: fpg_end, the pops, CF=0 -
                                 ; joined BELOW the chain-end store, which
                                 ; this arm has already made
+%endif
 %endif                          ; OS88_REDIR
+%ifdef OS88_FAT32
+ %ifndef OS88_REDIR
+    jmp short .walk
+ %endif
+    DRC_TAIL                    ; (kern_mega: the redirected arm falls in)
+%endif
 .walk:
     ; THE RUN IS KEPT IN CLUSTERS, NOT LBAs (SPEC.md 18.7.5). A run is
     ; contiguous exactly when each cluster is the one after the last - every
@@ -10637,10 +10704,70 @@ dsk_read_chain_x:
     adc dh, 0                   ; (18.4.4.2): walked as read, not moved
 %endif
 %ifdef OS88_FAT32
-    cmp byte [dsk_fattype], 2   ; FAT32: the same walk, each cluster whole
-    je .w32                     ; (below, SPEC.md 19.12.3; in reach since
-.w16:                           ; kernel size pass 21's count, -2)
-%endif
+    ; --- kern_mega: ONE walk for every FAT type, 32-bit (SPEC.md 19.12.3).
+    ; SI:[dsk_ch] is the cluster under test, BP:[dsk_rcph] the one before it,
+    ; DI:[dsk_rcdh] the run's first - and a FAT12/16 cluster's high word is 0,
+    ; which dsk_next_clus_x's .w16 writes and the entry below starts from, so
+    ; the 32-bit compares answer exactly the word ones. dskw_clok is the range
+    ; test for both, and dsk_clus2lba_x's (with its multiply) was FAT12/16's.
+    ; The FAT12/16 walk and FAT32's own copy were two (kern_mega size pass 3)
+    mov si, ax
+    xor cx, cx                  ; CX = run_len (0 = no pending run)
+    cmp byte [dsk_fattype], 2
+    je .n32
+    mov [dsk_ch], cx            ; FAT12/16: AX names it alone (CX's 0:
+.n32:                           ; kern_mega size pass 3, -2)
+    mov ax, si
+    call dskw_clok              ; [2, dsk_maxclus], AX:[dsk_ch]: corruption
+    jc .fail2                   ; outside it
+    mov al, [dsk_spc]           ; take = min(spc, sectors remaining)
+    cbw
+    cmp ax, dx
+    jbe .t32
+    mov ax, dx
+.t32:
+    jcxz .nr32                  ; no pending run yet
+    push ax                     ; contiguous when the one before, plus one,
+    push dx                     ; is this one - all 32 bits
+    mov ax, bp
+    mov dx, [dsk_rcph]
+    add ax, 1
+    adc dx, 0
+    cmp ax, si
+    jne .nc32
+    cmp dx, [dsk_ch]
+.nc32:
+    pop dx
+    pop ax
+    je .ex32
+    call .flush32               ; discontiguous: flush, then start anew
+    jc .fail1
+.nr32:
+    mov di, si
+    push word [dsk_ch]
+    pop word [dsk_rcdh]
+    mov cx, ax
+    SKIPF2                      ; test ax, imm16 over the add
+.ex32:
+    add cx, ax
+    mov bp, si                  ; ...which the next cluster is asked about
+    push word [dsk_ch]
+    pop word [dsk_rcph]
+    sub dx, ax
+    jz .fn32                    ; exactly DX sectors consumed: done
+    mov ax, si
+    call dsk_next_clus_x        ; AX:[dsk_ch] -> the link, AX:[dsk_ch]
+    jc .fail2
+    mov si, ax
+    jmp short .n32
+.fn32:
+    call .flush32
+    jc .fail1
+    mov [dsk_chain_end], si     ; where a chunked caller resumes from
+    push word [dsk_ch]
+    pop word [dsk_chain_end+2]
+    jmp .done2
+%else
     mov si, ax                  ; SI = current cluster
     xor cx, cx                  ; CX = run_len (0 = no pending run)
     xor di, di                  ; DI = the run's FIRST CLUSTER (dead while 0)
@@ -10689,109 +10816,17 @@ dsk_read_chain_x:
     jc .fail1
 .done:
     mov [dsk_chain_end], si     ; where a chunked caller resumes from
+    DRC_TAIL
+%endif                          ; OS88_FAT32
 %ifdef OS88_FAT32
-    mov word [dsk_chain_end+2], 0
-%endif
-.done2:                         ; ...and where the redirected read above joins,
-    clc                         ; having stored its handle already
-.fin:
-%ifndef KERN_SMALL
-    mov byte [dsk_csk], 0       ; (a refusal before it was spent: the next
-                                ; caller's chain starts at its cluster's start;
-                                ; `mov` leaves CF alone)
-%endif
-    call ct_fpg_end             ; preserves CF, so it sits either side of the
-                                ; clc without comment (SPEC.md 12.8) - and a
-                                ; failed read owes the bar back exactly as a
-                                ; successful one does
-    jmp kretc_bp
-.fail1:
-    mov al, 1                   ; disk_read failed
-    SKIPF2                      ; (test ax, imm16 over the mov: AL kept; the
-.fail2:                         ; stc below is the flag - pass 15)
-    mov al, 2                   ; chain corrupt
-.failc:
-    mov bp, sp                  ; THE CODE GOES STRAIGHT INTO THE BANKED AX:
-    mov [bp+12], al             ; kentc_bp's frame is bp di si dx cx bx ax, so
-    stc                         ; the ladder's `pop ax` is what hands it back
-    jmp short .fin              ; with AH the caller's. It used to ride across
-%ifdef OS88_FAT32
-; --- FAT32's walk (SPEC.md 19.12.3): .walk's, with each cluster's high word
-; in memory beside the register that holds its low one - SI:[dsk_rcsh] the
-; current, DI:[dsk_rcdh] the run's first, BP:[dsk_rcph] the one before
-.w32:
-    mov si, ax
-    push word [dsk_ch]
-    pop word [dsk_rcsh]
-    xor cx, cx
-.n32:
-    mov ax, si
-    push word [dsk_rcsh]
+.flush32:                       ; .flush with DI's high word in [dsk_ch] for
+    push word [dsk_ch]          ; DSK_C2LBA, and the walk's own [dsk_ch] -
+    push word [dsk_rcdh]        ; the cluster under test - kept round it
     pop word [dsk_ch]
-    call dsk_f32_clok           ; the range test, as .next's clus2lba is
-    jc .f2
-    mov al, [dsk_spc]
-    cbw
-    cmp ax, dx
-    jbe .t32
-    mov ax, dx
-.t32:
-    jcxz .nr32
-    push ax                     ; contiguous when the one before, plus one,
-    push dx                     ; is this one - all 32 bits
-    mov ax, bp
-    mov dx, [dsk_rcph]
-    add ax, 1
-    adc dx, 0
-    cmp ax, si
-    jne .nc32
-    cmp dx, [dsk_rcsh]
-.nc32:
-    pop dx
-    pop ax
-    je .ex32
-    call .flush32
-    jc .f1
-.nr32:
-    mov di, si
-    push word [dsk_rcsh]
-    pop word [dsk_rcdh]
-    mov cx, ax
-    jmp short .cs32
-.ex32:
-    add cx, ax
-.cs32:
-    mov bp, si
-    push word [dsk_rcsh]
-    pop word [dsk_rcph]
-    sub dx, ax
-    jz .fn32
-    mov ax, si
-    push word [dsk_rcsh]
-    pop word [dsk_ch]
-    call dsk_next_clus_x
-    jc .f2
-    mov si, ax
-    push word [dsk_ch]
-    pop word [dsk_rcsh]
-    jmp short .n32
-.fn32:
-    call .flush32
-    jc .f1
-    mov [dsk_chain_end], si
-    push word [dsk_rcsh]
-    pop word [dsk_chain_end+2]
-    jmp .done2
-.f1:
-    jmp .fail1
-.f2:
-    jmp .fail2
-.flush32:                       ; .flush with DI's high word in [dsk_ch]:
-    push word [dsk_rcdh]        ; DSK_C2LBA there takes AX:[dsk_ch]
-    pop word [dsk_ch]
+    call .flush
+    pop word [dsk_ch]           ; (pop writes no flag: CF is .flush's)
+    ret
 %endif
-                                ; a hand-rolled pop run in a .bss byte
-                                ; (dsk_cherr) that nothing else ever read
 .flush:                         ; move the pending run (DI = its first
     push ax                     ; CLUSTER, CX = len) to or from ES:BX; advance
     mov ax, di                  ; BX; CF through. AX is the caller's take count
@@ -12667,8 +12702,8 @@ dsk_fdd_probe:
     mov al, [si+FDU_ST0]
     and al, 3                   ; ...and it is THIS unit's result, not one the
     cmp al, [fdd_unit]          ; queue was still holding (18.97.1's whole
-    jne .keepst0                ; lesson - the drain makes it ours, this proves
-    jmp short .lastchance       ; ...and NOT straight to .gone: the motor has
+    je .lastchance              ; lesson - the drain makes it ours, this proves
+                                ; ...and NOT straight to .gone: the motor has
                                 ; not had its say yet, and this is the one
                                 ; path that reaches it (SPEC.md 18.97.5)
 .keepst0:
@@ -12803,8 +12838,7 @@ fdd_st3:
     jc .bad
     mov al, [fdd_unit]          ; this unit, head 0
     call fdd_put
-    jc .bad
-    jmp short fdd_get           ; ...whose CF and AL are ours
+    jnc fdd_get                 ; ...whose CF and AL are ours
 .bad:
     stc
     ret

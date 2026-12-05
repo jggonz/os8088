@@ -5592,9 +5592,10 @@ tp_tpl:
 ; the window ABI has no periodic hook, so its content cannot change while it
 ; is not drawing. ...AND IT IS TWO COLOURS (SPEC.md 11.96.17), which is simply
 ; true here: CBLACK and CWHITE and nothing else in 43 uses. That is what gets
-; it a cache AT ALL on a VGA - 628x400 is the largest window in the system and
-; its content is 123,458 bytes at four planes, past wm_su_kb's 64,512 ceiling;
-; 30,875 at one, and taken
+; it a CHEAP cache on a VGA - 628x400 is the largest window in the system and
+; its content is 123,458 bytes at four planes (refused outright while the cache
+; stopped at 64,512 bytes; two 64KB bands since SPEC.md 11.96.19); 30,875 at
+; one, a quarter of the heap and of the blit
 %ifdef OS88UI_SBDRAG
   %define TP_C_TIMER tp_ontimer
 %else

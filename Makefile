@@ -5495,6 +5495,14 @@ SETUPART := $(BUILD)/setup/SETUP.ART
 SETUPART360 := $(BUILD)/setup/compact/SETUP.ART
 SETUPART_FOR = $(if $(filter $(BUILD)/setup-360.img,$@),$(SETUPART360),$(SETUPART))
 SETUPARG = $(if $(filter $@,$(SETUPIMGS) $(MEGASETUPIMGS)),AUTOSTRT:$(SETUPLNK) $(SETUPART_FOR) $(SETUPCAT))
+# ...and INSTALL's SETUP EDITION in the root instead of the standard one
+# (SPEC.md 117.11.6): the Drivers, release-disk, media and Wire pages and the
+# floppy art are reached only from the Setup boot, so only these disks carry
+# them. One recipe per geometry still builds both twins, through these.
+SYSINSTFOR = $(if $(filter $@,$(SETUPIMGS)),$(SETUPINST),$(SYSINST))
+MEGAINSTFOR = $(if $(filter $@,$(MEGASETUPIMGS)),$(MEGASETUPINST),$(MEGAINST))
+# (their prerequisite lines sit under the two rules: a prerequisite is
+# expanded where it is read, and the variables are defined there)
 
 # Recheck optional release disks after on-demand builds. The generator keeps
 # the catalog timestamp when its contents match, so the image stays current.
@@ -5539,7 +5547,7 @@ $(MEGASETUPISO): $(MEGASETUPUSB) $(SYSDOCRAW) tools/os88iso.py
 $(IMG) $(SETUPIMG): $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSWIMP) $(SYSOPTIONAL) $(STIKAPPS) $(SYSTOOLS) $(STIKNOTESTXT) $(SYSROOT) $(SYSINST) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(LOGOVID) $(BUILD)/video.o88 $(SYSWALL) tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 1440 \
 		--boot $(BUILD)/boot.bin --kernel $(KERNFILE) \
-		$(DRIVERS) $(SYSAPPSARGS) $(SYSWIMPARGS) $(SYSWALLARGS) $(SYSOPTIONALARGS) $(STIKARGS) $(SYSTOOLSARGS) $(STIKNOTESARG) $(SYSROOTARG) $(SYSINST) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
+		$(DRIVERS) $(SYSAPPSARGS) $(SYSWIMPARGS) $(SYSWALLARGS) $(SYSOPTIONALARGS) $(STIKARGS) $(SYSTOOLSARGS) $(STIKNOTESARG) $(SYSROOTARG) $(SYSINSTFOR) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
 		$(SYSVIDARGS) $(SETUPARG) $(APPDATAFOLDER) $(AUTOFOLDER) $(STIKNOTESOPT)
 
 # The 720KB 3.5" DD disk (SPEC.md 19). It is the geometry the machines
@@ -5554,7 +5562,7 @@ $(IMG) $(SETUPIMG): $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSWIM
 $(IMG720) $(SETUPIMG720): $(BUILD)/boot360.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSWIMP) $(SYSOPTIONAL) $(STIKAPPS) $(SYSTOOLS) $(STIKNOTESTXT) $(SYSROOT) $(SYSINST) $(COREAPPS720) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(LOGOVID) $(BUILD)/video.o88 $(SYSWALL) tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 720 \
 		--boot $(BUILD)/boot360.bin --kernel $(KERNFILE) \
-		$(DRIVERS) $(SYSAPPSARGS) $(SYSWIMPARGS) $(SYSWALLARGS) $(filter-out $(addprefix SYSTEM:,$(SYS720OMIT)),$(SYSOPTIONALARGS)) $(STIKARGS) $(SYSTOOLSARGS) $(STIKNOTESARG) $(SYSROOTARG) $(SYSINST) $(COREAPPSARGS720) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
+		$(DRIVERS) $(SYSAPPSARGS) $(SYSWIMPARGS) $(SYSWALLARGS) $(filter-out $(addprefix SYSTEM:,$(SYS720OMIT)),$(SYSOPTIONALARGS)) $(STIKARGS) $(SYSTOOLSARGS) $(STIKNOTESARG) $(SYSROOTARG) $(SYSINSTFOR) $(COREAPPSARGS720) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
 		$(SYSVIDARGS) $(SETUPARG) $(APPDATAFOLDER) $(AUTOFOLDER) $(STIKNOTESOPT)
 
 # The 1.2MB 5.25" HD disk (SPEC.md 19). The geometry of the machine the 720KB
@@ -5581,7 +5589,7 @@ $(IMG720) $(SETUPIMG720): $(BUILD)/boot360.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS)
 $(IMG120) $(SETUPIMG120): $(BUILD)/boot120.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSWIMP) $(SYSOPTIONAL) $(STIKAPPS) $(SYSTOOLS) $(STIKNOTESTXT) $(SYSROOT) $(SYSINST) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(LOGOVID) $(BUILD)/video.o88 $(SYSWALL) tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 1200 \
 		--boot $(BUILD)/boot120.bin --kernel $(KERNFILE) \
-		$(DRIVERS) $(SYSAPPSARGS) $(SYSWIMPARGS) $(SYSWALLARGS) $(SYSOPTIONALARGS) $(STIKARGS) $(SYSTOOLSARGS) $(STIKNOTESARG) $(SYSROOTARG) $(SYSINST) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
+		$(DRIVERS) $(SYSAPPSARGS) $(SYSWIMPARGS) $(SYSWALLARGS) $(SYSOPTIONALARGS) $(STIKARGS) $(SYSTOOLSARGS) $(STIKNOTESARG) $(SYSROOTARG) $(SYSINSTFOR) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
 		$(SYSVIDARGS) $(SETUPARG) $(APPDATAFOLDER) $(AUTOFOLDER) $(STIKNOTESOPT)
 
 # ETHERTEST - the system disk with a SYSTEM.CFG that already asks for the
@@ -7214,7 +7222,7 @@ SYS360SPC := --spc 1
 $(IMG360) $(SETUPIMG360): $(BUILD)/boot360.bin $(KERNFILE) $(DRIVERS360) $(SYSAPPS) $(STIKAPPS) $(STIKNOTESTXT) $(SYSROOT360) $(SYSINST) $(COREAPPS360) $(SYSLOGO) $(FACES360) $(FACELIC) $(SYSWALL360) tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 360 $(SYS360SPC) \
 		--boot $(BUILD)/boot360.bin --kernel $(KERNFILE) \
-		$(DRIVERS360) $(SYSAPPSARGS) $(SYSWALL360ARGS) $(STIKARGS) $(STIKNOTESARG) $(SYSROOTARG360) $(SYSINST) $(COREAPPSARGS360) $(SYSLOGOARG) $(FACESARG360) \
+		$(DRIVERS360) $(SYSAPPSARGS) $(SYSWALL360ARGS) $(STIKARGS) $(STIKNOTESARG) $(SYSROOTARG360) $(SYSINSTFOR) $(COREAPPSARGS360) $(SYSLOGOARG) $(FACESARG360) \
 		$(SETUPARG) $(APPDATAFOLDER) $(AUTOFOLDER) $(STIKNOTESOPT)
 
 # AUTOSTARTTEST - the LINKS and AUTOSTART gate's disk (SPEC.md 26.10): the
@@ -8204,6 +8212,24 @@ $(BUILD)/nettree/emu/OS88.IDX: $(BUILD)/emu.img $(APPSIMG) $(WIN16IMG) apps/inst
 
 $(BUILD)/install.o88: $(BUILD)/install.bin tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP)
 	$(OS88PKGB) $(BUILD)/install.bin -o $@
+
+# ...and its SETUP EDITION (SPEC.md 117.11.6), -DIN_SETUP_ED: the same source
+# with the pages only the Setup boot reaches, for $(SETUPIMGS)' roots alone. A
+# folder of its own so it lands as INSTALL.O88.
+SETUPINST := $(BUILD)/setupinst/install.o88
+$(BUILD)/setupinst/install.bin: $(IN_SRC) apps/os88api.inc apps/os88ui.inc \
+                      apps/os88dec.inc apps/os88link.inc apps/os88data.inc \
+                      drivers/httpfs/hfpkg.inc drivers/net/netpkg.inc \
+                      apps/os88sock.inc apps/install/OS88VER.TXT | $(BUILD)
+	@mkdir -p $(@D)
+	$(NASM) -f bin -w+error --before "[map all $(@D)/install.map]" \
+		$(IN_INC) -DIN_SETUP_ED -D"IN_REL='$(INREL)'" \
+		-D"IN_URL='$(INURL)'" -o $@ apps/install/install.asm
+	@echo "install (Setup edition): $(call FILESIZE,$@) bytes"
+
+$(SETUPINST): $(BUILD)/setupinst/install.bin tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP)
+	$(OS88PKGB) $< -o $@
+$(SETUPIMGS): $(SETUPINST)
 
 # ...and kern_emu's (SPEC.md 117.10.2), $(MEGAINST)'s shape: the same source
 # asking the emu tree, in a folder of its own so it lands as INSTALL.O88
@@ -17558,6 +17584,21 @@ $(MEGAAPPDIR)/install.bin: $(IN_SRC) apps/os88api.inc apps/os88ui.inc \
 $(MEGAAPPDIR)/install.o88: $(MEGAAPPDIR)/install.bin tools/os88pkg.py $(PKGZSTAMP)
 	$(OS88PKG) $(MEGAAPPDIR)/install.bin -o $@
 
+# ...and its Setup edition, $(SETUPINST)'s shape, for $(MEGASETUPIMGS) alone
+MEGASETUPINST := $(MEGAAPPDIR)/setupinst/install.o88
+$(MEGAAPPDIR)/setupinst/install.bin: $(IN_SRC) apps/os88api.inc apps/os88ui.inc \
+                           apps/os88dec.inc apps/os88link.inc apps/os88data.inc \
+                           drivers/httpfs/hfpkg.inc drivers/net/netpkg.inc \
+                           apps/os88sock.inc apps/install/OS88VER.TXT Makefile | $(BUILD)
+	@mkdir -p $(@D)
+	$(NASM) -f bin -w+error --before "[map all $(@D)/install.map]" \
+		$(IN_INC) -DIN_SETUP_ED -D"IN_REL='$(INREL)'" \
+		-DPKG_MEGA -D"IN_URL='$(INMEGAURL)'" -o $@ apps/install/install.asm
+
+$(MEGASETUPINST): $(MEGAAPPDIR)/setupinst/install.bin tools/os88pkg.py $(PKGZSTAMP)
+	$(OS88PKG) $< -o $@
+$(MEGASETUPIMGS): $(MEGASETUPINST)
+
 # XTMP3's arm (SPEC.md 121): the PC speaker's and the Covox's protected-mode
 # ISR copies, which it carries as the Audio Player's own source
 # (apps/os88spk.inc through apps/audio/apspk.inc, SPEC.md 86.21) - and the XT
@@ -17765,7 +17806,7 @@ $(BUILD)/mega.img $(MEGASETUPIMG): $(MEGADRIVERS) $(MEGAINST) $(call MEGASUB,$(S
 	@$(if $(SETUPARG),:,$(MAKE) KMODDIR=$(BUILD) $(BUILD)/syscheck.o88)
 	python3 tools/os88disk.py -o $@ --size 1440 \
 		--boot $(MEGADIR)/boot.bin --kernel $(MEGADIR)/$(KERNNAME) \
-		$(MEGADRIVERS) $(MEGATOOLSARGS) $(MEGASYSAPPSARGS) $(addprefix SYSTEM:,$(call MEGASUB,$(SYSWIMP))) $(SYSWALLARGS) $(MEGASYSOPTARGS) $(STIKARGS) $(STIKNOTESARG) $(MEGAINST) APPS:$(MEGADIR)/kdos/DOS.O88 $(MEGACOREARGS) $(SYSDOC) \
+		$(MEGADRIVERS) $(MEGATOOLSARGS) $(MEGASYSAPPSARGS) $(addprefix SYSTEM:,$(call MEGASUB,$(SYSWIMP))) $(SYSWALLARGS) $(MEGASYSOPTARGS) $(STIKARGS) $(STIKNOTESARG) $(MEGAINSTFOR) APPS:$(MEGADIR)/kdos/DOS.O88 $(MEGACOREARGS) $(SYSDOC) \
 		$(SYSLOGOARG) $(FACESARG) $(SETUPARG) $(APPDATAFOLDER) $(AUTOFOLDER) $(STIKNOTESOPT)
 
 # ...and the 1.2MB 5.25" HD twin (kern_mega's
@@ -17785,7 +17826,7 @@ $(BUILD)/mega120.img $(MEGASETUP120): $(MEGADRIVERS) $(MEGAINST) $(call MEGASUB,
 	@$(if $(SETUPARG),:,$(MAKE) KMODDIR=$(BUILD) $(BUILD)/syscheck.o88)
 	python3 tools/os88disk.py -o $@ --size 1200 \
 		--boot $(MEGADIR)/boot120.bin --kernel $(MEGADIR)/$(KERNNAME) \
-		$(MEGADRIVERS) $(MEGATOOLSARGS) $(MEGASYSAPPSARGS) $(addprefix SYSTEM:,$(call MEGASUB,$(SYSWIMP))) $(SYSWALLARGS) $(MEGASYSOPTARGS) $(STIKARGS) $(STIKNOTESARG) $(MEGAINST) APPS:$(MEGADIR)/kdos/DOS.O88 $(MEGACOREARGS) $(SYSDOC) \
+		$(MEGADRIVERS) $(MEGATOOLSARGS) $(MEGASYSAPPSARGS) $(addprefix SYSTEM:,$(call MEGASUB,$(SYSWIMP))) $(SYSWALLARGS) $(MEGASYSOPTARGS) $(STIKARGS) $(STIKNOTESARG) $(MEGAINSTFOR) APPS:$(MEGADIR)/kdos/DOS.O88 $(MEGACOREARGS) $(SYSDOC) \
 		$(SYSLOGOARG) $(FACESARG) $(SETUPARG) $(APPDATAFOLDER) $(AUTOFOLDER) $(STIKNOTESOPT)
 
 # MEGACDTEST - kern_mega's CD-ROM machine disks (SPEC.md 119.7):

@@ -4538,3 +4538,15 @@ field should replace it, and Backspace should drop a digit.
 was saved TYPED and restored over the probe at every boot. The page now
 says where its geometry came from and has a Detect button that restores the
 probe's answer and forgets the typed one (SPEC.md 52.13.5.2).
+
+## 73. IBM PS/2 Model 30 (8086, MCGA): no PS/2 mouse is ever found - four mice tried (CLOSED - SPEC.md 9.9.10)
+
+The Model 25 and 30 (8086) have no 8042: keyboard and mouse are two serial
+interfaces in the gate array, both on IRQ1, demultiplexed by the ROM's int
+09h. SPEC.md 9.9.2's tier gate kept the 8042 probe off the machine, so the
+socket was never used (`[mou_p2st]` 0, reproduced on 86Box's `ibmps2_m30`).
+On model byte FAh the mouse now goes through the ROM's `int 15h C2xx`
+interface into the same decoder (SPEC.md 9.9.10). The owner's Model 30: the
+mouse works. `ps2m30` is the row; still not run anywhere is a DOS program
+and back on this machine (`mouse_unhook`'s `C200h` BH=0, `HIBER.DRV`'s
+re-arm).

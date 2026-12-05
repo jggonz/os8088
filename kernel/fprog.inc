@@ -258,6 +258,10 @@ fpg_show:
     push si
     mov al, [menu_bovr]         ; sampled BEFORE: a bar that owes an overdraw
     call menu_draw_bar          ; repair gets it from in there, and
+    call wm_fs_vis              ; ...under a fullscreen window that lent us
+    jnc .bar                    ; its cell (12.8.11) the bar drew NOTHING, so
+    xor ax, ax                  ; no overdraw arm put us back: paint it here
+.bar:
 %ifdef OS88_SNDCARD
     mov bx, [vid_clk_hx]        ; THE ORIGIN AGAIN, off the geometry that
     sub bx, FPG_W               ; composition settled: the toast this hands
@@ -652,8 +656,11 @@ fpg_arm:
                                 ; the freeze the widget reports IS a mutex
                                 ; hold (SPEC.md 12.8.3), and fpg_finish runs
                                 ; from inside gfx_unlock
-    call wm_fs_vis              ; the bar is under a fullscreen window
-    jc .no
+    call wm_fs_vis              ; the bar is under a fullscreen window...
+    jnc .bar
+    cmp byte [wm_fsfpg], FS_FPG ; ...which did not lend its top-right cell
+    jne .no                     ; to the widget (SPEC.md 12.8.11)
+.bar:
 
     mov ax, [vid_clk_hx]        ; the LIVE cell edge (SPEC.md 39.2), never
     sub ax, FPG_W               ; MENU_CLK_HX - that one is the VGA reference.
@@ -1292,7 +1299,15 @@ fpg_finish:
     jz .give                    ; a toast had it off the glass already
     call fpg_hide
 .give:
-    jmp menu_draw_bar           ; the cells back, as the ONE run that differs
+    call wm_fs_vis              ; under a fullscreen window that lent us its
+    jc .lent                    ; cell (12.8.11) there is no bar to give the
+    jmp menu_draw_bar           ; cells back to and menu_draw_bar draws none:
+.lent:
+    call fpg_span
+    xor bx, bx                  ; the bed goes back to the ground, the rows
+    mov dx, MBAR_H - 2          ; fpg_paint's own bed covered
+    call thm_bg
+    jmp gfx_fill
                                 ; (kern_small's PARITY PAD that stood here -
                                 ; fpg_bare's +37 had left ui_task odd - went
                                 ; at kernel size pass 14, whose -103 there is

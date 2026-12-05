@@ -1444,7 +1444,9 @@ def main():
     WORD    = re.compile(r'\b([A-Za-z_]\w*)\b')
     # per image: the macro that DEFINES one of its strings, and the macros
     # that READ one.  An image absent from here gets half 1 only.
-    MODSTAGE = {'.modc': {'def': ('CPS',), 'use': ('CPSTAGE', 'CPSTAGEX')}}
+    MODSTAGE = {'.modc': {'def': ('CPS',),
+                          'use': ('CPSTAGE', 'CPSTAGEX', 'CPSTAGEN',
+                                  'CPOFF')}}
 
     mdata = {}                       # module string/table label -> its section
     for f in files:

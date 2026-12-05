@@ -141,7 +141,7 @@ def main():
                                         # canvas is 31 differing pixels that
                                         # belong to nothing
 
-        # --- WHAT THE CACHE IS ASKED FOR, off mem_bytes_kb's answer to it
+        # --- WHAT THE CACHE IS ASKED FOR, off mem_claim's AX from wm_su_take
         #
         # `serialise(m)` used to stand here: a monkey-patch wrapping `m.cmd`
         # in a lock of this row's own, because the driving thread and the
@@ -151,31 +151,26 @@ def main():
         # needed the same thing - so what stood here was a second lock around
         # an already-atomic call, and with the pump on bp_trace's own daemon
         # there are no longer two callers of this socket in this row at all.
-        # TWO STAGES, AND THE SECOND ADDRESS IS ONLY KNOWABLE AT THE FIRST
-        # STOP: the KB answers in AX at the RETURN, and the return address
-        # is on the guest's own stack. So the callback reads it and re-arms on
-        # it - the pump resumes into the new set with nothing else arranged -
-        # and the cover gesture below runs as ordinary code where it used to
-        # be a lambda on a daemon thread.
         #
         # It was `wm_su_kb`, whose only caller was wm_su_take, until size
         # pass 9 folded it in (d26f95c) - and the row then died on a KeyError
-        # for a symbol that no longer exists. The sizing is wm_su_take's own
-        # `call mem_bytes_kb` now, which has other callers, so the entry stop
-        # keeps only the call whose return address lies inside wm_su_take.
-        entry, want = m.sym("mem_bytes_kb"), None
+        # for a symbol that no longer exists. Then it was the RETURN of
+        # wm_su_take's `call mem_bytes_kb`, a two-stage stop, until SPEC.md
+        # 11.96.19 sized the banded layout inline (mem_bytes_kb carries past
+        # 64,512 bytes) and the row read `?` KB. What survives every one of
+        # those is the claim itself: AX = KB at mem_claim's ENTRY, kept only
+        # for the call whose return address lies inside wm_su_take - mem_claim
+        # has many other callers.
+        entry, want = m.sym("mem_claim"), None
         take = m.sym("wm_su_take")
 
         def kb(mm, rec):
             nonlocal want
             r = rec["regs"]
             cs = r["cs"] << 4
-            if cs + r["ip"] == entry:
-                ret = int.from_bytes(
-                    mm.read((r["ss"] << 4) + r["sp"], 2), "little")
-                if 0 <= cs + ret - take < 0x200:
-                    mm.breakpoints([{"type": "exec", "addr": cs + ret}])
-            else:
+            ret = int.from_bytes(
+                mm.read((r["ss"] << 4) + r["sp"], 2), "little")
+            if want is None and 0 <= cs + ret - take < 0x200:
                 want = r["ax"]
                 mm.breakpoints([])
             return None

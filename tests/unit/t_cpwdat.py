@@ -10,8 +10,7 @@ SPEC.md 135.6 / 135.7. Four things go wrong here without any compiler noticing:
     works, which is why nothing else fails), or an entry is left behind for a
     driver that was renamed or removed.
   * A LINE OUTGROWS ITS FIELD. The page draws a long name in a 25-character
-    column and a description line in 46; past either the draw is clipped or the
-    record format (cpwfmt.inc's 26-byte name) is overrun.
+    column and a description line in 46; past either the draw is clipped.
   * AN ICON SHEET IS EDITED with a colour that is not in the sixteen-colour
     palette (an anti-aliased brush, a re-exported PNG): the converter would
     have to guess an index, so it refuses - and this row refuses first, naming
@@ -89,12 +88,11 @@ def main():
         nm = e.get("name", "")
         check(isinstance(nm, str) and 1 <= len(nm) <= 25,
               "[%s] long name %r is 1..25 characters (%d)" % (k, nm, len(nm)),
-              "CWD_C_LONG is 26 bytes with its NUL and the table column is "
-              "25 characters wide")
+              "the table column and the details box are 25 characters wide")
         d = e.get("description", [])
         d = [d] if isinstance(d, str) else d
         check(1 <= len(d) <= 2, "[%s] description is one or two lines" % k,
-              "a catalog record has two line offsets, CWD_C_D1 and CWD_C_D2")
+              "a catalog record holds a description line 1 and a line 2")
         for ln in d:
             check(isinstance(ln, str) and 1 <= len(ln) <= f["CWD_DESC_MAX"],
                   "[%s] description line %r is 1..%d characters (%d)"
@@ -150,24 +148,21 @@ def main():
            "cut before the blob changed ships the old icons and catalog")
         o = img.find(fresh)
         eq(o & 1, 0, "CPWIDE.DAT starts on a word of the image (%#x)" % o,
-           "cpwide.inc aligns it, so the mask words read as the claim they "
-           "were read into had them")
+           "cpwide.inc aligns it, as the claim it was read into was")
 
     # --- a second reader: the file against the sheets and the catalog -------
-    w = lambda o: int.from_bytes(fresh[o:o + 2], "little")
-    eq(fresh[:2], b"CW", "magic", why_fmt)
-    eq(fresh[f["CWD_H_VER"]], f["CWD_VERSION"], "version", why_fmt)
-    eq(w(f["CWD_H_SIZE"]), len(fresh), "size field", why_fmt)
-    for k in ("OFF16", "OFF32", "OFFCAT"):
-        eq(w(f["CWD_H_" + k]), f["CWD_" + k], "the header's %s is cpwfmt.inc's "
-           "CWD_%s" % (k.lower(), k), "CPWIDE.DRV reads the blocks at the "
-           "constants it assembles with, never through the header")
+    # no header (kern_mega size pass 3): the keys, the 32x32 block, the
+    # 16x16 block and the catalog, back to back at cpwfmt.inc's constants
+    eq(f["CWD_OFFKEY"], 0, "the keys are the file's first bytes", why_fmt)
+    eq(f["CWD_OFF32"], f["CWI16_N"] + f["CWI32_N"], "the 32x32 block "
+       "follows the keys", why_fmt)
     from PIL import Image
-    for tag, path, cell, n, off, sz, stride, pixb in (
-            ("16x16", cpwdat.SHEET16, 16, f["CWI16_N"], w(f["CWD_H_OFF16"]),
-             f["CWD_I16_SZ"], f["CWD_I16_STR"], f["CWD_I16_PIX"]),
-            ("32x32", cpwdat.SHEET32, 32, f["CWI32_N"], w(f["CWD_H_OFF32"]),
-             f["CWD_I32_SZ"], f["CWD_I32_STR"], f["CWD_I32_PIX"])):
+    for tag, path, cell, n, off, sz, stride, keyo in (
+            ("16x16", cpwdat.SHEET16, 16, f["CWI16_N"], f["CWD_OFF16"],
+             f["CWD_I16_SZ"], f["CWD_I16_STR"], f["CWD_OFFKEY"]),
+            ("32x32", cpwdat.SHEET32, 32, f["CWI32_N"], f["CWD_OFF32"],
+             f["CWD_I32_SZ"], f["CWD_I32_STR"],
+             f["CWD_OFFKEY"] + f["CWI16_N"])):
         im = Image.open(path).convert("RGB")
         px = im.load()
         cols = im.size[0] // cell
@@ -186,8 +181,13 @@ def main():
         grid = [bytes(v for y in range(cell) for x in range(cell)
                       for v in px[(c % cols) * cell + x, (c // cols) * cell + y])
                 for c in range(ncell)]
+        # less the cells cpwfmt.inc says are the sheet's and no slot's
+        skip = (set(range(f["CWD_S16_SKIP"], f["CWD_S16_SKIP"]
+                          + f["CWD_S16_SKN"])) if tag == "16x16" else set())
         slot_cell, first = [], {}
         for c, gbytes in enumerate(grid):
+            if c in skip:
+                continue
             if gbytes not in first:
                 first[gbytes] = len(slot_cell)
                 slot_cell.append(c)
@@ -200,49 +200,62 @@ def main():
                 m = re.match(r"^(CWI16_\w+)\s+equ\s+[^;]*;\s*cell\s+(\d+)", ln)
                 if m:
                     cells[m.group(1)] = int(m.group(2))
-            eq(sorted(cells.values()), list(range(ncell)), "every 16x16 cell "
-               "has one CWI16_* name", why_fmt)
+            eq(sorted(cells.values()),
+               [c for c in range(ncell) if c not in skip],
+               "every stored 16x16 cell has one CWI16_* name", why_fmt)
             for nm, c in cells.items():
                 eq(f[nm], first[grid[c]], "%s (cell %d) is the slot holding "
                    "that cell" % (nm, c), why_fmt)
+        # no mask (135.6): every nibble is the pixel XOR the icon's key, so
+        # 0 is transparent and anything else is that colour XOR the key
         wrong = 0
         for i in range(n):
             base = off + i * sz
             sc = slot_cell[i]
+            key = fresh[keyo + i]
+            if not check(key < 16, "%s icon %d's key %d is a colour"
+                         % (tag, i, key), why_fmt):
+                continue
             for y in range(cell):
-                mrow = fresh[base + pixb + y * (cell // 8):
-                             base + pixb + (y + 1) * (cell // 8)]
-                mword = [int.from_bytes(mrow[j:j + 2], "little")
-                         for j in range(0, len(mrow), 2)]
                 for x in range(cell):
                     r, g, b = px[(sc % cols) * cell + x, (sc // cols) * cell + y]
                     rgb = (r << 16) | (g << 8) | b
                     byte = fresh[base + y * stride + x // 2]
                     nib = byte >> 4 if x % 2 == 0 else byte & 15
-                    opaque = (mword[x // 16] >> (15 - x % 16)) & 1
                     if rgb == cpwdat.KEY:
-                        okp = (not opaque) and nib == 0
+                        okp = nib == 0
                     else:
-                        okp = opaque and cpwdat.PALETTE[nib] == rgb
+                        okp = nib != 0 and cpwdat.PALETTE[nib ^ key] == rgb
                     wrong += not okp
         eq(wrong, 0, "%s icons read back equal the sheet (%d wrong pixels)"
            % (tag, wrong), why_fmt)
-    ncat = fresh[f["CWD_H_NCAT"]]
-    eq(ncat, len(cat), "catalog count is the catalog's table count", why_fmt)
-    oc = w(f["CWD_H_OFFCAT"])
-    cstr = lambda b: b.split(b"\0", 1)[0].decode("ascii")
-    for i, (file, e) in enumerate(cat.items()):
-        r = fresh[oc + i * f["CWD_CAT_SZ"]:oc + (i + 1) * f["CWD_CAT_SZ"]]
-        eq(cstr(r[f["CWD_C_FILE"]:f["CWD_C_FILE"] + 12]), file,
-           "record %d file" % i, why_fmt)
-        eq(cstr(r[f["CWD_C_LONG"]:f["CWD_C_LONG"] + 26]), e["name"],
-           "record %d (%s) long name" % (i, file), why_fmt)
+    # the catalog: fixed records from CWD_OFFCAT - FILE[12] NUL-padded,
+    # category, icon, and TEXT, the offset of the long name, line 1 and line
+    # 2 (empty = none) as NUL strings - and a 0 byte where the next FILE
+    # would start (135.7)
+    o = f["CWD_OFFCAT"]
+    eq(o, f["CWD_OFF16"] + f["CWI16_N"] * f["CWD_I16_SZ"], "the catalog "
+       "follows the 16x16 block", why_fmt)
+    recs = []
+    while o < len(fresh) and fresh[o] != 0:
+        r = fresh[o:o + f["CWD_CAT_SZ"]]
+        t = int.from_bytes(r[f["CWD_C_TEXT"]:f["CWD_C_TEXT"] + 2], "little")
+        txt = [x.decode("ascii") for x in fresh[t:].split(b"\0")[:3]]
+        recs.append((r[:12].split(b"\0")[0].decode("ascii"),
+                     r[f["CWD_C_CAT"]], r[f["CWD_C_ICON"]], txt))
+        o += f["CWD_CAT_SZ"]
+    eq(len(recs), len(cat), "catalog count is the catalog's table count",
+       why_fmt)
+    for i, ((file_, cnum, ic, txt), (file, e)) in enumerate(
+            zip(recs, cat.items())):
+        eq(file_, file, "record %d file" % i, why_fmt)
+        eq(cnum, f["CWC_" + str(e["category"])], "record %d (%s) category"
+           % (i, file), why_fmt)
+        eq(txt[0], e["name"], "record %d (%s) long name" % (i, file), why_fmt)
         d = e["description"]
         d = [d] if isinstance(d, str) else d
-        d1 = int.from_bytes(r[f["CWD_C_D1"]:f["CWD_C_D1"] + 2], "little")
-        d2 = int.from_bytes(r[f["CWD_C_D2"]:f["CWD_C_D2"] + 2], "little")
-        eq(cstr(fresh[d1:]), d[0], "record %d line 1" % i, why_fmt)
-        eq(cstr(fresh[d2:]) if d2 else None, d[1] if len(d) > 1 else None,
+        eq(txt[1], d[0], "record %d line 1" % i, why_fmt)
+        eq(txt[2] or None, d[1] if len(d) > 1 else None,
            "record %d line 2" % i, why_fmt)
 
     print("t_cpwdat: %d drv_tab rows, %d catalog entries, %d bytes in "

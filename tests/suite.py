@@ -7443,6 +7443,20 @@ SOAK = [
         "closed list - MartyPC is an 8088 and has no 8042 to test",
         needs=("qemu", "nasm"), serial=True, timeout=420,
         wants=("build/os8088.img", "build/apps.img")),
+    Row("ps2m30", "soak", py("tests/ps2m30.py"), 65.0,
+        "THE 8086 PS/2'S MOUSE, THROUGH ITS ROM (SPEC.md 9.9.10; FIELD-NOTES "
+        "73). The Model 25 and 30 (8086) have NO 8042 - keyboard and mouse "
+        "share IRQ1 through the gate array and the ROM hands a packet to the "
+        "int 15h C207h handler - so the tier gate kept every PS/2 mouse off "
+        "the owner's Model 30. On 86Box's ibmps2_m30 with IBM's ROM: a PS/2 "
+        "mouse gives mou_p2bio 1 with the 8042 road untouched (mou_p2 and "
+        "mou_p2st 0), moves the pointer by EXACTLY (24,10) and (-8,-20), and "
+        "its button reaches mouse_btn both ways; with nothing plugged in the "
+        "equipment word stops it at 80h. VERIFIED TO FAIL with the tier gate "
+        "back on .none (mou_p2bio 0, no motion) and with mou_p2_cb's X and Y "
+        "slots swapped ((246,232) for (24,10) - a direction-only check "
+        "PASSED that). 43-53s measured, two boots.",
+        needs=("86box",), serial=True),
     Row("wheelps2", "soak", py("tests/wheelps2.py"), 10.0,
         "Does SPEC.md 9.9.8's knock put a PS/2 wheel mouse in four-byte mode, "
         "and does its Z byte reach the wheel's level (10.4)? ps2mouse.py's "
@@ -8562,6 +8576,27 @@ SOAK = [
         wants=("build/mega.img", "build/megak/kernel.map",
                "build/megarun.o88", "build/megak/apps/xtmp3.o88",
                "build/megak/apps/xtmp3.bin")),
+    Row("mega8088", "soak", py("tests/mega8088.py"), 25.0,
+        "kern_mega ON AN 8088 (kern_mega size pass 3, docs/plans/completed/"
+        "msp3/fix8088.md): MartyPC's VGA XT boots build/mega.img, which stays "
+        "in REAL mode - [mega_on] and [ss:mega_pm] 0, the bar saying 'No PM: "
+        "8086-class CPU' - and then WORKS: CALC opens off B: (wm_pkgcall's "
+        "MEGA_PCALL), README.TXT opens Note Pad with np_len the whole file, "
+        "the wide Control Panel opens (CTRL.DRV and CPWIDE.DRV through their "
+        "kgo hops), Spanish is picked on the Keyboard page (KEYBOARD.DRV in, "
+        "klm_layout 2) and Semicolon reaches the sample as CP850 A4h, the "
+        "Wallpaper gallery lists, card 1 is Applied (WALL.DRV holds a named "
+        "tile), and the panel closes with the tick still moving. Every other "
+        "kern_mega row is a 286 or a 386, so a 286 opcode on a path real "
+        "mode shares (`push imm`, an immediate shift) shipped and hung this "
+        "machine at boot. A step that stops is reported as the CS:IP it sits "
+        "at, named. RUN RED: D2 put back (`push word KERNEL_SEG` in b3_kgo) "
+        "in a private tree, `--build` pointed at it: 'HUNG at the boot, "
+        "before any desktop - CS:IP 0060:3F22 (KERNEL_SEG, sch_diepanel+71); "
+        "the kernel's tick has STOPPED'. 25s is 22.5 and 23.3 measured",
+        needs=("marty",), serial=True, timeout=300,
+        wants=("build/mega.img", "build/megaapps.img",
+               "build/megak/kernel.map", "build/megak/kernel.bin")),
     Row("x3live386", "soak", py("tests/x3live386.py"), 30.0,
         "XT-MP3 PLAYS LIVE ON A 386DX-25 UNDER kern_mega (KERN-MEGA-PLAN "
         "14.150, SPEC.md 121.5): 86Box's vm/386-mega-cdrom (Micronics "
@@ -14000,7 +14035,9 @@ SOAK = [
         "into a 480x360 decode "
         "closes the import window and leaves the desktop and DESKWALL.WAL "
         "unchanged. VERIFIED TO FAIL: WALLIMP_RED=ref compares with the "
-        "other picture's reference, =esc expects Esc to change the file. "
+        "other picture's reference, =esc expects Esc to change the file; "
+        "the monitor check by hand, red with a live slot that never reads "
+        "(4,300 px) and with the monitor 4px off (2,518). "
         "Measured 38s",
         needs=("marty", "pil"), serial=True,
         wants=("build/os8088-360.img", "build/os8088.img",
@@ -15740,11 +15777,12 @@ SOAK = [
         "WF_FULL at the first draw and walks every page by its own buttons "
         "(reading the page out of package memory after each click), picks "
         "ERASE over DOS with the "
-        "Down key, installs both disks and samples the changing Copying dot "
-        "and log off the CGA framebuffer during the unfinished transfer, "
+        "Down key, installs both disks and samples the file widget's bar "
+        "(lent the fullscreen strip, 12.8.11) and the log off the CGA "
+        "framebuffer during the unfinished transfer, "
         "then presses its live Next button and checks the partition on the host. "
-        "A private INSTALL with the Copying renderer disabled fails even "
-        "while the log continues. The wizard closes and gives HDDTOOL.DRV back (DRVU_DONE); plants a "
+        "An INSTALL that enters fullscreen with AL=1 instead of FS_FPG fails: "
+        "the widget never arms. The wizard closes and gives HDDTOOL.DRV back (DRVU_DONE); plants a "
         "user file; boots C: and runs C:\\INSTALL.O88 again - UPGRADE, os8088 "
         "found and picked, Erase greyed - and checks the file kept, the "
         "kernel the floppy's and the MBR committed; then boots C: once more.",
@@ -15761,7 +15799,7 @@ SOAK = [
         "Both installs and reboots took 20s warm. Removing SOUND.DRV from a "
         "private source disk fails at the driver availability check.",
         needs=("qemu", "mtools", "nasm"),
-        wants=("build/setup.img", "build/apps.img", "build/install.bin",
+        wants=("build/setup.img", "build/apps.img", "build/setupinst/install.bin",
                "build/win16.img", "build/arcrel.img"),
         timeout=300),
     Row("setupfixed", "soak", py("tests/setupfixed.py"), 158.0,
@@ -15775,7 +15813,7 @@ SOAK = [
         "Repeat with the protected-mode edition. Measured 158s. A private HDDTOOL "
         "that stops reporting the boot disk as protected fails at the drive page.",
         needs=("qemu", "nasm"),
-        wants=("build/setup-usb.img", "build/setup.iso", "build/install.bin",
+        wants=("build/setup-usb.img", "build/setup.iso", "build/setupinst/install.bin",
                "build/megasetup-usb.img", "build/megasetup.iso"),
         timeout=600),
     Row("instkeep", "soak", py("tests/instkeep.py"), 160.0,
@@ -21619,6 +21657,23 @@ SOAK = [
         needs=("bochs",),
         wants=("build/mega.img", "build/megaapps.img", "build/megarun.o88",
                "build/mbr.bin")),
+    Row("megakclaim", "soak", py("tests/megakclaim.py"), 20.0,
+        "SPEC.md 50.6.14: kern_mega's kernel claims go ABOVE 1MB by default, "
+        "not from a list. Bochs at 16MB: opening B: mounts it, and the icon "
+        "harvest's association-cache claim (MEM_K_ASC, never on the old "
+        "mem_hitag list) is stopped at asc_use_x.claimed - its selector's "
+        "base must be at or above 1MB - and the Disk window must still open. "
+        "The failing case is the arm restricted to cache levels (BH > "
+        "MEM_PG_MAX to .low): the claim reads conventional. 20s is 9 measured",
+        needs=("bochs",),
+        wants=("build/mega.img", "build/megaapps.img")),
+    Row("megakclaim1m", "soak",
+        ["env", "OS88_BOCHS_MEGS=1"] + py("tests/megakclaim.py"), 20.0,
+        "SPEC.md 50.6.14 at 1MB: no pool, so the same claim is CONVENTIONAL "
+        "(the heap's answer to the pool's refusal) and B:'s Disk window "
+        "still opens. 20s is 10 measured",
+        needs=("bochs",),
+        wants=("build/mega.img", "build/megaapps.img")),
     Row("megamodcache", "soak", py("tests/megamodcache.py"), 140.0,
         "SPEC.md 2.8.3.3: kern_mega KEEPS a dropped module - the pool pair "
         "above 1MB mod_hi put it in, its mx_tab block MX_FPURGE with the "
@@ -22224,7 +22279,11 @@ SOAK = [
         "the hole - then reads every chunk back through the original token, "
         "in place through OSAPI_XMEM_SEL, through the file layer and through "
         "a package's own int 13h. The failing case is mx_canmove pinning "
-        "token blocks (MEGAXM: no 42). 25s is 16 measured",
+        "token blocks (MEGAXM: no 42), and an unwind whose `add sp` "
+        "clears a refusal's CF (SEG_AIM's bad 5B, SEG_LOW's bad 66), and "
+        "OSAPI_MEM_SUBSEG answering an existing WINDOW of that base and "
+        "limit (bad 68, SPEC.md 50.3.6). 25s "
+        "is 16 measured",
         needs=("bochs", "nasm"),
         wants=("build/mega.img", "build/megarun.o88", "build/mbr.bin",
                "build/megaxm.o88")),
@@ -24918,6 +24977,15 @@ SOAK = [
         "SPEC.md 11.96.16.2: a window ZOOMED over another banks it - the "
         "precover pass had one caller and a maximize took 0 caches.",
         needs=("marty",), serial=True),
+    Row("bigsave", "soak", py("tests/bigsave.py"), 20.0,
+        "SPEC.md 11.96.19: a raise cache past 64KB is laid out in BANDS. A "
+        "maximised Disk window on MartyPC's VGA (~134KB at four planes, "
+        "refused whole before) is banked as three 64KB windows of one claim "
+        "sized exactly as an independent layout says; a reveal straddling "
+        "two windows restores byte-identical to a forced repaint, and "
+        "poisoning each window's bytes shows the restore read the window it "
+        "wrote. 15.8s measured cold.",
+        needs=("marty",), serial=True),
     Row("dmgcull", "soak", py("tests/dmgcull.py"), 50.0,
         "SPEC.md 11.3.3: a marked window does not paint where something above "
         "it is about to - 452 cells under the mover became 26. Counts CELLS "
@@ -24950,9 +25018,9 @@ SOAK = [
         "SPEC.md 28.11: the Task Manager's quiet pages hold a raise cache by "
         "REPAIRING at the restore - a whole-content band, and tm_update "
         "spends the debt W_PAINT is handed. The REPAIR leg names the "
-        "refusal when it fails - it arms wm_su_ck, wm_su_vset, wm_su_scrset, "
+        "refusal when it fails - it arms wm_su_ck, wm_su_vset, "
         "wm_su_occl and wm_su_tno together and prints the path, so a red run "
-        "says which of the four gates answered CF. Its pump counts only the "
+        "says which of the gates answered CF. Its pump counts only the "
         "rounds that ADVANCED, so the observation window is a fixed amount of "
         "guest time however many breakpoints fire: 12 of 12 at 335e584, eight "
         "of them four-wide beside a full soak",

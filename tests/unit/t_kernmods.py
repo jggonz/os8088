@@ -66,7 +66,8 @@ import kernsize                                           # noqa: E402
 KNOB_ONLY = ("band.inc", "bootprof.inc", "moudiag.inc", "stkdiag.inc",
              "vmmouse.inc",
              "kbddiag.inc",     # KBDDIAG=1 (SPEC.md 9.8.1)
-             "mega.inc")        # vmmouse.inc's shape: all of it inside
+             "mega.inc",        # vmmouse.inc's shape: all of it inside
+             "megainit.inc")    # (and its init tail, kern_mega size pass 3)
                                 # %ifdef KERN_MEGA, so its bytes are on the
                                 # mega variant's row (`--build build/megak
                                 # --modules`, KERN-MEGA-PLAN 14.45)

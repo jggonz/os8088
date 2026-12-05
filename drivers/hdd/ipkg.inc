@@ -329,7 +329,7 @@ hd_pv_go:
     call hd_pv_dev
     jc hd_pv_apps.fail
     mov bp, sp
-    cmp byte [ss:bp+10], HDI_SETUP_GO
+    cmp byte [bp+10], HDI_SETUP_GO
     jne .target
     call hd_setup_boot
     mov al, dl
@@ -393,11 +393,11 @@ hd_pv_stage:
                                 ; a local now, so the stack walker follows the
                                 ; fall-through rather than starting it at 0)
     mov bp, sp                  ; THE CALLER'S ES:DI, off the verb's frame:
-    mov es, [ss:bp]             ; the engine reads files and claims buffers
-    mov di, [ss:bp+4]           ; and promises neither register back
-    cmp byte [ss:bp+10], HDI_GO_CFG   ; caller's original CL
+    mov es, [bp]                ; the engine reads files and claims buffers
+    mov di, [bp+4]              ; and promises neither register back
+    cmp byte [bp+10], HDI_GO_CFG      ; caller's original CL
     je .result
-    cmp byte [ss:bp+10], HDI_SETUP_GO
+    cmp byte [bp+10], HDI_SETUP_GO
     jne .caption
 .result:
     mov bl, [hd_icfgres]

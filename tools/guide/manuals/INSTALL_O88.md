@@ -142,8 +142,8 @@ Drive page ([[HTTPPAGE.DRV]]) is put back when Install is done with it.
 ## Copying
 
 When you click **Install**, the machine is busy for several minutes while it
-copies. The bar in the menu bar shows how far it has got. Do not switch the
-machine off.
+copies. The progress bar at the top right of the screen shows how far it
+has got. Do not switch the machine off.
 
 The **Installing** page lists every step as it happens, in a box that scrolls:
 the copy buffer it took, the disk it is copying from, the format (or that the

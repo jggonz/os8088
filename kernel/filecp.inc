@@ -625,9 +625,9 @@ fcp_run:
     mov [fcp_ddrv], al
     mov FCV(fcp_dcwd), bx
 %ifdef OS88_FAT32
-    push word [dsk_ch]          ; in: BX:[dsk_ch], the target folder whole
-    pop word [fcp_dcwd+2]       ; (FS_CWD_LD at the paste's caller)
-%endif
+    mov ax, [dsk_ch]            ; in: BX:[dsk_ch], the target folder whole
+    mov [fcp_dcwd+2], ax        ; (FS_CWD_LD at the paste's caller; AX is
+%endif                          ; dead: fcp_run2 reloads AL)
 fcp_run2:
     cmp byte [dsk_mntok], 1
     jne .nodisk
@@ -690,29 +690,29 @@ fcp_run2:
     jc .selfok
     mov cx, FCP_MAXD + 2        ; the walk up is bounded like every other
 .selfup:
+%ifdef OS88_FAT32
+    mov ax, [dsk_cwd+2]         ; AX:[dsk_ch] = where the walk stands...
+    mov [dsk_ch], ax
+    cmp ax, [fcp_selfh]         ; ...all 32 bits of it against the source
+    jne .selfne
+    cmp dx, [dsk_cwd]
+    je .loop_err                ; the destination IS the source, or is under
+.selfne:                        ; it: either way the copy would eat itself
+    or ax, [dsk_cwd]            ; ZF: both words 0, the root
+    mov ax, [dsk_cwd]
+%else
     mov ax, [dsk_cwd]
     cmp ax, dx
-%ifdef OS88_FAT32
-    jne .selfne                 ; ...all 32 bits of it
-    push ax
-    mov ax, [dsk_cwd+2]
-    cmp ax, [fcp_selfh]
-    pop ax
-.selfne:
-%endif
     je .loop_err                ; the destination IS the source, or is under
-%ifdef OS88_FAT32
-    push word [dsk_cwd+2]       ; AX:[dsk_ch] = where the walk stands
-    pop word [dsk_ch]
-    CLU_TAX or
-%else
     or ax, ax                   ; it: either way the copy would eat itself
 %endif
     jz .selfok                  ; reached the root without meeting it
     FCPX dsk_dotdot_x
     jc .selfok
 %ifdef OS88_FAT32
-    CLU_ST dsk_cwd              ; AX:[dsk_ch], dsk_up's answer
+    CLU_STX dsk_cwd             ; AX:[dsk_ch], dsk_up's answer (.selfup
+                                ; reloads AX, and .loop_err sets the AL that
+                                ; fcp_stop reads)
 %else
     mov [dsk_cwd], ax
 %endif
@@ -824,14 +824,18 @@ fcp_srcclus:
 fcp_claim:
     mov al, [fcp_drv]           ; 1. the span
     xor bx, bx
-    CLU_HI0
+%ifdef OS88_FAT32
+    mov [dsk_ch], bx
+%endif
     FCPX dsk_goto
     jc .nodisk
     FCPX dskw_clbytes
     xchg ax, dx                 ; DX = the source's cluster bytes - in DX
     mov al, [fcp_ddrv]          ; because dsk_goto keeps it on EVERY arm,
     xor bx, bx                  ; where CX, SI and DI are a redirected
-    CLU_HI0
+%ifdef OS88_FAT32
+    mov [dsk_ch], bx
+%endif
     FCPX dsk_goto               ; volume's driver's (SPEC.md 19.2.2's clobber
     jc .nodisk                  ; note)
     FCPX dskw_clbytes
@@ -1171,8 +1175,8 @@ fcp_relink:
     jc .no
     mov FCV(fcp_rlclus), bx
 %ifdef OS88_FAT32
-    push word [dsk_ch]          ; whole: a FAT volume's stat (a redirected
-    pop word [fcp_rlclus+2]     ; one declined above)
+    mov ax, [dsk_ch]            ; whole: a FAT volume's stat (a redirected
+    mov [fcp_rlclus+2], ax      ; one declined above; AX is fcp_godst's)
 %endif
 
     call fcp_godst              ; the destination must not hold that name
@@ -1228,11 +1232,11 @@ fcp_relink:
     push es
     push ss                     ; ES = LOW_SEG (SPEC.md 2.1), which is what SS names
     pop es
-    mov ax, FCV(fcp_rlclus)
 %ifdef OS88_FAT32
-    push word [fcp_rlclus+2]    ; AX:[dsk_ch]
-    pop word [dsk_ch]
+    mov ax, [fcp_rlclus+2]      ; AX:[dsk_ch]
+    mov [dsk_ch], ax
 %endif
+    mov ax, FCV(fcp_rlclus)
 %ifdef OS88_BIGVOL
     FCPX dsk_c2lba_arm_x        ; AX = the folder's first sector, its high
 %else                           ; word armed (SPEC.md 18.7.5)
@@ -1336,17 +1340,17 @@ fcp_push:
 fcp_scan:
     push bx                     ; ...the frame, which fcp_step hands on to
     mov di, bx                  ; fcp_mksub. DI -> the frame
+%ifdef OS88_FAT32
+    mov ax, FD(FCP_FSRCH)       ; BX:[dsk_ch]
+    mov [dsk_ch], ax
+%endif
     mov al, [fcp_drv]
     mov bx, FD(FCP_FSRC)
-%ifdef OS88_FAT32
-    push word FD(FCP_FSRCH)     ; BX:[dsk_ch]
-    pop word [dsk_ch]
-%endif
     FCPX dsk_goto
     jc .ioerr
 %ifdef OS88_FAT32
-    push word FD(FCP_FSRCH)     ; ...and AX:[dsk_ch] for the walk: the goto
-    pop word [dsk_ch]           ; does not promise to keep it
+    mov ax, FD(FCP_FSRCH)       ; ...and AX:[dsk_ch] for the walk: the goto
+    mov [dsk_ch], ax            ; does not promise to keep it
 %endif
     mov ax, FD(FCP_FSRC)        ; the folder...
     mov cx, FD(FCP_FPOS)        ; ...where this frame got to...
@@ -1523,11 +1527,11 @@ fcp_mkroot:
 ; FALLS INTO fcp_ensure, whose CF is this routine's answer.
 ; -----------------------------------------------------------------------------
 fcp_mksub:
-    mov al, [fcp_ddrv]
 %ifdef OS88_FAT32
-    push word FF(FCP_FDSTH)     ; BX:[dsk_ch]
-    pop word [dsk_ch]
+    mov ax, FF(FCP_FDSTH)       ; BX:[dsk_ch]
+    mov [dsk_ch], ax
 %endif
+    mov al, [fcp_ddrv]
     mov bx, FF(FCP_FDST)        ; (BX is the output: the frame is not needed
     FCPX dsk_goto               ; again until fcp_step asks for it)
     jc fcp_mkroot.out           ; ...its CF = 1 is the answer (pass 16)
@@ -1769,10 +1773,9 @@ fcp_room:                       ; clobbers AX, BX, DX - its ONE caller reloads
     shr dl, 1                   ; disk's count may stop once it has MORE than
     rcr ax, 1                   ; this many CLUSTERS - the file's whole
 %ifdef OS88_FAT32
-    or dl, dl                   ; a file past 32MB fits a FAT32 volume: its
-    jz .goal                    ; goal does not wrap, it is "all" (0FFFFh)
-    mov ax, 0xFFFF
-.goal:
+    neg dl                      ; a file past 32MB fits a FAT32 volume: its
+    sbb dx, dx                  ; goal does not wrap, it is "all" (0FFFFh):
+    or ax, dx                   ; DX = -1 exactly when DL was not 0 (-1)
 %endif
     mov [dsk_fcgoal], ax        ; sectors, which is at least its clusters
                                 ; however big they are. Past 32MB the goal
@@ -2118,35 +2121,33 @@ FCPBODY fcp_door
                                 ; a byte of it is written
 %ifdef OS88_FAT32
     test al, FCP_FARBIT         ; OSAPI_FCP_FAR (SPEC.md 19.12.8): ES:DI ->
-    jz .near                    ; the source folder low and high, then the
-    and al, ~FCP_FARBIT & 0xFF  ; destination's, in place of DX and CX (ES
-    mov dx, [es:di]             ; and DI are the caller's: api_nb keeps them)
-    push word [es:di+2]
-    pop word [fcp_cwh]
-    mov cx, [es:di+4]
-    push word [es:di+6]
-    pop word [fcp_dcwd+2]
-    push ax                     ; a high word only where the volume is
-    mov ax, [fcp_cwh]           ; FAT32 (dsk_farok)
-    FCPX dsk_farok              ; (FCPX: os88ovlchk reads source - 2.8)
-    jc .farno
-    mov ax, [fcp_dcwd+2]
-    push bx
-    mov bl, bh
-    FCPX dsk_farok
-    pop bx
-.farno:
-    pop ax
-    jc .bad
-    jmp short .verb
-.near:
+    jnz .far                    ; the source folder low and high, then the
     cmp dx, 0xFFFF              ; THE 0FFFFh RULE: a word that cannot name the
     je .bad                     ; folder is refused, never taken as a low half
     cmp cx, 0xFFFF
     je .bad
-    and word [fcp_cwh], 0       ; the 16-bit form names a word's folders
-    and word [fcp_dcwd+2], 0
-.verb:
+    push ax
+    xor ax, ax                  ; the 16-bit form names a word's folders (CF
+    mov [fcp_dcwd+2], ax        ; = 0 out of the xor, for .farno's `jc`)
+    jmp short .hi
+.far:                           ; destination's, in place of DX and CX (ES
+    push ax                     ; and DI are the caller's: api_nb keeps them)
+    mov dx, [es:di]
+    mov cx, [es:di+4]
+    mov ax, [es:di+6]           ; a high word only where the volume is
+    xchg bl, bh                 ; FAT32 (dsk_farok, which keeps every
+    FCPX dsk_farok              ; register): the destination's on BH...
+    xchg bl, bh                 ; (FCPX: os88ovlchk reads source - 2.8)
+    jc .farno
+    mov [fcp_dcwd+2], ax
+    mov ax, [es:di+2]           ; ...and the source's on BL
+    FCPX dsk_farok
+.hi:
+    mov [fcp_cwh], ax           ; (a refused one is never read: not busy)
+.farno:
+    pop ax
+    jc .bad
+    and al, ~FCP_FARBIT & 0xFF  ; (a no-op on the 16-bit form's AL)
 %endif
     cmp al, 1                   ; a verb the SDK does not name is refused, not
     ja .bad                     ; guessed at: a caller that left AL alone must
@@ -2422,38 +2423,48 @@ fcp_chi:
 .r:
     ret
 %endif
+%ifdef OS88_FAT32
+fcp_gosrc:                      ; BX:[dsk_ch], dsk_goto's (SPEC.md 19.12.3),
+    mov ax, [fcp_cwh]           ; at each of the four: the record's folder and
+    mov [dsk_ch], ax            ; its high word are not adjacent (FCP_CBSZ's
+    mov bx, [fcp_cwd]           ; layout), the other three are dwords and
+    mov al, [fcp_drv]           ; share one load through BX (kern_mega size
+    jmp short fcp_god.go        ; pass 3, -15; the high word through AX before
+                                ; AL, as dsk_goto reads no AH: -2)
+fcp_gofs:
+    mov bx, fcp_fsclus
+    mov al, [fcp_drv]
+    jmp short fcp_god.ld
+fcp_godst:
+    mov bx, fcp_dcwd
+    jmp short fcp_god
+fcp_gofd:
+    mov bx, fcp_fdclus
+fcp_god:
+    mov al, [fcp_ddrv]
+.ld:
+    push word [bx+2]
+    pop word [dsk_ch]
+    mov bx, [bx]
+.go:
+%else
 fcp_gosrc:
     mov bx, [fcp_cwd]
-%ifdef OS88_FAT32
-    push word [fcp_cwh]         ; BX:[dsk_ch], dsk_goto's (SPEC.md 19.12.3),
-    pop word [dsk_ch]           ; at each of the four
-%endif
     jmp short fcp_gos
 fcp_gofs:
     mov bx, FCV(fcp_fsclus)
-%ifdef OS88_FAT32
-    push word [fcp_fsclus+2]
-    pop word [dsk_ch]
-%endif
 fcp_gos:
     mov al, [fcp_drv]
     jmp short fcp_god.go        ; the shared tail, on both builds
 fcp_godst:
     mov bx, FCV(fcp_dcwd)
-%ifdef OS88_FAT32
-    push word [fcp_dcwd+2]
-    pop word [dsk_ch]
-%endif
     jmp short fcp_god
 fcp_gofd:
     mov bx, FCV(fcp_fdclus)
-%ifdef OS88_FAT32
-    push word [fcp_fdclus+2]
-    pop word [dsk_ch]
-%endif
 fcp_god:
     mov al, [fcp_ddrv]
 .go:
+%endif
 %ifdef FCP_MOD
     FCPX dsk_goto               ; the image's one hop out, for all four
     ret

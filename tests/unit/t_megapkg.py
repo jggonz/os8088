@@ -574,7 +574,16 @@ def disks(megapkgs):
             if img in SYSTEM_DISKS and folder != ("" if nm == "INSTALL.O88" else "SYSTEM/"):
                 continue
             found.add(nm)
-            eq(contents(v, clus)[:size], want[nm][0],
+            arm = want[nm][0]
+            if nm == "INSTALL.O88" and img.startswith("megasetup"):
+                # the Setup disks carry the arm's SETUP EDITION (SPEC.md
+                # 117.11.6): the same source with -DIN_SETUP_ED, beside it
+                s = os.path.join(ROOT, BUILD, "megak", "apps", "setupinst",
+                                 "install.o88")
+                if not os.path.isfile(s) or os.path.getmtime(path) < os.path.getmtime(s):
+                    continue            # stale: `make mega` decides
+                arm = read_bytes(s)
+            eq(contents(v, clus)[:size], arm,
                "megapkg: %s: %s%s differs from the kern_mega arm" % (img, folder, nm),
                why="MEGASUB selects the built kern_mega package for this disk")
         for nm in (own or want):

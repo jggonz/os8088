@@ -121,10 +121,13 @@ X kernel/loader.inc ld_base              # a package REGION: born pinned, and th
                                          # tests/unit/t_movable.py ratchets. Until
                                          # then [ld_base] pins it, bucket C, for
                                          # the load
-S kernel/wm.inc @wm_su_take              # a window's raise cache, MEM_P_WSAVE +
+S kernel/wm.inc wm_su_cseg              # a window's raise cache, MEM_P_WSAVE +
                                          # the window (wm_su_slot computes the tag,
                                          # so the scan cannot read it): shed by
-                                         # design, NO-PINNING-PLAN 6.2
+                                         # design, NO-PINNING-PLAN 6.2. The walk
+                                         # writes its bands through wm_su_cseg and
+                                         # publishes it to the slot's wm_su_segs
+                                         # word last (SPEC.md 11.96.19)
 N kernel/filecp.inc MEM_K_COPY           # Cut/Copy/Paste's page-safe copy buffer.
                                          # The transfer is pinned by mem_in_xfer
                                          # anyway; what is NOT bucket C is that it

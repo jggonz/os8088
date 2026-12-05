@@ -1,6 +1,6 @@
 {
  "DRV_VER": {
-  "fingerprint": "403ecb12e8d6f96823f874446955290c6508dc767954bd3ed8a32d7dd04ef1b7",
+  "fingerprint": "2076409ae955f0b51f1b479a7de03a38336e0c7f02002793e29c43224333f22d",
   "version": 14
  },
  "HD_ABI_VER": {
@@ -8,7 +8,7 @@
   "version": 9
  },
  "PKG_FMT": {
-  "fingerprint": "7d7cec17c3a6b5abbf43f00bd8a87ec8e2f55f706ccda10b6a09b20b9869deb9",
+  "fingerprint": "810d5932bc25c85c6f68f0685e5b83cc729e8704b7aa4569ce0ef4fcc27321c4",
   "version": 13
  },
  "VX_ABI_VER": {
@@ -2808,6 +2808,20 @@
    "to": 14
   },
   {
+   "fingerprint": "ef2d15439a9f3619de4c53755c51c3562572a74a21c5cc89a0784695370f99e7",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "OSAPI_FULLSCREEN AL=2 (FS_FPG): enter and lend the file widget the bar's cell (SPEC.md 12.8.11); older kernels read it as AL=1",
+   "to": 13
+  },
+  {
+   "fingerprint": "3cfcbf5046ec80f73d8e4ff927abb1da95db52c13fb20da8b209a7f535e070e4",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "OSAPI_FULLSCREEN AL=2 (FS_FPG): enter and lend the file widget the bar's cell (SPEC.md 12.8.11); older kernels read it as AL=1",
+   "to": 14
+  },
+  {
    "fingerprint": "83c93b8ebef554c26c51a1b1cc0610db869e236bfa98ab28273136218188f63d",
    "from": 6,
    "guard": "VX_ABI_VER",
@@ -2841,6 +2855,20 @@
    "guard": "VX_ABI_VER",
    "reason": "vxabi.inc: VXB_ORG appended at offset 60 (the current display's origin, for the arrow's cell on a packed display 1, SPEC.md 120.22) - additive, VX_ABI_VER stays 6",
    "to": 6
+  },
+  {
+   "fingerprint": "810d5932bc25c85c6f68f0685e5b83cc729e8704b7aa4569ce0ef4fcc27321c4",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "merge elendilon into the VESA/MCGA branch: additive SDK changes from both sides",
+   "to": 13
+  },
+  {
+   "fingerprint": "2076409ae955f0b51f1b479a7de03a38336e0c7f02002793e29c43224333f22d",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "merge elendilon into the VESA/MCGA branch: additive SDK changes from both sides",
+   "to": 14
   }
  ]
 }

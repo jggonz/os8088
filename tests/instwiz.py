@@ -47,19 +47,22 @@ LOGN, LOGC = const("IN_LOGN"), const("IN_LOGC")
 BACK, NEXT, CANCEL = 0, 1, 2
 
 
-def symmap(shipped=False):
+def symmap(shipped=False, setup=False):
     """The package's symbols, off the map its build rule writes. `shipped`:
     the kern_big build's map whatever the kernel - for a row that runs the
     INSTALL.O88 off a SHIPPED disk (tests/httpinstall.py serves
-    os8088-360.img over HTTP), not mega.img's own."""
+    os8088-360.img over HTTP), not mega.img's own. `setup`: the SETUP
+    EDITION's (SPEC.md 117.11.6), the INSTALL.O88 the Setup disks carry -
+    a row that boots one rebinds SYM to it after the import."""
     out = {}
     # kern_mega ships its OWN INSTALL.O88 (the Makefile's MEGAINST, SPEC.md
     # 117.10.2), whose map is beside it in megak/apps/
-    path = os88build.at("build/install.map")
+    leaf = ("setupinst", "install.map") if setup else ("install.map",)
+    path = os88build.at(os.path.join("build", *leaf))
     if os.environ.get("OS88_MEGA") and not shipped:
         path = os.path.join(os.environ.get("OS88_MEGA_BUILD")
-                            or os.path.dirname(path),
-                            "megak", "apps", "install.map")
+                            or os.path.dirname(os88build.at("build/install.map")),
+                            "megak", "apps", *leaf)
     for line in open(path):
         p = line.split()
         if len(p) == 3 and re.match(r"^[0-9A-F]+$", p[0]):
