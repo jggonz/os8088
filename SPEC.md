@@ -244776,6 +244776,14 @@ register `VXV_PM` proved (§120.20: Cirrus Logic GD542x/543x) is banked the
 same way, through its own register; every other card's goes through `4F05h`,
 reflected - a CPU reset each on a 286.
 
+**All of that is kern_mega's ARM** (§120.20's `-DPKG_MEGA` image, the one
+every kern_mega disk carries): since size pass vsp1 the SHIPPED image
+assembles none of it (§20.18) - no `VXV_PM`, no data twin or `vx_dsel` (DS
+is CS: real mode only), no `dispi` port, no protected-mode test in
+`vx_int10` - and answers `VXV_PM` as an image that predates the verb does,
+so a kern_mega handed the shipped image keeps its VGA. kern_big and kern_emu
+never send the verb and run the same bodies as before, 101 bytes shorter.
+
 In real mode every `int 10h` the image makes - and in protected mode on a
 card that is not `dispi` - keeps BP across the call: kern_mega's reflection
 of `4F05h` was measured handing BP back changed (916Dh), and every body

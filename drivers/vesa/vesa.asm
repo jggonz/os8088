@@ -146,6 +146,19 @@ CUR_GW      equ 8               ; the arrow's cell (kernel/mouse.inc's)
 CUR_GH      equ 12
 CUR_TABSZ   equ 12
 
+; VXOURS sreg, reg - load a segment register with OUR data segment: the
+;   selector vx_prim banked, on kern_mega's arm; CS itself, through the
+;   scratch register, on the shipped image, which runs in real mode only (size
+;   pass vsp1: a byte shorter than the load and no slower on any CPU)
+%macro VXOURS 2
+%ifdef PKG_MEGA
+    mov %1, [cs:vx_dsel]
+%else
+    mov %2, cs
+    mov %1, %2
+%endif
+%endmacro
+
 ; =============================================================================
 ; vx_entry - the dispatcher's landing site
 ; in:  AL = a DRVV_* or VXV_*; DS = CS = ours, ES = KERNEL_SEG
@@ -160,8 +173,10 @@ vx_entry:
     je vx_pick
     cmp al, VXV_NEXT
     je vx_next_x
-    cmp al, VXV_PM
-    je vx_pm
+%ifdef PKG_MEGA
+    cmp al, VXV_PM              ; (kern_mega's arm alone: the shipped image
+    je vx_pm                    ; refuses the verb, and a kern_mega beside it
+%endif                          ; keeps the VGA - SPEC.md 20.18, size pass vsp1)
     cmp al, VXV_INFO
     je vx_info
     cmp al, VXV_DAC16
@@ -498,7 +513,13 @@ vx_init:
 ;         in the window units 4F05h takes; every other card's window goes through
 ;         4F05h, reflected - a CPU reset each on a 286
 ; out: CF = 0
+; kern_mega's arm ALONE (size pass vsp1, SPEC.md 20.18): the shipped image
+; never ships on a kern_mega disk, refuses the verb, and so draws nothing in
+; protected mode - which is what a kern_mega beside it already does with an
+; image that predates the verb. With it go the selector twin in vx_prim, the
+; dispi port in vx_setwin, vx_int10's protected-mode test and vx_dsel
 ; -----------------------------------------------------------------------------
+%ifdef PKG_MEGA
 vx_pm:
     or dx, dx
     jz .ok                      ; the question: yes
@@ -520,14 +541,14 @@ vx_pm:
 .nod:
     pop dx
     pop ax
-%ifdef PKG_MEGA
     cmp byte [vx_moded], 0      ; the direct register is proved IN A VBE MODE
     je .ok                      ; of ours (120.20): at the arming of a boot
     call vx_bkchk               ; one is up (vxp_setmode ran in real mode), at
-%endif                          ; a RUN-TIME attach the display is still VGA
+                                ; a RUN-TIME attach the display is still VGA
 .ok:                            ; 12h and no check may touch the chip
     clc
     ret
+%endif
 
 ; vx_geom - vid_tab row VID_VESA (SPEC.md 39.2's nine words) and the kernel's
 ;           vx_bpp, from the chosen record (after INIT banked the kernel)
@@ -815,12 +836,16 @@ vx_prim:
     lds bx, [bp+2]              ; DS:BX = the selector: the far return
     mov al, [bx]
     mov bx, cs                  ; DS = ours from here: CS in real mode (an
+%ifdef PKG_MEGA
     test bl, 4                  ; image's base is 512-aligned, so bit 2 of
     jz .rm                      ; its segment is clear), and on kern_mega in
     add bx, 8                   ; protected mode CS's DATA twin, the LDT entry
 .rm:                            ; after the code alias (KERN-MEGA-PLAN 14.115)
+%endif
     mov ds, bx
+%ifdef PKG_MEGA
     mov [vx_dsel], ds           ; ...banked for a body whose DS is elsewhere
+%endif
     inc word [bp+2]             ; a VX_CONT hook goes on past the byte...
     test al, VX_CONT
     jnz .on
@@ -892,10 +917,12 @@ vx_setwin:
     push bx
     push dx
     push ds
-    mov ds, [cs:vx_dsel]        ; (DS may be VRAM: CS is read-only on kern_mega)
+    VXOURS ds, ax               ; (DS may be VRAM: CS is read-only on kern_mega)
     mov [vx_win], dx
+%ifdef PKG_MEGA
     cmp byte [vx_dispi], 0
     jne .port
+%endif
     mov ax, VBE_WIN
     xor bx, bx                  ; BH = 0 set, BL = 0 window A
     call vx_int10
@@ -912,11 +939,10 @@ vx_setwin:
     pop ax
 .out:
     ret
-.port:                          ; kern_mega on a dispi VBE (vx_pm): the bank
 %ifdef PKG_MEGA
+.port:                          ; kern_mega on a dispi VBE (vx_pm): the bank
     cmp byte [vx_dispi], 1
     jne .gdc
-%endif
     mov bx, dx                  ; register itself, no reflection
     mov dx, VX_DISPI_IX
     mov ax, VX_DISPI_BANK
@@ -925,7 +951,6 @@ vx_setwin:
     mov ax, bx
     out dx, ax
     jmp short .done
-%ifdef PKG_MEGA
 .gdc:                           ; a chip whose register vx_bkchk proved
     call word [vx_bkw]          ; (120.20): its writer; clobbers AX, BX, DX
     jmp short .done
@@ -1407,8 +1432,10 @@ vx_int10:
                                 ; F2: 800x600x16, a wallpaper row black)
     cmp byte [cs:vx_onstk], 0
     jne .direct                 ; a hook inside a hop: the stack it has
+%ifdef PKG_MEGA
     cmp word [cs:vx_wsel], VX_WSEG
     jne .direct                 ; kern_mega, protected: reflected
+%endif
     pushf
     pop word [vx_ofl]           ; the caller's IF, for the call and after it
     cli
@@ -2283,7 +2310,7 @@ vx_cursave:
     push ds
     mov ax, es
     mov ds, ax                  ; DS:SI = VRAM
-    mov es, [cs:vx_dsel]
+    VXOURS es, ax
     mov di, [es:vx_buf]         ; ES:DI = our buffer
     mov cx, [es:vx_cw]
     cmp byte [cs:vx_bpp], 8
@@ -2893,7 +2920,7 @@ vxp_scroll:
     push ds
     mov ax, es
     mov ds, ax                  ; DS:SI = VRAM
-    mov es, [cs:vx_dsel]
+    VXOURS es, ax
     mov di, vx_rowbuf           ; ES:DI = the bounce
     mov cx, [cs:vx_w]
     cmp byte [cs:vx_bpp], 8
@@ -3148,9 +3175,9 @@ vx_wsel     dw VX_WSEG          ; window A as the CPU loads it: A000h, or the
                                 ; selector kern_mega hands VXV_PM
 vx_split    db 0                ; 1: a split-window card (120.11.1): every
                                 ; switch sets window A, then window B
+%ifdef PKG_MEGA
 vx_dispi    db 0                ; 1: banked through the dispi port (vx_pm); 2: a
                                 ; Cirrus's GR09 (vx_bkchk, 120.20); 0: 4F05h
-%ifdef PKG_MEGA
 vx_chip     db 0                ; the chip vx_ident named at attach: 1 Cirrus,
                                 ; 2 Trident, 3 S3, 4 Tseng ET4000/W32, 5 Mach64
 vx_bsh      db 0                ; the Cirrus's GR09 shift for a window (signed)
@@ -3569,9 +3596,11 @@ vx_stkend:
 vx_oss      dw 0                ; vx_int10's banked SS:SP and FLAGS
 vx_osp      dw 0
 vx_ofl      dw 0
+%ifdef PKG_MEGA
 vx_dsel     dw 0                ; OUR data segment, banked by vx_prim on every
                                 ; entry: a body whose DS is the window or the
                                 ; kernel stores through it, never through CS
+%endif
 vx_kseg     dw 0                ; the kernel's segment, from VXV_INIT
 ; the kernel's pointers, in VXB_* order from VXB_TABROW (vx_init copies them)
 vx_p_tabrow dw 0
