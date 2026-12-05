@@ -222,7 +222,8 @@ def main():
         assert m.read(0x449, 1)[0] == 0x11, "the desktop mode was not restored (%d)" % m.read(0x449, 1)[0]
         path = os.path.join(os88qemu.RUNDIR, "after.ppm")
         m.hmp('screendump "%s"' % path)
-        w, h, _ = V.read_ppm(path)
+        w, h, px = V.read_ppm(path)
+        M.write_png_rgb(os.path.join(OUT, "mcga-desktop.png"), w, h, bytes(px))
         assert (w, h) == (640, 480), ("the desktop is not 640x480", w, h)
         print("excitebike_mcga: PASS")
     finally:
