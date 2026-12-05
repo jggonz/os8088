@@ -7545,6 +7545,23 @@ SOAK = [
         "vesa's reason",
         needs=("qemu", "nasm"), serial=True, timeout=300,
         wants=("build/os8088.img", "build/apps.img", "build/vesa.img")),
+    Row("vesaext2", "soak", py("tests/vesaext2.py"), 35.0,
+        "VESA as the OTHER display of a Hercules primary (SPEC.md 120.22): "
+        "on vesaext's fixture (a Hercules bit poked into [vid_avail]; QEMU "
+        "has no Hercules, so the PACKED display - display 1 - is what the "
+        "glass shows) the Display page extends Right and then Set Primary "
+        "makes the Hercules the primary - [vid_kind] the Hercules, display 1 "
+        "VID_VESA at (720, MBAR_H), [vid_w] 1744 (vid_disp_other's arm); the "
+        "arrow walked onto display 1 is drawn only inside its cell at the "
+        "LOCAL position at three places (vx_curcell's origin), the seam is "
+        "crossed both ways leaving the packed glass the arrow-free picture "
+        "to the pixel, the Hercules' live row table under the mouse ISR's "
+        "stack is unchanged after the walk; Below puts display 1 at (0, 348) "
+        "with the arrow local again; Set Primary swaps to the VESA primary "
+        "and back; Single. Red: the origin subtraction out of vx_curcell; "
+        "vid_disp_other's VESA arm out. QEMU by name, vesa's reason",
+        needs=("qemu", "nasm"), serial=True, timeout=300,
+        wants=("build/os8088.img", "build/apps.img", "build/vesa.img")),
     Row("vesashut", "soak", py("tests/vesashut.py"), 40.0,
         "Shut Down on a VESA desktop draws its turn-off screen (SPEC.md "
         "120.4, 12.3.2): drv_shutdown_x detaches VESA.DRV first, so the "
@@ -7556,6 +7573,25 @@ SOAK = [
         "reason",
         needs=("qemu", "nasm"),
         wants=("build/os8088.img", "build/apps.img", "build/vesa.img")),
+    Row("videodepth", "soak", py("tests/videodepth.py"), 80.0,
+        "The Video player at real colour depth on a VESA desktop (SPEC.md "
+        "120.23): a 256-colour Mode X clip opens on build/vesavid.img "
+        "(1024x768x16, an AUTOSTRT link to V.V88 on B:) and its Preview "
+        "is the palette INDEXES put up through the player's RGB565 table "
+        "with OSAPI_GFX_BLITD: [vp_pdeep] 1, the table the palette's "
+        "quantisation entry for entry, the picture on the glass a canvas of "
+        "the clip pixel for pixel in 256 colours, the Disk window opened over "
+        "it and dragged about neither painted over nor leaving the picture "
+        "wrong, the whole picture back when it goes, and F/Space/Esc round "
+        "the full-screen play. Leg `8` (800x600x8): [vp_pdeep] 0, the one-bit "
+        "dither as before. Leg `vga`: the same on the plain VGA. Leg `v4`: a "
+        "VGA4 clip's Play from the VESA desktop is the full screen, not the "
+        "in-window decode that wrote planes across the glass (vp_canwin's "
+        "VID_VESA refusal). Red: vp_canwin without it, vp_deepq answering "
+        "no, the table's words byte-swapped. QEMU by name, vesa's reason",
+        needs=("qemu", "nasm"), serial=True, timeout=400,
+        wants=("build/os8088.img", "build/vesavid.img", "build/vesavid8.img",
+               "build/vgavid.img", "build/video.o88")),
     Row("vesablitd", "soak", py("tests/vesablitd.py"), 90.0,
         "A package at the display's depth (SPEC.md 120.7, 106.27): "
         "build/vesablitd.img is vesa.img plus an AUTOSTRT link to CITY.PCX "
@@ -7569,6 +7605,24 @@ SOAK = [
         needs=("qemu", "nasm"), serial=True, timeout=400,
         wants=("build/os8088.img", "build/apps.img", "build/vesablitd.img",
                "build/vxpics.img", "build/pixel.o88")),
+    Row("walldepth", "soak", py("tests/walldepth.py"), 110.0,
+        "The wallpaper at real depth (SPEC.md 120.25): a .WAL whose flags "
+        "bit 0 carries its own sixteen RGB565 colours (a Bricks recoloured "
+        "by tools/os88wall.py --palette) is the active wallpaper of three "
+        "boots - build/walldepth.img (VESA 1024x768x16: every ground pixel "
+        "is the tile in THAT palette, none an EGA colour; a Disk window "
+        "opened, dragged twice and closed leaves the tile beside it and the "
+        "ground IDENTICAL to before - which is what found the driver's "
+        "16bpp XOR destroying any word that is not one of the sixteen), "
+        "build/walldepth0.img (the same Bricks with no palette: the EGA "
+        "sixteen, untouched) and build/walldepthv.img (the palette file on "
+        "a VGA: the planar renderer never reads it). Red on "
+        "WALLDEPTH_RED=1 (the model one palette index off) and with the "
+        "driver's .xor16 fix reverted. QEMU by name, vesa's reason",
+        needs=("qemu", "nasm"), serial=True, timeout=500,
+        wants=("build/os8088.img", "build/apps.img", "build/walldepth.img",
+               "build/walldepth0.img", "build/walldepthv.img",
+               "build/walldepthv0.img", "build/walldepth8.img")),
     Row("vesamodel", "soak", py("tests/vesamodel.py"), 3.0,
         "SPEC.md 120.11: VESA.DRV's own code AS IT SHIPS under unicorn against "
         "a MODEL of a VBE card no emulator here presents. The mode filter "
@@ -7600,6 +7654,34 @@ SOAK = [
         "chromatic pixel. QEMU by name, vesa's reason",
         needs=("qemu", "nasm"), serial=True, timeout=300,
         wants=("build/os8088.img", "build/apps.img", "build/vesablitp.img")),
+    Row("vesafaces", "soak", py("tests/vesafaces.py"), 140.0,
+        "Four packages' COLOUR faces on the packed display (SPEC.md "
+        "120.27.1): build/vesafaces-<pkg>.img for isoTron, MIDIRack, WireChat "
+        "and RealDMG (with GBDEMO.GB, loaded through Machine > Load Game), "
+        "each probing OSAPI_GFX_BLITP, which a packed display refused until "
+        "VX_BLITP. Asserts reference-pixel counts: 5,000+ EGA magenta/blue in "
+        "isoTron's window, 300+ dark-grey icon pixels on MIDIRack's "
+        "transport buttons, 10+ grey pixels in WireChat's status LED, 500+ "
+        "grey pixels in RealDMG's frame. Broken on purpose: gfx_blitp's "
+        "`jb .no` made `jne .no` reads 0, 113, 0 and 0 and the row FAILS "
+        "(measured). QEMU by name, vesa's reason",
+        needs=("qemu", "nasm"), serial=True, timeout=600,
+        wants=("build/os8088.img", "build/apps.img",
+               "build/vesafaces-isotron.img", "build/vesafaces-midirack.img",
+               "build/vesafaces-wirechat.img", "build/vesafaces-realdmg.img")),
+    Row("realdmgdepth", "soak", py("tests/realdmgdepth.py"), 120.0,
+        "RealDMG's four shades as the Game Boy's green ramp on a 16bpp "
+        "desktop (SPEC.md 120.27.2): build/vesafaces-realdmg.img, GBDEMO.GB "
+        "loaded through Machine > Load Game. Asserts the page and the demo's "
+        "three-block shade strip, by position, are exactly rw_dtab's four "
+        "RGB565 words as the card renders them, and the 160x144 frame holds "
+        "no EGA-grey pixel. Broken on purpose: rw_dtab's last two words "
+        "swapped fails the strip at shades 2 and 3 (measured); the depth "
+        "arm's `jne .c0` made unconditional draws the four planes' greys and "
+        "fails with no ramp pixel (the second not run). QEMU by name, vesa's reason",
+        needs=("qemu", "nasm"), serial=True, timeout=500,
+        wants=("build/os8088.img", "build/apps.img",
+               "build/vesafaces-realdmg.img")),
     Row("vesaclip", "soak", py("tests/vesaclip.py"), 30.0,
         "OSAPI_GFX_BLITD under a covering window (SPEC.md 120.7, 120.11.3): "
         "build/vesaclip.img is vesa.img plus tests/vesaclip/vesaclip.asm, a "
@@ -25230,6 +25312,19 @@ SOAK = [
         needs=("marty",), serial=True,
         wants=("build/zip/zip100.img", "build/zip/zip100b.img", "build/zip/zip250.img",
                "build/zip/zip100super.img")),
+    Row("vesa360", "soak", py("tests/vesa360.py"), 50.0,
+        "The 360KB system disk carries no VESA.DRV (SPEC.md 24.3.1.6, the "
+        "owner's decision of 2026-12-05) and says so honestly. Boots "
+        "build/os8088-360.img on QEMU -vga std (a VBE card IS present): the "
+        "FAT lists no VESA.DRV, the desktop is the VGA, VID_A_VESA dark; the "
+        "Drivers page's VESA row reads 'Not on the system disk' and two ticks "
+        "load nothing, light nothing and leave the heap's claim count as it "
+        "was. A second boot puts a SYSTEM.CFG wanting VESA.DRV (a 1.44MB "
+        "install's, DW bit 9) on that disk: VGA desktop, DRVE_NOENT in the "
+        "row. `--break` puts VESA.DRV back on a scratch copy and the row goes "
+        "red. QEMU by name, vesa's reason",
+        needs=("qemu", "nasm"), serial=True, timeout=240,
+        wants=("build/os8088-360.img", "build/vesa.drv")),
 ]
 
 

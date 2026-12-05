@@ -12,7 +12,7 @@
   "version": 13
  },
  "VX_ABI_VER": {
-  "fingerprint": "fc860602f8ab4501d0ee72858d94a96a0c1dcae5cdcaccc0af2a2238bc716698",
+  "fingerprint": "508f16577349473e2a3c9daba32ecee430b4413e23bed76753db9515c4f17b04",
   "version": 6
  },
  "XM_ABI_VER": {
@@ -2833,6 +2833,13 @@
    "from": 6,
    "guard": "VX_ABI_VER",
    "reason": "merge vc/drv: additive SDK changes from both sides",
+   "to": 6
+  },
+  {
+   "fingerprint": "508f16577349473e2a3c9daba32ecee430b4413e23bed76753db9515c4f17b04",
+   "from": 6,
+   "guard": "VX_ABI_VER",
+   "reason": "vxabi.inc: VXB_ORG appended at offset 60 (the current display's origin, for the arrow's cell on a packed display 1, SPEC.md 120.22) - additive, VX_ABI_VER stays 6",
    "to": 6
   }
  ]

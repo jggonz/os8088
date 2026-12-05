@@ -1616,12 +1616,27 @@ vxp_fill:
     jmp short .next
 .xor16:                         ; a word's index is found in the table, XORed
     mov dx, [es:di]             ; and looked up again (SPEC.md 120.1)
+    push dx
     call vx_rgb2ix              ; DL = the index of the word in DX
+    pop si                      ; SI = the word
+    jc .unk
     xor dl, [vx_ink+1]
     push ax
     mov al, dl
     call vx_px
     pop ax
+    loop .xor16
+    jmp short .next
+.unk:                           ; NOT one of the sixteen (a wallpaper's own
+    not si                      ; colour, SPEC.md 120.25): its complement, so
+    mov dx, si                  ; that XOR twice is the word again - unless
+    call vx_rgb2ix              ; that is one of the sixteen (the pixel would
+    jnc .ks                     ; come back as an index): then it is left alone
+    mov [es:di], si
+.ks:
+    inc di
+    inc di
+    VXW
     loop .xor16
 .next:
     inc bx
@@ -1632,7 +1647,7 @@ vxp_fill:
     ret
 
 ; vx_rgb2ix - DX = an RGB word -> DL = the desktop index that packs to it
-;             (0 when none does)
+;             (CF = 1 and 0 when none does)
 vx_rgb2ix:
     push bx
     push cx
@@ -1645,10 +1660,11 @@ vx_rgb2ix:
     inc bx
     loop .n
     xor dl, dl
+    stc                         ; CF = 1: none does (and DL = 0)
     jmp short .o
 .hit:
     mov dl, 16
-    sub dl, cl
+    sub dl, cl                  ; (CF = 0)
 .o:
     pop cx
     pop bx
@@ -2110,6 +2126,12 @@ vx_curcell:
     mov si, [cs:vx_p_curhot]
     sub ax, [si]
     sub bx, [si+2]
+    mov si, [cs:vx_p_org]       ; cur_drawn is VIRTUAL: the packed display is
+    sub ax, [si]                ; display 1 of a Hercules primary at (720,
+    sub bx, [si+2]              ; MBAR_H) or (0, 348) - SPEC.md 120.22 - and
+                                ; (0, 0) everywhere else. The ISR made this
+                                ; display current, so [vid_ox] is its origin
+                                ; (the kernel's cur_geom subtracts the same)
     mov si, [cs:vx_p_curtab]
     mov si, [si]                ; -> the white table (the black one 12 past)
     pop ds
@@ -3431,6 +3453,8 @@ vx_p_cfgve  dw 0
 vx_p_kret   dw 0                ; a kernel `ret`: where a tail hook goes back
 vx_p_null   dw 0                ; ...and the kernel's draw-nothing entry
 vx_p_fontlim dw 0               ; font_last, font_span: the LIVE glyph bounds
+vx_p_org    dw 0                ; vid_ox, vid_oy: the current display's
+                                ; origin (SPEC.md 120.22)
 %if $ - vx_p_tabrow != VXB_SIZE - 2
   %error "the pointer bank has drifted from vxabi.inc's VXB_* layout"
 %endif

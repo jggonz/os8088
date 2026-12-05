@@ -1729,13 +1729,16 @@ gfx_ls_box:
     pop ax
     ret
 
+
+
+%ifndef VID_EXT
 ; gfx_blit4's EMPTY-BLOCK exit (below): its `jz`s reach this backward in two
 ; bytes, where .out, 700 bytes down, needs the five-byte jump-over form - and
 ; a jump-over is 16 clocks on the path that does NOT jump, which is every
 ; non-empty blit. The empty block pays a jmp more instead
 vga_b4out:
     jmp gfx_blit4.out
-
+%endif
 
 ; -----------------------------------------------------------------------------
 ; SPEC.md 5.6's LINE FAMILY WAS HERE, and SPEC.md 5.12.7 took it out.
@@ -1855,8 +1858,13 @@ vga_b4out:
 ; -----------------------------------------------------------------------------
 gfx_blitd:
 %ifdef VID_EXT
+    cmp byte [vid_ndisp], 1     ; TWO DISPLAYS (SPEC.md 120.22): the packed one
+    ja .two                     ; may be display 1, and [vid_planes] is the
+                                ; display drawn LAST - asked at .go instead,
+                                ; of the display the block is on
     cmp byte [vid_planes], 4    ; a packed display (vidext.inc's VIDEXT)
     jbe .no
+.two:
     call cur_unlazy             ; off the clip list (SPEC.md 11.3): 7.1.4
     or cx, cx
     jz .go                      ; the palette form has no rectangle
@@ -1881,12 +1889,30 @@ gfx_blitd:
     pop ax
     jnc .done                   ; walked (CF = 1: nested in an outer hook, not)
 .go:
-    VXGO VX_BLITD               ; the driver's whole, back to our caller
+    cmp byte [vid_ndisp], 1     ; one display: packed, asked at the top - the
+    jbe .gtest                  ; driver's (the one emission of the selector)
+    jcxz .gpal                  ; --- two displays (SPEC.md 120.22) ---------
+    call gfx_disp_enter         ; the block's anchor: its display current and
+    call .gtest                 ; AX/BX that display's own - a whole shape,
+    jmp gfx_dleave              ; gfx_blit4's hook; the leave keeps CF
+.gpal:                          ; the palette form has no anchor: the DAC is
+    push ax                     ; the packed display's, which is display 1
+    mov al, [vid_ctx + VID_CTX_SZ + VID_CTX_KIND]   ; when it is the VESA one
+    sub al, VID_VESA            ; (a Hercules primary's) and display 0
+    cmp al, 1                   ; otherwise: CF = 1 exactly when AL was VESA
+    sbb al, al
+    neg al                      ; AL = 1 or 0
+    call vid_ctx_act
+    pop ax
+.gtest:
+    cmp byte [vid_planes], 4    ; that display packed? (the Hercules is not)
+    jbe .no
+    VXCALL VX_BLITD             ; the driver's, and back here with its CF
 .done:
     ret
-    db 0                        ; PARITY, never executed: the walk is an odd
-                                ; number of bytes and every hot routine after
-                                ; it keeps its entry parity (t_hotpar.py)
+    db 0                        ; PARITY, never executed: every hot routine
+                                ; after this keeps its entry parity
+                                ; (t_hotpar.py)
 %endif
 .no:                            ; ...and THE refusal (CF = 1, nothing else
     stc                         ; touched) for the slots a build has no body
@@ -1894,6 +1920,17 @@ gfx_blitd:
                                 ; and gfx_spans on kern_small name it rather
                                 ; than carry a `stc / ret` each (kernel size
                                 ; pass 21: -4 on kern_small)
+
+%ifdef VID_EXT
+; gfx_blit4's EMPTY-BLOCK exit (below): its `jz`s reach this backward in two
+; bytes, where .out, 700 bytes down, needs the five-byte jump-over form - and
+; a jump-over is 16 clocks on the path that does NOT jump, which is every
+; non-empty blit. The empty block pays a jmp more instead. RIGHT ABOVE the
+; entry on a kernel with gfx_blitd's body, since SPEC.md 120.22 grew it past
+; a rel8 of the old place (kept there on kern_small, byte for byte)
+vga_b4out:
+    jmp gfx_blit4.out
+%endif
 
 gfx_blit4:
     KFZ 25                      ; a packed-4bpp block (SPEC.md 5.4)
@@ -7141,7 +7178,9 @@ gfx_bppiece:
 gfx_bdpiece:
     mov si, ax
     sub si, [gfx_cl_x1]
-    cmp byte [vid_planes], 8
+    cmp byte [vx_bpp], 8        ; the DRIVER's depth, not [vid_planes]: on two
+                                ; displays that is the one drawn last, which
+                                ; may be a Hercules primary's (SPEC.md 120.22)
     je .b8
     add si, si
 .b8:

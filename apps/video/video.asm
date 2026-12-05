@@ -3486,6 +3486,11 @@ vp_mkpic:
     call vp_cmono                   ; colours the same way (98.4.6)
     jmp short .v8p
 .v8:
+    cmp byte [vp_pdeep], 0          ; ...or, on a 16bpp VESA desktop, the
+    je .v8m                         ; indexes as they are (120.23)
+    call vp_v8deep                  ; (AX = its rows)
+    jmp .rows
+.v8m:
     call vp_v8mono
 .v8p:
     mov ax, [vp_pwb]
@@ -3602,6 +3607,8 @@ vp_sesspic:
 vp_psize:
     push cx
     push dx
+    call vp_deepq                   ; (the picture at depth, 120.23: it sets
+                                    ; [vp_pdeep] and spends AX and CX)
     cmp byte [vp_pixfmt], PF_VGA4   ; packed nibbles at the scale
     jne .n4
     call vp_v4dims                  ; AX = bytes a row, CX = rows
@@ -3610,7 +3617,15 @@ vp_psize:
     mov ax, [vp_pwb]
     mov cx, [vp_ph]
     cmp byte [vp_pixfmt], PF_VGA8   ; made whole, then halved in place (and
-    jae .sz                         ; CGA's colours: 98.4.6)
+    jb .nd                          ; CGA's colours: 98.4.6)
+    jne .sz
+    cmp byte [vp_pdeep], 0          ; 256 COLOURS AT DEPTH (120.23): a byte a
+    je .sz                          ; pixel, whole, in the poster's claim
+    shl ax, 1
+    shl ax, 1
+    shl ax, 1
+    jmp short .sz
+.nd:
     cmp word [vp_ps], 1
     je .sz
     inc ax
@@ -4835,13 +4850,8 @@ vp_v8mono:
 %else
     mov ax, [vp_kshd]               ; 4, byte x div 4 - so an output byte's
     mov bx, vp_mxseg                ; eight are two bytes of each plane
-    mov cx, 4
-.seg:
-    mov [bx], ax
-    add ax, VP_MXPL
-    inc bx
-    inc bx
-    loop .seg
+    mov cx, VP_MXPL
+    call vp_mpset
 %endif
     xor di, di
     xor dx, dx
@@ -4891,6 +4901,242 @@ vp_v8mono:
     loop .mbyte
     inc dx
     jmp short .mrow
+
+; -----------------------------------------------------------------------------
+; THE POSTER AT DEPTH (SPEC.md 120.23). A 256-colour file's Preview is its
+; luma dithered to ONE BIT (98.4.4) on every desktop, because the desktop is
+; sixteen colours; on a 16bpp VESA desktop the window can show what the file
+; has. The poster is then the canvas's palette INDEXES, a byte a pixel at the
+; video's own size, and every paint puts each row up through the palette's
+; RGB565 words with one OSAPI_GFX_BLITD, the window's clip walked by the
+; kernel (120.11.3). Where any of it does not hold the one-bit poster is made
+; exactly as before
+; -----------------------------------------------------------------------------
+%ifdef PKG_MEGA
+vp_deepq:                           ; THE ARM'S: the three routines are the cold
+    mov byte [vp_pdeep], 0          ; part's (apps/video/vcold.asm, 120.23.1);
+    mov byte [vp_cpv], VK_DEEPQ     ; a part that will not come is a poster
+    jmp vp_cpcall                   ; that stays the one-bit dither
+vp_v8deep:
+    mov byte [vp_cpv], VK_V8DEEP
+    jmp vp_cpcall
+vp_pdraw:
+    stc                             ; (a part that will not come: the box black)
+    mov byte [vp_cpv], VK_PDRAW
+    jmp vp_cpcall
+vp_wdisp:                           ; OSAPI_WM_DISPLAY (an int: the part asks
+    call OSAPI_WM_DISPLAY           ; through us)
+    ret
+%else
+; vp_deepq - sets [vp_pdeep], 1 when this VGA8 poster can be made at depth: the picture at its
+; own size, no stored desktop posters (98.1.3.11: their bytes are one-bit), and
+; the window's display a 16bpp VESA one (the palette is the file's: vp_rdpal
+; refuses an open without it). Spends AX, CX, DX; BX kept
+vp_deepq:
+    mov byte [vp_pdeep], 0
+    cmp byte [vp_pixfmt], PF_VGA8
+    jne .ret
+    cmp word [vp_ps], 1
+    jne .ret
+    cmp word [vp_thn], 0
+    jne .ret
+    push bx
+    mov bx, [vp_win]
+    call OSAPI_WM_DISPLAY           ; DL = the display's kind, DH = its depth
+    pop bx
+    cmp dl, VID_VESA
+    jne .ret
+    cmp dh, 16
+    jne .ret
+    mov byte [vp_pdeep], 1
+.ret:
+    ret
+
+; vp_mpset - four plane segments: BX = the table of four words, AX = the
+; first, CX = the step between them. Preserves all but AX and BX
+vp_mpset:
+    push dx
+    mov dx, 4
+.l:
+    mov [bx], ax
+    add ax, cx
+    inc bx
+    inc bx
+    dec dx
+    jnz .l
+    pop dx
+    ret
+
+; vp_v8deep - the VGA8 canvas in [vp_kshd] as bytes, dense: output row y is
+; canvas row y >> [vp_rs], [vp_pwb] x 8 pixels of it, into [vp_pseg]. LIN320's
+; rows are copied; Mode X's four planes are interleaved. Sets vp_pbw and vp_ppx
+; (the poster's bytes and pixels a row) and answers AX = [vp_ph]; the rest kept
+vp_v8deep:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push bp
+    push es
+    mov es, [vp_pseg]
+    xor di, di
+    cld
+    cmp byte [vp_layout], LAY_MODEX
+    jne .l
+%ifdef PKG_MEGA
+    push es                         ; (the planes' selectors, vp_plset)
+    mov es, [vp_kshd]
+    mov di, vp_mps
+    call vp_plset
+    pop es
+    xor di, di
+%else
+    mov ax, [vp_kshd]               ; the planes vp_mrowx reads
+    mov bx, vp_mps
+    mov cx, VP_MXPL
+    call vp_mpset
+%endif
+.l:
+    xor dx, dx                      ; DX = the output row
+.row:
+    cmp dx, [vp_ph]
+    jae .done
+    mov ax, dx
+    mov cl, [vp_rs]
+    shr ax, cl                      ; AX = the canvas row
+    mov bp, [vp_pwb]
+    shl bp, 1
+    shl bp, 1
+    shl bp, 1                       ; BP = the row's pixels
+    push dx
+    cmp byte [vp_layout], LAY_MODEX
+    je .mx
+    mov cx, 320
+    mul cx
+    mov si, ax
+    mov cx, bp
+    shr cx, 1
+    push ds
+    mov ds, [vp_kshd]
+    rep movsw
+    pop ds
+    jmp short .nx
+.mx:
+    mov cx, 80
+    mul cx
+    mov si, ax
+    push bp
+    push di
+    call vp_mrowx                   ; (the MCGA's interleave, the four planes
+    pop di                          ; of one row into a linear one)
+    pop bp
+    add di, bp
+.nx:
+    pop dx
+    inc dx
+    jmp .row
+.done:
+    mov ax, [vp_pwb]                ; the row's bytes and pixels: the same
+    mov cl, 3
+    shl ax, cl
+    mov [vp_pbw], ax
+    mov [vp_ppx], ax
+    pop es
+    pop bp
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    mov ax, [vp_ph]
+    ret
+
+; vp_pdraw - the poster at depth, [vp_qseg]:0 at [vp_qbw] bytes a row (vp_pposter
+; has them): AX = x, BX = y, CX = width, DX = rows. Each row through the 565 table
+; into vp_v4buf and up with one OSAPI_GFX_BLITD. CF=1 the display refused
+; (it is not at depth: the poster outlived a window dragged to another
+; display). Preserves all
+vp_pdraw:
+    push ax
+    push bx
+    push cx
+    push dx
+    mov [vp_v4ax], ax
+    mov [vp_v4by], bx
+    mov [vp_v4cw], cx
+    mov [vp_v4rl], dx
+    push ds                         ; THE WORDS: the palette's 256, 6-bit
+    pop es                          ; guns to RGB565
+    mov di, vp_d565
+    mov ds, [vp_p8seg]
+    xor si, si
+    mov bp, 256
+.t:
+    xor ah, ah                      ; (r & 3Eh) << 10 | g << 5 | b >> 1
+    lodsb
+    and al, 0x3E
+    mov cl, 10
+    shl ax, cl
+    mov dx, ax
+    lodsb
+    xor ah, ah
+    mov cl, 5
+    shl ax, cl
+    or dx, ax
+    lodsb
+    shr al, 1
+    or dl, al
+    mov ax, dx
+    stosw
+    dec bp
+    jnz .t
+    push es
+    pop ds                          ; (DS = ours again)
+    xor si, si                      ; the poster, [vp_qseg]:0
+.row:
+    cmp word [vp_v4rl], 0
+    je .ok
+    mov cx, [vp_v4cw]
+    mov di, vp_v4buf
+    push si                         ; (ES = ours, the table and the buffer)
+    push ds
+    mov ds, [vp_qseg]
+.px:
+    lodsb
+    mov bl, al
+    xor bh, bh
+    shl bx, 1
+    mov ax, [es:bx+vp_d565]
+    stosw
+    loop .px
+    pop ds
+    mov si, vp_v4buf                ; ES = ours: the source's segment
+    mov cx, [vp_v4cw]
+    mov bp, cx
+    shl bp, 1
+    mov ax, [vp_v4ax]
+    mov bx, [vp_v4by]
+    mov dx, 1
+    call OSAPI_GFX_BLITD
+    pop si
+    jc .no
+    inc word [vp_v4by]
+    dec word [vp_v4rl]
+    add si, [vp_qbw]
+    jmp .row
+.ok:
+    clc
+.no:
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+%endif
 
 ; vp_plshd - AX = the KB a planar keyframe decodes into: three planes'
 ; spacing and 64 KB past the last one's base, so a 16-bit write from any
@@ -15415,6 +15661,8 @@ vp_canwin:
     cmp ax, [vp_lpw]
     jne .no
     call vp_video                   ; AX, BX = the screen
+    cmp dl, VID_VESA                ; a PACKED desktop is not the framebuffer
+    je .no                          ; the decoder writes (120.23)
     mov cx, [vp_px]
     test cx, cx
     js .no
@@ -19770,13 +20018,9 @@ vp_mblit:
     pop es
 %else
     mov ax, [vp_shseg]              ; plane k's segment: the sums
-    mov [vp_mps], ax
-    add ax, [vp_plsp]
-    mov [vp_mps+2], ax
-    add ax, [vp_plsp]
-    mov [vp_mps+4], ax
-    add ax, [vp_plsp]
-    mov [vp_mps+6], ax
+    mov bx, vp_mps
+    mov cx, [vp_plsp]
+    call vp_mpset
 %endif
 .r:
     mov bx, [vm_y]
@@ -22944,7 +23188,13 @@ vp_pposter:
     call OSAPI_GFX_BLIT4
     jmp .out
 .b1:
+    cmp byte [vp_pdeep], 0          ; AT DEPTH: the indexes through the
+    je .b1a                         ; palette's 565 words (120.23)
+    call vp_pdraw
+    jmp short .b1b
+.b1a:
     call vp_blit1                   ; (every register kept)
+.b1b:
     jnc .out
     add cx, ax                      ; refused: black where it would be
     dec cx
@@ -25459,6 +25709,7 @@ vp_sess:      db 0                  ; a play is alive, brackets or none
 vp_autop:     db 0                  ; paused by a bracket's end, not the user:
                                     ; the next bracket resumes it
 vp_sfirst:    db 0                  ; ...and the next bracket is its first
+vp_pdeep:     db 0                  ; the poster is VGA8's indexes, a byte a pixel (120.23)
 vp_winm:      db 0                  ; this bracket is in the window
 vp_wantwin:   db 0                  ; ...and the next one asks for it
 vp_exitr:     db 0                  ; VPX_*: how the bracket ended
@@ -26187,6 +26438,8 @@ vc_pg         equ vo_sav + VO_SAV   ; ...and a 256-byte page -> the first
 ; never needs them
 vp_dtab       equ vo_sav            ; the half-scaler's two tables
 vp_lum        equ vo_sav + 512      ; VGA8's lumas, 0..16 (or CGA's colours')
+vp_d565       equ vo_sav            ; ...and at depth the palette's 256 RGB565 words
+                                    ; (vp_pdraw makes them at each paint: 120.23)
 ; ...and the info card's text, which only the desktop draws (vp_ptext) and
 ; only the desktop side writes (vp_fmt): a bracket's box clobbers it, so
 ; EVERY exit from the full screen formats it again before the bracket's

@@ -1408,17 +1408,17 @@
    "kernel/vidext.inc",
    "kernel/ctrl.inc"
   ],
-  "stamped": "d5425f212",
+  "stamped": "47f959cc6",
   "strings": "a425ab9eab9331fd",
-  "why": "Reviewed the VESA mode and activation instructions. The ink selector appears only for an active CGA desktop."
+  "why": "Added that the 360 KB system disk does not carry VESA.DRV (SPEC.md 24.3.1.6); the rest was unchanged."
  },
  "VIDEO_O88": {
   "sources": [
    "apps/video"
   ],
-  "stamped": "24c3d243",
-  "strings": "6ad659a8b7aa49d5",
-  "why": "only a rare kern_mega refusal string was added (No LDT entry); below the page's level of detail"
+  "stamped": "893382259",
+  "strings": "ce9968be3d734de5",
+  "why": "VIDEO-COMPLETE P5 (SPEC 120.23): the Preview of a 256-colour video is in colour on a 16bpp VESA desktop; Play is the whole screen on a packed desktop. Checked the page's 256-colour paragraph"
  },
  "VMMOUSE_DRV": {
   "sources": [

@@ -5,6 +5,9 @@
 BIOS. The desktop keeps its own sixteen colours at any size; a program
 such as PiXEL can show a picture in the card's full colour.
 
+The 360 KB system disk does not carry it: a VESA card lives in a 286 or
+better, which starts from a 720 KB, 1.2 MB or 1.44 MB disk or a hard disk.
+
 Keep this hidden system file beside the other system files on the disk
 you booted. Load it from the Control Panel's **Drivers** page by ticking
 **VESA Display**; the desktop moves to the largest screen the card
