@@ -194,7 +194,12 @@ fsx_caps:
 ; ([vid_avail]'s bit, cleared by its detach) or its table has no 640x480x8
 ; record (fsx_vbe, vx_boot_x's publish of VXV_FSX's answer; 0 at rest).
 ; Flags only.
-fsx_vbeok:
+%ifdef KERN_MEGA
+fsx_vbeokm:                     ; ...fsx_mode's: kern_mega's REAL-MODE bracket
+    cmp byte [fsx_rmode], 0     ; cannot reach the image (SPEC.md 120.16), a
+    jne fsx_vbeok.no            ; gap said where it is. HERE, not in fsx_mode,
+%endif                          ; whose `jc fsx_mfail` on the .vbe arm then
+fsx_vbeok:                      ; stays short (size pass vsp1: -3)
     test byte [vid_avail], VID_A_VESA
     jz .no                      ; (test leaves CF = 0, so the compare's carry
     cmp word [fsx_vbe], 1       ; is the answer: [fsx_vbe] = 0 is below 1)
@@ -713,12 +718,12 @@ fsx_mode:
 %ifdef VID_EXT
     cmp al, FSXM_VBE8           ; ...and id 9's bit is a row's, not a fact:
     jne .fact                   ; the same predicate fsx_caps strikes it with
-    call fsx_vbeok
-    jc fsx_mfail
 %ifdef KERN_MEGA
-    cmp byte [fsx_rmode], 0     ; kern_mega's REAL-MODE bracket cannot reach
-    jne fsx_mfail               ; the image (SPEC.md 120.16): a gap, said
-%endif                          ; where it is
+    call fsx_vbeokm             ; (kern_mega: and not in a real-mode bracket)
+%else
+    call fsx_vbeok
+%endif
+    jc fsx_mfail
 .fact:
 %endif
 
@@ -872,7 +877,10 @@ fsx_mode:
     jne .f2                     ; instructions above) and the caller's AX is
                                 ; on the stack - and so is AH, below
 %ifdef KERN_MEGA
-    VSEG ax, 0xB000             ; kern_mega: the row holds B800h's SELECTOR
+    mov ax, [k_vsb]             ; kern_mega: the row holds B800h's SELECTOR
+                                ; (VSEG's word through DS, which is the
+                                ; kernel's here - [vid_kind] above - and not
+                                ; CS: size pass vsp1, -1)
     mov [es:di+FSI_SEG-FSI_SIZE], ax ; after the switch, so B000h's whole
 %else                           ; word (KERN-MEGA-MEMORY-PLAN MC7.4)
     mov byte [es:di+FSI_SEG+1-FSI_SIZE], 0xB0 ; B800h -> B000h: the

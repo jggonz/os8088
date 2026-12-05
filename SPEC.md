@@ -16724,7 +16724,9 @@ Four things are worth stating:
 - **`[mou_lfired]` is stamped FIRST, through CS and with no register**
   (`mov byte [cs:mou_lfired], MOU_L4`), so the private-stack swap after it
   is one copy for both doors (§9.10). kern_mega, whose code selector is not
-  writable, stamps it through the data alias instead.
+  writable, stamps it through the data alias instead - and the private-stack
+  swap goes on using that alias, the door's `push ds` its own, so the alias is
+  loaded once an IRQ rather than twice.
 - **Both cross-wirings are covered, not just this one.** A mouse at 0x3F8
   driving IRQ3 is the mirror image and was broken identically;
   `make test MOUSEPORT=com1irq3` is that case and `com2irq4` is the Compaq.
@@ -246039,7 +246041,10 @@ rectangle), with `gfx_blit4`'s own question: is a region armed
 fragment the block meets is one piece, re-entering the slot with the region
 DISARMED, the piece's source `DI` = the row at the piece's y and the column
 the pixels into the block times the depth's bytes (8 or 16 - `gfx_bdpiece`
-reads `[vid_planes]`). The driver's body is untouched by it: it is still
+reads `[vx_bpp]`, the driver's depth, since 120.22: on two displays
+`[vid_planes]` is the display drawn last). The walk banks nothing round
+itself: `.frags` gives back AX..DI and a piece keeps BP and ES, so the slot's
+registers come back as they went, walked or nested. The driver's body is untouched by it: it is still
 clipped to the display and still one `VX_BLITD`, called once a fragment. A
 nested call (`gfx_dnest`, an outer hook that owns the translation) is not
 walked, as `gfx_blit4`'s is not: the walk answers CF = 1 and the block goes
