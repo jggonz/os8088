@@ -430,13 +430,13 @@ mega_strcal:
     pushf
     cli
     cld
-    mov ax, MEGA_SEL_IDT            ; #GP to .gp, for the probes alone
-    mov es, ax
+    push word MEGA_SEL_IDT          ; #GP to .gp, for the probes alone
+    pop es
     mov ax, .gp
     xchg ax, [es:0x0D * 8]
     push ax                         ; (the reporter's stub, for after)
-    mov ax, KERNEL_SEG              ; the kernel's CODE selector: read-only
-    mov es, ax
+    push word KERNEL_SEG            ; the kernel's CODE selector: read-only
+    pop es
     mov bx, mega_sdr
     mov dx, .i1
     mov ax, .r1
@@ -451,8 +451,8 @@ mega_strcal:
 .i2:
     movsb
 .r2:
-    mov ax, MEGA_SEL_IDT            ; ...and #GP back to the reporter
-    mov es, ax
+    push word MEGA_SEL_IDT          ; ...and #GP back to the reporter
+    pop es
     pop word [es:0x0D * 8]
 %ifdef MEGA_E9
     mov si, mega_mscal

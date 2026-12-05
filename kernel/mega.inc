@@ -559,10 +559,10 @@ mega_enterf:
     jmp MEGA_SEL_BCODE:.boot        ; (an instruction, not `db 0xEA`: no
                                     ; data in `.cold`, SPEC.md 2.6 rule 1)
 .boot:
-    mov ax, MEGA_SEL_KDATA
-    mov ds, ax
-    mov ax, MEGA_SEL_WIN
-    mov es, ax
+    push word MEGA_SEL_KDATA
+    pop ds
+    push word MEGA_SEL_WIN
+    pop es
 
     ; --- the GDT and the LDT, through WIN at [mega_tbllin]: ALL of it zero
     ; first - an access byte of 0 is "not present", which mega_ldt_alloc
@@ -1214,8 +1214,8 @@ mega_replay:
 mega_m33go:
     pusha
     push es
-    mov ax, MEGA_SEL_IDT
-    mov es, ax
+    push word MEGA_SEL_IDT
+    pop es
     mov bx, 0x33
     mov di, 0x33 * 8
     call COLD_SEG:mega_idt_gatef
@@ -2610,8 +2610,8 @@ mega_fkill:
     mov cl, 1                       ; CL = 1 unwind
     jmp short .inc
 .ret:                               ; (HERE, mid-routine and not at its end:
-    mov ax, MEGA_SEL_KDATA          ; every one of the sixteen refusals
-    mov ds, ax                      ; reaches it by a SHORT jump, where the
+    push word MEGA_SEL_KDATA        ; every one of the sixteen refusals
+    pop ds                          ; reaches it by a SHORT jump, where the
     ret                             ; end cost each a synthesized 5-byte pair
                                     ; - kern_mega size pass 3, -48)
 .nocatch:
@@ -2725,8 +2725,8 @@ mega_fkill:
                                     ; pass inst_task_die posts takes it)
     call KERNEL_SEG:mega_tcall
 .wnl:
-    mov ax, MEGA_SEL_KDATA
-    mov es, ax
+    push word MEGA_SEL_KDATA
+    pop es
     cld
     jmp KERNEL_SEG:inst_task_die    ; DI = the record; never returns. It
                                     ; posts the close and exits: nothing
@@ -3015,8 +3015,8 @@ mega_fkdo:                          ; 3. A package that faulted: closed, and
 %endmacro
 mega_fkclose:
     push es
-    mov ax, MEGA_SEL_KDATA
-    mov es, ax
+    push word MEGA_SEL_KDATA
+    pop es
     mov byte [di+I_STATE], 2
     MEGA_TC gfx_lock
     mov bx, [di+I_WIN]
@@ -4991,8 +4991,8 @@ mega_ivt_sync:
     cli                             ; no IRQ through a gate half rebuilt
     pusha
     push es
-    mov ax, MEGA_SEL_LOW0
-    mov es, ax
+    push word MEGA_SEL_LOW0
+    pop es
     cld
     mov si, 0x08 * 4                ; --- an alias written back as a segment
     call .fixrow
@@ -5028,8 +5028,8 @@ mega_ivt_sync:
     pop es                          ; DS is put right from it below)
     push word MEGA_SEL_KDATA
     pop ds
-    mov ax, MEGA_SEL_IDT            ; ...and the gates - from IRQ2: IRQ0 and
-    mov es, ax                      ; IRQ1 are the kernel's own here (sch_isr,
+    push word MEGA_SEL_IDT          ; ...and the gates - from IRQ2: IRQ0 and
+    pop es                          ; IRQ1 are the kernel's own here (sch_isr,
     mov bx, 0x22                    ; kbm_isr), and their IVT cells hold the
     mov di, 0x22 * 8                ; BIOS's halves FOR A REFLECTION (mega_enter)
 .g1:
@@ -5045,8 +5045,8 @@ mega_ivt_sync:
     cmp bx, 0x78
     jb .g2
 .out:
-    mov ax, MEGA_SEL_IDT            ; gate 21h is mega_i21, IRQ1's or a
-    mov es, ax                      ;   package's (SPEC.md 124.31.2, (d1))
+    push word MEGA_SEL_IDT          ; gate 21h is mega_i21, IRQ1's or a
+    pop es                          ;   package's (SPEC.md 124.31.2, (d1))
     mov word [es:0x21 * 8], mega_i21
     mov word [es:0x21 * 8 + 2], MEGA_SEL_CODE
     xor si, si                      ; ...and 2Fh, 31h, 34h-3Dh: mega_swv
@@ -6239,24 +6239,23 @@ mega_hugebf:
 ; every 16KB, else 64KB) -> CX = the run's selectors. Clobbers nothing else
 mega_hgcntx:
     cmp si, 0x8000
-    je .c32
+    je mega_hgcnt.c32
     cmp si, 0x4000
-    jne mega_hgcnt
-    add cx, 15                      ; one per 16KB
+    je mega_hgcnt.c16
+                                    ; (64KB: falls in)
+; mega_hgcnt - CX = KB -> CX = a run's selectors, one per 64KB. ONE ROUNDED
+; DIVIDE, halved in front: ceil(ceil(x / 2) / 32) is ceil(x / 64), and the
+; carry RCR takes back keeps a 64K-1 count whole (vsp1 k-mega, -8)
+mega_hgcnt:
+    add cx, 1
+    rcr cx, 1
+.c32:                               ; ...one per 32KB
+    add cx, 1
+    rcr cx, 1
+.c16:                               ; ...one per 16KB
+    add cx, 15
     rcr cx, 1
     shr cx, 3
-    ret
-.c32:
-    add cx, 31                      ; ...or one per 32KB
-    rcr cx, 1
-    shr cx, 4
-    ret
-
-; mega_hgcnt - CX = KB -> CX = a run's selectors, one per 64KB
-mega_hgcnt:
-    add cx, 63
-    rcr cx, 1
-    shr cx, 5
     ret
 
 ; mega_hugec - OSAPI_MEM_HUGE's CONVENTIONAL arm in protected mode (KERN-MEGA-
@@ -6952,7 +6951,7 @@ mega_xmrunf:
     add dx, MEGA_XPOOL >> 16
     mov bx, [es:di+MX_KB]           ; BX = KB
     mov cx, bx
-    call mega_hgcntx.c32            ; CX = the selectors, one per 32KB
+    call mega_hgcnt.c32            ; CX = the selectors, one per 32KB
     push di
     push word MEGA_SEL_LDTD
     pop es
@@ -9248,8 +9247,8 @@ section .mega                   ; protected mode only (KERN-MEGA-SEGMENTS-PLAN)
 ; mx_shed), above [mega_mxflr]. So each stretch between two pinned blocks
 ; offers its length less the movable, non-cache KB that start in it, and
 ; the answer is the best stretch. Exact for that pack; every other register
-; kept
-mx_maxrun:
+; kept. FAR: every caller is (vsp1 k-mega: the door went, -2 net)
+mx_maxrunf:
     push bx
     push cx
     push dx
@@ -9323,9 +9322,6 @@ mx_maxrun:
     pop dx
     pop cx
     pop bx
-    ret
-mx_maxrunf:
-    call mx_maxrun
     retf
 
 ; mx_caps - OSAPI_XMEM_CAPS's answer (KERN-MEGA-PLAN 14.122): AX = the KB
@@ -9879,12 +9875,6 @@ mx_freef:
 mx_cpmovef:
     call mx_cpmove
     retf
-mega_ownerf:
-    call mega_ownerof
-    retf
-mega_xmself:
-    call mega_xmsel
-    retf
 
 ; mega_availf - FAR (osapi_mem_huge's MEMH_AVAIL ask, `.cold`): OSAPI_MEM_AVAIL
 ; with the POOL counted (MEGA-HUGE-PLAN F6). An OS88_HIGHMEM package's claim
@@ -9908,9 +9898,9 @@ mega_availf:
     mov si, ax                      ; SI = the heap's largest
     mov di, bx                      ; DI = its total
     xor dx, dx
-    call mega_ownerof               ; BL = the owner: may it have the pool?
+    call MEGA_SEL_CODE:mega_ownerf  ; BL = the owner: may it have the pool?
     jc .o
-    call mx_maxrun                  ; AX = the pool's best run, packed
+    call MEGA_SEL_CODE:mx_maxrunf   ; AX = the pool's best run, packed
     push ax
     call mx_caps                    ; AX = the pool's free KB (BL, CX, DX)
     add di, ax
@@ -9944,9 +9934,10 @@ mega_availf:
 ; old window until it is reloaded), and freeing the block - or the instance
 ; closing - frees it. The selector does not move when the block's bytes
 ; would, which is why no relocation proc is owed for it. DS = KDATA.
-; Clobbers nothing else
+; Clobbers nothing else. FAR: its one caller, mega_claimregrowf, is `.cold`
+; (vsp1 k-mega: the door went, -4)
 ; -----------------------------------------------------------------------------
-mega_xmsel:
+mega_xmself:
     push bx
     push cx
     push dx
@@ -10050,7 +10041,7 @@ mega_xmsel:
     pop dx
     pop cx
     pop bx
-    ret
+    retf
 
 ; -----------------------------------------------------------------------------
 ; mega_codesel - OSAPI_MEM_CODESEL's body in protected mode: DX = a segment or
@@ -10684,8 +10675,8 @@ mega_modsayf:
 ; Manager's quiet page repainted after every drop of its own pool cache
 ; without it (SPEC.md 28.8.1's loop, one layer down). A caller that does not
 ; ask gets the six-byte records it always did
-mega_xmwalk:
-    push cx
+mega_xmwalkf:                       ; FAR: kernel.asm's OSAPI_XMEM_WALK is its
+    push cx                         ; one caller (vsp1 k-mega: the door, -4)
     push dx
     push si
     push di
@@ -10753,7 +10744,7 @@ mega_xmwalk:
     pop dx
     pop cx
     clc
-    ret
+    retf
 
 .rec:                               ; ES:DI = one fixed record: SI = its
     jcxz .rx                        ; KB from 1MB, AL its KB, AH its owner
@@ -10902,14 +10893,15 @@ mega_slotof:
 ; mega_ownerof - ES = a caller -> BL = the pool owner its claims above 1MB
 ; are made under, CF = 0: 0A0h | slot for a package whose header says
 ; OS88_HIGHMEM, 0C0h | row for a driver whose says OS88_DRV_HICLAIM (KERN-
-; MEGA-PLAN items 81, 83); CF = 1 neither. Clobbers nothing else
-mega_ownerof:
+; MEGA-PLAN items 81, 83); CF = 1 neither. Clobbers nothing else. FAR
+; (every caller far-calls it: vsp1 k-mega, the door went, -2 net)
+mega_ownerf:
     call mega_slotof
     jc .drv
     test byte [es:LD_H_CLASS], 0x40 ; OS88_HIGHMEM: read only once ES is
     jz .no                          ; known to be a package's
     or bl, 0xA0
-    ret
+    retf
 .drv:
     push ax
     push bx
@@ -10923,12 +10915,12 @@ mega_ownerof:
     mov bl, al
     pop ax
     clc
-    ret
+    retf
 .dno:
     pop ax
 .no:
     stc
-    ret
+    retf
 
 ; mx_relallf - mx_relall for a FAR caller (drv_release): AL = the owner byte
 section .text                   ; (KERN-MEGA-SEGMENTS-PLAN: back from .mega)
@@ -10991,8 +10983,8 @@ mega_mdesc:
     call KERNEL_SEG:mega_xdescf
     push es
     push di
-    mov di, MEGA_SEL_WIN
-    mov es, di
+    push word MEGA_SEL_WIN
+    pop es
     mov di, MEGA_SEL_CODE
     mov word [es:di], MEGA_ALL - 1  ; (the init tail too: megainit.inc)
     mov byte [es:di+5], 0x9A        ; present, ring 0, code, readable
@@ -11067,8 +11059,8 @@ mega_coldupf:
     sub ax, (COLD_PARA * 16 + COLD_VSTART) & 0xFFFF ; [mega_coldlin] less
     sbb dx, (COLD_PARA * 16 + COLD_VSTART) >> 16    ; COLD_VSTART
     push es
-    mov di, MEGA_SEL_WIN
-    mov es, di
+    push word MEGA_SEL_WIN
+    pop es
     mov di, COLD_SEG & 0xFFF8
     mov [es:di+2], ax
     mov [es:di+4], dl
@@ -15182,9 +15174,6 @@ mega_tellf:
 %endif
 mega_ivt_syncm:
     call mega_ivt_sync
-    retf
-mega_xmwalkf:
-    call mega_xmwalk
     retf
 ; mega_imgnf - FAR (osapi_img_name's BX = 1 arm, KERN-MEGA-PLAN 14.70.3): AX =
 ; a pool block's KB offset -> CF = 0, SI = the segment word of the drv_tab,
