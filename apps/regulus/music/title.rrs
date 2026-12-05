@@ -1,0 +1,149 @@
+# Regulus Run - the TITLE theme. An original composition for this game.
+#
+# A minor, 109.2 BPM: a unit is a sixteenth, 5 ticks of 36.41 Hz. A pattern
+# is one bar (16 units, 2.2 s). 20 bars, 44 s, looping from the top.
+#   intro: Am F C G (a plucked arpeggio over pads, no melody)
+#   A:     Am F C G | Am F Dm E      (the horn enters)
+#   B:     F G Em Am | F G E E       (a soft hat on 2 and 4)
+# On the speaker the horn plays, and the arpeggio where the horn rests.
+include sfx.rrs
+
+song title
+unit 5
+channel 0 bass
+channel 1 horn spk
+channel 2 pad
+channel 3 pluck spk2
+channel 4 noise fixed
+
+def am  (a3/2 c4 e4 c4)x2
+def ff  (f3/2 a3 c4 a3)x2
+def cc  (g3/2 c4 e4 c4)x2
+def gg  (g3/2 b3 d4 b3)x2
+def dm  (f3/2 a3 d4 a3)x2
+def ee  (g#3/2 b3 e4 b3)x2
+def em  (g3/2 b3 e4 b3)x2
+def hat r/4 c7/4 r/4 c7/4
+
+pattern i1
+  0: a1/8 a2
+  1: r/16
+  2: c4/16
+  3: $am
+  4: r/16
+pattern i2
+  0: f1/8 f2
+  1: r/16
+  2: a3/16
+  3: $ff
+  4: r/16
+pattern i3
+  0: c2/8 c3
+  1: r/16
+  2: e4/16
+  3: $cc
+  4: r/16
+pattern i4
+  0: g1/8 g2
+  1: r/16
+  2: d4/16
+  3: $gg
+  4: r/16
+pattern m1
+  0: a1/8 a2
+  1: e5/8 a4/4 b4
+  2: c4/16
+  3: $am
+  4: r/16
+pattern m2
+  0: f1/8 f2
+  1: c5/6 b4/2 a4/4 f4
+  2: a3/16
+  3: $ff
+  4: r/16
+pattern m3
+  0: c2/8 c3
+  1: g4/8 c5/4 e5
+  2: e4/16
+  3: $cc
+  4: r/16
+pattern m4
+  0: g1/8 g2
+  1: d5/12 b4/4
+  2: d4/16
+  3: $gg
+  4: r/16
+pattern m5
+  0: a1/8 a2
+  1: e5/8 a5/4 g5
+  2: c4/16
+  3: $am
+  4: r/16
+pattern m6
+  0: f1/8 f2
+  1: f5/6 e5/2 c5/4 a4
+  2: a3/16
+  3: $ff
+  4: r/16
+pattern m7
+  0: d2/8 d3
+  1: d5/8 f5/4 a5
+  2: f4/16
+  3: $dm
+  4: r/16
+pattern m8
+  0: e1/8 e2
+  1: g#5/12 e5/4
+  2: g#3/16
+  3: $ee
+  4: r/8 c4/8
+pattern n1
+  0: f1/8 f2
+  1: a5/8 g5/4 f5
+  2: a3/16
+  3: $ff
+  4: $hat
+pattern n2
+  0: g1/8 g2
+  1: g5/6 f5/2 d5/8
+  2: d4/16
+  3: $gg
+  4: $hat
+pattern n3
+  0: e2/8 e1
+  1: e5/8 g5/4 b5
+  2: g3/16
+  3: $em
+  4: $hat
+pattern n4
+  0: a1/8 a2
+  1: a5/16
+  2: c4/16
+  3: $am
+  4: $hat
+pattern n5
+  0: f1/8 f2
+  1: c6/8 b5/4 a5
+  2: a3/16
+  3: $ff
+  4: $hat
+pattern n6
+  0: g1/8 g2
+  1: b5/6 a5/2 g5/8
+  2: d4/16
+  3: $gg
+  4: $hat
+pattern n7
+  0: e1/8 e2
+  1: g#5/8 b5/4 e5
+  2: g#3/16
+  3: $ee
+  4: $hat
+pattern n8
+  0: e1/8 e2
+  1: e5/12 r/4
+  2: g#3/16
+  3: $ee
+  4: r/8 c4/4 c4
+
+order i1 i2 i3 i4 m1 m2 m3 m4 m5 m6 m7 m8 n1 n2 n3 n4 n5 n6 n7 n8

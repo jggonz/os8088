@@ -1,0 +1,130 @@
+# Regulus Run - the COMBAT theme. An original composition for this game.
+#
+# D minor, 136.5 BPM: a unit is a sixteenth, 4 ticks of 36.41 Hz. A pattern
+# is one bar (16 units). 20 bars, 35 s, then it loops from the top.
+#   A: Dm Dm Bb C | Dm Dm Gm A      B: Bb C Am Dm | Gm Bb A A
+#   break: Dm Dm Bb A (bass and drums drive, the lead rests, then climbs)
+# The bass bounces an octave in eighths: struck on the beat, the octave above
+# slurred (`~`, the key held: one B0h write, no A0h, no key-off). The snare
+# and the hat are a C three octaves apart (the same A0h), the pad is one long
+# note a bar, and the second pad and the counter-line wait for the break.
+# Every register write is ~1,070 cycles of an XT's OPL2 and every batch
+# ~3,200 (REGULUS-SPEC 14.5): the arrangement is written to that price.
+include sfx.rrs
+
+song combat
+unit 4
+channel 0 bass
+channel 1 lead spk
+channel 2 pad
+channel 3 pad spk2           # (the break's counter-line)
+channel 4 noise fixed
+
+def dmb  (d2/2 ~d3)x4
+def bbb  (a#1/2 ~a#2)x4
+def cb   (c2/2 ~c3)x4
+def gmb  (g1/2 ~g2)x4
+def ab   (a1/2 ~a2)x4
+def beat r/4 c4/2 c7/2 r/4 c4/2 c7/2
+def fill c4/2 c4 c7 c4 c4 c7 c4 c4
+
+pattern a1
+  0: $dmb
+  1: a4/4 d5/2 e5 f5/4 e5/2 d5
+  2: f4/16
+  4: $beat
+pattern a2
+  0: $dmb
+  1: c5/4 a4 r a4/2 c5
+  2: f4/16
+  4: $beat
+pattern a3
+  0: $bbb
+  1: d5/6 c5/2 a#4/4 a4
+  2: d4/16
+  4: $beat
+pattern a4
+  0: $cb
+  1: g4/4 a4/2 a#4 c5/8
+  2: e4/16
+  4: $beat
+pattern a5
+  0: $dmb
+  1: a4/4 d5/2 e5 f5/4 g5/2 a5
+  2: f4/16
+  4: $beat
+pattern a6
+  0: $dmb
+  1: g5/4 f5/2 e5 d5/8
+  2: f4/16
+  4: $beat
+pattern a7
+  0: $gmb
+  1: a#5/4 a5/2 g5 f5/4 e5/2 d5
+  2: d4/16
+  4: $beat
+pattern a8
+  0: $ab
+  1: c#5/8 e5/4 a4
+  2: c#4/16
+  4: $fill
+pattern b1
+  0: $bbb
+  1: f5/4 f5/2 g5 f5/4 d5
+  2: d4/16
+  4: $beat
+pattern b2
+  0: $cb
+  1: e5/4 e5/2 f5 e5/4 c5
+  2: e4/16
+  4: $beat
+pattern b3
+  0: $ab
+  1: c5/4 b4/2 c5 e5/4 a4
+  2: c4/16
+  4: $beat
+pattern b4
+  0: $dmb
+  1: d5/12 r/4
+  2: f4/16
+  4: $beat
+pattern b5
+  0: $gmb
+  1: g5/4 f5/2 g5 a#5/4 a5/2 g5
+  2: d4/16
+  4: $beat
+pattern b6
+  0: $bbb
+  1: f5/4 g5/2 a5 a#5/4 a5/2 g5
+  2: d4/16
+  4: $beat
+pattern b7
+  0: $ab
+  1: a5/8 g5/2 f5 e5/4
+  2: c#4/16
+  4: $beat
+pattern b8
+  0: $ab
+  1: c#5/4 e5 a5/8
+  2: c#4/16
+  4: $fill
+pattern k1
+  0: $dmb
+  1: r/16
+  2: f4/16
+  3: d4/4 a3 d4 a3
+  4: $beat
+pattern k2
+  0: $bbb
+  1: r/16
+  2: d4/16
+  3: d4/4 a#3 d4 f4
+  4: $beat
+pattern k3
+  0: $ab
+  1: a4/4 c#5 e5 g5
+  2: c#4/16
+  3: e3/16
+  4: $fill
+
+order a1 a2 a3 a4 a5 a6 a7 a8 b1 b2 b3 b4 b5 b6 b7 b8 k1 k1 k2 k3

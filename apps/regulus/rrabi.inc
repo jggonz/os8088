@@ -214,7 +214,8 @@ RRV_V_SETUP     equ 7           ; V: the mode is set. DX:SI -> the kernel's
 RRV_W1_TICK     equ 4           ; W1: one simulation tick. AX = the input word
 RRV_W1_FRAME    equ 5           ; W1: write the SCENE packet
 RRV_W2_DRAW     equ 4           ; W2: SCENE -> COMPOSE and its dirty list
-RRV_S_SERVICE   equ 4           ; S: a sound tick is owed
+RRV_S_SERVICE   equ 4           ; S: AX = sound ticks since the last call
+                                ;    -> AX = owed ticks it may sleep through
 RRV_X1_TAP      equ 4           ; X1: AX = the tap (RRT_*)
 RRV_X2_TAP      equ 4           ; X2: AX = the tap (RRT_*)
 RRV_M_TICK      equ 4           ; M1: one tick of a menu or map. AX = input
@@ -312,11 +313,56 @@ RRSV_GLYPHS     equ 9           ; ES:DI = RR_GLYPH_BYTES: the kernel's 8x8
                                 ;   glyphs for RR_GLYPH_FIRST..RR_GLYPH_LAST,
                                 ;   copied. CF=1 = none. Ask OUTSIDE a
                                 ;   foreign mode (INIT, at the door)
-RRSV_COUNT      equ 10
+RRSV_SNDINFO    equ 10          ; -> AL = RRSNI_*, AH = the chip (SND_OPL2 /
+                                ;   SND_OPL3) when RRSNI_FM. No kernel call: the
+                                ;   spine asked at the door (REGULUS-SPEC 14.1)
+RRSV_FMCLAIM    equ 11          ; the FM chip's channels 0..7 (OPL2 mode) for
+                                ;   the game -> CF=0 AL = RRSNI_*; CF=1 refused
+                                ;   (no chip, somebody else's, or a real-mode
+                                ;   bracket on kern_mega). Ask it at INIT: the
+                                ;   door is where it works everywhere
+RRSV_FMREL      equ 12          ; every channel off and the chip given back.
+                                ;   The spine also does it after the bracket
+RRSV_OPLW       equ 13          ; DS:SI -> CX {register, value} pairs: ONE
+                                ;   SNDV_OPLW (SPEC.md 34.12) -> AX = pairs
+                                ;   written; CF=1 AX = SNDE_* (no claim)
+RRSV_SNDWAKE    equ 14          ; BL = an RRSEG_* (0FFh none), DI = an offset:
+                                ;   slot S's WAKE WORD - while it is zero the
+                                ;   spine may skip the calls SERVICE said it
+                                ;   could sleep through (REGULUS-SPEC 14.2)
+RRSV_COUNT      equ 15
+RRSNI_TONE       equ 1           ; RRSV_SNDINFO: the speaker's tone service
+RRSNI_FM         equ 2           ;   a SOUND.DRV with an FM chip is loaded
+RRSNI_FMUP       equ 4           ;   ...and the game holds it (RRSV_FMCLAIM)
+RRSNI_SPKMUS     equ 8           ;   the mode in force lets the SPEAKER play
+                                ;   music (it never may over an effect)
 RR_GLYPH_FIRST  equ 32
 RR_GLYPH_LAST   equ 95          ; upper case, digits, punctuation
 RR_GLYPH_BYTES  equ 512
 RRQ_UNLOAD      equ 0x80
+
+; --- SND's control block (REGULUS-SPEC 14.4): RRSNC_SIZE bytes right after
+; SND's context block, so a host finds it at RRDB_SLOTSEG[RRS_S]:RRH_CTX +
+; RRC_SIZE with no symbol map. The host writes RRSNC_REQ and RRSNC_FLAGS; the
+; rest are SND's to write.
+RRSNC_REQ       equ 0           ; db a song to play (SONG_*), 0FEh = none, or
+                                ;    0FFh = no request (SND sets it back)
+RRSNC_FXREQ     equ 1           ; db an effect to start (SFX_*), 0FFh none:
+                                ;    the host's, to hear one alone (debug)
+RRSNC_FLAGS     equ 2           ; db RRSNCF_*
+RRSNC_BE        equ 3           ; db the backend: RRSNB_*
+RRSNC_SONG      equ 4           ; db the song playing, 0FFh none
+RRSNC_LAST      equ 5           ; db the last effect started (SFX_*), 0FFh none
+RRSNC_NSVC      equ 6           ; dw SERVICE calls (wraps)
+RRSNC_NPAIR     equ 8           ; dw register pairs sent (wraps)
+RRSNC_NCALL     equ 10          ; dw kernel calls through the spine: OPLW
+                                ;    batches and tones (wraps)
+RRSNC_NFX       equ 12          ; db effects started (wraps)
+RRSNC_SIZE      equ 14
+RRSNCF_SPKMUS   equ 1           ; the speaker may play music whatever the mode
+RRSNB_NONE      equ 0
+RRSNB_SPK       equ 1
+RRSNB_FM        equ 2
 
 ; --- errors (the debug block's RRDB_ERR; 0 = none) ---------------------------
 RRE_NOMOD       equ 1           ; no such module id in the spine's directory

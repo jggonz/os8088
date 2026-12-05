@@ -32,7 +32,8 @@ section 12), the recording format's file side, and Regulus-16's values.
 | the cockpit's art | `tools/rrpanel.py` | the cockpit's art SOURCE and its converter to per-adapter assets (section 13) |
 
 The modules so far: `rrvid.asm` (VID, slot V), `rr3d.asm` (R3D, slot W2:
-section 11) and one throwaway, `rrstub.asm` (a stub in slot X1), deleted
+section 11), `rrflt.asm` (FLT, slot W1: section 12), `rrsnd.asm` (SND, slot
+S: section 14) and one throwaway, `rrstub.asm` (a stub in slot X1), deleted
 when DBG lands.
 
 ## 2. Memory: slots and budgets
@@ -149,7 +150,7 @@ whichever module occupies the slot answers them.
 | W1 | `RRV_W1_FRAME` 5 | - | the SCENE packet written |
 | W2 | `RRV_W2_DRAW` 4 | - | COMPOSE and its dirty list written |
 | M1 | `RRV_M_TICK` 4, `RRV_M_FRAME` 5 | as W1's | a menu or map |
-| S | `RRV_S_SERVICE` 4 | - | a sound tick (not called yet) |
+| S | `RRV_S_SERVICE` 4 | AX = sound ticks since its last call | AX = owed ticks it may sleep through (section 14.2) |
 | X1, X2 | `RRV_X1_TAP`, `RRV_X2_TAP` 4 | AX = an `RRT_*` | - |
 
 Every verb the frame loop calls also receives **DX = the tick counter (low
@@ -232,6 +233,11 @@ flags.** A service never calls a module.
 | 7 | `RRSV_PANIC` | AL = an error | recorded in `RRDB_ERR`; the game leaves the bracket |
 | 8 | `RRSV_QUIT` | - | the game leaves the bracket after this frame |
 | 9 | `RRSV_GLYPHS` | ES:DI = `RR_GLYPH_BYTES` (512) | the kernel's 8x8 glyphs for 32..95 (`OSAPI_FONT_GLYPHS`), copied; CF=1 none. Asked at INIT, before a foreign mode |
+| 10 | `RRSV_SNDINFO` | - | AL = `RRSNI_*`, AH = the chip (section 14.1). No kernel call |
+| 11 | `RRSV_FMCLAIM` | - | the FM chip's channels 0..7 (OPL2 mode); CF=1 refused |
+| 12 | `RRSV_FMREL` | - | every channel off, the chip given back |
+| 13 | `RRSV_OPLW` | DS:SI = CX `{register, value}` pairs | ONE `SNDV_OPLW`; AX = pairs written, CF=1 AX = `SNDE_*` |
+| 14 | `RRSV_SNDWAKE` | BL = an `RRSEG_*` (0FFh none), DI = an offset | slot S's wake word (section 14.2) |
 
 Files resolve in the folder the game was started from. Files and the tone
 are refused inside a real-mode bracket on kern_mega (section 6).
@@ -278,7 +284,7 @@ frame:
 
 A **mode** is a row of the spine's mode table: an occupant per slot (0 =
 leave the slot as it is), a list of TICK stages and a list of FRAME stages,
-each stage a (slot, verb) pair. Wave 0 has one row: VID in V, R3D in W2; stages `W1.TICK` / `W1.FRAME`, `W2.DRAW`, `V.PRESENT`, `V.HUD`.
+each stage a (slot, verb) pair. Wave 0 has one row: VID in V, FLT in W1, R3D in W2, SND in S; stages `W1.TICK` / `W1.FRAME`, `W2.DRAW`, `V.PRESENT`, `V.HUD`, and between any two of them SND's `SERVICE` when a sound tick is owed (section 14.2).
 
 The BIOS key ring carries the spine's two keys: **Esc** leaves, **M** loads
 or unloads slot X1's stub. The HELD keys are sampled once a tick with
@@ -309,9 +315,14 @@ and what is not yet verified:
   at all. A cache miss can then be read with `OSAPI_FILE_READ_SEQ` by
   naming `REGULUS.O88` in the bracket's `FSXL_` list.
 - **Also refused in a real-mode bracket**: `RRSV_FREAD`, `RRSV_FWRITE` (a
-  recording is buffered and written after the bracket) and `RRSV_TONE`
-  (`OSAPI_SND_TONE` is not in the table: SND goes through `SOUND.DRV`
-  carried low, decided with the SND wave).
+  recording is buffered and written after the bracket), `RRSV_TONE`
+  (`OSAPI_SND_TONE` is not in the real-mode table), and `RRSV_FMCLAIM` and
+  `RRSV_FMREL` (`OSAPI_SND_FM` is not either). **What works there is the FM
+  chip**, decided with SND (section 14.6): the claim is taken at the door,
+  `RRSV_OPLW` is `OSAPI_DRV_CALL_AT`, which the real-mode table keeps for a
+  driver the door carried low, and the spine names `DRVC_SOUND` in the
+  bracket's `FSXL_` list whenever it holds the chip. A speaker-only machine
+  on kern_mega is silent in a real-mode bracket.
 - The package declares `OS88_HIGH | OS88_HIGHMEM`. The launch claim is over
   64KB, so it is conventional memory.
 - **Nothing here has run on kern_mega yet.** Its rows are named with the
@@ -771,3 +782,125 @@ illegal in a foreign mode (SPEC.md 53.7), so the spine's `RRSV_GLYPHS`
 copies `OSAPI_FONT_GLYPHS`' table for 32..95 into VID's bss at INIT, which
 runs at the door. Lower case is drawn as upper case; anything else as `?`.
 
+## 14. Sound (SND, slot S)
+
+The overall plan's 5.1 is the design and the combat plan's 7 Phase 1's
+share. `apps/regulus/rrsnd.asm` is the module, `tools/rrsong.py` compiles
+its data out of `apps/regulus/music/*.rrs`, and sound is COSMETIC: SND reads
+STATE's event word and SCENE and writes nothing another module reads.
+
+### 14.1 Backends, and who claims what
+
+At the DOOR the spine asks what sound there is (`rr_sndprobe`):
+`OSAPI_SND_CAPS`' `SND_CAP_FM`, then `SOUND.DRV`'s `SNDV_IDENT` and
+`SND_FM_INFO` (SPEC.md 34.12). `RRSV_SNDINFO` answers that without a kernel
+call: `RRSNI_TONE` 1 (always), `RRSNI_FM` 2 (a chip), `RRSNI_FMUP` 4 (the game
+holds it), `RRSNI_SPKMUS` 8 (the mode in force lets the speaker play music:
+the mode table's `rr_modeflg`; flight's is clear), AH = `SND_OPL2`/`SND_OPL3`.
+
+SND's INIT, which runs at the door, picks the backend: `RRSV_FMCLAIM` (FM
+verb 5, OPL2 mode: channels 0..7, the tone voice 8 never) and the FM chip
+when it is granted, else the speaker. The spine gives the chip back after
+the bracket returns (`rr_fmoff`, FM verb 3) whether or not SND's EXIT could.
+
+### 14.2 The service point
+
+The rate hook counts its periods twice: into the frame loop's word and into
+`rr_sper`, the sound ticks owed. `rr_sndpt` runs after EVERY stage of both
+lists (so every simulation tick is followed by a service that reads its
+events) and, when a tick is owed and slot S is occupied, takes one: it calls
+`RRV_S_SERVICE` with AX = the ticks since the last call, unless SERVICE's
+last answer said it may SLEEP that many more and the WAKE WORD is zero. The
+wake word is a word of a shared segment SND names at INIT with
+`RRSV_SNDWAKE` - STATE's event word - so an event always wakes it. A backlog
+over `RR_SNDCAP` (8) is dropped: the music runs slow, never fast. A serviced
+tick makes at most ONE `RRSV_OPLW` (or tone calls on the speaker).
+
+### 14.3 What plays
+
+| | FM chip | speaker |
+|---|---|---|
+| music | channels 0..4, both songs | the song's `spk` channel, its `spk2` where that rests; only where `RRSNI_SPKMUS` (or the host's `RRSNCF_SPKMUS`) allows, and never over an effect |
+| effects | channels 5..7, the three GROUPS (0 guns, 1 hits, 2 big); in a group the higher or equal priority replaces | one voice; the higher or equal priority replaces |
+
+The effects and what starts them, in rising priority: enemy bolt, player
+bolt, enemy beam, player beam (`EV_*_BOLT`, `EV_*_BEAM`), enemy shield hit,
+enemy hull hit, player shield hit, player hull hit, bump, the enemy's jump
+out (`EV_E_JUMP`), an explosion (`EV_E_DEAD`/`EV_P_DEAD`); the LOW-SHIELD
+ALARM (shield under a quarter, or rrsim's `EV_ALARM`, every 1.5 s) and the
+TARGET LOCK (SCENE's object 0 inside |x|, |y| < z/8 of the crosshair, kept to
+z/4) are looked at every 6th simulation tick. A finished fight's frozen
+events are heard once. Mode 0 (flight) plays the combat song; the title song
+waits for a title mode.
+
+On the chip a patch is written only where it differs from what the channel
+holds, and every A0h, B0h and level is shadowed, so nothing is written
+twice: a note is a key-off, its A0h if it moved and its B0h; a slurred note
+(`~`) is its B0h alone. On the speaker a tone is asked for only when the note
+changes, with its duration, so the kernel ends it (no "off" call).
+
+### 14.4 The control block
+
+`RRSNC_SIZE` (14) bytes right after SND's context block - at
+`RRDB_SLOTSEG[S]` : `RRH_CTX` + `RRC_SIZE`, no symbol map needed:
+`RRSNC_REQ` (a song, 0FEh none: the host's), `RRSNC_FXREQ` (an effect, alone:
+the host's), `RRSNC_FLAGS` (`RRSNCF_SPKMUS`), `RRSNC_BE` (`RRSNB_NONE`/`_SPK`/
+`_FM`), `RRSNC_SONG`, `RRSNC_LAST`, and the counters `RRSNC_NSVC` (calls),
+`RRSNC_NPAIR` (register pairs), `RRSNC_NCALL` (OPLW batches and tones),
+`RRSNC_NFX` (effects started).
+
+### 14.5 The data: `tools/rrsong.py` and the `.rrs` source
+
+`rrsong.py emit` writes `build/rrgen/rrsnd.inc` (never committed); `rrsong.py
+wav` renders a song or an effect on the host through `Player`, the module's
+sequencer written again in Python, and a small OPL2 approximation (or, with
+`--spk`, the speaker's square wave); `rrsong.py stats` prints what each costs.
+The source, a line at a time (`#` comments):
+
+- `patch NAME fb=F con=C m:mult=..,tl=..,ar=..,dr=..,sl=..,rr=..,wave=..,egt=..,vib=.. c:...` - one OPL2 voice;
+- `sfx NAME prio=P group=G patch=NAME`, then `fm: HZ/TICKS ...` (glided with the key held; `!` retriggers, `@n` the carrier's attenuation, `~n` the modulator's) and `spk: HZ/TICKS ...` (0 a gap); `slide(F0,F1,N,T)` and `noise(LO,HI,N,T,SEED)` expand to steps;
+- `song NAME`, `unit TICKS` (a duration unit), `channel N PATCH [spk|spk2] [fixed]`, `def NAME tokens` (`$NAME` expands it), `pattern NAME` then `N: tokens` lines, and `order NAME[+T] ... [|]` (`+T` transposes all but `fixed` channels; `|` is the loop point, else the top);
+- a token is a note (`c4`, `f#3`, `bb2`, `/D` its duration in units, sticky), `~note` slurred, `r` a rest, `-` a hold, `vN` a volume, `p:NAME` a patch; `( ... )xN` repeats.
+
+Compiled: a patch is 11 bytes (modulator 20h 40h 60h 80h E0h, carrier the
+same, C0h); an effect `db prio, group, patch, 0 / dw fm, spk`, an FM step
+`db ticks, n, n x {code, value}` (a code is a channel register A0h/B0h/C0h
+or an operator's, +1 the carrier), a speaker step `db ticks / dw Hz`; a song
+`db spk, spk2, 0, 0 / db 5 patches, 0 / dw order, patterns`, a pattern `dw
+ticks, 5 x track`, a track `{note, ticks}`, `{60h rest | 61h hold, ticks}`,
+`{62h, patch}`, `{63h, level}`, `{64h}` before a slurred note, `0FFh` the end.
+
+The tracks: `music/title.rrs` (A minor, 109 BPM, 44 s) and `music/combat.rrs`
+(D minor, 136.5 BPM, 35 s), both original to this game.
+
+### 14.6 What it costs (measured, MartyPC's 5150 at 4.77 MHz)
+
+One `RRSV_OPLW` batch is **3,185 cycles plus 1,077 a register pair**
+(fitted over 23 batches of 1 to 11 pairs): almost all of it is
+`SOUND.DRV`'s write delays, which count 6 and 35 status reads an OPL2 write
+(SPEC.md 34.12.1) - ~210 us on this machine where the chip asks 23. A
+SERVICE costs ~1,000 cycles of SND and ~800 of crossing and bookkeeping; a
+tick SND sleeps through costs the spine a few compares. The whole service
+point, a second of guest time, as a share of the machine:
+
+| | speaker | FM chip |
+|---|---|---|
+| no music, nothing happening | 0.37% | - |
+| the title song alone | 0.86% (host-allowed) | 1.33% |
+| the combat song alone | - (not in flight) | 1.63% |
+| combat song, the enemy firing | 1.35% | 4.8% |
+| both mounts held, fighting | 3.1% | 9.2% |
+
+The budget is 1% (overall plan 5.1 predicted "well under"). The speaker
+meets it at rest; the FM chip's music is over it, and about half of that is the
+driver's delays: a delay sized to the CPU (an XT's `in` is ~6 us, not 1)
+is the change that would bring the songs under it. Until then the songs are
+arranged to the price (`combat.rrs` slurs its octaves and keeps its second
+pad for the break) and effects in a heavy exchange cost what they cost.
+
+### 14.7 kern_mega
+
+Nothing here has run on kern_mega yet. Designed: in protected mode every
+sound service is legal (SPEC.md 53.7); in a real-mode bracket the FM chip
+works (section 6.3) and the speaker does not, because `OSAPI_SND_TONE` is
+not in the real-mode table.

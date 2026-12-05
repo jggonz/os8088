@@ -30,6 +30,7 @@
     dw 0x1e78, 0x3e7c, 0x7ffe, 0x7ffe, 0x63c6, 0x4182, 0x0180, 0x0000
     OS88_ICON16_END
 %include "rrabi.inc"
+%include "sndpkg.inc"           ; SOUND.DRV's FM verbs (SPEC.md 34.12)
 
 ; --- THE DEBUG BLOCK (rrabi.inc RRDB_*; tools/rrprobe.py reads it) -----------
 rr_dbg:
@@ -187,6 +188,8 @@ rr_fly:
     mov [rr_caps], ax
     xor dh, dh
     mov [rr_kind], dx
+    call rr_sndprobe            ; what sound there is (RRSV_SNDINFO's answer)
+    mov word [rr_swseg], 0FFFFh ; no wake word until SND's INIT names one
     xor al, al
     call rr_setmode             ; the first mode's modules, loaded and INITed
     jc .bad
@@ -202,7 +205,11 @@ rr_fly:
     mov dx, RR_RATE_DIV
     mov di, rr_hook
     xor si, si                  ; FSXR_REAL in, the kernel's answer out
-    xor bp, bp                  ; no FSXL_ list: nothing is read by READ_SEQ
+    xor bp, bp                  ; no FSXL_ list: nothing is read by READ_SEQ...
+    test byte [rr_sndf], RRSNI_FMUP
+    jz .run                     ; ...but a claimed FM chip is written through
+    mov bp, rr_fsxl             ; SOUND.DRV, which a real-mode bracket must
+.run:                           ; carry low (SPEC.md 53.2.3, W4)
     call OSAPI_FSX_RUN
     mov si, rr_t_fsx
     jc .say
@@ -217,6 +224,7 @@ rr_fly:
     xor cx, cx
     call OSAPI_TOAST
 .out:
+    call rr_fmoff               ; the chip back, whatever the bracket did
     pop es
     pop bp
     pop di
@@ -240,6 +248,7 @@ rr_hook:
     cmp byte [rr_hookon], 0
     je .n
     add [rr_periods], ax
+    add [rr_sper], ax           ; (the sound ticks owed: rr_sndpt)
 .n:
     ret
 
@@ -258,6 +267,9 @@ rr_main:
     mov [rr_dbg + RRDB_FRAMES], ax
     mov [rr_dbg + RRDB_FRAMES + 2], ax
     mov [rr_periods], ax
+    mov [rr_sper], ax
+    mov [rr_ssleep], ax
+    mov [rr_sskip], ax
     mov [rr_inp], ax
     mov [rr_quit], al
     mov [rr_nreq], al
@@ -300,8 +312,8 @@ rr_main:
     dec byte [rr_n]
     jnz .tick
     mov si, [rr_lframe]         ; ---- one FRAME: the mode's stages, a tap
-    mov al, RRT_STAGE           ; after each. (A sound tick owed between
-    call rr_run                 ; stages is serviced here once S exists.)
+    mov al, RRT_STAGE           ; after each, and a sound tick wherever one
+    call rr_run                 ; is owed (rr_run's rr_sndpt)
     add word [rr_dbg + RRDB_FRAMES], 1
     adc word [rr_dbg + RRDB_FRAMES + 2], 0
     RR_TAP RRT_FRAME_END
@@ -359,8 +371,52 @@ rr_run:
     jz .nt
     call rr_tap
 .nt:
+    cmp word [rr_sper], 0       ; BETWEEN STAGES: a sound tick, if one is owed
+    je .ns                      ; (most gaps: none, and a compare)
+    call rr_sndpt
+.ns:
     mov si, [rr_lp]
     jmp short .l
+.x:
+    ret
+
+; rr_sndpt - THE SOUND SERVICE POINT (overall plan 5.1; REGULUS-SPEC 14.2):
+; slot S's SERVICE, when the rate hook has counted a period it has not been
+; given. Called after every stage of both lists, so each simulation tick is
+; followed by the service that reads its events, and the loop's gaps - not a
+; timer - pace the music. SERVICE answers how many owed ticks it may SLEEP
+; through; the spine lets them pass with no call while the WAKE WORD it
+; registered (RRSV_SNDWAKE) is zero, and hands it their count (AX) when it
+; next calls. A backlog past RR_SNDCAP is dropped: the music runs slow on a
+; machine that cannot keep up, it never races to catch up.
+rr_sndpt:
+    cmp byte [rr_slnv + RRS_S * 2], 0
+    je .x                       ; nobody in S
+    cmp word [rr_sper], RR_SNDCAP
+    jbe .go
+    mov word [rr_sper], RR_SNDCAP
+.go:
+    dec word [rr_sper]          ; (one instruction: the hook cannot split it)
+    inc word [rr_sskip]
+    cmp word [rr_ssleep], 0
+    je .call
+    les bx, [rr_wptr]           ; asleep: unless the wake word says otherwise
+    cmp word [es:bx], 0
+    jne .call
+    dec word [rr_ssleep]
+    jmp short .x
+.call:
+    xor ax, ax
+    xchg ax, [rr_sskip]         ; AX = the ticks since its last call
+    mov dx, [rr_dbg + RRDB_TICKS]
+    mov cx, [rr_dbg + RRDB_FRAMES]
+    mov bx, RRS_S | (RRV_S_SERVICE << 8)
+    call rr_mcall
+    jnc .s
+    xor ax, ax
+.s:
+    mov [rr_ssleep], ax
+..@rr_sndpt_done:               ; (a measurement's mark: every way out)
 .x:
     ret
 
@@ -833,6 +889,7 @@ rr_bindall:
     inc bx
     cmp bx, RR_NSLOT * 2
     jb .s
+    call rr_wakeptr
 rr_dbgsync:
     push ds
     pop es
@@ -961,6 +1018,7 @@ rr_svc:
 rr_svtab:
     dw rr_sv_fread, rr_sv_fwrite, rr_sv_modreq, rr_sv_modereq, rr_sv_tone
     dw rr_sv_rand, rr_sv_trace, rr_sv_panic, rr_sv_quit, rr_sv_glyphs
+    dw rr_sv_sndinfo, rr_sv_fmclaim, rr_fmoff, rr_sv_oplw, rr_sv_sndwake
 %if ($ - rr_svtab) != RRSV_COUNT * 2
  %error "rr_svtab has one entry per RRSV_*"
 %endif
@@ -996,11 +1054,115 @@ rr_sv_modereq:
 rr_sv_modreq:
     mov ah, 1
     jmp rr_reqput
-rr_sv_tone:
-    mov ax, [bp - 14]
+rr_sv_tone:                     ; CF and AL (the owner generation) are
+    mov ax, [bp - 14]           ; OSAPI_SND_TONE's, through rr_svc's pops: a
+    mov cx, [bp - 12]           ; refusal (a higher priority sounding, or a
+    mov dl, 0x40                ; real-mode bracket on kern_mega, whose table
+    call OSAPI_SND_TONE         ; has no tone) reaches the module as CF=1
+    ret
+
+; --- SOUND (REGULUS-SPEC 14.1). What the machine has is asked at the DOOR
+; (rr_sndprobe), the chip is claimed there by SND's INIT, and every write
+; inside the bracket is OSAPI_DRV_CALL_AT - a door a real-mode bracket keeps
+; when SOUND.DRV is carried low (rr_fsxl). The claim is released by the spine
+; after the bracket whoever forgot, because FM verb 3 is not in the real-mode
+; table: inside one SND's FMREL is refused and this one is not.
+rr_sndprobe:
+    mov byte [rr_sndf], RRSNI_TONE
+    call OSAPI_SND_CAPS         ; a sound driver's FM bit...
+    test ax, SND_CAP_FM
+    jz .x
+    mov bx, (DRVC_SOUND << 8) | SNDV_IDENT
+    call OSAPI_DRV_CALL         ; ...SOUND.DRV's, verb 0 first (SPEC.md 20.11.1)
+    jc .x
+    cmp ax, SND_SIG
+    jne .x
+    mov al, SND_FM_INFO         ; ...and a chip: OPL2 or OPL3 (claims nothing)
+    call OSAPI_SND_FM
+    jc .x
+    mov [rr_fmkind], al
+    or byte [rr_sndf], RRSNI_FM
+.x:
+    ret
+rr_sv_sndinfo:
+    mov al, [rr_sndf]
+    and al, ~RRSNI_SPKMUS & 0xFF
+    mov bl, [rr_dbg + RRDB_MODE]
+    xor bh, bh
+    test byte [rr_modeflg + bx], RRMF_SPKMUS
+    jz .n
+    or al, RRSNI_SPKMUS
+.n:
+    mov ah, [rr_fmkind]
+    clc
+    ret
+rr_sv_fmclaim:                  ; every melodic channel, OPL2 mode: 0..7
+    test byte [rr_sndf], RRSNI_FMUP
+    jnz .ok
+    test byte [rr_sndf], RRSNI_FM
+    stc
+    jz .x
+    mov al, SND_FM_CLAIM
+    xor cl, cl
+    call OSAPI_SND_FM
+    jc .x
+    or byte [rr_sndf], RRSNI_FMUP
+.ok:
+    mov al, [rr_sndf]
+    clc
+.x:
+    ret
+rr_fmoff:                       ; RRSV_FMREL, and the door's: FM verb 3 - all
+    test byte [rr_sndf], RRSNI_FMUP  ; off, the chip given back
+    jz .x
+    mov al, 3
+    call OSAPI_SND_FM
+    jc .x
+    and byte [rr_sndf], ~RRSNI_FMUP & 0xFF
+.x:
+    clc
+    ret
+rr_sv_sndwake:                  ; BL = an RRSEG_* (0FFh none), DI = an offset
+    mov bl, [bp - 14]
+    mov ax, 0FFFFh
+    cmp bl, RR_NSEG
+    jae .n
+    xor bh, bh
+    shl bx, 1
+    lea ax, [bx + RR_NSLOT * 2]     ; ...as rr_segd's offset of its word
+.n:
+    mov [rr_swseg], ax
+    mov ax, [bp - 6]
+    mov [rr_swoff], ax
+; rr_wakeptr - rr_wptr, the wake word's FAR POINTER, from the segment words
+; as they are now (a real-mode bracket swaps them: REGULUS-SPEC 3 rule 4); no
+; wake word is a zero of our own. Clobbers AX and BX
+rr_wakeptr:
+    mov bx, [rr_swseg]
+    mov ax, [rr_sds]
+    cmp bx, 0FFFFh
+    je .z
+    mov ax, [rr_segd + bx]
+    mov bx, [rr_swoff]
+    jmp short .p
+.z:
+    mov bx, rr_zero
+.p:
+    mov [rr_wptr], bx
+    mov [rr_wptr + 2], ax
+    clc
+    ret
+rr_sv_oplw:                     ; the caller's DS:SI, CX pairs: ES = its DS is
+    mov ax, SNDE_NOCLAIM        ; what _AT hands the driver (SPEC.md 20.11.2)
+    test byte [rr_sndf], RRSNI_FMUP
+    stc
+    jz .x
+    mov es, [bp - 2]
+    mov si, [bp - 8]
     mov cx, [bp - 12]
-    mov dl, 0x40
-    call OSAPI_SND_TONE
+    mov bx, (DRVC_SOUND << 8) | SNDV_OPLW
+    call OSAPI_DRV_CALL_AT
+.x:
     ret
 rr_sv_rand:                     ; a 16-bit LCG of the spine's own: COSMETIC,
     mov ax, 25173               ; and no kernel call, so it answers the same
@@ -1084,6 +1246,8 @@ TOASTSTR rr_t_small, 'Needs kern_big or mega'
 TOASTSTR rr_t_mod, 'A game module failed'
 TOASTSTR rr_t_fsx, 'No full screen here'
 
+rr_fsxl:    db FSXL_DRV, DRVC_SOUND, FSXL_END   ; the bracket's list, FM held
+rr_zero:    dw 0                ; the wake word when there is none
 rr_opie:    db RRE_READ, RRE_FIT, RRE_READ, RRE_STREAM  ; by OPI_E_* - 1
 rr_slotkb:
     db RRS_V_KB, RRS_W1_KB, RRS_W2_KB, RRS_M1_KB, RRS_S_KB, RRS_X1_KB, RRS_X2_KB
@@ -1096,6 +1260,7 @@ rr_mdir:
     db RRM_R3D, RRS_W2, RR_ROW_MOD + 1
     db RRM_TX1, RRS_X1, RR_ROW_MOD + 2
     db RRM_FLT, RRS_W1, RR_ROW_MOD + 3
+    db RRM_SND, RRS_S,  RR_ROW_MOD + 4
     db 0
 
 ; THE HELD KEYS: db a make scancode, dw its bit in the input word (RRIN_*)
@@ -1131,8 +1296,10 @@ rr_keys:
 ; 0FFh. A stage whose slot is empty costs a compare.
 RR_NMODE    equ 1
 rr_modetab: dw rr_mode0
-rr_mode0:                       ; flight: the simulation, the renderer, VID
-    db RRM_VID, RRM_FLT, RRM_R3D, 0, 0, 0, 0
+RRMF_SPKMUS equ 1               ; a mode's flag: the speaker may play music
+rr_modeflg: db 0                ; (RRSV_SNDINFO's RRSNI_SPKMUS), by mode row
+rr_mode0:                       ; flight: the simulation, the renderer, VID,
+    db RRM_VID, RRM_FLT, RRM_R3D, 0, RRM_SND, 0, 0  ; sound
     db RRS_W1, RRV_W1_TICK
     db 0FFh
     db RRS_W1, RRV_W1_FRAME
@@ -1160,7 +1327,7 @@ rr_rlist_bank:
 ; THE PART TABLE (SPEC.md 20.12). The carve is the slots and the shared
 ; segments - all scratch, so launch reads no part at all and a refusal costs
 ; no disk - and every module is a lazy row the spine reads for itself.
-    OS88_PARTS_BEGIN RR_ROW_MOD + 4
+    OS88_PARTS_BEGIN RR_ROW_MOD + 5
       OS88_PART OP_SEG, OP_ZERO, RRS_V_KB           ; 0  slot V
       OS88_PART OP_SEG, OP_ZERO, RRS_W1_KB          ; 1  slot W1
       OS88_PART OP_SEG, OP_ZERO, RRS_W2_KB          ; 2  slot W2
@@ -1177,6 +1344,7 @@ rr_rlist_bank:
       OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 13 build/rr3d.bin
       OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 14 build/rrstub.bin
       OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 15 build/rrflt.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 16 build/rrsnd.bin
     OS88_PARTS_END
 
 ; --- bss: the parts standard's words first, ours after them ------------------
@@ -1186,12 +1354,21 @@ rr_rlist_bank:
  %assign RR_BSSN RR_BSSN + (%2)
 %endmacro
 RR_NREQ     equ 4
+RR_SNDCAP   equ 8               ; sound ticks rr_sndpt may owe; more are dropped
 RRVAR rr_win, 2
 RRVAR rr_abon, 1
 RRVAR rr_hookon, 1              ; the hook counts only while this is set
 RRVAR rr_quit, 1
 RRVAR rr_n, 1                   ; ticks left of this frame's catch-up
 RRVAR rr_periods, 2             ; rate periods the hook has counted
+RRVAR rr_sper, 2                ; ...and the sound ticks owed (rr_sndpt)
+RRVAR rr_sskip, 2               ; ...the ones since SERVICE's last call
+RRVAR rr_ssleep, 2              ; ...the ones it said it may sleep through
+RRVAR rr_swseg, 2               ; its WAKE WORD: rr_segd's offset of the
+RRVAR rr_swoff, 2               ;   segment (0FFFFh none), the word's offset
+RRVAR rr_wptr, 4                ; ...and as a far pointer (rr_wakeptr)
+RRVAR rr_sndf, 1                ; RRSNI_*: what sound there is, and the claim
+RRVAR rr_fmkind, 1              ; SND_OPL2 / SND_OPL3
 RRVAR rr_inp, 2                 ; the tick's input word (0 in Wave 0)
 RRVAR rr_scs, 2                 ; our own code and data segments, as we run
 RRVAR rr_sds, 2
