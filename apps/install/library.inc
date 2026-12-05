@@ -119,8 +119,7 @@ in_lib_paint:
     push si
     shl si, 1
     mov si, [in_items+si]
-    mov ax, (CWHITE << 8) | CBLACK
-    call in_type_radio
+    call in_run
     pop si
     inc si
     cmp si, [in_rad+OS88UI_RD_N]

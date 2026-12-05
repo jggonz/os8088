@@ -241638,11 +241638,23 @@ The work area groups the page heading, available choices and contextual
 help. The bottom actions and their hit rectangles track the live bounds.
 The title strip names the product as plain text, `os8088 Setup` in one
 opaque 8×8 run (no wordmark bitmap: four aspect cuts of it were 616 bytes for
-six letters). The package uses the active 8×8 glyphs to compose one opaque
-proportional band per enlarged line. Heading/body heights
-are 12/8 pixels on CGA, 16/12 on Hercules and EGA, and 24/16 on VGA and
-VESA. Driver names, detection and startup settings share column stops. The 200-line
+six letters). The page heading is the active 8×8 glyphs at exactly 2×2, on
+their fixed 16-pixel cells, composed in package RAM and put down as one
+opaque band (`setup-type.inc`); body text, choices and the copy log are the
+native 8×8 grid on every display. CGA's 200 lines keep an 8×8 heading too, as
+does a heading wider than the work pane - a fallback, never a smaller scale.
+(The first fullscreen face scaled body text 1.5× wide and headings 2× wide by
+up to 3× tall, from glyphs trimmed to their ink: 805 bytes, and the
+fractional, non-square scales are what made it look rough. At 2×2 the body
+cannot fit - the 432-pixel pane of a 640-wide screen holds 27 cells, and 56
+of the installer's 134 lines are longer.) Driver names, detection and
+startup settings share the fixed font's column stops. The 200-line
 layout keeps the complete page, help and actions on-screen.
+
+The rail lists the stages the run can reach: Source, Destination, Review,
+Copy and Finish, with Drivers between Destination and Review only when a
+`SETUP` boot offers that page (§117.11.3) - so never in the standard
+edition, which leaves the label out at build time (§117.11.6).
 
 The illustration has separate 4:3 CRT cuts for CGA (640×200), Hercules
 (720×348) and EGA (640×350), and square-pixel cuts for VGA and VESA.
@@ -241766,6 +241778,8 @@ argument and runs the ordinary upgrade flow, so the extra bytes cost an
 installed machine nothing but disk space. Measured at the split
 (2026-12-05, kern_big, LZB-packed): standard 8,197 bytes on disk, Setup
 11,273 - the standard edition was 11,689 before it, and 6,478 before §117.11.
+After the 2×2 heading replaced the proportional scaler (§117.11.2), the
+same day: standard 7,711, Setup 10,760; on kern_mega 8,814 and 12,282.
 
 ## 118. SYSCHECK — System Check, the installed system's health (`apps/syscheck/`)
 

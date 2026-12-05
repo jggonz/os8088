@@ -152,7 +152,11 @@ IN_INSET    equ 16
 IN_ACCENT   equ CBROWN
 IN_WORKY    equ 26                  ; below the brand and edition line
 IN_FOOTERH  equ 18
-IN_STEPS    equ 6
+%ifdef IN_SETUP_ED
+IN_STEPS    equ 6                   ; the rail's stages: Drivers is Setup's
+%else
+IN_STEPS    equ 5
+%endif
 IN_STEPP    equ 12
 
 IN_BBACK    equ 0                   ; the three buttons
@@ -401,7 +405,7 @@ in_paintpage:
     mov si, [si]
     or si, si
     jz .blank
-    call in_type_body
+    call in_run
 .blank:
     pop si
     inc si
@@ -637,7 +641,7 @@ in_hint:
     or si, si
     jz .nohint
     call in_ink
-    call in_type_body
+    call in_run
 .nohint:
     pop si
     jmp in_btns
@@ -2744,7 +2748,7 @@ in_picked:
     call in_bodyrow
     mov si, [in_lines+10]
     call in_ink
-    call in_type_body
+    call in_run
     pop si
 .h:
     jmp in_hint
@@ -2779,7 +2783,7 @@ in_newsp:
     mov si, in_s_blank
 .draw:
     call in_ink
-    call in_type_body
+    call in_run
     pop si
     add si, 2
     add dx, [in_linep]
@@ -3209,7 +3213,6 @@ in_ab3:     db 'Contributed by Jorge Gonzalez', 0
 %include "os88dec.inc"
 %define OS88UI_ABOUT
 %define OS88UI_RAD
-%define OS88UI_RAD_RUN in_type_radio
 %include "os88ui.inc"
 %define OS88SOCK_STATE              ; ...and net_find asks NSTF_SOCK as well
 %include "os88sock.inc"
@@ -3305,10 +3308,8 @@ in_step_p   equ in_steps_y + 2
 in_art_seg  equ in_step_p + 1
 in_focusmark equ in_art_seg + 2
 in_face_end equ in_focusmark + 1
-in_tbuf      equ in_face_end
-in_ttrim     equ in_tbuf + INT_STRIDE * INT_ROWS
-in_tadvance  equ in_ttrim + INT_COUNT
-in_type_end  equ in_tadvance + INT_COUNT
+in_tbuf      equ in_face_end                    ; setup-type.inc's heading band
+in_type_end  equ in_tbuf + INT_STRIDE * INT_ROWS
 ; --- ...and what used to be zeroes in the IMAGE: the same bytes, loaded as
 ; nothing (SPEC.md 20.4's bss), every launch starting them at 0 as before
 in_items    equ in_type_end                     ; 4 words, RD_ITEMS
@@ -3319,21 +3320,7 @@ in_rady     equ in_hline + 2
 in_dev      equ in_rady + 2                     ; the selected device (a word:
 in_slot     equ in_dev + 2                      ; RD_SEL's) ...and slot
 in_headlift equ in_slot + 2
-in_tscale   equ in_headlift + 1                 ; setup-type.inc's band state
-in_trows    equ in_tscale + 1
-in_tskip    equ in_trows + 1
-in_tphase   equ in_tskip + 1
-in_tpen     equ in_tphase + 1
-in_tradio   equ in_tpen + 1
-in_tgray    equ in_tradio + 1
-in_tcolumns equ in_tgray + 1
-in_tseg     equ in_tcolumns + 1
-in_tfont    equ in_tseg + 2
-in_tx       equ in_tfont + 2
-in_ty       equ in_tx + 2
-in_twide    equ in_ty + 2
-in_tstart   equ in_twide + 2
-in_zero_end equ in_tstart + 2
+in_zero_end equ in_headlift + 1
 %ifdef IN_SETUP_ED                              ; ...and the Setup pages'
 in_onlysys  equ in_zero_end
 in_triednic equ in_onlysys + 1

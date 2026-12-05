@@ -29,22 +29,25 @@ in_canvas:
     sub ax, IN_WORKY + IN_FOOTERH + IN_BH + 6
     mov [in_buttony], ax
 
-    xor ax, ax                      ; extra line spacing, art height, rail pitch
+    ; Extra line spacing (AL) for 8px body lines, art height, the heading's
+    ; lift (DH: 8 makes room for setup-type.inc's 2 x 2 heading, 0 keeps
+    ; CGA's 8x8 one) and the rail pitch (DL).
+    xor ax, ax
     mov cx, 48
-    mov dx, 4 * 256 + IN_STEPP
+    mov dx, IN_STEPP
     cmp word [in_screenh], 320
     jbe .spacing
-    mov al, 8
+    mov al, 4
     mov cl, 112
     mov dx, 8 * 256 + 19
     cmp word [in_screenh], 399
     jbe .spacing
-    mov al, 18
+    mov al, 8
     mov cl, 144
-    mov dx, 16 * 256 + 29
+    mov dl, 29
     cmp word [in_screenh], 599
     jbe .spacing
-    mov al, 32
+    mov al, 12
     mov cl, 176
     mov dl, 43
 .spacing:
@@ -191,6 +194,7 @@ in_step_label:
     mov bx, ax
     shl bx, 1
     mov si, [in_step_names+bx]
+%ifdef IN_SETUP_ED
     cmp byte [in_setup], 0
     jne .position
     cmp al, 2                       ; desktop installs skip driver choices
@@ -198,6 +202,7 @@ in_step_label:
     je .out
     dec ax
 .position:
+%endif
     mul byte [in_step_p]
     mov dx, [in_steps_y]
     add dx, ax
@@ -348,13 +353,22 @@ in_sh_confirm: db 'Review your choices', 0
 
 ; Pages in numeric order: Welcome, Drive, Slot, Mode, Confirm, Apps, Done,
 ; Stop, Busy, Drivers, Media, Wire.
+%ifdef IN_SETUP_ED
 in_stage_map: db 0, 1, 1, 1, 3, 4, 5, 5, 4, 2, 0, 5, 0, 4
 in_stage_map_end:
 in_step_names: dw in_step_source, in_step_target, in_step_drivers
                dw in_step_review, in_step_copy, in_step_finish
+%else                               ; no Drivers page, so no Drivers stage
+in_stage_map: db 0, 1, 1, 1, 2, 3, 4, 4, 3
+in_stage_map_end:
+in_step_names: dw in_step_source, in_step_target
+               dw in_step_review, in_step_copy, in_step_finish
+%endif
 in_step_source:  db '  Source          ', 0
 in_step_target:  db '  Destination     ', 0
+%ifdef IN_SETUP_ED
 in_step_drivers: db '  Drivers         ', 0
+%endif
 in_step_review:  db '  Review          ', 0
 in_step_copy:    db '  Copy            ', 0
 in_step_finish:  db '  Finish          ', 0
