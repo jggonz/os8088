@@ -15,7 +15,11 @@ non-zero when
   * a module's abi differs from the spine's, its header is not a module's, or
     the file's length is not the image its header claims;
   * a module's listing shows a direct far call - a kernel cell: every kernel
-    call is the spine's (REGULUS-SPEC 3).
+    call is the spine's (REGULUS-SPEC 3);
+  * the images ONE MACHINE caches - every module, paragraph-rounded, but of
+    an ALTERNATE set (ALT_SLOTS: slot V's VID and VP, which rr_mapid picks
+    between) only the largest - pass RR_CACHE_KB, or that is over 64KB, the
+    one segment the cache is (REGULUS-SPEC 7.4).
 
 `make regulus` runs it before the package is stitched, so nothing over budget
 is ever packed. The numbers it checks against are read out of rrabi.inc, so
@@ -31,6 +35,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ABI_INC = os.path.join(ROOT, "apps", "regulus", "rrabi.inc")
 RED, WARN = 90.0, 75.0
 SLOT_NAMES = ("V", "W1", "W2", "M1", "S", "X1", "X2")
+# Slots whose modules are ALTERNATES - one per machine, picked at the door by
+# the spine's rr_mapid - so the module cache holds only one of them. A slot
+# whose occupants a machine loads in turn (M1's mode modules) is not here.
+ALT_SLOTS = ("V",)
 
 
 def equs(path=ABI_INC):
@@ -138,8 +146,29 @@ def main():
     kb = sum(k["RRS_%s_KB" % s] for s in SLOT_NAMES) + sum(
         k["RR_%s_KB" % s] for s in ("STATE", "SCENE", "COMPOSE", "TABLES",
                                     "MODELS"))
-    print("rrbudget: launch claim %d KB (slots and shared segments), plus "
-          "the spine; ceiling 448 KB" % kb)
+    need, alt = 0, {}
+    for name, mid, slot, image, bss, used, cap, pct in rows:
+        if name == "spine":
+            continue
+        para = (image + 15) // 16 * 16
+        if slot in ALT_SLOTS:
+            alt[slot] = max(alt.get(slot, 0), para)
+        else:
+            need += para
+    need += sum(alt.values())
+    ckb = k["RR_CACHE_KB"]
+    print("rrbudget: module cache %d of %d bytes (%.1f%%) for one machine"
+          % (need, ckb * 1024, 100.0 * need / (ckb * 1024)))
+    if ckb > 64:
+        bad.append("RR_CACHE_KB is %d: the cache is one segment, 64KB at "
+                   "most (REGULUS-SPEC 7.4)" % ckb)
+    if rows and need > ckb * 1024:
+        bad.append("the module cache: one machine's modules are %d bytes, "
+                   "over RR_CACHE_KB's %d - raise it (REGULUS-SPEC 7.4)"
+                   % (need, ckb * 1024))
+    print("rrbudget: launch claim %d KB (slots, shared segments and the "
+          "%d KB module cache), plus the spine; ceiling 448 KB"
+          % (kb + ckb, ckb))
     for line in bad:
         print("rrbudget: FAIL %s" % line, file=sys.stderr)
     return 1 if bad else 0

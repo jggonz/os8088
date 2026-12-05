@@ -44,8 +44,9 @@ rr_dbg:
 ; --- the part table's rows (os88parts.inc), in rrabi.inc's order -------------
 RR_ROW_SLOT     equ 0                       ; RR_NSLOT slots...
 RR_ROW_SEG      equ RR_NSLOT                ; ...RR_NSEG shared segments...
-RR_ROW_MOD      equ RR_NSLOT + RR_NSEG      ; ...then the lazy modules
-RR_NWORD        equ RR_NSLOT + RR_NSEG      ; data segment words we hold
+RR_ROW_CACHE    equ RR_NSLOT + RR_NSEG      ; ...the module cache (7.4)...
+RR_ROW_MOD      equ RR_ROW_CACHE + 1        ; ...then the lazy modules
+RR_NWORD        equ RR_ROW_CACHE + 1        ; data segment words we hold
 
 %macro RR_TAP 1                 ; a tap: a not-taken branch with nobody home
     test byte [rr_dbg + RRDB_FLAGS], RRDF_DBG | RRDF_REC
@@ -204,8 +205,9 @@ rr_fly:
     mov [rr_info + RRI_FREE], bx
     mov [rr_info + RRI_LARGE], ax
     mov byte [rr_vp], 0         ; a VGA or an EGA with mode 0Dh: slot V's
-    test ax, 1 << FSXM_VGA0D    ; occupant is VP, not VID (rr_mapid;
-    jz .nvp                     ; REGULUS-SPEC 8.3)
+    mov dx, [rr_kind]           ; (the CAPS' answer: OSAPI_MEM_P took AX)
+    test word [rr_caps], 1 << FSXM_VGA0D    ; occupant is VP, not VID
+    jz .nvp                     ; (rr_mapid; REGULUS-SPEC 8.3)
     cmp dl, VID_VGA
     je .vp
     cmp dl, VID_EGA
@@ -215,6 +217,7 @@ rr_fly:
 .nvp:
     call rr_sndprobe            ; what sound there is (RRSV_SNDINFO's answer)
     mov word [rr_swseg], 0FFFFh ; no wake word until SND's INIT names one
+    call rr_cfill               ; THE MODULE CACHE: the door's only reads
     xor al, al
     call rr_setmode             ; the first mode's modules, loaded and INITed
     jc .bad
@@ -931,6 +934,30 @@ rr_mload:
     mov [rr_ld_cap], dx
     shl bx, 1
     mov es, [rr_segd + bx]
+    mov bl, [rr_ld_slot + 1]    ; THE MODULE CACHE (REGULUS-SPEC 7.4): its
+    sub bl, RR_ROW_MOD          ; image copied, no disk and no kernel call -
+    xor bh, bh                  ; which is what makes a load inside a
+    shl bx, 1                   ; real-mode bracket on kern_mega work
+    shl bx, 1
+    mov si, [rr_cdir + bx]      ; SI = its paragraph in the cache
+    cmp si, 0FFFFh
+    je .disk                    ; not held: the disk, as before the cache
+    mov ax, [rr_cdir + bx + 2]  ; AX = its length
+    mov cl, 4
+    shl si, cl
+    mov cx, ax
+    inc cx                      ; (an odd image's byte more lands in the bss,
+    shr cx, 1                   ; which is zeroed below)
+    xor di, di
+    push ds
+    mov ds, [rr_segd + RR_ROW_CACHE * 2]
+    cld
+    rep movsw
+    pop ds
+    xchg ax, cx                 ; CX = the image's bytes, at ES:0
+    jmp short .got
+.disk:
+    inc word [rr_info + RRI_CREAD]
     mov al, [rr_ld_slot + 1]
     call op_row                 ; SI -> the part's row
     mov di, op_name
@@ -993,6 +1020,88 @@ rr_mload:
     mov [rr_dbg + RRDB_ERR], al
     stc
 .ok:
+    ret
+
+; rr_cfill - THE MODULE CACHE (REGULUS-SPEC 7.4), at the door: every module
+; this machine loads (rr_mapid: VID or VP, not both) read with op_into into
+; its own slot - empty at the door, and the read buffer it always was - and
+; its image copied to the cache's next paragraph, in part order, which is the
+; file's. Filled once for the window's life, again only when the slot V
+; module it was filled for is not this door's (rr_vp). A part that does not
+; fit or cannot be read is not held: its load reads the disk (rr_mload).
+; Clobbers everything but DS.
+rr_cfill:
+    mov al, [rr_vp]
+    inc al
+    cmp al, [rr_cvp]
+    je .x                       ; held already, for this slot V module
+    mov [rr_cvp], al
+    push ds
+    pop es
+    mov di, rr_cdir             ; every row: not held
+    mov cx, RR_NMOD * 2
+    mov ax, 0FFFFh
+    cld
+    rep stosw
+    mov word [rr_info + RRI_CPARA], 0
+    mov si, rr_mdir
+.l:
+    mov al, [si]
+    or al, al
+    jz .x
+    push si
+    call rr_mine
+    jne .n                      ; the other slot V module: not this machine's
+    mov bl, [si + 1]
+    xor bh, bh
+    mov dh, [rr_slotkb + bx]    ; the slot's capacity, KB << 10
+    shl dh, 1
+    shl dh, 1
+    xor dl, dl
+    shl bx, 1
+    mov es, [rr_segd + bx]
+    mov al, [si + 2]            ; the part's row
+    push ax
+    call op_row                 ; SI -> it
+    mov di, op_name
+    mov al, [op_table + OP_T_FMT]
+    call op_into                ; CX = the image's bytes, at ES:0
+    pop bx                      ; BL = the part's row
+    inc word [rr_info + RRI_CREAD]
+    jc .n
+    mov dx, cx                  ; DX = the image's bytes
+    add cx, 15
+    mov ax, cx
+    mov cl, 4
+    shr ax, cl                  ; AX = its paragraphs
+    mov di, [rr_info + RRI_CPARA]
+    add ax, di
+    cmp ax, RR_CACHE_KB * 64
+    ja .n                       ; does not fit: not held
+    mov [rr_info + RRI_CPARA], ax
+    sub bl, RR_ROW_MOD
+    xor bh, bh
+    shl bx, 1
+    shl bx, 1
+    mov [rr_cdir + bx], di
+    mov [rr_cdir + bx + 2], dx
+    shl di, cl                  ; ES:0 -> the cache at DI, DX bytes
+    mov cx, dx
+    inc cx
+    shr cx, 1
+    mov ax, [rr_segd + RR_ROW_CACHE * 2]
+    push ds
+    push es
+    pop ds
+    mov es, ax
+    xor si, si
+    rep movsw
+    pop ds
+.n:
+    pop si
+    add si, 3
+    jmp short .l
+.x:
     ret
 
 ; rr_unload_all / rr_munload - AL = a slot: its occupant's EXIT, and the slot
@@ -1187,13 +1296,32 @@ rr_svtab:
     dw rr_sv_fread, rr_sv_fwrite, rr_sv_modreq, rr_sv_modereq, rr_sv_tone
     dw rr_sv_rand, rr_sv_trace, rr_sv_panic, rr_sv_quit, rr_sv_glyphs
     dw rr_sv_sndinfo, rr_sv_fmclaim, rr_fmoff, rr_sv_oplw, rr_sv_sndwake
-    dw rr_sv_key, rr_sv_setinp, rr_sv_info, rr_sv_page
+    dw rr_sv_key, rr_sv_setinp, rr_sv_info, rr_sv_page, rr_sv_segat
 %if ($ - rr_svtab) != RRSV_COUNT * 2
  %error "rr_svtab has one entry per RRSV_*"
 %endif
 
 rr_sv_page:                     ; AL = a display page (REGULUS-SPEC 8.3)
     call OSAPI_FSX_PAGE
+    ret
+rr_sv_segat:                    ; BX = a segment, CX = paragraphs -> AX: a
+    mov dx, [bp - 14]           ; segment based there (REGULUS-SPEC 5.2) -
+    mov ax, [bp - 12]           ; OSAPI_SEG's SEG_AT re-aiming our one window
+    mov cx, [rr_pwin]           ; under kern_mega's protected mode, where a
+    mov bl, SEG_AT              ; sum names another descriptor. Refused - a
+    call OSAPI_SEG              ; real-mode kernel, or a real-mode bracket's
+    jc .sum                     ; twin - the sum is ours (SPEC.md 50.6.11)
+    or dx, dx
+    stc
+    jz .x                       ; no LDT entry free
+    mov [rr_pwin], dx
+    xchg ax, dx
+    clc
+.x:
+    ret
+.sum:
+    add ax, dx
+    clc
     ret
 
 rr_sv_name:                     ; the caller's DS:SI name -> ours (the file
@@ -1518,6 +1646,26 @@ rr_mapid:
 .x:
     ret
 
+; rr_mine - AL = a directory id: ZF=1 when THIS machine loads it - rr_mapid
+; keeps it, and it is not the alternate rr_mapid maps ANOTHER id to on some
+; other machine (VP, where slot V is VID). What the module cache holds
+; (rr_cfill). A new alternate is a line here and one in rr_mapid. Keeps AL
+rr_mine:
+    push ax
+    mov ah, al
+    call rr_mapid
+    cmp al, ah
+    jne .x                      ; mapped away: not ours
+    cmp al, RRM_VP
+    je .vp
+    cmp al, al                  ; ours
+    jmp short .x
+.vp:
+    cmp byte [rr_vp], 1         ; VP: on a VGA or an EGA alone
+.x:
+    pop ax
+    ret
+
 ; THE MODULE DIRECTORY: db id, slot, the part's row. A new module is a line
 ; here, a row in the part table below, a --part in the Makefile's rule and a
 ; line in $(RRMODS) - REGULUS-SPEC 7 is the checklist.
@@ -1529,6 +1677,7 @@ rr_mdir:
     db RRM_SND, RRS_S,  RR_ROW_MOD + 4
     db RRM_SHL, RRS_M1, RR_ROW_MOD + 5
     db RRM_VP,  RRS_V,  RR_ROW_MOD + 6
+RR_NMOD     equ ($ - rr_mdir) / 3   ; (rr_cdir: a cache entry a row)
     db 0
 
 ; THE HELD KEYS: db a make scancode, dw its bit in the input word (RRIN_*)
@@ -1649,13 +1798,14 @@ rr_rlist_bank:
       OS88_PART OP_ASSET, OP_ZERO, RR_COMPOSE_KB    ; 9  COMPOSE
       OS88_PART OP_ASSET, OP_ZERO, RR_TABLES_KB     ; 10 TABLES
       OS88_PART OP_ASSET, OP_ZERO, RR_MODELS_KB     ; 11 MODELS
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 12 build/rrvid.bin
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 13 build/rr3d.bin
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 14 build/rrdbg.bin
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 15 build/rrflt.bin
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 16 build/rrsnd.bin
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 17 build/rrshl.bin
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 18 build/rrvp.bin
+      OS88_PART OP_ASSET, OP_ZERO, RR_CACHE_KB      ; 12 the module cache
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 13 build/rrvid.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 14 build/rr3d.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 15 build/rrdbg.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 16 build/rrflt.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 17 build/rrsnd.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 18 build/rrshl.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 19 build/rrvp.bin
     OS88_PARTS_END
 
 ; --- bss: the parts standard's words first, ours after them ------------------
@@ -1720,6 +1870,10 @@ RRVAR rr_lframe, 2
 RRVAR rr_vtry, 2
 RRVAR rr_caps, 2
 RRVAR rr_vp, 1                  ; slot V is VP (a VGA or an EGA: rr_mapid)
+RRVAR rr_pwin, 2                ; RRSV_SEGAT's window (kern_mega PM), 0 none
+RRVAR rr_cvp, 1                 ; the cache was filled for rr_vp + 1; 0 empty
+RRVAR rr_cdir, RR_NMOD * 4      ; per rr_mdir row: dw its paragraph in the
+                                ; cache (0FFFFh not held), dw its length
 RRVAR rr_kind, 2
 RRVAR rr_seed, 2
 RRVAR rr_req, RR_NREQ * 2

@@ -6,7 +6,7 @@
 ; FSXM_VGA0D; VID keeps Hercules and CGA. The verbs are slot V's:
 ;
 ;   PICK     mode 0Dh, the one candidate
-;   SETUP    the geometry record (RRGF_FLIP, RRG_PSTEP), the palette - a VGA's
+;   SETUP    the geometry record (RRGF_FLIP, RRG_VSEG1), the palette - a VGA's
 ;            DAC holds Regulus-16, an EGA's palette registers each role's
 ;            nearest of its sixteen - and the cockpit on BOTH pages: the art
 ;            (four plane streams) and the labels on page 0, then page 0
@@ -108,8 +108,12 @@ vp_setup:
     mov ax, [vid_fsi + FSI_SEG]     ; ...and what only the kernel knows
     mov [G(RRG_VSEG)], ax
     mov [vp_seg0], ax
-    add ax, VP_PSTEP
+    xchg ax, bx                     ; page 1: a SEGMENT the spine works out -
+    mov cx, VP_PSTEP                ; never VSEG + a step, which under kern_mega's
+    RR_SVC RRSV_SEGAT               ; protected mode names another descriptor
+    jc .bad                         ; (REGULUS-SPEC 3 rule 4)
     mov [vp_seg1], ax
+    mov [G(RRG_VSEG1)], ax
     mov al, [vid_fsi + FSI_PAGES]
     mov [G(RRG_PAGES)], al
 %ifdef RR_EGATEST                   ; (a measurement's build: a VGA run as an
@@ -136,13 +140,13 @@ vp_setup:
 
 ; the geometry record (REGULUS-SPEC 8.1): db mode, fmt, flags, gen / dw vseg
 ; (the kernel's), sw, sh, sstride, vx, vy, vw, vh, vstride (the card's), fx,
-; fy, vxb / db banks, pages (the kernel's) / dw pstep
+; fy, vxb / db banks, pages (the kernel's) / dw vseg1 (the spine's, at SETUP)
 vp_geo:
     db FSXM_VGA0D, RRF_PLANAR16, RRGF_FLIP, 0
     dw 0, 320, VP_ROWS, VP_STRIDE
     dw 32, 8, 256, 128, VP_STRIDE, 256, 213, 4
     db 1, 0
-    dw VP_PSTEP
+    dw 0
 %if ($ - vp_geo) != RRG_SIZE
  %error "vp_geo is one RRG_SIZE record"
 %endif

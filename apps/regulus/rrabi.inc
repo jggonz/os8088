@@ -19,9 +19,11 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 2           ; the spine refuses a module built with another
-                                ; (2: the planar present - RRG_PSTEP, RRSV_PAGE,
-                                ; the COMPOSE page header, white at colour 15)
+RR_ABI          equ 3           ; the spine refuses a module built with another
+                                ; (2: the planar present - RRSV_PAGE, the COMPOSE
+                                ; page header, white at colour 15; 3: kern_mega -
+                                ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
+                                ; RRSV_SEGAT, the INFO record's cache words)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -83,6 +85,12 @@ RR_SCENE_KB     equ 2           ; simulation (Wave 1+), in this file, by the
 RR_TABLES_KB    equ 8           ; agents that own those modules. Until then
 RR_MODELS_KB    equ 16          ; nothing may assume a byte of them. (SCENE
 RR_COMPOSE_KB   equ 16          ; is defined below: REGULUS-SPEC 11)
+
+; THE MODULE CACHE (REGULUS-SPEC 7.4): one OP_ZERO row after the shared
+; segments, every module this machine loads held EXPANDED, filled at the
+; door, so no load inside the bracket reads the disk. One segment: <= 64.
+; tools/rrbudget.py fails the build when one machine's modules pass it.
+RR_CACHE_KB     equ 56
 
 ; --- SCENE: the simulation -> renderer packet (REGULUS-SPEC 11) --------------
 ; tools/rrrender.py's scene dict as bytes; rrrender.pack_scene/unpack_scene
@@ -267,11 +275,13 @@ RRG_FY          equ 24          ; dw ...and in y: FY/FX is the pixel aspect
 RRG_VXB         equ 26          ; dw VX in card bytes from the row's start
 RRG_BANKS       equ 28          ; db interleaved banks of the card (1 linear)
 RRG_PAGES       equ 29          ; db display pages the kernel reported
-RRG_PSTEP       equ 30          ; dw paragraphs from one display page to the next
-                                ;    when the mode presents by flipping (RRGF_FLIP):
-                                ;    whatever draws on the card OUTSIDE the view
-                                ;    draws at RRG_VSEG and at RRG_VSEG + this; 0 =
-                                ;    one page
+RRG_VSEG1       equ 30          ; dw the SECOND display page's SEGMENT when the
+                                ;    mode presents by flipping (RRGF_FLIP), 0 =
+                                ;    one page: whatever draws on the card OUTSIDE
+                                ;    the view draws at RRG_VSEG and at this. Never
+                                ;    RRG_VSEG + a step: VP asks the spine for it
+                                ;    (RRSV_SEGAT), a selector under kern_mega's
+                                ;    protected mode (REGULUS-SPEC 3 rule 4, 8.3)
 RRG_SIZE        equ 32
 
 RRG_NOMODE      equ 0xFF
@@ -384,10 +394,18 @@ RRI_SND         equ 5           ; db RRSNI_* (the spine's rr_sndf)
 RRI_FM          equ 6           ; db SND_OPL2 / SND_OPL3
 RRI_TDBG        equ 8           ; dd PIT counts X1's tap verb has taken (the
                                 ;   spine adds, X1 clears)
-RRI_SIZE        equ 12
+RRI_CPARA       equ 12          ; dw paragraphs of the module cache filled
+RRI_CREAD       equ 14          ; dw module parts read off the disk since launch
+RRI_SIZE        equ 16
 RRSV_PAGE       equ 18          ; AL = a display page: OSAPI_FSX_PAGE (it waits
                                 ;   for the retrace that latches it). CF=1 refused
-RRSV_COUNT      equ 19
+RRSV_SEGAT      equ 19          ; BX = a segment (the card's), CX = paragraphs
+                                ;   -> AX = a segment based there: the sum on a
+                                ;   real-mode kernel and in a real-mode bracket,
+                                ;   the spine's ONE window re-aimed under kern_mega's
+                                ;   protected mode (so one is live at a time). CF=1
+                                ;   none
+RRSV_COUNT      equ 20
 RRSV_DEFER      equ 0FFFFh      ; RRSV_FWRITE's CF=0 AX: inside a real-mode
                                 ;   bracket on kern_mega - written at its exit
 RRSNI_TONE       equ 1           ; RRSV_SNDINFO: the speaker's tone service

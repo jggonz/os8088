@@ -1318,13 +1318,10 @@ sh_lineoff:
     add di, ax
     ret
 
-; sh_page2 - ES = the second display page (RRG_VSEG + RRG_PSTEP)
+; sh_page2 - ES = the second display page (RRG_VSEG1: a segment, never a
+; sum - REGULUS-SPEC 3 rule 4)
 sh_page2:
-    push ax
-    mov ax, [G(RRG_VSEG)]
-    add ax, [G(RRG_PSTEP)]
-    mov es, ax
-    pop ax
+    mov es, [G(RRG_VSEG1)]
     ret
 
 ; sh_cellx - DI += DX cells. Clobbers AX
@@ -1338,10 +1335,10 @@ sh_cellx:
     ret
 
 ; sh_clr - AX = the first row, CX = rows, DX = the first cell, BX = cells:
-; black. On a mode that flips (RRG_PSTEP, REGULUS-SPEC 8.3) on both pages.
+; black. On a mode that flips (RRG_VSEG1, REGULUS-SPEC 8.3) on both pages.
 sh_clr:
     mov es, [G(RRG_VSEG)]
-    cmp word [G(RRG_PSTEP)], 0
+    cmp word [G(RRG_VSEG1)], 0
     je sh_clr1
     push ax
     push cx
@@ -1383,7 +1380,7 @@ sh_clr1:
 ; paper. Clobbers every register but DS. Both pages on a mode that flips.
 sh_put:
     mov es, [G(RRG_VSEG)]
-    cmp word [G(RRG_PSTEP)], 0
+    cmp word [G(RRG_VSEG1)], 0
     je sh_put1
     push ax
     push cx
