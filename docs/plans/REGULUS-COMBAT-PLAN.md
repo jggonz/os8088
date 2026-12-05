@@ -392,7 +392,7 @@ True range r, in half-metre units. All values are tunables in one table.
 | band | true range | what happens |
 |---|---|---|
 | **bump** | below 150 m | shields repel: the ships are pushed apart along the line between them and both take a little shield damage. Nothing is ever nearer than this |
-| **fight** | 150 m to 2.5 km | size follows 1/r exactly. All the gunnery happens here |
+| **fight** | 150 m to 2.5 km | size follows 1/r toward 2.5 km and bends smoothly onto a **ceiling** toward 150 m (the second tuning, below). All the gunnery happens here |
 | **stretch** | 2.5 km to 12 km | size falls slowly toward the **definition floor**; the ship never loses its shape (below) |
 | **break** | beyond 12 km for 5 seconds | contact is lost: the enemy jumps out, or the player has escaped |
 
@@ -402,13 +402,17 @@ is the warning: its figures lose definition halfway across a small arena.
 So the floor is set by *readability*, not by a pixel count picked in
 advance: a locked target is never drawn smaller than the size at which its
 silhouette, its facing and its hull shading still read, and it never drops
-to the far level of detail. The starting value is about a sixth of the
+to the far level of detail. The starting value was about a sixth of the
 view's height at the end of the fight band and about an eighth at the
-floor; both are table entries. The first playable build puts each ship at
-150 m, 1 km, 2.5 km and 12 km on every adapter, side by side, and the
-owner looks. If honest 1/r inside the fight band makes 2.5 km too small,
-the fight band is compressed too: the curve is one table and nothing else
-depends on its shape.
+floor. **The second tuning (2026-12-05), after the first contact sheets:**
+the ship's length is about **a half** of the view's height at 150 m (a
+ceiling: honest 1/r would make it nearly three), **a third** at 2.5 km and
+**a quarter** at the 12 km floor - `CEIL_FRAC`, `FIGHT_FRAC`, `FLOOR_FRAC` in
+`tools/rrtables.py`, which `tools/rrsim.py` imports, so the apparent radius
+the simulation hits and the size the renderer draws are one curve. The
+fight band is a soft minimum of the ceiling and K/r (smooth and monotone),
+and the stretch band meets it with the same slope at 2.5 km. The ceiling is
+also the ceiling on raster cost (5.4).
 
 ### 5.3 Why it reads as real
 

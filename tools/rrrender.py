@@ -89,6 +89,7 @@ class Frame:
         self.spans = []
         self.rects = []
         self.dots = []
+        self.raw = None          # selfcheck: every unclamped span, when a list
         self.ppb = {"1bpp": 8, "2bpp": 4, "planar16": 8}[self.fmt]   # pixels a card byte
         self._box = None
 
@@ -285,9 +286,10 @@ def mesh_box(t, g):
                                                     polygon() draws y < ybot)
     clamped to the view, then to card bytes: (x0 // ppb, r0, ceil(x1 / ppb),
     r1). None when empty. The margin covers the edge walk's overshoot: a
-    RECIP entry rounded up steps at most a/8192 of 1/256 px a row too far
-    (a = |dx16|), < 2.4 px over 255 rows for the largest ship herc draws;
-    selfcheck() proves the box holds every span over the sheet's poses."""
+    RECIP entry rounded up steps at most a/4096 of 1/256 px a row too far
+    (a = |dx16| < 4096) and the floor at most 1/256 more: under 1.5 px over
+    the tallest edge any ship has (under 180 rows); selfcheck() proves the
+    box holds every span over the sheet's poses."""
     ppb = {"1bpp": 8, "2bpp": 4, "planar16": 8}[g["fmt"]]
     xs = [(s[1] + 128) >> 8 for s in t["sv"]]
     rs = [s[2] for s in t["sv"]]
@@ -296,6 +298,18 @@ def mesh_box(t, g):
     if x0 >= x1 or r0 >= r1:
         return None
     return (x0 // ppb, r0, -(-x1 // ppb), r1)
+
+
+NOCLAMP_MARGIN = 4     # pixels: R3D's clamp-free core (r3c_free) draws a mesh
+
+
+def mesh_noclamp(t, g):
+    """True when every vertex's px is NOCLAMP_MARGIN inside the view's sides:
+    then no span of the mesh can leave [0, w) (the edge walk overshoots a
+    vertex by under 1.5 px, mesh_box), so R3D draws it with the core that
+    does not clamp x. selfcheck() proves it over the sheet's poses."""
+    xs = [(s[1] + 128) >> 8 for s in t["sv"]]
+    return min(xs) >= NOCLAMP_MARGIN and max(xs) <= g["w"] - NOCLAMP_MARGIN
 
 
 def draw_mesh(fr, t):
@@ -316,15 +330,16 @@ def draw_mesh(fr, t):
 
 
 def edge_slope(dx16, dy):
-    """1/256-pixel step a row (24-bit signed). dy == 1 never steps (0).
-    dy <= RECIP_MAX: m = (|dx16| * RECIP[dy]) >> 12   (MUL, then the 32-bit
-    value shifted right 12); else m = (|dx16| << 4) // dy (DIV, floor);
-    negated (two's complement) when dx16 < 0."""
-    if dy <= 1:
-        return 0
-    a = abs(dx16)
-    m = (a * T.RECIP[dy]) >> 12 if dy <= T.RECIP_MAX else (a << 4) // dy
-    return -m if dx16 < 0 else m
+    """1/256-pixel step a row (24-bit signed). dy == 1 never steps (0):
+        m = (8 * dx16 * RECIP[dy]) >> 14    IMUL, then the 32-bit product
+                                            shifted right 14 (floor)
+    RECIP[dy] = round(32768 / dy), so m is dx16 * 16 / dy rounded toward
+    minus infinity. Both operands are legal IMUL words because no edge is
+    taller than RECIP_MAX rows or wider than DX16_MAX (selfcheck proves it for
+    every model on every adapter at the nearest range); m then fits 16 bits
+    signed: its high byte is the whole pixels, its low the 1/256."""
+    assert 0 <= dy <= T.RECIP_MAX and abs(dx16) < T.DX16_MAX, (dx16, dy)
+    return (8 * dx16 * T.RECIP[dy]) >> 14
 
 
 def polygon(fr, pts, ink):
@@ -367,6 +382,8 @@ def polygon(fr, pts, ink):
             break
         if y >= re_.end and not start(re_, re_.j, -1):
             break
+        if fr.raw is not None:
+            fr.raw.append((y, (le.x + 128) >> 8, (re_.x + 128) >> 8))
         fr.span(y, (le.x + 128) >> 8, (re_.x + 128) >> 8, ink)
         le.x += le.dx
         re_.x += re_.dx
@@ -926,8 +943,18 @@ def selfcheck():
                     n += 1
     # 4. a mesh's box (mesh_box) holds every span it draws, at every range
     #    step's extremes, every sheet pose, every adapter, off every edge
-    nb = 0
+    nb = nc = 0
     if have:
+        # 4a: no edge of any model, at the nearest range on any adapter, is
+        # taller than RECIP_MAX rows or wider than DX16_MAX (edge_slope's
+        # operands): the bounding circle's diameter bounds both
+        for ship in SHEET_SHIPS:
+            m = model(ship)
+            for ad, g in T.ADAPTERS.items():
+                Pm = T.max_P(g)
+                for L in m["levels"]:
+                    d16 = 2 * ((L["radius"] * Pm) >> 6) + 16
+                    assert d16 < T.DX16_MAX and d16 // 16 + 1 < T.RECIP_MAX, (ship, ad, d16)
         for ship in SHEET_SHIPS:
             for ad, g in T.ADAPTERS.items():
                 for r in (300, 301, 2000, 5000, 24000):
@@ -938,11 +965,17 @@ def selfcheck():
                             if t is None:
                                 continue
                             fr = Frame(g)
+                            fr.raw = []
                             draw_mesh(fr, t)
                             bx = mesh_box(t, g)
                             for row, x0, x1, _ in fr.spans:
                                 assert bx and bx[0] * fr.ppb <= x0 and x1 <= bx[2] * fr.ppb \
                                     and bx[1] <= row < bx[3], (ship, ad, r, pose, off, bx, row, x0, x1)
+                            if mesh_noclamp(t, g):       # 4b: the clamp-free core is safe
+                                for row, x0, x1 in fr.raw:
+                                    assert x0 >= x1 or (0 <= x0 and x1 <= g["w"]), \
+                                        (ship, ad, r, pose, off, row, x0, x1)
+                                nc += 1
                             nb += 1
     # 5. the SCENE packet round-trips
     sc = ship_scene("raider", 1234, SHEET_POSES[2], 1, (40, -30))
@@ -954,7 +987,8 @@ def selfcheck():
     u = unpack_scene(pack_scene(sc, seq=7))
     assert u[1:3] == (1, 7)
     assert render(u[0], "cga").buf == render(sc, "cga").buf
-    print("rrrender: selfcheck ok (%d model renders, %d boxes proved, %.1fs)" % (n, nb, time.time() - t0))
+    print("rrrender: selfcheck ok (%d model renders, %d boxes proved, %d clamp-free, %.1fs)"
+          % (n, nb, nc, time.time() - t0))
 
 
 def main():

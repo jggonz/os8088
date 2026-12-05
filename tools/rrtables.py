@@ -68,7 +68,8 @@ HERC_Q = 4              # levels in quarters: 0, 25, 50, 75, 100% - clean at sma
 CGA_LEVELS = (0, 4, 8, 12, 16)   # dither levels a CGA ink may use (of 16)
 
 DISC_RMAX = 64          # discs up to this many ROWS of radius use DISC_HW
-RECIP_MAX = 256         # edges taller than this divide instead (rrrender)
+RECIP_MAX = 256         # no edge is taller (rrrender selfcheck proves it per model)
+DX16_MAX = 4096         # |dx16| of an edge is below this (8 dx16 is an IMUL operand)
 
 # =====================================================================
 # Fixed-point helpers (the host side's own; the guest copies tables)
@@ -107,11 +108,12 @@ def cos8(i):
 
 
 # =====================================================================
-# Edge reciprocals: RECIP[dy] = round(65536 / dy) for 2 <= dy <= RECIP_MAX;
-# RECIP[0] = RECIP[1] = 0 (a one-row edge never steps). u16 (RECIP[2]=32768).
+# Edge reciprocals: RECIP[dy] = round(32768 / dy) for 2 <= dy <= RECIP_MAX;
+# RECIP[0] = RECIP[1] = 0 (a one-row edge never steps). A legal IMUL operand
+# (RECIP[2] = 16384): the slope is one signed multiply (rrrender edge_slope).
 # =====================================================================
 
-RECIP = [0, 0] + [rnd(65536 / dy) for dy in range(2, RECIP_MAX + 1)]
+RECIP = [0, 0] + [rnd(32768 / dy) for dy in range(2, RECIP_MAX + 1)]
 
 # =====================================================================
 # Range -> scale (COMBAT-PLAN 5). Two zones, one lookup:
@@ -496,7 +498,7 @@ def selfcheck():
     assert len(SIN) == 256 and SIN[0] == 0 and SIN[64] == 16384 and SIN[192] == -16384
     for i in range(256):
         assert SIN[i] == -SIN[(i + 128) & 255]
-    assert RECIP[2] == 32768 and RECIP[256] == 256 and len(RECIP) == RECIP_MAX + 1
+    assert RECIP[2] == 16384 and RECIP[256] == 128 and len(RECIP) == RECIP_MAX + 1
     assert len(RANGE) == N_FIGHT + N_STRETCH + 1
     for a, b in zip(RANGE, RANGE[1:]):
         assert a >= b, "range table must be monotone non-increasing"
@@ -511,6 +513,8 @@ def selfcheck():
         r16 = (26 * P) >> 6
         assert r16 <= 16383, (g["name"], r16)
         assert g["w"] % 16 == 0
+        # R3D's multiples (r3_mult): 15 lattice steps + 8 fit a signed word
+        assert 15 * ((16384 * P) >> 16) + 8 < 32768, (g["name"], P)
     assert len(INK_P16) == NMAT * 8 and all(0 <= c < 16 for c in INK_P16)
     assert all(len(p) == 4 for p in INK_HERC + INK_CGA)
     assert all(0 <= x < 16 for x in EGA_INDEX)

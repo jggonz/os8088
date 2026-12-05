@@ -128,6 +128,22 @@ vid_setup:
     mov [G(RRG_SSTRIDE)], ax
     mov ax, [vid_fsi + FSI_BANKS]   ; AL = banks, AH = pages
     mov [G(RRG_BANKS)], ax
+    mov byte [vid_fast], 0          ; the two interleaves vid_present walks
+    cmp word [vid_fsi + FSI_BSTEP], 2000h ; in registers: Hercules' four
+    jne .nf                         ; banks of 90 bytes a line, the CGA's
+    cmp al, 4                       ; two of 80
+    jne .f2
+    cmp word [vid_fsi + FSI_STRIDE], 90
+    jne .nf
+    mov byte [vid_fast], 4
+    jmp short .nf
+.f2:
+    cmp al, 2
+    jne .nf
+    cmp word [vid_fsi + FSI_STRIDE], 80
+    jne .nf
+    mov byte [vid_fast], 2
+.nf:
     shr al, 1                       ; 1, 2, 4 banks -> a shift of 0, 1, 2
     mov [vid_bsh], al
     mov word [G(RRG_RSVD)], 0
@@ -260,6 +276,8 @@ vid_present:
     add ax, [vid_xb]
     mov si, ax                      ; SI = the rectangle in COMPOSE
     mov dx, ds                      ; (the mul spent DX)
+    cmp byte [vid_fast], 0
+    jne .fast
 .row:
     mov di, [bx]
     add di, [vid_xb]
@@ -275,7 +293,54 @@ vid_present:
     inc bx
     dec word [vid_h]
     jnz .row
-    jmp short .rect
+    jmp .rect
+; the fast present: DS = COMPOSE, every count in a register, the next card
+; line by the interleave's own arithmetic (a line in the last bank wraps to
+; the first bank's next line)
+.fast:
+    mov dx, [bx]
+    add dx, [vid_xb]                ; DX = the card offset of the first line
+    mov ax, [vid_wb]                ; AX = bytes a line
+    mov bx, [vid_h]                 ; BX = lines
+    mov bp, [vid_skip]              ; BP = COMPOSE's step to the next row
+    cmp byte [vid_fast], 4
+    push ds
+    mov ds, [rr_ctx + RRC_COMPOSE]
+    jne .c2
+.h4:
+    mov di, dx
+    mov cx, ax
+    shr cx, 1
+    rep movsw
+    adc cx, cx
+    rep movsb
+    add si, bp
+    add dx, 2000h
+    jns .h4k
+    sub dx, 8000h - 90
+.h4k:
+    dec bx
+    jnz .h4
+    jmp short .fx
+.c2:
+    mov di, dx
+    mov cx, ax
+    shr cx, 1
+    rep movsw
+    adc cx, cx
+    rep movsb
+    add si, bp
+    add dx, 2000h
+    cmp dx, 4000h
+    jb .c2k
+    sub dx, 4000h - 80
+.c2k:
+    dec bx
+    jnz .c2
+.fx:
+    pop ds
+    mov bp, [rr_ctx + RRC_COMPOSE]
+    jmp .rect
 .dust:
     mov cl, [vid_dl + RRD_NDUST]
     cmp cl, RRD_MAXDUST
@@ -340,7 +405,8 @@ vid_xb      equ vid_p + 2
 vid_wb      equ vid_xb + 2
 vid_h       equ vid_wb + 2
 vid_skip    equ vid_h + 2
-vid_rows    equ vid_skip + 2                ; VID_VH_MAX words
+vid_fast    equ vid_skip + 2                ; db 4 / 2: a fast present (vid_present)
+vid_rows    equ vid_fast + 2                ; VID_VH_MAX words
 vid_dl      equ vid_rows + VID_VH_MAX * 2   ; the dirty list, copied
 VID_BSS     equ (vid_dl - rr_image_end) + RR_COMP_PIX
     RR_MODULE_END VID_BSS

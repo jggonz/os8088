@@ -71,10 +71,12 @@ R3_NCM      equ 4                   ; rrrender NOCLAMP_MARGIN
 ; a projected vertex
 V_X16       equ 0                   ; dw vx' = vx16 + 8w + 8 (1/16 px; see .v)
 V_ROW       equ 2                   ; dw the view row
-V_SIZE      equ 4
+V_XI        equ 4                   ; dw x + 1/2, whole pixels: vx' SAR 4
+V_XF        equ 6                   ; db ...and its 1/256: (vx' & 15) << 4
+V_SIZE      equ 8
 
 ; an edge (left or right chain)
-E_J         equ 0                   ; dw the vertex it runs to (x2: r3_pv)
+E_J         equ 0                   ; dw the vertex it runs to (-> its index byte)
 E_END       equ 2                   ; dw that vertex's row
 E_X         equ 4                   ; dw x + 1/2, whole pixels (between segments)
 E_DI        equ 6                   ; dw slope, whole pixels a row
@@ -309,9 +311,9 @@ r3_setgeom:
     stosw
     add ax, [r3_stride]
     loop .rt
-    ; by x (words): r3_lb[x] = x >> sh, r3_lm[x] = FF >> (bpp * (x & pm));
-    ; r3_rt[x + 1] = x >> sh | ((FF << (bpp * (pm - (x & pm)))) & FF) << 8
-    ; (rrrender span: b0, m0 by x0; b1, m1 by x1 - 1)
+    ; by x (words): r3_lb[x] = x >> sh, r3_lm[x] = ~(FF >> (bpp * (x & pm)));
+    ; r3_rt[x + 1] = x >> sh | ~((FF << (bpp * (pm - (x & pm)))) & FF) << 8
+    ; (rrrender span: b0, ~m0 by x0; b1, ~m1 by x1 - 1: the bits KEPT)
     xor bx, bx
 .lx:
     mov dx, bx
@@ -327,6 +329,7 @@ r3_setgeom:
     mov cl, al
     mov al, 0FFh
     shr al, cl
+    not al                          ; (kept: the bits OUTSIDE the span)
     mov [r3_lm + si], al
     mov al, [r3_pm]
     sub al, ch
@@ -334,6 +337,7 @@ r3_setgeom:
     mov cl, al
     mov ah, 0FFh
     shl ah, cl
+    not ah
     mov al, dl
     mov [r3_rt + 2 + si], ax
     inc bx
@@ -673,7 +677,7 @@ r3_xform:
     ;   vx' = vx16 + 8w + 8  ->  px = vx' SAR 4, 1/256 = (vx' & 15) << 4
     ;                            (rrrender (x256 + 128) >> 8 and its remainder)
     ;   row = (vy16 + 8 + 16 * (h >> 1)) SAR 4   (rrrender ((vy16+8)>>4) + yo)
-    ; A vertex record is (vx', row); r3_estart derives px and the 1/256.
+    ; A vertex record is (vx', row, px, the 1/256).
     mov ax, [r3_h2]
     mov cl, 4
     shl ax, cl
@@ -708,6 +712,12 @@ r3_xform:
     sar dx, cl
     mov [di + V_X16], ax
     mov [di + V_ROW], dx
+    mov bl, al
+    and bl, 15
+    shl bl, cl
+    mov [di + V_XF], bl
+    sar ax, cl
+    mov [di + V_XI], ax
     add di, V_SIZE
     cmp ax, [r3_pxmin]
     jge .v1
@@ -727,8 +737,6 @@ r3_xform:
 .v4:
     dec ch
     jnz .v
-    sar word [r3_pxmin], cl         ; vx' -> whole pixels (SAR is monotone)
-    sar word [r3_pxmax], cl
     ; --- where the planes and hulls are (rrmodel.py's level layout)
     mov bx, [r3_lv]
     mov si, [r3_pob]
@@ -809,37 +817,44 @@ r3_xform:
     ret
 
 ; r3_mult - the multiples of one lattice step (rrrender multiples): AX = s,
-; CX = the extent, DI -> T[0] of a table of 4-byte entries. T[k] = (k*s+8)>>4
-; by repeated addition - a byte that starts at 80h gains (s & 15) << 4, the
-; word gains (s >> 4) and the carry - and T[-k] = -T[k].
+; CX = the extent, DI -> T[0] of a table of 4-byte entries. T[k] =
+; (k*s + 8) >> 4 and T[-k] = -T[k], from the top down: acc = ext*s + 8 (one
+; IMUL; rrtables proves 15 |s| + 8 fits a word), then T[k] = acc SAR 4 and
+; acc -= s, unrolled - entered at the block for k = ext.
+R3_MB       equ 14                  ; bytes a block
 r3_mult:
     mov word [di], 0
     jcxz .x
-    mov dl, al
-    and dl, 15
-    shl dl, 1
-    shl dl, 1
-    shl dl, 1
-    shl dl, 1
-    sar ax, 1
-    sar ax, 1
-    sar ax, 1
-    sar ax, 1
-    mov bx, ax
-    mov dh, 80h
-    xor ax, ax
-    mov si, di
-.k:
-    add si, 4
-    sub di, 4
-    add dh, dl
-    adc ax, bx
-    mov [si], ax
-    neg ax
-    mov [di], ax
-    neg ax
-    loop .k
+    mov bx, ax                      ; BX = s
+    imul cx
+    add ax, 8                       ; AX = acc
+    mov si, 15
+    sub si, cx                      ; blocks to skip
+    mov dx, si
+    shl si, 1
+    shl si, 1
+    shl si, 1
+    sub si, dx
+    shl si, 1                       ; x R3_MB
+    add si, .b
+    mov cl, 4
+    jmp si
 .x:
+    ret
+.b:
+ %assign k 15
+ %rep 15
+    mov dx, ax
+    sar dx, cl
+    mov [di + 4 * k], dx
+    neg dx
+    mov [di - 4 * k], dx
+    sub ax, bx
+  %assign k k - 1
+ %endrep
+.e:
+    times (15 * R3_MB) - (.e - .b) db 0     ; (a block is R3_MB bytes,
+    times (.e - .b) - (15 * R3_MB) db 0     ;  or this fails to assemble)
     ret
 
 ; r3_abs4 - AX = |AX| >> 2, unsigned (|-32768| is 32768)
@@ -879,6 +894,10 @@ r3_drawobj:
     mov [r3_vb], ax
     mov al, [bx + O_NC]             ; the core: 0 clamps x, 1 does not
     mov [r3_core], al
+    mov ah, 8
+    mul ah
+    add ax, r3_cvt
+    mov [r3_cvtp], ax
     ; the multiples of zt[i] and lo[i]: k * v for k = -15..15, words,
     ; unrolled: BX counts up, CX down, each stored once
     lea si, [bx + O_ZT]
@@ -1003,6 +1022,7 @@ r3_drawobj:
     xor ch, ch
     add si, 8
     call r3_poly
+.pd:
     mov si, [r3_fp]
 .next:
     mov al, [si + 1]
@@ -1020,57 +1040,57 @@ r3_drawobj:
 ; their indices (already x V_SIZE into r3_vb), the core's patterns patched
 ; for its ink, ES = COMPOSE. Rows run in SEGMENTS - between two edge events,
 ; the view's top and its bottom - so a visible row tests nothing but its own
-; span. r3_pv holds the vertex pointers; an edge's vertex is an offset into it
-; (x2), the left chain steps +2, the right -2.
+; span. An edge's vertex is named by a pointer to its index byte; the left
+; chain steps +1 through the face's list, the right -1, both wrapping.
 ; =============================================================================
 r3_poly:
-    mov ax, cx
-    shl ax, 1
-    mov [r3_n2], ax
-    mov bp, [r3_vb]
-    mov di, r3_pv
+    mov [r3_n], cx
+    mov [r3_fi], si
+    mov di, [r3_vb]
     mov dx, 7FFFh                   ; DX = the top row
-    mov word [r3_ybot], 8000h
+    mov bp, 8000h                   ; BP = the bottom row
+    xor bh, bh
 .p:
     lodsb
-    mov ah, 0
-    add ax, bp
-    mov [di], ax                    ; (not STOSW: ES is COMPOSE)
-    inc di
-    inc di
-    xchg ax, bx
-    mov ax, [bx + V_ROW]
+    mov bl, al
+    mov ax, [bx + di + V_ROW]
     cmp ax, dx                      ; the FIRST with the least row
     jge .p1
     mov dx, ax
-    mov [r3_top], di
+    mov [r3_top], si
 .p1:
-    cmp ax, [r3_ybot]
+    cmp ax, bp
     jle .p2
-    mov [r3_ybot], ax
+    mov bp, ax
 .p2:
     loop .p
-    cmp dx, [r3_ybot]
+    mov [r3_fend], si
+    cmp dx, bp
     je .ret
     cmp dx, [r3_h]                  ; wholly below the view: no row is drawn
     jge .ret
+    cmp bp, [r3_h]                  ; rows end at the bottom vertex or the view's
+    jle .yl
+    mov bp, [r3_h]
+.yl:
+    mov [r3_ylim], bp
     mov [r3_y], dx
     mov ax, [r3_top]
-    sub ax, r3_pv + 2
+    dec ax
     mov [r3_top], ax
-    mov bx, r3_le
+    mov word [r3_ed], r3_le
     call r3_lstart
     jc .ret
     mov ax, [r3_top]
-    mov bx, r3_re
+    mov word [r3_ed], r3_re
     call r3_rstart
     jc .ret
-r3p_seg:
     mov ax, [r3_y]
+r3p_seg:                            ; AX = y
     cmp ax, [r3_le + E_END]
     jl .lok
     mov ax, [r3_le + E_J]
-    mov bx, r3_le
+    mov word [r3_ed], r3_le
     call r3_lstart
     jc r3_poly.ret
     mov ax, [r3_y]
@@ -1078,7 +1098,7 @@ r3p_seg:
     cmp ax, [r3_re + E_END]
     jl .rok
     mov ax, [r3_re + E_J]
-    mov bx, r3_re
+    mov word [r3_ed], r3_re
     call r3_rstart
     jc r3_poly.ret
     mov ax, [r3_y]
@@ -1088,14 +1108,10 @@ r3p_seg:
     jle .m1
     mov cx, [r3_re + E_END]
 .m1:
-    cmp cx, [r3_ybot]
+    cmp cx, [r3_ylim]
     jle .m2
-    mov cx, [r3_ybot]
+    mov cx, [r3_ylim]
 .m2:
-    cmp cx, [r3_h]
-    jle .m3
-    mov cx, [r3_h]
-.m3:
     sub cx, ax                      ; CX = rows (> 0)
     mov si, [r3_le + E_X]           ; the edges into registers
     mov bp, [r3_re + E_X]
@@ -1120,64 +1136,64 @@ r3p_seg:
     jcxz r3p_segend
     mov ax, [r3_y]
 .vis:
-    add [r3_y], cx
-    mov di, ax                      ; the segment ends at row y + rows
-    add di, cx
+    add cx, ax                      ; the segment ends at row y + rows
+    mov [r3_y], cx
+    mov di, cx
     shl di, 1
     mov di, [r3_rowtab + di]
     mov [r3_bend], di
     mov bx, ax
     shl bx, 1
-    mov bx, [r3_rowtab + bx]        ; BX = row y's offset in COMPOSE
-    and al, 3                       ; the core, at the row's phase
-    mov ah, [r3_core]
-    shl ah, 1
-    shl ah, 1
-    or al, ah
-    cbw
+    and ax, 3                       ; the core, at the row's phase
     shl ax, 1
-    xchg ax, di
-    jmp [r3_cvt + di]
+    mov di, [r3_cvtp]
+    add di, ax
+    mov bx, [r3_rowtab + bx]        ; BX = row y's offset in COMPOSE
+    jmp [di]
 r3p_segend:
     mov [r3_le + E_X], si
     mov [r3_re + E_X], bp
     mov [r3_le + E_XF], dh
     mov [r3_re + E_XF], dl
     mov ax, [r3_y]
-    cmp ax, [r3_ybot]
-    jge r3_poly.ret
-    cmp ax, [r3_h]
+    cmp ax, [r3_ylim]
     jl r3p_seg
 r3_poly.ret:
     ret
 
-; r3_lstart / r3_rstart - rrrender polygon's start() for the left chain (i+1)
-; and the right (i-1): BX -> the edge, AX = the vertex it starts at (x2, an
-; offset into r3_pv). Walks past horizontal edges; CF=1 when the chain turns
-; upward (no edge). CF=0: the edge is set up (r3_eset). Clobbers all but BX.
+;  r3_lstart / r3_rstart - rrrender polygon's start() for the left chain (i+1)
+; and the right (i-1): [r3_ed] -> the edge, AX = the vertex it starts at (a
+; pointer to its index byte). Walks past horizontal edges; CF=1 when the
+; chain turns upward (no edge). CF=0: the edge is set up (r3_eset).
+; Clobbers everything.
 %macro R3START 2
 %1:
-    mov cx, [r3_n2]
-    shr cx, 1
+    mov cx, [r3_n]
+    mov bp, [r3_vb]
+    xor bx, bx
 .l:
     mov dx, ax
  %if %2 > 0
     inc dx
-    inc dx
-    cmp dx, [r3_n2]
+    cmp dx, [r3_fend]
     jb .q
-    xor dx, dx
+    mov dx, [r3_fi]
  %else
     dec dx
+    cmp dx, [r3_fi]
+    jae .q
+    mov dx, [r3_fend]
     dec dx
-    jns .q
-    add dx, [r3_n2]
  %endif
 .q:
     mov si, ax
-    mov si, [r3_pv + si]            ; SI = vertex i
+    mov bl, [si]
+    mov si, bp
+    add si, bx                      ; SI = vertex i
     mov di, dx
-    mov di, [r3_pv + di]            ; DI = vertex j
+    mov bl, [di]
+    mov di, bp
+    add di, bx                      ; DI = vertex j
     mov ax, [di + V_ROW]
     cmp ax, [si + V_ROW]
     jg r3_eset
@@ -1191,73 +1207,36 @@ r3_poly.ret:
     R3START r3_lstart, 1
     R3START r3_rstart, -1
 
-; r3_eset - the edge BX from vertex SI to vertex DI (offset DX in r3_pv, row
-; AX). Its start: x + 1/2 = vx' SAR 4 and the 1/256 (vx' & 15) << 4. Its
-; slope, rrrender edge_slope - 1/256 pixel a row, 24-bit signed, dy == 1
-; steps 0:
-;   dy <= RECIP_MAX: m = (|dx16| * RECIP[dy]) >> 12, computed as the high
-;                    word of (8 |dx16|) * RECIP[dy] shifted left once (MUL,
-;                    then SHL/RCL: the same floor; 8 |dx16| < 65536 because
-;                    rrtables proves |dx16| < 8192)
-;   else:            m = (|dx16| << 4) // dy (DIV)
-; m < 65536: the whole pixels are its high byte and the 1/256 its low;
-; negated in 24 bits when dx16 < 0 (NEG, then SBB gives the high byte FF).
+; r3_eset - the edge [r3_ed] from vertex SI to vertex DI (named by DX, row
+; AX). Its start: the vertex's x + 1/2 and 1/256. Its slope, rrrender
+; edge_slope: m = (8 dx16 * RECIP[dy]) >> 14, IMUL then two SHL/RCL (floor),
+; 1/256 pixel a row in 16 bits signed - the whole pixels its high byte
+; (CBW makes the word), the 1/256 its low. RECIP[0] = RECIP[1] = 0 is the
+; one-row edge that never steps; rrrender's selfcheck proves dy <= RECIP_MAX
+; and |dx16| < 4096 (so 8 dx16 is a word) for every model on every adapter.
 r3_eset:
+    mov bx, [r3_ed]
     mov [bx + E_J], dx
     mov [bx + E_END], ax
     sub ax, [si + V_ROW]
-    xchg ax, cx                     ; CX = dy
-    mov dx, [si + V_X16]
-    mov al, dl
-    and al, 15
-    mov ah, cl                      ; (keep dy's low byte across CL = 4)
-    mov cl, 4
-    shl al, cl
+    shl ax, 1
+    xchg ax, bp                     ; BP = 2 dy
+    mov ax, [si + V_XI]
+    mov [bx + E_X], ax
+    mov al, [si + V_XF]
     mov [bx + E_XF], al
-    sar dx, cl
-    mov [bx + E_X], dx
-    mov cl, ah
     mov ax, [di + V_X16]
     sub ax, [si + V_X16]            ; dx16
-    xor dx, dx
-    cmp cx, 1
-    jbe .w
-    cwd
-    mov bp, dx                      ; BP = the sign
-    xor ax, dx
-    sub ax, dx                      ; |dx16|
-    cmp cx, RR_RECIP_MAX
-    ja .div
     shl ax, 1
     shl ax, 1
     shl ax, 1
-    mov di, cx
-    shl di, 1
-    mul word [rr_recip + di]
+    imul word [ds:rr_recip + bp]
+    shl ax, 1
+    rcl dx, 1
     shl ax, 1
     rcl dx, 1                       ; DX = m
-    jmp short .sg
-.div:
-    mov dx, ax
-    push cx
-    mov cl, 12
-    shr dx, cl
-    mov cl, 4
-    shl ax, cl
-    pop cx
-    div cx
-    xchg ax, dx                     ; DX = m
-.sg:
-    or bp, bp
-    jz .w
-    neg dx
-    sbb ah, ah
     mov al, dh
-    jmp short .st
-.w:
-    mov al, dh
-    mov ah, 0
-.st:
+    cbw
     mov [bx + E_DI], ax
     mov [bx + E_DF], dl
     clc
@@ -1271,9 +1250,9 @@ r3_eset:
 ;   ES = COMPOSE
 ; and back to r3p_segend when the segment's rows are done. A row:
 ;   x0 = max(xl, 0), x1 = min(xr, W) (r3c_clip only); nothing if x0 >= x1
-;   r3_lb / r3_lm by x0: the first byte and the bits of it the span writes;
-;   r3_rt by x1: the last byte and its bits. The end bytes are masked,
-;   new = old ^ ((old ^ pat) & mask); the middle is REP STOSB
+;   r3_lb / r3_lm by x0: the first byte and the bits of it the span keeps;
+;   r3_rt by x1: the last byte and its kept bits. The end bytes are masked,
+;   new = ((old ^ pat) & keep) ^ pat; the middle is REP STOSB
 ;   both edges step: frac += dfrac; x += dint + carry
 ; One code for every format: the tables are built and the view width and
 ; stride patched in at the mode set (r3_setgeom), the ink's four pattern
@@ -1297,10 +1276,10 @@ r3_eset:
     jge .s%1
     shl cx, 1
     mov di, cx
-    mov cx, [r3_rt + di]            ; CL = last byte, CH = its bits
+    mov cx, [r3_rt + di]            ; CL = last byte, CH = its bits kept
     shl ax, 1
     xchg ax, di
-    mov ah, [r3_lm + di]            ; AH = the first byte's bits
+    mov ah, [r3_lm + di]            ; AH = the first byte's bits kept
     mov di, [r3_lb + di]            ; DI = the first byte
     sub cx, di                      ; CL = bytes after the first
     add di, bx
@@ -1344,7 +1323,7 @@ r3_eset:
  %endif
     jmp r3p_segend
 .o%1:
-    and ah, ch                      ; one byte: the bits both ends write
+    or ah, ch                       ; one byte: keep what either end keeps
     jmp short .t%1
  %if %3
 .fl%1:
@@ -1740,7 +1719,12 @@ R3VAR r3_rmax, 2
 R3VAR r3_vb, 2
 R3VAR r3_op, 2
 R3VAR r3_fp, 2
-R3VAR r3_n2, 2
+R3VAR r3_n, 2
+R3VAR r3_fi, 2
+R3VAR r3_fend, 2
+R3VAR r3_ylim, 2
+R3VAR r3_ed, 2
+R3VAR r3_cvtp, 2
 R3VAR r3_fc, 2
 R3VAR r3_bend, 2
 R3VAR r3_ytop, 2
@@ -1757,7 +1741,6 @@ R3VAR r3_re, E_SIZE
 R3VAR r3_ord, 2 * RRSC_MAXOBJ
 R3VAR r3_prev, 4 * RRSC_MAXOBJ
 R3VAR r3_rl, 4 * 2 * RRSC_MAXOBJ
-R3VAR r3_pv, 2 * R3_MAXN
 R3VAR r3_hfp, 8 * 3 * RRMDL_COUNT
 R3VAR r3_m0, R3_MT
 R3VAR r3_m1, R3_MT
