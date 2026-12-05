@@ -688,11 +688,10 @@ cpl_info:
     je .none
     mov si, CPL_E + 14          ; BRICKS.WAL - 64 x 64, 16 colours,
 .f:
-    mov al, [es:si]
+    es lodsb
     or al, al
     jz .fd
     stosb
-    inc si
     jmp short .f
 .fd:
     mov si, cpl_s_d1
@@ -922,9 +921,8 @@ cpl_apply:
     mov di, cp_sbuf
     mov si, CPL_E + 14
 .c:
-    mov al, [es:si]
+    es lodsb
     mov [di], al
-    inc si
     inc di
     or al, al
     jnz .c
@@ -1005,10 +1003,9 @@ cpl_load:
     jnz .next
     mov si, di
 .dot:
-    mov al, [es:si]
+    es lodsb
     or al, al
     jz .next
-    inc si
     cmp al, '.'
     jne .dot
     cmp word [es:si], 'WA'      ; ...WAL
@@ -1026,9 +1023,8 @@ cpl_load:
     mov si, di
     mov bx, cp_sbuf             ; its name, staged for the read
 .sn:
-    mov al, [es:si]
+    es lodsb
     mov [bx], al
-    inc si
     inc bx
     or al, al
     jnz .sn
@@ -1086,7 +1082,7 @@ cpl_load:
 ; cpl_slot - AL = n: AX = slot n's offset in the claim, CPL_SLOT0 + CPL_SLOTSZ
 ; n (an OFFSET, SPEC.md 136.7.5). CX DX spent
 cpl_slot:
-    xor ah, ah
+    cbw                         ; (n <= CPL_NMAX: under 128)
     mov cx, CPL_SLOTSZ
     mul cx
     add ax, CPL_SLOT0
