@@ -1272,11 +1272,8 @@ sc_m_save:
 ;      marked free; CF = 1 refused, nothing changed
 ; -----------------------------------------------------------------------------
 sc_m_kb:
-    push ax
-    push bx
-    push cx
-    push dx
-    push di
+    call kentm_si               ; AX..SI, DI and ES: kretm_di's frame below
+    push di                     ; (-5 with the dead clc, size pass vsp1)
     push es
     xor ah, ah
     mov dx, [sc_seg]
@@ -1307,16 +1304,10 @@ sc_m_kb:
     pop ax
     inc ch
     jmp short .mark
-.ok:
-    clc
+.ok:                            ; (only `jae` comes here: CF = 0 already)
 .out:
     pop es
-    pop di
-    pop dx
-    pop cx
-    pop bx
-    pop ax
-    ret
+    jmp kretm_di
 
 ; -----------------------------------------------------------------------------
 ; sc_m_row - a free record, growing the claim a KB if every row is taken
