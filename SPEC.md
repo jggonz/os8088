@@ -86514,6 +86514,26 @@ answer. Rows that open the Control Panel on a `VIDEO=mcga` kernel now open the
 WIDE face (`cpwmcga` is the row for it); one that clicks the compact panel's
 coordinates there pins the compact face as `tests/cpface.py` does for VGA.
 
+- **QA's second pass (fix-mcga-p).** *BoraType*: the rich Sound and Display
+  page draws a SELECTED radio's button solid black on a 1bpp display
+  (`GK_B_FOCUS`), and its label went down in ink 0 - black on black - for
+  Windowed / Full screen and the Roast options. `tf_stext` draws the label white
+  there (`tf_mono && selected`), black otherwise, so the colour face is
+  byte-identical. Only the 640x480 mono layout (an MCGA) has these radios; a
+  Hercules or CGA window gets the compact page and none. Rows `boratypemenus`
+  (host: the ink the face asked for, with a mutation) and `boratypemcga`
+  (MartyPC: the label's lit pixels on the glass). *Missile Command*: the Mode X
+  item's "why not" caption (`Mode X (Vga)`, §48.13) is `MENU_DIS`-prefixed now,
+  so the kernel greys it (checkerboard on 1bpp) and never selects it, as §47
+  and PiXEL's `Screen:` items do. *Apple II* hi-res and *Chart* were reported
+  black / empty and are neither: HGR on a mixed-mode page is black until
+  something is plotted and its four text rows are the (empty) text page, and
+  Chart draws nothing until a file is open; both read the same on plain VGA,
+  Hercules and CGA (`HCOLOR=3: HPLOT 0,0 TO 279,150` draws on all of them).
+  The only package that scrolled by the 6845 start address on an MCGA-reachable
+  path other than Excitebike was 1942 (§101.1.1); Frotz's scrollback reader
+  tests `VID_CGA` and is not offered on an MCGA.
+
 #### 39.35.8 The MCGA rows
 
 `VID_MCGA` shipped with no row anywhere (docs/plans/VIDEO-COMPLETE-PLAN.md D1).

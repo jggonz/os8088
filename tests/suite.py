@@ -1967,6 +1967,15 @@ FAST = [
         "four profiles, minimum128px content, fullscreen, readonly writer and cold-reboot progress",
         needs=("marty", "nasm", "cc"), timeout=700,
         wants=("build/boratype360.img",)),
+    Row("boratypemcga", "soak", py("tests/boratype_target.py", "--scenario", "adapters", "--adapter", "mcga",
+        "--evidence", "build/boratype-final/mcga"), 45.0,
+        "D-bt (SPEC.md 39.35.7): BoraType on an MCGA - a private VIDEO=mcga kernel on MartyPC's VGA (mode 11h, "
+        "kind 5, 640x480 1bpp). The rich Sound and Display page's SELECTED radio (Windowed / Full screen, the "
+        "Roast options) is the solid black 1bpp face: its label must be white on it. Reads the hit rect from "
+        "the production face cache and counts lit pixels in the button on the glass (>= 20; the defect is 0, "
+        "black on black). Hercules and CGA windows are the compact page and have no radio, which the probe "
+        "says. Goes red when the label is drawn black (seen)",
+        needs=("marty", "nasm", "cc")),
     Row("boratypecgacolor", "soak", py("tests/boratype_target.py", "--scenario", "adapters", "--adapter", "cga",
         "--evidence", "build/boratype-final/cgacolor"), 21.1,
         "SPEC.md 134: actual CGA640mono to320four-color FSX, strict full lesson, "
