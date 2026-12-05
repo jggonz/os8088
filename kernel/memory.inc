@@ -4080,280 +4080,33 @@ mem_hitag:
     stc
     ret
 
-;-----------------------------------------------------------------------------
-; mem_xlatf - FAR, once, straight after mega_enter (KERN-MEGA-MEMORY-PLAN
-; MC7.4): every claim the boot made in real mode is named by its PHYSICAL base,
-; and from here on its value is its pair's DATA selector. So each live record
-; whose two differ runs the relocation protocol once, exactly as a move does -
-; BX = the base it was named by, DX = the selector - which re-points every row
-; mem_region_reloc walks (driver rows, the class fast paths, the claim owners,
-; the IRQ vectors and through them the IDT) and calls the holder's own proc
-; where the record declares one. A pinned record (MC_RLOC = 0) gets the
-; kernel's half only: nothing else was told it could ever change. Real mode
-; (a machine mega_enter could not drive): nothing to do. Clobbers nothing
 ; -----------------------------------------------------------------------------
-mem_xlatf:
-    cmp byte [mega_on], 0
-    je .ret
-    push ax
-    push bx
-    push dx
-    push si
-    push bp
-    mov si, MEM_FIRST
-.l:
+; THE INIT TAIL'S DOORS (kern_mega size pass 3). mem_xlatf, mem_hicaches_f and
+; mem_hiclaims were here, and drv_hiboot_f and mod_hiboot beside their tables:
+; bodies that ran once, in protected mode, after mega_enter. They are `.mega`'s
+; init tail now (megainit.inc's mega_xlat and mega_hiboot), under the park's
+; scratch, and what they call in `.cold` is NEAR, so each is entered here as
+; `call / retf` - FLAGS and every register the body's. A body the tail calls
+; from ONE place is entered without a door: the tail pushes its own far
+; return and mem_tretf's offset under it and far-jumps to the body, whose
+; near `ret` lands on mem_tretf (megainit.inc's MIT_CNEAR)
+; -----------------------------------------------------------------------------
+mem_tnext:
     call mem_next
-    jc .done
-    call mem_val                ; AX = the selector
-    mov bx, [ss:si+MC_SEG]
-    cmp ax, bx
-    je .l
-    xchg ax, dx                 ; BX = the base, DX = the selector
-    cmp word [ss:si+MC_RLOC], 0
-    je .kern
-    call mem_reloc_call         ; both halves, as the compactor's move
-    jmp short .l
-.kern:
-    mov bp, mem_region_reloc    ; the kernel's half alone
-    call KERNEL_SEG:cw_mem_disp
-    jmp short .l
-.done:
-    pop bp
-    pop si
-    pop dx
-    pop bx
-    pop ax
-.ret:
+mem_tretf:
     retf
-
-; -----------------------------------------------------------------------------
-; mem_hicaches_f - FAR, once, after mega_enter: the caches the boot claimed in
-; real mode, up now that there is a pool (item 84). The window save-unders
-; are DROPPED - they are a redraw's shortcut, and the next raise re-takes
-; each above 1MB - and the icon store is MOVED, because the listings hold
-; references into it: a copy, [ico_seg] swapped with interrupts off, and the
-; low claim freed. The glyph table's copy (MEM_K_FONT) moves the same way
-; (KERN-MEGA-PLAN 14.120). Clobbers nothing
-; -----------------------------------------------------------------------------
-mem_hicaches_f:
-    cmp byte [ss:mega_pm], 0
-    je .ret
-    push ax
-    push bx
-    push cx
-    push dx
-    push si
-    push di
-    push ds
-    push es
-    call KERNEL_SEG:wm_su_drop_allf
-    mov si, ico_seg
-    mov bx, MEM_P_ICO
-    call .one
-    mov si, font_seg            ; ...and the GLYPH TABLE'S COPY (KERN-MEGA-PLAN
-    mov bx, MEM_K_FONT          ; 14.120): font_init took it top-down in real
-    call .one                   ; mode, so it sat at the conventional ceiling
-                                ; for the whole session - a kilobyte of the
-                                ; DOS trip's arena and of a bridge's low piece
-                                ; for a table whose every use is a segment-
-                                ; register load. A ROM pointer, or a baked
-                                ; face's LOW_SEG, is no MEM_K_FONT claim and
-                                ; mem_find_own refuses it: nothing done
-    mov si, sc_seg              ; ...the DESKTOP SHORTCUTS' table (14.121),
-    mov bx, MEM_K_SC            ; read out of SYSTEM.CFG by the boot overlay
-    call .one                   ; in real mode...
-    mov si, dsk_fatseg          ; ...the boot's FAT WINDOWS, each MOVED with
-    call .xl                    ; its sectors (dsk_fatw_lowf used to drop the
-    mov si, dsk_fatwc           ; idle ones by paragraph and so freed nothing,
-    mov bx, MEM_P_FATW          ; leaking a 5KB record low for the session).
-.fw:                            ; mem_xlatf's walk has no row for their words
-    push si                     ; - they are a cache's, which nothing moves -
-    call .xl                    ; so each is named by its SELECTOR here first
-    call .one
-    pop si
-    inc si
-    inc si
-    inc bx
-    cmp bx, MEM_P_FATW + MEM_P_FATW_N
-    jb .fw
-    cmp byte [dsk_rah_hi], 0    ; ...and the READ-AHEAD STORE, 32KB, with its
-    jne .rdone                  ; chunks: above 1MB a fill reads into the 5KB
-    mov si, dsk_rah_seg         ; landing below and copies up (dsk_rah_wanthi,
-    mov bx, MEM_P_DIRW          ; KERN-MEGA-PLAN 13.3). mega_pmtail's
-    call .one                   ; dsk_rah_redof re-solved it by paragraph
-    MEGA_ISHI [dsk_rah_seg]     ; before mem_xlatf, which freed nothing
-    jc .rdone
-    mov byte [dsk_rah_hi], 1
-    call dsk_rah_land           ; (refused: the store serves what it holds
-.rdone:                         ; and fills nothing until a mount re-takes it)
-    pop es
-    pop ds
-    pop di
-    pop si
-    pop dx
-    pop cx
-    pop bx
-    pop ax
-.ret:
-    retf
-; .xl - SI = a word that may still name a claim by its PARAGRAPH: its
-; selector instead (mem_val). Clobbers AX, DI
-.xl:
-    mov ax, [si]
-    push si
-    mov si, MEM_FIRST
-.xn:
-    call mem_next
-    jc .xo
-    cmp [ss:si+MC_SEG], ax
-    jne .xn
+mem_tval:
     call mem_val
-    pop di
-    mov [di], ax
-    mov si, di
-    ret
-.xo:
-    pop si
-    ret
-; .one - SI = the word naming a claim, BX = its tag: the claim to a pool block
-; of its size, the word swapped with interrupts off, the low claim freed. Any
-; refusal leaves it where it is. Clobbers AX, CX, DX, SI, DI, ES
-.one:
-    mov dx, [si]
-    or dx, dx
-    jz .done
-    MEGA_ISHI dx
-    jnc .done                   ; already above 1MB
-    push si
-    push bx
-    call mem_find_own           ; SI = its record: its size
-    mov cx, [ss:si+MC_PARA]
-    pop bx
-    pop si
-    jc .done
-    cmp cx, 63 << 6
-    ja .done
-    push cx
-    shl cx, 1
-    shl cx, 1
-    shl cx, 1
-    shl cx, 1                   ; bytes
-    call MEGA_SEL_CODE:mega_hiclaimf   ; AX = the selector
-    pop cx
-    jc .done
-    shl cx, 1
-    shl cx, 1
-    shl cx, 1                   ; words
-    pushf
-    cli
-    push si
-    push ds
-    mov es, ax
-    mov ds, dx
-    xor si, si
-    xor di, di
-    cld
-    rep movsw
-    pop ds
-    pop si
-    mov [si], ax                ; the store is up here from now on
-    cmp [dsk_fatseg], dx        ; ...and a FAT window that is the LIVE one is
-    jne .nlive                  ; also [dsk_fatseg] (SPEC.md 18.8.4)
-    mov [dsk_fatseg], ax
-.nlive:
-    popf
-    call mem_free_x.conv        ; ...and the low claim goes (BX, DX kept)
-.done:
-    ret
-
-; -----------------------------------------------------------------------------
-; mem_hiclaims - (drv_hiboot_f) ES = a driver whose header says
-; OS88_DRV_HICLAIM: each claim it holds that it declared MOVABLE, that no DMA
-; head constrains and that is 64KB or less goes ABOVE 1MB (KERN-MEGA-PLAN
-; item 83). mega_claimhf makes the pool block and its selector under the
-; driver's owner; the bytes are copied and the holder's relocation proc told
-; (BX = the old segment, DX = the selector, its DS its own, through
-; PKG_DISP) with interrupts off, so nothing reads the block half-moved; then
-; the conventional claim is freed. Its attach made these in real mode, before
-; there was a pool. Clobbers nothing
-; -----------------------------------------------------------------------------
-mem_hiclaims:
-    push ax
-    push bx
-    push cx
-    push dx
-    push si
-    push di
-    push bp
-    push ds
-    mov si, mem_tab
-.l:
-    cmp word [ss:si+MC_SEG], 0
-    je .n
-    mov ax, es
-    cmp [ss:si+MC_OWN], ax
-    jne .n
-    cmp word [ss:si+MC_RLOC], 0
-    je .n                       ; pinned: whatever names it, it said so
-    test word [ss:si+MC_DMA], MC_DMA_HEAD
-    jnz .n                      ; a DMA head: the 8237's, conventional
-    mov ax, [ss:si+MC_PARA]
-    cmp ax, 0x1000
-    ja .n
-    add ax, 63                  ; AX = the KB that HOLDS it, rounded UP: a
-    mov cl, 6                   ; claim is a granule and not a KB (SPEC.md
-    shr ax, cl                  ; 50.2.1), and the copy below moves all of
-                                ; MC_PARA - a KB rounded down was a pool block
-                                ; the copy ran off the end of
-    call COLD_SEG:mega_claimhf    ; DX = a selector over a pool block
-    jc .n
-    mov bx, [ss:si+MC_SEG]      ; BX = the old segment
-    mov bp, [ss:si+MC_RLOC]     ; BP = the holder's proc
-    mov cx, [ss:si+MC_PARA]
-    shl cx, 1
-    shl cx, 1
-    shl cx, 1                   ; CX = its words
-    push si
-    push es
-    pushf
-    cli
-    push es                     ; (the holder's DS, for its proc)
-    mov ds, bx
-    mov es, dx
-    xor si, si
-    xor di, di
-    cld
-    rep movsw
-    pop ds                      ; DS = the driver
-    push ax
-    KDATAR_C ax
-    mov es, ax                  ; ES = the kernel's, as every callback has it
-    pop ax
-    mov ax, ds
-    MEGA_PCALL PKG_DISP, ax     ; its proc: BX the old base, DX the new
-    popf
-    pop es
-    pop si
-    KDATAR_C ax
-    mov ds, ax
-    push bx
-    mov dx, bx                  ; ...and the conventional claim goes back
-    mov bx, es
+    retf
+mem_tfown:
+    call mem_find_own
+    retf
+mem_tfree:
     call mem_free_x
-    pop bx
-.n:
-    add si, MC_SIZE
-    cmp si, mem_tab + MEM_MAX * MC_SIZE
-    jb .l
-    pop ds
-    pop bp
-    pop di
-    pop si
-    pop dx
-    pop cx
-    pop bx
-    pop ax
-    ret
+    retf
+mem_tfreec:
+    call mem_free_x.conv
+    retf
 %endif
 
 mem_reloc_call:

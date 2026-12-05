@@ -5431,23 +5431,28 @@ kmain:
                                 ; taken with IF = 0, and the machine stops
     call mega_enter             ; 286 protected mode from here on, or - on a
                                 ; machine M1 cannot drive - real mode exactly
-                                ; as it is (docs/plans/KERN-MEGA-PLAN.md 10)
-    call COLD_SEG:mem_xlatf     ; ...every claim named by its SELECTOR from
-                                ; here on (KERN-MEGA-MEMORY-PLAN MC7.4)...
+                                ; as it is (docs/plans/KERN-MEGA-PLAN.md 10),
+                                ; every claim named by its SELECTOR from here
+                                ; on (mega_xlat, KERN-MEGA-MEMORY-PLAN MC7.4)
     pop ax
     mov [snd_live], al          ; ...after which the tick may run again
     call COLD_SEG:kmain_hic     ; ...and the rest, one far call to .cold
 %endif
     jmp ui_task                 ; task 0 becomes the UI task; never returns
+%ifdef KERN_MEGA
+    db 0                        ; PARITY PAD, never executed (ui_task never
+%endif                          ; returns): mem_xlatf's 5-byte call went into
+                                ; mega_enter (kern_mega size pass 3)
 
 %ifdef KERN_MEGA
 ; kmain_hic - kern_mega's boot tail after mega_enter, FAR: four far calls that
 ; were kmain's in .text (kern_mega size pass 1)
 section .cold
 kmain_hic:
-    call COLD_SEG:drv_hiboot_f  ; ...the boot's drivers above 1MB, now that
-                                ; there is a pool (item 82)...
-    call COLD_SEG:mem_hicaches_f ; ...and its caches (item 84)
+    cmp byte [mega_on], 0       ; ...the boot's drivers, their claims and its
+    je .rm                      ; modules above 1MB, now that there is a pool,
+    call MEGA_SEL_CODE:mega_hiboot ; and its caches (items 82-84, 14.47: the
+.rm:                            ; init tail's, megainit.inc)...
     call COLD_SEG:kl_boot_x     ; optional keyboard after font promotion
 %ifdef OS88_SHORTCUTS
     call stik_boot              ; ...the Sticky Apps, bound in the mode they
@@ -9128,9 +9133,9 @@ mega_end:
 MEGA_ALL  equ mega_end - $$     ; all of `.mega`: what the copy up moves
 MEGA_SIZE equ mega_itail - $$   ; ...and what persists: the tail is the
                                 ; scratch's from the first trip on
- %if MEGA_ALL > MEGA_SCR_OFF + MPS_SIZE
+ %if MEGA_ALL > MEGA_SCR_OFF + MPS_SIZE   ; (a KNOB kernel's scratch starts
   %error "kern_mega: the init tail (megainit.inc) is longer than the park's scratch laid over it - MEGA_PARA and MEGA_CODE_KB count the scratch alone"
- %endif
+ %endif                         ; past a tail that outgrows it: mega.inc)
  %if MEGA_ALL > 0xFFF0
   %error "kern_mega: `.mega` has outgrown its 64KB segment - it is time for a second one (KERN-MEGA-SEGMENTS-PLAN 2 C)"
  %endif

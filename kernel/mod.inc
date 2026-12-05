@@ -1042,59 +1042,6 @@ mod_hi:
 .out:
     ret
 
-; -----------------------------------------------------------------------------
-; mod_hiboot - once, right after mega_enter, from the foot of drv_hiboot_f:
-; every module the BOOT loaded in real mode goes above 1MB as mod_need would
-; have sent it there in protected mode (KERN-MEGA-PLAN 14.47).
-; mega_mods_fix has armed its slots with its conventional CODE ALIAS, which is
-; exactly what mod_hi re-arms; what mod_hi cannot know is the far pointers a
-; module stored of ITSELF while it was hooked in real mode, and those are the
-; two tables mega_mods_fix already converts (dkv, thv) - so the alias they
-; hold now becomes the pair (mega_modvfixf). Nothing else can hold the alias:
-; nothing below ui_task has run a task, so no module frame is on any stack.
-; BP is the image's own size off its header, which is what mod_need's read
-; would have been (the settings core's MODS_SIZE is mod_hi's own case). A
-; module mod_hi refuses stays where it is, as it always did. Clobbers nothing
-; -----------------------------------------------------------------------------
-mod_hiboot:
-    push ax
-    push bx
-    push cx
-    push dx
-    push di
-    push bp
-    push es
-    mov bx, mod_tab
-.l:
-    mov ax, [bx+MODR_SEG]
-    or ax, ax
-    jz .n
-    push ax
-    call mem_ishiax
-    pop ax
-    jnc .n                      ; already above 1MB
-    mov es, ax                  ; (its conventional pair's data half)
-    mov bp, [es:MOD_H_IMG]      ; ...the image's bytes, as the read had them
-    push ax
-    call mod_hi
-    pop ax
-    mov dx, [bx+MODR_SEG]
-    cmp dx, ax
-    je .n                       ; refused: it stays low, hooks and all
-    sub ax, 8                   ; AX = the code half the tables hold
-    call MEGA_SEL_CODE:mega_modvfixf
-.n:
-    add bx, MODR_SIZE
-    cmp bx, mod_tab_end
-    jb .l
-    pop es
-    pop bp
-    pop di
-    pop dx
-    pop cx
-    pop bx
-    pop ax
-    ret
 %endif
 
 ; -----------------------------------------------------------------------------

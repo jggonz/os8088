@@ -3,9 +3,11 @@
 ; the DOS park's scratch is laid OVER them (kern_mega size pass 3,
 ; docs/plans/completed/msp3/bootonce.md; SPEC.md 50.6.9)
 ;
-; Everything here runs ONCE, at the switch (mega_pmtail and what it calls),
-; in protected mode, and never again - or is a line the switch or its refusal
-; reads before the first trip. The park's scratch (megados.inc's MPS_*,
+; Everything here runs ONCE, in protected mode, and never again: at the
+; switch (mega_pmtail and what it calls, mega_xlat last), and from kmain_hic
+; straight after it (mega_hiboot: the boot's drivers, modules and caches up
+; into the pool) - or is a line the switch or its refusal reads before the
+; first trip. The park's scratch (megados.inc's MPS_*,
 ; MEGA_SEL_PSCR) is written by nothing before the first DOS trip, hibernate
 ; or full-screen bracket, all of which come from the UI task, after kmain's
 ; last boot call - so the scratch can start where this tail starts
@@ -15,16 +17,21 @@
 ; that persist, which the park sums - and MEGA_ALL the whole section, which
 ; the copy up moves and MEGA_SEL_CODE's limit covers (mega_mdesc,
 ; mega_coldupf). kernel.asm includes this file LAST in `.mega`, before
-; mega_end, so nothing persistent can land after it.
+; mega_end, so nothing persistent can land after it. On a KNOB kernel whose
+; tail outgrows the scratch (MEGA_E9's lines) the scratch starts past the
+; tail instead (mega.inc's MEGA_SCR_OFF); the shipped kernel's assembly
+; check refuses that (kernel.asm).
 ;
 ; ON A MACHINE THAT REFUSES protected mode none of it runs: `.mega`'s rung
 ; (this tail with it) is heap from the refusal on. On one whose code stays
 ; below 1MB ([mega_codehi] 0) `.mega` runs from its rung and the scratch is
 ; that rung's tail, exactly as above 1MB.
 ;
-; A body may join only if (1) nothing calls it after mega_pmtail returns -
-; no runtime caller, no hibernate resume, no DOS wake, no fault path - and
-; (2) it runs only in protected mode, with `.mega` reachable. Its data is
+; A body may join only if (1) nothing calls it after kmain_hic's call to
+; mega_hiboot returns - no runtime caller, no hibernate resume, no DOS wake,
+; no fault path - and (2) it runs only in protected mode, with `.mega`
+; reachable. What it calls in `.cold` is NEAR: through memory.inc's `mem_t*`
+; doors, or MIT_CNEAR where the tail calls it once. Its data is
 ; read through CS like any `.mega` data; the refusal's lines are the RUNG's,
 ; bracketed as such for os88ovlchk.
 ; =============================================================================
@@ -110,8 +117,8 @@ mega_pmtail:
                                     ; write (KERN-MEGA-PLAN 10.3 item 54.1),
                                     ; before anything can fault one
                                     ; (the boot's FAT windows and read-ahead
-                                    ; store go above 1MB in mem_hicaches_f,
-                                    ; AFTER mem_xlatf: freed here, by
+                                    ; store go above 1MB in mega_hiboot,
+                                    ; AFTER mega_xlat: freed here, by
                                     ; paragraph, they were not - KERN-MEGA-
                                     ; PLAN 14.121)
 %ifdef MEGA_E9
@@ -133,7 +140,8 @@ mega_pmtail:
                                     ; photograph
     KDOOR toast_show
     pop es
-    retf
+    call mega_xlat                  ; ...and every claim named by its
+    retf                            ; SELECTOR from here on (MC7.4)
 
 ; THE SWITCH'S OWN LINE (kern_mega size pass 3: it was `.text`, conventional
 ; memory for ever, for a toast staged once). mega_pmtail hands it to
@@ -264,12 +272,12 @@ mega_mpall:
 ; hook is re-pointed at its pair's CODE half.
 ;
 ; NOT THROUGH drv_call, and not from the claim walk after the switch: every
-; holder still names the claim by paragraph until kmain's mem_xlatf, which
+; holder still names the claim by paragraph until mega_xlat, which
 ; rewrites [vx_ep+2] (a MEM_RR_ONE holder, for the compactor) to the DATA
 ; half - a far call through which is #GP(sel). So the pair comes from
 ; mega_p2d, the image is called the way drv_pkg_disp does it (DS its data
 ; half, code half : PKG_DISP), and once [vx_ep+2] is the code half it no
-; longer matches the paragraph mem_xlatf looks for. A refusal leaves the
+; longer matches the paragraph mega_xlat looks for. A refusal leaves the
 ; hook on vx_null, which draws nothing and faults nothing. Clobbers nothing
 mega_vxpm:
     cmp word [vx_ep+2], 0
@@ -553,6 +561,381 @@ mega_fkvec  db 0x02, 0x21, 0x2F, 0x31, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39
 %if $ - mega_fkvec != MEGA_FKVN
   %error "mega_fkvec: MEGA_FKVN cells, one row of mega_ivts each"
 %endif
+
+; MIT_CNEAR body - a NEAR `.cold` body called once from the tail, with no
+; door: the tail's far return, then mem_tretf (a bare `retf`, memory.inc) as
+; the near return the body's `ret` takes, then a far jump to the body. Every
+; register and FLAGS reach the body as the site had them, and come back as
+; the body left them, exactly as through a `call / retf` door
+%macro MIT_CNEAR 1
+    push word MEGA_SEL_CODE
+    push word %%back
+    push word mem_tretf
+    jmp COLD_SEG:%1
+%%back:
+%endmacro
+
+; -----------------------------------------------------------------------------
+; mega_xlat - every claim the boot made in real mode is named by its PHYSICAL
+; base, and from here on its value is its pair's DATA selector
+; (KERN-MEGA-MEMORY-PLAN MC7.4). So each live record whose two differ runs the
+; relocation protocol once, exactly as a move does - BX = the base it was
+; named by, DX = the selector - which re-points every row mem_region_reloc
+; walks (driver rows, the class fast paths, the claim owners, the IRQ vectors
+; and through them the IDT) and calls the holder's own proc where the record
+; declares one. A pinned record (MC_RLOC = 0) gets the kernel's half only:
+; nothing else was told it could ever change. mega_pmtail's last step: it was
+; memory.inc's mem_xlatf, which kmain called straight after mega_enter with
+; nothing between (kern_mega size pass 3). Clobbers nothing
+; -----------------------------------------------------------------------------
+mega_xlat:
+    pusha
+    mov si, MEM_FIRST
+.l:
+    call COLD_SEG:mem_tnext
+    jc .done
+    call COLD_SEG:mem_tval          ; AX = the selector
+    mov bx, [ss:si+MC_SEG]
+    cmp ax, bx
+    je .l
+    xchg ax, dx                     ; BX = the base, DX = the selector
+    cmp word [ss:si+MC_RLOC], 0
+    je .kern
+    MIT_CNEAR mem_reloc_call        ; both halves, as the compactor's move
+    jmp short .l
+.kern:
+    mov bp, mem_region_reloc        ; the kernel's half alone
+    call KERNEL_SEG:cw_mem_disp
+    jmp short .l
+.done:
+    popa
+    ret
+
+; -----------------------------------------------------------------------------
+; mega_hiboot - FAR, once, from kmain_hic in protected mode: what the boot
+; made in real mode before there was a pool, up now that there is one - the
+; drivers and their claims (items 82 and 83), the modules (KERN-MEGA-PLAN
+; 14.47) and the caches (item 84). It was drv_hiboot_f and mem_hicaches_f,
+; two far calls of kmain_hic's (kern_mega size pass 3). Clobbers nothing
+;
+; THE DRIVERS: each loaded row whose image is a conventional claim saying
+; OS88_DRV_HIGHOK, and which the compactor's own predicate would let move
+; (mem_can_move: no frame in it, no service task running), is moved with
+; interrupts off for the copy and the re-pointing, so neither its ISR nor a
+; tick sees half of it; and then its OS88_DRV_HICLAIM claims (mega_hiclaims).
+;
+; THE CACHES: the window save-unders are DROPPED - they are a redraw's
+; shortcut, and the next raise re-takes each above 1MB - and the icon store is
+; MOVED, because the listings hold references into it: a copy, [ico_seg]
+; swapped with interrupts off, and the low claim freed. The glyph table's copy
+; (MEM_K_FONT) moves the same way (KERN-MEGA-PLAN 14.120).
+; -----------------------------------------------------------------------------
+mega_hiboot:
+    push ds
+    push es
+    pusha
+    mov bx, drv_tab
+.l:
+    mov dx, [bx+DRVR_SEG]
+    or dx, dx
+    jz .n
+    mov ax, dx
+    call MEGA_SEL_CODE:mega_ishif
+    jnc .n                          ; already above 1MB
+    cmp word [bx+DRVR_PARA], 0
+    je .n                           ; not a heap claim
+    mov es, dx
+    test byte [es:DRV_H_DSV], 0x80
+    jz .n
+    push bx
+    mov bx, MEM_K_DRV
+    call COLD_SEG:mem_tfown         ; SI = the image's record
+    pop bx
+    jc .n
+    MIT_CNEAR mem_can_move
+    jc .n
+    pushf
+    cli
+    MIT_CNEAR drv_hi_move
+    popf
+.n:
+    mov dx, [bx+DRVR_SEG]           ; ...AND ITS CLAIMS (OS88_DRV_HICLAIM, item
+    or dx, dx                       ; 83), which attach made in real mode: each
+    jz .n2                          ; movable, non-DMA one of 64KB or less is
+    mov es, dx                      ; copied into the pool and its holder told
+    test byte [es:DRV_H_DSV], 0x40
+    jz .n2
+    call mega_hiclaims
+.n2:
+    add bx, DRVR_SIZE
+    cmp bx, drv_tab + DRV_MAX * DRVR_SIZE
+    jb .l
+    call mega_modhi                 ; ...and the boot's MODULES (14.47)
+
+    call KERNEL_SEG:wm_su_drop_allf ; THE CACHES
+    mov si, ico_seg
+    mov bx, MEM_P_ICO
+    call .one
+    mov si, font_seg            ; ...and the GLYPH TABLE'S COPY (KERN-MEGA-PLAN
+    mov bx, MEM_K_FONT          ; 14.120): font_init took it top-down in real
+    call .one                   ; mode, so it sat at the conventional ceiling
+                                ; for the whole session - a kilobyte of the
+                                ; DOS trip's arena and of a bridge's low piece
+                                ; for a table whose every use is a segment-
+                                ; register load. A ROM pointer, or a baked
+                                ; face's LOW_SEG, is no MEM_K_FONT claim and
+                                ; mem_find_own refuses it: nothing done
+    mov si, sc_seg              ; ...the DESKTOP SHORTCUTS' table (14.121),
+    mov bx, MEM_K_SC            ; read out of SYSTEM.CFG by the boot overlay
+    call .one                   ; in real mode...
+    mov si, dsk_fatseg          ; ...the boot's FAT WINDOWS, each MOVED with
+    call .xl                    ; its sectors (dsk_fatw_lowf used to drop the
+    mov si, dsk_fatwc           ; idle ones by paragraph and so freed nothing,
+    mov bx, MEM_P_FATW          ; leaking a 5KB record low for the session).
+.fw:                            ; mega_xlat's walk has no row for their words
+    push si                     ; - they are a cache's, which nothing moves -
+    call .xl                    ; so each is named by its SELECTOR here first
+    call .one
+    pop si
+    inc si
+    inc si
+    inc bx
+    cmp bx, MEM_P_FATW + MEM_P_FATW_N
+    jb .fw
+    cmp byte [dsk_rah_hi], 0    ; ...and the READ-AHEAD STORE, 32KB, with its
+    jne .rdone                  ; chunks: above 1MB a fill reads into the 5KB
+    mov si, dsk_rah_seg         ; landing below and copies up (dsk_rah_wanthi,
+    mov bx, MEM_P_DIRW          ; KERN-MEGA-PLAN 13.3). mega_pmtail's
+    call .one                   ; dsk_rah_redof re-solved it by paragraph
+    mov ax, [dsk_rah_seg]       ; before mega_xlat, which freed nothing
+    call MEGA_SEL_CODE:mega_ishif
+    jc .rdone
+    mov byte [dsk_rah_hi], 1
+    MIT_CNEAR dsk_rah_land    ; (refused: the store serves what it holds
+.rdone:                         ; and fills nothing until a mount re-takes it)
+    popa
+    pop es
+    pop ds
+    retf
+; .xl - SI = a word that may still name a claim by its PARAGRAPH: its
+; selector instead (mem_val). Clobbers AX, DI
+.xl:
+    mov ax, [si]
+    push si
+    mov si, MEM_FIRST
+.xn:
+    call COLD_SEG:mem_tnext
+    jc .xo
+    cmp [ss:si+MC_SEG], ax
+    jne .xn
+    call COLD_SEG:mem_tval
+    pop di
+    mov [di], ax
+    mov si, di
+    ret
+.xo:
+    pop si
+    ret
+; .one - SI = the word naming a claim, BX = its tag: the claim to a pool block
+; of its size, the word swapped with interrupts off, the low claim freed. Any
+; refusal leaves it where it is. Clobbers AX, CX, DX, SI, DI, ES
+.one:
+    mov dx, [si]
+    or dx, dx
+    jz .done
+    mov ax, dx
+    call MEGA_SEL_CODE:mega_ishif
+    jnc .done                   ; already above 1MB
+    push si
+    push bx
+    call COLD_SEG:mem_tfown     ; SI = its record: its size
+    mov cx, [ss:si+MC_PARA]
+    pop bx
+    pop si
+    jc .done
+    cmp cx, 63 << 6
+    ja .done
+    push cx
+    shl cx, 4                   ; bytes
+    call mega_hiclaim           ; AX = the selector
+    pop cx
+    jc .done
+    shl cx, 3                   ; words
+    pushf
+    cli
+    push si
+    push ds
+    mov es, ax
+    mov ds, dx
+    xor si, si
+    xor di, di
+    cld
+    rep movsw
+    pop ds
+    pop si
+    mov [si], ax                ; the store is up here from now on
+    cmp [dsk_fatseg], dx        ; ...and a FAT window that is the LIVE one is
+    jne .nlive                  ; also [dsk_fatseg] (SPEC.md 18.8.4)
+    mov [dsk_fatseg], ax
+.nlive:
+    popf
+    call COLD_SEG:mem_tfreec    ; ...and the low claim goes (BX, DX kept)
+.done:
+    ret
+
+; -----------------------------------------------------------------------------
+; mega_hiclaims - (mega_hiboot) ES = a driver whose header says
+; OS88_DRV_HICLAIM: each claim it holds that it declared MOVABLE, that no DMA
+; head constrains and that is 64KB or less goes ABOVE 1MB (KERN-MEGA-PLAN
+; item 83). mega_claimhf makes the pool block and its selector under the
+; driver's owner; the bytes are copied and the holder's relocation proc told
+; (BX = the old segment, DX = the selector, its DS its own, through
+; PKG_DISP) with interrupts off, so nothing reads the block half-moved; then
+; the conventional claim is freed. Its attach made these in real mode, before
+; there was a pool. It was memory.inc's mem_hiclaims (kern_mega size pass 3).
+; Clobbers nothing
+; -----------------------------------------------------------------------------
+; MIT_PCALL off - MEGA_PCALL for the init tail, where `push cs` may not be
+; written (os88ovlchk) and the CPU is always in protected mode: a far call to
+; {off, the CODE half of AX's image (AX its DATA half)}, every register and
+; FLAGS reaching the callee as the site had them. An image is a pair, its code
+; the entry below its data (MC7.4); a GDT selector is no image's and is left
+; alone (MEGA_CSELTOP's rule)
+%macro MIT_PCALL 1
+    push word MEGA_SEL_CODE
+    push word %%back
+    push ax
+    push bp
+    mov bp, sp
+    pushf
+    test byte [bp+2], 4
+    jz %%gdt
+    sub word [bp+2], 8
+%%gdt:
+    popf
+    pop bp
+    push word %1
+    retf
+%%back:
+%endmacro
+mega_hiclaims:
+    pusha
+    push ds
+    mov si, mem_tab
+.l:
+    cmp word [ss:si+MC_SEG], 0
+    je .n
+    mov ax, es
+    cmp [ss:si+MC_OWN], ax
+    jne .n
+    cmp word [ss:si+MC_RLOC], 0
+    je .n                       ; pinned: whatever names it, it said so
+    test word [ss:si+MC_DMA], MC_DMA_HEAD
+    jnz .n                      ; a DMA head: the 8237's, conventional
+    mov ax, [ss:si+MC_PARA]
+    cmp ax, 0x1000
+    ja .n
+    add ax, 63                  ; AX = the KB that HOLDS it, rounded UP: a
+    shr ax, 6                   ; claim is a granule and not a KB (SPEC.md
+                                ; 50.2.1), and the copy below moves all of
+                                ; MC_PARA - a KB rounded down was a pool block
+                                ; the copy ran off the end of
+    call COLD_SEG:mega_claimhf  ; DX = a selector over a pool block
+    jc .n
+    mov bx, [ss:si+MC_SEG]      ; BX = the old segment
+    mov bp, [ss:si+MC_RLOC]     ; BP = the holder's proc
+    mov cx, [ss:si+MC_PARA]
+    shl cx, 3                   ; CX = its words
+    push si
+    push es
+    pushf
+    cli
+    push es                     ; (the holder's DS, for its proc)
+    mov ds, bx
+    mov es, dx
+    xor si, si
+    xor di, di
+    cld
+    rep movsw
+    pop ds                      ; DS = the driver
+    push word MEGA_SEL_KDATA
+    pop es                      ; ES = the kernel's, as every callback has it
+    mov ax, ds
+    MIT_PCALL PKG_DISP          ; its proc: BX the old base, DX the new
+    popf
+    pop es
+    pop si
+    push word MEGA_SEL_KDATA
+    pop ds
+    push bx
+    mov dx, bx                  ; ...and the conventional claim goes back
+    mov bx, es
+    call COLD_SEG:mem_tfree
+    pop bx
+.n:
+    add si, MC_SIZE
+    cmp si, mem_tab + MEM_MAX * MC_SIZE
+    jb .l
+    pop ds
+    popa
+    ret
+
+; -----------------------------------------------------------------------------
+; mega_modhi - (mega_hiboot's foot) every module the BOOT loaded in real mode
+; goes above 1MB as mod_need would have sent it there in protected mode
+; (KERN-MEGA-PLAN 14.47). mega_mods_fix has armed its slots with its
+; conventional CODE ALIAS, which is exactly what mod_hi re-arms; what mod_hi
+; cannot know is the far pointers a module stored of ITSELF while it was
+; hooked in real mode, and those are the two tables mega_mods_fix already
+; converts (dkv, thv) - so the alias they hold now becomes the pair
+; (.vfix). Nothing else can hold the alias: nothing below ui_task has run a
+; task, so no module frame is on any stack. BP is the image's own size off
+; its header, which is what mod_need's read would have been (the settings
+; core's MODS_SIZE is mod_hi's own case). A module mod_hi refuses stays where
+; it is, as it always did. It was mod.inc's mod_hiboot and mega_modvfixf
+; (kern_mega size pass 3). Clobbers AX, BX, CX, DX, DI, BP, ES
+; -----------------------------------------------------------------------------
+mega_modhi:
+    mov bx, mod_tab
+.l:
+    mov ax, [bx+MODR_SEG]
+    or ax, ax
+    jz .n
+    push ax
+    call MEGA_SEL_CODE:mega_ishif
+    pop ax
+    jnc .n                      ; already above 1MB
+    mov es, ax                  ; (its conventional pair's data half)
+    mov bp, [es:MOD_H_IMG]      ; ...the image's bytes, as the read had them
+    push ax
+    MIT_CNEAR mod_hi
+    pop ax
+    mov dx, [bx+MODR_SEG]
+    cmp dx, ax
+    je .n                       ; refused: it stays low, hooks and all
+    sub ax, 8                   ; AX = the code half the tables hold
+    pushf                       ; ...and in the two tables a module writes
+    cli                         ; ITSELF into (DOCK.DRV's dkv, WIN95.DRV's
+    mov di, dkv                 ; thv), each far pointer that named the alias
+    mov cx, DKI_N               ; names the pair. A module loaded in protected
+    call .t                     ; mode moves before it hooks and never needs
+    mov di, thv                 ; this; one the BOOT loaded hooked in real
+    mov cx, THV_N               ; mode
+    call .t
+    popf
+.n:
+    add bx, MODR_SIZE
+    cmp bx, mod_tab_end
+    jb .l
+    ret
+.t:
+    cmp [di+2], ax
+    jne .k
+    mov [di+2], dx
+.k:
+    add di, 4
+    loop .t
+    ret
 
 section .text
 cpu 8086

@@ -8993,7 +8993,11 @@ MEGA_XPOOL  equ 0x100000            ; the pool: from 1MB up to the fixed
                                     ; `add dx, MEGA_XPOOL >> 16` rests on.
                                     ; (0x140000 until MC2: `.cold`, `.mega`
                                     ; and ~50KB of padding sat under it)
-MEGA_SCR_OFF equ (MEGA_SIZE + 15) & ~15 ; ...its offset from `.mega`'s base
+%ifdef KERN_KNOB                    ; ...its offset from `.mega`'s base: past
+MEGA_SCR_OFF equ ((MEGA_ALL - MPS_SIZE > MEGA_SIZE ? MEGA_ALL - MPS_SIZE : MEGA_SIZE) + 15) & ~15
+%else                               ; the init tail on a knob kernel whose
+MEGA_SCR_OFF equ (MEGA_SIZE + 15) & ~15 ; tail outgrows it (MEGA_E9's lines),
+%endif                              ; over it on the shipped one (kernel.asm)
 
 
 ; mega_xdesc - BX = a GDT selector, DX:AX = a 24-bit base -> a 64KB data
@@ -10695,36 +10699,6 @@ mega_modsayf:
     pop ax
     retf
 %endif
-
-; mega_modvfixf - FAR (mod_hiboot): AX = a module's conventional CODE ALIAS,
-; DX = the pair's code selector it has just moved to -> every far pointer in
-; the two tables a module writes ITSELF into (DOCK.DRV's dkv, WIN95.DRV's
-; thv - mega_mods_fix's pair) that named the alias names the pair. A module
-; loaded in protected mode moves before it hooks and never needs this; one
-; the BOOT loaded hooked in real mode. Every register kept
-mega_modvfixf:
-    push cx
-    push di
-    pushf
-    cli
-    mov di, dkv
-    mov cx, DKI_N
-    call .t
-    mov di, thv
-    mov cx, THV_N
-    call .t
-    popf
-    pop di
-    pop cx
-    retf
-.t:
-    cmp [di+2], ax
-    jne .k
-    mov [di+2], dx
-.k:
-    add di, 4
-    loop .t
-    ret
 
 ; mega_xmwalk - osapi_xmem_walk's body (kernel.asm): ES:DI = CX records of 6
 ; bytes -> AX = records written, CF = 0: the pool's live blocks, {KB offset,

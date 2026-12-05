@@ -2314,7 +2314,7 @@ every use there: every Sticky Apps press, every Control Panel open.
   pool at all) - `MODR_SEG` the DATA half of its `mem_tab` record's pair.
   In REAL MODE (the switch refused) an image is FREED at its drop as
   before: kept, it would cross the switch as a real-mode segment that
-  `mod_hiboot` and `mega_mpall` would each have to know is a cache.
+  `mega_modhi` and `mega_mpall` would each have to know is a cache.
 - **Below 1MB it is every other kernel's arm, not a third one.** The
   reason first given for freeing it - that keeping it "would mean keeping
   an LDT pair (the code alias and the data selector) over a conventional
@@ -2894,7 +2894,7 @@ the HMA image and `mod_cfix` have nothing to do for it and no shim was added.
 section the ROM can reach and fails the build - and files the row as one
 with no image (`dw 0, 0` in `rt_img` and `rt_mods`). On kern_mega the slots
 are armed in real mode, `mega_mods_fix` converts them at the switch and
-`mod_hiboot` moves the image above 1MB (`MOD_KBM` is in `MOD_HIOK`) like every
+`mega_modhi` moves the image above 1MB (`MOD_KBM` is in `MOD_HIOK`) like every
 module the boot loaded; its code half is readable (access byte 9Ah,
 `mega_ldt_alloc2` and `mega_mods_fix` alike), so the table's reads through
 `cs:` hold there.
@@ -10475,8 +10475,8 @@ and `hb_ask` refuses a different adapter kind or memory size.
 **On kern_mega the copy leaves conventional memory at the switch**
 (docs/plans/KERN-MEGA-PLAN.md 14.120). `font_init` runs in real mode before
 `mega_enter`, so the claim is made exactly as above - and then
-`mem_hicaches_f`, which already moves the icon store, copies it into a 1KB
-pool block under a selector of its own (`mega_hiclaimf`, tag `MEM_K_FONT`,
+`mega_hiboot`, which already moves the icon store, copies it into a 1KB
+pool block under a selector of its own (`mega_hiclaim`, tag `MEM_K_FONT`,
 pinned in the pool and moved by its compactor like any block there), swaps
 `[font_seg]` with interrupts off and frees the low claim. Every use of the
 table is a segment-register load, so nothing else changes; a ROM pointer or
@@ -17543,7 +17543,7 @@ claim until its first packet, a few seconds.
 |---|---|---|---|---|
 | `.text` / `.bss` / `.cold` | −364 / +12 / +6 | −364 / +12 / +6 | −364 / +12 / +6 | −364 / +12 / +6 (`.cold` above 1MB after the switch) |
 | static resident | **−346**; `KERN_SIZE` 96,768 → 96,256 | **−346**; no rung crossed (`KERN_SIZE` 96,768 either way; the image rung's spare 150 → 502) | **−346**; `KERN_SIZE` 58,880 → 58,368 | **−352 conventional**; `MEGA_RESIDENT` 62,976 → 62,464 |
-| a mouseless machine's claim | 512 (image 452): **+166** net for the session | the same | 512: **+166**, on the 128KB machine | 512 conventional from the adoption to `mega_enter`, then **0**: `mod_hiboot` moves it above 1MB (an `mx_tab` block); +160 if the pool refuses it |
+| a mouseless machine's claim | 512 (image 452): **+166** net for the session | the same | 512: **+166**, on the 128KB machine | 512 conventional from the adoption to `mega_enter`, then **0**: `mega_modhi` moves it above 1MB (an `mx_tab` block); +160 if the pool refuses it |
 | `.boot3` + `.boot3m` (lift) | 5,847 → 6,372 (416 → 448 paragraphs; the blob's floor stays 0x1A800, `HEAP_SEG` having fallen 32) | 5,949 → 6,484 (416 → 448; `HEAP_SEG` did not fall, so the blob's floor rose 0x1A800 → 0x1AA00: 512 bytes of the 128KB boot arena) | 1,803 → 2,388 (320 → 352; the page term keeps the blob at 0x10000) | 5,637 → 6,165 (448 → 480; the floor stays 0x23E00) |
 | KERNEL.SYS | 84,704 → 84,864, 166 sectors either way | 84,912 → 85,088, 166 → 167 sectors - emu.img's 1.44MB stage 2 has 16 to spare and reads it in the same 7 calls | 53,424 → 53,568, 105 sectors | 115,360 → 115,536, 226 sectors either way |
 
@@ -64038,7 +64038,7 @@ package hands over is copied in whole and two bytes of it fixed up.
   the cell count of the smallest screens (§26.9.1).
 - **On kern_mega it lives ABOVE 1MB** (docs/plans/KERN-MEGA-PLAN.md 14.121):
   the boot overlay reads SYSTEM.CFG into it in real mode, before the switch,
-  and `mem_hicaches_f` then moves it into a pool block of its size and frees
+  and `mega_hiboot` then moves it into a pool block of its size and frees
   the low claim; `MEM_K_SC` is on `mem_hitag`'s list, so a table made after
   the switch is claimed there, and `mem_regrow` resizes it in the pool
   (`mega_kregrowf`, the selector kept). Every use is a segment load.
@@ -77706,7 +77706,7 @@ of `sb.inc` as they ship; `tests/unit/t_sndonce.py` holds the layout.
 
 **On kern_mega the line is hooked in REAL MODE**, at the boot's attach and
 before `mega_enter`, so the vector holds the image's PARAGRAPH - and when
-`drv_hiboot_f` then moves an `OS88_DRV_HIGHOK` image above 1MB,
+`mega_hiboot` then moves an `OS88_DRV_HIGHOK` image above 1MB,
 `mem_region_reloc` is asked about the image's SELECTOR and never matched it:
 the IRQ stayed on the freed claim and the first block IRQ of a protected-mode
 stream ran whatever had been claimed there (a `kern_mega FAULT`,
@@ -107466,7 +107466,7 @@ with caches standing that kern_big would have dropped, and the Task Manager
 billed them to System. Now the pool follows §50.6.4 exactly:
 
 - **The tag is kept.** `mega_hiclaim` takes the claim's tag in BX (every
-  caller passes one: `mem_claim_x`'s kern_mega arm, `mem_hicaches_f`'s icon
+  caller passes one: `mem_claim_x`'s kern_mega arm, `mega_hiboot`'s icon
   store, `dsk_rah_wanthi`'s read-ahead store as `MEM_P_DIRW`). A purgeable tag
   marks the `mx_tab` entry `MX_FPURGE` with the tag in `MX_AUX`, a word added
   to the record (`MX_BLKSZ` 8 -> 10: +192 bytes of `.lowbss`). The block's one
@@ -107496,8 +107496,8 @@ the Task Manager +36 bytes of image.
 14.121). The boot mounts its volumes and reads SYSTEM.CFG in REAL mode, so
 the read-ahead store (`MEM_P_DIRW`, 32KB), each volume's FAT window
 (`MEM_P_FATW`+n) and the shortcuts' table (`MEM_K_SC`, §26.8.1) are
-conventional claims when `mega_enter` runs. `mem_hicaches_f`, after
-`mem_xlatf`, MOVES each into a pool block of its size - contents and all, the
+conventional claims when `mega_enter` runs. `mega_hiboot`, after
+`mega_xlat`, MOVES each into a pool block of its size - contents and all, the
 naming word swapped with interrupts off, `[dsk_fatseg]` with it when the
 window is the live one - and frees the low claim; the store above 1MB then
 takes its 5KB page-safe landing (`MEM_P_RAHB`), which is an `int 13h`
@@ -107918,7 +107918,7 @@ was - by a selector - and not by its segment:
   the pair, a SUB, a `OSAPI_MEM_SUBSEG` twin. No relocation proc is called:
   every holder holds a selector, which did not change. A free takes every
   descriptor based in the block with the pair (`mega_mpfreef`).
-- **The switch translates** (`mem_xlatf`, straight after `mega_enter`): every
+- **The switch translates** (`mega_xlat`, the switch's last step): every
   claim real mode made runs the relocation protocol once, BX = its segment
   and DX = its selector, so each holder - `mem_region_reloc`'s rows, the
   IRQ vectors and the IDT through them, and the holder's own proc where one
@@ -170703,7 +170703,7 @@ which a restore requires exactly - an image from before it, or from a machine
 whose RAM puts the tables elsewhere, is refused; `.cold`'s copy is not in it, being a
 code selector whose bytes are `KERNEL.SYS`'s), and every `mx_tab` block in
 use is in one more (a run per contiguous span, below) - the keyboard mouse's adopted pointer half (§2.8.8) among
-them on a mouseless machine, `mod_hiboot` having moved it above 1MB at the
+them on a mouseless machine, `mega_modhi` having moved it above 1MB at the
 switch. They go down through a 32KB conventional bounce claimed
 AFTER the picture, so the image does not hold it, and Fletcher's sums are
 taken over every chunk as it is appended.
@@ -255918,7 +255918,7 @@ ring is drained from inside the socket verbs, `ETH_BUDGET` frames a call.
   is the head (`osapi_mem_p`): every claim there is conventional already, and `SEG_WIN`
   answers the paragraph itself. **A boot attach claims in real mode** (SYSTEM.CFG's
   drivers load before `mega_enter`), so the claim's name is a paragraph that
-  `mem_xlatf` cannot re-point - a pinned record gets the kernel's half only
+  `mega_xlat` cannot re-point - a pinned record gets the kernel's half only
   (KERN-MEGA-MEMORY-PLAN MC7.4) - and loading it in protected mode is a #GP.
   The ring is therefore reached through `rt_es`: `OSAPI_SEG` `SEG_WIN` over
   its physical paragraph, `EMS.DRV`'s `em_fsel` shape, which a real-mode
@@ -263948,9 +263948,9 @@ WIN95.DRV's `thv` shape (§76.14.2) without the table: a module's slot block
 is ALREADY a far-pointer table that `mod_check` arms, `mod_disarm` points at
 `mod_gone` (which answers CF = 1 and draws nothing - exactly "no wallpaper")
 and kern_mega converts on every path (`mega_mods_fix` at the switch,
-`mod_hi` for a load in protected mode, `mod_hiboot` for a module the boot
+`mod_hi` for a load in protected mode, `mega_modhi` for a module the boot
 loaded) - so `thv`'s separate conversion in `mega_mods_fix` /
-`mega_modvfixf` is not needed and `mega.inc` is not touched. `WALL.DRV`
+`mega_modhi` is not needed and `mega.inc` is not touched. `WALL.DRV`
 writes nothing of its own segment into the kernel.
 
 The module adds the display's origin back - `[vid_ox]` / `[vid_oy]`, which
