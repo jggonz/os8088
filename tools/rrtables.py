@@ -70,7 +70,6 @@ HERC_GAMMA = 1.0        # Hercules dither level = HERC_Q * round(16/HERC_Q * lum
 HERC_Q = 4              # levels in quarters: 0, 25, 50, 75, 100% - clean at small sizes
 CGA_LEVELS = (0, 4, 8, 12, 16)   # dither levels a CGA ink may use (of 16)
 
-DISC_RMAX = 64          # discs up to this many ROWS of radius use DISC_HW
 RECIP_MAX = 256         # no edge is taller (rrrender selfcheck proves it per model)
 # Dust (rrrender.advance, COMBAT-PLAN 4.12): tuned by eye in flight
 DUST_LAYK = [40, 52, 68, 88, 112, 144, 184, 240]   # forward gain by layer (far .. near):
@@ -236,28 +235,25 @@ def lod_for(S, fy16, locked=False):
 
 
 # =====================================================================
-# Discs. DISC_HW[ry][k], k = 0..ry-1: round(256*sqrt(1-((k+.5)/ry)^2)),
-# capped at 255, the half-width of row k (counted outward from the centre
-# line) as a fraction of the x radius. Flattened: DISC_OFF[ry] = ry*(ry-1)/2.
-# Larger discs: CIRCLE[t] = min(255, round(256*sqrt(1-((t+.5)/256)^2))),
-# t = ((2k+1) << 7) // ry  (DIV, floor). Half-width hx = (u * rx + 128) >> 8.
+# Discs (rrrender.disc_verts): a disc is drawn as a regular N-gon through the
+# mesh rasteriser, N by its radius in ROWS: DISC_N(ry). DISC_SIN8[N][i], i =
+# 0..N/4, is round(256 sin(2 pi i / N)) - a quarter turn, the other three
+# are its mirrors (the cosine is the same table read backward).
 # =====================================================================
 
-DISC_OFF = [0] * (DISC_RMAX + 2)
-DISC_HW = []
-for _ry in range(1, DISC_RMAX + 1):
-    DISC_OFF[_ry] = len(DISC_HW)
-    for _k in range(_ry):
-        DISC_HW.append(min(255, rnd(256 * math.sqrt(max(0.0, 1 - ((_k + 0.5) / _ry) ** 2)))))
-DISC_OFF[DISC_RMAX + 1] = len(DISC_HW)
-CIRCLE = [min(255, rnd(256 * math.sqrt(max(0.0, 1 - ((t + 0.5) / 256) ** 2))))
-          for t in range(256)]
+DISC_NS = (8, 12, 16)                   # by ry: < 10, < 24, else (an edge is a
+DISC_NRY = (10, 24)                     # segment of R3D's walk: ~1,000 cycles)
 
 
-def disc_u(ry, k):
-    if ry <= DISC_RMAX:
-        return DISC_HW[DISC_OFF[ry] + k]
-    return CIRCLE[min(255, ((2 * k + 1) << 7) // ry)]
+def DISC_N(ry):
+    for n, lim in zip(DISC_NS, DISC_NRY):
+        if ry < lim:
+            return n
+    return DISC_NS[-1]
+
+
+DISC_SIN8 = {n: [rnd(256 * math.sin(2 * math.pi * i / n)) for i in range(n // 4 + 1)]
+             for n in DISC_NS}
 
 
 # =====================================================================
@@ -521,8 +517,7 @@ def selfcheck():
     assert len(INK_P16) == NMAT * 8 and all(0 <= c < 16 for c in INK_P16)
     assert all(len(p) == 4 for p in INK_HERC + INK_CGA)
     assert all(0 <= x < 16 for x in EGA_INDEX)
-    assert len(DISC_HW) == DISC_RMAX * (DISC_RMAX + 1) // 2
-    assert disc_u(1, 0) == 222 and disc_u(64, 0) == 255
+    assert all(DISC_SIN8[n][0] == 0 and DISC_SIN8[n][-1] == 256 and n % 4 == 0 for n in DISC_NS)
     assert SHADE_RAMP == sorted(SHADE_RAMP) and SHADE_RAMP[0] == 0 and SHADE_RAMP[-1] == 7
     # the floor and the fight end, as fractions of view height
     fc = RANGE[0] * REF_LATTICE / (1 << 19) / VIEW_TAN_H
@@ -564,7 +559,10 @@ def emit(d):
           "RR_R_STRETCH    equ %d" % R_STRETCH, "RR_FIGHT_SHIFT  equ %d" % FIGHT_SHIFT,
           "RR_STRETCH_SHIFT equ %d" % STRETCH_SHIFT, "RR_N_FIGHT      equ %d" % N_FIGHT,
           "RR_N_STRETCH    equ %d" % N_STRETCH, "RR_RECIP_MAX    equ %d" % RECIP_MAX,
-          "RR_DISC_RMAX    equ %d" % DISC_RMAX, "RR_NMAT         equ %d" % NMAT,
+          "RR_NMAT         equ %d" % NMAT,
+          "RR_DISC_N0      equ %d" % DISC_NS[0], "RR_DISC_RY0     equ %d" % DISC_NRY[0],
+          "RR_DISC_N1      equ %d" % DISC_NS[1], "RR_DISC_RY1     equ %d" % DISC_NRY[1],
+          "RR_DISC_N2      equ %d" % DISC_NS[2],
           "RR_DUST_TURN    equ %d" % DUST_TURN_MAX, "RR_DUST_CEN     equ %d" % DUST_CEN,
           "RR_DUST_SEED0   equ 0x%04X" % DUST_SEED0, ""]
     for n, i in MAT.items():
@@ -573,9 +571,8 @@ def emit(d):
     L += _rows("rr_sin", "dw", SIN)
     L += _rows("rr_recip", "dw", RECIP)
     L += _rows("rr_range", "dw", RANGE)
-    L += _rows("rr_disc_off", "dw", DISC_OFF)
-    L += _rows("rr_disc_hw", "db", DISC_HW)
-    L += _rows("rr_circle", "db", CIRCLE)
+    for n in DISC_NS:                   # (rr3d: r3_dverts reads by N)
+        L += _rows("rr_dsin%d" % n, "dw", DISC_SIN8[n])
     L += _rows("rr_shade", "db", SHADE_RAMP)
     L += _rows("rr_dust_layk", "dw", DUST_LAYK)
     with open(os.path.join(d, "rrtables.inc"), "w") as f:

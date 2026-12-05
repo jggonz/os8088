@@ -20,8 +20,9 @@
 ;               (rrmodel's edge ids) and the faces either side of it walk the
 ;               same cached start and slope. The span is written inline:
 ;               masked first byte, REP STOSB, masked last byte.
-;   backdrop    4.11: sun (and its flare), planet (night side as an offset
-;               disc), nebula (up to six discs); spans through r3_span.
+;   backdrop    4.11: sun (and its flare), planet (lit and night halves),
+;               nebula (up to six discs); a disc is an N-gon through the
+;               raster cores (r3_dverts, r3_dpoly).
 ;   dust        4.12: the packet's particles advanced by the producer's
 ;               motion, plotted outside the live boxes, erased pixel by pixel.
 ;   lines       4.13: horizontal and vertical fast paths, Bresenham else.
@@ -84,15 +85,13 @@
 %endif
 %assign R3_P16 (R3_FMT == RRF_PLANAR16)
 %if R3_P16                          ; the format's cores, pattern patchers,
- %define R3_CVT r3_cvtt             ; span (a disc's or a planet's row; a
- %define R3_PATV r3_patv            ; line's row) and line: the planar ones
- %define R3_SPAN r3_spanp           ; are a VGA's or an EGA's, copied at the
- %define R3_LSPAN r3_spanpl         ; mode set (r3_pgeom); COMPOSE's are
- %define R3_LINE r3_linep           ; fixed
+ %define R3_CVT r3_cvtt             ; span (a line's row) and line: the
+ %define R3_PATV r3_patv            ; planar ones are a VGA's or an EGA's,
+ %define R3_LSPAN r3_spanpl         ; copied at the mode set (r3_pgeom);
+ %define R3_LINE r3_linep           ; COMPOSE's are fixed
 %else
  %define R3_CVT r3_cvt
  %define R3_PATV r3_patchv
- %define R3_SPAN r3_span
  %define R3_LSPAN r3_span
  %define R3_LINE r3_line
 %endif
@@ -142,7 +141,14 @@ O_NC        equ 28                  ; db 1: no span can leave the view's sides
 O_VB        equ 30                  ; R3_MAXV x V_SIZE: the projected vertices
 O_SIZE      equ O_VB + R3_MAXV * V_SIZE
 
-R3_HWMAX    equ 256                 ; a disc's half-widths kept in r3_hw
+R3_DMARGIN  equ 2                   ; rrrender DISC_MARGIN
+R3_DRMAX    equ 127                 ; rrrender DISC_RMAX
+%macro R3SHR4 0                     ; AX = DX:AX >> 4, unsigned
+ %rep 4
+    shr dx, 1
+    rcr ax, 1
+ %endrep
+%endmacro
 
 r3_info:
     mov ax, R3_VER
@@ -643,6 +649,7 @@ r3_t_raster:                        ; --- the backdrop, the meshes far to near -
     mov word [r3_pink], 0FFFFh
     mov word [r3_pink + 2], 0FFFFh
 %endif
+r3_t_mesh:                          ; (the cycle counter's split: the meshes)
     xor bx, bx
 .d:
     cmp bl, [r3_nd]
@@ -2537,12 +2544,14 @@ r3_bdprep:
 .k1:
     mov ax, [di]
     sub ax, cx
+    sub ax, R3_DMARGIN
     cmp ax, [r3_bx0]
     jge .1
     mov [r3_bx0], ax
 .1:
     mov ax, [di]
     add ax, cx
+    add ax, R3_DMARGIN
     cmp ax, [r3_bx1]
     jle .2
     mov [r3_bx1], ax
@@ -2589,13 +2598,15 @@ r3_dgeom:
     sar ax, cl
     add ax, [r3_h2]
     mov [di + 2], ax
-    mov ax, [si + RRSD_RADIUS]      ; rx = (radius * fx16) >> 16
+    mov ax, [si + RRSD_RADIUS]      ; rx = min((radius * fx16) >> 16, 127)
     mul word [r3_fx16]
+    call .cap
     mov [di + 4], dx
     or dx, dx
     jz .no
     mov ax, [si + RRSD_RADIUS]
     mul word [r3_fy16]
+    call .cap
     or dx, dx
     jz .no
     mov [di + 6], dx
@@ -2620,8 +2631,16 @@ r3_dgeom:
 .no:
     stc
     ret
+.cap:                               ; rrrender DISC_RMAX
+    cmp dx, R3_DRMAX
+    jbe .c
+    mov dx, R3_DRMAX
+.c:
+    ret
 
-; r3_bddraw - the backdrop. ES = COMPOSE.
+; r3_bddraw - the backdrop: every disc an N-gon through the mesh rasteriser
+; (rrrender.disc_verts, polygon), the sun's flare two lines. ES is set by
+; r3_dpoly.
 r3_bddraw:
     mov al, [r3_bdk]
     or al, al
@@ -2644,7 +2663,7 @@ r3_bddraw:
     push si
     push di
     mov al, [si + RRSD_INK]
-    call r3_disc
+    call r3_ddisc
     pop di
     pop si
     pop cx
@@ -2656,6 +2675,7 @@ r3_bddraw:
     jne .x
     cmp word [r3_bg + 6], 0
     je .x
+    mov es, [r3_dseg]
     mov bl, [r3_sc + RRSC_BD + RRSB_BLOB + RRSD_INK]
     or bl, 7                        ; the flare: the sun's material, shade 7
     xor bh, bh
@@ -2687,243 +2707,308 @@ r3_bddraw:
 .x:
     ret
 
-; r3_disc - DI -> a disc's geometry, AL = its ink: rrrender.draw_disc, the
-; rows in the view only. ES = COMPOSE.
-r3_disc:
-    call r3_inkp
-    call r3_dload
-.r:
-    mov ax, [r3_dj]
-    cmp ax, [r3_dj1]
-    jge .x
-    call r3_hwj
-    mov cx, [r3_dcx]
-    mov bx, cx
-    sub bx, ax
-    add cx, ax
-    mov ax, bx
-    mov dx, [r3_dj]
-    add dx, [r3_dcy]
-    mov si, [r3_pp]
-    call R3_SPAN
-    inc word [r3_dj]
-    jmp short .r
-.x:
-    ret
-
-; r3_dload - DI -> a disc's geometry: into r3_dcx..r3_dry, the rows j of
-; it in the view, [r3_dj] = max(-ry, -cy) to [r3_dj1] = min(ry, h - cy), and
-; every row's half-width k = 0 .. min(ry, R3_HWMAX) - 1 into r3_hw (rrrender
-; disc_hw): once a disc, where a planet row would want two.
-r3_dload:
-    mov ax, [di]
-    mov [r3_dcx], ax
-    mov ax, [di + 2]
-    mov [r3_dcy], ax
-    mov ax, [di + 4]
-    mov [r3_drx], ax
-    mov ax, [di + 6]
-    mov [r3_dry], ax
-    neg ax
-    mov bx, [r3_dcy]
-    neg bx
-    cmp ax, bx
-    jge .a
-    mov ax, bx
-.a:
-    mov [r3_dj], ax
-    mov bx, [r3_h]
-    sub bx, [r3_dcy]
-    cmp bx, [r3_dry]
-    jle .b
-    mov bx, [r3_dry]
-.b:
-    mov [r3_dj1], bx
-    mov cx, [r3_dry]
-    cmp cx, R3_HWMAX
-    jbe .t
-    mov cx, R3_HWMAX
-.t:
-    xor ax, ax
-.w:
+; r3_ddisc - DI -> a disc's geometry (cxp, cyp, rx, ry), AL = its ink:
+; rrrender.draw_disc, the disc's N-gon
+r3_ddisc:
     push ax
-    push cx
-    call r3_hwof
-    pop cx
-    pop bx
-    push bx
-    shl bx, 1
-    mov [r3_hw + bx], ax
+    call r3_dverts
     pop ax
-    inc ax
-    loop .w
-    ret
+    mov cl, [r3_dn]
+    xor ch, ch
+    mov si, r3_dix
+    jmp short r3_dpoly
 
-; r3_hwj - AX = a row j of the disc (-ry <= j < ry) -> AX = its half-width
-; (r3_hw's, or r3_hwof's past it); r3_hwof - AX = k counted outward ->
-; (disc_u(ry, k) * rx + 128) >> 8
-r3_hwj:
-    or ax, ax
-    jge .k
-    not ax                          ; -j - 1
-.k:
-    cmp ax, R3_HWMAX
-    jae r3_hwof
-    shl ax, 1
-    xchg ax, bx
-    mov ax, [r3_hw + bx]
-    ret
-r3_hwof:
-    mov bx, [r3_dry]
-    cmp bx, RR_DISC_RMAX
-    ja .big
+; r3_dpoly - one polygon of the disc's vertices (r3_dvb): CX corners, SI ->
+; their indices (x V_SIZE), AL = the ink. The disc's core (r3_dcore: the
+; clamp-free one when the disc is R3_NCM inside the view's sides, as
+; rrrender.mesh_noclamp has it for a mesh), the ink patched in as a face's
+; is (r3_drawobj), then r3_poly. ES = the page or COMPOSE.
+r3_dpoly:
+    push cx
+    push si
+    mov word [r3_vb], r3_dvb
+    mov ah, [r3_dcore]
+    mov [r3_core], ah
+    mov bl, ah
+    xor bh, bh
     shl bx, 1
-    mov bx, [rr_disc_off + bx]
-    add bx, ax
-    mov al, [rr_disc_hw + bx]
-    jmp short .m
-.big:                               ; CIRCLE[min(255, ((2k + 1) << 7) // ry)]
-    shl ax, 1
-    inc ax
-    xor dx, dx
-    mov cx, 7
-.sh:
-    shl ax, 1
-    rcl dx, 1
-    loop .sh
-    div word [r3_dry]
-    cmp ax, 255
-    jbe .t
-    mov ax, 255
-.t:
-    mov bx, ax
-    mov al, [rr_circle + bx]
-.m:
-    xor ah, ah
-    mul word [r3_drx]
-    add ax, 128
-    adc dx, 0
-    mov al, ah
-    mov ah, dl
-    ret
-
-; r3_planet - rrrender.draw_planet: lit | night | lit a row, the night disc
-; offset by (nightx * rx) >> 7, (nighty * ry) >> 7. ES = COMPOSE.
-r3_planet:
-    mov al, [r3_sc + RRSC_BD + RRSB_BLOB + RRSD_INK]
-    call r3_inkp
-    mov ax, [r3_pp]
-    mov [r3_plit], ax
-    mov al, [r3_sc + RRSC_BD + RRSB_NIGHTINK]
-    call r3_inkp
-    mov ax, [r3_pp]
-    mov [r3_pdark], ax
-    mov di, r3_bg
-    call r3_dload
-    mov al, [r3_sc + RRSC_BD + RRSB_NIGHTX]
-    cbw
-    imul word [r3_drx]
-    call r3_sar7
-    mov [r3_pox], ax
-    mov al, [r3_sc + RRSC_BD + RRSB_NIGHTY]
-    cbw
-    imul word [r3_dry]
-    call r3_sar7
-    mov [r3_poy], ax
-.r:
-    mov ax, [r3_dj]
-    cmp ax, [r3_dj1]
-    jge .x
-    call r3_hwj
-    mov bx, [r3_dcx]
-    mov cx, bx
-    sub bx, ax
-    add cx, ax
-    mov [r3_pa], bx
-    mov [r3_pb], cx
-    mov ax, [r3_dj]                 ; the night disc's row jn = j - oy
-    sub ax, [r3_poy]
-    mov dx, [r3_dry]
-    cmp ax, dx
-    jge .nn
-    neg dx
-    cmp ax, dx
-    jl .nn
-    call r3_hwj
-    mov bx, [r3_dcx]
-    add bx, [r3_pox]
-    mov cx, bx
-    sub bx, ax
-    add cx, ax
-    mov [r3_pc], bx
-    mov [r3_pe], cx
-    jmp short .sp
-.nn:
-    mov ax, [r3_pb]
-    mov [r3_pc], ax
-    mov [r3_pe], ax
-.sp:
-    mov ax, [r3_dj]
-    add ax, [r3_dcy]
-    mov [r3_prow], ax
-    mov ax, [r3_pa]                 ; lit: a .. min(b, c)
-    mov cx, [r3_pb]
-    cmp cx, [r3_pc]
-    jle .s1
-    mov cx, [r3_pc]
-.s1:
-    mov dx, [r3_prow]
-    mov si, [r3_plit]
-    call R3_SPAN
-    mov ax, [r3_pa]                 ; night: max(a, c) .. min(b, e)
-    cmp ax, [r3_pc]
-    jge .s2
-    mov ax, [r3_pc]
-.s2:
-    mov cx, [r3_pb]
-    cmp cx, [r3_pe]
-    jle .s3
-    mov cx, [r3_pe]
-.s3:
-    mov dx, [r3_prow]
-    mov si, [r3_pdark]
-    call R3_SPAN
-    mov ax, [r3_pa]                 ; lit: max(a, e) .. b
-    cmp ax, [r3_pe]
-    jge .s4
-    mov ax, [r3_pe]
-.s4:
-    mov cx, [r3_pb]
-    mov dx, [r3_prow]
-    mov si, [r3_plit]
-    call R3_SPAN
-    inc word [r3_dj]
-    jmp .r
-.x:
-    ret
-
-; r3_sar7 - AX = DX:AX >> 7, arithmetic (the result fits 16 bits)
-r3_sar7:
-    mov cl, 7
-    shr ax, cl
-    mov cl, 9
-    shl dx, cl
-    or ax, dx
-    ret
-
-; r3_inkp - AL = an ink -> [r3_pp] = its four pattern bytes
-r3_inkp:
+    shl bx, 1
+    add bx, R3_CVT
+    mov [r3_cvtp], bx
+    shl ah, 1
+    mov bl, ah
+    xor bh, bh
+    cmp al, [r3_pink + bx]
+    je .pt
+    mov [r3_pink + bx], al
     xor ah, ah
     shl ax, 1
     shl ax, 1
     add ax, [r3_inks]
-    mov [r3_pp], ax
+    mov si, ax
+    call [R3_PATV + bx]
+.pt:
+    pop si
+    pop cx
+    mov es, [r3_dseg]
+    jmp r3_poly
+
+; r3_dverts - rrrender.disc_verts: DI -> a disc's geometry (cxp, cyp, rx,
+; ry) -> its N-gon at r3_dvb (V_X16 = cxp * 16 - S + 8, V_ROW = cyp + ((8 -
+; C) SAR 4)), N in [r3_dn], a quarter in [r3_dq2] (bytes, 2 N/4), the table
+; in [r3_dtab], the CENTRE as vertex N (a planet's), and the core in
+; [r3_dcore]. A quarter turn of products, mirrored:
+;   s[i] = (SIN8[i] * rx) >> 4, c[i] = (SIN8[N/4 - i] * ry) >> 4    (MUL)
+r3_dverts:
+    mov ax, [di + 6]                ; N by ry (rrtables DISC_N)
+    mov si, rr_dsin8
+    mov cx, RR_DISC_N0
+    cmp ax, RR_DISC_RY0
+    jb .t
+    mov si, rr_dsin12
+    mov cx, RR_DISC_N1
+    cmp ax, RR_DISC_RY1
+    jb .t
+    mov si, rr_dsin16
+    mov cx, RR_DISC_N2
+.t:
+    mov [r3_dn], cl
+    mov [r3_dtab], si
+    shr cx, 1                       ; 2 (N / 4): a quarter's bytes
+    mov [r3_dq2], cx
+    mov ax, [di + 4]                ; the same radii as the last disc: its
+    cmp ax, [r3_dkrx]               ; quarter is still in r3_ds and r3_dc
+    jne .k
+    mov ax, [di + 6]
+    cmp ax, [r3_dkry]
+    je .c0
+.k:
+    mov ax, [di + 4]
+    mov [r3_dkrx], ax
+    mov ax, [di + 6]
+    mov [r3_dkry], ax
+    xor bx, bx
+.q:
+    mov ax, [si + bx]
+    mul word [di + 4]               ; s[i] = (SIN8[i] * rx) >> 4
+    R3SHR4
+    mov [r3_ds + bx], ax
+    push bx
+    neg bx
+    add bx, cx
+    mov ax, [si + bx]
+    pop bx
+    mul word [di + 6]               ; c[i] = (SIN8[N/4 - i] * ry) >> 4
+    R3SHR4
+    mov [r3_dc + bx], ax
+    inc bx
+    inc bx
+    cmp bx, cx
+    jbe .q
+.c0:
+    mov ax, [di]                    ; the core: clamp-free when the disc is
+    mov dx, ax                      ; R3_NCM inside both sides
+    sub ax, [di + 4]
+    add dx, [di + 4]
+    mov byte [r3_dcore], 0
+    cmp ax, R3_NCM
+    jl .c
+    mov ax, [r3_w]
+    sub ax, R3_NCM
+    cmp dx, ax
+    jg .c
+    inc byte [r3_dcore]
+.c:
+    mov ax, [di]
+    mov cl, 4
+    shl ax, cl
+    add ax, 8
+    mov [r3_dcx16], ax              ; cxp * 16 + 8
+    mov ax, [di + 2]
+    mov [r3_dcyp], ax
+    mov di, r3_dvb
+    xor bx, bx                      ; k = i, i = 0 .. N/4: S = s[i], C = c[i]
+.q0:
+    mov ax, [r3_ds + bx]
+    mov dx, [r3_dc + bx]
+    call r3_dvtx
+    inc bx
+    inc bx
+    cmp bx, [r3_dq2]
+    jbe .q0
+    mov bx, [r3_dq2]                ; k = N/2 - i, i = N/4 - 1 .. 0:
+.q1:                                ; S = s[i], C = -c[i]
+    dec bx
+    dec bx
+    mov ax, [r3_ds + bx]
+    mov dx, [r3_dc + bx]
+    neg dx
+    call r3_dvtx
+    or bx, bx
+    jnz .q1
+.q2:                                ; k = N/2 + i, i = 1 .. N/4:
+    inc bx                          ; S = -s[i], C = -c[i]
+    inc bx
+    mov ax, [r3_ds + bx]
+    neg ax
+    mov dx, [r3_dc + bx]
+    neg dx
+    call r3_dvtx
+    cmp bx, [r3_dq2]
+    jb .q2
+.q3:                                ; k = N - i, i = N/4 - 1 .. 1:
+    dec bx                          ; S = -s[i], C = c[i]
+    dec bx
+    jz .cn
+    mov ax, [r3_ds + bx]
+    neg ax
+    mov dx, [r3_dc + bx]
+    call r3_dvtx
+    jmp short .q3
+.cn:
+    xor ax, ax                      ; vertex N: the centre (S = C = 0)
+    xor dx, dx
+r3_dvtx:                            ; AX = S, DX = C: a vertex at DI, DI += 4
+    neg ax
+    add ax, [r3_dcx16]
+    mov [di + V_X16], ax
+    mov ax, 8
+    sub ax, dx
+    mov cl, 4
+    sar ax, cl
+    add ax, [r3_dcyp]
+    mov [di + V_ROW], ax
+    add di, V_SIZE
     ret
+
+; r3_planet - rrrender.draw_planet: the N-gon cut through its sun vertex's
+; quarter-turn neighbours and its centre - the lit half, then the night half.
+; The sun vertex (rrrender.planet_sun_vertex) is searched in the quadrant the
+; night vector's signs name, where both products are >= 0: score = A t[j] +
+; B t[N/4 - j] (unsigned), A, B = |nx|, |ny| in the 1st and 3rd quadrants
+; and |ny|, |nx| in the 2nd and 4th; k = lo + j, the first greatest.
+r3_planet:
+    mov di, r3_bg
+    call r3_dverts
+    mov al, [r3_sc + RRSC_BD + RRSB_NIGHTX]
+    cbw
+    xchg ax, dx
+    mov al, [r3_sc + RRSC_BD + RRSB_NIGHTY]
+    cbw
+    xchg ax, dx                     ; AX = nx, DX = ny
+    xor bx, bx                      ; BX = lo (vertices x 2)
+    or ax, ax
+    jl .xn
+    or dx, dx
+    jge .s                          ; nx >= 0, ny >= 0: lo 0
+    mov bx, [r3_dq2]                ; nx >= 0, ny < 0: lo N/4
+    neg dx
+    xchg ax, dx
+    jmp short .s
+.xn:
+    neg ax
+    mov bx, [r3_dq2]
+    shl bx, 1
+    or dx, dx
+    jl .q2
+    add bx, [r3_dq2]                ; nx < 0, ny >= 0: lo 3N/4
+    xchg ax, dx
+    jmp short .s
+.q2:
+    neg dx                          ; both < 0: lo N/2
+.s:
+    mov [r3_pa], ax                 ; A, B
+    mov [r3_pb], dx
+    shr bx, 1
+    mov [r3_plo], bx
+    mov si, [r3_dtab]
+    mov cx, [r3_dq2]
+    xor bx, bx                      ; j (x 2)
+    mov word [r3_pbj], 0
+.j:
+    mov ax, [si + bx]
+    mul word [r3_pa]
+    mov di, ax
+    push bx
+    neg bx
+    add bx, cx
+    mov ax, [si + bx]
+    pop bx
+    mul word [r3_pb]
+    add ax, di
+    or bx, bx
+    jz .nb                          ; (j = 0: the first)
+    cmp ax, [r3_pbs]
+    jbe .nx
+.nb:
+    mov [r3_pbs], ax
+    mov [r3_pbj], bx
+.nx:
+    inc bx
+    inc bx
+    cmp bx, cx
+    jbe .j
+    mov ax, [r3_pbj]                ; k_s = lo + j, then the lit half from
+    shr ax, 1                       ; k_s - N/4
+    add ax, [r3_plo]
+    shr cx, 1                       ; CX = N/4
+    sub ax, cx
+    mov dl, [r3_sc + RRSC_BD + RRSB_BLOB + RRSD_INK]
+    call r3_phalf
+    mov ax, [r3_pbj]                ; the night half from k_s + N/4
+    shr ax, 1
+    add ax, [r3_plo]
+    mov cx, [r3_dq2]
+    shr cx, 1
+    add ax, cx
+    mov dl, [r3_sc + RRSC_BD + RRSB_NIGHTINK]
+; r3_phalf - AX = the arc's first vertex (any integer: taken mod N), DL = the
+; ink: the arc's N/2 + 1 vertices and the centre, one polygon
+r3_phalf:
+    mov cl, [r3_dn]
+    xor ch, ch
+.m:
+    or ax, ax
+    jge .p
+    add ax, cx
+    jmp short .m
+.p:
+    cmp ax, cx
+    jb .i
+    sub ax, cx
+    jmp short .p
+.i:
+    mov di, r3_dixp
+    mov bx, cx
+    shr bx, 1
+    inc bx                          ; N/2 + 1 arc vertices
+.a:
+    mov ah, al
+    shl ah, 1
+    shl ah, 1
+    mov [di], ah
+    inc di
+    inc al
+    cmp al, cl
+    jb .w
+    xor al, al
+.w:
+    dec bx
+    jnz .a
+    mov al, cl                      ; and the centre
+    shl al, 1
+    shl al, 1
+    mov [di], al
+    shr cx, 1
+    add cx, 2
+    mov al, dl
+    mov si, r3_dixp
+    jmp r3_dpoly
 
 ; r3_span - rrrender Frame.span: DX = the row, [AX, CX) the pixels, SI -> the
 ; ink's four pattern bytes (row & 3 picks one), clamped to the view. The
 ; first and last bytes masked, REP STOSB between. ES = COMPOSE. Clobbers
-; AX, BX, CX, DX, SI, DI. (Planar: r3_spanp.)
+; AX, BX, CX, DX, SI, DI. (Planar: r3_spanpl.)
 %if R3_P16 == 0
 r3_span:
     cmp dx, [r3_h]
@@ -3981,6 +4066,12 @@ r3_patchv:  dw r3c_clip_patch, r3c_free_patch
 %endif
 
 r3_mdl:     dw rrmdl_fighter, rrmdl_gunship, rrmdl_raider, rrmdl_station
+r3_dix:                             ; a disc's corners in order (x V_SIZE)
+%assign k 0
+%rep 16
+            db k * V_SIZE
+ %assign k k + 1
+%endrep
 
 r3_conv:    db 0                    ; the models are converted (once a load)
 r3_zbox:    dw 0, 0                 ; no box (r3_dirty)
@@ -4113,22 +4204,23 @@ R3VAR r3_bx0, 2                     ; the backdrop
 R3VAR r3_by0, 2
 R3VAR r3_bx1, 2
 R3VAR r3_by1, 2
-R3VAR r3_pp, 2
-R3VAR r3_dcx, 2
-R3VAR r3_dcy, 2
-R3VAR r3_drx, 2
-R3VAR r3_dry, 2
-R3VAR r3_dj, 2
-R3VAR r3_dj1, 2
-R3VAR r3_plit, 2
-R3VAR r3_pdark, 2
-R3VAR r3_pox, 2
-R3VAR r3_poy, 2
-R3VAR r3_pa, 2
+R3VAR r3_dn, 1                      ; a disc's N-gon (r3_dverts): N,
+R3VAR r3_dcore, 1                   ; its core,
+R3VAR r3_dq2, 2                     ; 2 N/4,
+R3VAR r3_dtab, 2                    ; its quarter-turn table,
+R3VAR r3_dcx16, 2                   ; cxp * 16 + 8,
+R3VAR r3_dcyp, 2                    ; cyp,
+R3VAR r3_ds, 10                     ; s[0..N/4], c[0..N/4] (1/16 px),
+R3VAR r3_dc, 10
+R3VAR r3_dvb, V_SIZE * (16 + 1)     ; the vertices and the centre
+R3VAR r3_dkrx, 2                    ; the radii r3_ds and r3_dc are for
+R3VAR r3_dkry, 2                    ; (0: none - INIT's bss)
+R3VAR r3_dixp, 16 / 2 + 2           ; a planet half's corners
+R3VAR r3_pa, 2                      ; r3_planet: the scores' A, B,
 R3VAR r3_pb, 2
-R3VAR r3_pc, 2
-R3VAR r3_pe, 2
-R3VAR r3_prow, 2
+R3VAR r3_plo, 2                     ; the quadrant's first vertex,
+R3VAR r3_pbj, 2                     ; the best j (x 2) and its score
+R3VAR r3_pbs, 2
 R3VAR r3_bg, 8 * RRSB_MAXBLOB       ; each blob's disc: cxp, cyp, rx, ry (0: none)
 R3VAR r3_lst, 2                     ; the lines
 R3VAR r3_lwp, 2
@@ -4179,7 +4271,6 @@ R3VAR r3_lca, 2
 R3VAR r3_lex, 2
 R3VAR r3_ley, 2
 R3VAR r3_dkp, 2
-R3VAR r3_hw, 2 * R3_HWMAX           ; a disc's half-widths by k
 R3VAR r3_dsol, RR_NMAT * 8          ; each ink's dot colour as a solid byte
 R3VAR r3_rowtab, 2 * (R3_HMAX + 1)  ; COMPOSE offset of each view row
 R3VAR r3_lb, 2 * R3_WMAX            ; by x0: the first byte

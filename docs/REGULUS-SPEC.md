@@ -493,6 +493,82 @@ a lit line's plot one OR. A gunship's mean is 245 rows of 8 faces a frame on
 Hercules, 150 on CGA; a row is still some 430 cycles, most of it the
 8088's fetch of the row's 80-odd bytes of code.
 
+### 6.5 The bad scene: the benchmark the frame rate is judged by
+
+A frame rate is not an average: it is the BAD SCENE - a backdrop in the
+view, the player turning, the enemy on screen at its normal fighting range
+(the owner's two recorded flights hold the enemy inside 1 km for 96-97% of
+ticks, median 250-400 m, so the near-detail ship at close to its largest is
+the normal case). The benchmark is deterministic and host-stepped
+(`RRMB_HOST`, `RRMB_STEP`, two ticks a frame, 240 frames): before every
+step the host writes the ENEMY into STATE - a gunship, the costliest model,
+AI frozen (`FS_flags` bit 0), speed 0, its range swept 500-800 hu (250-400
+m), swayed round the crosshair and turning - while the player's input yaws
+right throughout, pitches up and down in turn, rolls now and then, and
+fires both mounts (bolts in the air, hits, effects; SND's `RRSNCF_SPKMUS`
+lets the speaker play the combat song). FLT's own FRAME builds the packet,
+so its dust, lines and backdrop are the game's; the area is one of the four
+benchmark areas (12.6: one kind on all four horizon axes) or EMPTY. Every
+frame the guest's orientation and published backdrop are checked against
+`rrsim.Orient` / `area_packet` (equal on every run). MartyPC's cycle counter
+at every stage boundary; a frame's whole work is from the input sample to
+the end of the mailbox. The tables count only the frames that drew a
+backdrop (EMPTY: all of them); "worst 10%" is the mean of the costliest
+tenth of frames. The targets: 318,182 cycles (15 a second) on CGA and VGA,
+397,727 (12) on Hercules - with two ticks a frame in the figure.
+
+| adapter | backdrop | before: mean | worst 10% | after: mean | worst 10% | target |
+|---|---|---|---|---|---|---|
+| Hercules | none | 428k | 531k | 427k | 530k | 398k |
+| Hercules | sun | 449k | 562k | 450k | 567k | 398k |
+| Hercules | planet | 509k | 731k | 476k | 632k | 398k |
+| Hercules | nebula | 521k | 728k | 505k | 697k | 398k |
+| Hercules | station | 476k | 643k | 475k | 642k | 398k |
+| CGA | none | 339k | 408k | 337k | 405k | 318k |
+| CGA | sun | 357k | 434k | 357k | 439k | 318k |
+| CGA | planet | 396k | 530k | 377k | 480k | 318k |
+| CGA | nebula | 416k | 542k | 406k | 533k | 318k |
+| CGA | station | 386k | 506k | 383k | 504k | 318k |
+| VGA | none | 332k | 404k | 328k | 387k | 318k |
+| VGA | sun | 343k | 412k | 347k | 414k | 318k |
+| VGA | planet | 388k | 503k | 363k | 446k | 318k |
+| VGA | nebula | 409k | 540k | 390k | 496k | 318k |
+| VGA | station | 375k | 480k | 373k | 477k | 318k |
+
+"Before" is the areas of 12.6 drawn by the disc renderer that preceded
+11.3's polygons (a row of spans through `r3_span`: some 2,500 cycles a
+planet row, fitted over the run) and six-blob nebulae; "after" is this
+tree. Where the cycles go, after (thousands a frame, mean / worst 10%):
+
+| adapter | backdrop | 2 ticks | W1.FRAME | transform | dust | erase | backdrop raster | meshes | lines | V.PRESENT |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Hercules | none | 16.3/15.2 | 7.7/9.9 | 31.0/31.1 | 22.8/22.3 | 23.8/25.7 | - | 207/241 | 18.7/57.2 | 63.3/84.8 |
+| Hercules | planet | 16.0/16.0 | 11.8/13.1 | 35.6/36.1 | 22.8/25.4 | 26.8/37.3 | 32.7/89.6 | 204/229 | 18.4/38.2 | 70.3/101 |
+| Hercules | nebula | 16.1/16.7 | 17.4/18.9 | 45.5/47.0 | 22.8/25.3 | 25.8/35.5 | 49.3/154 | 204/224 | 18.4/34.0 | 68.0/93.8 |
+| CGA | none | 16.2/15.1 | 7.7/8.9 | 30.9/30.9 | 22.8/23.4 | 16.3/20.8 | - | 154/177 | 14.3/32.8 | 41.1/56.2 |
+| CGA | planet | 15.9/16.0 | 11.9/13.9 | 35.9/36.4 | 22.7/25.0 | 18.3/25.6 | 25.2/62.5 | 152/168 | 14.0/25.4 | 45.8/66.9 |
+| CGA | station | 16.1/16.0 | 11.5/12.6 | 44.7/57.3 | 22.8/24.2 | 17.4/25.3 | (a mesh) | 179/241 | 14.0/24.1 | 43.5/61.4 |
+| VGA | planet | 16.0/16.6 | 11.8/13.7 | 35.8/35.9 | 23.0/24.7 | 17.7/21.8 | 24.8/59.4 | 153/172 | 14.5/20.8 | 35.7/46.0 |
+
+**How far off**: even with NO backdrop the bad scene misses on every
+adapter - CGA by 6% at the mean and 27% in the worst tenth, Hercules by 7%
+and 33%, VGA by 3% and 22% - and the gunship's raster (150-240k) is most of
+it. A backdrop adds 10-80k at the mean and 30-170k in the worst tenth; the
+nebula is the dearest kind (four overlapping discs and their transforms),
+the planet next. The levers, each measured in this scene:
+
+| lever | saving in the bad scene | visual cost | status |
+|---|---|---|---|
+| discs as polygons through the mesh cores (11.3) | planet raster -49% Hercules (64k -> 33k mean, 189k -> 90k worst), -42% CGA, -46% VGA; a sun +2k (its edges cost more than its 20 rows did) | a 16-gon outline at most 2% of the radius off the circle; a planet's terminator straight | ADOPTED |
+| 4 nebula blobs, not 6, shifted once in FLT | W1.FRAME -7k, transform -5k on a nebula frame | a smaller cluster | ADOPTED |
+| W's re-orthonormalisation every 4th frame | W1.FRAME -1.7k on every frame | none (drift is cosmetic and slow) | ADOPTED |
+| (a) a hard size cap | the separation rule (12.6) already caps a planet at 7.2 degrees: 66 x 102 px on Hercules, 40 x 48 on CGA; the polygon path costs ~1,000 an edge plus ~430-800 a row and VID ~45 a row + 40 a word for its rectangle, so each 10 rows off a planet are ~10k on Hercules | smaller bodies | the rule is the cap; `DISC_RMAX` 127 is the structural one |
+| (b) interlace: even rows only | priced, not built: half the backdrop's rows of raster, erase and present - the planet's rectangle alone is 32.6k of Hercules' V.PRESENT a frame (18.3k on CGA: VID fitted at ~50 a row + 40 a word), the erase ~11k, the raster ~30k: about 35-40k on Hercules, 20-25k on CGA, 15k on VGA (no present) in a planet frame | scan-lined bodies (look sheets in the wave's report): fine on Hercules' dither, visibly striped on CGA's solid colours | NOT BUILT: the owner's call on the look; the cores' stride is a byte immediate (128 on CGA does not fit) and VID needs an every-other-row copy |
+| (c) scroll-friendly spans | the interior a moving disc keeps saves bytes, not rows; a row costs ~430+ while a byte costs 28-41, so two edge spans cost MORE than the one span they replace | none | REJECTED by the arithmetic |
+| (d) no backdrop under the ship | the same: rows split, bytes saved, ~3-5k at best | none | REJECTED |
+| (e) 12 dust particles, not 16 | -5.3k (dust step) -0.6k (plot) on every frame: 1.5-2% | fewer stars | not adopted (`FL_NDUST`, one constant: the owner's call) |
+| (f) the beams | the lines stage's worst tenth is 33-57k (two long player beams walked a pixel at a time) | - | found, not addressed |
+
 ## 7. The module manager
 
 ### 7.1 Loading
@@ -579,12 +655,14 @@ segment and no module sees it.
 
   | machine | slot V | slot W2 | cached | of the cache |
   |---|---|---|---|---|
-  | Hercules | VID | R3D | 46,368 | 80.9% |
-  | CGA | VID | R3DC | 46,384 | 80.9% |
-  | VGA, EGA (mode 0Dh) | VP | R3DP | 44,752 | 78.0% |
+  | Hercules | VID | R3D | 45,664 | 79.6% |
+  | CGA | VID | R3DC | 45,696 | 79.7% |
+  | VGA, EGA (mode 0Dh) | VP | R3DP | 44,048 | 76.8% |
 
-  The gate's figure is 47,088 (82.1%): VID with R3DP, a pair no machine
-  loads, so it is safe by 704 bytes and needs no table of machines. `RRI_CPARA` and `RRI_CREAD` (5.2) say what
+  The gate's figure is 46,384 (80.9%): VID with R3DP, a pair no machine
+  loads, so it is safe by 688 bytes and needs no table of machines. (The
+  areas, 12.6, added 1.5KB to FLT; the polygon discs, 11.3, took 2.3KB of
+  half-width tables out of every R3D build.) `RRI_CPARA` and `RRI_CREAD` (5.2) say what
   it holds and how many parts were read off the disk.
 - **Measured on the 5150** (MartyPC's twins, the 360KB disk, guest seconds
   off the cycle counter and the FDC's own counts; the tree before the cache
@@ -818,8 +896,8 @@ in s2.14; an ink is `material * 8 + shade` (`tools/rrtables.py`).
 | 2 `RRSC_SEQ` | dw the producer bumps it with every packet it writes |
 | 4 `RRSC_DRAWN` | dw R3D writes the `RRSC_SEQ` it drew |
 | 6 `RRSC_LIGHT` | 3 x dw, s2.14, toward the light |
-| 12 `RRSC_OBJ` | 2 x `RRSO_SIZE` (28): db `RRSO_MODEL` (`RRMDL_*`), db `RRSO_LEVEL` (0 near, 1 mid, 2 far), 3 x dw `RRSO_CENTRE`, 9 x dw `RRSO_BASIS` (the model's X axis x, y, z in view space, then Y, then Z), dw `RRSO_RANGE` (u16) |
-| 68 `RRSC_BD` | the backdrop, `RRSB_SIZE` (68): db `RRSB_KIND` (`RRBD_NONE`, `_SUN`, `_PLANET`, `_NEBULA`), db `RRSB_NBLOB`, db `RRSB_NIGHTX`/`NIGHTY` (s.7 of the radius), db `RRSB_NIGHTINK`, then 6 blobs of `RRSD_SIZE` (10): 3 x dw direction, dw radius (tangent 4.12), db ink |
+| 12 `RRSC_OBJ` | 2 x `RRSO_SIZE` (28): db `RRSO_MODEL` (`RRMDL_*`; any other value holds the place and is not drawn), db `RRSO_LEVEL` (0 near, 1 mid, 2 far), 3 x dw `RRSO_CENTRE`, 9 x dw `RRSO_BASIS` (the model's X axis x, y, z in view space, then Y, then Z), dw `RRSO_RANGE` (u16) |
+| 68 `RRSC_BD` | the backdrop, `RRSB_SIZE` (68): db `RRSB_KIND` (`RRBD_NONE`, `_SUN`, `_PLANET`, `_NEBULA`), db `RRSB_NBLOB`, db `RRSB_NIGHTX`/`NIGHTY` (a planet's night side: its DIRECTION on the screen, away from the light, s.7), db `RRSB_NIGHTINK`, then 6 blobs of `RRSD_SIZE` (10): 3 x dw direction, dw radius (tangent 4.12), db ink |
 | 136 `RRSC_NDUST`, 137 `RRSC_NLINE` | db counts: the dust the producer wants (0..32), the lines |
 | 138 `RRSC_DUST` | 32 x (dw x, dw y, db layer, db 0): the dust's STATE, R3D's to advance - x, y in 1/64 view pixel from the view's centre, layer 0..7 far to near |
 | 330 `RRSC_LINE` | 8 x (dw x0, y0, x1, y1 view pixels, db ink, db 0) |
@@ -860,7 +938,17 @@ in s2.14; an ink is `material * 8 + shade` (`tools/rrtables.py`).
 - Every drawn item has an ANALYTIC dirty box, known before its first span:
   a mesh the bounding box of ALL its projected vertices widened by
   `rrrender.BOX_MARGIN` (3) pixels (`rrrender.mesh_box`); a disc its centre
-  +- its radii, a sun's twice that for the flare. Each is clamped to the
+  +- its radii (a sun's twice that, for the flare), widened across by
+  `rrrender.DISC_MARGIN` (2).
+- **A disc is a polygon** (`rrrender.disc_verts`): a regular N-gon, N 8, 12
+  or 16 by its radius in rows (`rrtables.DISC_N`), its vertices a quarter
+  turn of `MUL`s (`DISC_SIN8`) mirrored, drawn by the mesh's `polygon()` -
+  so R3D draws it with the mesh's cores, a face's speed (a disc row through
+  the old span path was ~2,500 cycles, 6.5). Radii are capped at
+  `DISC_RMAX` (127) pixels and rows. A planet is HALF LIT
+  (`rrrender.draw_planet`): the N-gon cut by a straight terminator through
+  its centre at right angles to the night direction - two polygons, the lit
+  half and the night half, every pixel drawn once. Each is clamped to the
   view and held in card bytes, in a SLOT: the backdrop, objects 0 and 1
   (packet order). A line's are its PIECES (`rrrender.line_pieces`): its walk
   cut every K = max(16, ceil(n / 8)) steps, each piece the box of its two
@@ -930,18 +1018,20 @@ After it (image + bss of W2's 32KB):
 
 | build | image | bss | total | of the slot |
 |---|---|---|---|---|
-| R3D | 16,786 | 6,424 | 23,210 | 70.8% |
-| R3DC | 16,812 | 5,112 | 21,924 | 66.9% |
-| R3DP | 17,516 | 5,603 | 23,119 | 70.6% |
+| R3D | 14,504 | 6,002 | 20,506 | 62.6% |
+| R3DC | 14,530 | 4,690 | 19,220 | 58.7% |
+| R3DP | 15,226 | 5,181 | 20,407 | 62.3% |
 
 (The split alone left them at 69.9%, 65.9% and 67.4%; the raster pass of 6.4
-spent the difference.) On the disk the three are some 12KB each packed, so
+spent 1-3%; the polygon discs of 11.3 gave back 8%: 16,786, 16,812 and
+17,516 bytes of image before them.) On the disk the three are some 12KB each packed, so
 `REGULUS.O88` went from 44,386 bytes to 66,541 (66,764 with kern_mega's
 work, 6.3): 66 of a 360KB disk's 354
 clusters, from 44.
 
-Most of what a build carries is shared: the tables (5.2KB with the disc
-half-widths), the models (2.4KB) and the transform. The by-x tables are the
+Most of what a build carries is shared: the tables (2.9KB; the disc
+half-widths went with 11.3's polygon discs), the models (2.4KB) and the
+transform. The by-x tables are the
 format's view (448 entries on Hercules, 256 on the others), and a pixel's
 own bits live in the odd bytes of the kept-bits table (`r3_pix`), so the
 dust and the walks read no table of their own.
@@ -971,17 +1061,19 @@ block identical to `rrsim.pack()` after every tick: the CRC-16 checkpoints
 of a recording agree. The block's layout, the constants, the range table
 and the ship and AI presets are written once, in rrsim.py: `rrsim.py emit`
 generates `build/rrgen/rrsim.inc` for the assembler (never committed).
-`RR_SIMVER` 3, the rules of 12.5: the enemy's work spread over the three
-phases of a cycle, a bolt moving on every other tick, and turns that are
-three shears on 16 bits. (2: four bolts, the backdrop directions not turned
-by the tick, one loop that moves each bolt and then tests its hit.)
+`RR_SIMVER` 4: the rules of 12.5 (3: the enemy's work spread over the
+three phases of a cycle, a bolt moving on every other tick, and turns that
+are three shears on 16 bits), and the four backdrop directions OUT of the
+block - they were never turned or read by a tick, and the backdrops are
+cosmetic (12.6). (2: four bolts, the backdrop directions not turned by the
+tick, one loop that moves each bolt and then tests its hit.)
 
 ### 12.3 STATE's map (`RRST_*`)
 
 | offset | what |
 |---|---|
-| 0 `RRST_SIM` | rrsim's state block (276 bytes at `RR_SIMVER` 3; room for 512) |
-| 512 `RRST_SCEN` | the scenario INIT sets up: db player ship, db enemy ship (0 fighter, 1 gunship, 2 raider), dw seed, db `RRSNF_SET`. Clear (a zeroed STATE): fighter v fighter, seed 1. `RRSNF_NEW`: FLT's next TICK sets it up afresh and ticks nothing; `RRSNF_LOAD`: the same, then the block is the one at `RRST_RSTART` (15.3) |
+| 0 `RRST_SIM` | rrsim's state block (252 bytes at `RR_SIMVER` 4; room for 512) |
+| 512 `RRST_SCEN` | the scenario INIT sets up: db player ship, db enemy ship (0 fighter, 1 gunship, 2 raider), dw seed, db `RRSNF_SET`, db `RRSN_AREA` (12.6; cosmetic, in no recording). Clear (a zeroed STATE): fighter v fighter, seed 1, the default area. `RRSNF_NEW`: FLT's next TICK sets it up afresh and ticks nothing; `RRSNF_LOAD`: the same, then the block is the one at `RRST_RSTART` (15.3) |
 | 520 `RRST_CKTICK`, 522 `RRST_CKCRC`, 524 `RRST_CKN` | the checkpoint: every 256 ticks the sim's tick and rrsim's `checksum()` of the block, and a count. FLT copies the block at the tick and works the CRC out 16 bytes a tick, so the three change 18 ticks later |
 | 526 `RRST_FIGHTS` | fights begun since INIT |
 | 528 `RRST_RESTART` | ticks until a finished fight restarts (109, ~3 s): the same ships, the generator's next seed |
@@ -996,7 +1088,8 @@ with `RRMB_STEP`, reading the block between steps.
 
 ### 12.4 What FRAME publishes
 
-Every frame: `RRSF_EXT` set, `RRSC_SEQ` bumped, the light, no backdrop, the
+Every frame: `RRSF_EXT` set, `RRSC_SEQ` bumped, the light, the AREA's
+backdrop (12.6: `RRSC_BD`, or a station as the object after the enemy), the
 dust's motion, and the INSTRUMENT block (13.1). Object 0 is the enemy (none
 once it is destroyed or has jumped out): its model, a level of detail by
 range (near below `FL_LOD0` = 2,000 hu, which is 1 km; mid below 8,000), its
@@ -1083,6 +1176,53 @@ addresses as immediates, one copy per pair of components; an aim with no
 free bolt is not worked out; a bolt whose four samples are all past the hit
 radius on one axis is ruled out without them; the checkpoint CRC is spread
 over 18 ticks (12.3).
+
+### 12.6 Areas and their backdrops
+
+An AREA (COMBAT-PLAN 4.11) holds up to four backdrops at fixed directions on
+the sky. They are COSMETIC: nothing in the simulation reads them, so they
+are not in the block (`RR_SIMVER` 4) and no recording carries the area
+(`RRSN_AREA` is the scenario's, 12.3). `tools/rrsim.py`'s `AREAS`,
+`Orient` and `area_packet` are the rule, word for word, and `rrsim.py emit`
+writes FLT's table (`fa_tab`, `fa_neb`) and SHL's names (`fa_names`).
+
+- **The orientation.** FLT keeps, OUTSIDE the block (its scratch), `SC_W`:
+  the world's x, y and z axes in the player's frame, s2.14. It is the
+  identity at every setup, and every player turn turns it exactly as it
+  turns the enemy's X, Y and Z (`FL_TURN`'s last loop: three `rot3`s).
+  Every fourth FRAME runs one stage of the enemy's re-orthonormalisation on
+  it (`fl_reortho`, W swapped into X, Y, Z for the call): the whole set
+  every 32 frames.
+- **An item** is a kind (sun, planet, nebula, station), an AXIS of the
+  world (+x, -x, +y, -y, +z, -z) optionally tilted toward a second axis by a
+  shift, a radius (tangent 4.12) and inks. Its direction is a column of W
+  plus a shifted column: **no multiply places a backdrop**.
+- **FRAME's pick**: the item with the greatest view z; published when that
+  z is at least `FA_ZMIN` (10,240, some 51 degrees off the nose), else
+  nothing. A sun or a planet is one blob; a planet's night direction is
+  away from the area's light axis (`-L.x`, `L.y`, `SAR 7`); a nebula is its
+  template's four blobs, each the item's direction plus shifted multiples of
+  the two other axes (shifted once a frame); a STATION is an object after
+  the enemy (the station model at its level, the world's axes as its basis,
+  its range word setting the scale, `0FFFFh` the floor size), and with no
+  enemy object 0 holds the place (model `0FFh`, z 0, so SND locks on
+  nothing).
+- **The rule that only one is ever in view** (`rrsim.area_check`, run at
+  emit): every pair of an area's items is further apart than twice the
+  widest view's circumscribed half-angle (37.9 degrees, CGA's) plus both
+  angular radii (a sun's flare doubles its own; a nebula's is its blobs'
+  spread; a station's is taken as 6 degrees). It is why a planet's radius
+  is 520 (7.2 degrees) and a sun's 170.
+- **The areas**: SHL offers the first five - `EMPTY`, `PLANET` (a planet
+  and its sun), `STATION` (a station and a planet), `SUN+NEB`, `SYSTEM`
+  (all four kinds; the default, and a zeroed STATE's) - and four more exist
+  for the frame benchmark (6.5): one kind on the four horizon axes, so one
+  is in view most of the time while the player yaws (they break the rule
+  above on purpose and are not offered).
+
+What FRAME's part costs, measured (6.5): W1.FRAME rose from 7,700 cycles a
+frame (EMPTY) to some 10,800 (a sun or planet), 11,700 (a station) and
+17,300 (a nebula).
 
 ## 13. The cockpit and its instruments (VID)
 
@@ -1399,13 +1539,13 @@ start true after a shell screen. The door enters `TITLE`.
 | in | key | goes to |
 |---|---|---|
 | `TITLE` | Enter / Esc / 20 s (728 ticks) with no key | `SETUP` / quits / `DEMO` |
-| `SETUP` | Up, Down: the row; Left, Right: its ship; Enter / Esc | -, -, `FLIGHT` / `TITLE` |
+| `SETUP` | Up, Down: the row (you, the enemy, the AREA); Left, Right: its choice; Enter / Esc | -, -, `FLIGHT` / `TITLE` |
 | `FLIGHT` | Esc / F9; the fight's result, 55 ticks on and every checkpoint worked out | `SETUP` / the save / `RESULT` |
 | `RESULT` | Enter or Esc / F9 | `SETUP` / the save |
 | `DEMO` | any key; the recording's end, 72 ticks on | `TITLE` |
 
 Enter in `SETUP` writes `RRST_SCEN` (the two ships, a seed off the tick
-counter, `RRSNF_SET | RRSNF_NEW`) and asks for `FLIGHT`: FLT's next tick sets
+counter, `RRSNF_SET | RRSNF_NEW`, the area: 12.6) and asks for `FLIGHT`: FLT's next tick sets
 the fight up. SHL learns the mode from the debug block's `RRDB_MODE` through
 `RRC_SDS`, as SND does; a mode it has not seen (or a geometry generation it
 has not seen) is a screen drawn whole. In `FLIGHT` and `DEMO` it drains the

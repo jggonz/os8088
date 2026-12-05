@@ -69,8 +69,10 @@ is turn_k. Pairs (the first named is the one shifted first):
 A player turn rotates, in order: the enemy position (rot3 on its integer
 words, fractions untouched), the enemy X, Y, Z, each LIVE bolt 0..3 (its
 position the same way, then its velocity by rot2). E, the enemy's velocity,
-is NOT turned (phase 0 works it out afresh), nor are the backdrop
-directions (RR_SIMVER 2: the renderer owns them).
+is NOT turned (phase 0 works it out afresh). The backdrops are not in the
+block at all (RR_SIMVER 4): they are cosmetic, FLT's to place from the
+area's table and the player's orientation, which it keeps outside the block
+(AREAS below, REGULUS-SPEC 12.6).
 
 The enemy's work is spread over the cycle (RR_SIMVER 3), so no tick carries
 all of its multiplies: phase 0 turns its pitch, works out E and fires;
@@ -130,9 +132,11 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 4           # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 5           # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
+                        # 4: the four backdrop directions out of the block
+                        #    (cosmetic: FLT's, REGULUS-SPEC 12.6)
 MAX_BOLTS = 4
 
 # ---------------------------------------------------------------------------
@@ -362,7 +366,6 @@ STATE = [('tick', 'u16'), ('seed', 'u16'), ('result', 'u8'),
          ('T', 's16', 3),       # the player in the enemy's frame (phase 1)
          ('E', 's16', 3),       # its displacement a tick, 8.8 (phase 0)
          ('bolt', BOLT, MAX_BOLTS),
-         ('bd', 's16', 12),     # four backdrop directions, x y z each
          ('pstat', STAT, 1), ('estat', STAT, 1),
          ('prof', PROFILE, 1)]
 
@@ -599,10 +602,6 @@ def set_prof(rec, d):
         setattr(rec, k, v)
 
 
-BACKDROPS = [(0, 6000, 15200), (-15000, -2000, -5500),   # s2.14, ~unit
-             (11000, -4000, -11500), (-2500, 15900, -3000)]
-
-
 def unit14(v):
     n = math.sqrt(sum(c * c for c in v))
     return [int(round(c * 16384 / n)) for c in v]
@@ -628,10 +627,6 @@ def new_state(player='fighter', enemy='gunship', seed=1):
     st.ai = AI_APPROACH
     st.hit_age = 255
     st.range = rlen(st.P[0] >> 8, st.P[1] >> 8, st.P[2] >> 8)
-    bd = []
-    for v in BACKDROPS:
-        bd += unit14(v)
-    st.bd = bd
     return st
 
 
@@ -714,8 +709,13 @@ def rot_pair(A, B, k):
         C(shb=(k + 1) * 2 + k, **ROT_COST)
 
 
+TURN_HOOK = None        # cosmetic: the orientation FLT keeps (Orient, AREAS)
+
+
 def player_turn(st, a, d, k):
     i, j = PAIRS[(a, d)]
+    if TURN_HOOK:
+        TURN_HOOK(i, j, k)
     rot_pos(st.P, i, j, k)
     rot_vec16(st.X, i, j, k)
     rot_vec16(st.Y, i, j, k)
@@ -1604,7 +1604,7 @@ def summary(st, stats, player, enemy, seed):
 
 def basis_err(st):
     worst = 0.0
-    vs = [st.X, st.Y, st.Z] + [st.bd[n * 3:n * 3 + 3] for n in range(4)]
+    vs = [st.X, st.Y, st.Z]
     for v in vs:
         L = math.sqrt(sum(c * c for c in v)) / 16384
         worst = max(worst, abs(L - 1))
@@ -1832,6 +1832,265 @@ def selfcheck():
     return ok
 
 
+# ---------------------------------------------------------------------------
+# AREAS: the backdrops (REGULUS-SPEC 12.6). COSMETIC - nothing in the block
+# reads them and they are not in it (RR_SIMVER 4) - but FLT's FRAME places
+# them by the rules below, exactly, so a host can check the packet it wrote.
+#
+# FLT keeps the player's ORIENTATION outside the block: W[0..2], the world's
+# x, y and z axes in the player's frame (s2.14, the sim's frame: y UP),
+# identity at a fight's setup and turned by every player turn exactly as the
+# enemy's X, Y, Z are (rot3 on the pair the tick turns). Every fourth FRAME
+# runs one re-orthonormalisation stage of reortho() on it: the FRAME count
+# is bumped, and when count & 3 is 0, stage (count >> 2) & 7 (5..7: none) -
+# the whole set every 32 frames, some 64 ticks (the enemy's is 48).
+#
+# An area holds up to four ITEMS, each on an AXIS of the world (0 +x, 1 -x,
+# 2 +y, 3 -y, 4 +z, 5 -z), optionally tilted toward a second axis by a
+# shift: d = sgn W[a >> 1] + tsgn (W[t >> 1] SAR s), every word wrapping.
+# Axes are why placing one costs no multiply: an item's direction is a
+# column of the orientation, which the tick turns anyway. FRAME picks the
+# item with the greatest d.z (the first on a tie) and publishes it when
+# d.z >= FA_ZMIN, else nothing:
+#   sun, planet   RRSC_BD, one blob: dir (d.x, -d.y, d.z), the radius, the
+#                 ink; a planet's night disc offset away from the area's LIGHT
+#                 axis L (none: away from the packet's fixed light, (57, 95)):
+#                 NIGHTX = -L.x SAR 7, NIGHTY = L.y SAR 7, each to +-127
+#   nebula        RRSC_BD, a blob per row of its template: d + us (U SAR ush)
+#                 + vs (V SAR vsh), U = W[(a/2 + 1) % 3], V = W[(a/2 + 2) % 3]
+#                 (a shift of 0: no term; bit 7 of a shift: subtract)
+#   station       an OBJECT after the enemy: the station model, level = the
+#                 ink byte, centre (d.x, -d.y, d.z), range = the radius word
+#                 (it sets the scale), basis the world's axes written as the
+#                 enemy's are (W0 x -y z, -(W1 x -y z), W2 x -y z)
+# ---------------------------------------------------------------------------
+FA_SUN, FA_PLANET, FA_NEBULA, FA_STATION = 1, 2, 3, 4
+FA_ZMIN = 10240                 # d.z: about 51 degrees off the nose
+FA_ITEMS = 4
+FA_ITEMSZ = 10
+FA_SIZE = 2 + FA_ITEMS * FA_ITEMSZ
+MAT_IDS = {n: i for i, n in enumerate(['hull', 'dark', 'steel', 'red', 'glow', 'glass', 'green',
+                                       'violet', 'sun', 'night', 'beam', 'dust'])}   # rrtables.MAT
+NEB_BLOBS = [                   # (ush, vsh, radius, material, shade): a
+    [(0, 0, 290, 'violet', 3),  # shift 0 is no term, else 4..6, bit 7 its
+     (0x84, 0x06, 220, 'violet', 2),            # sign (FLT shifts U and V
+     (0x05, 0x84, 200, 'violet', 4),            # once for all the blobs)
+     (0x06, 0x85, 170, 'glass', 1)],
+]
+
+def _ink(mat, shade):
+    return MAT_IDS[mat] * 8 + shade
+
+
+def _item(kind, axis, tilt=None, shift=0, radius=0, ink=0, aux=0):
+    return dict(kind=kind, axis=axis, tilt=0xFF if tilt is None else tilt,
+                shift=shift, radius=radius, ink=ink, aux=aux)
+
+
+def _sun(axis, r=170, **k):
+    return _item(FA_SUN, axis, radius=r, ink=_ink('sun', 6), **k)
+
+
+def _planet(axis, r=520, mat='steel', **k):
+    return _item(FA_PLANET, axis, radius=r, ink=_ink(mat, 5), aux=_ink('night', 1), **k)
+
+
+def _nebula(axis, **k):
+    return _item(FA_NEBULA, axis, aux=0, **k)
+
+
+def _station(axis, **k):
+    return _item(FA_STATION, axis, radius=0xFFFF, ink=1, **k)
+
+
+# (SHL's name, 7 characters; the light axis or None; the items). The first
+# FA_NPUBLIC are SHL's choices; the rest are the frame benchmark's: one kind
+# on the four axes round the horizon, so one is in view while the player yaws.
+AREAS = [
+    ("EMPTY  ", None, []),
+    ("PLANET ", 0, [_planet(4, tilt=3, shift=3), _sun(0)]),
+    ("STATION", 2, [_station(4, tilt=0, shift=3), _planet(1, mat='green', tilt=3, shift=3)]),
+    ("SUN+NEB", None, [_sun(3), _nebula(4, tilt=0, shift=3)]),
+    ("SYSTEM ", 2, [_planet(4, tilt=3, shift=3), _sun(2), _nebula(5, tilt=0, shift=3),
+                    _station(1)]),
+    ("4 SUNS ", None, [_sun(a) for a in (4, 0, 5, 1)]),
+    ("4 PLNTS", 2, [_planet(a) for a in (4, 0, 5, 1)]),
+    ("4 NEBS ", None, [_nebula(a) for a in (4, 0, 5, 1)]),
+    ("4 STATS", None, [_station(a) for a in (4, 0, 5, 1)]),
+]
+FA_NPUBLIC = 5
+FA_DEFAULT = 4                  # a STATE whose scenario is not set: SYSTEM
+
+
+def _w16(v):
+    return ((v + 0x8000) & 0xFFFF) - 0x8000
+
+
+def area_dir(W, axis, tilt, shift):
+    """An item's direction in the player's frame (the sim's: y up)."""
+    d = [_w16(-c) if axis & 1 else c for c in W[axis >> 1]]
+    if tilt != 0xFF:
+        for c in range(3):
+            e = W[tilt >> 1][c] >> shift
+            d[c] = _w16(d[c] - e if tilt & 1 else d[c] + e)
+    return d
+
+
+class Orient:
+    """FLT's cosmetic orientation: W, turned by every player turn (set
+    TURN_HOOK = o.turn before the ticks) and one reortho stage a FRAME."""
+
+    def __init__(self):
+        self.W = [[16384, 0, 0], [0, 16384, 0], [0, 0, 16384]]
+        self.nf = 0
+
+    def turn(self, i, j, k):
+        for v in self.W:
+            v[i], v[j] = rot3(v[i], v[j], k)
+
+    def frame(self):
+        self.nf = (self.nf + 1) & 0xFFFF
+        if self.nf & 3 == 0 and (self.nf >> 2) & 7 < 5:
+            r = Rec([('X', 's16', 3), ('Y', 's16', 3), ('Z', 's16', 3)])
+            r.X, r.Y, r.Z = [list(v) for v in self.W]
+            reortho(r, (self.nf >> 2) & 7)
+            self.W = [list(r.X), list(r.Y), list(r.Z)]
+
+
+def _neb_blobs(it, d, W):
+    a = it['axis'] >> 1
+    U, V = W[(a + 1) % 3], W[(a + 2) % 3]
+    out = []
+    for ush, vsh, r, mat, shade in NEB_BLOBS[it['aux']]:
+        b = list(d)
+        for sh, vec in ((ush, U), (vsh, V)):
+            if sh & 0x7F:
+                for c in range(3):
+                    e = vec[c] >> (sh & 0x7F)
+                    b[c] = _w16(b[c] - e if sh & 0x80 else b[c] + e)
+        out.append({"dir": [b[0], _w16(-b[1]), b[2]], "radius": r,
+                    "mat": MAT_IDS[mat], "shade": shade})
+    return out
+
+
+def area_packet(area, W):
+    """-> (backdrop, station): what FRAME publishes for area index `area`
+    (out of the table: FA_DEFAULT, as FLT does) under orientation W: a
+    backdrop dict in tools/rrrender.py's scene form or None, and a station
+    object dict or None."""
+    if not 0 <= area < len(AREAS):
+        area = FA_DEFAULT
+    _, light, items = AREAS[area]
+    best = None
+    for it in items:
+        d = area_dir(W, it['axis'], it['tilt'], it['shift'])
+        if best is None or d[2] > best[0][2]:
+            best = (d, it)
+    if best is None or best[0][2] < FA_ZMIN:
+        return None, None
+    d, it = best
+    vd = [d[0], _w16(-d[1]), d[2]]
+    k = it['kind']
+    if k == FA_STATION:
+        basis = []
+        for n, sg in ((0, 1), (1, -1), (2, 1)):
+            x, y, z = W[n]
+            basis.append([_w16(sg * x), _w16(-sg * y), _w16(sg * z)])
+        return None, {"model": "station", "level": it['ink'], "centre": vd,
+                      "basis": basis, "range": it['radius']}
+    if k == FA_NEBULA:
+        return {"kind": "nebula", "blobs": _neb_blobs(it, d, W)}, None
+    bd = {"kind": "sun" if k == FA_SUN else "planet", "dir": vd, "radius": it['radius'],
+          "mat": it['ink'] >> 3, "shade": it['ink'] & 7}
+    if k == FA_PLANET:
+        if light is None:
+            nx, ny = 57, 95
+        else:
+            L = area_dir(W, light, 0xFF, 0)
+            nx, ny = _w16(-L[0]) >> 7, L[1] >> 7
+        bd["night"] = [max(-127, min(127, nx)), max(-127, min(127, ny))]
+        bd["nightmat"], bd["nightshade"] = it['aux'] >> 3, it['aux'] & 7
+    return bd, None
+
+
+def area_emit():
+    """FLT's area table (fa_tab, FA_SIZE bytes an area), the nebula
+    templates (fa_neb, 5 bytes a blob) and SHL's names (fa_names)."""
+    L = ['FA_N equ %d' % len(AREAS), 'FA_NPUBLIC equ %d' % FA_NPUBLIC,
+         'FA_DEFAULT equ %d' % FA_DEFAULT, 'FA_SIZE equ %d' % FA_SIZE,
+         'FA_ITEMSZ equ %d' % FA_ITEMSZ, 'FA_ZMIN equ %d' % FA_ZMIN,
+         'FA_SUN equ %d' % FA_SUN, 'FA_PLANET equ %d' % FA_PLANET,
+         'FA_NEBULA equ %d' % FA_NEBULA, 'FA_STATION equ %d' % FA_STATION,
+         'FA_NBLOB equ %d' % len(NEB_BLOBS[0]),
+         '%ifndef FSIM_NOAREAS               ; (SHL wants the names alone)', 'fa_tab:']
+    assert all(sh & 0x7F in (0, 4, 5, 6) for b in NEB_BLOBS for row in b for sh in row[:2])
+    for name, light, items in AREAS:
+        assert len(name) == 7 and len(items) <= FA_ITEMS
+        assert all(it['tilt'] == 0xFF or 1 <= it['shift'] <= 15 for it in items), name
+        b = [len(items), 0xFF if light is None else light]
+        for it in items + [None] * (FA_ITEMS - len(items)):
+            if it is None:
+                b += [0] * FA_ITEMSZ
+                continue
+            b += [it['kind'], it['axis'], it['tilt'], it['shift'],
+                  it['radius'] & 0xFF, it['radius'] >> 8, it['ink'], it['aux'], 0, 0]
+        assert len(b) == FA_SIZE
+        L.append('    db %s' % ', '.join(str(x) for x in b))
+    L.append('fa_neb:')
+    for blobs in NEB_BLOBS:
+        for ush, vsh, r, mat, shade in blobs:
+            L.append('    db %d, %d, %d, %d, %d' % (ush, vsh, r & 0xFF, r >> 8, MAT_IDS[mat] * 8 + shade))
+    L.append('%endif')
+    L.append("fa_names: db %s" % ', '.join("'%s'" % n for n, _, _ in AREAS))
+    return L
+
+
+def area_check():
+    """COMBAT-PLAN 4.11's rule, area by area: no two items can ever be in the
+    view together, under any roll - every pair is further apart than twice
+    the widest view's circumscribed half-angle plus both angular radii (a
+    sun's flare doubles its radius; a nebula's is its blobs' spread; a
+    station's is taken as 6 degrees, its mesh at the floor size). -> the
+    failures, as strings."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import rrtables as T
+    cone = max(math.degrees(math.atan(math.hypot(g['w'] * 8 / g['fx16'], g['h'] * 8 / g['fy16'])))
+               for g in T.ADAPTERS.values())
+    W = [[16384, 0, 0], [0, 16384, 0], [0, 0, 16384]]
+
+    def unitv(v):
+        n = math.sqrt(sum(c * c for c in v))
+        return [c / n for c in v]
+
+    def size(it, d):
+        k = it['kind']
+        if k == FA_SUN:
+            return math.degrees(math.atan(2 * it['radius'] / 4096.0))
+        if k == FA_PLANET:
+            return math.degrees(math.atan(it['radius'] / 4096.0))
+        if k == FA_STATION:
+            return 6.0
+        u = unitv(d)
+        worst = 0.0
+        for b in _neb_blobs(it, d, W):
+            v = unitv([b['dir'][0], -b['dir'][1], b['dir'][2]])
+            off = math.degrees(math.acos(max(-1.0, min(1.0, sum(x * y for x, y in zip(u, v))))))
+            worst = max(worst, off + math.degrees(math.atan(b['radius'] / 4096.0)))
+        return worst
+    bad = []
+    for name, _, items in AREAS[:FA_NPUBLIC]:      # (the benchmark's are not areas)
+        ds = [area_dir(W, it['axis'], it['tilt'], it['shift']) for it in items]
+        for i in range(len(items)):
+            for j in range(i + 1, len(items)):
+                a, b = unitv(ds[i]), unitv(ds[j])
+                sep = math.degrees(math.acos(max(-1.0, min(1.0, sum(x * y for x, y in zip(a, b))))))
+                need = 2 * cone + size(items[i], ds[i]) + size(items[j], ds[j])
+                if sep <= need:
+                    bad.append('%s: items %d and %d are %.1f degrees apart, need over %.1f'
+                               % (name.strip(), i, j, sep, need))
+    return bad
+
+
 def emit(outdir):
     """The FLT module's view of this file, as NASM (apps/regulus/rrflt.asm
     includes it): every offset of the state block, the constants, ATAB and
@@ -1876,10 +2135,7 @@ def emit(outdir):
         blob('fs_eship%d' % i, STAT, lambda r: set_stat(r, ENEMY_SHIPS[nm]))
     for i, pr in enumerate(PROFILES):
         blob('fs_prof%d' % i, PROFILE, lambda r: set_prof(r, pr))
-    bd = []
-    for v in BACKDROPS:
-        bd += unit14(v)
-    L.append('fs_bd: dw %s' % ', '.join(str(v) for v in bd))
+    L += area_emit()
     L.append('FS_NSHIP equ %d' % len(SHIP_NAMES))
     os.makedirs(outdir, exist_ok=True)
     path = os.path.join(outdir, 'rrsim.inc')
