@@ -257,7 +257,8 @@ cpw_open:
     mov [cp_tpl + 2], dx
     PUSH_CSDATA                 ; ES = this image as DATA (kern_mega: the
     pop es                      ; writable alias of its code selector)
-    CSDO mov [CSEG cpw_dseg], es
+    mov [es:cpw_dseg], es       ; (through the view itself: no CSDO, which
+                                ; on kern_mega is a far call - vsp1)
     call cpw_tbuild             ; the icons' plane table (cpw_iplan)
     mov di, cpw_wa              ; the working area, zeroed
     mov cx, CPW_WAN / 2
@@ -298,10 +299,17 @@ cpw_close:
 %endif
     call cpv_quit               ; a Test... running reverts first (135.9.3)
     mov byte [cp_cls + WC_STYLE], 0 ; the compact face is filled for (31.1)
-    mov word [cp_tpl], CP_TX    ; the compact face's template back, so a
-    mov word [cp_tpl + 2], CP_TY ; panel opened next on CGA (or after a
-    mov word [cp_tpl + 4], CP_TW ; refusal) is the window SPEC.md 31.1 pins
-    mov word [cp_tpl + 6], CP_TH
+    push ds                     ; the compact face's template back, so a
+    pop es                      ; panel opened next on CGA (or after a
+    mov di, cp_tpl              ; refusal) is the window SPEC.md 31.1 pins -
+    mov ax, CP_TX               ; four stosw through ES = DS, the last thing
+    stosw                       ; this event does (cpw_ev restores ES and DI;
+    mov ax, CP_TY               ; DF = 0 as ever: vsp1, -3)
+    stosw
+    mov ax, CP_TW
+    stosw
+    mov ax, CP_TH
+    stosw
     ret
 
 ; -----------------------------------------------------------------------------
@@ -489,10 +497,7 @@ cpw_dclip:
     jl .no
     cmp dx, bx
     jl .no
-    clc
-    ret
-.no:
-    stc
+    CLC_OR_STC .no
     ret
 
 ; cpw_dhit - does content rect AX/BX/CX/DX (inclusive) meet this paint's
@@ -510,11 +515,7 @@ cpw_dhit:
     jg .no
     cmp dx, [es:CPW_W_DMG + 2]
     jl .no
-    clc
-    pop si
-    ret
-.no:
-    stc
+    CLC_OR_STC .no
     pop si
     ret
 
@@ -1086,26 +1087,26 @@ cpw_status:
 .out:
     ret
 
-; cpw_utoa - AX as decimal at ES:DI, DI advanced; AX, CX, DX spent
+; cpw_utoa - AX as decimal at ES:DI, DI advanced to the NUL it writes; AX,
+; CX, DX spent
 cpw_utoa:
-    ; STKBALANCE-LOOP: one digit pushed a turn and the second loop pops them; the count is in CX
-    push bx
-    mov bx, 10
-    xor cx, cx
+    ; STKBALANCE-OK: a 0 pushed first, one digit pushed a turn, and the second loop pops until it pops that 0 - balanced by VALUE, which no walk can follow
+    mov cx, 10                  ; (the 0 under the digits is the NUL: no
+    xor dx, dx                  ; count, no BX banked - vsp1, -5)
+    push dx
 .dv:
     xor dx, dx
-    div bx
+    div cx
     add dl, '0'
     push dx
-    inc cx
     or ax, ax
     jnz .dv
 .em:
     pop ax
     stosb
-    loop .em
-    mov byte [es:di], 0
-    pop bx
+    or al, al
+    jnz .em
+    dec di
     ret
 
 ; cpw_ucat - cpw_utoa, then cpw_strcat: AX as decimal and the image string
@@ -1655,18 +1656,16 @@ cpw_iplan:
     mov di, cpw_tpm
     mov cx, 2
 .m:
-    shr al, 1
-    sbb bl, bl
-    mov [es:di], bl
+    shr al, 1                   ; (D's pair as one word, then G's: BH is
+    sbb bl, bl                  ; free once AL and AH hold the ground - two
+    shr al, 1                   ; stores where there were four, vsp1, -8)
+    sbb bh, bh
+    mov [es:di], bx
     shr ah, 1
     sbb bl, bl
-    mov [es:di+2], bl
-    shr al, 1
-    sbb bl, bl
-    mov [es:di+1], bl
     shr ah, 1
-    sbb bl, bl
-    mov [es:di+3], bl
+    sbb bh, bh
+    mov [es:di+2], bx
     add di, 4
     loop .m
     mov al, dh
@@ -1794,7 +1793,7 @@ cpw_dat:
 section .modvb                  ; ...and its bss: the data view's name and the
 cpw_bss:                        ; working area, zeros in the file
 cpw_dseg:   resw 1              ; this image's data view (0 = not open).
-                                ; Written at open and close through CSDO;
+                                ; Written at open through the view (ES);
                                 ; read [cs:]
 cpw_wa:     resb CPW_WAN        ; the working area (above, SPEC.md 135.5.1)
 cpw_tpe:    resw 1              ; cpw_iplan: the stored pixels' end...

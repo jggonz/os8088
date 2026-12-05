@@ -572,10 +572,8 @@ cpt_drag:
 ; ZF = 1 the glass already shows that
 cpt_lit:
     call cpt_hit
-    mov al, 0
-    jc .l
-    inc ax
-.l:
+    sbb al, al                  ; FFh outside, 0 inside...
+    inc al                      ; ...and 0 / 1 (vsp1)
     jmp cpw_lit
 
 ; -----------------------------------------------------------------------------

@@ -439,12 +439,8 @@ cpk_tabhit:
     sub cx, bx
     inc al
     jmp short .t
-.no:
-    stc
-    jmp short .out
 .yes:
-    clc
-.out:
+    CLC_OR_STC .no
     pop si
     pop cx
     pop bx
@@ -629,8 +625,7 @@ cpk_tbclick:
     add ax, [es:si+CPKT_TOP]    ; a row
     cmp ax, [es:si+CPKT_N]
     jae .no                     ; past the last: the ground
-    clc
-    jmp .out
+    jmp short .ok
 .bar:
     mov bx, si
     call cpk_tbsb               ; BX = os88ui_ksb
@@ -686,11 +681,8 @@ cpk_tbclick:
     CPWC os88ui_sbmove
 .done:
     mov ax, 0FFFFh
-    clc
-    jmp short .out
-.no:
-    stc
-.out:
+.ok:
+    CLC_OR_STC .no
     pop si
     pop dx
     pop cx
@@ -732,15 +724,13 @@ cpk_tbgo:                       ; to land
 ; is - 2 ES, the image's data view). The caller pushes DS first and pops it
 ; after. Keeps all
 cpk_ds:
-    or bl, bl
-    jnz .n
-    push cs
-    pop ds
-    ret
-.n:
-    cmp bl, 2
-    jne .r
+    cmp bl, 1                   ; 1: DS as it is
+    je .r
+    push cs                     ; (the flags are the cmp's still)
+    jb .p                       ; 0: CS
+    pop ds                      ; 2: ES (vsp1: one exit, -3)
     push es
+.p:
     pop ds
 .r:
     ret
