@@ -2313,7 +2313,7 @@ KNOBS := $(strip $(foreach k,VIDEO HERCSEG RTC DISKCNT DISKAL BOOTDIAG FLOPPY1 \
                              FONT INSTCHUNK NOPICOMEM PM_BASE PM_SB_PORT ANIMOFF DISINK0 \
                              BOOTPROF STKDIAG BOOTMARK BOOTHALT BOOTSTOP NOPS2 MOUIDSLOW MOUDIAG MOUROUND KBDDIAG DOSRMARK FDDSLOW TRACKRUN NOHDCYL HDCYLPROBE SBDRAGOFF SBRATE SBRATE286 SBIDLE \
                              ETHPROF FTPDSLOW FTPDBG \
-                             KERN_SMALL KERN_EMU KERN_MEGA MEGATRAP PICLOSE MEGADIAG MEGAFDMASK FSNOSTAMP THEMEDARK TITLESNAP FONTSLOW SPLSTARS NOSIZESNAP NOFLUSHR NOUNAL NOVIDEXT MEMGRAN LDDIAG DRVDIAG BAND NOPLANE NOCOLFAST NOBLITCUT NOUIBLOCK NOMOUPRIV NOCHAINPRIV NOHEDGE NOLIVESND VPDIAG HFDIAG HFTRACE NOATBLIT1 NOATFAST NOATWALK NOATSBAR NOATROW NOATBLANK NOATPLAIN NOATCX NOATRESPAN NOATFETCH NOATCELL NOATTAIL NOATONE NOATSU NOCURDISK NOFDDPARK MSELOFF NOKDKBD VGADIRTY B3POISON DLJUNK DPTROM COMPRESS NOKZIP,\
+                             KERN_SMALL KERN_EMU KERN_MEGA MEGATRAP PICLOSE MEGADIAG MEGAFDMASK FSNOSTAMP THEMEDARK TITLESNAP FONTSLOW SPLSTARS NOSIZESNAP NOFLUSHR NOUNAL NOVIDEXT MEMGRAN LDDIAG DRVDIAG BAND NOPLANE NOCOLFAST NOBLITCUT NOUIBLOCK NOMOUPRIV NOCHAINPRIV NOHEDGE NOLIVESND VPDIAG HFDIAG HFTRACE NOATBLIT1 NOATFAST NOATWALK NOATSBAR NOATROW NOATBLANK NOATPLAIN NOATCX NOATRESPAN NOATFETCH NOATCELL NOATTAIL NOATONE NOATSU NOCURDISK NOFDDPARK MSELOFF NOKDKBD VGADIRTY B3POISON DLJUNK DPTROM COMPRESS NOKZIP VXNOBANK,\
                              $(if $($(k)),$(k)=$($(k)))))
 # **A KNOB KERNEL IS NOT THE SHIPPED KERNEL, so KERN_BUDGET does not bind it**
 # (kernel.asm guard 1). It is built to answer a question about a machine and
@@ -2356,7 +2356,7 @@ KNOBS := $(strip $(foreach k,VIDEO HERCSEG RTC DISKCNT DISKAL BOOTDIAG FLOPPY1 \
 # shipped kernel.bin's length and image, so the A/B compares one kernel read
 # two ways - and guards 1 and 5 bind it, as they bind what it stands in for.
 # NOKZIP beside a real diagnostic is still -DKERN_KNOB through that knob.
-ifneq ($(filter-out KERN_SMALL=% KERN_EMU=% KERN_MEGA=% NOKZIP=% NOHEDGE=% NOPICOMEM=% NOLIVESND=% VPDIAG=% HFDIAG=% HFTRACE=% NOATBLIT1=% NOATFAST=% NOATWALK=% NOATSBAR=% NOATROW=% NOATBLANK=% NOATPLAIN=% NOATCX=% NOATRESPAN=% NOATFETCH=% NOATCELL=% NOATTAIL=% NOATONE=% NOATSU=%,$(KNOBS)),)
+ifneq ($(filter-out KERN_SMALL=% KERN_EMU=% KERN_MEGA=% NOKZIP=% NOHEDGE=% NOPICOMEM=% NOLIVESND=% VPDIAG=% HFDIAG=% HFTRACE=% NOATBLIT1=% NOATFAST=% NOATWALK=% NOATSBAR=% NOATROW=% NOATBLANK=% NOATPLAIN=% NOATCX=% NOATRESPAN=% NOATFETCH=% NOATCELL=% NOATTAIL=% NOATONE=% NOATSU=% VXNOBANK=%,$(KNOBS)),)
 VIDDEF += -DKERN_KNOB
 BOOT2_XSEC := 1
 endif
@@ -17449,8 +17449,35 @@ MEGATOOLSARGS = SYSTEM:$(BUILD)/syscheck.o88 SYSTEM:$(MEGADIR)/fscheck.drv
 # guard is that a mega disk cannot ship without it.
 # LIGHTPEN.DRV is filtered out: kern_mega has no pen row (SPEC.md 9.17).
 MEGADRIVERS = $(if $(filter $(BUILD)/ether.drv,$(DRIVERS)),,$(error \
-    MEGADRIVERS expects $(BUILD)/ether.drv in DRIVERS - SPEC.md 72.25))$(filter-out \
-    %/coldhma.sys %/xmem.drv %/lightpen.drv,$(DRIVERS))
+    MEGADRIVERS expects $(BUILD)/ether.drv in DRIVERS - SPEC.md 72.25))$(patsubst \
+    $(BUILD)/vesa.drv,$(MEGADIR)/vesa.drv,$(filter-out \
+    %/coldhma.sys %/xmem.drv %/lightpen.drv,$(DRIVERS)))
+
+# kern_mega's VESA.DRV (SPEC.md 120.20): the shipped driver's source assembled
+# with -DPKG_MEGA, which adds the per-chipset bank register - code only
+# protected mode runs, and which the 360KB Setup disk, with no cluster to
+# spare, could not carry in the shipped image. It rides mega.img and its
+# siblings through $(MEGADRIVERS) and nowhere else.
+#> [Knobs] VXNOBANK=1 :: kern_mega's VESA.DRV without the per-chipset bank register (SPEC.md 120.20)
+# VXNOBANK=1 builds kern_mega's VESA.DRV WITHOUT vx_ident: no chip is named,
+# so every card banks by the reflected 4F05h, as it did before the Cirrus's
+# register. It is the switch for a field report that a card misbehaves, and
+# the A/B of the speed-up. The driver's own stamp, HFDEF's shape: flipping it
+# rebuilds the mega arm alone, and it is exempt from -DKERN_KNOB
+VXDEF :=
+ifneq ($(VXNOBANK),)
+VXDEF += -DVXNOBANK
+endif
+VXSTAMP := $(MEGADIR)/.vesadrv-$(if $(VXNOBANK),nobank,bank)
+$(shell mkdir -p $(MEGADIR); \
+        [ -f $(VXSTAMP) ] || { rm -f $(MEGADIR)/.vesadrv-* $(MEGADIR)/vesa.bin \
+                                     $(MEGADIR)/vesa.drv; touch $(VXSTAMP); })
+$(MEGADIR)/vesa.bin: drivers/vesa/vesa.asm drivers/os88drv.inc apps/os88api.inc kernel/vxabi.inc $(VXSTAMP) | $(BUILD)
+	@mkdir -p $(MEGADIR)
+	$(NASM) -f bin -w+error -DPKG_MEGA $(VXDEF) -I drivers/ -I apps/ -I kernel/ -o $@ drivers/vesa/vesa.asm
+	@echo "vesa (PKG_MEGA): $(call FILESIZE,$@) bytes"
+$(MEGADIR)/vesa.drv: $(MEGADIR)/vesa.bin tools/os88drv.py $(PKGZSTAMP)
+	$(OS88DRV) $(MEGADIR)/vesa.bin -o $@
 $(BUILD)/mega.img $(MEGASETUPIMG): KMODDIR := $(MEGADIR)
 # The ordinary images assemble the shared kernel/boot/DOS inputs; the setup
 # twins wait for that build and reuse its outputs.

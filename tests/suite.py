@@ -8405,6 +8405,29 @@ SOAK = [
         needs=("86box",),
         wants=("build/mega.img", "build/megaxtmp3.img",
                "build/megak/apps/xtmp3.map", "build/megak/kernel.map")),
+    Row("megabank", "soak", py("tests/megabank.py"), 55.0,
+        "A CIRRUS'S BANK SWITCH IS ITS OWN REGISTER UNDER kern_mega, AND THE "
+        "PICTURE IS THE BIOS'S (SPEC.md 120.20, plan M6/R17): 86Box's "
+        "386DX-25 with an ISA CL-GD5428 (VBE 1.2) boots the VESA desktop "
+        "twice, 1024x768x16 - with kern_mega's VESA.DRV arm and with the same "
+        "arm built -DVXNOBANK - reads vx_chip/vx_dispi out of the driver's "
+        "data above 1MB (arm 1 and 2, the knob 0 and 0), drags a Disk window "
+        "across a dozen 64KB windows in each and asserts the two pictures "
+        "pixel-identical. RUN RED: --red formula (the shift's `sub` made an "
+        "`add`: the self-check falls back, 'the arm is NOT DIRECT') and --red "
+        "both (and the self-check's compare made nops: 39,000 pixels wrong). "
+        "55s is ~50 measured",
+        needs=("86box", "nasm"),
+        wants=("build/vesa.img", "build/megaapps.img", "build/mega.img",
+               "build/megak/kernel.map", "build/megak/vesa.drv")),
+    Row("megabank8", "soak", py("tests/megabank.py", "--mode", "8"), 40.0,
+        "megabank at 800x600x8 (4KB granularity, wsh 4: the GR0B unit the "
+        "BIOS reports there is not the 16bpp mode's, so vx_bkchk derives the "
+        "shift again at VXV_PM's arming); the same two boots and the same "
+        "pixel compare. 40s is ~39 measured",
+        needs=("86box", "nasm"),
+        wants=("build/vesa8.img", "build/megaapps.img", "build/mega.img",
+               "build/megak/kernel.map", "build/megak/vesa.drv")),
     Row("officetrap-sheet", "soak", py("tests/officetrap.py", "--leg",
                                        "sheet"), 35.0,
         "SHEET IN REAL USE UNDER kern_mega, NO STORE THROUGH CS (KERN-MEGA-PLAN "

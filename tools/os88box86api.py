@@ -241,6 +241,8 @@ def _cards_of(n):
         return ["hercules"]
     if "ega" in n:
         return ["ega"]
+    if "cirrus" in n:                   # an ISA Cirrus GD5428: a VBE 1.2 BIOS
+        return ["cl_gd5428_isa"]        # (SPEC.md 120.20's chip)
     if "vga" in n:
         return ["oti067"]
     return ["cga"]
