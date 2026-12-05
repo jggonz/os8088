@@ -8,6 +8,9 @@
     python3 tools/rrsim.py play F.rrc
     python3 tools/rrsim.py sweep [--seeds 20] [--ticks 6000] [--passive]
     python3 tools/rrsim.py layout         the state block, offset by offset
+    python3 tools/rrsim.py emit DIR       DIR/rrsim.inc for the FLT module
+    python3 tools/rrsim.py ring DUMP [--out F.rrc]   a guest flight's input
+                                          ring (STATE, RRST_REC) replayed
     python3 tools/rrsim.py ops            8088 cost estimate, worst-case tick
     python3 tools/rrsim.py drift          100,000-tick basis drift check
     python3 tools/rrsim.py extremes       16-bit overflow probes
@@ -63,8 +66,10 @@ is turn_k. Pairs (the first named is the one shifted first):
     yaw   +1 (nose right)  rot3(x, z)       yaw   -1  rot3(z, x)
     roll  +1 (right down)  rot3(x, y)       roll  -1  rot3(y, x)
 A player turn rotates, in order: the enemy position (rot3 on the s24), the
-enemy X, Y, Z, each LIVE bolt 0..5 (position: rot3 on the integer words,
-fractions untouched; then velocity), then backdrops 0..3.
+enemy X, Y, Z, each LIVE bolt 0..3 (position: rot3 on the integer words,
+fractions untouched; then velocity). The backdrop directions are NOT turned
+by the tick (RR_SIMVER 2): they stay in the block as new_state wrote them,
+and the renderer will own them.
 
 The tick, in order (tick() is the authority, and its comments number these):
   0  result != 0: tick += 1, nothing else (a finished fight is frozen)
@@ -77,8 +82,7 @@ The tick, in order (tick() is the authority, and its comments number these):
      -1 (Z, X)): rot3 per component, x then y then z
   7  enemy speed toward ewant by accel
   8  motion: e[c] = mul14(espeed, Z[c]); P[c] += e[c]; P.z -= pspeed (s24
-     adds of a sign-extended 8.8); each live bolt pos += vel, pos.z -=
-     pspeed, life -= 1 (a bolt at life 0 is dead)
+     adds of a sign-extended 8.8)
   9  range = rlen(P ints); bump below (bump_p + bump_e) * 2 hu: P[c] +=
      (P int[c] SAR 2) << 8, or P.z int += 64 if every |int| < 8; first
      tick of an episode (bump_cool 0): EV_BUMP, both shields -4 (not below
@@ -86,10 +90,13 @@ The tick, in order (tick() is the authority, and its comments number these):
      182; else range > 24000 counts it up, else it is 0. far_timer >= 182
      ends the contact (enemy escaped if in FLEE, else contact lost)
   10 player fire: mount 0 on input bit 8, then mount 1 on bit 9
-  11 bolt hits, bolts 0..5 (bolt_hit)
+  11 bolts 0..3, ONE loop (RR_SIMVER 2): a live bolt moves (pos += vel,
+     pos.z -= pspeed, life -= 1; at life 0 it is dead and tests nothing),
+     then tests its hit (bolt_hit). A bolt fired at step 5 or 10 moves in
+     the tick it was fired
   12 cooldowns, hit_age (to 255), bump_cool; phase 0: delays -= 3 (to 0),
      shields + rech when the delay is 0 and (cyc & 3) == 0, energy + rech
-  13 phase 1 with (cyc & 15) < 8: re-orthonormalisation stage cyc & 15
+  13 phase 1 with (cyc & 15) < 4: re-orthonormalisation stage cyc & 15
   14 enemy hull 0 -> won, else player hull 0 -> lost; alarm; events;
      tick += 1; ph, cyc advance
 
@@ -111,7 +118,8 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 1
+RR_SIMVER = 2           # 2: four bolts, backdrops not turned, one bolt loop
+MAX_BOLTS = 4
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -335,7 +343,7 @@ STATE = [('tick', 'u16'), ('seed', 'u16'), ('result', 'u8'),
          ('edelay', 'u8'), ('ai', 'u8'), ('ai_timer', 'u8'),
          ('tpitch', 's8'), ('tyaw', 's8'), ('side', 's8'),
          ('hit_age', 'u8'), ('espare2', 'u8'),
-         ('bolt', BOLT, 6),
+         ('bolt', BOLT, MAX_BOLTS),
          ('bd', 's16', 12),     # four backdrop directions, x y z each
          ('pstat', STAT, 1), ('estat', STAT, 1),
          ('prof', PROFILE, 1)]
@@ -691,10 +699,6 @@ def player_turn(st, a, d, k):
         if b.life:
             rot_bolt(b.pos, i, j, k)
             rot_vec16(b.vel, i, j, k)
-    for n in range(4):
-        v = st.bd[n * 3:n * 3 + 3]
-        rot_vec16(v, i, j, k)
-        st.bd[n * 3:n * 3 + 3] = v
 
 
 def damage(st, who, dmg):
@@ -954,8 +958,9 @@ def bolt_hit(st, b, tx, ty, tz, dvx, dvy, dvz, hr):
 
 
 def reortho(st, stage):
-    """Stage cyc & 15, 0..7, on phase-1 ticks: one stage every 3 ticks,
-    the whole set every 48 ticks."""
+    """Stage cyc & 15, 0..3, on phase-1 ticks: one stage every 3 ticks,
+    the whole set every 48 ticks. (Stages 4..7 normalised the backdrop
+    directions until RR_SIMVER 2, when the tick stopped turning them.)"""
     def norm(v):
         n2 = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) >> 14
         f = (49152 - n2) >> 1
@@ -977,9 +982,6 @@ def reortho(st, stage):
                 s16((X[2] * Y[0] - X[0] * Y[2]) >> 14),
                 s16((X[0] * Y[1] - X[1] * Y[0]) >> 14)]
         C(mul=6, mem=9, alu=12, shi=3, shb=12)
-    elif 4 <= stage <= 7:
-        n = stage - 4
-        st.bd[n * 3:n * 3 + 3] = norm(st.bd[n * 3:n * 3 + 3])
 
 
 def tick(st, inp):
@@ -1041,15 +1043,6 @@ def tick(st, inp):
         st.P[c] = s24(st.P[c] + edisp[c], 'P')
     st.P[2] = s24(st.P[2] - st.pspeed, 'P')
     C(mul=3, mem=14, alu=10)
-    for b in st.bolt:
-        C(mem=1, alu=2)
-        if not b.life:
-            continue
-        for c in range(3):
-            b.pos[c] = s24(b.pos[c] + b.vel[c], 'bolt')
-        b.pos[2] = s24(b.pos[2] - st.pspeed, 'bolt')
-        b.life -= 1
-        C(mem=14, alu=12)
 
     # 9 range and the envelope
     pxi, pyi, pzi = st.P[0] >> 8, st.P[1] >> 8, st.P[2] >> 8
@@ -1107,9 +1100,16 @@ def tick(st, inp):
                 st.penergy -= w.energy
                 ev |= EV_P_BOLT
 
-    # 11 bolt hits
+    # 11 bolts: move, then hit (one loop)
     for b in st.bolt:
         C(mem=2, alu=3)
+        if not b.life:
+            continue
+        for c in range(3):
+            b.pos[c] = s24(b.pos[c] + b.vel[c], 'bolt')
+        b.pos[2] = s24(b.pos[2] - st.pspeed, 'bolt')
+        b.life -= 1
+        C(mem=14, alu=12)
         if not b.life:
             continue
         if b.flags & 1:      # enemy bolt -> the player, at the origin
@@ -1151,7 +1151,7 @@ def tick(st, inp):
 
     # 13 re-orthonormalisation: phase 1 of cycles with (cyc & 15) < 8
     C(alu=4, mem=1)
-    if ph == 1 and (st.cyc & 15) < 8:
+    if ph == 1 and (st.cyc & 15) < 4:
         reortho(st, st.cyc & 15)
 
     # 14 results
@@ -1632,7 +1632,7 @@ def extremes(quiet=False):
 
 
 def ops_report(quiet=False):
-    """Worst case: all three axes turning, six bolts live, the enemy
+    """Worst case: all three axes turning, four bolts live, the enemy
     turning on both axes and deciding, a beam fired. Prints per-tick
     cycles by phase and the worst."""
     global OPS
@@ -1640,7 +1640,7 @@ def ops_report(quiet=False):
     st = new_state('fighter', 'gunship', 5)
     st.flags = 0
     st.P = [400 << 8, 300 << 8, 3000 << 8]
-    # six live bolts that never expire during the run, far from anything
+    # four live bolts that never expire during the run, far from anything
     for n, b in enumerate(st.bolt):
         b.pos = [(n * 500 - 1200) << 8, 900 << 8, (1500 + n * 100) << 8]
         b.vel = [300, -200, 9000]
@@ -1664,7 +1664,7 @@ def ops_report(quiet=False):
         per.setdefault(ph, []).append((cyc, OPS.snap()))
         worst = max(worst, cyc)
     lines = ['worst case: one player axis turning every tick (all three held),'
-             ' the enemy turning and deciding, 6 live bolts, both weapons held']
+             ' the enemy turning and deciding, 4 live bolts, both weapons held']
     for ph in sorted(per):
         cs = [c for c, _ in per[ph]]
         mx = max(per[ph])
@@ -1674,7 +1674,7 @@ def ops_report(quiet=False):
     lines.append('worst tick %d cycles against a 10,000 budget' % worst)
     # the components, for the report
     for label, inp2, nb in (('no input, no bolts', 0, 0),
-                            ('no input, 6 bolts', 0, 6),
+                            ('no input, 4 bolts', 0, 4),
                             ('turning, no bolts', inp & 0x3F, 0)):
         st2 = new_state('fighter', 'gunship', 5)
         st2.P = [400 << 8, 300 << 8, 3000 << 8]
@@ -1780,6 +1780,107 @@ def selfcheck():
     return ok
 
 
+def emit(outdir):
+    """The FLT module's view of this file, as NASM (apps/regulus/rrflt.asm
+    includes it): every offset of the state block, the constants, ATAB and
+    the presets packed exactly as pack() lays them. Generated at build time
+    into build/rrgen/ and never committed, so the layout is written once."""
+    L = ['; GENERATED by tools/rrsim.py emit - do not edit, do not commit',
+         'FSIM_VER equ %d' % RR_SIMVER,
+         'FSIM_SIZE equ %d' % STATE_SIZE,
+         'FSIM_NBOLT equ %d' % MAX_BOLTS]
+
+    def offsets(prefix, spec):
+        off = 0
+        for name, kind, *n in spec:
+            cnt = n[0] if n else 1
+            L.append('%s%s equ %d' % (prefix, name, off))
+            off += (_size(kind) if isinstance(kind, list) else SIZES[kind]) * cnt
+        L.append('%sSIZE equ %d' % (prefix, off))
+    offsets('FS_', STATE)
+    offsets('FSS_', STAT)
+    offsets('FSW_', WEAPON)
+    offsets('FSP_', PROFILE)
+    offsets('FSB_', BOLT)
+    for k, v in sorted(globals().items()):
+        if (k.startswith(('IN_', 'EV_', 'AI_', 'WK_', 'RES_'))
+                and isinstance(v, int)):
+            L.append('F%s equ 0x%04X' % (k, v))
+    for k in ('BOLT_FUSE', 'BUMP_DMG', 'BUMP_COOL', 'ALARM_SHIFT', 'FENCE',
+              'R_BREAK', 'BREAK_TICKS', 'CHECK_EVERY'):
+        L.append('F%s equ %d' % (k, globals()[k]))
+
+    def blob(label, spec, fill):
+        rec = Rec(spec)
+        fill(rec)
+        buf = bytearray()
+        _pack_into(buf, rec, spec)
+        L.append('%s: db %s' % (label, ', '.join(str(b) for b in buf)))
+    L.append('fs_atab: db %s' % ', '.join(str(v) for v in ATAB))
+    assert len(ATAB) == 252 and max(ATAB) < 256
+    for i, nm in enumerate(SHIP_NAMES):
+        blob('fs_pship%d' % i, STAT, lambda r: set_stat(r, SHIPS[nm]))
+    for i, nm in enumerate(SHIP_NAMES):
+        blob('fs_eship%d' % i, STAT, lambda r: set_stat(r, ENEMY_SHIPS[nm]))
+    for i, pr in enumerate(PROFILES):
+        blob('fs_prof%d' % i, PROFILE, lambda r: set_prof(r, pr))
+    bd = []
+    for v in BACKDROPS:
+        bd += unit14(v)
+    L.append('fs_bd: dw %s' % ', '.join(str(v) for v in bd))
+    L.append('FS_NSHIP equ %d' % len(SHIP_NAMES))
+    os.makedirs(outdir, exist_ok=True)
+    path = os.path.join(outdir, 'rrsim.inc')
+    with open(path + '.tmp', 'w') as f:
+        f.write('\n'.join(L) + '\n')
+    os.replace(path + '.tmp', path)
+
+
+def _abi():
+    """apps/regulus/rrabi.inc's `NAME equ value` lines (STATE's map)."""
+    import re
+    out = {}
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..',
+                        'apps', 'regulus', 'rrabi.inc')
+    for line in open(path, encoding='utf-8'):
+        m = re.match(r'^(\w+)\s+equ\s+([^;]+?)\s*(;.*)?$', line)
+        if m:
+            try:
+                out[m.group(1)] = int(eval(m.group(2), {'__builtins__': {}}, out))
+            except Exception:                               # noqa: BLE001
+                pass
+    return out
+
+
+def from_ring(seg):
+    """FLT's input ring (REGULUS-SPEC 12, RRST_REC) out of a dump of the
+    STATE segment -> (player, enemy, seed, inputs, full). The fight it
+    recorded is new_state(SHIP_NAMES[player], SHIP_NAMES[enemy], seed) and
+    those inputs, one a tick."""
+    K = _abi()
+    r = K['RRST_REC']
+    n, flags, pl, en, seed, ticks = struct.unpack_from('<HBBBxHH', seg, r)
+    ins = []
+    p = r + K['RRSR_DATA']
+    for _ in range(n):
+        hold, inp = struct.unpack_from('<BH', seg, p)
+        ins += [inp] * hold
+        p += 3
+    assert len(ins) == ticks, (len(ins), ticks)
+    return pl, en, seed, ins, bool(flags & K['RRSRF_FULL'])
+
+
+def ring_to_rrc(seg, out=None):
+    """A guest flight's ring -> an .RRC recording and the final state."""
+    pl, en, seed, ins, full = from_ring(seg)
+    st0 = new_state(SHIP_NAMES[pl], SHIP_NAMES[en], seed)
+    data, fin = record(st0, ins, pl << 8 | en)
+    if out:
+        with open(out, 'wb') as f:
+            f.write(data)
+    return data, fin, (pl, en, seed, len(ins), full)
+
+
 def layout():
     for off, name, kind in _walk(STATE):
         print('%4d  %-24s %s' % (off, name, kind))
@@ -1836,6 +1937,11 @@ def main():
     sw.add_argument('--ticks', type=int, default=6000)
     sw.add_argument('--passive', action='store_true')
     sub.add_parser('layout')
+    rg = sub.add_parser('ring')
+    rg.add_argument('dump', help='the STATE segment, read off the guest')
+    rg.add_argument('--out')
+    e = sub.add_parser('emit')
+    e.add_argument('dir')
     sub.add_parser('ops')
     d = sub.add_parser('drift')
     d.add_argument('--ticks', type=int, default=100000)
@@ -1859,6 +1965,18 @@ def main():
         sys.exit(0 if good else 1)
     elif a.cmd == 'sweep':
         sweep(a.seeds, a.ticks, 0 if a.passive else 1)
+    elif a.cmd == 'ring':
+        with open(a.dump, 'rb') as fh:
+            seg = fh.read()
+        data, fin, (pl, en, seed, n, full) = ring_to_rrc(seg, a.out)
+        print('%s v %s, seed %d: %d ticks%s; replayed: %s, CRC %04X; the '
+              'guest block %s' % (SHIP_NAMES[pl], SHIP_NAMES[en], seed, n,
+                                   ' (the ring FILLED)' if full else '',
+                                   RES_NAMES[fin.result], checksum(fin),
+                                   'AGREES' if pack(fin) == seg[:STATE_SIZE]
+                                   else 'DIFFERS'))
+    elif a.cmd == 'emit':
+        emit(a.dir)
     elif a.cmd == 'layout':
         layout()
     elif a.cmd == 'ops':

@@ -315,6 +315,8 @@ RRDF_BRACKET    equ 1           ; inside the fullscreen bracket
 RRDF_DBG        equ 2           ; slot X1 is occupied: the taps are live
 RRDF_REC        equ 4           ; slot X2 is occupied
 RRDF_PM         equ 8           ; the bracket runs in protected mode
+RRDF_HOST       equ 16          ; the HOST drives the simulation: the loop
+                                ; runs no tick off the clock, RRMB_STEP does
 
 ; The mailbox. The HOST writes the arguments, then a non-zero RRMB_CMD. The
 ; guest runs it at the frame's end, writes the results, zeroes RRMB_CMD and
@@ -332,8 +334,59 @@ RRMB_QUIT       equ 2           ; leave the bracket
 RRMB_LOAD       equ 3           ; ARG0 = a module id -> RES0 = 0 or an RRE_*
 RRMB_UNLOAD     equ 4           ; ARG0 = a slot
 RRMB_MODE       equ 5           ; ARG0 = a mode row -> RES0 = 0 or an RRE_*
+RRMB_HOST       equ 6           ; ARG0 = 1: RRDF_HOST on (the clock ticks
+                                ; nothing), 0: off
+RRMB_STEP       equ 7           ; ARG0 = an input word, ARG1 = n: n ticks with
+                                ; that input, now -> RES1 = ticks (low)
 RRMB_DBG0       equ 16          ; the first command that is DBG's
 RRMB_NONE       equ 0xFFFF      ; RES0: nobody answers that command
+
+; --- the input word: TICK's AX (REGULUS-SPEC 12.1; tools/rrsim.py IN_*) -----
+; The spine samples the held keys once a tick into these bits. Bits 11-15
+; are reserved and the simulation ignores them.
+RRIN_PITCH_UP   equ 0x0001      ; Down arrow (nose up, the stick pulled back)
+RRIN_PITCH_DN   equ 0x0002      ; Up arrow
+RRIN_YAW_L      equ 0x0004      ; Left arrow
+RRIN_YAW_R      equ 0x0008      ; Right arrow
+RRIN_ROLL_L     equ 0x0010      ; Q
+RRIN_ROLL_R     equ 0x0020      ; E
+RRIN_THR_UP     equ 0x0040      ; A
+RRIN_THR_DN     equ 0x0080      ; Z
+RRIN_FIRE1      equ 0x0100      ; Space: mount 0
+RRIN_FIRE2      equ 0x0200      ; Ctrl or X: mount 1
+RRIN_NEXT       equ 0x0400      ; Tab: next target
+
+; --- STATE: the simulation's block and its neighbours (REGULUS-SPEC 12) ------
+; FLT owns every byte; a host reads them at these offsets (the segment is
+; RRDB_SEGS + 0). The block itself is tools/rrsim.py's layout, which `rrsim.py
+; emit` writes for the assembler: it is never written out twice.
+RRST_SIM        equ 0           ; rrsim's state block, FSIM_SIZE bytes
+RRST_SIMMAX     equ 512         ; ...room reserved for it
+RRST_SCEN       equ 512         ; the scenario INIT sets up (RRSN_*)
+RRSN_PLAYER     equ 0           ;   db the player's ship: 0 fighter, 1 gunship,
+RRSN_ENEMY      equ 1           ;   db   2 raider (rrsim SHIP_NAMES); the enemy's
+RRSN_SEED       equ 2           ;   dw the seed
+RRSN_FLAGS      equ 4           ;   db RRSNF_SET: use it. Clear (a zeroed
+RRSNF_SET       equ 1           ;      STATE): fighter v fighter, seed 1
+RRST_CKTICK     equ 520         ; dw the sim's tick at the last checkpoint
+RRST_CKCRC      equ 522         ; dw rrsim's CRC-16 of the block at that tick
+RRST_CKN        equ 524         ; dw checkpoints since INIT (every 256 ticks)
+RRST_FIGHTS     equ 526         ; dw fights begun since INIT
+RRST_RESTART    equ 528         ; db ticks until a finished fight restarts
+RRST_REC        equ 544         ; the input ring, RRSR_*: a fight's inputs
+RRSR_N          equ 0           ;   dw records used
+RRSR_FLAGS      equ 2           ;   db RRSRF_FULL: the ring ran out
+RRSR_PLAYER     equ 3           ;   db the fight's scenario: ships and the seed
+RRSR_ENEMY      equ 4           ;   db   new_state was given
+RRSR_SEED       equ 6           ;   dw
+RRSR_TICKS      equ 8           ;   dw ticks recorded
+RRSR_DATA       equ 16          ;   RRSR_MAX x (db hold 1..255, dw input word)
+RRSR_MAX        equ 1024
+RRSRF_FULL      equ 1
+RRST_PRIV       equ 0x1C00      ; FLT's private scratch, to the segment's end
+%if RRST_REC + RRSR_DATA + RRSR_MAX * 3 > RRST_PRIV || RRST_PRIV >= RR_STATE_KB * 1024
+ %error "rrabi: STATE's map overlaps itself"
+%endif
 
 ; --- the loop's clock --------------------------------------------------------
 RR_RATE_DIV     equ 32768       ; FSXF_RATE's divisor: 36.41 Hz, 2 x the tick

@@ -268,7 +268,7 @@ rr_main:
     je .real                    ; in kern_mega's protected mode
     or al, RRDF_PM
 .real:
-    and byte [rr_dbg + RRDB_FLAGS], ~(RRDF_BRACKET | RRDF_PM) & 0xFF
+    and byte [rr_dbg + RRDB_FLAGS], ~(RRDF_BRACKET | RRDF_PM | RRDF_HOST) & 0xFF
     or [rr_dbg + RRDB_FLAGS], al
     call rr_bindall             ; every loaded module's cells, as they are now
     mov byte [rr_hookon], 1
@@ -293,13 +293,10 @@ rr_main:
     mov [rr_n], al
 .tick:                          ; ---- one SIM TICK
     call rr_input               ; (the recording's next input goes here)
-    RR_TAP RRT_TICK_IN
-    add word [rr_dbg + RRDB_TICKS], 1
-    adc word [rr_dbg + RRDB_TICKS + 2], 0
-    mov si, [rr_ltick]
-    xor al, al
-    call rr_run
-    RR_TAP RRT_TICK_OUT
+    test byte [rr_dbg + RRDB_FLAGS], RRDF_HOST
+    jnz .hosted                 ; the host steps the simulation (RRMB_STEP)
+    call rr_tick1
+.hosted:
     dec byte [rr_n]
     jnz .tick
     mov si, [rr_lframe]         ; ---- one FRAME: the mode's stages, a tap
@@ -326,6 +323,17 @@ rr_main:
     call os88real_swap          ; LAST: every word back before we return
     call rr_dbgsync
     ret                         ; ...and the kernel restores the desktop
+
+; rr_tick1 - one SIM TICK: the mode's TICK stages with rr_inp, between taps
+rr_tick1:
+    RR_TAP RRT_TICK_IN
+    add word [rr_dbg + RRDB_TICKS], 1
+    adc word [rr_dbg + RRDB_TICKS + 2], 0
+    mov si, [rr_ltick]
+    xor al, al
+    call rr_run
+    RR_TAP RRT_TICK_OUT
+    ret
 
 ; rr_run - SI -> a list of (db slot, db verb) pairs ended by 0FFh, AL = the
 ; first tap to raise after each (0 = none). Each verb is entered with AX = the
@@ -375,10 +383,35 @@ rr_tap:
 .x:
     ret
 
-; rr_input - sample the keys. WAVE 0: the BIOS ring, for the spine's own two
-; keys; the input WORD stays 0 until the sampler proper (OSAPI_KEY_MAP, with
-; the recorder's tap) lands with the simulation.
+; rr_input - sample the keys: the HELD keys into the input word (one
+; OSAPI_KEY_MAP and a table, rr_keys: rrabi.inc RRIN_*), then the BIOS ring
+; for the spine's own two keys
 rr_input:
+    push ds
+    pop es
+    mov di, rr_kmap
+    call OSAPI_KEY_MAP          ; (kern_small refuses it, and never gets here)
+    xor dx, dx
+    mov si, rr_keys
+.k:
+    lodsb                       ; AL = a make scancode, 0 ends the table
+    or al, al
+    jz .kd
+    mov cl, al
+    and cl, 7
+    mov ch, 1
+    shl ch, cl
+    mov cl, 3
+    shr al, cl
+    cbw
+    xchg ax, bx
+    lodsw                       ; AX = its bit in the input word
+    test [rr_kmap + bx], ch
+    jz .k
+    or dx, ax
+    jmp short .k
+.kd:
+    mov [rr_inp], dx
     mov ah, 1
     int 16h
     jz .x
@@ -478,8 +511,32 @@ rr_mailbox:
     jmp short .ok
 .md:
     cmp ah, RRMB_MODE
-    jne .none
+    jne .host
     call rr_setmode
+    jmp short .err
+.host:
+    cmp ah, RRMB_HOST           ; the host takes the simulation's clock...
+    jne .step
+    and byte [rr_dbg + RRDB_FLAGS], ~RRDF_HOST & 0xFF
+    or bx, bx
+    jz .ok
+    or byte [rr_dbg + RRDB_FLAGS], RRDF_HOST
+    jmp short .ok
+.step:
+    cmp ah, RRMB_STEP           ; ...and steps it: ARG1 ticks of input ARG0
+    jne .none
+    mov [rr_inp], bx
+    mov cx, [rr_dbg + RRMB_ARG1]
+    jcxz .sx
+.sl:
+    push cx
+    call rr_tick1
+    pop cx
+    loop .sl
+.sx:
+    mov ax, [rr_dbg + RRDB_TICKS]
+    mov [rr_dbg + RRMB_RES1], ax
+    jmp short .ok
 .err:
     mov ah, 0                   ; AL = the RRE_* on CF=1
     jc .done
@@ -1013,6 +1070,35 @@ rr_mdir:
     db RRM_VID, RRS_V,  RR_ROW_MOD + 0
     db RRM_R3D, RRS_W2, RR_ROW_MOD + 1
     db RRM_TX1, RRS_X1, RR_ROW_MOD + 2
+    db RRM_FLT, RRS_W1, RR_ROW_MOD + 3
+    db 0
+
+; THE HELD KEYS: db a make scancode, dw its bit in the input word (RRIN_*)
+rr_keys:
+    db 0x50
+    dw RRIN_PITCH_UP            ; Down arrow: the stick pulled back
+    db 0x48
+    dw RRIN_PITCH_DN            ; Up arrow
+    db 0x4B
+    dw RRIN_YAW_L
+    db 0x4D
+    dw RRIN_YAW_R
+    db 0x10
+    dw RRIN_ROLL_L              ; Q
+    db 0x12
+    dw RRIN_ROLL_R              ; E
+    db 0x1E
+    dw RRIN_THR_UP              ; A
+    db 0x2C
+    dw RRIN_THR_DN              ; Z
+    db 0x39
+    dw RRIN_FIRE1               ; Space
+    db 0x1D
+    dw RRIN_FIRE2               ; Ctrl
+    db 0x2D
+    dw RRIN_FIRE2               ; X
+    db 0x0F
+    dw RRIN_NEXT                ; Tab
     db 0
 
 ; THE MODE TABLE: a row is RR_NSLOT occupants (0 = leave the slot as it is),
@@ -1020,8 +1106,8 @@ rr_mdir:
 ; 0FFh. A stage whose slot is empty costs a compare.
 RR_NMODE    equ 1
 rr_modetab: dw rr_mode0
-rr_mode0:                       ; Wave 0: the renderer (its demo), presented
-    db RRM_VID, 0, RRM_R3D, 0, 0, 0, 0
+rr_mode0:                       ; flight: the simulation, the renderer, VID
+    db RRM_VID, RRM_FLT, RRM_R3D, 0, 0, 0, 0
     db RRS_W1, RRV_W1_TICK
     db 0FFh
     db RRS_W1, RRV_W1_FRAME
@@ -1049,7 +1135,7 @@ rr_rlist_bank:
 ; THE PART TABLE (SPEC.md 20.12). The carve is the slots and the shared
 ; segments - all scratch, so launch reads no part at all and a refusal costs
 ; no disk - and every module is a lazy row the spine reads for itself.
-    OS88_PARTS_BEGIN RR_ROW_MOD + 3
+    OS88_PARTS_BEGIN RR_ROW_MOD + 4
       OS88_PART OP_SEG, OP_ZERO, RRS_V_KB           ; 0  slot V
       OS88_PART OP_SEG, OP_ZERO, RRS_W1_KB          ; 1  slot W1
       OS88_PART OP_SEG, OP_ZERO, RRS_W2_KB          ; 2  slot W2
@@ -1065,6 +1151,7 @@ rr_rlist_bank:
       OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 12 build/rrvid.bin
       OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 13 build/rr3d.bin
       OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 14 build/rrstub.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 15 build/rrflt.bin
     OS88_PARTS_END
 
 ; --- bss: the parts standard's words first, ours after them ------------------
@@ -1109,6 +1196,7 @@ RRVAR rr_seed, 2
 RRVAR rr_req, RR_NREQ * 2
 RRVAR rr_fsi, FSI_SIZE
 RRVAR rr_fname, 13
+RRVAR rr_kmap, KEYMAP_BYTES     ; OSAPI_KEY_MAP's answer, a tick at a time
     OS88_BSS RR_BSSN
     OS88_IMAGE_END
 %if (OS88_IMAGE_SIZE + OS88_BSS_SIZE) > RR_SPINE_MAX

@@ -13,8 +13,8 @@ says only what is pinned. Cited as `REGULUS-SPEC N`. SPEC.md has no section
 for the game yet.
 
 What is NOT pinned yet, and is reserved for the agents that own it: the
-interiors of STATE, TABLES and MODELS (SCENE is section 11), the input word's bits, the
-recording format, the ship stat block and Regulus-16's values.
+interiors of TABLES and MODELS (SCENE is section 11, STATE and the input word
+section 12), the recording format's file side, and Regulus-16's values.
 
 ---
 
@@ -278,9 +278,9 @@ A **mode** is a row of the spine's mode table: an occupant per slot (0 =
 leave the slot as it is), a list of TICK stages and a list of FRAME stages,
 each stage a (slot, verb) pair. Wave 0 has one row: VID in V, R3D in W2; stages `W1.TICK` / `W1.FRAME`, `W2.DRAW`, `V.PRESENT`, `V.HUD`.
 
-Wave 0's input is the BIOS key ring, for the spine's two keys: **Esc**
-leaves, **M** loads or unloads slot X1's stub. The input word passed to
-`TICK` is 0 until the sampler lands with the simulation.
+The BIOS key ring carries the spine's two keys: **Esc** leaves, **M** loads
+or unloads slot X1's stub. The HELD keys are sampled once a tick with
+`OSAPI_KEY_MAP` into the input word `TICK` receives (section 12.1).
 
 ### 6.3 kern_mega (the K4 decision)
 
@@ -431,8 +431,12 @@ and increments `RRMB_SEQ`; the host waits for `RRMB_SEQ` to change, on the
 guest's tick counter. It answers inside the bracket only. Commands below
 `RRMB_DBG0` (16) are the spine's: `RRMB_PING` 1 (RES0 = ARG0 + 1, RES1 =
 ticks), `RRMB_QUIT` 2, `RRMB_LOAD` 3 (ARG0 = a module id; RES0 = 0 or an
-`RRE_*`), `RRMB_UNLOAD` 4 (ARG0 = a slot), `RRMB_MODE` 5. The rest are DBG's
-to answer at its own tap; with X1 empty they answer `RRMB_NONE` (FFFFh).
+`RRE_*`), `RRMB_UNLOAD` 4 (ARG0 = a slot), `RRMB_MODE` 5, `RRMB_HOST` 6 (ARG0
+= 1: the host drives the simulation - `RRDF_HOST` is set and the loop runs no
+tick off the clock; 0: the clock again) and `RRMB_STEP` 7 (ARG0 = an input
+word, ARG1 = n: n ticks with that input, now; RES1 = ticks). The rest are
+DBG's to answer at its own tap; with X1 empty they answer `RRMB_NONE`
+(FFFFh).
 
 `tools/rrprobe.py` is the host side: `Probe(m).block()`, `.text()`,
 `.wait_ticks(n)`, `.command("ping", 41)`, and the same from a shell.
@@ -508,4 +512,61 @@ In R3D's own image, generated at build time into `build/rrgen/` by
 committed; TABLES and MODELS stay unassigned. R3D is their only reader, and
 DS-relative tables keep every hot read free of an override. INIT converts the
 model blobs in place into ready indices, once a load.
+
+## 12. The simulation (FLT) and STATE
+
+### 12.1 The input word
+
+`TICK`'s AX. The spine fills it once a tick from `OSAPI_KEY_MAP` through its
+table `rr_keys`; `tools/rrsim.py`'s `IN_*` are the same bits.
+
+| bit | `RRIN_*` | key |
+|---|---|---|
+| 0, 1 | `PITCH_UP`, `PITCH_DN` | Down arrow (the stick pulled back: nose up), Up arrow |
+| 2, 3 | `YAW_L`, `YAW_R` | Left, Right arrows |
+| 4, 5 | `ROLL_L`, `ROLL_R` | Q, E |
+| 6, 7 | `THR_UP`, `THR_DN` | A, Z |
+| 8, 9 | `FIRE1`, `FIRE2` | Space; Ctrl or X |
+| 10 | `NEXT` | Tab (no effect with one enemy) |
+
+Bits 11-15 are reserved; the simulation masks them off.
+
+### 12.2 The tick is `tools/rrsim.py`
+
+FLT's `TICK` is `rrsim.tick()` step for step, and leaves STATE's simulation
+block identical to `rrsim.pack()` after every tick: the CRC-16 checkpoints
+of a recording agree. The block's layout, the constants, the range table
+and the ship and AI presets are written once, in rrsim.py: `rrsim.py emit`
+generates `build/rrgen/rrsim.inc` for the assembler (never committed).
+`RR_SIMVER` 2: four bolts, the backdrop directions not turned by the tick,
+and one loop that moves each bolt and then tests its hit.
+
+### 12.3 STATE's map (`RRST_*`)
+
+| offset | what |
+|---|---|
+| 0 `RRST_SIM` | rrsim's state block (264 bytes at `RR_SIMVER` 2; room for 512) |
+| 512 `RRST_SCEN` | the scenario INIT sets up: db player ship, db enemy ship (0 fighter, 1 gunship, 2 raider), dw seed, db `RRSNF_SET`. Clear (a zeroed STATE): fighter v fighter, seed 1 |
+| 520 `RRST_CKTICK`, 522 `RRST_CKCRC`, 524 `RRST_CKN` | the checkpoint: every 256 ticks the sim's tick and rrsim's `checksum()` of the block, and a count |
+| 526 `RRST_FIGHTS` | fights begun since INIT |
+| 528 `RRST_RESTART` | ticks until a finished fight restarts (109, ~3 s): the same ships, the generator's next seed |
+| 544 `RRST_REC` | the input ring: dw records, db `RRSRF_FULL`, db player, db enemy, dw the seed `new_state` was given, dw ticks, then up to 1,024 records of (db hold 1..255, dw input word) from the fight's first tick. `rrsim.py ring DUMP` replays it |
+| 7168 `RRST_PRIV` | FLT's scratch, to the segment's end |
+
+A host that wants exact ticks sends `RRMB_HOST` 1, pokes `RRST_SCEN`,
+reloads FLT (`RRMB_LOAD` `RRM_FLT`: INIT sets the scenario up) and steps
+with `RRMB_STEP`, reading the block between steps.
+
+### 12.4 What FRAME publishes
+
+Every frame: `RRSF_EXT` set, `RRSC_SEQ` bumped, the light, no backdrop, no
+dust. Object 0 is the enemy (none once it is destroyed or has jumped out):
+its model, a level of detail by range (near below 2,500 hu, mid below
+8,000), its centre `(x, -y, z)` and basis `(X.x, -X.y, X.z)`, `-(Y.x, -Y.y,
+Y.z)`, `(Z.x, -Z.y, Z.z)` - the simulation's frame is y UP and view space and
+a compiled model's frame are y DOWN - and the range. The lines: the
+crosshair (two, at the view's centre, ink hull 7), then each live bolt
+inside the view as a line from its head to where it was two ticks before
+(glow for the player's, red for the enemy's), projected with VID's focal
+lengths. R3D does not draw lines yet (11.3).
 
