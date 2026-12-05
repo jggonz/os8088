@@ -243,6 +243,14 @@ def _cards_of(n):
         return ["ega"]
     if "cirrus" in n:                   # an ISA Cirrus GD5428: a VBE 1.2 BIOS
         return ["cl_gd5428_isa"]        # (SPEC.md 120.20's chip)
+    if "tgui" in n:                     # a Trident TGUI 9440AGi (VLB), VBE 1.2
+        return ["tgui9440_vlb"]
+    if "tvga9000" in n:                 # a Trident TVGA 9000B, VBE 1.2, 512KB
+        return ["tvga9000b"]
+    if "trident" in n:                  # a Trident TVGA 8900 (the 8900DR BIOS)
+        return ["tvga8900"]
+    if "_s3" in n:                      # an S3 86C928 ISA (ELSA Winner 2000),
+        return ["s3_86c928_isa"]        # VBE 1.2, 4MB
     if "vga" in n:
         return ["oti067"]
     return ["cga"]
