@@ -7636,10 +7636,15 @@ SOAK = [
         "through the int 10h hook, 64KB and 32KB granularity, 8 and 16bpp, a "
         "stride that puts a window edge mid-row): random plane-major blocks "
         "at aligned and unaligned x, rows above and below the display, "
-        "pixel-exact and nothing outside the block moved. Broken on "
+        "pixel-exact and nothing outside the block moved. And the WALLPAPER'S "
+        "shape (120.3.4, fix-mega F2): 800x600x16, one-row VX_BLITDs down "
+        "every row in the ground's piece order, the window never reset, on a "
+        "BIOS whose 4F05h hands BP back changed as Bochs's does (916Dh) - "
+        "every byte asserted. Broken on "
         "purpose: the readable bit taken out of vx_offer's mask offers the "
         "05h block, the 15bpp conversion skipped, two planes swapped in vxp_blitp's composition or its left "
-        "mask ignored, and the row FAILS",
+        "mask ignored, vx_int10's stack-hop path without `push bp` (rows "
+        "41/92/123/138 draw the window: measured), and the row FAILS",
         needs=("unicorn", "nasm")),
     Row("vesablitp", "soak", py("tests/vesablitp.py"), 25.0,
         "A package's PLANE blit on the packed display (SPEC.md 120.11.2): "

@@ -27,6 +27,14 @@ does for the PicoMEM.
          index the four planes spell, and every pixel OUTSIDE the block
          untouched.
 
+  rows   the wallpaper's shape (SPEC.md 120.3.4): 800x600x16, one-row
+         VX_BLITD calls down every row in the ground's piece order, the
+         window never reset, 32KB and 64KB granularity, on a BIOS that keeps
+         BP and on one whose 4F05h hands it back changed (Bochs's 916Dh) -
+         every byte of the screen asserted. Red: vx_int10 without its
+         `push bp` on the stack-hop path (each row opening with a bank switch
+         reads its source through [bp+F_ES] and draws the window).
+
   blitd  VX_BLITD (SPEC.md 120.7, 120.11.4) through the same model: 16bpp rows
          copied as the package wrote them, 8bpp bytes, and on a 15bpp mode
          (vx_depth 15, published to the kernel as 16) the package's RGB565
@@ -216,8 +224,9 @@ class Fb:
     CPU's memory at A0000h; a bank switch writes it back and loads the new
     page, which is what the hardware's address decode does."""
 
-    def __init__(self, card, gran_kb=64, size=4 << 20):
+    def __init__(self, card, gran_kb=64, size=4 << 20, bp_out=None):
         self.card, self.gran = card, gran_kb
+        self.bp_out = bp_out            # BP as the BIOS hands it back
         self.mem = bytearray(size)
         self.cur = 0
         self.switches = 0
@@ -234,6 +243,8 @@ class Fb:
             self.cur = uc.reg_read(UC_X86_REG_DX) * self.gran * 1024
             uc.mem_write(WIN, bytes(self.mem[self.cur:self.cur + 0x10000]))
             self.switches += 1
+            if self.bp_out is not None:     # Bochs's vgabios: 916Dh
+                uc.reg_write(UC_X86_REG_BP, self.bp_out)
         uc.reg_write(UC_X86_REG_AX, 0x004F)
 
     def close(self):
@@ -420,8 +431,51 @@ def leg_blitd(card):
         card.put("vx_depth", bytes([8]))
 
 
+def leg_rows(card):
+    """The wallpaper's shape (SPEC.md 120.3.4, fix-mega F2): 800x600x16, a
+    1,600-byte row, ONE-ROW VX_BLITD calls down every row of the screen in
+    the order the ground's pieces come (the window left wherever the last
+    call put it, never reset), on a BIOS whose 4F05h hands BP back changed,
+    as Bochs's vgabios does (916Dh). Every byte of every row is asserted:
+    a row that opens with a bank switch read its source through [bp+F_ES]
+    until vx_int10 kept BP on its stack-hop path, and drew the window."""
+    SRC = 0x3000
+    pieces = ((698, 32, 799, 77), (0, 20, 799, 31), (0, 32, 697, 77),
+              (0, 78, 799, 91), (0, 138, 799, 599), (0, 92, 697, 137),
+              (698, 92, 799, 137), (0, 0, 799, 19))
+    for gran in (32, 64):
+        for bp_out in (None, 0x916D):
+            fb = Fb(card, gran, bp_out=bp_out)
+            prime(card, fb, w=800, h=600, bpp=16, bpsl=1600, gran=gran)
+            card.put("vx_depth", bytes([16]))
+            fb.mem[:] = bytes(len(fb.mem))
+            fb.cur = 0
+            card.mu.mem_write(WIN, bytes(0x10000))
+
+            def want(x, y):
+                return (y * 811 + x * 13) & 0xFFFF | 1
+            for x1, y1, x2, y2 in pieces:
+                w = x2 - x1 + 1
+                for y in range(y1, y2 + 1):
+                    card.mu.mem_write(SRC << 4, b"".join(
+                        want(x, y).to_bytes(2, "little")
+                        for x in range(x1, x2 + 1)) + bytes(64))
+                    prim(card, 16, SRC, ax=x1, bx=y, cx=w, dx=1, si=0,
+                         bp=w * 2)
+            fb.flush()
+            bad = sorted({y for y in range(600) for x in range(800)
+                          if pix(fb, 16, 1600, x, y) != want(x, y)})
+            check(not bad, "rows: 800x600x16, %dKB granularity, BIOS BP %s: "
+                  "600 one-row blits exact%s (%d bank switches)" %
+                  (gran, "kept" if bp_out is None else "%04Xh" % bp_out,
+                   "" if not bad else " - rows %s wrong" % bad[:12],
+                   fb.switches))
+            fb.close()
+    card.put("vx_depth", bytes([8]))
+
+
 def main():
-    which = sys.argv[1:] or ["offer", "blitp", "blitd"]
+    which = sys.argv[1:] or ["offer", "blitp", "blitd", "rows"]
     with tempfile.TemporaryDirectory() as tmp:
         image, syms = assemble(tmp)
     card = Card(image, syms)
@@ -434,6 +488,9 @@ def main():
     if "blitd" in which:
         print("leg blitd")
         leg_blitd(card)
+    if "rows" in which:
+        print("leg rows")
+        leg_rows(card)
     if FAILS:
         print("FAIL: %d check(s)" % len(FAILS))
         sys.exit(1)

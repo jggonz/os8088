@@ -244079,7 +244079,15 @@ reflected - a CPU reset each on a 286.
 In real mode every `int 10h` the image makes - and in protected mode on a
 card that is not `dispi` - keeps BP across the call: kern_mega's reflection
 of `4F05h` was measured handing BP back changed (916Dh), and every body
-reads its frame through BP.
+reads its frame through BP. **Every** call: until fix-mega F2 `vx_int10`
+kept BP only on its direct path, and the stack-hop path every real-mode
+call takes did not - and the 916Dh is Bochs's vgabios's own (it does so in
+real mode too), so on Bochs, kern_big and kern_mega's real-mode boot paint
+alike, each row whose blit OPENED with a bank switch read its source
+through `[bp+F_ES]` = A000h: at 800x600x16 a wallpaper row black or full of
+stray colours wherever a piece began in a new window (y = 32, 41, 92, 123,
+138), on Bochs alone because SeaVGABIOS keeps BP. `push bp` is the routine's
+first instruction now and both exits pop it.
 
 **`int 10h` RUNS ON THE IMAGE'S OWN STACK, on every kernel.** A VBE BIOS
 is a deep call: Bochs's vgabios took `4F01h` some 650 bytes below the boot's
