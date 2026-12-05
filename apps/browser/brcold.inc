@@ -1218,9 +1218,6 @@ br_cx_mapclick:
     mov bl, [br_itab + bx + 1]      ; IT_FLG: the border in bits 3..7
     mov cl, 3
     shr bl, cl
-%ifdef BR_DEPTH
-    and bl, 15                      ; (IF_DEPTH is bit 7)
-%endif
     xor bh, bh                      ; BX = the border
     mov al, [br_hicell]             ; x = the cell's pixels in the box, less
     xor ah, ah                      ; the border

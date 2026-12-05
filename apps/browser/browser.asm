@@ -158,13 +158,9 @@ BR_LINEKB    equ 62                 ; the CONVENTIONAL line arena's ceiling: 6,3
 %include "brimage_const.inc"   ; the image table and engine, shared with part 1
 
 BR_FRMAX     equ 16                 ; frames a frameset may carry (71.34.5)
-%ifdef BR_DEPTH_TEST                ; ONLY to make room for BR_DEPTH's 185 bytes in a test
-BR_LNKMAX    equ 300                ; build (SPEC.md 120.24): never shipped
-%else
 BR_LNKMAX    equ 400                ; links a page may carry. Past it the anchor
                                     ; is ordinary text - a page does not fail,
                                     ; it just stops being clickable at the tail
-%endif
 BR_ANCHORMAX equ 24                 ; bounded NAME/ID destinations per page
 BR_ANCHORNAMEMAX equ 63             ; retained fragment string bound
 BR_LINKKB    equ 12                 ; ...and the bytes their hrefs share
@@ -8953,7 +8949,7 @@ br_srcmap:
     mov ax, [br_srcpos]
     cmp ax, 0x4000
     jbe .emsremain
-    mov bx, 0
+    xor bx, bx
     sub bx, ax                      ; bytes left in this mapped 64 KiB window
     add bx, si
     mov [br_srcwinlen], bx
@@ -9126,7 +9122,7 @@ br_srcptr:
     mov ax, [br_srcpos]
     cmp ax, 0x4000
     jbe .emsremain
-    mov bx, 0
+    xor bx, bx
     sub bx, ax
     add bx, si
     mov [br_srcwinlen], bx
@@ -10341,19 +10337,13 @@ br_image:
     xor dx, dx                      ; DX = the border, twice: it is on each side
     mov [br_iw], dx                 ; (4.2's table: no size given yet)
     mov [br_ih], dx
-    mov byte [br_iflg], IF_NOW | IF_NOH
+    mov byte [br_iflg], IF_NOH
     mov di, br_a_border
     call br_imgnum
     jc .width
-%ifdef BR_DEPTH
-    cmp ax, 15                      ; (bit 7 of IT_FLG is IF_DEPTH, 120.24)
-    jbe .border
-    mov ax, 15
-%else
     cmp ax, 16
     jbe .border
     mov ax, 16
-%endif
 .border:
     mov cl, IF_BSHIFT
     shl al, cl
@@ -10368,7 +10358,6 @@ br_image:
     or ax, ax
     jz .wnone
     mov [br_iw], ax
-    and byte [br_iflg], ~IF_NOW & 0xFF
     cmp byte [br_pic_kind], VID_CGA
     jne .wcells
     shl ax, 1                       ; at most 9999 logical pixels (br_imgnum)
@@ -13192,8 +13181,7 @@ br_imapset:
 .ismap:
     mov si, br_a_ismap
     call br_attrflag
-    mov ax, 0
-    jc .set
+    sbb ax, ax                      ; 0 if the flag is there (CF), else 1
     inc ax
 .set:
     mov [br_imap + bx], ax
@@ -15126,15 +15114,15 @@ br_it_loc:  db 'Open Location...', 0
 br_it_save: db 'Save As...', 0
 br_it_downloads: db 'Downloads', 0
 br_m_bm:    db 'Bookmarks', 0
-br_it_bmnone: db '(empty)', 0
+br_it_bmnone:
+br_it_none: db '(empty)', 0        ; one copy for both menus
 br_m_hist:  db 'History', 0
-br_it_none: db '(empty)', 0
 br_it_shortcuts: db 'Keyboard Shortcuts...', 0
 br_m_go:    db 'Go', 0
 br_i_go:    dw br_it_top, br_it_bot, br_it_rel
 br_it_top:  db 'Top', 0
 br_it_bot:  db 'Bottom', 0
-br_it_rel:  db 'Reload', 0
+br_it_rel   equ br_s_rel        ; the toolbar's own 'Reload'
 
 br_a_href:    db 'href', 0
 br_a_target:  db 'target', 0

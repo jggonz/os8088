@@ -1972,7 +1972,7 @@ endif
 # an ordinary slot present in every kern_big whatever the kernel was built
 # with. The knob is here so that the whole feature is one A/B rather than
 # because a package could not have it alone.
-PKGSBDEF := $(if $(SBDRAGOFF),-DSBDRAGOFF)$(if $(SBRATE), -DSB_RATE=$(SBRATE))$(if $(SBRATE286), -DSB_RATE286=$(SBRATE286))$(if $(SBIDLE), -DSB_IDLE=$(SBIDLE) -DSH_SBIDLE=$(SBIDLE) -DWR_SBIDLE=$(SBIDLE))$(if $(BRDEPTH), -DBR_DEPTH)$(if $(filter test,$(BRDEPTH)), -DBR_DEPTH_TEST)
+PKGSBDEF := $(if $(SBDRAGOFF),-DSBDRAGOFF)$(if $(SBRATE), -DSB_RATE=$(SBRATE))$(if $(SBRATE286), -DSB_RATE286=$(SBRATE286))$(if $(SBIDLE), -DSB_IDLE=$(SBIDLE) -DSH_SBIDLE=$(SBIDLE) -DWR_SBIDLE=$(SBIDLE))
 
 # ...AND A STAMP FILE, for exactly VIDSTAMP's and DSSTAMP's reason: none of
 # the three is a prerequisite of anything, so `make SBDRAGOFF=1` after a plain
@@ -1985,7 +1985,7 @@ PKGSBDEF := $(if $(SBDRAGOFF),-DSBDRAGOFF)$(if $(SBRATE), -DSB_RATE=$(SBRATE))$(
 # HERE becomes make's DEFAULT GOAL. A plain `make` then built the stamp, said
 # "'build/.sbpkg' is up to date", and stopped - no kernel, no floppies, no
 # error, exit 0.
-SBSTAMP := $(BUILD)/.sbpkg$(if $(SBDRAGOFF),-off$(SBDRAGOFF))$(if $(SBRATE),-r$(SBRATE))$(if $(SBRATE286),-r2$(SBRATE286))$(if $(SBIDLE),-ri$(SBIDLE))$(if $(BRDEPTH),-bd$(BRDEPTH))
+SBSTAMP := $(BUILD)/.sbpkg$(if $(SBDRAGOFF),-off$(SBDRAGOFF))$(if $(SBRATE),-r$(SBRATE))$(if $(SBRATE286),-r2$(SBRATE286))$(if $(SBIDLE),-ri$(SBIDLE))
 
 #> [Knobs] PKGZ=lz4|lzb| :: how shipped packages are compressed; empty is the uncompressed A/B
 # PKGZ=lz4|lzb COMPRESSES EVERY SHIPPED PACKAGE AND DRIVER
@@ -5933,9 +5933,6 @@ $(BUILD)/vesapx.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSRO
 		$(DRIVERS) $(SYSAPPSARGS) $(SYSWALLARGS) $(SYSROOTARG) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
 		$(BUILD)/vxcfg/system.cfg AUTOSTRT:$(BUILD)/vxbd/VESAPX.LNK
 
-# BRDEPTH=1 assembles the Browser's depth arm (SPEC.md 120.24) - off by default: the Browser's
-# resident segment has 15 bytes free and the arm is 120; BRDEPTH=test also trims BR_LNKMAX
-# to make the room, for tests/browserdepth.py only (a build nobody ships)
 # The Browser's pictures at depth (SPEC.md 120.24, tests/browserdepth.py): the VESA system disk with
 # ETHER.DRV asked for as well (SYSTEM.CFG drivers 4 and 9) and \AUTOSTRT\BROWSER.LNK, a link to
 # BROWSER.O88 on B: (build/brtest360.img); the row serves the page and the pictures itself

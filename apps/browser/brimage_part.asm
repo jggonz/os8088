@@ -1515,13 +1515,11 @@ bri_adrop:
 bri_spillable:
     cmp byte [si+IT_ST], IS_READY
     jne .no
-%ifdef BR_DEPTH
     push bx
     mov bx, si
     call bri_isdep                  ; a depth copy stays in the store (120.24)
     pop bx
     jc .no
-%endif
     push ax
     push cx
     push di
@@ -2142,7 +2140,6 @@ bri_spnew:
 bri_csize:
     push cx
     push dx
-%ifdef BR_DEPTH
     call bri_isdep
     jnc .pl
     mov al, [bx+IT_COLS]            ; a depth copy: 4 x cells + its 80
@@ -2154,7 +2151,6 @@ bri_csize:
     pop cx
     ret
 .pl:
-%endif
     mov al, [bx+IT_COLS]
     xor ah, ah
     cmp byte [br_bpp], 1
@@ -2976,10 +2972,8 @@ bri_kput:
     mov bl, [br_ik]
     xor bh, bh
     call bri_ent
-%ifdef BR_DEPTH
     call bri_isdep                  ; a depth copy is not kept (120.24)
     jc .ret
-%endif
     mov si, bx                      ; SI = the entry
     call bri_csize
     mov cl, 4
@@ -3297,9 +3291,7 @@ bri_sweep:
 ; IE_PREP - the box's size from the header, the record and the page laid out
 ; again if it changed, and the scratch for the decode
 bri_uprep:
-%ifdef BR_DEPTH
     mov byte [bri_dep], 0           ; made at depth only once bri_dtry says so
-%endif
     cmp byte [cs:bri_kind], BRK_GIF
     je .gif
     jmp bri_pxprep                  ; a decoder's (71.30)
@@ -3335,10 +3327,8 @@ bri_uprep:
 .still0:
     mov byte [bri_apend], 0         ; refused: decoded as a still one
 .still:
-%ifdef BR_DEPTH
     mov ax, BRI_LZWPAR
     call bri_dtry                   ; the copy at depth, when it fits (120.24)
-%endif
     mov ax, [bri_rbytes]            ; the copy's paragraphs first: bri_rxpar
     call bri_paras                  ; leaves CL at 0 (1.8's 32-bit stage), and
     mov bx, ax                      ; a shift by it took bytes for paragraphs
@@ -3372,9 +3362,6 @@ bri_size:
     mov al, [bx+IT_FLG]
     mov cl, IF_BSHIFT
     shr al, cl
-%ifdef BR_DEPTH
-    and al, 15                      ; (IF_DEPTH is bit 7)
-%endif
     mov [bri_bord], al
     mov ax, [bx+IT_W]               ; declared, 0 = not given
     mov dx, [bx+IT_H]
@@ -3672,12 +3659,10 @@ bri_dec:
     call bri_atstart
     call bri_plans
     jc .stale
-%ifdef BR_DEPTH
     cmp byte [bri_dep], 0
     je .nopal
     call bri_dpal                   ; the copy's palette, RGB565 (120.24)
 .nopal:
-%endif
     call bri_colmap
     call bri_ground
     call bri_bgrows
@@ -3736,9 +3721,7 @@ bri_dec:
     mov [bx+IT_COLS], al
     mov al, [bri_br]
     mov [bx+IT_ROWS], al
-%ifdef BR_DEPTH
     call bri_dmark
-%endif
     mov byte [bx+IT_ST], IS_READY
     mov byte [bri_pon], 0
     popf
@@ -3860,14 +3843,12 @@ bri_ground:
     mov cx, [bri_rbytes]
     mov al, 0xFF
     cld
-%ifdef BR_DEPTH
     cmp byte [bri_dep], 0
     je .fill
     mov di, 1280                    ; a depth copy: past its palette, index 254
     sub cx, di
     mov al, 254
 .fill:
-%endif
     rep stosb
     mov al, [bri_bord]
     xor ah, ah
@@ -3918,14 +3899,12 @@ bri_blacks:
     cmp cx, dx
     jae .out
     xor al, al
-%ifdef BR_DEPTH
     cmp byte [bri_dep], 0
     je .p
     mov al, 255                     ; depth: index 255 is black
     call bri_dput
     jmp short .nx
 .p:
-%endif
     call bri_px
 .nx:
     inc cx
@@ -4273,10 +4252,8 @@ bri_convrow:
     cmp byte [cs:bri_atmode], BA_STAGE
     je bri_atcollect
 bri_convordered:
-%ifdef BR_DEPTH
     cmp byte [bri_dep], 0
     jne bri_convdepth               ; the indices as they are (120.24)
-%endif
     push ax
     push bx
     push cx
@@ -4364,7 +4341,6 @@ bri_convordered:
     pop ax
     ret
 
-%ifdef BR_DEPTH
 ; --- THE DEPTH ARM (SPEC.md 120.24) -----------------------------------------
 
 ; bri_isdep - BX = an entry: CF=1 when its copy is a depth copy. All kept
@@ -4627,7 +4603,6 @@ bri_convdepth:
     pop ax
     ret
 
-%endif
 
 ; bri_movedown - the new copy to the ready copies' end, where the staged file
 ; was: a forward copy, the destination below the source
@@ -4859,9 +4834,7 @@ bri_uprog:
     mov [bx+IT_COLS], al
     mov al, [bri_br]
     mov [bx+IT_ROWS], al
-%ifdef BR_DEPTH
     call bri_dmark
-%endif
     mov byte [bx+IT_ST], IS_READY
     mov byte [bri_pon], 1
     popf

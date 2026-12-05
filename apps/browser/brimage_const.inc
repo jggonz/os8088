@@ -28,11 +28,12 @@ BR_IDBUF    equ 8192                ; the paint's read buffer, the store's first
 BR_IDWIN    equ BR_IDBUF / 2        ; ...as two windows, each read on its own
 BR_ICRING   equ 8                   ; pages kept on a fixed volume (71.28)
 
-IF_NOW      equ 1                   ; no width given
+IF_DEPTH    equ 1                   ; the ready copy is a depth one (120.24). Was IF_NOW,
+                                    ; "no width given" - written, never read, so its bit
+                                    ; is the flag and the border keeps 0..16
 IF_NOH      equ 2                   ; no height given
 IF_LAID     equ 4                   ; the last layout drew it as a box
-IF_BSHIFT   equ 3                   ; the border, in pixels, from bit 3 (0..15)
-IF_DEPTH    equ 80h                 ; the ready copy is a depth one (120.24)
+IF_BSHIFT   equ 3                   ; the border, in pixels, from bit 3 (0..16)
 
 IE_OFF      equ 0                   ; br_ie: the engine (SPEC.md 71.26)
 IE_START    equ 1                   ; UI: fetch part 1, claim the store

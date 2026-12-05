@@ -816,14 +816,9 @@ br_dl_sockclose:
     pop ax
     ret
 
-br_dl_s_get: db 'GET ', 0
-br_dl_s_http10: db ' HTTP/1.0', 13, 10, 0
-br_dl_s_host: db 'Host: ', 0
-br_dl_s_agent: db 13, 10, 'User-Agent: os8088 Browser 1.8', 0
-br_dl_s_conn: db 13, 10, 'Connection: close', 13, 10, 13, 10, 0
-
-br_dl_s_cl: db 'content-length:', 0
-br_dl_s_loc: db 'location:', 0
+; the request's pieces are brnet.inc's own (br_s_get, br_s_http, br_s_tail: the
+; wire bytes are the same), and the two header names are its br_s_clen and
+; br_s_location - one copy each, 80+26 bytes of the Browser's resident segment
 br_dl_s_te: db 'transfer-encoding:', 0
 
 br_dl_tpl:
