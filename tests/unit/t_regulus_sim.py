@@ -17,7 +17,10 @@ moves the target every guest comparison is made against. This row holds:
     start state checks, and `rrsim.play` replays it with every checkpoint and
     the final CRC equal;
   * each recording is REGENERATED from its name (player-enemy-sN, -passive
-    for the passive bot) by `rrsim.fight` and comes out byte-identical: the
+    for the passive bot, by `rrsim.fight`; system-player-enemy-sN by
+    `rrsim.system_fight`: RR_SIMVER 8's no-enemy flight, the station bumped,
+    a SPAWN event and the fight, the encounter dissolved) and comes out
+    byte-identical: the
     recordings are not merely self-consistent, they are what today's rules
     and today's bot produce;
   * SHL's attract demo is fighter-gunship-s7.rrc as shipped, byte for byte
@@ -42,11 +45,44 @@ import rrsim                                                # noqa: E402
 
 RECS = sorted(glob.glob(os.path.join(ROOT, "tests", "regulus", "*.rrc")))
 NAME = re.compile(r"^([a-z]+)-([a-z]+)-s(\d+)(-passive)?\.rrc$")
+SYSNAME = re.compile(r"^system-([a-z]+)-([a-z]+)-s(\d+)\.rrc$")
+SYS_TICKS = 5000
 DEMO = "fighter-gunship-s7.rrc"
 
 
+def records(stream):
+    """[(offset, kind)] of a format-2 stream, kind 'in', 'ck' or 'ev': a
+    hold-0 record is the checkpoint where one is owed, else an EVENT of
+    its own length (REGULUS-SPEC 17.14)."""
+    out, pos, done, due = [], 0, 0, False
+    while pos < len(stream):
+        hold = stream[pos]
+        if hold:
+            out.append((pos, "in"))
+            done += hold
+            due = done % rrsim.CHECK_EVERY == 0
+            pos += 3
+        elif due:
+            out.append((pos, "ck"))
+            due = False
+            pos += 3
+        else:
+            out.append((pos, "ev"))
+            pos += 3 + stream[pos + 2]
+    return out
+
+
 def regenerate(path):
-    """The recording rrsim.fight makes for this file's name, or None."""
+    """The recording rrsim.fight (or, for system-*, rrsim.system_fight: no
+    enemy, the station, a spawned fight) makes for this file's name, or
+    None."""
+    m = SYSNAME.match(os.path.basename(path))
+    if m:
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "s.rrc")
+            rrsim.system_fight(m.group(1), m.group(2), int(m.group(3)),
+                               SYS_TICKS, out=out)
+            return open(out, "rb").read()
     m = NAME.match(os.path.basename(path))
     if not m:
         return None
@@ -79,14 +115,16 @@ def main():
     check(outs[0][0] != outs[2][0], "seed 11 and seed 12 differ",
           "the control: a sim that ignored its seed would pass the line above")
     h = rrsim.parse_rrc(outs[0][0])
-    check(sum(1 for i in range(0, len(h["stream"]), 3)
-              if h["stream"][i] == 0) >= 3,
+    check(sum(1 for _, k in records(h["stream"]) if k == "ck") >= 3,
           "the determinism flight carries checkpoints",
           "with none, 'identical' compares two input streams and no state")
 
     # --- the shipped recordings --------------------------------------------
-    check(len(RECS) >= 3, "%d recordings under tests/regulus/" % len(RECS),
+    check(len(RECS) >= 4, "%d recordings under tests/regulus/" % len(RECS),
           "an empty glob makes every check below vacuous")
+    check(any(SYSNAME.match(os.path.basename(p)) for p in RECS),
+          "a system-* recording (no-enemy flight, then a spawned fight)",
+          "RR_SIMVER 8's flight without a fight is replayed by none else")
     for path in RECS:
         name = os.path.basename(path)
         data = open(path, "rb").read()
@@ -98,8 +136,8 @@ def main():
         check(ok, "%s replays: %s" % (name, msg),
               "the reference no longer reaches the checkpoints this "
               "recording was made with - FLT is compared against it")
-        ncks = sum(1 for i in range(0, len(h["stream"]), 3)
-                   if h["stream"][i] == 0)
+        recl = records(h["stream"])
+        ncks = sum(1 for _, k in recl if k == "ck")
         check(ncks >= h["ticks"] // rrsim.CHECK_EVERY,
               "%s: %d checkpoints for %d ticks" % (name, ncks, h["ticks"]))
         regen = regenerate(path)
@@ -110,18 +148,18 @@ def main():
                "deterministic, or its rules moved without a re-recording")
         # red arms: one input flipped mid-stream; one checkpoint altered
         s = bytearray(h["stream"])
-        recs = [i for i in range(0, len(s), 3) if s[i]]
+        recs = [i for i, k in recl if k == "in"]
         k = recs[len(recs) // 2]
         s[k + 1] ^= rrsim.IN_YAW_R | rrsim.IN_PITCH_UP
-        bad = data[:32 + len(h["start"])] + bytes(s)
+        bad = data[:h["head"]] + bytes(s)
         okb, msgb, _ = rrsim.play(bad)
         check(not okb and "DIVERGED" in msgb,
               "%s with one input flipped is refused (%s)" % (name, msgb),
               "the row's red arm: a replay that cannot fail proves nothing")
         s = bytearray(h["stream"])
-        ck = [i for i in range(0, len(s), 3) if s[i] == 0][0]
+        ck = [i for i, k in recl if k == "ck"][0]
         s[ck + 1] ^= 1
-        okc, msgc, _ = rrsim.play(data[:32 + len(h["start"])] + bytes(s))
+        okc, msgc, _ = rrsim.play(data[:h["head"]] + bytes(s))
         check(not okc and "checkpoint" in msgc,
               "%s with a checkpoint altered is refused (%s)" % (name, msgc))
 

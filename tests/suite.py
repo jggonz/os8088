@@ -3999,7 +3999,13 @@ SOAK = [
         "with CGA - the door, TITLE -> SETUP -> FLIGHT by key, the guest's "
         "simulation stepped by the host (RRMB_HOST/RRMB_STEP) through a "
         "scripted 300 ticks with the STATE block equal to rrsim.pack() after "
-        "every step and FLT's tick-256 checkpoint equal to rrsim's CRC; Esc "
+        "every step and FLT's tick-256 checkpoint equal to rrsim's CRC; "
+        "12.8, 17.7 (RR_SIMVER 8): a SYSTEM flight - no enemy, the station "
+        "bumped, both blocks equal after every step and FRAME's objects "
+        "equal to rrsim.frame_objects with RRSIF_NOTGT; a RETURN DOOR mid-"
+        "flight (NAV evicted) that CONTINUES the flight; a spawn record "
+        "poked into the NAV block and the fight it starts, stepped equal; "
+        "the arbiter walked through its three states packet for packet; Esc "
         "out of the bracket with every slot empty, the desktop pixel-equal to "
         "the one before, and every claim of the launch freed on close",
         needs=("marty", "nasm"),

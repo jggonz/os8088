@@ -21,6 +21,21 @@ For each adapter (os8088_5150_herc_gla, os8088_5150_cga_gla):
      with tools/rrsim.py's `pack()` of the same ticks, and at the end FLT's
      own checkpoint (RRST_CKTICK, RRST_CKCRC, RRST_CKN) must say tick 256 and
      rrsim's `checksum()` of the block at tick 256 (REGULUS-SPEC 12.2-12.3);
+  3b. RR_SIMVER 8, REGULUS-SPEC 17.7 (Wave N2): a SYSTEM flight. The host
+     sets the scenario (fighter, seed 5, area PLANET, RRSNF_SET | RRSNF_NEW
+     | RRSNF_SYS), asks for mode SYSTEM (NAV from the cache) and steps the
+     setup: the guest's blocks equal rrsim.new_system's. NO-ENEMY FLIGHT:
+     the station pulled to 350 m in both, a script that flies into it (the
+     BUMP: pushed out, the ship stopped - asserted to happen), turns and
+     fires at nothing, the blocks compared after every step and FRAME's
+     packet against rrsim.frame_objects (object 0 a held place, object 1
+     the station, RRSIF_NOTGT). THE RETURN DOOR: slot M2 unloaded and NAV
+     evicted, SYSTEM asked for - RRE_AGAIN, the bracket left and entered
+     again with RRDF_RESUME, and the flight CONTINUED: the guest's blocks
+     equal the reference advanced by the ticks the clock ran meanwhile (no
+     keys: input 0), never a fresh setup. A SPAWNED FIGHT: a spawn record
+     poked into the NAV block (a gunship 10 km out), the fight stepped and
+     compared, and the packet's enemy and the arbiter's choice checked;
   4. Esc, Esc, Esc: FLIGHT -> SETUP -> TITLE -> out of the bracket. The
      block says out (RRDF_BRACKET clear, RRDB_FSXM = RRG_NOMODE, every slot
      empty), the kernel's [fsx_task] is FFh again, and the rendered screen is
@@ -43,6 +58,7 @@ sys.path.insert(0, os.path.join(ROOT, "tools"))
 import os88marty as M                                       # noqa: E402
 import os88sym                                              # noqa: E402
 import os88ui                                               # noqa: E402
+import rrnav                                               # noqa: E402
 import rrprobe                                              # noqa: E402
 import rrsim                                                # noqa: E402
 from os88fixture import need                                # noqa: E402
@@ -69,6 +85,24 @@ SCRIPT = ((I.IN_FIRE2, 24), (I.IN_THR_UP | I.IN_FLARE, 25),
           (I.IN_ROLL_R | I.IN_FIRE1 | I.IN_FIRE2 | I.IN_FLARE, 51), (0, 64))
 NTICKS = sum(n for _, n in SCRIPT)
 FAILS = []
+# the SYSTEM flight (RR_SIMVER 8): (player, seed, area); the station pulled
+# to LZ hu; a script that bumps it, turns and fires at nothing; the spawn
+# record (a gunship, its profile, where rrnav.intercept_spawn puts draw
+# 5Ah); a script for the fight that follows
+SYSF = ("fighter", 5, 1)
+LZ = 700
+SYS1 = ((I.IN_THR_UP, 60), (I.IN_THR_DN | I.IN_YAW_R | I.IN_PITCH_UP, 30),
+        (I.IN_THR_UP | I.IN_FIRE1 | I.IN_FLARE, 40),
+        (I.IN_ROLL_L | I.IN_YAW_L, 45))
+SPAWN = struct.pack("<BBBBhhh", 1, 1, I.ENEMY_SHIPS["gunship"]["profile"], 0,
+                    *rrnav.intercept_spawn(0x5A))
+SYS2 = ((I.IN_FIRE1 | I.IN_YAW_R, 40), (I.IN_THR_DN | I.IN_FIRE2, 40),
+        (I.IN_PITCH_DN, 50), (0, 60))
+NVB = I.nvb()
+# the arbiter's pose (found by search, rrsim.frame_objects decides): W, and
+# the station (hu, the player's frame)
+ARB_W = (15640, -2743, 4048, 1762, 15799, 3971, -4552, -3348, 15378)
+ARB_L = (30, -23, 800)
 
 
 def check(cond, msg):
@@ -110,6 +144,15 @@ def key(p, name, mode, what):
                   what, guest=20.0)
 
 
+def blocks(st):
+    """The two blocks of a STATE dump: the sim's and the NAV block's."""
+    return st[:rrsim.STATE_SIZE] + st[K["RRST_NAV"]:K["RRST_NAV"] + NVB["SIZE"]]
+
+
+def want(ref):
+    return rrsim.pack(ref) + bytes(ref.nav)
+
+
 def fight(m, p, tag):
     """Step the guest and the reference together; compare after each step."""
     pl, en, seed = SCEN
@@ -124,11 +167,10 @@ def fight(m, p, tag):
     _poke(m, d["segs"]["STATE"], K["RRST_SCEN"], scen)
     mailbox(p, K["RRMB_STEP"], 0, 1)         # this tick sets the fight up
     ref = rrsim.new_state(pl, en, seed)
-    n = rrsim.STATE_SIZE
     _, st = state_block(m, p)
-    ok = check(st[:n] == rrsim.pack(ref), "%s: after the RRSNF_NEW tick the "
-               "guest block is not rrsim.new_state%r (first difference at %s)"
-               % (tag, SCEN, _diff(st[:n], rrsim.pack(ref))))
+    ok = check(blocks(st) == want(ref), "%s: after the RRSNF_NEW tick the "
+               "guest blocks are not rrsim.new_state%r (first difference at "
+               "%s)" % (tag, SCEN, _diff(blocks(st), want(ref))))
     at256 = None
     done = 0
     for inp, cnt in SCRIPT:
@@ -141,12 +183,13 @@ def fight(m, p, tag):
             if ref.tick == 256:
                 at256 = rrsim.checksum(ref)
         _, st = state_block(m, p)
-        want = rrsim.pack(ref)
-        ok = check(st[:n] == want,
-                   "%s: after %d ticks (input %04X x %d) the guest block "
-                   "differs from rrsim's at offset %s: guest CRC %04X, "
-                   "rrsim %04X" % (tag, done, inp, cnt, _diff(st[:n], want),
-                                   rrsim.crc16(st[:n]), rrsim.checksum(ref)))
+        ok = check(blocks(st) == want(ref),
+                   "%s: after %d ticks (input %04X x %d) the guest blocks "
+                   "differ from rrsim's at offset %s: guest CRC %04X, "
+                   "rrsim %04X" % (tag, done, inp, cnt,
+                                   _diff(blocks(st), want(ref)),
+                                   rrsim.crc16(blocks(st)),
+                                   rrsim.checksum(ref)))
     if not ok:
         return
     check(ref.result == 0, "%s: the scripted fight ENDED in rrsim (result "
@@ -161,6 +204,218 @@ def fight(m, p, tag):
                                  else "never reached", ckn0 + 1))
     print("regulusflight: %s: %d ticks stepped, block equal after every "
           "step, checkpoint at 256 = %04X" % (tag, done, ckc), flush=True)
+    mailbox(p, K["RRMB_HOST"], 0)
+
+
+def scene(m, p):
+    """SCENE (the packet and the instrument block) as FRAME writes it from
+    the blocks as they stand: read a frame apart until two reads agree on
+    the objects, the backdrop and RRSI's flags - a read can land INSIDE a
+    FRAME (the guest is paused wherever it is), half written."""
+    def rd(mm):
+        return bytes(mm.read(p.block()["segs"]["SCENE"] << 4, 1024))
+
+    def key(sc):
+        return sc[K["RRSC_NOBJ"]:K["RRSC_NOBJ"] + 1] + \
+            sc[K["RRSC_OBJ"]:K["RRSC_BD"] + 4] + \
+            sc[K["RRSI"] + K["RRSI_FLAGS"]:K["RRSI"] + K["RRSI_FLAGS"] + 1]
+    last = None
+    for _ in range(12):
+        f0 = p.block()["frames"]
+        p.wait(lambda b: b["frames"] >= f0 + 1, "a frame", 10.0)
+        sc = M.heap_read(m, rd, "the Regulus SCENE segment")
+        if last is not None and key(sc) == key(last):
+            return sc
+        last = sc
+    return last
+
+
+def shot(m, tag, name):
+    """$RFSHOTS set: the glass now, for a person to look at (no assertion)."""
+    d = os.environ.get("RFSHOTS")
+    if d:
+        os.makedirs(d, exist_ok=True)
+        wd, ht, data = m.fbuf(0)
+        M.write_png_rgb(os.path.join(d, "%s-%s.png" % (tag, name)), wd, ht, data)
+
+
+def frame_check(m, p, ref, fs, area, tag, what):
+    """FRAME's object list against rrsim.frame_objects."""
+    sc = scene(m, p)
+    exp = rrsim.frame_objects(ref, area, fs)
+    nobj = sc[K["RRSC_NOBJ"]]
+    ok = check(nobj == len(exp["objs"]), "%s: %s: %d objects in the packet, "
+               "rrsim.frame_objects %d (the arbiter %d; the guest's models "
+               "%s, backdrop %d)" % (tag, what, nobj, len(exp["objs"]), fs.arb,
+                                     [sc[K["RRSC_OBJ"] + i * K["RRSO_SIZE"]]
+                                      for i in range(min(nobj, 2))],
+                                     sc[K["RRSC_BD"] + K["RRSB_KIND"]]))
+    for i, o in enumerate(exp["objs"][:nobj]):
+        q = K["RRSC_OBJ"] + i * K["RRSO_SIZE"]
+        got = {"model": sc[q + K["RRSO_MODEL"]],
+               "level": sc[q + K["RRSO_LEVEL"]],
+               "centre": list(struct.unpack_from("<3h", sc, q + K["RRSO_CENTRE"])),
+               "basis": [list(struct.unpack_from("<3h", sc, q + K["RRSO_BASIS"] + 6 * r))
+                         for r in range(3)],
+               "range": struct.unpack_from("<H", sc, q + K["RRSO_RANGE"])[0]}
+        if o["model"] == 0xFF:          # the held place: its model and z
+            ok = check(got["model"] == 0xFF and got["centre"][2] == 0,
+                       "%s: %s: object %d is not the held place (%r)"
+                       % (tag, what, i, got)) and ok
+            continue
+        ok = check(all(got[k] == o[k] for k in ("model", "level", "centre",
+                                                "basis", "range")),
+                   "%s: %s: object %d is %r, rrsim %r" % (tag, what, i, got,
+                                                          o)) and ok
+    bk = sc[K["RRSC_BD"] + K["RRSB_KIND"]]
+    wk = {None: 0, "sun": 1, "planet": 2, "nebula": 3}[
+        exp["backdrop"] and exp["backdrop"]["kind"]]
+    ok = check(bk == wk, "%s: %s: backdrop kind %d, rrsim %d"
+               % (tag, what, bk, wk)) and ok
+    notgt = bool(sc[K["RRSI"] + K["RRSI_FLAGS"]] & K["RRSIF_NOTGT"])
+    ok = check(notgt == (not ref.flags & rrsim.SF_ENEMY),
+               "%s: %s: RRSIF_NOTGT %d with the enemy %s" % (
+                   tag, what, notgt,
+                   "present" if ref.flags & rrsim.SF_ENEMY else "absent")) and ok
+    return ok, nobj, fs.arb
+
+
+def steps(m, p, ref, script, tag, what, events=None):
+    """Step a script in guest and reference; compare after each step."""
+    for inp, cnt in script:
+        mailbox(p, K["RRMB_STEP"], inp, cnt, guest=60.0)
+        for _ in range(cnt):
+            ev = rrsim.tick(ref, inp)
+            if events is not None:
+                events.append(ev)
+        _, st = state_block(m, p)
+        if not check(blocks(st) == want(ref),
+                     "%s: %s: after input %04X x %d (tick %d) the guest "
+                     "blocks differ from rrsim's at offset %s"
+                     % (tag, what, inp, cnt, ref.tick,
+                        _diff(blocks(st), want(ref)))):
+            return False
+    return True
+
+
+def loc(m, seg, ref, pos):
+    """Put the local object at pos (hu ints) in guest and reference - L, its
+    bump radius and its range, one write, so FRAME never sees an L its
+    range does not describe."""
+    ref.L = [c << 8 for c in pos]
+    ref.lrange = I.rlen(*pos)
+    _poke(m, seg, I.offs_of("L"), struct.pack(
+        "<BhBhBhHH", 0, pos[0], 0, pos[1], 0, pos[2], ref.lbump, ref.lrange))
+
+
+def system(m, p, tag):
+    """RR_SIMVER 8: no-enemy flight, the return door that continues it, a
+    spawned fight (the docstring's 3b)."""
+    pl, seed, area = SYSF
+    mailbox(p, K["RRMB_HOST"], 1)
+    d, st0 = state_block(m, p)
+    seg = d["segs"]["STATE"]
+    nav0 = st0[K["RRST_NAV"]:K["RRST_NAV"] + NVB["SIZE"]]
+    scen = bytes([I.SHIP_NAMES.index(pl), 0]) + struct.pack("<H", seed) + \
+        bytes([K["RRSNF_SET"] | K["RRSNF_NEW"] | K["RRSNF_SYS"], area])
+    _poke(m, seg, K["RRST_SCEN"], scen)
+    r = p.mode("SYSTEM")
+    check(r == 0 and p.block()["mode"] == K["RRMO_SYSTEM"],
+          "%s: RRMB_MODE SYSTEM answered %04X" % (tag, r))
+    mailbox(p, K["RRMB_STEP"], 0, 1)        # the setup tick
+    ref = rrsim.new_system(pl, seed, nav=nav0)
+    _, st = state_block(m, p)
+    if not check(blocks(st) == want(ref), "%s: the SYSTEM setup: the guest "
+                 "blocks are not rrsim.new_system (first difference at %s)"
+                 % (tag, _diff(blocks(st), want(ref)))):
+        return
+    # the station pulled close, in both: the script flies into it
+    loc(m, seg, ref, (0, 0, LZ))
+    evs = []
+    if not steps(m, p, ref, SYS1, tag, "no-enemy flight", evs):
+        return
+    check(any(e & I.EV_BUMP for e in evs), "%s: the script never bumped the "
+          "station (lrange %d) - the bump went untested" % (tag, ref.lrange))
+    check(not ref.flags & I.SF_ENEMY and ref.lkind, "%s: no enemy and a "
+          "station after the no-enemy script (flags %02X, lkind %d)"
+          % (tag, ref.flags, ref.lkind))
+    fs = I.FrameState()
+    ok, nobj, _ = frame_check(m, p, ref, fs, area, tag, "no-enemy flight")
+    shot(m, tag, "1-noenemy")
+    if ok:
+        print("regulusflight: %s: SYSTEM, no enemy: %d ticks equal, the "
+              "station bumped, %d objects, no target" % (tag, ref.tick, nobj),
+              flush=True)
+    # THE RETURN DOOR mid-flight: M2 out of its slot and the cache
+    doors = p.cache()["doors"]
+    mailbox(p, K["RRMB_UNLOAD"], 7)
+    r0, _ = mailbox(p, K["RRMB_EVICT"], K["RRM_NAV"])
+    check(r0 == 0, "%s: RRMB_EVICT NAV answered %04X" % (tag, r0))
+    r = p.mode("SYSTEM")
+    check(r == K["RRE_AGAIN"] and p.cache()["doors"] > doors,
+          "%s: SYSTEM with NAV evicted did not go by the return door (RES0 "
+          "%04X)" % (tag, r))
+    mailbox(p, K["RRMB_HOST"], 1)
+    _, st = state_block(m, p)
+    gt = struct.unpack_from("<H", st, I.offs_of("tick"))[0]
+    ran = (gt - ref.tick) & 0xFFFF
+    for _ in range(ran):                    # the clock's ticks, no keys
+        rrsim.tick(ref, 0)
+    if not check(0 < ran < 2000 and blocks(st) == want(ref),
+                 "%s: after the return door the flight did not CONTINUE: "
+                 "%d ticks ran, the blocks differ from the reference advanced "
+                 "by them at %s (a fresh setup would be tick 1)"
+                 % (tag, ran, _diff(blocks(st), want(ref)))):
+        return
+    shot(m, tag, "2-resumed")
+    print("regulusflight: %s: the return door: %d ticks ran on the clock "
+          "between, the flight continued (tick %d)" % (tag, ran, ref.tick),
+          flush=True)
+    # A SPAWNED FIGHT: the record into the NAV block, taken by the next tick
+    o = K["RRST_NAV"] + NVB["SPAWN"]
+    _poke(m, seg, o, SPAWN)
+    ref.nav[NVB["SPAWN"]:NVB["SPAWN"] + 10] = SPAWN
+    evs = []
+    if not steps(m, p, ref, SYS2, tag, "the spawned fight", evs):
+        return
+    check(ref.flags & I.SF_ENEMY and ref.estat.model == 1,
+          "%s: the spawn record set no gunship up (flags %02X)"
+          % (tag, ref.flags))
+    ok, nobj, arb = frame_check(m, p, ref, fs, area, tag, "the spawned fight")
+    shot(m, tag, "3-spawned")
+    if ok:
+        print("regulusflight: %s: a spawned gunship at %d hu: %d ticks "
+              "equal, %d objects, the arbiter %d" % (tag, ref.range, ref.tick,
+                                                     nobj, arb), flush=True)
+    # THE ARBITER walked through its states (17.4): the station out of the
+    # draw range a tick (no contention), then a pose - W, the station 400 m
+    # off, the ship still - that pitching down takes from the station
+    # drawn (LOCAL), to the backdrop (BD), to neither in view (NONE)
+    loc(m, seg, ref, (0, 0, 27000))
+    if not steps(m, p, ref, ((0, 1),), tag, "the station out of range"):
+        return
+    frame_check(m, p, ref, fs, area, tag, "the station out of range")
+    _poke(m, seg, I.offs_of("WX"), struct.pack("<9h", *ARB_W))
+    _poke(m, seg, I.offs_of("pspeed"), struct.pack("<h", 0))
+    ref.WX, ref.WY, ref.WZ = list(ARB_W[0:3]), list(ARB_W[3:6]), list(ARB_W[6:9])
+    ref.pspeed = 0
+    loc(m, seg, ref, ARB_L)
+    seen = []
+    for _ in range(16):
+        if not steps(m, p, ref, ((I.IN_PITCH_DN, 8),), tag, "the arbiter"):
+            return
+        ok, nobj, arb = frame_check(m, p, ref, fs, area, tag,
+                                    "the arbiter at tick %d" % ref.tick)
+        if not ok:
+            return
+        if arb != (seen[-1] if seen else None):
+            shot(m, tag, "4-arbiter-%d-%s" % (len(seen), "-BL"[arb]))
+        seen.append(arb)
+    check(I.ARB_LOCAL in seen and I.ARB_BD in seen and I.ARB_NONE in seen,
+          "%s: the arbiter's walk saw %r, not all three of its states - the "
+          "pose no longer exercises it" % (tag, seen))
+    print("regulusflight: %s: the arbiter, packet for packet: %s" % (
+        tag, "".join("-BL"[a] for a in seen)), flush=True)
     mailbox(p, K["RRMB_HOST"], 0)
 
 
@@ -205,11 +460,12 @@ def one(tag, machine, fsxm):
         d = p.wait(lambda d: d["slots"]["W1"][1] == K["RRM_FLT"],
                    "FLT in slot W1", 10.0)
         fight(m, p, tag)
+        system(m, p, tag)
         # the control for the desktop compare below: the fight's screen is
         # NOT the desktop, so an fbuf that stopped following the card fails
         check(m.fbuf() != desk, "%s: the screen in FLIGHT equals the desktop "
               "- the restore check below would compare nothing" % tag)
-        key(p, "Escape", K["RRMO_SETUP"], "FLIGHT -> SETUP")
+        key(p, "Escape", K["RRMO_SETUP"], "SYSTEM -> SETUP")
         key(p, "Escape", K["RRMO_TITLE"], "SETUP -> TITLE")
         M.key_taken(m, "Escape", ui=False, what="Regulus to take Escape")
         d = p.wait(lambda d: not d["bracket"], "Esc at the title to leave "

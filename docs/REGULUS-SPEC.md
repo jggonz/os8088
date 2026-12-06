@@ -1900,6 +1900,9 @@ block identical to `rrsim.pack()` after every tick: the CRC-16 checkpoints
 of a recording agree. The block's layout, the constants, the range table
 and the ship and AI presets are written once, in rrsim.py: `rrsim.py emit`
 generates `build/rrgen/rrsim.inc` for the assembler (never committed).
+`RR_SIMVER` 8 (Phase 2's state, 17.7): `W` in the block and re-squared by
+the tick, the enemy-present flag and NO-ENEMY FLIGHT, the local object,
+the SPAWN from the NAV block, the checkpoint over both blocks (12.8).
 `RR_SIMVER` 7: the ALT mount, ammunition, missiles and flares in the bolt
 slots, the beam's targeting area and the enemy's beam fired in its cone
 (12.7); one missile's steer a cycle, in two halves; reortho in eleven stages
@@ -1918,14 +1921,14 @@ and then tests its hit.)
 
 | offset | what |
 |---|---|
-| 0 `RRST_SIM` | rrsim's state block (287 bytes at `RR_SIMVER` 7; room for 384, up to the NAV block) |
+| 0 `RRST_SIM` | rrsim's state block (320 bytes at `RR_SIMVER` 8; room for 384, up to the NAV block: `rrsim.py emit` refuses more) |
 | 384 `RRST_NAV` | THE NAV BLOCK (17.7): NAV's simulation state, `RRNV_MAX` 128 bytes, inside the 512 the start state holds |
-| 512 `RRST_SCEN` | the scenario INIT sets up: db player ship, db enemy ship (0 fighter, 1 gunship, 2 raider), dw seed, db `RRSNF_SET`, db `RRSN_AREA` (12.6; cosmetic, in no recording). Clear (a zeroed STATE): fighter v fighter, seed 1, the default area. `RRSNF_NEW`: FLT's next TICK sets it up afresh and ticks nothing; `RRSNF_LOAD`: the same, then the block is the one at `RRST_RSTART` (15.3) |
-| 520 `RRST_CKTICK`, 522 `RRST_CKCRC`, 524 `RRST_CKN` | the checkpoint: every 256 ticks the sim's tick and rrsim's `checksum()` of the block, and a count. FLT copies the block at the tick and works the CRC out 16 bytes a tick, so the three change 18 ticks later |
+| 512 `RRST_SCEN` | the scenario INIT sets up: db player ship, db enemy ship (0 fighter, 1 gunship, 2 raider), dw seed, db `RRSNF_SET`, db `RRSN_AREA` (12.6; cosmetic, in no recording). Clear (a zeroed STATE): fighter v fighter, seed 1, the default area. `RRSNF_NEW`: FLT's next TICK sets it up afresh and ticks nothing; `RRSNF_LOAD`: the same, then the blocks are the 512 bytes at `RRST_RSTART` (15.3); `RRSNF_SYS` (8): the set-up is a SYSTEM flight, `rrsim.new_system` - no enemy, the station `ARRIVE_HU` ahead, the NAV block left as NAV has it (12.8; the enemy byte is not read) |
+| 520 `RRST_CKTICK`, 522 `RRST_CKCRC`, 524 `RRST_CKN` | the checkpoint: every 256 ticks the sim's tick and rrsim's `checksum()` of the simulation block and then the NAV block (17.7), and a count. FLT copies the two blocks at the tick and works the CRC out 16 bytes a tick, so the three change 28 ticks later |
 | 526 `RRST_FIGHTS` | fights begun since INIT |
 | 528 `RRST_RESTART` | ticks until a finished fight restarts (109, ~3 s): the same ships, the generator's next seed |
 | 544 `RRST_REC` | the input ring: dw records, db flags (`RRSRF_FULL`, `RRSRF_MID`), db player, db enemy, dw the seed `new_state` was given, dw ticks, dw `RRSR_T0` (the sim's tick at the segment's start), dw `RRSR_NCK` (checkpoints in `RRST_RCK`), then up to 1,024 records of (db hold 1..255, dw input word) from the segment's first tick. `rrsim.py ring DUMP` replays a ring from a fight's start |
-| 3648 `RRST_RSTART` | the segment's START STATE: the block at `RRSR_T0` (section 15.4) |
+| 3648 `RRST_RSTART` | the segment's START STATE: `STATE[0 .. 512)` at `RRSR_T0`, both blocks where they lie (section 15.4, 17.14) |
 | 4160 `RRST_RCK` | 128 x dw: the CRC of the block after 256 n ticks of the segment, n = 1.. |
 | 4416 `RRST_SYS` | THE SYSTEM RECORD (17.2): the current system's, `RRSY_MAX` 512 bytes, constant while in it |
 | 4928 `RRST_NPRIV` | NAV's derived scratch, 512 bytes: outside every CRC, rebuilt after any load (17.7) |
@@ -1940,12 +1943,21 @@ with `RRMB_STEP`, reading the block between steps.
 
 Every frame: `RRSF_EXT` set, `RRSC_SEQ` bumped, the light, the AREA's
 backdrop (12.6: `RRSC_BD`, or a station as the object after the enemy), the
-dust's motion, and the INSTRUMENT block (13.1). Object 0 is the enemy (none
-once it is destroyed or has jumped out): its model, a level of detail by
+LOCAL OBJECT (12.8), the dust's motion, and the INSTRUMENT block (13.1).
+Object 0 is the enemy (none while no enemy is present, and once it is
+destroyed or has jumped out): its model, a level of detail by
 range (near below `FL_LOD0` = 2,000 hu, which is 1 km; mid below 8,000), its
 centre `(x, -y, z)` and basis `(X.x, -X.y, X.z)`, `-(Y.x, -Y.y, Y.z)`,
 `(Z.x, -Z.y, Z.z)` - the simulation's frame is y UP and view space and a
 compiled model's frame are y DOWN - and the range.
+
+**With no enemy present** (12.8) the INSTRUMENT block says NO TARGET:
+`RRSI_FLAGS` = `RRSIF_LIVE | RRSIF_NOTGT` (`RR_ABI` 11), `RRSI_MODEL`
+0FFh, `RRSI_AI` 0, and every enemy field - its shields and hull and their
+maxima, the range, the position, the far timer - 0, so the cockpit's
+target side has nothing to show and can blank on the one bit; the RRSX
+block's enemy rounds and flares are its stale preset's and are to be
+ignored then. The E_SHDOWN comm needs an enemy present.
 
 **The options** (5.3), applied by `fl_optap` at INIT and at `RRV_W1_OPTS`
 (5.4) - FRAME reads none: `RRSC_FLAGS` is `RRSF_EXT`, with `RRSF_ILACE` when
@@ -2133,8 +2145,9 @@ seeker and flare. To pay for it, the rules moved:
 
 - **reortho in eleven stages of at most three multiplies** (12.2; five of six
   before), carrying a dot product or a norm in `rtmp`; the whole set every
-  16 cycles still. The world's orientation `SC_W` (12.6) follows: a stage
-  every fourth FRAME, (count >> 2) & 15 < 11, its carry beside it (`SC_wrt`).
+  16 cycles still. The world's orientation `SC_W` (12.6) followed: a stage
+  every fourth FRAME, (count >> 2) & 15 < 11, its carry beside it
+  (`SC_wrt`) - until `RR_SIMVER` 8 put `W` in the block (12.8).
 - **the steer in two halves** on phases 0 and 1, never on phase 2 (where
   the enemy decides, seeks and flares), one missile a cycle;
 - **the player's seeker on phase 2 by 3**, the enemy's beside it;
@@ -2182,13 +2195,14 @@ are not in the block (`RR_SIMVER` 4) and no recording carries the area
 `Orient` and `area_packet` are the rule, word for word, and `rrsim.py emit`
 writes FLT's table (`fa_tab`, `fa_neb`) and SHL's names (`fa_names`).
 
-- **The orientation.** FLT keeps, OUTSIDE the block (its scratch), `SC_W`:
-  the world's x, y and z axes in the player's frame, s2.14. It is the
-  identity at every setup, and every player turn turns it exactly as it
-  turns the enemy's X, Y and Z (`FL_TURN`'s last loop: three `rot3`s).
-  Every fourth FRAME runs one stage of the enemy's re-orthonormalisation on
-  it (`fl_reortho`, W swapped into X, Y, Z for the call): the whole set
-  every 64 frames (`RR_SIMVER` 7: eleven stages, the carry `SC_wrt`; 32 before).
+- **The orientation.** `W`: the world's x, y and z axes in the player's
+  frame, s2.14 - IN THE BLOCK since `RR_SIMVER` 8 (`WX`, `WY`, `WZ`; 12.8),
+  FRAME reading it as `SC_W`. It is the identity at every setup, and every
+  player turn turns it exactly as it turns the enemy's X, Y and Z
+  (`FL_TURN`'s last loop: three `rot3`s), and the TICK re-squares it (12.8).
+  Up to `RR_SIMVER` 7 it was FLT's scratch and every fourth FRAME ran a
+  stage of the re-orthonormalisation on it - a frame count, which differs
+  between machines, so it could not decide anything.
 - **An item** is a kind (sun, planet, nebula, station), an AXIS of the
   world (+x, -x, +y, -y, +z, -z) optionally tilted toward a second axis by a
   shift, a radius (tangent 4.12) and inks. Its direction is a column of W
@@ -2318,6 +2332,114 @@ still loses every fight; the raider still escapes the fighter and the
 raider), the fighter's fights run longer (its bolt became three missiles:
 fighter v fighter 40 s -> 67 s, v gunship 33 s -> 80 s), the raider's are as
 they were.
+
+### 12.8 `RR_SIMVER` 8: Phase 2's state, no-enemy flight, the local object, the spawn
+
+Wave N2 (17.7, 17.16); `tools/rrsim.py`'s header is the rule word for word.
+
+**The block** is 320 bytes (287 at `RR_SIMVER` 7): after `E`, 18 bytes of
+`W` and 15 of the local object, and two bits of `flags`:
+
+| offset | field | |
+|---|---|---|
+| 5 | db flags | bit 0 the AI frozen (DBG); `SF_ENEMY` 2, an enemy is PRESENT; `SF_SYS` 4, a SYSTEM flight |
+| 104 | 3 x 3 dw `WX`, `WY`, `WZ` | `W`, the world's axes in the player's frame (s2.14) |
+| 122 | db `lkind` | the LOCAL OBJECT's POI kind (17.1, `CL_LOCAL`); 0 none |
+| 123 | db `lmodel` | its model (`RRMDL_*`, or a prop's id: plan 9.5) |
+| 124 | 3 x p24 `L` | its position, hu, the player's frame (as the enemy's `P`) |
+| 133 | dw `lbump` | its bump radius, hu (`LOCAL_BUMP` by kind: a station 300, the size curve's ceiling) |
+| 135 | dw `lrange` | `rlen(L)` this tick |
+| 137 | the four slots | (then the stat blocks and the profile, as before) |
+
+**`W` is re-squared by the TICK**: stage 13's reortho runs on `W` in the
+cycles with `cyc & 16` and on the enemy's X, Y, Z in the others, so each
+whole set every 96 ticks (the enemy's every 48 before) and the carry
+`rtmp` shared - a run of eleven stages never mixes the two. `rrsim.py
+drift` over 20,000 ticks of all three axes turning: the enemy's basis
+within 0.62% of unit length and 0.0055 of orthogonal (0.29%, 0.0039 at
+every 48), `W` within 0.12% and 0.0018. No tick pays more for it: a stage
+a phase-2 tick, as before.
+
+**No-enemy flight.** With `SF_ENEMY` clear the tick skips every enemy
+stage - 5 (the decision, the seekers, the enemy's flare), 6 (its turns,
+view, velocity and fire), 7, its half of 8 and 9, the player's seeker
+(9b), a missile's steer (11a), every hit test against it, its half of 12
+and its reortho - and flies: the turn (W, the slots, the local object),
+thrust, the slots' motion, the player's timers and recharge, the local
+object. A beam fires at nothing; the alt missile has no lock (`EV2_NOLOCK`);
+a flare drops. `SYSTEM` and `JUMP` run FLT so (15.1, 17.7).
+
+**The local object** (17.4): turned by a player turn as `P` is (`rot_pos`
+on its integer words), moved by the player's speed alone (`L.z -= pspeed`:
+it is still in the world), measured each tick (`lrange`); at or past
+`FENCE` it is GONE (`lkind` 0: the encounter does not know it; NAV knows
+the POI); under `lbump` the ship BUMPS it - pushed out along the line as
+the enemy is (`L[c] += (L int[c] SAR 2) << 8`; under 8 hu `L.z` + 64), the
+ship STOPPED (`pspeed` 0: you cannot fly through it), and once an episode
+(`bump_cool`) `EV_BUMP` and `BUMP_DMG` off the player's shield.
+`bump_cool` counts down on phase 2 with or without an enemy.
+
+**The spawn.** An enemy is set up by ONE routine (`rrsim.spawn_enemy`,
+`fl_tspawn`) from a SPAWN RECORD in the NAV block (17.7: offset 76, db 1
+pending, db ship, db AI profile, db faction, 3 x dw its place in hu, the
+player's frame): every enemy field afresh, flying along -z at its cruise,
+`SF_ENEMY` set, the record's first byte cleared. The tick takes a pending
+one at its start (step 0b, after the result test), so NAV's at an
+interception is FLT's next tick's; a Skirmish's set-up writes its own -
+SETUP's ships, the preset's profile, draw 0's place - and takes it at once:
+the same path, and the same block as before less the new fields (a
+ship or a profile out of the presets is 0). The faction byte is carried
+for NAV and read by no tick.
+
+**A SYSTEM flight** (`SF_SYS`, set up by `RRSNF_SYS`: `rrsim.new_system`):
+no enemy, the station (kind 4, `RRMDL_STATION`) `ARRIVE_HU` (3 km) dead
+ahead, the NAV block NAV's. When its encounter ends any way but the
+player's death, the next tick DISSOLVES it (step 0: `despawn` - no enemy,
+none of its slots, `plock`, `elock`, the range and the far timer 0 - and
+the result 0), and FLT counts no restart; the player's death stands as a
+Skirmish's (FLT's restart sets the system flight up afresh). In N2 the
+station is FLT's own default: NAV's arrival writing the area's real local
+object (its POI's kind and model) is N4's.
+
+**What FRAME publishes for it** (`rrsim.frame_objects`, word for word):
+the local object is OBJECT 1 - with no enemy object, object 0 holds the
+place (model 0FFh, z 0, as for an area station) - its model, centre (L.x,
+-L.y, L.z), `W` as its basis (an area station's), its range `lrange` (it
+sets the size curve's scale; with an enemy present no nearer than
+`R_FIGHT`: the fight band's size at most - not the x1.25 dock scale nor
+`RRSOL_BIG`, which are N3's) and the level by that range. It is a
+candidate always with no enemy, and with one only inside `LOCAL_DRAW_HU`
+(12 km); drawn, it takes object 1 from an area's station item. With no
+enemy it is the one mesh and one sphere backdrop may share the view. THE
+ARBITER (17.4, plan 4.6), with an enemy present and both it and the
+area's pick published: `lz` = (L.z << 14) IDIV max(`lrange`, 1), its
+cosine off the nose (+-16384 when |L.z| >= that: `rlen` can be under
+|L.z|, and no IDIV may overflow whatever the block holds); the one drawn
+last frame is kept while it is in view
+(the local object: `lz` >= `FA_ZMIN`; the backdrop: published at all),
+else the one nearer the nose; the other is not drawn (a glare point is
+N3's). `SC_arb` carries the choice between frames.
+
+**What it costs.** `rrsim.py ops`, the worst case of 12.5.2 (a Skirmish):
+**15,608** cycles (phase 1, four missiles, and phase 2 mixed) where
+12.5.2 says 14,492 - but **the guest's tick did not grow**: FLT turned its
+scratch `W` inside every player turn since `RR_SIMVER` 4 (three `rot3`s,
+`FL_TURN`'s last loop) and the model never billed it; it does now, +1,116
+on every turning tick. What N2 adds to a Skirmish's tick on the guest is
+the enemy-present and local-object tests - a dozen `test`s and jumps on
+the tick's path, and the spawn byte's: **+1,089 cycles the two ticks of a
+frame** measured (17.18), and FRAME -354 (W's stage left it); the W reortho
+displaces the enemy's (alternate blocks of 16 cycles), so no tick carries
+both. A local object
+adds its motion, `rlen` and bump test to every tick and one `rot3` to a
+turning one: +340 cycles a tick, +630 turning (the model). NO-ENEMY
+FLIGHT, with the station, against a Skirmish's tick (the model, mean /
+worst over 240 ticks): no input 2,633 / 3,720 (6,121 / 7,860); turning on
+three axes 4,493 / 5,596 (9,289 / 10,812); turning with four live slots
+and both mounts and the flare key held 7,932 / 9,156 (12,704 / 14,048) -
+and `W1.FRAME` drops the enemy's object and its beams (17.18: measured).
+**Item 6 of N2 - the missile and flare worst tick back under 13,000 - is
+not done**: 17.18 says what it would take.
 
 ## 13. The cockpit and its instruments (VID)
 
@@ -2861,11 +2983,13 @@ is not counted).
 
 ### 15.3 The attract demo
 
-`tests/regulus/fighter-gunship-s7.rrc` rides inside SHL's image. Its start
-state goes to `RRST_RSTART` and `RRSNF_LOAD` is set; FLT's next tick takes it,
-and from the tick after SHL's `TICK` hands each record's input to
-`RRSV_SETINP`, checkpoints skipped. At the stream's end SHL works out the
-block's CRC against the file's final one and leaves `600Dh` (agrees) or
+`tests/regulus/fighter-gunship-s7.rrc` rides inside SHL's image (`.RRC`
+format 2 since `RR_SIMVER` 8: 17.14). Its start state - both blocks, 512
+bytes - goes to `RRST_RSTART` and `RRSNF_LOAD` is set; FLT's next tick
+takes it, and from the tick after SHL's `TICK` hands each record's input
+to `RRSV_SETINP`, checkpoints skipped (SHL reads no EVENT: the demo has
+none). At the stream's end SHL works out the blocks' CRC against the
+file's final one and leaves `600Dh` (agrees) or
 `BAD0h` in `RRDB_TRACE`. VID's message slot says DEMO - PRESS A KEY (15.5).
 
 ### 15.4 The black box
@@ -2884,7 +3008,7 @@ F9 (`FLIGHT`, `RESULT`) writes `FLIGHTnn.RRC`, nn the first free 00..99 (a
 door), in the folder the game was started from, in `tools/rrsim.py`'s .RRC
 format: the head, the segment's start state, the ring's records cut at
 every 256th tick with a checkpoint after each, the final CRC. The final CRC
-is the block's own when every checkpoint is in; in `FLIGHT` a save with one
+is the blocks' own (both: 17.7) when every checkpoint is in; in `FLIGHT` a save with one
 still being worked out (18 ticks) waits a frame; a FULL ring (whatever the
 mode: its recording has stopped while the simulation runs on, so the block
 is past its last record), or `RESULT`, writes up to the last checkpoint and
@@ -3063,9 +3187,12 @@ never a redesign.
 
 **What exists** (Wave N1, measured in 17.17): slot M2, the cache
 directory, the mode rows, the keys, the return door and the STUB NAV of
-17.11. **Everything else in this section is specified, not built**: each
-subsection says which wave builds it. `RR_SIMVER` is still 7 and `.RRC`
-format 1 until Wave N2 lands 17.7 and 17.14.
+17.11. **Wave N2** (17.18): `RR_SIMVER` 8 - the simulation's half of 17.7
+(12.8: `W` in the block, no-enemy flight, the local object, the spawn read
+from the NAV block, the checkpoint over both blocks), FLT's INIT honouring
+`RRDF_RESUME`, and `.RRC` format 2 (17.14). **Everything else in this
+section is specified, not built**: each subsection says which wave builds
+it.
 
 ### 17.1 Units, and the two classes of thing
 
@@ -3226,7 +3353,11 @@ enemy it is drawn only inside `LOCAL_DRAW_HU` (12 km) and no larger than
 the fight band's size, and the arbiter of the overall plan's section 8
 applies between it and the sphere backdrop (the one nearer the nose is
 drawn, with hysteresis). On arrival it is dead ahead, `ARRIVE_HU` (3 km)
-out. Wave N2 builds it in FLT.
+out. Wave N2 built it in FLT (12.8): its state, its motion, the bump, the
+fence, and FRAME's object 1 and arbiter (`rrsim.frame_objects`); `SYSTEM`'s
+set-up puts a station there. Writing the area's own local object at an
+arrival (its POI's kind and model, `here`) is NAV's, N4; the x1.25 dock
+scale and `RRSOL_BIG` are N3's.
 
 ### 17.5 The keys - the whole map
 
@@ -3341,17 +3472,21 @@ it, `emit` gives the assembler `NVB_*`): 118 bytes today.
 | 76 | 10 | a pending SPAWN for FLT: db 1, db ship, db profile, db faction, 3 x dw hu |
 | 86 | 16 x dw | `zs`: each POI's cosine off the nose, as last refreshed |
 
-**What joins the simulation block at `RR_SIMVER` 8** (Wave N2, in
-`rrsim.py` and FLT; this wave edits neither):
+**What joined the simulation block at `RR_SIMVER` 8** (Wave N2, built:
+12.8 is the table and the rules):
 
-- **`W`, the orientation** (9 x dw, 18 bytes): it was FLT's scratch,
-  re-squared by every fourth FRAME. Where the nose points now decides a
-  jump, so it is in the block and is re-squared by a TICK count - a frame
-  count differs between machines.
-- the ENEMY-PRESENT flag; the LOCAL OBJECT (db kind, db model, 3 x dw
-  position in hu, dw bump radius: 14 bytes with its flags);
-- the block stays under `RRST_NAV`: `rrsim.py emit` must assert
-  `FSIM_SIZE <= 384` (it is 287 at `RR_SIMVER` 7; about 320 then).
+- **`W`, the orientation** (`WX`, `WY`, `WZ`, 18 bytes at 104): it was
+  FLT's scratch, re-squared by every fourth FRAME. Where the nose points
+  now decides a jump, so it is in the block, turned by the tick and
+  re-squared by it - its reortho alternates with the enemy's in blocks of
+  16 cycles (12.8), so no tick pays for both.
+- the ENEMY-PRESENT flag (`flags` bit 1, `SF_ENEMY`) and the SYSTEM-flight
+  flag (bit 2, `SF_SYS`); the LOCAL OBJECT (db kind, db model, 3 x p24
+  position in hu - a p24 as the enemy's, so a slow approach moves it - dw
+  bump radius, dw its range this tick: 15 bytes at 122; "14 with its
+  flags" was the estimate);
+- the block stays under `RRST_NAV`: `rrsim.py emit` asserts `FSIM_SIZE <=
+  384` and FLT's assembly that the NAV block fits: 320 bytes.
 
 **The checkpoint CRC** covers the simulation block and then the NAV block
 as one run of bytes: `STATE[0 .. FSIM_SIZE)` followed by `STATE[RRST_NAV ..
@@ -3359,6 +3494,13 @@ RRST_NAV + NVB_SIZE)`. **The start state** of a segment is the whole 512
 bytes at `RRST_RSTART`, as it always had room for. Derived and outside
 every CRC, rebuilt from the two blocks and the record after any load: each
 POI's displayed direction and whatever else NAV caches, in `RRST_NPRIV`.
+
+**The spawn record** (offset 76, 10 bytes) is read by FLT's tick: a
+pending one (byte 0 = 1) at the start of a tick sets the enemy up and its
+first byte is cleared (12.8); a Skirmish's set-up writes its own and
+takes it at once, so there is one path for an enemy. A Skirmish zeroes the
+rest of the NAV block (no NAV runs there); a SYSTEM flight's set-up leaves
+it as NAV has it.
 
 **RUN and the simulation.** The simulation block is one encounter's: it is
 set up afresh at a fight or an arrival. The NAV block and the system
@@ -3368,7 +3510,9 @@ time and quitting loses the place; `RRST_RUN` (12.3) is reserved for the
 block Phase 3 gives a file.
 
 **Who ticks**, and so who records (exactly one module appends a tick's
-record, from one shared include, `rrring.inc`: Wave N2):
+record; the recorder is FLT's `fl_rec` today, and becomes one shared
+include, `rrring.inc`, when NAV first records - Wave N4, the first module
+with a `JUMP` tick: N2 did not split it out for a single user):
 
 | mode | TICK stages | records |
 |---|---|---|
@@ -3686,23 +3830,37 @@ INIT reads nothing it already has: the record at `RRST_SYS` is valid (its
 
 Nothing old is kept: the demo recording and the tests' are regenerated.
 
+Built in Wave N2: `rrsim.record`, `parse_rrc` and `play` are the format
+and the reference reader; SHL's F9 writer and its attract demo the guest's.
+
 - **One stream across every mode.** A record is still (db hold 1..255, dw
   input word); FLT appends it in `SYSTEM`, NAV in `JUMP`.
-- **The head** is format 1's 32 bytes with `fmt` 2, `RR_SIMVER` 8, and in
-  its six spare bytes: dw the system record's length (0: a Skirmish), dw
-  its CRC-16, 2 x 0.
+- **The head** is format 1's 32 bytes with `fmt` 2 (the magic stays
+  `RRC1`), `RR_SIMVER` 8, the start state's length 512, and in its six
+  spare bytes: dw the system record's length (0: a Skirmish), dw its
+  CRC-16, 2 x 0. The scenario word is player << 8 | enemy, the enemy 0FFh
+  for a flight begun with no enemy (a `SYSTEM` flight).
 - **The start state** is 512 bytes: `STATE[0 .. 512)` at the segment's
-  start, the simulation block and the NAV block where they lie.
+  start, the simulation block and the NAV block where they lie and the
+  gaps 0 (`rrsim.pack_start`).
 - **The system record** follows it when its length is not zero, so a file
-  replays with nothing else.
+  replays with nothing else. (N2 writes 0: no system record is loaded yet,
+  N4/N7.)
 - **A checkpoint** is the record (0, CRC) after every 256th tick, the CRC
-  of 17.7.
+  of 17.7 - the FIRST hold-0 record once the tick count reaches a
+  multiple of 256.
 - **An EVENT** is a record of hold 0 that is NOT that checkpoint - at a
   tick that is no multiple of 256, or after the checkpoint at one that
-  is: (db 0, db id, db length) and then `length` bytes. (The plan said
-  hold 0 was free; it is format 1's checkpoint.) Phase 2 writes none.
+  is: (db 0, db id, db length) and then `length` bytes, applied before the
+  next tick. (The plan said hold 0 was free; it is format 1's checkpoint.)
+  One id is defined: **`EVT_SPAWN` 1**, 10 bytes, a spawn record written
+  into the NAV block - what NAV's tick will write at an interception
+  (N5), recorded so by a HOST that injects one (the tests; `rrsim.py
+  system`). The guest writes none in Phase 2, and SHL's demo player skips
+  no event (its recording has none).
 - F9 works in `SYSTEM` and `JUMP` because SHL's FRAME is a stage of both
-  (run: 17.17); the larger start state rides in SHL's file buffer.
+  (run: 17.17); the larger start state rides in SHL's file buffer
+  (`sh_sbuf` already had `RRST_SIMMAX` for it).
 
 ### 17.15 kern_mega
 
@@ -3749,16 +3907,21 @@ area; the system record's 512 bytes and 16 POIs.
 
 **Owed by the waves that follow** (found while building N1):
 
-- **N2 (FLT, `rrsim.py`)**: INIT honours `RRDF_RESUME` (7.4) - today a
-  return door starts a new fight; `W`, the enemy-present flag and the
-  local object into the block with `FSIM_SIZE <= 384`; the checkpoint over
-  both blocks; `rrring.inc`; the spawn read from the NAV block; `.RRC`
-  format 2; bits 12-14 masked (they are already, and a recording with bit
-  14 set replays).
+- **N2 (FLT, `rrsim.py`)**: DONE (17.18) - INIT honours `RRDF_RESUME`;
+  `W`, the enemy-present flag and the local object in the block (320
+  bytes); the checkpoint over both blocks; the spawn read from the NAV
+  block; `.RRC` format 2; bits 12-14 masked. NOT done: `rrring.inc` (one
+  user until N4: 17.7), area items as general directions (plan 4.7: the
+  area instance is NAV's, N4, and FLT reads its `item`s then), the worst
+  tick under 13,000 (17.18).
 - **N3 (`rrrender.py`, R3D)**: `RRSF_NAVX` through `r3_ilframe`'s door, the
   marker primitive, streaks, `RRSOL_BIG`, `RRSB_PHASE`, the sub-window;
   `rrrender.pack_scene` learns `RRSNX`.
-- **N4 (NAV, SHL)**: the tick assembled from 17.3-17.8 as ONE reference
+- **N4 (NAV, SHL)**: at an arrival, the local object written from the
+  POI (`lkind`, `lmodel`, `lbump`, `L` = (0, 0, `ARRIVE_HU`)) - FLT's
+  SYSTEM set-up puts a default station there until then; `rrring.inc`
+  out of FLT's `fl_rec` when NAV records `JUMP`; the tick assembled from
+  17.3-17.8 as ONE reference
   function in `rrnav.py` (its steps are normative; their order in a tick is
   17.7's and 17.8's prose until that function exists) and the guest equal
   to it; SETUP's SYSTEM row; `rrnav.py emit` in `make regulus`; SHL's and
@@ -3811,3 +3974,83 @@ after Enter was held into the flight (bit 14 in its first records) replays
 protected-mode bracket; 86Box; an EGA; a miss on a machine whose disk
 really is out; the return door in the middle of a real flight that
 continues (FLT restarts: N2).
+
+### 17.18 Measured (Wave N2, 2026-12-06)
+
+MartyPC, the 360KB disks, `tests/regulusflight.py` on `os8088_5150_herc_gla`
+and `os8088_5150_cga_gla`, every wait on the guest's own counters, the host
+stepping the simulation (`RRMB_HOST`, `RRMB_STEP`), the same on both:
+
+- a Skirmish (fighter v gunship, seed 7), 300 scripted ticks: both blocks
+  equal to `rrsim` after every step, FLT's tick-256 checkpoint (now over
+  both blocks, 28 ticks to work out) equal to `rrsim.checksum()`;
+- `SYSTEM` by the mailbox, a SYSTEM flight set up (`RRSNF_SYS`): both
+  blocks equal to `rrsim.new_system`; NO-ENEMY FLIGHT, the station pulled
+  to 350 m, 175 ticks of thrust, turns, a beam at nothing and a flare - the
+  BUMP (pushed out, stopped) asserted, the blocks equal after every step,
+  FRAME's packet equal to `rrsim.frame_objects` (object 0 the held place,
+  object 1 the station, the PLANET area's backdrop) and `RRSIF_NOTGT` set;
+- THE RETURN DOOR mid-flight: slot M2 unloaded, NAV evicted, `SYSTEM`
+  asked for - `RRE_AGAIN`, the bracket left and entered again - and the
+  flight CONTINUED: the guest's blocks equal to the reference advanced by
+  the 4 (Hercules) and 4 to 8 (CGA) ticks the clock ran with no key in
+  between (before N2 FLT's INIT set a new fight up there);
+- a spawn record poked into the NAV block (a gunship, `intercept_spawn`'s
+  place 9.3 km out): taken by the next tick, the fight stepped 190 ticks
+  equal; then the ARBITER walked through its states packet for packet
+  (`LLLLLBB---------`: the station drawn at the fight band's size, the
+  backdrop, neither in view), each packet equal to `frame_objects`.
+
+The glass (`RFSHOTS`): the station and the planet behind it in no-enemy
+flight, the gunship spawned ahead with the TGT side lit. **Found**: VID's
+derived message line says TARGET SHIELDS DOWN in no-enemy flight - it reads
+the enemy's shield (0) and not `RRSIF_NOTGT`; the cockpit's is the fix
+(13.1). **Also found**: a test that pokes `L` without `lrange` gave FRAME an
+L its range did not describe, and the arbiter's IDIV overflowed (a divide
+fault on an 8086); the cosine is clamped since (12.8) and the test writes
+the two together.
+
+**What it costs** - `tools/rrbench.py`, the 6.5 bench on CGA, the `4
+PLNTS` area (6), two ticks a frame, the base commit's tree against N2's
+(thousands of cycles, mean / worst tenth):
+
+| | before N2 | N2, a Skirmish | N2, no enemy | N2, no enemy, the station at the enemy's place |
+|---|---|---|---|---|
+| 2 sim ticks | 20.3 / 23.9 | 21.5 / 24.4 | 11.7 / 11.7 | 13.5 / 13.9 |
+| W1.FRAME | 13.7 / 18.3 | 13.4 / 18.1 | 10.9 / 12.2 | 12.1 / 13.0 |
+| W2.DRAW | 190.5 / 263.9 | 203.0 / 223.4 | 82.4 / 145.4 | 182.7 / 198.5 |
+| a frame | 363.7 / 469.7 | 363.9 / 470.2 | 149.5 / 242.8 | 311.0 / 403.8 |
+
+Frame by frame (the same deterministic fight) N2 costs a Skirmish +1,089
+cycles the two ticks (median +1,101): the tests of 12.8, not a rule. No
+enemy saves 45% of the tick (9.7k a frame) and 2.5k of FRAME; the rest of
+the frame's saving is R3D's, with no mesh to draw. `rrsim.py ops` (the
+model, 12.8): no enemy, the station ahead, 2,633 cycles a tick mean, 5,596
+turning, 9,156 at worst.
+
+**The worst tick is NOT under 13,000** (N2's item 6). The model's worst is
+15,608 (phase 1, four missiles; phase 2 mixed, 15,448): 12.5.2's 14,492
+plus the W turn FLT always paid and the model never billed (+1,116). All
+three phases are within 200 cycles of each other, so moving work between
+phases buys nothing; what dominates is ONE player turn with four live
+slots - twelve rotations, three more for `W` - beside the enemy's view or
+seekers. What it would take (2,600 cycles):
+
+| lever | saves (the model) | costs |
+|---|---|---|
+| `W` as two vectors, `WZ` = `WX` x `WY` worked out by FRAME and NAV | ~370 a turning tick | 6 multiplies a FRAME; NAV's `view_z` 3 more a POI |
+| `W` turned by `rot2` (two shears, as a slot's velocity) | ~370 | a 1-degree wobble of every backdrop against the enemy |
+| the slots kept in the WORLD frame, never turned | ~2,300 a turning tick | every hit test and FRAME line turned into the player's frame: ~1,600 a tick with two slots moving - net ~700 |
+| three live slots, not four | ~800 | a fight with fewer shots in the air (a rule the owner sees) |
+| three held axes paid on two ticks of three | ~1,500 on one tick of three | the three-axis turn rate falls by a third (a rule the owner feels) |
+
+The first three are honest and together ~1,400: about 14,200. Under
+13,000 needs one of the last two, which change what the player sees or
+feels - the owner's decision, not a wave's.
+
+**Not run**: a protected-mode bracket; 86Box; VGA (VP, mode 0Dh) - the
+packet is VID-independent and the planar R3D draws the same object list,
+but no N2 row ran there; F9 in `SYSTEM` (17.14's writer is unchanged but
+for its sizes - the demo, its reader, replays: `t_regulus_sim`); NAV's
+arrival writing the local object (N4).
+

@@ -52,8 +52,9 @@ then, both mounts firing (bolts in the air, hits on the gunship, effects
 playing) and the speaker allowed to play the combat song (SND's
 RRSNCF_SPKMUS). FLT's own FRAME publishes the packet. The enemy's hull is
 topped up each frame so the fight never ends. The guest's orientation and
-published backdrop are checked against rrsim's Orient / area_packet every
-frame (the cosmetic rules are exact too).
+published backdrop are checked against rrsim's area_packet every frame, on
+the W the reference's own ticks turned and re-squared (RR_SIMVER 8: W is in
+the block) - the cosmetic rules are exact too.
 """
 import sys, os, re, struct, json, math, shutil, subprocess, time
 
@@ -125,13 +126,9 @@ def lstoff(lst, label):
     raise KeyError(label)
 
 
-def sc_w():
-    """FLT's SC_W (STATE offset), off its listing: `mov di, SC_W` (BF lo hi)."""
-    for l in open("build/rrflt.lst", errors="replace"):
-        if re.search(r"mov di, SC_W\s*$", l.split(";")[0]):
-            b = re.match(r"\s*\d+ [0-9A-F]{8} BF([0-9A-F]{2})([0-9A-F]{2})", l)
-            return int(b.group(2) + b.group(1), 16)
-    raise KeyError("SC_W")
+def sc_w(S):
+    """W's STATE offset: the block's WX (RR_SIMVER 8: W is simulation)."""
+    return S.offs_of("WX")
 
 
 def frame_input(S, f):
@@ -232,7 +229,7 @@ def run(machine, tag, area, nfr=240):
             d[name] = o
             o += sz * cnt
         return d
-    FS, FSS, SCW = offs(S.STATE), offs(S.STAT), sc_w()
+    FS, FSS, SCW = offs(S.STATE), offs(S.STAT), sc_w(S)
     r3lst = R3LST[machine]
     shots = int(os.environ.get("SHOTS", "0"))
     with os88ui.boot("build/os8088-360.img", apps="build/regulus360.img",
@@ -303,7 +300,6 @@ def run(machine, tag, area, nfr=240):
         stl = m.lin(state, 0)
         frames, cur, stage, t0, sub, st0 = [], None, None, None, None, None
         f, done, nbad, nshot, mirror, pend = 0, False, 0, 0, None, None
-        o = S.Orient()
         while True:
             m.run()
             if not m.wait_stop(120, poll=0.001):
@@ -348,12 +344,10 @@ def run(machine, tag, area, nfr=240):
                 sc = bytes(m.read(m.lin(scene, 0), K["RRSC_SIZE"]))
                 kind, nobj = sc[K["RRSC_BD"]], sc[K["RRSC_NOBJ"]]
                 gw = struct.unpack("<9h", bytes(m.read(stl + SCW, 18)))
-                if mirror is None:
-                    o.nf = struct.unpack("<H", bytes(m.read(stl + SCW + 18, 2)))[0]
-                else:
-                    o.frame()
-                    bd, stn = S.area_packet(area, o.W)
-                    want = [c for v in o.W for c in v]
+                if mirror is not None:
+                    mw = [mirror.WX, mirror.WY, mirror.WZ]
+                    bd, stn = S.area_packet(area, mw)
+                    want = [c for v in mw for c in v]
                     ok = list(gw) == want
                     gsc = R.unpack_scene(sc)[0]
                     if bd:
@@ -367,7 +361,9 @@ def run(machine, tag, area, nfr=240):
                                 gbd.get("night") == bd.get("night")
                     else:
                         ok = ok and kind == 0
-                    if stn:
+                    if mirror.lkind:
+                        pass            # (the local object's: frame_objects)
+                    elif stn:
                         ok = ok and nobj == 2 and gsc["objects"][1]["centre"] == stn["centre"] and \
                             gsc["objects"][1]["basis"] == stn["basis"]
                     elif nobj > 1:
@@ -412,25 +408,36 @@ def run(machine, tag, area, nfr=240):
                     nshot += 1              # glass has shown this frame since)
                 # the enemy's pose for the next ticks, then the step
                 P, X, Y, Z = enemy_pose(f)
-                for c in range(3):
-                    m.write(stl + FS["P"] + 3 * c + 1, struct.pack("<h", P[c]))
-                m.write(stl + FS["X"], struct.pack("<9h", *(X + Y + Z)))
-                m.write(stl + FS["espeed"], struct.pack("<hh", 0, 0))
-                m.write(stl + FS["E"], struct.pack("<3h", 0, 0, 0))
-                fl = m.read(stl + FS["flags"], 1)[0]
-                m.write(stl + FS["flags"], bytes([fl | 1]))
+                noen = os.environ.get("RRNOENEMY", "")
+                if noen:
+                    # RR_SIMVER 8's NO-ENEMY FLIGHT (REGULUS-SPEC 12.8): the
+                    # enemy-present flag cleared; "2": the station as the
+                    # local object where the enemy's pose would be (L, its
+                    # bump radius and range in one write)
+                    fl = m.read(stl + FS["flags"], 1)[0]
+                    m.write(stl + FS["flags"], bytes([fl & ~S.SF_ENEMY & 0xFF]))
+                    if noen == "2":
+                        m.write(stl + FS["lkind"], struct.pack("<BBBhBhBhHH", S.K_STATION,
+                                                                S.MDL_STATION, 0, P[0], 0, P[1], 0,
+                                                                P[2], 0, S.rlen(*P)))
+                else:
+                    for c in range(3):
+                        m.write(stl + FS["P"] + 3 * c + 1, struct.pack("<h", P[c]))
+                    m.write(stl + FS["X"], struct.pack("<9h", *(X + Y + Z)))
+                    m.write(stl + FS["espeed"], struct.pack("<hh", 0, 0))
+                    m.write(stl + FS["E"], struct.pack("<3h", 0, 0, 0))
+                    fl = m.read(stl + FS["flags"], 1)[0]
+                    m.write(stl + FS["flags"], bytes([fl | 1]))
                 hm = struct.unpack("<H", bytes(m.read(stl + FS["estat"] + FSS["hull_max"], 2)))[0]
                 m.write(stl + FS["ehull"], struct.pack("<H", hm))
                 ph = struct.unpack("<H", bytes(m.read(stl + FS["pstat"] + FSS["hull_max"], 2)))[0]
                 m.write(stl + FS["phull"], struct.pack("<H", ph))
                 inp = frame_input(S, f)
-                # mirror the ticks' turns (TURN_HOOK) on the guest's own block
-                mirror = S.Rec(S.STATE)
-                S.unpack_into(mirror, S.STATE, bytes(m.read(stl, S.STATE_SIZE)))
-                S.TURN_HOOK = o.turn
+                # the reference's ticks on the guest's own blocks: its W
+                # (turned and re-squared by the tick) is what FRAME draws by
+                mirror = S.unpack_start(bytes(m.read(stl, S.START_SIZE)))
                 for _ in range(TPF):
                     S.tick(mirror, inp)
-                S.TURN_HOOK = None
                 m.write(mb + K["RRMB_ARG0"], struct.pack("<HH", inp, TPF))
                 m.write(mb + K["RRMB_CMD"], bytes([K["RRMB_STEP"]]))
                 f += 1
