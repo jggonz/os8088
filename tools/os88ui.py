@@ -1062,6 +1062,27 @@ class UI:
         except Exception as e:                              # noqa: BLE001
             return "(unreadable: %s)" % e
 
+    def unzoom(self, w, limit=T_MOVE):
+        """Take a window in SPEC.md 11.95's STANDARD state (the whole desktop
+        band) back to its user rectangle: a double-click on its title bar,
+        confirmed by the record no longer spanning the screen. Raises if it
+        did not shrink - a window with nothing banked zooms on a double-click
+        rather than restoring, and this does not try twice."""
+        w = self.raise_window(w, limit=limit)
+        was = (w.x, w.y, w.w, w.h)
+        cx = w.x + w.w // 2
+        cy = w.y + max(2, w.title_h // 2)
+        self.mo.dblclick(cx, cy, settle=0)
+
+        def shrunk():
+            n = self._refresh(w)
+            return n is not None and (n.x, n.y, n.w, n.h) != was
+        self._wait(shrunk, "window %r to leave the zoomed state" % w.title,
+                   limit, snapshot=lambda: "the record is %r"
+                   % ((lambda n: (n.x, n.y, n.w, n.h))(self._refresh(w)),))
+        self._ui_done("the restore of %r" % w.title, limit=limit)
+        return self._refresh(w)
+
     def drag_window(self, w, dx, dy, limit=T_MOVE):
         """move_window by a DELTA. The spelling most callers mean."""
         w = self._as_win(w)
@@ -1281,6 +1302,20 @@ class UI:
         # "Heap Compaction" window over the RAM disk's zone.
         wins = self.windows()
         over = [w for w in wins if w.visible and w.covers(x, y)]
+        if over and not any(
+                (lambda fs: fs is not None and fs[0] == drv and fs[2])(
+                    self.fs_of(w)) for w in wins):
+            # **ON CGA A NEW WINDOW OPENS ZOOMED** (SPEC.md 11.95): the whole
+            # desktop band, so a second drive's zone is under the first
+            # drive's window. A window spanning the band is in the STANDARD
+            # state, and a double-click on its title bar takes it back to its
+            # smaller rectangle - which is what the guide tells a CGA user to
+            # do (tools/guide/disks/system-disk.md). Only then is it covered.
+            for w in over:
+                if w.w >= geom.word(self.m, "vid_w", self.sym) and w.x == 0:
+                    self.unzoom(w, limit=limit)
+            wins = self.windows()
+            over = [w for w in wins if w.visible and w.covers(x, y)]
         if over:
             # The already-open root has its own title and dock tile. Raising
             # it keeps other instances alive and never clicks through a window.
