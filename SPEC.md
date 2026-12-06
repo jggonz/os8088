@@ -66483,7 +66483,14 @@ rather than a slow one:
   refuses to draw a row that would cross it, so nothing would ever erase what a
   scroll to `[wd_bot]` pushed into it. The first build did exactly that and
   left **four scanlines of the last row's glyphs standing**, on a picture that
-  still reads as text.
+  still reads as text. **"Whole" is read off the pushed layout's `[wd_ryb]`,
+  not off `[wd_vrows]`**, which counts 8px cells: on a formatted note the
+  view's last counted row can itself cross `[wd_bot]`, and clamping its
+  bottom there put the sliver back in the band (CGA's restored Word with
+  WELCOME.DOC, five scanlines). The band ends one pixel above the FIRST row
+  that is not whole, and not at the glyph bottom of the last that is: a
+  formatted row is taller than its glyphs, so stopping at the glyphs leaves
+  the row that moved out of the view standing in the spacing below them.
 - **The rows the push cannot vouch for are drawn whether a signature moved or
   not** — the caret's own row, which the split truncated, down to the split's,
   whose pixels the scroll left standing as a copy of what has just moved off
