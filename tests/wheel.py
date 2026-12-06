@@ -42,9 +42,9 @@ import os88marty                                            # noqa: E402
 import os88ui                                               # noqa: E402
 from npscroll import Note                                   # noqa: E402
 import os88readme                                           # noqa: E402
+import os88build                                            # noqa: E402
 
 IMG = os.path.join(ROOT, "build", "os8088-360.img")
-APPS = os.path.join(ROOT, "build", "apps360.img")
 WHEEL_STEPS = 3                 # apps/os88api.inc - lines a notch
 
 
@@ -136,7 +136,22 @@ def main():
     bad = []
     # leg N opens README.TXT off the SYSTEM disk, which the 360KB one stopped
     # carrying (SPEC.md 136.10.3): a scratch copy with the shipped file added
-    with os88ui.boot(os88readme.with_readme(IMG, "wheel"), apps=APPS, machine=a.machine,
+    # leg D scrolls B:/APPS, and it needs 2 x WHEEL_STEPS + 1 rows past the
+    # view. apps360.img's APPS is a CURATED folder (SPEC.md 24.6.1) and was
+    # down to 12 entries against 7 visible, so B: is a scratch disk whose
+    # APPS is 24 small files the leg owns - the subject is the wheel, not
+    # what that disk ships this month.
+    src = os88build.at("build/wheelsrc")
+    os.makedirs(src, exist_ok=True)
+    files = []
+    for k in range(24):
+        f = os.path.join(src, "ROW%02d.TXT" % k)
+        if not os.path.exists(f):
+            open(f, "w").write("wheel row %d\r\n" % k)
+        files.append("APPS:" + f)
+    apps = os88build.at("build/wheelb.img")
+    os88marty.scratch_disk(apps, *files)
+    with os88ui.boot(os88readme.with_readme(IMG, "wheel"), apps=apps, machine=a.machine,
                      verbose=not a.quiet,
                      quick=True) as ui:
         ui.still(0)     # booted on STATE; the first paint done (SOAK-SPEED 4)

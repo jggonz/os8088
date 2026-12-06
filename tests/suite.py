@@ -15033,7 +15033,7 @@ SOAK = [
         "rows, -5 clamped at 0, not read unsigned). Red with the nibble "
         "decode removed; needs `make marty` built with patch 15",
         needs=("marty",), serial=True,
-        wants=("build/os8088-360.img", "build/apps360.img")),
+        wants=("build/os8088-360.img",)),
     Row("pkgthumb-np", "soak", py("tests/pkgthumb.py", "notepad"), 40.0,
         "SPEC.md 13.10.7: the thumb gesture inside a PACKAGE - Note Pad.",
         needs=("marty",), serial=True,
