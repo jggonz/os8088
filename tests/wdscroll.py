@@ -137,6 +137,14 @@ with M.launch("build/os8088-360.img", apps=DISK, machine=a.machine,
     M.quiesce(m, lambda: m.disk().get("reads"), guest=1.0,
               what="Word's open to stop reading")
     M.settle(m)
+    # THE WINDOW THE LEGS WERE ARRANGED IN. SPEC.md 11.95 opens Word zoomed
+    # to CGA's whole band; the scroll track is then longer, and leg G's
+    # six-pixel thumb drag moved the view one row where it was arranged to
+    # pass a page (top=1, vrows=9). Restored, every leg's case is the one its
+    # numbers describe.
+    wd = dispcp.win_list(m, S)[-1]
+    dispcp.unzoom(m, mo, S, wd)
+    M.settle(m)
 
     raw = m.read(S("inst_tab"), 32*12); seg = None
     for i in range(12):
