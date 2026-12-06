@@ -3869,13 +3869,7 @@ r3_fdone:
     mov ax, [r3_fpls + bx]
     mov [.pb + 2], ax
     mov dx, [si + RRSFD_SEED]
-    mov bx, dx                      ; the first point: (seed & 7) * 2
-    and bx, 7
-    shl bx, 1
-    shl bx, 1
-    add bx, r3_fpts
-    push bx
-    mov ax, [si + RRSFD_INK]        ; the rest is patched only when the
+    mov ax, [si + RRSFD_INK]        ; the inks are patched only when the
     mov cl, [si + RRSFD_N]          ; record's seed, n, inks or embers' ink
     mov ch, [si + RRSFD_HOT]        ; moved (a field at rest: once)
     cmp dx, [r3_fdks]
@@ -3888,7 +3882,6 @@ r3_fdone:
     mov [r3_fdks], dx
     mov [r3_fdks + 2], ax
     mov [r3_fdks + 4], cx
-    push bx
     mov bl, al                      ; THE INKS: ink0 the dots and the plates'
     xor bh, bh                      ; bodies, ink1 the shards and the plates'
     mov al, [r3_dsol + bx]          ; top rows, the hot ink the EMBERS (ink0's
@@ -3904,88 +3897,149 @@ r3_fdone:
     mov al, [r3_dsol + bx]
     mov [.c1 + 1], al
     mov [.p1 + 1], al
-    mov al, 79h                     ; THE MIRROR (seed bits 15, 8): each sign's
-    test dh, 80h                    ; jump turned (JNS <-> JS)
-    jz .sx
-    dec ax
-.sx:
-    mov [.x1j], al
-    mov al, 79h
-    test dh, 1
-    jz .sy
-    dec ax
-.sy:
-    mov [.y1j], al
-    pop bx
-    mov al, cl                      ; the points: n, at most RRSFD_MAXN
-    cmp al, RRSFD_MAXN
+.kk:
+    mov al, cl                      ; THE POINTS (12.10.7): n, at most
+    cmp al, RRSFD_MAXN              ; RRSFD_MAXN, of the run at (seed & 7) * 2
     jbe .n1
     mov al, RRSFD_MAXN
 .n1:
+    mov ah, dl
+    and ah, 7
+    mov cx, ax                      ; CL = n, CH = the run
+    mov ax, [si + RRSFD_RX]         ; THE SCALES rrx = (r rx) >> 7, rry = (r
+    cmp ax, [r3_fska]               ; ry) >> 7, a point's: made when the
+    jne .sc                         ; radii, the run or n moved
+    cmp cx, [r3_fska + 2]
+    je .ro
+.sc:
+    mov [r3_fska], ax
+    mov [r3_fska + 2], cx
+    mov word [r3_fskb], 0FFFFh      ; (and the turn made again)
+    push si
+    push dx
+    push di
+    mov bx, ax                      ; BL = rx, BH = ry
+    mov al, ch                      ; SI -> the run's first point (x 6: a
+    xor ah, ah                      ; point 3 bytes, the run 2 points a step)
+    shl ax, 1
+    mov si, ax
+    shl ax, 1
+    add si, ax
+    add si, r3_fpts + 1             ; (its r)
+    mov di, r3_frr
+    xor ch, ch
+    mov al, cl                      ; the loop's end: r3_frot + 3n
+    xor ah, ah
+    mov dx, ax
+    shl ax, 1
+    add ax, dx
+    add ax, r3_frot
+    mov [.e + 2], ax
+    jcxz .sd
+.s1:
+    mov al, [si]
+    mul bl
+    shl ax, 1
+    mov [di], ah
+    mov al, [si]
+    mul bh
+    shl ax, 1
+    mov [di + 1], ah
+    add si, 3
+    inc di
+    inc di
+    loop .s1
+.sd:
+    pop di
+    pop dx
+    pop si
+.ro:
+    mov al, [si + RRSFD_ROLL]       ; THE TURN (RR_ABI 19): X = (rrx COS[b])
+    mov ah, dh                      ; >> 7, Y = (rry COS[b - 64]) >> 7, b = the
+    and ah, 81h                     ; point's angle mirrored (x: 128 - a; y:
+    cmp ax, [r3_fskb]               ; -a) and turned by the roll; made when
+    je .k                           ; the roll, the mirror or the scales moved
+    mov [r3_fskb], ax
+    mov cl, 0D8h                    ; one mirror: NEG AL; none or both: MOV AL,
+    test ah, 80h                    ; AL (2 bytes, a no-op)
+    jz .m1
+    add al, 128                     ; (x's: + 128)
+.m1:
+    mov [.ra + 1], al
+    test ah, 81h
+    jz .m2
+    jpe .m2                         ; (both bits: even parity)
+    mov byte [.rn], 0F6h
+    mov [.rn + 1], cl
+    jmp short .m3
+.m2:
+    mov word [.rn], 0C08Ah
+.m3:
+    push si
+    push di
+    mov cl, [r3_fska + 2]           ; n
+    xor ch, ch
+    jcxz .rd
+    mov al, [r3_fska + 3]           ; the run's first point
     xor ah, ah
     shl ax, 1
-    add ax, bx
-    mov [.e + 2], ax
-.kk:
-    mov ax, [si + RRSFD_RX]         ; THE SCALES: TX[k] = ((2k + 1) rx) >> 5 -
-    cmp ax, [r3_fkey]               ; 8.8 sums from rx * 8 by rx * 16 - and
-    je .k                           ; TY by ry; kept while the radii are
-    mov [r3_fkey], ax               ; (a field at a steady range)
-    xor ah, ah
-    mov cl, 3
-    shl ax, cl
-    mov bx, ax
-    shl bx, 1
-    mov dl, [si + RRSFD_RY]
-    xor dh, dh
-    shl dx, cl
-    mov bp, dx
-    shl bp, 1
-    mov si, r3_ftab
-    mov cl, 16
-.t:
-    mov [si], ah
-    mov [si + 16], dh
-    inc si
-    add ax, bx
-    add dx, bp
-    dec cl
-    jnz .t
-.k:
+    mov si, ax
+    shl ax, 1
+    add si, ax
+    add si, r3_fpts
+    mov di, r3_frr
+    mov bp, r3_frot
+    mov bx, r3_fcos
+.r1:
+    mov al, [si + 2]                ; a
+.rn: neg al
+.ra: add al, strict byte 0
+    mov dh, al
+    xlat                            ; COS[b]
+    imul byte [di]
+    shl ax, 1
+    mov dl, ah                      ; X
+    mov al, dh
+    sub al, 64
+    xlat                            ; COS[b - 64] = SIN[b]
+    imul byte [di + 1]
+    shl ax, 1
+    mov al, [si]                    ; the flags
+    mov [ds:bp], al
+    mov [ds:bp + 1], dl
+    mov [ds:bp + 2], ah             ; Y
+    add si, 3
+    inc di
+    inc di
+    add bp, 3
+    loop .r1
+.rd:
+    pop di
     pop si
-    mov bx, r3_ftab                 ; BX = the tables, SI = the points, DI =
-    jmp .e                          ; the records, CX = x, BP = the byte
+.k:
+    mov si, r3_frot                 ; SI = the turned points, BX = the masks,
+    mov bx, r3_ftab                 ; DI = the records, CX = x, BP = the byte
+    jmp .e
 .p:
-    lodsw                           ; AL = ex, AH = ey
-    mov dx, ax
-    and al, 0Fh
-    xlat
-    cbw                             ; (an offset is under 128)
-    or dl, dl
-.x1j:
-    jns .x1
-    neg ax
-.x1:
+    lodsb                           ; DL = the flags: plate 80h, shard 40h,
+    mov dl, al                      ; phase 20h, ember 10h
+    lodsw                           ; AL = X, AH = Y
+    mov dh, ah
+    cbw
 .cx: add ax, strict word 0
 .w: cmp ax, strict word 0           ; (unsigned: either side)
     jae .e
     mov cx, ax                      ; CX = x
     mov al, dh
-    and al, 1Fh
-    xlat
     cbw
-    or dh, dh
-.y1j:
-    jns .y1
-    neg ax
-.y1:
+    neg ax                          ; (y = cy - Y)
 .cy: add ax, strict word 0
 .h: cmp ax, strict word 0
     jae .e
 .rq: cmp di, strict word 0          ; (fewer than R3_FPLR records left: done)
     ja .r
-    test dh, 20h                    ; a PLATE (ey's bit 5): out of the loop
-    jnz .pl
+    or dl, dl                       ; a PLATE: out of the loop
+    js .pl
     mov dh, al                      ; DH = the row
     mov bp, ax
     shl bp, 1
@@ -4087,18 +4141,18 @@ r3_fdone:
     pop si
     jmp .e
 
-r3_fkey:    dw 0                    ; the radii TX and TY were made for
 r3_fdks:    dw 0FFFFh, 0FFFFh, 0FFFFh   ; the seed, inks, n and hot the loop is patched for
-; r3_ftab: TX, TY (r3_fdone's, a field's), then a run's bits in a card byte
-; by its first pixel (x & pm): one pixel, two, three (cut at the byte's end)
+r3_fska:    dw 0FFFFh, 0FFFFh       ; the radii, n and run r3_frr was made for
+r3_fskb:    dw 0FFFFh               ; the roll and mirror r3_frot was made for
+; r3_ftab: a run's bits in a card byte by its first pixel (x & pm): one
+; pixel, two, three (cut at the byte's end)
 %if R3_FMT == RRF_2BPP
  %assign R3_FB 2
 %else
  %assign R3_FB 1
 %endif
-R3_FTDOT    equ 32
+R3_FTDOT    equ 0
 r3_ftab:
-    times 32 db 0
 %assign R3FT_L 1
 %rep 3
  %assign R3FT_P 0
@@ -4117,14 +4171,35 @@ r3_ftab:
  %assign R3FT_L R3FT_L + 1
 %endrep
 r3_ftb:     db R3_FTDOT + 16, R3_FTDOT + 8, R3_FTDOT, R3_FTDOT + 8  ; TUMBLE 3, 2, 1, 2
-; rrrender FIELD_PTS (its selfcheck reads this): ex = kx | x's sign << 7 |
-; shard << 6 | phase << 5 | ember << 4, ey = (16 + ky) | y's sign << 7 |
-; plate << 5
+; rrrender FIELD_POLAR (its selfcheck reads this): a point is (flags, r,
+; a) - plate 80h | shard 40h | phase 20h | ember 10h, r 0..127 of the unit
+; disc, a 0..255 a turn from the view's right toward its up
 r3_fpts:
-    db 004h, 031h, 0C0h, 090h, 0B2h, 012h, 062h, 010h, 081h, 094h, 080h, 030h, 022h, 010h, 0E1h, 09Eh
-    db 083h, 011h, 011h, 010h, 0A0h, 0B0h, 0E1h, 011h, 006h, 013h, 040h, 094h, 0A0h, 010h, 061h, 010h
-    db 000h, 0B4h, 0C1h, 010h, 032h, 013h, 063h, 096h, 086h, 090h, 003h, 033h, 020h, 091h, 0EDh, 091h
-    db 001h, 013h, 012h, 093h, 0A4h, 0B0h, 063h, 016h, 002h, 091h, 0C7h, 092h, 020h, 013h, 061h, 091h
+    db 080h, 026h, 0F3h, 040h, 006h, 060h, 030h, 01Ch, 0A0h, 060h, 014h, 0F8h, 000h, 026h, 04Dh, 080h
+    db 006h, 0A0h, 020h, 014h, 0F8h, 060h, 075h, 044h, 000h, 01Eh, 090h, 010h, 00Dh, 0F3h, 0A0h, 006h
+    db 060h, 060h, 011h, 0A0h, 000h, 03Bh, 0ECh, 040h, 024h, 03Bh, 020h, 006h, 0A0h, 060h, 00Dh, 0F3h
+    db 080h, 024h, 03Bh, 040h, 00Dh, 08Dh, 030h, 022h, 0D9h, 060h, 03Bh, 02Ch, 000h, 034h, 07Dh, 080h
+    db 028h, 0E0h, 020h, 00Dh, 033h, 060h, 06Dh, 07Bh, 000h, 01Eh, 0D0h, 010h, 022h, 027h, 0A0h, 024h
+    db 07Bh, 060h, 03Bh, 0D4h, 000h, 017h, 016h, 040h, 03Fh, 073h, 020h, 01Ch, 0C6h, 060h, 011h, 020h
+
+; rrrender FIELD_COS: 127 cos(2 pi k / 256) (its selfcheck reads this)
+r3_fcos:
+    db 07Fh, 07Fh, 07Fh, 07Fh, 07Eh, 07Eh, 07Eh, 07Dh, 07Dh, 07Ch, 07Bh, 07Ah, 07Ah, 079h, 078h, 076h
+    db 075h, 074h, 073h, 071h, 070h, 06Fh, 06Dh, 06Bh, 06Ah, 068h, 066h, 064h, 062h, 060h, 05Eh, 05Ch
+    db 05Ah, 058h, 055h, 053h, 051h, 04Eh, 04Ch, 049h, 047h, 044h, 041h, 03Fh, 03Ch, 039h, 036h, 033h
+    db 031h, 02Eh, 02Bh, 028h, 025h, 022h, 01Fh, 01Ch, 019h, 016h, 013h, 010h, 00Ch, 009h, 006h, 003h
+    db 000h, 0FDh, 0FAh, 0F7h, 0F4h, 0F0h, 0EDh, 0EAh, 0E7h, 0E4h, 0E1h, 0DEh, 0DBh, 0D8h, 0D5h, 0D2h
+    db 0CFh, 0CDh, 0CAh, 0C7h, 0C4h, 0C1h, 0BFh, 0BCh, 0B9h, 0B7h, 0B4h, 0B2h, 0AFh, 0ADh, 0ABh, 0A8h
+    db 0A6h, 0A4h, 0A2h, 0A0h, 09Eh, 09Ch, 09Ah, 098h, 096h, 095h, 093h, 091h, 090h, 08Fh, 08Dh, 08Ch
+    db 08Bh, 08Ah, 088h, 087h, 086h, 086h, 085h, 084h, 083h, 083h, 082h, 082h, 082h, 081h, 081h, 081h
+    db 081h, 081h, 081h, 081h, 082h, 082h, 082h, 083h, 083h, 084h, 085h, 086h, 086h, 087h, 088h, 08Ah
+    db 08Bh, 08Ch, 08Dh, 08Fh, 090h, 091h, 093h, 095h, 096h, 098h, 09Ah, 09Ch, 09Eh, 0A0h, 0A2h, 0A4h
+    db 0A6h, 0A8h, 0ABh, 0ADh, 0AFh, 0B2h, 0B4h, 0B7h, 0B9h, 0BCh, 0BFh, 0C1h, 0C4h, 0C7h, 0CAh, 0CDh
+    db 0CFh, 0D2h, 0D5h, 0D8h, 0DBh, 0DEh, 0E1h, 0E4h, 0E7h, 0EAh, 0EDh, 0F0h, 0F4h, 0F7h, 0FAh, 0FDh
+    db 000h, 003h, 006h, 009h, 00Ch, 010h, 013h, 016h, 019h, 01Ch, 01Fh, 022h, 025h, 028h, 02Bh, 02Eh
+    db 031h, 033h, 036h, 039h, 03Ch, 03Fh, 041h, 044h, 047h, 049h, 04Ch, 04Eh, 051h, 053h, 055h, 058h
+    db 05Ah, 05Ch, 05Eh, 060h, 062h, 064h, 066h, 068h, 06Ah, 06Bh, 06Dh, 06Fh, 070h, 071h, 073h, 074h
+    db 075h, 076h, 078h, 079h, 07Ah, 07Ah, 07Bh, 07Ch, 07Dh, 07Dh, 07Eh, 07Eh, 07Eh, 07Fh, 07Fh, 07Fh
 
 ; THE PLATES (rrrender field_plate_masks, its selfcheck reads these): four
 ; shapes of R3_FPLR rows, a row the card byte's mask by x & pm; r3_fpls the
@@ -5907,6 +5982,8 @@ R3VAR r3_dkB, R3_DKSZ * R3_DKMAX  ; the fields' pieces), this frame's and last
 R3VAR r3_nfd, 1                     ; THE DEBRIS FIELDS (r3_xtra): their count,
 R3VAR r3_fd, RRSC_MAXFIELD * RRSFD_SIZE ; their records,
 R3VAR r3_fdk0, 1                    ; r3_fddraw: its first byte record
+R3VAR r3_frr, 2 * RRSFD_MAXN        ; r3_fdone: a run's rrx, rry by point
+R3VAR r3_frot, 3 * RRSFD_MAXN       ; ...its points turned: flags, X, Y
 R3VAR r3_dkc, 2
 R3_SKSL     equ (R3_NSTRK + 7) / 8  ; the streaks' line slots (a piece each)
 R3_MKSL     equ (RRSNX_MAXMARK * 5 + 7) / 8 ; ...the markers' (five at most each)

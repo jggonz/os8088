@@ -1,7 +1,7 @@
 # REGULUS-SPEC - Regulus Run's binding contract
 
 **Status: Phase 1 built; Phase 2's contracts written (section 17) and its
-spine built; Wave 7's cockpit merged onto it (`RR_ABI` 11); now `RR_ABI` 18 (17: slot M3, 17.21; 18: the wreck, 12.10.7).** This is the contract between the spine and its
+spine built; Wave 7's cockpit merged onto it (`RR_ABI` 11); now `RR_ABI` 19 (17: slot M3, 17.21; 18: the wreck, 12.10.7; 19: the field turns with the roll, 12.10.7).** This is the contract between the spine and its
 modules. `apps/regulus/rrabi.inc` is the same contract as
 constants and macros; the two change together, and `RR_ABI` is bumped when
 they do. Until the game merges nothing old is kept: a bump means "rebuild
@@ -1759,7 +1759,7 @@ R3D draws it (11.3.2):
 | 422 `RRSC_NMARK` | db marks, 0..4 |
 | 424 `RRSC_MARK` | 4 x `RRSM_SIZE` (10): dw `RRSM_X0`, `Y0` (the head), dw `X1`, `Y1` (a missile's tail two ticks back; a flare's point again), view pixels; db `RRSM_KIND` (`RRMK_MSL` 1, `RRMK_FLARE` 2, `RRMK_ENEMY` 80h), db `RRSM_INK` |
 | 464 `RRSC_NFIELD` | db debris fields, 0..`RRSC_MAXFIELD` (2); read only under `RRSF_FIELD` (`RR_ABI` 16) |
-| 466 `RRSC_FIELD` | 2 x `RRSFD_SIZE` (14; 12 at `RR_ABI` 16): dw `RRSFD_CX`, `CY` (its centre, view pixels, signed: off the view is fine), db `RRSFD_RX`, `RY` (its radii, pixels, <= 127), dw `RRSFD_SEED` (the run of points and the mirror), db `RRSFD_N` (points, 0..`RRSFD_MAXN` 16), db `RRSFD_TICK` (the tick's low byte: the shards' and plates' tumble), db x 2 `RRSFD_INK` (ink0: the dots and the plates' bodies; ink1: the shards and the plates' top rows), db `RRSFD_HOT` (the embers' ink, `RRSFD_COLD` 0FFh none; `RR_ABI` 17) and a pad byte - 12.10.7 |
+| 466 `RRSC_FIELD` | 2 x `RRSFD_SIZE` (14; 12 at `RR_ABI` 16): dw `RRSFD_CX`, `CY` (its centre, view pixels, signed: off the view is fine), db `RRSFD_RX`, `RY` (its radii, pixels, <= 127), dw `RRSFD_SEED` (the run of points and the mirror), db `RRSFD_N` (points, 0..`RRSFD_MAXN` 16), db `RRSFD_TICK` (the tick's low byte: the shards' and plates' tumble), db x 2 `RRSFD_INK` (ink0: the dots and the plates' bodies; ink1: the shards and the plates' top rows), db `RRSFD_HOT` (the embers' ink, `RRSFD_COLD` 0FFh none; `RR_ABI` 18), db `RRSFD_ROLL` (the view's roll, 0..255 a turn: where the world's up is on the view; the pad byte until `RR_ABI` 19) - 12.10.7 |
 
 `RRSC_XEND` is 494 (490 at `RR_ABI` 16, 464 before; `rrrender.pack_scene` writes
 up to it: the scene dict's `flash`, `marks`, `seq` and `fields`). The models R3D carries are
@@ -2937,7 +2937,7 @@ piece was built first and measured: W1.FRAME +30k cycles a frame on CGA.)
 | the hull | 0..5 (`EX_HULL`) | the dead ship stays as OBJECT 0 at `T`, its last attitude, its model (`tsrc`), its level by `trange`, with `RRSC_FLASH`[0] = 2: drawn WHITE by R3D's flash (11.3.2) - the same faces, never a second draw. While an enemy is alive object 0 is the enemy's and no hull is drawn |
 | the fragments | 0..47 (`EXPL_T`, 1.32 s) | `FX_NFRAG` (6) LINES: fragment i along `FX_DIR[((tseed >> 4) + 5i) & 15]` at `v = 4 + ((tseed >> 2i) & 3)` hu a tick; its head `v x a` out, its tail `v x max(0, (5a - 48) >> 2)` - a starburst from the hull that detaches at a ~10 and shortens to nothing; both ends on the view or the fragment is not drawn; ink `INK_FX[a >> 4]`: sun 7, glow 0, red 3 (white, white, magenta on CGA; lit on Hercules) |
 | the fireball | 0..15 (`FX_CORE`) | a flare-kind MARK at the centre in sun 7, which R3D twinkles |
-| the field | 48 on | under 12 km (`FD_DRAW` 24,000 hu): ONE `RRSC_FIELD` record (`RR_ABI` 18, 12.10.7) - its centre projected once (`fx_scale`), its radius `rad = (trad << 4) + (tage >> FD_DRIFT 2)` (the pieces drift out), `rx = min(127, (rad kx) >> 6)`, `ry` likewise by `ky`, `n = min(FD_N 16, FD_N0 1 + (rx >> 2))` points, `tseed`, the tick, inks red 0 (rust: the dots and the plates' bodies) and hull 4 (the shards and the plates' lit edges), the embers' ink `INK_FD_HOT[tage >> 5]` - and `RRSF_FIELD`; R3D makes the pieces. Past 12 km: nothing. (Before `RR_ABI` 16 FLT drew a stand-in here: three shard LINES and a glint MARK under 1.5 km, one glint to 12 km - 12.10.6's "before" rows) |
+| the field | 48 on | under 12 km (`FD_DRAW` 24,000 hu): ONE `RRSC_FIELD` record (`RR_ABI` 18, 12.10.7) - its centre projected once (`fx_scale`), its radius `rad = (trad << 4) + (tage >> FD_DRIFT 2)` (the pieces drift out), `rx = min(127, (rad kx) >> 6)`, `ry` likewise by `ky`, `n = min(FD_N 16, FD_N0 1 + (rx >> 2))` points, `tseed`, the tick, inks red 0 (rust: the dots and the plates' bodies) and hull 4 (the shards and the plates' lit edges), the embers' ink `INK_FD_HOT[tage >> 5]`, the view's roll `fd_roll` (`RR_ABI` 19) - and `RRSF_FIELD`; R3D makes the pieces. Past 12 km: nothing. (Before `RR_ABI` 16 FLT drew a stand-in here: three shard LINES and a glint MARK under 1.5 km, one glint to 12 km - 12.10.6's "before" rows) |
 
 **The player's own death** has no field and no hull: FRAME notes the tick
 it first sees `EV_P_DEAD` (`SC_pdt`, FrameState `pdt`), and while the
@@ -3092,7 +3092,7 @@ own fights in lockstep (none of its scripts kills).
 **FLT** is 15,659 bytes of image (+~1,000: the things in the tick, the
 bursts, the fields, RRSA), 56.4% of its 28KB slot.
 
-#### 12.10.7 The debris field, drawn by the renderer (`RR_ABI` 16, built 2026-12-06; the wreck, `RR_ABI` 18, the same day)
+#### 12.10.7 The debris field, drawn by the renderer (`RR_ABI` 16, built 2026-12-06; the wreck, `RR_ABI` 18, the same day; turning with the roll, `RR_ABI` 19, the same day)
 
 FLT publishes a field as ONE record and R3D makes its pieces. Nothing in
 the simulation moved: `RR_SIMVER` is 10 still, the tick is byte for byte
@@ -3112,7 +3112,8 @@ each page's history erasing its own; both pages drawn) and the planar card.
 then two 14-byte records (`RRSFD_SIZE`; 12 at `RR_ABI` 16) - centre `cx,
 cy` (view pixels, signed), radii `rx, ry` (pixels, saturated at 127),
 `seed`, `n` (points, 0..16), the tick's low byte, two inks, and at
-`RRSFD_HOT` (12) the EMBERS' ink and a pad byte (`RRSFD_COLD` 0FFh: none) -
+`RRSFD_HOT` (12) the EMBERS' ink (`RRSFD_COLD` 0FFh: none), at
+`RRSFD_ROLL` (13, the pad byte until `RR_ABI` 19) the view's ROLL -
 read only when `RRSC_FLAGS` has `RRSF_FIELD` (8). `RRSC_XEND` 464 -> 490 ->
 494. FLT's `fl_fdfield` (`rrsim.fd_field`): drawn under 12 km (`FD_DRAW`)
 when the centre projects (`fx_scale`); `rad = (trad << 4) + (tage >>
@@ -3135,10 +3136,11 @@ kx | sx << 7 | shard << 6 | phase << 5 | ember << 4`, `ey = (16 + ky) | sy
 << 7 | plate << 5`. The seed picks the run - points `st, st + 1, ...`, `st
 = (seed & 7) * 2`, at most 16, so the run ends in the table - and the
 mirror: seed bit 15 flips x's sign, bit 8 y's (the ink swap of `RR_ABI` 16
-is gone: the inks have roles now). The radii make two tables of 16 a frame,
-`TX[k] = ((2k + 1) rx) >> 5` and `TY` by `ry` - 8.8 sums, no MUL - kept
-while the radii are unchanged. A piece is `x = cx -+ TX[kx]`, `y = cy -+
-TY[ky]`, off the view not drawn. What a point draws:
+is gone: the inks have roles now). Until `RR_ABI` 19 the radii made two
+tables of 16, `TX[k] = ((2k + 1) rx) >> 5` and `TY` by `ry`, and a piece
+was `x = cx -+ TX[kx]`, `y = cy -+ TY[ky]` - screen-upright whatever the
+view's roll; since then the same points are kept POLAR and turned with the
+roll (below). Off the view, not drawn. What a point draws:
 
 | kind | where in the table | what |
 |---|---|---|
@@ -3164,14 +3166,88 @@ on CGA and VGA (22 on Hercules), of the 24 the dust leaves. The pieces are drawn
 the marks and the markers (a ship or a planet never hides debris in front
 of it): `r3_lndrawx` and `r3_lndrawn` end in `r3_fddraw`. In R3D, a piece
 reads no variable: the field's constants (its centre, the view, the last
-point, the inks, the shards' and plates' masks, its mirror as the two
-signs' `JNS`/`JS`) are PATCHED into the loop - the inks, the mirror and the
+point, the inks, the shards' and plates' masks; since `RR_ABI` 19 the
+mirror and roll as the turn's patched `NEG`/`ADD`) are PATCHED into the loop - the inks, the mirror and the
 last point only when the record's seed, `n`, inks or embers' ink moved
 (`r3_fdks`: a field at rest patches them once) - so a dot or a shard is two
 `XLAT`s, its row's offset, one more `XLAT` for its pixels (`r3_ftab`'s mask
 runs by `x & pm`) and the byte (the planar card's plotted after by
 `r3_dplotp0`); a plate leaves the loop for its rows (`r3_fplm`'s masks by
 shape, row and `x & pm`).
+
+**Turning with the roll (`RR_ABI` 19).** The owner, of the wreck as first
+built: *"Spacing and style looks good. It does not rotate with the ship,
+though."* The pieces were laid out in SCREEN space about the projected
+centre, so a roll turned the stars, the ships and the planet and left the
+wreck upright. Now FLT publishes the view's roll in the record
+(`RRSFD_ROLL`, `rrsim.fd_roll`): the angle, 0..255 a turn, of `(-WY.x,
+WY.y)` - where the world's up lies on the view, `WY` being the world's y
+axis in the player's frame (`RR_SIMVER` 8's W, kept always) - by an octant
+and a 65-byte arctangent table (`fd_atan`): ONE `DIV`, no `MUL`, and made
+again only when `WY` moved (`SC_fwy`; a ship that does not turn pays four
+compares). Turning about the CENTRE, the pattern cannot swim against it
+under pitch or yaw: only the centre moves then, as before. Looking along
+the world's y axis `WY.xy` is short and the angle coarse (`(0, 0)`: 0) -
+the one place the wreck's turn is not the stars'. The table (`r3_fpts` =
+`rrrender.FIELD_POLAR`, 96 bytes) holds each point as `(flags, r, a)`:
+`r` 0..127 of the unit disc and `a` 0..255 a turn from the view's right
+toward its up, the same 32 positions as the bins (an upright field draws
+within 2 pixels of `RR_ABI` 18's, the selfcheck's test). A piece is:
+
+    a' = 128 - a (seed bit 15), -a' (seed bit 8)   the mirror
+    b  = (a' + roll) & 255
+    X  = (((r rx) >> 7) COS[b]) >> 7,   Y = (((r ry) >> 7) COS[b - 64]) >> 7
+    x  = cx + X,   y = cy - Y
+
+(`COS[k]` = 127 cos(2 pi k / 256) rounded, `r3_fcos`, 256 bytes; every
+shift floored). 256 steps a turn is 1.4 degrees, so nothing snaps: at the
+game's highest roll rate a frame turns 1 to 3 steps (~2.5 degrees). R3D keeps two caches,
+each keyed by what it depends on: `r3_frr` the points' `(r rx) >> 7`,
+`(r ry) >> 7` (two `MUL`s a point) while the radii, `n` and the run hold
+(`r3_fska`), and `r3_frot` the turned `(flags, X, Y)` (two `IMUL`s a point,
+two `XLAT`s) while the roll and the mirror hold too (`r3_fskb`). So a field
+at REST - radii and roll unchanged - turns nothing, and its per-frame loop
+reads one byte and a word a point, no `XLAT`, no sign test (cheaper than
+`RR_ABI` 18's); a ROLLING field turns every frame; an approaching one
+scales and turns. The plates and shards are not turned: they are byte rows
+of a card, and a turned plate would be a mask a roll step (16 a shape x 4
+shapes x 2..3 rows x `x & pm` - ~2-6 KB of tables for R3D's planar and
+Hercules builds) or a per-pixel plot; at their two or three rows by six
+pixels the eye reads the PATTERN's turn, not the chips'. The burst (12.10.6)
+does not turn either: its `FX_DIR` directions are the view's, so a roll
+during the half-second burst leaves its streaks upright (folding `roll >>
+4` into the `FX_DIR` index would turn it in 22.5-degree steps for one add).
+`rrexact fd`'s eleven roll scenes (a field at rest under the view's roll
+0 -> 1 -> 2, across a step, then 37, 64, 128, 200, 255 and back to 0, each
+mirror; then the roll and the radii moving together three frames running)
+are ALL OK on all four paths.
+
+What the turn costs, the same bench at rest (no key held) and ROLLING (E
+held: the game's highest roll rate, 1 to 3 steps a frame), W1.FRAME + W2.DRAW
+above the same flight with no field, thousands of cycles, mean / worst
+frame of 47 (frame by frame against the no-field run), `RR_ABI` 18 -> 19:
+
+| | CGA | Hercules | VGA |
+|---|---|---|---|
+| at rest, 350 m | 23.5 / 26.0 -> **22.8 / 24.0** | 22.8 / 26.4 -> 22.1 / 24.4 | 25.7 / 90.7 -> 23.3 / 79.0 |
+| at rest, 1 km | 15.1 / 16.3 -> 14.9 / 17.3 | 21.3 / 24.9 -> 20.8 / 24.4 | 12.9 / 45.7 -> 15.8 / 67.3 |
+| at rest, 2 km | 11.5 / 15.2 -> 11.6 / 14.0 | 13.9 / 17.4 -> 13.8 / 18.4 | 9.8 / 64.9 -> 10.2 / 24.1 |
+| rolling, 350 m | 23.9 / 27.3 -> **33.5 / 35.8** | 22.9 / 26.5 -> 30.0 / 33.6 | 22.6 / 58.5 -> 32.6 / 99.0 |
+| rolling, 1 km | 15.4 / 18.8 -> 19.9 / 23.1 | 21.6 / 26.1 -> 28.2 / 31.6 | 15.0 / 75.0 -> 20.3 / 76.2 |
+| rolling, 2 km | 11.6 / 13.9 -> 14.4 / 16.8 | 13.7 / 15.0 -> 17.9 / 21.3 | 10.8 / 54.2 -> 18.4 / 82.7 |
+
+(VGA's worst frames are the planar card's own outliers, there with no field
+too.) At rest FLT pays +0.15k (the `WY` compare, the roll byte) and R3D
+saves 0.1-0.9k (the loop's lost `XLAT`s and sign tests). Rolling, FLT pays
+the `DIV` (+0.9-1.4k) and R3D turns every point every frame: ~510 cycles a
+point, sixteen near, +8.2k on CGA. The lever not taken: a quarter-square
+product table (512 bytes of words) in place of the two `IMUL`s, ~80 cycles
+a point. Bytes, image: rr3dc 20,207 -> 20,603, rr3dh 20,687 -> 21,083,
+rr3dp 20,952 -> 21,346, rr3dk 20,586 -> 20,982 (+394 to +396: the points
+64 -> 96, the cosine 256, the turn's code and the caches' keys, the bins'
+32-byte dot run gone) and 80 bytes of bss (`r3_frr`, `r3_frot`); FLT
+15,561 -> 15,761 (the 65-byte `fd_atan`, the roll's code, its cache in
+`SC_fwy`/`SC_frl`).
 
 **The plain frame pays nothing**: the field's door is behind the
 extension's (`RRSF_EXT` then `RRSF_FIELD` and a new `RRSC_SEQ`), and the

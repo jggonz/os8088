@@ -838,6 +838,23 @@ the enemy's hull pinned low so the first hits kill), the burst and the
 field shot as it played and then flown into and away from by Z and A, old
 build and new.
 
+**Then it turned with the ship (`RR_ABI` 19).** The owner tested it:
+*"Spacing and style looks good. It does not rotate with the ship,
+though."* The pieces had been laid out in screen space about the projected
+centre, so a roll turned everything but the wreck. FLT now publishes the
+view's roll in the record's spare byte - the angle of the world's up on the
+view, out of the `WY` row the simulation already keeps, by one `DIV` and an
+arctangent table, made only when `WY` moved - and R3D keeps the 32 points
+polar and turns them by a 256-step cosine table: 1.4 degrees a step, so
+nothing snaps. Two caches keyed by what they depend on mean a field at rest
+turns nothing (and its loop got cheaper: 22.8k near on CGA, from 23.5k),
+while a rolling one turns sixteen points a frame (+9.6k near on CGA at the
+highest roll rate). The chips themselves stay upright - byte rows of a card
+- and so does the half-second burst. Checked: eleven rolled `rrexact`
+scenes ALL OK on the four paths, the guest's record against `rrsim` every
+bench frame, and a real kill by keys on each adapter, then E held through a
+full turn beside the field, shot every 22.5 degrees.
+
 ## Where it stands now (2026-12-06) - NOT yet verified
 
 A restart of a lost job on the merged tree (`a2ba4fbf3` merges the

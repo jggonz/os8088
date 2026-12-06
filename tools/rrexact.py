@@ -289,8 +289,8 @@ def fd_scenes():
     base["lines"] = lines
     base["dust"], base["dseed"] = [[0, 0, 0]] * 16, 0
 
-    def fd(x, y, rx, ry, seed, n, t, a=i0, b=i1, hot=cold):
-        return [x, y, rx, ry, seed, n, t, a, b, hot]
+    def fd(x, y, rx, ry, seed, n, t, a=i0, b=i1, hot=cold, roll=R.FIELD_NOROLL):
+        return [x, y, rx, ry, seed, n, t, a, b, hot, roll]
     sc = dict(copy.deepcopy(base), fields=[fd(cx - 10, cy + 6, 70, 58, 0x5A3C, 32, 96, hot=hy),
                                            fd(cx + 40, cy - 20, 20, 16, 0x1234, 32, 96, hot=hy)])
     out.append(("FD near full", sc))
@@ -301,6 +301,19 @@ def fd_scenes():
                           fd(cx + 40, cy - 20 - k, 20, 16, 0x1234 ^ (k << 8), 8, 96 + 3 * k, hot=ho)],
                   motion={"move": 30, "yaw": 120}, CONT=True)
         out.append(("FD drift %d" % k, sc))
+    # THE ROLL (RR_ABI 19): the view rolling over a field at rest - one step
+    # (0 -> 1 -> 2, across a quantisation step), a quarter, a half, back past
+    # 0 - each of the four mirrors; then the roll and the radii moving at once
+    for r, s in [(1, 0x5A3C), (2, 0x5A3C), (37, 0x5B3C), (64, 0xDA3C), (128, 0xDB3C),
+                 (200, 0x5A3C), (255, 0xDB3C), (0, 0x5B3C)]:
+        out.append(("FD roll %d %04X" % (r, s), dict(copy.deepcopy(base), CONT=True,
+                    fields=[fd(cx - 10, cy + 6, 70, 58, s, 32, 99, roll=r),
+                            fd(cx + 40, cy - 20, 20, 16, 0x1234 ^ s, 8, 99, hot=ho, roll=r)])))
+    for k in range(1, 4):
+        out.append(("FD roll near %d" % k, dict(copy.deepcopy(base), CONT=True,
+                    motion={"move": 30, "roll": 40},
+                    fields=[fd(cx - 10 + k, cy + 6, 70 + 4 * k, 58 + 3 * k, 0xDA3C, 32, 99 + k,
+                               roll=(250 + 9 * k) & 255)])))
     sc = dict(copy.deepcopy(base), fields=[fd(cx + 60, cy - 30, 9, 7, 0x0F0F, 12, 7)], CONT=True)
     out.append(("FD far", sc))
     sc = {"objects": [], "light": L, "fields": [fd(3, 2, 60, 50, 77, 32, 33), fd(w - 2, h - 3, 60, 50, 99, 32, 34)]}

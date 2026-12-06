@@ -68,6 +68,7 @@ Output (Frame)
 """
 import argparse
 import json
+import math
 import os
 import struct
 import sys
@@ -901,11 +902,21 @@ def draw_mark(fr, mk, j, seq):
 # dots and shards (made once by a seeded golden-angle spiral, radius r =
 # 0.06 + 0.5 u^1.6; FIELD_PTS is the result, not the generator). A field's
 # SEED picks the run and its mirror: points st, st + 1, ... (st = (seed & 7)
-# * 2, at most FIELD_MAXN of them, so the run ends inside the table); ex ^=
-# (seed >> 8) & 80h (x's sign), ey ^= (seed >> 1) & 80h (y's). Its RADII make
-# two tables of 16 a frame, TX[k] = ((2k + 1) rx) >> 5 (and TY by ry: sums,
-# no MUL), so a point is x = cx -+ TX[kx], y = cy -+ TY[ky]; a point off the
-# view draws nothing (its point still taken). What a point draws:
+# * 2, at most FIELD_MAXN of them, so the run ends inside the table), seed
+# bit 15 flipping x, bit 8 y. THE FIELD TURNS WITH THE VIEW (RR_ABI 19): the
+# record's ROLL (0..255 a turn: where the world's up is on the view, FLT's
+# ang256(-WY.x, WY.y)) turns the pattern round its centre, so R3D holds the
+# table as POLAR points, FIELD_POLAR = (flags, r, a) - r 0..127 the unit
+# disc, a 0..255 the angle from the view's right toward its UP - made from
+# FIELD_PTS (u = +-(2kx + 1) 4 right, v = -+(2ky + 1) 4 up). A point: a' = a
+# mirrored (x: 128 - a; y: -a), b = (a' + roll) & 255, rrx = (r rx) >> 7,
+# rry = (r ry) >> 7, X = (rrx COS[b]) >> 7, Y = (rry COS[b - 64]) >> 7 (COS =
+# FIELD_COS, 127 cos, shifts floored) and x = cx + X, y = cy - Y. R3D makes
+# rrx, rry when the radii or the run change and X, Y when the roll or the
+# mirror change too (two MULs a point each, never a frame with none moved);
+# a point off the view draws nothing (its point still taken). The pieces'
+# own shapes do not turn (a plate and a shard are rows of a card byte).
+# What a point draws:
 #   - a DOT: FIELD_DOTW (2) pixels from it in ink0 - an EMBER dot in the
 #     record's hot ink instead while that is not FIELD_HOT_NONE - cut at its
 #     byte's end;
@@ -934,9 +945,44 @@ FIELD_PTS = [(0x04, 0x31), (0xC0, 0x90), (0xB2, 0x12), (0x62, 0x10), (0x81, 0x94
              (0x06, 0x13), (0x40, 0x94), (0xA0, 0x10), (0x61, 0x10), (0x00, 0xB4), (0xC1, 0x10),
              (0x32, 0x13), (0x63, 0x96), (0x86, 0x90), (0x03, 0x33), (0x20, 0x91), (0xED, 0x91),
              (0x01, 0x13), (0x12, 0x93), (0xA4, 0xB0), (0x63, 0x16), (0x02, 0x91), (0xC7, 0x92),
-             (0x20, 0x13), (0x61, 0x91)]       # = rr3d.asm r3_fpts (the selfcheck reads it)
+             (0x20, 0x13), (0x61, 0x91)]       # the bins; R3D's are FIELD_POLAR
 FIELD_PLATES_AT = (0, 5, 10, 16, 21, 26)
 FIELD_EMBERS_AT = (2, 9, 18, 25)
+FIELD_NOROLL = 0       # a record without its roll (the view upright)
+
+
+def _field_polar():
+    """FIELD_PTS as R3D's polar table (= rr3d.asm r3_fpts, the selfcheck
+    reads it): (flags, r, a) - flags plate 80h | shard 40h | phase 20h |
+    ember 10h, r = min(127, round(|(u, v)|)), a = round(atan2(v, u) 128 /
+    pi) & 255 for u = +-(2kx + 1) 4 (right), v = -+(2ky + 1) 4 (up)."""
+    out = []
+    for ex, ey in FIELD_PTS:
+        u = (2 * (ex & 15) + 1) * 4 * (-1 if ex & 0x80 else 1)
+        v = -(2 * (ey & 15) + 1) * 4 * (-1 if ey & 0x80 else 1)
+        r = min(127, int(math.floor(math.hypot(u, v) + 0.5)))
+        a = int(math.floor(math.atan2(v, u) * 128 / math.pi + 0.5)) & 255
+        out.append(((0x80 if ey & 0x20 else 0) | (ex & 0x70), r, a))
+    return out
+
+
+FIELD_POLAR = _field_polar()
+FIELD_COS = [int(math.floor(127 * math.cos(2 * math.pi * k / 256) + 0.5)) for k in range(256)]
+
+
+def field_xy(fd, j):
+    """Point j of a field's run -> (flags, x, y) on the view (12.10.7)."""
+    cx, cy, rx, ry, seed = fd[:5]
+    roll = fd[10] if len(fd) > 10 else FIELD_NOROLL
+    fl, r, a = FIELD_POLAR[(seed & 7) * 2 + j]
+    if seed & 0x8000:
+        a = 128 - a
+    if seed & 0x100:
+        a = -a
+    b = (a + roll) & 255
+    X = (((r * rx) >> 7) * FIELD_COS[b]) >> 7
+    Y = (((r * ry) >> 7) * FIELD_COS[(b - 64) & 255]) >> 7
+    return fl, cx + X, cy - Y
 # the plates' four tumble shapes (X drawn), by the card: the LO set (CGA, the
 # planar card: 320 pixels across) 2 rows, the HI set (the Hercules' smaller
 # pixels) 3 - every shape of a set the same rows (a row is a record: the
@@ -992,7 +1038,7 @@ def field_scale(r):
 
 
 def field_pieces(fd, g, cap=DK_MAX):
-    """A field record [cx, cy, rx, ry, seed, n, tick, ink0, ink1, hot] ->
+    """A field record [cx, cy, rx, ry, seed, n, tick, ink0, ink1, hot, roll] ->
     its pieces on the view, in order, one per card byte: [(pixels, y, ink)]
     - the pixels of row y inside one card byte - in at most cap records (a
     point is taken only while FIELD_PLR records are left)."""
@@ -1001,34 +1047,26 @@ def field_pieces(fd, g, cap=DK_MAX):
     ppb = {"1bpp": 8, "2bpp": 4, "planar16": 8}[g["fmt"]]
     shp = field_plates(g["fmt"])
     plr = len(shp[0])
-    tx, ty = field_scale(rx), field_scale(ry)
-    fx, fy = (seed >> 8) & 0x80, (seed >> 1) & 0x80
-    st, t4, t8 = (seed & 7) * 2, tick >> 2, tick >> 3
+    t4, t8 = tick >> 2, tick >> 3
     out = []
     for j in range(min(n, FIELD_MAXN)):
         if cap - len(out) < plr:
             break
-        t = st + j
-        ex, ey = FIELD_PTS[t]
-        ex ^= fx
-        ey ^= fy
-        dx, dy = tx[ex & 15], ty[ey & 15]
-        x = cx - dx if ex & 0x80 else cx + dx
-        y = cy - dy if ey & 0x80 else cy + dy
+        fl, x, y = field_xy(fd, j)
         if not (0 <= x < g["w"] and 0 <= y < g["h"]):
             continue
         end = (x // ppb + 1) * ppb
-        if ey & 0x20:
-            s = shp[(t8 + ((ex >> 4) & 2)) & 3]
+        if fl & 0x80:
+            s = shp[(t8 + ((fl >> 4) & 2)) & 3]
             for r, row in enumerate(s):
                 if y + r >= g["h"]:
                     break
                 out.append((field_plate_row(row, x, ppb), y + r, i1 if r == 0 else i0))
-        elif ex & 0x40:
-            n_ = FIELD_TUMBLE[(t4 + ((ex >> 4) & 2)) & 3]
+        elif fl & 0x40:
+            n_ = FIELD_TUMBLE[(t4 + ((fl >> 4) & 2)) & 3]
             out.append((list(range(x, min(x + n_, end))), y, i1))
         else:
-            ink_ = hot if ex & 0x10 and hot != FIELD_HOT_NONE else i0
+            ink_ = hot if fl & 0x10 and hot != FIELD_HOT_NONE else i0
             out.append((list(range(x, min(x + FIELD_DOTW, end))), y, ink_))
     return out
 
@@ -1730,8 +1768,9 @@ def pack_scene(scene, flags=1, seq=0):
         struct.pack_into("<4hBB", b, K["RRSC_MARK"] + j * K["RRSM_SIZE"], x0, y0, x1, y1, kind, ink_)
     b[K["RRSC_NFIELD"]] = len(fields)
     for j, fd in enumerate(fields):
-        struct.pack_into("<2hBBHBBBBB", b, K["RRSC_FIELD"] + j * K["RRSFD_SIZE"],
-                         *(list(fd[:9]) + [fd[9] if len(fd) > 9 else FIELD_HOT_NONE]))
+        struct.pack_into("<2hBBHBBBBBB", b, K["RRSC_FIELD"] + j * K["RRSFD_SIZE"],
+                         *(list(fd[:9]) + [fd[9] if len(fd) > 9 else FIELD_HOT_NONE,
+                                             fd[10] if len(fd) > 10 else FIELD_NOROLL]))
     return bytes(b)
 
 
@@ -1819,7 +1858,7 @@ def unpack_scene(b):
         sc["marks"] = [list(struct.unpack_from("<4hBB", b, K["RRSC_MARK"] + j * K["RRSM_SIZE"]))
                        for j in range(min(b[K["RRSC_NMARK"]], K["RRSC_MAXMARK"]))]
         if b[K["RRSC_FLAGS"]] & K["RRSF_FIELD"]:
-            sc["fields"] = [list(struct.unpack_from("<2hBBHBBBBB", b, K["RRSC_FIELD"] + j * K["RRSFD_SIZE"]))
+            sc["fields"] = [list(struct.unpack_from("<2hBBHBBBBBB", b, K["RRSC_FIELD"] + j * K["RRSFD_SIZE"]))
                             for j in range(min(b[K["RRSC_NFIELD"]], K["RRSC_MAXFIELD"]))]
     return (sc, b[K["RRSC_FLAGS"]], struct.unpack_from("<H", b, K["RRSC_SEQ"])[0],
             struct.unpack_from("<H", b, K["RRSC_DRAWN"])[0])
@@ -2209,7 +2248,20 @@ def selfcheck():
         tb = tb[:tb.index("\n\n")]
         return [int(v.strip().rstrip("h"), 16) for ln in tb.split("\n")
                 if " db " in ln for v in ln.split(";")[0].split("db", 1)[1].split(",")]
-    assert asm_bytes("r3_fpts:") == [c for p_ in FIELD_PTS for c in p_], "rr3d.asm r3_fpts is not FIELD_PTS"
+    assert asm_bytes("r3_fpts:") == [c for p_ in FIELD_POLAR for c in p_], "rr3d.asm r3_fpts is not FIELD_POLAR"
+    assert asm_bytes("r3_fcos:") == [c & 255 for c in FIELD_COS], "rr3d.asm r3_fcos is not FIELD_COS"
+    for seed in (0, 0x8000, 0x100, 0x8104):  # upright, the polar points are the bins to a
+        for j in range(16):                 # pixel or two; a quarter turn is a quarter turn
+            fd = [200, 100, 100, 100, seed, 16, 0, 0, 0, 255]
+            _, x, y = field_xy(fd, j)
+            ex, ey = FIELD_PTS[(seed & 7) * 2 + j]
+            ex ^= (seed >> 8) & 0x80
+            ey ^= (seed >> 1) & 0x80
+            d = field_scale(100)
+            assert abs(x - (200 - d[ex & 15] if ex & 0x80 else 200 + d[ex & 15])) <= 2
+            assert abs(y - (100 - d[ey & 15] if ey & 0x80 else 100 + d[ey & 15])) <= 2
+            _, x1, y1 = field_xy(fd + [64], j)    # the view's up turned to its left: (dx, dy) ->
+            assert abs((x1 - 200) - (y - 100)) <= 2 and abs((y1 - 100) + (x - 200)) <= 2   # (dy, -dx)
     for fmt in ("1bpp", "2bpp", "planar16"):
         assert asm_bytes("; field_plate_masks %s\n" % fmt) == [m for s in field_plate_masks(fmt)
                                                               for r in s for m in r], \
@@ -2219,9 +2271,9 @@ def selfcheck():
         g = T.ADAPTERS[ad]
         ppb = {"1bpp": 8, "2bpp": 4, "planar16": 8}[g["fmt"]]
         plr = len(field_plates(g["fmt"])[0])
-        for fd in ([128, 64, 60, 50, 0x1234, 16, 77, 4 * 8 + 4, 2 * 8 + 7, 4 * 8 + 2],
-                   [3, 120, 127, 127, 0, 32, 255, 1, 2, 255], [g["w"] - 2, g["h"] - 2, 9, 7, 99, 7, 3, 9, 9, 3],
-                   [100, 50, 20, 17, 0xC105, 16, 200, 3 * 8, 4, 255]):
+        for fd in ([128, 64, 60, 50, 0x1234, 16, 77, 4 * 8 + 4, 2 * 8 + 7, 4 * 8 + 2, 0],
+                   [3, 120, 127, 127, 0, 32, 255, 1, 2, 255, 37], [g["w"] - 2, g["h"] - 2, 9, 7, 99, 7, 3, 9, 9, 3, 200],
+                   [100, 50, 20, 17, 0xC105, 16, 200, 3 * 8, 4, 255, 128]):
             ps = field_pieces(fd, g)
             assert len(ps) <= DK_MAX
             for px, y, _ in ps:
