@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 21          ; the spine refuses a module built with another
+RR_ABI          equ 22          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -77,7 +77,10 @@ RR_ABI          equ 21          ; the spine refuses a module built with another
                                 ; 20: the field TURNS with the view -
                                 ; RRSFD_ROLL, R3D's table polar;
                                 ; 21: NAV's tones - RRSV_SNDCUE, SND's
-                                ; control block's RRSNC_CUE (its pad byte)
+                                ; control block's RRSNC_CUE (its pad byte);
+                                ; 22: RRSIF_FIELD - with no enemy and no
+                                ; local object, a debris field is the
+                                ; contact (13.5.1); NAV defers to it
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -482,6 +485,15 @@ RRSIF_NOTGT     equ 2           ; NO TARGET (RR_ABI 11): no enemy is present
 RRSIF_LOCAL     equ 4           ; with NOTGT (RR_ABI 19): RANGE and POS are the
                                 ;   area's LOCAL OBJECT's (a station), true
                                 ;   range - FLT writes it; NAV leaves them be
+RRSI_LNAME      equ RRSI_ESHIELD    ; 8 cells under RRSIF_LOCAL (RR_ABI 22):
+                                ;   the local object's NAME, space-padded, in
+                                ;   the enemy's shield and hull words (zero
+                                ;   with no enemy) - NAV writes it, VID's TGT
+                                ;   well shows it (13.5.1)
+RRSIF_FIELD     equ 8           ; with NOTGT, no LOCAL (RR_ABI 22): RANGE and
+                                ;   POS are thing 0's, a debris FIELD (RRSA's
+                                ;   TK_FIELD) - the contact rule's third
+                                ;   source; FLT writes it, NAV defers
 ; THE NOTE (REGULUS-SPEC 15.5): the mode module's line for the cockpit's
 ; message slot, right after the block so VID compares and copies the two as
 ; one. SHL writes it; VID shows its text over every derived message while the
