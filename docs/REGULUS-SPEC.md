@@ -5572,7 +5572,17 @@ the options and the save in all three of its builds. So:
   `RP_NBLOCK` (6) of its list (`rrpanel.blocks_last`: the speed and energy
   bars, the frame rate, the target's name and range, the rounds); while
   `RRSI_CONS` is set its round robin counts them out (`vid_cons`), so their
-  pixels and caches stand still under the form. At the close NAV puts the
+  pixels and caches stand still under the form. A mode set's FIRST PASS
+  (`vid_dfill`, every instrument on each page) counts them out too, reading
+  `RRSI_CONS` LIVE from SCENE when its round robin has not yet seen the form
+  (2026-12-06, the owner's "if a scan is up, the speed indicator is drawn
+  over it" after M and M back): the second page's first pass is the
+  FOLLOWER's (`vid_follow`), which replays the leader's copy of the block -
+  taken before NAV's frame put the form back up - and drew SPD, NRG, the
+  frame rate and the target's fields over the form on every other frame,
+  on VGA and Hercules (one page on CGA: never seen there).
+  `tests/regulusnavkeys.py` (`form_round_map`) holds it on VGA: six frame
+  ends after M and M back, both pages, all the form as it stood. At the close NAV puts the
   saved bytes back and clears the byte: card and caches agree again, and
   **no VID verb was added** - `RRV_V_PANEL` stays reserved, `RRSP_COLS` and
   `RRSP_ROWS` unwritten. The scanner, the message line, the side gauges and

@@ -15,7 +15,8 @@ For each machine: boot, open B:/REGULUS.O88, and from then on only keys -
   4. Tab (held, released, again): the selection steps POI by POI (each
      Tab a new one) until it is MERIDIAN - the planet no zone covers from
      HIGHDOCK (rrnav.risk_pct 0), so the arrival is certain whatever seed
-     the real clock gave the generator;
+     the real clock gave the generator; its console form up, M and M back:
+     the form as it was on every frame, both pages (form_round_map);
   5. J (held): NAV spools (NM_SPOOL), the spine goes to mode JUMP, and with
      no key held the ship ARRIVES: the spine back in SYSTEM, NAV in
      NM_AREA, here = MERIDIAN, the first area item MERIDIAN pinned within
@@ -429,6 +430,65 @@ def fight_music(m, p, tag, at):
             guest=30.0)
 
 
+def lowers(m, p, n):
+    """The lower console (the rows under the 3D view) at n frame ends in a
+    row - on a two-page mode (VGA here) the pages alternate on the glass,
+    so both are seen."""
+    out = []
+    m.breakpoints([{"type": "execseg", "seg": p.block()["spine"], "off": fend()}])
+    try:
+        for _ in range(n):
+            if m.stopped():
+                m.run()
+            M.until(m, lambda mm: mm.stopped(), "the frame loop's end", guest=20.0)
+            wd, ht, data = m.fbuf(0)
+            out.append(bytes(data[int(ht * 0.70) * wd * 3:]))
+    finally:
+        m.breakpoints([])
+        m.run()
+    return out
+
+
+def form_round_map(m, p, tag):
+    """THE CONSOLE FORM ACROSS THE MAP (the owner's report: "when returning
+    from map mode to flight mode, if a scan is up, the speed indicator is
+    drawn over it"): MERIDIAN's POI form up (the overlay on, the crosshair
+    on the selection - RRSI_CONS 1), M, M back; once the form is up again,
+    the lower console on every frame end - both pages - is the form as it
+    stood before M. VID's first pass on a mode set's SECOND page drew every
+    instrument, the form's blocks included."""
+    def cons(mm):
+        seg = p.block()["segs"]["SCENE"]
+        return mm.read((seg << 4) + K["RRSI"] + K["RRSI_CONS"], 1)[0]
+    M.until(m, lambda mm: cons(mm) == 1, "MERIDIAN's console form", guest=10.0)
+    p.wait_ticks(20)
+    before = set(lowers(m, p, 4))
+    key(p, "KeyM", "M: the map, the form up")
+    p.wait(lambda d: d["mode"] == K["RRMO_MAP"], "the map", 20.0)
+    p.wait_ticks(4)
+    key(p, "KeyM", "M: back to flight")
+    p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after the map", 20.0)
+    M.until(m, lambda mm: cons(mm) == 1, "the form again", guest=10.0)
+    f0 = p.block()["frames"]            # (FRAMES, not ticks: each page has
+    p.wait(lambda d: d["frames"] >= f0 + 3, "three frames", 20.0)  # had one
+    after = lowers(m, p, 6)
+    bad = [k for k, a in enumerate(after) if a not in before]
+    d = os.environ.get("RFSHOTS")
+    if d and bad:                       # (for a person: what was over it)
+        os.makedirs(d, exist_ok=True)
+        wd = m.fbuf(0)[0]
+        for k in bad[:2]:
+            M.write_png_rgb(os.path.join(d, "%s-k2m-bad%d.png" % (tag, k)), wd,
+                            len(after[k]) // (wd * 3), after[k])
+        M.write_png_rgb(os.path.join(d, "%s-k2m-before.png" % tag), wd,
+                        len(after[0]) // (wd * 3), sorted(before)[0])
+    RF.shot(m, tag, "k2m-form-after-map")
+    check(len(before) <= 2 and not bad, "%s: the console form after M and M "
+          "back: %d of 6 frame ends show a lower console the form did not "
+          "have before M (frames %r; %d distinct before) - an instrument "
+          "drawn over the form" % (tag, len(bad), bad, len(before)))
+
+
 def key(p, name, what):
     M.key_taken(p.m, name, ui=False, tail=0.1, what="Regulus to take %s (%s)"
                 % (name, what))
@@ -513,6 +573,7 @@ def one(tag, machine):
                      "MERIDIAN %d" % (tag, seen, nv.sel, DEST)):
             return
         RF.shot(m, tag, "k2-selected")
+        form_round_map(m, p, tag)
         # J: the spool, the jump, the arrival
         nv = hold(m, p, "KeyJ", lambda v: v.mode in (N.NM_SPOOL, N.NM_JUMP),
                   "J to start the spool")

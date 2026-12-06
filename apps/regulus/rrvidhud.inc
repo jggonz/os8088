@@ -668,6 +668,15 @@ vid_dfl:                            ; (vid_follow's door: no derive there)
     mov bx, [vid_icb]
     mov cl, [vid_ni]
     xor ch, ch
+    cmp [vid_cown], ch              ; THE FORM'S BLOCKS: a console form NAV
+    jne .o                          ; put up since the copy (the FOLLOWER's
+    push es                         ; pass replays the leader's copy, from
+    mov es, [rr_ctx + RRC_SCENE]    ; before NAV's frame) is read LIVE - a
+    cmp [es:RRSI + RRSI_CONS], ch   ; mode set's second page drew SPD and
+    pop es                          ; NRG over a scan (2026-12-06)
+    je .o
+    sub cl, RP_NBLOCK
+.o:
 .l:
     push cx
     push si
