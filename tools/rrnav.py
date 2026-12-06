@@ -11,15 +11,20 @@ systems, the sky, the subspace overlay, the jump and interception
     python3 tools/rrnav.py costs                    the NAV bad scenes, cycles per stage
     python3 tools/rrnav.py pics --out DIR           every picture the plan cites
     python3 tools/rrnav.py bytes                    the system record's size
+    python3 tools/rrnav.py emit --out DIR           rrnav.inc for the assembler
+    python3 tools/rrnav.py play FILE.RRC            replay a SYSTEM flight's recording
 
 Standard library only. It IMPORTS tools/rrtables.py, tools/rrrender.py and
 tools/rrsim.py and changes none of them: bodies and the station are drawn by
 rrrender itself, so a picture here is what R3D would draw for that packet.
 
-THIS IS A PROTOTYPE, not yet normative. Phase 2's Wave N0 makes it the
-reference for the NAV half of the tick (tools/rrsim.py's tick() will call
-it) and the system compiler. Until then it exists to make the plan's
-numbers real.
+NORMATIVE (REGULUS-SPEC 17): the guest's NAV (apps/regulus/rrnav.asm) equals
+nav_tick - THE TICK, one function whose docstring is the order of its steps
+- tick for tick, and nav_packet byte for byte. system_tick is a SYSTEM or
+JUMP row's tick on the host (nav_tick, then rrsim.tick with the word NAV
+hands FLT); record_system and play_system the .RRC format 2 of a SYSTEM
+flight. `emit` writes the assembler's equates, tables and packed systems
+(`make regulus` runs it).
 
 Every routine a tick or a frame would run is written in the integer
 arithmetic an 8086 would do, and counts its own operations (class Ops: a
@@ -475,6 +480,10 @@ COS_KEEP = 15897                    # 14 degrees: the selection's own hysteresis
 COS_STEAL = 16322                   # 5 degrees: another POI this close takes it
 MAX_MARK = 6            # 8 is 12,000 cycles a frame more (`costs`, the plan's 10.3)
 MARK_HALF, SEL_HALF = 4, 6      # a square is 9 pixels high, the selection's 13
+MARK_DISC_MAX = 16      # a square round a disc is at most this half-height (was
+#                         40): R3D erases and presents a marker as ONE box, so a
+#                         square round a large disc copies the disc's whole
+#                         area twice a frame (Wave N4, measured: 17.19)
 MK_GLARE, MK_SQUARE, MK_SELECT, MK_EDGE = 0, 1, 2, 3
 
 
@@ -492,7 +501,13 @@ def select(dirs, W, cur):
     KEEP cone, unless another POI is inside the STEAL cone and nearer the
     nose; with none, the POI nearest the nose inside the PICK cone. LATCHED:
     looking away keeps the last selection. -> poi or None"""
-    zs = {i: view_z(W, d) for i, d in dirs.items()}
+    return select_z({i: view_z(W, d) for i, d in dirs.items()}, cur)
+
+
+def select_z(zs, cur):
+    """select()'s rule on cosines already worked out: zs {poi: view_z} of
+    every POI that has a direction (one that is HERE has none). The tick
+    (nav_tick) runs it on the block's zs, refreshed three a tick."""
     best = max(zs, key=lambda i: (zs[i], -i)) if zs else None
     C(alu=4 * len(zs))
     if cur is not None and cur in zs:
@@ -515,8 +530,9 @@ def markers(sy, dirs, W, g, sel, area=None, style=MK_SQUARE):
     cand = []
     for i, d in dirs.items():
         z = view_z(W, d)
-        if z <= 0 and i != sel:
-            continue
+        if z < FA_ZMIN and i != sel:        # (Wave N4: over 51 degrees off the
+            continue                        # nose no square can be in a view -
+            #                                 the cull is free, and proved so)
         cand.append((i != sel, -z, i))
     cand.sort()
     out = []
@@ -529,17 +545,19 @@ def markers(sy, dirs, W, g, sel, area=None, style=MK_SQUARE):
         C(mul=2, div=2, alu=10)
         if pc is None:
             if i == sel:                    # behind or far off: pin to the edge
-                n = max(abs(v[0]) * h, abs(v[1]) * w, 1)
-                x = w // 2 + v[0] * (w // 2 - 4) * h // n
-                y = h // 2 + v[1] * (h // 2 - 4) * w // n
-                C(mul=4, div=2)
+                # (Wave N4: on the box of the view's border by the larger
+                # of x and y, truncated - two IDIVs, no 32-bit divisor)
+                m = max(abs(v[0]), abs(v[1]), 1)
+                x = w // 2 + T.idiv_trunc(v[0] * (w // 2 - 4), m)
+                y = h // 2 + T.idiv_trunc(v[1] * (h // 2 - 4), m)
+                C(mul=2, div=2)
                 out.append((x, y, 3, MK_EDGE, i))
             continue
         x = ((pc[0] + 8) >> 4) + w // 2
         y = ((pc[1] + 8) >> 4) + h // 2
         half = SEL_HALF if i == sel else MARK_HALF
         if i in tsize:                      # round the disc it marks
-            half = max(half, min(((tsize[i] * g['fy16']) >> 16) + 3, 40))
+            half = max(half, min(((tsize[i] * g['fy16']) >> 16) + 3, MARK_DISC_MAX))
         hx = half * g['fx16'] // g['fy16']
         if not (-hx <= x < w + hx and -half <= y < h + half):
             if i == sel:
@@ -650,30 +668,50 @@ class Jump:
         self.rolls = []
 
     def tick(self):
+        """One tick of the jump: jump_step, the step nav_tick runs, with
+        this object's own generator."""
         if self.event:
             return self.event
-        self.t += 1
-        self.P, self.f = jump_pos(self.P0, self.Ps, self.t, self.n)
-        if self.t >= self.n:
-            self.P = list(self.Ps)
-            self.event = ('arrive',)
-        elif self.t % SEG_TICKS == 0 and self.t <= self.n - SEG_TICKS // 2:
-            if self.grace:
-                self.grace -= 1
-                return None
-            zi, danger, enc = zone_of(self.sy, self.P)
-            self.seed, r = lcg(self.seed)               # decision 1: is there one
-            self.rolls.append((self.t, zi, danger, r))
-            if r < danger:
-                self.seed, r2 = lcg(self.seed)          # decision 2: who
-                acc = 0
-                for row in self.sy['encs'][enc]:
-                    acc += row[0]
-                    if r2 < acc:
-                        break
-                self.seed, r3 = lcg(self.seed)          # decision 3: where
-                self.event = ('intercept', zi, row, r3)
+
+        def draw():
+            self.seed, r = lcg(self.seed)
+            return r
+        self.event = jump_step(self, self.sy, draw)
         return self.event
+
+
+def jump_step(j, sy, draw):
+    """THE JUMP'S TICK (REGULUS-SPEC 17.8; nav_tick's NM_JUMP step, and
+    Jump.tick's): j has P0, Ps, t, n, grace, P (and f, rolls); draw() is the
+    simulation's generator, one draw a call. t += 1; P along the ease; the
+    last tick lands on Ps exactly (an ARRIVAL); else at a DECISION POINT -
+    every SEG_TICKS, never in the last DROP_LOCK - a grace is spent, or the
+    zone at P and ONE draw: under its danger an INTERCEPTION, one draw for
+    the table's row by cumulative weight, one for the place. -> None,
+    ('arrive',) or ('intercept', zone, (weight, faction, ship, profile), r3)"""
+    j.t += 1
+    j.P, j.f = jump_pos(j.P0, j.Ps, j.t, j.n)
+    if j.t >= j.n:
+        j.P = list(j.Ps)
+        return ('arrive',)
+    if j.t % SEG_TICKS or j.t > j.n - DROP_LOCK:
+        return None
+    if j.grace:
+        j.grace -= 1
+        return None
+    zi, danger, enc = zone_of(sy, j.P)
+    r = draw()                                      # decision 1: is there one
+    j.rolls.append((j.t, zi, danger, r))
+    if r >= danger:
+        return None
+    r2 = draw()                                     # decision 2: who
+    acc = 0
+    for row in sy['encs'][enc]:
+        acc += row[0]
+        if r2 < acc:
+            break
+    r3 = draw()                                     # decision 3: where
+    return ('intercept', zi, row, r3)
 
 
 def intercept_spawn(r3):
@@ -1630,6 +1668,7 @@ TUNABLES = [
     ('MAX_MARK', MAX_MARK, 'squares', 'Q4: six at a time (owner: fine, if all are reachable)'),
     ('MARK_HALF', MARK_HALF, 'rows', 'Q4: a square is 9 pixels high'),
     ('SEL_HALF', SEL_HALF, 'rows', 'Q4: the selection 13'),
+    ('MARK_DISC_MAX', MARK_DISC_MAX, 'rows', 'a square round a disc at most (its box is redrawn whole)'),
     ('COS_PICK', COS_PICK, 's2.14', 'Q6: aiming inside 10 degrees selects'),
     ('COS_KEEP', COS_KEEP, 's2.14', 'Q6: kept inside 14 degrees'),
     ('COS_STEAL', COS_STEAL, 's2.14', 'Q6: another POI inside 5 degrees takes it'),
@@ -1662,6 +1701,7 @@ TUNABLES = [
 # checkpoint CRC after the simulation block. (name, struct fmt, count)
 NM_AREA, NM_SPOOL, NM_JUMP, NM_DROP = range(4)
 NVF_OVERLAY, NVF_CONTACT, NVF_OFFER, NVF_LONG = 1, 2, 4, 8
+NVF_START, NVF_TAB = 16, 32      # (Wave N4) the flight's first tick; Tab's latch
 NAV_BLOCK = [
     ('mode', 'B', 1),       # NM_*
     ('flags', 'B', 1),      # NVF_*: the overlay; an enemy in contact; an
@@ -1681,7 +1721,8 @@ NAV_BLOCK = [
     ('jt', 'H', 1),         # ...ticks into it
     ('jn', 'H', 1),         # ...of this many
     ('nitem', 'B', 1),      # THE AREA INSTANCE: items kept, 0..AREA_ITEMS
-    ('pad', 'B', 1),
+    ('tbest', 'B', 1),      # Wave N4: the POI nearest the nose when Tab
+    #                         latched the selection (NVF_TAB); FFh none
     ('item', '10s', 4),     # db poi, db kind, dw tangent, 3 x dw direction (nudged)
     ('spawn', '10s', 1),    # a pending spawn: db 1, ship, profile, faction, 3 x dw hu
     ('zs', 'h', 16),        # each POI's cosine off the nose, as last refreshed
@@ -1785,8 +1826,9 @@ def emit(outdir):
         lines.append('NVB_%-15s equ %-8d ; %d bytes' % (name.upper(), at, sz))
     lines.append('NVB_SIZE            equ %d' % total)
     for i, k in enumerate(KIND_NAMES[1:], 1):
-        lines.append('NVK_%-15s equ %d' % (k, i))
+        lines.append('NVK_%-15s equ %d' % (k.replace(' ', '_'), i))
     lines.append('nv_kclass_bytes     equ %d' % len(KIND_CLASS))
+    lines += emit_tick()
     path = os.path.join(outdir, 'rrnav.inc')
     with open(path, 'w') as f:
         f.write('\n'.join(lines) + '\n')
@@ -1843,6 +1885,744 @@ def reach_report(sy, quiet=False):
               'took it directly %(direct)d times, by a twin and Tab %(twins)d; at most '
               '%(most_in_view)d POIs in view at once (the cap is %%d)' % st % MAX_MARK)
     return st
+
+
+# =====================================================================
+# THE TICK (Wave N4): nav_tick, ONE function - the ORDER of 17.3-17.8's
+# steps inside a tick is this function's, and REGULUS-SPEC 17.7 cites it.
+# State in (the simulation's block, the NAV block, the system record), the
+# input word in; state out, the word FLT flies by and the events out. The
+# guest's NAV (apps/regulus/rrnav.asm) equals it tick for tick.
+# =====================================================================
+
+NV_KEYS = 0x74          # the word's high byte bits NAV tracks: Tab, N, J, Enter
+K_TAB, K_NAV, K_JUMP, K_ACT = 0x04, 0x10, 0x20, 0x40
+HERE_Z = -32768         # zs of a POI that has no direction (it is HERE)
+IN_TURN = 0x000F        # the pitch and yaw bits the autopilot substitutes
+IN_KEEP = 0x7400        # a jump's or a drop-out's word: only NAV's own bits
+# the refusals (17.6), each a tone and a 20-cell note: RF_* -> its text
+RF_NODEST, RF_JAMMED, RF_CHARGING, RF_THERE, RF_OFFLINE = range(1, 6)
+RF_TEXT = ['', 'NO DESTINATION', 'DRIVE JAMMED', 'DRIVE CHARGING', 'ALREADY THERE',
+           'NAV OFFLINE']
+# the mode rows NAV asks the spine for (rrabi.inc RRMO_*)
+MO_SYSTEM, MO_JUMP, MO_DOCK = 5, 6, 8
+MDL_MAX = 3             # R3D carries models 0..3: a prop's id (16 up) is drawn as
+#                         the station until props exist (N7) - PROVISIONAL
+
+
+class NavView:
+    """The NAV block's fields over its bytes (NAV_BLOCK's layout)."""
+    _lay = None
+
+    def __init__(self, buf):
+        object.__setattr__(self, 'b', buf)
+        if NavView._lay is None:
+            import struct
+            lay = {}
+            at = 0
+            for name, fmt, cnt in NAV_BLOCK:
+                lay[name] = (at, fmt, cnt)
+                at += struct.calcsize('<' + fmt) * cnt
+            NavView._lay = lay
+
+    def __getattr__(self, name):
+        import struct
+        at, fmt, cnt = NavView._lay[name]
+        if fmt.endswith('s'):
+            raise AttributeError(name)
+        v = list(struct.unpack_from('<%d%s' % (cnt, fmt), self.b, at))
+        return v if cnt > 1 else v[0]
+
+    def __setattr__(self, name, v):
+        import struct
+        at, fmt, cnt = NavView._lay[name]
+        struct.pack_into('<%d%s' % (cnt, fmt), self.b, at, *(v if cnt > 1 else [v]))
+
+    def items(self):
+        import struct
+        at = NavView._lay['item'][0]
+        return [dict(zip(('i', 'kind', 't', 'd0', 'd1', 'd2'),
+                         struct.unpack_from('<BBHhhh', self.b, at + 10 * k)))
+                for k in range(self.nitem)]
+
+    def set_items(self, its):
+        import struct
+        at = NavView._lay['item'][0]
+        self.b[at:at + 40] = bytes(40)
+        for k, it in enumerate(its):
+            struct.pack_into('<BBHhhh', self.b, at + 10 * k, it['i'], it['kind'], it['t'] & 0xFFFF,
+                             *it['d'])
+        self.nitem = len(its)
+
+
+def opt(v):
+    """0FFh is none."""
+    return None if v == 0xFF else v
+
+
+def is_body(p):
+    return KIND_CLASS[p['kind']] == CL_BODY
+
+
+def poi_dirs(sy, P, items):
+    """Every POI's DISPLAYED direction from P (displayed_dirs): a kept item's
+    nudged one, else its true one; None for a POI that is HERE. What the
+    selection, the squares and Tab use; the guest keeps it in RRST_NPRIV
+    (derived, rebuilt from P and the items after any load)."""
+    out = []
+    kept = {it['i']: [it['d0'], it['d1'], it['d2']] for it in items}
+    for i, p in enumerate(sy['pois']):
+        if i in kept:
+            out.append(kept[i])
+            continue
+        s = body_sky(p, P)
+        out.append(None if s is None else s[0])
+    return out
+
+
+def cross14(a, b):
+    """(a x b) >> 14, s2.14: six IMULs, three 32-bit differences, SAR 14."""
+    C(mul=6, alu=12)
+    return [(a[1] * b[2] - a[2] * b[1]) >> 14, (a[2] * b[0] - a[0] * b[2]) >> 14,
+            (a[0] * b[1] - a[1] * b[0]) >> 14]
+
+
+def rebase(W, d):
+    """W turned so the nose is exactly d, keeping the player's up as near as
+    it can: r = unit14(d x up), u = r x d (look_at's rule with the current
+    up). Up along d (no right): the current right is kept instead."""
+    up = [W[a][1] for a in range(3)]
+    r = unit14(cross14(d, up))
+    if r is None:
+        r = [W[a][0] for a in range(3)]
+    u = cross14(r, d)
+    return [[r[a], u[a], d[a]] for a in range(3)]
+
+
+def ap_bits(W, d, turn_k):
+    """THE AUTOPILOT (17.8) as the input word's bits 0-3, and whether the
+    nose is on d: inside the turn's largest step (2^-turn_k rad) on both
+    axes, ahead. The turn is FLT's own: these are the keys it is given."""
+    v = to_player(W, d)
+    lim = v[2] >> turn_k if v[2] > 0 else 0
+    yaw = 0 if abs(v[0]) <= lim and v[2] > 0 else (1 if v[0] > 0 else -1)
+    pitch = 0 if abs(v[1]) <= lim and v[2] > 0 else (1 if v[1] > 0 else -1)
+    C(alu=12)
+    bits = {1: 0x0008, -1: 0x0004, 0: 0}[yaw] | {1: 0x0001, -1: 0x0002, 0: 0}[pitch]
+    return bits, not bits
+
+
+def nav_init(sy, at=None):
+    """A SYSTEM flight's NAV block (INIT, and the tick that sees RRSNF_NEW):
+    in an AREA at POI `at` (the first CL_LOCAL POI by default: 17.7), its
+    area built whole, no selection, N, J, Enter and Tab taken as held (a key
+    down at the load is no press), NVF_START. -> bytearray"""
+    if at is None:
+        at = next(i for i, p in enumerate(sy['pois']) if not is_body(p))
+    nv = NavView(bytearray(nav_block_layout()[1]))
+    nv.flags = NVF_START
+    nv.keys = NV_KEYS
+    nv.sel = nv.dest = nv.tbest = 0xFF
+    nv.here = at
+    P = list(ppos(sy['pois'][at]))
+    nv.P = nv.P0 = nv.Ps = P
+    pin = at if is_body(sy['pois'][at]) else None
+    nv.set_items(make_area(sy, P, pin, pin)['items'])
+    return nv.b
+
+
+def local_object(st, p):
+    """Arrival at a CL_LOCAL POI: the simulation's local object (12.8) - its
+    kind, its model, ARRIVE_HU dead ahead, its bump radius and range."""
+    S_ = S
+    st.lkind = p['kind']
+    st.lmodel = p['model'] if p['model'] <= MDL_MAX else S_.MDL_STATION
+    st.lbump = S_.LOCAL_BUMP.get(p['kind'], 0)
+    st.L = [0, 0, ARRIVE_HU << 8]
+    st.lrange = S_.rlen(0, 0, ARRIVE_HU)
+
+
+def depart(st):
+    """A jump begins: the encounter is left behind (rrsim.despawn: no enemy,
+    none of its slots) and so is the local object."""
+    S.despawn(st)
+    st.lkind = st.lmodel = 0
+    st.L = [0, 0, 0]
+    st.lbump = st.lrange = 0
+
+
+class NavEv:
+    """What a tick says besides its state: the mode row asked for (the spine's,
+    RRSV_MODEREQ), a refusal (a note and a tone: cosmetic), an interception,
+    an arrival, a drop-out, a dock."""
+
+    def __init__(self):
+        self.mode = None
+        self.refuse = 0
+        self.event = None
+
+
+def zs_refresh(nv, dirs, W, i):
+    z = nv.zs
+    z[i] = HERE_Z if dirs[i] is None else view_z(W, dirs[i])
+    nv.zs = z
+
+
+def nav_tick(st, sy, inp):
+    """ONE NAV TICK - the order of REGULUS-SPEC 17.5-17.8's steps. st is the
+    simulation's state (rrsim Rec) whose .nav is the NAV block; sy the
+    system. NAV ticks BEFORE FLT in every row that flies (SYSTEM and JUMP:
+    17.7), so the block it reads is the one FLT's last tick left.
+    -> (the input word FLT flies by this tick, NavEv)
+
+      0  a SYSTEM flight not set up yet (RRSNF_NEW pending: the host's or
+         SHL's): the guest's tick re-inits the block (nav_init) and does
+         nothing else - not modelled here (the reference starts after)
+      1  KEYS: held = the word's high byte & NV_KEYS (Tab, N, J, Enter);
+         rose = held & ~keys; keys = held
+      2  eff0 = the overlay in effect at the tick's start (OVERLAY, no
+         CONTACT, mode AREA)
+      3  TIMERS: charge and jam count down to 0
+      4  A HIT on the player in FLT's last tick (events: EV_P_SHIELD |
+         EV_P_HULL; events2: EV2_MSL_P): jam = JAM_T, and a LONG spool
+         restarts (timer = ESCAPE_SPOOL)
+      5  CONTACT = an enemy is present (SF_ENEMY): NVF_CONTACT follows it
+      6  NVF_START (the flight's first tick): W rebased so the nose is on
+         here's parent (else the light) as displayed; the flag cleared
+      7  BY MODE:
+         AREA   N rose: NAV OFFLINE in contact, else the overlay flips.
+                J rose: ENGAGE - refused NO DESTINATION (no selection),
+                DRIVE JAMMED (jam, or an enemy inside ESCAPE_HU), DRIVE
+                CHARGING (charge), ALREADY THERE (sel = here); else SPOOL:
+                dest = sel, P0 = P, (Ps, jn) = stop_point, jt = 0, timer =
+                JT_SPOOL, or ESCAPE_SPOOL and NVF_LONG in contact.
+                The OFFER (17.10) of here's action, out of contact; Enter
+                rose with it: the mode row DOCK
+         SPOOL  J rose: back to AREA (the spool given up). In contact with
+                the enemy inside ESCAPE_HU: AREA, DRIVE JAMMED. Else the
+                timer counts down, the AUTOPILOT (ap_bits toward the line
+                P0 -> Ps) substitutes bits 0-3, and at timer 0 with the
+                nose on the line: DEPART - W rebased onto the line, the
+                encounter and the local object left (depart), here = FFh,
+                NVF_LONG off, mode JUMP, the row JUMP
+         JUMP   J rose: ABORT - a drop-out where it is. Else jump_step:
+                an ARRIVAL (P = Ps, here = dest, a CL_LOCAL dest's local
+                object written), an INTERCEPTION (the spawn record from
+                the row and intercept_spawn; here = FFh), or neither.
+                A drop-out: mode DROP, timer = JT_DROP, charge = CHARGE_T,
+                grace = SEG_GRACE, the row SYSTEM
+         DROP   the timer counts down; at 0 the AREA is built at P
+                (make_area: here pinned and near when it is a body) and
+                mode AREA. (The guest spreads the build over the drop-out's
+                ticks; the block changes only here.)
+      8  SELECTION (17.6), with the overlay in effect (eff1): every POI's
+         cosine when eff0 was not (the overlay just came on, a contact
+         ended, an area was built), else three, round robin from sweep;
+         select_z on zs - unless Tab's LATCH holds (NVF_TAB: the POI
+         nearest the nose is still the one it was at the Tab, or none is
+         inside COS_PICK); Tab rose: tab_skip, NVF_TAB, tbest = that POI
+      9  THE WORD OUT by the mode the tick ends in: SPOOL the autopilot's
+         bits for 0-3; JUMP and DROP only IN_KEEP; AREA as it came. Every
+         bit a tick reads survives its own substitution, so a recording of
+         the words FLT flew by replays through this function unchanged.
+    """
+    nv = NavView(st.nav)
+    ev = NavEv()
+    pois = sy['pois']
+    W = [st.WX, st.WY, st.WZ]
+    out = inp
+    # 1 keys
+    held = (inp >> 8) & NV_KEYS
+    rose = held & ~nv.keys & 0xFF
+    nv.keys = held
+    # 2
+    flags = nv.flags
+    eff0 = flags & NVF_OVERLAY and not flags & NVF_CONTACT and nv.mode == NM_AREA
+    # 3 timers
+    if nv.charge:
+        nv.charge -= 1
+    if nv.jam:
+        nv.jam -= 1
+    # 4 a hit
+    if st.events & (S.EV_P_SHIELD | S.EV_P_HULL) or st.events2 & S.EV2_MSL_P:
+        nv.jam = JAM_T
+        if nv.mode == NM_SPOOL and flags & NVF_LONG:
+            nv.timer = ESCAPE_SPOOL
+    # 5 contact
+    contact = bool(st.flags & S.SF_ENEMY)
+    flags = (flags | NVF_CONTACT) if contact else (flags & ~NVF_CONTACT)
+    P = nv.P
+    dirs = poi_dirs(sy, P, nv.items())
+    # 6 the first tick
+    if flags & NVF_START:
+        flags &= ~NVF_START
+        h = opt(nv.here)
+        tgt = pois[h]['parent'] if h is not None and pois[h]['parent'] is not None else sy['light']
+        if dirs[tgt] is not None:
+            W = rebase(W, dirs[tgt])
+            st.WX, st.WY, st.WZ = W
+    nv.flags = flags
+    # 7 by mode
+    mode = nv.mode
+    ap = None
+    if mode == NM_AREA:
+        if rose & K_NAV:
+            if contact:
+                ev.refuse = RF_OFFLINE
+            else:
+                nv.flags = nv.flags ^ NVF_OVERLAY
+        if rose & K_JUMP:
+            sel = opt(nv.sel)
+            if sel is None:
+                ev.refuse = RF_NODEST
+            elif nv.jam or (contact and st.range < ESCAPE_HU):
+                ev.refuse = RF_JAMMED
+            elif nv.charge:
+                ev.refuse = RF_CHARGING
+            elif sel == opt(nv.here):
+                ev.refuse = RF_THERE
+            else:
+                Ps, run, n = stop_point(sy, P, sel)
+                nv.dest = sel
+                nv.P0 = P
+                nv.Ps = Ps
+                nv.jt, nv.jn = 0, n
+                nv.mode = NM_SPOOL
+                if contact:
+                    nv.timer = ESCAPE_SPOOL
+                    nv.flags = nv.flags | NVF_LONG
+                else:
+                    nv.timer = JT_SPOOL
+                    nv.flags = nv.flags & ~NVF_LONG
+        if nv.mode == NM_AREA:
+            offer = False
+            h = opt(nv.here)
+            if h is not None and not contact:
+                cond, rng, spd = INTERACTIONS[pois[h]['ia']][:3]
+                if cond == IC_ALWAYS:
+                    offer = True
+                elif cond == IC_AT_BODY:
+                    offer = is_body(pois[h])
+                elif cond == IC_NEAR_OBJ:
+                    offer = bool(st.lkind) and st.lrange < rng * 16 and abs(st.pspeed) < spd * 16
+            nv.flags = (nv.flags | NVF_OFFER) if offer else (nv.flags & ~NVF_OFFER)
+            if offer and rose & K_ACT and INTERACTIONS[pois[h]['ia']][5] == IH_DOCK:
+                ev.mode = MO_DOCK
+                ev.event = ('dock', h)
+        else:
+            nv.flags = nv.flags & ~NVF_OFFER
+    elif mode == NM_SPOOL:
+        if rose & K_JUMP:
+            nv.mode = NM_AREA
+            nv.flags = nv.flags & ~NVF_LONG
+        elif contact and st.range < ESCAPE_HU:
+            nv.mode = NM_AREA
+            nv.flags = nv.flags & ~NVF_LONG
+            ev.refuse = RF_JAMMED
+        else:
+            if nv.timer:
+                nv.timer -= 1
+            P0, Ps = nv.P0, nv.Ps
+            dl = unit14([Ps[c] - P0[c] for c in range(3)])
+            if dl is None:
+                dl = [W[a][2] for a in range(3)]
+            ap, on = ap_bits(W, dl, st.pstat.turn_k)
+            if not nv.timer and on:
+                W = rebase(W, dl)
+                st.WX, st.WY, st.WZ = W
+                depart(st)
+                nv.here = 0xFF
+                nv.flags = nv.flags & ~(NVF_LONG | NVF_CONTACT)
+                nv.mode = NM_JUMP
+                ev.mode = MO_JUMP
+                ev.event = ('depart', nv.dest)
+    elif mode == NM_JUMP:
+        drop = None
+        if rose & K_JUMP:
+            drop = ('abort',)
+        else:
+            j = _JumpView(nv)
+            e = jump_step(j, sy, lambda: S.draw(st))
+            j.store(nv)
+            if e is not None and e[0] == 'arrive':
+                d = nv.dest
+                nv.here = d
+                if not is_body(pois[d]):
+                    local_object(st, pois[d])
+                drop = e
+            elif e is not None:
+                _, zi, row, r3 = e
+                S.spawn_record(st, row[2], row[3], intercept_spawn(r3), row[1])
+                drop = e
+        if drop:
+            nv.mode = NM_DROP
+            nv.timer = JT_DROP
+            nv.charge = CHARGE_T
+            nv.grace = SEG_GRACE
+            ev.mode = MO_SYSTEM
+            ev.event = drop
+    elif mode == NM_DROP:
+        if nv.timer:
+            nv.timer -= 1
+        if not nv.timer:
+            h = opt(nv.here)
+            pin = h if h is not None and is_body(pois[h]) else None
+            nv.set_items(make_area(sy, nv.P, pin, pin)['items'])
+            nv.mode = NM_AREA
+            dirs = poi_dirs(sy, nv.P, nv.items())
+            ev.event = ('area',)
+    # 8 the selection
+    f = nv.flags
+    eff1 = f & NVF_OVERLAY and not f & NVF_CONTACT and nv.mode == NM_AREA
+    if eff1:
+        n = len(pois)
+        if not eff0:
+            for i in range(n):
+                zs_refresh(nv, dirs, W, i)
+        else:
+            s = nv.sweep
+            for _ in range(3):
+                zs_refresh(nv, dirs, W, s)
+                s = s + 1 if s + 1 < n else 0
+            nv.sweep = s
+        z = nv.zs
+        zd = {i: z[i] for i in range(n) if z[i] != HERE_Z}
+        best = max(zd, key=lambda i: (zd[i], -i)) if zd else None
+        if nv.flags & NVF_TAB and (best is None or best == opt(nv.tbest)
+                                   or zd[best] < COS_PICK):
+            got = opt(nv.sel)               # Tab's latch: until the nose is
+        else:                               # on another POI than at the Tab
+            nv.flags = nv.flags & ~NVF_TAB
+            got = select_z(zd, opt(nv.sel) if opt(nv.sel) in zd else None)
+        if rose & K_TAB:
+            got = tab_skip(sy, got, zd)
+            nv.flags = nv.flags | NVF_TAB
+            nv.tbest = 0xFF if best is None else best
+        nv.sel = 0xFF if got is None else got
+    # 9 the word out
+    if nv.mode == NM_SPOOL and ap is not None:
+        out = (inp & ~IN_TURN & 0xFFFF) | ap
+    elif nv.mode in (NM_JUMP, NM_DROP):
+        out = inp & IN_KEEP
+    return out, ev
+
+
+def tab_skip(sy, cur, zd):
+    """Tab: tab_next, past a POI that is here (no direction)."""
+    n = len(sy['pois'])
+    c = cur
+    for _ in range(n):
+        c = tab_next(sy, c)
+        if c in zd:
+            return c
+    return cur
+
+
+class _JumpView:
+    """jump_step's view of the NAV block."""
+
+    def __init__(self, nv):
+        self.P0, self.Ps, self.t, self.n = nv.P0, nv.Ps, nv.jt, nv.jn
+        self.grace, self.P, self.f, self.rolls = nv.grace, nv.P, 0, []
+
+    def store(self, nv):
+        nv.jt, nv.grace, nv.P = self.t, self.grace, self.P
+
+
+def system_tick(st, sy, inp):
+    """A SYSTEM or JUMP row's tick: NAV's, then FLT's with the word NAV
+    hands it (rrsim.tick). -> (the word FLT flew by - what the recorder
+    keeps - NavEv, FLT's events)"""
+    out, ev = nav_tick(st, sy, inp)
+    return out, ev, S.tick(st, out)
+
+
+def spine_step(st, sy, word, cnt, log=None):
+    """The spine's RRMB_STEP (and a frame's ticks): `cnt` ticks of a SYSTEM
+    or JUMP row from ONE sampled word - a tick whose NAV substituted the
+    word (RRSV_SETINP) leaves it for the next tick of the same step, as
+    rr_inp does. -> [the words FLT flew by]; `log` gets (NavEv, FLT's events)"""
+    out = []
+    w = word
+    for _ in range(cnt):
+        w, ev, fev = system_tick(st, sy, w)
+        out.append(w)
+        if log is not None:
+            log.append((ev, fev))
+    return out
+
+
+def _with_nav(sy, fn, *a, **k):
+    """fn (rrsim.record or play) with every tick a SYSTEM row's: NAV's, then
+    FLT's. A recording keeps the words FLT flew by, and nav_tick hands a
+    recorded word back unchanged (step 9's rule), which this asserts."""
+    orig = S.tick
+
+    def t(st, inp):
+        out, ev = nav_tick(st, sy, inp)
+        assert out == inp, 'a recorded word NAV would change: %04X -> %04X' % (inp, out)
+        return orig(st, out)
+    S.tick = t
+    try:
+        return fn(*a, **k)
+    finally:
+        S.tick = orig
+
+
+def record_system(start, words, sy, player=0, events=None):
+    """A SYSTEM flight's .RRC format 2 (17.14): rrsim.record over FLT's
+    words, the system record after the start state. -> (bytes, final)"""
+    return _with_nav(sy, S.record, start, words, scenario=player << 8 | 0xFF,
+                     sysrec=system_bytes(sy), events=events)
+
+
+def play_system(data):
+    """Replays a SYSTEM flight's .RRC (its system record must be one this
+    file knows) -> rrsim.play's (ok, message, final)."""
+    h = S.parse_rrc(data)
+    for sy in (KESTREL,):
+        if bytes(h['sysrec']) == system_bytes(sy):
+            return _with_nav(sy, S.play, data)
+    return False, 'a system record this file does not know', None
+
+
+def new_flight(sy, player='fighter', seed=1):
+    """A SYSTEM flight's start as the guest's setup tick leaves it: NAV's
+    block (nav_init) and rrsim.new_system's simulation, its station the
+    first CL_LOCAL POI's."""
+    nav = nav_init(sy)
+    p = sy['pois'][NavView(nav).here]
+    st = S.new_system(player, seed, kind=p['kind'],
+                      model=p['model'] if p['model'] <= MDL_MAX else S.MDL_STATION,
+                      nav=nav)
+    return st
+
+
+# --- THE FRAME (17.9): what NAV writes into the packet. COSMETIC (no
+# state), but exact, so a host checks the guest's packet byte for byte.
+
+INK_MARKS = {MK_SQUARE: None, MK_SELECT: None, MK_EDGE: None, MK_GLARE: None}
+
+
+def mark_ink(style):
+    return INK_SEL if style in (MK_SELECT, MK_EDGE) else INK_GLARE if style == MK_GLARE else INK_MARK
+
+
+def guest_geom(fmt):
+    """The view R3D projects in (rrgeom.inc by RRG_FMT): NAV's squares sit
+    where R3D draws a disc."""
+    return T.ADAPTERS[{1: 'herc', 2: 'cga', 4: 'planar16'}[fmt]]
+
+
+def nav_marks(st, sy, g):
+    """The marker list of a SYSTEM frame (the overlay in effect, AREA or
+    SPOOL): markers() over the displayed directions, the area's items for
+    the sizes. -> [(x, y, half, style, poi)] or [] (no overlay)"""
+    nv = NavView(st.nav)
+    f = nv.flags
+    if not f & NVF_OVERLAY or f & NVF_CONTACT or nv.mode not in (NM_AREA, NM_SPOOL):
+        return []
+    its = nv.items()
+    dirs = poi_dirs(sy, nv.P, its)
+    dd = {i: d for i, d in enumerate(dirs) if d is not None}
+    area = dict(items=[dict(i=it['i'], t=it['t']) for it in its])
+    return markers(sy, dd, [st.WX, st.WY, st.WZ], g, opt(nv.sel), area)
+
+
+def nav_pick(st, sy):
+    """The area's backdrop a SYSTEM frame shows (pick(): the item furthest
+    ahead, inside FA_ZMIN) -> an item dict or None. In a drop-out none."""
+    nv = NavView(st.nav)
+    if nv.mode == NM_DROP:
+        return None
+    W = [st.WX, st.WY, st.WZ]
+    best = None
+    for it in nv.items():
+        z = view_z(W, [it['d0'], it['d1'], it['d2']])
+        if best is None or z > best[0]:
+            best = (z, it)
+    return best[1] if best and best[0] >= FA_ZMIN else None
+
+
+def sel_text(sy, P, i):
+    """The message line for selection i (17.6): name, the kind in three
+    letters, the range in thousands of km (su / 10), and '!' or '!!' for
+    the danger of the zone it lies in (over 24, over 64). <= 19 cells."""
+    p = sy['pois'][i]
+    v = [ppos(p)[c] - P[c] for c in range(3)]
+    L = isqrt32(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
+    dz = zone_of(sy, (p['x'], p['y']))[1]
+    s = '%s %s %dK%s' % (p['name'].rstrip(), KIND3[p['kind']], min(L // 10, 9999),
+                         '!!' if dz > 64 else '!' if dz > 24 else '')
+    return s[:19]
+
+
+KIND3 = ['---', 'SUN', 'PLN', 'NEB', 'STN', 'GAT', 'BLT', 'BCN', 'WRK']
+
+NV_STREAK_T = 256       # a jump's dust is STREAKS while the destination's disc is
+#                         under this tangent (3.6 degrees), then DOTS: N3's
+#                         measured cost (17.9.1) - streaks over a near-full disc
+#                         are over the frame's budget on CGA and Hercules
+NV_JDUST = 12           # a jump's particles
+
+
+def bd_fields(sy, poi, d, t, W, light):
+    """THE BACKDROP NAV writes (17.9; rrnav.asm nv_bdw): POI `poi` along
+    world direction d at drawn tangent t; `light` the light's direction as
+    the frame's table has it (None: none). -> {offset in RRSC_BD: bytes}"""
+    import struct
+    p = sy['pois'][poi]
+    ink = T.ink(T.MAT[p['mat']], p['shade'])
+    v = to_view(W, d)
+    out = {}
+    if p['kind'] == K_NEBULA:
+        a = min(range(3), key=lambda i: abs(d[i]))
+        e = [16384 if i == a else 0 for i in range(3)]
+        U = unit14(cross14(e, d))
+        V = cross14(d, U)
+        Uv, Vv = to_view(W, U), to_view(W, V)
+        out[0] = bytes([3, len(S.NEB_BLOBS[0])])
+        for k, (ush, vsh, r, mat, shade) in enumerate(S.NEB_BLOBS[0]):
+            b = list(v)
+            for sh, vec in ((ush, Uv), (vsh, Vv)):
+                if sh & 0x7F:
+                    for c in range(3):
+                        e_ = vec[c] >> (sh & 0x7F)
+                        b[c] = b[c] - e_ if sh & 0x80 else b[c] + e_
+            out[8 + 10 * k] = struct.pack('<hhhHB', *b, r, S.MAT_IDS[mat] * 8 + shade)
+        return out
+    out[0] = bytes([1 if p['kind'] == K_SUN else 2, 1])
+    out[8] = struct.pack('<hhhHB', *v, t, ink)
+    if p['kind'] == K_PLANET:
+        nx, ny, ph = 57, 95, 0
+        if light is not None:
+            L = to_player(W, light)
+            ax, ay = (-L[0]) >> 7, L[1] >> 7
+            if abs(ax) + abs(ay) >= 8:
+                nx, ny = max(-127, min(127, ax)), max(-127, min(127, ay))
+            ph = max(-127, min(127, -((dot14(light, d) * 127) >> 14)))
+        out[2] = struct.pack('<bbBb', nx, ny, T.ink(T.MAT['night'], 1), ph)
+    return out
+
+
+def nav_packet(st, sy, g, row, tables=None):
+    """THE FRAME'S PACKET as NAV writes it (rrnav.asm nv_fsys, nv_fjump):
+    row 'system' - the backdrop of the area's pick into a packet FLT left
+    without one, and the marker list with the overlay in effect (AREA,
+    SPOOL); row 'jump' - the destination's disc (its TRUE sky, near) once it
+    is one, the glare marks (the destination's mark while it is not a disc),
+    streaks while its tangent is under NV_STREAK_T. `tables` (jump): the
+    frame's direction table, [d or None] a POI - the tick's round robin of
+    true skies (cosmetic, read off the guest). -> dict(bd={off: bytes} or
+    None, marks=[...] (navx_markers' rows) or None, streak)"""
+    nv = NavView(st.nav)
+    W = [st.WX, st.WY, st.WZ]
+    out = dict(bd=None, marks=None, streak=0)
+    if row == 'system':
+        dirs = poi_dirs(sy, nv.P, nv.items())
+        it = nav_pick(st, sy)
+        if it is not None:
+            out['bd'] = bd_fields(sy, it['i'], [it['d0'], it['d1'], it['d2']], it['t'], W,
+                                  dirs[sy['light']])
+        f = nv.flags
+        if f & NVF_OVERLAY and not f & NVF_CONTACT and nv.mode in (NM_AREA, NM_SPOOL):
+            out['marks'] = navx_markers(nav_marks(st, sy, g))
+        out['big'] = big_level(st, g)
+        if out['big'] and out['marks'] is None:
+            out['marks'] = []
+        return out
+    dest = nv.dest
+    sel, skip = dest, None
+    out['streak'] = RRSNXF_STREAK
+    e = tables[dest]
+    if e is not None and is_body(sy['pois'][dest]):
+        p = sy['pois'][dest]
+        t = disp_tan(p['kind'], e[1], True)
+        if p['kind'] != K_PLANET or t >= T_GLARE:
+            if t >= NV_STREAK_T:
+                out['streak'] = 0
+            sel, skip = None, dest
+            lt = tables[sy['light']]
+            out['bd'] = bd_fields(sy, dest, e[0], t, W, lt[0] if lt else None)
+    dd = {i: e[0] for i, e in enumerate(tables) if e is not None and i != skip}
+    out['marks'] = navx_markers(markers(sy, dd, W, g, sel, None, style=MK_GLARE))
+    return out
+
+
+RRSNXF_STREAK = 1
+BIG_G = {'1bpp': 4, '2bpp': 4, 'planar16': 8}   # the dock's growth, g/32: x1.125
+#   on CGA and Hercules, x1.25 on the planar card (N3's measured fit, 17.9.1)
+
+
+def big_level(st, g):
+    """THE LOCAL OBJECT CLOSE UP: no enemy and inside DOCK_HU, object 1's
+    level ORed with RRSOL_BIG | gr << 2, gr = gmax (DOCK_HU - lrange) /
+    DOCK_HU (0: none). -> the bits, or 0"""
+    if st.flags & S.SF_ENEMY or not st.lkind or st.lrange >= DOCK_HU:
+        return 0
+    gr = BIG_G[g['fmt']] * (DOCK_HU - st.lrange) // DOCK_HU
+    return 0x80 | gr << 2 if gr else 0
+
+
+def emit_tick():
+    """The tick's and the frame's constants and tables for rrnav.asm (emit):
+    written here once, never copied into the source."""
+    import struct
+    L = ['; --- the tick (nav_tick) and the frame (Wave N4)']
+    eq = [('NVF_OVERLAY', NVF_OVERLAY), ('NVF_CONTACT', NVF_CONTACT), ('NVF_OFFER', NVF_OFFER),
+          ('NVF_LONG', NVF_LONG), ('NVF_START', NVF_START), ('NVF_TAB', NVF_TAB),
+          ('NM_AREA', NM_AREA), ('NM_SPOOL', NM_SPOOL), ('NM_JUMP', NM_JUMP), ('NM_DROP', NM_DROP),
+          ('NV_KEYS', NV_KEYS), ('NVKY_TAB', K_TAB), ('NVKY_NAV', K_NAV), ('NVKY_JUMP', K_JUMP),
+          ('NVKY_ACT', K_ACT), ('NV_HERE_Z', HERE_Z & 0xFFFF), ('NV_INTURN', IN_TURN),
+          ('NV_INKEEP', IN_KEEP), ('NVRF_NODEST', RF_NODEST), ('NVRF_JAMMED', RF_JAMMED),
+          ('NVRF_CHARGING', RF_CHARGING), ('NVRF_THERE', RF_THERE), ('NVRF_OFFLINE', RF_OFFLINE),
+          ('NV_CONE10', CONE10), ('NV_FA_ZMIN', FA_ZMIN), ('NV_ZMIN', R.Z_MIN),
+          ('NV_MDLMAX', MDL_MAX), ('NV_LRANGE0', S.rlen(0, 0, ARRIVE_HU)),
+          ('NV_MAXPOI', MAX_POI), ('NV_ITEMSZ', 10), ('NV_SYSBYTES', len(system_bytes(KESTREL))),
+          ('NV_INKMARK', INK_MARK), ('NV_INKSEL', INK_SEL), ('NV_INKGLARE', INK_GLARE),
+          ('NV_INKNIGHT', T.ink(T.MAT['night'], 1)), ('NV_L_HERE', L_HERE),
+          ('NV_IC_AT_BODY', IC_AT_BODY), ('NV_IC_NEAR_OBJ', IC_NEAR_OBJ),
+          ('NV_IC_ALWAYS', IC_ALWAYS), ('NV_IH_DOCK', IH_DOCK), ('NV_CL_BODY', CL_BODY),
+          ('NV_NBLOB', len(S.NEB_BLOBS[0])), ('NV_MKGLARE', MK_GLARE),
+          ('NV_MKSQUARE', MK_SQUARE), ('NV_MKSELECT', MK_SELECT), ('NV_MKEDGE', MK_EDGE),
+          ('NV_SIMVER', S.RR_SIMVER), ('NV_LIGHT0', R.DEFAULT_LIGHT[0]),
+          ('NV_LIGHT1', R.DEFAULT_LIGHT[1]), ('NV_LIGHT2', R.DEFAULT_LIGHT[2])]
+    for n, v in eq:
+        if n.startswith('NVF_'):            # (the source defines the flags, so
+            L.append('%%if %s != %d' % (n, v))  # t_bits sees them; this
+            L.append(' %%error "rrnav.asm: %s is not rrnav.py\'s %d"' % (n, v))
+            L.append('%endif')              # checks them)
+            continue
+        L.append('%-19s equ %d' % (n, v))
+
+    def rows(label, vals, kind='dw', per=12):
+        L.append(label + ':')
+        for k in range(0, len(vals), per):
+            L.append('    %s %s' % (kind, ', '.join(str(v) for v in vals[k:k + per])))
+    rows('nv_cosq', COS_Q)
+    rows('nv_atan', ATAN_T, 'db', 16)
+    rows('nv_ease', EASE)
+    rows('nv_lbump', [S.LOCAL_BUMP.get(k, 0) for k in range(len(KIND_NAMES))])
+    rows('nv_kclass', [KIND_CLASS.get(k, CL_LOCAL) for k in range(len(KIND_NAMES))], 'db')
+    ia = []
+    for cond, rng, spd, prompt, scr, hd in INTERACTIONS:
+        ia += [cond, rng, spd, IA_PROMPT.index(prompt), scr, hd]
+    rows('nv_ia', ia, 'db', 6)
+    L.append("nv_kind3: db %s" % ', '.join("'%s'" % k for k in KIND3))
+    L.append('nv_rftext:')
+    for t in RF_TEXT:
+        L.append("    db %s" % ("'%s', 0" % t if t else '0'))
+    L.append('nv_prompt:')
+    for t in IA_PROMPT:
+        L.append("    db %s" % ("'%s', 0" % t if t else '0'))
+    nb = []
+    for ush, vsh, r, mat, shade in S.NEB_BLOBS[0]:
+        nb += [ush, vsh, r & 0xFF, r >> 8, S.MAT_IDS[mat] * 8 + shade]
+    rows('nv_nebt', nb, 'db', 5)
+    pk = pack_systems([KESTREL])
+    rows('nv_pack', list(pk), 'db', 16)
+    L.append('NV_PACKSZ equ %d' % len(pk))
+    return L
 
 
 def selfcheck():
@@ -2000,14 +2780,45 @@ def selfcheck():
         assert globals()[name] == val, name
     assert [s_[0] for s_ in SITUATIONS] == ['POI', 'SCAN_FIGHT', 'SCAN_DEEP', 'HAIL_STN', 'HAIL_TAKEN']
     n += 1
+    # 12. THE TICK (nav_tick, Wave N4): a session through the overlay, Tab,
+    #     a spool, jumps, an abort, arrivals and interceptions - every tick's
+    #     word out handed back to nav_tick gives itself and the same state
+    #     (so a recording of FLT's words replays: step 9's rule), and a
+    #     recording of it replays through play_system
+    import random
+    rnd = random.Random(3)
+    fl = new_flight(sy, seed=11)
+    start = S.unpack_start(S.pack_start(fl))
+    words, seen = [], set()
+    while len(words) < 6000:
+        r = rnd.random()
+        inp, cnt = ((0, rnd.randrange(1, 50)) if r < 0.3 else
+                    (rnd.choice([1, 2, 4, 8, 0x40, 0x100]), rnd.randrange(1, 30)) if r < 0.5 else
+                    (0x1000, 1) if r < 0.58 else (0x0400, 1) if r < 0.78 else (0x2000, 1))
+        for _ in range(cnt):
+            twin = S.unpack_start(S.pack_start(fl))
+            out, ev = nav_tick(fl, sy, inp)
+            out2, _ = nav_tick(twin, sy, out)
+            assert out2 == out and S.pack_start(twin) == S.pack_start(fl), (len(words), inp, out)
+            if ev.event:
+                seen.add(ev.event[0])
+            S.tick(fl, out)
+            words.append(out)
+    assert {'depart', 'abort', 'area'} <= seen, seen
+    data, fin = record_system(start, words, sy)
+    ok, msg, _ = play_system(data)
+    assert ok and S.checksum(fin) == S.checksum(fl), msg
+    n += 1
     print('rrnav selfcheck: %d groups passed (record %d bytes; worst direction error %.3f degrees; '
-          '%d areas proved; %d views reach every POI, %d by a twin and Tab; NAV block %d bytes)'
-          % (n, len(b), worst, st['areas'], rs['views'], rs['twins'], total))
+          '%d areas proved; %d views reach every POI, %d by a twin and Tab; NAV block %d bytes; '
+          'nav_tick: %d ticks idempotent, recorded and replayed)'
+          % (n, len(b), worst, st['areas'], rs['views'], rs['twins'], total, len(words)))
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('cmd', nargs='?', default='')
+    ap.add_argument('file', nargs='?', default='')
     ap.add_argument('--selfcheck', action='store_true')
     ap.add_argument('--at', default='HIGHDOCK')
     ap.add_argument('--from', dest='a', default='HIGHDOCK')
@@ -2056,6 +2867,10 @@ def main():
             f.write(data)
         print('SYSTEMS.RRD: %d bytes, %d system(s)' % (len(data), 1))
         return
+    if a.cmd == 'play':
+        ok, msg, _ = play_system(open(a.file, 'rb').read())
+        print(msg)
+        return 0 if ok else 1
     if a.cmd == 'pics':
         for p in pics(a.out, tuple(a.adapters.split(','))):
             print(p)

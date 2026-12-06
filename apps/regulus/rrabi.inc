@@ -941,6 +941,9 @@ RRMF_KEYS       equ 2           ; the keys, Esc too, go to the mode modules
 RRMF_VSET       equ 4           ; entered inside the bracket: the video mode
                                 ; is set afresh and VID draws its cockpit
 RRMF_KEYM2      equ 8           ; the key queue's owner is slot M2, not M1
+RRMF_CKPT       equ 16          ; its frame keeps VID's cockpit as a VSET mode
+                                ; drew it: a VSET mode entered from it sets no
+                                ; video mode (JUMP -> SYSTEM, Wave N4)
 
 ; --- the PANEL's situations (REGULUS-SPEC 17.12): which FORM a situation
 ; uses is a table of the panel's module (situation -> form), never a test
