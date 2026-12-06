@@ -23733,7 +23733,7 @@ $(RRGEN)/rrsim.inc: tools/rrsim.py | $(BUILD)
 # SND (REGULUS-SPEC 13): the patches, effects and songs compiled out of
 # apps/regulus/music/*.rrs by tools/rrsong.py, and rrsim's block map and event
 # bits without its tables (the equs alone: SND reads STATE, it carries no sim)
-RRMUSIC := $(addprefix apps/regulus/music/,sfx.rrs title.rrs combat.rrs)
+RRMUSIC := $(addprefix apps/regulus/music/,sfx.rrs title.rrs combat.rrs system.rrs jump.rrs station.rrs stings.rrs)
 $(BUILD)/rrsnd.bin: $(RRGEN)/rrsnd.inc $(RRGEN)/rrsimeq.inc
 $(RRGEN)/rrsnd.inc: $(RRMUSIC) tools/rrsong.py | $(BUILD)
 	python3 tools/rrsong.py emit $(RRGEN) $(RRMUSIC)

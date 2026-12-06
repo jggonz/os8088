@@ -4,7 +4,10 @@
     python3 tools/rrsong.py emit OUTDIR apps/regulus/music/*.rrs
     python3 tools/rrsong.py wav OUT.wav --song combat [--secs 40] [--spk] FILES...
     python3 tools/rrsong.py wav OUT.wav --sfx boom [--spk] FILES...
+    python3 tools/rrsong.py wav OUT.wav --seq jump@0,arrive@6,system@6 --secs 16 FILES...
+        (a script of songs and stings; --rate 44100, --peak 0.8 for any wav)
     python3 tools/rrsong.py stats FILES...
+    python3 tools/rrsong.py check FILES...     # the music, analysed (no ears)
 
 `emit` writes OUTDIR/rrsnd.inc, the SND module's data: the OPL2 patches, the
 effects (FM register steps and speaker steps), the songs (an order list of
@@ -23,7 +26,15 @@ shape of a sound, not for comparing waveforms with a card.
 
 `stats` prints what each song and effect costs the machine: register pairs a
 second (each ~1,200 cycles through an OPL2's write delays on an XT, SPEC.md
-34.12.1) and driver calls a second.
+34.12.1) and driver calls a second, and the bytes each song adds to SND.
+
+`check` is the music analysed rather than heard (REGULUS-SPEC 14.5): each
+song's tempo off the 36.41 Hz grid, its key (`key`), bars (`meter`), length,
+every note against the key's pitch classes and each channel's range, the loop
+point on a bar line, notes a second, and the stuck-note test - Player run over
+two passes of the song, every key-on keyed off again within its note's written
+length (plus one period), and after a one-shot sting every channel silent.
+It exits 1 on a finding.
 
 Standard library only.
 """
@@ -45,6 +56,8 @@ OPL_CLOCK = 49716.0
 # event codes in a compiled track (rrsnd.asm reads these)
 EV_REST, EV_HOLD, EV_PATCH, EV_VOL, EV_END = 0x60, 0x61, 0x62, 0x63, 0xFF
 EV_LEGATO = 0x64                       # then a note: no retrigger (key held)
+LOOP_ONESHOT = 0xFE                    # a song's loop byte: a STING, played
+                                       # once, then the mode's song (14.3)
 
 PATCH_REGS = (0x20, 0x40, 0x60, 0x80, 0xE0, 0x21, 0x41, 0x61, 0x81, 0xE1, 0xC0)
 OP_FIELDS = ("mult", "tl", "ar", "dr", "sl", "rr", "wave", "ksl", "egt",
@@ -108,7 +121,9 @@ class Song:
         self.defs = {}
         self.patterns = {}                 # name -> {ch: [events]}
         self.order = []                    # [(pattern name, transpose)]
-        self.loop = 0
+        self.loop = 0                      # LOOP_ONESHOT: a sting (`end`)
+        self.key = None                    # (name, {pitch classes}): `check`
+        self.meter = (16, 4)               # units a bar, units a beat: `check`
 
 
 def parse_note(tok):
@@ -293,10 +308,23 @@ class Source:
                 elif w[0] == "pattern":
                     pat = {}
                     song.patterns[w[1]] = pat
+                elif w[0] == "key":           # (analysis only: no byte)
+                    pcs = set()
+                    for t in w[2:]:
+                        n = parse_note(t + "4")
+                        if n is None:
+                            raise SongError("key %s: not a pitch class %s" % (w[1], t))
+                        pcs.add(n % 12)
+                    song.key = (w[1], pcs)
+                elif w[0] == "meter":         # (analysis only: no byte)
+                    song.meter = (int(w[1]), int(w[2]))
                 elif w[0] == "order":
                     for t in w[1:]:
                         if t == "|":
                             song.loop = len(song.order)
+                            continue
+                        if t == "end":         # played once: a sting
+                            song.loop = LOOP_ONESHOT
                             continue
                         m = re.match(r"^(\w+)([+-]\d+)?$", t)
                         if not m or m.group(1) not in song.patterns:
@@ -326,6 +354,12 @@ class Source:
 
     def patches_by_idx(self):
         return sorted(self.patches.values(), key=lambda p: p.idx)
+
+    def ordered_songs(self):
+        """the songs as numbered (SONG_*): every looping song first, in the
+        order the sources declare them, then the stings (SNDG_NLOOP)"""
+        return ([s for s in self.songs if s.loop != LOOP_ONESHOT]
+                + [s for s in self.songs if s.loop == LOOP_ONESHOT])
 
 
 # ---------------------------------------------------------------------------
@@ -456,16 +490,19 @@ def emit(src, outdir):
         L.append("    db 0")
     L.append("")
     trk_labels, trk_out = {}, []
-    for i, song in enumerate(src.songs):
+    songs = src.ordered_songs()
+    for i, song in enumerate(songs):
         L.append("SONG_%s equ %d" % (song.name.upper(), i))
-    L.append("SNDG_NSONG equ %d" % len(src.songs))
+    L.append("SNDG_NSONG equ %d" % len(songs))
+    L.append("SNDG_NLOOP equ %d                ; songs under it loop; the rest are stings"
+             % sum(1 for x in songs if x.loop != LOOP_ONESHOT))
     L.append("sndg_songs:")
-    for song in src.songs:
+    for song in songs:
         L.append("    dw song_%s" % song.name)
-    for song in src.songs:
+    for song in songs:
         pats, order = song_patterns(song)
-        L.append("song_%s:                         ; db spk, spk2, 0, 0 / db 5 patches, 0 / dw order, patterns" % song.name)
-        L.append("    db %d, %d, 0, 0" % (song.spk, song.spk2))
+        L.append("song_%s:                         ; db spk, spk2, sting, 0 / db 5 patches, 0 / dw order, patterns" % song.name)
+        L.append("    db %d, %d, %d, 0" % (song.spk, song.spk2, song.loop == LOOP_ONESHOT))
         L.append("    db %s, 0" % ", ".join(str(song.chans[c][0]) for c in range(NCH_MUS)))
         L.append("    dw song_%s_ord, song_%s_pat" % (song.name, song.name))
         L.append("song_%s_ord:" % song.name)
@@ -548,6 +585,11 @@ class Player:
         self.wrote = False                 # the last service sent a batch
         self.rekey = False
         self.fxn = 0
+        self.sting = False                 # sn_sting: a one-shot plays
+        self.want = None                   # sn_want: the mode's song (a name)
+        self.spkok = True                  # the speaker may play music (the
+                                           # mode's RRSNI_SPKMUS, or the host's)
+        self.music_on = True               # the MUSIC option (5.4)
 
     # --- the chip's shadows -------------------------------------------------
     def wr(self, code, val, ch):
@@ -593,6 +635,7 @@ class Player:
         """sn_play: a song from its top, due NOW (None: stop)"""
         song = [s for s in self.src.songs if s.name == name][0] if name else None
         self.song = song
+        self.sting = bool(song) and song.loop == LOOP_ONESHOT
         self.spk_mhz = [0, 0]
         if song:
             self.pats, self.order = song_patterns(song)
@@ -608,6 +651,26 @@ class Player:
             self.sp_mch = None
             if self.spkfx is None:
                 self.tone(0, 0)
+
+    def target(self):
+        """sn_target: the song wanted, where it may play. A STING plays to
+        its end whatever is wanted meanwhile; only the music turned off
+        cuts it (REGULUS-SPEC 14.3)"""
+        want = self.want if self.music_on else None
+        if self.spk and not self.spkok:
+            want = None
+        cur = self.song.name if self.song else None
+        if want == cur:
+            return
+        if self.sting and self.music_on:
+            return
+        self.play(want)
+
+    def start_sting(self, name):
+        """sn_stplay: a sting (a one-shot song) from its top - on the speaker
+        whatever the mode allows - unless the music is off"""
+        if self.music_on:
+            self.play(name)
 
     def start_fx(self, name):
         s = [x for x in self.src.sfx if x.name == name][0]
@@ -641,16 +704,23 @@ class Player:
         out, tones, self.out, self.tones = self.out, self.tones, [], []
         return out, tones
 
-    def service(self, n=1, play=False, fx=()):
+    def service(self, n=1, play=False, fx=(), want=False, sting=None):
         """one SERVICE of n periods: (pairs, tone calls, periods it may
-        sleep). `play` is a song the service starts (a mode change, the
-        host's request) - False none, None stop; `fx` the effects its events
-        start, in the order sn_events starts them"""
+        sleep). `play` is a song the service starts (sn_play) - False none,
+        None stop; `want` a song wanted (the host's request or a mode's:
+        sn_target, which a sting waits out); `sting` a sting started
+        (a mode's transition, the fight's result: sn_stplay); `fx` the
+        effects its events start, in the order sn_events starts them"""
         self.now += n
         if n > SN_GAP:
             self.drop()
         if play is not False:
             self.play(play)
+        if want is not False:
+            self.want = want
+            self.target()
+        if sting:
+            self.start_sting(sting)
         for name in fx:
             self.start_fx(name)
         if self.spk:
@@ -750,10 +820,14 @@ class Player:
         now = self.now
         while True:
             if self.pdue - now <= 0:
+                if self.oi >= len(self.order):
+                    if self.song.loop == LOOP_ONESHOT:
+                        self.play(None)        # the sting is over: silence,
+                        self.target()          # then the mode's song
+                        return self.music()
+                    self.oi = self.song.loop
                 o = self.order[self.oi]
                 self.oi += 1
-                if self.oi >= len(self.order):
-                    self.oi = self.song.loop
                 length, tracks = self.pats[o]
                 start = self.pdue
                 self.pdue = start + length
@@ -990,18 +1064,34 @@ class Opl:
         return out
 
 
-def render(src, what, name, spk, secs, rate=11025):
+def render(src, what, name, spk, secs, rate=11025, seq=()):
+    """-> (rate, samples). `seq` is a SCRIPT instead of one song: [(secs,
+    name)], each a song WANTED from then (the mode's) or a STING started
+    then - what SND does at a mode change, e.g. a jump, its arrival and the
+    system's song: [(0, "jump"), (6, "arrive"), (6, "system")]"""
     p = Player(src, spk)
     samples, opl = [], Opl(rate)
     acc, sq_phase, tone_left, tone_hz = 0.0, 0.0, 0, 0
-    if what == "song":
+    stings = {x.name for x in src.songs if x.loop == LOOP_ONESHOT}
+    todo = sorted((int(t * TICK_HZ), i, n) for i, (t, n) in enumerate(seq))
+    if seq:
+        nticks = int(secs * TICK_HZ)
+    elif what == "song":
         p.play(name)
         nticks = int(secs * TICK_HZ)
     else:
         p.start_fx(name)
         nticks = int(max(secs, 2.0) * TICK_HZ)
-    for _ in range(nticks):
-        regs, tone = p.tick()
+    for t in range(nticks):
+        kw = {}
+        while todo and todo[0][0] <= t:
+            n = todo.pop(0)[2]
+            if n in stings:
+                kw["sting"] = n
+            else:
+                kw["want"] = None if n == "none" else n
+        regs, tones, _ = p.service(1, **kw)
+        tone = tones[-1] if tones else None
         acc += rate / TICK_HZ
         n = int(acc)
         acc -= n
@@ -1024,7 +1114,12 @@ def render(src, what, name, spk, secs, rate=11025):
     return rate, samples
 
 
-def write_wav(path, rate, samples):
+def write_wav(path, rate, samples, peak=0.0):
+    """16-bit mono. `peak` > 0: scaled so the loudest sample is that (an
+    OPL2's channels sum; the card's own output level is not modelled)"""
+    if peak > 0:
+        top = max(1e-9, max(abs(x) for x in samples))
+        samples = [x * peak / top for x in samples]
     with wave.open(path, "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
@@ -1032,31 +1127,177 @@ def write_wav(path, rate, samples):
         w.writeframes(b"".join(struct.pack("<h", int(max(-1.0, min(1.0, s)) * 32000)) for s in samples))
 
 
+def song_bytes(src):
+    """{song: bytes it adds to SND's image} - its header (14), order list,
+    pattern table, and the tracks no song before it (SONG_* order) shares -
+    and the bytes of the patches, the effects and the note tables"""
+    seen, out = set(), {}
+    for song in src.ordered_songs():
+        pats, order = song_patterns(song)
+        n = 14 + len(order) + 2 + 12 * len(pats)
+        for _, tracks in pats:
+            for t in tracks:
+                if t not in seen:
+                    seen.add(t)
+                    n += len(t)
+        out[song.name] = n
+    fx = sum(8 + sum(2 + 2 * len(w) for _, w in s.fmc) + 1 + 3 * len(s.spkc) + 1
+             for s in src.sfx)
+    return out, 11 * len(src.patches), fx, 2 * 2 * NNOTE
+
+
+def song_ticks(song):
+    pats, order = song_patterns(song)
+    return sum(pats[o][0] for o in order), pats, order
+
+
+def measure(src, song, ticks, spk=False):
+    """(register pairs, batches, speaker calls) over `ticks` periods of the
+    nominal schedule, the song's patches at INIT not counted"""
+    p = Player(src, spk=spk)
+    p.play(song.name)
+    p.out, p.calls = [], 0
+    pairs = batches = 0
+    for _ in range(ticks):
+        out, _ = p.tick()
+        pairs += len(out)
+        batches += bool(out)
+    return pairs, batches, p.calls
+
+
 def stats(src):
     src.check()
-    for song in src.songs:
-        pats, order = song_patterns(song)
-        ticks = sum(pats[o][0] for o in order)
-        p = Player(src)
-        p.play(song.name)
-        p.out = []                      # (the song's patches: once, at INIT)
-        pairs = batches = 0
-        for _ in range(ticks):
-            out, _ = p.tick()
-            pairs += len(out)
-            batches += bool(out)
-        sp = Player(src, spk=True)
-        sp.play(song.name)
-        for _ in range(ticks):
-            sp.tick()
+    for song in src.ordered_songs():
+        ticks, pats, order = song_ticks(song)
+        pairs, batches, _ = measure(src, song, ticks)
+        _, _, calls = measure(src, song, ticks, spk=True)
         secs = ticks / TICK_HZ
-        print("song %-8s %5.1f s loop: FM %5.1f pairs/s, %4.1f batches/s | speaker %4.1f calls/s"
-              % (song.name, secs, pairs / secs, batches / secs, sp.calls / secs))
+        print("song %-9s %5.1f s %s: FM %5.1f pairs/s, %4.1f batches/s | speaker %4.1f calls/s"
+              % (song.name, secs, "once" if song.loop == LOOP_ONESHOT else "loop",
+                 pairs / secs, batches / secs, calls / secs))
     for s in src.sfx:
         pairs = sum(len(w) for _, w in s.fmc) + 1
         ticks = sum(t for t, _ in s.fmc)
         print("sfx  %-8s prio %d group %d: %2d FM pairs over %3d ticks, %2d speaker calls"
               % (s.name, s.prio, s.group, pairs, ticks, sum(1 for _, hz in s.spkc if hz)))
+    by, pb, fb, tb = song_bytes(src)
+    for name, n in by.items():
+        print("bytes %-9s %5d" % (name, n))
+    print("bytes: songs %d, patches %d, effects %d, note tables %d - %d in all"
+          % (sum(by.values()), pb, fb, tb, sum(by.values()) + pb + fb + tb))
+
+
+NOTE_NAMES = ("c", "c#", "d", "d#", "e", "f", "f#", "g", "g#", "a", "a#", "b")
+
+
+def nname(n):
+    m = n + 12
+    return "%s%d" % (NOTE_NAMES[m % 12], m // 12 - 1)
+
+
+def longest_chain(song):
+    """the longest a key stays down as written, in ticks: a note and the
+    holds and slurred notes after it, across pattern ends (the order's)"""
+    worst = 0
+    for ch in range(NCH_MUS):
+        run, best = 0, 0
+        for name, tr in song.order * 2:
+            for kind, a, ticks in song.patterns[name].get(ch, [("r", 0, 0)]):
+                if kind == "n":
+                    run = ticks
+                elif kind in "lh" and run:
+                    run += ticks
+                elif kind == "r":
+                    run = 0
+                best = max(best, run)
+        worst = max(worst, best)
+    return worst
+
+
+def check(src):
+    """the music, analysed: tempo, key, bars, ranges, density, stuck notes,
+    the loop point. -> the number of findings"""
+    src.check()
+    bad = 0
+    for song in src.ordered_songs():
+        ticks, pats, order = song_ticks(song)
+        bar_u, beat_u = song.meter
+        bar_t = bar_u * song.unit
+        bpm = 60.0 * TICK_HZ / (beat_u * song.unit)
+        secs = ticks / TICK_HZ
+        oneshot = song.loop == LOOP_ONESHOT
+        # a pattern is a BAR (its length may change the meter: a 2/4 bar is
+        # 8 units of a 4/4 song), so the loop point - a pattern boundary - is
+        # on a bar line by construction; what must hold is that every bar is
+        # whole BEATS, so the pulse runs through the change
+        find = []
+        beat_t = beat_u * song.unit
+        lens = {name: max(sum(e[2] for e in ev) for ev in song.patterns[name].values())
+                for name, _ in song.order}
+        for name in sorted(lens):
+            if lens[name] % beat_t:
+                find.append("bar %s is %d ticks, not whole beats of %d" % (name, lens[name], beat_t))
+        odd = sorted(name for name in lens if lens[name] % bar_t)
+        # notes: key, ranges, density
+        notes, rng, off = 0, {}, set()
+        for name, tr in song.order:
+            for ch, ev in song.patterns[name].items():
+                fixed = song.chans[ch][1]
+                for kind, a, _ in ev:
+                    if kind not in "nl":
+                        continue
+                    n = a + (0 if fixed else tr)
+                    notes += 1
+                    lo, hi = rng.get(ch, (n, n))
+                    rng[ch] = (min(lo, n), max(hi, n))
+                    if song.key and not fixed and n % 12 not in song.key[1]:
+                        off.add("%s (ch %d, %s)" % (nname(n), ch, name))
+        if off:
+            find.append("outside %s: %s" % (song.key[0], ", ".join(sorted(off))))
+        # the stuck-note test: Player's own writes over two passes (a sting:
+        # its length and a second), every key-on keyed off within the
+        # longest written chain plus one period
+        limit = longest_chain(song) + 1
+        p = Player(src)
+        p.play(song.name)
+        p.out = []
+        down = [None] * NCH_MUS
+        run = ticks + int(TICK_HZ) if oneshot else 2 * ticks
+        longest = 0
+        for t in range(1, run + 1):
+            out, _ = p.tick()
+            for reg, val in out:
+                if 0xB0 <= reg < 0xB0 + NCH_MUS:
+                    ch = reg - 0xB0
+                    if val & 0x20 and down[ch] is None:
+                        down[ch] = t
+                    elif not val & 0x20 and down[ch] is not None:
+                        longest = max(longest, t - down[ch])
+                        down[ch] = None
+        for ch in range(NCH_MUS):
+            if down[ch] is not None:
+                held = run - down[ch]
+                if oneshot or held > limit:
+                    find.append("channel %d keyed since tick %d and never off" % (ch, down[ch]))
+        if longest > limit:
+            find.append("a key held %d ticks, the longest written is %d" % (longest, limit - 1))
+        pairs, batches, _ = measure(src, song, ticks)
+        _, _, calls = measure(src, song, ticks, spk=True)
+        print("%-9s %-8s %-10s %5.1f BPM (unit %d) %d bars %5.1f s %s; "
+              "%4.1f notes/s; FM %5.1f pairs/s %4.1f batches/s; speaker %4.1f calls/s"
+              % (song.name, "sting" if oneshot else "loop", song.key[0] if song.key else "-",
+                 bpm, song.unit, len(order), secs,
+                 "once" if oneshot else "loop to bar %d" % (song.loop + 1),
+                 notes / secs, pairs / secs, batches / secs, calls / secs))
+        print("          ranges: %s; longest key-down %d ticks (written %d)%s"
+              % ("; ".join("ch%d %s-%s" % (ch, nname(lo), nname(hi)) for ch, (lo, hi) in sorted(rng.items())),
+                 longest, limit - 1, "; bars of another length (a meter change): %s" % " ".join(
+                     "%s (%d beats)" % (n, lens[n] // beat_t) for n in odd)
+                 if odd else ""))
+        for f in find:
+            print("          FINDING: %s" % f)
+        bad += len(find)
+    return bad
 
 
 def main(argv=None):
@@ -1071,9 +1312,15 @@ def main(argv=None):
     w.add_argument("--sfx")
     w.add_argument("--spk", action="store_true")
     w.add_argument("--secs", type=float, default=0.0)
+    w.add_argument("--rate", type=int, default=11025)
+    w.add_argument("--seq", default="", help="a script: NAME@SECS,... - a song wanted "
+                   "from then, or a sting started then (render's `seq`)")
+    w.add_argument("--peak", type=float, default=0.0)
     w.add_argument("files", nargs="+")
     s = sub.add_parser("stats")
     s.add_argument("files", nargs="+")
+    c = sub.add_parser("check")
+    c.add_argument("files", nargs="+")
     a = ap.parse_args(argv)
     src = Source()
     try:
@@ -1083,17 +1330,23 @@ def main(argv=None):
             print("rrsong: %s" % emit(src, a.outdir))
         elif a.cmd == "stats":
             stats(src)
+        elif a.cmd == "check":
+            return 1 if check(src) else 0
         else:
             src.check()
-            if bool(a.song) == bool(a.sfx):
+            seq = [(float(x.split("@")[1]), x.split("@")[0]) for x in a.seq.split(",") if x]
+            if seq and not a.secs:
+                raise SongError("--seq wants --secs")
+            if not seq and bool(a.song) == bool(a.sfx):
                 raise SongError("wav wants one of --song or --sfx")
             secs = a.secs
             if a.song and not secs:
                 song = [x for x in src.songs if x.name == a.song][0]
                 pats, order = song_patterns(song)
                 secs = sum(pats[o][0] for o in order) / TICK_HZ
-            rate, samples = render(src, "song" if a.song else "sfx", a.song or a.sfx, a.spk, secs)
-            write_wav(a.out, rate, samples)
+            rate, samples = render(src, "song" if a.song else "sfx", a.song or a.sfx, a.spk, secs,
+                                   a.rate, seq)
+            write_wav(a.out, rate, samples, a.peak)
             print("rrsong: %s, %.1f s" % (a.out, len(samples) / float(rate)))
     except SongError as ex:
         print("rrsong: %s" % ex, file=sys.stderr)

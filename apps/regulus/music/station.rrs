@@ -1,0 +1,167 @@
+# Regulus Run - STATION, the music of a docked ship. An original composition
+# for this game.
+#
+# F major, a SHUFFLE at 121.4 BPM: a unit is a triplet eighth, 6 ticks of
+# 36.41 Hz, so a beat is 3 units and a swung pair of eighths is 2 + 1. A
+# pattern is one bar (12 units, 1.98 s). 28 bars, 55.4 s, looping from the top.
+#   A  (twice; the second ends into B): F Dm7 Gm7 C7 | F Dm7 Gm7-C7 F
+#   B  (up a fourth):  Bb Bb F F | Gm7 C7 Am7-Dm7 Gm7-C7
+#   T  (the turnaround, the mallet answering itself): F Dm7 Gm7 C7
+# A walking bass on the beat; the electric piano's two voices (the third and
+# the seventh) stab on the swung offbeats of 2 and 4, the moment the rest that
+# ends each stab shares with the bass; the shaker on the offbeats; the mallet
+# sings. The port's chatter is in the stabs and the walk - the batches stay
+# on the beat and the offbeat.
+# On the speaker the mallet plays, and the piano's top voice where it rests.
+include sfx.rrs
+
+song station
+unit 6
+key F-major f g a bb c d e
+meter 12 3
+channel 0 upright
+channel 1 mallet spk
+channel 2 tine spk2
+channel 3 tine
+channel 4 shaker fixed
+
+def shA  r/5 c7/6 c7/1
+def shB  r/2 c7/3 c7/3 c7/3 c7/1
+def wF   f2/3 a2 c3 e3
+def wDm  d3/3 c3 a2 f2
+def wGm  g2/3 a2 a#2 d3
+def wC   c3/3 a#2 g2 e2
+
+# --- A -------------------------------------------------------------------------
+pattern A1
+  0: $wF
+  1: c5/3 a4/2 c5/1 f5/3 e5/3
+  2: r/5 a4/1 r/5 a4/1
+  3: r/5 e4/1 r/5 e4/1
+  4: $shA
+pattern A2
+  0: $wDm
+  1: d5/6 c5/2 a4/1 f4/3
+  2: r/5 c5/1 r/5 c5/1
+  3: r/5 f4/1 r/5 f4/1
+  4: $shA
+pattern A3
+  0: $wGm
+  1: g4/2 a4/1 a#4/2 d5/1 f5/3 d5/3
+  2: r/5 a#4/1 r/5 a#4/1
+  3: r/5 f4/1 r/5 f4/1
+  4: $shA
+pattern A4
+  0: $wC
+  1: e5/6 c5/2 a#4/1 g4/3
+  2: r/5 a#4/1 r/5 a#4/1
+  3: r/5 e4/1 r/5 e4/1
+  4: $shA
+pattern A5
+  0: $wF
+  1: c5/3 a4/2 c5/1 f5/3 a5/3
+  2: r/5 a4/1 r/5 a4/1
+  3: r/5 e4/1 r/5 e4/1
+  4: $shA
+pattern A6
+  0: $wDm
+  1: g5/3 f5/2 d5/1 c5/6
+  2: r/5 c5/1 r/5 c5/1
+  3: r/5 f4/1 r/5 f4/1
+  4: $shA
+pattern A7
+  0: g2/3 a#2 c3 e2
+  1: a#4/3 d5/3 c5/2 a#4/1 g4/3
+  2: r/5 a#4/1 r/5 a#4/1
+  3: r/5 f4/1 r/5 e4/1
+  4: $shA
+pattern A8
+  0: f2/3 c3 f2 e2
+  1: f4/9 r/3
+  2: r/5 a4/1 r/5 a4/1
+  3: r/5 e4/1 r/5 e4/1
+  4: $shA
+pattern A8b
+  0: f2/3 a2 c3 a2
+  1: f4/3 a4/2 c5/1 f5/3 r/3
+  2: r/5 a4/1 r/5 a4/1
+  3: r/5 e4/1 r/5 e4/1
+  4: $shA
+
+# --- B -------------------------------------------------------------------------
+pattern B1
+  0: a#2/3 d3 f3 d3
+  1: d5/6 f5/3 d5/3
+  2: r/5 a4/1 r/5 a4/1
+  3: r/5 d4/1 r/5 d4/1
+  4: $shB
+pattern B2
+  0: a#2/3 c3 a#2 g2
+  1: c5/2 d5/1 c5/2 a#4/1 g4/6
+  2: r/5 a4/1 r/5 a4/1
+  3: r/5 d4/1 r/5 d4/1
+  4: $shB
+pattern B3
+  0: f2/3 a2 c3 a2
+  1: a4/6 c5/3 a4/3
+  2: r/5 a4/1 r/5 a4/1
+  3: r/5 e4/1 r/5 e4/1
+  4: $shB
+pattern B4
+  0: f2/3 e2 d2 e2
+  1: g4/2 a4/1 g4/2 f4/1 d4/6
+  2: r/5 a4/1 r/5 a4/1
+  3: r/5 e4/1 r/5 e4/1
+  4: $shB
+pattern B5
+  0: g2/3 a#2 d3 a#2
+  1: a#4/3 d5/3 g5/3 f5/3
+  2: r/5 a#4/1 r/5 a#4/1
+  3: r/5 f4/1 r/5 f4/1
+  4: $shB
+pattern B6
+  0: $wC
+  1: e5/2 f5/1 e5/2 d5/1 c5/6
+  2: r/5 a#4/1 r/5 a#4/1
+  3: r/5 e4/1 r/5 e4/1
+  4: $shB
+pattern B7
+  0: a2/3 c3 d3 a2
+  1: c5/3 e5/3 d5/3 a4/3
+  2: r/5 g4/1 r/5 c5/1
+  3: r/5 c4/1 r/5 f4/1
+  4: $shB
+pattern B8
+  0: g2/3 a#2 c3 e2
+  1: a#4/2 a4/1 g4/2 e4/1 c5/6
+  2: r/5 a#4/1 r/5 a#4/1
+  3: r/5 f4/1 r/5 e4/1
+  4: $shB
+
+# --- the turnaround --------------------------------------------------------------
+pattern T1
+  0: $wF
+  1: r/12
+  2: r/5 a4/1 r/5 a4/1
+  3: r/5 e4/1 r/5 e4/1
+  4: r/12
+pattern T2
+  0: $wDm
+  1: r/6 a4/2 c5/1 d5/3
+  2: r/5 c5/1 r/5 c5/1
+  3: r/5 f4/1 r/5 f4/1
+  4: r/12
+pattern T3
+  0: $wGm
+  1: f5/6 d5/3 a#4/3
+  2: r/5 a#4/1 r/5 a#4/1
+  3: r/5 f4/1 r/5 f4/1
+  4: r/12
+pattern T4
+  0: $wC
+  1: c5/2 d5/1 e5/2 f5/1 g5/6
+  2: r/5 a#4/1 r/5 a#4/1
+  3: r/5 e4/1 r/5 e4/1
+  4: $shA
+
+order A1 A2 A3 A4 A5 A6 A7 A8 A1 A2 A3 A4 A5 A6 A7 A8b B1 B2 B3 B4 B5 B6 B7 B8 T1 T2 T3 T4

@@ -2879,9 +2879,48 @@ out (`EV_E_JUMP`), an explosion (`EV_E_DEAD`/`EV_P_DEAD`); the LOW-SHIELD
 ALARM (shield under a quarter, or rrsim's `EV_ALARM`, every 1.5 s) and the
 TARGET LOCK (SCENE's object 0 inside |x|, |y| < z/8 of the crosshair, kept to
 z/4) are looked at every 6th simulation tick. A finished fight's frozen
-events are heard once. The song follows the mode (`sn_msong`): the title,
-setup and the result play the title song (on the speaker too: their
-`RRMF_SPKMUS`), flight and the demo the combat song.
+events are heard once.
+
+**The song follows the mode** (`sn_msong`, the song column of 15.1): the
+title, setup and the result play `title` (on the speaker too: their
+`RRMF_SPKMUS`), flight and the demo `combat`, a system `system`, a jump
+`jump`, a dock `station`; the map and the panel want `system` - the same
+song number, so it goes on across `SYSTEM`, `MAP` and `PANEL` where it
+stands rather than restarting (a song is started from its top only when
+the song wanted CHANGES). The map's own ambient was weighed and not built:
+`system` is already the sparsest song (2 notes a second) and a second one
+would be ~400 bytes for less continuity.
+
+**THE STINGS**: a song played ONCE (`order ... end`; its header's third
+byte is 1, and stings are numbered after every looping song,
+`SNDG_NLOOP`). Started (`sn_stplay`), it replaces the song sounding - the
+voices keyed off where they stand, their release ringing on - and plays to
+its end whatever the mode wants meanwhile (`sn_target` waits; only the
+MUSIC option turned off cuts it); at its end (the order list's loop byte
+`LOOP_ONESHOT`, 0FEh, in `mus_tick`) the voices are keyed off and the song
+the mode wants starts from its top. On the speaker a sting plays in ANY
+mode, flight included (it is a few seconds, and an effect still has the
+voice over it); the song after it only where the mode allows. What starts
+one:
+
+| sting | started by | then |
+|---|---|---|
+| `arrive` | a mode TRANSITION, `sn_trans`: `JUMP` -> `SYSTEM` (the arrival, or the abort) | `system` (the same five voices: no patch write) |
+| `victory`, `death` | the fight's RESULT, on the tick it appears (`FS_result` = won / destroyed; an escape has none) | the mode's song: in `FLIGHT` that is `title` by then (`RESULT` comes 55 ticks on and the stings are 3.1 and 4.4 s); in `SYSTEM`, `system` |
+| `intercept`, `hail` | NOT YET: NAV raises them (Waves N5, N6). The host's `RRSNC_REQ` plays them today | the mode's song |
+
+**The jump's end** is that mechanism and nothing else: `jump` is cut where
+it stands - its phrase and its drive can end on any tick - and the sting
+covers the cut. **Owed to NAV** (N5/N6) is the trigger the stings above
+cannot take from a mode change alone, because an interception and an
+arrival are both `JUMP` -> `SYSTEM`: the proposal is that SND, which already
+reads STATE, reads the NAV block (17.7) at the transition - its `mode` byte
+`NM_DROP` with the `spawn` record pending is the interception, a POI's
+interaction on offer (`NVF_OFFER`) rising is a hail - once `rrnav.py emit`'s
+equates are in `make regulus` (N4). That is one more row of `sn_trans`'s
+kind and no new interface. And while an enemy is in contact (`NVF_CONTACT`)
+`SYSTEM` should want `combat` (the jump is written at its 136.5 BPM so an
+interception runs straight into it).
 
 On the chip a patch is written only where it differs from what the channel
 holds, and every A0h, B0h and level is shadowed, so nothing is written
@@ -2935,19 +2974,46 @@ The source, a line at a time (`#` comments):
 
 - `patch NAME fb=F con=C m:mult=..,tl=..,ar=..,dr=..,sl=..,rr=..,wave=..,egt=..,vib=.. c:...` - one OPL2 voice;
 - `sfx NAME prio=P group=G patch=NAME`, then `fm: HZ/TICKS ...` (glided with the key held; `!` retriggers, `@n` the carrier's attenuation, `~n` the modulator's) and `spk: HZ/TICKS ...` (0 a gap); `slide(F0,F1,N,T)` and `noise(LO,HI,N,T,SEED)` expand to steps;
-- `song NAME`, `unit TICKS` (a duration unit), `channel N PATCH [spk|spk2] [fixed]`, `def NAME tokens` (`$NAME` expands it), `pattern NAME` then `N: tokens` lines, and `order NAME[+T] ... [|]` (`+T` transposes all but `fixed` channels; `|` is the loop point, else the top);
+- `song NAME`, `unit TICKS` (a duration unit), `channel N PATCH [spk|spk2] [fixed]`, `def NAME tokens` (`$NAME` expands it), `pattern NAME` then `N: tokens` lines, and `order NAME[+T] ... [|] [end]` (`+T` transposes all but `fixed` channels; `|` is the loop point, else the top; `end` makes the song a STING, played once: 14.3);
+- `key NAME PCS...` (the pitch classes the song's notes keep to) and `meter UNITS BEAT` (units a bar, units a beat) - for `rrsong.py check` alone, no byte;
 - a token is a note (`c4`, `f#3`, `bb2`, `/D` its duration in units, sticky), `~note` slurred, `r` a rest, `-` a hold, `vN` a volume, `p:NAME` a patch; `( ... )xN` repeats.
 
 Compiled: a patch is 11 bytes (modulator 20h 40h 60h 80h E0h, carrier the
 same, C0h); an effect `db prio, group, patch, 0 / dw fm, spk`, an FM step
 `db ticks, n, n x {code, value}` (a code is a channel register A0h/B0h/C0h
 or an operator's, +1 the carrier), a speaker step `db ticks / dw Hz`; a song
-`db spk, spk2, 0, 0 / db 5 patches, 0 / dw order, patterns`, a pattern `dw
+`db spk, spk2, sting, 0 / db 5 patches, 0 / dw order, patterns`, a pattern `dw
 ticks, 5 x track`, a track `{note, ticks}`, `{60h rest | 61h hold, ticks}`,
 `{62h, patch}`, `{63h, level}`, `{64h}` before a slurred note, `0FFh` the end.
+The order list is `db pattern ..., 0FFh, loop`, `loop` 0FEh for a sting.
 
-The tracks: `music/title.rrs` (A minor, 109 BPM, 44 s) and `music/combat.rrs`
-(D minor, 136.5 BPM, 35 s), both original to this game.
+The tracks, all original to this game (`rrsong.py check`: tempo, key,
+bars, ranges, density, stuck notes; `stats`: bytes and cost; the nominal
+schedule, one service a period, the song's patches at INIT not counted):
+
+| song | key, tempo | bars, length | character | notes/s | FM pairs/s, batches/s | speaker calls/s | bytes |
+|---|---|---|---|---|---|---|---|
+| `title` | A minor, 109.2 BPM | 20, 43.9 s | a horn over a plucked arpeggio | 6.4 | 18.4, 3.7 | 1.8 | 581 |
+| `combat` | D minor, 136.5 BPM | 20, 35.2 s | bass octaves, lead, snare and hat | 10.3 | 21.7, 4.6 | 2.6 | 611 |
+| `system` | E minor, 68.3 BPM | 20, 70.3 s (A, B with the flute, A') | a glass bell's slow arpeggio, swelling pads, a sub bass; the flute in B | 2.0 | 5.9, 1.1 | 1.1 | 499 |
+| `jump` | E minor, 136.5 BPM | a 4.4 s phrase (2 bars and a 2/4), then a 7.0 s drive that loops | the lead climbs B-C-D-F# slurred over a slurred eighth arpeggio | 10.5 | 23.2, 4.6 | 1.8 | 446 |
+| `station` | F major, a shuffle at 121.4 BPM | 28, 55.4 s (A, A, B, turnaround) | a walking upright, electric-piano stabs, a marimba tune, a shaker | 7.3 | 19.5, 3.5 | 2.3 | 698 |
+| `arrive` | E minor (Em9) | a 6/4 bar, 2.6 s | the bell climbing into a swell | 3.4 | 10.2, 2.3 | 2.3 | 54 |
+| `intercept` | E (the tritone) | 1 bar, 1.8 s | three stabs, a semitone clash | 7.4 | 18.8, 3.4 | 3.4 | 73 |
+| `hail` | C major | 1 bar, 1.8 s | a two-tone chime over a pad | 4.0 | 11.9, 2.8 | 2.8 | 41 |
+| `victory` | D major | 1.75 bars, 3.1 s | a fanfare, the horn and the lead in thirds | 10.4 | 28.3, 3.9 | 3.6 | 120 |
+| `death` | D minor | 2 bars, 4.4 s | a slow descent, A7 to Dm | 3.2 | 8.6, 1.6 | 1.4 | 87 |
+
+Songs 3,210 bytes, patches (24) 264, effects 677, the note tables 384:
+4,535 bytes of SND's 7,220-byte image, which with its bss is 61.4% of the
+12KB slot. Every song stays resident: a per-mode load would save ~2KB the
+slot does not need and cost a read at a mode change. The speaker's
+arrangement is the `spk` channel, its `spk2` where that rests: every
+melody line kept between A3 and A5 (880 Hz), no arpeggio on the speaker
+faster than a note a beat (the jump's eighths stay on the chip). `SYSTEM`
+and `JUMP` have no `RRMF_SPKMUS` (the spine's mode table), so on the speaker
+their songs are heard only where the host allows (`RRSNCF_SPKMUS`); the
+stings are heard everywhere.
 
 ### 14.6 What it costs (measured, MartyPC's 5150 at 4.77 MHz)
 
@@ -3054,6 +3120,41 @@ An idle `RR_SNDPOLL` is ~100 cycles; R3D makes one a visible face (8 to 25
 a frame), SHL and VID one a row while they draw a screen whole (a shell
 screen's draw is 6% longer for its polls and the music it now plays).
 
+**The songs of the system round, measured** (`tools/rrsongguest.py`,
+2026-12-06, the Hercules 5150 twins: `os8088_5150_herc_sb_gla` for the
+chip, `os8088_5150_herc_gla` for the speaker). PARITY first: at SETUP (the
+title would start the demo's fight), the title song stopped by the host,
+`Player` set to SND's own clock and shadows out of its bss, then every song
+requested in turn, each for a whole loop (a sting: to its end and 1.5 s
+on) with breakpoints on SERVICE's entry and on the batch (`..@sn_oplw`; the
+speaker: `sp_tk`): every one of the guest's services was made again by
+`Player` with the same periods, and its register pairs (tone calls) were
+the guest's, pair for pair - all ten songs, both backends, and each sting's
+end handing over to no song. Then the modes: `SYSTEM` plays `system`,
+`JUMP` `jump`, `JUMP` -> `SYSTEM` `arrive` and then `system`, `MAP`,
+`PANEL` and `SYSTEM` again go on with `system` where it stood (its order
+list did not go back to the top), `DOCK` `station`, and a fight's result
+`victory` and `death`. Then THE COST: DBG loaded, each song alone at SETUP
+for 20 guest seconds (~15 frames a second); the service point's share of
+the machine by DBG's PIT-timed totals (DBG's own time in the whole):
+
+| song | FM: the machine; a frame | FM: pairs/s, batches/s | speaker: the machine; a frame | tone calls/s |
+|---|---|---|---|---|
+| none (the service point idle) | 0.18%; 591 | 0, 0 | 0.17%; 559 | 0 |
+| `title` | 1.26%; 4,078 | 18.3, 3.8 | 0.65%; 2,068 | 2.2 |
+| `combat` | 1.51%; 4,924 | 21.3, 4.5 | 0.69%; 2,196 | 2.5 |
+| `system` | **0.53%**; 1,687 | 4.8, 1.1 | 0.34%; 1,099 | 1.2 |
+| `jump` | 1.55%; 5,039 | 22.8, 4.5 | 0.66%; 2,110 | 2.0 |
+| `station` | 1.33%; 4,316 | 19.4, 3.4 | 0.63%; 2,028 | 2.2 |
+
+`system` - the song under the 3D view for most of a run - costs a third of
+`combat` (0.34% of the machine over the idle service point, against
+1.33%). `jump`'s drive is 3% over `combat` (the same 4.5 batches a second,
+7% more pairs: its eighths are slurred, two writes a note), for the 4 to
+10 s of a jump, in a mode with no simulation tick. `station` plays where
+the simulation stands still. The stings are seconds long and between 8.6
+and 28 pairs a second (14.5's table).
+
 ### 14.7 kern_mega
 
 In protected mode every sound service is legal (SPEC.md 53.7); in a
@@ -3070,18 +3171,18 @@ spine mode requests.
 
 ### 15.1 The modes
 
-| row | `RRMO_*` | TICK stages | FRAME stages | flags |
-|---|---|---|---|---|
-| 0 | `TITLE` | - | `M1.FRAME`, `W2.DRAW`, `V.PRESENT` | `SPKMUS`, `KEYS` |
-| 1 | `SETUP` | - | the same | `SPKMUS`, `KEYS` |
-| 2 | `FLIGHT` | `W1.TICK` | `W1.FRAME`, `W2.DRAW`, `V.HUD`, `V.PRESENT`, `M1.FRAME` | `KEYS`, `VSET` |
-| 3 | `RESULT` | - | `M1.FRAME` | `SPKMUS`, `KEYS` |
-| 4 | `DEMO` | `M1.TICK`, `W1.TICK` | as `FLIGHT` | `KEYS`, `VSET` |
-| 5 | `SYSTEM` | `M2.TICK`, `W1.TICK` | `W1.FRAME`, `M2.FRAME`, `W2.DRAW`, `V.HUD`, `V.PRESENT`, `M1.FRAME` | `KEYS`, `VSET` |
-| 6 | `JUMP` | `M2.TICK` | `M2.FRAME`, `W2.DRAW`, `V.HUD`, `V.PRESENT`, `M1.FRAME` | `KEYS` |
-| 7 | `MAP` | - | `M2.FRAME` | `SPKMUS`, `KEYS`, `KEYM2` |
-| 8 | `DOCK` | - | `M2.FRAME` | `SPKMUS`, `KEYS`, `KEYM2` |
-| 9 | `PANEL` | - | `M2.FRAME`, `W2.DRAW`, `V.PRESENT` | `KEYS`, `KEYM2` |
+| row | `RRMO_*` | TICK stages | FRAME stages | flags | song (14.3) |
+|---|---|---|---|---|---|
+| 0 | `TITLE` | - | `M1.FRAME`, `W2.DRAW`, `V.PRESENT` | `SPKMUS`, `KEYS` | `title` |
+| 1 | `SETUP` | - | the same | `SPKMUS`, `KEYS` | `title` |
+| 2 | `FLIGHT` | `W1.TICK` | `W1.FRAME`, `W2.DRAW`, `V.HUD`, `V.PRESENT`, `M1.FRAME` | `KEYS`, `VSET` | `combat`; its result: `victory` / `death` |
+| 3 | `RESULT` | - | `M1.FRAME` | `SPKMUS`, `KEYS` | `title` |
+| 4 | `DEMO` | `M1.TICK`, `W1.TICK` | as `FLIGHT` | `KEYS`, `VSET` | `combat` |
+| 5 | `SYSTEM` | `M2.TICK`, `W1.TICK` | `W1.FRAME`, `M2.FRAME`, `W2.DRAW`, `V.HUD`, `V.PRESENT`, `M1.FRAME` | `KEYS`, `VSET` | `system`; from `JUMP`: `arrive` first |
+| 6 | `JUMP` | `M2.TICK` | `M2.FRAME`, `W2.DRAW`, `V.HUD`, `V.PRESENT`, `M1.FRAME` | `KEYS` | `jump` |
+| 7 | `MAP` | - | `M2.FRAME` | `SPKMUS`, `KEYS`, `KEYM2` | `system`, not restarted |
+| 8 | `DOCK` | - | `M2.FRAME` | `SPKMUS`, `KEYS`, `KEYM2` | `station` |
+| 9 | `PANEL` | - | `M2.FRAME`, `W2.DRAW`, `V.PRESENT` | `KEYS`, `KEYM2` | `system`, not restarted |
 
 **Occupants.** Rows 0-4 (a Skirmish's) name VID, FLT, R3D, SHL and SND and
 leave slots X1, X2 and M2 as they are: a Skirmish never names NAV, so it
@@ -4077,8 +4178,9 @@ area; the system record's 512 bytes and 16 POIs.
   to it; SETUP's SYSTEM row; `rrnav.py emit` in `make regulus`; SHL's and
   SND's per-mode tables already have rows for the five new modes.
 - **N6 (VID, VP, SND)**: the console form and `RRSP_COLS`/`ROWS`; the NAV
-  message line; four effects; `SYSTEM` and `JUMP` songs (`sn_msong` plays
-  the combat song there now).
+  message line; four effects; the INTERCEPTION's and the HAIL's stings
+  raised by NAV (the stings and the `SYSTEM`, `JUMP` and `DOCK` songs are
+  built: 14.3).
 - **DBG**: its stage table times five FRAME stages one by one and `SYSTEM`
   has six: the sixth is added to the fifth's figure.
 

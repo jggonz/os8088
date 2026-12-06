@@ -9,6 +9,8 @@
 include sfx.rrs
 
 song title
+key A-minor a b c d e f g g#
+meter 16 4
 unit 5
 channel 0 bass
 channel 1 horn spk

@@ -21,6 +21,36 @@ patch pluck  fb=3 con=0 m:mult=3,tl=28,ar=15,dr=6,sl=9,rr=6,egt=0 c:mult=1,tl=6,
 patch noise  fb=7 con=0 m:mult=15,tl=0,ar=15,dr=7,sl=15,rr=7,egt=0 c:mult=1,tl=3,ar=15,dr=6,sl=15,rr=8,egt=0
 patch horn   fb=5 con=0 m:mult=1,tl=22,ar=10,dr=2,sl=2,rr=4,egt=1,vib=1 c:mult=1,tl=4,ar=9,dr=1,sl=1,rr=5,egt=1,vib=1
 
+# --- the system's voices (system.rrs, jump.rrs, station.rrs, stings.rrs) ------
+# Designed for a real OPL2: a carrier level (tl) is the voice's loudness in
+# 0.75 dB steps, a modulator level its brightness; egt=0 makes the sustain
+# fall at the release rate (a struck, decaying voice), egt=1 holds it.
+# glass: SYSTEM's slow pulse - a 3:1 bell whose modulator dies first, so the
+# strike is bright and the ring a soft sine (ksl=1: dimmer as it climbs)
+patch glass  fb=0 con=0 m:mult=3,tl=32,ar=15,dr=5,sl=10,rr=5,ksl=1 c:mult=1,tl=9,ar=15,dr=3,sl=7,rr=4,egt=0
+# swell: SYSTEM's pad - a 0.7 s attack, a little second harmonic, vibrato
+patch swell  fb=2 con=0 m:mult=2,tl=38,ar=3,dr=1,sl=3,rr=3,egt=1 c:mult=1,tl=14,ar=3,dr=0,sl=0,rr=3,egt=1,vib=1
+# sub: a round bass, nearly a sine, that swells in rather than plucks
+patch sub    fb=1 con=0 m:mult=1,tl=34,ar=7,dr=2,sl=4,rr=4,egt=1 c:mult=1,tl=3,ar=8,dr=1,sl=2,rr=4,egt=1
+# flute: SYSTEM's melody - a soft modulator with feedback (breath), vibrato,
+# an attack of ~0.1 s
+patch flute  fb=5 con=0 m:mult=1,tl=40,ar=7,dr=1,sl=1,rr=5,egt=1,vib=1 c:mult=1,tl=6,ar=7,dr=1,sl=1,rr=5,egt=1,vib=1
+# drive: JUMP's bass - a sawtooth-like growl (feedback 6), struck hard
+patch drive  fb=6 con=0 m:mult=1,tl=18,ar=15,dr=4,sl=3,rr=8,egt=1 c:mult=1,tl=1,ar=15,dr=3,sl=2,rr=8,egt=1
+# sync: JUMP's arpeggio - held (egt=1) so its notes are SLURRED: one strike
+# a bar, the pitch stepping under a sustained tone (two writes a note, no
+# key-off); the half-sine carrier gives it a reedy edge
+patch sync   fb=4 con=0 m:mult=2,tl=26,ar=15,dr=3,sl=3,rr=7,egt=1 c:mult=1,tl=6,ar=15,dr=2,sl=2,rr=7,egt=1,wave=1
+# tine: STATION's electric piano - a 1:1 pair, the modulator's bark fading
+# fast to a warm tone that decays
+patch tine   fb=1 con=0 m:mult=1,tl=27,ar=15,dr=5,sl=7,rr=6,ksl=2 c:mult=1,tl=5,ar=15,dr=2,sl=5,rr=5,egt=0
+# mallet: STATION's melody - a 4:1 marimba knock that dies to a sine
+patch mallet fb=0 con=0 m:mult=4,tl=24,ar=15,dr=7,sl=15,rr=8 c:mult=1,tl=3,ar=15,dr=4,sl=9,rr=6,egt=0
+# upright: STATION's walking bass - plucked and round
+patch upright fb=3 con=0 m:mult=1,tl=26,ar=15,dr=5,sl=7,rr=6 c:mult=1,tl=1,ar=15,dr=3,sl=6,rr=6,egt=0
+# shaker: a soft, short hiss (the noise patch, 6 dB down and quicker)
+patch shaker fb=7 con=0 m:mult=15,tl=0,ar=15,dr=8,sl=15,rr=8 c:mult=1,tl=11,ar=15,dr=8,sl=15,rr=9
+
 # --- effect voices -----------------------------------------------------------
 # zap: a bright modulator falling with the note; the half-sine carrier buzzes
 patch zap    fb=5 con=0 m:mult=1,tl=12,ar=15,dr=3,sl=2,rr=8,egt=1 c:mult=2,tl=0,ar=15,dr=3,sl=3,rr=9,egt=1,wave=1
