@@ -2043,6 +2043,9 @@ block identical to `rrsim.pack()` after every tick: the CRC-16 checkpoints
 of a recording agree. The block's layout, the constants, the range table
 and the ship and AI presets are written once, in rrsim.py: `rrsim.py emit`
 generates `build/rrgen/rrsim.inc` for the assembler (never committed).
+`RR_SIMVER` 10: the AREA THINGS - a kill leaves a debris FIELD in the
+block (turned, moved, measured, aged, cleared by a jump), two loot draws at
+the kill, and FRAME's explosion and field (12.10).
 `RR_SIMVER` 9: the player's speed stops at 0 on the way through, and a new
 press goes on (12.9: one byte, `thold`, in what was a spare).
 `RR_SIMVER` 8 (Phase 2's state, 17.7): `W` in the block and re-squared by
@@ -2066,7 +2069,7 @@ and then tests its hit.)
 
 | offset | what |
 |---|---|
-| 0 `RRST_SIM` | rrsim's state block (320 bytes at `RR_SIMVER` 8; room for 384, up to the NAV block: `rrsim.py emit` refuses more) |
+| 0 `RRST_SIM` | rrsim's state block (360 bytes at `RR_SIMVER` 10, 320 at 8; room for 384, up to the NAV block: `rrsim.py emit` refuses more) |
 | 384 `RRST_NAV` | THE NAV BLOCK (17.7): NAV's simulation state, `RRNV_MAX` 128 bytes, inside the 512 the start state holds |
 | 512 `RRST_SCEN` | the scenario INIT sets up: db player ship, db enemy ship (0 fighter, 1 gunship, 2 raider), dw seed, db `RRSNF_SET`, db `RRSN_AREA` (12.6; cosmetic, in no recording). Clear (a zeroed STATE): fighter v fighter, seed 1, the default area. `RRSNF_NEW`: FLT's next TICK sets it up afresh and ticks nothing; `RRSNF_LOAD`: the same, then the blocks are the 512 bytes at `RRST_RSTART` (15.3); `RRSNF_SYS` (8): the set-up is a SYSTEM flight, `rrsim.new_system` - no enemy, the station `ARRIVE_HU` ahead, the NAV block left as NAV has it (12.8; the enemy byte is not read) |
 | 520 `RRST_CKTICK`, 522 `RRST_CKCRC`, 524 `RRST_CKN` | the checkpoint: every 256 ticks the sim's tick and rrsim's `checksum()` of the simulation block and then the NAV block (17.7), and a count. FLT copies the two blocks at the tick and works the CRC out 16 bytes a tick, so the three change 28 ticks later |
@@ -2143,6 +2146,11 @@ projects onto the crosshair, so FRAME draws them from a gun mount (24 hu to
 a side by slot, 16 below the eye; cosmetic), and a tail still behind the
 glass runs down the ray from the crosshair through the head to the lower
 edge - a converging tracer.
+
+**`RR_SIMVER` 10** (12.10): object 0 is also the hull of a ship just
+killed, white, for its explosion's first ticks; the lines and marks gain
+the explosions' fragments, the fields' pieces and the player's death
+burst, after everything else; and the RRSA record (12.10.5).
 
 **`RR_SIMVER` 7: the rest of the packet** (`rrsim.py frame_publish` is the
 rule, word for word, and `FrameState` what FLT keeps between FRAMEs): a
@@ -2716,6 +2724,311 @@ word; FLT's stage 4 is it bit for bit.
 - **The cockpit**: `RRSI_SPEED` (13's instrument block) already carries the
   speed SIGNED, with `speed_max` beside it, and `RRSC_MOVE` is negative in
   reverse; FLT publishes nothing new for this.
+
+### 12.10 `RR_SIMVER` 10: the explosion, the debris field and the area things
+
+The owner (2026-12-06): *"when a ship is killed, can it have an explosion
+animation, and leave a debris field? Eventually the goal will be to be able
+to 'salvage' from the field, and for sometimes cargo to be dropped that can
+be towed into your ship (if it has room). We can implement those later
+along, but I want to mention it so we plan for it in the way we write the
+code."* `tools/rrsim.py` is the rule word for word (`THING`, `things_tick`,
+`thing_drop`, `field_born`; FRAME's `fx_hull`, `fx_scale`, `fx_pt`,
+`fx_burst`, `fd_field`, `frame_things`); FLT is it bit for bit, measured in
+lockstep on all three machines (12.10.6).
+
+**What was decided, and why.** The FIELD is SIMULATION: it is a thing in
+the world - turned by the player's turns, moved by the player's speed,
+measured, aged and removed by rules - and later salvage and towing read it,
+so it lives in the block, in every checkpoint and in every recording's
+start state. The EXPLOSION is COSMETIC: every piece of it is a function of
+the field's own bytes (its place, `tage`, `tseed`) and the tick, so a
+recording replays it exactly with nothing recorded for it, and FRAME keeps
+nothing between packets for it but the tick it saw the player die. The
+LOOT is simulation and the one thing that takes the generator: two draws at
+the kill (12.10.2) - which changes every fight after a kill in a system
+flight, and a Skirmish's next seed, so `RR_SIMVER` is 10 and the four
+recordings are regenerated.
+
+#### 12.10.1 The area things (the block grows 320 -> 360 bytes)
+
+A small table of `TH_N` (2) records at the END of the block (offset 320, so
+no field before it moved and NAV, which writes the local object, needs no
+change), each `FST_SIZE` 20 bytes:
+
+| offset | field | |
+|---|---|---|
+| 0 | db `tkind` | `TK_NONE` 0, `TK_FIELD` 1 (a debris field); reserved: `TK_POD` 2 (a towable cargo pod), `TK_WRECK` 3 |
+| 1 | db `tflags` | `TF_SALV` 1 has salvage, `TF_CARGO` 2 has a cargo pod (both rolled at the kill), `TF_IN` 4 the player is inside it (phase 0's measure); bits 3-7 reserved (`TF_TOWED`, later) |
+| 2 | db `tsrc` | what made it: the dead ship's `RRMDL_*` |
+| 3 | db `tage` | ticks since it was born, to 255 |
+| 4 | dw `tseed` | its pieces' cosmetic seed: the block's seed after the loot draws (no draw of its own) |
+| 6 | 3 x p24 `T` | its place, hu, the player's frame (as the enemy's `P`) |
+| 15 | db `trad` | its radius, 16 hu (`FIELD_RAD` by model: 8, 12, 10 - 64 to 96 m) |
+| 16 | db `tloot` | its CONTENTS HANDLE: a loot record in the RUN block (12.10.4); 0FFh none - Phase 3 assigns it |
+| 17 | dw `trange` | `rlen(T)` at the last phase 0 |
+| 19 | db `tmodel` | a prop's model (a pod, a wreck: 12.10.7); 0FFh none |
+
+**The table is PACKED**: the live things are 0 .. n-1, so thing 0's `tkind`
+says whether there are any, and one compare is the whole of a tick's or a
+turn's cost while there are none.
+
+**Why a table beside the local object, not the local object generalised.**
+The local object (12.8) is NAV's: NAV writes it at an arrival, clears it
+at a departure and reads `lrange` for the interaction offer. Folding it
+into the table would move bytes NAV and its reference read and save no
+tick: the station is one turn and one `rlen` whichever record holds it.
+The table is its sibling for the things a FIGHT makes (or later a mission
+drops); a Phase 3 rework may fold the local object in as thing 0 once NAV
+moves with it. One record per POINT, never per piece: a field is its CENTRE
+in the simulation and its pieces are derived at draw time from its seed, so
+a turn costs one `rot3` of three words a thing, not one a piece.
+
+**The rules** (the tick's step 9c, after the local object's envelope; and
+step 0, where a finished fight's tick ages them):
+
+- **Born** at the kill (step 14, `EV_E_DEAD`): into the first empty record,
+  else over the OLDEST (the greatest `tage`, the first of equals) - at most
+  two fields an area instance, the newest replacing the oldest. `T = P` (all
+  24 bits), `trange` the enemy's range, `tage` 0, `tloot` and `tmodel`
+  0FFh, the loot rolled (12.10.2); `EV2_FIELD` (2000h) in `events2`.
+- **Turned** by every player turn, after the local object (`rot_pos` on its
+  integer words, as `P` and `L`).
+- **Moved** by the player's speed alone every tick (`T.z -= pspeed`: it is
+  still in the world). The dead ship's velocity is dropped: 6 bytes and two
+  `rot2`s a turn would buy under 65 m of movement over the explosion; the
+  pieces drift cosmetically.
+- **Aged** every tick, to 255 - also on a FINISHED fight's frozen ticks and
+  the dissolving tick (step 0), so an explosion plays on while a Skirmish
+  stands frozen at its result.
+- **Measured** on PHASE 0 only (`trange = rlen(T)`; `TF_IN` = `trange <
+  trad << 4`): phase 0 is the model's cheapest phase (14,220 against phase
+  1's 16,108), so the measure adds nothing to the worst tick. At or past
+  `FENCE` (14.5 km) the thing is GONE: dropped, the ones after it moving
+  down a place.
+- **Cleared by a jump**: a tick whose NAV block says `NM_JUMP` (its mode
+  byte, offset 0: NAV ticks first and set it at the departure) clears the
+  table. A field does not cross a jump; an interception (mode AREA or DROP)
+  leaves it where it is.
+- **Persists** otherwise: for the life of the area instance, out of view
+  and back (drawn to 12 km, kept to 14.5 km), through the encounter
+  dissolving in a SYSTEM flight (12.8: `despawn` does not touch the
+  table), until the fence, a jump, a newer field over it, or a new setup
+  (the block is zeroed).
+- **No collision**: flying into a field touches nothing and pushes nothing;
+  `TF_IN` is published (12.10.5) for the SALVAGE interaction and a later
+  hazard rule.
+
+#### 12.10.2 The loot roll (built now: two bits)
+
+At the kill, ONE DRAW A DECISION (the sim's rule): `draw < SALV_CH[model]`
+sets `TF_SALV`, then `draw < CARGO_CH[model]` sets `TF_CARGO` - fighter 160
+and 32, gunship 224 and 64, raider 192 and 128 of 256 (raiders carry
+cargo): first numbers, not a balance pass. What the salvage IS and which
+commodity a pod carries are NOT rolled here: they are the RUN block's loot
+record's (12.10.4), resolved when the player salvages, from the run's own
+generator - so the simulation's stream carries exactly two draws a kill
+however rich the loot tables grow, and a loot table can change without
+`RR_SIMVER` moving.
+
+#### 12.10.3 What FRAME draws now (cosmetic, from what FLT can publish)
+
+Every piece is a function of the block (the thing's `T`, `tage`, `tseed`,
+`trad`, `trange`, and `tick`); a direction is `FX_DIR`, sixteen unit
+vectors in s.6 (a Fibonacci sphere), copied with `FD_SHARD` into FLT's
+scratch at setup because FRAME reads STATE, not the module. **A burst or a
+field is a BILLBOARD**: its centre is projected once (`fx_scale`: drawn only
+when it projects and is at least `FX_ZMIN` = 64 hu ahead), the scale `kx =
+(fx << 6) / z`, `ky = (fy << 6) / z` is two divides, and a piece `r` hu
+along `d` is at `(cx + mulhi(d.x kx, r << 4), cy - mulhi(d.y ky, r << 4))`,
+kept only on the view - an IMUL's DX, no divide a piece. (Projecting every
+piece was built first and measured: W1.FRAME +30k cycles a frame on CGA.)
+
+| stage | `tage` | what |
+|---|---|---|
+| the hull | 0..5 (`EX_HULL`) | the dead ship stays as OBJECT 0 at `T`, its last attitude, its model (`tsrc`), its level by `trange`, with `RRSC_FLASH`[0] = 2: drawn WHITE by R3D's flash (11.3.2) - the same faces, never a second draw. While an enemy is alive object 0 is the enemy's and no hull is drawn |
+| the fragments | 0..47 (`EXPL_T`, 1.32 s) | `FX_NFRAG` (6) LINES: fragment i along `FX_DIR[((tseed >> 4) + 5i) & 15]` at `v = 4 + ((tseed >> 2i) & 3)` hu a tick; its head `v x a` out, its tail `v x max(0, (5a - 48) >> 2)` - a starburst from the hull that detaches at a ~10 and shortens to nothing; both ends on the view or the fragment is not drawn; ink `INK_FX[a >> 4]`: sun 7, glow 0, red 3 (white, white, magenta on CGA; lit on Hercules) |
+| the fireball | 0..15 (`FX_CORE`) | a flare-kind MARK at the centre in sun 7, which R3D twinkles |
+| the field | 48 on | under 1.5 km (`FD_FAR` 3,000 hu): `FD_SHARDS` (3) SHARDS and `FD_GLINTS` (1) GLINT. Piece i along `FX_DIR[((tseed >> 8) + 3i) & 15]` at `rr = ((trad << 4) q) >> 2 + tri((tick >> 2) + 11i)`, `q = 1 + ((tseed >> (i + 1)) & 3)`, `tri(x) = |(x & 31) - 16|` (a quarter to the whole radius, breathing 0..16 hu: the drift); a shard is a line from it to it + `FD_SHARD[((tick >> 3) + 3i) & 7]` (3 pixels, eight angles: it TUMBLES), clamped to the view, hull 4 or steel 0 by `i & 1`; the glint a flare-kind mark in steel 7. From 1.5 to 12 km (`FD_DRAW`): one glint at the centre. Past 12 km: nothing |
+
+**The player's own death** has no field and no hull: FRAME notes the tick
+it first sees `EV_P_DEAD` (`SC_pdt`, FrameState `pdt`), and while the
+result is `RES_LOST` and `(tick - pdt) & 0FFFFh < EXPL_T` it draws the same
+burst at (0, 0, `PD_Z` = 200 hu) with the block's seed - fragments flying
+out past the glass - and holds `RRSX_PFLASH` at 2: the cockpit flashes for
+the 1.3 s. The comm is `RRCM_DEATH` as before.
+
+**Sharing the packet's slots.** Lines are the crosshair (2), the live
+slots' bolts, the beams, then the things in table order, then the death
+burst - each refused past `RRSC_MAXLINE` (8). Marks are the slots'
+missiles and flares, then the things', then the burst's, cut at 4. A shot
+or a missile is never displaced by debris; debris loses pieces in a heavy
+frame (the killing frame, with two beam lines, draws four fragments). FLT
+stops working out fragments once the lines are full.
+
+**Timing in a Skirmish.** The tick freezes at the result as before and the
+things still age, so the explosion plays in a frozen world. SHL shows
+RESULT `SH_RESWAIT` (55) ticks after it sees the result (15.1) and the
+explosion is 48: **it plays whole before the result screen, with no change
+to SHL**, and the field is on the glass for the last 7 ticks. FLT's restart
+(109 ticks) zeroes the block, the field with it. In a SYSTEM flight the
+encounter dissolves on the next tick and the field stays: the hull is drawn
+from the THING, not the enemy, so it survives `despawn`.
+
+**Sound**: `EV_E_DEAD` and `EV_P_DEAD` already start SND's `boom` effect
+(group 2, priority 9: 14.3) and the victory and death stings; nothing new is
+asked of SND. `EV2_FIELD` is there for a later "debris settles" cue.
+
+**The radar**: the cockpit's scope plots the enemy from `RRSI_POS` and no
+object 1; a field is published in RRSA (12.10.5) for a later scope pass
+and is not on the scope today.
+
+#### 12.10.4 The hooks for later (specified, NOT built)
+
+**The loot record** (Phase 3's RUN block, `RRST_RUN`; never the simulation
+block): a ring of 8 records of 8 bytes -
+
+```
+db kind      0 none, 1 salvage, 2 a cargo pod
+db src       the dead ship's RRMDL_* (the field's tsrc) and, high nibble, its
+             faction (NAV's spawn record)
+db class     salvage: SCRAP, PARTS, WEAPON, MODULE (by a draw of the RUN's
+             generator at the SALVAGE screen); a pod: its commodity id
+db qty       units (salvage) or mass in tonnes (a pod)
+dw seed      the RUN generator's state that rolled it (a reopened screen
+             is the same screen)
+db area      the area instance it belongs to (dropped at the next jump,
+             with its field)
+db state     0 untouched, 1 partly taken, 2 empty
+```
+
+The field's `tloot` is that record's index. Phase 3 assigns it at the kill
+(an EVENT in a recording, 17.14, as a screen's outcome is) and fills
+`class`/`qty` at the first salvage - the simulation's two bits say THAT
+there is loot and the RUN block says WHAT.
+
+**SALVAGE** is an interaction row (17.10's table; prompt 5, `SALVAGE`, is
+already in it): the condition `IC_IN_FIELD` (new: a thing's `TF_IN` with
+`TF_SALV`, the ship under `DOCK_SPEED`), the prompt `ENTER: SALVAGE`, the
+screen a panel (17.12's `PF_VIEW`, pausing): the loot record, take or
+leave, the hold's room. Taking writes the RUN block and clears `TF_SALV`
+through an EVENT (17.14), as a dock's outcome does. No tick runs on the
+screen.
+
+**TOWABLE CARGO** is its own thing: at the first salvage of a field with
+`TF_CARGO`, the RUN block's pod record is made and a `TK_POD` thing spawned
+at the field's centre plus a seeded offset (`tmodel` the pod prop, `trad`
+its tow range, `tloot` its record) and `TF_CARGO` cleared. **The tow**:
+Enter inside `trad << 4` of a pod under the tow speed sets `TF_TOWED`; the
+tick then holds the pod at a fixed offset behind the ship (its `T` written,
+not moved by speed), and its MASS slows the ship through the stat block
+(`accel` and `speed_max` reduced by mass over the hull's tow rating -
+outfitting's derived block, REGULUS-PLAN 9, so the simulation reads only
+the block it always read). Docking with a towed pod delivers it into the
+hold if there is room (Phase 4's cargo module), else it stays towed. A tow
+is cut by Enter, a bump, or a hull hit past a threshold: the pod becomes a
+free `TK_POD` where it is. **A TOWED pod crosses a jump; nothing else in
+the table does**: at the departure the tow is the RUN block's (the pod's
+record says towed) and the arrival re-spawns it behind the ship. An
+INTERCEPTION does not touch it (its encounter is in the same area).
+
+**What a recording carries.** The things are in the block, so a recording's
+start state and every checkpoint carry them; a salvage or a tow's outcome
+is an EVENT (17.14). A recording never carries a loot record's contents:
+those are the RUN block's, outside the simulation's CRC.
+
+**Memory**: 40 bytes of the block an area (two things; the block may grow
+to `RRST_NAV` = 384, so a third thing fits and a fourth does not), the loot
+ring 64 bytes of RUN, RRSA 26 bytes of SCENE.
+
+#### 12.10.5 RRSA: the things for the cockpit (`RR_ABI` 14)
+
+A NEW record after RRSX in SCENE, `RRSA` = 592 (`RRSX + RRSX_SIZE`; the gap
+to `RRSNX` at 640 was RRSX's to grow into), written raw by FLT's FRAME
+every frame; nothing reads it yet:
+
+| offset | field |
+|---|---|
+| 0 `RRSA_FLAGS` | db `RRSIF_LIVE` |
+| 1 `RRSA_N` | db the live things (the first N records) |
+| 2 `RRSA_THING` | 2 x `RRSAT_SIZE` (12): db `RRSAT_KIND` (`TK_*`), db `RRSAT_FLAGS` (`RRSAF_SALV` 1, `RRSAF_CARGO` 2, `RRSAF_IN` 4), dw `RRSAT_RANGE` (hu), 3 x dw `RRSAT_POS` (the sim's frame, y UP, hu), db `RRSAT_AGE` (an explosion plays while < 48), db `RRSAT_LOOT` (0FFh none) |
+
+`RRSA_SIZE` 26. Nothing above it moved, so RRSX and the NAV extension are
+where they were; `RR_ABI` is 14 because STATE's block and SCENE's map grew.
+The cockpit's later uses: a SALVAGE/CARGO readout off the flags, a field on
+the scope off `RRSAT_POS`, "IN DEBRIS" off `RRSAF_IN`.
+
+#### 12.10.6 What it costs (measured, MartyPC, the host stepping FLT)
+
+`rrsim.py ops`, the worst tick: **16,020 -> 16,108** (+88, phase 1): the
+two new guards - the turn's thing test and step 9c's - billed on every tick
+of the worst case, which has no thing; no other line moved. On the guest
+those are two `cmp byte [mem], 0` / `je` (about 50 cycles), the price of the
+feature with no thing alive. A thing's own cost is a `rot3` of three words
+on a turning tick, the `T.z` subtraction and the age every tick, and an
+`rlen` every third: a SYSTEM flight, a field 350 m ahead, no input: W1.TICK
+4,470 mean a tick against 3,910 with the field cleared (CGA; Hercules and
+VGA the same to 2%). A frozen Skirmish tick during its explosion: 1,640.
+
+W1.FRAME and W2.DRAW, thousands of cycles a frame (mean / worst), a SYSTEM
+flight (area PLANET, NAV's station 3 km off), a gunship 350 m ahead, two or
+three ticks a frame:
+
+| | CGA FRAME | CGA DRAW | CGA both | Hercules both | VGA both |
+|---|---|---|---|---|---|
+| the gunship alive | 12.0 / 12.1 | 278 / 337 | 290 / 349 | 292 / 429 | 293 / 345 |
+| the hull, white (`tage` < 6) | 31.5 / 34.4 | 244 / 267 | 276 / 295 | 271 / 295 | 272 / 276 |
+| the fragments (6..47) | 31.5 / 35.2 | 201 / 252 | 233 / 284 | 269 / 325 | 234 / 279 |
+| the field, 350 m | 25.3 / 28.3 | 237 / 260 | 263 / 286 | 292 / 317 | 256 / 334 |
+| the field, 2 km (one glint) | 14.9 / 18.3 | 223 / 244 | 238 / 258 | 269 / 289 | 248 / 277 |
+| no field (cleared) | 11.5 / 15.0 | 215 / 230 | 226 / 241 | 261 / 279 | 237 / 268 |
+
+So **the explosion costs less than the ship it replaces**: W1.FRAME +20k for
+the fragments, R3D's mesh gone - the frame is 25-60k cycles cheaper while
+it plays, on all three. **The field afterwards** costs ~37k a frame near on
+CGA (FRAME +14k, R3D +23k: three short lines and a mark, whose fixed costs
+in R3D dwarf their pixels), about 12% of the CGA target, and ~11k far (one
+glint). That is the price of drawing it with lines and marks, and the
+renderer pass (12.10.7) is what cuts it.
+
+**Lockstep**: the guest's blocks and its packet - object 0, the lines, the
+marks, the flash, RRSX's `PFLASH` and RRSA - equal `frame_objects` +
+`frame_publish` after EVERY frame: a Skirmish from the kill through the
+explosion to the RESULT screen (27 frames), a SYSTEM flight from the kill
+through ~380 ticks of the field (pulled to 300 m, pushed to 2 km, then
+cleared), on CGA, Hercules and VGA. `tests/regulusflight.py` still steps its
+own fights in lockstep (none of its scripts kills).
+
+**FLT** is 15,659 bytes of image (+~1,000: the things in the tick, the
+bursts, the fields, RRSA), 56.4% of its 28KB slot.
+
+#### 12.10.7 The renderer pass (proposed for R3D and `rrrender.py`; not built)
+
+What FLT draws today is the stand-in. Each of these takes work OUT of FLT
+and out of R3D's line pieces, and none changes a byte of the simulation:
+
+1. **`RRMK_FRAG` 3, a mark kind**: a 3-pixel bent shard - `x0, y0` its
+   pixel, `x1` its tumble (0..3), `y1` unused - one piece like any mark;
+   `frag_shape(k)` is `[(0,0), (1,0), (2,1)]` turned a quarter turn per
+   `k`. FLT's shards and a burst's late fragments become FRAG marks, and
+   `RRSC_MAXMARK` grows from 4 to 8 so debris never contends with missiles.
+2. **`RRSC_FIELD`, a packet record** (in the extension's gap): `db n`
+   (0..2), then per field `dw cx, cy` (its centre on the view), `db rpx` (its
+   radius in pixels, saturated at 127), `dw seed`, `db count` (pieces, up to
+   32), `db tick`, `db inks`. R3D draws `count` pieces off its own LCG on
+   `seed` - piece j an angle in 16 steps and a radius `(draw x rpx) >> 8`, a
+   dot when j is even and a FRAG shard when odd, nudged a pixel every eighth
+   tick - inside the field's box, which is ONE piece for the erase and the
+   list. FLT then publishes a field as one record (one projection, no
+   lines), and a near field becomes ~20 dot plots and one box in R3D,
+   against the 37k it costs now.
+3. **A cargo pod prop** (`RRMDL_POD`, the prop pipeline's: NAV-PLAN 9.5): a
+   six-line box with a band; at mid and far LOD a 3x2 block and a glint. A
+   `TK_POD` thing is published as object 1's alternative (the arbiter's third
+   candidate) when nearer than the local object.
+
+The wave's pictures include `mock-renderer-pass-{cga,herc}.png`, all three
+drawn with `rrrender`'s own primitives.
 
 ## 13. The cockpit and its instruments (VID)
 

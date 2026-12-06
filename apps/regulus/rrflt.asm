@@ -30,6 +30,12 @@
 ;           RRDF_RESUME (a RETURN DOOR, REGULUS-SPEC 7.4) nothing: the
 ;           flight in STATE goes on where the bracket left it
 ;
+; RR_SIMVER 10 (REGULUS-SPEC 12.10): the AREA THINGS at the block's end - a
+; kill leaves a debris FIELD (fl_field: two loot draws), turned, moved, aged
+; and measured by the tick (fl_things), cleared by a jump; FRAME draws the
+; explosion (the hull white, fragment lines, a fireball mark), the field
+; (shards and a glint) and the player's death burst (fl_fthings), and the
+; RRSA record.
 ; RR_SIMVER 9 (REGULUS-SPEC 12.9): the player's speed stops at 0 on the way
 ; through, and the hold that stopped it is spent until its key is let go
 ; (FS_thold, stage 4).
@@ -195,6 +201,28 @@ SCV SC_comm, 1                      ; the last COMM, and its serial
 SCV SC_commn, 1
 SCV SC_arb, 1                       ; the arbiter's last choice (rrsim
                                     ; frame_objects: ARB_*)
+; COSMETIC (RR_SIMVER 10, rrsim frame_things): the explosions and fields
+SCV SC_pdt, 2                       ; the tick a FRAME saw the player's death
+SCV SC_pdie, 1                      ; this FRAME: its burst plays
+SCV SC_fxdir, 48                    ; rrsim FX_DIR (s.6), copied at setup
+SCV SC_fdsh, 16                     ; ...and FD_SHARD
+SCV SC_fc, 6                        ; a burst's or a field's centre
+SCV SC_fa, 2                        ; ...its age; a field's radius
+SCV SC_fsd, 2                       ; ...its seed
+SCV SC_fkk, 2                       ; ...the tail's factor; a field's tick
+SCV SC_fi, 2                        ; ...the piece
+SCV SC_fink, 2                      ; ...the ink
+SCV SC_fhx, 2                       ; ...a fragment's head on the view
+SCV SC_fhy, 2
+SCV SC_fcx, 2                       ; ...the centre on the view (fx_scale)
+SCV SC_fcy, 2
+SCV SC_fkx, 2                       ; ...the scale: (fx << 6) / z, (fy << 6) / z
+SCV SC_fky, 2
+SCV SC_fux, 2                       ; ...a direction scaled: d.x kx, d.y ky
+SCV SC_fuy, 2
+%if FTH_N != RRSA_MAX
+ %error "rrsim's thing table and SCENE's RRSA record disagree"
+%endif
 %if SCN > RR_STATE_KB * 1024
  %error "FLT's scratch runs past STATE"
 %endif
@@ -431,6 +459,12 @@ fl_setup:
     mov [es:SC_comm], ax            ; (and SC_commn)
     mov byte [es:SC_aip], FAI_APPROACH
     mov word [es:SC_psh], 0101h     ; (and SC_esh): shields up
+    mov [es:SC_pdt], ax             ; (RR_SIMVER 10) no death seen; FX_DIR
+    mov si, fx_dir                  ; and FD_SHARD where FRAME reads them
+    mov di, SC_fxdir                ; (SC_fdsh follows it)
+    mov cx, 48 + 16
+    rep movsb
+    xor ax, ax
     inc word [es:RRST_FIGHTS]
     mov di, RRST_REC
     xor ax, ax
@@ -841,6 +875,15 @@ fl_turn_%1%2:
     je %%nl
     FL_ROTM [FS_L + 1 + 3 * %1], [FS_L + 1 + 3 * %2]
 %%nl:
+    mov bx, FS_thing                ; the area things (RR_SIMVER 10):
+%%t:                                ; packed, the first empty one ends them
+    cmp byte [bx + FST_tkind], 0
+    je %%tx
+    FL_ROTM [bx + FST_T + 1 + 3 * %1], [bx + FST_T + 1 + 3 * %2]
+    add bx, FST_SIZE
+    cmp bx, FS_thing + FTH_N * FST_SIZE
+    jb %%t
+%%tx:
     mov bx, FS_bolt
 %%b:
     cmp byte [bx + FSB_life], 0
@@ -893,7 +936,11 @@ fl_eturn_%1%2:
 fl_sim:
     cmp byte [FS_result], 0         ; 0: a finished fight is frozen - or, in
     je .live                        ; a SYSTEM flight and not the player's
-    call fl_dissolves               ; death, DISSOLVED (RR_SIMVER 8)
+    push ax                         ; death, DISSOLVED (RR_SIMVER 8). The
+    mov al, 0FFh                    ; things still age (RR_SIMVER 10: an
+    call fl_things                  ; explosion plays on)
+    pop ax
+    call fl_dissolves
     jc .frz
     call fl_despawn
     mov byte [FS_result], FRES_NONE
@@ -1271,8 +1318,11 @@ fl_sim:
 .lb1:
     mov [FS_pshield], ax
     mov byte [FS_bump_cool], FBUMP_COOL
-    ; --- 9b the player's seeker; 10 the weapons and a flare --------------
+    ; --- 9c the area things (RR_SIMVER 10); 9b the player's seeker; 10
+    ; the weapons and a flare
 .s10:
+    mov al, [FS_ph]
+    call fl_things
     test byte [FS_flags], FSF_ENEMY ; 9b on phase 2, with an enemy
     jz .pf
     cmp byte [FS_ph], 2
@@ -1395,6 +1445,7 @@ fl_sim:
     jne .lh
     mov byte [FS_result], FRES_WON
     or ax, FEV_E_DEAD
+    call fl_field                   ; RR_SIMVER 10: the debris field
     jmp short .al
 .lh:
     cmp word [FS_phull], 0
@@ -1428,6 +1479,165 @@ fl_sim:
     inc byte [FS_cyc]
 .ph:
     mov [FS_ph], al
+    ret
+
+
+; =============================================================================
+; the AREA THINGS (RR_SIMVER 10, REGULUS-SPEC 12.10) - rrsim things_tick,
+; thing_drop, field_born
+; =============================================================================
+
+; fl_things - rrsim things_tick(st, AL): AL = the phase, or 0FFh (step 0: a
+; finished fight - the things age and nothing moves). Clobbers AX, BX, CX,
+; DX, SI, DI, BP.
+fl_things:
+    cmp byte [FS_thing + FST_tkind], 0
+    je .x                           ; packed: thing 0 empty, none at all
+    cmp byte [FSIM_NAV], FNM_JUMP   ; a JUMP leaves every thing behind
+    jne .go
+    push es
+    push ds
+    pop es
+    mov di, FS_thing
+    mov cx, FTH_N * FST_SIZE / 2
+    xor ax, ax
+    cld
+    rep stosw
+    pop es
+    ret
+.go:
+    mov bp, ax                      ; BP low: the phase
+    mov si, FS_thing
+.l:
+    cmp byte [si + FST_tkind], 0
+    je .x
+    inc byte [si + FST_tage]        ; to 255
+    jnz .a
+    dec byte [si + FST_tage]
+.a:
+    mov ax, bp
+    cmp al, 0FFh
+    je .n
+    mov ax, [FS_pspeed]             ; still in the world: T.z -= pspeed
+    cwd
+    sub [si + FST_T + 6], ax
+    sbb [si + FST_T + 8], dl
+    mov ax, bp
+    or al, al
+    jnz .n                          ; measured on phase 0
+    mov ax, [si + FST_T + 1]
+    mov bx, [si + FST_T + 4]
+    mov cx, [si + FST_T + 7]
+    call fl_rlen
+    cmp ax, FFENCE
+    jb .in
+    call fl_tdrop                   ; past the fence: gone, the next one
+    jmp short .l                    ; comes down to this place
+.in:
+    mov [si + FST_trange], ax
+    mov cl, [si + FST_trad]
+    xor ch, ch
+    shl cx, 1
+    shl cx, 1
+    shl cx, 1
+    shl cx, 1
+    and byte [si + FST_tflags], ~FTF_IN & 0FFh
+    cmp ax, cx
+    jae .n
+    or byte [si + FST_tflags], FTF_IN   ; the player inside it
+.n:
+    add si, FST_SIZE
+    cmp si, FS_thing + FTH_N * FST_SIZE
+    jb .l
+.x:
+    ret
+
+; fl_tdrop - rrsim thing_drop(): the thing at SI is gone, the ones after it
+; move down a place and the last is cleared. Keeps SI, BP.
+fl_tdrop:
+    push si
+    push es
+    push ds
+    pop es
+    cld
+    mov di, si
+    add si, FST_SIZE
+    mov cx, FS_thing + FTH_N * FST_SIZE
+    sub cx, si
+    rep movsb
+    mov cx, FST_SIZE
+    xor al, al
+    rep stosb
+    pop es
+    pop si
+    ret
+
+; fl_field - rrsim field_born(): the dead enemy's debris FIELD, into the
+; first empty thing or over the oldest; the loot rolled, one draw a
+; decision. Keeps AX; clobbers BX, CX, DX, SI, DI.
+fl_field:
+    push ax
+    mov si, FS_thing
+.f:
+    cmp byte [si + FST_tkind], 0
+    je .got
+    add si, FST_SIZE
+    cmp si, FS_thing + FTH_N * FST_SIZE
+    jb .f
+    mov si, FS_thing                ; full: the oldest, the first of equals
+    mov di, si
+.o:
+    add di, FST_SIZE
+    cmp di, FS_thing + FTH_N * FST_SIZE
+    jae .got
+    mov al, [di + FST_tage]
+    cmp al, [si + FST_tage]
+    jbe .o
+    mov si, di
+    jmp short .o
+.got:
+    mov bl, [FS_estat + FSS_model]
+    cmp bl, FS_NSHIP
+    jb .m
+    mov bl, 0
+.m:
+    xor bh, bh
+    mov byte [si + FST_tkind], FTK_FIELD
+    xor dl, dl
+    call fl_draw
+    cmp al, [es:fs_salv + bx]
+    jae .s
+    or dl, FTF_SALV
+.s:
+    call fl_draw
+    cmp al, [es:fs_cargo + bx]
+    jae .c
+    or dl, FTF_CARGO
+.c:
+    mov [si + FST_tflags], dl
+    mov al, [FS_estat + FSS_model]
+    mov [si + FST_tsrc], al
+    mov byte [si + FST_tage], 0
+    mov ax, [FS_seed]
+    mov [si + FST_tseed], ax
+    mov ax, [FS_P]
+    mov [si + FST_T], ax
+    mov ax, [FS_P + 2]
+    mov [si + FST_T + 2], ax
+    mov ax, [FS_P + 4]
+    mov [si + FST_T + 4], ax
+    mov ax, [FS_P + 6]
+    mov [si + FST_T + 6], ax
+    mov al, [FS_P + 8]
+    mov [si + FST_T + 8], al
+    mov al, [es:fs_frad + bx]
+    mov [si + FST_trad], al
+    mov byte [si + FST_tloot], 0FFh
+    mov ax, [FS_range]
+    mov [si + FST_trange], ax
+    mov byte [si + FST_tmodel], 0FFh
+    or word [SC_ev2], FEV2_FIELD
+    pop ax
     ret
 
 
@@ -3398,6 +3608,14 @@ fl_frame:
     mov [es:RRSC_ROLL], ax
     ; --- object 0: the enemy, unless it is absent, dead or gone ---------
     mov byte [es:RRSC_NOBJ], 0
+    call fl_fxhull                  ; RR_SIMVER 10: a ship just killed - its
+    or si, si                       ; hull, white, for EX_HULL ticks, at its
+    jz .en                          ; field's place
+    lea bx, [si + FST_T]
+    mov al, [si + FST_tsrc]
+    mov dx, [si + FST_trange]
+    jmp short .o0
+.en:
     test byte [FS_flags], FSF_ENEMY
     jz .lines
     mov al, [FS_result]
@@ -3405,10 +3623,13 @@ fl_frame:
     je .lines
     cmp al, FRES_E_ESCAPED
     je .lines
-    mov byte [es:RRSC_NOBJ], 1
+    mov bx, FS_P
     mov al, [FS_estat + FSS_model]
+    mov dx, [FS_range]
+.o0:
+    mov byte [es:RRSC_NOBJ], 1
     mov [es:RRSC_OBJ + RRSO_MODEL], al
-    mov ax, [FS_range]
+    mov ax, dx
     mov [es:RRSC_OBJ + RRSO_RANGE], ax
     mov cl, 0
     cmp ax, FL_LOD0
@@ -3422,12 +3643,12 @@ fl_frame:
     ; view space is y DOWN and so is a compiled model's own frame
     ; (tools/rrmodel.py): centre (x, -y, z); the model's axes in view
     ; X' = (Xx, -Xy, Xz), Y' = -(Yx, -Yy, Yz), Z' = (Zx, -Zy, Zz)
-    mov ax, [FS_P + 1]
+    mov ax, [bx + 1]
     mov [es:RRSC_OBJ + RRSO_CENTRE], ax
-    mov ax, [FS_P + 4]
+    mov ax, [bx + 4]
     neg ax
     mov [es:RRSC_OBJ + RRSO_CENTRE + 2], ax
-    mov ax, [FS_P + 7]
+    mov ax, [bx + 7]
     mov [es:RRSC_OBJ + RRSO_CENTRE + 4], ax
 %macro FL_B 3                       ; view basis word %1 = %3 * state word %2
     mov ax, [%2]
@@ -3451,6 +3672,7 @@ fl_frame:
     ; slots, then the beams; and the marks: the missiles and the flares
     mov word [SC_nl], 0
     mov byte [es:RRSC_NMARK], 0
+    mov byte [SC_pdie], 0
     cmp word [SC_vw], 0
     jne .lv0
     jmp .ld
@@ -3620,7 +3842,7 @@ fl_frame:
     ; lower edge's centre when it hit, else along its own aim (fl_ebeam)
     test byte [SC_fev], FEV_P_BEAM | FEV_E_BEAM
     jnz .bm
-    jmp .ld
+    jmp .th
 .bm:
     mov ax, [FS_P + 1]
     mov bx, [FS_P + 4]
@@ -3659,9 +3881,9 @@ fl_frame:
     call fl_bline
 .be:
     test byte [SC_fev], FEV_E_BEAM
-    jz .ld
+    jz .th
     cmp byte [SC_epj], 0
-    je .ld
+    je .th
     test byte [SC_fev + 1], FEV_E_BEAM_HIT >> 8
     jz .em
     mov ax, [SC_x0]
@@ -3681,7 +3903,9 @@ fl_frame:
     mov bx, [SC_ey]
     mov cx, FL_INKEB
     call fl_bline
-.ld:
+.th:
+    call fl_fthings                 ; RR_SIMVER 10: explosions, fields, and
+.ld:                                ; the player's own death
     mov al, [SC_nl]
     mov [es:RRSC_NLINE], al
     call fl_extras
@@ -4381,7 +4605,16 @@ fl_extras:
 %endmacro
     FL_FLASH SC_eflash, FEV_E_SHIELD | FEV_E_HULL
     FL_FLASH SC_pflash, FEV_P_SHIELD | FEV_P_HULL
+    cmp byte [SC_pdie], 0           ; the player's death: the cockpit flashes
+    je .pd
+    mov byte [SC_pflash], FL_FLASHN
+.pd:
+    call fl_fxhull                  ; a ship just killed: its hull white
+    mov al, FL_FLASHN
+    or si, si
+    jnz .fh
     mov al, [SC_eflash]
+.fh:
     mov [es:RRSC_FLASH], al
     mov byte [es:RRSC_FLASH + 1], 0
     ; the COMM: the first, in RRCM_ order, that happened since the last packet
@@ -4503,6 +4736,35 @@ fl_extras:
     mov al, [FS_plock]
     mov ah, FLOCK_T
     mov [es:RRSX + RRSX_PLOCK], ax  ; (and RRSX_LOCKT)
+    ; RRSA (RR_SIMVER 10): the area things, raw
+    mov byte [es:RRSA + RRSA_FLAGS], RRSIF_LIVE
+    xor cl, cl
+    mov si, FS_thing
+    mov di, RRSA + RRSA_THING
+.a:
+    mov al, [si + FST_tkind]
+    or al, al
+    jz .a0
+    inc cx
+.a0:
+    mov ah, [si + FST_tflags]
+    mov [es:di + RRSAT_KIND], ax    ; (and RRSAT_FLAGS)
+    mov ax, [si + FST_trange]
+    mov [es:di + RRSAT_RANGE], ax
+    mov ax, [si + FST_T + 1]
+    mov [es:di + RRSAT_POS], ax
+    mov ax, [si + FST_T + 4]
+    mov [es:di + RRSAT_POS + 2], ax
+    mov ax, [si + FST_T + 7]
+    mov [es:di + RRSAT_POS + 4], ax
+    mov al, [si + FST_tage]
+    mov ah, [si + FST_tloot]
+    mov [es:di + RRSAT_AGE], ax     ; (and RRSAT_LOOT)
+    add si, FST_SIZE
+    add di, RRSAT_SIZE
+    cmp si, FS_thing + FTH_N * FST_SIZE
+    jb .a
+    mov [es:RRSA + RRSA_N], cl
     ret
 
 ; fl_s7 - AX -> AX = AX SAR 7, to +-127
@@ -4603,6 +4865,398 @@ fl_proj:
     ret
 .no:
     stc
+    ret
+
+; =============================================================================
+; THE EXPLOSIONS AND THE FIELDS (RR_SIMVER 10, REGULUS-SPEC 12.10; rrsim
+; fx_hull, fx_burst, fd_field, frame_things are the rule). COSMETIC. DS =
+; STATE, ES = SCENE, DI -> the next line; the tables are the scratch's.
+; =============================================================================
+
+; fl_fxhull - rrsim fx_hull(): SI -> the thing whose explosion still shows
+; the hull, or 0 (and 0 while an enemy is alive). Clobbers BX.
+fl_fxhull:
+    xor si, si
+    test byte [FS_flags], FSF_ENEMY
+    jz .t
+    cmp byte [FS_result], FRES_WON
+    je .t
+    cmp byte [FS_result], FRES_E_ESCAPED
+    je .t
+    ret
+.t:
+    mov bx, FS_thing
+.l:
+    cmp byte [bx + FST_tkind], 0
+    je .x
+    cmp byte [bx + FST_tkind], FTK_FIELD
+    jne .n
+    cmp byte [bx + FST_tage], FEX_HULL
+    jae .n
+    mov si, bx
+    ret
+.n:
+    add bx, FST_SIZE
+    cmp bx, FS_thing + FTH_N * FST_SIZE
+    jb .l
+.x:
+    ret
+
+; fl_fthings - rrsim frame_things(): each live field's explosion or the
+; field, then the player's own death burst (SC_pdie)
+fl_fthings:
+    mov si, FS_thing
+.l:
+    cmp byte [si + FST_tkind], 0
+    je .pd
+    cmp byte [si + FST_tkind], FTK_FIELD
+    jne .n
+    push si
+    mov ax, [si + FST_T + 1]
+    mov [SC_fc], ax
+    mov ax, [si + FST_T + 4]
+    mov [SC_fc + 2], ax
+    mov ax, [si + FST_T + 7]
+    mov [SC_fc + 4], ax
+    mov ax, [si + FST_tseed]
+    mov [SC_fsd], ax
+    mov al, [si + FST_tage]
+    cmp al, FEXPL_T
+    jae .fd
+    xor ah, ah
+    call fl_fxburst
+    jmp short .nx
+.fd:
+    call fl_fdfield
+.nx:
+    pop si
+.n:
+    add si, FST_SIZE
+    cmp si, FS_thing + FTH_N * FST_SIZE
+    jb .l
+.pd:
+    test word [SC_fev], FEV_P_DEAD
+    jz .pa
+    mov ax, [FS_tick]
+    mov [SC_pdt], ax
+.pa:
+    cmp byte [FS_result], FRES_LOST
+    jne .x
+    mov ax, [FS_tick]
+    sub ax, [SC_pdt]
+    cmp ax, FEXPL_T
+    jae .x
+    xor bx, bx
+    mov [SC_fc], bx
+    mov [SC_fc + 2], bx
+    mov word [SC_fc + 4], FPD_Z
+    mov bx, [FS_seed]
+    mov [SC_fsd], bx
+    call fl_fxburst
+    mov byte [SC_pdie], 1
+.x:
+    ret
+
+; fl_fxsc - rrsim fx_scale(): the centre SC_fc projected and at least
+; FX_ZMIN ahead (else CF = 1) -> SC_fcx, SC_fcy, SC_fkx = (fx << 6) / z,
+; SC_fky = (fy << 6) / z. Clobbers AX, BX, CX, DX.
+fl_fxsc:
+    mov cx, [SC_fc + 4]
+    cmp cx, FFX_ZMIN
+    jl .no
+    mov ax, [SC_fc]
+    mov bx, [SC_fc + 2]
+    call fl_proj
+    jc .no
+    mov [SC_fcx], ax
+    mov [SC_fcy], bx
+    mov cx, [SC_fc + 4]
+    mov ax, [SC_fx]
+    xor dx, dx
+    mov dl, ah                      ; DX:AX = fx << 8, then >> 2
+    mov ah, al
+    xor al, al
+    shr dx, 1
+    rcr ax, 1
+    shr dx, 1
+    rcr ax, 1
+    div cx
+    mov [SC_fkx], ax
+    mov ax, [SC_fy]
+    xor dx, dx
+    mov dl, ah
+    mov ah, al
+    xor al, al
+    shr dx, 1
+    rcr ax, 1
+    shr dx, 1
+    rcr ax, 1
+    div cx
+    mov [SC_fky], ax
+    clc
+    ret
+.no:
+    stc
+    ret
+
+; fl_fxdir - SI -> a direction (FX_DIR, the scratch): SC_fux = d.x kx,
+; SC_fuy = d.y ky (16-bit). Clobbers AX, DX.
+fl_fxdir:
+    mov al, [si]
+    cbw
+    imul word [SC_fkx]
+    mov [SC_fux], ax
+    mov al, [si + 1]
+    cbw
+    imul word [SC_fky]
+    mov [SC_fuy], ax
+    ret
+
+; fl_fxpt - rrsim fx_pt(): BP = r -> AX, BX = the piece on the view, or CF
+; = 1 off it. Uses SC_fux, SC_fuy. Clobbers CX, DX.
+fl_fxpt:
+    mov cl, 4
+    mov bx, bp
+    shl bx, cl                      ; r << 4
+    mov ax, [SC_fux]
+    imul bx
+    add dx, [SC_fcx]
+    cmp dx, [SC_vw]
+    jae .no
+    mov cx, dx
+    mov ax, [SC_fuy]
+    imul bx
+    mov bx, [SC_fcy]
+    sub bx, dx
+    cmp bx, [SC_vh]
+    jae .no
+    mov ax, cx
+    clc
+    ret
+.no:
+    stc
+    ret
+
+; fl_fxburst - rrsim fx_burst(): an explosion at SC_fc, AX = its age (<
+; EXPL_T), SC_fsd its seed
+fl_fxburst:
+    mov [SC_fa], ax
+    call fl_fxsc
+    jnc .go
+    ret
+.go:
+    mov ax, [SC_fa]
+    mov bx, FINK_FX0                ; INK_FX[a >> 4]
+    cmp al, 16
+    jb .i
+    mov bx, FINK_FX1
+    cmp al, 32
+    jb .i
+    mov bx, FINK_FX2
+.i:
+    mov [SC_fink], bx
+    mov bl, 5                       ; the tail: (5a - EXPL_T) >> 2, or 0
+    mul bl
+    sub ax, FEXPL_T
+    jg .k
+    xor ax, ax
+.k:
+    sar ax, 1
+    sar ax, 1
+    mov [SC_fkk], ax
+    mov word [SC_fi], 0
+.f:
+    cmp word [SC_nl], RRSC_MAXLINE  ; (the packet full: nothing more drawn)
+    jae .core
+    mov ax, [SC_fsd]                ; j = ((seed >> 4) + 5i) & 15
+    mov cl, 4
+    shr ax, cl
+    mov bx, [SC_fi]
+    mov dx, bx
+    shl bx, 1
+    shl bx, 1
+    add bx, dx
+    add ax, bx
+    and ax, 15
+    mov si, ax
+    shl si, 1
+    add si, ax
+    add si, SC_fxdir
+    mov cl, dl                      ; v = FX_V0 + ((seed >> 2i) & 3)
+    shl cl, 1
+    mov ax, [SC_fsd]
+    shr ax, cl
+    and ax, 3
+    add ax, FFX_V0
+    push ax
+    call fl_fxdir
+    pop ax
+    push ax
+    mul byte [SC_fa]                ; head: v x a
+    mov bp, ax
+    call fl_fxpt
+    pop dx
+    jc .nf
+    mov [SC_fhx], ax
+    mov [SC_fhy], bx
+    mov ax, dx                      ; tail: v x kk
+    mul word [SC_fkk]
+    mov bp, ax
+    call fl_fxpt
+    jc .nf
+    mov [SC_tx], ax
+    mov [SC_ty], bx
+    mov ax, [SC_fhx]
+    mov bx, [SC_fhy]
+    mov cx, [SC_fink]
+    call fl_bline
+.nf:
+    inc word [SC_fi]
+    cmp word [SC_fi], FFX_NFRAG
+    jb .f
+.core:
+    cmp byte [SC_fa], FFX_CORE      ; the fireball
+    jae .x
+    mov ax, [SC_fcx]
+    mov bx, [SC_fcy]
+    mov dx, RRMK_FLARE | FINK_FX0 << 8
+    jmp fl_fmark
+.x:
+    ret
+
+; fl_fmark - a flare-kind mark at (AX, BX), DX = kind | ink << 8
+fl_fmark:
+    mov [SC_mk], ax
+    mov [SC_mk + 2], bx
+    mov [SC_mk + 4], ax
+    mov [SC_mk + 6], bx
+    mov ax, dx
+    jmp fl_mark
+
+; fl_fdfield - rrsim fd_field(): the field at SI (its centre in SC_fc, its
+; seed in SC_fsd)
+fl_fdfield:
+    mov ax, [si + FST_trange]
+    cmp ax, FFD_DRAW
+    jae .x
+    push si
+    call fl_fxsc
+    pop si
+    jc .x
+    mov ax, [si + FST_trange]
+    cmp ax, FFD_FAR
+    jb .near
+    mov ax, [SC_fcx]                ; far: one glint at the centre
+    mov bx, [SC_fcy]
+    mov dx, RRMK_FLARE | FINK_GLINT << 8
+    jmp fl_fmark
+.near:
+    mov al, [si + FST_trad]
+    xor ah, ah
+    mov cl, 4
+    shl ax, cl
+    mov [SC_fa], ax                 ; rad
+    mov ax, [FS_tick]
+    mov [SC_fkk], ax                ; t
+    mov word [SC_fi], 0
+.p:
+    mov dx, [SC_fi]
+    mov ax, [SC_fsd]                ; d = FX_DIR[((tseed >> 8) + 3i) & 15]
+    mov al, ah
+    xor ah, ah
+    add ax, dx
+    add ax, dx
+    add ax, dx
+    and ax, 15
+    mov si, ax
+    shl si, 1
+    add si, ax
+    add si, SC_fxdir
+    call fl_fxdir
+    mov dx, [SC_fi]
+    mov cl, dl                      ; q = 1 + ((tseed >> (i + 1)) & 3)
+    inc cl
+    mov ax, [SC_fsd]
+    shr ax, cl
+    and ax, 3
+    inc ax
+    mul word [SC_fa]                ; (rad x q) >> 2
+    shr ax, 1
+    shr ax, 1
+    mov bp, ax
+    mov ax, [SC_fkk]                ; + |(((t >> 2) + 11i) & 31) - 16|
+    shr ax, 1
+    shr ax, 1
+    mov dx, [SC_fi]
+    mov bx, dx
+    mov cl, 3
+    shl bx, cl
+    add bx, dx
+    add bx, dx
+    add bx, dx                      ; 11i
+    add ax, bx
+    and ax, 31
+    sub ax, 16
+    jns .ab
+    neg ax
+.ab:
+    add bp, ax
+    call fl_fxpt
+    jc .pn
+    cmp word [SC_fi], FFD_SHARDS
+    jae .gl
+    mov [SC_fhx], ax                ; a SHARD: to it + FD_SHARD[((t >> 3)
+    mov [SC_fhy], bx                ; + 3i) & 7], clamped to the view
+    mov si, [SC_fkk]
+    mov cl, 3
+    shr si, cl
+    mov dx, [SC_fi]
+    add si, dx
+    add si, dx
+    add si, dx
+    and si, 7
+    shl si, 1
+    mov al, [SC_fdsh + si]
+    cbw
+    add ax, [SC_fhx]
+    jns .c0
+    xor ax, ax
+.c0:
+    cmp ax, [SC_vw]
+    jl .c1
+    mov ax, [SC_vw]
+    dec ax
+.c1:
+    mov [SC_tx], ax
+    mov al, [SC_fdsh + si + 1]
+    cbw
+    add ax, [SC_fhy]
+    jns .c2
+    xor ax, ax
+.c2:
+    cmp ax, [SC_vh]
+    jl .c3
+    mov ax, [SC_vh]
+    dec ax
+.c3:
+    mov [SC_ty], ax
+    mov ax, [SC_fhx]
+    mov bx, [SC_fhy]
+    mov cx, FINK_SH0
+    test byte [SC_fi], 1
+    jz .s0
+    mov cx, FINK_SH1
+.s0:
+    call fl_bline
+    jmp short .pn
+.gl:
+    mov dx, RRMK_FLARE | FINK_GLINT << 8   ; a GLINT
+    call fl_fmark
+.pn:
+    inc word [SC_fi]
+    cmp word [SC_fi], FFD_SHARDS + FFD_GLINTS
+    jb .p
+.x:
     ret
 
 ; --- the data --------------------------------------------------------------

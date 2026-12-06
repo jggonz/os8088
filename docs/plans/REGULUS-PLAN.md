@@ -546,6 +546,17 @@ block:
   **ship stat block**, and combat reads only that. The stat block is
   defined in Phase 1 (combat plan, section 6.2), so Phase 4 fills in what
   Phase 1 already consumes.
+- **Salvage and towed cargo** (the owner, 2026-12-06; the hooks are
+  REGULUS-SPEC 12.10.4). A kill already leaves a debris FIELD in the area
+  (`RR_SIMVER` 10) with two rolled bits, has-salvage and has-cargo, and a
+  contents handle. Phase 3 adds the RUN block's LOOT RECORDS (what the
+  field holds, rolled from the run's generator at the first salvage) and
+  the SALVAGE interaction (stop inside the field, Enter, a panel); Phase 4
+  adds the CARGO POD (its own area thing, towed behind the ship, its mass
+  slowing the ship through the derived stat block, delivered into the hold
+  at a dock if there is room; a towed pod crosses a jump, a field does not)
+  with the cargo hold and outfitting. The renderer pass of 12.10.7 (a FRAG
+  mark, a FIELD record, a pod prop) makes the field cheap to draw.
 - **Death** ends the run, shows what it earned, and banks it in META.
 - **Factions, trade and missions** live in the `STN`, `MIS` and `GAL`
   modules and in data packs. Missions and story are **data run by a small

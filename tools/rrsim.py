@@ -103,6 +103,7 @@ The tick, in order (tick() is the authority, and its comments number these):
   0  result != 0: tick += 1, nothing else (a finished fight is frozen) - but
      in a SYSTEM flight (SF_SYS) a result other than RES_LOST DISSOLVES the
      encounter instead: despawn(), result = 0, tick += 1, nothing else
+     (RR_SIMVER 10: the area things age first, things_tick(st, -1))
   0b a pending SPAWN in the NAV block (byte 0 of its spawn record is 1):
      take_spawn() sets the enemy up from it and clears the byte (RR_SIMVER 8)
   1  events = events2 = 0; input &= 0x0FFF
@@ -126,6 +127,9 @@ The tick, in order (tick() is the authority, and its comments number these):
      bump_cool = 36. Fence: range >= FENCE (29,000) sets far_timer to 182;
      else range > 24000 counts it up, else it is 0. far_timer >= 182 ends
      the contact (enemy escaped if in FLEE, else contact lost)
+  9c the AREA THINGS (RR_SIMVER 10, things_tick): cleared in a jump; else
+     each ages, moves (T.z -= pspeed) and on phase 0 is measured (trange,
+     TF_IN; gone at FENCE). A player turn turns each T after L
   9b phase 2: the player's seeker, plock (above)
   10 player fire: mount 0 on input bit 8, then mount 1 on bit 9, then a
      flare on bit 11
@@ -143,7 +147,8 @@ The tick, in order (tick() is the authority, and its comments number these):
   13 phase 2 with (cyc & 15) < 11: re-orthonormalisation stage cyc & 15 -
      of W when cyc & 16, else of the enemy's X, Y, Z (RR_SIMVER 8: each set
      every 96 ticks, sharing rtmp: a run of eleven stages never mixes them)
-  14 enemy hull 0 -> won, else player hull 0 -> lost; alarm; events;
+  14 enemy hull 0 -> won (and its debris FIELD born, two loot DRAWs:
+     field_born, RR_SIMVER 10), else player hull 0 -> lost; alarm; events;
      tick += 1; ph, cyc advance
 Steps 5, 6, 7, 9 (the enemy's part), 9b, 11a, the hit tests of 11 against
 the enemy, the enemy's half of 12 and the enemy's reortho run only while
@@ -281,7 +286,11 @@ RR_SIMVER = 9           # 2: four bolts, backdrops not turned, one bolt loop
                         #    the enemy's (Phase 2, REGULUS-SPEC 17.7)
                         # 9: the player's speed stops at 0 on the way
                         #    through; a new press goes on (thold, 12.9)
+                        # 10: the AREA THINGS: a kill leaves a debris FIELD
+                        #    (turned, moved, measured, aged; two loot draws
+                        #    at the kill), cleared by a jump (12.10)
 MAX_BOLTS = 4
+TH_N = 2                # the area things' table (RR_SIMVER 10)
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -498,6 +507,19 @@ BOLT = [('pos', 'p24', 3), ('vel', 's16', 3), ('life', 'u8'),
                                 # missile decoyed, bits 4-5 its flare's slot
         ('dmg', 'u8'),
         ('aux', 'u16')]         # a missile: its steer's scale q (msl_aim)
+THING = [('tkind', 'u8'),       # TK_*: 0 none, 1 a debris FIELD (later
+                                # 2 a cargo POD, 3 a WRECK)
+         ('tflags', 'u8'),      # TF_*: SALV, CARGO (rolled at the kill),
+                                # IN (the player inside it, phase 0)
+         ('tsrc', 'u8'),        # what made it: the dead ship's RRMDL_*
+         ('tage', 'u8'),        # ticks since it was born, to 255
+         ('tseed', 'u16'),      # its pieces' cosmetic seed (no draw)
+         ('T', 'p24', 3),       # its position, hu, the player's frame
+         ('trad', 'u8'),        # its radius, 16 hu
+         ('tloot', 'u8'),       # its CONTENTS HANDLE: a loot record in the
+                                # RUN block, 0FFh none (Phase 3 assigns)
+         ('trange', 'u16'),     # rlen(T) at the last phase 0
+         ('tmodel', 'u8')]      # a prop's model (a pod, a wreck), 0FFh none
 STATE = [('tick', 'u16'), ('seed', 'u16'), ('result', 'u8'),
          ('flags', 'u8'),       # bit0: AI frozen (DBG pins a pose); SF_ENEMY
                                 # an enemy present; SF_SYS a system flight
@@ -542,7 +564,11 @@ STATE = [('tick', 'u16'), ('seed', 'u16'), ('result', 'u8'),
          ('lrange', 'u16'),     # ...rlen(L), this tick
          ('bolt', BOLT, MAX_BOLTS),
          ('pstat', STAT, 1), ('estat', STAT, 1),
-         ('prof', PROFILE, 1)]
+         ('prof', PROFILE, 1),
+         # RR_SIMVER 10: the AREA THINGS (REGULUS-SPEC 12.10), PACKED - the
+         # live ones are things 0 .. n-1, so thing 0's tkind says whether
+         # there are any
+         ('thing', THING, TH_N)]
 
 SIZES = {'u8': 1, 's8': 1, 'u16': 2, 's16': 2, 'p24': 3}
 FMT = {'u8': 'B', 's8': 'b', 'u16': 'H', 's16': 'h'}
@@ -738,6 +764,7 @@ EV2_ELOCK = 0x0200        # the enemy's seeker locked on the player this tick
 EV2_NEAR = 0x0400         # an enemy missile chasing you is within MSL_NEAR
 EV2_NOLOCK = 0x0800       # the alt key on a missile with no lock: nothing
 EV2_DRY = 0x1000          # a key on a mount or flares with nothing left
+EV2_FIELD = 0x2000        # a debris field was born (a kill: RR_SIMVER 10)
 
 AI_APPROACH, AI_ATTACK, AI_BREAK, AI_CIRCLE, AI_EVADE, AI_FLEE = range(6)
 AI_NAMES = ['APPROACH', 'ATTACK', 'BREAK', 'CIRCLE', 'EVADE', 'FLEE']
@@ -759,6 +786,20 @@ MDL_STATION = 3         # RRMDL_STATION
 ARRIVE_HU = 6000        # rrnav ARRIVE_HU: a local object 3 km ahead on arrival
 LOCAL_DRAW_HU = 24000   # rrnav LOCAL_DRAW_HU: with an enemy, drawn inside 12 km
 
+# THE AREA THINGS (RR_SIMVER 10, REGULUS-SPEC 12.10): kinds, flags, and the
+# debris field's first numbers - by the dead ship's model (RRMDL_* 0 fighter,
+# 1 gunship, 2 raider): its radius (16 hu) and its loot chances (/256 a draw)
+TK_NONE, TK_FIELD, TK_POD, TK_WRECK = 0, 1, 2, 3
+TF_SALV, TF_CARGO, TF_IN = 0x01, 0x02, 0x04
+FIELD_RAD = [8, 12, 10]         # 128, 192, 160 hu (64 to 96 m)
+SALV_CH = [160, 224, 192]       # a draw under it: the field has salvage
+CARGO_CH = [32, 64, 128]        # ...and under this, a cargo pod (raiders
+                                # carry)
+NM_JUMP = 2                     # rrnav NM_JUMP: the NAV block's mode byte
+                                # (offset 0) - a jump leaves every thing
+EXPL_T = 48                     # ticks an explosion plays (1.32 s; SHL's
+                                # RESULT screen comes 55 ticks on, 15.1)
+EX_HULL = 6                     # ...of which the hull is drawn white
 RES_NONE, RES_WON, RES_LOST, RES_E_ESCAPED, RES_P_ESCAPED = range(5)
 RES_NAMES = ['fighting', 'player won', 'player destroyed', 'enemy escaped',
              'player escaped (contact lost)']
@@ -1105,6 +1146,12 @@ def player_turn(st, a, d, k):
     C(mem=1, alu=2)
     if st.lkind:
         rot_pos(st.L, i, j, k)
+    C(mem=1, alu=2)
+    for th in st.thing:                 # the area things (RR_SIMVER 10):
+        if not th.tkind:                # packed, so the first empty one
+            break                       # ends the table
+        rot_pos(th.T, i, j, k)
+        C(mem=1, alu=4)
     rot_vec16(st.WX, i, j, k)
     rot_vec16(st.WY, i, j, k)
     rot_vec16(st.WZ, i, j, k)
@@ -1732,7 +1779,9 @@ def tick(st, inp):
     C(mem=2, alu=3)
     if st.result:
         # 0 a finished fight is frozen; a SYSTEM flight's encounter that
-        # ended any way but the player's death DISSOLVES (RR_SIMVER 8)
+        # ended any way but the player's death DISSOLVES (RR_SIMVER 8).
+        # The things still age (RR_SIMVER 10: an explosion plays on)
+        things_tick(st, -1)
         if st.flags & SF_SYS and st.result != RES_LOST:
             despawn(st)
             st.result = RES_NONE
@@ -1821,6 +1870,7 @@ def tick(st, inp):
     C(mem=1, alu=2)
     if st.lkind:
         ev |= local_envelope(st)
+    things_tick(st, ph)                 # 9c the area things (RR_SIMVER 10)
 
     # 9b phase 2: the player's seeker, the lock for the alt missile
     C(alu=2, mem=1)
@@ -1900,6 +1950,95 @@ def local_envelope(st):
             st.bump_cool = BUMP_COOL
         C(mem=14, alu=16)
     return ev
+
+
+def thing_drop(st, n):
+    """Thing n is gone: the ones after it move down a place (the table is
+    PACKED) and the last is cleared."""
+    for i in range(n, TH_N - 1):
+        unpack_into(st.thing[i], THING, _thing_bytes(st.thing[i + 1]))
+    st.thing[TH_N - 1] = Rec(THING)
+    C(mem=2 * _size(THING) // 2 + 4, alu=6)
+
+
+def _thing_bytes(th):
+    buf = bytearray()
+    _pack_into(buf, th, THING)
+    return bytes(buf)
+
+
+def things_tick(st, ph):
+    """Step 9c (RR_SIMVER 10, REGULUS-SPEC 12.10): the AREA THINGS. Thing 0
+    empty: nothing (the table is packed). A tick in a JUMP (the NAV block's
+    mode, byte 0, NM_JUMP: NAV ticks first and set it at the departure)
+    clears them all - a thing does not cross a jump. Else each live thing
+    ages (tage + 1, to 255); and unless ph is -1 (step 0: a finished fight,
+    frozen or dissolving - it ages and nothing moves) it moves with the
+    player's speed (T.z -= pspeed: it is still in the world, as L), and on
+    phase 0 it is measured: trange = rlen(T ints); at or past FENCE it is
+    GONE (dropped); TF_IN = trange < trad << 4 (the player inside it).
+    Nothing collides with a field."""
+    C(mem=1, alu=2)
+    if not st.thing[0].tkind:
+        return
+    C(mem=1, alu=2)
+    if st.nav[0] == NM_JUMP:
+        for n in range(TH_N):
+            st.thing[n] = Rec(THING)
+        C(mem=TH_N, alu=2)
+        return
+    n = 0
+    while n < TH_N and st.thing[n].tkind:
+        th = st.thing[n]
+        th.tage = min(255, th.tage + 1)
+        C(mem=3, alu=6)
+        if ph >= 0:
+            th.T[2] = s24(th.T[2] - st.pspeed, 'T')
+            C(mem=4, alu=4)
+            if ph == 0:
+                r = rlen(th.T[0] >> 8, th.T[1] >> 8, th.T[2] >> 8)
+                C(mem=5, alu=8)
+                if r >= FENCE:
+                    thing_drop(st, n)
+                    continue
+                th.trange = r
+                th.tflags = (th.tflags & ~TF_IN & 0xFF) | (TF_IN if r < th.trad << 4 else 0)
+                C(mem=3, alu=8)
+        n += 1
+
+
+def field_born(st):
+    """Step 14, the kill (RR_SIMVER 10): the dead enemy leaves a debris
+    FIELD where it died - into the first empty thing, else over the OLDEST
+    (the greatest tage, the first of equals): T = P (all 24 bits), tsrc its
+    model, trad by it, tage 0, trange = range, tloot 0FFh, tmodel 0FFh -
+    and its LOOT is rolled, ONE DRAW A DECISION: draw < SALV_CH[model] sets
+    TF_SALV, then draw < CARGO_CH[model] sets TF_CARGO. tseed is the seed
+    after those draws (no draw of its own). -> EV2_FIELD."""
+    n = 0
+    while n < TH_N and st.thing[n].tkind:
+        n += 1
+    if n == TH_N:
+        n = 0
+        for i in range(1, TH_N):
+            if st.thing[i].tage > st.thing[n].tage:
+                n = i
+    th = st.thing[n]
+    md = st.estat.model
+    md = md if md < len(FIELD_RAD) else 0
+    th.tkind = TK_FIELD
+    th.tflags = (TF_SALV if draw(st) < SALV_CH[md] else 0) | \
+        (TF_CARGO if draw(st) < CARGO_CH[md] else 0)
+    th.tsrc = st.estat.model
+    th.tage = 0
+    th.tseed = st.seed
+    th.T = list(st.P)
+    th.trad = FIELD_RAD[md]
+    th.tloot = 0xFF
+    th.trange = st.range
+    th.tmodel = 0xFF
+    C(mem=24, alu=24)
+    return EV2_FIELD
 
 
 def player_fire(st, inp, ev, ev2, enemy, r, pxi, pyi, pzi):
@@ -2099,6 +2238,7 @@ def tick_end(st, t, ph, ev, ev2, enemy):
         if enemy and st.ehull == 0:
             st.result = RES_WON
             ev |= EV_E_DEAD
+            ev2 |= field_born(st)       # RR_SIMVER 10: the debris field
         elif st.phull == 0:
             st.result = RES_LOST
             ev |= EV_P_DEAD
@@ -3183,12 +3323,19 @@ def frame_objects(st, area, fs):
     W = [st.WX, st.WY, st.WZ]
     en = st.flags & SF_ENEMY
     objs = []
-    if en and st.result not in (RES_WON, RES_E_ESCAPED):
+    hull = fx_hull(st)
+    if hull or en and st.result not in (RES_WON, RES_E_ESCAPED):
+        # the enemy - or, RR_SIMVER 10, the hull of the one just killed
+        # for its explosion's first EX_HULL ticks: at the field's place,
+        # its last attitude, its model, drawn in the flash ink
         X, Y, Z = st.X, st.Y, st.Z
-        r = st.range
-        objs.append({"model": st.estat.model,
+        if hull:
+            r, P, md = hull.trange, hull.T, hull.tsrc
+        else:
+            r, P, md = st.range, st.P, st.estat.model
+        objs.append({"model": md,
                      "level": 0 if r < FL_LOD0 else 1 if r < FL_LOD1 else 2,
-                     "centre": [st.P[0] >> 8, w16(-(st.P[1] >> 8)), st.P[2] >> 8],
+                     "centre": [P[0] >> 8, w16(-(P[1] >> 8)), P[2] >> 8],
                      "basis": [[X[0], w16(-X[1]), X[2]], [w16(-Y[0]), Y[1], w16(-Y[2])],
                                [Z[0], w16(-Z[1]), Z[2]]],
                      "range": r})
@@ -3447,10 +3594,168 @@ def frame_ebeam(st, e, g):
     return e[0] + _tdiv(dx * n, d), e[1] + _tdiv(dy * n, d)
 
 
+# THE EXPLOSION AND THE FIELD (RR_SIMVER 10, REGULUS-SPEC 12.10). COSMETIC:
+# every piece a function of the block (a thing's T, tage, tseed, trad,
+# trange; the tick) - no draw, nothing kept between FRAMEs but the player's
+# death tick. A direction is s.6 (64 = 1); an offset is the LOW WORD of d x r,
+# SAR 6, added to the centre with a 16-bit wrap (FLT's imul and add).
+FX_DIR = [(22, 59, 0), (-27, 51, 25), (4, 43, -46), (32, 35, 41),
+          (-56, 28, -10), (50, 20, -32), (-16, 12, 60), (-29, 4, -56),
+          (59, -4, 22), (-57, -12, 24), (25, -20, -54), (17, -28, 54),
+          (-45, -35, -26), (45, -43, -10), (-21, -51, 30), (-3, -59, -22)]
+FX_NFRAG = 6                    # an explosion's fragments (lines)
+FX_V0 = 4                       # hu a tick: a fragment's speed, + 0..3
+FX_CORE = 16                    # ticks the fireball (a flare mark) burns
+INK_FX = [8 * 8 + 7, 4 * 8 + 0, 3 * 8 + 3]  # by age >> 4: sun 7, glow 0, red 3
+FD_FAR = 3000                   # hu: at or past it (1.5 km) a field is one glint
+FD_DRAW = 24000                 # ...and at or past this, nothing
+FD_SHARDS, FD_GLINTS = 3, 1     # a field's pieces: lines, then marks
+FD_SHARD = [(3, 0), (3, 1), (2, 2), (1, 3), (0, 3), (-1, 3), (-2, 2), (-3, 1)]
+INK_SHARD = [0 * 8 + 4, 2 * 8 + 0]          # hull 4, steel 0, by piece & 1
+INK_GLINT = 2 * 8 + 7                       # steel 7
+PD_Z = 200                      # hu: the player's own death bursts here
+
+
+def fx_hull(st):
+    """The thing whose explosion still shows the hull (tage < EX_HULL), or
+    None - and None while an enemy is alive (it owns object 0)."""
+    if st.flags & SF_ENEMY and st.result not in (RES_WON, RES_E_ESCAPED):
+        return None
+    for th in st.thing:
+        if not th.tkind:
+            break
+        if th.tkind == TK_FIELD and th.tage < EX_HULL:
+            return th
+    return None
+
+
+FX_ZMIN = 64                    # hu: a centre nearer than this draws no piece
+
+
+def fx_scale(c, g):
+    """A burst's or a field's SCALE: its centre c projected (frame_proj)
+    and at least FX_ZMIN ahead, else None; then kx = (fx << 6) // z and ky
+    = (fy << 6) // z - every piece is put on the view at the CENTRE'S depth
+    (a billboard: one divide a burst, none a piece)."""
+    if c[2] < FX_ZMIN:
+        return None
+    p = frame_proj(c[0], c[1], c[2], g)
+    if p is None:
+        return None
+    return p[0], p[1], (g[2] << 6) // c[2], (g[3] << 6) // c[2]
+
+
+def fx_pt(sc, d, r, g):
+    """A piece r hu from the centre along direction d (s.6; its z unused:
+    the screen shortens it): x = cx + mulhi(w16(d.x kx), w16(r << 4)), y =
+    cy - mulhi(w16(d.y ky), w16(r << 4)) (mulhi: the 32-bit product SAR 16,
+    an IMUL's DX) - or None off the view."""
+    cx, cy, kx, ky = sc
+    r4 = w16(r << 4)
+    x = cx + ((w16(d[0] * kx) * r4) >> 16)
+    y = cy - ((w16(d[1] * ky) * r4) >> 16)
+    if 0 <= x < g[0] and 0 <= y < g[1]:
+        return x, y
+    return None
+
+
+def fx_burst(c, a, seed, g, add, marks):
+    """An explosion at c (ints, the sim's frame), a ticks old (< EXPL_T),
+    drawn only when fx_scale(c) is not None: FX_NFRAG fragment LINES,
+    fragment i along FX_DIR[((seed >> 4) + 5i) & 15] at v = FX_V0 + ((seed
+    >> 2i) & 3) hu a tick - its head v x a out, its tail v x max(0, (5a -
+    EXPL_T) >> 2) (a starburst that detaches at a ~10 and shortens to
+    nothing), both on the view (fx_pt) or the fragment is not drawn - in
+    INK_FX[a >> 4]; then, while a < FX_CORE, the FIREBALL: a flare-kind
+    mark at the centre in INK_FX[0]."""
+    sc = fx_scale(c, g)
+    if sc is None:
+        return
+    ink = INK_FX[a >> 4]
+    k = 5 * a - EXPL_T
+    for i in range(FX_NFRAG):
+        d = FX_DIR[((seed >> 4) + 5 * i) & 15]
+        v = FX_V0 + ((seed >> (2 * i)) & 3)
+        h = fx_pt(sc, d, v * a, g)
+        if h is None:
+            continue
+        t = fx_pt(sc, d, v * (k >> 2) if k > 0 else 0, g)
+        if t is None:
+            continue
+        add([h[0], h[1], t[0], t[1]], ink)
+    if a < FX_CORE:
+        marks.append([sc[0], sc[1], sc[0], sc[1], RRMK_FLARE, INK_FX[0]])
+
+
+def fd_field(st, th, c, g, add, marks):
+    """A debris field after its explosion, at c, drawn only when
+    fx_scale(c) is not None: nothing at or past FD_DRAW (its trange); one
+    GLINT (a flare-kind mark, INK_GLINT) at its centre at or past FD_FAR;
+    else FD_SHARDS + FD_GLINTS pieces, piece i along FX_DIR[((tseed >> 8)
+    + 3i) & 15] at rr = ((trad << 4) x q) >> 2 + tri((tick >> 2) + 11i), q
+    = 1 + ((tseed >> (i + 1)) & 3) - a quarter to the whole radius,
+    breathing 0..16 hu (tri(x) = |(x & 31) - 16|) - on the view (fx_pt) or
+    not drawn: a SHARD (pieces 0..3) is a line from it to it +
+    FD_SHARD[((tick >> 3) + 3i) & 7] clamped to the view (it tumbles), in
+    INK_SHARD[i & 1]; a GLINT (4, 5) a flare-kind mark, which R3D twinkles."""
+    if th.trange >= FD_DRAW:
+        return
+    sc = fx_scale(c, g)
+    if sc is None:
+        return
+    if th.trange >= FD_FAR:
+        marks.append([sc[0], sc[1], sc[0], sc[1], RRMK_FLARE, INK_GLINT])
+        return
+    vw, vh = g[0], g[1]
+    rad = th.trad << 4
+    t = st.tick
+    for i in range(FD_SHARDS + FD_GLINTS):
+        d = FX_DIR[((th.tseed >> 8) + 3 * i) & 15]
+        q = 1 + ((th.tseed >> (i + 1)) & 3)
+        x = ((t >> 2) + 11 * i) & 31
+        rr = w16(((rad * q) >> 2) + abs(x - 16))
+        p = fx_pt(sc, d, rr, g)
+        if p is None:
+            continue
+        if i < FD_SHARDS:
+            dx, dy = FD_SHARD[((t >> 3) + 3 * i) & 7]
+            add([p[0], p[1], max(0, min(vw - 1, p[0] + dx)),
+                 max(0, min(vh - 1, p[1] + dy))], INK_SHARD[i & 1])
+        else:
+            marks.append([p[0], p[1], p[0], p[1], RRMK_FLARE, INK_GLINT])
+
+
+def frame_things(st, fs, fev, g, add, marks):
+    """The area things after the beams (RR_SIMVER 10): each live FIELD's
+    explosion (tage < EXPL_T) or the field; then the PLAYER'S OWN DEATH: a
+    burst at (0, 0, PD_Z) - fragments flying past the glass - while the
+    result is RES_LOST and (tick - pdt) & 0FFFFh < EXPL_T, pdt the tick a
+    FRAME first saw EV_P_DEAD (the seed the burst's: the block's seed).
+    -> True while the death burst plays (the cockpit flashes)."""
+    for th in st.thing:
+        if not th.tkind:
+            break
+        if th.tkind != TK_FIELD:
+            continue
+        c = [th.T[0] >> 8, th.T[1] >> 8, th.T[2] >> 8]
+        if th.tage < EXPL_T:
+            fx_burst(c, th.tage, th.tseed, g, add, marks)
+        else:
+            fd_field(st, th, c, g, add, marks)
+    if fev & EV_P_DEAD:
+        fs.pdt = st.tick
+    a = (st.tick - fs.pdt) & 0xFFFF
+    if st.result == RES_LOST and a < EXPL_T:
+        fx_burst([0, 0, PD_Z], a, st.seed, g, add, marks)
+        return True
+    return False
+
+
 class FrameState:
     """FLT's cosmetic memory between FRAMEs (its scratch)."""
 
     def __init__(self):
+        self.pdt = 0                    # the tick the player's death was seen
         self.eflash = self.pflash = 0
         self.arb = ARB_NONE             # frame_objects' arbiter (RR_SIMVER 8)
         self.aip, self.psh, self.esh = AI_APPROACH, 1, 1
@@ -3506,9 +3811,12 @@ def frame_publish(st, fev, fev2, fs, g, mklines=False):
                 else:
                     t = list(frame_ebeam(st, e, g))
                 add(list(e) + t, INK_EB)
-    # the flashes
+    # RR_SIMVER 10: the explosions, the fields and the player's death burst
+    pdie = frame_things(st, fs, fev, g, add, marks) if vw else False
+    # the flashes (the hull of a ship just killed: white; the player's
+    # cockpit while its own death plays)
     fs.eflash = FL_FLASHN if fev & (EV_E_SHIELD | EV_E_HULL) else max(0, fs.eflash - 1)
-    fs.pflash = FL_FLASHN if fev & (EV_P_SHIELD | EV_P_HULL) else max(0, fs.pflash - 1)
+    fs.pflash = FL_FLASHN if fev & (EV_P_SHIELD | EV_P_HULL) or pdie else max(0, fs.pflash - 1)
     # the comm
     fired = {'DEATH': fev & EV_P_DEAD, 'KILL': fev & EV_E_DEAD,
              'E_JUMP': fev & EV_E_JUMP, 'MSL_IN': fev2 & EV2_E_MSL,
@@ -3535,7 +3843,13 @@ def frame_publish(st, fev, fev2, fs, g, mklines=False):
               eammo=[st.eammo[n] if es.w[n].ammo else 0xFF for n in range(2)],
               fev=fev, fev2=fev2, comm=fs.comm, commn=fs.commn,
               pflash=fs.pflash, warn=warn, plock=st.plock, lockt=LOCK_T)
-    return dict(lines=lines, marks=marks[:4], flash=[fs.eflash, 0], sx=sx)
+    # RRSA (RR_SIMVER 10): the area things, raw, for the cockpit
+    sa = dict(n=sum(1 for th in st.thing if th.tkind),
+              things=[dict(kind=th.tkind, flags=th.tflags, range=th.trange,
+                           pos=[th.T[0] >> 8, th.T[1] >> 8, th.T[2] >> 8],
+                           age=th.tage, loot=th.tloot) for th in st.thing])
+    fl0 = FL_FLASHN if fx_hull(st) else fs.eflash
+    return dict(lines=lines, marks=marks[:4], flash=[fl0, 0], sx=sx, sa=sa)
 
 
 def emit(outdir):
@@ -3567,16 +3881,35 @@ def emit(outdir):
     offsets('FSW_', WEAPON)
     offsets('FSP_', PROFILE)
     offsets('FSB_', BOLT)
+    offsets('FST_', THING)
     for k, v in sorted(globals().items()):
-        if (k.startswith(('IN_', 'EV_', 'EV2_', 'AI_', 'WK_', 'RES_', 'FK_', 'SF_'))
+        if (k.startswith(('IN_', 'EV_', 'EV2_', 'AI_', 'WK_', 'RES_', 'FK_', 'SF_',
+                          'TK_', 'TF_'))
                 and isinstance(v, int)):
             L.append('F%s equ 0x%04X' % (k, v))
     for k in ('BOLT_FUSE', 'BOLT_SPARE', 'BUMP_DMG', 'BUMP_COOL', 'ALARM_SHIFT', 'FENCE',
               'R_BREAK', 'BREAK_TICKS', 'CHECK_EVERY', 'LOCK_T', 'MSL_TURN', 'MSL_QTERM',
               'MSL_FUSE', 'MSL_NEAR', 'FLARE_LIFE', 'FLARE_COOL', 'FLARE_FUSE',
               'FLARE_R', 'DECOY_CH', 'RO_STAGES', 'ARRIVE_HU', 'LOCAL_DRAW_HU',
-              'R_FIGHT', 'K_STATION', 'MDL_STATION'):
+              'R_FIGHT', 'K_STATION', 'MDL_STATION', 'TH_N', 'NM_JUMP', 'EXPL_T',
+              'EX_HULL', 'FX_NFRAG', 'FX_V0', 'FX_CORE', 'FD_FAR', 'FD_DRAW',
+              'FD_SHARDS', 'FD_GLINTS', 'INK_GLINT', 'PD_Z', 'FX_ZMIN'):
         L.append('F%s equ %d' % (k, globals()[k]))
+    # RR_SIMVER 10: the field's tables (by the dead ship's model) and the
+    # explosion's (FLT copies fx_dir and fd_shard into its scratch: FRAME
+    # reads STATE, not the module)
+    assert len(FIELD_RAD) == len(SALV_CH) == len(CARGO_CH) == len(SHIP_NAMES)
+    assert TH_N == 2 and len(FX_DIR) == 16 and len(FD_SHARD) == 8
+    L.append('fs_frad: db %s' % ', '.join(str(v) for v in FIELD_RAD))
+    L.append('fs_salv: db %s' % ', '.join(str(v) for v in SALV_CH))
+    L.append('fs_cargo: db %s' % ', '.join(str(v) for v in CARGO_CH))
+    L.append('fx_dir: db %s' % ', '.join(str(c) for d in FX_DIR for c in d))
+    L.append('fd_shard: db %s' % ', '.join(str(c) for d in FD_SHARD for c in d))
+    L.append('FINK_FX0 equ %d' % INK_FX[0])
+    L.append('FINK_FX1 equ %d' % INK_FX[1])
+    L.append('FINK_FX2 equ %d' % INK_FX[2])
+    L.append('FINK_SH0 equ %d' % INK_SHARD[0])
+    L.append('FINK_SH1 equ %d' % INK_SHARD[1])
 
     def blob(label, spec, fill):
         rec = Rec(spec)

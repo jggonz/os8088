@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 13          ; the spine refuses a module built with another
+RR_ABI          equ 14          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -50,7 +50,10 @@ RR_ABI          equ 13          ; the spine refuses a module built with another
                                 ; R3D draws for Phase 2 (Wave N3) - RRSF_NAVX
                                 ; read, the markers, streaks and sub-window,
                                 ; RRSOL_BIG with its growth RRSOL_GROW,
-                                ; RRSB_PHASE drawn, RRD_MAXLRECT 255)
+                                ; RRSB_PHASE drawn, RRD_MAXLRECT 255); 14:
+                                ; RR_SIMVER 10 - the AREA THINGS in STATE's
+                                ; block (FSIM_SIZE 360), the RRSA record in
+                                ; SCENE after RRSX (REGULUS-SPEC 12.10)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -424,8 +427,35 @@ RRCM_E_SHDOWN   equ 7           ; its shields went down
 RRCM_P_HURT     equ 8           ; you took a hull hit or a missile
 RRCM_E_HURT     equ 9           ; it did
 RRCM_DECOY      equ 10          ; a flare took a missile
+; THE AREA THINGS (REGULUS-SPEC 12.10, RR_ABI 14), after RRSX: FLT's FRAME
+; writes them, raw, every frame - the debris fields a kill leaves (later the
+; cargo pods and wrecks), for a radar, a SALVAGE prompt and a cargo readout.
+; The records are rrsim's thing table in its order (PACKED: RRSA_N live ones
+; first; a record of kind 0 is empty). Nothing reads them yet.
+RRSA            equ RRSX + RRSX_SIZE    ; the record's offset in SCENE (592)
+RRSA_FLAGS      equ 0           ; db RRSIF_LIVE: a producer wrote it
+RRSA_N          equ 1           ; db the live things, 0..RRSA_MAX
+RRSA_THING      equ 2           ; RRSA_MAX x RRSAT_SIZE:
+RRSAT_KIND      equ 0           ;   db rrsim TK_*: 0 none, 1 a debris FIELD
+RRSAT_FLAGS     equ 1           ;   db rrsim TF_*: 1 SALV, 2 CARGO (rolled at
+                                ;      the kill), 4 IN (the player inside it)
+RRSAT_RANGE     equ 2           ;   dw its range, half-metres (phase 0's)
+RRSAT_POS       equ 4           ;   3 x dw its place from the player, the
+                                ;      sim's frame (x right, y UP, z ahead), hu
+RRSAT_AGE       equ 10          ;   db ticks since it was born, to 255 (an
+                                ;      explosion plays while < 48)
+RRSAT_LOOT      equ 11          ;   db its contents handle: 0FFh none yet
+RRSAT_SIZE      equ 12
+RRSA_MAX        equ 2
+RRSA_SIZE       equ RRSA_THING + RRSA_MAX * RRSAT_SIZE
+RRSAF_SALV      equ 1           ; (rrsim TF_SALV, TF_CARGO, TF_IN)
+RRSAF_CARGO     equ 2
+RRSAF_IN        equ 4
 %if RRSC_XEND > RRSI || RRSX + RRSX_SIZE > RR_SCENE_KB * 1024
  %error "rrabi: the INSTRUMENT block overlaps the packet or leaves SCENE"
+%endif
+%if RRSA + RRSA_SIZE > RRSNX
+ %error "rrabi: the RRSA record runs into the NAV extension"
 %endif
 
 ; --- the module header: offset 0 of every module (overall plan 4.4) ----------
