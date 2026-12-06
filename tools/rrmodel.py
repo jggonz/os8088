@@ -588,7 +588,105 @@ def prove(level, path):
                                      "exact one %.4f off edge-on (normal %s -> %s)"
                                      % (path, level["name"], label, it, ez, N, cn))
                 worst = max(worst, abs(ez))
+    check_order(level, path)
     return worst
+
+
+# ---------------------------------------------------------------- the order, seen
+
+ORDER_EPS = 1e-6       # lattice units: projections that only touch do not overlap
+
+
+def _hull2d(pts):
+    """2D convex hull (monotone chain), counter-clockwise, no collinear points."""
+    pts = sorted(set(pts))
+    if len(pts) <= 2:
+        return pts
+
+    def half(seq):
+        out = []
+        for p in seq:
+            while len(out) >= 2 and ((out[-1][0] - out[-2][0]) * (p[1] - out[-2][1])
+                                     - (out[-1][1] - out[-2][1]) * (p[0] - out[-2][0])) <= 0:
+                out.pop()
+            out.append(p)
+        return out
+    lo, hi = half(pts), half(reversed(pts))
+    return lo[:-1] + hi[:-1]
+
+
+def _overlap2d(A, B):
+    """True when two convex 2D point sets' hulls overlap with positive area
+    (separating-axis test over both hulls' edge normals)."""
+    ha, hb = _hull2d(A), _hull2d(B)
+    if len(ha) < 3 or len(hb) < 3:
+        return False                # a hull seen edge-on covers nothing
+    for h in (ha, hb):
+        for i in range(len(h)):
+            ex, ey = h[(i + 1) % len(h)][0] - h[i][0], h[(i + 1) % len(h)][1] - h[i][1]
+            ax, ay = -ey, ex
+            pa = [ax * p[0] + ay * p[1] for p in ha]
+            pb = [ax * p[0] + ay * p[1] for p in hb]
+            L = math.sqrt(ax * ax + ay * ay)
+            if min(max(pa), max(pb)) - max(min(pa), min(pb)) <= ORDER_EPS * L:
+                return False
+    return True
+
+
+def check_order(level, path):
+    """The hull-order table SEEN: over the proof's orientations, the row R3D
+    picks (the integer plane bits, exactly as at run time) must never draw a
+    hull before one that lies BEHIND it where their pictures overlap.
+    Independent of the BSP that built the table: for each pair of hulls a
+    plane that separates the two alone is searched afresh, and the one on
+    its far side (exact view direction) must be drawn first. A pair whose
+    plane is within SLIVER of edge-on is not judged (either order is right
+    there to within a sliver). Refuses a wrong table (ModelError)."""
+    hulls, V, P = level["hulls"], level["verts"], level["planes"]
+    nh = len(hulls)
+    if nh < 2:
+        return
+    hv = []
+    for h in hulls:
+        s = set()
+        for f in level["faces"][h["first"]:h["first"] + h["count"]]:
+            s.update(f["idx"])
+        hv.append(sorted(s))
+    cands = _candidates(level["faces"])
+    sep = {}
+    for a in range(nh):
+        for b in range(nh):
+            if a == b:
+                continue
+            for n in cands:
+                if _separates(n, hv[a], hv[b], V):      # b on n's + side
+                    sep[a, b] = n
+                    break
+            else:
+                raise ModelError("%s: level %s: hulls %d and %d have no separating plane"
+                                 % (path, level["name"], a, b))
+    for M, zt in _SAMPLES:
+        bits = 0
+        for k, p in enumerate(P):
+            if p[0] * zt[0] + p[1] * zt[1] + p[2] * zt[2] < 0:
+                bits |= 1 << k
+        row = level["order"][bits]
+        if sorted(row) != list(range(nh)):
+            raise ModelError("%s: level %s: order[%d] = %s is not a permutation"
+                             % (path, level["name"], bits, row))
+        d = (M[0][2], M[1][2], M[2][2])
+        sx, sy = (M[0][0], M[1][0], M[2][0]), (M[0][1], M[1][1], M[2][1])
+        proj = [[(dot(V[i], sx), dot(V[i], sy)) for i in hv[h]] for h in range(nh)]
+        for x in range(nh):
+            for y in range(x + 1, nh):
+                a, b = row[x], row[y]                   # a drawn before b
+                n = sep[a, b]
+                nd = dot(n, d) / math.sqrt(dot(n, n))
+                if nd >= SLIVER and _overlap2d(proj[a], proj[b]):
+                    raise ModelError("%s: level %s: order[%d] = %s draws hull %s before hull %s, "
+                                     "which is behind it (seen along %s)"
+                                     % (path, level["name"], bits, row, hulls[a]["name"],
+                                        hulls[b]["name"], tuple(round(c, 3) for c in d)))
 
 
 # ---------------------------------------------------------------- model
@@ -793,20 +891,31 @@ auto hull
         raise AssertionError("close pair not refused")
     except ModelError:
         pass
-    # the shipped models, if present
+    # the hull order is checked as SEEN: a table walked the wrong way round
+    # is refused (the BSP's own construction cannot catch that)
+    wrong = dict(near, order=[list(reversed(o)) for o in near["order"]])
+    try:
+        check_order(wrong, "<reversed>")
+        raise AssertionError("a reversed hull order not refused")
+    except ModelError as e:
+        assert "behind it" in str(e), e
+    check_order(near, "<tet>")
+    # the shipped models and the props (NAV-PLAN 9.5), if present
     here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "apps", "regulus", "models")
     n = 0
-    if os.path.isdir(here):
-        for fn in sorted(os.listdir(here)):
+    for d in (here, os.path.join(here, "props")):
+        if not os.path.isdir(d):
+            continue
+        for fn in sorted(os.listdir(d)):
             if fn.endswith(".rrm"):
-                mm = compile_file(os.path.join(here, fn))
+                mm = compile_file(os.path.join(d, fn))
                 b = model_bytes(mm)
                 assert b[:2] == b"RM"
                 for li, L in enumerate(mm["levels"]):        # the offsets land
                     o = b[4 + 2 * li] | b[5 + 2 * li] << 8   # on their records
                     assert b[o:o + len(level_bytes(L))] == level_bytes(L), (fn, li)
                 n += 1
-    print("rrmodel: selfcheck ok (%d shipped models proved, %.1fs)" % (n, time.time() - t0))
+    print("rrmodel: selfcheck ok (%d shipped models and props proved, %.1fs)" % (n, time.time() - t0))
 
 
 def main():

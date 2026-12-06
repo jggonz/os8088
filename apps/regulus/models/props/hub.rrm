@@ -1,0 +1,57 @@
+# hub.rrm - the trade hub: a civil station (docs/plans/REGULUS-PROPS.md).
+# prop: station STATION civil | trade hub: a faceted ball with a docking slot
+# Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
+# Reads as a faceted ball from every side: six red diamonds between eight
+# light triangles (a cuboctahedron, Elite's Coriolis), a black docking
+# slot in the nose diamond. One convex hull, so no draw order to get wrong;
+# the slot is a one-sided decal on the nose face, culled with it.
+model hub
+
+level near
+hull body
+vm ut 10 9 0
+vm dt 10 -9 0
+vm fs 10 0 10
+vm bs 10 0 -10
+v uf 0 9 10
+v ub 0 9 -10
+v df 0 -9 10
+v db 0 -9 -10
+auto hull
+paint red fs.r uf fs.l df
+paint red bs.r ub bs.l db
+paint red ut.r uf ut.l ub
+paint red dt.r df dt.l db
+paintm red ut.r fs.r dt.r bs.r
+
+hull slot
+v s1 4 2 10
+v s2 -4 2 10
+v s3 -4 -2 10
+v s4 4 -2 10
+f night s1 s2 s3 s4
+
+level mid
+hull body
+vm x 11 0 0
+v py 0 11 0
+v ny 0 -11 0
+v pz 0 0 11
+v nz 0 0 -11
+auto hull
+paintm red x.r py pz
+paintm red x.r ny nz
+paint steel x.r py nz
+paint steel x.l ny pz
+
+level far
+hull body
+vm a 8 0 6
+vm b 8 0 -6
+v c 0 8 6
+v d 0 -8 6
+v e 0 8 -6
+v f 0 -8 -6
+auto hull
+paintm red a.r c b.r e
+paint dark a.r c a.l d

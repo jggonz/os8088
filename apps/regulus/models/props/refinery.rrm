@@ -1,0 +1,80 @@
+# refinery.rrm - the refinery: an industrial station (docs/plans/REGULUS-PROPS.md).
+# prop: station STATION industrial | refinery platform: a deck, a round tank, a flare stack
+# Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
+# Reads as a working platform: a long flat green deck carrying a big
+# faceted tank on one end and a pointed flare stack, burning orange, on the
+# other. Lopsided on purpose: from every side it has a top and a bottom and
+# a left and a right, where the civil stations are symmetric.
+model refinery
+
+level near
+hull deck
+vm dfu 14 1 6
+vm dfd 14 -3 6
+vm dbu 14 1 -6
+vm dbd 14 -3 -6
+auto green
+paint dark dfd.r dfd.l dbd.r dbd.l
+paint hull dfu.r dfd.r dbu.r dbd.r
+paint hull dfu.l dfd.l dbu.l dbd.l
+
+hull tank
+v tt -6 14 0
+v tb -6 1 0
+v to -12 7 0
+v ti 0 7 0
+v tf -6 7 6
+v tk -6 7 -6
+auto hull
+paint glow tt to tf
+paint glow tt ti tk
+paint dark tb to tk
+paint dark tb ti tf
+
+hull stack
+v s1 5 1 3
+v s2 11 1 3
+v s3 8 1 -4
+v sa 8 12 0
+f glow s1 s2 sa
+f red s2 s3 sa
+f steel s3 s1 sa
+
+level mid
+hull deck
+vm dfu 14 1 6
+vm dfd 14 -3 6
+vm dbu 14 1 -6
+vm dbd 14 -3 -6
+auto green
+paint dark dfd.r dfd.l dbd.r dbd.l
+
+hull tank
+v tt -6 14 0
+v tb -6 1 0
+v to -12 7 0
+v ti 0 7 0
+v tf -6 7 6
+v tk -6 7 -6
+f glow tt to tf
+f hull tt tf ti
+f glow tt ti tk
+f hull tt tk to
+f dark tb tf to
+f dark tb ti tf
+
+level far
+hull deck
+vm dfu 14 -1 6
+vm dbu 14 -1 -6
+f green dfu.r dbu.r dbu.l dfu.l
+f dark dfu.r dfu.l dbu.l dbu.r
+
+hull tank
+v tt -6 13 0
+v to -12 -1 -4
+v ti 0 -1 -4
+v tf -6 -1 6
+auto glow
+paint hull tt ti tf
+paint dark to ti tf
