@@ -258,13 +258,34 @@ def mode6_and_back(ui, eq, VID_MCGA):
     check((u16(m, "vid_w"), u16(m, "vid_h")) == (640, 480),
           "...640 x 480 again", got=(u16(m, "vid_w"), u16(m, "vid_h")))
     check(u8(m, "vid_planes") == 1, "...[vid_planes] = 1")
+    marty = M.emulator() == "marty"
+    if marty:
+        lines = M.vga_lines(m)
+        check(lines == (480, 480), "...and the card is PROGRAMMED for 480 "
+              "lines: Misc Output's sync polarity and the CRTC's Vertical "
+              "Display End", got=lines)
+
     # the card re-times at the mode set and its rendered frame follows by a
     # frame or two: wait for the raster to be 640x480 again, then compare
-    try:
-        M.until(m, lambda mm: mm.fbuf()[:2] == (640, 480),
-                "the card's raster to be 640x480 again", poll=0.05, guest=5.0)
-    except M.MartyError:
-        pass
+    def raster(guest):
+        try:
+            M.until(m, lambda mm: mm.fbuf()[:2] == (640, 480),
+                    "the card's raster to be 640x480 again", poll=0.05,
+                    guest=guest)
+        except M.MartyError:
+            pass
+    raster(1.0)
+    if marty and m.fbuf()[:2] != (640, 480):
+        # MartyPC's aperture RATCHET, not the kernel (os88marty.vga_relatch:
+        # the VGA BIOS writes the Sequencer before Misc Output, and a vsync
+        # between them leaves the emulator's aperture clamped to mode 6's
+        # 400 lines with every register saying 480)
+        r = M.vga_relatch(m)
+        if r:
+            print("  NOTE MartyPC's VGA aperture ratchet: programmed for %d "
+                  "lines, raster stuck at %d - re-latched (an emulator "
+                  "defect; a real card follows the sync)" % r, flush=True)
+            raster(1.0)
     check(m.fbuf()[:2] == (640, 480), "the card's raster is 640x480 again",
           got=m.fbuf()[:2])
     v = vram(m)

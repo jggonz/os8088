@@ -86444,6 +86444,19 @@ BIOS and MCGA, booting the 720KB images - and, with an ISA Hercules
 beside it (`Video.gfxcard_2=hercules`), the two-display machine §39.35.1
 describes. The rows are §39.35.8's.
 
+**MartyPC's VGA can leave mode 11h's raster at 400 lines** after a mode 6 (or
+13h) -> 11h set, with every register saying 480: its display aperture is
+clamped to the Misc Output sync polarity at each vsync and widened again only
+on a clock change, mode 6 and 11h share the 25MHz clock, and its VGA BIOS
+writes the Sequencer before Misc Output - a vsync between the two (about a
+third of the phases, interrupts masked or not) leaves the clamp at 400. It is
+the emulator's and not the kernel's: a boot sector doing nothing but `int 10h`
+6 -> 11h reproduces it, and the stuck and the good set read register for
+register the same. A row that measures the raster after such a switch checks
+the PROGRAMMED lines (`os88marty.vga_lines`) and re-latches the emulator
+(`os88marty.vga_relatch`: Sequencer register 1 rewritten with its own value)
+rather than failing one run in six.
+
 **Out of scope**, recorded so the next reader does not re-open it: the MCGA
 as anything on `kern_small`, which keeps it in mode 6 (the owner's decision).
 A two-display arrangement is §39.35.1's, the desktop ink §39.35.2's, the
