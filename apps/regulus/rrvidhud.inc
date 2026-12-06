@@ -338,6 +338,7 @@ vid_hreset:
     loop .r
     xor ax, ax
     mov [vid_rr], al
+    mov [vid_cown], al              ; (every instrument: vid_cons looks again)
     mov [vid_fon], al
     mov [vid_clean], al             ; nothing is known to be up to date
     mov [vid_fps], ax
@@ -428,6 +429,9 @@ vid_hud:
     mov [vid_fpsd], ax
 ..@vid_cdv:
     call vid_derive                 ; (vid_dfill while a FIRST PASS is owed)
+    mov al, [vid_iv + RRSI_CONS]    ; the panel's console form took the
+    cmp al, [vid_cown]              ; blocks, or gave them back (N6)
+    jne vid_cons
 .pass:
     mov ax, [vid_iv + VIV_X + RRSX_PFLASH]  ; THE URGENT instruments - the HIT
     mov dx, [vid_iv + VIV_X + RRSX_PLOCK]   ; lamp, the missile warning, the
@@ -498,6 +502,35 @@ vid_hud:
 .drew:                              ; (a separate exit: a probe can tell them
     clc                             ; apart, and vid_ii says which it was)
     retf
+
+; vid_cons - RRSI_CONS moved (AL): while the panel's CONSOLE form owns the
+; lower console's blocks (REGULUS-SPEC 17.12) the round robin counts the
+; last RP_NBLOCK instruments - the blocks' - out, and starts again on every
+; page; NAV puts the blocks' pixels back as they were before it gives them
+; back, so the caches stay true
+vid_cons:
+    mov [vid_cown], al
+    mov si, [vid_ph]
+    mov al, [si + RPH_NINST]
+    cmp byte [vid_cown], 0
+    je .s
+    sub al, RP_NBLOCK
+.s:
+    mov [vid_ni], al
+    xor al, al
+    mov [vid_rr], al
+    mov [vid_clean], al
+    mov ax, [vid_ib]
+    mov [vid_isp], ax
+    mov bx, [vid_icb]
+    mov [vid_icp], bx
+%ifndef VIDB_CGA
+    mov byte [vid_krr], 0
+    mov [vid_kisp], ax
+    mov ax, [vid_kicb]
+    mov [vid_kicp], ax
+%endif
+    jmp vid_hud.pass
 
 ; THE HIT LAMP's hold (13.3), off the frame's path: FLT flashes the cockpit
 ; for FL_FLASHN (2) frames (RRSX_PFLASH), which a lamp cannot be seen in - so
@@ -583,10 +616,35 @@ vid_derive:
 .xm:
     mov [vid_msg], al
     mov [vid_tgt], ah
+    mov al, [vid_iv + RRSI_FLAGS]   ; no enemy present: the target's well
+    and al, RRSIF_NOTGT             ; dark (N6)
+    cmp al, [vid_ptg]
+    jne vid_ptgt
     ret
 vid_dcm:                            ; a COMM line (13.5): message 0FEh, vid_ctxt
     mov al, 0FEh
     jmp short vid_derive.x
+; vid_ptgt - RRSIF_NOTGT moved (AL): the target side's portrait is KRAG's, or
+; with no enemy the ART's BLANK PORTRAIT (RRA_BLANKP), both wells drawn again
+vid_ptgt:
+    mov [vid_ptg], al
+    cmp byte [vid_aok], 0
+    je .x
+    call vid_ptsel
+    jmp vid_pall
+.x:
+    ret
+; vid_ptsel - [vid_ptg]: side 1's asset into vid_ast
+vid_ptsel:
+    mov es, [rr_ctx + RRC_TABLES]
+    mov bx, RRA_DIR + VID_ADP * 4 + 2
+    cmp byte [vid_ptg], 0
+    je .s
+    mov bx, RRA_BLANKP + VID_ADP * 2
+.s:
+    mov ax, [es:bx]
+    mov [vid_ast + 2], ax
+    ret
 
 ; vid_dfill - vid_hud's CALL vid_derive while a FIRST PASS is owed (vid_hreset
 ; aims it here): the caches were reset - a mode set: a flight's start, a
@@ -663,17 +721,25 @@ vid_kbar:
 .ch:
     mov [bx + RPC_KA], ax
     mov [bx + RPC_KB], dx
-    or dx, dx                       ; L = min(max(v, 0), m) x len / m
-    jle .zero
-    or ax, ax
-    jle .zero
+    or dx, dx                       ; L = min(|v|, m) x len / m; a NEGATIVE
+    jle .zero                       ; value (the speed in REVERSE, N6) keeps
+    xor cx, cx                      ; its sign in bit 15 of the display key
+    or ax, ax                       ; and is drawn in the pattern after the
+    jg .p1                          ; bar's fill
+    jz .zero
+    neg ax
+    mov ch, 80h
+.p1:
     cmp ax, dx
     jbe .m
     mov ax, dx
 .m:
+    push cx
     mov cx, dx
     mul word [si + RPI_LEN]
     div cx
+    pop cx
+    or ax, cx
     jmp short .have
 .zero:
     xor ax, ax
@@ -686,17 +752,27 @@ vid_kbar:
     mov [vid_row0], cx
     mov di, [vid_ph]
     mov di, [di + RPH_PAT]
+    mov cl, [si + RPI_FILL]
+    or ah, ah
+    jns .s0
+    inc cx                          ; (reverse: the pattern after the fill)
+.s0:
+    mov ch, dh                      ; the sign flipped: [0, L) in the new
+    xor ch, ah                      ; pattern, then the track over [L, old)
+    js .flip
+    and ah, 7Fh
+    and dh, 7Fh
     cmp ax, dx
     ja .grow
     mov [vid_a], ax                 ; shrink: the track over [L, old)
     mov [vid_b], dx
-    mov al, [si + RPI_TRACK]
+    mov cl, [si + RPI_TRACK]
     jmp short .go
 .grow:
     mov [vid_a], dx                 ; grow: the fill over [old, L)
     mov [vid_b], ax
-    mov al, [si + RPI_FILL]
 .go:
+    mov al, cl
     xor ah, ah
     shl ax, 1
     shl ax, 1
@@ -705,6 +781,30 @@ vid_kbar:
     cmp byte [si + RPI_TYPE], IT_VBAR
     je .v
     call vid_hbar
+    stc
+    ret
+.flip:
+    and ah, 7Fh
+    and dh, 7Fh
+    push dx
+    push di
+    mov [vid_b], ax
+    mov word [vid_a], 0
+    push ax
+    or ax, ax
+    jz .f1
+    call .go
+.f1:
+    pop ax
+    pop di
+    pop dx
+    cmp dx, ax
+    jbe .fx
+    mov [vid_a], ax
+    mov [vid_b], dx
+    mov cl, [si + RPI_TRACK]
+    jmp short .go
+.fx:
     stc
     ret
 .v:
@@ -1240,6 +1340,11 @@ vid_text:
 vid_kscan:
     cmp byte [vid_tgt], 0
     jne .t
+    test byte [vid_iv + RRSI_FLAGS], RRSIF_NOTGT
+    jz .nt                          ; no enemy: NAV's selection, when it wrote
+    cmp word [vid_iv + RRSI_RANGE], 0   ; one (17.6, N6)
+    jne .t
+.nt:
     mov ax, 0FFFFh                  ; no target: no dot (and forget the key)
     mov [bx + RPC_KA], ax
     mov dx, ax
@@ -1973,8 +2078,11 @@ vid_pinit:
     mov es, [rr_ctx + RRC_TABLES]
     mov ax, [es:RRA_DIR + VID_ADP * 4]
     mov [vid_ast], ax
-    mov ax, [es:RRA_DIR + VID_ADP * 4 + 2]
-    mov [vid_ast + 2], ax
+    mov es, [rr_ctx + RRC_SCENE]    ; the target's: KRAG's, or with no enemy
+    mov al, [es:RRSI + RRSI_FLAGS]  ; present the blank one (N6)
+    and al, RRSIF_NOTGT
+    mov [vid_ptg], al
+    call vid_ptsel
     mov es, [rr_ctx + RRC_SDS]      ; the portraits, or with them OFF the
     mov al, [es:RR_OPT_OFF + RRO_NOFACE] ; blank wells
     mov [vid_pfs], al

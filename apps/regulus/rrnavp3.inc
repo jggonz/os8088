@@ -1,0 +1,903 @@
+; =============================================================================
+; os8088 - apps/regulus/rrnavp3.inc - NAV's SCREENS, part three (Wave N6):
+; the DOCK screen (17.10's placeholder) and the system MAP (M). DS = this
+; module throughout
+; =============================================================================
+
+; nv_poiname - BL = a POI: nv_nbuf = its name, NUL-ended (the record's 8
+; cells, trailing spaces off). Keeps BX
+nv_poiname:
+    push bx
+    mov es, [rr_ctx + RRC_STATE]
+    mov al, [es:SY + 3]         ; names: after the POIs, zones and tables
+    mov ah, 16
+    mul ah
+    mov si, ax
+    mov al, [es:SY + 4]
+    mov ah, 8
+    mul ah
+    add si, ax
+    mov al, [es:SY + 5]
+    mov ah, 16
+    mul ah
+    add si, ax
+    xor bh, bh
+    mov cl, 4
+    shl bx, cl
+    mov al, [es:SYP + bx + 14]  ; its name's index
+    mov ah, 8
+    mul ah
+    add si, ax
+    add si, SYP
+    mov di, nv_nbuf
+    mov cx, 8
+.l:
+    mov al, [es:si]
+    or al, al
+    jz .e
+    mov [di], al
+    inc si
+    inc di
+    loop .l
+.e:
+    cmp di, nv_nbuf
+    je .z
+    cmp byte [di - 1], ' '
+    jne .z
+    dec di
+    jmp short .e
+.z:
+    mov byte [di], 0
+    pop bx
+    ret
+
+; nv_scat - DS:SI (NUL-ended) appended at ES:DI, its NUL too; DI on the NUL
+nv_scat:
+    lodsb
+    stosb
+    or al, al
+    jnz nv_scat
+    dec di
+    ret
+
+; nv_fdock - mode DOCK's frame (17.10): the placeholder screen once - the
+; POI here's name, kind and faction and the interaction's own text, drawn
+; as the viewfinder draws an entry - then Enter or Esc leave, once a frame
+; has gone by with no key (a held Enter's repeat is no leave)
+nv_fdock:
+    cmp byte [nv_dst], 0
+    jne .x
+    mov byte [nv_dst], 1
+    mov byte [nv_pform], 0
+    mov es, [rr_ctx + RRC_STATE]
+    mov bl, [es:NV + NVB_HERE]
+    cmp bl, 0FFh
+    je .x
+    mov [nv_ppoi], bl
+    call nv_poiname
+    mov es, [rr_ctx + RRC_SCENE] ; THE ENTRY, made here: the title,
+    mov di, RRSP + RRSP_TEXT    ; KIND and FACTION, the interaction's text
+    cld
+    mov si, nv_nbuf
+    call nv_scat
+    inc di
+    mov bl, [nv_ppoi]
+    xor bh, bh
+    mov cl, 4
+    shl bx, cl
+    push es
+    mov es, [rr_ctx + RRC_STATE]
+    mov al, [es:SYP + bx + 5]   ; kind
+    mov ah, [es:SYP + bx + 10]  ; faction
+    mov dl, [es:SYP + bx + 12]  ; action
+    pop es
+    push dx
+    push ax
+    mov byte [es:di], RRT_F_KIND
+    inc di
+    mov si, nv_kname
+    call .nth
+    pop ax
+    mov al, ah
+    mov byte [es:di], RRT_F_FACTION
+    inc di
+    mov si, nv_fname
+    call .nth
+    mov byte [es:di], 0         ; (the fields' end)
+    inc di
+    pop ax
+    mov ah, 6                   ; the interaction's prompt -> its text
+    mul ah
+    mov bx, ax
+    mov al, [nv_ia + bx + 3]
+    mov si, nv_iatext
+    call .nth
+    xor ax, ax                  ; (no options)
+    stosb
+    mov byte [nv_pkind], 0
+    mov word [nv_ppic], 0
+    mov byte [nv_pnopt], 0
+    mov byte [nv_pchoice], 0
+    mov byte [nv_ppage], 0
+    call nv_vdraw
+    mov si, nv_s_hint3
+    call nv_msg
+.x:
+    ret
+.nth:                           ; AL = n: the n'th string of DS:SI at ES:DI
+    or al, al
+    jz .cp
+.n:
+    cmp byte [si], 0
+    je .n1
+    inc si
+    jmp short .n
+.n1:
+    inc si
+    dec al
+    jnz .n
+.cp:
+    call nv_scat
+    inc di
+    ret
+
+; nv_kdock - AX = a key on the dock screen
+nv_kdock:
+    cmp byte [nv_darm], 0
+    je .x
+    cmp al, 27
+    je .go
+    cmp al, 0Dh
+    jne .x
+.go:
+    mov al, RRMO_SYSTEM
+    RR_SVC RRSV_MODEREQ
+.x:
+    ret
+
+; =============================================================================
+; THE MAP (M; mode MAP, no tick): the system from above - its zones of
+; danger, its POIs, where you are - a list of the POIs, and for the one
+; chosen its range, the jump's time and the risk of an interception on the
+; way. Up, Down choose; J engages (the first tick back in SYSTEM gets a J);
+; M or Esc go back
+; =============================================================================
+
+; nv_gcon - mode 0Dh: the graphics controller for pixels in colour nv_pc
+; (set/reset, every plane; XOR with nv_pxor); nv_gcoff - back at rest
+nv_gcon:
+    cmp byte [nv_fmt], RRF_PLANAR16
+    jne .x
+    mov dx, 3CEh
+    mov al, 0
+    mov ah, [nv_pc]
+    out dx, ax
+    mov ax, 0F01h
+    out dx, ax
+    mov al, 3
+    mov ah, [nv_pxor]
+    out dx, ax
+.x:
+    ret
+nv_gcoff:
+    cmp byte [nv_fmt], RRF_PLANAR16
+    jne .x
+    mov dx, 3CEh
+    mov ax, 0001h
+    out dx, ax
+    mov ax, 0003h
+    out dx, ax
+    mov ax, 0FF08h
+    out dx, ax
+.x:
+    ret
+
+; nv_mcol - AL = a role: nv_pc its colour, the controller set (mode 0Dh)
+nv_mcol:
+    call nv_pcol
+    mov [nv_pc], al
+    jmp nv_gcon
+
+; nv_pset - AX = x, BX = y: the pixel in nv_pc on every page (nv_pxor: its
+; bits XORed). Off the screen: nothing
+nv_pset:
+    cmp ax, [G(RRG_SW)]
+    jae .x
+    cmp bx, [G(RRG_SH)]
+    jae .x
+    push ax
+    mov ax, bx
+    call nv_crow
+    pop cx                      ; CX = x
+    mov bx, cx
+    cmp byte [nv_fmt], RRF_2BPP
+    je .c
+    shr bx, 1
+    shr bx, 1
+    shr bx, 1
+    add di, bx
+    and cl, 7
+    mov ah, 80h
+    shr ah, cl
+    cmp byte [nv_fmt], RRF_1BPP
+    je .h
+    mov dx, 3CEh                ; mode 0Dh: the bit mask, a latch read
+    mov al, 8
+    out dx, ax
+    mov ax, [nv_pg0]
+    call .lp
+    mov ax, [nv_pg1]
+    or ax, ax
+    jz .x
+.lp:
+    mov es, ax
+    mov al, [es:di]
+    mov [es:di], al
+.x:
+    ret
+.h:
+    mov al, ah                  ; Hercules: AL the bit, AH its value
+    xor ah, ah
+    cmp byte [nv_pc], 0
+    je .h1
+    mov ah, al
+.h1:
+    mov dx, ax
+    mov ax, [nv_pg0]
+    call .hp
+    mov ax, [nv_pg1]
+    or ax, ax
+    jz .x
+.hp:
+    mov es, ax
+    mov al, [es:di]
+    cmp byte [nv_pxor], 0
+    jne .hx
+    not dl
+    and al, dl
+    not dl
+    or al, dh
+    mov [es:di], al
+    ret
+.hx:
+    xor al, dl
+    mov [es:di], al
+    ret
+.c:
+    shr bx, 1                   ; CGA: 4 pixels a byte
+    shr bx, 1
+    add di, bx
+    and cl, 3
+    neg cl
+    add cl, 3
+    shl cl, 1
+    mov dl, 3
+    shl dl, cl                  ; DL = its bits
+    mov dh, [nv_pc]
+    shl dh, cl                  ; DH = its value
+    mov ax, [nv_pg0]
+    mov es, ax
+    mov al, [es:di]
+    cmp byte [nv_pxor], 0
+    jne .cx
+    not dl
+    and al, dl
+    or al, dh
+    mov [es:di], al
+    ret
+.cx:
+    xor al, dh
+    mov [es:di], al
+    ret
+
+; nv_mxy - AX, BX = a place in su (x, y): AX, BX = the map's pixel
+nv_mxy:
+    push bx
+    mov si, [nv_ly]
+    imul word [si + LY_MKX]
+    mov cx, [si + LY_MAPW]
+    shr cx, 1
+    add dx, cx
+    pop ax
+    push dx
+    imul word [si + LY_MKY]
+    mov bx, [nv_mcy]
+    sub bx, dx
+    pop ax
+    ret
+
+; nv_mdots - SI -> pixel offsets (db dx, dy; 80h ends) round AX, BX
+nv_mdots:
+    mov [nv_qx], ax
+    mov [nv_qy], bx
+.l:
+    lodsb
+    cmp al, 80h
+    je .x
+    cbw
+    add ax, [nv_qx]
+    push ax
+    lodsb
+    cbw
+    add ax, [nv_qy]
+    mov bx, ax
+    pop ax
+    push si
+    call nv_pset
+    pop si
+    jmp short .l
+.x:
+    ret
+nv_g_sun:   db -2,0, -1,0, 0,0, 1,0, 2,0, 0,-2, 0,-1, 0,1, 0,2, -1,-1, 1,-1, -1,1, 1,1, 80h
+nv_g_pln:   db -1,-1, 0,-1, 1,-1, -1,0, 0,0, 1,0, -1,1, 0,1, 1,1, 80h
+nv_g_loc:   db -1,-1, 0,-1, 1,-1, -1,0, 1,0, -1,1, 0,1, 1,1, 80h
+nv_g_neb:   db -3,0, 3,0, 0,-3, 0,3, -2,-2, 2,-2, -2,2, 2,2, 80h
+nv_g_you:   db -4,0, -3,0, 3,0, 4,0, 0,-4, 0,-3, 0,3, 0,4, 80h
+nv_g_sel:   db -4,-4, -3,-4, 3,-4, 4,-4, -4,-3, 4,-3, -4,3, 4,3, -4,4, -3,4, 3,4, 4,4, 80h
+
+; nv_mcirc - a dotted circle: AX, BX = its centre (su), CX = its radius (su)
+nv_mcirc:
+    mov [nv_cx0], ax
+    mov [nv_cy0], bx
+    mov [nv_cr], cx
+    xor ax, ax
+.l:
+    push ax
+    push ds
+    pop es
+    push ax
+    call nv_cosf
+    imul word [nv_cr]
+    call nv_sar14
+    add ax, [nv_cx0]
+    mov [nv_qx2], ax
+    pop ax
+    sub ax, 256
+    and ax, 1023
+    call nv_cosf
+    imul word [nv_cr]
+    call nv_sar14
+    add ax, [nv_cy0]
+    mov bx, ax
+    mov ax, [nv_qx2]
+    call nv_mxy
+    call nv_pset
+    pop ax
+    add ax, 16
+    cmp ax, 1024
+    jb .l
+    ret
+
+; nv_mline - a DOTTED line, pixels AX, BX to CX, DX: a dot every 1/16
+nv_mline:
+    mov [nv_lx0], ax
+    mov [nv_ly0], bx
+    sub cx, ax
+    sub dx, bx
+    mov [nv_ldx], cx
+    mov [nv_ldy], dx
+    mov cx, 2
+.l:
+    push cx
+    mov ax, [nv_ldx]
+    imul cx
+    mov bx, 32
+    idiv bx
+    add ax, [nv_lx0]
+    push ax
+    mov ax, [nv_ldy]
+    imul cx
+    mov bx, 32
+    idiv bx
+    add ax, [nv_ly0]
+    mov bx, ax
+    pop ax
+    call nv_pset
+    pop cx
+    add cx, 2
+    cmp cx, 31
+    jb .l
+    ret
+
+; nv_mpoi - BL = a POI -> AX, BX = its pixel on the map
+nv_mpoi:
+    mov es, [rr_ctx + RRC_STATE]
+    xor bh, bh
+    mov cl, 4
+    shl bx, cl
+    mov ax, [es:SYP + bx]
+    mov bx, [es:SYP + bx + 2]
+    jmp nv_mxy
+
+; nv_mover - the CHOICE drawn (XOR, so the same call takes it away): its
+; bracket and a dashed line to it from where you are
+nv_mover:
+    mov byte [nv_pxor], 1
+    mov al, NVC_VAL
+    call nv_mcol
+    mov bl, [nv_mcho]
+    call nv_mpoi
+    push ax
+    push bx
+    mov si, nv_g_sel
+    call nv_mdots
+    mov es, [rr_ctx + RRC_STATE]
+    mov ax, [es:NV + NVB_P]
+    mov bx, [es:NV + NVB_P + 2]
+    call nv_mxy
+    pop dx
+    pop cx
+    call nv_mline
+    mov byte [nv_pxor], 0
+    jmp nv_gcoff
+
+; nv_mrow - AL = a POI: its line of the list (its name; '>' the choice, '+'
+; here)
+nv_mrow:
+    mov [nv_mrw], al
+    call nv_gcoff
+    mov si, [nv_ly]
+    mov cx, [G(RRG_SW)]
+    shr cx, 1
+    shr cx, 1
+    shr cx, 1
+    sub cx, [si + LY_MAPL]
+    call nv_lset0
+    mov bl, [nv_mrw]
+    call nv_poiname
+    mov al, ' '
+    mov es, [rr_ctx + RRC_STATE]
+    cmp bl, [es:NV + NVB_HERE]
+    jne .h
+    mov al, '+'
+.h:
+    cmp bl, [nv_mcho]
+    jne .p
+    mov al, '>'
+.p:
+    xor cx, cx
+    call nv_gput
+    push ds
+    pop es
+    mov si, nv_nbuf
+    mov cx, 12
+    mov dx, 1
+    call nv_gstr
+    mov byte [nv_link2], NVC_LAB
+    mov al, [nv_mrw]
+    cmp al, [nv_mcho]
+    jne .c
+    mov byte [nv_link2], NVC_VAL
+.c:
+    xor ah, ah
+    mul byte [nv_mpt]
+    add ax, [nv_ml0]
+    mov bx, ax
+    mov si, [nv_ly]
+    mov ax, [si + LY_MAPL]
+    mov word [nv_lpt], 8
+    jmp nv_tline
+
+; nv_minfo - the choice's range, the jump's time and its risk, under the
+; list: worked out with NAV's own routines on a COPY of the block, which is
+; put back (no tick runs here: the block does not move)
+nv_minfo:
+    mov bl, [nv_mcho]
+    push ds
+    mov ax, ds
+    mov ds, [rr_ctx + RRC_STATE]
+    mov es, ax
+    mov [NP_OWN], ax
+    call nv_mcalc
+    pop ds
+    mov [nv_mrisk], dx
+    mov [nv_mjt], cx
+    push ax                     ; RNG nnnnK KM
+    call nv_gcoff
+    push ds
+    pop es
+    mov di, nv_tb
+    mov si, nv_s_rng
+    call nv_scat
+    pop ax
+    call nv_sdec
+    mov si, nv_s_kkm
+    call nv_scat
+    mov al, 0
+    call .ln
+    push ds
+    pop es
+    mov di, nv_tb               ; JMP n.n S
+    mov si, nv_s_jmp
+    call nv_scat
+    mov ax, [nv_mjt]
+    xor dx, dx
+    mov bx, 10
+    div bx
+    push dx
+    call nv_sdec
+    mov byte [di], '.'
+    inc di
+    pop ax
+    add al, '0'
+    mov ah, ' '
+    stosw
+    mov ax, 'S'
+    stosw
+    mov al, 1
+    call .ln
+    push ds
+    pop es
+    mov di, nv_tb               ; RISK nn%
+    mov si, nv_s_risk
+    call nv_scat
+    mov ax, [nv_mrisk]
+    call nv_sdec
+    mov ax, '%'
+    stosw
+    mov al, 2
+.ln:                            ; AL = the info line (0..2): nv_tb there
+    mov [nv_mil], al
+    mov si, [nv_ly]
+    mov cx, [G(RRG_SW)]
+    shr cx, 1
+    shr cx, 1
+    shr cx, 1
+    sub cx, [si + LY_MAPL]
+    call nv_lset0
+    push ds
+    pop es
+    mov si, nv_tb
+    mov cx, 30
+    xor dx, dx
+    call nv_gstr
+    mov byte [nv_link2], NVC_VAL
+    cmp byte [nv_mil], 2
+    jne .l2
+    mov byte [nv_link2], NVC_HOT
+.l2:
+    mov es, [rr_ctx + RRC_STATE]
+    mov al, [es:SY + 3]
+    add al, [nv_mil]
+    inc ax
+    xor ah, ah
+    mul byte [nv_mpt]
+    add ax, [nv_ml0]
+    mov bx, ax
+    mov si, [nv_ly]
+    mov ax, [si + LY_MAPL]
+    mov word [nv_lpt], 8
+    jmp nv_tline
+
+; nv_mcalc - BL = a POI, DS = STATE, ES = ours: AX = the range in thousands
+; of km, CX = the jump's tenths of a second, DX = the risk in percent (the
+; product of the misses at its decision points, rrnav.risk_pct). The block
+; is copied aside and put back
+nv_mcalc:
+    push bx
+    mov si, NV
+    mov di, nv_mblk
+    mov cx, NVB_SIZE
+    cld
+    rep movsb
+    pop bx
+    mov ax, [NV + NVB_P]
+    mov [NV + NVB_P0], ax
+    mov ax, [NV + NVB_P + 2]
+    mov [NV + NVB_P0 + 2], ax
+    mov ax, [NV + NVB_P + 4]
+    mov [NV + NVB_P0 + 4], ax
+    xor bh, bh
+    call nv_stop
+    xor si, si                  ; the range: |Ps - P0| / 10
+.d:
+    mov ax, [NV + NVB_PS + si]
+    sub ax, [NV + NVB_P0 + si]
+    mov [NP_V + si], ax
+    inc si
+    inc si
+    cmp si, 6
+    jb .d
+    mov si, NP_V
+    call nv_sq3
+    call nv_isqrt
+    xor dx, dx
+    mov bx, 10
+    div bx
+    mov [es:nv_mrng], ax
+    mov ax, [NV + NVB_JN]       ; tenths: jn x 563 / 2048 (36.41 ticks a second)
+    mov cx, 563
+    mul cx
+    mov cx, 2048
+    div cx
+    mov [es:nv_mjt], ax
+    mov word [es:nv_mq], 65535  ; the misses, 0.16
+    mov ax, NV_SEG_TICKS
+.r:
+    mov cx, [NV + NVB_JN]
+    sub cx, NV_SEG_TICKS / 2
+    cmp ax, cx
+    jg .rd
+    push ax
+    mov [NV + NVB_JT], ax
+    call nv_jpos
+    mov ax, [NV + NVB_P]
+    mov [NP_R], ax
+    mov ax, [NV + NVB_P + 2]
+    mov [NP_R + 2], ax
+    call nv_zone
+    xor ah, ah
+    mov cx, 256
+    sub cx, ax
+    mov ax, [es:nv_mq]
+    mul cx
+    mov al, ah
+    mov ah, dl
+    mov [es:nv_mq], ax
+    pop ax
+    add ax, NV_SEG_TICKS
+    jmp short .r
+.rd:
+    push ds                     ; the block put back
+    push es
+    pop ds
+    pop es
+    mov si, nv_mblk
+    mov di, NV
+    mov cx, NVB_SIZE
+    cld
+    rep movsb
+    push ds
+    push es
+    pop ds
+    pop es
+    mov ax, 65535
+    sub ax, [es:nv_mq]
+    mov cx, 100
+    mul cx
+    mov ax, [es:nv_mrng]
+    mov cx, [es:nv_mjt]
+    ret
+
+; nv_fmap - mode MAP's frame: the screen once, whole; then nothing until a key
+nv_fmap:
+    cmp byte [nv_mst], 0
+    jne .x
+    mov byte [nv_mst], 1
+    mov es, [rr_ctx + RRC_STATE]
+    mov al, [es:NV + NVB_SEL]   ; the choice starts at the selection, or here
+    cmp al, 0FFh
+    jne .s
+    mov al, [es:NV + NVB_HERE]
+    cmp al, 0FFh
+    jne .s
+    xor al, al
+.s:
+    mov [nv_mcho], al
+    mov ax, 9                   ; the list's rows
+    mov bx, 12
+    cmp word [G(RRG_SH)], 300
+    jb .r
+    mov ax, 11
+    mov bx, 16
+.r:
+    mov [nv_mpt], al
+    mov [nv_ml0], bx
+    mov si, [nv_ly]
+    mov ax, [si + LY_MAPH]
+    shr ax, 1
+    add ax, bx
+    mov [nv_mcy], ax
+    mov byte [nv_ppap], NVC_BG  ; the screen black
+    xor ax, ax
+    xor bx, bx
+    mov cx, [G(RRG_SW)]
+    shr cx, 1
+    shr cx, 1
+    shr cx, 1
+    mov dx, [G(RRG_SH)]
+    call nv_fill
+    push ds                     ; the title
+    pop es
+    mov si, nv_s_sys
+    mov di, nv_tb
+    call nv_scat
+    mov es, [rr_ctx + RRC_STATE]
+    mov al, [es:SY + 12]        ; (the POI whose name is the system's)
+    mov bl, al
+    push di
+    call nv_poiname
+    pop di
+    push ds
+    pop es
+    mov si, nv_nbuf
+    call nv_scat
+    mov cx, 30
+    call nv_lset0
+    mov si, nv_tb
+    mov cx, 30
+    mov dx, 0
+    call nv_gstr
+    xor ax, ax
+    mov bx, 2
+    mov word [nv_lpt], 8
+    call nv_tline
+    mov cx, 40                  ; the foot
+    call nv_lset0
+    push ds
+    pop es
+    mov si, nv_s_mfoot
+    mov cx, 40
+    mov dx, 0
+    call nv_gstr
+    mov byte [nv_link2], NVC_LAB
+    xor ax, ax
+    mov bx, [G(RRG_SH)]
+    sub bx, 9
+    call nv_tline
+    mov al, NVC_HOT             ; THE ZONES that are dangerous: dotted
+    call nv_mcol
+    mov es, [rr_ctx + RRC_STATE]
+    mov al, [es:SY + 3]
+    mov ah, 16
+    mul ah
+    add ax, SYP
+    mov [nv_mz], ax             ; the zones' records
+    mov cl, [es:SY + 4]
+    xor ch, ch
+    jcxz .z9
+.z:
+    push cx
+    mov es, [rr_ctx + RRC_STATE]
+    mov si, [nv_mz]
+    add word [nv_mz], 8
+    mov al, [es:si]
+    and al, 15
+    cmp al, 1
+    ja .zn                      ; (a lane: its line is left out)
+    je .zr
+    cmp byte [es:si + 7], 0     ; a disc
+    je .zn
+    mov ax, [es:si + 1]
+    mov bx, [es:si + 3]
+    mov cx, [es:si + 5]
+    call nv_mcirc
+    jmp short .zn
+.zr:
+    cmp byte [es:si + 6], 0     ; a ring round a POI
+    je .zn
+    mov bl, [es:si + 1]
+    xor bh, bh
+    push cx
+    mov cl, 4
+    shl bx, cl
+    pop cx
+    mov ax, [es:SYP + bx]
+    mov bx, [es:SYP + bx + 2]
+    push ax
+    push bx
+    mov cx, [es:si + 2]
+    call nv_mcirc
+    pop bx
+    pop ax
+    mov es, [rr_ctx + RRC_STATE]
+    mov si, [nv_mz]
+    mov cx, [es:si - 8 + 4]
+    call nv_mcirc
+.zn:
+    pop cx
+    loop .z
+.z9:
+    mov es, [rr_ctx + RRC_STATE] ; THE POIs
+    mov cl, [es:SY + 3]
+    xor ch, ch
+    xor bx, bx
+.p:
+    push cx
+    push bx
+    mov es, [rr_ctx + RRC_STATE]
+    mov si, bx
+    mov cl, 4
+    shl si, cl
+    mov al, [es:SYP + si + 5]
+    mov si, nv_g_sun
+    mov ah, NVC_VAL
+    cmp al, NVK_SUN
+    je .pg
+    mov si, nv_g_pln
+    mov ah, NVC_LAB
+    cmp al, NVK_PLANET
+    je .pg
+    mov si, nv_g_neb
+    mov ah, NVC_HOT
+    cmp al, NVK_NEBULA
+    je .pg
+    mov si, nv_g_loc
+    mov ah, NVC_VAL
+.pg:
+    push si
+    mov al, ah
+    call nv_mcol
+    pop si
+    pop bx
+    push bx
+    push si
+    call nv_mpoi
+    pop si
+    call nv_mdots
+    pop bx
+    push bx
+    mov al, bl
+    call nv_mrow
+    pop bx
+    pop cx
+    inc bx
+    loop .p
+    mov al, NVC_VAL             ; where you are
+    call nv_mcol
+    mov es, [rr_ctx + RRC_STATE]
+    mov ax, [es:NV + NVB_P]
+    mov bx, [es:NV + NVB_P + 2]
+    call nv_mxy
+    mov si, nv_g_you
+    call nv_mdots
+    call nv_minfo
+    call nv_mover
+    jmp nv_gcoff
+.x:
+    ret
+
+; nv_kmap - AX = a key on the map
+nv_kmap:
+    cmp al, 27
+    je .back
+    mov bl, al
+    and bl, 0DFh
+    cmp bl, 'M'
+    je .back
+    cmp bl, 'J'
+    je .jump
+    or al, al
+    jnz .x
+    mov al, 1
+    cmp ah, 50h                 ; Down
+    je .mv
+    mov al, 0FFh
+    cmp ah, 48h                 ; Up
+    jne .x
+.mv:
+    push ax
+    call nv_mover               ; (off: XOR)
+    mov al, [nv_mcho]
+    mov [nv_mold], al
+    pop ax
+    add al, [nv_mcho]
+    mov es, [rr_ctx + RRC_STATE]
+    mov ah, [es:SY + 3]
+    cmp al, 0FFh
+    jne .m1
+    mov al, ah
+    dec ax
+.m1:
+    cmp al, ah
+    jb .m2
+    xor al, al
+.m2:
+    mov [nv_mcho], al
+    mov al, [nv_mold]
+    call nv_mrow
+    mov al, [nv_mcho]
+    call nv_mrow
+    call nv_minfo
+    call nv_mover
+    jmp nv_gcoff
+.jump:
+    mov es, [rr_ctx + RRC_STATE] ; ENGAGE: the choice is the selection, and
+    mov al, [nv_mcho]           ; the first tick back gets a J (nv_tick) -
+    mov [es:NV + NVB_SEL], al   ; the selection made here is NOT in a
+    mov byte [nv_mjump], 1      ; recording (an EVENT owed: 17.14)
+.back:
+    mov al, RRMO_SYSTEM
+    RR_SVC RRSV_MODEREQ
+.x:
+    ret

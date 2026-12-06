@@ -732,6 +732,9 @@ sh_flight:
     jz .k2                          ; option's key is looked for (5.4)
     cmp al, K_ESC
     jne .k1
+    mov es, [rr_ctx + RRC_SCENE]    ; an Esc NAV took (it closed a panel:
+    cmp byte [es:RRSP + RRSP_HOLD], 0 ; RRSP_HOLD, N6) is not SHL's
+    jne .k2
     mov al, RRMO_SETUP
     jmp sh_mode_go
 .k1:
@@ -1290,6 +1293,39 @@ sh_save:
     cld
     rep movsb
     pop ds
+    ; THE SYSTEM RECORD after it (17.14, Wave N6): a SYSTEM flight's - the
+    ; scenario's enemy 0FFh - its 16 + 24 POIs + 8 zones + 16 tables bytes
+    mov word [sh_ylen], 0
+    mov es, [rr_ctx + RRC_STATE]
+    cmp byte [es:RRST_REC + RRSR_ENEMY], 0FFh
+    jne .ny
+    cmp word [es:RRST_SYS], 'RS'
+    jne .ny
+    mov al, [es:RRST_SYS + 3]
+    mov ah, 24
+    mul ah
+    mov bx, ax
+    mov al, [es:RRST_SYS + 4]
+    mov ah, 8
+    mul ah
+    add bx, ax
+    mov al, [es:RRST_SYS + 5]
+    mov ah, 16
+    mul ah
+    add bx, ax
+    add bx, 16
+    mov [sh_ylen], bx
+    mov cx, bx
+    push ds
+    pop es
+    mov si, RRST_SYS
+    push ds
+    mov ds, [rr_ctx + RRC_STATE]
+    rep movsb
+    pop ds
+.ny:
+    push ds
+    pop es
     ; the stream: the ring's records, cut at every 256th tick, a checkpoint
     ; after each (rrsim.py record())
     mov word [sh_done], 0
@@ -1384,12 +1420,19 @@ sh_save:
     mov [sh_sbuf + 16], ax
     xor ax, ax
     mov [sh_sbuf + 18], ax
-    mov [sh_sbuf + 24], ax
     mov [sh_sbuf + 26], ax
     mov [sh_sbuf + 28], ax
     mov [sh_sbuf + 30], ax
+    mov cx, [sh_ylen]               ; the system record: its length, CRC
+    mov [sh_sbuf + 24], cx
+    jcxz .ny2
+    mov si, sh_sbuf + 32 + FSIM_START
+    call sh_crc
+    mov [sh_sbuf + 26], dx
+.ny2:
     mov ax, [sh_send]
     sub ax, sh_sbuf + 32 + FSIM_START
+    sub ax, [sh_ylen]
     mov [sh_sbuf + 22], ax
     ; the name, and the write
     call sh_free
@@ -2276,5 +2319,6 @@ SV sh_bb2, SH_BUFN                  ; ...in the dither's other phase
 SV sh_gly, RR_GLYPH_BYTES
 %assign SB (SB + 15) & ~15
 SV sh_pbuf, 128                     ; a probe's read: 16-aligned (FILE_READ)
-SV sh_sbuf, 32 + RRST_SIMMAX + (RRSR_MAX + RRCK_MAX) * 3 + RRCK_MAX * 3 + 64
+SV sh_sbuf, 32 + RRST_SIMMAX + RRSY_MAX + (RRSR_MAX + RRCK_MAX) * 3 + RRCK_MAX * 3 + 64
+SV sh_ylen, 2                       ; the system record's bytes in it (N6)
     RR_MODULE_END SB

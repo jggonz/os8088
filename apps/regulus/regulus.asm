@@ -66,7 +66,10 @@ RR_ROW_SEG      equ RR_NSLOT                ; ...RR_NSEG shared segments...
 RR_ROW_CACHE    equ RR_NSLOT + RR_NSEG      ; ...the module cache's rows (7.4)
 RR_ROW_MOD      equ RR_ROW_CACHE + RR_NCROW ; ...then the lazy modules
 RR_NWORD        equ RR_ROW_MOD              ; data segment words we hold
-RR_ROW_ART      equ RR_ROW_MOD + 12         ; ...and the ART, the last part (13.5)
+RR_ROW_ART      equ RR_ROW_MOD + 12         ; ...and the ART (13.5)
+RR_ROW_TEXT     equ RR_ROW_ART + 1          ; ...and the panel TEXT, the last (17.12)
+RR_TEXT_MAX     equ 5120                    ; MODELS' bytes the TEXT may use (with
+                                            ; the loader's room: rrtext.py's MAXSIZE)
 
 %macro RR_TAP 1                 ; a tap: a not-taken branch with nobody home
     test byte [rr_dbg + RRDB_FLAGS], RRDF_DBG | RRDF_REC
@@ -1314,26 +1317,36 @@ rr_cfill:
 .x:
     ret
 
-; rr_artld - at the door: THE ART (REGULUS-SPEC 13.5), the part table's last
-; row, read into TABLES unless it is there. After the modules: it is the
-; file's last part. A read that fails leaves TABLES without its mark, so
-; slot V's INIT finds no art and draws no portraits - nothing else fails, and
-; the next door tries again. Clobbers everything but DS
+; rr_artld - at the door: THE ART (REGULUS-SPEC 13.5) into TABLES and the
+; panel TEXT (17.12, Wave N6) into MODELS, the part table's last two rows,
+; each unless it is there (its 'RR', letter, 1 mark). After the modules: they
+; are the file's last parts. A read that fails leaves its segment without the
+; mark - no portraits, or no panel text - nothing else fails, and the next
+; door tries again. Clobbers everything but DS
 rr_artld:
     mov es, [rr_segd + (RR_ROW_SEG + RRSEG_TABLES) * 2]
-    cmp word [es:0], 'RR'
+    mov ax, ('A' << 8) | RR_ROW_ART
+    mov dx, RR_TABLES_KB * 1024
+    call rr_assld
+    mov es, [rr_segd + (RR_ROW_SEG + RRSEG_MODELS) * 2]
+    mov ax, ('T' << 8) | RR_ROW_TEXT
+    mov dx, RR_TEXT_MAX
+rr_assld:                       ; ES = its segment, AH its letter, AL its row,
+    cmp word [es:0], 'RR'       ; DX the room
     jne .rd
-    cmp word [es:2], 'A' | (1 << 8)
+    cmp byte [es:2], ah
+    jne .rd
+    cmp byte [es:3], 1
     je .x
 .rd:
-    mov al, RR_ROW_ART
+    push dx
     call op_row
     mov di, op_name
     mov al, [op_table + OP_T_FMT]
-    mov dx, RR_TABLES_KB * 1024
+    pop dx
     call op_into                ; CX = its bytes, at ES:0
     jc .no
-    cmp cx, [es:RRA_SIZE]       ; (the part's length is the art's own)
+    cmp cx, [es:RRA_SIZE]       ; (the part's length is its own size word)
     je .x
 .no:
     mov word [es:0], 0
@@ -2466,7 +2479,9 @@ rr_modeflg:                     ; by mode row: RRMF_* (rrabi.inc)
     db RRMF_KEYS | RRMF_CKPT    ; jump (entered from SYSTEM: the cockpit stands)
     db RRMF_SPKMUS | RRMF_KEYS | RRMF_KEYM2 ; the map
     db RRMF_SPKMUS | RRMF_KEYS | RRMF_KEYM2 ; docked
-    db RRMF_KEYS | RRMF_KEYM2   ; the panel
+    db RRMF_KEYS | RRMF_KEYM2 | RRMF_CKPT ; the panel (the cockpit stands:
+                                ; NAV puts its message slot back, R3D's
+                                ; window ends with a packet's w 0 - N6)
 %if ($ - rr_modeflg) != RR_NMODE
  %error "rr_modeflg: a byte per RRMO_*"
 %endif
@@ -2571,7 +2586,7 @@ rr_rlist_bank:
 ; THE PART TABLE (SPEC.md 20.12). The carve is the slots and the shared
 ; segments - all scratch, so launch reads no part at all and a refusal costs
 ; no disk - and every module is a lazy row the spine reads for itself.
-    OS88_PARTS_BEGIN RR_ROW_ART + 1
+    OS88_PARTS_BEGIN RR_ROW_TEXT + 1
       OS88_PART OP_SEG, OP_ZERO, RRS_V_KB           ; 0  slot V
       OS88_PART OP_SEG, OP_ZERO, RRS_W1_KB          ; 1  slot W1
       OS88_PART OP_SEG, OP_ZERO, RRS_W2_KB          ; 2  slot W2
@@ -2600,6 +2615,7 @@ rr_rlist_bank:
       OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 25 build/rrnav.bin
       OS88_PART OP_SEG, OP_LAZY | OP_COMP | OP_SELF ; 26 build/rrvidc.bin
       OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; 27 the ART (rr_artld)
+      OS88_PART OP_ASSET, OP_LAZY | OP_COMP | OP_SELF ; 28 the TEXT (rr_artld)
     OS88_PARTS_END
 
 ; --- bss: the parts standard's words first, ours after them ------------------

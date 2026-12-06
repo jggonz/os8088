@@ -1249,8 +1249,8 @@ def selfcheck():
                     assert len(rows) <= f.gh, (kl, chr(o))
     t = load_text()
     for e in t.values():
-        if e["type"] == "comm":
-            assert e["fields"]["pilot"] in PILOTS, e["name"]
+        if e["type"] == "comm" and "pilot" in e["fields"]:     # (a station's hail
+            assert e["fields"]["pilot"] in PILOTS, e["name"]    # has none: N6)
     for name in SCREEN_ENTRY.values():
         assert name in t, name
     print("rrscanproto: %d fonts, %d text entries (%d bytes), %d screens x %d candidates x 3 adapters"

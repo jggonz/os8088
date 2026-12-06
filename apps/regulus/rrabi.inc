@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 14          ; the spine refuses a module built with another
+RR_ABI          equ 15          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -53,7 +53,11 @@ RR_ABI          equ 14          ; the spine refuses a module built with another
                                 ; RRSB_PHASE drawn, RRD_MAXLRECT 255); 14:
                                 ; RR_SIMVER 10 - the AREA THINGS in STATE's
                                 ; block (FSIM_SIZE 360), the RRSA record in
-                                ; SCENE after RRSX (REGULUS-SPEC 12.10)
+                                ; SCENE after RRSX (REGULUS-SPEC 12.10); 15:
+                                ; NAV's screens (Wave N6) - RRSI_CONS, RRSP_HOLD,
+                                ; RRSP_STING, the ART's RRA_BLANKP and
+                                ; RRA_LARGE, the TEXT part in MODELS, the cache's
+                                ; row 1 40KB
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -146,6 +150,11 @@ RRA_DIR         equ 8           ; 6 x dw: a portrait by [adapter 0 Hercules,
 RRA_BLANK       equ 20          ; 3 x dw by adapter: a base's bytes of a dark
                                 ;   panel, a well with the portraits OFF
                                 ;   (RRO_NOFACE, 13.5; rrface.py art_blank)
+RRA_BLANKP      equ 26          ; 3 x dw by adapter: the BLANK PORTRAIT, an RFA
+                                ;   whose base and overlays are the dark panel
+                                ;   (the target's well with no target: N6)
+RRA_LARGE       equ 32          ; 6 x dw by [adapter][side]: a LARGE portrait's
+                                ;   RFA, 0 absent - double the small (17.12)
 RRA_NCOMM       equ 11          ; the lists: 0 a fight's START, then RRCM_*
 RRFA_NB         equ 0           ; a portrait: db its base's bytes a row,
 RRFA_H          equ 1           ;   db rows, db planes (1, 4), db overlays,
@@ -164,7 +173,7 @@ RRFO_SIZE       equ 6           ;   rows, dw data (rows x bytes, plane by plane)
 ; the build when its PIN set and its largest KEEP module do not fit.
 RR_NCROW        equ 2
 RR_CACHE0_KB    equ 56
-RR_CACHE1_KB    equ 32
+RR_CACHE1_KB    equ 40
 ; a module's CLASS (the spine's directory, rr_mdir's fourth byte):
 RRMC_PIN        equ 0           ; every bracket of this machine runs it: cached
                                 ; first, never evicted
@@ -322,6 +331,12 @@ RRSP_COLS       equ 8           ; db x 2: WRITTEN BY V at its SETUP - the
 RRSP_ROWS       equ 9           ;   console form's box in characters (0: this
                                 ;   V draws no console form)
 RRSP_ANSWER     equ 10          ; db the option taken (1..), 0 none yet
+RRSP_HOLD       equ 11          ; db 1: NAV took this frame's Esc (it closed a
+                                ;   panel): SHL does not leave on it (N6)
+RRSP_STING      equ 12          ; db a STING NAV asks SND for: RRSTG_*, 0 none;
+                                ;   SND takes it (and zeroes it) at its poll
+RRSTG_ICPT      equ 1           ;   an interception
+RRSTG_HAIL      equ 2           ;   a hail
 RRSP_TEXT       equ 16          ; the entry, RRSP_MAXTEXT bytes at most
 RRSP_MAXTEXT    equ 496
 RRPF_CONSOLE    equ 1           ; in the cockpit's lower console; the view,
@@ -390,6 +405,12 @@ RRSI_NOTE       equ RRSI_SIZE   ; db a serial: 0 = no note
 RRSI_NOTET      equ RRSI_SIZE + 2   ; up to RRSI_NOTEN characters, NUL-padded
 RRSI_NOTEN      equ 20
 RRSI_NOTESZ     equ 2 + RRSI_NOTEN
+RRSI_CONS       equ RRSI_SIZE + 1   ; db 1: the panel's CONSOLE form owns the
+                                ; console's two blocks (N6): VID draws no
+                                ; instrument in them (they are the last
+                                ; RP_NBLOCK of its list) until it is 0 again.
+                                ; Inside the block VID compares, so a change
+                                ; is a pass that looks
 ; THE COMBAT EXTRAS (REGULUS-SPEC 13.1.1, RR_ABI 7), after the NOTE: FLT's
 ; FRAME writes them, raw, for what the cockpit will show - the ammunition, the
 ; lock, the flash of a hit on the player, and a COMM for the portraits and

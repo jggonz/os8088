@@ -111,14 +111,20 @@ NV_NOTET    equ 110             ; ticks a refusal's or an event's note stays: 3 
         RR_VERB nv_init         ; 0 INIT
         RR_VERB nv_exit         ; 1 EXIT
         RR_VERB nv_info         ; 2 INFO
-        RR_VERB nv_exit         ; 3 SELFTEST (nothing to test: CF = 0)
+        RR_VERB nv_test         ; 3 SELFTEST (nothing to test: CF = 0)
         RR_VERB nv_tick         ; 4 RRV_M_TICK
         RR_VERB nv_frame        ; 5 RRV_M_FRAME
     RR_VERBS_END
 
 nv_info:
     mov ax, NV_VER
-nv_exit:
+    clc
+    retf
+nv_exit:                        ; (no panel stands past the bracket)
+    mov es, [rr_ctx + RRC_SCENE]
+    xor al, al
+    mov [es:RRSI + RRSI_CONS], al
+    mov [es:RRSP + RRSP_SERIAL], al
     clc
     retf
 
@@ -133,9 +139,25 @@ nv_enter:
 ; =============================================================================
 ; INIT
 ; =============================================================================
+nv_test:
+    clc
+    retf
 nv_init:
     mov bx, 'NV'
     RR_SVC RRSV_TRACE
+    push ds                     ; the 8x8 glyphs for the screens (N6)
+    pop es
+    mov di, nv_gly
+    RR_SVC RRSV_GLYPHS
+    mov es, [rr_ctx + RRC_SCENE]
+    xor al, al
+    mov [es:RRSI + RRSI_CONS], al
+    mov [es:RRSP + RRSP_SERIAL], al
+    mov [es:RRSP + RRSP_STING], al
+    mov byte [nv_lhere], 0FEh   ; (where the flight starts: a hail too)
+    mov byte [nv_pdis], 0FFh
+    mov byte [nv_pdws], 0FFh
+    mov byte [nv_lmode], 0FFh
     mov es, [rr_ctx + RRC_SDS]
     mov al, [es:RR_DBG_OFF + RRDB_FLAGS]
     and al, RRDF_RESUME
@@ -715,7 +737,22 @@ nv_bstart:
     cld
     rep stosw
     pop es
+    mov al, [NP_BPIN]           ; THE PIN'S DIRECTION (N6): the one the jump
+    mov cl, [NV + NVB_NITEM]    ; showed it at - its item's in the area the
+    xor ch, ch                  ; jump left (still the block's), else its true
+    jcxz .x                     ; one (NP_KEPT's first row's direction, 0)
+    mov si, NV + NVB_ITEM
+.f:
+    cmp [si], al
+    je .got
+    add si, NV_ITEMSZ
+    loop .f
+.x:
     ret
+.got:
+    add si, 4
+    mov di, NP_KEPT + 4
+    jmp nv_cp3
 
 ; nv_bvalid - CF=0 when the running build is for the block's P
 nv_bvalid:
@@ -804,13 +841,20 @@ nv_bstep:
     mov bl, [NP_CAND + bx]
     cmp byte [NP_NK], NV_AREA_ITEMS
     jae .pd                     ; four kept: the rest are glare
-    call nv_tptr                ; its true direction, seven passes
-    mov ax, [si]
-    mov [NP_PD], ax
-    mov ax, [si + 2]
-    mov [NP_PD + 2], ax
-    mov ax, [si + 4]
-    mov [NP_PD + 4], ax
+    call nv_tptr                ; its true direction, seven passes - the
+    cmp bl, [NP_BPIN]           ; pinned's as the jump showed it (nv_bstart)
+    jne .tr
+    cmp word [NP_KEPT + 4], 0
+    jne .pi
+    cmp word [NP_KEPT + 6], 0
+    jne .pi
+    cmp word [NP_KEPT + 8], 0
+    je .tr
+.pi:
+    mov si, NP_KEPT + 4
+.tr:
+    mov di, NP_PD
+    call nv_cp3
     mov byte [NP_PN], NV_NUDGE_PASSES + 1
 .pp:
     call nv_place
@@ -901,6 +945,17 @@ nv_bstep:
     jmp short .s1
 .s9:
     mov byte [NP_BSTG], 0FEh
+    mov al, [NP_CAND]           ; the pinned is no candidate: its direction
+    cmp byte [NP_NC], 0         ; (nv_bstart's) is not left in a row
+    je .s10
+    cmp al, [NP_BPIN]
+    je .s11
+.s10:
+    xor ax, ax
+    mov [NP_KEPT + 4], ax
+    mov [NP_KEPT + 6], ax
+    mov [NP_KEPT + 8], ax
+.s11:
     clc
     ret
 
@@ -1170,6 +1225,15 @@ nv_push:
 ; =============================================================================
 nv_tick:
     inc word [nv_rep + NVR_TICKS]
+    cmp byte [nv_mjump], 0      ; THE MAP's J (N6): this tick's word has it,
+    je .nj                      ; and so does every later stage's (FLT
+    mov byte [nv_mjump], 0      ; records it)
+    or ax, 2000h
+    push ax
+    mov bx, ax
+    RR_SVC RRSV_SETINP
+    pop ax
+.nj:
     mov [nv_inp], ax
     mov byte [nv_req], 0FFh     ; no mode asked for
     call nv_enter
@@ -1530,10 +1594,10 @@ nv_rebase:
     mov [NP_V + 2], ax
     mov ax, [FS_WZ + 2]
     mov [NP_V + 4], ax
-    mov si, NP_U
-    mov di, NP_V
-    mov bx, NP_R
-    call nv_cross
+    mov si, NP_V                ; r = unit14(up x d), u = d x r: a RIGHT-
+    mov di, NP_U                ; handed basis, the simulation's (N6: d x up
+    mov bx, NP_R                ; was left-handed - a mirrored view until
+    call nv_cross               ; FLT's re-square flipped the nose)
     mov si, NP_R
     call nv_unit
     jnc .u
@@ -1544,8 +1608,8 @@ nv_rebase:
     mov ax, [FS_WZ]
     mov [NP_R + 4], ax
 .u:
-    mov si, NP_R
-    mov di, NP_U
+    mov si, NP_U
+    mov di, NP_R
     mov bx, NP_V
     call nv_cross
     xor si, si                  ; W[a] = (r[a], u[a], d[a])
@@ -1605,8 +1669,8 @@ nv_t_area:
     mov bl, [NV + NVB_HERE]
     cmp bl, 0FFh
     je .ox
-    test byte [NV + NVB_FLAGS], NVF_CONTACT
-    jnz .ox
+    test byte [NV + NVB_FLAGS], NVF_CONTACT | NVF_OVERLAY
+    jnz .ox                     ; (the overlay on: the selection has the line)
     xor bh, bh
     call nv_poi
     mov al, [si + 12]
@@ -1774,17 +1838,7 @@ nv_t_spool:
     je .t
     dec word [NV + NVB_TIMER]
 .t:
-    xor si, si                  ; the line: unit14(Ps - P0)
-.l:
-    mov ax, [NV + NVB_PS + si]
-    sub ax, [NV + NVB_P0 + si]
-    mov [NP_U + si], ax
-    inc si
-    inc si
-    cmp si, 6
-    jb .l
-    mov si, NP_U
-    call nv_unit
+    call nv_line                ; the line: unit14(Ps - P0)
     jnc .ap
     mov ax, [FS_WX + 4]         ; (no line: the nose)
     mov [NP_U], ax
@@ -1798,8 +1852,9 @@ nv_t_spool:
     jnz .x
     cmp word [NV + NVB_TIMER], 0
     jne .x
-    call nv_rebase              ; DEPART
-    call nv_depart
+    call nv_depart              ; DEPART - and NO re-base (N6, the owner: nothing
+                                ; on the glass jumps; the nose stays where the
+                                ; autopilot left it, within a step of the line)
     mov byte [NV + NVB_HERE], 0FFh
     and byte [NV + NVB_FLAGS], ~(NVF_LONG | NVF_CONTACT) & 0FFh
     mov byte [NV + NVB_MODE], NM_JUMP
@@ -1809,6 +1864,20 @@ nv_t_spool:
     mov byte [es:nv_req], RRMO_JUMP
 .x:
     jmp nv_t_sel
+
+; nv_line - NP_U = the jump's line, unit14(Ps - P0). CF=1: none (P0 = Ps)
+nv_line:
+    xor si, si
+.l:
+    mov ax, [NV + NVB_PS + si]
+    sub ax, [NV + NVB_P0 + si]
+    mov [NP_U + si], ax
+    inc si
+    inc si
+    cmp si, 6
+    jb .l
+    mov si, NP_U
+    jmp nv_unit
 
 ; nv_ap - the autopilot toward NP_U (ap_bits) -> AX = the input bits, ZF=1
 ; when there are none (the nose on the line)
@@ -1930,12 +1999,33 @@ nv_t_jump:
     shl bx, 1
     mov ax, [es:nv_lbump + bx]
     mov [FS_lbump], ax
-    xor ax, ax
-    mov [FS_L], ax
-    mov [FS_L + 2], ax
-    mov [FS_L + 4], ax
+    xor ax, ax                  ; ARRIVE_HU along the LINE, in the player's
+    mov [FS_L], ax              ; frame (N6: where the jump showed it - the
+    mov [FS_L + 2], ax          ; nose is within a step of the line); no
+    mov [FS_L + 4], ax          ; line: dead ahead
     mov [FS_L + 6], al
     mov word [FS_L + 7], NV_ARRIVE_HU
+    call nv_line
+    jc .la
+    mov bx, FS_WX
+    mov di, FS_L + 1
+.lc:
+    push bx
+    push di
+    mov si, NP_U
+    call nv_wcol
+    mov cx, NV_ARRIVE_HU
+    imul cx
+    call nv_sar14
+    pop di
+    pop bx
+    mov [di], ax
+    add di, 3
+    inc bx
+    inc bx
+    cmp bx, FS_WX + 6
+    jb .lc
+.la:
     mov word [FS_lrange], NV_LRANGE0
     jmp nv_dropout
 .dp:                            ; a DECISION POINT: every SEG_TICKS, never
@@ -2281,18 +2371,7 @@ nv_zlane:
 nv_t_drop:
     call nv_bvalid              ; the build for this P (a load mid-way: anew)
     jnc .b
-    mov al, [NV + NVB_HERE]     ; pinned and near: here, when it is a body
-    cmp al, 0FFh
-    je .s
-    mov bl, al
-    xor bh, bh
-    call nv_poi
-    mov al, [si + 5]
-    call nv_class
-    mov al, bl
-    je .s
-    mov al, 0FFh
-.s:
+    call nv_dpin                ; pinned and near (nv_dpin)
     call nv_bstart
 .b:
     cmp word [NV + NVB_TIMER], 0
@@ -2320,65 +2399,163 @@ nv_frame:
     mov es, [rr_ctx + RRC_SDS]
     mov bl, [es:RR_DBG_OFF + RRDB_MODE]
     mov [nv_rep + NVR_MODE], bl
+    call nv_pgeo
+    mov es, [rr_ctx + RRC_SCENE]
+    mov byte [es:RRSP + RRSP_HOLD], 0
+    mov bl, [nv_rep + NVR_MODE] ; a mode entered: its screen afresh
+    cmp bl, [nv_lmode]
+    je .k0
+    mov [nv_lmode], bl
+    xor al, al
+    mov [nv_mst], al
+    mov [nv_dst], al
+    mov [nv_darm], al
+.k0:
+    mov byte [nv_kany], 0
 .k:
-    RR_SVC RRSV_KEY             ; the keys that are not simulation
+    RR_SVC RRSV_KEY             ; the keys that are not simulation (17.5)
     or ax, ax
     jz .kx
+    mov byte [nv_kany], 1
     inc word [nv_rep + NVR_KEYS]
     mov [nv_rep + NVR_LAST], ax
-    and al, 0DFh                ; (a letter: upper case)
     mov bl, [nv_rep + NVR_MODE]
     cmp bl, RRMO_SYSTEM
-    jne .scr
-    mov ah, RRMO_MAP
-    cmp al, 'M'
-    je .req
-    mov ah, RRMO_PANEL
-    cmp al, 'S'
-    je .req
+    jne .k1
+    call nv_ksys
     jmp short .k
-.scr:                           ; a screen of ours: its own key, or Esc, leaves
+.k1:
     cmp bl, RRMO_MAP
-    jb .k
-    mov ah, RRMO_SYSTEM
-    cmp byte [nv_rep + NVR_LAST], 27
-    je .req
-    mov bh, 'M'
-    cmp bl, RRMO_MAP
-    je .own
-    mov bh, 0Dh
+    jne .k2
+    call nv_kmap
+    jmp short .k
+.k2:
     cmp bl, RRMO_DOCK
-    je .own
-    mov bh, 'S'
-.own:
-    cmp al, bh
+    jne .k3
+    call nv_kdock
+    jmp short .k
+.k3:
+    cmp bl, RRMO_PANEL
     jne .k
-.req:
-    mov al, ah
-    RR_SVC RRSV_MODEREQ
+    call nv_kpanel
     jmp short .k
 .kx:
+    cmp byte [nv_kany], 0       ; (a frame with no key arms a screen's keys)
+    jne .ka
+    mov byte [nv_darm], 1
+.ka:
+    cmp byte [G(RRG_MODE)], RRG_NOMODE
+    je .x
     mov bl, [nv_rep + NVR_MODE]
+    cmp bl, RRMO_MAP
+    jne .f1
+    call nv_fmap
+    jmp short .x
+.f1:
+    cmp bl, RRMO_DOCK
+    jne .f2
+    call nv_fdock
+    jmp short .x
+.f2:
+    cmp bl, RRMO_PANEL
+    jne .f3
+    call nv_fpanel
+    jmp short .x
+.f3:
     cmp bl, RRMO_SYSTEM
     je .go
     cmp bl, RRMO_JUMP
     jne .x
 .go:
-    cmp byte [G(RRG_MODE)], RRG_NOMODE
-    je .x
+    call nv_hupd                ; the hails, the console form (N6)
+    call nv_cupd
     call nv_enter
     call nv_fgeom
     cmp byte [es:nv_rep + NVR_MODE], RRMO_JUMP
     je .j
     call nv_fsys
+    call nv_vend
     jmp short .n
 .j:
     call nv_fjump
 .n:
     call nv_note
+    call nv_scanpos
+    mov ds, [NP_OWN]
 .x:
     clc
     retf
+
+; nv_vend - the first SYSTEM frame after a viewfinder (nv_vback): the
+; packet ends R3D's window - RRSF_NAVX with w 0, no markers unless NAV's
+; frame wrote some - so R3D makes the whole view afresh. DS = STATE
+nv_vend:
+    mov es, [NP_OWN]
+    cmp byte [es:nv_vback], 0
+    je .x
+    mov byte [es:nv_vback], 0
+    mov es, [es:rr_ctx + RRC_SCENE]
+    test byte [es:RRSC_FLAGS], RRSF_NAVX
+    jnz .x                      ; (NAV's frame wrote the extension: w 0)
+    or byte [es:RRSC_FLAGS], RRSF_NAVX
+    xor ax, ax
+    mov [es:RRSNX + RRSNX_NMARK], ax
+    mov [es:RRSNX + RRSNX_SUBX], ax
+    mov [es:RRSNX + RRSNX_SUBW], ax
+.x:
+    mov es, [NP_OWN]
+    ret
+
+; nv_scanpos - WITH NO ENEMY the scanner's dot is the selection (17.6, N6):
+; its direction in the player's frame into the instrument block's POS, the
+; RANGE 16384 (VID scales POS by it). DS = STATE, ES = ours
+nv_scanpos:
+    test byte [NV + NVB_FLAGS], NVF_CONTACT
+    jnz .x
+    mov bl, [NV + NVB_SEL]
+    cmp byte [NV + NVB_MODE], NM_SPOOL
+    jb .s
+    mov bl, [NV + NVB_DEST]
+.s:
+    cmp bl, 0FFh
+    je .x
+    xor bh, bh
+    cmp byte [NV + NVB_MODE], NM_JUMP
+    je .j
+    push bx
+    call nv_dirs0
+    pop bx
+    jc .x
+    call nv_dptr
+    jmp short .d
+.j:
+    cmp byte [NP_HAS + bx], 0
+    je .x
+    call nv_jdir
+.d:
+    mov es, [NP_OWN]
+    mov es, [es:rr_ctx + RRC_SCENE]
+    mov bx, FS_WX
+    mov di, RRSI + RRSI_POS
+.c:
+    push si
+    push di
+    push bx
+    call nv_wcol
+    pop bx
+    pop di
+    pop si
+    mov [es:di], ax
+    inc di
+    inc di
+    inc bx
+    inc bx
+    cmp bx, FS_WX + 6
+    jb .c
+    mov word [es:RRSI + RRSI_RANGE], 16384
+.x:
+    mov es, [NP_OWN]
+    ret
 
 ; nv_fgeom - R3D's projection for this adapter (rrgeom.inc by RRG_FMT) and
 ; the view into NP_FX16.. NP_VH. ES = ours
@@ -2408,7 +2585,18 @@ nv_fsys:
     cmp byte [es:RRSC_BD + RRSB_KIND], RRBD_NONE
     jne .mk                     ; FLT's area has the sky: it stands
     cmp byte [NV + NVB_MODE], NM_DROP
+    jne .ar
+    push es                     ; A DROP-OUT (N6): its pinned body's disc as
+    mov es, [NP_OWN]            ; the jump drew it, so no frame is without it
+    call nv_dpin
+    pop es
+    mov bl, al
+    cmp bl, 0FFh
     je .mk
+    xor bh, bh
+    call nv_ddisc
+    jmp short .mk
+.ar:
     call nv_dirs0
     jc .mk
     mov dx, 8000h               ; the pick: the item furthest ahead (the
@@ -2649,15 +2837,124 @@ nv_fjump:
     mov bl, [NV + NVB_DEST]
     xor bh, bh
     mov [NP_AP], bx             ; the mark's selection: the destination
+    call nv_ddisc
+    jc .mk
+    push es
+    mov es, [NP_OWN]
+    cmp dx, [es:nv_strk]        ; (by adapter: nv_pgeo)
+    pop es
+    jb .ds
+    mov byte [NP_W4], 0
+.ds:
+    mov byte [NP_AP], 0FFh      ; a disc: no mark for it
+.mk:
+    mov byte [NP_W4 + 1], 0     ; no item sizes a mark
+    mov al, [NV + NVB_DEST]     ; a destination drawn as a disc is no mark
+    cmp byte [NP_AP], 0FFh
+    je .sk
+    mov al, 0FFh
+.sk:
+    mov es, [NP_OWN]
+    mov [es:nv_mskip], al
+    mov bl, [NV + NVB_DEST]     ; the destination's entry at the direction the
+    xor bh, bh                  ; jump shows it (N6; the table is the tick's
+    call nv_jdir                ; cosmetic round robin, rewritten every tick)
+    mov di, bx
+    shl di, 1
+    mov ax, di
+    shl di, 1
+    shl di, 1
+    add di, ax
+    add di, NP_TRUE
+    call nv_cp3
+    mov al, [NP_AP]
+    mov ah, NV_MKGLARE
+    mov si, NP_TRUE
+    mov di, 10
+    call nv_marks
+    mov es, [NP_OWN]
+    mov es, [es:rr_ctx + RRC_SCENE]
+    mov al, [NP_W4]
+    jmp nv_navx
+
+; nv_dpin - AL = the drop-out's PINNED body (rrnav.drop_pin): here when it
+; is a body, else - an abort, an interception - the destination when it is
+; one (N6: the jump drew it, so it stays where it was drawn), else 0FFh.
+; DS = STATE, ES = ours. Clobbers BX SI
+nv_dpin:
+    mov al, [NV + NVB_HERE]
+    call .b
+    jnc .x
+    mov al, [NV + NVB_DEST]
+    call .b
+    jnc .x
+    mov al, 0FFh
+.x:
+    ret
+.b:
+    cmp al, 0FFh
+    je .n
+    mov bl, al
+    xor bh, bh
+    call nv_poi
+    mov al, [si + 5]
+    call nv_class
+    mov al, bl
+    jne .n
+    clc
+    ret
+.n:
+    stc
+    ret
+
+; nv_cp3 - SI -> 3 dw -> DI (both STATE). Keeps BX DX SI
+nv_cp3:
+    mov ax, [si]
+    mov [di], ax
+    mov ax, [si + 2]
+    mov [di + 2], ax
+    mov ax, [si + 4]
+    mov [di + 4], ax
+    ret
+
+; nv_jdir - BX = the destination: SI -> the direction the jump SHOWS it at
+; (rrnav.jump_dir, N6): its item's in the area the jump left, when it was
+; one (that area is the block's until the drop-out publishes the next), else
+; its true one (NP_TRUE). Keeps BX
+nv_jdir:
+    call nv_tptr
+    mov cl, [NV + NVB_NITEM]
+    xor ch, ch
+    jcxz .x
+    push si
+    mov si, NV + NVB_ITEM
+.f:
+    cmp [si], bl
+    je .got
+    add si, NV_ITEMSZ
+    loop .f
+    pop si
+.x:
+    ret
+.got:
+    add si, 4
+    add sp, 2
+    ret
+
+; nv_ddisc - BX = a POI: the backdrop at the near ceiling when it is a disc,
+; its TRUE tangent and the direction the jump shows it at (nv_jdir) - the
+; jump's destination, and the body arrived at through the drop-out (N6). ES
+; = SCENE. CF=0: drawn, DX = its tangent
+nv_ddisc:
     cmp byte [NP_HAS + bx], 0
-    je .mk
+    je .no
     call nv_poi
     mov al, [si + 5]
     push es
     mov es, [NP_OWN]
     call nv_class
     pop es
-    jne .mk
+    jne .no
     call nv_tptr
     push bx
     push ax
@@ -2670,40 +2967,22 @@ nv_fjump:
     cmp al, NVK_PLANET
     jne .dk
     cmp dx, NV_T_GLARE
-    jb .mk
+    jb .no
 .dk:
-    cmp dx, NV_STREAK_T
-    jb .ds
-    mov byte [NP_W4], 0
-.ds:
-    mov byte [NP_AP], 0FFh      ; a disc: no mark for it
-    mov ax, [si]
-    mov [NP_D], ax
-    mov ax, [si + 2]
-    mov [NP_D + 2], ax
-    mov ax, [si + 4]
-    mov [NP_D + 4], ax
-    mov ax, dx
+    push dx
+    call nv_jdir
+    mov di, NP_D
+    call nv_cp3
+    pop ax
+    push ax
     mov di, 10                  ; the light as it truly is (NP_TRUE)
     call nv_bdw
-.mk:
-    mov byte [NP_W4 + 1], 0     ; no item sizes a mark
-    mov al, [NV + NVB_DEST]     ; a destination drawn as a disc is no mark
-    cmp byte [NP_AP], 0FFh
-    je .sk
-    mov al, 0FFh
-.sk:
-    mov es, [NP_OWN]
-    mov [es:nv_mskip], al
-    mov al, [NP_AP]
-    mov ah, NV_MKGLARE
-    mov si, NP_TRUE
-    mov di, 10
-    call nv_marks
-    mov es, [NP_OWN]
-    mov es, [es:rr_ctx + RRC_SCENE]
-    mov al, [NP_W4]
-    jmp nv_navx
+    pop dx
+    clc
+    ret
+.no:
+    stc
+    ret
 
 ; nv_bdw - THE BACKDROP: POI BL seen along NP_D (world) at tangent AX; DI =
 ; the light's table: 6 NP_DISP, 10 NP_TRUE (its bytes a POI). ES = SCENE
@@ -3327,7 +3606,12 @@ nv_note:
     jae .k
     ret
 .k:
-    xor ax, ax                  ; what it should show now
+    xor ax, ax                  ; what it should show now: a HAIL (N6)...
+    cmp byte [es:nv_hsaid], 0
+    je .k1
+    mov ax, 0020h
+    jmp short .c
+.k1:
     test byte [NV + NVB_FLAGS], NVF_OFFER
     jz .s
     mov al, [NV + NVB_HERE]
@@ -3348,13 +3632,37 @@ nv_note:
     mov ah, 1
 .c:
     cmp ax, [NP_NKEY]
-    je .x
+    je .same
     mov [NP_NKEY], ax
     or ax, ax
     jz nv_nclr
     call nv_ntext
     jmp nv_nput
 .x:
+    ret
+
+.same:                          ; IN A JUMP the selection's range counts
+    cmp ah, 1                   ; down: its line made again every 9 ticks
+    jne .x2                     ; and written when it reads otherwise (N6)
+    cmp byte [NV + NVB_MODE], NM_JUMP
+    jne .x2
+    mov ax, [es:nv_now]
+    sub ax, [NP_NT0]
+    cmp ax, 9
+    jb .x2
+    mov ax, [es:nv_now]
+    mov [NP_NT0], ax
+    call nv_ntext
+    mov es, [NP_OWN]
+    mov es, [es:rr_ctx + RRC_SCENE]
+    mov si, NP_TXT
+    mov di, RRSI + RRSI_NOTET
+    mov cx, RRSI_NOTEN / 2
+    cld
+    repe cmpsw
+    je .x2
+    jmp nv_nput
+.x2:
     ret
 
 ; nv_ntext - NP_TXT, NUL-padded, for the key NP_NKEY. ES = ours
@@ -3369,6 +3677,22 @@ nv_ntext:
     mov di, NP_TXT
     mov es, [NP_OWN]
     mov ax, [NP_NKEY]
+    cmp ax, 0020h               ; a HAIL: <NAME> C:ANSWER (N6)
+    jne .ri
+    cmp byte [es:nv_hk], RRT_TK_PIRATE
+    jne .hs
+    mov si, nv_s_krag
+    call nv_scopy
+    jmp short .ha
+.hs:
+    mov al, [es:nv_hk + 1]
+    call nv_sname
+.ha:
+    mov si, nv_s_answ
+    call nv_scopy
+    mov byte [NP_TXT + RRSI_NOTEN - 1], 0
+    ret
+.ri:
     cmp ax, 0010h
     jne .r
     mov si, nv_s_icpt
@@ -3606,12 +3930,17 @@ NV_TONET    equ 6
 NV_JDUST    equ 12              ; a jump's dust
 NV_BIGG_MONO    equ 4           ; the station's growth at the dock: x1.125 on
 NV_BIGG_PLANAR  equ 8           ; CGA and Hercules, x1.25 on the planar card
-NV_STREAK_T equ 256             ; streaks while the destination's disc is
-                                ; under this tangent (14 degrees is 1024)
+NV_STREAK_T_CGA  equ 600        ; streaks while the destination's disc is
+NV_STREAK_T_HERC equ 840        ; under this tangent (14 degrees is 1024),
+NV_STREAK_T_P16  equ 950        ; by adapter (rrnav.NV_STREAK_T)
 
 ; --- data: the tables, the pack (rrnav.py emit), R3D's geometry ----------------
 %include "rrnav.inc"
 %include "rrgeom.inc"
+%include "rrtext.inc"
+%include "rrnavp.inc"
+%include "rrnavp2.inc"
+%include "rrnavp3.inc"
 
 ; THE REPORT BLOCK (REGULUS-SPEC 17.11): at the image's end, zeroed by the
 ; loader, for a host; then NAV's own bss
@@ -3636,5 +3965,150 @@ nv_mmask    equ nv_mstr + 2         ; dw ...the candidates left
 nv_now      equ nv_mmask + 2        ; dw the frame's tick counter
 nv_mskip    equ nv_now + 2          ; db a POI nv_marks passes over
 nv_fz       equ nv_mskip + 2        ; 16 dw: the frame's cosines
-NV_BSS      equ nv_fz + 32 - rr_image_end
+; THE SCREENS' bss (N6: rrnavp*.inc)
+nv_fmt      equ nv_fz + 32
+nv_cpb      equ nv_fmt + 1
+nv_bsh      equ nv_cpb + 1
+nv_pink     equ nv_bsh + 1
+nv_ppap     equ nv_pink + 1
+nv_ik       equ nv_ppap + 1
+nv_pp       equ nv_ik + 1
+nv_lfont    equ nv_pp + 1
+nv_link1    equ nv_lfont + 1
+nv_link2    equ nv_link1 + 1
+nv_lpap     equ nv_link2 + 1
+nv_lskip    equ nv_lpap + 1
+nv_fstg     equ nv_lskip + 1
+nv_fpara    equ nv_fstg + 1
+nv_fany     equ nv_fpara + 1
+nv_fdraw    equ nv_fany + 1
+nv_fstop    equ nv_fdraw + 1
+nv_fopt     equ nv_fstop + 1
+nv_tdm      equ nv_fopt + 1
+nv_pnpg     equ nv_tdm + 1
+nv_ppage    equ nv_pnpg + 1
+nv_pchoice  equ nv_ppage + 1
+nv_pnopt    equ nv_pchoice + 1
+nv_pform    equ nv_pnopt + 1
+nv_psit     equ nv_pform + 1
+nv_ppoi     equ nv_psit + 1
+nv_pkind    equ nv_ppoi + 1
+nv_pkid     equ nv_pkind + 1
+nv_pser     equ nv_pkid + 1
+nv_vst      equ nv_pser + 1
+nv_fbase    equ nv_vst + 1
+nv_cdir     equ nv_fbase + 1
+nv_pgen     equ nv_cdir + 1
+nv_pdis     equ nv_pgen + 1
+nv_lhere    equ nv_pdis + 1
+nv_lcon     equ nv_lhere + 1
+nv_hsaid    equ nv_lcon + 1
+nv_tfr      equ nv_hsaid + 1
+nv_ffr      equ nv_tfr + 1
+nv_dsc      equ nv_ffr + 1
+nv_dnb      equ nv_dsc + 1
+nv_dnr      equ nv_dnb + 1
+nv_dnp      equ nv_dnr + 1
+nv_dpb      equ nv_dnp + 1
+nv_drr      equ nv_dpb + 1
+nv_dst      equ nv_drr + 1
+nv_darm     equ nv_dst + 1
+nv_mst      equ nv_darm + 1
+nv_mcho     equ nv_mst + 1
+nv_mold     equ nv_mcho + 1
+nv_mrw      equ nv_mold + 1
+nv_mpt      equ nv_mrw + 1
+nv_mil      equ nv_mpt + 1
+nv_mjump    equ nv_mil + 1
+nv_pc       equ nv_mjump + 1
+nv_pxor     equ nv_pc + 1
+nv_lmode    equ nv_pxor + 1
+nv_kany     equ nv_lmode + 1
+nv_pad      equ nv_kany + 1
+nv_bmask    equ nv_pad + 1
+nv_stride   equ nv_bmask + 2
+nv_pg0      equ nv_stride + 2
+nv_pg1      equ nv_pg0 + 2
+nv_ly       equ nv_pg1 + 2
+nv_cols     equ nv_ly + 2
+nv_px       equ nv_cols + 2
+nv_py       equ nv_px + 2
+nv_pw       equ nv_py + 2
+nv_ph       equ nv_pw + 2
+nv_psrc     equ nv_ph + 2
+nv_psst     equ nv_psrc + 2
+nv_r        equ nv_psst + 2
+nv_s        equ nv_r + 2
+nv_rows     equ nv_s + 2
+nv_lw       equ nv_rows + 2
+nv_lr0      equ nv_lw + 2
+nv_lpt      equ nv_lr0 + 2
+nv_lsplit   equ nv_lpt + 2
+nv_fsi      equ nv_lsplit + 2
+nv_fval     equ nv_fsi + 2
+nv_fcw      equ nv_fval + 2
+nv_flab     equ nv_fcw + 2
+nv_ttl      equ nv_flab + 2
+nv_tlo      equ nv_ttl + 2
+nv_fskip    equ nv_tlo + 2
+nv_bx       equ nv_fskip + 2
+nv_by       equ nv_bx + 2
+nv_bw       equ nv_by + 2
+nv_bn       equ nv_bw + 2
+nv_ppic     equ nv_bn + 2
+nv_lvn      equ nv_ppic + 2
+nv_sv       equ nv_lvn + 2
+nv_cseg     equ nv_sv + 2
+nv_cbk      equ nv_cseg + 2
+nv_cofs     equ nv_cbk + 2
+nv_crem     equ nv_cofs + 2
+nv_pt0      equ nv_crem + 2
+nv_hk       equ nv_pt0 + 2
+nv_hdue     equ nv_hk + 2
+nv_qsi      equ nv_hdue + 2
+nv_mt       equ nv_qsi + 2
+nv_mc       equ nv_mt + 2
+nv_ms       equ nv_mc + 2
+nv_fa       equ nv_ms + 2
+nv_fcx      equ nv_fa + 2
+nv_fcy      equ nv_fcx + 2
+nv_dcx      equ nv_fcy + 2
+nv_dy       equ nv_dcx + 2
+nv_dsrc     equ nv_dy + 2
+nv_dyy      equ nv_dsrc + 2
+nv_dlen     equ nv_dyy + 2
+nv_ml0      equ nv_dlen + 2
+nv_mcy      equ nv_ml0 + 2
+nv_mz       equ nv_mcy + 2
+nv_mrisk    equ nv_mz + 2
+nv_mjt      equ nv_mrisk + 2
+nv_mrng     equ nv_mjt + 2
+nv_mq       equ nv_mrng + 2
+nv_qx       equ nv_mq + 2
+nv_qy       equ nv_qx + 2
+nv_qx2      equ nv_qy + 2
+nv_cx0      equ nv_qx2 + 2
+nv_cy0      equ nv_cx0 + 2
+nv_cr       equ nv_cy0 + 2
+nv_lx0      equ nv_cr + 2
+nv_ly0      equ nv_lx0 + 2
+nv_ldx      equ nv_ly0 + 2
+nv_ldy      equ nv_ldx + 2
+nv_cgat     equ nv_ldy + 2
+nv_tb       equ nv_cgat + 16
+nv_nbuf     equ nv_tb + 34
+nv_dbuf     equ nv_nbuf + 10
+nv_lvb      equ nv_dbuf + 32
+nv_mblk     equ nv_lvb + 64
+nv_zero     equ nv_mblk + 128
+nv_lmask    equ nv_zero + 90
+nv_gly      equ nv_lmask + 768
+nv_ppid     equ nv_ppic + 1
+nv_strk     equ nv_gly + 512        ; dw NV_STREAK_T for this adapter
+nv_cgak     equ nv_strk + 2         ; dw nv_cgat's colours (nv_ik, nv_pp)
+nv_mrect    equ nv_cgak + 2         ; 4 dw: the message slot's box
+nv_vback    equ nv_mrect + 8        ; db 1: a viewfinder just closed
+nv_pdws     equ nv_vback + 1        ; db the POI the crosshair dwells on
+nv_pdw0     equ nv_pdws + 1         ; dw ...since this tick
+NV_BSS      equ nv_pdw0 + 2 - rr_image_end
     RR_MODULE_END NV_BSS
