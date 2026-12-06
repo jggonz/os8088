@@ -1398,6 +1398,81 @@ The jam is forced by poking NAV's jam counter. Broken on purpose: with
 the cue's index off by one in SND, the guest test failed on all four
 refusals (NO DESTINATION heard as JAMMED, and so on).
 
+## 2026-12-06 - The debris field on the scanner, the station's name, and the scenes measured (`RR_ABI` 22)
+
+**The field as a contact.** After a kill in open space RNG used to go
+dark, even though the wreckage was right ahead. Now the contact rule has
+a third source: the enemy, else the station, else the DEBRIS FIELD
+(thing 0). FLT publishes it with `RRSIF_FIELD` through the copy it
+already used for the station. The two records keep their range at the
+same offset from their position, so one copy serves both, and the
+assembler checks that. FLT gained 16 bytes. VID's change is one flag
+added to an immediate (0 bytes), and NAV stops putting its selection dot
+over a field (+7). A Skirmish with the enemy alive never reaches the new
+branch.
+
+**The well names the contact.** The owner said yes to the TGT well
+showing the station's name. The name comes from the block VID already
+copies: NAV writes it, space-padded, from the system record (`RRSI_LNAME`,
+the enemy's shield and hull words, which are zero with no enemy). That
+means generated systems' names work too. Under a field the well says
+DEBRIS. The text field grew from 7 to 8 cells, because a name can be 8
+characters (SPEC 18.6).
+
+**The bug that took the afternoon.** The first build froze on the first
+frame of any jump. The game sat in JUMP mode with its clock stopped, and
+the CPU ran through zeroed memory two bytes at a time. Bisecting by
+module (NAV reverted: still frozen; VID reverted: fine) put it in VID's
+text formatter. The shared tail `.c7` had been changed from `mov cx, 7` to
+`dec cx` so the new 8-cell name could share it. But RNG's "------" also
+jumps to `.c7`, with CX never set, so `rep movsb` copied about 64KB across
+VID's segment. It happens only on a frame with no contact at all: none in
+a Skirmish, none at a station, but every jump. Two bytes put it right.
+
+**Checked by keys.** `reguluscockpit`'s new contact leg runs on CGA, a
+lone Hercules and mode 0Dh. At HIGHDOCK it spawns a gunship, pins its hull
+at 1 and kills it with the player's own fire, then checks that the station
+still wins. It jumps to MERIDIAN and kills a second one: the field is the
+contact, the well reads DEBRIS on every page, a turn moves the dot to the
+same place on each page, and backing off makes RNG count up. Two breakages
+were made on purpose: without VID's flag RNG went dark, and without NAV's
+name the well read eight NULs. Both turned the row red.
+
+**The interception rate** (the owner asked whether it feels too low).
+On the guest, by keys, from a fresh KESTREL start: HIGHDOCK to every POI
+and back, twice, 44 jumps. There were 4 interceptions. The reference,
+stepped beside the guest from the same frame, agreed on every jump,
+including the exact rolls. So the rule is wrong in both, not in one. The
+jump's GRACE (two decision points skipped "after a drop-out, so a fight
+is never followed at once by another") is set on every drop-out,
+including an ARRIVAL. Nothing clears it at departure, so every jump after
+the first loses its first two decisions. 43 of the 44 jumps flew with
+grace 2. Short routes then have no decision left, and the map's RISK
+figure (which ignores grace) overstates every route. Expected over those
+jumps: 5.1 with grace as flown, 13.4 as designed. That is 2.3 against 6.1
+in twenty jumps. The fix belongs to the generator's agent and was handed
+over as a description.
+
+**The scenes, measured.** The nav plan's bad scenes are now one
+host-stepped script with seven stages (`rrbench.py scenes`). The guest's
+blocks equal the reference's on every frame on all three machines. The
+viewfinder runs free, because PANEL has no tick. The result is plain:
+every scene except the turning viewfinder is over its budget at the worst
+tenth on every adapter. The worst is a fight in front of a planet at the
+destination ceiling: 776k cycles on Hercules, 6.6 frames a second. Three
+things look like waste before any lever is pulled:
+
+- the viewfinder's first frame on Hercules costs 2.8 million cycles;
+- NAV's FRAME costs 27-79k where 8-17k was predicted;
+- VGA's HUD costs three to five times Hercules'.
+
+The levers are listed in SPEC 17.9.3. None was pulled.
+
+**Not tested here**: kern_mega, the two-card Hercules (not in the
+bench), real hardware. Videos of the kill, the field and two rolls were
+made at the guest's own frame cadence for the owner's look and are not
+committed.
+
 ## Where it stands now (2026-12-06)
 
 The merged tree is green, now at `RR_ABI` 17 with slot M3. The fast tier

@@ -32,6 +32,21 @@ For each adapter, one boot:
      layout's `lampon` pattern - on a page, and on every page within two
      frames.
 
+  6. THE CONTACT (13.5.1, RR_ABI 22), a separate boot on each adapter AND
+     the VGA (mode 0Dh), the game BY KEYS (SETUP's area row to KESTREL):
+     at HIGHDOCK the TGT well's name is the STATION'S - "HIGHDOCK", out of
+     the block (RRSI_LNAME, NAV's) - on every page; a gunship spawned
+     200 m ahead (the spawn record, what NAV writes at an interception),
+     pinned and its hull at 1, killed by the player's own fire (Space
+     held): a debris field is born, and the STATION still wins (RRSIF_LOCAL,
+     RANGE the station's). N, Tab to MERIDIAN, J: at the planet (no local
+     object) a second kill - THE FIELD is the contact: RRSIF_FIELD, RANGE
+     thing 0's, RNG's text that range, the name DEBRIS, every page; a turn
+     moves the scanner's dot (the same place on every page), and astern
+     from the field RNG counts UP with its range. The instruments are read
+     as VID's own caches (each page's set, vid_ic / vid_ic2: the characters
+     on the card and the dot's place), at a frame's end.
+
 Pixels are read out of CARD MEMORY (CGA B800h, two banks; Hercules B000h
 and B800h, four banks a page) at rectangles taken from tools/rrpanel.py's
 own layout - the subject here IS what the cockpit drew, so pixels are the
@@ -52,6 +67,7 @@ import os88ui                                               # noqa: E402
 import rrface as RF_                                        # noqa: E402
 import rrpanel as RP                                        # noqa: E402
 import rrprobe                                              # noqa: E402
+import rrsim as S                                           # noqa: E402
 from os88fixture import need                                # noqa: E402
 
 K = rrprobe.K
@@ -385,16 +401,256 @@ def one(tag, machine, adapter, vidlst, most):
         out(ui, m, p)
 
 
+# --- 6. THE CONTACT: the local object's name, the debris field (13.5.1) ------
+CONTACT = (("cga", "os8088_5150_cga_gla", "cga", "build/rrvidc.lst", 1),
+           ("herc", "os8088_5150_herc_gla", "herc", "build/rrvid.lst", 2),
+           ("vga", "os8088_xt_vga", "p16", "build/rrvp.lst", 2))
+RP_CACHE, RPC_D, RPC_TEXT = 32, 4, 10   # (rrvidhud.inc's cache: 13.3)
+
+
+def lst_imm(path, name):
+    """A bss address off `mov <reg16>, name` (B8+r [LLHH])."""
+    for ln in open(os88build.at(path), errors="replace"):
+        mm = re.match(r"\s*\d+ [0-9A-F]{8} B[89A-F]\[([0-9A-F]{2})([0-9A-F]{2})\]"
+                      r"\s+.*mov \w+, %s\b" % re.escape(name), ln)
+        if mm:
+            return int(mm.group(2) + mm.group(1), 16)
+    raise KeyError(name)
+
+
+def km_text(r):
+    """VID's TS_RANGE characters for a RANGE in hu (vid_ktext, vid_format)."""
+    if r < 20000:
+        v = r // 20
+        return "%d.%02dKM" % (v // 100, v % 100)
+    v = r // 200
+    t = "%02d.%dKM" % (v // 10, v % 10)
+    return (" " + t[1:]) if t[0] == "0" else t
+
+
+class Cockpit(object):
+    """VID's instrument caches, each page's set (vid_ic and, on a two-page
+    mode, vid_ic2), and the block, read at a frame's end."""
+    def __init__(self, m, p, adapter, vidlst, npg):
+        _, inst, _ = RP.build(adapter)
+        txt = (RP.IT_TEXT, RP.IT_STEXT)
+        self.i_name = next(n for n, i in enumerate(inst)
+                           if i["type"] in txt and i["src"] == RP.TS_NAME)
+        self.i_rng = next(n for n, i in enumerate(inst)
+                          if i["type"] in txt and i["src"] == RP.TS_RANGE)
+        self.i_scan = next(n for n, i in enumerate(inst) if i["type"] == RP.IT_SCAN)
+        self.sets = [lst_imm(vidlst, "vid_ic")] + (
+            [lst_imm(vidlst, "vid_ic2")] if npg > 1 else [])
+        self.m, self.p = m, p
+
+    def read(self, frames=2):
+        m, p = self.m, self.p
+        m.breakpoints([{"type": "execseg", "seg": p.block()["spine"], "off": frame_end()}])
+        try:
+            for _ in range(frames):
+                if m.stopped():
+                    m.run()
+                M.until(m, lambda mm: mm.stopped(), "the frame loop's end", guest=20.0)
+            d = p.block()
+            vseg = d["slots"]["V"][0] << 4
+            raw = bytes(m.read(d["segs"]["STATE"] << 4, S.STATE_SIZE))
+            si = bytes(m.read((d["segs"]["SCENE"] << 4) + K["RRSI"], K["RRSI_SIZE"]))
+            pages = []
+            for base in self.sets:
+                def c(n, off, ln):
+                    return bytes(m.read(vseg + base + n * RP_CACHE + off, ln))
+                pages.append(dict(
+                    name=c(self.i_name, RPC_TEXT, 8).decode("latin-1"),
+                    rng=c(self.i_rng, RPC_TEXT, 6).decode("latin-1"),
+                    dot=struct.unpack("<HH", c(self.i_scan, RPC_D, 4))))
+        finally:
+            m.breakpoints([])
+            m.run()
+        st = S.unpack_into(S.Rec(S.STATE), S.STATE, raw)
+        return (st, si[K["RRSI_FLAGS"]],
+                struct.unpack_from("<H", si, K["RRSI_RANGE"])[0], pages)
+
+
+def settle_read(ck, ok, tries=40):
+    """Frame ends until ok(st, flags, range, pages) - the round robin gets
+    to every instrument within N / 3 passes - -> the last reading."""
+    for _ in range(tries):
+        r = ck.read(3)
+        if ok(*r):
+            return r
+    return r
+
+
+def stop(m, p):
+    """Z held to a stop (the thrust latch stops it at 0, 12.9), so a range
+    stands still and RNG's text can be compared with it."""
+    stl = p.block()["segs"]["STATE"] << 4
+
+    def speed(mm):
+        return struct.unpack("<h", bytes(mm.read(stl + S.offs_of("pspeed"), 2)))[0]
+    m.pause()
+    v = speed(m)
+    m.run()
+    if v == 0:                      # (stopped already: a held key would go on)
+        return
+    k = "KeyZ" if v > 0 else "KeyA"
+    m.key(k, down=True, up=False)
+    try:
+        M.until(m, lambda mm: speed(mm) == 0, "a stop (from %d)" % v, guest=20.0)
+    finally:
+        m.key(k, down=False, up=True)
+    p.wait_ticks(3)
+
+
+def kill_ahead(m, p, tag, where):
+    """A gunship 200 m dead ahead (the spawn record, NAV's way in at an
+    interception), pinned - AI frozen, still, shield 0, hull 1 - and killed
+    by the player's own fire (Space held) -> a debris field was born."""
+    stl = p.block()["segs"]["STATE"] << 4
+    o = K["RRST_NAV"] + S.nvb()["SPAWN"]
+    M.heap_read(m, lambda mm: mm.write(
+        stl + o, struct.pack("<BBBBhhh", 1, 1, 0, 0, 0, 0, 400)), "the spawn record")
+    M.until(m, lambda mm: mm.read(stl + S.offs_of("flags"), 1)[0] & S.SF_ENEMY,
+            "the spawn taken", guest=10.0)
+
+    def pin(mm):
+        fl = mm.read(stl + S.offs_of("flags"), 1)[0]
+        mm.write(stl + S.offs_of("flags"), bytes([fl | S.SF_FROZEN]))
+        mm.write(stl + S.offs_of("espeed"), struct.pack("<hh", 0, 0))
+        mm.write(stl + S.offs_of("E"), struct.pack("<3h", 0, 0, 0))
+        mm.write(stl + S.offs_of("eshield"), struct.pack("<HH", 0, 1))
+    M.heap_read(m, pin, "the enemy pinned")
+    m.key("Space", down=True, up=False)
+    try:
+        M.until(m, lambda mm: mm.read(stl + S.offs_of("thing"), 1)[0] == S.TK_FIELD
+                and not mm.read(stl + S.offs_of("flags"), 1)[0] & S.SF_ENEMY,
+                "the kill (%s): a field and the encounter over" % where, guest=30.0)
+    except M.MartyError:
+        pass
+    finally:
+        m.key("Space", down=False, up=True)
+    th = m.read(stl + S.offs_of("thing"), 1)[0]
+    return check(th == S.TK_FIELD, "%s: %s: the pinned gunship (hull 1) under the "
+                 "player's fire and no debris field (thing 0 kind %d)" % (tag, where, th))
+
+
+def contact_leg(tag, machine, adapter, vidlst, npg):
+    import regulusnavkeys as NK
+    with os88ui.boot(SYSIMG, apps=GAMEIMG, machine=machine, quick=True,
+                     verbose=False) as ui:
+        m = ui.m
+        ui.open_drive("B")
+        ui.still()
+        p = launch(ui, m)
+        key(p, "Enter", K["RRMO_SETUP"])
+        key(p, "ArrowDown")
+        key(p, "ArrowDown")
+        for _ in range((S.FA_NPUBLIC - S.FA_DEFAULT) % (S.FA_NPUBLIC + 1)):
+            key(p, "ArrowRight")
+        key(p, "Enter", K["RRMO_SYSTEM"])
+        p.wait(lambda d: d["slots"]["M2"][1] == K["RRM_NAV"], "NAV in M2", 20.0)
+        p.wait_ticks(20)
+        stop(m, p)
+        ck = Cockpit(m, p, adapter, vidlst, npg)
+        stn = NK.SY["pois"][NK.START]["name"].ljust(8)
+        st, fl, rng, pg = settle_read(ck, lambda st, fl, rng, pg: all(
+            q["name"] == stn for q in pg))
+        check(st.lkind and fl & K["RRSIF_LOCAL"] and all(q["name"] == stn for q in pg),
+              "%s: at HIGHDOCK the TGT well reads %r by page (want %r), flags %02X "
+              "(want LOCAL), the local object kind %d" % (
+                  tag, [q["name"] for q in pg], stn, fl, st.lkind))
+        if kill_ahead(m, p, tag, "at HIGHDOCK"):
+            st, fl, rng, pg = settle_read(ck, lambda st, fl, rng, pg: all(
+                q["name"] == stn and q["rng"] == km_text(rng) for q in pg))
+            check(fl & K["RRSIF_LOCAL"] and not fl & K["RRSIF_FIELD"]
+                  and rng == st.lrange and st.thing[0].tkind == S.TK_FIELD
+                  and all(q["name"] == stn and q["rng"] == km_text(rng) for q in pg),
+                  "%s: a field beside the station: flags %02X (want LOCAL, not FIELD), "
+                  "RANGE %d (the station's %d), TGT %r, RNG %r by page - the station "
+                  "must win (13.5.1's order)" % (tag, fl, rng, st.lrange,
+                                                 [q["name"] for q in pg],
+                                                 [q["rng"] for q in pg]))
+        # to MERIDIAN: a planet, no local object
+        nv = NK.hold(m, p, "KeyN", lambda v: v.flags & NK.N.NVF_OVERLAY, "N")
+        for _ in range(len(NK.SY["pois"]) + 2):
+            if nv.sel == NK.DEST:
+                break
+            b = nv.sel
+            nv = NK.hold(m, p, "Tab", lambda v, b=b: v.sel != b, "Tab")
+        M.until(m, lambda mm: NK.nav_now(mm, p).charge == 0, "the drive", guest=30.0)
+        NK.hold(m, p, "KeyJ", lambda v: v.mode in (NK.N.NM_SPOOL, NK.N.NM_JUMP), "J")
+        box = {}
+
+        def there(mm):
+            box["nv"] = NK.nav_now(mm, p)
+            box["f"] = mm.read((p.block()["segs"]["STATE"] << 4) + S.offs_of("flags"), 1)[0]
+            return box["f"] & S.SF_ENEMY or (box["nv"].mode == NK.N.NM_AREA
+                                             and box["nv"].here == NK.DEST)
+        M.until(m, there, "the arrival at MERIDIAN", guest=150.0)
+        if not check(not box["f"] & S.SF_ENEMY, "%s: the jump to MERIDIAN was "
+                     "intercepted - the field's leg wants open space" % tag):
+            return
+        p.wait_ticks(10)
+        stop(m, p)
+        if not kill_ahead(m, p, tag, "at MERIDIAN"):
+            return
+
+        def want(st, fl, rng, pg):
+            return all(q["name"] == "DEBRIS  " and q["rng"] == km_text(rng) for q in pg)
+        st, fl, rng1, pg = settle_read(ck, want)
+        t0 = st.thing[0]
+        check(not st.lkind and fl & K["RRSIF_NOTGT"] and fl & K["RRSIF_FIELD"]
+              and not fl & K["RRSIF_LOCAL"] and rng1 == t0.trange
+              and want(st, fl, rng1, pg),
+              "%s: THE FIELD the contact: flags %02X (want NOTGT|FIELD), RANGE %d "
+              "(thing 0's %d), TGT %r, RNG %r by page (want 'DEBRIS', %r)" % (
+                  tag, fl, rng1, t0.trange, [q["name"] for q in pg],
+                  [q["rng"] for q in pg], km_text(rng1)))
+        dot0 = pg[0]["dot"]
+        m.key("ArrowRight", down=True, up=False)    # a turn: the dot moves
+        p.wait_ticks(8)
+        m.key("ArrowRight", down=False, up=True)
+        st, fl, _, pg = settle_read(ck, lambda st, fl, rng, pg: all(
+            q["dot"] == pg[0]["dot"] and q["dot"] != dot0 for q in pg))
+        check(fl & K["RRSIF_FIELD"]
+              and all(q["dot"] != dot0 and q["dot"] == pg[0]["dot"] for q in pg),
+              "%s: a turn and the scanner's dot by page %r (was %r): it must "
+              "move, to one place on every page" % (tag, [q["dot"] for q in pg], dot0))
+        m.key("KeyZ", down=True, up=False)      # astern, away from the field
+        p.wait_ticks(40)
+        m.key("KeyZ", down=False, up=True)
+        m.key("KeyA", down=True, up=False)      # ...and back to a stop
+        p.wait_ticks(30)
+        m.key("KeyA", down=False, up=True)
+        st, fl, rng2, pg = settle_read(ck, lambda st, fl, rng, pg: st.pspeed == 0
+                                       and want(st, fl, rng, pg))
+        check(fl & K["RRSIF_FIELD"] and rng2 == st.thing[0].trange and rng2 > rng1
+              and want(st, fl, rng2, pg),
+              "%s: astern from the field RANGE %d -> %d (thing 0's %d, speed %d), "
+              "RNG %r by page (want %r): RNG must count UP with the field's range"
+              % (tag, rng1, rng2, st.thing[0].trange, st.pspeed,
+                 [q["rng"] for q in pg], km_text(rng2)))
+        print("reguluscockpit: %s: the contact - HIGHDOCK named in the TGT well and "
+              "winning over a field; at MERIDIAN the field (DEBRIS, RNG %s -> %s), "
+              "the dot moving, on %d page(s)" % (tag, km_text(rng1), km_text(rng2),
+                                                 len(pg)), flush=True)
+
 def main():
     need(SYSIMG)
     need(GAMEIMG)
-    only = sys.argv[1:] or [a[0] for a in ADAPTERS]
+    only = sys.argv[1:] or [a[0] for a in ADAPTERS] + ["contact-vga"]
     for a in ADAPTERS:
         if a[0] in only:
             try:
                 one(*a)
             except (M.MartyError, rrprobe.ProbeError, os88ui.UIError) as e:
                 check(False, "%s: %s" % (a[0], e))
+    for a in CONTACT:
+        if a[0] in only or "contact-" + a[0] in only:
+            try:
+                contact_leg(*a)
+            except (M.MartyError, rrprobe.ProbeError, os88ui.UIError) as e:
+                check(False, "contact %s: %s" % (a[0], e))
     if FAILS:
         print("reguluscockpit: %d FAILED" % len(FAILS))
         sys.exit(1)
