@@ -116,10 +116,10 @@ def main():
                  else "double-buffered"))
 
         # close heapfrag through its dock tile, then run it again
-        mo.click(*os88geom.tile_xy(m, hf_win, S))
-        os88marty.until(m, lambda _: os88geom.top(m, S)
-                        == os88geom.winptr(m, hf_win.i, S),
-                        "heapfrag fronted", limit=20)
+        # (through os88ui: CGA's Dock is auto-hidden (SPEC.md 30.6), so a
+        # bare tile click lands on the desktop; raise_window opens the Dock
+        # first and confirms the front from wm_zord)
+        dispcp.raise_covered(m, mo, S, hf_win.i)
         mo.click(hf_win.x + 8, hf_win.y + 9)
         os88marty.until(m, lambda _: not any(
             w.i == hf_win.i and w.visible for w in os88geom.windows(m, S)),

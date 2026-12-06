@@ -510,11 +510,12 @@ def main():
             # minimizes - so "two clicks" lands somewhere different depending
             # on what the app opened last, and the first version of this
             # closed nothing while reporting success.
-            for _ in range(5):
-                vis, top = hf_state()
-                if vis and top:
-                    break
-                mo.click(*tile)
+            # os88ui's raise_window drives it to that state: the tile, with
+            # CGA's auto-hidden Dock opened first (SPEC.md 30.6), where a bare
+            # tile click lands on the desktop - confirmed off wm_zord
+            vis, top = hf_state()
+            if not (vis and top):
+                dispcp.raise_covered(m, mo, S, hwin.i)
                 os88marty.settle(m)
             vis, top = hf_state()
             if not (vis and top):
