@@ -22,7 +22,12 @@ so it costs no slot and no module cache. Little-endian, offsets from its start:
     6  dw the comm table
     8  6 x dw                  a portrait asset by [adapter 0 herc, 1 cga,
                                2 p16][side 0 own, 1 target]
-   20  the assets, then the comm table
+   20  3 x dw                  the BLANK by adapter: a base's bytes (rows x
+                               bytes, plane by plane - both sides' bases are
+                               one size at one byte phase) of a DARK PANEL, a
+                               dotted bezel on black: a portrait's well with
+                               the portraits OFF (art_blank)
+   26  the assets, the blanks, then the comm table
 
 A portrait asset (RFA): the frames as overlay INDICES, never "the base's own"
 - each box's base pixels are an overlay of their own - so a frame change is
@@ -542,17 +547,49 @@ def art_asset(p, adp, base_off):
     return out
 
 
+def blank_pixels(adp):
+    """The portraits OFF (RRO_NOFACE): a dark panel - black, a dotted bezel
+    inside it in the adapter's dimmest ink."""
+    A = ADP[adp]
+    W, H = SIZE[A["grid"]]
+    ink = {"herc": 1, "cga": 1, "p16": RT.ROLE["grey1"]}[adp]
+    d = 3 if A["grid"] == "herc" else 2
+    img = [[0] * W for _ in range(H)]
+    for y in range(d, H - d):
+        for x in range(d, W - d):
+            edge = y in (d, H - 1 - d) or x in (d, W - 1 - d)
+            if edge and not (x + y) & 1:
+                img[y][x] = ink
+    return img
+
+
+def art_blank(adp):
+    A = ADP[adp]
+    W, H = SIZE[A["grid"]]
+    ph = {at[0] % A["ppb"] for at in A["at"]}
+    assert len(ph) == 1, "both portraits at one byte phase"
+    return pack_rect(blank_pixels(adp), 0, 0, W, H, adp, ph.pop())[0]
+
+
 def art_file():
     """REGULUS.ART (module docstring), deterministic."""
     ps = {q.name: q for q in pilots()}
     own, tgt = ps[OWN_PILOT], ps[TGT_PILOT]
     assert own.side == 0 and tgt.side == 1, "the own pilot is side 0, the target's 1"
-    body = bytearray(20)
+    body = bytearray(26)
     dirw = []
+    sizes = []
     for adp in ART_ADP:
         for p in (own, tgt):
             dirw.append(len(body))
-            body += art_asset(p, adp, len(body))
+            a = art_asset(p, adp, len(body))
+            sizes.append(a[0] * a[1] * a[2])            # the base: bytes x rows x planes
+            body += a
+    for k, adp in enumerate(ART_ADP):                   # the BLANKs (RRA_BLANK)
+        bl = art_blank(adp)
+        assert sizes[2 * k] == sizes[2 * k + 1] == len(bl), "a blank is either side's base's size"
+        struct.pack_into("<H", body, 20 + 2 * k, len(body))
+        body += bl
     c = comms()
     cpos = len(body)
     body += bytes(2 * len(COMM_MAP))
@@ -605,6 +642,9 @@ def art_check(b):
         A = ADP[adp]
         nb, H, planes, nov = b[off:off + 4]
         boff = struct.unpack_from("<H", b, off + 4)[0]
+        blank = struct.unpack_from("<H", b, 20 + 2 * (k // 2))[0]
+        if b[blank:blank + nb * H * planes] != art_blank(adp):
+            raise FaceError("REGULUS.ART: %s's BLANK is not its dark panel" % adp)
         recs = [struct.unpack_from("<BBBBH", b, off + 22 + 6 * j) for j in range(nov)]
         ppb, bpp = A["ppb"], A["bpp"]
         phase = A["at"][p.side][0] % ppb

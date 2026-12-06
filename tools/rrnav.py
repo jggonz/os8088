@@ -762,6 +762,9 @@ def backdrop_of(sy, item, W, sun_d=None):
             nx, ny = 57, 95
         bd["night"] = [max(-127, min(127, nx)), max(-127, min(127, ny))]
         bd["nightmat"], bd["nightshade"] = T.MAT['night'], 1
+        if sun_d:                           # RRSB_PHASE: toward the sun . toward
+            d = item['d']                   # the player, at the disc (the sun far
+            bd["phase"] = max(-127, min(127, -(sum(sun_d[c] * d[c] for c in range(3)) * 127 >> 28)))
     return bd
 
 
@@ -784,21 +787,10 @@ BIG_SCALE = 1.25        # the approach ceiling: a local object with no enemy nea
 #                         drawn up to this many times the size curve's ceiling
 
 
-class big_scale:
-    """The approach ceiling: a local object drawn `f` times the size curve's
-    ceiling. A prototype of the plan's RRSOF_BIG flag, made by scaling
-    rrtables' range table for the length of one render (nothing is edited)."""
-
-    def __init__(self, f):
-        self.f = f
-
-    def __enter__(self):
-        self.keep = T.scale_for_range
-        f = self.f
-        T.scale_for_range = lambda r, k=self.keep: int(k(r) * f)
-
-    def __exit__(self, *a):
-        T.scale_for_range = self.keep
+def big_grow(f):
+    """The approach scale as RRSOL_BIG's growth g (S += (S >> 5) * g,
+    REGULUS-SPEC 17.9): x1.25 is 8."""
+    return int(round((f - 1.0) * 32))
 
 
 def render(scene, adapter, big=1.0):
@@ -830,8 +822,12 @@ def render(scene, adapter, big=1.0):
         finally:
             inmesh[0] = False
     R.polygon, R.draw_mesh = counted, mesh
+    if big != 1.0:                      # RRSOL_BIG (R3D reads it under NAVX)
+        scene = dict(scene, navx=scene.get("navx") or {},
+                     objects=[dict(o, big=True, grow=big_grow(big)) if o else o
+                              for o in scene.get("objects", [])])
     try:
-        with big_scale(big):
+        if True:
             fr = R.render(scene, adapter)
     finally:
         R.polygon, R.draw_mesh = keep, keepm
@@ -929,56 +925,29 @@ INK_SEL = T.ink(T.MAT['glow'], 0)           # orange
 INK_GLARE = T.ink(T.MAT['dust'], 7)
 
 
-def draw_markers(fr, marks):
-    g = fr.g
-    for x, y, half, style, _ in marks:
-        hx = half * g['fx16'] // g['fy16']
-        if style == MK_GLARE:
-            for dx, dy in ((0, 0), (-1, 0), (1, 0), (0, -1), (0, 1)):
-                fr.dot(x + dx, y + dy, INK_GLARE, record=False)
-            continue
-        if style == MK_EDGE:
-            for dx, dy in ((0, 0), (-2, 0), (2, 0), (0, -2), (0, 2), (-1, -1), (1, 1), (-1, 1), (1, -1)):
-                fr.dot(x + dx, y + dy, INK_SEL, record=False)
-            continue
-        ink = INK_SEL if style == MK_SELECT else INK_MARK
-        for k in range(2 if style == MK_SELECT else 1):
-            a, b = hx + 2 * k * g['fx16'] // g['fy16'], half + 2 * k
-            R.line(fr, x - a, y - b, x + a, y - b, ink)
-            R.line(fr, x - a, y + b, x + a, y + b, ink)
-            R.line(fr, x - a, y - b, x - a, y + b, ink)
-            R.line(fr, x + a, y - b, x + a, y + b, ink)
+def navx_markers(marks):
+    """markers()'s list as the packet's (RRSNX_MARK, REGULUS-SPEC 17.9):
+    [x, y, half, style, ink, tag] - R3D draws them (rrrender.marker_lines)."""
+    ink = {MK_GLARE: INK_GLARE, MK_SQUARE: INK_MARK, MK_SELECT: INK_SEL, MK_EDGE: INK_SEL}
+    return [[x, y, half, style, ink[style], i + 1] for x, y, half, style, i in marks[:R.NAVX_MAXMARK]]
+
+
+def jump_move(speed):
+    """A jump frame's RRSC_MOVE from its speed (0..63): the streaks' length
+    is R3D's dust push of that move (rrrender.advance, streak_lines)."""
+    return min(255, speed * 4)
 
 
 def streaks(dust, g, speed, seed):
-    """Dust as streaks: each particle moves outward from the centre by
-    x >> a (a by its layer and the speed, 0..7) and is drawn from where it
-    was. -> (new dust, [(x0, y0, x1, y1)] view pixels, seed)"""
-    W32, H32 = g['w'] * 32, g['h'] * 32
-    out, lines = [], []
-    for x, y, L in dust:
-        a = max(1, 6 - ((speed * (L + 5)) >> 6))            # 6 slow .. 1 fast
-        nx, ny = x + (x >> a) + (1 if x >= 0 else -1) * 16, y + (y >> a) + (1 if y >= 0 else -1) * 16
-        C(mem=4, alu=14)
-        if speed:
-            lines.append(((x >> 6) + g['w'] // 2, (y >> 6) + g['h'] // 2,
-                          (nx >> 6) + g['w'] // 2, (ny >> 6) + g['h'] // 2))
-        if abs(nx) >= W32 or abs(ny) >= H32:
-            seed = R.dust_rng(seed)
-            r1 = seed
-            seed = R.dust_rng(seed)
-            r2 = seed
-            nx = (((r1 * W32) >> 16) - W32 // 2)
-            ny = (((r2 * H32) >> 16) - H32 // 2)
-            L = (r1 ^ r2) & 7
-        out.append([nx, ny, L])
-    return out, lines, seed
-
-
-def draw_streaks(fr, lines):
-    ink = T.ink(T.MAT['dust'], 7)
-    for x0, y0, x1, y1 in lines:
-        R.line(fr, x0, y0, x1, y1, ink)
+    """Dust as STREAKS (REGULUS-SPEC 17.9): R3D's own step of the first 12
+    particles by the jump's move, each drawn from where it was. -> (new dust,
+    the old dust, [(x0, y0, x1, y1)] the streaks, seed)"""
+    a = R.advance({"dust": dust, "dseed": seed, "motion": {"move": jump_move(speed)},
+                   "navx": {"streak": True}}, g)
+    C(mem=4 * len(dust), alu=14 * len(dust))
+    old = a.get("dust_old")
+    lines = [ln[:4] for ln in R.streak_lines(old, a["dust"], g)] if old else []
+    return a["dust"], old, lines, a["dseed"]
 
 
 # =====================================================================
@@ -1090,7 +1059,7 @@ def sun_dir(sy, P, area=None):
 def scene_area(sy, area, W, adapter, local=None, big=1.0, dust=None):
     """An area's SCENE as FLT's FRAME would publish it."""
     it = pick(area, W)
-    sc = {"objects": [None, local] if local else [], "light": R.DEFAULT_LIGHT,
+    sc = {"objects": [None, local] if local else [], "light": R.DEFAULT_LIGHT, "navx": {},
           "backdrop": backdrop_of(sy, it, W, sun_dir(sy, area['P'], area)) if it else None,
           "dust": dust if dust is not None else scatter(adapter), "lines": []}
     sd = sun_dir(sy, area['P'], area)
@@ -1171,9 +1140,9 @@ def pics(out, adapters=('cga', 'herc', 'planar16')):
             if lp[2] > 0:
                 sc["objects"] = [None, station_obj([lp[0] * ARRIVE_HU >> 14, lp[1] * ARRIVE_HU >> 14,
                                                     lp[2] * ARRIVE_HU >> 14])]
-            fr, st = render(sc, ad)
             mk = markers(sy, dirs, Wt, g, sel, area)
-            draw_markers(fr, mk)
+            sc["navx"] = {"markers": navx_markers(mk)}
+            fr, st = render(sc, ad)
             c = frame_cost(fr, st, nmark=mk, navframe=nav_frame_cost(len(dirs), len(mk)), tickx=4800)
             cap = 'NAV OVERLAY AT HIGHDOCK  %s  %d MARKS' % (ad.upper(), len(mk))
             sub = (name_line(sy, P, sel) if sel is not None else 'NO SELECTION') + '   ' + cost_line(c)
@@ -1183,7 +1152,7 @@ def pics(out, adapters=('cga', 'herc', 'planar16')):
         j = Jump(sy, P, gz, seed=1)
         dj = unit14([j.Ps[c] - P[c] for c in range(3)])
         Wj = look_at(dj)
-        dust, seed = scatter(ad, 12), 0xACE1
+        dust, seed, old = scatter(ad, 12), 0xACE1, None
         shots = [int(j.n * u) for u in (0.04, 0.2, 0.4, 0.6, 0.78, 0.88, 0.95, 1.0)]
         prevf, k = 0, 0
         for t in range(1, j.n + 1):
@@ -1191,20 +1160,19 @@ def pics(out, adapters=('cga', 'herc', 'planar16')):
             speed = min(63, (f - prevf) >> 3)
             prevf = f
             if t % 2 == 0:                                  # a frame every two ticks
-                dust, slines, seed = streaks(dust, g, speed, seed)
+                dust, old, slines, seed = streaks(dust, g, speed, seed)
             if t in shots:
                 skj = sky(sy, Pt, near=gz)
                 dest = [e for e in skj if e['i'] == gz][0]
                 item = dict(i=gz, kind=K_PLANET, d=dest['d'], t=dest['t'])
-                sc = {"objects": [], "light": R.DEFAULT_LIGHT, "dust": [], "lines": [],
-                      "backdrop": backdrop_of(sy, item, Wj, sun_dir(sy, Pt)) if dest['disc'] else None}
-                fr, st = render(sc, ad)
                 gl = [(e['i'], e['d']) for e in skj if not e['here'] and e['i'] != gz]
                 mk = markers(sy, dict(gl), Wj, g, None, style=MK_GLARE)
                 if not dest['disc']:
                     mk += markers(sy, {gz: dest['d']}, Wj, g, gz)
-                draw_markers(fr, mk)
-                draw_streaks(fr, slines)
+                sc = {"objects": [], "light": R.DEFAULT_LIGHT, "dust": dust, "dust_old": old, "lines": [],
+                      "navx": {"markers": navx_markers(mk), "streak": True},
+                      "backdrop": backdrop_of(sy, item, Wj, sun_dir(sy, Pt)) if dest['disc'] else None}
+                fr, st = render(sc, ad)
                 c = frame_cost(fr, st, extra_lines=slines, nmark=mk, ndust=12,
                                navframe=nav_frame_cost(len(gl) + 1, len(mk)), tickx=jump_tick_cost() * 2 - FIXED['ticks'])
                 cap = 'JUMP TO GORSE  %s  T+%.1fS OF %.1fS  %d%%' % (ad.upper(), t / TICKS_S, j.n / TICKS_S,
@@ -1433,11 +1401,12 @@ def costs():
             sc = scene_area(sy, area, Wt, ad)
             if lp[2] > 4000:
                 sc["objects"] = [None, station_obj([lp[0] * 700 >> 14, lp[1] * 700 >> 14, lp[2] * 700 >> 14])]
+            mk = markers(sy, dirs, Wt, g, select(dirs, Wt, None), area)
+            sc["navx"] = {"markers": navx_markers(mk)}
             try:
                 fr, st = render(sc, ad)
             except AssertionError:
                 continue
-            mk = markers(sy, dirs, Wt, g, select(dirs, Wt, None), area)
             c = frame_cost(fr, st, nmark=mk, navframe=nav_frame_cost(len(dirs), len(mk)), tickx=4800)
             c['marks'] = len(mk)
             if worst is None or (c['marks'], c['total']) > (worst['marks'], worst['total']):
@@ -1450,22 +1419,23 @@ def costs():
         worst = None
         for lace in ((False, True) if ad == 'herc' else (False,)):
             worst = None
-            dust, seed, prevf = scatter(ad, 12), 0xACE1, 0
+            dust, seed, prevf, old = scatter(ad, 12), 0xACE1, 0, None
             for t in range(1, j.n + 1):
                 Pt, f = jump_pos(j.P0, j.Ps, t, j.n)
                 speed = min(63, (f - prevf) >> 3)
                 prevf = f
                 if t % 2:
                     continue
-                dust, slines, seed = streaks(dust, g, speed, seed)
+                dust, old, slines, seed = streaks(dust, g, speed, seed)
                 skj = sky(sy, Pt, near=gz)
                 dest = [e for e in skj if e['i'] == gz][0]
                 item = dict(i=gz, kind=K_PLANET, d=dest['d'], t=dest['t'])
-                sc = {"objects": [], "light": R.DEFAULT_LIGHT, "dust": [], "lines": [], "interlace": lace,
-                      "backdrop": backdrop_of(sy, item, Wj, sun_dir(sy, Pt)) if dest['disc'] else None}
-                fr, st = render(sc, ad)
                 gl = dict((e['i'], e['d']) for e in skj if not e['here'] and e['i'] != gz)
                 mk = markers(sy, gl, Wj, g, None, style=MK_GLARE)
+                sc = {"objects": [], "light": R.DEFAULT_LIGHT, "dust": dust, "dust_old": old, "lines": [],
+                      "interlace": lace, "navx": {"markers": navx_markers(mk), "streak": True},
+                      "backdrop": backdrop_of(sy, item, Wj, sun_dir(sy, Pt)) if dest['disc'] else None}
+                fr, st = render(sc, ad)
                 c = frame_cost(fr, st, extra_lines=slines, nmark=mk, ndust=12,
                                navframe=nav_frame_cost(len(gl) + 1, len(mk)),
                                tickx=jump_tick_cost() * 2 - FIXED['ticks'])

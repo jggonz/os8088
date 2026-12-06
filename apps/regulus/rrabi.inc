@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 12          ; the spine refuses a module built with another
+RR_ABI          equ 13          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -46,7 +46,11 @@ RR_ABI          equ 12          ; the spine refuses a module built with another
                                 ; RR_SIMVER 8 - STATE's block grew W, the
                                 ; enemy-present flag and the local object,
                                 ; RRSNF_SYS, RRSIF_NOTGT, the local object as
-                                ; object 1, .RRC format 2)
+                                ; object 1, .RRC format 2; 13: what
+                                ; R3D draws for Phase 2 (Wave N3) - RRSF_NAVX
+                                ; read, the markers, streaks and sub-window,
+                                ; RRSOL_BIG with its growth RRSOL_GROW,
+                                ; RRSB_PHASE drawn, RRD_MAXLRECT 255)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -136,6 +140,9 @@ RRA_SIZE        equ 4           ; dw its bytes (0: 'RRA', db 1)
 RRA_COMM        equ 6           ; dw the comm table: RRA_NCOMM x dw, a list
 RRA_DIR         equ 8           ; 6 x dw: a portrait by [adapter 0 Hercules,
                                 ;   1 CGA, 2 mode 0Dh][side 0 own, 1 target]
+RRA_BLANK       equ 20          ; 3 x dw by adapter: a base's bytes of a dark
+                                ;   panel, a well with the portraits OFF
+                                ;   (RRO_NOFACE, 13.5; rrface.py art_blank)
 RRA_NCOMM       equ 11          ; the lists: 0 a fight's START, then RRCM_*
 RRFA_NB         equ 0           ; a portrait: db its base's bytes a row,
 RRFA_H          equ 1           ;   db rows, db planes (1, 4), db overlays,
@@ -184,11 +191,16 @@ RRSC_LIGHT      equ 6           ; 3 x dw, s2.14, pointing TOWARD the light
 RRSC_OBJ        equ 12          ; RRSC_MAXOBJ x RRSO_SIZE
 RRSC_MAXOBJ     equ 2
 RRSO_MODEL      equ 0           ;   db RRMDL_*
-RRSO_LEVEL      equ 1           ;   db 0 near, 1 mid, 2 far; | RRSOL_BIG
+RRSO_LEVEL      equ 1           ;   db 0 near, 1 mid, 2 far (bits 0-1);
+RRSOL_LEV       equ 0x03        ;   | RRSOL_BIG | growth << RRSOL_GSH
 RRSOL_BIG       equ 0x80        ;   a LARGE object (a station close up): its
-                                ;   vertices are kept in 1/128 pixel, so it
-                                ;   may pass 127 pixels from its centre
-                                ;   (REGULUS-SPEC 17.9; R3D from Wave N3)
+                                ;   vertices' x is kept in 1/128 pixel, so it
+                                ;   may pass 127 pixels from its centre, and
+                                ;   its scale is GROWN by g/32 (S += (S >> 5)
+                                ;   * g): x1.25 is g = 8 (REGULUS-SPEC 17.9).
+                                ;   R3D reads it only under RRSF_NAVX
+RRSOL_GROW      equ 0x7C        ;   g, 0..31 (bits 2-6), with RRSOL_BIG only
+RRSOL_GSH       equ 2
 RRSO_CENTRE     equ 2           ;   3 x dw, half-metres, int16
 RRSO_BASIS      equ 8           ;   9 x dw: the model's X axis (x, y, z) in
                                 ;   view space, then Y, then Z; s2.14
@@ -202,9 +214,10 @@ RRSB_NIGHTY     equ 3           ;   db   radius
 RRSB_NIGHTINK   equ 4           ;   db planet: the night side's ink
 RRSB_PHASE      equ 5           ;   db planet: its PHASE, s.7 - the cosine of
                                 ;   the angle between the light and the view
-                                ;   at the disc: 0 half lit (every packet
-                                ;   before RR_ABI 10), +127 full, -127 new
-                                ;   (REGULUS-SPEC 17.9; R3D draws it from N3)
+                                ;   at the disc: 0 half lit (as before Phase
+                                ;   2), +127 full, -127 new (REGULUS-SPEC
+                                ;   17.9: an elliptical terminator). R3D
+                                ;   reads it only under RRSF_NAVX
 RRSB_BLOB       equ 8           ;   RRSB_MAXBLOB x RRSD_SIZE
 RRSB_MAXBLOB    equ 6
 RRSD_DIR        equ 0           ;     3 x dw s2.14
@@ -554,9 +567,11 @@ RRD_HSEG        equ 252         ; a PAGED mode only (VP's, VID's Hercules pages:
 RRD_DREW        equ 254         ; (VP flips to it at PRESENT only then)
 RR_COMP_PIX     equ 256         ; view row y starts at RR_COMP_PIX + y * RRG_VSTRIDE
 RRD_LRECT       equ 0x3800      ; RRD_MAXLRECT x (db xb, db y, db wb, db h): the
-RRD_MAXLRECT    equ 136         ; lines' and marks' pieces (8 x 8 + 4 a frame, two
-                                ; frames), AFTER the pixels (R3D refuses a view
-                                ; whose pixels reach it)
+RRD_MAXLRECT    equ 255         ; lines', marks', streaks' and markers' pieces
+                                ; (8 x 8 + 4 + 12 x 4 + 8 a frame, two frames:
+                                ; 248 - REGULUS-SPEC 17.9), AFTER the pixels
+                                ; (R3D refuses a view whose pixels reach it);
+                                ; RRD_NLRECT is a byte
 %if RRD_DUST + RRD_MAXDUST * 2 > RRD_NLRECT || RRD_DREW >= RR_COMP_PIX || RRD_HSEG <= RRD_NLRECT
  %error "rrabi: the dirty list runs into COMPOSE's pixels"
 %endif

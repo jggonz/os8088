@@ -452,7 +452,7 @@ long before the patched instruction runs:
 | mechanism | the worked example | off-cost |
 |---|---|---|
 | **a patched immediate** | FLT: FRAME's `mov byte [es:RRSC_FLAGS], RRSF_EXT` and `mov byte [es:RRSC_NDUST], FL_NDUST` are the instructions there were before the options; `fl_optap` writes `RRSF_EXT | RRSF_ILACE` or `FL_NDUST12` into their last byte (`fl_oflg`, `fl_ondu`) | 0 |
-| **a verb-table entry** | SND, sound off: `sn_optap` puts `sn_svmute` (the clock kept, `SN_SLEEPMAX` answered) in its own header's `RRV_S_SERVICE` entry - the spine reads the entry at every call - after keying every voice off once; on again, `sn_service` back and the mode's song from its top. VID and VP, `RRO_NOFACE` (13.5): `vid_optap` puts the plain HUD verb in their `RRV_V_HUD` entry, or `vid_ahud` / `vp_ahud` (the faces' look, then the plain verb) | 0 a service, 0 a frame |
+| **a verb-table entry** | SND, sound off: `sn_optap` puts `sn_svmute` (the clock kept, `SN_SLEEPMAX` answered) in its own header's `RRV_S_SERVICE` entry - the spine reads the entry at every call - after keying every voice off once; on again, `sn_service` back and the mode's song from its top. VID and VP, `RRO_NOFACE` (13.5): `vid_optap` puts the plain HUD verb in their `RRV_V_HUD` entry, or `vid_ahud` / `vp_ahud` (the faces' look, then the plain verb) - or, for the one HUD verb after the option changed, `vid_pfix`, which draws the wells on every page (the portraits, or OFF the dark panels) and puts the frame's verb back | 0 a service, 0 a frame |
 | **a patched operand address** | SND, music off: `sn_target`'s `mov al, [sn_want]` reads `sn_ff` (a byte holding "no song") instead; `sn_optap` then makes the next service poll | 0 |
 | **a patch table, in and out** | R3D, the interlace (11.3.1): `r3_iltab` lists every word that differs between the code with no interlace and the interlace-aware code - a `CALL`'s operand (`r3_fillbox` / `r3_fillbd`, `r3_inprv` / `r3_inprvil`, `r3_bddraw` / `r3_bddrawil`, `r3_pair` / `r3_pairil`, `r3_pair` / `r3_pairend`), a `MOV CX`'s count (the histories' flag byte carried or not), `r3_lput`'s five bytes - and `r3_ilset` writes one column or the other. A build that draws a page (R3DP, R3DH: 8.3, 8.4) has no list, so no list rows, and has `r3_hswap`'s count instead: the parked page's flag is traded with the live one's only while aware, and `r3_ilframe` stays aware while EITHER page's history holds an interlaced box | 0 |
 | **an existing branch as the door** | R3D learns of the interlace from the packet, not the record (the options page's preview, the exactness harness and a recording all hand it packets): `r3_draw`'s test for a producer's packet became `cmp byte [es:RRSC_FLAGS], RRSF_EXT` / `je` - the same bytes and cycles - so a packet with an option's flag FAILS it and falls to `r3_ilframe`, which patches in; while aware the compare's operand is 0FFh so every frame comes that way, and when no packet asks and no history holds an interlaced box `r3_ilframe` patches out. VID learns from the list: `RRDN_ILACE` (80h) in `RRD_NRECT` fails the cap test `vid_present` always made (`cmp al, RRD_MAXRECT` / `jbe`), and the cap's arm, `vid_over`, runs the interlaced pass | 0 |
@@ -1974,6 +1974,19 @@ After it (image + bss of W2's 32KB):
 `r3_drawfx`, `r3_lndrawx`, `r3_mkdraw` and the shapes, and 330-460 of bss,
 the four line slots the marks take and the extension's copy.)
 
+(Phase 2's NAV extension, 17.9 - Wave N3 - as it stands: R3D 19,137 +
+7,597 = 81.6%, R3DC 18,721 + 6,285 = 76.3%, R3DP 19,784 + 7,339 = 82.8%,
+R3DH 19,030 + 8,648 = 84.5% - 1,823 to 1,876 bytes of image each
+(`rr3dnav.inc`: the door and the patches 340, the markers 370, the
+streaks 310, the phase 470, the large object 130, the sub-window 140-220) and
+1,210 of bss (1,640 on a page: its third buffers), most of it the thirteen
+line slots the streaks and the markers take (33 bytes each, x2, x3 on a
+page). Over 2's 75% line on every build, under the gate's 90%: the next
+grower here is the split's second step - the sub-window and the phase
+could leave R3D for the panel's own module, but they draw with R3D's cores
+and its history, so moving them copies the cores; the props' guest slot
+(N7) is the one that should not land in R3D as it stands.)
+
 (R3DH carries the second page's history - 486 bytes of bss, as R3DP does - and
 the card's row arithmetic, and not the dirty list. R3DP grew 14 bytes for
 `RRSV_LATCH` and a one-page clear.)
@@ -2639,7 +2652,7 @@ readout, the lock, the player's hit flash, the portraits and the taunts
 | 6 `RRSX_EAMMO` | db x 2: the enemy's rounds, as `RRSX_PAMMO` |
 | 8 `RRSX_FEV`, 10 `RRSX_FEV2` | dw rrsim `EV_*` and `EV2_*` of every tick since the last packet, ORed - a one-tick event (a launch, a lock, a decoy) is never lost between frames |
 | 12 `RRSX_COMM`, 13 `RRSX_COMMN` | db the last COMM (`RRCM_*`), db its serial, bumped with every new one |
-| 14 `RRSX_PFLASH` | db frames left to flash the cockpit: the player was hit (`EV_P_SHIELD` or `EV_P_HULL`), `FL_FLASHN` frames - the player's flash is the cockpit's, not the view's |
+| 14 `RRSX_PFLASH` | db frames left to flash the cockpit: the player was hit (`EV_P_SHIELD` or `EV_P_HULL`), `FL_FLASHN` frames - the player's flash is the cockpit's, not the view's. Two frames is a flash's length, not a lamp's: VID holds its HIT lamp lit `VID_THIT` ticks longer (13.3) |
 | 15 `RRSX_WARN` | db `RRSXW_MSL` 1: an enemy missile is chasing you; `RRSXW_LOCK` 2: the enemy has locked on you |
 | 16 `RRSX_PLOCK`, 17 `RRSX_LOCKT` | db the lock's count and `LOCK_T`: a progress bar |
 
@@ -2687,18 +2700,19 @@ skipped:
 | UP | `11nnnnnn` r (n+1 <= 63) | n+1 bytes copied from the same columns r rows up |
 | ROW | `FF` r | at a row's start: the whole row is the row r up |
 
-The assets ride INSIDE the module's image (VIDH: Hercules' 3,330 bytes,
+The assets ride INSIDE the module's image (VIDH: Hercules' 3,347 bytes,
 VIDC: the CGA's 1,064; VP: mode 0Dh's four planes, 2,764), so a real-mode
 bracket on kern_mega needs no file read to draw them (6.3). The PORTRAITS do
 not: they are data, the ART in TABLES (13.5).
 
 **Wave 7's layout** (both layouts, the owner's approved mock-ups): a
 PORTRAIT above each side's pair of gauges in a well with a frame round it -
-24 x 28 at (4, 22) and (292, 22) on 320x200, the gauges 65 rows where they
-were 97; 48 x 44 at (48, 120) and (624, 120) on Hercules, the gauges 53 rows
+24 x 28 at (4, 22) and (292, 22) on 320x200, the gauges 63 rows where they
+were 97; 48 x 44 at (48, 120) and (624, 120) on Hercules, the gauges 51 rows
 where they were 101 (`PORTRAIT_AT`; `tools/rrface.py`'s assets are shifted
-to those byte phases) - the OWN side's HIT lamp a 2-row strip under its
-portrait, and the READOUT where the target block's warning stripes were
+to those byte phases) - the OWN side's HIT lamp a 4-row bar under its
+portrait (26 x 4 at row 51, 50 x 4 at row 166; it was 2 rows, which read as
+the frame's edge, and the gauges gave it the two more), and the READOUT where the target block's warning stripes were
 (13.3). The header grew `RPH_NURG`, the portraits' places (`RPH_PX0` ..
 `RPH_PY1`) and `RPH_SFONT` (40 bytes).
 
@@ -2715,7 +2729,7 @@ Wave 7's instruments (`tools/rrpanel.py`):
 
 | instrument | kind | shows |
 |---|---|---|
-| the HIT lamp | `IT_HBAR` of `RP_DV` (a word VID derives: `RRSX_PFLASH` not 0, of 1), `lampon` / `lampoff` | the player was hit: lit for FLT's `FL_FLASHN` frames - the player's flash is the cockpit's (13.1.1), never the view's |
+| the HIT lamp | `IT_HBAR` of `RP_DV` (a word VID derives: 1 from the first frame `RRSX_PFLASH` is not 0 until `VID_THIT` = 5 ticks after the last, of 1), `lampon` / `lampoff` | the player was hit - the player's flash is the cockpit's (13.1.1), never the view's. FLT's `FL_FLASHN` is 2 frames, 110-170 ms at 12-18 frames a second and less than that on the glass of a mode that flips (a page shows the lamp in one frame of two), so VID holds it: measured in a flight by keys, lit on the glass for three frames on the CGA and four on a lone Hercules and in mode 0Dh, 7-9 ticks (0.4-0.5 s) from the hit, where it was two frames of a 2-row strip; under a beam that hits every 14 ticks it blinks |
 | `TS_WARN` | text, 4 cells | `MSL!` an enemy missile on you (`RRSXW_MSL`), else `LKD!` the enemy's seeker locked on you (`RRSXW_LOCK`), else blank |
 | `TS_LOCK` | text, 4 cells | your missile lock: blank, `LOCK` locked, and while locking its letters lit as the count rises - `L...`, `LO..`, `LOC.` (`RRSX_PLOCK` x 4 / `RRSX_LOCKT`) |
 | `TS_AMMO` | text, 5 cells | `M3 F2`: the ALT mount's rounds (`-` when it draws on energy) and the flares, a digit each (9 at most) |
@@ -2729,6 +2743,14 @@ within the last seven passes (`vid_upend`: each of three on each of two
 pages) they are looked at first, and a redraw of one ends the pass. A pass
 whose four bytes stood still for seven passes spends two compares on them.
 
+**The lamp's hold costs a frame nothing** (5.4's patched jump): `vid_derive`
+tests `RRSX_PFLASH` and `jne`s - never taken in a frame with no hit, which
+is two instructions fewer than deriving the word every pass was. A hit takes
+the jump (`vid_dhit`): the word 1, `vid_hitu` the tick it is held until, and
+the `jne` made a `jmp`, so every deriving pass comes that way while the lamp
+is lit; the pass that finds the time spent writes 0 and the `jne` back. Both
+edges set `vid_upend`, so each page's lamp is drawn in its next pass.
+
 Each instrument has a 32-byte cache: its RAW key (the values it reads), its
 DISPLAY key (a bar's length in pixels, a field's characters, a dot's place
 and shape) and its card row. `RRV_V_HUD` draws nothing at all while slot X1 is occupied
@@ -2736,6 +2758,21 @@ and shape) and its card row. `RRV_V_HUD` draws nothing at all while slot X1 is o
 unloading it sets the mode afresh, so the art and every cache start true.
 Otherwise:
 
+0. **THE FIRST PASS** after the caches were reset (`vid_hreset`: every mode
+   set - a flight's start, a return door, a shell screen or a panel left):
+   EVERY instrument is looked at and drawn, on each page in its own first
+   pass, so a flight starts with its cockpit whole. The round robin took a
+   frame an instrument and a page: measured from the first HUD pass of a
+   flight by keys until no instrument was unlooked-at on any page, **14
+   passes on the CGA, 28 on a lone Hercules, 30 in mode 0Dh** (38, 70 and
+   77 ticks: the reviewer's blank TARGET and RANGE two seconds into a
+   fight) - now **1, 2 and 2** (the first frame; each page's first). It is
+   `vid_hud`'s `call vid_derive`: `vid_hreset` aims the call at `vid_dfill`
+   (the derive, then every instrument through `vid_k1` with a sound poll
+   between them, 14.2) and leaves the frame-rate key stale so the next pass
+   takes it; `vid_fill` holds a bit a page still owed, and the last page's
+   pass aims the call at `vid_derive` again. After that a frame runs the
+   instructions it always ran;
 1. compares the block - with the NOTE and RRSX after it (`VIV_N`, 80
    bytes) - with the copy the last pass took. Unchanged, the
    frame rate unchanged, and every instrument checked since the copy last
@@ -2805,12 +2842,13 @@ animated a couple of times a second, and taunts on the message line.
 
 **The data is not in a module.** THE ART is the portraits of the two
 pilots in use - for now VANCE the player's and KRAG every enemy's - in all
-three renditions, and the comms' table and text: 4,299 bytes, written by
+three renditions, a BLANK for each rendition (below), and the comms' table
+and text: 5,185 bytes, written by
 `tools/rrface.py --art` from `apps/regulus/art/pilots/*.face` and
 `apps/regulus/art/comms.txt` (deterministic; `--selfcheck` decodes every
 frame and every line again; its docstring is the format, `RRA_*` and
 `RRFA_*` in `rrabi.inc`). **It is a PART of `REGULUS.O88`** - the part
-table's last row (27, `OP_ASSET, OP_LAZY | OP_COMP | OP_SELF`; 2,864 bytes
+table's last row (27, `OP_ASSET, OP_LAZY | OP_COMP | OP_SELF`; 2,939 bytes
 packed), so there is one file on the game's disks - and **the spine reads
 it AT THE DOOR** (`rr_artld`, after the cache's fill: it is the file's last
 part, so the reads still walk forwards) with `op_into` whole into the
@@ -2823,13 +2861,19 @@ nothing, so the first door reads it and none after does - a return door
 Slot V's INIT (VIDH, VIDC, VP: `vid_artld`) only LOOKS for the mark. So it
 costs no slot, no module cache (7.4) and nothing of a module's image; a
 machine uses 2 x 368 (CGA), 570 + 594 (Hercules) or 2 x 840 (mode 0Dh)
-bytes of it, and the comms' 699.
+bytes of it, its blank's 168, 264 or 448, and the comms' 699.
 
 **A failed read fails nothing.** `rr_artld` answers no error: a part that
 could not be read or expanded leaves TABLES without its mark, the cockpit
 has empty portrait wells and no comms and runs as before (the option's
 line greys nothing; F3 has nothing to turn on), and the next door tries
-again. A disk that is OUT fails the cache's fill first, which is K5's
+again. Tested for real (MartyPC, the CGA twin: the door stopped at
+`rr_artld`'s return and the mark wiped, as a failed read leaves it): slot
+V's INIT found no ART (`vid_artok` 0), the mode sets drew no portrait
+(`vid_aok` 0, the art's black wells), the HUD verb stayed the plain one
+through F3 off and on, 300 ticks of a fight with hits spoke no line, the
+HIT lamp and the readout worked, and nothing was drawn in the wells or on
+the options page. A disk that is OUT fails the cache's fill first, which is K5's
 "Insert the Regulus disk" and Enter again (6.1). (Until the merge onto
 Phase 2's spine it was a file, `REGULUS.ART`, beside the package, read by
 slot V's INIT through `RRSV_FREAD`.)
@@ -2885,11 +2929,43 @@ default. `vid_optap` - at INIT, at the mode set and at `RRV_V_OPTS` - puts
 the plain HUD verb (VIDH `vid_vhud`, VIDC `vid_hud`, VP `vp_hud`) in its own
 header's `RRV_V_HUD` entry when the option is off or there is no ART, and
 `vid_ahud` / `vp_ahud` - `vid_acheck`, then the plain verb - when it is on.
-Off, a frame runs the HUD verb there was, instruction for instruction (the
-portraits stand at their bases' neutral faces); turned off with a line up,
-the line is taken down. `vid_acheck` is the faces' whole cost in a frame
-with nothing new: the packet's FEV words, the COMM serial, the fight count
-and the clock (`vid_adue`, the next tick anything moves) - some 100 cycles.
+Off, a frame runs the HUD verb there was, instruction for instruction;
+turned off with a line up, the line is taken down.
+
+**OFF is off the glass.** When the option CHANGES (`vid_optap` compares it
+with `vid_pfs`, what the wells show) the NEXT HUD verb is `vid_pfix`, once:
+it draws the wells again on every page (`vid_pall`: page 0, and page 1
+where there is one - written straight to both, the one on the glass
+included), puts the verb the option asks for in the table and runs it. The
+HUD verb and not the options verb, because the option changes on the
+shell's OPTIONS page too, whose screen has no cockpit to draw a well in: a
+mode calls the HUD verb only with the cockpit up. OFF, each well takes THE
+BLANK - the ART's dark panel for this rendition (`RRA_BLANK`, 3 x dw by
+adapter: black with a dotted bezel in the dimmest ink, `rrface.py
+art_blank`; a base's bytes, both sides' bases being one size at one byte
+phase) through the same `vid_pblit` a base takes; ON, the bases again, and
+every page's shown overlays (`vid_psh`) are the bases' own, so the faces'
+next look draws what differs. The mode set draws by the option too
+(`vid_pinit`), so a flight entered with the portraits off has dark panels
+from its first frame. Nothing of it is in a frame: the blank is data, the
+draw is one verb-table entry for one call. (It was: the animation stopped
+and the two faces stood in their wells for as long as the option was off.)
+Not drawn while the debugger's overlay is up (16): its unload sets the
+mode afresh.
+
+`vid_acheck` is the faces' whole cost in a frame with nothing new: the
+packet's FEV words, the COMM serial, the fight count and the clock
+(`vid_adue`, the next tick anything moves) - **384-386 cycles** on an 8088
+(13.6), not the 100-150 first written here: it is nineteen instructions
+and 62 bytes with two segment loads (SCENE's, STATE's), and an 8088 pays
+some 4.3 cycles to fetch a byte whatever the instruction costs
+(PERFORMANCE.md Part 2), so 62 bytes are 270 cycles before one of them
+executes. It is a POLL, and stays one: three of its four questions are
+events FLT leaves in the packet for one frame (`RRSX_FEV`, `FEV2`), so a
+clock alone would lose them. What would make it a single compare is FLT's:
+one serial byte in RRSX bumped with any event a face answers (a hull hit,
+a missile, a death, a COMM, a new fight), read from VID's copy of the
+block - not done here, FLT being another wave's.
 
 ### 13.6 What the Wave 7 cockpit costs
 
@@ -2901,10 +2977,10 @@ MartyPC, instruction by instruction; cycles a frame):
 | site | Hercules | CGA | VGA | why |
 |---|---|---|---|---|
 | R3D `r3_draw`: the extension's door | 67 | 67 | 73 | one test a frame: two words of SCENE, `jnz` not taken |
-| VID `vid_derive`: the HIT lamp's word | 68 | 68 | 71 | three instructions a pass that sees the block move |
+| VID `vid_derive`: the HIT lamp's test | 42 | 43 | 48 | two instructions and a `jne` not taken a pass that sees the block move; it was 68, 68 and 71 with the word derived and stored every pass - `offcost` against the tree before the hold: `vid_derive` -26, -25 and -23 cycles a frame (the word is written only at a hit and at the hold's end, 13.3) |
 | VID `vid_k1`: `IT_STEXT`'s dispatch | 31 | 157 | 80 | a compare a text instrument looked at |
 | VID `vid_hud`: the urgent gate, 9 more words compared | (in the pass's noise) | | | two compares and a test a pass |
-| VID `vid_acheck`, `vid_ahud` / `vp_ahud` - the option ON | ~150 | ~145 | ~150 | the faces' look a frame; OFF: none (5.4). (The merged tree, the same frames against Phase 2's spine before the merge: 436, 443 and 603 - `vid_acheck` 384-386 on each, `vid_ahud` 52 and 57, `vp_ahud` 217 - so this row is ~0.45k on the 5150 twins and ~0.6k in mode 0Dh; the other four rows re-measured at 67, 66-72, 60-161 and in the noise) |
+| VID `vid_acheck`, `vid_ahud` / `vp_ahud` - the option ON | 436 | 443 | 603 | the faces' look a frame: `vid_acheck` 384-386 on each (a poll of 62 bytes, 13.5 - the ~150 first written in this row was an estimate by instruction count, not a measurement), `vid_ahud` 52 and 57, `vp_ahud` 217 with its latch; OFF: none (5.4). Measured on the merged tree, the same frames against Phase 2's spine before the merge; the other four rows re-measured there at 67, 66-72, 60-161 and in the noise |
 
 and with `RRO_NOFACE` 1 (portraits off) no line of `vid_acheck`, `vid_ahud`
 or the faces ran on any machine. The rest of those frames' differences was
@@ -3476,7 +3552,7 @@ graphics options and have no key.
 | F2 | `RRO_DUST`: STAR DUST | 16, 12 | 16 |
 | - | `RRO_SOUND`: SOUND | OFF, ON | ON |
 | - | `RRO_MUSIC`: MUSIC | OFF, ON | ON |
-| F3 | `RRO_NOFACE`: PORTRAITS, COMMS (13.5) - the faces' animation and the taunts | ON, OFF (0 is ON) | ON |
+| F3 | `RRO_NOFACE`: PORTRAITS, COMMS (13.5) - the two portraits and the taunts; OFF, each well is a dark panel, drawn once when the option changes | ON, OFF (0 is ON) | ON |
 | F4-F8 | free: the next graphics options | | |
 
 **In flight** (`FLIGHT`) an option's F key flips it through `RRSV_OPTSET`
@@ -4023,47 +4099,126 @@ packet without it: the flags byte fails the compare `r3_draw` always made
 (5.4's "existing branch as the door"), so a Skirmish frame runs the code it
 ran before. In `SYSTEM` FLT writes the packet and NAV, whose FRAME is the
 next stage, ORs the flag in and writes the extension; in `JUMP` NAV writes
-the whole packet.
+the whole packet; in `PANEL` the viewfinder's owner writes it (17.12).
+`tools/rrrender.py` is the rule for all of it (the scene dict's `navx`:
+`marker_lines`, `streak_lines`, `sub_geom`, `phase_vtx`, `mesh_transform`'s
+`big`; `pack_navx`/`unpack_navx` are the bytes), and `tools/rrexact.py`'s 47
+`NV` scenes pin it on all four paths (`MACHINE ADAPTER nav` runs them alone).
 
 | offset from `RRSNX` | field |
 |---|---|
 | 0 `RRSNX_NMARK` | db markers, 0..`RRSNX_MAXMARK` (8; NAV sends 6 at most) |
 | 1 `RRSNX_FLAGS` | db `RRSNXF_STREAK` 1: the dust is STREAKS |
-| 4 `RRSNX_SUBX`, `SUBY`, `SUBW`, `SUBH` | db each: a SUB-WINDOW of the view the packet's objects are drawn in - x and w in view bytes, y and h in rows; w = 0 the whole view (the viewfinder panel, 17.12) |
-| 8 `RRSNX_MARK` | 8 x `RRSNM_SIZE` (8): dw x, y - the marker's CENTRE, view pixels; db half - its half-height in rows (R3D makes the half-width `half * RRG_FX / RRG_FY`, square on the glass); db style; db ink; db tag (0, or a POI's index + 1 for a label: reserved) |
+| 4 `RRSNX_SUBX`, `SUBY`, `SUBW`, `SUBH` | db each: a SUB-WINDOW of the view the packet is drawn in - x and w in view bytes, y and h in rows; w or h 0: the whole view (the viewfinder panel, 17.12) |
+| 8 `RRSNX_MARK` | 8 x `RRSNM_SIZE` (8): dw x, y - the marker's CENTRE, view pixels; db half - its half-height in rows; db style; db ink; db tag (0, or a POI's index + 1 for a label: reserved, not drawn) |
 
-| style | drawn as |
-|---|---|
-| `RRNM_GLARE` 0 | a 5-pixel plus: a POI during a jump |
-| `RRNM_SQUARE` 1 | two horizontal runs and two vertical walks |
-| `RRNM_SELECT` 2 | a doubled square |
-| `RRNM_EDGE` 3 | a mark on the view's border |
+**How R3D takes it (5.4).** Only a packet that is not the plain frame's
+reaches `r3_draw.exo`, and there ONE test sends a NAVX packet to
+`r3_nvdoor` (`apps/regulus/rr3dnav.inc`, every build). Everything else is
+PATCHED in for that frame and out by its end: the extension's door
+(11.3.2) is made a JMP to `r3_nvxtra`, which copies the extension, keeps
+each large object's bits aside, sets the planet's phase and re-aims the
+dust's CALL (`r3_nvdust`), which re-aims the dust plot's (streaks), the
+transform's (`r3_xformn`, a large object), a planet's sun-vertex search's
+end (`r3_phx`) and the lines' (`r3_lndrawn`, which puts every patch back
+and draws the markers). `tools/rrbench.py offcost` over the bad scene on
+the three machines finds no line of R3D that a flight frame runs and the
+tree before had not.
 
-**The marker is a primitive of its own**, not four of the packet's eight
-lines: one small dirty rectangle a marker, erased and copied like a line's
-piece. It is not `RRSC_MARK` (11.1), which is a missile's or a flare's.
-Predicted: about 4,700 cycles a 9-pixel square on CGA and Hercules, 2,500
-on the planar card, twice that for the selection's.
+**Markers** (`rrrender.marker_lines`), after the lines and the marks, each
+a row or a column in its ink's DOT colour through the format's span and a
+column walk of OR'd pixels (no boundary points, no Bresenham), clamped to
+the view. `hw = (half * HWQ) >> 8`, `HWQ = (fx16 << 8) // fy16` (the
+tables' focal lengths, 11.3: square on the glass):
 
-**Streaks.** With `RRSNXF_STREAK` each of the packet's `RRSC_NDUST`
-particles (12 in a jump) is drawn as a LINE from where it was to where
-this packet's motion (`RRSC_MOVE`) took it, outward from the view's centre;
-the dust's state stays R3D's (11.3). Predicted: 9,000 cycles of line and
-25,000 to 30,000 of erase and present on CGA and Hercules.
+| style | drawn as | its box (view pixels, exclusive) |
+|---|---|---|
+| `RRNM_GLARE` 0 | a 5-pixel plus: the row x-1..x+1 and the column y-1..y+1 (half unused) | (x-1, y-1, x+2, y+2) |
+| `RRNM_SQUARE` 1 (and any style past 3) | the outline of [x-hw, x+hw] x [y-half, y+half]: its top and bottom rows and, when half >= 2, its two sides between them | (x-hw, y-half, x+hw+1, y+half+1) |
+| `RRNM_SELECT` 2 | SQUARE, and inside it (half >= 4) the square of hw-d, half-2, d = (2 HWQ) >> 8: doubled | the outer square's |
+| `RRNM_EDGE` 3 | SQUARE and its centre pixel - NAV pins the centre inside the view's border (`rrnav.markers`) | the square's |
 
-**Three more fields R3D reads from Wave N3**, each zero in every packet
-made before `RR_ABI` 10 and meaning what was drawn before:
+**All the markers are ONE line slot**, a piece each (its box, `px_box`
+clamped; off the view: an empty piece that keeps its place), after the
+lines', the marks' and the streaks' - so they are erased, listed and kept
+per page by the code that already did it for lines (11.3.2's rule for a
+mark). The slots are `R3_NLE` = 8 lines + 4 marks + 12 streaks + 1 = 25,
+and the lines' piece list `RRD_MAXLRECT` grew to 255 (8 x 8 + 4 + 12 x 4 + 8
+= 124 a frame, two frames; `RRD_NLRECT` is a byte).
 
-- `RRSOL_BIG` (80h in an object's `RRSO_LEVEL`): a LARGE object - its
-  vertices are kept in 1/128 pixel, so it may pass 127 pixels from its
-  centre. A station close up, at up to 1.25 times the size curve's ceiling
-  (`BIG_SCALE`); without it Hercules stops at 1.13.
-- `RRSB_PHASE` (byte 5 of the backdrop record): a planet's PHASE, s.7 - the
-  cosine of the angle between the light and the view at the disc: 0 is the
-  half disc of today, +127 full, -127 new. The owner wants phases; the
-  disc is two spans a row, lit then night, the terminator offset by the
-  phase.
-- `RRSNX_SUB*`: the sub-window.
+**Streaks** (`rrrender.streak_lines`). With `RRSNXF_STREAK` the dust is
+stepped as always (11.3: `advance`, R3D's own) but only its first
+`STREAK_MAX` (12) particles, and no dot is plotted: each particle that kept
+its LAYER (a respawn draws a new one: 7 in 8 are told so), moved OUTWARD on
+both axes (`x0 >= 0 ? x1 >= x0 : x1 <= x0`, y likewise, 1/64 pixel) and no
+farther than `STREAK_LMAX` (64) pixels either way is a LINE in its layer's
+dust colour from where it was to where it is, drawn where the dust is drawn
+(the backdrop and the meshes over it), its pieces line slots after the
+marks'. A scattered field (`RRSC_DSEED` 0) draws none. The 64-pixel bound
+holds a streak to 4 pieces (the list's bound above). **A streak's length
+is the dust push of `RRSC_MOVE`** (11.3's `dust_shift`, capped at 255): the
+producer chooses its speed through the move it reports; at 255 the near
+layers leave the view in a frame or two, so only 4 to 12 of the 12 are
+drawn (`rrnav.jump_move` is the prototype's choice, speed x 4).
+
+**A LARGE object** (`RRSO_LEVEL`: `RRSOL_BIG` 80h, its GROWTH g in bits 2-6,
+`RRSOL_GROW`, the level in bits 0-1): its scale S (11.3's range table) is
+grown, `S += (S >> 5) * g` - x1.25 is g = 8, `BIG_SCALE` - and its
+vertices' x is kept in 1/128 pixel (`hi16(B, Px >> 1)`, the vertex SAR 3 not
+4) so it may pass 127 pixels from its centre, which on Hercules x1.13 did
+not. Its y stays 1/256: a station is under 128 rows high on every view up to
+x1.5 (`rrrender --selfcheck` proves every model at g 8 and 12, off every
+edge). R3D patches three instructions of `r3_xform` for that object alone
+(the range read a CALL to `r3_sbig`, the x multiplier's operand, the vertex
+loop's shift) and puts them back. A large object overflowing the view is
+clipped as any object is (the clamping core, rows off the view skipped).
+
+**A planet's PHASE** (`RRSB_PHASE`, s.7, read as a signed byte;
+`rrrender.draw_planet`, `phase_vtx`): 0 is the half disc of 11.3, byte for
+byte; +127 FULL, the whole N-gon lit, one polygon; else the TERMINATOR is a
+half-ellipse through the ends of the chord that cuts the N-gon at its sun
+vertex's quarter-turn neighbours, its other semi-axis |phase| / 128 of the
+radius: vertex k (on the side being covered) becomes `((128 + t) S(k) +
+(128 - t) S(m)) SAR 8` and likewise C, m = 2 k_s + N/2 - k its mirror across
+the chord, t = |phase|. GIBBOUS (phase > 0): the night half as before, then
+the LIT side over it - the sun's arc and the half-ellipse, one convex
+polygon of N corners; a CRESCENT (< 0) the other way round: the lit half,
+then the dark side over it. Every pixel of the disc is drawn once, but the
+half-ellipse's twice. **A new planet keeps a hairline limb**: a phase under
+-108 (`PHASE_RIM`) is drawn as -108, because a dark disc on a black sky is
+no disc at all - the night ink is black on the CGA and a sparse dither on
+Hercules - and the limb is what shows the planet is there (pictures:
+`phases_*.png`, Wave N3's report). Interlaced (11.3.1) it stays interlaced:
+both polygons go through the patched cores.
+
+**The SUB-WINDOW** (`rrrender.sub_geom`, `render`). A window that fits -
+x + w within the view's bytes, y + h within its rows, y a multiple of 4
+(the Hercules card's banks and the interlace's parity), x and w even
+(a page is cleared in words) - is drawn as a VIEW of w bytes and h rows
+whose row 0 is the view's row y and byte 0 its byte x: the same focal
+lengths (11.3's tables), its own centre, its own clipping, the dust, the
+lines and the markers in it too. Any other is the whole view. It is
+GEOMETRY: when a NAVX packet names another window than the one drawn
+(`r3_sub`), R3D makes its geometry afresh (`r3_setgeom1`) - every history,
+both pages', FORGOTTEN (nothing is erased: the view's pixels are the
+panel's), COMPOSE cleared black, a page's window rectangle cleared black
+on both pages - and the dirty list's every rectangle, piece and dust byte
+moved to the window's place (`r3_dirtys`, patched for as long as the window
+stands); on the Hercules card `r3_hrow`'s VY and VXB are the window's. A
+mode set ends a window (`r3_setgeom`), and so does a NAVX packet with w 0.
+**The panel owner's form**: in mode `PANEL` its FRAME writes the packet -
+`RRSF_EXT | RRSF_NAVX`, a new `RRSC_SEQ`, the object (or the planet as the
+backdrop, its phase) and its pose, no dust, no lines - and the window
+(17.12's sizes: 176 x 120 on Hercules, 22 bytes at byte 16 or 18 and row
+44; 96 x 72 on the CGA and the planar card, 24 or 12 bytes and row 28);
+R3D's DRAW verb does the rest. No verb is added. The model turns by its
+basis; it is drawn at the size curve's ceiling (range 300) and fits both
+windows without a zoom.
+
+**What reads under the flag alone.** `RRSOL_BIG` and its growth, and
+`RRSB_PHASE`, are read only in a packet with `RRSF_NAVX`; elsewhere they
+must be 0 (a Skirmish packet's level byte with bit 7 set is culled, as any
+level past 2 always was). A `SYSTEM` packet always carries the flag.
 
 **More backdrop kinds will come; none is added.** `RRSB_KIND` 0..3 are
 today's; 4..15 (`RRBD_SPHERE_MAX`) are for kinds drawn from the same blob
@@ -4072,6 +4227,97 @@ to the record); 16 up (`RRBD_MODEL`) are for a MODEL as a backdrop - a
 background ship, its direction in blob 0 and its model id in
 `RRSB_NIGHTINK`. A renderer draws nothing for a kind it does not know.
 
+**Not R3D's in Wave N3**: the guest model slot for props (the plan's 9.5:
+model ids 16 and up copied from MODELS) - this section assigns it to no
+wave of the renderer, and the props pipeline is N7's; a marker's TAG (the
+small font is VID's, and no text is drawn in the view).
+
+#### 17.9.1 Measured (Wave N3)
+
+MartyPC (`os8088_5150_cga_gla`, `os8088_5150_both_gla` with the Hercules
+primary - R3D into COMPOSE - `os8088_5150_herc_gla` - R3DH, the card's
+page - and `os8088_xt_vga`, mode 0Dh), `tools/rrnavcost.py`: FLT and SHL
+unloaded, the host writing a new packet at every entry to R3D's DRAW, 16
+frames a scene, the first two dropped; thousands of cycles a frame, the
+mean (the worst in brackets where it decides). Every figure below is a
+measurement of the scene named, not of a NAV frame - NAV writes none yet.
+
+**Exact.** `tools/rrexact.py`'s 47 `NV` scenes - and its 105 others,
+unchanged - ALL OK on all four paths, the glass too where there is one
+(COMPOSE's two; a sub-window's glass compared in the rectangles VID
+copied). They found one fault that was not Wave N3's: R3UX's one-byte
+path (an x-major line wholly in the view whose two ends share a byte)
+jumped to the tested walk with AH, the pixel, overwritten, so such a line
+drew nothing; a streak is often one. Fixed (11.3's walks keep AH).
+
+**The cost rule (5.4).** `rrbench.py offcost` over the bad scene (area 6)
+against the tree before, with this tree's `rrabi.inc` in both (its
+comments renumber the macro lines every listing carries): no line of R3D
+that one tree has and the other has not ran in a flight frame on any of
+the three machines (Hercules 0, CGA 0; VGA's one row, +22 in VP at a line
+of `rrabi.inc`'s macros, is the HUD's text varying between runs - VP is
+byte-identical in both trees). `rrbench.py base` over areas 0, 6 and 7:
+eight of nine runs inside the stored noise, CGA area 6 +338 against 300
+with its sound +123 (outside R3D, whose stages moved under 100 in every
+run): the bad scene of 6.5 is unchanged.
+
+| R3D draw (+ present) | Hercules (COMPOSE) | Hercules page | CGA | VGA |
+|---|---|---|---|---|
+| a station at 350 m, a planet, turning: no markers | 406 + 64 | 444 + 10 | 308 + 45 | 317 + 10 |
+| ...and 6 markers (one SELECT) | 458 + 72 | 494 + 11 | 362 + 58 | 362 + 10 |
+| 6 markers, the difference | **+52, +8** | **+50** | **+54, +14** | **+46** |
+| 12 dust, nothing else | 26 | 25 | 26 | 28 |
+| 12 streaks (move 60 .. 255) and 2 glare marks | 123 - 126 | 116 - 121 | 109 - 115 | 100 - 118 |
+| streaks, the difference | **+97 to +100** | **+91 to +96** | **+83 to +89** | **+72 to +90** |
+| the dock scene (station 150 m, a large planet behind) x1.00 | 446 + 88 | 505 + 10 | 332 + 59 | 338 + 11 |
+| ...x1.125 (g 4), the difference | **+26, +8** | **+31** | **+16, +5** | **+15 to +28** |
+| ...x1.25 (g 8), the difference | **+51, +15** | **+60** | **+31, +10** | **+38** |
+| a planet at 14 degrees, phase 0 (as before; no NAVX 221/265/157/192) | 224 + 81 | 268 + 10 | 160 + 52 | 192 + 10 |
+| ...phase +60 / +120 / -60 / -108, the difference | **+39 / +48 / +39 / +47** | **+41 / +53 / +42 / +51** | **+36 / +44 / +37 / +42** | **+33 to +37** of raster (the draw's total moves with VP's latch wait) |
+| ...phase -60, interlaced | 207 + 50 | 230 + 10 | 165 + 31 | 191 + 11 |
+
+Against the plan's predictions (its 10.2): **markers cost twice the
+prediction** - some 9,000 cycles of R3D a marker (a square's two spans and
+two OR'd columns, its box erased and listed) and 1,500-2,500 of VID's
+copy, where 4,700 in all was predicted; six are 46-54 thousand of R3D,
+about 15% of a frame. **Streaks cost two to three times it**: the twelve
+lines with their pieces 38-57 thousand, their list 16-19, their erase
+15-25, the step 9 more than the dust's, so a frame of streaks is 72-100
+thousand more than one of dots, where 34-39 were predicted; their length
+barely moves it (a line's set-up and its pieces dominate: 4-5 thousand a
+streak). **A large object is as predicted**: x1.25 costs 31 (CGA) to 60
+(the Hercules page) thousand more than x1.00, the plan said 50 and 80; so
+from the plan's own D at x1.00 (CGA 284, Hercules 363, VGA 277), x1.125 is
+inside the budget on all three (CGA 300, Hercules 397 - at it - VGA 305)
+and x1.25 on VGA alone (316): **`BIG_SCALE` g 4 (x1.125) on CGA and
+Hercules, g 8 on VGA**. **The phase costs its half-ellipse drawn twice**:
++36 to +53 thousand over the half disc on a 14-degree planet (23-25%),
++33 to +37 of raster on VGA; interlaced it is half.
+
+What that does to the plan's bad scenes, read with 10.2's other columns:
+**B (the jump's last half-second)** is over the budget with streaks while
+the disc is near its ceiling (CGA about 362 of 318, Hercules 465 of 398 -
+417 interlaced) - so the jump should draw its dust as streaks only while
+the destination's disc is small, and as dots once it is large (the dots
+cost 26), or 8 streaks; **A (the overlay with the station)** is 10-15%
+over on CGA and Hercules with six squares (+60-70 on 10.2's start); the
+levers of 10.3 that remain - four corner ticks, fewer squares, the
+unselected squares on alternate frames - are N4's and N8's to take.
+
+**The sub-window** (the viewfinder of 17.12, at its prototype sizes; the
+whole frame, draw to draw - no tick runs in `PANEL`): a station turning at
+the size ceiling **229 thousand on CGA (20.8 frames a second, worst 19.5),
+311 on Hercules beside a colour card (15.3), 304 on a lone Hercules (15.7),
+218 on VGA (21.9)**; the gunship 228, 307, 304 and 218; a phase-lit planet
+188, 242, 232 and 204. The prototype estimated 203-211, 238-242 and
+173-181 (23, 20 and 27 frames a second): the turning model fills more of
+its window than it assumed. A turn of 4-8 s needs nothing like that rate.
+
+Bytes, from the listings: `rr3dnav.inc` is 1,680-1,730 bytes of image a
+build - the door, its patches and their undoing 340; the markers 370; the
+streaks 310; the phase 470; the large object 130; the sub-window 140-220 -
+and R3D's other files some 150 more (labels cost nothing; `r3_setgeom`'s
+window and HWQ, R3UX's fix). 11.5 has the totals.
 ### 17.10 Interactions
 
 A POI's `action` byte indexes a table (`rrnav.INTERACTIONS`), six bytes a
@@ -4328,9 +4574,14 @@ area; the system record's 512 bytes and 16 POIs.
   user until N4: 17.7), area items as general directions (plan 4.7: the
   area instance is NAV's, N4, and FLT reads its `item`s then), the worst
   tick under 13,000 (17.18).
-- **N3 (`rrrender.py`, R3D)**: `RRSF_NAVX` through `r3_ilframe`'s door, the
-  marker primitive, streaks, `RRSOL_BIG`, `RRSB_PHASE`, the sub-window;
-  `rrrender.pack_scene` learns `RRSNX`.
+- **N3 (`rrrender.py`, R3D)** - DONE (17.9, 17.9.1): `RRSF_NAVX` through
+  `r3_draw.exo`'s door, the marker primitive, streaks, `RRSOL_BIG` with its
+  growth, `RRSB_PHASE`, the sub-window; `rrrender.pack_navx`. Owed to N4:
+  NAV writes the extension (`rrnav.navx_markers` is the marker list's form,
+  `rrnav.jump_move` a first choice of a jump's `RRSC_MOVE`) and a SYSTEM
+  packet's planet phase (`rrnav.backdrop_of`); to N6 or the panel's owner:
+  the viewfinder's packet (17.9's form). The guest model slot for props
+  (the plan's 9.5) is N7's.
 - **N4 (NAV, SHL)**: at an arrival, the local object written from the
   POI (`lkind`, `lmodel`, `lbump`, `L` = (0, 0, `ARRIVE_HU`)) - FLT's
   SYSTEM set-up puts a default station there until then; `rrring.inc`
