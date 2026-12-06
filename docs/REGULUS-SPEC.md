@@ -63,7 +63,7 @@ launch the game asks the kernel for no memory. Rows, in order (`RR_ABI` 17):
 | 4 | slot **S** - `SND` | 12 | `RRS_S` |
 | 5 | slot **X1** - `DBG` | 16 | `RRS_X1` |
 | 6 | slot **X2** - `REC` (not built: the slot is idle, see below) | 8 | `RRS_X2` |
-| 7 | slot **M2** - a mode module that runs BESIDE the world and M1 (`NAV`; later `MIS`) | 24 | `RRS_M2` |
+| 7 | slot **M2** - a mode module that runs BESIDE the world and M1 (`NAV`; later `MIS`) | 32 (24 until `RR_ABI` 26: the lane, 18.19) | `RRS_M2` |
 | 8 | slot **M3** - NAV's SCREENS (`SCR`, section 17.21; `RR_ABI` 17) | 20 | `RRS_M3` |
 | 9 | STATE | 8 | `RRSEG_STATE` |
 | 10 | SCENE | 2 | `RRSEG_SCENE` |
@@ -7322,7 +7322,7 @@ in both images). NAV's core includes `rrtexteq.inc`, the TEXT part's
 labels without its bytes (grep'd out of `rrtext.inc` by the Makefile, as
 `rrsimeq.inc` is out of the simulation's).
 
-**THE LINK** (`RRSL_*`, SCENE + 1536, `RRSL_SIZE` 10 bytes, outside every
+**THE LINK** (`RRSL_*`, SCENE + 1536, `RRSL_SIZE` 11 bytes (10 until `RR_ABI` 26), outside every
 CRC: cosmetic or consumed the next tick):
 
 | offset | what | written by | read by |
@@ -7335,6 +7335,7 @@ CRC: cosmetic or consumed the next tick):
 | 6 `RRSL_VPOI` | db the viewfinder's planet (0FFh: none asked) | SCR (`nv_vplanet`) | NAV's `PANEL` frame, which takes it (0FFh back) |
 | 7 `RRSL_SSCAN` | db a Skirmish's S (`RR_ABI` 19) | SHL (S in `FLIGHT`) | SCR's `FLIGHT` frame, which takes it (0 back); SCR's INIT keeps it |
 | 8 `RRSL_VTAN` | dw its tangent, for the direction | SCR | NAV's `PANEL` frame |
+| 10 `RRSL_LANE` | db a lane's destination node + 1 (0: none): THE DOOR (18.19, `RR_ABI` 26) | G5's form; a host | NAV's tick (taken in a run's AREA, 0 back) |
 
 **The stage order** (15.1): in every row with both, `M3.FRAME` runs just
 before `M2.FRAME`, so a hail SCR raises reaches NAV's message line the same
@@ -8560,3 +8561,174 @@ before: the NEW RUN page); the spine 8,358 + 595 = 72.9%. No slot crosses
 the 75% warning. The module cache's spare on the tightest machine is
 16,064 bytes, under rrbudget's 24 KB line - a warning that stood before G4
 (NAV's growth takes about 2.9 KB of it).
+
+### 18.19 The lane and the arrival (G6)
+
+Written before the code (2026-12-06). G6 starts from "a destination node
+has been chosen" - G5 builds the choosing (the galaxy map, the gate's
+form) - and ends with the player flying in the destination's system.
+`rrnav.py` and `rrgal.py` stay the reference: `rrnav.nav_tick` grows the
+mode **`NM_LANE`** (4), `rrgal.lane_packet` is the tunnel's packet, and
+`rrgal.run_lanes` flies a run through lanes on the host.
+
+**THE DOOR** (G5's way in, and the only one): the link byte **`RRSL_LANE`**
+(SCENE `RRSL` + 10; `RRSL_SIZE` 11) = the destination NODE + 1 (0: none).
+Whoever chooses writes it in a FRAME (G5's form; a host by a poke); NAV's
+next TICK takes it and writes 0 back. It is taken only in a RUN (the RUN
+block's `run_magic` 'RN' and `RUNF_ALIVE`) and in mode `NM_AREA`; anywhere
+else it is dropped and nothing is recorded. Taken, NAV:
+
+1. writes the NAV block's **`lnode`** (the node) and **`llen`** (the
+   lane's MAP LENGTH, `isqrt(dx^2 + dy^2)` of the two nodes' cache
+   records, at least 1) - the REQUEST;
+2. puts **`EVT_LANE`** in FLT's ring: hold 0, word `(80h | llen) | lnode
+   << 8` (a length is under 128: the map is 256 x 128 and no lane is
+   near 128 long); SHL's F9 writes it as `(0, 3, 2, lnode, llen)`, and
+   the reference's `apply_event` writes the two bytes into the block;
+3. ticks on: step 7 sees the request (below), the same tick.
+
+**G5 must not record `EVT_LANE` itself** - the door does, so a recording
+replays the request whoever made it. The door does not check that a lane
+exists: the form offers only the system's own gates.
+
+**THE TEMPORARY RULE** (G6's way to drive it until G5's form lands; **G5
+REMOVES it**; marked `TEMPORARY` in `rrnav.asm`): in a run, NAV's tick in
+`NM_AREA` that finds `FEV2_GATE` in FLT's last tick (flying through a
+lanegate's aperture, 12.11) with `here` a GATE whose name is `'>'` and a
+node's name acts as the door to THAT node - the gate's own destination.
+It is the guest's alone: the reference sees the `EVT_LANE` it records.
+
+**The NAV block** (`RR_SIMVER` 16) grows two bytes after `zs`: **`lnode`**
+(db, 0FFh none) and **`llen`** (db, 0 none): 120 of its 128 bytes.
+`nav_init` writes `lnode` 0FFh.
+
+**`NM_LANE` in `nav_tick`** (17.8's step 7; every other step as it is):
+
+- **AREA** with `llen` (a request): ENTER THE LANE, before N, J and the
+  offer: `depart` (the encounter and the local object left), mode
+  `NM_LANE`, `jt` 0, `jn` = `lane_ticks(llen)` (3 s at 16 map units, 8 s
+  at 64: 109..291 ticks), `here`, `sel`, `dest`, `tbest` 0FFh, the flags
+  `OVERLAY`, `CONTACT`, `OFFER`, `LONG`, `TAB` cleared, no area item
+  (`nitem` 0), `grace` 0; the row **`LANE`**. Nothing else this tick.
+- **LANE**: no key does anything (the owner: no abort in a lane). `jt`
+  += 1; when `jt` reaches `jn`, THE ARRIVAL:
+  1. the system record is replaced IN PLACE by the destination's (the
+     reference: `st.lane_sys`, the bytes a host or `EVT_SYSREC` gave; the
+     guest: the record it generated during the lane, below);
+  2. the ARRIVAL GATE: the POI of kind GATE named `'>'` and the name of
+     the system left (its light's name: a node's star is named for it);
+  3. `P` = `P0` = `Ps` = the gate's place; `W` = `rebase(W, unit14(the
+     light's place - P))` - the nose on the sun, the up kept as near as
+     it can be;
+  4. `here` = the gate, and the local object the GATE (`local_object`
+     with no line), **behind**: `L` = (0, 0, -`ARRIVE_HU`);
+  5. `dest` = the light, so the drop-out pins the SUN (`drop_pin`: `here`
+     when it is a body, else `dest`), at its true direction (no item) -
+     the tunnel's vanishing point is the view's centre, where the sun is
+     then drawn: nothing hops;
+  6. `lnode` 0FFh, `llen` 0; the drop-out as a jump's arrival: mode
+     `NM_DROP`, `timer` `JT_DROP`, `charge` `CHARGE_T`, `grace` 0 (an
+     arrival earns none: `RR_SIMVER` 14), the OVERLAY OFF (the owner: at
+     every subspace exit); the row `SYSTEM`.
+- **Step 9**: a lane's word is `IN_KEEP`'s, as a jump's.
+
+A planet's PHASE needs nothing new: it is the light's direction from the
+planet's own place (17.9), the same in the drop-out and the area, so it
+cannot jump across the arrival; the lane draws no planet.
+
+**THE RECORD, `EVT_SYSREC` 4**: a recording carries the WHOLE destination
+record at the arrival, so a replay needs no generator and no galaxy: the
+record's bytes (its length as 17.14's head counts it) in parts of at most
+254, `(0, 4, n + 1, part, n bytes)`, part 0 first, all before the arrival
+tick; `apply_event` collects them into `st.lane_sys`. The guest's ring
+holds one hold-0 record, word `4`, at the arrival tick; SHL's F9 writes the
+parts from `RRST_SYS`. **`EVT_SELECT` stays 2 and `EVT_LANE` is 3** (the
+plan's "EVT_SYSREC 2" was taken by the map's J in N6).
+
+**The guest generates during the lane, a slice a tick**: at the lane's
+entry NAV copies `RRST_SYS` (the system left) to **`run_stage`**; from the
+lane's first tick it generates the destination (`rg_node`) INTO
+`RRST_SYS`. The generator is a COROUTINE: `rg_yield`, called at its loop
+points, counts a budget down and at 0 saves the generator's stack between
+the slice's base and SP (its registers on top) to `run_work` and unwinds to
+the tick; the next lane tick copies the bytes back under its own SP and
+returns into the generator. Nothing the generator keeps names a stack
+address (no BP frame, no pointer to a local), so the frames may land at
+another SP; DS and ES are taken from the tick, never from the saved frames,
+so a module or STATE that MOVED between ticks (66) is harmless. A lane is
+at least 109 ticks; a generation not finished at the arrival tick is
+finished there whole (a stall: 18.20 measures whether it can happen).
+During the lane `RRST_SYS` is half made and nothing reads it: NAV's lane
+tick and frame touch no POI, SCR's frame in `LANE` takes the keys and draws
+no screen, SHL takes its record from `run_stage`.
+
+**F9 across a lane** (15.4, 17.14): the head's record is the system the
+SEGMENT began in. **`RRLN_HDR`** (`run_lane` + 0) says which: 1
+`run_stage`, 0 `RRST_SYS`. NAV sets it at a lane's entry, and at every
+tick's start compares the ring's (`RRST_FIGHTS`, `RRSR_T0`) with the pair
+it saw last (`RRLN_FIGHTS`, `RRLN_T0`): a FRESH segment begun outside a
+lane sets it 0; one begun inside a lane leaves it 1. So a saved segment
+holds at most ONE arrival, its record in `RRST_SYS`. A lane entered while
+the segment already holds one (`RRLN_HDR` 1 out of a lane) would need two
+records: NAV sets **`RRSRF_LOST` (4)** and `RRSRF_FULL` on the ring -
+nothing is recorded until the next 256th tick's fresh segment, and F9
+meanwhile answers that there is no recording (at most 255 ticks, inside
+the lane). `fl_rec`'s fresh segment writes the flags anew.
+
+**The tunnel** (W1c, the owner's "bend slightly less so they stay more
+visually inside the tunnel"): NAV's FRAME in mode `LANE` writes the WHOLE
+packet, as a jump's: no object, no backdrop, 12 dust particles at
+`RRSC_MOVE` 120, no streak, and the NAV extension's markers - exactly
+`rrgal.lane_packet(jt, jn, g)`:
+
+- `ph` = `(jt * 16) & 255`: a square travels a sixteenth of its slot a
+  tick (an eighth a frame);
+- the bend `(ax, ay)` = `lane_bend_max(g)` (the nesting limit) times
+  `LANE_BEND` / 256 (192: three quarters of it); its direction `a` =
+  `(40 + ((jt * LANE_TURN) >> 1)) & 255` of 256, through `sin10(4 a)` and
+  `cos10(4 a)`; its envelope `env` = `min(256, ((jn - jt) << 10) // jn)`,
+  straightening over the lane's last quarter so the glare ends on the
+  nose; `bx` = `(((sin * ax) >> 14) * env) >> 8`, `by` the same with cos
+  and `ay` (arithmetic shifts);
+- square `s` = 0..6 (`LANE_SQ` 7): depth `u` = `((s + 1) << 8) - ph`,
+  `half` = `(LANE_FAR_HALF << 8) * LANE_SQ // u`, left out when over
+  `hmax` = `h // 2 - 2` or under 2; `far` = `((hmax - half) << 8) //
+  hmax`, squared `>> 8`; centre `(w // 2 + ((bx * far) >> 8), h // 2 +
+  ((by * far) >> 8))`; style SQUARE, ink `LANE_INK` (violet 6) when `(s +
+  (jt >> 4)) & 1` is 0, else `LANE_INK2` (beam 2), so a square keeps its
+  ink as it comes; tag 0;
+- last, the GLARE at `(w // 2 + bx, h // 2 + by)`, half 1, `INK_GLARE`.
+
+At most 8 markers (7 and the glare), the packet's limit. `rrgal.py
+lanecheck` proves every frame NESTED - each square inside the one before
+it, the glare inside the last, as R3D draws them - for the shortest and
+longest lane on every adapter. The message line is **`LANE TO <NAME>`**.
+
+**The mode row `LANE`** (`RRMO_LANE` 10, `RR_NMODE` 11; 15.1): the stages
+of `JUMP` - NAV's TICK, then FLT's (by the word NAV hands it, which FLT
+records); the frame M3, M2, W2, V's HUD and present, M1. Flags `RRMF_KEYS
+| RRMF_CKPT` (entered from SYSTEM: the cockpit stands). SHL treats it as
+`JUMP` (F9, Esc, the notes); DBG names it `LANE`. **The song** (14.3):
+`lane` (`SONG_LANE`, `music/jump.rrs`), and `LANE` -> `SYSTEM` is the
+ARRIVE sting, which ends it.
+
+**The RUN block at the arrival** (the guest's, outside every CRC):
+`run_from` = `run_node`, `run_node` = the destination, `run_jumps` + 1,
+its `run_visited` bit. `run_lane`: `RRLN_HDR` (db), `RRLN_GEN` (db: 0
+idle, 1 generating, 2 made), `RRLN_FIGHTS` (dw), `RRLN_T0` (dw). The
+coroutine's bytes are in `run_work`, free in a lane: the galaxy generator
+uses it at NEW RUN and CONTINUE, and `rg_node` only past its 432nd byte.
+
+**kern_mega**: the lane is computation on STATE and NAV's own image - no
+segment is added to or compared; the coroutine moves stack BYTES (offsets
+and register values) and takes DS and ES from the tick at every resume.
+
+**Space**: NAV was 73.2% of M2's 24 KB before G6. **Slot M2 grows to 32
+KB** (`RRS_M2_KB`; the owner: "do not scrimp"): the launch claim 370 ->
+**378 KB**, under the 440 KB ceiling. NAV is not in the module cache (its
+rows hold the video and 3D modules), so the lane leaves the cache's
+spare-space warning (18.18) where it was.
+
+**`RR_ABI` 26** (the mode row, `RRSL_LANE`, `RRSRF_LOST`, M2's size);
+**`RR_SIMVER` 16** (the NAV block's two bytes and `NM_LANE`): every
+`tests/regulus/*.rrc` regenerated. GALVER and GENVER stay 1.

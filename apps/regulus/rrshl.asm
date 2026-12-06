@@ -193,6 +193,7 @@ sh_frame:
 sh_modes:   dw sh_title, sh_setup, sh_flight, sh_result, sh_demo
             dw sh_flight, sh_flight ; SYSTEM, JUMP: a flight's keys and notes
             dw sh_none, sh_none, sh_none ; MAP, DOCK, PANEL: NAV's (no stage)
+            dw sh_flight        ; LANE (18.19): a jump's
 %if ($ - sh_modes) != RR_NMODE * 2
  %error "sh_modes: a screen per RRMO_*"
 %endif
@@ -211,6 +212,8 @@ sh_keys:
     cmp byte [sh_mode], RRMO_SYSTEM ; (a system's flying modes: the same)
     je .all
     cmp byte [sh_mode], RRMO_JUMP
+    je .all
+    cmp byte [sh_mode], RRMO_LANE
     je .all
     cmp byte [sh_mode], RRMO_DEMO
     jne .x
@@ -1461,6 +1464,8 @@ sh_save:
     mov byte [sh_fck], 0            ; the final CRC: the block's own
     or ax, ax
     jz .none
+    test byte [es:RRST_REC + RRSR_FLAGS], RRSRF_LOST
+    jnz .none                       ; (a second lane: its head record is gone)
     test byte [es:RRST_REC + RRSR_FLAGS], RRSRF_FULL
     jnz .trunc                      ; FULL: the recording stopped and the sim
     call sh_ckready                 ; ran on, so the block is past the last
@@ -1498,30 +1503,25 @@ sh_save:
     ; + 8 zones + 16 tables bytes. (Not the ring's enemy byte: FLT keeps
     ; SETUP's enemy choice there, so the 0FFh this tested never came and
     ; no F9 wrote a system record until 2026-12-06)
+    ; A RUN'S LANE (18.19): a segment that holds a lane's entry began in
+    ; the system LEFT - NAV's copy of it, run_stage (RRLN_HDR 1)
     mov word [sh_ylen], 0
     mov es, [rr_ctx + RRC_STATE]
     test byte [es:FS_flags], FSF_SYS
     jz .ny
-    cmp word [es:RRST_SYS], 'RS'
+    mov si, RRST_SYS
+    cmp word [es:RRST_RUN + RRRN_MAGIC], 'RN'
+    jne .hs
+    cmp byte [es:RRST_RUN + RRRN_LANE + RRLN_HDR], 1
+    jne .hs
+    mov si, RRST_RUN + RRRN_STAGE
+.hs:
+    cmp word [es:si], 'RS'
     jne .ny
-    mov al, [es:RRST_SYS + 3]
-    mov ah, 24
-    mul ah
-    mov bx, ax
-    mov al, [es:RRST_SYS + 4]
-    mov ah, 8
-    mul ah
-    add bx, ax
-    mov al, [es:RRST_SYS + 5]
-    mov ah, 16
-    mul ah
-    add bx, ax
-    add bx, 16
-    mov [sh_ylen], bx
-    mov cx, bx
+    call sh_sylen
+    mov [sh_ylen], cx
     push ds
     pop es
-    mov si, RRST_SYS
     push ds
     mov ds, [rr_ctx + RRC_STATE]
     rep movsb
@@ -1548,7 +1548,28 @@ sh_save:
     pop es
     cmp byte [sh_hold], 0           ; hold 0: NAV's EVENT (17.14, the map's
     jne .piece                      ; selection): (db 0, id, 1, its byte),
-    xor al, al                      ; before the tick it precedes
+    mov ax, [sh_inw]                ; before the tick it precedes
+    test al, 80h                    ; EVT_LANE (18.19): (80h | length) |
+    jnz .ln                         ; node << 8 -> (0, 3, 2, node, length)
+    cmp al, FEVT_SYSREC             ; EVT_SYSREC: the system arrived in, in
+    jne .ev                         ; parts (sh_sysrec)
+    call sh_sysrec
+    jmp short .rec
+.ln:
+    xor al, al
+    stosb
+    mov al, FEVT_LANE
+    stosb
+    mov al, 2
+    stosb
+    mov al, ah
+    stosb
+    mov al, [sh_inw]
+    and al, 7Fh
+    stosb
+    jmp short .rec
+.ev:
+    xor al, al
     stosb
     mov ax, [sh_inw]
     stosb
@@ -1676,6 +1697,69 @@ sh_save:
     mov ah, 0
     jne .x
     add al, SV_DEFER
+.x:
+    ret
+
+; sh_sylen - ES:SI -> a system record: CX = its bytes (16 + 24 a POI + 8 a
+; zone + 16 a table), at most RRSY_MAX. Clobbers AX
+sh_sylen:
+    mov al, [es:si + 3]
+    mov ah, 24
+    mul ah
+    mov cx, ax
+    mov al, [es:si + 4]
+    mov ah, 8
+    mul ah
+    add cx, ax
+    mov al, [es:si + 5]
+    mov ah, 16
+    mul ah
+    add cx, ax
+    add cx, 16
+    cmp cx, RRSY_MAX
+    jbe .x
+    mov cx, RRSY_MAX
+.x:
+    ret
+
+; sh_sysrec - EVT_SYSREC (18.19): RRST_SYS - the system a lane arrived in,
+; the segment's only arrival (RRSRF_LOST) - at DI as events of up to 254
+; bytes: (0, 4, n + 1, part, n bytes). DS = ES = ours. Clobbers AX BX CX DX SI
+sh_sysrec:
+    mov es, [rr_ctx + RRC_STATE]
+    mov si, RRST_SYS
+    call sh_sylen
+    push ds
+    pop es
+    mov dx, [rr_ctx + RRC_STATE]
+    xor bl, bl                      ; the part
+.p:
+    jcxz .x
+    mov ax, 254
+    cmp cx, ax
+    jae .n
+    mov ax, cx
+.n:
+    sub cx, ax
+    push cx
+    mov cx, ax
+    xor al, al
+    stosb
+    mov al, FEVT_SYSREC
+    stosb
+    mov al, cl
+    inc al
+    stosb
+    mov al, bl
+    stosb
+    inc bl
+    push ds
+    mov ds, dx
+    cld
+    rep movsb
+    pop ds
+    pop cx
+    jmp short .p
 .x:
     ret
 
@@ -2543,7 +2627,7 @@ SV sh_bb2, SH_BUFN                  ; ...in the dither's other phase
 SV sh_gly, RR_GLYPH_BYTES
 %assign SB (SB + 15) & ~15
 SV sh_pbuf, 128                     ; a probe's read: 16-aligned (FILE_READ)
-SV sh_sbuf, 32 + RRST_SIMMAX + RRSY_MAX + (RRSR_MAX + RRCK_MAX) * 3 + RRCK_MAX * 3 + 64 + RRSR_MAX
+SV sh_sbuf, 32 + RRST_SIMMAX + RRSY_MAX + (RRSR_MAX + RRCK_MAX) * 3 + RRCK_MAX * 3 + 64 + RRSR_MAX + RRSY_MAX + 16
                                     ; (+ a byte an EVENT: 4 in the file, 3 in the ring)
 SV sh_ylen, 2                       ; the system record's bytes in it (N6)
     RR_MODULE_END SB

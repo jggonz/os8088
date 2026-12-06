@@ -1705,7 +1705,7 @@ TUNABLES = [
 # --- THE NAV BLOCK (REGULUS-SPEC 17.7): NAV's simulation state, at RRST_NAV
 # of STATE, inside the 512 bytes a recording's start state holds, and in the
 # checkpoint CRC after the simulation block. (name, struct fmt, count)
-NM_AREA, NM_SPOOL, NM_JUMP, NM_DROP = range(4)
+NM_AREA, NM_SPOOL, NM_JUMP, NM_DROP, NM_LANE = range(5)   # (NM_LANE: G6, 18.19)
 NVF_OVERLAY, NVF_CONTACT, NVF_OFFER, NVF_LONG = 1, 2, 4, 8
 NVF_START, NVF_TAB = 16, 32      # (Wave N4) the flight's first tick; Tab's latch
 NAV_BLOCK = [
@@ -1732,6 +1732,8 @@ NAV_BLOCK = [
     ('item', '10s', 4),     # db poi, db kind, dw tangent, 3 x dw direction (nudged)
     ('spawn', '10s', 1),    # a pending spawn: db 1, ship, profile, faction, 3 x dw hu
     ('zs', 'h', 16),        # each POI's cosine off the nose, as last refreshed
+    ('lnode', 'B', 1),      # G6 (18.19): the lane's destination node, FFh none
+    ('llen', 'B', 1),       # ...its map length: a REQUEST in AREA, 0 none
 ]
 
 
@@ -1916,7 +1918,7 @@ IA_TEXT = ['', 'DOCKING NOT YET AVAILABLE', 'LANDING NOT YET AVAILABLE',
            'GATE TRANSIT NOT YET OPEN', 'SCAN ONLY', 'SALVAGE NOT YET AVAILABLE']
 assert len(IA_TEXT) == len(IA_PROMPT) and all(len(t) <= 30 for t in IA_TEXT)
 # the mode rows NAV asks the spine for (rrabi.inc RRMO_*)
-MO_SYSTEM, MO_JUMP, MO_DOCK = 5, 6, 8
+MO_SYSTEM, MO_JUMP, MO_DOCK, MO_LANE = 5, 6, 8, 10
 MDL_MAX = 29            # the highest model id drawn: R3D's own 0..3 and the PROPS
 #                         16..29 (rrmodel.PROP_IDS; Wave N7, REGULUS-SPEC 11.6).
 #                         An id over it is drawn as the station
@@ -2037,7 +2039,7 @@ def nav_init(sy, at=None):
     nv = NavView(bytearray(nav_block_layout()[1]))
     nv.flags = NVF_START
     nv.keys = NV_KEYS
-    nv.sel = nv.dest = nv.tbest = 0xFF
+    nv.sel = nv.dest = nv.tbest = nv.lnode = 0xFF
     nv.here = at
     P = list(ppos(sy['pois'][at]))
     nv.P = nv.P0 = nv.Ps = P
@@ -2189,7 +2191,17 @@ def nav_tick(st, sy, inp):
     # 7 by mode
     mode = nv.mode
     ap = None
-    if mode == NM_AREA:
+    if mode == NM_AREA and nv.llen:     # THE LANE (G6, 18.19): the door's
+        depart(st)                      # request, before N, J and the offer
+        nv.mode = NM_LANE
+        nv.jt, nv.jn = 0, lane_ticks(nv.llen)
+        nv.here = nv.sel = nv.dest = nv.tbest = 0xFF
+        nv.flags = nv.flags & ~(NVF_OVERLAY | NVF_CONTACT | NVF_OFFER | NVF_LONG | NVF_TAB)
+        nv.set_items([])
+        nv.grace = 0
+        ev.mode = MO_LANE
+        ev.event = ('lane', nv.lnode)
+    elif mode == NM_AREA:
         if rose & K_NAV:
             if contact:
                 ev.refuse = RF_OFFLINE
@@ -2284,6 +2296,12 @@ def nav_tick(st, sy, inp):
             nv.grace = 0 if drop[0] == 'arrive' else SEG_GRACE  # (RR_SIMVER 14:
             ev.mode = MO_SYSTEM         # only a fight or an abort earns one)
             ev.event = drop
+    elif mode == NM_LANE:               # no key does anything (no abort)
+        nv.jt = nv.jt + 1
+        if nv.jt >= nv.jn:
+            lane_arrive(st, sy, nv)
+            ev.mode = MO_SYSTEM
+            ev.event = ('lanearrive', nv.here)
     elif mode == NM_DROP:
         if nv.timer:
             nv.timer -= 1
@@ -2327,9 +2345,47 @@ def nav_tick(st, sy, inp):
     # 9 the word out
     if nv.mode == NM_SPOOL and ap is not None:
         out = (inp & ~IN_TURN & 0xFFFF) | ap
-    elif nv.mode in (NM_JUMP, NM_DROP):
+    elif nv.mode in (NM_JUMP, NM_DROP, NM_LANE):
         out = inp & IN_KEEP
     return out, ev
+
+
+def lane_ticks(length):
+    """A lane's transit in ticks from its map length (rrgal.lane_ticks): 3 s
+    at 16 units, 8 s at 64."""
+    return max(109, min(291, 109 + ((length - 16) * 182) // 48))
+
+
+def lane_arrive(st, sy, nv):
+    """THE ARRIVAL out of a lane (REGULUS-SPEC 18.19): the record replaced
+    IN PLACE by st.lane_sys; at the gate named '>' + the system left, the
+    gate BEHIND (ARRIVE_HU), the nose on the sun; the sun the drop-out's
+    pin (dest); the overlay off; the drop-out a jump's arrival's."""
+    import rrgal
+    old = sy['pois'][sy['light']]['name']
+    new = rrgal.parse_record(bytes(st.lane_sys))
+    st.lane_sys = None
+    sy.clear()
+    sy.update(new)
+    pois = sy['pois']
+    want = ('>' + old)[:8]
+    gate = next(i for i, p in enumerate(pois) if p['kind'] == K_GATE and p['name'] == want)
+    P = list(ppos(pois[gate]))
+    nv.P = nv.P0 = nv.Ps = P
+    lp = ppos(pois[sy['light']])
+    d = unit14([lp[c] - P[c] for c in range(3)])
+    W = rebase([st.WX, st.WY, st.WZ], d)
+    st.WX, st.WY, st.WZ = W
+    nv.here = gate
+    local_object(st, pois[gate])
+    st.L = [0, 0, (-ARRIVE_HU) << 8]
+    nv.dest = sy['light']
+    nv.lnode, nv.llen = 0xFF, 0
+    nv.flags = nv.flags & ~NVF_OVERLAY
+    nv.mode = NM_DROP
+    nv.timer = JT_DROP
+    nv.charge = CHARGE_T
+    nv.grace = 0
 
 
 def tab_skip(sy, cur, zd):
@@ -2642,6 +2698,10 @@ def nav_packet(st, sy, g, row, tables=None):
         if out['bd'] is not None and out['bd'][0][0] == 2 and out['marks'] is None:
             out['marks'] = []
         return out
+    if row == 'lane':                   # THE TUNNEL (G6, 18.19): rrgal's
+        import rrgal
+        out['marks'] = rrgal.lane_packet(nv.jt, nv.jn, g)
+        return out
     dest = nv.dest
     sel, skip = dest, None
     out['streak'] = RRSNXF_STREAK
@@ -2686,6 +2746,7 @@ def emit_tick():
     eq = [('NVF_OVERLAY', NVF_OVERLAY), ('NVF_CONTACT', NVF_CONTACT), ('NVF_OFFER', NVF_OFFER),
           ('NVF_LONG', NVF_LONG), ('NVF_START', NVF_START), ('NVF_TAB', NVF_TAB),
           ('NM_AREA', NM_AREA), ('NM_SPOOL', NM_SPOOL), ('NM_JUMP', NM_JUMP), ('NM_DROP', NM_DROP),
+          ('NM_LANE', NM_LANE), ('NV_ARRIVE_HUN', (-ARRIVE_HU) & 0xFFFF),
           ('NV_KEYS', NV_KEYS), ('NVKY_TAB', K_TAB), ('NVKY_NAV', K_NAV), ('NVKY_JUMP', K_JUMP),
           ('NVKY_ACT', K_ACT), ('NV_HERE_Z', HERE_Z & 0xFFFF), ('NV_INTURN', IN_TURN),
           ('NV_INKEEP', IN_KEEP), ('NVRF_NODEST', RF_NODEST), ('NVRF_JAMMED', RF_JAMMED),

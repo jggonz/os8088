@@ -269,7 +269,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 15          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 16          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -310,6 +310,9 @@ RR_SIMVER = 15          # 2: four bolts, backdrops not turned, one bolt loop
                         #    followed at once by another). Measured 4
                         #    interceptions in 44 jumps under 12
                         # 15: 13 and 14 merged
+                        # 16: THE LANE (G6, REGULUS-SPEC 18.19): the NAV
+                        #    block's lnode and llen, NAV's mode NM_LANE and
+                        #    its arrival at the far gate
 MAX_BOLTS = 4
 TH_N = 2                # the area things' table (RR_SIMVER 10)
 
@@ -840,6 +843,8 @@ SALV_CH = [160, 224, 192]       # a draw under it: the field has salvage
 CARGO_CH = [32, 64, 128]        # ...and under this, a cargo pod (raiders
                                 # carry)
 NM_JUMP = 2                     # rrnav NM_JUMP: the NAV block's mode byte
+NM_LANE = 4                     # ...and NM_LANE (RR_SIMVER 16, 18.19): a lane
+                                # leaves every thing behind as a jump does
                                 # (offset 0) - a jump leaves every thing
 EXPL_T = 48                     # ticks an explosion plays (1.32 s; SHL's
                                 # RESULT screen comes 55 ticks on, 15.1)
@@ -2053,7 +2058,7 @@ def things_tick(st, ph):
     if not st.thing[0].tkind:
         return
     C(mem=1, alu=2)
-    if st.nav[0] == NM_JUMP:
+    if st.nav[0] in (NM_JUMP, NM_LANE):
         for n in range(TH_N):
             st.thing[n] = Rec(THING)
         C(mem=TH_N, alu=2)
@@ -2456,12 +2461,30 @@ EVT_SELECT = 2          # an EVENT: 1 byte, a POI, made the NAV block's
                         # tick it precedes has J in its word (nv_mjump)
 
 
+EVT_LANE = 3            # an EVENT: 2 bytes, db node, db map length - THE
+                        # DOOR's request (REGULUS-SPEC 18.19, G6), the NAV
+                        # block's lnode and llen before the next tick (NAV's
+                        # tick takes the link's RRSL_LANE and records it)
+
+
+EVT_SYSREC = 4          # an EVENT: db part, then up to 254 bytes of the
+                        # destination's SYSTEM RECORD (18.19): part 0 begins
+                        # it; the arrival tick replaces the record with it
+
+
 def apply_event(st, eid, data):
     if eid == EVT_SPAWN and len(data) == 10:
         o = nvb()['SPAWN']
         st.nav[o:o + 10] = data
     elif eid == EVT_SELECT and len(data) == 1:
         st.nav[nvb()['SEL']] = data[0]
+    elif eid == EVT_LANE and len(data) == 2:
+        st.nav[nvb()['LNODE']] = data[0]
+        st.nav[nvb()['LLEN']] = data[1]
+    elif eid == EVT_SYSREC and len(data) >= 2:
+        if data[0] == 0:
+            st.lane_sys = bytearray()
+        st.lane_sys += data[1:]
 
 
 def record(start, inputs, scenario=0, sysrec=b'', events=None):
@@ -3965,7 +3988,7 @@ def emit(outdir):
          'FSIM_NAV equ %d' % RRST_NAV,
          'FSIM_NVB equ %d' % nvb()['SIZE'],
          'FSIM_SPAWN equ %d' % nvb()['SPAWN'],
-         'FEVT_SELECT equ %d' % EVT_SELECT,
+         'FEVT_SELECT equ %d' % EVT_SELECT, 'FEVT_LANE equ %d' % EVT_LANE, 'FEVT_SYSREC equ %d' % EVT_SYSREC,
          'FSIM_NBOLT equ %d' % MAX_BOLTS]
 
     def offsets(prefix, spec):
@@ -3990,7 +4013,7 @@ def emit(outdir):
               'R_BREAK', 'BREAK_TICKS', 'CHECK_EVERY', 'LOCK_T', 'MSL_TURN', 'MSL_QTERM',
               'MSL_FUSE', 'MSL_NEAR', 'FLARE_LIFE', 'FLARE_COOL', 'FLARE_FUSE',
               'FLARE_R', 'DECOY_CH', 'RO_STAGES', 'ARRIVE_HU', 'LOCAL_DRAW_HU',
-              'R_FIGHT', 'K_STATION', 'MDL_STATION', 'TH_N', 'NM_JUMP', 'EXPL_T',
+              'R_FIGHT', 'K_STATION', 'MDL_STATION', 'TH_N', 'NM_JUMP', 'NM_LANE', 'EXPL_T',
               'EX_HULL', 'FX_NFRAG', 'FX_V0', 'FX_CORE', 'FD_FAR', 'FD_DRAW',
               'FD_SHARDS', 'FD_GLINTS', 'INK_GLINT', 'PD_Z', 'FX_ZMIN', 'FD_N', 'FD_N0',
               'FD_RMAX'):

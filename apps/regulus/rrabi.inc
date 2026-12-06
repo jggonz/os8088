@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 25          ; the spine refuses a module built with another
+RR_ABI          equ 26          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -89,6 +89,8 @@ RR_ABI          equ 25          ; the spine refuses a module built with another
                                 ; 25: the RUN block's RRRN_* and
                                 ; RRSNF_RUN (REGULUS-SPEC 18.17, Wave G4),
                                 ; the debugger on Shift+F10, F10 reserved
+                                ; 26: the LANE (18.19, Wave G6): RRMO_LANE,
+                                ; RRSL_LANE (the door), RRSRF_LOST, M2 32 KB
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -150,7 +152,7 @@ RRS_M1_KB       equ 24
 RRS_S_KB        equ 12
 RRS_X1_KB       equ 16
 RRS_X2_KB       equ 8
-RRS_M2_KB       equ 24
+RRS_M2_KB       equ 32          ; (24 until RR_ABI 26: the lane)
 RRS_M3_KB       equ 20
 RR_SPINE_MAX    equ 12288       ; the spine: image + bss, a hard %error
 
@@ -430,7 +432,11 @@ RRSL_SSCAN      equ 7           ; db 1: a SKIRMISH's S (RR_ABI 19, 17.21): SHL
                                 ;   in the console form, or the form down.
                                 ;   SCR's INIT keeps it (the load it asked for)
 RRSL_VTAN       equ 8           ; dw ...at this tangent, then sets VPOI 0FFh
-RRSL_SIZE       equ 10
+RRSL_LANE       equ 10          ; db THE DOOR (18.19, Wave G6): a lane's
+                                ;   destination node + 1, 0 none - G5's form
+                                ;   (or a host) writes it, NAV's next TICK
+                                ;   takes it in a run's AREA and writes 0
+RRSL_SIZE       equ 11
 %if RRSL < RRSP + RRSP_TEXT + RRSP_MAXTEXT || RRSL + RRSL_SIZE > RR_SCENE_KB * 1024
  %error "rrabi: the NAV link overlaps the panel record or leaves SCENE"
 %endif
@@ -1115,6 +1121,9 @@ RRSR_DATA       equ 16          ;   RRSR_MAX x (db hold 1..255, dw input word)
 RRSR_MAX        equ 1024
 RRSRF_FULL      equ 1
 RRSRF_MID       equ 2           ; the segment starts mid-fight (RRST_RSTART)
+RRSRF_LOST      equ 4           ; (with FULL) the segment's head record is
+                                ; gone - a second lane in it (18.19): F9 saves
+                                ; nothing until the next fresh segment
 RRST_RSTART     equ 3648        ; the segment's START STATE: the block as it
                                 ; was at RRSR_T0 (FLT copies it at a new fight
                                 ; and at a fresh segment), RRST_SIMMAX bytes
@@ -1157,7 +1166,16 @@ RRRN_HOOKS      equ 106         ; 32
 RRRN_NODES      equ 138         ; 32 x 8: x, y, tier | sector << 4, faction,
                                 ; four neighbours (0FFh none)
 RRRN_NAMES      equ 394         ; 32 x 8: the nodes' names, NUL-padded
-RRRN_LANE       equ 650         ; 16: the lane in flight (G6)
+RRRN_LANE       equ 650         ; 16: the lane in flight (G6), RRLN_*:
+RRLN_HDR        equ 0           ;   db 1: the recording's head record is
+                                ;   run_stage (the system the segment began
+                                ;   in), 0: RRST_SYS (18.19)
+RRLN_GEN        equ 1           ;   db the destination's generation: 0 idle,
+                                ;   1 under way, 2 made
+RRLN_FIGHTS     equ 2           ;   dw RRST_FIGHTS and RRSR_T0 as NAV last saw
+RRLN_T0         equ 4           ;   dw them (a fresh segment: the pair moved)
+RRLN_ON         equ 6           ;   db 1 while a slice of the generation runs
+                                ;   (rg_yield's door: 0 everywhere else)
 RRRN_STAGE      equ 666         ; 512: the next system's record (G6)
 RRRN_WORK       equ 1178        ; 512: the galaxy generator's scratch
 RRRN_SIZE       equ 1690
@@ -1179,7 +1197,8 @@ RRMO_JUMP       equ 6           ; a jump: NAV ticks alone
 RRMO_MAP        equ 7           ; the system map: NAV's screen, no tick
 RRMO_DOCK       equ 8           ; an interaction's screen (docked): no tick
 RRMO_PANEL      equ 9           ; a PANEL that takes the view (17.12): no tick
-RR_NMODE        equ 10
+RRMO_LANE       equ 10          ; a LANE between systems (18.19): NAV ticks
+RR_NMODE        equ 11
 ; the mode flags (the spine's rr_modeflg, a byte a row)
 RRMF_SPKMUS     equ 1           ; the speaker may play music (RRSNI_SPKMUS)
 RRMF_KEYS       equ 2           ; the keys, Esc too, go to the mode modules

@@ -177,6 +177,16 @@ nv_reinit:
     mov [NV + NVB_SEL], al
     mov [NV + NVB_DEST], al
     mov [NV + NVB_TBEST], al
+    mov [NV + NVB_LNODE], al    ; (no lane: G6)
+    mov di, RN_LANE             ; the lane's bookkeeping (RRLN_*): none
+    push es
+    push ds
+    pop es
+    xor ax, ax
+    mov cx, 8
+    rep stosw
+    pop es
+    mov [NV_FIXT], ax           ; (and no fresh segment's block kept)
     mov cl, [SY + 3]            ; here = the first CL_LOCAL POI
     xor ch, ch
     xor bx, bx
@@ -214,6 +224,7 @@ nv_reinit:
 %include "rrnavm.inc"              ; the arithmetic NAV and its screens share (17.21)
 %include "rrgen.inc"               ; the system generator (18, Wave G1)
 %include "rrgalg.inc"              ; the galaxy and NEW RUN (18.17, Wave G4)
+%include "rrlane.inc"              ; the lane and the arrival (18.19, Wave G6)
 
 ; =============================================================================
 ; THE ARITHMETIC (rrnav.py's integer helpers). DS = STATE
@@ -1180,6 +1191,9 @@ nv_tick:
 .x0:
     jmp nv_tick_x
 .go:
+    call nv_rfix                ; 0 a fresh segment's start state (18.19),
+    call nv_rpre                ;   then a run's: the segment, THE DOOR
+    call nv_lpre
     ; 1 the keys
     mov al, [es:nv_inp + 1]
     and al, NV_KEYS
@@ -1254,8 +1268,16 @@ nv_tick:
     ; 7 by mode
     mov al, [NV + NVB_MODE]
     cmp al, NM_AREA
-    jne .m1
+    jne .m0
+    cmp byte [NV + NVB_LLEN], 0 ; THE LANE's request (G6, 18.19): before N,
+    je .ma                      ; J and the offer
+    jmp nv_t_lane0
+.ma:
     jmp nv_t_area
+.m0:
+    cmp al, NM_LANE
+    jne .m1
+    jmp nv_t_lane
 .m1:
     cmp al, NM_SPOOL
     jne .m2
@@ -2050,12 +2072,23 @@ nv_frame:
     call nv_vpserve             ; 17.21 - a viewfinder's planet is NAV's)
     jmp short .x
 .f3:
+    cmp bl, RRMO_LANE           ; THE TUNNEL (G6, 18.19): no backdrop, no
+    jne .f4                     ; direction table (the generator's scratch
+    call nv_enter               ; stands between the tick's slices)
+    call nv_rfix
+    call nv_fgeom
+    call nv_flane
+    call nv_note
+    mov ds, [NP_OWN]
+    jmp short .x
+.f4:
     cmp bl, RRMO_SYSTEM
     je .go
     cmp bl, RRMO_JUMP
     jne .x
 .go:
     call nv_enter
+    call nv_rfix                ; (before SHL's F9 this frame: 18.19)
     call nv_fgeom
     cmp byte [es:nv_rep + NVR_MODE], RRMO_JUMP
     je .j
@@ -3309,6 +3342,9 @@ nv_note:
     jae .k
     ret
 .k:
+    mov ax, 0030h               ; IN A LANE: LANE TO <node> (G6)
+    cmp byte [NV + NVB_MODE], NM_LANE
+    je .c
     xor ax, ax                  ; what it should show now: a HAIL (N6;
     push es                     ; raised by the screens, the link: 17.21)...
     mov es, [es:rr_ctx + RRC_SCENE]
@@ -3402,6 +3438,10 @@ nv_ntext:
     mov byte [NP_TXT + RRSI_NOTEN - 1], 0
     ret
 .ri:
+    cmp ax, 0030h
+    jne .ri1
+    jmp nv_lnote
+.ri1:
     cmp ax, 0010h
     jne .r
     mov si, nv_s_icpt
@@ -3627,6 +3667,9 @@ NV_BIGG_PLANAR  equ 8           ; CGA and Hercules, x1.25 on the planar card
 
 ; --- data: the tables, the pack (rrnav.py emit), R3D's geometry ----------------
 %include "rrnav.inc"
+%if RW_STK + RW_MAX > NV_FIXT || NV_FIXB + NVB_SIZE > G_BEST + 432
+ %error "rrlane: the coroutine's or the fresh segment's bytes reach rg_node's"
+%endif
 %include "rrgent.inc"           ; the generator's rule set 0 (rrgal.py --emit)
 %include "rrgeom.inc"
 %include "rrtexteq.inc"         ; (the TEXT part's kinds: the hail's - 17.21)

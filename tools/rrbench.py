@@ -19,6 +19,12 @@ boundary of a deterministic, host-stepped fight. Minutes a run.
     python3 tools/rrbench.py scenes MACHINE TAG    # THE SEVEN SCENES A-G
                                                     # (rrnavbench.py --scenes;
                                                     # REGULUS-SPEC 17.9.3)
+    python3 tools/rrbench.py lane MACHINE TAG      # THE LANE (REGULUS-SPEC 18.19,
+                                                    # G6): a RUN (galaxy 2A17h), the
+                                                    # door to a neighbour, the tunnel
+                                                    # while the destination is made
+                                                    # (L.gen) and after (L.tunnel),
+                                                    # the arrival and its drop-out
     python3 tools/rrbench.py scenereport TAG-h TAG-c TAG-v [--store FILE]
                                                     # ...the stages, and ONE
                                                     # table scene x adapter
@@ -567,14 +573,21 @@ def navrun(machine, tag, seed=None, script="nav"):
     import os88marty as M, os88ui, rrprobe, rrsim as S, rrnav as NV, rrnavbench as NB
     K = rrprobe.K
     props = os.environ.get("RRNAVPLAN") == "props"     # the props' scenes (11.6)
-    if props:
+    lane = script == "lane"
+    if lane:                                # THE LANE (18.19): a run, the door
+        import rrgal as G_
+        seed = 1 if seed is None else seed
+        R_ = G_.Run(LANE_GSEED, NB.PLAYER, seed)
+        plan = lane_plan(G_, LANE_GSEED, NB.PLAYER, seed)
+        ok = True
+    elif props:
         seed = NB.PROPS_SEED if seed is None else seed
         plan, (ok, why) = NB.plan_props(seed)
     else:
         seed = NB.SEED if seed is None else seed
         plan, (ok, why) = (NB.scenes if script == "scenes" else NB.plan)(seed)
-    assert ok, why
-    ref = NV.new_flight(NB.SY, NB.PLAYER, seed)
+    assert ok, ("" if lane else why)
+    ref = R_.st if lane else NV.new_flight(NB.SY, NB.PLAYER, seed)
     nvsz = NV.nav_block_layout()[1]
     r3lst = R3LST[machine]
     shots = os.environ.get("SHOTS", "")
@@ -591,7 +604,11 @@ def navrun(machine, tag, seed=None, script="nav"):
             assert p.command("opt", o_, v_)[0] == 0, "RRMB_OPT refused"
         p.command(K["RRMB_HOST"], 1)
         m.write(m.lin(state, K["RRST_SCEN"]), bytes([S.SHIP_NAMES.index(NB.PLAYER), 0]) +
-                struct.pack("<H", seed) + bytes([K["RRSNF_SET"] | K["RRSNF_NEW"] | K["RRSNF_SYS"], 1]))
+                struct.pack("<H", seed) +
+                bytes([K["RRSNF_SET"] | K["RRSNF_NEW"] | K["RRSNF_SYS"]
+                       | (K["RRSNF_RUN"] if lane else 0), 1]))
+        if lane:                                # (a run: the galaxy's seed)
+            m.write(m.lin(state, K["RRST_SCEN"] + K["RRSN_SYSSEED"]), struct.pack("<H", LANE_GSEED))
         r = p.mode("SYSTEM")
         assert r in (0, K["RRE_AGAIN"]), r
         b = p.block()
@@ -603,6 +620,11 @@ def navrun(machine, tag, seed=None, script="nav"):
 
         def blocks():
             return bytes(m.read(stl, S.STATE_SIZE)) + bytes(m.read(stl + K["RRST_NAV"], nvsz))
+        if lane:                                # the run's home: the reference's flight
+            hr = G_.system_bytes(R_.sy)         # in the guest's (the seed is the bench's)
+            assert bytes(m.read(stl + K["RRST_SYS"], len(hr))) == hr, "the home record"
+            m.write(stl, S.pack(ref))
+            m.write(stl + K["RRST_NAV"], bytes(ref.nav))
         good = blocks() == S.pack(ref) + bytes(ref.nav)
         print("setup: the guest's blocks %s the reference's" % ("EQUAL" if good else "DIFFER from"), flush=True)
         bps, names = [], {}
@@ -701,6 +723,26 @@ def navrun(machine, tag, seed=None, script="nav"):
                 cur["t_mb"] = cy
                 cur["phase"] = fr_["phase"]
                 cur["f"] = f
+                if lane:                        # THE LANE: the door, the reference's
+                    if fr_["poke"]:             # run stepped, the phase by what the
+                        R_.lane(fr_["poke"][1])     # guest's NAV is doing
+                        m.write(m.lin(scene, K["RRSL"] + K["RRSL_LANE"]), bytes([fr_["poke"][1] + 1]))
+                    nv_ = NV.NavView(ref.nav)
+                    gen = bytes(m.read(stl + K["RRST_RUN"] + K["RRRN_LANE"] + K["RRLN_GEN"], 1))[0]
+                    if nv_.mode == NV.NM_LANE:
+                        cur["phase"] = "L.gen" if gen != 2 else "L.tunnel"
+                    w_ = fr_["w"]
+                    for _ in range(NB.TPF):
+                        w_, ev_ = R_.step(w_)
+                        if ev_.event and ev_.event[0] == "lanearrive":
+                            cur["phase"] = "L.event"
+                    if cur["phase"] not in ("L.gen", "L.tunnel", "L.event", "L.fly"):
+                        cur["phase"] = {NV.NM_DROP: "L.drop", NV.NM_AREA: "L.arrived"}.get(
+                            NV.NavView(ref.nav).mode, "L.door")
+                    m.write(mb + K["RRMB_ARG0"], struct.pack("<HH", fr_["w"], NB.TPF))
+                    m.write(mb + K["RRMB_CMD"], bytes([K["RRMB_STEP"]]))
+                    f += 1
+                    continue
                 if fr_["poke"] and callable(fr_["poke"]):   # the scenes' E and F:
                     fr_["poke"](ref)            # the reference poked, and the guest's
                     m.write(stl, S.pack(ref))   # blocks made the reference's whole
@@ -856,6 +898,40 @@ def viewfinder(m, p, K, bps, names, scene, n, tr=None):
     return out
 
 
+LANE_GSEED = 0x2A17
+
+
+def lane_plan(G_, gseed, ship, seed):
+    """THE LANE's frames: 30 of flight (a turn), the door to the first
+    neighbour of the home node, the lane to its arrival, 40 after - the
+    count off a host run of the same (the phase of each lane frame is the
+    guest's: L.gen while its generation is under way)."""
+    import rrnavbench as NB
+    r = G_.Run(gseed, ship, seed)
+    out = [{"phase": "L.fly", "w": 0x0008 if k < 10 else 0, "poke": None} for k in range(30)]
+    for fr in out:
+        w = fr["w"]
+        for _ in range(NB.TPF):
+            w, _e = r.step(w)
+    to = r.g["nodes"][r.node]["nb"][0]
+    r.lane(to)
+    out.append({"phase": "L.door", "w": 0, "poke": ("lane", to)})
+    n = 0
+    while True:
+        w, arr = 0, False
+        for _ in range(NB.TPF):
+            w, ev = r.step(w)
+            arr = arr or bool(ev.event and ev.event[0] == "lanearrive")
+        n += 1
+        if arr:
+            break
+        out.append({"phase": "L.lane", "w": 0, "poke": None})
+        assert n < 300
+    out.append({"phase": "L.lane", "w": 0, "poke": None})
+    out += [{"phase": "L.after", "w": 0, "poke": None} for _ in range(40)]
+    return out
+
+
 NAVPH = [("A", "A  overlay on, turning past MERIDIAN"), ("C", "C  the station at dock scale, turning"),
          ("B.spool", "B  the spool"), ("B.jump.streak", "B  the jump: streaks"),
          ("B.jump.disc", "B  the jump: the disc, dots"), ("B.event", "B  the arrival frame"),
@@ -911,7 +987,12 @@ SCENES = [("A", "A  overlay on, turning among the markers"),
           ("F", "F  the field near, MERIDIAN behind"),
           ("G.key", "G  the frame S opens it in"),
           ("G.open", "G  the viewfinder's first two frames"),
-          ("G", "G  the viewfinder, a station turning")]
+          ("G", "G  the viewfinder, a station turning"),
+          ("L.gen", "L  the lane: the tunnel, the system made"),
+          ("L.tunnel", "L  the lane: the tunnel, made"),
+          ("L.event", "L  the arrival frame"),
+          ("L.drop", "L  the drop-out at the gate"),
+          ("L.arrived", "L  arrived, the sun ahead")]
 SCST = NAVST[:-1] + [("sframe", "SCR"), ("work", "FRAME")]
 
 
@@ -1364,6 +1445,8 @@ def main():
         navreport(a)
     elif cmd == "scenes":
         navrun(a[0], a[1], int(a[2]) if len(a) > 2 else None, script="scenes")
+    elif cmd == "lane":
+        navrun(a[0], a[1], int(a[2]) if len(a) > 2 else None, script="lane")
     elif cmd == "scenereport":
         scenereport(a, opt("--store", None))
     elif cmd == "navbase":

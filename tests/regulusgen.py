@@ -35,6 +35,18 @@ panel equal to `rrgal.py panel`; the map's J (an EVT_SELECT), F9's
 recording replayed on the host; a fight and its music (see use()).
 
     python3 tests/regulusgen.py use [cga] [vga]
+
+`lane` is the row `regulus-lane` (REGULUS-SPEC 18.19, Wave G6): NEW RUN
+2A17h by keys, then THREE LANES through the door (the host writes
+RRSL_LANE, the destination + 1, into the link - G5's form is to come):
+each a tunnel, the mode row LANE, and an arrival at the destination's gate
+with RRST_SYS that node's record byte for byte (made in slices over the
+lane), the RUN block moved, NAV in a drop-out then AREA at the gate named
+for the system left; after each, F9 - FLIGHT0n.RRC replayed on the host by
+rrnav.play_system, its EVT_SYSREC parts the arrived record and the replay's
+NAV where the guest's is. LANESHOTS=dir keeps the tunnel's frames (a gif's).
+
+    python3 tests/regulusgen.py lane [cga] [herc] [vga]
 """
 import os
 import re
@@ -625,6 +637,135 @@ def fly_run(m, p, tag, gseed, cyc):
     return p.block()["slots"]["M2"][0]
 
 
+# =============================================================================
+# THE LANE (the row `regulus-lane`, REGULUS-SPEC 18.19, Wave G6)
+# =============================================================================
+
+def f9_replay(m, p, tag, nn, want_rec, nv_now):
+    """F9; FLIGHT<nn>.RRC off B: replayed by rrnav.play_system -> its events"""
+    import subprocess
+    import tempfile
+    NK.key(p, "F9", "F9: save")
+    p.wait_ticks(120)
+    d = p.block()
+    check(d["err"] == 0, "%s: F9: RRE %d" % (tag, d["err"]))
+    with tempfile.TemporaryDirectory() as td:
+        img, rrc = os.path.join(td, "b.img"), os.path.join(td, "f.rrc")
+        m.pause()
+        try:
+            m.flush(1, path=img)
+        finally:
+            m.run()
+        r = subprocess.run(["mcopy", "-o", "-i", img, "::FLIGHT%02d.RRC" % nn, rrc],
+                           env=dict(os.environ, MTOOLS_SKIP_CHECK="1"),
+                           capture_output=True, text=True)
+        if not check(r.returncode == 0, "%s: F9 wrote no FLIGHT%02d.RRC (%s)"
+                     % (tag, nn, r.stderr.strip())):
+            return None
+        data = open(rrc, "rb").read()
+    if os.environ.get("RGKEEP"):
+        open(os.path.join(os.environ["RGKEEP"], "%s-lane%d.rrc" % (tag, nn)), "wb").write(data)
+    h = S.parse_rrc(data)
+    evs = []
+    try:
+        ok, msg, fin = N.play_system(data, events=evs)
+    except AssertionError as e:
+        ok, msg, fin = False, "rrnav parted: %s" % e, None
+    parts = b"".join(e[2][1:] for e in evs if e[1] == S.EVT_SYSREC)
+    lanes = [e for e in evs if e[1] == S.EVT_LANE]
+    fnv = N.NavView(fin.nav) if fin else None
+    check(ok and parts == want_rec and fnv and fnv.here == nv_now.here and fnv.mode == nv_now.mode,
+          "%s: FLIGHT%02d.RRC (%d ticks, %d bytes, events %r) replayed by "
+          "rrnav.play_system: %s; its EVT_SYSREC %s the arrived record; the replay's NAV "
+          "here %s mode %s, the guest's %d %d" % (
+              tag, nn, h["ticks"], len(data), [(t, i, len(b)) for t, i, b in evs], msg,
+              "IS" if parts == want_rec else "is NOT", fnv and fnv.here, fnv and fnv.mode,
+              nv_now.here, nv_now.mode))
+    print("regulusgen: %s: FLIGHT%02d.RRC: %d ticks, %d bytes, %d EVT_LANE, %d EVT_SYSREC "
+          "parts; replayed: %s" % (tag, nn, h["ticks"], len(data), len(lanes),
+                                   sum(1 for e in evs if e[1] == S.EVT_SYSREC), msg), flush=True)
+    return evs
+
+
+def lane_one(tag, machine):
+    gseed = 0x2A17
+    shots = os.environ.get("LANESHOTS")
+    with os88ui.boot(RF.SYSIMG, apps=RF.GAMEIMG, machine=machine, quick=True,
+                     verbose=False) as ui:
+        m = ui.m
+        ui.open_drive("B")
+        ui.still()
+        w = ui.open("REGULUS.O88")
+        p = rrprobe.Probe(m, w)
+        ui.still()
+        ui.press("Enter", done=False)
+        p.wait(lambda d: d["bracket"] and d["frames"] > 0, "the door", 40.0)
+        p.wait_ticks(9)
+        NK.key(p, "KeyN", "TITLE -> NEW RUN")
+        p.wait_ticks(2)
+        NK.key(p, "Enter", "NEW RUN 2A17 -> fly")
+        if fly_run(m, p, tag, gseed, None) is None:
+            return
+        g = G.galaxy(gseed)
+        node, seen = g["home"], {g["home"]}
+        run = K["RRST_RUN"]
+        for k in range(3):
+            p.wait_ticks(40)
+            nb = g["nodes"][node]["nb"]
+            to = next((j for j in nb if j not in seen), nb[0])
+            ln = G.lane_len(g, node, to)
+            scene = p.block()["segs"]["SCENE"]
+            m.write(m.lin(scene, K["RRSL"] + K["RRSL_LANE"]), bytes([to + 1]))
+            p.wait(lambda d: d["mode"] == K["RRMO_LANE"], "the lane", 10.0)
+            RF.shot(m, tag, "l%d-lane" % (k + 1))
+            nfr = 0
+            if shots and k == 0:
+                os.makedirs(shots, exist_ok=True)
+                m.pause()                   # (two displayed frames a capture,
+                try:                        # guest time stopped while it is taken)
+                    while p.block()["mode"] == K["RRMO_LANE"] and nfr < 400:
+                        wd, ht, data = m.fbuf(0)
+                        M.write_png_rgb(os.path.join(shots, "%s-lane-%03d.png" % (tag, nfr)),
+                                        wd, ht, data)
+                        nfr += 1
+                        m.advance(frames=2)
+                finally:
+                    m.run()
+            p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "the arrival", 40.0)
+            M.until(m, lambda mm: NK.nav_now(mm, p).mode == N.NM_AREA, "the drop-out's end",
+                    guest=20.0)
+            st, nv, d, raw = NK.whole(m, p)
+            want = G.system_bytes(G.generate(G.node_context(g, to)))
+            got = bytes(raw[K["RRST_SYS"]:K["RRST_SYS"] + len(want)])
+            kk = next((i for i in range(len(want)) if got[i] != want[i]), None)
+            check(kk is None, "%s: lane %d (%s -> %s): RRST_SYS differs from the node's record "
+                  "at byte %s" % (tag, k + 1, g["nodes"][node]["name"], g["nodes"][to]["name"], kk))
+            gname = ("<" + g["nodes"][node]["name"])[:8]
+            sy = G.generate(G.node_context(g, to))
+            here = sy["pois"][nv.here]["name"] if nv.here != 0xFF else None
+            jm = struct.unpack_from("<H", raw, run + K["RRRN_JUMPS"])[0]
+            vis = struct.unpack_from("<L", raw, run + K["RRRN_VISITED"])[0]
+            check(here == (">" + g["nodes"][node]["name"])[:8] and raw[run + K["RRRN_NODE"]] == to
+                  and raw[run + K["RRRN_FROM"]] == node and jm == k + 1 and vis >> to & 1
+                  and not nv.flags & N.NVF_OVERLAY,
+                  "%s: lane %d arrived: here %r (want the gate %r), run node %d from %d, "
+                  "jumps %d, visited %08X, overlay %d"
+                  % (tag, k + 1, here, (">" + g["nodes"][node]["name"])[:8],
+                     raw[run + K["RRRN_NODE"]], raw[run + K["RRRN_FROM"]], jm, vis,
+                     nv.flags & N.NVF_OVERLAY))
+            del gname
+            RF.shot(m, tag, "l%d-arrived" % (k + 1))
+            print("regulusgen: %s: lane %d: %s -> %s, length %d (%d ticks)%s; at the gate %s, "
+                  "the record byte for byte" % (tag, k + 1, g["nodes"][node]["name"],
+                                                g["nodes"][to]["name"], ln, N.lane_ticks(ln),
+                                                ", %d frames kept" % nfr if nfr else "", here),
+                  flush=True)
+            p.wait_ticks(300)                   # (past the 256th tick a LOST segment
+            f9_replay(m, p, tag, k, want, NK.nav_now(m, p))     # waits for)
+            seen.add(to)
+            node = to
+
+
 def shift_f10(m, p, what):
     m.key("ShiftLeft", down=True, up=False)
     try:
@@ -717,6 +858,19 @@ def main():
             print("regulusgen: %d FAILED" % len(FAILS))
             sys.exit(1)
         print("regulusgen: run ok (%s)" % ", ".join(only))
+        return
+    if args and args[0] == "lane":      # the row regulus-lane
+        only = args[1:] or [t for t, _ in MACHINES]
+        for tag, machine in MACHINES:
+            if tag in only:
+                try:
+                    lane_one(tag, machine)
+                except (M.MartyError, rrprobe.ProbeError, os88ui.UIError) as e:
+                    check(False, "%s: %s" % (tag, e))
+        if FAILS:
+            print("regulusgen: %d FAILED" % len(FAILS))
+            sys.exit(1)
+        print("regulusgen: lane ok (%s)" % ", ".join(only))
         return
     if args and args[0] == "use":       # the row regulus-gen-replay
         only = args[1:] or [t for t, _ in USE]

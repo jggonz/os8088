@@ -2514,6 +2514,8 @@ rr_keys:
 ; kern_mega refuses a load (6.3). Rows are RRMO_* (rrabi.inc).
 rr_modetab: dw rr_mtitle, rr_msetup, rr_mflight, rr_mresult, rr_mdemo
             dw rr_msystem, rr_mjump, rr_mmap, rr_mdock, rr_mpanel
+            dw rr_mjump         ; the LANE (18.19): a jump's row - NAV writes
+                                ; the whole packet (the tunnel), FLT ticks
 %if ($ - rr_modetab) != RR_NMODE * 2
  %error "rr_modetab: one row per RRMO_*"
 %endif
@@ -2530,6 +2532,7 @@ rr_modeflg:                     ; by mode row: RRMF_* (rrabi.inc)
     db RRMF_KEYS | RRMF_KEYM3 | RRMF_CKPT ; the panel (the cockpit stands:
                                 ; SCR puts its message slot back, R3D's
                                 ; window ends with a packet's w 0 - N6)
+    db RRMF_KEYS | RRMF_CKPT    ; the lane (entered from SYSTEM, as a jump)
 %if ($ - rr_modeflg) != RR_NMODE
  %error "rr_modeflg: a byte per RRMO_*"
 %endif

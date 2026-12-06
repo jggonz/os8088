@@ -1196,6 +1196,197 @@ LANE_TICK = 2600        # PREDICTED: NM_LANE's tick (a counter, the sway, a
 #                         staged slice of the generator: see lane_gen_slice)
 
 
+LANE_MOVE = 120         # the lane's dust: RRSC_MOVE (G6)
+LANE_NDUST = 12
+
+
+def lane_bend(g):
+    """W1c's bend amplitude (ax, ay), pixels: LANE_BEND of the nesting limit."""
+    ad = {'1bpp': 'herc', '2bpp': 'cga', 'planar16': 'planar16'}[g['fmt']]
+    lx, ly = lane_bend_max(ad)
+    return (lx * LANE_BEND) >> 8, (ly * LANE_BEND) >> 8
+
+
+def lane_cos(b):
+    """cos of b in 1/1024 turn, a whole turn (0..1023), out of rrnav's half
+    turn (cos10, nv_cos): folded at 512."""
+    return N.cos10(b if b <= 512 else 1024 - b)
+
+
+def lane_packet(jt, jn, g):
+    """THE TUNNEL AS NAV WRITES IT (REGULUS-SPEC 18.19, G6): the marker list
+    of the lane's packet at tick jt of jn, in the view g (rrtables.ADAPTERS:
+    the guest's geometry by RRG_FMT) -> [[x, y, half, style, ink, tag]]. A
+    square travels 1/16 of its slot a tick; its ink by (s + (jt >> 4)) & 1,
+    so a square keeps its ink as it comes; the bend's direction turns
+    LANE_TURN / 2 of 1/256 turn a tick and straightens over the last
+    quarter (env), so the glare ends on the nose. rrnav.asm nv_flane equals
+    it; the dust is R3D's own (12, RRSC_MOVE LANE_MOVE)."""
+    w, h = g['w'], g['h']
+    hmax = h // 2 - 2
+    ax, ay = lane_bend(g)
+    ph = (jt * 16) & 255
+    a = (40 + ((jt * LANE_TURN) >> 1)) & 255
+    env = min(256, ((jn - jt) << 10) // jn)
+    bx = (((lane_cos((a * 4 - 256) & 1023) * ax) >> 14) * env) >> 8    # sin
+    by = (((lane_cos(a * 4) * ay) >> 14) * env) >> 8
+    out = []
+    for s in range(LANE_SQ):
+        u = ((s + 1) << 8) - ph
+        half = (LANE_FAR_HALF << 8) * LANE_SQ // u
+        if half > hmax or half < 2:
+            continue
+        far = ((hmax - half) << 8) // hmax
+        far = (far * far) >> 8
+        ink = LANE_INK if ((s + (jt >> 4)) & 1) == 0 else LANE_INK2
+        out.append([w // 2 + ((bx * far) >> 8), h // 2 + ((by * far) >> 8), half, N.MK_SQUARE, ink, 0])
+    out.append([w // 2 + bx, h // 2 + by, 1, N.MK_GLARE, N.INK_GLARE, 0])
+    return out
+
+
+def lane_check(lens=(1, 16, 64, 127)):
+    """Every tick of a lane of each map length, on every adapter: the squares
+    NESTED (each inside the one before, the glare inside the last, the boxes
+    as R3D draws them: hw = half * HWQ >> 8), at most 8 markers, every
+    coordinate inside a word. -> (ok, [why])"""
+    bad = []
+    for ad in ('cga', 'herc', 'planar16'):
+        g = T.ADAPTERS[ad]
+        hwq = (g['fx16'] << 8) // g['fy16']
+        least = 1 << 30
+        for ln in lens:
+            jn = lane_ticks(ln)
+            for jt in range(jn + 1):
+                mk = lane_packet(jt, jn, g)
+                if len(mk) > 8:
+                    bad.append('%s lane %d tick %d: %d markers' % (ad, ln, jt, len(mk)))
+                sq = [m for m in mk if m[3] == N.MK_SQUARE]
+                sq.sort(key=lambda m: -m[2])
+                gl = mk[-1]
+                for p, q in zip(sq, sq[1:] + [[gl[0], gl[1], 0]]):
+                    wa, wb = (p[2] * hwq) >> 8, (q[2] * hwq) >> 8
+                    s = min(wa - wb - abs(p[0] - q[0]), p[2] - q[2] - abs(p[1] - q[1]))
+                    least = min(least, s)
+                    if s < 0:
+                        bad.append('%s lane %d tick %d: a square outside the one before' % (ad, ln, jt))
+        print('lanecheck %-8s nested on every tick of lanes %r: least slack %d px'
+              % (ad, list(lens), least))
+    return not bad, bad[:8]
+
+
+# --- A RUN THROUGH LANES on the host (REGULUS-SPEC 18.19): the reference's
+# side of the guest's run - the galaxy, the node the player is in, and at a
+# lane the destination's record handed to nav_tick (st.lane_sys) as the
+# guest's generator makes it, and as a recording's EVT_SYSREC carries it
+
+def lane_len(g, a, b):
+    """The lane's MAP LENGTH between nodes a and b (the door's llen)."""
+    na, nb = g['nodes'][a], g['nodes'][b]
+    return max(1, isqrt((na['x'] - nb['x']) ** 2 + (na['y'] - nb['y']) ** 2))
+
+
+def sysrec_events(rec):
+    """The record's bytes -> EVT_SYSREC's parts [(4, bytes)]."""
+    out = []
+    for k, at in enumerate(range(0, len(rec), 254)):
+        out.append((S.EVT_SYSREC, bytes([k]) + rec[at:at + 254]))
+    return out
+
+
+def gate_node(g, sy, gate):
+    """THE TEMPORARY RULE's destination: the node a gate POI's name names
+    ('>' and the node's name), or None."""
+    nm = sy['pois'][gate]['name']
+    if sy['pois'][gate]['kind'] != N.K_GATE or not nm.startswith('>'):
+        return None
+    return next((i for i, nd in enumerate(g['nodes']) if nd['name'][:7] == nm[1:8]), None)
+
+
+class Run(object):
+    """A run on the host: the galaxy, the current node, the current system
+    (the dict rrnav flies, replaced IN PLACE at an arrival), the flight's
+    state. lane(node) is the door; step(word) a SYSTEM/LANE tick (NAV's,
+    then FLT's) -> (word flown, NavEv); events[] the recording's."""
+
+    def __init__(self, gseed, ship='fighter', seed=1):
+        self.g = galaxy(gseed)
+        self.node = self.g['home']
+        self.sy = generate(node_context(self.g, self.node))
+        self.st = N.new_flight(self.sy, ship, seed)
+        self.start = S.unpack_start(S.pack_start(self.st))
+        self.sysrec0 = system_bytes(self.sy)
+        self.words, self.events = [], {}
+        self.lanes = []
+
+    def lane(self, node):
+        """THE DOOR, as NAV's tick takes it: in AREA only -> True if taken.
+        The request (EVT_LANE) is an event before the next tick; the
+        destination's record (EVT_SYSREC) one before the ARRIVAL's tick -
+        where the guest's NAV puts both in FLT's ring (18.19)."""
+        nv = N.NavView(self.st.nav)
+        if nv.mode != N.NM_AREA:
+            return False
+        ln = lane_len(self.g, self.node, node)
+        self.rec = system_bytes(generate(node_context(self.g, node)))
+        self.event([(S.EVT_LANE, bytes([node, ln]))])
+        self.lanes.append((self.node, node, ln, len(self.words)))
+        self.dest = node
+        return True
+
+    def event(self, ev):
+        self.events.setdefault(len(self.words), []).extend(ev)
+        for eid, data in ev:
+            S.apply_event(self.st, eid, data)
+
+    def step(self, word):
+        nv = N.NavView(self.st.nav)
+        if nv.mode == N.NM_LANE and nv.jt + 1 >= nv.jn:
+            self.event(sysrec_events(self.rec))     # (the arrival's tick)
+        o, ev = N.nav_tick(self.st, self.sy, word)
+        S.tick(self.st, o)
+        self.words.append(o)
+        if ev.event and ev.event[0] == 'lanearrive':
+            self.node = self.dest
+        return o, ev
+
+    def record(self):
+        """-> the .RRC of the whole run (rrsim format 2, the head's record
+        the home system's; every lane's request and record as events)."""
+        data, _ = N._with_nav(parse_record(self.sysrec0), S.record, self.start, self.words,
+                              scenario=0xFF, sysrec=self.sysrec0, events=self.events)
+        return data
+
+
+def run_lanes(gseed=0x2A17, nlanes=3, seed=1, gap=150, quiet=False):
+    """A run of `nlanes` lanes on the host: from home, each time the first
+    neighbour not yet visited (else the first), `gap` ticks of flight
+    between (a turn and some thrust), the run ending `gap` ticks after the
+    last arrival. -> Run"""
+    r = Run(gseed, seed=seed)
+    seen = {r.node}
+    for k in range(nlanes):
+        for t in range(gap):
+            r.step(0x0008 if t < 20 else 0x0040 if t < 30 else 0)
+        nb = r.g['nodes'][r.node]['nb']
+        to = next((j for j in nb if j not in seen), nb[0])
+        assert r.lane(to)
+        n = 0
+        while True:
+            o, ev = r.step(0)
+            n += 1
+            if ev.event and ev.event[0] == 'lanearrive':
+                break
+            assert n < 400, 'no arrival'
+        seen.add(to)
+        if not quiet:
+            print('lane %d: %s -> %s, length %d, %d ticks; at the gate %s, the sun ahead'
+                  % (k + 1, r.g['nodes'][r.lanes[-1][0]]['name'], r.g['nodes'][to]['name'],
+                     r.lanes[-1][2], n, r.sy['pois'][N.NavView(r.st.nav).here]['name']))
+    for t in range(gap):
+        r.step(0)
+    return r
+
+
 def lane_cost(option, ad, frames=16):
     g = T.ADAPTERS[ad]
     dust, seed, old = N.scatter(ad, 12), 0xACE1, None
@@ -2064,6 +2255,18 @@ def emit_tables(outdir):
     L.append("rg_sgate:   db 'LANEGATE'")
     L.append("rg_sfar:    db 'FARGATE', 0")
     L.append("rg_sbcn:    db 'BEACON '")
+    # THE LANE (18.19, G6): the tunnel's numbers, and its bend by RRG_FMT
+    eq('RG_LANE_SQ', LANE_SQ)
+    eq('RG_LANE_FARH', (LANE_FAR_HALF << 8) * LANE_SQ, 'a square\'s half: this // its depth')
+    eq('RG_LANE_TURN', LANE_TURN)
+    eq('RG_LANE_INK', LANE_INK)
+    eq('RG_LANE_INK2', LANE_INK2)
+    eq('RG_LANE_MOVE', LANE_MOVE)
+    eq('RG_LANE_NDUST', LANE_NDUST)
+    L.append('rg_lbend:                      ; by RRG_FMT 1 (Hercules), 2 (CGA), 4 (planar): dw ax, ay')
+    for ad in ('herc', 'cga', 'planar16'):
+        L.append('    dw %d, %d' % lane_bend(T.ADAPTERS[ad]))
+    L.append("rg_slane:   db 'LANE TO ', 0")
     path = os.path.join(outdir, 'rrgent.inc')
     with open(path, 'w') as f:
         f.write('\n'.join(L) + '\n')
@@ -2164,6 +2367,22 @@ def main():
             print('R%04X  %s' % (k, ' '.join('%02X' % c for c in blk[k:k + 16])))
         for k in range(0, len(rec), 16):
             print('S%04X  %s' % (k, ' '.join('%02X' % c for c in rec[k:k + 16])))
+    elif a.cmd == 'lanecheck':
+        # THE TUNNEL NESTED (18.19): every tick of the shortest and longest
+        # lanes on every adapter
+        ok, why = lane_check()
+        print('lanecheck: %s' % ('OK' if ok else 'FAILED: ' + '; '.join(why)))
+        sys.exit(0 if ok else 1)
+    elif a.cmd == 'lanerun':
+        # A RUN OF LANES (18.19) on the host: GSEED's run through three
+        # lanes, its recording replayed by rrsim's player -> --out
+        r = run_lanes(int(a.arg or '0x2A17', 0), 3)
+        data = r.record()
+        ok, msg, _ = N.play_system(data)
+        print('%d ticks, %d lanes, %d bytes; replayed: %s' % (len(r.words), len(r.lanes), len(data), msg))
+        if a.out:
+            open(a.out, 'wb').write(data)
+        sys.exit(0 if ok else 1)
     elif a.cmd == 'run':
         lay, total = run_layout()
         for name, at, n, why in lay:

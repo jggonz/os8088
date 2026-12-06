@@ -1,0 +1,373 @@
+#!/usr/bin/env python3
+"""t_regulus_lanemod - Regulus Run's LANE (REGULUS-SPEC 18.19, Wave G6) as
+ASSEMBLED in NAV (apps/regulus/rrlane.inc in a private tree's rrnav.bin)
+equals the reference - rrnav.nav_tick's NM_LANE and lane_arrive, rrgal's
+Run and lane_packet - tick for tick and frame for frame, on an 8086
+emulated by unicorn (the row `regulus-lane-exact`).
+
+t_regulus_navmod's harness (NAV alone, FLT's tick rrsim.tick on both
+sides), on a RUN: INIT with RRSNF_RUN and galaxy 2A17h, then the reference's
+rrgal.Run of the same seed. Three lanes, `gap` ticks of flight between:
+
+  * THE DOOR: RRSL_LANE (the destination + 1) poked into the link before a
+    tick; the reference takes rrgal.Run.lane (EVT_LANE). The third lane is
+    THE TEMPORARY RULE instead: FEV2_GATE in the block with `here` the gate
+    the last lane arrived at - back to the node it names;
+  * every tick: the word out, the mode row asked for and both blocks (the
+    simulation's and NAV's) BYTE FOR BYTE; every frame: in a lane the
+    tunnel's packet (no object, no backdrop, RRSC_MOVE and the dust, the
+    marker list) against rrnav.nav_packet(..., 'lane'), elsewhere the
+    SYSTEM packet as navmod compares it;
+  * at each arrival RRST_SYS equals the destination's record (the
+    generator ran in SLICES over the lane: each lane tick's instructions,
+    the tick the record was made, printed), the RUN block's node, from,
+    jumps and visited bit moved, and FLT's ring holds EVT_LANE and
+    EVT_SYSREC as 18.19 encodes them;
+  * per adapter: Hercules, CGA and the planar card (RRG_FMT 1, 2, 4);
+  * RED ARMS: rg_lbend (the bend) doctored must part a FRAME; the lane's
+    shortest transit (109 ticks: `mov cx, 109`) doctored must part a TICK.
+
+    python3 tests/unit/t_regulus_lanemod.py
+"""
+import os
+import struct
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+from harness import check, done                             # noqa: E402
+import rrgal as G                                           # noqa: E402
+import rrnav as N                                           # noqa: E402
+import rrsim as S                                           # noqa: E402
+import rrtables as T                                        # noqa: E402
+import t_regulus_navmod as M                                # noqa: E402
+from unicorn import UC_HOOK_CODE                            # noqa: E402
+
+K = dict(M.K)
+K["FS_events2"] = 8                     # (rrsimeq.inc: the block's events2;
+K["FEV2_GATE"] = 0x4000                 # checked against rrsim below)
+K["FEVT_SYSREC"] = S.EVT_SYSREC
+STATE, SCENE = M.STATE, M.SCENE
+GSEED = 0x2A17
+GAP = 150
+ADS = {"herc": 1, "cga": 2, "planar16": 4}
+
+
+class Host(M.Host):
+    def __init__(self, img, adapter):
+        a = T.ADAPTERS[adapter]
+        M.GEO.setdefault(adapter, (ADS[adapter], a["w"], a["h"], a["w"], a["h"]))
+        M.Host.__init__(self, img, adapter)
+        self.n = 0
+        self.mu.hook_add(UC_HOOK_CODE, self._cnt)   # (from the start: unicorn
+        #                                             does not instrument a block
+        #                                             it translated before a hook)
+
+    def _cnt(self, uc, addr, size, ud):
+        self.n += 1
+
+
+class Part(Exception):
+    pass
+
+
+def lane_frame(h, ref, g):
+    sc = h.scene()
+    sc[K["RRSC_FLAGS"]] = K["RRSF_EXT"]
+    h.mu.mem_write(SCENE << 4, bytes(sc))
+    h.n = 0
+    h.call(K["RRV_M_FRAME"], 0, 0)
+    n = h.n
+    sc = h.scene()
+    exp = N.nav_packet(ref, None, g, "lane")
+    X = K["RRSNX"]
+    got = [list(struct.unpack_from("<hhBBBB", sc, X + 8 + 8 * k)) for k in range(sc[X])]
+    bad = []
+    if got != exp["marks"]:
+        bad.append("markers %r, rrgal %r" % (got, exp["marks"]))
+    if not sc[K["RRSC_FLAGS"]] & K["RRSF_NAVX"] or sc[X + 1]:
+        bad.append("flags %02X, streak %d" % (sc[K["RRSC_FLAGS"]], sc[X + 1]))
+    mv = struct.unpack_from("<H", sc, K["RRSC_MOVE"])[0]
+    if (mv, sc[K["RRSC_NDUST"]], sc[K["RRSC_NOBJ"]], sc[K["RRSC_BD"]]) != (G.LANE_MOVE, G.LANE_NDUST, 0, 0):
+        bad.append("move %d dust %d objects %d backdrop %d" % (mv, sc[K["RRSC_NDUST"]],
+                                                              sc[K["RRSC_NOBJ"]], sc[K["RRSC_BD"]]))
+    return bad, n, len(got)
+
+
+def session(img, adapter, stats, gap=GAP):
+    """Three lanes; -> None or (tick, what differed)"""
+    h = Host(img, adapter)
+    b = h.state()
+    b[K["RRST_SCEN"] + K["RRSN_FLAGS"]] = (K["RRSNF_SET"] | K["RRSNF_NEW"] | K["RRSNF_SYS"]
+                                           | K["RRSNF_RUN"])
+    struct.pack_into("<H", b, K["RRST_SCEN"] + K["RRSN_SYSSEED"], GSEED)
+    h.set_state(b)
+    h.call(K["RRV_INIT"])
+    h.call(K["RRV_M_TICK"], 0)
+    r = G.Run(GSEED, seed=1)
+    M.put_sim(h, r.st)
+    b = h.state()
+    b[K["RRST_SCEN"] + K["RRSN_FLAGS"]] = K["RRSNF_SET"] | K["RRSNF_SYS"] | K["RRSNF_RUN"]
+    h.set_state(b)
+    SYO, RUN = K["RRST_SYS"], K["RRST_RUN"]
+    rec0 = G.system_bytes(r.sy)
+    if bytes(h.state()[SYO:SYO + len(rec0)]) != rec0:
+        return 0, "the home system's record is not rrgal's"
+    g = N.guest_geom(ADS[adapter])
+    box = {"tick": 0}
+    lanes = []
+
+    def step(inp, poke=None):
+        tick = box["tick"]
+        if poke:
+            poke()
+        h.inp, h.reqs = None, []
+        nv = N.NavView(r.st.nav)
+        inlane = nv.mode == N.NM_LANE or (nv.mode == N.NM_AREA and nv.llen)
+        h.n = 0
+        sy0 = r.sy
+        h.call(K["RRV_M_TICK"], inp)
+        nti = h.n
+        w = h.inp if h.inp is not None else inp
+        gst = M.get_sim(h)
+        out, ev = r.step(inp)
+        if w != out:
+            raise Part(tick, "NAV flies FLT by %04X, rrnav %04X" % (w, out))
+        if (ev.mode is not None) != bool(h.reqs) or (h.reqs and h.reqs[0] != ev.mode):
+            raise Part(tick, "mode rows asked %r, rrnav %r" % (h.reqs, ev.mode))
+        S.tick(gst, w)
+        dd = M.first_diff(M.want(gst), M.want(r.st))
+        if dd is not None:
+            nvg, nvr = N.NavView(gst.nav), N.NavView(r.st.nav)
+            raise Part(tick, "the blocks differ at %d (NAV from %d): guest %s rrnav %s; mode %d/%d"
+                       % (dd, S.STATE_SIZE, M.want(gst)[dd:dd + 6].hex(),
+                          M.want(r.st)[dd:dd + 6].hex(), nvg.mode, nvr.mode))
+        M.put_sim(h, gst)
+        box["tick"] += 1
+        if ev.event:
+            stats[ev.event[0]] = stats.get(ev.event[0], 0) + 1
+        st = h.state()
+        if ev.event and ev.event[0] == "lane":
+            lanes.append({"ticks": [], "made": None, "frames": [], "marks": 0})
+        if inlane and lanes:
+            L = lanes[-1]
+            L["ticks"].append(nti)
+            if L["made"] is None and st[RUN + K["RRRN_LANE"] + K["RRLN_GEN"]] == 2:
+                L["made"] = len(L["ticks"])
+        if ev.event and ev.event[0] == "lanearrive":
+            want = G.system_bytes(r.sy)
+            if bytes(st[SYO:SYO + len(want)]) != want:
+                k = M.first_diff(bytes(st[SYO:SYO + len(want)]), want)
+                raise Part(tick, "the arrival's RRST_SYS byte %d: guest %s rrgal %s"
+                           % (k, bytes(st[SYO + k:SYO + k + 8]).hex(), want[k:k + 8].hex()))
+            fr, to = r.lanes[-1][0], r.lanes[-1][1]
+            jm = struct.unpack_from("<H", st, RUN + K["RRRN_JUMPS"])[0]
+            vis = struct.unpack_from("<L", st, RUN + K["RRRN_VISITED"])[0]
+            if (st[RUN + K["RRRN_NODE"]], st[RUN + K["RRRN_FROM"]]) != (to, fr) \
+                    or jm != len(r.lanes) or not vis >> to & 1:
+                raise Part(tick, "the RUN block: node %d from %d jumps %d visited %08X, "
+                           "want %d %d %d" % (st[RUN + K["RRRN_NODE"]], st[RUN + K["RRRN_FROM"]],
+                                              jm, vis, to, fr, len(r.lanes)))
+        if sy0 is not r.sy:
+            pass
+        # the frame
+        for rq in h.reqs:
+            if rq in (K["RRMO_SYSTEM"], K["RRMO_JUMP"], K["RRMO_LANE"]):
+                h.mode = rq
+        if h.mode == K["RRMO_LANE"]:
+            bad, nf, nm = lane_frame(h, r.st, g)
+            lanes[-1]["frames"].append(nf)
+            lanes[-1]["marks"] += nm
+            stats["lane frames"] = stats.get("lane frames", 0) + 1
+        else:
+            M.SY = r.sy                         # (navmod's frame reads its SY)
+            bad = M.frame(h, r.st, g, stats)
+        if bad:
+            raise Part(box["tick"], "FRAME (mode %d): %s" % (h.mode, "; ".join(bad)))
+
+    def door(node):
+        def p():
+            sc = h.scene()
+            sc[K["RRSL"] + K["RRSL_LANE"]] = node + 1
+            h.mu.mem_write(SCENE << 4, bytes(sc))
+        return p
+
+    def gaterule():
+        def p():
+            st = h.state()
+            o = K["FS_events2"]
+            v = struct.unpack_from("<H", st, o)[0] | K["FEV2_GATE"]
+            struct.pack_into("<H", st, o, v)
+            h.set_state(st)
+            r.st.events2 |= K["FEV2_GATE"]
+        return p
+
+    def fly(n):
+        for t in range(n):
+            step(0x0008 if t < 20 else 0x0040 if t < 30 else 0)
+
+    def through(node, poke):
+        assert r.lane(node)
+        step(0, poke)
+        n = 0
+        while N.NavView(r.st.nav).mode == N.NM_LANE:
+            step(0)
+            n += 1
+            if n > 400:
+                raise Part(box["tick"], "no arrival")
+
+    try:
+        seen = {r.node}
+        for k in range(2):
+            fly(gap)
+            nb = r.g["nodes"][r.node]["nb"]
+            to = next((j for j in nb if j not in seen), nb[0])
+            through(to, door(to))
+            seen.add(to)
+        fly(gap)                    # THE TEMPORARY RULE: back through the gate
+        nv = N.NavView(r.st.nav)
+        if nv.mode != N.NM_AREA or nv.here == 0xFF:
+            raise Part(box["tick"], "after the arrival: mode %d here %d" % (nv.mode, nv.here))
+        to = G.gate_node(r.g, r.sy, nv.here)
+        if to is None:
+            raise Part(box["tick"], "here (%d) names no node" % nv.here)
+        through(to, gaterule())
+        stats["temporary"] = stats.get("temporary", 0) + 1
+        fly(40)
+    except Part as e:
+        return e.args, lanes, h
+    return None, lanes, h
+
+
+def spread(img, gseeds):
+    """THE COROUTINE over every node of `gseeds`' galaxies: NAV in NM_LANE
+    (jn 109, the shortest lane; stopped before its arrival), the node in
+    lnode, TICKs until RRLN_GEN is 2 ->
+    ([what differs], [(slices, worst tick's instructions, total, gseed,
+    node)]). RRST_SYS must then be the node's system, byte for byte."""
+    h = Host(img, "cga")
+    nvo = K["RRST_NAV"]
+    nb = S.nvb()
+    bad, out = [], []
+    for gs in gseeds:
+        h.call(K["RRV_SELFTEST"], gs, 1 << 8)          # NEW RUN: the block
+        g = G.galaxy(gs)
+        for i in range(len(g["nodes"])):
+            st = h.state()
+            st[nvo + nb["MODE"]] = N.NM_LANE
+            struct.pack_into("<HH", st, nvo + nb["JT"], 0, 109)
+            st[nvo + nb["LNODE"]] = i
+            st[K["RRST_RUN"] + K["RRRN_LANE"] + K["RRLN_GEN"]] = 0
+            st[K["RRST_SCEN"] + K["RRSN_FLAGS"]] = K["RRSNF_SET"] | K["RRSNF_SYS"] | K["RRSNF_RUN"]
+            h.set_state(st)
+            ticks = []
+            while h.state()[K["RRST_RUN"] + K["RRRN_LANE"] + K["RRLN_GEN"]] != 2 and len(ticks) < 108:
+                h.n = 0
+                h.call(K["RRV_M_TICK"], 0)
+                ticks.append(h.n)
+            sy = bytes(h.state()[K["RRST_SYS"]:K["RRST_SYS"] + 512])
+            w = G.system_bytes(G.generate(G.node_context(g, i)))
+            if sy[:len(w)] != w:
+                k = M.first_diff(sy[:len(w)], w)
+                bad.append("galaxy %04X node %d: byte %d" % (gs, i, k))
+            out.append((len(ticks), max(ticks), sum(ticks), gs, i))
+    return bad, out
+
+
+def ring(h):
+    st = h.state()
+    R = K["RRST_REC"]
+    n = struct.unpack_from("<H", st, R + K["RRSR_N"])[0]
+    return [(st[R + K["RRSR_DATA"] + 3 * i], struct.unpack_from("<H", st, R + K["RRSR_DATA"] + 3 * i + 1)[0])
+            for i in range(n)]
+
+
+def main():
+    import os88build
+    t = os88build.tree(targets=("regulus.o88",))
+    img = open(os.path.join(t.dir, "rrnav.bin"), "rb").read()
+    t0 = time.time()
+    stats = {"system frames": 0, "jump frames": 0, "markers": 0, "backdrops": 0}
+    allanes = {}
+    for ad in ADS:
+        r, lanes, h = session(img, ad, stats)
+        check(r is None, "%s: three lanes of galaxy %04X (the door twice, the temporary rule "
+              "once) in unicorn equal rrnav/rrgal, blocks and packets" % (ad, GSEED),
+              "REGULUS-SPEC 18.19: parted at tick %s: %s" % r if r else "")
+        allanes[ad] = lanes
+        if r is None:
+            rg = ring(h)
+            lz = [v for hold, v in rg if hold == 0 and v & 0x80]
+            sr = [v for hold, v in rg if hold == 0 and v == K["FEVT_SYSREC"]]
+            fl = h.state()[K["RRST_REC"] + K["RRSR_FLAGS"]]
+            want = [(0x80 | ln) | to << 8 for _, to, ln, _ in [(0, 2, 19, 0), (0, 6, 43, 0)]]
+            check(lz == want and len(sr) == 1
+                  and fl & (K["RRSRF_FULL"] | K["RRSRF_LOST"]) == K["RRSRF_FULL"] | K["RRSRF_LOST"],
+                  "%s: FLT's ring (no FLT here: one segment) holds the first lane's EVT_LANE "
+                  "and EVT_SYSREC, the second's EVT_LANE (%s), then FULL | LOST - a second "
+                  "lane in a segment" % (ad, ", ".join("%04X" % v for v in lz)),
+                  "REGULUS-SPEC 18.19's ring entries and RRSRF_LOST (flags %02X)" % fl)
+    check(stats.get("lane", 0) == 9 and stats.get("lanearrive", 0) == 9
+          and stats.get("temporary", 0) == 3,
+          "the sessions took nine lanes and nine arrivals, three by the temporary rule (%r)"
+          % {k: v for k, v in stats.items() if k in ("lane", "lanearrive", "temporary")})
+    # the generation's spread and the frame's cost
+    for ad, lanes in allanes.items():
+        for i, L in enumerate(lanes):
+            tk = L["ticks"]
+            if not tk:
+                continue
+            print("t_regulus_lanemod: %-8s lane %d: %d ticks, the record made at tick %s; "
+                  "instructions a lane tick: worst %d, median %d; a lane frame: worst %d, "
+                  "%d markers" % (ad, i + 1, len(tk), L["made"], max(tk), sorted(tk)[len(tk) // 2],
+                                  max(L["frames"] or [0]), L["marks"]))
+    ok = all(L["made"] is not None and L["made"] < len(L["ticks"]) * 3 // 4
+             for lanes in allanes.values() for L in lanes)
+    check(ok, "every destination's record was made within the first three quarters of "
+          "its lane (no stall at the arrival)", "NV_GSLICE is too small")
+    # THE COROUTINE over every node of eight galaxies (the hard ones too)
+    gs = [0x2A17, 0xC0DE, 0, 0xFFFF, 57, 4884, 8553, 106]
+    bad, sp = spread(img, gs)
+    sp.sort()
+    check(not bad, "the coroutine: every node of %d galaxies (%d systems) made in slices over "
+          "lane ticks equals rrgal's record" % (len(gs), len(sp)), "; ".join(bad[:4]))
+    worst = max(sp, key=lambda e: e[1])
+    check(sp[-1][0] <= 109 * 3 // 4,
+          "the slowest system is made in %d lane ticks (galaxy %04X node %d), inside three "
+          "quarters of the shortest lane (109)" % (sp[-1][0], sp[-1][3], sp[-1][4]),
+          "NV_GSLICE / NV_GSLICE2 are too small")
+    print("t_regulus_lanemod: the spread over %d systems: slices median %d, most %d; the worst "
+          "tick %d instructions (galaxy %04X node %d); a whole system %d..%d instructions"
+          % (len(sp), sp[len(sp) // 2][0], sp[-1][0], worst[1], worst[3], worst[4],
+             min(e[2] for e in sp), max(e[2] for e in sp)))
+    # RED ARMS
+    bend = b"".join(struct.pack("<HH", *G.lane_bend(T.ADAPTERS[a])) for a in ("herc", "cga", "planar16"))
+    at = img.find(bend)
+    if check(at > 0 and img.count(bend) == 1, "rg_lbend is in rrnav.bin once", "no red arm"):
+        red = bytearray(img)
+        red[at + 4] += 3                        # CGA's ax
+        r, _, _ = session(bytes(red), "cga", dict(stats), gap=40)
+        check(r is not None and "FRAME" in r[1], "RED ARM: a doctored bend parts a FRAME",
+              "if not, the frames compare nothing")
+        if r:
+            print("t_regulus_lanemod: red arm (bend): tick %d: %s" % (r[0], r[1][:90]))
+    pat = bytes([0xB9, 109, 0])                 # mov cx, 109
+    at = [i for i in range(len(img) - 3) if img[i:i + 3] == pat]
+    if check(len(at) == 1, "the lane's shortest transit (mov cx, 109) is in rrnav.bin once",
+             "no red arm (%d)" % len(at)):
+        red = bytearray(img)
+        red[at[0] + 1] = 108
+        r, _, _ = session(bytes(red), "cga", dict(stats), gap=40)
+        check(r is not None and "FRAME" not in r[1], "RED ARM: a lane a tick short parts a TICK",
+              "if not, the ticks compare nothing")
+        if r:
+            print("t_regulus_lanemod: red arm (transit): tick %d: %s" % (r[0], r[1][:90]))
+    print("t_regulus_lanemod: %.0f s" % (time.time() - t0))
+    done("t_regulus_lanemod")
+
+
+if __name__ == "__main__":
+    main()
