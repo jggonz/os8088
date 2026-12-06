@@ -23773,6 +23773,15 @@ $(RRTEXT) $(RRGEN)/rrtext.inc: tools/rrtext.py tools/rrnav.py apps/regulus/art/s
 	python3 tools/rrtext.py --emit $(RRGEN)
 $(RRGEN)/rrtexteq.inc: $(RRGEN)/rrtext.inc
 	grep -E '^[A-Za-z_0-9]+ equ ' $< > $@
+# THE PROPS (REGULUS-SPEC 11.6, Wave N7): every model under
+# apps/regulus/models/props/, compiled and proved by tools/rrmodel.py into one
+# part with a directory (ids 16 up), the package's last part, read into
+# MODELS at RRP_OFF by the spine at the door (rr_artld); R3D copies one into
+# its guest slot when a packet names it
+RRPROPS := $(RRGEN)/rrprops.bin
+$(RRPROPS): $(wildcard apps/regulus/models/props/*.rrm) tools/rrmodel.py tools/rrtables.py tools/rrsim.py | $(BUILD)
+	@mkdir -p $(RRGEN)
+	python3 tools/rrmodel.py props --out $@ > $(RRGEN)/rrprops.txt
 # NAV's SCREENS (REGULUS-SPEC 17.21): a module of their own in slot M3 - the
 # panel's two forms, the hails, the map and the dock screen - sharing NAV's
 # equates, tables and arithmetic as SOURCE (rrnavq.inc, rrnav.inc, rrnavm.inc)
@@ -23783,9 +23792,9 @@ $(BUILD)/rrscr.bin: $(RRGEN)/rrnav.inc $(RRGEN)/rrsimeq.inc $(RRGEN)/rrtext.inc 
 # its Hercules (12.27 -> 9.68) for 15.7KB more on a disk with 228KB free.
 # A COMPRESS=lzb kernel reads no LZ4: there the parts stay LZB.
 RRPARTZ := $(if $(filter lzb,$(COMPRESS)),lzb,lz4)
-$(BUILD)/regulus.o88: $(BUILD)/regulus.bin $(RRMODBINS) $(RRART) $(RRTEXT) tools/rrbudget.py tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP)
-	python3 tools/rrbudget.py --spine $(BUILD)/regulus.bin --art $(RRART) $(RRMODBINS)
-	$(OS88PKGB) $< -o $@ $(addprefix --part ,$(RRMODBINS) $(RRART) $(RRTEXT)) --part-compress $(RRPARTZ)
+$(BUILD)/regulus.o88: $(BUILD)/regulus.bin $(RRMODBINS) $(RRART) $(RRTEXT) $(RRPROPS) tools/rrbudget.py tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP)
+	python3 tools/rrbudget.py --spine $(BUILD)/regulus.bin --art $(RRART) --props $(RRPROPS) $(RRMODBINS)
+	$(OS88PKGB) $< -o $@ $(addprefix --part ,$(RRMODBINS) $(RRART) $(RRTEXT) $(RRPROPS)) --part-compress $(RRPARTZ)
 regulusdisk: $(BUILD)/regulus.img $(BUILD)/regulus720.img $(BUILD)/regulus120.img $(BUILD)/regulus360.img
 $(BUILD)/regulus.img: $(BUILD)/regulus.o88 tools/os88disk.py
 	python3 tools/os88disk.py --size 1440 $(APPDATAFOLDER) -o $@ $<

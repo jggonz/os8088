@@ -269,7 +269,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 12          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 13          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -298,6 +298,12 @@ RR_SIMVER = 12          # 2: four bolts, backdrops not turned, one bolt loop
                         # 12: NAV's tick - out of subspace (an arrival,
                         #    an interception, an abort) the overlay goes
                         #    OFF (17.6, the owner 2026-12-06)
+                        # 13: the PROPS (Wave N7, REGULUS-SPEC 12.11): a
+                        #    local object's bump by its MODEL (MODEL_BUMP:
+                        #    the drawn size), the lanegate a RING (LB_RING:
+                        #    a bump on the frame, none through the aperture,
+                        #    EV2_GATE there), and NAV's model ids 16 up kept
+                        #    (no more drawn as the station)
 MAX_BOLTS = 4
 TH_N = 2                # the area things' table (RR_SIMVER 10)
 
@@ -774,6 +780,8 @@ EV2_NEAR = 0x0400         # an enemy missile chasing you is within MSL_NEAR
 EV2_NOLOCK = 0x0800       # the alt key on a missile with no lock: nothing
 EV2_DRY = 0x1000          # a key on a mount or flares with nothing left
 EV2_FIELD = 0x2000        # a debris field was born (a kill: RR_SIMVER 10)
+EV2_GATE = 0x4000         # inside a RING's aperture slab (RR_SIMVER 13): the
+                          # hook a lane transit (Phase 3) will take; no state
 
 AI_APPROACH, AI_ATTACK, AI_BREAK, AI_CIRCLE, AI_EVADE, AI_FLEE = range(6)
 AI_NAMES = ['APPROACH', 'ATTACK', 'BREAK', 'CIRCLE', 'EVADE', 'FLEE']
@@ -790,6 +798,27 @@ SF_FROZEN, SF_ENEMY, SF_SYS = 0x01, 0x02, 0x04
 # The size curve's ceiling is R_BUMP (150 m): nearer, a mesh grows no more,
 # so a station is solid out to it
 LOCAL_BUMP = {4: 300, 5: 300, 6: 300, 7: 80, 8: 160}
+# ...and by its MODEL where the model is a prop (RR_SIMVER 13, Wave N7,
+# REGULUS-SPEC 12.11): the drawn size, rrmodel.prop_bump(radius) = 300 x the
+# lattice radius / 17 rounded to 10 (every model meets the size curve's
+# ceiling at 150 m, the built-in station radius 17 at 300), so what you see
+# is what you bump; t_regulus_model holds this table to the compiled radii.
+# A model not here (R3D's own) keeps its KIND's. The LANEGATE is a RING
+# (LB_RING | its bounding radius): inside the sphere ring_bump decides, in the
+# gate's own frame - no bump through the aperture, a bump on the frame.
+LB_RING = 0x8000
+MODEL_BUMP = {16: 230, 17: LB_RING | 370, 18: 260, 19: 260, 20: 230, 21: 300,
+              22: 260, 23: 320, 24: 280, 25: 340, 26: 280, 27: 390, 28: 320,
+              29: 140}
+MODEL_BUMP0 = 16        # the first prop id (rrmodel.PROP_FIRST)
+# the lanegate's frame in hu (its lattice x 300/17: aperture +-9, rim +-14,
+# depth +-4 about the way through, its model x axis - lanegate.rrm)
+RING_IN, RING_OUT, RING_D = 160, 250, 70
+
+
+def local_bump(kind, model):
+    """A local object's lbump: its model's (a prop), else its kind's."""
+    return MODEL_BUMP.get(model, LOCAL_BUMP.get(kind, 0))
 K_STATION = 4
 MDL_STATION = 3         # RRMDL_STATION
 ARRIVE_HU = 6000        # rrnav ARRIVE_HU: a local object 3 km ahead on arrival
@@ -1045,7 +1074,7 @@ def new_system(player='fighter', seed=1, kind=K_STATION, model=MDL_STATION,
         st.nav[:] = nav
     if kind:
         st.lkind, st.lmodel = kind, model
-        st.lbump = LOCAL_BUMP.get(kind, 0)
+        st.lbump = local_bump(kind, model)
         st.L = [0, 0, dist << 8]
         st.lrange = rlen(0, 0, dist)
     return st
@@ -1878,7 +1907,9 @@ def tick(st, inp):
         ev |= e
     C(mem=1, alu=2)
     if st.lkind:
-        ev |= local_envelope(st)
+        e, e2 = local_envelope(st)
+        ev |= e
+        ev2 |= e2
     things_tick(st, ph)                 # 9c the area things (RR_SIMVER 10)
 
     # 9b phase 2: the player's seeker, the lock for the alt missile
@@ -1935,18 +1966,23 @@ def enemy_envelope(st, pxi, pyi, pzi):
 
 def local_envelope(st):
     """Step 9, the local object's half (RR_SIMVER 8): its range; gone at
-    the fence; a bump under lbump. -> event bits."""
-    ev = 0
+    the fence; a bump under lbump - or, an LB_RING lbump (RR_SIMVER 13),
+    under its radius where ring_bump says so. -> (event bits, ev2 bits)."""
+    ev = ev2 = 0
     lx, ly, lz = st.L[0] >> 8, st.L[1] >> 8, st.L[2] >> 8
     lr = rlen(lx, ly, lz)
     C(mem=5, alu=4)
     if lr >= FENCE:
         st.lkind = 0
         st.lrange = 0
-        return 0
+        return 0, 0
     st.lrange = lr
-    C(alu=2, mem=1)
-    if lr < st.lbump:
+    C(alu=4, mem=2)
+    if lr < st.lbump & ~LB_RING & 0xFFFF:
+        if st.lbump & LB_RING:
+            hit, ev2 = ring_bump(st, lx, ly, lz)
+            if not hit:
+                return ev, ev2
         if lr < 8:
             st.L[2] = s24(st.L[2] + (64 << 8))
         else:
@@ -1958,7 +1994,27 @@ def local_envelope(st):
             st.pshield = max(0, st.pshield - BUMP_DMG)
             st.bump_cool = BUMP_COOL
         C(mem=14, alu=16)
-    return ev
+    return ev, ev2
+
+
+def ring_bump(st, lx, ly, lz):
+    """A RING's test (RR_SIMVER 13): the player's place in the ring's own
+    frame, d[n] = (W[n] . L ints) >> 14 (floor; W[n] the model's n axis in
+    the player's frame, as FRAME draws it, so -d is where the player is) -
+    x the way through, y and z the frame's plane. Inside the depth RING_D:
+    in the aperture (both of |y|, |z| under RING_IN) no bump and EV2_GATE;
+    on the frame (the larger under RING_OUT) a bump; beyond it none.
+    Outside the depth, none. -> (bump, ev2 bits). Nine IMULs, run only
+    inside the ring's sphere."""
+    W = (st.WX, st.WY, st.WZ)
+    d = [(W[n][0] * lx + W[n][1] * ly + W[n][2] * lz) >> 14 for n in range(3)]
+    C(mul=9, mem=12, alu=20)
+    if abs(d[0]) >= RING_D:
+        return False, 0
+    b = max(abs(d[1]), abs(d[2]))
+    if b < RING_IN:
+        return False, EV2_GATE
+    return b < RING_OUT, 0
 
 
 def thing_drop(st, n):
@@ -3970,6 +4026,10 @@ def emit(outdir):
     nk = max(LOCAL_BUMP) + 1
     L.append('FS_NLKIND equ %d' % nk)
     L.append('fs_lbump: dw %s' % ', '.join(str(LOCAL_BUMP.get(k, 0)) for k in range(nk)))
+    L.append('FLB_RING equ %d' % LB_RING)
+    L.append('FRING_IN equ %d' % RING_IN)
+    L.append('FRING_OUT equ %d' % RING_OUT)
+    L.append('FRING_D equ %d' % RING_D)
     assert len(ATAB) == 252 and max(ATAB) < 256
     for i, nm in enumerate(SHIP_NAMES):
         blob('fs_pship%d' % i, STAT, lambda r: set_stat(r, SHIPS[nm]))

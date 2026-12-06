@@ -4,6 +4,8 @@
     python3 tools/rrmodel.py --selfcheck
     python3 tools/rrmodel.py build apps/regulus/models/*.rrm [--emit DIR] [--py FILE]
     python3 tools/rrmodel.py report apps/regulus/models/*.rrm
+    python3 tools/rrmodel.py props --out build/rrgen/rrprops.bin    (the PROPS part,
+                                                  every models/props/*.rrm; REGULUS-SPEC 11.6)
     python3 tools/rrmodel.py area --adapter cga -- DIR:DEG ...   (DIR = x,y,z; "--" lets a
                                                                   direction start with "-")
 
@@ -89,6 +91,7 @@ import argparse
 import math
 import os
 import random
+import struct
 import sys
 from math import gcd
 
@@ -473,8 +476,14 @@ def _candidates(levelfaces):
 
 
 def _separates(n, A, B, verts):
-    """True if pn.v over A's vertices <= over B's (B on the + side)."""
-    return max(dot(n, verts[i]) for i in A) <= min(dot(n, verts[i]) for i in B)
+    """True if pn.v over A's vertices <= over B's (B on the + side) - and
+    not the DEGENERATE plane that holds every vertex of both (coplanar flat
+    hulls, a flat far level: it says nothing about which is nearer, and
+    t_regulus_model's second reader rightly refuses an order it justified;
+    found on the lanegate's far level, Wave N7)."""
+    a = [dot(n, verts[i]) for i in A]
+    b = [dot(n, verts[i]) for i in B]
+    return max(a) <= min(b) and not (min(a) == max(a) == min(b) == max(b))
 
 
 def hull_order(hulls, verts, allfaces, path, lvname):
@@ -739,6 +748,78 @@ def model_bytes(m):
     return bytes(out)
 
 
+# ---------------------------------------------------------------- the PROPS part
+# Model ids 0..15 are R3D's own (RRMDL_*, in its image); 16 up are PROPS
+# (REGULUS-NAV-PLAN 9.5, REGULUS-SPEC 11.6): every .rrm under
+# apps/regulus/models/props/, compiled and proved like a built-in, packed
+# into ONE part with a directory in front, which the spine reads at the door
+# into MODELS at RRP_OFF. R3D copies one blob at a time into its GUEST SLOT
+# and converts it there. The ids are docs/plans/REGULUS-PROPS.md's
+# catalogue and are FIXED: a system record names a prop by id.
+PROP_FIRST = 16
+PROP_IDS = {16: "rock1", 17: "lanegate", 18: "beacon", 19: "rock2", 20: "rock3",
+            21: "wreck", 22: "hub", 23: "spindle", 24: "refinery", 25: "bastion",
+            26: "freighter", 27: "lancer", 28: "corvette", 29: "pod"}
+PROP_CLASSES = ("station", "gate", "rock", "ship", "small")    # RRPC_* 0..4
+PROP_GUEST = 1024       # R3D's guest slot (RRP_GUEST): a blob's bytes at most
+PROP_HDR = 8            # 'RRP', 1, dw size, db count, db first id
+PROP_ROW = 8            # dw offset, dw length, db class, db radius, dw bump
+PROP_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "apps",
+                        "regulus", "models", "props")
+assert sorted(PROP_IDS) == list(range(PROP_FIRST, PROP_FIRST + len(PROP_IDS)))
+
+
+def prop_class(path):
+    """A prop's catalogue line, '# prop: CLASS KIND STYLE | role' -> CLASS."""
+    for line in open(path):
+        if line.startswith("# prop:"):
+            c = line[7:].split()[0]
+            if c not in PROP_CLASSES:
+                raise ModelError("%s: class %r is not one of %s" % (path, c, PROP_CLASSES))
+            return c
+    raise ModelError("%s: no '# prop:' catalogue line" % path)
+
+
+def prop_bump(radius):
+    """The suggested sphere bump, hu: LOCAL_BUMP's station value (300) scaled
+    by the model's lattice radius against the built-in station's (17) - all
+    meet the size curve's ceiling at 150 m (docs/plans/REGULUS-PROPS.md)."""
+    return int(300 * radius / 17 / 10 + 0.5) * 10
+
+
+def props_part(prop_dir=PROP_DIR, bumps=None):
+    """The PROPS part's bytes (REGULUS-SPEC 11.6), and the per-id summary.
+    bumps: id -> the simulation's bump word (rrsim.MODEL_BUMP: the sim owns
+    it; the directory carries a copy for a generator and a reader)."""
+    if bumps is None:
+        import rrsim
+        bumps = rrsim.MODEL_BUMP
+    found = sorted(fn[:-4] for fn in os.listdir(prop_dir) if fn.endswith(".rrm"))
+    if found != sorted(PROP_IDS.values()):
+        raise ModelError("props: %s holds %s, PROP_IDS names %s"
+                         % (prop_dir, found, sorted(PROP_IDS.values())))
+    ids = sorted(PROP_IDS)
+    rows, blobs, info = [], [], []
+    off = PROP_HDR + PROP_ROW * len(ids)
+    for i in ids:
+        path = os.path.join(prop_dir, PROP_IDS[i] + ".rrm")
+        m = compile_file(path)
+        b = model_bytes(m)
+        if len(b) > PROP_GUEST:
+            raise ModelError("%s: %d bytes, over R3D's %d-byte guest slot"
+                             % (path, len(b), PROP_GUEST))
+        c = PROP_CLASSES.index(prop_class(path))
+        bump = bumps[i]
+        rows.append(struct.pack("<HHBBH", off, len(b), c, m["radius"], bump))
+        blobs.append(b)
+        info.append((i, PROP_IDS[i], PROP_CLASSES[c], m["radius"], bump, len(b), off))
+        off += len(b)
+    head = b"RRP\x01" + struct.pack("<HBB", off, len(ids), PROP_FIRST)
+    part = head + b"".join(rows) + b"".join(blobs)
+    assert len(part) == off
+    return part, info
+
+
 def emit_nasm(models, path):
     L = ["; GENERATED by tools/rrmodel.py - do not edit.", ""]
     for m in models:
@@ -915,6 +996,27 @@ auto hull
                     o = b[4 + 2 * li] | b[5 + 2 * li] << 8   # on their records
                     assert b[o:o + len(level_bytes(L))] == level_bytes(L), (fn, li)
                 n += 1
+    # the PROPS part (REGULUS-SPEC 11.6): its directory lands every blob, by
+    # id, and a missing or extra prop file is refused
+    if os.path.isdir(PROP_DIR):
+        part, info = props_part(bumps={i: prop_bump(20) for i in PROP_IDS})
+        assert part[:4] == b"RRP\x01" and struct.unpack_from("<H", part, 4)[0] == len(part)
+        assert part[6] == len(PROP_IDS) and part[7] == PROP_FIRST
+        for k, (i, name, c, rad, bump, ln, off) in enumerate(info):
+            o, l2, c2, r2, b2 = struct.unpack_from("<HHBBH", part, PROP_HDR + PROP_ROW * k)
+            assert (o, l2, PROP_CLASSES[c2], r2) == (off, ln, c, rad), name
+            assert part[o:o + l2] == model_bytes(compile_file(os.path.join(PROP_DIR, name + ".rrm")))
+        import shutil
+        import tempfile
+        with tempfile.TemporaryDirectory() as td:       # red arm: an extra file
+            for fn in os.listdir(PROP_DIR):
+                shutil.copy(os.path.join(PROP_DIR, fn), td)
+            shutil.copy(os.path.join(PROP_DIR, "pod.rrm"), os.path.join(td, "pod2.rrm"))
+            try:
+                props_part(td, bumps={i: 0 for i in PROP_IDS})
+                raise AssertionError("a prop with no id not refused")
+            except ModelError as e:
+                assert "PROP_IDS" in str(e), e
     print("rrmodel: selfcheck ok (%d shipped models and props proved, %.1fs)" % (n, time.time() - t0))
 
 
@@ -928,6 +1030,8 @@ def main():
     b.add_argument("--py", metavar="FILE")
     r = sub_.add_parser("report")
     r.add_argument("files", nargs="+")
+    pp = sub_.add_parser("props")
+    pp.add_argument("--out", metavar="FILE", required=True)
     a = sub_.add_parser("area")
     a.add_argument("--adapter", default="cga")
     a.add_argument("bodies", nargs="+", help="x,y,z:radius_degrees")
@@ -946,6 +1050,16 @@ def main():
             if args.cmd == "build" and args.py:
                 emit_py(ms, args.py)
                 print("rrmodel: wrote", args.py)
+        elif args.cmd == "props":
+            part, info = props_part()
+            with open(args.out, "wb") as f:
+                f.write(part)
+            print("rrmodel: props  id  name       class    radius  bump  bytes  offset")
+            for i, name, c, rad, bump, ln, off in info:
+                print("rrmodel: props  %2d  %-10s %-8s %6d %5s %6d %7d"
+                      % (i, name, c, rad, "ring" if bump & 0x8000 else bump, ln, off))
+            print("rrmodel: wrote %s, %d bytes (%d props, directory %d bytes)"
+                  % (args.out, len(part), len(info), PROP_HDR + PROP_ROW * len(info)))
         elif args.cmd == "area":
             bodies = []
             for s in args.bodies:

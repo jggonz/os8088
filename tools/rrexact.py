@@ -11,7 +11,12 @@
         moving among them; streaks into a sub-window), or fd (REGULUS-SPEC
         12.10.7's DEBRIS FIELDS alone: near, far, two, past the view's edges,
         over a ship and a planet, with marks, markers and streaks, in a
-        sub-window, drifting frame to frame, the records full, gone)
+        sub-window, drifting frame to frame, the records full, gone), or
+        props (REGULUS-SPEC 11.6's GUEST SLOT alone: every prop by id, near,
+        mid and far, the gate's levels, a station-class prop LARGE, a prop
+        beside a ship, two props in turn - each a reload - one held, an id
+        past the directory, the viewfinder's sub-window; R3D's own guest
+        count checked against the loads the scenes must cost)
         (herc is R3D into COMPOSE - a Hercules beside a colour card:
         RRPRIMARY=herc on os8088_5150_both_gla makes the Hercules primary;
         hercpage is R3DH into the hidden Hercules page, a lone Hercules:
@@ -264,6 +269,11 @@ def poses():
         out = [o for o in out if o[0] == "blank" or o[0].startswith("dust rev")]
     if only in (None, "nav"):       # THE NAV EXTENSION (REGULUS-SPEC 17.9)
         out += nav_scenes()
+    if only in (None, "props"):     # THE GUEST SLOT (REGULUS-SPEC 11.6)
+        prs = props_scenes()
+        if only is None:            # (after NAV's sub-window, as the fields)
+            prs = [(n, dict(s, NOGLASS=True)) for n, s in prs]
+        out += prs
     if only in (None, "fd"):        # THE DEBRIS FIELDS (REGULUS-SPEC 12.10.7)
         fds = fd_scenes()
         if only is None:            # after NAV's sub-window the glass is the panel's
@@ -275,6 +285,8 @@ def poses():
         out = [o for o in out if o[0] == "blank" or o[0].startswith("NV")]
     if only == "fd":
         out = [o for o in out if o[0] == "blank" or o[0].startswith("FD")]
+    if only == "props":
+        out = [o for o in out if o[0] == "blank" or o[0].startswith("PR")]
     return out
 
 
@@ -497,6 +509,47 @@ def nav_scenes():
     out.append(("NV streak full", dict(copy.deepcopy(sc), motion={"move": 140}, CONT=True)))
     return out
 
+def props_scenes():
+    """REGULUS-SPEC 11.6 (Wave N7): the GUEST SLOT. Every prop at a near
+    range, a turned pose; the levels; a LARGE station-class prop and the
+    gate filling the view; a prop and a ship together; the same prop again
+    (held: no load) and an id past the directory (not drawn); the
+    viewfinder's sub-window turning one. Each scene's 'GL' is the guest
+    loads it must cost (r3_gloads' step)."""
+    import rrmodel as RM
+    P = R.SHEET_POSES + [("roll", 37, 90, 200), ("odd", 201, 77, 13)]
+    w, h = g["w"], g["h"]
+    out = []
+    for k, (i, name) in enumerate(sorted(RM.PROP_IDS.items())):
+        sc = R.ship_scene(name, 300 + 150 * (k % 3), P[k % len(P)], 0, ((k % 5) * 20 - 40, (k % 3) * 10 - 10))
+        sc["GL"] = 1
+        out.append(("PR %d %s" % (i, name), sc))
+    for lv, rng in ((0, 1500), (1, 4000), (2, 12000)):
+        out.append(("PR lanegate L%d" % lv, dict(R.ship_scene("lanegate", rng, P[1], lv), GL=int(lv == 0))))
+    sc = R.ship_scene("lanegate", 300, ("front", 90, 0, 0), 0)   # the way through, head on
+    out.append(("PR lanegate through", dict(sc, GL=0)))
+    sc = R.ship_scene("refinery", 300, P[2], 0, (10, 0))
+    sc["objects"][0].update(big=True, grow=8)
+    sc["navx"] = {}
+    out.append(("PR refinery big", dict(sc, GL=1)))
+    sc = R.ship_scene("beacon", 700, P[0], 0, (-60, 10))
+    sc["objects"].insert(0, R.ship_scene("fighter", 900, P[3], 0, (80, -20))["objects"][0])
+    out.append(("PR beacon and a ship", dict(sc, GL=1)))
+    out.append(("PR beacon held", dict(copy.deepcopy(sc), GL=0)))
+    sc = R.ship_scene("rock1", 600, P[4], 0)
+    sc["objects"][0]["model"] = 16 + len(RM.PROP_IDS)          # past the directory
+    out.append(("PR no such prop", dict(sc, GL=0, SKIPOBJ=True)))
+    ppb = {"1bpp": 8, "2bpp": 4, "planar16": 8}[g["fmt"]]
+    sw, sh = (176, 120) if g["fmt"] == "1bpp" else (96, 72)
+    sub = [((w - sw) // ppb // 2) & ~1, ((h - sh) // 2) & ~3, sw // ppb, sh]
+    for k in range(3):
+        sc = R.ship_scene("spindle", 300, ("turn", 16 * k, 20, 0), 0)
+        sc["navx"] = {"sub": sub}
+        out.append(("PR sub spindle %d" % k, dict(sc, NOGLASS=k == 0, GL=int(k == 0))))
+    out.append(("PR sub off", dict(R.ship_scene("raider", 900, P[2], 0), navx={}, NOGLASS=True, GL=0)))
+    return out
+
+
 def lstoff(label):
     Ls = open(os.environ.get("R3LST") or {"herc": "build/rr3dh.lst", "cga": "build/rr3dc.lst", "planar16": "build/rr3dp.lst",
                                          "hercpage": "build/rr3dk.lst"}[adapter]).read().split("\n")
@@ -507,6 +560,18 @@ def lstoff(label):
                 if mm:
                     return int(mm.group(1), 16)
 TEND = lstoff("r3_t_end")
+
+
+def bssoff(use):
+    """A bss word's offset, off the listing line that USES it (an equ chain
+    has no line of its own): the first bracketed operand's relocated word."""
+    Ls = open(os.environ.get("R3LST") or {"herc": "build/rr3dh.lst", "cga": "build/rr3dc.lst", "planar16": "build/rr3dp.lst",
+                                         "hercpage": "build/rr3dk.lst"}[adapter]).read().split("\n")
+    for l in Ls:
+        if use in l:
+            mm = re.search(r"\[([0-9A-F]{2})([0-9A-F]{2})\]", l)
+            return int(mm.group(2) + mm.group(1), 16)
+GLOADS = bssoff("inc word [r3_gloads]")
 
 
 def spine_fend():
@@ -588,6 +653,8 @@ with os88ui.boot("build/os8088-360.img", apps=os.environ.get("RRIMG", "build/reg
         if sc.pop("CONT", False) and state is not None:
             sc = dict(sc, dust=state["dust"], dseed=state["dseed"])
         noglass = sc.pop("NOGLASS", False)
+        gl = sc.pop("GL", None)         # the guest loads this scene costs (11.6)
+        skipobj = sc.pop("SKIPOBJ", False)
         seq = 100 + i
         sc = dict(sc, seq=seq)          # (a flare's twinkle reads RRSC_SEQ)
         if m.stopped():                 # written at a frame's END, between
@@ -598,6 +665,7 @@ with os88ui.boot("build/os8088-360.img", apps=os.environ.get("RRIMG", "build/reg
             m.write(m.lin(scn, K["RRSNX"]), R.pack_navx(sc))
         m.write(m.lin(scn, 0), R.pack_scene(sc, flags=K["RRSF_EXT"], seq=seq))
         w2 = p.block()["slots"]["W2"][0]
+        gl0 = struct.unpack("<H", bytes(m.read(m.lin(w2, GLOADS), 2)))[0]
         m.breakpoints([{"type": "execseg", "seg": w2, "off": TEND}])
         m.run()
         while True:
@@ -608,7 +676,10 @@ with os88ui.boot("build/os8088-360.img", apps=os.environ.get("RRIMG", "build/reg
         dl = bytes(m.read(m.lin(comp, 0), K["RR_COMP_PIX"]))
         ldl = bytes(m.read(m.lin(comp, K["RRD_LRECT"]), 4 * 255)) if "RRD_LRECT" in K else b""
         pk = bytes(m.read(m.lin(scn, 0), K["RRSC_SIZE"]))
+        gl1 = struct.unpack("<H", bytes(m.read(m.lin(w2, GLOADS), 2)))[0]
         m.breakpoints([])
+        if skipobj:                     # an id R3D must not draw: the
+            sc = dict(sc, objects=[None] * len(sc["objects"]))  # reference draws none
         sa = R.advance(sc, g)
         fr = R.render(sa, g, prev)
         if P16:
@@ -683,6 +754,10 @@ with os88ui.boot("build/os8088-360.img", apps=os.environ.get("RRIMG", "build/reg
             info += "  dust %s (%d dots)" % ("OK" if sok else "BAD", len(fr.dustdots))
             if not sok:
                 info += " got %s want %s" % (gs["dust"][:3], sa["dust"][:3])
+        if gl is not None:
+            gok = (gl1 - gl0) & 0xFFFF == gl
+            ok = ok and gok
+            info += "  guest loads %d %s" % ((gl1 - gl0) & 0xFFFF, "OK" if gok else "BAD want %d" % gl)
         nbad += not ok
         print(info, flush=True)
         prev = fr

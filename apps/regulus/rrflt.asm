@@ -1295,8 +1295,15 @@ fl_sim:
     jmp short .s10
 .lr:
     mov [FS_lrange], ax
-    cmp ax, [FS_lbump]
+    mov bx, [FS_lbump]
+    and bh, 7Fh                     ; the radius, FLB_RING off (RR_SIMVER 13)
+    cmp ax, bx
     jae .s10
+    test byte [FS_lbump + 1], FLB_RING >> 8
+    jz .sph
+    call fl_ring                    ; a RING: inside its sphere, its frame
+    jc .s10                         ; decides (CF=1: no bump)
+.sph:
     cmp ax, 8
     jae .lp
     add word [FS_L + 7], 64         ; on top of it: out along z
@@ -1484,6 +1491,71 @@ fl_sim:
     inc byte [FS_cyc]
 .ph:
     mov [FS_ph], al
+    ret
+
+
+; fl_ring - a RING's test (rrsim.ring_bump, RR_SIMVER 13, REGULUS-SPEC
+; 12.11): the player's place in the ring's own frame, d[n] = (W[n] . L ints)
+; >> 14, x the way through, y and z the frame's plane. Outside the depth
+; FRING_D, or past the rim FRING_OUT: no bump; in the aperture (|y| and |z|
+; under FRING_IN): no bump and FEV2_GATE (the transit's hook, no state); on
+; the frame: a bump. CF=0 a bump, CF=1 none. AX kept; BX, CX, DX, SI, DI
+; clobbered. Nine IMULs, only inside the ring's sphere
+fl_ring:
+    push ax
+    mov si, FS_WX
+    call fl_rdot
+    cwd
+    xor ax, dx
+    sub ax, dx                      ; |d[0]|, the way through
+    cmp ax, FRING_D
+    jae .no
+    mov si, FS_WY
+    call fl_rdot
+    cwd
+    xor ax, dx
+    sub ax, dx
+    xchg ax, di
+    mov si, FS_WZ
+    call fl_rdot
+    cwd
+    xor ax, dx
+    sub ax, dx
+    cmp ax, di
+    jae .m
+    mov ax, di                      ; the larger of |d[1]|, |d[2]|
+.m:
+    cmp ax, FRING_IN
+    jae .fr
+    or word [SC_ev2], FEV2_GATE     ; through the aperture
+.no:
+    stc
+    pop ax
+    ret
+.fr:
+    cmp ax, FRING_OUT               ; on the frame (under the rim): a bump
+    cmc
+    pop ax
+    ret
+; fl_rdot - SI -> a W row (3 x dw, s2.14): AX = (W . L ints) >> 14, floored
+fl_rdot:
+    mov ax, [si]
+    imul word [FS_L + 1]
+    mov bx, ax
+    mov cx, dx
+    mov ax, [si + 2]
+    imul word [FS_L + 4]
+    add bx, ax
+    adc cx, dx
+    mov ax, [si + 4]
+    imul word [FS_L + 7]
+    add ax, bx
+    adc dx, cx
+    shl ax, 1
+    rcl dx, 1
+    shl ax, 1
+    rcl dx, 1
+    xchg ax, dx
     ret
 
 
