@@ -251,6 +251,17 @@ def poses():
                                 {"pitch": -500, "roll": 700}, {"move": -80}, {"yaw": -2600, "move": 10},
                                 {"roll": -1500, "pitch": 900}, {}]):
             out.append(("dust %s" % mo, dict(copy.deepcopy(sc), motion=mo, CONT=True)))
+    if only in (None, "prims", "dust"):     # BACKWARD (REGULUS-SPEC 11.1): the
+        sc = R.ship_scene("fighter", 2000, P[0], 0)     # dust retired at its
+        sc["dust"] = [[0, 0, 0]] * 32; sc["dseed"] = 0  # layer's rate or in the
+        out.append(("dust rev scatter", sc))            # centre, back at an edge
+        for k, mo in enumerate([{"move": -80}] * 4 + [{"move": -255}] * 4 + [{"move": -20}] * 2 +
+                               [{"move": -60, "yaw": 900}, {"move": -60, "pitch": -700},
+                                {"move": -100, "roll": 1500}, {"move": -6}, {}, {"move": 40},
+                                {"move": -40}, {"move": -255, "yaw": -2600}]):
+            out.append(("dust rev %d %s" % (k, mo), dict(copy.deepcopy(sc), motion=mo, CONT=True)))
+    if only == "dust":
+        out = [o for o in out if o[0] == "blank" or o[0].startswith("dust rev")]
     if only in (None, "nav"):       # THE NAV EXTENSION (REGULUS-SPEC 17.9)
         out += nav_scenes()
     if only in (None, "fd"):        # THE DEBRIS FIELDS (REGULUS-SPEC 12.10.7)
@@ -289,8 +300,8 @@ def fd_scenes():
     base["lines"] = lines
     base["dust"], base["dseed"] = [[0, 0, 0]] * 16, 0
 
-    def fd(x, y, rx, ry, seed, n, t, a=i0, b=i1, hot=cold):
-        return [x, y, rx, ry, seed, n, t, a, b, hot]
+    def fd(x, y, rx, ry, seed, n, t, a=i0, b=i1, hot=cold, roll=R.FIELD_NOROLL):
+        return [x, y, rx, ry, seed, n, t, a, b, hot, roll]
     sc = dict(copy.deepcopy(base), fields=[fd(cx - 10, cy + 6, 70, 58, 0x5A3C, 32, 96, hot=hy),
                                            fd(cx + 40, cy - 20, 20, 16, 0x1234, 32, 96, hot=hy)])
     out.append(("FD near full", sc))
@@ -301,6 +312,19 @@ def fd_scenes():
                           fd(cx + 40, cy - 20 - k, 20, 16, 0x1234 ^ (k << 8), 8, 96 + 3 * k, hot=ho)],
                   motion={"move": 30, "yaw": 120}, CONT=True)
         out.append(("FD drift %d" % k, sc))
+    # THE ROLL (RR_ABI 20): the view rolling over a field at rest - one step
+    # (0 -> 1 -> 2, across a quantisation step), a quarter, a half, back past
+    # 0 - each of the four mirrors; then the roll and the radii moving at once
+    for r, s in [(1, 0x5A3C), (2, 0x5A3C), (37, 0x5B3C), (64, 0xDA3C), (128, 0xDB3C),
+                 (200, 0x5A3C), (255, 0xDB3C), (0, 0x5B3C)]:
+        out.append(("FD roll %d %04X" % (r, s), dict(copy.deepcopy(base), CONT=True,
+                    fields=[fd(cx - 10, cy + 6, 70, 58, s, 32, 99, roll=r),
+                            fd(cx + 40, cy - 20, 20, 16, 0x1234 ^ s, 8, 99, hot=ho, roll=r)])))
+    for k in range(1, 4):
+        out.append(("FD roll near %d" % k, dict(copy.deepcopy(base), CONT=True,
+                    motion={"move": 30, "roll": 40},
+                    fields=[fd(cx - 10 + k, cy + 6, 70 + 4 * k, 58 + 3 * k, 0xDA3C, 32, 99 + k,
+                               roll=(250 + 9 * k) & 255)])))
     sc = dict(copy.deepcopy(base), fields=[fd(cx + 60, cy - 30, 9, 7, 0x0F0F, 12, 7)], CONT=True)
     out.append(("FD far", sc))
     sc = {"objects": [], "light": L, "fields": [fd(3, 2, 60, 50, 77, 32, 33), fd(w - 2, h - 3, 60, 50, 99, 32, 34)]}
@@ -427,6 +451,20 @@ def nav_scenes():
     out.append(("NV phase edge", {"objects": [], "light": L, "navx": {},
                                    "backdrop": dict(pl, dir=R.unit((0.42, -0.2, 1)), radius=1024, phase=90)}))
     out.append(("NV phase off", {"objects": [], "light": L, "backdrop": dict(pl, radius=1024, phase=90)}))
+    # ...ROLLED (the turned N-gon, rrrender.planet_turn): the light turned a
+    # few degrees at a time - inside one of the old vertex steps (22.5 to 45
+    # degrees) and across them - crescent, half and gibbous; N 16, 12 and 8
+    import math as _m
+    for k, (deg, ph, r) in enumerate([(0, -60, 1024), (2, -60, 1024), (5, -60, 1024), (9, -60, 1024),
+                                      (12, -60, 1024), (23, -60, 1024), (24, 0, 1024), (47, 70, 1024),
+                                      (101, 70, 420), (104, 70, 420), (137, -90, 420), (200, 40, 180),
+                                      (203, 40, 180), (271, -30, 180), (333, 100, 700)]):
+        nv = [int(round(110 * _m.sin(_m.radians(deg)))), int(round(110 * _m.cos(_m.radians(deg))))]
+        out.append(("NV phase roll %d %d" % (deg, ph), {
+            "objects": [], "light": L, "navx": {},
+            "backdrop": dict(pl, dir=R.unit((0.03, 0.02, 1)), radius=r, night=nv, phase=ph)}))
+    out.append(("NV phase roll off", {"objects": [], "light": L,
+                                      "backdrop": dict(pl, radius=1024, night=[57, 95], phase=-60)}))
     # the SUB-WINDOW: the viewfinder's turning model (17.12), a planet, then back
     ppb = {"1bpp": 8, "2bpp": 4, "planar16": 8}[g["fmt"]]
     sw, sh = (176, 120) if g["fmt"] == "1bpp" else (96, 72)

@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 19          ; the spine refuses a module built with another
+RR_ABI          equ 20          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -73,7 +73,9 @@ RR_ABI          equ 19          ; the spine refuses a module built with another
                                 ; link's RRSL_SSCAN (REGULUS-SPEC 17.21);
                                 ; and RRSIF_LOCAL - with no enemy, the
                                 ; instruments' contact is the local object
-                                ; (13.3)
+                                ; (13.3);
+                                ; 20: the field TURNS with the view -
+                                ; RRSFD_ROLL, R3D's table polar
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -323,7 +325,9 @@ RRSFD_INK       equ 10              ;   db x 2: its two inks (material * 8 + sha
                                     ;   the dots and plates' bodies, the shards
                                     ;   and plates' top rows
 RRSFD_HOT       equ 12              ;   db its EMBERS' ink, or RRSFD_COLD (RR_ABI
-RRSFD_COLD      equ 0FFh            ;   17); db 0 (even)
+RRSFD_COLD      equ 0FFh            ;   18)
+RRSFD_ROLL      equ 13              ;   db the view's ROLL, 0..255 a turn: where
+                                    ;   the world's up is on the view (RR_ABI 19)
 RRSFD_SIZE      equ 14
 RRSFD_MAXN      equ 16
 RRSC_XEND       equ RRSC_FIELD + RRSC_MAXFIELD * RRSFD_SIZE

@@ -273,8 +273,8 @@ r3_lndrawn:
     mov word [..@r3_dsc - 2], r3_dstep - ..@r3_dsc
     mov word [..@r3_dpc - 2], r3_dplot - ..@r3_dpc
     mov word [..@r3_xfc - 2], r3_xform - ..@r3_xfc
-    mov byte [..@r3_pks], 0A1h      ; MOV AX, [r3_pbj]
-    mov word [..@r3_pks + 1], r3_pbj
+    mov byte [..@r3_pks], 0A1h      ; MOV AX, [r3_pks]
+    mov word [..@r3_pks + 1], r3_pks
     call r3_lndraw
     cmp byte [r3_nmk], 0
     je .s
@@ -1162,16 +1162,8 @@ r3_stkln:
 ; side over it: the sun's arc and the terminator's half-ellipse; a crescent
 ; the other way round
 r3_phx:
-    mov ax, [r3_pbj]                ; k_s = lo + j, mod N
-    shr ax, 1
-    add ax, [r3_plo]
-    mov cl, [r3_dn]
+    mov cl, [r3_dn]                 ; (k_s: r3_pverts')
     xor ch, ch
-    cmp ax, cx
-    jb .k
-    sub ax, cx
-.k:
-    mov [r3_pks], ax
     mov bx, cx
     shr bx, 1
     shr bx, 1
@@ -1328,46 +1320,35 @@ r3_pterm:
     mov ah, dl
     ret
 
-; r3_dsck - BX = vertex k (0 .. N - 1): AX = S, DX = C, from its quadrant's
-; mirror (rrrender.disc_SC). Clobbers BX, CX
+; r3_dsck - BX = vertex k (0 .. N - 1) of a planet's TURNED N-gon: AX = S,
+; DX = C (rrrender.planet_SC): the quadrant u = k / (N/4) turns (A, B) by u
+; quarter turns - (A, B), (C, -D), (-A, -B), (-C, D). Clobbers BX, CX
 r3_dsck:
-    mov cx, [r3_pq]
+    mov cx, [r3_dq2]
+    shr cx, 1                       ; N/4
+    xor ax, ax                      ; AL = u
+.u:
     cmp bx, cx
-    ja .1
-    shl bx, 1                       ; k <= q: s[k], c[k]
-    mov ax, [r3_ds + bx]
-    mov dx, [r3_dc + bx]
-    ret
-.1:
-    shl cx, 1
-    cmp bx, cx
-    ja .2
-    sub cx, bx                      ; k <= 2q: s[2q - k], -c[2q - k]
-    mov bx, cx
-    shl bx, 1
-    mov ax, [r3_ds + bx]
-    mov dx, [r3_dc + bx]
-    neg dx
-    ret
-.2:
-    add cx, [r3_pq]
-    cmp bx, cx
-    ja .3
-    sub cx, [r3_pq]                 ; k <= 3q: -s[k - 2q], -c[k - 2q]
+    jb .i
     sub bx, cx
+    inc ax
+    jmp short .u
+.i:
     shl bx, 1
-    mov ax, [r3_ds + bx]
-    neg ax
-    mov dx, [r3_dc + bx]
+    test al, 1
+    jnz .o
+    mov cx, [r3_pqa + bx]           ; u 0, 2: (A, B)
+    mov dx, [r3_pqb + bx]
+    jmp short .s
+.o:
+    mov cx, [r3_pqc + bx]           ; u 1, 3: (C, -D)
+    mov dx, [r3_pqd + bx]
     neg dx
-    ret
-.3:
-    mov cl, [r3_dn]                 ; else -s[N - k], c[N - k]
-    xor ch, ch
-    sub cx, bx
-    mov bx, cx
-    shl bx, 1
-    mov ax, [r3_ds + bx]
-    neg ax
-    mov dx, [r3_dc + bx]
+.s:
+    test al, 2                      ; u 2, 3: both negated
+    jz .x
+    neg cx
+    neg dx
+.x:
+    mov ax, cx
     ret

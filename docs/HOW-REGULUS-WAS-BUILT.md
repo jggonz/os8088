@@ -838,6 +838,57 @@ the enemy's hull pinned low so the first hits kill), the burst and the
 field shot as it played and then flown into and away from by Z and A, old
 build and new.
 
+**Then it turned with the ship (`RR_ABI` 20).** The owner tested it:
+*"Spacing and style looks good. It does not rotate with the ship,
+though."* The pieces had been laid out in screen space about the projected
+centre, so a roll turned everything but the wreck. FLT now publishes the
+view's roll in the record's spare byte - the angle of the world's up on the
+view, out of the `WY` row the simulation already keeps, by one `DIV` and an
+arctangent table, made only when `WY` moved - and R3D keeps the 32 points
+polar and turns them by a 256-step cosine table: 1.4 degrees a step, so
+nothing snaps. Two caches keyed by what they depend on mean a field at rest
+turns nothing (and its loop got cheaper: 22.8k near on CGA, from 23.5k),
+while a rolling one turns sixteen points a frame (+9.6k near on CGA at the
+highest roll rate). The chips themselves stay upright - byte rows of a card
+- and so does the half-second burst. Checked: eleven rolled `rrexact`
+scenes ALL OK on the four paths, the guest's record against `rrsim` every
+bench frame, and a real kill by keys on each adapter, then E held through a
+full turn beside the field, shot every 22.5 degrees.
+
+**And the dust learned to back up.** The owner, the same day: *"when
+backing up, the dust clusters in the center far away, instead of
+disappearing and spawning new dust from the sides."* Forward flight keeps
+the dust even because a particle is born anywhere and pushed out; backing
+up pulled it in and reborn it anywhere, so it piled up in the middle - a
+third of the particles inside a tenth of the view. The fix is forward's
+mirror, and it only runs backward: each particle steps the dust's own
+generator and is retired at twice its layer's pull (the rate that keeps an
+inward flow even) or in the centre's box, and comes back at one of the
+view's edges. A tenth of the view now holds 0.2-1% of them; going through
+0 pops nothing at once. Forward and stopped cost exactly what they did;
+backing up costs 22.0k a frame for the dust step instead of 17.5k (forward
+is 17.9k). The generator is R3D's cosmetic one, so no recording moved.
+Checked: nineteen backward `rrexact` scenes on the four paths, the bench
+at full forward, stopped and full reverse on each adapter, and strips of a
+real Skirmish backed out of by Z, before and after.
+
+**And the planets' shadows stopped jumping.** The owner: *"When rotating
+with a planet that is not 'full', it rotates in jerks instead of smoothly.
+Nebula, stations both rotate smoothly already."* NAV publishes the night
+direction finely. The renderer was the coarse part: it snapped the light to
+the nearest corner of the planet's 8-, 12- or 16-sided outline, so the
+terminator stayed still for several frames and then jumped 45, 30 or 22.5
+degrees. Now the outline itself turns to the light in sixteenths of a
+corner. Rolling at 2.5 degrees a frame, the terminator moves at most
+2.8-3.8 degrees a frame. Rounding the angle's one `DIV` instead of
+flooring it removed the last double steps. At rest a planet is ~2k cycles
+a frame cheaper than before, because the corner search is gone. Rolling,
+the turned outline's multiplies cost 3-7k a frame, with one draw as
+before. Checked: sixteen new `rrexact` phase scenes at light angles between
+the old corners, all four paths; the planet bench at rest and rolling on
+each adapter; and KESTREL by keys, GORSE then ASH (a near-half phase),
+with E held through a full turn before and after on CGA, Hercules and VGA.
+
 ## Where it stands now (2026-12-06) - NOT yet verified
 
 A restart of a lost job on the merged tree (`a2ba4fbf3` merges the

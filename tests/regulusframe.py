@@ -122,13 +122,13 @@ def compare(sc, out):
         errs.append("flash %s, rrsim %s" % (gf, out["flash"]))
     # THE DEBRIS FIELDS (REGULUS-SPEC 12.10.7): RRSF_FIELD exactly when the
     # frame has one, RRSC_NFIELD of them and each 14-byte record (cx, cy,
-    # rx, ry, seed, n, tick, two inks, the embers' ink) as fd_field made it
+    # rx, ry, seed, n, tick, two inks, the embers' ink, the roll) as fd_field made it
     wf = out.get("fields", [])[:K["RRSC_MAXFIELD"]]
     gflag = bool(sc[K["RRSC_FLAGS"]] & K["RRSF_FIELD"])
     if gflag != bool(wf):
         errs.append("RRSF_FIELD %d, rrsim %d fields" % (gflag, len(wf)))
     elif wf:
-        gfd = [list(struct.unpack_from("<2hBBHBBBBB", sc, K["RRSC_FIELD"] + j * K["RRSFD_SIZE"]))
+        gfd = [list(struct.unpack_from("<2hBBHBBBBBB", sc, K["RRSC_FIELD"] + j * K["RRSFD_SIZE"]))
                for j in range(sc[K["RRSC_NFIELD"]])]
         if gfd != wf:
             errs.append("fields %s, rrsim %s" % (gfd, wf))

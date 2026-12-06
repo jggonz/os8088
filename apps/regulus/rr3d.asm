@@ -2426,6 +2426,31 @@ r3_dstep:
     inc di
     dec dx
     jnz .fl
+    cmp byte [.fa1], 29h            ; BACKWARD: each layer's RETIRE threshold
+    jne .mvk                        ; of 65536 (rrrender.dust_retire): 2^(17 -
+    mov si, r3_dsh                  ; a), x 1.5 when b; a <= 1: 0FFFFh (made
+    mov di, r3_dret                 ; with the table, so never forward)
+    mov dx, 8
+.tl:
+    lodsw
+    mov cx, ax
+    mov ax, 0FFFFh
+    cmp cl, 1
+    jbe .ft
+    sub cl, 2
+    mov ax, 8000h
+    shr ax, cl
+    or ch, ch
+    jz .ft
+    mov cx, ax
+    shr cx, 1
+    add ax, cx
+.ft:
+    mov [di], ax
+    inc di
+    inc di
+    dec dx
+    jnz .tl
 .mvk:
     mov ax, [r3_sc + RRSC_YAW]      ; sx = (clamp(yaw) * KX) >> 12 (0: 0)
     or ax, ax
@@ -2558,6 +2583,25 @@ r3_dstep:
 .cv:
     jmp short .keep                 ; PATCHED: two NOPs when flying backward
 .conv:                              ; (entered through the patched NOPs)
+    push ax                         ; BACKWARD (rrrender.advance): retired at
+    mov ax, [r3_seed]               ; its layer's rate - the generator stepped
+    mov bl, ah                      ; for every particle (r3_rng's xorshift,
+    shr bl, 1                       ; inline: s ^= s << 7 - bit 8 through CF -
+    mov bh, al                      ; s ^= s >> 9, s ^= s << 8) - or in the
+    mov bl, 0                       ; centre's box, and back at an EDGE (.rv)
+    rcr bx, 1
+    xor ax, bx
+    mov bl, ah
+    shr bl, 1
+    xor al, bl
+    xor ah, al
+    mov [r3_seed], ax
+    mov bl, [es:di + 4]
+    xor bh, bh
+    shl bx, 1
+    cmp ax, [r3_dret + bx]
+    pop ax
+    jb .rv
     cmp bp, -RR_DUST_CEN            ; converging into the centre
     jle .keep
     cmp bp, RR_DUST_CEN
@@ -2565,7 +2609,7 @@ r3_dstep:
     cmp cx, -RR_DUST_CEN
     jle .keep
     cmp cx, RR_DUST_CEN
-    jl .out
+    jl .rv
 .keep:
     mov [es:di], bp
     mov [es:di + 2], cx
@@ -2623,6 +2667,35 @@ r3_dstep:
     ret
 .os:
     call r3_spawn                   ; (no turn: no side to come back on)
+    jmp .put
+.rv:                                ; BACKWARD, retired: back at an EDGE -
+    call r3_spawn                   ; r2 bit 7 top or bottom (y in from the
+    mov cx, [r3_r2]                 ; edge by r1 & 63), else left or right (x
+    test cl, 80h                    ; by r2 & 63); bit 6 the far side
+    jnz .rh
+    and cx, 63
+    test byte [r3_r2], 40h
+    jnz .rr
+    mov ax, cx
+    sub ax, [r3_w32]
+    jmp .put
+.rr:
+    mov ax, [r3_w32]
+    dec ax
+    sub ax, cx
+    jmp .put
+.rh:
+    mov cx, [r3_r1]
+    and cx, 63
+    test byte [r3_r2], 40h
+    jnz .rb
+    mov dx, cx
+    sub dx, [r3_h32]
+    jmp .put
+.rb:
+    mov dx, [r3_h32]
+    dec dx
+    sub dx, cx
     jmp .put
 .out:                               ; AX = px biased, DX = py biased (signed)
 .oj:
@@ -3205,84 +3278,20 @@ r3_dvtx:                            ; AX = S, DX = C: a vertex at DI, DI += 4
     add di, V_SIZE
     ret
 
-; r3_planet - rrrender.draw_planet: the N-gon cut through its sun vertex's
-; quarter-turn neighbours and its centre - the lit half, then the night half.
-; The sun vertex (rrrender.planet_sun_vertex) is searched in the quadrant the
-; night vector's signs name, where both products are >= 0: score = A t[j] +
-; B t[N/4 - j] (unsigned), A, B = |nx|, |ny| in the 1st and 3rd quadrants
-; and |ny|, |nx| in the 2nd and 4th; k = lo + j, the first greatest.
+; r3_planet - rrrender.draw_planet: the N-gon TURNED to its light
+; (r3_pverts, rrrender.planet_turn) and cut through vertex k_s's
+; quarter-turn neighbours and its centre - the lit half, then the night half
 r3_planet:
     mov di, r3_bg
-    call r3_dverts
-    mov al, [r3_sc + RRSC_BD + RRSB_NIGHTX]
-    cbw
-    xchg ax, dx
-    mov al, [r3_sc + RRSC_BD + RRSB_NIGHTY]
-    cbw
-    xchg ax, dx                     ; AX = nx, DX = ny
-    xor bx, bx                      ; BX = lo (vertices x 2)
-    or ax, ax
-    jl .xn
-    or dx, dx
-    jge .s                          ; nx >= 0, ny >= 0: lo 0
-    mov bx, [r3_dq2]                ; nx >= 0, ny < 0: lo N/4
-    neg dx
-    xchg ax, dx
-    jmp short .s
-.xn:
-    neg ax
-    mov bx, [r3_dq2]
-    shl bx, 1
-    or dx, dx
-    jl .q2
-    add bx, [r3_dq2]                ; nx < 0, ny >= 0: lo 3N/4
-    xchg ax, dx
-    jmp short .s
-.q2:
-    neg dx                          ; both < 0: lo N/2
-.s:
-    mov [r3_pa], ax                 ; A, B
-    mov [r3_pb], dx
-    shr bx, 1
-    mov [r3_plo], bx
-    mov si, [r3_dtab]
-    mov cx, [r3_dq2]
-    xor bx, bx                      ; j (x 2)
-    mov word [r3_pbj], 0
-.j:
-    mov ax, [si + bx]
-    mul word [r3_pa]
-    mov di, ax
-    push bx
-    neg bx
-    add bx, cx
-    mov ax, [si + bx]
-    pop bx
-    mul word [r3_pb]
-    add ax, di
-    or bx, bx
-    jz .nb                          ; (j = 0: the first)
-    cmp ax, [r3_pbs]
-    jbe .nx
-.nb:
-    mov [r3_pbs], ax
-    mov [r3_pbj], bx
-.nx:
-    inc bx
-    inc bx
-    cmp bx, cx
-    jbe .j
+    call r3_pverts
 ..@r3_pks:                          ; (JMP r3_phx for a PHASE, 17.9)
-    mov ax, [r3_pbj]                ; k_s = lo + j, then the lit half from
-    shr ax, 1                       ; k_s - N/4
-    add ax, [r3_plo]
+    mov ax, [r3_pks]                ; the lit half from k_s - N/4
+    mov cx, [r3_dq2]
     shr cx, 1                       ; CX = N/4
     sub ax, cx
     mov dl, [r3_sc + RRSC_BD + RRSB_BLOB + RRSD_INK]
     call r3_phalf
-    mov ax, [r3_pbj]                ; the night half from k_s + N/4
-    shr ax, 1
-    add ax, [r3_plo]
+    mov ax, [r3_pks]                ; the night half from k_s + N/4
     mov cx, [r3_dq2]
     shr cx, 1
     add ax, cx
@@ -3329,6 +3338,226 @@ r3_phalf:
     mov al, dl
     mov si, r3_dixp
     jmp r3_dpoly
+
+; r3_pverts - rrrender.planet_turn, planet_quarter, planet_verts: DI -> the
+; planet's geometry (cxp, cyp, rx, ry) -> its N-gon TURNED so that vertex
+; k_s points at the light, at r3_dvb (the centre as vertex N), k_s in
+; [r3_pks], N in [r3_dn], 2 N/4 in [r3_dq2], the core in [r3_dcore]. The
+; light's angle a = disc_ang(nx, ny) - an octant, one DIV, rr_datan - made
+; again only when the night vector moved; (a N) >> 4 = 16 k_s + d. The
+; quarter's products A, B, C, D (planet_quarter: four MULs a vertex of it)
+; made again only when rx, ry or d moved.
+r3_pverts:
+    mov ax, [di + 6]                ; N by ry (rrtables DISC_N)
+    mov si, rr_dsinq8
+    mov cx, RR_DISC_N0
+    cmp ax, RR_DISC_RY0
+    jb .t
+    mov si, rr_dsinq12
+    mov cx, RR_DISC_N1
+    cmp ax, RR_DISC_RY1
+    jb .t
+    mov si, rr_dsinq16
+    mov cx, RR_DISC_N2
+.t:
+    mov [r3_dn], cl
+    mov bx, cx
+    shr bx, 1
+    mov [r3_dq2], bx                ; 2 (N / 4)
+    mov ax, [r3_sc + RRSC_BD + RRSB_NIGHTX]     ; THE LIGHT'S ANGLE (nx, ny
+    cmp ax, [r3_pkn]                ; together: a word)
+    je .ak
+    mov [r3_pkn], ax
+    push cx
+    push si
+    push di
+    mov al, [r3_sc + RRSC_BD + RRSB_NIGHTX]
+    cbw
+    mov si, ax                      ; SI = s = nx
+    mov al, [r3_sc + RRSC_BD + RRSB_NIGHTY]
+    cbw
+    mov di, ax                      ; DI = c = ny
+    mov ax, si
+    cwd
+    xor ax, dx
+    sub ax, dx
+    mov cx, ax                      ; CX = |s|
+    mov ax, di
+    cwd
+    xor ax, dx
+    sub ax, dx
+    mov bx, ax                      ; BX = |c|
+    xor dx, dx                      ; DX: 1 past the octant
+    mov ax, cx
+    cmp cx, bx                      ; |s| <= |c|: atan(|s| / |c|); else 64 -
+    jbe .o1                         ; atan(|c| / |s|)
+    xchg ax, bx
+    inc dx
+.o1:
+    push dx
+    or bx, bx                       ; (0, 0): 0 (|s| <= 127: << 6 fits a word)
+    jz .o2
+    mov cl, 6
+    shl ax, cl
+    mov dx, bx                      ; ROUNDED: + the divisor / 2 (floored,
+    shr dx, 1                       ; the turn steps two sub-steps a frame
+    add ax, dx                      ; at 2.5 degrees - REGULUS-SPEC 17.9)
+    xor dx, dx
+    div bx                          ; 0..64
+    mov bx, rr_datan
+    xlat
+.o2:
+    pop dx
+    or dx, dx
+    jz .o4
+    neg al
+    add al, 64
+.o4:
+    or di, di                       ; c < 0: 128 - a
+    jns .o5
+    neg al
+    add al, 128
+.o5:
+    or si, si                       ; s < 0: -a
+    jns .o6
+    neg al
+.o6:
+    mov [r3_pang], al
+    pop di
+    pop si
+    pop cx
+.ak:
+    mov al, [r3_pang]               ; (a N) >> 4 = 16 k_s + d
+    mul cl
+    shr ax, 1
+    shr ax, 1
+    shr ax, 1
+    shr ax, 1
+    mov bl, al
+    and bl, 15
+    mov cl, 4
+    shr ax, cl
+    mov [r3_pks], ax                ; k_s
+    xor bh, bh                      ; BX = d
+    mov ax, [di + 4]                ; THE QUARTER (planet_quarter): made when
+    cmp ax, [r3_pkrx]               ; rx, ry or d moved
+    jne .k
+    mov ax, [di + 6]
+    cmp ax, [r3_pkry]
+    jne .k
+    cmp bx, [r3_pkd]
+    je .c0
+.k:
+    mov ax, [di + 4]
+    mov [r3_pkrx], ax
+    mov ax, [di + 6]
+    mov [r3_pkry], ax
+    mov [r3_pkd], bx
+    shl bx, 1                       ; BX -> SINQ[d] (j = 16 i + d, then by 16
+    mov ax, [r3_dq2]                ; a vertex), SI -> SINQ[N Q / 4 - d]
+    mov cl, 4
+    shl ax, cl                      ; (2 N Q / 4 bytes)
+    sub ax, bx
+    add bx, si
+    add si, ax
+    push di
+    mov ax, [r3_pkrx]               ; CX = 0 when rx = ry: then D = A and
+    sub ax, [r3_pkry]               ; C = B, two MULs a vertex, not four
+    mov cx, ax
+    xor di, di                      ; i (x 2)
+.q:
+    mov ax, [bx]
+    mul word [r3_pkrx]              ; A = (SINQ[j] rx) >> 4
+    R3SHR4
+    mov [r3_pqa + di], ax
+    jcxz .qd
+    mov ax, [bx]
+    mul word [r3_pkry]              ; D = (SINQ[j] ry) >> 4
+    R3SHR4
+.qd:
+    mov [r3_pqd + di], ax
+    mov ax, [si]
+    mul word [r3_pkry]              ; B = (SINQ[NQ/4 - j] ry) >> 4
+    R3SHR4
+    mov [r3_pqb + di], ax
+    jcxz .qc
+    mov ax, [si]
+    mul word [r3_pkrx]              ; C = (SINQ[NQ/4 - j] rx) >> 4
+    R3SHR4
+.qc:
+    mov [r3_pqc + di], ax
+    add bx, 2 * RR_DISC_Q
+    sub si, 2 * RR_DISC_Q
+    inc di
+    inc di
+    cmp di, [r3_dq2]
+    jb .q
+    pop di
+.c0:
+    mov ax, [di]                    ; the core: clamp-free when the disc is
+    mov dx, ax                      ; R3_NCM inside both sides
+    sub ax, [di + 4]
+    add dx, [di + 4]
+    mov byte [r3_dcore], 0
+    cmp ax, R3_NCM
+    jl .c
+    mov ax, [r3_w]
+    sub ax, R3_NCM
+    cmp dx, ax
+    jg .c
+    inc byte [r3_dcore]
+.c:
+    mov ax, [di]
+    mov cl, 4
+    shl ax, cl
+    add ax, 8
+    mov [r3_dcx16], ax              ; cxp * 16 + 8
+    mov ax, [di + 2]
+    mov [r3_dcyp], ax
+    mov di, r3_dvb                  ; vertex k = 0 .. N - 1 (planet_SC), a
+    xor bx, bx                      ; quadrant u at a time, then the centre
+.e0:                                ; u 0: (A, B)
+    mov ax, [r3_pqa + bx]
+    mov dx, [r3_pqb + bx]
+    call r3_dvtx
+    inc bx
+    inc bx
+    cmp bx, [r3_dq2]
+    jb .e0
+    xor bx, bx
+.e1:                                ; u 1: (C, -D)
+    mov ax, [r3_pqc + bx]
+    mov dx, [r3_pqd + bx]
+    neg dx
+    call r3_dvtx
+    inc bx
+    inc bx
+    cmp bx, [r3_dq2]
+    jb .e1
+    xor bx, bx
+.e2:                                ; u 2: (-A, -B)
+    mov ax, [r3_pqa + bx]
+    neg ax
+    mov dx, [r3_pqb + bx]
+    neg dx
+    call r3_dvtx
+    inc bx
+    inc bx
+    cmp bx, [r3_dq2]
+    jb .e2
+    xor bx, bx
+.e3:                                ; u 3: (-C, D)
+    mov ax, [r3_pqc + bx]
+    neg ax
+    mov dx, [r3_pqd + bx]
+    call r3_dvtx
+    inc bx
+    inc bx
+    cmp bx, [r3_dq2]
+    jb .e3
+    xor ax, ax
+    xor dx, dx
+    jmp r3_dvtx
 
 ; r3_span - rrrender Frame.span: DX = the row, [AX, CX) the pixels, SI -> the
 ; ink's four pattern bytes (row & 3 picks one), clamped to the view. The
@@ -3869,13 +4098,7 @@ r3_fdone:
     mov ax, [r3_fpls + bx]
     mov [.pb + 2], ax
     mov dx, [si + RRSFD_SEED]
-    mov bx, dx                      ; the first point: (seed & 7) * 2
-    and bx, 7
-    shl bx, 1
-    shl bx, 1
-    add bx, r3_fpts
-    push bx
-    mov ax, [si + RRSFD_INK]        ; the rest is patched only when the
+    mov ax, [si + RRSFD_INK]        ; the inks are patched only when the
     mov cl, [si + RRSFD_N]          ; record's seed, n, inks or embers' ink
     mov ch, [si + RRSFD_HOT]        ; moved (a field at rest: once)
     cmp dx, [r3_fdks]
@@ -3888,7 +4111,6 @@ r3_fdone:
     mov [r3_fdks], dx
     mov [r3_fdks + 2], ax
     mov [r3_fdks + 4], cx
-    push bx
     mov bl, al                      ; THE INKS: ink0 the dots and the plates'
     xor bh, bh                      ; bodies, ink1 the shards and the plates'
     mov al, [r3_dsol + bx]          ; top rows, the hot ink the EMBERS (ink0's
@@ -3904,88 +4126,149 @@ r3_fdone:
     mov al, [r3_dsol + bx]
     mov [.c1 + 1], al
     mov [.p1 + 1], al
-    mov al, 79h                     ; THE MIRROR (seed bits 15, 8): each sign's
-    test dh, 80h                    ; jump turned (JNS <-> JS)
-    jz .sx
-    dec ax
-.sx:
-    mov [.x1j], al
-    mov al, 79h
-    test dh, 1
-    jz .sy
-    dec ax
-.sy:
-    mov [.y1j], al
-    pop bx
-    mov al, cl                      ; the points: n, at most RRSFD_MAXN
-    cmp al, RRSFD_MAXN
+.kk:
+    mov al, cl                      ; THE POINTS (12.10.7): n, at most
+    cmp al, RRSFD_MAXN              ; RRSFD_MAXN, of the run at (seed & 7) * 2
     jbe .n1
     mov al, RRSFD_MAXN
 .n1:
+    mov ah, dl
+    and ah, 7
+    mov cx, ax                      ; CL = n, CH = the run
+    mov ax, [si + RRSFD_RX]         ; THE SCALES rrx = (r rx) >> 7, rry = (r
+    cmp ax, [r3_fska]               ; ry) >> 7, a point's: made when the
+    jne .sc                         ; radii, the run or n moved
+    cmp cx, [r3_fska + 2]
+    je .ro
+.sc:
+    mov [r3_fska], ax
+    mov [r3_fska + 2], cx
+    mov word [r3_fskb], 0FFFFh      ; (and the turn made again)
+    push si
+    push dx
+    push di
+    mov bx, ax                      ; BL = rx, BH = ry
+    mov al, ch                      ; SI -> the run's first point (x 6: a
+    xor ah, ah                      ; point 3 bytes, the run 2 points a step)
+    shl ax, 1
+    mov si, ax
+    shl ax, 1
+    add si, ax
+    add si, r3_fpts + 1             ; (its r)
+    mov di, r3_frr
+    xor ch, ch
+    mov al, cl                      ; the loop's end: r3_frot + 3n
+    xor ah, ah
+    mov dx, ax
+    shl ax, 1
+    add ax, dx
+    add ax, r3_frot
+    mov [.e + 2], ax
+    jcxz .sd
+.s1:
+    mov al, [si]
+    mul bl
+    shl ax, 1
+    mov [di], ah
+    mov al, [si]
+    mul bh
+    shl ax, 1
+    mov [di + 1], ah
+    add si, 3
+    inc di
+    inc di
+    loop .s1
+.sd:
+    pop di
+    pop dx
+    pop si
+.ro:
+    mov al, [si + RRSFD_ROLL]       ; THE TURN (RR_ABI 20): X = (rrx COS[b])
+    mov ah, dh                      ; >> 7, Y = (rry COS[b - 64]) >> 7, b = the
+    and ah, 81h                     ; point's angle mirrored (x: 128 - a; y:
+    cmp ax, [r3_fskb]               ; -a) and turned by the roll; made when
+    je .k                           ; the roll, the mirror or the scales moved
+    mov [r3_fskb], ax
+    mov cl, 0D8h                    ; one mirror: NEG AL; none or both: MOV AL,
+    test ah, 80h                    ; AL (2 bytes, a no-op)
+    jz .m1
+    add al, 128                     ; (x's: + 128)
+.m1:
+    mov [.ra + 1], al
+    test ah, 81h
+    jz .m2
+    jpe .m2                         ; (both bits: even parity)
+    mov byte [.rn], 0F6h
+    mov [.rn + 1], cl
+    jmp short .m3
+.m2:
+    mov word [.rn], 0C08Ah
+.m3:
+    push si
+    push di
+    mov cl, [r3_fska + 2]           ; n
+    xor ch, ch
+    jcxz .rd
+    mov al, [r3_fska + 3]           ; the run's first point
     xor ah, ah
     shl ax, 1
-    add ax, bx
-    mov [.e + 2], ax
-.kk:
-    mov ax, [si + RRSFD_RX]         ; THE SCALES: TX[k] = ((2k + 1) rx) >> 5 -
-    cmp ax, [r3_fkey]               ; 8.8 sums from rx * 8 by rx * 16 - and
-    je .k                           ; TY by ry; kept while the radii are
-    mov [r3_fkey], ax               ; (a field at a steady range)
-    xor ah, ah
-    mov cl, 3
-    shl ax, cl
-    mov bx, ax
-    shl bx, 1
-    mov dl, [si + RRSFD_RY]
-    xor dh, dh
-    shl dx, cl
-    mov bp, dx
-    shl bp, 1
-    mov si, r3_ftab
-    mov cl, 16
-.t:
-    mov [si], ah
-    mov [si + 16], dh
-    inc si
-    add ax, bx
-    add dx, bp
-    dec cl
-    jnz .t
-.k:
+    mov si, ax
+    shl ax, 1
+    add si, ax
+    add si, r3_fpts
+    mov di, r3_frr
+    mov bp, r3_frot
+    mov bx, r3_fcos
+.r1:
+    mov al, [si + 2]                ; a
+.rn: neg al
+.ra: add al, strict byte 0
+    mov dh, al
+    xlat                            ; COS[b]
+    imul byte [di]
+    shl ax, 1
+    mov dl, ah                      ; X
+    mov al, dh
+    sub al, 64
+    xlat                            ; COS[b - 64] = SIN[b]
+    imul byte [di + 1]
+    shl ax, 1
+    mov al, [si]                    ; the flags
+    mov [ds:bp], al
+    mov [ds:bp + 1], dl
+    mov [ds:bp + 2], ah             ; Y
+    add si, 3
+    inc di
+    inc di
+    add bp, 3
+    loop .r1
+.rd:
+    pop di
     pop si
-    mov bx, r3_ftab                 ; BX = the tables, SI = the points, DI =
-    jmp .e                          ; the records, CX = x, BP = the byte
+.k:
+    mov si, r3_frot                 ; SI = the turned points, BX = the masks,
+    mov bx, r3_ftab                 ; DI = the records, CX = x, BP = the byte
+    jmp .e
 .p:
-    lodsw                           ; AL = ex, AH = ey
-    mov dx, ax
-    and al, 0Fh
-    xlat
-    cbw                             ; (an offset is under 128)
-    or dl, dl
-.x1j:
-    jns .x1
-    neg ax
-.x1:
+    lodsb                           ; DL = the flags: plate 80h, shard 40h,
+    mov dl, al                      ; phase 20h, ember 10h
+    lodsw                           ; AL = X, AH = Y
+    mov dh, ah
+    cbw
 .cx: add ax, strict word 0
 .w: cmp ax, strict word 0           ; (unsigned: either side)
     jae .e
     mov cx, ax                      ; CX = x
     mov al, dh
-    and al, 1Fh
-    xlat
     cbw
-    or dh, dh
-.y1j:
-    jns .y1
-    neg ax
-.y1:
+    neg ax                          ; (y = cy - Y)
 .cy: add ax, strict word 0
 .h: cmp ax, strict word 0
     jae .e
 .rq: cmp di, strict word 0          ; (fewer than R3_FPLR records left: done)
     ja .r
-    test dh, 20h                    ; a PLATE (ey's bit 5): out of the loop
-    jnz .pl
+    or dl, dl                       ; a PLATE: out of the loop
+    js .pl
     mov dh, al                      ; DH = the row
     mov bp, ax
     shl bp, 1
@@ -4087,18 +4370,18 @@ r3_fdone:
     pop si
     jmp .e
 
-r3_fkey:    dw 0                    ; the radii TX and TY were made for
 r3_fdks:    dw 0FFFFh, 0FFFFh, 0FFFFh   ; the seed, inks, n and hot the loop is patched for
-; r3_ftab: TX, TY (r3_fdone's, a field's), then a run's bits in a card byte
-; by its first pixel (x & pm): one pixel, two, three (cut at the byte's end)
+r3_fska:    dw 0FFFFh, 0FFFFh       ; the radii, n and run r3_frr was made for
+r3_fskb:    dw 0FFFFh               ; the roll and mirror r3_frot was made for
+; r3_ftab: a run's bits in a card byte by its first pixel (x & pm): one
+; pixel, two, three (cut at the byte's end)
 %if R3_FMT == RRF_2BPP
  %assign R3_FB 2
 %else
  %assign R3_FB 1
 %endif
-R3_FTDOT    equ 32
+R3_FTDOT    equ 0
 r3_ftab:
-    times 32 db 0
 %assign R3FT_L 1
 %rep 3
  %assign R3FT_P 0
@@ -4117,14 +4400,35 @@ r3_ftab:
  %assign R3FT_L R3FT_L + 1
 %endrep
 r3_ftb:     db R3_FTDOT + 16, R3_FTDOT + 8, R3_FTDOT, R3_FTDOT + 8  ; TUMBLE 3, 2, 1, 2
-; rrrender FIELD_PTS (its selfcheck reads this): ex = kx | x's sign << 7 |
-; shard << 6 | phase << 5 | ember << 4, ey = (16 + ky) | y's sign << 7 |
-; plate << 5
+; rrrender FIELD_POLAR (its selfcheck reads this): a point is (flags, r,
+; a) - plate 80h | shard 40h | phase 20h | ember 10h, r 0..127 of the unit
+; disc, a 0..255 a turn from the view's right toward its up
 r3_fpts:
-    db 004h, 031h, 0C0h, 090h, 0B2h, 012h, 062h, 010h, 081h, 094h, 080h, 030h, 022h, 010h, 0E1h, 09Eh
-    db 083h, 011h, 011h, 010h, 0A0h, 0B0h, 0E1h, 011h, 006h, 013h, 040h, 094h, 0A0h, 010h, 061h, 010h
-    db 000h, 0B4h, 0C1h, 010h, 032h, 013h, 063h, 096h, 086h, 090h, 003h, 033h, 020h, 091h, 0EDh, 091h
-    db 001h, 013h, 012h, 093h, 0A4h, 0B0h, 063h, 016h, 002h, 091h, 0C7h, 092h, 020h, 013h, 061h, 091h
+    db 080h, 026h, 0F3h, 040h, 006h, 060h, 030h, 01Ch, 0A0h, 060h, 014h, 0F8h, 000h, 026h, 04Dh, 080h
+    db 006h, 0A0h, 020h, 014h, 0F8h, 060h, 075h, 044h, 000h, 01Eh, 090h, 010h, 00Dh, 0F3h, 0A0h, 006h
+    db 060h, 060h, 011h, 0A0h, 000h, 03Bh, 0ECh, 040h, 024h, 03Bh, 020h, 006h, 0A0h, 060h, 00Dh, 0F3h
+    db 080h, 024h, 03Bh, 040h, 00Dh, 08Dh, 030h, 022h, 0D9h, 060h, 03Bh, 02Ch, 000h, 034h, 07Dh, 080h
+    db 028h, 0E0h, 020h, 00Dh, 033h, 060h, 06Dh, 07Bh, 000h, 01Eh, 0D0h, 010h, 022h, 027h, 0A0h, 024h
+    db 07Bh, 060h, 03Bh, 0D4h, 000h, 017h, 016h, 040h, 03Fh, 073h, 020h, 01Ch, 0C6h, 060h, 011h, 020h
+
+; rrrender FIELD_COS: 127 cos(2 pi k / 256) (its selfcheck reads this)
+r3_fcos:
+    db 07Fh, 07Fh, 07Fh, 07Fh, 07Eh, 07Eh, 07Eh, 07Dh, 07Dh, 07Ch, 07Bh, 07Ah, 07Ah, 079h, 078h, 076h
+    db 075h, 074h, 073h, 071h, 070h, 06Fh, 06Dh, 06Bh, 06Ah, 068h, 066h, 064h, 062h, 060h, 05Eh, 05Ch
+    db 05Ah, 058h, 055h, 053h, 051h, 04Eh, 04Ch, 049h, 047h, 044h, 041h, 03Fh, 03Ch, 039h, 036h, 033h
+    db 031h, 02Eh, 02Bh, 028h, 025h, 022h, 01Fh, 01Ch, 019h, 016h, 013h, 010h, 00Ch, 009h, 006h, 003h
+    db 000h, 0FDh, 0FAh, 0F7h, 0F4h, 0F0h, 0EDh, 0EAh, 0E7h, 0E4h, 0E1h, 0DEh, 0DBh, 0D8h, 0D5h, 0D2h
+    db 0CFh, 0CDh, 0CAh, 0C7h, 0C4h, 0C1h, 0BFh, 0BCh, 0B9h, 0B7h, 0B4h, 0B2h, 0AFh, 0ADh, 0ABh, 0A8h
+    db 0A6h, 0A4h, 0A2h, 0A0h, 09Eh, 09Ch, 09Ah, 098h, 096h, 095h, 093h, 091h, 090h, 08Fh, 08Dh, 08Ch
+    db 08Bh, 08Ah, 088h, 087h, 086h, 086h, 085h, 084h, 083h, 083h, 082h, 082h, 082h, 081h, 081h, 081h
+    db 081h, 081h, 081h, 081h, 082h, 082h, 082h, 083h, 083h, 084h, 085h, 086h, 086h, 087h, 088h, 08Ah
+    db 08Bh, 08Ch, 08Dh, 08Fh, 090h, 091h, 093h, 095h, 096h, 098h, 09Ah, 09Ch, 09Eh, 0A0h, 0A2h, 0A4h
+    db 0A6h, 0A8h, 0ABh, 0ADh, 0AFh, 0B2h, 0B4h, 0B7h, 0B9h, 0BCh, 0BFh, 0C1h, 0C4h, 0C7h, 0CAh, 0CDh
+    db 0CFh, 0D2h, 0D5h, 0D8h, 0DBh, 0DEh, 0E1h, 0E4h, 0E7h, 0EAh, 0EDh, 0F0h, 0F4h, 0F7h, 0FAh, 0FDh
+    db 000h, 003h, 006h, 009h, 00Ch, 010h, 013h, 016h, 019h, 01Ch, 01Fh, 022h, 025h, 028h, 02Bh, 02Eh
+    db 031h, 033h, 036h, 039h, 03Ch, 03Fh, 041h, 044h, 047h, 049h, 04Ch, 04Eh, 051h, 053h, 055h, 058h
+    db 05Ah, 05Ch, 05Eh, 060h, 062h, 064h, 066h, 068h, 06Ah, 06Bh, 06Dh, 06Fh, 070h, 071h, 073h, 074h
+    db 075h, 076h, 078h, 079h, 07Ah, 07Ah, 07Bh, 07Ch, 07Dh, 07Dh, 07Eh, 07Eh, 07Eh, 07Fh, 07Fh, 07Fh
 
 ; THE PLATES (rrrender field_plate_masks, its selfcheck reads these): four
 ; shapes of R3_FPLR rows, a row the card byte's mask by x & pm; r3_fpls the
@@ -5840,6 +6144,7 @@ R3VAR r3_py, 2
 R3VAR r3_r1, 2
 R3VAR r3_r2, 2
 R3VAR r3_dsh, 16                    ; each layer's push: db a, db b
+R3VAR r3_dret, 16                   ; ...backward, its retire threshold (dw)
 R3VAR r3_bx0, 2                     ; the backdrop
 R3VAR r3_by0, 2
 R3VAR r3_bx1, 2
@@ -5857,11 +6162,15 @@ R3VAR r3_dvb, V_SIZE * (16 + 1 + 8) ; the vertices and the centre (and a
 R3VAR r3_dkrx, 2                    ; the radii r3_ds and r3_dc are for
 R3VAR r3_dkry, 2                    ; (0: none - INIT's bss)
 R3VAR r3_dixp, 16 / 2 + 2           ; a planet half's corners
-R3VAR r3_pa, 2                      ; r3_planet: the scores' A, B,
-R3VAR r3_pb, 2
-R3VAR r3_plo, 2                     ; the quadrant's first vertex,
-R3VAR r3_pbj, 2                     ; the best j (x 2) and its score
-R3VAR r3_pbs, 2
+R3VAR r3_pkn, 2                     ; r3_pverts: the night vector its angle
+R3VAR r3_pang, 1                    ; is for, the angle,
+R3VAR r3_pkrx, 2                    ; the rx, ry, d its quarter is for
+R3VAR r3_pkry, 2                    ; (0: none - INIT's bss),
+R3VAR r3_pkd, 2
+R3VAR r3_pqa, 8                     ; ...and the quarter: A, B, C, D
+R3VAR r3_pqb, 8                     ; (planet_quarter), N/4 words each
+R3VAR r3_pqc, 8
+R3VAR r3_pqd, 8
 R3VAR r3_bg, 8 * RRSB_MAXBLOB       ; each blob's disc: cxp, cyp, rx, ry (0: none)
 R3VAR r3_lst, 2                     ; the lines
 R3VAR r3_lwp, 2
@@ -5907,6 +6216,8 @@ R3VAR r3_dkB, R3_DKSZ * R3_DKMAX  ; the fields' pieces), this frame's and last
 R3VAR r3_nfd, 1                     ; THE DEBRIS FIELDS (r3_xtra): their count,
 R3VAR r3_fd, RRSC_MAXFIELD * RRSFD_SIZE ; their records,
 R3VAR r3_fdk0, 1                    ; r3_fddraw: its first byte record
+R3VAR r3_frr, 2 * RRSFD_MAXN        ; r3_fdone: a run's rrx, rry by point
+R3VAR r3_frot, 3 * RRSFD_MAXN       ; ...its points turned: flags, X, Y
 R3VAR r3_dkc, 2
 R3_SKSL     equ (R3_NSTRK + 7) / 8  ; the streaks' line slots (a piece each)
 R3_MKSL     equ (RRSNX_MAXMARK * 5 + 7) / 8 ; ...the markers' (five at most each)

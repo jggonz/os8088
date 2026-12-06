@@ -3641,7 +3641,32 @@ INK_FD = [3 * 8 + 0, 0 * 8 + 4]             # red 0, hull 4: rust, a lit edge
 # the embers' ink by tage >> 5 (RR_ABI 18): yellow, orange, then red, then
 # none (RRSFD_COLD) from tage 192 - the field is born at EXPL_T (48)
 INK_FD_HOT = [4 * 8 + 2, 4 * 8 + 2, 4 * 8 + 2, 4 * 8 + 0, 3 * 8 + 3, 3 * 8 + 3, 0xFF, 0xFF]
+# the field's ROLL (RR_ABI 20): an octant's angle by the ratio of the
+# smaller side to the larger, (small << 6) // large, 0..64 -> 0..32 (1/256 a
+# turn); FLT carries the table (fd_atan)
+FD_ATAN = [int(math.floor(math.atan(q / 64) * 128 / math.pi + 0.5)) for q in range(65)]
 PD_Z = 200                      # hu: the player's own death bursts here
+
+
+def fd_ang256(s, c):
+    """-> the angle a, 0..255 a turn, whose sine is s's way and cosine c's
+    (an octant and FD_ATAN: one DIV, no MUL); 0 for (0, 0)."""
+    a_s, a_c = iabs(s), iabs(c)
+    if a_s <= a_c:
+        a = FD_ATAN[(a_s << 6) // a_c] if a_c else 0
+    else:
+        a = 64 - FD_ATAN[(a_c << 6) // a_s]
+    if c < 0:
+        a = 128 - a
+    if s < 0:
+        a = -a
+    return a & 255
+
+
+def fd_roll(st):
+    """The view's ROLL for a field (RR_ABI 20): where the world's up (WY) is
+    on the view - its sine -WY.x (the view's left), its cosine WY.y."""
+    return fd_ang256(-st.WY[0], st.WY[1])
 
 
 def fx_hull(st):
@@ -3733,7 +3758,7 @@ def fd_field(st, th, c, g, fields):
     rx = min(FD_RMAX, (rad * sc[2]) >> 6)
     ry = min(FD_RMAX, (rad * sc[3]) >> 6)
     fields.append([sc[0], sc[1], rx, ry, th.tseed, min(FD_N, FD_N0 + (rx >> 2)), st.tick & 255,
-                   INK_FD[0], INK_FD[1], INK_FD_HOT[th.tage >> 5]])
+                   INK_FD[0], INK_FD[1], INK_FD_HOT[th.tage >> 5], fd_roll(st)])
 
 
 def frame_things(st, fs, fev, g, add, marks, fields=None):
@@ -3928,6 +3953,7 @@ def emit(outdir):
     for i, v in enumerate(INK_FD_HOT):      # (equs: FLT makes its own table)
         L.append('FINK_HOT%d equ %d' % (i, v))
     L.append('FFD_DRIFT equ %d' % FD_DRIFT)
+    L.append('%%define FFD_ATAN %s' % ', '.join(str(v) for v in FD_ATAN))   # (FLT's table: fd_atan)
 
     def blob(label, spec, fill):
         rec = Rec(spec)

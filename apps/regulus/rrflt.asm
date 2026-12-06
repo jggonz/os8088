@@ -220,6 +220,8 @@ SCV SC_fkx, 2                       ; ...the scale: (fx << 6) / z, (fy << 6) / z
 SCV SC_fky, 2
 SCV SC_fux, 2                       ; ...a direction scaled: d.x kx, d.y ky
 SCV SC_fuy, 2
+SCV SC_fwy, 4                       ; a field's roll (RR_ABI 20): the WY.x,
+SCV SC_frl, 1                       ; WY.y it was made from, and it
 %if FTH_N != RRSA_MAX
  %error "rrsim's thing table and SCENE's RRSA record disagree"
 %endif
@@ -464,6 +466,7 @@ fl_setup:
     mov di, SC_fxdir                ; (SC_fdsh follows it)
     mov cx, 48 + 16
     rep movsb
+    mov word [es:SC_fwy], 8000h     ; (no WY is (-32768, ...): the roll made)
     xor ax, ax
     inc word [es:RRST_FIGHTS]
     mov di, RRST_REC
@@ -5179,9 +5182,77 @@ fl_fdfield:
     push bx
     mov bx, fl_fdhot
     cs xlatb                        ; (the table is the module's: DS is STATE)
+    mov ah, [SC_frl]                ; THE ROLL (RR_ABI 20): rrsim fd_roll(),
+    mov cx, [FS_WY]                 ; the angle of (-WY.x, WY.y) - where the
+    cmp cx, [SC_fwy]                ; world's up is on the view, 0..255 a turn
+    jne .rm                         ; (an octant and fd_atan: one DIV, no MUL)
+    mov cx, [FS_WY + 2]             ; - made again only when WY moved
+    cmp cx, [SC_fwy + 2]
+    je .rk
+.rm:
+    push dx
+    push si
+    push di
+    push bp
+    push ax
+    mov si, [FS_WY]
+    mov [SC_fwy], si
+    neg si                          ; SI = s, DI = c
+    mov di, [FS_WY + 2]
+    mov [SC_fwy + 2], di
+    mov ax, si
+    cwd
+    xor ax, dx
+    sub ax, dx
+    mov cx, ax                      ; CX = |s|
+    mov ax, di
+    cwd
+    xor ax, dx
+    sub ax, dx
+    mov bx, ax                      ; BX = |c|
+    xor bp, bp
+    mov ax, cx
+    cmp cx, bx                      ; |s| <= |c|: atan(|s| / |c|); else 64 -
+    jbe .o1                         ; atan(|c| / |s|)
+    xchg ax, bx
+    inc bp
+.o1:
+    or bx, bx                       ; (0, 0): 0
+    jz .o2
+    mov dx, ax                      ; DX:AX = the small one << 6
+    mov cl, 6
+    shl ax, cl
+    mov cl, 10
+    shr dx, cl
+    div bx                          ; 0..64
+    mov bx, fd_atan
+    cs xlatb
+.o2:
+    or bp, bp
+    jz .o4
+    neg al
+    add al, 64
+.o4:
+    or di, di                       ; c < 0: 128 - a
+    jns .o5
+    neg al
+    add al, 128
+.o5:
+    or si, si                       ; s < 0: -a
+    jns .o6
+    neg al
+.o6:
+    mov [SC_frl], al
+    mov cl, al
+    pop ax
+    mov ah, cl                      ; AL = the embers' ink, AH = the roll
+    pop bp
+    pop di
+    pop si
+    pop dx
+.rk:
     pop bx
-    xor ah, ah
-    mov [es:bx + RRSFD_HOT], ax     ; (and the pad byte)
+    mov [es:bx + RRSFD_HOT], ax
     mov al, [si + FST_trad]         ; rad = (trad << 4) + (tage >> FD_DRIFT):
     xor ah, ah                      ; the pieces drift out
     mov cl, 4
@@ -5226,6 +5297,7 @@ fl_fdfield:
     mov al, FFD_RMAX
     ret
 fl_fdhot:   db FINK_HOT0, FINK_HOT1, FINK_HOT2, FINK_HOT3, FINK_HOT4, FINK_HOT5, FINK_HOT6, FINK_HOT7
+fd_atan:    db FFD_ATAN             ; rrsim FD_ATAN: round(atan(q / 64) 128 / pi)
 
 ; --- the data --------------------------------------------------------------
 ; --- bss ---------------------------------------------------------------------

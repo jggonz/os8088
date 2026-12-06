@@ -68,6 +68,7 @@ Output (Frame)
 """
 import argparse
 import json
+import math
 import os
 import struct
 import sys
@@ -579,38 +580,68 @@ def draw_sun(fr, d, g):
         fr.lace = lace
 
 
-def planet_sun_vertex(n, nx, ny):
-    """The N-gon's vertex toward the light: the night vector (nx, ny) points
-    AWAY from it, so a k with the greatest sin_k nx + cos_k ny (the vertex's
-    direction is (-sin, -cos)). Searched in the quadrant the signs name -
-    first vertex lo = 0 (nx >= 0, ny >= 0), N/4 (nx >= 0, ny < 0), N/2 (both
-    < 0), 3N/4 (nx < 0, ny >= 0) - k = lo .. lo + N/4 (mod N), the first
-    greatest; selfcheck() proves no vertex outside it scores more."""
+def planet_turn(n, nx, ny):
+    """A planet's N-gon TURNED to its light (REGULUS-SPEC 17.9): the light's
+    angle a = disc_ang(nx, ny) - the night vector (nx, ny) points away from
+    it and vertex k sits at (-sin, -cos)(2 pi k / N), so the vertex toward
+    the light has sine nx's way and cosine ny's - in steps of a sixteenth
+    of a vertex, (a N) >> 4 = k_s * 16 + d -> (k_s, d): vertex k_s points at
+    the light and every vertex is turned by d sixteenths of a step."""
+    a = (T.disc_ang(nx, ny) * n) >> 4
+    return a >> 4, a & (T.DISC_Q - 1)
+
+
+def planet_quarter(rx, ry, n, d):
+    """-> (A, B, C, D), a quarter of the turned N-gon's products, i = 0..N/4
+    - 1, j = 16 i + d: A = (SINQ[j] rx) >> 4, B = (SINQ[NQ/4 - j] ry) >> 4,
+    C = (SINQ[NQ/4 - j] rx) >> 4, D = (SINQ[j] ry) >> 4 (four MULs a vertex
+    of the quarter: turned, the N-gon has no mirror, only its quarter turn)."""
+    t, nq = T.DISC_SINQ[n], n * T.DISC_Q // 4
+    js = [i * T.DISC_Q + d for i in range(n // 4)]
+    return ([(t[j] * rx) >> 4 for j in js], [(t[nq - j] * ry) >> 4 for j in js],
+            [(t[nq - j] * rx) >> 4 for j in js], [(t[j] * ry) >> 4 for j in js])
+
+
+def planet_SC(n, pq, k):
+    """Vertex k's (S, C) of the turned N-gon, 1/16 pixel: the quadrant u = k
+    // (N/4) turns (A, B) by u quarter turns - (A, B), (C, -D), (-A, -B),
+    (-C, D). d = 0 is disc_SC's N-gon exactly."""
     q = n // 4
-    lo = 0 if nx >= 0 and ny >= 0 else q if nx >= 0 else 2 * q if ny < 0 else 3 * q
-    best = None
-    for k in range(lo, lo + q + 1):
-        si, co = disc_sc(n, k % n)
-        v = si * nx + co * ny
-        if best is None or v > best[0]:
-            best = (v, k % n)
-    return best[1]
+    k %= n
+    u, i = divmod(k, q)
+    A, B, C, D = pq
+    return [(A[i], B[i]), (C[i], -D[i]), (-A[i], -B[i]), (-C[i], D[i])][u]
+
+
+def planet_verts(dg, n, pq):
+    cxp, cyp = dg[0], dg[1]
+    out = []
+    for k in range(n):
+        S, C = planet_SC(n, pq, k)
+        x16 = cxp * 16 - S
+        out.append((x16, x16 << 4, cyp + ((8 - C) >> 4)))
+    return out
 
 
 def draw_planet(fr, d, g, phased=False):
     """A planet is HALF LIT, the terminator straight through the centre at
     right angles to the light (the night vector gives the direction only):
-    the N-gon cut through the two vertices a quarter turn either side of the
-    sun's vertex and its centre (cxp * 16, cyp) - so no edge is longer than
-    a radius - into two polygons, every pixel drawn once: the lit half, the
-    arc k_s - N/4 .. k_s + N/4 and the centre, then the night half, the arc
-    k_s + N/4 .. k_s + 3N/4 and the centre."""
+    the N-gon - TURNED so that vertex k_s points at the light (planet_turn:
+    to 1/16 of a vertex's step; until 2026-12-06 the light took the nearest
+    vertex, so a roll turned the terminator in steps of 22.5 to 45 degrees)
+    - cut through the two vertices a quarter turn either side of k_s and its
+    centre (cxp * 16, cyp) - so no edge is longer than a radius - into two
+    polygons, every pixel drawn once: the lit half, the arc k_s - N/4 .. k_s
+    + N/4 and the centre, then the night half, the arc k_s + N/4 .. k_s +
+    3N/4 and the centre."""
     dg = disc_geom(d, g)
     if dg is None:
         return
-    n, v = disc_verts(*dg)
+    n = T.DISC_N(dg[3])
+    ks, dd = planet_turn(n, d["night"][0], d["night"][1])
+    pq = planet_quarter(dg[2], dg[3], n, dd)
+    v = planet_verts(dg, n, pq)
     q = n // 4
-    ks = planet_sun_vertex(n, d["night"][0], d["night"][1])
     lit = T.ink(_mat(d["mat"]), d.get("shade", 5))
     dark = T.ink(_mat(d.get("nightmat", "night")), d.get("nightshade", 0))
     c = (dg[0] * 16, dg[0] * 256, dg[1])
@@ -627,15 +658,14 @@ def draw_planet(fr, d, g, phased=False):
     # CRESCENT (ph < 0) the other way round: the lit half, then the dark side
     # over it. Every pixel of the disc once, and the half-ellipse's twice.
     t = abs(ph)
-    nq, sq, cq = disc_quarter(dg[2], dg[3])
     if ph > 0:
         polygon(fr, [v[(ks + q + j) % n] for j in range(2 * q + 1)] + [c], dark)
         polygon(fr, [v[(ks - q + j) % n] for j in range(2 * q + 1)]
-                + [phase_vtx(dg, n, sq, cq, ks, ks + j, t) for j in range(q + 1, 3 * q)], lit)
+                + [phase_vtx(dg, n, pq, ks, ks + j, t) for j in range(q + 1, 3 * q)], lit)
     else:
         polygon(fr, [v[(ks - q + j) % n] for j in range(2 * q + 1)] + [c], lit)
         polygon(fr, [v[(ks + q + j) % n] for j in range(2 * q + 1)]
-                + [phase_vtx(dg, n, sq, cq, ks, ks + j, t) for j in range(3 * q + 1, 5 * q)], dark)
+                + [phase_vtx(dg, n, pq, ks, ks + j, t) for j in range(3 * q + 1, 5 * q)], dark)
 
 
 PHASE_FULL = 127       # RRSB_PHASE 127: the whole disc lit, one polygon
@@ -652,7 +682,7 @@ def phase_of(p):
     return max(-PHASE_RIM, p)
 
 
-def phase_vtx(dg, n, s, c, ks, k, t):
+def phase_vtx(dg, n, pq, ks, k, t):
     """The TERMINATOR's point for vertex k (REGULUS-SPEC 17.9): the chord
     through vertices ks +- N/4 halves the disc; k's mirror across it is m =
     2 ks + N/2 - k, and the point is k pulled toward its mirror by the phase
@@ -660,9 +690,10 @@ def phase_vtx(dg, n, s, c, ks, k, t):
     other semi-axis is t/128 of the radius:
         S' = ((128 + t) S(k) + (128 - t) S(m)) SAR 8     (IMUL, ADD, SAR)
         C' likewise;  x16 = cxp * 16 - S',  row = cyp + ((8 - C') SAR 4)
-    as disc_verts makes a vertex of (S, C)."""
-    sk, ck = disc_SC(n, s, c, k)
-    sm, cm = disc_SC(n, s, c, 2 * ks + n // 2 - k)
+    as disc_verts makes a vertex of (S, C) - of the TURNED N-gon (planet_SC),
+    which is symmetric about vertex k_s's axis, so the mirror is a vertex."""
+    sk, ck = planet_SC(n, pq, k)
+    sm, cm = planet_SC(n, pq, 2 * ks + n // 2 - k)
     S_ = ((128 + t) * sk + (128 - t) * sm) >> 8
     C_ = ((128 + t) * ck + (128 - t) * cm) >> 8
     x16 = dg[0] * 16 - S_
@@ -901,11 +932,21 @@ def draw_mark(fr, mk, j, seq):
 # dots and shards (made once by a seeded golden-angle spiral, radius r =
 # 0.06 + 0.5 u^1.6; FIELD_PTS is the result, not the generator). A field's
 # SEED picks the run and its mirror: points st, st + 1, ... (st = (seed & 7)
-# * 2, at most FIELD_MAXN of them, so the run ends inside the table); ex ^=
-# (seed >> 8) & 80h (x's sign), ey ^= (seed >> 1) & 80h (y's). Its RADII make
-# two tables of 16 a frame, TX[k] = ((2k + 1) rx) >> 5 (and TY by ry: sums,
-# no MUL), so a point is x = cx -+ TX[kx], y = cy -+ TY[ky]; a point off the
-# view draws nothing (its point still taken). What a point draws:
+# * 2, at most FIELD_MAXN of them, so the run ends inside the table), seed
+# bit 15 flipping x, bit 8 y. THE FIELD TURNS WITH THE VIEW (RR_ABI 20): the
+# record's ROLL (0..255 a turn: where the world's up is on the view, FLT's
+# ang256(-WY.x, WY.y)) turns the pattern round its centre, so R3D holds the
+# table as POLAR points, FIELD_POLAR = (flags, r, a) - r 0..127 the unit
+# disc, a 0..255 the angle from the view's right toward its UP - made from
+# FIELD_PTS (u = +-(2kx + 1) 4 right, v = -+(2ky + 1) 4 up). A point: a' = a
+# mirrored (x: 128 - a; y: -a), b = (a' + roll) & 255, rrx = (r rx) >> 7,
+# rry = (r ry) >> 7, X = (rrx COS[b]) >> 7, Y = (rry COS[b - 64]) >> 7 (COS =
+# FIELD_COS, 127 cos, shifts floored) and x = cx + X, y = cy - Y. R3D makes
+# rrx, rry when the radii or the run change and X, Y when the roll or the
+# mirror change too (two MULs a point each, never a frame with none moved);
+# a point off the view draws nothing (its point still taken). The pieces'
+# own shapes do not turn (a plate and a shard are rows of a card byte).
+# What a point draws:
 #   - a DOT: FIELD_DOTW (2) pixels from it in ink0 - an EMBER dot in the
 #     record's hot ink instead while that is not FIELD_HOT_NONE - cut at its
 #     byte's end;
@@ -934,9 +975,44 @@ FIELD_PTS = [(0x04, 0x31), (0xC0, 0x90), (0xB2, 0x12), (0x62, 0x10), (0x81, 0x94
              (0x06, 0x13), (0x40, 0x94), (0xA0, 0x10), (0x61, 0x10), (0x00, 0xB4), (0xC1, 0x10),
              (0x32, 0x13), (0x63, 0x96), (0x86, 0x90), (0x03, 0x33), (0x20, 0x91), (0xED, 0x91),
              (0x01, 0x13), (0x12, 0x93), (0xA4, 0xB0), (0x63, 0x16), (0x02, 0x91), (0xC7, 0x92),
-             (0x20, 0x13), (0x61, 0x91)]       # = rr3d.asm r3_fpts (the selfcheck reads it)
+             (0x20, 0x13), (0x61, 0x91)]       # the bins; R3D's are FIELD_POLAR
 FIELD_PLATES_AT = (0, 5, 10, 16, 21, 26)
 FIELD_EMBERS_AT = (2, 9, 18, 25)
+FIELD_NOROLL = 0       # a record without its roll (the view upright)
+
+
+def _field_polar():
+    """FIELD_PTS as R3D's polar table (= rr3d.asm r3_fpts, the selfcheck
+    reads it): (flags, r, a) - flags plate 80h | shard 40h | phase 20h |
+    ember 10h, r = min(127, round(|(u, v)|)), a = round(atan2(v, u) 128 /
+    pi) & 255 for u = +-(2kx + 1) 4 (right), v = -+(2ky + 1) 4 (up)."""
+    out = []
+    for ex, ey in FIELD_PTS:
+        u = (2 * (ex & 15) + 1) * 4 * (-1 if ex & 0x80 else 1)
+        v = -(2 * (ey & 15) + 1) * 4 * (-1 if ey & 0x80 else 1)
+        r = min(127, int(math.floor(math.hypot(u, v) + 0.5)))
+        a = int(math.floor(math.atan2(v, u) * 128 / math.pi + 0.5)) & 255
+        out.append(((0x80 if ey & 0x20 else 0) | (ex & 0x70), r, a))
+    return out
+
+
+FIELD_POLAR = _field_polar()
+FIELD_COS = [int(math.floor(127 * math.cos(2 * math.pi * k / 256) + 0.5)) for k in range(256)]
+
+
+def field_xy(fd, j):
+    """Point j of a field's run -> (flags, x, y) on the view (12.10.7)."""
+    cx, cy, rx, ry, seed = fd[:5]
+    roll = fd[10] if len(fd) > 10 else FIELD_NOROLL
+    fl, r, a = FIELD_POLAR[(seed & 7) * 2 + j]
+    if seed & 0x8000:
+        a = 128 - a
+    if seed & 0x100:
+        a = -a
+    b = (a + roll) & 255
+    X = (((r * rx) >> 7) * FIELD_COS[b]) >> 7
+    Y = (((r * ry) >> 7) * FIELD_COS[(b - 64) & 255]) >> 7
+    return fl, cx + X, cy - Y
 # the plates' four tumble shapes (X drawn), by the card: the LO set (CGA, the
 # planar card: 320 pixels across) 2 rows, the HI set (the Hercules' smaller
 # pixels) 3 - every shape of a set the same rows (a row is a record: the
@@ -992,7 +1068,7 @@ def field_scale(r):
 
 
 def field_pieces(fd, g, cap=DK_MAX):
-    """A field record [cx, cy, rx, ry, seed, n, tick, ink0, ink1, hot] ->
+    """A field record [cx, cy, rx, ry, seed, n, tick, ink0, ink1, hot, roll] ->
     its pieces on the view, in order, one per card byte: [(pixels, y, ink)]
     - the pixels of row y inside one card byte - in at most cap records (a
     point is taken only while FIELD_PLR records are left)."""
@@ -1001,34 +1077,26 @@ def field_pieces(fd, g, cap=DK_MAX):
     ppb = {"1bpp": 8, "2bpp": 4, "planar16": 8}[g["fmt"]]
     shp = field_plates(g["fmt"])
     plr = len(shp[0])
-    tx, ty = field_scale(rx), field_scale(ry)
-    fx, fy = (seed >> 8) & 0x80, (seed >> 1) & 0x80
-    st, t4, t8 = (seed & 7) * 2, tick >> 2, tick >> 3
+    t4, t8 = tick >> 2, tick >> 3
     out = []
     for j in range(min(n, FIELD_MAXN)):
         if cap - len(out) < plr:
             break
-        t = st + j
-        ex, ey = FIELD_PTS[t]
-        ex ^= fx
-        ey ^= fy
-        dx, dy = tx[ex & 15], ty[ey & 15]
-        x = cx - dx if ex & 0x80 else cx + dx
-        y = cy - dy if ey & 0x80 else cy + dy
+        fl, x, y = field_xy(fd, j)
         if not (0 <= x < g["w"] and 0 <= y < g["h"]):
             continue
         end = (x // ppb + 1) * ppb
-        if ey & 0x20:
-            s = shp[(t8 + ((ex >> 4) & 2)) & 3]
+        if fl & 0x80:
+            s = shp[(t8 + ((fl >> 4) & 2)) & 3]
             for r, row in enumerate(s):
                 if y + r >= g["h"]:
                     break
                 out.append((field_plate_row(row, x, ppb), y + r, i1 if r == 0 else i0))
-        elif ex & 0x40:
-            n_ = FIELD_TUMBLE[(t4 + ((ex >> 4) & 2)) & 3]
+        elif fl & 0x40:
+            n_ = FIELD_TUMBLE[(t4 + ((fl >> 4) & 2)) & 3]
             out.append((list(range(x, min(x + n_, end))), y, i1))
         else:
-            ink_ = hot if ex & 0x10 and hot != FIELD_HOT_NONE else i0
+            ink_ = hot if fl & 0x10 and hot != FIELD_HOT_NONE else i0
             out.append((list(range(x, min(x + FIELD_DOTW, end))), y, ink_))
     return out
 
@@ -1296,6 +1364,21 @@ def dust_shift(move, layk):
     return a - 1, 0
 
 
+def dust_retire(sh):
+    """Flying BACKWARD, a layer's retire threshold of 65536 a packet: twice
+    its pull x >> a (+ x >> a >> 1 when b), 2^(17 - a) (x 1.5 when b),
+    saturated at 0FFFFh - so the field stays as even as forward flight keeps
+    it (a particle born uniformly and pushed out at rate k leaves an even
+    field; pulled in at k, it must die at 2k for the same)."""
+    a, b = sh
+    if a <= 1:
+        return 0xFFFF
+    t = 0x8000 >> (a - 2)
+    if b:
+        t += t >> 1
+    return min(t, 0xFFFF)
+
+
 def advance(scene, adapter):
     """The packet R3D draws, after its dust step (a new dict; scene is not
     changed). No dust (or none asked for): the scene as it is."""
@@ -1351,8 +1434,22 @@ def advance(scene, adapter):
         x -= sx
         y += sy
         px, py = (x >> 6) + w // 2, (y >> 6) + h // 2
-        if px < 0 or px >= w or py < 0 or py >= h or \
-                (move < 0 and -DUST_CEN < x < DUST_CEN and -DUST_CEN < y < DUST_CEN):
+        if move < 0 and 0 <= px < w and 0 <= py < h:
+            # BACKWARD (REGULUS-SPEC 11.5.1): forward's mirror - a particle is
+            # RETIRED at a rate of twice its layer's pull, 2^(17-a)(1 + b/2)
+            # of 65536 a packet (the generator stepped for every one), or in
+            # the centre's box, and comes back at one of the view's EDGES
+            seed = dust_rng(seed)
+            if seed < dust_retire(SH[L]) or \
+                    (-DUST_CEN < x < DUST_CEN and -DUST_CEN < y < DUST_CEN):
+                r1, r2, x, y, L = spawn()
+                if r2 & 0x80:               # top or bottom: y in from the edge
+                    y = H32 - 1 - (r1 & 63) if r2 & 0x40 else -H32 + (r1 & 63)
+                else:                       # left or right: x
+                    x = W32 - 1 - (r2 & 63) if r2 & 0x40 else -W32 + (r2 & 63)
+            out.append([x, y, L])
+            continue
+        if px < 0 or px >= w or py < 0 or py >= h:
             r1, r2, nx, ny, L = spawn()
             # a TURN brought it out: it comes back on the side the turn is
             # bringing new sky from; anything else respawns anywhere
@@ -1730,8 +1827,9 @@ def pack_scene(scene, flags=1, seq=0):
         struct.pack_into("<4hBB", b, K["RRSC_MARK"] + j * K["RRSM_SIZE"], x0, y0, x1, y1, kind, ink_)
     b[K["RRSC_NFIELD"]] = len(fields)
     for j, fd in enumerate(fields):
-        struct.pack_into("<2hBBHBBBBB", b, K["RRSC_FIELD"] + j * K["RRSFD_SIZE"],
-                         *(list(fd[:9]) + [fd[9] if len(fd) > 9 else FIELD_HOT_NONE]))
+        struct.pack_into("<2hBBHBBBBBB", b, K["RRSC_FIELD"] + j * K["RRSFD_SIZE"],
+                         *(list(fd[:9]) + [fd[9] if len(fd) > 9 else FIELD_HOT_NONE,
+                                             fd[10] if len(fd) > 10 else FIELD_NOROLL]))
     return bytes(b)
 
 
@@ -1819,7 +1917,7 @@ def unpack_scene(b):
         sc["marks"] = [list(struct.unpack_from("<4hBB", b, K["RRSC_MARK"] + j * K["RRSM_SIZE"]))
                        for j in range(min(b[K["RRSC_NMARK"]], K["RRSC_MAXMARK"]))]
         if b[K["RRSC_FLAGS"]] & K["RRSF_FIELD"]:
-            sc["fields"] = [list(struct.unpack_from("<2hBBHBBBBB", b, K["RRSC_FIELD"] + j * K["RRSFD_SIZE"]))
+            sc["fields"] = [list(struct.unpack_from("<2hBBHBBBBBB", b, K["RRSC_FIELD"] + j * K["RRSFD_SIZE"]))
                             for j in range(min(b[K["RRSC_NFIELD"]], K["RRSC_MAXFIELD"]))]
     return (sc, b[K["RRSC_FLAGS"]], struct.unpack_from("<H", b, K["RRSC_SEQ"])[0],
             struct.unpack_from("<H", b, K["RRSC_DRAWN"])[0])
@@ -2067,15 +2165,31 @@ def selfcheck():
                 for row, x0, x1, _ in fr.spans:
                     assert bx and bx[0] * fr.ppb <= x0 and x1 <= bx[2] * fr.ppb and bx[1] <= row < bx[3], (bd, bx)
                 nl += 1
-    # 6b. a planet's sun vertex, searched in one quadrant, scores as much as
-    #     any vertex of the N-gon
+    # 6b. a planet's TURNED N-gon (planet_turn): vertex k_s within a step and
+    #     a half (DISC_Q of a vertex's) of the light's true angle; turned by 0
+    #     it is disc_verts' N-gon; the light turned a degree at a time round a
+    #     whole turn moves k_s * 16 + d by at most two steps (nothing jumps)
     for nn in T.DISC_NS:
-        q = nn // 4
+        st = 2 * math.pi / (nn * T.DISC_Q)
         for nx in range(-127, 128, 3):
             for ny in range(-127, 128, 3):
-                sc_ = [disc_sc(nn, k) for k in range(nn)]
-                k = planet_sun_vertex(nn, nx, ny)
-                assert sc_[k][0] * nx + sc_[k][1] * ny == max(a * nx + b * ny for a, b in sc_), (nn, nx, ny, k)
+                if abs(nx) + abs(ny) < 40:
+                    continue
+                ks_, dd = planet_turn(nn, nx, ny)
+                e = (2 * math.pi * (ks_ + dd / T.DISC_Q) / nn - math.atan2(nx, ny)) % (2 * math.pi)
+                assert min(e, 2 * math.pi - e) <= 1.5 * st + 2 * math.pi / 256, (nn, nx, ny, ks_, dd)
+        for rx_, ry_ in ((5, 7), (40, 17), (127, 90), (64, 127)):
+            if T.DISC_N(ry_) == nn:
+                assert planet_verts((100, 80), nn, planet_quarter(rx_, ry_, nn, 0)) == \
+                    disc_verts(100, 80, rx_, ry_)[1]
+        prev = None
+        for deg in range(361):
+            r_ = math.radians(deg)
+            ks_, dd = planet_turn(nn, int(round(127 * math.sin(r_))), int(round(127 * math.cos(r_))))
+            a_ = ks_ * T.DISC_Q + dd
+            if prev is not None:
+                assert (a_ - prev) % (nn * T.DISC_Q) <= 2, (nn, deg, prev, a_)
+            prev = a_
     # 7. dust: scattered inside the view; a long flight keeps every particle
     #    inside it, forward, backward and turning
     for ad, g in T.ADAPTERS.items():
@@ -2158,8 +2272,12 @@ def selfcheck():
         a = render({"backdrop": dict(bd, phase=0)}, g)
         assert render({"backdrop": dict(bd, phase=0), "navx": {}}, g).buf == a.buf
         assert render({"backdrop": dict(bd, phase=90)}, g).buf == a.buf     # (no NAVX: not read)
-        full = Frame(g)
-        draw_disc(full, dict(bd, shade=5), g)
+        full = Frame(g)                     # (full: the TURNED N-gon, whole)
+        dg_ = disc_geom(bd, g)
+        nn_ = T.DISC_N(dg_[3])
+        polygon(full, planet_verts(dg_, nn_, planet_quarter(dg_[2], dg_[3], nn_,
+                                                            planet_turn(nn_, 40, 70)[1])),
+                T.ink(_mat("steel"), 5))
         assert render({"backdrop": dict(bd, phase=127), "navx": {}}, g).buf == full.buf
         for _ in range(100):
             ln = [rnd_.randrange(g["w"]), rnd_.randrange(g["h"])]
@@ -2209,7 +2327,20 @@ def selfcheck():
         tb = tb[:tb.index("\n\n")]
         return [int(v.strip().rstrip("h"), 16) for ln in tb.split("\n")
                 if " db " in ln for v in ln.split(";")[0].split("db", 1)[1].split(",")]
-    assert asm_bytes("r3_fpts:") == [c for p_ in FIELD_PTS for c in p_], "rr3d.asm r3_fpts is not FIELD_PTS"
+    assert asm_bytes("r3_fpts:") == [c for p_ in FIELD_POLAR for c in p_], "rr3d.asm r3_fpts is not FIELD_POLAR"
+    assert asm_bytes("r3_fcos:") == [c & 255 for c in FIELD_COS], "rr3d.asm r3_fcos is not FIELD_COS"
+    for seed in (0, 0x8000, 0x100, 0x8104):  # upright, the polar points are the bins to a
+        for j in range(16):                 # pixel or two; a quarter turn is a quarter turn
+            fd = [200, 100, 100, 100, seed, 16, 0, 0, 0, 255]
+            _, x, y = field_xy(fd, j)
+            ex, ey = FIELD_PTS[(seed & 7) * 2 + j]
+            ex ^= (seed >> 8) & 0x80
+            ey ^= (seed >> 1) & 0x80
+            d = field_scale(100)
+            assert abs(x - (200 - d[ex & 15] if ex & 0x80 else 200 + d[ex & 15])) <= 2
+            assert abs(y - (100 - d[ey & 15] if ey & 0x80 else 100 + d[ey & 15])) <= 2
+            _, x1, y1 = field_xy(fd + [64], j)    # the view's up turned to its left: (dx, dy) ->
+            assert abs((x1 - 200) - (y - 100)) <= 2 and abs((y1 - 100) + (x - 200)) <= 2   # (dy, -dx)
     for fmt in ("1bpp", "2bpp", "planar16"):
         assert asm_bytes("; field_plate_masks %s\n" % fmt) == [m for s in field_plate_masks(fmt)
                                                               for r in s for m in r], \
@@ -2219,9 +2350,9 @@ def selfcheck():
         g = T.ADAPTERS[ad]
         ppb = {"1bpp": 8, "2bpp": 4, "planar16": 8}[g["fmt"]]
         plr = len(field_plates(g["fmt"])[0])
-        for fd in ([128, 64, 60, 50, 0x1234, 16, 77, 4 * 8 + 4, 2 * 8 + 7, 4 * 8 + 2],
-                   [3, 120, 127, 127, 0, 32, 255, 1, 2, 255], [g["w"] - 2, g["h"] - 2, 9, 7, 99, 7, 3, 9, 9, 3],
-                   [100, 50, 20, 17, 0xC105, 16, 200, 3 * 8, 4, 255]):
+        for fd in ([128, 64, 60, 50, 0x1234, 16, 77, 4 * 8 + 4, 2 * 8 + 7, 4 * 8 + 2, 0],
+                   [3, 120, 127, 127, 0, 32, 255, 1, 2, 255, 37], [g["w"] - 2, g["h"] - 2, 9, 7, 99, 7, 3, 9, 9, 3, 200],
+                   [100, 50, 20, 17, 0xC105, 16, 200, 3 * 8, 4, 255, 128]):
             ps = field_pieces(fd, g)
             assert len(ps) <= DK_MAX
             for px, y, _ in ps:
