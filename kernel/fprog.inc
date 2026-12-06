@@ -824,12 +824,11 @@ fpg_paint:
                                 ; every public entry of this module, turns into
                                 ; "...unless the arrow is below the bar, where
                                 ; nothing here can reach it"
-    call fpg_span               ; --- the bed: white over whatever the bar had
-    xor bx, bx                  ;     there, since the space is BORROWED and
-                                ;     menu_relayout's limit is untouched
-    mov dx, MBAR_H - 2          ; the black rule on the last row is not ours
-    call thm_bg                
-    call gfx_fill
+    call fpg_bed                ; --- the bed: white over whatever the bar had
+                                ;     there, since the space is BORROWED and
+                                ;     menu_relayout's limit is untouched; the
+                                ;     black rule on the last row is not ours.
+                                ;     AX = the span's left, as before
 
     mov cx, ax                  ; --- the document icon. FOUR REGISTER
                                 ; CONTRACTS CARRY THE NEXT NINE LINES and each
@@ -1300,12 +1299,19 @@ fpg_finish:
     call fpg_hide
 .give:
     call wm_fs_vis              ; under a fullscreen window that lent us its
-    jc .lent                    ; cell (12.8.11) there is no bar to give the
+    jc fpg_bed                  ; cell (12.8.11) there is no bar to give the
     jmp menu_draw_bar           ; cells back to and menu_draw_bar draws none:
-.lent:
+                                ; the bed goes back to the ground, the rows
+                                ; fpg_paint's own bed covered - which is
+                                ; fpg_paint's bed exactly, so the two are one
+                                ; (vsp1 r2-big, -11)
+; fpg_bed - the widget's bed, its span by rows 0..MBAR_H-2, in the ground
+; out: AX = the span's left, CX its right, BX = 0, DX = MBAR_H - 2; the pen
+;      is thm_bg's (gfx_fill keeps every register)
+fpg_bed:
     call fpg_span
-    xor bx, bx                  ; the bed goes back to the ground, the rows
-    mov dx, MBAR_H - 2          ; fpg_paint's own bed covered
+    xor bx, bx
+    mov dx, MBAR_H - 2
     call thm_bg
     jmp gfx_fill
                                 ; (kern_small's PARITY PAD that stood here -

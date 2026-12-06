@@ -2697,7 +2697,7 @@ mou_p2_byte:
 ; could not have been launched. ScrollLock is one escape hatch: while it is on
 ; nothing here intercepts anything, so Arkanoid can be played and Note Pad's
 ; caret moved on a machine with no mouse. It is READ, not watched for - see
-; kbm_shf - and it is the ONLY one, which SPEC.md 9.6.2 records the reason
+; KB_FLAG (below) - and it is the ONLY one, which SPEC.md 9.6.2 records the reason
 ; for: the way back to typing can never be a key you would want to type, and a
 ; '.' latch lasted a day for exactly that reason. ScrollLock costs no
 ; keystroke at all, and on a keyboard with the lamp it shows its own state.
@@ -2717,7 +2717,7 @@ mou_p2_byte:
 ; table and 388 bytes of code - is `.boot3m` below, out of the static
 ; footprint on EVERY kernel, and a heap granule for the session on the one
 ; machine that needs it (SPEC.md 9.6.7, 2.8.8 for the figures). What stays is
-; kbm_shf, mou_clamp, kbm_isr/kbm_i15, the modal polls, mou_evfill and the
+; the KB_FLAG read, mou_clamp, kbm_isr/kbm_i15, the modal polls, mou_evfill and the
 ; state.
 ; =============================================================================
 KBM_MIN     equ 3               ; px a press moves when the keys are tapped...
@@ -2735,10 +2735,10 @@ KBM_GAP     equ 3               ; ticks: presses closer than this are a HOLD.
 ; below kbm_post's old place (SPEC.md 9.6.7, 2.8.8): adopted into a heap claim
 ; at the boot's end when no pointer has spoken, dropped when one first does, and
 ; never resident on a machine with a mouse. What stays in `.text` is what every
-; machine runs: kbm_shf (kbm_isr's keypad-5 test), mou_clamp, kbm_isr and
+; machine runs: the KB_FLAG read (kbm_isr's keypad-5 test), mou_clamp, kbm_isr and
 ; kbm_i15, the modal polls and the state.
 
-; kbm_shf - AL = KB_FLAG, the BIOS's shift state (0040:0017)
+; KB_FLAG - the BIOS's shift state (0040:0017)
 ;
 ; ScrollLock (bit 4) is read as a LEVEL out of the BIOS data area and not
 ; watched for as a keystroke, because it is not one: ScrollLock is a shift
@@ -2749,24 +2749,20 @@ KBM_GAP     equ 3               ; ticks: presses closer than this are a HOLD.
 ; says which mode it is in. NumLock (bit 5) is kbm_isr's half of the same
 ; byte.
 ;
-; ONE READER FOR THREE SITES (kernel size pass 10: 11 bytes): kbm_key's
-; ScrollLock test, kbm_ui's ScrollLock level and kbm_isr's keypad-5 test each
-; banked a segment register to reach this byte. kbm_ui takes the bit itself
-; as its level (0 or 10h - [kbm_slast] is only ever compared with it).
-; out: AL = KB_FLAG; AH = 0 (kern_mega: AH is kept - none of the three reads
-;      it); every other register preserved, flags clobbered
-kbm_shf:
-    push ds
+; ONE READER PER HALF: the pointer half's two readers (kbm_key's ScrollLock
+; test, kbm_ui's level) share `.boot3m`'s kbmi_shf; the resident half has ONE
+; reader, KBM_SCAN's keypad-5 test, so the read is written in there rather
+; than called (vsp1 r2-big: -4, and a call/ret off IRQ1) - but on kern_mega,
+; where the selector load makes it 3 bytes longer and kbm_isr's own branches
+; past it then relax, it stays the routine below.
 %ifdef KERN_MEGA
-    MEGA_SEG0 ds                  ; segment 0 is the NULL selector (AH is
-%else                           ; then the caller's: no caller reads it)
-    xor ax, ax                  ; segment 0, LINEAR offset: 0040:0017 is
-    mov ds, ax                  ; 0000:0417 (a byte shorter than mov ax, 40h).
-%endif
-    mov al, [0x417]             ; NOT 0x17 with segment 0: that reads the
-    pop ds                      ; middle of the vector table
+kbm_shf:                        ; out: AL = KB_FLAG; AH kept; flags clobbered
+    push ds
+    MEGA_SEG0 ds                ; segment 0 is the NULL selector
+    mov al, [0x417]
+    pop ds
     ret
-
+%endif
 
 ; -----------------------------------------------------------------------------
 ; mou_clamp - the nearest legal pointer position (SPEC.md 39.15.4)
@@ -2951,10 +2947,16 @@ KBM_PC1_R   equ 0x79            ; but none of the three may reach the BIOS
     jne %1                      ; a real mouse has spoken: never intercept
     cmp al, KBM_5SCAN
     jne %1
-    call kbm_shf                ; the BIOS data area's KB_FLAG (AX is the
-                                ; caller's: it is banked at the gate and the
-                                ; chain reloads it). 4 bytes deep against
-                                ; kbd_track's 10 above, so no deeper
+%ifdef KERN_MEGA
+    call kbm_shf                ; (kern_mega: written in, kbm_isr's own
+                                ; branches past it relax, +3 - so it stays)
+%else
+    push ds                     ; the BIOS data area's KB_FLAG (AX is the
+    xor ax, ax                  ; caller's: it is banked at the gate and the
+    mov ds, ax                  ; chain reloads it). Segment 0, LINEAR offset:
+    mov al, [0x417]             ; 0040:0017 is 0000:0417 - NOT 0x17 with
+    pop ds                      ; segment 0: that reads the vector table
+%endif
     test al, 0x30               ; KB_FLAG: NumLock (20h) - int 16h will deliver
     jnz %1                      ; it and kbm_key claims it - or ScrollLock
                                 ; (10h), the hatch
@@ -3773,7 +3775,7 @@ kbm_key:
     push ax
     call kbmi_shf               ; ...or ScrollLock is on and the user has asked
     test al, 0x10               ; for the keys back (KB_FLAG bit 4 - see
-    pop ax                      ; kbm_shf; `pop` leaves the flags alone)
+    pop ax                      ; kbmi_shf; `pop` leaves the flags alone)
     jnz kbm_pass
     cmp al, ' '                 ; Space: the button, for a hand already on the
     je kbm_btn                  ; arrows. Tested above the ASCII gate because it
@@ -3816,9 +3818,9 @@ kbm_pass:
     stc                         ; NOT MINE - the answer an empty slot gives too
     retf
 
-; kbmi_shf - the image's own copy of kbm_shf (AL = KB_FLAG, 0040:0017), for
-; kbm_key's ScrollLock test and kbm_ui's level: a near call where the resident
-; one would be a far door (kbm_isr keeps the resident one, SPEC.md 9.6.7).
+; kbmi_shf - the image's own reader of KB_FLAG (AL, 0040:0017), for kbm_key's
+; ScrollLock test and kbm_ui's level: a near call where a resident one would
+; be a far door (kbm_isr reads it in KBM_SCAN itself, SPEC.md 9.6.7).
 ; Clobbers AX (kern_mega: AL); the flags
 kbmi_shf:
     push ds
@@ -4053,7 +4055,7 @@ kbm_p5spend:
 ; both of which have to happen HERE rather than where the key was seen:
 ;
 ;   the raise   ScrollLock is a LEVEL and there is no keystroke to hang this
-;               off (see kbm_shf), so the edge is found by remembering it.
+;               off (see KB_FLAG above), so the edge is found by remembering it.
 ;               And wm_front takes the gfx lock, which kbm_poll's callers
 ;               hold - so even a keystroke could not have done it in place.
 ;   the release kbm_btn latches the button so that menu_track, ui_drag,

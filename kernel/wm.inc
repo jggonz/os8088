@@ -5268,7 +5268,7 @@ wm_paint_dmg:
                                 ; is why this is the second store and not the
                                 ; fifth
 
-    mov word [wm_dmg_fs], 0     ; ...and wm_dmg_dk beside it, ONE store (the
+    and word [wm_dmg_fs], 0     ; ...and wm_dmg_dk beside it, ONE store (the
                                 ; %if at wm_dmg_j). A visible fullscreen window
                                 ; covers the desktop, its drive zones, the dock
                                 ; and the
@@ -5491,7 +5491,7 @@ wm_dmg_wins:
                                 ; was `dx >= [vid_dock_y0]` alone, which
                                 ; ignored both the span and which DISPLAY the
                                 ; window is on
-    mov word [wm_dmg_j], 0      ; not damaged directly - but a marked window
+    and word [wm_dmg_j], 0      ; not damaged directly - but a marked window
 .mbelow:                        ; below is redrawn WHOLE and would paint on us
     mov ax, [wm_dmg_j]
     cmp ax, bp
@@ -6254,7 +6254,7 @@ wm_dmg_gray:
     jnc .cmpn
 %endif
 .whole:
-    mov word [wm_dmg_stwin], 0  ; the lot is dithered, WINDOWS INCLUDED, so
+    and word [wm_dmg_stwin], 0  ; the lot is dithered, WINDOWS INCLUDED, so
                                 ; 11.91.2's vacated-rect exemption no longer
                                 ; holds: every window the damage reaches is
                                 ; owed. The drop-shadow Ls and the zones made
@@ -10227,6 +10227,11 @@ wm_su_edge:
     ; left edge is in that same byte, and likewise on the right. Anywhere else
     ; the "overhang" is the window's own content, which this pass did not paint,
     ; so the cache and the screen already agree and there is nothing to merge.
+    ; Each column is read as soon as its answer is known, off the `sub`'s own
+    ; ZF (a `mov` keeps it), and DI is the scratch for both: .col keeps DI
+    ; (gfx_save keeps every register), so the right one is DI + [wm_su_nrow]
+    ; (vsp1 r2-big: -12 against two compares and three loads of DI).
+    mov di, [wm_su_scr]
     mov cl, 3
     mov ax, [WSE_X1]
     shr ax, cl
@@ -10234,23 +10239,19 @@ wm_su_edge:
     shr bx, cl
     sub ax, bx
     mov [wm_su_dol], ax         ; 0 = the left column IS this rect's left byte
+    jnz .noleft                 ; ...so read it as it is on screen now, over
+    mov ax, [wm_su_x1]          ; the RESTORED rect's rows only
+    call .col                   ; (BX, CX, DX spent)
+.noleft:
+    mov cl, 3
     mov ax, [wm_su_x2]
     shr ax, cl
     mov bx, [WSE_X2]
     shr bx, cl
     sub ax, bx
     mov [wm_su_dor], ax         ; 0 = ...and the right one is its right byte
-
-    cmp word [wm_su_dol], 0     ; the LEFT byte column as it is on screen now,
-    jne .noleft                 ; over the RESTORED rect's rows only
-    mov ax, [wm_su_x1]
-    mov di, [wm_su_scr]
-    call .col
-.noleft:
-    cmp word [wm_su_dor], 0     ; ...and the right one
-    jne .nomask
+    jnz .nomask
     mov ax, [wm_su_x2]
-    mov di, [wm_su_scr]
     add di, [wm_su_nrow]
     call .col
 .nomask:
