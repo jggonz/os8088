@@ -446,6 +446,17 @@ class MegaBochs(MegaMixin, om.Marty):
             if not m:
                 raise om.MartyError("os88megabochs: no GDTR in `sreg`")
             g = (int(m.group(1), 16), int(m.group(2), 16))
+            if g[0] == 0:               # THE RESET GDTR, base 0 limit
+                return (0, 0)           # FFFFh: no GDT has been loaded
+                                        # (the boot, or a resume refused
+                                        # before the switch). Its "table"
+                                        # is low memory from 0 up: _desc read
+                                        # whatever sat there as descriptors -
+                                        # which one layout happened to
+                                        # decline and the next did not
+                                        # (mega-hibsumbad's B800 came back
+                                        # as base 1B2B0EFEh). kern_mega's
+                                        # GDT is never at linear 0
             if g[1] < 0x100:            # not in protected mode yet (the
                 return g                # boot): not worth keeping
             self._gdt = g
