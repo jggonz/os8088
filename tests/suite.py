@@ -4136,6 +4136,18 @@ SOAK = [
         "later door reading nothing",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulusprops", "soak", py("tests/regulusprops.py"), 40.0,
+        "REGULUS-SPEC 11.6, 12.11 (Wave N7), CGA: a SYSTEM flight to "
+        "KESTREL's four prop POIs (SHOALS, LANEGATE, BEACON, REFINERY) by "
+        "Tab and J in lockstep with rrnav, the guest's blocks equal every "
+        "frame; each POI's packet names its model (the row's own table: "
+        "rock1, lanegate, beacon, refinery), R3D's guest slot holds its id "
+        "after ONE load, its lbump MODEL_BUMP's; the lanegate flown "
+        "THROUGH (EV2_GATE, no bump, L from 900 ahead to 600 behind); and "
+        "twelve of the flight's own packets replayed by rrexact's `file` "
+        "mode, drawn exactly as rrrender draws them, the glass too",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulusmega", "soak", py("tests/regulusmega.py"), 96.0,
         "REGULUS-SPEC 6.3, 7.4, 17 on kern_mega (Bochs, 16MB, VGA): a "
         "REAL-MODE bracket ([fsx_rseg]'s copy) - the door, title, setup, a "
