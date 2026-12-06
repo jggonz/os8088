@@ -73,7 +73,11 @@ def main():
 
         def raise_disk():
             dw = [w for w in os88geom.windows(m, S) if w.i == dslot][0]
-            mo.click(*T.uncovered(m, S, dw))
+            pt = T.uncovered(m, S, dw)
+            if pt is None:           # SPEC.md 11.95: buried on CGA
+                dispcp.raise_covered(m, mo, S, dw.i)
+                return
+            mo.click(*pt)
             os88marty.until(m, lambda _: os88geom.top(m, S)
                             == os88geom.winptr(m, dslot, S),
                             "the Disk window to come to the front", limit=20)

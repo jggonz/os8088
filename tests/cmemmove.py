@@ -170,8 +170,9 @@ def main():
         def raise_disk():
             dw = [w for w in os88geom.windows(m, S) if w.i == dslot][0]
             pt = uncovered(m, S, dw)
-            if pt is None:
-                raise RuntimeError("the Disk window is wholly covered")
+            if pt is None:           # SPEC.md 11.95: buried on CGA
+                dispcp.raise_covered(m, mo, S, dw.i)
+                return
             mo.click(*pt)
             os88marty.settle(m)
 

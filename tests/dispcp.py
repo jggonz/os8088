@@ -440,6 +440,25 @@ def _ui(m, mo, card, S=None):
     return u
 
 
+def raise_covered(m, mo, S, slot):
+    """Bring window `slot` to the front when NO pixel of it is on the glass.
+
+    The `uncovered()` helpers the *move rows carry click a point of the
+    window that nothing above it covers, and give up when there is none.
+    On CGA there usually is none now: SPEC.md 11.95 opens a resizable
+    window at the whole desktop band there, so the second package a row
+    opens buries the Disk window it was opened from. os88ui's raise_window
+    already knows the way back - the window's dock tile, opening the
+    auto-hidden CGA Dock first (SPEC.md 30.6) - and CONFIRMS the raise from
+    wm_zord, so this is a guest-state wait and not a settle.
+    """
+    u = _ui(m, mo, None, S)
+    if u is None:
+        raise RuntimeError("window slot %d is wholly covered, and this "
+                           "driver has no os88ui to reach its dock tile" % slot)
+    u.raise_window(slot)
+
+
 def open_drive(m, mo, S, settle, letter="B", card=None, paint=False):
     """Double-click drive `letter`'s desktop zone; answer the click point.
 
