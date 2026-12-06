@@ -142,10 +142,18 @@ def check_publication(k, broken=False):
     m=Machine(k)
     u=m.u
     off=k.sym['mod_need.arm'][0]
-    data=bytearray(k.image[off:off+100])
+    # The fragment is copied WHOLE and only the run stops at the popf: on
+    # kern_mega the segment half is `call mod_cs` (vsp1 r2-big), a near call
+    # to a routine a few bytes past the fragment in the same `.cold`, so a
+    # copy cut at the popf hands the call zeros. A copy that carries mod_cs
+    # keeps the relative call's target and runs the real body - [ss:mega_pm]
+    # reads 0 here, the real-mode arm: AX = ES
+    span=100
+    if 'mod_cs' in k.sym:
+        span=max(span,k.sym['mod_cs'][0]-off+16)
+    data=bytearray(k.image[off:off+span])
     at=data.index(b'\x9c\xfa')
     end=data.index(0x9d,at)+1
-    data=data[:end]
     if broken:data[at+1]=0x90
     u.mem_write(0x80000,bytes(data))
     u.reg_write(X.UC_X86_REG_CS,0x8000)
