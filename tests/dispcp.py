@@ -477,6 +477,10 @@ def raise_covered(m, mo, S, slot):
         raise RuntimeError("window slot %d is wholly covered, and this "
                            "driver has no os88ui to reach its dock tile" % slot)
     u.raise_window(slot)
+    # ...and the Dock that raise opened goes away again before the caller
+    # looks: CGA's slides off on its own clock over the bottom of whatever
+    # the row is about to capture (paintmove's repaint, heapscrl's bar)
+    u.dock_hide()
 
 
 def unzoom(m, mo, S, slot, card=None, span=None):

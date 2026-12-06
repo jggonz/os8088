@@ -474,9 +474,11 @@ def main():
         # ON AN UNCOVERED PIXEL OF ITS TITLE: the second heapfrag opens over
         # the left of Paint's title bar on a 640x480 screen, and a click at
         # (x+60, y+9) raised heapfrag and captured it over the canvas
-        pt = uncovered(m, S, pt_win, prefer_title=True) or (pt_win.x + 60,
-                                                             pt_win.y + 9)
-        mo.click(*pt)
+        pt = uncovered(m, S, pt_win, prefer_title=True)
+        if pt is None:              # SPEC.md 11.95: buried under a window
+            dispcp.raise_covered(m, mo, S, pt_win.i)    # CGA opened zoomed
+        else:
+            mo.click(*pt)
         os88marty.settle(m)
         park(mo, m)
         shot1 = glass(m)

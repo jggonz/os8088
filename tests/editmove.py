@@ -694,6 +694,11 @@ def main():
         pt = uncovered(m, S, win, prefer_title=True)
         if pt is not None:
             mo.click(*pt)
+        else:
+            # wholly buried (SPEC.md 11.95: a CGA window opened zoomed over
+            # it): the dock tile, or the capture is of whatever is on top.
+            # os88ui's raise is free when it is already in front
+            dispcp.raise_covered(m, mo, S, win.i)
         os88marty.settle(m)
         park(mo, m)
         shot1 = m.vram("cga")

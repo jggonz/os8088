@@ -613,6 +613,18 @@ class UI:
             self._wait(lambda: self._byte("dock_up"), "the bottom Dock to open",
                        limit)
 
+    def dock_hide(self, limit=T_RAISE):
+        """The other half of dock_reveal: take the pointer off an AUTO-HIDDEN
+        bottom Dock that is up and wait until it has gone again. A capture
+        that follows a raise through a tile otherwise has the Dock across the
+        bottom of the screen - or half of it, sliding away on its own clock.
+        No hidden Dock, or one already down: returns at once."""
+        if (geom.ARM == "big" and self._byte("dock_side") == 0
+                and self._word("dock_thk") == 1 and self._byte("dock_up")):
+            self.mo.to(self._word("vid_pw") // 2, self._word("vid_ph") // 2)
+            self._wait(lambda: not self._byte("dock_up"),
+                       "the auto-hidden Dock to close", limit)
+
     def _title_of(self, slot):
         for o in self.windows():
             if o.i == slot:
