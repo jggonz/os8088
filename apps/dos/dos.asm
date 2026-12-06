@@ -3975,6 +3975,12 @@ dos_int21:
     mov bp, [cs:dos_gbp]
 
     sti                             ; DOS runs its calls with interrupts on
+    cld                             ; ...and FORWARDS, whatever the caller's
+                                    ; DF (SPEC.md 96.7.2.3): Lotus 1-2-3 calls
+                                    ; with it SET, and every string op below
+                                    ; then ran backwards. The `iret` returns
+                                    ; the pushed image, so the program's own
+                                    ; DF comes back untouched
     push bp
 %ifdef DOS_PMGATE
     push word [dos_gds]             ; (DS is ours already)

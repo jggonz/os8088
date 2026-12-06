@@ -9123,6 +9123,17 @@ SOAK = [
         "with the handler taken out every line reads BX=5A5A BAD.",
         needs=("marty",), serial=True,
         wants=("build/dospsp360.img",)),
+    Row("dosdf", "soak", py("tests/dosdf.py"), 10.0,
+        "INT 21h RUNS FORWARDS WHATEVER THE CALLER'S DF (SPEC.md 96.7.2.3). "
+        "Lotus 1-2-3 Release 2's loader calls AH=4Eh on `123.cnf` with DF "
+        "SET; the gate never cleared it, so the name parser's lodsb/stosb "
+        "ran backwards and the find answered 18 for a file on the disk. "
+        "tests/dostrap/dfflag.asm finds and opens ITSELF by a lower-case "
+        "name with DF set, and checks DF is still set on return. IBM DOS "
+        "3.30 prints three OK lines; with the gate's cld taken out FF and OP "
+        "read BAD.",
+        needs=("marty",), serial=True,
+        wants=("build/dosdf360.img",)),
     Row("dosfcbio", "soak", py("tests/dosfcbio.py"), 10.0,
         "WORDPERFECT 4.1's DOS CALLS (SPEC.md 96.56). It left with exit code "
         "0 and nothing printed: AH=33h fell to the invalid-function arm, "

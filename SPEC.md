@@ -190231,6 +190231,26 @@ kernel's canary is live throughout, precisely because it fires on the ticks
 where `SS` is `LOW_SEG`, which is now every tick of an `INT 21h` instead of
 only the ones inside a door.
 
+##### 96.7.2.3 The gate clears the DIRECTION flag, because the caller's is not ours
+
+`INT 21h` runs its handlers with **DF = 0**: one `cld` after the gate's
+`sti`. The program's own DF comes back unchanged on return, because the
+epilogue returns the FLAGS image the `int` pushed and not the live flags.
+Every string instruction in this DOS (the name parser's `lodsb`/`stosb`,
+the DTA copy's `rep movsb`, the handle table's `rep stosb`) assumes DF = 0,
+and a real DOS clears it at its own entry for the same reason.
+
+Lotus 1-2-3 Release 2 found it. Its loader calls `AH=4Eh` on `123.cnf` with
+DF set. `dos_fh_core` then copied the name BACKWARDS, so `lodsb` walked from
+the `1` back into the bytes before it and `stosb` wrote downward from the
+start of `dos_fname`. What was left read `1MMXXXX0`: one character over the
+`EMMXXXX0` of 1-2-3's EMS probe two calls earlier. The find answered 18, IBM
+DOS 3.30 found the file at the same call site, and 1-2-3 ran without its
+configuration file, on defaults. The calls before it were byte-identical on
+both DOSes (docs/DOS-DEBUGGING.md's diff), and a probe making the same calls
+with DF clear could not reproduce it. Stepping the parser showed SI and DI
+both falling.
+
 #### 96.7.3 The dispatch is a TABLE, and every branch out of it is short
 
 `dos_int21` found its handler with forty-eight `cmp ah, n` / `je` pairs, and
