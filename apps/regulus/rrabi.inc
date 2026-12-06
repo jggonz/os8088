@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 16          ; the spine refuses a module built with another
+RR_ABI          equ 17          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -59,7 +59,9 @@ RR_ABI          equ 16          ; the spine refuses a module built with another
                                 ; RRA_LARGE, the TEXT part in MODELS, the cache's
                                 ; row 1 40KB; 16: the DEBRIS FIELD drawn by the
                                 ; renderer - RRSF_FIELD, the RRSC_FIELD records
-                                ; after the marks (REGULUS-SPEC 12.10.7)
+                                ; after the marks (REGULUS-SPEC 12.10.7); 17:
+                                ; the field as WRECKAGE - its plates, embers
+                                ; and clustered table, RRSFD_HOT, a record 14
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -295,8 +297,12 @@ RRSFD_RY        equ 5               ;   db ...and down, rows (<= 127)
 RRSFD_SEED      equ 6               ;   dw its pieces' seed: the run, the mirror
 RRSFD_N         equ 8               ;   db its pieces, 0..RRSFD_MAXN
 RRSFD_TICK      equ 9               ;   db the tick, low byte: the shards' tumble
-RRSFD_INK       equ 10              ;   db x 2: its two inks (material * 8 + shade)
-RRSFD_SIZE      equ 12
+RRSFD_INK       equ 10              ;   db x 2: its two inks (material * 8 + shade):
+                                    ;   the dots and plates' bodies, the shards
+                                    ;   and plates' top rows
+RRSFD_HOT       equ 12              ;   db its EMBERS' ink, or RRSFD_COLD (RR_ABI
+RRSFD_COLD      equ 0FFh            ;   17); db 0 (even)
+RRSFD_SIZE      equ 14
 RRSFD_MAXN      equ 16
 RRSC_XEND       equ RRSC_FIELD + RRSC_MAXFIELD * RRSFD_SIZE
 %if RRSC_XEND > RR_SCENE_KB * 1024

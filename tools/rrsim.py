@@ -3614,10 +3614,15 @@ FD_SHARDS, FD_GLINTS = 3, 1     # (the stand-in's pieces: no longer published)
 FD_SHARD = [(3, 0), (3, 1), (2, 2), (1, 3), (0, 3), (-1, 3), (-2, 2), (-3, 1)]
 INK_SHARD = [0 * 8 + 4, 2 * 8 + 0]          # hull 4, steel 0, by piece & 1
 INK_GLINT = 2 * 8 + 7                       # steel 7
-FD_N = 10                       # a field's pieces (RRSC_FIELD, 12.10.7): FD_N0
+FD_N = 16                       # a field's points (RRSC_FIELD, 12.10.7): FD_N0
 FD_N0 = 3                       # + a quarter of its radius in pixels, at most FD_N
 FD_RMAX = 127                   # its radii saturate here (pixels)
-INK_FD = [2 * 8 + 0, 0 * 8 + 4]             # steel 0, hull 4 (cyan, white)
+FD_DRIFT = 2                    # its radius grows tage >> FD_DRIFT hu (the
+                                # pieces drift out, 63 hu by tage 255)
+INK_FD = [3 * 8 + 0, 0 * 8 + 4]             # red 0, hull 4: rust, a lit edge
+# the embers' ink by tage >> 5 (RR_ABI 17): yellow, orange, then red, then
+# none (RRSFD_COLD) from tage 192 - the field is born at EXPL_T (48)
+INK_FD_HOT = [4 * 8 + 2, 4 * 8 + 2, 4 * 8 + 2, 4 * 8 + 0, 3 * 8 + 3, 3 * 8 + 3, 0xFF, 0xFF]
 PD_Z = 200                      # hu: the player's own death bursts here
 
 
@@ -3695,20 +3700,22 @@ def fx_burst(c, a, seed, g, add, marks):
 def fd_field(st, th, c, g, fields):
     """A debris field after its explosion, at c (REGULUS-SPEC 12.10.7): ONE
     record for the renderer, drawn only when fx_scale(c) is not None and its
-    trange is under FD_DRAW - [cx, cy, rx, ry, tseed, n, tick & 255, INK_FD]:
-    its radii rx = min(FD_RMAX, ((trad << 4) kx) >> 6), ry likewise by ky (an
-    unsigned MUL, 32 bits, SHR 6), its pieces n = min(FD_N, FD_N0 + (rx >> 2)). R3D
+    trange is under FD_DRAW - [cx, cy, rx, ry, tseed, n, tick & 255, INK_FD,
+    hot]: its radius rad = (trad << 4) + (tage >> FD_DRIFT) (the pieces drift
+    out for the field's first seven seconds), rx = min(FD_RMAX, (rad kx) >>
+    6), ry likewise by ky (an unsigned MUL, 32 bits, SHR 6), its points n =
+    min(FD_N, FD_N0 + (rx >> 2)), its embers' ink INK_FD_HOT[tage >> 5]. R3D
     makes the pieces (rrrender.field_pieces); FRAME projects nothing more."""
     if th.trange >= FD_DRAW:
         return
     sc = fx_scale(c, g)
     if sc is None:
         return
-    rad = th.trad << 4
+    rad = (th.trad << 4) + (th.tage >> FD_DRIFT)
     rx = min(FD_RMAX, (rad * sc[2]) >> 6)
     ry = min(FD_RMAX, (rad * sc[3]) >> 6)
     fields.append([sc[0], sc[1], rx, ry, th.tseed, min(FD_N, FD_N0 + (rx >> 2)), st.tick & 255,
-                   INK_FD[0], INK_FD[1]])
+                   INK_FD[0], INK_FD[1], INK_FD_HOT[th.tage >> 5]])
 
 
 def frame_things(st, fs, fev, g, add, marks, fields=None):
@@ -3899,6 +3906,9 @@ def emit(outdir):
     L.append('FINK_SH1 equ %d' % INK_SHARD[1])
     L.append('FINK_FD0 equ %d' % INK_FD[0])
     L.append('FINK_FD1 equ %d' % INK_FD[1])
+    for i, v in enumerate(INK_FD_HOT):      # (equs: FLT makes its own table)
+        L.append('FINK_HOT%d equ %d' % (i, v))
+    L.append('FFD_DRIFT equ %d' % FD_DRIFT)
 
     def blob(label, spec, fill):
         rec = Rec(spec)

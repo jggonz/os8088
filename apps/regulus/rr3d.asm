@@ -3747,17 +3747,20 @@ R3_MKTAIL   equ 2                   ; rrrender MARK_TAIL
 ; =============================================================================
 ; THE DEBRIS FIELDS (REGULUS-SPEC 12.10.7; rrrender.field_pieces and
 ; draw_fields are the rule). The packet carries a field as ONE record - its
-; centre and radii in pixels, a seed, a count, the tick, two inks - and R3D
-; makes its pieces from r3_fpts, 32 fixed points of the unit disc: the seed
-; picks the run and its mirror, the radii two tables of 16 offsets (sums, no
-; MUL), so a piece is two XLATs, its row's offset, an XLAT for its pixels and
-; the byte. A piece is ONE BYTE of the dust's kind: a record after the
-; dust's (r3_dkc, at most R3_DKMAX between them), plotted here as it is made
-; (the planar card's by r3_dplotp0 after), so last frame's are erased by
-; r3_erase, listed by r3_dirty and kept by page by r3_hswap - the code that
-; always ran for the dust. Drawn last of the frame (after the marks and the
-; markers), so a ship or a planet never hides debris in front of it. Only a
-; packet with RRSF_FIELD reaches here (r3_xtra).
+; centre and radii in pixels, a seed, a count, the tick, two inks and the
+; embers' - and R3D makes its pieces from r3_fpts, 32 fixed points of a WRECK
+; (clustered, RR_ABI 17): the seed picks the run and its mirror, the radii two
+; tables of 16 offsets (sums, no MUL), so a point is two XLATs, its row's
+; offset, an XLAT for its pixels and the byte - a dot (two pixels, an ember's
+; in the hot ink), a shard (1-3 pixels, tumbling) or, out of the loop, a
+; PLATE: R3_FPLR rows of a tumbling shape, one byte a row. Each byte is ONE
+; RECORD of the dust's kind: after the dust's (r3_dkc, at most R3_DKMAX
+; between them), plotted here as it is made (the planar card's by
+; r3_dplotp0 after), so last frame's are erased by r3_erase, listed by
+; r3_dirty and kept by page by r3_hswap - the code that always ran for the
+; dust. Drawn last of the frame (after the marks and the markers), so a ship
+; or a planet never hides debris in front of it. Only a packet with
+; RRSF_FIELD reaches here (r3_xtra).
 ; =============================================================================
 r3_fddraw:
     push bp
@@ -3765,14 +3768,18 @@ r3_fddraw:
     mov [r3_fdone.w + 1], ax
     mov ax, [r3_h]
     mov [r3_fdone.h + 1], ax
+    mov [r3_fdone.ph + 2], al       ; (a plate's rows: the view is under 256)
     mov al, [r3_ndc]
     mov [r3_fdk0], al
-    mov ah, R3_DKSZ
-    mul ah
-    mov di, [r3_dkc]
-    lea bx, [di + R3_DKSZ * R3_DKMAX]
-    mov [r3_fdend], bx              ; (the records' end)
-    add di, ax                      ; DI -> the next byte record
+    xor ah, ah                      ; x R3_DKSZ (6): shifts, no MUL
+    shl ax, 1
+    mov di, ax
+    shl ax, 1
+    add di, ax
+    mov bx, [r3_dkc]
+    add di, bx                      ; DI -> the next byte record
+    add bx, R3_DKSZ * (R3_DKMAX - R3_FPLR)
+    mov [r3_fdone.rq + 2], bx       ; a point drawn only while R3_FPLR are left
 %if !R3_P16
     mov es, [r3_dseg]
 %endif
@@ -3795,11 +3802,13 @@ r3_fddraw:
     sub cl, [r3_fdk0]
     jz .x
     mov [r3_ndc], al
-    mov al, [r3_fdk0]
-    mov ah, R3_DKSZ
-    mul ah
-    add ax, [r3_dkc]
-    mov si, ax                      ; SI -> the first of them
+    mov al, [r3_fdk0]               ; SI -> the first of them (x 6, shifts)
+    xor ah, ah
+    shl ax, 1
+    mov si, ax
+    shl ax, 1
+    add si, ax
+    add si, [r3_dkc]
 %if R3_P16
     mov dx, GC_PORT
     call r3_dplotp0
@@ -3822,37 +3831,53 @@ r3_fddraw:
     ret
 
 ; r3_fdone - SI -> a field record, DI -> the next byte record: its pieces
-; (rrrender.field_pieces), from at most as many points as records are left.
+; (rrrender.field_pieces), a point drawn only while R3_FPLR records are left.
 ; -> DI past them. The field's constants are PATCHED into the loop (its
-; centre, the last point, the inks, the shards' masks, its mirror as the
-; signs' jumps; r3_fddraw the view): a piece reads no variable
+; centre, the last point, the inks, the shards' and plates' masks, its mirror
+; as the signs' jumps; r3_fddraw the view and the records' limit): a piece
+; reads no variable
 r3_fdone:
     mov ax, [si + RRSFD_CX]
     mov [.cx + 1], ax
     mov ax, [si + RRSFD_CY]
     mov [.cy + 1], ax
     mov bl, [si + RRSFD_TICK]       ; the shards' masks: TUMBLE by (tick >> 2)
-    shr bl, 1                       ; for a point whose (t + 1) & 2 is 0, by
+    shr bl, 1                       ; for a point whose phase is 0, by
     shr bl, 1                       ; (tick >> 2) + 2 for the others
+    mov dl, bl
     and bx, 3
     mov al, [r3_ftb + bx]
     mov [.sa + 1], al
     xor bl, 2
     mov al, [r3_ftb + bx]
     mov [.sb + 1], al
-    mov bl, [si + RRSFD_INK]
-    mov al, [r3_dsol + bx]
-    mov bl, [si + RRSFD_INK + 1]
+    shr dl, 1                       ; the plates' shapes likewise by (tick >> 3)
+    and dx, 3
+    mov bx, dx
+    shl bx, 1
+    mov ax, [r3_fpls + bx]
+    mov [.pa + 2], ax
+    xor bl, 4
+    mov ax, [r3_fpls + bx]
+    mov [.pb + 2], ax
+    mov bl, [si + RRSFD_INK]        ; THE INKS: ink0 the dots and the plates'
+    mov al, [r3_dsol + bx]          ; bodies, ink1 the shards and the plates'
+    mov [.c0 + 1], al               ; top rows, the hot ink the EMBERS (ink0's
+    mov [.p0 + 1], al               ; while RRSFD_COLD)
+    mov ah, al
+    mov bl, [si + RRSFD_HOT]
+    cmp bl, RRSFD_COLD
+    je .i
     mov ah, [r3_dsol + bx]
-    mov dx, [si + RRSFD_SEED]
-    test dh, 40h                    ; THE MIRROR (seed bits 15, 14, 8): the
-    jz .i                           ; inks swapped, and each sign's jump
-    xchg al, ah                     ; turned (JNS <-> JS)
 .i:
-    mov [.c0 + 1], al
-    mov [.c1 + 1], ah
-    mov al, 79h
-    test dh, 80h
+    mov [.ce + 1], ah
+    mov bl, [si + RRSFD_INK + 1]
+    mov al, [r3_dsol + bx]
+    mov [.c1 + 1], al
+    mov [.p1 + 1], al
+    mov dx, [si + RRSFD_SEED]
+    mov al, 79h                     ; THE MIRROR (seed bits 15, 8): each sign's
+    test dh, 80h                    ; jump turned (JNS <-> JS)
     jz .sx
     dec ax
 .sx:
@@ -3869,14 +3894,7 @@ r3_fdone:
     shl bx, 1
     add bx, r3_fpts
     push bx
-    mov ax, [r3_fdend]              ; the points: n, at most RRSFD_MAXN and
-    sub ax, di                      ; the records left
-    mov cl, R3_DKSZ
-    div cl
-    cmp al, [si + RRSFD_N]
-    jbe .n0
-    mov al, [si + RRSFD_N]
-.n0:
+    mov al, [si + RRSFD_N]          ; the points: n, at most RRSFD_MAXN
     cmp al, RRSFD_MAXN
     jbe .n1
     mov al, RRSFD_MAXN
@@ -3912,7 +3930,7 @@ r3_fdone:
 .k:
     pop si
     mov bx, r3_ftab                 ; BX = the tables, SI = the points, DI =
-    jmp short .e                    ; the records, CX = x, BP = the byte
+    jmp .e                          ; the records, CX = x, BP = the byte
 .p:
     lodsw                           ; AL = ex, AH = ey
     mov dx, ax
@@ -3940,6 +3958,10 @@ r3_fdone:
 .cy: add ax, strict word 0
 .h: cmp ax, strict word 0
     jae .e
+.rq: cmp di, strict word 0          ; (fewer than R3_FPLR records left: done)
+    ja .r
+    test dh, 20h                    ; a PLATE (ey's bit 5): out of the loop
+    jnz .pl
     mov dh, al                      ; DH = the row
     mov bp, ax
     shl bp, 1
@@ -3954,17 +3976,21 @@ r3_fdone:
     mov [di], bp
     mov al, cl                      ; the pixels: the mask table by x & pm
     and al, R3_PM
-    test dl, 40h                    ; (the point's flags: odd, its phase)
-    jz .d
-    test dl, 20h                    ; an odd point, a SHARD: TUMBLE pixels in
-    jnz .sb                         ; ink1, cut at its byte's end
+    test dl, 40h                    ; (the point's flags: a shard, its phase,
+    jz .d                           ; an ember)
+    test dl, 20h                    ; a SHARD: TUMBLE pixels in ink1, cut at
+    jnz .sb                         ; its byte's end
 .sa: add al, strict byte 0
     jmp short .c1
 .sb: add al, strict byte 0
 .c1: mov ah, strict byte 0
     jmp short .m
-.d: add al, R3_FTDOT                ; an even point, a DOT in ink0
+.d: add al, R3_FTDOT + 8            ; a DOT: two pixels in ink0 - an EMBER's
+    test dl, 10h                    ; (ex's bit 4) in the hot ink
+    jnz .ce
 .c0: mov ah, strict byte 0
+    jmp short .m
+.ce: mov ah, strict byte 0
 .m:
     xlat
     not al
@@ -3979,8 +4005,63 @@ r3_fdone:
 %endif
     add di, R3_DKSZ
 .e: cmp si, strict word 0           ; (the last point)
-    jb .p
+    jae .r
+    jmp .p
+.r:
     ret
+.pl:                                ; A PLATE: AL = its row, CX = x, DL = ex:
+    push si                         ; R3_FPLR rows of its shape's masks by x &
+    push bx                         ; pm (the plate placed in x's byte), the
+    mov dh, al                      ; top one in ink1, the rest in ink0; a
+    mov bl, cl                      ; row past the view's bottom ends it
+    and bx, R3_PM
+    test dl, 20h                    ; (its phase's shape)
+    jnz .pb
+.pa: add bx, strict word 0
+    jmp short .pc
+.pb: add bx, strict word 0
+.pc:
+    mov si, cx
+%rep R3_SH
+    shr si, 1
+%endrep                             ; SI = its byte in a row
+.p1: mov ah, strict byte 0
+    mov dl, R3_FPLR
+.pr:
+.ph: cmp dh, strict byte 0
+    jae .pd
+    mov cl, dh
+    xor ch, ch
+    mov bp, cx
+    shl bp, 1
+    mov bp, [ds:bp + r3_rowtab]
+    add bp, si                      ; BP = the byte's offset
+    mov [di], bp
+    mov cx, si
+    mov ch, dh
+    mov [di + 4], cx                ; the x byte, the row
+    mov al, [bx]                    ; the row's pixels
+    not al
+    mov [di + 2], ax                ; the bits kept, the colour
+%if !R3_P16
+    not al
+    mov cl, [es:bp]                 ; plotted
+    mov ch, ah
+    xor ch, cl
+    and ch, al
+    xor cl, ch
+    mov [es:bp], cl
+%endif
+    add di, R3_DKSZ
+    add bx, R3_PM + 1
+    inc dh
+.p0: mov ah, strict byte 0
+    dec dl
+    jnz .pr
+.pd:
+    pop bx
+    pop si
+    jmp .e
 
 r3_fkey:    dw 0                    ; the radii TX and TY were made for
 ; r3_ftab: TX, TY (r3_fdone's, a field's), then a run's bits in a card byte
@@ -4012,12 +4093,58 @@ r3_ftab:
 %endrep
 r3_ftb:     db R3_FTDOT + 16, R3_FTDOT + 8, R3_FTDOT, R3_FTDOT + 8  ; TUMBLE 3, 2, 1, 2
 ; rrrender FIELD_PTS (its selfcheck reads this): ex = kx | x's sign << 7 |
-; odd << 6 | phase << 5, ey = (16 + ky) | y's sign << 7
+; shard << 6 | phase << 5 | ember << 4, ey = (16 + ky) | y's sign << 7 |
+; plate << 5
 r3_fpts:
-    db 001h, 010h, 066h, 019h, 026h, 014h, 042h, 01Dh, 085h, 092h, 0E4h, 09Bh, 0A6h, 097h, 0C0h, 09Eh
-    db 001h, 094h, 06Ah, 095h, 025h, 096h, 04Dh, 091h, 083h, 015h, 0ECh, 013h, 0A8h, 016h, 0CFh, 090h
-    db 083h, 011h, 0EBh, 092h, 0A8h, 010h, 0CBh, 097h, 006h, 091h, 06Bh, 015h, 02Ah, 010h, 04Ah, 01Ah
-    db 001h, 014h, 0E4h, 01Bh, 020h, 019h, 0C9h, 01Bh, 081h, 097h, 066h, 09Bh, 021h, 09Ah, 04Bh, 099h
+    db 004h, 031h, 0C0h, 090h, 0B2h, 012h, 062h, 010h, 081h, 094h, 080h, 030h, 022h, 010h, 0E1h, 09Eh
+    db 083h, 011h, 011h, 010h, 0A0h, 0B0h, 0E1h, 011h, 006h, 013h, 040h, 094h, 0A0h, 010h, 061h, 010h
+    db 000h, 0B4h, 0C1h, 010h, 032h, 013h, 063h, 096h, 086h, 090h, 003h, 033h, 020h, 091h, 0EDh, 091h
+    db 001h, 013h, 012h, 093h, 0A4h, 0B0h, 063h, 016h, 002h, 091h, 0C7h, 092h, 020h, 013h, 061h, 091h
+
+; THE PLATES (rrrender field_plate_masks, its selfcheck reads these): four
+; shapes of R3_FPLR rows, a row the card byte's mask by x & pm; r3_fpls the
+; four shapes' first masks
+%if R3_FMT == RRF_1BPP
+R3_FPLR     equ 4
+%else
+R3_FPLR     equ 3
+%endif
+r3_fpls:
+%assign R3FP_K 0
+%rep 4
+    dw r3_fplm + R3FP_K * R3_FPLR * (R3_PM + 1)
+ %assign R3FP_K R3FP_K + 1
+%endrep
+%if R3_FMT == RRF_2BPP
+r3_fplm:
+; field_plate_masks 2bpp
+    db 0FFh, 0FFh, 0FFh, 0FFh, 0FFh, 0FFh, 0FFh, 0FFh, 03Ch, 00Fh, 00Fh, 00Fh, 0FCh, 03Fh, 03Fh, 03Fh
+    db 0FFh, 0FFh, 0FFh, 0FFh, 03Ch, 00Fh, 00Fh, 00Fh, 03Ch, 00Fh, 00Fh, 00Fh, 0FFh, 0FFh, 0FFh, 0FFh
+    db 0FCh, 03Fh, 03Fh, 03Fh, 0F0h, 03Ch, 00Fh, 00Fh, 0FFh, 0FFh, 0FFh, 0FFh, 00Fh, 00Fh, 00Fh, 00Fh
+
+%elif R3_FMT == RRF_1BPP
+r3_fplm:
+; field_plate_masks 1bpp
+    db 0FCh, 07Eh, 03Fh, 03Fh, 03Fh, 03Fh, 03Fh, 03Fh, 0FCh, 07Eh, 03Fh, 03Fh, 03Fh, 03Fh, 03Fh, 03Fh
+    db 078h, 03Ch, 01Eh, 00Fh, 00Fh, 00Fh, 00Fh, 00Fh, 030h, 018h, 00Ch, 006h, 003h, 003h, 003h, 003h
+    db 0F0h, 078h, 03Ch, 01Eh, 00Fh, 00Fh, 00Fh, 00Fh, 0FCh, 07Eh, 03Fh, 03Fh, 03Fh, 03Fh, 03Fh, 03Fh
+    db 07Ch, 03Eh, 01Fh, 01Fh, 01Fh, 01Fh, 01Fh, 01Fh, 018h, 00Ch, 006h, 003h, 003h, 003h, 003h, 003h
+    db 030h, 018h, 00Ch, 006h, 003h, 003h, 003h, 003h, 078h, 03Ch, 01Eh, 00Fh, 00Fh, 00Fh, 00Fh, 00Fh
+    db 0FCh, 07Eh, 03Fh, 03Fh, 03Fh, 03Fh, 03Fh, 03Fh, 0F0h, 078h, 03Ch, 01Eh, 00Fh, 00Fh, 00Fh, 00Fh
+    db 0E0h, 070h, 038h, 01Ch, 00Eh, 007h, 007h, 007h, 0F8h, 07Ch, 03Eh, 01Fh, 01Fh, 01Fh, 01Fh, 01Fh
+    db 03Ch, 01Eh, 00Fh, 00Fh, 00Fh, 00Fh, 00Fh, 00Fh, 01Ch, 00Eh, 007h, 007h, 007h, 007h, 007h, 007h
+
+%else
+r3_fplm:
+; field_plate_masks planar16
+    db 0F0h, 078h, 03Ch, 01Eh, 00Fh, 00Fh, 00Fh, 00Fh, 0F0h, 078h, 03Ch, 01Eh, 00Fh, 00Fh, 00Fh, 00Fh
+    db 060h, 030h, 018h, 00Ch, 006h, 003h, 003h, 003h, 0E0h, 070h, 038h, 01Ch, 00Eh, 007h, 007h, 007h
+    db 0F0h, 078h, 03Ch, 01Eh, 00Fh, 00Fh, 00Fh, 00Fh, 060h, 030h, 018h, 00Ch, 006h, 003h, 003h, 003h
+    db 060h, 030h, 018h, 00Ch, 006h, 003h, 003h, 003h, 0F0h, 078h, 03Ch, 01Eh, 00Fh, 00Fh, 00Fh, 00Fh
+    db 0E0h, 070h, 038h, 01Ch, 00Eh, 007h, 007h, 007h, 0C0h, 060h, 030h, 018h, 00Ch, 006h, 003h, 003h
+    db 0F0h, 078h, 03Ch, 01Eh, 00Fh, 00Fh, 00Fh, 00Fh, 030h, 018h, 00Ch, 006h, 003h, 003h, 003h, 003h
+
+%endif
 
 ; the shapes (rrrender MARK_SHAPES): db spans, db the x extent (from, to),
 ; db the y extent (from, to: exclusive ends), then (dy, dx0, dx1) a span
@@ -5760,8 +5887,7 @@ R3VAR r3_dkA, R3_DKSZ * R3_DKMAX  ; the dust drawn (r3_dstep's records, then
 R3VAR r3_dkB, R3_DKSZ * R3_DKMAX  ; the fields' pieces), this frame's and last
 R3VAR r3_nfd, 1                     ; THE DEBRIS FIELDS (r3_xtra): their count,
 R3VAR r3_fd, RRSC_MAXFIELD * RRSFD_SIZE ; their records,
-R3VAR r3_fdk0, 1                    ; r3_fddraw: its first byte record,
-R3VAR r3_fdend, 2                   ; ...the records' end
+R3VAR r3_fdk0, 1                    ; r3_fddraw: its first byte record
 R3VAR r3_dkc, 2
 R3_SKSL     equ (R3_NSTRK + 7) / 8  ; the streaks' line slots (a piece each)
 R3_MKSL     equ (RRSNX_MAXMARK * 5 + 7) / 8 ; ...the markers' (five at most each)

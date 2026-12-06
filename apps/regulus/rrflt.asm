@@ -5159,10 +5159,25 @@ fl_fdfield:
     mov [es:bx + RRSFD_CX], ax
     mov ax, [SC_fcy]
     mov [es:bx + RRSFD_CY], ax
-    mov al, [si + FST_trad]         ; rad = trad << 4
+    mov al, [si + FST_tage]         ; the embers' ink: INK_FD_HOT[tage >> 5]
+    mov dl, al                      ; (RR_ABI 17)
+    mov cl, 5
+    shr al, cl
+    push bx
+    mov bx, fl_fdhot
+    xlat
+    pop bx
     xor ah, ah
+    mov [es:bx + RRSFD_HOT], ax     ; (and the pad byte)
+    mov al, [si + FST_trad]         ; rad = (trad << 4) + (tage >> FD_DRIFT):
+    xor ah, ah                      ; the pieces drift out
     mov cl, 4
     shl ax, cl
+    xor dh, dh
+%rep FFD_DRIFT
+    shr dl, 1
+%endrep
+    add ax, dx
     mov [SC_fa], ax
     mul word [SC_fkx]               ; rx = min(FD_RMAX, (rad kx) >> 6)
     call .sat
@@ -5197,6 +5212,7 @@ fl_fdfield:
 .s1:
     mov al, FFD_RMAX
     ret
+fl_fdhot:   db FINK_HOT0, FINK_HOT1, FINK_HOT2, FINK_HOT3, FINK_HOT4, FINK_HOT5, FINK_HOT6, FINK_HOT7
 
 ; --- the data --------------------------------------------------------------
 ; --- bss ---------------------------------------------------------------------
