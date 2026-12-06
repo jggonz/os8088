@@ -23777,9 +23777,15 @@ $(RRGEN)/rrtexteq.inc: $(RRGEN)/rrtext.inc
 # panel's two forms, the hails, the map and the dock screen - sharing NAV's
 # equates, tables and arithmetic as SOURCE (rrnavq.inc, rrnav.inc, rrnavm.inc)
 $(BUILD)/rrscr.bin: $(RRGEN)/rrnav.inc $(RRGEN)/rrsimeq.inc $(RRGEN)/rrtext.inc apps/regulus/rrnavq.inc apps/regulus/rrnavm.inc apps/regulus/rrnavp.inc apps/regulus/rrnavp2.inc apps/regulus/rrnavp3.inc
+# ITS PARTS ARE LZ4, its 8KB image LZB (REGULUS-SPEC 7, 2026-12-06): the
+# first door unpacks some 90KB of modules, art and text, and LZB's bit
+# decoder cost 2.25 s of it on the 5150's CGA (10.85 -> 8.60 s) and 2.6 s on
+# its Hercules (12.27 -> 9.68) for 15.7KB more on a disk with 228KB free.
+# A COMPRESS=lzb kernel reads no LZ4: there the parts stay LZB.
+RRPARTZ := $(if $(filter lzb,$(COMPRESS)),lzb,lz4)
 $(BUILD)/regulus.o88: $(BUILD)/regulus.bin $(RRMODBINS) $(RRART) $(RRTEXT) tools/rrbudget.py tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP)
 	python3 tools/rrbudget.py --spine $(BUILD)/regulus.bin --art $(RRART) $(RRMODBINS)
-	$(OS88PKGB) $< -o $@ $(addprefix --part ,$(RRMODBINS) $(RRART) $(RRTEXT)) --part-compress $(PKGZBFMT)
+	$(OS88PKGB) $< -o $@ $(addprefix --part ,$(RRMODBINS) $(RRART) $(RRTEXT)) --part-compress $(RRPARTZ)
 regulusdisk: $(BUILD)/regulus.img $(BUILD)/regulus720.img $(BUILD)/regulus120.img $(BUILD)/regulus360.img
 $(BUILD)/regulus.img: $(BUILD)/regulus.o88 tools/os88disk.py
 	python3 tools/os88disk.py --size 1440 $(APPDATAFOLDER) -o $@ $<

@@ -1363,6 +1363,33 @@ The first door was 5.6 to 5.9 s when the cache was introduced: the modules
 have grown by a third since.) A return door for the real NAV reads about
 14 sectors more than the stub's.
 
+**Re-measured after the screens' split (`RR_ABI` 17-18, 2026-12-06)**, the
+same harness (the first door is Enter at the window to the title's first
+frame; a later door out and in again; a return door NAV evicted and
+`SYSTEM` asked for), MartyPC's guest seconds and its FDC's counts:
+
+| | CGA, parts LZB | CGA, parts LZ4 | Hercules, parts LZB | Hercules, parts LZ4 |
+|---|---|---|---|---|
+| the first door | 10.85 s: 15 reads, 144 sectors, 2.48 s of seek and transfer | **8.60 s**: 14 reads, 151 sectors, 2.51 s | 12.27 s: 17 reads, 152 sectors, 2.80 s | **9.68 s**: 14 reads, 152 sectors, 2.80 s |
+| a later door | 1.33 s, none | 1.35 s, none | 1.85 s, none | 2.00 s, none |
+| a return door | 2.47 s, 1 read, 16 sectors | 2.05 s | 3.10 s, 1 read, 9 sectors | 2.83 s |
+
+**Where the first door's seconds go** (CGA, LZ4): 2.5 s are the disk (14
+`int 13h` calls, 151 sectors: the parts this machine's door loads, the
+art and the text, and the FAT reads that find them); about 1.35 s is what every door costs (the mode set,
+the modules' INITs, the cockpit's first pass - the later door's figure);
+the remaining ~4.7 s is unpacking some 90KB and copying it into the slots
+and the cache. **LZB's bit decoder was 2.25 s of that on CGA and 2.6 s on
+Hercules**, so the parts are LZ4 now (the image, 8KB, stays LZB): the
+package grows 15.7KB, on disks with 228KB free. That brings CGA's first
+door under 9 s and not Hercules's (9.68 s: its R3DH and VIDH are the
+largest builds, and its first pass draws more). Not done - ESTIMATES, not
+measured: a module the first frame does not need (SCR, DBG) read on demand
+rather than at the first door, its unpacking and its reads moved to a
+return door at the first M or F10; the art read lazily (the portraits'
+part, when a COMM first shows); the parts read in file order in one pass
+(a revolution saved a part, ~0.2 s).
+
 **Under pressure** (a test build, never shipped: rows of 36 + 25KB and the
 NAV stub padded to 8.7KB, so NAV and DBG cannot both be held; CGA): the
 gate printed the forecast; the first door read six parts and NOT NAV, into
