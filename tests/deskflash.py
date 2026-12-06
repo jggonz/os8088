@@ -182,6 +182,8 @@ def run(machine):
         post_cell(m, cell)
 
         w = ui.open_drive("A")
+        if w.x == 0 and w.w >= vw:      # SPEC.md 11.95: CGA opens it zoomed
+            w = ui.unzoom(w)
         w = ui.move_window(w, 16, vh // 3)
         ui.mo.to(4, vh - 20)
         ui.still()

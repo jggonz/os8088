@@ -567,7 +567,18 @@ def leg2(work, fails):
         wf = ui.path("B:/FOLD")                 # window 1, standing in FOLD
         if ui.fs_of(wf)[1] != fold0:
             fails.append("window 1 is not standing in FOLD")
+        # WINDOW 2 MUST BE A SECOND WINDOW. On CGA SPEC.md 11.95 opens window
+        # 1 zoomed over B:'s zone, and open_drive then takes the one window
+        # it can reach - window 1 itself - back up to the root: one window,
+        # standing at the root, and "window 1's FS_CWD names 0" at the end.
+        # Restored, the zone is on the glass and the double-click opens a
+        # new window, as it does on every other adapter.
+        if wf.x == 0 and wf.w >= ui._word("vid_w"):
+            wf = ui.unzoom(wf)
         wr = ui.open_drive("B")                 # window 2, at the root:
+        if wr.i == wf.i:
+            fails.append("open_drive reused window 1 instead of opening a "
+                         "second window at the root")
         tm = ui.open("TASKMGR.O88", win=wr)     # another program open, and
         ui.raise_window(wr)                     # System Check from the same
         sc = ui.open("SYSCHECK.O88", win=wr)    # window (a program can cover

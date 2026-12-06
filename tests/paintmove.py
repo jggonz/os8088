@@ -395,10 +395,10 @@ def main():
         # a hole. So find a pixel of heapfrag that nothing covers, raise it
         # with that, and only then aim at the box.
         pt = uncovered(m, S, hf_win, prefer_title=True)
-        if pt is None:
-            print("FAIL: heapfrag is wholly covered; cannot raise it")
-            return 1
-        mo.click(*pt)
+        if pt is None:                # SPEC.md 11.95: Paint opened zoomed
+            dispcp.raise_covered(m, mo, S, hf_win.i)    # on CGA, over it all
+        else:
+            mo.click(*pt)
         os88marty.settle(m)
         mo.click(hf_win.x + 8, hf_win.y + 9)          # now its close box
         os88marty.settle(m)
