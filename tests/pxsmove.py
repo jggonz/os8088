@@ -164,6 +164,14 @@ def main():
                         key=lambda o: o.title.startswith("Filler")):
             if o.visible and o.x == 0 and o.w >= vw:
                 ui.unzoom(o)
+        # ...and FILLER IN FRONT, proven rather than assumed from the order: a
+        # restore raises the window it restores, so a FILLER that opened
+        # unzoomed was left BEHIND the restored Disk window, and every KeyA
+        # below went to the Disk window - eight rounds of "the filler's asks
+        # did not happen" and the row's timeout
+        fl = [o for o in ui.windows() if o.title.startswith("Filler")]
+        if fl:
+            ui.raise_window(fl[0])
         try:
             os88marty.until(m, lambda _: (filler(m, S) or (0,))[0],
                             "the filler's fill", poll=0.3, guest=180.0)
