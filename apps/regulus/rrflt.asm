@@ -5165,7 +5165,7 @@ fl_fdfield:
     shr al, cl
     push bx
     mov bx, fl_fdhot
-    xlat
+    cs xlatb                        ; (the table is the module's: DS is STATE)
     pop bx
     xor ah, ah
     mov [es:bx + RRSFD_HOT], ax     ; (and the pad byte)
