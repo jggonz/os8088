@@ -495,7 +495,7 @@ def unzoom(m, mo, S, slot, card=None, span=None):
     if u is None:
         return
     w = [o for o in u.windows() if o.i == slot][0]
-    if w.x == 0 and w.w >= (span or os88geom.word(m, "vid_w", S)):
+    if (w.x == 0 and w.w >= span) if span else u.spans(w):
         u.unzoom(w)
 
 

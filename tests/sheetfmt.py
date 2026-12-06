@@ -697,6 +697,24 @@ SAVE_BUTTON = mega_y(SAVE_BUTTON, CHOOSER_DY)
 APPS_FOLDER = mega_y(APPS_FOLDER, DISK_DY)
 
 
+def save_button(m):
+    """The open chooser's Save/Open button, read off the LIVE window
+    (os88ui.chooser_button_xy, which also waits for the chooser to be up).
+
+    SAVE_BUTTON is that point on one machine's window - 'Save As' at
+    (119,20,322,155) - and SPEC.md 11.95 opens the chooser ZOOMED on CGA,
+    (0,20,640,178), where (403,48) is the Refresh button's neighbourhood and
+    no Save: every sheet row that saved went on to wait for a file that was
+    never written, then drove the next menu into a chooser still up. A handle
+    os88ui cannot drive (kern_mega's Bochs) keeps the pinned point."""
+    try:
+        import os88ui
+        ui = os88ui.UI(m, verbose=False)
+        return ui.chooser_button_xy(ui.CH_OPEN)
+    except Exception:
+        return SAVE_BUTTON
+
+
 def display_toggle(m, mo, box, title=OPTIONS_MENU, row=0):
     """Options > Display..., flip ONE box, OK. `title` is the Options menu's
     title on this machine and `row` Display's row in it (SH_OI_DISPLAY).
@@ -756,7 +774,7 @@ def main():
             M.settle(m)
             mo.click(*fdlg_okxy(m))
             M.settle(m, limit=120)
-            mo.click(*SAVE_BUTTON)
+            mo.click(*save_button(m))
             M.settle(m, limit=180)
 
         # --- THE WORKBOOK ARM, last so it disturbs nothing above ----------
@@ -780,7 +798,7 @@ def main():
         M.settle(m)
         mo.click(*fdlg_okxy(m))
         M.settle(m, limit=120)
-        mo.click(*SAVE_BUTTON)
+        mo.click(*save_button(m))
         M.settle(m, limit=240)
 
         vol = os88flush.Flush(marty=m).volume(1)

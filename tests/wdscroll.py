@@ -445,7 +445,10 @@ with M.launch("build/os8088-360.img", apps=DISK, machine=a.machine,
     winbox = (rw("wd_cl"), rw("wd_ct"),
               rw("wd_cl") + rw("wd_cw") - 1, rw("wd_ct") + rw("wd_ch") - 1)
 
-    def thumb_drag(steps=6, counted=False):
+    # TWELVE pixels: the leg needs the view past a page (topG >= vrows), and
+    # on CGA's restored Word (SPEC.md 11.95) the track is 41px for 38 rows,
+    # so six pixels was five and a half rows against a page of nine
+    def thumb_drag(steps=12, counted=False):
         mo.to(sbx, ty + 12); M.pace(m, 0.4)
         mo._edge(True); M.pace(m, 0.8)
         for k in range(1, steps + 1):
@@ -460,8 +463,15 @@ with M.launch("build/os8088-360.img", apps=DISK, machine=a.machine,
             quiet()
 
     up_to(0)
-    nchrome = M.bp_count(m, P("wd_chrome"), lambda: thumb_drag(counted=True),
-                         quiet=4.0, first=25.0, limit=240.0)
+    # bp_trace, not bp_count: bp_count runs the gesture on a side thread
+    # while its own loop stops and resumes the guest, and `pace` ENDS when
+    # the guest stops, so the drag's steps went in faster than Word read them
+    # and one arm landed at top 1 while the other reached 6. Under the trace's
+    # pump a stop is resumed and the pause keeps counting
+    with M.bp_trace(m, P("wd_chrome")) as tr:
+        thumb_drag(counted=True)
+        M.pace(m, 2.0)
+    nchrome = tr.n
     topG = rw("wd_top")
     check("G: the drag scrolled past a page (the case is arranged)",
           topG >= vrows, "top=%d, vrows=%d - the blit would not refuse" % (topG, vrows))

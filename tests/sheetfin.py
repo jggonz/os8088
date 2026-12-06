@@ -267,7 +267,7 @@ def main():
         mo.click(*SF.fdlg_okxy(m))
         M.settle(m, limit=120)
         shot(m, "2-savedialog")
-        mo.click(*SF.SAVE_BUTTON)
+        mo.click(*SF.save_button(m))
         M.settle(m, limit=180)
         shot(m, "3-saved")
 

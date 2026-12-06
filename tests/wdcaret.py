@@ -219,7 +219,13 @@ with M.launch("build/os8088-360.img", apps=DISK, machine=a.machine) as m:
 
     sbx = sbr - 7
     ydn = (ty+sbb)//2 + (sbb-ty)//4
-    yup = ty + (sbb-ty)//4
+    # the FIRST track pixel (SPEC.md 13.10.6: the track is ty+11..sbb-11),
+    # above the thumb whenever the view is off the top. A quarter of the
+    # bar down was above it on the window these legs were arranged in;
+    # CGA's restored Word (SPEC.md 11.95) has a 41px track and a page
+    # down puts the 9px thumb right across that point, so every page-up
+    # pressed the thumb and the view never came back
+    yup = ty + 11
 
     def click_row(r, col=20):
         m.run(); mo.to(tx + col*8, ty + r*8 + 3); done()

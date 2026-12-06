@@ -285,7 +285,7 @@ def main():
             M.settle(m)
             mo.click(*SF.fdlg_okxy(m))
             M.settle(m, limit=120)
-            mo.click(*SF.SAVE_BUTTON)
+            mo.click(*SF.save_button(m))
             # the file is the event - and when SHEET overwrites one that was
             # already there, the event is its CONTENTS changing
             for _ in range(60):

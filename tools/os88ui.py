@@ -279,6 +279,30 @@ class UI:
     def _word(self, name):
         return _u16(self.m.read(self._S(name), 2))
 
+    def spans(self, w):
+        """Is `w` as wide as the display it sits on - SPEC.md 11.95's zoomed
+        (STANDARD) state, and 11.95.2/.3's borderless one?
+
+        Against THAT DISPLAY's width, not [vid_w]: on an extended desktop
+        [vid_w] is the whole virtual width (SPEC.md 39.16), so a window
+        filling the primary never reached it and dockmark's zoomed Disk window
+        was read as an ordinary one sitting over drive B:'s zone. Each
+        display's origin and extent come from its own vid_ctx record."""
+        try:
+            n = self._byte("vid_ndisp") if self._has("vid_ndisp") else 1
+        except Exception:
+            n = 1
+        if n <= 1:
+            return w.x == 0 and w.w >= self._word("vid_w")
+        base = self._S("vid_ctx")
+        for k in range(n):
+            rec = base + k * geom.VID_CTX_SZ
+            vx = _u16(self.m.read(rec + geom.VID_CTX_VX, 2))
+            cw = _u16(self.m.read(rec + geom.VID_CTX_CW, 2))
+            if w.x == vx and w.w >= cw:
+                return True
+        return False
+
     def _byte(self, name):
         return self.m.read(self._S(name), 1)[0]
 
@@ -744,7 +768,7 @@ class UI:
         # may not be the primary, and a caller that lands elsewhere should
         # read the record rather than trust this.
         try:
-            span = w.w >= geom.word(self.m, "vid_w")
+            span = self.spans(w)
         except Exception:
             span = False
         try:                        # ...and display 1's left edge snaps
@@ -1321,7 +1345,7 @@ class UI:
             # smaller rectangle - which is what the guide tells a CGA user to
             # do (tools/guide/disks/system-disk.md). Only then is it covered.
             for w in over:
-                if w.w >= geom.word(self.m, "vid_w", self.sym) and w.x == 0:
+                if self.spans(w):
                     self.unzoom(w, limit=limit)
             wins = self.windows()
             over = [w for w in wins if w.visible and w.covers(x, y)]
@@ -1832,7 +1856,7 @@ class UI:
         w = win if win is not None else self.chooser()
         # a chooser as wide as the screen - CGA opens it zoomed, SPEC.md
         # 11.95 - has neither side border (11.95.2/.3): content from W_X, W_W
-        span = w.x == 0 and w.w >= self._word("vid_w")
+        span = self.spans(w)
         cx = w.x if span else w.x + 1
         cy = w.y + w.title_h + 1
         rgt = cx + ((w.w if span else w.w - 2) - geom.FM_CHCOLW) - 1

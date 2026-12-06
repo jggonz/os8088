@@ -41,6 +41,7 @@ import os88geom as geom                                     # noqa: E402
 import os88marty                                            # noqa: E402
 import os88ui                                               # noqa: E402
 from npscroll import Note                                   # noqa: E402
+import os88readme                                           # noqa: E402
 
 IMG = os.path.join(ROOT, "build", "os8088-360.img")
 APPS = os.path.join(ROOT, "build", "apps360.img")
@@ -133,7 +134,9 @@ def main():
     a = ap.parse_args()
     say = (lambda s: None) if a.quiet else (lambda s: print("   ", s, flush=True))
     bad = []
-    with os88ui.boot(IMG, apps=APPS, machine=a.machine,
+    # leg N opens README.TXT off the SYSTEM disk, which the 360KB one stopped
+    # carrying (SPEC.md 136.10.3): a scratch copy with the shipped file added
+    with os88ui.boot(os88readme.with_readme(IMG, "wheel"), apps=APPS, machine=a.machine,
                      verbose=not a.quiet,
                      quick=True) as ui:
         ui.still(0)     # booted on STATE; the first paint done (SOAK-SPEED 4)

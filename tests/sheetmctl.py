@@ -307,7 +307,7 @@ def main():
         M.ui_done(m)                    # the save is aimed off the
         mo.click(*SF.fdlg_okxy(m))
         M.ui_done(m)                    # kernel's window record
-        mo.click(*SF.SAVE_BUTTON)
+        mo.click(*SF.save_button(m))
         for _ in range(90):
             v = os88flush.Flush(marty=m).volume(1)
             if NAME in v.names() and v.read(NAME) != before:

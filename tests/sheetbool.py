@@ -180,7 +180,7 @@ def main():
             M.settle(m)
             mo.click(*SF.fdlg_okxy(m))
             M.settle(m, limit=120)
-            mo.click(*SF.SAVE_BUTTON)
+            mo.click(*SF.save_button(m))
             for _ in range(60):
                 v = vol()
                 if out in v.names() and v.read(out) != before:

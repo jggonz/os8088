@@ -107,6 +107,8 @@ def main():
             sample("uncovered")
             px, py = rw("vp_px"), rw("vp_py")
             dk = ui.open_drive("A")
+            if ui.spans(dk):            # SPEC.md 11.95: CGA opens it zoomed,
+                dk = ui.unzoom(dk)      # and a band-wide window does not move across
             ui.move_window(dk, px + VL.WB * 4, py + VL.H // 3)
             ui.mo.to(8, 470)
             sample("under a Disk window")

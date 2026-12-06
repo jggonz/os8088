@@ -74,7 +74,7 @@ def main():
         # SPEC.md 11.95 opens Clear Skies ZOOMED to CGA's whole band; the
         # drags below then push its controls past the screen's bottom (the
         # drop-down's centre at y=201 of 200). Its own rectangle first.
-        if w.x == 0 and w.w >= ui._word("vid_w"):
+        if ui.spans(w):
             w = ui.unzoom(w)
         base = ui._S("wm_wins") + w.i * geom.WIN_SIZE
         seg = struct.unpack("<H", bytes(m.read(base + geom.W_SEG, 2)))[0]
@@ -103,6 +103,12 @@ def main():
 
         for leg, (dx, dy) in (("one", (-48, 32)), ("two", (40, -16))):
             x0, y0 = w.x, w.y
+            # every control must stay ON the glass to be pressed: CGA's
+            # restored Skies (SPEC.md 11.95) is tall enough that 32 more
+            # pixels put Fly's centre at y=201 of 200. Shorten a downward
+            # drag to what keeps the lowest control's bottom on screen
+            low = max(w.y + r[4] for r in rel.values())
+            dy = min(dy, ui._word("vid_h") - 2 - low)
             w = ui._refresh(ui.drag_window(w, dx, dy))
             if (w.x, w.y) == (x0, y0):
                 fail("leg %s: the drag did not move the window" % leg)
