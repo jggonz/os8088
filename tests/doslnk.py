@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A SHORTCUT, written and read back (SPEC.md 96.21).
+r"""A SHORTCUT, written and read back (SPEC.md 96.21).
 
 A program, its arguments and its environment are a thing worth keeping, and
 `.LNK` is written in Microsoft's own Shell Link layout rather than an invented
