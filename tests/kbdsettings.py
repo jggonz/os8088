@@ -119,23 +119,23 @@ class KeyboardPage:
         self.ui.menu_pick("Apple", "Control Panel")
         cp = self.ui.wait_window("Control Panel")
         # THE RECORD IS NOT THE PAGE. wm_open publishes the window before
-        # the panel has loaded CTRL.DRV and painted its list, so a click
-        # aimed at a row can land while the UI task is still opening and be
-        # dropped - mega-kbdlayouttext-vga sat its whole 20 guest seconds
-        # waiting for a cp_sel that click never set. Wait for the kernel's
-        # own idle state, not a host delay.
+        # the panel has loaded CTRL.DRV and painted its list, and the list's
+        # geometry is read below: wait for the UI task to finish opening.
         self.ui._ui_done("the Control Panel to finish opening")
         cp = self.ui.wait_window("Control Panel")
         hide = self.byte("cp_hide")
         record = self.eq["CP_IKEY"]
         require(not (hide & (1 << record)), "Keyboard page is hidden")
         row = sum(not (hide & (1 << r)) for r in range(record))
-        # Content geometry comes from the build's own equates, anchored to
-        # the live window; this row is above the list's first scroll stop.
-        x = cp.x + 1 + self.eq["CP_IX"] + 20
-        y = cp.y + os88geom.TITLE_H + 1 + self.eq["CP_I0Y"]
-        y += row * self.eq["CP_IROWH"] + self.eq["CP_IROWH"] // 2
-        self.ui.mo.click(x, y, settle=0)
+        # THROUGH cpface.select, which SCROLLS the list to the row first.
+        # Keyboard is the last static row, and SPEC.md 136.8's Wallpaper
+        # record made it the tenth on a VGA desktop: below the eight rows a
+        # scrolling list shows, so a click at its computed row landed on the
+        # list's down arrow and cp_sel never changed (kbdlayouttext-vga and
+        # its kern_mega twin). Every step is confirmed off cp_sel/cp_ltop.
+        import cpface
+        cpface.select(self.m, self.ui.mo, self.ui.sym, cp.x + 1,
+                      cp.y + os88geom.TITLE_H, row, who="kbdsettings")
         self.ui._wait(lambda: self.byte("cp_sel") == record,
                       "the Keyboard page to be selected", os88ui.T_NAV)
         os88marty.ui_done(self.m, "the Keyboard page to finish drawing")
