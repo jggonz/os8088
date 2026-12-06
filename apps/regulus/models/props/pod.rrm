@@ -1,0 +1,66 @@
+# pod.rrm - the cargo pod: towable salvage (docs/plans/REGULUS-PROPS.md; REGULUS-SPEC 12.10.7).
+# prop: small - civil | cargo pod: a small box with a hazard band
+# Source axes: x = starboard, y = up, z = nose. Lattice -15..15, but SMALL on
+# it (12 long): drawn at a ship's scale a pod is a fifth of a ship's size.
+# Reads as a crate: a light box with a red band round its middle (the band
+# is a hull of its own, so it is a stripe on every side), dark end caps.
+model pod
+
+level near
+hull enda
+vm a1 3 3 -6
+vm a2 3 -3 -6
+vm a3 3 3 -2
+vm a4 3 -3 -2
+f dark a1.l a1.r a2.r a2.l
+f hull a1.r a1.l a3.l a3.r
+f hull a2.l a2.r a4.r a4.l
+fm steel a1.r a3.r a4.r a2.r
+
+hull band
+vm b1 3 3 2
+vm b2 3 -3 2
+use a3.r a3.l a4.r a4.l
+f red a3.r a3.l b1.l b1.r
+f red a4.l a4.r b2.r b2.l
+fm red a3.r b1.r b2.r a4.r
+
+hull endb
+vm c1 3 3 6
+vm c2 3 -3 6
+use b1.r b1.l b2.r b2.l
+f dark c1.r c1.l c2.l c2.r
+f hull b1.r b1.l c1.l c1.r
+f hull b2.l b2.r c2.r c2.l
+fm steel b1.r c1.r c2.r b2.r
+
+level mid
+hull enda
+vm a1 3 3 -6
+vm a2 3 -3 -6
+vm a3 3 3 0
+vm a4 3 -3 0
+f dark a1.l a1.r a2.r a2.l
+f hull a1.r a1.l a3.l a3.r
+f hull a2.l a2.r a4.r a4.l
+fm steel a1.r a3.r a4.r a2.r
+
+hull endb
+vm c1 3 3 6
+vm c2 3 -3 6
+use a3.r a3.l a4.r a4.l
+f dark c1.r c1.l c2.l c2.r
+f red a3.r a3.l c1.l c1.r
+f red a4.l a4.r c2.r c2.l
+fm red a3.r c1.r c2.r a4.r
+
+level far
+hull box
+vm p 3 3 6
+vm q 3 -3 6
+vm r 3 3 -6
+vm s 3 -3 -6
+auto hull
+paintm red p.r q.r r.r s.r
+paint dark p.r p.l q.r q.l
+paint dark r.r r.l s.r s.l

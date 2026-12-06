@@ -1,0 +1,67 @@
+# spindle.rrm - the port spindle: a civil station (docs/plans/REGULUS-PROPS.md).
+# prop: station STATION civil | port: a tall spindle with two docking arms raised like a trident
+# Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
+# Reads as a trident (a Psi): a long diamond-section spindle, pointed at both
+# ends, with two docking arms rising from its waist to glowing berths. Light
+# upper half, red lower half; the arms steel-blue with orange ends. The
+# first station is a straight tower with flat panels; this one is all points.
+model spindle
+
+level near
+hull core
+v top 0 13 0
+v bot 0 -14 0
+vm w 4 0 0
+v wf 0 0 4
+v wb 0 0 -4
+auto hull
+paintm red bot w.r wf
+paintm red bot w.r wb
+paint steel top w.r wb
+paint steel top w.l wf
+
+hull arm.r
+v ia.r 5 -1 2
+v ib.r 5 -1 -2
+v ic.r 5 2 0
+v oa.r 13 8 2
+v ob.r 13 8 -2
+v oc.r 13 11 0
+f steel ia.r ib.r ob.r oa.r
+f glass ia.r oa.r oc.r ic.r
+f steel ib.r ic.r oc.r ob.r
+f glow oa.r ob.r oc.r
+hullm arm.l
+
+level mid
+hull core
+v top 0 13 0
+v bot 0 -14 0
+vm w 4 0 0
+v wf 0 0 4
+v wb 0 0 -4
+auto hull
+paintm red bot w.r wf
+paintm red bot w.r wb
+paint steel top w.r wb
+paint steel top w.l wf
+
+hull arm.r
+v ia.r 5 -1 0
+v ib.r 5 2 0
+v oa.r 13 8 0
+v ob.r 13 11 0
+f glass ia.r oa.r ob.r ib.r
+f steel ia.r ib.r ob.r oa.r
+hullm arm.l
+
+level far
+hull core
+v top 0 13 0
+v bot 0 -14 0
+vm w 5 0 -2
+v wf 0 0 5
+auto hull
+paint red bot w.r wf
+paint red bot w.l wf
+paint steel bot w.r w.l

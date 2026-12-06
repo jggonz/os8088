@@ -1,0 +1,59 @@
+# lancer.rrm - the Lancer: a second fighter class (docs/plans/REGULUS-PROPS.md).
+# prop: ship - guard | fighter: a flat delta with two canted tail fins
+# Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
+# Reads as an arrowhead: a flat delta wing with a glass hump, two red fins
+# canted out at the wingtips. Head-on a wide U (the Dart is a bow-tie, the
+# Pincer a tent), from the side a low wedge under a fin, from above a
+# delta. Orange engine faces across the whole trailing edge.
+model lancer
+
+level near
+hull body
+v nose 0 0 15
+vm tip 11 0 -11
+v hump 0 3 -2
+v rt 0 2 -11
+v rb 0 -2 -11
+auto hull
+paintm glass nose tip.r hump
+paintm steel hump tip.r rt
+paintm dark nose tip.r rb
+paintm glow tip.r rt rb
+
+hull fin.r
+v f1.r 11 0 -12
+v f2.r 15 9 -13
+v f3.r 14 0 -3
+f red f1.r f3.r f2.r
+f dark f1.r f2.r f3.r
+hullm fin.l
+
+level mid
+hull body
+v nose 0 0 15
+vm tip 11 0 -11
+v rt 0 3 -11
+v rb 0 -2 -11
+auto hull
+paintm steel nose tip.r rt
+paintm dark nose tip.r rb
+paintm glow tip.r rt rb
+
+hull fin.r
+v f1.r 11 0 -12
+v f2.r 15 9 -13
+v f3.r 14 0 -3
+f red f1.r f3.r f2.r
+f dark f1.r f2.r f3.r
+hullm fin.l
+
+level far
+hull body
+v nose 0 0 15
+vm tip 13 0 -10
+v rt 0 4 -10
+v rb 0 -2 -11
+auto hull
+paintm red nose tip.r rt
+paintm dark nose tip.r rb
+paintm glow tip.r rt rb

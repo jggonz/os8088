@@ -1,0 +1,68 @@
+# bastion.rrm - the bastion: a military station (docs/plans/REGULUS-PROPS.md).
+# prop: station STATION military | guard bastion: a sloped armour wedge with two turret blocks
+# Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
+# Reads as a fortress: a broad low wedge of dark armour, its front sloped
+# like a violet glacis, two red turret blocks with lit muzzles in a row
+# along its spine, an orange engine face behind. Wide and low where the civil stations are tall.
+model bastion
+
+level near
+hull wedge
+vm bf 13 -6 12
+vm bb 13 -6 -12
+vm tf 6 4 4
+vm tb 6 4 -10
+auto dark
+paint violet bf.r bf.l tf.r tf.l
+paint dark tf.r tf.l tb.r tb.l
+paint glow bb.r bb.l tb.r tb.l
+paint dark bf.r bf.l bb.r bb.l
+
+hull tur1
+vm a 3 4 3
+vm b 3 4 -2
+v c 0 8 3
+v d 0 8 -2
+f glow a.r c a.l
+f dark b.l d b.r
+fm red a.r b.r d c
+
+hull tur2
+vm e 3 4 -4
+vm g 3 4 -9
+v h 0 7 -4
+v k 0 7 -9
+f glow e.r h e.l
+f dark g.l k g.r
+fm red e.r g.r k h
+
+level mid
+hull wedge
+vm bf 13 -6 12
+vm bb 13 -6 -12
+vm tf 6 4 4
+vm tb 6 4 -10
+auto dark
+paint violet bf.r bf.l tf.r tf.l
+paint dark tf.r tf.l tb.r tb.l
+paint glow bb.r bb.l tb.r tb.l
+
+hull tur1
+vm a 3 4 3
+vm b 3 4 -2
+v c 0 8 3
+v d 0 8 -2
+f glow a.r c a.l
+fm red a.r b.r d c
+
+level far
+hull wedge
+vm bf 13 -6 12
+vm bb 13 -6 -12
+vm tf 6 4 4
+vm tb 6 4 -10
+f violet bf.r tf.r tf.l bf.l
+f dark tf.r tb.r tb.l tf.l
+f glow bb.l tb.l tb.r bb.r
+f dark bf.r bf.l bb.l bb.r
+fm dark bf.r bb.r tb.r tf.r
