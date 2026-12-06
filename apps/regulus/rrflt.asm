@@ -3674,6 +3674,7 @@ fl_frame:
     ; slots, then the beams; and the marks: the missiles and the flares
     mov word [SC_nl], 0
     mov byte [es:RRSC_NMARK], 0
+    mov byte [es:RRSC_NFIELD], 0    ; (read under RRSF_FIELD alone: 12.10.7)
     mov byte [SC_pdie], 0
     cmp word [SC_vw], 0
     jne .lv0
@@ -5136,7 +5137,9 @@ fl_fmark:
     jmp fl_mark
 
 ; fl_fdfield - rrsim fd_field(): the field at SI (its centre in SC_fc, its
-; seed in SC_fsd)
+; seed in SC_fsd) as ONE RRSC_FIELD record (REGULUS-SPEC 12.10.7) - its
+; centre and radii in pixels, the seed, its pieces' count, the tick, the two
+; inks - and RRSF_FIELD in the flags: R3D makes the pieces. Keeps DI
 fl_fdfield:
     mov ax, [si + FST_trange]
     cmp ax, FFD_DRAW
@@ -5145,120 +5148,56 @@ fl_fdfield:
     call fl_fxsc
     pop si
     jc .x
-    mov ax, [si + FST_trange]
-    cmp ax, FFD_FAR
-    jb .near
-    mov ax, [SC_fcx]                ; far: one glint at the centre
-    mov bx, [SC_fcy]
-    mov dx, RRMK_FLARE | FINK_GLINT << 8
-    jmp fl_fmark
-.near:
-    mov al, [si + FST_trad]
+    mov al, [es:RRSC_NFIELD]
+    cmp al, RRSC_MAXFIELD
+    jae .x
+    inc byte [es:RRSC_NFIELD]
+    or byte [es:RRSC_FLAGS], RRSF_FIELD
+    mov ah, RRSFD_SIZE
+    mul ah
+    mov bx, ax
+    add bx, RRSC_FIELD
+    mov ax, [SC_fcx]
+    mov [es:bx + RRSFD_CX], ax
+    mov ax, [SC_fcy]
+    mov [es:bx + RRSFD_CY], ax
+    mov al, [si + FST_trad]         ; rad = trad << 4
     xor ah, ah
     mov cl, 4
     shl ax, cl
-    mov [SC_fa], ax                 ; rad
-    mov ax, [FS_tick]
-    mov [SC_fkk], ax                ; t
-    mov word [SC_fi], 0
-.p:
-    mov dx, [SC_fi]
-    mov ax, [SC_fsd]                ; d = FX_DIR[((tseed >> 8) + 3i) & 15]
-    mov al, ah
-    xor ah, ah
-    add ax, dx
-    add ax, dx
-    add ax, dx
-    and ax, 15
-    mov si, ax
-    shl si, 1
-    add si, ax
-    add si, SC_fxdir
-    call fl_fxdir
-    mov dx, [SC_fi]
-    mov cl, dl                      ; q = 1 + ((tseed >> (i + 1)) & 3)
-    inc cl
-    mov ax, [SC_fsd]
-    shr ax, cl
-    and ax, 3
-    inc ax
-    mul word [SC_fa]                ; (rad x q) >> 2
-    shr ax, 1
-    shr ax, 1
-    mov bp, ax
-    mov ax, [SC_fkk]                ; + |(((t >> 2) + 11i) & 31) - 16|
-    shr ax, 1
-    shr ax, 1
-    mov dx, [SC_fi]
-    mov bx, dx
-    mov cl, 3
-    shl bx, cl
-    add bx, dx
-    add bx, dx
-    add bx, dx                      ; 11i
-    add ax, bx
-    and ax, 31
-    sub ax, 16
-    jns .ab
-    neg ax
-.ab:
-    add bp, ax
-    call fl_fxpt
-    jc .pn
-    cmp word [SC_fi], FFD_SHARDS
-    jae .gl
-    mov [SC_fhx], ax                ; a SHARD: to it + FD_SHARD[((t >> 3)
-    mov [SC_fhy], bx                ; + 3i) & 7], clamped to the view
-    mov si, [SC_fkk]
-    mov cl, 3
-    shr si, cl
-    mov dx, [SC_fi]
-    add si, dx
-    add si, dx
-    add si, dx
-    and si, 7
-    shl si, 1
-    mov al, [SC_fdsh + si]
-    cbw
-    add ax, [SC_fhx]
-    jns .c0
-    xor ax, ax
-.c0:
-    cmp ax, [SC_vw]
-    jl .c1
-    mov ax, [SC_vw]
-    dec ax
-.c1:
-    mov [SC_tx], ax
-    mov al, [SC_fdsh + si + 1]
-    cbw
-    add ax, [SC_fhy]
-    jns .c2
-    xor ax, ax
-.c2:
-    cmp ax, [SC_vh]
-    jl .c3
-    mov ax, [SC_vh]
-    dec ax
-.c3:
-    mov [SC_ty], ax
-    mov ax, [SC_fhx]
-    mov bx, [SC_fhy]
-    mov cx, FINK_SH0
-    test byte [SC_fi], 1
-    jz .s0
-    mov cx, FINK_SH1
-.s0:
-    call fl_bline
-    jmp short .pn
-.gl:
-    mov dx, RRMK_FLARE | FINK_GLINT << 8   ; a GLINT
-    call fl_fmark
-.pn:
-    inc word [SC_fi]
-    cmp word [SC_fi], FFD_SHARDS + FFD_GLINTS
-    jb .p
+    mov [SC_fa], ax
+    mul word [SC_fkx]               ; rx = min(FD_RMAX, (rad kx) >> 6)
+    call .sat
+    mov [es:bx + RRSFD_RX], al
+    shr al, 1                       ; n = min(FD_N, FD_N0 + (rx >> 2))
+    shr al, 1
+    add al, FFD_N0
+    cmp al, FFD_N
+    jbe .n
+    mov al, FFD_N
+.n:
+    mov [es:bx + RRSFD_N], al
+    mov ax, [SC_fa]
+    mul word [SC_fky]               ; ry likewise by ky
+    call .sat
+    mov [es:bx + RRSFD_RY], al
+    mov ax, [si + FST_tseed]
+    mov [es:bx + RRSFD_SEED], ax
+    mov al, [FS_tick]
+    mov [es:bx + RRSFD_TICK], al
+    mov word [es:bx + RRSFD_INK], FINK_FD0 | FINK_FD1 << 8
 .x:
+    ret
+.sat:                               ; DX:AX >> 6, saturated at FD_RMAX -> AL
+    or dx, dx
+    jnz .s1
+    cmp ax, (FFD_RMAX + 1) << 6
+    jae .s1
+    mov cl, 6
+    shr ax, cl
+    ret
+.s1:
+    mov al, FFD_RMAX
     ret
 
 ; --- the data --------------------------------------------------------------

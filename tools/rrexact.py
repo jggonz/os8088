@@ -8,7 +8,10 @@
         (REGULUS-SPEC 17.9's NAV extension alone: markers, streaks, a large
         object, a planet's phase, the sub-window - 58 scenes: the
         markers' EDGES round a disc, over a ship, past the view's edges and
-        moving among them; streaks into a sub-window)
+        moving among them; streaks into a sub-window), or fd (REGULUS-SPEC
+        12.10.7's DEBRIS FIELDS alone: near, far, two, past the view's edges,
+        over a ship and a planet, with marks, markers and streaks, in a
+        sub-window, drifting frame to frame, the records full, gone)
         (herc is R3D into COMPOSE - a Hercules beside a colour card:
         RRPRIMARY=herc on os8088_5150_both_gla makes the Hercules primary;
         hercpage is R3DH into the hidden Hercules page, a lone Hercules:
@@ -250,10 +253,90 @@ def poses():
             out.append(("dust %s" % mo, dict(copy.deepcopy(sc), motion=mo, CONT=True)))
     if only in (None, "nav"):       # THE NAV EXTENSION (REGULUS-SPEC 17.9)
         out += nav_scenes()
+    if only in (None, "fd"):        # THE DEBRIS FIELDS (REGULUS-SPEC 12.10.7)
+        fds = fd_scenes()
+        if only is None:            # after NAV's sub-window the glass is the panel's
+            fds = [(n, dict(s, NOGLASS=True)) for n, s in fds]  # (17.9): the `fd`
+        out += fds                  # group alone compares the fields' glass
     if only == "fx":                # the extension alone (11.1), quick
         out = [o for o in out if o[0] == "blank" or o[0].startswith("FX")]
     if only == "nav":
         out = [o for o in out if o[0] == "blank" or o[0].startswith("NV")]
+    if only == "fd":
+        out = [o for o in out if o[0] == "blank" or o[0].startswith("FD")]
+    return out
+
+
+def fd_scenes():
+    """REGULUS-SPEC 12.10.7: the DEBRIS FIELDS - a near field over a planet
+    and a ship with the dust (the records full: the second field cut), the
+    tick moving it (the drift, the tumble) frame to frame - each page's
+    history on the Hercules card erasing its own - two fields, one far; past
+    every edge of the view and centred off it; with the marks, a flash, the
+    lines; in a NAVX packet with markers, with streaks, in a sub-window; then
+    fewer pieces, and gone."""
+    P = R.SHEET_POSES + [("roll", 37, 90, 200), ("odd", 201, 77, 13)]
+    w, h = g["w"], g["h"]
+    cx, cy = w // 2, h // 2
+    i0, i1 = T.ink(T.MAT["steel"], 0), T.ink(T.MAT["hull"], 4)
+    out = []
+    plb = {"kind": "planet", "dir": R.unit((0.3, -0.2, 1)), "radius": 500, "mat": "steel", "shade": 5,
+           "night": [60, -40], "nightmat": "night", "nightshade": 1}
+    lines = [[cx - 8, cy, cx + 8, cy, "hull", 7], [cx, cy - 4, cx, cy + 4, "hull", 7]]
+    base = R.ship_scene("gunship", 1400, P[0], 0, (80, -30))
+    base["backdrop"] = plb
+    base["lines"] = lines
+    base["dust"], base["dseed"] = [[0, 0, 0]] * 16, 0
+
+    def fd(x, y, rx, ry, seed, n, t, a=i0, b=i1):
+        return [x, y, rx, ry, seed, n, t, a, b]
+    sc = dict(copy.deepcopy(base), fields=[fd(cx - 10, cy + 6, 70, 58, 0x5A3C, 32, 96),
+                                           fd(cx + 40, cy - 20, 20, 16, 0x1234, 32, 96)])
+    out.append(("FD near full", sc))
+    for k in range(1, 6):
+        sc = dict(copy.deepcopy(base), fields=[fd(cx - 10 + k, cy + 6, 70 + k, 58 + k, 0x5A3C, 24, 96 + 3 * k),
+                                               fd(cx + 40, cy - 20 - k, 20, 16, 0x1234, 8, 96 + 3 * k)],
+                  motion={"move": 30, "yaw": 120}, CONT=True)
+        out.append(("FD drift %d" % k, sc))
+    sc = dict(copy.deepcopy(base), fields=[fd(cx + 60, cy - 30, 9, 7, 0x0F0F, 12, 7)], CONT=True)
+    out.append(("FD far", sc))
+    sc = {"objects": [], "light": L, "fields": [fd(3, 2, 60, 50, 77, 32, 33), fd(w - 2, h - 3, 60, 50, 99, 32, 34)]}
+    out.append(("FD corners", sc))
+    sc = {"objects": [], "light": L, "fields": [fd(-30, cy, 60, 50, 5, 32, 40), fd(cx, h + 20, 90, 60, 6, 32, 41)]}
+    out.append(("FD off view", sc))
+    sc = {"objects": [], "light": L, "fields": [fd(cx, cy, 127, 127, 0, 32, 255), fd(cx, cy, 0, 0, 1, 32, 0)]}
+    out.append(("FD huge, a point", sc))
+    sc = R.ship_scene("fighter", 900, P[1], 0, (10, 5)); sc["flash"] = [2, 0]; sc["lines"] = lines
+    sc["marks"] = [[cx + 30, cy - 25, cx + 30, cy - 25, 2, T.ink(T.MAT["sun"], 7)],
+                   [cx - 20, cy + 10, cx - 25, cy + 12, 1, T.ink(T.MAT["beam"], 0)]]
+    sc["fields"] = [fd(cx + 5, cy, 40, 33, 0xBEEF, 20, 12)]
+    out.append(("FD marks flash", sc))
+    im, isel = T.ink(T.MAT["beam"], 0), T.ink(T.MAT["glow"], 0)
+    sc = dict(copy.deepcopy(base), navx={"markers": [[cx + 20, cy - 10, 6, 2, isel, 0], [cx - 60, cy + 20, 30, 1, im, 0]]},
+              fields=[fd(cx - 10, cy + 6, 50, 40, 0x5A3C, 24, 50)])
+    out.append(("FD navx markers", sc))
+    sc = dict(copy.deepcopy(base), navx={"markers": [[cx + 22, cy - 10, 6, 2, isel, 0]]},
+              fields=[fd(cx - 8, cy + 6, 52, 42, 0x5A3C, 24, 58)], CONT=True)
+    out.append(("FD navx moved", sc))
+    sc = {"objects": [], "light": L, "dust": [[0, 0, 0]] * 12, "dseed": 0, "navx": {"streak": True},
+          "fields": [fd(cx, cy, 40, 30, 3, 32, 9)]}
+    out.append(("FD streak scatter", sc))
+    out.append(("FD streaks", dict(copy.deepcopy(sc), motion={"move": 160}, CONT=True)))
+    out.append(("FD streaks 2", dict(copy.deepcopy(sc), motion={"move": 120}, CONT=True,
+                                     fields=[fd(cx + 3, cy, 41, 31, 3, 32, 17)])))
+    ppb = {"1bpp": 8, "2bpp": 4, "planar16": 8}[g["fmt"]]
+    sw, sh = (176, 120) if g["fmt"] == "1bpp" else (96, 72)
+    sub = [((w - sw) // ppb // 2) & ~1, ((h - sh) // 2) & ~3, sw // ppb, sh]
+    sc = dict(R.ship_scene("raider", 300, P[2], 0), navx={"sub": sub}, NOGLASS=True,
+              fields=[fd(sw // 2, sh // 2, 60, 50, 21, 32, 3)])
+    out.append(("FD sub", sc))
+    out.append(("FD sub 2", dict(sc, fields=[fd(sw // 2 + 2, sh // 2, 60, 50, 21, 32, 11)])))
+    out.append(("FD sub off", dict(R.ship_scene("raider", 900, P[2], 0), navx={}, NOGLASS=True,
+                                   fields=[fd(cx, cy, 30, 20, 21, 16, 11)])))
+    sc = dict(copy.deepcopy(base), fields=[fd(cx - 10, cy + 6, 70, 58, 0x5A3C, 6, 99)], NOGLASS=True)
+    out.append(("FD fewer", sc))
+    out.append(("FD gone", dict(copy.deepcopy(base), CONT=True, NOGLASS=True)))
+    out.append(("FD gone 2", dict(copy.deepcopy(base), CONT=True, NOGLASS=True)))
     return out
 
 def nav_scenes():

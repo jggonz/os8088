@@ -19,7 +19,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 15          ; the spine refuses a module built with another
+RR_ABI          equ 16          ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -57,7 +57,9 @@ RR_ABI          equ 15          ; the spine refuses a module built with another
                                 ; NAV's screens (Wave N6) - RRSI_CONS, RRSP_HOLD,
                                 ; RRSP_STING, the ART's RRA_BLANKP and
                                 ; RRA_LARGE, the TEXT part in MODELS, the cache's
-                                ; row 1 40KB
+                                ; row 1 40KB; 16: the DEBRIS FIELD drawn by the
+                                ; renderer - RRSF_FIELD, the RRSC_FIELD records
+                                ; after the marks (REGULUS-SPEC 12.10.7)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -278,7 +280,25 @@ RRSM_SIZE       equ 10
 RRMK_MSL        equ 1               ; a missile
 RRMK_FLARE      equ 2               ; a flare
 RRMK_ENEMY      equ 80h             ; ...the enemy's (else the player's)
-RRSC_XEND       equ RRSC_MARK + RRSC_MAXMARK * RRSM_SIZE
+; THE DEBRIS FIELDS (REGULUS-SPEC 12.10.7, RR_ABI 16), read only in a packet
+; whose RRSC_FLAGS has RRSF_FIELD: R3D draws each field's pieces from its
+; own table of points, the seed picking the run and the mirror, scaled by the
+; radii round its centre, as single bytes the dust's erase, list and page
+; history carry (rrrender.field_pieces)
+RRSC_NFIELD     equ RRSC_MARK + RRSC_MAXMARK * RRSM_SIZE    ; db fields, 0..2
+RRSC_FIELD      equ RRSC_NFIELD + 2 ; RRSC_MAXFIELD x RRSFD_SIZE
+RRSC_MAXFIELD   equ 2
+RRSFD_CX        equ 0               ;   dw x, y: its centre, view pixels (signed:
+RRSFD_CY        equ 2               ;   the pieces are clipped to the view)
+RRSFD_RX        equ 4               ;   db its radius across, pixels (<= 127)
+RRSFD_RY        equ 5               ;   db ...and down, rows (<= 127)
+RRSFD_SEED      equ 6               ;   dw its pieces' seed: the run, the mirror
+RRSFD_N         equ 8               ;   db its pieces, 0..RRSFD_MAXN
+RRSFD_TICK      equ 9               ;   db the tick, low byte: the shards' tumble
+RRSFD_INK       equ 10              ;   db x 2: its two inks (material * 8 + shade)
+RRSFD_SIZE      equ 12
+RRSFD_MAXN      equ 16
+RRSC_XEND       equ RRSC_FIELD + RRSC_MAXFIELD * RRSFD_SIZE
 %if RRSC_XEND > RR_SCENE_KB * 1024
  %error "rrabi: the SCENE packet outgrew its segment"
 %endif
@@ -351,6 +371,9 @@ RRSF_NAVX       equ 4           ; the packet carries the NAV extension (RRSNX):
                                 ; markers, streaks, a sub-window. A packet
                                 ; without it costs R3D nothing (the flags
                                 ; byte fails the compare it always made, 5.4)
+RRSF_FIELD      equ 8           ; the packet carries DEBRIS FIELDS (RRSC_FIELD,
+                                ; 12.10.7). A packet without it costs R3D
+                                ; nothing (the compare it always made fails)
 RRSF_EXT        equ 1           ; a producer (FLT, or the host) owns the
                                 ; packet. Clear: R3D's demo writes it itself
 RRSF_ILACE      equ 2           ; the backdrop's discs on EVEN view rows only
@@ -609,7 +632,8 @@ RRDR_ILACE      equ 0x80        ; in a rectangle's wb: INTERLACED - copy its
                                 ; backdrop's under RRSF_ILACE (REGULUS-SPEC 8.2)
 RRD_MAXRECT     equ 22          ; R3D: 3 slots x (this frame's, last frame's)
 RRD_DUST        equ RRD_RECT + RRD_MAXRECT * 4      ; RRD_MAXDUST x (db xb, db y)
-RRD_MAXDUST     equ 80          ; R3D: 32 dust this frame + 32 last
+RRD_MAXDUST     equ 80          ; R3D: 40 bytes this frame (the dust, then the
+                                ; debris fields' pieces, 12.10.7) + 40 last
 RRD_NLRECT      equ 250         ; db rectangles in RRD_LRECT, 0..RRD_MAXLRECT
 RRD_HSEG        equ 252         ; a PAGED mode only (VP's, VID's Hercules pages:
                                 ; no list, no pixels): dw the

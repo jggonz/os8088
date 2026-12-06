@@ -3622,12 +3622,17 @@ FX_NFRAG = 6                    # an explosion's fragments (lines)
 FX_V0 = 4                       # hu a tick: a fragment's speed, + 0..3
 FX_CORE = 16                    # ticks the fireball (a flare mark) burns
 INK_FX = [8 * 8 + 7, 4 * 8 + 0, 3 * 8 + 3]  # by age >> 4: sun 7, glow 0, red 3
-FD_FAR = 3000                   # hu: at or past it (1.5 km) a field is one glint
-FD_DRAW = 24000                 # ...and at or past this, nothing
-FD_SHARDS, FD_GLINTS = 3, 1     # a field's pieces: lines, then marks
+FD_FAR = 3000                   # (RR_SIMVER 10's stand-in: one glint past it;
+FD_DRAW = 24000                 # the renderer's field is one rule) - at or
+                                # past FD_DRAW (12 km) nothing is drawn
+FD_SHARDS, FD_GLINTS = 3, 1     # (the stand-in's pieces: no longer published)
 FD_SHARD = [(3, 0), (3, 1), (2, 2), (1, 3), (0, 3), (-1, 3), (-2, 2), (-3, 1)]
 INK_SHARD = [0 * 8 + 4, 2 * 8 + 0]          # hull 4, steel 0, by piece & 1
 INK_GLINT = 2 * 8 + 7                       # steel 7
+FD_N = 10                       # a field's pieces (RRSC_FIELD, 12.10.7): FD_N0
+FD_N0 = 3                       # + a quarter of its radius in pixels, at most FD_N
+FD_RMAX = 127                   # its radii saturate here (pixels)
+INK_FD = [2 * 8 + 0, 0 * 8 + 4]             # steel 0, hull 4 (cyan, white)
 PD_Z = 200                      # hu: the player's own death bursts here
 
 
@@ -3702,45 +3707,26 @@ def fx_burst(c, a, seed, g, add, marks):
         marks.append([sc[0], sc[1], sc[0], sc[1], RRMK_FLARE, INK_FX[0]])
 
 
-def fd_field(st, th, c, g, add, marks):
-    """A debris field after its explosion, at c, drawn only when
-    fx_scale(c) is not None: nothing at or past FD_DRAW (its trange); one
-    GLINT (a flare-kind mark, INK_GLINT) at its centre at or past FD_FAR;
-    else FD_SHARDS + FD_GLINTS pieces, piece i along FX_DIR[((tseed >> 8)
-    + 3i) & 15] at rr = ((trad << 4) x q) >> 2 + tri((tick >> 2) + 11i), q
-    = 1 + ((tseed >> (i + 1)) & 3) - a quarter to the whole radius,
-    breathing 0..16 hu (tri(x) = |(x & 31) - 16|) - on the view (fx_pt) or
-    not drawn: a SHARD (pieces 0..3) is a line from it to it +
-    FD_SHARD[((tick >> 3) + 3i) & 7] clamped to the view (it tumbles), in
-    INK_SHARD[i & 1]; a GLINT (4, 5) a flare-kind mark, which R3D twinkles."""
+def fd_field(st, th, c, g, fields):
+    """A debris field after its explosion, at c (REGULUS-SPEC 12.10.7): ONE
+    record for the renderer, drawn only when fx_scale(c) is not None and its
+    trange is under FD_DRAW - [cx, cy, rx, ry, tseed, n, tick & 255, INK_FD]:
+    its radii rx = min(FD_RMAX, ((trad << 4) kx) >> 6), ry likewise by ky (an
+    unsigned MUL, 32 bits, SHR 6), its pieces n = min(FD_N, FD_N0 + (rx >> 2)). R3D
+    makes the pieces (rrrender.field_pieces); FRAME projects nothing more."""
     if th.trange >= FD_DRAW:
         return
     sc = fx_scale(c, g)
     if sc is None:
         return
-    if th.trange >= FD_FAR:
-        marks.append([sc[0], sc[1], sc[0], sc[1], RRMK_FLARE, INK_GLINT])
-        return
-    vw, vh = g[0], g[1]
     rad = th.trad << 4
-    t = st.tick
-    for i in range(FD_SHARDS + FD_GLINTS):
-        d = FX_DIR[((th.tseed >> 8) + 3 * i) & 15]
-        q = 1 + ((th.tseed >> (i + 1)) & 3)
-        x = ((t >> 2) + 11 * i) & 31
-        rr = w16(((rad * q) >> 2) + abs(x - 16))
-        p = fx_pt(sc, d, rr, g)
-        if p is None:
-            continue
-        if i < FD_SHARDS:
-            dx, dy = FD_SHARD[((t >> 3) + 3 * i) & 7]
-            add([p[0], p[1], max(0, min(vw - 1, p[0] + dx)),
-                 max(0, min(vh - 1, p[1] + dy))], INK_SHARD[i & 1])
-        else:
-            marks.append([p[0], p[1], p[0], p[1], RRMK_FLARE, INK_GLINT])
+    rx = min(FD_RMAX, (rad * sc[2]) >> 6)
+    ry = min(FD_RMAX, (rad * sc[3]) >> 6)
+    fields.append([sc[0], sc[1], rx, ry, th.tseed, min(FD_N, FD_N0 + (rx >> 2)), st.tick & 255,
+                   INK_FD[0], INK_FD[1]])
 
 
-def frame_things(st, fs, fev, g, add, marks):
+def frame_things(st, fs, fev, g, add, marks, fields=None):
     """The area things after the beams (RR_SIMVER 10): each live FIELD's
     explosion (tage < EXPL_T) or the field; then the PLAYER'S OWN DEATH: a
     burst at (0, 0, PD_Z) - fragments flying past the glass - while the
@@ -3755,8 +3741,8 @@ def frame_things(st, fs, fev, g, add, marks):
         c = [th.T[0] >> 8, th.T[1] >> 8, th.T[2] >> 8]
         if th.tage < EXPL_T:
             fx_burst(c, th.tage, th.tseed, g, add, marks)
-        else:
-            fd_field(st, th, c, g, add, marks)
+        elif fields is not None:
+            fd_field(st, th, c, g, fields)
     if fev & EV_P_DEAD:
         fs.pdt = st.tick
     a = (st.tick - fs.pdt) & 0xFFFF
@@ -3785,7 +3771,7 @@ def frame_publish(st, fev, fev2, fs, g, mklines=False):
     vw, vh = g[0], g[1]
     x0, y0 = vw >> 1, vh >> 1
     ps, es = st.pstat, st.estat
-    lines, marks = [], []
+    lines, marks, fields = [], [], []
 
     def add(ln, ink):
         if len(lines) < 8:
@@ -3827,7 +3813,7 @@ def frame_publish(st, fev, fev2, fs, g, mklines=False):
                     t = list(frame_ebeam(st, e, g))
                 add(list(e) + t, INK_EB)
     # RR_SIMVER 10: the explosions, the fields and the player's death burst
-    pdie = frame_things(st, fs, fev, g, add, marks) if vw else False
+    pdie = frame_things(st, fs, fev, g, add, marks, fields) if vw else False
     # the flashes (the hull of a ship just killed: white; the player's
     # cockpit while its own death plays)
     fs.eflash = FL_FLASHN if fev & (EV_E_SHIELD | EV_E_HULL) else max(0, fs.eflash - 1)
@@ -3864,7 +3850,7 @@ def frame_publish(st, fev, fev2, fs, g, mklines=False):
                            pos=[th.T[0] >> 8, th.T[1] >> 8, th.T[2] >> 8],
                            age=th.tage, loot=th.tloot) for th in st.thing])
     fl0 = FL_FLASHN if fx_hull(st) else fs.eflash
-    return dict(lines=lines, marks=marks[:4], flash=[fl0, 0], sx=sx, sa=sa)
+    return dict(lines=lines, marks=marks[:4], flash=[fl0, 0], sx=sx, sa=sa, fields=fields)
 
 
 def emit(outdir):
@@ -3909,7 +3895,8 @@ def emit(outdir):
               'FLARE_R', 'DECOY_CH', 'RO_STAGES', 'ARRIVE_HU', 'LOCAL_DRAW_HU',
               'R_FIGHT', 'K_STATION', 'MDL_STATION', 'TH_N', 'NM_JUMP', 'EXPL_T',
               'EX_HULL', 'FX_NFRAG', 'FX_V0', 'FX_CORE', 'FD_FAR', 'FD_DRAW',
-              'FD_SHARDS', 'FD_GLINTS', 'INK_GLINT', 'PD_Z', 'FX_ZMIN'):
+              'FD_SHARDS', 'FD_GLINTS', 'INK_GLINT', 'PD_Z', 'FX_ZMIN', 'FD_N', 'FD_N0',
+              'FD_RMAX'):
         L.append('F%s equ %d' % (k, globals()[k]))
     # RR_SIMVER 10: the field's tables (by the dead ship's model) and the
     # explosion's (FLT copies fx_dir and fd_shard into its scratch: FRAME
@@ -3926,6 +3913,8 @@ def emit(outdir):
     L.append('FINK_FX2 equ %d' % INK_FX[2])
     L.append('FINK_SH0 equ %d' % INK_SHARD[0])
     L.append('FINK_SH1 equ %d' % INK_SHARD[1])
+    L.append('FINK_FD0 equ %d' % INK_FD[0])
+    L.append('FINK_FD1 equ %d' % INK_FD[1])
 
     def blob(label, spec, fill):
         rec = Rec(spec)

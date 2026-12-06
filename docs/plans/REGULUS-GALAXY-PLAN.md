@@ -39,6 +39,10 @@ bytes, 4.2% attempts refused; 64 galaxies: 26..30 nodes, 7..17 loops,
 0..6 dead ends, 7..11 hops to Regulus; RUN block 1178 of 1728 bytes)
 ```
 
+**The owner answered the open questions on 2026-12-06** (section 13).
+Stage 1's contract is REGULUS-SPEC 18, written in Wave G0; where this
+plan and that section differ, the SPEC is the authority.
+
 **Some numbers depend on the NAV split now in flight** (another agent is
 moving NAV's screens into a module of their own). Each such number is
 marked **[split]**. They are quoted as of `make regulus` at 165df63. Here
@@ -63,11 +67,11 @@ it is verified. None is ticked: nothing is built.
   the area values. Typing 0-9 or A-F on the row edits the seed, and R
   rolls a new one off the tick counter. Enter flies that system: you start
   at its home station, the same as at HIGHDOCK. *Verify:* one boot per
-  adapter (`regulus-gen-setup`).
-- [ ] **G-S3 The same seed is the same system.** Seed 1234 gives ELPAX on
-  every machine, every time, and so does its system map. *Verify:* the
-  guest's `RRST_SYS` equals `rrgal.py system 0x1234`'s bytes
-  (`regulus-gen-exact`).
+  adapter (`regulus-gen-setup`). (The row's keys are SPEC 18.10.)
+- [ ] **G-S3 The same seed is the same system.** Seed 1234 gives TERUS on
+  every machine, every time, and so does its system map (ELPAX before the
+  owner's name tuning, section 13). *Verify:* the guest's `RRST_SYS`
+  equals `rrgal.py emit 0x1234`'s bytes (`regulus-gen-exact`).
 - [ ] **G-S4 A generated system flies like KESTREL.** It has an overlay,
   Tab, jumps, arrivals, interceptions, a map, scans and docking stubs. Its
   panels describe its own POIs by name. *Verify:* rrnav's proofs on 200
@@ -89,29 +93,36 @@ it is verified. None is ticked: nothing is built.
   lane's bearing on the galaxy map, so the map and the system agree about
   direction.
 - [ ] **G-S8 The galaxy map.** G opens it anywhere outside contact, to
-  look. It shows lanes from visited systems, every node as a dot, and the
-  names of known systems. It shows where you are, and the info lines give
-  tier, owner, lane length, transit time and hops to Regulus.
+  look, and G closes it; M switches to the system map (and G back). It
+  shows every node and every lane from the start. Only the system you are
+  in and the systems one lane from it can be SCANNED (and the ones you have
+  visited keep their scan): their names, tiers, owners, lane lengths and
+  transit times. Every other node is UNSCANNED: a dim dot, its lanes and
+  how many lanes away it is (section 13, Q2; SPEC 18.12).
 - [ ] **G-S9 Pick a neighbour at a gate.** At a gate, Enter (`IA_GATE`)
   opens the map in its choosing form. The arrows pick a neighbour, Enter
   goes, Esc stays.
 - [ ] **G-S10 Wormspace.** A transit of 3 to 8 s by lane length, in a
-  bending tunnel (section 5). The lane's music plays. There are no
-  controls but Esc, which asks "ABORT? THE LANE WILL DROP YOU HOME" (no:
-  section 5.6). The ship keeps its hull, shield, missiles and flares.
+  bending tunnel of squares that stay inside one another (section 6, W1
+  bent less: `W1c`). The lane's music plays. There are no controls and no
+  abort (the owner: "No, not needed"). The ship keeps its hull, shield,
+  missiles and flares.
 - [ ] **G-S11 Arrive in a system made on the spot.** You come out at the
   far gate with that gate behind you, facing the sun. The lane's
   vanishing point becomes the sun (no hop). The system is generated from
   the node's seed, and its gates lead on.
 - [ ] **G-S12 Die.** The RESULT screen says KILLED and shows the run's
   summary (systems, kills, time). It leads to a stub META screen ("THE
-  PILOTS' MEMORIAL - PHASE 6") and then the title. The save is deleted.
+  PILOTS' MEMORIAL - PHASE 6") and then the title. The save is deleted
+  (proposed; still open for the owner, section 13).
 - [ ] **G-S13 Reach Regulus.** The far node is named REGULUS. Arriving
   there shows a stub screen ("REGULUS - PHASE 5") and then the title. The
   run is closed.
-- [ ] **G-S14 Continue.** Quitting mid-run saves it. CONTINUE puts you at
-  the station of the system you were in, with the same ship and the same
-  galaxy.
+- [ ] **G-S14 Continue, and save now.** Quitting mid-run saves it, and F9
+  on the galaxy map saves it on demand (a return door). CONTINUE puts you
+  at the station of the system you were in, with the same ship and the
+  same galaxy. Reloading a save never deletes it (the owner: "if they
+  really want to savescum the system they can").
 - [ ] **G-S15 A seed you can see.** The galaxy seed shows on the map's top
   line and on the RESULT screen, so a run can be shared by its seed.
 
@@ -255,7 +266,10 @@ tables:
   apart in SETUP's systems, and a fanned bearing in the galaxy's.
 - The syllable generator spelled MORON and ARSE (found by looking at
   `systems_herc_b.png`). The blocklist is a data table, and a name
-  repeating its first syllable is refused.
+  repeating its first syllable is refused. **Superseded by the owner's
+  name tuning** (section 13, Q9): three tables (head, middle, tail) so no
+  junction runs two vowels or three consonants, and refusals for a
+  doubled letter or a doubled pair.
 
 ### 3.4 Where the code lives, and its bytes
 
@@ -505,9 +519,17 @@ one a 1-pixel dot. Home is ringed and Regulus is a star. You are a cross
 and the selection a square. A lane from a visited system is solid, a lane
 between two known nodes dotted. The selected lane is highlighted.
 
-**Fog proposal** (Q2): every node's DOT is shown from the start, since the
-galaxy's shape is no secret and it makes the run legible. Lanes and names
-come with visiting. A visited system's neighbours become KNOWN.
+**Fog, decided** (Q2, section 13): every node AND every lane is shown
+from the start. A node's SCAN (name, tier, owner, the lane's length and
+transit) is shown for the system you are in, the systems one lane from it
+and the systems you visited. Every other node is unscanned: a dim dot (a
+small plus on CGA, which has no dim ink), no name, no tier colour; its info
+lines say how many lanes away it is. REGULUS is always named.
+Pictures: `galaxy_<seed>_<adapter>.png` (choosing at a gate) and
+`galaxy_<seed>_<adapter>_look.png` (G, an unscanned node selected).
+The node symbols and lane styles above are as redrawn: the current
+system's lanes solid, the lanes you flew dotted bright, every other lane
+dotted dim.
 
 ### 5.2 Where the code lives
 
@@ -526,8 +548,9 @@ NAV's slot code.
   right, up and down step to the neighbour nearest that direction. Enter
   commits, and that is an EVENT (`EVT_LANE` 3: the destination node) in a
   recording, as a dock's outcome is. Esc stays.
-- **M** stays the system map. G and M do not toggle into each other. Each
-  returns to flight (Q4).
+- **M** stays the system map. **Decided (Q4)**: M and G are each their
+  own toggle - M opens and closes the system map, G the galaxy map - and
+  pressing the other key while one is open switches to it.
 
 ### 5.4 Draw cost *(predicted)*
 
@@ -592,7 +615,30 @@ nearest square (half 60: 118k of the 210k). Its lever is
 `R3_MKTICK` (corner ticks), which would make it four Ls, or dropping
 squares at half 40.
 
-### 6.3 The pick: **W1 the tunnel**
+### 6.3 The pick: **W1 the tunnel** - decided, bent less (`W1c`)
+
+**The owner (Q6)**: W1, "maybe bend slightly less so they stay more
+visually 'inside' the tunnel". `rrgal.lane_bend_max` works out the
+NESTING LIMIT - the bend at which a square just touches the one before
+it - and `LANE_BEND` (192 of 256: 75% of it) is the bend; `lane_nested`
+proves every square inside the one before it, and the glare inside the
+farthest, on every frame of all three adapters *(checked)*. As first drawn,
+W1 broke that on 33 of 64 frames, by up to 3 pixels. The reviewer's note
+that W1 read as "a handful of squares sitting off-centre" is answered with
+`LANE_SQ` 7 (the packet's 8 markers: 7 squares and the glare). Predicted
+(`rrgal.py lane`):
+
+| | CGA | Hercules | VGA |
+|---|---|---|---|
+| `W1b` (6 squares, bent less) | 210k (66%) | 238k (59%) | 226k (71%) |
+| `W1c` (7 squares, bent less) - the pick | 240k (75%) | 271k (68%) | 253k (79%) |
+
+Pictures: `lane_W1b_*` and `lane_W1c_*` (`.png`: 8 frames; `.gif`: 64
+frames at 18 fps). Seen: the squares nest; the far end still bunches into
+two or three small squares (perspective, at `LANE_FAR_HALF` 3) - a larger
+far half spreads them at the price of the near square's rows.
+
+What follows is the first round's reasoning, kept.
 
 It is the one that reads as a different place from the jump (the owner
 likes the jump's streaks, and wormspace should not be "another jump").
@@ -621,9 +667,9 @@ danger of **0** today. Later it is an ambush (an interception on arrival)
 or a derelict (a wreck added to the arriving system). It is an EVENT in a
 recording when it fires.
 
-### 6.6 Abort: no
+### 6.6 Abort: no - decided
 
-Recommendation: **no abort.** A lane is 3 to 8 s. Esc shows the pause
+**The owner (Q7): "No, not needed."** Recommendation as was: **no abort.** A lane is 3 to 8 s. Esc shows the pause
 menu as in flight; quitting there saves the run as at the destination,
 since the generation already ran. An abort means a "drop back" state the
 run has to save and the recording has to carry, for 8 s of saved time.
@@ -676,13 +722,14 @@ the save and for the RESULT summary, and is not a second source of truth.
 - **Contents**: the block up to `run_nodes` (138 bytes), the 512-byte
   start state, and the current system record (at most 448). That is at
   most **1,098 bytes = 3 sectors**.
-- **When**: on leaving the game mid-run (the return door), through the
-  same deferred write path the F9 recording uses. Never inside the
-  bracket, so kern_mega is covered. **Death deletes it**, and so does
-  reaching Regulus.
-- **Arrival autosave** would cost a floppy write (about 0.4-0.8 s at the
-  door) at every arrival. That needs a door per arrival, which this plan
-  avoids, so it is open question Q5. Recommendation: no.
+- **When** (decided, Q5): on leaving the game mid-run (the return door),
+  through the same deferred write path the F9 recording uses, AND ON
+  DEMAND: **F9 on the galaxy map** (proposed) ends the bracket by a
+  return door, writes the file at the door and comes back to the map.
+  Never inside the bracket, so kern_mega is covered. Reloading does not
+  delete the save. **Death deletes it** (proposed, still open), and so
+  does reaching Regulus.
+- **Arrival autosave**: not wanted (Q5: "on exit and on demand").
 - CONTINUE reads it at the door: the galaxy is regenerated, the record is
   checked against its own GENVER (a newer game keeps the file's record),
   and you start at the station of that system.
@@ -780,7 +827,7 @@ wave at a time.
 
 | wave | delivers | stories | verification | can start | agent |
 |---|---|---|---|---|---|
-| **G0 contracts** | SPEC: the head's GENVER, tier, faction and ruleset bytes (17.2); `RRSNF_GEN` and `sysseed` (12.3, 15); `TK_TPL` (17.12); `EVT_SYSREC` (17.14); `rrgal.py` made normative for `rrgen` | - | `rrgal --selfcheck`; `checkdocs` | **now** (documents and host only) | Fable: contracts |
+| **G0 contracts** - DONE (SPEC 18) | SPEC 18 (one new section; its "amends" lines carry the changes to 12.3, 15, 17.2, 17.12, 17.14 for the implementing waves): the head's GENVER, tier, faction and ruleset bytes; `RRSNF_GEN` and `sysseed`; `TK_TPL`; `EVT_SYSREC`; `rrgal.py` normative for `rrgen`, with `emit` and `panel`; `t_regulus_gal` | - | `rrgal --selfcheck`; `checkdocs` | **now** (documents and host only) | Fable: contracts |
 | **G1 the generator in NAV** | `rrgen.inc` = `rrgal.attempt`/`check`; NAV INIT generates on `RRSNF_GEN` | G-S3, G-S4 | guest `RRST_SYS` = `rrgal system` over 64 seeds by mailbox (`RRMB_MODE` 5); one boot | after the NAV split **[split]** | Opus |
 | **G2 SETUP's SYSTEM <seed>** | SHL's area row third value, the hex seed editor, R to roll | G-S2 | one boot per adapter, by keys | with G1 (SHL is a separate file) | Opus |
 | **G3 generated panels and recordings** | the text expander, `TK_TPL` in the TEXT part, the host replay's GENVER check | G-S4, G-S5 | `rrtext --selfcheck`; F9 in a generated system replayed by `rrsim play` | after G1; the text part **now** | Opus |
@@ -817,6 +864,8 @@ and the decisions in G8.
 
 ## 12. Open questions for the owner, each with a recommendation
 
+**Answered on 2026-12-06: section 13.** Kept as they were asked.
+
 - **Q1 Galaxy seed: 16 or 32 bits?** 16 bits is 65,536 galaxies, four hex
   digits to share, and the game's own LCG. **Recommend 16.**
 - **Q2 Fog.** Show every node's dot from the start, with lanes and names
@@ -841,3 +890,72 @@ and the decisions in G8.
   first hundred systems. A blocklist covers it. Alternatively a curated
   syllable list, or authored name lists per sector. **Recommend the
   blocklist now and authored names in the story work.**
+
+---
+
+## 13. Decided by the owner (2026-12-06)
+
+Section 12's questions, answered, in the form of REGULUS-NAV-PLAN 18.
+Every answer that is a number is a named constant of `tools/rrgal.py`
+(`python3 tools/rrgal.py tunables`), so a later change of mind is a
+constant. The contract for stage 1 is REGULUS-SPEC 18 (Wave G0).
+
+### 13.1 The questions
+
+| | question | decided | constant |
+|---|---|---|---|
+| Q6 | wormspace look | **W1** - "The bending tunnel of squares looks good. W1. Maybe bend slightly less so they stay more visually 'inside' the tunnel." The bend is now 75% of the nesting limit and every square is proved inside the one before it (6.3); the tunnel has 7 squares, the packet's limit | `LANE_PICK` (`W1c`), `LANE_BEND`, `LANE_SQ`, `LANE_TURN`, `LANE_FAR_HALF` |
+| Q2 | fog | "They can see the map, but only scan systems on a lane they are connected to." **Every node and lane is visible from the start; a node's scan (name, tier, owner, lane length and transit) only for the current system and those one lane from it**; a visited system keeps its scan (a reading, for the owner to overturn); REGULUS is always named (5.1, SPEC 18.12) | `FOG_SCAN_LANES` 1 |
+| Q4 | keys | "m/g themselves can be the toggle." **M opens and closes the system map, G the galaxy map; the other key while one is open switches to it** (5.3, SPEC 18.12) | `KEY_SYSMAP`, `KEY_GALMAP` |
+| Q7 | abort in a lane | **"No, not needed."** No control in a lane | `LANE_ABORT` 0 |
+| Q5 | saves | "On exit and on demand, if they really want to savescum the system they can." **Save at the return door on leaving, and a save-now action**: proposed as **F9 on the galaxy map**, a return door (legal on kern_mega: the write is at the door, never inside the bracket). Reloading does not delete the save. **Death still deletes it - proposed, STILL OPEN** (7.2) | `SAVE_ON_EXIT`, `SAVE_NOW`, `DEATH_DELETES` |
+| Q9 | names | "Generated is fine, if they come out half decent." **Kept the syllable generator and the blocklist; tuned**: head (32), middle (16, one name in four), tail (32), so no junction runs two vowels or three consonants; a doubled letter or a doubled pair is refused (3.3, SPEC 18.6) | `SYL_HEAD`, `SYL_MID`, `SYL_TAIL`, `NAME_MID_ODDS`, `BLOCK` |
+| Q1 | galaxy seed size | **as recommended, not explicitly confirmed**: 16 bits | `G_SEED_BITS` |
+| Q3 | a lane in a recording | **as recommended, not explicitly confirmed**: `EVT_SYSREC`, the full record | `LANE_EVENT` |
+| Q8 | tier from the column only | **as recommended, not explicitly confirmed**: the column | `TIER_FROM` |
+
+### 13.2 What the tuning printed
+
+Forty of the 200 star names `rrgal.py` printed for seeds `s * 331 + 7`
+(the selfcheck's), after the tuning:
+
+```
+SEVOMOR ELTIS ZADOR TAMAVOS ARLIS TRITEL DUSORUS SARIC ALMAR VELANA
+RILON ANVAN MANA SEGAR ORNE VALYR TARUS ARMIGOR TRITHA RONOS
+LOKERA ALRIS VERIC RIRAVEL ULZEN KIDUS HENERAN MITIS VAPAX NEVEMOR
+TRILIS DRARUS RORAN LOCAR ESTAN KAVOS NOVEL NOLA KIXIS CYZEN
+```
+
+Before it the same seeds spelled TEAR, TAAR, QUEULNO, LYRDRA, ISSESE and
+GARAR. `rrgal.py names SEED -n 200` prints a list from any seed.
+
+### 13.3 Where this plan now differs from the SPEC
+
+REGULUS-SPEC 18 is stage 1's contract. It settles, beyond this plan: the
+record head's faction byte now carries the context's faction (rrgal had
+left it zero); the panel templates are entries of SPEC 17.12's shape with
+substitution codes, under five new field keys (3.6's labels were free
+text); the two places rrgal's proofs departed from rrnav's (3.8) are
+decided (SPEC 18.8.2: rrnav's checks move, rrgal's are the same ones).
+
+### 13.4 Decided by the owner (2026-12-06, later): death, the save key, scans
+
+These replace what sections 6, 11.1, 13.1 (Q5) and REGULUS-SPEC 18.12 say
+where they differ; the wave that builds the run (G4, G7) applies them.
+
+- **Death does not delete the save: it UPDATES it.** "Death ends the
+  current galaxy run. It shouldn't delete a save, just update it. They earn
+  currency to spend in a meta store that can let them get further easier
+  next run, when we get to that phase." So the save file holds a META part
+  (currency earned, later unlocks) that death writes, and a RUN part that
+  death ends (marked over, not removed). The meta store itself is Phase 6;
+  Phase 3 reserves the META bytes and writes the currency. The row
+  `regulus-gal-run` asserts "death ends the run and the save still loads
+  with the currency credited", not "death deletes the save".
+- **F9 stays the recording save while the game is being developed** ("F9 is
+  save replay. Though that is for debugging so maybe the final state can be
+  that?"). The save-now action therefore gets another key until release
+  (to be chosen in G4 from the keys REGULUS-SPEC 17.5 leaves free, and
+  shown on the galaxy map's key line); at release F9 may become save-now
+  and the recording save move to a debug key. Not decided further.
+- **Visited systems keep their scan** (confirmed).
