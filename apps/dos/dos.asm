@@ -13141,7 +13141,9 @@ DOS_BTREC_SZ equ 18              ; **A MIRROR OF os88ui.inc's OS88UI_BT_SIZE**,
 ; than reporting a success it did not have, until 96.11.6's in-place writes
 ; and 96.11.6.4's flush-then-overwrite gave each case a write that is real.
 DOS_FH0     equ 5                   ; 0..4 are the five devices DOS opens for
-DOS_NFH     equ 8                   ; every process; files start after them
+DOS_NFH     equ 15                  ; every process; files start after them.
+                                    ; 15 fills the JFT and is FILES=20 (SPEC.md
+                                    ; 96.11.12): WordPerfect 5.1 wants 12
 FH_NAME     equ 0                   ; char[13], NUL-terminated
 FH_FLAGS    equ 13
 FH_POS      equ 14                  ; dword

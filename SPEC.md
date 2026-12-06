@@ -194928,6 +194928,30 @@ by six bytes, not eight, which kern_dos's 33 KB rung still holds. A volume
 whose clusters are larger than the window is still not handled (a FAT16
 volume of 1 GB or more, from a program launched off a floppy).
 
+#### 96.11.12 Fifteen file handles, because that is what `FILES=20` gives
+
+`DOS_NFH` is **15**: handles 5 to 19, the five devices and fifteen files,
+which fills the PSP's 20-byte JFT exactly and is what a real DOS gives a
+program under the `FILES=20` nearly every installer of the period wrote into
+`CONFIG.SYS`. It was 8, which is a DOS 3.30 with no `CONFIG.SYS` at all.
+
+WordPerfect 5.1 is the program that measured it. It counts its handles the
+way Microsoft Works does (§96.11.7), opening `CON` at one call site until
+DOS refuses — but it counts DOWN from twelve (`CX=000C` on the first open,
+`+4C13:048F`), and with eight it was refused at the ninth, printed `Not enough
+file handles` and exited. IBM DOS 3.30 with no `CONFIG.SYS` refuses it
+the same way, at the same `:048F`: handles 5 to 9, error 4 on the next, and
+*"Insufficient file handles to run WordPerfect. Increase FILES= in
+CONFIG.SYS"*. Twelve is WordPerfect's floor, not a number DOS owes; fifteen is the period's ceiling, and the JFT would not hold a
+sixteenth without moving it out of the PSP (`AH=67h`).
+
+The price is DOS's bss: 7 records of `FH_SIZEOF` (43) bytes, **301 bytes**,
+taken out of the arena a program is given. Nothing in the kernel moves.
+WIN16's `SetHandleCount` (§124.25.15) answers the table's size, so it
+answers 20 now rather than 13. `DOS_NFH` is not visible from WIN16's
+assembly unit, so `W16_NHANDLE` restates it, with a comment saying it must
+follow.
+
 ### 96.12 Vectors, drives, the DTA and the directory
 
 The calls that are not I/O and not memory, and that a program makes without
@@ -251909,7 +251933,7 @@ part's gate), GetUpdateRgn in the system-library part (9). The library part
 | function | contract on Windows 3.1 | WIN16 |
 |---|---|---|
 | `GetCurrentPDB` (KERNEL.37) | the current task's PSP segment | **exact**: InitTask's own ES, the selector on the kern_mega arm |
-| `SetHandleCount` (KERNEL.199) | the size of the task's handle table after the call: the ask, but never below the 20 a PSP starts with, nor above 255 | **the table's size, whatever is asked**: 13, the five devices and the `DOS_NFH` = 8 files of the one table WIN16's DOS holds (`apps/dos/dos.asm`). So an ask of 13 or less is met as Windows meets one under 20, with more than was asked, and a larger ask is told 13. VBRUN300's own Windows 3.0 path, which it takes below version 3.10, reads the PSP's table size the same way |
+| `SetHandleCount` (KERNEL.199) | the size of the task's handle table after the call: the ask, but never below the 20 a PSP starts with, nor above 255 | **the table's size, whatever is asked**: 20, the five devices and the `DOS_NFH` = 15 files of the one table WIN16's DOS holds (`apps/dos/dos.asm`, §96.11.12). So an ask of 20 or less is met as Windows meets one under 20, with more than was asked, and a larger ask is told 20. VBRUN300's own Windows 3.0 path, which it takes below version 3.10, reads the PSP's table size the same way |
 | `FreeModule` (KERNEL.46) | lowers a module's count, frees it at 0; TRUE, FALSE for a handle that is no module | **FreeLibrary's** handler on the same row shape: a library's count lowered, its WEP called and blocks freed at 0, and TRUE (`FreeLibrary`, which shares it, is void). A module that is not a library (the program, WIN16's own) is left alone, and the answer is then not defined. VBRUN300's one call ignores the answer |
 | `GetCodeHandle` (KERNEL.93) | the handle of the code segment holding a function, reloading it if discarded | **approximate**: GlobalHandle's answer for the pointer's segment when that is a block of the global heap (a library's loaded code, a module block), else the segment itself, which is what a fixed segment's handle is in real-mode Windows. A discarded segment is not loaded by this call; its thunk is (§124.26.2), and the pointer a program has is a thunk's. VBRUN300 copies its own segment 1 with it: `GetCodeHandle`, `GlobalSize`, `GlobalLock`. A library's discardable segment is a block of its own (§124.26.11), so all three answer that segment; a segment in a program's own claim answers itself, and `GlobalSize` of that is 0 |
 | `GetClassWord`, `GetClassLong` (USER.129, .131) | a class field by `GCW_`/`GCL_` index | **exact** for `GCW_STYLE`, `GCL_WNDPROC`, `GCW_CBWNDEXTRA`, `GCW_HICON`, `GCW_HBRBACKGROUND`, `GCL_MENUNAME` and `GCW_ATOM` (the atom `GetClassInfo` takes); `GCW_HMODULE` is the current program's (a class record keeps no module, so a class a library registered answers the program too); `GCW_CBCLSEXTRA` and the class extra words are 0 (RegisterClass keeps none, as `GetClassInfo` says), `GCW_HCURSOR` is 0, and a WIN16 control class or a bad window answers 0. One handler: a word's DX is 0. VBRUN300 asks `GCW_CBWNDEXTRA` (and reads its own words at the end of a window's extra bytes) and `GCL_WNDPROC` (is this window one of its own classes?) |

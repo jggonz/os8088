@@ -236,12 +236,13 @@ CORE_MAX    equ 17232            ; SPEC.md 96.15.4's extended-to-extended
 ; core cell is spent out of.
 %ifndef CORE_BSS_SIZE               ; `-DCORE_BSS_SIZE=n` is how the budget is
  %ifndef DOS_MEGA                   ; probed: bisect on it and the assertion
-CORE_BSS_SIZE equ 3517              ; below names the exact figure. +6 for
+CORE_BSS_SIZE equ 3818              ; below names the exact figure. +6 for
                                     ; dos_vcb, a byte a volume, less the
                                     ; launch-only word it replaced (SPEC.md
-                                    ; 96.11.11)
+                                    ; 96.11.11); +301 for DOS_NFH 8 -> 15,
+                                    ; seven handle records (SPEC.md 96.11.12)
  %else                              ; kern_mega's +2 is `dos_hslot`, the HMA
-CORE_BSS_SIZE equ 3521              ; host's slot maker (KERN-MEGA-DOS-PLAN
+CORE_BSS_SIZE equ 3822              ; host's slot maker (KERN-MEGA-DOS-PLAN
                                     ; 10.5 defect 4), and +2 again for
                                     ; DHK_XUNP, the child's EXEPACK hook
                                     ; (SPEC.md 96.40.9.1) - DHK_NENT 7 -> 8
