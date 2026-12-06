@@ -6833,6 +6833,16 @@ first:
 - if it is clear, NAV copies the pack's first record. INIT does this
   already; the TICK did not need to while KESTREL was the only system.
 
+*As built (G1):* the TICK that follows INIT finds `RRSNF_NEW` still
+pending, so a generated record would be made twice on the way in. NAV
+skips the second: when `RRST_SYS` already holds 'RS' with this GENVER,
+this seed and SETUP's context (tier 1, faction 0) in its head, the record
+is the one the seed makes and only the block is reset. The
+`regulus-gen-setup` row counts the generations on the way in: one.
+`NAV`'s `SELFTEST` verb (AX = seed, DL = tier, the faction 0) is the
+generator's door for a host (`t_regulus_genmod`); the spine never calls
+it.
+
 Then NAV calls `nav_init`. With `RRDF_RESUME` and a valid record ('RS',
 version 1), NAV leaves the record as it is and generates nothing.
 
@@ -6847,6 +6857,14 @@ Its cost, predicted on the 5150 over 5,120 seeds:
 
 That is one tick, at the start of a flight, hidden behind `SYSTEM`'s
 mode set.
+
+*Measured (G1, MartyPC, the 5150 and the XT):* the prediction is low by
+about 2.2x - rrgal's `C()` prices the draws and the arithmetic but not
+the record addressing, the name checks' scans or the zone bytes. SYS
+1234h (one attempt) takes **341k cycles, 71 ms**; F2F4h, tier 1's deepest
+refusal (five attempts), **980k cycles, 205 ms**, against rrgal's 456k
+for the same seed. Still one pause, once, between SETUP's Enter and the
+first frame of the flight. 18.16 has the figures.
 
 **`GENVER`** is 1.
 
@@ -7377,6 +7395,9 @@ CHARTS NAME IT SERA; THE CREWS WHO WORK HERE DO NOT CALL IT ANYTHING.`
 
 - The row's values are the public areas, then KESTREL, then **`SYS
   1A2B`**: the generated system, with its seed in four hex digits.
+  *As built (G2):* SHL's `sh_ar` is `FA_NPUBLIC + 1` on SYS; the seed is
+  SHL's `sh_gseed`. KESTREL's attract demo shows a public area for the
+  row's KESTREL and SYS alike (`FA_NPUBLIC`, as before).
 - Every value's field is 8 cells wide. `sh_names`' entries are 7 cells
   today and are padded.
 - The seed starts at 1234h. SHL keeps it in its bss between visits to
@@ -7388,7 +7409,7 @@ The keys, with the AREA row on `SYS`:
 |---|---|
 | Left, Right | step through the row's values, as today |
 | 0-9, A-F (typed) | shift the seed one hex digit left and put the typed digit in the low digit |
-| R (typed) | a new seed, from the tick counter |
+| R (typed) | a new seed, from the tick counter (*as built:* one LCG step of SHL's `sh_now`, `x * 25173 + 13849`, so presses a tick apart land far apart) |
 | Enter | sets `RRST_SCEN` as today's SYSTEM choice does (`RRSNF_SET \| RRSNF_NEW \| RRSNF_SYS`, `RRSN_AREA` 0), plus **`\| RRSNF_GEN`** and `RRSN_SYSSEED` = the seed; mode `SYSTEM` |
 | Esc | back to the title, as today |
 

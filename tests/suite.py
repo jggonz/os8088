@@ -4053,6 +4053,18 @@ SOAK = [
         "copy KESTREL (GENVER 0). Red arm: TIERS' tier-1 planet count "
         "doctored in the image must diverge",
         needs=("nasm", "unicorn")),
+    Row("regulus-gen-setup", "soak", py("tests/regulusgen.py"), 50.0,
+        "REGULUS-SPEC 18.10, 18.3, by KEYS on CGA, Hercules and VGA: SETUP's "
+        "AREA row Right x2 to SYS (SHL's seed 1234h), Enter: RRST_SYS is "
+        "`rrgal.py emit 1234` (TERUS) byte for byte, NAV at the home "
+        "station, no enemy; Esc, R (a new seed), F 2 F 4 typed: F2F4h, "
+        "Enter: its record (5 attempts, tier 1's deepest) and the "
+        "generation's CYCLES at the door, once on the way in (MartyPC's "
+        "counter at rg_gen and its return); 1234 typed back, measured too; "
+        "the row and the seed kept in SETUP; every slot empty after. Red: "
+        "SHL's Enter without RRSNF_GEN fails it (KESTREL flies)",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulusnav", "soak", py("tests/regulusnav.py"), 135.0,
         "REGULUS-SPEC 17: NAV and FLT on the 5150, CGA and Hercules, stepped "
         "by the host (RRMB_STEP) beside rrnav.spine_step through a whole "
