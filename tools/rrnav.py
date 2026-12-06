@@ -2421,7 +2421,8 @@ def emit_tick():
           ('NV_IC_ALWAYS', IC_ALWAYS), ('NV_IH_DOCK', IH_DOCK), ('NV_CL_BODY', CL_BODY),
           ('NV_NBLOB', len(S.NEB_BLOBS[0])), ('NV_MKGLARE', MK_GLARE),
           ('NV_MKSQUARE', MK_SQUARE), ('NV_MKSELECT', MK_SELECT), ('NV_MKEDGE', MK_EDGE),
-          ('NV_SIMVER', S.RR_SIMVER)]
+          ('NV_SIMVER', S.RR_SIMVER), ('NV_LIGHT0', R.DEFAULT_LIGHT[0]),
+          ('NV_LIGHT1', R.DEFAULT_LIGHT[1]), ('NV_LIGHT2', R.DEFAULT_LIGHT[2])]
     for n, v in eq:
         L.append('%-19s equ %d' % (n, v))
 
