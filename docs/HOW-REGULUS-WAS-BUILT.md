@@ -1250,6 +1250,76 @@ enemy's; after the kill (in open space) RNG went dark.
 
 Each of the three was broken on purpose and the row went red.
 
+## 2026-12-06 - The props built in: KESTREL's belt, gate, beacon and refinery (`RR_ABI` 21, `RR_SIMVER` 13)
+
+Until today a POI whose model was a prop drew as R3D's station: the
+fourteen props of docs/plans/REGULUS-PROPS.md were authored and proved but
+not shipped. Wave N7's half that remained was the pipeline, and it is three
+pieces (REGULUS-SPEC 11.6, 12.11).
+
+**One part, read at the door.** `rrmodel.py props` packs every prop into a
+PROPS part: a header, a directory (id, offset, length, class, radius, bump)
+and the blobs, 8,162 bytes (5,535 packed). The spine reads it into MODELS
+beside the panel TEXT, through a segment `OSAPI_SEG` derives rather than a
+segment value with a number added (a selector on kern_mega). MODELS went
+from 16KB to 28KB and the launch claim from 358KB to 370KB; the 360KB disk
+from 204 free clusters to 197. `rrbudget.py` checks the part.
+
+**One guest slot in R3D.** A kilobyte of bss in all four builds. The first
+frame that draws a prop copies its blob there and converts it the way INIT
+converts R3D's own models; after that it draws by the same paths as every
+model. rrexact draws 29 prop scenes exactly on all four raster cores.
+
+**Measured, and a defect the measurement found.** The first run of the
+navigation bench over KESTREL's props showed R3D loading the prop on EVERY
+frame: xform was 85k cycles where it should have been 25k. The flight's
+packet has an empty object 0 (model 0FFh) before the prop, and the loader
+cleared the slot's id before it checked the directory, so the empty object
+undid each load. The id is now cleared only once the copy starts. Two new
+rrexact scenes (the empty object first, and a held prop after a refused
+id) were red before the fix and green after it. Fixed, a load costs ONE
+frame 60 to 75k cycles. It lands on the frame after the arrival, which
+goes over the 318k budget on CGA and VGA. That is a dropped frame at an
+arrival, not a frame rate.
+
+**What you bump is what you see** (`RR_SIMVER` 13). Every prop's bump is
+now its own, from its drawn radius. The beacon was drawn at 210 hu and
+bumped at 80; it is now enlarged by a quarter and bumps at 260. The
+lanegate bumps as a ring: none through the aperture, a bump on the frame,
+and `EV2_GATE` raised while you are inside it. The gate was turned so its
+way through lies along the world's x. On the guest, in lockstep with
+rrsim, the fighter flew through it at full throttle: six frames of
+`EV2_GATE` and no bump. KESTREL's second station, REFINERY, now draws as
+the refinery.
+
+**A look pass**, with before and after sheets:
+
+- the spindle's arms now root at its core;
+- the beacon has a red lamp, which stays coloured on CGA;
+- the lancer gained a hump, so it has a body seen from the side;
+- the bastion's near turrets dropped a row, so its worst CGA pose is the
+  station's 160k.
+
+Making the props part showed one more fault. rrmodel accepted a
+"separating" plane that contained BOTH of two coplanar flat hulls, which
+was the lanegate's far level. It is refused now, and only the lanegate's
+bytes changed.
+
+**Tested.** A new soak row, `regulusprops` (CGA, 40 s), flies to the four
+prop POIs by Tab and J in lockstep with the reference, flies through the
+gate, and replays twelve of the flight's own packets through rrexact. Five
+breaks each turned it red:
+
+- the slot-clearing bug: "loaded 9 / 178 / 125 / 121 times";
+- NAV's per-model bump table: the blocks differ at the belt's arrival;
+- REFINERY's model put back to the station: "no frame names refinery";
+- the ring forced to bump: the blocks differ in the passage;
+- R3D converting level 0 three times: 12 replayed packets BAD.
+
+The bench's per-scene table is in REGULUS-SPEC 11.6. Every mean is under
+budget. The worst tenths of the near scenes and the gate's are over on CGA
+and VGA, as the built-in station's dock scale already was.
+
 ## Where it stands now (2026-12-06)
 
 The merged tree is green, now at `RR_ABI` 17 with slot M3. The fast tier
@@ -1334,7 +1404,8 @@ As the plans and the newest decision put it, in order:
 1. Watch whether the renderer intermittent comes back now that packets are
    written at the frame's end (the entry on the owner's eleven).
 2. The system generator, per REGULUS-GALAXY-PLAN.md once it is written
-   (nav plan 18.4), then props (nav plan Wave N7, less its second system).
+   (nav plan 18.4). The props are built (Wave N7, above); the generator's
+   STATION variants among them are its step.
 3. Wave N8: the navigation scenes measured on the three machines, the
    levers decided, kern_mega's session, then the final pass once.
 4. Phase 3: the galaxy's lane map and the run from start to death.
