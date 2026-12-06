@@ -4,7 +4,9 @@
     python3 tools/rrexact.py MACHINE ADAPTER [mesh|prims]
         MACHINE os8088_5150_herc_gla / os8088_5150_cga_gla / os8088_xt_vga
         ADAPTER herc / cga / planar16 / hercpage; the third word: mesh, prims
-        or fx (the extension alone: the flash and the marks)
+        or fx (the extension alone: the flash and the marks), or nav
+        (REGULUS-SPEC 17.9's NAV extension alone: markers, streaks, a large
+        object, a planet's phase, the sub-window - 47 scenes)
         (herc is R3D into COMPOSE - a Hercules beside a colour card:
         RRPRIMARY=herc on os8088_5150_both_gla makes the Hercules primary;
         hercpage is R3DH into the hidden Hercules page, a lone Hercules:
@@ -244,8 +246,97 @@ def poses():
                                 {"pitch": -500, "roll": 700}, {"move": -80}, {"yaw": -2600, "move": 10},
                                 {"roll": -1500, "pitch": 900}, {}]):
             out.append(("dust %s" % mo, dict(copy.deepcopy(sc), motion=mo, CONT=True)))
+    if only in (None, "nav"):       # THE NAV EXTENSION (REGULUS-SPEC 17.9)
+        out += nav_scenes()
     if only == "fx":                # the extension alone (11.1), quick
         out = [o for o in out if o[0] == "blank" or o[0].startswith("FX")]
+    if only == "nav":
+        out = [o for o in out if o[0] == "blank" or o[0].startswith("NV")]
+    return out
+
+def nav_scenes():
+    """REGULUS-SPEC 17.9 (Wave N3): the MARKERS (every style, at and past the
+    view's edges, moved, fewer, gone), the dust as STREAKS (scattered, at
+    speed, turning, back to dots), a LARGE object (grown x1.25 and more, off
+    every edge), a planet's PHASE (full to the rim's crescent, every quadrant,
+    the 14-degree disc, interlaced), and the SUB-WINDOW (a turning station
+    and gunship, a phase-lit planet, then the whole view again)."""
+    P = R.SHEET_POSES + [("roll", 37, 90, 200), ("odd", 201, 77, 13)]
+    w, h = g["w"], g["h"]
+    cx, cy = w // 2, h // 2
+    out = []
+    im, isel, igl = T.ink(T.MAT["beam"], 0), T.ink(T.MAT["glow"], 0), T.ink(T.MAT["dust"], 7)
+    def mk(dx, dy):
+        return [[cx + 20 + dx, cy - 10 + dy, 6, 2, isel, 0], [cx - 60 + dx, cy + 20, 4, 1, im, 0],
+                [cx + 70, cy + 30 - dy, 4, 1, im, 0], [cx - 30, cy - 40 + dy, 0, 0, igl, 0],
+                [4 + dx, 3, 4, 1, im, 0], [w - 2, h + 2 - dy, 4, 1, im, 0],
+                [cx + 5 * dx, 20, 9, 3, isel, 0], [-30, cy, 4, 1, im, 0]]
+    lines = [[cx - 8, cy, cx + 8, cy, "hull", 7], [cx, cy - 4, cx, cy + 4, "hull", 7]]
+    sc = R.ship_scene("gunship", 900, P[1], 0, (40, 10)); sc["lines"] = lines
+    sc["navx"] = {"markers": mk(0, 0)}
+    out.append(("NV markers", sc))
+    sc = dict(sc, navx={"markers": mk(5, 3)})
+    out.append(("NV markers moved", sc))
+    sc = R.ship_scene("gunship", 900, P[1], 0, (44, 10)); sc["lines"] = lines
+    sc["marks"] = [[cx + 30, cy - 25, cx + 30, cy - 25, 2, T.ink(T.MAT["sun"], 7)]]
+    sc["navx"] = {"markers": mk(5, 3)[:3] + [[cx, cy, 2, 1, im, 0], [cx + 9, cy + 9, 1, 3, isel, 0]]}
+    out.append(("NV markers fewer", sc))
+    out.append(("NV markers gone", dict(sc, navx={})))
+    out.append(("NV plain", R.ship_scene("gunship", 900, P[1], 0, (44, 10))))
+    # streaks: scattered (no streak), then a jump's speeds, a turn, dots again
+    sc = {"objects": [], "light": L, "dust": [[0, 0, 0]] * 16, "dseed": 0, "navx": {"streak": True}}
+    out.append(("NV streak scatter", sc))
+    for k, mo in enumerate([{"move": 60}, {"move": 160}, {"move": 255}, {"move": 255},
+                            {"move": 400}, {"move": 90, "yaw": 300}, {"move": 30}]):
+        out.append(("NV streak %d" % k, dict(copy.deepcopy(sc), motion=mo, CONT=True)))
+    pl = {"kind": "planet", "dir": R.unit((0.05, -0.04, 1)), "radius": 700, "mat": "steel", "shade": 5,
+          "night": [-90, 40], "nightmat": "night", "nightshade": 1, "phase": 60}
+    out.append(("NV streak planet", dict(copy.deepcopy(sc), backdrop=pl, motion={"move": 200}, CONT=True)))
+    out.append(("NV streak off", dict(copy.deepcopy(sc), navx={}, motion={"move": 40}, CONT=True)))
+    # a LARGE object: x1.25 (g 8), more, its edges past the view's
+    for k, (mdl, rng, grow, off) in enumerate([("station", 300, 8, (0, 0)), ("station", 300, 8, (-160, 0)),
+                                                ("station", 300, 8, (150, 40)), ("gunship", 300, 8, (0, -90)),
+                                                ("station", 320, 0, (20, 60)), ("station", 300, 12, (10, 0)),
+                                                ("raider", 300, 8, (0, 0))]):
+        sc = R.ship_scene(mdl, rng, P[k % len(P)], 0, off)
+        sc["objects"][0].update(big=True, grow=grow)
+        sc["navx"] = {}
+        if k == 2:
+            sc["backdrop"] = dict(pl, dir=R.unit((0.1, 0.05, 1)), radius=1024)
+        out.append(("NV big %d" % k, sc))
+    # a planet's PHASE: full .. the rim's crescent, every quadrant, 14 degrees
+    for k, (ph, nv, r) in enumerate([(127, [60, 40], 700), (100, [-80, 30], 700), (40, [20, -100], 900),
+                                     (-30, [-60, -70], 520), (-80, [110, 10], 1024), (-127, [0, 100], 700),
+                                     (2, [-100, 0], 300), (-128, [30, 30], 140), (70, [127, 127], 1024),
+                                     (-100, [-127, 1], 60)]):
+        sc = R.ship_scene("fighter", 3000, P[k % len(P)], 0, (300 - 70 * k, 80))
+        sc["backdrop"] = dict(pl, dir=R.unit((0.04 * k - 0.2, 0.03, 1)), radius=r, night=nv, phase=ph)
+        sc["navx"] = {}
+        out.append(("NV phase %d" % ph, sc))
+    sc = {"objects": [], "light": L, "backdrop": dict(pl, radius=1024, phase=-60), "navx": {},
+          "interlace": True}
+    out.append(("NV phase IL", sc))
+    out.append(("NV phase edge", {"objects": [], "light": L, "navx": {},
+                                   "backdrop": dict(pl, dir=R.unit((0.42, -0.2, 1)), radius=1024, phase=90)}))
+    out.append(("NV phase off", {"objects": [], "light": L, "backdrop": dict(pl, radius=1024, phase=90)}))
+    # the SUB-WINDOW: the viewfinder's turning model (17.12), a planet, then back
+    ppb = {"1bpp": 8, "2bpp": 4, "planar16": 8}[g["fmt"]]
+    sw, sh = (176, 120) if g["fmt"] == "1bpp" else (96, 72)
+    sub = [((w - sw) // ppb // 2) & ~1, ((h - sh) // 2) & ~3, sw // ppb, sh]
+    for k in range(4):
+        sc = R.ship_scene("station", 300, ("turn", 16 * k, 20, 0), 0)
+        sc["navx"] = {"sub": sub}
+        out.append(("NV sub station %d" % k, dict(sc, NOGLASS=k == 0)))
+    for k in range(3):
+        sc = R.ship_scene("gunship", 300, ("turn", 16 * k + 8, 10, 0), 0)
+        sc["navx"] = {"sub": sub}
+        out.append(("NV sub gunship %d" % k, sc))
+    out.append(("NV sub planet", {"objects": [], "light": L, "navx": {"sub": sub},
+                                  "backdrop": dict(pl, dir=[0, 0, 16384], radius=600, phase=-50)}))
+    sub2 = [sub[0] + 2, sub[1] + 4, sub[2] - 2, sub[3] - 8]
+    out.append(("NV sub moved", dict(R.ship_scene("raider", 300, P[2], 0), navx={"sub": sub2}, NOGLASS=True)))
+    out.append(("NV sub off", dict(R.ship_scene("raider", 900, P[2], 0), navx={}, NOGLASS=True)))
+    out.append(("NV sub plain", dict(R.ship_scene("raider", 900, P[3], 0), NOGLASS=True)))
     return out
 
 def lstoff(label):
@@ -286,6 +377,8 @@ with os88ui.boot("build/os8088-360.img", apps=os.environ.get("RRIMG", "build/reg
     scn, comp = d["segs"]["SCENE"], d["segs"]["COMPOSE"]
     prev = None
     state = None
+    pnoglass = False
+    psub = None
     pages = set()
     nglass = 0
     # THE GLASS (1bpp, 2bpp): once VID has presented a frame or two past the
@@ -293,7 +386,7 @@ with os88ui.boot("build/os8088-360.img", apps=os.environ.get("RRIMG", "build/reg
     # view on the card is COMPOSE's - VID's dirty-list copy, interlaced
     # rectangles (8.2) included
     VSEG, VY, VXB = (0xB000, 16, 17) if adapter == "herc" else (0xB800, 8, 8)
-    def glass(fr_, f0):
+    def glass(fr_, f0, rect=None):
         global nglass
         p.wait(lambda d: d["frames"] >= f0 + 3, "VID to present", guest=20)
         m.pause()
@@ -303,19 +396,28 @@ with os88ui.boot("build/os8088-360.img", apps=os.environ.get("RRIMG", "build/reg
             off = ((s_ & 3) * 0x2000 + (s_ >> 2) * 90 if adapter == "herc"
                    else (s_ & 1) * 0x2000 + (s_ >> 1) * 80) + VXB
             row = bytes(m.read(m.lin(VSEG, off), g["stride"]))
-            if row != bytes(fr_.buf[y * g["stride"]:(y + 1) * g["stride"]]):
+            want_ = bytes(fr_.buf[y * g["stride"]:(y + 1) * g["stride"]])
+            if rect is not None:        # a sub-window: the bytes VID copied (the
+                xs = [x for r in rect if r[1] <= y < r[3] and (len(r) == 4 or (y - r[1]) % 2 == 0)
+                      for x in range(r[0], r[2])]       # rest is the panel's)
+                row, want_ = bytes(row[x] for x in xs), bytes(want_[x] for x in xs)
+            if row != want_:
                 bad_.append(y)
         m.run()
         nglass += bool(bad_)
         return "  glass %s" % ("OK" if not bad_ else "BAD rows %s" % bad_[:10])
     for i, (name, sc) in enumerate(poses()):
         if prev is not None and not PAGED:
-            print("   (scene %d on the glass)%s" % (i - 1, glass(prev, f0)), flush=True)
+            print("   (scene %d on the glass)%s" % (i - 1, glass(prev, f0, psub) if not pnoglass
+                                                       else "  glass not compared (a sub-window changed)"), flush=True)
         if sc.pop("CONT", False) and state is not None:
             sc = dict(sc, dust=state["dust"], dseed=state["dseed"])
+        noglass = sc.pop("NOGLASS", False)
         seq = 100 + i
         sc = dict(sc, seq=seq)          # (a flare's twinkle reads RRSC_SEQ)
         m.pause()
+        if sc.get("navx") is not None:  # the NAV extension at RRSNX (17.9)
+            m.write(m.lin(scn, K["RRSNX"]), R.pack_navx(sc))
         m.write(m.lin(scn, 0), R.pack_scene(sc, flags=K["RRSF_EXT"], seq=seq))
         w2 = p.block()["slots"]["W2"][0]
         m.breakpoints([{"type": "execseg", "seg": w2, "off": TEND}])
@@ -326,7 +428,7 @@ with os88ui.boot("build/os8088-360.img", apps=os.environ.get("RRIMG", "build/reg
                 break
             m.run()
         dl = bytes(m.read(m.lin(comp, 0), K["RR_COMP_PIX"]))
-        ldl = bytes(m.read(m.lin(comp, K["RRD_LRECT"]), 4 * 128)) if "RRD_LRECT" in K else b""
+        ldl = bytes(m.read(m.lin(comp, K["RRD_LRECT"]), 4 * 255)) if "RRD_LRECT" in K else b""
         pk = bytes(m.read(m.lin(scn, 0), K["RRSC_SIZE"]))
         m.breakpoints([])
         sa = R.advance(sc, g)
@@ -354,6 +456,14 @@ with os88ui.boot("build/os8088-360.img", apps=os.environ.get("RRIMG", "build/reg
             pix = got[K["RR_COMP_PIX"]:]
         f0 = p.block()["frames"]
         m.run()
+        nx_ = sc.get("navx")
+        if PAGED and nx_ and nx_.get("sub"):   # a page: the window's bytes are
+            xb_, y0_, wb_, h_ = nx_["sub"]     # R3D's, the rest the panel's
+            rb = 32 if P16 else g["stride"]
+            keep = [j for j in range(len(want)) if y0_ <= (j // rb) % g["h"] < y0_ + h_
+                    and xb_ <= j % rb < xb_ + wb_]
+            pix = bytes(pix[j] for j in keep)
+            want = bytes(want[j] for j in keep)
         bad = sum(1 for a, b in zip(pix, want) if a != b)
         lit = sum(1 for b in want if b)
         ok = bad == 0
@@ -399,8 +509,12 @@ with os88ui.boot("build/os8088-360.img", apps=os.environ.get("RRIMG", "build/reg
         print(info, flush=True)
         prev = fr
         state = sa
+        pnoglass = noglass
+        psub = ([tuple(r) for r in fr.dirty] + [tuple(r) for r in fr.ldirty]
+                if (sc.get("navx") or {}).get("sub") else None)
     if prev is not None and not PAGED:
-        print("   (scene %d on the glass)%s" % (i, glass(prev, f0)), flush=True)
+        print("   (scene %d on the glass)%s" % (i, glass(prev, f0, psub) if not pnoglass
+                                               else "  glass not compared (a sub-window changed)"), flush=True)
     wdt, h, data = m.fbuf()
     os88marty.write_png_rgb("%s/exact_%s.png" % (OUT, adapter), wdt, h, data)
     if PAGED:                       # BOTH pages drawn and pinned, not one
