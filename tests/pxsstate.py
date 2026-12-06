@@ -432,8 +432,13 @@ def main():
                 check(g.byte("px_pause") == 1 and g.byte("px_hmsg") == 1,
                       "(c4) the focus lost: the game pauses itself, PAUSED on the bar "
                       "(px_pause %d, px_hmsg %d)" % (g.byte("px_pause"), g.byte("px_hmsg")))
-                gx, gy = dispcp.win_rect(m, m.sym, g.win)[:2]
-                mo.click(gx + 60, gy + 5)
+                # RAISED THROUGH os88ui, confirmed off wm_zord. A click at
+                # (gx + 60, gy + 5) assumed the game's title bar was on the
+                # glass there; on CGA SPEC.md 11.95 opens the Disk window
+                # zoomed at the same origin, so after (c4)'s click that point
+                # IS the Disk window's bar - the game was never raised and P
+                # went to the wrong window.
+                dispcp.raise_covered(m, mo, m.sym, g.win)
                 ticks(g, 10)
                 mo.to(4, 4)
                 check(g.byte("px_pause") == 1, "...and it STAYS paused when the window is "
