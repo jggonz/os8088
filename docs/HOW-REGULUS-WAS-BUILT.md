@@ -1,0 +1,777 @@
+# How Regulus Run was built
+
+Regulus Run - a 3D space combat roguelite for the IBM PC: an 8088 at
+4.77 MHz, on Hercules, CGA, and VGA or EGA in sixteen colours.
+
+This is the development diary REGULUS-PLAN.md section 14 names, written for
+later reuse on the website (CLAUDE.md, *Building an app or game in waves*,
+item 6). It records what the owner asked for and decided, what was built,
+what was found on the way, and what was measured, with the source of every
+figure. It is not the contract - [REGULUS-SPEC.md](REGULUS-SPEC.md) is - and
+not the plan; those are [REGULUS-PLAN.md](plans/REGULUS-PLAN.md),
+[REGULUS-COMBAT-PLAN.md](plans/REGULUS-COMBAT-PLAN.md) and
+[REGULUS-NAV-PLAN.md](plans/REGULUS-NAV-PLAN.md).
+
+**How to read the numbers.** Every figure is marked **measured** (on
+MartyPC's cycle counter, an emulated 4.77 MHz 8088, unless it says
+otherwise), **predicted** (arithmetic or a host model, not run on a guest)
+or **a budget** (a limit chosen and gated), with the section it comes from.
+"REGULUS-SPEC 6.5" means that section of the contract; "plan 10.1" means
+REGULUS-PLAN.md, "combat plan" and "nav plan" the other two. Commits are
+named by their short hash on branch `claude/space-combat-sim-plan-ghcnlx`.
+Nothing here was measured on a real 5150: every cycle count is MartyPC's,
+and a run on the owner's machine is still to be asked for (combat plan 12).
+
+**This diary was started after the fact.** The plan meant it to be kept as
+the work happened, with the budget table written in at each wave (plan
+4.6); it was not, and the first version is reconstructed from the plans,
+the spec's measured sections and the commit history. Where the record is
+silent, this says so rather than filling the gap.
+
+---
+
+## At a glance
+
+All of it so far happened in about seventeen hours of commits, from
+2026-12-05 12:15 UTC (the first plan, 40e018eba) to 2026-12-06 05:02 UTC
+(the owner's newest decision, 165df63fe), with many agents working in
+parallel worktrees and merging into one branch.
+
+| when (UTC) | what | key commits |
+|---|---|---|
+| 12-05 12:15 - 12:45 | the overall plan and the combat plan; the owner's answers folded in; the working pattern | 40e018eba, aabc50a97, 523cf57e6 |
+| 12-05 13:20 - 14:52 | the walking skeleton; the reference tools and four models; the simulator; the renderer byte-exact; FLT bit-exact; "the merged build flies" | c6ba47cdc, 22dc0d1f5, cec48bef0, d99589ff6, 4c1bbf68b, 391c417d2 |
+| 12-05 afternoon | the cockpit (VID), sound (SND), the shell (SHL) and the black box, the debugger (DBG), the tick at half cost | cd862ada6, 9ed673db7, deb7b8b84, 9f8b695e6, 1adadea20 |
+| 12-05 evening | the first test rows; sixteen colours on VGA and EGA; the renderer split per format; kern_mega; the size curve's third tuning; backdrops and the bad-scene benchmark | 2fb4c70b0, c497989d1, 04eaae3b9, 13c5dbe06, 4b377f7af, adf81731f |
+| 12-05 late | smooth turns; unrolled beams; the owner declines the gunship economy; the options; Wave 7 asked for; page flips without a wait; the Phase 2 plan | a85032b99, 754ddbc03, 7b7fbfb85, 2ab6f1c37, 2ba2f8870, 294784941, d3a65390c |
+| 12-06 00:00 - 02:00 | Wave 7 (missiles, flares, flash, marks, portraits, comms); Phase 2 Waves N0 and N1; the merge at `RR_ABI` 11; the system music; N2 | a22b38f81, bb51618c5, c46994239, e25e5a21f, 0959e8b10, 818d14627 |
+| 12-06 02:00 - 04:35 | N3 (the renderer's navigation primitives); the worst tick; N4 with N5 (NAV, the real module); the speed stops at zero; N6 (panels, map, dock); explosions and debris; ten new test rows; the three-way merge | 17ebfd826, 267343cfc, a270030d5, 1c85edd7f, da1557e2a, 2bd3bfc0a, 8236f9104, 01507a45d |
+| 12-06 05:02 | the owner: no authored second system; system generation comes before the galaxy | 165df63fe |
+
+---
+
+## 2026-12-05 - The brief, and what the owner decided first
+
+The game is a roguelite for the IBM 5150: fly one ship from a starting
+system toward Regulus through a galaxy of systems joined by lanes; fight,
+trade, take missions, outfit the ship; die; carry what the run earned into
+the next one (plan 1). It is built in layers, outermost first - meta,
+galaxy, system, area, encounter, station - and the innermost one, combat
+with one ship in front of one backdrop, was planned to be built first.
+
+Five pillars were set down before any code (plan 1.1): about 15 frames a
+second on a 4.77 MHz 8088 on Hercules and CGA; never out of room; a
+deterministic simulation; debuggable by an agent; and no single large
+coordinate system. The first pillar was set against the closest game
+already in the tree, Clear Skies, which measures 3.5 to 8.0 frames a
+second on Hercules in flight (SPEC.md 88, measured); the plan's answer was
+to draw far less, not to draw faster - at most two major objects, no
+ground or sky, no near-plane clipping, a partial-screen view.
+
+The two plans went up as proposals at 12:15 (40e018eba). Eighteen minutes
+later the owner's answers were folded in (aabc50a97). Plan 16 records
+them:
+
+| question | the owner's answer (2026-12-05) |
+|---|---|
+| Roll | wanted, if it does not tank performance |
+| Colour in Tier A | 16 colours if performance allows, and **planned at 16 from the start** either way |
+| Memory | assume 640KB with about 480KB for the game; arenas or claims as suits |
+| Disk | its own disk, permanently |
+| Recordings for the player | early, so a broken fight can be recorded and sent |
+| Backdrops | several per area, at most four, never two on screen |
+| Sound | AdLib as well as the speaker; music if the budget allows |
+| Kernel | ours to change when the game needs it |
+
+The colour answer carried a rule worth keeping: colour added later ends up
+as four colours and a few add-ons (plan 3). So every model face carries a
+*material*, never a colour; art is authored against one 16-role palette,
+Regulus-16; and CGA and Hercules are *reductions* of the sixteen-colour
+game, derived by `tools/rrtables.py`, not the game with colour added.
+
+Twelve minutes after that came the owner's working pattern for the time
+before the merge (523cf57e6, plan 10.1):
+
+- **Nothing is shipped until the game merges**, so no old format, test or
+  content is maintained: a superseded recording format, model format or
+  module ABI is deleted, not versioned.
+- Working agents verify on the host, with the reference tools and by one
+  boot to look; they do not write a long-running row for every fix.
+- **Tests are written by a separate agent that trails the work by a step
+  or two**, so it tests what has settled rather than a prototype.
+- The fast budget gate is the exception and runs from the first build.
+- The full pass (the soak union, `test-full`, the measurements) happens
+  once, before the merge.
+- Fable agents take the short, critical pieces (contracts, the spine,
+  kernel changes); Opus agents take the rest, in parallel where files do not
+  overlap.
+
+The same commit added the **definition floor**: a locked target is never
+drawn smaller than the size at which its silhouette, facing and shading
+still read - set by readability, tuned first on a playable build, because
+Wire Arena's figures lose definition halfway across a small arena (combat
+plan 5.2).
+
+## 2026-12-05 - The architecture, and why
+
+### A spine, modules in slots, and budgets the build enforces
+
+Clear Skies reached 61,100 of its 61,440 bytes with 340 free and its
+diagnostic builds stopped fitting (plan 2, quoting SPEC.md 88). Regulus Run
+was therefore designed as many segments from the first commit (plan 4):
+
+- **The SPINE** is segment 0 of `REGULUS.O88`: the identity, the one
+  fullscreen bracket the whole game runs inside, the frame loop, the module
+  manager, the services and the debug block. It is the only code that
+  calls the kernel. Budget: **12KB**, an `%error` in the source and a gate
+  in the build. "If a routine knows what a ship is, it is in the wrong
+  segment."
+- **A MODULE** is a separately assembled part with a standard header and a
+  verb table, loaded into a fixed **slot**: V (video), W1 (simulation), W2
+  (renderer), M1 and later M2 (mode modules), S (sound), X1 (debugger), X2.
+  Modules never call the kernel and never call each other; they meet only
+  in shared data segments (STATE, SCENE, COMPOSE, TABLES, MODELS). Any
+  module can therefore be absent or replaced.
+- **Memory is granted once, at launch**, as the parts standard's eager
+  carve, so a refusal is instant and before any disk read, never in the
+  middle of a fight, and the game's whole memory need is one number a test
+  can assert. This needed one SDK addition, `apps/os88pinto.inc`'s
+  `op_into` (a lazy part read into a segment the caller names), built in
+  the walking skeleton (c6ba47cdc).
+- **Budget gates**: `tools/rrbudget.py` runs on every `make regulus` and
+  fails the build when a module passes 90% of its slot (it warns from 75%),
+  the spine passes 12KB, an ABI byte disagrees, or a module's listing shows
+  a direct far call (REGULUS-SPEC 2). A module past 75% is split by a
+  playbook fixed in advance (plan 4.7): data out, cold code out, split by
+  frequency, then by subject.
+- **No writes through CS, from the first commit** - free then, and what
+  kern_mega needs (plan 4.4).
+
+The rule for crossing a boundary is priced, not hoped: a far call is
+about 280 cycles (derived in Wire Arena's parts plan), so the budget is 16
+crossings a frame and none inside a loop (plan 4.5). The debug block counts
+them; Wave N1 measured 10 a frame at three ticks a frame in `SYSTEM`
+(REGULUS-SPEC 17.17, measured).
+
+### A deterministic simulation with host reference tools
+
+The simulation is a pure function of the start state and one input word a
+tick (plan 6.1). It never reads the frame counter, the wall clock or
+anything the renderer produced, and works in normalised view units, so a
+recording made on Hercules plays identically on CGA. The tick runs at
+36.41 Hz, exactly twice the system tick (plan 5).
+
+Two host programs are the specification, and the assembly is held to them:
+`tools/rrsim.py` is the reference tick (FLT must match it checksum for
+checksum) and `tools/rrrender.py` the reference rasteriser (R3D's output is
+compared byte for byte). Phase 2 added `tools/rrnav.py` for navigation. The
+precedents named were WEAVE's `weavesim.py` and isoTron's simulator (plan
+6.4). In practice this is what let agents work in parallel: a rule is
+developed on the host in milliseconds and a guest row only proves the two
+agree.
+
+### Recordings, and a black box that is always on
+
+A `.RRC` recording is a head, the simulation's start state, and a stream of
+(hold ticks, input word) records with a CRC-16 checkpoint every 256 ticks,
+so a divergence is reported at the first window where it happens (plan
+6.2). Because the owner asked for recordings *early, so a broken fight can
+be recorded and sent*, every flight is recorded from its start and one key
+(F9) saves it beside the game. When something breaks on the owner's
+machine, the file is the bug report. The plan's separate `REC` module in
+slot X2 was never built: the ring is FLT's and the file SHL's (nav plan 14
+item 10, REGULUS-SPEC 15.4).
+
+### One renderer source, a build per format
+
+The renderer exploits what a general 3D engine cannot assume: at most two
+objects, never partly behind the eye, small against their range, and
+models that are ours to shape (combat plan 4). Everything arrives in view
+space (the universe moves round the player, so there is no camera
+transform); one scale per object (weak perspective, no divide per vertex);
+vertices on a small integer lattice, so a vertex is table reads and adds;
+convex hulls with draw orders chosen by plane tests, so no sort and no
+depth buffer; and a bump range that means no polygon is ever clipped
+against a near plane.
+
+It was planned as one module with three raster cores (1bpp, 2bpp, planar).
+It was split at 88.5% of its 32KB slot (28,992 bytes; REGULUS-SPEC 11.5)
+into one source assembled once per format, and later once more for a
+target: **R3D** (1bpp into COMPOSE, a Hercules beside a colour card),
+**R3DC** (2bpp, CGA), **R3DP** (planar, mode 0Dh on a VGA or an EGA) and
+**R3DH** (1bpp straight into a lone Hercules' hidden page). A machine only
+ever loads one (04eaae3b9). VID was split the same way into VIDH and VIDC
+for Wave 7's cockpit (8c559a03b); VID had reached 75.9% of its slot with
+the interlaced backdrops (REGULUS-SPEC 11.3.1), past the 75% line.
+
+## 2026-12-05 - Phases 0 and 1: from a skeleton to a game that flies
+
+The combat plan's waves were not all named in the commits; the record
+below follows the commits.
+
+- **The walking skeleton** (c6ba47cdc, 13:20): `rrabi.inc` and the first
+  REGULUS-SPEC, the spine with its slot loader, far-call thunk, services,
+  bracket and debug block, a minimal video module, `op_into`, `make
+  regulus` with its per-module budget table and `make regulusdisk`. The
+  commit says it was looked at on CGA, Hercules and VGA under MartyPC and
+  not yet run on kern_mega.
+- **The reference tools and the first four models** (22dc0d1f5):
+  `fighter.rrm`, `gunship.rrm`, `raider.rrm`, `station.rrm`.
+- **The reference simulator and three sample recordings** (cec48bef0).
+- **R3D, byte-exact against the reference** (d99589ff6), then **FLT,
+  bit-exact against `rrsim`** (4c1bbf68b).
+- **The size curve with a ceiling** (531923f08), and **"the merged build
+  flies"** (391c417d2, 14:52): booted on CGA and Hercules, a keyed flight's
+  recorder ring replayed in the reference simulator to the guest's own
+  state.
+- **The cockpit and its instruments** (cd862ada6), **SND** with effects
+  and music on the FM chip and the speaker (9ed673db7), **the shell**
+  (9f8b695e6: five modes, the black box's save, the attract demo) and
+  **DBG** in slot X1 with its F10 overlay (1adadea20).
+
+**The size curve was tuned three times by looking** (combat plan 5.2). The
+first values were a sixth of the view's height at the end of the fight
+band and an eighth at the floor. After the first contact sheets the ship
+became about a half of the view's height at 150 m, a third at 2.5 km and a
+quarter at 12 km. After the owner's first flights - which sat at 200-800 m,
+inside 1 km for 96-97% of ticks, where that curve was nearly flat - four
+anchors: a half at 150 m, a third at 1 km, a quarter at 2.5 km and an
+eighth at 12 km (4b377f7af). The renderer and the simulation read one
+curve, so what you see is what you can hit.
+
+**The tick was halved** (deb7b8b84, `RR_SIMVER` 3; REGULUS-SPEC 12.5,
+measured, fighter v gunship seed 5, median per tick): no input 9,954 ->
+6,521 cycles; all three axes held 18,922 -> 9,767; a bot's fight 13,805 ->
+7,533. The rules were changed to buy it - turns as three shears, bolts
+moved every other tick, the enemy's work spread over a three-phase cycle -
+and each change was checked against `rrsim.py sweep` so that fights kept
+their character and a passive player still lost.
+
+## 2026-12-05 - The frame-rate fight, and the bad scene
+
+**The first integrated frame** (REGULUS-SPEC 6.4, measured once, fighter v
+gunship seed 7, 1,199 ticks, the host stepping two ticks a frame): 357,315
+cycles on CGA and 450,775 on Hercules - **13.1 and 10.3 frames a second**,
+against targets of 15 and 12. Raster and present stood between; the dust
+alone was 45,000 cycles of either. The prediction had been 203,000 to
+249,000 cycles a frame by instruction count, and 10 to 15 frames a second
+after Clear Skies' "everything costs about twice" rule (combat plan 2,
+predicted). The measurement landed inside the doubled range.
+
+A frame-cost pass (82cc66615, c077b8a9f) and a raster pass after the W2
+split took the same fight to 313,662 cycles on CGA (15.1 fps), 389,071 on
+Hercules (12.0) and 308,515 on VGA (15.3 mean, 16.4 median) (REGULUS-SPEC
+6.4, measured). A gunship face still costs about 6,400 cycles to set up and
+a row about 430, most of it the 8088 fetching the row's 80-odd bytes of
+code.
+
+**An average was not good enough, so a bad scene was defined** (adf81731f,
+REGULUS-SPEC 6.5): a backdrop in the view, the player turning, the gunship
+(the costliest model) at its normal fighting range, both mounts firing,
+240 host-stepped frames, deterministic, with the guest's orientation and
+backdrop checked against `rrsim` every frame. `tools/rrbench.py` is the
+harness and `tools/rrexact.py` the byte-for-byte exactness check beside it.
+It is a measurement, not a suite row: a run is two to four minutes.
+
+**Levers, each measured in that scene** (REGULUS-SPEC 6.5's table):
+
+| lever | result | status |
+|---|---|---|
+| discs drawn as polygons through the mesh cores | planet raster -49% on Hercules (64k -> 33k mean), -42% CGA, -46% VGA | adopted |
+| four nebula blobs, not six | W1.FRAME -7k, transform -5k on a nebula frame | adopted |
+| re-orthonormalise `W` every fourth frame | -1.7k every frame | adopted |
+| interlaced backdrops (even rows only) | Hercules planet frame -9.1k mean, -28k worst tenth - about half the prediction | adopted as option F1, default on Hercules only |
+| 12 dust particles, not 16 | -8.0k Hercules, -7.8k CGA, -4.6k VGA (no backdrop) | adopted as option F2, 16 by default |
+| beam lines walked unrolled | a two-beam frame's lines -40% on Hercules (67k -> 41k) | adopted (754ddbc03) |
+| scroll-friendly spans; no backdrop under the ship; a cheaper repeated row; skipping a face a nearer hull covers | each costs more than it saves, by the arithmetic | rejected |
+| **the gunship without its two side faces** | meshes -24k on Hercules, -18k CGA, -17k VGA at the mean | **declined by the owner** |
+
+**The rejected model economy is the one to remember.** A throwaway
+`gunship.rrm` with the body's two side faces removed was built and
+measured: about 24,000 cycles a frame on Hercules, 31 rows and one face. In
+half the frames no pixel differed; at worst 209 pixels did - a black slot
+where a steel-blue strip had been. **The owner declined it from the
+pictures on 2026-12-05: the ship looks odd without them** (7b7fbfb85). It
+is kept on record as a last resort if no other lever reaches the target.
+
+**The options cost nothing when off.** The first build of the options read
+them in place, about 1.9k cycles a frame on Hercules and CGA and 3.3k on
+VGA with every option off (REGULUS-SPEC 6.5, measured instruction by
+instruction). REGULUS-SPEC 5.4 then made it a rule: an option is applied
+when it changes, by patching code, and a frame with every option off runs
+the base's instructions (234a95992). Measured afterwards, options off
+differed from the base by the bench's own noise and, instruction by
+instruction, by -32 cycles (SHL's key test).
+
+**Smooth turns** (a85032b99, `RR_SIMVER` 6; REGULUS-SPEC 12.5.1). The
+owner's report was that holding a turn, the dust "jumps, jumps, pauses,
+jumps". Each axis had turned only on its own phase of three, so a held yaw
+published 2,2,2,2,0 half steps frame after frame. The new rule pays owed
+half steps round-robin among the held axes: measured on CGA, frames with
+zero half steps went from 24 of 120 to 0, the spread per tick from 55% to
+28%, at about +1.6k cycles a tick while an axis is held.
+
+## 2026-12-05 - Sixteen colours, page flips, and kern_mega
+
+**D6, the planar core, decided Tier A's colour** (c497989d1; REGULUS-SPEC
+8.3, measured over 72 pinned poses). A VGA's row costs 476 cycles, a middle
+byte 41, a polygon 5,000; the EGA path's row 621 and its middle byte 57;
+the CGA core's row in RAM 472 and its middle byte 28. So the planar raster
+is within 4% of the CGA one with no copy after it, and **Tier A's colour
+is sixteen**: the four-colour fallback was not needed. MartyPC models no
+EGA, so the "EGA path" is the bit-mask path run on a VGA. The kernel item
+it needed, K3a (`OSAPI_FSX_PAGE` flipping mode 0Dh, and the mode offered on
+an EGA), landed as fea3325f8.
+
+**Page flips without a wait** (294784941; REGULUS-SPEC 8.3, 8.4). The
+flip's retrace wait had been the whole of the planar present, 37-38k
+cycles of a frame. A CRTC latches the start address at the next retrace
+whatever the caller does, so the flip now returns at once and the first
+write into the page just left asks `RRSV_LATCH`, which waits only when the
+latch has not happened yet. A lone Hercules got the same shape: R3DH draws
+straight into the hidden page and the present is a flip - no COMPOSE copy,
+no dirty list. Measured (6.5, options off): a lone Hercules 395k -> 362k a
+frame with no backdrop, VGA 322k -> 291k. On the glass, sampled once per
+displayed frame across 30 pinned frame changes: on the lone Hercules before,
+28 of 30 changes were seen half-copied; after, 16 were torn by one line
+between two complete pictures and 14 changed whole; no sample on either
+machine held a pixel of neither picture. A lone Hercules that exited on page
+1 had come back to a desktop showing the game's last frame; EXIT now puts
+page 0 back.
+
+**kern_mega** (13c5dbe06; REGULUS-SPEC 6.3). A part read inside a
+real-mode bracket is refused by the kernel, so the design changed: **no
+load inside the bracket reads the disk, on any kernel**. The door fills a
+**module cache** of expanded images, and a load is a copy out of it. A
+load the cache cannot answer leaves the bracket, reads the part at the
+door and comes back - the "return door" - and that is the one path on
+every kernel, so the path kern_mega depends on is the path every test of a
+miss runs. Two faults only kern_mega showed: segment arithmetic (`RRG_VSEG`
+plus a step) closed the package with a `#GP` in a protected-mode bracket,
+fixed by asking the spine for the second page's segment (`RRSV_SEGAT`); and
+VID's present wrote through CS fourteen times, which kern_mega completes
+with a fault per write. Removing those writes costs 582 cycles a frame on
+Hercules and 639 on CGA (measured, 0.2% of a frame) - "the price of the
+rule on the kernel that never needed it."
+
+What ran there (REGULUS-SPEC 6.3): Bochs (a 386, its VGA) from C: and from
+a 1.44MB B:, real-mode and protected-mode brackets, the door, flight, F9's
+save replayed by `rrsim.py play`, F10; 86Box's mr286 with CGA, Hercules and
+VGA in real-mode brackets, with a Sound Blaster's FM chip written inside
+the bracket; `tests/regulusflight.py herc` under 86Box, the block equal to
+`rrsim` for 300 ticks. Phase 2's spine was later run on Bochs in a
+real-mode bracket only, and the first run of the return door there closed
+the package with a `#GP` in NAV's INIT: the door bound the modules with the
+real-mode paragraphs a real-mode bracket had left behind. The door now
+takes its own segments afresh before every bracket.
+
+**The module cache grew a second row.** At `RR_ABI` 9 one machine's
+modules were 54,592 bytes of a single 57,344-byte row (95.2%) with NAV, the
+video split and the portraits still to come, so the cache became two rows
+with a directory over them, PIN and KEEP classes, and least-recently-loaded
+eviction (REGULUS-SPEC 7.4). The gate does what the door does, for every
+machine's pair of alternates. Wave N6 grew row 1 again (below).
+
+**Door times, measured on the 5150 twins** (REGULUS-SPEC 7.4): the first
+door, Enter to the first frame, 7.98 s on Hercules and 7.02 s on CGA (5.6 to
+5.9 s when the cache was introduced: the modules had grown by a third);
+every later door 2.32 s and 1.37 s with no disk read; a return door 1.85 s
+and 1.57 s, two reads.
+
+## 2026-12-05 to 12-06 - Wave 7: closing the first round of combat
+
+After the first flights, before leaving combat for the traversal layer, the
+owner asked for a list (combat plan Wave 7, 2ba2f8870) - "NOT the balance
+pass" (the gunship being mostly unusable by the player was already known):
+
+1. A beam that misses is SEEN to miss.
+2. A hit FLASHES the enemy, at next to no cost: an ink swap, never a
+   second draw.
+3. A primary and an ALT weapon on every ship; the first alt is a tracking
+   missile.
+4. FLARES, which distract a missile.
+5. Ammunition on the cockpit in little room: a small font, because
+   full-size text is huge on CGA.
+6. PORTRAITS of the player and the enemy, animated: a glance, a grimace on
+   a hit, a mouth when they speak.
+7. TAUNTS and communications on the message line.
+
+All seven are ticked in the plan. The simulation side came first
+(a22b38f81, `RR_SIMVER` 7), then the drawing: the flash patches R3D's two
+ink sites, a missile and a flare are MARKS (a few pixels) rather than
+polygons, the small font and the `M2 F5` / `LOCK` / `MSL!` readout, the
+portraits VANCE and KRAG out of a new ART part, and `comms.txt`'s pools of
+lines of at most 20 characters (bb51618c5, f5b11c665, 2f91c24cf).
+
+**The portraits were prototyped first, on the host** (3e121e9f5; combat
+plan Wave 7 prototypes). The first guess of a 40-48 pixel portrait did not
+survive measurement: the 320x200 side posts are 31 pixels wide, so the
+portrait is 24x28 there and 48x44 on Hercules. PackBits RLE bought 0-4% on
+art this dense, so the assets are stored raw and the disk's own packing is
+left to win bytes. A ten-rule style guide for future pilots is in the plan.
+
+**What it cost** (REGULUS-SPEC 6.5, measured, the bad scene with the
+portraits on): the mean frame moved by -1k to +1k, inside the bench's
+noise. A missile's frame got *cheaper* on the 5150 twins, because the mark
+replaced the missile's line; a flashing object is cheaper than a lit one.
+The cockpit's `V.HUD` rose 0.9k to 2.1k at the mean in that scene.
+
+**The merged tree** (e25e5a21f, `RR_ABI` 11), stored as the bench's base,
+mean / worst tenth, thousands of cycles (REGULUS-SPEC 6.5, measured):
+
+| adapter | no backdrop | planet | target |
+|---|---|---|---|
+| Hercules (lone) | 364 / 429 | 412 / 537 | 398 |
+| CGA | 320 / 382 | 363 / 467 | 318 |
+| VGA | 292 / 345 | 329 / 416 | 318 |
+
+So with no backdrop the mean meets the target on Hercules and VGA and is at
+it on CGA; a planet in the view is over on all three, and the worst tenth
+is over everywhere. The next levers REGULUS-SPEC 6.5 names are the declined
+side faces (~20k, the owner's call), the face set-up (~50k of a Hercules
+frame) and the beams' pieces as VID copies them.
+
+**Sound** (REGULUS-SPEC 14.6, measured). The plan predicted music "well
+under 1%" of the machine. The speaker meets 1% at rest; the FM chip does
+not - the combat song alone is 1.63%, a heavy exchange 9.2% - and about
+half of that is `SOUND.DRV`'s write delays. The songs were arranged to the
+price; a delay sized to the CPU is the change named to fix it. The system
+round's music (SYSTEM, JUMP, STATION and five stings) followed in
+0959e8b10.
+
+## 2026-12-05 to 12-06 - Phase 2 planned: a place to fly in
+
+The owner's brief for Phase 2 (nav plan 15): a system is a map with points
+of interest; out of combat, a Subspace Navigation mode with squares round
+points of interest, aiming to select and a key to engage; a jump in which
+the dust streaks and bodies grow as you approach; at a planet or a station
+you can get closer than combat allows; interception - dragged out of
+subspace with an enemy about 10 km away, its likelihood tunable per area.
+
+The plan (d3a65390c) was produced with `tools/rrnav.py`, a host prototype
+that does the 8086's integer arithmetic, counts its own multiplies, draws
+through `rrrender.py` and prices what it drew with the spec's measured unit
+costs. Its predictions are marked as such. Ten questions went to the owner
+(nav plan 16) and were answered on 2026-12-06 (nav plan 18.1):
+
+| question | decided |
+|---|---|
+| how long is a jump | 4 to 10 s by distance |
+| can you steer in a jump | no - "point to point, not live fly"; J aborts |
+| is the map a separate screen | a bonus, wanted if it comes out like the prototype; after the overlay, the jump and interception |
+| how many squares | six at a time is fine as long as moving the view reaches all of them; the POI under the crosshair shows its info; a SCAN key |
+| names on screen | on the message line; a tag on the selected square once a small font draws in the view |
+| does a selection stay | latched, and J turns the ship onto it |
+| how do you escape | beyond 2.5 km, a 3 s spool a hit restarts; keep the numbers tunable |
+| how large is "close" | do what works for a first pass; the owner judges by seeing it |
+| planet phases | yes, wanted |
+| a background-ship backdrop | not now: plan the format, add none |
+
+Said in the same round (nav plan 18.2): the "insert the Regulus disk"
+retry belongs in this round; open space is an area anywhere and no POI is
+hard-coded; there are two CLASSES of prop, station-like and planet-like,
+"rather than two special cases"; scans and communications come in BOTH
+forms - a console form in the lower console and a viewfinder form that
+takes the main view and pauses the simulation - chosen per situation from
+a table, with one text source; and on memory, "use memory smartly, but
+claim it as needed".
+
+**The memory ceiling was measured rather than assumed** (REGULUS-SPEC 2,
+measured on QEMU because MartyPC has no network card, with the four
+drivers the owner named): 503.5KB free with the kernel's purgeable caches
+shed, 472.5KB with its read-ahead kept; the ceiling is **440KB** (the
+earlier 448KB was a budget), and the launch claim at Wave N6 is 306KB plus
+the spine. Not run: the game launched on that QEMU machine itself.
+
+**The panel prototype** (0c5100736; nav plan 17) compared three places to
+put scan and comm text, with pictures drawn over the cockpit captures and
+costs *estimated* from measured unit costs. It recommended a hybrid; the
+owner chose both forms by situation.
+
+## 2026-12-06 - Waves N0 to N5: navigation, the jump and interception
+
+- **N0 and N1** (c46994239): the contracts (REGULUS-SPEC 17) and the
+  spine - slot M2, the cache directory and its second row, the mode rows,
+  the keys, the return door, a stub NAV. Measured (17.17): a forced miss
+  back in `SYSTEM` in 1.57 s (CGA), 1.85 s (Hercules), 1.90 s (VGA); the
+  disk-out retry (K5) by a wrong file name in memory, then Enter, straight
+  into `SYSTEM` in 1.4 to 1.8 s. **Found on the way**: at `RR_SIMVER` 7 the
+  block was 287 bytes, an odd number, and SHL copied it as words, so every
+  F9 save failed to replay and the attract demo's start state lost a byte.
+  Both copy bytes now.
+- **N2, flight without a fight** (818d14627, `RR_SIMVER` 8): the world's
+  orientation `W` in the simulation block, the enemy optional, a station as
+  a local object you can bump, one spawn path for every enemy, `.RRC`
+  format 2. Measured (17.18): a Skirmish pays +1,089 cycles the two ticks
+  of a frame for the new tests; no-enemy flight saves 45% of the tick.
+  **Found**: the cockpit said TARGET SHIELDS DOWN with no enemy present;
+  and a test that poked a position without its range made the arbiter's
+  IDIV overflow - a divide fault on an 8086. The cosine is clamped since.
+- **N3, what is drawn** (17ebfd826): markers, streak dust, a large object
+  growing at the dock, planet phases and a sub-window, in `rrrender.py`
+  then R3D's four builds. Measured (17.9.1): **markers cost twice the
+  prediction** (about 9,000 cycles of R3D each, six for 46-54k) and
+  **streaks two to three times** (72-100k more than dots, against 34-39k
+  predicted); the large object came in as predicted. `rrexact.py` found a
+  fault older than the wave: a line wholly in one byte drew nothing, and a
+  streak is often one.
+- **The worst tick** (267343cfc; REGULUS-SPEC 12.5.3). N2 left it at 15,608
+  cycles in the model against a 13,000 budget and offered the owner (a) a
+  restructure that changes nothing the player sees, estimated at ~14,200,
+  or (b) a visible cut. **The owner chose (a): "Optimizing for 14.2k seems
+  fine for now."** Doing it found the model had looked at the fighter only:
+  the true worst was 16,556 (gunship v gunship), and on the guest 22,857 -
+  the model underbills by about a third. The changes that moved no bit took
+  the model to 15,984 and the guest's worst to 20,108-20,448. Three of the
+  offered levers turned out to cost more than they save and were rejected.
+  The honest position is recorded: the accepted ~14.2k was an estimate
+  from a model that saw one ship.
+- **N4 with N5's interception** (a270030d5): NAV, the real module - the
+  overlay, the selection, the jump, arrival, abort, interception and
+  escape, SETUP's SYSTEM choice. Equal to the reference three ways
+  (17.19): NAV under an emulated 8086 on the host (unicorn) for 48,000
+  fuzzed ticks over twelve seeds; the game on MartyPC's CGA and Hercules
+  for 374 host-stepped steps through every scenario; and the session's
+  recording replayed by `rrnav.py play`. By keys on CGA, Hercules and VGA,
+  the game's own odds intercepted the jump on VGA and Hercules.
+  **Found by the measurement**: an arrival set the video mode afresh - a
+  1.7-million-cycle frame, a third of a second, at every arrival - now
+  skipped with `RRMF_CKPT`; and a square round a large disc cost its whole
+  box, so a doubled square round a planet copied the planet's area twice a
+  frame (`MARK_DISC_MAX` capped it; 6ea2c939f later drew large markers as
+  their edges).
+- **The speed stops at zero** (1c85edd7f, `RR_SIMVER` 9). The owner: *"the
+  speed should always hit '0' on the way by to negative (right now I go
+  straight from moving forward to moving backward with a single
+  keypress)."* A hold now stops at exactly 0 and a new press goes on
+  (REGULUS-SPEC 12.9).
+
+## 2026-12-06 - Wave N6: the panels, the map, the dock
+
+Wave N6 (da1557e2a; REGULUS-SPEC 17.12, 17.12.1, 13.5.1, 17.20) built the
+panel in both forms with its text, hails and choices, the full-screen map,
+the dock screen, the scanner's dot on the selection, the jump's countdown,
+F9's system record, a dark TGT well when there is no target, the speed
+bar's REVERSE, and the owner's first-look items.
+
+**The mid-jump sky hop.** Measuring the destination's place on the glass
+every tick of a jump (17.20) found that before this wave, at the departure
+the destination moved by the nudge (up to 890 pixels, off-screen to the
+centre), the disc vanished for the 18 ticks of the drop-out, and **mid-jump
+the whole sky hopped 100 to 220 pixels** (MERIDIAN from HIGHDOCK: 128 -> 22
+pixels on CGA) - the re-squaring of a left-handed `W`. The fix is a
+right-handed re-base, the destination pinned at the drop-out, and no
+departure re-base (656b383a3, 78a769d2f). Measured after: 0.0 pixels at
+the departure, 0.4-0.8 at the drop-out, and the largest step between two
+ticks of a jump 0.9 pixels. For the swap at the jump's ends the owner had
+said: "fake it is fine here ... keeping the box, and the background art,
+in place - and just actually ending up at the new place" (REGULUS-SPEC
+17.4).
+
+**The viewfinder's open cost three to six times the prototype's
+estimate.** The prototype estimated 150-480 thousand cycles to open a panel
+and 80-230 to close it. Measured (17.20): the viewfinder's open 1.22-1.47
+million on CGA, 2.29-2.55 million on Hercules and 2.07-2.35 million on VGA -
+the text is built glyph by glyph into a mask and put a row at a time, and
+mode 0Dh a plane at a time. That is a pause of 0.25 to 0.5 s at a moment
+the simulation stands still anyway. A station turning in it runs at 19.6
+frames a second on CGA and VGA and 14.5 on Hercules (the prototype said
+21/15/22).
+
+**The POI console dwell.** `rrbench.py nav` found the console form's open -
+a million cycles and more - landing in the worst tenth of "overlay on,
+turning" (732 to 1,363 thousand) as the nose swept past points of interest.
+The console form now waits 27 ticks with the crosshair on a POI
+(`NVP_DWELL`) before it opens; with the dwell that phase's worst is 243 /
+233 / 220 thousand against the base's 250 / 239 / 261.
+
+**The cache row grew.** NAV with its screens is 18,841 bytes of image and
+1,950 of bss, **84.6% of slot M2** - past the 75% line - and no longer fitted
+the 32KB second cache row beside a lone Hercules' or a VGA's R3D. Row 1
+became 40KB; the launch claim 306KB of the 440KB ceiling; the tightest
+machine keeps 17.5KB of cache spare (17.20, from `rrbudget.py`). The
+screens are 8.9KB of NAV and are owed a module of their own before Wave N7
+adds to it.
+
+**A Skirmish still pays no navigation** (17.19, 17.20, `rrbench.py
+offcost` instruction by instruction): NAV runs no instruction in a
+Skirmish; the cockpit's new items cost about 150 to 200 cycles of a
+300,000-cycle frame.
+
+**Budget table at the end of N6** (REGULUS-SPEC 17.20, 12.10.6, 11.5;
+image + bss as a share of the slot):
+
+| module | slot | share | note |
+|---|---|---|---|
+| spine | 12KB | 71.4% | |
+| NAV | M2 24KB | 84.6% | over 75%: the screens are owed a module |
+| VIDH | V 16KB | 88.9% | the owner's line for Wave 7 was 89% |
+| VP | V 16KB | 79.9% | |
+| VIDC | V 16KB | 70.1% | |
+| R3DH / R3D / R3DP / R3DC | W2 32KB | 84.5% / 82.1% / 82.0% / 76.8% | after the markers' edges (11.5) |
+| FLT | W1 28KB | 56.4% | after the explosions (12.10.6) |
+| SND | S 12KB | 61.6% | |
+| SHL | M1 24KB | 59.8% | |
+
+## 2026-12-06 - Explosions and the debris field
+
+The owner (REGULUS-SPEC 12.10): *"when a ship is killed, can it have an
+explosion animation, and leave a debris field? Eventually the goal will be
+to be able to 'salvage' from the field, and for sometimes cargo to be
+dropped that can be towed into your ship (if it has room). We can implement
+those later along, but I want to mention it so we plan for it in the way we
+write the code."*
+
+The decision (2bd3bfc0a, `RR_SIMVER` 10): the FIELD is simulation - a
+thing in the world, turned, moved, aged and removed by rules, in every
+checkpoint - and the EXPLOSION is cosmetic, every piece a function of the
+field's own bytes and the tick, so a recording replays it with nothing
+recorded for it. A kill takes exactly two draws (has salvage, has cargo);
+what the salvage *is* belongs to Phase 3's run block, so loot tables can
+change without the simulation version moving. Salvage and towable cargo
+are specified as hooks and not built (12.10.4).
+
+Measured (12.10.6): the explosion costs less than the ship it replaces -
+the frame is 25-60k cycles cheaper while it plays - and the field
+afterwards about 37k a frame near on CGA, which a proposed renderer pass
+(12.10.7, not built) would cut. Projecting every piece separately was built
+first and cost W1.FRAME +30k cycles on CGA; bursts and fields became
+billboards, one projection each. FLT equalled `rrsim` packet for packet on
+all three machines through the explosion and about 380 ticks of field.
+
+## 2026-12-06 - The trailing test agent's rows
+
+The first four rows (2fb4c70b0) were `t_regulus_budget`, `t_regulus_sim`,
+`t_regulus_model` and `regulusflight`. The plan had named the three host
+rows `fast`; they were registered `soak`, as WRITING-TESTS 2.1 requires for
+one package. **So the budget gate's guarantee lives in `make regulus`'s own
+`rrbudget.py` run, not in the fast tier** - a difference from plan 4.6.
+
+Ten more (8236f9104): `t_regulus_nav`, `t_regulus_navmod` (NAV under
+unicorn), `regulusnav`, `regulusnavkeys`, `regulusframe`,
+`reguluscockpit`, `regulussong`, `regulusexact`, `regulusmods` and
+`regulusmega` (kern_mega under Bochs), with `regulusflight` extended. The
+commit says each was broken on purpose and seen red. That makes fourteen
+Regulus rows in `tests/suite.py`, all `soak`.
+
+## Where it stands now (2026-12-06) - NOT yet verified
+
+**At 01507a45d three lines of work were merged that had not run
+together**: Wave N6's screens, the explosions and debris field, and the ten
+new test rows. The merge commit says only "RR_ABI is 15". Each line had
+been measured on its own tree; nothing in the record shows the merged tree
+measured or run as a whole.
+
+**What the previous session reported** (a session report, not a commit or
+a spec section - recorded here as reported): 11 of the 14 Regulus rows
+passing, and one fast-tier failure. The problems named were: kern_mega's
+session (`regulusmega`) failing one step; one Hercules two-page exactness
+scene bad of `rrexact.py`'s 163; the NAV module check (`t_regulus_navmod`)
+failing since N6; and a stale kern_mega image left in `build/`. Fixes are
+in progress in other worktrees at the time of writing and are **not
+verified**. This section is to be rewritten when they land, with the rows
+that then pass named.
+
+Also open, from the spec's own "owed" lists (17.16, 17.20): NAV's own tones
+beyond the refusal's; the dock's launch; a choice's outcome that changes
+the run, and its recording event; the map's selection in a recording; and
+NAV's screens moved out of slot M2.
+
+## The owner's newest decision: no authored second system (nav plan 18.4)
+
+"Navigation will not make a second system directly, but rather, we'll
+implement the random system generation work before we move to galaxy. This
+will cover all future systems, without needing to store them one by one. We
+can use what is currently available for the initial system generation work,
+and then add more rules about system generation once we get to
+story/mission/game progression."
+
+So Wave N7's hand-made second system is dropped (165df63fe). A SYSTEM
+GENERATOR will produce the same 512-byte record NAV reads, from a seed,
+using only what exists today, held to the proofs the authored sample
+system KESTREL passes. It comes before the galaxy's lane map and run loop.
+KESTREL stays as the reference. The plan for it is named as
+`REGULUS-GALAXY-PLAN.md`, "being written"; it is not in the tree at
+165df63fe.
+
+## Tested and not tested
+
+What was run, by whom and where, as the record states it. "Host" means the
+reference tools and harnesses on the development machine; "MartyPC" the
+emulated 5150 twins (`os8088_5150_cga_gla`, `os8088_5150_herc_gla`) and
+the XT with a VGA (`os8088_xt_vga`).
+
+| claim | evidence | where |
+|---|---|---|
+| the simulation equals `rrsim` | guest blocks equal after every step; checkpoints and final CRCs | MartyPC CGA and Hercules (6.4, 17.18); VGA in the bad scene and N6 nav bench |
+| NAV equals `rrnav` | 48,000 fuzzed ticks under unicorn; 374 MartyPC steps; a recording replayed | host and MartyPC CGA/Hercules (17.19); 12,000 more fuzzed ticks after N6 (17.20) |
+| the renderer equals `rrrender` | `rrexact.py`, 163 scenes on all four paths and the glass (17.9.2) | MartyPC |
+| frame costs | the bad scene and the navigation bad scenes, 240 / 763 host-stepped frames | MartyPC, three machines |
+| the explosion and field | FLT equal to `rrsim` packet by packet | MartyPC, three machines (12.10.6) |
+| kern_mega | Bochs (real-mode and protected-mode brackets), 86Box mr286 (real mode) | 6.3 - **Phase 2's spine on Bochs real mode only** |
+| sound | batch and service costs; the chatter rule | MartyPC, Hercules with AdLib (14.6) |
+| memory ceiling | `tools/heapmap.py` on a booted desktop | QEMU, with the four drivers (2) |
+
+**Not run, as the spec lists it** (6.3, 17.17-17.20, and 2): a real 5150
+or any physical machine; an EGA (MartyPC models none - its path was run on
+a VGA); kern_mega for Waves N4 and N6 (no session ran there) and a
+protected-mode bracket for Phase 2's spine; 86Box for any Phase 2 wave; a
+286 with 640KB alone; a miss on a machine whose disk really is out; the
+game launched on the QEMU machine the ceiling was measured on; a mounted
+hard-disk volume; F9 in a SYSTEM flight replayed by `rrnav.play_system`
+(the writer is built, no run saved one); the pirate's hail answered in the
+viewfinder after the drop-out pin; panel paging; the dock's launch (not
+built). The decision measurements D1 to D5 of combat plan 2.1 are not
+reported under those names; related figures are in REGULUS-SPEC 6.4 and
+8.3, and D3 (the Hercules view size) is still described as start values.
+The final pass - the soak union, `test-full`, per-adapter frame rates,
+flicker and pacing - has not been run.
+
+## What the record does not say
+
+- When each of the combat plan's Waves 1 to 6 began and ended: the commits
+  name features, not waves.
+- The kernel bytes K3a cost on the four budgeted kernels, which Wave 0 was
+  to report (combat plan Wave 0).
+- Pictures: the spec and plans point at mock-ups and screenshots in
+  session scratch directories (for example nav plan 17.5's and
+  REGULUS-SPEC 17.20's `n6/look/run1/`); none is in the repository.
+- Whether `REGULUS.O88` has joined `$(SHIPIMGS)`: plan 13 leaves that to
+  the owner once Phase 1 is playable, and the record does not say it has.
+
+## What comes next
+
+As the plans and the newest decision put it, in order:
+
+1. Land and verify the fixes for the merged tree (the kern_mega step, the
+   Hercules exactness scene, the NAV module check, the stale image), and
+   rewrite *Where it stands now* with what passes.
+2. NAV's screens into a module of their own, before NAV grows again
+   (REGULUS-SPEC 17.20).
+3. The system generator, per REGULUS-GALAXY-PLAN.md once it is written
+   (nav plan 18.4), then props (nav plan Wave N7, less its second system).
+4. Wave N8: the navigation scenes measured on the three machines, the
+   levers decided, kern_mega's session, then the final pass once.
+5. Phase 3: the galaxy's lane map and the run from start to death.
+
+## Pictures (placeholders)
+
+Nothing below exists yet in the repository; each is a slot for a picture
+from a later round, to be captured with a deterministic tool and committed
+with how it was made.
+
+- **[PICTURE: the cockpit in flight on Hercules, CGA and VGA - three
+  captures of the same bad-scene frame]**
+- **[PICTURE: the size curve's three tunings - the gunship at 150 m, 1 km
+  and 2.5 km]**
+- **[PICTURE: the gunship with and without its side faces - the economy
+  the owner declined]**
+- **[PICTURE: VANCE and KRAG, every frame, at 1x and at the screen's
+  aspect]**
+- **[PICTURE: the overlay's squares from HIGHDOCK; the jump's streaks; the
+  arrival at GORSE]**
+- **[PICTURE: the mid-jump sky hop, before and after the right-handed
+  re-base]**
+- **[PICTURE: the viewfinder with a station turning; the console form; the
+  map; the dock screen]**
+- **[PICTURE: an explosion and the debris field it leaves]**

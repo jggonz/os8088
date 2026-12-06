@@ -672,7 +672,7 @@ kern_mega is a shipped kernel and the design includes it.
 | | |
 |---|---|
 | `docs/REGULUS-SPEC.md` | the binding contract, outside SPEC.md on the C64 and WEAVE precedent; SPEC.md gets a short section pointing at it |
-| `docs/HOW-REGULUS-WAS-BUILT.md` | the diary, kept as the work happens |
+| [`docs/HOW-REGULUS-WAS-BUILT.md`](../HOW-REGULUS-WAS-BUILT.md) | the diary, kept as the work happens |
 | `apps/regulus/` | `regulus.asm` (spine), one directory entry per module, `rrabi.inc` |
 | `tools/rrsim.py`, `tools/rrrender.py` | the reference simulation and rasteriser |
 | `tools/rrmodel.py` | the model compiler and validator |
