@@ -23731,7 +23731,11 @@ $(BUILD)/rrflt.bin: $(RRGEN)/rrsim.inc
 # NAV (REGULUS-SPEC 17.11): rrnav.py's tunables, the NAV block, the tick's
 # tables and the packed systems (`rrnav.py emit`), R3D's projection and the
 # simulation's offsets
-$(BUILD)/rrnav.bin: $(RRGEN)/rrnav.inc $(RRGEN)/rrgeom.inc $(RRGEN)/rrsimeq.inc $(RRGEN)/rrtexteq.inc apps/regulus/rrnavq.inc apps/regulus/rrnavm.inc
+$(BUILD)/rrnav.bin: $(RRGEN)/rrnav.inc $(RRGEN)/rrgeom.inc $(RRGEN)/rrsimeq.inc $(RRGEN)/rrtexteq.inc apps/regulus/rrnavq.inc apps/regulus/rrnavm.inc apps/regulus/rrgen.inc $(RRGEN)/rrgent.inc
+# the system generator's rule set 0 (REGULUS-SPEC 18.5): rrgal.py's tables
+$(RRGEN)/rrgent.inc: tools/rrgal.py tools/rrnav.py tools/rrtables.py | $(BUILD)
+	@mkdir -p $(RRGEN)
+	python3 tools/rrgal.py --emit $(RRGEN)
 $(RRGEN)/rrnav.inc: tools/rrnav.py tools/rrsim.py tools/rrtables.py tools/rrrender.py | $(BUILD)
 	@mkdir -p $(RRGEN)
 	python3 tools/rrnav.py emit --out $(RRGEN)

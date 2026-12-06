@@ -6975,8 +6975,12 @@ polar(r, a)   = ((r * C) >> 14, (r * S) >> 14)  floor (SAR over 32 bits), a in 1
    - z: `span(20, 80)`.
    - Its radius is 6000, and its aux byte (its template) is `range(4)`.
 10. **The gates.**
-    - Standalone: `b0 = draw << 2`. A LANEGATE goes at `b0`. When there
-      are two gates, a FARGATE goes at `(b0 + 256 + (draw << 1)) & 1023`.
+    - Standalone: `b0 = draw << 2`. A LANEGATE goes at `b0`. Then
+      `b1 = (b0 + 256 + (draw << 1)) & 1023` is drawn **always**, and a
+      FARGATE goes at `b1` when there are two gates. (As built, G1: the
+      text said the draw was taken only for two gates; `rrgal.py` - the
+      reference, 18.3 - evaluates it either way, so the draw is part of
+      every standalone stream and NAV's rrgen takes it too.)
     - In a galaxy context: sort the lanes by bearing. A lane closer than
       `GATE_SEP` (40) to the one before it moves to that one + 40. The
       first lane is checked the same way against the last, across 0.

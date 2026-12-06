@@ -241,7 +241,8 @@ nv_jpos:
     ret
 
 ; nv_zone - the zone at the point NP_R (x, y: zone_of on x and y only, the
-; first that holds it) -> AL = its danger, AH = its table; the system's own when none
+; first that holds it) -> AL = its danger, AH = its table, DL = its index; the
+; system's own when none (DL = 0FFh: a POI's zone byte, 17.2, rrgen 18.4)
 nv_zone:
     mov al, [SY + 3]
     mov ah, 16
@@ -273,10 +274,13 @@ nv_zone:
     add si, 8
     loop .z
 .none:
+    mov dl, 0FFh
     mov al, [SY + 7]
     mov ah, [SY + 8]
     ret
 .hit:
+    mov dl, [SY + 4]            ; (CX counted the zones down from this one)
+    sub dl, cl
     mov ah, [si]
     mov cl, 4
     shr ah, cl
@@ -332,13 +336,27 @@ nv_zring:
     mov [NP_V + 2], ax
     mov word [NP_V + 4], 0
     mov si, NP_V
-    call nv_sq3
-    call nv_isqrt
-    pop si
-    cmp ax, [si + 2]
-    jb nv_zdisc.no
-    cmp ax, [si + 4]
+    call nv_sq3                 ; n = DX:AX: r0^2 <= n < (r1 + 1)^2, the same
+    pop si                      ; test without the root (r1 < 65535)
+    mov bx, ax
+    mov cx, dx
+    mov ax, [si + 2]
+    mul ax
+    cmp dx, cx
     ja nv_zdisc.no
+    jb .a
+    cmp ax, bx
+    ja nv_zdisc.no
+.a:
+    mov ax, [si + 4]
+    inc ax
+    mul ax
+    cmp cx, dx
+    ja nv_zdisc.no
+    jb .y
+    cmp bx, ax
+    jae nv_zdisc.no
+.y:
     mov al, [si + 6]
     clc
     ret

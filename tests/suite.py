@@ -4041,6 +4041,18 @@ SOAK = [
         "streak flag; departures, arrivals, aborts and interceptions all "
         "seen. Red arm in the row: nv_cosq doctored by 40 must diverge",
         needs=("nasm", "unicorn")),
+    Row("regulus-gen-exact", "soak", py("tests/unit/t_regulus_genmod.py"), 15.0,
+        "REGULUS-SPEC 18.3, 18.4: NAV's SYSTEM GENERATOR (rrgen.inc) in the "
+        "ASSEMBLED rrnav.bin (a private-tree build) under unicorn's 8086, "
+        "through NAV's SELFTEST verb (the generator's host door): 2,051 "
+        "generations (256 seeds a tier, all eight tiers) equal `rrgal.py "
+        "emit` byte for byte; the refusal path's deepest seeds (5 attempts, "
+        "the most any of 8 x 65,536 takes) and the FALLBACK layout (the "
+        "limit lowered to 1 in image and reference alike); INIT and the "
+        "first TICK with RRSNF_GEN make SYS 1234 (TERUS) and with it clear "
+        "copy KESTREL (GENVER 0). Red arm: TIERS' tier-1 planet count "
+        "doctored in the image must diverge",
+        needs=("nasm", "unicorn")),
     Row("regulusnav", "soak", py("tests/regulusnav.py"), 135.0,
         "REGULUS-SPEC 17: NAV and FLT on the 5150, CGA and Hercules, stepped "
         "by the host (RRMB_STEP) beside rrnav.spine_step through a whole "

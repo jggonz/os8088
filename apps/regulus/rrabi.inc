@@ -1019,6 +1019,10 @@ RRSNF_SYS       equ 8           ;   with SET: a SYSTEM flight (rrsim
                                 ;   enemy's byte is not read
 RRSN_AREA       equ 5           ;   db the AREA, its backdrops (rrsim AREAS;
                                 ;   COSMETIC: no recording carries it)
+RRSNF_GEN       equ 0x10        ;   with SYS: the system is GENERATED from
+                                ;   RRSN_SYSSEED at tier 1 (REGULUS-SPEC 18.3,
+                                ;   18.10), not the pack's first record
+RRSN_SYSSEED    equ 6           ;   dw the generated system's seed (18.3)
 RRST_CKTICK     equ 520        ; dw the sim's tick at the last checkpoint
 RRST_CKCRC      equ 522         ; dw rrsim's CRC-16 of the block at that tick
 RRST_CKN        equ 524         ; dw checkpoints since INIT (every 256 ticks)
